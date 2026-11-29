@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.174.1](https://github.com/kumagallium/Graphium/compare/v0.174.0...v0.174.1) - 2026-11-29
+
+- [fix] Let work and school accounts reach Microsoft's sign-in for OneDrive by @kumagallium in https://github.com/kumagallium/Graphium/pull/1934
+
 ## [v0.174.0](https://github.com/kumagallium/Graphium/compare/v0.173.14...v0.174.0) - 2026-11-28
 
 - [feat] Send phone captures to OneDrive (personal accounts) by @kumagallium in https://github.com/kumagallium/Graphium/pull/1932
