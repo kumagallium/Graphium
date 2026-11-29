@@ -154,7 +154,7 @@ describe("準備と同期の window.open", () => {
     promise.catch(() => {});
 
     expect(`${url.origin}${url.pathname}`).toBe(
-      "https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize",
+      "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
     );
     const q = url.searchParams;
     expect(q.get("client_id")).toBe(CLIENT_ID);
@@ -206,7 +206,7 @@ describe("戻りの検証とコード交換", () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe("https://login.microsoftonline.com/consumers/oauth2/v2.0/token");
+    expect(url).toBe("https://login.microsoftonline.com/common/oauth2/v2.0/token");
     const body = new URLSearchParams(String(init?.body));
     expect(body.get("grant_type")).toBe("authorization_code");
     expect(body.get("code")).toBe("good-code");

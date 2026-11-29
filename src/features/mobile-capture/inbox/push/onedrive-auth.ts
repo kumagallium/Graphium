@@ -1,5 +1,10 @@
-// 個人の Microsoft アカウントの OneDrive 向け認可（認可コード + PKCE の自前実装）。
+// Microsoft アカウントの OneDrive 向け認可（認可コード + PKCE の自前実装）。
 //
+// - 宛先は /common（個人と、会社・学校の両方を受ける入口）。送信まで確かめて
+//   いるのは個人のアカウントだけ。会社・学校のアカウントは、組織が利用者の同意を
+//   許していなければ Microsoft の窓に「管理者の承認が必要」と出て止まる。
+//   /consumers（個人専用）にすると、同じ人には「アカウントが見つかりません」と
+//   しか出ず理由が分からないので、/common にして Microsoft に理由を言わせる。
 // - Microsoft のスクリプト（MSAL 等）は読み込まない。認可先と /token を直接叩く。
 //   client_id のみ・secret なし（SPA 用の公開クライアント）。
 // - **window.open はユーザージェスチャ直下で同期的に呼ぶ必要がある**（iOS の制約）。
@@ -20,8 +25,8 @@ import { emitPushStatusChanged } from "../push-events";
 import { getOneDriveClientId } from "./config";
 import { PushAuthError, PushConfigError } from "./types";
 
-const AUTHORIZE_URL = "https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize";
-const TOKEN_URL = "https://login.microsoftonline.com/consumers/oauth2/v2.0/token";
+const AUTHORIZE_URL = "https://login.microsoftonline.com/common/oauth2/v2.0/authorize";
+const TOKEN_URL = "https://login.microsoftonline.com/common/oauth2/v2.0/token";
 const SCOPE = "Files.ReadWrite.AppFolder offline_access";
 const TOKEN_STORAGE_KEY = "graphium-push-onedrive-token";
 /** 「以前つないだことがある」印。切断（disconnectOneDriveAuth）でだけ消す。 */

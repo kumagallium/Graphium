@@ -4564,8 +4564,12 @@ The same `src/` tree is built four different ways.
   Microsoft identity platform (authorization code flow with PKCE, no
   secret, no Microsoft script loaded: sign-in opens
   `login.microsoftonline.com` in a small window and never passes
-  through a Graphium server). Only personal Microsoft accounts work;
-  work and school accounts are not supported yet. The scopes are
+  through a Graphium server). The sign-in uses the `/common` endpoint,
+  so both personal and work or school accounts reach Microsoft's
+  sign-in. Personal accounts work; a work or school account connects
+  only if its organization lets users consent to the app, and
+  otherwise Microsoft shows "Need admin approval" (the reason is shown
+  by Microsoft rather than a bare "account not found"). The scopes are
   `Files.ReadWrite.AppFolder` (Graphium's own app folder only, so the
   rest of the OneDrive is out of reach) and `offline_access`; files go
   to Microsoft Graph (`graph.microsoft.com`) as chunked uploads of
