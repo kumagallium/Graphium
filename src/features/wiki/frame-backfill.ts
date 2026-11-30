@@ -136,6 +136,7 @@ export function toWikiMetaFrames(frame: ApiFrame, siblingTitles: TitleId[], self
   if (frame.observationFrame) {
     out.observationFrame = {
       featureOfInterest: frame.observationFrame.featureOfInterest,
+      ...(frame.observationFrame.conditions?.length ? { conditions: frame.observationFrame.conditions } : {}),
       results: frame.observationFrame.results,
       reviewState: "extracted",
     };

@@ -93,6 +93,8 @@ const enSidebar = [
         text: 'Knowledge',
         collapsed: true,
         items: [
+          { text: 'Observation conditions', link: '/evaluations/observation-conditions' },
+          { text: 'Rule frames', link: '/evaluations/rule-frames' },
           { text: 'Gaps in the Full check', link: '/evaluations/lint-gap-coverage' },
           { text: 'Insights from AI conversations', link: '/evaluations/ai-conversation-claims' },
           { text: 'Source passages behind sentences', link: '/evaluations/sentence-passages' },
@@ -226,6 +228,8 @@ const jaSidebar = [
         text: 'ナレッジ',
         collapsed: true,
         items: [
+          { text: '観測の条件', link: '/ja/evaluations/observation-conditions' },
+          { text: '規則の構造', link: '/ja/evaluations/rule-frames' },
           { text: 'フル点検の「穴」', link: '/ja/evaluations/lint-gap-coverage' },
           { text: 'AI との会話から知見を作る', link: '/ja/evaluations/ai-conversation-claims' },
           { text: '文ごとに元の一節を控える', link: '/ja/evaluations/sentence-passages' },

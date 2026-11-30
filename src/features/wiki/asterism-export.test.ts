@@ -317,6 +317,24 @@ describe("buildAsterismBundle", () => {
     expect(b.files["observations.json"][0]).toMatchObject({ feature_of_interest: "試料A", review_state: "extracted" });
   });
 
+  it("観察の条件は observation_condition_terms.json に出し、observation_terms.json は条件の有無で変わらない", () => {
+    const withCond = base({
+      ...obs,
+      observationFrame: {
+        ...obs.observationFrame!,
+        conditions: [{ item: "湯温", comparator: "eq", value: "92 ℃", span: "SPAN-C" }],
+      },
+    });
+    const b0 = ok(buildAsterismBundle([{ id: "o1", meta: obs }], AST, o));
+    const b1 = ok(buildAsterismBundle([{ id: "o1", meta: withCond }], AST, o));
+    expect(b0.files["observation_condition_terms.json"]).toBeUndefined();
+    expect(b1.files["observation_condition_terms.json"]).toEqual([
+      { observation_id: "o1", observation_iri: CB + "o1", position: 0, item: "湯温", item_iri: null, comparator: "eq", value_number: null, value_text: "92 ℃", unit: null },
+    ]);
+    expect(b1.files["observation_terms.json"]).toEqual(b0.files["observation_terms.json"]);
+    expect(JSON.stringify(b1.files)).not.toContain("SPAN-");
+  });
+
   it("value は number なら value_number、string なら value_text、未定義・非有限は両方 null", () => {
     const m = base({
       asterism: { typeSlug: "rule" },

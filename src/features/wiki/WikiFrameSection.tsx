@@ -297,6 +297,12 @@ export function WikiFrameSection({
                   <span>{of.featureOfInterest}</span>
                 </div>
               )}
+              {of.conditions && of.conditions.length > 0 && (
+                <div style={rowStyle}>
+                  <span style={labelStyle}>{t("wiki.frame.conditions")}</span>
+                  {valueList(of.conditions)}
+                </div>
+              )}
               <div style={rowStyle}>
                 <span style={labelStyle}>{t("wiki.frame.results")}</span>
                 {valueList(of.results)}

@@ -109,3 +109,35 @@ export const IntegrationOff: Story = {
     <Wrapper enabled={false} initial={{ ...baseMeta, asterism: { typeSlug: "rule", typeSlugBy: "auto" } }} />
   ),
 };
+
+// 観測フレーム: 条件（任意）→ 結果。条件は規則と同じ行・同じラベルで、結果の前に出る
+const observationMeta: WikiMeta = {
+  kind: "claim",
+  statementForm: "instance",
+  epistemicStatus: "observation",
+  observationFrame: {
+    featureOfInterest: "食パン（3 回目の試作）",
+    conditions: [
+      { item: "室温", comparator: "eq", value: 22, unit: "℃", span: "室温 22 ℃で一次発酵 90 分、生地は 2 倍になった" },
+      { item: "一次発酵", comparator: "eq", value: 90, unit: "分", span: "室温 22 ℃で一次発酵 90 分、生地は 2 倍になった" },
+    ],
+    results: [{ item: "生地", comparator: "eq", value: "2 倍", span: "室温 22 ℃で一次発酵 90 分、生地は 2 倍になった" }],
+    reviewState: "extracted",
+  },
+} as unknown as WikiMeta;
+
+export const ObservationWithConditions: Story = {
+  name: "観測（条件つき）",
+  render: () => <Wrapper enabled={false} initial={observationMeta} />,
+};
+
+// 条件が無い観測は、これまでと同じ表示（条件の行は出ない）
+export const ObservationWithoutConditions: Story = {
+  name: "観測（条件なし）",
+  render: () => (
+    <Wrapper
+      enabled={false}
+      initial={{ ...observationMeta, observationFrame: { ...observationMeta.observationFrame!, conditions: undefined } }}
+    />
+  ),
+};

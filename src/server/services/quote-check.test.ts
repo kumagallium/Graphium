@@ -21,6 +21,10 @@ describe("quoteAppearsIn", () => {
   it("句読点の差を吸収する", () => {
     expect(quoteAppearsIn("下がったが,Cu空孔経由", src)).toBe(true);
   });
+  it("読点の有無の差を吸収する", () => {
+    expect(quoteAppearsIn("κ_lat は下がったが Cu 空孔経由で S も下がった", src)).toBe(true);
+    expect(quoteAppearsIn("ボールミル粉砕で、κ_lat は下がった", src)).toBe(true);
+  });
   it("不一致（捏造）は false", () => {
     expect(quoteAppearsIn("格子欠陥の増加が原因である", src)).toBe(false);
   });

@@ -61,7 +61,7 @@ export function AsterismExportDialog({
     return {
       // 件数は親（知見）のファイルだけを数える。子ファイルは行数が別なので足さない
       count: Object.entries(r.counts)
-        .filter(([name]) => name !== "rule_terms.json" && name !== "observation_terms.json")
+        .filter(([name]) => name !== "rule_terms.json" && name !== "observation_terms.json" && name !== "observation_condition_terms.json")
         .reduce((a, [, n]) => a + n, 0),
       counts: r.counts,
       untyped: r.skipped.filter((s) => s.reason === "untyped").length,
