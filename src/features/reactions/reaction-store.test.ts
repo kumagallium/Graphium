@@ -12,6 +12,7 @@ import {
   reactionsAvailable,
   resetReactionsForTest,
   setReaction,
+  setReactionsOnCreate,
   type ReactionFile,
 } from "./reaction-store";
 
@@ -380,5 +381,23 @@ describe("store", () => {
     const before = state.writes;
     expect(await setReaction("memo:a", "spark", true)).toBe(true);
     expect(state.writes).toBe(before);
+  });
+});
+
+describe("setReactionsOnCreate", () => {
+  it("選んだ種類ぶんを、メモの対象に via = create で付ける", async () => {
+    const { provider, state } = fakeProvider();
+    __setReactionProviderForTest(provider);
+    await setReactionsOnCreate("c1", ["convinced", "spark"]);
+    const file = parseReactionFile(state.data);
+    expect(file.reactions[reactionTargetForMemo("c1")]?.convinced?.via).toBe("create");
+    expect(file.reactions[reactionTargetForMemo("c1")]?.spark?.via).toBe("create");
+  });
+
+  it("何も選んでいなければ何も書かない", async () => {
+    const { provider } = fakeProvider();
+    __setReactionProviderForTest(provider);
+    await setReactionsOnCreate("c1", []);
+    expect(provider.writeAppData).not.toHaveBeenCalled();
   });
 });

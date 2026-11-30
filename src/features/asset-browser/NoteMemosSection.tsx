@@ -35,6 +35,7 @@ import { formatDateTime } from "../../lib/format-datetime";
 import { formatMemoEdgeLabel } from "../mobile-capture/memo-edge";
 import { MemoComposer } from "./MemoComposer";
 import { useT } from "../../i18n";
+import { PanelReactionButtons } from "../reactions/PanelReactionButtons";
 
 export type NoteMemosSectionProps = {
   /** 現在開いているノートの fileId */
@@ -281,6 +282,8 @@ export function NoteMemosSection({
                     )}
                   </p>
                 </div>
+                {/* リアクション。ボタン側で伝播を止めるので、カードのブロック選択とは混線しない */}
+                <PanelReactionButtons captureId={memo.id} />
                 {onDeleteMemo && (
                   <button
                     type="button"

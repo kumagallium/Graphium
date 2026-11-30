@@ -350,6 +350,14 @@ export function setReaction(target: ReactionTarget, reaction: ReactionValue, on:
   return run;
 }
 
+/**
+ * メモを書く画面で選んだリアクションを、できたメモに付ける（via = "create"）。
+ * メモの保存が成功して id が決まった後にだけ呼ぶ。保存に失敗・キャンセルしたときは呼ばない
+ */
+export function setReactionsOnCreate(captureId: string, reactions: readonly ReactionValue[]): Promise<boolean[]> {
+  return Promise.all(reactions.map((r) => setReaction(reactionTargetForMemo(captureId), r, true, "create")));
+}
+
 // ── 画面から使う hook ──
 
 /** 全部のリアクション（絞り込み用） */

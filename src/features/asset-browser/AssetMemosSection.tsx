@@ -61,6 +61,7 @@ export function AssetMemosSection({
       <MemoList
         memos={memos}
         onDeleteMemo={onDeleteMemo}
+        reactions
         emptyContent={
           <>
             {t("memo.emptyForAsset")}

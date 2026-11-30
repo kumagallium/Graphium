@@ -7,9 +7,10 @@
 // - 0 件は emptyContent を出す（無ければ何も出さない）
 
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
 import { LocaleProvider } from "../../i18n";
 import { MemoList, splitMemoBody } from "./MemoList";
+import { __setReactionProviderForTest } from "../reactions/reaction-store";
 import type { CaptureEntry } from "../mobile-capture";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -97,5 +98,37 @@ describe("MemoList", () => {
       </LocaleProvider>,
     );
     expect(container.textContent).toBe("");
+  });
+});
+
+describe("MemoList のリアクション", () => {
+  afterEach(() => __setReactionProviderForTest(null));
+
+  it("reactions のときだけ各メモにボタンが出て、押すと対象のメモに via = panel で付く", async () => {
+    const writes: unknown[] = [];
+    __setReactionProviderForTest({
+      readAppData: async () => null,
+      writeAppData: async (_k: string, d: unknown) => {
+        writes.push(d);
+      },
+      listAppDataKeys: async () => [],
+    });
+    const { rerender } = render(
+      <LocaleProvider>
+        <MemoList memos={MEMOS} />
+      </LocaleProvider>,
+    );
+    expect(screen.queryAllByRole("button", { name: "Spark" })).toHaveLength(0);
+    rerender(
+      <LocaleProvider>
+        <MemoList memos={MEMOS} reactions />
+      </LocaleProvider>,
+    );
+    const sparks = screen.getAllByRole("button", { name: "Spark" });
+    expect(sparks).toHaveLength(2);
+    fireEvent.click(sparks[1]);
+    await waitFor(() => expect(writes).toHaveLength(1));
+    const file = writes[0] as { reactions: Record<string, { spark?: { via?: string } }> };
+    expect(file.reactions["memo:m2"]?.spark?.via).toBe("panel");
   });
 });
