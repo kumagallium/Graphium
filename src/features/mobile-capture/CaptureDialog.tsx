@@ -10,6 +10,8 @@ import { useT } from "../../i18n";
 import { formatShortcut } from "../../lib/shortcut-label";
 import { MemoTargetChip } from "./MemoTargetChip";
 import { MEMO_TARGET_NONE, type MemoTarget } from "./memo-target";
+import { ReactionButtons, type ReactionValue } from "../reactions/ReactionButtons";
+import { REACTION_VALUES, reactionsAvailable } from "../reactions/reaction-store";
 
 export type CaptureDialogVariant = "fullscreen" | "centered";
 
@@ -25,12 +27,15 @@ export function CaptureDialog({
   targetRemovable = true,
   folderOptions,
   defaultFolder,
+  withReactions = false,
 }: {
   /**
    * 本文と、選んだフォルダ（未選択なら undefined）、付け先。
    * 付け先は target を渡したときだけ第 3 引数で返る（✕ で外していれば none）。
+   * 第 4 引数は選んだリアクション（withReactions のときだけ。何も選んでいなければ空）。
+   * メモの id はまだ無いので、保存が成功して id が決まった後に呼び出し側が setReaction する。
    */
-  onSubmit: (text: string, folder?: string, target?: MemoTarget) => Promise<void>;
+  onSubmit: (text: string, folder?: string, target?: MemoTarget, reactions?: ReactionValue[]) => Promise<void>;
   onClose: () => void;
   submitting: boolean;
   variant?: CaptureDialogVariant;
@@ -49,6 +54,11 @@ export function CaptureDialog({
   folderOptions?: readonly string[];
   /** 最初から入っているフォルダ。「今見ているもののフォルダ」を呼び出し側が渡す */
   defaultFolder?: string;
+  /**
+   * 書きながら納得・ワクワクを選べるボタンを出す（centered のみ。保存先が対応していないときは出ない）。
+   * 選んだ状態はこの画面の中だけの一時的なもの。閉じれば捨てる
+   */
+  withReactions?: boolean;
 }) {
   const [text, setText] = useState("");
   const [folder, setFolder] = useState(defaultFolder ?? "");
@@ -56,6 +66,12 @@ export function CaptureDialog({
   const [newFolder, setNewFolder] = useState("");
   // 付け先のチップの ✕ で外したか（外すと none ＝どこにも付かないメモ）
   const [detached, setDetached] = useState(false);
+  // 書いている途中に選んだリアクション（まだメモの id が無いので、ここで一時的に持つ）
+  const [reactions, setReactions] = useState<ReactionValue[]>([]);
+  const toggleReaction = useCallback((r: ReactionValue) => {
+    setReactions((prev) => (prev.includes(r) ? prev.filter((v) => v !== r) : REACTION_VALUES.filter((v) => v === r || prev.includes(v))));
+  }, []);
+  const showReactions = withReactions && variant === "centered" && reactionsAvailable();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const t = useT();
   const effectiveTarget: MemoTarget | undefined = target
@@ -76,8 +92,9 @@ export function CaptureDialog({
   const handleSubmit = useCallback(async () => {
     const trimmed = text.trim();
     if (!trimmed || submitting) return;
-    await onSubmit(trimmed, folder.trim() || undefined, effectiveTarget);
-  }, [text, folder, submitting, onSubmit, effectiveTarget]);
+    if (withReactions) await onSubmit(trimmed, folder.trim() || undefined, effectiveTarget, showReactions ? reactions : []);
+    else await onSubmit(trimmed, folder.trim() || undefined, effectiveTarget);
+  }, [text, folder, submitting, onSubmit, effectiveTarget, withReactions, showReactions, reactions]);
 
   // Ctrl/Cmd + Enter で送信、Escape で閉じる（centered のとき）
   const handleKeyDown = useCallback(
@@ -147,6 +164,8 @@ export function CaptureDialog({
               {submitting ? t("memo.saving") : t("memo.hintDesktop", { shortcut: formatShortcut(["mod", "Enter"], { macSeparator: "+" }) })}
             </p>
             <div className="flex items-center gap-2">
+              {/* 促さず、置くだけ。付いていないときは薄い */}
+              {showReactions && <ReactionButtons value={reactions} onToggle={toggleReaction} />}
               {/* どこへ入るかは、押す前にボタンの隣で見えているのが筋。
                   フォーカスは奪わない — ⌘+Enter の速さを損なわない */}
               {folderOptions && (

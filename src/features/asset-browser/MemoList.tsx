@@ -10,6 +10,7 @@ import { Trash2, FileText } from "lucide-react";
 import type { CaptureEntry } from "../mobile-capture";
 import { formatDateTime } from "../../lib/format-datetime";
 import { useT } from "../../i18n";
+import { PanelReactionButtons } from "../reactions/PanelReactionButtons";
 
 export type MemoListProps = {
   memos: CaptureEntry[];
@@ -19,6 +20,8 @@ export type MemoListProps = {
   onOpenMemo?: (memoId: string) => void;
   /** メモが 0 件のときに出す中身。省略時は何も出さない */
   emptyContent?: ReactNode;
+  /** 各メモにリアクション（納得・ワクワク）のボタンを出す（右パネルの一覧用。小窓では出さない） */
+  reactions?: boolean;
 };
 
 /**
@@ -31,7 +34,7 @@ export function splitMemoBody(text: string): { body: string; sourceLine: string 
   return { body: text.slice(0, idx), sourceLine: text.slice(idx + 2) };
 }
 
-export function MemoList({ memos, onDeleteMemo, onOpenMemo, emptyContent }: MemoListProps) {
+export function MemoList({ memos, onDeleteMemo, onOpenMemo, emptyContent, reactions }: MemoListProps) {
   const t = useT();
 
   if (memos.length === 0) {
@@ -119,6 +122,8 @@ export function MemoList({ memos, onDeleteMemo, onOpenMemo, emptyContent }: Memo
                   )}
                 </p>
               </div>
+              {/* 項目を開く操作の外に置く（押しても項目は開かない） */}
+              {reactions && <PanelReactionButtons captureId={memo.id} />}
               {onDeleteMemo && (
                 <button
                   type="button"

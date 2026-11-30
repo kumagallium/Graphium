@@ -85,6 +85,8 @@ Each note also has a **Memos** tab in its right panel, showing the memos attache
 
 Every memo carries two buttons, **Makes sense** (thumbs-up) and **Spark** (light bulb), on the card in **Gallery** view and in each row of **List** view. They work like the [reactions in Knowledge lists](/knowledge-layer#reactions): press one, the other, or both, and press again to remove. To look again at only what caught your attention, use the reaction filter button in the toolbar (**Filter by reaction**). It keeps the memos that carry any of the kinds you pick.
 
+The same two buttons are on each memo in the right-hand panel that lists the memos attached to a material or a note, so you can react while you read them. They are also in the **New Memo** window (<kbd>⌘</kbd><kbd>⇧</kbd><kbd>M</kbd>): choose **Makes sense**, **Spark**, or both while you write, and they are attached to the memo when it is saved.
+
 ## Putting memos into notes
 
 A memo is raw material; sooner or later you pull it into a note.

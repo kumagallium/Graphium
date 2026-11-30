@@ -12,6 +12,7 @@ import { describe, it, expect, afterEach, vi } from "vitest";
 import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
 import { LocaleProvider } from "../../i18n";
 import { CaptureDialog } from "./CaptureDialog";
+import { __setReactionProviderForTest } from "../reactions/reaction-store";
 import type { MemoTarget } from "./memo-target";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -149,5 +150,50 @@ describe("CaptureDialog の付け先チップ", () => {
     await writeAndSubmit("メモ");
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
     expect(onSubmit).toHaveBeenCalledWith("メモ", undefined, BLOCK);
+  });
+});
+
+describe("CaptureDialog のリアクション（withReactions）", () => {
+  const provider = { readAppData: async () => null, writeAppData: async () => {}, listAppDataKeys: async () => [] };
+  afterEach(() => __setReactionProviderForTest(null));
+
+  it("withReactions を渡さなければボタンを出さず、第 4 引数も渡さない", async () => {
+    __setReactionProviderForTest(provider);
+    const { onSubmit } = setup();
+    expect(screen.queryByRole("group", { name: /./ })).toBeNull();
+    await writeAndSubmit("メモ");
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit).toHaveBeenCalledWith("メモ", undefined, undefined);
+  });
+
+  it("選んだ種類を、保存時に第 4 引数で返す（何も選ばなければ空）", async () => {
+    __setReactionProviderForTest(provider);
+    const { onSubmit } = setup({ withReactions: true });
+    fireEvent.click(screen.getByRole("button", { name: /^Spark$/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Makes sense$/ }));
+    await writeAndSubmit("メモ");
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit).toHaveBeenCalledWith("メモ", undefined, undefined, ["convinced", "spark"]);
+  });
+
+  it("もう一度押すと外れ、選ばなければ空で返る", async () => {
+    __setReactionProviderForTest(provider);
+    const { onSubmit } = setup({ withReactions: true });
+    const btn = screen.getByRole("button", { name: /^Makes sense$/ });
+    fireEvent.click(btn);
+    fireEvent.click(btn);
+    await writeAndSubmit("メモ");
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit).toHaveBeenCalledWith("メモ", undefined, undefined, []);
+  });
+
+  it("キャンセル（保存せず閉じる）では onSubmit が呼ばれない", () => {
+    __setReactionProviderForTest(provider);
+    const onClose = vi.fn();
+    const { onSubmit } = setup({ withReactions: true, onClose });
+    fireEvent.click(screen.getByRole("button", { name: /^Makes sense$/ }));
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Escape" });
+    expect(onClose).toHaveBeenCalled();
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 });

@@ -691,7 +691,8 @@ import { useAutoSourceCheck } from "./features/source-check/use-auto-source-chec
 import { useProvGeneration } from "./hooks/use-prov-generation";
 import { useFileManager } from "./hooks/use-file-manager";
 import { useCapture } from "./hooks/use-capture";
-import { ensureReactionsLoaded } from "./features/reactions/reaction-store";
+import { ensureReactionsLoaded, setReactionsOnCreate } from "./features/reactions/reaction-store";
+import type { ReactionValue } from "./features/reactions/ReactionButtons";
 
 // components
 import { WelcomeDialog } from "./components/WelcomeDialog";
@@ -10259,14 +10260,19 @@ export function NoteApp() {
       sourceAsset?: MemoSourceAsset,
       sourceNote?: MemoSourceNote,
       folder?: string,
-      opts?: { toastOnSuccess?: boolean; sourceEdge?: MemoSourceEdge },
+      opts?: { toastOnSuccess?: boolean; sourceEdge?: MemoSourceEdge; reactions?: readonly ReactionValue[] },
     ): Promise<boolean> => {
-      const ok = await capture.handleCreateCapture(text, sourceAsset, sourceNote, folder, opts?.sourceEdge);
-      if (!ok) pushMemoToast("failed");
-      else if (opts?.toastOnSuccess) pushMemoToast("saved");
-      return ok;
+      const entry = await capture.handleCreateCaptureEntry(text, sourceAsset, sourceNote, folder, opts?.sourceEdge);
+      if (!entry) {
+        pushMemoToast("failed");
+        return false;
+      }
+      if (opts?.toastOnSuccess) pushMemoToast("saved");
+      // 書く画面で選んだリアクションは、保存が成功してメモの id が決まった後に付ける
+      if (opts?.reactions?.length) void setReactionsOnCreate(entry.id, opts.reactions);
+      return true;
     },
-    [capture.handleCreateCapture, pushMemoToast],
+    [capture.handleCreateCaptureEntry, pushMemoToast],
   );
   /**
    * 素材についてのメモ（sourceAsset のみ）を書く小窓・書く欄用。保存に失敗したら reject して、
@@ -20212,10 +20218,11 @@ export function NoteApp() {
           // 既定値は開いているフォルダ。ノートの「このフォルダに新規」と同じ規則
           folderOptions={noteFolderNames}
           defaultFolder={selectedFolder ?? undefined}
-          onSubmit={async (text, folder, target) => {
+          withReactions
+          onSubmit={async (text, folder, target, reactions) => {
             const { sourceAsset, sourceNote, sourceEdge } = memoTargetToSources(target ?? MEMO_TARGET_NONE);
             // 失敗したらダイアログを開いたまま文を残す（右下のピルで知らせる）
-            const ok = await saveMemo(text, sourceAsset, sourceNote, folder, { toastOnSuccess: true, sourceEdge });
+            const ok = await saveMemo(text, sourceAsset, sourceNote, folder, { toastOnSuccess: true, sourceEdge, reactions });
             if (ok) setShowQuickMemoDialog(false);
           }}
           onClose={() => setShowQuickMemoDialog(false)}

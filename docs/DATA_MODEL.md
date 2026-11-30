@@ -4285,7 +4285,7 @@ Defined in `src/lib/storage/types.ts`. The methods cluster into:
   none left is dropped from the map. `log` is the history of every set or
   removal as `{ target, reaction, on, at, via? }` (`on: false` = removed),
   oldest first, capped at 5000 entries; `via` records where the reaction was
-  made, e.g. `list` or `peek`.
+  made, e.g. `list`, `peek`, `panel` (the memo list in the right panel) or `create` (chosen while writing the memo).
   Reactions are kept out of notes, Knowledge pages and the index on purpose:
   they are the reader's response, not part of the content, so regenerating
   a page or sharing a note never carries or drops them. A write re-reads
