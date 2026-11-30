@@ -99,3 +99,17 @@ describe("MemoGalleryView 使用の列", () => {
     expect(headers()).not.toContain("Used");
   });
 });
+
+describe("メモ一覧（リスト表示）の「付け先」列", () => {
+  it("付け先のあるメモが 1 件も無ければ列ごと出さない", () => {
+    renderList([memo(1)]);
+    expect(headers().join(" ")).not.toContain("Attached to");
+  });
+
+  it("付け先を出し、付け先の無いメモは — にする", () => {
+    renderList([memo(1, { sourceNote: { fileId: "n1", title: "Sourdough" } }), memo(2)]);
+    expect(headers().join(" ")).toContain("Attached to");
+    expect(screen.getByText("Sourdough")).toBeTruthy();
+    expect(document.querySelectorAll('[data-test="memoSourceLine"]')).toHaveLength(1);
+  });
+});

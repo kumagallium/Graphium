@@ -2815,6 +2815,8 @@ export const en: Record<string, string> = {
   "memo.colUsedIn": "Used",
   "memo.colUsedInTooltip": "Number of notes this memo was inserted into, not counting Knowledge made from it (that is the book column)",
   "memo.colFolderTooltip": "Folders this memo is in (a memo can be in more than one)",
+  "memo.colSource": "Attached to",
+  "memo.colSourceTooltip": "What this memo is attached to (a note, a paragraph, a material, or a link between steps)",
   "memo.colDate": "Created",
   "memo.bulkDeleteConfirmTitle": "Delete selected memos",
   "memo.bulkDeleteConfirmMessage": "Delete {count} selected memos. {refCount} of them have already been inserted into notes. Those note bodies will not be affected.",
@@ -3945,6 +3947,8 @@ export const en: Record<string, string> = {
   // Attachment chip in the memo dialog
   "memoTarget.label": "Attached to: {name}",
   "memoTarget.thisNote": "This note",
+  "memoTarget.unknownNote": "Unknown note",
+  "memoTarget.page": "p.{page}",
   "memoTarget.removeName": "Detach",
   "memoTarget.removeUsage": "Without it, the memo is saved on its own",
   // Memos on a line (link) of the work-steps / operations graph
