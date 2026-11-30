@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.175.0](https://github.com/kumagallium/Graphium/compare/v0.174.3...v0.175.0) - 2026-11-30
+
+- [feat] Reactions (Makes sense / Spark) on memos and Knowledge pages by @kumagallium in https://github.com/kumagallium/Graphium/pull/1942
+
 ## [v0.174.3](https://github.com/kumagallium/Graphium/compare/v0.174.2...v0.174.3) - 2026-11-30
 
 - [fix] Restore article typography in the URL reader by @kumagallium in https://github.com/kumagallium/Graphium/pull/1938
