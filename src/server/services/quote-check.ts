@@ -5,13 +5,15 @@
  * 照合用の正規化。
  * - NFKC（全角半角・㎏→kg などを統一）
  * - 空白・改行・タブを全除去
- * - 句読点の統一（、，→,  。．→.）
+ * - 読点（、，,）は除去。句点は統一（。．→.）
+ *   読点は有無だけが違う引用が多い（知見の題は読点を落として言い換えられる）。
+ *   測定 2026-11-30: 読点 1 つの差で、正しい規則フレームが原文照合で捨てられていた
  * - 小文字化
  */
 export function normalizeForQuoteMatch(s: string): string {
   return s
     .normalize("NFKC")
-    .replace(/[、，]/g, ",")
+    .replace(/[、，,]/g, "")
     .replace(/[。．]/g, ".")
     .replace(/\s+/g, "")
     .toLowerCase();

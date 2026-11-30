@@ -315,6 +315,38 @@ describe("parseRuleFrame", () => {
     expect(r.frame).toBeUndefined();
     expect(r.dropped).toBeGreaterThan(0);
   });
+  it("条件だけ・帰結だけの frame は残さない（+1）", () => {
+    const noCond = parseRuleFrame({ ...raw, conditions: [] }, "general", SRC);
+    expect(noCond.frame).toBeUndefined();
+    expect(noCond.dropped).toBe(1);
+    const noCons = parseRuleFrame({ conditions: raw.conditions, consequences: [] }, "general", SRC);
+    expect(noCons.frame).toBeUndefined();
+    expect(noCons.dropped).toBe(1);
+  });
+  it("帰結の項目がすべて条件と同じ項目なら frame を残さない（言い換えは規則にならない）", () => {
+    const same = { item: "κ_lat", comparator: "present", span: "ボールミル粉砕は κ_lat を下げる" };
+    const r = parseRuleFrame({ conditions: [same], consequences: [{ ...same, comparator: "decreases" }] }, "general", SRC);
+    expect(r.frame).toBeUndefined();
+    expect(r.dropped).toBe(1);
+  });
+  it("値の無い大小の比較（lt / gt / le / ge）は比較子だけ外す", () => {
+    const r = parseRuleFrame(
+      { conditions: [{ item: "ボールミル粉砕", comparator: "gt", span: "ボールミル粉砕は κ_lat を下げる" }], consequences: raw.consequences },
+      "general",
+      SRC,
+    );
+    expect(r.frame?.conditions[0].comparator).toBeUndefined();
+    expect(r.frame?.conditions[0].item).toBe("ボールミル粉砕");
+  });
+  it("帰結の項目が原文照合で全滅したら、条件が残っていても frame を残さない", () => {
+    const r = parseRuleFrame(
+      { conditions: raw.conditions, consequences: [{ item: "κ_lat", span: "原文に無い長い引用です" }] },
+      "general",
+      SRC,
+    );
+    expect(r.frame).toBeUndefined();
+    expect(r.dropped).toBe(1);
+  });
 });
 
 describe("parseObservationFrame", () => {
