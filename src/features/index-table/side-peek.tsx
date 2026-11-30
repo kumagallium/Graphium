@@ -174,6 +174,8 @@ import { ProvIndicatorLayer, BlockHoverHighlight } from "@features/context-label
 import { isProvLabelsEnabled } from "@features/settings";
 import { setupLabelAutoAssign } from "@features/context-label/label-auto";
 import { KnowledgeStatusChip } from "@features/wiki/KnowledgeStatusChip";
+import { PeekReactionButtons } from "@features/reactions/PeekReactionButtons";
+import { reactionTargetForWiki } from "@features/reactions/reaction-store";
 import type { GraphiumIndex, NoteIndexEntry } from "@features/navigation";
 import {
   CitePickerModal,
@@ -2404,6 +2406,11 @@ function SidePeekInner({
             onAdd={onAddToKnowledge}
             onOpen={(wikiNoteId) => onNavigate(wikiNoteId)}
           />
+        )}
+
+        {/* 知識ページ（洞察・知見など）のリアクション。チャットの引用やグラフから開いたときも、ここで付けられる */}
+        {noteId.startsWith("wiki:") && (
+          <PeekReactionButtons target={reactionTargetForWiki(noteId.slice("wiki:".length))} />
         )}
 
         <span

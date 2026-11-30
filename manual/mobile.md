@@ -81,6 +81,10 @@ Click a single memo to open its detail: edit the text (an **Edit history** is ke
 
 Each note also has a **Memos** tab in its right panel, showing the memos attached to that note.
 
+### Reactions on memos {#memo-reactions}
+
+Every memo carries two buttons, **Makes sense** (thumbs-up) and **Spark** (light bulb), on the card in **Gallery** view and in each row of **List** view. They work like the [reactions in Knowledge lists](/knowledge-layer#reactions): press one, the other, or both, and press again to remove. To look again at only what caught your attention, use the reaction filter button in the toolbar (**Filter by reaction**). It keeps the memos that carry any of the kinds you pick.
+
 ## Putting memos into notes
 
 A memo is raw material; sooner or later you pull it into a note.
