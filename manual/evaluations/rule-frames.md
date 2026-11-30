@@ -2,7 +2,7 @@
 
 **Question.** How accurately is the "rule frame" (condition → consequence) attached to a claim extracted? If I fix the extraction instruction and the checks, does it get better?
 
-**Short answer.** Yes, to a degree. After the fix, rule frames that were both correctly typed and correctly filled rose from 24% to 44% of what came out (gpt-oss-120b, two runs combined). On a made-up set with known answers, every rule it picked up was filled correctly (7 and 7 of 9, up from 6 and 4). Even with a stronger model, only 5 of 10 passed all three points, so errors remain.
+**Short answer.** Yes, to a degree. After the fix, rule frames that were both correctly typed and correctly filled rose from 24% to 44% of what came out (gpt-oss-120b, two runs combined). On a made-up set with known answers, every rule it picked up was filled correctly (7 and 7 of 9, up from 6 and 4). Even with a stronger model, only 5 of 10 passed all three points, so errors remain. Measured again on experiment records, the made-up set clearly improved, but on my own experiment records the rate did not rise and the stronger model produced fewer rules (see [Measured again on experiment records](#measured-again-on-experiment-records)).
 
 ## How I measured it
 
@@ -33,7 +33,38 @@ Set 2 (judgment of the rule frames that came out, two runs combined).
 - Of the 25 before the fix, 11 had an empty condition or consequence.
 - Quotes thrown out by the check against the source (judgment and observation frames included, per run): 162 and 140 down to 78 and 96 with gpt-oss-120b. 13 with claude-opus-5.
 
-## What I read from it
+## Measured again on experiment records
+
+Set 2 above was mostly development conversation, so on the same day I measured again on experiment records. This time, before and after were judged in the same round.
+
+- **Set 3: made-up, with known answers (experiment records).** Four notes (sintering, battery cycling, yeast culture, adhesive bonding) and 26 claims. 12 are rules, and 6 of those have a numeric threshold.
+- **Set 4: claims made from my own experiment records.** 71 claims that contain a number with a unit.
+- **Models.** gpt-oss-120b and claude-opus-5, two runs per condition. For Set 4, only the first run of claude-opus-5 was judged.
+
+Set 3 (12 rules, counts per run).
+
+| Condition | Filled correctly | Threshold caught with its value (of 6) | Non-rules taken as rules |
+|---|---|---|---|
+| Before / gpt-oss-120b | 9, 10 | 4, 4 | 1, 0 |
+| After / gpt-oss-120b | 11, 12 | 5, 6 | 0, 0 |
+| Before / claude-opus-5 | 12, 12 | 6, 6 | 2, 1 |
+| After / claude-opus-5 | 12, 12 | 6, 6 | 0, 0 |
+
+Set 4 (the rule frames that came out, as judged).
+
+| Condition | Came out | All three points | Partly | Wrongly typed |
+|---|---|---|---|---|
+| Before / gpt-oss-120b (two runs combined) | 11 | 3 (27%) | 6 | 2 |
+| After / gpt-oss-120b (two runs combined) | 20 | 5 (25%) | 11 | 4 |
+| Before / claude-opus-5 (first run) | 16 | 12 (75%) | 2 | 2 |
+| After / claude-opus-5 (first run) | 8 | 4 (50%) | 4 | 0 |
+
+- **On made-up experiment records, the fix clearly helped.** Numeric thresholds are caught with their value and unit.
+- **On my own experiment records, the rate for gpt-oss-120b did not rise** (27% and 25%). More frames came out and those passing all three points went from 3 to 5, but wrongly typed ones also went from 2 to 4.
+- **With claude-opus-5, fewer rules came out.** The counts were 16 and 11 before, and 8 and 8 after. In the first run, 7 of the 16 from before were, after the fix, treated as a single observation instead of a rule. The judge had seen 2 of those 7 as not rules (a property of one thing). The other 5 the judge had seen as correct rules.
+- **Most claims from experiment records are classed as a single observation.** With claude-opus-5 it was 55 to 62 of 71. An observation frame holds the thing observed and the results, not the condition side. A one-off relation, "under this condition, this happened", does not go into either frame as it is. The conditions sit in a separate field (the procedural conditions a claim depends on), in a different shape. I did not change this here.
+
+## What I read from it (Sets 1 and 2)
 
 - **One-sided rules are gone.**
 - **Wrongly typed frames went from 1 to 4.** These took a question, a concern, a decision or a procedure as a rule. The counts are too small to call it an increase, but it did not get better.
@@ -54,7 +85,8 @@ Set 2 (judgment of the rule frames that came out, two runs combined).
 
 ## Limits
 
-- One judge, one run. Before and after were judged in separate rounds.
+- One judge, one run. For Set 2, before and after were judged in separate rounds (for Set 4, in the same round).
 - Run-to-run spread is large (one run of my own notes gave anywhere from 6 to 21 rule frames). 10 of the 12 after the fix came from the first run.
-- My notes are mostly development conversation, with few experiment records. Notes with numbers and units may give different results.
+- Set 2 is mostly development conversation, and Set 4 is experiment records from one field. Records from other fields may give different results.
+- For the claims in Set 4 that moved from a rule to a single observation, the observation frames themselves were not judged.
 - The made-up set was built by the person who wrote the instruction. Its subjects differ from the examples in the instruction.
