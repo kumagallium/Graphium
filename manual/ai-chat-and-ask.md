@@ -285,6 +285,8 @@ Ask in chat, for example "fix this condition to match the table" or "make the ci
 - A note that is open changes in place, including one open in a side peek or another window. A note or skill that is not open is saved to its file. Either way, the history records it as an AI edit
 - Click the title on the card to open the note in a side peek, or the skill full screen
 
+![A card of suggested edits under the chat reply: the note's title, the number of changes and the reason, then a rewrite (Old and New) and an addition (New), each with Skip and Apply, and Skip all and Apply all (2) at the bottom](/screenshots/chat-edit-suggestions.png)
+
 What can be edited:
 
 | Target | Editable |

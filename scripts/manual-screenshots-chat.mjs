@@ -10,6 +10,7 @@
  *   node scripts/manual-screenshots-chat.mjs --port 6016
  *
  * 出力先: manual/public/screenshots/chat-images.png（画像を添えた会話と、入力欄に添えた画像）
+ *         manual/public/screenshots/chat-edit-suggestions.png（回答の下に出た修正案のカード）
  *         manual/public/screenshots/chat-beside-graph.png（左ナビのチャットのタブ・会話・横の全体グラフ。
  *           画面全体を撮る。グラフの配置が終わり、答えの一度きりの火花が消えるまで待ち、触れたページが収まるまで寄せる）
  */
@@ -33,6 +34,8 @@ const shots = [
   { story: "organisms-standalonechat-chatbesidegraph--manual-english-bread", file: "chat-beside-graph.png", graph: true },
   // 左ナビの「Ask how to」で開いた新しいチャット（渡す範囲が How to・例の問い）
   { story: "organisms-standalonechatworkspace--manual-english-how-to-chat", file: "chat-how-to.png", waitFor: "text=Ask how to use Graphium" },
+  // チャットに頼んだ直しが、回答の下に修正案のカードで出たところ（前と後・Apply / Skip・Apply all）
+  { story: "organisms-standalonechatworkspace--manual-english-edit-suggestions", file: "chat-edit-suggestions.png", waitFor: "text=Apply all" },
 ];
 
 // --only <file,...> で一部だけ撮る
