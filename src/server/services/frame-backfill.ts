@@ -60,6 +60,7 @@ export function buildFrameBackfillSystemPrompt(): string {
 For each Claim, fill in its frame (statementForm / decisionFrame / ruleFrame / observationFrame) using ONLY verbatim quotes from the Sources.
 If a frame does not apply to a Claim, omit that key. Do NOT invent anything that the Sources do not state. Anything that is not found verbatim in the Sources is discarded by a checker.
 Do not rewrite or reinterpret the Claim itself. Only the frame is needed.
+**Quote from the Sources, never from the Claim.** A Claim's title and body are a paraphrase of the Sources; a span copied from them is not in the Sources and is discarded. For each span, find the sentence in the Sources that says it and copy that sentence's words.
 For \`triggerTitles\` and \`rationaleRuleTitles\`, use only titles listed as that Claim's sibling titles.
 
 ${buildFrameInstructions()}

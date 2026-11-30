@@ -3276,6 +3276,14 @@ so both sides need the same shape. `procedureContext.keyParameters` is a
 different thing and stays separate — it holds the procedural conditions a
 Claim depends on, whereas a frame holds the content of the statement itself.
 
+A `ruleFrame` is kept only when **both** `conditions` and `consequences` have
+at least one item after verification. A frame with one side empty is not a
+"condition → consequence" that can be lined up with another, so the parser
+drops it (in a measurement on 2026-11-30, one-sided frames were mostly
+definitions and feature descriptions pressed into the shape). The rule applies
+to what the parser accepts from now on; one-sided frames stored before it are
+not rewritten.
+
 #### Quote-verification rule
 
 Every free-text field (`action`, `rationale`, `mechanism`, `FrameValue.span`)
@@ -3284,8 +3292,9 @@ source text (the note content at ingest) and discards what it cannot find —
 the same spirit as the "Do NOT invent" defaults in §3.6 (Honesty defaults).
 
 - **Matching.** Both sides are normalized per source (NFKC, whitespace
-  removed, punctuation unified) and compared by substring. Exact match would
-  drop too much to harmless copy slips. With several sources, each is checked
+  removed, commas removed, full stops unified) and compared by substring.
+  Exact match would drop too much to harmless copy slips; a quote that
+  differs from the source only by a comma is one of them. With several sources, each is checked
   **separately** — concatenating them could produce a false match at the seam.
 - **On failure.** `rationale` → `null`. `action` → the whole `decisionFrame`
   is dropped (it is not a decision without an action). `span` → that one
