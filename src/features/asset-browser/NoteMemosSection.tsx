@@ -29,13 +29,12 @@
 // （端点の名前が変わっても読める）。ブロックではないので、クリックでのハイライトはしない。
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Trash2, FileText, Pilcrow, ArrowRight } from "lucide-react";
+import { FileText, Pilcrow, ArrowRight } from "lucide-react";
 import type { CaptureIndex, CaptureEntry } from "../mobile-capture";
-import { formatDateTime } from "../../lib/format-datetime";
+import { MemoItemFooter } from "./MemoItemFooter";
 import { formatMemoEdgeLabel } from "../mobile-capture/memo-edge";
 import { MemoComposer } from "./MemoComposer";
 import { useT } from "../../i18n";
-import { PanelReactionButtons } from "../reactions/PanelReactionButtons";
 
 export type NoteMemosSectionProps = {
   /** 現在開いているノートの fileId */
@@ -269,44 +268,13 @@ export function NoteMemosSection({
                   <p style={{ margin: 0, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
                     {memo.text}
                   </p>
-                  <p
-                    style={{
-                      margin: "4px 0 0",
-                      fontSize: 10,
-                      color: "var(--color-text-tertiary)",
-                    }}
-                  >
-                    {formatDateTime(memo.createdAt)}
-                    {memo.usedIn && memo.usedIn.length > 0 && (
-                      <span style={{ marginLeft: 8 }}>{t("memo.citedCount", { count: String(memo.usedIn.length) })}</span>
-                    )}
-                  </p>
+                  {/* 操作は下の行に集める（本文の右に並べると本文が狭くなる） */}
+                  <MemoItemFooter
+                    memo={memo}
+                    reactions
+                    onDelete={onDeleteMemo && (() => onDeleteMemo(memo.id))}
+                  />
                 </div>
-                {/* リアクション。ボタン側で伝播を止めるので、カードのブロック選択とは混線しない */}
-                <PanelReactionButtons captureId={memo.id} />
-                {onDeleteMemo && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      // カードのブロック選択と混線しないよう伝播を止める
-                      e.stopPropagation();
-                      onDeleteMemo(memo.id);
-                    }}
-                    data-tooltip={t("memo.delete")}
-                    aria-label={t("memo.delete")}
-                    style={{
-                      border: "none",
-                      background: "transparent",
-                      color: "var(--color-text-tertiary)",
-                      cursor: "pointer",
-                      padding: 2,
-                      flexShrink: 0,
-                    }}
-                    className="hover:text-foreground transition-colors"
-                  >
-                    <Trash2 size={12} />
-                  </button>
-                )}
               </div>
             </div>
           );
