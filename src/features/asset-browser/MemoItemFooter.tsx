@@ -13,11 +13,14 @@ export function MemoItemFooter({
   memo,
   reactions = false,
   onDelete,
+  page,
 }: {
   memo: CaptureEntry;
   /** リアクションのボタンを出すか */
   reactions?: boolean;
   onDelete?: () => void;
+  /** 付け先のページ番号（素材のメモの一覧でだけ出す） */
+  page?: number;
 }) {
   const t = useT();
   return (
@@ -27,6 +30,7 @@ export function MemoItemFooter({
     >
       <span className="inline-flex items-center gap-2 whitespace-nowrap">
         {formatDateTime(memo.createdAt)}
+        {page !== undefined && <span>{t("memoTarget.page", { page: String(page) })}</span>}
         {memo.usedIn && memo.usedIn.length > 0 && (
           <span>{t("memo.citedCount", { count: String(memo.usedIn.length) })}</span>
         )}

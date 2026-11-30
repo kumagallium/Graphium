@@ -100,3 +100,29 @@ export const GalleryLongText: Story = {
     },
   ],
 };
+
+// 付け先: カードは 1 行（いちばん具体的なもの）、付け先の無いメモには出さない
+const SOURCE_MEMOS: CaptureEntry[] = [
+  { id: "s1", text: "蒸気は最初の 10 分だけ、と書いてある", createdAt: daysAgo(1), sourceAsset: { fileId: "a1", type: "pdf", pageNumber: 12 } },
+  { id: "s2", text: "べたつくので水回しを 2 回に分ける", createdAt: daysAgo(2), sourceNote: { fileId: "n1", title: "カンパーニュの試作", blockId: "b1", blockText: "生地を仕込む" } },
+  { id: "s3", text: "冷ましてから次へ渡す", createdAt: daysAgo(3), sourceNote: { fileId: "n1", title: "カンパーニュの試作" }, sourceEdge: { graph: "steps", from: "x", to: "y", fromLabel: "混合", toLabel: "焼成" } },
+  { id: "s4", text: "塩は後入れも試したい", createdAt: daysAgo(4) },
+];
+const sourceArgs = {
+  captureIndex: index(SOURCE_MEMOS),
+  loading: false,
+  onBack: () => {},
+  onOpenSource: () => {},
+  sourceLookup: {
+    noteTitle: (id: string) => (id === "n1" ? "カンパーニュの試作" : undefined),
+    asset: (id: string) => (id === "a1" ? { name: "パンの科学.pdf", type: "pdf" as const } : undefined),
+  },
+};
+
+export const ListWithSource: Story = { name: "リスト表示（付け先の列あり）", args: sourceArgs };
+
+export const GalleryWithSource: Story = {
+  ...GalleryLongText,
+  name: "ギャラリー表示（付け先の行あり）",
+  args: sourceArgs,
+};

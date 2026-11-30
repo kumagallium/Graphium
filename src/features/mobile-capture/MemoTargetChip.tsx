@@ -30,6 +30,14 @@ const ASSET_ICON: Partial<Record<MediaType, LucideIcon>> = {
   data: Table2,
 };
 
+/** 付け先の種類ごとのアイコン（付け先チップと、保存済みメモの付け先の行で共通） */
+export function memoTargetIcon(kind: "asset" | "block" | "note" | "edge", assetType?: MediaType): LucideIcon {
+  if (kind === "block") return Pilcrow;
+  if (kind === "note") return FileText;
+  if (kind === "edge") return ArrowRight;
+  return (assetType && ASSET_ICON[assetType]) || Paperclip;
+}
+
 export type MemoTargetChipProps = {
   target: MemoTarget;
   /** ✕ で外せるか。外したら onRemove が呼ばれる */
@@ -47,19 +55,19 @@ export function MemoTargetChip({ target, removable = false, onRemove, disabled =
   let label: string;
   if (target.kind === "block" && target.asset) {
     // 素材ブロック（画像・動画・PDF）は素材の名前と種類のアイコンで見せる
-    Icon = ASSET_ICON[target.asset.type] ?? Paperclip;
+    Icon = memoTargetIcon("asset", target.asset.type);
     label = target.asset.name;
   } else if (target.kind === "block") {
-    Icon = Pilcrow;
+    Icon = memoTargetIcon("block");
     label = target.blockText || t("memo.linkedBlock");
   } else if (target.kind === "note") {
-    Icon = FileText;
+    Icon = memoTargetIcon("note");
     label = target.title || t("memoTarget.thisNote");
   } else if (target.kind === "edge") {
-    Icon = ArrowRight;
+    Icon = memoTargetIcon("edge");
     label = formatMemoEdgeLabel(target.edge);
   } else {
-    Icon = ASSET_ICON[target.type] ?? Paperclip;
+    Icon = memoTargetIcon("asset", target.type);
     label = target.name;
   }
 

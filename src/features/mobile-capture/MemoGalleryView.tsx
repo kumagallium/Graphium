@@ -8,6 +8,8 @@ import { StickyNote, Trash2, Archive, BookOpen, ClipboardCopy, Network, History,
 import { BulkActionBar, type BulkAction } from "@/ui/bulk-action-bar";
 import { CaptureDialog } from "./CaptureDialog";
 import { ExpandableMemoText } from "./ExpandableMemoText";
+import { MemoSourceLine } from "./MemoSourceLine";
+import { memoSources, type MemoSourceLookup, type MemoSourceView } from "./memo-source";
 import cytoscape from "cytoscape";
 import { ensureCytoscapePlugins } from "../../lib/cytoscape-setup";
 import {
@@ -129,6 +131,9 @@ const graphStyle: cytoscape.StylesheetStyle[] = [
   },
 ];
 
+/** 索引を渡されないとき（Storybook など）。名前はメモに残っている写しで出す */
+const NO_SOURCE_LOOKUP: MemoSourceLookup = { noteTitle: () => undefined, asset: () => undefined };
+
 function MemoDetailModal({
   entry,
   onClose,
@@ -136,8 +141,13 @@ function MemoDetailModal({
   onArchive,
   onNavigateNote,
   onEdit,
+  sources,
+  onOpenSource,
 }: {
   entry: CaptureEntry;
+  /** 付け先（具体的なものから順）。全部を並べる */
+  sources: MemoSourceView[];
+  onOpenSource?: (source: MemoSourceView) => void;
   onClose: () => void;
   onDelete?: () => void;
   onArchive?: () => void;
@@ -364,6 +374,20 @@ function MemoDetailModal({
                 {entry.text}
               </p>
             )}
+            {!editing && sources.length > 0 && (
+              <div className="mt-4 pt-3 border-t border-border">
+                <div className="text-[11px] font-medium text-muted-foreground mb-1.5">{t("memo.colSource")}</div>
+                <div className="flex flex-col gap-1">
+                  {sources.map((source, i) => (
+                    <MemoSourceLine
+                      key={i}
+                      source={source}
+                      onOpen={onOpenSource ? () => { onClose(); onOpenSource(source); } : undefined}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
             {!editing && (entry.knowledgedInto?.length ?? 0) > 0 && (
               <div className="mt-4 pt-3 border-t border-border">
                 <div className="flex items-center gap-1.5 text-[11px] font-medium text-primary mb-1.5">
@@ -497,8 +521,11 @@ function MemoCard({
   onArchive,
   onOpenKnowledged,
   insertDisabled,
+  source,
 }: {
   entry: CaptureEntry;
+  /** 付け先（いちばん具体的なもの）。付け先が無いメモには何も出さない */
+  source?: MemoSourceView;
   /** captures 内での位置。範囲選択（useRangeSelect）が行番号として使う */
   index: number;
   /** このタイルが選択中か */
@@ -555,6 +582,8 @@ function MemoCard({
       <ExpandableMemoText text={entry.text} variant="card" textClassName="indent-3" />
       {/* フォルダと下の行はカードの下端に寄せる（本文の長さが違っても、同じ段のカードで位置が揃う） */}
       <div className="mt-auto">
+        {/* 付け先。カードを押すと詳細が開くので、ここでは押せなくする（開くのは詳細から） */}
+        {source && <MemoSourceLine source={source} className="mb-2" />}
         {/* 入っているフォルダ。素材と違って導出は無いので、全部が手で入れた分 */}
         {(entry.noteContexts?.length ?? 0) > 0 && (
           <div className="flex flex-wrap gap-1 mb-2">
@@ -724,6 +753,8 @@ export function MemoGalleryView({
   onArchiveMemo,
   onEditMemoContexts,
   noteFolders,
+  sourceLookup = NO_SOURCE_LOOKUP,
+  onOpenSource,
 }: {
   captureIndex: CaptureIndex | null;
   loading: boolean;
@@ -752,6 +783,10 @@ export function MemoGalleryView({
   onEditMemoContexts?: (captureIds: readonly string[], edit: CaptureContextsEdit) => Promise<void> | void;
   /** フォルダの候補（ノート側で使われている名前 + 空フォルダ） */
   noteFolders?: readonly string[];
+  /** 付け先の今の名前を引く。無ければ保存時の写し・種類の名前で出す */
+  sourceLookup?: MemoSourceLookup;
+  /** 付け先を開く（詳細から） */
+  onOpenSource?: (source: MemoSourceView) => void;
 }) {
   const t = useT();
   // アーカイブ・ゴミ箱を除いた active なメモのみ一覧に表示する
@@ -791,6 +826,18 @@ export function MemoGalleryView({
     () => allCaptures.length === 0 || allCaptures.some((c) => (c.usedIn?.length ?? 0) > 0),
     [allCaptures],
   );
+  // 付け先の列も同じ規則 — どのメモにも付け先が無いときは出さない
+  const showSourceColumn = useMemo(
+    () => allCaptures.some((c) => c.sourceAsset || c.sourceNote || c.sourceEdge),
+    [allCaptures],
+  );
+  // 付け先は全件ぶんまとめて引く（チェックやホバーの再描画のたびに索引を引き直さない）
+  const sourcesById = useMemo(
+    () => new Map(allCaptures.map((c) => [c.id, memoSources(c, sourceLookup)])),
+    // t: 言語を切り替えたら、種類の名前などの文言も作り直す
+    [allCaptures, sourceLookup, t],
+  );
+  const sourcesOf = (entry: CaptureEntry) => sourcesById.get(entry.id) ?? [];
   // フォルダの列も同じ規則 — どのメモもフォルダに入っていないときは出さない。
   // ギャラリー表示のカードと同じ印（ContextBadge）で、ノート一覧のフォルダ列と同じ位置に置く
   const showFolderColumn = useMemo(
@@ -1144,6 +1191,7 @@ export function MemoGalleryView({
                     : undefined
                 }
                 insertDisabled={insertDisabled}
+                source={sourcesOf(entry)[0]}
               />
             ))}
           </div>
@@ -1162,6 +1210,11 @@ export function MemoGalleryView({
                   />
                 </th>
                 <th className="py-2 px-3">{t("memo.colText")}</th>
+                {showSourceColumn && (
+                  <th className="py-2 px-3 w-[200px]" data-tooltip={t("memo.colSourceTooltip")}>
+                    {t("memo.colSource")}
+                  </th>
+                )}
                 {showUsedColumn && (
                   <th className="py-2 px-2 w-[60px] text-center whitespace-nowrap" data-tooltip={t("memo.colUsedInTooltip")}>
                     {t("memo.colUsedIn")}
@@ -1191,6 +1244,7 @@ export function MemoGalleryView({
             <tbody>
               {captures.map((entry, index) => {
                 const isSelected = selectedIds.has(entry.id);
+                const source = sourcesOf(entry)[0];
                 const usedCount = entry.usedIn?.length ?? 0;
                 const knowledgedCount = entry.knowledgedInto?.length ?? 0;
                 return (
@@ -1223,6 +1277,14 @@ export function MemoGalleryView({
                     <td className="py-2 px-3 min-w-0">
                       <ExpandableMemoText text={entry.text} variant="row" />
                     </td>
+                    {showSourceColumn && (
+                      // max-w: 表の自動レイアウトで長い名前が列を広げないように切る
+                      <td className="py-2 px-3 max-w-[200px]">
+                        {source
+                          ? <MemoSourceLine source={source} />
+                          : <span className="text-muted-foreground/40 text-xs">—</span>}
+                      </td>
+                    )}
                     {showUsedColumn && (
                       <td className="py-2 px-2 text-center text-xs text-muted-foreground tabular-nums">
                         {usedCount > 0
@@ -1323,6 +1385,8 @@ export function MemoGalleryView({
       {detailEntry && (
         <MemoDetailModal
           entry={detailEntry}
+          sources={sourcesOf(detailEntry)}
+          onOpenSource={onOpenSource}
           onClose={() => setDetailEntry(null)}
           onDelete={onDeleteMemo ? () => { onDeleteMemo(detailEntry.id); setDetailEntry(null); } : undefined}
           onArchive={onArchiveMemo ? () => { onArchiveMemo(detailEntry.id); setDetailEntry(null); } : undefined}

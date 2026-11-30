@@ -108,6 +108,7 @@ export function MemoList({ memos, onDeleteMemo, onOpenMemo, emptyContent, reacti
                 {/* 項目を開く操作の外に置く（押しても項目は開かない） */}
                 <MemoItemFooter
                   memo={memo}
+                  page={memo.sourceAsset?.pageNumber}
                   reactions={reactions}
                   onDelete={onDeleteMemo && (() => onDeleteMemo(memo.id))}
                 />
