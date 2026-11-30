@@ -41,6 +41,8 @@ export type IngesterRuleFrame = {
 };
 export type IngesterObservationFrame = {
   featureOfInterest?: string;
+  /** この観測が成り立った条件（知見が言っているものだけ。無ければキーごと持たない） */
+  conditions?: FrameValue[];
   results: FrameValue[];
 };
 
@@ -226,7 +228,13 @@ If the note has none, omit the key entirely.
 Only when \`statementForm\` is \`instance\` **and** \`epistemicStatus\` is \`observation\`.
 
 - \`featureOfInterest\`: the thing observed (a sample name, a system), in the note's own words. **Do NOT invent** a feature of interest or a value the note does not state.
+- \`conditions\`: the condition(s) this observation was made under, as the Claim itself states them — what was set, varied, or applied for this case. Same \`FrameValue\` shape as \`results\` (\`span\` verbatim; \`item\` / \`value\` / \`unit\` inside the span). Only the conditions the Claim is about; the rest of the protocol belongs in \`procedureContext\`. When the note gives a setting (a temperature, a time, an amount, a size), the condition is \`eq\` with that setting as \`value\` — not a bare \`present\`. Omit the key if the note states none. **Do NOT invent a condition.**
 - \`results\`: the quantities seen, in the same \`FrameValue\` shape as the Rule frame (\`span\` verbatim; \`item\` / \`value\` / \`unit\` inside the span).
+- A relation seen in one run or one series (「この試料で X を上げたら Y が下がった」) is an \`instance\`: put X in \`conditions\` and Y in \`results\`. Do not make it a Rule frame.
+
+Example: 「湯温 92 ℃で 3 分抽出した 1 杯は、濃度が 1.35% だった」 →
+\`conditions: [{ "item": "湯温", "comparator": "eq", "value": "92 ℃", "span": "湯温 92 ℃で 3 分抽出した 1 杯は、濃度が 1.35% だった" }]\`,
+\`results: [{ "item": "濃度", "comparator": "eq", "value": "1.35%", "span": "湯温 92 ℃で 3 分抽出した 1 杯は、濃度が 1.35% だった" }]\`
 
 If the note has none, omit the key entirely.`;
 }
@@ -429,6 +437,7 @@ Respond with valid JSON only (no markdown wrapper, no explanation outside JSON):
       },
       "observationFrame": {                                             // statementForm=instance かつ epistemicStatus=observation のときだけ
         "featureOfInterest": "word from the note",
+        "conditions": [ /* same shape as FrameValue above. Omit if the note states none */ ],
         "results": [ /* same shape as FrameValue above */ ]
       },
       "procedureContext": {                                              // 手順依存の主張のときだけ。下の Procedure context 参照
@@ -976,7 +985,16 @@ export function parseFrameValue(
   if (!isPlainObject(raw)) return { dropped: 1 };
   if (typeof raw.span !== "string" || !quoteAppearsInAny(raw.span, sources)) return { dropped: 1 };
   const span = raw.span.trim();
-  if (typeof raw.item !== "string" || !containsWithin(raw.item, span)) return { dropped: 1 };
+  if (typeof raw.item !== "string" || raw.item.trim().length === 0) return { dropped: 1 };
+  if (!containsWithin(raw.item, span)) {
+    // 原文が量の名前を省いている文（「今回は 0.4 mm を用いた」）では、項目名が引用の中に無い。
+    // 値が引用の中にあり、項目名が出典のどこかに出ているときだけ残す（測定 2026-11-30: 正しい条件がここで落ちていた）
+    const hasValueInSpan =
+      (typeof raw.value === "number" && Number.isFinite(raw.value) && containsWithin(raw.value, span)) ||
+      (typeof raw.value === "string" && raw.value.trim().length > 0 && containsWithin(raw.value, span));
+    const item = raw.item;
+    if (!hasValueInSpan || !sources.some((src) => containsWithin(item, src))) return { dropped: 1 };
+  }
   const out: FrameValue = { item: raw.item.trim(), span };
   if (typeof raw.comparator === "string" &&
       (FRAME_COMPARATOR_VALUES as string[]).includes(raw.comparator)) {
@@ -1089,7 +1107,8 @@ export function parseRuleFrame(
  * 観察フレームを検証する。
  * - statementForm が instance かつ epistemicStatus が observation のときだけ残す（それ以外は +1 で捨てる）
  * - featureOfInterest が原文に無い → 削除（+1）
- * - results が全部空 → frame を undefined
+ * - results が全部空 → frame を undefined（conditions があっても残さない）
+ * - conditions は原文照合して残す。結果と同じ項目の条件は、その項目だけ捨てる（+1）
  */
 export function parseObservationFrame(
   raw: unknown,
@@ -1102,7 +1121,8 @@ export function parseObservationFrame(
     return { dropped: 1 };
   }
   const res = parseFrameValues(raw.results, sources);
-  let dropped = res.dropped;
+  const cond = parseFrameValues(raw.conditions, sources);
+  let dropped = res.dropped + cond.dropped;
   let featureOfInterest: string | undefined;
   if (typeof raw.featureOfInterest === "string" && raw.featureOfInterest.trim().length > 0) {
     // 試料名は短いことが多いので item と同じく最短長なし。span 内照合ではなく出典内照合
@@ -1117,6 +1137,11 @@ export function parseObservationFrame(
   }
   const frame: IngesterObservationFrame = { results: res.values };
   if (featureOfInterest) frame.featureOfInterest = featureOfInterest;
+  // 条件は frame を残すかどうかに影響しない。結果と同じ項目の条件は条件になっていないので、その項目だけ捨てる
+  const resultItems = new Set(res.values.map((v) => normalizeForQuoteMatch(v.item)));
+  const conds = cond.values.filter((v) => !resultItems.has(normalizeForQuoteMatch(v.item)));
+  dropped += cond.values.length - conds.length;
+  if (conds.length > 0) frame.conditions = conds;
   return { frame, dropped };
 }
 

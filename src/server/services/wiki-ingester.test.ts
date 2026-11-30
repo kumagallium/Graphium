@@ -261,6 +261,17 @@ describe("parseFrameValue", () => {
   it("item が span 内に無ければ捨てる（+1）", () => {
     expect(parseFrameValue({ item: "処理", span }, SRC).dropped).toBe(1);
   });
+  it("item が span 内に無くても、値が span にあり item が出典のどこかにあれば残す", () => {
+    const src = ["ノズル径を変えて急冷した。今回は 0.4 mm を用いて実験を行った。"];
+    const sp = "今回は 0.4 mm を用いて実験を行った";
+    const r = parseFrameValue({ item: "ノズル径", comparator: "eq", value: "0.4 mm", span: sp }, src);
+    expect(r.dropped).toBe(0);
+    expect(r.value?.item).toBe("ノズル径");
+    // 値が無い・値が span に無い・item が出典のどこにも無い、のどれかなら捨てる
+    expect(parseFrameValue({ item: "ノズル径", span: sp }, src).dropped).toBe(1);
+    expect(parseFrameValue({ item: "ノズル径", value: "0.8 mm", span: sp }, src).dropped).toBe(1);
+    expect(parseFrameValue({ item: "回転数", value: "0.4 mm", span: sp }, src).dropped).toBe(1);
+  });
   it("value（文字列）が span 内に無ければ捨てる", () => {
     expect(parseFrameValue({ item: "κ_lat", value: "焼結", span }, SRC).dropped).toBe(1);
   });
@@ -374,6 +385,34 @@ describe("parseObservationFrame", () => {
   });
   it("results が全部空なら frame を undefined", () => {
     const r = parseObservationFrame({ ...raw, results: [] }, "instance", "observation", SRC);
+    expect(r.frame).toBeUndefined();
+  });
+  const cond = { item: "焼結温度", comparator: "eq", value: 800, unit: "℃", span: "焼結温度は 800 ℃ とした" };
+  it("conditions が原文と合えば残る", () => {
+    const r = parseObservationFrame({ ...raw, conditions: [cond] }, "instance", "observation", SRC);
+    expect(r.frame?.conditions).toHaveLength(1);
+    expect(r.dropped).toBe(0);
+  });
+  it("原文に無い条件の項目だけ落ちる（結果は残る）", () => {
+    const bad = { item: "温度", value: 1, span: "原文に無い長い引用です" };
+    const r = parseObservationFrame({ ...raw, conditions: [cond, bad] }, "instance", "observation", SRC);
+    expect(r.frame?.conditions).toHaveLength(1);
+    expect(r.frame?.results).toHaveLength(1);
+    expect(r.dropped).toBe(1);
+  });
+  it("results と同じ item の条件だけ落ちる（frame は残り、条件が 0 件ならキーを付けない）", () => {
+    const same = { item: "κ_lat", value: 0.8, span: "試料 A の κ_lat は 0.8 W/mK だった" };
+    const r = parseObservationFrame({ ...raw, conditions: [same] }, "instance", "observation", SRC);
+    expect(r.frame?.results).toHaveLength(1);
+    expect(r.frame && "conditions" in r.frame).toBe(false);
+    expect(r.dropped).toBe(1);
+  });
+  it("conditions が無くても frame は残り、キーも無い", () => {
+    const r = parseObservationFrame(raw, "instance", "observation", SRC);
+    expect(r.frame && "conditions" in r.frame).toBe(false);
+  });
+  it("results が空なら conditions があっても frame は残らない", () => {
+    const r = parseObservationFrame({ ...raw, results: [], conditions: [cond] }, "instance", "observation", SRC);
     expect(r.frame).toBeUndefined();
   });
 });

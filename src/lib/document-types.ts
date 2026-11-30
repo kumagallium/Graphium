@@ -737,6 +737,11 @@ export type RuleFrame = {
 /** 観測フレーム: 観測対象と結果 */
 export type ObservationFrame = {
   featureOfInterest?: string;
+  /**
+   * この観測が成り立った条件（知見そのものが「この条件で」と言っているものだけ）。
+   * span は原文の引用。手順全体の設定は procedureContext に置く。無い・空のときはキー自体を持たない。
+   */
+  conditions?: FrameValue[];
   results: FrameValue[];
   reviewState: FrameReviewState;
 };

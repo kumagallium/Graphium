@@ -37,6 +37,12 @@ export type AsterismObservationTerm = {
   observation_iri: string;
 } & TermFields;
 
+/** observation_condition_terms.json の行（キー順は固定。observation_terms.json と同じ形） */
+export type AsterismObservationConditionTerm = {
+  observation_id: string;
+  observation_iri: string;
+} & TermFields;
+
 /**
  * 親ファイル（judgments / rules / observations / interpretations / untyped）の行。
  * 全ファイル共通の同じキー集合・同じ順序を全行に出す（省略しない）。
@@ -91,7 +97,8 @@ export type AsterismBundleFileName =
   | "interpretations.json"
   | "untyped.json"
   | "rule_terms.json"
-  | "observation_terms.json";
+  | "observation_terms.json"
+  | "observation_condition_terms.json";
 
 export type AsterismBundle = {
   /** ファイル名 → 行の配列（0 件のファイルは含めない） */
@@ -374,6 +381,15 @@ export function buildAsterismBundle(
       o.results.forEach((v, i) => {
         const t: AsterismObservationTerm = { observation_id: id, observation_iri: row.iri, ...toTerm(v, i, asterism) };
         push("observation_terms.json", t);
+      });
+      // 条件は別ファイルに出す（observation_terms.json の行・並び・件数は変えない）
+      o.conditions?.forEach((v, i) => {
+        const t: AsterismObservationConditionTerm = {
+          observation_id: id,
+          observation_iri: row.iri,
+          ...toTerm(v, i, asterism),
+        };
+        push("observation_condition_terms.json", t);
       });
     }
   }
