@@ -86,7 +86,7 @@ Claims also show an evidence status: **?candidate** (used in only 1 note) or **â
 
 ![Knowledge list view showing claims with Type, Sources, Derived, Incoming, and Source check columns](/screenshots/knowledge-list.png)
 
-## Reactions {#reactions}
+## Reactions <Badge type="tip" text="Added in v0.175.0 (2026-11-30)" /> {#reactions}
 
 Each row in a knowledge list has a **Reactions** column with two buttons. Press one to add your own reaction to that page:
 
