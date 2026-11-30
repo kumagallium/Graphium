@@ -10,12 +10,13 @@ import { DIALOG_LAYER } from "@/ui/z-layers";
 import { useMemo, useState } from "react";
 import { Trash2, RotateCcw, AlertTriangle, Archive, Send } from "lucide-react";
 import type { GraphiumIndex, NoteIndexEntry } from "./index-file";
-import { findIncomingReferences } from "./index-file";
+import { findIncomingReferencesMap } from "./index-file";
 import type { MediaIndexEntry } from "../asset-browser/media-index";
 import type { CaptureEntry } from "../mobile-capture/capture-store";
 import { useT } from "../../i18n";
 import { confirmAction } from "../../ui/confirm-dialog";
 import { Breadcrumb } from "../../components/Breadcrumb";
+import { useRangeSelect } from "../../hooks/use-range-select";
 
 type TabKey = "trash" | "archive";
 
@@ -188,13 +189,10 @@ export function TrashView({
   };
 
   // 参照数の事前計算（noteId → 参照元エントリ配列）
-  const refMap = useMemo(() => {
-    const map = new Map<string, NoteIndexEntry[]>();
-    for (const note of entries) {
-      map.set(note.noteId, findIncomingReferences(rawNoteIndex, note.noteId));
-    }
-    return map;
-  }, [rawNoteIndex, entries]);
+  const refMap = useMemo(
+    () => findIncomingReferencesMap(rawNoteIndex, entries.map((n) => n.noteId)),
+    [rawNoteIndex, entries],
+  );
 
   // タブごとのソート: ゴミ箱は deletedAt 降順、アーカイブは archivedAt 降順
   const sorted = useMemo(() => {
@@ -205,6 +203,13 @@ export function TrashView({
       return tb - ta;
     });
   }, [entries, tab]);
+
+  // 範囲選択（ドラッグ / Shift+クリック）。ノート一覧などと同じ手つき。
+  // 配列の参照が変わるとフックが Shift の起点を捨てるので、並びが同じ間は同じ配列を渡す
+  // （インデックスの保存のたびに sorted は作り直される）
+  const orderedKey = sorted.map((n) => n.noteId).join("\n");
+  const orderedIds = useMemo(() => orderedKey.split("\n"), [orderedKey]);
+  const range = useRangeSelect(orderedIds, selectedIds, setSelectedIds);
 
   const switchTab = (next: TabKey) => {
     setTab(next);
@@ -390,35 +395,55 @@ export function TrashView({
               </tr>
             </thead>
             <tbody>
-              {sorted.map((note) => {
+              {sorted.map((note, index) => {
                 const refs = refMap.get(note.noteId) ?? [];
                 const isSelected = selectedIds.has(note.noteId);
                 const dateField = tab === "trash" ? note.deletedAt : note.archivedAt;
                 return (
                   <tr
                     key={note.noteId}
-                    className={`border-b border-border/50 ${
-                      isSelected ? "bg-muted/30" : "hover:bg-muted/20"
+                    className={`border-b border-border/50 transition-colors ${
+                      isSelected ? "bg-primary/5" : "hover:bg-muted/20"
                     }`}
+                    onMouseDown={(e) => range.onRowMouseDown(e, index)}
+                    onMouseEnter={() => range.onRowMouseEnter(index)}
                   >
-                    <td className="px-3 py-2">
+                    {/* チェックボックス（押すとトグル / そのままドラッグで範囲選択）。
+                        マウスは td 側で受け、input はキーボード操作（Space）だけを受ける */}
+                    <td
+                      className="px-3 py-2 cursor-pointer"
+                      data-tooltip={t("nav.dragToRangeSelect")}
+                      onMouseDown={(e) => range.onCheckboxMouseDown(e, index)}
+                    >
                       <input
                         type="checkbox"
                         checked={isSelected}
                         onChange={() => toggleOne(note.noteId)}
                         aria-label={t("trash.selectRow")}
-                        data-tooltip={t("trash.selectRow")}
+                        className="pointer-events-none"
                       />
                     </td>
                     <td className="px-3 py-2 text-foreground truncate max-w-md">
                       {tab === "archive" && onOpenArchived ? (
-                        <button
-                          onClick={() => onOpenArchived(note.noteId, note.source === "ai")}
-                          className="text-left text-foreground hover:underline truncate max-w-full"
+                        // button 要素だと範囲選択が始まらない（フックが対話要素を除外する）ので、
+                        // 題の上からもドラッグできるよう span にしてキーボード操作を足している
+                        <span
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => {
+                            if (range.shouldSuppressClick()) return;
+                            onOpenArchived(note.noteId, note.source === "ai");
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key !== "Enter" && e.key !== " ") return;
+                            e.preventDefault();
+                            onOpenArchived(note.noteId, note.source === "ai");
+                          }}
+                          className="text-left text-foreground hover:underline cursor-pointer"
                           data-tooltip={t("archive.openPeek")}
                         >
                           {note.title || <span className="text-muted-foreground italic">{t("nav.untitled")}</span>}
-                        </button>
+                        </span>
                       ) : (
                         note.title || <span className="text-muted-foreground italic">{t("nav.untitled")}</span>
                       )}

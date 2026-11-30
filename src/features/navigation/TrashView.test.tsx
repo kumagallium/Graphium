@@ -1,0 +1,95 @@
+// @vitest-environment jsdom
+// ゴミ箱・アーカイブの行の範囲選択（フック本体の仕様は use-range-select.test.tsx）
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { LocaleProvider, syncLocale } from "../../i18n";
+import { TrashView } from "./TrashView";
+import type { NoteIndexEntry } from "./index-file";
+
+const entry = (flag: "deletedAt" | "archivedAt", i: number): NoteIndexEntry => ({
+  noteId: `${flag}-${i}`,
+  title: `note ${i}`,
+  createdAt: "2026-11-01T00:00:00Z",
+  modifiedAt: "2026-11-01T00:00:00Z",
+  [flag]: `2026-11-10T09:0${9 - i}:00Z`,
+  headings: [],
+  labels: [],
+  outgoingLinks: [],
+});
+const list = (flag: "deletedAt" | "archivedAt") => [0, 1, 2, 3, 4].map((i) => entry(flag, i));
+
+function setup() {
+  syncLocale("en");
+  const props = {
+    rawNoteIndex: null,
+    trashedNotes: list("deletedAt"),
+    archivedNotes: list("archivedAt"),
+    onBack: vi.fn(),
+    onRestore: vi.fn(async () => {}),
+    onPermanentDelete: vi.fn(async () => {}),
+    onRestoreArchive: vi.fn(async () => {}),
+    onSendArchiveToTrash: vi.fn(async () => {}),
+    onOpenArchived: vi.fn(),
+  };
+  const ui = (p: typeof props) => (
+    <LocaleProvider>
+      <TrashView {...p} />
+    </LocaleProvider>
+  );
+  const { rerender } = render(ui(props));
+  return { props, rerenderWithFreshLists: () => rerender(ui({ ...props, trashedNotes: list("deletedAt") })) };
+}
+
+const title = (i: number) => screen.getByText(`note ${i}`);
+const checks = () =>
+  (screen.getAllByRole("checkbox", { name: "Select" }) as HTMLInputElement[]).map((c) => c.checked);
+const cell = (i: number) => screen.getAllByRole("checkbox", { name: "Select" })[i].closest("td")!;
+
+function drag(from: number, to: number) {
+  fireEvent.mouseDown(title(from), { button: 0, clientX: 0, clientY: 0 });
+  fireEvent.mouseMove(window, { clientX: 0, clientY: 20 });
+  fireEvent.mouseEnter(title(to).closest("tr")!);
+  fireEvent.mouseUp(window);
+}
+
+afterEach(cleanup);
+
+describe("TrashView の範囲選択", () => {
+  it("ゴミ箱の行をドラッグすると、あいだの行がまとめて選ばれ、その分だけ復元される", () => {
+    const { props } = setup();
+    drag(1, 3);
+    expect(checks()).toEqual([false, true, true, true, false]);
+    fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+    expect(props.onRestore).toHaveBeenCalledWith(["deletedAt-1", "deletedAt-2", "deletedAt-3"]);
+  });
+
+  it("一覧が作り直されても並びが同じなら Shift+クリックの起点が残る", () => {
+    const { rerenderWithFreshLists } = setup();
+    fireEvent.mouseDown(cell(0), { button: 0 });
+    fireEvent.mouseUp(window);
+    rerenderWithFreshLists();
+    fireEvent.mouseDown(cell(2), { button: 0, shiftKey: true });
+    fireEvent.mouseUp(window);
+    expect(checks()).toEqual([true, true, true, false, false]);
+  });
+
+  it("アーカイブは題の上からドラッグでき、離しても開かない。ふつうのクリックと Enter では開く", async () => {
+    const { props } = setup();
+    fireEvent.click(screen.getByRole("button", { name: /^Archive/ }));
+    drag(2, 0);
+    fireEvent.click(title(2));
+    expect(checks()).toEqual([true, true, true, false, false]);
+    expect(props.onOpenArchived).not.toHaveBeenCalled();
+    await new Promise((r) => requestAnimationFrame(r));
+    fireEvent.click(title(4));
+    expect(props.onOpenArchived).toHaveBeenLastCalledWith("archivedAt-4", false);
+    fireEvent.keyDown(title(3), { key: "Enter" });
+    expect(props.onOpenArchived).toHaveBeenLastCalledWith("archivedAt-3", false);
+  });
+
+  it("キーボードの Space（input の change）でも 1 行ずつ選べる", () => {
+    setup();
+    fireEvent.click(screen.getAllByRole("checkbox", { name: "Select" })[1]);
+    expect(checks()).toEqual([false, true, false, false, false]);
+  });
+});
