@@ -30,6 +30,7 @@ What goes here are the measurements that decided the app's defaults or behavior.
 | What it does now | What it rests on | Measurement |
 |---|---|---|
 | A Full check's gap is checked against the titles of existing topics before it is shown. If the check fails, the gap is shown as it is | Subjects the old check named as "has no page" came up 9 times, and in 6 a topic about that very subject already existed. With the check, 4 of 6 gaps were dropped, and of 4 built examples each was kept or dropped as expected | [Gaps in the Full check](/evaluations/lint-gap-coverage) (2026-11-28) |
+| A claim's observation frame can carry the conditions it was made under, with the same checks as the result | The field works as a place for conditions: nearly all that went in were real conditions with both models. Whether the contents were right split by model: 4 of 40 judged with `gpt-oss-120b`, 34 of 40 with GPT-6.2-Sol. One field of experiment records | [Observation conditions](/evaluations/observation-conditions) (2026-11-30) |
 | A rule frame on a claim is kept only when it has both a condition and a consequence. A frame whose two sides are the same items is not kept either | Frames both correctly typed and correctly filled rose from 24% to 44% of what came out (`gpt-oss-120b`). On a made-up set with known answers, every rule picked up was filled correctly. Even with a stronger model, 5 of 10 passed all three points. On my own experiment records the rate did not rise (27% and 25%), and the stronger model produced fewer rules | [Rule frames](/evaluations/rule-frames) (2026-11-30) |
 | Claims go only as far as being split apart and readable without the note. The body gives the point first, then the note's record | With `gpt-5.6-luna`, outputs passing every criterion went from 4 to 10 of 20, and claims stretching beyond the note from 20% to 3%. With `gpt-oss-120b` the improvement was small | [Claims within the note](/evaluations/claim-scope) (2026-11-11) |
 | One section is added to the claim instructions, only when the source is an AI conversation | Claims grounded only in the user's own words went from 69% to 85%. Run-to-run variation is large | [Insights from AI conversations](/evaluations/ai-conversation-claims) (2026-11-18) |
@@ -118,6 +119,7 @@ Most of these use my own working notes, so the questions and answers themselves 
 
 | Measured | Question | Area |
 |---|---|---|
+| 2026-11-30 | [An observation keeps the conditions it was made under](/evaluations/observation-conditions) | Knowledge |
 | 2026-11-30 | [Rule frames keep both a condition and a consequence](/evaluations/rule-frames) | Knowledge |
 | 2026-11-28 | [How often is a Full check's "gap" right?](/evaluations/lint-gap-coverage) | Knowledge |
 | 2026-11-22 | [Do hints from my own notes help voice input spell technical words?](/evaluations/voice-input-hints) | Voice input |

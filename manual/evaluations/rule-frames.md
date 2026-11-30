@@ -1,5 +1,7 @@
 # Rule frames keep both a condition and a consequence <Badge type="info" text="Measured 2026-11-30 · v0.174" />
 
+**A later measurement:** [An observation keeps the conditions it was made under](/evaluations/observation-conditions) follows up on the last point of "Measured again on experiment records".
+
 **Question.** How accurately is the "rule frame" (condition → consequence) attached to a claim extracted? If I fix the extraction instruction and the checks, does it get better?
 
 **Short answer.** Yes, to a degree. After the fix, rule frames that were both correctly typed and correctly filled rose from 24% to 44% of what came out (gpt-oss-120b, two runs combined). On a made-up set with known answers, every rule it picked up was filled correctly (7 and 7 of 9, up from 6 and 4). Even with a stronger model, only 5 of 10 passed all three points, so errors remain. Measured again on experiment records, gpt-oss-120b clearly improved on the made-up set, but on my own experiment records the rate did not rise and the stronger model produced fewer rules (see [Measured again on experiment records](#measured-again-on-experiment-records)).
