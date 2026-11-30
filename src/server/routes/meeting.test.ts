@@ -169,6 +169,23 @@ describe("名前などを伏せる（mask）", () => {
     expect(plain.todos[0].owner).toBe("田中");
     expect(plain.masked).toBe(false);
   });
+
+  it("要約: 概要・話題（題・要点）も伏せる", async () => {
+    const { runAgentLoop } = await import("../services/agent-loop.js");
+    vi.mocked(runAgentLoop).mockResolvedValueOnce({
+      message: JSON.stringify({
+        overview: "田中との打ち合わせ",
+        topics: [{ title: "田中の件", points: [{ text: "田中が説明した", sources: ["u1"] }] }],
+        decisions: [],
+        todos: [],
+        issues: [],
+      }),
+      model: "m1",
+    } as never);
+    const masked = await (await req("/summarize", { language: "ja", utterances, mask: true, maskTerms: "田中" })).json();
+    expect(masked.overview).toBe("［伏せ字］との打ち合わせ");
+    expect(masked.topics).toEqual([{ title: "［伏せ字］の件", points: [{ text: "［伏せ字］が説明した", sources: ["uuid-1"] }] }]);
+  });
 });
 
 describe("POST /context", () => {
@@ -259,6 +276,27 @@ describe("POST /summarize-merge", () => {
     // AI には根拠の発言 id を渡さない
     const content = vi.mocked(runAgentLoop).mock.calls[0][0].messages[0].content as string;
     expect(content).not.toContain("uuid-");
+  });
+
+  it("overviews があれば AI に渡して overview を返す（mask なら伏せる）。無いのに AI が書いた overview は返さない", async () => {
+    const { runAgentLoop } = await import("../services/agent-loop.js");
+    vi.mocked(runAgentLoop).mockClear();
+    vi.mocked(runAgentLoop).mockResolvedValueOnce({
+      message: JSON.stringify({ overview: "田中の全体の話", decisions: [], todos: [], issues: [] }),
+      model: "m1",
+    } as never);
+    const withOv = await (await req({ language: "ja", summary: { ...summary, overviews: ["田中の前半", "後半"] }, mask: true, maskTerms: "田中" })).json();
+    expect(withOv.overview).toBe("［伏せ字］の全体の話");
+    const content = vi.mocked(runAgentLoop).mock.calls[0][0].messages[0].content as string;
+    expect(content).toContain("## overviews");
+    expect(content).not.toContain("田中");
+
+    vi.mocked(runAgentLoop).mockResolvedValueOnce({
+      message: JSON.stringify({ overview: "勝手に書いた概要", decisions: [], todos: [], issues: [] }),
+      model: "m1",
+    } as never);
+    const noOv = await (await req({ language: "ja", summary })).json();
+    expect(noOv).not.toHaveProperty("overview");
   });
 
   it("形の合わない入力は 400、上限超は 413", async () => {

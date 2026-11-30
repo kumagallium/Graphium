@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   buildSummaryBlocks,
+  buildSummaryPlan,
+  isEmptySummaryResult,
   collectExpandedParagraphs,
   insertSummary,
   paragraphToUtterance,
@@ -13,6 +15,8 @@ const L: SummaryLabels = {
   decisions: "決定事項",
   todos: "TODO",
   issues: "論点",
+  overview: "概要",
+  topics: "話したこと",
   transcriptHeading: "文字起こし",
   owner: "担当",
   due: "期限",
@@ -34,6 +38,44 @@ describe("buildSummaryBlocks", () => {
     expect(text(blocks[1])).toBe(L.aiNote);
     expect(blocks[2].props.level).toBe(3);
     expect(blocks.map((b) => b.type === "heading" && text(b)).filter(Boolean)).toEqual(["要約", "決定事項", "論点"]);
+  });
+
+  it("注記の後に 概要 → 話題ごとのまとめ → 既存の節。blocks と sources は同じ添字の平らな配列", () => {
+    const plan = buildSummaryPlan(
+      {
+        overview: "全体の話",
+        topics: [
+          { title: "話題 A", points: [{ text: "要点 1", sources: ["p1", "p2"] }, { text: "要点 2", sources: [] }] },
+          { title: "話題 B", points: [{ text: "要点 3", sources: ["p3"] }] },
+        ],
+        decisions: [{ text: "A に決定", sources: ["p9"] }],
+        todos: [],
+        issues: [],
+      },
+      L,
+    );
+    expect(plan.blocks.map((b) => b.type)).toEqual([
+      "heading", "paragraph", // 見出し・注記
+      "heading", "paragraph", // 概要
+      "heading", "paragraph", "bulletListItem", "bulletListItem", "paragraph", "bulletListItem", // 話題
+      "heading", "bulletListItem", // 決定事項
+    ]);
+    expect(plan.blocks[2].props.level).toBe(3);
+    expect(text(plan.blocks[2])).toBe("概要");
+    expect(text(plan.blocks[3])).toBe("全体の話");
+    expect(text(plan.blocks[4])).toBe("話したこと");
+    expect(plan.blocks[5].content[0].styles).toEqual({ bold: true });
+    expect(plan.blocks.every((b) => !b.children)).toBe(true);
+    expect(plan.sources).toHaveLength(plan.blocks.length);
+    expect(plan.sources[6]).toEqual(["p1", "p2"]);
+    expect(plan.sources[9]).toEqual(["p3"]);
+    expect(plan.sources[11]).toEqual(["p9"]);
+    expect(plan.sources[5]).toEqual([]);
+  });
+
+  it("話題があれば空の要約ではない", () => {
+    expect(isEmptySummaryResult({ decisions: [], todos: [], issues: [] })).toBe(true);
+    expect(isEmptySummaryResult({ decisions: [], todos: [], issues: [], topics: [{ title: "t", points: [] }] })).toBe(false);
   });
 
   it("TODO は担当・期限があれば末尾に付ける", () => {

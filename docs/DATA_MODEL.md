@@ -1632,12 +1632,23 @@ type CleanupDoc = {            // media/<fileId>.cleanup.json
 type SummaryDoc = {            // media/<fileId>.summary.json
   version: 1; createdAt: string; model: string;
   basedOn: "cleanup" | "transcript";
+  overview?: string;           // 2–3 sentences on the whole conversation (no sources)
+  topics?: Array<{             // what was said, topic by topic, in time order
+    title: string;
+    points: Array<{ text: string; sources: ArtifactSource[] }>;
+  }>;
   decisions: Array<{ text: string; sources: ArtifactSource[] }>;
   todos: Array<{ text: string; owner?: string; due?: string; sources: ArtifactSource[] }>;
   issues: Array<{ text: string; sources: ArtifactSource[] }>;
   masked?: true;               // made with maskSensitive on
 };
 ```
+
+`overview` and `topics` are optional additions (the file stays `version: 1`):
+a summary made before they existed has only the three lists and still reads,
+and a summary is kept when it has at least one topic or one item. A topic
+with no points is dropped; the overview carries no sources because it only
+restates the topics.
 
 Sources point at transcript utterances by `(track, startMs)` rather than
 by position, because re-running the transcription can renumber them; a
@@ -1674,9 +1685,11 @@ unchanged.
 **Summary in blocks expanded before v0.92.** On a block that was already
 expanded with "Expand to paragraphs" (v0.91), the "Summarize" button keeps
 its old behaviour: it asks the
-model for decisions, to-dos and open issues and inserts, right after the
-block, a heading "Summary" with one line saying the AI wrote it, then
-sub-headings (decisions / to-dos / issues) with a bullet per item. The ids of
+model for an overview, the topics, and decisions, to-dos and open issues and
+inserts, right after the block, a heading "Summary" with one line saying the
+AI wrote it, then sub-headings (overview / what was discussed / decisions /
+to-dos / issues): the overview as a paragraph, each topic as a bold title
+paragraph followed by a bullet per point, and a bullet per item. The ids of
 the inserted blocks are kept in `summaryBlockIds`, so a re-run replaces them. A "Transcript" heading is added just before the paragraphs if none is there. An empty result never replaces the previous summary, and a summary the user has edited is replaced only after confirmation.
 Each bullet gets a `derived_from` link (`createdBy: "ai"`, layer `prov`) to
 every paragraph it cites, which projects as `wasDerivedFrom` (ARCHITECTURE.md

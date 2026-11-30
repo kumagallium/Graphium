@@ -151,6 +151,8 @@ function summaryLabels(): SummaryLabels {
     decisions: t("meetingBlock.summaryDecisions"),
     todos: t("meetingBlock.summaryTodos"),
     issues: t("meetingBlock.summaryIssues"),
+    overview: t("meetingBlock.summaryOverview"),
+    topics: t("meetingBlock.summaryTopics"),
     transcriptHeading: t("meetingBlock.summaryTranscriptHeading"),
     owner: t("meetingBlock.summaryOwner"),
     due: t("meetingBlock.summaryDue"),
@@ -493,9 +495,14 @@ export function MeetingTranscriptView({ block, editor }: { block: any; editor: a
     if (!maskSensitive) return { cleanup: [] as string[], summary: [] as string[] };
     const cleanupText = cleanup?.masked ? cleanup.paragraphs.map((p) => p.text).join("\n") : "";
     const summaryText = summaryDoc?.masked
-      ? [...summaryDoc.decisions, ...summaryDoc.todos, ...summaryDoc.issues]
-          .flatMap((x) => [x.text, (x as { owner?: string }).owner ?? ""])
-          .join("\n")
+      ? [
+          summaryDoc.overview ?? "",
+          ...(summaryDoc.topics ?? []).flatMap((tp) => [tp.title, ...tp.points.map((x) => x.text)]),
+          ...[...summaryDoc.decisions, ...summaryDoc.todos, ...summaryDoc.issues].flatMap((x) => [
+            x.text,
+            (x as { owner?: string }).owner ?? "",
+          ]),
+        ].join("\n")
       : "";
     return { cleanup: findNameCandidates(cleanupText), summary: findNameCandidates(summaryText) };
   }, [maskSensitive, cleanup, summaryDoc]);

@@ -19,7 +19,13 @@ export type SummaryUtterance = {
   text: string;
 };
 
+export type SummaryTopic = { title: string; points: Array<{ text: string; sources: string[] }> };
+
 export type SummaryResult = {
+  /** 全体を 2〜3 文で */
+  overview?: string;
+  /** 話題ごとのまとめ（時間の順） */
+  topics?: SummaryTopic[];
   decisions: Array<{ text: string; sources: string[] }>;
   todos: Array<{ text: string; owner?: string; due?: string; sources: string[] }>;
   issues: Array<{ text: string; sources: string[] }>;
@@ -87,8 +93,23 @@ type SummaryParams = {
   mask?: { terms: string };
 };
 
+function readTopics(v: unknown): SummaryTopic[] {
+  if (!Array.isArray(v)) return [];
+  return v
+    .filter((x): x is SummaryTopic => !!x && typeof x.title === "string" && Array.isArray(x.points))
+    .map((x) => ({
+      title: x.title,
+      points: x.points.filter((p) => !!p && typeof p.text === "string" && Array.isArray(p.sources)),
+    }))
+    .filter((x) => x.points.length > 0);
+}
+
 function readSummary(json: Partial<SummaryResult>, mask: boolean): SummaryResult {
+  const overview = typeof json.overview === "string" ? json.overview.trim() : "";
+  const topics = readTopics(json.topics);
   return {
+    ...(overview ? { overview } : {}),
+    ...(topics.length > 0 ? { topics } : {}),
     decisions: Array.isArray(json.decisions) ? json.decisions : [],
     todos: Array.isArray(json.todos) ? json.todos : [],
     issues: Array.isArray(json.issues) ? json.issues : [],
@@ -124,7 +145,12 @@ async function summarizeOnce(params: SummaryParams, utterances: SummaryUtterance
 
 /** 分けて要約した結果を、時間の順にそのままつなげる（まとめられなかったときの結果） */
 export function concatSummaries(parts: SummaryResult[], mask: boolean): SummaryResult {
+  // 概要は回ごとの文を順につなぐ（まとめ直せなかったときはこれをそのまま見せる）。話題は時間の順に並べるだけ
+  const overview = parts.map((p) => p.overview ?? "").filter(Boolean).join(" ");
+  const topics = parts.flatMap((p) => p.topics ?? []);
   return {
+    ...(overview ? { overview } : {}),
+    ...(topics.length > 0 ? { topics } : {}),
     decisions: parts.flatMap((p) => p.decisions),
     todos: parts.flatMap((p) => p.todos),
     issues: parts.flatMap((p) => p.issues),
@@ -135,14 +161,19 @@ export function concatSummaries(parts: SummaryResult[], mask: boolean): SummaryR
 }
 
 /** つなげた結果の重なりを AI にまとめてもらう。うまくいかなければ null（つなげた結果を使う） */
-async function mergeOnce(params: SummaryParams, joined: SummaryResult): Promise<SummaryResult | null> {
+async function mergeOnce(params: SummaryParams, joined: SummaryResult, overviews: string[]): Promise<SummaryResult | null> {
   try {
     const res = await fetch(`${apiBase()}/meeting/summarize-merge`, {
       method: "POST",
       headers: summaryHeaders(),
       body: JSON.stringify({
         language: params.language,
-        summary: { decisions: joined.decisions, todos: joined.todos, issues: joined.issues },
+        summary: {
+          decisions: joined.decisions,
+          todos: joined.todos,
+          issues: joined.issues,
+          ...(overviews.length > 1 ? { overviews } : {}),
+        },
         ...(params.mask ? { mask: true, maskTerms: params.mask.terms } : {}),
         ...modelField(),
       }),
@@ -153,7 +184,15 @@ async function mergeOnce(params: SummaryParams, joined: SummaryResult): Promise<
     }
     const merged = readSummary((await res.json()) as Partial<SummaryResult>, !!params.mask);
     // 伏せるときは、分けた回とまとめの両方で伏せられたときだけ伏せた扱いを保つ
-    return { ...merged, model: merged.model || joined.model, masked: joined.masked === true && merged.masked === true };
+    // 話題のまとめは AI に送らず、つなげたものをそのまま付け直す。概要はまとめ直せたものを、無ければつなげたものを使う
+    const overview = merged.overview ?? joined.overview;
+    return {
+      ...merged,
+      ...(overview ? { overview } : {}),
+      ...(joined.topics ? { topics: joined.topics } : {}),
+      model: merged.model || joined.model,
+      masked: joined.masked === true && merged.masked === true,
+    };
   } catch (e) {
     console.warn("要約のまとめに失敗（つなげた結果を使う）:", e);
     return null;
@@ -186,7 +225,8 @@ export async function summarizeMeeting(
   }
   const joined = concatSummaries(parts, !!params.mask);
   const count = joined.decisions.length + joined.todos.length + joined.issues.length;
-  const merged = count > 1 ? await mergeOnce(params, joined) : null;
+  const overviews = parts.map((p) => p.overview ?? "").filter(Boolean);
+  const merged = count > 1 || overviews.length > 1 ? await mergeOnce(params, joined, overviews) : null;
   params.onProgress?.(total, total);
   return merged ?? joined;
 }

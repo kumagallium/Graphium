@@ -45,6 +45,23 @@ describe("remaskCleanup / remaskSummary（書き出す直前にもう一度伏�
     expect(s.todos[0]).toMatchObject({ text: "［伏せ字］に連絡", owner: "［伏せ字］" });
     expect(s.masked).toBe(true);
   });
+  it("概要と話題（題・要点）も伏せる。無ければ付けない", async () => {
+    const { remaskSummary } = await import("./mask");
+    const s = remaskSummary(
+      {
+        ...summary(true),
+        overview: "北斗との打ち合わせ",
+        topics: [{ title: "北斗の件", points: [{ text: "北斗が担当", sources: [{ track: null, startMs: 1000 }] }] }],
+      },
+      ["北斗"],
+      "ja",
+    );
+    expect(s.overview).toBe("［伏せ字］との打ち合わせ");
+    expect(s.topics).toEqual([{ title: "［伏せ字］の件", points: [{ text: "［伏せ字］が担当", sources: [{ track: null, startMs: 1000 }] }] }]);
+    const old = remaskSummary(summary(true), ["北斗"], "ja");
+    expect(old).not.toHaveProperty("overview");
+    expect(old).not.toHaveProperty("topics");
+  });
 });
 
 describe("rawRanges（清書できなかった部分の範囲）", () => {
