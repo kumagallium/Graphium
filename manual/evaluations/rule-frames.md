@@ -2,7 +2,7 @@
 
 **Question.** How accurately is the "rule frame" (condition → consequence) attached to a claim extracted? If I fix the extraction instruction and the checks, does it get better?
 
-**Short answer.** Yes, to a degree. After the fix, rule frames that were both correctly typed and correctly filled rose from 24% to 44% of what came out (gpt-oss-120b, two runs combined). On a made-up set with known answers, every rule it picked up was filled correctly (7 and 7 of 9, up from 6 and 4). Even with a stronger model, only 5 of 10 passed all three points, so errors remain. Measured again on experiment records, the made-up set clearly improved, but on my own experiment records the rate did not rise and the stronger model produced fewer rules (see [Measured again on experiment records](#measured-again-on-experiment-records)).
+**Short answer.** Yes, to a degree. After the fix, rule frames that were both correctly typed and correctly filled rose from 24% to 44% of what came out (gpt-oss-120b, two runs combined). On a made-up set with known answers, every rule it picked up was filled correctly (7 and 7 of 9, up from 6 and 4). Even with a stronger model, only 5 of 10 passed all three points, so errors remain. Measured again on experiment records, gpt-oss-120b clearly improved on the made-up set, but on my own experiment records the rate did not rise and the stronger model produced fewer rules (see [Measured again on experiment records](#measured-again-on-experiment-records)).
 
 ## How I measured it
 
@@ -59,7 +59,7 @@ Set 4 (the rule frames that came out, as judged).
 | Before / claude-opus-5 (first run) | 16 | 12 (75%) | 2 | 2 |
 | After / claude-opus-5 (first run) | 8 | 4 (50%) | 4 | 0 |
 
-- **On made-up experiment records, the fix clearly helped.** Numeric thresholds are caught with their value and unit.
+- **On made-up experiment records, gpt-oss-120b clearly improved.** More numeric thresholds were caught with their value. claude-opus-5 already had all 12 right before the fix; the only change was that the false positives went away.
 - **On my own experiment records, the rate for gpt-oss-120b did not rise** (27% and 25%). More frames came out and those passing all three points went from 3 to 5, but wrongly typed ones also went from 2 to 4.
 - **With claude-opus-5, fewer rules came out.** The counts were 16 and 11 before, and 8 and 8 after. In the first run, 7 of the 16 from before were, after the fix, treated as a single observation instead of a rule. The judge had seen 2 of those 7 as not rules (a property of one thing). The other 5 the judge had seen as correct rules.
 - **Most claims from experiment records are classed as a single observation.** With claude-opus-5 it was 55 to 62 of 71. An observation frame holds the thing observed and the results, not the condition side. A one-off relation, "under this condition, this happened", does not go into either frame as it is. The conditions sit in a separate field (the procedural conditions a claim depends on), in a different shape. I did not change this here.
