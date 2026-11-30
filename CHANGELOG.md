@@ -1,5 +1,12 @@
 # Changelog
 
+## [v0.176.0](https://github.com/kumagallium/Graphium/compare/v0.175.2...v0.176.0) - 2026-11-30
+
+- [docs] CONCEPT: state discovery as the direction beyond reuse, and update stale facts by @kumagallium in https://github.com/kumagallium/Graphium/pull/1940
+- [fix] Rule frames: keep only frames with both sides, and stop discarding correct ones over a comma by @kumagallium in https://github.com/kumagallium/Graphium/pull/1941
+- [feat] Observation frames can hold the conditions they were made under by @kumagallium in https://github.com/kumagallium/Graphium/pull/1951
+- [feat] Reactions in the memo panel and the quick memo dialog by @kumagallium in https://github.com/kumagallium/Graphium/pull/1953
+
 ## [v0.175.2](https://github.com/kumagallium/Graphium/compare/v0.175.1...v0.175.2) - 2026-11-30
 
 - [fix] Expand long memos in place in the memo gallery and list by @kumagallium in https://github.com/kumagallium/Graphium/pull/1947
