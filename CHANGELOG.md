@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.174.2](https://github.com/kumagallium/Graphium/compare/v0.174.1...v0.174.2) - 2026-11-30
+
+- [docs] Manual: add a figure of the chat's edit suggestion card by @kumagallium in https://github.com/kumagallium/Graphium/pull/1936
+
 ## [v0.174.1](https://github.com/kumagallium/Graphium/compare/v0.174.0...v0.174.1) - 2026-11-29
 
 - [fix] Let work and school accounts reach Microsoft's sign-in for OneDrive by @kumagallium in https://github.com/kumagallium/Graphium/pull/1934
