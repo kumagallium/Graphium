@@ -152,6 +152,48 @@ describe("parseMeetingSummaryOutput", () => {
     const r = parseMeetingSummaryOutput('{"decisions":[{"text":"A","sources":"u2"}]}', ids);
     expect(r?.decisions).toEqual([{ text: "A", sources: [ids[1]] }]);
   });
+  it("要点が文だけで、根拠が文の中にある形も読む（話題の sources は使わない）", () => {
+    const r = parseMeetingSummaryOutput(
+      JSON.stringify({
+        topics: [
+          {
+            title: "T",
+            points: ["A だと説明された [u1, u2]", "B が挙がった（u2）", "根拠の無い文", "知らない根拠 [u99]"],
+            sources: ["u1", "u2"],
+          },
+        ],
+        decisions: ["決めた [u1]"],
+      }),
+      ids,
+    );
+    expect(r?.topics).toEqual([
+      {
+        title: "T",
+        points: [
+          { text: "A だと説明された", sources: [ids[0], ids[1]] },
+          { text: "B が挙がった", sources: [ids[1]] },
+        ],
+      },
+    ]);
+    expect(r?.decisions).toEqual([{ text: "決めた", sources: [ids[0]] }]);
+  });
+  it("sources の欄があればそちらを使い、文の中の根拠は文から取り除く。id だけでない括弧は残す", () => {
+    const r = parseMeetingSummaryOutput(
+      JSON.stringify({
+        decisions: [
+          { text: "A [u2]", sources: ["u1"] },
+          { text: "B [u2]", sources: [] },
+          { text: "C（約 5 分）[注]", sources: ["u1"] },
+        ],
+      }),
+      ids,
+    );
+    expect(r?.decisions).toEqual([
+      { text: "A", sources: [ids[0]] },
+      { text: "B", sources: [ids[1]] },
+      { text: "C（約 5 分）[注]", sources: [ids[0]] },
+    ]);
+  });
   it("壊れ JSON を修復する", () => {
     const r = parseMeetingSummaryOutput('{"decisions":[{"text":"A","sources":["u1"],}],', ids);
     expect(r?.decisions).toHaveLength(1);
