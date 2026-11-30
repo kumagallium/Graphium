@@ -3079,6 +3079,7 @@ export function useFileManager(authenticated: boolean) {
       const noteIds = (noteIndexRef.current?.notes ?? []).map((n) => n.noteId);
       const refs = await findSnapshotsReferencingAsset(getActiveProvider(), noteIds, {
         fileId: entry.fileId,
+        type: entry.type,
         url: entry.url,
       });
       return refs.length;
