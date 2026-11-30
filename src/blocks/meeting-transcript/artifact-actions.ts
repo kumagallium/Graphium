@@ -8,12 +8,14 @@
 import type { LinkStore } from "../../features/block-link/store";
 import { formatSegmentLine, mmss, type TranscriptSegment } from "../../features/meeting-recorder/transcript-format";
 import type { SummaryResult, SummaryUtterance } from "../../features/meeting-recorder/summary-service";
-import type {
-  ArtifactSource,
-  CleanupDoc,
-  CleanupParagraph,
-  SummaryDoc,
-  SummaryDocItem,
+import {
+  summaryDocHasContent,
+  type ArtifactSource,
+  type CleanupDoc,
+  type CleanupParagraph,
+  type SummaryDoc,
+  type SummaryDocItem,
+  type SummaryDocTopic,
 } from "../../features/meeting-recorder/artifacts";
 import { buildSummaryPlan, existingIds, hashTexts, parseIdList, pruneNestedIds, type SummaryLabels } from "./summary";
 
@@ -114,7 +116,7 @@ export function collectNoteMemo(editor: any, block: any, maxChars = 2000): strin
  * （清書から作ったときは、清書の段落がまとめた元の発言まで戻す）。項目が 1 つも無ければ null
  */
 export function buildSummaryDoc(
-  result: Pick<SummaryResult, "decisions" | "todos" | "issues" | "model" | "masked">,
+  result: Pick<SummaryResult, "decisions" | "todos" | "issues" | "model" | "masked" | "overview" | "topics">,
   utterances: SummaryUtterance[],
   cleanup: CleanupDoc | null,
   now: Date = new Date(),
@@ -142,11 +144,18 @@ export function buildSummaryDoc(
   };
   const items = (xs: Array<{ text: string; sources: string[] }>): SummaryDocItem[] =>
     xs.map((x) => ({ text: x.text, sources: resolve(x.sources) }));
+  // 話題: 根拠は発言に戻す。points が 0 の話題は捨てる（根拠が 0 の point は残す）
+  const topics: SummaryDocTopic[] = (result.topics ?? [])
+    .map((tp) => ({ title: tp.title.trim(), points: items(tp.points) }))
+    .filter((tp) => tp.title && tp.points.length > 0);
+  const overview = result.overview?.trim() ?? "";
   const doc: SummaryDoc = {
     version: 1,
     createdAt: now.toISOString(),
     model: result.model,
     basedOn: cleanup ? "cleanup" : "transcript",
+    ...(overview ? { overview } : {}),
+    ...(topics.length > 0 ? { topics } : {}),
     decisions: items(result.decisions),
     todos: result.todos.map((x) => ({
       text: x.text,
@@ -157,7 +166,7 @@ export function buildSummaryDoc(
     issues: items(result.issues),
     ...(result.masked ? { masked: true } : {}),
   };
-  return doc.decisions.length + doc.todos.length + doc.issues.length > 0 ? doc : null;
+  return summaryDocHasContent(doc) ? doc : null;
 }
 
 export type WriteOutLabels = SummaryLabels & {
@@ -204,8 +213,22 @@ function withTimes(text: string, sources: ArtifactSource[]): string {
 export function summaryDocToPlanInput(
   doc: SummaryDoc,
   labels: Pick<SummaryLabels, "owner" | "due">,
-): Pick<SummaryResult, "decisions" | "todos" | "issues"> {
+): Pick<SummaryResult, "decisions" | "todos" | "issues" | "overview" | "topics"> {
   return {
+    ...(doc.overview ? { overview: doc.overview } : {}),
+    ...(doc.topics && doc.topics.length > 0
+      ? {
+          topics: doc.topics.map((tp) => {
+            // 題には、要点の根拠のうちいちばん早い時刻を 1 つだけ付ける
+            const all = tp.points.flatMap((p) => p.sources);
+            const earliest = all.length > 0 ? [all.reduce((a, b) => (b.startMs < a.startMs ? b : a))] : [];
+            return {
+              title: withTimes(tp.title, earliest),
+              points: tp.points.map((p) => ({ text: withTimes(p.text, p.sources), sources: [] })),
+            };
+          }),
+        }
+      : {}),
     decisions: doc.decisions.map((x) => ({ text: withTimes(x.text, x.sources), sources: [] })),
     todos: doc.todos.map((x) => {
       const extra = [x.owner ? `${labels.owner}: ${x.owner}` : "", x.due ? `${labels.due}: ${x.due}` : ""].filter(Boolean);
@@ -344,18 +367,29 @@ export function cleanupToText(doc: CleanupDoc, labels: Pick<WriteOutLabels, "oth
     .join("\n");
 }
 
-/** コピー用の「要約」: 見出しごとに `- 項目 [mm:ss]`（ノートに書き出す要約と同じ並び・時刻） */
-export function summaryToText(doc: SummaryDoc, labels: SummaryLabels): string {
+/**
+ * コピー用の「要約」: 概要 → 話題ごとのまとめ → 決定事項 → TODO → 論点（ノートに書き出す要約と同じ並び・時刻）。
+ * text は小見出しを 1 行そのまま、markdown は小見出しを `###`、話題の題を `**…**` にする
+ */
+export function summaryToText(doc: SummaryDoc, labels: SummaryLabels, format: "markdown" | "text" = "text"): string {
+  const md = format === "markdown";
   const input = summaryDocToPlanInput(doc, labels);
-  const sections: Array<[string, Array<{ text: string }>]> = [
+  const head = (title: string) => (md ? `### ${title}` : title);
+  const sections: string[] = [];
+  if (input.overview) sections.push([head(labels.overview), input.overview].join("\n"));
+  if (input.topics && input.topics.length > 0) {
+    const lines = input.topics.flatMap((tp) => [md ? `**${tp.title}**` : tp.title, ...tp.points.map((x) => `- ${x.text}`)]);
+    sections.push([head(labels.topics), ...lines].join("\n"));
+  }
+  const lists: Array<[string, Array<{ text: string }>]> = [
     [labels.decisions, input.decisions],
     [labels.todos, input.todos],
     [labels.issues, input.issues],
   ];
-  return sections
-    .filter(([, items]) => items.length > 0)
-    .map(([title, items]) => [title, ...items.map((x) => `- ${x.text}`)].join("\n"))
-    .join("\n\n");
+  for (const [title, items] of lists) {
+    if (items.length > 0) sections.push([head(title), ...items.map((x) => `- ${x.text}`)].join("\n"));
+  }
+  return sections.join("\n\n");
 }
 
 export type ArtifactFileFormat = "markdown" | "text";
@@ -378,11 +412,7 @@ export function buildArtifactsFile(
   const h = (level: 1 | 2, text: string) => (md ? `${"#".repeat(level)} ${text}` : text);
   const sections: string[] = [h(1, parts.title)];
   if (parts.summary) {
-    const body = summaryToText(parts.summary, labels)
-      // 要約の小見出し（決定事項・TODO・論点）は Markdown では ### に
-      .split("\n")
-      .map((line) => (md && line && !line.startsWith("- ") ? `### ${line}` : line))
-      .join("\n");
+    const body = summaryToText(parts.summary, labels, format);
     sections.push(`${h(2, labels.summaryHeading)}\n\n${body}`);
   }
   if (parts.cleanup) sections.push(`${h(2, labels.cleanupHeading)}\n\n${cleanupToText(parts.cleanup, labels)}`);

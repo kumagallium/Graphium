@@ -29,6 +29,8 @@ const labels: WriteOutLabels = {
   decisions: "決定事項",
   todos: "TODO",
   issues: "論点",
+  overview: "概要",
+  topics: "話したこと",
   transcriptHeading: "文字起こし",
   owner: "担当",
   due: "期限",
@@ -162,6 +164,38 @@ describe("buildSummaryDoc", () => {
   it("項目が無ければ null", () => {
     expect(buildSummaryDoc({ decisions: [], todos: [], issues: [], model: "m" }, u, null)).toBeNull();
   });
+  it("概要と話題を入れる。話題の根拠は発言に戻し、points が 0 の話題は捨てる（根拠 0 の point は残す）", () => {
+    const doc = buildSummaryDoc(
+      {
+        overview: " 全体の話 ",
+        topics: [
+          { title: "話題 A", points: [{ text: "要点 1", sources: ["s2"] }, { text: "根拠なし", sources: ["zz"] }] },
+          { title: "空の話題", points: [] },
+        ],
+        decisions: [],
+        todos: [],
+        issues: [],
+        model: "m",
+      },
+      u,
+      null,
+    )!;
+    expect(doc.overview).toBe("全体の話");
+    expect(doc.topics).toEqual([
+      {
+        title: "話題 A",
+        points: [
+          { text: "要点 1", sources: [{ track: "system", startMs: 44_000 }] },
+          { text: "根拠なし", sources: [] },
+        ],
+      },
+    ]);
+  });
+  it("話題だけで決定事項等が 0 でも保存できる。概要だけでは保存しない", () => {
+    const topics = [{ title: "話題", points: [{ text: "要点", sources: ["s1"] }] }];
+    expect(buildSummaryDoc({ topics, decisions: [], todos: [], issues: [], model: "m" }, u, null)).not.toBeNull();
+    expect(buildSummaryDoc({ overview: "概要", decisions: [], todos: [], issues: [], model: "m" }, u, null)).toBeNull();
+  });
 });
 
 const summaryDoc: SummaryDoc = {
@@ -245,6 +279,13 @@ describe("writeOutSummary", () => {
     const e = docEditor([{ id: "m", type: "meetingTranscript", props: {} }]);
     expect(writeOutSummary(e, null, e.doc[0], { ...summaryDoc, todos: [], issues: [] }, labels)).toBeNull();
   });
+  it("概要だけ・話題だけの要約は書き出せる", () => {
+    const e1 = docEditor([{ id: "m", type: "meetingTranscript", props: {} }]);
+    expect(writeOutSummary(e1, null, e1.doc[0], { ...summaryDoc, todos: [], issues: [], overview: "概要です" }, labels)).not.toBeNull();
+    const e2 = docEditor([{ id: "m", type: "meetingTranscript", props: {} }]);
+    const topics = [{ title: "話題", points: [{ text: "要点", sources: [] }] }];
+    expect(writeOutSummary(e2, null, e2.doc[0], { ...summaryDoc, todos: [], issues: [], topics }, labels)).not.toBeNull();
+  });
 });
 
 describe("コピー用の文", () => {
@@ -275,9 +316,44 @@ describe("コピー用の文", () => {
         todos: [{ text: "XRD を測る", owner: "相手", due: "金曜", sources: [] }],
         issues: [],
       },
-      { summaryHeading: "要約", aiNote: "", decisions: "決定事項", todos: "TODO", issues: "論点", transcriptHeading: "", owner: "担当", due: "期限" },
+      { summaryHeading: "要約", aiNote: "", decisions: "決定事項", todos: "TODO", issues: "論点", overview: "概要", topics: "話したこと", transcriptHeading: "", owner: "担当", due: "期限" },
     );
     expect(text).toBe("決定事項\n- 850 °C で固定 [01:05]\n\nTODO\n- XRD を測る — 担当: 相手 / 期限: 金曜");
+  });
+  it("概要 → 話題 → 決定事項の順。text は小見出しそのまま、markdown は ### と太字。題の時刻は 1 つだけ", async () => {
+    const { summaryToText } = await import("./artifact-actions");
+    const doc: SummaryDoc = {
+      version: 1,
+      createdAt: "",
+      model: "m",
+      basedOn: "cleanup",
+      overview: "全体の話です。",
+      topics: [
+        {
+          title: "焼成条件",
+          points: [
+            { text: "850 °C に固定", sources: [{ track: "system", startMs: 125_000 }, { track: "mic", startMs: 65_000 }] },
+            { text: "保持時間は未定", sources: [] },
+          ],
+        },
+      ],
+      decisions: [{ text: "850 °C で固定", sources: [] }],
+      todos: [],
+      issues: [],
+    };
+    expect(summaryToText(doc, labels)).toBe(
+      "概要\n全体の話です。\n\n話したこと\n焼成条件 [01:05]\n- 850 °C に固定 [01:05] [02:05]\n- 保持時間は未定\n\n決定事項\n- 850 °C で固定",
+    );
+    expect(summaryToText(doc, labels, "markdown")).toBe(
+      "### 概要\n全体の話です。\n\n### 話したこと\n**焼成条件 [01:05]**\n- 850 °C に固定 [01:05] [02:05]\n- 保持時間は未定\n\n### 決定事項\n- 850 °C で固定",
+    );
+  });
+  it("summaryDocToPlanInput: 話題の題の時刻は根拠が無ければ付けない", async () => {
+    const input = summaryDocToPlanInput(
+      { version: 1, createdAt: "", model: "m", basedOn: "cleanup", topics: [{ title: "題", points: [{ text: "要点", sources: [] }] }], decisions: [], todos: [], issues: [] },
+      labels,
+    );
+    expect(input.topics).toEqual([{ title: "題", points: [{ text: "要点", sources: [] }] }]);
   });
 });
 
@@ -288,6 +364,8 @@ describe("ファイルに保存する中身", () => {
     decisions: "決定事項",
     todos: "TODO",
     issues: "論点",
+    overview: "概要",
+    topics: "話したこと",
     transcriptHeading: "文字起こし",
     owner: "担当",
     due: "期限",

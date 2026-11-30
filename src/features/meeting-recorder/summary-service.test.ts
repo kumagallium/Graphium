@@ -81,6 +81,39 @@ describe("summarizeMeeting（長い会議）", () => {
     expect(progress).toEqual([[0, 3], [1, 3], [2, 3], [3, 3]]);
   });
 
+  it("話題は時間順につなぎ、まとめの後も残る。概要はまとめのものを使い、まとめに渡す overviews は回ごとの概要", async () => {
+    const t1 = { title: "前半", points: [{ text: "p", sources: ["p0"] }] };
+    const t2 = { title: "後半", points: [{ text: "q", sources: ["p1300"] }] };
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(ok({ overview: "前半の話", topics: [t1], decisions: [{ text: "A", sources: ["p0"] }], todos: [], issues: [], model: "m" }))
+      .mockResolvedValueOnce(ok({ overview: "後半の話", topics: [t2], decisions: [{ text: "B", sources: ["p1300"] }], todos: [], issues: [], model: "m" }))
+      .mockResolvedValueOnce(ok({ overview: "全体の話", decisions: [{ text: "AB", sources: ["p0", "p1300"] }], todos: [], issues: [], model: "m" }));
+    vi.stubGlobal("fetch", fetchMock);
+    const r = await summarizeMeeting({ utterances: many(1500), language: "ja" });
+    const mergeBody = JSON.parse((fetchMock.mock.calls[2][1] as RequestInit).body as string);
+    expect(mergeBody.summary.overviews).toEqual(["前半の話", "後半の話"]);
+    expect(r.topics).toEqual([t1, t2]);
+    expect(r.overview).toBe("全体の話");
+  });
+
+  it("まとめが失敗したときは、つなげた話題と概要を返す", async () => {
+    const t1 = { title: "前半", points: [{ text: "p", sources: ["p0"] }] };
+    const t2 = { title: "後半", points: [{ text: "q", sources: ["p1300"] }] };
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(ok({ overview: "前半の話", topics: [t1], decisions: [{ text: "A", sources: ["p0"] }], todos: [], issues: [], model: "m" }))
+        .mockResolvedValueOnce(ok({ overview: "後半の話", topics: [t2], decisions: [{ text: "B", sources: ["p1300"] }], todos: [], issues: [], model: "m" }))
+        .mockResolvedValueOnce(new Response(JSON.stringify({ error: "bad" }), { status: 502 })),
+    );
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const r = await summarizeMeeting({ utterances: many(1500), language: "ja" });
+    expect(r.topics).toEqual([t1, t2]);
+    expect(r.overview).toBe("前半の話 後半の話");
+  });
+
   it("まとめが失敗しても止めず、つなげた結果を返す", async () => {
     vi.stubGlobal(
       "fetch",

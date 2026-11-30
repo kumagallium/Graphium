@@ -41,12 +41,19 @@ export type CleanupDoc = {
 export type SummaryDocItem = { text: string; sources: ArtifactSource[] };
 export type SummaryDocTodo = SummaryDocItem & { owner?: string; due?: string };
 
+/** 話題 1 つ分のまとめ（見出しと、何が話されたかの要点） */
+export type SummaryDocTopic = { title: string; points: SummaryDocItem[] };
+
 export type SummaryDoc = {
   version: 1;
   createdAt: string;
   model: string;
   /** 何から作ったか（清書があれば清書から） */
   basedOn: "cleanup" | "transcript";
+  /** 全体を 2〜3 文で（この項目ができる前に作った要約には無い） */
+  overview?: string;
+  /** 話題ごとのまとめ（時間の順。この項目ができる前に作った要約には無い） */
+  topics?: SummaryDocTopic[];
   decisions: SummaryDocItem[];
   todos: SummaryDocTodo[];
   issues: SummaryDocItem[];
@@ -130,21 +137,43 @@ function parseItems(v: unknown, withMeta: boolean): SummaryDocTodo[] {
   return out;
 }
 
-/** summary.json を読む。壊れている・版が違う・項目が 1 つも無ければ null */
+function parseTopics(v: unknown): SummaryDocTopic[] {
+  if (!Array.isArray(v)) return [];
+  const out: SummaryDocTopic[] = [];
+  for (const it of v) {
+    if (!it || typeof it !== "object") continue;
+    const x = it as Record<string, unknown>;
+    if (typeof x.title !== "string" || !x.title.trim()) continue;
+    const points = parseItems(x.points, false);
+    if (points.length > 0) out.push({ title: x.title, points });
+  }
+  return out;
+}
+
+/** 要約に中身があるか（話題のまとめか、決定事項・TODO・論点のどれかが 1 つでもある） */
+export function summaryDocHasContent(doc: Pick<SummaryDoc, "topics" | "decisions" | "todos" | "issues">): boolean {
+  return (doc.topics?.length ?? 0) + doc.decisions.length + doc.todos.length + doc.issues.length > 0;
+}
+
+/** summary.json を読む。壊れている・版が違う・中身が 1 つも無ければ null */
 export function parseSummaryDoc(json: string | null): SummaryDoc | null {
   const r = parseRoot(json);
   if (!r) return null;
+  const overview = typeof r.overview === "string" ? r.overview.trim() : "";
+  const topics = parseTopics(r.topics);
   const doc: SummaryDoc = {
     version: 1,
     createdAt: typeof r.createdAt === "string" ? r.createdAt : "",
     model: typeof r.model === "string" ? r.model : "",
     basedOn: r.basedOn === "cleanup" ? "cleanup" : "transcript",
+    ...(overview ? { overview } : {}),
+    ...(topics.length > 0 ? { topics } : {}),
     decisions: parseItems(r.decisions, false),
     todos: parseItems(r.todos, true),
     issues: parseItems(r.issues, false),
     ...(r.masked === true ? { masked: true } : {}),
   };
-  return doc.decisions.length + doc.todos.length + doc.issues.length > 0 ? doc : null;
+  return summaryDocHasContent(doc) ? doc : null;
 }
 
 /** 素材のそばの付属ファイル（cleanup / summary）を読む。無ければ null（デスクトップ版のみ） */

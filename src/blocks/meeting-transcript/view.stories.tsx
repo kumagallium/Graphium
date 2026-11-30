@@ -99,7 +99,8 @@ const cleanupDoc = {
   ],
 };
 
-const summary = {
+// 古い形の要約（概要・話題が無い）。読み込み側が今も開けることの確認用
+const oldSummary = {
   version: 1 as const,
   createdAt: "2026-10-20T15:06:00+09:00",
   model: "demo",
@@ -107,6 +108,24 @@ const summary = {
   decisions: [{ text: "焼成温度は 850 °C で固定する", sources: [{ track: "system" as const, startMs: 843_000 }] }],
   todos: [{ text: "XRD を測って共有フォルダに置く", owner: "相手", due: "金曜", sources: [{ track: "system" as const, startMs: 891_000 }] }],
   issues: [{ text: "保持時間はまだ決まっていない", sources: [{ track: "mic" as const, startMs: 867_000 }, { track: "system" as const, startMs: 891_000 }] }],
+};
+
+const summary = {
+  ...oldSummary,
+  overview: "試料の焼成条件を揃える方針で合意し、XRD の測定を金曜に行うことになった。保持時間は未定のまま。",
+  topics: [
+    {
+      title: "焼成条件",
+      points: [
+        { text: "来週までに焼成条件を揃えられる見込み", sources: [{ track: "system" as const, startMs: 843_000 }] },
+        { text: "温度は 850 °C で固定する", sources: [{ track: "system" as const, startMs: 843_000 }, { track: "mic" as const, startMs: 867_000 }] },
+      ],
+    },
+    {
+      title: "XRD の測定",
+      points: [{ text: "金曜に測り、結果は共有フォルダに置く", sources: [{ track: "system" as const, startMs: 891_000 }] }],
+    },
+  ],
 };
 
 const tabbed: MeetingTranscriptCardProps = {
@@ -141,6 +160,11 @@ export const TabsCleanup: Story = {
 export const TabsSummary: Story = {
   name: "完了: 要約あり（清書から）",
   args: { ...tabbed, cleanup: cleanupDoc, summaryDoc: summary },
+};
+
+export const TabsSummaryOld: Story = {
+  name: "完了: 要約あり（概要・話題が無い古い形）",
+  args: { ...tabbed, cleanup: cleanupDoc, summaryDoc: oldSummary },
 };
 
 export const TabsNoAi: Story = {
@@ -229,6 +253,22 @@ export const ManualEnglish: Story = {
       createdAt: "",
       model: "demo",
       basedOn: "cleanup",
+      overview: "The second batch had a tighter crumb than last week. They will proof the next one longer and log the room temperature.",
+      topics: [
+        {
+          title: "The second batch",
+          points: [
+            { text: "Out of the oven at 2:15, but the crumb was tighter than last week", sources: [{ track: "system", startMs: 4_000 }, { track: "system", startMs: 15_000 }] },
+          ],
+        },
+        {
+          title: "Next time",
+          points: [
+            { text: "Proof for ninety minutes", sources: [{ track: "mic", startMs: 24_000 }] },
+            { text: "Write down the room temperature too", sources: [{ track: "system", startMs: 31_000 }] },
+          ],
+        },
+      ],
       decisions: [{ text: "Proof the next batch for 90 minutes", sources: [{ track: "mic", startMs: 24_000 }] }],
       todos: [{ text: "Record the room temperature with each batch", owner: "Others", sources: [{ track: "system", startMs: 31_000 }] }],
       issues: [{ text: "Why the crumb was tighter than last week", sources: [{ track: "system", startMs: 15_000 }] }],

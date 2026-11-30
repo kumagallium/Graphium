@@ -58,7 +58,7 @@ If the microphone cannot be used, Graphium keeps recording the other side, and w
 
 ## The transcript block {#transcript-block}
 
-![A finished voice note block with the Summary tab open: Take notes, Play and Write out in the header, the Hide names and contact details checkbox, the Transcript, Clean copy and Summary tabs, and Decisions, To-dos and Open questions with a time on each item](/screenshots/voice-note-block.png)
+![A finished voice note block with the Summary tab open: Take notes, Play and Write out in the header, the Hide names and contact details checkbox, the Transcript, Clean copy and Summary tabs, then an Overview, What was discussed with two topics and their points, and Decisions, To-dos and Open questions, with a time on each point and item](/screenshots/voice-note-block.png)
 
 While you record, lines appear in the block with a delay of about **20 seconds**: Graphium transcribes the audio in windows as they fill, cutting each one at a pause in the conversation, and finishes the rest after you stop. The header shows **Transcribing · N utterances** while it works and when it is done a block with tabs returns to the **Voice note** heading (a block without tabs, for example when no AI model is set up, settles to **Transcript**).
 
@@ -81,10 +81,14 @@ The words themselves live with the recording in your materials, not inside the n
 
 In the **Summary** tab, **Summarize** asks your AI model for what mattered. It works from the clean copy when there is one — clean up first, so misheard words stay out of the summary — and from the transcript otherwise:
 
+- **Overview** — two or three sentences on what the conversation was about and where it ended up.
+- **What was discussed** — the conversation topic by topic, in the order it happened, with a few points under each saying what was actually said. This is where explanations, questions and discussion that led to no decision go, so the summary still tells you what a meeting was about when nothing was decided. The model is asked for at most one topic per six minutes of talk (between 2 and 12), so a long meeting is not cut into fragments.
 - **Decisions**, **To-dos** (with **Owner** and **Due** when the conversation named them), and **Open questions**, each as a short bullet.
-- **Every item shows the times it came from.** Click a time to play the recording from that line and check the AI against what was said.
+- **Every point and item shows the times it came from.** Click a time to play the recording from that line and check the AI against what was said.
 
-Press **Summarize again** to redo it. To put it in your note, choose **Write out** → **Summary**: it arrives under a **Summary** heading with the line **Summarized by AI. The time at the end of each item marks where it was said in the recording**, and each item ends with its source times, after the owner and due date of a to-do. Adding it again replaces the summary you added before; if you edited that one by hand, Graphium asks first (**You've edited the previous summary. Replace it?**). A long meeting (more than about 1,200 utterances or 50,000 characters) is summarized in parts, then the overlapping items are combined into one list; while it runs you see **Summarizing… 1 / 3**. Each item still keeps the times it was said.
+Press **Summarize again** to redo it. To put it in your note, choose **Write out** → **Summary**: it arrives under a **Summary** heading with the line **Summarized by AI. The time at the end of each item marks where it was said in the recording**, and each item ends with its source times, after the owner and due date of a to-do. Adding it again replaces the summary you added before; if you edited that one by hand, Graphium asks first (**You've edited the previous summary. Replace it?**). A long meeting (more than about 1,200 utterances or 50,000 characters) is summarized in parts, then the overlapping items are combined into one list and the overview is rewritten for the whole meeting; the topics of each part are kept as they are, in order. While it runs you see **Summarizing… 1 / 3**. Each item still keeps the times it was said.
+
+A summary made before this layout has only the three lists. Press **Summarize again** to get the overview and the topics. How long the summary is depends on what the model is asked for much more than on the model: asked only for decisions, to-dos and open questions, a stronger model returned no more than a smaller one for the same 56-minute recording. A stronger model does cover the later parts of a long recording more evenly and puts more of the reasons into each point. The measurement is in [Is a short voice-note summary the model's fault, or the request's?](/evaluations/voice-note-summary-shape).
 
 If a part cannot be cleaned up even after one retry — a local model can get stuck repeating itself — the clean copy keeps that part's original utterances in grey and says which times they cover; with names hidden, that part is left out instead. **Clean up again** retries it.
 
