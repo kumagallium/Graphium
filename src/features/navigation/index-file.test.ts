@@ -10,6 +10,8 @@ import {
   extractBlockText,
   hasRecordedTranscript,
   INDEX_SCHEMA_VERSION,
+  findIncomingReferences,
+  findIncomingReferencesMap,
   type GraphiumIndex,
   type NoteIndexEntry,
 } from "./index-file";
@@ -1094,5 +1096,28 @@ describe("人が書き換えた日（editedAt・v40）", () => {
         mockDoc({ source: "ai", documentProvenance: prov([["2026-11-15T12:00:00.000Z", "human_edit"]]) }),
       ).editedAt,
     ).toBeUndefined();
+  });
+});
+
+describe("findIncomingReferencesMap", () => {
+  it("1 件ずつ引いた findIncomingReferences と同じ結果になる（自己参照・ゴミ箱・重複リンクを含む）", () => {
+    const link = (targetNoteId: string) => ({ targetNoteId }) as NoteIndexEntry["outgoingLinks"][number];
+    const note = (noteId: string, targets: string[], extra: Partial<NoteIndexEntry> = {}): NoteIndexEntry => ({
+      noteId, title: noteId, createdAt: "", modifiedAt: "", headings: [], labels: [],
+      outgoingLinks: targets.map(link), ...extra,
+    });
+    const index: GraphiumIndex = {
+      version: 1,
+      updatedAt: "",
+      notes: [
+        note("a", ["b", "b", "a"]),
+        note("b", ["a"], { deletedAt: "2026-01-01" }),
+        note("c", ["a", "b"], { archivedAt: "2026-01-01" }),
+      ],
+    };
+    const map = findIncomingReferencesMap(index, ["a", "b", "c"]);
+    for (const id of ["a", "b", "c"]) {
+      expect(map.get(id)).toEqual(findIncomingReferences(index, id));
+    }
   });
 });

@@ -4077,7 +4077,9 @@ Transitions:
 
 `updateIndexEntry` and the wiki rebuild step both preserve `archivedAt`
 and `deletedAt` on existing entries, so a save or a refresh will not
-silently strip the flag.
+silently strip the flag. A rebuild that was already running when a flag
+was set or cleared takes the in-memory index as the truth, so a note
+restored meanwhile does not go back to the Trash.
 
 Undoing a recorded maintenance operation (§2.4, "Maintenance run
 records") also moves these flags: an absorbed Topic / Insight that was
