@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.175.1](https://github.com/kumagallium/Graphium/compare/v0.175.0...v0.175.1) - 2026-11-30
+
+- [docs] Manual badges and roadmap line for reactions (v0.175.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/1944
+- [feat] Voice note summaries say what was discussed, topic by topic by @kumagallium in https://github.com/kumagallium/Graphium/pull/1945
+
 ## [v0.175.0](https://github.com/kumagallium/Graphium/compare/v0.174.3...v0.175.0) - 2026-11-30
 
 - [feat] Reactions (Makes sense / Spark) on memos and Knowledge pages by @kumagallium in https://github.com/kumagallium/Graphium/pull/1942
