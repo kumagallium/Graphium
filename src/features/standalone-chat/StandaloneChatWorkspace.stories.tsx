@@ -239,3 +239,69 @@ export const ManualEnglishHowToChat: Story = {
     />
   ),
 };
+
+// チャットに頼んだ直しが、回答の下に修正案のカードで出たところ（前と後・反映・やめる・すべて反映）
+const editSummaries: StandaloneChatSummary[] = [
+  { id: "b0", title: "Matching the note to the table", firstQuestion: "Fix the proofing conditions in the second-batch note to match the table.", messageCount: 2, modifiedAt: new Date(2026, 9, 26, 14, 40).toISOString() },
+  ...breadSummaries,
+];
+
+const editConversation: StandaloneChat = {
+  id: "b0",
+  title: "Matching the note to the table",
+  scope: "internal",
+  messages: [
+    { role: "user", content: "Fix the proofing conditions in the second-batch note to match the table.", timestamp: "2026-10-26T05:40:00Z" },
+    {
+      role: "assistant",
+      content: "The text and the table disagree on the bulk ferment, and the dough temperature from the table is missing in the text. Here are two edits.",
+      timestamp: "2026-10-26T05:40:20Z",
+      editProposals: [
+        {
+          id: "manual-p1",
+          target: { kind: "note", id: "manual-n1", title: "Whole-wheat sandwich loaf (2nd batch)" },
+          reason: "Brings the text in line with the conditions table.",
+          changes: [
+            {
+              id: "manual-c1",
+              op: "replace",
+              before: "Bulk ferment: 50 minutes at 30 °C",
+              after: "Bulk ferment: 60 minutes at 28 °C",
+              blockId: "manual-b1",
+            },
+            {
+              id: "manual-c2",
+              op: "insert",
+              before: "Mix: 3 minutes on low, then 8 minutes on medium",
+              after: "Dough temperature after mixing: 26 °C",
+              blockId: "manual-b2",
+            },
+          ],
+        },
+      ],
+    },
+  ],
+  createdAt: "2026-10-26T05:40:00Z",
+  modifiedAt: "2026-10-26T05:40:20Z",
+};
+
+export const ManualEnglishEditSuggestions: Story = {
+  name: "Manual (English, bread world): edit suggestions",
+  decorators: [englishDecorator],
+  parameters: { frameWidth: 1100, frameHeight: 680 },
+  render: () => (
+    <StandaloneChatWorkspace
+      chats={editSummaries}
+      activeChatId="b0"
+      activeChat={editConversation}
+      loading={false}
+      onSelectChat={() => {}}
+      onNewChat={() => {}}
+      onDeleteChat={() => {}}
+      onSend={() => {}}
+      onScopeChange={() => {}}
+      onHome={() => {}}
+      now={NOW}
+    />
+  ),
+};
