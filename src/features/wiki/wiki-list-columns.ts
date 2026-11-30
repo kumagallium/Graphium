@@ -32,6 +32,8 @@ export const WIKI_LIST_COLUMN_WIDTH = {
   sourceVerdict: 120,
   modifiedAt: 126,
   delete: 40,
+  /** リアクションのボタン 2 つ（IconButton sm = 28px ×2 + 隙間）と余白 */
+  reactions: 112,
   model: 122,
   /** 「YYYY-MM-DD HH:MM」が nowrap で収まる実幅（w-[100px] は実測 126px に広がっていた） */
   createdAt: 126,
@@ -48,6 +50,8 @@ export interface WikiListColumnOptions {
   hasOutgoing?: boolean;
   /** 被参照の列が出ているか（同上）。省略時は出ている扱い */
   hasIncoming?: boolean;
+  /** リアクションの列が出ているか（リアクションを付けられる保存先のときだけ）。省略時は出ていない扱い */
+  hasReactions?: boolean;
 }
 
 export function buildWikiListColumnPlan(
@@ -61,6 +65,7 @@ export function buildWikiListColumnPlan(
     (opts.hasDerived ? W.derived : 0) +
     W.modifiedAt +
     W.delete +
+    (opts.hasReactions ? W.reactions : 0) +
     (opts.hasSourceVerdict ? W.sourceVerdict : 0);
   const hideable: HideableColumn<WikiListHideableColumn>[] = [
     { key: "model", width: W.model },

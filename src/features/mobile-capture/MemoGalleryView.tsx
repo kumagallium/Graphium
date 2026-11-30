@@ -4,9 +4,10 @@
 import { DIALOG_LAYER } from "@/ui/z-layers";
 import type { DropdownPosition } from "@/ui/dropdown";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
-import { StickyNote, Trash2, Archive, BookOpen, ClipboardCopy, Network, History, Plus, LayoutGrid, List as ListIcon , Folder, Bot } from "lucide-react";
+import { StickyNote, Trash2, Archive, BookOpen, ClipboardCopy, Network, History, Plus, LayoutGrid, List as ListIcon , Folder, Bot, SmilePlus } from "lucide-react";
 import { BulkActionBar, type BulkAction } from "@/ui/bulk-action-bar";
 import { CaptureDialog } from "./CaptureDialog";
+import { ExpandableMemoText } from "./ExpandableMemoText";
 import cytoscape from "cytoscape";
 import { ensureCytoscapePlugins } from "../../lib/cytoscape-setup";
 import {
@@ -33,6 +34,8 @@ import { LinkCountBadge } from "../navigation/LinkCountBadge";
 import { formatDateTime } from "../../lib/format-datetime";
 import { useT } from "../../i18n";
 import { useRangeSelect } from "../../hooks/use-range-select";
+import { ReactionButtons } from "../reactions/ReactionButtons";
+import { NO_REACTIONS, filterByReactions, reactionsAvailable, reactionTargetForMemo, useReaction, useReactions } from "../reactions/reaction-store";
 
 // ── 一括削除確認ダイアログ（メモ用、AssetGalleryView と同パターン） ──
 
@@ -550,9 +553,7 @@ function MemoCard({
       </div>
       {/* indent-3: チェック（左 8px + 幅 14px）の右端から 6px 空けて 1 行目を始める。
           選択中だけ字下げするとホバーのたびに折り返しが変わるので、常に空けておく */}
-      <p className="text-sm text-foreground whitespace-pre-wrap line-clamp-4 mb-2 indent-3">
-        {entry.text}
-      </p>
+      <ExpandableMemoText text={entry.text} variant="card" textClassName="indent-3" />
       {/* 入っているフォルダ。素材と違って導出は無いので、全部が手で入れた分 */}
       {(entry.noteContexts?.length ?? 0) > 0 && (
         <div className="flex flex-wrap gap-1 mb-2">
@@ -561,13 +562,17 @@ function MemoCard({
           ))}
         </div>
       )}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
+      {/* 下の行は「いつ・使用数・ナレッジ」と「リアクション」だけ。
+          カードの幅の下限（220px）でも 1 行に収まるよう、hover で出る操作はこの行に置かない
+          （見えない間も幅を取り、使用数が 1 文字ずつ縦に折り返していた）。
+          それでも入らない幅では、文字を割らずにリアクションを次の行へ送る */}
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        <div className="flex items-center gap-2 min-w-0">
           <span className="text-[10px] text-muted-foreground whitespace-nowrap shrink-0">
             {formatRelativeTime(entry.createdAt)}
           </span>
           {usedCount > 0 && (
-            <span className="text-[10px] text-muted-foreground/60">
+            <span className="text-[10px] text-muted-foreground/60 whitespace-nowrap">
               {t("memo.usedCount", { count: String(usedCount) })}
             </span>
           )}
@@ -595,7 +600,17 @@ function MemoCard({
             </button>
           )}
         </div>
-        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+        {/* リアクションは常に見える（付いていないメモでも薄く） */}
+        <div className="flex items-center gap-1 ml-auto">
+          <MemoRowReactions captureId={entry.id} />
+        </div>
+      </div>
+      {/* ほかの操作は hover のときだけ、右上に重ねて出す（左上のチェックと対）。
+          下の行に並べると幅を取るので、本文の上に bg-card の小さな帯で出す */}
+      <div
+        className="absolute top-2 right-2 z-10 flex items-center gap-1 rounded bg-card shadow-sm border border-border/60 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto transition-opacity"
+        onClick={(e) => e.stopPropagation()}
+      >
           {onInsert && (
             <button
               onClick={(e) => { e.stopPropagation(); onInsert(); }}
@@ -627,10 +642,16 @@ function MemoCard({
               <Trash2 size={14} />
             </button>
           )}
-        </div>
       </div>
     </div>
   );
+}
+
+/** メモのリアクションのボタン。リアクションを付けられない保存先では何も出さない */
+function MemoRowReactions({ captureId }: { captureId: string }) {
+  const [value, toggle] = useReaction(reactionTargetForMemo(captureId), "list");
+  if (!reactionsAvailable()) return null;
+  return <ReactionButtons value={value} onToggle={toggle} />;
 }
 
 // ── 挿入確認ダイアログ ──
@@ -731,6 +752,22 @@ export function MemoGalleryView({
   const [folderFilterOpen, setFolderFilterOpen] = useState(false);
   const [folderFilterPos, setFolderFilterPos] = useState<DropdownPosition>({ top: 0, left: 0 });
   const folderFilterBtnRef = useRef<HTMLButtonElement>(null);
+  // リアクションで絞る（ワクワク / 納得。複数選択は OR）。フォルダの絞り込みと同じ FilterPopup
+  const [reactionFilter, setReactionFilter] = useState<string[]>([]);
+  const [reactionFilterOpen, setReactionFilterOpen] = useState(false);
+  const [reactionFilterPos, setReactionFilterPos] = useState<DropdownPosition>({ top: 0, left: 0 });
+  const reactionFilterBtnRef = useRef<HTMLButtonElement>(null);
+  const reactions = useReactions();
+  // 絞り込んでいないときは、リアクションを押すたびに一覧を作り直さない
+  const reactionsForFilter = reactionFilter.length > 0 ? reactions : NO_REACTIONS;
+  const showReactions = reactionsAvailable();
+  const reactionFilterOptions = useMemo<FilterOption[]>(
+    () => [
+      { value: "convinced", label: t("reaction.convinced") },
+      { value: "spark", label: t("reaction.spark") },
+    ],
+    [t],
+  );
   const [assignOpen, setAssignOpen] = useState(false);
   const [assignPos, setAssignPos] = useState<DropdownPosition>({ top: 0, left: 0 });
   const [assignApplied, setAssignApplied] = useState<string[]>([]);
@@ -755,17 +792,21 @@ export function MemoGalleryView({
   );
 
   const captures = useMemo(() => {
-    if (folderFilter.length === 0) return allCaptures;
-    const wantsUnfiled = folderFilter.includes(UNFILED_PATH);
-    const wanted = new Set(
-      folderFilter.filter((v) => v !== UNFILED_PATH).map((v) => v.toLowerCase()),
-    );
-    return allCaptures.filter((c) => {
-      const folders = c.noteContexts ?? [];
-      if (wantsUnfiled && folders.length === 0) return true;
-      return folders.some((v) => wanted.has(v.trim().toLowerCase()));
-    });
-  }, [allCaptures, folderFilter]);
+    let result = allCaptures;
+    if (folderFilter.length > 0) {
+      const wantsUnfiled = folderFilter.includes(UNFILED_PATH);
+      const wanted = new Set(
+        folderFilter.filter((v) => v !== UNFILED_PATH).map((v) => v.toLowerCase()),
+      );
+      result = result.filter((c) => {
+        const folders = c.noteContexts ?? [];
+        if (wantsUnfiled && folders.length === 0) return true;
+        return folders.some((v) => wanted.has(v.trim().toLowerCase()));
+      });
+    }
+    // リアクションの絞り込み（フォルダの絞り込みと AND）
+    return filterByReactions(result, (c) => reactionTargetForMemo(c.id), reactionsForFilter, reactionFilter);
+  }, [allCaptures, folderFilter, reactionsForFilter, reactionFilter]);
   // 絞り込みの選択肢は、絞る前の全件から数える（絞った後だと自分以外が消える）
   const folderFilterOptions = useMemo<FilterOption[]>(() => {
     const options: FilterOption[] = aggregateNoteContexts(allCaptures).map(({ value, count }) => ({
@@ -934,6 +975,27 @@ export function MemoGalleryView({
             <Folder size={12} />
             {folderFilter.length > 0 && <span>{folderFilter.length}</span>}
           </button>
+          {/* 印で絞る。印を付けられない保存先では出さない */}
+          {showReactions && (
+            <button
+              ref={reactionFilterBtnRef}
+              onClick={() => {
+                const rect = reactionFilterBtnRef.current?.getBoundingClientRect();
+                if (rect) setReactionFilterPos({ top: rect.bottom + 4, left: rect.left, anchorRect: rect });
+                setReactionFilterOpen((v) => !v);
+              }}
+              className={`inline-flex items-center gap-1 px-2 py-1 text-xs rounded border transition-colors ${
+                reactionFilter.length > 0
+                  ? "border-primary/40 text-primary bg-primary/10"
+                  : "border-border text-muted-foreground hover:text-foreground"
+              }`}
+              data-tooltip={t("memo.filterReactions")}
+              aria-label={t("memo.filterReactions")}
+            >
+              <SmilePlus size={12} />
+              {reactionFilter.length > 0 && <span>{reactionFilter.length}</span>}
+            </button>
+          )}
           {/* ビュー切替 */}
           <div className="inline-flex rounded border border-border overflow-hidden">
             <button
@@ -1108,6 +1170,13 @@ export function MemoGalleryView({
                     <BookOpen size={14} />
                   </span>
                 </th>
+                {showReactions && (
+                  <th className="py-2 px-2 w-[72px]" data-tooltip={t("memo.colReactions")}>
+                    <span className="inline-flex items-center" aria-label={t("memo.colReactions")}>
+                      <SmilePlus size={14} />
+                    </span>
+                  </th>
+                )}
                 <th className="py-2 pl-3 w-[126px] whitespace-nowrap">{t("memo.colDate")}</th>
                 <th className="py-2 px-2 w-[72px]" />
               </tr>
@@ -1145,9 +1214,7 @@ export function MemoGalleryView({
                       />
                     </td>
                     <td className="py-2 px-3 min-w-0">
-                      <span className="text-foreground line-clamp-1 whitespace-pre-wrap break-all" title={entry.text}>
-                        {entry.text}
-                      </span>
+                      <ExpandableMemoText text={entry.text} variant="row" />
                     </td>
                     {showUsedColumn && (
                       <td className="py-2 px-2 text-center text-xs text-muted-foreground tabular-nums">
@@ -1196,6 +1263,11 @@ export function MemoGalleryView({
                         <span className="text-muted-foreground/40 text-xs">—</span>
                       )}
                     </td>
+                    {showReactions && (
+                      <td className="py-1 px-2" onClick={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()}>
+                        <MemoRowReactions captureId={entry.id} />
+                      </td>
+                    )}
                     <td className="py-2 pl-3 text-xs text-muted-foreground tabular-nums whitespace-nowrap">
                       {formatDateTime(entry.createdAt)}
                     </td>
@@ -1272,6 +1344,18 @@ export function MemoGalleryView({
           selected={folderFilter}
           onChange={setFolderFilter}
           searchPlaceholder={t("common.search")}
+          clearLabel={t("nav.clearFilter")}
+        />
+      )}
+      {reactionFilterOpen && showReactions && (
+        <FilterPopup
+          position={reactionFilterPos}
+          onClose={() => setReactionFilterOpen(false)}
+          title={t("memo.filterReactions")}
+          options={reactionFilterOptions}
+          selected={reactionFilter}
+          onChange={setReactionFilter}
+          searchable={false}
           clearLabel={t("nav.clearFilter")}
         />
       )}

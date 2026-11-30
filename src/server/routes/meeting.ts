@@ -19,6 +19,8 @@ import {
   buildMeetingMergeUserMessage,
   parseMeetingMergeOutput,
   isMeetingMergeInputTooLarge,
+  sanitizeMergeOverviews,
+  meetingTopicLimit,
   type MeetingUtterance,
   type MeetingSummary,
   type MeetingSummaryTodo,
@@ -59,6 +61,24 @@ function isUtterance(u: unknown): u is MeetingUtterance {
   );
 }
 
+/** 要約の文（概要・話題のまとめ・各項目・担当・期限）を機械で伏せる */
+function maskSummary(s: MeetingSummary, m: (text: string) => string): MeetingSummary {
+  return {
+    ...(s.overview ? { overview: m(s.overview) } : {}),
+    ...(s.topics
+      ? { topics: s.topics.map((tp) => ({ title: m(tp.title), points: tp.points.map((x) => ({ ...x, text: m(x.text) })) })) }
+      : {}),
+    decisions: s.decisions.map((x) => ({ ...x, text: m(x.text) })),
+    todos: s.todos.map((x) => ({
+      ...x,
+      text: m(x.text),
+      ...(x.owner ? { owner: m(x.owner) } : {}),
+      ...(x.due ? { due: m(x.due) } : {}),
+    })),
+    issues: s.issues.map((x) => ({ ...x, text: m(x.text) })),
+  };
+}
+
 app.post("/summarize", async (c) => {
   const body = await c.req
     .json<{ model?: string; language?: string; utterances?: unknown; notes?: unknown; mask?: unknown; maskTerms?: unknown }>()
@@ -96,7 +116,7 @@ app.post("/summarize", async (c) => {
     const result = await runAgentLoop({
       model,
       modelId: modelConfig.modelId,
-      systemPrompt: buildMeetingSummarySystemPrompt(language, body.notes, mask),
+      systemPrompt: buildMeetingSummarySystemPrompt(language, body.notes, mask, meetingTopicLimit(utterances)),
       messages: [{ role: "user" as const, content: buildMeetingSummaryUserMessage(utterances, language) }],
       maxSteps: 1,
       feature: "meeting.summarize",
@@ -113,19 +133,7 @@ app.post("/summarize", async (c) => {
       return c.json({ error: "The AI's reply could not be read." }, 502);
     }
     // 伏せるときは、AI の見逃しに備えて返ってきた文を機械でも伏せる
-    const m = (s: string) => maskText(s, maskTerms, language);
-    const summary = mask
-      ? {
-          decisions: parsed.decisions.map((x) => ({ ...x, text: m(x.text) })),
-          todos: parsed.todos.map((x) => ({
-            ...x,
-            text: m(x.text),
-            ...(x.owner ? { owner: m(x.owner) } : {}),
-            ...(x.due ? { due: m(x.due) } : {}),
-          })),
-          issues: parsed.issues.map((x) => ({ ...x, text: m(x.text) })),
-        }
-      : parsed;
+    const summary = mask ? maskSummary(parsed, (s) => maskText(s, maskTerms, language)) : parsed;
     return c.json({ ...summary, masked: mask, model: result.model, tokenUsage: result.tokenUsage });
   } catch (err) {
     console.error("meeting summarize error:", err);
@@ -186,19 +194,13 @@ app.post("/summarize-merge", async (c) => {
   if (!parsedInput) return c.json({ error: "summary is invalid." }, 400);
   // 伏せるときは、AI に送る前にも機械で伏せる（画面は伏せ済みの要約を渡すが、それに頼らない）
   const mi = (s: string) => maskText(s, maskTerms, language);
-  const input: MeetingSummary = mask
-    ? {
-        decisions: parsedInput.decisions.map((x) => ({ ...x, text: mi(x.text) })),
-        todos: parsedInput.todos.map((x) => ({
-          ...x,
-          text: mi(x.text),
-          ...(x.owner ? { owner: mi(x.owner) } : {}),
-          ...(x.due ? { due: mi(x.due) } : {}),
-        })),
-        issues: parsedInput.issues.map((x) => ({ ...x, text: mi(x.text) })),
-      }
-    : parsedInput;
-  if (isMeetingMergeInputTooLarge(input)) {
+  const input: MeetingSummary = mask ? maskSummary(parsedInput, mi) : parsedInput;
+  // 分けた回ごとの概要（あれば 1 つにまとめ直してもらう）
+  const overviews = sanitizeMergeOverviews(
+    (body.summary as { overviews?: unknown } | null)?.overviews,
+    mask ? mi : undefined,
+  );
+  if (isMeetingMergeInputTooLarge(input, overviews)) {
     return c.json({ error: "The summary is too large to combine at once.", code: "INPUT_TOO_LARGE" }, 413);
   }
 
@@ -213,7 +215,7 @@ app.post("/summarize-merge", async (c) => {
       model,
       modelId: modelConfig.modelId,
       systemPrompt: buildMeetingMergeSystemPrompt(language, mask),
-      messages: [{ role: "user" as const, content: buildMeetingMergeUserMessage(input) }],
+      messages: [{ role: "user" as const, content: buildMeetingMergeUserMessage(input, overviews) }],
       maxSteps: 1,
       feature: "meeting.summarize",
       modelConfig,
@@ -226,19 +228,10 @@ app.post("/summarize-merge", async (c) => {
       return c.json({ error: "The AI's reply could not be read." }, 502);
     }
     // 伏せるときは、AI の見逃しに備えて返ってきた文を機械でも伏せる（要約と同じ）
-    const m = (s: string) => maskText(s, maskTerms, language);
-    const summary = mask
-      ? {
-          decisions: parsed.decisions.map((x) => ({ ...x, text: m(x.text) })),
-          todos: parsed.todos.map((x) => ({
-            ...x,
-            text: m(x.text),
-            ...(x.owner ? { owner: m(x.owner) } : {}),
-            ...(x.due ? { due: m(x.due) } : {}),
-          })),
-          issues: parsed.issues.map((x) => ({ ...x, text: m(x.text) })),
-        }
-      : parsed;
+    // 概要は、入力に概要があったときだけ返す（無いのに AI が書いたものは採らない）
+    const { overview, ...items } = parsed;
+    const kept: MeetingSummary = overviews.length > 0 && overview ? { overview, ...items } : items;
+    const summary = mask ? maskSummary(kept, (s) => maskText(s, maskTerms, language)) : kept;
     return c.json({ ...summary, masked: mask, model: result.model, tokenUsage: result.tokenUsage });
   } catch (err) {
     console.error("meeting summarize-merge error:", err);

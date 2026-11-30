@@ -691,6 +691,7 @@ import { useAutoSourceCheck } from "./features/source-check/use-auto-source-chec
 import { useProvGeneration } from "./hooks/use-prov-generation";
 import { useFileManager } from "./hooks/use-file-manager";
 import { useCapture } from "./hooks/use-capture";
+import { ensureReactionsLoaded } from "./features/reactions/reaction-store";
 
 // components
 import { WelcomeDialog } from "./components/WelcomeDialog";
@@ -10222,6 +10223,12 @@ export function NoteApp() {
       (m) => m.type === "url" && m.url === listMaterialPeekEntry.url,
     );
   const capture = useCapture(authenticated);
+  // リアクションの記録（appData の reactions）を、メモの索引と同じ「認証後」の時機で読む。
+  // 保存先が切り替わって認証が入り直したときは、ensureReactionsLoaded が保存先の違いを見て読み直す
+  useEffect(() => {
+    if (!authenticated) return;
+    void ensureReactionsLoaded();
+  }, [authenticated]);
 
   // ── メモの保存の手応え ──
   // handleCreateCapture は成否を返す。新しい入口（クイックメモ・選択ツールバー・素材一覧・

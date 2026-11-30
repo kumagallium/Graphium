@@ -39,6 +39,10 @@ export function remaskSummary(doc: SummaryDoc, terms: string[], language: MaskLa
   const m = (s: string) => maskText(s, terms, language);
   return {
     ...doc,
+    ...(doc.overview ? { overview: m(doc.overview) } : {}),
+    ...(doc.topics
+      ? { topics: doc.topics.map((tp) => ({ ...tp, title: m(tp.title), points: tp.points.map((x) => ({ ...x, text: m(x.text) })) })) }
+      : {}),
     decisions: doc.decisions.map((x) => ({ ...x, text: m(x.text) })),
     todos: doc.todos.map((x) => ({
       ...x,

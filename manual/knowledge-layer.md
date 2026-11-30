@@ -86,6 +86,21 @@ Claims also show an evidence status: **?candidate** (used in only 1 note) or **�
 
 ![Knowledge list view showing claims with Type, Sources, Derived, Incoming, and Source check columns](/screenshots/knowledge-list.png)
 
+## Reactions <Badge type="tip" text="Added in v0.175.0 (2026-11-30)" /> {#reactions}
+
+Each row in a knowledge list has a **Reactions** column with two buttons. Press one to add your own reaction to that page:
+
+- **Makes sense** (thumbs-up) — it clicked for me
+- **Spark** (light bulb) — this excites me
+
+The two are separate, so you can press one, the other, or both. Press a button again to remove it. When you come back later, the filter on the **Reactions** column header narrows the list to the pages that carry any of the kinds you pick, so you can look again at only what caught your attention.
+
+![Knowledge list with a Reactions column: some rows have Makes sense, some Spark, and one has both](/screenshots/knowledge-reactions.png)
+
+You can also press them in the heading of an open knowledge page, to the right of the title. Memos work the same way: see [Reactions on memos](/mobile#memo-reactions).
+
+Reactions are yours alone. They are not written into the note or the knowledge page, and they stay when the AI regenerates a page. Graphium also keeps when and where (the list or the open page) you pressed each one. No AI is involved, and reactions do not affect search ranking at the moment.
+
 ## Knowledge pages are editable notes
 
 A knowledge page opens like any other note, and you can edit it like one. What makes it special is the banner at the top, and the **Derived from** panel below the body:

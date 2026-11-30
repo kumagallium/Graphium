@@ -9,6 +9,8 @@ import {
   parseMeetingMergeOutput,
   isMeetingMergeInputTooLarge,
   MAX_MERGE_ITEMS,
+  meetingTopicLimit,
+  sanitizeMergeOverviews,
   oneLine,
 } from "./meeting-summary.js";
 
@@ -32,6 +34,48 @@ describe("buildMeetingSummaryPrompt", () => {
     expect(p).toMatch(/do not output an item that only the notes support/);
     // 2,000 字で切る
     expect(buildMeetingSummaryPrompt("ja", "あ".repeat(3000))).not.toContain("あ".repeat(2001));
+  });
+});
+
+describe("sanitizeMergeOverviews", () => {
+  it("数と字数を切り、文字列でないものと空を除く", () => {
+    expect(sanitizeMergeOverviews("x")).toEqual([]);
+    expect(sanitizeMergeOverviews(["a\nb", 1, "", null, " c "])).toEqual(["a b", "c"]);
+    expect(sanitizeMergeOverviews(Array.from({ length: 500 }, () => "a"))).toHaveLength(40);
+    expect(sanitizeMergeOverviews(["あ".repeat(5000)])[0]).toHaveLength(600);
+  });
+  it("伏せてから字数で切る（切れ目で割れたメールが残らない）", () => {
+    const mask = (s: string) => s.replace(/\S+@\S+/g, "[メール]");
+    const out = sanitizeMergeOverviews(["あ".repeat(590) + " taro.yamada@example.com まで"], mask);
+    expect(out[0]).not.toContain("taro");
+  });
+});
+
+describe("話題の数の止め", () => {
+  it("暴走した出力は 40 話題・1 話題 12 要点で止める", () => {
+    const topics = Array.from({ length: 300 }, (_, i) => ({
+      title: `t${i}`,
+      points: Array.from({ length: 30 }, () => ({ text: "p", sources: ["u1"] })),
+    }));
+    const r = parseMeetingSummaryOutput(JSON.stringify({ topics, decisions: [], todos: [], issues: [] }), ids);
+    expect(r?.topics).toHaveLength(40);
+    expect(r?.topics?.[0].points).toHaveLength(12);
+  });
+});
+
+describe("meetingTopicLimit", () => {
+  const at = (min: number) => ({ id: `x${min}`, track: null, startMs: min * 60_000, text: "a" });
+  it("6 分に 1 つ。短い録音は 2、長い録音は 12 で止める", () => {
+    expect(meetingTopicLimit([])).toBe(2);
+    expect(meetingTopicLimit([at(0), at(3)])).toBe(2);
+    expect(meetingTopicLimit([at(0), at(56)])).toBe(10);
+    expect(meetingTopicLimit([at(0), at(300)])).toBe(12);
+  });
+  it("分けた回は、その回の最初と最後の発言の幅で数える", () => {
+    expect(meetingTopicLimit([at(60), at(90)])).toBe(5);
+  });
+  it("上限はプロンプトに数で入る", () => {
+    expect(buildMeetingSummaryPrompt("ja", undefined, false, 7)).toContain("Use at most 7 topics");
   });
 });
 
@@ -64,6 +108,32 @@ describe("parseMeetingSummaryOutput", () => {
     expect(r?.decisions).toEqual([{ text: "A", sources: [ids[0]] }]);
     expect(r?.todos[0]).toEqual({ text: "B", owner: "Kei", due: "金曜", sources: [ids[1]] });
     expect(r?.issues).toEqual([]);
+  });
+  it("概要と話題を読む（未知の根拠の point・point が 0 の話題・題なしの話題は捨てる）", () => {
+    const r = parseMeetingSummaryOutput(
+      JSON.stringify({
+        overview: " 全体の話。\nです ",
+        topics: [
+          { title: "話題 A", points: [{ text: "要点 1", sources: ["u1", "u9"] }, { text: "根拠なし", sources: ["u9"] }] },
+          { title: "全部未知", points: [{ text: "x", sources: ["u9"] }] },
+          { title: "空", points: [] },
+          { title: "  ", points: [{ text: "題なし", sources: ["u2"] }] },
+          { points: [{ text: "題が無い", sources: ["u2"] }] },
+        ],
+        decisions: [],
+        todos: [],
+        issues: [],
+      }),
+      ids,
+    );
+    expect(r?.overview).toBe("全体の話。 です");
+    expect(r?.topics).toEqual([{ title: "話題 A", points: [{ text: "要点 1", sources: [ids[0]] }] }]);
+  });
+  it("概要・話題の無い古い出力も読める（キーを付けない）", () => {
+    const r = parseMeetingSummaryOutput(JSON.stringify({ decisions: [{ text: "A", sources: ["u1"] }], todos: [], issues: [] }), ids);
+    expect(r).not.toBeNull();
+    expect(r).not.toHaveProperty("overview");
+    expect(r).not.toHaveProperty("topics");
   });
   it("fence 付き", () => {
     const r = parseMeetingSummaryOutput('```json\n{"decisions":[{"text":"A","sources":["u1"]}]}\n```', ids);
@@ -176,6 +246,16 @@ describe("分けた要約のまとめ（merge）", () => {
     const out = parseMeetingMergeOutput(raw, input)!;
     expect(out.decisions.map((d) => d.text)).toEqual(["X", "A で進める"]);
     expect(parseMeetingMergeOutput("not json at all", input)).toBeNull();
+  });
+
+  it("overviews があればユーザーメッセージの先頭に ## overviews で渡し、出力の overview を返す", () => {
+    const msg = buildMeetingMergeUserMessage(input, ["前半の話", "後半の話"]);
+    expect(msg.startsWith("## overviews\n[o1] 前半の話\n[o2] 後半の話")).toBe(true);
+    expect(buildMeetingMergeUserMessage(input)).not.toContain("## overviews");
+    const out = parseMeetingMergeOutput(JSON.stringify({ overview: "全体の話", decisions: [], todos: [], issues: [] }), input)!;
+    expect(out.overview).toBe("全体の話");
+    const none = parseMeetingMergeOutput(JSON.stringify({ decisions: [], todos: [], issues: [] }), input)!;
+    expect(none).not.toHaveProperty("overview");
   });
 
   it("上限を超える入力は大きすぎると判定する", () => {

@@ -43,6 +43,8 @@ import {
 } from "./wiki-list-columns";
 import { formatDateTime } from "../../lib/format-datetime";
 import { listSearchInputProps } from "@/hooks/use-list-search-hotkey";
+import { ReactionButtons } from "../reactions/ReactionButtons";
+import { NO_REACTIONS, filterByReactions, reactionsAvailable, reactionTargetForWiki, useReaction, useReactions } from "../reactions/reaction-store";
 
 type SortKey =
   | "title"
@@ -393,6 +395,23 @@ export function WikiListView({
   const [typeFilterOpen, setTypeFilterOpen] = useState(false);
   const [typeFilterPos, setTypeFilterPos] = useState<DropdownPosition>({ top: 0, left: 0 });
   const typeFilterBtnRef = useRef<HTMLButtonElement>(null);
+  // リアクションの絞り込み（ワクワク / 納得。複数選択は OR）。種別フィルタと同じ部品・同じ流儀
+  const [reactionFilter, setReactionFilter] = useState<string[]>([]);
+  const [reactionFilterOpen, setReactionFilterOpen] = useState(false);
+  const [reactionFilterPos, setReactionFilterPos] = useState<DropdownPosition>({ top: 0, left: 0 });
+  const reactionFilterBtnRef = useRef<HTMLButtonElement>(null);
+  const reactions = useReactions();
+  // 絞り込んでいないときは、リアクションを押すたびに全件の絞り込みと並べ替えをやり直さない
+  const reactionsForFilter = reactionFilter.length > 0 ? reactions : NO_REACTIONS;
+  // リアクションを付けられない保存先では列ごと出さない
+  const showReactions = reactionsAvailable();
+  const reactionFilterOptions = useMemo<FilterOption[]>(
+    () => [
+      { value: "convinced", label: t("reaction.convinced") },
+      { value: "spark", label: t("reaction.spark") },
+    ],
+    [t],
+  );
   // 出典照合の「要確認のみ」フィルタ（claim/topic のみ意味を持つ）。既定は全件表示。
   const [sourceCheckNeedsReviewOnly, setSourceCheckNeedsReviewOnly] = useState(false);
 
@@ -570,6 +589,8 @@ export function WikiListView({
     if (sourceCheckNeedsReviewOnly && (wikiKind === "claim" || wikiKind === "topic")) {
       result = result.filter((e) => isNeedsReviewVerdict(e.sourceCheck));
     }
+    // リアクションの絞り込み（既存のフィルタと AND）
+    result = filterByReactions(result, (e) => reactionTargetForWiki(e.id), reactionsForFilter, reactionFilter);
     // 種別はセルに出しているラベルで比べる（wiki-list-kind-sort.ts）。種類の無い行は向きに関係なく最後
     if (sortKey === "kind") {
       const tr = t as unknown as (key: string) => string;
@@ -615,7 +636,7 @@ export function WikiListView({
       return sortDir === "desc" ? -cmp : cmp;
     });
     return sorted;
-  }, [wikiEntries, searchQuery, sortKey, sortDir, typeFilter, wikiKind, sourceCheckNeedsReviewOnly, collation, t]);
+  }, [wikiEntries, searchQuery, sortKey, sortDir, typeFilter, wikiKind, sourceCheckNeedsReviewOnly, reactionFilter, reactionsForFilter, collation, t]);
 
   // ドラッグ範囲選択（チェックボックス列）
   const orderedIds = useMemo(() => filtered.map((e) => e.id), [filtered]);
@@ -623,7 +644,7 @@ export function WikiListView({
   // 描き直しの起点は利用者が変えた条件だけ — 保存などで中身が更新されても、読んでいる位置は保つ
   const rowWindow = useIncrementalRows(
     filtered.length,
-    `${wikiKind}|${searchQuery}|${sortKey}|${sortDir}|${typeFilter.join(",")}|${sourceCheckNeedsReviewOnly}`,
+    `${wikiKind}|${searchQuery}|${sortKey}|${sortDir}|${typeFilter.join(",")}|${sourceCheckNeedsReviewOnly}|${reactionFilter.join(",")}`,
   );
   const range = useRangeSelect(orderedIds, selectedIds, setSelectedIds);
 
@@ -665,6 +686,7 @@ export function WikiListView({
     hasDerived: showDerived,
     hasOutgoing: showOutgoing,
     hasIncoming: showIncoming,
+    hasReactions: showReactions,
   });
   const cols = useResponsiveColumns(columnPlan);
   const hide = cols.hidden;
@@ -1061,6 +1083,34 @@ export function WikiListView({
                 >
                   {t("wikiList.colModified")}{sortKey === "modifiedAt" && (sortDir === "desc" ? " ↓" : " ↑")}
                 </th>
+                {showReactions && (
+                  <th className="py-2 px-2 w-[112px]">
+                    <div className="inline-flex items-center gap-1">
+                      <span className="whitespace-nowrap">{t("wikiList.colReactions")}</span>
+                      <button
+                        ref={reactionFilterBtnRef}
+                        type="button"
+                        onClick={() => {
+                          if (reactionFilterBtnRef.current) {
+                            const rect = reactionFilterBtnRef.current.getBoundingClientRect();
+                            setReactionFilterPos({ top: rect.bottom + 4, left: rect.left, anchorRect: rect });
+                          }
+                          setReactionFilterOpen((v) => !v);
+                        }}
+                        className={cn(
+                          "inline-flex items-center justify-center w-5 h-5 rounded transition-colors",
+                          reactionFilter.length > 0
+                            ? "text-primary bg-primary/10 hover:bg-primary/15"
+                            : "text-text-tertiary hover:text-foreground hover:bg-muted",
+                        )}
+                        aria-label={t("wikiList.filterReactions")}
+                        data-tooltip={t("wikiList.filterReactions")}
+                      >
+                        <Filter size={12} strokeWidth={2.25} />
+                      </button>
+                    </div>
+                  </th>
+                )}
                 <th className="py-2 px-2 w-[40px]" />
               </tr>
             </thead>
@@ -1078,6 +1128,7 @@ export function WikiListView({
                   showIncoming={showIncoming}
                   showWorldVerdict={showWorldVerdict}
                   showSourceVerdict={showSourceVerdict}
+                  showReactions={showReactions}
                   handlers={rowHandlers}
                 />
               ))}
@@ -1091,6 +1142,22 @@ export function WikiListView({
           </table>
         )}
       </div>
+
+      {reactionFilterOpen && showReactions && (
+        <FilterPopup
+          position={reactionFilterPos}
+          onClose={() => setReactionFilterOpen(false)}
+          title={t("wikiList.filterReactions")}
+          options={reactionFilterOptions}
+          selected={reactionFilter}
+          onChange={setReactionFilter}
+          searchable={false}
+          clearLabel={t("nav.clearFilter")}
+          emptyText={t("wikiList.filterEmpty")}
+          noMatchText={t("wikiList.noMatching")}
+          minWidth={180}
+        />
+      )}
 
       {typeFilterOpen && wikiKind !== "summary" && (
         <FilterPopup
@@ -1245,6 +1312,7 @@ type WikiListRowProps = {
   showIncoming: boolean;
   showWorldVerdict: boolean;
   showSourceVerdict: boolean;
+  showReactions: boolean;
   handlers: WikiListRowHandlers;
 };
 
@@ -1263,6 +1331,7 @@ const WikiListRow = memo(function WikiListRow({
   showIncoming,
   showWorldVerdict,
   showSourceVerdict,
+  showReactions,
   handlers,
 }: WikiListRowProps) {
   const t = useT();
@@ -1379,6 +1448,11 @@ const WikiListRow = memo(function WikiListRow({
         <td className="py-2 pl-3 text-xs text-muted-foreground tabular-nums whitespace-nowrap">
           {formatDateTime(entry.modifiedAt)}
         </td>
+        {showReactions && (
+          <td className="py-1 px-2" onClick={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()}>
+            <WikiRowReactions noteId={entry.id} />
+          </td>
+        )}
         <td className="py-2 px-2" onClick={(e) => e.stopPropagation()}>
           <button
             onClick={() => handlers.onDelete(entry.id)}
@@ -1392,3 +1466,9 @@ const WikiListRow = memo(function WikiListRow({
       </tr>
   );
 });
+
+/** 行の右端のリアクションのボタン。行ごとに自分のリアクションだけを購読する */
+function WikiRowReactions({ noteId }: { noteId: string }) {
+  const [value, toggle] = useReaction(reactionTargetForWiki(noteId), "list");
+  return <ReactionButtons value={value} onToggle={toggle} />;
+}
