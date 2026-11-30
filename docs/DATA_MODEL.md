@@ -3259,6 +3259,7 @@ type RuleFrame = {               // statementForm: "general" (Claim; Atom later)
 
 type ObservationFrame = {        // statementForm: "instance" and an observation Claim
   featureOfInterest?: string;    // the object observed (a sample name, …), in the source's words
+  conditions?: FrameValue[];     // what this observation was made under, as the Claim itself states it
   results: FrameValue[];         // quantity observed and its value
   reviewState: "extracted" | "inferred" | "confirmed";
 };
@@ -3269,6 +3270,13 @@ type AsterismLink = {
   evidenceIris?: string[];       // IRIs of facts in an external graph that back this statement
 };
 ```
+
+`observationFrame.conditions` has the same shape as `ruleFrame.conditions`, so a
+rule's conditions can be set beside an observation's conditions, and a rule's
+consequences beside its results. It holds only the conditions the Claim itself
+states ("at 92 °C, the cup measured 1.35%"); the settings of the whole
+procedure belong in `procedureContext`. The field is optional (the key is
+absent when there is none), so existing data is unchanged.
 
 `ruleFrame.conditions` / `consequences` and `observationFrame.results` share
 `FrameValue` on purpose: a rule violation is a comparison between the two,
@@ -3300,7 +3308,10 @@ the same spirit as the "Do NOT invent" defaults in §3.6 (Honesty defaults).
   is dropped (it is not a decision without an action). `span` → that one
   `FrameValue` is dropped.
 - **Inside the span.** `item`, a string `value` and `unit` must occur in the
-  `span` (and so in the source). `comparator` is **not** checked — a direction
+  `span` (and so in the source). One exception for `item`: when the source
+  sentence leaves the quantity unnamed ("this time 0.4 mm was used"), an
+  `item` that is not in the span is kept if the `value` is in the span and
+  the `item` occurs somewhere in the same sources. `comparator` is **not** checked — a direction
   ("increases" / "decreases") cannot be matched against text. A person
   confirms the direction.
 - **Minimum length.** Quotes shorter than 6 characters (after normalization)
@@ -3589,6 +3600,7 @@ mapping stops when a column is absent from every row). An empty array column is
 | `untyped.json` | Claims with no type (only with `includeUntyped`) |
 | `rule_terms.json` | One row per rule condition / consequence |
 | `observation_terms.json` | One row per observation result |
+| `observation_condition_terms.json` | One row per observation condition (same columns as `observation_terms.json`; absent when no observation has conditions) |
 
 The file is chosen by **string comparison** of `type_term` with the four terms in
 Settings (not the expanded IRI). If one term is set for several types, the first
@@ -3635,6 +3647,7 @@ parent row went to. Every key is present in every row, in this order:
 |---|---|
 | `rule_terms.json` | `rule_id`, `rule_iri`, `role` (`"condition"` \| `"consequence"`), `position`, `item`, `item_iri`, `comparator`, `value_number`, `value_text`, `unit` |
 | `observation_terms.json` | `observation_id`, `observation_iri`, `position`, `item`, `item_iri`, `comparator`, `value_number`, `value_text`, `unit` |
+| `observation_condition_terms.json` | the same columns as `observation_terms.json`, for `observationFrame.conditions` |
 
 `item_iri`, `comparator`, `value_number`, `value_text` and `unit` are `null` when
 absent. The stored `value` is split into two columns so that one column never

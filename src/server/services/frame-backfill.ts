@@ -77,7 +77,7 @@ Return JSON only:
       "statementForm": "instance | general",
       "decisionFrame": { "triggerTitles": [], "action": "", "rationale": null },
       "ruleFrame": { "conditions": [], "consequences": [], "mechanism": "" },
-      "observationFrame": { "featureOfInterest": "", "results": [] }
+      "observationFrame": { "featureOfInterest": "", "conditions": [], "results": [] }
     }
   ]
 }

@@ -80,7 +80,7 @@ export function registerReadTools(server: McpServer, ctx: ToolContext = {}): voi
       description:
         "知識層の知見（claim）を、Asterism の取り込み口に渡せるファイル束で返す。" +
         "型ごとに judgments.json / rules.json / observations.json / interpretations.json（型なしは untyped.json）、" +
-        "入れ子の条件・帰結・観察項目は 1 件 1 行の子ファイル rule_terms.json / observation_terms.json（親の iri で結ぶ）。0 件のファイルは含めない。" +
+        "入れ子の条件・帰結・観察項目は 1 件 1 行の子ファイル rule_terms.json / observation_terms.json / observation_condition_terms.json（親の iri で結ぶ。観察の条件は observation_condition_terms.json）。0 件のファイルは含めない。" +
         "参照・根拠は完全 IRI（claimBaseIri + 知見 id）。claimBaseIri は必須で、無ければ { error } を返す。" +
         "型の振り分けは asterism.typeSlugs（設定の語）と各知見の型の語の文字列比較で行う（設定は MCP から読めないため引数で渡す）。" +
         "既定では型の語が付いた知見だけを出し、確認待ち（inferred）は除く。ゴミ箱・アーカイブ済みも除く。" +

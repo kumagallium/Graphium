@@ -278,7 +278,7 @@ export type FrameBackfillResponse = {
     statementForm?: StatementForm;
     decisionFrame?: { triggerTitles: string[]; action: string; rationale: string | null; rationaleRuleTitles?: string[] };
     ruleFrame?: { conditions: FrameValue[]; consequences: FrameValue[]; mechanism?: string };
-    observationFrame?: { featureOfInterest?: string; results: FrameValue[] };
+    observationFrame?: { featureOfInterest?: string; conditions?: FrameValue[]; results: FrameValue[] };
   }[];
   /** 原文に逐語で見つからず破棄した frame 項目の数 */
   droppedFrames: number;
@@ -335,7 +335,12 @@ export function frameFieldsFromIngest(
       ? { conditions: r.conditions, consequences: r.consequences, mechanism: r.mechanism, reviewState: "extracted" }
       : undefined,
     observationFrame: o
-      ? { featureOfInterest: o.featureOfInterest, results: o.results, reviewState: "extracted" }
+      ? {
+          featureOfInterest: o.featureOfInterest,
+          ...(o.conditions?.length ? { conditions: o.conditions } : {}),
+          results: o.results,
+          reviewState: "extracted",
+        }
       : undefined,
   };
 }
