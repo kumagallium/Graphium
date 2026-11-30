@@ -1528,7 +1528,8 @@ body.gph-col-resizing * {
    Readability が抜き出した記事の HTML（見出し・段落・リスト・引用・コード・表）をそのまま描く。
    Tailwind の preflight が段落の余白・見出しの大きさ・リストの記号を消すので、ここで戻す。
    無いと記事が文字の塊になり、見出しも箇条書きも見分けられない。
-   地の色は --color-surface（paper-2）なので、コードや表の面は一段白い card か一段濃い paper-3 を使う。 */
+   ノートと同じ読み心地にする: 地は --color-background、見出しの大きさと前後の間・コード・表は
+   エディタ（.bn-editor）と同じ値を使う。 */
 .graphium-reader-article {
   margin: 0 auto;
   max-width: 68ch;
@@ -1537,13 +1538,6 @@ body.gph-col-resizing * {
   line-height: 1.7;
   color: var(--ink);
   overflow-wrap: anywhere;
-}
-.graphium-reader-title {
-  font-size: 24px;
-  font-weight: 600;
-  line-height: 1.3;
-  margin: 0 0 20px;
-  color: var(--ink);
 }
 /* 段落・ブロックの間。Readability は段落を div で包むことがあるので p だけに余白を持たせる */
 .graphium-reader-article p,
@@ -1567,14 +1561,22 @@ body.gph-col-resizing * {
   font-weight: 600;
   line-height: 1.4;
   color: var(--ink);
-  margin: 28px 0 8px;
+  margin: var(--heading-space-above-3) 0 8px;
 }
-.graphium-reader-article h1 { font-size: 22px; margin-top: 36px; }
-.graphium-reader-article h2 { font-size: 20px; margin-top: 36px; }
-.graphium-reader-article h3 { font-size: 18px; }
+/* 記事の中の h1 は題（.graphium-reader-title）の下に来るので、節の見出し（h2）と同じ扱いにする */
+.graphium-reader-article h1,
+.graphium-reader-article h2 { font-size: 24px; line-height: 1.3; margin-top: calc(var(--heading-space-above-2) + 8px); }
+.graphium-reader-article h3 { font-size: 20px; }
 .graphium-reader-article h4,
 .graphium-reader-article h5,
 .graphium-reader-article h6 { font-size: 16px; }
+/* 題。記事の中の h1 の指定より後ろ・強い詳細度で置く（ノートの題 = エディタの H1 と同じ大きさ） */
+.graphium-reader-article .graphium-reader-title {
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.3;
+  margin: 0 0 16px;
+}
 .graphium-reader-article strong,
 .graphium-reader-article b { font-weight: 600; }
 
@@ -1617,18 +1619,19 @@ body.gph-col-resizing * {
 }
 .graphium-reader-article :not(pre) > code,
 .graphium-reader-article kbd {
-  background-color: var(--paper-3);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border-subtle);
   border-radius: 4px;
   padding: 0.1em 0.35em;
 }
 .graphium-reader-article pre {
-  background-color: var(--color-card);
+  background-color: var(--color-surface);
   border: 1px solid var(--color-border-subtle);
-  border-radius: 6px;
+  border-radius: 8px;
   padding: 12px 14px;
   overflow-x: auto;
   font-family: var(--mono);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.6;
   overflow-wrap: normal;
 }

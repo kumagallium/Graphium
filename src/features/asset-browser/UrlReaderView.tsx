@@ -435,7 +435,8 @@ export function UrlReaderView({ entry, onSaveSelectionAsMemo, onSaveImageAsAsset
           gap: 12,
           padding: "6px 12px",
           borderBottom: "1px solid var(--color-border-subtle)",
-          background: "var(--color-card)",
+          // ノートと同じ地の色（本文のスクロール領域と揃える）
+          background: "var(--color-background)",
           flexShrink: 0,
         }}
       >
@@ -466,7 +467,7 @@ export function UrlReaderView({ entry, onSaveSelectionAsMemo, onSaveImageAsAsset
           overflow: "auto",
           padding: 24,
           minHeight: 0,
-          background: "var(--color-surface)",
+          background: "var(--color-background)",
         }}
         // スクロールで座標が陳腐化するので保存ボタンは畳む（再 hover で出し直す）
         onScroll={() => {

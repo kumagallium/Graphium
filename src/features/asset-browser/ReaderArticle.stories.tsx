@@ -50,7 +50,7 @@ water = 300 * 0.75  # 225 g</code></pre>
 
 function ReaderArticleSample({ title, html }: { title: string; html: string }) {
   return (
-    <div style={{ padding: 24, background: "var(--color-surface)", minHeight: "100vh" }}>
+    <div style={{ padding: 24, background: "var(--color-background)", minHeight: "100vh" }}>
       <article className="graphium-reader-article" lang="ja">
         <h1 className="graphium-reader-title">{title}</h1>
         <div className="graphium-reader-body" dangerouslySetInnerHTML={{ __html: html }} />
