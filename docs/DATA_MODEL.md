@@ -2091,7 +2091,10 @@ type WikiMeta = {
   //                            while this one resolves to the stored text. Written when
   //                            Knowledge is made from a conversation
   // Lineage / graph views resolve these prefixes to external source nodes
-  // (see features/network-graph/external-source.ts).
+  // (see features/network-graph/external-source.ts). The media index counts
+  // the pdf: / document: / conversation: / url: materials as used by this page
+  // (`usedIn`, `wiki:<id>`). A `url:` reference matches a URL material by its
+  // `url`, not its fileId. `url:` matching and `document:` since media index version 13
   derivedFromNotes: string[];
   derivedFromChats: string[];
   generatedAt: string;            // ISO 8601

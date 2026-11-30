@@ -558,13 +558,18 @@ export function isMobileCapture(entry: MediaIndexEntry): boolean {
  *  - 12: 検索用の別の読み（macOS の Vision。`ocrAltText`）を素材側にも集約する。
  *       ノートの `page.mediaOcr[*].altText` を再構築で素材へ写す。bump により
  *       フィールド追加の慣例どおり既存索引を一度の再構築で揃える
+ *  - 13: URL 素材への document-level 参照（"url:<生URL>"）を、素材の url でも照合する
+ *       （登録済み URL 素材の fileId は `url_<epoch>_<rand>` で、fileId の一致では拾えなかった）。
+ *       derivedFromNotes の "document:<fileId>" も usedIn に含める。どちらも抜けていたため、
+ *       URL や Word などから作ったナレッジがアセットグラフに出ず、削除前の参照チェックもすり抜けていた。
+ *       bump により既存の参照を一度の再構築で回収する
  *    バージョンが古い既存インデックスは ensureMediaIndex で強制再構築する
  */
-export const CURRENT_MEDIA_INDEX_VERSION = 12 as const;
+export const CURRENT_MEDIA_INDEX_VERSION = 13 as const;
 
 /** メディアインデックス全体 */
 export type MediaIndex = {
-  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13;
   updatedAt: string;
   media: MediaIndexEntry[];
 };
@@ -1106,6 +1111,23 @@ export function collectPdfFileIdsFromDoc(doc: {
   return ids;
 }
 
+/** derivedFromNotes で document 素材を指す接頭辞（external-source.ts の規約と同じ） */
+const DOCUMENT_SOURCE_PREFIX = "document:";
+
+/**
+ * document-level 参照（collectSourceAssetFileIdsFromDoc の結果）がこの素材を指しているか。
+ *
+ * 出典の URL は "url:<生URL>" で書かれるが、登録済み URL 素材の fileId は
+ * `url_<epoch>_<rand>` なので、fileId の一致だけでは結びつかない。URL 素材は url でも照合する。
+ */
+export function isReferencedByDocRefs(
+  asset: Pick<MediaIndexEntry, "fileId" | "type" | "url">,
+  docRefIds: ReadonlySet<string>,
+): boolean {
+  if (docRefIds.has(asset.fileId)) return true;
+  return asset.type === "url" && !!asset.url && docRefIds.has(`url:${asset.url}`);
+}
+
 /**
  * doc から「素材ライブラリ」全般への document-level 参照（fileId）を集める。
  * PDF と Document（.docx 等）を一緒に扱う。
@@ -1113,7 +1135,9 @@ export function collectPdfFileIdsFromDoc(doc: {
  * 対象:
  * - PROV ノートのトップレベル `sourcePdfFileId`（PDF 派生）
  * - 素材ライブラリ経由で取り込んだノートのトップレベル `sourceDocumentFileId`（Word 等）
- * - Wiki ノートの `wikiMeta.derivedFromNotes` 内の `"pdf:{fileId}"`
+ * - Wiki ノートの `wikiMeta.derivedFromNotes` 内の `"pdf:{fileId}"` / `"document:{fileId}"`
+ * - URL の出典（`sourceUrl` / derivedFromNotes の `"url:<生URL>"`）は `"url:<生URL>"` のまま返す。
+ *   登録済み URL 素材の fileId とは形が違うので、素材との照合は `isReferencedByDocRefs` で行う
  *
  * `collectPdfFileIdsFromDoc` の上位互換。新規呼び出しはこちらを使う。
  */
@@ -1144,15 +1168,19 @@ export function collectSourceAssetFileIdsFromDoc(doc: {
   for (const fid of doc.citedAssetFileIds ?? []) {
     if (typeof fid === "string" && fid) ids.add(fid);
   }
-  // URL 素材を出典に持つノート（PROV / 翻訳 / Knowledge）。URL 素材の fileId は
-  // "url:<生URL>" 形式（external-source.ts の規約）なので、それに合わせて prefix
-  // 付きで集める。これを入れないと URL 素材だけ「利用ノート」が空になり、
+  // URL 素材を出典に持つノート（PROV / 翻訳 / Knowledge）。"url:<生URL>" の形
+  // （external-source.ts の規約）で集める。これを入れないと URL 素材だけ「利用ノート」が空になり、
   // 画像・PDF と違ってアセットグラフが出ない不一致になる。
   if (doc.sourceUrl) ids.add(`url:${doc.sourceUrl}`);
   for (const ref of doc.wikiMeta?.derivedFromNotes ?? []) {
-    // derivedFromNotes の "url:<生URL>" は URL 素材の fileId とそのまま一致する。
+    // "url:<生URL>" はそのまま返す（素材との照合は isReferencedByDocRefs）。
     if (typeof ref === "string" && ref.startsWith("url:") && ref.length > "url:".length) {
       ids.add(ref);
+    }
+    // Word などの document 素材を出典に持つ知見・トピック（"document:<fileId>"）。
+    if (typeof ref === "string" && ref.startsWith(DOCUMENT_SOURCE_PREFIX)) {
+      const fileId = ref.slice(DOCUMENT_SOURCE_PREFIX.length);
+      if (fileId) ids.add(fileId);
     }
     // AI との会話を出典に持つ知見・トピック（"conversation:<fileId>"）。これを入れないと
     // 会話の素材だけ「利用ノート」が空になり、削除前の参照チェックをすり抜ける。
@@ -1295,7 +1323,7 @@ export function syncUsedIn(
 ): MediaIndex {
   const media = index.media.map((entry) => {
     const blockId = currentMediaMap.get(entry.url);
-    const isDocRef = currentDocRefFileIds.has(entry.fileId);
+    const isDocRef = isReferencedByDocRefs(entry, currentDocRefFileIds);
     if (blockId || isDocRef) {
       // このメディアがノートで使われている → usedIn に追加/更新
       const usedIn = entry.usedIn.filter((u) => u.noteId !== noteId);
@@ -1670,9 +1698,17 @@ export async function ensureMediaIndex(
   // 走査後に取り直すため、配列 index で参照すると付け替えられなくなる）。
   const urlToFileId = new Map<string, string>();
   const scannedFileIds = new Set<string>();
+  const urlRefToFileIds = new Map<string, string[]>();
   for (const m of scanned) {
     urlToFileId.set(m.url, m.fileId);
     scannedFileIds.add(m.fileId);
+    // isReferencedByDocRefs の URL 側を逆引きにしたもの（ノート数 × 素材数の走査を避ける）
+    if (m.type === "url" && m.url) {
+      const ref = `url:${m.url}`;
+      const fileIds = urlRefToFileIds.get(ref);
+      if (fileIds) fileIds.push(m.fileId);
+      else urlRefToFileIds.set(ref, [m.fileId]);
+    }
   }
   // 走査で集めるのはこの 2 つだけ
   const usageByFileId = new Map<string, MediaUsage[]>();
@@ -1754,9 +1790,11 @@ export async function ensureMediaIndex(
     // PDF や .docx をブロックとして埋め込まない経路でも、ここで補完しないと
     // 素材モーダルの「利用ノート」グラフに表示されない。
     const docAssetRefs = collectSourceAssetFileIdsFromDoc(doc);
-    for (const fileId of docAssetRefs) {
-      if (scannedFileIds.has(fileId) && !addedFileIds.has(fileId)) {
-        addUsage(fileId, DOC_REF_BLOCK_ID);
+    for (const ref of docAssetRefs) {
+      // 同じ URL の素材が複数あっても、保存時（syncUsedIn）と同じく全部に載せる
+      const fileIds = [...(scannedFileIds.has(ref) ? [ref] : []), ...(urlRefToFileIds.get(ref) ?? [])];
+      for (const fileId of fileIds) {
+        if (!addedFileIds.has(fileId)) addUsage(fileId, DOC_REF_BLOCK_ID);
       }
     }
   }
