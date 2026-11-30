@@ -1523,3 +1523,177 @@ body.gph-col-resizing * {
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27black%27 stroke-width=%272.5%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27%3E%3Crect width=%2718%27 height=%2711%27 x=%273%27 y=%2711%27 rx=%272%27/%3E%3Cpath d=%27M7 11V7a5 5 0 0 1 10 0v4%27/%3E%3C/svg%3E") center/contain no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27black%27 stroke-width=%272.5%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27%3E%3Crect width=%2718%27 height=%2711%27 x=%273%27 y=%2711%27 rx=%272%27/%3E%3Cpath d=%27M7 11V7a5 5 0 0 1 10 0v4%27/%3E%3C/svg%3E") center/contain no-repeat;
 }
+
+/* ── URL 素材の Reader 本文 ──
+   Readability が抜き出した記事の HTML（見出し・段落・リスト・引用・コード・表）をそのまま描く。
+   Tailwind の preflight が段落の余白・見出しの大きさ・リストの記号を消すので、ここで戻す。
+   無いと記事が文字の塊になり、見出しも箇条書きも見分けられない。
+   ノートと同じ読み心地にする: 地は --color-background、見出しの大きさと前後の間・コード・表は
+   エディタ（.bn-editor）と同じ値を使う。 */
+.graphium-reader-article {
+  margin: 0 auto;
+  max-width: 68ch;
+  font-family: var(--ui);
+  font-size: 16px;
+  line-height: 1.7;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+/* 段落・ブロックの間。Readability は段落を div で包むことがあるので p だけに余白を持たせる */
+.graphium-reader-article p,
+.graphium-reader-article ul,
+.graphium-reader-article ol,
+.graphium-reader-article dl,
+.graphium-reader-article blockquote,
+.graphium-reader-article pre,
+.graphium-reader-article table,
+.graphium-reader-article figure,
+.graphium-reader-article details {
+  margin: 0 0 16px;
+}
+/* 見出し — エディタと同じく「前の節から離し、続く本文と束ねる」（上を広く・下を狭く） */
+.graphium-reader-article h1,
+.graphium-reader-article h2,
+.graphium-reader-article h3,
+.graphium-reader-article h4,
+.graphium-reader-article h5,
+.graphium-reader-article h6 {
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ink);
+  margin: var(--heading-space-above-3) 0 8px;
+}
+/* 記事の中の h1 は題（.graphium-reader-title）の下に来るので、節の見出し（h2）と同じ扱いにする */
+.graphium-reader-article h1,
+.graphium-reader-article h2 { font-size: 24px; line-height: 1.3; margin-top: calc(var(--heading-space-above-2) + 8px); }
+.graphium-reader-article h3 { font-size: 20px; }
+.graphium-reader-article h4,
+.graphium-reader-article h5,
+.graphium-reader-article h6 { font-size: 16px; }
+/* 題。記事の中の h1 の指定より後ろ・強い詳細度で置く（ノートの題 = エディタの H1 と同じ大きさ） */
+.graphium-reader-article .graphium-reader-title {
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.3;
+  margin: 0 0 16px;
+}
+.graphium-reader-article strong,
+.graphium-reader-article b { font-weight: 600; }
+
+/* リスト */
+.graphium-reader-article ul,
+.graphium-reader-article ol { padding-left: 1.5em; }
+.graphium-reader-article ul { list-style: disc; }
+.graphium-reader-article ol { list-style: decimal; }
+.graphium-reader-article ul ul { list-style: circle; }
+.graphium-reader-article li { margin: 4px 0; }
+.graphium-reader-article li > ul,
+.graphium-reader-article li > ol { margin: 4px 0 0; }
+.graphium-reader-article li > p { margin-bottom: 4px; }
+.graphium-reader-article dt { font-weight: 600; }
+.graphium-reader-article dd { margin: 0 0 8px 1.5em; }
+
+/* リンク */
+.graphium-reader-article a {
+  color: var(--forest);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, var(--forest) 40%, transparent);
+  text-underline-offset: 2px;
+}
+.graphium-reader-article a:hover { text-decoration-color: currentColor; }
+
+/* 引用 — 斜体にしない（日本語の斜体は読みにくい） */
+.graphium-reader-article blockquote {
+  padding: 2px 0 2px 16px;
+  border-left: 3px solid var(--rule);
+  color: var(--ink-2);
+}
+.graphium-reader-article blockquote > :last-child { margin-bottom: 0; }
+
+/* コード */
+.graphium-reader-article code,
+.graphium-reader-article kbd,
+.graphium-reader-article samp {
+  font-family: var(--mono);
+  font-size: 0.9em;
+}
+.graphium-reader-article :not(pre) > code,
+.graphium-reader-article kbd {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 4px;
+  padding: 0.1em 0.35em;
+}
+.graphium-reader-article pre {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 8px;
+  padding: 12px 14px;
+  overflow-x: auto;
+  font-family: var(--mono);
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: normal;
+}
+.graphium-reader-article pre code { font-size: inherit; }
+
+/* 表 — 幅が足りないときは表だけ横に送る（本文ごと横スクロールさせない） */
+.graphium-reader-article table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: normal;
+}
+.graphium-reader-article th,
+.graphium-reader-article td {
+  border: 1px solid var(--rule);
+  padding: 6px 10px;
+  text-align: left;
+  vertical-align: top;
+  background-color: var(--color-card);
+}
+.graphium-reader-article th {
+  background-color: var(--paper-3);
+  color: var(--ink-2);
+  font-weight: 600;
+}
+
+/* 画像・図 */
+.graphium-reader-article img,
+.graphium-reader-article video,
+.graphium-reader-article svg {
+  max-width: 100%;
+  height: auto;
+}
+.graphium-reader-article img { border-radius: 6px; }
+.graphium-reader-article figure > img,
+.graphium-reader-article figure > picture > img { margin: 0 auto; }
+.graphium-reader-article figcaption {
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-3);
+  text-align: center;
+}
+
+/* そのほか */
+.graphium-reader-article hr {
+  border: 0;
+  border-top: 1px solid var(--rule);
+  margin: 28px 0;
+}
+.graphium-reader-article summary { cursor: pointer; font-weight: 600; }
+.graphium-reader-article details > summary + * { margin-top: 8px; }
+.graphium-reader-article sup,
+.graphium-reader-article sub { font-size: 0.75em; line-height: 0; }
+.graphium-reader-article mark {
+  background-color: color-mix(in oklab, #f5d76e 45%, transparent);
+  color: inherit;
+}
+/* 書き出しと末尾は余白を持たせない（題のすぐ下・スクロール末尾が浮かないように） */
+.graphium-reader-body > :first-child,
+.graphium-reader-body > :first-child > :first-child,
+.graphium-reader-body > :first-child > :first-child > :first-child { margin-top: 0; }

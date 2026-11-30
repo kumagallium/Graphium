@@ -435,7 +435,8 @@ export function UrlReaderView({ entry, onSaveSelectionAsMemo, onSaveImageAsAsset
           gap: 12,
           padding: "6px 12px",
           borderBottom: "1px solid var(--color-border-subtle)",
-          background: "var(--color-card)",
+          // ノートと同じ地の色（本文のスクロール領域と揃える）
+          background: "var(--color-background)",
           flexShrink: 0,
         }}
       >
@@ -466,7 +467,7 @@ export function UrlReaderView({ entry, onSaveSelectionAsMemo, onSaveImageAsAsset
           overflow: "auto",
           padding: 24,
           minHeight: 0,
-          background: "var(--color-surface)",
+          background: "var(--color-background)",
         }}
         // スクロールで座標が陳腐化するので保存ボタンは畳む（再 hover で出し直す）
         onScroll={() => {
@@ -481,30 +482,12 @@ export function UrlReaderView({ entry, onSaveSelectionAsMemo, onSaveImageAsAsset
           onMouseOver={handleArticleImgOver}
           onMouseOut={handleArticleImgOut}
           lang={article.lang ?? undefined}
-          style={{
-            margin: "0 auto",
-            maxWidth: "68ch",
-            fontFamily: "var(--ui)",
-            fontSize: 15,
-            lineHeight: 1.7,
-            color: "var(--ink)",
-          }}
+          // 見た目は app.css の .graphium-reader-article（見出し・段落・リストなど本文の組み方も同じ場所）
           className="graphium-reader-article"
         >
-          {article.title && (
-            <h1
-              style={{
-                fontSize: 22,
-                fontWeight: 600,
-                lineHeight: 1.3,
-                margin: "0 0 16px",
-                color: "var(--ink)",
-              }}
-            >
-              {article.title}
-            </h1>
-          )}
+          {article.title && <h1 className="graphium-reader-title">{article.title}</h1>}
           <div
+            className="graphium-reader-body"
             // サーバー側で sanitize 済み（sanitizeReaderHtml）。
             // ここで dangerouslySetInnerHTML を使う前提はサーバーを信頼すること。
             dangerouslySetInnerHTML={{ __html: articleHtml }}
