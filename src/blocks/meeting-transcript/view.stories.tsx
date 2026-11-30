@@ -72,17 +72,17 @@ const withSummary: MeetingTranscriptCardProps = {
 };
 
 export const SummaryDone: Story = {
-  name: "要約あり（もう一度要約）",
+  name: "まとめあり（もう一度まとめる）",
   args: { ...withSummary, summarized: true },
 };
 
 export const Summarizing: Story = {
-  name: "要約中",
+  name: "まとめ中",
   args: { ...withSummary, summarizing: true },
 };
 
 export const SummaryFailed: Story = {
-  name: "要約の失敗",
+  name: "まとめの失敗",
   args: { ...withSummary, summaryError: "AI に接続できませんでした" },
 };
 
@@ -138,7 +138,7 @@ const tabbed: MeetingTranscriptCardProps = {
 };
 
 export const TabsTranscript: Story = {
-  name: "完了: 文字起こし（清書・要約はまだ）",
+  name: "完了: 文字起こし（清書・まとめはまだ）",
   args: tabbed,
 };
 
@@ -158,12 +158,12 @@ export const TabsCleanup: Story = {
 };
 
 export const TabsSummary: Story = {
-  name: "完了: 要約あり（清書から）",
+  name: "完了: まとめあり（清書から）",
   args: { ...tabbed, cleanup: cleanupDoc, summaryDoc: summary },
 };
 
 export const TabsSummaryOld: Story = {
-  name: "完了: 要約あり（概要・話題が無い古い形）",
+  name: "完了: まとめあり（概要・話題が無い古い形）",
   args: { ...tabbed, cleanup: cleanupDoc, summaryDoc: oldSummary },
 };
 
