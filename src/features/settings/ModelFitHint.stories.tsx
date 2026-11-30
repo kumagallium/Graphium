@@ -71,7 +71,7 @@ export const MeetingSlot: Story = {
   args: { slot: "meeting" },
   render: () => (
     <div className="max-w-xl">
-      <SlotRow row={{ slot: "meeting", title: "清書と要約に使う AI モデル", summary: "文字起こしは AI モデルなしで動きます。清書と要約のときだけ、ここで選んだモデルに文字を送ります", empty: "高度な処理のモデルと同じ（claude-opus-5）" }} />
+      <SlotRow row={{ slot: "meeting", title: "清書とまとめに使う AI モデル", summary: "文字起こしは AI モデルなしで動きます。清書とまとめのときだけ、ここで選んだモデルに文字を送ります", empty: "高度な処理のモデルと同じ（claude-opus-5）" }} />
     </div>
   ),
 };

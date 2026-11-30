@@ -168,7 +168,7 @@ function TierToggleDemo({ initial }: { initial: boolean }) {
           checked: on,
           onChange: () => setOn((v) => !v),
           label: "高度な処理を使う",
-          offSummary: "使っていません。手順の抽出・計画・洞察・清書と要約・「じっくり調べてから答える」は画面に出しません（作ったものは残ります）",
+          offSummary: "使っていません。手順の抽出・計画・洞察・清書とまとめ・「じっくり調べてから答える」は画面に出しません（作ったものは残ります）",
         }}
       >
         <select className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm" aria-label="高度な処理のモデル">
