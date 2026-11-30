@@ -62,3 +62,41 @@ export const ListWithoutUsage: Story = {
     onBack: () => {},
   },
 };
+
+// 長いメモ: 切れているメモにだけ「続きを表示」が出て、その場で全文に伸びる
+const LONG_TEXT =
+  "一次発酵は 28℃ で 60 分。生地が 2 倍になるまで待つ。途中で一度ガスを抜き、丸め直してから二次発酵へ。" +
+  "二次発酵は 35℃ で 40 分、指で押して跡がゆっくり戻るくらいが目安。焼成は 230℃ で 10 分、そのあと 210℃ に下げて 20 分。" +
+  "蒸気は最初の 10 分だけ入れる。クープは深さ 5 mm、刃を寝かせて一気に引く。焼き上がりは底を叩いて乾いた音がするか確かめる。";
+const LONG_MEMOS: CaptureEntry[] = [
+  { id: "l1", text: LONG_TEXT, createdAt: daysAgo(21), noteContexts: ["パン/発酵"], usedIn: used("基本の配合"), knowledgedInto: [{ noteId: "w1", noteTitle: "一次発酵を冷蔵で一晩おくと酸味が増す", knowledgedAt: daysAgo(1) }] },
+  ...MEMOS,
+  { id: "l2", text: "材料\n・強力粉 250 g\n・水 190 g\n・塩 5 g\n・イースト 1 g\n・モルト 1 g\n・打ち粉 適量", createdAt: daysAgo(8), usedIn: [] },
+];
+
+export const ListLongText: Story = {
+  name: "リスト表示（長いメモ = 続きを表示）",
+  args: { captureIndex: index(LONG_MEMOS), loading: false, onBack: () => {} },
+};
+
+export const GalleryLongText: Story = {
+  name: "ギャラリー表示（長いメモ = 続きを表示・狭いカードでも下の行が崩れない）",
+  args: {
+    captureIndex: index(LONG_MEMOS),
+    loading: false,
+    onBack: () => {},
+    onInsertMemo: () => {},
+    onDeleteMemo: () => {},
+    onArchiveMemo: () => {},
+  },
+  decorators: [
+    (Story) => {
+      try {
+        localStorage.setItem("graphium:memoViewMode", "gallery");
+      } catch {
+        /* 使えない環境ではそのまま */
+      }
+      return <Story />;
+    },
+  ],
+};

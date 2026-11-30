@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as R
 import { StickyNote, Trash2, Archive, BookOpen, ClipboardCopy, Network, History, Plus, LayoutGrid, List as ListIcon , Folder, Bot, SmilePlus } from "lucide-react";
 import { BulkActionBar, type BulkAction } from "@/ui/bulk-action-bar";
 import { CaptureDialog } from "./CaptureDialog";
+import { ExpandableMemoText } from "./ExpandableMemoText";
 import cytoscape from "cytoscape";
 import { ensureCytoscapePlugins } from "../../lib/cytoscape-setup";
 import {
@@ -552,9 +553,7 @@ function MemoCard({
       </div>
       {/* indent-3: チェック（左 8px + 幅 14px）の右端から 6px 空けて 1 行目を始める。
           選択中だけ字下げするとホバーのたびに折り返しが変わるので、常に空けておく */}
-      <p className="text-sm text-foreground whitespace-pre-wrap line-clamp-4 mb-2 indent-3">
-        {entry.text}
-      </p>
+      <ExpandableMemoText text={entry.text} variant="card" textClassName="indent-3" />
       {/* 入っているフォルダ。素材と違って導出は無いので、全部が手で入れた分 */}
       {(entry.noteContexts?.length ?? 0) > 0 && (
         <div className="flex flex-wrap gap-1 mb-2">
@@ -563,13 +562,17 @@ function MemoCard({
           ))}
         </div>
       )}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
+      {/* 下の行は「いつ・使用数・ナレッジ」と「リアクション」だけ。
+          カードの幅の下限（220px）でも 1 行に収まるよう、hover で出る操作はこの行に置かない
+          （見えない間も幅を取り、使用数が 1 文字ずつ縦に折り返していた）。
+          それでも入らない幅では、文字を割らずにリアクションを次の行へ送る */}
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        <div className="flex items-center gap-2 min-w-0">
           <span className="text-[10px] text-muted-foreground whitespace-nowrap shrink-0">
             {formatRelativeTime(entry.createdAt)}
           </span>
           {usedCount > 0 && (
-            <span className="text-[10px] text-muted-foreground/60">
+            <span className="text-[10px] text-muted-foreground/60 whitespace-nowrap">
               {t("memo.usedCount", { count: String(usedCount) })}
             </span>
           )}
@@ -597,10 +600,17 @@ function MemoCard({
             </button>
           )}
         </div>
-        <div className="flex items-center gap-1">
-          {/* リアクションは常に見える（付いていないメモでも薄く）。ほかの操作は hover のときだけ */}
+        {/* リアクションは常に見える（付いていないメモでも薄く） */}
+        <div className="flex items-center gap-1 ml-auto">
           <MemoRowReactions captureId={entry.id} />
-          <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+        </div>
+      </div>
+      {/* ほかの操作は hover のときだけ、右上に重ねて出す（左上のチェックと対）。
+          下の行に並べると幅を取るので、本文の上に bg-card の小さな帯で出す */}
+      <div
+        className="absolute top-2 right-2 z-10 flex items-center gap-1 rounded bg-card shadow-sm border border-border/60 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto transition-opacity"
+        onClick={(e) => e.stopPropagation()}
+      >
           {onInsert && (
             <button
               onClick={(e) => { e.stopPropagation(); onInsert(); }}
@@ -632,8 +642,6 @@ function MemoCard({
               <Trash2 size={14} />
             </button>
           )}
-          </div>
-        </div>
       </div>
     </div>
   );
@@ -1206,9 +1214,7 @@ export function MemoGalleryView({
                       />
                     </td>
                     <td className="py-2 px-3 min-w-0">
-                      <span className="text-foreground line-clamp-1 whitespace-pre-wrap break-all" title={entry.text}>
-                        {entry.text}
-                      </span>
+                      <ExpandableMemoText text={entry.text} variant="row" />
                     </td>
                     {showUsedColumn && (
                       <td className="py-2 px-2 text-center text-xs text-muted-foreground tabular-nums">

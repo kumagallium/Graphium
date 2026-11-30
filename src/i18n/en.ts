@@ -2785,6 +2785,8 @@ export const en: Record<string, string> = {
   "memo.networkTitle": "Memo usage network",
   "memo.networkEmpty": "No memos have been inserted into notes yet.",
   "memo.clickToEdit": "Click to edit",
+  "memo.showMore": "Show more",
+  "memo.showLess": "Show less",
   "memo.editHistory": "Edit history",
   "memo.tabNetwork": "Network",
   "memo.tabHistory": "History",
