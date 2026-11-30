@@ -4262,8 +4262,22 @@ Defined in `src/lib/storage/types.ts`. The methods cluster into:
   listed with
   `listAppDataKeys` and removed with `deleteAppData`; editing a template's
   contents overwrites the same key in place, keeping its `id`, `createdAt`
-  and description — no note is created and nothing is indexed), and other
-  internal metadata.
+  and description — no note is created and nothing is indexed), the
+  user's own reactions (`reactions`; one file, `{ version: 1, updatedAt,
+  reactions, log }` — `reactions` maps a target (`memo:<captureId>` or
+  `wiki:<pageId>`) to the kinds currently set on it, each as
+  `{ at, via? }`: `{ spark?: …, convinced?: … }`. `spark` ("This could lead
+  somewhere") and `convinced` ("It clicked for me") are independent, so a
+  target can carry both, and each is set or removed on its own; a target with
+  none left is dropped from the map. `log` is the history of every set or
+  removal as `{ target, reaction, on, at, via? }` (`on: false` = removed),
+  oldest first, capped at 5000 entries; `via` records where the reaction was
+  made, e.g. `list` or `peek`.
+  Reactions are kept out of notes, Knowledge pages and the index on purpose:
+  they are the reader's response, not part of the content, so regenerating
+  a page or sharing a note never carries or drops them. A write re-reads
+  the file first and applies one change; if the key exists but cannot be
+  read, nothing is written), and other internal metadata.
   On disk (Tauri commands and the server route) the file name is `<key>.json`
   with `%` written as `%25` and `:` as `%3A`, because a `:` in a Windows file
   name creates an alternate data stream that copies silently drop. A read that
