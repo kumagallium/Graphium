@@ -25,6 +25,7 @@ import { t } from "../../i18n";
 // ensureCachedPreviewImage も同じモジュールなので、ここでまとめて無効化する。
 vi.mock("../../features/asset-browser/preview-image", () => ({
   useBookmarkPreviewImage: () => null,
+  useBookmarkMaterialName: () => null,
   ensureCachedPreviewImage: vi.fn(async () => "skipped"),
 }));
 

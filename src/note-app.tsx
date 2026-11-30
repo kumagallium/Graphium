@@ -633,6 +633,7 @@ import {
   type AssetDisplayMode,
   hasExpandedOffice,
   getLatestMediaIndex,
+  withFreshUrlMeta,
 } from "./features/asset-browser";
 import { extractEmbeddedPdfImages, embeddedImageToFile } from "./features/asset-browser/pdf-image-extractor";
 import { MAX_HASH_BYTES } from "./features/asset-browser/dedupe";
@@ -2438,6 +2439,10 @@ function NoteEditorInner({
   const { promptNoteName, dialog: newNoteNameDialog } = useNewNoteNamePrompt();
   // @ で引用したドキュメント素材（PDF/docx）をクリックしたときに開く素材サイドピーク
   const [materialSidePeekEntry, setMaterialSidePeekEntry] = useState<MediaIndexEntry | null>(null);
+  // URL 素材の題・説明は、開いたあとに取れることがある（YouTube）。開いている控えにも映す
+  useEffect(() => {
+    setMaterialSidePeekEntry((cur) => withFreshUrlMeta(cur, mediaIndex));
+  }, [mediaIndex]);
   // 素材ピークを開いたときに見せる場所（引用ブロックの「出典を開く」から）。
   // 開いている素材と fileId が合うときだけ渡す（別の入口で別の素材に切り替わったら効かない）
   const [materialPeekFocus, setMaterialPeekFocus] = useState<{ fileId: string; focus: MaterialFocus } | null>(null);

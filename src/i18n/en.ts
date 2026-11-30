@@ -2613,6 +2613,8 @@ export const en: Record<string, string> = {
   "asset.docFilter.excel": "Excel",
   "asset.docFilter.powerpoint": "PowerPoint",
   "asset.urlOpen": "Open in new tab",
+  "asset.youtube.open": "Open on YouTube",
+  "asset.youtube.noInfo": "Could not get information about this video. It may be private or removed, or you may be offline.",
   "asset.url.readerLoading": "Loading reader…",
   "asset.url.readerEmpty": "This URL could not be read in Reader Mode.",
   "asset.url.readerError": "Failed to load reader",

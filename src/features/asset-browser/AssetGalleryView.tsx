@@ -29,7 +29,7 @@ import { phraseHitsBySource, useLexicalStatus, type BestHit } from "../lexical-s
 import { materialListDate, materialSourceDateSortKey, type DocumentKind, type EditMediaContexts, type MediaIndex, type MediaIndexEntry, type MediaType } from "./media-index";
 import { canCountPages, canExtractTitle, hasPageCountFailed } from "./document-info";
 import { BulkTitleRenameDialog } from "./bulk-title-rename-dialog";
-import { getFaviconUrl, canExtractEmbeddedImages, hasExtractedImages, documentKindOf, persistOcrTextPatch, isLocalPreviewRef, isPptxEntry, isFilelessMediaEntry } from "./media-index";
+import { getFaviconUrl, canExtractEmbeddedImages, hasExtractedImages, documentKindOf, persistOcrTextPatch, isLocalPreviewRef, isPptxEntry, isFilelessMediaEntry, withFreshUrlMeta } from "./media-index";
 import { usePptxCover } from "./pptx-cover";
 import { canOpenInApp, openInApp, openInAppFailureKey } from "./open-in-app";
 import { matchesAllTokens, sourceInfoSearchText, formatSourceLine } from "./source-info-text";
@@ -1009,6 +1009,10 @@ export function AssetGalleryView({
     onViewingEntryChangeRef.current?.(detailEntry);
   }, [detailEntry]);
   useEffect(() => () => onViewingEntryChangeRef.current?.(null), []);
+  // URL 素材の題・説明は、開いたあとに取れることがある（YouTube）。開いている控えにも映す
+  useEffect(() => {
+    setDetailEntry((cur) => withFreshUrlMeta(cur, mediaIndex));
+  }, [mediaIndex]);
   // 一覧（カード・行）のメモの小窓。開いているのは 1 つだけ（素材の fileId と起点の印）
   const [memoPopover, setMemoPopover] = useState<{ fileId: string; anchor: HTMLElement } | null>(null);
   // いまの全画面がノートから開かれたものか。閉じる操作でノートへ戻るかの判断に使う。

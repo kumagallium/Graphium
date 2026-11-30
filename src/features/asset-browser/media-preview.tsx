@@ -10,6 +10,8 @@ import { UrlReaderView } from "./UrlReaderView";
 import { LinkedFileView } from "../linked-files/LinkedFileView";
 import { isLinkedEntry, isPlaceUrl } from "../linked-files/link-url";
 import { UrlPreviewCard } from "./url-preview-card";
+import { YouTubeCard } from "./youtube-card";
+import { parseYouTubeVideoId } from "../../lib/youtube";
 import { DocumentViewer } from "./DocumentViewer";
 import { DataPreview } from "./DataPreview";
 import { ConversationPreview } from "./ConversationPreview";
@@ -187,6 +189,8 @@ export function MediaPreview({ entry, onSaveSelectionAsMemo, onSaveImageAsAsset,
       if (isLinkedEntry(entry)) return <LinkedFileView entry={entry} />;
       // 置き場の URL なのに控えが壊れているとき: Web へは取りに行かず、読めない旨だけ出す
       if (isPlaceUrl(entry.url)) return <BrokenLinkNotice />;
+      // YouTube の動画は本文を抜き出せない。題・チャンネル名・サムネイルのカードを出す
+      if (parseYouTubeVideoId(entry.url)) return <YouTubeCard key={entry.url} entry={entry} />;
       return (
         <UrlReaderView
           entry={entry}

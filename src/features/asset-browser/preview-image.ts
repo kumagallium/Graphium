@@ -30,7 +30,10 @@ import { apiBase } from "../../lib/platform";
 import { getActiveProvider } from "../../lib/storage/registry";
 // image-proxy が届くかの判定は remote-image.ts と共有する（2 本に分けない）
 import { imageProxyAvailable } from "./remote-image";
+import { parseYouTubeVideoId } from "../../lib/youtube";
+import { lookupYouTube, type YouTubeMeta } from "./youtube-meta";
 import {
+  hasPlaceholderUrlName,
   isLocalPreviewRef,
   persistUrlMetaPatch,
   previewImageKey,
@@ -273,6 +276,48 @@ export async function ensureCachedPreviewImage(
   return cachePreviewImage(entry, deps, opts);
 }
 
+// ── YouTube の題・サムネイルの後追い ──
+
+/** 題かサムネイルの元を持たない YouTube の動画か（同期判定・ネットワークに触らない） */
+export function needsYouTubeMeta(entry: MediaIndexEntry): boolean {
+  if (entry.type !== "url" || isPlaceUrl(entry.url)) return false;
+  if (!parseYouTubeVideoId(entry.url)) return false;
+  return hasPlaceholderUrlName(entry) || pickPreviewSource(entry.urlMeta) === null;
+}
+
+/**
+ * YouTube の動画の題・チャンネル名・サムネイルを取り、素材インデックスに書き戻す。
+ * 名前を変えるのは仮の名前（ドメイン名）のときだけで、利用者が付けた名前は触らない。
+ * 取れなければ null。YouTube が「出せない」と答えたときだけ previewImageAt を書き、後追いの
+ * 再挑戦を間引く（通信の失敗では書かない。同じ索引を別の端末で開いたときに阻まれるため）。
+ */
+export async function ensureYouTubeMeta(entry: MediaIndexEntry): Promise<YouTubeMeta | null> {
+  const result = await lookupYouTube(entry.url);
+  if (result.status !== "ok") {
+    if (result.status === "unavailable") {
+      await persistUrlMetaPatch(entry.fileId, { previewImageAt: new Date().toISOString() });
+    }
+    return null;
+  }
+  const { meta } = result;
+  // 待っている間に説明などが変わっていることがあるので、最新の索引を見て空の欄だけ埋める
+  const latest = (await readMediaIndex().catch(() => null))?.media.find(
+    (m) => m.fileId === entry.fileId,
+  );
+  await persistUrlMetaPatch(
+    entry.fileId,
+    {
+      description: latest?.urlMeta?.description || meta.channel,
+      ogImage: latest?.urlMeta?.ogImage || meta.thumbnail,
+    },
+    { nameIfPlaceholder: meta.title },
+  );
+  const index = await readMediaIndex().catch(() => null);
+  const fresh = index?.media.find((m) => m.fileId === entry.fileId);
+  if (fresh) await ensureCachedPreviewImage(fresh, { ignoreCooldown: true });
+  return meta;
+}
+
 // ── 既存ブックマークの後追い取得（backfill） ──
 
 /** 1 回のスイープで取得する上限。起動直後に大量の外向きリクエストを出さないため。 */
@@ -295,14 +340,21 @@ let backfillStarted = false;
  */
 export function startPreviewBackfill(index: MediaIndex | null | undefined): void {
   if (backfillStarted || !index?.media?.length) return;
-  const targets = index.media.filter((m) => needsPreviewCache(m)).slice(0, BACKFILL_BATCH);
+  const targets = index.media
+    .filter(
+      (m) =>
+        needsPreviewCache(m) ||
+        (needsYouTubeMeta(m) && !inCooldown(m.urlMeta?.previewImageAt, Date.now())),
+    )
+    .slice(0, BACKFILL_BATCH);
   if (targets.length === 0) return;
   backfillStarted = true;
   void (async () => {
     const deps = defaultDeps();
     if (!deps.saveText || !(await imageProxyAvailable())) return;
     for (const entry of targets) {
-      await cachePreviewImage(entry, deps);
+      if (needsYouTubeMeta(entry)) await ensureYouTubeMeta(entry);
+      else await cachePreviewImage(entry, deps);
       await new Promise((r) => setTimeout(r, BACKFILL_INTERVAL_MS));
     }
   })();
@@ -452,4 +504,32 @@ export function useBookmarkPreviewImage(url: string): string | null {
     };
   }, [url]);
   return src;
+}
+
+/**
+ * ブックマークブロック用: ブロックの題が仮の名前（ドメイン名）のままのとき、
+ * 素材の側に付いた題を引く。ノートもネットワークも触らない。
+ */
+export function useBookmarkMaterialName(url: string, enabled: boolean): string | null {
+  const [name, setName] = useState<string | null>(null);
+  useEffect(() => {
+    if (!enabled || !url) {
+      setName(null);
+      return;
+    }
+    let cancelled = false;
+    const resolve = () => {
+      void cachedMediaIndex().then((index) => {
+        const entry = index?.media.find((m) => m.type === "url" && m.url === url);
+        if (!cancelled) setName(entry && !hasPlaceholderUrlName(entry) ? entry.name : null);
+      });
+    };
+    resolve();
+    window.addEventListener(MEDIA_INDEX_CHANGED_EVENT, resolve);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(MEDIA_INDEX_CHANGED_EVENT, resolve);
+    };
+  }, [url, enabled]);
+  return name;
 }
