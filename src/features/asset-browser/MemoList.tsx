@@ -6,11 +6,9 @@
 // 削除ボタンは onDeleteMemo があるときだけ、項目を押す動作は onOpenMemo があるときだけ出す。
 
 import type { KeyboardEvent, ReactNode } from "react";
-import { Trash2, FileText } from "lucide-react";
+import { FileText } from "lucide-react";
 import type { CaptureEntry } from "../mobile-capture";
-import { formatDateTime } from "../../lib/format-datetime";
-import { useT } from "../../i18n";
-import { PanelReactionButtons } from "../reactions/PanelReactionButtons";
+import { MemoItemFooter } from "./MemoItemFooter";
 
 export type MemoListProps = {
   memos: CaptureEntry[];
@@ -35,8 +33,6 @@ export function splitMemoBody(text: string): { body: string; sourceLine: string 
 }
 
 export function MemoList({ memos, onDeleteMemo, onOpenMemo, emptyContent, reactions }: MemoListProps) {
-  const t = useT();
-
   if (memos.length === 0) {
     if (!emptyContent) return null;
     return (
@@ -82,67 +78,40 @@ export function MemoList({ memos, onDeleteMemo, onOpenMemo, emptyContent, reacti
                 size={12}
                 style={{ marginTop: 3, color: "var(--color-text-tertiary)", flexShrink: 0 }}
               />
-              <div
-                style={{ flex: 1, minWidth: 0, cursor: openable ? "pointer" : undefined }}
-                {...(openable
-                  ? {
-                      role: "button",
-                      tabIndex: 0,
-                      onClick: () => onOpenMemo?.(memo.id),
-                      onKeyDown: handleKeyDown,
-                      "data-test": "memoListItem",
-                    }
-                  : {})}
-              >
-                <p style={{ margin: 0, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{body}</p>
-                {sourceLine && (
-                  <p
-                    style={{
-                      margin: "4px 0 0",
-                      fontSize: 11,
-                      color: "var(--color-text-tertiary)",
-                      fontStyle: "italic",
-                    }}
-                  >
-                    {sourceLine}
-                  </p>
-                )}
-                <p
-                  style={{
-                    margin: "4px 0 0",
-                    fontSize: 10,
-                    color: "var(--color-text-tertiary)",
-                  }}
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div
+                  style={{ cursor: openable ? "pointer" : undefined }}
+                  {...(openable
+                    ? {
+                        role: "button",
+                        tabIndex: 0,
+                        onClick: () => onOpenMemo?.(memo.id),
+                        onKeyDown: handleKeyDown,
+                        "data-test": "memoListItem",
+                      }
+                    : {})}
                 >
-                  {formatDateTime(memo.createdAt)}
-                  {memo.usedIn && memo.usedIn.length > 0 && (
-                    <span style={{ marginLeft: 8 }}>
-                      {t("memo.citedCount", { count: String(memo.usedIn.length) })}
-                    </span>
+                  <p style={{ margin: 0, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{body}</p>
+                  {sourceLine && (
+                    <p
+                      style={{
+                        margin: "4px 0 0",
+                        fontSize: 11,
+                        color: "var(--color-text-tertiary)",
+                        fontStyle: "italic",
+                      }}
+                    >
+                      {sourceLine}
+                    </p>
                   )}
-                </p>
+                </div>
+                {/* 項目を開く操作の外に置く（押しても項目は開かない） */}
+                <MemoItemFooter
+                  memo={memo}
+                  reactions={reactions}
+                  onDelete={onDeleteMemo && (() => onDeleteMemo(memo.id))}
+                />
               </div>
-              {/* 項目を開く操作の外に置く（押しても項目は開かない） */}
-              {reactions && <PanelReactionButtons captureId={memo.id} />}
-              {onDeleteMemo && (
-                <button
-                  type="button"
-                  onClick={() => onDeleteMemo(memo.id)}
-                  data-tooltip={t("memo.delete")}
-                  aria-label={t("memo.delete")}
-                  style={{
-                    border: "none",
-                    background: "transparent",
-                    color: "var(--color-text-tertiary)",
-                    cursor: "pointer",
-                    padding: 2,
-                    flexShrink: 0,
-                  }}
-                  className="hover:text-foreground transition-colors"
-                >
-                  <Trash2 size={12} />
-                </button>
-              )}
             </div>
           </div>
         );

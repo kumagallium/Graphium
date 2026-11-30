@@ -29,9 +29,8 @@ import {
 import { ContextTagPicker } from "../note-context/ContextTagPicker";
 import { ContextBadge } from "../note-context/ContextBadge";
 import { FilterPopup, type FilterOption } from "@/ui/filter-popup";
-import { formatRelativeTime } from "../navigation/recent-notes-store";
 import { LinkCountBadge } from "../navigation/LinkCountBadge";
-import { formatDateTime } from "../../lib/format-datetime";
+import { formatDate, formatDateTime } from "../../lib/format-datetime";
 import { useT } from "../../i18n";
 import { useRangeSelect } from "../../hooks/use-range-select";
 import { ReactionButtons } from "../reactions/ReactionButtons";
@@ -289,11 +288,11 @@ function MemoDetailModal({
               {t("memo.title")}
             </h2>
             <span className="text-[10px] text-muted-foreground shrink-0">
-              {t("memo.created")}: {formatRelativeTime(entry.createdAt)}
+              {t("memo.created")}: {formatDateTime(entry.createdAt)}
             </span>
             {entry.modifiedAt && (
               <span className="text-[10px] text-muted-foreground shrink-0">
-                {t("memo.modified")}: {formatRelativeTime(entry.modifiedAt)}
+                {t("memo.modified")}: {formatDateTime(entry.modifiedAt)}
               </span>
             )}
             {hasUsages && (
@@ -455,7 +454,7 @@ function MemoDetailModal({
                         <div key={i} className="border-l-2 border-border pl-3 py-1">
                           <div className="flex items-center gap-2 mb-1">
                             <span className="text-[10px] font-medium text-muted-foreground">
-                              {formatRelativeTime(record.editedAt)}
+                              {formatDateTime(record.editedAt)}
                             </span>
                             <span className="text-[10px] text-blue-600/70 dark:text-blue-400/70">
                               ~{t("history.type.edit")}
@@ -523,7 +522,7 @@ function MemoCard({
 
   return (
     <div
-      className={`bg-card border rounded-lg p-4 group relative hover:border-primary/30 transition-colors cursor-pointer ${
+      className={`bg-card border rounded-lg p-4 group relative flex flex-col hover:border-primary/30 transition-colors cursor-pointer ${
         selected ? "border-primary" : "border-border"
       }`}
       onMouseEnter={() => onMouseEnter(index)}
@@ -554,55 +553,63 @@ function MemoCard({
       {/* indent-3: チェック（左 8px + 幅 14px）の右端から 6px 空けて 1 行目を始める。
           選択中だけ字下げするとホバーのたびに折り返しが変わるので、常に空けておく */}
       <ExpandableMemoText text={entry.text} variant="card" textClassName="indent-3" />
-      {/* 入っているフォルダ。素材と違って導出は無いので、全部が手で入れた分 */}
-      {(entry.noteContexts?.length ?? 0) > 0 && (
-        <div className="flex flex-wrap gap-1 mb-2">
-          {entry.noteContexts?.map((value) => (
-            <ContextBadge key={value} value={value} />
-          ))}
-        </div>
-      )}
-      {/* 下の行は「いつ・使用数・ナレッジ」と「リアクション」だけ。
-          カードの幅の下限（220px）でも 1 行に収まるよう、hover で出る操作はこの行に置かない
-          （見えない間も幅を取り、使用数が 1 文字ずつ縦に折り返していた）。
-          それでも入らない幅では、文字を割らずにリアクションを次の行へ送る */}
-      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="text-[10px] text-muted-foreground whitespace-nowrap shrink-0">
-            {formatRelativeTime(entry.createdAt)}
-          </span>
-          {usedCount > 0 && (
-            <span className="text-[10px] text-muted-foreground/60 whitespace-nowrap">
-              {t("memo.usedCount", { count: String(usedCount) })}
-            </span>
-          )}
-          {knowledgedCount > 0 && (
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); onOpenKnowledged?.(); }}
-              disabled={!onOpenKnowledged}
-              data-tooltip={
-                knowledgedCount === 1
-                  ? t("knowledge.inKnowledge")
-                  : t("knowledge.inKnowledgeCount", { count: String(knowledgedCount) })
-              }
-              aria-label={
-                knowledgedCount === 1
-                  ? t("knowledge.inKnowledge")
-                  : t("knowledge.inKnowledgeCount", { count: String(knowledgedCount) })
-              }
-              className="inline-flex items-center justify-center text-primary hover:text-primary/80 transition-colors disabled:cursor-default"
+      {/* フォルダと下の行はカードの下端に寄せる（本文の長さが違っても、同じ段のカードで位置が揃う） */}
+      <div className="mt-auto">
+        {/* 入っているフォルダ。素材と違って導出は無いので、全部が手で入れた分 */}
+        {(entry.noteContexts?.length ?? 0) > 0 && (
+          <div className="flex flex-wrap gap-1 mb-2">
+            {entry.noteContexts?.map((value) => (
+              <ContextBadge key={value} value={value} />
+            ))}
+          </div>
+        )}
+        {/* 下の行は「いつ・使用数・ナレッジ」と「リアクション」だけ。
+            カードの幅の下限（220px）でも 1 行に収まるよう、hover で出る操作はこの行に置かない
+            （見えない間も幅を取り、使用数が 1 文字ずつ縦に折り返していた）。
+            それでも入らない幅では、文字を割らずにリアクションを次の行へ送る */}
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+          <div className="flex items-center gap-1.5 min-w-0">
+            {/* カードは幅が狭いので年月日だけ。時刻はツールチップで見る */}
+            <span
+              className="text-[10px] text-muted-foreground whitespace-nowrap shrink-0"
+              data-tooltip={formatDateTime(entry.createdAt)}
             >
-              <BookOpen size={12} />
-              {knowledgedCount > 1 && (
-                <span className="ml-0.5 text-[10px] font-semibold">{knowledgedCount}</span>
-              )}
-            </button>
-          )}
-        </div>
-        {/* リアクションは常に見える（付いていないメモでも薄く） */}
-        <div className="flex items-center gap-1 ml-auto">
-          <MemoRowReactions captureId={entry.id} />
+              {formatDate(entry.createdAt)}
+            </span>
+            {usedCount > 0 && (
+              // リスト表示の「使用」列と同じ印（文字で書くと下の行が 1 行に収まらない）
+              <span className="inline-flex items-center" data-tooltip={t("memo.usedCount", { count: String(usedCount) })}>
+                <LinkCountBadge direction="incoming" count={usedCount} />
+              </span>
+            )}
+            {knowledgedCount > 0 && (
+              <button
+                type="button"
+                onClick={(e) => { e.stopPropagation(); onOpenKnowledged?.(); }}
+                disabled={!onOpenKnowledged}
+                data-tooltip={
+                  knowledgedCount === 1
+                    ? t("knowledge.inKnowledge")
+                    : t("knowledge.inKnowledgeCount", { count: String(knowledgedCount) })
+                }
+                aria-label={
+                  knowledgedCount === 1
+                    ? t("knowledge.inKnowledge")
+                    : t("knowledge.inKnowledgeCount", { count: String(knowledgedCount) })
+                }
+                className="inline-flex items-center justify-center text-primary hover:text-primary/80 transition-colors disabled:cursor-default"
+              >
+                <BookOpen size={12} />
+                {knowledgedCount > 1 && (
+                  <span className="ml-0.5 text-[10px] font-semibold">{knowledgedCount}</span>
+                )}
+              </button>
+            )}
+          </div>
+          {/* リアクションは常に見える（付いていないメモでも薄く） */}
+          <div className="flex items-center gap-1 ml-auto">
+            <MemoRowReactions captureId={entry.id} />
+          </div>
         </div>
       </div>
       {/* ほかの操作は hover のときだけ、右上に重ねて出す（左上のチェックと対）。
