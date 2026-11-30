@@ -393,6 +393,44 @@ export function SummaryPanel(p: {
       <MaskLine mask={p.mask} masked={p.summary.masked} again={t("meetingBlock.summarizeAgain")} />
       {p.editable && <NameCandidates names={p.nameCandidates} onHide={p.onHideNames} />}
       <div {...searchScope} className="space-y-2">
+      {p.summary.overview && (
+        <div>
+          <div className="text-xs font-semibold text-foreground">{t("meetingBlock.summaryOverview")}</div>
+          <p className="mt-0.5 leading-relaxed">{p.summary.overview}</p>
+        </div>
+      )}
+      {p.summary.topics && p.summary.topics.length > 0 && (
+        <div>
+          <div className="text-xs font-semibold text-foreground">{t("meetingBlock.summaryTopics")}</div>
+          <div className="mt-0.5 space-y-1.5">
+            {p.summary.topics.map((tp, ti) => {
+              // 題の右には、その話題のいちばん早い根拠の時刻を 1 つ
+              const all = tp.points.flatMap((x) => x.sources);
+              const earliest = all.length > 0 ? all.reduce((a, b) => (b.startMs < a.startMs ? b : a)) : null;
+              return (
+                <div key={ti}>
+                  <div className="font-medium leading-relaxed">
+                    {tp.title}
+                    {earliest && (
+                      <span className="ml-1 text-xs font-normal">
+                        <TimeChip startMs={earliest.startMs} onSeek={p.onSeek} />
+                      </span>
+                    )}
+                  </div>
+                  <ul className="mt-0.5 list-disc space-y-0.5 pl-5 leading-relaxed">
+                    {tp.points.map((it, i) => (
+                      <li key={i}>
+                        {it.text}
+                        <SourceChips sources={it.sources} onSeek={p.onSeek} />
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
       {sections.map((sec) => (
         <div key={sec.title}>
           <div className="text-xs font-semibold text-foreground">{sec.title}</div>

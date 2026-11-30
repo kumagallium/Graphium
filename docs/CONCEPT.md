@@ -53,6 +53,26 @@ includes both *before you start using an AI* and *after you switch AIs*. Provena
 here too: when several AIs write into the same memory, being able to tell where each piece
 was written from is what lets you trust it.
 
+### What reuse is for
+
+Reuse is not the end in itself. What I want to shorten is **the distance between a record
+and a discovery**. The runs that did not go well are still there, a record can be placed
+next to another one and compared, and it can be seen from a viewpoint other than my own. I
+think discovery tends to happen near that state.
+
+Discovery itself happens inside a person's head, so I cannot promise it. What a notebook
+can do is make sure the records you want to compare are close at hand. I am working on
+three things toward that, in order.
+
+| Idea | What it does |
+|---|---|
+| **Record naturally** | Make keeping cheap, so that half-formed thoughts and runs that look like failures remain, not only the results that went well |
+| **Reshape for use** | Turn what was put in into text, link it, and bring it into the same shape, so that records can be compared |
+| **Add viewpoints** | My present self, my past self, other fields, other people: let the same record be seen through different eyes. AI joins as a fifth viewpoint |
+
+The line above stays "reuse" because that is a promise a tool can keep. Discovery is the
+direction I place beyond it.
+
 ## 2. Why I built it
 
 Notes tend to be the cheap part of any thinking work. The expensive part
@@ -87,13 +107,15 @@ not seen them together in one tool.
 
 | Pillar | What it means |
 |---|---|
-| **Provenance, by standard** | Block-level labels (`[Step]`, `[Plan]`, `[Result]`) map to PROV-DM *Activities*; inline highlights (`[Input]`, `[Tool]`, `[Parameter]`, `[Output]`) map to *Entities* and *Properties*; *Agents* come in from authorship metadata. The result is a graph a machine can verify, not just a search index. |
-| **A wiki the AI keeps for you** | Graphium ingests your notes into an editable Knowledge layer — *Claims*, *Insights*, *Ideas*. Future AI conversations read from this layer, so their claims cite your notes, not their training data. |
+| **Provenance, by standard** | `step` blocks, which hold a procedure, map to PROV-DM *Activities*; inline highlights (`[Input]`, `[Tool]`, `[Parameter]`, `[Output]`) map to *Entities* and *Properties*; *Agents* come in from authorship metadata. The result is a graph a machine can verify, not just a search index. |
+| **A wiki the AI keeps for you** | Graphium ingests your notes into an editable Knowledge layer. What runs by default is *Topics* (a page per concept); *Claims*, *Insights* and *Ideas* are an optional extension on top (§5). Future AI conversations read from this layer, so their claims cite your notes, not their training data. |
 | **A block editor for thinking-in-progress** | A [BlockNote.js](https://www.blocknotejs.org/)-based editor tuned for messy-now, structured-later: free writing, `@`-linking between notes, step blocks and highlights when you are ready. |
 
-> Surface conveniences that sit on top of these pillars (mobile capture, sync,
-> team sharing) are on the roadmap and are paused or partial today. This
-> document describes the substrate, which is stable.
+> Of the conveniences that sit on top of these pillars, receiving items from
+> a phone, sync, and sharing through a shared folder (comments and proposed
+> changes) run in the desktop app. Packaging knowledge to take elsewhere
+> (Knowledge Pack) does not exist yet. This document describes the substrate
+> underneath.
 
 ## 4. The two brains
 
@@ -335,8 +357,9 @@ Saying what Graphium is *not* is part of saying what it is.
   checked when it was shared. That list is read from the records themselves;
   no status is stored, a row without a record is not marked late, and the
   count is not turned into a percentage or a ranking.
-- **Not a finished product.** Several pillars in this document — sharing
-  and packs — are partial or paused. I would rather ship a stable spine
+- **Not a finished product.** Packaging knowledge is not built, and the
+  upper steps of the Knowledge layer (Claims and Insights) are still under
+  test. I would rather ship a stable spine
   and grow from it than promise everything at once.
 
 ## 8. Stance

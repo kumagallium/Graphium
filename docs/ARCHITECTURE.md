@@ -140,7 +140,17 @@ talks to LLM and embedding backends.
   "Summarize" sends the clean copy (or the transcript when there is none)
   to `POST /api/meeting/summarize` — in one call when it fits, otherwise in
   parts of at most 1,200 utterances / about 50,000 characters, after which
-  `POST /api/meeting/summarize-merge` combines overlapping items. The merge
+  `POST /api/meeting/summarize-merge` combines overlapping items. Each call
+  returns an overview (2–3 sentences), the topics in time order (a title and
+  a few points saying what was said, each point citing utterances), and the
+  decisions, to-dos and open issues. The prompt caps the number of topics
+  from the time span of the utterances it was given (one per six minutes,
+  between 2 and 12), because asking in words alone made a smaller model cut
+  an hour into twenty fragments. Points and items whose cited ids are not in
+  the input are dropped, and a topic left with no points is dropped. The
+  topics of each part are joined in order and never sent to the merge; the
+  merge receives the per-part overviews and rewrites them into one (an
+  overview it writes when none was sent is discarded). The merge
   sees only the item texts under short ids (`d1`, `t1`, `i1`); the server
   rebuilds each merged item's sources from the items it cites, and keeps any
   item the model did not cite, so merging can neither invent nor drop

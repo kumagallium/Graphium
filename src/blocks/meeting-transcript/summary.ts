@@ -9,6 +9,10 @@ export type SummaryLabels = {
   decisions: string;
   todos: string;
   issues: string;
+  /** 「概要」の小見出し */
+  overview: string;
+  /** 「話題ごとのまとめ」の小見出し */
+  topics: string;
   transcriptHeading: string;
   owner: string;
   due: string;
@@ -107,15 +111,15 @@ export function isSummaryEdited(editor: any, props: { summaryBlockIds?: unknown;
   return hashTexts(texts) !== hash;
 }
 
-export function isEmptySummaryResult(r: Pick<SummaryResult, "decisions" | "todos" | "issues">): boolean {
-  return r.decisions.length + r.todos.length + r.issues.length === 0;
+export function isEmptySummaryResult(r: Pick<SummaryResult, "decisions" | "todos" | "issues" | "topics">): boolean {
+  return (r.topics?.length ?? 0) + r.decisions.length + r.todos.length + r.issues.length === 0;
 }
 
 const textContent = (text: string) => [{ type: "text" as const, text, styles: {} }];
 
 /** 要約の本文ブロックと、各ブロックの根拠段落 id（blocks と同じ添字。根拠なしは空配列） */
 export function buildSummaryPlan(
-  result: Pick<SummaryResult, "decisions" | "todos" | "issues">,
+  result: Pick<SummaryResult, "decisions" | "todos" | "issues" | "overview" | "topics">,
   labels: SummaryLabels,
 ): { blocks: any[]; sources: string[][] } {
   const blocks: any[] = [];
@@ -140,6 +144,20 @@ export function buildSummaryPlan(
   ];
   push({ type: "heading", props: { level: 2 }, content: textContent(labels.summaryHeading) });
   push({ type: "paragraph", content: textContent(labels.aiNote) });
+  if (result.overview) {
+    push({ type: "heading", props: { level: 3 }, content: textContent(labels.overview) });
+    push({ type: "paragraph", content: textContent(result.overview) });
+  }
+  if (result.topics && result.topics.length > 0) {
+    push({ type: "heading", props: { level: 3 }, content: textContent(labels.topics) });
+    for (const topic of result.topics) {
+      // 話題の題は太字の段落（入れ子の children は使わず、平らに並べる）
+      push({ type: "paragraph", content: [{ type: "text" as const, text: topic.title, styles: { bold: true } }] });
+      for (const pt of topic.points) {
+        push({ type: "bulletListItem", content: textContent(pt.text) }, pt.sources ?? []);
+      }
+    }
+  }
   for (const sec of sections) {
     if (sec.items.length === 0) continue;
     push({ type: "heading", props: { level: 3 }, content: textContent(sec.title) });
@@ -151,7 +169,7 @@ export function buildSummaryPlan(
 }
 
 export function buildSummaryBlocks(
-  result: Pick<SummaryResult, "decisions" | "todos" | "issues">,
+  result: Pick<SummaryResult, "decisions" | "todos" | "issues" | "overview" | "topics">,
   labels: SummaryLabels,
 ): any[] {
   return buildSummaryPlan(result, labels).blocks;

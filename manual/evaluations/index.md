@@ -72,6 +72,12 @@ The model guide in Settings has been revised each time I measured again. Part of
 |---|---|---|
 | Voice input passes the Latin-script terms (formulas, acronyms) from note titles and headings as a hint, space-separated, with Frequent terms at the end | With synthesized speech, Latin-script words spelled correctly went from 7 to 15 of 26, the same as giving the exact answers | [Hints for voice input](/evaluations/voice-input-hints) (2026-11-22) |
 
+### Voice notes
+
+| What it does now | What it rests on | Measurement |
+|---|---|---|
+| The summary has an overview, a summary per topic, decisions, to-dos and open questions. Topics are capped at one per 6 minutes of recording (2 to 12) | Asked only for decisions, to-dos and open questions, even the stronger model returned 13 items for a 56-minute recording. Asking for the number of topics in a sentence let the smaller model split it into 21 topics | [Short voice-note summaries](/evaluations/voice-note-summary-shape) (2026-11-30) |
+
 ### Speed and memory
 
 These are not measurements made to decide a setting. They are records of looking into the cause of a problem.
@@ -95,6 +101,7 @@ I also keep results that did not work out, points I could not settle, and points
 | Reading handwritten sentences with OCR of the size that was adopted (PP-OCR, 22 to 180 MB) | Not reached. In handwriting it read dates and numbers but not sentences. The engine itself is adopted. Windows was not measured | [OCR engines](/evaluations/ocr-engines) |
 | Checking a plan by hindsight | On hold until the answer key is rebuilt | [Checking where a plan comes from](/evaluations/plan-grounding-check) |
 | Picking Japanese hint words for voice input from my notes | Not adopted. Frequent words did not help (8 → 9 of 26), and words that share characters with a misheard word were mostly unrelated. Japanese words are left to Frequent terms | [Hints for voice input](/evaluations/voice-input-hints) |
+| Asking for the number of topics in a voice-note summary in a sentence ("one per 5 to 10 minutes") | Not adopted. The smaller model split a 56-minute recording into 21 topics. The count is now passed as an upper limit from the recording's length | [Short voice-note summaries](/evaluations/voice-note-summary-shape) |
 
 ## How I measure
 
@@ -119,6 +126,7 @@ Most of these use my own working notes, so the questions and answers themselves 
 | Measured | Question | Area |
 |---|---|---|
 | 2026-11-30 | [Rule frames keep both a condition and a consequence](/evaluations/rule-frames) | Knowledge |
+| 2026-11-30 | [Is a short voice-note summary the model's fault, or the request's?](/evaluations/voice-note-summary-shape) | Voice notes |
 | 2026-11-28 | [How often is a Full check's "gap" right?](/evaluations/lint-gap-coverage) | Knowledge |
 | 2026-11-22 | [Do hints from my own notes help voice input spell technical words?](/evaluations/voice-input-hints) | Voice input |
 | 2026-11-20 | [Does gemma on one lab GPU keep the quality measured through an API?](/evaluations/workstation-gemma) | Choosing a model |
