@@ -1635,7 +1635,7 @@ export const en: Record<string, string> = {
   // Reactions (a personal reaction: spark / makes sense. Both can be set)
   "reaction.group": "Reactions",
   "reaction.spark": "Spark",
-  "reaction.sparkHint": "This could lead somewhere",
+  "reaction.sparkHint": "This excites me",
   "reaction.convinced": "Makes sense",
   "reaction.convincedHint": "It clicked for me",
   "reaction.remove": "Press again to remove",

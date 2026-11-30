@@ -91,7 +91,7 @@ Claims also show an evidence status: **?candidate** (used in only 1 note) or **�
 Each row in a knowledge list has a **Reactions** column with two buttons. Press one to add your own reaction to that page:
 
 - **Makes sense** (thumbs-up) — it clicked for me
-- **Spark** (light bulb) — this could lead somewhere
+- **Spark** (light bulb) — this excites me
 
 The two are separate, so you can press one, the other, or both. Press a button again to remove it. When you come back later, the filter on the **Reactions** column header narrows the list to the pages that carry any of the kinds you pick, so you can look again at only what caught your attention.
 

@@ -1635,7 +1635,7 @@ export const ja: Record<string, string> = {
   // リアクション（自分ごとのリアクション。ワクワク・納得。両方付けられる）
   "reaction.group": "リアクション",
   "reaction.spark": "ワクワク",
-  "reaction.sparkHint": "何かにつながりそう",
+  "reaction.sparkHint": "心が動いた",
   "reaction.convinced": "納得",
   "reaction.convincedHint": "腹に落ちた",
   "reaction.remove": "もう一度押すと外れます",
