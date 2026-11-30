@@ -19105,18 +19105,10 @@ export function NoteApp() {
             trashedNotes={fm.trashedNotes}
             archivedNotes={fm.archivedNotes}
             onBack={() => { setShowTrash(false); router.navigate({ view: "home" }); }}
-            onRestore={async (ids) => {
-              for (const id of ids) await fm.handleRestore(id);
-            }}
-            onPermanentDelete={async (ids) => {
-              for (const id of ids) await fm.handlePermanentDelete(id);
-            }}
-            onRestoreArchive={async (ids) => {
-              for (const id of ids) await fm.handleRestoreFromArchive(id);
-            }}
-            onSendArchiveToTrash={async (ids) => {
-              for (const id of ids) await fm.handleSendArchiveToTrash(id);
-            }}
+            onRestore={fm.handleRestoreMany}
+            onPermanentDelete={fm.handlePermanentDeleteMany}
+            onRestoreArchive={fm.handleRestoreManyFromArchive}
+            onSendArchiveToTrash={fm.handleSendArchiveToTrash}
             onOpenArchived={(noteId, isWiki) => {
               // アーカイブされた wiki / ノートをサイドピークで閲覧する。
               // 編集導線は WikiBanner 側で「Archived」表示にして抑制する。

@@ -23,6 +23,7 @@ export {
   restoreIndexEntry,
   archiveIndexEntry,
   restoreFromArchive,
+  applyLiveNoteFlags,
   getActiveNotes,
   findIncomingReferences,
   buildIndexEntry,

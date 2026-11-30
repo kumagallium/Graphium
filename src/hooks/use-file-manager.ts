@@ -79,6 +79,7 @@ import {
   renameInRecent,
   removeFromRecent,
   ensureIndex,
+  applyLiveNoteFlags,
   readIndexFile,
   updateIndexEntry,
   removeIndexEntry,
@@ -1146,20 +1147,11 @@ export function useFileManager(authenticated: boolean) {
       // いるので、それを真実として再付与する（Wiki は上の wikiFlagSnapshot で復元済み）。
       const liveIndex = noteIndexRef.current;
       if (liveIndex) {
-        const flagMap = new Map<string, { archivedAt?: string; deletedAt?: string }>();
-        for (const n of liveIndex.notes) {
-          if (n.source !== "ai" && (n.archivedAt || n.deletedAt)) {
-            flagMap.set(n.noteId, { archivedAt: n.archivedAt, deletedAt: n.deletedAt });
-          }
-        }
-        let restored = false;
-        for (const n of index.notes) {
-          if (n.source === "ai") continue;
-          const f = flagMap.get(n.noteId);
-          if (!f) continue;
-          if (f.archivedAt && !n.archivedAt) { n.archivedAt = f.archivedAt; restored = true; }
-          if (f.deletedAt && !n.deletedAt) { n.deletedAt = f.deletedAt; restored = true; }
-        }
+        // 付いたフラグだけでなく、外したフラグ（待っているあいだの復元）も合わせる。合わせないと、
+        // ナレッジ生成の最中などに戻したノートが、組み直しの終わりにゴミ箱へ戻る
+        const notes = applyLiveNoteFlags(index.notes, liveIndex.notes);
+        const restored = notes !== index.notes;
+        index.notes = notes;
         // フラグを取り戻したらディスクにも反映（ensureIndex がフラグ落ち版を保存済みのため）
         if (restored) queueSaveIndex(index);
       }
@@ -2141,25 +2133,48 @@ export function useFileManager(authenticated: boolean) {
     [activeFileId, setActiveFileId, removeLoadedProcessIndexEntry]
   );
 
-  // ゴミ箱から復元（deletedAt を消す）
-  const handleRestore = useCallback(
-    async (fileId: string) => {
-      try {
-        if (noteIndexRef.current) {
-          const updated = restoreIndexEntry(noteIndexRef.current, fileId);
-          noteIndexRef.current = updated;
-          setNoteIndex(updated);
-          queueSaveIndex(updated);
+  // 複数ノートの索引のフラグをまとめて付け外しする。1 件ずつ反映すると、そのたびに
+  // 画面全体の描き直しと索引（数 MB）の保存が走り、復元の直後に一覧が描かれず白いままになる
+  const applyIndexFlags = useCallback(
+    (fileIds: string[], op: (index: GraphiumIndex, noteId: string) => GraphiumIndex) => {
+      if (!noteIndexRef.current || fileIds.length === 0) return;
+      const updated = fileIds.reduce(op, noteIndexRef.current);
+      noteIndexRef.current = updated;
+      setNoteIndex(updated);
+      queueSaveIndex(updated);
+    },
+    [setNoteIndex, queueSaveIndex],
+  );
+
+  // 復元したノートをプロセスの索引に戻す。1 件の失敗（本文が読めない等）で残りを止めない
+  const restoreProcessIndexEntries = useCallback(
+    async (fileIds: string[]) => {
+      const wikiIds = new Set(
+        noteIndexRef.current?.notes.filter((n) => n.source === "ai").map((n) => n.noteId),
+      );
+      for (const id of fileIds) {
+        try {
+          // Wiki は通常ノート用の処理に入らない
+          await restoreLoadedProcessIndexEntry(id, wikiIds.has(id));
+        } catch (err) {
+          console.error("プロセス索引への復元に失敗:", err);
         }
-        // Wiki は通常ノート用の処理に入らない（handleRestoreFromArchive と同じ判定）
-        const isWiki =
-          noteIndexRef.current?.notes.find((note) => note.noteId === fileId)?.source === "ai";
-        await restoreLoadedProcessIndexEntry(fileId, isWiki);
-      } catch (err) {
-        console.error("ゴミ箱からの復元に失敗:", err);
       }
     },
-    [restoreLoadedProcessIndexEntry]
+    [restoreLoadedProcessIndexEntry],
+  );
+
+  // ゴミ箱から復元（deletedAt を消す）
+  const handleRestoreMany = useCallback(
+    async (fileIds: string[]) => {
+      applyIndexFlags(fileIds, restoreIndexEntry);
+      await restoreProcessIndexEntries(fileIds);
+    },
+    [applyIndexFlags, restoreProcessIndexEntries],
+  );
+  const handleRestore = useCallback(
+    (fileId: string) => handleRestoreMany([fileId]),
+    [handleRestoreMany],
   );
 
   // 完全削除（OS のゴミ箱へ送る or プロバイダ固有の最終削除）
@@ -2167,7 +2182,7 @@ export function useFileManager(authenticated: boolean) {
   // - desktop では Tauri 側で trash クレートが OS ゴミ箱に送る
   // - web (IndexedDB) / server-fs は即時消去、Google Drive は Drive のゴミ箱
   const handlePermanentDelete = useCallback(
-    async (fileId: string) => {
+    async (fileId: string, opts?: { skipRefresh?: boolean }) => {
       try {
         // インデックスから wiki か note か判定する
         const entry = noteIndexRef.current?.notes.find((n) => n.noteId === fileId);
@@ -2262,12 +2277,21 @@ export function useFileManager(authenticated: boolean) {
           setWikiFiles((prev) => prev.filter((f) => f.id !== fileId));
           setWikiMetas((prev) => { const next = new Map(prev); next.delete(fileId); return next; });
         }
-        await refreshFiles();
+        if (!opts?.skipRefresh) await refreshFiles();
       } catch (err) {
         console.error("完全削除に失敗:", err);
       }
     },
     [activeFileId, refreshFiles, setActiveFileId, removeLoadedProcessIndexEntry]
+  );
+
+  // まとめて完全削除。一覧の読み直し（Wiki 全件の索引の組み直しにつながる）は最後に 1 回だけ
+  const handlePermanentDeleteMany = useCallback(
+    async (fileIds: string[]) => {
+      for (const id of fileIds) await handlePermanentDelete(id, { skipRefresh: true });
+      if (fileIds.length > 0) await refreshFiles();
+    },
+    [handlePermanentDelete, refreshFiles],
   );
 
   // キャッシュからドキュメントを取得
@@ -3654,25 +3678,23 @@ export function useFileManager(authenticated: boolean) {
   );
 
   // アーカイブから復元（archivedAt を消す）
-  const handleRestoreFromArchive = useCallback(
-    async (fileId: string) => {
+  const handleRestoreManyFromArchive = useCallback(
+    async (fileIds: string[]) => {
       try {
-        const isWiki =
-          noteIndexRef.current?.notes.find((note) => note.noteId === fileId)?.source === "ai";
-        if (noteIndexRef.current) {
-          const updated = restoreFromArchive(noteIndexRef.current, fileId);
-          noteIndexRef.current = updated;
-          setNoteIndex(updated);
-          queueSaveIndex(updated);
-        }
-        await restoreLoadedProcessIndexEntry(fileId, isWiki);
-        // wiki の場合は wikiFiles state にも戻す必要がある — 次回 listWikiFiles で同期される
+        applyIndexFlags(fileIds, restoreFromArchive);
+        await restoreProcessIndexEntries(fileIds);
+        // wiki の場合は wikiFiles state にも戻す必要がある — 次回 listWikiFiles で同期される。
+        // 一覧の読み直しは Wiki 全件の索引の組み直しにつながるので、まとめて 1 回だけ
         await refreshFiles();
       } catch (err) {
         console.error("アーカイブからの復元に失敗:", err);
       }
     },
-    [refreshFiles, restoreLoadedProcessIndexEntry]
+    [refreshFiles, applyIndexFlags, restoreProcessIndexEntries]
+  );
+  const handleRestoreFromArchive = useCallback(
+    (fileId: string) => handleRestoreManyFromArchive([fileId]),
+    [handleRestoreManyFromArchive],
   );
 
   // Wiki の最新内容をストレージから読む（保守の操作の写し・取り消しが使う）。
@@ -3727,20 +3749,12 @@ export function useFileManager(authenticated: boolean) {
   // ユーザーが「アーカイブ済みだがやはり捨てたい」と判断したときの導線。
   // 完全削除はゴミ箱経由のみとし、archive から直接消すパスは作らない。
   const handleSendArchiveToTrash = useCallback(
-    async (fileId: string) => {
-      try {
-        if (noteIndexRef.current) {
-          const restored = restoreFromArchive(noteIndexRef.current, fileId);
-          const trashed = softDeleteIndexEntry(restored, fileId);
-          noteIndexRef.current = trashed;
-          setNoteIndex(trashed);
-          saveIndexFile(trashed).catch((err) => console.warn("インデックス保存失敗:", err));
-        }
-      } catch (err) {
-        console.error("アーカイブからゴミ箱への移動に失敗:", err);
-      }
+    async (fileIds: string[]) => {
+      applyIndexFlags(fileIds, (index, id) =>
+        softDeleteIndexEntry(restoreFromArchive(index, id), id),
+      );
     },
-    []
+    [applyIndexFlags]
   );
 
   // 通常ノートの新規作成（構築済み GraphiumDocument を受け取って保存する汎用入り口）
@@ -4344,9 +4358,12 @@ export function useFileManager(authenticated: boolean) {
     handleDelete,
     handleArchiveNote,
     handleRestore,
+    handleRestoreMany,
     handlePermanentDelete,
+    handlePermanentDeleteMany,
     handleArchiveWikiFile,
     handleRestoreFromArchive,
+    handleRestoreManyFromArchive,
     handleSendArchiveToTrash,
     loadWikiDocFresh,
     getWikiIndexFlags,

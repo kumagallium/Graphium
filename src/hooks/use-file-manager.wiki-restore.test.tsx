@@ -310,6 +310,43 @@ describe("useFileManager: Wiki の取り消し用ヘルパー", () => {
     }
   });
 
+  it("索引の組み直しの最中に復元した通常ノートは、組み直しのあともゴミ箱へ戻らない", async () => {
+    const { loadWikiFile, wikiFiles } = setupIndexedVault(INDEX_SCHEMA_VERSION);
+    const { result } = await renderFileManager(["w1", "w2"]);
+    await waitFor(() => expect(result.current.trashedNotes.map((n) => n.noteId)).toContain("n1"));
+
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    loadWikiFile.mockClear();
+    loadWikiFile.mockImplementation(async (id: string) => {
+      await gate;
+      return structuredClone(wikiFiles.get(id)!);
+    });
+    await act(async () => { await result.current.refreshFiles(); });
+    await waitFor(() => expect(loadWikiFile).toHaveBeenCalled());
+    await act(async () => { await result.current.handleRestoreMany(["n1"]); });
+    expect(result.current.trashedNotes.map((n) => n.noteId)).not.toContain("n1");
+    release();
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+
+    expect(result.current.trashedNotes.map((n) => n.noteId)).not.toContain("n1");
+    expect(result.current.noteIndex?.notes.map((n) => n.noteId)).toContain("n1");
+  });
+
+  it("handleRestoreMany: 何件戻しても索引の保存は 1 回", async () => {
+    const { saves } = setupIndexedVault(INDEX_SCHEMA_VERSION);
+    const { result } = await renderFileManager(["w1", "w2"]);
+    await waitFor(() => expect(result.current.trashedNotes.map((n) => n.noteId)).toContain("n1"));
+    await act(async () => { await result.current.handleDeleteWikiFile("w2"); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+
+    saves.length = 0;
+    await act(async () => { await result.current.handleRestoreMany(["n1", "w2"]); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(saves.length).toBe(1);
+    expect(result.current.trashedNotes).toEqual([]);
+  });
+
   it("Wiki を読み直している間の保存でも、Wiki の行とフラグを落とさない", async () => {
     const { saves, loadWikiFile, wikiFiles } = setupIndexedVault(INDEX_SCHEMA_VERSION);
     const { result } = await renderFileManager(["w1", "w2"]);
