@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.176.2](https://github.com/kumagallium/Graphium/compare/v0.176.1...v0.176.2) - 2026-11-30
+
+- fix: show knowledge made from URL and Word materials in the asset graph by @kumagallium in https://github.com/kumagallium/Graphium/pull/1957
+- [feat] Select a range in Trash & Archive, and restore or delete in one pass by @kumagallium in https://github.com/kumagallium/Graphium/pull/1959
+
 ## [v0.176.1](https://github.com/kumagallium/Graphium/compare/v0.176.0...v0.176.1) - 2026-11-30
 
 - fix: keep voice note topics when a model writes sources inside the sentence by @kumagallium in https://github.com/kumagallium/Graphium/pull/1955
