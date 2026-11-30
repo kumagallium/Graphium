@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.174.3](https://github.com/kumagallium/Graphium/compare/v0.174.2...v0.174.3) - 2026-11-30
+
+- [fix] Restore article typography in the URL reader by @kumagallium in https://github.com/kumagallium/Graphium/pull/1938
+
 ## [v0.174.2](https://github.com/kumagallium/Graphium/compare/v0.174.1...v0.174.2) - 2026-11-30
 
 - [docs] Manual: add a figure of the chat's edit suggestion card by @kumagallium in https://github.com/kumagallium/Graphium/pull/1936
