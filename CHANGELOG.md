@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.177.7](https://github.com/kumagallium/Graphium/compare/v0.177.6...v0.177.7) - 2026-12-01
+
+- [docs] Manual: badges for YouTube videos (v0.177.0, v0.177.5) by @kumagallium in https://github.com/kumagallium/Graphium/pull/1986
+- [docs] Manual: the bundled Node.js and how it is updated by @kumagallium in https://github.com/kumagallium/Graphium/pull/1983
+- [docs] Roadmap: open December with YouTube and find in materials by @kumagallium in https://github.com/kumagallium/Graphium/pull/1988
+- [feat] Say when an update includes a security fix by @kumagallium in https://github.com/kumagallium/Graphium/pull/1985
+- [fix] Do not change a note by opening it when it has an embedded video by @kumagallium in https://github.com/kumagallium/Graphium/pull/1989
+
 ## [v0.177.6](https://github.com/kumagallium/Graphium/compare/v0.177.5...v0.177.6) - 2026-12-01
 
 - [docs] Roadmap by month and area, with a month-end check by @kumagallium in https://github.com/kumagallium/Graphium/pull/1982
