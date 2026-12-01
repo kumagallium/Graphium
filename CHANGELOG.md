@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.177.6](https://github.com/kumagallium/Graphium/compare/v0.177.5...v0.177.6) - 2026-12-01
+
+- [docs] Roadmap by month and area, with a month-end check by @kumagallium in https://github.com/kumagallium/Graphium/pull/1982
+
 ## [v0.177.5](https://github.com/kumagallium/Graphium/compare/v0.177.4...v0.177.5) - 2026-12-01
 
 - [feat] Embed a YouTube video from the paste menu by @kumagallium in https://github.com/kumagallium/Graphium/pull/1978
