@@ -4,7 +4,7 @@
 
 import { useEffect, useRef, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { Maximize2, RotateCcw, X } from "lucide-react";
+import { Maximize2, RotateCcw, SmilePlus, X } from "lucide-react";
 import cytoscape from "cytoscape";
 import { ensureCytoscapePlugins } from "../../lib/cytoscape-setup";
 import { limitGraphHops, type NoteGraphData } from "./graph-builder";
@@ -36,7 +36,13 @@ import {
   hoverFullLabelStyle,
   interactionStyles,
   nodeIconStyles,
+  reactionMarkStyles,
 } from "./graph-theme";
+import { applyReactionMarks, graphHasReactions, reactionTargetForGraphNode } from "./graph-reactions";
+import { GraphNodeCard } from "./graph-node-card";
+import { placeNodeCard } from "./graph-node-card-position";
+import { ReactionLegendItems } from "./reaction-legend";
+import { useReactions } from "../reactions/reaction-store";
 import {
   graphNodeIconDataUri,
   graphNodeIconKind,
@@ -115,6 +121,13 @@ function getNodeShape(isCurrent: boolean, isWiki?: boolean, external?: ExternalK
   return isWiki ? "diamond" : "ellipse";
 }
 
+/** 最大化したときもカードを出さない（今までどおり開く）ノードの接頭辞 */
+const CARDLESS_PREFIXES = ["pdf:", "document:", "conversation:", "url:", "media:", "shared:", "proposal:", "memos:", "chat:"];
+
+/** ノードのそばに出すカードの大きさの見積もり（位置計算用。題が 2 行のとき） */
+const CARD_WIDTH = 240;
+const CARD_HEIGHT = 112;
+
 // ── Cytoscape スタイル ──
 
 const cytoscapeStyle: cytoscape.StylesheetStyle[] = [
@@ -132,6 +145,7 @@ const cytoscapeStyle: cytoscape.StylesheetStyle[] = [
       "border-style": "data(borderStyle)" as any,
     },
   },
+  ...reactionMarkStyles,
   ...interactionStyles,
   hoverFullLabelStyle,
   {
@@ -300,6 +314,37 @@ export function NetworkGraphPanel({
   }, [dataKey]);
   const [expanded, setExpanded] = useState(false);
 
+  // ── リアクション ──
+  // 印は cy のクラスの付け外しだけ。構築 effect の依存には入れない（入れると付けるたびに
+  // 組み直されて並べ直しが走る）ので、ref で読んで、変わったら今の cy に掛け直す
+  const reactions = useReactions();
+  const [reactionsOnly, setReactionsOnly] = useState(false);
+  const reactionsRef = useRef(reactions);
+  reactionsRef.current = reactions;
+  const reactionsOnlyRef = useRef(reactionsOnly);
+  reactionsOnlyRef.current = reactionsOnly;
+  const hasReactions = useMemo(() => graphHasReactions(data.nodes, reactions), [data.nodes, reactions]);
+  useEffect(() => {
+    const cy = cyRef.current;
+    if (!cy || cy.destroyed()) return;
+    applyReactionMarks(cy, reactions, { dimOthers: reactionsOnly });
+  }, [reactions, reactionsOnly]);
+
+  // 最大化したグラフでノードをタップしたときに出すカード（ナレッジ・メモ・ノートだけ）
+  type NodeCard = {
+    nodeId: string;
+    kind: "wiki" | "memo" | "note";
+    wikiKind?: WikiKind;
+    title: string;
+    /** コンテナ内でのノードの位置 */
+    anchor: { x: number; y: number };
+    /** コンテナの大きさ */
+    box: { width: number; height: number };
+  };
+  const [card, setCard] = useState<NodeCard | null>(null);
+  const cardOpenRef = useRef(false);
+  cardOpenRef.current = card !== null;
+
   // ── 手動配置の保存 ──
   //
   // スコープは中心ノート（isCurrent）。中心を持たないグラフは保存対象外にする。
@@ -337,7 +382,10 @@ export function NetworkGraphPanel({
   useEffect(() => {
     if (!expanded) return;
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setExpanded(false);
+      if (e.key !== "Escape") return;
+      // カードが出ていればカードだけ閉じる（最大化は閉じない）
+      if (cardOpenRef.current) setCard(null);
+      else setExpanded(false);
     };
     document.addEventListener("keydown", handleKey);
     return () => document.removeEventListener("keydown", handleKey);
@@ -407,6 +455,9 @@ export function NetworkGraphPanel({
           id: node.id,
           label: truncate(baseTitle, 18),
           fullLabel: baseTitle + growthLine,
+          // カード（最大化したとき）に出す素の題と、ナレッジの種類
+          title: baseTitle,
+          wikiKind: node.wikiKind,
           color,
           borderColor,
           // shared / proposal ノードだけ破線縁。手元のノートと見分けが付くように
@@ -591,6 +642,30 @@ export function NetworkGraphPanel({
       const nodeId: string = evt.target.id();
       const isCurrent = evt.target.data("isCurrent");
       if (isCurrent) return;
+      // 最大化したグラフでは、ナレッジ・メモ・ふつうのノートはすぐ開かず、そばにカードを出す
+      // （そこでリアクションを付けられる）。ほかのノードは今までの動き
+      if (expanded) {
+        const nodeIsWiki = !!evt.target.data("isWiki");
+        const kind = nodeIsWiki
+          ? "wiki"
+          : nodeId.startsWith("memo:")
+          ? "memo"
+          : CARDLESS_PREFIXES.some((p) => nodeId.startsWith(p))
+          ? null
+          : "note";
+        if (kind) {
+          const pos = evt.target.renderedPosition();
+          setCard({
+            nodeId,
+            kind,
+            wikiKind: evt.target.data("wikiKind"),
+            title: evt.target.data("title") ?? nodeId,
+            anchor: { x: pos.x, y: pos.y },
+            box: { width: cy.width(), height: cy.height() },
+          });
+          return;
+        }
+      }
       const { onNavigate, onOpenMedia, onOpenUrl, onOpenMemo, onOpenMemoGroup, onOpenSharedEntry } = handlersRef.current;
       // 外部ソース: PDF はストレージプロバイダの blob URL、URL は元 URL
       const externalUrl: string | undefined = evt.target.data("externalUrl");
@@ -650,9 +725,22 @@ export function NetworkGraphPanel({
       onNavigate(isWiki ? `wiki:${nodeId}` : nodeId);
     });
 
+    // カードを閉じる操作: 背景のタップ・パン・ズーム・ノードのドラッグ
+    const closeCard = () => setCard(null);
+    cy.on("tap", (evt) => {
+      if (evt.target === cy) closeCard();
+    });
+    cy.on("pan zoom", closeCard);
+    cy.on("drag", "node", closeCard);
+
+    // リアクションの印も、作ったその場で掛ける（組み直しで消えないように）
+    applyReactionMarks(cy, reactionsRef.current, { dimOthers: reactionsOnlyRef.current });
+
     cyRef.current = cy;
 
     return () => {
+      // 組み直し・最大化の切り替え・破棄でカードは閉じる
+      setCard(null);
       cy.off("drag", "node", onDragStart);
       detachSelectionBounds();
       detachGrabStop?.();
@@ -745,7 +833,22 @@ export function NetworkGraphPanel({
           {t(`knowledge.kind.${kind}` as any)}
         </span>
       ))}
+      {hasReactions && <ReactionLegendItems />}
       <span className="ml-auto flex items-center gap-1">
+        {(hasReactions || reactionsOnly) && (
+          <button
+            type="button"
+            onClick={() => setReactionsOnly((v) => !v)}
+            aria-pressed={reactionsOnly}
+            data-tooltip={t("reaction.onlyHint")}
+            aria-label={t("reaction.only")}
+            className={`p-1 rounded transition-colors cursor-pointer ${
+              reactionsOnly ? "bg-accent text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground"
+            }`}
+          >
+            <SmilePlus size={12} />
+          </button>
+        )}
         {hasHop2 && (
           <span
             role="radiogroup"
@@ -798,6 +901,36 @@ export function NetworkGraphPanel({
     </div>
   );
 
+  // 最大化したグラフで、タップしたノードのそばに出すカード
+  const cardElement = (() => {
+    if (!expanded || !card) return null;
+    const pos = placeNodeCard(card.anchor, { width: CARD_WIDTH, height: CARD_HEIGHT }, card.box);
+    const kindLabel =
+      card.kind === "wiki"
+        ? card.wikiKind
+          ? t(`knowledge.kind.${card.wikiKind}` as any)
+          : t("sidebar.knowledge")
+        : card.kind === "memo"
+        ? t("asset.type.memo")
+        : t("globalGraph.kind.note");
+    return (
+      <GraphNodeCard
+        title={card.title}
+        kindLabel={kindLabel}
+        reactionTarget={card.kind === "note" ? null : reactionTargetForGraphNode(card.nodeId, card.kind === "wiki")}
+        onClose={() => setCard(null)}
+        onOpen={() => {
+          const { onNavigate: navigate, onOpenMemo: openMemo } = handlersRef.current;
+          setCard(null);
+          setExpanded(false);
+          if (card.kind === "memo") openMemo?.(card.nodeId.slice("memo:".length));
+          else navigate(card.kind === "wiki" ? `wiki:${card.nodeId}` : card.nodeId);
+        }}
+        style={{ left: pos.left, top: pos.top }}
+      />
+    );
+  })();
+
   // 拡大時は portal で画面全体に重ねる
   if (expanded) {
     return createPortal(
@@ -815,6 +948,7 @@ export function NetworkGraphPanel({
           <div className="flex-1 relative">
             <div ref={containerRef} className="w-full h-full" />
             <GraphSelectionHint show={showSelectionHint} />
+            {cardElement}
           </div>
         </div>
       </div>,

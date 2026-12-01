@@ -43,6 +43,9 @@ import { useGraphDataKey, useGraphRenderKey, useGraphStructureKey } from "./grap
 import { GraphSelectionHint } from "./GraphSelectionHint";
 import { fitAvoidingHint } from "./fit-with-clearance";
 import { GRAPH_BG_COLOR, GRAPH_INIT_OPTIONS } from "./graph-theme";
+import { applyReactionMarks, graphHasReactions } from "./graph-reactions";
+import { ReactionLegendItems } from "./reaction-legend";
+import { useReactions } from "../reactions/reaction-store";
 import {
   graphNodeIconDataUri,
   graphNodeIconKind,
@@ -1099,10 +1102,13 @@ export function GlobalGraphCanvas({
   selectedNodeId = null,
   onSelectNode,
   onOpenNodeDirect,
+  reactionsOnly = false,
   height = 560,
 }: {
   data: NoteGraphData;
   visibleLayers: Set<LayerId>;
+  /** リアクションの付いたものだけを目立たせる（付いていないノード・線を薄くする。既定 false） */
+  reactionsOnly?: boolean;
   hideReferences?: boolean;
   hideIsolated?: boolean;
   /** ノード色の軸。kind=種類（既定）/ context=文脈タグ。形状は常に kind のまま。 */
@@ -1538,6 +1544,22 @@ export function GlobalGraphCanvas({
     if (!cy || cy.destroyed()) return;
     applyUsageMarksRef.current(cy);
   }, [colorMode, usageScope, usageWeights]);
+
+  // リアクションの印（納得 = 緑の灯り・ワクワク = 橙の灯り・「リアクションだけ」）。使われ方の印と同じく
+  // クラスの付け外しだけで、配置は動かさない。作ったその場（構築 effect）と配置が終わったとき（settledCy）と、
+  // 値が変わったときに掛ける。構築 effect の依存には入れない（付けるたびに組み直さないため）
+  const reactions = useReactions();
+  const applyReactionMarksNow = (cy: cytoscape.Core) => applyReactionMarks(cy, reactions, { dimOthers: reactionsOnly });
+  const applyReactionMarksRef = useRef(applyReactionMarksNow);
+  applyReactionMarksRef.current = applyReactionMarksNow;
+  useEffect(() => {
+    const cy = cyRef.current;
+    if (cy && !cy.destroyed()) applyReactionMarksRef.current(cy);
+  }, [reactions, reactionsOnly]);
+  useEffect(() => {
+    const cy = settledCy;
+    if (cy && !cy.destroyed()) applyReactionMarksRef.current(cy);
+  }, [settledCy]);
 
   // AI が新しく読んだページを、その瞬間に一度だけ光らせる（線には走らせない）。
   // 色は上の ai-read で残る。読んでいる途中の集合が増えた分だけを光らせる
@@ -2174,6 +2196,7 @@ export function GlobalGraphCanvas({
     if (pickedId) cy.getElementById(pickedId).addClass("lineage-picked");
     // 読んだ・使ったの印と範囲も、作ったその場で掛ける（配置が終わるのを待たない）
     applyUsageMarksRef.current(cy);
+    applyReactionMarksRef.current(cy);
     // 島をまたぐ線の束ねも、前回の座標を引き継いだ組み直しならその座標で先に掛けておく
     // （配置が終わるまで直線で描かれ、組み直しのたびに束がほどけて見えていた）。
     // 配置が終わったら下の束ねの effect が今の座標で掛け直す
@@ -2461,7 +2484,7 @@ function RelationLegendItems({ data, simple = false }: { data: NoteGraphData; si
 // 凡例は「今画面に出ているサブグラフ」駆動: 実際に描画中の kind / relation だけ出す。
 // 孤立や層フィルタで synthesis(発想) 等が 1 つも見えなければ凡例にも出さない＝
 // 画面と凡例が常に一致する。撤退済み kind の常設表示で混乱させないための作り。
-function Legend({ data, simple = false }: { data: NoteGraphData; simple?: boolean }) {
+function Legend({ data, simple = false, reactions = false }: { data: NoteGraphData; simple?: boolean; reactions?: boolean }) {
   const t = useT();
   const presentKinds = useMemo(() => new Set(data.nodes.map(kindOf)), [data]);
   if (simple) {
@@ -2484,6 +2507,7 @@ function Legend({ data, simple = false }: { data: NoteGraphData; simple?: boolea
         ))}
         {items.length > 0 && data.edges.length > 0 && <span className="w-px h-3 bg-border" />}
         <RelationLegendItems data={data} simple />
+        {reactions && <ReactionLegendItems />}
       </div>
     );
   }
@@ -2517,6 +2541,7 @@ function Legend({ data, simple = false }: { data: NoteGraphData; simple?: boolea
       ))}
       {kindItems.length > 0 && data.edges.length > 0 && <span className="w-px h-3 bg-border" />}
       <RelationLegendItems data={data} />
+      {reactions && <ReactionLegendItems />}
     </div>
   );
 }
@@ -2921,6 +2946,9 @@ export function GlobalGraphView({
 
   // 層・参照・文脈タグフィルタ適用後の「全ノード版」と「連結のみ版」を両方求め、
   // 表示用サブグラフ（shown）と隠れている孤立ノード数（isolatedCount）を導く。
+  // リアクションの付いたものだけを目立たせる（保存しない）。付いたものが 1 つも無ければ項目も出さない
+  const reactionsAll = useReactions();
+  const [reactionsOnly, setReactionsOnly] = useState(false);
   const { shown, isolatedCount } = useMemo(() => {
     // フォルダ・未分類はその場で隠す（GlobalGraphCanvas の applyGraphFilter）ので
     // ここでは組み直さない — 1 操作ごとに物理配置が走り直すのを避ける
@@ -2955,6 +2983,7 @@ export function GlobalGraphView({
   // 各層チップ（原料/ノート/知見・洞察）は畳む前の総数のまま変えない。
   // foldResult.data は畳んだ葉（衛星として別描画するもの）を既に取り除いた集合
   // なので、ここには衛星を数え直す必要はない（畳む前の集合は shown 側）。
+  const hasReactions = useMemo(() => graphHasReactions(shown.nodes, reactionsAll), [shown, reactionsAll]);
   const displayedNodeCount = foldLeaves ? foldResult.data.nodes.length : shown.nodes.length;
   const displayedEdgeCount = foldLeaves ? foldResult.data.edges.length : shown.edges.length;
 
@@ -3073,6 +3102,18 @@ export function GlobalGraphView({
                     }),
                     suffix: `(${topicTypeCounts.get(ty)})`,
                   })),
+                // リアクションが付いているときだけ出す（オンのままなら外せるよう出し続ける）
+                ...(hasReactions || reactionsOnly
+                  ? [
+                      {
+                        key: "reactionsOnly",
+                        label: t("reaction.only"),
+                        hint: t("reaction.onlyHint"),
+                        checked: reactionsOnly,
+                        onChange: setReactionsOnly,
+                      },
+                    ]
+                  : []),
                 ...(hasAiActivity && colorMode === "simple"
                   ? [
                       {
@@ -3222,7 +3263,12 @@ export function GlobalGraphView({
                 onToggleUncategorized={() => setHideUncategorized((v) => !v)}
               />
             ) : (
-              <Legend data={shown} simple={colorMode === "simple"} />
+              <Legend data={shown} simple={colorMode === "simple"} reactions={hasReactions} />
+            )}
+            {colorMode === "context" && hasReactions && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground mt-1">
+                <ReactionLegendItems />
+              </div>
             )}
           </div>
           {/* キャンバス行: [キャンバス] [ピーク] [来歴パネル] を横に並べる */}
@@ -3274,6 +3320,7 @@ export function GlobalGraphView({
                 selectedNodeId={selectedNodeId}
                 onSelectNode={onSelectNode}
                 onOpenNodeDirect={onOpenNodeDirect}
+                reactionsOnly={reactionsOnly}
                 height="100%"
               />
             )}

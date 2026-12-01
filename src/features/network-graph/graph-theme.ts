@@ -145,6 +145,63 @@ const GRAPH_SELECTED_NODE_STYLE = {
   "overlay-padding": 4,
 } as any;
 
+/** リアクションの印の色。ボタンと同じ色相にする（納得 = ブランドグリーン / ワクワク = アプリの warning 系の橙） */
+export const GRAPH_REACTION_CONVINCED_COLOR = GRAPH_ACCENT_COLOR;
+export const GRAPH_REACTION_SPARK_COLOR = "#e08a1e";
+/** 灯り（underlay）の濃さとはみ出し幅。凡例の見本（reaction-legend.tsx）も同じ値を使う */
+export const GRAPH_REACTION_HALO_OPACITY = 0.45;
+export const GRAPH_REACTION_HALO_PADDING = 6;
+
+/**
+ * リアクションの印。どちらもノードの後ろの灯り（underlay）で、色で見分ける
+ * （納得 = 緑の灯り / ワクワク = 橙の灯り）。両方付いているときは橙の灯りの外周に緑の輪を足す。
+ * 「リアクションだけ」のときは付いていないものを引く（reaction-dim）。
+ *
+ * 納得を細い輪（outline）だけで描く形は採らなかった: このグラフは線・ラベル・現在のノートが
+ * 緑系で、選択の輪も緑なので、細い緑の輪は埋もれて見分けられなかった。
+ *
+ * `interactionStyles` より前に置くこと（Cytoscape は後勝ち）。選択の outline とホバーの faded が
+ * 後から効くので、選択中は選択の見た目が、ホバー中はホバーが勝つ。
+ * underlay / outline は枠（border）と独立なので、枠を使わないビュー（全体グラフのシンプル色
+ * モードは border-width 0）でも同じように見える。
+ */
+export const reactionMarkStyles: cytoscape.StylesheetStyle[] = [
+  {
+    selector: "node.reaction-convinced",
+    style: {
+      "underlay-color": GRAPH_REACTION_CONVINCED_COLOR,
+      "underlay-opacity": GRAPH_REACTION_HALO_OPACITY,
+      "underlay-padding": GRAPH_REACTION_HALO_PADDING,
+      "underlay-shape": "ellipse",
+    } as any,
+  },
+  // 橙を後ろに置く（両方付いているときは橙の灯りが勝つ）
+  {
+    selector: "node.reaction-spark",
+    style: {
+      "underlay-color": GRAPH_REACTION_SPARK_COLOR,
+      "underlay-opacity": GRAPH_REACTION_HALO_OPACITY,
+      "underlay-padding": GRAPH_REACTION_HALO_PADDING,
+      "underlay-shape": "ellipse",
+    } as any,
+  },
+  // 両方: 橙の灯りの外周に緑の輪
+  {
+    selector: "node.reaction-convinced.reaction-spark",
+    style: {
+      "outline-width": 2,
+      "outline-color": GRAPH_REACTION_CONVINCED_COLOR,
+      "outline-opacity": 0.9,
+      "outline-offset": GRAPH_REACTION_HALO_PADDING,
+    } as any,
+  },
+  // 「リアクションだけ」: 付いていないものを引く。ホバー中のノード・線はホバーが勝つ
+  { selector: "node.reaction-dim", style: { opacity: 0.2 } },
+  { selector: "edge.reaction-dim", style: { opacity: 0.08 } },
+  { selector: "node.reaction-dim.hover", style: { opacity: 1 } },
+  { selector: "edge.reaction-dim.hover-connected", style: { opacity: 1 } },
+];
+
 /**
  * 状態の見せ方（選択・ホバー・フェード）。どのグラフでも同じ意味・同じ強さにする。
  *

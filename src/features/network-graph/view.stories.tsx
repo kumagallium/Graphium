@@ -6,6 +6,7 @@ import { Component, type ReactNode } from "react";
 import { NetworkGraphPanel } from "./view";
 import type { NoteGraphData } from "./graph-builder";
 import { LocaleProvider } from "../../i18n";
+import { installMemoryReactionProvider } from "../reactions/story-provider";
 
 // ── エラーバウンダリ（Cytoscape 初期化エラーを吸収） ──
 class ErrorBoundary extends Component<
@@ -290,4 +291,41 @@ export const MentionConnections: StoryObj = {
       <NetworkGraphPanel data={mentionGraph} onNavigate={noop} />
     </Container>
   ),
+};
+
+// リアクションの付いたノードを含む近接グラフ。納得（輪）・ワクワク（灯り）の印と、
+// 凡例バー右側の「リアクションだけ」（顔のアイコン）が見える。最大化すると、ナレッジ・メモ・ノートを
+// タップしたときにカードが出てリアクションを付けられる。リアクションはメモリ上の保存先で動く
+const reactionGraph: NoteGraphData = {
+  nodes: [
+    { id: "note-1", title: "Cu粉末のアニール実験", isCurrent: true, hop: 0 },
+    { id: "note-2", title: "アニール温度の最適化", isCurrent: false, hop: 1 },
+    { id: "w-claim", title: "高温アニールで相純度が上がる", isCurrent: false, hop: 1, isWiki: true, wikiKind: "claim" },
+    { id: "w-atom", title: "アニール温度と相純度", isCurrent: false, hop: 1, isWiki: true, wikiKind: "atom" },
+    { id: "w-topic", title: "相純度とアニール", isCurrent: false, hop: 1, isWiki: true, wikiKind: "topic" },
+    { id: "memo:m1", title: "測定の前に試料を 10 分置く", isCurrent: false, hop: 1, external: "memo" },
+  ],
+  edges: [
+    { source: "note-1", target: "note-2" },
+    { source: "w-claim", target: "note-1", relation: "derived" },
+    { source: "w-atom", target: "w-claim", relation: "derived" },
+    { source: "w-topic", target: "w-claim", relation: "reference" },
+    { source: "memo:m1", target: "note-1", relation: "reference" },
+  ],
+};
+
+export const WithReactions: StoryObj = {
+  name: "リアクションの印と「リアクションだけ」",
+  render: () => {
+    installMemoryReactionProvider({
+      "wiki:w-claim": ["convinced"],
+      "wiki:w-atom": ["spark"],
+      "memo:m1": ["convinced", "spark"],
+    });
+    return (
+      <Container height={420}>
+        <NetworkGraphPanel data={reactionGraph} onNavigate={noop} />
+      </Container>
+    );
+  },
 };
