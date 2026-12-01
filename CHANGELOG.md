@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.177.5](https://github.com/kumagallium/Graphium/compare/v0.177.4...v0.177.5) - 2026-12-01
+
+- [feat] Embed a YouTube video from the paste menu by @kumagallium in https://github.com/kumagallium/Graphium/pull/1978
+- fix(deps): raise cross-spawn to 7.1.2 by @kumagallium in https://github.com/kumagallium/Graphium/pull/1979
+- [fix] Keep @ mention labels in step when a note is renamed by @kumagallium in https://github.com/kumagallium/Graphium/pull/1981
+
 ## [v0.177.4](https://github.com/kumagallium/Graphium/compare/v0.177.3...v0.177.4) - 2026-12-01
 
 - [fix] Keep recording and transcribing when the disk can't be written by @kumagallium in https://github.com/kumagallium/Graphium/pull/1976
