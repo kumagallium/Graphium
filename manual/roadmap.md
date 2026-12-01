@@ -24,6 +24,13 @@ Newest month first. Tinted chips are that month's highlights. Pick an area to se
 
 <RoadmapQuick />
 
+## December 2026 {#m-2026-12}
+
+| Version | Date | Milestone |
+|---|---|---|
+| **v0.177.3** | 2026-12-01 | [Find text in a web page, document or conversation](/materials-and-citations#finding-text-in-a-material) — `⌘F` also works in the reader view, Office previews, data files and AI conversations. <!--chip: Find inside a material--> |
+| **v0.177.0** | 2026-12-01 | [YouTube videos](/materials-and-citations#reading-materials-side-peek-and-reader-view) open as a card with title, channel and thumbnail, and play in place on the macOS desktop app and the web version. <!--chip: YouTube cards and playback--> |
+
 ## November 2026 {#m-2026-11}
 
 <a id="chapter-8"></a>From papers to a plan, to the record, to a saved point sealed as evidence. Web pages and AI conversations come in too.
