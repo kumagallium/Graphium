@@ -243,7 +243,7 @@ The table below is a record of what has been done so far. It is not a promise ab
 | Node.js security release | Node.js version | Graphium version that carries it | Graphium release date |
 |---|---|---|---|
 | 2026-11-11 | 22.23.5 | v0.134.0 and later | 2026-11-14 |
-| 2026-10-20 | 22.23.4 | v0.101.11 to v0.133.0 | 2026-10-28 |
+| 2026-10-21 | 22.23.4 | v0.101.11 to v0.133.0 | 2026-10-28 |
 
 v0.101.10 and earlier carry Node.js 22.12.0.
 
