@@ -19,6 +19,14 @@ export function acceleratorFromEvent(e: KeyInput): string | null {
   return [...mods, e.code].join("+");
 }
 
+/**
+ * オンにしたときに入れるキー。アプリの中のクイックメモ（⌘⇧M / Ctrl+Shift+M）と同じ M で、
+ * 片手で押せるもの。⌘⇧M そのものは Teams のミュートなどと重なるので使わない
+ */
+export function suggestedAccelerator(mac: boolean = isMacLike()): string {
+  return mac ? "Control+Shift+KeyM" : "Alt+Shift+KeyM";
+}
+
 const MAC: Record<string, string> = { Control: "⌃", Alt: "⌥", Shift: "⇧", Super: "⌘" };
 const PC: Record<string, string> = { Control: "Ctrl", Alt: "Alt", Shift: "Shift", Super: "Win" };
 

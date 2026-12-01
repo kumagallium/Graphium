@@ -1,6 +1,6 @@
 // どのアプリからでもメモ（OS 全体のショートカットで開く、小さなメモの窓）
 //
-// - ショートカットは利用者が設定で決めるまで登録しない（既定はオフ）。OS 全体で登録すると、
+// - ショートカットは利用者が設定でオンにするまで登録しない（既定はオフ）。OS 全体で登録すると、
 //   同じキーを使うほかのアプリから奪うため。登録は Rust だけが行い、プラグインのコマンドは
 //   どの窓の capabilities にも足さない（画面側のスクリプトからキーを登録できない）
 // - OS へ登録するのは 1 つの組み合わせだけで、入力全般は監視しない（macOS は RegisterEventHotKey、
@@ -600,6 +600,8 @@ mod tests {
         assert!(normalize_accelerator("Control+Shift+Space", false).is_ok());
         assert!(normalize_accelerator("Super+Alt+F12", true).is_ok());
         assert!(normalize_accelerator("Control+Alt+Shift+KeyM", true).is_ok());
+        // オンにしたときに入るキー（accelerator.ts の suggestedAccelerator）
+        assert!(normalize_accelerator("Control+Shift+KeyM", true).is_ok());
         assert!(normalize_accelerator("Alt+Shift+KeyM", false).is_ok());
     }
 

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { LocaleProvider } from "../../i18n";
 import { QuickMemoSetting } from "./QuickMemoSetting";
+import { suggestedAccelerator } from "./accelerator";
 import type { QuickMemoInfo } from "./settings-api";
 
 const OFF: QuickMemoInfo = { supported: true, enabled: false, accelerator: null, error: null };
@@ -26,27 +27,32 @@ describe("QuickMemoSetting", () => {
     expect(screen.queryByRole("switch")).toBeNull();
   });
 
-  it("キーを決めるまで OS に登録しない", async () => {
+  it("オンにするまで登録せず、オンにしたらおすすめのキーがすぐ使える", async () => {
     const set = await setup(OFF);
-    const sw = screen.getByRole("switch");
-    expect(sw.getAttribute("aria-checked")).toBe("false");
-    fireEvent.click(sw);
     expect(set).not.toHaveBeenCalled();
-    const box = screen.getByRole("button", { name: /shortcut|キー/i });
-    await act(async () => void fireEvent.keyDown(box, { code: "ControlLeft", ctrlKey: true }));
-    expect(set).not.toHaveBeenCalled();
-    await act(async () => void fireEvent.keyDown(box, { code: "KeyJ", ctrlKey: true, shiftKey: true }));
-    expect(set).toHaveBeenCalledWith(true, "Control+Shift+KeyJ");
+    await act(async () => void fireEvent.click(screen.getByRole("switch")));
+    expect(set).toHaveBeenCalledWith(true, suggestedAccelerator());
+    expect(screen.getByRole("switch").getAttribute("aria-checked")).toBe("true");
   });
 
-  it("断られたら理由を出し、オンにはしない", async () => {
+  it("欄を押して、別のキーに変えられる", async () => {
+    const set = await setup({ ...OFF, enabled: true, accelerator: "Control+Shift+KeyJ" });
+    const box = screen.getByRole("button", { name: /shortcut|キー/i });
+    fireEvent.click(box);
+    await act(async () => void fireEvent.keyDown(box, { code: "ControlLeft", ctrlKey: true }));
+    expect(set).not.toHaveBeenCalled();
+    await act(async () => void fireEvent.keyDown(box, { code: "KeyK", ctrlKey: true, shiftKey: true }));
+    expect(set).toHaveBeenCalledWith(true, "Control+Shift+KeyK");
+  });
+
+  it("登録できなければ理由を出し、別のキーを聞く", async () => {
     const set = vi.fn(async () => {
-      throw "reserved";
+      throw "in use";
     });
-    await setup({ ...OFF, accelerator: "Control+Shift+KeyJ" }, set as never);
+    await setup(OFF, set as never);
     await act(async () => void fireEvent.click(screen.getByRole("switch")));
     expect(screen.getByRole("alert")).toBeTruthy();
-    expect(screen.getByRole("switch").getAttribute("aria-checked")).toBe("false");
+    expect(screen.getByRole("button", { name: /shortcut|キー/i })).toBeTruthy();
   });
 
   it("オフにしてもキーは覚えておく", async () => {

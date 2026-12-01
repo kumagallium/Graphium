@@ -39,7 +39,7 @@ const Setting = ({ initial, fail }: { initial: QuickMemoInfo; fail?: string }) =
 );
 
 const OFF: QuickMemoInfo = { supported: true, enabled: false, accelerator: null, error: null };
-/** 設定: 既定（オフ。オンにするとキーを聞く） */
+/** 設定: 既定（オフ。オンにするとおすすめのキーが入る） */
 export const SettingOff: Story = { render: () => <Setting initial={OFF} /> };
 /** 設定: オン */
 export const SettingOn: Story = {

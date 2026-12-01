@@ -1,13 +1,14 @@
 // 設定 → 表示 の「どのアプリからでもメモ」（デスクトップ版だけ）。
 //
 // 選んだ時点で OS に登録・記憶する（設定モーダルの「保存」「キャンセル」とは無関係。画面の大きさと同じ）。
-// 既定はオフで、キーの初期値も無い。OS 全体で登録するとほかのアプリから同じキーを奪うので、
-// どのキーにするかは利用者が決める。
+// 既定はオフ。OS 全体で登録するとほかのアプリから同じキーを奪うので、利用者がオンにするまで登録しない。
+// オンにしたら押しやすいキー（suggestedAccelerator）をそのまま使い、欄を押せば変えられる
+// （空いているキーを利用者に考えさせない）。登録できなかったときだけ、その場で別のキーを聞く。
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useT } from "../../i18n";
 import { SettingSection } from "../settings/SettingSection";
-import { acceleratorFromEvent, formatAccelerator } from "./accelerator";
+import { acceleratorFromEvent, formatAccelerator, suggestedAccelerator } from "./accelerator";
 import { getQuickMemoSettings, quickMemoErrorKey, setQuickMemoSettings, type QuickMemoInfo } from "./settings-api";
 
 export type QuickMemoSettingProps = {
@@ -23,7 +24,7 @@ export function QuickMemoSetting({ __test }: QuickMemoSettingProps) {
   const get = __test?.get ?? getQuickMemoSettings;
   const set = __test?.set ?? setQuickMemoSettings;
   const [info, setInfo] = useState<QuickMemoInfo | null>(null);
-  // オンにしたがキーがまだ決まっていない間（Rust にはまだ何も登録していない）
+  // オンにしたが登録できず、別のキーを聞いている間（Rust にはまだ何も登録していない）
   const [choosing, setChoosing] = useState(false);
   const [recording, setRecording] = useState(false);
   const [errorKey, setErrorKey] = useState<string | null>(null);
@@ -68,11 +69,12 @@ export function QuickMemoSetting({ __test }: QuickMemoSettingProps) {
     setRecording(false);
     if (info.enabled) void apply(false, info.accelerator);
     else if (choosing) setChoosing(false);
-    else if (info.accelerator) void apply(true, info.accelerator);
-    else {
-      setChoosing(true);
-      setRecording(true);
-    }
+    else
+      void apply(true, info.accelerator ?? suggestedAccelerator()).then((ok) => {
+        if (ok) return;
+        setChoosing(true);
+        setRecording(true);
+      });
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
