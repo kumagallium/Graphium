@@ -99,6 +99,8 @@ The two are separate, so you can press one, the other, or both. Press a button a
 
 You can also press them in the heading of an open knowledge page, to the right of the title. Memos work the same way: see [Reactions on memos](/mobile#memo-reactions).
 
+Reactions also show up in the graphs. A page with **Makes sense** gets a green glow, and one with **Spark** gets an orange glow. A page with both gets the orange glow with a green ring around it. Turn on **Reactions only** (in the **Display** menu of the whole graph, or the face icon in the nearby graph's legend bar) to dim everything that has no reaction. In the nearby graph, expand it (**Expand**) and tap a knowledge page, a memo or a note: a small card appears next to it, where you can press the reactions and then **Open** it.
+
 Reactions are yours alone. They are not written into the note or the knowledge page, and they stay when the AI regenerates a page. Graphium also keeps when and where (the list or the open page) you pressed each one. No AI is involved, and reactions do not affect search ranking at the moment.
 
 ## Knowledge pages are editable notes

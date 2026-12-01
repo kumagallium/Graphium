@@ -17,6 +17,8 @@ import {
   hoverFullLabelStyle,
   interactionStyles,
   nodeIconStyles,
+  reactionMarkStyles,
+  GRAPH_REACTION_HALO_PADDING,
   GRAPH_LABEL_FONT_SIZE,
   GRAPH_LABEL_MAX_WIDTH,
 } from "./graph-theme";
@@ -262,6 +264,16 @@ export function setIslandLabelsDimmed(el: HTMLElement | null, dimmed: boolean): 
   }
 }
 
+/** リアクションの灯り・輪の寸法。ノードと同じ割合で寄せたときに縮める（ズームが無ければ素の値） */
+function reactionOutlineWidthStyle(ele: cytoscape.NodeSingular): number {
+  const z = styleZoomOf(ele);
+  return z === undefined ? 2 : shrinkForZoom(2, z);
+}
+function reactionHaloPaddingStyle(ele: cytoscape.NodeSingular): number {
+  const z = styleZoomOf(ele);
+  return z === undefined ? GRAPH_REACTION_HALO_PADDING : shrinkForZoom(GRAPH_REACTION_HALO_PADDING, z);
+}
+
 /** ホバーの題の白地の余白。文字と同じく画面上で一定にする（引くと余白が潰れて字が切れて見えた） */
 function hoverLabelPaddingStyle(ele: cytoscape.NodeSingular): string {
   return `${HOVER_LABEL_PADDING_SCREEN_PX / ele.cy().zoom()}px`;
@@ -342,6 +354,15 @@ export const globalGraphStyle: cytoscape.StylesheetStyle[] = [
   ...simpleModeStyles(),
   // 絞り込みの「周辺」（一致から 1 ホップ）は少し薄く。主役と文脈を見分けるため。
   // ホバーの faded より前に置き、ホバー時はさらに薄くなれるようにする
+  // リアクションの印（納得 = 緑の灯り・ワクワク = 橙の灯り・「リアクションだけ」で引く）。ホバーの faded より前、
+  // 選択より前。灯りと輪は寄せたときにノードと同じ割合で細くする（underlay / outline は枠と独立なので
+  // シンプル色モード（border-width 0）でも見える）
+  ...reactionMarkStyles,
+  { selector: "node.reaction-convinced, node.reaction-spark", style: { "underlay-padding": reactionHaloPaddingStyle as any } },
+  {
+    selector: "node.reaction-convinced.reaction-spark",
+    style: { "outline-width": reactionOutlineWidthStyle as any, "outline-offset": reactionHaloPaddingStyle as any },
+  },
   { selector: "node.filter-context", style: { opacity: 0.55 } },
   { selector: "edge.filter-context", style: { opacity: 0.4 } },
   // ホバー時の faded / hover は、辺の基本スタイル（opacity 0.85）や衛星ノード（0.85）より

@@ -13,6 +13,7 @@ import type { NoteNode, NoteEdge, NoteGraphData } from "./graph-builder";
 import { LineageFlowView } from "./lineage-flow-view";
 import { buildLevelFlow } from "./lineage-flow-builder";
 import type { LineageStackModel } from "./lineage-stack-model";
+import { installMemoryReactionProvider } from "../reactions/story-provider";
 
 // ── サンプルデータ（熱電材料の研究を題材にした砂時計） ──
 // 実 NoteGraphData の形（NoteNode + relation 付き NoteEdge）でそのまま用意する。
@@ -400,4 +401,24 @@ export const CanvasSearch: StoryObj = {
       />
     </div>
   ),
+};
+
+// リアクションの印。納得（輪）・ワクワク（灯り）が付いたノードが見え、表示メニューの
+// 「リアクションだけ」で付いていないものを薄くできる。リアクションはメモリ上の保存先で動く
+export const WithReactions: StoryObj = {
+  name: "リアクションの印と「リアクションだけ」",
+  render: () => {
+    installMemoryReactionProvider({
+      "wiki:c1": ["convinced"],
+      "wiki:c2": ["spark"],
+      "wiki:a1": ["convinced", "spark"],
+      "wiki:t1": ["spark"],
+      "wiki:y1": ["convinced"],
+    });
+    return (
+      <div style={{ height: "100vh" }}>
+        <GlobalGraphView data={SAMPLE} onSelectNote={() => {}} onClose={() => {}} />
+      </div>
+    );
+  },
 };
