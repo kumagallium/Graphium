@@ -10,6 +10,7 @@ import {
 } from "./media-index";
 import type { MediaIndexEntry, MediaUsage } from "./media-index";
 import { ensureCachedPreviewImage } from "./preview-image";
+import { markPastedBookmark } from "../../blocks/bookmark/callbacks";
 
 export function isHttpUrl(text: string): boolean {
   try {
@@ -104,6 +105,8 @@ export function insertBookmarkBlockFromPaste(
     block,
     "after",
   );
+  const insertedId: string | null = inserted?.[0]?.id ?? null;
+  if (insertedId) markPastedBookmark(insertedId);
   const content = block.content;
   const hasChildren = Array.isArray(block.children) && block.children.length > 0;
   if (Array.isArray(content) && content.length <= 1 && !hasChildren) {
@@ -113,7 +116,7 @@ export function insertBookmarkBlockFromPaste(
       editor.removeBlocks([block]);
     }
   }
-  return inserted?.[0]?.id ?? null;
+  return insertedId;
 }
 
 /**

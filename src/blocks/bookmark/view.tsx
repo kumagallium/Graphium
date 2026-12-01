@@ -20,7 +20,7 @@ import {
 import { t, useLocaleSubscription } from "../../i18n";
 import { openExternalUrl } from "../../lib/external-link";
 import { parseYouTubeVideoId } from "../../lib/youtube";
-import { openBookmarkPeek } from "./callbacks";
+import { isPastedBookmark, openBookmarkPeek } from "./callbacks";
 
 /**
  * カードが読むぶんのブロック props。createReactBlockSpec が render に渡す block は
@@ -100,9 +100,10 @@ export function BookmarkCard({ block, editor }: BookmarkCardProps) {
 
   // メタデータ未取得で URL がある場合、自動取得して props を更新
   useEffect(() => {
-    // 素材の題が手元にあれば、それを書き込んで取得しない（貼った直後の動画。書き出しの題になる）
+    // 素材の題が手元にあれば取得しない。いま貼った動画だけ題を書き込む（書き出しの題になる）。
+    // 開いただけのノートは、題を映すだけで書き換えない
     if (url && !title && large && materialName) {
-      if (editor.isEditable !== false) editor.updateBlock(block, { props: { title: materialName } });
+      if (isPastedBookmark(block.id) && editor.isEditable !== false) editor.updateBlock(block, { props: { title: materialName } });
       return;
     }
     if (!url || title || fetchBlocked) return;

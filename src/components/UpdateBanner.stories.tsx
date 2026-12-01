@@ -1,18 +1,20 @@
 import { useEffect } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { UpdateBanner } from "./UpdateBanner";
-import type { UpdateAvailableDetail } from "../lib/updater";
+import type { ManualUpdateDetail, UpdateAvailableDetail } from "../lib/updater";
 
 // UpdateBanner は CustomEvent 駆動なので、ストーリー側でイベントを発火して表示させる
 function BannerWithUpdate({
   version,
   install,
+  security = false,
 }: {
   version: string;
   install: UpdateAvailableDetail["install"];
+  security?: boolean;
 }) {
   useEffect(() => {
-    const detail: UpdateAvailableDetail = { version, install };
+    const detail: UpdateAvailableDetail = { version, security, install };
     // マウント直後だとリスナー登録前に発火し得るため 1 tick 遅らせる
     const id = setTimeout(() => {
       window.dispatchEvent(
@@ -20,7 +22,35 @@ function BannerWithUpdate({
       );
     }, 0);
     return () => clearTimeout(id);
-  }, [version, install]);
+  }, [version, security, install]);
+  return <UpdateBanner />;
+}
+
+// 手動案内（自動更新のチェックが通らなかったとき）用
+function BannerWithManual({
+  version,
+  security,
+}: {
+  version: string;
+  security: boolean;
+}) {
+  useEffect(() => {
+    const detail: ManualUpdateDetail = {
+      version,
+      security,
+      error: {
+        key: "updater.errorNetwork",
+        raw: "error decoding response body",
+        offerManualDownload: true,
+      },
+    };
+    const id = setTimeout(() => {
+      window.dispatchEvent(
+        new CustomEvent("graphium-update-manual", { detail }),
+      );
+    }, 0);
+    return () => clearTimeout(id);
+  }, [version, security]);
   return <UpdateBanner />;
 }
 
@@ -82,4 +112,28 @@ export const ManualEnglish: Story = {
   render: () => (
     <BannerWithUpdate version="0.109.0" install={() => new Promise(() => {})} />
   ),
+};
+
+// マニュアルの図: セキュリティの修正を含む更新（scripts/manual-screenshots-storybook-extra.mjs）
+export const ManualEnglishSecurity: Story = {
+  name: "Manual (English, security fix)",
+  render: () => (
+    <BannerWithUpdate version="0.109.0" security install={() => new Promise(() => {})} />
+  ),
+};
+
+// セキュリティ修正を含む更新（自動更新できる）: 文言が変わり「修正の内容」リンクが付く。色は変えない
+export const SecurityUpdate: Story = {
+  render: () => (
+    <BannerWithUpdate
+      version="0.177.5"
+      security
+      install={() => new Promise(() => {})}
+    />
+  ),
+};
+
+// セキュリティ修正を含む更新（手動案内）
+export const SecurityUpdateManual: Story = {
+  render: () => <BannerWithManual version="0.177.5" security />,
 };

@@ -36,3 +36,15 @@ export function openBookmarkPeek(editor: any, url: string): boolean {
   cb(url);
   return true;
 }
+
+// この画面で貼り付けて入れたブロックの ID。素材の題をノートへ書き込むのはこれだけにする
+// （受け取ったノートを開いただけで、操作していないのに「変更あり」にしない）。
+const pastedBookmarkIds = new Set<string>();
+
+export function markPastedBookmark(blockId: string) {
+  pastedBookmarkIds.add(blockId);
+}
+
+export function isPastedBookmark(blockId: string): boolean {
+  return pastedBookmarkIds.has(blockId);
+}

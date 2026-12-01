@@ -63,6 +63,7 @@ import {
   type UpdaterErrorInfo,
 } from "../../lib/updater";
 import { openExternalUrl } from "../../lib/external-link";
+import { securityUpdatesManualUrl } from "../../lib/update-security";
 import { restartSidecar, getSidecarState, getRecentSidecarLog } from "../../lib/sidecar";
 import {
   getGraphiumRoot,
@@ -4986,7 +4987,7 @@ function UpdaterErrorNotice({ error }: { error: UpdaterErrorInfo }) {
 }
 
 function AboutTab() {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const [version, setVersion] = useState<string>("");
   const [checkState, setCheckState] = useState<
     | { status: "idle" }
@@ -5159,6 +5160,18 @@ function AboutTab() {
                     <AlertCircle size={14} className="text-amber-500" />
                     {t("settings.about.available", { version: checkState.version })}
                   </div>
+                  {checkState.security && (
+                    <>
+                      <p className="text-xs text-muted-foreground">{t("updater.securityNote")}</p>
+                      <button
+                        type="button"
+                        className="text-xs underline text-muted-foreground hover:text-foreground"
+                        onClick={() => void openExternalUrl(securityUpdatesManualUrl(locale))}
+                      >
+                        {t("updater.securityLearnMore")}
+                      </button>
+                    </>
+                  )}
                   <Button size="sm" onClick={handleInstall} disabled={installing}>
                     {installing ? (
                       <>
@@ -5181,6 +5194,18 @@ function AboutTab() {
                     <AlertCircle size={14} className="text-amber-500" />
                     {t("updater.manualAvailable", { version: checkState.version })}
                   </div>
+                  {checkState.security && (
+                    <>
+                      <p className="text-xs text-muted-foreground">{t("updater.securityNote")}</p>
+                      <button
+                        type="button"
+                        className="text-xs underline text-muted-foreground hover:text-foreground"
+                        onClick={() => void openExternalUrl(securityUpdatesManualUrl(locale))}
+                      >
+                        {t("updater.securityLearnMore")}
+                      </button>
+                    </>
+                  )}
                   <UpdaterErrorNotice error={checkState.error} />
                 </div>
               )}

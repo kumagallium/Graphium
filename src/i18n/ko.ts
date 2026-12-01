@@ -2637,6 +2637,10 @@ export const ko: Record<string, string> = {
   "updater.errorRawLabel": "오류 상세",
   "updater.manualDownload": "직접 내려받기",
   "updater.manualAvailable": "Graphium {version} 버전이 나왔지만 자동 업데이트를 실행하지 못했습니다",
+  "updater.availableSecurity": "Graphium {version} 버전을 쓸 수 있습니다. 보안 수정이 포함되어 있습니다",
+  "updater.manualAvailableSecurity": "Graphium {version} 버전이 나왔고 보안 수정이 포함되어 있지만 자동 업데이트를 실행하지 못했습니다",
+  "updater.securityLearnMore": "수정 내용",
+  "updater.securityNote": "현재 사용 중인 버전에 해당하는 보안 수정이 포함된 업데이트입니다.",
 
   // ── Backend-down banner (desktop: the sidecar exited unexpectedly) ──
   "backendDown.message": "AI 백엔드가 멈췄습니다. AI 기능을 쓰려면 다시 시작해 주세요.",

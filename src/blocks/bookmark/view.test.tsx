@@ -272,10 +272,29 @@ describe("YouTube の大きな表示", () => {
     expect(editor.updateBlock).not.toHaveBeenCalled();
   });
 
-  it("手元に素材の題があれば、取得せずに題へ書き込む", async () => {
+  it("開いただけのノートは、手元の題を映すだけで書き換えない", async () => {
+    materialName.value = "パンの発酵";
+    const editor = makeEditor("yt-large-open");
+    allowRemoteContentFor("yt-large-open");
+    render(<BookmarkCard block={bookmarkBlock({ url: YT, display: "large" })} editor={editor} />);
+    await act(settle);
+    expect(screen.getByText("パンの発酵")).toBeTruthy();
+    expect(editor.updateBlock).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("いま貼った動画は、手元の素材の題を取得せずに書き込む", async () => {
     materialName.value = "パンの発酵";
     const editor = makeEditor("yt-large-name");
-    const block = bookmarkBlock({ url: YT, display: "large" });
+    const block = { ...bookmarkBlock({ url: YT, display: "large" }), id: "bm-pasted" };
+    insertBookmarkBlockFromPaste(
+      {
+        getBlock: () => ({ id: "p1", content: [{ text: YT }], children: [] }),
+        insertBlocks: () => [{ id: "bm-pasted" }],
+        removeBlocks: () => {},
+      },
+      YT, "p1", undefined, "large",
+    );
     render(<BookmarkCard block={block} editor={editor} />);
     await act(settle);
     expect(editor.updateBlock).toHaveBeenCalledWith(block, { props: { title: "パンの発酵" } });
