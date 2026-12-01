@@ -209,6 +209,28 @@ In general, if a fake file gets mixed into an app's updates, the whole app can b
 
 How to update is described in [Desktop app](/desktop-app#updating).
 
+## Updates that include a security fix {#security-updates}
+
+Graphium is updated often, which makes it hard to tell which update to install promptly. So when the version you are using is missing a security fix, the update notice adds **It includes a security fix**.
+
+- **When it appears**: a newer version has a security fix, and the fix applies to your operating system.
+- **When it does not**: the fix is only for another operating system, or you are already on a version that has it.
+- **Whether to update is up to you**: only the wording of the notice changes. Graphium does not force the update or stop the app from working.
+- **Only version numbers are used**: the update information carries just the version number before which the fix is missing. The only thing the app displays from the update information is a version number whose format it has checked; it does not show any text or link taken from it, so fake update information cannot send you somewhere else.
+- **It does not reach you if automatic checks are off**: in that case, check manually from time to time.
+
+The versions that have included a security fix so far, newest first:
+
+| Version | Date | Applies to | What changed |
+|---|---|---|---|
+| v0.177.5 | 2026-12-01 | Windows | Updated the component that starts external tools (cross-spawn) to a version with a vulnerability fixed |
+| v0.138.0 | 2026-11-17 | All | The per-launch secret is sent only to the app's own local server |
+| v0.137.1 | 2026-11-15 | All | Fixes from a security review (local server, imports, desktop features) |
+| v0.136.0 | 2026-11-15 | All | Writes that reach the local server from other websites are refused |
+| v0.101.11 | 2026-10-28 | All | Updated the bundled runtime (Node.js) to a version with vulnerabilities fixed |
+
+This table lists fixes for vulnerabilities that can actually be reached in the app as distributed. Component updates that only concern features Graphium does not use are not listed. For a serious fix, the description may be kept short until the update has reached most users.
+
 ## Watching for vulnerabilities {#watching}
 
 Graphium runs on more than a thousand components (dependencies) and a bundled runtime. In general, when a vulnerability is found in a component, the apps that use it are affected too. Graphium has the following watches in place.

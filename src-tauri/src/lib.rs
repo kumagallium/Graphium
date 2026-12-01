@@ -6866,6 +6866,32 @@ server.listen(0, "127.0.0.1", () => {
         assert_eq!(updater.endpoints.len(), 2);
     }
 
+    /// latest.json に足した `security`（セキュリティ修正を含む版の一覧）を、更新の
+    /// プラグインが読み飛ばすことを固定する。知らない項目で解釈に失敗する作りに
+    /// 変わると、全利用者の自動更新が止まる。
+    #[test]
+    fn updater_manifest_with_security_field_still_parses() {
+        let manifest = serde_json::json!({
+            "version": "0.200.0",
+            "notes": "See the changelog for details.",
+            "pub_date": "2026-12-01T00:00:00Z",
+            "platforms": {
+                "darwin-aarch64": {
+                    "signature": "c2ln",
+                    "url": "https://example.com/Graphium_aarch64.app.tar.gz"
+                }
+            },
+            "security": [
+                { "fixedIn": "0.138.0" },
+                { "fixedIn": "0.177.5", "platforms": ["windows-x86_64"] }
+            ]
+        });
+        let release: tauri_plugin_updater::RemoteRelease =
+            serde_json::from_value(manifest).unwrap();
+        assert_eq!(release.version.to_string(), "0.200.0");
+        assert!(release.download_url("darwin-aarch64").is_ok());
+    }
+
     #[test]
     fn opened_copy_file_name_keeps_name_and_ext() {
         assert_eq!(opened_copy_file_name("報告書.docx", "m1", Some("docx")), "報告書.docx");

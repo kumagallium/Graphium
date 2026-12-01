@@ -247,6 +247,43 @@ for (const file of pages) {
   }
 }
 
+// ── 3.5 セキュリティの修正を含む版の一覧が、正本と揃っているか ────────
+// 更新の知らせに「セキュリティの修正を含みます」を出す判定は
+// src-tauri/updater-security.json が正本。知らせのリンク先は security の
+// #security-updates の表なので、正本にある版が表に無い（またはその逆）と、
+// 知らせを見て開いた人が該当の行を見つけられない。
+{
+  const SECURITY_JSON = path.join(ROOT, "src-tauri", "updater-security.json");
+  let listed = null;
+  try {
+    const entries = JSON.parse(fs.readFileSync(SECURITY_JSON, "utf8")).entries;
+    listed = new Set(entries.map((e) => `v${e.fixedIn}`));
+  } catch (e) {
+    errors.push(`src-tauri/updater-security.json を読めません: ${e.message}`);
+  }
+  if (listed) {
+    for (const file of [path.join(MANUAL, "security.md"), path.join(MANUAL, "ja", "security.md")]) {
+      const text = fs.readFileSync(file, "utf8");
+      const start = text.indexOf("{#security-updates}");
+      if (start < 0) {
+        errors.push(`${rel(file)}: {#security-updates} の節がありません`);
+        continue;
+      }
+      const next = text.indexOf("\n## ", start);
+      const section = text.slice(start, next < 0 ? undefined : next);
+      const inTable = new Set([...section.matchAll(/^\|\s*(v\d+\.\d+\.\d+)\s*\|/gm)].map((m) => m[1]));
+      for (const v of listed) {
+        if (!inTable.has(v)) errors.push(`${rel(file)}: updater-security.json の ${v} が #security-updates の表にありません`);
+      }
+      for (const v of inTable) {
+        // CHANGELOG との照合はしない。修正の PR は次の版の番号で行を足すので、
+        // その時点では CHANGELOG に無い（照合すると、急ぐ修正の PR が落ちる）
+        if (!listed.has(v)) errors.push(`${rel(file)}: #security-updates の表の ${v} が updater-security.json にありません`);
+      }
+    }
+  }
+}
+
 // ── 4. 未使用のスクリーンショット（警告のみ） ─────────────────────────
 const used = new Set();
 for (const file of pages) {

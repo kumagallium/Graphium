@@ -71,6 +71,10 @@ Graphium は、起動時と 24 時間ごとに更新を自動で確認します�
 
 バナーは、確認した時点のバージョンを表示し続けます。そのあとさらに新しいリリースが出たときは、バナーの **更新を確認** を押すと、表示が最新のバージョンに変わります。
 
+お使いのバージョンにセキュリティの修正が入っていないときは、バナーの文が **Graphium x.x.x が利用可能です。セキュリティの修正を含みます** に変わり、**修正の内容** というリンクが付きます。リンクを押すと、[セキュリティの修正を含む更新](/ja/security#security-updates)の一覧が開きます。更新するかどうかは、ふだんの更新と同じく、あなたが決めます。
+
+![セキュリティの修正を含む更新のバナー。Graphium 0.109.0 is available. It includes a security fix の文と What's fixed のリンクが、Check for updates・Restart to update の 2 つのボタンの左に並ぶ。](/screenshots/update-banner-security.png)
+
 ![更新バナー。Graphium 0.109.0 is available の文と、Check for updates・Restart to update の 2 つのボタン。](/screenshots/update-banner.png)
 
 手動で確認することもできます。設定 → **アプリ情報** を開き、**更新を確認** を押します。

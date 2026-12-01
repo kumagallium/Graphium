@@ -8,6 +8,17 @@
 import { isTauri } from "./platform";
 import { isAutoUpdateCheckEnabled } from "../features/settings/store";
 import pkg from "../../package.json";
+import {
+  compareVersions,
+  currentUpdaterTarget,
+  isSecurityUpdate,
+  isStrictVersion,
+  parseSecurityEntries,
+  type SecurityEntry,
+} from "./update-security";
+
+// 既存の import 元（./updater）を壊さないよう re-export する
+export { compareVersions };
 
 const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000; // 24 時間
 const INITIAL_DELAY_MS = 5000; // 起動後、初回チェックまでの待ち時間
@@ -62,12 +73,16 @@ export type UpdateProgress =
 /** 更新情報を UI に伝える CustomEvent の detail 型 */
 export type UpdateAvailableDetail = {
   version: string;
+  /** いまの版に未適用のセキュリティ修正を含む更新か */
+  security: boolean;
   install: (onProgress: (p: UpdateProgress) => void) => Promise<void>;
 };
 
 /** 自動更新は無理だが新版が出ていることを UI に伝える CustomEvent の detail 型 */
 export type ManualUpdateDetail = {
   version: string;
+  /** いまの版に未適用のセキュリティ修正を含む更新か */
+  security: boolean;
   error: UpdaterErrorInfo;
 };
 
@@ -100,9 +115,14 @@ export type CheckResult =
   | { status: "unsupported" }
   | { status: "up-to-date" }
   // install を含めることで、設定画面など呼び出し元がその場で更新を実行できる
-  | { status: "available"; version: string; install: UpdateAvailableDetail["install"] }
+  | {
+      status: "available";
+      version: string;
+      security: boolean;
+      install: UpdateAvailableDetail["install"];
+    }
   // 新版はあるが自動更新のチェックが通らなかった。手動ダウンロードに逃がす
-  | { status: "manual"; version: string; error: UpdaterErrorInfo }
+  | { status: "manual"; version: string; security: boolean; error: UpdaterErrorInfo }
   | { status: "error"; error: UpdaterErrorInfo };
 
 /** Tauri 環境では実バージョン、それ以外では package.json の version を返す */
@@ -191,25 +211,6 @@ export function toUpdaterErrorInfo(e: unknown): UpdaterErrorInfo {
 }
 
 /**
- * `x.y.z` を比較する。a が b より新しければ正、古ければ負、同じなら 0。
- * リリースは tagpr が振る 3 桁のみなのでプレリリース表記は考慮しない。
- * 解釈できない入力は 0（＝更新なし扱い）にして、誤った更新案内を出さない。
- */
-export function compareVersions(a: string, b: string): number {
-  const parse = (v: string) => {
-    const m = /^v?(\d+)\.(\d+)\.(\d+)/.exec(v.trim());
-    return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
-  };
-  const pa = parse(a);
-  const pb = parse(b);
-  if (!pa || !pb) return 0;
-  for (let i = 0; i < 3; i++) {
-    if (pa[i] !== pb[i]) return pa[i] - pb[i];
-  }
-  return 0;
-}
-
-/**
  * updater プラグインを通さずに latest.json を取り、公開中のバージョンだけを読む。
  *
  * プラグインの check() は最初のエンドポイントの本文が読めなかった時点で例外を
@@ -217,15 +218,26 @@ export function compareVersions(a: string, b: string): number {
  * いること」だけは伝えられるようにするためのフォールバック。
  * 署名検証は行わないので、ここで得た情報でインストールはしない（手動導線のみ）。
  */
-export async function checkLatestVersionDirect(): Promise<string | null> {
+export async function checkLatestVersionDirect(): Promise<{
+  version: string;
+  security: SecurityEntry[];
+} | null> {
   for (const endpoint of UPDATER_ENDPOINTS) {
     try {
       const res = await fetch(endpoint, { cache: "no-store" });
       if (!res.ok) continue;
       // JSON として読めない応答（プロキシの割り込みページなど）は次に回す
-      const json = (await res.json()) as { version?: unknown };
-      if (typeof json.version === "string" && json.version.trim()) {
-        return json.version.trim();
+      const json = (await res.json()) as { version?: unknown; security?: unknown };
+      // この版の文字列はそのまま画面（手動案内のバナー）に出る。署名されていない
+      // 入力なので、x.y.z の形だけ受け取る（文やアドレスを紛れ込ませない）
+      const version =
+        typeof json.version === "string" ? json.version.trim().replace(/^v/, "") : "";
+      if (isStrictVersion(version)) {
+        return {
+          version,
+          // 署名されていない入力なので検査を通した項目だけ持つ
+          security: parseSecurityEntries(json.security),
+        };
       }
     } catch (err) {
       console.debug(`[updater] Fallback check failed for ${endpoint}:`, err);
@@ -280,6 +292,24 @@ export function initUpdater(): void {
   refreshAutoUpdateSchedule();
 }
 
+/** 更新がセキュリティ修正を含むか判定する。失敗しても更新の知らせは出すので false に倒す */
+async function judgeSecurity(
+  rawSecurity: unknown,
+  offeredVersion: string,
+): Promise<boolean> {
+  try {
+    return isSecurityUpdate(
+      parseSecurityEntries(rawSecurity),
+      await getAppVersion(),
+      offeredVersion,
+      currentUpdaterTarget(),
+    );
+  } catch (e) {
+    console.debug("[updater] Security judgement failed:", e);
+    return false;
+  }
+}
+
 /**
  * 更新を確認する。
  * Tauri 環境でない場合は "unsupported"、更新があれば CustomEvent も発火する。
@@ -291,8 +321,13 @@ export async function checkForUpdates(): Promise<CheckResult> {
     const update = await check();
     if (update) {
       console.log(`[updater] Update available: ${update.version}`);
+      const security = await judgeSecurity(
+        (update.rawJson as { security?: unknown } | undefined)?.security,
+        update.version,
+      );
       const detail: UpdateAvailableDetail = {
         version: update.version,
+        security,
         install: async (onProgress) => {
           for (let attempt = 0; ; attempt++) {
             let downloaded = 0;
@@ -360,7 +395,12 @@ export async function checkForUpdates(): Promise<CheckResult> {
       window.dispatchEvent(
         new CustomEvent("graphium-update-available", { detail }),
       );
-      return { status: "available", version: update.version, install: detail.install };
+      return {
+        status: "available",
+        version: update.version,
+        security,
+        install: detail.install,
+      };
     }
     console.log("[updater] App is up to date");
     return { status: "up-to-date" };
@@ -374,12 +414,14 @@ export async function checkForUpdates(): Promise<CheckResult> {
     const latest = await checkLatestVersionDirect();
     if (latest) {
       const current = await getAppVersion();
-      if (compareVersions(latest, current) > 0) {
-        const detail: ManualUpdateDetail = { version: latest, error };
+      if (compareVersions(latest.version, current) > 0) {
+        // 直接取得の経路は検査済みの項目をそのまま判定に渡す
+        const security = await judgeSecurity(latest.security, latest.version);
+        const detail: ManualUpdateDetail = { version: latest.version, security, error };
         window.dispatchEvent(
           new CustomEvent("graphium-update-manual", { detail }),
         );
-        return { status: "manual", version: latest, error };
+        return { status: "manual", version: latest.version, security, error };
       }
       // 最新版に追いついているならチェック失敗を報告する必要はない
       console.debug("[updater] Fallback says app is up to date");

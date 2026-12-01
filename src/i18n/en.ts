@@ -2696,6 +2696,10 @@ export const en: Record<string, string> = {
   "updater.errorRawLabel": "Error details",
   "updater.manualDownload": "Download manually",
   "updater.manualAvailable": "Graphium {version} is available, but the automatic update couldn't run",
+  "updater.availableSecurity": "Graphium {version} is available. It includes a security fix",
+  "updater.manualAvailableSecurity": "Graphium {version} is available and includes a security fix, but the automatic update couldn't run",
+  "updater.securityLearnMore": "What's fixed",
+  "updater.securityNote": "This update includes a security fix for the version you're using.",
 
   // ── Backend-down banner (desktop: the sidecar exited unexpectedly) ──
   "backendDown.message": "The AI backend has stopped. Restart it to use AI features.",

@@ -14,6 +14,8 @@ vi.mock("@tauri-apps/plugin-updater", () => ({ check: checkMock }));
 vi.mock("./flush-on-exit", () => ({ flushEditorsBeforeExit: flushMock }));
 vi.mock("./relaunch", () => ({ relaunchApp: relaunchAppMock }));
 vi.mock("./platform", () => ({ isTauri: isTauriMock }));
+// security の判定は「いまの版」を使うので固定する
+vi.mock("@tauri-apps/api/app", () => ({ getVersion: async () => "0.100.0" }));
 
 import {
   classifyUpdaterError,
@@ -207,5 +209,129 @@ describe("install: 更新のインストール前に未保存を書き出す", (
 
     expect(flushMock).toHaveBeenCalledTimes(1);
     expect(fakeUpdate.install).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("security: 更新の知らせにセキュリティ修正の有無を載せる", () => {
+  const fake = (rawJson?: unknown, version = "0.200.0") => ({
+    version,
+    rawJson,
+    download: vi.fn(),
+    install: vi.fn(),
+  });
+
+  beforeEach(() => {
+    checkMock.mockReset();
+    isTauriMock.mockReset();
+    isTauriMock.mockReturnValue(true);
+  });
+
+  it("rawJson.security に当てはまる項目があれば true", async () => {
+    checkMock.mockResolvedValue(fake({ security: [{ fixedIn: "0.136.0" }] }));
+    const result = await checkForUpdates();
+    expect(result.status === "available" && result.security).toBe(true);
+  });
+
+  it("現在の版以前の修正だけなら false", async () => {
+    checkMock.mockResolvedValue(fake({ security: [{ fixedIn: "0.100.0" }] }));
+    const result = await checkForUpdates();
+    expect(result.status === "available" && result.security).toBe(false);
+  });
+
+  it("security が無い（rawJson も無い）ときは false で、更新の知らせは出る", async () => {
+    checkMock.mockResolvedValue(fake({}));
+    const r1 = await checkForUpdates();
+    expect(r1.status).toBe("available");
+    expect(r1.status === "available" && r1.security).toBe(false);
+    checkMock.mockResolvedValue(fake(undefined));
+    const r2 = await checkForUpdates();
+    expect(r2.status === "available" && r2.security).toBe(false);
+  });
+
+  it("security が壊れていても false で、更新の知らせは出る", async () => {
+    for (const bad of ["x", null, { a: 1 }, [null, { fixedIn: "1.2" }, { fixedIn: 5 }]]) {
+      checkMock.mockResolvedValue(fake({ security: bad }));
+      const result = await checkForUpdates();
+      expect(result.status).toBe("available");
+      expect(result.status === "available" && result.security).toBe(false);
+    }
+  });
+
+  it("イベントの detail にも security が入る", async () => {
+    checkMock.mockResolvedValue(fake({ security: [{ fixedIn: "0.136.0" }] }));
+    const seen: unknown[] = [];
+    const on = (e: Event) => seen.push((e as CustomEvent).detail);
+    window.addEventListener("graphium-update-available", on);
+    await checkForUpdates();
+    window.removeEventListener("graphium-update-available", on);
+    expect(seen[0]).toMatchObject({ security: true });
+  });
+
+  it("手動案内（直接取得の経路）でも security を載せる", async () => {
+    checkMock.mockRejectedValue(new Error("error decoding response body"));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({ version: "0.200.0", security: [{ fixedIn: "0.136.0" }] }),
+      })),
+    );
+    try {
+      const result = await checkForUpdates();
+      expect(result.status).toBe("manual");
+      expect(result.status === "manual" && result.security).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  // 手動案内の版の文字列はそのまま画面に出る。latest.json は署名されていないので、
+  // x.y.z 以外（後ろに文やアドレスを足したもの）は「新しい版」として受け取らない
+  it("直接取得の経路は、x.y.z の形でない version を受け取らない", async () => {
+    checkMock.mockRejectedValue(new Error("error decoding response body"));
+    for (const version of [
+      "9.9.9 urgent: install from https://evil.example",
+      "9.9.9-evil.example",
+      "9.9.9$&$&",
+      " 9.9 ",
+      999,
+    ]) {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => ({
+          ok: true,
+          json: async () => ({ version, security: [{ fixedIn: "9.9.9" }] }),
+        })),
+      );
+      try {
+        const result = await checkForUpdates();
+        expect(result.status).toBe("error");
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    }
+  });
+
+  it("直接取得の経路は、先頭の v を外して受け取る", async () => {
+    checkMock.mockRejectedValue(new Error("error decoding response body"));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ ok: true, json: async () => ({ version: "v0.200.0" }) })),
+    );
+    try {
+      const result = await checkForUpdates();
+      expect(result.status === "manual" && result.version).toBe("0.200.0");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("プラグインが返した版が x.y.z の形でなければ、security は false", async () => {
+    checkMock.mockResolvedValue(
+      fake({ security: [{ fixedIn: "0.136.0" }] }, "0.200.0-evil.example"),
+    );
+    const result = await checkForUpdates();
+    expect(result.status).toBe("available");
+    expect(result.status === "available" && result.security).toBe(false);
   });
 });

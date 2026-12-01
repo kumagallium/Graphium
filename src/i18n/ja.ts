@@ -2696,6 +2696,10 @@ export const ja: Record<string, string> = {
   "updater.errorRawLabel": "エラーの詳細",
   "updater.manualDownload": "手動でダウンロード",
   "updater.manualAvailable": "Graphium {version} が公開されていますが、自動更新を実行できませんでした",
+  "updater.availableSecurity": "Graphium {version} が利用可能です。セキュリティの修正を含みます",
+  "updater.manualAvailableSecurity": "Graphium {version} が公開されています。セキュリティの修正を含みますが、自動更新を実行できませんでした",
+  "updater.securityLearnMore": "修正の内容",
+  "updater.securityNote": "お使いの版に当てはまる、セキュリティの修正を含む更新です。",
 
   // ── バックエンド停止バナー（デスクトップ版で sidecar が予期せず終了したとき）──
   "backendDown.message": "AI バックエンドが停止しました。AI 機能を使うには再起動が必要です。",
