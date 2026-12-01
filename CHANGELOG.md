@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.177.0](https://github.com/kumagallium/Graphium/compare/v0.176.2...v0.177.0) - 2026-12-01
+
+- [docs] Manual: badge for memo attachments (v0.176.1) and retake the memo figures by @kumagallium in https://github.com/kumagallium/Graphium/pull/1961
+- [feat] Show YouTube videos as cards with their title, channel and thumbnail by @kumagallium in https://github.com/kumagallium/Graphium/pull/1960
+- [fix] OneDrive auth test: wait for the new PKCE pair in real time by @kumagallium in https://github.com/kumagallium/Graphium/pull/1964
+- [feat] Play YouTube videos in place when the play button is pressed by @kumagallium in https://github.com/kumagallium/Graphium/pull/1963
+- [feat] Show reactions in the graphs, and add them from the expanded nearby graph by @kumagallium in https://github.com/kumagallium/Graphium/pull/1965
+
 ## [v0.176.2](https://github.com/kumagallium/Graphium/compare/v0.176.1...v0.176.2) - 2026-11-30
 
 - fix: show knowledge made from URL and Word materials in the asset graph by @kumagallium in https://github.com/kumagallium/Graphium/pull/1957
