@@ -333,7 +333,7 @@ Keeping the cited material untouched is what keeps citations honest: a note that
 
 The highlight follows the PDF's text layer, which pdf.js lays out with a substitute font and stretches to the width of each run. Where the substitute's letter shapes differ from the PDF's own font, a highlight can sit a fraction of a character off; the count, the jumps and the text you select are exact.
 
-### Finding text in a web page, document or conversation {#finding-text-in-a-material}
+### Finding text in a web page, document or conversation <Badge type="tip" text="Added in v0.177.3 (2026-12-01)" /> {#finding-text-in-a-material}
 
 The same `⌘F` (`Ctrl+F`) works in the other materials you read in Graphium: the reader view of a URL, the previews of Word, Excel and PowerPoint files, data files, and AI conversations. Put the pointer over the text and press it, or click the magnifier in the reader view's toolbar. The bar, the highlights and the keys are the ones in [Find in PDF](#finding-text-in-a-pdf).
 
