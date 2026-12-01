@@ -3873,9 +3873,17 @@ The same `src/` tree is built four different ways.
   sample is filled with silence, after that both are written in lockstep
   up to the shorter one, and whichever side is missing (a denied
   microphone, say) stays silent — and streams `media/<fileId>.wav` as
-  16-bit stereo PCM through `hound` as it arrives (flushed every five
-  seconds so the header stays valid); a one-hour meeting costs about
-  230 MB and nothing accumulates in memory. The `<fileId>.meta.json`
+  16-bit stereo PCM as it arrives (the header is brought up to date every
+  five seconds so the file stays readable); a one-hour meeting costs about
+  230 MB and nothing accumulates in memory while the disk accepts writes.
+  The writer (`src-tauri/src/resilient_wav.rs`) never ends a recording
+  because a write failed: unwritten sound is queued (up to 128 MB, about 33
+  minutes) and retried every second at an explicit file offset, and what
+  does not fit in the queue becomes silence of the same length, so
+  transcript times keep matching the audio. After a stop it keeps retrying
+  in the background for up to 30 minutes. The level event carries the
+  storage state (free space below 2 GB, writes failing) and the stop result
+  carries the unsaved and lost lengths. The `<fileId>.meta.json`
   sidecar that `save_media_file` also writes is written only when the file
   is finalized — the media list is built from those sidecars, so a
   recording in progress never shows up half-written, and a recording in
@@ -3957,7 +3965,12 @@ The same `src/` tree is built four different ways.
   one window of up to 180 seconds instead of letting the backlog grow, so
   nothing is skipped; after the recording stops the remainder is processed
   and the job ends with exactly one of `meeting-transcribe-done` or
-  `meeting-transcribe-error`. Two gates keep whisper from inventing
+  `meeting-transcribe-error`. A failed save does not end the job: the
+  segments stay in memory and the save is retried (for up to 30 minutes at
+  the end). Transcribing a recording that already has a transcript writes
+  nothing until it finishes, and segments from parts without saved audio
+  (past its end, or in `silentRangesMs` of the recording's `meta.json`) are
+  carried over. Two gates keep whisper from inventing
   text over silence (a known failure mode that produced "thanks for
   watching" over a silent channel and "Shredded red bean" over a quiet
   microphone in testing): a window is sent to the model only if its
@@ -4957,7 +4970,11 @@ stays a price range), an inline formula is at most 200 characters, and a
 `\[` `\]` `\(` `\)` inside a `<sup>` / `<sub>` tag never opens or closes a
 formula — it is set aside before formulas are looked for, as the app's
 `guardScriptTagEscapes` does, so a formula cannot reach across a tag boundary
-either. The
+either. Lines starting with `>` become a `quote` block: consecutive lines are
+joined, a bare `>` or a list item inside the quote starts a new block, and
+nested markers are flattened. `>100`, `>=5` and `>.5` (no space) stay text, as
+an inequality. `get_note` does not write the `>` back, so a quote block reads
+as plain text there. The
 Claude Code skill's `save.mjs` (`scripts/claude-code-skill/save-to-graphium/`)
 carries a copy of the same converter so that it runs on Node's standard
 library alone; `markdown-to-blocks.test.ts` runs `save.mjs` and checks that
@@ -6147,7 +6164,7 @@ uses the app icon; the manual selects light or dark logos for its theme.
 | Outbound LLM HTTP | `undici` (MIT, the HTTP client inside Node) as a direct dependency only for its `Agent`: `services/llm-fetch.ts` hands the AI SDK providers a `fetch` that waits up to 30 minutes for response headers and between body chunks. Node's default gives up on headers after 300 s, and non-streaming generation on a slow or local model can take longer. The same `fetch` writes one line per call to the sidecar log — `[llm-http] <status> headers after <seconds>s host=<host>`, `still waiting` every 5 minutes, and `failed` / `aborted` with the elapsed time — carrying the host only (no path, query or key), so a long silent run can be told apart afterwards as a stalled call, a slow one, or a retry. For a streaming response (chat) the time is until the first byte only; a stream that stops mid-way is not recorded. Other outbound requests keep Node's defaults |
 | Timestamp proofs (seal) | `pkijs` 3.4.0 and `asn1js` 3.0.10 (both BSD-3-Clause, exact versions pinned) build and verify RFC 3161 requests and replies. OpenTimestamps is implemented in `features/version-seal/opentimestamps.ts` (binary proof format, calendar submit / upgrade, Bitcoin header check); the official `opentimestamps` JS library is LGPL-3.0 and is not used |
 | Native shell | Tauri v2 (Rust) for desktop |
-| Meeting audio capture (desktop) | `pinray` (MIT; ScreenCaptureKit on macOS, WASAPI loopback on Windows) for the system mix, `cpal` (Apache-2.0) for the microphone, `hound` for streaming 16 kHz / 16-bit WAV. `rubato` (MIT) resamples non-integer rates such as 44.1 kHz; downmix and the integer-ratio FIR low-pass / decimation are a few dozen lines of Rust in `meeting_audio.rs` |
+| Meeting audio capture (desktop) | `pinray` (MIT; ScreenCaptureKit on macOS, WASAPI loopback on Windows) for the system mix, `cpal` (Apache-2.0) for the microphone, `hound` for reading 16 kHz / 16-bit WAV (writing is `resilient_wav.rs`). `rubato` (MIT) resamples non-integer rates such as 44.1 kHz; downmix and the integer-ratio FIR low-pass / decimation are a few dozen lines of Rust in `meeting_audio.rs` |
 | Meeting transcription (desktop) | `whisper-rs` (Unlicense; builds whisper.cpp with cmake at compile time — about 40 s on an M-series Mac — Metal feature on macOS, plain CPU on Windows). Models are downloaded at first use with `reqwest` (already in the tree for the updater) and verified with `sha2`; nothing is bundled |
 | On-device embeddings (desktop) | `fastembed` (Apache-2.0; ONNX Runtime through `ort`, whose prebuilt library is downloaded by the build script, plus HuggingFace `tokenizers` with its `onig` C regex — built with the same C toolchain whisper.cpp already needs). `src-tauri/src/embedding_models.rs` loads a model lazily, keeps it in memory while it is being used and unloads it after 10 minutes without a call (the next call reloads it in a second or two, nothing is skipped); inputs are cut at 512 tokens, outputs are L2-normalised. The models are not shipped: `bge-m3` (587 MB, 1024 dims, CLS pooling, the default) or `multilingual-e5-small` (135 MB, 384 dims, mean pooling with the `query:` / `passage:` prefixes) — the Xenova q8 ONNX exports — are downloaded once from Hugging Face into `appdata/models/embedding/<name>/` through the same `.part` + SHA-256 downloader as the whisper models (`src-tauri/src/model_download.rs`). The vectors carry the model version `local:<name>-q8` so the embedding store keeps them apart from API-made vectors. Inputs go to the model 8 at a time: ONNX Runtime keeps the peak working memory of one run in its arena until the model is unloaded, and the peak grows with the batch (bge-m3 at 512 tokens: 1.4 GB for 8, 3.2 GB for 32, same speed). `fastembed` is pinned to 5.13.0 (`ort` 2.0.0-rc.11 = ONNX Runtime 1.23.2): from ONNX Runtime 1.24 on, Apple Silicon builds stop releasing intermediate tensors inside a run, and one call with 32 sections took the desktop process past 39 GB (microsoft/onnxruntime#29538); the measurement to repeat before bumping it is in the Crucible repository under `experiments/2026-11-05-embedding-memory-regression/` |
 | On-device OCR (desktop) | PP-OCRv6 small (Apache-2.0; text detection + recognition) run on ONNX Runtime from Rust through `ort` (pinned to `=2.0.0-rc.11`, the same ONNX Runtime 1.23.2 as `fastembed`), with `ndarray` for tensors and `anyhow` for errors; no new binary. `src-tauri/src/ocr_engine.rs` does the pre / post-processing and `src-tauri/src/ocr_models.rs` manages the models: one detector + recogniser pair is loaded lazily and unloaded after the same idle time as the embedding models. Images are shrunk to a long side of 1600 px before detection, and decoding has dimension and memory limits. The models are not shipped: `det.onnx` and `rec.onnx` (about 31 MB in total) are downloaded in the background at the first OCR from Hugging Face at commit-pinned URLs, verified with SHA-256 and stored in `appdata/models/ocr/pp-ocrv6-small/` through the same `.part` downloader as the other models (`src-tauri/src/model_download.rs`); the character dictionary is embedded in the binary. On macOS only, the same `ocr_recognize` also asks Apple's Vision framework (`VNRecognizeTextRequest`, accurate level, `ja-JP` / `en-US`) for a second reading through `objc2-vision` (0.3.2, the same `objc2` 0.6 / `objc2-foundation` 0.3 family wry already uses; macOS-only dependency; `src-tauri/src/ocr_vision.rs`), returned as `altText` / `altEngine`. Tauri commands: `ocr_model_status` / `ocr_model_download` / `ocr_model_cancel` / `ocr_model_delete` / `ocr_recognize` (raw image bytes in). Until the models are present, on failure, for unsupported image formats and in the browser build, `src/lib/ocr.ts` reads with the bundled Tesseract.js instead |

@@ -1,5 +1,25 @@
 # Changelog
 
+## [v0.177.4](https://github.com/kumagallium/Graphium/compare/v0.177.3...v0.177.4) - 2026-12-01
+
+- [fix] Keep recording and transcribing when the disk can't be written by @kumagallium in https://github.com/kumagallium/Graphium/pull/1976
+
+## [v0.177.3](https://github.com/kumagallium/Graphium/compare/v0.177.2...v0.177.3) - 2026-12-01
+
+- [docs] Manual: badge for the recording display in the sidebar (v0.177.2) by @kumagallium in https://github.com/kumagallium/Graphium/pull/1973
+- [feat] Find text in the reader view, office previews, conversations and data files by @kumagallium in https://github.com/kumagallium/Graphium/pull/1974
+
+## [v0.177.2](https://github.com/kumagallium/Graphium/compare/v0.177.1...v0.177.2) - 2026-12-01
+
+- [fix] Link citations in claims so they show as numbers by @kumagallium in https://github.com/kumagallium/Graphium/pull/1970
+- [feat] Show the running recording in the sidebar instead of a floating bar by @kumagallium in https://github.com/kumagallium/Graphium/pull/1971
+
+## [v0.177.1](https://github.com/kumagallium/Graphium/compare/v0.177.0...v0.177.1) - 2026-12-01
+
+- fix(mcp): turn Markdown quotes into quote blocks in create_note by @kumagallium in https://github.com/kumagallium/Graphium/pull/1967
+- [fix] Show the first line of a memo as its name in the graphs by @kumagallium in https://github.com/kumagallium/Graphium/pull/1969
+- [docs] Manual: badge for reactions in the graphs (v0.177.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/1966
+
 ## [v0.177.0](https://github.com/kumagallium/Graphium/compare/v0.176.2...v0.177.0) - 2026-12-01
 
 - [docs] Manual: badge for memo attachments (v0.176.1) and retake the memo figures by @kumagallium in https://github.com/kumagallium/Graphium/pull/1961

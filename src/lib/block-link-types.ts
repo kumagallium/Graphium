@@ -84,4 +84,10 @@ export type BlockLink = {
    * PDF の資料なら、押すとこの一節の位置へ開く
    */
   targetQuote?: string;
+  /**
+   * 読み込み時の修復（repair-raw-citations.ts）で @リンクに直した引用のとき、直す前に本文に
+   * あった文字と直した後の文字。出典照合の指紋（claimHashBody）は、before に戻して計算する（直しただけの
+   * ページが「照合後に本文が変わった」と出ないように）
+   */
+  repaired?: { before: string; after: string };
 };

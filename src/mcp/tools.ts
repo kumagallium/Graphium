@@ -676,7 +676,7 @@ export function registerTools(server: McpServer, ctx: ToolContext = {}): void {
       title: "ノートを作成",
       description:
         "Graphium に新しいノートを作る。既存ノートは変更しない。" +
-        "本文は Markdown（見出し・箇条書き・コード・表・強調に対応）。" +
+        "本文は Markdown（見出し・箇条書き・引用・コード・表・強調に対応）。" +
         "数式（文中は $…$、独立した式は行に単独の $$ … $$）と上付き・下付き（<sup> / <sub>）も、" +
         "get_note が返すのと同じ表記で書けば数式・書式として保存される。" +
         "誰がどの経路で書いたかは来歴として記録される。作成後、Graphium を再読み込みすると一覧に出る。" +

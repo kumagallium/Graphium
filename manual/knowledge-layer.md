@@ -99,7 +99,7 @@ The two are separate, so you can press one, the other, or both. Press a button a
 
 You can also press them in the heading of an open knowledge page, to the right of the title. Memos work the same way: see [Reactions on memos](/mobile#memo-reactions).
 
-Reactions also show up in the graphs. A page with **Makes sense** gets a green glow, and one with **Spark** gets an orange glow. A page with both gets the orange glow with a green ring around it. Turn on **Reactions only** (in the **Display** menu of the whole graph, or the face icon in the nearby graph's legend bar) to dim everything that has no reaction. In the nearby graph, expand it (**Expand**) and tap a knowledge page, a memo or a note: a small card appears next to it, where you can press the reactions and then **Open** it.
+<Badge type="tip" text="Added in v0.177.0 (2026-12-01)" /> Reactions also show up in the graphs. A page with **Makes sense** gets a green glow, and one with **Spark** gets an orange glow. A page with both gets the orange glow with a green ring around it. Turn on **Reactions only** (in the **Display** menu of the whole graph, or the face icon in the nearby graph's legend bar) to dim everything that has no reaction. In the nearby graph, expand it (**Expand**) and tap a knowledge page, a memo or a note: a small card appears next to it, where you can press the reactions and then **Open** it.
 
 Reactions are yours alone. They are not written into the note or the knowledge page, and they stay when the AI regenerates a page. Graphium also keeps when and where (the list or the open page) you pressed each one. No AI is involved, and reactions do not affect search ranking at the moment.
 
@@ -115,7 +115,7 @@ A knowledge page opens like any other note, and you can edit it like one. What m
 
 The body ends with a **References** section linking back to sources.
 
-Each sentence's source is shown as a number such as **[1]**. The numbers follow the order of **References**, and each References line starts with the same number. Hover over a number to see the source's title; click it to open the source. The page still stores each citation as an `@` link with the title, so exports and copies show titles. A citation to a source that is not in References stays an `@` link with the title. When the passage the AI copied for a citation isn't in the source, the number has a `*` (such as **[1\*]**), and one note under References explains it.
+Each sentence's source is shown as a number such as **[1]**. The numbers follow the order of **References**, and each References line starts with the same number. Hover over a number to see the source's title; click it to open the source. The page still stores each citation as an `@` link with the title, so exports and copies show titles. A citation to a source that is not in References stays an `@` link with the title. Claims made with an earlier version can hold citations as plain text; when the text matches a title in References, it shows as a number the next time you open the page. If the AI reworded the title, it stays as text. When the passage the AI copied for a citation isn't in the source, the number has a `*` (such as **[1\*]**), and one note under References explains it.
 
 ### Which sources a sentence rests on {#sources-behind-sentences}
 

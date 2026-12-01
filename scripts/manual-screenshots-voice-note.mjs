@@ -12,7 +12,7 @@
  * 出力先: manual/public/screenshots/voice-note-block.png
  *         manual/public/screenshots/voice-note-settings.png（設定 > AI > 音声ノート）
  *         manual/public/screenshots/voice-note-ready.png（録音前のブロック）
- *         manual/public/screenshots/voice-note-recording.png（録音中のブロック + 画面下の録音バー）
+ *         manual/public/screenshots/voice-note-recording.png（録音中のブロック + 左ナビの録音の表示）
  *         manual/public/screenshots/voice-note-write-out.png（Write out の 2 段メニュー）
  *         manual/public/screenshots/voice-note-hide-names.png（名前を伏せた清書と、伏せていないかもしれない名前）
  *
@@ -105,19 +105,19 @@ if (want("voice-note-recording")) {
   await hideNoise();
   const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   const cardPng = await page.screenshot({ clip: clipOf(await c.boundingBox()) });
-  await page.goto(STORY("molecules-meetingrecorderbar--talking", "&args=elapsedMs:30000"));
-  const bar = page.locator("div.fixed.bottom-4").first();
+  await page.goto(STORY("molecules-meetingrecordersidebar--recording", "&args=elapsedMs:30000"));
+  const bar = page.locator("aside > div").first();
   await bar.waitFor({ state: "visible" });
   await page.waitForTimeout(1000);
   const bb = await bar.boundingBox();
-  // 影が切れないよう、バーの周りは広めに取る
-  const barPng = await page.screenshot({ clip: { x: bb.x - 32, y: bb.y - 24, width: bb.width + 64, height: bb.height + 48 } });
+  // 左ナビのヘッダー（ロゴの行に録音の表示が出ている）
+  const barPng = await page.screenshot({ clip: { x: bb.x, y: bb.y, width: bb.width, height: bb.height } });
   // 2 枚を縦に並べて 1 枚にする
   const comp = await ctx.newPage();
   await comp.setContent(
     `<body style="margin:0;background:${bg};display:inline-block;font-size:0">
       <img src="data:image/png;base64,${cardPng.toString("base64")}" style="display:block">
-      <img src="data:image/png;base64,${barPng.toString("base64")}" style="display:block;margin:0 auto">
+      <img src="data:image/png;base64,${barPng.toString("base64")}" style="display:block;margin:0 16px 16px;border:1px solid #d9e2db;border-radius:8px">
     </body>`,
   );
   await comp.waitForFunction(() => [...document.images].every((i) => i.complete && i.naturalWidth));

@@ -32,12 +32,41 @@ export async function computeClaimHash(title: string, body: string): Promise<str
 export function claimHashBody(doc: GraphiumDocument): string {
   const page = doc.pages[0];
   if (!page) return "";
+  const restore = repairedByBlock(page.knowledgeLinks);
   const lines: string[] = [];
   for (const block of page.blocks || []) {
-    const text = v1BlockText(block);
+    const text = v1BlockText(restore.size > 0 ? restoreRepaired(block, restore) : block);
     if (text) lines.push(text);
   }
   return lines.join("\n");
+}
+
+/** 読み込み時の修復で @リンクにした引用の、直す前の文字（ブロック id → 出てくる順） */
+function repairedByBlock(links: GraphiumDocument["pages"][number]["knowledgeLinks"] | undefined): Map<string, RepairedText[]> {
+  const map = new Map<string, RepairedText[]>();
+  for (const l of links ?? []) {
+    if (!l?.repaired) continue;
+    const list = map.get(l.sourceBlockId) ?? [];
+    list.push(l.repaired);
+    map.set(l.sourceBlockId, list);
+  }
+  return map;
+}
+
+type RepairedText = { before: string; after: string };
+
+/** 修復した引用を直す前の文字に戻したブロックを返す（元のブロックは変えない） */
+function restoreRepaired(block: any, restore: Map<string, RepairedText[]>): any {
+  const queue = [...(restore.get(block.id) ?? [])];
+  let content = block.content;
+  if (queue.length > 0 && Array.isArray(content)) {
+    content = content.map((c: any) => {
+      if (c?.styles?.textColor !== "blue" || queue.length === 0 || c.text !== queue[0].after) return c;
+      return { ...c, text: queue.shift()!.before };
+    });
+  }
+  const children = block.children?.length ? block.children.map((c: any) => restoreRepaired(c, restore)) : block.children;
+  return { ...block, content, children };
 }
 
 function v1BlockText(block: any): string {

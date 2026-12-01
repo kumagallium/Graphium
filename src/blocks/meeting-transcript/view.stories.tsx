@@ -36,7 +36,17 @@ const common: MeetingTranscriptCardProps = {
 
 export const Recording: Story = {
   name: "録音中",
-  args: { ...common, status: "recording", segments: lines.slice(0, 4), durationMs: 754_000 },
+  args: { ...common, status: "recording", segments: lines.slice(0, 4), durationMs: 754_000, onTakeMemo: () => {}, onStopRecording: () => {} },
+};
+
+export const RecordingStorageFailing: Story = {
+  name: "録音中: 書き込めていない",
+  args: { ...common, status: "recording", storage: "failing", segments: lines.slice(0, 4), durationMs: 754_000, onTakeMemo: () => {}, onStopRecording: () => {} },
+};
+
+export const StoppedPartway: Story = {
+  name: "途中で止まった（読めた分で清書・要約ができる）",
+  args: { ...common, status: "failed", shortAudioMs: 1_996_942, summaryEnabled: true, onSummarize: () => {}, onCleanup: () => {}, onWriteOut: () => {} },
 };
 
 export const Done: Story = {
@@ -286,6 +296,7 @@ export const ManualEnglishRecording: Story = {
     startedAt: "2026-10-20T10:00:00+09:00",
     durationMs: 30_000,
     onTakeMemo: () => {},
+    onStopRecording: () => {},
   },
 };
 

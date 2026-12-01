@@ -65,7 +65,7 @@ import {
 } from "../../features/meeting-recorder/transcript-format";
 import { MeetingTranscriptCard } from "./card";
 import { buildTranscriptParagraphs } from "./expand";
-import { approxDurationMs, deriveBlockStatus, mergeSegments } from "./status";
+import { approxDurationMs, deriveBlockStatus, mergeSegments, shortAudioMs, wavDurationMs } from "./status";
 import { rememberTranscript } from "./transcript-cache";
 import { remaskCleanup, remaskSummary, writeOutState } from "./mask";
 import { startRun, useRun, type RunKind } from "./runs";
@@ -110,6 +110,9 @@ function loadAudioUrl(fileId: string): Promise<string | null> {
   }
   return entry.promise;
 }
+
+/** 録音を止めてから、裏の保存が終わるまで見ておく時間 */
+const AUDIO_SETTLE_MS = 35 * 60_000;
 
 const NO_SEGMENTS: TranscriptSegment[] = [];
 
@@ -231,6 +234,32 @@ export function MeetingTranscriptView({ block, editor }: { block: any; editor: a
       cancelled = true;
     };
   }, [tauri, fileId, busy]);
+
+  // 保存されている音声の長さ（録音より短ければ、どこまで聞けるかを出す）
+  const [audioMs, setAudioMs] = useState<number | null>(null);
+  useEffect(() => {
+    setAudioMs(null);
+    if (!tauri || !fileId || !recordingId || busy) return;
+    let cancelled = false;
+    const read = () =>
+      api.mediaFileSize(fileId).then(
+        (bytes) => {
+          if (!cancelled && typeof bytes === "number") setAudioMs(wavDurationMs(bytes));
+        },
+        () => {},
+      );
+    void read();
+    // 止めた直後は、書けなかった分の保存が裏で続いていることがある（最長 30 分）。その間は読み直す
+    const settledAt = Date.parse(startedAt) + durationMs + AUDIO_SETTLE_MS;
+    const timer = setInterval(() => {
+      if (Date.now() < settledAt) void read();
+      else clearInterval(timer);
+    }, 10_000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [tauri, fileId, recordingId, busy, startedAt, durationMs]);
 
   // いま見ている録音（await のあいだにブロックが別の録音に替わったら、古い結果を入れない）
   const fileIdRef = useRef(fileId);
@@ -709,6 +738,9 @@ export function MeetingTranscriptView({ block, editor }: { block: any; editor: a
         // 録音情報の書き込みはストア経由（pendingBlockWrites）。上の effect が props に適用する
         void store.startFromBlock(block.id, store.currentNoteTitleForHint()).catch((e) => console.warn("録音の開始に失敗:", e));
       }}
+      storage={rec.storage}
+      shortAudioMs={shortAudioMs(audioMs, durationMs)}
+      onStopRecording={rec.phase === "recording" ? () => void store.stop() : undefined}
       canPlay={tauri && !!fileId && (status === "done" || status === "failed")}
       loadAudio={() => loadAudioUrl(fileId)}
       onToggleCollapsed={() => update({ collapsed: !collapsed })}

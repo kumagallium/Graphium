@@ -5,6 +5,7 @@ import { isTopicType, lowestEpistemicStatus, type ClaimLevel, type ClaimRole, ty
 import type { ClaimSnapshot } from "../../server/services/wiki-types";
 import { embeddingStore } from "../../lib/embedding-store";
 import { extractWikiSections, flattenColumns } from "./section-extract";
+import { collectReferenceTargets } from "./repair-raw-citations";
 import type { IngesterOutput } from "../../server/services/wiki-ingester";
 import { mergeFrame } from "./merge-frame";
 import { truncateConversationForAnswerRewrite, answerRewritePreservesCitations } from "../../server/services/wiki-topic-writer";
@@ -345,6 +346,15 @@ export function frameFieldsFromIngest(
   };
 }
 
+/** 知見の本文の引用の解決先にする資料。主の資料は References と同じ題で出す */
+function citationSources(sourceNoteId: string, sourceNoteTitle: string | undefined, extra: CitableSource[]): CitableSource[] {
+  const title = sourceNoteTitle ?? sourceNoteId;
+  return [
+    { id: sourceNoteId, title, aliases: extra.filter((s) => s.id === sourceNoteId).flatMap((s) => [s.title, ...(s.aliases ?? [])]) },
+    ...extra.filter((s) => s.id !== sourceNoteId),
+  ];
+}
+
 /**
  * Ingester 出力から GraphiumDocument を構築する
  */
@@ -362,6 +372,8 @@ export function buildWikiDocument(
   selfId?: string,
   /** Asterism 連携の設定。省略時は保存済みの設定を使う */
   asterismSettings: AsterismSettings = loadSettings().asterism,
+  /** sourceNoteTitle のほかに、AI が本文で引きうる資料の題（AI に渡した題・再生成で渡した全資料） */
+  citableSources: CitableSource[] = [],
 ): GraphiumDocument | null {
   // 要約(summary)の新規生成は停止済み（PR3）。話題(topic)が役割を引き継ぐ。
   // サーバー側の parseIngesterOutput で summary は既に除去される想定だが、
@@ -374,7 +386,14 @@ export function buildWikiDocument(
   // [[...]] で引くと、題の一致で見る selfTitle ガード（新しい題）をすり抜けて自分宛ての
   // リンクになる。自分の ID は引用の解決先から外す（前の題は文字のまま残る）
   const citationIndex = selfId ? noteIndex?.filter((n) => n.id !== selfId) : noteIndex;
-  const converted = convertSectionsToBlocks(ingesterOutput.sections, citationIndex, ingesterOutput.title);
+  const converted = convertSectionsToBlocks(
+    ingesterOutput.sections,
+    withCitableSources(
+      citationIndex,
+      citationSources(sourceNoteId, sourceNoteTitle, citableSources),
+    ),
+    ingesterOutput.title,
+  );
 
   // 関連セクションを追加（派生元ノート + 関連 Concept）
   // selfTitle には生成中の Wiki 自身のタイトル（ingesterOutput.title）を渡す。
@@ -493,11 +512,13 @@ export function mergeIntoWikiDocument(
   sourceNoteId: string,
   model: string | null,
   noteIndex?: NoteIndex,
+  /** 書き足す資料。本文の引用の解決先になり、References に無ければ行を足す */
+  source?: CitableSource,
 ): GraphiumDocument {
   const now = new Date().toISOString();
   const converted = convertSectionsToBlocks(
     ingesterOutput.sections,
-    noteIndex,
+    withCitableSources([...referenceNoteIndex(existingDoc.pages[0]), ...(noteIndex ?? [])], source ? [source] : []),
     existingDoc.title,
   );
   const page = existingDoc.pages[0];
@@ -529,11 +550,11 @@ export function mergeIntoWikiDocument(
   // （仕様: 本文を作り直す merge/regenerate 系は sourceCheck を引き継がない）。
   return attachSourceCheck({
     ...existingDoc,
-    pages: [{
+    pages: [appendSourceReference({
       ...(page ?? { id: "main", title: existingDoc.title, labels: {}, provLinks: [], knowledgeLinks: [] }),
       blocks: mergedBlocks,
       knowledgeLinks: [...(page?.knowledgeLinks ?? []), ...converted.knowledgeLinks],
-    }],
+    }, source)],
     wikiMeta: mergeFrame(existingDoc.wikiMeta, {
       ...existingDoc.wikiMeta!,
       derivedFromNotes,
@@ -561,10 +582,16 @@ export function buildRewrittenPage(
   existingDoc: GraphiumDocument,
   sections: { heading: string; content: string }[],
   noteIndex?: NoteIndex,
+  /** 書き足す資料。本文の引用の解決先になり、References に無ければ行を足す */
+  source?: CitableSource,
 ): GraphiumDocument["pages"][number] {
   const page = existingDoc.pages[0];
   // 再構成されたセクションをブロックに変換（[[...]] → @リンク）
-  const converted = convertSectionsToBlocks(sections, noteIndex, existingDoc.title);
+  const converted = convertSectionsToBlocks(
+    sections,
+    withCitableSources([...referenceNoteIndex(page), ...(noteIndex ?? [])], source ? [source] : []),
+    existingDoc.title,
+  );
 
   // References セクションは既存のものを保持。
   // カラム透過した flat 列で探す（References がカラム内に移されていても
@@ -584,11 +611,11 @@ export function buildRewrittenPage(
     return refBlockIds.has(link.sourceBlockId);
   });
 
-  return {
+  return appendSourceReference({
     ...page,
     blocks: finalBlocks,
     knowledgeLinks: [...existingRefLinks, ...converted.knowledgeLinks],
-  };
+  }, source);
 }
 
 /**
@@ -619,9 +646,11 @@ export async function rewriteAndMerge(
   /** 書き直しに渡す Skill。関数を渡すと、書き直す言語（mergeRewriteLanguage）で選ばせる */
   skills?: { title: string; prompt: string }[] | ((language: GenerationLanguage) => { title: string; prompt: string }[]),
   knowledgeSchema?: string,
+  /** 書き足す資料。本文の引用の解決先になり、References に無ければ行を足す */
+  source?: CitableSource,
 ): Promise<GraphiumDocument> {
   const page = existingDoc.pages[0];
-  if (!page) return mergeIntoWikiDocument(existingDoc, ingesterOutput, sourceNoteId, model, noteIndex);
+  if (!page) return mergeIntoWikiDocument(existingDoc, ingesterOutput, sourceNoteId, model, noteIndex, source);
 
   // 既存ページのセクションをテキストとして抽出
   const existingSections = extractSectionsFromBlocks(page.blocks);
@@ -635,7 +664,7 @@ export async function rewriteAndMerge(
 
   // セクションが少なすぎる場合は rewrite 不要（従来のマージ）
   if (existingSections.length === 0) {
-    return mergeIntoWikiDocument(existingDoc, ingesterOutput, sourceNoteId, model, noteIndex);
+    return mergeIntoWikiDocument(existingDoc, ingesterOutput, sourceNoteId, model, noteIndex, source);
   }
 
   // 書き足し先の保存言語で書き直すので、Skill も同じ言語で選ぶ（出力言語と Skill の言語をずらさない）
@@ -659,7 +688,7 @@ export async function rewriteAndMerge(
 
     if (!res.ok) {
       console.warn("Rewrite API failed, falling back to append merge");
-      return mergeIntoWikiDocument(existingDoc, ingesterOutput, sourceNoteId, model, noteIndex);
+      return mergeIntoWikiDocument(existingDoc, ingesterOutput, sourceNoteId, model, noteIndex, source);
     }
 
     const data = await res.json() as {
@@ -667,11 +696,11 @@ export async function rewriteAndMerge(
     };
 
     if (!data.sections || data.sections.length === 0) {
-      return mergeIntoWikiDocument(existingDoc, ingesterOutput, sourceNoteId, model, noteIndex);
+      return mergeIntoWikiDocument(existingDoc, ingesterOutput, sourceNoteId, model, noteIndex, source);
     }
 
     // 再構成されたセクションをページに戻す（[[...]] → @リンク、References は既存のものを保持）
-    const rewrittenPage = buildRewrittenPage(existingDoc, data.sections, noteIndex);
+    const rewrittenPage = buildRewrittenPage(existingDoc, data.sections, noteIndex, source);
 
     const now = new Date().toISOString();
     const derivedFromNotes = [
@@ -702,7 +731,7 @@ export async function rewriteAndMerge(
     }, undefined);
   } catch (err) {
     console.warn("Rewrite failed:", err);
-    return mergeIntoWikiDocument(existingDoc, ingesterOutput, sourceNoteId, model, noteIndex);
+    return mergeIntoWikiDocument(existingDoc, ingesterOutput, sourceNoteId, model, noteIndex, source);
   }
 }
 
@@ -794,7 +823,119 @@ export function extractSectionsFromBlocks(
 /**
  * ノート/Wiki のタイトル → ID を解決するための情報
  */
-export type NoteIndex = { id: string; title: string; isWiki?: boolean; kind?: string }[];
+export type NoteIndex = {
+  id: string;
+  title: string;
+  isWiki?: boolean;
+  kind?: string;
+  /** 本文の @リンクに出す文字。省略時は title（AI のページは 🤖 付き）。References の行とそろえるために使う */
+  label?: string;
+}[];
+
+/** 知見の本文から引用できる資料。id は derivedFromNotes と同じ形 */
+export type CitableSource = {
+  id: string;
+  /** References の行に出す題 */
+  title: string;
+  /** AI に渡した題など、AI が [[...]] に書きうる別名 */
+  aliases?: (string | undefined)[];
+};
+
+/** ファイル名の拡張子を外す（AI には拡張子なしの題を渡しているため） */
+const SOURCE_EXT_RE = /\.(pdf|docx?|md|txt)$/i;
+
+/**
+ * そのページの資料を、引用の解決先として noteIndex の先頭に足す。
+ * 素材・会話・メモは noteIndex に載らないので、足さないと本文の引用がただの文字になる。
+ * 会話の仮の id（"chat:"）や空の id は、開く先が無いので足さない。
+ */
+function withCitableSources(noteIndex: NoteIndex | undefined, sources: CitableSource[]): NoteIndex {
+  const entries: NoteIndex = [];
+  for (const s of sources) {
+    if (!s.id || s.id.startsWith("chat:")) continue;
+    const titles = [s.title, s.title.replace(SOURCE_EXT_RE, ""), ...(s.aliases ?? [])].filter((t): t is string => !!t);
+    // macOS のファイル名は濁点が分かれた形（NFD）で入ることがある。AI は合わさった形（NFC）で書く
+    for (const title of new Set([...titles, ...titles.map((t) => t.normalize("NFC"))])) {
+      entries.push({ id: s.id, title, label: s.title });
+    }
+  }
+  return [...entries, ...(noteIndex ?? [])];
+}
+
+/** ページの References に載っている資料を、引用の解決先にする（書き足し・清書で同じ資料を引けるように） */
+function referenceNoteIndex(page: GraphiumDocument["pages"][number] | undefined): NoteIndex {
+  const targets = collectReferenceTargets(page?.blocks ?? [], page?.knowledgeLinks ?? []);
+  return [...targets].map(([title, t]) => ({ id: t.targetNoteId, title, label: t.label.slice(1) }));
+}
+
+/**
+ * References の「Source: @題」の行と、そのリンク記録。書き足しで資料が増えたときに足す
+ */
+function buildSourceReferenceLine(source: CitableSource): { block: any; link: any } {
+  const blockId = crypto.randomUUID();
+  return {
+    block: {
+      id: blockId,
+      type: "bulletListItem",
+      props: { textColor: "default", backgroundColor: "default", textAlignment: "left" },
+      content: [
+        { type: "text", text: "Source: ", styles: { bold: true } },
+        { type: "text", text: `@${source.title}`, styles: { textColor: "blue" } },
+      ],
+      children: [],
+    },
+    link: {
+      id: crypto.randomUUID(),
+      sourceBlockId: blockId,
+      targetBlockId: "",
+      targetNoteId: source.id,
+      type: "reference",
+      layer: "knowledge",
+      createdBy: "ai",
+    },
+  };
+}
+
+/**
+ * 書き足した資料が References に無ければ、最後の Source の行の次に足す（本文の引用を番号で示せるように）。
+ * References の節が無いページは何もしない。
+ */
+function appendSourceReference(
+  page: GraphiumDocument["pages"][number],
+  source: CitableSource | undefined,
+): GraphiumDocument["pages"][number] {
+  if (!source || !source.id || source.id.startsWith("chat:")) return page;
+  const blocks: any[] = page.blocks;
+  const start = blocks.findIndex((b) => b?.type === "heading" && isReferencesHeading(extractInlineText(b.content)));
+  if (start < 0) return page;
+  const refIds = new Set(blocks.slice(start + 1).map((b) => b?.id));
+  if ((page.knowledgeLinks ?? []).some((l) => l.targetNoteId === source.id && refIds.has(l.sourceBlockId))) return page;
+  let at = start + 1;
+  while (at < blocks.length && extractInlineText(blocks[at]?.content).startsWith("Source: ")) at++;
+  const { block, link } = buildSourceReferenceLine(source);
+  return {
+    ...page,
+    blocks: [...blocks.slice(0, at), block, ...blocks.slice(at)],
+    knowledgeLinks: [...(page.knowledgeLinks ?? []), link],
+  };
+}
+
+function urlHost(url: string): string {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * URL の資料を References に出す題。素材の名前がサイト名や URL のまま（題を取れずに登録された）なら、
+ * 取り込みで読んだページの題を使う
+ */
+export function urlReferenceTitle(name: string | undefined, url: string, pageTitle: string | undefined): string {
+  const bare = !name || name === url || name === urlHost(url);
+  return bare ? pageTitle || name || url : name;
+}
 
 type ConvertResult = {
   blocks: any[];
@@ -873,7 +1014,7 @@ function pushCitation(
   // ノート/Wiki ルックアップ
   const note = noteIndex.find((n) => n.title === citedTitle);
   if (note) {
-    const label = note.isWiki ? `🤖 ${citedTitle}` : citedTitle;
+    const label = note.label ?? (note.isWiki ? `🤖 ${citedTitle}` : citedTitle);
     inlineContent.push({
       type: "text",
       text: `@${label}`,
@@ -1283,27 +1424,9 @@ function buildRelationBlocks(
   });
 
   // 派生元ノートへの @リンク（青テキスト + knowledgeLinks）
-  const sourceLabel = sourceNoteTitle ?? sourceNoteId;
-  const sourceBlockId = crypto.randomUUID();
-  blocks.push({
-    id: sourceBlockId,
-    type: "bulletListItem",
-    props: { textColor: "default", backgroundColor: "default", textAlignment: "left" },
-    content: [
-      { type: "text", text: "Source: ", styles: { bold: true } },
-      { type: "text", text: `@${sourceLabel}`, styles: { textColor: "blue" } },
-    ],
-    children: [],
-  });
-  knowledgeLinks.push({
-    id: crypto.randomUUID(),
-    sourceBlockId,
-    targetBlockId: "",
-    targetNoteId: sourceNoteId,
-    type: "reference",
-    layer: "knowledge",
-    createdBy: "ai",
-  });
+  const sourceLine = buildSourceReferenceLine({ id: sourceNoteId, title: sourceNoteTitle ?? sourceNoteId });
+  blocks.push(sourceLine.block);
+  knowledgeLinks.push(sourceLine.link);
 
   // 関連 Concept への @リンク（引用付き）
   if (relatedClaims && relatedClaims.length > 0 && existingWikiTitles) {

@@ -3,11 +3,12 @@
 // 話者は色分けせず、行頭のラベル（相手 / 自分）だけで区別する（dyslexia 配慮・強い色を使わない）。
 
 import { useEffect, useId, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, ListPlus, Mic, NotebookPen, Play, Sparkles } from "lucide-react";
+import { ChevronDown, ChevronRight, ListPlus, Mic, Square, NotebookPen, Play, Sparkles } from "lucide-react";
 import { t, useLocaleSubscription, type Locale } from "../../i18n";
 import { toBcp47 } from "../../lib/locale-format";
 import { useMixedDownPlayback } from "../../features/meeting-recorder/mixdown-playback";
-import { formatElapsed } from "../../features/meeting-recorder/MeetingRecorderBar";
+import { formatElapsed } from "../../features/meeting-recorder/format-elapsed";
+import type { MeetingStorageState } from "../../features/meeting-recorder/types";
 import { mmss, type TranscriptSegment } from "../../features/meeting-recorder/transcript-format";
 import { pickVisibleSegments, RECENT_SEGMENT_LIMIT, type MeetingBlockStatus } from "./status";
 import type { CleanupDoc, SummaryDoc } from "../../features/meeting-recorder/artifacts";
@@ -51,6 +52,8 @@ export type MeetingTranscriptCardProps = {
   /** 別の録音が進行中（または開始処理中）で、この「録音を始める」は押せない */
   recordingBusy?: boolean;
   onStartRecording?: () => void;
+  /** 録音中のブロックの「止める」。始めたボタンと同じブロックで止められるようにする */
+  onStopRecording?: () => void;
   /** 「要約」ボタン（AI が使えるときだけ summaryEnabled）。summarized なら「もう一度要約」 */
   summaryEnabled?: boolean;
   summarized?: boolean;
@@ -107,6 +110,10 @@ export type MeetingTranscriptCardProps = {
   onHideNames?: (names: string[]) => void;
   /** このブロックから前にノートへ書き出した文が残っているか（伏せるにしても、それは変わらないと伝える） */
   writtenBefore?: boolean;
+  /** 録音中の空き不足・書き込みの失敗 */
+  storage?: MeetingStorageState;
+  /** 保存されている音声が録音より短いとき、その長さ */
+  shortAudioMs?: number | null;
   /** 最初に開くタブ（Storybook 用）。無ければ 要約 → 清書 → 文字起こし の順で、あるものを開く */
   initialTab?: ArtifactTab;
 };
@@ -121,6 +128,7 @@ function startedLabel(startedAt: string, locale: Locale): string | null {
 
 const btn =
   "flex items-center gap-1 rounded-lg border border-border px-2 py-0.5 text-xs text-foreground hover:bg-accent disabled:opacity-50 transition-colors";
+const noticeClass = "mt-1 text-xs text-amber-700 dark:text-amber-400";
 const shell = "my-1 w-full rounded-xl border border-border bg-card shadow-sm";
 
 function stateLabelOf(status: MeetingBlockStatus): string {
@@ -214,7 +222,7 @@ export function MeetingTranscriptCard(p: MeetingTranscriptCardProps) {
   ) : null;
 
   const canSummarize =
-    !!p.summaryEnabled && !!p.onSummarize && p.editable && p.status === "done" && (p.expanded || p.segments.length > 0);
+    !!p.summaryEnabled && !!p.onSummarize && p.editable && (p.status === "done" || p.status === "failed") && (p.expanded || p.segments.length > 0);
   const summaryButton = canSummarize ? (
     <button
       type="button"
@@ -344,7 +352,8 @@ export function MeetingTranscriptCard(p: MeetingTranscriptCardProps) {
   // 録音を終えたブロック: 文字起こし / 清書 / 要約 のタブで読み、ノートに入れるものは書き出しで選ぶ。
   // AI を使わない人（モデル未登録など）にはタブを出さない。ただし以前作った清書・要約があれば
   // 読めるようにタブは残す（作り直しのボタンは出さない）
-  const finished = p.status === "done" && p.segments.length > 0;
+  // 途中で止まった文字起こしも、読めた分で清書・要約・書き出しができる
+  const finished = (p.status === "done" || p.status === "failed") && p.segments.length > 0;
   // 伏せるにしているブロックも、チェックを外せるようにタブの形で出す
   const tabbed = finished && (!!p.summaryEnabled || !!p.cleanup || !!p.summaryDoc || !!p.maskSensitive);
   const tab: ArtifactTab = pickedTab ?? (p.summaryDoc ? "summary" : p.cleanup ? "cleanup" : "transcript");
@@ -393,11 +402,22 @@ export function MeetingTranscriptCard(p: MeetingTranscriptCardProps) {
         <span className="flex items-center gap-1.5 font-semibold text-foreground" role="status">
           {p.status === "recording" && <span className="h-2 w-2 animate-pulse rounded-full bg-red-500" />}
           {/* タブで切り替える形では「文字起こし」がタブ名と重なるので、ブロックの名前を出す */}
-          {tabbed ? t("meetingBlock.readyTitle") : stateLabelOf(p.status)}
+          {tabbed && p.status === "done" ? t("meetingBlock.readyTitle") : stateLabelOf(p.status)}
         </span>
         {meta.length > 0 && <span className="text-muted-foreground tabular-nums">{meta.join(" · ")}</span>}
         <span className="flex-1" />
         {memoButton}
+        {p.status === "recording" && p.editable && p.onStopRecording && (
+          <button
+            type="button"
+            className="flex items-center gap-1 rounded-lg bg-destructive px-2.5 py-0.5 text-xs font-medium text-destructive-foreground hover:opacity-90 transition-opacity"
+            data-tooltip={t("meeting.stopTooltip")}
+            onClick={p.onStopRecording}
+          >
+            <Square size={11} />
+            {t("meeting.stop")}
+          </button>
+        )}
         {player}
         {finished && p.editable && p.onWriteOut ? (
           // AI を使わないときは、要約・清書の項目を出さない（文字起こしとファイルだけ）
@@ -417,7 +437,7 @@ export function MeetingTranscriptCard(p: MeetingTranscriptCardProps) {
           />
         ) : (
           <>
-            {p.status === "done" && p.editable && p.segments.length > 0 && (
+            {finished && p.editable && (
               <button
                 type="button"
                 className={btn}
@@ -435,8 +455,19 @@ export function MeetingTranscriptCard(p: MeetingTranscriptCardProps) {
       </div>
       {/* タブの形では要約の失敗は要約タブに出すので、ここは置き換えの確認だけ */}
       {finished && p.onWriteOut ? (p.confirmReplace ? summaryErrorLine : null) : summaryErrorLine}
+      {p.status === "recording" && p.storage && p.storage !== "ok" && (
+        <div className={noticeClass} role="alert">
+          {t(p.storage === "failing" ? "meeting.storageFailing" : "meeting.storageLow")}
+        </div>
+      )}
+      {(p.status === "done" || p.status === "failed") && typeof p.shortAudioMs === "number" && (
+        <div className={noticeClass}>
+          {t("meetingBlock.shortAudio", { audio: formatElapsed(p.shortAudioMs), total: formatElapsed(p.durationMs) })}
+        </div>
+      )}
       {p.status === "failed" && (
-        <div className="mt-1 text-xs text-muted-foreground">{t("meetingBlock.failedHint")}</div>
+        <div className="mt-1 text-xs text-muted-foreground">{tabbed ? `${t("meetingBlock.failedUsable")} ` : ""}
+          {t("meetingBlock.failedHint")}</div>
       )}
       {showBody && !tabbed && transcriptList}
       {showBody && tabbed && (

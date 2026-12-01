@@ -533,7 +533,10 @@ export async function submitClaims(input: SubmitClaimsInput, ctx: ToolContext, r
         try {
           if (!p.merge) {
             // 既存知見のタイトル表を渡すのはノート・メモの経路だけ（素材の取り込みはアプリも渡さない）
-            let doc = buildWikiDocument(p.wiki, task.noteId, modelName, src.sourceTitle, titleMap, task.language, noteIndex);
+            let doc = buildWikiDocument(
+              p.wiki, task.noteId, modelName, src.sourceTitle, titleMap, task.language, noteIndex, undefined, undefined,
+              [{ id: task.noteId, title: src.sourceTitle, aliases: [src.noteTitle] }],
+            );
             if (!doc) continue;
             if (task.skillsUsed && task.skillsUsed.length > 0 && doc.wikiMeta) doc.wikiMeta.skillsUsed = task.skillsUsed;
             doc = stampGeneratedBy(doc, stampInfo);
@@ -581,7 +584,11 @@ export async function submitClaims(input: SubmitClaimsInput, ctx: ToolContext, r
             }
           }
           const wasCandidate = existing.wikiMeta?.status === "candidate";
-          let merged = mergeIntoWikiDocument(existing, p.wiki, task.noteId, modelName, noteIndex);
+          let merged = mergeIntoWikiDocument(existing, p.wiki, task.noteId, modelName, noteIndex, {
+            id: task.noteId,
+            title: src.sourceTitle,
+            aliases: [src.noteTitle],
+          });
           merged = stampGeneratedBy(merged, stampInfo);
           merged.wikiMeta = promoteClaimStatusIfCorroborated(merged.wikiMeta, { selfId: p.id, isIndependentSource });
           const ok = await op.save(p.id, merged, { activityType: "wiki_merge", agentLabel, sources: [task.noteId] });

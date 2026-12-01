@@ -8,7 +8,7 @@
 //! 設計: docs/internal/meeting-recorder-design-2026-10.md §2.1
 
 #[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(unused_imports))]
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 #[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(unused_imports))]
 use std::sync::{Arc, Mutex};
 #[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(unused_imports))]
@@ -26,6 +26,24 @@ const OUT_RATE: u32 = 16_000;
 /// 自動停止までの上限（3 時間）
 #[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
 const MAX_DURATION_MS: u64 = 3 * 60 * 60 * 1000;
+/// 書けない間に溜めておく音の上限（約 33 分ぶん）。超えた分は無音になる
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+const MAX_QUEUED_BYTES: usize = 128 * 1024 * 1024;
+/// 空き容量がこれを下回ったら知らせる（3 時間の録音は約 700 MB。スワップの増減でも数 GB 動く）
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+const LOW_SPACE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+
+/// 録音の保存の様子。ミキサーと空き容量の見張りが書き、ticker と停止の結果が読む
+#[derive(Default)]
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+struct StorageStat {
+    low: AtomicBool,
+    failing: AtomicBool,
+    /// まだ書けていない長さ（ミリ秒）
+    unsaved_ms: AtomicU64,
+    /// 溜めきれず無音に置き換えた長さ（ミリ秒）
+    lost_ms: AtomicU64,
+}
 
 // ---------------------------------------------------------------------------
 // 純関数（実デバイス無しでテストできる部分）
@@ -279,6 +297,12 @@ fn interleave_i16(left: &[f32], right: &[f32]) -> Vec<i16> {
     v
 }
 
+/// 空きが少ないか。知らせがちらつかないよう、戻すのは 1 割多く空いてから
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+fn is_low_space(free: u64, was_low: bool) -> bool {
+    free < if was_low { LOW_SPACE_BYTES / 10 * 11 } else { LOW_SPACE_BYTES }
+}
+
 /// 片方の最初のチャンクから、もう片方の最初のチャンクをこれだけ待つ。過ぎたら「無音で始まっている」扱い
 #[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
 const LEAD_WAIT_MS: u64 = 2000;
@@ -408,6 +432,10 @@ pub struct StopResult {
     pub tracks: TracksFlags,
     /// 逐次文字起こしジョブ（停止後も残りを処理して meeting-transcribe-done で終わる）
     pub transcribe_job_id: Option<String>,
+    /// まだ書けていない長さ。0 でなければ、ミキサーが裏で書き込みを試し続けている
+    pub unsaved_ms: u64,
+    /// 溜めきれず無音に置き換えた長さ
+    pub lost_ms: u64,
 }
 
 #[derive(Serialize, Clone, Copy)]
@@ -444,6 +472,11 @@ struct LevelEvent {
     elapsed_ms: u64,
     system: f32,
     mic: f32,
+    /// 保存先の空きが少ない
+    storage_low: bool,
+    /// いま書き込みに失敗している（溜めて試し直している）
+    storage_failing: bool,
+    lost_ms: u64,
 }
 
 /// 1 トラックの結果（スレッドから返る）
@@ -466,6 +499,7 @@ struct Running {
     mixer: Option<JoinHandle<imp::MixOutcome>>,
     ticker: Option<JoinHandle<()>>,
     transcribe_job_id: Option<String>,
+    stat: Arc<StorageStat>,
 }
 
 #[derive(Default)]
@@ -546,7 +580,7 @@ mod imp {
     use std::time::{Duration, SystemTime};
     use tauri::Manager;
 
-    type Writer = hound::WavWriter<std::io::BufWriter<fs::File>>;
+    type Writer = crate::resilient_wav::ResilientWav<fs::File>;
 
     /// 日時 `YYYYMMDD-HHMM`（ローカル時刻。取れなければ UTC）
     fn timestamp_label() -> String {
@@ -591,14 +625,14 @@ mod imp {
         let dir: PathBuf = crate::media_dir()?;
         let file_id = uuid::Uuid::new_v4().to_string();
         let name = format!("meeting-{label}.wav");
-        let spec = hound::WavSpec {
-            channels: 2,
-            sample_rate: OUT_RATE,
-            bits_per_sample: 16,
-            sample_format: hound::SampleFormat::Int,
-        };
-        let w = hound::WavWriter::create(dir.join(format!("{file_id}.wav")), spec)
-            .map_err(|e| format!("WAV 作成失敗: {e}"))?;
+        let path = dir.join(format!("{file_id}.wav"));
+        let w = fs::File::create(&path)
+            .and_then(|f| Writer::create(f, 2, OUT_RATE, MAX_QUEUED_BYTES))
+            .map_err(|e| {
+                // 空の WAV を残さない
+                let _ = fs::remove_file(&path);
+                format!("WAV 作成失敗: {e}")
+            })?;
         Ok((file_id, name, w))
     }
 
@@ -615,9 +649,10 @@ mod imp {
         started_wall: SystemTime,
         start_offset_ms: [u64; 2],
         tracks: [bool; 2],
+        silent_ms: &[(u64, u64)],
     ) -> Result<(), String> {
         let dir = crate::media_dir()?;
-        let meta = serde_json::json!({
+        let mut meta = serde_json::json!({
             "id": file_id,
             "name": name,
             "mimeType": "audio/wav",
@@ -626,11 +661,13 @@ mod imp {
             "startOffsetMs": { "system": start_offset_ms[SYSTEM], "mic": start_offset_ms[MIC] },
             "tracks": { "system": tracks[SYSTEM], "mic": tracks[MIC] },
         });
-        fs::write(
-            dir.join(format!("{file_id}.meta.json")),
-            serde_json::to_string(&meta).map_err(|e| e.to_string())?,
-        )
-        .map_err(|e| format!("メタデータ書き込み失敗: {e}"))
+        if !silent_ms.is_empty() {
+            // 保存できず無音にした範囲。やり直しの文字起こしが、ここの発言を消さないために読む
+            meta["silentRangesMs"] = serde_json::json!(silent_ms);
+        }
+        let json = serde_json::to_string(&meta).map_err(|e| e.to_string())?;
+        crate::meeting_transcribe::write_atomic(&dir.join(format!("{file_id}.meta.json")), json.as_bytes())
+            .map_err(|e| format!("メタデータの{e}"))
     }
 
     fn emit_error(app: &tauri::AppHandle, id: &str, message: String) {
@@ -894,6 +931,9 @@ mod imp {
         Closed { track: usize, opened: bool },
     }
 
+    /// 停止のあと、書けるようになるのを待つ上限
+    const FINISH_RETRY: Duration = Duration::from_secs(30 * 60);
+
     pub struct MixOutcome {
         /// 1 つもデータが来なければ None（WAV は消す）
         file_id: Option<String>,
@@ -910,9 +950,10 @@ mod imp {
         stop: Arc<AtomicBool>,
         started_wall: SystemTime,
         live: Option<LiveFeed>,
+        stat: Arc<StorageStat>,
     ) -> JoinHandle<MixOutcome> {
         std::thread::spawn(move || {
-            run_mixer(&app, &id, file_id, &name, writer, rx, &stop, started_wall, live)
+            run_mixer(&app, &id, file_id, &name, writer, rx, &stop, started_wall, live, &stat)
         })
     }
 
@@ -927,6 +968,7 @@ mod imp {
         stop: &AtomicBool,
         started_wall: SystemTime,
         live: Option<LiveFeed>,
+        stat: &StorageStat,
     ) -> MixOutcome {
         const TRACK_NAMES: [&str; 2] = ["system", "mic"];
         let live_id: Arc<str> = Arc::from(file_id.as_str());
@@ -939,7 +981,11 @@ mod imp {
         // どちらかの最初のチャンクを受けた時刻（もう片方を待つ上限の起点）
         let mut first_seen: Option<Instant> = None;
         let mut since_flush = 0usize;
-        let mut write_err: Option<String> = None;
+        let publish = |w: &Writer| {
+            stat.failing.store(w.failing(), Ordering::Relaxed);
+            stat.unsaved_ms.store(w.pending_ms(), Ordering::Relaxed);
+            stat.lost_ms.store(w.lost_ms(), Ordering::Relaxed);
+        };
 
         loop {
             match rx.recv_timeout(Duration::from_millis(100)) {
@@ -982,22 +1028,8 @@ mod imp {
             }
             let (left, right) = al.drain();
             if !left.is_empty() {
-                if write_err.is_none() {
-                    for s in interleave_i16(&left, &right) {
-                        if let Err(e) = writer.write_sample(s) {
-                            write_err = Some(format!("WAV 書き込み失敗: {e}"));
-                            break;
-                        }
-                    }
-                    if let Some(e) = &write_err {
-                        emit_error(app, id, format!("録音の書き込みでエラー: {e}"));
-                    }
-                }
+                writer.push(&interleave_i16(&left, &right));
                 since_flush += left.len();
-                if since_flush >= OUT_RATE as usize * 5 {
-                    let _ = writer.flush();
-                    since_flush = 0;
-                }
                 // 文字起こしへは揃えた後のサンプル（先頭の無音を含む。WAV と時刻軸が一致する）
                 if let Some(tx) = &live {
                     for (t, data) in [(SYSTEM, left), (MIC, right)] {
@@ -1011,21 +1043,73 @@ mod imp {
                     }
                 }
             }
+            // 新しい音が無いときも、書けずに溜まっている分があれば試し直す
+            let now = Instant::now();
+            writer.pump(now);
+            if since_flush >= OUT_RATE as usize * 5 {
+                writer.sync_header(now);
+                since_flush = 0;
+            }
+            publish(&writer);
             if closed[SYSTEM] && closed[MIC] {
                 break;
             }
         }
-        let _ = writer.finalize();
+        // 文字起こしの送り口を先に閉じる（書き込みを待つ間も、残りの文字起こしを進める）
+        drop(live);
         if !got[SYSTEM] && !got[MIC] {
-            // 一度もデータが来なかったときは空 WAV を残さない（meta も書かない）
+            // 一度もデータが来なかったときは空 WAV を残さない（meta も書かない）。
+            // Windows は開いたままだと消せないので先に閉じる
+            drop(writer);
             remove_wav(&file_id);
             return MixOutcome { file_id: None };
         }
         let tracks = [opened[SYSTEM] && got[SYSTEM], opened[MIC] && got[MIC]];
-        if let Err(e) = write_meta(&file_id, name, started_wall, start_offset_ms, tracks) {
-            emit_error(app, id, format!("メタデータを保存できません: {e}"));
+        // 書ききれるまで試す。停止の応答は待ち時間の上限で先に返り（stop_running）、ここは裏で続く
+        let until = Instant::now() + FINISH_RETRY;
+        let mut meta_done = false;
+        loop {
+            let wav = writer.try_finish();
+            let meta = if meta_done {
+                Ok(())
+            } else {
+                write_meta(&file_id, name, started_wall, start_offset_ms, tracks, &writer.silent_ranges_ms())
+            };
+            meta_done = meta.is_ok();
+            publish(&writer);
+            let err = match (wav, meta) {
+                (Ok(()), Ok(())) => break,
+                (Err(e), _) => format!("録音を保存できません: {e}"),
+                (_, Err(e)) => e,
+            };
+            if Instant::now() >= until {
+                eprintln!("[meeting_audio] {err}");
+                emit_error(app, id, err);
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(500));
         }
         MixOutcome { file_id: Some(file_id) }
+    }
+
+    // ---- 空き容量の見張り ----
+    /// 別スレッドで見る（ネットワークの置き場が固まっても、ticker の 3 時間上限を止めない）
+    fn spawn_space_watch(stop: Arc<AtomicBool>, stat: Arc<StorageStat>) {
+        let Ok(dir) = crate::media_dir() else { return };
+        std::thread::spawn(move || {
+            while !stop.load(Ordering::Relaxed) {
+                if let Some(free) = crate::resilient_wav::free_bytes(&dir) {
+                    let was = stat.low.load(Ordering::Relaxed);
+                    stat.low.store(is_low_space(free, was), Ordering::Relaxed);
+                }
+                for _ in 0..20 {
+                    if stop.load(Ordering::Relaxed) {
+                        return;
+                    }
+                    std::thread::sleep(Duration::from_millis(500));
+                }
+            }
+        });
     }
 
     // ---- ticker（レベル通知と 3 時間上限）----
@@ -1036,6 +1120,7 @@ mod imp {
         stop: Arc<AtomicBool>,
         sys_level: Arc<AtomicU32>,
         mic_level: Arc<AtomicU32>,
+        stat: Arc<StorageStat>,
     ) -> JoinHandle<()> {
         std::thread::spawn(move || {
             let mut last = Instant::now();
@@ -1049,7 +1134,15 @@ mod imp {
                 let take = |a: &AtomicU32| f32::from_bits(a.swap(0f32.to_bits(), Ordering::Relaxed)).min(1.0);
                 let _ = app.emit(
                     "meeting-rec-level",
-                    LevelEvent { id: id.clone(), elapsed_ms, system: take(&sys_level), mic: take(&mic_level) },
+                    LevelEvent {
+                        id: id.clone(),
+                        elapsed_ms,
+                        system: take(&sys_level),
+                        mic: take(&mic_level),
+                        storage_low: stat.low.load(Ordering::Relaxed),
+                        storage_failing: stat.failing.load(Ordering::Relaxed),
+                        lost_ms: stat.lost_ms.load(Ordering::Relaxed),
+                    },
                 );
                 if elapsed_ms >= MAX_DURATION_MS {
                     stop.store(true, Ordering::Relaxed);
@@ -1103,6 +1196,8 @@ mod imp {
         let started_wall = SystemTime::now();
         let started_at = humantime::format_rfc3339_seconds(started_wall).to_string();
 
+        let stat = Arc::new(StorageStat::default());
+        spawn_space_watch(stop.clone(), stat.clone());
         let (mix_tx, mix_rx) = mpsc::channel::<MixMsg>();
         let mixer = spawn_mixer(
             app.clone(),
@@ -1114,6 +1209,7 @@ mod imp {
             stop.clone(),
             started_wall,
             live,
+            stat.clone(),
         );
         // 相手側を録らないときはスレッドを起動せず、ミキサーには「開けなかったトラック」として知らせる
         let system = if capture_system {
@@ -1123,7 +1219,7 @@ mod imp {
             None
         };
         let mic = spawn_mic(app.clone(), id.clone(), stop.clone(), mic_level.clone(), started, mix_tx);
-        let ticker = spawn_ticker(app, id.clone(), started, stop.clone(), sys_level, mic_level);
+        let ticker = spawn_ticker(app, id.clone(), started, stop.clone(), sys_level, mic_level, stat.clone());
         *guard = Some(Running {
             id: id.clone(),
             file_id: file_id.clone(),
@@ -1134,6 +1230,7 @@ mod imp {
             mixer: Some(mixer),
             ticker: Some(ticker),
             transcribe_job_id: transcribe_job_id.clone(),
+            stat,
         });
         Ok(StartResult { id, file_id, started_at, transcribe_job_id })
     }
@@ -1192,6 +1289,8 @@ mod imp {
                 + mic.as_ref().map(|o| o.dropped).unwrap_or(0),
             tracks: TracksFlags { system: tracks[SYSTEM], mic: tracks[MIC] },
             transcribe_job_id: running.transcribe_job_id,
+            unsaved_ms: if nothing { 0 } else { running.stat.unsaved_ms.load(Ordering::Relaxed) },
+            lost_ms: if nothing { 0 } else { running.stat.lost_ms.load(Ordering::Relaxed) },
         })
     }
 
@@ -1292,6 +1391,15 @@ mod tests {
             }
         }
         zc as f32 / (x.len() as f32 / rate as f32)
+    }
+
+    #[test]
+    fn low_space_has_hysteresis() {
+        assert!(!super::is_low_space(super::LOW_SPACE_BYTES, false));
+        assert!(super::is_low_space(super::LOW_SPACE_BYTES - 1, false));
+        // 一度少なくなったら、1 割多く空くまで戻さない
+        assert!(super::is_low_space(super::LOW_SPACE_BYTES + 1, true));
+        assert!(!super::is_low_space(super::LOW_SPACE_BYTES / 10 * 12, true));
     }
 
     #[test]
