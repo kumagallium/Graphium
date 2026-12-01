@@ -3,17 +3,18 @@ import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 // @ts-ignore 型宣言の無い .mjs
 import { inlineEscapedChangelog } from '../../scripts/changelog-escape.mjs'
+import { parseRoadmap } from '../../scripts/roadmap-parse.mjs'
 
 // Graphium ユーザーマニュアル。GitHub Pages の /Graphium/manual/ 配下に
 // deploy.yml が dist/manual/ としてコピーして公開する（アプリ本体の vite build とは独立）。
 // 英語がデフォルト、日本語は /ja/ 配下（アプリ本体の i18n 方針と同じ）。
 
-// 機能ロードマップの章（`## 題 {#chapter-N}`）をサイドバーの子項目にする。正は roadmap.md
-function roadmapChapters(file: string, base: string) {
+// 機能ロードマップの月（`## 題 {#m-YYYY-MM}`）をサイドバーの子項目にする。正は roadmap.md
+function roadmapMonths(file: string, base: string) {
   const text = fs.readFileSync(fileURLToPath(new URL(file, import.meta.url)), 'utf8')
-  return [...text.matchAll(/^##\s+(.+?)\s*\{#(chapter-(\d+))\}\s*$/gm)].map((m) => ({
-    text: `${m[3]}. ${m[1]}`,
-    link: `${base}#${m[2]}`,
+  return parseRoadmap(text).months.map((m: { title: string; id: string }) => ({
+    text: m.title,
+    link: `${base}#${m.id}`,
   }))
 }
 
@@ -67,7 +68,7 @@ const enSidebar = [
         text: 'Feature roadmap',
         link: '/roadmap',
         collapsed: true,
-        items: roadmapChapters('../roadmap.md', '/roadmap'),
+        items: roadmapMonths('../roadmap.md', '/roadmap'),
       },
       { text: 'Release history', link: '/release-history' },
     ],
@@ -202,7 +203,7 @@ const jaSidebar = [
         text: '機能ロードマップ',
         link: '/ja/roadmap',
         collapsed: true,
-        items: roadmapChapters('../ja/roadmap.md', '/ja/roadmap'),
+        items: roadmapMonths('../ja/roadmap.md', '/ja/roadmap'),
       },
       { text: 'リリース履歴', link: '/ja/release-history' },
     ],
