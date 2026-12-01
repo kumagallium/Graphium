@@ -758,6 +758,15 @@ page's body (`[[source:<id>|<passage>]]`, see `topicMarkdown`) carries
 that passage as `targetQuote` (optional on `BlockLink`). Clicking the
 `@source` mention of a PDF opens the PDF at that passage and highlights
 it. Links without a passage open the source from the top, as before.
+Claims made up to v0.177.1 kept citations of materials, AI conversations and
+memos as plain text. On load, `repairRawTitleCitations`
+(`src/features/wiki/repair-raw-citations.ts`) turns a citation that matches a
+line of the same page's References back into an `@`-mention: a text element
+that holds nothing but the title, or a title in `[…]`, `【…】` or `[[…]]`. The
+same words inside a sentence are left alone. The file is not rewritten until
+the next save. Each repaired link carries `repaired: { before, after }`
+(optional on `BlockLink`), and the source check's `claimHash` is computed
+from `before`, so a repaired page does not read as changed since its check.
 Copy and paste carries these `reference` links too. They point outside
 the copied range (at a note or a material), so the clipboard payload holds
 them separately from the block-to-block `links`, as `mentionLinks` that

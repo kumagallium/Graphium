@@ -30,6 +30,11 @@ export const citationNumberPluginKey = new PluginKey<DecorationSet>("citationNum
 /** buildTopicReferenceBlocks（wiki-service.ts）が出す References 見出しの文字 */
 const REFERENCES_HEADING = "References";
 
+/** 番号の照合に使う題。本文では AI のページの題に 🤖 が付くが、References の行には付かないことがある */
+function numberKey(title: string): string {
+  return title.replace(/^🤖\s*/u, "").trim();
+}
+
 /** 青い @メンションの文字の塊（同じ textblock 内で続く青文字の text ノードを 1 つにまとめたもの） */
 type MentionRun = { from: number; to: number; title: string; nodes: { from: number; to: number }[] };
 
@@ -139,9 +144,10 @@ export function buildCitationNumberDecorations(doc: PMNode): DecorationSet {
     const it = items[i];
     if (it.kind !== "text") continue;
     for (const run of it.runs) {
-      if (numbers.has(run.title)) continue;
+      const key = numberKey(run.title);
+      if (numbers.has(key)) continue;
       const n = numbers.size + 1;
-      numbers.set(run.title, n);
+      numbers.set(key, n);
       decorations.push(
         Decoration.widget(
           run.from,
@@ -163,7 +169,7 @@ export function buildCitationNumberDecorations(doc: PMNode): DecorationSet {
   items.forEach((it, i) => {
     if (it.kind !== "text" || (i > refIndex && i < refEnd)) return;
     for (const run of it.runs) {
-      const n = numbers.get(run.title);
+      const n = numbers.get(numberKey(run.title));
       if (n === undefined) continue;
       // 注記は引用のすぐ後ろ（間に空白だけ）に置かれる
       const note = it.notes.find(

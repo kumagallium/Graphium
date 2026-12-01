@@ -493,7 +493,7 @@ import { buildDisagreements, buildUnbacked } from "./features/source-check/disag
 import { attachSourceCheck } from "./features/source-check/attach";
 import type { AutoUpkeepProgress, AutoUpkeepResult } from "./features/wiki/auto-upkeep";
 import type { ReconcileConflict, ReconcileDisagreement, ReconcileUnbacked } from "./features/wiki/reconcile-types";
-import { extractSectionsFromBlocks, buildRewrittenPage, reconcileWikiPage, setSourceDateLookup } from "./features/wiki/wiki-service";
+import { extractSectionsFromBlocks, buildRewrittenPage, urlReferenceTitle, reconcileWikiPage, setSourceDateLookup } from "./features/wiki/wiki-service";
 import { findSourceDrift, type SourceDrift } from "./features/wiki/source-drift";
 import { SourceDriftNotice } from "./features/wiki/SourceDriftNotice";
 import { relinkTopicMentions } from "./features/wiki/topic-mention-links";
@@ -14248,6 +14248,7 @@ export function NoteApp() {
                   existingDoc, wiki, job.noteId, result.model, getGenerationLanguage(), nIdx,
                   (language) => pickActiveSkills(fm.skillMetas, (id) => fm.getCachedDoc(`skill:${id}`), language),
                   knowledgeSchema,
+                  { id: job.noteId, title: job.noteTitle },
                 );
                 await fm.handleSaveWikiFile(wiki.mergeTargetId, mergedDoc, {
                   activityType: "wiki_merge",
@@ -14747,6 +14748,12 @@ export function NoteApp() {
       const saved = { created: 0, merged: 0, summary: false };
       const savedFramePairs: { wiki: IngesterOutput; id: string }[] = [];
       const noteIndexForLinks = buildNoteIndex(latestNoteIndexRef.current);
+      // 知見の本文の引用の解決先。AI には result.sourceTitle（抽出した題）を渡しているので別名に入れる
+      const citableSource = {
+        id: sourceNoteId,
+        title: entry.type === "url" ? urlReferenceTitle(entry.name, entry.url, result.sourceTitle) : sourceTitle,
+        aliases: [result.sourceTitle, sourceTitle],
+      };
       for (const wiki of result.wikis) {
         // 停止後は残りを保存しない（統合は書き直しの AI 呼び出しを伴う）
         if (signal.aborted) break;
@@ -14758,7 +14765,7 @@ export function NoteApp() {
             const existingDoc = fm.getCachedDoc(`wiki:${targetId}`) ?? await fm.loadDoc(`wiki:${targetId}`);
             // 統合先は同じ種類のページに限る（既存一覧にはトピックも並ぶので、知見をトピックへ書き足さない）
             if (existingDoc?.wikiMeta?.kind === wiki.kind) {
-              const mergedDoc = await rewriteAndMerge(existingDoc, wiki, sourceNoteId, result.model, getGenerationLanguage(), noteIndexForLinks, undefined, knowledgeSchema);
+              const mergedDoc = await rewriteAndMerge(existingDoc, wiki, sourceNoteId, result.model, getGenerationLanguage(), noteIndexForLinks, undefined, knowledgeSchema, citableSource);
               await fm.handleSaveWikiFile(targetId, mergedDoc, {
                 activityType: "wiki_merge",
                 agentLabel: result.model ?? undefined,
@@ -14772,7 +14779,7 @@ export function NoteApp() {
             }
           } catch { /* 統合できなければ新規作成に倒す（ノートの取り込みと同じ） */ }
         }
-        const wikiDoc = buildWikiDocument(wiki, sourceNoteId, result.model, sourceTitle, undefined, getGenerationLanguage(), noteIndexForLinks);
+        const wikiDoc = buildWikiDocument(wiki, sourceNoteId, result.model, citableSource.title, undefined, getGenerationLanguage(), noteIndexForLinks, undefined, undefined, [citableSource]);
         if (!wikiDoc) continue; // summary は新規生成を停止済み
         const newId = await fm.handleCreateWikiFile(wikiDoc);
         embedWikiSections(newId, wikiDoc).catch(() => {});
@@ -16612,6 +16619,8 @@ export function NoteApp() {
             getGenerationLanguage(),
             buildNoteIndex(fm.noteIndex),
             wikiId,
+            undefined,
+            parts.map((p) => ({ id: p.sourceNoteId, title: p.title })),
           )!;
           // derivedFromNotes は **元の配列をそのまま保持** する。
           // 自己参照（wikiId）と取得失敗ソースだけ落として保存する設計。

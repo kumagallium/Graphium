@@ -115,7 +115,7 @@ A knowledge page opens like any other note, and you can edit it like one. What m
 
 The body ends with a **References** section linking back to sources.
 
-Each sentence's source is shown as a number such as **[1]**. The numbers follow the order of **References**, and each References line starts with the same number. Hover over a number to see the source's title; click it to open the source. The page still stores each citation as an `@` link with the title, so exports and copies show titles. A citation to a source that is not in References stays an `@` link with the title. When the passage the AI copied for a citation isn't in the source, the number has a `*` (such as **[1\*]**), and one note under References explains it.
+Each sentence's source is shown as a number such as **[1]**. The numbers follow the order of **References**, and each References line starts with the same number. Hover over a number to see the source's title; click it to open the source. The page still stores each citation as an `@` link with the title, so exports and copies show titles. A citation to a source that is not in References stays an `@` link with the title. Claims made with an earlier version can hold citations as plain text; when the text matches a title in References, it shows as a number the next time you open the page. If the AI reworded the title, it stays as text. When the passage the AI copied for a citation isn't in the source, the number has a `*` (such as **[1\*]**), and one note under References explains it.
 
 ### Which sources a sentence rests on {#sources-behind-sentences}
 
