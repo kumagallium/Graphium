@@ -255,8 +255,9 @@ function RawPanel({ lines, totalLines }: { lines: string[]; totalLines: number }
         <pre className="text-[11px] leading-[1.6] font-mono py-1">
           {lines.map((line, i) => (
             <div key={i} className="flex">
-              {/* 行番号は選択・コピーに含めない */}
+              {/* 行番号は選択・コピー・検索に含めない */}
               <span
+                data-find-skip
                 className="select-none shrink-0 text-right pr-3 pl-2 text-muted-foreground/60 tabular-nums"
                 style={{ width: `${digits + 2}ch` }}
               >

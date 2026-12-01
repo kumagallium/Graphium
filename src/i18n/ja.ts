@@ -2524,6 +2524,7 @@ export const ja: Record<string, string> = {
   "asset.quoteToNoteDone": "ノートに引用しました",
   "asset.quoteDismiss": "選択を解除",
   "asset.pdf.zoomIn": "拡大",
+  "asset.find": "素材の中を検索",
   "asset.pdf.find": "PDF 内を検索",
   "asset.pdf.zoomOut": "縮小",
   "asset.pdf.zoomReset": "等倍に戻す",

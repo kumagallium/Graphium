@@ -333,6 +333,16 @@ Keeping the cited material untouched is what keeps citations honest: a note that
 
 The highlight follows the PDF's text layer, which pdf.js lays out with a substitute font and stretches to the width of each run. Where the substitute's letter shapes differ from the PDF's own font, a highlight can sit a fraction of a character off; the count, the jumps and the text you select are exact.
 
+### Finding text in a web page, document or conversation {#finding-text-in-a-material}
+
+The same `⌘F` (`Ctrl+F`) works in the other materials you read in Graphium: the reader view of a URL, the previews of Word, Excel and PowerPoint files, data files, and AI conversations. Put the pointer over the text and press it, or click the magnifier in the reader view's toolbar. The bar, the highlights and the keys are the ones in [Find in PDF](#finding-text-in-a-pdf).
+
+![Find in material: the search bar over the reader view of a web page about sourdough, with every match highlighted and the current one in orange](/screenshots/material-find.png)
+
+- In the full view, `⌘F` works wherever the pointer is. In the side peek next to a note or a list, keep the pointer over the material; elsewhere it goes to [Find in note](/notes-and-editor#finding-text-in-a-note) or the list's search box.
+- It searches what is on screen. For Excel that is the open sheet, and for a large Excel or data file it is the rows and columns the preview shows.
+- A term is found across bold, subscripts and links (`Cu₂O` written with a real subscript matches `Cu2O`), but never across two paragraphs or two cells.
+
 ## Per-material memos, chat, and graph
 
 Every material carries its own workspace. In full view, the right panel has four tabs:

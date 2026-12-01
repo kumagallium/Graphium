@@ -25,6 +25,7 @@ import { normalizePdfSelectionText } from "./pdf-selection-text";
 import { locateQuoteInPages, quoteAnchorForRange, type MaterialFocus } from "./pdf-quote-anchor";
 import { applyHighlights, clearHighlights } from "./pdf-search";
 import { usePdfSearch } from "./use-pdf-search";
+import { FIND_OWN_ATTR } from "./content-search";
 import { SearchBar } from "../document-search/SearchBar";
 
 export type PdfViewerProps = {
@@ -553,6 +554,8 @@ export function PdfViewer({ entry, onSaveSelectionAsMemo, focus }: PdfViewerProp
   return (
     <div
       ref={containerRef}
+      // Cmd+F はこのビューアが自分で受ける（FindInMaterial は譲る）
+      {...{ [FIND_OWN_ATTR]: "" }}
       style={{
         width: "100%",
         height: "100%",

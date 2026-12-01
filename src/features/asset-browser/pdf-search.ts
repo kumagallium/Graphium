@@ -200,6 +200,14 @@ export function searchPages(
 export const PDF_HIGHLIGHT_NAME = "gph-pdf-match";
 export const PDF_HIGHLIGHT_ACTIVE_NAME = "gph-pdf-match-active";
 
+/** 塗り分けるハイライト名の組。 */
+export type HighlightNames = { all: string; active: string };
+
+const PDF_HIGHLIGHT_NAMES: HighlightNames = {
+  all: PDF_HIGHLIGHT_NAME,
+  active: PDF_HIGHLIGHT_ACTIVE_NAME,
+};
+
 type HighlightRegistryLike = {
   set: (name: string, highlight: unknown) => void;
   delete: (name: string) => void;
@@ -219,7 +227,11 @@ function highlightRegistry(): HighlightRegistryLike | null {
  * マッチをハイライトする。CSS Custom Highlight API 非対応の環境では
  * 何もしない（ヒット件数と該当箇所へのスクロールだけが効く）。
  */
-export function applyHighlights(matches: PdfSearchMatch[], activeIndex: number): void {
+export function applyHighlights(
+  matches: ReadonlyArray<{ range: Range }>,
+  activeIndex: number,
+  names: HighlightNames = PDF_HIGHLIGHT_NAMES,
+): void {
   const registry = highlightRegistry();
   if (!registry) return;
   // Range は spread ではなく add で入れる。`new Highlight(...ranges)` は
@@ -234,22 +246,22 @@ export function applyHighlights(matches: PdfSearchMatch[], activeIndex: number):
     others.add(matches[i].range);
     otherCount++;
   }
-  if (otherCount > 0) registry.set(PDF_HIGHLIGHT_NAME, others);
-  else registry.delete(PDF_HIGHLIGHT_NAME);
+  if (otherCount > 0) registry.set(names.all, others);
+  else registry.delete(names.all);
   const active = matches[activeIndex]?.range;
   if (active) {
     const activeHl = new Ctor();
     activeHl.add(active);
-    registry.set(PDF_HIGHLIGHT_ACTIVE_NAME, activeHl);
+    registry.set(names.active, activeHl);
   } else {
-    registry.delete(PDF_HIGHLIGHT_ACTIVE_NAME);
+    registry.delete(names.active);
   }
 }
 
 /** ハイライトを全部消す（検索バーを閉じたとき・アンマウント時）。 */
-export function clearHighlights(): void {
+export function clearHighlights(names: HighlightNames = PDF_HIGHLIGHT_NAMES): void {
   const registry = highlightRegistry();
   if (!registry) return;
-  registry.delete(PDF_HIGHLIGHT_NAME);
-  registry.delete(PDF_HIGHLIGHT_ACTIVE_NAME);
+  registry.delete(names.all);
+  registry.delete(names.active);
 }

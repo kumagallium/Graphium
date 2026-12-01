@@ -2469,6 +2469,7 @@ export const ko: Record<string, string> = {
   "asset.quoteToNoteDone": "노트에 인용했습니다",
   "asset.quoteDismiss": "선택 해제",
   "asset.pdf.zoomIn": "확대",
+  "asset.find": "자료에서 찾기",
   "asset.pdf.find": "PDF에서 찾기",
   "asset.pdf.zoomOut": "축소",
   "asset.pdf.zoomReset": "원래 크기로",

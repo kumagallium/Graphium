@@ -2524,6 +2524,7 @@ export const en: Record<string, string> = {
   "asset.quoteToNoteDone": "Quoted in the note",
   "asset.quoteDismiss": "Dismiss",
   "asset.pdf.zoomIn": "Zoom in",
+  "asset.find": "Find in material",
   "asset.pdf.find": "Find in PDF",
   "asset.pdf.zoomOut": "Zoom out",
   "asset.pdf.zoomReset": "Reset zoom",

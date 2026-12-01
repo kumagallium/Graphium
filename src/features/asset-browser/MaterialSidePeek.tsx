@@ -17,6 +17,7 @@ import type { EditMediaContexts, MediaIndex, MediaIndexEntry, MediaSharedRef } f
 import type { NoteFolderLookup } from "./asset-folders";
 import type { ContextSuggestion } from "../note-context/ContextTagPicker";
 import { MediaPreview } from "./media-preview";
+import { FindInMaterial, isFindableMaterial } from "./FindInMaterial";
 import type { CitationSource } from "./SelectionPill";
 import type { MaterialFocus } from "./pdf-quote-anchor";
 import {
@@ -339,7 +340,10 @@ export function MaterialSidePeek({
       />
 
       {/* 本体 viewer */}
-      <div
+      <FindInMaterial
+        enabled={previewOverride == null && isFindableMaterial(entry.type)}
+        materialKey={entry.fileId}
+        hasToolbar={entry.type === "url"}
         style={{
           flex: 1,
           display: "flex",
@@ -361,7 +365,7 @@ export function MaterialSidePeek({
             noteTitleOf={noteTitleOf}
           />
         )}
-      </div>
+      </FindInMaterial>
 
       {/* 呼び出し側の追加セクション（受信箱プレビューのファイル情報 + 取り込みボタン等） */}
       {footer}
