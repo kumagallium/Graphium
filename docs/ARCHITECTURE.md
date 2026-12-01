@@ -3623,7 +3623,8 @@ The same `src/` tree is built four different ways.
   (`script-src 'self' 'wasm-unsafe-eval'`, no `unsafe-eval`/`unsafe-inline`
   for scripts). The only additions are Google Identity Services for the Drive
   sign-in (`accounts.google.com/gsi/…` in `script-src` / `style-src` /
-  `frame-src`) and a `sha256-…` hash for each inline `<script>` left in the
+  `frame-src`), the YouTube player frame
+  (`https://www.youtube-nocookie.com/embed/` in `frame-src`), and a `sha256-…` hash for each inline `<script>` left in the
   HTML (the returning-visitor redirect in `index.html`). `object-src` and
   `frame-src` also allow `blob:` so the shared library's PDF preview
   (`<embed>` of a blob URL) works: Chrome's PDF viewer checks the embed
@@ -3632,7 +3633,8 @@ The same `src/` tree is built four different ways.
   images); `upgrade-insecure-requests` is omitted so a LAN `http` self-host
   keeps working. `pnpm csp:check` (`scripts/check-csp.mjs`) verifies the
   built `dist`, and `e2e/csp-smoke.mjs` opens it in a browser and fails on
-  any violation. The desktop app's CSP lives in `tauri.conf.json` (§4.2).
+  any violation. The desktop app's CSP lives in `tauri.conf.json`
+  (§4.2), with a macOS variant in `tauri.macos.conf.json` (§6.1, YouTube playback).
 - **No external timestamps.** The PWA has no sidecar, and the public timestamp
   services refuse cross-origin browser requests (CORS), so a sealed snapshot
   can be frozen but cannot get an RFC 3161 / OpenTimestamps proof there
@@ -5818,6 +5820,33 @@ and fetched once through `image-proxy`. It runs when the URL is registered,
 when a video material without a title or a thumbnail source is opened, and in the capped
 backfill of older bookmarks (eight per session). A bookmark block in a note
 still goes through the remote-content gate.
+
+**YouTube playback.** Pressing play on a YouTube card (material view or bookmark
+block) creates a player frame (`src/features/asset-browser/youtube-player.tsx`);
+nothing is loaded from YouTube before that, and the playing state is never
+saved. The frame is sandboxed (no top-level navigation, no downloads), and its
+address is built from the 11-character video id and an integer start time.
+On the web it is `youtube-nocookie.com/embed/`. The desktop app runs on
+`tauri://`, which sends no Referer, and YouTube then refuses to play
+(error 153); on macOS the frame therefore loads a static relay page,
+`public/youtube-player.html`, served from GitHub Pages (the origin of the
+hosted web version, so this page must stay static and never put its input into
+HTML). The id is passed
+after `#`, so it is not sent to that server; the page's own CSP allows one
+hashed script and `youtube-nocookie.com` frames only. `tauri.macos.conf.json`
+opens `frame-src` for that single page (a test keeps the rest of the CSP equal
+to `tauri.conf.json`). A page in the frame can reach WebKit's raw
+`messageHandlers.ipc`, but initialization scripts, and so the invoke key, go to
+the main frame only, and Tauri refuses remote-origin commands even with the
+right key (checked on macOS with a frame that was handed the key: raw messages,
+`ipc://` fetches and plugin commands were all refused). **No capability may
+list a `remote` URL.** `frame-src` binds only the direct child, so a hostile
+page in the frame could still nest the app's own `tauri://` page, which is
+same-origin with the window (`frame-ancestors` had no effect there). The
+desktop app therefore refuses to start inside a frame
+(`src/lib/frame-guard.ts`, the first import of `main.tsx`). Windows keeps `frame-src 'none'` and opens the browser
+instead: WebView2 runs initialization scripts inside frames too, so the key is
+readable there, and that has not been tested on a real machine.
 
 **Outbound fetches.** `image-proxy` follows redirects by hand (at most five),
 checks each hop's destination *before* sending (loopback, private, link-local,

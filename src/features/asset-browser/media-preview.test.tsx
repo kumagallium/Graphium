@@ -2,8 +2,8 @@
 // MediaPreview の url 分岐。控えが壊れた置き場の URL は、Web として取りに行かない（UrlReaderView を描かない）。
 
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
-import { LocaleProvider } from "../../i18n";
+import { render, screen, cleanup, fireEvent } from "@testing-library/react";
+import { LocaleProvider, t } from "../../i18n";
 import type { MediaIndexEntry } from "./media-index";
 import { buildPlaceUrl } from "../linked-files/link-url";
 
@@ -66,6 +66,25 @@ describe("MediaPreview url 分岐", () => {
     expect(document.querySelector(`a[href="${url}"]`)).toBeTruthy();
     // 描画で YouTube の画像を取りに行かない
     expect(document.querySelector('img[src*="ytimg"]')).toBeNull();
+  });
+
+  it("YouTube の動画は、押したときだけ再生枠を開き、閉じると消える", () => {
+    renderIt(
+      entry({
+        url: "https://youtu.be/abcDEF_12-3?t=1m30s",
+        name: "パンの発酵",
+        urlMeta: { domain: "youtu.be", description: "Bakery", ogImage: "https://i.ytimg.com/vi/abcDEF_12-3/hqdefault.jpg" },
+      }),
+    );
+    expect(document.querySelector("iframe")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: t("asset.youtube.play") }));
+    const frame = document.querySelector("iframe");
+    expect(frame?.getAttribute("src")).toBe(
+      "https://www.youtube-nocookie.com/embed/abcDEF_12-3?autoplay=1&playsinline=1&rel=0&start=90",
+    );
+    expect(frame?.getAttribute("sandbox")).not.toContain("top-navigation");
+    fireEvent.click(screen.getByRole("button", { name: t("asset.youtube.close") }));
+    expect(document.querySelector("iframe")).toBeNull();
   });
 
   it("YouTube でもチャンネルのページは UrlReaderView", () => {

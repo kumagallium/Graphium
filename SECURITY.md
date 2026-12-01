@@ -56,7 +56,8 @@ Graphium handles research notes and, when AI features are used, third-party LLM 
   `'self'` only, so injected `<script>` from note content, imported URLs, or
   AI output cannot execute. `img-src`/`connect-src` allow `https:` because the
   app renders arbitrary bookmark/OG images and fetches user-pasted URLs for
-  link previews.
+  link previews. `frame-src` is `'none'`, except on macOS, where it allows
+  one static page that plays YouTube videos (`src-tauri/tauri.macos.conf.json`).
 - **Loopback-only local API** — the desktop sidecar and the local server bind
   to `127.0.0.1` (v0.16.10+; override with `GRAPHIUM_BIND_HOST`), so the local
   API is not reachable from other machines.

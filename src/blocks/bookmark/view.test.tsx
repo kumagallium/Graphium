@@ -9,7 +9,7 @@
 // メタデータがあるカードは何も出さずに描ける」の 3 点を実際に描いて確かめる。
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { cleanup, render, act } from "@testing-library/react";
+import { cleanup, render, act, fireEvent, screen } from "@testing-library/react";
 import { BookmarkCard } from "./view";
 import { insertBookmarkBlockFromPaste } from "../../features/asset-browser/url-paste";
 import {
@@ -202,5 +202,35 @@ describe("貼り付け経路", () => {
     );
     // 挿入そのものはネットワークに触らない（メタデータ取得は registerUrlAsset 側）
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("YouTube のカード", () => {
+  const YT = "https://www.youtube.com/watch?v=abcDEF_12-3";
+  const props = { url: YT, title: "パンの発酵", domain: "www.youtube.com" };
+
+  it("描いただけでは枠を作らず、押すとその場で開く。ノートは書き換えない", () => {
+    const editor = makeEditor("yt-scope");
+    render(<BookmarkCard block={bookmarkBlock(props)} editor={editor} />);
+    expect(document.querySelector("iframe")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(t("asset.youtube.play")) }));
+    expect(document.querySelector("iframe")?.getAttribute("src")).toContain(
+      "https://www.youtube-nocookie.com/embed/abcDEF_12-3?",
+    );
+    expect(editor.updateBlock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: t("asset.youtube.close") }));
+    expect(document.querySelector("iframe")).toBeNull();
+  });
+
+  it("読み込みを止めているカード（題が無い）には再生ボタンを出さない", () => {
+    const editor = makeEditor("yt-gated");
+    render(<BookmarkCard block={bookmarkBlock({ url: YT })} editor={editor} />);
+    expect(screen.queryByRole("button", { name: new RegExp(t("asset.youtube.play")) })).toBeNull();
+  });
+
+  it("YouTube 以外のカードには再生ボタンを出さない", () => {
+    const editor = makeEditor("yt-other");
+    render(<BookmarkCard block={bookmarkBlock({ title: "x" })} editor={editor} />);
+    expect(screen.queryByRole("button", { name: new RegExp(t("asset.youtube.play")) })).toBeNull();
   });
 });
