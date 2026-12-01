@@ -87,6 +87,8 @@ export function insertBookmarkBlockFromPaste(
   url: string,
   blockId: string,
   removeBlockMetadata?: (blockIds: string[]) => void,
+  /** "large" なら、YouTube の動画を大きなサムネイルで置く（「動画を埋め込む」） */
+  display?: "large",
 ): string | null {
   const block = editor?.getBlock?.(blockId);
   if (!block) return null;
@@ -94,7 +96,10 @@ export function insertBookmarkBlockFromPaste(
   const inserted = editor.insertBlocks(
     [{
       type: "bookmark",
-      props: { url, title: "", description: "", ogImage: "", domain: extractDomain(url) },
+      props: {
+        url, title: "", description: "", ogImage: "", domain: extractDomain(url),
+        ...(display ? { display } : {}),
+      },
     }],
     block,
     "after",

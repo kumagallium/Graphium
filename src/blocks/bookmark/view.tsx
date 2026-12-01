@@ -4,6 +4,7 @@
 import { safeExternalHref } from "../../lib/safe-href";
 import { createReactBlockSpec } from "@blocknote/react";
 import { useState, useEffect } from "react";
+import { ExternalLink, Maximize2, RectangleHorizontal } from "lucide-react";
 import { fetchUrlMetadata, extractDomain } from "../../features/asset-browser/media-index";
 import { useBookmarkMaterialName, useBookmarkPreviewImage } from "../../features/asset-browser/preview-image";
 import { Favicon } from "../../features/asset-browser/favicon";
@@ -17,6 +18,8 @@ import {
 } from "../remote-content/store";
 // BlockNote のブロック render は React ツリー外でも呼ばれ得るため、Context 不要の t を使う
 import { t, useLocaleSubscription } from "../../i18n";
+import { openExternalUrl } from "../../lib/external-link";
+import { parseYouTubeVideoId } from "../../lib/youtube";
 import { openBookmarkPeek } from "./callbacks";
 
 /**
@@ -26,7 +29,7 @@ import { openBookmarkPeek } from "./callbacks";
 export type BookmarkCardProps = {
   block: {
     id: string;
-    props: { url: string; title: string; description: string; domain: string };
+    props: { url: string; title: string; description: string; domain: string; display?: string };
   };
   editor: any;
 };
@@ -39,6 +42,8 @@ export function BookmarkCard({ block, editor }: BookmarkCardProps) {
   // 言語切替でラベルを引き直す（BlockNote の render は Context を辿れないため購読する）
   useLocaleSubscription();
   const { url, title, description, domain } = block.props;
+  // 大きく表示するのは YouTube の動画だけ（ほかの URL に付いていてもカードで描く）
+  const large = block.props.display === "large" && parseYouTubeVideoId(url) !== null;
   const [meta, setMeta] = useState({
     title: title || "",
     description: description || "",
@@ -56,7 +61,9 @@ export function BookmarkCard({ block, editor }: BookmarkCardProps) {
   const hero = useBookmarkPreviewImage(url);
   // 題を取れなかったカード（題がドメイン名のまま）は、素材の側に付いた題を映す。
   // ノートの中身は書き換えない
-  const materialName = useBookmarkMaterialName(url, Boolean(title) && title === extractDomain(url));
+  // （大きく表示の動画は取得を待たずに描くので、題が空のときも素材の題を引く）
+  const placeholderTitle = Boolean(title) && title === extractDomain(url);
+  const materialName = useBookmarkMaterialName(url, placeholderTitle || (large && !title));
 
   // ── 外部メディアゲート ──
   //
@@ -81,7 +88,10 @@ export function BookmarkCard({ block, editor }: BookmarkCardProps) {
   // 貼った直後のカードもいったんこの枠になる。
   const scope = editorRemoteScope(editor);
   const remoteAllowed = useRemoteContentAllowed(scope);
-  const gated = Boolean(url) && !title && !remoteAllowed;
+  // 大きく表示の動画は、題が無くても手元の控え（素材の題・サムネイル）だけで描く。
+  // 同意前は取りに行かないので、枠を出して止める必要が無い。
+  const fetchBlocked = Boolean(url) && !title && !remoteAllowed;
+  const gated = fetchBlocked && !large;
   // バーの件数に数えるのは、カードごと差し止めているこの状態だけ。メタデータが揃っていて
   // favicon だけ伏せているカードまで数えると、自分で貼ったブックマークのあるノートで
   // バーが出っぱなしになり、それを消したい人が「読み込む」を押して**そのノートの他の**
@@ -90,7 +100,12 @@ export function BookmarkCard({ block, editor }: BookmarkCardProps) {
 
   // メタデータ未取得で URL がある場合、自動取得して props を更新
   useEffect(() => {
-    if (!url || title || gated) return;
+    // 素材の題が手元にあれば、それを書き込んで取得しない（貼った直後の動画。書き出しの題になる）
+    if (url && !title && large && materialName) {
+      if (editor.isEditable !== false) editor.updateBlock(block, { props: { title: materialName } });
+      return;
+    }
+    if (!url || title || fetchBlocked) return;
     let cancelled = false;
     setLoading(true);
     fetchUrlMetadata(url).then((fetched) => {
@@ -116,7 +131,7 @@ export function BookmarkCard({ block, editor }: BookmarkCardProps) {
       if (!cancelled) setLoading(false);
     });
     return () => { cancelled = true; };
-  }, [url, title, gated]);
+  }, [url, title, fetchBlocked, large, materialName]);
 
   // URL 未設定
   if (!url) {
@@ -180,7 +195,7 @@ export function BookmarkCard({ block, editor }: BookmarkCardProps) {
   }
 
   // 読み込み中
-  if (loading && !meta.title) {
+  if (loading && !meta.title && !large) {
     return (
       <div style={styles.card}>
         <div style={styles.cardBody}>
@@ -207,8 +222,68 @@ export function BookmarkCard({ block, editor }: BookmarkCardProps) {
   const playable = canPlayYouTube(url);
   if (playable && playingUrl === url) {
     return (
-      <div style={styles.player} contentEditable={false}>
+      <div style={large ? { ...styles.player, maxWidth: styles.largeFrame.maxWidth } : styles.player} contentEditable={false}>
         <YouTubePlayer url={url} title={cardTitle} onClose={() => setPlayingUrl(null)} />
+      </div>
+    );
+  }
+
+  const setDisplay = (next: "large" | undefined) => {
+    editor.updateBlock(block, { props: { display: next } });
+  };
+  const editable = editor?.isEditable !== false;
+
+  if (large) {
+    const play = () => setPlayingUrl(url);
+    return (
+      <div style={styles.largeFrame} contentEditable={false}>
+        <button
+          type="button"
+          style={styles.largeHero}
+          aria-label={`${playable ? t("asset.youtube.play") : t("asset.youtube.open")}: ${cardTitle}`}
+          title={playable ? `${t("asset.youtube.play")} — ${t("asset.youtube.playHint")}` : t("asset.youtube.open")}
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (playable) play();
+            else void openExternalUrl(url);
+          }}
+          onKeyDown={(e) => e.stopPropagation()}
+        >
+          {hero && (
+            <img src={hero} alt="" style={styles.hero} referrerPolicy="no-referrer" />
+          )}
+          {playable && (
+            <span style={styles.largeMark}>
+              <YouTubePlayMark size={24} />
+            </span>
+          )}
+        </button>
+        <div style={styles.largeRow}>
+          {/* 題を押すと、カードと同じようにサイドピークで開く */}
+          <button type="button" style={styles.largeTitle} title={cardTitle} onClick={handleCardClick}>
+            {cardTitle}
+          </button>
+          {meta.description && <span style={styles.largeChannel}>{meta.description}</span>}
+          <button
+            type="button"
+            style={styles.smallAction}
+            onClick={(e) => { e.preventDefault(); void openExternalUrl(url); }}
+          >
+            <ExternalLink size={12} />
+            {t("asset.youtube.open")}
+          </button>
+          {editable && (
+            <button
+              type="button"
+              style={styles.smallAction}
+              onClick={(e) => { e.preventDefault(); setDisplay(undefined); }}
+            >
+              <RectangleHorizontal size={12} />
+              {t("asset.youtube.showCard")}
+            </button>
+          )}
+        </div>
       </div>
     );
   }
@@ -247,6 +322,17 @@ export function BookmarkCard({ block, editor }: BookmarkCardProps) {
             />
           )}
           <span style={styles.domain}>{displayDomain}</span>
+          {playable && editable && (
+            <button
+              type="button"
+              style={styles.smallAction}
+              onClick={(e) => { e.preventDefault(); e.stopPropagation(); setDisplay("large"); }}
+              onKeyDown={(e) => e.stopPropagation()}
+            >
+              <Maximize2 size={12} />
+              {t("asset.youtube.showLarge")}
+            </button>
+          )}
         </div>
       </div>
       {/* 右: プレビュー画像（ローカルキャッシュの data URL のみ） */}
@@ -333,6 +419,9 @@ export const BookmarkBlock = createReactBlockSpec(
       ogImage: { default: "" },
       // ドメイン名
       domain: { default: "" },
+      // "large" は YouTube の動画を大きなサムネイルで置く。無いノートの JSON を変えないよう、
+      // 既定は undefined（書かれない）
+      display: { default: undefined, type: "string" as const },
     },
     content: "none" as const,
   },
@@ -417,6 +506,69 @@ const styles: Record<string, React.CSSProperties> = {
     background: "var(--color-card)",
     padding: 8,
     width: "100%",
+  },
+  largeFrame: {
+    width: "100%",
+    maxWidth: 800,
+    border: "1px solid var(--color-border-subtle)",
+    borderRadius: 8,
+    overflow: "hidden",
+    background: "var(--color-card)",
+  },
+  largeHero: {
+    position: "relative" as const,
+    display: "block",
+    width: "100%",
+    aspectRatio: "16 / 9",
+    border: 0,
+    padding: 0,
+    background: "var(--color-muted)",
+    cursor: "pointer",
+  },
+  largeMark: {
+    position: "absolute" as const,
+    inset: 0,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  largeRow: {
+    display: "flex",
+    flexWrap: "wrap" as const,
+    alignItems: "center",
+    gap: "4px 12px",
+    padding: "8px 12px",
+  },
+  largeTitle: {
+    flex: "1 1 200px",
+    minWidth: 0,
+    border: 0,
+    padding: 0,
+    background: "transparent",
+    textAlign: "left" as const,
+    fontSize: 14,
+    fontWeight: 600,
+    color: "var(--color-foreground)",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap" as const,
+    cursor: "pointer",
+  },
+  largeChannel: {
+    fontSize: 12,
+    color: "var(--color-muted-foreground)",
+  },
+  smallAction: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 4,
+    flexShrink: 0,
+    border: 0,
+    padding: 0,
+    background: "transparent",
+    fontSize: 12,
+    color: "var(--color-muted-foreground)",
+    cursor: "pointer",
   },
   playButton: {
     position: "absolute" as const,

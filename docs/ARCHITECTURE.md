@@ -5836,7 +5836,11 @@ request carries no cookies or referrer. Only the two strings are used; the
 and fetched once through `image-proxy`. It runs when the URL is registered,
 when a video material without a title or a thumbnail source is opened, and in the capped
 backfill of older bookmarks (eight per session). A bookmark block in a note
-still goes through the remote-content gate.
+still goes through the remote-content gate. A YouTube bookmark shown large
+(`display: "large"`, an optional block prop) is drawn from local data only (the
+material's name and cached thumbnail) instead of the gate's placeholder; until
+the note's remote content is allowed it fetches nothing, and the prop has no
+effect on any other URL.
 
 **YouTube playback.** Pressing play on a YouTube card (material view or bookmark
 block) creates a player frame (`src/features/asset-browser/youtube-player.tsx`);
