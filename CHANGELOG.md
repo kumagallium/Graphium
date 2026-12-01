@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.177.4](https://github.com/kumagallium/Graphium/compare/v0.177.3...v0.177.4) - 2026-12-01
+
+- [fix] Keep recording and transcribing when the disk can't be written by @kumagallium in https://github.com/kumagallium/Graphium/pull/1976
+
 ## [v0.177.3](https://github.com/kumagallium/Graphium/compare/v0.177.2...v0.177.3) - 2026-12-01
 
 - [docs] Manual: badge for the recording display in the sidebar (v0.177.2) by @kumagallium in https://github.com/kumagallium/Graphium/pull/1973
