@@ -1,7 +1,7 @@
 /* 機能ロードマップ（frontmatter の pageClass: roadmap-page）だけに効く見た目。
  *
  * Markdown の表はそのまま残し（検索・manual:check・JS 無しでも読める）、CSS で
- * 「章 › 月 › 節目」の縦のタイムラインに見せる。月の最初の表が目玉、`::: details`
+ * 「月 › 節目」の縦のタイムラインに見せる。月の最初の表が目玉、`::: details`
  * の中が畳んだ残り。色は custom.css の VitePress 変数だけを使う（ダークも追従）。
  */
 
@@ -52,24 +52,9 @@
 .rm-pace__bar {
   width: min(70%, 44px);
   max-height: calc(100% - 20px);
-  display: flex;
-  flex-direction: column-reverse;
-  overflow: hidden;
   border-radius: 4px 4px 0 0;
-  transition: filter 0.15s;
-}
-/* 章の濃淡（棒の積み・帯で共通）。隣り合う章が見分けられれば足りるので 2 色で交互 */
-.rm-pace__seg.is-odd,
-.rm-pace__band.is-odd {
   background: color-mix(in srgb, var(--vp-c-brand-1) 60%, transparent);
-}
-.rm-pace__seg.is-even,
-.rm-pace__band.is-even {
-  background: color-mix(in srgb, var(--vp-c-brand-1) 28%, transparent);
-}
-.rm-pace__seg {
-  display: block;
-  flex: none;
+  transition: filter 0.15s;
 }
 .rm-pace__month,
 .rm-pace__year,
@@ -96,39 +81,6 @@
   filter: brightness(0.82);
 }
 
-/* 章の帯: 月の軸に重ねて、章が受け持つ期間を示す */
-.rm-pace__bands {
-  position: relative;
-  height: 28px;
-  margin: 6px 0 0;
-}
-.vp-doc a.rm-pace__band {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  border-left: 2px solid var(--vp-c-bg);
-  color: var(--vp-c-text-1);
-  font-family: var(--vp-font-family-mono);
-  font-size: 12px;
-  font-weight: 500;
-  text-decoration: none;
-  transition: filter 0.15s;
-}
-.vp-doc a.rm-pace__band:first-child {
-  border-left: 0;
-  border-radius: 6px 0 0 6px;
-}
-.vp-doc a.rm-pace__band:last-child {
-  border-radius: 0 6px 6px 0;
-}
-.vp-doc a.rm-pace__band:hover,
-.vp-doc a.rm-pace__band:focus-visible {
-  filter: brightness(0.82);
-}
 .vp-doc .rm-pace__bars a:hover .rm-pace__count,
 .vp-doc .rm-pace__bars a:hover .rm-pace__month {
   color: var(--vp-c-brand-1);
@@ -139,29 +91,16 @@
   color: var(--vp-c-text-3);
 }
 
-/* ── 章（h2）: 番号の見出しと帯の絵 ─────────────────── */
-.roadmap-page .vp-doc {
-  counter-reset: rm-chapter;
-}
-.roadmap-page .vp-doc h2[id^='chapter-'] {
-  counter-increment: rm-chapter;
+/* ── 月（h2）: 要約 1 行と帯の絵 ─────────────────── */
+.roadmap-page .vp-doc h2[id^='m-'] {
   margin-top: 56px;
 }
-.roadmap-page .vp-doc h2[id^='chapter-']::before {
-  content: 'Chapter ' counter(rm-chapter);
-  display: block;
-  margin-bottom: 2px;
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  color: var(--vp-c-brand-1);
-}
-html[lang^='ja'] .roadmap-page .vp-doc h2[id^='chapter-']::before {
-  content: '第 ' counter(rm-chapter) ' 章';
-  letter-spacing: 0;
-}
-.roadmap-page .vp-doc h2[id^='chapter-'] + p {
+.roadmap-page .vp-doc h2[id^='m-'] + p {
   color: var(--vp-c-text-2);
+}
+/* 以前の章（#chapter-N）への飛び先。月の見出しが見えるところで止める */
+.roadmap-page .vp-doc a[id^='chapter-'] {
+  scroll-margin-top: 160px;
 }
 .roadmap-page .vp-doc p:has(> img:only-child) img {
   width: 100%;
@@ -172,31 +111,7 @@ html[lang^='ja'] .roadmap-page .vp-doc h2[id^='chapter-']::before {
   border-radius: 12px;
 }
 
-/* ── 月（h3）と節目（表の行）: 1 本の背骨に点を打つ ──────── */
-.roadmap-page .vp-doc h3[id^='m-'] {
-  position: relative;
-  margin: 0 0 0 var(--rm-spine);
-  padding: 20px 0 6px 24px;
-  border-left: 2px solid var(--rm-line);
-  font-size: 17px;
-}
-.roadmap-page .vp-doc h2 + p + p + h3[id^='m-'],
-.roadmap-page .vp-doc h2 + p + h3[id^='m-'] {
-  margin-top: 16px;
-}
-.roadmap-page .vp-doc h3[id^='m-']::before {
-  content: '';
-  position: absolute;
-  left: -9px;
-  top: 25px;
-  width: 16px;
-  height: 16px;
-  box-sizing: border-box;
-  border: 3px solid var(--vp-c-brand-1);
-  border-radius: 50%;
-  background: var(--vp-c-bg);
-}
-
+/* ── 節目（表の行）: 1 本の背骨に点を打つ ─────────────── */
 .roadmap-page .vp-doc table {
   display: block;
   margin: 0 0 0 var(--rm-spine);
@@ -322,10 +237,6 @@ html[lang^='ja'] .roadmap-page .vp-doc h2[id^='chapter-']::before {
 .rm-pace--crowded .rm-pace__bars li:not(.is-quarter) .rm-pace__month {
   visibility: hidden;
 }
-.vp-doc a.rm-pace__band.is-narrow {
-  font-size: 0;
-}
-
 @media (max-width: 640px) {
   .rm-pace--dense .rm-pace__bars li:not(.is-quarter) .rm-pace__month {
     visibility: hidden;
@@ -363,14 +274,41 @@ html[lang^='ja'] .roadmap-page .vp-doc h2[id^='chapter-']::before {
 .rm-quick__toggle:hover {
   text-decoration: underline;
 }
-.rm-quick__chapter {
+.rm-quick__areas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 8px;
+}
+.rm-area {
+  padding: 3px 12px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 6px;
+  background: var(--vp-c-bg);
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--vp-c-text-2);
+  transition: border-color 0.15s, background-color 0.15s;
+}
+.rm-area:hover {
+  border-color: var(--vp-c-brand-1);
+}
+.rm-area[aria-pressed='true'] {
+  border-color: var(--vp-c-brand-1);
+  background: color-mix(in srgb, var(--vp-c-brand-1) 12%, transparent);
+  color: var(--vp-c-text-1);
+  font-weight: 500;
+}
+.rm-area__n {
+  font-family: var(--vp-font-family-mono);
+  font-size: 11px;
+  color: var(--vp-c-text-3);
+}
+.rm-quick__month {
   padding: 12px 0 14px;
   border-top: 1px solid var(--vp-c-divider);
 }
 .vp-doc a.rm-quick__title {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 8px;
   font-size: 15px;
   font-weight: 600;
   color: var(--vp-c-text-1);
@@ -379,37 +317,17 @@ html[lang^='ja'] .roadmap-page .vp-doc h2[id^='chapter-']::before {
 .vp-doc a.rm-quick__title:hover {
   color: var(--vp-c-brand-1);
 }
-.rm-quick__n {
-  font-family: var(--vp-font-family-mono);
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--vp-c-brand-1);
-}
-.vp-doc .rm-quick dl {
-  display: grid;
-  grid-template-columns: 6.5em minmax(0, 1fr);
-  gap: 8px 12px;
-  margin: 8px 0 0;
-}
-.vp-doc .rm-quick dt {
+.vp-doc .rm-quick__summary {
   margin: 0;
-  padding-top: 3px;
-  font-size: 13px;
-  font-weight: 400;
-  white-space: nowrap;
-}
-.vp-doc .rm-quick dt a {
+  font-size: 14px;
+  line-height: 1.7;
   color: var(--vp-c-text-2);
-  text-decoration: none;
 }
-.vp-doc .rm-quick dt a:hover {
-  color: var(--vp-c-brand-1);
-}
-.vp-doc .rm-quick dd {
+.rm-quick__chips {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin: 0;
+  margin-top: 8px;
 }
 .vp-doc .rm-chip {
   display: inline-flex;
@@ -454,13 +372,4 @@ html[lang^='ja'] .roadmap-page .vp-doc h2[id^='chapter-']::before {
   border-radius: 8px;
   background: color-mix(in srgb, var(--vp-c-brand-1) 12%, transparent);
   transition: background-color 0.4s;
-}
-@media (max-width: 640px) {
-  .vp-doc .rm-quick dl {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 4px;
-  }
-  .vp-doc .rm-quick dt {
-    padding-top: 8px;
-  }
 }

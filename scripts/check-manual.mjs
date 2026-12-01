@@ -9,6 +9,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { parseRoadmap } from "./roadmap-parse.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const MANUAL = path.join(ROOT, "manual");
@@ -16,6 +17,13 @@ const CHANGELOG = path.join(ROOT, "CHANGELOG.md");
 
 /** ロードマップがこれ以上マイナー版を取りこぼしたら落とす */
 const MAX_MINOR_LAG = 2;
+
+/** 閉じた月（最新でない月）の目玉の数。行がこれより少ない月は全行を目玉として出す */
+const MIN_HIGHLIGHTS = 3;
+const MAX_HIGHLIGHTS = 5;
+
+/** ロードマップの行の説明（題のリンクを除く）の上限。詳しい説明はリンク先の章に書く */
+const MAX_DESCRIPTION = { en: 160, ja: 80 };
 
 const errors = [];
 const warnings = [];
@@ -97,6 +105,7 @@ const roadmaps = {
   ja: path.join(MANUAL, "ja", "roadmap.md"),
 };
 const roadmapVersions = {};
+const roadmapRows = {};
 
 for (const [locale, file] of Object.entries(roadmaps)) {
   if (!fs.existsSync(file)) {
@@ -104,9 +113,11 @@ for (const [locale, file] of Object.entries(roadmaps)) {
     continue;
   }
   const text = fs.readFileSync(file, "utf8");
+  const { months, items } = parseRoadmap(text);
   // 表の 1 列目に太字で置いたバージョン: | **v0.23.0** | ... |
-  const versions = new Set([...text.matchAll(/\|\s*\*\*(v\d+\.\d+\.\d+)\*\*\s*\|/g)].map((m) => m[1]));
+  const versions = new Set(items.map((i) => i.version));
   roadmapVersions[locale] = versions;
+  roadmapRows[locale] = items;
 
   if (versions.size === 0) {
     errors.push(`${rel(file)}: 節目を 1 件も読めませんでした（表の形式が変わった？）`);
@@ -117,36 +128,43 @@ for (const [locale, file] of Object.entries(roadmaps)) {
       errors.push(`${rel(file)}: ロードマップの ${v} が CHANGELOG に存在しません`);
     }
   }
-  // 章 › 月 › 節目の並び: 行はその月の見出し（{#m-YYYY-MM…}）の下に置き、
-  // 畳んだ残り（::: details）の要約の件数は中の行数と合わせる（歩みのグラフと章カードはここから数える）
-  {
-    let month = null;
-    let fold = null; // { declared, rows, line }
-    text.split("\n").forEach((line, i) => {
-      const h3 = line.match(/^###\s+.+\{#m-(\d{4}-\d{2})[\w-]*\}\s*$/);
-      if (h3) month = h3[1];
-      else if (/^##\s/.test(line)) month = null;
-      const open = line.match(/^:::\s*details\s+(.*)$/);
-      if (open) {
-        const nums = open[1].match(/\d+/g);
-        fold = { declared: nums ? Number(nums.at(-1)) : null, rows: 0, line: i + 1 };
-        return;
-      }
-      if (fold && /^:::\s*$/.test(line)) {
-        if (fold.declared !== fold.rows) {
-          errors.push(`${rel(file)}:${fold.line}: 畳んだ節目の件数が ${fold.declared} と書かれていますが、中は ${fold.rows} 行です`);
-        }
-        fold = null;
-        return;
-      }
-      const row = line.match(/^\|\s*\*\*(v\d+\.\d+\.\d+)\*\*\s*\|\s*(\d{4}-\d{2})-\d{2}\s*\|/);
-      if (!row) return;
-      if (fold) fold.rows += 1;
-      if (month !== row[2]) {
-        errors.push(`${rel(file)}:${i + 1}: ${row[1]}（${row[2]}）が ${month ?? "月の見出しの無い"} の下にあります`);
-      }
-    });
+  // 太字のバージョンで始まる行をすべて読めているか（日付や列の書き間違いで読み飛ばさない）
+  const written = text.split("\n").filter((l) => /^\|\s*\*\*v/.test(l)).length;
+  if (written !== items.length) {
+    errors.push(`${rel(file)}: 節目の行が ${written} 行ありますが、読めたのは ${items.length} 行です（| **vX.Y.Z** | YYYY-MM-DD | 説明 | の形で書く）`);
   }
+  for (const item of items) {
+    const at = `${rel(file)}:${item.line}: ${item.version}`;
+    if (item.monthKey !== item.date.slice(0, 7)) {
+      errors.push(`${at}（${item.date}）が ${item.monthKey ?? "月の見出しの無い所"} の下にあります`);
+    }
+    if (!item.area) {
+      errors.push(`${at} の分野が決まりません。該当ページへのリンクを入れるか、行の末尾に <!--area: id--> を書いてください（id は scripts/roadmap-parse.mjs の AREAS）`);
+    }
+    if (item.length > MAX_DESCRIPTION[locale]) {
+      errors.push(`${at} の説明が ${item.length} 文字あります（上限 ${MAX_DESCRIPTION[locale]}）。1 文に縮め、詳しい説明はリンク先の章に書いてください`);
+    }
+  }
+  // 新しい月が上。月が変わったら、前の月を閉じる（要約 1 行と目玉を選ぶ）。
+  // 分類の機会を月の替わり目に固定し、最後の区切りに溜まり続けるのを防ぐ。
+  months.forEach((month, n) => {
+    const at = `${rel(file)}:${month.line}: ${month.key}`;
+    if (n > 0 && month.key >= months[n - 1].key) {
+      errors.push(`${at} の並びが違います（新しい月が上、同じ月は 1 回だけ）`);
+    }
+    if (month.count === 0) errors.push(`${at} に節目がありません`);
+    if (n === 0) return; // いまの月は閉じなくてよい
+    if (!month.summary) {
+      errors.push(`${at} に要約がありません。月が変わったので、見出しの直後に 1 行書いてください`);
+    }
+    const tops = items.filter((i) => i.monthId === month.id && i.top).length;
+    const min = Math.min(MIN_HIGHLIGHTS, month.count);
+    if (tops < min || tops > MAX_HIGHLIGHTS) {
+      errors.push(
+        `${at} の目玉が ${tops} 件です（${min}〜${MAX_HIGHLIGHTS} 件）。月が変わったので、目玉を選んで残りを ::: details の中へ移してください`
+      );
+    }
+  });
 
   const newest = [...versions].sort(compareVersions).at(-1);
   const lag = minorDistance(newest, latestRelease.version);
@@ -164,6 +182,17 @@ if (roadmapVersions.en && roadmapVersions.ja) {
   const onlyJa = [...roadmapVersions.ja].filter((v) => !roadmapVersions.en.has(v));
   if (onlyEn.length) errors.push(`ロードマップ: 英語版にしかない節目 ${onlyEn.join(", ")}`);
   if (onlyJa.length) errors.push(`ロードマップ: 日本語版にしかない節目 ${onlyJa.join(", ")}`);
+  // 並び・目玉・分野も日英で同じにする（片方だけ閉じた・片方だけリンク先が違う、を拾う）
+  if (!onlyEn.length && !onlyJa.length) {
+    const shape = (i) => `${i.version} ${i.date} ${i.top ? "目玉" : "畳む"} ${i.area}`;
+    const [en, ja] = [roadmapRows.en.map(shape), roadmapRows.ja.map(shape)];
+    const n = Math.max(en.length, ja.length);
+    for (let k = 0; k < n; k += 1) {
+      if (en[k] === ja[k]) continue;
+      errors.push(`ロードマップ: ${k + 1} 行目が日英で違います（英: ${en[k] ?? "なし"} / 日: ${ja[k] ?? "なし"}）`);
+      break;
+    }
+  }
 }
 
 // ── 3. 画像・内部リンク・アンカーの実在 ───────────────────────────────
@@ -262,6 +291,37 @@ for (const file of pages) {
 }
 for (const shot of shots) {
   if (!used.has(shot)) warnings.push(`どのページからも参照されていない画像: ${shot}`);
+}
+
+// ── 5. 同梱の Node.js の版が、マニュアルの記載と合っているか ──────────
+// 同梱の版は scripts/fetch-node.mjs の NODE_VERSION の 1 か所で決まる。上げたときに
+// セキュリティのページ（#bundled-node）の「同梱している版」が古いまま残るのを止める。
+// ページ側は節の中に太字で **Node.js X.Y.Z** と書く。
+{
+  const fetchNode = fs.readFileSync(path.join(ROOT, "scripts", "fetch-node.mjs"), "utf8");
+  const bundled = fetchNode.match(/^const NODE_VERSION = "v(\d+\.\d+\.\d+)";/m)?.[1];
+  if (!bundled) {
+    errors.push("scripts/fetch-node.mjs から NODE_VERSION を読めませんでした（書き方が変わった？）");
+  } else {
+    for (const file of [path.join(MANUAL, "security.md"), path.join(MANUAL, "ja", "security.md")]) {
+      const text = fs.readFileSync(file, "utf8");
+      // 節の見出しから、次の同じ階層の見出しの手前まで
+      const section = text.match(/^## .*\{#bundled-node\}\s*$([\s\S]*?)(?=^## |(?![\s\S]))/m)?.[1];
+      if (section === undefined) {
+        errors.push(`${rel(file)}: 同梱の Node.js の節（{#bundled-node}）がありません`);
+        continue;
+      }
+      const written = [...section.matchAll(/\*\*Node\.js (\d+\.\d+\.\d+)\*\*/g)].map((m) => m[1]);
+      if (written.length === 0) {
+        errors.push(`${rel(file)}: #bundled-node の節に「**Node.js X.Y.Z**」の形の同梱の版がありません`);
+      } else if (written.some((v) => v !== bundled)) {
+        errors.push(
+          `${rel(file)}: #bundled-node の同梱の版が ${written.join(", ")} ですが、scripts/fetch-node.mjs は ${bundled} です` +
+            `（「同梱している版」を直し、対応の記録の表にも行を足してください）`
+        );
+      }
+    }
+  }
 }
 
 // ── 結果 ──────────────────────────────────────────────────────────────
