@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseYouTubeVideoId } from "./youtube";
+import { parseYouTubeVideoId, parseYouTubeStart } from "./youtube";
 
 const ID = "abcDEF_12-3";
 
@@ -37,4 +37,19 @@ describe("parseYouTubeVideoId", () => {
   ])("動画ではない: %s", (url) => {
     expect(parseYouTubeVideoId(url)).toBeNull();
   });
+});
+
+describe("parseYouTubeStart", () => {
+  it.each([
+    ["https://youtu.be/abcDEF_12-3?t=90", 90],
+    ["https://youtu.be/abcDEF_12-3?t=90s", 90],
+    ["https://www.youtube.com/watch?v=abcDEF_12-3&t=1m30s", 90],
+    ["https://www.youtube.com/watch?v=abcDEF_12-3&t=1h2m3s", 3723],
+    ["https://www.youtube.com/embed/abcDEF_12-3?start=12", 12],
+    ["https://www.youtube.com/watch?v=abcDEF_12-3", 0],
+    ["https://www.youtube.com/watch?v=abcDEF_12-3&t=x&start=5", 0],
+    ["https://www.youtube.com/watch?v=abcDEF_12-3&t=-5", 0],
+    ["not a url", 0],
+    [null, 0],
+  ])("%s → %s", (url, sec) => expect(parseYouTubeStart(url)).toBe(sec));
 });

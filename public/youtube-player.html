@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<!--
+  デスクトップ版（tauri://）が YouTube の動画を再生するための中継ページ。
+  tauri:// は Referer を送れず、YouTube が再生を断る（エラー 153）ので、https のこのページを間に挟む。
+  - 動画の ID は # の後ろで受け取る（このページのサーバーには送られない）
+  - 読み込む先は youtube-nocookie.com だけ（CSP）。ノートの中身は何も受け取らず、親と文字のやり取りもしない
+  - 中のスクリプトを変えたら CSP のハッシュも変える（src/lib/youtube-player.test.ts が確かめる）
+-->
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-DOfWY/+V8kaZtvilSYqGoKyPovEPnlR1ixoHm2sfd6U='; style-src 'unsafe-inline'; frame-src https://www.youtube-nocookie.com/embed/; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="robots" content="noindex">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Graphium video player</title>
+  <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{display:block;border:0;width:100%;height:100%}</style>
+</head>
+<body>
+  <script>
+    (function () {
+      var q = new URLSearchParams(location.hash.slice(1));
+      var id = q.get("v") || "";
+      var start = q.get("start") || "";
+      if (!/^[A-Za-z0-9_-]{11}$/.test(id)) return;
+      var f = document.createElement("iframe");
+      f.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
+      f.title = "YouTube";
+      f.src = "https://www.youtube-nocookie.com/embed/" + id + "?autoplay=1&playsinline=1&rel=0" +
+        (/^[1-9][0-9]{0,5}$/.test(start) ? "&start=" + start : "");
+      document.body.appendChild(f);
+    })();
+  </script>
+</body>
+</html>

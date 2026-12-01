@@ -7,6 +7,7 @@ import { useState, useEffect } from "react";
 import { fetchUrlMetadata, extractDomain } from "../../features/asset-browser/media-index";
 import { useBookmarkMaterialName, useBookmarkPreviewImage } from "../../features/asset-browser/preview-image";
 import { Favicon } from "../../features/asset-browser/favicon";
+import { canPlayYouTube, YouTubePlayer, YouTubePlayMark } from "../../features/asset-browser/youtube-player";
 import { remoteRefHost } from "../../features/asset-browser/local-media-ref";
 import {
   allowRemoteContentFor,
@@ -47,6 +48,8 @@ export function BookmarkCard({ block, editor }: BookmarkCardProps) {
     faviconUrl: "",
   });
   const [loading, setLoading] = useState(false);
+  // YouTube の動画をこの場で再生しているか。押したときだけ true になり、ノートには書かない
+  const [playingUrl, setPlayingUrl] = useState<string | null>(null);
   // hero はローカルにキャッシュした data URL のみ。og:image の remote URL を
   // props に持って描くと、ノートを開くたび・PDF 書き出しのたびに配信元へ GET が
   // 飛ぶ（このブロックは referrerPolicy も無く、アプリ内 URL も Referer で漏れていた）。
@@ -200,6 +203,16 @@ export function BookmarkCard({ block, editor }: BookmarkCardProps) {
     if (!openBookmarkPeek(editor, url)) openExternal();
   };
 
+  const cardTitle = materialName || title || meta.title || displayDomain;
+  const playable = canPlayYouTube(url);
+  if (playable && playingUrl === url) {
+    return (
+      <div style={styles.player} contentEditable={false}>
+        <YouTubePlayer url={url} title={cardTitle} onClose={() => setPlayingUrl(null)} />
+      </div>
+    );
+  }
+
   return (
     <div
       role="button"
@@ -216,7 +229,7 @@ export function BookmarkCard({ block, editor }: BookmarkCardProps) {
         <div style={styles.titleRow}>
           {/* props.title を先に見る。素材の名前を変えると props.title だけが書き換わり、
               初回に取ったメタデータ（meta）は古いままなので */}
-          <span style={styles.title}>{materialName || title || meta.title || displayDomain}</span>
+          <span style={styles.title}>{cardTitle}</span>
         </div>
         {meta.description && (
           <span style={styles.description}>{meta.description}</span>
@@ -237,15 +250,30 @@ export function BookmarkCard({ block, editor }: BookmarkCardProps) {
         </div>
       </div>
       {/* 右: プレビュー画像（ローカルキャッシュの data URL のみ） */}
-      {hero && (
+      {(hero || playable) && (
         <div style={styles.heroContainer}>
-          <img
-            src={hero}
-            alt=""
-            style={styles.hero}
-            referrerPolicy="no-referrer"
-            onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
-          />
+          {hero && (
+            <img
+              src={hero}
+              alt=""
+              style={styles.hero}
+              referrerPolicy="no-referrer"
+              onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
+            />
+          )}
+          {/* YouTube の動画だけ: 押すとカードの場所で再生する（押すまで YouTube へは出ない） */}
+          {playable && (
+            <button
+              type="button"
+              style={styles.playButton}
+              aria-label={`${t("asset.youtube.play")}: ${cardTitle}`}
+              title={`${t("asset.youtube.play")} — ${t("asset.youtube.playHint")}`}
+              onClick={(e) => { e.preventDefault(); e.stopPropagation(); setPlayingUrl(url); }}
+              onKeyDown={(e) => e.stopPropagation()}
+            >
+              <YouTubePlayMark size={16} />
+            </button>
+          )}
         </div>
       )}
     </div>
@@ -383,7 +411,26 @@ const styles: Record<string, React.CSSProperties> = {
     textOverflow: "ellipsis",
     whiteSpace: "nowrap" as const,
   },
+  player: {
+    border: "1px solid var(--color-border-subtle)",
+    borderRadius: 8,
+    background: "var(--color-card)",
+    padding: 8,
+    width: "100%",
+  },
+  playButton: {
+    position: "absolute" as const,
+    inset: 0,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    border: 0,
+    padding: 0,
+    background: "transparent",
+    cursor: "pointer",
+  },
   heroContainer: {
+    position: "relative" as const,
     width: 200,
     minWidth: 200,
     flexShrink: 0,

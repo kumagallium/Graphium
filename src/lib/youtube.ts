@@ -47,3 +47,20 @@ export function youTubeWatchUrl(videoId: string): string {
 export function youTubeThumbnailUrl(videoId: string): string {
   return `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
 }
+
+/** URL に書かれた開始時刻（秒）。t=90 / t=1m30s / t=1h2m3s / start=90 を読む。無ければ 0 */
+export function parseYouTubeStart(rawUrl: string | null | undefined): number {
+  if (!rawUrl) return 0;
+  let u: URL;
+  try {
+    u = new URL(rawUrl.trim());
+  } catch {
+    return 0;
+  }
+  const raw = u.searchParams.get("t") ?? u.searchParams.get("start") ?? "";
+  if (!raw) return 0;
+  const m = /^(?:(\d{1,3})h)?(?:(\d{1,4})m)?(?:(\d{1,6})s?)?$/.exec(raw);
+  if (!m) return 0;
+  const sec = Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0);
+  return sec <= 999_999 ? sec : 0;
+}

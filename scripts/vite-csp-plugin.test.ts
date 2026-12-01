@@ -59,7 +59,7 @@ describe("vite-csp-plugin", () => {
 
   it("PDF プレビュー用に object-src と frame-src は blob: を許可する", () => {
     expect(buildWebCsp()).toMatch(/object-src blob:(;|$)/);
-    expect(buildWebCsp()).toMatch(/frame-src https:\/\/accounts\.google\.com\/gsi\/ blob:(;|$)/);
+    expect(buildWebCsp()).toMatch(/frame-src https:\/\/accounts\.google\.com\/gsi\/ blob: https:\/\/www\.youtube-nocookie\.com\/embed\/(;|$)/);
   });
 
   it("ビルド時だけ動く（dev には入らない）", () => {

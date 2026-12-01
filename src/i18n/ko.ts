@@ -2563,6 +2563,9 @@ export const ko: Record<string, string> = {
   "asset.docFilter.powerpoint": "PowerPoint",  // 영어 유지
   "asset.urlOpen": "새 탭에서 열기",
   "asset.youtube.open": "YouTube에서 열기",
+  "asset.youtube.play": "여기서 재생",
+  "asset.youtube.playHint": "재생하면 YouTube에 연결합니다",
+  "asset.youtube.close": "재생 닫기",
   "asset.youtube.noInfo": "동영상 정보를 가져오지 못했습니다. 비공개이거나 삭제되었거나, 연결되지 않았을 수 있습니다.",
   "asset.url.readerLoading": "읽기 모드를 불러오는 중…",
   "asset.url.readerEmpty": "이 URL은 읽기 모드로 읽지 못했습니다.",
