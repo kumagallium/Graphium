@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.177.8](https://github.com/kumagallium/Graphium/compare/v0.177.7...v0.177.8) - 2026-12-01
+
+- docs(manual): say where OpenSSL and the WebView come from by @kumagallium in https://github.com/kumagallium/Graphium/pull/1990
+
 ## [v0.177.7](https://github.com/kumagallium/Graphium/compare/v0.177.6...v0.177.7) - 2026-12-01
 
 - [docs] Manual: badges for YouTube videos (v0.177.0, v0.177.5) by @kumagallium in https://github.com/kumagallium/Graphium/pull/1986
