@@ -2091,7 +2091,10 @@ type WikiMeta = {
   //                            while this one resolves to the stored text. Written when
   //                            Knowledge is made from a conversation
   // Lineage / graph views resolve these prefixes to external source nodes
-  // (see features/network-graph/external-source.ts).
+  // (see features/network-graph/external-source.ts). The media index counts
+  // the pdf: / document: / conversation: / url: materials as used by this page
+  // (`usedIn`, `wiki:<id>`). A `url:` reference matches a URL material by its
+  // `url`, not its fileId. `url:` matching and `document:` since media index version 13
   derivedFromNotes: string[];
   derivedFromChats: string[];
   generatedAt: string;            // ISO 8601
@@ -4074,7 +4077,9 @@ Transitions:
 
 `updateIndexEntry` and the wiki rebuild step both preserve `archivedAt`
 and `deletedAt` on existing entries, so a save or a refresh will not
-silently strip the flag.
+silently strip the flag. A rebuild that was already running when a flag
+was set or cleared takes the in-memory index as the truth, so a note
+restored meanwhile does not go back to the Trash.
 
 Undoing a recorded maintenance operation (§2.4, "Maintenance run
 records") also moves these flags: an absorbed Topic / Insight that was

@@ -81,6 +81,8 @@ Graphium は、ノートを自分の手元の場所に保存します。保存�
 - **ゴミ箱** タブには、**復元** と **完全に削除** があります。
 - **アーカイブ** タブには、**アーカイブから復元** と **ゴミ箱に送る** があります。
 
+どちらのタブでも、ノートをまとめて選べます。一覧を縦にドラッグするか、片方のチェックボックスを押してから、もう片方を Shift+クリックします。
+
 ゴミ箱やアーカイブのノートを直接開いたときも、`⋯` メニューに **ゴミ箱から復元** / **アーカイブから復元** が出ます。
 
 ![Trash & Archive の Trash タブ。3 件のノート（Starter feeding draft / Proofing box scratch notes / Bagel dough trial）が Deleted 列・References 列つきで並び、2 行目がチェックされて Restore と Delete permanently が押せる状態。](/screenshots/trash-archive.png)

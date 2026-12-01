@@ -60,7 +60,7 @@ Captures live in *that phone's* queue until they are sent — they do not reach 
 
 On the desktop, click **Memos** in the sidebar's **Materials** tab (the count next to it shows how many you have). Memos are shown as a wall of sticky-note cards; toggle between **Gallery** and **List** views.
 
-![The memo gallery as a wall of sticky-note cards](/screenshots/memo-gallery.png)
+![The memo gallery as a wall of sticky-note cards. Two of the three cards show the paragraph or note they are attached to, and every card has its date and the two reaction buttons at the bottom.](/screenshots/memo-gallery.png)
 
 In **Gallery** view every card has its own checkbox: it appears in the top-left corner when you hover the card, and stays visible while anything is selected. The checkbox in the header selects every memo at once, and your selection survives switching between **Gallery** and **List**. <Badge type="tip" text="Added in v0.61.0 (2026-09-08)" />
 
@@ -73,11 +73,13 @@ Select several memos at once — drag across cards or shift-click — and act on
 | Delete (the trash button at the right end) | Removes them permanently (memos already inserted into notes leave the note text untouched) |
 | **Add to Knowledge** | Extracts knowledge entries from the selected memos directly into the [Knowledge layer](/knowledge-layer) — no notes are created |
 
-![The Memos gallery header with the select-all box ticked, a selection bar reading "3 selected" with Clear selection, Add to folder, Add to Knowledge and Archive buttons and a trash button at the right end, and three checked memo cards, one carrying a red "Bread" folder chip.](/screenshots/memo-gallery-selection.png)
+![The Memos gallery header with the select-all box ticked, a selection bar reading "3 selected" with Clear selection, Add to folder, Add to Knowledge and Archive buttons and a trash button at the right end, and three checked memo cards, one carrying a red "Bread" folder chip, with the date and reaction buttons at the bottom of each.](/screenshots/memo-gallery-selection.png)
 
 <Badge type="tip" text="Added in v0.56.0 (2026-09-06)" /> When you write a memo, a folder picker sits to the left of the **New memo** button. It starts on the folder of whatever you are looking at — the note's folder when you write from inside a note, the open folder when one is selected in the sidebar, and nothing otherwise (the same rule as **New in folder** for notes) — so most of the time ⌘+Enter is all it takes. A memo you filed shows its folder on the card, and the folder icon in the header filters the gallery down to it. Renaming or deleting a folder carries memos along, exactly as it does notes and materials.
 
 Click a single memo to open its detail: edit the text (an **Edit history** is kept), and switch between the **Network** tab — a small graph of which notes this memo has been inserted into — and the **History** tab.
+
+<Badge type="tip" text="Added in v0.176.1 (2026-11-30)" /> A memo attached to a material, a note, a paragraph, or a link between steps shows what it is attached to: at the bottom of the card in **Gallery** view, and in the **Attached to** column in **List** view. Memos taken from a PDF also show the page. In the detail you can click it to go there: a material opens at the side, and a note opens full screen. A memo that stands on its own shows nothing.
 
 Each note also has a **Memos** tab in its right panel, showing the memos attached to that note.
 

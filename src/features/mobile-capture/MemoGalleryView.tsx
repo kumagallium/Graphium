@@ -8,6 +8,8 @@ import { StickyNote, Trash2, Archive, BookOpen, ClipboardCopy, Network, History,
 import { BulkActionBar, type BulkAction } from "@/ui/bulk-action-bar";
 import { CaptureDialog } from "./CaptureDialog";
 import { ExpandableMemoText } from "./ExpandableMemoText";
+import { MemoSourceLine } from "./MemoSourceLine";
+import { memoSources, type MemoSourceLookup, type MemoSourceView } from "./memo-source";
 import cytoscape from "cytoscape";
 import { ensureCytoscapePlugins } from "../../lib/cytoscape-setup";
 import {
@@ -29,9 +31,8 @@ import {
 import { ContextTagPicker } from "../note-context/ContextTagPicker";
 import { ContextBadge } from "../note-context/ContextBadge";
 import { FilterPopup, type FilterOption } from "@/ui/filter-popup";
-import { formatRelativeTime } from "../navigation/recent-notes-store";
 import { LinkCountBadge } from "../navigation/LinkCountBadge";
-import { formatDateTime } from "../../lib/format-datetime";
+import { formatDate, formatDateTime } from "../../lib/format-datetime";
 import { useT } from "../../i18n";
 import { useRangeSelect } from "../../hooks/use-range-select";
 import { ReactionButtons } from "../reactions/ReactionButtons";
@@ -130,6 +131,9 @@ const graphStyle: cytoscape.StylesheetStyle[] = [
   },
 ];
 
+/** 索引を渡されないとき（Storybook など）。名前はメモに残っている写しで出す */
+const NO_SOURCE_LOOKUP: MemoSourceLookup = { noteTitle: () => undefined, asset: () => undefined };
+
 function MemoDetailModal({
   entry,
   onClose,
@@ -137,8 +141,13 @@ function MemoDetailModal({
   onArchive,
   onNavigateNote,
   onEdit,
+  sources,
+  onOpenSource,
 }: {
   entry: CaptureEntry;
+  /** 付け先（具体的なものから順）。全部を並べる */
+  sources: MemoSourceView[];
+  onOpenSource?: (source: MemoSourceView) => void;
   onClose: () => void;
   onDelete?: () => void;
   onArchive?: () => void;
@@ -289,11 +298,11 @@ function MemoDetailModal({
               {t("memo.title")}
             </h2>
             <span className="text-[10px] text-muted-foreground shrink-0">
-              {t("memo.created")}: {formatRelativeTime(entry.createdAt)}
+              {t("memo.created")}: {formatDateTime(entry.createdAt)}
             </span>
             {entry.modifiedAt && (
               <span className="text-[10px] text-muted-foreground shrink-0">
-                {t("memo.modified")}: {formatRelativeTime(entry.modifiedAt)}
+                {t("memo.modified")}: {formatDateTime(entry.modifiedAt)}
               </span>
             )}
             {hasUsages && (
@@ -364,6 +373,20 @@ function MemoDetailModal({
               >
                 {entry.text}
               </p>
+            )}
+            {!editing && sources.length > 0 && (
+              <div className="mt-4 pt-3 border-t border-border">
+                <div className="text-[11px] font-medium text-muted-foreground mb-1.5">{t("memo.colSource")}</div>
+                <div className="flex flex-col gap-1">
+                  {sources.map((source, i) => (
+                    <MemoSourceLine
+                      key={i}
+                      source={source}
+                      onOpen={onOpenSource ? () => { onClose(); onOpenSource(source); } : undefined}
+                    />
+                  ))}
+                </div>
+              </div>
             )}
             {!editing && (entry.knowledgedInto?.length ?? 0) > 0 && (
               <div className="mt-4 pt-3 border-t border-border">
@@ -455,7 +478,7 @@ function MemoDetailModal({
                         <div key={i} className="border-l-2 border-border pl-3 py-1">
                           <div className="flex items-center gap-2 mb-1">
                             <span className="text-[10px] font-medium text-muted-foreground">
-                              {formatRelativeTime(record.editedAt)}
+                              {formatDateTime(record.editedAt)}
                             </span>
                             <span className="text-[10px] text-blue-600/70 dark:text-blue-400/70">
                               ~{t("history.type.edit")}
@@ -498,8 +521,11 @@ function MemoCard({
   onArchive,
   onOpenKnowledged,
   insertDisabled,
+  source,
 }: {
   entry: CaptureEntry;
+  /** 付け先（いちばん具体的なもの）。付け先が無いメモには何も出さない */
+  source?: MemoSourceView;
   /** captures 内での位置。範囲選択（useRangeSelect）が行番号として使う */
   index: number;
   /** このタイルが選択中か */
@@ -523,7 +549,7 @@ function MemoCard({
 
   return (
     <div
-      className={`bg-card border rounded-lg p-4 group relative hover:border-primary/30 transition-colors cursor-pointer ${
+      className={`bg-card border rounded-lg p-4 group relative flex flex-col hover:border-primary/30 transition-colors cursor-pointer ${
         selected ? "border-primary" : "border-border"
       }`}
       onMouseEnter={() => onMouseEnter(index)}
@@ -554,55 +580,65 @@ function MemoCard({
       {/* indent-3: チェック（左 8px + 幅 14px）の右端から 6px 空けて 1 行目を始める。
           選択中だけ字下げするとホバーのたびに折り返しが変わるので、常に空けておく */}
       <ExpandableMemoText text={entry.text} variant="card" textClassName="indent-3" />
-      {/* 入っているフォルダ。素材と違って導出は無いので、全部が手で入れた分 */}
-      {(entry.noteContexts?.length ?? 0) > 0 && (
-        <div className="flex flex-wrap gap-1 mb-2">
-          {entry.noteContexts?.map((value) => (
-            <ContextBadge key={value} value={value} />
-          ))}
-        </div>
-      )}
-      {/* 下の行は「いつ・使用数・ナレッジ」と「リアクション」だけ。
-          カードの幅の下限（220px）でも 1 行に収まるよう、hover で出る操作はこの行に置かない
-          （見えない間も幅を取り、使用数が 1 文字ずつ縦に折り返していた）。
-          それでも入らない幅では、文字を割らずにリアクションを次の行へ送る */}
-      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="text-[10px] text-muted-foreground whitespace-nowrap shrink-0">
-            {formatRelativeTime(entry.createdAt)}
-          </span>
-          {usedCount > 0 && (
-            <span className="text-[10px] text-muted-foreground/60 whitespace-nowrap">
-              {t("memo.usedCount", { count: String(usedCount) })}
-            </span>
-          )}
-          {knowledgedCount > 0 && (
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); onOpenKnowledged?.(); }}
-              disabled={!onOpenKnowledged}
-              data-tooltip={
-                knowledgedCount === 1
-                  ? t("knowledge.inKnowledge")
-                  : t("knowledge.inKnowledgeCount", { count: String(knowledgedCount) })
-              }
-              aria-label={
-                knowledgedCount === 1
-                  ? t("knowledge.inKnowledge")
-                  : t("knowledge.inKnowledgeCount", { count: String(knowledgedCount) })
-              }
-              className="inline-flex items-center justify-center text-primary hover:text-primary/80 transition-colors disabled:cursor-default"
+      {/* フォルダと下の行はカードの下端に寄せる（本文の長さが違っても、同じ段のカードで位置が揃う） */}
+      <div className="mt-auto">
+        {/* 付け先。カードを押すと詳細が開くので、ここでは押せなくする（開くのは詳細から） */}
+        {source && <MemoSourceLine source={source} className="mb-2" />}
+        {/* 入っているフォルダ。素材と違って導出は無いので、全部が手で入れた分 */}
+        {(entry.noteContexts?.length ?? 0) > 0 && (
+          <div className="flex flex-wrap gap-1 mb-2">
+            {entry.noteContexts?.map((value) => (
+              <ContextBadge key={value} value={value} />
+            ))}
+          </div>
+        )}
+        {/* 下の行は「いつ・使用数・ナレッジ」と「リアクション」だけ。
+            カードの幅の下限（220px）でも 1 行に収まるよう、hover で出る操作はこの行に置かない
+            （見えない間も幅を取り、使用数が 1 文字ずつ縦に折り返していた）。
+            それでも入らない幅では、文字を割らずにリアクションを次の行へ送る */}
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+          <div className="flex items-center gap-1.5 min-w-0">
+            {/* カードは幅が狭いので年月日だけ。時刻はツールチップで見る */}
+            <span
+              className="text-[10px] text-muted-foreground whitespace-nowrap shrink-0"
+              data-tooltip={formatDateTime(entry.createdAt)}
             >
-              <BookOpen size={12} />
-              {knowledgedCount > 1 && (
-                <span className="ml-0.5 text-[10px] font-semibold">{knowledgedCount}</span>
-              )}
-            </button>
-          )}
-        </div>
-        {/* リアクションは常に見える（付いていないメモでも薄く） */}
-        <div className="flex items-center gap-1 ml-auto">
-          <MemoRowReactions captureId={entry.id} />
+              {formatDate(entry.createdAt)}
+            </span>
+            {usedCount > 0 && (
+              // リスト表示の「使用」列と同じ印（文字で書くと下の行が 1 行に収まらない）
+              <span className="inline-flex items-center" data-tooltip={t("memo.usedCount", { count: String(usedCount) })}>
+                <LinkCountBadge direction="incoming" count={usedCount} />
+              </span>
+            )}
+            {knowledgedCount > 0 && (
+              <button
+                type="button"
+                onClick={(e) => { e.stopPropagation(); onOpenKnowledged?.(); }}
+                disabled={!onOpenKnowledged}
+                data-tooltip={
+                  knowledgedCount === 1
+                    ? t("knowledge.inKnowledge")
+                    : t("knowledge.inKnowledgeCount", { count: String(knowledgedCount) })
+                }
+                aria-label={
+                  knowledgedCount === 1
+                    ? t("knowledge.inKnowledge")
+                    : t("knowledge.inKnowledgeCount", { count: String(knowledgedCount) })
+                }
+                className="inline-flex items-center justify-center text-primary hover:text-primary/80 transition-colors disabled:cursor-default"
+              >
+                <BookOpen size={12} />
+                {knowledgedCount > 1 && (
+                  <span className="ml-0.5 text-[10px] font-semibold">{knowledgedCount}</span>
+                )}
+              </button>
+            )}
+          </div>
+          {/* リアクションは常に見える（付いていないメモでも薄く） */}
+          <div className="flex items-center gap-1 ml-auto">
+            <MemoRowReactions captureId={entry.id} />
+          </div>
         </div>
       </div>
       {/* ほかの操作は hover のときだけ、右上に重ねて出す（左上のチェックと対）。
@@ -717,6 +753,8 @@ export function MemoGalleryView({
   onArchiveMemo,
   onEditMemoContexts,
   noteFolders,
+  sourceLookup = NO_SOURCE_LOOKUP,
+  onOpenSource,
 }: {
   captureIndex: CaptureIndex | null;
   loading: boolean;
@@ -745,6 +783,10 @@ export function MemoGalleryView({
   onEditMemoContexts?: (captureIds: readonly string[], edit: CaptureContextsEdit) => Promise<void> | void;
   /** フォルダの候補（ノート側で使われている名前 + 空フォルダ） */
   noteFolders?: readonly string[];
+  /** 付け先の今の名前を引く。無ければ保存時の写し・種類の名前で出す */
+  sourceLookup?: MemoSourceLookup;
+  /** 付け先を開く（詳細から） */
+  onOpenSource?: (source: MemoSourceView) => void;
 }) {
   const t = useT();
   // アーカイブ・ゴミ箱を除いた active なメモのみ一覧に表示する
@@ -784,6 +826,18 @@ export function MemoGalleryView({
     () => allCaptures.length === 0 || allCaptures.some((c) => (c.usedIn?.length ?? 0) > 0),
     [allCaptures],
   );
+  // 付け先の列も同じ規則 — どのメモにも付け先が無いときは出さない
+  const showSourceColumn = useMemo(
+    () => allCaptures.some((c) => c.sourceAsset || c.sourceNote || c.sourceEdge),
+    [allCaptures],
+  );
+  // 付け先は全件ぶんまとめて引く（チェックやホバーの再描画のたびに索引を引き直さない）
+  const sourcesById = useMemo(
+    () => new Map(allCaptures.map((c) => [c.id, memoSources(c, sourceLookup)])),
+    // t: 言語を切り替えたら、種類の名前などの文言も作り直す
+    [allCaptures, sourceLookup, t],
+  );
+  const sourcesOf = (entry: CaptureEntry) => sourcesById.get(entry.id) ?? [];
   // フォルダの列も同じ規則 — どのメモもフォルダに入っていないときは出さない。
   // ギャラリー表示のカードと同じ印（ContextBadge）で、ノート一覧のフォルダ列と同じ位置に置く
   const showFolderColumn = useMemo(
@@ -1137,6 +1191,7 @@ export function MemoGalleryView({
                     : undefined
                 }
                 insertDisabled={insertDisabled}
+                source={sourcesOf(entry)[0]}
               />
             ))}
           </div>
@@ -1155,6 +1210,11 @@ export function MemoGalleryView({
                   />
                 </th>
                 <th className="py-2 px-3">{t("memo.colText")}</th>
+                {showSourceColumn && (
+                  <th className="py-2 px-3 w-[200px]" data-tooltip={t("memo.colSourceTooltip")}>
+                    {t("memo.colSource")}
+                  </th>
+                )}
                 {showUsedColumn && (
                   <th className="py-2 px-2 w-[60px] text-center whitespace-nowrap" data-tooltip={t("memo.colUsedInTooltip")}>
                     {t("memo.colUsedIn")}
@@ -1184,6 +1244,7 @@ export function MemoGalleryView({
             <tbody>
               {captures.map((entry, index) => {
                 const isSelected = selectedIds.has(entry.id);
+                const source = sourcesOf(entry)[0];
                 const usedCount = entry.usedIn?.length ?? 0;
                 const knowledgedCount = entry.knowledgedInto?.length ?? 0;
                 return (
@@ -1216,6 +1277,14 @@ export function MemoGalleryView({
                     <td className="py-2 px-3 min-w-0">
                       <ExpandableMemoText text={entry.text} variant="row" />
                     </td>
+                    {showSourceColumn && (
+                      // max-w: 表の自動レイアウトで長い名前が列を広げないように切る
+                      <td className="py-2 px-3 max-w-[200px]">
+                        {source
+                          ? <MemoSourceLine source={source} />
+                          : <span className="text-muted-foreground/40 text-xs">—</span>}
+                      </td>
+                    )}
                     {showUsedColumn && (
                       <td className="py-2 px-2 text-center text-xs text-muted-foreground tabular-nums">
                         {usedCount > 0
@@ -1316,6 +1385,8 @@ export function MemoGalleryView({
       {detailEntry && (
         <MemoDetailModal
           entry={detailEntry}
+          sources={sourcesOf(detailEntry)}
+          onOpenSource={onOpenSource}
           onClose={() => setDetailEntry(null)}
           onDelete={onDeleteMemo ? () => { onDeleteMemo(detailEntry.id); setDetailEntry(null); } : undefined}
           onArchive={onArchiveMemo ? () => { onArchiveMemo(detailEntry.id); setDetailEntry(null); } : undefined}

@@ -36,6 +36,12 @@ The three ways of asking:
 - **A sentence asking for a number of topics was not enough for the smaller model.** With new, `gpt-oss-120b` split the recording into 21 topics. It wrote the same topic twice, made up a length for the recording, and read a number as a different unit. With new2 it kept to 10 topics, and none of these three showed up. Each was measured once, so I cannot say they no longer happen.
 - **Differences between the models remain.** Even with new2, `gpt-oss-120b` left out two topics from the later part of the recording and its points are shorter. `claude-opus-5-5` covered the whole recording, and its points include reasons and numbers. For decisions it went the other way: `gpt-oss-120b` tended to write an explanation as "agreed", while `claude-opus-5-5` gave none.
 
+## Fixed afterwards
+
+- On another recording (88 minutes, summarized from the clean copy), `gemma-4-31B` gave only the overview and the three lists; **What was discussed** was empty. The model had written eight topics, but it returned each point as a sentence with its sources inside the text ("sentence [u10, u11]"), and the reader threw all of them away.
+- The reader now accepts that form. On the same recording, 0 topics became 7 to 8 topics with 21 to 23 points (two runs). A point with no sources, in the text or in `sources`, is still dropped.
+- On the first recording, `gemma-4-31B` gave 8 topics and 21 points in all three runs, close to `gpt-oss-120b` (10 topics, 25 to 27 points).
+
 ## Limits
 
 - One voice note, each condition once. How often the output breaks as JSON, what happens when a long meeting is split into parts, and a recording made from a clean copy were not measured.

@@ -1373,6 +1373,54 @@ export function restoreFromArchive(
 }
 
 /**
+ * 通常ノート（Wiki 以外）のゴミ箱・アーカイブのフラグを、セッション中の索引に合わせる。
+ * 索引の組み直しは開始時点の写しを元にするので、待っているあいだに付け外しされたフラグを
+ * 知らない。`liveNotes` が知っているノートは、フラグが無いこと（＝復元した）も含めてそれに従う。
+ * 知らないノート（起動直後など）は変えない。変わるものが無ければ同じ配列を返す。
+ */
+export function applyLiveNoteFlags(
+  notes: NoteIndexEntry[],
+  liveNotes: NoteIndexEntry[],
+): NoteIndexEntry[] {
+  const live = new Map<string, NoteIndexEntry>();
+  for (const n of liveNotes) if (n.source !== "ai") live.set(n.noteId, n);
+  let changed = false;
+  const next = notes.map((n) => {
+    if (n.source === "ai") return n;
+    const l = live.get(n.noteId);
+    if (!l || (l.deletedAt === n.deletedAt && l.archivedAt === n.archivedAt)) return n;
+    changed = true;
+    const { deletedAt: _d, archivedAt: _a, ...rest } = n;
+    return {
+      ...rest,
+      ...(l.deletedAt ? { deletedAt: l.deletedAt } : {}),
+      ...(l.archivedAt ? { archivedAt: l.archivedAt } : {}),
+    };
+  });
+  return changed ? next : notes;
+}
+
+/**
+ * 複数ノートの参照元をまとめて引く（findIncomingReferences の一括版）。
+ * 1 件ずつ引くと「件数 × 全ノート」を走査するので、索引を 1 回だけ走査する。
+ */
+export function findIncomingReferencesMap(
+  index: GraphiumIndex | null,
+  noteIds: string[],
+): Map<string, NoteIndexEntry[]> {
+  const map = new Map<string, NoteIndexEntry[]>();
+  for (const id of noteIds) map.set(id, []);
+  if (!index) return map;
+  for (const n of index.notes) {
+    if (n.deletedAt) continue;
+    for (const target of new Set(n.outgoingLinks.map((link) => link.targetNoteId))) {
+      if (target !== n.noteId) map.get(target)?.push(n);
+    }
+  }
+  return map;
+}
+
+/**
  * 指定ノートを参照しているノートを列挙する（参照警告・参照数カラム用）。
  * outgoingLinks が `targetNoteId === noteId` を含むエントリを返す。
  * ゴミ箱内ノートからの参照は除外する（ゴミ箱内同士の循環は考慮しない）。

@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { StickyNote } from "lucide-react";
 import { useT } from "../../i18n";
 import type { CaptureIndex, CaptureEntry } from "./capture-store";
-import { formatRelativeTime } from "../navigation/recent-notes-store";
+import { formatDateTime } from "../../lib/format-datetime";
 
 function MemoPickerItem({
   entry,
@@ -25,7 +25,7 @@ function MemoPickerItem({
         {entry.text}
       </p>
       <p className="text-[10px] text-muted-foreground">
-        {formatRelativeTime(entry.createdAt)}
+        {formatDateTime(entry.createdAt)}
       </p>
     </button>
   );

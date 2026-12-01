@@ -340,7 +340,7 @@ Every material carries its own workspace. In full view, the right panel has four
 | Tab | What it shows |
 |---|---|
 | **Memos** | Memos attached to this material — quotes you saved plus anything you write in the box |
-| **Asset graph** | A graph of the notes that use this material; click a node to open the note |
+| **Asset graph** | A graph of the notes that use this material and the knowledge made from it; click a node to open it |
 | **Metadata** | File details, and per-type actions like **Extract embedded images** |
 | **Ask AI** | A chat scoped to this material — ask questions about the document (needs AI) |
 

@@ -2763,6 +2763,8 @@ export const ko: Record<string, string> = {
   "memo.colUsedIn": "사용",
   "memo.colUsedInTooltip": "이 메모를 삽입한 노트 수. 지식 베이스로 만든 것은 세지 않습니다(책 아이콘 열에 표시됩니다)",
   "memo.colFolderTooltip": "이 메모가 들어 있는 폴더(하나의 메모를 여러 폴더에 넣을 수 있습니다)",
+  "memo.colSource": "붙은 곳",
+  "memo.colSourceTooltip": "이 메모가 붙어 있는 곳(노트, 단락, 자료, 스텝 사이의 연결)",
   "memo.colDate": "생성일",
   "memo.bulkDeleteConfirmTitle": "선택한 메모 삭제",
   "memo.bulkDeleteConfirmMessage": "선택한 메모 {count}개를 삭제합니다. 그중 {refCount}개는 이미 노트에 삽입되어 있지만, 그 노트 본문에는 영향이 없습니다.",
@@ -3865,6 +3867,8 @@ export const ko: Record<string, string> = {
   // Attachment chip in the memo dialog
   "memoTarget.label": "붙일 곳: {name}",
   "memoTarget.thisNote": "이 노트",
+  "memoTarget.unknownNote": "이름을 알 수 없는 노트",
+  "memoTarget.page": "p.{page}",
   "memoTarget.removeName": "떼기",
   "memoTarget.removeUsage": "떼면 어디에도 붙지 않은 메모로 저장됩니다",
   // Memos on a line (link) of the work-steps / operations graph

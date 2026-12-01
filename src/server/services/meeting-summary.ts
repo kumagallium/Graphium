@@ -156,26 +156,48 @@ export function isMeetingInputTooLarge(
   return buildMeetingSummaryUserMessage(utterances, language).length > MAX_TOTAL_CHARS;
 }
 
+/** 文の中に書かれた根拠（"… [u10, u11]"）。中身が発言 id だけの括弧に限る */
+const INLINE_SOURCES = /\s*[[［(（]\s*(u\d+(?:\s*[,、，]\s*u\d+)*)\s*[\]］)）]/g;
+
+/**
+ * 文の中に書かれた根拠を抜き出し、文からは取り除く。
+ * 項目を { text, sources } でなく「文 [u10, u11]」の形で返すモデルがある
+ * （gemma-4-31B で、話題の要点がすべてこの形になり、話題が 1 つも残らなかった）
+ */
+function splitInlineSources(text: string): { text: string; ids: string[] } {
+  const ids: string[] = [];
+  const stripped = text.replace(INLINE_SOURCES, (_m, list: string) => {
+    ids.push(...list.split(/[,、，]/).map((s) => s.trim()));
+    return "";
+  });
+  return { text: stripped.trim(), ids };
+}
+
 function cleanItems(input: unknown, idMap: Map<string, string>, withMeta: boolean): MeetingSummaryTodo[] {
   if (!Array.isArray(input)) return [];
   const out: MeetingSummaryTodo[] = [];
   for (const raw of input) {
-    if (!raw || typeof raw !== "object") continue;
-    const r = raw as Record<string, unknown>;
-    if (typeof r.text !== "string" || !r.text.trim()) continue;
+    // 項目が文だけで来た場合は、根拠が文の中にあるものとして読む
+    const r = (typeof raw === "string" ? { text: raw } : raw) as Record<string, unknown> | null;
+    if (!r || typeof r !== "object") continue;
+    if (typeof r.text !== "string") continue;
+    const inline = splitInlineSources(r.text);
+    if (!inline.text) continue;
     // sources が文字列 1 つで来た場合は 1 要素の配列として扱う
     const rawSources = typeof r.sources === "string" ? [r.sources] : r.sources;
-    if (!Array.isArray(rawSources)) continue;
-    const sources = [
+    const toIds = (list: unknown[]): string[] => [
       ...new Set(
-        rawSources
+        list
           .filter((s): s is string => typeof s === "string")
           .map((s) => idMap.get(s.trim()))
           .filter((s): s is string => s !== undefined),
       ),
     ];
+    // sources の欄を優先し、そこに根拠が残らないときだけ文の中の根拠を使う
+    const fromField = Array.isArray(rawSources) ? toIds(rawSources) : [];
+    const sources = fromField.length > 0 ? fromField : toIds(inline.ids);
     if (sources.length === 0) continue;
-    const item: MeetingSummaryTodo = { text: r.text.trim(), sources };
+    const item: MeetingSummaryTodo = { text: inline.text, sources };
     if (withMeta) {
       if (typeof r.owner === "string" && r.owner.trim()) item.owner = r.owner.trim();
       if (typeof r.due === "string" && r.due.trim()) item.due = r.due.trim();

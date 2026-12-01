@@ -10,6 +10,8 @@ import { listSnapshots, loadSnapshot } from "./snapshot-store";
 import {
   extractMediaFromBlocks,
   collectSourceAssetFileIdsFromDoc,
+  isReferencedByDocRefs,
+  type MediaIndexEntry,
 } from "../asset-browser/media-index";
 
 export type SnapshotAssetReference = {
@@ -25,12 +27,12 @@ export type SnapshotAssetReference = {
  * 照合は usedIn スキャンと同じ 2 系統:
  * - ブロック参照: ブロックの props.url / インラインリンク href と asset.url の一致
  * - doc-level 参照: sourcePdfFileId / sourceDocumentFileId / citedAssetFileIds /
- *   sourceTextFileId / "url:" 系と asset.fileId の一致
+ *   sourceTextFileId / "url:" 系と asset の一致（isReferencedByDocRefs）
  */
 export async function findSnapshotsReferencingAsset(
   provider: StorageProvider,
   noteIds: string[],
-  asset: { fileId: string; url: string },
+  asset: Pick<MediaIndexEntry, "fileId" | "type" | "url">,
 ): Promise<SnapshotAssetReference[]> {
   const refs: SnapshotAssetReference[] = [];
   for (const noteId of noteIds) {
@@ -41,7 +43,7 @@ export async function findSnapshotsReferencingAsset(
       const page = doc.pages[0];
       const blockUrls = page ? extractMediaFromBlocks(page.blocks ?? []) : new Map<string, string>();
       const docRefIds = collectSourceAssetFileIdsFromDoc(doc);
-      if (blockUrls.has(asset.url) || docRefIds.has(asset.fileId)) {
+      if (blockUrls.has(asset.url) || isReferencedByDocRefs(asset, docRefIds)) {
         refs.push({ noteId, snapshotId: meta.id, version: meta.version, label: meta.label });
       }
     }

@@ -7,6 +7,7 @@ import {
   mediaBlockNameProp,
   collectPdfFileIdsFromDoc,
   collectSourceAssetFileIdsFromDoc,
+  isReferencedByDocRefs,
   collectDataTableAssetFileIdsFromBlocks,
   extractMediaFromBlocks,
   syncUsedIn,
@@ -297,6 +298,86 @@ describe("syncUsedIn (document-level PDF 参照)", () => {
   });
 });
 
+describe("URL 素材への document-level 参照の照合", () => {
+  const URL_A = "https://example.com/a";
+  // 登録済み URL 素材の実際の形（fileId は url_<epoch>_<rand>）
+  const urlEntry = (fileId: string, url: string, usedIn: MediaIndexEntry["usedIn"] = []): MediaIndexEntry => ({
+    fileId,
+    name: "記事",
+    type: "url",
+    mimeType: "text/x-uri",
+    url,
+    thumbnailUrl: "",
+    uploadedAt: "2026-01-01T00:00:00.000Z",
+    usedIn,
+  });
+
+  it("fileId が url_ 形式でも url で一致する。別の URL・別の種類とは一致しない", () => {
+    const refs = new Set([`url:${URL_A}`]);
+    expect(isReferencedByDocRefs(urlEntry("url_1_abc", URL_A), refs)).toBe(true);
+    expect(isReferencedByDocRefs(urlEntry("url_2_def", "https://example.com/b"), refs)).toBe(false);
+    expect(isReferencedByDocRefs({ ...urlEntry("pdf-1", URL_A), type: "pdf" }, refs)).toBe(false);
+  });
+
+  it("syncUsedIn: URL から作ったナレッジを usedIn に載せ、出典から外れたら除く", () => {
+    let index: MediaIndex = {
+      version: CURRENT_MEDIA_INDEX_VERSION,
+      updatedAt: "2026-01-01T00:00:00.000Z",
+      media: [urlEntry("url_1_abc", URL_A)],
+    };
+    const refs = collectSourceAssetFileIdsFromDoc({ wikiMeta: { derivedFromNotes: [`url:${URL_A}`] } });
+    index = syncUsedIn(index, "wiki:w1", "知見", new Map(), refs);
+    expect(index.media[0].usedIn).toEqual([
+      { noteId: "wiki:w1", noteTitle: "知見", blockId: DOC_REF_BLOCK_ID },
+    ]);
+    index = syncUsedIn(index, "wiki:w1", "知見", new Map(), new Set());
+    expect(index.media[0].usedIn).toEqual([]);
+  });
+
+  it("ensureMediaIndex: 旧版の索引を再構築し、URL・document から作ったナレッジを回収する", async () => {
+    const existing = {
+      version: 12,
+      updatedAt: "2026-01-01T00:00:00.000Z",
+      media: [
+        urlEntry("url_1_abc", URL_A, [{ noteId: "n1", noteTitle: "ノート", blockId: "b1" }]),
+        urlEntry("url_2_dup", URL_A),
+      ],
+    };
+    vi.mocked(getActiveProvider).mockReturnValue({
+      readAppData: vi.fn().mockResolvedValue(existing),
+      writeAppData: vi.fn().mockResolvedValue(undefined),
+      listMediaFiles: vi.fn().mockResolvedValue([
+        { id: "doc-1", name: "a.docx", mimeType: "application/msword", createdTime: "2026-01-01T00:00:00.000Z" },
+      ]),
+    } as any);
+    const note = {
+      title: "ノート",
+      pages: [{ blocks: [{ id: "b1", type: "bookmark", props: { url: URL_A } }] }],
+      // ブロックで使っているノートに出典としても書かれている場合は 1 件のまま
+      sourceUrl: URL_A,
+    };
+    const wiki = {
+      title: "知見",
+      pages: [{ blocks: [] }],
+      wikiMeta: { derivedFromNotes: [`url:${URL_A}`, "document:doc-1"] },
+    };
+    const index = await ensureMediaIndex(
+      [{ id: "n1", name: "ノート" }],
+      new Map(),
+      async () => note,
+      [{ id: "w1", name: "知見" }],
+      async () => wiki,
+    );
+    const usedIn = (fileId: string) => index.media.find((m) => m.fileId === fileId)!.usedIn;
+    const wikiUsage = { noteId: "wiki:w1", noteTitle: "知見", blockId: DOC_REF_BLOCK_ID };
+    expect(usedIn("doc-1")).toEqual([wikiUsage]);
+    for (const id of ["url_1_abc", "url_2_dup"]) {
+      expect(usedIn(id).map((u) => u.noteId)).toEqual(["n1", "wiki:w1"]);
+      expect(usedIn(id)).toContainEqual(wikiUsage);
+    }
+  });
+});
+
 describe("extractMediaFromBlocks", () => {
   it("メディアブロック（image/video/bookmark 等）の props.url を blockId に対応づける", () => {
     const blocks = [
@@ -392,6 +473,11 @@ describe("collectSourceAssetFileIdsFromDoc (URL 出典)", () => {
   it("URL 出典を持たないノートでは PDF / document 参照だけを返す", () => {
     const doc = { sourcePdfFileId: "p1", sourceDocumentFileId: "d1" };
     expect(collectSourceAssetFileIdsFromDoc(doc)).toEqual(new Set(["p1", "d1"]));
+  });
+
+  it("derivedFromNotes の document: を素材の fileId として集める（空は無視）", () => {
+    const doc = { wikiMeta: { derivedFromNotes: ["document:d1", "document:"] } };
+    expect(collectSourceAssetFileIdsFromDoc(doc)).toEqual(new Set(["d1"]));
   });
 
   it("@リンク引用（citedAssetFileIds）の素材 fileId を集める", () => {

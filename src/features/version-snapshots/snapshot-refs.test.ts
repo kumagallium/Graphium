@@ -36,7 +36,7 @@ function makeDoc(blocks: any[], extra: Partial<GraphiumDocument> = {}): Graphium
 }
 
 const IMAGE_URL = "https://cdn.example/img-123.png";
-const ASSET = { fileId: "img-123", url: IMAGE_URL };
+const ASSET = { fileId: "img-123", type: "image" as const, url: IMAGE_URL };
 
 describe("findSnapshotsReferencingAsset", () => {
   it("画像ブロックを含む版を検出する", async () => {
@@ -71,6 +71,7 @@ describe("findSnapshotsReferencingAsset", () => {
 
     const refs = await findSnapshotsReferencingAsset(provider, ["note-1"], {
       fileId: "pdf-9",
+      type: "pdf",
       url: "https://cdn.example/pdf-9.pdf",
     });
     expect(refs).toHaveLength(1);
