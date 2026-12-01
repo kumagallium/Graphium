@@ -197,6 +197,26 @@ async function seedMemos() {
     await page.waitForTimeout(1200);
   }
   await ctx.close();
+  // 付け先（何についてのメモか）を 2 件に持たせる。段落に付けたもの・ノートに付けたもの。
+  // Ask the bakery … は付け先のない単独のメモのまま残す（captures を直接書く）
+  const oven = await findNoteId("Oven temperature calibration");
+  const trial3 = await findNoteId("Trial 3 - 75% hydration, bread flour");
+  if (!oven || !trial3) throw new Error("付け先にする見本ノートが見つかりません");
+  const ovenDoc = await (await fetch(`${API}/notes/${oven}`)).json();
+  const block = ovenDoc.pages[0].blocks.find((b) => textOf(b).trim().length > 20);
+  const cap = await (await fetch(`${API}/appdata/captures`)).json();
+  for (const c of cap.captures) {
+    if (c.text.startsWith("Oven runs")) {
+      c.sourceNote = { fileId: oven, title: ovenDoc.title, blockId: block.id, blockText: textOf(block).slice(0, 60) };
+    } else if (c.text.startsWith("Crumb looks")) {
+      c.sourceNote = { fileId: trial3, title: "Trial 3 - 75% hydration, bread flour" };
+    }
+  }
+  await fetch(`${API}/appdata/captures`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(cap) });
+}
+/** ブロックの文字だけ（メモの付け先の写しに使う） */
+function textOf(block) {
+  return Array.isArray(block.content) ? block.content.map((c) => c.text ?? "").join("") : "";
 }
 
 // ------------------------------------------------------------------ math-editor
