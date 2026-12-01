@@ -8,7 +8,7 @@
 // - 合成は既存の memo: ノードを増やさず、仮の題 "Memo" だけ置き換える。足すものが無ければ同じ参照を返す
 
 import { describe, it, expect } from "vitest";
-import { buildMemoQuoteGraph, mergeMemoQuoteGraph, memoNodeId } from "./memo-quote-graph";
+import { applyMemoTitles, buildMemoQuoteGraph, memoTitleSignature, mergeMemoQuoteGraph, memoNodeId } from "./memo-quote-graph";
 import { buildMemoQuoteRef } from "./memo-quote";
 import type { CaptureEntry, CaptureIndex } from "../mobile-capture/capture-store";
 import type { NoteGraphData } from "../network-graph/graph-builder";
@@ -261,5 +261,52 @@ describe("assetFileIdOfNode", () => {
     expect(assetFileIdOfNode("note-1")).toBeNull();
     expect(assetFileIdOfNode("memo:c1")).toBeNull();
     expect(assetFileIdOfNode("chat:c1")).toBeNull();
+  });
+});
+
+describe("applyMemoTitles", () => {
+  const graph = (title = "Memo"): NoteGraphData => ({
+    nodes: [
+      { id: "note-1", title: "Note", isCurrent: false, hop: 0 },
+      { id: "memo:c1", title, isCurrent: false, hop: 0, external: "memo" },
+    ],
+    edges: [{ source: "memo:c1", target: "note-1", relation: "derived" }],
+  });
+
+  it("メモのノードの題を本文の先頭 1 行（40 字まで）にする", () => {
+    const long = "あ".repeat(60);
+    const g = applyMemoTitles(graph(), index(cap("c1", `\n  ${long}\n2 行目`)));
+    expect(g.nodes[1].title).toBe("あ".repeat(40));
+    expect(g.nodes[0].title).toBe("Note");
+  });
+
+  it("見つからないメモ・本文が空のメモは Memo のまま、同じ参照を返す", () => {
+    const data = graph();
+    expect(applyMemoTitles(data, index(cap("other", "x")))).toBe(data);
+    expect(applyMemoTitles(data, index(cap("c1", "  \n ")))).toBe(data);
+    expect(applyMemoTitles(data, null)).toBe(data);
+  });
+
+  it("題がすでに同じなら同じ参照を返す", () => {
+    const data = graph("パンの発酵");
+    expect(applyMemoTitles(data, index(cap("c1", "パンの発酵")))).toBe(data);
+  });
+});
+
+describe("memoTitleSignature", () => {
+  const data: NoteGraphData = {
+    nodes: [{ id: "memo:c1", title: "Memo", isCurrent: false, hop: 0, external: "memo" }],
+    edges: [],
+  };
+
+  it("グラフに出ているメモの題だけで決まる", () => {
+    const a = memoTitleSignature(data, index(cap("c1", "一行目\n本文 A"), cap("c2", "別のメモ")));
+    const b = memoTitleSignature(data, index(cap("c1", "一行目\n本文 B"), cap("c2", "書き換えた")));
+    expect(a).toBe(b);
+    expect(memoTitleSignature(data, index(cap("c1", "変えた")))).not.toBe(a);
+  });
+
+  it("メモのノードが無ければ空", () => {
+    expect(memoTitleSignature({ nodes: [], edges: [] }, index(cap("c1", "x")))).toBe("");
   });
 });

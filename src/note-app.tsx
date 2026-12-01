@@ -64,6 +64,8 @@ import {
   buildMemoQuoteGraph,
   assetFileIdOfNode,
   mergeMemoQuoteGraph,
+  applyMemoTitles,
+  memoTitleSignature,
   pruneMemoQuotes,
   usePendingMemoQuoteInsert,
   useQuoteBlockIds,
@@ -2193,7 +2195,8 @@ function NoteGraphTabPanel({
       },
       currentId,
     );
-    return mergeMemoQuoteGraph(shaped, extra);
+    // 来歴から出たメモ（graph-builder が "Memo" で組む）も、本文の先頭 1 行を題にする
+    return applyMemoTitles(mergeMemoQuoteGraph(shaped, extra), captureIndex);
   }, [shaped, memoQuotes, quoteBlockIds, captureIndex, noteFileId, mediaEntries, t]);
   return <GraphLinksPanel data={merged} {...rest} />;
 }
@@ -11130,12 +11133,27 @@ export function NoteApp() {
     claimTopicCacheRef.current = { sig, map };
     return map;
   }, [wantGlobalGraphData, fm.wikiMetas]);
-  const globalGraphData = useMemo(
+  const globalGraphBase = useMemo(
     () =>
       wantGlobalGraphData && fm.noteIndex
         ? buildGlobalGraph(fm.noteIndex, fm.mediaIndex ?? null, claimTopicMetas)
         : { nodes: [], edges: [] },
     [wantGlobalGraphData, fm.noteIndex, fm.mediaIndex, claimTopicMetas],
+  );
+  // メモのノードの題を本文の先頭 1 行にする（graph-builder は索引しか持たず "Memo" で組む）。
+  // captureIndex はメモを書くたびに替わるので、グラフに出ているメモの題が変わったときだけ
+  // 組み直す（全体グラフの並べ直しを避ける）
+  const memoTitleSig = useMemo(
+    () => memoTitleSignature(globalGraphBase, capture.captureIndex),
+    [globalGraphBase, capture.captureIndex],
+  );
+  const captureIndexForTitlesRef = useRef(capture.captureIndex);
+  captureIndexForTitlesRef.current = capture.captureIndex;
+  const globalGraphData = useMemo(
+    () => applyMemoTitles(globalGraphBase, captureIndexForTitlesRef.current),
+    // memoTitleSig は題が変わったことの合図（中身は ref から読む）
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [globalGraphBase, memoTitleSig],
   );
   // チャットの横のグラフで「AI が探せる範囲」を印すためのページの集合（探すフォルダごと）。
   // 横断検索に渡す onlyIds と同じ関数で作るので、表示と実際の絞り込みがずれない。

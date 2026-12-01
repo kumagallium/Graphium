@@ -162,3 +162,52 @@ export function mergeMemoQuoteGraph(
     edges: [...data.edges, ...addEdges],
   };
 }
+
+/**
+ * グラフのメモのノード（`memo:<captureId>`）の題を、メモ本文の先頭 1 行にする。
+ *
+ * graph-builder は索引しか持たず、メモの題を固定の "Memo" で組む。そのままだと
+ * どのメモか見分けられないので、captureIndex を持つ呼び出し側（全体グラフ・近傍グラフ）が
+ * この関数で差し替える。題の規則は buildMemoPeekEntry と同じ（先頭 1 行を 40 字）。
+ * 見つからないメモ（完全削除）・本文が空のメモは "Memo" のまま。
+ * 差し替えが無ければ同じ data を返す（グラフの組み直しを起こさない）。
+ */
+export function applyMemoTitles(
+  data: NoteGraphData,
+  captureIndex: CaptureIndex | null | undefined,
+): NoteGraphData {
+  const captures = captureIndex?.captures;
+  if (!captures || captures.length === 0) return data;
+  let byId: Map<string, CaptureEntry> | null = null;
+  let changed = false;
+  const nodes = data.nodes.map((n) => {
+    if (n.external !== "memo" || !n.id.startsWith("memo:")) return n;
+    byId ??= new Map(captures.map((c) => [c.id, c]));
+    const memo = byId.get(n.id.slice("memo:".length));
+    if (!memo) return n;
+    const title = buildMemoPeekEntry(memo).name;
+    if (title === n.title) return n;
+    changed = true;
+    return { ...n, title };
+  });
+  return changed ? { ...data, nodes } : data;
+}
+
+/** グラフに出ているメモの題の署名。題が変わったときだけグラフを組み直すために使う */
+export function memoTitleSignature(
+  data: NoteGraphData,
+  captureIndex: CaptureIndex | null | undefined,
+): string {
+  const captures = captureIndex?.captures;
+  if (!captures || captures.length === 0) return "";
+  const wanted = new Set<string>();
+  for (const n of data.nodes) {
+    if (n.external === "memo" && n.id.startsWith("memo:")) wanted.add(n.id.slice("memo:".length));
+  }
+  if (wanted.size === 0) return "";
+  const parts: string[] = [];
+  for (const c of captures) {
+    if (wanted.has(c.id)) parts.push(`${c.id}\u0000${buildMemoPeekEntry(c).name}`);
+  }
+  return parts.sort().join("\u0001");
+}
