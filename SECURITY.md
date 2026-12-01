@@ -79,6 +79,19 @@ Graphium handles research notes and, when AI features are used, third-party LLM 
   rejected instead of rolling users back to a build with known issues. The
   release workflow refuses to publish a `latest.json` whose signatures are not
   bound to the release version.
+- **Security-fix notice on updates** — `src-tauri/updater-security.json` lists
+  the versions that fixed a vulnerability reachable in the shipped app
+  (optionally per platform). The release workflow copies only the version
+  numbers and platform keys into `latest.json` (`security`), and the app adds
+  "includes a security fix" to the update notice when the running version is
+  older than a listed one. `latest.json` itself is not signed, so the app
+  treats the field as untrusted: it reads strictly parsed version numbers and
+  known platform keys, never displays text or follows a link taken from it
+  (the version it shows must be a plain `x.y.z`), and a malformed field is
+  ignored. A tampered manifest can therefore only add
+  or remove the extra wording; installing still requires the signed,
+  version-bound update. The list for users is in the manual under
+  [Updates that include a security fix](https://kumagallium.github.io/Graphium/manual/security#security-updates).
 - **Constrained desktop commands** — the Tauri commands exposed to the webview
   are scoped to their purpose. Process termination is limited to Graphium's own
   sidecar process, and file save goes through a native save dialog rather than

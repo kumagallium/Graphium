@@ -313,7 +313,10 @@ jobs:
       # ときも 2.12 未満の CLI にはならない。
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: package.json
+          sparse-checkout: |
+            package.json
+            src-tauri/updater-security.json
+            .github/scripts/updater-security.mjs
           sparse-checkout-cone-mode: false
 
       - name: Install Tauri CLI
@@ -441,11 +444,27 @@ jobs:
               '$cur + {($k): {signature: $sig, url: $url}}')"
           done
 
+          # 「この版より前にはセキュリティ修正が入っていない」の一覧を latest.json に載せる。
+          # 補助情報なので、ファイルやスクリプトが無い（古いタグの再ビルド）・壊れている・
+          # node が落ちるときは空配列にして、リリースは止めない。
+          SECURITY_JSON="[]"
+          if [ -f .github/scripts/updater-security.mjs ] && [ -f src-tauri/updater-security.json ]; then
+            if SECURITY_OUT="$(node .github/scripts/updater-security.mjs "$VERSION" src-tauri/updater-security.json)" \
+              && printf '%s' "$SECURITY_OUT" | jq -e 'type == "array"' >/dev/null 2>&1; then
+              SECURITY_JSON="$SECURITY_OUT"
+            else
+              echo "::warning::updater-security.mjs failed or returned a non-array; publishing latest.json with an empty security list"
+            fi
+          else
+            echo "::warning::updater-security files not found in this ref; publishing latest.json with an empty security list"
+          fi
+
           jq -n \
             --arg v "$VERSION" \
             --arg d "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             --argjson p "$PLATFORMS_JSON" \
-            '{version: $v, notes: "See the changelog for details.", pub_date: $d, platforms: $p}' \
+            --argjson s "$SECURITY_JSON" \
+            '{version: $v, notes: "See the changelog for details.", pub_date: $d, platforms: $p, security: $s}' \
             > latest.json
 
           echo "Generated latest.json:"

@@ -13,6 +13,7 @@
  *   material-source-info.png       素材の Source ブロック（AssetBrowser/MaterialMetadataSection）
  *   material-opened-copy-notice.png  外のアプリで編集された素材の知らせ（AssetBrowser/OpenedCopyNotice）
  *   update-banner.png              更新バナー（Components/UpdateBanner）
+ *   update-banner-security.png     セキュリティの修正を含む更新のバナー（同上）
  *   mobile-inbox.png               デスクトップの受信画面（Mobile Capture / InboxView）
  *   mobile-inbox-panel.png         ノートの横の受信箱（Mobile Capture / MobileInboxPanel）
  */
@@ -63,8 +64,13 @@ if (want("material-opened-copy-notice")) {
   console.log("saved material-opened-copy-notice.png");
 }
 
-if (want("update-banner")) {
-  await open("components-updatebanner--manual-english");
+// 更新バナーは 2 枚（ふつうの更新・セキュリティの修正を含む更新）を同じ切り方で撮る
+for (const [name, story] of [
+  ["update-banner", "components-updatebanner--manual-english"],
+  ["update-banner-security", "components-updatebanner--manual-english-security"],
+]) {
+  if (!want(name)) continue;
+  await open(story);
   const banner = page.getByText("Restart to update").first();
   await banner.waitFor({ state: "visible" });
   await page.waitForTimeout(500);
@@ -88,8 +94,8 @@ if (want("update-banner")) {
     return { y: r.y, height: r.height, left, right };
   });
   const BP = 24;
-  await page.screenshot({ path: out("update-banner.png"), clip: { x: Math.max(0, box.left - BP), y: box.y, width: box.right - box.left + BP * 2, height: box.height } });
-  console.log("saved update-banner.png");
+  await page.screenshot({ path: out(`${name}.png`), clip: { x: Math.max(0, box.left - BP), y: box.y, width: box.right - box.left + BP * 2, height: box.height } });
+  console.log(`saved ${name}.png`);
 }
 
 if (want("mobile-inbox")) {

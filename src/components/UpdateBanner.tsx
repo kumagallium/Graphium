@@ -7,8 +7,9 @@
 //                               （企業プロキシ等。手動ダウンロードに案内する）
 
 import { useCallback, useEffect, useState } from "react";
-import { useT } from "../i18n";
+import { useLocale } from "../i18n";
 import { openExternalUrl } from "../lib/external-link";
+import { securityUpdatesManualUrl } from "../lib/update-security";
 import {
   checkForUpdates,
   toUpdaterErrorInfo,
@@ -20,7 +21,7 @@ import {
 } from "../lib/updater";
 
 export function UpdateBanner() {
-  const t = useT();
+  const { t, locale } = useLocale();
   const [update, setUpdate] = useState<UpdateAvailableDetail | null>(null);
   const [manual, setManual] = useState<ManualUpdateDetail | null>(null);
   const [installing, setInstalling] = useState(false);
@@ -86,6 +87,7 @@ export function UpdateBanner() {
   // インストール中に出た失敗を優先し、無ければ手動案内に付いてきた理由を出す
   const shownError = error ?? manual?.error ?? null;
   const version = update?.version ?? manual?.version ?? "";
+  const security = update?.security ?? manual?.security ?? false;
 
   // installing 中のボタンラベルは進捗の有無・種類で出し分ける
   let installLabel = t("updater.install");
@@ -102,6 +104,17 @@ export function UpdateBanner() {
       installLabel = t("updater.installing");
     }
   }
+
+  // セキュリティ修正を含む更新の「修正の内容」リンク。色はバナーの文字色に合わせる
+  const securityLinkStyle = {
+    padding: 0,
+    fontSize: 12,
+    border: "none",
+    background: "transparent",
+    color: "#2d5a32",
+    textDecoration: "underline",
+    cursor: "pointer",
+  } as const;
 
   const linkButtonStyle = {
     padding: 0,
@@ -130,9 +143,20 @@ export function UpdateBanner() {
       >
         <span>
           {update
-            ? t("updater.available", { version })
-            : t("updater.manualAvailable", { version })}
+            ? t(security ? "updater.availableSecurity" : "updater.available", { version })
+            : t(
+                security ? "updater.manualAvailableSecurity" : "updater.manualAvailable",
+                { version },
+              )}
         </span>
+        {security && (
+          <button
+            onClick={() => void openExternalUrl(securityUpdatesManualUrl(locale))}
+            style={securityLinkStyle}
+          >
+            {t("updater.securityLearnMore")}
+          </button>
+        )}
         <button
           onClick={handleRecheck}
           disabled={rechecking || installing}

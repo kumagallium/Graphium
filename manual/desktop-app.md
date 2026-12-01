@@ -63,6 +63,10 @@ Graphium checks for updates automatically on launch and every 24 hours. When a n
 
 ![An update banner reading Graphium 0.109.0 is available, with Check for updates and Restart to update buttons.](/screenshots/update-banner.png)
 
+When the version you are using is missing a security fix, the banner reads "Graphium x.x.x is available. It includes a security fix" and gains a **What's fixed** link, which opens the list under [Updates that include a security fix](/security#security-updates). Whether to update is still up to you, as with any other update.
+
+![An update banner reading Graphium 0.109.0 is available. It includes a security fix, with a What's fixed link next to the Check for updates and Restart to update buttons.](/screenshots/update-banner-security.png)
+
 You can also check manually: open Settings → **About** and click **Check for updates**. If you're current, it reports "You're on the latest version". If a new version is found, a **Restart to update** button appears right there, so you can install without leaving Settings — it works the same way as the banner, showing download progress on the button and any error below it. The browser version shows that update checks are only available in the desktop app.
 
 To stop the automatic checks, turn off **Check for updates automatically** in Settings → **About**. Graphium then never connects to the update server on its own, so you will not be notified of security updates either — check manually with **Check for updates**.
