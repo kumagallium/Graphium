@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.177.1](https://github.com/kumagallium/Graphium/compare/v0.177.0...v0.177.1) - 2026-12-01
+
+- fix(mcp): turn Markdown quotes into quote blocks in create_note by @kumagallium in https://github.com/kumagallium/Graphium/pull/1967
+- [fix] Show the first line of a memo as its name in the graphs by @kumagallium in https://github.com/kumagallium/Graphium/pull/1969
+- [docs] Manual: badge for reactions in the graphs (v0.177.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/1966
+
 ## [v0.177.0](https://github.com/kumagallium/Graphium/compare/v0.176.2...v0.177.0) - 2026-12-01
 
 - [docs] Manual: badge for memo attachments (v0.176.1) and retake the memo figures by @kumagallium in https://github.com/kumagallium/Graphium/pull/1961
