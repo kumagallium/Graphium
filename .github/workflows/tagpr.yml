@@ -104,6 +104,7 @@ jobs:
             echo "${BASE_TAG:-最初} 以降にマージされた変更です。**「できること」が変わったものがあれば**、"
             echo "\`manual/roadmap.md\` と \`manual/ja/roadmap.md\` に 1 行ずつ足してください"
             echo "（該当する章に \`Added in vX.Y.Z\` バッジも）。無ければこのコメントは無視して構いません。"
+            echo "新しい月の最初の行なら、前の月を閉じてください（要約 1 行と目玉 3〜5 件。書き方はページ先頭のコメント）。"
             echo
             cat /tmp/prs.txt
             echo
