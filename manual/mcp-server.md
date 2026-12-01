@@ -54,7 +54,7 @@ Use this if you don't use the desktop app, or want to run the server from a clon
 
 You need:
 
-- [Node.js](https://nodejs.org/) 20.16 or later (needed by the PDF reader, pdfjs)
+- [Node.js](https://nodejs.org/) 20.16 or later (needed by the PDF reader, pdfjs). Node.js 20 itself reached the end of its support on 2026-04-30, so please use an LTS release that is still supported (22 or later).
 - The Graphium source
 - [pnpm](https://pnpm.io/) (`npm install -g pnpm` if you don't have it)
 
@@ -122,7 +122,7 @@ Where you put that differs by client, and these settings move around between ver
 | Claude Code | `claude mcp add graphium -- node <path>` |
 | Cursor, VS Code, Zed, Cline, … | Their own MCP settings — usually the same JSON shape |
 
-Two limits worth knowing: the server runs as a **local process** (there is no hosted URL to point at — remote HTTP transport is not supported), and it needs **Node.js 20.16+** on the machine running the client. Since your notes stay on your disk, the client has to be on the same machine as your vault.
+Two limits worth knowing: the server runs as a **local process** (there is no hosted URL to point at — remote HTTP transport is not supported), and it needs **Node.js 20.16+** on the machine running the client (an LTS release that is still supported, 22 or later, is recommended). Since your notes stay on your disk, the client has to be on the same machine as your vault.
 
 By default the server reads `~/Documents/Graphium`. If you changed the Graphium folder in **⚙ Settings → Storage**, the server follows that setting automatically. To point it somewhere else explicitly, add an `env` block:
 
@@ -628,7 +628,7 @@ What *is* recorded automatically is the write itself. A note created through MCP
 
 **A maintenance tool answers `NO_INDEX:`.** The vault has no `note-index.json` yet, which means Graphium has never opened it. Start Graphium once, quit it, and try again.
 
-**Reading a PDF fails and says Node 20.16 or later is needed.** Update Node.js to 20.16 or later (use the full path of that `node` in `"command"`).
+**Reading a PDF fails and says Node 20.16 or later is needed.** Update Node.js to 20.16 or later — an LTS release that is still supported (22 or later) is recommended (use the full path of that `node` in `"command"`).
 
 **PDF and Word text do not work, but everything else does.** The bundle was copied away from the clone. Run it from `dist-mcp/` in the clone, or point your client at that path again.
 

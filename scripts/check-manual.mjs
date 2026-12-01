@@ -256,6 +256,37 @@ for (const shot of shots) {
   if (!used.has(shot)) warnings.push(`どのページからも参照されていない画像: ${shot}`);
 }
 
+// ── 5. 同梱の Node.js の版が、マニュアルの記載と合っているか ──────────
+// 同梱の版は scripts/fetch-node.mjs の NODE_VERSION の 1 か所で決まる。上げたときに
+// セキュリティのページ（#bundled-node）の「同梱している版」が古いまま残るのを止める。
+// ページ側は節の中に太字で **Node.js X.Y.Z** と書く。
+{
+  const fetchNode = fs.readFileSync(path.join(ROOT, "scripts", "fetch-node.mjs"), "utf8");
+  const bundled = fetchNode.match(/^const NODE_VERSION = "v(\d+\.\d+\.\d+)";/m)?.[1];
+  if (!bundled) {
+    errors.push("scripts/fetch-node.mjs から NODE_VERSION を読めませんでした（書き方が変わった？）");
+  } else {
+    for (const file of [path.join(MANUAL, "security.md"), path.join(MANUAL, "ja", "security.md")]) {
+      const text = fs.readFileSync(file, "utf8");
+      // 節の見出しから、次の同じ階層の見出しの手前まで
+      const section = text.match(/^## .*\{#bundled-node\}\s*$([\s\S]*?)(?=^## |(?![\s\S]))/m)?.[1];
+      if (section === undefined) {
+        errors.push(`${rel(file)}: 同梱の Node.js の節（{#bundled-node}）がありません`);
+        continue;
+      }
+      const written = [...section.matchAll(/\*\*Node\.js (\d+\.\d+\.\d+)\*\*/g)].map((m) => m[1]);
+      if (written.length === 0) {
+        errors.push(`${rel(file)}: #bundled-node の節に「**Node.js X.Y.Z**」の形の同梱の版がありません`);
+      } else if (written.some((v) => v !== bundled)) {
+        errors.push(
+          `${rel(file)}: #bundled-node の同梱の版が ${written.join(", ")} ですが、scripts/fetch-node.mjs は ${bundled} です` +
+            `（「同梱している版」を直し、対応の記録の表にも行を足してください）`
+        );
+      }
+    }
+  }
+}
+
 // ── 結果 ──────────────────────────────────────────────────────────────
 const pageCount = pages.length;
 console.log(

@@ -225,6 +225,57 @@ Automated watching catches kinds of problems that are already known. It cannot c
 
 Fixes are delivered as ordinary updates. By default, the desktop app tells you when a new version is out.
 
+## The bundled Node.js and its updates {#bundled-node}
+
+The desktop app carries its own copy of Node.js (the runtime that runs the local server).
+
+- You do not need to install Node.js on your computer. The one exception is running the MCP server from a build you made yourself, which uses the Node.js on your computer (see [Building it yourself](/mcp-server#build-from-source)).
+- The bundled Node.js is replaced together with the app when you update Graphium.
+- Please do not swap the bundled `node` by hand. On macOS the app's signature no longer matches once a file inside it changes.
+
+| | Now |
+|---|---|
+| Bundled version | **Node.js 22.23.5** |
+| Release line | Node.js 22 (LTS). The Node.js project supports it until 2027-04-30 |
+
+The table below is a record of what has been done so far. It is not a promise about response times.
+
+| Node.js security release | Node.js version | Graphium version that carries it | Graphium release date |
+|---|---|---|---|
+| 2026-11-11 | 22.23.5 | v0.134.0 and later | 2026-11-14 |
+| 2026-10-21 | 22.23.4 | v0.101.11 to v0.133.0 | 2026-10-28 |
+
+v0.101.10 and earlier carry Node.js 22.12.0.
+
+How Graphium handles this:
+
+- Only the latest version of Graphium is supported. Fixes are delivered only as a new version, and older versions do not receive them.
+- Keep **Check for updates automatically** on in Settings → **About**, so the app can tell you when a new version is out (see [Desktop app](/desktop-app#updating)).
+- If your organization distributes a fixed version, please move it to the latest version regularly.
+- New Node.js security releases are checked for every day (see the table in [Watching for vulnerabilities](#watching)).
+
+### Wording you can use in a reply to your organization {#bundled-node-reply}
+
+Look up your version in Settings → **About**, find its row in the table above, and fill in the brackets.
+
+```text
+1. Are we affected?
+The Graphium desktop app bundles its own Node.js and does not use a Node.js
+installed on the PC. We use Graphium [your version], which bundles Node.js
+[version from the table].
+- If that Node.js version is the fixed version or newer: the fix is already included.
+- If it is older: the bundled Node.js predates the fix, so the app needs updating.
+
+2. What do we need to do?
+Update Graphium to the latest version (Settings → About → Check for updates).
+Nothing needs to be installed or updated for Node.js on the PC itself.
+
+3. Can Node.js be updated, and which version has the fix?
+The bundled Node.js is not updated on its own. It is updated together with
+Graphium. Node.js [fixed version] is carried by Graphium [version from the
+table] and later.
+```
+
 ## Other protections built in {#more}
 
 A short list of protections that did not come up in the sections above.
