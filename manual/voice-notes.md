@@ -33,9 +33,9 @@ Before the first sentence, the block shows what you are agreeing to:
 
 ![A voice note block before recording: the Voice note header with Take notes, the consent line, the checked option to also record the other side, the headphones hint, and a Start recording button.](/screenshots/voice-note-ready.png)
 
-Press **Start recording** and the header changes to **Recording** with a running timer. Press **Stop** when you are done: the recording is saved to your **Audio** materials ("Meeting …", a `.wav` file) and the block fills in the rest. A recording also stops and saves itself at the three-hour limit, and when you close the window.
+Press **Start recording** and the header changes to **Recording** with a running timer. Press **Stop** when you are done, either on the block or at the top of the left sidebar. While recording, the sidebar shows the elapsed time, the two levels (**Others** and **Me**) and **Stop** in place of the logo, so you can stop from any screen; when the sidebar is collapsed, they appear in the narrow strip. Once you stop, the recording is saved to your **Audio** materials ("Meeting …", a `.wav` file) and the block fills in the rest. A recording also stops and saves itself at the three-hour limit, and when you close the window.
 
-![A voice note block while recording, with a red dot, Recording, the elapsed time 00:00:30 and a Take notes button above four lines of Others and Me conversation, and below it the floating recorder bar with Others and Me level meters, the same elapsed time and a Stop button.](/screenshots/voice-note-recording.png)
+![A voice note block while recording, with a red dot, Recording, the elapsed time 00:00:30, a Take notes button and a red Stop button above four lines of Others and Me conversation, and below it the top of the left sidebar, where the logo is replaced by a red dot, 00:30, two level meters and a Stop button.](/screenshots/voice-note-recording.png)
 
 ### Permissions {#permissions}
 

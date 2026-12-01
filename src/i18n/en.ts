@@ -2940,6 +2940,7 @@ export const en: Record<string, string> = {
   "meeting.startTooltip": "Record the other side (computer audio) and your voice on this computer",
   "meeting.recording": "Recording",
   "meeting.stop": "Stop",
+  "meeting.startedHint": "Recording started. Stop it here",
   "meeting.stopTooltip": "Stop recording and save it to Assets",
   "meeting.dialogTitle": "Voice note",
   "meeting.consent": "By starting, you confirm that all participants have agreed to being recorded and transcribed.",

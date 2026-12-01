@@ -36,7 +36,7 @@ const common: MeetingTranscriptCardProps = {
 
 export const Recording: Story = {
   name: "録音中",
-  args: { ...common, status: "recording", segments: lines.slice(0, 4), durationMs: 754_000 },
+  args: { ...common, status: "recording", segments: lines.slice(0, 4), durationMs: 754_000, onTakeMemo: () => {}, onStopRecording: () => {} },
 };
 
 export const Done: Story = {
@@ -286,6 +286,7 @@ export const ManualEnglishRecording: Story = {
     startedAt: "2026-10-20T10:00:00+09:00",
     durationMs: 30_000,
     onTakeMemo: () => {},
+    onStopRecording: () => {},
   },
 };
 
