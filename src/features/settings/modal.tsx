@@ -92,6 +92,7 @@ import { DEFAULT_LOCAL_EMBEDDING_MODEL, LOCAL_EMBEDDING_MODELS, isLocalEmbedding
 import * as localEmbedding from "../embedding/api";
 import { hasApiVectors, refreshEmbeddingDefaultProbe } from "../embedding/default-probe";
 import { ZoomSettingSection } from "../ui-zoom/ZoomSetting";
+import { QuickMemoSetting } from "../quick-memo-window/QuickMemoSetting";
 import { BulkBodyWidthSection, type BulkBodyWidthSectionProps } from "./BulkBodyWidthSection";
 import { SETTINGS_BLOCK_BAND_CLASS, SETTINGS_BLOCK_BODY_CLASS, SETTINGS_BLOCK_TITLE_CLASS, SETTINGS_BLOCK_TITLE_TEXT_CLASS, SETTINGS_CARD_CLASS, SETTINGS_HEADING_ICON_SIZE, SETTINGS_INNER_CARD_CLASS, SETTINGS_ITEM_BODY_CLASS, SettingsBlockTitle, SettingsGroup, usePersistentOpen } from "./SettingsGroup";
 import { SettingsStatus } from "./SettingsStatus";
@@ -2219,6 +2220,10 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                 <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
               </div>
             </SettingSection>
+
+            {/* どのアプリからでもメモ（OS 全体のショートカット）。デスクトップ版だけ出る。
+                画面の大きさと同じく、選んだ時点で反映・記憶する */}
+            <QuickMemoSetting />
 
             {/* 来歴ラベルの表記 — PROV コアラベルの表示名カスタマイズ。
                 既定の呼び名のまま使う人が大半なので畳んでおく。 */}

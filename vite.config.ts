@@ -208,6 +208,8 @@ export default defineConfig({
       input: {
         main: path.resolve(__dirname, "index.html"),
         app: path.resolve(__dirname, "app/index.html"),
+        // どのアプリからでもメモの窓（デスクトップ版だけ。src-tauri/src/quick_memo.rs が開く）
+        ...(isTauri ? { quickMemo: path.resolve(__dirname, "app/quick-memo.html") } : {}),
       },
     },
   },

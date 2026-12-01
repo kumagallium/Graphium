@@ -23,6 +23,7 @@ export {
   setCaptureContexts,
   editCapturesContexts,
   remapCaptureContexts,
+  isCaptureStoreEmpty,
 } from "./capture-store";
 export type {
   CaptureContextsEdit,
