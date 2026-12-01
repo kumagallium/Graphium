@@ -2613,6 +2613,8 @@ export const ja: Record<string, string> = {
   "asset.docFilter.excel": "Excel",
   "asset.docFilter.powerpoint": "PowerPoint",
   "asset.urlOpen": "新しいタブで開く",
+  "asset.youtube.open": "YouTube で開く",
+  "asset.youtube.noInfo": "動画の情報を取得できませんでした。非公開・削除済みか、接続できていない可能性があります。",
   "asset.url.readerLoading": "Reader を取得中…",
   "asset.url.readerEmpty": "この URL は Reader モードでは読み取れませんでした。",
   "asset.url.readerError": "Reader の取得に失敗しました",

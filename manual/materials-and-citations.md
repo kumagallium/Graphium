@@ -278,6 +278,10 @@ Clicking a material opens it in a side peek next to your note, so you can read w
 
 - **PDFs** render with a selectable text layer, zoom controls, and page navigation.
 - **URLs** open in Reader Mode — a cleaned-up article view fetched from the page. Reader images can be saved into your library with **Save image**. If the URL is not in your library yet, the header shows **Add to materials**, so you can check a page before deciding to keep it. <Badge type="tip" text="Added in v0.29.0 (2026-08-05)" />
+- **YouTube videos** open as a card with the title, the channel name and the thumbnail. **Open on YouTube** plays the video in your browser; a start time in the URL is kept. If an older video still has `www.youtube.com` as its name, Graphium fills in the title when it can; a name you gave it yourself is left alone. To get the title and thumbnail, Graphium contacts YouTube with the video ID. Viewing the card afterwards uses the copy kept on your machine.
+
+![A YouTube video opened as a material: thumbnail, title, channel name and the Open on YouTube button](/screenshots/youtube-card.png)
+
 - **Word files** (.docx) get an inline preview.
 - **Excel files** (.xlsx) open as a table, one tab per sheet, with columns named A, B, C as in Excel. Click a column header to sort the view (the file is not changed). A very large sheet shows its first 1,000 rows and 200 columns and says how much is left out. <Badge type="tip" text="Added in v0.107.0 (2026-10-30)" />
 - **PowerPoint files** (.pptx) show the text of each slide, followed by the images in the file. When the file carries the picture of the first slide that PowerPoint saves with it, that picture appears at the top and also becomes the file's thumbnail in **Documents**. Graphium does not draw slides itself, so to see every slide as it looks, open the file in PowerPoint (below). <Badge type="tip" text="Added in v0.107.0 (2026-10-30)" />

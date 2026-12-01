@@ -1,6 +1,8 @@
 // .graphium-media-index.json の型定義と Drive 読み書き
 // 全メディアファイルのメタデータを1ファイルに集約し、ギャラリー表示を高速化する
 
+import { parseYouTubeVideoId } from "../../lib/youtube";
+import { fetchYouTubeMeta } from "./youtube-meta";
 import { readOcrEntry, sanitizeAltText, sanitizeOcrText } from "../../lib/ocr-text";
 import { getActiveProvider, mediaUrlForActiveProvider } from "../../lib/storage/registry";
 import { isDelimitedDataFile } from "../data-import/file-kind";
@@ -791,9 +793,31 @@ export function addMediaEntry(
   };
 }
 
+/** URL 素材の名前が、題を取れなかったときの仮の名前（ドメイン名）のままか */
+export function hasPlaceholderUrlName(entry: MediaIndexEntry): boolean {
+  return entry.type === "url" && entry.name === extractDomain(entry.url);
+}
+
+/**
+ * 開いている URL 素材の控えに、索引の新しい名前・urlMeta を映す。
+ * 変わりが無ければ同じオブジェクトを返す（再描画を起こさない）。
+ */
+export function withFreshUrlMeta(
+  cur: MediaIndexEntry | null,
+  index: MediaIndex | null | undefined,
+): MediaIndexEntry | null {
+  if (cur?.type !== "url") return cur;
+  const fresh = index?.media.find((m) => m.fileId === cur.fileId);
+  if (!fresh || (fresh.name === cur.name && fresh.urlMeta === cur.urlMeta)) return cur;
+  return { ...cur, name: fresh.name, urlMeta: fresh.urlMeta };
+}
+
 /** persistUrlMetaPatch で後追い更新できる urlMeta のフィールド。 */
 export type UrlMetaPatch = Partial<
-  Pick<UrlMeta, "excerpt" | "lang" | "leadImage" | "previewImage" | "previewImageAt">
+  Pick<
+    UrlMeta,
+    "description" | "ogImage" | "excerpt" | "lang" | "leadImage" | "previewImage" | "previewImageAt"
+  >
 >;
 
 /**
@@ -811,8 +835,15 @@ export type UrlMetaPatch = Partial<
 export async function persistUrlMetaPatch(
   fileId: string,
   patch: UrlMetaPatch,
+  opts: {
+    /** 名前がドメイン名のまま（題を取れなかった印）のときだけ、この名前に差し替える */
+    nameIfPlaceholder?: string;
+  } = {},
 ): Promise<boolean> {
   if (
+    !opts.nameIfPlaceholder &&
+    !patch.description &&
+    !patch.ogImage &&
     !patch.excerpt &&
     !patch.lang &&
     !patch.leadImage &&
@@ -830,8 +861,13 @@ export async function persistUrlMetaPatch(
       ...(m.urlMeta ?? { domain: extractDomain(m.url) }),
       ...patch,
     };
+    const name =
+      opts.nameIfPlaceholder && hasPlaceholderUrlName(m) ? opts.nameIfPlaceholder : m.name;
     // 値が完全に同じなら no-op（無駄な書き込みを避ける）
     if (
+      m.name === name &&
+      m.urlMeta?.description === nextMeta.description &&
+      m.urlMeta?.ogImage === nextMeta.ogImage &&
       m.urlMeta?.excerpt === nextMeta.excerpt &&
       m.urlMeta?.lang === nextMeta.lang &&
       m.urlMeta?.leadImage === nextMeta.leadImage &&
@@ -841,7 +877,7 @@ export async function persistUrlMetaPatch(
       return m;
     }
     changed = true;
-    return { ...m, urlMeta: nextMeta };
+    return { ...m, name, urlMeta: nextMeta };
   });
   if (!changed) return false;
   const next: MediaIndex = {
@@ -2293,6 +2329,13 @@ export async function fetchUrlMetadata(url: string): Promise<{
   domain: string;
 }> {
   const domain = extractDomain(url);
+  // YouTube の動画ページは CORS で読めない。題は公式の oEmbed から取る（youtube-meta.ts）
+  if (parseYouTubeVideoId(url)) {
+    const video = await fetchYouTubeMeta(url);
+    return video
+      ? { title: video.title, description: video.channel, ogImage: video.thumbnail, domain }
+      : { title: domain, domain };
+  }
   try {
     const res = await fetch(url, {
       method: "GET",

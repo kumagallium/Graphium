@@ -5,7 +5,7 @@ import { safeExternalHref } from "../../lib/safe-href";
 import { createReactBlockSpec } from "@blocknote/react";
 import { useState, useEffect } from "react";
 import { fetchUrlMetadata, extractDomain } from "../../features/asset-browser/media-index";
-import { useBookmarkPreviewImage } from "../../features/asset-browser/preview-image";
+import { useBookmarkMaterialName, useBookmarkPreviewImage } from "../../features/asset-browser/preview-image";
 import { Favicon } from "../../features/asset-browser/favicon";
 import { remoteRefHost } from "../../features/asset-browser/local-media-ref";
 import {
@@ -51,6 +51,9 @@ export function BookmarkCard({ block, editor }: BookmarkCardProps) {
   // props に持って描くと、ノートを開くたび・PDF 書き出しのたびに配信元へ GET が
   // 飛ぶ（このブロックは referrerPolicy も無く、アプリ内 URL も Referer で漏れていた）。
   const hero = useBookmarkPreviewImage(url);
+  // 題を取れなかったカード（題がドメイン名のまま）は、素材の側に付いた題を映す。
+  // ノートの中身は書き換えない
+  const materialName = useBookmarkMaterialName(url, Boolean(title) && title === extractDomain(url));
 
   // ── 外部メディアゲート ──
   //
@@ -213,7 +216,7 @@ export function BookmarkCard({ block, editor }: BookmarkCardProps) {
         <div style={styles.titleRow}>
           {/* props.title を先に見る。素材の名前を変えると props.title だけが書き換わり、
               初回に取ったメタデータ（meta）は古いままなので */}
-          <span style={styles.title}>{title || meta.title || displayDomain}</span>
+          <span style={styles.title}>{materialName || title || meta.title || displayDomain}</span>
         </div>
         {meta.description && (
           <span style={styles.description}>{meta.description}</span>

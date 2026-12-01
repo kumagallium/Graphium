@@ -5808,6 +5808,17 @@ location is the one exception); the same check applies to
 auto-detection. Files that can hold secrets (`models.json`, `appdata/*`) are
 written with mode `0600` (not applied on Windows).
 
+**YouTube titles.** For a YouTube video URL the frontend reads the title and
+channel name from YouTube's oEmbed endpoint instead of the page
+(`src/features/asset-browser/youtube-meta.ts`). The destination is fixed, only
+the 11-character video id is sent (not the rest of the user's URL), and the
+request carries no cookies or referrer. Only the two strings are used; the
+`html` in the answer is never read, and the thumbnail URL is built from the id
+and fetched once through `image-proxy`. It runs when the URL is registered,
+when a video material without a title or a thumbnail source is opened, and in the capped
+backfill of older bookmarks (eight per session). A bookmark block in a note
+still goes through the remote-content gate.
+
 **Outbound fetches.** `image-proxy` follows redirects by hand (at most five),
 checks each hop's destination *before* sending (loopback, private, link-local,
 cloud metadata; the hostname's trailing dot is stripped and every DNS-resolved

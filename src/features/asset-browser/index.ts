@@ -39,6 +39,7 @@ export {
   buildUrlPeekEntry,
   buildMemoPeekEntry,
   persistUrlMetaPatch,
+  withFreshUrlMeta,
   isMobileCapture,
   getLatestMediaIndex,
   clearMediaIndexCache,

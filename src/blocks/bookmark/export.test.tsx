@@ -32,6 +32,7 @@ import { t } from "../../i18n";
 // 観測に無関係な非同期処理を持ち込まないようフックごと差し替える。
 vi.mock("../../features/asset-browser/preview-image", () => ({
   useBookmarkPreviewImage: () => null,
+  useBookmarkMaterialName: () => null,
   ensureCachedPreviewImage: vi.fn(async () => "skipped"),
 }));
 

@@ -51,6 +51,28 @@ describe("MediaPreview url 分岐", () => {
     expect(screen.getByTestId("linked-view")).toBeTruthy();
   });
 
+  it("YouTube の動画は Reader を使わず、YouTube で開くカードを出す", () => {
+    const url = "https://www.youtube.com/watch?v=abcDEF_12-3";
+    renderIt(
+      entry({
+        url,
+        name: "パンの発酵",
+        urlMeta: { domain: "www.youtube.com", description: "Bakery", ogImage: "https://i.ytimg.com/vi/abcDEF_12-3/hqdefault.jpg" },
+      }),
+    );
+    expect(screen.queryByTestId("url-reader")).toBeNull();
+    expect(screen.getByText("パンの発酵")).toBeTruthy();
+    expect(screen.getByText("Bakery · www.youtube.com")).toBeTruthy();
+    expect(document.querySelector(`a[href="${url}"]`)).toBeTruthy();
+    // 描画で YouTube の画像を取りに行かない
+    expect(document.querySelector('img[src*="ytimg"]')).toBeNull();
+  });
+
+  it("YouTube でもチャンネルのページは UrlReaderView", () => {
+    renderIt(entry({ url: "https://www.youtube.com/@channel" }));
+    expect(screen.getByTestId("url-reader")).toBeTruthy();
+  });
+
   it("Web の URL は UrlReaderView", () => {
     renderIt(entry({ url: "https://example.com/" }));
     expect(screen.getByTestId("url-reader")).toBeTruthy();

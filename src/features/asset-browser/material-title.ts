@@ -14,6 +14,8 @@ import { apiBase } from "../../lib/platform";
 import { extractDocumentTitle, finalizeTitle } from "./document-info";
 import type { MediaIndexEntry } from "./media-index";
 import { readEntryBytes } from "./read-entry-bytes";
+import { fetchYouTubeMeta } from "./youtube-meta";
+import { parseYouTubeVideoId } from "../../lib/youtube";
 
 export async function readMaterialTitle(entry: MediaIndexEntry): Promise<string | undefined> {
   if (entry.type === "url") return readUrlPageTitle(entry.url);
@@ -24,6 +26,8 @@ export async function readMaterialTitle(entry: MediaIndexEntry): Promise<string 
 /** ページの題を /url/reader から読む */
 export async function readUrlPageTitle(url: string): Promise<string | undefined> {
   if (!/^https?:\/\//i.test(url)) return undefined;
+  // YouTube の動画ページは本文を抜き出せない（422）ので、題は oEmbed から読む
+  if (parseYouTubeVideoId(url)) return finalizeTitle((await fetchYouTubeMeta(url))?.title);
   const res = await fetch(`${apiBase()}/url/reader`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

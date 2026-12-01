@@ -1603,6 +1603,18 @@ describe("persistUrlMetaPatch（previewImage の後追い書き戻し）", () =>
     expect(applied).toBe(false);
     expect(provider.writeAppData).not.toHaveBeenCalled();
   });
+
+  it("nameIfPlaceholder は、名前がドメイン名のままのときだけ差し替える", async () => {
+    const index = indexWith({ domain: "example.com" });
+    provider.readAppData.mockResolvedValue({ ...index, media: [{ ...index.media[0], name: "example.com" }] });
+    expect(await persistUrlMetaPatch("url_1", {}, { nameIfPlaceholder: "題" })).toBe(true);
+    expect((provider.writeAppData.mock.calls[0][1] as MediaIndex).media[0].name).toBe("題");
+
+    provider.writeAppData.mockClear();
+    provider.readAppData.mockResolvedValue(index); // 利用者が付けた名前（Example）
+    expect(await persistUrlMetaPatch("url_1", {}, { nameIfPlaceholder: "題" })).toBe(false);
+    expect(provider.writeAppData).not.toHaveBeenCalled();
+  });
 });
 
 // ── 素材 URL のプロバイダ準拠（v0.4 で撤去した Drive 形式の後始末） ──
