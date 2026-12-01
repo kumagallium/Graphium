@@ -78,6 +78,10 @@ export type MeetingRecStopResult = {
   durationMs: number;
   droppedPackets: number;
   transcribeJobId?: string | null;
+  /** まだ書けていない長さ（0 でなければ Rust が裏で試し続けている） */
+  unsavedMs?: number;
+  /** 溜めきれず無音に置き換えた長さ */
+  lostMs?: number;
 };
 
 export type MeetingRecStatus = {
@@ -92,6 +96,12 @@ export type MeetingRecLevelEvent = {
   elapsedMs: number;
   system: number;
   mic: number;
+  /** 保存先の空きが少ない */
+  storageLow?: boolean;
+  /** いま書き込みに失敗している（溜めて試し直している） */
+  storageFailing?: boolean;
+  /** 溜めきれず無音に置き換えた長さ */
+  lostMs?: number;
 };
 
 export type MeetingRecErrorEvent = { id: string; message: string };
@@ -111,6 +121,9 @@ export type MeetingPhase =
   | "recording"
   | "stopping"
   | "error";
+
+/** 録音の保存の様子。failing = いま書けていない、low = 空きが少ない */
+export type MeetingStorageState = "ok" | "low" | "failing";
 
 export type MeetingErrorKind = "permissionDenied" | "failed";
 
@@ -140,6 +153,7 @@ export type MeetingRecorderState = {
   id: string | null;
   elapsedMs: number;
   level: { system: number; mic: number };
+  storage: MeetingStorageState;
   /** 最後に停止した録音の結果（素材登録前後どちらでも保持） */
   result: MeetingRecStopResult | null;
   /** 停止の理由（上限到達・エラーによる自動停止のとき） */

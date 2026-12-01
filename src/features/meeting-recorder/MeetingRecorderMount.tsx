@@ -3,19 +3,23 @@
 // 停止後の素材登録もここで行う。デスクトップ（Tauri）以外では何も描かない。
 
 import { useEffect, useRef, useState } from "react";
-import { Check } from "lucide-react";
+import { Check, TriangleAlert } from "lucide-react";
 import { isTauri } from "../../lib/platform";
 import { relaunchApp } from "../../lib/relaunch";
 import { useT } from "../../i18n";
 import { useIsDesktop } from "../../hooks/use-media-query";
 import { MeetingRecorderSidebar } from "./MeetingRecorderSidebar";
 import { MeetingStartDialog } from "./MeetingStartDialog";
-import { registerRecording } from "./register-recording";
+import { formatElapsed } from "./format-elapsed";
+import { registerRecording, storageResultKey } from "./register-recording";
 import * as api from "./api";
 import { bytesToMb, canAutoDownload, useModelDownloadState } from "./model-auto-download";
 import { clearResult, clearTranscribe, dismissError, onAutoModelDownloadFailed, transcribeToastKey } from "./store";
 import { getMeetingSettings } from "../settings/store";
 import { useMeetingRecorder, useMeetingRecorderBoot } from "./use-meeting-recorder";
+
+/** 空き不足・保存の失敗の知らせを出しておく時間 */
+const STORAGE_TOAST_MS = 15_000;
 
 /** 録音の開始時に差し込む文字起こしブロックの props */
 export type MeetingBlockInsertProps = { recordingId: string; fileId: string; startedAt: string };
@@ -36,6 +40,8 @@ export function MeetingRecorderMount({
   useMeetingRecorderBoot(enabled);
   const [toast, setToast] = useState<string | null>(null);
   const [transcribeToast, setTranscribeToast] = useState<string | null>(null);
+  // 空き不足・書き込みの失敗は、録音を失う前に気づけるよう長めに出す
+  const [storageToast, setStorageToast] = useState<string | null>(null);
   const handledRef = useRef<string | null>(null);
   const [modelMissing, setModelMissing] = useState(false);
   // 未取得のモデルの大きさの目安（MB）
@@ -91,6 +97,11 @@ export function MeetingRecorderMount({
         setToast(t("meeting.failed"));
         return;
       }
+      // 保存しきれていない音・失った音があれば、完了の知らせとは別に出す
+      const storageKey = storageResultKey(result);
+      if (storageKey) {
+        setStorageToast(t(storageKey, { time: formatElapsed(result.lostMs ?? 0) }));
+      }
       // 相手の声を録らない設定で始めた録音は、相手側が無いのが当たり前なので「一部」扱いにしない
       const selfOnly = startInfoRef.current?.id === result.id && startInfoRef.current.captureSystem === false;
       const partial = selfOnly ? !result.tracks.mic : !result.tracks.system || !result.tracks.mic;
@@ -99,6 +110,17 @@ export function MeetingRecorderMount({
       else setToast(t("meeting.saved"));
     })();
   }, [enabled, rec.result, rec.stopReason, t]);
+
+  const storage = rec.phase === "recording" ? rec.storage : "ok";
+  useEffect(() => {
+    if (!enabled || storage === "ok") return;
+    setStorageToast(t(storage === "failing" ? "meeting.storageFailing" : "meeting.storageLow"));
+  }, [enabled, storage, t]);
+  useEffect(() => {
+    if (!storageToast) return;
+    const timer = setTimeout(() => setStorageToast(null), STORAGE_TOAST_MS);
+    return () => clearTimeout(timer);
+  }, [storageToast]);
 
   // 録音を始めたあとのモデルの自動取得が失敗したら、録音まわりのトーストで 1 文知らせる（録音は続いている）
   useEffect(() => {
@@ -225,6 +247,15 @@ export function MeetingRecorderMount({
         >
           <Check size={13} className="shrink-0 text-muted-foreground" />
           <span className="text-foreground">{transcribeToast}</span>
+        </div>
+      )}
+      {storageToast && (
+        <div
+          className="fixed bottom-40 right-4 z-[9999] flex max-w-sm items-start gap-1.5 rounded-xl border border-border bg-popover px-3 py-2 text-xs shadow-lg"
+          role="alert"
+        >
+          <TriangleAlert size={13} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
+          <span className="text-foreground">{storageToast}</span>
         </div>
       )}
       {toast && (

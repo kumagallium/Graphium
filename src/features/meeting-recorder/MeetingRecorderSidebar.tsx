@@ -6,6 +6,7 @@
 import { Square, TriangleAlert } from "lucide-react";
 import { useT } from "../../i18n";
 import { formatElapsed, formatElapsedShort } from "./format-elapsed";
+import type { MeetingStorageState } from "./types";
 import { useMeetingRecorder } from "./use-meeting-recorder";
 
 export type MeetingRecorderViewProps = {
@@ -14,6 +15,8 @@ export type MeetingRecorderViewProps = {
   stopping?: boolean;
   /** 録音中に起きたエラーの 1 行注意 */
   warning?: string | null;
+  /** 保存先の空き不足・書き込みの失敗 */
+  storage?: MeetingStorageState;
   /** 文字起こし中の発言数（null = 文字起こししていない） */
   transcribeCount?: number | null;
   /** 始まった直後だけ出す「ここで止められます」 */
@@ -49,9 +52,15 @@ function Levels({ level }: { level: MeetingRecorderViewProps["level"] }) {
   );
 }
 
-function Warning({ message }: { message: string }) {
+/** レベルの代わりに出す注意。音を失うおそれのあるもの（保存できない → 空き不足）を先に */
+function useWarningText(storage: MeetingStorageState, warning: string | null): string | null {
   const t = useT();
-  const text = t("meeting.trackWarning", { message });
+  if (storage === "failing") return t("meeting.storageFailing");
+  if (storage === "low") return t("meeting.storageLow");
+  return warning ? t("meeting.trackWarning", { message: warning }) : null;
+}
+
+function Warning({ text }: { text: string }) {
   return (
     <span role="img" aria-label={text} data-tooltip={text} className="shrink-0 text-amber-600 dark:text-amber-400">
       <TriangleAlert size={13} />
@@ -72,9 +81,10 @@ function StartHint({ className }: { className: string }) {
 const dotClass = "h-2 w-2 shrink-0 animate-pulse rounded-full bg-red-500";
 
 export function MeetingRecorderInline({
-  elapsedMs, level, stopping = false, warning = null, transcribeCount = null, startHint = false, onStop,
+  elapsedMs, level, stopping = false, warning = null, storage = "ok", transcribeCount = null, startHint = false, onStop,
 }: MeetingRecorderViewProps) {
   const t = useT();
+  const warningText = useWarningText(storage, warning);
   return (
     <div className="relative -ml-2 flex h-8 min-w-0 items-center gap-2 rounded-lg bg-[var(--rose-soft)] pl-2 pr-1 text-xs" data-testid="meeting-recorder-inline">
       <span
@@ -86,7 +96,7 @@ export function MeetingRecorderInline({
         <span className={dotClass} aria-hidden />
         <span className="tabular-nums">{formatElapsedShort(elapsedMs)}</span>
       </span>
-      {warning ? <Warning message={warning} /> : <Levels level={level} />}
+      {warningText ? <Warning text={warningText} /> : <Levels level={level} />}
       <button
         onClick={onStop}
         disabled={stopping}
@@ -103,9 +113,10 @@ export function MeetingRecorderInline({
 }
 
 export function MeetingRecorderRail({
-  elapsedMs, level, stopping = false, warning = null, transcribeCount = null, startHint = false, onStop,
+  elapsedMs, level, stopping = false, warning = null, storage = "ok", transcribeCount = null, startHint = false, onStop,
 }: MeetingRecorderViewProps) {
   const t = useT();
+  const warningText = useWarningText(storage, warning);
   return (
     <div className="relative mt-3 flex flex-col items-center gap-2" data-testid="meeting-recorder-rail">
       <span
@@ -116,7 +127,7 @@ export function MeetingRecorderRail({
       >
         <span className={dotClass} aria-hidden />
       </span>
-      {warning ? <Warning message={warning} /> : <Levels level={level} />}
+      {warningText ? <Warning text={warningText} /> : <Levels level={level} />}
       <button
         onClick={onStop}
         disabled={stopping}
@@ -146,6 +157,7 @@ export function MeetingRecorderSidebar({ variant }: { variant: "inline" | "rail"
       elapsedMs={rec.elapsedMs}
       level={rec.level}
       stopping={rec.phase === "stopping"}
+      storage={rec.storage}
       warning={rec.error?.context === "recording" ? (rec.error.message ?? t("meeting.failed")) : null}
       transcribeCount={liveJob?.status === "running" ? liveJob.segmentCount : null}
       startHint={rec.phase === "recording" && rec.elapsedMs < START_HINT_MS}

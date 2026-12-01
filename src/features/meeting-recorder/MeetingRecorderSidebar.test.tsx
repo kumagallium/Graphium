@@ -44,6 +44,14 @@ describe("MeetingRecorderInline / Rail", () => {
   });
 });
 
+describe("保存の注意", () => {
+  it.each([["low", "meeting.storageLow"], ["failing", "meeting.storageFailing"]] as const)("%s は音の注意より先に出す", (storage, key) => {
+    show(<MeetingRecorderInline {...base} warning="x" storage={storage} onStop={() => {}} />);
+    expect(screen.getByRole("img", { name: t(key) })).toBeTruthy();
+    expect(screen.queryByRole("img", { name: t("meeting.trackWarning", { message: "x" }) })).toBeNull();
+  });
+});
+
 describe("MeetingRecorderSidebar", () => {
   it("録音していなければ何も描かない", () => {
     rec.value = state({ phase: "idle" });

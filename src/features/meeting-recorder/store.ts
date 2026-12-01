@@ -20,6 +20,7 @@ const INITIAL: MeetingRecorderState = {
   id: null,
   elapsedMs: 0,
   level: { system: 0, mic: 0 },
+  storage: "ok",
   result: null,
   stopReason: null,
   error: null,
@@ -110,7 +111,11 @@ export function attachListeners(): Promise<void> {
           if (state.phase !== "recording" || e.id !== state.id) return;
           baseElapsed = e.elapsedMs;
           baseAt = Date.now();
-          set({ elapsedMs: e.elapsedMs, level: { system: e.system, mic: e.mic } });
+          set({
+            elapsedMs: e.elapsedMs,
+            level: { system: e.system, mic: e.mic },
+            storage: e.storageFailing ? "failing" : e.storageLow ? "low" : "ok",
+          });
         }),
         api.onError((e) => {
           if (state.id === null && state.phase === "starting") {
@@ -146,6 +151,7 @@ export function attachListeners(): Promise<void> {
               ...stopBlockWrite(e.result),
               stopReason: e.reason,
               level: { system: 0, mic: 0 },
+              storage: "ok",
               error: null,
             });
             return;
@@ -272,6 +278,15 @@ function resetFilesForNewJob(fileIds: string[]): Partial<MeetingRecorderState> {
   return { liveSegments, lastJobByFile };
 }
 
+/** 既存の録音のやり直しとして始めたジョブ（録音由来のジョブと区別する） */
+const rerunJobs = new Set<string>();
+
+function omitKeys<T>(rec: Record<string, T>, keys: string[]): Record<string, T> {
+  const next = { ...rec };
+  for (const k of keys) delete next[k];
+  return next;
+}
+
 function onJobEvent(jobId: string, ev: JobEvent): void {
   const job = state.transcribes[jobId];
   if (job) {
@@ -286,7 +301,12 @@ function onJobEvent(jobId: string, ev: JobEvent): void {
         lastJobByFile = { ...lastJobByFile };
         for (const f of files) lastJobByFile[f] = next.status;
       }
-      set({ transcribes: { ...state.transcribes, [jobId]: next }, lastJobByFile });
+      // やり直しが途中で終わったら、途中までの発言は手放す（保存してある前の結果と重ねて二重に出さない）
+      const liveSegments =
+        rerunJobs.has(jobId) && (next.status === "failed" || next.status === "cancelled")
+          ? omitKeys(state.liveSegments, next.fileIds)
+          : state.liveSegments;
+      set({ transcribes: { ...state.transcribes, [jobId]: next }, lastJobByFile, liveSegments });
     }
     return;
   }
@@ -329,6 +349,7 @@ export async function startTranscribeJob(fileIds: string[]): Promise<string | nu
   const ms = getMeetingSettings();
   try {
     const { jobId } = await api.startTranscribe({ fileIds, language: ms.language, modelSize: ms.modelSize, vocabulary: buildVocabulary(undefined, ms.vocabulary) });
+    rerunJobs.add(jobId);
     const reset = resetFilesForNewJob(fileIds);
     set({ ...reset, ...adoptTranscribeJob(jobId, fileIds, reset.lastJobByFile as MeetingRecorderState["lastJobByFile"]) });
     return jobId;
@@ -507,6 +528,7 @@ export async function start(attachToBlockId?: string, noteTitle?: string): Promi
       id: r.id,
       elapsedMs: 0,
       level: { system: 0, mic: 0 },
+      storage: "ok",
       result: null,
       stopReason: null,
       ...resetFilesForNewJob([r.fileId]),
@@ -574,6 +596,7 @@ export async function stop(reason: "limit" | "error" | null = null): Promise<voi
       ...stopBlockWrite(result),
       stopReason: reason,
       level: { system: 0, mic: 0 },
+      storage: "ok",
       error: null,
     });
   } catch (err) {
@@ -611,6 +634,7 @@ export function __resetForTest(): void {
   pendingErrors = [];
   lastId = null;
   pendingByJob.clear();
+  rerunJobs.clear();
   finishedJobs.clear();
   clearStopWait();
   state = INITIAL;

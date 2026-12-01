@@ -83,6 +83,20 @@ export function mergeSegments(saved: TranscriptSegment[], live: TranscriptSegmen
   return out.sort((a, b) => a.startMs - b.startMs);
 }
 
+/** 録音（16 kHz・stereo・16 bit）の WAV の大きさから、音声の長さを出す */
+export function wavDurationMs(bytes: number): number {
+  return Math.max(0, Math.floor((bytes - 44) / 64));
+}
+
+/**
+ * 録音の長さに対して、保存されている音声が目に見えて短いときだけ、その長さを返す。
+ * 開始の遅れや、音声の時計とのわずかな差は出さない
+ */
+export function shortAudioMs(audioMs: number | null, durationMs: number): number | null {
+  if (audioMs === null || durationMs <= 0) return null;
+  return durationMs - audioMs > Math.max(15_000, durationMs * 0.02) ? audioMs : null;
+}
+
 /** 発言の最大 endMs（長さが未確定のときの目安）。endMs が無ければ startMs。発言なしは 0 */
 export function approxDurationMs(segments: TranscriptSegment[]): number {
   let max = 0;

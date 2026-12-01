@@ -12,7 +12,7 @@ vi.mock("../asset-browser/media-index", async () => {
 });
 
 import { syncLocale } from "../../i18n";
-import { buildRecordingEntries, registerRecording } from "./register-recording";
+import { storageResultKey, buildRecordingEntries, registerRecording } from "./register-recording";
 
 beforeEach(() => {
   syncLocale("ja");
@@ -55,5 +55,14 @@ describe("registerRecording", () => {
   it("fileId が null なら何も保存しない", async () => {
     expect(await registerRecording({ ...base, fileId: null, tracks: { system: false, mic: false } }, at)).toBe(0);
     expect(saved.index).toBeNull();
+  });
+});
+
+describe("storageResultKey", () => {
+  it("まだ書けていない分を先に、次に失った分を知らせる", () => {
+    const r = { id: "r1", fileId: "f1", durationMs: 1000, droppedPackets: 0, tracks: { system: true, mic: true } };
+    expect(storageResultKey(r)).toBeNull();
+    expect(storageResultKey({ ...r, lostMs: 5 })).toBe("meeting.storageLost");
+    expect(storageResultKey({ ...r, unsavedMs: 5, lostMs: 5 })).toBe("meeting.storageUnsaved");
   });
 });

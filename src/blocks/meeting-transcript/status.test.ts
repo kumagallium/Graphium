@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { approxDurationMs, deriveBlockStatus, mergeSegments, pickVisibleSegments, RECENT_SEGMENT_LIMIT } from "./status";
+import { approxDurationMs, deriveBlockStatus, mergeSegments, pickVisibleSegments, RECENT_SEGMENT_LIMIT, shortAudioMs, wavDurationMs } from "./status";
 
 const base = {
   tauri: true,
@@ -82,5 +82,19 @@ describe("deriveBlockStatus: 録音前（ready）", () => {
     expect(deriveBlockStatus({ ...empty, pendingStart: true })).toBe("recording");
     // 別の録音が進行中でも、空のブロックは録音中扱いにならない
     expect(deriveBlockStatus({ ...empty, phase: "recording", activeRecordingId: "other" })).toBe("ready");
+  });
+});
+
+describe("shortAudioMs", () => {
+  it("WAV の大きさから長さを出す", () => {
+    expect(wavDurationMs(127_804_332)).toBe(1_996_942);
+    expect(wavDurationMs(0)).toBe(0);
+  });
+  it("目に見えて短いときだけ返す", () => {
+    expect(shortAudioMs(1_996_942, 3_784_597)).toBe(1_996_942);
+    expect(shortAudioMs(3_780_000, 3_784_597)).toBeNull(); // 開始の遅れや時計の差
+    expect(shortAudioMs(0, 5_000)).toBeNull(); // 短い録音は開始の遅れと区別できない
+    expect(shortAudioMs(null, 3_784_597)).toBeNull();
+    expect(shortAudioMs(1_000, 0)).toBeNull();
   });
 });

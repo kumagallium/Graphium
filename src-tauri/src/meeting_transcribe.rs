@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use tauri::{Emitter, Manager};
@@ -921,11 +921,15 @@ pub(crate) use engine::{Engine, TrackState};
 // 保存
 // ---------------------------------------------------------------------------
 /// `<path>.tmp` に書いてから rename する（途中で落ちても壊れたファイルを残さない）
-fn write_atomic(path: &std::path::Path, contents: &[u8]) -> Result<(), String> {
+pub(crate) fn write_atomic(path: &std::path::Path, contents: &[u8]) -> Result<(), String> {
     // ドット始まりにして、`<id>.` 接頭辞で本体を探す処理に拾われないようにする
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let tmp = path.with_file_name(format!(".{name}.tmp"));
-    std::fs::write(&tmp, contents).map_err(|e| format!("書き込み失敗: {e}"))?;
+    std::fs::write(&tmp, contents).map_err(|e| {
+        // 空き不足で途中まで書いたものを残さない
+        let _ = std::fs::remove_file(&tmp);
+        format!("書き込み失敗: {e}")
+    })?;
     std::fs::rename(&tmp, path).map_err(|e| {
         let _ = std::fs::remove_file(&tmp);
         format!("書き込み失敗: {e}")
@@ -1231,19 +1235,112 @@ impl TrackAcc {
 struct Transcript {
     file_id: String,
     segments: Vec<Segment>,
+    /// まだ保存していない変更がある
+    dirty: bool,
+    /// 保存に失敗したあと、次に試す時刻
+    retry_at: Option<Instant>,
+    /// 終わるまで保存しない（前の結果があるやり直し。途中で止まっても前の結果を残す）
+    hold: bool,
+    /// 前の結果のうち、いまの音声に無い区間の発言（終わりに足す）
+    tail: Vec<Segment>,
 }
+
+/// 保存に失敗したあと、次に試すまでの間
+const SAVE_RETRY: Duration = Duration::from_secs(2);
+/// 文字起こしのあと、保存できるようになるのを待つ上限
+const SAVE_RETRY_LIMIT: Duration = Duration::from_secs(30 * 60);
 
 impl Transcript {
     fn new(file_id: String) -> Self {
-        Self { file_id, segments: Vec::new() }
+        Self { file_id, segments: Vec::new(), dirty: false, retry_at: None, hold: false, tail: Vec::new() }
     }
 
-    /// segment を足して startMs 順に並べ、JSON と平文を上書き保存する（窓ごとに呼ぶ）
-    fn add_and_persist(&mut self, cx: &JobCtx, new_segs: Vec<Segment>) -> Result<(), String> {
+    /// 既存の録音のやり直し。前の結果は終わるまで残し、音声に無い区間の発言は引き継ぐ
+    fn rerun(file_id: String, previous: Vec<Segment>, audio_ms: u64, silent_ms: &[(u64, u64)]) -> Self {
+        let hold = !previous.is_empty();
+        Self { hold, tail: segments_without_audio(previous, audio_ms, silent_ms), ..Self::new(file_id) }
+    }
+
+    /// segment を足して startMs 順に並べ、JSON と平文を上書き保存する（窓ごとに呼ぶ）。
+    /// 保存に失敗しても文字起こしは止めず、次の機会にまとめて書く
+    fn add_and_persist(&mut self, cx: &JobCtx, new_segs: Vec<Segment>) {
+        self.add(new_segs);
+        self.save_if_due(Instant::now(), |id, segs| persist(id, &cx.language, &cx.size, segs));
+    }
+
+    fn add(&mut self, new_segs: Vec<Segment>) {
         self.segments.extend(new_segs);
         self.segments.sort_by_key(|s| s.start_ms);
-        persist(&self.file_id, &cx.language, &cx.size, &self.segments)
+        self.dirty = true;
     }
+
+    fn save_if_due(&mut self, now: Instant, save: impl FnOnce(&str, &[Segment]) -> Result<(), String>) {
+        if !self.dirty || self.hold || self.retry_at.is_some_and(|t| now < t) {
+            return;
+        }
+        let _ = self.save(now, save);
+    }
+
+    fn save(&mut self, now: Instant, save: impl FnOnce(&str, &[Segment]) -> Result<(), String>) -> Result<(), String> {
+        let r = save(&self.file_id, &self.segments);
+        match &r {
+            Ok(()) => {
+                self.dirty = false;
+                self.retry_at = None;
+            }
+            Err(e) => {
+                if self.retry_at.is_none() {
+                    eprintln!("[meeting_transcribe] 保存できないので試し直します: {e}");
+                }
+                self.retry_at = Some(now + SAVE_RETRY);
+            }
+        }
+        r
+    }
+
+    /// 引き継ぐ発言を足し、以後は保存してよい状態にする
+    fn release(&mut self) {
+        self.hold = false;
+        let tail = std::mem::take(&mut self.tail);
+        self.add(tail);
+    }
+
+    /// 最後の保存。書けるようになるまで試す。取り消されたら、その時点の失敗を返す
+    fn finish(&mut self, cx: &JobCtx) -> Result<(), String> {
+        self.release();
+        let until = Instant::now() + SAVE_RETRY_LIMIT;
+        loop {
+            let now = Instant::now();
+            match self.save(now, |id, segs| persist(id, &cx.language, &cx.size, segs)) {
+                Ok(()) => return Ok(()),
+                Err(e) if cx.cancelled() || now >= until => return Err(e),
+                Err(_) => std::thread::sleep(SAVE_RETRY),
+            }
+        }
+    }
+}
+
+/// 前の結果のうち、音声が残っていない区間（終わりより後・無音に置き換えた範囲）に始まる発言
+fn segments_without_audio(previous: Vec<Segment>, audio_ms: u64, silent_ms: &[(u64, u64)]) -> Vec<Segment> {
+    previous
+        .into_iter()
+        .filter(|s| s.start_ms >= audio_ms || silent_ms.iter().any(|&(a, b)| (a..b).contains(&s.start_ms)))
+        .collect()
+}
+
+/// 録音の meta.json から、無音に置き換えた範囲を読む。無ければ空
+fn read_silent_ranges(file_id: &str) -> Vec<(u64, u64)> {
+    let Ok(dir) = crate::media_dir() else { return Vec::new() };
+    let Ok(json) = std::fs::read_to_string(dir.join(format!("{file_id}.meta.json"))) else { return Vec::new() };
+    let Ok(mut meta) = serde_json::from_str::<serde_json::Value>(&json) else { return Vec::new() };
+    serde_json::from_value(meta["silentRangesMs"].take()).unwrap_or_default()
+}
+
+/// 保存済みの発言。無い・読めないときは空
+fn read_saved_segments(file_id: &str) -> Vec<Segment> {
+    let Ok(Some(json)) = read_media_transcript(file_id.to_string()) else { return Vec::new() };
+    let Ok(mut v) = serde_json::from_str::<serde_json::Value>(&json) else { return Vec::new() };
+    serde_json::from_value(v["segments"].take()).unwrap_or_default()
 }
 
 fn register_job(state: &TranscribeState) -> Result<(String, Arc<AtomicBool>), String> {
@@ -1360,8 +1457,9 @@ fn run_live(cx: &JobCtx, model: &std::path::Path, rx: mpsc::Receiver<LiveChunk>)
                 for (acc, buf) in tracks.iter_mut() {
                     // 会話の間で切った窓ごとに処理する（追いつけず溜まっているときはまとめて。上限 WINDOW_MAX_SEC）
                     for window in drain_live_windows(buf, &acc.floor) {
-                        if let Err(m) = acc.process(&engine, cx, &window).and_then(|s| tr.add_and_persist(cx, s)) {
-                            return Outcome::Error(m);
+                        match acc.process(&engine, cx, &window) {
+                            Ok(s) => tr.add_and_persist(cx, s),
+                            Err(m) => return Outcome::Error(m),
                         }
                         if cx.cancelled() {
                             return Outcome::Cancelled;
@@ -1372,6 +1470,10 @@ fn run_live(cx: &JobCtx, model: &std::path::Path, rx: mpsc::Receiver<LiveChunk>)
             Err(mpsc::RecvTimeoutError::Timeout) => {}
             Err(mpsc::RecvTimeoutError::Disconnected) => break,
         }
+        // 新しい発言が無くても、保存できていない分があれば試し直す
+        if let Some(tr) = transcript.as_mut() {
+            tr.save_if_due(Instant::now(), |id, segs| persist(id, &cx.language, &cx.size, segs));
+        }
     }
     // 停止後の残り（上限を超える分は上限ずつ）
     let Some(tr) = transcript.as_mut() else { return Outcome::Done(Vec::new()) };
@@ -1380,9 +1482,16 @@ fn run_live(cx: &JobCtx, model: &std::path::Path, rx: mpsc::Receiver<LiveChunk>)
             if cx.cancelled() {
                 return Outcome::Cancelled;
             }
-            if let Err(m) = acc.process(&engine, cx, &window).and_then(|s| tr.add_and_persist(cx, s)) {
-                return Outcome::Error(m);
+            match acc.process(&engine, cx, &window) {
+                Ok(s) => tr.add_and_persist(cx, s),
+                Err(m) => return Outcome::Error(m),
             }
+        }
+    }
+    // 保存済みなら何もしない（発言が無い録音では、これまでどおり書かない）
+    if tr.dirty {
+        if let Err(m) = tr.finish(cx) {
+            return if cx.cancelled() { Outcome::Cancelled } else { Outcome::Error(m) };
         }
     }
     Outcome::Done(vec![tr.file_id.clone()])
@@ -1422,7 +1531,8 @@ fn transcribe_file(engine: &Engine, cx: &JobCtx, file_id: &str) -> Result<bool, 
     } else {
         vec![TrackAcc::new(engine, file_id.to_string(), read_track_kind(file_id), prior)?]
     };
-    let mut transcript = Transcript::new(file_id.to_string());
+    let audio_ms = samples_to_ms(total);
+    let mut transcript = Transcript::rerun(file_id.to_string(), read_saved_segments(file_id), audio_ms, &read_silent_ranges(file_id));
     let mut samples = reader.samples::<i16>();
     let mut done_frames = 0usize;
     // 録音中と同じく、読んだ分をトラックごとのバッファに足し、会話の間で切った窓ごとに処理する
@@ -1447,7 +1557,7 @@ fn transcribe_file(engine: &Engine, cx: &JobCtx, file_id: &str) -> Result<bool, 
                     return Ok(false);
                 }
                 let segs = acc.process(engine, cx, &w)?;
-                transcript.add_and_persist(cx, segs)?;
+                transcript.add_and_persist(cx, segs);
             }
         }
         cx.emit(
@@ -1466,11 +1576,13 @@ fn transcribe_file(engine: &Engine, cx: &JobCtx, file_id: &str) -> Result<bool, 
                 return Ok(false);
             }
             let segs = acc.process(engine, cx, &w)?;
-            transcript.add_and_persist(cx, segs)?;
+            transcript.add_and_persist(cx, segs);
         }
     }
-    if total == 0 {
-        transcript.add_and_persist(cx, Vec::new())?;
+    if total == 0 || transcript.dirty || transcript.hold {
+        if let Err(m) = transcript.finish(cx) {
+            return if cx.cancelled() { Ok(false) } else { Err(m) };
+        }
     }
     Ok(true)
 }
@@ -2075,6 +2187,49 @@ mod tests {
         assert_eq!((out[0].len(), out[1].len()), (1, 1));
         let out = read_frames(&mut it, 2, 10).unwrap();
         assert_eq!((out[0].len(), out[1].len()), (0, 0));
+    }
+
+    fn seg(start_ms: u64, text: &str) -> Segment {
+        Segment { start_ms, end_ms: start_ms + 1000, text: text.into(), no_speech_prob: None, track: None, language: None }
+    }
+
+    #[test]
+    fn meeting_save_failure_keeps_segments_and_retries() {
+        let mut tr = Transcript::new("f".into());
+        let t0 = Instant::now();
+        tr.add(vec![seg(0, "a")]);
+        tr.save_if_due(t0, |_, _| Err("full".into()));
+        assert!(tr.dirty);
+        // 続きの発言は溜まる。すぐには試し直さない
+        tr.add(vec![seg(1000, "b")]);
+        tr.save_if_due(t0, |_, _| panic!("早すぎる"));
+        // 書けるようになったら、まとめて保存する
+        let mut saved = Vec::new();
+        tr.save_if_due(t0 + SAVE_RETRY, |_, segs| {
+            saved = segs.to_vec();
+            Ok(())
+        });
+        assert_eq!(saved, vec![seg(0, "a"), seg(1000, "b")]);
+        assert!(!tr.dirty);
+    }
+
+    #[test]
+    fn meeting_rerun_holds_previous_and_keeps_tail() {
+        // 音声は 10 秒で切れ、文字だけ 12 秒ぶん残っている
+        let prev = vec![seg(0, "古い"), seg(5_000, "無音の区間"), seg(9_000, "境目の前"), seg(10_000, "音声の後"), seg(12_000, "最後")];
+        let mut tr = Transcript::rerun("f".into(), prev, 10_000, &[(5_000, 6_000)]);
+        tr.add(vec![seg(0, "新しい")]);
+        // 終わるまで上書きしない
+        tr.save_if_due(Instant::now(), |_, _| panic!("途中で上書きした"));
+        tr.release();
+        let mut saved = Vec::new();
+        tr.save_if_due(Instant::now(), |_, segs| {
+            saved = segs.to_vec();
+            Ok(())
+        });
+        assert_eq!(saved, vec![seg(0, "新しい"), seg(5_000, "無音の区間"), seg(10_000, "音声の後"), seg(12_000, "最後")]);
+        // 前の結果が無ければ、これまでどおり窓ごとに保存する
+        assert!(!Transcript::rerun("f".into(), Vec::new(), 10_000, &[]).hold);
     }
 
     #[test]
