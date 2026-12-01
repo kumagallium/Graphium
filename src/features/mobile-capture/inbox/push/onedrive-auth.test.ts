@@ -299,9 +299,9 @@ describe("戻りの検証とコード交換", () => {
     );
     sendReturn({ code: "c", state: first.state });
     await first.promise;
-    // 終わったら次の組が作り直される
-    await vi.advanceTimersByTimeAsync(10);
-    expect(auth.isOneDriveAuthPrepared()).toBe(true);
+    // 終わったら次の組が作り直される。crypto.subtle は別スレッドの実時間で終わるので、
+    // 偽の時計を進めるだけでは待てない（vi.waitFor は実時間で待つ）
+    await vi.waitFor(() => expect(auth.isOneDriveAuthPrepared()).toBe(true));
 
     openMock.mockClear();
     const second = auth.connectInteractive();
