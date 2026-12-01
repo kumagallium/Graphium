@@ -18,7 +18,7 @@ import { syncLocale, t } from "../i18n";
 import { parseExternalSource } from "../features/network-graph/external-source";
 import { buildMemoNoteDoc } from "../features/wiki/memo-note-doc";
 import { buildConversationIngestInput, buildDocxIngestInput, buildPdfIngestInput, buildUrlIngestInput, capForSingleCall, outputLanguageHint } from "../features/wiki/source-ingest-input";
-import { extractPlainTextFromDoc } from "../features/wiki/wiki-service";
+import { extractPlainTextFromDoc, urlReferenceTitle } from "../features/wiki/wiki-service";
 import { readCaptureIndex } from "./captures";
 import { extractPdfTextNode } from "./pdf-text-node";
 import { conversationTextFile, findMediaFile } from "./source-text";
@@ -203,7 +203,7 @@ function loadUrl(root: string, noteId: string): Promise<LoadedClaimSource> | Loa
         kind: "url",
         noteTitle: input.noteTitle,
         noteContent: input.noteContent,
-        sourceTitle: entry.name || entry.url,
+        sourceTitle: urlReferenceTitle(entry.name, entry.url, input.noteTitle),
         hashBasis: `${input.noteTitle}\n${input.noteContent}`,
         noteLike: false,
       },

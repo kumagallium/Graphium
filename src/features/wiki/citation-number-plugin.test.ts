@@ -81,6 +81,14 @@ describe("buildCitationNumberDecorations", () => {
     ]);
     expect(inline).toEqual([{ text: "@資料A", num: "1", title: "資料A" }]);
   });
+
+  it("本文だけに 🤖 が付いた引用にも番号を付ける", () => {
+    const { inline } = readDecorations([
+      { type: "paragraph", content: [plain("本文"), blue("@🤖 知見A"), plain("。")] },
+      ...references(["知見A"]),
+    ]);
+    expect(inline.map((d) => d.num)).toEqual(["1"]);
+  });
 });
 
 describe("資料に見つからなかった一節の注記", () => {
