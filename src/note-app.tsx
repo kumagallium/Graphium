@@ -238,6 +238,7 @@ import { useNewNoteNamePrompt } from "./features/block-link/new-note-name-dialog
 import { buildNewNoteSlashItem } from "./features/block-link/new-note-slash-item";
 import {
   applyMentionRenameToLiveEditor,
+  resolveRenameSourceTitle,
   createLiveMentionRenameQueue,
   type LiveMentionRenameQueue,
   type PendingMentionRename,
@@ -2478,8 +2479,9 @@ function NoteEditorInner({
         : getCachedDoc?.(peekId)?.title ??
           noteIndex?.notes.find((n) => n.noteId === rawPeekId)?.title;
       onPeekSaved?.(peekId, savedDoc);
-      if (isSkill || !prevTitle || prevTitle === savedDoc.title) return;
-      void onPropagateMentionRename?.(peekId, prevTitle, savedDoc.title, {
+      const renamedFrom = isSkill ? null : resolveRenameSourceTitle(rawPeekId, prevTitle, savedDoc.title);
+      if (!renamedFrom) return;
+      void onPropagateMentionRename?.(peekId, renamedFrom, savedDoc.title, {
         skipNoteIds: fileId ? [fileId] : undefined,
       });
       const editor = editorRef.current;
@@ -2489,7 +2491,7 @@ function NoteEditorInner({
         linkStore.getAllLinks(),
         (nid) => noteIndex?.notes.find((n) => n.noteId === nid)?.title,
         rawPeekId,
-        prevTitle,
+        renamedFrom,
         savedDoc.title,
         { includeWikiLabels: isWiki, tableMeta: tableMetaStoreRef.current },
       );
@@ -4543,6 +4545,9 @@ function NoteEditorInner({
     // 書くと決まったので、本文から参照が無くなったつながりの線を外す
     const doc = pruneNoteLinksForWrite(unprunedDoc);
     const form = buildSavedForm(doc);
+    // 前の題は書く前に控える。書き込みは activeDoc を差し替え、それを待つ間に
+    // lastSavedTitleRef が新しい題で上書きされるため、後から読むと改名に気づけない
+    const prevTitle = lastSavedTitleRef.current;
     // 書き終わるまで待つ（書かなかったら編集を未保存のまま持つ — useAutoSave）
     if (!(await saveDoc(doc))) return false;
     lastSavedFormRef.current = form;
@@ -4553,16 +4558,16 @@ function NoteEditorInner({
     // セーブ経路で永続化）。skill をフルで開いている場合は raw id のまま渡るが、
     // skill は @メンションの参照が構造上存在しないため propagate 側で自然に
     // no-op になる。
-    const prevTitle = lastSavedTitleRef.current;
-    if (fileId && prevTitle && doc.title && prevTitle !== doc.title) {
+    const renamedFrom = fileId ? resolveRenameSourceTitle(fileId, prevTitle, doc.title) : null;
+    if (fileId && renamedFrom) {
       const peekRaw = sidePeekNoteId?.replace(/^(wiki|skill):/, "");
       void onPropagateMentionRename?.(
         isWikiDoc ? `wiki:${fileId}` : fileId,
-        prevTitle,
+        renamedFrom,
         doc.title,
         { skipNoteIds: peekRaw ? [peekRaw] : undefined },
       );
-      peekMentionRenameRef.current?.(fileId, prevTitle, doc.title, isWikiDoc ?? false);
+      peekMentionRenameRef.current?.(fileId, renamedFrom, doc.title, isWikiDoc ?? false);
     }
     lastSavedTitleRef.current = doc.title ?? "";
     // 保存後に documentProvenance を state に反映（History パネル更新用）
@@ -4620,8 +4625,9 @@ function NoteEditorInner({
       // ほかのノートを参照元として開いているエディタは下の registerLivePeek 経由で
       // 個別にライブ更新される。propagateMentionRename 側の分岐に乗るだけで、
       // 呼び出しを変える必要はない）
-      if (rawId && prevTitle && doc.title && prevTitle !== doc.title) {
-        void onPropagateMentionRename?.(isWikiDoc ? `wiki:${rawId}` : rawId, prevTitle, doc.title);
+      const renamedFrom = rawId ? resolveRenameSourceTitle(rawId, prevTitle, doc.title) : null;
+      if (rawId && renamedFrom) {
+        void onPropagateMentionRename?.(isWikiDoc ? `wiki:${rawId}` : rawId, renamedFrom, doc.title);
       }
       // 開いたままの書き出し（同じノートを別の場所で開く・タブが隠れる）の後、次の自動保存が
       // 同じ改名をもう一度伝播しないように
@@ -10817,8 +10823,8 @@ export function NoteApp() {
         : fm.getCachedDoc?.(id)?.title ??
           fm.noteIndex?.notes.find((n) => n.noteId === rawId)?.title;
       fm.reindexNoteFromDoc(id, savedDoc);
-      if (isSkill || !prevTitle || prevTitle === savedDoc.title) return;
-      void fm.propagateMentionRename(id, prevTitle, savedDoc.title);
+      const renamedFrom = isSkill ? null : resolveRenameSourceTitle(rawId, prevTitle, savedDoc.title);
+      if (renamedFrom) void fm.propagateMentionRename(id, renamedFrom, savedDoc.title);
     },
     [fm.getCachedDoc, fm.noteIndex, fm.reindexNoteFromDoc, fm.propagateMentionRename],
   );

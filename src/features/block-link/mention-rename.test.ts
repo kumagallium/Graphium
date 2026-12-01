@@ -6,6 +6,7 @@ import {
   applyMentionRenameToDoc,
   applyMentionRenameToLiveEditor,
   createLiveMentionRenameQueue,
+  resolveRenameSourceTitle,
   type PendingMentionRename,
 } from "./mention-rename";
 import type { GraphiumDocument } from "../../lib/document-types";
@@ -589,5 +590,34 @@ describe("表のセルの @メンション（tableContent）", () => {
     expect(rows[1].cells[0].content[0].text).toBe("@新");
     expect(rows[2].cells[1].content[0].text).toBe("新");
     expect(metas.t1.noteLinks).toEqual({ "@新": RENAMED, "S-02": "note-c" });
+  });
+});
+
+describe("resolveRenameSourceTitle", () => {
+  it("題が変わったら前の題を、変わらなければ null を返す", () => {
+    expect(resolveRenameSourceTitle("r1", "旧", "新")).toBe("旧");
+    expect(resolveRenameSourceTitle("r1", "新", "新")).toBeNull();
+  });
+
+  it("空にして保存 → 打ち直して保存でも、空にする前の題を返す（1 回だけ）", () => {
+    expect(resolveRenameSourceTitle("r2", "旧", "")).toBeNull();
+    expect(resolveRenameSourceTitle("r2", "", "")).toBeNull();
+    expect(resolveRenameSourceTitle("r2", "", "新")).toBe("旧");
+    expect(resolveRenameSourceTitle("r2", "", "別")).toBeNull();
+  });
+
+  it("空白だけの題も空として扱い、wiki: の有無をまたいで同じノートとみなす", () => {
+    expect(resolveRenameSourceTitle("wiki:r3", "旧", "　")).toBeNull();
+    expect(resolveRenameSourceTitle("r3", "　", "新")).toBe("旧");
+  });
+
+  it("空にしてから元の題に戻したときは追従しない", () => {
+    expect(resolveRenameSourceTitle("r4", "旧", "")).toBeNull();
+    expect(resolveRenameSourceTitle("r4", "", "旧")).toBeNull();
+  });
+
+  it("題の無い新規ノートに初めて題を付けたときは追従しない", () => {
+    expect(resolveRenameSourceTitle("r5", "", "新")).toBeNull();
+    expect(resolveRenameSourceTitle("r6", undefined, "新")).toBeNull();
   });
 });

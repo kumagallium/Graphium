@@ -468,6 +468,32 @@ export function createLiveMentionRenameQueue(): LiveMentionRenameQueue {
   };
 }
 
+// 題を空にした状態で保存されたノートの、空にする前の題（raw id → 題）
+const titleBeforeClear = new Map<string, string>();
+
+/**
+ * 保存で題が変わったとき、@メンションの追従で「元の題」として使う題を返す（追従しないなら null）。
+ *
+ * 題を消してから打ち直す間に自動保存が走ると、「旧題 → 空」「空 → 新題」の 2 回の保存に
+ * 分かれる。前後の題だけを比べると、どちらも片方が空なので追従が起きず、参照元のラベルは
+ * 旧題のまま残る。空になる前の題を覚えておき、次に題が入った保存で使う。
+ * 空にするのと打ち直すのが別の画面（メインとサイドピーク）でも続くように、モジュールで 1 つ持つ。
+ */
+export function resolveRenameSourceTitle(
+  noteId: string,
+  prevTitle: string | undefined,
+  nextTitle: string | undefined,
+): string | null {
+  const key = noteId.replace(/^(wiki|skill):/, "");
+  if (!nextTitle?.trim()) {
+    if (prevTitle?.trim()) titleBeforeClear.set(key, prevTitle);
+    return null;
+  }
+  const from = prevTitle?.trim() ? prevTitle : titleBeforeClear.get(key);
+  titleBeforeClear.delete(key);
+  return from && from !== nextTitle ? from : null;
+}
+
 export type MentionRenameResult = {
   doc: GraphiumDocument;
   /** ラベルを書き換えたブロック ID（ライブエディタへの反映用） */
