@@ -47,6 +47,14 @@ export function buildRecordingEntries(
   ];
 }
 
+/** 停止した録音に、失った音・まだ書けていない音があるときの知らせ。無ければ null */
+export function storageResultKey(
+  result: MeetingRecStopResult,
+): "meeting.storageLost" | "meeting.storageUnsaved" | null {
+  if ((result.unsavedMs ?? 0) > 0) return "meeting.storageUnsaved";
+  return (result.lostMs ?? 0) > 0 ? "meeting.storageLost" : null;
+}
+
 /**
  * 素材インデックスに追加して保存し、素材一覧へ変更を通知する。
  * 登録した件数を返す。

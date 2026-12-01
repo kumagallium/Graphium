@@ -4432,6 +4432,8 @@ Graphium/
 │   ├── <fileId>.meta.json     # sidecar: original filename, mimeType, createdTime
 │   │                          #   (meeting recordings — 16 kHz stereo WAV, left = others,
 │   │                          #   right = self — add channels: { left, right },
+│   │                          #   silentRangesMs: [[start, end], …] (optional:
+│   │                          #     parts that could not be saved and are silent),
 │   │                          #   startOffsetMs: { system, mic } (informational: the WAV
 │   │                          #   already starts each side with that much silence, so
 │   │                          #   readers must not shift by it again) and tracks: { system, mic })

@@ -17,6 +17,7 @@ use tauri::{Emitter, Manager};
 mod meeting_audio;
 mod meeting_transcribe;
 mod model_download;
+mod resilient_wav;
 mod embedding_models;
 mod ocr_engine;
 mod ocr_models;
@@ -6681,7 +6682,7 @@ pub fn run() {
         .run(|app, event| {
             // どの終了経路でもハートビートを残さない（失敗は握る）
             if let tauri::RunEvent::Exit = event {
-                // 録音中なら止めて WAV を finalize・meta を書く（最大 3 秒）
+                // 録音中なら止めて WAV と meta を書ききる（ふつうは 3 秒以内。書けないときは約 11 秒で諦める）
                 meeting_audio::stop_if_running(app);
                 heartbeat::stop_and_remove();
                 // 文字起こしのジョブが whisper（macOS は Metal）の文脈を持ったまま exit に進むと、

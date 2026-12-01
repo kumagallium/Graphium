@@ -92,6 +92,20 @@ describe("meeting-recorder store", () => {
     await store.stop();
   });
 
+  it("level イベントで保存の様子が変わり、止めると戻る", async () => {
+    await store.start();
+    const ev = { id: "r1", elapsedMs: 1500, system: 0, mic: 0 };
+    handlers.level({ ...ev, storageLow: true });
+    expect(store.getState().storage).toBe("low");
+    handlers.level({ ...ev, storageLow: true, storageFailing: true });
+    expect(store.getState().storage).toBe("failing");
+    handlers.level(ev);
+    expect(store.getState().storage).toBe("ok");
+    handlers.level({ ...ev, storageLow: true });
+    await store.stop();
+    expect(store.getState().storage).toBe("ok");
+  });
+
   it("limit で止まったら停止を呼んで結果と理由を保持する", async () => {
     await store.start();
     handlers.stopped({ id: "r1", reason: "limit", result: null });
@@ -301,6 +315,17 @@ describe("meeting-recorder store", () => {
         { track: "system", startMs: 1000, endMs: 1500, text: "a" },
         { track: "mic", startMs: 9000, endMs: 9500, text: "b" },
       ]);
+    });
+
+    it("やり直しが失敗・取り消しで終わると、途中までの発言を手放す（前の結果と二重に出さない）", async () => {
+      for (const end of ["terror", "tcancel"] as const) {
+        vi.mocked(api.startTranscribe).mockResolvedValue({ jobId: `re-${end}` });
+        await store.startTranscribeFor(["f9"]);
+        handlers.tsegment(seg(`re-${end}`, 1, "f9"));
+        expect(store.getState().liveSegments["f9"]).toHaveLength(1);
+        handlers[end]({ jobId: `re-${end}`, message: "x" });
+        expect(store.getState().liveSegments["f9"]).toBeUndefined();
+      }
     });
 
     it("ジョブが失敗で終わると fileId ごとに記録され、新しいジョブの開始で live と一緒に消える", async () => {
