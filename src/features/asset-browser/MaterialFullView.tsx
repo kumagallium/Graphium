@@ -20,6 +20,7 @@ import type { EditMediaContexts, MediaIndex, MediaIndexEntry, MediaSharedRef } f
 import type { NoteFolderLookup } from "./asset-folders";
 import type { ContextSuggestion } from "../note-context/ContextTagPicker";
 import { MediaPreview } from "./media-preview";
+import { FindInMaterial, isFindableMaterial } from "./FindInMaterial";
 import type { CitationSource } from "./SelectionPill";
 import { AssetGraphPanel, shouldShowAssetGraph, type KnowledgeKindLookup } from "./asset-graph-panel";
 import { MaterialDetailHeader } from "./material-detail-header";
@@ -286,7 +287,10 @@ export function MaterialFullView({
       {/* コンテンツ行: 中央 viewer + 右パネル + 右レール */}
       <div className="flex flex-1 min-h-0">
         <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-          <div
+          <FindInMaterial
+            enabled={isFindableMaterial(entry.type)}
+            materialKey={entry.fileId}
+            hasToolbar={entry.type === "url"}
             style={{
               flex: 1,
               display: "flex",
@@ -306,7 +310,7 @@ export function MaterialFullView({
               onOpenNote={onOpenNoteInSidePeek ?? onNavigateNote}
             noteTitleOf={noteTitleOf}
             />
-          </div>
+          </FindInMaterial>
         </div>
 
         {/* ノートサイドピーク（翻訳ノート等）— PDF と右パネルの間に inline で並べる */}

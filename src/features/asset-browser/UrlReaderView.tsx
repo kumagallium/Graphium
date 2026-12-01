@@ -25,6 +25,7 @@ import { UrlPreviewCard } from "./url-preview-card";
 import { buildTextFragment } from "./text-fragment";
 import { resolveProxiedImageSrc, unwrapProxiedImageUrl } from "./reader-image-src";
 import { PdfViewer } from "./PdfViewer";
+import { FindInMaterialButton } from "./FindInMaterial";
 
 type ReaderArticle = {
   url: string;
@@ -427,8 +428,9 @@ export function UrlReaderView({ entry, onSaveSelectionAsMemo, onSaveImageAsAsset
         minHeight: 0,
       }}
     >
-      {/* ツールバー: ドメイン + 原文を開く */}
+      {/* ツールバー: ドメイン + 本文内検索 + 原文を開く（本文ではないので検索の対象から外す） */}
       <div
+        data-find-skip
         style={{
           display: "flex",
           alignItems: "center",
@@ -444,7 +446,8 @@ export function UrlReaderView({ entry, onSaveSelectionAsMemo, onSaveImageAsAsset
           {article.siteName ?? entry.urlMeta?.domain ?? ""}
           {article.byline ? ` · ${article.byline}` : ""}
         </span>
-        <div style={{ marginLeft: "auto" }}>
+        <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 4 }}>
+          <FindInMaterialButton style={toolBtnIcon} />
           {safeExternalHref(entry.url) && (
             <a
               href={safeExternalHref(entry.url)}
@@ -587,6 +590,19 @@ const toolBtnSecondary: React.CSSProperties = {
   background: "transparent",
   color: "var(--color-foreground)",
   textDecoration: "none",
+  cursor: "pointer",
+};
+
+const toolBtnIcon: React.CSSProperties = {
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  width: 24,
+  height: 24,
+  padding: 4,
+  borderRadius: 4,
+  border: "1px solid var(--color-border)",
+  color: "var(--color-foreground)",
   cursor: "pointer",
 };
 
