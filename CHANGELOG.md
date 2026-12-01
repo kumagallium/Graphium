@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.177.2](https://github.com/kumagallium/Graphium/compare/v0.177.1...v0.177.2) - 2026-12-01
+
+- [fix] Link citations in claims so they show as numbers by @kumagallium in https://github.com/kumagallium/Graphium/pull/1970
+- [feat] Show the running recording in the sidebar instead of a floating bar by @kumagallium in https://github.com/kumagallium/Graphium/pull/1971
+
 ## [v0.177.1](https://github.com/kumagallium/Graphium/compare/v0.177.0...v0.177.1) - 2026-12-01
 
 - fix(mcp): turn Markdown quotes into quote blocks in create_note by @kumagallium in https://github.com/kumagallium/Graphium/pull/1967
