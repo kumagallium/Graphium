@@ -327,6 +327,27 @@ export function bulletListItemBlock(text: string, stash?: StashEntry[]): Block {
   };
 }
 
+/** 引用ブロック（BlockNote の quote は textAlignment を持たない） */
+export function quoteBlock(text: string, stash?: StashEntry[]): Block {
+  return {
+    id: randomUUID(),
+    type: "quote",
+    props: { textColor: "default", backgroundColor: "default" },
+    content: parseInlineContent(text, stash),
+    children: [],
+  };
+}
+
+/**
+ * 引用の行（> …）なら、印を外した中身を返す。入れ子（> > …）の印もすべて外す。
+ * 空白なしで数字・等号・小数点が続くもの（>100 K、>=5、>.5）は不等号とみなし、引用にしない。
+ */
+function quoteLineText(line: string): string | null {
+  const m = /^ {0,3}>(?![\d=.])(.*)$/.exec(line);
+  if (!m) return null;
+  return m[1].replace(/^(?:\s*>(?![\d=.]))+/, "").trim();
+}
+
 export function codeBlock(lang: string, code: string): Block {
   return {
     id: randomUUID(),
@@ -389,7 +410,8 @@ function soleDisplayMath(line: string, stash: StashEntry[]): string | null {
  * Markdown -> BlockNote ブロック配列の最小変換。
  * 対応: h1-h3, 箇条書き (-,*), 番号なしと番号付きは区別せず bulletListItem として扱う,
  *       フェンス付きコードブロック (```lang), 行に単独のブロック数式 ($$ … $$ / \[ … \]。
- *       複数行にまたがってよい) を math ブロックに, 空行区切りのパラグラフ。
+ *       複数行にまたがってよい) を math ブロックに, 引用 (> …) を quote ブロックに,
+ *       空行区切りのパラグラフ。
  * それ以外はすべて paragraph として保持する。
  */
 export function markdownToBlocks(md: string): Block[] {
@@ -461,6 +483,24 @@ export function markdownToBlocks(md: string): Block[] {
       continue;
     }
 
+    // 引用。続く > の行は 1 つの引用にまとめる。印だけの行と、箇条書きの行では区切る
+    if (quoteLineText(line) !== null) {
+      let buf: string[] = [];
+      const flush = () => {
+        if (buf.length > 0) blocks.push(quoteBlock(buf.join(" "), stash));
+        buf = [];
+      };
+      while (i < lines.length) {
+        const quoted = quoteLineText(lines[i]);
+        if (quoted === null) break;
+        if (quoted === "" || /^(?:[-*]|\d+\.)\s+/.test(quoted)) flush();
+        if (quoted !== "") buf.push(quoted);
+        i++;
+      }
+      flush();
+      continue;
+    }
+
     // 空行はスキップ
     if (line.trim() === "") {
       i++;
@@ -478,7 +518,8 @@ export function markdownToBlocks(md: string): Block[] {
       !/^\s*[-*]\s+/.test(lines[i]) &&
       !/^\s*\d+\.\s+/.test(lines[i]) &&
       !/^\s*\|.+\|\s*$/.test(lines[i]) &&
-      soleDisplayMath(lines[i], stash) === null
+      soleDisplayMath(lines[i], stash) === null &&
+      quoteLineText(lines[i]) === null
     ) {
       buf.push(lines[i]);
       i++;

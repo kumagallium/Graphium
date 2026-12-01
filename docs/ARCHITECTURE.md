@@ -4957,7 +4957,11 @@ stays a price range), an inline formula is at most 200 characters, and a
 `\[` `\]` `\(` `\)` inside a `<sup>` / `<sub>` tag never opens or closes a
 formula — it is set aside before formulas are looked for, as the app's
 `guardScriptTagEscapes` does, so a formula cannot reach across a tag boundary
-either. The
+either. Lines starting with `>` become a `quote` block: consecutive lines are
+joined, a bare `>` or a list item inside the quote starts a new block, and
+nested markers are flattened. `>100`, `>=5` and `>.5` (no space) stay text, as
+an inequality. `get_note` does not write the `>` back, so a quote block reads
+as plain text there. The
 Claude Code skill's `save.mjs` (`scripts/claude-code-skill/save-to-graphium/`)
 carries a copy of the same converter so that it runs on Node's standard
 library alone; `markdown-to-blocks.test.ts` runs `save.mjs` and checks that

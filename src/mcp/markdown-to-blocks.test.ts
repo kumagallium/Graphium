@@ -51,6 +51,29 @@ describe("markdownToBlocks", () => {
     expect(textOf(blocks[1].content)).toBe("Second paragraph");
   });
 
+  it("引用の行を quote ブロックに変換する（続く行は 1 つ、印だけの行で区切る）", () => {
+    const blocks = markdownToBlocks("前の段落\n> 一つ目の\n> **続き**\n>\n> 二つ目\n後の段落");
+    expect(blocks.map((b) => b.type)).toEqual(["paragraph", "quote", "quote", "paragraph"]);
+    expect(blocks.map((b) => textOf(b.content))).toEqual(["前の段落", "一つ目の 続き", "二つ目", "後の段落"]);
+    expect(blocks[1].props).toEqual({ textColor: "default", backgroundColor: "default" });
+  });
+
+  it("空白なしの引用・入れ子・箇条書き入りの引用も quote にする", () => {
+    const blocks = markdownToBlocks(">引用\n\n> > 入れ子\n\n> 前置き\n> - 項目 1\n> - 項目 2");
+    expect(blocks.every((b) => b.type === "quote")).toBe(true);
+    expect(blocks.map((b) => textOf(b.content))).toEqual(["引用", "入れ子", "前置き", "- 項目 1", "- 項目 2"]);
+  });
+
+  it("行頭の不等号とコードの中の > は引用にしない", () => {
+    expect(markdownToBlocks(">100 K で測る").map((b) => [b.type, textOf(b.content)])).toEqual([["paragraph", ">100 K で測る"]]);
+    expect(markdownToBlocks("温度は\n>=5 の範囲")).toHaveLength(1);
+    expect(markdownToBlocks("```\n> x\n```").map((b) => b.type)).toEqual(["codeBlock"]);
+  });
+
+  it("印だけの引用は何も残さない", () => {
+    expect(markdownToBlocks(">\n>").map((b) => b.type)).toEqual(["paragraph"]);
+  });
+
   it("箇条書き（- と番号付き）を bulletListItem ブロックに変換する", () => {
     const blocks = markdownToBlocks("- item1\n* item2\n1. item3");
     expect(blocks).toHaveLength(3);
@@ -552,6 +575,18 @@ describe("save.mjs と同じブロックを出す", () => {
       "```ts",
       "const a = 1;",
       "```",
+    ].join("\n"),
+    引用: [
+      "本文",
+      "> 引用の $x$ と **強調** と 10<sup>5</sup>",
+      "> 続き",
+      ">",
+      "> > 入れ子",
+      "> - 項目",
+      ">100 K と",
+      ">=5",
+      "",
+      "> $$E$$",
     ].join("\n"),
     数式: [
       "式 $x^2$ と \\(a_1\\)、行の中の $$E$$。",

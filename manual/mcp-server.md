@@ -235,7 +235,7 @@ Graphium then shows the file in the lower-right corner: its name, size, which as
 
 ### `create_note`: formulas, superscript and subscript
 
-The body is Markdown: headings, lists, code blocks, tables, bold, italic, inline code and links, plus formulas and superscript / subscript. These use the notation `get_note` uses when it hands a note to the assistant: `$…$` for a formula inside a sentence, `$$ … $$` on a line of its own for a displayed formula, and `<sup>` / `<sub>` for 10⁵ or H₂O. So when the assistant quotes one of your notes into a new one, `$x$` and `<sup>5</sup>` are saved as a formula and a superscript rather than left as raw text. Prices are left alone: `$100 and $200` or `$50-$75` stay text.
+The body is Markdown: headings, lists, quotes, code blocks, tables, bold, italic, inline code and links, plus formulas and superscript / subscript. These use the notation `get_note` uses when it hands a note to the assistant: `$…$` for a formula inside a sentence, `$$ … $$` on a line of its own for a displayed formula, and `<sup>` / `<sub>` for 10⁵ or H₂O. So when the assistant quotes one of your notes into a new one, `$x$` and `<sup>5</sup>` are saved as a formula and a superscript rather than left as raw text. Prices are left alone: `$100 and $200` or `$50-$75` stay text.
 
 ### `create_note`: citations
 
