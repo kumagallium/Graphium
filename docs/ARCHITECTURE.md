@@ -5829,7 +5829,9 @@ address is built from the 11-character video id and an integer start time.
 On the web it is `youtube-nocookie.com/embed/`. The desktop app runs on
 `tauri://`, which sends no Referer, and YouTube then refuses to play
 (error 153); on macOS the frame therefore loads a static relay page,
-`public/youtube-player.html`, served from GitHub Pages. The id is passed
+`public/youtube-player.html`, served from GitHub Pages (the origin of the
+hosted web version, so this page must stay static and never put its input into
+HTML). The id is passed
 after `#`, so it is not sent to that server; the page's own CSP allows one
 hashed script and `youtube-nocookie.com` frames only. `tauri.macos.conf.json`
 opens `frame-src` for that single page (a test keeps the rest of the CSP equal
@@ -5838,7 +5840,11 @@ to `tauri.conf.json`). A page in the frame can reach WebKit's raw
 the main frame only, and Tauri refuses remote-origin commands even with the
 right key (checked on macOS with a frame that was handed the key: raw messages,
 `ipc://` fetches and plugin commands were all refused). **No capability may
-list a `remote` URL.** Windows keeps `frame-src 'none'` and opens the browser
+list a `remote` URL.** `frame-src` binds only the direct child, so a hostile
+page in the frame could still nest the app's own `tauri://` page, which is
+same-origin with the window (`frame-ancestors` had no effect there). The
+desktop app therefore refuses to start inside a frame
+(`src/lib/frame-guard.ts`, the first import of `main.tsx`). Windows keeps `frame-src 'none'` and opens the browser
 instead: WebView2 runs initialization scripts inside frames too, so the key is
 readable there, and that has not been tested on a real machine.
 

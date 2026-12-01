@@ -1,3 +1,5 @@
+// 最初に置く: 枠の中で開かれたデスクトップ版は、ここで止まる
+import "./lib/frame-guard";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { migrateFromProvnote } from "./lib/migration";
