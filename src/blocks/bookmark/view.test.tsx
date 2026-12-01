@@ -10,7 +10,8 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { cleanup, render, act, fireEvent, screen } from "@testing-library/react";
-import { BookmarkCard } from "./view";
+import { BlockNoteEditor, BlockNoteSchema, defaultBlockSpecs } from "@blocknote/core";
+import { BookmarkBlock, BookmarkCard } from "./view";
 import { insertBookmarkBlockFromPaste } from "../../features/asset-browser/url-paste";
 import {
   allowRemoteContentFor,
@@ -20,12 +21,15 @@ import {
 } from "../remote-content/store";
 import { t } from "../../i18n";
 
+// 素材の側の題（テストごとに差し替える）
+const materialName = vi.hoisted(() => ({ value: null as string | null }));
+
 // hero（ローカルキャッシュの data URL）はこのテストの対象外。素材インデックスを
 // 読みに行かせないためにフックごと差し替える。url-paste.ts が使う
 // ensureCachedPreviewImage も同じモジュールなので、ここでまとめて無効化する。
 vi.mock("../../features/asset-browser/preview-image", () => ({
   useBookmarkPreviewImage: () => null,
-  useBookmarkMaterialName: () => null,
+  useBookmarkMaterialName: (_url: string, enabled: boolean) => (enabled ? materialName.value : null),
   ensureCachedPreviewImage: vi.fn(async () => "skipped"),
 }));
 
@@ -36,7 +40,7 @@ const fetchMock = vi.fn();
 
 /** ブロック props の既定。テストごとに要る分だけ上書きする */
 function bookmarkBlock(props: Partial<{
-  url: string; title: string; description: string; domain: string;
+  url: string; title: string; description: string; domain: string; display: string;
 }> = {}) {
   return {
     id: "bm-1",
@@ -64,6 +68,7 @@ async function settle() {
 
 beforeEach(() => {
   resetRemoteContentGate();
+  materialName.value = null;
   localStorage.clear();
   fetchMock.mockReset();
   // 実運用でも大半の配信元は CORS で弾く。弾かれた側の分岐（ドメイン名だけ返す）
@@ -232,5 +237,90 @@ describe("YouTube のカード", () => {
     const editor = makeEditor("yt-other");
     render(<BookmarkCard block={bookmarkBlock({ title: "x" })} editor={editor} />);
     expect(screen.queryByRole("button", { name: new RegExp(t("asset.youtube.play")) })).toBeNull();
+  });
+});
+
+describe("YouTube の大きな表示", () => {
+  const YT = "https://www.youtube.com/watch?v=abcDEF_12-3";
+  const name = new RegExp(t("asset.youtube.play"));
+
+  it("貼り付けの「動画を埋め込む」は display を付けて挿入する", () => {
+    const editor = {
+      getBlock: () => ({ id: "p1", content: [{ text: YT }], children: [] }),
+      insertBlocks: vi.fn((_blocks: any[]) => [{ id: "bm-new" }]),
+      removeBlocks: vi.fn(),
+    };
+    insertBookmarkBlockFromPaste(editor, YT, "p1", undefined, "large");
+    expect(editor.insertBlocks.mock.calls[0][0][0].props).toMatchObject({ url: YT, display: "large" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("題が無くても枠を出さずに描き、同意前は何も取りに行かない", async () => {
+    const editor = makeEditor("yt-large");
+    const { container } = render(
+      <BookmarkCard block={bookmarkBlock({ url: YT, display: "large" })} editor={editor} />,
+    );
+    await act(settle);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector("iframe")).toBeNull();
+    expect(container.querySelector("[data-remote-content-blocked]")).toBeNull();
+    expect(blockedRemoteCount("yt-large")).toBe(0);
+    // 押したときだけ再生枠を作る
+    fireEvent.click(screen.getByRole("button", { name }));
+    expect(container.querySelector("iframe")).not.toBeNull();
+    expect(editor.updateBlock).not.toHaveBeenCalled();
+  });
+
+  it("手元に素材の題があれば、取得せずに題へ書き込む", async () => {
+    materialName.value = "パンの発酵";
+    const editor = makeEditor("yt-large-name");
+    const block = bookmarkBlock({ url: YT, display: "large" });
+    render(<BookmarkCard block={block} editor={editor} />);
+    await act(settle);
+    expect(editor.updateBlock).toHaveBeenCalledWith(block, { props: { title: "パンの発酵" } });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("カードと大きな表示を行き来できる", () => {
+    const editor = makeEditor("yt-toggle");
+    const small = bookmarkBlock({ url: YT, title: "x" });
+    const { rerender } = render(<BookmarkCard block={small} editor={editor} />);
+    fireEvent.click(screen.getByRole("button", { name: t("asset.youtube.showLarge") }));
+    expect(editor.updateBlock).toHaveBeenLastCalledWith(small, { props: { display: "large" } });
+    const large = bookmarkBlock({ url: YT, title: "x", display: "large" });
+    rerender(<BookmarkCard block={large} editor={editor} />);
+    fireEvent.click(screen.getByRole("button", { name: t("asset.youtube.showCard") }));
+    expect(editor.updateBlock).toHaveBeenLastCalledWith(large, { props: { display: undefined } });
+  });
+
+  it("YouTube 以外の URL に display が付いていても、これまでどおり止める", () => {
+    const editor = makeEditor("yt-fake");
+    const { container } = render(
+      <BookmarkCard block={bookmarkBlock({ display: "large" })} editor={editor} />,
+    );
+    expect(container.querySelector("[data-remote-content-blocked]")).not.toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("display の保存", () => {
+  const schema = BlockNoteSchema.create({ blockSpecs: { ...defaultBlockSpecs, bookmark: BookmarkBlock() } });
+  const base = { url: "https://youtu.be/abcDEF_12-3", title: "x", description: "", ogImage: "", domain: "youtu.be" };
+  const make = (props: Record<string, unknown>) =>
+    BlockNoteEditor.create({ schema, initialContent: [{ id: "b", type: "bookmark", props } as any] });
+  const saved = (editor: any) => JSON.parse(JSON.stringify(editor.getBlock("b").props));
+
+  it("付いていないノートの JSON は変わらない", () => {
+    expect(saved(make(base))).toEqual(base);
+  });
+
+  it("付けて保存でき、カードに戻すとキーごと消える", () => {
+    const editor = make({ ...base, display: "large" });
+    expect(saved(editor)).toEqual({ ...base, display: "large" });
+    editor.updateBlock("b", { props: { display: undefined } } as any);
+    expect(saved(editor)).toEqual(base);
+    editor.updateBlock("b", { props: { display: "large" } } as any);
+    expect(saved(editor)).toEqual({ ...base, display: "large" });
   });
 });

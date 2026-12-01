@@ -1923,11 +1923,11 @@ function SidePeekInner({
     blockId,
   }]), [noteId]);
 
-  const handlePasteBookmarkSelect = useCallback((url: string, blockId: string) => {
+  const handlePasteBookmarkSelect = useCallback((url: string, blockId: string, display?: "large") => {
     setPastedUrl(null);
     const editor = editorRef.current;
     if (!editor) return;
-    const insertedId = insertBookmarkBlockFromPaste(editor, url, blockId);
+    const insertedId = insertBookmarkBlockFromPaste(editor, url, blockId, undefined, display);
     // 挿入に失敗した場合（ブロック消失など）は usedIn を充填しない
     // （実体のないグラフエッジを作らない。登録自体はメインエディタと同様に行う）
     registerUrlAsset(url, insertedId ? buildPeekUsage(insertedId) : [], onAddUrlBookmark);
@@ -2974,6 +2974,7 @@ function SidePeekInner({
           position={pastedUrl.position}
           onSelectBookmark={() => handlePasteBookmarkSelect(pastedUrl.url, pastedUrl.blockId)}
           onSelectLink={() => handlePasteLinkSelect(pastedUrl.url, pastedUrl.blockId)}
+          onSelectVideo={() => handlePasteBookmarkSelect(pastedUrl.url, pastedUrl.blockId, "large")}
           onDismiss={() => setPastedUrl(null)}
         />
       )}

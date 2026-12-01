@@ -3842,11 +3842,11 @@ function NoteEditorInner({
   // ペースト → ブックマーク選択: モーダルなしで直接挿入 + 裏でアセット登録。
   // 登録後は保存を予約して syncUsedIn を走らせる（オートセーブが先に完了して
   // いた場合、次の編集まで usedIn が埋まらずグラフに出ないのを防ぐ）。
-  const handleInsertBookmarkDirect = useCallback((url: string, blockId: string) => {
+  const handleInsertBookmarkDirect = useCallback((url: string, blockId: string, display?: "large") => {
     setPastedUrl(null);
     const editor = editorRef.current;
     if (!editor) return;
-    insertBookmarkBlockFromPaste(editor, url, blockId, removeBlockMetadata);
+    insertBookmarkBlockFromPaste(editor, url, blockId, removeBlockMetadata, display);
     registerUrlAsset(url, [], onAddUrlBookmark, () => markDirtyRef.current());
   }, [onAddUrlBookmark, removeBlockMetadata]);
 
@@ -7869,6 +7869,7 @@ function NoteEditorInner({
           position={pastedUrl.position}
           onSelectBookmark={() => handleInsertBookmarkDirect(pastedUrl.url, pastedUrl.blockId)}
           onSelectLink={() => handleInsertLinkDirect(pastedUrl.url, pastedUrl.blockId)}
+          onSelectVideo={() => handleInsertBookmarkDirect(pastedUrl.url, pastedUrl.blockId, "large")}
           onDismiss={() => setPastedUrl(null)}
         />
       )}
