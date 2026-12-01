@@ -317,7 +317,7 @@ for (const shot of shots) {
       } else if (written.some((v) => v !== bundled)) {
         errors.push(
           `${rel(file)}: #bundled-node の同梱の版が ${written.join(", ")} ですが、scripts/fetch-node.mjs は ${bundled} です` +
-            `（「同梱している版」を直し、対応の記録の表にも行を足してください）`
+            `（「同梱している版」と、その下の OpenSSL の版を直し、対応の記録の表にも行を足してください。OpenSSL の版は、同梱の node で process.versions.openssl を見ると分かります）`
         );
       }
     }

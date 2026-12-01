@@ -259,6 +259,18 @@ The desktop app carries its own copy of Node.js (the runtime that runs the local
 |---|---|
 | Bundled version | **Node.js 22.23.5** |
 | Release line | Node.js 22 (LTS). The Node.js project supports it until 2027-04-30 |
+| OpenSSL inside Node.js | OpenSSL 3.5.9 |
+
+Besides Node.js, these are the components people most often ask about by name:
+
+| Component | Is it inside the app? | When it gets newer |
+|---|---|---|
+| OpenSSL (cryptography) | It is inside Node.js. There is no separate copy | Together with Node.js, when you update Graphium |
+| The component that draws the window (Windows: Microsoft Edge WebView2) | No. The app uses the one on Windows. If it is missing, the installer gets it from Microsoft | Through Microsoft's own updates (your organization may manage these) |
+| The component that draws the window (macOS: WebKit) | No. The app uses the one in macOS | With macOS updates |
+| Other libraries | Built into the app | When you update Graphium. Versions that fixed a vulnerability are listed under [Updates that include a security fix](#security-updates) |
+
+Vulnerabilities in the component that draws the window (fixes to Chromium or WebKit) are fixed by updating Windows or macOS, not by updating Graphium.
 
 The table below is a record of what has been done so far. It is not a promise about response times.
 
