@@ -15,10 +15,23 @@ export const AREAS = [
   { id: 'app', en: 'The app', ja: 'アプリ全体', pages: ['desktop-app', 'settings', 'security', 'getting-started'] },
 ]
 
+/** HTML コメント（chip や area の指定）を外す。閉じていなければ、そこから後ろを落とす */
+function withoutComments(text) {
+  let out = ''
+  let from = 0
+  for (;;) {
+    const open = text.indexOf('<!--', from)
+    if (open < 0) return out + text.slice(from)
+    out += text.slice(from, open)
+    const close = text.indexOf('-->', open + 4)
+    if (close < 0) return out
+    from = close + 3
+  }
+}
+
 /** Markdown のリンク・太字・コードの記号と HTML コメントを外して文字だけにする */
 export function plain(text) {
-  return text
-    .replace(/<!--.*?-->/g, '')
+  return withoutComments(text)
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
     .replace(/\*\*|`|\*/g, '')
     .trim()
