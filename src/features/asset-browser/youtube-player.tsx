@@ -4,6 +4,7 @@
 // 画面の中だけの状態で、ノートにも素材にも書かない。閉じると枠ごと消えて止まる。
 
 import { ExternalLink, Play, X } from "lucide-react";
+import { openExternalUrl } from "../../lib/external-link";
 import { safeExternalHref } from "../../lib/safe-href";
 import { parseYouTubeStart, parseYouTubeVideoId } from "../../lib/youtube";
 import { youTubePlayback, youTubePlayerSrc } from "../../lib/youtube-player";
@@ -71,18 +72,16 @@ export function YouTubePlayer({
         <span className="flex-1 min-w-0 truncate text-left" title={title}>
           {title}
         </span>
+        {/* <a> にしない: エディタがリンクの操作を横取りして開かない */}
         {href && (
-          <a
-            href={href}
-            target="_blank"
-            rel="noopener noreferrer"
-            // エディタの中ではリンクの色と下線が付くため、ここで打ち消す
-            style={{ color: "inherit", textDecoration: "none" }}
+          <button
+            type="button"
+            onClick={() => void openExternalUrl(href)}
             className="inline-flex shrink-0 items-center gap-1 hover:text-foreground transition-colors"
           >
             <ExternalLink size={12} />
             {t("asset.youtube.open")}
-          </a>
+          </button>
         )}
         <button
           type="button"
