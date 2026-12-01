@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.177.3](https://github.com/kumagallium/Graphium/compare/v0.177.2...v0.177.3) - 2026-12-01
+
+- [docs] Manual: badge for the recording display in the sidebar (v0.177.2) by @kumagallium in https://github.com/kumagallium/Graphium/pull/1973
+- [feat] Find text in the reader view, office previews, conversations and data files by @kumagallium in https://github.com/kumagallium/Graphium/pull/1974
+
 ## [v0.177.2](https://github.com/kumagallium/Graphium/compare/v0.177.1...v0.177.2) - 2026-12-01
 
 - [fix] Link citations in claims so they show as numbers by @kumagallium in https://github.com/kumagallium/Graphium/pull/1970
