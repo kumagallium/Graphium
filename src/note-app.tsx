@@ -657,6 +657,7 @@ import { loadTranscriptText } from "./features/meeting-recorder/transcript-text"
 import { setMeetingNoteActions } from "./features/meeting-recorder/note-actions";
 import { getOpenNoteEditor } from "./lib/open-note-editors";
 import { newId } from "./lib/id";
+import { MeetingRecorderSidebar } from "./features/meeting-recorder/MeetingRecorderSidebar";
 import { MeetingRecorderMount, type MeetingBlockInsertProps } from "./features/meeting-recorder/MeetingRecorderMount";
 import { buildMeetingTranscriptBlock, insertMeetingTranscriptBlock, READY_MEETING_BLOCK_PROPS } from "./blocks/meeting-transcript";
 import { exportNoteToMarkdown, exportNotesAsMarkdown } from "./features/markdown-export";
@@ -18262,6 +18263,7 @@ export function NoteApp() {
             >
               <PanelLeftOpen size={16} />
             </button>
+            <MeetingRecorderSidebar variant="rail" />
           </div>
         ) : (
           <FileSidebar
@@ -20190,7 +20192,7 @@ export function NoteApp() {
           重ならないよう一段上にずらす */}
       <OcrToast state={intakeOcr.toast} stacked />
       <InboxTranscribeToast state={inboxTranscribeToast} onDismiss={() => setInboxTranscribeToast(null)} />
-      {/* 会議の録音: 開始確認・録音バー・完了トースト（デスクトップのみ） */}
+      {/* 会議の録音: 開始確認・完了トースト。録音中の表示は左ナビ（デスクトップのみ） */}
       <MeetingRecorderMount
         insertBlock={insertMeetingBlock}
         createNote={createMeetingNote}

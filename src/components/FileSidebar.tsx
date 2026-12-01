@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Image, FileText, Table, Video, Volume2, Link, StickyNote, Bot, History, Scissors, Wrench, PanelLeftClose, RefreshCw, Sparkles, Trash2, Settings as SettingsIcon, CircleHelp, Library, FilePlus, ArrowRight, Waypoints, FolderInput, Plus, LayoutTemplate, Search, Smartphone, MessageSquare, ListOrdered, House, MessagesSquare } from "lucide-react";
+import { MeetingRecorderSidebar } from "../features/meeting-recorder/MeetingRecorderSidebar";
 import { useMeetingRecorder } from "../features/meeting-recorder/use-meeting-recorder";
 import { NewNoteSplitButton } from "./NewNoteSplitButton";
 import { AiUpgradeNotice } from "./AiUpgradeNotice";
@@ -50,6 +51,8 @@ export type FileSidebarProps = {
    * 比較は FileSidebar.ia.stories.tsx の HeaderComparison
    */
   headerLayout?: "stacked" | "paired" | "pairedWideNote";
+  /** 録音中の表示の差し替え（Storybook 用）。録音中はロゴの代わりに出る（ヘッダーは常に固定なので、止めるボタンが隠れない） */
+  recorderSlot?: ReactNode;
   /** ヘッダーの「戻る」操作（履歴を 1 段戻す）。canGoBack が false のときは非表示。 */
   onBack?: () => void;
   /** 戻れる履歴があるか。 */
@@ -323,6 +326,7 @@ export function FileSidebar({
   onOpenIntake,
   intakePlacement = "twins",
   headerLayout = "pairedWideNote",
+  recorderSlot,
   onBack,
   canGoBack,
   onRefresh,
@@ -1216,7 +1220,9 @@ export function FileSidebar({
       <div className="p-4 border-b border-sidebar-border">
         <div className="flex items-center justify-between mb-3">
           {/* ロゴを押すとホームへ戻る（入口はホームのボタンが主で、こちらは作法としての近道） */}
-          {onShowRecords ? (
+          {recorderSlot || recording ? (
+            (recorderSlot ?? <MeetingRecorderSidebar variant="inline" />)
+          ) : onShowRecords ? (
             <button onClick={onShowRecords} aria-label={t("records.nav")} className="rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
               <BrandLockup className="h-7" />
             </button>

@@ -2939,6 +2939,7 @@ export const ja: Record<string, string> = {
   "meeting.startTooltip": "相手の声（パソコンの音）と自分の声を、このパソコンの中に録音します",
   "meeting.recording": "録音中",
   "meeting.stop": "止める",
+  "meeting.startedHint": "録音を始めました。ここで止められます",
   "meeting.stopTooltip": "録音を止めて、素材に保存します",
   "meeting.dialogTitle": "音声ノート",
   "meeting.consent": "開始すると、参加者全員が録音と文字起こしに同意したものとして扱います。",

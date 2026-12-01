@@ -1,4 +1,5 @@
-// 会議録音の UI をまとめて描く: 開始確認・録音バー・完了 / 注意トースト。
+// 会議録音の UI をまとめて描く: 開始確認・完了 / 注意トースト。
+// 録音中の表示は左ナビ（MeetingRecorderSidebar）。左ナビの出ない狭い幅でだけここで描く。
 // 停止後の素材登録もここで行う。デスクトップ（Tauri）以外では何も描かない。
 
 import { useEffect, useRef, useState } from "react";
@@ -6,7 +7,8 @@ import { Check } from "lucide-react";
 import { isTauri } from "../../lib/platform";
 import { relaunchApp } from "../../lib/relaunch";
 import { useT } from "../../i18n";
-import { MeetingRecorderBar } from "./MeetingRecorderBar";
+import { useIsDesktop } from "../../hooks/use-media-query";
+import { MeetingRecorderSidebar } from "./MeetingRecorderSidebar";
 import { MeetingStartDialog } from "./MeetingStartDialog";
 import { registerRecording } from "./register-recording";
 import * as api from "./api";
@@ -28,6 +30,7 @@ export function MeetingRecorderMount({
   createNote?: (props: MeetingBlockInsertProps) => Promise<void>;
 } = {}) {
   const enabled = isTauri();
+  const isDesktop = useIsDesktop();
   const t = useT();
   const rec = useMeetingRecorder();
   useMeetingRecorderBoot(enabled);
@@ -123,7 +126,6 @@ export function MeetingRecorderMount({
     }
   }, [enabled, transcribes, t]);
   const runningJobs = Object.values(transcribes).filter((j) => j.status === "running");
-  const liveJob = rec.liveJobId ? transcribes[rec.liveJobId] : undefined;
   useEffect(() => {
     if (!transcribeToast) return;
     const timer = setTimeout(() => setTranscribeToast(null), 4000);
@@ -201,15 +203,11 @@ export function MeetingRecorderMount({
           else rec.cancel();
         }}
       />
-      {(rec.phase === "recording" || rec.phase === "stopping") && (
-        <MeetingRecorderBar
-          elapsedMs={rec.elapsedMs}
-          level={rec.level}
-          stopping={rec.phase === "stopping"}
-          warning={rec.error?.context === "recording" ? (rec.error.message ?? t("meeting.failed")) : null}
-          transcribeCount={liveJob?.status === "running" ? liveJob.segmentCount : null}
-          onStop={rec.stop}
-        />
+      {/* 入力欄は下に来るので、上に出す */}
+      {!isDesktop && (rec.phase === "recording" || rec.phase === "stopping") && (
+        <div className="fixed left-3 top-14 z-[9999] rounded-lg bg-popover pl-2 shadow-lg">
+          <MeetingRecorderSidebar variant="inline" />
+        </div>
       )}
       {rec.phase === "idle" && runningJobs.length > 0 && (
         <div

@@ -3,11 +3,11 @@
 // 話者は色分けせず、行頭のラベル（相手 / 自分）だけで区別する（dyslexia 配慮・強い色を使わない）。
 
 import { useEffect, useId, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, ListPlus, Mic, NotebookPen, Play, Sparkles } from "lucide-react";
+import { ChevronDown, ChevronRight, ListPlus, Mic, Square, NotebookPen, Play, Sparkles } from "lucide-react";
 import { t, useLocaleSubscription, type Locale } from "../../i18n";
 import { toBcp47 } from "../../lib/locale-format";
 import { useMixedDownPlayback } from "../../features/meeting-recorder/mixdown-playback";
-import { formatElapsed } from "../../features/meeting-recorder/MeetingRecorderBar";
+import { formatElapsed } from "../../features/meeting-recorder/format-elapsed";
 import { mmss, type TranscriptSegment } from "../../features/meeting-recorder/transcript-format";
 import { pickVisibleSegments, RECENT_SEGMENT_LIMIT, type MeetingBlockStatus } from "./status";
 import type { CleanupDoc, SummaryDoc } from "../../features/meeting-recorder/artifacts";
@@ -51,6 +51,8 @@ export type MeetingTranscriptCardProps = {
   /** 別の録音が進行中（または開始処理中）で、この「録音を始める」は押せない */
   recordingBusy?: boolean;
   onStartRecording?: () => void;
+  /** 録音中のブロックの「止める」。始めたボタンと同じブロックで止められるようにする */
+  onStopRecording?: () => void;
   /** 「要約」ボタン（AI が使えるときだけ summaryEnabled）。summarized なら「もう一度要約」 */
   summaryEnabled?: boolean;
   summarized?: boolean;
@@ -398,6 +400,17 @@ export function MeetingTranscriptCard(p: MeetingTranscriptCardProps) {
         {meta.length > 0 && <span className="text-muted-foreground tabular-nums">{meta.join(" · ")}</span>}
         <span className="flex-1" />
         {memoButton}
+        {p.status === "recording" && p.editable && p.onStopRecording && (
+          <button
+            type="button"
+            className="flex items-center gap-1 rounded-lg bg-destructive px-2.5 py-0.5 text-xs font-medium text-destructive-foreground hover:opacity-90 transition-opacity"
+            data-tooltip={t("meeting.stopTooltip")}
+            onClick={p.onStopRecording}
+          >
+            <Square size={11} />
+            {t("meeting.stop")}
+          </button>
+        )}
         {player}
         {finished && p.editable && p.onWriteOut ? (
           // AI を使わないときは、要約・清書の項目を出さない（文字起こしとファイルだけ）

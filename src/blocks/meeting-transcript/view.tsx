@@ -709,6 +709,7 @@ export function MeetingTranscriptView({ block, editor }: { block: any; editor: a
         // 録音情報の書き込みはストア経由（pendingBlockWrites）。上の effect が props に適用する
         void store.startFromBlock(block.id, store.currentNoteTitleForHint()).catch((e) => console.warn("録音の開始に失敗:", e));
       }}
+      onStopRecording={rec.phase === "recording" ? () => void store.stop() : undefined}
       canPlay={tauri && !!fileId && (status === "done" || status === "failed")}
       loadAudio={() => loadAudioUrl(fileId)}
       onToggleCollapsed={() => update({ collapsed: !collapsed })}
