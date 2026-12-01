@@ -3712,7 +3712,10 @@ The same `src/` tree is built four different ways.
   text box. It is off by default, because registering a key OS-wide takes it
   away from other apps. Turning it on registers a suggested key
   (`Control+Shift+M` on macOS, `Alt+Shift+M` on Windows), which the user can
-  change in Settings.
+  change in Settings. Pressed while `main` has focus, it opens the in-app quick
+  memo instead (`menu-action` `new-memo-hotkey`), attached to what is in view.
+  The in-app key itself can be chosen too; Settings then warns that other apps
+  lose it.
   The choice is stored in `quick-memo.json` in the app config directory.
   Registration goes through `tauri-plugin-global-shortcut` from Rust only;
   no capability grants the plugin's commands, so page scripts cannot register

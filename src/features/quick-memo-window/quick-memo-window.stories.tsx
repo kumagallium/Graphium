@@ -4,6 +4,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { QuickMemoWindow } from "./QuickMemoWindow";
 import { QuickMemoSetting } from "./QuickMemoSetting";
+import { inAppAccelerator } from "./accelerator";
 import type { QuickMemoInfo } from "./settings-api";
 
 const meta: Meta = { title: "Organisms/QuickMemoWindow" };
@@ -44,6 +45,10 @@ export const SettingOff: Story = { render: () => <Setting initial={OFF} /> };
 /** 設定: オン */
 export const SettingOn: Story = {
   render: () => <Setting initial={{ ...OFF, enabled: true, accelerator: "Control+Shift+KeyJ" }} />,
+};
+/** 設定: アプリの中と同じキー（ほかのアプリへの影響を知らせる） */
+export const SettingSameKey: Story = {
+  render: () => <Setting initial={{ ...OFF, enabled: true, accelerator: inAppAccelerator() }} />,
 };
 /** 設定: 起動時に登録できなかった */
 export const SettingRegisterFailed: Story = {

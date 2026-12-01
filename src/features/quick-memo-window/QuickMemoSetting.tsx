@@ -8,7 +8,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useT } from "../../i18n";
 import { SettingSection } from "../settings/SettingSection";
-import { acceleratorFromEvent, formatAccelerator, suggestedAccelerator } from "./accelerator";
+import { interceptMenuAction } from "../../lib/menu-events";
+import { acceleratorFromEvent, formatAccelerator, inAppAccelerator, suggestedAccelerator } from "./accelerator";
 import { getQuickMemoSettings, quickMemoErrorKey, setQuickMemoSettings, type QuickMemoInfo } from "./settings-api";
 
 export type QuickMemoSettingProps = {
@@ -61,6 +62,28 @@ export function QuickMemoSetting({ __test }: QuickMemoSettingProps) {
     [set],
   );
 
+  const record = useCallback(
+    (accelerator: string) => {
+      void apply(true, accelerator).then((ok) => {
+        if (!ok) return;
+        setRecording(false);
+        setChoosing(false);
+      });
+    },
+    [apply],
+  );
+
+  // メニューのキー（⌘⇧M）と、登録済みのキーは、画面の keydown より先に OS・メニューが受け取る
+  useEffect(() => {
+    if (!recording) return;
+    const offMenu = interceptMenuAction("new-memo", () => record(inAppAccelerator()));
+    const offHotkey = interceptMenuAction("new-memo-hotkey", () => setRecording(false));
+    return () => {
+      offMenu();
+      offHotkey();
+    };
+  }, [recording, record]);
+
   if (!info?.supported) return null;
 
   const on = info.enabled || choosing;
@@ -92,11 +115,7 @@ export function QuickMemoSetting({ __test }: QuickMemoSettingProps) {
     e.stopPropagation();
     const accelerator = acceleratorFromEvent(e.nativeEvent);
     if (!accelerator) return;
-    void apply(true, accelerator).then((ok) => {
-      if (!ok) return;
-      setRecording(false);
-      setChoosing(false);
-    });
+    record(accelerator);
   };
 
   return (
@@ -116,6 +135,7 @@ export function QuickMemoSetting({ __test }: QuickMemoSettingProps) {
           <li>{t("quickMemo.settings.detailRunning")}</li>
           <li>{t("quickMemo.settings.detailTarget")}</li>
           <li>{t("quickMemo.settings.detailConflict")}</li>
+          <li>{t("quickMemo.settings.detailSame", { shortcut: formatAccelerator(inAppAccelerator()) })}</li>
           <li>{t("quickMemo.settings.detailPrivacy")}</li>
         </ul>
       }
@@ -147,6 +167,11 @@ export function QuickMemoSetting({ __test }: QuickMemoSettingProps) {
           <span className="text-xs text-muted-foreground">{t("quickMemo.settings.change")}</span>
         )}
       </div>
+      {info.accelerator === inAppAccelerator() && (
+        <p className="mt-2 text-xs text-muted-foreground">
+          {t("quickMemo.settings.sameWarning", { shortcut: formatAccelerator(info.accelerator) })}
+        </p>
+      )}
     </SettingSection>
     {/* オンにできなかったときも見えるよう、スイッチで畳まれる範囲の外に置く */}
     {errorKey && (

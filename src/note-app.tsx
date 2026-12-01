@@ -11541,9 +11541,12 @@ export function NoteApp() {
     };
     document.addEventListener("keydown", handler);
     const offMenu = onMenuAction("new-memo", () => openQuickMemoRef.current());
+    // OS 全体のショートカットを、Graphium を使っている最中に押した（どのアプリからでもメモ）
+    const offHotkey = onMenuAction("new-memo-hotkey", () => openQuickMemoRef.current());
     return () => {
       document.removeEventListener("keydown", handler);
       offMenu();
+      offHotkey();
     };
   }, []);
 

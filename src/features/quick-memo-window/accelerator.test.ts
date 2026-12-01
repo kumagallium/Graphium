@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { acceleratorFromEvent, formatAccelerator } from "./accelerator";
+import { acceleratorFromEvent, formatAccelerator, inAppAccelerator } from "./accelerator";
 import { quickMemoErrorKey } from "./settings-api";
 import { en } from "../../i18n/en";
 import { ja } from "../../i18n/ja";
@@ -17,6 +17,11 @@ describe("acceleratorFromEvent", () => {
       expect(acceleratorFromEvent(ev(c, { ctrlKey: true }))).toBeNull();
     }
   });
+});
+
+it("アプリの中のクイックメモと同じキーは、押したときの書式と一致する", () => {
+  expect(acceleratorFromEvent(ev("KeyM", { metaKey: true, shiftKey: true }))).toBe(inAppAccelerator(true));
+  expect(acceleratorFromEvent(ev("KeyM", { ctrlKey: true, shiftKey: true }))).toBe(inAppAccelerator(false));
 });
 
 describe("formatAccelerator", () => {

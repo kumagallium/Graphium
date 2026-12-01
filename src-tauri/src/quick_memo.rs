@@ -27,6 +27,9 @@ const PAGE: &str = "app/quick-memo.html";
 const SETTINGS_FILE_NAME: &str = "quick-memo.json";
 /// メインへ渡すイベント（src/features/quick-memo-window/main-bridge.ts と揃える）
 const SUBMIT_EVENT: &str = "quick-memo-submit";
+/// メインの窓を使っている最中に押されたとき、メインへ送るアクション（src/lib/menu-events.ts）。
+/// メニューの new-memo と分けるのは、設定でキーを決めている間に見分けるため
+const HOTKEY_ACTION: &str = "new-memo-hotkey";
 /// メインが保存の成否を返すまで待つ上限
 const RESULT_TIMEOUT: Duration = Duration::from_secs(20);
 /// 1 件の長さの上限（バイト）
@@ -102,9 +105,7 @@ pub fn normalize_accelerator(raw: &str, mac: bool) -> Result<String, Rejected> {
         // macOS は VoiceOver の操作キー、Windows は AltGr（文字入力）
         is(&["Control", "Alt"])
         // macOS はこの 2 つだけの組み合わせを文字入力に使い、登録も断られる
-        || (mac && is(&["Alt", "Shift"]))
-        // アプリの中のクイックメモ（いま見ているものに付く）と同じ
-        || (key == "KeyM" && is(if mac { &["Super", "Shift"] } else { &["Control", "Shift"] }));
+        || (mac && is(&["Alt", "Shift"]));
     if reserved {
         return Err(Rejected::Reserved);
     }
@@ -317,8 +318,15 @@ fn present(app: &tauri::AppHandle, window: &tauri::WebviewWindow) {
     let _ = window.set_focus();
 }
 
-/// ショートカットが押された。メモの窓を出す（出ているならフォーカスだけ移す）
+/// ショートカットが押された。メモの窓を出す（出ているならフォーカスだけ移す）。
+/// Graphium のメインの窓を使っている最中なら、アプリの中のクイックメモ（見ているものに付く）を開く
 fn open(app: &tauri::AppHandle) {
+    if let Some(main) = app.get_webview_window(super::MAIN_LABEL) {
+        if main.is_focused().unwrap_or(false) {
+            let _ = main.emit("menu-action", HOTKEY_ACTION);
+            return;
+        }
+    }
     let state = app.state::<QuickMemoState>();
     if let Some(prev) = previous_app::current() {
         *lock(&state.previous) = Some(prev);
@@ -644,9 +652,9 @@ mod tests {
         reserved("Control+Alt+KeyM", true);
         reserved("Control+Alt+KeyM", false);
         reserved("Alt+Shift+KeyM", true);
-        reserved("Super+Shift+KeyM", true);
-        reserved("Control+Shift+KeyM", false);
-        assert!(normalize_accelerator("Control+Shift+KeyM", true).is_ok());
+        // アプリの中のクイックメモと同じキーは選べる（画面でほかのアプリへの影響を知らせる）
+        assert!(normalize_accelerator("Super+Shift+KeyM", true).is_ok());
+        assert!(normalize_accelerator("Control+Shift+KeyM", false).is_ok());
     }
 
     #[test]

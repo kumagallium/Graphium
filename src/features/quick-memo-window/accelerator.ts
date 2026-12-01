@@ -21,10 +21,15 @@ export function acceleratorFromEvent(e: KeyInput): string | null {
 
 /**
  * オンにしたときに入れるキー。アプリの中のクイックメモ（⌘⇧M / Ctrl+Shift+M）と同じ M で、
- * 片手で押せるもの。⌘⇧M そのものは Teams のミュートなどと重なるので使わない
+ * 近い位置の修飾キーで押せるもの。⌘⇧M そのものは Teams のミュートなどと重なるので、選んだ人だけにする
  */
 export function suggestedAccelerator(mac: boolean = isMacLike()): string {
   return mac ? "Control+Shift+KeyM" : "Alt+Shift+KeyM";
+}
+
+/** アプリの中のクイックメモと同じキー */
+export function inAppAccelerator(mac: boolean = isMacLike()): string {
+  return mac ? "Shift+Super+KeyM" : "Control+Shift+KeyM";
 }
 
 const MAC: Record<string, string> = { Control: "⌃", Alt: "⌥", Shift: "⇧", Super: "⌘" };
