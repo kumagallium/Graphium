@@ -116,7 +116,7 @@ import {
 } from "../markdown-export";
 import { ExportBundleHost } from "../export-bundle/ExportBundleHost";
 import { AiUpgradeNotice } from "../../components/AiUpgradeNotice";
-import { Globe2 } from "lucide-react";
+import { ExternalLink, Globe2 } from "lucide-react";
 import {
   clearKbCache,
   loadKb,
@@ -5159,16 +5159,19 @@ function AboutTab() {
                     {t("settings.about.available", { version: checkState.version })}
                   </div>
                   {checkState.security && (
-                    <>
-                      <p className="text-xs text-muted-foreground">{t("updater.securityNote")}</p>
+                    // 説明の文の続きにリンクを置き、操作ボタンとは行を分ける。
+                    // リンクは OS のブラウザで開く（別のモニターに出ることもある）ので ↗ で示す
+                    <p className="text-xs text-muted-foreground">
+                      {t("updater.securityNote")}{" "}
                       <button
                         type="button"
-                        className="text-xs underline text-muted-foreground hover:text-foreground"
+                        className="inline-flex items-center gap-0.5 underline underline-offset-2 hover:text-foreground"
                         onClick={() => void openExternalUrl(securityUpdatesManualUrl(locale))}
                       >
                         {t("updater.securityLearnMore")}
+                        <ExternalLink size={11} aria-hidden="true" />
                       </button>
-                    </>
+                    </p>
                   )}
                   <Button size="sm" onClick={handleInstall} disabled={installing}>
                     {installing ? (
@@ -5193,16 +5196,19 @@ function AboutTab() {
                     {t("updater.manualAvailable", { version: checkState.version })}
                   </div>
                   {checkState.security && (
-                    <>
-                      <p className="text-xs text-muted-foreground">{t("updater.securityNote")}</p>
+                    // 説明の文の続きにリンクを置き、操作ボタンとは行を分ける。
+                    // リンクは OS のブラウザで開く（別のモニターに出ることもある）ので ↗ で示す
+                    <p className="text-xs text-muted-foreground">
+                      {t("updater.securityNote")}{" "}
                       <button
                         type="button"
-                        className="text-xs underline text-muted-foreground hover:text-foreground"
+                        className="inline-flex items-center gap-0.5 underline underline-offset-2 hover:text-foreground"
                         onClick={() => void openExternalUrl(securityUpdatesManualUrl(locale))}
                       >
                         {t("updater.securityLearnMore")}
+                        <ExternalLink size={11} aria-hidden="true" />
                       </button>
-                    </>
+                    </p>
                   )}
                   <UpdaterErrorNotice error={checkState.error} />
                 </div>
