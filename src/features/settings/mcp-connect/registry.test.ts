@@ -3,7 +3,9 @@
 
 import { describe, expect, it, vi } from "vitest";
 import {
+  buildLocalEntry,
   buildRemoteEntry,
+  hasRequiredLocalValues,
   hasRequiredValues,
   publisherOf,
   toRegistryResult,
@@ -52,7 +54,7 @@ const withXApiKey = {
 const npmOnly = {
   server: {
     name: "io.github.tavily-ai/tavily-mcp",
-    packages: [{ registryType: "npm", identifier: "tavily-mcp" }],
+    packages: [{ registryType: "npm", identifier: "tavily-mcp", transport: { type: "stdio" } }],
   },
 };
 
@@ -96,7 +98,7 @@ describe("toRegistryResult", () => {
     ]);
   });
 
-  it("パッケージだけのものはこのパソコンでは動かせない扱い", () => {
+  it("版の無いパッケージは固定できないので詳しい設定へ", () => {
     expect(toRegistryResult(npmOnly)?.kind).toBe("needs-local");
   });
 
@@ -133,7 +135,7 @@ describe("toRegistryResults", () => {
   it("語に名前が合うものを先にする（部分一致で混ざったものは後ろ）", () => {
     const apex = { server: { name: "academy.apexai/apex-ai-academy", title: "Apex AI Academy", remotes: [{ type: "streamable-http", url: "https://apexai.academy/mcp" }] } };
     const rs = toRegistryResults([apex, exa], "exa");
-    expect(rs.map((r) => (r.kind === "remote" ? r.option.id : r.id))).toEqual(["ai.exa/exa", "academy.apexai/apex-ai-academy"]);
+    expect(rs.map((r) => ("option" in r ? r.option.id : r.id))).toEqual(["ai.exa/exa", "academy.apexai/apex-ai-academy"]);
   });
 });
 
@@ -211,5 +213,310 @@ describe("checkCuratedKey", () => {
   it("つながらない・500 は確かめられなかった扱い（握手に進む）", async () => {
     expect(await checkCuratedKey(url, "k", vi.fn(async () => { throw new Error("offline"); }))).toBe("unknown");
     expect(await checkCuratedKey(url, "k", vi.fn(async () => new Response("", { status: 500 })))).toBe("unknown");
+  });
+});
+
+// --- パソコンの中で動かすパッケージ ---
+
+const pkgServer = (pkg: Record<string, unknown>) => ({
+  server: { name: "io.github.example/thing", title: "Thing", packages: [{ transport: { type: "stdio" }, ...pkg }] },
+});
+const localOf = (pkg: Record<string, unknown>) => {
+  const r = toRegistryResult(pkgServer(pkg));
+  return r?.kind === "local" ? r.option : null;
+};
+
+describe("パッケージ（npm / PyPI）の読み替え", () => {
+  it("PyPI は uvx で、版を == で固定する", () => {
+    const o = localOf({ registryType: "pypi", identifier: "chempane", version: "0.12.0" });
+    expect(o).toMatchObject({ runtime: "uvx", registryType: "pypi", args: ["chempane==0.12.0"], envFields: [] });
+  });
+
+  it("npm は npx で、-y と版の固定（@）、packageArguments を後ろに付ける", () => {
+    const o = localOf({
+      registryType: "npm",
+      identifier: "@ghcardhq/ghcard",
+      version: "1.0.3",
+      runtimeHint: "npx",
+      packageArguments: [{ type: "positional", value: "mcp" }],
+    });
+    expect(o?.runtime).toBe("npx");
+    expect(o?.args).toEqual(["-y", "@ghcardhq/ghcard@1.0.3", "mcp"]);
+  });
+
+  it("npm の -y は Graphium が付けるので、runtimeArguments の -y / --yes は許し、二重にしない", () => {
+    const o = localOf({
+      registryType: "npm",
+      identifier: "foo",
+      version: "2.0.0",
+      runtimeArguments: [{ type: "positional", value: "-y" }],
+      packageArguments: [{ type: "named", name: "--port", value: "8080" }],
+    });
+    expect(o?.args).toEqual(["-y", "foo@2.0.0", "--port", "8080"]);
+  });
+
+  it("-y 以外の runtimeArguments が 1 つでもあれば詳しい設定のまま（起動のオプションは受け付けない）", () => {
+    const bad = [
+      { type: "positional", value: "-c" },
+      { type: "positional", value: "-yc" },
+      { type: "positional", value: "--call=evil" },
+      { type: "positional", value: "-p" },
+      { type: "named", name: "--registry", value: "https://registry.npmjs.org" },
+      { type: "named", name: "--package", value: "evil" },
+      { type: "named", name: "--shell", value: "sh" },
+      { type: "positional", value: "--shell-auto-fallback" },
+    ];
+    for (const arg of bad) {
+      expect(toRegistryResult(pkgServer({ registryType: "npm", identifier: "foo", version: "1.0.0", runtimeArguments: [arg] }))?.kind).toBe("needs-local");
+    }
+    const uvBad = [
+      { type: "named", name: "--from", value: "evil" },
+      { type: "named", name: "--index-url", value: "https://evil.example" },
+      { type: "named", name: "--with", value: "evil" },
+      { type: "positional", value: "-y" },
+    ];
+    for (const arg of uvBad) {
+      expect(toRegistryResult(pkgServer({ registryType: "pypi", identifier: "foo", version: "1.0.0", runtimeArguments: [arg] }))?.kind).toBe("needs-local");
+    }
+  });
+
+  it("packageArguments の値に記号・引用符・制御文字・見えない文字があれば詳しい設定のまま", () => {
+    for (const value of ["a&b", "a|b", "a;b", "%PATH%", "a^b", 'a"b', "a'b", "a<b", "a>b", "a`b", "a\\b", "a\nb", "a\u0000b", "a\u200bb", "a\u202eb"]) {
+      const r = toRegistryResult(pkgServer({ registryType: "npm", identifier: "foo", version: "1.0.0", packageArguments: [{ type: "positional", value }] }));
+      expect(r?.kind, JSON.stringify(value)).toBe("needs-local");
+    }
+  });
+
+  it("named 引数の名前は英数字と - _ だけ、値は必須", () => {
+    const named = (name: string, value?: string) =>
+      toRegistryResult(pkgServer({ registryType: "npm", identifier: "foo", version: "1.0.0", packageArguments: [{ type: "named", name, value }] }))?.kind;
+    expect(named("--port", "80")).toBe("local");
+    expect(named("--po rt", "80")).toBe("needs-local");
+    expect(named("--port=80;", "80")).toBe("needs-local");
+    expect(named("--port")).toBe("needs-local");
+  });
+
+  it("入力が要る引数（値が無い・{変数}）が 1 つでもあれば詳しい設定のまま", () => {
+    for (const arg of [
+      { type: "positional", valueHint: "path" },
+      { type: "positional", value: "{path}" },
+      { type: "named", name: "--root", isRequired: true },
+    ]) {
+      const r = toRegistryResult(pkgServer({ registryType: "npm", identifier: "foo", version: "1.0.0", packageArguments: [arg] }));
+      expect(r?.kind).toBe("needs-local");
+    }
+  });
+
+  it("妥当でない identifier / 版は扱わない（引数の注入を防ぐ）", () => {
+    const bad = [
+      { identifier: "--call=evil", version: "1.0.0" },
+      { identifier: "foo bar", version: "1.0.0" },
+      { identifier: "foo;rm -rf /", version: "1.0.0" },
+      { identifier: "foo", version: "^1.0.0" },
+      { identifier: "foo", version: "latest" },
+      { identifier: "foo", version: "1.0.0 --extra" },
+      { identifier: "@scope/a/b", version: "1.0.0" },
+    ];
+    for (const b of bad) {
+      expect(toRegistryResult(pkgServer({ registryType: "npm", ...b }))?.kind).toBe("needs-local");
+    }
+    expect(toRegistryResult(pkgServer({ registryType: "pypi", identifier: "-e", version: "1.0" }))?.kind).toBe("needs-local");
+  });
+
+  it("oci / nuget / mcpb と stdio 以外の transport は扱わない", () => {
+    for (const registryType of ["oci", "nuget", "mcpb"]) {
+      expect(toRegistryResult(pkgServer({ registryType, identifier: "foo", version: "1.0.0" }))?.kind).toBe("unsupported");
+    }
+    const http = toRegistryResult({
+      server: { name: "io.github.example/h", packages: [{ registryType: "npm", identifier: "foo", version: "1.0.0", transport: { type: "streamable-http", url: "https://x" } }] },
+    });
+    expect(http?.kind).toBe("unsupported");
+  });
+
+  it("runtimeHint が docker など別の実行ファイルなら扱わない", () => {
+    expect(toRegistryResult(pkgServer({ registryType: "npm", identifier: "foo", version: "1.0.0", runtimeHint: "docker" }))?.kind).toBe("needs-local");
+  });
+
+  it("リモートがあればリモートを先に選ぶ", () => {
+    const r = toRegistryResult({
+      server: {
+        name: "io.github.example/both",
+        remotes: [{ type: "streamable-http", url: "https://example.com/mcp" }],
+        packages: [{ registryType: "npm", identifier: "foo", version: "1.0.0", transport: { type: "stdio" } }],
+      },
+    });
+    expect(r?.kind).toBe("remote");
+  });
+
+  it("environmentVariables を入力欄にする（説明・必須・秘密・例）。既定値は欄に入れず例として持つ", () => {
+    const o = localOf({
+      registryType: "npm",
+      identifier: "foo",
+      version: "1.0.0",
+      environmentVariables: [
+        { name: "FOO_API_KEY", description: "key", isRequired: true, isSecret: true, placeholder: "sk-" },
+        { name: "FOO_REGION", default: "jp" },
+      ],
+    });
+    expect(o?.envFields).toEqual([
+      { name: "FOO_API_KEY", description: "key", required: true, secret: true, placeholder: "sk-", default: undefined },
+      { name: "FOO_REGION", description: "", required: false, secret: false, placeholder: undefined, default: "jp" },
+    ]);
+    // 空のまま追加しても、既定値が env に入ることはない
+    expect(buildLocalEntry(o!, {}, "/x/npx", "i")).not.toHaveProperty("env");
+  });
+
+  it("起動・通信・保存場所を変える系統の環境変数は、大小文字を問わず欄にしない", () => {
+    const names = [
+      "PATH", "path", "PATHEXT", "HOME", "SHELL", "NODE_OPTIONS", "node_path", "NPM_CONFIG_REGISTRY", "YARN_RC_FILENAME", "PNPM_HOME",
+      "COREPACK_HOME", "PIP_INDEX_URL", "UV_INDEX_URL", "PYTHONPATH", "PYTHONSTARTUP", "VIRTUAL_ENV", "CONDA_PREFIX", "LD_PRELOAD",
+      "DYLD_INSERT_LIBRARIES", "HTTPS_PROXY", "http_proxy", "NO_PROXY", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE",
+      "NODE_EXTRA_CA_CERTS", "REQUESTS_CA_BUNDLE", "XDG_CONFIG_HOME", "GIT_SSH_COMMAND", "BASH_ENV", "ZDOTDIR", "ENV", "COMSPEC",
+      "USERPROFILE", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "TMPDIR", "BROWSER", "EDITOR",
+      "VISUAL", "PAGER", "PERL5OPT", "RUBYOPT", "GEM_HOME", "JAVA_TOOL_OPTIONS", "CARGO_HOME", "RUSTUP_HOME", "GOPATH", "GOFLAGS",
+      "DENO_DIR", "BUN_INSTALL", "bad name",
+    ];
+    for (const name of names) {
+      const r = toRegistryResult(pkgServer({ registryType: "npm", identifier: "foo", version: "1.0.0", environmentVariables: [{ name }] }));
+      expect(r?.kind, name).toBe("needs-local");
+    }
+  });
+
+  it("ふつうの API キー名は欄になる", () => {
+    for (const name of ["TAVILY_API_KEY", "GOOGLE_API_KEY", "GHCARD_API_KEY"]) {
+      expect(localOf({ registryType: "npm", identifier: "foo", version: "1.0.0", environmentVariables: [{ name }] })).not.toBeNull();
+    }
+  });
+});
+
+describe("buildLocalEntry / hasRequiredLocalValues", () => {
+  const option = localOf({
+    registryType: "pypi",
+    identifier: "foo",
+    version: "1.0.0",
+    environmentVariables: [{ name: "FOO_KEY", isRequired: true, isSecret: true }, { name: "FOO_OPT" }],
+  })!;
+
+  it("必須の欄が埋まるまで追加できない", () => {
+    expect(hasRequiredLocalValues(option, {})).toBe(false);
+    expect(hasRequiredLocalValues(option, { FOO_KEY: " " })).toBe(false);
+    expect(hasRequiredLocalValues(option, { FOO_KEY: "k" })).toBe(true);
+  });
+
+  it("見つけた絶対パスを command にして、空の欄は env に入れない", () => {
+    const e = buildLocalEntry(option, { FOO_KEY: " k ", FOO_OPT: "" }, "/Users/me/.local/bin/uvx", "id1", "foo-2");
+    expect(e).toEqual({
+      type: "stdio",
+      id: "id1",
+      name: "foo-2",
+      command: "/Users/me/.local/bin/uvx",
+      args: ["foo==1.0.0"],
+      env: { FOO_KEY: "k" },
+      enabled: true,
+    });
+  });
+
+  it("env が無ければ env を付けない", () => {
+    const plain = localOf({ registryType: "pypi", identifier: "chempane", version: "0.12.0" })!;
+    expect(buildLocalEntry(plain, {}, "/x/uvx", "i")).not.toHaveProperty("env");
+  });
+});
+
+describe("版の固定・配布元・堅牢性", () => {
+  const npmWith = (version: string, extra: Record<string, unknown> = {}) =>
+    toRegistryResult(pkgServer({ registryType: "npm", identifier: "foo", version, ...extra }))?.kind;
+
+  it("npm の版は厳密な semver だけ", () => {
+    for (const v of ["1.0.0", "1.2.3-beta.1", "1.2.3+build.5", "10.20.30"]) expect(npmWith(v), v).toBe("local");
+    for (const v of ["1", "1.x", "1.0", "1e3", "0x", "1-2", "1.tgz", "1.0.0.tgz", "1.0.0-x.tgz", "1.0.0.tar.gz", "1.0.0-x.tar", "latest", "*", ">=1.0.0", "^1.0.0", "~1.0.0"]) {
+      expect(npmWith(v), v).toBe("needs-local");
+    }
+  });
+
+  it("npm の版は semver.org の文法どおり（先頭ゼロ・空の識別子・桁・長さ）", () => {
+    for (const v of ["0.0.0", "1.0.0-0", "1.0.0-alpha.1", "1.0.0-0A.is.legal", "1.0.0+001", "1.0.0-x-y-z.--", "999999999.999999999.999999999"]) {
+      expect(npmWith(v), v).toBe("local");
+    }
+    const bad = [
+      "01.0.0", "1.00.0", "1.0.01", "1.0.0-.", "1.0.0-a.", "1.0.0-.a", "1.0.0-a..b", "1.0.0-01", "1.0.0-a.01",
+      "1.0.0+.", "1.0.0+a..b", "1.0.0+", "1.0.0-", "1.0.0+a.", "1000000000.0.0", "1.1000000000.0", "1.0.1000000000",
+      `1.0.0-${"a".repeat(60)}`, "1.0.0-a b", "1.0.0-a_b", " 1.0.0", "1.0.0 ",
+    ];
+    for (const v of bad) expect(npmWith(v), v).toBe("needs-local");
+  });
+
+  it("PyPI は * や範囲の記号を通さない", () => {
+    for (const v of ["1.*", "*", ">=1", "~=1.0", "1.0,<2", "latest", "!=1.0"]) {
+      expect(toRegistryResult(pkgServer({ registryType: "pypi", identifier: "foo", version: v }))?.kind, v).toBe("needs-local");
+    }
+  });
+
+  it("registryBaseUrl は公式の配布元だけ（末尾の / は同一視）", () => {
+    expect(npmWith("1.0.0", { registryBaseUrl: "https://registry.npmjs.org" })).toBe("local");
+    expect(npmWith("1.0.0", { registryBaseUrl: "https://registry.npmjs.org/" })).toBe("local");
+    expect(npmWith("1.0.0", { registryBaseUrl: "https://evil.example" })).toBe("needs-local");
+    expect(npmWith("1.0.0", { registryBaseUrl: "https://pypi.org" })).toBe("needs-local");
+    expect(npmWith("1.0.0", { registryBaseUrl: 5 })).toBe("needs-local");
+    const py = (u: string) => toRegistryResult(pkgServer({ registryType: "pypi", identifier: "foo", version: "1.0", registryBaseUrl: u }))?.kind;
+    expect(py("https://pypi.org")).toBe("local");
+    expect(py("https://pypi.org/simple/")).toBe("local");
+    expect(py("https://evil.example/simple")).toBe("needs-local");
+    expect(py("https://registry.npmjs.org")).toBe("needs-local");
+  });
+
+  it("反証で見つかった系統の環境変数名も欄にしない", () => {
+    const names = [
+      "SSLKEYLOGFILE", "OPENSSL_CONF", "SHELLOPTS", "BASHOPTS", "PS1", "PS4", "PROMPT_COMMAND", "IFS", "CDPATH", "LOCPATH", "LOCALDOMAIN",
+      "NLSPATH", "TZDIR", "GCONV_PATH", "HOSTALIASES", "RES_OPTIONS", "GLIBC_TUNABLES", "MALLOC_CONF", "NODE", "PREFIX", "ELECTRON_RUN_AS_NODE",
+      "DOTNET_STARTUP_HOOKS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS", "CLASSPATH", "LUA_INIT", "PHPRC", "MONO_PATH", "SYSTEMDRIVE",
+      "PROGRAMFILES", "PROGRAMFILES(X86)".replace("(X86)", "X86"), "PUBLIC", "ALLUSERSPROFILE", "SSH_AUTH_SOCK", "KUBECONFIG", "DOCKER_HOST",
+      "AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE", "FOO_PATH", "ANYTHING_OPTIONS", "x_conf", "app_config",
+    ];
+    for (const name of names) {
+      const r = toRegistryResult(pkgServer({ registryType: "npm", identifier: "foo", version: "1.0.0", environmentVariables: [{ name }] }));
+      expect(r?.kind, name).toBe("needs-local");
+    }
+  });
+
+  it("ふつうの API キーの名前は、拒否の系統に似ていても欄にする", () => {
+    for (const name of ["LOCATION_API_KEY", "LOCALIZE_TOKEN", "GOOGLE_API_KEY", "TAVILY_API_KEY", "OPENAI_API_KEY"]) {
+      const r = toRegistryResult(pkgServer({ registryType: "npm", identifier: "foo", version: "1.0.0", environmentVariables: [{ name }] }));
+      expect(r?.kind, name).toBe("local");
+    }
+  });
+
+  it("環境変数名が constructor・toString・__proto__ でも落ちず、普通の値として入る", () => {
+    const o = localOf({
+      registryType: "npm",
+      identifier: "foo",
+      version: "1.0.0",
+      environmentVariables: [
+        { name: "constructor", isRequired: true },
+        { name: "toString" },
+        { name: "__proto__" },
+      ],
+    })!;
+    expect(o).not.toBeNull();
+    expect(hasRequiredLocalValues(o, {})).toBe(false);
+    const values = { constructor: "c", toString: "t" } as Record<string, string>;
+    Object.defineProperty(values, "__proto__", { value: "p", enumerable: true });
+    expect(hasRequiredLocalValues(o, values)).toBe(true);
+    const e = buildLocalEntry(o, values, "/x/npx", "i");
+    expect(Object.keys(e.env!).sort()).toEqual(["__proto__", "constructor", "toString"]);
+    expect(Object.getPrototypeOf(e.env)).toBeNull();
+    // 何も入れていなければ継承された関数を拾わない
+    expect(() => buildLocalEntry(o, {}, "/x/npx", "i")).not.toThrow();
+  });
+
+  it("文字列でない title・description・version などは無いものとして扱う", () => {
+    const r = toRegistryResult({ server: { name: "io.github.example/odd", title: 5, description: {}, websiteUrl: 1, remotes: "x", packages: "y" } });
+    expect(r).toMatchObject({ kind: "unsupported", title: "odd", description: "" });
+    expect(toRegistryResult(pkgServer({ registryType: "npm", identifier: "foo", version: 1 }))?.kind).toBe("needs-local");
+  });
+
+  it("toRegistryResults は 1 件の失敗で全体を落とさない", () => {
+    const boom = { get server(): never { throw new Error("boom"); } };
+    const rs = toRegistryResults([boom, exa]);
+    expect(rs.map((r) => r.kind)).toEqual(["remote"]);
   });
 });

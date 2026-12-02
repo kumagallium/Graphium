@@ -13,7 +13,8 @@
 // ワークスペースが正しいか」は繋がっても分からない — そこは実際にツールを呼ぶしかない。
 
 import { Hono } from "hono";
-import { testMCPServer, type MCPServerInfo } from "../services/mcp.js";
+import { resolveTestTimeout, testMCPServer, type MCPServerInfo } from "../services/mcp.js";
+import { findRuntimes } from "../services/mcp-runtimes.js";
 import { toHeaderRecord } from "../services/env.js";
 
 const app = new Hono();
@@ -70,9 +71,17 @@ app.post("/test", async (c) => {
   const parsed = parseServer((body as Record<string, unknown>)?.server ?? body);
   if ("error" in parsed) return c.json({ error: parsed.error }, 400);
 
-  const result = await testMCPServer(parsed.server);
+  // timeout_ms（任意）: 初回にパッケージを取ってくる npx / uvx のために待ちを延ばせる。上限 180 秒
+  const timeoutMs = resolveTestTimeout((body as Record<string, unknown>)?.timeout_ms);
+  const result = await testMCPServer(parsed.server, timeoutMs);
   return c.json(result);
 });
+
+/**
+ * GET /api/mcp/runtimes — stdio の道具を動かす実行ファイル（npx / uvx）の場所。
+ * PATH とよくある置き場所を探して絶対パスを返す（無ければ null）。探すだけで何も入れない
+ */
+app.get("/runtimes", (c) => c.json(findRuntimes()));
 
 /** 公式 MCP Registry。行き先はここだけに固定する（任意 URL を中継する口にしない） */
 export const OFFICIAL_MCP_REGISTRY = "https://registry.modelcontextprotocol.io";

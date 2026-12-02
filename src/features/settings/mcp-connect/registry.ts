@@ -1,15 +1,17 @@
 // 公式 MCP Registry（registry.modelcontextprotocol.io）の 1 件を「キーを入れれば繋がる形」に読み替える。
 //
 // 方針:
-// - 扱うのはリモート（streamable-http / sse）で繋ぐものだけ。npm や PyPI のパッケージ
-//   （stdio）はパソコンに Node.js や Python が要り、Graphium 同梱の Node には npx が無いので
-//   「このパソコンでは動かせない」と見せる（登録はしない）
+// - 扱うのはリモート（streamable-http / sse）で繋ぐものと、パソコンの中で動かすパッケージ
+//   （stdio の npm → npx、PyPI → uvx）。パッケージは版を必ず固定して起動する
+//   （npm は厳密な semver だけ・公式の配布元だけ）。値の決まった引数だけを扱う。入力が要る引数・版の無いものは「詳しい設定から」に残す。
+//   oci / nuget / mcpb など、ほかの種類は扱わない
 // - 要る値は remotes[].headers が教えてくれる（isRequired / isSecret / 説明文）。欄はそこから作る
 // - URL に {変数} を含むもの（接続ごとに URL を組み立てる型）はまだ扱わない
 // - 公開元（名前の / より前）を必ず見せる。レジストリには第三者が作った中継サーバーも
 //   混ざるので、キーを渡す前にどこが出しているかを読めるようにする
 
-import type { McpRemoteServer, McpTransport } from "../store";
+import { hasUnsafeChars } from "../mcp-command-confirm";
+import type { McpRemoteServer, McpStdioServer, McpTransport } from "../store";
 
 /** レジストリの入力欄の定義（headers の 1 件） */
 export type RegistryInput = {
@@ -33,7 +35,28 @@ export type RegistryServer = {
   websiteUrl?: string;
   repository?: { url?: string };
   remotes?: RegistryRemote[];
-  packages?: { registryType?: string; identifier?: string }[];
+  packages?: RegistryPackage[];
+};
+
+/** runtimeArguments / packageArguments の引数 1 件 */
+export type RegistryArgument = {
+  type?: string;
+  name?: string;
+  value?: string;
+  isRequired?: boolean;
+};
+
+/** server.json の packages の 1 件のうち、ここで読むところ */
+export type RegistryPackage = {
+  registryType?: string;
+  identifier?: string;
+  version?: string;
+  runtimeHint?: string;
+  registryBaseUrl?: string;
+  transport?: { type?: string };
+  runtimeArguments?: RegistryArgument[];
+  packageArguments?: RegistryArgument[];
+  environmentVariables?: RegistryInput[];
 };
 
 /** 接続の画面に出す 1 欄。header はそのまま送るヘッダー名 */
@@ -67,9 +90,37 @@ export type ConnectOption = {
   approvalFreeTools?: string[];
 };
 
-/** 一覧の 1 行。繋げるもの・このパソコンでは動かせないもの・まだ扱えないもの */
+/** パソコンの中で動かすパッケージが求める環境変数 1 件（入力欄になる。値は env に入る） */
+export type LocalEnvField = {
+  name: string;
+  description: string;
+  required: boolean;
+  secret: boolean;
+  placeholder?: string;
+  /** 公式一覧が示す既定値。欄には入れず「例」として見せるだけ */
+  default?: string;
+};
+
+/** パソコンの中で動かすパッケージ 1 件。起動するコマンド（runtime + args）まで決まっている */
+export type LocalOption = {
+  id: string;
+  title: string;
+  description: string;
+  publisher: string;
+  serverName: string;
+  websiteUrl?: string;
+  /** npm → npx、PyPI → uvx */
+  runtime: "npx" | "uvx";
+  registryType: "npm" | "pypi";
+  /** 版を固定した引数（実行ファイルの絶対パスは含まない） */
+  args: string[];
+  envFields: LocalEnvField[];
+};
+
+/** 一覧の 1 行。繋げるもの・パソコンの中で動かせるもの・詳しい設定が要るもの・まだ扱えないもの */
 export type RegistryResult =
   | { kind: "remote"; option: ConnectOption }
+  | { kind: "local"; option: LocalOption }
   | { kind: "needs-local"; id: string; title: string; description: string; publisher: string; websiteUrl?: string }
   | { kind: "unsupported"; id: string; title: string; description: string; publisher: string; websiteUrl?: string };
 
@@ -122,15 +173,17 @@ export function toRegistryResult(raw: unknown): RegistryResult | null {
   const s = wrapped as RegistryServer;
   if (typeof s.name !== "string" || !s.name) return null;
 
+  // 外から届いた値なので、文字列でないものは無いものとして扱う
+  const str = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
   const base = {
     id: s.name,
-    title: s.title?.trim() || toServerName(s.name),
-    description: s.description?.trim() ?? "",
+    title: str(s.title)?.trim() || toServerName(s.name),
+    description: str(s.description)?.trim() ?? "",
     publisher: publisherOf(s.name),
-    websiteUrl: s.websiteUrl ?? s.repository?.url,
+    websiteUrl: str(s.websiteUrl) ?? str(s.repository?.url),
   };
 
-  const remotes = (s.remotes ?? []).filter((r) => r && typeof r.url === "string" && toTransport(r.type));
+  const remotes = (Array.isArray(s.remotes) ? s.remotes : []).filter((r) => r && typeof r.url === "string" && toTransport(r.type));
   // Streamable HTTP を先に（SSE は古い方式）
   remotes.sort((a, b) => (toTransport(a.type) === "streamable-http" ? 0 : 1) - (toTransport(b.type) === "streamable-http" ? 0 : 1));
   const usable = remotes.find((r) => !r.url.includes("{"));
@@ -146,9 +199,180 @@ export function toRegistryResult(raw: unknown): RegistryResult | null {
       },
     };
   }
+
+  // パッケージ（stdio の npm / PyPI）。読めたものがあれば local、候補はあるが読めなければ詳しい設定へ
+  const candidates = (Array.isArray(s.packages) ? s.packages : []).filter(
+    (p) => p && p.transport?.type === "stdio" && (p.registryType === "npm" || p.registryType === "pypi"),
+  );
+  for (const pkg of candidates) {
+    const local = toLocalOption(pkg, { ...base, serverName: toServerName(s.name) });
+    if (local) return { kind: "local", option: local };
+  }
   if (remotes.length > 0) return { kind: "unsupported", ...base };
-  if ((s.packages ?? []).length > 0) return { kind: "needs-local", ...base };
+  if (candidates.length > 0) return { kind: "needs-local", ...base };
   return { kind: "unsupported", ...base };
+}
+
+// --- パソコンの中で動かすパッケージ -------------------------------------------------
+
+// 名前と版は npm / PyPI の名前として妥当な文字だけ。起動の引数にそのまま入るので、
+// 先頭が - のもの（オプションの注入）や、範囲指定・latest のような版の固定にならないものは扱わない
+const NPM_NAME = /^(@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/i;
+const PYPI_NAME = /^[a-z0-9][a-z0-9._-]*$/i;
+// 版は固定できるものだけ。npm は厳密な semver（1・1.x・1.0・1e3・タグ・URL・tarball は通さない）。
+// PyPI は数字で始まる版の文字だけ（* や範囲の記号は文字として通らない）
+// （semver.org の文法どおり: 数値は先頭ゼロ不可・9 桁まで、識別子は空不可、数値の識別子は先頭ゼロ不可、全体 64 文字まで）
+const SEMVER_NUM = "(?:0|[1-9]\\d{0,8})";
+const SEMVER_PRE_ID = "(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)";
+const SEMVER_BUILD_ID = "[0-9A-Za-z-]+";
+const NPM_VERSION_RE = new RegExp(
+  `^${SEMVER_NUM}\\.${SEMVER_NUM}\\.${SEMVER_NUM}(?:-${SEMVER_PRE_ID}(?:\\.${SEMVER_PRE_ID})*)?(?:\\+${SEMVER_BUILD_ID}(?:\\.${SEMVER_BUILD_ID})*)?$`,
+);
+const NPM_VERSION = { test: (v: string) => v.length <= 64 && NPM_VERSION_RE.test(v) };
+const PYPI_VERSION = /^[0-9][0-9a-z.+_-]*$/i;
+const TARBALL_SUFFIX = /\.(tgz|tar|tar\.gz|gz|zip)$/i;
+const OFFICIAL_BASE_URLS = {
+  npm: ["https://registry.npmjs.org"],
+  pypi: ["https://pypi.org", "https://pypi.org/simple"],
+} as const;
+
+/** registryBaseUrl が無いか、公式の配布元（末尾の / は同一視）なら true */
+function isOfficialRegistry(kind: "npm" | "pypi", base: unknown): boolean {
+  if (base === undefined) return true;
+  if (typeof base !== "string") return false;
+  return (OFFICIAL_BASE_URLS[kind] as readonly string[]).includes(base.trim().replace(/\/+$/, "").toLowerCase());
+}
+const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+// 起動の仕方・通信・保存場所を変えてしまう環境変数は、系統ごと欄にしない（詳しい設定から）。大小文字は問わない
+const RESERVED_ENV = new RegExp(
+  "^(" +
+    [
+      "NODE", "NODE_.*", "NPM_.*", "YARN_.*", "PNPM_.*", "COREPACK_.*", "PIP_.*", "UV_.*", "PYTHON.*", "VIRTUAL_ENV", "CONDA.*",
+      "LD_.*", "DYLD_.*", ".*_PROXY", "NO_PROXY", "SSL.*", "OPENSSL_.*", ".*_CA_BUNDLE", ".*CERT.*", "REQUESTS_.*", "CURL_.*",
+      "XDG_.*", "GIT_.*", "HOME", "PATH", "PATHEXT", "SHELL.*", "BASH.*", "PS\\d", "PROMPT_COMMAND", "IFS", "CDPATH", "ZDOTDIR", "ENV",
+      "COMSPEC", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "PROGRAMFILES.*", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR",
+      "PUBLIC", "ALLUSERSPROFILE", "TEMP", "TMP", "TMPDIR", "BROWSER", "EDITOR", "VISUAL", "PAGER",
+      // LOC で始まる名前すべてではなく、libc のロケール・名前解決に効くものだけ（LOCATION_API_KEY などは通す）
+      "LOCPATH", "LOCALDOMAIN", "LOCALE_ARCHIVE", "NLSPATH", "TZDIR", "GCONV_PATH", "HOSTALIASES", "RES_OPTIONS", "GLIBC_.*", "MALLOC_.*", "PREFIX",
+      "PERL.*", "RUBY.*", "GEM_.*", "JAVA_.*", "_JAVA_.*", "JDK_.*", "CLASSPATH", "LUA_.*", "PHPRC", "MONO_.*", "DOTNET_.*", "ELECTRON_.*",
+      "CARGO_.*", "RUSTUP_.*",
+      // GOPATH・GOFLAGS など（GOOGLE_API_KEY のような別物は除く）
+      "(?!GOOGLE)GO.*",
+      "DENO_.*", "BUN_.*", "SSH_.*", "KUBECONFIG", "DOCKER_.*", "AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE",
+      ".*_PATH", ".*_OPTIONS", ".*_CONF", ".*_CONFIG",
+    ].join("|") +
+    ")$",
+  "i",
+);
+// 引数の値に出てはいけない文字: シェルが解釈する記号・引用符・バックスラッシュ・波括弧（{変数}）。
+// 制御文字・改行・見えない文字は hasUnsafeChars で別に見る
+const FORBIDDEN_ARG_CHARS = /[&|;%^"'<>`\\{}]/;
+const ARG_NAME = /^--?[A-Za-z0-9_-]+$/;
+
+function isSafeValue(v: string): boolean {
+  return v !== "" && !FORBIDDEN_ARG_CHARS.test(v) && !hasUnsafeChars(v);
+}
+
+/** パッケージに渡す引数: 値が決まっているものだけ並べる。入力が要るもの・読めないものが 1 つでもあれば null */
+function readPackageArguments(list: RegistryArgument[] | undefined): string[] | null {
+  const out: string[] = [];
+  for (const a of list ?? []) {
+    if (!a || typeof a !== "object") return null;
+    const value = typeof a.value === "string" ? a.value : undefined;
+    if (value === undefined || !isSafeValue(value)) return null;
+    if (a.type === "positional") {
+      out.push(value);
+    } else if (a.type === "named") {
+      if (typeof a.name !== "string" || !ARG_NAME.test(a.name)) return null;
+      out.push(a.name, value);
+    } else {
+      return null;
+    }
+  }
+  return out;
+}
+
+function toLocalOption(
+  pkg: RegistryPackage,
+  base: { id: string; title: string; description: string; publisher: string; websiteUrl?: string; serverName: string },
+): LocalOption | null {
+  const npm = pkg.registryType === "npm";
+  const identifier = pkg.identifier;
+  const version = pkg.version;
+  if (typeof identifier !== "string" || typeof version !== "string") return null;
+  if (!(npm ? NPM_NAME : PYPI_NAME).test(identifier)) return null;
+  if (npm ? !NPM_VERSION.test(version) || TARBALL_SUFFIX.test(version) : !PYPI_VERSION.test(version)) return null;
+  // 公式以外の配布元（registryBaseUrl）は扱わない
+  if (!isOfficialRegistry(npm ? "npm" : "pypi", pkg.registryBaseUrl)) return null;
+  // runtimeHint が別の実行ファイル（docker など）を指しているものは扱わない
+  if (pkg.runtimeHint !== undefined && pkg.runtimeHint !== (npm ? "npx" : "uvx")) return null;
+
+  // 起動のオプション（runtimeArguments）は受け付けない。例外は Graphium が自分で付ける npx の -y（と --yes）だけ。
+  // -c・-yc・--registry・--package・--shell、uvx の --from・--index-url・--with などはここで全部落ちる
+  for (const r of pkg.runtimeArguments ?? []) {
+    const isYes = r && r.type === "positional" && npm && (r.value === "-y" || r.value === "--yes") && r.name === undefined;
+    if (!isYes) return null;
+  }
+  const packageArgs = readPackageArguments(pkg.packageArguments);
+  if (!packageArgs) return null;
+
+  const args: string[] = npm
+    ? ["-y", `${identifier}@${version}`, ...packageArgs]
+    : [`${identifier}==${version}`, ...packageArgs];
+
+  const envFields: LocalEnvField[] = [];
+  for (const e of pkg.environmentVariables ?? []) {
+    if (!e || typeof e.name !== "string" || !ENV_NAME.test(e.name) || RESERVED_ENV.test(e.name)) return null;
+    // 既定値は欄に入れず、「例」として見せるだけ。見えない文字を含むものは扱わない
+    const def = e.default ?? (typeof e.value === "string" && !e.value.includes("{") ? e.value : undefined);
+    if (def !== undefined && (typeof def !== "string" || hasUnsafeChars(def))) return null;
+    envFields.push({
+      name: e.name,
+      description: e.description ?? "",
+      required: e.isRequired === true,
+      secret: e.isSecret === true,
+      placeholder: e.placeholder,
+      default: def,
+    });
+  }
+
+  return { ...base, runtime: npm ? "npx" : "uvx", registryType: npm ? "npm" : "pypi", args, envFields };
+}
+
+/** 入れ物の自分の値だけを読む（constructor・toString のような名前で、継承されたものを拾わない） */
+function ownValue(values: Record<string, string>, name: string): string {
+  const v = Object.prototype.hasOwnProperty.call(values, name) ? values[name] : "";
+  return typeof v === "string" ? v : "";
+}
+
+/** 環境変数の必須の欄が埋まっているか */
+export function hasRequiredLocalValues(option: LocalOption, values: Record<string, string>): boolean {
+  return option.envFields.every((f) => !f.required || ownValue(values, f.name).trim() !== "");
+}
+
+/** 見つけた実行ファイルの絶対パスと入れた値から、登録する stdio の 1 件を作る。空の欄は env に入れない */
+export function buildLocalEntry(
+  option: LocalOption,
+  values: Record<string, string>,
+  command: string,
+  id: string,
+  serverName: string = option.serverName,
+): McpStdioServer {
+  // __proto__ などの名前でも普通の値として入るよう、継承を持たない入れ物に入れる
+  const env: Record<string, string> = Object.create(null);
+  for (const f of option.envFields) {
+    const v = ownValue(values, f.name).trim();
+    if (v) env[f.name] = v;
+  }
+  return {
+    type: "stdio",
+    id,
+    name: serverName,
+    command,
+    args: [...option.args],
+    ...(Object.keys(env).length > 0 ? { env } : {}),
+    enabled: true,
+  };
 }
 
 /**
@@ -158,7 +382,7 @@ export function toRegistryResult(raw: unknown): RegistryResult | null {
 function matchRank(r: RegistryResult, query: string): number {
   const q = query.trim().toLowerCase();
   if (!q) return 0;
-  const head = r.kind === "remote" ? r.option : r;
+  const head = "option" in r ? r.option : r;
   const names = [head.title.toLowerCase(), toServerName(head.id)];
   if (names.some((n) => n === q)) return 0;
   if (names.some((n) => n.startsWith(q))) return 1;
@@ -166,17 +390,23 @@ function matchRank(r: RegistryResult, query: string): number {
 }
 
 /**
- * 一覧に出す順: 繋げるもの → このパソコンでは動かせないもの → まだ扱えないもの。
+ * 一覧に出す順: 繋げるもの → パソコンの中で動かせるもの → 詳しい設定が要るもの → まだ扱えないもの。
  * それぞれの中は名前が語に合うものを先に、あとは届いた順
  */
 export function toRegistryResults(raws: readonly unknown[], query = ""): RegistryResult[] {
-  const rank = { remote: 0, "needs-local": 1, unsupported: 2 } as const;
+  const rank = { remote: 0, local: 1, "needs-local": 2, unsupported: 3 } as const;
   const seen = new Set<string>();
   const out: RegistryResult[] = [];
   for (const raw of raws) {
-    const r = toRegistryResult(raw);
+    // 1 件の形が崩れていても、一覧全体は落とさない（その 1 件を飛ばす）
+    let r: RegistryResult | null = null;
+    try {
+      r = toRegistryResult(raw);
+    } catch {
+      r = null;
+    }
     if (!r) continue;
-    const id = r.kind === "remote" ? r.option.id : r.id;
+    const id = "option" in r ? r.option.id : r.id;
     if (seen.has(id)) continue;
     seen.add(id);
     out.push(r);

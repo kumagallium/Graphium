@@ -35,6 +35,16 @@ export function truncateForDisplay(text: string, max = MCP_CONFIRM_NAME_MAX_CHAR
   return chars.length <= max ? text : `${chars.slice(0, max).join("")}…`;
 }
 
+/** 見た目をごまかせる文字を取り除き、空白は 1 つにまとめて、最大文字数で切る（外から届いた題・説明の表示用） */
+export function sanitizeForDisplay(text: string, max: number): string {
+  return truncateForDisplay(text.replace(/\s+/g, " ").replace(UNSAFE_CHARS, "").trim(), max);
+}
+
+/** 起動の引数・環境変数の既定値に出してはいけない文字（見た目をごまかせる文字を含むか） */
+export function hasUnsafeChars(text: string): boolean {
+  return new RegExp(UNSAFE_CHARS.source, "u").test(text);
+}
+
 /** 空白や引用符を含む引数は、境目が分かるよう "" で囲む */
 function quoteArg(arg: string): string {
   return arg === "" || /[\s"]/.test(arg) ? `"${escapeForDisplay(arg, true)}"` : escapeForDisplay(arg);
@@ -51,15 +61,21 @@ export function formatCommandLine(entry: McpStdioServer): string {
   return [quoteArg(entry.command), ...entry.args.map(quoteArg)].join(" ");
 }
 
-/** env があれば "env: KEY1, KEY2"（値は出さない。名前は全部出す）。無ければ null */
-export function formatEnvLine(entry: McpStdioServer): string | null {
+/**
+ * env があれば "env: KEY1, KEY2"（名前は全部出す）。無ければ null。
+ * 値は出さない。ただし visibleEnv に名前のあるもの（公式一覧の、秘密でない環境変数）は KEY=値 で出す
+ */
+export function formatEnvLine(entry: McpStdioServer, visibleEnv: readonly string[] = []): string | null {
   const keys = Object.keys(entry.env ?? {});
   if (keys.length === 0) return null;
-  return `env: ${keys.map((k) => escapeForDisplay(k)).join(", ")}`;
+  const show = new Set(visibleEnv);
+  return `env: ${keys
+    .map((k) => (show.has(k) ? `${escapeForDisplay(k)}=${quoteArg((entry.env as Record<string, string>)[k])}` : escapeForDisplay(k)))
+    .join(", ")}`;
 }
 
-function formatOne(entry: McpStdioServer): string {
-  const env = formatEnvLine(entry);
+function formatOne(entry: McpStdioServer, visibleEnv?: readonly string[]): string {
+  const env = formatEnvLine(entry, visibleEnv);
   return env ? `${formatCommandLine(entry)}\n${env}` : formatCommandLine(entry);
 }
 
@@ -69,10 +85,10 @@ function formatOne(entry: McpStdioServer): string {
  * - 複数件: サーバー名つきで 1 件ずつ、全部並べる。件数で打ち切らない
  *   （「ほか N 件」に畳むと、見せていないコマンドまで承諾させることになる。長ければダイアログの中で巻く）
  */
-export function buildCommandSummary(entries: readonly McpStdioServer[]): string {
-  if (entries.length === 1) return formatOne(entries[0]);
+export function buildCommandSummary(entries: readonly McpStdioServer[], visibleEnv?: readonly string[]): string {
+  if (entries.length === 1) return formatOne(entries[0], visibleEnv);
   return entries
-    .map((e) => `${truncateForDisplay(escapeForDisplay(e.name))}:\n${formatOne(e)}`)
+    .map((e) => `${truncateForDisplay(escapeForDisplay(e.name))}:\n${formatOne(e, visibleEnv)}`)
     .join("\n\n");
 }
 
