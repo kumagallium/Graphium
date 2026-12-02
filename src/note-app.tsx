@@ -5,7 +5,7 @@ import type { DropdownPosition } from "@/ui/dropdown";
 import { useFloatingPlacement } from "@/ui/floating-position";
 import { createPortal } from "react-dom";
 import { Component, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ErrorInfo, type ReactNode, type SetStateAction } from "react";
-import { Save, FileDown, Share2, MoreHorizontal, Network, GitBranch, ListChecks, Bot, History, FileText, FileType, PanelLeftOpen, BookPlus, BookOpen, Trash2, Archive, ArchiveRestore, StickyNote, Link2, Check, Pin, MoveHorizontal, RectangleVertical, ClipboardList, LayoutTemplate, GitPullRequestArrow, Sparkles, FolderInput, UploadCloud, Smartphone } from "lucide-react";
+import { Save, FileDown, Share2, MoreHorizontal, Network, GitBranch, ListChecks, Bot, History, FileText, FileType, PanelLeftOpen, BookPlus, BookOpen, Trash2, Archive, ArchiveRestore, StickyNote, Link2, Check, Pin, MoveHorizontal, RectangleVertical, ClipboardList, LayoutTemplate, GitPullRequestArrow, Sparkles, FolderInput, UploadCloud, Smartphone, Mic } from "lucide-react";
 import { apiBase, isTauri, tauriDetectionDetail } from "./lib/platform";
 import { isUnknownModelTopic, runUnknownModelBackfill, type UsageEventLite } from "./features/wiki/unknown-model-backfill";
 import { openExternalUrl } from "./lib/external-link";
@@ -654,6 +654,8 @@ import { ensureAgentConfigured, localizeAiError, AI_NOT_CONFIGURED_EVENT, EMBEDD
 import { isAbortError } from "./lib/abort-error";
 import { isBlankText, visibleTextLength } from "./lib/blank-text";
 import { printNote, PrintToast } from "./features/pdf-export";
+import { VoiceRoutingDialog } from "./features/voice-routing/VoiceRoutingDialog";
+import { collectAllSteps } from "./blocks/step/view";
 import { setCurrentNoteTitle } from "./features/meeting-recorder/store";
 import { useTranscribeJobs } from "./features/meeting-recorder/use-meeting-recorder";
 import { loadTranscriptText } from "./features/meeting-recorder/transcript-text";
@@ -993,6 +995,8 @@ function NoteHeaderMenu({
   saveDisabled,
   onGenerateTitle,
   generatingTitle,
+  onRouteVoiceRecord,
+  canRouteVoiceRecord,
   onExportPdf,
   pdfExporting,
   onExportMarkdown,
@@ -1045,6 +1049,10 @@ function NoteHeaderMenu({
   onGenerateTitle?: () => void;
   /** タイトル生成中（項目を無効にして「付けています…」を出す） */
   generatingTitle?: boolean;
+  /** 声の記録をステップへ振り分ける（デスクトップ・AI あり・普通のノートだけ渡す。未指定なら項目ごと隠す） */
+  onRouteVoiceRecord?: () => void;
+  /** 振り分けの入口を出してよいか。メニューを開いている間だけ評価する（ステップが 1 つ以上あるか） */
+  canRouteVoiceRecord?: () => boolean;
   onExportPdf: () => void;
   pdfExporting: boolean;
   /** ノートを Markdown ファイルとしてエクスポートする */
@@ -1209,6 +1217,16 @@ function NoteHeaderMenu({
             >
               <Sparkles size={14} />
               {generatingTitle ? t("editor.aiTitle.generating") : t("editor.aiTitle.menu")}
+            </button>
+          )}
+          {onRouteVoiceRecord && (canRouteVoiceRecord?.() ?? true) && (
+            <button
+              className={itemClass}
+              data-tooltip={t("voiceRouting.menuHint")}
+              onClick={() => { onRouteVoiceRecord(); setOpen(false); }}
+            >
+              <Mic size={14} />
+              {t("voiceRouting.menu")}
             </button>
           )}
           {/* 2. このノートをもとに別のものを作る（複製・テンプレート） */}
@@ -7252,6 +7270,8 @@ function NoteEditorInner({
   // ── Word（.docx）エクスポートハンドラー ──
   // Markdown と同じく今のエディタ内容（未保存の編集含む）が対象。docx は書き出すときに読み込む
   // （最初の読み込みに入れない）。失敗は題のトーストと同じ見え方で知らせる
+  // 声の記録の振り分けダイアログ
+  const [voiceRoutingOpen, setVoiceRoutingOpen] = useState(false);
   const docxExportingRef = useRef(false);
   const handleExportDocx = useCallback(async () => {
     const editor = editorRef.current;
@@ -8193,6 +8213,13 @@ function NoteEditorInner({
               : undefined
           }
           generatingTitle={generatingTitle}
+          onRouteVoiceRecord={
+            // デスクトップ版の普通のノートだけ（文字起こしの素材はデスクトップにしか無い）。AI を使っていないなら出さない
+            isTauri() && !isWikiDoc && !isSkillDoc && !archived && !trashed && aiAvailable && agentConfigured
+              ? () => setVoiceRoutingOpen(true)
+              : undefined
+          }
+          canRouteVoiceRecord={() => collectAllSteps(editorRef.current?.document ?? []).length > 0}
           onExportPdf={handleExportPdf}
           pdfExporting={pdfExporting}
           onExportMarkdown={handleExportMarkdown}
@@ -8716,6 +8743,14 @@ function NoteEditorInner({
             <Pin size={14} className="shrink-0 text-primary" aria-hidden />
             {versionToast}
           </div>
+        )}
+        {voiceRoutingOpen && (
+          <VoiceRoutingDialog
+            open
+            onClose={() => setVoiceRoutingOpen(false)}
+            getEditor={() => editorRef.current}
+            onNotify={(message) => showAiTitleToast({ kind: "error", message })}
+          />
         )}
         {/* AI でタイトルを付けた結果のトースト。置き換えは ⌘Z で戻らないので「元に戻す」を付ける。
             版のトーストと重ならないよう、出ているときはその上に積む */}
