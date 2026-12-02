@@ -27,9 +27,14 @@
 // つながり（作業手順・工程グラフの線）に付けたメモ（sourceEdge あり）は、¶ の代わりに
 // 矢印アイコン＋「{渡す側} → {受け取る側}」のチップを出す。名前は作成時のスナップショット
 // （端点の名前が変わっても読める）。ブロックではないので、クリックでのハイライトはしない。
+//
+// 「このノートで引用しているメモ」の段: 本文の引用ブロック（memoQuotes）の元のメモを、
+// 付けたメモとは別の段で並べる。付け先（どこで書いたか）の意味は変えず、使った場所として見せる。
+// Web クリップや素材から書いたメモは付け先がノートではないため、この段が無いと
+// 「引用は本文にあるのに、メモの欄は空」に見えていた。カードを押すと引用ブロックを示す。
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FileText, Pilcrow, ArrowRight } from "lucide-react";
+import { FileText, Pilcrow, ArrowRight, Quote } from "lucide-react";
 import type { CaptureIndex, CaptureEntry } from "../mobile-capture";
 import { MemoItemFooter } from "./MemoItemFooter";
 import { formatMemoEdgeLabel } from "../mobile-capture/memo-edge";
@@ -64,6 +69,11 @@ export type NoteMemosSectionProps = {
    * 墓標としてだけ使う。
    */
   resolveBlockLabel?: (blockId: string) => string | null;
+  /**
+   * 本文で引用しているメモ（オプション）。本文の順に渡す。渡すと「このノートで引用しているメモ」の段が出る。
+   * カードを押すと、その引用ブロックを onHighlightBlock で示す
+   */
+  quotedMemos?: readonly QuotedMemoRef[];
 };
 
 /** wiki: / skill: の接頭辞を外す（PROV 出力の stripDocKeyPrefix と同じ規則。疎結合のためここに置く） */
@@ -90,6 +100,35 @@ export function filterMemosByNote(
     .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
 }
 
+/** 本文の引用ブロックと、その元のメモ（memoQuotes の 1 件）。本文の順に並べて渡す */
+export type QuotedMemoRef = { blockId: string; captureId: string };
+
+/**
+ * 引用しているメモを、本文の順に解決する。
+ * - 同じメモを何度も引用していたら、最初の引用ブロックで 1 件にまとめる
+ * - 削除したメモ・見つからないメモは出さない（本文の引用は残る）
+ * - 付けたメモの段に出ているもの（exclude）は重ねて出さない
+ * アーカイブしたメモは出す — アーカイブはギャラリーから外すだけで、引用の元であることは変わらない
+ */
+export function resolveQuotedMemos(
+  captureIndex: CaptureIndex | null | undefined,
+  quotes: readonly QuotedMemoRef[] | null | undefined,
+  exclude: ReadonlySet<string> = new Set(),
+): Array<{ memo: CaptureEntry; blockId: string }> {
+  if (!captureIndex || !quotes || quotes.length === 0) return [];
+  const byId = new Map(captureIndex.captures.map((c) => [c.id, c] as const));
+  const seen = new Set<string>();
+  const out: Array<{ memo: CaptureEntry; blockId: string }> = [];
+  for (const q of quotes) {
+    if (seen.has(q.captureId) || exclude.has(q.captureId)) continue;
+    const memo = byId.get(q.captureId);
+    if (!memo || memo.deletedAt) continue;
+    seen.add(q.captureId);
+    out.push({ memo, blockId: q.blockId });
+  }
+  return out;
+}
+
 /** 紐付け先ブロックへスクロールする（ハイライトは親の highlightBlockIds が担う） */
 function scrollToBlock(blockId: string) {
   const el = document.querySelector(
@@ -107,11 +146,16 @@ export function NoteMemosSection({
   onCreateMemo,
   onHighlightBlock,
   resolveBlockLabel,
+  quotedMemos,
 }: NoteMemosSectionProps) {
   const t = useT();
   const memos = useMemo(
     () => filterMemosByNote(captureIndex, noteFileId),
     [captureIndex, noteFileId],
+  );
+  const quoted = useMemo(
+    () => resolveQuotedMemos(captureIndex, quotedMemos, new Set(memos.map((m) => m.id))),
+    [captureIndex, quotedMemos, memos],
   );
 
   // 選択中メモ（そのブロックをエディタ側でハイライト表示中）
@@ -127,34 +171,50 @@ export function NoteMemosSection({
     };
   }, []);
 
-  // 選択中メモが一覧から消えたら（削除・アーカイブ）ハイライトも解除する
+  // 選択中メモが一覧から消えたら（削除・アーカイブ・引用の削除）ハイライトも解除する。
+  // 選択のキーは付けたメモが memo.id、引用しているメモが "quote:" + memo.id（同じメモが両方に出ることはない）
   useEffect(() => {
     if (!selectedMemoId) return;
-    if (!memos.some((m) => m.id === selectedMemoId)) {
+    const keys = [...memos.map((m) => m.id), ...quoted.map((q) => `quote:${q.memo.id}`)];
+    if (!keys.includes(selectedMemoId)) {
       setSelectedMemoId(null);
       onHighlightBlockRef.current?.(null);
     }
-  }, [memos, selectedMemoId]);
+  }, [memos, quoted, selectedMemoId]);
 
-  const handleSelect = (memo: CaptureEntry) => {
-    const blockId = memo.sourceNote?.blockId;
+  const handleSelect = (key: string, blockId: string | undefined) => {
     if (!blockId || !onHighlightBlock) return;
-    if (selectedMemoId === memo.id) {
+    if (selectedMemoId === key) {
       // 再クリックで解除
       setSelectedMemoId(null);
       onHighlightBlock(null);
       return;
     }
-    setSelectedMemoId(memo.id);
+    setSelectedMemoId(key);
     onHighlightBlock(blockId);
     scrollToBlock(blockId);
   };
+
+  // 段の見出し。引用しているメモがあるときだけ出す（無ければ今までどおり見出しなし）
+  const sectionHeading = (label: string, count: number, testId: string) => (
+    <div
+      data-test={testId}
+      style={{
+        padding: "10px 12px 4px",
+        fontSize: 11,
+        fontWeight: 600,
+        color: "var(--color-text-tertiary)",
+      }}
+    >
+      {label} <span style={{ fontWeight: 400 }}>{count}</span>
+    </div>
+  );
 
   return (
     <div style={{ display: "flex", flexDirection: "column" }}>
       {onCreateMemo && <MemoComposer onSubmit={onCreateMemo} />}
 
-      {memos.length === 0 ? (
+      {memos.length === 0 && quoted.length === 0 ? (
         <div
           style={{
             padding: 24,
@@ -175,110 +235,158 @@ export function NoteMemosSection({
           )}
         </div>
       ) : (
-        memos.map((memo) => {
-          const blockId = memo.sourceNote?.blockId;
-          const edge = memo.sourceEdge;
-          const selectable = Boolean(blockId && onHighlightBlock);
-          const isSelected = selectedMemoId === memo.id;
-          // ¶ チップ: 現在のブロック内容（ライブ）→ 作成時スナップショット → 汎用文言
-          const liveLabel = blockId ? resolveBlockLabel?.(blockId) : null;
-          const chipLabel =
-            liveLabel || memo.sourceNote?.blockText || t("memo.linkedBlock");
-          return (
-            <div
-              key={memo.id}
-              onClick={selectable ? () => handleSelect(memo) : undefined}
-              data-tooltip={selectable ? t("memo.showLinkedBlock") : undefined}
-              style={{
-                padding: "10px 12px 10px 10px",
-                // エディタ側のブロックハイライト（青系）と同じ色で対応関係を示す
-                borderLeft: isSelected
-                  ? "2px solid rgba(59, 130, 246, 0.5)"
-                  : "2px solid transparent",
-                borderBottom: "1px solid var(--color-border-subtle)",
-                fontSize: 12,
-                lineHeight: 1.55,
-                color: "var(--color-foreground)",
-                backgroundColor: isSelected ? "rgba(59, 130, 246, 0.08)" : undefined,
-                cursor: selectable ? "pointer" : undefined,
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
-                <FileText
-                  size={12}
-                  style={{ marginTop: 3, color: "var(--color-text-tertiary)", flexShrink: 0 }}
-                />
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  {blockId && (
-                    <span
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: 4,
-                        maxWidth: "100%",
-                        margin: "0 0 4px",
-                        padding: "1px 6px",
-                        border: "1px solid var(--color-border-subtle)",
-                        borderRadius: 9999,
-                        color: "var(--color-text-tertiary)",
-                        fontSize: 10,
-                      }}
-                    >
-                      <Pilcrow size={9} style={{ flexShrink: 0 }} />
-                      <span
-                        style={{
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap",
-                        }}
-                      >
-                        {chipLabel}
-                      </span>
-                    </span>
-                  )}
-                  {edge && !blockId && (
-                    <span
-                      data-test="noteMemoEdgeChip"
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: 4,
-                        maxWidth: "100%",
-                        margin: "0 0 4px",
-                        padding: "1px 6px",
-                        border: "1px solid var(--color-border-subtle)",
-                        borderRadius: 9999,
-                        color: "var(--color-text-tertiary)",
-                        fontSize: 10,
-                      }}
-                    >
-                      <ArrowRight size={9} style={{ flexShrink: 0 }} />
-                      <span
-                        title={formatMemoEdgeLabel(edge)}
-                        style={{
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap",
-                        }}
-                      >
-                        {formatMemoEdgeLabel(edge)}
-                      </span>
-                    </span>
-                  )}
-                  <p style={{ margin: 0, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
-                    {memo.text}
-                  </p>
-                  {/* 操作は下の行に集める（本文の右に並べると本文が狭くなる） */}
-                  <MemoItemFooter
-                    memo={memo}
-                    reactions
-                    onDelete={onDeleteMemo && (() => onDeleteMemo(memo.id))}
+        <>
+          {quoted.length > 0 && memos.length > 0 &&
+            sectionHeading(t("memo.attachedSection"), memos.length, "noteMemosAttachedHeading")}
+          {memos.map((memo) => {
+            const blockId = memo.sourceNote?.blockId;
+            const edge = memo.sourceEdge;
+            const selectable = Boolean(blockId && onHighlightBlock);
+            const isSelected = selectedMemoId === memo.id;
+            // ¶ チップ: 現在のブロック内容（ライブ）→ 作成時スナップショット → 汎用文言
+            const liveLabel = blockId ? resolveBlockLabel?.(blockId) : null;
+            const chipLabel =
+              liveLabel || memo.sourceNote?.blockText || t("memo.linkedBlock");
+            return (
+              <div
+                key={memo.id}
+                onClick={selectable ? () => handleSelect(memo.id, blockId) : undefined}
+                data-tooltip={selectable ? t("memo.showLinkedBlock") : undefined}
+                style={{
+                  padding: "10px 12px 10px 10px",
+                  // エディタ側のブロックハイライト（青系）と同じ色で対応関係を示す
+                  borderLeft: isSelected
+                    ? "2px solid rgba(59, 130, 246, 0.5)"
+                    : "2px solid transparent",
+                  borderBottom: "1px solid var(--color-border-subtle)",
+                  fontSize: 12,
+                  lineHeight: 1.55,
+                  color: "var(--color-foreground)",
+                  backgroundColor: isSelected ? "rgba(59, 130, 246, 0.08)" : undefined,
+                  cursor: selectable ? "pointer" : undefined,
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
+                  <FileText
+                    size={12}
+                    style={{ marginTop: 3, color: "var(--color-text-tertiary)", flexShrink: 0 }}
                   />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    {blockId && (
+                      <span
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 4,
+                          maxWidth: "100%",
+                          margin: "0 0 4px",
+                          padding: "1px 6px",
+                          border: "1px solid var(--color-border-subtle)",
+                          borderRadius: 9999,
+                          color: "var(--color-text-tertiary)",
+                          fontSize: 10,
+                        }}
+                      >
+                        <Pilcrow size={9} style={{ flexShrink: 0 }} />
+                        <span
+                          style={{
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          {chipLabel}
+                        </span>
+                      </span>
+                    )}
+                    {edge && !blockId && (
+                      <span
+                        data-test="noteMemoEdgeChip"
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 4,
+                          maxWidth: "100%",
+                          margin: "0 0 4px",
+                          padding: "1px 6px",
+                          border: "1px solid var(--color-border-subtle)",
+                          borderRadius: 9999,
+                          color: "var(--color-text-tertiary)",
+                          fontSize: 10,
+                        }}
+                      >
+                        <ArrowRight size={9} style={{ flexShrink: 0 }} />
+                        <span
+                          title={formatMemoEdgeLabel(edge)}
+                          style={{
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          {formatMemoEdgeLabel(edge)}
+                        </span>
+                      </span>
+                    )}
+                    <p style={{ margin: 0, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
+                      {memo.text}
+                    </p>
+                    {/* 操作は下の行に集める（本文の右に並べると本文が狭くなる） */}
+                    <MemoItemFooter
+                      memo={memo}
+                      reactions
+                      onDelete={onDeleteMemo && (() => onDeleteMemo(memo.id))}
+                    />
+                  </div>
                 </div>
               </div>
+            );
+          })}
+          {quoted.length > 0 && (
+            <div data-test="noteMemosQuoted">
+              {sectionHeading(t("memo.quotedSection"), quoted.length, "noteMemosQuotedHeading")}
+              {quoted.map(({ memo, blockId }) => {
+                const key = `quote:${memo.id}`;
+                const selectable = Boolean(onHighlightBlock);
+                const isSelected = selectedMemoId === key;
+                return (
+                  <div
+                    key={key}
+                    data-test="noteMemosQuotedItem"
+                    onClick={selectable ? () => handleSelect(key, blockId) : undefined}
+                    data-tooltip={selectable ? t("memo.showQuoteBlock") : undefined}
+                    style={{
+                      padding: "10px 12px 10px 10px",
+                      borderLeft: isSelected
+                        ? "2px solid rgba(59, 130, 246, 0.5)"
+                        : "2px solid transparent",
+                      borderBottom: "1px solid var(--color-border-subtle)",
+                      fontSize: 12,
+                      lineHeight: 1.55,
+                      color: "var(--color-foreground)",
+                      backgroundColor: isSelected ? "rgba(59, 130, 246, 0.08)" : undefined,
+                      cursor: selectable ? "pointer" : undefined,
+                    }}
+                  >
+                    <div style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
+                      <Quote
+                        size={12}
+                        style={{ marginTop: 3, color: "var(--color-text-tertiary)", flexShrink: 0 }}
+                      />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <p style={{ margin: 0, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
+                          {memo.text}
+                        </p>
+                        {/* 削除はメモギャラリーで（引用している側から元のメモを消さない） */}
+                        <MemoItemFooter memo={memo} reactions />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
-          );
-        })
+          )}
+        </>
       )}
     </div>
   );

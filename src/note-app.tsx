@@ -2370,6 +2370,17 @@ function NoteEditorInner({
   // picker callbacks をエディタ単位で登録するために、エディタ実体を state でも持つ。
   // editorRef.current は ref なので useEffect の依存に乗せられない。
   const [mainEditor, setMainEditor] = useState<any>(null);
+  // メモの欄の「このノートで引用しているメモ」。本文の引用ブロックを本文の順に、元のメモと組にする
+  // （本文の変化に追従する。引用ブロックを消せば外れる）
+  const panelQuoteBlockIds = useQuoteBlockIds(mainEditor, memoQuoteStore.quotes.size > 0);
+  const panelQuotedMemos = useMemo(
+    () =>
+      panelQuoteBlockIds.flatMap((blockId) => {
+        const ref = memoQuoteStore.quotes.get(blockId);
+        return ref ? [{ blockId, captureId: ref.captureId }] : [];
+      }),
+    [panelQuoteBlockIds, memoQuoteStore.quotes],
+  );
   // スラッシュメニューのピッカー（media / bookmark / memo）が
   // どのエディタから呼ばれたかを記憶する。SidePeek からも同じ slash
   // items を使うため、選択結果を呼び出し元のエディタに挿入する必要がある。
@@ -9076,6 +9087,7 @@ function NoteEditorInner({
                       const block = editorRef.current?.getBlock(blockId);
                       return block ? resolveMemoBlockLabel(block) || null : null;
                     }}
+                    quotedMemos={panelQuotedMemos}
                   />
                 )}
                 {rightTab === "mobile" && mobileInbox && mobileTabAvailable && (

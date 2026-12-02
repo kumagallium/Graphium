@@ -3939,6 +3939,9 @@ export const ja: Record<string, string> = {
   // ブロック紐付きメモ
   "memo.addToBlock": "📝 メモを追加",
   "memo.showLinkedBlock": "クリックで該当ブロックを表示",
+  "memo.attachedSection": "このノートに付けたメモ",
+  "memo.quotedSection": "このノートで引用しているメモ",
+  "memo.showQuoteBlock": "クリックで引用した場所を表示",
   "memo.linkedBlock": "紐付け先ブロック",
   // ノートに貼った素材（画像・動画・PDF）のメモの印と小窓
   "memoAnchor.chipCount": "メモ {count} 件",
