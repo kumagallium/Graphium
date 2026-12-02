@@ -436,7 +436,7 @@ Each note in `index.jsonld` uses the same id (`graphium:note/<id>`) as in its ow
 
 This reads the notes as they are saved. If a note cannot be read or exported, the rest are still exported and the number that failed is shown when it finishes. AI chats are not included, and neither are the Knowledge pages derived from each note, which the note menu export adds. Media files are not included unless you export with materials (below).
 
-#### With materials {#bulk-prov-export-materials}
+#### With materials <Badge type="tip" text="Added in v0.182.0 (2026-12-02)" /> {#bulk-prov-export-materials}
 
 To give another tool the images, PDFs, recordings and data files as well, choose **Export with materials (PROV-JSON-LD)** in **More**, or **Export all notes with materials (PROV-JSON-LD)** in Settings. The ZIP then also has a `materials/` folder with the materials the exported notes use:
 
