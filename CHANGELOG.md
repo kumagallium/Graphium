@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.183.1](https://github.com/kumagallium/Graphium/compare/v0.183.0...v0.183.1) - 2026-12-02
+
+- [docs] Manual: tool panels in notes (v0.182.0, v0.183.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2019
+- feat(export): one export window to pick Markdown, provenance and materials by @kumagallium in https://github.com/kumagallium/Graphium/pull/2018
+
 ## [v0.183.0](https://github.com/kumagallium/Graphium/compare/v0.182.0...v0.183.0) - 2026-12-02
 
 - [docs] Manual: badge for exporting PROV with materials (v0.182.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2015
