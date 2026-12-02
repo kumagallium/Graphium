@@ -115,6 +115,7 @@ import {
   exportBackupZip,
   type BulkExportResult,
 } from "../markdown-export";
+import { exportAllNotesAsProvZip } from "../prov-export/bulk-download";
 import { AiUpgradeNotice } from "../../components/AiUpgradeNotice";
 import { Globe2 } from "lucide-react";
 import {
@@ -416,7 +417,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
   const mobileAppUrl = useMemo(() => getMobileAppUrl(), []);
 
   // エクスポート / バックアップ（ストレージタブ）
-  const [exportBusy, setExportBusy] = useState<"markdown" | "backup" | null>(null);
+  const [exportBusy, setExportBusy] = useState<"markdown" | "prov" | "backup" | null>(null);
   const [exportResult, setExportResult] = useState<BulkExportResult | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
 
@@ -902,7 +903,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
   // ── エクスポート / バックアップ（ストレージタブ） ──
   // アクティブな StorageProvider から全ノートを読み出して zip を組み立てる。
   // 個々のノートの失敗は BulkExportResult.failed に集計され、全体は続行する。
-  const handleBulkExport = useCallback(async (kind: "markdown" | "backup") => {
+  const handleBulkExport = useCallback(async (kind: "markdown" | "prov" | "backup") => {
     setExportBusy(kind);
     setExportResult(null);
     setExportError(null);
@@ -910,7 +911,9 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
       const provider = getActiveProvider();
       const result = kind === "markdown"
         ? await exportAllNotesAsMarkdownZip(provider)
-        : await exportBackupZip(provider);
+        : kind === "prov"
+          ? await exportAllNotesAsProvZip(provider)
+          : await exportBackupZip(provider);
       setExportResult(result);
     } catch (err) {
       setExportError(err instanceof Error ? err.message : String(err));
@@ -2434,6 +2437,18 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                     <Loader2 size={12} className="animate-spin" />
                   ) : (
                     t("settings.export.markdownZip")
+                  )}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => handleBulkExport("prov")}
+                  disabled={exportBusy !== null}
+                >
+                  {exportBusy === "prov" ? (
+                    <Loader2 size={12} className="animate-spin" />
+                  ) : (
+                    t("settings.export.provZip")
                   )}
                 </Button>
                 <Button

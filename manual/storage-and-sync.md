@@ -402,9 +402,10 @@ The Word file carries headings, paragraphs, bullet, numbered and check lists, qu
 
 ### Export everything <Badge type="tip" text="Added in v0.16.10 (2026-07-03)" />
 
-**Settings** → **Storage** → **Export and backup** has two bulk buttons:
+**Settings** → **Storage** → **Export and backup** has three bulk buttons:
 
 - **Export all notes (Markdown)** — a ZIP of every note as Markdown, for reading anywhere.
+- **Export all notes (PROV-JSON-LD)** — a ZIP of every note's provenance, with an index of how the notes connect (see [Provenance for many notes at once](#bulk-prov-export)).
 - **Download backup (JSON)** — a ZIP of the raw data (`.graphium.json`) for every note, Knowledge page, and skill document, including archived and trashed ones. This is the lossless option.
 
 Media files (images, PDFs) are not included in either ZIP — back those up separately as described below.
@@ -414,6 +415,25 @@ Media files (images, PDFs) are not included in either ZIP — back those up sepa
 To take out only some notes, open **All Notes**, tick the ones you want, and open **More** in the bar that appears and choose **Export (Markdown)**. One note downloads as a `.md` file; two or more download as a ZIP with one `.md` per note, the same shape as **Export all notes (Markdown)**. The notes stay selected afterwards, so you can go on to archive the same set.
 
 Like the bulk export, this reads the notes as they are saved; an edit made a moment ago in an open note is included once it has been saved.
+
+### Provenance for many notes at once {#bulk-prov-export}
+
+To hand a set of notes to another tool (an AI your organization runs, a provenance viewer, a script), you can export their provenance together instead of one note at a time:
+
+- **Some notes**: in **All Notes**, tick the notes, open **More** in the bar and choose **Export (PROV-JSON-LD)**.
+- **Every note**: **Settings** → **Storage** → **Export and backup** → **Export all notes (PROV-JSON-LD)**. Archived and trashed notes are included, as in the Markdown export.
+
+One ordinary note downloads as a single `.jsonld`. Anything more downloads as a ZIP:
+
+| In the ZIP | What it is |
+|---|---|
+| `notes/<title>.jsonld` | One file per note, in the same form as **Provenance (PROV-JSON-LD)** in the note menu (without the Knowledge pages, see below) |
+| `plans/<title>.plan.jsonld` | For each plan note, the same file as **Export plan provenance**: the plan with its steps and the operation notes' provenance |
+| `index.jsonld` | The list of notes in the ZIP: each note's id, title, file name, plan or note, created and modified times, and whether it is archived or in the trash. It also lists the lines between notes: the note it was derived from, the notes it points at with `@` or a link, and the notes whose output its steps use. A note that could not be exported is listed here as well |
+
+Each note in `index.jsonld` uses the same id (`graphium:note/<id>`) as in its own file, so the whole graph can be rebuilt from the ZIP alone. A line may point at a note that is not in the ZIP; such a note has no file name. The connections are also written inside each note's own file.
+
+This reads the notes as they are saved. If a note cannot be read or exported, the rest are still exported and the number that failed is shown when it finishes. AI chats are not included, and neither are the Knowledge pages derived from each note, which the note menu export adds. Media files are not included.
 
 ## Backing up
 

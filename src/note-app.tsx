@@ -663,6 +663,7 @@ import { MeetingRecorderSidebar } from "./features/meeting-recorder/MeetingRecor
 import { MeetingRecorderMount, type MeetingBlockInsertProps } from "./features/meeting-recorder/MeetingRecorderMount";
 import { buildMeetingTranscriptBlock, insertMeetingTranscriptBlock, READY_MEETING_BLOCK_PROPS } from "./blocks/meeting-transcript";
 import { exportNoteToMarkdown, exportNotesAsMarkdown } from "./features/markdown-export";
+import { exportNotesAsProvJsonLd } from "./features/prov-export/bulk-download";
 import { blocksToMarkdown } from "./features/markdown-export/blocks-to-markdown";
 import { selectNoteScopedWikiIds, type WikiEntityInfo } from "./features/prov-export";
 // 新しい書き出しはバレル（index.ts）を避けて個別ファイルから import する
@@ -18913,6 +18914,7 @@ export function NoteApp() {
               for (const id of ids) await fm.handleArchiveNote(id);
             }}
             onExportMarkdown={(ids) => exportNotesAsMarkdown(getActiveProvider(), ids)}
+            onExportProvJsonLd={(ids) => exportNotesAsProvJsonLd(getActiveProvider(), ids)}
             onOpenWikiPeek={(wikiNoteId) => openListPeek(wikiNoteId)}
             onSetNoteContexts={fm.updateNoteContexts}
             onShareSelected={
