@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.183.0](https://github.com/kumagallium/Graphium/compare/v0.182.0...v0.183.0) - 2026-12-02
+
+- [docs] Manual: badge for exporting PROV with materials (v0.182.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2015
+- [feat] Call MCP App tools from a note without AI by @kumagallium in https://github.com/kumagallium/Graphium/pull/2017
+
 ## [v0.182.0](https://github.com/kumagallium/Graphium/compare/v0.181.0...v0.182.0) - 2026-12-02
 
 - Bump terser from 5.51.2 to 5.51.4 in the npm-security group across 1 directory by @dependabot[bot] in https://github.com/kumagallium/Graphium/pull/1994
