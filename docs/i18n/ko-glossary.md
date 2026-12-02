@@ -165,6 +165,8 @@
 | Chart | チャート | 차트 | |
 | Calculation (calc) | 計算 | 계산 | |
 | Block | ブロック | 블록 | |
+| Seal as evidence / Sealed (`version.seal.*`) | 証拠として固定する / 固定済み | 증거로 봉인 / 봉인됨 | 내보내기는 '증거 내보내기' |
+| Timestamp (seal) | 時刻の証明 | 타임스탬프 | |
 
 ## 5. 출처·검증
 
@@ -224,6 +226,9 @@
 | Research before answering (`settings.agenticSearch.*`) | じっくり調べてから答える | 충분히 찾아본 뒤 답하기 | |
 | Check for me (출처 대조) | おまかせで照合する | 알아서 대조하기 | |
 | Wrote both sides (reconcile) | 両方の見方を書きました | 양쪽 견해를 함께 적음 | 한쪽이 맞다고 정하지 않는다는 뜻이 드러나게 합니다 |
+| Reactions / Spark / Makes sense (`reaction.*`) | リアクション / ワクワク / 納得 | 리액션 / 설렘 / 납득 | 힌트는 사용자의 감상이므로 '-어요'체(마음이 움직였어요) |
+| Dictate (`voiceInput.*`) | 声で入力 | 음성 입력 | 음성 노트(회의 녹음)와 구별합니다 |
+| Chat model (`settings.chatModel`) | チャットのモデル | 채팅 모델 | |
 
 ## 8. 판정·확실성
 
