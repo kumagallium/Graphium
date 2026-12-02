@@ -32,6 +32,20 @@ Other ways in:
 | **File → New Memo** | Native menu in the [desktop app](/desktop-app), same `⌘⇧M` shortcut |
 | **Save as memo** | While reading a PDF or web page in [materials](/materials-and-citations), select text to quote it into a memo |
 
+### Memo from any app {#memo-from-any-app}
+
+<Badge type="tip" text="Added in v0.178.0 (2026-12-02)" />
+
+In the [desktop app](/desktop-app) on macOS and Windows, you can write a memo without switching to Graphium. Turn on **Memo from any app** in [Settings → Display & Language](/settings), and press `⌃⇧M` (`Alt+Shift+M` on Windows) while using any app. A small window opens with only a text box. Write, and press `⌘Enter` (`Ctrl+Enter`) to save. The window closes and you are back in the app you were using.
+
+- The memo is not attached to a note or a material. It goes to your memo collection.
+- While you are using the main Graphium window, the same key opens the usual quick memo, attached to what you are looking at.
+- `Esc` closes the window without saving. What you wrote is still there the next time you open it, even after restarting the app. If saving fails, your text stays too.
+- To change the key, click it in Settings and press a new one. Combine at least two modifier keys with a letter, a digit, Space or `F1`–`F12`.
+- You can choose the same key as inside Graphium (`⌘⇧M` / `Ctrl+Shift+M`). Other apps then lose it — in Teams, for example, it mutes your microphone.
+
+It works only while Graphium is running, and is off until you turn it on.
+
 ## The phone view
 
 Open [the app](https://kumagallium.github.io/Graphium/app/) in your phone's browser — the QR code in the desktop's [Settings → Storage → Send from your phone or browser → Send from your phone](/settings) gets you there in one scan. On a phone, Graphium shows a home built for capture: your capture history under **Captures**, and a capture bar fixed at the bottom with six ways in — **Write**, **URL**, **Photo**, **Video**, **Voice**, and **Library**.

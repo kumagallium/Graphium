@@ -318,6 +318,7 @@ A short list of protections that did not come up in the sections above.
 |---|---|
 | No tracking or analytics | The app contains no usage tracking, no analytics and no crash reporting. The external services you connected can see where the request came from (such as the IP address) |
 | The screen can do little to the OS (desktop) | The screen has no permission to run arbitrary commands, and none to read or write arbitrary files directly |
+| The memo shortcut does not read your typing (desktop) | For [Memo from any app](/mobile#memo-from-any-app), the OS tells Graphium only that the chosen key was pressed. The window shows just a text box, and can do nothing but send the memo and close itself |
 | Nothing outside the storage folder is touched | A crafted note or file name cannot read or write outside the storage folder. Such names are refused |
 | Imported content is cleaned before it is shown | Articles imported from a URL and the contents of Word files have risky elements removed before they appear on screen |
 | Risky files are not opened (desktop) | When you open a file in another app, the common kinds of executables, scripts and shortcuts are not opened |
