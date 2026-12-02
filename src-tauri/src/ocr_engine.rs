@@ -108,15 +108,23 @@ const DECODE_MAX_DIM: u32 = 20_000;
 /// デコード中に確保してよいメモリの上限（バイト）
 const DECODE_MAX_ALLOC: u64 = 512 * 1024 * 1024;
 
-/// 画像のバイト列をデコードする。巨大な画像・展開爆弾でメモリを使い切らないよう上限を付ける
+/// 画像のバイト列をデコードする。巨大な画像・展開爆弾でメモリを使い切らないよう上限を付ける。
+/// EXIF の向き（スマホの写真は横長の画素＋「90° 回す」の印で保存される）を反映し、
+/// 画面に見えているのと同じ向きにしてから返す。反映しないと横倒しの文字を読ませることになる
 pub fn decode_image(bytes: &[u8]) -> Result<DynamicImage> {
+    use image::ImageDecoder;
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(DECODE_MAX_DIM);
     limits.max_image_height = Some(DECODE_MAX_DIM);
     limits.max_alloc = Some(DECODE_MAX_ALLOC);
     let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format()?;
     reader.limits(limits);
-    Ok(reader.decode()?)
+    let mut decoder = reader.into_decoder()?;
+    // 向きの印が壊れていても読み取り自体は続ける（向きは「そのまま」として扱う）
+    let orientation = decoder.orientation().unwrap_or(image::metadata::Orientation::NoTransforms);
+    let mut img = DynamicImage::from_decoder(decoder)?;
+    img.apply_orientation(orientation);
+    Ok(img)
 }
 
 impl Default for OcrOptions {
@@ -1276,6 +1284,39 @@ mod tests {
         assert_eq!(comps[1], vec![[5.0, 0.0]]);
         // 上限で打ち切る
         assert_eq!(component_boundaries(&m, w, h, 1).len(), 1);
+    }
+
+    /// 左半分が黒・右半分が白の横長 JPEG に、EXIF の向き（0x0112）を差し込む
+    fn jpeg_with_orientation(orientation: Option<u16>) -> Vec<u8> {
+        let img = image::RgbImage::from_fn(64, 32, |x, _| if x < 32 { image::Rgb([0; 3]) } else { image::Rgb([255; 3]) });
+        let mut jpg = Vec::new();
+        img.write_to(&mut std::io::Cursor::new(&mut jpg), image::ImageFormat::Jpeg).unwrap();
+        let Some(o) = orientation else { return jpg };
+        let mut payload = b"Exif\0\0MM\0\x2a\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01".to_vec();
+        payload.extend_from_slice(&o.to_be_bytes());
+        payload.extend_from_slice(&[0, 0, 0, 0, 0, 0]);
+        let mut out = jpg[..2].to_vec(); // SOI
+        out.extend_from_slice(&[0xFF, 0xE1]);
+        out.extend_from_slice(&((payload.len() + 2) as u16).to_be_bytes());
+        out.extend_from_slice(&payload);
+        out.extend_from_slice(&jpg[2..]);
+        out
+    }
+
+    #[test]
+    fn スマホ写真のexifの向きを反映してからデコードする() {
+        // 向きの印が無ければそのまま（横長）
+        let plain = decode_image(&jpeg_with_orientation(None)).unwrap();
+        assert_eq!((plain.width(), plain.height()), (64, 32));
+        // 6 = 時計回りに 90° 回して見る（iPhone を縦に構えた写真）。縦長になり、左半分（黒）が上へ来る
+        let rotated = decode_image(&jpeg_with_orientation(Some(6))).unwrap().to_luma8();
+        assert_eq!((rotated.width(), rotated.height()), (32, 64));
+        assert!(rotated.get_pixel(16, 8)[0] < 64, "上が黒");
+        assert!(rotated.get_pixel(16, 56)[0] > 192, "下が白");
+        // 3 = 180°。寸法はそのまま、左右が入れ替わる
+        let flipped = decode_image(&jpeg_with_orientation(Some(3))).unwrap().to_luma8();
+        assert_eq!((flipped.width(), flipped.height()), (64, 32));
+        assert!(flipped.get_pixel(8, 16)[0] > 192, "左が白");
     }
 
     #[test]
