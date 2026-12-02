@@ -1,0 +1,363 @@
+// 複数ノートの PROV-JSON-LD をまとめて書き出す（全件・選んだノート）。
+//
+// 1 ノートの中身は、保存済みのノートから組む buildNoteProvJsonLdText（MCP の export_prov と
+// 共有フォルダの読める写しと同じ関数）をそのまま使う。新しく PROV を組み立てない。
+// 計画ノートには、計画の PROV（buildPlanProvJsonLd。ノートの ⋯ →「計画の PROV を書き出す」と同じ）も足す。
+//
+// ZIP の形:
+//   index.jsonld            … 書き出したノートの一覧とノート間の線（下記）。外の道具が ZIP だけで全体を組めるように
+//   notes/<題>.jsonld       … 1 ノート 1 ファイル（ノートの ⋯ →「来歴データ（PROV-JSON-LD）」と同じ形）
+//   plans/<題>.plan.jsonld  … 計画ノートだけ。計画と工程ノート（入れ子も）をまとめた計画の PROV
+// ノートを notes/ に分けるのは、題が「index」のノートと索引のファイル名がぶつからないようにするため。
+//
+// ノート間の線は各ノートの .jsonld にも出ている（派生 = prov:wasDerivedFrom、本文の @ などの
+// つながり = dcterms:references、他ノートの出力の利用 = 工程が使った graphium:note/<id>/output/<id>）。
+// index.jsonld は、それをノート単位に畳んだ要約。どのノートもファイルを開かずに一覧でき、
+// 線の相手が ZIP に入っているか（graphium:file の有無）も分かる。
+//
+// 読むのは保存済みの内容（エディタで開いている未保存の編集は含まない）。Markdown の一括書き出しと同じ。
+// 1 件の失敗では止めず、失敗した件数を返し、index.jsonld にも残す。
+
+import type { GraphiumDocument } from "../../lib/document-types";
+import type { CaptureIndex } from "../mobile-capture/capture-store";
+import type { MediaIndexEntry } from "../asset-browser/media-index";
+import type { GraphiumIndex, NoteIndexEntry } from "../navigation/index-file";
+import { noteLinkKind } from "../../lib/note-link-kind";
+import { isPlanNote } from "../note-context/reserved-folders";
+import { collectOperationRows, findPlanNotesOf, PLAN_FLOW_MAX_DEPTH } from "../network-graph/plan-flow";
+import { generateProvDocument } from "../prov-generator/generator";
+import { pageToGeneratorInput } from "../prov-generator/page-input";
+import { assignZipNames } from "../markdown-export/filenames";
+import { buildNoteProvJsonLdText } from "./note-jsonld-text";
+import { collectNoteProvExtras } from "./note-extras";
+import { buildPlanProvJsonLd, type PlanProvExportInput } from "./plan-export";
+import { buildProvExportContext, noteIriOf } from "./note-export";
+import { toW3CLabel } from "./export-jsonld";
+
+/** 書き出しに使う、ノート以外の保存済みデータ（呼び出し側が読んで渡す） */
+export type BulkProvContext = {
+  /** ノートの索引（アーカイブ・ゴミ箱の行も含む保存済みのもの） */
+  noteIndex: GraphiumIndex | null;
+  captureIndex?: CaptureIndex | null;
+  mediaIndex?: MediaIndexEntry[] | null;
+  identity?: { name?: string; email?: string };
+};
+
+export type BulkProvEntries = {
+  /** ZIP のパス → 中身（JSON 文字列） */
+  files: Map<string, string>;
+  /** 書き出せたノートの数（計画の PROV は数えない） */
+  exported: number;
+  /** 書き出せなかったファイルの数（ノートと計画の PROV の両方） */
+  failed: number;
+  /** 計画の PROV を書き出せた数 */
+  plans: number;
+};
+
+/** index.jsonld のパス */
+export const PROV_ZIP_INDEX = "index.jsonld";
+
+/** 一覧が固まらないよう、この件数ごとに描画へ手番を返す */
+const YIELD_EVERY = 10;
+
+const yieldToUi = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+const ref = (id: string) => ({ "@id": id });
+
+/** 題が空のときはノート ID を題にする（ノートメニューの書き出し・MCP と同じ規則） */
+function displayTitle(doc: GraphiumDocument, noteId: string): string {
+  return doc.title && doc.title.trim() ? doc.title : noteId;
+}
+
+/** 読んだノートを覚えておく読み手（計画の工程ノートを何度も読まない） */
+function cachedLoader(load: (noteId: string) => Promise<GraphiumDocument>) {
+  const docs = new Map<string, GraphiumDocument | null>();
+  return async (noteId: string): Promise<GraphiumDocument | null> => {
+    if (docs.has(noteId)) return docs.get(noteId) ?? null;
+    let doc: GraphiumDocument | null = null;
+    try {
+      doc = await load(noteId);
+    } catch {
+      doc = null;
+    }
+    docs.set(noteId, doc);
+    return doc;
+  };
+}
+
+/**
+ * 計画ノートから工程ノート（入れ子も）を読む（幅優先）。
+ * 「計画の PROV を書き出す」（note-app の handleExportPlanProv）・MCP の export_prov と同じ辿り方:
+ * 索引で計画ノートと分かる行ノートだけ再帰し、深さは plan-flow と同じ上限。循環は processed で止める。
+ */
+async function loadPlanDocs(
+  planId: string,
+  rootDoc: GraphiumDocument,
+  index: GraphiumIndex,
+  load: (noteId: string) => Promise<GraphiumDocument | null>,
+): Promise<Map<string, GraphiumDocument>> {
+  const planIds = new Set(index.notes.filter((n) => isPlanNote(n)).map((n) => n.noteId));
+  const docs = new Map<string, GraphiumDocument>([[planId, rootDoc]]);
+  const processed = new Set<string>([planId]);
+  let queue: { doc: GraphiumDocument; depth: number }[] = [{ doc: rootDoc, depth: 0 }];
+  while (queue.length > 0) {
+    const next: typeof queue = [];
+    for (const { doc, depth } of queue) {
+      for (const row of collectOperationRows(doc, index)) {
+        if (row.state || !row.noteId) continue;
+        let child = docs.get(row.noteId);
+        if (!child) {
+          child = (await load(row.noteId)) ?? undefined;
+          if (!child) continue;
+          docs.set(row.noteId, child);
+        }
+        if (planIds.has(row.noteId) && !processed.has(row.noteId) && depth < PLAN_FLOW_MAX_DEPTH) {
+          processed.add(row.noteId);
+          next.push({ doc: child, depth: depth + 1 });
+        }
+      }
+    }
+    queue = next;
+  }
+  return docs;
+}
+
+/** 計画の PROV を JSON 文字列で組む */
+async function buildPlanText(
+  planId: string,
+  doc: GraphiumDocument,
+  index: GraphiumIndex,
+  ctx: BulkProvContext,
+  load: (noteId: string) => Promise<GraphiumDocument | null>,
+): Promise<string> {
+  const docs = await loadPlanDocs(planId, doc, index, load);
+  const notes: PlanProvExportInput["notes"] = new Map();
+  for (const [id, d] of docs) {
+    const page = d.pages?.[0];
+    if (!page) continue;
+    const provDoc = generateProvDocument({
+      ...pageToGeneratorInput(page),
+      documentProvenance: d.documentProvenance,
+    });
+    const extras = collectNoteProvExtras({
+      doc: d,
+      noteId: id,
+      captureIndex: ctx.captureIndex ?? null,
+      mediaIndex: ctx.mediaIndex ?? null,
+      identity: ctx.identity,
+      noteIndex: index,
+      planContext: { index, planDocs: docs },
+    });
+    notes.set(id, { provDoc, title: displayTitle(d, id), page, extras });
+  }
+  const jsonLd = buildPlanProvJsonLd({ planNoteId: planId, index, docs, notes });
+  return JSON.stringify(jsonLd, null, 2);
+}
+
+/** ノート 1 件の、ほかのノートへの線（index.jsonld 用） */
+type NoteEdges = {
+  derivedFrom: string[];
+  references: string[];
+  influencedBy: string[];
+};
+
+/**
+ * ノートの保存済みの内容から、ほかのノートへの線を集める。全体グラフ（graph-builder の buildNoteGraph）と同じ読み方:
+ * - derivedFromNoteId → 派生（prov:wasDerivedFrom）
+ * - noteLinks → 相手の派生元がこのノートなら派生の子（子の側に出るので省く）、それ以外は向きの無いつながり（dcterms:references）
+ * - knowledgeLinks → 参照（dcterms:references）
+ * - provLinks の informed_by で他ノートを指すもの（他ノートの出力を使った）→ prov:wasInfluencedBy
+ */
+function collectNoteEdges(
+  noteId: string,
+  doc: GraphiumDocument,
+  parentOf: (targetId: string) => string | undefined,
+): NoteEdges {
+  const derivedFrom = new Set<string>();
+  const references = new Set<string>();
+  const influencedBy = new Set<string>();
+  if (doc.derivedFromNoteId && doc.derivedFromNoteId !== noteId) derivedFrom.add(doc.derivedFromNoteId);
+  for (const link of doc.noteLinks ?? []) {
+    const target = link.targetNoteId;
+    if (!target || target === noteId) continue;
+    if (noteLinkKind(noteId, parentOf(target)) === "derivation") continue;
+    references.add(target);
+  }
+  for (const page of doc.pages ?? []) {
+    for (const link of page.knowledgeLinks ?? []) {
+      const target = link.targetNoteId;
+      if (!target || target === noteId) continue;
+      // 派生の子を指す線は子の側の wasDerivedFrom に任せる（buildNoteGraph も派生を優先して 1 本に畳む）
+      if (noteLinkKind(noteId, parentOf(target)) === "derivation") continue;
+      references.add(target);
+    }
+    for (const link of page.provLinks ?? []) {
+      // 各ノートの .jsonld と同じく、相手の出力（targetEntityId）まで分かる線だけ
+      if (link.type === "informed_by" && link.targetNoteId && link.targetEntityId && link.targetNoteId !== noteId) {
+        influencedBy.add(link.targetNoteId);
+      }
+    }
+  }
+  // 派生でもある相手は、参照に重ねて書かない
+  for (const id of derivedFrom) references.delete(id);
+  // ノートでない相手（data: / pdf: / url: などの接頭辞つきの素材・出典）は外す。
+  // ノートの ID は接頭辞を持たない。素材や出典は各ノートの .jsonld に素材 Entity として出る
+  for (const set of [derivedFrom, references, influencedBy]) {
+    for (const id of [...set]) if (id.includes(":")) set.delete(id);
+  }
+  return { derivedFrom: [...derivedFrom], references: [...references], influencedBy: [...influencedBy] };
+}
+
+type IndexItem = {
+  noteId: string;
+  title: string;
+  file: string;
+  planFile?: string;
+  entry?: NoteIndexEntry;
+  edges: NoteEdges;
+};
+
+/** index.jsonld の中身を組む */
+function buildIndexJsonLd(
+  items: IndexItem[],
+  failures: { noteId: string; title?: string; file: "note" | "plan" }[],
+  exportedAt: string,
+) {
+  const graph: Record<string, unknown>[] = [];
+  for (const item of items) {
+    const node: Record<string, unknown> = {
+      "@id": noteIriOf(item.noteId),
+      "@type": "Entity",
+      label: toW3CLabel(item.title),
+      "graphium:noteId": item.noteId,
+      "graphium:file": item.file,
+    };
+    if (item.planFile) node["graphium:planFile"] = item.planFile;
+    const e = item.entry;
+    if (e?.kind) node["graphium:noteKind"] = e.kind;
+    if (e?.createdAt) node["dcterms:created"] = e.createdAt;
+    if (e?.modifiedAt) node["dcterms:modified"] = e.modifiedAt;
+    if (e?.archivedAt) node["graphium:archivedAt"] = e.archivedAt;
+    if (e?.deletedAt) node["graphium:trashedAt"] = e.deletedAt;
+    if (item.edges.derivedFrom.length > 0) node["prov:wasDerivedFrom"] = item.edges.derivedFrom.map((id) => ref(noteIriOf(id)));
+    if (item.edges.references.length > 0) node["dcterms:references"] = item.edges.references.map((id) => ref(noteIriOf(id)));
+    if (item.edges.influencedBy.length > 0) node["prov:wasInfluencedBy"] = item.edges.influencedBy.map((id) => ref(noteIriOf(id)));
+    graph.push(node);
+  }
+  const exportNode: Record<string, unknown> = {
+    "@id": `graphium:export/${exportedAt}`,
+    "@type": ["Entity", "prov:Collection"],
+    label: toW3CLabel("Graphium PROV-JSON-LD export"),
+    "prov:generatedAtTime": exportedAt,
+    "prov:hadMember": items.map((i) => ref(noteIriOf(i.noteId))),
+  };
+  if (failures.length > 0) {
+    exportNode["graphium:failed"] = failures.map((f) => ({
+      "graphium:noteId": f.noteId,
+      ...(f.title ? { label: toW3CLabel(f.title) } : {}),
+      "graphium:failedFile": f.file,
+    }));
+  }
+  return { "@context": buildProvExportContext(), "@graph": [exportNode, ...graph] };
+}
+
+/**
+ * 選んだノート（または全ノート）の PROV-JSON-LD を、ZIP に入れるファイルの集まりにする。
+ * 読み込みは load（保存済みのノートを返す）。1 件の失敗は数えて続ける。
+ */
+export async function buildProvZipFiles(
+  noteIds: string[],
+  load: (noteId: string) => Promise<GraphiumDocument>,
+  ctx: BulkProvContext,
+  now: Date = new Date(),
+): Promise<BulkProvEntries> {
+  const loadCached = cachedLoader(load);
+  const index = ctx.noteIndex;
+  const entryById = new Map((index?.notes ?? []).map((n) => [n.noteId, n]));
+  const failures: { noteId: string; title?: string; file: "note" | "plan" }[] = [];
+  const built: { noteId: string; title: string; text: string; planText?: string; doc: GraphiumDocument }[] = [];
+
+  let count = 0;
+  for (const noteId of [...new Set(noteIds)]) {
+    if (++count % YIELD_EVERY === 0) await yieldToUi();
+    const doc = await loadCached(noteId);
+    if (!doc) {
+      console.warn(`[prov-export] failed to load ${noteId}`);
+      failures.push({ noteId, title: entryById.get(noteId)?.title, file: "note" });
+      continue;
+    }
+    const title = displayTitle(doc, noteId);
+    let text: string | null = null;
+    try {
+      // このノートを工程に持つ計画ノートを読み、線の名前（実績）を引けるようにする（MCP と同じ）
+      const planDocs = new Map<string, GraphiumDocument>();
+      if (index) {
+        for (const p of findPlanNotesOf(index, noteId)) {
+          const pd = await loadCached(p.noteId);
+          if (pd) planDocs.set(p.noteId, pd);
+        }
+      }
+      text = buildNoteProvJsonLdText(doc, noteId, {
+        noteIndex: index,
+        captureIndex: ctx.captureIndex ?? null,
+        mediaIndex: ctx.mediaIndex ?? null,
+        identity: ctx.identity,
+        planContext: { index, planDocs },
+        // チャットは含めない（ノートメニューの書き出し・MCP と同じ既定）
+        options: { includeChats: false },
+      });
+    } catch (e) {
+      console.warn(`[prov-export] failed to build ${noteId}:`, e);
+    }
+    if (!text) {
+      failures.push({ noteId, title, file: "note" });
+      continue;
+    }
+    let planText: string | undefined;
+    const entry = entryById.get(noteId);
+    if (index && isPlanNote(entry?.kind ? entry : doc)) {
+      try {
+        planText = await buildPlanText(noteId, doc, index, ctx, loadCached);
+      } catch (e) {
+        console.warn(`[prov-export] failed to build the plan PROV of ${noteId}:`, e);
+        failures.push({ noteId, title, file: "plan" });
+      }
+    }
+    built.push({ noteId, title, text, planText, doc });
+  }
+
+  const noteNames = assignZipNames(built.map((b) => ({ id: b.noteId, title: b.title })), ".jsonld");
+  // 計画の PROV はノートのファイル名に合わせる（同じ題の重複を別々に分けると、対がずれて見える）
+  const planNameOf = (noteId: string) => noteNames.get(noteId)!.replace(/\.jsonld$/, ".plan.jsonld");
+  const files = new Map<string, string>();
+  let plans = 0;
+  const builtById = new Map(built.map((b) => [b.noteId, b]));
+  // noteLinks の線が派生か見分ける相手の派生元。読んだノートを優先し、無ければ索引で引く
+  const parentOf = (id: string) => builtById.get(id)?.doc.derivedFromNoteId ?? entryById.get(id)?.derivedFromNoteId;
+  const items: IndexItem[] = [];
+  for (const b of built) {
+    const file = `notes/${noteNames.get(b.noteId)!}`;
+    files.set(file, b.text);
+    let planFile: string | undefined;
+    if (b.planText) {
+      planFile = `plans/${planNameOf(b.noteId)}`;
+      files.set(planFile, b.planText);
+      plans++;
+    }
+    items.push({
+      noteId: b.noteId,
+      title: b.title,
+      file,
+      planFile,
+      entry: entryById.get(b.noteId),
+      edges: collectNoteEdges(b.noteId, b.doc, parentOf),
+    });
+  }
+  files.set(PROV_ZIP_INDEX, JSON.stringify(buildIndexJsonLd(items, failures, now.toISOString()), null, 2));
+  return {
+    files,
+    exported: built.length,
+    failed: failures.length,
+    plans,
+  };
+}

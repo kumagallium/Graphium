@@ -808,8 +808,10 @@ includes the note id, resolved via the always-loaded note index in
 not pulled into a single note's export — otherwise the same Insight
 would appear in every source note's bundle. The one multi-note form is the
 **plan export**: a plan note together with the operation notes its table
-links to (nested plans too), written into one file. A whole-workspace
-provenance export, if needed, is a separate workspace-level action.
+links to (nested plans too), written into one file. Exporting many notes
+at once is a separate action that puts each note's own file side by side
+in a ZIP (see [the bulk export](#the-bulk-export) below); it does not merge
+the notes into one graph, and it does not add the Wiki entities.
 
 Each in-scope Wiki entity is added as an `Entity` node with a
 `prov:wasAttributedTo` edge to the generating AI agent, plus a
@@ -1193,6 +1195,49 @@ of its own for these. Use the data:
    only** (declared, not run).
 5. A plan with no Variable at all is not judged: nothing was declared, so
    nothing can be called unplanned.
+
+##### The bulk export
+
+The note list's selection bar (**Export (PROV-JSON-LD)**) and Settings →
+Storage (**Export all notes (PROV-JSON-LD)**) export many notes at once
+(`features/prov-export/bulk-export.ts` builds the files,
+`bulk-download.ts` reads the saved data and downloads them). It composes the
+existing builders and adds no new PROV mapping:
+
+| ZIP entry | Built by |
+|---|---|
+| `notes/<title>.jsonld` | `buildNoteProvJsonLdText` — the saved-document form of the per-note export (also used by MCP `export_prov` and the shared folder's readable copies). AI chats are off and no Wiki entities are passed |
+| `plans/<title>.plan.jsonld` | `buildPlanProvJsonLd`, for every exported note that is a plan note (index `kind`, falling back to the document) |
+| `index.jsonld` | An index of the export, below |
+
+`index.jsonld` uses the same `@context` as the note files. Its `@graph`
+starts with a `prov:Collection` for the export (`graphium:export/<time>`,
+`prov:hadMember` every exported note, and `graphium:failed` for notes or
+plans that could not be built). Then one `Entity` per exported note, with
+the same `@id` as in its own file (`graphium:note/<id>`), its title,
+`graphium:file` (and `graphium:planFile`), `graphium:noteKind`,
+`dcterms:created` / `dcterms:modified`, `graphium:archivedAt` /
+`graphium:trashedAt` from the index, and the lines to other notes, read the
+same way as the workspace graph (`buildNoteGraph`):
+
+| Source in the note | In `index.jsonld` |
+|---|---|
+| `derivedFromNoteId` | `prov:wasDerivedFrom` |
+| `noteLinks` whose target was not derived from this note (`noteLinkKind`), and `knowledgeLinks` | `dcterms:references` |
+| `provLinks` of type `informed_by` that point at another note | `prov:wasInfluencedBy` |
+
+A `noteLinks` line to a note derived from this one is left out: the child
+carries it as `prov:wasDerivedFrom`. A target outside the export is still
+written; it has no `graphium:file`. The same lines are present inside each
+note's file (`prov:wasDerivedFrom`, `dcterms:references`, and the
+`graphium:note/<id>/output/<id>` stubs that steps use), so the index is a
+per-note summary, not a second source of truth.
+
+The bulk export reads saved documents and the saved index, captures and
+media index, like the Markdown bulk export, so an unsaved edit in an open
+note is not included. The full export covers `provider.listFiles()`, which
+includes archived and trashed notes. A note that fails to load or build is
+counted and the rest continue; the loop yields to the UI every ten notes.
 
 ##### Diagrams
 
