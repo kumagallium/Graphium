@@ -52,7 +52,7 @@ export function recordingStartFromName(name: string): Date | null {
   return date;
 }
 
-function findBlockById(blocks: any[], blockId: string): any | null {
+export function findBlockById(blocks: any[], blockId: string): any | null {
   for (const b of blocks ?? []) {
     if (!b || typeof b !== "object") continue;
     if (b.id === blockId) return b;
@@ -68,6 +68,42 @@ let seq = 0;
 function newBlockId(): string {
   const uuid = globalThis.crypto?.randomUUID?.();
   return uuid ?? `voice-routing-${Date.now().toString(36)}-${seq++}`;
+}
+
+/**
+ * ステップ 1 つの本文の末尾へ plain な paragraph を 1 つ足し、そのブロックの id を返す。
+ * - afterId があればその後ろに続ける（同じステップに続けて足すとき）
+ * - 子が空の段落 1 つだけならそれを置き換え（replacedEmpty: true）、子があれば最後の子の後ろ、無ければ children を作る
+ * - step が見つからない・step 型でないときは null
+ */
+export function appendParagraphToStep(
+  editor: any,
+  stepBlockId: string,
+  text: string,
+  afterId?: string,
+): { id: string; replacedEmpty: boolean } | null {
+  const step = findBlockById(editor.document ?? [], stepBlockId);
+  if (!step || step.type !== "step") return null;
+  const content = [{ type: "text", text, styles: {} }];
+  if (afterId) {
+    const id = newBlockId();
+    editor.insertBlocks([{ id, type: "paragraph", content }], afterId, "after");
+    return { id, replacedEmpty: false };
+  }
+  const children: any[] = step.children ?? [];
+  const last = children[children.length - 1];
+  const lastIsEmptyPara =
+    children.length === 1 &&
+    last?.type === "paragraph" &&
+    !(last.content ?? []).some((c: any) => typeof c?.text === "string" && c.text.trim() !== "");
+  if (lastIsEmptyPara) {
+    editor.updateBlock(last.id, { content });
+    return { id: last.id, replacedEmpty: true };
+  }
+  const id = newBlockId();
+  if (last) editor.insertBlocks([{ id, type: "paragraph", content }], last.id, "after");
+  else editor.updateBlock(stepBlockId, { children: [{ id, type: "paragraph", content }] });
+  return { id, replacedEmpty: false };
 }
 
 /**
@@ -89,38 +125,13 @@ export function insertRecordsIntoSteps(
 
   const run = () => {
     for (const item of items) {
-      const step = findBlockById(editor.document ?? [], item.stepBlockId);
-      if (!step || step.type !== "step") {
-        missing += 1;
-        continue;
-      }
-      const content = [{ type: "text", text: item.text, styles: {} }];
-      const prev = lastAdded.get(item.stepBlockId);
       try {
-        if (prev) {
-          const id = newBlockId();
-          editor.insertBlocks([{ id, type: "paragraph", content }], prev, "after");
-          lastAdded.set(item.stepBlockId, id);
-        } else {
-          const children: any[] = step.children ?? [];
-          const last = children[children.length - 1];
-          const lastIsEmptyPara =
-            children.length === 1 &&
-            last?.type === "paragraph" &&
-            !(last.content ?? []).some((c: any) => typeof c?.text === "string" && c.text.trim() !== "");
-          if (lastIsEmptyPara) {
-            editor.updateBlock(last.id, { content });
-            lastAdded.set(item.stepBlockId, last.id);
-          } else if (last) {
-            const id = newBlockId();
-            editor.insertBlocks([{ id, type: "paragraph", content }], last.id, "after");
-            lastAdded.set(item.stepBlockId, id);
-          } else {
-            const id = newBlockId();
-            editor.updateBlock(item.stepBlockId, { children: [{ id, type: "paragraph", content }] });
-            lastAdded.set(item.stepBlockId, id);
-          }
+        const r = appendParagraphToStep(editor, item.stepBlockId, item.text, lastAdded.get(item.stepBlockId));
+        if (!r) {
+          missing += 1;
+          continue;
         }
+        lastAdded.set(item.stepBlockId, r.id);
         inserted += 1;
       } catch {
         // 編集中に対象が消えた場合は足せなかったものとして数える
