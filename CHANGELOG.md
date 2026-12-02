@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.181.0](https://github.com/kumagallium/Graphium/compare/v0.180.0...v0.181.0) - 2026-12-02
+
+- [docs] Manual: badge and roadmap row for bulk PROV-JSON-LD export (v0.180.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2007
+- [feat] Draw outside MCP servers' panels (MCP Apps) in chat by @kumagallium in https://github.com/kumagallium/Graphium/pull/2009
+- [fix] Fit MCP App panels to the visible chat height by @kumagallium in https://github.com/kumagallium/Graphium/pull/2010
+
 ## [v0.180.0](https://github.com/kumagallium/Graphium/compare/v0.179.1...v0.180.0) - 2026-12-02
 
 - fix(ocr): read phone photos upright (apply the EXIF orientation) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2003
