@@ -1,5 +1,5 @@
 // Graphium Web クリップ — service worker
-import { parsePairingCode, buildClipPayload, isClippableUrl, enqueue, extractDoi } from "./lib.js";
+import { parsePairingCode, buildClipPayload, isClippableUrl, enqueue, extractDoi, resolveClipSource } from "./lib.js";
 
 const MENU_SELECTION = "graphium-clip-selection";
 const MENU_PAGE = "graphium-clip-page";
@@ -63,11 +63,20 @@ function readPage() {
       metas.push(v);
     });
   }
+  // Kindle の「メモとハイライト」だけ、開いている本の番号と書名を読む（どの本の文かを残すため）
+  let book = null;
+  if (/^read\.amazon\./i.test(location.hostname) && /^\/notebook\/?$/.test(location.pathname)) {
+    book = {
+      asin: document.querySelector("#kp-notebook-annotations-asin")?.value ?? "",
+      title: document.querySelector("h3.kp-notebook-metadata")?.textContent ?? "",
+    };
+  }
   return {
     selection: window.getSelection()?.toString() ?? "",
     title: document.title,
     url: location.href,
     metas,
+    book,
   };
 }
 
@@ -76,11 +85,12 @@ async function gather(tab, info) {
     const [res] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: readPage });
     const r = res?.result;
     if (r) {
+      const source = resolveClipSource({ url: r.url, title: r.title, book: r.book });
       return {
         // PDF ビューアでは注入できても、選択はビューアの中にあって空になる → メニューが渡す選択文字を使う
         selection: r.selection || info?.selectionText || "",
-        title: r.title,
-        url: r.url,
+        title: source.title,
+        url: source.url,
         doi: extractDoi(r.metas),
       };
     }

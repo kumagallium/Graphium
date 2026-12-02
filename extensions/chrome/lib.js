@@ -52,3 +52,25 @@ export function extractDoi(metaValues) {
   }
   return null;
 }
+
+/**
+ * Kindle の「メモとハイライト」（read.amazon.<tld>/notebook）は、どの本を開いても URL と題が変わらない。
+ * 開いている本の番号（ASIN）と書名が読めたら、出典をその本の商品ページ（www.amazon.<tld>/dp/<ASIN>）に
+ * 置き換え、題を書名にする。Graphium は URL ごとにノートをまとめるので、本ごとのノートに分かれる。
+ * 当てはまらなければ受け取った url・title をそのまま返す。
+ */
+export function resolveClipSource({ url, title, book }) {
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return { url, title };
+  }
+  // Kindle の各国のストアだけ（read.amazon.co.jp.example.com のような名前を取り違えない）
+  const m = /^read\.(amazon\.(?:com|co\.jp|co\.uk|de|fr|it|es|nl|se|pl|ca|in|cn|sg|ae|sa|eg|com\.au|com\.br|com\.mx|com\.tr|com\.be))$/i.exec(u.hostname);
+  if (u.protocol !== "https:" || !m || !/^\/notebook\/?$/.test(u.pathname)) return { url, title };
+  const asin = typeof book?.asin === "string" ? book.asin.trim().toUpperCase() : "";
+  if (!/^[A-Z0-9]{10}$/.test(asin)) return { url, title };
+  const bookTitle = typeof book?.title === "string" ? book.title.replace(/\s+/g, " ").trim() : "";
+  return { url: `https://www.${m[1].toLowerCase()}/dp/${asin}`, title: bookTitle || title };
+}

@@ -43,6 +43,8 @@ The toolbar icon shows a short badge: **✓** when the clip reached Graphium, **
 
 **Which pages count as "the same page".** Clips from the same address go to the same note even when the address differs only in a `#section` part or in tracking parameters such as `utm_source`. On paper pages that declare a DOI, clips from different addresses of the same paper (the publisher's page and a mirror, for example) go to the same note too.
 
+**Kindle highlights.** Clip them from Amazon's **Notes and highlights** page (`read.amazon.com/notebook`, `read.amazon.co.jp/notebook` and the other Kindle stores), not from the book itself: in the reading view the text cannot be clipped. From version 0.1.3 of the extension, clips from that page go to one note per book, titled with the book's name, with the book's Amazon page as the source. The extension reads the book's ID and title only at the moment you clip. It does not read the other highlights on the page.
+
 **If the note is open.** When the page's note is open in Graphium while you clip, the quote is added to it right away, and the note is saved as usual.
 
 **If Graphium is closed.** The extension keeps up to 200 clips and sends them the next time you clip, when Chrome starts, or when you press **Send now** on the extension's settings page.

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 // @ts-expect-error 素の JS（型宣言なし）
-import { parsePairingCode, buildClipPayload, isClippableUrl, enqueue, extractDoi } from "./lib.js";
+import { parsePairingCode, buildClipPayload, isClippableUrl, enqueue, extractDoi, resolveClipSource } from "./lib.js";
 
 const TOKEN = "a".repeat(43);
 
@@ -80,5 +80,34 @@ describe("extractDoi", () => {
     expect(extractDoi([])).toBeNull();
     expect(extractDoi(["ISBN 123", "pmid:1234"])).toBeNull();
     expect(extractDoi(["abc", "doi:10.1000/xyz"])).toBe("10.1000/xyz");
+  });
+});
+
+describe("resolveClipSource", () => {
+  const notebook = "https://read.amazon.co.jp/notebook";
+
+  it("Kindle のメモとハイライトは、本の商品ページと書名に置き換える", () => {
+    expect(resolveClipSource({ url: notebook, title: "", book: { asin: "b09hz38sfz", title: "  本の\n 題 " } }))
+      .toEqual({ url: "https://www.amazon.co.jp/dp/B09HZ38SFZ", title: "本の 題" });
+    expect(resolveClipSource({ url: "https://read.amazon.com/notebook?ref_=x", title: "t", book: { asin: "B01N5AX61W", title: "Book" } }))
+      .toEqual({ url: "https://www.amazon.com/dp/B01N5AX61W", title: "Book" });
+  });
+
+  it("書名が無ければ元の題を使う", () => {
+    expect(resolveClipSource({ url: notebook, title: "Kindle", book: { asin: "B09HZ38SFZ", title: "" } }))
+      .toEqual({ url: "https://www.amazon.co.jp/dp/B09HZ38SFZ", title: "Kindle" });
+  });
+
+  it("本の番号が読めない・ほかのページ・ほかのサイトはそのまま", () => {
+    const keep = (url, book) => expect(resolveClipSource({ url, title: "t", book })).toEqual({ url, title: "t" });
+    keep(notebook, null);
+    keep(notebook, { asin: "", title: "x" });
+    keep(notebook, { asin: "B09HZ38SF", title: "x" });
+    keep(notebook, { asin: "B09HZ38SFZ/../x", title: "x" });
+    keep("https://read.amazon.co.jp/?asin=B09HZ38SFZ", { asin: "B09HZ38SFZ", title: "x" });
+    keep("https://read.amazon.co.jp.evil.example/notebook", { asin: "B09HZ38SFZ", title: "x" });
+    keep("http://read.amazon.co.jp/notebook", { asin: "B09HZ38SFZ", title: "x" });
+    keep("https://example.com/notebook", { asin: "B09HZ38SFZ", title: "x" });
+    keep("not a url", { asin: "B09HZ38SFZ", title: "x" });
   });
 });
