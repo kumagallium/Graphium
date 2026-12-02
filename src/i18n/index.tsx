@@ -132,6 +132,11 @@ export function syncLocale(locale: Locale) {
   for (const listener of [...localeListeners]) listener();
 }
 
+/** 保存されている言語に揃え直す（別の窓で言語が変えられたときに、窓の側から呼ぶ） */
+export function refreshLocale() {
+  syncLocale(detectLocale());
+}
+
 /** Context 外用: 現在のロケール取得 */
 export function getLocale(): Locale {
   return currentLocale;

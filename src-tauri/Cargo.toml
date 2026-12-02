@@ -69,6 +69,8 @@ libc = "0.2"
 # （set_background_work_active）。wry が既に使っている版に揃え、依存を増やさない。
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = { version = "0.6", features = ["exception"] }
+# どのアプリからでもメモ（quick_memo.rs）: 片付けたあと、元のアプリを前面に戻す。tao が既に使っている版
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "libc", "NSWorkspace", "NSRunningApplication"] }
 objc2-foundation = { version = "0.3", features = ["NSArray", "NSData", "NSDictionary", "NSError", "NSNotification", "NSProcessInfo", "NSString"] }
 objc2-vision = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "VNRecognizeTextRequest", "VNObservation", "VNRequest", "VNRequestHandler", "VNTypes"] }
 
@@ -84,6 +86,8 @@ windows-sys = { version = "0.61", features = [
   "Win32_Security",
   # 録音中の空き容量の確認（resilient_wav.rs の GetDiskFreeSpaceExW）
   "Win32_Storage_FileSystem",
+  # どのアプリからでもメモ（quick_memo.rs）: 片付けたあと、元の窓を前面に戻す
+  "Win32_UI_WindowsAndMessaging",
 ] }
 
 # 会議録音: macOS/Windows のみ。再生音は pinray（macOS=ScreenCaptureKit, Windows=WGC 経由の音声）、
@@ -91,6 +95,8 @@ windows-sys = { version = "0.61", features = [
 [target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
 cpal = "0.18"
 pinray = "=0.2.7"
+# どのアプリからでもメモ（quick_memo.rs）。Rust だけが使い、capabilities には足さない
+tauri-plugin-global-shortcut = "2"
 
 [dev-dependencies]
 tempfile = "3"

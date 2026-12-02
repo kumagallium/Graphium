@@ -23,6 +23,7 @@ mod ocr_engine;
 mod ocr_models;
 #[cfg(target_os = "macos")]
 mod ocr_vision;
+mod quick_memo;
 mod ui_zoom;
 mod voice_input;
 
@@ -6339,13 +6340,8 @@ async fn place_reveal(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_shell::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_process::init())
-        .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![
+    let commands: Box<dyn Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync> =
+        Box::new(tauri::generate_handler![
             meeting_audio::meeting_rec_permission,
             meeting_audio::meeting_rec_open_screen_settings,
             meeting_audio::meeting_rec_start,
@@ -6464,13 +6460,38 @@ pub fn run() {
             ui_zoom::get_ui_zoom,
             ui_zoom::set_ui_zoom,
             ui_zoom::step_ui_zoom,
-        ])
+            quick_memo::quick_memo_get_settings,
+            quick_memo::quick_memo_set_settings,
+            quick_memo::quick_memo_submit,
+            quick_memo::quick_memo_result,
+            quick_memo::quick_memo_hide,
+        ]);
+
+    tauri::Builder::default()
+        .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .invoke_handler(move |invoke| {
+            // メモの窓（quick-memo）は、送信と片付けのほかは何も呼べない。capabilities の ACL は
+            // アプリ自前のコマンドには効かないため、ここで入口ごと絞る
+            let message = &invoke.message;
+            if !quick_memo::is_command_allowed(message.webview_ref().label(), message.command()) {
+                invoke
+                    .resolver
+                    .reject("このウィンドウからは実行できません");
+                return true;
+            }
+            commands(invoke)
+        })
         .manage(meeting_audio::MeetingRecState::default())
         .manage(meeting_transcribe::TranscribeState::default())
         .manage(voice_input::VoiceInputState::default())
         .manage(embedding_models::EmbeddingState::default())
         .manage(ocr_models::OcrState::default())
         .manage(ui_zoom::ZoomState::default())
+        .manage(quick_memo::QuickMemoState::default())
         .manage(NativeSidecarState::default())
         .manage(ScanAllowlistState::default())
         .manage(ScanCancelState::default())
@@ -6495,7 +6516,7 @@ pub fn run() {
                         .with_state_flags(StateFlags::all().difference(StateFlags::VISIBLE))
                         // スプラッシュは毎回中央に出す。位置を覚えると、main を
                         // 動かしたあとの起動でスプラッシュだけ前回の場所に出る。
-                        .with_denylist(&[SPLASH_LABEL])
+                        .with_denylist(&[SPLASH_LABEL, quick_memo::QUICK_MEMO_LABEL])
                         .build(),
                 )?;
             }
@@ -6546,6 +6567,9 @@ pub fn run() {
             // 初回の描画から正しい幅になり、`innerWidth < 768` の判定などが
             // 100% の幅で誤判定しない。
             ui_zoom::restore_at_startup(app.handle());
+
+            // どのアプリからでもメモ（設定でオンにしたときだけ、OS 全体のショートカットを登録する）
+            quick_memo::restore_at_startup(app.handle());
 
             // メニューバー構築
             // ⌘⇧M (Quick Memo) はネイティブメニューのアクセラレータとして登録する。

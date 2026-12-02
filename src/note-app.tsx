@@ -12,6 +12,7 @@ import { openExternalUrl } from "./lib/external-link";
 import { manualHomeUrl } from "./features/app-help/manual-url";
 import { notifyViewerCapturesChanged, onOpenInMainRequest } from "./lib/viewer-window";
 import { installViewerMainBridge } from "./features/viewer-window/main-bridge";
+import { installQuickMemoBridge } from "./features/quick-memo-window/main-bridge";
 import type { ViewerMemoCreateRequest } from "./lib/viewer-window";
 import { relaunchApp } from "./lib/relaunch";
 import { onMenuAction } from "./lib/menu-events";
@@ -590,7 +591,7 @@ import { collectFolderScopeIds, normalizeFolderScope } from "./features/note-con
 import type { StandaloneChat, StandaloneChatSummary } from "./features/standalone-chat/types";
 import type { WikiKind } from "./lib/document-types";
 import { lowestEpistemicStatus } from "./lib/document-types";
-import { MobileCaptureView, MemoGalleryView, MemoPickerModal, setMemoPickerCallback, CaptureDialog, getTrashedCaptures, getArchivedCaptures, resolveMemoBlockLabel, MEMO_TARGET_NONE, memoTargetToSources, resolveNoteViewContext, resolveQuickMemoTarget } from "./features/mobile-capture";
+import { MobileCaptureView, MemoGalleryView, MemoPickerModal, setMemoPickerCallback, CaptureDialog, getTrashedCaptures, getArchivedCaptures, resolveMemoBlockLabel, isCaptureStoreEmpty, MEMO_TARGET_NONE, memoTargetToSources, resolveNoteViewContext, resolveQuickMemoTarget } from "./features/mobile-capture";
 import type { MemoTarget, NoteViewMemoContext } from "./features/mobile-capture";
 import { TemplateListView } from "./features/template/TemplateListView";
 import { useTemplatePicker, buildDocumentFromTemplate, deserializeTemplate, SaveTemplateDialog, TemplatePickerModal, createNoteFromOfficialTemplate, createNoteFromUserTemplate, isUserTemplateSupported, TemplateEditBanner, templateEditDocKey, userTemplateToEditDocument, startTemplateEditing, setUserTemplateEditHandler, getUserTemplate, updateUserTemplate, updateUserTemplateAttributes, revertUserTemplate, type TemplateEditing, type UserTemplateRecord } from "./features/template";
@@ -10340,6 +10341,34 @@ export function NoteApp() {
     [capture.handleCreateCaptureEntry, pushMemoToast, setIngestToast],
   );
 
+  // ── どのアプリからでもメモ（OS 全体のショートカット・デスクトップ版） ──
+  // 別の窓から届いたメモを、付け先なしで保存する。索引を読み込み終えるまでは保存しない
+  const quickMemoBridgeRef = useRef<{ isReady: () => boolean; save: (text: string) => Promise<boolean> }>({
+    isReady: () => false,
+    save: async () => false,
+  });
+  useLayoutEffect(() => {
+    quickMemoBridgeRef.current = {
+      isReady: () => authenticated && !capture.captureLoading && capture.captureIndex !== null,
+      save: async (text) => {
+        // 手元が空なら、読めなかっただけの索引を上書きしないかを確かめる
+        if (!capture.captureIndex?.captures.length && !(await isCaptureStoreEmpty())) {
+          await capture.refreshCaptures();
+          return false;
+        }
+        return (await capture.handleCreateCaptureEntry(text)) !== null;
+      },
+    };
+  });
+  useEffect(
+    () =>
+      installQuickMemoBridge({
+        isReady: () => quickMemoBridgeRef.current.isReady(),
+        save: (text) => quickMemoBridgeRef.current.save(text),
+      }),
+    [],
+  );
+
   // ── ⌘⇧M（クイックメモ）の付け先 ──
   // 「いま見ているもの」に付ける: 素材の全画面・サイドピーク → 素材、ノートのエディタにカーソル → ブロック
   // （空の段落はノート）、ノートを開いているだけ → ノート、それ以外 → 付け先なし
@@ -11512,9 +11541,12 @@ export function NoteApp() {
     };
     document.addEventListener("keydown", handler);
     const offMenu = onMenuAction("new-memo", () => openQuickMemoRef.current());
+    // OS 全体のショートカットを、Graphium を使っている最中に押した（どのアプリからでもメモ）
+    const offHotkey = onMenuAction("new-memo-hotkey", () => openQuickMemoRef.current());
     return () => {
       document.removeEventListener("keydown", handler);
       offMenu();
+      offHotkey();
     };
   }, []);
 

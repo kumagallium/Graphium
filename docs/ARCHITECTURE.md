@@ -3707,6 +3707,35 @@ The same `src/` tree is built four different ways.
   opening external links. Closing `main` exits the app and takes the viewer
   with it. Code: `src/lib/viewer-window.ts`,
   `src/features/viewer-window/`.
+- **Memo from any app** (`src-tauri/src/quick_memo.rs`, macOS and Windows):
+  an OS-wide shortcut opens a small window, label `quick-memo`, with only a
+  text box. It is off by default, because registering a key OS-wide takes it
+  away from other apps. Turning it on registers a suggested key
+  (`Control+Shift+M` on macOS, `Alt+Shift+M` on Windows), which the user can
+  change in Settings. Pressed while `main` has focus, it opens the in-app quick
+  memo instead (`menu-action` `new-memo-hotkey`), attached to what is in view.
+  The in-app key itself can be chosen too; Settings then warns that other apps
+  lose it.
+  The choice is stored in `quick-memo.json` in the app config directory.
+  Registration goes through `tauri-plugin-global-shortcut` from Rust only;
+  no capability grants the plugin's commands, so page scripts cannot register
+  keys. `normalize_accelerator` accepts an allowlist of keys with at least
+  two modifiers: media keys are refused because on macOS the plugin would
+  watch input events (`CGEventTap`) for them, and `Control+Alt` is refused
+  because it is VoiceOver's modifier on macOS and AltGr on Windows. The
+  window has no capability at all, and `invoke_handler` rejects every app
+  command from it except `quick_memo_submit` and `quick_memo_hide`
+  (capabilities do not cover the app's own commands). It is a separate page
+  (`app/quick-memo.html`, `src/quick-memo-main.tsx`), built for the desktop
+  only, that does not load `NoteApp`. The memo index is written by `main`
+  alone: `quick_memo_submit` → event `quick-memo-submit` → `main` saves with
+  no source attached → `quick_memo_result`. `main` waits until the memo index
+  has been loaded before saving, and saves one id at most once, so a resend
+  after a lost reply does not duplicate. The draft stays in the window (and in
+  `localStorage`) until the save is confirmed. The window is hidden, not
+  closed; hiding first re-activates the app that was in front, so the note
+  window is not raised.
+  Code: `src/features/quick-memo-window/`.
 - Zoom is the webview's own page zoom, owned by Rust
   (`src-tauri/src/ui_zoom.rs`). The View menu used to write
   `document.body.style.zoom`, which shrinks only the content: `innerWidth`

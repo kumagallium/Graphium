@@ -3,7 +3,7 @@
 
 import { isTauri } from "./platform";
 
-type MenuAction = "new-note" | "new-memo" | "export-pdf" | "export-prov" | "toggle-graph" | "toggle-chat" | "about" | "release-notes" | "restart-backend" | "ask-how-to" | "open-manual";
+type MenuAction = "new-note" | "new-memo" | "new-memo-hotkey" | "export-pdf" | "export-prov" | "toggle-graph" | "toggle-chat" | "about" | "release-notes" | "restart-backend" | "ask-how-to" | "open-manual";
 
 // コールバック登録用レジストリ
 const handlers = new Map<MenuAction, () => void>();
@@ -14,18 +14,33 @@ export function onMenuAction(action: MenuAction, handler: () => void): () => voi
   return () => handlers.delete(action);
 }
 
+// 登録済みのハンドラより先に受け取る口（設定でキーを決めている間だけ使う）
+const interceptors = new Map<MenuAction, () => void>();
+
+/** 解除するまで、このアクションを登録済みのハンドラの代わりに受け取る */
+export function interceptMenuAction(action: MenuAction, handler: () => void): () => void {
+  interceptors.set(action, handler);
+  return () => {
+    if (interceptors.get(action) === handler) interceptors.delete(action);
+  };
+}
+
+/** メニューアクションを配る */
+export function dispatchMenuAction(action: MenuAction): void {
+  const handler = interceptors.get(action) ?? handlers.get(action);
+  if (handler) {
+    handler();
+  } else {
+    console.log(`[menu] Unhandled action: ${action}`);
+  }
+}
+
 /** Tauri メニューイベントのリスナーを開始 */
 export async function initMenuListener(): Promise<void> {
   if (!isTauri()) return;
 
   const { listen } = await import("@tauri-apps/api/event");
   await listen<string>("menu-action", (event) => {
-    const action = event.payload as MenuAction;
-    const handler = handlers.get(action);
-    if (handler) {
-      handler();
-    } else {
-      console.log(`[menu] Unhandled action: ${action}`);
-    }
+    dispatchMenuAction(event.payload as MenuAction);
   });
 }

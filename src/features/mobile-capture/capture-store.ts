@@ -225,6 +225,19 @@ export async function readCaptureIndex(): Promise<CaptureIndex | null> {
 }
 
 /**
+ * 手元の索引が空のときに、そのまま書いてよいか。
+ * 読み込みの失敗も「ファイルなし」と同じ null になる（provider.readAppData）ので、空のまま書くと
+ * 読めなかっただけの索引を上書きしてしまう。保存先をもう一度見て、中身がある・ファイルはあるのに
+ * 読めないときは false（確かめられないときは投げる）
+ */
+export async function isCaptureStoreEmpty(): Promise<boolean> {
+  const stored = await readCaptureIndex();
+  if (stored) return stored.captures.length === 0;
+  const keys = await getActiveProvider().listAppDataKeys?.("captures");
+  return !keys?.includes("captures");
+}
+
+/**
  * 書き込みの直列化（media-index の saveMediaIndex と同じ考え方）。
  * 保存は索引まるごとの上書きなので、続けて頼んだ 2 回の保存が並行に飛ぶと、
  * 先に頼んだ古い版が後から着いて新しい版を上書きすることがある（メモのフォルダを
