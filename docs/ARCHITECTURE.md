@@ -6078,6 +6078,11 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
 - The app talks to the panel with `AppBridge` (`@modelcontextprotocol/ext-apps`)
   over `postMessage`, checking that messages come from that frame's window.
   It sends the stored input and result; it does not call the tool again.
+  It tells the panel how much room it has: `containerDimensions.height` is the
+  visible height of the chat's scroll area (minus a small margin), sent again
+  when the window is resized, so a panel that honours it fits on one screen.
+  The frame's height follows the panel's `size-changed` reports, capped at
+  that height and at 120–2400 px.
   The panel may call tools of **its own server** only, and only those whose
   visibility includes `"app"` (`POST /api/mcp-apps/call-tool`). Panel calls
   go through the same approval rule as chat calls: the client checks the

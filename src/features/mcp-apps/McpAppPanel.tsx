@@ -42,6 +42,21 @@ type LoadState =
   | { status: "unavailable"; reason: PanelUnavailable };
 
 /** パネルに渡すアプリの見た目（いまのアプリはライトのみ。dark クラスがあれば dark） */
+/**
+ * パネルに使わせる高さ: 枠を囲むスクロール領域（チャットの一覧）の見えている高さ。
+ * これを超えると、パネルを見るのにチャット全体をスクロールすることになる
+ */
+function viewportFitHeight(el: HTMLElement): number {
+  let p: HTMLElement | null = el.parentElement;
+  while (p) {
+    const oy = getComputedStyle(p).overflowY;
+    if ((oy === "auto" || oy === "scroll") && p.clientHeight > 0) break;
+    p = p.parentElement;
+  }
+  const visible = p ? p.clientHeight : window.innerHeight;
+  return clampPanelHeight(visible - 24);
+}
+
 function currentTheme(): "light" | "dark" {
   return typeof document !== "undefined" && document.documentElement.classList.contains("dark") ? "dark" : "light";
 }
@@ -166,6 +181,7 @@ export function McpAppPanel({
           displayMode: "inline",
           availableDisplayModes: ["inline"],
           locale: getLocale(),
+          containerDimensions: { height: viewportFitHeight(iframeEl), maxWidth: iframeEl.clientWidth },
         },
       },
     );
@@ -214,7 +230,7 @@ export function McpAppPanel({
     };
     // 大きさの変化は高さだけ反映（幅は親に合わせる）
     bridge.onsizechange = ({ height: h }) => {
-      if (h !== undefined) setHeight(clampPanelHeight(h));
+      if (h !== undefined) setHeight(Math.min(clampPanelHeight(h), viewportFitHeight(iframeEl)));
     };
     bridge.onrequestdisplaymode = async () => ({ mode: "inline" });
     bridge.onloggingmessage = ({ level, logger, data }) => {
@@ -267,8 +283,25 @@ export function McpAppPanel({
 
     void bridge.connect(new PostMessageTransport(frameWindow, frameWindow)).catch(() => {});
 
+    // ウィンドウの大きさが変わったら、使える高さを伝え直す（パネルはそれに合わせて描き直す）
+    let resizeTimer: ReturnType<typeof setTimeout> | undefined;
+    const onResize = () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        if (closed || !initialized) return;
+        const fit = viewportFitHeight(iframeEl);
+        setHeight((h) => Math.min(h, fit));
+        void Promise.resolve(
+          bridge.sendHostContextChange({ containerDimensions: { height: fit, maxWidth: iframeEl.clientWidth } }),
+        ).catch(() => {});
+      }, 200);
+    };
+    window.addEventListener("resize", onResize);
+
     return () => {
       closed = true;
+      clearTimeout(resizeTimer);
+      window.removeEventListener("resize", onResize);
       window.removeEventListener("message", onReady);
       const close = () => {
         void bridge.close().catch(() => {});

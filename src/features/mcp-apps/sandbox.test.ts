@@ -17,9 +17,11 @@ describe("mcp-apps sandbox", () => {
     expect(PANEL_SANDBOX).not.toContain("allow-same-origin");
   });
 
-  it("高さを 120〜900px に収める", () => {
+  it("高さを 120〜2400px に収める", () => {
     expect(clampPanelHeight(10)).toBe(120);
-    expect(clampPanelHeight(5000)).toBe(900);
+    // chempane の 3D 表示が求める高さは切らない
+    expect(clampPanelHeight(986)).toBe(986);
+    expect(clampPanelHeight(5000)).toBe(2400);
     expect(clampPanelHeight(333.4)).toBe(333);
     expect(clampPanelHeight(Number.NaN)).toBe(PANEL_INITIAL_HEIGHT);
     expect(clampPanelHeight("300")).toBe(PANEL_INITIAL_HEIGHT);
