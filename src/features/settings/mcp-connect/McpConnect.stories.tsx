@@ -37,7 +37,8 @@ const pickArgs = {
 // 2026-11-04 に公式レジストリが返した形を縮めたもの
 const results = toRegistryResults([
   { server: { name: "io.github.tavily-ai/tavily-mcp", title: "Tavily", description: "Search the web with Tavily.", packages: [{ registryType: "npm", identifier: "tavily-mcp", transport: { type: "stdio" } }] } },
-  { server: { name: "io.github.example/search-tools", title: "Search Tools", description: "Web search from your own computer.", packages: [{ registryType: "npm", identifier: "search-tools-mcp", version: "1.2.0", runtimeHint: "npx", transport: { type: "stdio" } }] } },
+  // パソコンで動かすパッケージ型の実例（2026-12-02 に公式レジストリが返した形）
+  { server: { name: "io.github.chempane/chempane", title: "chempane", description: "Interactive chemistry panels for structures, 3D models, proteins, mechanisms, spectra and lab plots.", version: "0.12.0", packages: [{ registryType: "pypi", identifier: "chempane", version: "0.12.0", transport: { type: "stdio" } }] } },
   { server: { name: "ai.exa/exa", title: "Exa", description: "Search the web for any topic and get clean, ready-to-use content.", websiteUrl: "https://exa.ai", remotes: [{ type: "streamable-http", url: "https://mcp.exa.ai/mcp" }] } },
   { server: { name: "io.github.pipeworx-io/tavily", title: "Tavily", description: "Tavily MCP — wraps the Tavily API (tavily.com)", remotes: [{ type: "streamable-http", url: "https://gateway.pipeworx.io/tavily/mcp" }] } },
 ]);

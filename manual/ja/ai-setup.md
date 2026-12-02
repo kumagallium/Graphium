@@ -309,7 +309,7 @@ MCP（Model Context Protocol）は、AI チャットが外部のツールを呼�
 
 **MCP サーバーを追加** を押すと **何をつなぎますか？** が開きます。
 
-![What do you want to connect?（何をつなぎますか？）の画面。上に Tavily（tavily.com）と Set up（設定する）ボタン、無料枠の説明。その下の Search the official list（公式の一覧から探す）では「search」の結果として、exa.ai が公開する Exa と github.com/pipeworx-io が公開する Tavily の中継版に Set up、github.com/tavily-ai の公式 Tavily には Needs Node.js or similar on this computer（Node.js などが必要）と出ている。下端に Advanced setup（詳しい設定）。](/screenshots/settings-mcp-connect.png)
+![What do you want to connect?（何をつなぎますか？）の画面。上に Tavily（tavily.com）と Set up（設定する）ボタン、無料枠の説明。その下の Search the official list（公式の一覧から探す）の結果に、インターネット越しにつなぐ exa.ai の Exa と github.com/pipeworx-io の Tavily の中継版、パッケージとして動かす github.com/chempane の chempane が並び、どれにも Set up（設定する）が出ている。chempane には、ブラウザで開いたときの表示として Runs on the server that runs Graphium (PyPI)（Graphium を動かしているサーバーで動かします）と出ている。下端に Advanced setup（詳しい設定）。](/screenshots/settings-mcp-connect.png)
 
 - **上の一覧** は、Graphium が確かめた接続先です。今は、AI のための Web 検索 **Tavily** があります。毎月 1,000 クレジットまで無料で、ふつうの検索 1 回で 1 クレジット使います。カード登録は不要です。
   - **設定する** を押します。
@@ -319,7 +319,12 @@ MCP（Model Context Protocol）は、AI チャットが外部のツールを呼�
 ![Connect Tavily（Tavily につなぐ）の画面。公開元は tavily.com。API キーの欄が 1 つ、Get a key from Tavily（Tavily でキーを作る）のリンク、キーはこのパソコンの Graphium に保存し tavily.com につなぐときだけ使うという注記、Connect and check（つないで確かめる）ボタン。](/screenshots/settings-mcp-connect-key.png)
 - **公式の一覧から探す** は、公式の [MCP Registry](https://registry.modelcontextprotocol.io) を探します。結果には、それぞれ **公開元** が出ます。この一覧には、第三者が作ったものも混ざっています。よその中継サーバーにキーを通すものもあるので、公開元を確かめてから選んでください。
   - インターネット越しにつなげるものには **設定する** が出ます。要る欄（API キーなど）は、一覧の情報から自動で作られます。
-  - パソコンの中でプログラムとして動かすものには、**このパソコンに Node.js などが必要（詳しい設定から）** と出ます。これは **詳しい設定** から登録します。
+  - **プログラムとして動かすもの（npm・PyPI のパッケージ）** <Badge type="tip" text="v0.184.1 (2026-12-02) で追加" /> にも **設定する** が出ます。デスクトップ版では **このパソコンで動かします**、ブラウザやセルフホストでは **Graphium を動かしているサーバーで動かします** と添えられます。
+    - Graphium が `npx`（Node.js）や `uvx`（uv）を自分で探します。デスクトップ版から見えにくい、よくある置き場所も探します。見つからないときは、何が要るかと入れ方のページを案内します。勝手に入れることはしません。
+    - 欄が出るのは、サーバーが必要と書いている設定（API キーなど）だけです。おすすめの値は例として見せるだけで、欄には入れません。
+    - 足す前に、実際に動かすコマンドを、版を固定した形で見せます（例: `…/uvx chempane==0.12.0`）。公開元を信頼できるときだけ追加してください。
+    - 初回はパッケージを取ってくるので、確かめるのに 1〜2 分かかることがあります。
+    - 版が決まっていない、`npx`・`uvx` に追加のオプションが要る、公式の npm・PyPI 以外から取ってくる、Node.js や Python そのものの動きを変える設定が要る、といったものは、これまでどおり **詳しい設定** から登録します。
 
 **つないで確かめる** は、一覧の **接続テスト** と同じ確認をして、応答があったものだけを足します。ほかの設定と同じく、残すには設定画面の下の **保存** を押します。
 
