@@ -223,7 +223,7 @@ The versions that have included a security fix so far, newest first:
 
 | Version | Date | Applies to | What changed |
 |---|---|---|---|
-| v0.184.0 | 2026-12-02 | All | Exporting notes as Markdown (one note, many notes, copying or quoting to AI) no longer loads the images written in them from the web |
+| v0.183.1 | 2026-12-02 | All | Exporting notes as Markdown (one note, many notes, copying or quoting to AI) no longer loads the images written in them from the web |
 | v0.177.5 | 2026-12-01 | Windows | Updated the component that starts external tools (cross-spawn) to a version with a vulnerability fixed |
 | v0.138.0 | 2026-11-17 | All | The per-launch secret is sent only to the app's own local server |
 | v0.137.1 | 2026-11-15 | All | Fixes from a security review (local server, imports, desktop features) |
