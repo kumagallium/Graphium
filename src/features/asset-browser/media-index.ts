@@ -565,13 +565,17 @@ export function isMobileCapture(entry: MediaIndexEntry): boolean {
  *       derivedFromNotes の "document:<fileId>" も usedIn に含める。どちらも抜けていたため、
  *       URL や Word などから作ったナレッジがアセットグラフに出ず、削除前の参照チェックもすり抜けていた。
  *       bump により既存の参照を一度の再構築で回収する
+ *  - 14: MCP Apps のパネルのブロック（mcpApp）の静止画（props.snapshotFileId）を usedIn に含める。
+ *       ブロックは素材を id で参照するだけで url も本文も持たないので、これを入れないと
+ *       静止画が未使用扱いになり、削除前の参照チェックをすり抜けて静止画が消える。
+ *       bump により既存ノートの参照を一度の再構築で回収する
  *    バージョンが古い既存インデックスは ensureMediaIndex で強制再構築する
  */
-export const CURRENT_MEDIA_INDEX_VERSION = 13 as const;
+export const CURRENT_MEDIA_INDEX_VERSION = 14 as const;
 
 /** メディアインデックス全体 */
 export type MediaIndex = {
-  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13;
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14;
   updatedAt: string;
   media: MediaIndexEntry[];
 };
@@ -1251,6 +1255,8 @@ export function collectSourceAssetFileIdsFromDoc(doc: {
     for (const fileId of collectDataTableAssetFileIdsFromBlocks(page?.blocks ?? [])) ids.add(fileId);
     // 会議の文字起こしブロック（録音素材を props.fileId で参照するだけ）。url も本文も持たない
     for (const fileId of collectMeetingTranscriptFileIdsFromBlocks(page?.blocks ?? [])) ids.add(fileId);
+    // MCP Apps のパネルのブロックの静止画（props.snapshotFileId で参照するだけ）
+    for (const fileId of collectMcpAppSnapshotFileIdsFromBlocks(page?.blocks ?? [])) ids.add(fileId);
   }
   return ids;
 }
@@ -2453,4 +2459,21 @@ export function extractMediaFromBlocks(blocks: any[]): Map<string, string> {
     }
   }
   return map;
+}
+
+/** ブロック木（子ブロック・カラム内も含む）から mcpApp ブロックの静止画の素材 fileId を集める */
+export function collectMcpAppSnapshotFileIdsFromBlocks(blocks: any[]): Set<string> {
+  const ids = new Set<string>();
+  const visit = (list: any[]) => {
+    for (const b of list ?? []) {
+      if (!b || typeof b !== "object") continue;
+      if (b.type === "mcpApp") {
+        const fileId = b.props?.snapshotFileId;
+        if (typeof fileId === "string" && fileId) ids.add(fileId);
+      }
+      if (Array.isArray(b.children)) visit(b.children);
+    }
+  };
+  visit(blocks);
+  return ids;
 }

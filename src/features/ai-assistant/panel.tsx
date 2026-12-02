@@ -1,7 +1,7 @@
 // AI アシスタント サイドパネル
 // 右パネルの Chat タブに表示される継続対話 UI
 
-import { Children, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Children, Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Bot, BookPlus, BookMarked, Send, Square, Trash2, FileDown, FilePlus, List, Replace, AlertCircle, X, AtSign, Info, Lightbulb, Sparkles, Loader2, Check, Pencil, RotateCcw, GitFork, FileText, ClipboardList, Link as LinkIcon } from "lucide-react";
 import { GatedMarkdownImage } from "./gated-markdown-image";
 import ReactMarkdown, { type Components } from "react-markdown";
@@ -14,6 +14,7 @@ import { useAiAssistant } from "./store";
 import { ThinkingIndicator, ToolStepsDetails } from "./agent-progress";
 import { EditProposalList } from "./edit-proposal/EditProposalList";
 import { McpAppPanel } from "../mcp-apps/McpAppPanel";
+import { KeepPanelButton } from "../mcp-apps/KeepPanelButton";
 import { composeIntoInput } from "../mcp-apps/panel-message";
 import { validChatAppPanels } from "../mcp-apps/valid-panel";
 import { formatAttachmentTitle, stripAttachmentSuffix } from "./attachment-suffix";
@@ -32,7 +33,7 @@ import { GroundingScopeChip } from "../composer/GroundingScopeChip";
 import { WebSearchMissingHint } from "../composer/WebSearchMissingHint";
 import { useWebSearchAvailability } from "../composer/use-web-search-availability";
 import { DEFAULT_GROUNDING_SCOPE, type GroundingScope } from "../../lib/grounding-scope";
-import type { ChatMessage, ScopeChat } from "../../lib/document-types";
+import type { ChatAppPanel, ChatMessage, ScopeChat } from "../../lib/document-types";
 import type { GraphiumIndex } from "../navigation/index-file";
 import type { KnowledgeCandidate } from "../composer/verb-suggestion-doc";
 import {
@@ -104,6 +105,8 @@ type AiAssistantPanelProps = {
   onOpenNote?: (noteId: string) => void;
   /** 素材を開く（横断検索で注入した素材テキストの断片を引用したとき）。未指定ならリンク化しない */
   onOpenAsset?: (fileId: string) => void;
+  /** チャットに描いたパネルを、このノートの末尾にブロックとして残す（渡さない画面では「ノートに残す」を出さない） */
+  onKeepAppPanel?: (panel: ChatAppPanel) => Promise<void>;
   /**
    * 外部（素材の右パネル「AI に質問」）から添付を注入する。値が変わるたびに
    * attachedNotes へ取り込み、onPendingAttachmentConsumed で親に消費を通知する。
@@ -128,6 +131,7 @@ export function AiAssistantPanel({
   onOpenWiki,
   onOpenNote,
   onOpenAsset,
+  onKeepAppPanel,
   pendingAttachment,
   onPendingAttachmentConsumed,
 }: AiAssistantPanelProps) {
@@ -546,6 +550,7 @@ export function AiAssistantPanel({
                 busy={loading}
                 onInsert={onInsertToScope}
                 onComposeMessage={handleComposeFromPanel}
+                onKeepAppPanel={onKeepAppPanel}
                 onReplace={canReplace ? onReplaceBlocks : undefined}
                 onEditResend={
                   msg.role === "user"
@@ -817,10 +822,13 @@ export function ChatBubble({
   sourceLinks,
   onOpenWiki,
   onComposeMessage,
+  onKeepAppPanel,
 }: {
   message: ChatMessage;
   /** MCP Apps のパネルから来たメッセージを、この画面の入力欄に入れる（無い画面ではパネルへエラーを返す） */
   onComposeMessage?: (text: string) => void;
+  /** パネルをノート（またはノートなしのチャットでは新しいノート）に残す。渡さなければボタンを出さない */
+  onKeepAppPanel?: (panel: ChatAppPanel) => Promise<void>;
   /** AI 実行中（編集・再実行・分岐を無効化する） */
   busy?: boolean;
   onInsert?: (markdown: string) => void;
@@ -1053,7 +1061,11 @@ export function ChatBubble({
       {!isUser && validChatAppPanels(message.appPanels).length > 0 && (
         <>
           {validChatAppPanels(message.appPanels).map((panel, i) => (
-            <McpAppPanel key={`${panel.server}:${panel.resourceUri}:${i}`} panel={panel} onComposeMessage={onComposeMessage} />
+            <Fragment key={`${panel.server}:${panel.resourceUri}:${i}`}>
+              <McpAppPanel panel={panel} onComposeMessage={onComposeMessage} />
+              {/* 結果を載せていないパネルは、ノートに残しても描けないので出さない */}
+              {onKeepAppPanel && !panel.resultOmitted && <KeepPanelButton onKeep={() => onKeepAppPanel(panel)} />}
+            </Fragment>
           ))}
         </>
       )}

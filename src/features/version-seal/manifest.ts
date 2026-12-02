@@ -9,6 +9,7 @@ import {
   collectDataTableAssetFileIdsFromBlocks,
   collectInlineImageFileIdsFromBlocks,
   collectMeetingTranscriptFileIdsFromBlocks,
+  collectMcpAppSnapshotFileIdsFromBlocks,
   collectSourceAssetFileIdsFromDoc,
 } from "../asset-browser/media-index";
 import {
@@ -75,6 +76,7 @@ export function collectSealMediaRefs(
         collectInlineImageFileIdsFromBlocks,
         collectDataTableAssetFileIdsFromBlocks,
         collectMeetingTranscriptFileIdsFromBlocks,
+        collectMcpAppSnapshotFileIdsFromBlocks,
         collectChartAssetFileIdsFromBlocks,
       ]) {
         for (const id of collect([{ ...block, children: [] }])) add(id, block.id);

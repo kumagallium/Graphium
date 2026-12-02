@@ -23,7 +23,7 @@ import { StandaloneChatView } from "./StandaloneChatView";
 import { DEFAULT_STANDALONE_CHAT_SCOPE, toStandaloneChatScope } from "./scope";
 import type { FolderNode } from "../note-context/folder-tree-model";
 import type { StandaloneChat, StandaloneChatSummary } from "./types";
-import type { ChatImageRef } from "../../lib/document-types";
+import type { ChatAppPanel, ChatImageRef } from "../../lib/document-types";
 
 /** グラフを並べられる画面幅（左サイドバー・子ナビ・会話・グラフが窮屈にならない幅） */
 export const GRAPH_MIN_WIDTH = 1280;
@@ -67,6 +67,7 @@ export function StandaloneChatWorkspace({
   onRemoveAttachedNote,
   onSaveAsAnswer,
   onCreatePlanNote,
+  onKeepAppPanel,
   onResend,
   onFork,
   onOpenWiki,
@@ -106,6 +107,8 @@ export function StandaloneChatWorkspace({
   onSaveAsAnswer?: (question: string, answer: string) => Promise<string | null>;
   /** 回答の提案から計画ノート＋行ごとの工程ノートを作る */
   onCreatePlanNote?: (question: string, answer: string) => void;
+  /** チャットに描いたパネルを新しいノートに残す（渡さなければボタンを出さない） */
+  onKeepAppPanel?: (panel: ChatAppPanel) => Promise<void>;
   onResend?: (text: string, rewindIndex: number) => void;
   onFork?: (index: number) => void;
   onOpenWiki?: (wikiId: string) => void;
@@ -239,6 +242,7 @@ export function StandaloneChatWorkspace({
               aiConfigured={aiConfigured}
               onSaveAsAnswer={onSaveAsAnswer}
               onCreatePlanNote={onCreatePlanNote}
+              onKeepAppPanel={onKeepAppPanel}
               onResend={onResend}
               onFork={onFork}
               onOpenWiki={onOpenWiki}

@@ -17,6 +17,7 @@
 
 import { inlineContentToText, type InlineTextOptions } from "../features/markdown-export/inline-text";
 import { mathBlockToMarkdown } from "../features/math/markdown-math";
+import { oneLineText } from "../features/mcp-apps/panel-message";
 
 const FOR_AI: InlineTextOptions = { scripts: true };
 
@@ -128,6 +129,16 @@ export function blocksToMarkdown(blocks: any[], depth = 0, options: InlineTextOp
       case "file": {
         const name = block.props?.name || block.props?.url || "";
         if (name) out.push(`[${type}: ${name}]`);
+        break;
+      }
+      case "mcpApp": {
+        // 道具の画面を残したブロック。黙って落とさず、何を描いたブロックかを 1 行で残す。
+        // 他人のノートから来うる値なので、改行・見えない文字を除いて短くする
+        const tool = oneLineText(block.props?.tool, 120);
+        const server = oneLineText(block.props?.server, 120);
+        if (!tool && !server) break;
+        const input = oneLineText(block.props?.input, 200);
+        out.push(`[道具の画面: ${tool}（${server}）]${input && input !== "{}" ? ` 入力: ${input}` : ""}`);
         break;
       }
       default:
