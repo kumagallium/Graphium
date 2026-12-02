@@ -30,6 +30,30 @@ function str(v: unknown): string {
   return typeof v === "string" ? v : "";
 }
 
+/** 結果（JSON にした長さ）の上限。サーバーがチャットのパネルに結果を載せる上限（512 KB）と同じ */
+export const MCP_APP_RESULT_MAX_CHARS = 512 * 1024;
+
+/**
+ * ノートから道具を呼んだ結果 → ChatAppPanel。結果が大きすぎる・JSON にできないときは入れずに resultOmitted
+ * （チャットのパネルと同じ決まり）
+ */
+export function panelFromRun(args: {
+  server: string;
+  tool: string;
+  resourceUri: string;
+  input: Record<string, unknown>;
+  result: Record<string, unknown>;
+}): ChatAppPanel {
+  let size = Infinity;
+  try {
+    size = JSON.stringify(args.result).length;
+  } catch {
+    // 直列化できないものは省く側に倒す
+  }
+  const base = { server: args.server, tool: args.tool, resourceUri: args.resourceUri, input: args.input };
+  return size > MCP_APP_RESULT_MAX_CHARS ? { ...base, resultOmitted: true } : { ...base, result: args.result };
+}
+
 /** ChatAppPanel → ブロックの props。resultOmitted のときは結果を持たない */
 export function panelToBlockProps(panel: ChatAppPanel, snapshotFileId = ""): McpAppBlockProps {
   const omitted = panel.resultOmitted === true;

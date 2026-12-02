@@ -5,6 +5,11 @@
 //   - 出せないとき（Windows デスクトップ・サーバー未登録・結果を残していない等）は、
 //     静止画があればそれを、無ければ説明 1 行を出す
 // 共有フォルダの他人のノートにも入りうるので、props は信頼せず blockPropsToPanel で形を検査する。
+//
+// server が空のブロックは「設定の状態」（スラッシュメニューの「道具の画面」で置いた直後）。
+// サーバーと道具を選び、入力を決めて「描く」を押すと props が埋まり、パネルの表示に移る。
+// パネルの見出しの「入力を変える」で設定の状態へ戻れる（描き直すと props を上書き）。
+// 設定の状態と「入力を変える」は自分のノートだけ（McpAppAutoLoadContext が false の他人のノートは読むだけ）。
 
 import { createReactBlockSpec } from "@blocknote/react";
 import { useContext, useEffect, useMemo, useState } from "react";
@@ -13,7 +18,12 @@ import { getLatestMediaIndex } from "../../features/asset-browser/media-index";
 import { McpAppPanel, McpAppPanelNotice, type PanelUnavailable } from "../../features/mcp-apps/McpAppPanel";
 // BlockNote のブロック render は React ツリー外でも呼ばれ得るため、Context 不要の t を使う
 import { t, useLocaleSubscription } from "../../i18n";
-import { blockPropsToPanel, summarizeInput } from "./panel-props";
+import { callMcpAppTool, fetchMcpAppTools } from "../../features/ai-assistant/api";
+import { getEnabledMcpServers } from "../../features/settings/store";
+import { blockPropsToPanel, buildMcpAppBlockProps, summarizeInput } from "./panel-props";
+import { getMcpAppUploadCallback } from "./callbacks";
+import { McpAppSetup, type McpAppSetupDeps } from "./setup";
+import { collectNoteTables } from "./table-columns";
 import { setMcpAppSnapshotUrlResolver } from "./to-markdown";
 import { McpAppAutoLoadContext } from "./auto-load";
 
@@ -135,11 +145,34 @@ export function McpAppBlockGate({
   );
 }
 
+/** 設定の状態が使う、実アプリの一覧・呼び出し・表の取り出し（有効なサーバーだけ選べる） */
+function liveSetupDeps(editor: any): McpAppSetupDeps {
+  return {
+    servers: getEnabledMcpServers().map((s) => s.name),
+    loadTools: fetchMcpAppTools,
+    callTool: callMcpAppTool,
+    getTables: () => collectNoteTables(editor?.document),
+  };
+}
+
 /** ブロック本体（見出し + パネル）。ストーリーとテストから直接描けるよう spec と分ける */
-export function McpAppBlockView({ props }: { props: Record<string, unknown> }) {
+export function McpAppBlockView({
+  props,
+  editor,
+  blockId,
+  setupDeps,
+}: {
+  props: Record<string, unknown>;
+  /** 設定の状態でブロックへ書き込むためのエディタ（無ければ設定の状態を出さない） */
+  editor?: any;
+  blockId?: string;
+  /** 設定の状態の差し替え（ストーリー・テスト用。無ければ実アプリの設定・API を使う） */
+  setupDeps?: McpAppSetupDeps;
+}) {
   useLocaleSubscription();
   const autoLoad = useContext(McpAppAutoLoadContext);
   const [opened, setOpened] = useState(false);
+  const [editing, setEditing] = useState(false);
   const panel = useMemo(
     () => blockPropsToPanel(props),
     // props の値が同じなら作り直さない（パネルの枠が開き直るのを防ぐ）
@@ -147,6 +180,37 @@ export function McpAppBlockView({ props }: { props: Record<string, unknown> }) {
     [props.server, props.tool, props.resourceUri, props.input, props.result, props.resultOmitted],
   );
   const snapshotFileId = typeof props.snapshotFileId === "string" ? props.snapshotFileId : "";
+  const serverEmpty = typeof props.server !== "string" || props.server === "";
+  // 読み取り専用のエディタ（アーカイブ・ゴミ箱・修復して開いたノートなど）では出さない
+  const canSetup = autoLoad && !!editor && !!blockId && editor.isEditable !== false;
+
+  // 設定の状態（server が空、または「入力を変える」を押したとき）。他人のノートでは出さない
+  if (serverEmpty || (editing && canSetup)) {
+    if (!canSetup) {
+      return (
+        <div className="w-full rounded-md border border-border p-2 text-xs text-muted-foreground" contentEditable={false}>
+          {t("mcpApp.setup.emptyShared")}
+        </div>
+      );
+    }
+    return (
+      <div className="w-full rounded-md border border-border p-2" contentEditable={false}>
+        <div className="mb-1 text-xs text-muted-foreground">{t("mcpApp.setup.title")}</div>
+        <McpAppSetup
+          deps={setupDeps ?? liveSetupDeps(editor)}
+          initial={panel ? { server: panel.server, tool: panel.tool, input: panel.input } : undefined}
+          onDone={async (next) => {
+            // 静止画は素材に保存して id を持つ（保存先を持たないエディタでは静止画なしで残す）
+            const blockProps = await buildMcpAppBlockProps(next, getMcpAppUploadCallback(editor));
+            if (!editor || !blockId) throw new Error("editor is not ready");
+            editor.updateBlock(blockId, { type: "mcpApp", props: blockProps });
+            setEditing(false);
+          }}
+          onCancel={panel && editing ? () => setEditing(false) : undefined}
+        />
+      </div>
+    );
+  }
 
   if (!panel) {
     return (
@@ -161,8 +225,15 @@ export function McpAppBlockView({ props }: { props: Record<string, unknown> }) {
   }
   return (
     <div className="w-full rounded-md border border-border p-2" contentEditable={false}>
-      <div className="mb-1 text-xs text-muted-foreground">
-        {panel.server} · {panel.tool}
+      <div className="mb-1 flex items-center gap-2 text-xs text-muted-foreground">
+        <span>
+          {panel.server} · {panel.tool}
+        </span>
+        {canSetup && (
+          <button type="button" onClick={() => setEditing(true)} className="underline hover:text-foreground">
+            {t("mcpApp.changeInput")}
+          </button>
+        )}
       </div>
       <McpAppPanel
         panel={panel}
@@ -199,7 +270,9 @@ export const McpAppBlock = createReactBlockSpec(
     content: "none" as const,
   },
   {
-    render: (props) => <McpAppBlockView props={props.block.props as Record<string, unknown>} />,
+    render: (props) => (
+      <McpAppBlockView props={props.block.props as Record<string, unknown>} editor={props.editor} blockId={props.block.id} />
+    ),
     // 書き出し（HTML・クリップボード）には枠を持ち込まない。見出しと静止画の説明だけ
     toExternalHTML: (props) => (
       <p>

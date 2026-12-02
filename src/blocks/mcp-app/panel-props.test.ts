@@ -5,7 +5,9 @@ import {
   buildMcpAppBlockProps,
   buildMcpAppNoteDocument,
   extractSnapshotImage,
+  MCP_APP_RESULT_MAX_CHARS,
   mcpAppNoteTitle,
+  panelFromRun,
   panelToBlockProps,
 } from "./panel-props";
 
@@ -138,5 +140,19 @@ describe("snapshotImageToFile", () => {
     const { snapshotImageToFile } = await import("./panel-props");
     const file = snapshotImageToFile({ mimeType: "image/png", base64: PNG_B64 }, "to\u202Eol\u200B-srv\u0001");
     expect(file?.name).toBe("tool-srv.png");
+  });
+});
+
+describe("panelFromRun", () => {
+  const base = { server: "s", tool: "t", resourceUri: "ui://s/x.html", input: { a: 1 } };
+  it("結果が小さければ result を入れる", () => {
+    const r = { content: [{ type: "text", text: "ok" }] };
+    expect(panelFromRun({ ...base, result: r })).toEqual({ ...base, result: r });
+  });
+  it("512 KB を超える結果は入れずに resultOmitted", () => {
+    const big = { content: [{ type: "text", text: "x".repeat(MCP_APP_RESULT_MAX_CHARS + 1) }] };
+    const p = panelFromRun({ ...base, result: big });
+    expect(p.resultOmitted).toBe(true);
+    expect(p.result).toBeUndefined();
   });
 });

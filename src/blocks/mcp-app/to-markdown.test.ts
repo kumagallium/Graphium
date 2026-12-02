@@ -8,6 +8,10 @@ const text = (b: any) => (b.content ?? []).map((c: any) => c.text).join("");
 afterEach(() => setMcpAppSnapshotUrlResolver(null));
 
 describe("mcpAppToMarkdown", () => {
+  it("設定の状態（server・tool が空）のブロックは何も出さない", () => {
+    expect(mcpAppToMarkdown({ props: { server: "", tool: "", input: "{}", snapshotFileId: "" } }, ctx)).toEqual([]);
+  });
+
   it("道具名（サーバー）の 1 行（コード書式）と入力の JSON コードブロックを出す", () => {
     const out = mcpAppToMarkdown(base, ctx);
     expect(out[0].type).toBe("paragraph");

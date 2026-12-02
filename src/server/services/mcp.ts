@@ -149,7 +149,7 @@ function isAppOnly(info: MCPToolInfo): boolean {
 }
 
 /** 道具定義 1 件から MCPToolInfo を作る（title・readOnly・destructive・ui・visibility） */
-function toolInfoFromDefinition(
+export function toolInfoFromDefinition(
   d: { name: string; title?: string; annotations?: { title?: string; readOnlyHint?: boolean; destructiveHint?: boolean } },
   server: MCPServerInfo,
 ): MCPToolInfo {

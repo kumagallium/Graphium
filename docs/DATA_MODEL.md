@@ -2129,7 +2129,13 @@ line breaks and invisible characters so they cannot become headings or links),
 the input as a JSON code block, and the still image when one is kept; the MCP
 `get_note` text writes one line `[道具の画面: tool（server）] 入力: …`. The block
 in a note from a shared folder is not loaded until the user presses "Open the panel".
-The block is added from "Keep in note" under a chat panel. A build that does not
+The block is added from "Keep in note" under a chat panel, or from the slash menu
+entry "Tool panel". The latter places a block with `server: ""` (and `tool`,
+`resourceUri` empty, `input` `"{}"`): it means "not set up yet". Such a block shows
+the setup state in the editor (pick a server and a tool, fill the input, "Draw"),
+which fills the props in; it is not a valid panel (`isValidChatAppPanel` rejects the
+empty names), Markdown export and `get_note` write nothing for it, and in someone
+else's note it shows one line saying no tool has been chosen. A build that does not
 know `mcpApp` removes it on load, the same as `chart` and `calc` before they were
 registered.
 
