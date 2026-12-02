@@ -14,6 +14,13 @@ describe("formatRecordText / recordingStartFromName", () => {
     expect(d?.getHours()).toBe(9);
     expect(d?.getMinutes()).toBe(58);
     expect(recordingStartFromName("voice.wav")).toBeNull();
+    // アプリで録った音声ノートは表示名で登録される（録ったときの言語の形）
+    for (const name of ["会議 2026-12-02 09:58.wav", "Meeting 2026-12-02 09:58.wav", "회의 2026-12-02 09:58.wav"]) {
+      const s = recordingStartFromName(name);
+      expect([s?.getFullYear(), s?.getMonth(), s?.getDate(), s?.getHours(), s?.getMinutes()]).toEqual([2026, 11, 2, 9, 58]);
+    }
+    expect(recordingStartFromName("会議 2026-13-02 09:58.wav")).toBeNull();
+    expect(recordingStartFromName("パン作りの記録 2026-12-02 09:58.m4a")).toBeNull();
     expect(recordingStartFromName("meeting-20261302-0958.wav")).toBeNull();
   });
 });

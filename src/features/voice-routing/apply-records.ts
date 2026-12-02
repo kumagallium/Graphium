@@ -1,6 +1,9 @@
 // 振り分けた記録を、ノートの step ブロックの本文の末尾へ段落として入れる
 
 import { mmss } from "../meeting-recorder/transcript-format";
+import { en } from "../../i18n/en";
+import { ja } from "../../i18n/ja";
+import { ko } from "../../i18n/ko";
 
 /** 会議録音のファイル名（AudioTranscriptPanel の FILE_NAME_RE と同じ形。年月日と時分を取り出す） */
 const MEETING_FILE_RE = /^meeting-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})\.wav$/;
@@ -19,9 +22,26 @@ export function formatRecordText(memo: string, startMs: number, recordingStart: 
   return `[${mmss(startMs)}] ${memo}`;
 }
 
-/** 会議録音のファイル名（meeting-YYYYMMDD-HHMM.wav）からだけ開始時刻を作る。ほかは null */
+const escapeRe = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/**
+ * アプリで録った音声ノートの表示名（`meeting.fileName` の各言語の形。例「会議 2026-10-19 14:05.wav」）。
+ * 録ったときの言語で名前が付くので、いまの表示言語に限らず全言語の形を見る
+ */
+const DISPLAY_NAME_RES = [ja, en, ko].map(
+  (d) =>
+    new RegExp(
+      "^" +
+        escapeRe(d["meeting.fileName"]).replace("\\{stamp\\}", "(\\d{4})-(\\d{2})-(\\d{2}) (\\d{2}):(\\d{2})") +
+        "$",
+    ),
+);
+
+/**
+ * 録音の開始時刻を素材の名前から作る。分かるのは音声ノートの録音だけ
+ * （ファイル名 meeting-YYYYMMDD-HHMM.wav か、録ったときに付く表示名）。ほかは null
+ */
 export function recordingStartFromName(name: string): Date | null {
-  const m = MEETING_FILE_RE.exec(name);
+  const m = MEETING_FILE_RE.exec(name) ?? DISPLAY_NAME_RES.map((re) => re.exec(name)).find((x) => x) ?? null;
   if (!m) return null;
   const [y, mo, d, h, mi] = m.slice(1).map(Number);
   const date = new Date(y, mo - 1, d, h, mi);
