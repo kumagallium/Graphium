@@ -4,7 +4,8 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useLocale } from "../../../i18n";
 import { CURATED_SERVERS, curatedText, curatedToOption } from "./catalog";
 import { McpKeyView, McpPickView, type McpKeyViewProps, type McpPickViewProps } from "./McpConnectView";
-import { toRegistryResults } from "./registry";
+import { McpLocalView, type McpLocalViewProps } from "./McpLocalView";
+import { toRegistryResults, type LocalOption } from "./registry";
 
 const frame = (Story: () => React.ReactElement) => (
   <div className="w-[560px] rounded-lg border border-primary/30 bg-primary/5 p-4">
@@ -27,6 +28,7 @@ const pickArgs = {
   onSearch: noop,
   onPickCurated: noop,
   onPickRegistry: noop,
+  onPickLocal: noop,
   onOpenUrl: noop,
   onAdvanced: noop,
   onCancel: noop,
@@ -34,7 +36,8 @@ const pickArgs = {
 
 // 2026-11-04 に公式レジストリが返した形を縮めたもの
 const results = toRegistryResults([
-  { server: { name: "io.github.tavily-ai/tavily-mcp", title: "Tavily", description: "Search the web with Tavily.", packages: [{ registryType: "npm", identifier: "tavily-mcp" }] } },
+  { server: { name: "io.github.tavily-ai/tavily-mcp", title: "Tavily", description: "Search the web with Tavily.", packages: [{ registryType: "npm", identifier: "tavily-mcp", transport: { type: "stdio" } }] } },
+  { server: { name: "io.github.example/search-tools", title: "Search Tools", description: "Web search from your own computer.", packages: [{ registryType: "npm", identifier: "search-tools-mcp", version: "1.2.0", runtimeHint: "npx", transport: { type: "stdio" } }] } },
   { server: { name: "ai.exa/exa", title: "Exa", description: "Search the web for any topic and get clean, ready-to-use content.", websiteUrl: "https://exa.ai", remotes: [{ type: "streamable-http", url: "https://mcp.exa.ai/mcp" }] } },
   { server: { name: "io.github.pipeworx-io/tavily", title: "Tavily", description: "Tavily MCP — wraps the Tavily API (tavily.com)", remotes: [{ type: "streamable-http", url: "https://gateway.pipeworx.io/tavily/mcp" }] } },
 ]);
@@ -49,7 +52,7 @@ function Pick(props: Partial<McpPickViewProps>) {
 /** 1 枚目: 厳選の接続先と、まだ探していない検索欄 */
 export const PickStart: StoryObj = { render: () => <Pick /> };
 
-/** 1 枚目: 公式レジストリを探したところ（繋げるもの → Node.js が要るものの順） */
+/** 1 枚目: 公式レジストリを探したところ（繋げるもの → このパソコンで動かすもの → 詳しい設定が要るものの順） */
 export const PickSearched: StoryObj = {
   render: () => <Pick query="search" search={{ kind: "done", results }} />,
 };
@@ -101,4 +104,72 @@ export const KeyNotNeeded: StoryObj = {
     const exa = results.find((r) => r.kind === "remote");
     return exa?.kind === "remote" ? <Key option={exa.option} signupUrl={undefined} canConnect /> : <></>;
   },
+};
+
+// --- このパソコンの中で動かすパッケージ（npm / PyPI） ---
+
+const localNpm: LocalOption = {
+  id: "io.github.example/search-tools",
+  title: "Search Tools",
+  description: "Web search from your own computer.",
+  publisher: "github.com/example",
+  serverName: "search-tools",
+  runtime: "npx",
+  registryType: "npm",
+  args: ["-y", "search-tools-mcp@1.2.0"],
+  envFields: [],
+};
+const localPypi: LocalOption = {
+  ...localNpm,
+  title: "Chempane",
+  id: "io.github.example/chempane",
+  serverName: "chempane",
+  runtime: "uvx",
+  registryType: "pypi",
+  args: ["chempane==0.12.0"],
+};
+const localWithEnv: LocalOption = {
+  ...localNpm,
+  envFields: [
+    { name: "SEARCH_API_KEY", description: "API key for the search service.", required: true, secret: true, placeholder: "sk-…" },
+    { name: "SEARCH_REGION", description: "Region to search in.", required: false, secret: false, default: "jp" },
+  ],
+};
+const localArgs = {
+  runtime: { kind: "found" as const },
+  values: {},
+  phase: { kind: "idle" as const },
+  canConnect: true,
+  onValueChange: noop,
+  onOpenUrl: noop,
+  onBack: noop,
+  onConnect: noop,
+  onRecheck: noop,
+};
+function Local(props: Partial<McpLocalViewProps> & Pick<McpLocalViewProps, "option">) {
+  return <McpLocalView {...localArgs} {...props} />;
+}
+
+/** パッケージ型: 確認の前（実行ファイルがあり、環境変数も無い。押すと実行するコマンドを見せる） */
+export const LocalBeforeConfirm: StoryObj = { render: () => <Local option={localNpm} /> };
+
+/** パッケージ型: 環境変数の欄（必須のキー + 初期値のある任意の欄） */
+export const LocalEnvFields: StoryObj = {
+  render: () => <Local option={localWithEnv} canConnect={false} />,
+};
+
+/** パッケージ型: Node.js が無いとき（入れ方のページを案内するだけ） */
+export const LocalMissingNode: StoryObj = { render: () => <Local option={localNpm} runtime={{ kind: "missing" }} /> };
+
+/** パッケージ型: uv が無いとき */
+export const LocalMissingUv: StoryObj = { render: () => <Local option={localPypi} runtime={{ kind: "missing" }} /> };
+
+/** パッケージ型: 確かめている途中（初回は 1〜2 分かかる案内つき） */
+export const LocalTesting: StoryObj = {
+  render: () => <Local option={localNpm} phase={{ kind: "testing" }} />,
+};
+
+/** パッケージ型: つながらなかった */
+export const LocalError: StoryObj = {
+  render: () => <Local option={localNpm} phase={{ kind: "error", message: "Connection timeout" }} />,
 };

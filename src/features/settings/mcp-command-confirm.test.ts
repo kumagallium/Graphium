@@ -119,3 +119,31 @@ describe("needsStdioConfirm", () => {
     expect(needsStdioConfirm(old, { ...old, env: undefined })).toBe(true);
   });
 });
+
+describe("公式一覧から足すときの環境変数の見せ方", () => {
+  const entry = {
+    type: "stdio",
+    id: "i",
+    name: "x",
+    command: "/x/npx",
+    args: ["-y", "foo@1.0.0"],
+    env: { PLAIN: "tokyo", SECRET: "sk-123", ODD: "a‮b" },
+    enabled: true,
+  } as const;
+
+  it("既定では値を出さない", async () => {
+    const { formatEnvLine } = await import("./mcp-command-confirm");
+    expect(formatEnvLine(entry as never)).toBe("env: PLAIN, SECRET, ODD");
+  });
+
+  it("visibleEnv の名前だけ値も出す（秘密は名前だけ）。値は表示用に置き換える", async () => {
+    const { formatEnvLine } = await import("./mcp-command-confirm");
+    expect(formatEnvLine(entry as never, ["PLAIN", "ODD"])).toBe("env: PLAIN=tokyo, SECRET, ODD=a\\u202Eb");
+  });
+
+  it("題・説明の表示用: 見えない文字を除き、長さを切る", async () => {
+    const { sanitizeForDisplay } = await import("./mcp-command-confirm");
+    expect(sanitizeForDisplay("a​b‮c\nd", 80)).toBe("abc d");
+    expect(Array.from(sanitizeForDisplay("あ".repeat(500), 400))).toHaveLength(401);
+  });
+});

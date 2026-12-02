@@ -77,6 +77,7 @@ import { toGenerationLanguage } from "../../lib/language";
 import { findReachableAsterism, hasAsterismMcpServer } from "./asterism-mcp-preset";
 import { McpConnectFlow } from "./mcp-connect/McpConnectFlow";
 import { confirmStdioCommands } from "./confirm-stdio";
+import { maskUrlQuery } from "./mcp-url-display";
 import { needsStdioConfirm } from "./mcp-command-confirm";
 import { formatShortcut } from "../../lib/shortcut-label";
 import { LexicalIndexCard } from "../lexical-search/LexicalIndexCard";
@@ -1719,12 +1720,15 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
 
   // 「何をつなぎますか？」の流れ: 登録前に握手して、通ったものだけを足す
   const testMcpBeforeAdd = useCallback(
-    async (entry: McpServerEntry): Promise<{ ok: true; count: number } | { ok: false; message: string }> => {
+    async (
+      entry: McpServerEntry,
+      opts?: { timeoutMs?: number },
+    ): Promise<{ ok: true; count: number } | { ok: false; message: string }> => {
       try {
         const res = await fetch(`${apiBase()}/mcp/test`, {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ server: entry }),
+          body: JSON.stringify({ server: entry, ...(opts?.timeoutMs ? { timeout_ms: opts.timeoutMs } : {}) }),
         });
         const data = (await res.json()) as { ok?: boolean; tools?: string[]; error?: string };
         if (data.ok && Array.isArray(data.tools)) return { ok: true, count: data.tools.length };
@@ -1735,6 +1739,14 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     },
     [],
   );
+
+  // 「何をつなぎますか？」の流れ: npx / uvx がこのパソコンのどこにあるか（無ければ null）
+  const getMcpRuntimes = useCallback(async (): Promise<{ npx: string | null; uvx: string | null }> => {
+    const res = await fetch(`${apiBase()}/mcp/runtimes`);
+    if (!res.ok) throw new Error(`runtimes ${res.status}`);
+    const data = (await res.json()) as { npx?: string | null; uvx?: string | null };
+    return { npx: data.npx ?? null, uvx: data.uvx ?? null };
+  }, []);
 
   const handleMcpConnected = useCallback(
     (entry: McpServerEntry, toolCount: number) => {
@@ -3698,7 +3710,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                 {mcpServers.length > 0 ? (
                   <div className="space-y-2 mb-2">
                     {mcpServers.map((s) => {
-                      const detail = s.type === "stdio" ? `${s.command} ${s.args.join(" ")}`.trim() : s.url;
+                      const detail = s.type === "stdio" ? `${s.command} ${s.args.join(" ")}`.trim() : maskUrlQuery(s.url);
                       const test = mcpTestResults[s.id];
                       const badge = s.type === "stdio" ? "local" : s.transport;
                       return (
@@ -3786,6 +3798,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                     existingNames={mcpServers.map((s) => s.name)}
                     searchRegistry={searchMcpRegistry}
                     testServer={testMcpBeforeAdd}
+                    getRuntimes={getMcpRuntimes}
                     onAdded={handleMcpConnected}
                     onAdvanced={() => setMcpAdvanced(true)}
                     onCancel={resetMcpForm}
