@@ -44,6 +44,7 @@ import { AudioRecorderSheet } from "./AudioRecorderSheet";
 import { isAudioRecordingSupported } from "./audio-recorder";
 import { MobileSettingsSheet } from "./MobileSettingsSheet";
 import { UpdateReadyBanner } from "./UpdateReadyBanner";
+import { ReconnectNudgeBanner } from "./ReconnectNudgeBanner";
 import { checkForPwaUpdate, reloadForPwaUpdate, usePwaUpdate } from "../../lib/pwa-update";
 import {
   getInboxFolder,
@@ -299,6 +300,19 @@ export function MobileCaptureView({
   const push = usePushQueue();
   // PWA の更新の状態（新しい版が入ったら帯で知らせ、設定シートで最新かを見せる）
   const pwaUpdate = usePwaUpdate();
+  // 未接続のまま撮ったときの「つないで送る」帯。撮った（キューに積めた）時点で立て、
+  // 接続できた・送信待ちが無くなった・閉じたで下ろす。撮影ボタンのタップはカメラや
+  // ファイル選択に使うのでログインの窓を開けない — 帯でのタップで開く。
+  const [reconnectNudge, setReconnectNudge] = useState(false);
+  const unsentCount = useMemo(
+    () => push.items.filter((item) => item.status === "pending" || item.status === "failed").length,
+    [push.items],
+  );
+  useEffect(() => {
+    if (push.connected || unsentCount === 0) setReconnectNudge(false);
+  }, [push.connected, unsentCount]);
+  const showReconnectNudge =
+    reconnectNudge && push.configured && !push.connected && unsentCount > 0;
   // 撮ったものをキュー経路へ送れる環境か。キューはこの端末の IndexedDB で動くので
   // client_id 未設定でも積める（未設定の案内は送信キュー側が出す）— configured では
   // ゲートしない。false のときだけ従来のローカル保存に落ちる（残った退路は
@@ -501,7 +515,12 @@ export function MobileCaptureView({
     async (files: File[]) => {
       if (files.length === 0) return;
       const queued = await enqueueForSend(files);
-      if (queued) return;
+      if (queued) {
+        // 未接続なら帯を出す（接続済みなら上の effect がすぐ下ろす。切れていたかは
+        // enqueue 後の送信の試みで connected に反映される）
+        setReconnectNudge(true);
+        return;
+      }
       if (!onUploadMedia) return;
       setUploading(true);
       try {
@@ -725,6 +744,19 @@ export function MobileCaptureView({
 
       {/* 新しい版が入った知らせ。読み込み直しは利用者のタップで行う */}
       {pwaUpdate.updateReady && <UpdateReadyBanner onReload={reloadForPwaUpdate} />}
+
+      {/* 未接続のまま撮ったときの「つないで送る」。以前つないだ人はその場でログインの
+          窓を開いて送る（同期呼び出し）。初めての人は送り先を選ぶ画面へ */}
+      {showReconnectNudge && (
+        <ReconnectNudgeBanner
+          count={unsentCount}
+          connecting={push.connecting}
+          onConnect={
+            push.linkedBefore ? push.connectAndDrain : () => setShowStoragePicker(true)
+          }
+          onDismiss={() => setReconnectNudge(false)}
+        />
+      )}
 
       {/* タイムライン一覧（Pull-to-Refresh 対応） */}
       <div

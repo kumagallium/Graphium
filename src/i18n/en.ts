@@ -3202,6 +3202,11 @@ export const en: Record<string, string> = {
   "mobile.update.failed": "Couldn't check",
   "mobile.update.idle": "Updates",
 
+  // ── "Connect and send" banner after capturing while not connected ──
+  "mobile.reconnect.message": "Not connected. {count} waiting to send",
+  "mobile.reconnect.action": "Connect and send",
+  "mobile.reconnect.dismiss": "Dismiss",
+
   // ── PDF エクスポート ──
   "pdf.export": "Print / PDF",
   "pdf.exporting": "Preparing...",

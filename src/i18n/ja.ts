@@ -3201,6 +3201,11 @@ export const ja: Record<string, string> = {
   "mobile.update.failed": "確かめられませんでした",
   "mobile.update.idle": "更新",
 
+  // ── 未接続のまま撮ったときの「つないで送る」帯 ──
+  "mobile.reconnect.message": "未接続です。{count} 件が送信待ちです",
+  "mobile.reconnect.action": "つないで送る",
+  "mobile.reconnect.dismiss": "閉じる",
+
   // ── PDF エクスポート ──
   "pdf.export": "印刷・PDF",
   "pdf.exporting": "準備中...",

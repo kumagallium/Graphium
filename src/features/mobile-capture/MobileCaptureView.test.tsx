@@ -31,7 +31,7 @@
 // usePushQueue / usePushSettings はモック（キュー・認可の実物は hook 側の責務）。
 
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, cleanup, waitFor, within } from "@testing-library/react";
 import { MobileCaptureView } from "./MobileCaptureView";
 import { parseGraphiumCaptureFile } from "./inbox/capture-file";
 import { LocaleProvider } from "../../i18n";
@@ -753,5 +753,52 @@ describe("実験フラグ撤去後の昇格（唯一のモバイル体験）", (
 
     capture("image/*", [jpeg()]);
     await waitFor(() => expect(enqueueForSend).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe("未接続のまま撮ったときの「つないで送る」帯", () => {
+  it("shows after a capture while disconnected and connects from the banner tap", async () => {
+    const connectAndDrain = vi.fn();
+    usePushQueueMock.mockReturnValue(
+      pushUi({
+        connected: false,
+        linkedBefore: true,
+        connectAndDrain,
+        items: [queueItem("a", "graphium-a.jpg")],
+      }),
+    );
+    renderView();
+    // 撮る前は出さない（リスト下の「送信 (n)」だけ）
+    expect(screen.queryByTestId("reconnect-nudge-banner")).toBeNull();
+
+    capture("image/*", [jpeg()]);
+    const banner = await screen.findByTestId("reconnect-nudge-banner");
+    expect(banner.textContent).toContain("1 waiting to send");
+    expect(connectAndDrain).not.toHaveBeenCalled();
+
+    fireEvent.click(within(banner).getByRole("button", { name: "Connect and send" }));
+    expect(connectAndDrain).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not show while connected", async () => {
+    const enqueueForSend = vi.fn<(files: File[]) => Promise<boolean>>(async () => true);
+    usePushQueueMock.mockReturnValue(
+      pushUi({ enqueueForSend, items: [queueItem("a", "graphium-a.jpg")] }),
+    );
+    renderView();
+    capture("image/*", [jpeg()]);
+    await waitFor(() => expect(enqueueForSend).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId("reconnect-nudge-banner")).toBeNull();
+  });
+
+  it("opens the storage picker for someone who never connected, and can be dismissed", async () => {
+    usePushQueueMock.mockReturnValue(
+      pushUi({ connected: false, linkedBefore: false, items: [queueItem("a", "graphium-a.jpg")] }),
+    );
+    renderView();
+    capture("image/*", [jpeg()]);
+    const banner = await screen.findByTestId("reconnect-nudge-banner");
+    fireEvent.click(within(banner).getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByTestId("reconnect-nudge-banner")).toBeNull();
   });
 });
