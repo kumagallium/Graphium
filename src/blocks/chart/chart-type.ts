@@ -21,6 +21,7 @@ import {
   STACK_GAP_RANGE,
   STACK_LABEL_POSITIONS,
   SERIES_TYPES,
+  SERIES_CONNECTS,
   SYMBOL_SHAPES,
   SYMBOL_SIZES,
   FIGURE_TYPE_ID_PATTERN,
@@ -55,9 +56,9 @@ const ID_PATTERN = FIGURE_TYPE_ID_PATTERN;
 /** 言語ごとの文字列（en が基準。無い言語は en に落ちる） */
 export type LocalizedText = { en: string; ja: string };
 
-/** 列の割り当て枠。x は 1 列、y は multiple のとき複数列 */
+/** 列の割り当て枠。x は 1 列、y は multiple のとき複数列、error は誤差の列（系列が 1 本の参照先だけ） */
 export type ChartTypeSlot = {
-  role: "x" | "y";
+  role: "x" | "y" | "error";
   label: LocalizedText;
   /** 列名に含まれる語（大文字小文字・空白・記号を無視して比べる） */
   match: string[];
@@ -82,6 +83,7 @@ export type ChartTypeConfig = {
   legendPosition?: ChartBlockConfig["legendPosition"];
   legendOrient?: ChartBlockConfig["legendOrient"];
   showFrame?: boolean;
+  equalAspect?: boolean;
   xAxisDetail?: Partial<AxisDetail>;
   yAxisDetail?: Partial<AxisDetail>;
   yRightAxisDetail?: Partial<AxisDetail>;
@@ -91,7 +93,7 @@ export type ChartTypeConfig = {
 /** 型が系列に当てる見た目（許可リスト） */
 export type ChartTypeSeriesStyle = Pick<
   ChartSeriesConfig,
-  "lineType" | "lineWidth" | "showSymbol" | "symbol" | "symbolSize" | "barWidth" | "type"
+  "lineType" | "lineWidth" | "showSymbol" | "symbol" | "symbolSize" | "barWidth" | "type" | "connect" | "step" | "area"
 >;
 
 export type ChartFigureType = {
@@ -147,7 +149,7 @@ function parseLocalized(raw: unknown, max: number, required: boolean): Localized
 function parseSlot(raw: unknown): ChartTypeSlot | null {
   if (!isPlainObject(raw)) return null;
   const role = own(raw, "role");
-  if (role !== "x" && role !== "y") return null;
+  if (role !== "x" && role !== "y" && role !== "error") return null;
   const label = parseLocalized(own(raw, "label"), LIMITS.label, true);
   if (!label) return null;
   const rawMatch = own(raw, "match");
@@ -216,7 +218,7 @@ function parseTypeConfig(raw: unknown): ChartTypeConfig {
   if (typeof aspect === "string" && Object.prototype.hasOwnProperty.call(CHART_ASPECT_RATIOS, aspect)) {
     out.aspect = aspect as ChartBlockConfig["aspect"];
   }
-  for (const key of ["showLegend", "showFrame"] as const) {
+  for (const key of ["showLegend", "showFrame", "equalAspect"] as const) {
     const v = own(raw, key);
     if (typeof v === "boolean") out[key] = v;
   }
@@ -250,6 +252,12 @@ function parseSeriesStyle(raw: unknown): ChartTypeSeriesStyle {
   if (oneOf(BAR_WIDTHS, barWidth)) out.barWidth = barWidth;
   const type = own(raw, "type");
   if (oneOf(SERIES_TYPES, type)) out.type = type;
+  const connect = own(raw, "connect");
+  if (oneOf(SERIES_CONNECTS, connect)) out.connect = connect;
+  for (const key of ["step", "area"] as const) {
+    const v = own(raw, key);
+    if (typeof v === "boolean") out[key] = v;
+  }
   return out;
 }
 
@@ -358,7 +366,7 @@ function overlayConfig(base: ChartBlockConfig, patch: ChartTypeConfig): ChartBlo
   const plain = [
     "chartType", "xAxisName", "yAxisName", "yRightAxisName", "xAxisKind",
     "xMin", "xMax", "yMin", "yMax", "yRightMin", "yRightMax",
-    "aspect", "showLegend", "legendPosition", "legendOrient", "showFrame",
+    "aspect", "showLegend", "legendPosition", "legendOrient", "showFrame", "equalAspect",
   ] as const;
   for (const key of plain) {
     const v = patch[key];
@@ -419,6 +427,21 @@ export function applyChartType(
     }
   }
 
+  // 誤差の列: 参照先ごとに、系列が 1 本だけでまだ誤差の列が無く、error スロットに一致する列が
+  // ちょうど 1 つのときだけ割り当てる（迷う場合は何もしない。既存の系列の色・名前・列は変えない）
+  const errorSlot = type.slots.find((s) => s.role === "error");
+  if (errorSlot) {
+    const counts = new Map<string, number>();
+    for (const s of series) counts.set(s.sourceBlockId, (counts.get(s.sourceBlockId) ?? 0) + 1);
+    series = series.map((s) => {
+      const columns = columnsBySource.get(s.sourceBlockId);
+      if (!columns || counts.get(s.sourceBlockId) !== 1 || s.errorColumn !== undefined) return s;
+      const found = matchColumns(columns, errorSlot.match);
+      if (found.length !== 1 || found[0] === s.xColumn || found[0] === s.yColumn) return s;
+      return { ...s, errorColumn: found[0] };
+    });
+  }
+
   const record = { id: type.id, version: type.version, name: chartTypeText(type.name, locale) };
   return parseChartBlockConfig(JSON.stringify({ ...next, series, figureType: record }));
 }
@@ -465,9 +488,16 @@ export function chartTypeFromConfig(
     const label = clampText(config.yAxisName || yColumns[0], LIMITS.label);
     slots.push({ role: "y", label: { en: label, ja: label }, match: fit(yColumns), multiple: true });
   }
+  if (first?.errorColumn !== undefined && exists(first.errorColumn)) {
+    const label = clampText(first.errorColumn, LIMITS.label);
+    slots.push({ role: "error", label: { en: label, ja: label }, match: fit([first.errorColumn]) });
+  }
   const style: Record<string, unknown> = {};
   if (first) {
-    for (const key of ["lineType", "lineWidth", "showSymbol", "symbol", "symbolSize", "barWidth", "type"] as const) {
+    for (const key of [
+      "lineType", "lineWidth", "showSymbol", "symbol", "symbolSize", "barWidth", "type",
+      "connect", "step", "area",
+    ] as const) {
       if (first[key] !== undefined) style[key] = first[key];
     }
   }
@@ -496,6 +526,7 @@ export function chartTypeFromConfig(
       legendPosition: config.legendPosition,
       legendOrient: config.legendOrient,
       showFrame: config.showFrame,
+      ...(config.equalAspect !== undefined ? { equalAspect: config.equalAspect } : {}),
       xAxisDetail: config.xAxisDetail,
       yAxisDetail: config.yAxisDetail,
       yRightAxisDetail: config.yRightAxisDetail,

@@ -417,3 +417,177 @@ describe("chartTypeFromConfig と往復", () => {
     expect(parseChartBlockConfig(JSON.stringify(out))).toEqual(out);
   });
 });
+
+describe("図の型: 線の描き方・誤差の列・縦横の目盛り", () => {
+  it("seriesStyle の許可リストに connect・step・area が入り、値は決まった型だけ通す", () => {
+    const t = parseChartType({
+      ...validRaw(),
+      seriesStyle: { connect: "data", step: true, area: false },
+    })!;
+    expect(t.seriesStyle).toEqual({ connect: "data", step: true, area: false });
+    const bad = parseChartType({
+      ...validRaw(),
+      seriesStyle: { connect: "other", step: "yes", area: 1 },
+    })!;
+    expect(bad.seriesStyle).toEqual({});
+  });
+
+  it("型は errorColumn を直接書けない（seriesStyle に入れても捨てる）", () => {
+    const t = parseChartType({ ...validRaw(), seriesStyle: { errorColumn: "err", lineWidth: "thin" } })!;
+    expect(t.seriesStyle).toEqual({ lineWidth: "thin" });
+    const out = applyChartType(
+      base({ series: [{ sourceBlockId: "t1", xColumn: "a", yColumn: "b" }] }),
+      t,
+      new Map()
+    );
+    expect(out.series[0].errorColumn).toBeUndefined();
+  });
+
+  it("config の許可リストに equalAspect が入る（真偽値だけ）", () => {
+    expect(parseChartType({ ...validRaw(), config: { equalAspect: true } })!.config.equalAspect).toBe(true);
+    expect(parseChartType({ ...validRaw(), config: { equalAspect: "yes" } })!.config.equalAspect).toBeUndefined();
+    const out = applyChartType(base(), parseChartType({ ...validRaw(), config: { equalAspect: true } })!, new Map());
+    expect(out.equalAspect).toBe(true);
+  });
+
+  it("slots の role に error を足せる。上限と掃除は他と同じ", () => {
+    const slot = { role: "error", label: { en: "Err\u0007or", ja: "誤差" }, match: ["err", "sigma"] };
+    const t = parseChartType({ ...validRaw(), slots: [slot] })!;
+    expect(t.slots[0].role).toBe("error");
+    expect(t.slots[0].label.en).toBe("Error");
+    expect(parseChartType({ ...validRaw(), slots: [{ ...slot, role: "z" }] })).toBeNull();
+    expect(parseChartType({ ...validRaw(), slots: [{ ...slot, match: ["a".repeat(61)] }] })).toBeNull();
+    expect(
+      parseChartType({ ...validRaw(), slots: [{ ...slot, match: Array.from({ length: 21 }, () => "e") }] })
+    ).toBeNull();
+  });
+
+  describe("applyChartType: error スロットの割り当て", () => {
+    const errType = (match: string[] = ["err"]) =>
+      parseChartType({
+        ...validRaw(),
+        slots: [{ role: "error", label: { en: "Error", ja: "誤差" }, match }],
+      })!;
+    const one = (over: Record<string, unknown> = {}) => ({
+      sourceBlockId: "t1",
+      xColumn: "pos",
+      yColumn: "signal",
+      ...over,
+    });
+
+    it("系列が 1 本で、一致する列がちょうど 1 つなら errorColumn にする", () => {
+      const out = applyChartType(
+        base({ series: [one({ color: "#112233", label: "mine" })] }),
+        errType(),
+        new Map([["t1", ["pos", "signal", "signal_err"]]])
+      );
+      expect(out.series).toHaveLength(1);
+      expect(out.series[0]).toMatchObject({
+        errorColumn: "signal_err",
+        color: "#112233",
+        label: "mine",
+        yColumn: "signal",
+        xColumn: "pos",
+      });
+    });
+
+    it("参照先ごとに判定する", () => {
+      const out = applyChartType(
+        base({ series: [one(), one({ sourceBlockId: "t2" })] }),
+        errType(),
+        new Map([
+          ["t1", ["pos", "signal", "err"]],
+          ["t2", ["pos", "signal", "err"]],
+        ])
+      );
+      expect(out.series.map((s) => s.errorColumn)).toEqual(["err", "err"]);
+    });
+
+    it("同じ参照先に系列が 2 本以上なら何もしない", () => {
+      const out = applyChartType(
+        base({ series: [one(), one({ yColumn: "other" })] }),
+        errType(),
+        new Map([["t1", ["pos", "signal", "other", "err"]]])
+      );
+      expect(out.series.map((s) => s.errorColumn)).toEqual([undefined, undefined]);
+    });
+
+    it("すでに errorColumn があれば変えない", () => {
+      const out = applyChartType(
+        base({ series: [one({ errorColumn: "mine" })] }),
+        errType(),
+        new Map([["t1", ["pos", "signal", "err", "mine"]]])
+      );
+      expect(out.series[0].errorColumn).toBe("mine");
+    });
+
+    it("一致する列が 0 個・2 個以上なら何もしない", () => {
+      const cols = (c: string[]) => new Map([["t1", c]]);
+      expect(applyChartType(base({ series: [one()] }), errType(), cols(["pos", "signal"])).series[0].errorColumn).toBeUndefined();
+      expect(
+        applyChartType(base({ series: [one()] }), errType(), cols(["pos", "signal", "err1", "err2"])).series[0].errorColumn
+      ).toBeUndefined();
+    });
+
+    it("X・Y に使っている列は誤差の列にしない", () => {
+      const out = applyChartType(
+        base({ series: [one({ yColumn: "err_signal" })] }),
+        errType(),
+        new Map([["t1", ["pos", "err_signal"]]])
+      );
+      expect(out.series[0].errorColumn).toBeUndefined();
+    });
+  });
+
+  describe("chartTypeFromConfig", () => {
+    it("最初の系列の errorColumn を match にした error スロットを作り、線の描き方を seriesStyle に入れる", () => {
+      const type = chartTypeFromConfig(
+        base({
+          series: [{ sourceBlockId: "t1", xColumn: "pos", yColumn: "sig", errorColumn: "sig_err", connect: "data", step: true, area: true }],
+          equalAspect: true,
+        }),
+        { id: "with-error", version: "1", name: "n" }
+      )!;
+      const slot = type.slots.find((s) => s.role === "error")!;
+      expect(slot.match).toEqual(["sig_err"]);
+      expect(type.seriesStyle).toEqual({ connect: "data", step: true, area: true });
+      expect(type.seriesStyle).not.toHaveProperty("errorColumn");
+      expect(type.config.equalAspect).toBe(true);
+    });
+
+    it("誤差の列が無ければ error スロットは作らない。実在しない列は入れない", () => {
+      const none = chartTypeFromConfig(base({ series: [{ sourceBlockId: "t1", xColumn: "a", yColumn: "b" }] }), {
+        id: "x",
+        version: "1",
+        name: "n",
+      })!;
+      expect(none.slots.some((s) => s.role === "error")).toBe(false);
+      expect("equalAspect" in none.config).toBe(false);
+      const gone = chartTypeFromConfig(
+        base({ series: [{ sourceBlockId: "t1", xColumn: "a", yColumn: "b", errorColumn: "e" }] }),
+        { id: "x", version: "1", name: "n" },
+        () => ["a", "b"]
+      )!;
+      expect(gone.slots.some((s) => s.role === "error")).toBe(false);
+    });
+
+    it("往復: 作った型を別の表に当てると、同じ形の図になる", () => {
+      const type = chartTypeFromConfig(
+        base({
+          series: [{ sourceBlockId: "t1", xColumn: "pos", yColumn: "sig", errorColumn: "sig_err", step: true }],
+          equalAspect: true,
+        }),
+        { id: "round", version: "1", name: "n" }
+      )!;
+      const reparsed = parseChartType(JSON.parse(serializeChartType(type)))!;
+      const out = applyChartType(
+        base({ series: [{ sourceBlockId: "t9", xColumn: "pos", yColumn: "sig" }] }),
+        reparsed,
+        new Map([["t9", ["pos", "sig", "sig_err"]]])
+      );
+      expect(out.series[0]).toMatchObject({ errorColumn: "sig_err", step: true });
+      expect(out.equalAspect).toBe(true);
+      expect(parseChartBlockConfig(JSON.stringify(out))).toEqual(out);
+    });
+  });
+});

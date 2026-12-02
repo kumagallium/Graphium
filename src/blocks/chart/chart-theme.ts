@@ -55,6 +55,9 @@ export const CHART_LEGEND_ITEM_COMPACT_WIDTH = 30;
 /** 折れ線の線幅（medium = 従来の 2px） */
 export const CHART_LINE_WIDTHS = { thin: 1, medium: 2, thick: 3 } as const;
 
+/** 線の下を塗るときの不透明度（線より目立たない薄さ） */
+export const CHART_AREA_OPACITY = 0.15;
+
 /**
  * マーカーの径。折れ線は線が主役なので小さめ、散布図は点が主役なので大きめ
  *（medium = 従来の line 7px / scatter 10px）。

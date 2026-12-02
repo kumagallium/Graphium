@@ -393,6 +393,91 @@ export const Scatter: StoryObj = {
   ),
 };
 
+/** 見出しと行を文字列で渡して、チャートが参照するテーブルブロックを作る（合成データ用） */
+function plainTable(id: string, headers: string[], rows: string[][]) {
+  return {
+    id,
+    type: "table",
+    content: {
+      type: "tableContent",
+      rows: [headers, ...rows].map((r) => ({ cells: r.map((c) => cell(c)) })),
+    },
+  };
+}
+
+// 誤差棒: 折れ線と散布図に、同じ表の「誤差」列から縦のひげを重ねる（合成データ）
+export const ErrorBars: StoryObj = {
+  name: "誤差棒（折れ線＋散布図、誤差の列）",
+  render: () => (
+    <ErrorBoundary>
+      <ChartDemo
+        hideTables
+        lead="合成データ。系列ごとに「誤差の列」を選ぶと、± の縦のひげが描かれる。"
+        baseTables={[
+          plainTable(
+            "err-table",
+            ["x", "a", "a の誤差", "b", "b の誤差"],
+            Array.from({ length: 8 }, (_, i) => [
+              String(i + 1),
+              (2 + i * 0.9 + Math.sin(i) * 0.4).toFixed(2),
+              (0.3 + (i % 3) * 0.15).toFixed(2),
+              (9 - i * 0.7 + Math.cos(i) * 0.3).toFixed(2),
+              (0.2 + (i % 4) * 0.1).toFixed(2),
+            ])
+          ),
+        ]}
+        config={{
+          chartType: "line",
+          series: series([
+            { sourceBlockId: "err-table", xColumn: "x", yColumn: "a", errorColumn: "a の誤差" },
+            {
+              sourceBlockId: "err-table",
+              xColumn: "x",
+              yColumn: "b",
+              errorColumn: "b の誤差",
+              type: "scatter",
+            },
+          ]),
+          xAxisName: "x",
+          yAxisName: "y",
+        }}
+      />
+    </ErrorBoundary>
+  ),
+};
+
+// 行の順につなぐ線＋塗り＋縦横の目盛りを等しく: 往復する線を X で並べ替えずに描く（合成データ）
+export const ConnectByRowOrderWithArea: StoryObj = {
+  name: "行の順につなぐ線＋線の下を塗る（縦横の目盛りを等しく）",
+  render: () => (
+    <ErrorBoundary>
+      <ChartDemo
+        hideTables
+        lead="合成データ。「つなぎ方」を表の行の順にすると、往復する線が崩れない。"
+        baseTables={[
+          plainTable(
+            "loop-table",
+            ["x", "y"],
+            Array.from({ length: 25 }, (_, i) => {
+              const t = (i / 24) * Math.PI * 2;
+              return [(Math.cos(t) * 2).toFixed(3), (Math.sin(t) * 1 + 1).toFixed(3)];
+            })
+          ),
+        ]}
+        config={{
+          chartType: "line",
+          series: series([
+            { sourceBlockId: "loop-table", xColumn: "x", yColumn: "y", connect: "data", area: true },
+          ]),
+          equalAspect: true,
+          xAxisName: "x",
+          yAxisName: "y",
+        }}
+      />
+    </ErrorBoundary>
+  ),
+};
+
 // 凡例をグラフ内（右上）に置き、縦に並べる
 export const InsideLegend: StoryObj = {
   name: "凡例をグラフ内（右上・縦）",

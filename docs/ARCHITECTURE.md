@@ -485,7 +485,17 @@ talks to LLM and embedding backends.
   that never reaches series, data sources or captions, with length caps on
   every string. Applying a type copies its values into the block's config
   and maps columns by name hints (`slots`), so a chart never depends on the
-  type being installed. **Tables with a date/time column** complement it on the input
+  type being installed. A series can carry a symmetric error column, drawn
+  as whiskers on line, scatter and non-stacked bar series (an ECharts
+  custom series kept out of the legend; errors stay aligned with their rows
+  through sorting and decimation, and are scaled with the row in offset
+  display). Line series can keep table row order instead of sorting by x
+  (`connect: "data"`, for loops and back-and-forth sweeps), step, or fill
+  the area below; the figure can make one unit equally long on both numeric
+  axes (`equalAspect`), widening the narrower range around its centre and
+  never moving an axis the user fixed. Figure types can express all of
+  these, but an error column is only ever assigned by name hints — a type
+  never writes one directly. **Tables with a date/time column** complement it on the input
   side: any standard table can be given a `datetime-auto` column (from
   the column handle menu), after which
   adding a row with the ordinary table controls stamps that column (the
