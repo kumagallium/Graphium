@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Image, FileText, Table, Video, Volume2, Link, StickyNote, Bot, History, Scissors, Wrench, PanelLeftClose, RefreshCw, Sparkles, Trash2, Settings as SettingsIcon, CircleHelp, Library, FilePlus, ArrowRight, Waypoints, FolderInput, Plus, LayoutTemplate, Search, Smartphone, MessageSquare, ListOrdered, House, MessagesSquare } from "lucide-react";
 import { MeetingRecorderSidebar } from "../features/meeting-recorder/MeetingRecorderSidebar";
+import { VoiceWritingSidebar } from "../features/voice-writing/VoiceWritingSidebar";
+import { isVoiceWritingActive, useVoiceWriting } from "../features/voice-writing/store";
 import { useMeetingRecorder } from "../features/meeting-recorder/use-meeting-recorder";
 import { NewNoteSplitButton } from "./NewNoteSplitButton";
 import { AiUpgradeNotice } from "./AiUpgradeNotice";
@@ -400,6 +402,8 @@ export function FileSidebar({
 }: FileSidebarProps) {
   const meeting = useMeetingRecorder();
   const recording = meeting.phase === "recording" || meeting.phase === "stopping";
+  // 声で書いている間も、同じ場所に同じ部品で出す（録音を優先）
+  const voiceWriting = isVoiceWritingActive(useVoiceWriting());
   // 音声ノートはデスクトップ版だけ
   const voiceNoteHandler = isTauri() ? onNewVoiceNote : undefined;
   const t = useT();
@@ -1220,8 +1224,8 @@ export function FileSidebar({
       <div className="p-4 border-b border-sidebar-border">
         <div className="flex items-center justify-between mb-3">
           {/* ロゴを押すとホームへ戻る（入口はホームのボタンが主で、こちらは作法としての近道） */}
-          {recorderSlot || recording ? (
-            (recorderSlot ?? <MeetingRecorderSidebar variant="inline" />)
+          {recorderSlot || recording || voiceWriting ? (
+            (recorderSlot ?? (recording ? <MeetingRecorderSidebar variant="inline" /> : <VoiceWritingSidebar variant="inline" />))
           ) : onShowRecords ? (
             <button onClick={onShowRecords} aria-label={t("records.nav")} className="rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
               <BrandLockup className="h-7" />

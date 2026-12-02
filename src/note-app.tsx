@@ -5,7 +5,7 @@ import type { DropdownPosition } from "@/ui/dropdown";
 import { useFloatingPlacement } from "@/ui/floating-position";
 import { createPortal } from "react-dom";
 import { Component, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ErrorInfo, type ReactNode, type SetStateAction } from "react";
-import { Save, FileDown, Share2, MoreHorizontal, Network, GitBranch, ListChecks, Bot, History, FileText, FileType, PanelLeftOpen, BookPlus, BookOpen, Trash2, Archive, ArchiveRestore, StickyNote, Link2, Check, Pin, MoveHorizontal, RectangleVertical, ClipboardList, LayoutTemplate, GitPullRequestArrow, Sparkles, FolderInput, UploadCloud, Smartphone, Mic } from "lucide-react";
+import { Save, FileDown, Share2, MoreHorizontal, Network, GitBranch, ListChecks, Bot, History, FileText, FileType, PanelLeftOpen, BookPlus, BookOpen, Trash2, Archive, ArchiveRestore, StickyNote, Link2, Check, Pin, MoveHorizontal, RectangleVertical, ClipboardList, LayoutTemplate, GitPullRequestArrow, Sparkles, FolderInput, UploadCloud, Smartphone } from "lucide-react";
 import { apiBase, isTauri, tauriDetectionDetail } from "./lib/platform";
 import { isUnknownModelTopic, runUnknownModelBackfill, type UsageEventLite } from "./features/wiki/unknown-model-backfill";
 import { openExternalUrl } from "./lib/external-link";
@@ -663,6 +663,8 @@ import { setMeetingNoteActions } from "./features/meeting-recorder/note-actions"
 import { getOpenNoteEditor } from "./lib/open-note-editors";
 import { newId } from "./lib/id";
 import { MeetingRecorderSidebar } from "./features/meeting-recorder/MeetingRecorderSidebar";
+import { VoiceWritingSidebar } from "./features/voice-writing/VoiceWritingSidebar";
+import { VoiceWritingButton, canUseVoiceWriting } from "./features/voice-writing/VoiceWritingButton";
 import { MeetingRecorderMount, type MeetingBlockInsertProps } from "./features/meeting-recorder/MeetingRecorderMount";
 import { buildMeetingTranscriptBlock, insertMeetingTranscriptBlock, READY_MEETING_BLOCK_PROPS } from "./blocks/meeting-transcript";
 import { exportNoteToMarkdown } from "./features/markdown-export";
@@ -995,8 +997,6 @@ function NoteHeaderMenu({
   saveDisabled,
   onGenerateTitle,
   generatingTitle,
-  onRouteVoiceRecord,
-  canRouteVoiceRecord,
   onExportPdf,
   pdfExporting,
   onExportMarkdown,
@@ -1049,10 +1049,6 @@ function NoteHeaderMenu({
   onGenerateTitle?: () => void;
   /** タイトル生成中（項目を無効にして「付けています…」を出す） */
   generatingTitle?: boolean;
-  /** 声の記録をステップへ振り分ける（デスクトップ・AI あり・普通のノートだけ渡す。未指定なら項目ごと隠す） */
-  onRouteVoiceRecord?: () => void;
-  /** 振り分けの入口を出してよいか。メニューを開いている間だけ評価する（ステップが 1 つ以上あるか） */
-  canRouteVoiceRecord?: () => boolean;
   onExportPdf: () => void;
   pdfExporting: boolean;
   /** ノートを Markdown ファイルとしてエクスポートする */
@@ -1217,16 +1213,6 @@ function NoteHeaderMenu({
             >
               <Sparkles size={14} />
               {generatingTitle ? t("editor.aiTitle.generating") : t("editor.aiTitle.menu")}
-            </button>
-          )}
-          {onRouteVoiceRecord && (canRouteVoiceRecord?.() ?? true) && (
-            <button
-              className={itemClass}
-              data-tooltip={t("voiceRouting.menuHint")}
-              onClick={() => { onRouteVoiceRecord(); setOpen(false); }}
-            >
-              <Mic size={14} />
-              {t("voiceRouting.menu")}
             </button>
           )}
           {/* 2. このノートをもとに別のものを作る（複製・テンプレート） */}
@@ -8197,6 +8183,15 @@ function NoteEditorInner({
             onClick={() => setRightTab("comments")}
           />
         )}
+        {/* 声で書く（デスクトップ版の普通のノートだけ。AI は要らない）。▾ の「録音から入れる…」だけ AI が要る */}
+        {fileId && canUseVoiceWriting({ tauri: isTauri(), isWikiDoc: !!isWikiDoc, isSkillDoc: !!isSkillDoc, archived: !!archived, trashed: !!trashed }) && (
+          <VoiceWritingButton
+            noteId={fileId}
+            getEditor={() => editorRef.current}
+            onImport={aiAvailable && agentConfigured ? () => setVoiceRoutingOpen(true) : undefined}
+            canImport={() => collectAllSteps(editorRef.current?.document ?? []).length > 0}
+          />
+        )}
         <NoteHeaderMenu
           onSave={saveNow}
           onTakeSnapshot={
@@ -8213,13 +8208,6 @@ function NoteEditorInner({
               : undefined
           }
           generatingTitle={generatingTitle}
-          onRouteVoiceRecord={
-            // デスクトップ版の普通のノートだけ（文字起こしの素材はデスクトップにしか無い）。AI を使っていないなら出さない
-            isTauri() && !isWikiDoc && !isSkillDoc && !archived && !trashed && aiAvailable && agentConfigured
-              ? () => setVoiceRoutingOpen(true)
-              : undefined
-          }
-          canRouteVoiceRecord={() => collectAllSteps(editorRef.current?.document ?? []).length > 0}
           onExportPdf={handleExportPdf}
           pdfExporting={pdfExporting}
           onExportMarkdown={handleExportMarkdown}
@@ -18410,6 +18398,7 @@ export function NoteApp() {
               <PanelLeftOpen size={16} />
             </button>
             <MeetingRecorderSidebar variant="rail" />
+            <VoiceWritingSidebar variant="rail" />
           </div>
         ) : (
           <FileSidebar
