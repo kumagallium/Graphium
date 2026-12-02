@@ -71,6 +71,7 @@ The model guide in Settings has been revised each time I measured again. Part of
 
 | What it does now | What it rests on | Measurement |
 |---|---|---|
+| Voice records are sorted into plan steps by an AI, not by rules. The checking list offers a button to listen again and the text as heard, and a row the AI could not decide is not added until a step is chosen | With synthesized speech, the step was right for 16 to 17 of 17 records with Claude Opus 5.5 and 15 to 16 with gpt-oss-120b; simple rules alone got 10 to 14. With strong noise a number was heard as a different value | [If I say where each record goes while I work, can an AI sort it into the right steps afterwards?](/evaluations/voice-step-routing) (2026-12-02) |
 | Voice input passes the Latin-script terms (formulas, acronyms) from note titles and headings as a hint, space-separated, with Frequent terms at the end | With synthesized speech, Latin-script words spelled correctly went from 7 to 15 of 26, the same as giving the exact answers | [Hints for voice input](/evaluations/voice-input-hints) (2026-11-22) |
 
 ### Voice notes
@@ -103,6 +104,7 @@ I also keep results that did not work out, points I could not settle, and points
 | Checking a plan by hindsight | On hold until the answer key is rebuilt | [Checking where a plan comes from](/evaluations/plan-grounding-check) |
 | Picking Japanese hint words for voice input from my notes | Not adopted. Frequent words did not help (8 → 9 of 26), and words that share characters with a misheard word were mostly unrelated. Japanese words are left to Frequent terms | [Hints for voice input](/evaluations/voice-input-hints) |
 | Asking for the number of topics in a voice-note summary in a sentence ("one per 5 to 10 minutes") | Not adopted. The smaller model split a 56-minute recording into 21 topics. The count is now passed as an upper limit from the recording's length | [Short voice-note summaries](/evaluations/voice-note-summary-shape) |
+| Sorting voice records into plan steps by simple rules (exact match) alone | Not adopted. Mishearings and notation differences left it at 10 to 14 of 17, and missing one cue shifted everything after it | [If I say where each record goes while I work, can an AI sort it into the right steps afterwards?](/evaluations/voice-step-routing) |
 
 ## How I measure
 
@@ -126,6 +128,7 @@ Most of these use my own working notes, so the questions and answers themselves 
 
 | Measured | Question | Area |
 |---|---|---|
+| 2026-12-02 | [If I say where each record goes while I work, can an AI sort it into the right steps afterwards?](/evaluations/voice-step-routing) | Voice input |
 | 2026-11-30 | [An observation keeps the conditions it was made under](/evaluations/observation-conditions) | Knowledge |
 | 2026-11-30 | [Rule frames keep both a condition and a consequence](/evaluations/rule-frames) | Knowledge |
 | 2026-11-30 | [Is a short voice-note summary the model's fault, or the request's?](/evaluations/voice-note-summary-shape) | Voice notes |

@@ -137,6 +137,7 @@ const enSidebar = [
         text: 'Voice input',
         collapsed: true,
         items: [
+          { text: 'Sorting voice records into steps', link: '/evaluations/voice-step-routing' },
           { text: 'Short voice-note summaries', link: '/evaluations/voice-note-summary-shape' },
           { text: 'Hints for voice input', link: '/evaluations/voice-input-hints' },
         ],
@@ -272,6 +273,7 @@ const jaSidebar = [
         text: '声の入力',
         collapsed: true,
         items: [
+          { text: '声の記録のステップへの振り分け', link: '/ja/evaluations/voice-step-routing' },
           { text: '音声ノートの短い要約', link: '/ja/evaluations/voice-note-summary-shape' },
           { text: '声の入力のヒント', link: '/ja/evaluations/voice-input-hints' },
         ],

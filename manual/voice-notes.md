@@ -136,6 +136,61 @@ Audio that is not a meeting recording can be transcribed too, for example a voic
 - **Up to 2 hours, and 500 MB for the original file.** A longer one says **This audio is over 2 hours long. Audio up to 2 hours can be transcribed.** A file that is too large says **This audio is too large to transcribe.** The audio itself is kept either way.
 - **No speaker labels.** A meeting recording separates **Me** and **Others**; this audio is not split by speaker.
 
+## Sorting a voice recording into steps {#route-to-steps}
+
+When your hands are busy, you can record by voice instead of writing. Afterwards, an AI decides which step each utterance belongs to. Once you have checked the result, the records go in as paragraphs at the end of each step's body.
+
+::: info Desktop app only
+This needs the [desktop app](/desktop-app) and a connected AI model. **Sort a voice recording into steps** appears in the note's "…" menu at the top right only when the note has at least one step (a step block). It does not appear for knowledge pages, skills, or notes you have moved to the archive or Trash. It is not available in the browser or on a phone alone.
+:::
+
+### How it goes
+
+1. While you work, record by voice. Audio imported from your phone and a voice-note recording both work. The recording has to be a **transcribed audio material**
+2. In the note's "…" menu, choose **Sort a voice recording into steps**
+3. Choose the recording
+4. The AI decides the step for each utterance
+5. Check the result in the list
+6. Press **Add to note**. Each record goes in as a paragraph at the end of its step's body
+
+### Saying where it goes
+
+Speak like this in the recording.
+
+| What you say | Where it goes |
+|---|---|
+| "Step 3, ..." | The step you name by number |
+| "To the firing step, ..." | The step you name by title |
+| "Next", "next step", "moving on to the second rise" | A cue to move to the next step. It is not kept as a record |
+| Nothing | The current step |
+| "Adding to the earlier weighing step, ..." | The earlier step. The current step does not move |
+
+If you print the plan and carry it with you, you can read the numbers and names off it as you speak.
+
+The recording is read as starting at step 1. If you start recording partway through the plan, say a number or title first, such as "Step 4, ...".
+
+### Checking in the list
+
+The AI's sorting is a proposal. Nothing reaches the body until you have checked it. Each row shows:
+
+- **A time button.** Press it to play from that utterance (**Play from here**)
+- **The text to add.** You can edit it
+- **The text as heard.** It appears under it as **Heard: ...**
+- **The step to add to.** You can change it
+- **Leave out**
+
+A row the AI could not decide changes colour. **Add to note** stays disabled until you choose a step for it or leave it out. What the AI left out, such as cues and self-talk, is gathered at the bottom (**n cues and self-talk will be left out**). Press **Add** to put one back as a record. A row put back keeps the text as heard, and you choose its step yourself.
+
+Each paragraph starts with a time. For a recording made as a voice note in the app, it is the actual time (`[10:05]`), worked out from the start time in the material's name. For a recording whose start time is unknown, such as phone audio, or one whose material you have renamed, it is the position in the recording (`[05:12]`).
+
+### The model it uses
+
+The same setting as clean-up and summaries for voice notes. Choose it under **AI model for clean-up and summaries** in [Models and settings](#settings). The transcript of the recording and the titles of the steps are sent to that model. The setting that [hides names and contact details](#hiding) does not apply to this feature.
+
+### What I measured
+
+I read a script of 24 utterances for an 8-step bread plan in synthesized speech, and measured again with the same recordings after building the feature. The step was right for 16 to 17 of 17 records with Claude Opus 5.5 and 15 to 16 with gpt-oss-120b. Sorting by simple rules alone got 10 to 14 of 17. The conditions and limits are in the [record of the measurement](/evaluations/voice-step-routing).
+
 ## Models and settings {#settings}
 
 ![Settings → AI → Voice notes: model, language, frequent terms, transcribe while recording, AI model for clean-up and summaries, always-hide words](/screenshots/voice-note-settings.png)
@@ -167,5 +222,7 @@ While it downloads, the recording is still made, and it can be transcribed once 
 - **Two sides only.** Everyone on the call is **Others**. Graphium does not tell individual remote speakers apart.
 - **Windows runs on the CPU.** Transcription on Windows is slower, so the text can trail further behind than 20 seconds. Nothing is skipped — Graphium transcribes what has piled up together.
 - **Quiet or silent stretches.** Silence is skipped on purpose so the speech model does not invent text over it; very quiet speech can be skipped with it.
+- **Sorting a voice recording: watch the content more than the step.** With strong noise, a number can be heard as a different value. You cannot tell from the text alone, so replay it with the time button. Table cells are not filled in; the text goes in as a sentence. A weaker model may guess at an instruction it cannot decide.
+- **Sorting is not available in the browser or on a phone alone.** "Hide names and contact details" does not apply to this feature either.
 
 These are deliberate choices rather than bugs; the thresholds are listed in [the FAQ](/faq) (search for "Meeting transcription").

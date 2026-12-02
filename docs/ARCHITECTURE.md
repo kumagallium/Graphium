@@ -213,6 +213,21 @@ talks to LLM and embedding backends.
   written on the desktop still renders on the web; only the desktop can
   read the transcript, and Markdown export includes the utterances only
   for a block rendered in the current session (DATA_MODEL.md §2.6).
+  A transcribed audio material (a voice-note recording, or audio imported
+  from the phone inbox) can also be sorted into the steps of the open note:
+  the note menu's "Sort a voice recording into steps" sends the utterances,
+  the titles of the note's step blocks and the starting step to
+  `POST /api/meeting/route-steps`, which asks the user's model (the same
+  setting as clean-up and summaries) to decide, for each utterance, a `kind`
+  (a record, or a cue / self-talk that is left out), the `step` it belongs to
+  and the `memo` to write. It returns those per utterance and the current
+  step at the end of what it read. A long recording is split by the client
+  and sent in parts, and each part's current step is passed to the next part
+  as its starting step. An utterance missing from the output is added back as
+  a record with no step, so none is dropped silently. The result is only a
+  proposal: the user checks it in a list (each row can be re-aimed, edited or
+  left out, and a row with no step blocks "Add to note") and only then is each
+  record appended to the end of its step's body as a paragraph.
 - `calc` is a Numi-style live calculation block: each line of `props.source` is
   an expression or a variable assignment, evaluated top-to-bottom with mathjs
   (unit-aware, so `5 g / (233.19 g/mol)` works — the target use case is batch /
