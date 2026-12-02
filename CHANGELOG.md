@@ -1,5 +1,12 @@
 # Changelog
 
+## [v0.182.0](https://github.com/kumagallium/Graphium/compare/v0.181.0...v0.182.0) - 2026-12-02
+
+- Bump terser from 5.51.2 to 5.51.4 in the npm-security group across 1 directory by @dependabot[bot] in https://github.com/kumagallium/Graphium/pull/1994
+- [docs] Manual: panels from connected servers in chat (v0.181.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2012
+- feat(prov-export): put the materials the notes use into the PROV ZIP by @kumagallium in https://github.com/kumagallium/Graphium/pull/2013
+- [feat] Keep MCP App panels in notes by @kumagallium in https://github.com/kumagallium/Graphium/pull/2014
+
 ## [v0.181.0](https://github.com/kumagallium/Graphium/compare/v0.180.0...v0.181.0) - 2026-12-02
 
 - [docs] Manual: badge and roadmap row for bulk PROV-JSON-LD export (v0.180.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2007
