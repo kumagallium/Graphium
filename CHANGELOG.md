@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.178.0](https://github.com/kumagallium/Graphium/compare/v0.177.8...v0.178.0) - 2026-12-02
+
+- [feat] Memo from any app: an OS-wide shortcut opens a small memo window by @kumagallium in https://github.com/kumagallium/Graphium/pull/1992
+
 ## [v0.177.8](https://github.com/kumagallium/Graphium/compare/v0.177.7...v0.177.8) - 2026-12-01
 
 - docs(manual): say where OpenSSL and the WebView come from by @kumagallium in https://github.com/kumagallium/Graphium/pull/1990
