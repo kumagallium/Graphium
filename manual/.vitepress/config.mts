@@ -55,6 +55,7 @@ const enSidebar = [
     items: [
       { text: 'Desktop app', link: '/desktop-app' },
       { text: 'Storage & sync', link: '/storage-and-sync' },
+      { text: 'How your data is shaped', link: '/data-structure' },
       { text: 'Connecting an AI assistant (MCP)', link: '/mcp-server' },
     ],
   },
@@ -190,6 +191,7 @@ const jaSidebar = [
     items: [
       { text: 'デスクトップアプリ', link: '/ja/desktop-app' },
       { text: '保存と同期', link: '/ja/storage-and-sync' },
+      { text: 'データの形', link: '/ja/data-structure' },
       { text: 'AI アシスタントから使う (MCP)', link: '/ja/mcp-server' },
     ],
   },
