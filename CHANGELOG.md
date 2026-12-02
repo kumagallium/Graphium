@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.180.0](https://github.com/kumagallium/Graphium/compare/v0.179.1...v0.180.0) - 2026-12-02
+
+- fix(ocr): read phone photos upright (apply the EXIF orientation) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2003
+- [docs] Manual: badge for memos quoted in the note (v0.179.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2001
+- feat(prov-export): export the PROV-JSON-LD of selected or all notes as one ZIP by @kumagallium in https://github.com/kumagallium/Graphium/pull/2005
+
 ## [v0.179.1](https://github.com/kumagallium/Graphium/compare/v0.179.0...v0.179.1) - 2026-12-02
 
 - [feat] Translate Korean keys added upstream since v0.120 by @soonsimi in https://github.com/kumagallium/Graphium/pull/2000
