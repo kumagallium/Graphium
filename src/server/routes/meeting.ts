@@ -3,6 +3,7 @@
 //                               各項目に根拠の発言 id を付けて返す。
 // POST /api/meeting/summarize-merge — 長い会議を分けて要約した結果の重なりを 1 つにまとめる。
 // POST /api/meeting/cleanup   — 文字起こしを読みやすい段落に清書し、各段落に元の発言 id を付けて返す。
+// POST /api/meeting/route-steps — 声の記録（文字起こし）をノートのステップへ振り分ける（付け先と記録の文を返す）。
 // POST /api/meeting/context   — 清書・要約に使うモデルがこのパソコンの LM Studio なら、読み込み中の
 //                               コンテキスト長を返す（送る前に足りるかを画面で確かめる）。
 
@@ -32,6 +33,12 @@ import {
   isMeetingCleanupInputTooLarge,
   sanitizeVocabulary,
 } from "../services/meeting-cleanup.js";
+import {
+  buildVoiceRoutingSystemPrompt,
+  parseVoiceRoutingOutput,
+  isVoiceRoutingInputTooLarge,
+  sanitizeVoiceRoutingSteps,
+} from "../services/voice-routing.js";
 import { maskText, parseMaskTerms } from "../../lib/meeting-mask.js";
 import { noModelRegisteredBody, errorBody, outputTruncatedBody } from "../../lib/ai-error-codes.js";
 import { fetchLoadedContext, isLocalApiBase } from "../services/local-model.js";
@@ -326,6 +333,71 @@ app.post("/cleanup", async (c) => {
     });
   } catch (err) {
     console.error("meeting cleanup error:", err);
+    return c.json(errorBody(err), 500);
+  }
+});
+
+app.post("/route-steps", async (c) => {
+  const body = await c.req
+    .json<{ model?: string; language?: string; utterances?: unknown; steps?: unknown; startStep?: unknown }>()
+    .catch(() => null);
+  if (!body) return c.json({ error: "Invalid JSON body." }, 400);
+
+  if (!isGenerationLanguage(body.language)) {
+    return c.json({ error: `language must be one of: ${GENERATION_LANGUAGES.join(", ")}.` }, 400);
+  }
+  const language = body.language;
+  if (!Array.isArray(body.utterances) || !body.utterances.every(isUtterance)) {
+    return c.json({ error: "utterances is invalid." }, 400);
+  }
+  const utterances = (body.utterances as MeetingUtterance[]).filter((u) => u.text.trim().length > 0);
+  if (utterances.length === 0) {
+    return c.json({ error: "No utterances to route." }, 400);
+  }
+  if (isVoiceRoutingInputTooLarge(utterances, language)) {
+    return c.json(
+      { error: "The transcript is too large to route at once.", code: "INPUT_TOO_LARGE" },
+      413,
+    );
+  }
+  const steps = sanitizeVoiceRoutingSteps(body.steps);
+  if (!steps) return c.json({ error: "steps is invalid." }, 400);
+  const startStep =
+    typeof body.startStep === "number" &&
+    Number.isInteger(body.startStep) &&
+    body.startStep >= 1 &&
+    body.startStep <= steps.length
+      ? body.startStep
+      : 1;
+
+  const modelConfig = resolveModelConfig(c, { modelName: body.model });
+  if (!modelConfig) {
+    return c.json(noModelRegisteredBody(), 400);
+  }
+
+  try {
+    const model = await createModel(modelConfig);
+    const result = await runAgentLoop({
+      model,
+      modelId: modelConfig.modelId,
+      systemPrompt: buildVoiceRoutingSystemPrompt(language, steps, startStep),
+      messages: [{ role: "user" as const, content: buildMeetingSummaryUserMessage(utterances, language) }],
+      maxSteps: 1,
+      feature: "meeting.routeSteps",
+      modelConfig,
+      abortSignal: c.req.raw.signal,
+      temperature: 0,
+    });
+
+    // 出力が上限で切れていたら、後半の欠けた振り分けになるので失敗にして理由を伝える
+    if (result.finishReason === "length") return c.json(outputTruncatedBody(), 502);
+    const parsed = parseVoiceRoutingOutput(result.message ?? "", utterances, steps.length, startStep);
+    if (!parsed) {
+      return c.json({ error: "The AI's reply could not be read." }, 502);
+    }
+    return c.json({ ...parsed, model: result.model, tokenUsage: result.tokenUsage });
+  } catch (err) {
+    console.error("meeting route-steps error:", err);
     return c.json(errorBody(err), 500);
   }
 });

@@ -334,3 +334,38 @@ describe("POST /summarize-merge（伏せる）", () => {
     expect(content).not.toContain("田中");
   });
 });
+
+describe("POST /route-steps", () => {
+  const postRoute = (body: unknown) =>
+    meeting.request("/route-steps", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  const steps = [{ n: 1, title: "混合" }, { n: 2, title: "焼成" }];
+  const utterances = [{ id: "uuid-1", track: "mic", startMs: 0, text: "焼成のところに色が変わった" }];
+
+  it("振り分けを返し、元の id に戻す", async () => {
+    const { runAgentLoop } = await import("../services/agent-loop.js");
+    vi.mocked(runAgentLoop).mockResolvedValueOnce({
+      message: JSON.stringify({ entries: [{ id: "u1", kind: "memo", step: 2, memo: "色が変わった" }], currentStep: 2 }),
+      model: "m1",
+    } as never);
+    const res = await postRoute({ language: "ja", utterances, steps, startStep: 1 });
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.entries).toEqual([{ id: "uuid-1", kind: "memo", step: 2, memo: "色が変わった" }]);
+    expect(json.currentStep).toBe(2);
+    expect(json.model).toBe("m1");
+  });
+  it("読めない出力は 502・steps 不正は 400・大きすぎは 413", async () => {
+    const { runAgentLoop } = await import("../services/agent-loop.js");
+    vi.mocked(runAgentLoop).mockResolvedValueOnce({ message: "no json", model: "m1" } as never);
+    expect((await postRoute({ language: "ja", utterances, steps })).status).toBe(502);
+    expect((await postRoute({ language: "ja", utterances, steps: [{ n: 2, title: "x" }] })).status).toBe(400);
+    const big = [{ id: "u1", track: null, startMs: 0, text: "あ".repeat(13_000) }];
+    const res = await postRoute({ language: "ja", utterances: big, steps });
+    expect(res.status).toBe(413);
+    expect((await res.json()).code).toBe("INPUT_TOO_LARGE");
+  });
+});
