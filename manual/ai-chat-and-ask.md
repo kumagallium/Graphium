@@ -111,6 +111,31 @@ So you can tell where a statement comes from, sources at the end of an answer ar
 If you select **External** without a search MCP server, a dismissable banner appears above the input: "No web search is set up — External will answer without live web results. Add a search MCP server (e.g. Tavily)," with an **Open settings** shortcut. The question still runs — the answer just cannot include live web results.
 :::
 
+## Panels from connected servers in chat <Badge type="tip" text="Added in v0.181.0 (2026-12-02)" /> {#panels-from-connected-servers}
+
+Some MCP servers return a tool's result as a panel you can work with (an MCP Apps panel). A server that draws chemical structures, for example, lets you switch between the skeletal formula, a 3D model and a data sheet. When the AI uses such a tool, the panel appears under the answer.
+
+![A panel with the structure of caffeine under a chat answer](/screenshots/chat-mcp-app-panel.png)
+
+To use one, register an MCP server that has panels in Settings → **AI**, under **Connect external tools (MCP)**, and ask in the chat. If the AI answers without using the tool, mentioning the server by name helps.
+
+- **Panels come back when you reopen the chat.** The tool's input and result are kept with the conversation and handed to the panel again; the tool is not called again. A result larger than 512 KB is not kept, so that panel does not come back
+- **Panels fit the chat.** Graphium tells the panel how tall the visible chat is, so a panel that honours it fits on one screen
+- **Tools used from a panel ask first, too.** A tool that may change something asks the same way as when the AI uses it (not for servers set to "Don't ask again", nor for read-only tools)
+- **When a panel wants to open a link, you only see the URL.** It opens in your browser when you press **Open**
+- **When a panel wants to write in the chat, a box appears under it.** "This panel wants to write this in the chat" shows the full text; check it and press **Put in input**. It only goes into the input box — sending is up to you. If the panel has something selected (a pinned group, for example), that is added as a visible "(Panel state: …)" line
+- **Copying works only in panels whose server says they copy**
+
+::: tip When a panel does not show
+- In the **Windows desktop app**, a one-line note appears instead of the panel (the text answer is complete)
+- In the **web version** (Graphium in a browser), panels do not show, because there is no background service to connect to MCP servers
+- If you see "Couldn't load the panel", check in Settings that the server is turned on
+:::
+
+::: details How far a panel can reach
+A panel runs in a frame kept apart from the app. It cannot touch the app's screen, your stored data or other servers. Loading and sending are limited to the places its server declared (nowhere, if it declared none), although a few channels such as WebRTC are outside what the browser's limits can stop. If a panel tries to move itself to another page, it is closed. See [Security](/security) for details.
+:::
+
 ## Editing, regenerating, and forking <Badge type="tip" text="Added in v0.16.10 (2026-07-03)" />
 
 Conversations are editable, not append-only:

@@ -28,6 +28,7 @@ Newest month first. Tinted chips are that month's highlights. Pick an area to se
 
 | Version | Date | Milestone |
 |---|---|---|
+| **v0.181.0** | 2026-12-02 | [Panels from connected servers in chat](/ai-chat-and-ask#panels-from-connected-servers). When the AI uses a tool that has a panel, the panel opens under the answer — a structure you can turn, for example. |
 | **v0.180.0** | 2026-12-02 | [Export provenance for many notes at once](/storage-and-sync#bulk-prov-export) — selected notes or all of them as one ZIP of PROV-JSON-LD, with plan provenance and an index of how the notes connect. |
 | **v0.178.0** | 2026-12-02 | [Memo from any app](/mobile#memo-from-any-app). One key opens a small memo window while you use another app. |
 | **v0.177.3** | 2026-12-01 | [Find text in a web page, document or conversation](/materials-and-citations#finding-text-in-a-material) — `⌘F` also works in the reader view, Office previews, data files and AI conversations. <!--chip: Find inside a material--> |
