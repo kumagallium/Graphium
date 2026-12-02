@@ -66,7 +66,7 @@ describe("枠を許す場所", () => {
   it("macOS の CSP は、共通の CSP と frame-src だけが違う", () => {
     expect(Object.keys(mac).filter((k) => k !== "$schema")).toEqual(["app"]);
     expect(mac.app).toEqual({
-      security: { csp: base.replace("frame-src 'none'", `frame-src ${YOUTUBE_RELAY_URL}`) },
+      security: { csp: base.replace("frame-src 'none'", `frame-src ${YOUTUBE_RELAY_URL} http://127.0.0.1:3001/mcp-app-sandbox`) },
     });
     expect(directive(base, "frame-src")).toEqual(["'none'"]);
   });

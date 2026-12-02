@@ -5,7 +5,8 @@
 // 見えるよう、見た目は 1 つに揃える。送信・停止・エラー表示・渡す範囲チップ・
 // Web 検索未設定の警告までをここで持ち、AI 呼び出しと保存は呼び出し側に任せる。
 
-import { useCallback, useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type MutableRefObject } from "react";
+import { composeIntoInput } from "../mcp-apps/panel-message";
 import { Square, Send } from "lucide-react";
 import { Button } from "@ui/button";
 import { Textarea } from "@ui/form-field";
@@ -49,6 +50,7 @@ export function StandaloneChatComposer({
   folderScope,
   autoFocus = false,
   imagesAccepted,
+  composeRef,
 }: {
   /** images は保存済みの画像の参照（入力欄が送る直前に保存する） */
   onSend: (text: string, images?: ChatImageRef[]) => void;
@@ -68,6 +70,8 @@ export function StandaloneChatComposer({
   autoFocus?: boolean;
   /** 使う AI が画像を見られるか（Storybook 用の差し込み）。未指定なら画像を添えたときに調べる */
   imagesAccepted?: boolean;
+  /** MCP Apps のパネルの「チャットで続ける」を入力欄に入れる口（入れるだけで送らない）。親が受け口を持つ */
+  composeRef?: MutableRefObject<((text: string) => void) | null>;
 }) {
   const t = useT();
   const { compositionHandlers, isImeKey } = useImeEnterGuard();
@@ -83,6 +87,22 @@ export function StandaloneChatComposer({
       el.setSelectionRange(el.value.length, el.value.length);
     });
   }, []);
+  // パネルから来た本文を入れる（空ならそのまま・あれば改行を挟んで末尾）。入れたらフォーカスして末尾へ
+  useEffect(() => {
+    if (!composeRef) return;
+    composeRef.current = (text) => {
+      setInput((cur) => composeIntoInput(cur, text));
+      requestAnimationFrame(() => {
+        const el = textareaRef.current;
+        if (!el) return;
+        el.focus();
+        el.setSelectionRange(el.value.length, el.value.length);
+      });
+    };
+    return () => {
+      composeRef.current = null;
+    };
+  }, [composeRef]);
   const imageInput = useChatImageInput({ disabled: loading });
   const detectedAccepts = useChatModelAcceptsImages(imagesAccepted === undefined && imageInput.images.length > 0);
   const textOnlyModel = imageInput.images.length > 0 && (imagesAccepted ?? detectedAccepts) === false;

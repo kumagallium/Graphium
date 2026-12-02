@@ -17,6 +17,13 @@ beforeEach(() => {
   syncLocale("en");
 });
 
+// ── 値の中の $& などは置換パターンとして解釈しない ──
+describe("t() の値の置換", () => {
+  it("値の `$&` `$1` `$$` をそのまま出す", () => {
+    expect(t("mcpApp.linkRequest", { url: "a$&b$1c$$d" })).toContain("a$&b$1c$$d");
+  });
+});
+
 // ── t() 関数 ──
 
 describe("t()", () => {

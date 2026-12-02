@@ -1461,6 +1461,26 @@ type ScopeChat = {
         after?: string;                      // Markdown; replace / insert
       }[];
     }[];
+    // Assistant messages only: panels of outside MCP servers (MCP Apps)
+    // whose tools the AI called for this reply. Each keeps what is needed to
+    // draw the panel again later without calling the tool again: the
+    // server's registered name, the tool, the `ui://` resource, the tool's
+    // input and its MCP `CallToolResult`. A result longer than 512 KB as
+    // JSON is not kept (`resultOmitted`), because chats are saved inside
+    // the note. The panel itself (its HTML) is not stored; it is read from
+    // the server each time, so the panel shows only while that server is
+    // registered and on (ARCHITECTURE.md §6.1). A chat can come from
+    // someone else's note, so the shape is checked before drawing
+    // (`isValidChatAppPanel`) and `input` / `result` are not trusted: they are
+    // only handed to the panel.
+    appPanels?: {
+      server: string;
+      tool: string;
+      resourceUri: string;                   // ui://…
+      input: Record<string, unknown>;
+      result?: unknown;                      // MCP CallToolResult
+      resultOmitted?: boolean;
+    }[];
   }[];
   generatedBy?: { agent; sessionId; model?; tokenUsage? };
   // Present only on chats created by forking another chat: the parent

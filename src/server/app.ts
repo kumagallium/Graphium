@@ -26,6 +26,8 @@ import clipRoutes from "./routes/clip.js";
 import assistantConnectRoutes from "./routes/assistant-connect.js";
 import sealRoutes from "./routes/seal.js";
 import conversationsRoutes from "./routes/conversations.js";
+import mcpAppsRoutes from "./routes/mcp-apps.js";
+import mcpAppSandboxRoutes from "./routes/mcp-app-sandbox.js";
 
 export type AppMode = "node" | "vercel";
 
@@ -291,6 +293,7 @@ export function createApp(options: CreateAppOptions = { mode: "node" }): Hono {
   app.route("/api/meeting", meetingRoutes);
   app.route("/api/storage", storageRoutes);
   app.route("/api/mcp", mcpRoutes);
+  app.route("/api/mcp-apps", mcpAppsRoutes);
   app.route("/api/world-grounding", worldGroundingRoutes);
   app.route("/api/embeddings", embeddingsRoutes);
   app.route("/api/url", urlRoutes);
@@ -302,6 +305,9 @@ export function createApp(options: CreateAppOptions = { mode: "node" }): Hono {
   if (mode !== "vercel") app.route("/api/seal", sealRoutes);
   // 他のツールの会話の記録（デスクトップ版の sidecar でだけ応答する。routes/conversations.ts）
   if (mode !== "vercel") app.route("/api/conversations", conversationsRoutes);
+
+  // MCP Apps の隔離ページ（/api の外。CSP の sandbox で不透明オリジンにして描く）
+  if (mode !== "vercel") app.route("/mcp-app-sandbox", mcpAppSandboxRoutes);
 
   return app;
 }

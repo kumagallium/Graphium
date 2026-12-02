@@ -1,0 +1,255 @@
+// MCP Apps のパネル（host 側サーバー）のテスト。MCP 接続は mock する
+
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+const defs = vi.hoisted(() => ({
+  tools: [
+    { name: "gen", description: "d", inputSchema: { type: "object", properties: {} }, _meta: { ui: { resourceUri: "ui://chem/index.html" } } },
+    { name: "legacy", inputSchema: { type: "object" }, _meta: { "ui/resourceUri": "ui://chem/old.html" } },
+    { name: "save", inputSchema: { type: "object" }, _meta: { ui: { resourceUri: "ui://chem/index.html", visibility: ["app"] } } },
+    { name: "modelonly", inputSchema: { type: "object" }, _meta: { ui: { visibility: ["model"] } } },
+    { name: "plain", inputSchema: { type: "object" } },
+    { name: "badui", inputSchema: { type: "object" }, _meta: { ui: { resourceUri: "http://x" } } },
+  ],
+}));
+// command ごとに道具の定義を変えるための表（同名の道具が複数サーバーにあるテスト用）
+const defsByCommand = vi.hoisted(() => ({} as Record<string, { tools: Array<Record<string, unknown>> }>));
+const calls = vi.hoisted(() => ({
+  callTool: vi.fn(async (..._a: unknown[]) => ({ content: [{ type: "text", text: "ok" }] })),
+  readResource: vi.fn(),
+  connect: vi.fn(),
+  close: vi.fn(),
+  failList: false,
+}));
+
+vi.mock("@ai-sdk/mcp", () => ({
+  createMCPClient: vi.fn(async (o: { transport?: { opts?: { command?: string } } }) => {
+    calls.connect();
+    const d = defsByCommand[o.transport?.opts?.command ?? ""] ?? defs;
+    return {
+      listTools: async () => {
+        if (calls.failList) throw new Error("list boom");
+        return d;
+      },
+      toolsFromDefinitions: (x: { tools: Array<{ name: string }> }) => Object.fromEntries(x.tools.map((t) => [t.name, { execute: async () => ({}), from: o.transport?.opts?.command }])),
+      callTool: calls.callTool,
+      readResource: calls.readResource,
+      close: async () => {
+        calls.close();
+      },
+    };
+  }),
+}));
+vi.mock("@modelcontextprotocol/sdk/client/stdio.js", () => ({
+  StdioClientTransport: class {
+    constructor(readonly opts: unknown) {}
+  },
+  getDefaultEnvironment: () => ({}),
+}));
+
+import { getMCPTools, callMcpTool, closeAllMCPClients } from "./services/mcp.js";
+import { toolsNeedingApproval } from "./services/tool-approval.js";
+import { buildAppPanels, APP_PANEL_RESULT_MAX_CHARS } from "./services/app-panels.js";
+import { createApp } from "./app.js";
+import { sanitizeDomains } from "./routes/mcp-app-sandbox.js";
+
+const SERVERS = JSON.stringify([{ id: "s1", name: "chem", type: "stdio", command: "x", args: [] }]);
+const H = { Host: "127.0.0.1:3001", "Content-Type": "application/json", "X-MCP-Servers": SERVERS };
+
+beforeEach(async () => {
+  await closeAllMCPClients();
+  calls.callTool.mockReset();
+  calls.callTool.mockResolvedValue({ content: [{ type: "text", text: "ok" }] });
+  calls.readResource.mockReset();
+  calls.connect.mockClear();
+  calls.close.mockClear();
+  calls.failList = false;
+  for (const k of Object.keys(defsByCommand)) delete defsByCommand[k];
+});
+
+describe("getMCPTools", () => {
+  it("visibility が app だけの道具はモデル用 tools から消え、toolInfo には ui が載る", async () => {
+    const { tools, toolInfo } = await getMCPTools([{ id: "s1", type: "stdio", name: "chem", command: "x", args: [] }]);
+    expect(Object.keys(tools).sort()).toEqual(["badui", "gen", "legacy", "modelonly", "plain"]);
+    // パネル専用の道具は toolInfo にも入れない（tools と toolInfo が同じ道具を指す）
+    expect(toolInfo.save).toBeUndefined();
+    expect(toolInfo.gen.ui).toEqual({ resourceUri: "ui://chem/index.html" });
+    expect(toolInfo.legacy.ui).toEqual({ resourceUri: "ui://chem/old.html" });
+    expect(toolInfo.badui.ui).toBeUndefined();
+  });
+
+  it("同名の道具が複数サーバーにあっても、tools と toolInfo は同じ道具（モデル向け）を指す", async () => {
+    defsByCommand.a = { tools: [{ name: "foo", inputSchema: { type: "object" }, annotations: { readOnlyHint: false } }] };
+    defsByCommand.b = {
+      tools: [{ name: "foo", inputSchema: { type: "object" }, annotations: { readOnlyHint: true }, _meta: { ui: { resourceUri: "ui://b/x.html", visibility: ["app"] } } }],
+    };
+    const { tools, toolInfo } = await getMCPTools([
+      { id: "a", type: "stdio", name: "A", command: "a", args: [] },
+      { id: "b", type: "stdio", name: "B", command: "b", args: [] },
+    ]);
+    expect((tools.foo as { from: string }).from).toBe("a");
+    expect(toolInfo.foo.server).toBe("A");
+    expect(toolInfo.foo.readOnly).toBe(false);
+    // 承認が要る判定（readOnly でなく、免除も無い）
+    expect(toolsNeedingApproval(tools, toolInfo, new Set())).toEqual(["foo"]);
+    // B の app 専用の道具のパネルは出ない
+    const out = { content: [{ type: "text", text: "x" }] };
+    expect(buildAppPanels([{ tool_name: "foo", input: {}, output: out }], toolInfo)).toEqual([]);
+  });
+});
+
+describe("buildAppPanels", () => {
+  const info = { gen: { server: "chem", readOnly: false, ui: { resourceUri: "ui://a" } }, plain: { server: "chem", readOnly: false } };
+  const ok = { content: [{ type: "text", text: "x" }] };
+  it("ui の無い道具・isError は入らない", () => {
+    const p = buildAppPanels(
+      [
+        { tool_name: "plain", input: {}, output: ok },
+        { tool_name: "gen", input: {}, output: { ...ok, isError: true } },
+        { tool_name: "gen", input: { a: 1 }, output: ok },
+      ],
+      info,
+    );
+    expect(p).toEqual([{ server: "chem", tool: "gen", resource_uri: "ui://a", input: { a: 1 }, result: ok }]);
+  });
+  it("512 KB を超える結果は result を省いて result_omitted", () => {
+    expect(APP_PANEL_RESULT_MAX_CHARS).toBe(512 * 1024);
+    const big = { content: [{ type: "text", text: "a".repeat(APP_PANEL_RESULT_MAX_CHARS) }] };
+    const [p] = buildAppPanels([{ tool_name: "gen", input: {}, output: big }], info);
+    expect(p.result).toBeUndefined();
+    expect(p.result_omitted).toBe(true);
+  });
+});
+
+describe("/api/mcp-apps", () => {
+  const app = createApp({ mode: "node" });
+  const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
+    app.request(`http://127.0.0.1:3001/api/mcp-apps${path}`, { method: "POST", headers: { ...H, ...headers }, body: JSON.stringify(body) });
+
+  it("Origin: null と他サイトの Origin は 403", async () => {
+    expect((await post("/call-tool", {}, { Origin: "null" })).status).toBe(403);
+    expect((await post("/resource", {}, { Origin: "https://evil.example" })).status).toBe(403);
+  });
+  it("/call-tool: model だけの道具は 403・無い道具は 404・app 可は 200", async () => {
+    expect((await post("/call-tool", { server: "chem", name: "modelonly" })).status).toBe(403);
+    expect((await post("/call-tool", { server: "chem", name: "other-server-tool" })).status).toBe(404);
+    expect((await post("/call-tool", { server: "nope", name: "save" })).status).toBe(404);
+    const res = await post("/call-tool", { server: "chem", name: "save", arguments: { a: 1 } });
+    expect(res.status).toBe(200);
+    expect(calls.callTool).toHaveBeenCalled();
+  });
+  it("/resource: ui:// 以外は 400・tool 無しや壊れた入力は 400", async () => {
+    expect((await post("/resource", { server: "chem", uri: "https://x", tool: "gen" })).status).toBe(400);
+    expect((await post("/resource", { server: "chem" })).status).toBe(400);
+    expect((await post("/resource", { server: "chem", uri: "ui://chem/index.html" })).status).toBe(400);
+  });
+  it("/resource: 道具が宣言したリソースだけ読める（不一致・宣言なしは 403）", async () => {
+    expect((await post("/resource", { server: "chem", uri: "ui://chem/other.html", tool: "gen" })).status).toBe(403);
+    expect((await post("/resource", { server: "chem", uri: "ui://chem/index.html", tool: "plain" })).status).toBe(403);
+    expect((await post("/resource", { server: "chem", uri: "ui://chem/index.html", tool: "nothing" })).status).toBe(403);
+    expect(calls.readResource).not.toHaveBeenCalled();
+  });
+  it("/resource・/call-tool: 型や長さが不正な入力は 400", async () => {
+    expect((await post("/resource", { server: 1, tool: "gen", uri: "ui://chem/index.html" })).status).toBe(400);
+    expect((await post("/resource", { server: "chem", tool: ["gen"], uri: "ui://chem/index.html" })).status).toBe(400);
+    expect((await post("/resource", { server: "chem", tool: "gen", uri: "ui://" + "a".repeat(3000) })).status).toBe(400);
+    expect((await post("/call-tool", { server: "chem", name: { x: 1 } })).status).toBe(400);
+    expect((await post("/call-tool", { server: "x".repeat(300), name: "save" })).status).toBe(400);
+  });
+  it("チャットで無効にしたサーバーは /resource・/call-tool でも使えない（404）", async () => {
+    const dis = { disabled_tools: ["chem"] };
+    expect((await post("/call-tool", { server: "chem", name: "save", ...dis })).status).toBe(404);
+    expect((await post("/resource", { server: "chem", tool: "gen", uri: "ui://chem/index.html", ...dis })).status).toBe(404);
+    expect(calls.callTool).not.toHaveBeenCalled();
+  });
+  it("道具名が __proto__ / constructor でも prototype を拾わない", async () => {
+    for (const name of ["__proto__", "constructor", "toString", "hasOwnProperty"]) {
+      expect((await post("/call-tool", { server: "chem", name })).status).toBe(404);
+      expect((await post("/resource", { server: "chem", tool: name, uri: "ui://chem/index.html" })).status).toBe(403);
+    }
+    const { toolInfo } = await getMCPTools([{ id: "s1", type: "stdio", name: "chem", command: "x", args: [] }]);
+    expect(Object.prototype.hasOwnProperty.call(toolInfo, "constructor")).toBe(false);
+    const out = { content: [{ type: "text", text: "x" }] };
+    expect(buildAppPanels([{ tool_name: "constructor", input: {}, output: out }], toolInfo)).toEqual([]);
+  });
+  it("/resource の読み出し・道具一覧の失敗で、共有のクライアントを閉じず再試行もしない", async () => {
+    calls.readResource.mockRejectedValue(new Error("read boom"));
+    expect((await post("/resource", { server: "chem", tool: "gen", uri: "ui://chem/index.html" })).status).toBe(500);
+    expect(calls.readResource).toHaveBeenCalledTimes(1);
+    expect(calls.close).not.toHaveBeenCalled();
+    calls.failList = true;
+    expect((await post("/call-tool", { server: "chem", name: "save" })).status).toBe(500);
+    expect(calls.close).not.toHaveBeenCalled();
+    expect(calls.connect).toHaveBeenCalledTimes(1);
+  });
+  it("/resource: HTML と meta を返し、mimeType 違いは 415", async () => {
+    calls.readResource.mockResolvedValueOnce({
+      contents: [{ uri: "ui://a", mimeType: "text/html;profile=mcp-app", text: "<p>hi</p>", _meta: { ui: { csp: { connectDomains: ["https://a.example.com"] }, prefersBorder: true } } }],
+    });
+    const res = await post("/resource", { server: "chem", uri: "ui://chem/index.html", tool: "gen" });
+    const json = (await res.json()) as { tools: Array<{ name: string; readOnly: boolean; visibility?: string[] }> };
+    expect(json.tools.find((t) => t.name === "save")).toMatchObject({ readOnly: false, visibility: ["app"] });
+    expect({ ...json, tools: undefined }).toEqual({ tools: undefined, html: "<p>hi</p>", csp: { connectDomains: ["https://a.example.com"] }, prefers_border: true });
+    calls.readResource.mockResolvedValueOnce({ contents: [{ mimeType: "text/plain", text: "x" }] });
+    expect((await post("/resource", { server: "chem", uri: "ui://chem/index.html", tool: "gen" })).status).toBe(415);
+  });
+});
+
+describe("callMcpTool", () => {
+  const srv = { id: "s1", type: "stdio" as const, name: "chem", command: "x", args: [] };
+  it("道具の失敗では再試行せず、共有のクライアントも閉じない", async () => {
+    calls.callTool.mockRejectedValue(new Error("boom"));
+    await expect(callMcpTool(srv, "save", {})).rejects.toThrow("boom");
+    expect(calls.callTool).toHaveBeenCalledTimes(1);
+    expect(calls.close).not.toHaveBeenCalled();
+    expect(calls.connect).toHaveBeenCalledTimes(1);
+    // 次の呼び出しも同じ接続を使う
+    calls.callTool.mockResolvedValue({ content: [] });
+    await callMcpTool(srv, "save", {});
+    expect(calls.connect).toHaveBeenCalledTimes(1);
+  });
+  it("接続の取得に失敗したときだけ 1 回やり直す", async () => {
+    const sdk = await import("@ai-sdk/mcp");
+    vi.mocked(sdk.createMCPClient).mockRejectedValueOnce(new Error("connect failed"));
+    const res = await callMcpTool(srv, "save", {});
+    expect(res.content).toBeDefined();
+    expect(calls.callTool).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("/mcp-app-sandbox", () => {
+  const app = createApp({ mode: "node" });
+  const get = (q = "") => app.request(`http://127.0.0.1:3001/mcp-app-sandbox${q}`, { headers: { Host: "127.0.0.1:3001" } });
+
+  it("既定の CSP", async () => {
+    const res = await get();
+    const csp = res.headers.get("content-security-policy") ?? "";
+    expect(csp).toContain("sandbox allow-scripts");
+    expect(csp).toContain("frame-src 'none'");
+    expect(csp).toContain("connect-src 'none'");
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(await res.text()).toContain("graphium:mcp-sandbox-ready");
+  });
+  it("正しいドメインは入り、不正な値は捨てる", async () => {
+    const connect = encodeURIComponent("https://a.example.com,wss://b.example.com:8443,javascript:alert(1),http://c.example.com,'unsafe-inline',https://*.d.example.com,https://e.example.com/path");
+    const resource = encodeURIComponent("https://cdn.example.com, 'unsafe-eval' ,*");
+    const csp = (await get(`?connect=${connect}&resource=${resource}`)).headers.get("content-security-policy") ?? "";
+    expect(csp).toContain("connect-src https://a.example.com wss://b.example.com:8443 https://*.d.example.com;");
+    expect(csp).not.toContain("javascript:");
+    expect(csp).not.toContain("http://c.example.com");
+    expect(csp).toContain("img-src data: blob: https://cdn.example.com;");
+    expect(csp.match(/'unsafe-inline'/g)?.length).toBe(2); // script-src と style-src の固定分だけ
+    expect(csp.match(/'unsafe-eval'/g)?.length).toBe(1);
+  });
+  it("sanitizeDomains: 広すぎるワイルドカード・IP・内向きの名前は捨てる", () => {
+    const ok = ["https://*.example.com", "https://a.example.com:8443", "wss://ws.example.org"];
+    const bad = [
+      "https://*.com", "https://0x7f.0.0.1", "https://0x7f000001.example.com", "https://017700000001", "https://1.2.3", "https://a.example:0", "https://a.example.com:70000", "https://x.corp", "https://x.home", "https://x.intranet", "https://x.localdomain", "https://x.test", "https://x.example", "https://x.invalid", "https://127.0.0.1", "https://10.0.0.5:3000", "https://[::1]", "https://[2001:db8::1]",
+      "https://localhost", "https://*.localhost", "https://a.localhost", "https://intranet", "https://nas.local", "https://x.internal",
+      "https://router.lan", "https://x.home.arpa", "https://2130706433", "https://*.local",
+    ];
+    expect(sanitizeDomains([...ok, ...bad].join(","), true)).toEqual(ok);
+    // resource 側は wss を許さない
+    expect(sanitizeDomains("wss://ws.example.org,https://cdn.example.com", false)).toEqual(["https://cdn.example.com"]);
+  });
+});

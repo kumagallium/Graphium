@@ -1,0 +1,348 @@
+// チャットの MCP Apps のパネル（外の MCP サーバーの道具が持つ ui:// の HTML を、隔離した枠で描く）
+//
+// 流れ: リソースを取る → 枠（sandbox="allow-scripts"・隔離ページ）を出す → AppBridge で枠と話す
+//       → 隔離ページが ready を送ってきたら HTML を渡す → パネルの初期化後に道具の入力と結果を渡す。
+// 枠はアプリと別のオリジンになる（allow-same-origin を付けない）。パネルからの要求は
+// 下のハンドラで受けたものだけ叶え、未対応のものはエラーで返す（黙って成功にしない）。
+
+import { useLayoutEffect, useEffect, useRef, useState } from "react";
+import { AppBridge, PostMessageTransport } from "@modelcontextprotocol/ext-apps/app-bridge";
+import { Loader2 } from "lucide-react";
+import pkg from "../../../package.json";
+import { callMcpAppTool, confirmToolWithDialog, fetchMcpAppResource, McpAppApiError, type McpAppResource } from "../ai-assistant/api";
+import { getEnabledMcpServers } from "../settings/store";
+import { openExternalUrl } from "../../lib/external-link";
+import { getLocale, t as translate, useT } from "../../i18n";
+import type { ChatAppPanel } from "../../lib/document-types";
+import {
+  PANEL_INITIAL_HEIGHT,
+  PANEL_SANDBOX,
+  SANDBOX_HTML_TYPE,
+  SANDBOX_READY_TYPE,
+  canShowAppPanels,
+  clampPanelHeight,
+  htmlGateFor,
+  iframeAllowFor,
+  sandboxSrc,
+} from "./sandbox";
+import { panelToolNeedsApproval } from "./call-approval";
+import {
+  contextTextFrom,
+  formatContextNote,
+  messageTextFrom,
+  withContext,
+} from "./panel-message";
+
+/** パネルを出せない理由（null は出せる） */
+export type PanelUnavailable = "unsupported-platform" | "omitted" | "resource-failed" | "unreachable" | "navigated";
+
+type LoadState =
+  | { status: "loading" }
+  | { status: "ready"; resource: McpAppResource }
+  | { status: "unavailable"; reason: PanelUnavailable };
+
+/** パネルに渡すアプリの見た目（いまのアプリはライトのみ。dark クラスがあれば dark） */
+function currentTheme(): "light" | "dark" {
+  return typeof document !== "undefined" && document.documentElement.classList.contains("dark") ? "dark" : "light";
+}
+
+/** 出せない理由 1 行（見た目だけの部品。ストーリーからも使う） */
+export function McpAppPanelNotice({ reason, server }: { reason: PanelUnavailable; server: string }) {
+  const t = useT();
+  const text =
+    reason === "unsupported-platform" ? t("mcpApp.unsupportedPlatform")
+    : reason === "omitted" ? t("mcpApp.omitted")
+    : reason === "unreachable" ? t("mcpApp.unreachable")
+    : reason === "navigated" ? t("mcpApp.navigated")
+    : t("mcpApp.resourceFailed", { server });
+  return (
+    <div className="mt-1 w-full max-w-[95%] text-xs text-muted-foreground" role="note">
+      {text}
+    </div>
+  );
+}
+
+/** 読み込み中の 1 行（ストーリーからも使う） */
+export function McpAppPanelLoading() {
+  const t = useT();
+  return (
+    <div className="mt-1 w-full max-w-[95%] flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
+      <Loader2 size={12} className="animate-spin" />
+      {t("mcpApp.loading")}
+    </div>
+  );
+}
+
+export function McpAppPanel({
+  panel,
+  onComposeMessage,
+}: {
+  panel: ChatAppPanel;
+  /**
+   * パネルの「チャットで続ける」を、利用者が下の欄を見て押したときだけ、チャットの入力欄に入れる（送らない）。
+   * 渡さない（入力欄の無い場面）ときは、メッセージの要求をエラーで返す
+   */
+  onComposeMessage?: (text: string) => void;
+}) {
+  const t = useT();
+  // 橋を作り直さないよう、props と覚えておく値は ref で持つ（橋の effect の依存に入れると枠が開き直る）
+  const composeRef = useRef(onComposeMessage);
+  composeRef.current = onComposeMessage;
+  const canCompose = !!onComposeMessage;
+  // パネルが知らせた文脈（最新の 1 件だけ。AI へは自動で渡さず、入力欄に入れるときに見える形で添える）
+  const contextRef = useRef("");
+  // パネルがチャットに書こうとしている本文（文脈を添えた最終形）。最新の 1 件だけ。押すまで入力欄には入らない
+  const [pendingCompose, setPendingCompose] = useState<string | null>(null);
+  const initialReason: PanelUnavailable | null =
+    !canShowAppPanels() ? "unsupported-platform" : panel.resultOmitted ? "omitted" : null;
+  const [state, setState] = useState<LoadState>(
+    initialReason ? { status: "unavailable", reason: initialReason } : { status: "loading" },
+  );
+  const [iframeEl, setIframeEl] = useState<HTMLIFrameElement | null>(null);
+  const [height, setHeight] = useState(PANEL_INITIAL_HEIGHT);
+  // パネルが開こうとしたリンク（利用者が押したときだけ開く。保留は最新の 1 件）
+  const [pendingLink, setPendingLink] = useState<string | null>(null);
+  // パネルが自分の枠を別のページへ遷移させたので閉じた
+  const [navigated, setNavigated] = useState(false);
+  // 枠を作り直す印（すでに HTML を渡した枠とは、橋を作り直しても接続し直せないので、枠ごと開き直す）
+  const [frameKey, setFrameKey] = useState(0);
+
+  // 枠を作り直したら、前の枠が知らせた文脈と保留は捨てる
+  useEffect(() => {
+    contextRef.current = "";
+    setPendingCompose(null);
+  }, [frameKey]);
+
+  // リソース（HTML）を取る。出せない理由が決まっているときは取りに行かない
+  useEffect(() => {
+    if (initialReason) return;
+    let cancelled = false;
+    setState({ status: "loading" });
+    fetchMcpAppResource(panel.server, panel.resourceUri, panel.tool).then(
+      (resource) => {
+        if (!cancelled) setState({ status: "ready", resource });
+      },
+      (err) => {
+        if (cancelled) return;
+        // status が無い = sidecar に届かなかった（Web 版で裏の動作が無いなど）
+        const unreachable = err instanceof McpAppApiError && err.status === undefined;
+        setState({ status: "unavailable", reason: unreachable ? "unreachable" : "resource-failed" });
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [panel.server, panel.resourceUri, panel.tool, initialReason]);
+
+  const resource = state.status === "ready" ? state.resource : null;
+
+  // 枠と話す橋。枠の load より前に聞き始めたいので layout effect（隔離ページの ready を取りこぼさない）。
+  // StrictMode の二重実行では、先の橋を同期的に閉じてから作り直す（古い橋が返事を二重に返さない）
+  useLayoutEffect(() => {
+    const frameWindow = iframeEl?.contentWindow;
+    if (!iframeEl || !frameWindow || !resource || navigated) return;
+    // この枠へはもう HTML を渡してある（入力や結果の変化で effect が再実行された）。
+    // 受け直せるのは新しい枠だけなので、閉じて開き直す。ここでは何も送らない
+    const gate = htmlGateFor(iframeEl);
+    if (gate.sent) {
+      setFrameKey((k) => k + 1);
+      return;
+    }
+
+    const bridge = new AppBridge(
+      null,
+      { name: "Graphium", version: pkg.version },
+      {
+        openLinks: {},
+        serverTools: {},
+        logging: {},
+        // チャットへの送信は入力欄に入れる先があるときだけ受ける
+        ...(canCompose ? { message: {} } : {}),
+        updateModelContext: {},
+      },
+      {
+        hostContext: {
+          theme: currentTheme(),
+          displayMode: "inline",
+          availableDisplayModes: ["inline"],
+          locale: getLocale(),
+        },
+      },
+    );
+    let initialized = false;
+    let closed = false;
+
+    bridge.oninitialized = () => {
+      initialized = true;
+      if (closed) return;
+      void bridge.sendToolInput({ arguments: panel.input }).catch(() => {});
+      if (panel.result !== undefined) {
+        void bridge.sendToolResult(panel.result as Parameters<AppBridge["sendToolResult"]>[0]).catch(() => {});
+      }
+    };
+    // パネルから道具を呼ぶ → そのパネルの MCP サーバーへ中継
+    // （チャットと同じ承認の決まりを通す。書き換えるかもしれない道具は、利用者が許したときだけ走る）
+    bridge.oncalltool = async (params) => {
+      type Result = Awaited<ReturnType<NonNullable<AppBridge["oncalltool"]>>>;
+      if (closed) throw new Error("The panel is closed");
+      if (panelToolNeedsApproval(getEnabledMcpServers(), panel.server, params.name, resource.tools)) {
+        const meta = resource.tools?.find((x) => x.name === params.name);
+        const approved = await confirmToolWithDialog({
+          server: panel.server,
+          name: params.name,
+          ...(meta?.title ? { title: meta.title } : {}),
+          input: params.arguments ?? {},
+          caller: "panel",
+        });
+        if (!approved) {
+          return { isError: true, content: [{ type: "text", text: translate("mcpApp.callDeclined") }] } as Result;
+        }
+      }
+      return (await callMcpAppTool(panel.server, params.name, params.arguments)) as Result;
+    };
+    // リンクを開く要求は http/https だけ。すぐには開かず、パネルの下に出して利用者が押したときだけ開く。
+    // 開いたかどうかはパネルへ返さない（押されるまで待たせない）
+    bridge.onopenlink = async ({ url }) => {
+      try {
+        const u = new URL(url);
+        if (u.protocol !== "http:" && u.protocol !== "https:") return { isError: true };
+        setPendingLink(u.toString());
+        return {};
+      } catch {
+        return { isError: true };
+      }
+    };
+    // 大きさの変化は高さだけ反映（幅は親に合わせる）
+    bridge.onsizechange = ({ height: h }) => {
+      if (h !== undefined) setHeight(clampPanelHeight(h));
+    };
+    bridge.onrequestdisplaymode = async () => ({ mode: "inline" });
+    bridge.onloggingmessage = ({ level, logger, data }) => {
+      console.debug(`[mcp-app:${panel.server}] ${level}${logger ? ` ${logger}` : ""}`, data);
+    };
+    // チャットへのメッセージ: 保留の欄に出し、利用者が押したときだけ入力欄に入れる（送らない。見て直して送る）。
+    // text 以外は捨て、制御文字を除き 4,000 文字まで。覚えている文脈があれば見える形で添える
+    bridge.onmessage = async ({ content }) => {
+      const compose = composeRef.current;
+      if (closed || !compose) throw new Error("There is no chat input to put the message into");
+      const body = messageTextFrom(content);
+      if (!body) return { isError: true };
+      const note = formatContextNote(contextRef.current, (text) => translate("mcpApp.contextNote", { text }));
+      const text = withContext(body, note);
+      // すぐには入れず、パネルの下に出す（利用者が受け入れていない保留なので、新しい要求で差し替える）
+      setPendingCompose(text);
+      return {};
+    };
+    // パネルの状態の知らせ: 最新の 1 件だけ覚える（2,000 文字まで）。ここでは AI へ渡さない
+    bridge.onupdatemodelcontext = async ({ content }) => {
+      contextRef.current = contextTextFrom(content);
+      return {};
+    };
+    // 未対応: リソースの読み出し・一覧。エラーで返す
+    bridge.onreadresource = async () => {
+      throw new Error("Reading resources is not supported by this host");
+    };
+    bridge.onlistresources = async () => {
+      throw new Error("Listing resources is not supported by this host");
+    };
+
+    // 隔離ページの ready を受けたら HTML を 1 回だけ渡す（送信元がこの枠であることを確かめる）。
+    // 2 回目の ready は、パネルが自分の枠を隔離ページへ遷移させて HTML を受け直そうとした印
+    // （許可先の広い CSP のページを作られうる）なので、HTML は渡さずパネルを閉じる
+    const onReady = (event: MessageEvent) => {
+      if (event.source !== frameWindow) return;
+      const data = event.data as { type?: unknown } | null;
+      if (!data || data.type !== SANDBOX_READY_TYPE) return;
+      if (gate.next() === "navigated") {
+        closed = true;
+        setPendingLink(null);
+        setPendingCompose(null);
+        setNavigated(true);
+        return;
+      }
+      // 枠のオリジンは不透明（"null"）なので targetOrigin は "*"。送るのは枠の window だけ
+      frameWindow.postMessage({ type: SANDBOX_HTML_TYPE, html: resource.html }, "*");
+    };
+    window.addEventListener("message", onReady);
+
+    void bridge.connect(new PostMessageTransport(frameWindow, frameWindow)).catch(() => {});
+
+    return () => {
+      closed = true;
+      window.removeEventListener("message", onReady);
+      const close = () => {
+        void bridge.close().catch(() => {});
+      };
+      if (initialized) {
+        // 初期化済みのパネルには片付けを頼んでから閉じる（待ちは短く）
+        void bridge.teardownResource({}, { timeout: 500 }).catch(() => {}).finally(close);
+      } else {
+        close();
+      }
+    };
+  }, [iframeEl, resource, navigated, canCompose, panel.server, panel.input, panel.result]);
+
+  if (navigated) return <McpAppPanelNotice reason="navigated" server={panel.server} />;
+  if (state.status === "loading") return <McpAppPanelLoading />;
+  if (state.status === "unavailable") return <McpAppPanelNotice reason={state.reason} server={panel.server} />;
+
+  return (
+    <div className="mt-1 w-full max-w-[95%]">
+      <iframe
+        key={frameKey}
+        ref={setIframeEl}
+        title={t("mcpApp.frameTitle", { tool: panel.tool })}
+        src={sandboxSrc(state.resource.csp)}
+        sandbox={PANEL_SANDBOX}
+        allow={iframeAllowFor(state.resource.permissions)}
+        referrerPolicy="no-referrer"
+        className={`block w-full bg-transparent rounded-md ${state.resource.prefers_border ? "border border-border" : "border-0"}`}
+        style={{ height }}
+      />
+      {pendingCompose !== null && (
+        <div className="mt-1 rounded border border-border p-2 text-xs text-muted-foreground" role="status">
+          <div className="mb-1">{t("mcpApp.composeRequest")}</div>
+          <div className="max-h-40 overflow-y-auto whitespace-pre-wrap break-words rounded bg-muted p-1.5 text-foreground">
+            {pendingCompose}
+          </div>
+          <div className="mt-1.5 flex items-center gap-2">
+            <button
+              type="button"
+              className="rounded border border-border px-2 py-0.5 text-foreground hover:bg-muted"
+              onClick={() => {
+                const text = pendingCompose;
+                setPendingCompose(null);
+                composeRef.current?.(text);
+              }}
+            >
+              {t("mcpApp.composeAccept")}
+            </button>
+            <button
+              type="button"
+              className="rounded border border-border px-2 py-0.5 hover:bg-muted"
+              onClick={() => setPendingCompose(null)}
+            >
+              {t("mcpApp.composeDismiss")}
+            </button>
+          </div>
+        </div>
+      )}
+      {pendingLink && (
+        <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground" role="status">
+          <span className="min-w-0 break-all">{t("mcpApp.linkRequest", { url: pendingLink })}</span>
+          <button
+            type="button"
+            className="shrink-0 rounded border border-border px-2 py-0.5 text-foreground hover:bg-muted"
+            onClick={() => {
+              const url = pendingLink;
+              setPendingLink(null);
+              void openExternalUrl(url).catch(() => {});
+            }}
+          >
+            {t("mcpApp.linkOpen")}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
