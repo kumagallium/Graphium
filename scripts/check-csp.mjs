@@ -36,8 +36,8 @@ for (const f of files) {
   const dirs = new Map(content.split(";").map((s) => s.trim()).filter(Boolean).map((s) => [s.split(/\s+/)[0], s.split(/\s+/).slice(1)]));
   for (const tok of allowed) if (!dirs.get("script-src")?.includes(tok)) fail(f, `script-src に ${tok} が無い`);
   const need = { "default-src": "'self'", "base-uri": "'self'", "object-src": "blob:", "frame-src": "https://accounts.google.com/gsi/" };
-  // frame-src は GIS と PDF プレビュー（blob:）と YouTube の再生枠だけ
-  const frameOk = new Set(["https://accounts.google.com/gsi/", "blob:", "https://www.youtube-nocookie.com/embed/"]);
+  // frame-src は GIS と PDF プレビュー（blob:）と YouTube の再生枠と MCP Apps の隔離ページ（同じオリジンの /mcp-app-sandbox）だけ
+  const frameOk = new Set(["https://accounts.google.com/gsi/", "blob:", "https://www.youtube-nocookie.com/embed/", "'self'"]);
   for (const [d, v] of Object.entries(need)) {
     if (!dirs.get(d)?.includes(v)) fail(f, `${d} に ${v} が無い`);
   }

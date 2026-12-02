@@ -10,10 +10,11 @@ import { runAgentLoop } from "../services/agent-loop.js";
 import { resolveModelConfig } from "../services/header-model.js";
 import { prepareChatImages } from "../services/chat-images.js";
 import { modelAcceptsImages } from "../../lib/model-vision.js";
-import { fetchRegistryServers, filterSkills, buildSkillPromptSection, buildMCPUrl, detectTransport } from "../services/registry.js";
-import { getMCPTools, type MCPServerInfo } from "../services/mcp.js";
+import { filterSkills, buildSkillPromptSection } from "../services/registry.js";
+import { getMCPTools } from "../services/mcp.js";
+import { buildChatMcpServers } from "../services/chat-mcp-servers.js";
+import { buildAppPanels } from "../services/app-panels.js";
 import { extractWebSources } from "../services/web-sources.js";
-import { getRegistryUrl, getRegistryKey, getManualMcpServers } from "../services/env.js";
 import { buildLabeledOutputInstruction } from "../../features/ai-assistant/label-markers.js";
 import { forcesWebSearch, type GroundingScope } from "../../lib/grounding-scope.js";
 import { BUILTIN_WEB_SEARCH_TOOL, hasBuiltinWebSearch } from "../../lib/subscription-providers.js";
@@ -162,12 +163,10 @@ app.post("/run", async (c) => {
   // MCP 供給源を集める: 手動登録（stdio / remote）+ 環境変数の Registry 既定（Docker のゼロ設定）。
   // ユーザーがレジストリから選んだサーバーは具体 URL の remote として manualServers に含まれる。
   // env の CRUCIBLE_API_URL（X-Registry-URL ヘッダー or 環境変数）だけは従来どおり自動展開する。
-  const manualServers = getManualMcpServers(c);
-  const envRegistryUrl = getRegistryUrl(c).replace(/\/$/, "");
-  const envRegistryServers = envRegistryUrl
-    ? await fetchRegistryServers(envRegistryUrl, getRegistryKey())
-    : [];
-  const allRegistryServers = envRegistryServers.map((s) => ({ s, registryUrl: envRegistryUrl }));
+  const { servers: mcpServers, manualServers, registryServers } = await buildChatMcpServers(c, {
+    serverNames: body.server_names,
+    disabledTools: body.disabled_tools,
+  });
 
   // Wiki コンテキストを注入（Retriever 結果）
   if (helpMode) {
@@ -205,51 +204,17 @@ app.post("/run", async (c) => {
   if (replyLanguage) systemPrompt += `\n\n${replyLanguage}`;
 
   // Skill をシステムプロンプトに注入（全レジストリ横断）
-  const skills = filterSkills(allRegistryServers.map((x) => x.s));
+  const skills = filterSkills(registryServers);
   const skillSection = buildSkillPromptSection(skills);
   if (skillSection && !helpMode) {
     systemPrompt += skillSection;
   }
 
-  // MCP ツール取得
-  // server_names（許可リスト）/ disabled_tools（除外リスト）は Registry 由来・手動登録の
-  // 両方に同じ規約で適用する。
-  const allowedNames = body.server_names && body.server_names.length > 0
-    ? new Set(body.server_names)
-    : null;
-  const disabledNames = new Set(body.disabled_tools ?? []);
-  const passesFilter = (name: string): boolean =>
-    (!allowedNames || allowedNames.has(name)) && !disabledNames.has(name);
-
-  // (1) Crucible Registry 由来のサーバー（各レジストリを展開）。すべて remote 接続。
-  const registryEndpoints: MCPServerInfo[] = allRegistryServers
-    .filter(({ s }) => s.tool_type === "mcp_server" && s.status === "running")
-    .filter(({ s }) => passesFilter(s.name))
-    .map(({ s, registryUrl }) => ({
-      id: `registry:${registryUrl}:${s.name}`,
-      type: "remote",
-      name: s.name,
-      url: buildMCPUrl(s, registryUrl),
-      transport: detectTransport(s),
-    }));
-
-  // (2) ユーザーが直接登録した MCP サーバー（stdio / remote）。
-  const manualEndpoints: MCPServerInfo[] = manualServers
-    .filter((s) => passesFilter(s.name))
-    .map((s): MCPServerInfo =>
-      s.type === "stdio"
-        ? { id: s.id, type: "stdio", name: s.name, command: s.command, args: s.args, env: s.env }
-        : { id: s.id, type: "remote", name: s.name, url: s.url, transport: s.transport, apiKey: s.apiKey, headers: s.headers },
-    );
-
-  // (1) ∪ (2) を接続する。同名は手動登録を優先（ユーザーの明示指定を尊重）。
-  const byName = new Map<string, MCPServerInfo>();
-  for (const e of registryEndpoints) byName.set(e.name, e);
-  for (const e of manualEndpoints) byName.set(e.name, e);
+  // MCP ツール取得（server_names / disabled_tools の絞り込みは buildChatMcpServers の中）
   // 接続は永続プールで使い回す（close はプールが管理するのでここでは閉じない）。
   // 繋がらなかったサーバーは mcpErrors に入る。動くサーバーだけで続行しつつ、
   // レスポンスに載せてクライアントに知らせる（黙ってツールが消えるのを避ける）。
-  const { tools, toolInfo, errors: mcpErrors } = await getMCPTools(helpMode ? [] : [...byName.values()]);
+  const { tools, toolInfo, errors: mcpErrors } = await getMCPTools(helpMode ? [] : mcpServers);
 
   // 書き換えるかもしれない道具は、画面が確認に答えられるときだけ確かめてから呼ぶ。
   // 「今後確認しない」と決めたサーバー（手動登録の skipApproval）は対象外
@@ -281,6 +246,7 @@ app.post("/run", async (c) => {
     // Copilot 内蔵の web_search も toolCalls に記録されるので同じ経路で拾える。
     // 空のときはモデル出力の "Sources:" 見出しを note-app 側でラベル置換する（既存の別経路）。
     const webSources = extractWebSources(result.toolCalls);
+    const appPanels = buildAppPanels(result.toolCalls, toolInfo);
     // 診断ログ: どのツールが使われたか / web 出典を何件拾えたか（どの検索経路かの切り分け用）。
     console.log(
       "[agent.chat] " +
@@ -300,6 +266,7 @@ app.post("/run", async (c) => {
       token_usage: result.tokenUsage,
       model: result.model,
       mcp_errors: mcpErrors,
+      ...(appPanels.length > 0 ? { app_panels: appPanels } : {}),
     });
   } catch (err) {
     // クライアントが Stop で接続を切った場合（AbortError）はエラーではない。
@@ -358,6 +325,7 @@ app.post("/run", async (c) => {
           abortSignal: c.req.raw.signal,
         });
         const webSources = extractWebSources(result.toolCalls);
+        const appPanels = buildAppPanels(result.toolCalls, toolInfo);
         console.log(
           "[agent.chat] " +
             JSON.stringify({
@@ -377,6 +345,7 @@ app.post("/run", async (c) => {
           token_usage: result.tokenUsage,
           model: result.model,
           mcp_errors: mcpErrors,
+          ...(appPanels.length > 0 ? { app_panels: appPanels } : {}),
         });
       } catch (err) {
         if (err instanceof Error && err.name === "AbortError") {

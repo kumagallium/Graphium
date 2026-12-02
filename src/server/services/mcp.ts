@@ -52,7 +52,7 @@ function closeQuietly(p: Promise<MCPClient>): void {
 }
 
 /** ログ用: 文字列中の URL からクエリ文字列を落とす */
-function redactQuery(text: string): string {
+export function redactQuery(text: string): string {
   return text.replace(/(https?:\/\/[^\s?#]+)\?[^\s#]*/gi, "$1?…");
 }
 
@@ -60,6 +60,11 @@ function redactQuery(text: string): string {
 function describe(s: MCPServerInfo): string {
   return s.type === "stdio" ? `${s.command} ${s.args.join(" ")}`.trim() : s.url;
 }
+
+/** MCP Apps（io.modelcontextprotocol/ui）に対応していることをサーバーへ伝える */
+const UI_CAPABILITIES = {
+  extensions: { "io.modelcontextprotocol/ui": { mimeTypes: ["text/html;profile=mcp-app"] } },
+} as NonNullable<Parameters<typeof createMCPClient>[0]["capabilities"]>;
 
 /** 1 サーバーに接続して MCP クライアントを生成する（タイムアウト付き） */
 function connectWithTimeout(s: MCPServerInfo): Promise<MCPClient> {
@@ -72,7 +77,7 @@ function connectWithTimeout(s: MCPServerInfo): Promise<MCPClient> {
         args: s.args,
         env: { ...getDefaultEnvironment(), ...(s.env ?? {}) },
       });
-      return createMCPClient({ transport });
+      return createMCPClient({ transport, capabilities: UI_CAPABILITIES });
     }
     const merged: Record<string, string> = { ...(s.headers ?? {}) };
     if (s.apiKey) merged.Authorization = `Bearer ${s.apiKey}`;
@@ -81,7 +86,7 @@ function connectWithTimeout(s: MCPServerInfo): Promise<MCPClient> {
       s.transport === "streamable-http"
         ? { type: "http" as const, url: s.url, headers }
         : { type: "sse" as const, url: s.url, headers };
-    return createMCPClient({ transport });
+    return createMCPClient({ transport, capabilities: UI_CAPABILITIES });
   };
   return Promise.race([
     build(),
@@ -112,7 +117,53 @@ function getOrConnect(s: MCPServerInfo): Promise<MCPClient> {
  * readOnly は readOnlyHint が true と明示されたときだけ true。印の無い道具は
  * MCP の仕様（readOnlyHint の既定は false）どおり「書き換えるかもしれない」とみなす
  */
-export type MCPToolInfo = { server: string; title?: string; readOnly: boolean; destructive?: boolean };
+export type MCPToolInfo = {
+  server: string;
+  title?: string;
+  readOnly: boolean;
+  destructive?: boolean;
+  /** MCP Apps のパネル（ui:// の HTML リソース）を持つ道具 */
+  ui?: { resourceUri: string };
+  /** 誰に見せる道具か。省略は両方。["app"] だけの道具はパネル専用でモデルに渡さない */
+  visibility?: ("model" | "app")[];
+};
+
+/** 道具定義の _meta から MCP Apps の情報（resourceUri・visibility）を読む。旧形式 "ui/resourceUri" も読む */
+function readUiMeta(meta: unknown): { ui?: { resourceUri: string }; visibility?: ("model" | "app")[] } {
+  if (!meta || typeof meta !== "object") return {};
+  const m = meta as Record<string, unknown>;
+  const nested = m.ui && typeof m.ui === "object" ? (m.ui as Record<string, unknown>) : {};
+  const uri = typeof nested.resourceUri === "string" ? nested.resourceUri : m["ui/resourceUri"];
+  const out: { ui?: { resourceUri: string }; visibility?: ("model" | "app")[] } = {};
+  if (typeof uri === "string" && uri.startsWith("ui://")) out.ui = { resourceUri: uri };
+  if (Array.isArray(nested.visibility)) {
+    const v = nested.visibility.filter((x): x is "model" | "app" => x === "model" || x === "app");
+    out.visibility = [...new Set(v)];
+  }
+  return out;
+}
+
+/** パネル専用（visibility が ["app"] だけ）の道具か */
+function isAppOnly(info: MCPToolInfo): boolean {
+  return info.visibility !== undefined && !info.visibility.includes("model");
+}
+
+/** 道具定義 1 件から MCPToolInfo を作る（title・readOnly・destructive・ui・visibility） */
+function toolInfoFromDefinition(
+  d: { name: string; title?: string; annotations?: { title?: string; readOnlyHint?: boolean; destructiveHint?: boolean } },
+  server: MCPServerInfo,
+): MCPToolInfo {
+  const title = d.title ?? d.annotations?.title;
+  const uiMeta = readUiMeta((d as { _meta?: unknown })._meta);
+  return {
+    ...uiMeta,
+    server: server.name,
+    ...(typeof title === "string" && title ? { title } : {}),
+    readOnly: d.annotations?.readOnlyHint === true,
+    // destructiveHint が明示的に true のときだけ付ける（印が無ければ付けない）
+    ...(d.annotations?.destructiveHint === true ? { destructive: true } : {}),
+  };
+}
 
 /**
  * 道具の一覧を取り、AI SDK の道具と annotations をそろえて返す。
@@ -123,17 +174,17 @@ async function listWithInfo(
   server: MCPServerInfo,
 ): Promise<{ tools: Record<string, unknown>; info: Record<string, MCPToolInfo> }> {
   const definitions = await client.listTools();
-  const tools = client.toolsFromDefinitions(definitions);
-  const info: Record<string, MCPToolInfo> = {};
+  const allTools = client.toolsFromDefinitions(definitions) as Record<string, unknown>;
+  const tools: Record<string, unknown> = Object.create(null);
+  const info: Record<string, MCPToolInfo> = Object.create(null);
   for (const d of definitions.tools) {
-    const title = d.title ?? d.annotations?.title;
-    info[d.name] = {
-      server: server.name,
-      ...(typeof title === "string" && title ? { title } : {}),
-      readOnly: d.annotations?.readOnlyHint === true,
-      // destructiveHint が明示的に true のときだけ付ける（印が無ければ付けない）
-      ...(d.annotations?.destructiveHint === true ? { destructive: true } : {}),
-    };
+    const entry = toolInfoFromDefinition(d, server);
+    // パネル専用（["app"] だけ）の道具はモデルに渡さず、toolInfo にも入れない。
+    // 同名の道具が複数サーバーにあっても「tools に入った道具」と toolInfo が必ず同じ道具を指すようにする
+    // （承認の判定と app_panels は toolInfo を引くため、食い違うと別サーバーの印で判定してしまう）
+    if (isAppOnly(entry) || !Object.prototype.hasOwnProperty.call(allTools, d.name)) continue;
+    tools[d.name] = allTools[d.name];
+    info[d.name] = entry;
   }
   return { tools, info };
 }
@@ -168,8 +219,8 @@ class MCPConnectionError extends Error {
 export async function getMCPTools(
   servers: MCPServerInfo[],
 ): Promise<{ tools: Record<string, unknown>; toolInfo: Record<string, MCPToolInfo>; errors: MCPConnectionFailure[] }> {
-  let tools: Record<string, unknown> = {};
-  const toolInfo: Record<string, MCPToolInfo> = {};
+  const tools: Record<string, unknown> = Object.create(null);
+  const toolInfo: Record<string, MCPToolInfo> = Object.create(null);
 
   const results = await Promise.allSettled(
     servers.map(async (server) => {
@@ -194,8 +245,8 @@ export async function getMCPTools(
   const errors: MCPConnectionFailure[] = [];
   for (const result of results) {
     if (result.status === "fulfilled") {
-      tools = { ...tools, ...result.value.tools };
-      Object.assign(toolInfo, result.value.info);
+      for (const [k, v] of Object.entries(result.value.tools)) tools[k] = v;
+      for (const [k, v] of Object.entries(result.value.info)) toolInfo[k] = v;
     } else {
       const reason: unknown = result.reason;
       const failure: MCPConnectionFailure =
@@ -209,6 +260,95 @@ export async function getMCPTools(
   }
 
   return { tools, toolInfo, errors };
+}
+
+/**
+ * パネル用の経路（道具の呼び出し・リソースの読み出し・道具の一覧）で使う。実行の失敗では再試行しない。再試行するのは「接続の取得」が失敗したときだけ。
+ * 道具を走らせたあとの失敗（エラー・タイムアウト）で書き込み系が 2 回走らないよう、
+ * 共有プールのクライアントも閉じない（他の呼び出しが使っている）。
+ * 道具の一覧・リソースの読み出しの失敗でも同じ（一覧の失敗でクライアントを閉じると、走行中の書き込み呼び出しを巻き込む）
+ */
+async function withClientNoRetry<T>(server: MCPServerInfo, fn: (client: MCPClient) => Promise<T>): Promise<T> {
+  const redact = (err: unknown) => new Error(redactQuery(err instanceof Error ? err.message : String(err)));
+  let client: MCPClient;
+  try {
+    client = await getOrConnect(server);
+  } catch {
+    pool.delete(server.id);
+    try {
+      client = await getOrConnect(server);
+    } catch (err) {
+      pool.delete(server.id);
+      throw redact(err);
+    }
+  }
+  try {
+    return await fn(client);
+  } catch (err) {
+    throw redact(err);
+  }
+}
+
+type RawToolDef = { name: string; _meta?: Record<string, unknown> } & Record<string, unknown>;
+
+/** 1 サーバーの道具定義一覧（listTools の生の定義） */
+export async function listMcpToolDefinitions(server: MCPServerInfo): Promise<RawToolDef[]> {
+  const defs = await withClientNoRetry(server, (c) => c.listTools());
+  return defs.tools as unknown as RawToolDef[];
+}
+
+/** 1 サーバーの道具の情報（readOnly・ui・visibility など）を名前で引く表。パネル用ルートが道具定義を直接引くのに使う */
+export async function listMcpToolInfo(server: MCPServerInfo): Promise<Record<string, MCPToolInfo>> {
+  const defs = await listMcpToolDefinitions(server);
+  const info: Record<string, MCPToolInfo> = Object.create(null);
+  for (const d of defs) {
+    info[d.name] = toolInfoFromDefinition(d as Parameters<typeof toolInfoFromDefinition>[0], server);
+  }
+  return info;
+}
+
+export type McpReadResourceResult = {
+  contents: Array<{ uri?: string; mimeType?: string; text?: string; blob?: string; _meta?: Record<string, unknown> }>;
+  _meta?: Record<string, unknown>;
+};
+
+/** リソースを読む（resources/read の結果をそのまま返す） */
+export async function readMcpResource(server: MCPServerInfo, uri: string): Promise<McpReadResourceResult> {
+  const res = await withClientNoRetry(server, (c) => c.readResource({ uri }));
+  return res as unknown as McpReadResourceResult;
+}
+
+/** MCP の CallToolResult */
+export type McpCallToolResult = {
+  content?: unknown[];
+  structuredContent?: unknown;
+  isError?: boolean;
+  _meta?: Record<string, unknown>;
+};
+
+/**
+ * 道具を直接呼ぶ（パネルからの呼び出し用）。CallToolResult をそのまま返す。
+ * AI SDK の道具の execute は outputSchema があると structuredContent だけに変えてしまうので、
+ * クライアントの生の callTool があればそれを使う。
+ */
+export async function callMcpTool(
+  server: MCPServerInfo,
+  name: string,
+  args: Record<string, unknown>,
+  signal?: AbortSignal,
+): Promise<McpCallToolResult> {
+  return withClientNoRetry(server, async (client) => {
+    const raw = client as unknown as {
+      callTool?: (a: { name: string; args: Record<string, unknown>; options?: { abortSignal?: AbortSignal } }) => Promise<McpCallToolResult>;
+    };
+    if (typeof raw.callTool === "function") {
+      return raw.callTool({ name, args, options: { abortSignal: signal } });
+    }
+    const defs = await client.listTools();
+    const tool = (client.toolsFromDefinitions(defs) as unknown as Record<string, { execute?: (a: unknown, o: unknown) => Promise<unknown> }>)[name];
+    if (!tool?.execute) throw new Error(`tool not found: ${name}`);
+    return (await tool.execute(args, { abortSignal: signal })) as McpCallToolResult;
+  });
 }
 
 export type MCPTestResult =

@@ -72,7 +72,10 @@ export function ToolApprovalDialogView({ request, onAnswer }: ToolApprovalDialog
       <ModalHeader onClose={decline}>{t("toolApproval.title")}</ModalHeader>
       <ModalBody className="space-y-3">
         <p className="text-sm text-foreground">
-          {t("toolApproval.lead", { server: request.server || "MCP", tool: toolLabel })}
+          {t(request.caller === "panel" ? "toolApproval.leadPanel" : "toolApproval.lead", {
+            server: request.server || "MCP",
+            tool: toolLabel,
+          })}
         </p>
         <p className="text-xs text-muted-foreground">{t("toolApproval.why")}</p>
         {rows.some((r) => r.truncated) && (

@@ -3624,7 +3624,8 @@ The same `src/` tree is built four different ways.
   for scripts). The only additions are Google Identity Services for the Drive
   sign-in (`accounts.google.com/gsi/…` in `script-src` / `style-src` /
   `frame-src`), the YouTube player frame
-  (`https://www.youtube-nocookie.com/embed/` in `frame-src`), and a `sha256-…` hash for each inline `<script>` left in the
+  (`https://www.youtube-nocookie.com/embed/` in `frame-src`), `'self'` in
+  `frame-src` for the MCP Apps panel page `/mcp-app-sandbox` (§6.1), and a `sha256-…` hash for each inline `<script>` left in the
   HTML (the returning-visitor redirect in `index.html`). `object-src` and
   `frame-src` also allow `blob:` so the shared library's PDF preview
   (`<embed>` of a blob URL) works: Chrome's PDF viewer checks the embed
@@ -5973,6 +5974,83 @@ clients sending `X-MCP-Servers`, one on a curated list or `readOnlyHint` on a
 "don't ask again" server (name-only matches elsewhere are ignored). The app
 sends only the curated search servers (remote with `approvalFreeTools`) for
 world grounding; other user-added servers are not used.
+
+**Drawing outside servers' panels (MCP Apps host).** A tool of a
+user-registered server may name a `ui://` HTML resource in its
+`_meta.ui.resourceUri` (MCP Apps). The client tells servers it can draw them
+(`capabilities.extensions["io.modelcontextprotocol/ui"]`), and `getMCPTools`
+records the resource and the tool's `_meta.ui.visibility` in `toolInfo`.
+Tools whose visibility is only `"app"` exist for their panel and are not
+offered to the model, and are left out of `toolInfo` too, so that for a name
+two servers share, `tools` and `toolInfo` always describe the same tool (the
+approval check and `app_panels` read `toolInfo`). When the AI called a tool with a panel, the reply
+carries `app_panels` (`services/app-panels.ts`: server name, tool, resource,
+input and the tool's `CallToolResult`; a result over 512 KB as JSON is left
+out), and the client keeps them on the message (`ChatMessage.appPanels`,
+DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
+
+- `POST /api/mcp-apps/resource { server, tool, uri }` reads the HTML from that
+  server (only `ui://`, only `text/html;profile=mcp-app`, at most 10 MB), and
+  only the resource that `tool`'s own definition declares in
+  `_meta.ui.resourceUri`: a saved chat (which may come from someone else's
+  note) cannot make the app read an arbitrary `ui://` resource (403 when it
+  differs). Both panel routes honor the chat's disabled servers
+  (`disabled_tools` in the body; a disabled server is 404) and reject
+  non-string or over-long names; tool names are looked up as own properties
+  only. The response also lists that server's tools (`name`, `title`,
+  `readOnly`, `visibility`) for the approval check below. The
+  HTML is returned as a JSON string, never as a document, so the API's own
+  rule ("the API never serves attacker content as a document") still holds.
+- The panel runs in an `<iframe sandbox="allow-scripts">` (never
+  `allow-same-origin`) whose page is `GET /mcp-app-sandbox` on the server,
+  outside `/api`. That page is our own fixed bootstrap; its response carries
+  `Content-Security-Policy: sandbox allow-scripts` plus `connect-src 'none'`
+  (or only the `https://` / `wss://` hosts the resource declares in
+  `_meta.ui.csp`, validated by `sanitizeDomains`: plain `https://` hosts with
+  an optional port of 1-65535, a wildcard only as `*.` followed by two or
+  more labels; no IP literals (including hex, octal and all-numeric
+  forms), `localhost`, single-label hosts, or internal names ending in
+  `.local` / `.internal` / `.lan` / `.home.arpa` / `.localhost` / `.corp` /
+  `.home` / `.intranet` / `.localdomain` / `.test` / `.example` /
+  `.invalid`; public suffixes are not judged, since a server may declare any
+  public host anyway), `frame-src 'none'`,
+  `form-action 'none'`. It takes the HTML once, by `postMessage`, from its
+  parent only, and writes it into itself. The parent hands the HTML over
+  once per frame: a second "ready" means the panel navigated its own frame
+  to this page to receive a document again, so the HTML is not sent and the
+  panel is closed with a one-line note. The once-only gate is kept per
+  iframe element, so when the bridge is rebuilt (input or result changed)
+  the frame is closed and opened anew instead of sending again. The policy stays on the document,
+  so the panel's origin is opaque (`null`): it cannot read the app's page,
+  storage or cookies, its requests to `/api` carry `Origin: null` and are
+  refused as writes, it cannot open windows or nested frames, and its
+  fetch, WebSocket and image/script/style loads go only where the resource
+  said they may (the policy does not stop WebRTC or DNS prefetch, so this is
+  not a claim that nothing else can reach the network). The page holds no data,
+  so another site framing it gains nothing.
+- The app talks to the panel with `AppBridge` (`@modelcontextprotocol/ext-apps`)
+  over `postMessage`, checking that messages come from that frame's window.
+  It sends the stored input and result; it does not call the tool again.
+  The panel may call tools of **its own server** only, and only those whose
+  visibility includes `"app"` (`POST /api/mcp-apps/call-tool`). Panel calls
+  go through the same approval rule as chat calls: the client checks the
+  server's setting (`skipApproval` / `approvalFreeTools`) and the tool's
+  `readOnly` (`features/mcp-apps/call-approval.ts`), shows the usual dialog
+  through `requestToolApproval` when needed, and "don't ask again" is saved
+  the same way as in chat; a refusal returns an `isError` result to the panel.
+  A tool call is never retried after the tool has run (only a failed
+  connection is), and a failure on any panel route (call, resource read,
+  tool listing) does not close the shared client. A link
+  request is not opened at once: the panel shows "this panel wants to open
+  <full URL>" with an Open button under it, and `openExternalUrl` runs only
+  when the user presses it (http/https only; the latest request only). Sending
+  a message into the chat and reading other resources are answered with an
+  error.
+- Desktop: macOS allows exactly `http://127.0.0.1:3001/mcp-app-sandbox` in
+  `frame-src` (`tauri.macos.conf.json`). Windows keeps `frame-src 'none'` and
+  shows a one-line note instead of the panel, because WebView2 puts the app's
+  init scripts into frames too (same reason as the YouTube player). The web
+  build allows `'self'` in `frame-src` for the same-origin page.
 
 Prompt-injection guards: the chat system prompt carries
 `MATERIAL_AS_DATA_GUARD` (notes, retrieved passages, imported documents,

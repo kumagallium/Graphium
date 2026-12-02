@@ -13,6 +13,8 @@ import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { useAiAssistant } from "./store";
 import { ThinkingIndicator, ToolStepsDetails } from "./agent-progress";
 import { EditProposalList } from "./edit-proposal/EditProposalList";
+import { McpAppPanel } from "../mcp-apps/McpAppPanel";
+import { validChatAppPanels } from "../mcp-apps/valid-panel";
 import { formatAttachmentTitle, stripAttachmentSuffix } from "./attachment-suffix";
 import { getSourceTitleToRefMap } from "../wiki/retriever";
 // 共有エントリの引用は Library で開く。開き先はアプリ単位のコールバックなので props は増やさない
@@ -1031,6 +1033,13 @@ export function ChatBubble({
       )}
       {!isUser && message.editProposals && message.editProposals.length > 0 && (
         <EditProposalList proposals={message.editProposals} onOpenNote={sourceLinks?.onOpenNote} />
+      )}
+      {!isUser && validChatAppPanels(message.appPanels).length > 0 && (
+        <>
+          {validChatAppPanels(message.appPanels).map((panel, i) => (
+            <McpAppPanel key={`${panel.server}:${panel.resourceUri}:${i}`} panel={panel} />
+          ))}
+        </>
       )}
       {isUser && !editing && onEditResend && (
         <div className="mt-1 flex gap-0.5">

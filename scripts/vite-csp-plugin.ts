@@ -69,7 +69,8 @@ export function buildWebCsp(inlineScripts: string[] = []): string {
     // blob: は共有ライブラリの PDF プレビュー用。Chrome の PDF ビューアは <embed> の blob: を
     // object-src ではなく frame-src で検査するため、両方に必要（実 Chrome で確認済み）
     // youtube-nocookie.com は、押したときだけ開く動画の再生枠（src/lib/youtube-player.ts）
-    ["frame-src", ["https://accounts.google.com/gsi/", "blob:", "https://www.youtube-nocookie.com/embed/"]],
+    // 'self' は MCP Apps のパネルを描く隔離ページ（/mcp-app-sandbox。features/mcp-apps）
+    ["frame-src", ["https://accounts.google.com/gsi/", "blob:", "https://www.youtube-nocookie.com/embed/", "'self'"]],
     ["manifest-src", ["'self'"]],
     // 共有ライブラリの PDF プレビュー（SharedEntryBody の <embed type="application/pdf" src="blob:…">）が
     // object-src にも従うため、blob: だけ許可する（https: や 'self' は許可しない）。

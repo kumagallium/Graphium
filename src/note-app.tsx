@@ -266,7 +266,7 @@ import {
   generateTitle,
   buildAiDerivedDocument,
 } from "./features/ai-assistant";
-import { generateNoteTitle } from "./features/ai-assistant/api";
+import { generateNoteTitle, toChatAppPanels } from "./features/ai-assistant/api";
 import { useSourceLinks } from "./features/ai-assistant/panel";
 import type { AttachedNote } from "./features/ai-assistant/panel";
 import type { AgentChatMessage, AgentRunRequest } from "./features/ai-assistant";
@@ -5767,6 +5767,7 @@ function NoteEditorInner({
                 { clientTools: editProposalModule.combineClientTools(agentic, editTools) },
               );
               const editProposals = editTools.proposals();
+              const appPanels = toChatAppPanels(response.app_panels);
               // 引用の正規化は、最初に貼った文脈と道具が返した結果の両方の番号を見る
               const citationContext = [wikiContext, agentic?.collectedContext()].filter(Boolean).join("\n\n") || undefined;
               // Wiki コンテキストが使われた場合、引用情報を処理する。
@@ -5824,6 +5825,7 @@ function NoteEditorInner({
                   timestamp: new Date().toISOString(),
                   ...(toolSteps.length > 0 ? { toolSteps } : {}),
                   ...(editProposals.length > 0 ? { editProposals } : {}),
+                  ...(appPanels.length > 0 ? { appPanels } : {}),
                 },
                 sessionId: response.session_id,
               };
@@ -10621,6 +10623,7 @@ export function NoteApp() {
           clientTools.names.length > 0 ? { clientTools } : undefined,
         );
         const editProposals = editTools?.proposals() ?? [];
+        const appPanels = toChatAppPanels(response.app_panels);
         let assistantMessage = response.message;
         // 使い方: AI に渡した節の番号（[M1] など）が答えに漏れていたら消す（出典は節へのリンクで示す）
         if (helpMode) {
@@ -10668,6 +10671,7 @@ export function NoteApp() {
               // 来歴の道具がたどった線（じっくり調べたときだけ）
               ...((agentic?.walkedEdges().length ?? 0) > 0 ? { walkedEdges: agentic!.walkedEdges() } : {}),
               ...(editProposals.length > 0 ? { editProposals } : {}),
+              ...(appPanels.length > 0 ? { appPanels } : {}),
             },
           ],
           modifiedAt: assistantAt,
