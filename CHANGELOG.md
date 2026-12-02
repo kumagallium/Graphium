@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.178.1](https://github.com/kumagallium/Graphium/compare/v0.178.0...v0.178.1) - 2026-12-02
+
+- [docs] Manual: memo from any app (v0.178.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/1995
+- fix(web-clip): one note per book on Kindle's notes and highlights page by @kumagallium in https://github.com/kumagallium/Graphium/pull/1997
+
 ## [v0.178.0](https://github.com/kumagallium/Graphium/compare/v0.177.8...v0.178.0) - 2026-12-02
 
 - [feat] Memo from any app: an OS-wide shortcut opens a small memo window by @kumagallium in https://github.com/kumagallium/Graphium/pull/1992
