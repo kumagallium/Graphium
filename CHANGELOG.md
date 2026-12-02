@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.179.1](https://github.com/kumagallium/Graphium/compare/v0.179.0...v0.179.1) - 2026-12-02
+
+- [feat] Translate Korean keys added upstream since v0.120 by @soonsimi in https://github.com/kumagallium/Graphium/pull/2000
+- Offer "Connect and send" right after capturing while not connected by @kumagallium in https://github.com/kumagallium/Graphium/pull/2002
+
 ## [v0.179.0](https://github.com/kumagallium/Graphium/compare/v0.178.1...v0.179.0) - 2026-12-02
 
 - feat(memos): list memos quoted in the note in its Memos tab by @kumagallium in https://github.com/kumagallium/Graphium/pull/1998
