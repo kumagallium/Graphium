@@ -1,5 +1,12 @@
 # Changelog
 
+## [v0.184.0](https://github.com/kumagallium/Graphium/compare/v0.183.1...v0.184.0) - 2026-12-02
+
+- [docs] Add a manual page explaining how Graphium's data is shaped by @kumagallium in https://github.com/kumagallium/Graphium/pull/2022
+- [fix] Put the "What's fixed" link inside the security note by @kumagallium in https://github.com/kumagallium/Graphium/pull/2023
+- [feat] Chart figure types (save, export, import), reversed and log axes by @kumagallium in https://github.com/kumagallium/Graphium/pull/2021
+- [feat] Chart error bars, row-order lines, step, area and equal aspect by @kumagallium in https://github.com/kumagallium/Graphium/pull/2025
+
 ## [v0.183.1](https://github.com/kumagallium/Graphium/compare/v0.183.0...v0.183.1) - 2026-12-02
 
 - [docs] Manual: tool panels in notes (v0.182.0, v0.183.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2019
