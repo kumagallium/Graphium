@@ -4,6 +4,7 @@
     { "fixedIn": "0.136.0", "note": "Local API: requests from other websites" },
     { "fixedIn": "0.137.1", "note": "Security review fixes: local server, imports, desktop commands" },
     { "fixedIn": "0.138.0", "note": "Per-launch secret is sent only to the app's own local server" },
-    { "fixedIn": "0.177.5", "platforms": ["windows-x86_64"], "note": "cross-spawn 7.1.2 (CVE-2026-137199)" }
+    { "fixedIn": "0.177.5", "platforms": ["windows-x86_64"], "note": "cross-spawn 7.1.2 (CVE-2026-137199)" },
+    { "fixedIn": "0.183.0", "note": "Exports no longer load images from the web" }
   ]
 }
