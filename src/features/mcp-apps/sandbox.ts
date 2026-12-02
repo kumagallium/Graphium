@@ -7,9 +7,13 @@
 import { isTauri } from "../../lib/platform";
 import { isMacLike } from "../../lib/shortcut-label";
 
-/** 枠の高さの下限・上限（パネルの大きさの申告をこの範囲に収める） */
+/**
+ * 枠の高さの下限・上限（パネルの大きさの申告をこの範囲に収める）。
+ * 上限はチャットを埋め尽くす異常な申告への備え。普通のパネルを切らない高さにする
+ * （900px では chempane の 3D 表示（986px）が切れ、枠の中にスクロールバーが出た）
+ */
 export const PANEL_MIN_HEIGHT = 120;
-export const PANEL_MAX_HEIGHT = 900;
+export const PANEL_MAX_HEIGHT = 2400;
 /** 申告が来る前の初期の高さ */
 export const PANEL_INITIAL_HEIGHT = 240;
 
@@ -69,7 +73,7 @@ export function htmlGateFor(iframe: HTMLIFrameElement): HtmlSendGate {
   return g;
 }
 
-/** パネルの申告した高さを 120〜900px に収める。数でなければ初期値 */
+/** パネルの申告した高さを 120〜2400px に収める。数でなければ初期値 */
 export function clampPanelHeight(height: unknown): number {
   if (typeof height !== "number" || !Number.isFinite(height)) return PANEL_INITIAL_HEIGHT;
   return Math.min(PANEL_MAX_HEIGHT, Math.max(PANEL_MIN_HEIGHT, Math.round(height)));
