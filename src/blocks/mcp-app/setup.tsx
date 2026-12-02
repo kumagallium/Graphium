@@ -1,0 +1,427 @@
+// mcpApp ブロックの「設定の状態」: サーバーと道具を選び、入力を決めて「描く」を押す
+//
+// AI を使わずに、利用者が値を見て押す操作なので、呼ぶ前の確認ダイアログは重ねない。
+// 代わりに「この値を {server} に渡します」と、外へ出る値を欄の下に見せる。
+// 呼び出し・一覧・表の取り出しは deps で受ける（ストーリーとテストで差し替えられるように）。
+
+import { useEffect, useMemo, useState } from "react";
+import type { ChatAppPanel } from "../../lib/document-types";
+import type { McpAppToolDef } from "../../features/ai-assistant/api";
+import { t, useLocaleSubscription } from "../../i18n";
+import { argsTooLarge, buildArguments, getValue, initialValues, schemaToFields, type FieldError, type FormField, type FormValues } from "./input-form";
+import { panelFromRun } from "./panel-props";
+import { columnToLines, type NoteTable } from "./table-columns";
+
+export type McpAppSetupDeps = {
+  /** 選べるサーバー名（登録済みで有効なもの） */
+  servers: string[];
+  loadTools: (server: string) => Promise<McpAppToolDef[]>;
+  callTool: (server: string, name: string, args: Record<string, unknown>) => Promise<Record<string, unknown>>;
+  /** 同じノートの表（押された時点のもの） */
+  getTables: () => NoteTable[];
+};
+
+export type McpAppSetupInitial = { server: string; tool: string; input: Record<string, unknown> };
+
+const INPUT_CLASS = "w-full rounded-md border border-input bg-background px-2 py-1 text-sm text-foreground";
+const BUTTON_CLASS = "rounded border border-border px-2 py-0.5 text-xs text-foreground hover:bg-muted disabled:opacity-50";
+
+/** 結果が isError のときの、読める 1 文（content の最初の text。長すぎれば切る） */
+export function errorTextOf(result: Record<string, unknown>): string {
+  const content = Array.isArray(result.content) ? result.content : [];
+  for (const c of content) {
+    if (c && typeof c === "object" && (c as { type?: unknown }).type === "text") {
+      const text = (c as { text?: unknown }).text;
+      if (typeof text === "string" && text.trim()) return text.trim().slice(0, 300);
+    }
+  }
+  return "";
+}
+
+function errorLabel(e: FieldError): string {
+  switch (e) {
+    case "number":
+      return t("mcpApp.setup.err.number");
+    case "integer":
+      return t("mcpApp.setup.err.integer");
+    case "json":
+      return t("mcpApp.setup.err.json");
+    default:
+      return t("mcpApp.setup.required");
+  }
+}
+
+function tableLabel(table: NoteTable): string {
+  return table.kind === "table" ? t("mcpApp.setup.tableN", { n: String(table.ordinal) }) : table.label;
+}
+
+/** 配列の欄に、同じノートの表の列を入れる小さな選び */
+function TableColumnPicker({
+  field,
+  getTables,
+  onFill,
+  onClose,
+}: {
+  field: Extract<FormField, { kind: "list" }>;
+  getTables: () => NoteTable[];
+  onFill: (lines: string[]) => void;
+  onClose: () => void;
+}) {
+  // 開いた時点の表を使う（開いている間に書き換わっても、選びが動かないように）
+  const [tables] = useState(() => getTables());
+  const [tableIdx, setTableIdx] = useState(0);
+  const [colIdx, setColIdx] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const table = tables[tableIdx];
+  const headers = table?.data?.headers ?? [];
+
+  const [loaded, setLoaded] = useState<Record<string, NoteTable["data"]>>({});
+  const data = table ? (table.data ?? loaded[table.id] ?? null) : null;
+
+  // 素材の本文がまだ読めていないデータ表は、選ばれたときに読む
+  useEffect(() => {
+    if (!table || table.data || loaded[table.id] || !table.load) return;
+    let cancelled = false;
+    setBusy(true);
+    setFailed(false);
+    table
+      .load()
+      .then((d) => {
+        if (!cancelled) setLoaded((prev) => ({ ...prev, [table.id]: d }));
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      })
+      .finally(() => {
+        if (!cancelled) setBusy(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [table, loaded]);
+
+  if (tables.length === 0) {
+    return (
+      <div className="mt-1 text-xs text-muted-foreground">
+        {t("mcpApp.setup.noTables")}{" "}
+        <button type="button" className="underline" onClick={onClose}>
+          {t("mcpApp.setup.pickClose")}
+        </button>
+      </div>
+    );
+  }
+  const columns = data?.headers ?? headers;
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-2 rounded-md bg-muted/60 p-1.5 text-xs">
+      <label className="flex items-center gap-1">
+        <span className="text-muted-foreground">{t("mcpApp.setup.pickTable")}</span>
+        <select
+          className={`${INPUT_CLASS} !w-auto !py-0.5 !text-xs`}
+          value={tableIdx}
+          onChange={(e) => {
+            setTableIdx(Number(e.target.value));
+            setColIdx(0);
+          }}
+        >
+          {tables.map((tb, i) => (
+            <option key={tb.id || i} value={i}>
+              {tableLabel(tb)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="flex items-center gap-1">
+        <span className="text-muted-foreground">{t("mcpApp.setup.pickColumn")}</span>
+        <select
+          className={`${INPUT_CLASS} !w-auto !py-0.5 !text-xs`}
+          value={colIdx}
+          disabled={columns.length === 0}
+          onChange={(e) => setColIdx(Number(e.target.value))}
+        >
+          {columns.map((h, i) => (
+            <option key={i} value={i}>
+              {h || `#${i + 1}`}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button
+        type="button"
+        className={BUTTON_CLASS}
+        disabled={!data || busy}
+        onClick={() => data && onFill(columnToLines(data, colIdx, field.item !== "string"))}
+      >
+        {t("mcpApp.setup.pickApply")}
+      </button>
+      <button type="button" className={BUTTON_CLASS} onClick={onClose}>
+        {t("mcpApp.setup.pickClose")}
+      </button>
+      {failed && <span className="text-destructive">{t("mcpApp.setup.tableLoadFailed")}</span>}
+    </div>
+  );
+}
+
+function FieldInput({
+  field,
+  value,
+  onChange,
+  getTables,
+}: {
+  field: FormField;
+  value: string;
+  onChange: (v: string) => void;
+  getTables: () => NoteTable[];
+}) {
+  const [picking, setPicking] = useState(false);
+  switch (field.kind) {
+    case "enum":
+      return (
+        <select className={INPUT_CLASS} value={value} onChange={(e) => onChange(e.target.value)}>
+          {!field.required || value === "" ? <option value="">{field.required ? t("mcpApp.setup.choose") : t("mcpApp.setup.unset")}</option> : null}
+          {field.options.map((o) => (
+            <option key={o} value={o}>
+              {o}
+            </option>
+          ))}
+        </select>
+      );
+    case "boolean":
+      return (
+        <input type="checkbox" className="h-4 w-4" checked={value === "true"} onChange={(e) => onChange(e.target.checked ? "true" : "false")} />
+      );
+    case "number":
+      return <input type="text" inputMode="decimal" className={INPUT_CLASS} value={value} onChange={(e) => onChange(e.target.value)} />;
+    case "list":
+      return (
+        <div>
+          <textarea className={`${INPUT_CLASS} font-mono`} rows={4} value={value} onChange={(e) => onChange(e.target.value)} />
+          <div className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
+            <span>{t("mcpApp.setup.listHint")}</span>
+            {!picking && (
+              <button type="button" className="underline hover:text-foreground" onClick={() => setPicking(true)}>
+                {t("mcpApp.setup.fromTable")}
+              </button>
+            )}
+          </div>
+          {picking && (
+            <TableColumnPicker
+              field={field}
+              getTables={getTables}
+              onFill={(lines) => {
+                onChange(lines.join("\n"));
+                setPicking(false);
+              }}
+              onClose={() => setPicking(false)}
+            />
+          )}
+        </div>
+      );
+    case "json":
+      return (
+        <div>
+          <textarea className={`${INPUT_CLASS} font-mono`} rows={3} value={value} onChange={(e) => onChange(e.target.value)} />
+          <div className="mt-0.5 text-xs text-muted-foreground">{t("mcpApp.setup.jsonHint")}</div>
+        </div>
+      );
+    default:
+      return <input type="text" className={INPUT_CLASS} value={value} onChange={(e) => onChange(e.target.value)} />;
+  }
+}
+
+export function McpAppSetup({
+  deps,
+  initial,
+  onDone,
+  onCancel,
+}: {
+  deps: McpAppSetupDeps;
+  /** 「入力を変える」から来たときの今の値 */
+  initial?: McpAppSetupInitial;
+  /** 呼び出しに成功したパネル（ブロックへの書き込みは呼び出し側） */
+  onDone: (panel: ChatAppPanel) => Promise<void>;
+  onCancel?: () => void;
+}) {
+  useLocaleSubscription();
+  const [server, setServer] = useState(initial && deps.servers.includes(initial.server) ? initial.server : "");
+  const [tools, setTools] = useState<McpAppToolDef[] | null>(null);
+  const [toolsFailed, setToolsFailed] = useState(false);
+  const [toolName, setToolName] = useState(initial && initial.server === server ? initial.tool : "");
+  const [values, setValues] = useState<FormValues>({});
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  // 道具は実行できたが、ノートへの書き込みに失敗したときの結果（道具は呼び直さずに書き込みだけやり直す）
+  const [pending, setPending] = useState<ChatAppPanel | null>(null);
+
+  // サーバーが決まったら、そのサーバーの道具を読む
+  useEffect(() => {
+    if (!server) return;
+    let cancelled = false;
+    setTools(null);
+    setToolsFailed(false);
+    deps
+      .loadTools(server)
+      .then((list) => {
+        if (!cancelled) setTools(list);
+      })
+      .catch(() => {
+        if (!cancelled) setToolsFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // deps は呼び出し側で作り直されうるので、サーバーの変更だけで読み直す
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [server]);
+
+  const tool = tools?.find((x) => x.name === toolName) ?? null;
+  const fields = useMemo(() => (tool ? schemaToFields(tool.inputSchema) : []), [tool]);
+
+  // 道具が決まったら欄の初期値を入れる（「入力を変える」なら今の入力、無ければ default）
+  useEffect(() => {
+    const previous = initial && initial.server === server && initial.tool === toolName ? initial.input : null;
+    setValues(initialValues(fields, previous));
+    setMessage("");
+    // initial は開いた時点の値だけ見る
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fields]);
+
+  const built = useMemo(() => buildArguments(fields, values), [fields, values]);
+  const tooLarge = built.ok && argsTooLarge(built.args);
+  const canDraw = !!tool && built.ok && !tooLarge && !busy && !pending;
+
+  // 入力・道具・サーバーを変えたら、覚えていた結果は捨てる
+  useEffect(() => {
+    setPending(null);
+  }, [server, toolName, values]);
+
+  const write = async (panel: ChatAppPanel) => {
+    setBusy(true);
+    setMessage("");
+    try {
+      await onDone(panel);
+    } catch {
+      setPending(panel);
+      setMessage(t("mcpApp.setup.applyFailed"));
+      setBusy(false);
+    }
+  };
+
+  const draw = async () => {
+    if (!tool || !built.ok) return;
+    setBusy(true);
+    setMessage("");
+    let result: Record<string, unknown>;
+    try {
+      result = await deps.callTool(server, tool.name, built.args);
+    } catch {
+      setMessage(t("mcpApp.setup.callFailed"));
+      setBusy(false);
+      return;
+    }
+    if (result.isError === true) {
+      const text = errorTextOf(result);
+      setMessage(text ? t("mcpApp.setup.toolError", { message: text }) : t("mcpApp.setup.toolErrorEmpty"));
+      setBusy(false);
+      return;
+    }
+    await write(panelFromRun({ server, tool: tool.name, resourceUri: tool.resourceUri, input: built.args, result }));
+  };
+
+  if (deps.servers.length === 0) {
+    return <div className="text-xs text-muted-foreground">{t("mcpApp.setup.noServers")}</div>;
+  }
+
+  // 見せた値 = 送る値。実際に送る arguments を整形して全文見せる
+  const sendText = built.ok ? JSON.stringify(built.args, null, 2) : "";
+  return (
+    // ブロックのキー操作（削除・改行など）と競合しないよう、欄の中のキーはエディタへ渡さない
+    <div className="space-y-2 text-sm" onKeyDown={(e) => e.stopPropagation()}>
+      <div className="flex flex-wrap gap-3">
+        <label className="flex min-w-[10rem] flex-1 flex-col gap-0.5">
+          <span className="text-xs text-muted-foreground">{t("mcpApp.setup.server")}</span>
+          <select
+            className={INPUT_CLASS}
+            value={server}
+            onChange={(e) => {
+              setServer(e.target.value);
+              setToolName("");
+            }}
+          >
+            {server === "" && <option value="">{t("mcpApp.setup.choose")}</option>}
+            {deps.servers.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex min-w-[10rem] flex-1 flex-col gap-0.5">
+          <span className="text-xs text-muted-foreground">{t("mcpApp.setup.tool")}</span>
+          <select className={INPUT_CLASS} value={toolName} disabled={!tools || tools.length === 0} onChange={(e) => setToolName(e.target.value)}>
+            <option value="">{t("mcpApp.setup.choose")}</option>
+            {(tools ?? []).map((x) => (
+              <option key={x.name} value={x.name}>
+                {x.title || x.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {tools === null && !toolsFailed && <div className="text-xs text-muted-foreground">{t("mcpApp.setup.toolsLoading")}</div>}
+      {toolsFailed && <div className="text-xs text-destructive">{t("mcpApp.setup.toolsFailed", { server })}</div>}
+      {tools && tools.length === 0 && <div className="text-xs text-muted-foreground">{t("mcpApp.setup.noTools")}</div>}
+      {tool?.description && <div className="line-clamp-3 text-xs text-muted-foreground">{tool.description}</div>}
+
+      {tool && fields.length === 0 && <div className="text-xs text-muted-foreground">{t("mcpApp.setup.noInput")}</div>}
+      {tool &&
+        fields.map((f) => {
+          const err = !built.ok ? built.errors[f.name] : undefined;
+          const value = getValue(values, f.name);
+          const showErr = err !== undefined && err !== "required";
+          return (
+            <div key={f.name} className="flex flex-col gap-0.5">
+              <span className="text-xs text-foreground">
+                <span className="font-mono">{f.title || f.name}</span>
+                {f.required && <span className="ml-1 text-muted-foreground">（{t("mcpApp.setup.required")}）</span>}
+              </span>
+              {f.description && <span className="line-clamp-2 text-xs text-muted-foreground">{f.description}</span>}
+              <FieldInput field={f} value={value} onChange={(v) => setValues((prev) => ({ ...prev, [f.name]: v }))} getTables={deps.getTables} />
+              {showErr && <span className="text-xs text-destructive">{errorLabel(err)}</span>}
+            </div>
+          );
+        })}
+
+      {tool && (
+        <div className="text-xs text-muted-foreground">
+          <div>{t("mcpApp.setup.willSend", { server })}</div>
+          {sendText && (
+            <pre className="mt-0.5 max-h-40 overflow-auto whitespace-pre-wrap break-all rounded bg-muted/60 p-1.5 font-mono text-foreground">{sendText}</pre>
+          )}
+          {tooLarge && <div className="mt-0.5 text-destructive">{t("mcpApp.setup.tooLarge")}</div>}
+          {!tool.readOnly && <div className="mt-0.5">{t("mcpApp.setup.mayWrite")}</div>}
+        </div>
+      )}
+      {message && (
+        <div className="text-xs text-destructive" role="alert">
+          {message}
+        </div>
+      )}
+      <div className="flex items-center gap-2">
+        <button type="button" className={BUTTON_CLASS} disabled={!canDraw} onClick={draw}>
+          {busy ? t("mcpApp.setup.drawing") : t("mcpApp.setup.draw")}
+        </button>
+        {pending && (
+          <button type="button" className={BUTTON_CLASS} disabled={busy} onClick={() => write(pending)}>
+            {t("mcpApp.setup.retryWrite")}
+          </button>
+        )}
+        {onCancel && (
+          <button type="button" className={BUTTON_CLASS} disabled={busy} onClick={onCancel}>
+            {t("mcpApp.setup.cancel")}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}

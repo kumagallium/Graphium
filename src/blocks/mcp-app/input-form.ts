@@ -1,0 +1,265 @@
+// 道具の inputSchema → 入力欄の型、入力欄の値 → 道具に渡す arguments（純ロジック）
+//
+// ノートから AI を使わずに道具を呼ぶとき、利用者が値を見て押す。扱える型は次のとおり。
+//   string（enum なら選択）／number・integer／boolean／string か number の配列（1 行 1 値）
+// それ以外（object・入れ子・oneOf / anyOf 等）は、その項目だけ JSON を直接書く欄にする。
+// 欄の値はすべて文字列で持ち（boolean は "true" / "false"）、送る直前に型へ直す。
+
+import { normalizeNumericText } from "../chart/chart-data";
+
+export type FieldKind =
+  | { kind: "string" }
+  | { kind: "enum"; options: string[] }
+  | { kind: "number"; integer: boolean }
+  | { kind: "boolean" }
+  /** 1 行 1 値の複数行の欄。item は各行を読む型 */
+  | { kind: "list"; item: "string" | "number" | "integer" }
+  /** 型を決めきれない項目。JSON をそのまま書く */
+  | { kind: "json" };
+
+export type FormField = {
+  name: string;
+  /** schema の title（無ければ ""） */
+  title: string;
+  description: string;
+  required: boolean;
+  /** 欄の初期値（default があれば文字列にしたもの。無ければ ""） */
+  defaultText: string;
+  /** schema に default があったか（boolean の送り分けに使う） */
+  hasDefault: boolean;
+} & FieldKind;
+
+export type FormValues = Record<string, string>;
+
+/** 送る arguments の JSON の上限（これを超えたら送らない） */
+export const ARGS_MAX_CHARS = 256 * 1024;
+
+/** 項目名が __proto__ / constructor などでも prototype を拾わない読み出し */
+export function getValue(values: FormValues, name: string): string {
+  return Object.prototype.hasOwnProperty.call(values, name) ? values[name] : "";
+}
+
+/** 送る arguments が大きすぎるか（JSON にできないものも大きすぎ扱い） */
+export function argsTooLarge(args: Record<string, unknown>): boolean {
+  try {
+    return JSON.stringify(args).length > ARGS_MAX_CHARS;
+  } catch {
+    return true;
+  }
+}
+
+function isObject(v: unknown): v is Record<string, unknown> {
+  return !!v && typeof v === "object" && !Array.isArray(v);
+}
+
+/** type が ["string", "null"] のような配列でも、null を除いた先頭の 1 つを取る */
+function primaryType(schema: Record<string, unknown>): string | null {
+  const t = schema.type;
+  if (typeof t === "string") return t;
+  if (Array.isArray(t)) {
+    const rest = t.filter((x): x is string => typeof x === "string" && x !== "null");
+    if (rest.length === 1) return rest[0];
+  }
+  return null;
+}
+
+function stringOptions(v: unknown): string[] | null {
+  if (!Array.isArray(v) || v.length === 0) return null;
+  return v.every((x) => typeof x === "string") ? (v as string[]) : null;
+}
+
+/** 1 つの項目の schema から欄の型を決める */
+export function fieldKindOf(schema: unknown): FieldKind {
+  if (!isObject(schema)) return { kind: "json" };
+  // 選択肢が 2 通り以上の合成（oneOf / anyOf / allOf）は JSON の欄に任せる
+  if (schema.oneOf !== undefined || schema.anyOf !== undefined || schema.allOf !== undefined) return { kind: "json" };
+  const type = primaryType(schema);
+  switch (type) {
+    case "string": {
+      const options = stringOptions(schema.enum);
+      return options ? { kind: "enum", options } : { kind: "string" };
+    }
+    case "number":
+      return { kind: "number", integer: false };
+    case "integer":
+      return { kind: "number", integer: true };
+    case "boolean":
+      return { kind: "boolean" };
+    case "array": {
+      const items = isObject(schema.items) ? schema.items : null;
+      const itemType = items ? primaryType(items) : null;
+      if (items && itemType === "string" && !items.enum) return { kind: "list", item: "string" };
+      if (items && itemType === "number") return { kind: "list", item: "number" };
+      if (items && itemType === "integer") return { kind: "list", item: "integer" };
+      return { kind: "json" };
+    }
+    default:
+      return { kind: "json" };
+  }
+}
+
+/** 値（default や前回の入力）を欄の文字列にする */
+export function valueToText(kind: FieldKind, value: unknown): string {
+  if (value === undefined || value === null) return "";
+  switch (kind.kind) {
+    case "string":
+    case "enum":
+      return typeof value === "string" ? value : String(value);
+    case "number":
+      return typeof value === "number" ? String(value) : String(value);
+    case "boolean":
+      return value === true ? "true" : value === false ? "false" : "";
+    case "list":
+      return Array.isArray(value) ? value.map((v) => String(v)).join("\n") : "";
+    case "json":
+      try {
+        return JSON.stringify(value, null, 2) ?? "";
+      } catch {
+        return "";
+      }
+  }
+}
+
+/** inputSchema（type: object）から、入力欄の一覧を作る。properties の並びのまま */
+export function schemaToFields(schema: unknown): FormField[] {
+  if (!isObject(schema) || !isObject(schema.properties)) return [];
+  const required = new Set(Array.isArray(schema.required) ? schema.required.filter((x): x is string => typeof x === "string") : []);
+  const fields: FormField[] = [];
+  for (const [name, raw] of Object.entries(schema.properties)) {
+    const prop = isObject(raw) ? raw : {};
+    const kind = fieldKindOf(prop);
+    // enum の default が選択肢に無いときは使わない（未選択扱い）
+    const hasDefault =
+      Object.prototype.hasOwnProperty.call(prop, "default") &&
+      prop.default !== null &&
+      prop.default !== undefined &&
+      !(kind.kind === "enum" && !kind.options.includes(String(prop.default)));
+    fields.push({
+      ...kind,
+      name,
+      title: typeof prop.title === "string" ? prop.title : "",
+      description: typeof prop.description === "string" ? prop.description : "",
+      required: required.has(name),
+      defaultText: hasDefault ? valueToText(kind, prop.default) : "",
+      hasDefault,
+    });
+  }
+  return fields;
+}
+
+/** 欄の初期値。前回の入力（「入力を変える」）があればそれを、無ければ default を使う */
+export function initialValues(fields: FormField[], previous?: Record<string, unknown> | null): FormValues {
+  const out: FormValues = Object.create(null);
+  for (const f of fields) {
+    if (previous && Object.prototype.hasOwnProperty.call(previous, f.name)) {
+      out[f.name] = valueToText(f, previous[f.name]);
+    } else if (f.kind === "boolean") {
+      out[f.name] = f.defaultText === "true" ? "true" : "false";
+    } else {
+      out[f.name] = f.defaultText;
+    }
+  }
+  return out;
+}
+
+/** 欄ごとの失敗の理由（画面が文言にする） */
+export type FieldError = "required" | "number" | "integer" | "json";
+
+export type BuildResult =
+  | { ok: true; args: Record<string, unknown> }
+  | { ok: false; errors: Record<string, FieldError> };
+
+/** 全角・桁区切りを直したうえで、全体が数として読める文字列だけ数にする（"12 mm" は数にしない） */
+export function parseStrictNumber(raw: string): number | null {
+  const s = normalizeNumericText(raw);
+  if (!/^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(s)) return null;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** 複数行の欄を、空行を除いた値の並びにする */
+export function splitLines(text: string): string[] {
+  return text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l !== "");
+}
+
+/**
+ * 欄の値 → arguments。必須の空・数の変換の失敗・JSON の読み取り失敗は errors に積む（1 つでもあれば ok: false）。
+ * 必須でない空の欄は送らない。boolean は必須か、default と違うときだけ送る
+ */
+export function buildArguments(fields: FormField[], values: FormValues): BuildResult {
+  const args: Record<string, unknown> = Object.create(null);
+  const errors: Record<string, FieldError> = Object.create(null);
+  for (const f of fields) {
+    const text = getValue(values, f.name);
+    switch (f.kind) {
+      case "string":
+      case "enum": {
+        if (text.trim() === "") {
+          if (f.required) errors[f.name] = "required";
+        } else args[f.name] = text;
+        break;
+      }
+      case "number": {
+        if (text.trim() === "") {
+          if (f.required) errors[f.name] = "required";
+          break;
+        }
+        const n = parseStrictNumber(text);
+        if (n === null) errors[f.name] = "number";
+        else if (f.integer && !Number.isInteger(n)) errors[f.name] = "integer";
+        else args[f.name] = n;
+        break;
+      }
+      case "boolean": {
+        const on = text === "true";
+        const defaultOn = f.defaultText === "true";
+        if (f.required || on !== defaultOn) args[f.name] = on;
+        break;
+      }
+      case "list": {
+        const lines = splitLines(text);
+        if (lines.length === 0) {
+          if (f.required) errors[f.name] = "required";
+          break;
+        }
+        if (f.item === "string") {
+          args[f.name] = lines;
+          break;
+        }
+        const nums: number[] = [];
+        let bad: FieldError | null = null;
+        for (const line of lines) {
+          const n = parseStrictNumber(line);
+          if (n === null) {
+            bad = "number";
+            break;
+          }
+          if (f.item === "integer" && !Number.isInteger(n)) {
+            bad = "integer";
+            break;
+          }
+          nums.push(n);
+        }
+        if (bad) errors[f.name] = bad;
+        else args[f.name] = nums;
+        break;
+      }
+      case "json": {
+        if (text.trim() === "") {
+          if (f.required) errors[f.name] = "required";
+          break;
+        }
+        try {
+          args[f.name] = JSON.parse(text);
+        } catch {
+          errors[f.name] = "json";
+        }
+        break;
+      }
+    }
+  }
+  return Object.keys(errors).length > 0 ? { ok: false, errors } : { ok: true, args };
+}

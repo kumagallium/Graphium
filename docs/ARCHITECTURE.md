@@ -105,10 +105,26 @@ talks to LLM and embedding backends.
   `content: "none"` block whose props are plain strings and a flag (server,
   tool, `ui://` resource, the input and `CallToolResult` as JSON strings, and
   an optional still image kept as a material; DATA_MODEL.md §2.8). It stores
-  no HTML: the panel is read from the server each time it is drawn. Its only
-  way in today is the "Keep in note" button under a panel in the chat (no slash
-  menu entry yet). A build that does not know the type strips it on load, as
-  with any unregistered block.
+  no HTML: the panel is read from the server each time it is drawn. There are
+  two ways in: the "Keep in note" button under a panel in the chat, and the
+  slash menu entry "Tool panel", which places a block whose `server` is empty.
+  An empty block shows its **setup state** (`blocks/mcp-app/setup.tsx`): the
+  user picks one of the enabled servers, then a tool (`POST /api/mcp-apps/tools`,
+  §6.1), and the input fields are built from the tool's `inputSchema`
+  (`input-form.ts`: string / enum, number / integer, boolean, and arrays of
+  strings or numbers as one value per line; any other shape is a JSON field).
+  An array field can be filled from a column of a table in the same note
+  (`table-columns.ts`: a BlockNote `table` read with `readTableData`, or a
+  `dataTable` read with `peekDataTableFromBlock` / `loadDataTable`; the header row
+  is left out). "Draw" calls the tool once and, on success, writes the props with
+  `editor.updateBlock` (a still image in the result is saved as a material through
+  a per-editor upload callback the host registers, as for `dataTable`'s export), then
+  the block shows the panel. The panel's header has "Change input", which returns to
+  the setup state with the current input as the initial values; drawing again
+  overwrites the props. A block in someone else's note (shared folder,
+  `McpAppAutoLoadContext` false) shows neither the setup state nor "Change input".
+  A build that does not know the type strips it on load, as with any unregistered
+  block.
 - `meetingTranscript` is the in-note face of a meeting recording (§4.2).
   It holds only a reference — the recording id, the media `fileId`, when
   it started, and a few display flags — never the words: the transcript
@@ -6082,6 +6098,31 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   `readOnly`, `visibility`) for the approval check below. The
   HTML is returned as a JSON string, never as a document, so the API's own
   rule ("the API never serves attacker content as a document") still holds.
+- `POST /api/mcp-apps/tools { server }` lists the tools a user can draw from a
+  note: those of that server whose definition has a `ui://` `_meta.ui.resourceUri`
+  and whose `visibility` is omitted or includes `"app"` (model-only tools and tools
+  without a panel are left out). Each entry is `{ name, title?, description?,
+  inputSchema, readOnly, resourceUri }`. It resolves the server, validates the body
+  and fails the same way as `/resource` (other origins 403, a missing or disabled
+  server 404). When a note block calls a tool (`POST /api/mcp-apps/call-tool`), the
+  user's own press of "Draw" is the approval: there is no confirm dialog on top of
+  it, since the user has just read the values. Instead the setup state shows
+  "These values will be sent to {server}" followed by the exact `arguments`
+  as formatted JSON in full (a scroll box, never cut), so what leaves the
+  device is the same as what is shown. A tool whose `readOnly` is false gets one
+  line near "Draw" saying it may change something on the server. Nothing connects
+  just because a note is opened: the setup state calls `/tools` only after the
+  user has chosen a server (even when only one is registered). Arguments over
+  256 KB are not sent ("The input is too large"). `/tools` itself trims what it
+  returns: at most 100 `properties` (and the `required` entries for dropped ones),
+  500 `enum` values, and 2,000 characters for each `title` / `description`; an
+  `enum` default that is not among its options is ignored. If the tool ran but
+  writing to the note (saving the still image, `updateBlock`) failed, the result
+  is kept in the setup state and "Retry writing" writes it without calling the tool
+  again; the error says the tool has already run. The setup state and "Change
+  input" are not shown in a read-only editor (archive, trash, a note opened by
+  repair), the same as in someone else's note. A tool the AI calls in the chat
+  still goes through the chat's approval.
 - The panel runs in an `<iframe sandbox="allow-scripts">` (never
   `allow-same-origin`) whose page is `GET /mcp-app-sandbox` on the server,
   outside `/api`. That page is our own fixed bootstrap; its response carries

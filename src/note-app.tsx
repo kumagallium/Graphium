@@ -21,7 +21,7 @@ import { SandboxEditor } from "./base/editor";
 import type { SlashMenuItem } from "./base/slash-menu-types";
 import { installRepeatColorBrowserGuard } from "./base/repeat-color";
 import { setBookmarkPickerCallback, setBookmarkPeekCallback } from "./blocks/bookmark";
-import { buildMcpAppBlockProps, buildMcpAppNoteDocument, mcpAppBlockFor, mcpAppNoteTitle } from "./blocks/mcp-app";
+import { buildMcpAppBlockProps, buildMcpAppNoteDocument, mcpAppBlockFor, mcpAppNoteTitle, setMcpAppUploadCallback } from "./blocks/mcp-app";
 import { getCommonSlashMenuItems, getMainEditorOnlySlashMenuItems, getSlashMenuGroupOrder } from "./blocks/slash-items";
 import { parseMarkdownToBlocksWithMath } from "./features/math/markdown-math";
 import {
@@ -2841,6 +2841,15 @@ function NoteEditorInner({
       setSharedCitePickerCallback(mainEditor, null);
     };
   }, [mainEditor]);
+
+  // 道具の画面（mcpApp）の静止画を素材に保存する口。素材の保存先はホストが持つ
+  useEffect(() => {
+    if (!mainEditor || !uploadAsset) return;
+    setMcpAppUploadCallback(mainEditor, (file) => uploadAsset(file));
+    return () => {
+      setMcpAppUploadCallback(mainEditor, null);
+    };
+  }, [mainEditor, uploadAsset]);
 
   // ブックマークカードのクリック → URL 素材としてサイドピークで開く。
   // 既存の URL 素材があればそれを、無ければ URL からアドホックなエントリを組み立てる。

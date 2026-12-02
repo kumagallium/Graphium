@@ -138,6 +138,54 @@ describe("/api/mcp-apps", () => {
     expect(res.status).toBe(200);
     expect(calls.callTool).toHaveBeenCalled();
   });
+  it("/tools: 画面があり app から呼べる道具だけを返す（ui なし・model 専用は出ない）", async () => {
+    defsByCommand.y = {
+      tools: [
+        { name: "draw", title: "描く", description: "d", inputSchema: { type: "object", properties: { a: { type: "string" } } }, annotations: { readOnlyHint: true }, _meta: { ui: { resourceUri: "ui://z/a.html" } } },
+        { name: "modelui", inputSchema: { type: "object" }, _meta: { ui: { resourceUri: "ui://z/b.html", visibility: ["model"] } } },
+        { name: "appui", inputSchema: { type: "object" }, _meta: { ui: { resourceUri: "ui://z/c.html", visibility: ["app"] } } },
+        { name: "plain", inputSchema: { type: "object" } },
+      ],
+    };
+    const res = await post("/tools", { server: "zed" }, { "X-MCP-Servers": JSON.stringify([{ id: "s2", name: "zed", type: "stdio", command: "y", args: [] }]) });
+    expect(res.status).toBe(200);
+    const json = (await res.json()) as { tools: Array<Record<string, unknown>> };
+    expect(json.tools.map((t) => t.name)).toEqual(["draw", "appui"]);
+    expect(json.tools[0]).toEqual({
+      name: "draw",
+      title: "描く",
+      description: "d",
+      inputSchema: { type: "object", properties: { a: { type: "string" } } },
+      readOnly: true,
+      resourceUri: "ui://z/a.html",
+    });
+    // 既定のサーバーでは gen / legacy / save だけ（plain・modelonly・badui は出ない）
+    const def = (await (await post("/tools", { server: "chem" })).json()) as { tools: Array<{ name: string }> };
+    expect(def.tools.map((t) => t.name)).toEqual(["gen", "legacy", "save"]);
+  });
+  it("/tools: properties は 100 個・enum は 500 個・説明と題は 2,000 文字までに丸める", async () => {
+    const properties: Record<string, unknown> = {};
+    for (let i = 0; i < 150; i++) properties["p" + i] = { type: "string", description: "d".repeat(5000), enum: Array.from({ length: 800 }, (_, j) => "e" + j) };
+    defsByCommand.y = {
+      tools: [{ name: "big", title: "t".repeat(5000), description: "x".repeat(5000), inputSchema: { type: "object", properties, required: ["p0", "p120"] }, _meta: { ui: { resourceUri: "ui://z/a.html" } } }],
+    };
+    const res = await post("/tools", { server: "zed" }, { "X-MCP-Servers": JSON.stringify([{ id: "s2", name: "zed", type: "stdio", command: "y", args: [] }]) });
+    const tool = ((await res.json()) as { tools: Array<{ title: string; description: string; inputSchema: { properties: Record<string, { description: string; enum: string[] }>; required: string[] } }> }).tools[0];
+    expect(tool.title).toHaveLength(2000);
+    expect(tool.description).toHaveLength(2000);
+    expect(Object.keys(tool.inputSchema.properties)).toHaveLength(100);
+    expect(tool.inputSchema.properties.p0.description).toHaveLength(2000);
+    expect(tool.inputSchema.properties.p0.enum).toHaveLength(500);
+    expect(tool.inputSchema.required).toEqual(["p0"]);
+  });
+  it("/tools: 他サイトは 403・server 無しは 400・無効・未登録のサーバーは 404", async () => {
+    expect((await post("/tools", { server: "chem" }, { Origin: "https://evil.example" })).status).toBe(403);
+    expect((await post("/tools", {}, { Origin: "null" })).status).toBe(403);
+    expect((await post("/tools", {})).status).toBe(400);
+    expect((await post("/tools", { server: 1 })).status).toBe(400);
+    expect((await post("/tools", { server: "nope" })).status).toBe(404);
+    expect((await post("/tools", { server: "chem", disabled_tools: ["chem"] })).status).toBe(404);
+  });
   it("/resource: ui:// 以外は 400・tool 無しや壊れた入力は 400", async () => {
     expect((await post("/resource", { server: "chem", uri: "https://x", tool: "gen" })).status).toBe(400);
     expect((await post("/resource", { server: "chem" })).status).toBe(400);

@@ -4,6 +4,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { LocaleProvider } from "@/i18n";
 import { McpAppBlockFallback, McpAppBlockGate } from "./view";
+import { McpAppSetup, type McpAppSetupDeps } from "./setup";
 
 // ストーリー用の静止画（折れ線の簡単な絵。素材の保存先は使わず data URL を直接渡す）
 const SNAPSHOT =
@@ -69,5 +70,61 @@ export const ResourceFailedWithSnapshot: Story = {
 export const SharedBeforeOpen: Story = {
   render: () => (
     <McpAppBlockGate server="chart-server" tool="show_chart" input={{ query: "heat map", rows: 12 }} onOpen={() => {}} />
+  ),
+};
+
+// ---- 設定の状態（スラッシュの「道具の画面」で置いた直後） ----
+
+const TOOLS = [
+  {
+    name: "scatter",
+    title: "散布図",
+    description: "数の列を点で描きます。",
+    readOnly: true,
+    resourceUri: "ui://chart-server/scatter.html",
+    inputSchema: {
+      type: "object",
+      required: ["title", "xs"],
+      properties: {
+        title: { type: "string", description: "図の題" },
+        kind: { type: "string", enum: ["点", "線"], default: "点" },
+        xs: { type: "array", items: { type: "number" }, description: "横軸の値" },
+        bins: { type: "integer", default: 10 },
+        log: { type: "boolean" },
+        options: { type: "object", properties: { color: { type: "string" } } },
+      },
+    },
+  },
+];
+const storyDeps = (over: Partial<McpAppSetupDeps> = {}): McpAppSetupDeps => ({
+  servers: ["chart-server", "lab-tools"],
+  loadTools: async () => TOOLS,
+  callTool: async () => ({ content: [{ type: "text", text: "ok" }] }),
+  getTables: () => [
+    { id: "t1", kind: "table", label: "", ordinal: 1, data: { headers: ["温度", "収量"], rows: [["20", "1.2"], ["30", "2,400"], ["40", "3.1"]] } },
+    { id: "d1", kind: "dataTable", label: "測定ログ", ordinal: 0, data: { headers: ["time", "value"], rows: [["0", "1"], ["1", "4"]] } },
+  ],
+  ...over,
+});
+
+/** サーバーが 1 つも登録されていない: 登録の案内 1 行 */
+export const SetupNoServers: Story = {
+  render: () => <McpAppSetup deps={storyDeps({ servers: [] })} onDone={async () => {}} />,
+};
+
+/** 道具を選ぶ前（サーバーと道具の選び） */
+export const SetupChooseTool: Story = {
+  render: () => <McpAppSetup deps={storyDeps()} onDone={async () => {}} />,
+};
+
+/** 道具を選んだあと: 入力欄（文字・選択・数・チェック・複数行・JSON）と「表の列から」・渡す値の表示 */
+export const SetupWithFields: Story = {
+  render: () => (
+    <McpAppSetup
+      deps={storyDeps()}
+      initial={{ server: "chart-server", tool: "scatter", input: { title: "温度と収量", xs: [20, 30, 40] } }}
+      onDone={async () => {}}
+      onCancel={() => {}}
+    />
   ),
 };

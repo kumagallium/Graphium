@@ -1,10 +1,11 @@
 // MCP Apps のパネル用 API（画面の隔離枠から使う）
 //   POST /api/mcp-apps/resource   — ui:// の HTML リソースを読む（その道具が宣言したリソースだけ）
-//   POST /api/mcp-apps/call-tool  — パネルから道具を直接呼ぶ（visibility に "app" を含む道具だけ）
+//   POST /api/mcp-apps/tools      — 画面付きで、利用者が直接呼べる道具の一覧（ノートの「道具の画面」の設定用）
+//   POST /api/mcp-apps/call-tool — パネルから道具を直接呼ぶ（visibility に "app" を含む道具だけ）
 // 書き込み系なので、他のサイト・Origin: null からは app.ts の検査で 403 になる。
 
 import { Hono } from "hono";
-import { callMcpTool, listMcpToolInfo, readMcpResource, redactQuery } from "../services/mcp.js";
+import { callMcpTool, listMcpToolDefinitions, listMcpToolInfo, readMcpResource, redactQuery, toolInfoFromDefinition } from "../services/mcp.js";
 import { buildChatMcpServers } from "../services/chat-mcp-servers.js";
 
 const app = new Hono();
@@ -103,6 +104,73 @@ app.post("/resource", async (c) => {
       ...(isObject(permissions) ? { permissions } : {}),
       ...(typeof prefersBorder === "boolean" ? { prefers_border: prefersBorder } : {}),
     });
+  } catch (err) {
+    return c.json({ error: errorMessage(err) }, 500);
+  }
+});
+
+// /tools の応答の上限（巨大な定義で画面を重くしない。超えた分は落とす）
+const MAX_PROPERTIES = 100;
+const MAX_ENUM = 500;
+const MAX_TEXT = 2000;
+
+function clip(v: unknown): unknown {
+  return typeof v === "string" ? v.slice(0, MAX_TEXT) : v;
+}
+
+/** 1 項目の定義を丸める（description / title の長さ・enum の個数。items の中も同じ） */
+function clampProp(raw: unknown, depth = 0): unknown {
+  if (!isObject(raw)) return raw;
+  const out: Record<string, unknown> = { ...raw };
+  if ("description" in out) out.description = clip(out.description);
+  if ("title" in out) out.title = clip(out.title);
+  if (Array.isArray(out.enum)) out.enum = out.enum.slice(0, MAX_ENUM);
+  if (depth < 1 && isObject(out.items)) out.items = clampProp(out.items, depth + 1);
+  return out;
+}
+
+/** inputSchema を丸める（properties は先頭から 100 個まで。落とした項目は required からも外す） */
+export function clampInputSchema(schema: unknown): Record<string, unknown> {
+  if (!isObject(schema)) return { type: "object" };
+  const out: Record<string, unknown> = { ...schema };
+  if (isObject(schema.properties)) {
+    const props: Record<string, unknown> = Object.create(null);
+    for (const [k, v] of Object.entries(schema.properties).slice(0, MAX_PROPERTIES)) props[k] = clampProp(v);
+    out.properties = props;
+    if (Array.isArray(schema.required)) out.required = schema.required.filter((x) => typeof x === "string" && x in props);
+  }
+  return out;
+}
+
+app.post("/tools", async (c) => {
+  const body = await readBody(c);
+  const serverName = shortStr(body?.server);
+  if (!body || !serverName) return c.json({ error: "server is required" }, 400);
+
+  try {
+    const { servers } = await buildChatMcpServers(c, { disabledTools: disabledToolsOf(body) });
+    const server = servers.find((s) => s.name === serverName);
+    if (!server) return c.json({ error: "server not found" }, 404);
+
+    // ui の resourceUri を持ち、visibility に "app" を含む（省略は両方）道具だけ。
+    // 画面を描くために呼べる道具で、モデル専用の道具・画面の無い道具は出さない
+    const defs = await listMcpToolDefinitions(server);
+    const tools = [];
+    for (const d of defs) {
+      if (typeof d.name !== "string" || !d.name) continue;
+      const info = toolInfoFromDefinition(d as Parameters<typeof toolInfoFromDefinition>[0], server);
+      if (!info.ui) continue;
+      if (info.visibility && !info.visibility.includes("app")) continue;
+      tools.push({
+        name: d.name,
+        ...(info.title ? { title: info.title.slice(0, MAX_TEXT) } : {}),
+        ...(typeof d.description === "string" && d.description ? { description: d.description.slice(0, MAX_TEXT) } : {}),
+        inputSchema: clampInputSchema(d.inputSchema),
+        readOnly: info.readOnly,
+        resourceUri: info.ui.resourceUri,
+      });
+    }
+    return c.json({ tools });
   } catch (err) {
     return c.json({ error: errorMessage(err) }, 500);
   }

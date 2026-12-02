@@ -484,3 +484,21 @@ export function callMcpAppTool(
 ): Promise<Record<string, unknown>> {
   return postMcpApp<Record<string, unknown>>("call-tool", { server, name, arguments: args ?? {} });
 }
+
+/** 画面（パネル）付きで、利用者が直接呼べる道具 1 件（POST /mcp-apps/tools の戻り） */
+export type McpAppToolDef = {
+  name: string;
+  title?: string;
+  description?: string;
+  /** 道具の入力の JSON Schema（そのサーバーが宣言したもの。信頼せず、欄を作るときに形を確かめる） */
+  inputSchema: unknown;
+  readOnly: boolean;
+  /** その道具が宣言した ui:// のリソース */
+  resourceUri: string;
+};
+
+/** そのサーバーの、画面付きで利用者が呼べる道具の一覧を取る（POST /mcp-apps/tools） */
+export async function fetchMcpAppTools(server: string): Promise<McpAppToolDef[]> {
+  const res = await postMcpApp<{ tools?: McpAppToolDef[] }>("tools", { server });
+  return Array.isArray(res.tools) ? res.tools : [];
+}

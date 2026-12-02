@@ -299,5 +299,7 @@ describe("blocksToMarkdown: mcpApp", () => {
 
   it("道具もサーバーも空なら何も出さない", () => {
     expect(blocksToMarkdown([{ type: "mcpApp", props: {} }])).toBe("");
+    // 設定の状態（スラッシュで置いた直後）のブロック
+    expect(blocksToMarkdown([{ type: "mcpApp", props: { server: "", tool: "", input: "{}", result: "" } }])).toBe("");
   });
 });
