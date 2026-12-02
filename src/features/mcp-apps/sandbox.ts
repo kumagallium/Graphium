@@ -16,6 +16,18 @@ export const PANEL_INITIAL_HEIGHT = 240;
 /** 枠の sandbox 属性。allow-same-origin を足さないこと（テストが確かめる） */
 export const PANEL_SANDBOX = "allow-scripts";
 
+/**
+ * リソースの permissions → 枠の allow 属性。宣言があるときだけ clipboard-write を付ける。
+ * camera・microphone・geolocation などそれ以外は、宣言があっても付けない（undefined なら属性を付けない）
+ */
+export function iframeAllowFor(permissions: unknown): string | undefined {
+  if (!permissions || typeof permissions !== "object" || Array.isArray(permissions)) return undefined;
+  if (!Object.prototype.hasOwnProperty.call(permissions, "clipboardWrite")) return undefined;
+  const v = (permissions as Record<string, unknown>).clipboardWrite;
+  // 宣言は object（`{}`）のときだけ。false・数・文字列・配列・null は許可しない
+  return v !== null && typeof v === "object" && !Array.isArray(v) ? "clipboard-write" : undefined;
+}
+
 /** 隔離ページ → 親（読み込めたので HTML を送ってよい） */
 export const SANDBOX_READY_TYPE = "graphium:mcp-sandbox-ready";
 /** 親 → 隔離ページ（HTML を 1 回だけ渡す） */

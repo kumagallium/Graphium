@@ -14,6 +14,7 @@ import { useAiAssistant } from "./store";
 import { ThinkingIndicator, ToolStepsDetails } from "./agent-progress";
 import { EditProposalList } from "./edit-proposal/EditProposalList";
 import { McpAppPanel } from "../mcp-apps/McpAppPanel";
+import { composeIntoInput } from "../mcp-apps/panel-message";
 import { validChatAppPanels } from "../mcp-apps/valid-panel";
 import { formatAttachmentTitle, stripAttachmentSuffix } from "./attachment-suffix";
 import { getSourceTitleToRefMap } from "../wiki/retriever";
@@ -354,6 +355,17 @@ export function AiAssistantPanel({
     });
   }, []);
 
+  // MCP Apps のパネルの「チャットで続ける」: 入力欄（input）に入れるだけで送らない。入れたらフォーカスを移す
+  const handleComposeFromPanel = useCallback((text: string) => {
+    setInput((cur) => composeIntoInput(cur, text));
+    requestAnimationFrame(() => {
+      const el = textareaRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+    });
+  }, []);
+
   const handleInputChange = useCallback(
     (e: React.ChangeEvent<HTMLTextAreaElement>) => {
       const value = e.target.value;
@@ -533,6 +545,7 @@ export function AiAssistantPanel({
                 message={msg}
                 busy={loading}
                 onInsert={onInsertToScope}
+                onComposeMessage={handleComposeFromPanel}
                 onReplace={canReplace ? onReplaceBlocks : undefined}
                 onEditResend={
                   msg.role === "user"
@@ -803,8 +816,11 @@ export function ChatBubble({
   onAdoptKnowledgeCandidates,
   sourceLinks,
   onOpenWiki,
+  onComposeMessage,
 }: {
   message: ChatMessage;
+  /** MCP Apps のパネルから来たメッセージを、この画面の入力欄に入れる（無い画面ではパネルへエラーを返す） */
+  onComposeMessage?: (text: string) => void;
   /** AI 実行中（編集・再実行・分岐を無効化する） */
   busy?: boolean;
   onInsert?: (markdown: string) => void;
@@ -1037,7 +1053,7 @@ export function ChatBubble({
       {!isUser && validChatAppPanels(message.appPanels).length > 0 && (
         <>
           {validChatAppPanels(message.appPanels).map((panel, i) => (
-            <McpAppPanel key={`${panel.server}:${panel.resourceUri}:${i}`} panel={panel} />
+            <McpAppPanel key={`${panel.server}:${panel.resourceUri}:${i}`} panel={panel} onComposeMessage={onComposeMessage} />
           ))}
         </>
       )}

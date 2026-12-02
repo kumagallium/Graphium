@@ -5,6 +5,7 @@
 // ナレッジに残す・編集&再実行・回答の再生成・分岐は文書に依存しないので配線する。
 // 挿入・置換・派生・「ナレッジにする」（候補ピッカー）は文書に紐づく／未対応のため渡さない。
 
+import { useCallback, useRef } from "react";
 import { X } from "lucide-react";
 import { NavBackButton } from "../../components/NavBackButton";
 import { ChatBubble, type SourceLinkHandlers } from "../ai-assistant/panel";
@@ -81,6 +82,11 @@ export function StandaloneChatView({
   folderScope?: FolderScopeControl;
 }) {
   const t = useT();
+  // パネルの「チャットで続ける」を、下の入力欄（StandaloneChatComposer）に入れる受け口（入れるだけで送らない）
+  const composeRef = useRef<((text: string) => void) | null>(null);
+  const handleComposeFromPanel = useCallback((text: string) => {
+    composeRef.current?.(text);
+  }, []);
 
   const firstQuestion = messages.find((m) => m.role === "user")?.content;
   const displayTitle = title || firstQuestion || t("standaloneChat.newChatTitle");
@@ -197,6 +203,7 @@ export function StandaloneChatView({
             onFork={onFork && msg.role === "assistant" ? () => onFork(i) : undefined}
             onOpenWiki={onOpenWiki}
             sourceLinks={sourceLinks}
+            onComposeMessage={handleComposeFromPanel}
           />
         ))}
         {loading && <ThinkingIndicator chatId={chatId} />}
@@ -215,6 +222,7 @@ export function StandaloneChatView({
             scope={scope}
             onScopeChange={onScopeChange}
             folderScope={folderScope}
+            composeRef={composeRef}
           />
         </div>
       </div>

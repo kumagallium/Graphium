@@ -5,7 +5,7 @@
 // 枠はアプリと別のオリジンになる（allow-same-origin を付けない）。パネルからの要求は
 // 下のハンドラで受けたものだけ叶え、未対応のものはエラーで返す（黙って成功にしない）。
 
-import { useLayoutEffect, useEffect, useState } from "react";
+import { useLayoutEffect, useEffect, useRef, useState } from "react";
 import { AppBridge, PostMessageTransport } from "@modelcontextprotocol/ext-apps/app-bridge";
 import { Loader2 } from "lucide-react";
 import pkg from "../../../package.json";
@@ -22,9 +22,16 @@ import {
   canShowAppPanels,
   clampPanelHeight,
   htmlGateFor,
+  iframeAllowFor,
   sandboxSrc,
 } from "./sandbox";
 import { panelToolNeedsApproval } from "./call-approval";
+import {
+  contextTextFrom,
+  formatContextNote,
+  messageTextFrom,
+  withContext,
+} from "./panel-message";
 
 /** パネルを出せない理由（null は出せる） */
 export type PanelUnavailable = "unsupported-platform" | "omitted" | "resource-failed" | "unreachable" | "navigated";
@@ -66,8 +73,26 @@ export function McpAppPanelLoading() {
   );
 }
 
-export function McpAppPanel({ panel }: { panel: ChatAppPanel }) {
+export function McpAppPanel({
+  panel,
+  onComposeMessage,
+}: {
+  panel: ChatAppPanel;
+  /**
+   * パネルの「チャットで続ける」を、利用者が下の欄を見て押したときだけ、チャットの入力欄に入れる（送らない）。
+   * 渡さない（入力欄の無い場面）ときは、メッセージの要求をエラーで返す
+   */
+  onComposeMessage?: (text: string) => void;
+}) {
   const t = useT();
+  // 橋を作り直さないよう、props と覚えておく値は ref で持つ（橋の effect の依存に入れると枠が開き直る）
+  const composeRef = useRef(onComposeMessage);
+  composeRef.current = onComposeMessage;
+  const canCompose = !!onComposeMessage;
+  // パネルが知らせた文脈（最新の 1 件だけ。AI へは自動で渡さず、入力欄に入れるときに見える形で添える）
+  const contextRef = useRef("");
+  // パネルがチャットに書こうとしている本文（文脈を添えた最終形）。最新の 1 件だけ。押すまで入力欄には入らない
+  const [pendingCompose, setPendingCompose] = useState<string | null>(null);
   const initialReason: PanelUnavailable | null =
     !canShowAppPanels() ? "unsupported-platform" : panel.resultOmitted ? "omitted" : null;
   const [state, setState] = useState<LoadState>(
@@ -81,6 +106,12 @@ export function McpAppPanel({ panel }: { panel: ChatAppPanel }) {
   const [navigated, setNavigated] = useState(false);
   // 枠を作り直す印（すでに HTML を渡した枠とは、橋を作り直しても接続し直せないので、枠ごと開き直す）
   const [frameKey, setFrameKey] = useState(0);
+
+  // 枠を作り直したら、前の枠が知らせた文脈と保留は捨てる
+  useEffect(() => {
+    contextRef.current = "";
+    setPendingCompose(null);
+  }, [frameKey]);
 
   // リソース（HTML）を取る。出せない理由が決まっているときは取りに行かない
   useEffect(() => {
@@ -121,7 +152,14 @@ export function McpAppPanel({ panel }: { panel: ChatAppPanel }) {
     const bridge = new AppBridge(
       null,
       { name: "Graphium", version: pkg.version },
-      { openLinks: {}, serverTools: {}, logging: {} },
+      {
+        openLinks: {},
+        serverTools: {},
+        logging: {},
+        // チャットへの送信は入力欄に入れる先があるときだけ受ける
+        ...(canCompose ? { message: {} } : {}),
+        updateModelContext: {},
+      },
       {
         hostContext: {
           theme: currentTheme(),
@@ -182,10 +220,25 @@ export function McpAppPanel({ panel }: { panel: ChatAppPanel }) {
     bridge.onloggingmessage = ({ level, logger, data }) => {
       console.debug(`[mcp-app:${panel.server}] ${level}${logger ? ` ${logger}` : ""}`, data);
     };
-    // 未対応: チャットへのメッセージ送信・リソースの読み出し・一覧。エラーで返す
-    bridge.onmessage = async () => {
-      throw new Error("Sending messages to the chat is not supported by this host");
+    // チャットへのメッセージ: 保留の欄に出し、利用者が押したときだけ入力欄に入れる（送らない。見て直して送る）。
+    // text 以外は捨て、制御文字を除き 4,000 文字まで。覚えている文脈があれば見える形で添える
+    bridge.onmessage = async ({ content }) => {
+      const compose = composeRef.current;
+      if (closed || !compose) throw new Error("There is no chat input to put the message into");
+      const body = messageTextFrom(content);
+      if (!body) return { isError: true };
+      const note = formatContextNote(contextRef.current, (text) => translate("mcpApp.contextNote", { text }));
+      const text = withContext(body, note);
+      // すぐには入れず、パネルの下に出す（利用者が受け入れていない保留なので、新しい要求で差し替える）
+      setPendingCompose(text);
+      return {};
     };
+    // パネルの状態の知らせ: 最新の 1 件だけ覚える（2,000 文字まで）。ここでは AI へ渡さない
+    bridge.onupdatemodelcontext = async ({ content }) => {
+      contextRef.current = contextTextFrom(content);
+      return {};
+    };
+    // 未対応: リソースの読み出し・一覧。エラーで返す
     bridge.onreadresource = async () => {
       throw new Error("Reading resources is not supported by this host");
     };
@@ -203,6 +256,7 @@ export function McpAppPanel({ panel }: { panel: ChatAppPanel }) {
       if (gate.next() === "navigated") {
         closed = true;
         setPendingLink(null);
+        setPendingCompose(null);
         setNavigated(true);
         return;
       }
@@ -226,7 +280,7 @@ export function McpAppPanel({ panel }: { panel: ChatAppPanel }) {
         close();
       }
     };
-  }, [iframeEl, resource, navigated, panel.server, panel.input, panel.result]);
+  }, [iframeEl, resource, navigated, canCompose, panel.server, panel.input, panel.result]);
 
   if (navigated) return <McpAppPanelNotice reason="navigated" server={panel.server} />;
   if (state.status === "loading") return <McpAppPanelLoading />;
@@ -240,10 +294,39 @@ export function McpAppPanel({ panel }: { panel: ChatAppPanel }) {
         title={t("mcpApp.frameTitle", { tool: panel.tool })}
         src={sandboxSrc(state.resource.csp)}
         sandbox={PANEL_SANDBOX}
+        allow={iframeAllowFor(state.resource.permissions)}
         referrerPolicy="no-referrer"
         className={`block w-full bg-transparent rounded-md ${state.resource.prefers_border ? "border border-border" : "border-0"}`}
         style={{ height }}
       />
+      {pendingCompose !== null && (
+        <div className="mt-1 rounded border border-border p-2 text-xs text-muted-foreground" role="status">
+          <div className="mb-1">{t("mcpApp.composeRequest")}</div>
+          <div className="max-h-40 overflow-y-auto whitespace-pre-wrap break-words rounded bg-muted p-1.5 text-foreground">
+            {pendingCompose}
+          </div>
+          <div className="mt-1.5 flex items-center gap-2">
+            <button
+              type="button"
+              className="rounded border border-border px-2 py-0.5 text-foreground hover:bg-muted"
+              onClick={() => {
+                const text = pendingCompose;
+                setPendingCompose(null);
+                composeRef.current?.(text);
+              }}
+            >
+              {t("mcpApp.composeAccept")}
+            </button>
+            <button
+              type="button"
+              className="rounded border border-border px-2 py-0.5 hover:bg-muted"
+              onClick={() => setPendingCompose(null)}
+            >
+              {t("mcpApp.composeDismiss")}
+            </button>
+          </div>
+        </div>
+      )}
       {pendingLink && (
         <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground" role="status">
           <span className="min-w-0 break-all">{t("mcpApp.linkRequest", { url: pendingLink })}</span>

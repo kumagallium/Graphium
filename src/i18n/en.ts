@@ -1703,6 +1703,10 @@ export const en: Record<string, string> = {
   "mcpApp.callDeclined": "The user declined to run this tool.",
   "mcpApp.linkRequest": "This panel is trying to open a link: {url}",
   "mcpApp.linkOpen": "Open",
+  "mcpApp.composeRequest": "This panel wants to write this in the chat",
+  "mcpApp.composeAccept": "Put in input",
+  "mcpApp.composeDismiss": "Dismiss",
+  "mcpApp.contextNote": "(Panel state: {text})",
   // メッセージの編集&再実行・回答の再生成・チャット分岐
   "aiChat.editMessage": "Edit and resend",
   "aiChat.editAndResend": "Resend",

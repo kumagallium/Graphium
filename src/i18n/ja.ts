@@ -1703,6 +1703,10 @@ export const ja: Record<string, string> = {
   "mcpApp.callDeclined": "利用者が実行を断りました。",
   "mcpApp.linkRequest": "このパネルがリンクを開こうとしています: {url}",
   "mcpApp.linkOpen": "開く",
+  "mcpApp.composeRequest": "このパネルが、チャットにこう書こうとしています",
+  "mcpApp.composeAccept": "入力欄に入れる",
+  "mcpApp.composeDismiss": "やめる",
+  "mcpApp.contextNote": "（パネルの状態: {text}）",
   // メッセージの編集&再実行・回答の再生成・チャット分岐
   "aiChat.editMessage": "編集して再実行",
   "aiChat.editAndResend": "再実行",

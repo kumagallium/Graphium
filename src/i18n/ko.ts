@@ -1652,6 +1652,10 @@ export const ko: Record<string, string> = {
   "mcpApp.callDeclined": "사용자가 실행을 거부했습니다.",
   "mcpApp.linkRequest": "이 패널이 링크를 열려고 합니다: {url}",
   "mcpApp.linkOpen": "열기",
+  "mcpApp.composeRequest": "이 패널이 채팅에 이렇게 쓰려고 합니다",
+  "mcpApp.composeAccept": "입력란에 넣기",
+  "mcpApp.composeDismiss": "그만두기",
+  "mcpApp.contextNote": "(패널 상태: {text})",
   // メッセージの編集&再実行・回答の再生成・チャット分岐
   "aiChat.editMessage": "편집하고 다시 보내기",
   "aiChat.editAndResend": "다시 보내기",

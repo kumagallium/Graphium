@@ -6043,9 +6043,37 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   tool listing) does not close the shared client. A link
   request is not opened at once: the panel shows "this panel wants to open
   <full URL>" with an Open button under it, and `openExternalUrl` runs only
-  when the user presses it (http/https only; the latest request only). Sending
-  a message into the chat and reading other resources are answered with an
-  error.
+  when the user presses it (http/https only; the latest request only).
+  Reading other resources is answered with an error.
+- Chat and context. The host declares `message` only where the screen has a
+  chat input to put text into (the note chat panel and the standalone chat screen, via `onComposeMessage`).
+  `ui/message` is answered `{}` at once, but the text is not written to the
+  input: it is shown under the panel in a "this panel wants to write this in
+  the chat" box (the final text, including the appended context, in a
+  scrollable box of limited height) with "Put in input" and "Dismiss"
+  buttons. Only when the user presses the first one is it put into the input
+  (an empty input takes it as is, otherwise it is added after a line break;
+  the input gets focus); it is never sent. Only the latest request is held (a
+  new one replaces the box, since the user has not accepted it yet). Only
+  `text` blocks are kept, control characters and invisible ones (C0/C1,
+  bidirectional controls, zero-width characters, line/paragraph separators,
+  tag characters, variation selectors; newline and tab stay) are removed, and
+  the text is cut to 4,000 characters; the whole input is cut to 8,000 after
+  the addition. Repeated requests cannot grow the input: nothing enters until
+  a press, and the total is capped. Where there is no input to put it into,
+  the capability is not declared and the request is answered with an error.
+  `ui/update-model-context`
+  (declared as `updateModelContext`) keeps only the latest text per panel (up
+  to 2,000 characters; dropped when the frame is reopened) and replies `{}`;
+  it is not given to the AI by itself.
+  When a message is put into the input, the remembered context is appended
+  after the body as a visible line ("(Panel state: ...)"), so the user can read
+  and delete it before sending; it is never passed as a hidden instruction
+  (`features/mcp-apps/panel-message.ts`).
+- Clipboard. The frame gets `allow="clipboard-write"` only when the resource
+  declares `_meta.ui.permissions.clipboardWrite` as an object (`{}`; `false`, numbers and strings do not count); no other permission
+  (camera, microphone, geolocation, ...) is ever granted
+  (`iframeAllowFor` in `sandbox.ts`).
 - Desktop: macOS allows exactly `http://127.0.0.1:3001/mcp-app-sandbox` in
   `frame-src` (`tauri.macos.conf.json`). Windows keeps `frame-src 'none'` and
   shows a one-line note instead of the panel, because WebView2 puts the app's

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clampPanelHeight, createHtmlSendGate, PANEL_INITIAL_HEIGHT, PANEL_SANDBOX, sandboxSrc } from "./sandbox";
+import { iframeAllowFor, clampPanelHeight, createHtmlSendGate, PANEL_INITIAL_HEIGHT, PANEL_SANDBOX, sandboxSrc } from "./sandbox";
 
 describe("mcp-apps sandbox", () => {
   it("HTML を渡すのは 1 枠につき 1 回だけ（2 回目の ready は遷移の印）", () => {
@@ -34,5 +34,17 @@ describe("mcp-apps sandbox", () => {
     expect(url.pathname).toBe("/mcp-app-sandbox");
     expect(url.searchParams.get("connect")).toBe("https://a.example.com,https://b.example.com");
     expect(url.searchParams.get("resource")).toBe("https://cdn.example.com");
+  });
+
+  it("allow 属性は clipboardWrite を宣言したときだけ clipboard-write", () => {
+    expect(iframeAllowFor({ clipboardWrite: {} })).toBe("clipboard-write");
+    expect(iframeAllowFor({ camera: {}, microphone: {}, geolocation: {} })).toBeUndefined();
+    expect(iframeAllowFor({ camera: {}, clipboardWrite: {} })).toBe("clipboard-write");
+    expect(iframeAllowFor(undefined)).toBeUndefined();
+    expect(iframeAllowFor({})).toBeUndefined();
+    expect(iframeAllowFor([])).toBeUndefined();
+    for (const v of [false, true, 0, 1, "yes", "", null, []]) {
+      expect(iframeAllowFor({ clipboardWrite: v })).toBeUndefined();
+    }
   });
 });
