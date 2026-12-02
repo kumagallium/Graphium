@@ -1,4 +1,6 @@
-// 複数ノートの PROV-JSON-LD をまとめて書き出す（全件・選んだノート）。
+// 複数ノートをまとめて書き出す（全件・選んだノート）。何を入れるかは選べる:
+// 来歴（PROV-JSON-LD）・Markdown（読む用）・素材（実体と読み取った文字）。
+// 画面は features/export-bundle（ノート一覧の「書き出す…」と設定の「全ノートを書き出す…」）。
 //
 // 1 ノートの中身は、保存済みのノートから組む buildNoteProvJsonLdText（MCP の export_prov と
 // 共有フォルダの読める写しと同じ関数）をそのまま使う。新しく PROV を組み立てない。
@@ -6,11 +8,13 @@
 //
 // ZIP の形:
 //   index.jsonld            … 書き出したノートの一覧とノート間の線（下記）。外の道具が ZIP だけで全体を組めるように
-//   notes/<題>.jsonld       … 1 ノート 1 ファイル（ノートの ⋯ →「来歴データ（PROV-JSON-LD）」と同じ形）
-//   plans/<題>.plan.jsonld  … 計画ノートだけ。計画と工程ノート（入れ子も）をまとめた計画の PROV
+//   notes/<題>.jsonld       … 来歴を選んだとき。1 ノート 1 ファイル（ノートの ⋯ →「来歴データ（PROV-JSON-LD）」と同じ形）
+//   notes/<題>.md           … Markdown を選んだとき。素材も入れたら、素材の URL は ZIP の中のファイルへの相対リンクにする
+//   plans/<題>.plan.jsonld  … 来歴を選んだとき、計画ノートだけ。計画と工程ノート（入れ子も。選んでいなくても）をまとめた計画の PROV
 //   materials/…             … 素材つきのときだけ。ノートが使う素材の実体と読み取った文字（bulk-materials.ts）。
 //                             index.jsonld に素材の行（各ノートの .jsonld の素材 Entity と同じ @id）を足す
 // ノートを notes/ に分けるのは、題が「index」のノートと索引のファイル名がぶつからないようにするため。
+// 1 ノートの .jsonld / .md / .plan.jsonld は同じ名前（拡張子だけ違う）にそろえる。
 //
 // ノート間の線は各ノートの .jsonld にも出ている（派生 = prov:wasDerivedFrom、本文の @ などの
 // つながり = dcterms:references、他ノートの出力の利用 = 工程が使った graphium:note/<id>/output/<id>）。
@@ -46,9 +50,17 @@ export type BulkProvContext = {
   identity?: { name?: string; email?: string };
 };
 
+export type BulkProgress = { phase: "notes" | "materials"; done: number; total: number };
+
 export type BulkProvOptions = {
   /** 渡すと、ノートが使っている素材の実体と読み取った文字も materials/ に入れる（bulk-materials.ts） */
   materials?: MaterialReader;
+  /** 来歴（.jsonld と計画の .plan.jsonld）を入れるか。既定は入れる */
+  prov?: boolean;
+  /** 渡すと、各ノートを Markdown（notes/<題>.md）にも書き出す。ノートを Markdown ファイルの中身にする関数 */
+  markdown?: (doc: GraphiumDocument, title: string) => Promise<string>;
+  /** 進み具合（ノートを読む段・素材を集める段） */
+  onProgress?: (p: BulkProgress) => void;
 };
 
 export type BulkProvEntries = {
@@ -62,7 +74,7 @@ export type BulkProvEntries = {
   skippedMaterials: number;
   /** 書き出せたノートの数（計画の PROV は数えない） */
   exported: number;
-  /** 書き出せなかったファイルの数（ノートと計画の PROV の両方） */
+  /** 書き出せなかったファイルの数（ノートの来歴・Markdown・計画の PROV） */
   failed: number;
   /** 計画の PROV を書き出せた数 */
   plans: number;
@@ -77,6 +89,15 @@ const YIELD_EVERY = 10;
 const yieldToUi = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 const ref = (id: string) => ({ "@id": id });
+
+/**
+ * IRI に使える ID か。対になっていない UTF-16 の片割れ（孤立サロゲート）を含む ID は
+ * encodeURIComponent が URIError を投げるので、索引の線や素材の行には使わない
+ * （他人のノートに仕込まれた 1 件で、書き出し全体が止まらないように）。
+ */
+export function isIriSafeId(id: string): boolean {
+  return !/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?:^|[^\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(id);
+}
 
 /** 題が空のときはノート ID を題にする（ノートメニューの書き出し・MCP と同じ規則） */
 function displayTitle(doc: GraphiumDocument, noteId: string): string {
@@ -216,8 +237,9 @@ function collectNoteEdges(
   for (const id of derivedFrom) references.delete(id);
   // ノートでない相手（data: / pdf: / url: などの接頭辞つきの素材・出典）は外す。
   // ノートの ID は接頭辞を持たない。素材や出典は各ノートの .jsonld に素材 Entity として出る
+  // IRI にできない ID（孤立サロゲート）も外す
   for (const set of [derivedFrom, references, influencedBy]) {
-    for (const id of [...set]) if (id.includes(":")) set.delete(id);
+    for (const id of [...set]) if (id.includes(":") || !isIriSafeId(id)) set.delete(id);
   }
   return { derivedFrom: [...derivedFrom], references: [...references], influencedBy: [...influencedBy] };
 }
@@ -225,16 +247,20 @@ function collectNoteEdges(
 type IndexItem = {
   noteId: string;
   title: string;
-  file: string;
+  /** 来歴（.jsonld）。来歴を選ばなかったときは無い */
+  file?: string;
+  markdownFile?: string;
   planFile?: string;
   entry?: NoteIndexEntry;
   edges: NoteEdges;
 };
 
+type Failure = { noteId: string; title?: string; file: "note" | "markdown" | "plan" };
+
 /** index.jsonld の中身を組む */
 function buildIndexJsonLd(
   items: IndexItem[],
-  failures: { noteId: string; title?: string; file: "note" | "plan" }[],
+  failures: Failure[],
   exportedAt: string,
   materialNodes: Record<string, unknown>[] = [],
 ) {
@@ -245,8 +271,9 @@ function buildIndexJsonLd(
       "@type": "Entity",
       label: toW3CLabel(item.title),
       "graphium:noteId": item.noteId,
-      "graphium:file": item.file,
     };
+    if (item.file) node["graphium:file"] = item.file;
+    if (item.markdownFile) node["graphium:markdownFile"] = item.markdownFile;
     if (item.planFile) node["graphium:planFile"] = item.planFile;
     const e = item.entry;
     if (e?.kind) node["graphium:noteKind"] = e.kind;
@@ -289,13 +316,16 @@ export async function buildProvZipFiles(
 ): Promise<BulkProvEntries> {
   const loadCached = cachedLoader(load);
   const index = ctx.noteIndex;
+  const withProv = options.prov !== false;
   const entryById = new Map((index?.notes ?? []).map((n) => [n.noteId, n]));
-  const failures: { noteId: string; title?: string; file: "note" | "plan" }[] = [];
-  const built: { noteId: string; title: string; text: string; planText?: string; doc: GraphiumDocument }[] = [];
+  const failures: Failure[] = [];
+  const built: { noteId: string; title: string; text?: string; markdown?: string; planText?: string; doc: GraphiumDocument }[] = [];
 
-  let count = 0;
-  for (const noteId of [...new Set(noteIds)]) {
-    if (++count % YIELD_EVERY === 0) await yieldToUi();
+  const ids = [...new Set(noteIds)];
+  for (let i = 0; i < ids.length; i++) {
+    const noteId = ids[i];
+    if ((i + 1) % YIELD_EVERY === 0) await yieldToUi();
+    options.onProgress?.({ phase: "notes", done: i, total: ids.length });
     const doc = await loadCached(noteId);
     if (!doc) {
       console.warn(`[prov-export] failed to load ${noteId}`);
@@ -303,60 +333,86 @@ export async function buildProvZipFiles(
       continue;
     }
     const title = displayTitle(doc, noteId);
-    let text: string | null = null;
-    try {
-      // このノートを工程に持つ計画ノートを読み、線の名前（実績）を引けるようにする（MCP と同じ）
-      const planDocs = new Map<string, GraphiumDocument>();
-      if (index) {
-        for (const p of findPlanNotesOf(index, noteId)) {
-          const pd = await loadCached(p.noteId);
-          if (pd) planDocs.set(p.noteId, pd);
-        }
-      }
-      text = buildNoteProvJsonLdText(doc, noteId, {
-        noteIndex: index,
-        captureIndex: ctx.captureIndex ?? null,
-        mediaIndex: ctx.mediaIndex ?? null,
-        identity: ctx.identity,
-        planContext: { index, planDocs },
-        // チャットは含めない（ノートメニューの書き出し・MCP と同じ既定）
-        options: { includeChats: false },
-      });
-    } catch (e) {
-      console.warn(`[prov-export] failed to build ${noteId}:`, e);
-    }
-    if (!text) {
-      failures.push({ noteId, title, file: "note" });
-      continue;
-    }
+    let text: string | undefined;
     let planText: string | undefined;
-    const entry = entryById.get(noteId);
-    if (index && isPlanNote(entry?.kind ? entry : doc)) {
+    if (withProv) {
+      let built1: string | null = null;
       try {
-        planText = await buildPlanText(noteId, doc, index, ctx, loadCached);
+        // このノートを工程に持つ計画ノートを読み、線の名前（実績）を引けるようにする（MCP と同じ）
+        const planDocs = new Map<string, GraphiumDocument>();
+        if (index) {
+          for (const p of findPlanNotesOf(index, noteId)) {
+            const pd = await loadCached(p.noteId);
+            if (pd) planDocs.set(p.noteId, pd);
+          }
+        }
+        built1 = buildNoteProvJsonLdText(doc, noteId, {
+          noteIndex: index,
+          captureIndex: ctx.captureIndex ?? null,
+          mediaIndex: ctx.mediaIndex ?? null,
+          identity: ctx.identity,
+          planContext: { index, planDocs },
+          // チャットは含めない（ノートメニューの書き出し・MCP と同じ既定）
+          options: { includeChats: false },
+        });
       } catch (e) {
-        console.warn(`[prov-export] failed to build the plan PROV of ${noteId}:`, e);
-        failures.push({ noteId, title, file: "plan" });
+        console.warn(`[prov-export] failed to build ${noteId}:`, e);
+      }
+      if (built1) {
+        text = built1;
+        const entry = entryById.get(noteId);
+        if (index && isPlanNote(entry?.kind ? entry : doc)) {
+          try {
+            planText = await buildPlanText(noteId, doc, index, ctx, loadCached);
+          } catch (e) {
+            console.warn(`[prov-export] failed to build the plan PROV of ${noteId}:`, e);
+            failures.push({ noteId, title, file: "plan" });
+          }
+        }
+      } else {
+        failures.push({ noteId, title, file: "note" });
       }
     }
-    built.push({ noteId, title, text, planText, doc });
+    let markdown: string | undefined;
+    if (options.markdown) {
+      try {
+        markdown = await options.markdown(doc, title);
+      } catch (e) {
+        console.warn(`[prov-export] failed to convert ${noteId} to Markdown:`, e);
+        failures.push({ noteId, title, file: "markdown" });
+      }
+    }
+    // 選んだものを 1 つも作れなかったノートは載せない（失敗に残っている）
+    if ((withProv || options.markdown) && text === undefined && markdown === undefined) continue;
+    built.push({ noteId, title, text, markdown, planText, doc });
   }
+  options.onProgress?.({ phase: "notes", done: ids.length, total: ids.length });
 
-  const noteNames = assignZipNames(built.map((b) => ({ id: b.noteId, title: b.title })), ".jsonld");
-  // 計画の PROV はノートのファイル名に合わせる（同じ題の重複を別々に分けると、対がずれて見える）
-  const planNameOf = (noteId: string) => noteNames.get(noteId)!.replace(/\.jsonld$/, ".plan.jsonld");
+  // .jsonld / .md / .plan.jsonld は同じ名前にそろえる
+  const baseNames = assignZipNames(built.map((b) => ({ id: b.noteId, title: b.title })), "");
   const files = new Map<string, string>();
   let plans = 0;
   const builtById = new Map(built.map((b) => [b.noteId, b]));
   // noteLinks の線が派生か見分ける相手の派生元。読んだノートを優先し、無ければ索引で引く
   const parentOf = (id: string) => builtById.get(id)?.doc.derivedFromNoteId ?? entryById.get(id)?.derivedFromNoteId;
   const items: IndexItem[] = [];
+  const markdownFiles: { path: string; markdown: string }[] = [];
   for (const b of built) {
-    const file = `notes/${noteNames.get(b.noteId)!}`;
-    files.set(file, b.text);
+    const base = baseNames.get(b.noteId)!;
+    let file: string | undefined;
+    if (b.text) {
+      file = `notes/${base}.jsonld`;
+      files.set(file, b.text);
+    }
+    let markdownFile: string | undefined;
+    if (b.markdown !== undefined) {
+      markdownFile = `notes/${base}.md`;
+      // 素材のリンクの書き換えは素材を集めたあと（下）
+      markdownFiles.push({ path: markdownFile, markdown: b.markdown });
+    }
     let planFile: string | undefined;
     if (b.planText) {
-      planFile = `plans/${planNameOf(b.noteId)}`;
+      planFile = `plans/${base}.plan.jsonld`;
       files.set(planFile, b.planText);
       plans++;
     }
@@ -364,6 +420,7 @@ export async function buildProvZipFiles(
       noteId: b.noteId,
       title: b.title,
       file,
+      markdownFile,
       planFile,
       entry: entryById.get(b.noteId),
       edges: collectNoteEdges(b.noteId, b.doc, parentOf),
@@ -371,6 +428,7 @@ export async function buildProvZipFiles(
   }
   // 素材（素材つきのとき）: 各ノートの .jsonld と同じ決め方で、書き出したノートが使う素材を集める
   let binaries = new Map<string, Uint8Array>();
+  const materialPathOf = new Map<string, string>();
   let materialNodes: Record<string, unknown>[] = [];
   let skippedMaterials = 0;
   if (options.materials) {
@@ -391,18 +449,25 @@ export async function buildProvZipFiles(
       }
       for (const a of assets) {
         const entry = mediaById.get(a.fileId);
-        if (!entry) continue;
+        // IRI にできない ID の素材は載せない（索引の組み立てごと止まらないように）
+        if (!entry || !isIriSafeId(a.fileId)) continue;
         const row = usedBy.get(a.fileId) ?? { entry, noteIds: new Set<string>() };
         row.noteIds.add(b.noteId);
         usedBy.set(a.fileId, row);
       }
     }
-    const collected = await collectMaterialFiles(usedBy, options.materials);
+    const collected = await collectMaterialFiles(usedBy, options.materials, (done, total) =>
+      options.onProgress?.({ phase: "materials", done, total }),
+    );
     binaries = collected.binaries;
     for (const [path, text] of collected.texts) files.set(path, text);
     materialNodes = buildMaterialIndexNodes(collected.rows);
     skippedMaterials = collected.skipped;
+    for (const row of collected.rows) if (row.file) materialPathOf.set(row.entry.fileId, row.file);
   }
+
+  // Markdown: ZIP に入れた素材の URL を、ZIP の中のファイルへの相対リンクにする
+  for (const { path, markdown } of markdownFiles) files.set(path, rewriteMaterialLinks(markdown, materialPathOf));
 
   files.set(
     PROV_ZIP_INDEX,
@@ -417,4 +482,32 @@ export async function buildProvZipFiles(
     failed: failures.length,
     plans,
   };
+}
+
+/** ノートの中の素材 URL（media-server:// / file-media:// / local-media://） */
+const MEDIA_URL_GLOBAL = /(?:media-server|file-media|local-media):\/\/([^\s"'()<>?#\\]+)/g;
+
+function decodeId(raw: string): string {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
+/**
+ * Markdown の中の素材 URL を、ZIP の中のファイルへの相対リンク（notes/ から見た ../materials/…）にする。
+ * ZIP に入れなかった素材はそのまま残す。パスは URL として符号化する（括弧や空白でリンクが途切れないように）。
+ */
+export function rewriteMaterialLinks(markdown: string, pathOf: Map<string, string>): string {
+  if (pathOf.size === 0) return markdown;
+  return markdown.replace(MEDIA_URL_GLOBAL, (whole, raw: string) => {
+    const path = pathOf.get(decodeId(raw));
+    if (!path) return whole;
+    const encoded = path
+      .split("/")
+      .map((seg) => encodeURIComponent(seg).replace(/[()']/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`))
+      .join("/");
+    return `../${encoded}`;
+  });
 }

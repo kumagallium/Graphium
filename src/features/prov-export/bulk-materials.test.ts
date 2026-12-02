@@ -163,3 +163,75 @@ describe("materialExtension", () => {
     expect(materialExtension({ name: "noext", mimeType: "application/x-unknown" })).toBe("bin");
   });
 });
+
+// ── Markdown と、来歴を入れないとき ──
+
+describe("buildProvZipFiles with Markdown", () => {
+  const toMarkdown = async (_doc: GraphiumDocument, title: string) =>
+    `# ${title}\n\n![photo](file-media://img1) ![pdf](file-media://pdf1) ![gone](file-media://gone)\n`;
+
+  it(".md と .jsonld は同じ名前で並び、ZIP に入れた素材のリンクは ZIP の中を指す", async () => {
+    const out = await buildProvZipFiles(["a", "b"], load, { noteIndex: null, mediaIndex }, new Date(), {
+      materials: reader(),
+      markdown: toMarkdown,
+    });
+    const keys = [...out.files.keys()].filter((p) => p.startsWith("notes/")).sort();
+    expect(keys).toEqual(["notes/ノート A.jsonld", "notes/ノート A.md", "notes/ノート B.jsonld", "notes/ノート B.md"]);
+    const md = out.files.get("notes/ノート B.md")!;
+    expect(md).toContain("![photo](../materials/img1.jpg)");
+    // 読めなかった素材は元の URL のまま
+    expect(md).toContain("![gone](file-media://gone)");
+    const index = JSON.parse(out.files.get(PROV_ZIP_INDEX)!);
+    const b = index["@graph"].find((n: Record<string, unknown>) => n["@id"] === "graphium:note/b");
+    expect(b["graphium:markdownFile"]).toBe("notes/ノート B.md");
+    expect(b["graphium:file"]).toBe("notes/ノート B.jsonld");
+  });
+
+  it("素材を入れないときは、リンクを書き換えない", async () => {
+    const out = await buildProvZipFiles(["a"], load, { noteIndex: null, mediaIndex }, new Date(), { markdown: toMarkdown });
+    expect(out.files.get("notes/ノート A.md")).toContain("![photo](file-media://img1)");
+  });
+
+  it("来歴を入れないときは .jsonld も索引の graphium:file も作らない", async () => {
+    const out = await buildProvZipFiles(["a"], load, { noteIndex: null, mediaIndex }, new Date(), {
+      prov: false,
+      markdown: toMarkdown,
+    });
+    expect([...out.files.keys()].sort()).toEqual(["index.jsonld", "notes/ノート A.md"]);
+    const index = JSON.parse(out.files.get(PROV_ZIP_INDEX)!);
+    const a = index["@graph"].find((n: Record<string, unknown>) => n["@id"] === "graphium:note/a");
+    expect(a["graphium:file"]).toBeUndefined();
+    expect(a["graphium:markdownFile"]).toBe("notes/ノート A.md");
+  });
+
+  it("Markdown にできなかったノートは失敗に数え、来歴は書き出す", async () => {
+    const out = await buildProvZipFiles(["a"], load, { noteIndex: null, mediaIndex }, new Date(), {
+      markdown: async () => {
+        throw new Error("x");
+      },
+    });
+    expect(out.exported).toBe(1);
+    expect(out.failed).toBe(1);
+    expect(out.files.has("notes/ノート A.jsonld")).toBe(true);
+  });
+
+  it("進み具合をノート・素材の順に知らせる", async () => {
+    const seen: string[] = [];
+    await buildProvZipFiles(["a", "b"], load, { noteIndex: null, mediaIndex }, new Date(), {
+      materials: reader(),
+      onProgress: (p) => seen.push(`${p.phase}:${p.done}/${p.total}`),
+    });
+    expect(seen[0]).toBe("notes:0/2");
+    expect(seen).toContain("notes:2/2");
+    expect(seen[seen.length - 1]).toBe("materials:6/6");
+  });
+});
+
+describe("rewriteMaterialLinks", () => {
+  it("括弧・空白を符号化して、リンクが途中で閉じないようにする", async () => {
+    const { rewriteMaterialLinks } = await import("./bulk-export");
+    expect(rewriteMaterialLinks("![a](media-server://x)", new Map([["x", "materials/a (1).png"]]))).toBe(
+      "![a](../materials/a%20%281%29.png)",
+    );
+  });
+});

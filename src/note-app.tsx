@@ -663,8 +663,8 @@ import { newId } from "./lib/id";
 import { MeetingRecorderSidebar } from "./features/meeting-recorder/MeetingRecorderSidebar";
 import { MeetingRecorderMount, type MeetingBlockInsertProps } from "./features/meeting-recorder/MeetingRecorderMount";
 import { buildMeetingTranscriptBlock, insertMeetingTranscriptBlock, READY_MEETING_BLOCK_PROPS } from "./blocks/meeting-transcript";
-import { exportNoteToMarkdown, exportNotesAsMarkdown } from "./features/markdown-export";
-import { exportNotesAsProvJsonLd } from "./features/prov-export/bulk-download";
+import { exportNoteToMarkdown } from "./features/markdown-export";
+import { ExportBundleHost } from "./features/export-bundle/ExportBundleHost";
 import { blocksToMarkdown } from "./features/markdown-export/blocks-to-markdown";
 import { selectNoteScopedWikiIds, type WikiEntityInfo } from "./features/prov-export";
 // 新しい書き出しはバレル（index.ts）を避けて個別ファイルから import する
@@ -9499,6 +9499,8 @@ function describeMaintenanceError(err: unknown): string {
 
 export function NoteApp() {
   const { authenticated, loading: authLoading, initFailure, provider: storageProvider } = useStorage();
+  // ノート一覧で選んだノートの書き出し（中身を選ぶ画面を開いている対象）
+  const [exportTarget, setExportTarget] = useState<string[] | null>(null);
   const [showReleaseNotes, setShowReleaseNotes] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [agentConfigured, setAgentConfigured] = useState(() => isAgentConfigured());
@@ -18970,8 +18972,7 @@ export function NoteApp() {
             onArchiveNotes={async (ids) => {
               for (const id of ids) await fm.handleArchiveNote(id);
             }}
-            onExportMarkdown={(ids) => exportNotesAsMarkdown(getActiveProvider(), ids)}
-            onExportProvJsonLd={(ids, options) => exportNotesAsProvJsonLd(getActiveProvider(), ids, options)}
+            onExportNotes={(ids) => setExportTarget(ids)}
             onOpenWikiPeek={(wikiNoteId) => openListPeek(wikiNoteId)}
             onSetNoteContexts={fm.updateNoteContexts}
             onShareSelected={
@@ -20178,6 +20179,7 @@ export function NoteApp() {
         );
       })()}
       <WelcomeDialog />
+      <ExportBundleHost target={exportTarget} onClose={() => setExportTarget(null)} />
       <SettingsModal
         isOpen={showSettings}
         initialTab={settingsInitialTab}

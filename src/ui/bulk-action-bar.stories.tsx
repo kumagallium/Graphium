@@ -49,7 +49,7 @@ function NotesBar() {
     { id: "knowledge", label: t("bulk.knowledge"), icon: <Bot size={12} />, onClick: noop },
   ];
   const more: BulkAction[] = [
-    { id: "export", label: t("bulk.exportMarkdown"), icon: <Download size={12} />, onClick: noop },
+    { id: "export", label: t("bulk.export"), icon: <Download size={12} />, onClick: noop },
     { id: "archive", label: t("bulk.archive"), icon: <Archive size={12} />, onClick: noop },
   ];
   return (

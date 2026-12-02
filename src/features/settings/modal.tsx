@@ -111,11 +111,10 @@ import type { TopicType, WikiKind } from "../../lib/document-types";
 import { fetchCapabilities, setServerStorageToken } from "../../lib/storage/providers/server-fs";
 import { getActiveProvider } from "../../lib/storage/registry";
 import {
-  exportAllNotesAsMarkdownZip,
   exportBackupZip,
   type BulkExportResult,
 } from "../markdown-export";
-import { exportAllNotesAsProvZip } from "../prov-export/bulk-download";
+import { ExportBundleHost } from "../export-bundle/ExportBundleHost";
 import { AiUpgradeNotice } from "../../components/AiUpgradeNotice";
 import { Globe2 } from "lucide-react";
 import {
@@ -417,7 +416,9 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
   const mobileAppUrl = useMemo(() => getMobileAppUrl(), []);
 
   // エクスポート / バックアップ（ストレージタブ）
-  const [exportBusy, setExportBusy] = useState<"markdown" | "prov" | "provMaterials" | "backup" | null>(null);
+  const [exportBusy, setExportBusy] = useState<"backup" | null>(null);
+  // 全ノートの書き出し（中身を選ぶ画面）を開いているか
+  const [exportAllOpen, setExportAllOpen] = useState(false);
   const [exportResult, setExportResult] = useState<BulkExportResult | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
 
@@ -901,19 +902,16 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
   }, []);
 
   // ── エクスポート / バックアップ（ストレージタブ） ──
-  // アクティブな StorageProvider から全ノートを読み出して zip を組み立てる。
+  // バックアップ: アクティブな StorageProvider から全データを読み出して zip を組み立てる。
   // 個々のノートの失敗は BulkExportResult.failed に集計され、全体は続行する。
-  const handleBulkExport = useCallback(async (kind: "markdown" | "prov" | "provMaterials" | "backup") => {
+  // Markdown・来歴・素材の書き出しは、中身を選ぶ画面（ExportBundleHost）から行う
+  const handleBulkExport = useCallback(async (kind: "backup") => {
     setExportBusy(kind);
     setExportResult(null);
     setExportError(null);
     try {
       const provider = getActiveProvider();
-      const result = kind === "markdown"
-        ? await exportAllNotesAsMarkdownZip(provider)
-        : kind === "prov" || kind === "provMaterials"
-          ? await exportAllNotesAsProvZip(provider, { withMaterials: kind === "provMaterials" })
-          : await exportBackupZip(provider);
+      const result = await exportBackupZip(provider);
       setExportResult(result);
     } catch (err) {
       setExportError(err instanceof Error ? err.message : String(err));
@@ -2430,39 +2428,12 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                 <Button
                   size="sm"
                   variant="ghost"
-                  onClick={() => handleBulkExport("markdown")}
+                  onClick={() => setExportAllOpen(true)}
                   disabled={exportBusy !== null}
                 >
-                  {exportBusy === "markdown" ? (
-                    <Loader2 size={12} className="animate-spin" />
-                  ) : (
-                    t("settings.export.markdownZip")
-                  )}
+                  {t("settings.export.allNotes")}
                 </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => handleBulkExport("prov")}
-                  disabled={exportBusy !== null}
-                >
-                  {exportBusy === "prov" ? (
-                    <Loader2 size={12} className="animate-spin" />
-                  ) : (
-                    t("settings.export.provZip")
-                  )}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => handleBulkExport("provMaterials")}
-                  disabled={exportBusy !== null}
-                >
-                  {exportBusy === "provMaterials" ? (
-                    <Loader2 size={12} className="animate-spin" />
-                  ) : (
-                    t("settings.export.provZipWithMaterials")
-                  )}
-                </Button>
+                <ExportBundleHost target={exportAllOpen ? "all" : null} onClose={() => setExportAllOpen(false)} />
                 <Button
                   size="sm"
                   onClick={() => handleBulkExport("backup")}
@@ -2486,11 +2457,6 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                     : t("settings.export.done", { count: String(exportResult.exported) })}
                 </p>
               )}
-              {exportResult?.skippedMaterials ? (
-                <p className="text-xs text-muted-foreground mt-1">
-                  {t("settings.export.skippedMaterials", { count: String(exportResult.skippedMaterials) })}
-                </p>
-              ) : null}
               {exportError && (
                 <p className="text-xs text-red-500 mt-2 flex items-center gap-1">
                   <AlertCircle size={12} /> {t("settings.export.failed")}: {exportError}
