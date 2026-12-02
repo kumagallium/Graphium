@@ -93,7 +93,7 @@ talks to LLM and embedding backends.
   rendering.
 - Custom blocks live under `src/blocks/` (today: `bookmark`, `calc`,
   `callout`, `chart`, `columnList` / `column`, `dataTable`, `math`,
-  `meetingTranscript`, `pdf-viewer`, `sharedCitation`, `step`). Inline
+  `mcpApp`, `meetingTranscript`, `pdf-viewer`, `sharedCitation`, `step`). Inline
   content (entity / agent highlights) lives under
   `src/features/inline-label/`; inline math lives under
   `src/features/inline-math/`.
@@ -101,6 +101,14 @@ talks to LLM and embedding backends.
   `NoteEditor`). It is not rebuilt when a new note gets its ID on first save,
   so edits typed while that save is in flight are not lost; the editor itself
   is recreated only on a language change.
+- `mcpApp` keeps a chat's MCP Apps panel (§6.1) in a note. It is a
+  `content: "none"` block whose props are plain strings and a flag (server,
+  tool, `ui://` resource, the input and `CallToolResult` as JSON strings, and
+  an optional still image kept as a material; DATA_MODEL.md §2.8). It stores
+  no HTML: the panel is read from the server each time it is drawn. Its only
+  way in today is the "Keep in note" button under a panel in the chat (no slash
+  menu entry yet). A build that does not know the type strips it on load, as
+  with any unregistered block.
 - `meetingTranscript` is the in-note face of a meeting recording (§4.2).
   It holds only a reference — the recording id, the media `fileId`, when
   it started, and a few display flags — never the words: the transcript
@@ -6131,6 +6139,22 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   shows a one-line note instead of the panel, because WebView2 puts the app's
   init scripts into frames too (same reason as the YouTube player). The web
   build allows `'self'` in `frame-src` for the same-origin page.
+- In a note. A panel can be kept as an `mcpApp` block (§3.1; the "Keep in note"
+  button under a panel in the note chat appends it to the end of that note; in
+  the standalone chat it makes a new note holding just the block). The block
+  draws through the same `McpAppPanel`, so the same frame and the same guards
+  apply, with no `onComposeMessage` (a note has no chat input, so `message` is
+  not declared). Like a saved chat it may arrive in someone else's note, so its
+  props are not trusted: they are parsed and checked with
+  `isValidChatAppPanel` before drawing, and a value that fails is shown as a
+  one-line note instead of a panel. Where the panel cannot be shown (Windows
+  desktop, the server not registered or off, no result kept), the block shows
+  its still image if it has one (an image material only), and a one-line reason
+  if not. In your own notes the panel loads when the note opens: the app connects
+  to a registered, enabled server and reads only the resource that the tool
+  declares; it never runs the tool. In a note from a shared folder (someone
+  else's), nothing is loaded until the user presses "Open the panel"
+  (`McpAppAutoLoadContext`, set to false by `SharedEntryBody`).
 
 Prompt-injection guards: the chat system prompt carries
 `MATERIAL_AS_DATA_GUARD` (notes, retrieved passages, imported documents,

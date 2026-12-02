@@ -21,6 +21,7 @@ import { SandboxEditor } from "./base/editor";
 import type { SlashMenuItem } from "./base/slash-menu-types";
 import { installRepeatColorBrowserGuard } from "./base/repeat-color";
 import { setBookmarkPickerCallback, setBookmarkPeekCallback } from "./blocks/bookmark";
+import { buildMcpAppBlockProps, buildMcpAppNoteDocument, mcpAppBlockFor, mcpAppNoteTitle } from "./blocks/mcp-app";
 import { getCommonSlashMenuItems, getMainEditorOnlySlashMenuItems, getSlashMenuGroupOrder } from "./blocks/slash-items";
 import { parseMarkdownToBlocksWithMath } from "./features/math/markdown-math";
 import {
@@ -346,7 +347,7 @@ import {
 } from "./features/version-seal/seal-actions";
 import { formatSealReport } from "./features/version-seal/report-text";
 import { collectEvidenceFiles, zipEvidence } from "./features/version-seal/evidence-export";
-import type { ChatImageRef, ChatMessage, GraphiumDocument, NoteLink, PaperSize, SourceCheckEntry, SourceCheckProfile, WikiMeta } from "./lib/document-types";
+import type { ChatAppPanel, ChatImageRef, ChatMessage, GraphiumDocument, NoteLink, PaperSize, SourceCheckEntry, SourceCheckProfile, WikiMeta } from "./lib/document-types";
 import { applyNewNoteWidth } from "./features/paper-mode/new-note-draft";
 import { bodyWidthToDocFields, newNoteBodyWidth,resolveBodyWidth, type BodyWidth, toggleA4Choice, toggleFullWidthChoice, effectivePaperMode, withNormalizedBodyWidth } from "./features/paper-mode/body-width";
 import { PaperFrame } from "./features/paper-mode/PaperFrame";
@@ -6443,6 +6444,26 @@ function NoteEditorInner({
     [addSourceRefLinks],
   );
 
+  // チャットに描いたパネルを、このノートの末尾に mcpApp ブロックとして残す。
+  // 静止画（結果に画像があれば）は素材として保存し、snapshotFileId に入れる。
+  const handleKeepAppPanel = useCallback(
+    async (panel: ChatAppPanel): Promise<void> => {
+      // 押した時点のノートを控える。素材の保存を待つ間に別のノートへ移ったら、挿さずに失敗にする
+      const startFileId = openFileIdRef.current;
+      const props = await buildMcpAppBlockProps(panel, uploadAsset);
+      if (!sameNoteStillOpen(startFileId)) throw new Error("the note was switched");
+      const editor = liveEditor(liveEditorRef.current) ?? liveEditor(editorRef.current);
+      if (!editor) throw new Error("editor is not ready");
+      const block = mcpAppBlockFor(props) as any;
+      const last = editor.document[editor.document.length - 1];
+      // 本文が空で末尾が無いときは、先頭に入れる（何もせず成功を返さない）
+      if (last) editor.insertBlocks([block], last, "after");
+      else editor.replaceBlocks(editor.document, [block]);
+      markDirty();
+    },
+    [uploadAsset, markDirty, sameNoteStillOpen],
+  );
+
   // AI 回答をスコープに反映
   const handleInsertToScope = useCallback(
     (markdown: string) => {
@@ -9016,6 +9037,7 @@ function NoteEditorInner({
                     onStop={handleAiChatStop}
                     onForkChat={handleAiChatFork}
                     onInsertToScope={handleInsertToScope}
+                    onKeepAppPanel={archived || trashed ? undefined : handleKeepAppPanel}
                     onReplaceBlocks={handleReplaceBlocks}
                     onDeriveNote={handleAiDeriveFromChat}
                     onCreatePlanNote={onCreatePlanNote}
@@ -12360,6 +12382,28 @@ export function NoteApp() {
       })();
     },
     [fm, navigateToNote, generatedNoteFolders],
+  );
+  // ノートなしのチャットに描いたパネルを、新しいノート（題「{tool} — {server}」・本文は mcpApp ブロック 1 つ）に残す。
+  // 静止画は素材として保存する。作ったら既存のトーストで知らせ、「開く」で開けるようにする
+  const handleKeepAppPanelAsNote = useCallback(
+    async (panel: ChatAppPanel): Promise<void> => {
+      const props = await buildMcpAppBlockProps(panel, fm.handleUploadAsset);
+      const doc = buildMcpAppNoteDocument(panel, props);
+      const noteId = await fm.handleCreateNoteFromDocument(doc);
+      setIngestToast((prev) => ({
+        items: [
+          ...(prev?.items ?? []),
+          {
+            id: `mcp-app-keep:${noteId}`,
+            status: "success" as const,
+            noteTitle: mcpAppNoteTitle(panel),
+            result: tStatic("mcpApp.keptToast"),
+            action: { label: tStatic("mcpApp.keptToastOpen"), onClick: () => navigateToNote(noteId) },
+          },
+        ],
+      }));
+    },
+    [fm, navigateToNote],
   );
   // 別のピーク（素材・メモ）や全体グラフへ移るためにノートピークを畳むとき用。
   // ユーザーが「閉じた」訳ではないので履歴は積まず、URL からピークだけ落とす。
@@ -19323,6 +19367,7 @@ export function NoteApp() {
             onRemoveAttachedNote={handleRemoveStandaloneChatAttachedNote}
             onSaveAsAnswer={standardUiEnabled ? handleSaveStandaloneChatAsAnswer : undefined}
             onCreatePlanNote={preciseUiEnabled ? handleCreatePlanFromChat : undefined}
+            onKeepAppPanel={handleKeepAppPanelAsNote}
             onOpenWiki={handleStandaloneChatOpenWiki}
             onResend={handleStandaloneChatResend}
             onFork={handleForkStandaloneChat}

@@ -1,0 +1,210 @@
+// mcpApp ブロック: チャットに描いた MCP Apps のパネルを、ノートに残したもの
+//
+// 描き方はチャットと同じ（McpAppPanel: 隔離した枠・同じ守り）。違いは 2 つ:
+//   - ノートの中にはチャットの入力欄が無いので onComposeMessage は渡さない（message の capability は宣言されない）
+//   - 出せないとき（Windows デスクトップ・サーバー未登録・結果を残していない等）は、
+//     静止画があればそれを、無ければ説明 1 行を出す
+// 共有フォルダの他人のノートにも入りうるので、props は信頼せず blockPropsToPanel で形を検査する。
+
+import { createReactBlockSpec } from "@blocknote/react";
+import { useContext, useEffect, useMemo, useState } from "react";
+import { getActiveProvider } from "../../lib/storage/registry";
+import { getLatestMediaIndex } from "../../features/asset-browser/media-index";
+import { McpAppPanel, McpAppPanelNotice, type PanelUnavailable } from "../../features/mcp-apps/McpAppPanel";
+// BlockNote のブロック render は React ツリー外でも呼ばれ得るため、Context 不要の t を使う
+import { t, useLocaleSubscription } from "../../i18n";
+import { blockPropsToPanel, summarizeInput } from "./panel-props";
+import { setMcpAppSnapshotUrlResolver } from "./to-markdown";
+import { McpAppAutoLoadContext } from "./auto-load";
+
+// Markdown 書き出しが静止画の URL を引けるよう、素材の索引から解決する
+// （静止画は画像の素材だけ。索引に無い・画像でない素材は出さない）
+function snapshotEntry(fileId: string) {
+  const entry = getLatestMediaIndex()?.media.find((m) => m.fileId === fileId);
+  return entry && entry.type === "image" ? entry : null;
+}
+setMcpAppSnapshotUrlResolver((fileId) => snapshotEntry(fileId)?.url);
+
+/** 静止画（画像の素材）。素材が読めない・画像でないときは何も描かない */
+export function McpAppSnapshot({ fileId, alt, urlOverride }: { fileId: string; alt: string; urlOverride?: string }) {
+  const [url, setUrl] = useState<string | null>(urlOverride ?? null);
+  useEffect(() => {
+    if (urlOverride) {
+      setUrl(urlOverride);
+      return;
+    }
+    if (!snapshotEntry(fileId)) {
+      setUrl(null);
+      return;
+    }
+    let cancelled = false;
+    getActiveProvider()
+      .getMediaBlobUrl(fileId)
+      .then(
+        (u) => {
+          if (!cancelled) setUrl(u || null);
+        },
+        () => {
+          if (!cancelled) setUrl(null);
+        },
+      );
+    return () => {
+      cancelled = true;
+    };
+  }, [fileId, urlOverride]);
+  if (!url) return null;
+  return <img src={url} alt={alt} className="block max-w-full max-h-[480px] rounded-md border border-border object-contain" />;
+}
+
+/** 出せないとき: 静止画があればそれと理由 1 行、無ければ理由 1 行（ストーリーからも使う） */
+export function McpAppBlockFallback({
+  server,
+  tool,
+  reason,
+  input,
+  snapshotFileId,
+  snapshotUrlOverride,
+}: {
+  server: string;
+  tool: string;
+  reason: PanelUnavailable;
+  /** 道具に渡した入力。サーバーが無くても、何を描いたブロックかが読めるように添える */
+  input?: Record<string, unknown>;
+  snapshotFileId?: string;
+  snapshotUrlOverride?: string;
+}) {
+  const rows = summarizeInput(input);
+  return (
+    <>
+      {snapshotFileId && (
+        <McpAppSnapshot fileId={snapshotFileId} alt={t("mcpApp.snapshotAlt", { tool })} urlOverride={snapshotUrlOverride} />
+      )}
+      {rows.length > 0 && (
+        <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
+          {rows.map(([k, v]) => (
+            <div key={k} className="contents">
+              <dt className="text-muted-foreground font-mono">{k}</dt>
+              <dd className="text-foreground break-all">{v}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      <McpAppPanelNotice reason={reason} server={server} />
+    </>
+  );
+}
+
+/** 押す前の状態（共有フォルダの他人のノート）: 何のパネルかと入力だけ見せ、「画面を開く」を押したときだけ読み込む */
+export function McpAppBlockGate({
+  server,
+  tool,
+  input,
+  onOpen,
+}: {
+  server: string;
+  tool: string;
+  input?: Record<string, unknown>;
+  onOpen: () => void;
+}) {
+  useLocaleSubscription();
+  const rows = summarizeInput(input);
+  return (
+    <div className="w-full rounded-md border border-border p-2" contentEditable={false}>
+      <div className="mb-1 text-xs text-muted-foreground">
+        {server} · {tool}
+      </div>
+      {rows.length > 0 && (
+        <dl className="mb-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
+          {rows.map(([k, v]) => (
+            <div key={k} className="contents">
+              <dt className="text-muted-foreground font-mono">{k}</dt>
+              <dd className="text-foreground break-all">{v}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      <div className="text-xs text-muted-foreground">{t("mcpApp.gateNote")}</div>
+      <button
+        type="button"
+        onClick={onOpen}
+        className="mt-1.5 rounded border border-border px-2 py-0.5 text-xs text-foreground hover:bg-muted"
+      >
+        {t("mcpApp.gateOpen")}
+      </button>
+    </div>
+  );
+}
+
+/** ブロック本体（見出し + パネル）。ストーリーとテストから直接描けるよう spec と分ける */
+export function McpAppBlockView({ props }: { props: Record<string, unknown> }) {
+  useLocaleSubscription();
+  const autoLoad = useContext(McpAppAutoLoadContext);
+  const [opened, setOpened] = useState(false);
+  const panel = useMemo(
+    () => blockPropsToPanel(props),
+    // props の値が同じなら作り直さない（パネルの枠が開き直るのを防ぐ）
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [props.server, props.tool, props.resourceUri, props.input, props.result, props.resultOmitted],
+  );
+  const snapshotFileId = typeof props.snapshotFileId === "string" ? props.snapshotFileId : "";
+
+  if (!panel) {
+    return (
+      <div className="w-full rounded-md border border-border p-2 text-xs text-muted-foreground" contentEditable={false}>
+        {t("mcpApp.blockInvalid")}
+      </div>
+    );
+  }
+  // 共有フォルダの他人のノートでは、押すまでパネルを読み込まない（サーバーへの接続も起きない）
+  if (!autoLoad && !opened) {
+    return <McpAppBlockGate server={panel.server} tool={panel.tool} input={panel.input} onOpen={() => setOpened(true)} />;
+  }
+  return (
+    <div className="w-full rounded-md border border-border p-2" contentEditable={false}>
+      <div className="mb-1 text-xs text-muted-foreground">
+        {panel.server} · {panel.tool}
+      </div>
+      <McpAppPanel
+        panel={panel}
+        renderUnavailable={(reason) => (
+          // 静止画が無くても入力は添える（サーバーが無くても、何を描いたブロックかが読める）
+          <McpAppBlockFallback
+            server={panel.server}
+            tool={panel.tool}
+            reason={reason}
+            input={panel.input}
+            snapshotFileId={snapshotFileId || undefined}
+          />
+        )}
+      />
+    </div>
+  );
+}
+
+export const McpAppBlock = createReactBlockSpec(
+  {
+    type: "mcpApp" as const,
+    propSchema: {
+      server: { default: "" },
+      tool: { default: "" },
+      resourceUri: { default: "" },
+      /** 道具の入力（JSON 文字列） */
+      input: { default: "{}" },
+      /** 道具の結果 CallToolResult（JSON 文字列。無ければ ""） */
+      result: { default: "" },
+      resultOmitted: { default: false },
+      /** 静止画の素材の id（無ければ ""） */
+      snapshotFileId: { default: "" },
+    },
+    content: "none" as const,
+  },
+  {
+    render: (props) => <McpAppBlockView props={props.block.props as Record<string, unknown>} />,
+    // 書き出し（HTML・クリップボード）には枠を持ち込まない。見出しと静止画の説明だけ
+    toExternalHTML: (props) => (
+      <p>
+        <strong>{String(props.block.props.tool)}</strong>（{String(props.block.props.server)}）
+      </p>
+    ),
+  },
+);

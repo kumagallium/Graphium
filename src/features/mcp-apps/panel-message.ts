@@ -78,3 +78,14 @@ export function composeIntoInput(current: string, text: string): string {
   const cps = Array.from(joined);
   return cps.length > INPUT_MAX_CHARS ? cps.slice(0, INPUT_MAX_CHARS).join("") : joined;
 }
+
+/**
+ * 他人のノートから来うる短い名前・値を、1 行の文字として使える形にする。
+ * 改行・タブは空白 1 つにまとめ、制御文字・見えない文字を除き、max 文字（コードポイント）までに切る
+ */
+export function oneLineText(s: unknown, max: number): string {
+  if (typeof s !== "string") return "";
+  const cleaned = stripControlChars(s.replace(/[\r\n\t]+/g, " ")).replace(/\s+/g, " ").trim();
+  const cps = Array.from(cleaned);
+  return cps.length > max ? `${cps.slice(0, max).join("")}…` : cleaned;
+}

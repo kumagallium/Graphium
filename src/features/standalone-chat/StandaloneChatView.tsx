@@ -11,7 +11,7 @@ import { NavBackButton } from "../../components/NavBackButton";
 import { ChatBubble, type SourceLinkHandlers } from "../ai-assistant/panel";
 import { ThinkingIndicator } from "../ai-assistant/agent-progress";
 import { useT } from "../../i18n";
-import type { ChatImageRef, ChatMessage } from "../../lib/document-types";
+import type { ChatAppPanel, ChatImageRef, ChatMessage } from "../../lib/document-types";
 import type { GroundingScope } from "../../lib/grounding-scope";
 import { StandaloneChatComposer, type FolderScopeControl } from "./StandaloneChatComposer";
 import { DEFAULT_STANDALONE_CHAT_SCOPE } from "./scope";
@@ -37,6 +37,7 @@ export function StandaloneChatView({
   aiConfigured = true,
   onSaveAsAnswer,
   onCreatePlanNote,
+  onKeepAppPanel,
   onResend,
   onFork,
   onOpenWiki,
@@ -64,6 +65,8 @@ export function StandaloneChatView({
   onSaveAsAnswer?: (question: string, answer: string) => Promise<string | null>;
   /** 回答の提案から計画ノート＋行ごとの工程ノートを作る */
   onCreatePlanNote?: (question: string, answer: string) => void;
+  /** チャットに描いたパネルを、題「{tool} — {server}」の新しいノートに残す（渡さなければボタンを出さない） */
+  onKeepAppPanel?: (panel: ChatAppPanel) => Promise<void>;
   /** 「編集&再実行」「回答の再生成」共通の巻き戻し送信。rewindIndex 以降を捨てて text から送り直す */
   onResend?: (text: string, rewindIndex: number) => void;
   /** index までを引き継いだ新しい会話に分岐する */
@@ -204,6 +207,7 @@ export function StandaloneChatView({
             onOpenWiki={onOpenWiki}
             sourceLinks={sourceLinks}
             onComposeMessage={handleComposeFromPanel}
+            onKeepAppPanel={onKeepAppPanel}
           />
         ))}
         {loading && <ThinkingIndicator chatId={chatId} />}

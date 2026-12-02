@@ -280,3 +280,24 @@ describe("extractOneLiner", () => {
     expect(extractOneLiner({ pages: [{ blocks: [] }] })).toBe("");
   });
 });
+
+describe("blocksToMarkdown: mcpApp", () => {
+  it("道具の画面のブロックを黙って落とさず、1 行にする", () => {
+    const md = blocksToMarkdown([
+      { type: "mcpApp", props: { tool: "show_chart", server: "chart-server", input: '{"n":1}' } },
+    ]);
+    expect(md).toBe('[道具の画面: show_chart（chart-server）] 入力: {"n":1}');
+  });
+
+  it("改行・見えない文字を除き、入力は 200 文字までにする", () => {
+    const md = blocksToMarkdown([
+      { type: "mcpApp", props: { tool: "t\n# h\u202E", server: "s", input: JSON.stringify({ a: "x".repeat(500) }) } },
+    ]);
+    expect(md).not.toMatch(/[\n\u202E]/);
+    expect(md.length).toBeLessThan(400);
+  });
+
+  it("道具もサーバーも空なら何も出さない", () => {
+    expect(blocksToMarkdown([{ type: "mcpApp", props: {} }])).toBe("");
+  });
+});

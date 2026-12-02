@@ -5,7 +5,7 @@
 // 枠はアプリと別のオリジンになる（allow-same-origin を付けない）。パネルからの要求は
 // 下のハンドラで受けたものだけ叶え、未対応のものはエラーで返す（黙って成功にしない）。
 
-import { useLayoutEffect, useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useEffect, useRef, useState, type ReactNode } from "react";
 import { AppBridge, PostMessageTransport } from "@modelcontextprotocol/ext-apps/app-bridge";
 import { Loader2 } from "lucide-react";
 import pkg from "../../../package.json";
@@ -91,8 +91,14 @@ export function McpAppPanelLoading() {
 export function McpAppPanel({
   panel,
   onComposeMessage,
+  renderUnavailable,
 }: {
   panel: ChatAppPanel;
+  /**
+   * パネルを出せないとき（理由は McpAppPanelNotice と同じ）に、説明の 1 行の代わりに描くもの。
+   * ノートのブロックが静止画を出すために使う。null を返すと既定の説明 1 行になる
+   */
+  renderUnavailable?: (reason: PanelUnavailable) => ReactNode | null;
   /**
    * パネルの「チャットで続ける」を、利用者が下の欄を見て押したときだけ、チャットの入力欄に入れる（送らない）。
    * 渡さない（入力欄の無い場面）ときは、メッセージの要求をエラーで返す
@@ -315,9 +321,11 @@ export function McpAppPanel({
     };
   }, [iframeEl, resource, navigated, canCompose, panel.server, panel.input, panel.result]);
 
-  if (navigated) return <McpAppPanelNotice reason="navigated" server={panel.server} />;
+  if (navigated) return <>{renderUnavailable?.("navigated") ?? <McpAppPanelNotice reason="navigated" server={panel.server} />}</>;
   if (state.status === "loading") return <McpAppPanelLoading />;
-  if (state.status === "unavailable") return <McpAppPanelNotice reason={state.reason} server={panel.server} />;
+  if (state.status === "unavailable") {
+    return <>{renderUnavailable?.(state.reason) ?? <McpAppPanelNotice reason={state.reason} server={panel.server} />}</>;
+  }
 
   return (
     <div className="mt-1 w-full max-w-[95%]">

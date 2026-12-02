@@ -2096,6 +2096,43 @@ Activity as `graphium:tableCaption`.
 collection of message `Entity` nodes with their text, role and order; an
 assistant message is attributed to the model's AI agent.
 
+### 2.8 MCP Apps panel block (`mcpApp`)
+
+A custom block (`content: "none"`) that keeps one chat panel (§2.5
+`appPanels`; ARCHITECTURE.md §3.1 / §6.1) in a note. Block props can only be
+strings and booleans, so the panel is stored as JSON strings:
+
+```ts
+type McpAppProps = {
+  server: string;          // the registered name of the MCP server
+  tool: string;
+  resourceUri: string;     // ui://…
+  input: string;           // JSON string of the tool's input (an object); "{}" by default
+  result: string;          // JSON string of the MCP CallToolResult; "" when none
+  resultOmitted: boolean;  // the result was too large to keep (the panel is not drawn)
+  snapshotFileId: string;  // fileId of a still image kept as a material; "" when none
+};
+```
+
+No HTML is stored; the panel is read from the server each time it is drawn,
+so it shows only while that server is registered and on. The block may come
+from someone else's note, so the props are parsed and checked
+(`isValidChatAppPanel`) before drawing and `input` / `result` are only handed
+to the panel. `snapshotFileId` is the first `image/png`, `image/jpeg`,
+`image/gif` or `image/webp` item in the result's `content` (never SVG, which
+can carry script), saved as an ordinary material; it is drawn only where the
+panel cannot be (e.g. the Windows desktop). The media index counts `snapshotFileId`
+in `usedIn` (media index version 14), and the version seal's manifest lists it, so
+the material is protected from deletion while a block refers to it. Markdown export
+writes a line with the tool and server in code style (names are stripped of
+line breaks and invisible characters so they cannot become headings or links),
+the input as a JSON code block, and the still image when one is kept; the MCP
+`get_note` text writes one line `[道具の画面: tool（server）] 入力: …`. The block
+in a note from a shared folder is not loaded until the user presses "Open the panel".
+The block is added from "Keep in note" under a chat panel. A build that does not
+know `mcpApp` removes it on load, the same as `chart` and `calc` before they were
+registered.
+
 
 ## 3. Knowledge layer documents
 
