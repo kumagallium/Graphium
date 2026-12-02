@@ -189,6 +189,7 @@ Typing `/` shows the standard blocks and Graphium's own items in one list. Every
 | **Columns** | "Place blocks side by side in two columns" — see [Columns](#columns) |
 | **Formula** | "Show a formula on its own line (LaTeX)" |
 | **Inline formula** | "Put a formula inside a sentence (LaTeX)" |
+| **Tool panel** <Badge type="tip" text="Added in v0.183.0 (2026-12-02)" /> | "Call a tool on a connected server and place its panel in the note" — see [Tool panels](#tool-panels) |
 
 ### Media
 
@@ -349,6 +350,30 @@ Opening a note that uses columns in an **older version of Graphium** silently re
 - **Putting several lines into a quote or callout** <Badge type="tip" text="Added in v0.85.3 (2026-10-01)" /> — a quote or callout holds one block of text, with line breaks inside it. Inside one, `Enter` starts a new line rather than a new block; press `Enter` again on an empty last line to leave it and continue with a paragraph below (`Enter` in an empty quote or callout turns it back into a paragraph). When you paste several paragraphs with the cursor inside one, they all go in, one line each, instead of only the first line going in and the rest landing below it. You can also drag paragraphs in by their handle (⠿): drop them on the quote or callout itself — a green outline labeled **Move inside** marks it — and they go in as lines of their own. Where they go follows the pointer: over the upper half of a line they go in before it, over the lower half after it, and a green line between the lines shows the spot. Dropping near its top or bottom edge, or between blocks, still just moves the paragraphs before or after it. Images, tables, and other blocks that aren't text stay as they are.
 - **Bookmark** shows a URL as a card ("🔗 Enter a URL"); inserting one opens a picker so you can reuse an already-registered URL.
 - **PDF** embeds a PDF right in the note ("Drag & drop a PDF file, or insert one from the slash menu").
+
+## Tool panels <Badge type="tip" text="Added in v0.182.0 (2026-12-02)" /> {#tool-panels}
+
+Some MCP servers return a tool's result as a panel you can work with — a structure you can turn, a data sheet, a plot. A tool panel block keeps such a panel in the note: the server, the tool, what was sent to it and what came back. When you open the note again, the panel is drawn again from what was kept; the tool is not called again.
+
+There are two ways to get one:
+
+- **From a chat**: under a panel in the chat, press **Keep panel in note**. In a note's chat the block goes to the end of that note; in a chat with no note open, a new note is created for it. See [Panels from connected servers in chat](/ai-chat-and-ask#panels-from-connected-servers)
+- **From the note, without AI** <Badge type="tip" text="Added in v0.183.0 (2026-12-02)" /> — see below
+
+### Calling a tool from a note {#calling-a-tool-from-a-note}
+
+Type `/` and choose **Tool panel**. Then pick a **Server** (one registered in Settings → **AI** → **Connect external tools (MCP)** and turned on) and a **Tool**; only tools that have a panel are listed. The fields come from what the tool says it takes: text, choices, numbers, a check box, or a list with one value per line. Anything else is written as JSON.
+
+![A tool panel being set up under a table: the Molecules field filled from the Solvent column, and the values that will be sent shown as JSON](/screenshots/note-tool-panel-setup.png)
+
+- **From a table column**: a list field can take a column of a table in the same note. The values go to the tool exactly as they are in the table, so measured values do not have to be retyped or copied by an AI
+- **What leaves your device is shown before you press Draw**: "These values will be sent to {server}" with the values in full. A tool that may change something on the server says so ("This tool may change something on the server")
+- **Draw** calls the tool once and draws the panel. To try other values, press **Change input** above the panel
+- Graphium connects to a server only when you choose it (to list its tools). Values from your note are sent only when you press **Draw**
+
+::: tip When the panel cannot be drawn
+In the Windows desktop app, or when the server is not registered or is turned off, the block shows what was sent to the tool (and a still image, if the tool returned one) instead of the panel. Notes from other people in a shared folder show **Open the panel** first; the panel loads only when you press it, and you cannot change their input.
+:::
 
 ## Inserting media
 
