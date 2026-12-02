@@ -192,3 +192,26 @@ describe("buildProvZipFiles", () => {
     ]);
   });
 });
+
+describe("IRI にできない ID", () => {
+  it("孤立サロゲートの ID を持つノートがあっても、索引ごと止まらない", async () => {
+    const load = async (id: string) =>
+      ({
+        title: id,
+        derivedFromNoteId: "\ud800",
+        noteLinks: [{ targetNoteId: "\udc00x", sourceBlockId: "h", type: "derived_from" }],
+        pages: [{ id: "p", blocks: [heading("h", "1. x")], labels: { h: "procedure" }, provLinks: [] }],
+      }) as unknown as GraphiumDocument;
+    // 各ノートの .jsonld はそのノートだけ失敗する（既存の動き）。Markdown は書けるので一覧には載る
+    const r = await buildProvZipFiles(["n1", "n2"], load, { noteIndex: null }, now, {
+      markdown: async (_d, title) => `# ${title}`,
+    });
+    expect(r.exported).toBe(2);
+    expect(r.failed).toBe(2);
+    const g = JSON.parse(r.files.get(PROV_ZIP_INDEX)!)["@graph"];
+    const n1 = g.find((n: any) => n["@id"] === "graphium:note/n1");
+    expect(n1).toBeDefined();
+    expect(n1["prov:wasDerivedFrom"]).toBeUndefined();
+    expect(n1["dcterms:references"]).toBeUndefined();
+  });
+});

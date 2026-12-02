@@ -121,8 +121,7 @@ export function NoteListView({
   onBack,
   onDeleteNotes,
   onArchiveNotes,
-  onExportMarkdown,
-  onExportProvJsonLd,
+  onExportNotes,
   onOpenWikiPeek,
   onIngestNotes,
   onSetNoteContexts,
@@ -157,18 +156,10 @@ export function NoteListView({
   /** 選択ノートをアーカイブ（削除ではなく退避。参照・引用は保持） */
   onArchiveNotes?: (noteIds: string[]) => Promise<void>;
   /**
-   * 選択ノートを Markdown でダウンロード（1 件なら .md、2 件以上は zip）。
-   * 書き出せた件数と失敗件数を返す。失敗があればバーに件数を出す
+   * 選んだノートの書き出しを始める（中身を選ぶ画面を開く。Markdown・来歴・素材を 1 つの ZIP に）。
+   * 書き出してもノートは変わらないので、選択は残す（書き出してからアーカイブする、のように続けられる）
    */
-  onExportMarkdown?: (noteIds: string[]) => Promise<{ exported: number; failed: number }>;
-  /**
-   * 選んだノートを PROV-JSON-LD で書き出す（返り値は onExportMarkdown と同じ）。
-   * withMaterials のときは、ノートが使う素材と読み取った文字も ZIP に入れる
-   */
-  onExportProvJsonLd?: (
-    noteIds: string[],
-    options?: { withMaterials?: boolean },
-  ) => Promise<{ exported: number; failed: number; skippedMaterials?: number }>;
+  onExportNotes?: (noteIds: string[]) => void;
   /** Knowledge アイコン押下で対応 wiki エントリをサイドピークで開くコールバック */
   onOpenWikiPeek?: (wikiNoteId: string) => void;
   /** 選択中ノートを Knowledge 化（既存トーストキューに登録） */
@@ -273,12 +264,6 @@ export function NoteListView({
   // 削除確認ダイアログ
   const [deleteTarget, setDeleteTarget] = useState<string[] | null>(null);
   const [deleting, setDeleting] = useState(false);
-  // Markdown 書き出し中の印と、失敗があったときの知らせ（選択を変えたら消す）
-  const [exportingMarkdown, setExportingMarkdown] = useState(false);
-  // PROV の書き出し中の印。素材つきかどうかで、どちらの項目に「書き出し中」を出すかを分ける
-  const [exportingProv, setExportingProv] = useState<"plain" | "materials" | null>(null);
-  const [exportNotice, setExportNotice] = useState<string | null>(null);
-  useEffect(() => setExportNotice(null), [selectedIds]);
   // 検索欄への外部フォーカス（復元レポートの「ノートを検索する」から使う）
   const searchInputRef = useRef<HTMLInputElement>(null);
   const t = useT();
@@ -634,46 +619,6 @@ export function NoteListView({
     }
   }, [deleteTarget, onDeleteNotes]);
 
-  // 選択ノートの Markdown 書き出し。ファイルを落とすだけで一覧は変わらないので、
-  // 選択は残す（書き出してからアーカイブする、のように続けて操作できる）
-  const handleExportMarkdown = useCallback(async () => {
-    if (!onExportMarkdown) return;
-    setExportingMarkdown(true);
-    setExportNotice(null);
-    try {
-      const { failed } = await onExportMarkdown([...selectedIds]);
-      if (failed > 0) setExportNotice(t("nav.exportMarkdownFailed", { failed: String(failed) }));
-    } catch (e) {
-      console.error("[markdown-export] selected export failed:", e);
-      setExportNotice(t("settings.export.failed"));
-    } finally {
-      setExportingMarkdown(false);
-    }
-  }, [onExportMarkdown, selectedIds, t]);
-
-  // 選択ノートの PROV-JSON-LD 書き出し。Markdown と同じく選択は残す
-  const handleExportProv = useCallback(async (withMaterials: boolean) => {
-    if (!onExportProvJsonLd || exportingProv) return;
-    setExportingProv(withMaterials ? "materials" : "plain");
-    setExportNotice(null);
-    try {
-      const { failed, skippedMaterials } = await onExportProvJsonLd(
-        [...selectedIds],
-        withMaterials ? { withMaterials: true } : undefined,
-      );
-      const notices: string[] = [];
-      if (failed > 0) notices.push(t("nav.exportMarkdownFailed", { failed: String(failed) }));
-      if (skippedMaterials && skippedMaterials > 0) {
-        notices.push(t("settings.export.skippedMaterials", { count: String(skippedMaterials) }));
-      }
-      if (notices.length > 0) setExportNotice(notices.join(" "));
-    } catch (e) {
-      console.error("[prov-export] selected export failed:", e);
-      setExportNotice(t("settings.export.failed"));
-    } finally {
-      setExportingProv(null);
-    }
-  }, [onExportProvJsonLd, exportingProv, selectedIds, t]);
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden bg-background">
@@ -725,7 +670,6 @@ export function NoteListView({
         <BulkActionBar
           count={selectedIds.size}
           onClear={() => setSelectedIds(new Set())}
-          notice={exportNotice ? <span role="status" className="text-xs text-destructive">{exportNotice}</span> : undefined}
           primary={[
             ...(onShareSelected ? [{
               id: "share",
@@ -766,28 +710,12 @@ export function NoteListView({
             } satisfies BulkAction] : []),
           ]}
           more={[
-            ...(onExportMarkdown ? [{
-              id: "export-md",
-              label: t("bulk.exportMarkdown"),
+            ...(onExportNotes ? [{
+              id: "export",
+              label: t("bulk.export"),
               icon: <Download size={12} />,
-              tooltip: t("nav.exportMarkdownTooltip"),
-              busyLabel: exportingMarkdown ? t("nav.exportingMarkdown") : undefined,
-              onClick: () => void handleExportMarkdown(),
-            } satisfies BulkAction] : []),
-            ...(onExportProvJsonLd ? [{
-              id: "export-prov",
-              label: t("bulk.exportProv"),
-              icon: <Download size={12} />,
-              tooltip: t("nav.exportProvTooltip"),
-              busyLabel: exportingProv === "plain" ? t("nav.exportingMarkdown") : undefined,
-              onClick: () => void handleExportProv(false),
-            } satisfies BulkAction, {
-              id: "export-prov-materials",
-              label: t("bulk.exportProvWithMaterials"),
-              icon: <Download size={12} />,
-              tooltip: t("nav.exportProvWithMaterialsTooltip"),
-              busyLabel: exportingProv === "materials" ? t("nav.exportingMarkdown") : undefined,
-              onClick: () => void handleExportProv(true),
+              tooltip: t("nav.exportTooltip"),
+              onClick: () => onExportNotes([...selectedIds]),
             } satisfies BulkAction] : []),
             ...(onArchiveNotes ? [{
               id: "archive",

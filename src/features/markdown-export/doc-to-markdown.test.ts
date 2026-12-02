@@ -19,12 +19,19 @@
 import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
 import { BlockNoteEditor, BlockNoteSchema, defaultBlockSpecs, defaultStyleSpecs } from "@blocknote/core";
 
-// 全ノート一括の入口（exportAllNotesAsMarkdownZip）まで通すため、
-// ダウンロードだけ差し替える。zip の中身は bulk-export.test.ts が見ている。
+// 全ノート一括の入口（export-bundle の exportBundle）まで通すため、
+// ダウンロードと保存済みの索引の読み出しだけ差し替える。zip の中身は export-bundle のテストが見ている。
 vi.mock("../../lib/download-file", () => ({ downloadBlob: vi.fn(async () => {}) }));
+vi.mock("../navigation/index-file", () => ({ readIndexFile: async () => null }));
+vi.mock("../mobile-capture/capture-store", () => ({ readCaptureIndex: async () => null }));
+vi.mock("../asset-browser/media-index", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../asset-browser/media-index")>()),
+  readMediaIndex: async () => null,
+}));
+vi.mock("../identity/store", () => ({ loadAuthorIdentity: () => null }));
 
 import { graphiumDocToMarkdown } from "./doc-to-markdown";
-import { exportAllNotesAsMarkdownZip } from "./bulk-export";
+import { exportBundle } from "../export-bundle/download";
 import { sanitizeBlocksForMarkdown } from "./sanitize-blocks";
 import type { GraphiumDocument } from "../../lib/document-types";
 import type { StorageProvider } from "../../lib/storage/types";
@@ -127,15 +134,16 @@ function installSrcSensor(): { seen: SrcAssignment[]; restore: () => void } {
 /** createElement された要素名を記録する（差し替えが効いていれば img は通らない） */
 function recordCreatedTags(): { created: string[]; restore: () => void } {
   const created: string[] = [];
-  const original = document.createElement;
-  document.createElement = function (this: Document, tagName: string, options?: ElementCreationOptions) {
+  // 変換は画面と切り離した文書でも要素を作る（withDetachedDocument）ので、prototype で見る
+  const original = Document.prototype.createElement;
+  Document.prototype.createElement = function (this: Document, tagName: string, options?: ElementCreationOptions) {
     created.push(tagName.toLowerCase());
     return original.call(this, tagName, options);
-  } as typeof document.createElement;
+  } as typeof Document.prototype.createElement;
   return {
     created,
     restore: () => {
-      document.createElement = original;
+      Document.prototype.createElement = original;
     },
   };
 }
@@ -210,15 +218,37 @@ describe("外部 URL への要求", () => {
     const sensor = installSrcSensor();
     const recorder = recordCreatedTags();
     cleanups.push(sensor.restore, recorder.restore);
-    const result = await exportAllNotesAsMarkdownZip(provider);
+    const result = await exportBundle(provider, "all", { markdown: true, prov: true, materials: true });
     recorder.restore();
     sensor.restore();
 
-    expect(result).toEqual({ exported: 2, failed: 0 });
+    expect(result.notes).toBe(2);
+    expect(result.failed).toBe(0);
     expect(sensor.seen).toEqual([]);
     expect(recorder.created).not.toContain("img");
     expect(recorder.created).not.toContain("video");
     expect(recorder.created).not.toContain("audio");
+  });
+
+  it("HTML を Markdown に読み直すとき、画面の document の要素へ <img> を流し込まない", async () => {
+    // BlockNote の htmlToMarkdown は `createElement("div").innerHTML = html` で読み直す。
+    // 画面の document の要素でそれをすると、ブラウザでは本物の <img> ができて取りに行く
+    // （jsdom は画像を読まないので、要求ではなく「どの文書の要素に流したか」を見る）
+    const descriptor = Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML")!;
+    const onScreen: string[] = [];
+    Object.defineProperty(Element.prototype, "innerHTML", {
+      ...descriptor,
+      set(this: Element, value: string) {
+        if (this.ownerDocument === document && /<(img|video|audio|source|iframe)\b/i.test(String(value))) {
+          onScreen.push(String(value).slice(0, 80));
+        }
+        descriptor.set!.call(this, value);
+      },
+    });
+    cleanups.push(() => Object.defineProperty(Element.prototype, "innerHTML", descriptor));
+    const markdown = await graphiumDocToMarkdown(mediaDoc());
+    expect(onScreen).toEqual([]);
+    expect(markdown).toContain(`![shot.png](${REMOTE_IMAGE})`);
   });
 
   it("2 回目以降（使い回されるヘッドレスエディタ）でも要求が出ない", async () => {

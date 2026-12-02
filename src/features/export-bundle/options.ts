@@ -1,0 +1,31 @@
+// 書き出しの選択（Markdown・来歴・素材）を次回のために覚える。端末ごとの好みなので localStorage に置く。
+
+import type { BundleOptions } from "./download";
+
+const KEY = "graphium-export-bundle-options";
+
+/** 初めては Markdown と来歴。素材は大きくなりうるので既定では入れない */
+export const DEFAULT_EXPORT_OPTIONS: BundleOptions = { markdown: true, prov: true, materials: false };
+
+export function loadExportOptions(): BundleOptions {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return { ...DEFAULT_EXPORT_OPTIONS };
+    const v = JSON.parse(raw) as Partial<BundleOptions>;
+    return {
+      markdown: typeof v.markdown === "boolean" ? v.markdown : DEFAULT_EXPORT_OPTIONS.markdown,
+      prov: typeof v.prov === "boolean" ? v.prov : DEFAULT_EXPORT_OPTIONS.prov,
+      materials: typeof v.materials === "boolean" ? v.materials : DEFAULT_EXPORT_OPTIONS.materials,
+    };
+  } catch {
+    return { ...DEFAULT_EXPORT_OPTIONS };
+  }
+}
+
+export function saveExportOptions(options: BundleOptions): void {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(options));
+  } catch {
+    // 保存できなくても書き出しは続ける
+  }
+}

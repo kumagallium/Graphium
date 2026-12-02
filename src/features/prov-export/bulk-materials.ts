@@ -98,6 +98,7 @@ function materialBase(fileId: string): string {
 export async function collectMaterialFiles(
   usedBy: Map<string, { entry: MediaIndexEntry; noteIds: Set<string> }>,
   reader: MaterialReader,
+  onProgress?: (done: number, total: number) => void,
 ): Promise<MaterialFiles> {
   const rows: MaterialRow[] = [];
   const binaries = new Map<string, Uint8Array>();
@@ -114,7 +115,12 @@ export async function collectMaterialFiles(
     return name;
   };
 
+  const count = usedBy.size;
+  let done = 0;
   for (const { entry, noteIds } of usedBy.values()) {
+    // 1 件ごとに描画へ手番を返し、進み具合を知らせる（大きい素材を読むあいだ画面を固めない）
+    onProgress?.(done++, count);
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
     const row: MaterialRow = { entry, usedBy: [...noteIds] };
     rows.push(row);
     const base = uniqueBase(entry.fileId);
@@ -172,6 +178,7 @@ export async function collectMaterialFiles(
     binaries.set(row.file, bytes);
     total += bytes.length;
   }
+  onProgress?.(count, count);
   return { rows, binaries, texts, skipped };
 }
 

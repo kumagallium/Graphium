@@ -119,3 +119,41 @@ export function inertMediaBlockSpecs<T extends Record<string, unknown>>(specs: T
   }
   return out as T;
 }
+
+// ── 変換のあいだ、要素を画面と切り離した文書で作る ──
+//
+// 上の差し替えは spec の HTML 生成（toExternalHTML / render）にしか効かない。
+// BlockNote の HTML → Markdown（htmlToMarkdown）は、組み上がった HTML の文字列を
+// `document.createElement("div").innerHTML = html` で読み直す。画面の document で
+// innerHTML に `<img src="…">` を流すと、DOM に挿さっていなくても本物の <img> ができて
+// 取りに行く（2026-12-02 に Chromium で確認。jsdom は画像を読まないので、テストでは
+// 見えなかった）。BlockNote 自身も HTML を読むときは createHTMLDocument の文書を使う。
+// 閲覧の文脈を持たない文書の要素は、画像も動画も読みに行かない。
+
+let detachedDoc: Document | null = null;
+
+function detachedDocument(): Document {
+  if (!detachedDoc) detachedDoc = document.implementation.createHTMLDocument("");
+  return detachedDoc;
+}
+
+/**
+ * run の実行中だけ、document.createElement を「画面と切り離した文書」の createElement にする。
+ * Markdown への変換（blocksToMarkdownLossy）は同期で走るので、この窓の中で他のコードが
+ * 要素を作ることはない。run が Promise を返す版の BlockNote では、最初の await より後は
+ * 窓の外になる（そのときは差し替えを見直す）。
+ */
+export function withDetachedDocument<T>(run: () => T): T {
+  const original = document.createElement;
+  const hadOwnProperty = Object.prototype.hasOwnProperty.call(document, "createElement");
+  const doc = detachedDocument();
+  document.createElement = function (tagName: string, options?: ElementCreationOptions) {
+    return doc.createElement(tagName, options);
+  } as typeof document.createElement;
+  try {
+    return run();
+  } finally {
+    if (hadOwnProperty) document.createElement = original;
+    else delete (document as Partial<Document>).createElement;
+  }
+}

@@ -10,6 +10,7 @@
 // そのため全経路がこの関数を通り、カスタムブロックを標準ブロックへ落として
 // から変換する。経路ごとに出力が食い違わないための単一の絞り口。
 
+import { withDetachedDocument } from "./inert-media-elements";
 import { defaultBlockSpecs, defaultStyleSpecs } from "@blocknote/core";
 import type { TableMeta } from "../../lib/document-types";
 import { computeTableDisplayNames } from "../table-meta/auto-name";
@@ -73,5 +74,6 @@ export async function blocksToMarkdown(
     buildTableNames(options?.documentBlocks ?? blocks, options?.tableMeta),
   );
   if (sanitized.length === 0) return "";
-  return await editor.blocksToMarkdownLossy(sanitized);
+  // 変換の中で HTML を読み直すとき、画面の document に <img> を作らせない（inert-media-elements.ts）
+  return await withDetachedDocument(() => editor.blocksToMarkdownLossy(sanitized));
 }

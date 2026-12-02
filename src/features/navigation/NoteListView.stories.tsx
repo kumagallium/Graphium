@@ -163,11 +163,7 @@ export const BulkActionsWithExport: Story = {
     onBack: () => console.log("back"),
     onDeleteNotes: async () => {},
     onArchiveNotes: async () => {},
-    onExportMarkdown: async (ids: string[]) => {
-      await new Promise((r) => setTimeout(r, 800));
-      console.log("export markdown:", ids);
-      return { exported: ids.length - 1, failed: 1 };
-    },
+    onExportNotes: (ids: string[]) => console.log("export:", ids),
   },
 };
 

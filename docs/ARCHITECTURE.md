@@ -1222,24 +1222,33 @@ of its own for these. Use the data:
 
 ##### The bulk export
 
-The note list's selection bar (**Export (PROV-JSON-LD)**) and Settings →
-Storage (**Export all notes (PROV-JSON-LD)**) export many notes at once
-(`features/prov-export/bulk-export.ts` builds the files,
-`bulk-download.ts` reads the saved data and downloads them). It composes the
-existing builders and adds no new PROV mapping:
+The note list's selection bar (**More** → **Export…**) and Settings →
+Storage (**Export all notes…**) open one export window
+(`features/export-bundle/ExportDialog.tsx`) where the user ticks Markdown,
+provenance (PROV-JSON-LD) and material files; the choice is remembered per
+device. `features/prov-export/bulk-export.ts` builds the files without
+touching storage; `features/export-bundle/download.ts` reads the saved data,
+zips and downloads (one note with one kind of file downloads as that file).
+It composes the existing builders and adds no new PROV mapping:
 
 | ZIP entry | Built by |
 |---|---|
+| `notes/<title>.md` | `graphiumDocToMarkdown` + `buildMarkdownFileContent`. When material files are in the ZIP, their URLs (`media-server://` / `file-media://` / `local-media://`) are rewritten to relative links (`../materials/<file>`, URL-encoded) |
 | `notes/<title>.jsonld` | `buildNoteProvJsonLdText` — the saved-document form of the per-note export (also used by MCP `export_prov` and the shared folder's readable copies). AI chats are off and no Wiki entities are passed |
 | `plans/<title>.plan.jsonld` | `buildPlanProvJsonLd`, for every exported note that is a plan note (index `kind`, falling back to the document) |
 | `index.jsonld` | An index of the export, below |
 
+A note's `.md`, `.jsonld` and `.plan.jsonld` share one base name. With
+provenance unticked, there is no `.jsonld` or `.plan.jsonld` and the index
+entries have no `graphium:file`.
+
 `index.jsonld` uses the same `@context` as the note files. Its `@graph`
 starts with a `prov:Collection` for the export (`graphium:export/<time>`,
-`prov:hadMember` every exported note, and `graphium:failed` for notes or
-plans that could not be built). Then one `Entity` per exported note, with
-the same `@id` as in its own file (`graphium:note/<id>`), its title,
-`graphium:file` (and `graphium:planFile`), `graphium:noteKind`,
+`prov:hadMember` every exported note, and `graphium:failed` for notes, their
+Markdown or plans that could not be built). Then one `Entity` per exported
+note, with the same `@id` as in its own file (`graphium:note/<id>`), its
+title, `graphium:file` (the `.jsonld`), `graphium:markdownFile`,
+`graphium:planFile`, `graphium:noteKind`,
 `dcterms:created` / `dcterms:modified`, `graphium:archivedAt` /
 `graphium:trashedAt` from the index, and the lines to other notes, read the
 same way as the workspace graph (`buildNoteGraph`):
@@ -1252,20 +1261,30 @@ same way as the workspace graph (`buildNoteGraph`):
 
 A `noteLinks` line to a note derived from this one is left out: the child
 carries it as `prov:wasDerivedFrom`. A target outside the export is still
-written; it has no `graphium:file`. The same lines are present inside each
+written; it has no `graphium:file`. An id that cannot become an IRI (a lone
+UTF-16 surrogate, which `encodeURIComponent` rejects) is left out of the
+lines and the material rows, so one such note cannot stop the whole export.
+The same lines are present inside each
 note's file (`prov:wasDerivedFrom`, `dcterms:references`, and the
 `graphium:note/<id>/output/<id>` stubs that steps use), so the index is a
 per-note summary, not a second source of truth.
 
 The bulk export reads saved documents and the saved index, captures and
-media index, like the Markdown bulk export, so an unsaved edit in an open
-note is not included. The full export covers `provider.listFiles()`, which
-includes archived and trashed notes. A note that fails to load or build is
-counted and the rest continue; the loop yields to the UI every ten notes.
+media index, so an unsaved edit in an open note is not included. The full
+export covers `provider.listFiles()`, which includes archived and trashed
+notes. A note that fails to load or build is counted and the rest continue;
+the loop yields to the UI every ten notes and before each material, and
+reports progress to the window.
 
-**With materials.** **Export with materials (PROV-JSON-LD)** and **Export
-all notes with materials (PROV-JSON-LD)** also put the materials the
-exported notes use into the ZIP (`features/prov-export/bulk-materials.ts`).
+Markdown conversion builds HTML and BlockNote reads it back through
+`innerHTML`. Neither step fetches: spec renders create media elements outside
+the HTML namespace, and the whole conversion creates its elements in a
+detached document (`withDetachedDocument` in
+`markdown-export/inert-media-elements.ts`), so an image URL written in a note
+is never requested by an export, a copy or an AI quote.
+
+**With materials.** With material files ticked, the export also puts the
+materials the exported notes use into the ZIP (`features/prov-export/bulk-materials.ts`).
 The materials of a note are `collectNoteProvExtras(...).assets` — the same
 set the note's own file draws its material entities from. A note file only
 declares the materials its graph reaches, so a material used without a
@@ -6487,7 +6506,7 @@ people most often need to find.
 | Slash-template commands (Plan / Run) | `src/features/template/` |
 | Skill (prompt template) documents | `src/features/skill/` |
 | Reference table (related notes) | `src/features/index-table/` |
-| Export (PROV-JSON-LD, PDF, Word, DOCX import) | `src/features/prov-export/`, `src/features/pdf-export/`, `src/features/docx-export/`, `src/features/docx-import/` |
+| Export (PROV-JSON-LD, bulk export, PDF, Word, DOCX import) | `src/features/prov-export/`, `src/features/export-bundle/`, `src/features/pdf-export/`, `src/features/docx-export/`, `src/features/docx-import/` |
 | PROV-JSON-LD of a note / a plan / the facts they need / block plain text / the memo list | `src/features/prov-export/{note-export,plan-export,note-extras}.ts`, `src/features/prov-generator/plain-text.ts`, `src/mcp/captures.ts` (§3.2) |
 | Onboarding flow | `src/features/onboarding/` |
 | URL-to-PROV / PDF-to-PROV ingestion | `src/features/url-to-prov/`, `src/server/services/prov-ingester.ts` |
