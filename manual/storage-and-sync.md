@@ -416,7 +416,7 @@ To take out only some notes, open **All Notes**, tick the ones you want, and ope
 
 Like the bulk export, this reads the notes as they are saved; an edit made a moment ago in an open note is included once it has been saved.
 
-### Provenance for many notes at once {#bulk-prov-export}
+### Provenance for many notes at once <Badge type="tip" text="Added in v0.180.0 (2026-12-02)" /> {#bulk-prov-export}
 
 To hand a set of notes to another tool (an AI your organization runs, a provenance viewer, a script), you can export their provenance together instead of one note at a time:
 
