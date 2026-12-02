@@ -4,6 +4,7 @@ import {
   clipToRange,
   decimateSeriesPoints,
   needsDecimation,
+  errorBarsOmitted,
   decimateEvenPoints,
   decimateLinePoints,
 } from "./decimate";
@@ -123,5 +124,56 @@ describe("needsDecimation", () => {
     expect(needsDecimation(ok([wave(100_000)]), "line", [{ range: { min: 10, max: 500 } }])).toBe(false);
     expect(needsDecimation(ok([wave(100_000)]), "histogram")).toBe(false);
     expect(needsDecimation(ok([wave(100_000)], "category"), "bar")).toBe(false);
+  });
+});
+
+describe("行の順につなぐ線の間引き（byRowOrder）", () => {
+  // X が増えて戻る往復の線。区間の端の X（最小・最大）が山と谷と別の位置にある
+  const loopPts = (n: number): Point[] =>
+    Array.from({ length: n }, (_, i) => {
+      const t = (i / n) * Math.PI * 2 * 3;
+      return [Math.cos(t) * 100, Math.sin(t * 0.37) * 10] as Point;
+    });
+
+  it("各区間の X の最小・最大も残る（Y だけだと落ちる）", () => {
+    const pts = loopPts(CHART_MAX_DRAWN_POINTS * 5);
+    const without = decimateSeriesPoints(pts, "line", null);
+    const withX = decimateSeriesPoints(pts, "line", null, CHART_MAX_DRAWN_POINTS, true);
+    expect(withX.length).toBeLessThanOrEqual(CHART_MAX_DRAWN_POINTS);
+    const xs = (list: Point[]) => [Math.min(...list.map((p) => p[0])), Math.max(...list.map((p) => p[0]))];
+    expect(xs(withX)).toEqual(xs(pts));
+    expect(xs(without)[0]).toBeGreaterThanOrEqual(xs(pts)[0]);
+  });
+
+  it("行の順は保たれる", () => {
+    const pts = loopPts(CHART_MAX_DRAWN_POINTS * 5);
+    const out = decimateSeriesPoints(pts, "line", null, CHART_MAX_DRAWN_POINTS, true);
+    const index = new Map(pts.map((p, i) => [p, i]));
+    const order = out.map((p) => index.get(p)!);
+    for (let i = 1; i < order.length; i++) expect(order[i]).toBeGreaterThan(order[i - 1]);
+  });
+
+  it("「間引いた」知らせの判定は X の範囲で絞らない", () => {
+    const pts = loopPts(CHART_MAX_DRAWN_POINTS * 2);
+    const result = { kind: "ok", xAxis: "value", categories: [], series: [{ points: pts }] } as ChartDataResult & { kind: "ok" };
+    // 昇順の線として X の範囲で絞ると上限以下になるが、行の順の線は絞らないので間引く
+    expect(needsDecimation(result, "line", [{ range: { min: 500, max: 600 } }])).toBe(false);
+    expect(needsDecimation(result, "line", [{ range: null }])).toBe(true);
+  });
+});
+
+describe("errorBarsOmitted", () => {
+  const cat = (n: number, errors: boolean) =>
+    ({
+      kind: "ok",
+      xAxis: "category",
+      categories: [],
+      series: [{ points: new Array(n).fill(1), ...(errors ? { errors: new Array(n).fill(0.1) } : {}) }],
+    }) as ChartDataResult & { kind: "ok" };
+  it("間引かないカテゴリ軸で、点が上限を超える誤差つきの系列があるときだけ真", () => {
+    expect(errorBarsOmitted(cat(CHART_MAX_DRAWN_POINTS + 1, true), "bar")).toBe(true);
+    expect(errorBarsOmitted(cat(CHART_MAX_DRAWN_POINTS, true), "bar")).toBe(false);
+    expect(errorBarsOmitted(cat(CHART_MAX_DRAWN_POINTS + 1, false), "bar")).toBe(false);
+    expect(errorBarsOmitted(cat(CHART_MAX_DRAWN_POINTS + 1, true), "histogram")).toBe(false);
   });
 });

@@ -58,6 +58,7 @@ import {
   type PanelsConfig,
   type LegendPosition,
   type SeriesBarWidth,
+  type SeriesConnect,
   type SeriesLineType,
   type SeriesLineWidth,
   type SeriesSymbolShape,
@@ -667,6 +668,25 @@ function SeriesStyleEditor({
                   checked={style.showSymbol}
                   onChange={(v) => onChange({ showSymbol: v })}
                 />
+              </div>
+              <div style={detailStyles.row}>
+                <span style={detailStyles.label}>{t("chart.connect")}</span>
+                <select
+                  value={series.connect ?? "x"}
+                  onChange={(e) => onChange({ connect: e.target.value as SeriesConnect })}
+                  style={styleStyles.select}
+                >
+                  <option value="x">{t("chart.connectX")}</option>
+                  <option value="data">{t("chart.connectData")}</option>
+                </select>
+              </div>
+              <div style={detailStyles.row}>
+                <span style={detailStyles.label}>{t("chart.step")}</span>
+                <Toggle checked={series.step === true} onChange={(v) => onChange({ step: v })} />
+              </div>
+              <div style={detailStyles.row}>
+                <span style={detailStyles.label}>{t("chart.area")}</span>
+                <Toggle checked={series.area === true} onChange={(v) => onChange({ area: v })} />
               </div>
             </>
           )}
@@ -1843,6 +1863,30 @@ export function ChartSettingsPanel({
                         </select>
                       </label>
 
+                      {/* 誤差の列（± の対称）。X・Y に使っていない数値の列から選ぶ */}
+                      {!isHistogram && (
+                        <label style={styles.fieldRow}>
+                          <span style={styles.fieldLabel}>{t("chart.errorColumn")}</span>
+                          <select
+                            value={series.errorColumn ?? ""}
+                            onChange={(e) => updateSeries(i, { errorColumn: e.target.value || undefined })}
+                            style={{ ...styles.select, flex: 1 }}
+                          >
+                            <option value="">{t("chart.errorColumnNone")}</option>
+                            {[
+                              ...new Set([
+                                ...numericHeaders.filter((h) => h !== series.xColumn && h !== series.yColumn),
+                                ...(series.errorColumn ? [series.errorColumn] : []),
+                              ]),
+                            ].map((h) => (
+                              <option key={h} value={h}>
+                                {h}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+
                       {!isHistogram && (
                         <label style={styles.fieldRow}>
                           <span style={styles.fieldLabel}>{t("chart.seriesType")}</span>
@@ -2235,6 +2279,15 @@ export function ChartSettingsPanel({
                   {yRightNameRange}
                   {yRightDetail}
                 </>
+              )}
+              {!isHistogram && (
+                <div style={styles.fieldRow} data-tooltip={t("chart.equalAspectHint")}>
+                  <span style={{ ...styles.fieldLabel, width: "auto", flex: 1 }}>{t("chart.equalAspect")}</span>
+                  <Toggle
+                    checked={config.equalAspect === true}
+                    onChange={(v) => onChange({ equalAspect: v })}
+                  />
+                </div>
               )}
             </div>
         );

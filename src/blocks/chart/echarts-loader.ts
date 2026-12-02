@@ -23,6 +23,8 @@ export function loadECharts(): Promise<typeof import("echarts/core")> {
         charts.LineChart,
         charts.BarChart,
         charts.ScatterChart,
+        // 誤差棒のひげ（renderItem で描く custom series）。登録が無いと黙って描かれない
+        charts.CustomChart,
         components.GridComponent,
         components.TooltipComponent,
         components.LegendComponent,

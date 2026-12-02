@@ -39,12 +39,15 @@ import {
 import {
   CHART_MAX_DRAWN_POINTS,
   decimateSeriesPoints,
+  decimateSeriesPointsWithIndex,
+  errorBarsOmitted,
   needsDecimation,
   type SeriesDecimateSpec,
 } from "./decimate";
 import { loadECharts } from "./echarts-loader";
 import {
   CHART_ASPECT_RATIOS,
+  CHART_AREA_OPACITY,
   CHART_AXIS_LINE_WIDTH,
   CHART_BAR_WIDTHS,
   CHART_FONT_SIZE,
@@ -124,7 +127,14 @@ import {
 } from "./callbacks";
 import { ChartSettingsPanel } from "./chart-settings";
 import { timeAxisLabelFormatter } from "./time-axis-format";
-import { crossPanelTooltipFormatter, stackTooltipFormatter, timeTooltipFormatter } from "./tooltip-formatters";
+import {
+  crossPanelTooltipFormatter,
+  errorTooltipFormatter,
+  stackTooltipFormatter,
+  timeTooltipFormatter,
+} from "./tooltip-formatters";
+import { buildErrorBarData, ERROR_SERIES_ID_PREFIX, errorBarSeries } from "./error-bars";
+import { equalAspectRanges } from "./equal-aspect";
 // 記録テーブルの名前（キャプション）を参照表示に使う。Provider が無い場所でも
 // 動くよう optional 版で読む
 import { useTableMetaStoreOptional } from "../../features/table-meta/store";
@@ -258,7 +268,13 @@ function useAssetTables(sources: ChartAssetSource[]) {
   return { resolve, statusOf, prime, version };
 }
 
-type ChartSpec = { table: TableData | null; xColumn: string; yColumn: string };
+type ChartSpec = {
+  table: TableData | null;
+  xColumn: string;
+  yColumn: string;
+  errorColumn?: string;
+  connect?: "data";
+};
 
 // 数値化（buildChartData）の入力が前回と同じか。表は行の配列の同一性で比べる
 // （素材の表は読み込み後に同じ配列が共有されるので、本文を編集しても変わらない）
@@ -273,6 +289,7 @@ function sameChartInputs(
   return specs.every((sp, i) => {
     const p = prev.specs[i];
     if (p.xColumn !== sp.xColumn || p.yColumn !== sp.yColumn) return false;
+    if (p.errorColumn !== sp.errorColumn || p.connect !== sp.connect) return false;
     if (p.table === sp.table) return true;
     return !!p.table && !!sp.table && p.table.headers === sp.table.headers && p.table.rows === sp.table.rows;
   });
@@ -291,7 +308,7 @@ function sameChartInputs(
 function useChartData(
   config: ChartBlockConfig,
   resolveTable: (key: string) => TableData | null
-): { specs: ChartSpec[]; result: ChartDataResult; decimated: boolean } {
+): { specs: ChartSpec[]; result: ChartDataResult; decimated: boolean; errorBarsOmitted: boolean } {
   const baseRef = useRef<{
     chartType: string;
     xAxisKind: string;
@@ -300,10 +317,15 @@ function useChartData(
   } | null>(null);
   const decimatedRef = useRef<{ base: ChartDataResult; sig: string; value: boolean } | null>(null);
 
-  const specs = config.series.map((s) => ({
+  const specs: ChartSpec[] = config.series.map((s) => ({
     table: resolveTable(s.sourceBlockId),
     xColumn: s.xColumn,
     yColumn: s.yColumn,
+    // 誤差の列・行の順につなぐ指定。ヒストグラムには効かない。つなぎ方は折れ線の系列だけ
+    ...(s.errorColumn && config.chartType !== "histogram" ? { errorColumn: s.errorColumn } : {}),
+    ...(s.connect === "data" && (s.type ?? config.chartType) === "line" && config.chartType !== "histogram"
+      ? { connect: "data" as const }
+      : {}),
   }));
   let base = baseRef.current;
   if (!base || !sameChartInputs(base, config.chartType, config.xAxisKind, specs)) {
@@ -327,8 +349,10 @@ function useChartData(
   if (base.result.kind === "ok" && base.result.xAxis !== "category") {
     const parseX = base.result.xAxis === "time" ? parseDateTime : parseNumeric;
     const count = panelCount(config);
-    perSeries = config.series.map((s) => {
+    perSeries = config.series.map((s, idx) => {
       const x = panelAxis(config, axisOwnerPanel(config.panels, seriesPanelIndex(s, count), "x"));
+      // 行の順につなぐ線は X の昇順ではないので、X の範囲では絞らない（buildChart と同じ判定）
+      if (specs[idx]?.connect === "data") return { range: null };
       return { range: { min: parseX(x.xMin), max: parseX(x.xMax) } };
     });
     sig = config.chartType + JSON.stringify(perSeries);
@@ -342,7 +366,8 @@ function useChartData(
     };
     decimatedRef.current = dec;
   }
-  return { specs, result: base.result, decimated: dec.value };
+  const omitted = base.result.kind === "ok" && errorBarsOmitted(base.result, config.chartType);
+  return { specs, result: base.result, decimated: dec.value, errorBarsOmitted: omitted };
 }
 
 export const ChartBlock = createReactBlockSpec(
@@ -650,7 +675,7 @@ function ChartBlockView({ block, editor }: { block: any; editor: any }) {
     );
   }
 
-  const { specs, result, decimated } = chartData;
+  const { specs, result, decimated, errorBarsOmitted: barsOmitted } = chartData;
 
   // 素材を読んでいる最中は「参照切れ」と区別する（読めるまでは何も描けないだけ）
   // 取り込みダイアログの確定を反映待ち（表の変換中）のときも読み込み中として扱う
@@ -755,9 +780,12 @@ function ChartBlockView({ block, editor }: { block: any; editor: any }) {
           />
         </ChartResizeFrame>
         {/* 点が多い系列は描画用に間引く。元のデータは変わらないので、そのことだけ控えめに知らせる */}
-        {decimated && (
+        {(decimated || barsOmitted) && (
           <div data-test="chart-decimated-notice" style={styles.note}>
-            {t("chart.decimatedNotice", { max: CHART_MAX_DRAWN_POINTS.toLocaleString() })}
+            {decimated &&
+              t("chart.decimatedNotice", { max: CHART_MAX_DRAWN_POINTS.toLocaleString() })}
+            {decimated && barsOmitted && " "}
+            {barsOmitted && t("chart.errorBarsOmittedNotice")}
           </div>
         )}
         {picking > 0 && <div style={styles.note}>{t("chart.loading")}</div>}
@@ -1466,6 +1494,24 @@ export function buildChart(
     };
   };
 
+  // 枠 p のプロット領域の実寸(px)。縦横の目盛りを揃えるのに使う
+  const plotAreaOf = (p: number): { width: number; height: number } =>
+    layout?.grids[p] ?? {
+      width: layoutWidth - gridLeft - gridRight,
+      height: layoutHeight - gridTop - gridBottom,
+    };
+  // 枠 p で縦横の目盛りを等しくするか。X・Y とも数値の軸（対数・時間・カテゴリでない）で、
+  // オフセット表示でないときだけ。つないだ枠は軸を共有するので、片方だけ広げると
+  // 共有の前提が崩れるため対象外。種類は軸が長さを表す折れ線・散布図だけ（棒は 0 基準）
+  const equalAspectActive = (p: number): boolean =>
+    config.equalAspect === true &&
+    fitAxis &&
+    result.xAxis === "value" &&
+    !panels[p].stackActive &&
+    !xLogActive(p) &&
+    !yLogActive("left", p) &&
+    !(split && (config.panels.joinVertical || config.panels.joinHorizontal));
+
   // つなげた向きは軸を共有する = 範囲も実際に揃える。揃えないと目盛りだけ
   // 最下段（左端）に出るのに枠ごとの縮尺が違う、という嘘の図になる
   const sharedXExtent = (col: number) => {
@@ -1679,7 +1725,39 @@ export function buildChart(
     const showX = layout ? layout.showXAxis[p] : true;
     const showY = layout ? layout.showYAxis[p] : true;
     const shared = sharedXExtent(col);
-    const { xMin, xMax, yMin, yMax, yRightMin, yRightMax } = panel.axis;
+    const { yRightMin, yRightMax } = panel.axis;
+    let { xMin, xMax, yMin, yMax } = panel.axis;
+    // 縦横を揃えるために範囲を決めた軸。端が丸めた値にならないので、端の目盛りラベルは出さない
+    let equalX = false;
+    let equalY = false;
+    // 縦横の目盛りを等しく: 範囲の狭い方の軸を広げる（効く条件は equalAspectActive）
+    if (equalAspectActive(p)) {
+      const g = plotAreaOf(p);
+      let yLo = Infinity;
+      let yHi = -Infinity;
+      panel.view.series.forEach((vs, k) => {
+        if (config.series[panel.indices[k]]?.axis === "right" && panel.useRight) return;
+        const errs = vs.errors;
+        (vs.points as Array<[number, number]>).forEach(([, y], j) => {
+          const e = errs?.[j] ?? 0;
+          if (y - e < yLo) yLo = y - e;
+          if (y + e > yHi) yHi = y + e;
+        });
+      });
+      const eq = equalAspectRanges({
+        plot: g,
+        x: { min: xMin, max: xMax, data: panel.xExtent },
+        y: {
+          min: yMin,
+          max: yMax,
+          data: Number.isFinite(yLo) && Number.isFinite(yHi) ? { min: yLo, max: yHi } : null,
+        },
+      });
+      if (eq?.x) ({ min: xMin, max: xMax } = eq.x);
+      if (eq?.y) ({ min: yMin, max: yMax } = eq.y);
+      equalX = !!eq?.x;
+      equalY = !!eq?.y;
+    }
     // 枠の Y 軸は yAxes の何番目か（第 2 軸を持つ枠があるので枠番号とは一致しない）
     const yAxisBase = yAxes.length;
 
@@ -1756,7 +1834,10 @@ export function buildChart(
       split && config.panels.joinVertical && row > 0
         ? trimEdgeLabel(leftAxis, "showMaxLabel")
         : leftAxis;
-    yAxes.push(showY ? trimmedLeftAxis : hideAxisText(trimmedLeftAxis));
+    const equalLeftAxis = equalY
+      ? trimEdgeLabel(trimEdgeLabel(trimmedLeftAxis, "showMinLabel"), "showMaxLabel")
+      : trimmedLeftAxis;
+    yAxes.push(showY ? equalLeftAxis : hideAxisText(equalLeftAxis));
     if (panel.useRight) yAxes.push(rightAxis);
 
     const xAxis =
@@ -1801,10 +1882,13 @@ export function buildChart(
                 }
               : {}),
           }, xLog ? undefined : xSplit);
-    const trimmedXAxis =
+    const joinedXAxis =
       split && config.panels.joinHorizontal && col > 0
         ? trimEdgeLabel(xAxis, "showMinLabel")
         : xAxis;
+    const trimmedXAxis = equalX
+      ? trimEdgeLabel(trimEdgeLabel(joinedXAxis, "showMinLabel"), "showMaxLabel")
+      : joinedXAxis;
     xAxes.push(
       showX
         ? { ...trimmedXAxis, ...(split ? { gridIndex: p } : {}) }
@@ -1862,9 +1946,35 @@ export function buildChart(
         isHistogram ||
         result.xAxis === "category" ||
         (seriesType === "bar" && style.stacked && stackedBarLengths.size > 1);
+      // 行の順につなぐ線は X の昇順ではないので、X の範囲では切らない（行の順のまま間引く）
+      const connectData = seriesType === "line" && sc?.connect === "data" && result.xAxis !== "category";
+      const decimateRange = connectData ? null : { min: xMin, max: xMax };
+      // 誤差は点と同じ行のものを使うので、間引くときは残った点の添字も受け取る
+      let drawnIndices: number[] | null = null;
       const drawnPoints = skipDecimate
         ? points
-        : decimateSeriesPoints(points, seriesType, { min: xMin, max: xMax });
+        : s.errors
+          ? (() => {
+              const r = decimateSeriesPointsWithIndex(
+                points,
+                seriesType,
+                decimateRange,
+                CHART_MAX_DRAWN_POINTS,
+                connectData
+              );
+              drawnIndices = r.indices;
+              return r.points;
+            })()
+          : decimateSeriesPoints(points, seriesType, decimateRange, CHART_MAX_DRAWN_POINTS, connectData);
+      const drawnErrors = s.errors ? (drawnIndices ? (drawnIndices as number[]).map((j) => s.errors![j] ?? null) : s.errors) : null;
+      // 誤差棒を描く系列か。積み上げた棒・分布は描かない。間引けない系列（カテゴリ軸など）は
+      // 点が上限を超えると描かない（全点にひげを描くと固まるため）。ツールチップの誤差も同じ条件
+      const errorBars =
+        !!drawnErrors &&
+        !isHistogram &&
+        !(seriesType === "bar" && style.stacked) &&
+        !(skipDecimate && points.length > CHART_MAX_DRAWN_POINTS);
+      const { errors: _rawErrors, ...sWithoutErrors } = s;
       const stackedData =
         stackBase !== 0
           ? drawnPoints.map(([x, y]) => [x, y - stackBase] as [number, number])
@@ -1902,6 +2012,9 @@ export function buildChart(
               symbol: style.symbol,
               symbolSize: CHART_SYMBOL_SIZES.line[style.symbolSize],
               lineStyle: { width: CHART_LINE_WIDTHS[style.lineWidth], type: style.lineType },
+              // 階段状・線の下の塗り（塗りはオフセット表示中は無視）
+              ...(sc?.step ? { step: "end" as const } : {}),
+              ...(sc?.area && !panel.stackActive ? { areaStyle: { opacity: CHART_AREA_OPACITY } } : {}),
             }
           : {}),
         ...(seriesType === "scatter"
@@ -1954,9 +2067,33 @@ export function buildChart(
       // 土台を敷いた系列は描画値から段オフセットを抜いてあるので、戻す量も 0
       if (crossPanelTooltip) {
         if (row === 0) reporterColumnOf.set(optionSeries.length - 1, col);
-        crossPanelRows.push({ column: col, name, color, points, source: s });
+        crossPanelRows.push({ column: col, name, color, points, source: errorBars ? s : sWithoutErrors });
       }
-      tooltipSeries.push(stackBase !== 0 ? { ...s, offset: 0 } : s);
+      // ツールチップが誤差を引けるよう、描いた点と同じ並びの誤差を持たせる
+      // （ひげを描かない系列には誤差を添えない）
+      const tipSource = errorBars ? { ...s, errors: drawnErrors! } : sWithoutErrors;
+      tooltipSeries.push(stackBase !== 0 ? { ...tipSource, offset: 0 } : tipSource);
+
+      // 誤差棒: 折れ線・散布図・積み上げでない棒に、縦のひげを重ねる。
+      // オフセット表示中は、系列を規格化した倍率と同じ倍率で誤差も縮める
+      if (errorBars) {
+        const pairs: Array<[number, number] | null> =
+          result.xAxis === "category"
+            ? (points as unknown as Array<number | null>).map((y, j) => (y === null ? null : ([j, y] as [number, number])))
+            : drawnPoints;
+        const onRight = panel.useRight && sc?.axis === "right";
+        const barData = buildErrorBarData(pairs, drawnErrors!, {
+          scale: s.scale,
+          log: onRight ? yRightLog : yLog,
+        });
+        if (barData.length > 0) {
+          optionSeries.push({
+            ...errorBarSeries({ id: `${ERROR_SERIES_ID_PREFIX}${i}`, color, data: barData }),
+            ...axisIndex,
+          });
+          tooltipSeries.push(null);
+        }
+      }
     });
   });
 
@@ -2073,8 +2210,10 @@ export function buildChart(
         : anyStackActive
           ? { formatter: stackTooltipFormatter(locale, result.xAxis, tooltipSeries) }
           : result.xAxis === "time"
-            ? { formatter: timeTooltipFormatter(locale) }
-            : {}),
+            ? { formatter: timeTooltipFormatter(locale, tooltipSeries) }
+            : tooltipSeries.some((ts) => ts?.errors)
+              ? { formatter: errorTooltipFormatter(tooltipSeries) }
+              : {}),
     },
     // panel スコープでは凡例は枠ごとの配列（showLegend が false なら単一の非表示に戻す）
     legend: legendScopePanel

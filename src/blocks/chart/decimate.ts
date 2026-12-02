@@ -17,12 +17,19 @@ export const CHART_MAX_DRAWN_POINTS = 4000;
 
 type Point = [number, number];
 
-/** 折れ線用: 区間ごとに「最初・最小・最大・最後」を元の順で残す。上限以下なら同じ配列 */
-export function decimateLinePoints(points: Point[], max: number = CHART_MAX_DRAWN_POINTS): Point[] {
+/**
+ * 折れ線用: 区間ごとに「最初・最小・最大・最後」を元の順で残す。上限以下なら同じ配列。
+ * keepX は行の順につなぐ線用（X が昇順でないので、X の最小・最大も残す。往復する線の端が落ちない）
+ */
+export function decimateLinePoints(
+  points: Point[],
+  max: number = CHART_MAX_DRAWN_POINTS,
+  keepX = false
+): Point[] {
   const n = points.length;
   if (n <= max) return points;
-  // 1 区間から最大 4 点残るので、区間数は max / 4
-  const buckets = Math.max(1, Math.floor(max / 4));
+  // 1 区間から最大 4 点（keepX は 6 点）残るので、区間数はその分で割る
+  const buckets = Math.max(1, Math.floor(max / (keepX ? 6 : 4)));
   const out: Point[] = [];
   for (let b = 0; b < buckets; b++) {
     const from = Math.floor((b * n) / buckets);
@@ -30,12 +37,18 @@ export function decimateLinePoints(points: Point[], max: number = CHART_MAX_DRAW
     if (to < from) continue;
     let minI = from;
     let maxI = from;
+    let minXI = from;
+    let maxXI = from;
     for (let i = from + 1; i <= to; i++) {
       if (points[i][1] < points[minI][1]) minI = i;
       if (points[i][1] > points[maxI][1]) maxI = i;
+      if (points[i][0] < points[minXI][0]) minXI = i;
+      if (points[i][0] > points[maxXI][0]) maxXI = i;
     }
-    // 元の順に並べて重複を除く（最初・最小・最大・最後）
-    const picks = [from, minI, maxI, to].sort((a, c) => a - c);
+    // 元の順に並べて重複を除く（最初・最小・最大・最後。keepX は X の最小・最大も）
+    const picks = (keepX ? [from, minI, maxI, minXI, maxXI, to] : [from, minI, maxI, to]).sort(
+      (a, c) => a - c
+    );
     let last = -1;
     for (const i of picks) {
       if (i === last) continue;
@@ -96,16 +109,31 @@ export function decimateSeriesPoints(
   points: Point[],
   type: "line" | "bar" | "scatter",
   range?: VisibleRange | null,
-  max: number = CHART_MAX_DRAWN_POINTS
+  max: number = CHART_MAX_DRAWN_POINTS,
+  /** 行の順につなぐ折れ線（X が昇順でない）。X の最小・最大も残す */
+  byRowOrder = false
 ): Point[] {
   if (points.length <= max) return points;
   const clipped = clipToRange(points, range);
   if (clipped.length <= max) return clipped;
-  return type === "line" ? decimateLinePoints(clipped, max) : decimateEvenPoints(clipped, max);
+  return type === "line" ? decimateLinePoints(clipped, max, byRowOrder) : decimateEvenPoints(clipped, max);
 }
 
 /** 系列ごとの指定（系列と同順）。type は系列が持つ描き方（無ければチャートの種類に従う） */
 export type SeriesDecimateSpec = { range?: VisibleRange | null; type?: "line" | "bar" | "scatter" };
+
+/**
+ * 点が多すぎて誤差棒を描かない系列があるか。間引かない系列（カテゴリ軸）は点と誤差が
+ * ラベルと整列していて間引けないため、上限を超えたら誤差棒を描かない
+ */
+export function errorBarsOmitted(
+  result: Extract<ChartDataResult, { kind: "ok" }>,
+  chartType: ChartType,
+  max: number = CHART_MAX_DRAWN_POINTS
+): boolean {
+  if (chartType === "histogram" || result.xAxis !== "category") return false;
+  return result.series.some((s) => s.errors && s.points.length > max);
+}
 
 /**
  * 間引きが起きる系列があるか（図の下の知らせを出すかどうか）。
@@ -123,4 +151,28 @@ export function needsDecimation(
     const points = s.points as Point[];
     return points.length > max && clipToRange(points, perSeries?.[i]?.range).length > max;
   });
+}
+
+/**
+ * 間引き（decimateSeriesPoints）と同じ規則で、残った点の元の添字も返す。
+ * 誤差のように点と同じ行を持ち回る値を、間引いたあとも対応させるために使う。
+ * 上限以下なら間引かず、添字は 0..n-1。
+ * 折れ線を行の順につなぐ系列は X の昇順ではないので、range に null を渡す
+ *（X の範囲で切らず、行の順のまま各区間の最初・最小・最大・最後を残す）
+ */
+export function decimateSeriesPointsWithIndex(
+  points: Point[],
+  type: "line" | "bar" | "scatter",
+  range?: VisibleRange | null,
+  max: number = CHART_MAX_DRAWN_POINTS,
+  byRowOrder = false
+): { points: Point[]; indices: number[] } {
+  if (points.length <= max) return { points, indices: points.map((_, i) => i) };
+  // 添字を 3 つ目の要素に載せて間引く（間引きは点の中身を読み換えず、元の配列の要素を返す）
+  const tagged = points.map(([x, y], i) => [x, y, i] as unknown as Point);
+  const kept = decimateSeriesPoints(tagged, type, range, max, byRowOrder);
+  return {
+    points: kept.map(([x, y]) => [x, y] as Point),
+    indices: kept.map((p) => (p as unknown as number[])[2]),
+  };
 }

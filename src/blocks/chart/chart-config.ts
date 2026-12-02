@@ -90,6 +90,12 @@ export type SeriesSymbolShape =
   | "diamond"
   | "emptyDiamond";
 
+/**
+ * 折れ線のつなぎ方。x = X の昇順に並べてつなぐ（既定）、data = 表の行の順につなぐ
+ *（往復やループの線。並べ替えると形が壊れる）
+ */
+export type SeriesConnect = "x" | "data";
+
 /** マーカーの大きさ（実寸は chart-theme.ts の CHART_SYMBOL_SIZES） */
 export type SeriesSymbolSize = "small" | "medium" | "large";
 
@@ -228,6 +234,17 @@ export type ChartSeriesConfig = {
   symbolSize?: SeriesSymbolSize;
   /** 棒の幅（棒）。未指定は自動 */
   barWidth?: SeriesBarWidth;
+  /** つなぎ方（折れ線）。未指定は "x"（X の昇順に並べ替える = 従来の描画） */
+  connect?: SeriesConnect;
+  /** 階段状に描く（折れ線）。未指定は描かない */
+  step?: boolean;
+  /** 線の下を薄く塗る（折れ線。オフセット表示中は無視）。未指定は塗らない */
+  area?: boolean;
+  /**
+   * 誤差の列（同じ参照先の列名）。値は ± の対称。折れ線・散布図・積み上げでない棒に
+   * 縦のひげで描く。未指定はひげなし
+   */
+  errorColumn?: string;
   /**
    * 積み上げ（棒）。同じ Y 軸に割り当てた積み上げ系列同士が積み上がる。
    * スペクトル比較の StackConfig とは別物（あちらは折れ線を縦にずらす）
@@ -439,6 +456,11 @@ export type ChartBlockConfig = {
   panelLegendPositions: Array<LegendPosition | null>;
   /** プロット領域の全周枠（黒 box） */
   showFrame: boolean;
+  /**
+   * 縦横の目盛りを等しくする（1 単位あたりの長さを X・Y で揃える）。X・Y とも数値の軸で、
+   * 対数でなく、オフセット表示でないときだけ効く。未定義 = 揃えない（旧ノート）
+   */
+  equalAspect?: boolean;
   /** 軸ごとの詳細設定 */
   xAxisDetail: AxisDetail;
   yAxisDetail: AxisDetail;
@@ -525,6 +547,7 @@ export const SYMBOL_SHAPES: SeriesSymbolShape[] = [
   "diamond",
   "emptyDiamond",
 ];
+export const SERIES_CONNECTS: SeriesConnect[] = ["x", "data"];
 export const SYMBOL_SIZES: SeriesSymbolSize[] = ["small", "medium", "large"];
 export const BAR_WIDTHS: SeriesBarWidth[] = ["auto", "narrow", "medium", "wide"];
 export const STACK_LABEL_POSITIONS: StackLabelPosition[] = [
@@ -575,6 +598,13 @@ function parseSeries(raw: unknown): ChartSeriesConfig[] {
     if (SYMBOL_SIZES.includes(v.symbolSize)) entry.symbolSize = v.symbolSize;
     if (BAR_WIDTHS.includes(v.barWidth)) entry.barWidth = v.barWidth;
     if (typeof v.stacked === "boolean") entry.stacked = v.stacked;
+    if (SERIES_CONNECTS.includes(v.connect)) entry.connect = v.connect;
+    if (typeof v.step === "boolean") entry.step = v.step;
+    if (typeof v.area === "boolean") entry.area = v.area;
+    // 誤差の列は空でない列名だけ（実在の確認は描画側。列が無ければひげなしで描く）
+    if (typeof v.errorColumn === "string" && v.errorColumn.trim() !== "") {
+      entry.errorColumn = v.errorColumn;
+    }
     // 枠番号は整数のみ。範囲の検査は枠数を知る seriesPanelIndex() 側で行う
     //（設定を読む時点では分割数が確定していないため）
     if (typeof v.panelIndex === "number" && Number.isFinite(v.panelIndex) && v.panelIndex >= 0) {
@@ -842,6 +872,8 @@ export function parseChartBlockConfig(raw: string, legacySourceBlockId = ""): Ch
         )
       : [],
     showFrame: bool(parsed.showFrame, DEFAULT_CHART_CONFIG.showFrame),
+    // 旧ノートに無い項目は、キーごと持たせない（保存する JSON を変えない）
+    ...(typeof parsed.equalAspect === "boolean" ? { equalAspect: parsed.equalAspect } : {}),
     // 旧フィールド showGrid（一括）/ showGridX / showGridY は軸詳細のグリッドに引き継ぐ
     xAxisDetail: parseAxisDetail(
       parsed.xAxisDetail,
@@ -1069,7 +1101,14 @@ export function retargetSeries(
   const yColumn = numeric.includes(series.yColumn)
     ? series.yColumn
     : (numeric.find((h) => h !== xColumn) ?? numeric[0] ?? "");
-  return { ...series, sourceBlockId: newSourceKey, xColumn, yColumn };
+  return withValidErrorColumn({ ...series, sourceBlockId: newSourceKey, xColumn, yColumn }, headers);
+}
+
+/** 付け替え先の表に誤差の列が無ければ外す（別の表の列名を指したままにしない） */
+function withValidErrorColumn(series: ChartSeriesConfig, headers: string[]): ChartSeriesConfig {
+  if (series.errorColumn === undefined || headers.includes(series.errorColumn)) return series;
+  const { errorColumn: _dropped, ...rest } = series;
+  return rest;
 }
 
 /** テーブル選択直後の初期系列: X = 最初の列、系列 = それ以外の数値列 */
@@ -1113,7 +1152,7 @@ export function retargetSeriesGroup(
         yColumn = numeric.find((h) => h !== xColumn) ?? numeric[0] ?? "";
       }
     }
-    return { ...s, sourceBlockId: newKey, xColumn, yColumn };
+    return withValidErrorColumn({ ...s, sourceBlockId: newKey, xColumn, yColumn }, headers);
   });
 }
 
