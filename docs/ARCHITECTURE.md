@@ -228,6 +228,28 @@ talks to LLM and embedding backends.
   proposal: the user checks it in a list (each row can be re-aimed, edited or
   left out, and a row with no step blocks "Add to note") and only then is each
   record appended to the end of its step's body as a paragraph.
+  "Write by voice" (the microphone at the top right of the note) can also pass
+  each utterance that is not a voice cue to `POST /api/meeting/voice-turn`,
+  when an AI model is connected and the setting is on (the default). The
+  request carries the utterance, `recent` (the paragraphs written by voice in
+  this session, each with an id), the titles of the note's step blocks and
+  the hint words, and the same model as clean-up and summaries decides one of
+  three results: `text` (dictation, with mishearings fixed and numbers and
+  units kept), `edit` (a reshaping of the paragraphs in `recent`: `bullets`,
+  `numbered`, `table` with its rows, or `heading`) or `existing` (a request to
+  change records that are not in `recent`, which changes nothing and only
+  shows a notice). The utterance is written first as it was heard (shown pale)
+  and replaced when the result arrives. The server maps the short ids it gave
+  the model back to the paragraphs' ids and drops unknown ones, and the client
+  narrows the targets of an `edit` once more to the ids of the paragraphs
+  written this session that still exist in the document. Results are applied
+  in the order of the utterances, and the client gives up on a call after 20
+  seconds and keeps the heard text. A replacement is made only when the
+  paragraph still holds the text that was written; a paragraph the user edited
+  is left alone. The client stops calling the AI for the rest of the session
+  only on failures that mean the connection or key is wrong. The undo stack
+  keeps a reshaping as one entry and, when it is undone, writes the utterance
+  that was taken as a request back as a sentence.
 - `calc` is a Numi-style live calculation block: each line of `props.source` is
   an expression or a variable assignment, evaluated top-to-bottom with mathjs
   (unit-aware, so `5 g / (233.19 g/mol)` works — the target use case is batch /
@@ -5894,6 +5916,12 @@ treated as "refuse" (`blocked`). Known limit: if a background task in the app
 that writes pages without a toast (so `busy` is not set) overlaps an MCP
 rewrite of the same page, both are AI-written content and whichever writes
 last remains.
+
+**Voice-turn output.** `POST /api/meeting/voice-turn` returns text that is
+written into the open note, so what it may touch is fenced on both sides: the
+server keeps only target ids that belong to the paragraphs it was given, and
+the client narrows them again to the paragraphs written by voice in the
+current session. Existing records are never an `edit` target.
 
 Other tokens you may see in headers (`X-LLM-API-Key`, `X-MCP-Servers`,
 `X-Registry-URL`/`X-Registry-Key`) are passthrough to upstream LLM / MCP /
