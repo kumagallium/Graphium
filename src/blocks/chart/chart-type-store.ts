@@ -13,8 +13,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { getActiveProvider } from "../../lib/storage/registry";
 import type { StorageProvider } from "../../lib/storage/types";
-import { parseChartType, uniqueChartTypeId, type ChartFigureType } from "./chart-type";
-import { BUILTIN_CHART_TYPES } from "./builtin-chart-types";
+import { parseChartType, type ChartFigureType } from "./chart-type";
 
 export const CHART_TYPES_APP_DATA_KEY = "chart-types";
 /** 保存できる型の数の上限（appData を膨らませない） */
@@ -22,12 +21,6 @@ export const CHART_TYPES_LIMIT = 100;
 /** 保存ファイルから読む項目数の上限（巨大なファイルを丸ごと parse しない） */
 export const CHART_TYPES_READ_LIMIT = 1000;
 
-const BUILTIN_IDS: ReadonlySet<string> = new Set(BUILTIN_CHART_TYPES.map((t) => t.id));
-
-/** 組み込みの型と同じ id か */
-export function isBuiltinChartTypeId(id: string): boolean {
-  return BUILTIN_IDS.has(id);
-}
 
 export type ChartTypeProvider = Pick<StorageProvider, "readAppData" | "writeAppData" | "listAppDataKeys">;
 
@@ -66,27 +59,18 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 
 /**
  * 寛容な読み取り。形の違うものは空、壊れた項目は捨てる。先頭 CHART_TYPES_READ_LIMIT 件だけ読む。
- * 同じ id は先のものを残して後ろを捨てる。組み込みと同じ id の項目は id に -copy（重なれば -copy-2…）を
- * 付けて読む（一覧で組み込みと同じ id が並ばないように）
+ * 同じ id は先のものを残して後ろを捨てる（一覧の key が重ならないように）
  */
 export function parseChartTypeFile(raw: unknown): ChartFigureType[] {
   if (!isRecord(raw) || raw.version !== 1 || !Array.isArray(raw.types)) return [];
   const seen = new Set<string>();
-  const kept: ChartFigureType[] = [];
+  const out: ChartFigureType[] = [];
   for (const item of raw.types.slice(0, CHART_TYPES_READ_LIMIT)) {
     const parsed = parseChartType(item);
     if (!parsed || seen.has(parsed.id)) continue;
     seen.add(parsed.id);
-    kept.push(parsed);
+    out.push(parsed);
   }
-  // 付け替えた id が、ほかの項目の id・組み込みの id と重ならないようにする
-  const taken = new Set<string>([...BUILTIN_IDS, ...kept.filter((t) => !BUILTIN_IDS.has(t.id)).map((t) => t.id)]);
-  const out = kept.map((t) => {
-    if (!BUILTIN_IDS.has(t.id)) return t;
-    const id = uniqueChartTypeId(t.id, taken, "copy");
-    taken.add(id);
-    return { ...t, id };
-  });
   return out.slice(0, CHART_TYPES_LIMIT);
 }
 
@@ -96,9 +80,9 @@ function isWritableFile(raw: unknown): boolean {
   return isRecord(raw) && raw.version === 1 && Array.isArray(raw.types);
 }
 
-/** いま使える自分の型の id（組み込みも含む）。別名づくり・重複判定用 */
+/** いま保存してある自分の型の id。別名づくり・重複判定用 */
 export function takenChartTypeIds(): Set<string> {
-  return new Set<string>([...BUILTIN_IDS, ...types.map((t) => t.id)]);
+  return new Set<string>(types.map((t) => t.id));
 }
 
 function toFile(types: ChartFigureType[]): { version: 1; types: ChartFigureType[] } {
@@ -226,8 +210,6 @@ function mutate(change: (current: ChartFigureType[]) => ChartFigureType[] | null
 
 /** 型を保存する。同じ id があれば上書き（位置は元のまま）。上限を超える新規は保存しない */
 export function saveChartType(type: ChartFigureType): Promise<boolean> {
-  // 組み込みと同じ id では保存しない（呼び出し側で別の id にしてから渡す）
-  if (isBuiltinChartTypeId(type.id)) return Promise.resolve(false);
   return mutate((current) => {
     const at = current.findIndex((t) => t.id === type.id);
     if (at >= 0) return current.map((t, i) => (i === at ? type : t));

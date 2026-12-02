@@ -478,9 +478,10 @@ talks to LLM and embedding backends.
   ignored where it cannot hold (time and category axes, offset rows,
   stacked bars, a range bound at or below zero). **Figure types**
   (`blocks/chart/chart-type.ts`) package a chart's axis and appearance
-  settings as a small JSON file — built-in ones for XRD, FTIR and XPS, the
-  user's own in app data (`chart-types`), and any exported or imported as
-  a file. A type is untrusted input: it is parsed through an allow-list
+  settings as a small JSON file — the user's own in app data
+  (`chart-types`), and any exported or imported as a file. The app ships no
+  field-specific types: the chart block stays general-purpose, and
+  field-specific ones are meant to be distributed as data, outside the app. A type is untrusted input: it is parsed through an allow-list
   that never reaches series, data sources or captions, with length caps on
   every string. Applying a type copies its values into the block's config
   and maps columns by name hints (`slots`), so a chart never depends on the

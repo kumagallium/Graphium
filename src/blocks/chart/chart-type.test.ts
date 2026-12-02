@@ -1,7 +1,6 @@
 // chart-type.ts（図の型の検証・当てる・今の設定から作る）のテスト
 
 import { describe, expect, it } from "vitest";
-import { BUILTIN_CHART_TYPES } from "./builtin-chart-types";
 import { DEFAULT_CHART_CONFIG, NEW_SOURCE_MAX_SERIES, parseChartBlockConfig, type ChartBlockConfig } from "./chart-config";
 import {
   applyChartType,
@@ -15,15 +14,15 @@ import {
 const validRaw = () => ({
   format: "graphium-chart-type",
   formatVersion: 1,
-  id: "xrd-pattern",
+  id: "reversed-x",
   version: "1.0.0",
-  name: { en: "XRD pattern", ja: "XRD パターン" },
+  name: { en: "Reversed X", ja: "X 逆向き" },
   description: { en: "d", ja: "説明" },
   slots: [
-    { role: "x", label: { en: "2θ (deg)", ja: "2θ（度）" }, match: ["2theta", "2θ", "two theta", "angle"] },
-    { role: "y", label: { en: "Intensity", ja: "強度" }, match: ["intensity", "counts", "cps"], multiple: true },
+    { role: "x", label: { en: "Position (mm)", ja: "位置（mm）" }, match: ["pos", "position", "two pos", "angle"] },
+    { role: "y", label: { en: "Signal", ja: "信号" }, match: ["signal", "count", "amp"], multiple: true },
   ],
-  config: { chartType: "line", xAxisName: "2θ (deg)", xAxisDetail: { inverse: false } },
+  config: { chartType: "line", xAxisName: "Position (mm)", xAxisDetail: { inverse: true } },
   seriesStyle: { lineWidth: "thin", showSymbol: false },
 });
 
@@ -35,10 +34,10 @@ const base = (over: Partial<ChartBlockConfig> = {}): ChartBlockConfig => ({
 describe("parseChartType（信頼しない入力の検証）", () => {
   it("正しい型を読める", () => {
     const t = parseChartType(validRaw())!;
-    expect(t.id).toBe("xrd-pattern");
-    expect(t.name.ja).toBe("XRD パターン");
+    expect(t.id).toBe("reversed-x");
+    expect(t.name.ja).toBe("X 逆向き");
     expect(t.slots).toHaveLength(2);
-    expect(t.config.xAxisDetail).toEqual({ inverse: false });
+    expect(t.config.xAxisDetail).toEqual({ inverse: true });
     expect(t.seriesStyle).toEqual({ lineWidth: "thin", showSymbol: false });
   });
 
@@ -164,19 +163,6 @@ describe("parseChartType（信頼しない入力の検証）", () => {
     const inherited = Object.create({ ...validRaw() });
     expect(parseChartType(inherited)).toBeNull();
   });
-
-  it("組み込みの 3 つは検証を通る", () => {
-    expect(BUILTIN_CHART_TYPES.map((t) => t.id)).toEqual(["xrd-pattern", "ftir-spectrum", "xps-spectrum"]);
-    const byId = Object.fromEntries(BUILTIN_CHART_TYPES.map((t) => [t.id, t]));
-    expect(byId["xrd-pattern"].config.xAxisName).toBe("2θ (deg)");
-    expect(byId["xrd-pattern"].config.xAxisDetail?.inverse).toBe(false);
-    expect(byId["ftir-spectrum"].config.xAxisDetail?.inverse).toBe(true);
-    expect(byId["xps-spectrum"].config.xAxisDetail?.inverse).toBe(true);
-    for (const t of BUILTIN_CHART_TYPES) {
-      expect(t.seriesStyle).toEqual({ lineWidth: "thin", showSymbol: false });
-      expect(parseChartType(JSON.parse(serializeChartType(t)))).toEqual(t);
-    }
-  });
 });
 
 describe("applyChartType", () => {
@@ -193,23 +179,23 @@ describe("applyChartType", () => {
       ],
     });
     const out = applyChartType(config, xrd, cols({}));
-    expect(out.xAxisName).toBe("2θ (deg)");
+    expect(out.xAxisName).toBe("Position (mm)");
     expect(out.yAxisName).toBe("keep");
     // 軸の詳細は項目ごとに重なる（指定していない showGrid は今のまま）
     expect(out.xAxisDetail.showGrid).toBe(true);
-    expect(out.xAxisDetail.inverse).toBe(false);
+    expect(out.xAxisDetail.inverse).toBe(true);
     expect(out.series.map((s) => [s.lineWidth, s.showSymbol])).toEqual([["thin", false], ["thin", false]]);
     expect(out.series[0].color).toBe("#111111");
-    expect(out.figureType).toEqual({ id: "xrd-pattern", version: "1.0.0", name: "XRD pattern" });
+    expect(out.figureType).toEqual({ id: "reversed-x", version: "1.0.0", name: "Reversed X" });
   });
 
   it("locale が ja なら記録の名前も日本語", () => {
     const out = applyChartType(base(), xrd, cols({}), "ja");
-    expect(out.figureType?.name).toBe("XRD パターン");
+    expect(out.figureType?.name).toBe("X 逆向き");
   });
 
   it("データの参照・本文は型から入らない（系列が空なら列の割り当てもしない）", () => {
-    const out = applyChartType(base({ caption: "mine" }), xrd, cols({ t1: ["2theta", "Intensity"] }));
+    const out = applyChartType(base({ caption: "mine" }), xrd, cols({ t1: ["pos", "Signal"] }));
     expect(out.series).toEqual([]);
     expect(out.caption).toBe("mine");
   });
@@ -221,12 +207,12 @@ describe("applyChartType", () => {
     const out = applyChartType(
       config,
       xrd,
-      cols({ t1: ["Two Theta (deg)", "Intensity (a.u.)", "Counts", "note", "col0", "col1"] })
+      cols({ t1: ["Two Position (mm)", "Signal (a.u.)", "Count", "note", "col0", "col1"] })
     );
     expect(out.series.map((s) => [s.xColumn, s.yColumn])).toEqual([
-      ["Two Theta (deg)", "col1"],
-      ["Two Theta (deg)", "Intensity (a.u.)"],
-      ["Two Theta (deg)", "Counts"],
+      ["Two Position (mm)", "col1"],
+      ["Two Position (mm)", "Signal (a.u.)"],
+      ["Two Position (mm)", "Count"],
     ]);
     // 既存の系列の色・名前・列は保たれ、見た目だけが当たる
     expect(out.series[0]).toMatchObject({ yColumn: "col1", color: "#222222", label: "L", lineWidth: "thin" });
@@ -238,15 +224,15 @@ describe("applyChartType", () => {
 
   it("既存の系列が一致列をすでに使っていれば、何も足さない（色・名前もそのまま）", () => {
     const config = base({
-      series: [{ sourceBlockId: "t1", xColumn: "2theta", yColumn: "Intensity", color: "#333333", label: "S1" }],
+      series: [{ sourceBlockId: "t1", xColumn: "pos", yColumn: "Signal", color: "#333333", label: "S1" }],
     });
-    const out = applyChartType(config, xrd, cols({ t1: ["2theta", "Intensity", "Counts"] }));
+    const out = applyChartType(config, xrd, cols({ t1: ["pos", "Signal", "Count"] }));
     expect(out.series).toHaveLength(1);
-    expect(out.series[0]).toMatchObject({ yColumn: "Intensity", color: "#333333", label: "S1", lineWidth: "thin" });
+    expect(out.series[0]).toMatchObject({ yColumn: "Signal", color: "#333333", label: "S1", lineWidth: "thin" });
   });
 
   it("足したあとの系列数は全体で NEW_SOURCE_MAX_SERIES まで（数百列の表でも）", () => {
-    const wide = ["2theta", ...Array.from({ length: 300 }, (_, i) => `counts_${i}`)];
+    const wide = ["pos", ...Array.from({ length: 300 }, (_, i) => `count_${i}`)];
     const one = applyChartType(base({ series: [{ sourceBlockId: "t1", xColumn: "x", yColumn: "z" }] }), xrd, cols({ t1: wide }));
     expect(one.series).toHaveLength(NEW_SOURCE_MAX_SERIES);
     expect(one.series[0].yColumn).toBe("z");
@@ -270,8 +256,8 @@ describe("applyChartType", () => {
 
   it("大文字小文字・空白・記号を無視して一致する", () => {
     const config = base({ series: [{ sourceBlockId: "t1", xColumn: "x", yColumn: "y" }] });
-    const out = applyChartType(config, xrd, cols({ t1: ["2-THETA/deg", "I N T E N S I T Y"] }));
-    expect(out.series.map((s) => [s.xColumn, s.yColumn])).toEqual([["2-THETA/deg", "y"], ["2-THETA/deg", "I N T E N S I T Y"]]);
+    const out = applyChartType(config, xrd, cols({ t1: ["POS/mm", "S I G N A L"] }));
+    expect(out.series.map((s) => [s.xColumn, s.yColumn])).toEqual([["POS/mm", "y"], ["POS/mm", "S I G N A L"]]);
   });
 
   it("一致する列が無ければ列は変えない", () => {
@@ -288,18 +274,18 @@ describe("applyChartType", () => {
         { sourceBlockId: "t1", xColumn: "x", yColumn: "q" },
       ],
     });
-    const out = applyChartType(config, xrd, cols({ t1: ["2theta", "p", "q"] }));
-    expect(out.series.map((s) => [s.xColumn, s.yColumn])).toEqual([["2theta", "p"], ["2theta", "q"]]);
+    const out = applyChartType(config, xrd, cols({ t1: ["pos", "p", "q"] }));
+    expect(out.series.map((s) => [s.xColumn, s.yColumn])).toEqual([["pos", "p"], ["pos", "q"]]);
   });
 
   it("multiple でない y スロットは 1 列だけ", () => {
     const single = parseChartType({
       ...validRaw(),
-      slots: [{ role: "y", label: "y", match: ["intensity", "counts"] }],
+      slots: [{ role: "y", label: "y", match: ["signal", "count"] }],
     })!;
     const config = base({ series: [{ sourceBlockId: "t1", xColumn: "x", yColumn: "p" }] });
-    const out = applyChartType(config, single, cols({ t1: ["Intensity", "Counts"] }));
-    expect(out.series.map((s) => s.yColumn)).toEqual(["p", "Intensity"]);
+    const out = applyChartType(config, single, cols({ t1: ["Signal", "Count"] }));
+    expect(out.series.map((s) => s.yColumn)).toEqual(["p", "Signal"]);
   });
 
   it("別の source の系列は触らず、足すのは最初の source の分だけ", () => {
@@ -310,12 +296,12 @@ describe("applyChartType", () => {
         { sourceBlockId: "t1", xColumn: "x", yColumn: "q" },
       ],
     });
-    const out = applyChartType(config, xrd, cols({ t1: ["2theta", "Intensity"], t2: ["2theta", "Intensity"] }));
+    const out = applyChartType(config, xrd, cols({ t1: ["pos", "Signal"], t2: ["pos", "Signal"] }));
     expect(out.series.map((s) => [s.sourceBlockId, s.xColumn, s.yColumn])).toEqual([
-      ["t1", "2theta", "p"],
+      ["t1", "pos", "p"],
       ["t2", "u", "v"],
-      ["t1", "2theta", "q"],
-      ["t1", "2theta", "Intensity"],
+      ["t1", "pos", "q"],
+      ["t1", "pos", "Signal"],
     ]);
     expect(out.series[1].color).toBe("#444444");
     expect(out.series[1].lineWidth).toBe("thin");
@@ -389,7 +375,7 @@ describe("chartTypeFromConfig と往復", () => {
         { sourceBlockId: "t1", xColumn: "wn", yColumn: "T2" },
       ],
     });
-    const type = chartTypeFromConfig(config, { id: "my-ftir", version: "1.0.0", name: "My FTIR" }, () => ["wn", "T1", "T2"])!;
+    const type = chartTypeFromConfig(config, { id: "my-type", version: "1.0.0", name: "My type" }, () => ["wn", "T1", "T2"])!;
     expect(type.slots.map((s) => [s.role, s.match])).toEqual([["x", ["wn"]], ["y", ["T1", "T2"]]]);
     expect(type.seriesStyle).toEqual({ lineType: "dashed", lineWidth: "thin", showSymbol: false });
     expect("series" in type.config).toBe(false);
@@ -420,13 +406,13 @@ describe("chartTypeFromConfig と往復", () => {
   });
 
   it("名前から id を作る", () => {
-    expect(chartTypeIdFromName("My XRD  type!")).toBe("my-xrd-type");
+    expect(chartTypeIdFromName("My  type!")).toBe("my-type");
     expect(chartTypeIdFromName("日本語だけ", 1)).toBe("type-1");
     expect(chartTypeIdFromName("a".repeat(100)).length).toBeLessThanOrEqual(64);
   });
 
   it("当てた結果は設定のパースを通った形（再パースしても変わらない）", () => {
-    const type = BUILTIN_CHART_TYPES[1];
+    const type = parseChartType(validRaw())!;
     const out = applyChartType(base({ series: [{ sourceBlockId: "t", xColumn: "a", yColumn: "b" }] }), type, new Map());
     expect(parseChartBlockConfig(JSON.stringify(out))).toEqual(out);
   });

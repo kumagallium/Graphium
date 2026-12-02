@@ -13,7 +13,6 @@ import {
   saveChartType,
 } from "./chart-type-store";
 import { parseChartType, type ChartFigureType } from "./chart-type";
-import { BUILTIN_CHART_TYPES } from "./builtin-chart-types";
 
 const make = (id: string, name = id): ChartFigureType =>
   parseChartType({
@@ -74,17 +73,6 @@ describe("parseChartTypeFile", () => {
     const a2 = make("a", "second");
     const out = parseChartTypeFile({ version: 1, types: [a, { id: "x" }, "bad", null, make("b"), a2] });
     expect(out.map((t) => [t.id, t.name.en])).toEqual([["a", "first"], ["b", "b"]]);
-  });
-
-  it("組み込みと同じ id は -copy（重なれば -copy-2…）を付けて読む。key が重ならない", () => {
-    const out = parseChartTypeFile({
-      version: 1,
-      types: [make("xrd-pattern", "mine"), make("xrd-pattern-copy"), make("xrd-pattern", "dup")],
-    });
-    const ids = out.map((t) => t.id);
-    expect(ids).toEqual(["xrd-pattern-copy-2", "xrd-pattern-copy"]);
-    expect(new Set(ids).size).toBe(ids.length);
-    expect(ids.some((id) => BUILTIN_CHART_TYPES.some((b) => b.id === id))).toBe(false);
   });
 
   it("先頭 1000 件で打ち切ってから読む", () => {
@@ -209,12 +197,5 @@ describe("store", () => {
       expect(await saveChartType(make("a"))).toBe(false);
       expect(state.writes).toBe(0);
     }
-  });
-
-  it("組み込みと同じ id では保存しない", async () => {
-    const { provider, state } = fakeProvider();
-    __setChartTypeProviderForTest(provider);
-    expect(await saveChartType(make("xps-spectrum"))).toBe(false);
-    expect(state.writes).toBe(0);
   });
 });

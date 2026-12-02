@@ -80,12 +80,10 @@ import {
   serializeChartType,
   type ChartFigureType,
 } from "./chart-type";
-import { BUILTIN_CHART_TYPES } from "./builtin-chart-types";
 import {
   chartTypesAvailable,
   deleteChartType,
   hasChartType,
-  isBuiltinChartTypeId,
   saveChartType,
   takenChartTypeIds,
   useCustomChartTypes,
@@ -1006,7 +1004,7 @@ function downloadText(fileName: string, text: string) {
  * 図の型の行（種類・系列タブの先頭）。型を選んで「当てる」と、軸・見た目の設定と
  * 系列の見た目が重なり、列は名前から自動で割り当てられる。
  * その他メニュー: 今の設定を型として保存 / JSON で書き出す・読み込む / 自分の型の削除。
- * 保存・削除は appData のある保存先だけ（無ければ入口を出さない。組み込み・書き出し・読み込みは使える）
+ * 保存・削除は appData のある保存先だけ（無ければ入口を出さない。書き出し・読み込みは使える）
  */
 function FigureTypeRow({
   config,
@@ -1034,10 +1032,10 @@ function FigureTypeRow({
   const [session, setSession] = useState<ChartFigureType[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const all = [...BUILTIN_CHART_TYPES, ...custom, ...session];
-  const selected = all.find((x) => x.id === selectedId) ?? null;
-  const selectedIsCustom = selected !== null && custom.some((x) => x.id === selected.id);
+  // 選べるのは自分の型と、読み込んだ型だけ
   const mine = [...custom, ...session.filter((x) => !custom.some((c) => c.id === x.id))];
+  const selected = mine.find((x) => x.id === selectedId) ?? null;
+  const selectedIsCustom = selected !== null && custom.some((x) => x.id === selected.id);
   const text = (x: { en: string; ja: string }) => chartTypeText(x, locale);
 
   const columnsOf = (sourceId: string) => {
@@ -1065,9 +1063,7 @@ function FigureTypeRow({
   const commitSave = async (name: string, replace: boolean) => {
     const trimmed = name.trim();
     if (trimmed === "") return;
-    let id = chartTypeIdFromName(trimmed);
-    // 組み込みと同じ id にはしない
-    if (isBuiltinChartTypeId(id)) id = uniqueChartTypeId(id, takenChartTypeIds(), "copy");
+    const id = chartTypeIdFromName(trimmed);
     if (!replace && hasChartType(id)) {
       setSaveDraft({ name, askReplace: true });
       return;
@@ -1107,10 +1103,6 @@ function FigureTypeRow({
     if (!type) {
       setNotice({ text: t("chart.figureTypeImportError"), error: true });
       return;
-    }
-    // 組み込みと同じ id は取り込まない（選ぶ一覧で同じ id が 2 つ並ぶのを避ける）
-    if (isBuiltinChartTypeId(type.id)) {
-      type = { ...type, id: uniqueChartTypeId(type.id, takenChartTypeIds(), "copy") };
     }
     if (!canStore) {
       // 保存先が無いときは、保存せずにこのパネルの間だけ使えるようにする
@@ -1182,34 +1174,27 @@ function FigureTypeRow({
     <div style={{ display: "flex", flexDirection: "column", gap: 4 }} data-test="chart-figure-type">
       <div style={styles.sectionLabel}>{t("chart.figureType")}</div>
       <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-        <select
-          value={selectedId}
-          onChange={(e) => {
-            setSelectedId(e.target.value);
-            setDeleteAsk(false);
-            setNotice(null);
-          }}
-          style={{ ...styles.select, flex: 1, minWidth: 0 }}
-          aria-label={t("chart.figureType")}
-        >
-          <option value="">{t("chart.figureTypeChoose")}</option>
-          <optgroup label={t("chart.figureTypeBuiltin")}>
-            {BUILTIN_CHART_TYPES.map((x) => (
+        {mine.length > 0 ? (
+          <select
+            value={selectedId}
+            onChange={(e) => {
+              setSelectedId(e.target.value);
+              setDeleteAsk(false);
+              setNotice(null);
+            }}
+            style={{ ...styles.select, flex: 1, minWidth: 0 }}
+            aria-label={t("chart.figureType")}
+          >
+            <option value="">{t("chart.figureTypeChoose")}</option>
+            {mine.map((x) => (
               <option key={x.id} value={x.id}>
                 {text(x.name)}
               </option>
             ))}
-          </optgroup>
-          {mine.length > 0 && (
-            <optgroup label={t("chart.figureTypeMine")}>
-              {mine.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {text(x.name)}
-                </option>
-              ))}
-            </optgroup>
-          )}
-        </select>
+          </select>
+        ) : (
+          <span style={{ ...styles.fieldHint, whiteSpace: "normal", flex: 1 }}>{t("chart.figureTypeEmpty")}</span>
+        )}
         <button
           type="button"
           style={{ ...styles.addSeriesInGroup, opacity: selected ? 1 : 0.4, cursor: selected ? "pointer" : "default" }}

@@ -115,7 +115,7 @@ export type AxisDetail = {
   tickInside: boolean;
   /** グリッド線の表示 */
   showGrid: boolean;
-  /** 軸の向きを逆にする（FTIR・XPS の横軸など）。未定義 = 逆にしない（旧ノート） */
+  /** 軸の向きを逆にする（横軸を大きい方から小さい方へ並べる図など）。未定義 = 逆にしない（旧ノート） */
   inverse?: boolean;
   /** 対数軸（数値軸のときだけ効く）。未定義 = 線形（旧ノート） */
   log?: boolean;
