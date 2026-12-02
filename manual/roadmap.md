@@ -28,6 +28,7 @@ Newest month first. Tinted chips are that month's highlights. Pick an area to se
 
 | Version | Date | Milestone |
 |---|---|---|
+| **v0.180.0** | 2026-12-02 | [Export provenance for many notes at once](/storage-and-sync#bulk-prov-export) — selected notes or all of them as one ZIP of PROV-JSON-LD, with plan provenance and an index of how the notes connect. |
 | **v0.178.0** | 2026-12-02 | [Memo from any app](/mobile#memo-from-any-app). One key opens a small memo window while you use another app. |
 | **v0.177.3** | 2026-12-01 | [Find text in a web page, document or conversation](/materials-and-citations#finding-text-in-a-material) — `⌘F` also works in the reader view, Office previews, data files and AI conversations. <!--chip: Find inside a material--> |
 | **v0.177.0** | 2026-12-01 | [YouTube videos](/materials-and-citations#reading-materials-side-peek-and-reader-view) open as a card with title, channel and thumbnail, and play in place on the macOS desktop app and the web version. <!--chip: YouTube cards and playback--> |
