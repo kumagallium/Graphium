@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.184.1](https://github.com/kumagallium/Graphium/compare/v0.184.0...v0.184.1) - 2026-12-02
+
+- [feat] Add npm / PyPI MCP servers from the official registry in one step by @kumagallium in https://github.com/kumagallium/Graphium/pull/2027
+
 ## [v0.184.0](https://github.com/kumagallium/Graphium/compare/v0.183.1...v0.184.0) - 2026-12-02
 
 - [docs] Add a manual page explaining how Graphium's data is shaped by @kumagallium in https://github.com/kumagallium/Graphium/pull/2022
