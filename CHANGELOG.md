@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.179.0](https://github.com/kumagallium/Graphium/compare/v0.178.1...v0.179.0) - 2026-12-02
+
+- feat(memos): list memos quoted in the note in its Memos tab by @kumagallium in https://github.com/kumagallium/Graphium/pull/1998
+
 ## [v0.178.1](https://github.com/kumagallium/Graphium/compare/v0.178.0...v0.178.1) - 2026-12-02
 
 - [docs] Manual: memo from any app (v0.178.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/1995
