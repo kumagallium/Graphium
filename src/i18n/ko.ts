@@ -3203,6 +3203,11 @@ export const ko: Record<string, string> = {
   "mobile.update.failed": "확인하지 못했습니다",
   "mobile.update.idle": "업데이트",
 
+  // ── 연결되지 않은 상태로 촬영했을 때의 "연결하고 보내기" 띠 ──
+  "mobile.reconnect.message": "연결되지 않았습니다. {count}건이 전송 대기 중입니다",
+  "mobile.reconnect.action": "연결하고 보내기",
+  "mobile.reconnect.dismiss": "닫기",
+
   // ── PDF エクスポート ──
   "pdf.export": "인쇄 / PDF",
   "pdf.exporting": "준비하는 중…",
