@@ -948,3 +948,130 @@ describe("積み上げ棒の間引き", () => {
     expect(o.series[1].data).toHaveLength(40_000);
   });
 });
+
+describe("buildOption（軸の逆向き・対数）", () => {
+  const detail = (over: Record<string, boolean>) => ({ ...DEFAULT_CHART_CONFIG.xAxisDetail, ...over });
+  const axes = (option: any) => ({
+    x: [option.xAxis].flat()[0],
+    y: [option.yAxis].flat()[0],
+    yRight: [option.yAxis].flat()[1],
+  });
+
+  it("指定しなければ inverse も log も出ない（旧ノートと同じ option）", () => {
+    const { x, y } = axes(buildOption(numericResult, config()));
+    expect(x.inverse).toBeUndefined();
+    expect(y.inverse).toBeUndefined();
+    expect(x.type).toBe("value");
+    expect(y.type).toBe("value");
+  });
+
+  it("inverse は X・左 Y・右 Y の値軸と、カテゴリ軸に効く", () => {
+    const o = axes(
+      buildOption(
+        numericResult,
+        config({
+          series: [
+            { sourceBlockId: "t1", xColumn: "T", yColumn: "a" },
+            { sourceBlockId: "t1", xColumn: "T", yColumn: "b", axis: "right" },
+          ],
+          xAxisDetail: detail({ inverse: true }),
+          yAxisDetail: detail({ inverse: true }),
+          yRightAxisDetail: detail({ inverse: true }),
+        })
+      )
+    );
+    expect(o.x.inverse).toBe(true);
+    expect(o.y.inverse).toBe(true);
+    expect(o.yRight.inverse).toBe(true);
+    const cat = axes(
+      buildOption(
+        categoryResult,
+        config({
+          chartType: "bar",
+          series: [{ sourceBlockId: "t1", xColumn: "n", yColumn: "c" }],
+          xAxisDetail: detail({ inverse: true }),
+        })
+      )
+    );
+    expect(cat.x.type).toBe("category");
+    expect(cat.x.inverse).toBe(true);
+  });
+
+  it("log は値軸だけ対数になり、自前の分割数は渡さない", () => {
+    const o = axes(
+      buildOption(
+        numericResult,
+        config({ xAxisDetail: detail({ log: true }), yAxisDetail: detail({ log: true }) }),
+        [],
+        { width: 300, height: 200 }
+      )
+    );
+    expect(o.x.type).toBe("log");
+    expect(o.y.type).toBe("log");
+    expect(o.x.splitNumber).toBeUndefined();
+    expect(o.y.splitNumber).toBeUndefined();
+  });
+
+  it("カテゴリ軸・時間軸の X では log を無視する", () => {
+    const cat = axes(
+      buildOption(
+        categoryResult,
+        config({
+          chartType: "bar",
+          series: [{ sourceBlockId: "t1", xColumn: "n", yColumn: "c" }],
+          xAxisDetail: detail({ log: true }),
+        })
+      )
+    );
+    expect(cat.x.type).toBe("category");
+    const time = axes(
+      buildOption(
+        { ...numericResult, xAxis: "time" },
+        config({ xAxisDetail: detail({ log: true }) })
+      )
+    );
+    expect(time.x.type).toBe("time");
+  });
+
+  it("スタック（オフセット）表示中の Y では log を無視する", () => {
+    const o = axes(
+      buildOption(
+        numericResult,
+        config({
+          yAxisDetail: detail({ log: true }),
+          stack: { ...DEFAULT_CHART_CONFIG.stack, enabled: true },
+        })
+      )
+    );
+    expect(o.y.type).toBe("value");
+  });
+
+  it("最小・最大が 0 以下で指定されていれば log を無視する", () => {
+    const base = { yAxisDetail: detail({ log: true }), xAxisDetail: detail({ log: true }) };
+    const zeroMin = axes(buildOption(numericResult, config({ ...base, yMin: "0" })));
+    expect(zeroMin.y.type).toBe("value");
+    const negX = axes(buildOption(numericResult, config({ ...base, xMin: "-5" })));
+    expect(negX.x.type).toBe("value");
+    const ok = axes(buildOption(numericResult, config({ ...base, yMin: "1", yMax: "100" })));
+    expect(ok.y.type).toBe("log");
+  });
+
+  it("枠を分けた図では、各枠の軸に効く", () => {
+    const option = buildOption(
+      numericResult,
+      config({
+        panels: { ...DEFAULT_PANELS_CONFIG, rows: 2 },
+        series: [
+          { sourceBlockId: "t1", xColumn: "T", yColumn: "a", panelIndex: 0 },
+          { sourceBlockId: "t1", xColumn: "T", yColumn: "b", panelIndex: 1 },
+        ],
+        xAxisDetail: detail({ inverse: true }),
+        yAxisDetail: detail({ log: true }),
+      }),
+      [],
+      { width: 720, height: 400 }
+    );
+    expect(option.xAxis.map((a: any) => a.inverse)).toEqual([true, true]);
+    expect(option.yAxis.map((a: any) => a.type)).toEqual(["log", "log"]);
+  });
+});

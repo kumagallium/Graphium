@@ -282,6 +282,22 @@ export function valueAxisTickLabels(
 }
 
 /**
+ * 対数軸の目盛りラベル（の見積もり）。ECharts の対数軸は 10 のべきに目盛りを打つので、
+ * 正の範囲を含む 10 のべきを並べる。範囲が読めない（正の値が無い）ときは空
+ */
+export function logAxisTickLabels(extent: { min: number; max: number }): string[] {
+  const { min, max } = extent;
+  if (!Number.isFinite(min) || !Number.isFinite(max) || min <= 0 || max <= 0) return [];
+  const lo = Math.floor(Math.log10(Math.min(min, max)) + 1e-9);
+  const hi = Math.ceil(Math.log10(Math.max(min, max)) - 1e-9);
+  const labels: string[] = [];
+  for (let k = lo; k <= hi && labels.length < 30; k++) {
+    labels.push(formatTickValue(Math.pow(10, k), Math.max(0, -k)));
+  }
+  return labels;
+}
+
+/**
  * 文字幅の近似(px)。実測（canvas）が使えない環境（テストの jsdom）の代わり。
  * CJK・全角記号はおおむね正方形、それ以外は半角より少し広い程度
  */

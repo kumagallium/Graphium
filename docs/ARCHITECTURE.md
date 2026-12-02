@@ -473,7 +473,18 @@ talks to LLM and embedding backends.
   corner override where the data runs through the default one. Panel
   rectangles are computed by a pure function (`chart-layout.ts`) rather
   than by ECharts' `containLabel`, which resolves per grid and would leave
-  the plot areas misaligned. **Tables with a date/time column** complement it on the input
+  the plot areas misaligned. Each value axis can be reversed (wavenumber
+  and binding-energy axes run high to low) or logarithmic; a log axis is
+  ignored where it cannot hold (time and category axes, offset rows,
+  stacked bars, a range bound at or below zero). **Figure types**
+  (`blocks/chart/chart-type.ts`) package a chart's axis and appearance
+  settings as a small JSON file — built-in ones for XRD, FTIR and XPS, the
+  user's own in app data (`chart-types`), and any exported or imported as
+  a file. A type is untrusted input: it is parsed through an allow-list
+  that never reaches series, data sources or captions, with length caps on
+  every string. Applying a type copies its values into the block's config
+  and maps columns by name hints (`slots`), so a chart never depends on the
+  type being installed. **Tables with a date/time column** complement it on the input
   side: any standard table can be given a `datetime-auto` column (from
   the column handle menu), after which
   adding a row with the ordinary table controls stamps that column (the

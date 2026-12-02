@@ -657,3 +657,39 @@ describe("retargetSeriesGroup / dedupeSeries / seriesForNewSource", () => {
     ]);
   });
 });
+
+describe("軸の逆向き・対数・当てた図の型の記録", () => {
+  it("旧ノート（項目なし）は inverse / log を持たない", () => {
+    const parsed = parseChartBlockConfig(JSON.stringify({ xAxisDetail: { showGrid: true } }));
+    expect(parsed.xAxisDetail.inverse).toBeUndefined();
+    expect(parsed.xAxisDetail.log).toBeUndefined();
+    expect("inverse" in parsed.xAxisDetail).toBe(false);
+    expect(parsed.figureType).toBeUndefined();
+    expect("figureType" in parsed).toBe(false);
+  });
+
+  it("x・左 y・右 y それぞれの inverse / log を読む。真偽値以外は捨てる", () => {
+    const parsed = parseChartBlockConfig(
+      JSON.stringify({
+        xAxisDetail: { inverse: true, log: "yes" },
+        yAxisDetail: { log: true, inverse: 1 },
+        yRightAxisDetail: { inverse: false },
+      })
+    );
+    expect(parsed.xAxisDetail.inverse).toBe(true);
+    expect(parsed.xAxisDetail.log).toBeUndefined();
+    expect(parsed.yAxisDetail.log).toBe(true);
+    expect(parsed.yAxisDetail.inverse).toBeUndefined();
+    expect(parsed.yRightAxisDetail.inverse).toBe(false);
+  });
+
+  it("figureType は 3 項目とも文字列のときだけ読み、往復で保たれる", () => {
+    const rec = { id: "xrd-pattern", version: "1.0.0", name: "XRD pattern" };
+    const parsed = parseChartBlockConfig(JSON.stringify({ figureType: rec }));
+    expect(parsed.figureType).toEqual(rec);
+    expect(parseChartBlockConfig(serializeChartBlockConfig(parsed)).figureType).toEqual(rec);
+    for (const bad of [null, "x", { id: "a" }, { id: 1, version: "1", name: "n" }, { id: "", version: "1", name: "n" }]) {
+      expect(parseChartBlockConfig(JSON.stringify({ figureType: bad })).figureType).toBeUndefined();
+    }
+  });
+});

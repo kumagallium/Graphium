@@ -98,6 +98,7 @@ import {
   computePanelLayout,
   estimateLegendRows,
   isCompactChart,
+  logAxisTickLabels,
   requiredPanelHeight,
   valueAxisTickLabels,
 } from "./chart-layout";
@@ -1216,6 +1217,28 @@ export function buildChart(
     });
     return widest;
   }
+  // 枠 p の縦軸（左・右）を対数軸として描くか。数値軸の縦軸だけが対象で、オフセット表示・
+  // 積み上げ棒の枠と、最小/最大が 0 以下の指定（対数軸は 0 以下を描けない）は線形のまま
+  function yLogActive(side: "left" | "right", p: number): boolean {
+    const detail = side === "left" ? config.yAxisDetail : config.yRightAxisDetail;
+    if (!detail.log || isHistogram) return false;
+    const panel = panels[p];
+    if (panel.stackActive) return false;
+    const stackedBar = panel.indices.some((i) => {
+      const sc = config.series[i];
+      return ((sc?.type ?? config.chartType) as SeriesType) === "bar" && resolveSeriesStyle(sc, "bar").stacked;
+    });
+    if (stackedBar) return false;
+    const min = side === "left" ? panel.axis.yMin : panel.axis.yRightMin;
+    const max = side === "left" ? panel.axis.yMax : panel.axis.yRightMax;
+    return (min === null || min > 0) && (max === null || max > 0);
+  }
+  // 枠 p の横軸を対数軸として描くか。数値軸のときだけ（時間軸・カテゴリ軸では無視）
+  function xLogActive(p: number): boolean {
+    if (!config.xAxisDetail.log || result.xAxis !== "value") return false;
+    const { xMin, xMax } = panels[p].axis;
+    return (xMin === null || xMin > 0) && (xMax === null || xMax > 0);
+  }
   // 枠 p の縦軸（左・右）に並ぶ目盛りラベル。ラベルを出さない軸は空
   function yTickLabelsOf(side: "left" | "right", p: number): string[] {
     const detail = side === "left" ? config.yAxisDetail : config.yRightAxisDetail;
@@ -1227,6 +1250,9 @@ export function buildChart(
     if (split && config.panels.joinHorizontal && p % config.panels.cols !== 0 && side === "left") return [];
     let lo = Infinity;
     let hi = -Infinity;
+    // 対数軸の見積もり用に、正の値だけの範囲も数える
+    let posLo = Infinity;
+    let posHi = -Infinity;
     // 積み上げた棒は合計が軸の範囲になる（系列ごとの端を足して多めに見積もる）
     let anyStacked = false;
     let stackLo = 0;
@@ -1243,6 +1269,10 @@ export function buildChart(
         if (typeof y !== "number" || !Number.isFinite(y)) continue;
         if (y < sLo) sLo = y;
         if (y > sHi) sHi = y;
+        if (y > 0) {
+          if (y < posLo) posLo = y;
+          if (y > posHi) posHi = y;
+        }
       }
       if (!Number.isFinite(sLo)) return;
       if (seriesType === "bar" && !isHistogram && resolveSeriesStyle(sc, seriesType).stacked) {
@@ -1265,6 +1295,9 @@ export function buildChart(
     }
     const fixedMin = side === "left" ? panel.axis.yMin : panel.axis.yRightMin;
     const fixedMax = side === "left" ? panel.axis.yMax : panel.axis.yRightMax;
+    if (yLogActive(side, p)) {
+      return logAxisTickLabels({ min: fixedMin ?? posLo, max: fixedMax ?? posHi });
+    }
     const min = fixedMin ?? lo;
     const max = fixedMax ?? hi;
     if (!Number.isFinite(min) || !Number.isFinite(max)) return [];
@@ -1455,6 +1488,8 @@ export function buildChart(
   const axisFromDetail = (detail: typeof config.xAxisDetail, axisLabel?: DisplayLabel) => ({
     ...(axisLabel === undefined ? {} : { name: textOf(axisLabel) }),
     show: detail.show,
+    // 軸の向きを逆にする（値軸・カテゴリ軸とも）。未設定のときは何も足さない
+    ...(detail.inverse ? { inverse: true } : {}),
     axisLine: {
       show: detail.showLine,
       // 軸は常に枠の辺に置く。ECharts の既定（onZero）は、相手の軸が 0 をまたぐと軸の線と目盛りを
@@ -1669,6 +1704,10 @@ export function buildChart(
     // この枠の目盛りの分割数。段オフセット中の縦軸は目盛りを出さないので触らない。
     // カテゴリ軸は ECharts が重ならない間隔を自分で選ぶ
     const plot = plotSizeOf(p);
+    const yLog = yLogActive("left", p);
+    const yRightLog = panel.useRight && yLogActive("right", p);
+    const xLog = xLogActive(p);
+    // 対数軸の目盛りは 10 のべきで ECharts が決めるので、自前の分割数は渡さない
     const ySplit = plot && !panel.stackActive ? axisSplitNumber(plot.height, yTickPitch) : undefined;
     const xSplit =
       plot && result.xAxis !== "category" ? axisSplitNumber(plot.width, xTickPitch) : undefined;
@@ -1677,7 +1716,7 @@ export function buildChart(
     // ECharts に動かさせると、動いた枠だけが縮んで分割した図の枠が揃わない
     const fixedYName = compact ? { nameMoveOverlap: false } : {};
     const leftAxis = withTickDensity({
-      type: "value" as const,
+      type: yLog ? ("log" as const) : ("value" as const),
       nameGap: margins.yNameGap,
       ...fixedYName,
       scale: fitAxis,
@@ -1700,9 +1739,9 @@ export function buildChart(
           }
         : {}),
       ...(split ? { gridIndex: p } : {}),
-    }, ySplit);
+    }, yLog ? undefined : ySplit);
     const rightAxis = withTickDensity({
-      type: "value" as const,
+      type: yRightLog ? ("log" as const) : ("value" as const),
       nameGap: margins.yRightNameGap,
       ...fixedYName,
       scale: fitAxis,
@@ -1710,7 +1749,7 @@ export function buildChart(
       ...(yRightMax !== null ? { max: yRightMax } : {}),
       ...axisFromDetail(config.yRightAxisDetail, panel.yRightLabel),
       ...(split ? { gridIndex: p } : {}),
-    }, ySplit);
+    }, yRightLog ? undefined : ySplit);
     // 軸名を載せるので、X 軸の詳細はこの枠ぶんを作る
     const xAxisDetail = axisFromDetail(config.xAxisDetail, panel.xLabel);
     const trimmedLeftAxis =
@@ -1730,7 +1769,7 @@ export function buildChart(
             ...xAxisDetail,
           }
         : withTickDensity({
-            type: result.xAxis,
+            type: xLog ? "log" : result.xAxis,
             name: panel.xName,
             nameGap: margins.xNameGap,
             // 数値 X 軸はデータ範囲にフィットさせる。既定（0 を含む）だと気圧
@@ -1740,8 +1779,17 @@ export function buildChart(
             // 対象外（scale は value 軸のみ有効）
             ...(result.xAxis === "value" ? { scale: true } : {}),
             // min/max を明示していればそちらが優先される（ECharts の既定挙動）
-            ...(xMin !== null ? { min: xMin } : shared ? { min: shared.min } : {}),
-            ...(xMax !== null ? { max: xMax } : shared ? { max: shared.max } : {}),
+            // （対数軸は 0 以下を描けないので、共有した範囲の端が 0 以下なら渡さない）
+            ...(xMin !== null
+              ? { min: xMin }
+              : shared && !(xLog && shared.min <= 0)
+                ? { min: shared.min }
+                : {}),
+            ...(xMax !== null
+              ? { max: xMax }
+              : shared && !(xLog && shared.max <= 0)
+                ? { max: shared.max }
+                : {}),
             ...xAxisDetail,
             // 時間軸は既定だと日境界が日番号だけ（"14"）になる。月日を出す
             ...(result.xAxis === "time"
@@ -1752,7 +1800,7 @@ export function buildChart(
                   },
                 }
               : {}),
-          }, xSplit);
+          }, xLog ? undefined : xSplit);
     const trimmedXAxis =
       split && config.panels.joinHorizontal && col > 0
         ? trimEdgeLabel(xAxis, "showMinLabel")

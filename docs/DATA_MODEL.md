@@ -4389,7 +4389,18 @@ Defined in `src/lib/storage/types.ts`. The methods cluster into:
   they are the reader's response, not part of the content, so regenerating
   a page or sharing a note never carries or drops them. A write re-reads
   the file first and applies one change; if the key exists but cannot be
-  read, nothing is written), and other internal metadata.
+  read, nothing is written), the user's own chart figure types
+  (`chart-types`; one file, `{ version: 1, types }` — each entry is a
+  figure type in the exchange format `{ format: "graphium-chart-type",
+  formatVersion: 1, id, version, name, description?, slots, config,
+  seriesStyle }`, the same JSON a type is exported and imported as. Every
+  entry is re-validated on read and invalid ones are dropped; saving an
+  existing `id` replaces it, up to 100 types. A type only carries axis and
+  appearance settings from an allow-list — never series, data sources or
+  captions. Applying one writes those values into the chart's own
+  `props.config` and records `figureType: { id, version, name }` there, so
+  the chart renders the same for someone who does not have the type), and
+  other internal metadata.
   On disk (Tauri commands and the server route) the file name is `<key>.json`
   with `%` written as `%25` and `:` as `%3A`, because a `:` in a Windows file
   name creates an alternate data stream that copies silently drop. A read that

@@ -19,6 +19,7 @@ import { BlockAlignmentProvider } from "../../features/block-alignment/store";
 import { AiAssistantProvider } from "../../features/ai-assistant/store";
 import { DEFAULT_CHART_CONFIG, type ChartBlockConfig, type ChartSeriesConfig } from "./chart-config";
 import { ChartSettingsPanel } from "./chart-settings";
+import { __setChartTypeProviderForTest } from "./chart-type-store";
 import type { TableData } from "./chart-data";
 import { primeAssetText } from "./asset-source";
 
@@ -1683,6 +1684,51 @@ export const SettingsGroupedBySourceManual: StoryObj = {
   render: () => (
     <ErrorBoundary>
       <SettingsDemoEnglish />
+    </ErrorBoundary>
+  ),
+};
+
+// 図の型の行（種類・系列タブの先頭）。型を選んで「当てる」と、軸の名前・向きと線の見た目が
+// 重なり、列は名前から割り当てられる。自分の型の保存は appData のある保存先だけなので、
+// ここでは使い捨ての保存先（メモリ）を差して保存の入口も見えるようにしてある
+function FigureTypeDemo() {
+  const [config, setConfig] = useState<ChartBlockConfig>({
+    ...DEFAULT_CHART_CONFIG,
+    series: [{ sourceBlockId: "xrd", xColumn: "no", yColumn: "Intensity (cps)" }],
+  });
+  useState(() => {
+    const store = new Map<string, unknown>();
+    __setChartTypeProviderForTest({
+      readAppData: async (key) => store.get(key) ?? null,
+      writeAppData: async (key, data) => {
+        store.set(key, JSON.parse(JSON.stringify(data)));
+      },
+      listAppDataKeys: async () => [...store.keys()],
+    });
+  });
+  const xrdTable: TableData = {
+    headers: ["no", "2theta (deg)", "Intensity (cps)", "Background"],
+    rows: [["1", "20", "120", "30"], ["2", "30", "480", "31"], ["3", "40", "210", "29"]],
+  };
+  return (
+    <div style={{ width: 320 }}>
+      <ChartSettingsPanel
+        config={config}
+        onChange={(patch) => setConfig((c) => ({ ...c, ...patch }))}
+        tables={[{ id: "xrd", label: "XRD", kind: "table" }]}
+        resolveTable={(id) => (id === "xrd" ? xrdTable : null)}
+        placement="outside"
+        onClose={() => {}}
+      />
+    </div>
+  );
+}
+
+export const SettingsFigureType: StoryObj = {
+  name: "設定パネル: 図の型の行（組み込みの型を当てる・自分の型を保存）",
+  render: () => (
+    <ErrorBoundary>
+      <FigureTypeDemo />
     </ErrorBoundary>
   ),
 };
