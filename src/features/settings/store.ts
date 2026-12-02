@@ -445,6 +445,11 @@ export type Settings = {
    * 未設定 = オン。false にすると Tesseract だけで読み、モデルの自動取得もしない
    */
   ocrNativeEnabled?: boolean;
+  /**
+   * 声で書くとき、AI が聞き違いを直し、頼んだ形に整えるか。未設定 = オン。
+   * 実際に使うのは、AI のモデルが使えるときだけ（呼び出し側で判定）
+   */
+  voiceWritingAi?: boolean;
   /** 文字起こしのヒントにする用語（カンマ区切り。既定は空） */
   meetingVocabulary: string;
   /** 録音中に文字起こしを進めるか（既定 ON） */
@@ -1011,6 +1016,7 @@ function loadStoredSettings(): Settings {
         typeof parsed.meetingLiveTranscribe === "boolean" ? parsed.meetingLiveTranscribe : true,
       // オフだけを持つ（未設定・壊れた値はオン）
       ...(parsed.ocrNativeEnabled === false ? { ocrNativeEnabled: false } : {}),
+      ...(parsed.voiceWritingAi === false ? { voiceWritingAi: false } : {}),
     };
   } catch {
     return DEFAULT_SETTINGS;
@@ -1439,6 +1445,17 @@ export function isOcrNativeEnabled(): boolean {
 export function setOcrNativeEnabled(on: boolean): void {
   const { ocrNativeEnabled: _old, ...rest } = loadSettings();
   saveSettings({ ...rest, ...(on ? {} : { ocrNativeEnabled: false }) });
+}
+
+/** 声で書くとき AI で整える設定か（未設定はオン） */
+export function isVoiceWritingAiEnabled(): boolean {
+  return loadSettings().voiceWritingAi !== false;
+}
+
+/** 声で書くときの AI 利用を保存する（他の設定は触らない。オンに戻すときはキーごと消す） */
+export function setVoiceWritingAiEnabled(on: boolean): void {
+  const { voiceWritingAi: _old, ...rest } = loadSettings();
+  saveSettings({ ...rest, ...(on ? {} : { voiceWritingAi: false }) });
 }
 
 /** 利用者が取り消した・削除した文字起こしモデルか（自動では取得し直さない印） */

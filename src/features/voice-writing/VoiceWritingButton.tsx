@@ -8,9 +8,16 @@ import { ChevronDown, FileAudio, Mic, Square } from "lucide-react";
 import { useT } from "../../i18n";
 import { formatShortcut } from "../../lib/shortcut-label";
 import { onMenuAction } from "../../lib/menu-events";
+import { isVoiceWritingAiEnabled } from "../settings/store";
 import { useMeetingRecorder } from "../meeting-recorder/use-meeting-recorder";
 import { startVoiceWriting, stopVoiceWriting } from "./controller";
-import { getVoiceWritingState, isVoiceWritingActive, useVoiceWriting, type VoiceWritingError } from "./store";
+import {
+  getVoiceWritingState,
+  isVoiceWritingActive,
+  useVoiceWriting,
+  type VoiceWritingError,
+  type VoiceWritingNotice,
+} from "./store";
 
 // ── 純関数（表示条件・ショートカットの判定） ──
 
@@ -50,6 +57,10 @@ const ERROR_KEY: Record<VoiceWritingError, string> = {
   failed: "voiceWriting.error.failed",
 };
 
+const NOTICE_KEY: Record<VoiceWritingNotice, string> = {
+  existing: "voiceWriting.notice.existing",
+};
+
 /** 終わった理由を出しておく時間 */
 const ERROR_SHOW_MS = 5_000;
 /** ネイティブメニューとキー入力が同じ押下で二重に届いても、切り替えを 1 回にする間隔 */
@@ -64,6 +75,7 @@ export function VoiceWritingButtonView({
   active,
   disabledReason,
   error,
+  notice = null,
   showMenuButton,
   canImport,
   onToggle,
@@ -76,6 +88,8 @@ export function VoiceWritingButtonView({
   disabledReason?: string | null;
   /** 数秒だけ出す終わった理由（出さないときは null） */
   error: VoiceWritingError | null;
+  /** 数秒だけ出す案内（出さないときは null） */
+  notice?: VoiceWritingNotice | null;
   /** ▾ を出すか */
   showMenuButton: boolean;
   /** 「録音から入れる…」を出してよいか。メニューを描くたび（開いている間だけ）に評価する */
@@ -185,6 +199,14 @@ export function VoiceWritingButtonView({
           </div>,
           document.body,
         )}
+      {!error && notice && (
+        <span
+          role="status"
+          className="absolute right-0 top-full z-50 mt-1.5 w-max max-w-[18rem] rounded-md border border-border bg-popover px-2 py-1 text-xs text-foreground shadow-sm"
+        >
+          {t(NOTICE_KEY[notice])}
+        </span>
+      )}
       {error && (
         <span
           role="status"
@@ -204,7 +226,10 @@ export function VoiceWritingButton({
   getEditor,
   onImport,
   canImport,
+  aiEnabled = false,
 }: {
+  /** AI のモデルが使えるか（ノートのヘッダーで AI の項目を出す条件と同じ）。設定の「AI で整える」と合わせて使うか決める */
+  aiEnabled?: boolean;
   /** 今開いているノートの id */
   noteId: string;
   getEditor: () => any;
@@ -223,8 +248,8 @@ export function VoiceWritingButton({
   const disabledReason = meetingBusy && !active ? t("voiceWriting.meetingBusy") : null;
 
   // 切り替え。最新の値を ref 越しに読み、リスナーを張り直さない
-  const latest = useRef({ active, meetingBusy, noteId, getEditor });
-  latest.current = { active, meetingBusy, noteId, getEditor };
+  const latest = useRef({ active, meetingBusy, noteId, getEditor, aiEnabled });
+  latest.current = { active, meetingBusy, noteId, getEditor, aiEnabled };
   const lastToggleAt = useRef(0);
   const toggle = useCallback(() => {
     const cur = latest.current;
@@ -233,7 +258,12 @@ export function VoiceWritingButton({
       return;
     }
     if (cur.meetingBusy) return;
-    void startVoiceWriting({ noteId: cur.noteId, getEditor: cur.getEditor });
+    // AI で整えるのは、設定がオンで AI のモデルが使えるときだけ（始めるたびに設定を読む）
+    void startVoiceWriting({
+      noteId: cur.noteId,
+      getEditor: cur.getEditor,
+      useAi: cur.aiEnabled && isVoiceWritingAiEnabled(),
+    });
   }, []);
 
   // ⌘⇧D（キー入力）とネイティブメニューの両方で受ける。同じ押下で両方届いても 1 回だけ切り替える
@@ -282,11 +312,27 @@ export function VoiceWritingButton({
     return () => window.clearTimeout(id);
   }, [voice.error]);
 
+  // 終わりではない案内（書き終えた記録は声では変えない、など）を数秒だけ出す
+  const [shownNotice, setShownNotice] = useState<VoiceWritingNotice | null>(null);
+  const seenNoticeAt = useRef<number | null>(voice.noticeAt);
+  useEffect(() => {
+    if (voice.noticeAt === seenNoticeAt.current) return;
+    seenNoticeAt.current = voice.noticeAt;
+    if (!voice.notice) {
+      setShownNotice(null);
+      return;
+    }
+    setShownNotice(voice.notice);
+    const id = window.setTimeout(() => setShownNotice(null), ERROR_SHOW_MS);
+    return () => window.clearTimeout(id);
+  }, [voice.notice, voice.noticeAt]);
+
   return (
     <VoiceWritingButtonView
       active={active}
       disabledReason={disabledReason}
       error={shownError}
+      notice={shownNotice}
       showMenuButton={!!onImport}
       canImport={canImport}
       onToggle={toggle}

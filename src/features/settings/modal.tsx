@@ -681,6 +681,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
         // 清書と要約は精密な処理の段。段がオフならモデルの欄を出さない
         aiModelNames={models.length > 0 && preciseTierEnabled ? models.map((m) => m.name) : null}
         aiFallbackName={preciseModel || standardModel || model || models[0]?.name || ""}
+        aiConnected={models.length > 0}
       />
     </div>
   ) : null;

@@ -8189,6 +8189,7 @@ function NoteEditorInner({
             noteId={fileId}
             getEditor={() => editorRef.current}
             onImport={aiAvailable && agentConfigured ? () => setVoiceRoutingOpen(true) : undefined}
+            aiEnabled={!!aiAvailable && !!agentConfigured}
             canImport={() => collectAllSteps(editorRef.current?.document ?? []).length > 0}
           />
         )}

@@ -2,6 +2,11 @@
 
 import { collectAllSteps } from "../../blocks/step/view";
 import { appendParagraphToStep, findBlockById, formatRecordText } from "../voice-routing/apply-records";
+import {
+  MAX_VOICE_TURN_TABLE_COLS,
+  MAX_VOICE_TURN_TABLE_ROWS,
+  type VoiceTurnResult,
+} from "./turn-types";
 
 export type VoiceWrite = { blockId: string; replacedEmpty: boolean };
 
@@ -151,5 +156,219 @@ export function undoWrite(editor: any, w: VoiceWrite): boolean {
     return true;
   } catch {
     return false;
+  }
+}
+
+// ── 段 2: AI が返したものでの組み直し（触るのは今回書いた段落だけ） ──
+
+/** ステップの中で段落の頭に付く時刻（`[09:05] ` / `[01:23] `） */
+const TIME_PREFIX_RE = /^\[\d{1,2}:\d{2}(?::\d{2})?\] /;
+
+const blockText = (b: any): string =>
+  (Array.isArray(b?.content) ? b.content : []).map((c: any) => (typeof c?.text === "string" ? c.text : "")).join("");
+
+/**
+ * 書いた段落の文を置き換える。今の文（頭の時刻を除く）が expectedText と同じときだけ。
+ * 利用者が手で直していたら触らない。頭の時刻は残す
+ */
+export function replaceWrittenText(editor: any, blockId: string, expectedText: string, newText: string): boolean {
+  if (!editor || !newText) return false;
+  const block = findBlockById(editor.document ?? [], blockId);
+  if (!block) return false;
+  const now = blockText(block);
+  let prefix: string | null = null;
+  if (now === expectedText) prefix = "";
+  else {
+    const m = TIME_PREFIX_RE.exec(now);
+    if (m && now.slice(m[0].length) === expectedText) prefix = m[0];
+  }
+  if (prefix === null) return false;
+  try {
+    editor.updateBlock(blockId, { content: [{ type: "text", text: prefix + newText, styles: {} }] });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** 段落の今の文（頭の時刻を除く）。無ければ null */
+export function currentBlockText(editor: any, blockId: string): string | null {
+  const block = findBlockById(editor?.document ?? [], blockId);
+  if (!block) return null;
+  const now = blockText(block);
+  const m = TIME_PREFIX_RE.exec(now);
+  return m ? now.slice(m[0].length) : now;
+}
+
+/** ids を文書の順に並べ直す（文書に無いものは除く） */
+export function orderBlockIds(editor: any, ids: string[]): string[] {
+  const order = new Map(flatten(editor?.document ?? []).map((b, i) => [b.id as string, i]));
+  return [...new Set(ids)].filter((id) => order.has(id)).sort((a, b) => order.get(a)! - order.get(b)!);
+}
+
+/** ids が、同じ親の下で隣り合って（この順に）並んでいるか。表にしてよい条件 */
+export function areAdjacentSiblings(editor: any, ids: string[]): boolean {
+  if (!ids.length) return false;
+  const find = (blocks: any[]): any[] | null => {
+    for (const b of blocks ?? []) {
+      if (!b || typeof b !== "object") continue;
+      if (b.id === ids[0]) return blocks;
+      const hit = find(b.children ?? []);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  const siblings = find(editor?.document ?? []);
+  if (!siblings) return false;
+  const start = siblings.findIndex((b) => b?.id === ids[0]);
+  return ids.every((id, i) => siblings[start + i]?.id === id);
+}
+
+/** 組み直してよいブロックの型（段落だけ。step などの型は変えない） */
+const EDITABLE_TYPES = new Set(["paragraph", "bulletListItem", "numberedListItem"]);
+
+export type VoiceTurnEdit = Extract<VoiceTurnResult, { type: "edit" }>;
+
+/** 組み直しを元に戻すための情報 */
+export type EditUndo =
+  | { kind: "retype"; items: Array<{ id: string; type: string }> }
+  | { kind: "heading"; id: string }
+  | {
+      kind: "table";
+      tableId: string;
+      /** 表に置き換えた段落（元の id・中身のまま） */
+      removed: any[];
+    };
+
+/** 表の中身を BlockNote の形に（空の行・列は作らず、行ごとの列数をそろえる） */
+function buildTableContent(rows: string[][]): any {
+  const clipped = rows
+    .slice(0, MAX_VOICE_TURN_TABLE_ROWS)
+    .map((r) => (Array.isArray(r) ? r : []).slice(0, MAX_VOICE_TURN_TABLE_COLS).map((c) => String(c ?? "")));
+  const cols = Math.max(1, ...clipped.map((r) => r.length));
+  return {
+    type: "tableContent",
+    rows: clipped.map((r) => ({
+      cells: Array.from({ length: cols }, (_, i) => (r[i] ? [{ type: "text", text: r[i], styles: {} }] : [])),
+    })),
+  };
+}
+
+/** 組み直し。文書に無い target は除く（全部無ければ null）。カーソルは組み直した最後のブロックの末尾へ */
+export function applyTurnEdit(editor: any, edit: VoiceTurnEdit, opts: { now: Date }): EditUndo | null {
+  void opts;
+  if (!editor || !edit) return null;
+  const doc: any[] = editor.document ?? [];
+  const found = (edit.targets ?? []).map((id) => findBlockById(doc, id)).filter(Boolean) as any[];
+  if (edit.targets?.length && found.length === 0) return null;
+  // 段落でないもの（step など）は触らない
+  if (found.some((b) => !EDITABLE_TYPES.has(b.type))) return null;
+  try {
+    switch (edit.action) {
+      case "bullets":
+      case "numbered": {
+        if (found.length === 0) return null;
+        const type = edit.action === "bullets" ? "bulletListItem" : "numberedListItem";
+        const items = found.map((b) => ({ id: b.id as string, type: b.type as string }));
+        for (const b of found) editor.updateBlock(b.id, { type });
+        putCursorAtEnd(editor, found[found.length - 1].id);
+        return { kind: "retype", items };
+      }
+      case "heading": {
+        const text = (edit.heading ?? "").trim();
+        if (!text) return null;
+        const id = newBlockId();
+        const heading = { id, type: "heading", props: { level: 3 }, content: [{ type: "text", text, styles: {} }] };
+        if (found.length > 0) {
+          editor.insertBlocks([heading], found[0].id, "before");
+        } else {
+          const cur = cursorBlock(editor);
+          if (!cur) return null;
+          if (cur.type === "step") {
+            const kids: any[] = cur.children ?? [];
+            if (kids.length > 0) editor.insertBlocks([heading], kids[kids.length - 1].id, "after");
+            else editor.updateBlock(cur.id, { children: [heading] });
+          } else {
+            editor.insertBlocks([heading], cur.id, "after");
+          }
+        }
+        putCursorAtEnd(editor, id);
+        return { kind: "heading", id };
+      }
+      case "table": {
+        if (found.length === 0 || !edit.rows?.length) return null;
+        // 同じ親の下で隣り合う段落だけ（取り消しで元の場所へ戻せる形）
+        if (found.length !== edit.targets.length || !areAdjacentSiblings(editor, found.map((b) => b.id))) return null;
+        const tableId = newBlockId();
+        const table = { id: tableId, type: "table", content: buildTableContent(edit.rows) };
+        // 取り消しで元の id のまま戻せるよう、消す前に中身ごと控える
+        const removed = found.map((b) => structuredClone(b));
+        editor.insertBlocks([table], found[0].id, "before");
+        editor.removeBlocks(found.map((b) => b.id));
+        putCursorAtEnd(editor, tableId);
+        return { kind: "table", tableId, removed };
+      }
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+/** 組み直しを元に戻す。戻せなければ false */
+export function undoTurnEdit(editor: any, u: EditUndo): boolean {
+  if (!editor || !u) return false;
+  try {
+    switch (u.kind) {
+      case "retype": {
+        let last: string | null = null;
+        for (const it of u.items) {
+          if (!findBlockById(editor.document ?? [], it.id)) continue;
+          editor.updateBlock(it.id, { type: it.type });
+          last = it.id;
+        }
+        if (last) putCursorAtEnd(editor, last);
+        return last !== null;
+      }
+      case "heading": {
+        if (!findBlockById(editor.document ?? [], u.id)) return false;
+        const all = flatten(editor.document ?? []);
+        const idx = all.findIndex((b) => b.id === u.id);
+        const prev = idx > 0 ? all[idx - 1] : null;
+        editor.removeBlocks([u.id]);
+        if (prev) putCursorAtEnd(editor, prev.id);
+        return true;
+      }
+      case "table": {
+        if (!findBlockById(editor.document ?? [], u.tableId)) return false;
+        // 表の場所へ、消した段落を元の id のまま戻してから表を消す
+        editor.insertBlocks(u.removed, u.tableId, "before");
+        editor.removeBlocks([u.tableId]);
+        const lastId = u.removed[u.removed.length - 1]?.id;
+        if (lastId) putCursorAtEnd(editor, lastId);
+        return true;
+      }
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+/**
+ * 「整えています」の印。保存されない見た目だけ（DOM に data-voice-pending を付け外しする）。
+ * BlockNote のブロックは `data-id` を持つ要素になる。付いた要素の中の文字が薄くなる（app.css）
+ */
+export function setVoicePending(editor: any, blockId: string, on: boolean): void {
+  try {
+    const root: ParentNode | null = editor?.domElement ?? (typeof document !== "undefined" ? document : null);
+    if (!root) return;
+    const esc = typeof CSS !== "undefined" && CSS.escape ? CSS.escape(blockId) : blockId.replace(/["\\]/g, "\\$&");
+    root.querySelectorAll(`[data-id="${esc}"]`).forEach((el) => {
+      if (on) el.setAttribute("data-voice-pending", "");
+      else el.removeAttribute("data-voice-pending");
+    });
+  } catch {
+    // 見た目だけなので失敗しても続ける
   }
 }
