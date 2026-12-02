@@ -3,7 +3,7 @@
 // 素材経由のメモ（sourceAsset 持ち）や、出典のないメモは混入しない。
 
 import { describe, it, expect } from "vitest";
-import { filterMemosByNote } from "./NoteMemosSection";
+import { filterMemosByNote, resolveQuotedMemos } from "./NoteMemosSection";
 import type { CaptureIndex } from "../mobile-capture";
 
 const NOTE_FILE_ID = "note:abc123";
@@ -150,5 +150,43 @@ describe("filterMemosByNote", () => {
     ]);
     expect(filterMemosByNote(index, "abc").map((c) => c.id)).toEqual(["cap_pref", "cap_bare"]);
     expect(filterMemosByNote(index, "wiki:abc").map((c) => c.id)).toEqual(["cap_pref", "cap_bare"]);
+  });
+});
+
+describe("resolveQuotedMemos", () => {
+  const index = makeIndex([
+    { id: "a", text: "A", createdAt: "2026-12-02T00:00:00.000Z", sourceAsset: { fileId: "u", type: "url" } },
+    { id: "b", text: "B", createdAt: "2026-12-02T00:01:00.000Z" },
+    { id: "gone", text: "消した", createdAt: "2026-12-02T00:02:00.000Z", deletedAt: "2026-12-02T01:00:00.000Z" },
+    { id: "arch", text: "しまった", createdAt: "2026-12-02T00:03:00.000Z", archivedAt: "2026-12-02T01:00:00.000Z" },
+    { id: "mine", text: "付けた", createdAt: "2026-12-02T00:04:00.000Z", sourceNote: { fileId: NOTE_FILE_ID } },
+  ]);
+
+  it("本文の順に並べ、同じメモの 2 回目以降の引用はまとめる", () => {
+    const r = resolveQuotedMemos(index, [
+      { blockId: "q2", captureId: "b" },
+      { blockId: "q1", captureId: "a" },
+      { blockId: "q3", captureId: "b" },
+    ]);
+    expect(r.map((x) => [x.memo.id, x.blockId])).toEqual([["b", "q2"], ["a", "q1"]]);
+  });
+
+  it("削除したメモ・見つからないメモ・付けたメモの段に出るものは出さず、アーカイブしたメモは出す", () => {
+    const r = resolveQuotedMemos(
+      index,
+      [
+        { blockId: "q1", captureId: "gone" },
+        { blockId: "q2", captureId: "missing" },
+        { blockId: "q3", captureId: "mine" },
+        { blockId: "q4", captureId: "arch" },
+      ],
+      new Set(["mine"]),
+    );
+    expect(r.map((x) => x.memo.id)).toEqual(["arch"]);
+  });
+
+  it("索引や引用が無ければ空", () => {
+    expect(resolveQuotedMemos(null, [{ blockId: "q", captureId: "a" }])).toEqual([]);
+    expect(resolveQuotedMemos(index, undefined)).toEqual([]);
   });
 });

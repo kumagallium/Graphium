@@ -95,7 +95,7 @@ Click a single memo to open its detail: edit the text (an **Edit history** is ke
 
 <Badge type="tip" text="Added in v0.176.1 (2026-11-30)" /> A memo attached to a material, a note, a paragraph, or a link between steps shows what it is attached to: at the bottom of the card in **Gallery** view, and in the **Attached to** column in **List** view. Memos taken from a PDF also show the page. In the detail you can click it to go there: a material opens at the side, and a note opens full screen. A memo that stands on its own shows nothing.
 
-Each note also has a **Memos** tab in its right panel, showing the memos attached to that note.
+Each note also has a **Memos** tab in its right panel, showing the memos attached to that note. Memos the note quotes in its body (from a web clip, a material, or another note) are listed below them under **Memos quoted in this note**, even when they are attached elsewhere. Click one to show the quote in the note.
 
 ### Reactions on memos <Badge type="tip" text="Added in v0.175.0 (2026-11-30)" /> {#memo-reactions}
 

@@ -3845,6 +3845,9 @@ export const ko: Record<string, string> = {
   // ブロック紐付きメモ
   "memo.addToBlock": "📝 메모 추가",
   "memo.showLinkedBlock": "클릭해서 연결된 블록 보기",
+  "memo.attachedSection": "이 노트에 붙은 메모",
+  "memo.quotedSection": "이 노트에서 인용한 메모",
+  "memo.showQuoteBlock": "클릭해서 인용한 위치 보기",
   "memo.linkedBlock": "연결된 블록",
   // Memo marker and popover on materials (image / video / PDF) placed in a note
   "memoAnchor.chipCount": "메모 {count}개",

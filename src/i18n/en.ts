@@ -3939,6 +3939,9 @@ export const en: Record<string, string> = {
   // ブロック紐付きメモ
   "memo.addToBlock": "📝 Add memo",
   "memo.showLinkedBlock": "Click to show the linked block",
+  "memo.attachedSection": "Memos attached to this note",
+  "memo.quotedSection": "Memos quoted in this note",
+  "memo.showQuoteBlock": "Click to show where it is quoted",
   "memo.linkedBlock": "Linked block",
   // Memo marker and popover on materials (image / video / PDF) placed in a note
   "memoAnchor.chipCount": "{count} memo(s)",
