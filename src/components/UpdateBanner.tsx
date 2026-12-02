@@ -7,6 +7,7 @@
 //                               （企業プロキシ等。手動ダウンロードに案内する）
 
 import { useCallback, useEffect, useState } from "react";
+import { ExternalLink } from "lucide-react";
 import { useLocale } from "../i18n";
 import { openExternalUrl } from "../lib/external-link";
 import { securityUpdatesManualUrl } from "../lib/update-security";
@@ -114,6 +115,9 @@ export function UpdateBanner() {
     color: "#2d5a32",
     textDecoration: "underline",
     cursor: "pointer",
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 2,
   } as const;
 
   const linkButtonStyle = {
@@ -155,6 +159,8 @@ export function UpdateBanner() {
             style={securityLinkStyle}
           >
             {t("updater.securityLearnMore")}
+            {/* OS のブラウザで開く（別のモニターに出ることもある）ので ↗ で示す */}
+            <ExternalLink size={11} aria-hidden="true" />
           </button>
         )}
         <button
