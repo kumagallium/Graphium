@@ -76,7 +76,7 @@ Send text the user selects in Chrome (or the current page's URL and title) to th
 | Permission | Justification |
 |---|---|
 | `activeTab` | When the user clicks the toolbar icon, presses the shortcut or uses the context menu, read the selected text, title and URL of that tab only. |
-| `scripting` | Run a small function in the active tab, only at the moment the user clips, to read the current selection, title, URL and the page's DOI metadata. No code is injected otherwise. |
+| `scripting` | Run a small function in the active tab, only at the moment the user clips, to read the current selection, title, URL and the page's DOI metadata (on Kindle's Notes and highlights page, also the open book's ID and title). No code is injected otherwise. |
 | `contextMenus` | Add "Clip to Graphium" (on a selection) and "Clip this page to Graphium" (on a page) to the right-click menu. In Chrome's PDF viewer this is the only way to read the selection. |
 | `storage` | Keep the pairing code for the local Graphium app and the clips that could not be sent yet because Graphium was not running. |
 | Host permission `http://127.0.0.1/*` | Send clips to the Graphium app on the same computer (its local server listens on 127.0.0.1). No other host is contacted. |

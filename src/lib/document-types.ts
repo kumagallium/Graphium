@@ -1087,6 +1087,23 @@ export type ChatMessage = {
    * optional な plain JSON なので旧ビルドの読み込みを壊さない。
    */
   editProposals?: ChatEditProposal[];
+  /**
+   * MCP Apps のパネル（assistant メッセージのみ）。外の MCP サーバーの道具が ui:// の HTML を持つとき、
+   * 回答の下に隔離した枠で描く。HTML 自体は持たず、開くたびにサーバーから取り直す。
+   * optional な plain JSON なので旧ビルドの読み込みを壊さない。
+   */
+  appPanels?: ChatAppPanel[];
+};
+
+/** チャットの MCP Apps のパネル 1 件（ChatMessage.appPanels）。result は MCP の CallToolResult */
+export type ChatAppPanel = {
+  server: string;
+  tool: string;
+  resourceUri: string;
+  input: Record<string, unknown>;
+  result?: unknown;
+  /** 結果が大きすぎてサーバーが載せなかった（パネルは出さず、その旨を 1 行で伝える） */
+  resultOmitted?: boolean;
 };
 
 /** チャットの修正案 1 件（1 つのノート・スキルへの変更のまとまり。ChatMessage.editProposals） */

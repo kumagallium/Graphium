@@ -1148,8 +1148,9 @@ export const ja: Record<string, string> = {
   // ── エクスポート / バックアップ ──
   "settings.export.title": "書き出しとバックアップ",
   "settings.export.summary": "すべてのノートを手元のファイルとして取り出せます。",
-  "settings.export.help": "全ノートを Markdown ファイルとして、または生データ (.graphium.json) のバックアップとしてダウンロードできます。バックアップにはアーカイブ・ゴミ箱を含む全ノートとナレッジ・スキルのドキュメントが含まれます（画像・PDF などのメディアファイルは含みません）。",
+  "settings.export.help": "全ノートを Markdown ファイル、来歴データ（PROV-JSON-LD）、または生データ (.graphium.json) のバックアップとしてダウンロードできます。PROV-JSON-LD は 1 ノート 1 ファイルの zip で、計画ノートには計画の PROV も入り、ノートどうしのつながりは直下の index.jsonld にまとまります。バックアップにはアーカイブ・ゴミ箱を含む全ノートとナレッジ・スキルのドキュメントが含まれます（画像・PDF などのメディアファイルは含みません）。",
   "settings.export.markdownZip": "全ノートを書き出す (Markdown)",
+  "settings.export.provZip": "全ノートを書き出す (PROV-JSON-LD)",
   "settings.export.backupZip": "バックアップをダウンロード (JSON)",
   "settings.export.done": "{count} 件を書き出しました。",
   "settings.export.doneWithFailures": "{count} 件を書き出しました（{failed} 件失敗 — 詳細はコンソールを確認）。",
@@ -1474,6 +1475,7 @@ export const ja: Record<string, string> = {
   "settings.mcp.confirmStdio.cancel": "キャンセル",
   "toolApproval.title": "道具を使ってよいですか？",
   "toolApproval.lead": "AI が「{server}」の「{tool}」を使おうとしています。",
+  "toolApproval.leadPanel": "チャットの中の「{server}」の画面が、「{tool}」を使おうとしています。",
   "toolApproval.why": "この道具は外のデータを書き換えるかもしれません（投稿・送信・削除など）。内容を確かめてから選んでください。",
   "toolApproval.inputs": "渡す内容",
   "toolApproval.remember": "「{server}」は今後確認しない（設定の MCP サーバーで戻せます）",
@@ -1691,6 +1693,21 @@ export const ja: Record<string, string> = {
   "standaloneChat.folderScope.clear": "フォルダの指定を外す",
   "standaloneChat.folderScope.empty": "フォルダはまだありません",
   "aiChat.pageScope": "ページ全体",
+  // MCP Apps のパネル（外の MCP サーバーの道具が出す画面）
+  "mcpApp.loading": "道具の画面を読み込んでいます...",
+  "mcpApp.frameTitle": "{tool} の画面",
+  "mcpApp.unsupportedPlatform": "この道具には画面がありますが、Windows のデスクトップ版では表示できません。上の文章の答えはそのままお読みいただけます。",
+  "mcpApp.omitted": "この道具には画面がありますが、結果が大きいためここには表示していません。",
+  "mcpApp.resourceFailed": "「{server}」の画面を読み込めませんでした。設定でこのサーバーが有効になっているかご確認ください。",
+  "mcpApp.unreachable": "Graphium の裏で動くサービスに届かなかったため、画面を表示できません。",
+  "mcpApp.navigated": "パネルが自分で移動したので閉じました。",
+  "mcpApp.callDeclined": "利用者が実行を断りました。",
+  "mcpApp.linkRequest": "このパネルがリンクを開こうとしています: {url}",
+  "mcpApp.linkOpen": "開く",
+  "mcpApp.composeRequest": "このパネルが、チャットにこう書こうとしています",
+  "mcpApp.composeAccept": "入力欄に入れる",
+  "mcpApp.composeDismiss": "やめる",
+  "mcpApp.contextNote": "（パネルの状態: {text}）",
   // メッセージの編集&再実行・回答の再生成・チャット分岐
   "aiChat.editMessage": "編集して再実行",
   "aiChat.editAndResend": "再実行",
@@ -1939,6 +1956,7 @@ export const ja: Record<string, string> = {
   "nav.exportMarkdownTooltip": "選んだノートを Markdown でダウンロード（1 件なら .md、2 件以上は 1 ノート 1 ファイルの zip）",
   "nav.exportingMarkdown": "書き出し中...",
   "nav.exportMarkdownFailed": "{failed} 件は書き出せませんでした（詳細はコンソール）",
+  "nav.exportProvTooltip": "選んだノートの来歴データ（W3C PROV 形式）をダウンロード（1 件なら .jsonld、2 件以上や計画ノートは、つながりの索引つきの zip）",
   "nav.trashAndArchive": "ゴミ箱・アーカイブ",
   "nav.untitled": "(無題)",
   "nav.home": "ホーム",
@@ -3201,6 +3219,11 @@ export const ja: Record<string, string> = {
   "mobile.update.failed": "確かめられませんでした",
   "mobile.update.idle": "更新",
 
+  // ── 未接続のまま撮ったときの「つないで送る」帯 ──
+  "mobile.reconnect.message": "未接続です。{count} 件が送信待ちです",
+  "mobile.reconnect.action": "つないで送る",
+  "mobile.reconnect.dismiss": "閉じる",
+
   // ── PDF エクスポート ──
   "pdf.export": "印刷・PDF",
   "pdf.exporting": "準備中...",
@@ -3276,6 +3299,7 @@ export const ja: Record<string, string> = {
   "bulk.folders": "フォルダに入れる",
   "bulk.knowledge": "ナレッジ化",
   "bulk.exportMarkdown": "書き出す（Markdown）",
+  "bulk.exportProv": "書き出す（PROV-JSON-LD）",
   "bulk.archive": "アーカイブ",
   "bulk.extractSteps": "手順を抽出してノート化",
   "bulk.renameByTitle": "タイトルで名前を変更",
@@ -3939,6 +3963,9 @@ export const ja: Record<string, string> = {
   // ブロック紐付きメモ
   "memo.addToBlock": "📝 メモを追加",
   "memo.showLinkedBlock": "クリックで該当ブロックを表示",
+  "memo.attachedSection": "このノートに付けたメモ",
+  "memo.quotedSection": "このノートで引用しているメモ",
+  "memo.showQuoteBlock": "クリックで引用した場所を表示",
   "memo.linkedBlock": "紐付け先ブロック",
   // ノートに貼った素材（画像・動画・PDF）のメモの印と小窓
   "memoAnchor.chipCount": "メモ {count} 件",

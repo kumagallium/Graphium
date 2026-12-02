@@ -17,6 +17,8 @@ export type ToolApprovalRequest = {
   title?: string;
   /** AI が道具に渡そうとしている値 */
   input: unknown;
+  /** 誰が呼ぼうとしているか。"panel" はチャットに描いた道具の画面（MCP Apps）。省略は AI */
+  caller?: "panel";
 };
 
 export type ToolApprovalAnswer = {

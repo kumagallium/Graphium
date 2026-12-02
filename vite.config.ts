@@ -343,6 +343,11 @@ export default defineConfig({
           });
         },
       },
+      // MCP Apps のパネルを描く隔離ページ（/api の外）。同じ宛先に転送する
+      "/mcp-app-sandbox": {
+        target: `http://127.0.0.1:${process.env.PORT ?? 3001}`,
+        changeOrigin: true,
+      },
     },
   },
   // Tauri 環境ではホスト情報をクリアテキストで渡さない

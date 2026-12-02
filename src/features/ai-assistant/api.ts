@@ -4,8 +4,9 @@
 import { apiBase, isTauri } from "../../lib/platform";
 import { toAsciiJson } from "../../lib/ascii-json";
 import type { GroundingScope } from "../../lib/grounding-scope";
+import type { ChatAppPanel } from "../../lib/document-types";
 import { aiErrorFromResponse } from "../../lib/ai-error";
-import { getEnabledMcpServers, getDefaultLLMModel, getSelectedModel, getChatSynthesisLLMModel, getAgenticSearchLLMModel, getAgenticSearchModelName, setMcpServerSkipApproval } from "../settings/store";
+import { getEnabledMcpServers, getDefaultLLMModel, getSelectedModel, getChatSynthesisLLMModel, getAgenticSearchLLMModel, getAgenticSearchModelName, setMcpServerSkipApproval, getDisabledTools } from "../settings/store";
 import { buildChatMcpHeaderValue } from "../settings/mcp-servers-header";
 import { requestToolApproval, type ToolApprovalAnswer, type ToolApprovalRequest } from "./tool-approval";
 import { getActiveProvider } from "../../lib/storage/registry";
@@ -106,12 +107,36 @@ export type TokenUsage = {
 /** 検索 MCP（Tavily 等）のツール結果から抽出した web 出典。 */
 export type WebSource = { title?: string; url: string };
 
+/** 応答に載る MCP Apps のパネル 1 件（サーバー側の形。画面では ChatAppPanel に直す） */
+export type AgentAppPanel = {
+  server: string;
+  tool: string;
+  resource_uri: string;
+  input: Record<string, unknown>;
+  result?: unknown;
+  result_omitted?: true;
+};
+
+/** 応答の app_panels を、チャットに保存する camelCase の形に直す */
+export function toChatAppPanels(panels: AgentAppPanel[] | undefined): ChatAppPanel[] {
+  return (panels ?? []).map((p) => ({
+    server: p.server,
+    tool: p.tool,
+    resourceUri: p.resource_uri,
+    input: p.input ?? {},
+    ...(p.result !== undefined ? { result: p.result } : {}),
+    ...(p.result_omitted ? { resultOmitted: true } : {}),
+  }));
+}
+
 export type AgentRunResponse = {
   session_id: string;
   message: string;
   tool_calls: ToolCallRecord[];
   /** 検索 MCP 由来の web 出典（内蔵 WebSearch 経路では空）。 */
   web_sources?: WebSource[];
+  /** MCP Apps のパネル（道具が ui:// の HTML を持つとき）。result は MCP の CallToolResult */
+  app_panels?: AgentAppPanel[];
   provenance_id: string | null;
   token_usage: TokenUsage;
   model: string | null;
@@ -274,7 +299,7 @@ export async function runAgent(
 }
 
 /** 既定の確かめ方: アプリのダイアログで聞き、「今後確認しない」なら設定に覚える */
-async function confirmToolWithDialog(request: ToolApprovalRequest, signal?: AbortSignal): Promise<boolean> {
+export async function confirmToolWithDialog(request: ToolApprovalRequest, signal?: AbortSignal): Promise<boolean> {
   const answer: ToolApprovalAnswer = await requestToolApproval(request, signal);
   if (answer.approved && answer.remember && request.server) setMcpServerSkipApproval(request.server, true);
   return answer.approved;
@@ -410,4 +435,52 @@ async function readAgentStream(
   }
   if (!result) throw new Error("Agent stream ended without a result");
   return result;
+}
+
+/** MCP Apps のパネルの HTML とその許可（サーバーが ui:// リソースから取り出したもの） */
+export type McpAppResource = {
+  html: string;
+  /** そのサーバーの道具の注釈（パネルからの呼び出しの承認の判定に使う） */
+  tools?: Array<{ name: string; title?: string; readOnly?: boolean; visibility?: ("model" | "app")[] }>;
+  csp?: { connectDomains?: string[]; resourceDomains?: string[] };
+  permissions?: Record<string, unknown>;
+  prefers_border?: boolean;
+};
+
+/** MCP Apps の API の失敗。status が無いときは通信できなかった（sidecar に届かない） */
+export class McpAppApiError extends Error {
+  constructor(message: string, readonly status?: number) {
+    super(message);
+    this.name = "McpAppApiError";
+  }
+}
+
+async function postMcpApp<T>(path: string, body: unknown): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${apiBase()}/mcp-apps/${path}`, {
+      method: "POST",
+      headers: apiHeaders("chat"),
+      // チャットで無効にしたサーバーは、パネルの経路でも使わない
+      body: JSON.stringify({ ...(body as Record<string, unknown>), disabled_tools: getDisabledTools() }),
+    });
+  } catch (err) {
+    throw new McpAppApiError(err instanceof Error ? err.message : String(err));
+  }
+  if (!res.ok) throw new McpAppApiError(`MCP Apps API error ${res.status}`, res.status);
+  return res.json() as Promise<T>;
+}
+
+/** パネルの HTML を取る（POST /mcp-apps/resource）。tool はそのリソースを宣言した道具（サーバーが照合する） */
+export function fetchMcpAppResource(server: string, uri: string, tool: string): Promise<McpAppResource> {
+  return postMcpApp<McpAppResource>("resource", { server, uri, tool });
+}
+
+/** パネルからの道具の呼び出しを、そのパネルの MCP サーバーへ中継する（POST /mcp-apps/call-tool）。結果は CallToolResult */
+export function callMcpAppTool(
+  server: string,
+  name: string,
+  args: Record<string, unknown> | undefined,
+): Promise<Record<string, unknown>> {
+  return postMcpApp<Record<string, unknown>>("call-tool", { server, name, arguments: args ?? {} });
 }

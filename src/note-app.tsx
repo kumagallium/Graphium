@@ -266,7 +266,7 @@ import {
   generateTitle,
   buildAiDerivedDocument,
 } from "./features/ai-assistant";
-import { generateNoteTitle } from "./features/ai-assistant/api";
+import { generateNoteTitle, toChatAppPanels } from "./features/ai-assistant/api";
 import { useSourceLinks } from "./features/ai-assistant/panel";
 import type { AttachedNote } from "./features/ai-assistant/panel";
 import type { AgentChatMessage, AgentRunRequest } from "./features/ai-assistant";
@@ -663,6 +663,7 @@ import { MeetingRecorderSidebar } from "./features/meeting-recorder/MeetingRecor
 import { MeetingRecorderMount, type MeetingBlockInsertProps } from "./features/meeting-recorder/MeetingRecorderMount";
 import { buildMeetingTranscriptBlock, insertMeetingTranscriptBlock, READY_MEETING_BLOCK_PROPS } from "./blocks/meeting-transcript";
 import { exportNoteToMarkdown, exportNotesAsMarkdown } from "./features/markdown-export";
+import { exportNotesAsProvJsonLd } from "./features/prov-export/bulk-download";
 import { blocksToMarkdown } from "./features/markdown-export/blocks-to-markdown";
 import { selectNoteScopedWikiIds, type WikiEntityInfo } from "./features/prov-export";
 // 新しい書き出しはバレル（index.ts）を避けて個別ファイルから import する
@@ -2370,6 +2371,17 @@ function NoteEditorInner({
   // picker callbacks をエディタ単位で登録するために、エディタ実体を state でも持つ。
   // editorRef.current は ref なので useEffect の依存に乗せられない。
   const [mainEditor, setMainEditor] = useState<any>(null);
+  // メモの欄の「このノートで引用しているメモ」。本文の引用ブロックを本文の順に、元のメモと組にする
+  // （本文の変化に追従する。引用ブロックを消せば外れる）
+  const panelQuoteBlockIds = useQuoteBlockIds(mainEditor, memoQuoteStore.quotes.size > 0);
+  const panelQuotedMemos = useMemo(
+    () =>
+      panelQuoteBlockIds.flatMap((blockId) => {
+        const ref = memoQuoteStore.quotes.get(blockId);
+        return ref ? [{ blockId, captureId: ref.captureId }] : [];
+      }),
+    [panelQuoteBlockIds, memoQuoteStore.quotes],
+  );
   // スラッシュメニューのピッカー（media / bookmark / memo）が
   // どのエディタから呼ばれたかを記憶する。SidePeek からも同じ slash
   // items を使うため、選択結果を呼び出し元のエディタに挿入する必要がある。
@@ -5756,6 +5768,7 @@ function NoteEditorInner({
                 { clientTools: editProposalModule.combineClientTools(agentic, editTools) },
               );
               const editProposals = editTools.proposals();
+              const appPanels = toChatAppPanels(response.app_panels);
               // 引用の正規化は、最初に貼った文脈と道具が返した結果の両方の番号を見る
               const citationContext = [wikiContext, agentic?.collectedContext()].filter(Boolean).join("\n\n") || undefined;
               // Wiki コンテキストが使われた場合、引用情報を処理する。
@@ -5813,6 +5826,7 @@ function NoteEditorInner({
                   timestamp: new Date().toISOString(),
                   ...(toolSteps.length > 0 ? { toolSteps } : {}),
                   ...(editProposals.length > 0 ? { editProposals } : {}),
+                  ...(appPanels.length > 0 ? { appPanels } : {}),
                 },
                 sessionId: response.session_id,
               };
@@ -9076,6 +9090,7 @@ function NoteEditorInner({
                       const block = editorRef.current?.getBlock(blockId);
                       return block ? resolveMemoBlockLabel(block) || null : null;
                     }}
+                    quotedMemos={panelQuotedMemos}
                   />
                 )}
                 {rightTab === "mobile" && mobileInbox && mobileTabAvailable && (
@@ -10609,6 +10624,7 @@ export function NoteApp() {
           clientTools.names.length > 0 ? { clientTools } : undefined,
         );
         const editProposals = editTools?.proposals() ?? [];
+        const appPanels = toChatAppPanels(response.app_panels);
         let assistantMessage = response.message;
         // 使い方: AI に渡した節の番号（[M1] など）が答えに漏れていたら消す（出典は節へのリンクで示す）
         if (helpMode) {
@@ -10656,6 +10672,7 @@ export function NoteApp() {
               // 来歴の道具がたどった線（じっくり調べたときだけ）
               ...((agentic?.walkedEdges().length ?? 0) > 0 ? { walkedEdges: agentic!.walkedEdges() } : {}),
               ...(editProposals.length > 0 ? { editProposals } : {}),
+              ...(appPanels.length > 0 ? { appPanels } : {}),
             },
           ],
           modifiedAt: assistantAt,
@@ -18901,6 +18918,7 @@ export function NoteApp() {
               for (const id of ids) await fm.handleArchiveNote(id);
             }}
             onExportMarkdown={(ids) => exportNotesAsMarkdown(getActiveProvider(), ids)}
+            onExportProvJsonLd={(ids) => exportNotesAsProvJsonLd(getActiveProvider(), ids)}
             onOpenWikiPeek={(wikiNoteId) => openListPeek(wikiNoteId)}
             onSetNoteContexts={fm.updateNoteContexts}
             onShareSelected={

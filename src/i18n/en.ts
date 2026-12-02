@@ -1148,8 +1148,9 @@ export const en: Record<string, string> = {
   // ── エクスポート / バックアップ ──
   "settings.export.title": "Export and backup",
   "settings.export.summary": "Take every note out as files on your own disk.",
-  "settings.export.help": "Download all notes as Markdown files, or as a raw-data backup (.graphium.json) covering every note, knowledge, and skill document — including archived and trashed ones. Media files (images, PDFs) are not included.",
+  "settings.export.help": "Download all notes as Markdown files, as provenance data (PROV-JSON-LD: a zip with one file per note, the plan PROV for plan notes, and an index.jsonld of how the notes connect), or as a raw-data backup (.graphium.json) covering every note, knowledge, and skill document — including archived and trashed ones. Media files (images, PDFs) are not included.",
   "settings.export.markdownZip": "Export all notes (Markdown)",
+  "settings.export.provZip": "Export all notes (PROV-JSON-LD)",
   "settings.export.backupZip": "Download backup (JSON)",
   "settings.export.done": "Exported {count} files.",
   "settings.export.doneWithFailures": "Exported {count} files ({failed} failed — see console for details).",
@@ -1474,6 +1475,7 @@ export const en: Record<string, string> = {
   "settings.mcp.confirmStdio.cancel": "Cancel",
   "toolApproval.title": "Allow this tool?",
   "toolApproval.lead": "The AI wants to use \"{tool}\" from \"{server}\".",
+  "toolApproval.leadPanel": "The \"{server}\" panel in this chat wants to use \"{tool}\".",
   "toolApproval.why": "This tool may change data outside Graphium (post, send, delete, and so on). Check what it will send before you choose.",
   "toolApproval.inputs": "What it will send",
   "toolApproval.remember": "Don't ask again for \"{server}\" (you can change this under MCP Servers in Settings)",
@@ -1691,6 +1693,21 @@ export const en: Record<string, string> = {
   "standaloneChat.folderScope.clear": "Clear the folder",
   "standaloneChat.folderScope.empty": "No folders yet",
   "aiChat.pageScope": "Page",
+  // MCP Apps のパネル（外の MCP サーバーの道具が出す画面）
+  "mcpApp.loading": "Loading the tool's panel...",
+  "mcpApp.frameTitle": "Panel from {tool}",
+  "mcpApp.unsupportedPlatform": "This tool has a panel, but it can't be shown in the Windows desktop app. The text answer above is complete.",
+  "mcpApp.omitted": "This tool has a panel, but its result was too large to show here.",
+  "mcpApp.resourceFailed": "Couldn't load the panel from \"{server}\". Check in Settings that this server is turned on.",
+  "mcpApp.unreachable": "Couldn't reach Graphium's background service, so the panel can't be shown here.",
+  "mcpApp.navigated": "This panel moved itself to another page, so it was closed.",
+  "mcpApp.callDeclined": "The user declined to run this tool.",
+  "mcpApp.linkRequest": "This panel is trying to open a link: {url}",
+  "mcpApp.linkOpen": "Open",
+  "mcpApp.composeRequest": "This panel wants to write this in the chat",
+  "mcpApp.composeAccept": "Put in input",
+  "mcpApp.composeDismiss": "Dismiss",
+  "mcpApp.contextNote": "(Panel state: {text})",
   // メッセージの編集&再実行・回答の再生成・チャット分岐
   "aiChat.editMessage": "Edit and resend",
   "aiChat.editAndResend": "Resend",
@@ -1938,6 +1955,7 @@ export const en: Record<string, string> = {
   "nav.exportMarkdownTooltip": "Download the selected notes as Markdown (one note: a .md file; two or more: a zip with one file per note)",
   "nav.exportingMarkdown": "Exporting...",
   "nav.exportMarkdownFailed": "{failed} could not be exported (see console for details)",
+  "nav.exportProvTooltip": "Download the provenance data (W3C PROV) of the selected notes (one note: a .jsonld file; two or more, or a plan note: a zip with an index of how they connect)",
   "nav.trashAndArchive": "Trash & Archive",
   "nav.untitled": "(untitled)",
   "nav.home": "Home",
@@ -3202,6 +3220,11 @@ export const en: Record<string, string> = {
   "mobile.update.failed": "Couldn't check",
   "mobile.update.idle": "Updates",
 
+  // ── "Connect and send" banner after capturing while not connected ──
+  "mobile.reconnect.message": "Not connected. {count} waiting to send",
+  "mobile.reconnect.action": "Connect and send",
+  "mobile.reconnect.dismiss": "Dismiss",
+
   // ── PDF エクスポート ──
   "pdf.export": "Print / PDF",
   "pdf.exporting": "Preparing...",
@@ -3277,6 +3300,7 @@ export const en: Record<string, string> = {
   "bulk.folders": "Add to folder",
   "bulk.knowledge": "Add to Knowledge",
   "bulk.exportMarkdown": "Export (Markdown)",
+  "bulk.exportProv": "Export (PROV-JSON-LD)",
   "bulk.archive": "Archive",
   "bulk.extractSteps": "Extract steps into notes",
   "bulk.renameByTitle": "Rename by title",
@@ -3939,6 +3963,9 @@ export const en: Record<string, string> = {
   // ブロック紐付きメモ
   "memo.addToBlock": "📝 Add memo",
   "memo.showLinkedBlock": "Click to show the linked block",
+  "memo.attachedSection": "Memos attached to this note",
+  "memo.quotedSection": "Memos quoted in this note",
+  "memo.showQuoteBlock": "Click to show where it is quoted",
   "memo.linkedBlock": "Linked block",
   // Memo marker and popover on materials (image / video / PDF) placed in a note
   "memoAnchor.chipCount": "{count} memo(s)",

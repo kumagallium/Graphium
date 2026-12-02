@@ -133,3 +133,70 @@ export const Empty: Story = {
     </PanelFrame>
   ),
 };
+
+// ── 引用しているメモ ─────────────
+// Web クリップや素材から書いたメモは、付け先がノートではない（sourceAsset）。
+// 本文で引用していれば「このノートで引用しているメモ」の段に出る。押すと引用ブロックを示す
+const clipIndex: CaptureIndex = {
+  version: 1,
+  updatedAt: "2026-12-02T10:00:00.000Z",
+  captures: [
+    {
+      id: "cap_clip_1",
+      text: "発酵は温度より時間で見る。\n\n— パン作りの基本",
+      createdAt: "2026-12-02T09:50:00.000Z",
+      sourceAsset: { fileId: "url_bread", type: "url" },
+    },
+    {
+      id: "cap_clip_2",
+      text: "二次発酵の終わりは、指で押した跡がゆっくり戻るとき。\n\n— パン作りの基本",
+      createdAt: "2026-12-02T09:51:00.000Z",
+      sourceAsset: { fileId: "url_bread", type: "url" },
+    },
+    {
+      id: "cap_note",
+      text: "次は水分を 5% 増やして比べる。",
+      createdAt: "2026-12-02T09:55:00.000Z",
+      sourceNote: { fileId: NOTE_FILE_ID, title: "パン作りの基本" },
+    },
+  ],
+};
+
+export const QuotedOnly: Story = {
+  name: "引用しているメモだけ（Web クリップのノート）",
+  render: () => (
+    <PanelFrame>
+      <NoteMemosSection
+        noteFileId={NOTE_FILE_ID}
+        noteTitle="パン作りの基本"
+        captureIndex={{ ...clipIndex, captures: clipIndex.captures.slice(0, 2) }}
+        onCreateMemo={async (text) => console.log("[NoteMemosSection] create:", text)}
+        onHighlightBlock={(blockId) => console.log("[NoteMemosSection] highlight:", blockId)}
+        quotedMemos={[
+          { blockId: "q1", captureId: "cap_clip_1" },
+          { blockId: "q2", captureId: "cap_clip_2" },
+        ]}
+      />
+    </PanelFrame>
+  ),
+};
+
+export const AttachedAndQuoted: Story = {
+  name: "付けたメモと引用しているメモ",
+  render: () => (
+    <PanelFrame>
+      <NoteMemosSection
+        noteFileId={NOTE_FILE_ID}
+        noteTitle="パン作りの基本"
+        captureIndex={clipIndex}
+        onCreateMemo={async (text) => console.log("[NoteMemosSection] create:", text)}
+        onDeleteMemo={(id) => console.log("[NoteMemosSection] delete:", id)}
+        onHighlightBlock={(blockId) => console.log("[NoteMemosSection] highlight:", blockId)}
+        quotedMemos={[
+          { blockId: "q1", captureId: "cap_clip_1" },
+          { blockId: "q2", captureId: "cap_clip_2" },
+        ]}
+      />
+    </PanelFrame>
+  ),
+};

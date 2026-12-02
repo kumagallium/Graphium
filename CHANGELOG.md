@@ -1,5 +1,29 @@
 # Changelog
 
+## [v0.180.0](https://github.com/kumagallium/Graphium/compare/v0.179.1...v0.180.0) - 2026-12-02
+
+- fix(ocr): read phone photos upright (apply the EXIF orientation) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2003
+- [docs] Manual: badge for memos quoted in the note (v0.179.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2001
+- feat(prov-export): export the PROV-JSON-LD of selected or all notes as one ZIP by @kumagallium in https://github.com/kumagallium/Graphium/pull/2005
+
+## [v0.179.1](https://github.com/kumagallium/Graphium/compare/v0.179.0...v0.179.1) - 2026-12-02
+
+- [feat] Translate Korean keys added upstream since v0.120 by @soonsimi in https://github.com/kumagallium/Graphium/pull/2000
+- Offer "Connect and send" right after capturing while not connected by @kumagallium in https://github.com/kumagallium/Graphium/pull/2002
+
+## [v0.179.0](https://github.com/kumagallium/Graphium/compare/v0.178.1...v0.179.0) - 2026-12-02
+
+- feat(memos): list memos quoted in the note in its Memos tab by @kumagallium in https://github.com/kumagallium/Graphium/pull/1998
+
+## [v0.178.1](https://github.com/kumagallium/Graphium/compare/v0.178.0...v0.178.1) - 2026-12-02
+
+- [docs] Manual: memo from any app (v0.178.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/1995
+- fix(web-clip): one note per book on Kindle's notes and highlights page by @kumagallium in https://github.com/kumagallium/Graphium/pull/1997
+
+## [v0.178.0](https://github.com/kumagallium/Graphium/compare/v0.177.8...v0.178.0) - 2026-12-02
+
+- [feat] Memo from any app: an OS-wide shortcut opens a small memo window by @kumagallium in https://github.com/kumagallium/Graphium/pull/1992
+
 ## [v0.177.8](https://github.com/kumagallium/Graphium/compare/v0.177.7...v0.177.8) - 2026-12-01
 
 - docs(manual): say where OpenSSL and the WebView come from by @kumagallium in https://github.com/kumagallium/Graphium/pull/1990

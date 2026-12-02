@@ -32,6 +32,20 @@ Other ways in:
 | **File → New Memo** | Native menu in the [desktop app](/desktop-app), same `⌘⇧M` shortcut |
 | **Save as memo** | While reading a PDF or web page in [materials](/materials-and-citations), select text to quote it into a memo |
 
+### Memo from any app {#memo-from-any-app}
+
+<Badge type="tip" text="Added in v0.178.0 (2026-12-02)" />
+
+In the [desktop app](/desktop-app) on macOS and Windows, you can write a memo without switching to Graphium. Turn on **Memo from any app** in [Settings → Display & Language](/settings), and press `⌃⇧M` (`Alt+Shift+M` on Windows) while using any app. A small window opens with only a text box. Write, and press `⌘Enter` (`Ctrl+Enter`) to save. The window closes and you are back in the app you were using.
+
+- The memo is not attached to a note or a material. It goes to your memo collection.
+- While you are using the main Graphium window, the same key opens the usual quick memo, attached to what you are looking at.
+- `Esc` closes the window without saving. What you wrote is still there the next time you open it, even after restarting the app. If saving fails, your text stays too.
+- To change the key, click it in Settings and press a new one. Combine at least two modifier keys with a letter, a digit, Space or `F1`–`F12`.
+- You can choose the same key as inside Graphium (`⌘⇧M` / `Ctrl+Shift+M`). Other apps then lose it — in Teams, for example, it mutes your microphone.
+
+It works only while Graphium is running, and is off until you turn it on.
+
 ## The phone view
 
 Open [the app](https://kumagallium.github.io/Graphium/app/) in your phone's browser — the QR code in the desktop's [Settings → Storage → Send from your phone or browser → Send from your phone](/settings) gets you there in one scan. On a phone, Graphium shows a home built for capture: your capture history under **Captures**, and a capture bar fixed at the bottom with six ways in — **Write**, **URL**, **Photo**, **Video**, **Voice**, and **Library**.
@@ -81,7 +95,7 @@ Click a single memo to open its detail: edit the text (an **Edit history** is ke
 
 <Badge type="tip" text="Added in v0.176.1 (2026-11-30)" /> A memo attached to a material, a note, a paragraph, or a link between steps shows what it is attached to: at the bottom of the card in **Gallery** view, and in the **Attached to** column in **List** view. Memos taken from a PDF also show the page. In the detail you can click it to go there: a material opens at the side, and a note opens full screen. A memo that stands on its own shows nothing.
 
-Each note also has a **Memos** tab in its right panel, showing the memos attached to that note.
+Each note also has a **Memos** tab in its right panel, showing the memos attached to that note. Memos the note quotes in its body (from a web clip, a material, or another note) are listed below them under **Memos quoted in this note**, even when they are attached elsewhere. Click one to show the quote in the note. <Badge type="tip" text="Added in v0.179.0 (2026-12-02)" />
 
 ### Reactions on memos <Badge type="tip" text="Added in v0.175.0 (2026-11-30)" /> {#memo-reactions}
 
@@ -141,7 +155,7 @@ The pipeline, end to end:
 4. **Point Graphium at it.** In the desktop's [Settings → Storage](/settings), expand **Send from your phone or browser** and open **Send from your phone** — it has the **Inbox folder** picker: choose the folder your cloud storage syncs to, and Graphium reads the `Inbox` subfolder inside it. For Google Drive that is the `Graphium` folder; for OneDrive it is the `Apps/Graphium` folder inside your OneDrive. The same section shows the QR code under **Connect on your phone** (with **Copy URL**) that opens Graphium on the phone in the first place.
 5. **Import.** When files arrive, the **Mobile** icon in the desktop sidebar (at the right end of the **Bring in** row) shows a pending count. Click it to open the mobile inbox, preview each item, then **Import all** or **Import selected**. <Badge type="tip" text="Added in v0.173.7 (2026-11-27)" /> To get rid of something you do not need, tick it and press the trash icon next to **Import selected**; after you confirm, it is removed from the `Inbox` folder without being imported. Photos, videos, and voice notes become [materials](/materials-and-citations); written captures become regular memos and URL bookmarks. Pick a folder under **Send into** <Badge type="tip" text="Added in v0.55.0 (2026-09-04)" /> at the top of the phone screen and what arrives is already in that folder — photos, videos, audio and URLs as materials, and anything you wrote as a memo. The list holds the folders you have used before on that phone, plus the ones in your library if the phone is connected to the same storage; **+ New folder…** creates one on the spot. Your choice is remembered until you change it, so there is nothing to pick each time you send. Duplicates are skipped automatically, a toast summarizes **Imported · skipped · failed**, and an empty inbox simply says **Nothing new**.
 
-Google's sign-in for browser apps lasts about an hour, so the connection lapses between captures. You do not have to reconnect by hand. When you save a memo or register a URL, Graphium renews the connection in that same tap: a small Google window opens, closes by itself, and the capture is sent. The photo, video and library buttons cannot renew in the same tap, because the tap opens the picker. After those, the queue shows **Send (n)**, and one tap renews the connection and sends. If the phone is signed in to more than one Google account, Google may ask which one to use.
+Google's sign-in for browser apps lasts about an hour, so the connection lapses between captures. You do not have to reconnect by hand. When you save a memo or register a URL, Graphium renews the connection in that same tap: a small Google window opens, closes by itself, and the capture is sent. The photo, video and library buttons cannot renew in the same tap, because the tap opens the picker. After those, a bar appears at the top of the screen saying how many captures are waiting, with **Connect and send**. One tap on it renews the connection and sends. If you close the bar, **Send (n)** under the list does the same. If the phone is signed in to more than one Google account, Google may ask which one to use.
 
 OneDrive works a little differently. Microsoft gives Graphium a renewal key that lasts 24 hours from sign-in, and using it does not extend it. During those 24 hours, Graphium renews the connection without opening any window. After 24 hours, the same taps as above (saving a memo, registering a URL, or **Send (n)**) open a small Microsoft window to sign in again.
 

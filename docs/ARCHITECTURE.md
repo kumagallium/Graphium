@@ -808,8 +808,10 @@ includes the note id, resolved via the always-loaded note index in
 not pulled into a single note's export — otherwise the same Insight
 would appear in every source note's bundle. The one multi-note form is the
 **plan export**: a plan note together with the operation notes its table
-links to (nested plans too), written into one file. A whole-workspace
-provenance export, if needed, is a separate workspace-level action.
+links to (nested plans too), written into one file. Exporting many notes
+at once is a separate action that puts each note's own file side by side
+in a ZIP (see [the bulk export](#the-bulk-export) below); it does not merge
+the notes into one graph, and it does not add the Wiki entities.
 
 Each in-scope Wiki entity is added as an `Entity` node with a
 `prov:wasAttributedTo` edge to the generating AI agent, plus a
@@ -1193,6 +1195,49 @@ of its own for these. Use the data:
    only** (declared, not run).
 5. A plan with no Variable at all is not judged: nothing was declared, so
    nothing can be called unplanned.
+
+##### The bulk export
+
+The note list's selection bar (**Export (PROV-JSON-LD)**) and Settings →
+Storage (**Export all notes (PROV-JSON-LD)**) export many notes at once
+(`features/prov-export/bulk-export.ts` builds the files,
+`bulk-download.ts` reads the saved data and downloads them). It composes the
+existing builders and adds no new PROV mapping:
+
+| ZIP entry | Built by |
+|---|---|
+| `notes/<title>.jsonld` | `buildNoteProvJsonLdText` — the saved-document form of the per-note export (also used by MCP `export_prov` and the shared folder's readable copies). AI chats are off and no Wiki entities are passed |
+| `plans/<title>.plan.jsonld` | `buildPlanProvJsonLd`, for every exported note that is a plan note (index `kind`, falling back to the document) |
+| `index.jsonld` | An index of the export, below |
+
+`index.jsonld` uses the same `@context` as the note files. Its `@graph`
+starts with a `prov:Collection` for the export (`graphium:export/<time>`,
+`prov:hadMember` every exported note, and `graphium:failed` for notes or
+plans that could not be built). Then one `Entity` per exported note, with
+the same `@id` as in its own file (`graphium:note/<id>`), its title,
+`graphium:file` (and `graphium:planFile`), `graphium:noteKind`,
+`dcterms:created` / `dcterms:modified`, `graphium:archivedAt` /
+`graphium:trashedAt` from the index, and the lines to other notes, read the
+same way as the workspace graph (`buildNoteGraph`):
+
+| Source in the note | In `index.jsonld` |
+|---|---|
+| `derivedFromNoteId` | `prov:wasDerivedFrom` |
+| `noteLinks` whose target was not derived from this note (`noteLinkKind`), and `knowledgeLinks` | `dcterms:references` |
+| `provLinks` of type `informed_by` that point at another note | `prov:wasInfluencedBy` |
+
+A `noteLinks` line to a note derived from this one is left out: the child
+carries it as `prov:wasDerivedFrom`. A target outside the export is still
+written; it has no `graphium:file`. The same lines are present inside each
+note's file (`prov:wasDerivedFrom`, `dcterms:references`, and the
+`graphium:note/<id>/output/<id>` stubs that steps use), so the index is a
+per-note summary, not a second source of truth.
+
+The bulk export reads saved documents and the saved index, captures and
+media index, like the Markdown bulk export, so an unsaved edit in an open
+note is not included. The full export covers `provider.listFiles()`, which
+includes archived and trashed notes. A note that fails to load or build is
+counted and the rest continue; the loop yields to the UI every ten notes.
 
 ##### Diagrams
 
@@ -3624,7 +3669,8 @@ The same `src/` tree is built four different ways.
   for scripts). The only additions are Google Identity Services for the Drive
   sign-in (`accounts.google.com/gsi/…` in `script-src` / `style-src` /
   `frame-src`), the YouTube player frame
-  (`https://www.youtube-nocookie.com/embed/` in `frame-src`), and a `sha256-…` hash for each inline `<script>` left in the
+  (`https://www.youtube-nocookie.com/embed/` in `frame-src`), `'self'` in
+  `frame-src` for the MCP Apps panel page `/mcp-app-sandbox` (§6.1), and a `sha256-…` hash for each inline `<script>` left in the
   HTML (the returning-visitor redirect in `index.html`). `object-src` and
   `frame-src` also allow `blob:` so the shared library's PDF preview
   (`<embed>` of a blob URL) works: Chrome's PDF viewer checks the embed
@@ -4295,7 +4341,9 @@ The same `src/` tree is built four different ways.
   their SHA-256 matches; the character dictionary is embedded in the binary.
   `ocr_recognize` receives the image's raw bytes over IPC, never a file path,
   so it cannot be pointed at other files; decoding is bounded in dimensions
-  and memory. Images are processed on the device only.
+  and memory, and applies the EXIF orientation so a phone photo (landscape
+  pixels plus a "rotate 90°" mark) is read upright, as it is shown. Images
+  are processed on the device only.
 - Vision (macOS) is never handed the attacker-chosen bytes. The image goes
   through the same bounded `decode_image`, is composited onto white, shrunk
   to a long side of at most 3000 px and re-encoded as a PNG by Graphium
@@ -5973,6 +6021,111 @@ clients sending `X-MCP-Servers`, one on a curated list or `readOnlyHint` on a
 "don't ask again" server (name-only matches elsewhere are ignored). The app
 sends only the curated search servers (remote with `approvalFreeTools`) for
 world grounding; other user-added servers are not used.
+
+**Drawing outside servers' panels (MCP Apps host).** A tool of a
+user-registered server may name a `ui://` HTML resource in its
+`_meta.ui.resourceUri` (MCP Apps). The client tells servers it can draw them
+(`capabilities.extensions["io.modelcontextprotocol/ui"]`), and `getMCPTools`
+records the resource and the tool's `_meta.ui.visibility` in `toolInfo`.
+Tools whose visibility is only `"app"` exist for their panel and are not
+offered to the model, and are left out of `toolInfo` too, so that for a name
+two servers share, `tools` and `toolInfo` always describe the same tool (the
+approval check and `app_panels` read `toolInfo`). When the AI called a tool with a panel, the reply
+carries `app_panels` (`services/app-panels.ts`: server name, tool, resource,
+input and the tool's `CallToolResult`; a result over 512 KB as JSON is left
+out), and the client keeps them on the message (`ChatMessage.appPanels`,
+DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
+
+- `POST /api/mcp-apps/resource { server, tool, uri }` reads the HTML from that
+  server (only `ui://`, only `text/html;profile=mcp-app`, at most 10 MB), and
+  only the resource that `tool`'s own definition declares in
+  `_meta.ui.resourceUri`: a saved chat (which may come from someone else's
+  note) cannot make the app read an arbitrary `ui://` resource (403 when it
+  differs). Both panel routes honor the chat's disabled servers
+  (`disabled_tools` in the body; a disabled server is 404) and reject
+  non-string or over-long names; tool names are looked up as own properties
+  only. The response also lists that server's tools (`name`, `title`,
+  `readOnly`, `visibility`) for the approval check below. The
+  HTML is returned as a JSON string, never as a document, so the API's own
+  rule ("the API never serves attacker content as a document") still holds.
+- The panel runs in an `<iframe sandbox="allow-scripts">` (never
+  `allow-same-origin`) whose page is `GET /mcp-app-sandbox` on the server,
+  outside `/api`. That page is our own fixed bootstrap; its response carries
+  `Content-Security-Policy: sandbox allow-scripts` plus `connect-src 'none'`
+  (or only the `https://` / `wss://` hosts the resource declares in
+  `_meta.ui.csp`, validated by `sanitizeDomains`: plain `https://` hosts with
+  an optional port of 1-65535, a wildcard only as `*.` followed by two or
+  more labels; no IP literals (including hex, octal and all-numeric
+  forms), `localhost`, single-label hosts, or internal names ending in
+  `.local` / `.internal` / `.lan` / `.home.arpa` / `.localhost` / `.corp` /
+  `.home` / `.intranet` / `.localdomain` / `.test` / `.example` /
+  `.invalid`; public suffixes are not judged, since a server may declare any
+  public host anyway), `frame-src 'none'`,
+  `form-action 'none'`. It takes the HTML once, by `postMessage`, from its
+  parent only, and writes it into itself. The parent hands the HTML over
+  once per frame: a second "ready" means the panel navigated its own frame
+  to this page to receive a document again, so the HTML is not sent and the
+  panel is closed with a one-line note. The once-only gate is kept per
+  iframe element, so when the bridge is rebuilt (input or result changed)
+  the frame is closed and opened anew instead of sending again. The policy stays on the document,
+  so the panel's origin is opaque (`null`): it cannot read the app's page,
+  storage or cookies, its requests to `/api` carry `Origin: null` and are
+  refused as writes, it cannot open windows or nested frames, and its
+  fetch, WebSocket and image/script/style loads go only where the resource
+  said they may (the policy does not stop WebRTC or DNS prefetch, so this is
+  not a claim that nothing else can reach the network). The page holds no data,
+  so another site framing it gains nothing.
+- The app talks to the panel with `AppBridge` (`@modelcontextprotocol/ext-apps`)
+  over `postMessage`, checking that messages come from that frame's window.
+  It sends the stored input and result; it does not call the tool again.
+  The panel may call tools of **its own server** only, and only those whose
+  visibility includes `"app"` (`POST /api/mcp-apps/call-tool`). Panel calls
+  go through the same approval rule as chat calls: the client checks the
+  server's setting (`skipApproval` / `approvalFreeTools`) and the tool's
+  `readOnly` (`features/mcp-apps/call-approval.ts`), shows the usual dialog
+  through `requestToolApproval` when needed, and "don't ask again" is saved
+  the same way as in chat; a refusal returns an `isError` result to the panel.
+  A tool call is never retried after the tool has run (only a failed
+  connection is), and a failure on any panel route (call, resource read,
+  tool listing) does not close the shared client. A link
+  request is not opened at once: the panel shows "this panel wants to open
+  <full URL>" with an Open button under it, and `openExternalUrl` runs only
+  when the user presses it (http/https only; the latest request only).
+  Reading other resources is answered with an error.
+- Chat and context. The host declares `message` only where the screen has a
+  chat input to put text into (the note chat panel and the standalone chat screen, via `onComposeMessage`).
+  `ui/message` is answered `{}` at once, but the text is not written to the
+  input: it is shown under the panel in a "this panel wants to write this in
+  the chat" box (the final text, including the appended context, in a
+  scrollable box of limited height) with "Put in input" and "Dismiss"
+  buttons. Only when the user presses the first one is it put into the input
+  (an empty input takes it as is, otherwise it is added after a line break;
+  the input gets focus); it is never sent. Only the latest request is held (a
+  new one replaces the box, since the user has not accepted it yet). Only
+  `text` blocks are kept, control characters and invisible ones (C0/C1,
+  bidirectional controls, zero-width characters, line/paragraph separators,
+  tag characters, variation selectors; newline and tab stay) are removed, and
+  the text is cut to 4,000 characters; the whole input is cut to 8,000 after
+  the addition. Repeated requests cannot grow the input: nothing enters until
+  a press, and the total is capped. Where there is no input to put it into,
+  the capability is not declared and the request is answered with an error.
+  `ui/update-model-context`
+  (declared as `updateModelContext`) keeps only the latest text per panel (up
+  to 2,000 characters; dropped when the frame is reopened) and replies `{}`;
+  it is not given to the AI by itself.
+  When a message is put into the input, the remembered context is appended
+  after the body as a visible line ("(Panel state: ...)"), so the user can read
+  and delete it before sending; it is never passed as a hidden instruction
+  (`features/mcp-apps/panel-message.ts`).
+- Clipboard. The frame gets `allow="clipboard-write"` only when the resource
+  declares `_meta.ui.permissions.clipboardWrite` as an object (`{}`; `false`, numbers and strings do not count); no other permission
+  (camera, microphone, geolocation, ...) is ever granted
+  (`iframeAllowFor` in `sandbox.ts`).
+- Desktop: macOS allows exactly `http://127.0.0.1:3001/mcp-app-sandbox` in
+  `frame-src` (`tauri.macos.conf.json`). Windows keeps `frame-src 'none'` and
+  shows a one-line note instead of the panel, because WebView2 puts the app's
+  init scripts into frames too (same reason as the YouTube player). The web
+  build allows `'self'` in `frame-src` for the same-origin page.
 
 Prompt-injection guards: the chat system prompt carries
 `MATERIAL_AS_DATA_GUARD` (notes, retrieved passages, imported documents,
