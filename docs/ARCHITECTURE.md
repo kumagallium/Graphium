@@ -4295,7 +4295,9 @@ The same `src/` tree is built four different ways.
   their SHA-256 matches; the character dictionary is embedded in the binary.
   `ocr_recognize` receives the image's raw bytes over IPC, never a file path,
   so it cannot be pointed at other files; decoding is bounded in dimensions
-  and memory. Images are processed on the device only.
+  and memory, and applies the EXIF orientation so a phone photo (landscape
+  pixels plus a "rotate 90°" mark) is read upright, as it is shown. Images
+  are processed on the device only.
 - Vision (macOS) is never handed the attacker-chosen bytes. The image goes
   through the same bounded `decode_image`, is composited onto white, shrunk
   to a long side of at most 3000 px and re-encoded as a PNG by Graphium
