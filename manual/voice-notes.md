@@ -136,18 +136,65 @@ Audio that is not a meeting recording can be transcribed too, for example a voic
 - **Up to 2 hours, and 500 MB for the original file.** A longer one says **This audio is over 2 hours long. Audio up to 2 hours can be transcribed.** A file that is too large says **This audio is too large to transcribe.** The audio itself is kept either way.
 - **No speaker labels.** A meeting recording separates **Me** and **Others**; this audio is not split by speaker.
 
+## Write by voice {#write-by-voice}
+
+Write a note without the mouse or keyboard: the note fills in as you speak. Each time you finish a sentence, what Graphium heard goes in as a paragraph at the cursor. Use it when your hands are busy, for example while wearing gloves.
+
+::: info Desktop app only
+It works in the [desktop app](/desktop-app). It needs no AI model: your voice is turned into text on your computer, with the same transcription model as voice notes. It is not available while a voice note is recording.
+:::
+
+### Starting and stopping
+
+- **Start.** Press the microphone at the top right of the note, or press `⌘⇧D` (`Ctrl+Shift+D` on Windows).
+- **While it is on.** The top of the left sidebar shows the same display as while a voice note records: a red dot, the elapsed time, the level and **Done**. Right after you start, it adds **You can say "next", "undo" or "done"**.
+- **Stop.** Any one of these: press the microphone (now a red square), press **Done**, press `⌘⇧D`, or say "done".
+
+### Where it is written
+
+- It goes in after the paragraph where the cursor is. If the cursor is in an empty paragraph, it goes there.
+- Click somewhere else with the mouse and it keeps writing from there.
+- A sentence written inside a step starts with the current time (`[10:05]`). Outside a step, no time is added.
+
+### Cues you can say
+
+An utterance is a cue only when the whole utterance is that cue. "Next" in the middle of a sentence is written as text.
+
+| What you say | What happens |
+|---|---|
+| "Next", "next step" | Moves to the end of the next step |
+| "Step 3" | Moves to the third step. "Step 3, the room is 26 degrees" moves there, then writes |
+| "To the firing step, ..." | Moves to the step whose title matches exactly, then writes. If it is misheard, it is written as text |
+| "Undo" | Removes the last thing written |
+| "Done" | Ends writing by voice |
+
+- The Japanese cues (such as 次へ, ステップ 3, 取り消し, 終わり) work too.
+- In a note with no steps, "next" and "step 3" are written as text.
+
+### Limits of writing by voice
+
+- Text appears a few seconds after you finish speaking and the room goes quiet. While it turns your speech into text it is not listening, so if you keep talking you may be missed.
+- You can speak for up to 30 seconds at a time. Past that, it cuts there.
+- The sound is not kept, so you cannot listen again later. If you want to, record a voice note and use **Add from a recording…**.
+- A misheard word or number goes in as it is. Check the screen, and if it is wrong, say "undo" and say it again. There is no AI rewording or tidying yet.
+
+### Choosing between this and Add from a recording…
+
+- To write on the spot while looking at the screen, use **Write by voice**.
+- For work where you cannot look at the screen (recording on a phone), record first and use **Add from a recording…**. It is the next section.
+
 ## Sorting a voice recording into steps {#route-to-steps}
 
 When your hands are busy, you can record by voice instead of writing. Afterwards, an AI decides which step each utterance belongs to. Once you have checked the result, the records go in as paragraphs at the end of each step's body.
 
 ::: info Desktop app only
-This needs the [desktop app](/desktop-app) and a connected AI model. **Sort a voice recording into steps** appears in the note's "…" menu at the top right only when the note has at least one step (a step block). It does not appear for knowledge pages, skills, or notes you have moved to the archive or Trash. It is not available in the browser or on a phone alone.
+This needs the [desktop app](/desktop-app) and a connected AI model. You open it from the ▾ next to the microphone, to the left of the "…" at the top right of the note: choose **Add from a recording…**. The ▾ appears only when an AI model is connected, and the item works only when the note has at least one step (a step block). It does not appear for knowledge pages, skills, or notes you have moved to the archive or Trash. It is not available in the browser or on a phone alone.
 :::
 
 ### How it goes
 
 1. While you work, record by voice. Audio imported from your phone and a voice-note recording both work. The recording has to be a **transcribed audio material**
-2. In the note's "…" menu, choose **Sort a voice recording into steps**
+2. Open the ▾ next to the microphone at the top right of the note and choose **Add from a recording…**. A screen titled **Sort a voice recording** opens
 3. Choose the recording
 4. The AI decides the step for each utterance
 5. Check the result in the list
@@ -222,6 +269,7 @@ While it downloads, the recording is still made, and it can be transcribed once 
 - **Two sides only.** Everyone on the call is **Others**. Graphium does not tell individual remote speakers apart.
 - **Windows runs on the CPU.** Transcription on Windows is slower, so the text can trail further behind than 20 seconds. Nothing is skipped — Graphium transcribes what has piled up together.
 - **Quiet or silent stretches.** Silence is skipped on purpose so the speech model does not invent text over it; very quiet speech can be skipped with it.
+- **Writing by voice lands a few seconds after you finish speaking.** Keep talking and you may be missed, and you can speak for up to 30 seconds at a time. The sound is not kept, so check a misheard word on screen and fix it with "undo".
 - **Sorting a voice recording: watch the content more than the step.** With strong noise, a number can be heard as a different value. You cannot tell from the text alone, so replay it with the time button. Table cells are not filled in; the text goes in as a sentence. A weaker model may guess at an instruction it cannot decide.
 - **Sorting is not available in the browser or on a phone alone.** "Hide names and contact details" does not apply to this feature either.
 
