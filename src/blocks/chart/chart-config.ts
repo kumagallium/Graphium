@@ -115,6 +115,10 @@ export type AxisDetail = {
   tickInside: boolean;
   /** グリッド線の表示 */
   showGrid: boolean;
+  /** 軸の向きを逆にする（横軸を大きい方から小さい方へ並べる図など）。未定義 = 逆にしない（旧ノート） */
+  inverse?: boolean;
+  /** 対数軸（数値軸のときだけ効く）。未定義 = 線形（旧ノート） */
+  log?: boolean;
 };
 
 export const DEFAULT_AXIS_DETAIL: AxisDetail = {
@@ -125,6 +129,7 @@ export const DEFAULT_AXIS_DETAIL: AxisDetail = {
   labelRotate: null,
   tickInside: true,
   showGrid: false,
+  // inverse / log は未定義のまま（旧ノートと同じ = 逆向きでも対数でもない）
 };
 
 /**
@@ -463,7 +468,15 @@ export type ChartBlockConfig = {
    * 旧ノートには無いので空配列で読まれる
    */
   assetSources: ChartAssetSource[];
+  /**
+   * 最後に当てた「図の型」の記録（どの型の既定を当てたか）。描画には使わない。
+   * 型を当てた後に設定を変えても残る（当てた事実の記録）。旧ノートには無い
+   */
+  figureType?: FigureTypeRecord;
 };
+
+/** 当てた図の型の記録 */
+export type FigureTypeRecord = { id: string; version: string; name: string };
 
 export const DEFAULT_CHART_CONFIG: ChartBlockConfig = {
   chartType: "line",
@@ -497,11 +510,11 @@ export const DEFAULT_CHART_CONFIG: ChartBlockConfig = {
   assetSources: [],
 };
 
-const CHART_TYPES: ChartType[] = ["line", "bar", "scatter", "histogram"];
+export const CHART_TYPES: ChartType[] = ["line", "bar", "scatter", "histogram"];
 const DELIMITERS: DelimitedImportOptions["delimiter"][] = ["comma", "tab", "space", "custom"];
-const SERIES_TYPES: SeriesType[] = ["line", "bar", "scatter"];
-const LINE_TYPES: SeriesLineType[] = ["solid", "dashed", "dotted"];
-const LINE_WIDTHS: SeriesLineWidth[] = ["thin", "medium", "thick"];
+export const SERIES_TYPES: SeriesType[] = ["line", "bar", "scatter"];
+export const LINE_TYPES: SeriesLineType[] = ["solid", "dashed", "dotted"];
+export const LINE_WIDTHS: SeriesLineWidth[] = ["thin", "medium", "thick"];
 export const SYMBOL_SHAPES: SeriesSymbolShape[] = [
   "circle",
   "emptyCircle",
@@ -512,15 +525,15 @@ export const SYMBOL_SHAPES: SeriesSymbolShape[] = [
   "diamond",
   "emptyDiamond",
 ];
-const SYMBOL_SIZES: SeriesSymbolSize[] = ["small", "medium", "large"];
-const BAR_WIDTHS: SeriesBarWidth[] = ["auto", "narrow", "medium", "wide"];
+export const SYMBOL_SIZES: SeriesSymbolSize[] = ["small", "medium", "large"];
+export const BAR_WIDTHS: SeriesBarWidth[] = ["auto", "narrow", "medium", "wide"];
 export const STACK_LABEL_POSITIONS: StackLabelPosition[] = [
   "top-left",
   "top-right",
   "bottom-left",
   "bottom-right",
 ];
-const LEGEND_POSITIONS: LegendPosition[] = [
+export const LEGEND_POSITIONS: LegendPosition[] = [
   "top-left",
   "top-right",
   "bottom",
@@ -668,7 +681,7 @@ function parsePanelAxis(raw: unknown): PanelAxisConfig {
   return out;
 }
 
-function parseStack(raw: unknown): StackConfig {
+export function parseStack(raw: unknown): StackConfig {
   const v = (typeof raw === "object" && raw !== null ? raw : {}) as any;
   const gap =
     typeof v.gap === "number" && Number.isFinite(v.gap)
@@ -686,8 +699,46 @@ function parseStack(raw: unknown): StackConfig {
   };
 }
 
+/** 図の型の id の形（chart-type.ts の検証と、記録の読み取りで共有する） */
+export const FIGURE_TYPE_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
+
+// 制御文字・改行・双方向制御文字（表示を乗っ取れるので文字列から除く）
+const UNSAFE_RANGES: Array<[number, number]> = [
+  [0x00, 0x1f], // C0 制御文字（改行・タブを含む）
+  [0x7f, 0x9f], // DEL・C1 制御文字
+  [0x200e, 0x200f], // 左右方向の印
+  [0x2028, 0x2029], // 行・段落の区切り
+  [0x202a, 0x202e], // 双方向の埋め込み・上書き
+  [0x2066, 0x2069], // 双方向の分離
+];
+const UNSAFE_TEXT = new RegExp(
+  "[" +
+    UNSAFE_RANGES.map(([lo, hi]) => `${String.fromCodePoint(lo)}-${String.fromCodePoint(hi)}`).join("") +
+    "]",
+  "g"
+);
+
+/** 外から来た文字列から、制御文字・改行・双方向制御文字を除く */
+export function stripControlChars(s: string): string {
+  return s.replace(UNSAFE_TEXT, "");
+}
+
+/** 当てた図の型の記録を読む。id が型の id の形でなければ記録ごと捨てる。名前・版は制御文字を除いて丸める */
+function parseFigureType(raw: unknown): FigureTypeRecord | undefined {
+  if (typeof raw !== "object" || raw === null) return undefined;
+  const v = raw as any;
+  if (typeof v.id !== "string" || typeof v.version !== "string" || typeof v.name !== "string") {
+    return undefined;
+  }
+  if (!FIGURE_TYPE_ID_PATTERN.test(v.id)) return undefined;
+  const name = stripControlChars(v.name).trim().slice(0, 120);
+  const version = stripControlChars(v.version).trim().slice(0, 32);
+  if (name === "" || version === "") return undefined;
+  return { id: v.id, version, name };
+}
+
 /** 軸の詳細設定を部分マージで読む（欠けはデフォルト、旧グリッドフラグを引き継げる） */
-function parseAxisDetail(raw: unknown, gridFallback: boolean): AxisDetail {
+export function parseAxisDetail(raw: unknown, gridFallback: boolean): AxisDetail {
   const v = (typeof raw === "object" && raw !== null ? raw : {}) as any;
   const bool = (x: unknown, d: boolean) => (typeof x === "boolean" ? x : d);
   return {
@@ -695,9 +746,16 @@ function parseAxisDetail(raw: unknown, gridFallback: boolean): AxisDetail {
     showLine: bool(v.showLine, DEFAULT_AXIS_DETAIL.showLine),
     showTicks: bool(v.showTicks, DEFAULT_AXIS_DETAIL.showTicks),
     showLabels: bool(v.showLabels, DEFAULT_AXIS_DETAIL.showLabels),
-    labelRotate: typeof v.labelRotate === "number" ? v.labelRotate : null,
+    // 回転は -90〜90 度に収める（ECharts に極端な値を渡さない）
+    labelRotate:
+      typeof v.labelRotate === "number" && Number.isFinite(v.labelRotate)
+        ? Math.min(90, Math.max(-90, v.labelRotate))
+        : null,
     tickInside: bool(v.tickInside, DEFAULT_AXIS_DETAIL.tickInside),
     showGrid: bool(v.showGrid, gridFallback),
+    // 旧ノートに無い項目は、キーごと持たせない（保存する JSON を変えない）
+    ...(typeof v.inverse === "boolean" ? { inverse: v.inverse } : {}),
+    ...(typeof v.log === "boolean" ? { log: v.log } : {}),
   };
 }
 
@@ -753,6 +811,7 @@ export function parseChartBlockConfig(raw: string, legacySourceBlockId = ""): Ch
   const series = Array.isArray(parsed.series)
     ? parseSeries(parsed.series)
     : migrateLegacyConfig(parsed, legacySourceBlockId);
+  const figureType = parseFigureType(parsed.figureType);
   return {
     chartType: CHART_TYPES.includes(parsed.chartType) ? parsed.chartType : DEFAULT_CHART_CONFIG.chartType,
     series,
@@ -798,6 +857,7 @@ export function parseChartBlockConfig(raw: string, legacySourceBlockId = ""): Ch
     stack: parseStack(parsed.stack),
     panelStacks: Array.isArray(parsed.panelStacks) ? parsed.panelStacks.map(parseStack) : [],
     assetSources: parseAssetSources(parsed.assetSources),
+    ...(figureType ? { figureType } : {}),
   };
 }
 

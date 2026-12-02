@@ -19,6 +19,7 @@ import { BlockAlignmentProvider } from "../../features/block-alignment/store";
 import { AiAssistantProvider } from "../../features/ai-assistant/store";
 import { DEFAULT_CHART_CONFIG, type ChartBlockConfig, type ChartSeriesConfig } from "./chart-config";
 import { ChartSettingsPanel } from "./chart-settings";
+import { __setChartTypeProviderForTest } from "./chart-type-store";
 import type { TableData } from "./chart-data";
 import { primeAssetText } from "./asset-source";
 
@@ -1683,6 +1684,88 @@ export const SettingsGroupedBySourceManual: StoryObj = {
   render: () => (
     <ErrorBoundary>
       <SettingsDemoEnglish />
+    </ErrorBoundary>
+  ),
+};
+
+// 図の型の行（種類・系列タブの先頭）。型を選んで「当てる」と、軸の名前・向きと線の見た目が
+// 重なり、列は名前から割り当てられる。自分の型の保存は appData のある保存先だけなので、
+// ここでは使い捨ての保存先（メモリ）を差して、保存した型が 2 つある状態にしてある
+const DEMO_TYPES = [
+  {
+    format: "graphium-chart-type",
+    formatVersion: 1,
+    id: "reversed-x",
+    version: "1.0.0",
+    name: { en: "Reversed X, thin line", ja: "X 逆向き・細線" },
+    description: { en: "Reverses the x axis and draws thin lines without markers", ja: "横軸を逆向きにして、マーカーなしの細い線で描きます" },
+    slots: [
+      { role: "x", label: "Position", match: ["position", "pos"] },
+      { role: "y", label: "Signal", match: ["signal", "count"], multiple: true },
+    ],
+    config: { chartType: "line", xAxisDetail: { inverse: true } },
+    seriesStyle: { lineWidth: "thin", showSymbol: false },
+  },
+  {
+    format: "graphium-chart-type",
+    formatVersion: 1,
+    id: "log-y-points",
+    version: "1.0.0",
+    name: { en: "Log y, points", ja: "縦軸は対数・点" },
+    slots: [],
+    config: { chartType: "scatter", yAxisDetail: { log: true } },
+    seriesStyle: {},
+  },
+];
+
+function FigureTypeDemo({ seeded = true }: { seeded?: boolean }) {
+  const [config, setConfig] = useState<ChartBlockConfig>({
+    ...DEFAULT_CHART_CONFIG,
+    series: [{ sourceBlockId: "scan", xColumn: "no", yColumn: "Background" }],
+  });
+  useState(() => {
+    const store = new Map<string, unknown>();
+    if (seeded) store.set("chart-types", { version: 1, types: DEMO_TYPES });
+    __setChartTypeProviderForTest({
+      readAppData: async (key) => store.get(key) ?? null,
+      writeAppData: async (key, data) => {
+        store.set(key, JSON.parse(JSON.stringify(data)));
+      },
+      listAppDataKeys: async () => [...store.keys()],
+    });
+  });
+  const scanTable: TableData = {
+    headers: ["no", "Position (mm)", "Signal (a.u.)", "Background"],
+    rows: [["1", "20", "120", "30"], ["2", "30", "480", "31"], ["3", "40", "210", "29"]],
+  };
+  return (
+    <div style={{ width: 320 }}>
+      <ChartSettingsPanel
+        config={config}
+        onChange={(patch) => setConfig((c) => ({ ...c, ...patch }))}
+        tables={[{ id: "scan", label: "Scan", kind: "table" }]}
+        resolveTable={(id) => (id === "scan" ? scanTable : null)}
+        placement="outside"
+        onClose={() => {}}
+      />
+    </div>
+  );
+}
+
+export const SettingsFigureType: StoryObj = {
+  name: "設定パネル: 図の型の行（保存した型を当てる・型を保存）",
+  render: () => (
+    <ErrorBoundary>
+      <FigureTypeDemo />
+    </ErrorBoundary>
+  ),
+};
+
+export const SettingsFigureTypeEmpty: StoryObj = {
+  name: "設定パネル: 図の型の行（型がまだ無いとき）",
+  render: () => (
+    <ErrorBoundary>
+      <FigureTypeDemo seeded={false} />
     </ErrorBoundary>
   ),
 };
