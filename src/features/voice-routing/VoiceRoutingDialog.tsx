@@ -221,13 +221,14 @@ export function VoiceRoutingDialog({ open, onClose, getEditor, onNotify }: Voice
     />
   ) : null;
 
-  // Esc で閉じる（振り分け中は「やめる」と同じ）
+  // Esc で閉じる（振り分け中は「やめる」と同じ）。確かめている間は閉じない
+  // （直した文や付け先が、入力中の Esc 1 回で消えないように。閉じるのは「やめる」と × だけ）
   useEffect(() => {
     if (!open) return;
     const handler = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       if (stage === "routing") cancelRouting();
-      else close();
+      else if (stage !== "review") close();
     };
     document.addEventListener("keydown", handler);
     return () => document.removeEventListener("keydown", handler);

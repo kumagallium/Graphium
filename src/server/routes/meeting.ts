@@ -377,11 +377,17 @@ app.post("/route-steps", async (c) => {
 
   try {
     const model = await createModel(modelConfig);
+    const userMessage = buildMeetingSummaryUserMessage(utterances, language);
     const result = await runAgentLoop({
       model,
       modelId: modelConfig.modelId,
+      // 出力は入力とほぼ同じ長さ（発話ごとに 1 要素）。このパソコンのモデルが同じ文を繰り返し続けても
+      // コンテキストの上限まで待たずに打ち切る（清書と同じ上限の考え方）
+      ...(isLocalApiBase(modelConfig.apiBase)
+        ? { maxOutputTokens: cleanupOutputCap(estimateTokens(userMessage), "roomy") }
+        : {}),
       systemPrompt: buildVoiceRoutingSystemPrompt(language, steps, startStep),
-      messages: [{ role: "user" as const, content: buildMeetingSummaryUserMessage(utterances, language) }],
+      messages: [{ role: "user" as const, content: userMessage }],
       maxSteps: 1,
       feature: "meeting.routeSteps",
       modelConfig,

@@ -62,8 +62,8 @@ export function VoiceRoutingDialogView(props: VoiceRoutingDialogViewProps) {
     <div
       className={`fixed inset-0 ${DIALOG_LAYER} flex items-center justify-center bg-black/40`}
       onClick={(e) => {
-        // 振り分け中の取りこぼしを避け、暗幕の押下では閉じない（「やめる」で止める）
-        if (e.target === e.currentTarget && stage !== "routing") onClose();
+        // 振り分け中と確かめている間は、暗幕の押下では閉じない（直した内容が 1 回の押し間違いで消えないように）
+        if (e.target === e.currentTarget && stage !== "routing" && stage !== "review") onClose();
       }}
     >
       <div
@@ -237,7 +237,8 @@ function ReviewStage({
                       aria-label={t("voiceRouting.memoLabel")}
                       className="w-full rounded border border-border bg-background px-2 py-1 text-sm text-foreground outline-none focus:border-primary transition-colors"
                     />
-                    <p className="mt-0.5 truncate px-1 text-[10px] text-muted-foreground" title={r.heard}>
+                    {/* 切らずに折り返す（聞き取った文と入れる文を見比べるための行なので、全部見える必要がある） */}
+                    <p className="mt-0.5 whitespace-pre-wrap break-words px-1 text-[11px] text-muted-foreground">
                       {t("voiceRouting.heard", { text: r.heard })}
                     </p>
                   </div>
