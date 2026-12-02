@@ -417,7 +417,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
   const mobileAppUrl = useMemo(() => getMobileAppUrl(), []);
 
   // エクスポート / バックアップ（ストレージタブ）
-  const [exportBusy, setExportBusy] = useState<"markdown" | "prov" | "backup" | null>(null);
+  const [exportBusy, setExportBusy] = useState<"markdown" | "prov" | "provMaterials" | "backup" | null>(null);
   const [exportResult, setExportResult] = useState<BulkExportResult | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
 
@@ -903,7 +903,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
   // ── エクスポート / バックアップ（ストレージタブ） ──
   // アクティブな StorageProvider から全ノートを読み出して zip を組み立てる。
   // 個々のノートの失敗は BulkExportResult.failed に集計され、全体は続行する。
-  const handleBulkExport = useCallback(async (kind: "markdown" | "prov" | "backup") => {
+  const handleBulkExport = useCallback(async (kind: "markdown" | "prov" | "provMaterials" | "backup") => {
     setExportBusy(kind);
     setExportResult(null);
     setExportError(null);
@@ -911,8 +911,8 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
       const provider = getActiveProvider();
       const result = kind === "markdown"
         ? await exportAllNotesAsMarkdownZip(provider)
-        : kind === "prov"
-          ? await exportAllNotesAsProvZip(provider)
+        : kind === "prov" || kind === "provMaterials"
+          ? await exportAllNotesAsProvZip(provider, { withMaterials: kind === "provMaterials" })
           : await exportBackupZip(provider);
       setExportResult(result);
     } catch (err) {
@@ -2453,6 +2453,18 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                 </Button>
                 <Button
                   size="sm"
+                  variant="ghost"
+                  onClick={() => handleBulkExport("provMaterials")}
+                  disabled={exportBusy !== null}
+                >
+                  {exportBusy === "provMaterials" ? (
+                    <Loader2 size={12} className="animate-spin" />
+                  ) : (
+                    t("settings.export.provZipWithMaterials")
+                  )}
+                </Button>
+                <Button
+                  size="sm"
                   onClick={() => handleBulkExport("backup")}
                   disabled={exportBusy !== null}
                 >
@@ -2474,6 +2486,11 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                     : t("settings.export.done", { count: String(exportResult.exported) })}
                 </p>
               )}
+              {exportResult?.skippedMaterials ? (
+                <p className="text-xs text-muted-foreground mt-1">
+                  {t("settings.export.skippedMaterials", { count: String(exportResult.skippedMaterials) })}
+                </p>
+              ) : null}
               {exportError && (
                 <p className="text-xs text-red-500 mt-2 flex items-center gap-1">
                   <AlertCircle size={12} /> {t("settings.export.failed")}: {exportError}

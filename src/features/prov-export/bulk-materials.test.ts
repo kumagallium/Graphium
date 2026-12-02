@@ -1,0 +1,165 @@
+// PROV-JSON-LD の一括書き出しの素材つき（bulk-materials.ts と buildProvZipFiles の materials）のテスト
+
+import { describe, expect, it } from "vitest";
+import type { GraphiumDocument } from "../../lib/document-types";
+import type { MediaIndexEntry } from "../asset-browser/media-index";
+import { buildProvZipFiles, PROV_ZIP_INDEX } from "./bulk-export";
+import { MATERIAL_MAX_BYTES, materialExtension, type MaterialReader } from "./bulk-materials";
+
+const media = (fileId: string, extra: Partial<MediaIndexEntry> = {}): MediaIndexEntry => ({
+  fileId,
+  name: `${fileId}.bin`,
+  type: "other",
+  mimeType: "",
+  url: `file-media://${fileId}`,
+  thumbnailUrl: "",
+  uploadedAt: "2026-12-01T00:00:00.000Z",
+  usedIn: [],
+  ...extra,
+});
+
+function note(title: string, cited: string[]): GraphiumDocument {
+  return {
+    version: 6,
+    title,
+    citedAssetFileIds: cited,
+    pages: [{ id: "p", blocks: [], labels: {}, provLinks: [] }],
+  } as unknown as GraphiumDocument;
+}
+
+const mediaIndex: MediaIndexEntry[] = [
+  media("img1", { name: "photo.jpg", type: "image", mimeType: "image/jpeg", ocrText: "14年5月13日", ocrAltText: "別の読み" }),
+  media("pdf1", { name: "paper.pdf", type: "pdf", mimeType: "application/pdf" }),
+  media("rec1", { name: "voice.m4a", type: "audio", mimeType: "audio/mp4" }),
+  media("url1", { name: "Sourdough", type: "url", url: "https://example.com/a" }),
+  media("lnk1", {
+    name: "big.csv", type: "data", mimeType: "text/csv",
+    link: { placeId: "place1", relPath: "runs/big.csv", size: 10, mtimeMs: 0, recordedAt: "2026-12-01T00:00:00.000Z" },
+  }),
+  media("gone", { name: "gone.png", type: "image", mimeType: "image/png" }),
+];
+
+const docs: Record<string, GraphiumDocument> = {
+  a: note("ノート A", ["img1", "pdf1", "url1"]),
+  b: note("ノート B", ["img1", "rec1", "lnk1", "gone"]),
+};
+
+function reader(): MaterialReader & { reads: string[] } {
+  const reads: string[] = [];
+  return {
+    reads,
+    async readBytes(entry) {
+      reads.push(entry.fileId);
+      if (entry.fileId === "gone") return undefined;
+      return new TextEncoder().encode(`bytes of ${entry.fileId}`);
+    },
+    async readText(entry) {
+      return entry.fileId === "rec1" ? "録音の文字起こし" : null;
+    },
+  };
+}
+
+const load = async (id: string) => {
+  const d = docs[id];
+  if (!d) throw new Error("missing");
+  return d;
+};
+
+describe("buildProvZipFiles with materials", () => {
+  it("素材なしでは materials/ を作らず、素材も読まない", async () => {
+    const r = reader();
+    const out = await buildProvZipFiles(["a", "b"], load, { noteIndex: null, mediaIndex });
+    expect([...out.files.keys()].some((p) => p.startsWith("materials/"))).toBe(false);
+    expect(out.binaries.size).toBe(0);
+    expect(r.reads).toEqual([]);
+  });
+
+  it("ノートが使う素材の実体と読み取った文字を入れ、2 つのノートで使う素材は 1 つにまとめる", async () => {
+    const r = reader();
+    const out = await buildProvZipFiles(["a", "b"], load, { noteIndex: null, mediaIndex }, new Date(), {
+      materials: r,
+    });
+    expect([...out.binaries.keys()].sort()).toEqual([
+      "materials/img1.jpg",
+      "materials/pdf1.pdf",
+      "materials/rec1.m4a",
+    ]);
+    // img1 は 2 つのノートで使われているが、読むのは 1 回
+    expect(r.reads.filter((id) => id === "img1")).toHaveLength(1);
+    // リンクした素材と URL は読まない
+    expect(r.reads).not.toContain("lnk1");
+    expect(r.reads).not.toContain("url1");
+    // 画像は OCR の読み（表示用）だけ。検索用の別の読みは出さない
+    expect(out.files.get("materials/img1.extracted.txt")).toBe("14年5月13日");
+    expect(out.files.get("materials/rec1.extracted.txt")).toBe("録音の文字起こし");
+    expect([...out.files.values()].join("\n")).not.toContain("別の読み");
+    expect(out.materials).toBe(3);
+    // リンクした素材と読めなかった素材（URL は数えない）
+    expect(out.skippedMaterials).toBe(2);
+  });
+
+  it("index.jsonld の素材の行は、各ノートの .jsonld の素材 Entity と同じ @id で、ファイルと使っているノートを指す", async () => {
+    const out = await buildProvZipFiles(["a", "b"], load, { noteIndex: null, mediaIndex }, new Date(), {
+      materials: reader(),
+    });
+    const index = JSON.parse(out.files.get(PROV_ZIP_INDEX)!);
+    const byId = new Map<string, Record<string, unknown>>(
+      index["@graph"].map((n: Record<string, unknown>) => [n["@id"], n]),
+    );
+    const img = byId.get("graphium:image/img1")!;
+    expect(img["graphium:file"]).toBe("materials/img1.jpg");
+    expect(img["graphium:textFile"]).toBe("materials/img1.extracted.txt");
+    expect((img["graphium:usedInNote"] as { "@id": string }[]).map((r) => r["@id"]).sort()).toEqual([
+      "graphium:note/a",
+      "graphium:note/b",
+    ]);
+    expect(byId.get("graphium:url/https%3A%2F%2Fexample.com%2Fa")?.["graphium:notIncluded"]).toBe("url");
+    expect(byId.get("graphium:data/lnk1")?.["graphium:notIncluded"]).toBe("linked");
+    expect(byId.get("graphium:image/gone")?.["graphium:notIncluded"]).toBe("not-read");
+
+    // ノート A の .jsonld に、同じ @id の素材 Entity が出ている
+    const noteA = out.files.get([...out.files.keys()].find((p) => p.startsWith("notes/") && p.includes("A"))!)!;
+    expect(noteA).toContain('"graphium:image/img1"');
+    expect(noteA).toContain('"graphium:pdf/pdf1"');
+  });
+
+  it("全体の上限に達したら、残りの素材は読まずに too-large にする", async () => {
+    const big: MaterialReader = {
+      async readBytes(_entry, maxBytes) {
+        // 上限ちょうどの大きさを返す（実体は小さくてよい: 長さだけを見る）
+        return { length: Math.min(maxBytes, MATERIAL_MAX_BYTES) } as unknown as Uint8Array;
+      },
+    };
+    const many = Array.from({ length: 5 }, (_, i) => media(`m${i}`, { name: `m${i}.pdf`, type: "pdf" }));
+    const docsMany: Record<string, GraphiumDocument> = { n: note("たくさん", many.map((m) => m.fileId)) };
+    const out = await buildProvZipFiles(["n"], async (id) => docsMany[id], { noteIndex: null, mediaIndex: many }, new Date(), {
+      materials: big,
+    });
+    // 100 MB × 3 = 300 MB で全体の上限
+    expect(out.binaries.size).toBe(3);
+    expect(out.skippedMaterials).toBe(2);
+    const index = JSON.parse(out.files.get(PROV_ZIP_INDEX)!);
+    const reasons = index["@graph"]
+      .filter((n: Record<string, unknown>) => n["graphium:notIncluded"])
+      .map((n: Record<string, unknown>) => n["graphium:notIncluded"]);
+    expect(reasons).toEqual(["too-large", "too-large"]);
+  });
+});
+
+it("素材そのものが .txt でも、読み取った文字のファイルと名前がぶつからない", async () => {
+  const txt = [media("t1", { name: "log.txt", type: "data", mimeType: "text/plain", ocrText: "読み" })];
+  const docsTxt: Record<string, GraphiumDocument> = { n: note("テキスト", ["t1"]) };
+  const out = await buildProvZipFiles(["n"], async (id) => docsTxt[id], { noteIndex: null, mediaIndex: txt }, new Date(), {
+    materials: { async readBytes() { return new TextEncoder().encode("本体"); } },
+  });
+  expect([...out.binaries.keys()]).toEqual(["materials/t1.txt"]);
+  expect(out.files.get("materials/t1.extracted.txt")).toBe("読み");
+});
+
+describe("materialExtension", () => {
+  it("元の名前の拡張子を使い、無ければ MIME から決める", () => {
+    expect(materialExtension({ name: "Photo.JPG", mimeType: "image/jpeg" })).toBe("jpg");
+    expect(materialExtension({ name: "録音", mimeType: "audio/mp4" })).toBe("m4a");
+    expect(materialExtension({ name: "noext", mimeType: "application/x-unknown" })).toBe("bin");
+  });
+});

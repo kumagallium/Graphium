@@ -402,13 +402,14 @@ The Word file carries headings, paragraphs, bullet, numbered and check lists, qu
 
 ### Export everything <Badge type="tip" text="Added in v0.16.10 (2026-07-03)" />
 
-**Settings** → **Storage** → **Export and backup** has three bulk buttons:
+**Settings** → **Storage** → **Export and backup** has four bulk buttons:
 
 - **Export all notes (Markdown)** — a ZIP of every note as Markdown, for reading anywhere.
 - **Export all notes (PROV-JSON-LD)** — a ZIP of every note's provenance, with an index of how the notes connect (see [Provenance for many notes at once](#bulk-prov-export)).
+- **Export all notes with materials (PROV-JSON-LD)** — the same, plus the materials the notes use and the text read from them (see [with materials](#bulk-prov-export-materials)).
 - **Download backup (JSON)** — a ZIP of the raw data (`.graphium.json`) for every note, Knowledge page, and skill document, including archived and trashed ones. This is the lossless option.
 
-Media files (images, PDFs) are not included in either ZIP — back those up separately as described below.
+Media files (images, PDFs) are not included in these ZIPs — back those up separately as described below. To hand the materials to another tool together with the provenance, use **Export all notes with materials (PROV-JSON-LD)** ([with materials](#bulk-prov-export-materials)).
 
 ### Export selected notes <Badge type="tip" text="Added in v0.101.3 (2026-10-28)" />
 
@@ -433,7 +434,27 @@ One ordinary note downloads as a single `.jsonld`. Anything more downloads as a 
 
 Each note in `index.jsonld` uses the same id (`graphium:note/<id>`) as in its own file, so the whole graph can be rebuilt from the ZIP alone. A line may point at a note that is not in the ZIP; such a note has no file name. The connections are also written inside each note's own file.
 
-This reads the notes as they are saved. If a note cannot be read or exported, the rest are still exported and the number that failed is shown when it finishes. AI chats are not included, and neither are the Knowledge pages derived from each note, which the note menu export adds. Media files are not included.
+This reads the notes as they are saved. If a note cannot be read or exported, the rest are still exported and the number that failed is shown when it finishes. AI chats are not included, and neither are the Knowledge pages derived from each note, which the note menu export adds. Media files are not included unless you export with materials (below).
+
+#### With materials {#bulk-prov-export-materials}
+
+To give another tool the images, PDFs, recordings and data files as well, choose **Export with materials (PROV-JSON-LD)** in **More**, or **Export all notes with materials (PROV-JSON-LD)** in Settings. The ZIP then also has a `materials/` folder with the materials the exported notes use:
+
+| In `materials/` | What it is |
+|---|---|
+| `<id>.<extension>` | The file itself, as stored in Graphium |
+| `<id>.extracted.txt` | The text read from it, when there is some: the text read from an image, the transcript of a recording (desktop app), or the text of an AI conversation |
+
+`index.jsonld` gets one entry per material: its id, name and type, its file in `materials/`, its text file, and the notes in the ZIP that use it. The id is the same one a note's file uses for that material (for example `graphium:pdf/<id>`), so a tool reading a note can find the file. A note's file only names the materials its provenance reaches; a material used without a provenance line, such as the data behind a table, is found through `index.jsonld`.
+
+Some materials are listed without a file, with the reason in `graphium:notIncluded`:
+
+- `url`: a web bookmark has no file. The address is in the entry.
+- `linked`: a [linked material](/materials-and-citations#linked-files) stays in its own folder outside Graphium.
+- `not-read`: larger than 100 MB, or could not be read.
+- `too-large`: the materials already in the ZIP reached 300 MB.
+
+When some could not be put in, the number is shown when the export finishes. The text read from an image is the one shown under the image; the extra reading the macOS app keeps only for search is not included.
 
 ## Backing up
 

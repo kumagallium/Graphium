@@ -26,6 +26,8 @@ export type BulkExportResult = {
   exported: number;
   /** 読み込み・変換に失敗してスキップした数 */
   failed: number;
+  /** PROV の素材つき書き出しだけ: 入れられなかった素材の数（大きすぎる・読めない・リンクした素材） */
+  skippedMaterials?: number;
 };
 
 /** yyyymmdd 形式の日付（zip ファイル名用） */

@@ -18918,7 +18918,7 @@ export function NoteApp() {
               for (const id of ids) await fm.handleArchiveNote(id);
             }}
             onExportMarkdown={(ids) => exportNotesAsMarkdown(getActiveProvider(), ids)}
-            onExportProvJsonLd={(ids) => exportNotesAsProvJsonLd(getActiveProvider(), ids)}
+            onExportProvJsonLd={(ids, options) => exportNotesAsProvJsonLd(getActiveProvider(), ids, options)}
             onOpenWikiPeek={(wikiNoteId) => openListPeek(wikiNoteId)}
             onSetNoteContexts={fm.updateNoteContexts}
             onShareSelected={
