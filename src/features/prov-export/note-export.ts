@@ -416,7 +416,7 @@ function guessMime(a: AssetExportEntry): string | undefined {
 }
 
 /** 素材の IRI。url 素材は URL（不明なら fileId）、他は <type>/<fileId> */
-function assetIriOf(type: string, fileId: string, url?: string): string {
+export function assetIriOf(type: string, fileId: string, url?: string): string {
   if (type === "url") return `graphium:url/${enc(url || fileId)}`;
   return `graphium:${enc(type)}/${enc(fileId)}`;
 }

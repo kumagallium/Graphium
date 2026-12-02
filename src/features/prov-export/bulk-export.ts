@@ -8,6 +8,8 @@
 //   index.jsonld            … 書き出したノートの一覧とノート間の線（下記）。外の道具が ZIP だけで全体を組めるように
 //   notes/<題>.jsonld       … 1 ノート 1 ファイル（ノートの ⋯ →「来歴データ（PROV-JSON-LD）」と同じ形）
 //   plans/<題>.plan.jsonld  … 計画ノートだけ。計画と工程ノート（入れ子も）をまとめた計画の PROV
+//   materials/…             … 素材つきのときだけ。ノートが使う素材の実体と読み取った文字（bulk-materials.ts）。
+//                             index.jsonld に素材の行（各ノートの .jsonld の素材 Entity と同じ @id）を足す
 // ノートを notes/ に分けるのは、題が「index」のノートと索引のファイル名がぶつからないようにするため。
 //
 // ノート間の線は各ノートの .jsonld にも出ている（派生 = prov:wasDerivedFrom、本文の @ などの
@@ -33,6 +35,7 @@ import { collectNoteProvExtras } from "./note-extras";
 import { buildPlanProvJsonLd, type PlanProvExportInput } from "./plan-export";
 import { buildProvExportContext, noteIriOf } from "./note-export";
 import { toW3CLabel } from "./export-jsonld";
+import { buildMaterialIndexNodes, collectMaterialFiles, type MaterialReader } from "./bulk-materials";
 
 /** 書き出しに使う、ノート以外の保存済みデータ（呼び出し側が読んで渡す） */
 export type BulkProvContext = {
@@ -43,9 +46,20 @@ export type BulkProvContext = {
   identity?: { name?: string; email?: string };
 };
 
+export type BulkProvOptions = {
+  /** 渡すと、ノートが使っている素材の実体と読み取った文字も materials/ に入れる（bulk-materials.ts） */
+  materials?: MaterialReader;
+};
+
 export type BulkProvEntries = {
-  /** ZIP のパス → 中身（JSON 文字列） */
+  /** ZIP のパス → 中身（JSON 文字列。素材の読み取った文字 materials/*.txt も含む） */
   files: Map<string, string>;
+  /** ZIP のパス → 素材の実体（素材つきのときだけ） */
+  binaries: Map<string, Uint8Array>;
+  /** 入れた素材の実体の数（素材つきのときだけ 1 以上になりうる） */
+  materials: number;
+  /** 入れられなかった素材の数（URL のブックマークは数えない） */
+  skippedMaterials: number;
   /** 書き出せたノートの数（計画の PROV は数えない） */
   exported: number;
   /** 書き出せなかったファイルの数（ノートと計画の PROV の両方） */
@@ -222,6 +236,7 @@ function buildIndexJsonLd(
   items: IndexItem[],
   failures: { noteId: string; title?: string; file: "note" | "plan" }[],
   exportedAt: string,
+  materialNodes: Record<string, unknown>[] = [],
 ) {
   const graph: Record<string, unknown>[] = [];
   for (const item of items) {
@@ -258,7 +273,7 @@ function buildIndexJsonLd(
       "graphium:failedFile": f.file,
     }));
   }
-  return { "@context": buildProvExportContext(), "@graph": [exportNode, ...graph] };
+  return { "@context": buildProvExportContext(), "@graph": [exportNode, ...graph, ...materialNodes] };
 }
 
 /**
@@ -270,6 +285,7 @@ export async function buildProvZipFiles(
   load: (noteId: string) => Promise<GraphiumDocument>,
   ctx: BulkProvContext,
   now: Date = new Date(),
+  options: BulkProvOptions = {},
 ): Promise<BulkProvEntries> {
   const loadCached = cachedLoader(load);
   const index = ctx.noteIndex;
@@ -353,9 +369,50 @@ export async function buildProvZipFiles(
       edges: collectNoteEdges(b.noteId, b.doc, parentOf),
     });
   }
-  files.set(PROV_ZIP_INDEX, JSON.stringify(buildIndexJsonLd(items, failures, now.toISOString()), null, 2));
+  // 素材（素材つきのとき）: 各ノートの .jsonld と同じ決め方で、書き出したノートが使う素材を集める
+  let binaries = new Map<string, Uint8Array>();
+  let materialNodes: Record<string, unknown>[] = [];
+  let skippedMaterials = 0;
+  if (options.materials) {
+    const usedBy = new Map<string, { entry: MediaIndexEntry; noteIds: Set<string> }>();
+    const mediaById = new Map((ctx.mediaIndex ?? []).map((m) => [m.fileId, m]));
+    for (const b of built) {
+      let assets: { fileId: string }[] = [];
+      try {
+        assets = collectNoteProvExtras({
+          doc: b.doc,
+          noteId: b.noteId,
+          captureIndex: ctx.captureIndex ?? null,
+          mediaIndex: ctx.mediaIndex ?? null,
+          noteIndex: index,
+        }).assets ?? [];
+      } catch (e) {
+        console.warn(`[prov-export] failed to collect the materials of ${b.noteId}:`, e);
+      }
+      for (const a of assets) {
+        const entry = mediaById.get(a.fileId);
+        if (!entry) continue;
+        const row = usedBy.get(a.fileId) ?? { entry, noteIds: new Set<string>() };
+        row.noteIds.add(b.noteId);
+        usedBy.set(a.fileId, row);
+      }
+    }
+    const collected = await collectMaterialFiles(usedBy, options.materials);
+    binaries = collected.binaries;
+    for (const [path, text] of collected.texts) files.set(path, text);
+    materialNodes = buildMaterialIndexNodes(collected.rows);
+    skippedMaterials = collected.skipped;
+  }
+
+  files.set(
+    PROV_ZIP_INDEX,
+    JSON.stringify(buildIndexJsonLd(items, failures, now.toISOString(), materialNodes), null, 2),
+  );
   return {
     files,
+    binaries,
+    materials: binaries.size,
+    skippedMaterials,
     exported: built.length,
     failed: failures.length,
     plans,

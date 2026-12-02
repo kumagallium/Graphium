@@ -1239,6 +1239,32 @@ note is not included. The full export covers `provider.listFiles()`, which
 includes archived and trashed notes. A note that fails to load or build is
 counted and the rest continue; the loop yields to the UI every ten notes.
 
+**With materials.** **Export with materials (PROV-JSON-LD)** and **Export
+all notes with materials (PROV-JSON-LD)** also put the materials the
+exported notes use into the ZIP (`features/prov-export/bulk-materials.ts`).
+The materials of a note are `collectNoteProvExtras(...).assets` — the same
+set the note's own file draws its material entities from. A note file only
+declares the materials its graph reaches, so a material used without a
+provenance line (a table's or chart's source data) appears in the index but
+not in that note's file. Each material is read once, however many notes use
+it.
+
+| ZIP entry | Content |
+|---|---|
+| `materials/<fileId>.<ext>` | The stored bytes (`readMediaBytes`), stored in the ZIP without compression |
+| `materials/<fileId>.extracted.txt` | Text read from it: the image's `ocrText` (not the search-only `ocrAltText`), an audio transcript (desktop, `transcript.json`), or a conversation's stored text |
+
+`index.jsonld` gets one `Entity` per material after the notes, with the same
+`@id` as a material entity in a note file (`graphium:<type>/<fileId>`, or
+`graphium:url/<url>`), `graphium:fileId`, `dc:format`, `graphium:file`,
+`graphium:textFile`, and `graphium:usedInNote` (the exported notes that use
+it). A material that is not put in carries `graphium:notIncluded`: `url`
+(a bookmark has no file; the URL is in `prov:atLocation`), `linked` (the
+file lives outside the data folder), `not-read` (over 100 MB, or unreadable
+— `readMediaBytes` returns `undefined` for both), or `too-large` (read after
+the 300 MB total was reached). The ZIP is built in memory and the desktop
+app hands it to Rust in one call, hence the limits.
+
 ##### Diagrams
 
 The procedure graph of one note (what `provDocToFlowGraph` draws, in PROV

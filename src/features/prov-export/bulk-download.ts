@@ -4,16 +4,26 @@
 // 設定 → ストレージ →「書き出しとバックアップ」と、ノート一覧の選択バーの「その他」から呼ばれる。
 // 対象の決め方・ZIP の作り方は Markdown の一括書き出し（markdown-export/bulk-export.ts）に揃える:
 // 全件は provider.listFiles() の全ノート（アーカイブ・ゴミ箱も含む）、選択は渡された ID。
+//
+// 素材つき（withMaterials）のときは、ノートが使う素材の実体と読み取った文字も ZIP に入れる
+// （bulk-materials.ts）。実体はすでに圧縮された形式が多いので、圧縮せずに入れる。
 
 import { zipSync, strToU8, type Zippable } from "fflate";
 import type { StorageProvider } from "../../lib/storage/types";
 import { downloadBlob } from "../../lib/download-file";
+import { isTauri } from "../../lib/platform";
 import { readIndexFile } from "../navigation/index-file";
 import { readCaptureIndex } from "../mobile-capture/capture-store";
-import { readMediaIndex } from "../asset-browser/media-index";
+import { readMediaIndex, type MediaIndexEntry } from "../asset-browser/media-index";
 import { loadAuthorIdentity } from "../identity/store";
 import type { BulkExportResult } from "../markdown-export/bulk-export";
-import { buildProvZipFiles, type BulkProvContext } from "./bulk-export";
+import { buildProvZipFiles, type BulkProvContext, type BulkProvEntries } from "./bulk-export";
+import type { MaterialReader } from "./bulk-materials";
+
+export type ProvExportOptions = {
+  /** ノートが使っている素材（実体と読み取った文字）も ZIP に入れる */
+  withMaterials?: boolean;
+};
 
 /** yyyymmdd 形式の日付（zip ファイル名用） */
 function dateStamp(): string {
@@ -47,42 +57,90 @@ async function readContext(): Promise<BulkProvContext> {
   };
 }
 
-async function downloadFiles(files: Map<string, string>, zipName: string): Promise<void> {
+/**
+ * 保存先から素材を読む口。
+ * - 実体: readMediaBytes（blob URL を作らない）。無いプロバイダでは素材を入れない
+ * - 文字: 音声の文字起こし（デスクトップ版だけが読める transcript.json）→ 保存済みの本文（会話の素材など）
+ */
+function materialReaderFor(provider: StorageProvider): MaterialReader {
+  return {
+    async readBytes(entry: MediaIndexEntry, maxBytes: number) {
+      if (!provider.readMediaBytes) return undefined;
+      const fileId = provider.extractFileId(entry.url) ?? entry.fileId;
+      return provider.readMediaBytes(fileId, maxBytes);
+    },
+    async readText(entry: MediaIndexEntry) {
+      if (entry.type === "audio" && isTauri()) {
+        const { loadTranscriptText } = await import("../meeting-recorder/transcript-text");
+        const text = await loadTranscriptText(entry.fileId).catch(() => null);
+        if (text) return text;
+      }
+      if (entry.type === "conversation" && provider.loadMediaText) {
+        return (await provider.loadMediaText(entry.fileId).catch(() => undefined)) ?? null;
+      }
+      return null;
+    },
+  };
+}
+
+async function downloadZip(result: BulkProvEntries, zipName: string): Promise<void> {
   const entries: Zippable = {};
-  for (const [path, text] of files) entries[path] = strToU8(text);
+  for (const [path, text] of result.files) entries[path] = strToU8(text);
+  // 素材の実体は圧縮しない（画像・PDF・音声・動画はたいてい圧縮済みで、縮まずに時間だけかかる）
+  for (const [path, bytes] of result.binaries) entries[path] = [bytes, { level: 0 }];
   const zipped = zipSync(entries);
   const blob = new Blob([zipped as unknown as BlobPart], { type: "application/zip" });
   await downloadBlob(blob, zipName);
 }
 
+function zipNameOf(options: ProvExportOptions): string {
+  return `graphium-notes-prov${options.withMaterials ? "-with-materials" : ""}-${dateStamp()}.zip`;
+}
+
+function resultOf(result: BulkProvEntries, options: ProvExportOptions): BulkExportResult {
+  return {
+    exported: result.exported,
+    failed: result.failed,
+    ...(options.withMaterials ? { skippedMaterials: result.skippedMaterials } : {}),
+  };
+}
+
 /**
  * 選んだノートの PROV-JSON-LD をダウンロードする（ノート一覧の選択バー用）。
- * 書き出せたのが 1 件で計画の PROV も無いなら `.jsonld` をそのまま、それ以外は ZIP にする。
+ * 素材なしで、書き出せたのが 1 件・計画の PROV も無いなら `.jsonld` をそのまま、それ以外は ZIP にする。
  * 1 件も書き出せなければ何も落とさない。
  */
 export async function exportNotesAsProvJsonLd(
   provider: StorageProvider,
   noteIds: string[],
+  options: ProvExportOptions = {},
 ): Promise<BulkExportResult> {
   const ctx = await readContext();
-  const result = await buildProvZipFiles(noteIds, (id) => provider.loadFile(id), ctx);
+  const result = await buildProvZipFiles(noteIds, (id) => provider.loadFile(id), ctx, new Date(), {
+    ...(options.withMaterials ? { materials: materialReaderFor(provider) } : {}),
+  });
   if (result.exported === 0) return { exported: 0, failed: result.failed };
   const noteFiles = [...result.files.keys()].filter((p) => p.startsWith("notes/"));
-  if (result.exported === 1 && result.plans === 0 && result.failed === 0) {
+  if (!options.withMaterials && result.exported === 1 && result.plans === 0 && result.failed === 0) {
     const path = noteFiles[0];
     const blob = new Blob([result.files.get(path)!], { type: "application/ld+json" });
     await downloadBlob(blob, path.slice("notes/".length));
   } else {
-    await downloadFiles(result.files, `graphium-notes-prov-${dateStamp()}.zip`);
+    await downloadZip(result, zipNameOf(options));
   }
-  return { exported: result.exported, failed: result.failed };
+  return resultOf(result, options);
 }
 
 /** 全ノートの PROV-JSON-LD を ZIP でダウンロードする（設定 → ストレージ） */
-export async function exportAllNotesAsProvZip(provider: StorageProvider): Promise<BulkExportResult> {
+export async function exportAllNotesAsProvZip(
+  provider: StorageProvider,
+  options: ProvExportOptions = {},
+): Promise<BulkExportResult> {
   const files = await provider.listFiles();
   const ctx = await readContext();
-  const result = await buildProvZipFiles(files.map((f) => f.id), (id) => provider.loadFile(id), ctx);
-  await downloadFiles(result.files, `graphium-notes-prov-${dateStamp()}.zip`);
-  return { exported: result.exported, failed: result.failed };
+  const result = await buildProvZipFiles(files.map((f) => f.id), (id) => provider.loadFile(id), ctx, new Date(), {
+    ...(options.withMaterials ? { materials: materialReaderFor(provider) } : {}),
+  });
+  await downloadZip(result, zipNameOf(options));
+  return resultOf(result, options);
 }
