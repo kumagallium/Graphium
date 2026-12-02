@@ -147,7 +147,7 @@ It works in the [desktop app](/desktop-app). It needs no AI model: your voice is
 ### Starting and stopping
 
 - **Start.** Press the microphone at the top right of the note, or press `⌘⇧D` (`Ctrl+Shift+D` on Windows).
-- **While it is on.** The top of the left sidebar shows the same display as while a voice note records: a red dot, the elapsed time, the level and **Done**. Right after you start, it adds **You can say "next", "undo" or "done"**.
+- **While it is on.** The top of the left sidebar shows the same display as while a voice note records: a red dot, the elapsed time, the level and **Done**. Right after you start, it adds **Say "next", "undo" or "done" to control it**.
 - **Stop.** Any one of these: press the microphone (now a red square), press **Done**, press `⌘⇧D`, or say "done".
 
 ### Where it is written

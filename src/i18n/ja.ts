@@ -5294,7 +5294,7 @@ export const ja: Record<string, string> = {
   "voiceWriting.sidebarStop": "終える",
   "voiceWriting.sidebarStopTooltip": "声で書くを終えます",
   "voiceWriting.transcribing": "文字にしています",
-  "voiceWriting.startHint": "「次へ」「取り消し」「終わり」と言えます",
+  "voiceWriting.startHint": "「次へ」「取り消し」「終わり」と話すと操作できます",
   "voiceRouting.title": "声の記録を振り分ける",
   "voiceRouting.tooLarge": "録音が長すぎて一度に振り分けられません",
   "voiceRouting.badOutput": "AI の返事を読み取れませんでした",

@@ -5291,7 +5291,7 @@ export const en: Record<string, string> = {
   "voiceWriting.sidebarStop": "Done",
   "voiceWriting.sidebarStopTooltip": "Stop writing by voice",
   "voiceWriting.transcribing": "Turning speech into text…",
-  "voiceWriting.startHint": "You can say \"next\", \"undo\" or \"done\"",
+  "voiceWriting.startHint": "Say \"next\", \"undo\" or \"done\" to control it",
   "voiceRouting.title": "Sort a voice recording",
   "voiceRouting.tooLarge": "The recording is too long to sort at once",
   "voiceRouting.badOutput": "Could not read the AI's reply",

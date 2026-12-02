@@ -78,7 +78,7 @@ export const VoiceWriting: Story = {
     stopLabel: "終える",
     stopTooltip: "声で書くを終えます",
     startHint: true,
-    startHintText: "「次へ」「取り消し」「終わり」と言えます",
+    startHintText: "「次へ」「取り消し」「終わり」と話すと操作できます",
   },
   render: Recording.render,
 };

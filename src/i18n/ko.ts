@@ -5270,7 +5270,7 @@ export const ko: Record<string, string> = {
   "voiceWriting.sidebarStop": "끝내기",
   "voiceWriting.sidebarStopTooltip": "음성으로 쓰기를 끝냅니다",
   "voiceWriting.transcribing": "텍스트로 바꾸는 중입니다",
-  "voiceWriting.startHint": "\"다음\", \"취소\", \"끝\"이라고 말할 수 있습니다",
+  "voiceWriting.startHint": "\"다음\", \"취소\", \"끝\"이라고 말하면 조작할 수 있습니다",
   "voiceRouting.title": "음성 기록 나누기",
   "voiceRouting.tooLarge": "녹음이 너무 길어 한 번에 나눌 수 없습니다",
   "voiceRouting.badOutput": "AI의 답변을 읽지 못했습니다",
