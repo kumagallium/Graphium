@@ -4,6 +4,8 @@
  * - chart-error-bars.png      : 表の下のチャート（誤差棒付きの折れ線）。本物のアプリで撮る
  * - chart-figure-type-row.png : 設定パネル「種類・系列」タブ先頭の Figure type の行。自分の型を 1 つ保存して選んだところ
  * - chat-chart-style-card.png : 回答の下の Chart style カード。AI は呼ばず Storybook のストーリーから撮る
+ * - chat-new-chart-card.png   : 回答の下の New chart カード（チャートを足す提案）。同じく Storybook から撮る
+ * - chart-curve-and-lines.png : そのカードを反映したあとのチャート（上に曲線、下に細い縦線）。本物のアプリで撮る
  *
  * 使い方:
  *   DATA_DIR=<scratch> PORT=<api> node_modules/.bin/tsx src/server/index.ts                  # 別ターミナル
@@ -135,6 +137,64 @@ async function insertTableAndChart(page) {
   await page.mouse.move(5, 5);
 }
 
+/**
+ * 表 2 つ（オーブンの温度の記録・蒸気を入れた時刻と量）と、New chart カード（ストーリー NewChartManual）
+ * と同じ設定のチャートをエディタに差し込む。チャートの設定はカードの案と同じにしておく
+ */
+async function insertOvenTablesAndChart(page) {
+  await page.evaluate(() => {
+    const root = document.getElementById("root");
+    const key = Object.keys(root).find((k) => k.startsWith("__reactContainer$"));
+    const stack = [root[key]];
+    const seen = new Set();
+    let editor = null;
+    while (stack.length) {
+      const f = stack.pop();
+      if (!f || seen.has(f)) continue;
+      seen.add(f);
+      const props = f.memoizedProps ?? {};
+      for (const k of Object.keys(props)) {
+        const v = props[k];
+        if (!editor && v?._tiptapEditor && v?.schema?.blockSchema) editor = v;
+      }
+      if (f.child) stack.push(f.child);
+      if (f.sibling) stack.push(f.sibling);
+    }
+    if (!editor) throw new Error("editor not found");
+    const cell = (t) => ({ type: "tableCell", content: [{ type: "text", text: String(t), styles: {} }], props: {} });
+    const table = (id, rows) => ({ id, type: "table", content: { type: "tableContent", rows: rows.map((r) => ({ cells: r.map(cell) })) } });
+    // 予熱 230 ℃ → 生地を入れて下がる → 戻る → 20 分でふたを取って 210 ℃ へ
+    const temps = [230, 204, 196, 201, 208, 214, 219, 223, 226, 228, 229, 221, 214, 211, 210, 210, 209, 210, 210, 211, 210];
+    const oven = [["time_min", "oven_temp_C"], ...temps.map((v, i) => [i * 2, v])];
+    const steam = [
+      ["time_min", "steam_ml"],
+      [1, 60],
+      [4, 40],
+      [8, 20],
+    ];
+    const config = {
+      chartType: "line",
+      xAxisName: "Time (min)",
+      panels: { rows: 2, cols: 1, joinVertical: true, joinHorizontal: false, showPanelLabels: false, labelPosition: "top-left" },
+      series: [
+        { sourceBlockId: "oven-table", xColumn: "time_min", yColumn: "oven_temp_C", showSymbol: false },
+        { sourceBlockId: "steam-table", xColumn: "time_min", yColumn: "steam_ml", type: "bar", barWidth: "line", panelIndex: 1 },
+      ],
+    };
+    const old = editor.document;
+    editor.insertBlocks(
+      [table("oven-table", oven), { type: "chart", props: { config: JSON.stringify(config) } }, table("steam-table", steam)],
+      old[0],
+      "before",
+    );
+    const stale = old.filter((b) => b.type === "table" || b.type === "chart");
+    if (stale.length > 0) editor.removeBlocks(stale);
+  });
+  await page.waitForSelector('[data-test="chart-block"] canvas, [data-test="chart-block"] svg', { timeout: 20000 });
+  await page.waitForTimeout(2500);
+  await page.mouse.move(5, 5);
+}
+
 /** 要素の局所クリップを撮る */
 async function shootBox(page, boxes, file, PAD = 16) {
   const x0 = Math.max(0, Math.min(...boxes.map((b) => b.x)) - PAD);
@@ -188,6 +248,34 @@ if (want("chart-error-bars.png") || want("chart-figure-type-row.png")) {
     await shootBox(page, [{ x: pb.x, y: pb.y, width: pb.width, height: bottom - pb.y }], "chart-figure-type-row.png", 6);
   }
   await page.close();
+}
+
+if (want("chart-curve-and-lines.png")) {
+  const page = await ctx.newPage();
+  await openApp(page);
+  await insertOvenTablesAndChart(page);
+  const block = page.locator('[data-test="chart-block"]').first();
+  await block.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(500);
+  const chart = await block.boundingBox();
+  if (!chart) throw new Error("chart block not found");
+  await page.evaluate(() => document.activeElement?.blur?.());
+  await page.addStyleTag({ content: '[data-chart-ui="true"] { visibility: hidden !important; }' });
+  await shootBox(page, [chart], "chart-curve-and-lines.png");
+  await page.close();
+}
+
+if (want("chat-new-chart-card.png")) {
+  const sbCtx = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2, locale: "en-US" });
+  await sbCtx.addInitScript(() => localStorage.setItem("graphium_locale", "en"));
+  const page = await sbCtx.newPage();
+  await page.goto(`http://localhost:${sbPort}/iframe.html?id=molecules-editproposalcard--new-chart-manual&viewMode=story`);
+  await page.waitForSelector("text=New chart", { timeout: 60000 });
+  await page.waitForTimeout(800);
+  const card = await page.locator("#storybook-root > div > *").first().boundingBox();
+  if (!card) throw new Error("card not found");
+  await shootBox(page, [card], "chat-new-chart-card.png");
+  await sbCtx.close();
 }
 
 if (want("chat-chart-style-card.png")) {
