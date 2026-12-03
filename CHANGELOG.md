@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.185.0](https://github.com/kumagallium/Graphium/compare/v0.184.1...v0.185.0) - 2026-12-03
+
+- [docs] Manual: add npm / PyPI servers from the official list (v0.184.1) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2029
+- [docs] Manual: chart figure types and new chart expressions (v0.184.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2031
+- [feat] Let the AI chat suggest a chart's look by @kumagallium in https://github.com/kumagallium/Graphium/pull/2032
+
 ## [v0.184.1](https://github.com/kumagallium/Graphium/compare/v0.184.0...v0.184.1) - 2026-12-02
 
 - [feat] Add npm / PyPI MCP servers from the official registry in one step by @kumagallium in https://github.com/kumagallium/Graphium/pull/2027
