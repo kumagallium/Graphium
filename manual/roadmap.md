@@ -28,6 +28,7 @@ Newest month first. Tinted chips are that month's highlights. Pick an area to se
 
 | Version | Date | Milestone |
 |---|---|---|
+| **v0.189.0** | 2026-12-03 | [Ask the chat for a new chart](/ai-chat-and-ask#asking-for-a-new-chart). With a table in the note, the AI suggests a chart to add; press Apply and it goes in after the table. |
 | **v0.188.0** | 2026-12-03 | [HTML screens from AI answers](/notes-and-editor#html-preview). A small screen the AI wrote in HTML runs in the chat when you press Run, in a frame that gets none of your data, and can be kept in a note. |
 | **v0.188.0** | 2026-12-03 | [Write by voice](/voice-notes#write-by-voice). Without mouse or keyboard, what you say goes into the note. A recording can also be sorted into steps afterwards. |
 | **v0.186.0** | 2026-12-03 | [Diagrams from text](/notes-and-editor#diagrams). Flowcharts and sequence diagrams written in Mermaid are drawn in chat answers and in a Diagram block in notes. |
