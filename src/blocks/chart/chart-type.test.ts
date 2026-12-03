@@ -685,3 +685,78 @@ describe("枠の分割（panels）", () => {
     expect(chartTypeFromConfig(labelled, { id: "t", version: "1", name: "t" })!.config.panels).toMatchObject({ rows: 1, cols: 1, showPanelLabels: true });
   });
 });
+
+describe("図の型: 積み上げ・系列ごとの上書き（左右の Y 軸・種類の混在）", () => {
+  const two = (): ChartBlockConfig =>
+    base({
+      chartType: "bar",
+      series: [
+        { sourceBlockId: "t1", xColumn: "x", yColumn: "a", color: "#111111" },
+        { sourceBlockId: "t1", xColumn: "x", yColumn: "b", axis: "right" },
+      ],
+    });
+  const typeWith = (extra: Record<string, unknown>) => parseChartType({ ...validRaw(), slots: [], ...extra });
+
+  it("seriesStyle.stacked は全系列に当たる", () => {
+    const t = typeWith({ config: { chartType: "bar" }, seriesStyle: { stacked: true } })!;
+    expect(t.seriesStyle.stacked).toBe(true);
+    const out = applyChartType(two(), t, new Map());
+    expect(out.series.map((s) => s.stacked)).toEqual([true, true]);
+  });
+
+  it("perSeries は並び順に重なり、axis の left は右の軸を外す", () => {
+    const t = typeWith({ perSeries: [{ axis: "right", type: "line" }, { axis: "left" }] })!;
+    const out = applyChartType(two(), t, new Map());
+    expect(out.series[0]).toMatchObject({ axis: "right", type: "line", color: "#111111" });
+    expect(out.series[1].axis).toBeUndefined();
+  });
+
+  it("perSeries は seriesStyle より後に効く。系列より長い分は無視する", () => {
+    const t = typeWith({ seriesStyle: { lineWidth: "thin" }, perSeries: [{}, { lineWidth: "thick" }, { axis: "right" }] })!;
+    const out = applyChartType(two(), t, new Map());
+    expect(out.series.map((s) => s.lineWidth)).toEqual(["thin", "thick"]);
+    expect(out.series).toHaveLength(2);
+  });
+
+  it("perSeries の検証: 配列でない・9 個以上は読み込まない。許可外のキー・値は捨て、末尾の空は落とす", () => {
+    expect(typeWith({ perSeries: { axis: "right" } })).toBeNull();
+    expect(typeWith({ perSeries: Array.from({ length: 9 }, () => ({})) })).toBeNull();
+    const t = typeWith({ perSeries: [{ axis: "up", color: "#f00", sourceBlockId: "x" }, { axis: "right", stacked: "yes" }, 3, {}] })!;
+    expect(t.perSeries).toEqual([{}, { axis: "right" }]);
+    expect(typeWith({ perSeries: [{}, {}] })!.perSeries).toBeUndefined();
+  });
+
+  it("__proto__ のキーで汚染されない", () => {
+    const t = typeWith({ perSeries: JSON.parse('[{"__proto__":{"polluted":true},"axis":"right"}]') })!;
+    expect(t.perSeries).toEqual([{ axis: "right" }]);
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+  });
+
+  it("chartTypeFromConfig: 系列ごとの違いと右の軸を perSeries に書き、往復で同じ見た目になる", () => {
+    const cfg = base({
+      chartType: "bar",
+      yRightAxisName: "Rate",
+      series: [
+        { sourceBlockId: "t1", xColumn: "x", yColumn: "a", stacked: true },
+        { sourceBlockId: "t1", xColumn: "x", yColumn: "b", stacked: true },
+        { sourceBlockId: "t1", xColumn: "x", yColumn: "c", type: "line", axis: "right", stacked: true },
+      ],
+    });
+    const type = chartTypeFromConfig(cfg, { id: "t", version: "1", name: "t" })!;
+    expect(type.seriesStyle.stacked).toBe(true);
+    expect(type.perSeries).toEqual([{}, {}, { type: "line", axis: "right" }]);
+    const plain = base({ series: cfg.series.map(({ sourceBlockId, xColumn, yColumn }) => ({ sourceBlockId, xColumn, yColumn })) });
+    const back = applyChartType(plain, parseChartType(JSON.parse(serializeChartType(type)))!, new Map());
+    expect(back.series.map((s) => [s.stacked, s.type, s.axis])).toEqual([
+      [true, undefined, undefined],
+      [true, undefined, undefined],
+      [true, "line", "right"],
+    ]);
+    expect(back.yRightAxisName).toBe("Rate");
+  });
+
+  it("系列がそろっていれば perSeries は書かない", () => {
+    const type = chartTypeFromConfig(base({ series: two().series.map((s) => ({ ...s, axis: undefined })) }), { id: "t", version: "1", name: "t" })!;
+    expect(type.perSeries).toBeUndefined();
+  });
+});

@@ -205,13 +205,12 @@ describe("チャートの提案を当てる", () => {
     expect(applyEditChange(blocks, { ...change, blockId: "t1" })).toEqual({ ok: false, reason: "not_rewritable" });
   });
 
-  it("保存された案に許可外の変更（label・color・axis・scale・panelIndex・caption・widthRatio・panelAxes）が紛れていれば当てない", () => {
+  it("保存された案に許可外の変更（label・color・scale・panelIndex・caption・widthRatio・panelAxes）が紛れていれば当てない", () => {
     const { blocks, change } = proposal();
     const after = JSON.parse(change.after);
     const sneaks: Array<(c: any) => void> = [
       (c) => (c.series[0].label = "renamed"),
       (c) => (c.series[0].color = "#ff0000"),
-      (c) => (c.series[0].axis = "right"),
       (c) => (c.series[0].scale = 5),
       (c) => (c.series[0].panelIndex = 1),
       (c) => (c.caption = "injected"),
@@ -343,5 +342,60 @@ describe("枠の分割の提案", () => {
     const r = build({ config: { panels: { rows: 2, panelAxes: [] } } });
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error).toContain("panels.panelAxes");
+  });
+});
+
+describe("積み上げ・左右の Y 軸・種類の混在の提案", () => {
+  const two = {
+    chartType: "bar",
+    series: [
+      { sourceBlockId: "t1", xColumn: "alpha", yColumn: "beta" },
+      { sourceBlockId: "t1", xColumn: "alpha", yColumn: "gamma" },
+    ],
+  };
+  const propose = (figureType: unknown) => {
+    const blocks = doc(two);
+    const r = build(figureType, undefined, blocks);
+    return { blocks, r };
+  };
+
+  it("2 本目を右の軸の線にする提案が作れて・反映できて・要約に出る", () => {
+    const { blocks, r } = propose({ config: { yRightAxisName: "rate" }, perSeries: [{}, { axis: "right", type: "line" }] });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const after = parseChartBlockConfig(r.after);
+    expect(after.series[0].axis).toBeUndefined();
+    expect(after.series[1]).toMatchObject({ axis: "right", type: "line" });
+    const lines = summarizeChartChange(r.before, r.after, t).map(show).join("\n");
+    expect(lines).toContain(t("chart.axisRight"));
+    expect(lines).toContain(t("chart.typeLine"));
+    const applied = applyEditChange(blocks, { op: "chart", blockId: "c1", before: r.before, after: r.after });
+    expect(applied.ok).toBe(true);
+  });
+
+  it("積み上げを全系列に入れる提案は 1 行にまとまる", () => {
+    const { r } = propose({ seriesStyle: { stacked: true } });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(parseChartBlockConfig(r.after).series.map((s) => s.stacked)).toEqual([true, true]);
+    const lines = summarizeChartChange(r.before, r.after, t).map(show);
+    expect(lines.filter((l) => l.includes(t("chart.stacked")))).toHaveLength(1);
+  });
+
+  it("perSeries の不正（系列より多い・許可外のキー・配列でない）は AI へ返す", () => {
+    const tooMany = propose({ perSeries: [{}, {}, { axis: "right" }] }).r;
+    expect(tooMany.ok).toBe(false);
+    const extra = propose({ perSeries: [{ color: "#ff0000" }] }).r;
+    expect(extra.ok).toBe(false);
+    if (!extra.ok) expect(extra.error).toContain("perSeries[0].color");
+    const badAxis = propose({ perSeries: [{}, { axis: "up" }] }).r;
+    expect(badAxis.ok).toBe(false);
+    if (!badAxis.ok) expect(badAxis.error).toContain("perSeries[1].axis");
+    expect(propose({ perSeries: { axis: "right" } }).r.ok).toBe(false);
+  });
+
+  it("read_for_edit の要約に右の軸が出る", () => {
+    const text = formatBlocksForAi(listBlocksForEdit(doc({ ...two, series: [two.series[0], { ...two.series[1], axis: "right" }] })));
+    expect(text).toContain('"perSeries":[{},{"axis":"right"}]');
   });
 });
