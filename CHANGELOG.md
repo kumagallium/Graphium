@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.188.0](https://github.com/kumagallium/Graphium/compare/v0.187.2...v0.188.0) - 2026-12-03
+
+- [feat] Run HTML from AI answers and notes in an isolated frame, on click by @kumagallium in https://github.com/kumagallium/Graphium/pull/2038
+- feat: write a note by voice, and sort a voice recording into steps by @kumagallium in https://github.com/kumagallium/Graphium/pull/2026
+- [fix] Call the note block for outside servers' panels "MCP App" by @kumagallium in https://github.com/kumagallium/Graphium/pull/2049
+
 ## [v0.187.2](https://github.com/kumagallium/Graphium/compare/v0.187.1...v0.187.2) - 2026-12-03
 
 - [fix] Save MCP servers as soon as they are added or changed by @kumagallium in https://github.com/kumagallium/Graphium/pull/2045

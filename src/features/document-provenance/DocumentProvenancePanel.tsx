@@ -74,6 +74,16 @@ function formatSummary(summary: RevisionSummary, t: ReturnType<typeof useT>): st
   if (summary.blocksAdded > 0) parts.push(`+${summary.blocksAdded} ${t("history.blocks")}`);
   if (summary.blocksRemoved > 0) parts.push(`-${summary.blocksRemoved} ${t("history.blocks")}`);
   if (summary.blocksModified > 0) parts.push(`~${summary.blocksModified} ${t("history.blocks")}`);
+  // 声で入った段落（声で書く・録音から入れる）。AI が整えたものがあれば内訳を添える
+  const voice = summary.voiceInputs ?? [];
+  if (voice.length > 0) {
+    const tidied = voice.filter((v) => v.tidiedByAi).length;
+    parts.push(
+      tidied > 0
+        ? t("history.voiceInputsTidied", { n: String(voice.length), m: String(tidied) })
+        : t("history.voiceInputs", { n: String(voice.length) }),
+    );
+  }
   if (summary.labelsChanged.length > 0) parts.push(`${t("history.labels")}: ${summary.labelsChanged.join(", ")}`);
   if (summary.provLinksAdded > 0) parts.push(`+${summary.provLinksAdded} prov links`);
   if (summary.provLinksRemoved > 0) parts.push(`-${summary.provLinksRemoved} prov links`);

@@ -156,6 +156,36 @@ export const HumanEditsOnly: Story = {
   },
 };
 
+/** 声で書いた・録音から入れた段落があるリビジョン（「声で 3 段落（うち AI が整えた 2）」） */
+export const WithVoiceInputs: Story = {
+  args: {
+    provenance: {
+      agents: [{ id: "agent_human", type: "human", label: "user" }],
+      activities: [
+        {
+          id: "edit_001", type: "human_edit",
+          startedAt: "2026-12-03T10:05:00Z", endedAt: "2026-12-03T10:05:00Z",
+          wasAssociatedWith: "agent_human",
+        },
+      ],
+      revisions: [
+        {
+          id: "rev_001", savedAt: "2026-12-03T10:05:00Z",
+          summary: summary({
+            blocksAdded: 3,
+            voiceInputs: [
+              { blockId: "b1", via: "live", spokenAt: "2026-12-03T10:01:00Z", tidiedByAi: true },
+              { blockId: "b2", via: "live", spokenAt: "2026-12-03T10:02:00Z", tidiedByAi: true },
+              { blockId: "b3", via: "recording", offsetMs: 312_000, sourceFileId: "f1" },
+            ],
+          }),
+          contentHash: "fff6", wasGeneratedBy: "edit_001",
+        },
+      ],
+    },
+  },
+};
+
 /**
  * ナレッジのページを開いているとき: 履歴の上に「保守の操作」の節が付く。
  * そのページが関わった操作だけが並び、「取り消す」で戻せる（他のページの操作は出ない）

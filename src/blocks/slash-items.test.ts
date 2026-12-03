@@ -20,6 +20,7 @@ vi.mock("../lib/platform", async (importOriginal) => ({
 import { getCommonSlashMenuItems, getMainEditorOnlySlashMenuItems, getSlashMenuGroupOrder } from "./slash-items";
 import { chartSlashItem } from "./chart";
 import { diagramSlashItem } from "./diagram";
+import { htmlPreviewSlashItem } from "./html-preview";
 import { sharedCitationSlashItem } from "./shared-citation";
 import { meetingTranscriptSlashItem } from "./meeting-transcript";
 import { getCiteSlashMenuItems } from "../features/cite-picker/slash-menu-items";
@@ -43,6 +44,11 @@ describe("getCommonSlashMenuItems", () => {
   it("図（Mermaid）はどのエディタでも出る", () => {
     expect(getCommonSlashMenuItems({ includeCite: false })).toContain(diagramSlashItem);
     expect(getCommonSlashMenuItems({ includeCite: true })).toContain(diagramSlashItem);
+  });
+
+  it("HTML の画面はどのエディタでも出る", () => {
+    expect(getCommonSlashMenuItems({ includeCite: false })).toContain(htmlPreviewSlashItem);
+    expect(getCommonSlashMenuItems({ includeCite: true })).toContain(htmlPreviewSlashItem);
   });
 
   it("テンプレートはどのエディタでも出る（受け口がエディタ単位なので SidePeek でも挿せる）", () => {

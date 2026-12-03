@@ -68,6 +68,16 @@ describe("block registry", () => {
     expect(kept[0].props.source).toBe("flowchart TD");
   });
 
+  it("htmlPreview（HTML の画面）が登録され、Markdown 変換もある", () => {
+    // 登録漏れは、HTML の画面入りノートを開いた瞬間にブロックが除去され自動保存で恒久消失する
+    expect(CUSTOM_BLOCK_TYPES.has("htmlPreview")).toBe(true);
+    expect(KNOWN_BLOCK_TYPES.has("htmlPreview")).toBe(true);
+    expect(blockMarkdownConverters.htmlPreview).toBeTypeOf("function");
+    const kept = sanitizeBlocksForLoad([{ id: "h", type: "htmlPreview", props: { source: "<p>x</p>" }, children: [] }]);
+    expect(kept).toHaveLength(1);
+    expect(kept[0].props.source).toBe("<p>x</p>");
+  });
+
   it("step コンテナが登録されている", () => {
     // step は children を持つため、除去されると子孫ごとデータが失われる
     expect(CUSTOM_BLOCK_TYPES.has("step")).toBe(true);

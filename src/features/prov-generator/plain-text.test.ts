@@ -128,3 +128,10 @@ describe("diagram ブロックの平文", () => {
     expect(blockToPlainText({ type: "diagram", props: { source: 3 } })).toBe("");
   });
 });
+
+describe("htmlPreview ブロックの平文", () => {
+  it("元の HTML を含める（props.source。content は無い）", () => {
+    expect(blockToPlainText({ type: "htmlPreview", props: { source: "<p>x</p>" } })).toBe("<p>x</p>");
+    expect(blockToPlainText({ type: "htmlPreview", props: { source: 3 } })).toBe("");
+  });
+});

@@ -79,3 +79,27 @@ describe("履歴パネルの件数の単複（英語）", () => {
     expect(container.textContent).not.toContain("1 edits");
   });
 });
+
+describe("履歴パネルの声で入った段落", () => {
+  it("声で入った段落の数と、AI が整えた数を要約の行に出す", () => {
+    const prov = provenance(2);
+    prov.revisions[0].summary.voiceInputs = [{ blockId: "a", via: "live" }, { blockId: "b", via: "recording", offsetMs: 1000 }];
+    prov.revisions[1].summary.voiceInputs = [{ blockId: "c", via: "live", tidiedByAi: true }];
+    const { container } = render(
+      <LocaleProvider>
+        <DocumentProvenancePanel provenance={prov} />
+      </LocaleProvider>,
+    );
+    expect(container.textContent).toContain("By voice: 2");
+    expect(container.textContent).toContain("By voice: 1 (1 tidied by AI)");
+  });
+
+  it("voiceInputs が無いリビジョンには出さない", () => {
+    const { container } = render(
+      <LocaleProvider>
+        <DocumentProvenancePanel provenance={provenance(1)} />
+      </LocaleProvider>,
+    );
+    expect(container.textContent).not.toContain("By voice");
+  });
+});

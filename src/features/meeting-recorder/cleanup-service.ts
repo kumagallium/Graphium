@@ -48,7 +48,7 @@ export function chunkUtterances(utterances: SummaryUtterance[]): SummaryUtteranc
 }
 
 // 要約と同じ流儀: デスクトップ以外ではブラウザ側のモデル設定をヘッダーで渡す
-function cleanupHeaders(): Record<string, string> {
+export function cleanupHeaders(): Record<string, string> {
   const h: Record<string, string> = { "Content-Type": "application/json" };
   if (!isTauri()) {
     const model = getMeetingAiLLMModel();

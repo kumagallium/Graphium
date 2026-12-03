@@ -282,11 +282,11 @@ describe("extractOneLiner", () => {
 });
 
 describe("blocksToMarkdown: mcpApp", () => {
-  it("道具の画面のブロックを黙って落とさず、1 行にする", () => {
+  it("MCP アプリのブロックを黙って落とさず、1 行にする", () => {
     const md = blocksToMarkdown([
       { type: "mcpApp", props: { tool: "show_chart", server: "chart-server", input: '{"n":1}' } },
     ]);
-    expect(md).toBe('[道具の画面: show_chart（chart-server）] 入力: {"n":1}');
+    expect(md).toBe('[MCP アプリ: show_chart（chart-server）] 入力: {"n":1}');
   });
 
   it("改行・見えない文字を除き、入力は 200 文字までにする", () => {
@@ -321,5 +321,18 @@ describe("blocksToMarkdown（図ブロック）", () => {
 
   it("文が空なら何も出さない", () => {
     expect(blocksToMarkdown([{ type: "diagram", props: { source: "" }, children: [] }])).toBe("");
+  });
+});
+
+describe("blocksToMarkdown（HTML の画面ブロック）", () => {
+  it("```html のフェンスで出す（動かさず、黙って落とさない）", () => {
+    const md = blocksToMarkdown([{ type: "htmlPreview", props: { source: "<p>x</p>" }, children: [] }]);
+    expect(md).toBe("```html\n<p>x</p>\n```");
+  });
+
+  it("文の中の ``` より長い fence で囲む。空なら何も出さない", () => {
+    const md = blocksToMarkdown([{ type: "htmlPreview", props: { source: "<pre>```x```</pre>" }, children: [] }]);
+    expect(md.startsWith("````html\n")).toBe(true);
+    expect(blocksToMarkdown([{ type: "htmlPreview", props: { source: "" }, children: [] }])).toBe("");
   });
 });

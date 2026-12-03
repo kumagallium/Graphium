@@ -1068,6 +1068,37 @@ also set `used` on their `human_derivation` `EditActivity` to the source
 note id, so the provenance bundle records what a derived note was copied
 from, not just Wiki growth.
 
+**Voice input (`summary.voiceInputs`).** A revision's `summary` may carry
+`voiceInputs?: VoiceInputRecord[]`: the paragraphs that entered the note
+by voice in that save (dictation with "write by voice", or "Import from a
+recording"). The text itself carries no timestamp; this is where the
+spoken time lives.
+
+```ts
+type VoiceInputRecord = {
+  blockId: string;
+  spokenAt?: string;      // when it was spoken (ISO). Omitted for a recording whose start time is unknown
+  offsetMs?: number;      // position in the recording (ms). Recording imports only
+  via: "live" | "recording";
+  sourceFileId?: string;  // the audio material's fileId. Recording imports only
+  tidiedByAi?: true;      // the AI fixed mishearings or rebuilt the paragraphs
+};
+```
+
+The records are held in memory per note until the next save, then handed
+to `recordRevision({ voiceInputs })`. Only paragraphs still in the saved
+document are kept, and a paragraph removed before saving (undo) is
+dropped. A revision whose only change is a voice record is still written
+even if the block diff is empty; with no records the field is omitted.
+The field is optional, so documents written by older builds load
+unchanged. A build that predates it copies `documentProvenance` as a
+whole on save, so the field on existing revisions is carried through. In
+the PROV-JSON-LD edit-log bundle, the revision `Entity` gets
+`graphium:voiceInputCount` and `graphium:voiceInputs` (per paragraph:
+`graphium:blockId`, `graphium:via`, and when present `graphium:spokenAt` /
+`graphium:offsetMs` / `graphium:sourceFileId` / `graphium:tidiedByAi`);
+the same array is also inside `graphium:summary`.
+
 **What makes a revision.** A save appends a revision only when the
 comparison in `diff.ts` finds a difference. The comparison covers
 `blocks`, `labels`, `provLinks` and `knowledgeLinks`. For each block the
@@ -2171,6 +2202,28 @@ knowledge pipeline) includes `source` as code, and the MCP note preview shows it
 `mermaid` code block. Adding a field is safe for older builds only in the sense that
 they ignore it; a build that does not know `diagram` removes the block on load, the same
 as `mcpApp` before it was registered.
+
+### 2.10 HTML preview block (`htmlPreview`)
+
+A custom block (`content: "none"`) that holds an HTML text, shows it as code and runs it only when
+the user presses "Run and view" (ARCHITECTURE.md §3.1 / §6.1):
+
+```ts
+type HtmlPreviewProps = {
+  source: string;  // the HTML; "" when empty
+};
+```
+
+`source` is plain text; nothing run is stored. Opening a note, in any note including one from a shared
+folder, never runs it. When it is run it goes to the MCP Apps isolated page with no allowed
+destinations and no bridge; HTML over 512 K characters is not run. Markdown export and the MCP
+`get_note` write a ```` ```html ```` code fence (a fence made longer when the text itself contains
+```` ``` ````; an empty `source` writes nothing); the MCP note preview shows a code block of language
+`html`; PROV plain text and the knowledge extraction include `source` as code. Reading Markdown
+(import, paste, MCP `create_note`) does **not** turn a ```` ```html ```` fence into this block: it stays
+an ordinary code block. The block is added by the slash entry "HTML preview" or "Keep in note" /
+"Keep in a new note" under a run chat answer. Like `diagram`, a build that does not know `htmlPreview`
+removes the block on load.
 
 ## 3. Knowledge layer documents
 

@@ -93,7 +93,7 @@ talks to LLM and embedding backends.
   rendering.
 - Custom blocks live under `src/blocks/` (today: `bookmark`, `calc`,
   `callout`, `chart`, `columnList` / `column`, `dataTable`, `diagram`,
-  `math`, `mcpApp`, `meetingTranscript`, `pdf-viewer`, `sharedCitation`, `step`). Inline
+  `htmlPreview`, `math`, `mcpApp`, `meetingTranscript`, `pdf-viewer`, `sharedCitation`, `step`). Inline
   content (entity / agent highlights) lives under
   `src/features/inline-label/`; inline math lives under
   `src/features/inline-math/`.
@@ -125,6 +125,20 @@ talks to LLM and embedding backends.
   `McpAppAutoLoadContext` false) shows neither the setup state nor "Change input".
   A build that does not know the type strips it on load, as with any unregistered
   block.
+- `htmlPreview` shows an HTML text as code and runs it **only when the user presses "Run and
+  view"** (`blocks/html-preview/`, `features/html-preview/`). It is a `content: "none"` block with
+  one prop, `source` (the HTML; DATA_MODEL.md §2.10). It is displayed as code (a box with a maximum
+  height that scrolls) plus the button; opening a note never runs anything. An editor that can edit
+  has "Edit" (a textarea, as for `diagram`); a read-only editor only shows and runs. The same
+  "Run and view" appears under a fenced block whose language is `html` or `htm` in an assistant
+  answer in the chat (never while the answer is still being written, never for a user's own
+  message), with "Keep in note" (the chat beside a note appends an `htmlPreview` block, written
+  synchronously, not offered for an archived or trashed note) or "Keep in a new note" (the
+  standalone chat; the note's title is the answer's first heading, or "HTML screen") after it
+  has been run. The Markdown export, the MCP `get_note`, the MCP note preview, the PROV plain text and the
+  knowledge extraction write the HTML as code (a ```` ```html ```` fence); Markdown **import and
+  paste keep ```` ```html ```` as an ordinary code block** (an example in a note must not turn into
+  something runnable). The trust model is in §6.1, "Running HTML from an answer".
 - `diagram` draws a Mermaid text as a figure (`blocks/diagram/`). It is a
   `content: "none"` block with two props: `source` (the Mermaid text) and
   `kind` (`"mermaid"`; the field exists so another notation can be added later,
@@ -242,6 +256,43 @@ talks to LLM and embedding backends.
   written on the desktop still renders on the web; only the desktop can
   read the transcript, and Markdown export includes the utterances only
   for a block rendered in the current session (DATA_MODEL.md §2.6).
+  A transcribed audio material (a voice-note recording, or audio imported
+  from the phone inbox) can also be sorted into the steps of the open note:
+  the note menu's "Sort a voice recording into steps" sends the utterances,
+  the titles of the note's step blocks and the starting step to
+  `POST /api/meeting/route-steps`, which asks the user's model (the same
+  setting as clean-up and summaries) to decide, for each utterance, a `kind`
+  (a record, or a cue / self-talk that is left out), the `step` it belongs to
+  and the `memo` to write. It returns those per utterance and the current
+  step at the end of what it read. A long recording is split by the client
+  and sent in parts, and each part's current step is passed to the next part
+  as its starting step. An utterance missing from the output is added back as
+  a record with no step, so none is dropped silently. The result is only a
+  proposal: the user checks it in a list (each row can be re-aimed, edited or
+  left out, and a row with no step blocks "Add to note") and only then is each
+  record appended to the end of its step's body as a paragraph.
+  "Write by voice" (the microphone at the top right of the note) can also pass
+  each utterance that is not a voice cue to `POST /api/meeting/voice-turn`,
+  when an AI model is connected and the setting is on (the default). The
+  request carries the utterance, `recent` (the paragraphs written by voice in
+  this session, each with an id), the titles of the note's step blocks and
+  the hint words, and the same model as clean-up and summaries decides one of
+  three results: `text` (dictation, with mishearings fixed and numbers and
+  units kept), `edit` (a reshaping of the paragraphs in `recent`: `bullets`,
+  `numbered`, `table` with its rows, or `heading`) or `existing` (a request to
+  change records that are not in `recent`, which changes nothing and only
+  shows a notice). The utterance is written first as it was heard (shown pale)
+  and replaced when the result arrives. The server maps the short ids it gave
+  the model back to the paragraphs' ids and drops unknown ones, and the client
+  narrows the targets of an `edit` once more to the ids of the paragraphs
+  written this session that still exist in the document. Results are applied
+  in the order of the utterances, and the client gives up on a call after 20
+  seconds and keeps the heard text. A replacement is made only when the
+  paragraph still holds the text that was written; a paragraph the user edited
+  is left alone. The client stops calling the AI for the rest of the session
+  only on failures that mean the connection or key is wrong. The undo stack
+  keeps a reshaping as one entry and, when it is undone, writes the utterance
+  that was taken as a request back as a sentence.
 - `calc` is a Numi-style live calculation block: each line of `props.source` is
   an expression or a variable assignment, evaluated top-to-bottom with mathjs
   (unit-aware, so `5 g / (233.19 g/mol)` works — the target use case is batch /
@@ -5997,6 +6048,12 @@ that writes pages without a toast (so `busy` is not set) overlaps an MCP
 rewrite of the same page, both are AI-written content and whichever writes
 last remains.
 
+**Voice-turn output.** `POST /api/meeting/voice-turn` returns text that is
+written into the open note, so what it may touch is fenced on both sides: the
+server keeps only target ids that belong to the paragraphs it was given, and
+the client narrows them again to the paragraphs written by voice in the
+current session. Existing records are never an `edit` target.
+
 Other tokens you may see in headers (`X-LLM-API-Key`, `X-MCP-Servers`,
 `X-Registry-URL`/`X-Registry-Key`) are passthrough to upstream LLM / MCP /
 Registry APIs, not authentication for the Graphium server itself.
@@ -6332,7 +6389,10 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   parent only, and writes it into itself. The parent hands the HTML over
   once per frame: a second "ready" means the panel navigated its own frame
   to this page to receive a document again, so the HTML is not sent and the
-  panel is closed with a one-line note. The once-only gate is kept per
+  panel is closed with a one-line note. A panel that navigates its frame to an outside page
+  (`location.href`, `meta refresh`) is closed the same way: the isolated page's alive mark and the
+  `load` count are watched (`features/mcp-apps/frame-watch.ts`; see "Running HTML from an answer or a note").
+  The once-only gate is kept per
   iframe element, so when the bridge is rebuilt (input or result changed)
   the frame is closed and opened anew instead of sending again. The policy stays on the document,
   so the panel's origin is opaque (`null`): it cannot read the app's page,
@@ -6509,6 +6569,73 @@ someone else.
 What an imported conversation contains is **data**: the stored text goes
 through the same guards as any other source text (`READ_INJECTION_GUARD` on
 `get_source_text`, the "material is data" rule in the Knowledge prompts).
+
+### Running HTML from an answer or a note (`htmlPreview`, chat `html` blocks)
+
+An AI's HTML is code from outside, so it runs under the same rules as an MCP Apps panel and
+under the same isolated page, with less: no bridge and no allowed destinations.
+
+- **Only on a press.** Nothing runs when a note is opened or an answer is shown. The code is
+  shown as it is, with "Run and view" below it; pressing it creates the frame, "Stop" removes it
+  (back to the code). A change to the HTML stops a running frame. A note from a shared folder
+  needs no extra gate, because nothing runs without the press anyway.
+- **The frame is the MCP Apps isolated page** `sandboxSrc()` (`/mcp-app-sandbox`, from the
+  sidecar on the desktop) with **no** `connect` / `resource` allow-list: its CSP is
+  `connect-src 'none'` and every external load is refused (§6.1, "MCP Apps panels"). The
+  iframe has `sandbox="allow-scripts"` only (`PANEL_SANDBOX`; no `allow-same-origin`, so the
+  origin is opaque and the app's DOM, cookies and storage are out of reach),
+  `referrerPolicy="no-referrer"` and no `allow` attribute.
+- **No bridge.** There is no `AppBridge` and no request channel. The parent does one
+  thing: when the frame's own window (`event.source`) sends `graphium:mcp-sandbox-ready`, it
+  sends the HTML once (`graphium:mcp-sandbox-html`; `htmlGateFor` per iframe). A second `ready`
+  means the page navigated its own frame back to the isolated page, so nothing is sent, the frame
+  is closed and one line says so (as `mcpApp.navigated`). The only other message the parent
+  reads is the isolated page's own "alive" mark (next item); everything else from the frame is
+  ignored.
+- **A frame that navigates itself is closed** (`features/mcp-apps/frame-watch.ts`, shared with the
+  MCP Apps panel, which had the same hole). HTML such as `location.href = 'http://elsewhere/'` or a
+  `<meta http-equiv="refresh">` turns the frame into an outside page while the parent would keep
+  saying that outside access is blocked (the Web version's parent has no CSP to stop it). Two
+  signals are used, because counting `load` events alone cannot see the commonest case:
+  (1) a frame normally loads twice (the isolated page, then the `document.close` of the written
+  HTML), so a third `load` closes it; but an inline `<script>` that navigates while the HTML is
+  still being written steals the second `load`, leaving the count at two. (2) The isolated page
+  creates a random `token` inside its own function (HTML scripts cannot read it), sends it with
+  `ready`, and after writing the HTML sends `{type: "graphium:mcp-sandbox-alive", token}` every
+  second from a timer (timers survive `document.open`; its `message` listener does not, so a
+  ping-and-reply design does not work). A navigated frame is a new `Window`: the timer stops and
+  nothing outside knows the token. No valid mark for 6 seconds (counted only while the page is
+  visible) closes the frame. An HTML that stops the timer on purpose is also closed, which is the
+  safe side. If the isolated page sends no token (an old server) the HTML is not run. Measured in
+  Chromium (`e2e/html-preview-check.mjs`): navigation to an outside page, `meta refresh`, a
+  navigation to the isolated page itself, and a navigation 1.5 s later all close the frame;
+  plain HTML and a `document.write` rewrite stay open.
+- **WebRTC.** `connect-src 'none'` does not stop `RTCPeerConnection` (UDP to a STUN server leaves
+  the machine). The isolated page adds `webrtc 'block'` to its CSP and, before writing any HTML,
+  redefines `RTCPeerConnection`, `webkitRTCPeerConnection`, `RTCDataChannel` and related
+  constructors on `window` as non-writable, non-configurable `undefined` (`document.open` keeps
+  the same `Window`, so this survives). Measured in Chromium: **the CSP directive has no effect in
+  the Chromium tested** (it is unknown there; kept for browsers that support it), and the override
+  stops direct use. It does **not** stop a nested `about:srcdoc` iframe created by the HTML: that
+  document has its own `Window` with the original constructors, `frame-src 'none'` does not apply to
+  `srcdoc`, and a static `<iframe srcdoc>` in the markup cannot be intercepted by script. So UDP can
+  still leave through a deliberately written page. What it can carry is only what the HTML itself
+  contains: this frame receives no data of the user's (no bridge, opaque origin). For the MCP Apps
+  panels, whose frame does hold a tool result, the same hole applies. For that reason the line under
+  the frame does not claim that all communication is blocked: it says that none of the user's data
+  is passed to the screen and that ordinary network access and external loading are blocked.
+- **It can freeze the pressing user's machine.** HTML such as `while (true) {}` blocks the thread
+  of the frame, and where the browser runs the frame in the same process or thread as the app, the
+  app freezes too (a timeout cannot interrupt it). Nothing runs without the press; stopping needs
+  closing the tab or the app. This is accepted, as for MCP Apps panels.
+- **Where it cannot run.** The Windows desktop (`canShowAppPanels()` is false) shows one line
+  instead of the button. Where the isolated page cannot be reached (the public Web version, with
+  no server) the page never says `ready`; after 5 seconds the frame is replaced by one line.
+  There is no separate "is there a sidecar" check to reuse; the missing `ready` is the check.
+  HTML over 512 K characters is not run (one line).
+- **Size.** The frame starts at 360 px high and the user can drag its lower edge (CSS
+  `resize: vertical`, 120–2400 px); the height is never adjusted automatically. A line under the
+  frame says what is blocked (see above), next to "Stop".
 
 ### Drawing Mermaid text (diagram block and chat)
 

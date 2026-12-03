@@ -11,7 +11,9 @@ import { SettingToggle } from "../settings/SettingToggle";
 import {
   MEETING_LANGUAGES,
   getMeetingSettings,
+  isVoiceWritingAiEnabled,
   setMeetingSettings,
+  setVoiceWritingAiEnabled,
   type MeetingLanguage,
   type MeetingModelSize,
 } from "../settings/store";
@@ -46,6 +48,9 @@ export function MeetingSettingsView({
   onDownload,
   onCancel,
   onDelete,
+  voiceWritingAi = true,
+  onVoiceWritingAi,
+  voiceWritingAiAvailable,
   aiModelNames = null,
   aiModel = "",
   aiFallbackName = "",
@@ -56,6 +61,12 @@ export function MeetingSettingsView({
 }: {
   /** 束を最初から開いておくか（Storybook とマニュアルの図用。開閉はブラウザが覚える） */
   defaultOpen?: boolean;
+  /** 声で書くとき AI で整えるか（設定の値。AI が無くても値は保つ） */
+  voiceWritingAi?: boolean;
+  /** 渡さなければスイッチを出さない */
+  onVoiceWritingAi?: (on: boolean) => void;
+  /** AI のモデルがつながっているか。false ならスイッチを無効にして理由を出す（省略時は aiModelNames から判断） */
+  voiceWritingAiAvailable?: boolean;
   /** 清書と要約に選べる AI モデルの名前。null（AI を使わない・未登録）なら欄を出さない */
   aiModelNames?: readonly string[] | null;
   /** 選んでいる AI モデル（空 = チャットモデル → デフォルトモデル） */
@@ -216,6 +227,20 @@ export function MeetingSettingsView({
           summary={t("meeting.liveTranscribeSummary")}
         />
 
+        {onVoiceWritingAi && (() => {
+          const available = voiceWritingAiAvailable ?? (!!aiModelNames && aiModelNames.length > 0);
+          return (
+            <SettingToggle
+              checked={voiceWritingAi && available}
+              onChange={() => onVoiceWritingAi(!voiceWritingAi)}
+              label={t("meeting.voiceWritingAiLabel")}
+              summary={t("meeting.voiceWritingAiSummary")}
+              disabled={!available}
+              disabledReason={t("meeting.voiceWritingAiNoModel")}
+            />
+          );
+        })()}
+
         {aiModelNames && aiModelNames.length > 0 && onAiModel && (
           <SettingSection
             title={t("meeting.aiModelLabel")}
@@ -276,7 +301,10 @@ export function MeetingSettingsView({
 export function MeetingSettingsSection({
   aiModelNames = null,
   aiFallbackName = "",
+  aiConnected,
 }: {
+  /** AI のモデルがつながっているか（声で書くの AI スイッチを有効にする条件） */
+  aiConnected?: boolean;
   /** 清書と要約に選べる AI モデルの名前（設定画面が読んだ一覧）。null なら欄を出さない */
   aiModelNames?: readonly string[] | null;
   /** 空のときに実際に使うモデルの名前 */
@@ -288,6 +316,7 @@ export function MeetingSettingsSection({
   const t = useT();
   const [notices, setNotices] = useState<Partial<Record<MeetingModelSize, string>>>({});
   const [settings, setSettings] = useState(getMeetingSettings);
+  const [voiceWritingAi, setVoiceWritingAi] = useState(isVoiceWritingAiEnabled);
 
   const refresh = useCallback(() => {
     api.getModelStatus().then(setStatuses).catch(() => {});
@@ -383,6 +412,12 @@ export function MeetingSettingsSection({
       onModelSize={(s) => update({ meetingModelSize: s })}
       onLanguage={(l) => update({ meetingLanguage: l })}
       onLiveTranscribe={(on) => update({ meetingLiveTranscribe: on })}
+      voiceWritingAi={voiceWritingAi}
+      voiceWritingAiAvailable={aiConnected}
+      onVoiceWritingAi={(on) => {
+        setVoiceWritingAiEnabled(on);
+        setVoiceWritingAi(isVoiceWritingAiEnabled());
+      }}
       aiModelNames={aiModelNames}
       aiModel={settings.aiModel}
       aiFallbackName={aiFallbackName}

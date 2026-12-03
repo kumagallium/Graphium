@@ -278,6 +278,24 @@ describe("/mcp-app-sandbox", () => {
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(await res.text()).toContain("graphium:mcp-sandbox-ready");
   });
+  it("WebRTC を止める（CSP の webrtc 'block' と、HTML を書く前の書き換え不可の上書き）", async () => {
+    const res = await get();
+    expect((res.headers.get("content-security-policy") ?? "")).toContain("webrtc 'block'");
+    const page = await res.text();
+    for (const name of ["RTCPeerConnection", "webkitRTCPeerConnection", "RTCDataChannel"]) expect(page).toContain(`"${name}"`);
+    expect(page).toContain("configurable: false");
+    // 上書きは HTML を書く（document.open）より前にある
+    expect(page.indexOf('"RTCPeerConnection"')).toBeLessThan(page.indexOf("document.open()"));
+  });
+  it("ready と生きている印に、HTML のスクリプトからは読めない token を載せる（遷移した枠を見分ける）", async () => {
+    const page = await (await get()).text();
+    expect(page).toContain("graphium:mcp-sandbox-ready");
+    expect(page).toContain('token: token');
+    expect(page).toContain("graphium:mcp-sandbox-alive");
+    // token はグローバルでなく関数の中の変数
+    expect(page).toMatch(/\(function \(\) \{[\s\S]*var token = ""/);
+    expect(page).not.toContain("window.token");
+  });
   it("正しいドメインは入り、不正な値は捨てる", async () => {
     const connect = encodeURIComponent("https://a.example.com,wss://b.example.com:8443,javascript:alert(1),http://c.example.com,'unsafe-inline',https://*.d.example.com,https://e.example.com/path");
     const resource = encodeURIComponent("https://cdn.example.com, 'unsafe-eval' ,*");
