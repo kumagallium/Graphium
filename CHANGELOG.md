@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.187.2](https://github.com/kumagallium/Graphium/compare/v0.187.1...v0.187.2) - 2026-12-03
+
+- [fix] Save MCP servers as soon as they are added or changed by @kumagallium in https://github.com/kumagallium/Graphium/pull/2045
+
 ## [v0.187.1](https://github.com/kumagallium/Graphium/compare/v0.187.0...v0.187.1) - 2026-12-03
 
 - [docs] Manual: per-series settings and panels in figure types (v0.187.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2042
