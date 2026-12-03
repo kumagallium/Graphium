@@ -336,7 +336,7 @@ Ask the chat something like "use the err column for error bars and reverse the x
 - **Apply**, **Skip** and **Undo** work as for text edits, and a suggestion is not applied if the chart changed after it was made
 - Series names and colors stay as they are
 
-The AI can change only what a [figure type](/notes-and-editor#chart-figure-types) can set (kind, axis names, ranges, reversed and log axes, equal axis scales, how lines are drawn, the legend and so on) and the columns each series plots. It can't add or remove series, switch a series to another table, or change other notes. Columns are chosen from the table the series already reads.
+The AI can change only what a [figure type](/notes-and-editor#chart-figure-types) can set (kind, axis names, ranges, reversed and log axes, equal axis scales, how lines are drawn, the legend, panels, a second Y axis on the right, stacked bars and so on) and the columns each series plots. It can't add or remove series, switch a series to another table, or change other notes. Columns are chosen from the table the series already reads.
 
 What the AI receives is the chart's settings and the column names of the tables it reads. In the chat beside a note, the note's text (tables included) is sent as before.
 
