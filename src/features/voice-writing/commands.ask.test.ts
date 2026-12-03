@@ -72,6 +72,13 @@ describe("parseProposalReply", () => {
   ])("「%s」は apply", (t) =>
     expect(parseProposalReply(t)).toBe("apply"),
   );
+  it.each(["適用して", "確定してください", "それで決定", "反例して", "反撃して"])("「%s」は apply", (t) =>
+    expect(parseProposalReply(t)).toBe("apply"),
+  );
+  it.each(["反礼してください", "判例してください。", "判例して", "繁栄して", "はんえいして"])("聞き違いの「%s」は apply", (t) =>
+    expect(parseProposalReply(t)).toBe("apply"),
+  );
+  it.each(["判例を調べて", "繁栄した", "判例", "反礼"])("「%s」は返事ではない", (t) => expect(parseProposalReply(t)).toBeNull());
   it.each(["やめて", "やめてください", "入れないで", "却下", "いらない", "discard"])("「%s」は decline", (t) =>
     expect(parseProposalReply(t)).toBe("decline"),
   );

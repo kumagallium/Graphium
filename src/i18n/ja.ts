@@ -5415,7 +5415,7 @@ export const ja: Record<string, string> = {
   "voiceWriting.notice.askBusy": "AI が前の答えを作っています。今の言葉は文として残しました",
   "voiceWriting.notice.askFailed": "AI が答えられませんでした。チャットを確かめてください",
   "voiceWriting.notice.answered": "AI が答えました。チャットを見てください",
-  "voiceWriting.notice.proposal": "AI が変更を提案しました。「入れて」か「やめて」と話してください",
+  "voiceWriting.notice.proposal": "AI が変更を提案しました。「採用して」か「やめて」と話してください",
   "voiceWriting.notice.applied": "提案をノートに入れました（「取り消し」で戻せます）",
   "voiceWriting.notice.applyFailed": "提案を入れられませんでした。チャットのカードを確かめてください",
   "voiceWriting.notice.declined": "提案は入れませんでした",

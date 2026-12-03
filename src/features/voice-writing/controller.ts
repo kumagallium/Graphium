@@ -186,12 +186,38 @@ const STEP_HINT_MAX = 60;
 
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
-/** ステップの題を先頭に、あとは use-voice-input と同じ作り（全体は VOICE_HINT_MAX_CHARS 以内） */
+/** 「ステップ 2」「Step 3」「手順 1」のような、番号だけの題か */
+const GENERIC_STEP_TITLE_RE = /^(?:ステップ|すてっぷ|step|手順|工程)?[\s　]*[0-9０-９一二三四五六七八九十]+(?:番目?)?$/i;
+
+/**
+ * 聞き取りが、渡したヒントの語をそのまま繰り返しただけの文か（「ステップ 2 ステップ 2 ステップ 2」「焼成 焼成 焼成」）。
+ * 短い発話・雑音のある発話で起きる（2026-12-03 の測定: 番号だけの題をヒントに渡すと、雑音つきの短い発話 56 本のうち
+ * 30 本以上がこの形になった）。題が 2 回以上並び、ほかに何も無い文だけを当てる（「ステップ 2」1 回は合図）
+ */
+export function isHintEcho(text: string, stepTitles: string[]): boolean {
+  const squash = (x: string) => x.normalize("NFKC").replace(/[\s　。、.,!！?？，]+/g, "").toLowerCase();
+  let rest = squash(text);
+  if (!rest) return false;
+  const titles = [...new Set(stepTitles.map(squash).filter(Boolean))].sort((a, b) => b.length - a.length);
+  let count = 0;
+  for (let guard = 0; guard < 200 && rest; guard++) {
+    const hit = titles.find((t) => rest.startsWith(t));
+    if (!hit) return false;
+    rest = rest.slice(hit.length);
+    count += 1;
+  }
+  return count >= 2;
+}
+
+/**
+ * ステップの題を先頭に、あとは use-voice-input と同じ作り（全体は VOICE_HINT_MAX_CHARS 以内）。
+ * 番号だけの題（「ステップ 2」）は入れない: 聞き違いを直す手がかりにならず、聞き取りがヒントを繰り返す原因になる
+ */
 export function buildWritingHint(stepTitles: string[], terms: readonly string[], userVocabulary: string): string {
   let head = "";
   for (const t of stepTitles) {
     const title = t.replace(/\s+/g, " ").trim();
-    if (!title) continue;
+    if (!title || GENERIC_STEP_TITLE_RE.test(title.normalize("NFKC"))) continue;
     const next = head ? `${head} ${title}` : title;
     if (next.length > STEP_HINT_MAX) break;
     head = next;
@@ -674,7 +700,9 @@ async function transcribeAndContinue(s: Session): Promise<void> {
   }
   if (current !== s) return; // stop のあとに届いた結果は書かない
 
-  const text = isLikelyHallucination(raw) ? "" : cleanVoiceText(raw);
+  // 幻聴と、ヒントの繰り返しは捨てる（文として書かない・合図としても扱わない）
+  const heard = isLikelyHallucination(raw) ? "" : cleanVoiceText(raw);
+  const text = heard && isHintEcho(heard, titles) ? "" : heard;
   const ed = s.getEditor();
   if (!ed) {
     end(s, null);

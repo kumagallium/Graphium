@@ -43,7 +43,7 @@ vi.mock("../../blocks/step/view", () => ({
   ],
 }));
 
-const { startVoiceWriting, stopVoiceWriting, buildWritingHint, VOICE_PROPOSAL_REPLY_MS } = await import("./controller");
+const { startVoiceWriting, stopVoiceWriting, buildWritingHint, isHintEcho, VOICE_PROPOSAL_REPLY_MS } = await import("./controller");
 const { getVoiceWritingState, resetVoiceWritingState } = await import("./store");
 const { takeVoiceInputs, resetVoiceInputLog } = await import("./voice-input-log");
 
@@ -187,6 +187,11 @@ describe("声で書く controller", () => {
 });
 
 describe("buildWritingHint", () => {
+  it("番号だけの題（「ステップ 2」「Step 3」）はヒントに入れない", () => {
+    expect(buildWritingHint(["ステップ 1", "Step 2", "焼成", "３"], [], "")).toBe("焼成");
+    expect(buildWritingHint(["ステップ 1", "ステップ 2"], [], "XRD")).toBe("XRD");
+  });
+
   it("題を先頭に、全体を 160 字以内にする", () => {
     const terms = Array.from({ length: 40 }, (_, i) => `Term${i}Abc`);
     const h = buildWritingHint(["計量", "こねる"], terms, "XRD");
@@ -194,6 +199,17 @@ describe("buildWritingHint", () => {
     expect(h.endsWith(" XRD")).toBe(true);
     expect(h.length).toBeLessThanOrEqual(160);
   });
+});
+
+describe("isHintEcho（聞き取りがヒントを繰り返しただけの文）", () => {
+  const titles = ["ステップ 1", "ステップ 2", "ステップ 3"];
+  it.each(["ステップ 2 ステップ 2 ステップ 2", "ステップ 3 ステップ 4 ステップ 4".replace(/4/g, "3"), "ステップ2ステップ3。"])("「%s」は繰り返し", (t) =>
+    expect(isHintEcho(t, titles)).toBe(true),
+  );
+  it.each(["ステップ 2", "ステップ 2 それでお願いします", "ステップ 2、温度は300度", ""])("「%s」は繰り返しではない", (t) =>
+    expect(isHintEcho(t, titles)).toBe(false),
+  );
+  it("題が無ければ当てない", () => expect(isHintEcho("焼成 焼成", [])).toBe(false));
 });
 
 // ── 段 2: AI で整える ──

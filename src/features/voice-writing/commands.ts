@@ -56,12 +56,19 @@ export function parseAsk(text: string): string | null {
 // AI の提案（編集カード）への返事。提案が出ているあいだだけ、発話全体がこの語のときに受ける。
 // 入れる側は、はっきり頼む言い方だけにする。「OK」「それで」「はい」「お願い」のような、ひとりごとや
 // 周りの人の声でも出る短い語は入れない（カードを見ないまま、既にある記録が書き換わるのを避ける）
-const APPLY = new Set(["入れて", "いれて", "反映して", "それでお願い", "それでお願いし", "それでおねがい", "それでおねがいし", "採用して", "applyit", "apply", "acceptit", "accept"]);
-const APPLY_POLITE = new Set(["反映してください", "反映して下さい", "採用してください", "採用して下さい"]);
-const DECLINE = new Set(["やめて", "やめる", "やめとく", "入れないで", "いれないで", "反映しないで", "却下", "いらない", "要らない", "不要", "decline", "reject", "discard"]);
+const APPLY = new Set(["入れて", "いれて", "反映して", "それでお願い", "それでお願いし", "それでおねがい", "それでおねがいし", "採用して", "適用して", "確定して", "それで決定", "applyit", "apply", "acceptit", "accept"]);
+const APPLY_POLITE = new Set(["反映してください", "反映して下さい", "採用してください", "採用して下さい", "適用してください", "適用して下さい", "確定してください", "確定して下さい"]);
+const DECLINE = new Set(["やめて", "やめる", "やめとく", "入れないで", "いれないで", "反映しないで", "却下", "きゃっか", "いらない", "要らない", "不要", "decline", "reject", "discard"]);
+
+// 「反映して」の聞き違い（2026-12-03 の実機で「反礼してください」、雑音つきの合成音声で「判例してください」）。
+// 音が同じか 1 音違いで、返事の位置（発話の頭・「して」の前）にしか現れない字だけを「反映」に読み替える。
+// 雑音つきの合成音声では「反例して」「反撃して」「反眠して」にもなった。
+// 提案が出ているあいだの、発話全体がこの形のときだけ効く（parseProposalReply はその条件でしか呼ばれない）
+const HANEI_MISHEARD_RE = /^(?:判例|反例|反礼|半礼|繁栄|反英|反影|半影|判英|汎英|反撃|反眠|はんえい|はんれい|ハンエイ|ハンレイ)(?=して)/;
 
 /** 提案への返事か。入れる = "apply"、やめる = "decline"、どちらでもなければ null */
-export function parseProposalReply(text: string): "apply" | "decline" | null {
+export function parseProposalReply(heard: string): "apply" | "decline" | null {
+  const text = heard.normalize("NFKC").trim().replace(HANEI_MISHEARD_RE, "反映");
   const l = loose(text);
   // loose() は「してください」ごと落とすので（「反映してください」→「反映」）、丁寧な形は落とす前の文でも照らす
   const plain = text.normalize("NFKC").toLowerCase().replace(/[\s　。、.,!！?？，]+/g, "");
