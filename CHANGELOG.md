@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.190.0](https://github.com/kumagallium/Graphium/compare/v0.189.1...v0.190.0) - 2026-12-03
+
+- [fix] Keep fields this build does not know when saving a note by @kumagallium in https://github.com/kumagallium/Graphium/pull/2058
+- [feat] Write by voice: talk to the AI, and answer its suggestion by voice by @kumagallium in https://github.com/kumagallium/Graphium/pull/2057
+
 ## [v0.189.1](https://github.com/kumagallium/Graphium/compare/v0.189.0...v0.189.1) - 2026-12-03
 
 - [docs] Manual: badges and a roadmap row for write by voice (v0.188.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2051
