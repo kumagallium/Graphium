@@ -1,7 +1,7 @@
 // 声で書く: ノートへの操作（カーソルの場所へ書く・ステップへ移る・書いたものを取り消す）
 
 import { collectAllSteps } from "../../blocks/step/view";
-import { appendParagraphToStep, findBlockById, formatRecordText } from "../voice-routing/apply-records";
+import { appendParagraphToStep, findBlockById } from "../voice-routing/apply-records";
 import {
   MAX_VOICE_TURN_TABLE_COLS,
   MAX_VOICE_TURN_TABLE_ROWS,
@@ -65,10 +65,9 @@ export function writeAtCursor(editor: any, text: string, opts: { now: Date }): V
   if (!editor || !text) return null;
   const block = cursorBlock(editor);
   if (!block) return null;
-  const doc: any[] = editor.document ?? [];
-  const inStepBody =
-    block.type === "step" || (ancestorsOf(doc, block.id) ?? []).some((a) => a.type === "step");
-  const body = inStepBody ? formatRecordText(text, 0, opts.now) : text;
+  // 本文の頭に時刻は付けない（話した時刻は編集履歴に残す。opts.now は呼び出しの互換のため受ける）
+  void opts;
+  const body = text;
   const content = [{ type: "text", text: body, styles: {} }];
   try {
     let result: VoiceWrite | null;
@@ -171,7 +170,7 @@ export function undoWrite(editor: any, w: VoiceWrite): boolean {
 
 // ── 段 2: AI が返したものでの組み直し（触るのは今回書いた段落だけ） ──
 
-/** ステップの中で段落の頭に付く時刻（`[09:05] ` / `[01:23] `） */
+/** 古い版が段落の頭に付けた時刻（`[09:05] ` / `[01:23] `）。今は付けないが、付いた段落を扱うため残す */
 const TIME_PREFIX_RE = /^\[\d{1,2}:\d{2}(?::\d{2})?\] /;
 
 const blockText = (b: any): string =>
@@ -179,7 +178,7 @@ const blockText = (b: any): string =>
 
 /**
  * 書いた段落の文を置き換える。今の文（頭の時刻を除く）が expectedText と同じときだけ。
- * 利用者が手で直していたら触らない。頭の時刻は残す
+ * 利用者が手で直していたら触らない。頭に古い版の時刻があれば残す
  */
 export function replaceWrittenText(editor: any, blockId: string, expectedText: string, newText: string): boolean {
   if (!editor || !newText) return false;

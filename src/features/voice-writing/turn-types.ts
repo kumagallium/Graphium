@@ -22,7 +22,17 @@ export type VoiceTurnResult =
    */
   | { type: "edit"; action: VoiceTurnEditAction; targets: string[]; heading?: string; rows?: string[][] }
   /** 既にある記録（recent にないもの）を変える頼みごと。変えずに案内だけ出す */
-  | { type: "existing" };
+  | { type: "existing" }
+  /**
+   * 声で書く道具そのものへの合図（決まった言い方に当たらなかった発話を AI が見分けたもの）。
+   * goto の step は 1 から（ステップの題の一覧の番号）
+   */
+  | { type: "cue"; cue: VoiceTurnSimpleCue }
+  | { type: "cue"; cue: "goto"; step: number };
+
+/** 追加の値を持たない合図 */
+export type VoiceTurnSimpleCue = "next" | "undo" | "undoAll" | "end" | "bottom";
+export const VOICE_TURN_SIMPLE_CUES: readonly VoiceTurnSimpleCue[] = ["next", "undo", "undoAll", "end", "bottom"];
 
 /** 一度に渡す recent の上限（新しい順に残す） */
 export const MAX_VOICE_TURN_RECENT = 12;

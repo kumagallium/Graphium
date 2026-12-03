@@ -44,4 +44,14 @@ describe("requestVoiceTurn", () => {
     vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(new TypeError("fail"));
     await expect(requestVoiceTurn({ ...base, recent })).rejects.toBeInstanceOf(VoiceTurnError);
   });
+  it("cue は検証して返す。goto の範囲外・知らない cue は例外", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(ok({ type: "cue", cue: "next" }));
+    expect(await requestVoiceTurn({ ...base, recent })).toEqual({ type: "cue", cue: "next" });
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(ok({ type: "cue", cue: "goto", step: 1 }));
+    expect(await requestVoiceTurn({ ...base, recent })).toEqual({ type: "cue", cue: "goto", step: 1 });
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(ok({ type: "cue", cue: "goto", step: 2 }));
+    await expect(requestVoiceTurn({ ...base, recent })).rejects.toBeInstanceOf(VoiceTurnError);
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(ok({ type: "cue", cue: "jump" }));
+    await expect(requestVoiceTurn({ ...base, recent })).rejects.toBeInstanceOf(VoiceTurnError);
+  });
 });

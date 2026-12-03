@@ -7,6 +7,7 @@ import type {
   EditActivity,
   EditActivityType,
   AuthorIdentity,
+  VoiceInputRecord,
 } from "./types";
 import { computeRevisionSummary, computePageHash, isEmptySummary } from "./diff";
 import type { GraphiumDocument, GraphiumPage } from "../../lib/document-types";
@@ -121,6 +122,11 @@ export type RecordRevisionOptions = {
    * 操作単位で残すために渡す。
    */
   sources?: string[];
+  /**
+   * このリビジョンで声から入った段落（→ summary.voiceInputs）。
+   * 空でなければ、差分が空でもリビジョンを記録する。
+   */
+  voiceInputs?: VoiceInputRecord[];
 };
 
 /** 保存時にリビジョンを追記する */
@@ -130,7 +136,7 @@ export async function recordRevision(
   activityType: EditActivityType,
   options?: RecordRevisionOptions,
 ): Promise<GraphiumDocument> {
-  const { agentLabel, email, author, force, sources } = options ?? {};
+  const { agentLabel, email, author, force, sources, voiceInputs } = options ?? {};
   const provenance = doc.documentProvenance
     ? structuredClone(doc.documentProvenance)
     : createEmptyProvenance();
@@ -140,9 +146,11 @@ export async function recordRevision(
 
   // 差分計算
   const summary = computeRevisionSummary(prevPage, currentPage);
+  const hasVoice = !!voiceInputs && voiceInputs.length > 0;
+  if (hasVoice) summary.voiceInputs = voiceInputs;
 
-  // 変更なしならスキップ（force 指定時は記録する）
-  if (!force && prevPage && isEmptySummary(summary)) return doc;
+  // 変更なしならスキップ（force 指定時・声の入力があるときは記録する）
+  if (!force && !hasVoice && prevPage && isEmptySummary(summary)) return doc;
 
   const now = new Date().toISOString();
 

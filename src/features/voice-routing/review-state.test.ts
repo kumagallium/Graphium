@@ -51,15 +51,18 @@ describe("review-state", () => {
       rec("none", { startMs: 8_000, step: null }),
       rec("out", { startMs: 9_000, step: 9 }),
     ];
-    expect(toInsertItems(rs, steps, null)).toEqual([
-      { stepBlockId: "s1", text: "[00:05] 先" },
-      { stepBlockId: "s2", text: "[01:05] 後" },
+    // 本文の頭に時刻は付けない。録音の中の位置（startMs）を持たせる（話した時刻は編集履歴へ）
+    expect(toInsertItems(rs, steps)).toEqual([
+      { stepBlockId: "s1", text: "先", startMs: 5_000, tidied: true },
+      { stepBlockId: "s2", text: "後", startMs: 65_000, tidied: true },
     ]);
   });
 
-  it("toInsertItems: 録音の開始時刻があれば実時刻", () => {
-    const start = new Date(2026, 11, 2, 10, 0);
-    const items = toInsertItems([rec("a", { startMs: 5 * 60_000 })], steps, start);
-    expect(items[0].text).toBe("[10:05] memo-a");
+  it("toInsertItems: 聞き取ったままの文なら tidied にしない（句読点・空白の違いは無視）", () => {
+    const rs = [
+      rec("same", { startMs: 1_000, step: 1, heard: "室温は26度", memo: "室温は 26 度。" }),
+      rec("fixed", { startMs: 2_000, step: 1, heard: "小生の温度", memo: "焼成の温度" }),
+    ];
+    expect(toInsertItems(rs, steps).map((i) => i.tidied)).toEqual([false, true]);
   });
 });

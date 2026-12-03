@@ -655,6 +655,8 @@ import { isAbortError } from "./lib/abort-error";
 import { isBlankText, visibleTextLength } from "./lib/blank-text";
 import { printNote, PrintToast } from "./features/pdf-export";
 import { VoiceRoutingDialog } from "./features/voice-routing/VoiceRoutingDialog";
+import { collectBlockIds, restoreVoiceInputs, takeVoiceInputs } from "./features/voice-writing/voice-input-log";
+import type { VoiceInputRecord } from "./features/document-provenance/types";
 import { collectAllSteps } from "./blocks/step/view";
 import { setCurrentNoteTitle } from "./features/meeting-recorder/store";
 import { useTranscribeJobs } from "./features/meeting-recorder/use-meeting-recorder";
@@ -4432,6 +4434,8 @@ function NoteEditorInner({
     return doc;
   }, [title, labelStore, linkStore, tableMetaStore, mediaInlineLabelStore, mediaOcrStore, blockAlignmentStore, memoQuoteStore, aiAssistant, initialDoc, currentProvenance]);
 
+  // 直近の保存のために取り出した声の記録（保存に失敗したら溜め直す）
+  const lastTakenVoiceRef = useRef<{ noteId: string; recs: VoiceInputRecord[] } | null>(null);
   // 組んだ doc に来歴（リビジョン）を刻む。前回保存状態（prevPageRef）もここで進める
   const finishDocument = useCallback(async (captured: GraphiumDocument): Promise<GraphiumDocument> => {
     let doc = captured;
@@ -4459,17 +4463,24 @@ function NoteEditorInner({
       prevPageRef.current?.blocks,
       doc.pages[0]?.blocks,
     );
+    // 声で書いた・録音から入れた段落の記録（保存までここに溜めてある）。文書にある段落の分だけ取り出す。
+    // 保存に失敗したら handleSave が戻す（lastTakenVoiceRef）
+    const voiceInputs = fileId
+      ? takeVoiceInputs(fileId, collectBlockIds(doc.pages[0]?.blocks))
+      : [];
+    lastTakenVoiceRef.current = voiceInputs.length > 0 && fileId ? { noteId: fileId, recs: voiceInputs } : null;
     doc = await recordRevision(doc, prevPageRef.current, actType, {
       agentLabel: actLabel,
       email,
       author,
       sources: citedSharedSources.length > 0 ? citedSharedSources : undefined,
+      voiceInputs: voiceInputs.length > 0 ? voiceInputs : undefined,
     });
     // 前回保存状態を更新
     prevPageRef.current = structuredClone(doc.pages[0]);
 
     return doc;
-  }, []);
+  }, [fileId]);
 
   const buildDocument = useCallback(
     async (): Promise<GraphiumDocument> => finishDocument(captureDocument()),
@@ -4576,7 +4587,14 @@ function NoteEditorInner({
     // lastSavedTitleRef が新しい題で上書きされるため、後から読むと改名に気づけない
     const prevTitle = lastSavedTitleRef.current;
     // 書き終わるまで待つ（書かなかったら編集を未保存のまま持つ — useAutoSave）
-    if (!(await saveDoc(doc))) return false;
+    if (!(await saveDoc(doc))) {
+      // 書けなかったので、取り出した声の記録を溜め直す（次の保存で残す）
+      const taken = lastTakenVoiceRef.current;
+      if (taken) restoreVoiceInputs(taken.noteId, taken.recs);
+      lastTakenVoiceRef.current = null;
+      return false;
+    }
+    lastTakenVoiceRef.current = null;
     lastSavedFormRef.current = form;
     // タイトルが変わった保存なら、@メンションのラベルを参照元ノートへ伝播する。
     // ピークで開いているノートはファイル直書きすると、ピークの次のオートセーブが
@@ -8737,6 +8755,7 @@ function NoteEditorInner({
           <VoiceRoutingDialog
             open
             onClose={() => setVoiceRoutingOpen(false)}
+            noteId={fileId}
             getEditor={() => editorRef.current}
             onNotify={(message) => showAiTitleToast({ kind: "error", message })}
           />

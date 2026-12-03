@@ -13,6 +13,7 @@ import { CleanupMessageError } from "../meeting-recorder/cleanup-service";
 import { collectAllSteps } from "../../blocks/step/view";
 import { routeVoiceRecord } from "./routing-service";
 import { insertRecordsIntoSteps, recordingStartFromName } from "./apply-records";
+import { logVoiceInput } from "../voice-writing/voice-input-log";
 import { exclude, restore, setMemo, setStep, toInsertItems } from "./review-state";
 import type { RoutedRecord, RoutingStep } from "./types";
 import {
@@ -25,13 +26,15 @@ export type VoiceRoutingDialogProps = {
   open: boolean;
   onClose: () => void;
   getEditor: () => any;
+  /** 開いているノートの id（入れた段落を編集履歴に残すのに使う。無ければ残さない） */
+  noteId?: string | null;
   /** 入れた結果などを知らせる（呼び出し側のトーストに流す） */
   onNotify?: (message: string) => void;
 };
 
 type AudioRecording = VoiceRecordingOption & { mimeType: string };
 
-export function VoiceRoutingDialog({ open, onClose, getEditor, onNotify }: VoiceRoutingDialogProps) {
+export function VoiceRoutingDialog({ open, onClose, getEditor, noteId, onNotify }: VoiceRoutingDialogProps) {
   // 振り分けの言語（生成に未対応の UI 言語は en に寄せる。清書・要約と同じ取り方）
   const language = toGenerationLanguage(useLocaleSubscription());
   const [stage, setStage] = useState<VoiceRoutingStage>("pick");
@@ -184,14 +187,29 @@ export function VoiceRoutingDialog({ open, onClose, getEditor, onNotify }: Voice
 
   const apply = useCallback(() => {
     const editor = getEditor();
-    const items = toInsertItems(records, steps, selected ? recordingStartFromName(selected.name) : null);
+    const items = toInsertItems(records, steps);
     // 入れる直前に editor から探す。消えたステップは missing に数えられる
-    const { inserted, missing } = insertRecordsIntoSteps(editor, items);
+    const { inserted, missing, insertedBlocks } = insertRecordsIntoSteps(editor, items);
+    // 入れた段落を編集履歴の素に溜める（本文には時刻を付けない）。開始時刻が分かるときだけ spokenAt を持つ
+    if (noteId) {
+      const start = selected ? recordingStartFromName(selected.name) : null;
+      for (const b of insertedBlocks) {
+        const tidied = items.find((it) => it.startMs === b.startMs)?.tidied ?? false;
+        logVoiceInput(noteId, {
+          ...(tidied ? { tidiedByAi: true as const } : {}),
+          blockId: b.id,
+          via: "recording",
+          ...(selected ? { sourceFileId: selected.fileId } : {}),
+          ...(start && b.startMs !== undefined ? { spokenAt: new Date(start.getTime() + b.startMs).toISOString() } : {}),
+          ...(b.startMs !== undefined ? { offsetMs: b.startMs } : {}),
+        });
+      }
+    }
     let message = t("voiceRouting.applied", { n: String(inserted) });
     if (missing > 0) message += t("voiceRouting.appliedMissing", { m: String(missing) });
     onNotify?.(message);
     close();
-  }, [getEditor, records, steps, selected, onNotify, close]);
+  }, [getEditor, noteId, records, steps, selected, onNotify, close]);
 
   const view = open ? (
     <VoiceRoutingDialogView

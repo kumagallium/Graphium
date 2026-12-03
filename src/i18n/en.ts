@@ -328,6 +328,8 @@ export const en: Record<string, string> = {
   "history.revisionsOne": "revision",
   "history.blocks": "blocks",
   "history.labels": "labels",
+  "history.voiceInputs": "By voice: {n}",
+  "history.voiceInputsTidied": "By voice: {n} ({m} tidied by AI)",
   "history.type.edit": "Edit",
   "history.type.derive": "Derive",
   "history.type.aiGen": "AI Generate",

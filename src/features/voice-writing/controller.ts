@@ -34,6 +34,8 @@ import {
   type EditUndo,
   type VoiceWrite,
 } from "./editor-ops";
+import type { VoiceInputRecord } from "../document-provenance/types";
+import { dropVoiceInput, logVoiceInput, markVoiceInputTidied, peekVoiceInput } from "./voice-input-log";
 import { setVoiceWritingState, type VoiceWritingError } from "./store";
 import {
   cleanHeadingText,
@@ -65,9 +67,13 @@ type UndoEntry =
       removed: Array<{ id: string; text: string }>;
       /** 頼みごととして消した発話の文。取り消したら文として書き戻す（AI の見分け違いで言葉を失わない） */
       spoken: string;
+      /** 表に置き換えて落とした段落の、保存前の声の記録（取り消したら溜め直す） */
+      voice: VoiceInputRecord[];
     };
 
 type Session = {
+  /** 開いているノートの id（声の記録を溜める先） */
+  noteId: string;
   getEditor: () => any;
   /** マイクが録っている最中か（イベントの二重処理を防ぐ） */
   recording: boolean;
@@ -167,6 +173,11 @@ function dropWritten(s: Session, ids: Iterable<string>): Array<{ id: string; tex
   return removed;
 }
 
+/** 声で書いた段落を、編集履歴の素として溜める（本文には時刻を付けない） */
+function logLive(s: Session, blockId: string, extra?: Partial<VoiceInputRecord>): void {
+  logVoiceInput(s.noteId, { blockId, spokenAt: new Date().toISOString(), via: "live", ...extra });
+}
+
 /** 山の 1 つを元に戻す */
 function undoEntry(s: Session, editor: any, e: UndoEntry): void {
   if (e.kind === "write") {
@@ -177,16 +188,31 @@ function undoEntry(s: Session, editor: any, e: UndoEntry): void {
     }
     undoWrite(editor, e.write);
     dropWritten(s, [e.write.blockId]);
+    dropVoiceInput(s.noteId, e.write.blockId);
     return;
   }
   if (!undoTurnEdit(editor, e.undo)) return;
   s.written.push(...e.removed);
+  // 組み直しで増えた段落の記録は消し、表に置き換えて落とした段落の記録は戻す
+  if (e.undo.kind === "heading") dropVoiceInput(s.noteId, e.undo.id);
+  if (e.undo.kind === "table") dropVoiceInput(s.noteId, e.undo.tableId);
+  for (const rec of e.voice) logVoiceInput(s.noteId, rec);
   // 「取り消し」は「それは頼みごとではなかった」の意味にもなる。話した文を書き取りとして戻す
   // （本当に頼みごとだったなら、もう一度「取り消し」で消せる）
   const w = writeAtCursor(editor, e.spoken, { now: new Date() });
   if (w) {
     s.written.push({ id: w.blockId, text: e.spoken });
     s.undoStack.push({ kind: "write", write: w, turn: null });
+    logLive(s, w.blockId);
+  }
+}
+
+/** 今回書いたものを新しい順に全部戻す。組み直しの取り消しで書き戻した文もその場で戻す */
+function undoAllEntries(s: Session, editor: any): void {
+  for (let guard = 0; guard < 500; guard++) {
+    const e = s.undoStack.pop();
+    if (!e) break;
+    undoEntry(s, editor, e);
   }
 }
 
@@ -249,6 +275,7 @@ function applyTurnResult(s: Session, turn: Turn, res: TurnResponse): void {
       const w = s.written.find((x) => x.id === id);
       if (w) w.text = r.text;
       turn.text = r.text;
+      markVoiceInputTidied(s.noteId, id);
     }
     return;
   }
@@ -256,6 +283,40 @@ function applyTurnResult(s: Session, turn: Turn, res: TurnResponse): void {
     // 既にある記録は変えない。話した文は消さずに書き取りとして残す（AI が書き取りを頼みごとと
     // 見違えても言葉を失わない。要らなければ「取り消し」で消せる）
     setVoiceWritingState({ notice: "existing", noticeAt: Date.now() });
+    return;
+  }
+  if (r.type === "cue") {
+    // 合図だった: その発話の段落が書いたときの文のままなら消してから合図を行う。
+    // 手で触っていたら、合図としては扱わず何もしない（利用者の手を優先する）
+    if (currentBlockText(ed, id) !== turn.text) return;
+    const i = writeEntryIndex(s, turn);
+    if (i >= 0) s.undoStack.splice(i, 1);
+    undoWrite(ed, turn.write);
+    dropWritten(s, [id]);
+    dropVoiceInput(s.noteId, id);
+    switch (r.cue) {
+      case "next":
+        moveToStep(ed, "next");
+        break;
+      case "goto":
+        moveToStep(ed, r.step);
+        break;
+      case "bottom":
+        moveToEnd(ed);
+        break;
+      case "undo": {
+        const e = s.undoStack.pop();
+        if (e) undoEntry(s, ed, e);
+        break;
+      }
+      case "undoAll":
+        undoAllEntries(s, ed);
+        break;
+      case "end":
+        // 終えたあとに届いた結果なら何もしない（end は current が違えば無視されるが、明示しておく）
+        if (s.endedAt === null) end(s, null);
+        break;
+    }
     return;
   }
   if (r.type !== "edit") return;
@@ -298,6 +359,7 @@ function applyTurnResult(s: Session, turn: Turn, res: TurnResponse): void {
   };
   undoWrite(ed, turn.write);
   dropWritten(s, [id]);
+  dropVoiceInput(s.noteId, id);
   const edit = r.action === "heading" ? { ...r, targets, heading } : { ...r, targets };
   const u = applyTurnEdit(ed, edit, { now: new Date() });
   if (!u) {
@@ -306,6 +368,7 @@ function applyTurnResult(s: Session, turn: Turn, res: TurnResponse): void {
     if (w) {
       s.written.push({ id: w.blockId, text: turn.text });
       place({ kind: "write", write: w, turn: null });
+      logLive(s, w.blockId);
     } else {
       const i = writeEntryIndex(s, turn);
       if (i >= 0) s.undoStack.splice(i, 1);
@@ -313,7 +376,26 @@ function applyTurnResult(s: Session, turn: Turn, res: TurnResponse): void {
     return;
   }
   const removed = r.action === "table" ? dropWritten(s, targets) : [];
-  place({ kind: "edit", undo: u, removed, spoken: turn.text });
+  // 声の記録: 表は新しい表の id で記録し直し（落とした段落の分は消す）、段落の型を変えただけなら整えた印、見出しは新しい段落として記録する
+  const voice: VoiceInputRecord[] = [];
+  if (u.kind === "table") {
+    let spokenAt: string | undefined;
+    for (const t of targets) {
+      const rec = peekVoiceInput(s.noteId, t);
+      if (rec) {
+        voice.push({ ...rec });
+        // いちばん早い話した時刻を表の時刻にする
+        if (rec.spokenAt && (!spokenAt || rec.spokenAt < spokenAt)) spokenAt = rec.spokenAt;
+      }
+      dropVoiceInput(s.noteId, t);
+    }
+    logLive(s, u.tableId, { ...(spokenAt ? { spokenAt } : {}), tidiedByAi: true });
+  } else if (u.kind === "heading") {
+    logLive(s, u.id, { tidiedByAi: true });
+  } else {
+    for (const t of targets) markVoiceInputTidied(s.noteId, t);
+  }
+  place({ kind: "edit", undo: u, removed, spoken: turn.text, voice });
 }
 
 function end(s: Session, error: VoiceWritingError | null): void {
@@ -398,15 +480,9 @@ async function transcribeAndContinue(s: Session): Promise<void> {
         if (e) undoEntry(s, ed, e);
         break;
       }
-      case "undoAll": {
-        // 今回書いたものを新しい順に全部戻す。組み直しの取り消しで書き戻した文もその場で戻す
-        for (let guard = 0; guard < 500; guard++) {
-          const e = s.undoStack.pop();
-          if (!e) break;
-          undoEntry(s, ed, e);
-        }
+      case "undoAll":
+        undoAllEntries(s, ed);
         break;
-      }
       case "bottom":
         moveToEnd(ed);
         break;
@@ -419,6 +495,7 @@ async function transcribeAndContinue(s: Session): Promise<void> {
           if (w) {
             s.written.push({ id: w.blockId, text: action.text });
             s.undoStack.push({ kind: "write", write: w, turn: null });
+            logLive(s, w.blockId);
           }
         }
         break;
@@ -430,6 +507,7 @@ async function transcribeAndContinue(s: Session): Promise<void> {
           const turn: Turn | null =
             s.useAi && !s.aiDisabled ? { write: w, text: action.text, cancelled: false } : null;
           s.undoStack.push({ kind: "write", write: w, turn });
+          logLive(s, w.blockId);
           if (turn) startTurn(s, ed, turn, titles, hint);
         }
         break;
@@ -460,6 +538,7 @@ export async function startVoiceWriting({
 }): Promise<void> {
   if (current) return;
   const s: Session = {
+    noteId,
     getEditor,
     recording: false,
     autoStop: initialAutoStopState,

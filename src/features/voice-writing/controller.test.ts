@@ -19,6 +19,7 @@ vi.mock("../settings/store", () => ({
 const ops = vi.hoisted(() => ({
   writeAtCursor: vi.fn(),
   moveToStep: vi.fn(),
+  moveToEnd: vi.fn(),
   undoWrite: vi.fn(),
   replaceWrittenText: vi.fn(),
   applyTurnEdit: vi.fn(),
@@ -44,6 +45,7 @@ vi.mock("../../blocks/step/view", () => ({
 
 const { startVoiceWriting, stopVoiceWriting, buildWritingHint } = await import("./controller");
 const { getVoiceWritingState, resetVoiceWritingState } = await import("./store");
+const { takeVoiceInputs, resetVoiceInputLog } = await import("./voice-input-log");
 
 const emit = (name: string, payload: unknown) => (handlers[name] as (e: unknown) => void)(payload);
 const flush = () => new Promise<void>((r) => setTimeout(r, 0));
@@ -489,5 +491,143 @@ describe("声で書く controller（AI で整える）", () => {
     await utter("次へ");
     await flush();
     expect(turn.requestVoiceTurn).not.toHaveBeenCalled();
+  });
+
+  describe("cue（AI が見分けた合図）", () => {
+    it("段落を消してから合図を行う（next・goto・bottom）", async () => {
+      await beginAi();
+      turn.requestVoiceTurn.mockResolvedValueOnce({ type: "cue", cue: "next" });
+      await utter("次のステップに進んで");
+      await flush();
+      expect(ops.undoWrite).toHaveBeenCalledWith(editor, { blockId: "b1", replacedEmpty: false });
+      expect(ops.moveToStep).toHaveBeenCalledWith(editor, "next");
+      expect(ops.undoWrite.mock.invocationCallOrder[0]).toBeLessThan(ops.moveToStep.mock.invocationCallOrder[0]);
+      turn.requestVoiceTurn.mockResolvedValueOnce({ type: "cue", cue: "goto", step: 2 });
+      await utter("こねるのステップに移って");
+      await flush();
+      expect(ops.moveToStep).toHaveBeenLastCalledWith(editor, 2);
+      turn.requestVoiceTurn.mockResolvedValueOnce({ type: "cue", cue: "bottom" });
+      await utter("ノートの最後に行って");
+      await flush();
+      expect(ops.moveToEnd).toHaveBeenCalledWith(editor);
+    });
+
+    it("手で触った段落では何もしない", async () => {
+      await beginAi();
+      const d = deferred();
+      turn.requestVoiceTurn.mockReturnValueOnce(d.p);
+      await utter("次行って");
+      texts.b1 = "次行って（手で直した）";
+      d.resolve({ type: "cue", cue: "next" });
+      await flush();
+      expect(ops.undoWrite).not.toHaveBeenCalled();
+      expect(ops.moveToStep).not.toHaveBeenCalled();
+    });
+
+    it("undo は、その発話の段落を消したあと山の一番上（直前に書いた文）を戻す", async () => {
+      turn.requestVoiceTurn.mockResolvedValueOnce({ type: "text", text: "室温は26度" });
+      await beginAi();
+      await utter("室温は26度");
+      turn.requestVoiceTurn.mockResolvedValueOnce({ type: "cue", cue: "undo" });
+      await utter("今のは消して");
+      await flush();
+      expect(ops.undoWrite.mock.calls.map((c) => c[1].blockId)).toEqual(["b2", "b1"]);
+    });
+
+    it("undoAll は全部戻す。end は終える", async () => {
+      turn.requestVoiceTurn.mockResolvedValueOnce({ type: "text", text: "A" });
+      await beginAi();
+      await utter("A");
+      turn.requestVoiceTurn.mockResolvedValueOnce({ type: "text", text: "B" });
+      turn.requestVoiceTurn.mockResolvedValueOnce({ type: "cue", cue: "undoAll" });
+      await utter("B");
+      await utter("全部消して");
+      await flush();
+      expect(ops.undoWrite.mock.calls.map((c) => c[1].blockId).sort()).toEqual(["b1", "b2", "b3"]);
+      turn.requestVoiceTurn.mockResolvedValueOnce({ type: "cue", cue: "end" });
+      await utter("もう終わりでいいです");
+      await flush();
+      expect(getVoiceWritingState().phase).toBe("idle");
+    });
+
+    it("AI を使わない設定では呼ばない", async () => {
+      await beginAi(false);
+      await utter("次のステップに進んで");
+      await flush();
+      expect(turn.requestVoiceTurn).not.toHaveBeenCalled();
+      expect(ops.moveToStep).not.toHaveBeenCalled();
+    });
+  });
+
+  // ── 声の記録（編集履歴の素。本文には時刻を付けない） ──
+  describe("声の記録", () => {
+    /** 溜まっている記録を、文書にある段落として取り出す */
+    const take = (...ids: string[]) => takeVoiceInputs("n1", new Set(ids));
+    beforeEach(() => resetVoiceInputLog());
+
+    it("書いたら live で記録する（話した時刻つき）", async () => {
+      await beginAi(false);
+      await utter("塩は5グラム");
+      const recs = take("b1");
+      expect(recs).toHaveLength(1);
+      expect(recs[0]).toMatchObject({ blockId: "b1", via: "live" });
+      expect(Number.isNaN(Date.parse(recs[0].spokenAt ?? ""))).toBe(false);
+      expect(recs[0].tidiedByAi).toBeUndefined();
+    });
+
+    it("AI で文を置き換えたら tidiedByAi が付く", async () => {
+      turn.requestVoiceTurn.mockResolvedValue({ type: "text", text: "塩は五グラムです" });
+      await beginAi();
+      await utter("塩は五グラム。");
+      await flush();
+      expect(take("b1")[0].tidiedByAi).toBe(true);
+    });
+
+    it("取り消しで消えた段落の記録は消える", async () => {
+      await beginAi(false);
+      await utter("A");
+      await utter("B");
+      await utter("取り消し");
+      expect(take("b1", "b2").map((r) => r.blockId)).toEqual(["b1"]);
+    });
+
+    it("箇条書きに組み直したら、対象の段落に tidiedByAi が付き、頼みごとの発話の段落は記録しない", async () => {
+      turn.requestVoiceTurn.mockResolvedValueOnce({ type: "text", text: "A" });
+      await beginAi();
+      await utter("A");
+      turn.requestVoiceTurn.mockResolvedValueOnce({ type: "edit", action: "bullets", targets: ["b1"] });
+      ops.applyTurnEdit.mockReturnValueOnce({ kind: "retype", items: [{ id: "b1", type: "paragraph" }] });
+      await utter("箇条書きにして");
+      await flush();
+      const recs = take("b1", "b2");
+      expect(recs.map((r) => r.blockId)).toEqual(["b1"]);
+      expect(recs[0].tidiedByAi).toBe(true);
+    });
+
+    it("表に置き換えたら、新しい表の id で記録し直し、消えた段落の分は消す。取り消しで戻る", async () => {
+      turn.requestVoiceTurn.mockResolvedValueOnce({ type: "text", text: "強力粉 250 g" });
+      await beginAi();
+      await utter("強力粉 250 g");
+      const before = take("b1");
+      // take は消すので、溜め直して表の場面を作る
+      const { logVoiceInput } = await import("./voice-input-log");
+      logVoiceInput("n1", { ...before[0] });
+      ops.applyTurnEdit.mockReturnValueOnce({ kind: "table", tableId: "t1", removed: [] });
+      turn.requestVoiceTurn.mockResolvedValueOnce({
+        type: "edit",
+        action: "table",
+        targets: ["b1"],
+        rows: [["材料", "分量"], ["強力粉", "250 g"]],
+      });
+      await utter("表にして");
+      await flush();
+      const recs = take("t1", "b1", "b2");
+      expect(recs.map((r) => r.blockId)).toEqual(["t1"]);
+      expect(recs[0]).toMatchObject({ via: "live", tidiedByAi: true, spokenAt: before[0].spokenAt });
+      // 表を取り消すと、表の記録は消え、元の段落の記録が戻る
+      logVoiceInput("n1", { blockId: "t1", via: "live", tidiedByAi: true });
+      await utter("取り消し");
+      expect(take("t1", "b1").map((r) => r.blockId)).toEqual(["b1"]);
+    });
   });
 });

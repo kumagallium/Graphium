@@ -68,6 +68,21 @@ export function buildDocumentProvenanceBundle(
     if (revision.driveRevisionId) {
       node["graphium:driveRevisionId"] = revision.driveRevisionId;
     }
+    // 声から入った段落（声で書く・録音から入れる）。数と、段落ごとの記録。
+    // summary にも同じ配列が入るが、集計しやすいよう数を属性に出し、段落ごとの記録は
+    // graphium: の属性名で並べ直す（spokenAt / offsetMs は無ければ省く）
+    const voice = revision.summary.voiceInputs;
+    if (voice && voice.length > 0) {
+      node["graphium:voiceInputCount"] = voice.length;
+      node["graphium:voiceInputs"] = voice.map((v) => ({
+        "graphium:blockId": v.blockId,
+        "graphium:via": v.via,
+        ...(v.spokenAt ? { "graphium:spokenAt": v.spokenAt } : {}),
+        ...(v.offsetMs !== undefined ? { "graphium:offsetMs": v.offsetMs } : {}),
+        ...(v.sourceFileId ? { "graphium:sourceFileId": v.sourceFileId } : {}),
+        ...(v.tidiedByAi ? { "graphium:tidiedByAi": true } : {}),
+      }));
+    }
     node["graphium:contentHash"] = revision.contentHash;
     if (revision.prevContentHash) {
       node["graphium:prevContentHash"] = revision.prevContentHash;

@@ -508,6 +508,7 @@ app.post("/voice-turn", async (c) => {
       utterance,
       recent.map((r) => r.id),
       recent.map((r) => r.text),
+      steps.length,
     );
     if (!parsed) return c.json({ error: "The AI's reply could not be read." }, 502);
     return c.json({ result: parsed, model: result.model, tokenUsage: result.tokenUsage });

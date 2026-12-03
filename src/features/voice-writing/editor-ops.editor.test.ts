@@ -29,18 +29,18 @@ describe("writeAtCursor", () => {
     e.setTextCursorPosition("s1", "end");
     const w = writeAtCursor(e, "塩は 5 g", { now })!;
     expect(w.replacedEmpty).toBe(false);
-    expect(kids((e.document as any[])[0])).toEqual(["強力粉 250 g", "[09:05] 塩は 5 g"]);
+    expect(kids((e.document as any[])[0])).toEqual(["強力粉 250 g", "塩は 5 g"]);
     expect(cursorId(e)).toBe(w.blockId);
     // 次の発話はその後ろに続く
     writeAtCursor(e, "次の文", { now });
-    expect(kids((e.document as any[])[0])).toEqual(["強力粉 250 g", "[09:05] 塩は 5 g", "[09:05] 次の文"]);
+    expect(kids((e.document as any[])[0])).toEqual(["強力粉 250 g", "塩は 5 g", "次の文"]);
   });
 
   it("ステップの中の段落にカーソルがあれば、その後ろへ", () => {
     const e = makeEditor([step("s1", "計量", [para("a", "p1"), para("b", "p2")])]);
     e.setTextCursorPosition("p1", "end");
     writeAtCursor(e, "挟む", { now });
-    expect(kids((e.document as any[])[0])).toEqual(["a", "[09:05] 挟む", "b"]);
+    expect(kids((e.document as any[])[0])).toEqual(["a", "挟む", "b"]);
   });
 
   it("ステップの外では時刻を付けず、後ろに足す", () => {
@@ -126,7 +126,7 @@ describe("moveToStep", () => {
     const e = build();
     moveToStep(e, 3);
     writeAtCursor(e, "焼き色が付いた", { now });
-    expect(kids((e.document as any[])[3])).toEqual(["x", "y", "[09:05] 焼き色が付いた"]);
+    expect(kids((e.document as any[])[3])).toEqual(["x", "y", "焼き色が付いた"]);
   });
 });
 

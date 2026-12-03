@@ -7,6 +7,7 @@ import { getMeetingAiModelName } from "../settings/store";
 import { cleanupHeaders } from "../meeting-recorder/cleanup-service";
 import {
   MAX_VOICE_TURN_RECENT,
+  VOICE_TURN_SIMPLE_CUES,
   type VoiceTurnEditAction,
   type VoiceTurnRecent,
   type VoiceTurnResult,
@@ -27,10 +28,20 @@ export class VoiceTurnError extends Error {
 const ACTIONS: readonly VoiceTurnEditAction[] = ["bullets", "numbered", "table", "heading"];
 
 /** サーバーの答えをもう一度確かめる。おかしければ null */
-function validateResult(value: unknown, recentIds: Set<string>): VoiceTurnResult | null {
+function validateResult(value: unknown, recentIds: Set<string>, stepCount: number): VoiceTurnResult | null {
   if (!value || typeof value !== "object") return null;
   const r = value as Record<string, unknown>;
   if (r.type === "existing") return { type: "existing" };
+  if (r.type === "cue") {
+    if (r.cue === "goto") {
+      const n = r.step;
+      return typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= stepCount
+        ? { type: "cue", cue: "goto", step: n }
+        : null;
+    }
+    const cue = VOICE_TURN_SIMPLE_CUES.find((c) => c === r.cue);
+    return cue ? { type: "cue", cue } : null;
+  }
   if (r.type === "text") return typeof r.text === "string" && r.text.trim() ? { type: "text", text: r.text } : null;
   if (r.type !== "edit") return null;
   if (!ACTIONS.includes(r.action as VoiceTurnEditAction)) return null;
@@ -84,7 +95,7 @@ export async function requestVoiceTurn(params: {
     });
   }
   const json = (await res.json().catch(() => null)) as { result?: unknown } | null;
-  const result = validateResult(json?.result, new Set(recent.map((r) => r.id)));
+  const result = validateResult(json?.result, new Set(recent.map((r) => r.id)), params.steps.length);
   if (!result) throw new VoiceTurnError("Voice turn result is invalid", { status: res.status });
   return result;
 }

@@ -32,17 +32,22 @@ describe("insertRecordsIntoSteps（実エディタ）", () => {
       para("ステップの外の段落"),
     ]);
     const r = insertRecordsIntoSteps(editor, [
-      { stepBlockId: "s1", text: "[10:01] 塩は 5 g" },
-      { stepBlockId: "s2", text: "[10:05] 打ち粉を少し足した" },
-      { stepBlockId: "s1", text: "[10:20] イーストは 4 g 使った" },
-      { stepBlockId: "s2", text: "[10:21] こね時間は 15 分" },
+      { stepBlockId: "s1", text: "塩は 5 g", startMs: 60_000 },
+      { stepBlockId: "s2", text: "打ち粉を少し足した", startMs: 300_000 },
+      { stepBlockId: "s1", text: "イーストは 4 g 使った", startMs: 1_200_000 },
+      { stepBlockId: "s2", text: "こね時間は 15 分", startMs: 1_260_000 },
       { stepBlockId: "none", text: "無いステップ" },
     ]);
-    expect(r).toEqual({ inserted: 4, missing: 1 });
+    expect(r).toMatchObject({ inserted: 4, missing: 1 });
+    // 入れた段落の id が入れた順で返る（編集履歴に残すため）。startMs は渡したものがそのまま付く
+    expect(r.insertedBlocks).toHaveLength(4);
+    expect(r.insertedBlocks.map((b) => b.startMs)).toEqual([60_000, 300_000, 1_200_000, 1_260_000]);
     const [s1, s2, outside] = editor.document as any[];
-    expect(texts(s1)).toEqual(["強力粉 250 g", "[10:01] 塩は 5 g", "[10:20] イーストは 4 g 使った"]);
+    expect(r.insertedBlocks[0].id).toBe(s1.children[1].id);
+    expect(r.insertedBlocks[1].id).toBe(s2.children[0].id);
+    expect(texts(s1)).toEqual(["強力粉 250 g", "塩は 5 g", "イーストは 4 g 使った"]);
     // 空の初期段落は置き換わり、空行を残さない
-    expect(texts(s2)).toEqual(["[10:05] 打ち粉を少し足した", "[10:21] こね時間は 15 分"]);
+    expect(texts(s2)).toEqual(["打ち粉を少し足した", "こね時間は 15 分"]);
     expect(outside.type).toBe("paragraph");
     expect(editor.document).toHaveLength(3);
   });
@@ -50,17 +55,17 @@ describe("insertRecordsIntoSteps（実エディタ）", () => {
   it("子の無いステップにも足せる", () => {
     const editor = makeEditor([step("s1", "冷却", [])]);
     const r = insertRecordsIntoSteps(editor, [
-      { stepBlockId: "s1", text: "[11:00] 網の上で 30 分" },
-      { stepBlockId: "s1", text: "[11:30] 粗熱が取れた" },
+      { stepBlockId: "s1", text: "網の上で 30 分" },
+      { stepBlockId: "s1", text: "粗熱が取れた" },
     ]);
-    expect(r).toEqual({ inserted: 2, missing: 0 });
-    expect(texts((editor.document as any[])[0])).toEqual(["[11:00] 網の上で 30 分", "[11:30] 粗熱が取れた"]);
+    expect(r).toMatchObject({ inserted: 2, missing: 0 });
+    expect(texts((editor.document as any[])[0])).toEqual(["網の上で 30 分", "粗熱が取れた"]);
   });
 
   it("ステップでないブロックには足さない", () => {
     const editor = makeEditor([{ id: "p1", ...para("ただの段落") }]);
     const r = insertRecordsIntoSteps(editor, [{ stepBlockId: "p1", text: "x" }]);
-    expect(r).toEqual({ inserted: 0, missing: 1 });
+    expect(r).toEqual({ inserted: 0, missing: 1, insertedBlocks: [] });
     expect(editor.document).toHaveLength(1);
   });
 });

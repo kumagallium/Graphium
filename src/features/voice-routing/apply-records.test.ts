@@ -1,12 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { formatRecordText, insertRecordsIntoSteps, recordingStartFromName } from "./apply-records";
+import { insertRecordsIntoSteps, recordingStartFromName } from "./apply-records";
 
-describe("formatRecordText / recordingStartFromName", () => {
-  it("開始時刻があれば実時刻、無ければ録音内の位置", () => {
-    const start = new Date(2026, 11, 2, 9, 58);
-    expect(formatRecordText("室温26度", 3 * 60_000, start)).toBe("[10:01] 室温26度");
-    expect(formatRecordText("室温26度", 75_000, null)).toBe("[01:15] 室温26度");
-  });
+describe("recordingStartFromName", () => {
   it("会議録音のファイル名からだけ開始時刻を作る", () => {
     const d = recordingStartFromName("meeting-20261202-0958.wav");
     expect(d?.getFullYear()).toBe(2026);
@@ -35,7 +30,12 @@ describe("insertRecordsIntoSteps", () => {
       { stepBlockId: "s1", text: "A" },
       { stepBlockId: "s1", text: "B" },
     ]);
-    expect(r).toEqual({ inserted: 2, missing: 0 });
+    expect(r).toMatchObject({ inserted: 2, missing: 0 });
+    // 入れた段落の id が返る（置き換えた p1 と、新しく足した段落）。頭に時刻は付かない
+    expect(r.insertedBlocks).toHaveLength(2);
+    expect(r.insertedBlocks[0].id).toBe("p1");
+    expect(r.insertedBlocks[1].id).toBe(editor.insertBlocks.mock.calls[0][0][0].id);
+    expect(editor.insertBlocks.mock.calls[0][0][0].content[0].text).toBe("B");
     expect(editor.updateBlock).toHaveBeenCalledWith("p1", { content: [{ type: "text", text: "A", styles: {} }] });
     const [blocks, ref, pos] = editor.insertBlocks.mock.calls[0];
     expect(blocks[0].content[0].text).toBe("B");
@@ -54,7 +54,8 @@ describe("insertRecordsIntoSteps", () => {
       { stepBlockId: "x", text: "C" },
       { stepBlockId: "none", text: "D" },
     ]);
-    expect(r).toEqual({ inserted: 2, missing: 2 });
+    expect(r).toMatchObject({ inserted: 2, missing: 2 });
+    expect(r.insertedBlocks).toHaveLength(2);
     expect(editor.insertBlocks.mock.calls[0][1]).toBe("p1");
     expect(editor.updateBlock.mock.calls[0][0]).toBe("s2");
     expect(editor.updateBlock.mock.calls[0][1].children[0].content[0].text).toBe("B");

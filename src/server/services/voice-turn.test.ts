@@ -105,4 +105,21 @@ describe("parseVoiceTurnOutput", () => {
     expect(parseVoiceTurnOutput("no json", "x", ids)).toBeNull();
     expect(parseVoiceTurnOutput('{"type":"edit","action":"bullets","targets":["r1"]}', "x", [])).toBeNull();
   });
+  it("cue: 6 つの値だけ。goto は 1..ステップ数の整数", () => {
+    for (const cue of ["next", "undo", "undoAll", "end", "bottom"]) {
+      expect(parseVoiceTurnOutput(JSON.stringify({ type: "cue", cue }), "x", ids)).toEqual({ type: "cue", cue });
+    }
+    expect(parseVoiceTurnOutput('{"type":"cue","cue":"goto","step":3}', "x", ids, [], 7)).toEqual({ type: "cue", cue: "goto", step: 3 });
+    expect(parseVoiceTurnOutput('{"type":"cue","cue":"jump"}', "x", ids, [], 7)).toBeNull();
+    expect(parseVoiceTurnOutput('{"type":"cue"}', "x", ids, [], 7)).toBeNull();
+    for (const step of [0, 8, 2.5, "3", null]) {
+      expect(parseVoiceTurnOutput(JSON.stringify({ type: "cue", cue: "goto", step }), "x", ids, [], 7)).toBeNull();
+    }
+    expect(parseVoiceTurnOutput('{"type":"cue","cue":"goto"}', "x", ids, [], 7)).toBeNull();
+  });
+  it("プロンプトに cue の説明と問いかけ・報告は書き取りの規則がある", () => {
+    const p = buildVoiceTurnSystemPrompt("ja", ["混合"], "");
+    expect(p).toContain('"type":"cue"');
+    expect(p).toContain("When in doubt");
+  });
 });

@@ -1,7 +1,6 @@
 // 確かめる画面の行の状態を書き換える純関数（画面の外に出してテストできるようにする）
 
 import type { RoutedRecord, RoutingStep } from "./types";
-import { formatRecordText } from "./apply-records";
 
 const update = (
   records: RoutedRecord[],
@@ -46,15 +45,16 @@ export function canApply(records: RoutedRecord[]): boolean {
 export function toInsertItems(
   records: RoutedRecord[],
   steps: RoutingStep[],
-  recordingStart: Date | null,
-): { stepBlockId: string; text: string }[] {
-  const items: { stepBlockId: string; text: string }[] = [];
+): { stepBlockId: string; text: string; startMs: number; tidied: boolean }[] {
+  const items: { stepBlockId: string; text: string; startMs: number; tidied: boolean }[] = [];
   for (const r of sortByTime(records)) {
     if (r.kind !== "memo" || r.step === null) continue;
     const step = steps[r.step - 1];
     const memo = r.memo.trim();
     if (!step || !memo) continue;
-    items.push({ stepBlockId: step.blockId, text: formatRecordText(memo, r.startMs, recordingStart) });
+    // 聞き取ったままの文と違えば、AI（か利用者）が整えた文。編集履歴に「AI が整えた」と残す目安にする
+    const squash = (x: string) => x.normalize("NFKC").replace(/[\s。、.,]+/g, "");
+    items.push({ stepBlockId: step.blockId, text: memo, startMs: r.startMs, tidied: squash(memo) !== squash(r.heard) });
   }
   return items;
 }

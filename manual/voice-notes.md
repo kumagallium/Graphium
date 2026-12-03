@@ -154,7 +154,7 @@ It works in the [desktop app](/desktop-app). It works without an AI model: your 
 
 - It goes in after the paragraph where the cursor is. If the cursor is in an empty paragraph, it goes there.
 - Click somewhere else with the mouse and it keeps writing from there.
-- A sentence written inside a step starts with the current time (`[10:05]`). Outside a step, no time is added.
+- No time is added to the text. The note's [edit history](/data-structure#edit-history) records the paragraph as written by voice, with the time you spoke it (shown as **By voice: 3** on that revision).
 
 ### Cues you can say
 
@@ -253,7 +253,7 @@ The AI's sorting is a proposal. Nothing reaches the body until you have checked 
 
 A row the AI could not decide changes colour. **Add to note** stays disabled until you choose a step for it or leave it out. What the AI left out, such as cues and self-talk, is gathered at the bottom (**n cues and self-talk will be left out**). Press **Add** to put one back as a record. A row put back keeps the text as heard, and you choose its step yourself.
 
-Each paragraph starts with a time. For a recording made as a voice note in the app, it is the actual time (`[10:05]`), worked out from the start time in the material's name. For a recording whose start time is unknown, such as phone audio, or one whose material you have renamed, it is the position in the recording (`[05:12]`).
+No time is added to the paragraphs. The note's [edit history](/data-structure#edit-history) records them as written from a recording, with the material and the position in the recording. For a recording made as a voice note in the app, it also records the actual time you spoke, worked out from the start time in the material's name. For a recording whose start time is unknown, such as phone audio, or one whose material you have renamed, only the position in the recording is kept.
 
 ### The model it uses
 

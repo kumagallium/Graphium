@@ -13,6 +13,21 @@ export type BlockContentDiff = {
   after?: string;
 };
 
+/** 声から入った段落の記録（声で書く・録音から入れる） */
+export type VoiceInputRecord = {
+  blockId: string;
+  /** 話した時刻（ISO）。録音の開始時刻が分からない録音から入れたときは省き、offsetMs を持つ */
+  spokenAt?: string;
+  /** 録音の中の位置（ミリ秒）。録音から入れたときだけ */
+  offsetMs?: number;
+  /** live = 声で書く / recording = 録音から入れる */
+  via: "live" | "recording";
+  /** 録音から入れたときの素材（音声）の fileId */
+  sourceFileId?: string;
+  /** AI が聞き違いを直した・組み直した */
+  tidiedByAi?: true;
+};
+
 /** リビジョンの変更サマリ */
 export type RevisionSummary = {
   blocksAdded: number;
@@ -31,6 +46,8 @@ export type RevisionSummary = {
   provLinksRemoved: number;
   knowledgeLinksAdded: number;
   knowledgeLinksRemoved: number;
+  /** このリビジョンで声から入った段落（声で書く・録音から入れる）。無ければ省く */
+  voiceInputs?: VoiceInputRecord[];
 };
 
 /** prov:Entity — 各保存状態（リビジョン） */

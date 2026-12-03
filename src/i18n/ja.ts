@@ -328,6 +328,8 @@ export const ja: Record<string, string> = {
   "history.revisionsOne": "件の編集記録",
   "history.blocks": "ブロック",
   "history.labels": "ラベル",
+  "history.voiceInputs": "声で {n} 段落",
+  "history.voiceInputsTidied": "声で {n} 段落（うち AI が整えた {m}）",
   "history.type.edit": "編集",
   "history.type.derive": "ノートから作成",
   "history.type.aiGen": "AI 生成",

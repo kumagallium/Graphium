@@ -1,26 +1,11 @@
 // 振り分けた記録を、ノートの step ブロックの本文の末尾へ段落として入れる
 
-import { mmss } from "../meeting-recorder/transcript-format";
 import { en } from "../../i18n/en";
 import { ja } from "../../i18n/ja";
 import { ko } from "../../i18n/ko";
 
 /** 会議録音のファイル名（AudioTranscriptPanel の FILE_NAME_RE と同じ形。年月日と時分を取り出す） */
 const MEETING_FILE_RE = /^meeting-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})\.wav$/;
-
-const pad2 = (n: number) => String(n).padStart(2, "0");
-
-/**
- * 記録の頭に時刻を付ける。録音の開始時刻が分かれば実時刻 `[HH:MM]`（24 時間・端末のローカル時刻）、
- * 分からなければ録音の中の位置 `[mm:ss]`
- */
-export function formatRecordText(memo: string, startMs: number, recordingStart: Date | null): string {
-  if (recordingStart) {
-    const at = new Date(recordingStart.getTime() + startMs);
-    return `[${pad2(at.getHours())}:${pad2(at.getMinutes())}] ${memo}`;
-  }
-  return `[${mmss(startMs)}] ${memo}`;
-}
 
 const escapeRe = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /**
@@ -107,7 +92,7 @@ export function appendParagraphToStep(
 }
 
 /**
- * ステップごとに、渡された順で本文の末尾へ plain な paragraph を足す（appendEntitySpanToStep と同じ足し方）。
+ * ステップごとに、渡された順で本文の末尾へ plain な paragraph を足す（本文の頭に時刻は付けない。話した時刻は編集履歴に残す）（appendEntitySpanToStep と同じ足し方）。
  * - 子が空の段落 1 つだけならそれを置き換え、子があれば最後の子の後ろ、無ければ children を作る
  * - 同じステップに続けて足すときは、直前に足したブロックの後ろに続ける
  * - step が見つからない・step 型でないものは missing に数えて飛ばす
@@ -115,11 +100,13 @@ export function appendParagraphToStep(
  */
 export function insertRecordsIntoSteps(
   editor: any,
-  items: { stepBlockId: string; text: string }[],
-): { inserted: number; missing: number } {
+  items: { stepBlockId: string; text: string; startMs?: number }[],
+): { inserted: number; missing: number; insertedBlocks: { id: string; startMs?: number }[] } {
   let inserted = 0;
   let missing = 0;
-  if (!editor) return { inserted, missing: items.length };
+  /** 入れた段落の id（編集履歴に「声で入った段落」として残すため）と、録音の中の位置 */
+  const insertedBlocks: { id: string; startMs?: number }[] = [];
+  if (!editor) return { inserted, missing: items.length, insertedBlocks };
   // ステップごとの「直前に足したブロック」。取り消しのまとまり中は document が追随しない場合があるので自分で持つ
   const lastAdded = new Map<string, string>();
 
@@ -132,6 +119,7 @@ export function insertRecordsIntoSteps(
           continue;
         }
         lastAdded.set(item.stepBlockId, r.id);
+        insertedBlocks.push({ id: r.id, startMs: item.startMs });
         inserted += 1;
       } catch {
         // 編集中に対象が消えた場合は足せなかったものとして数える
@@ -142,5 +130,5 @@ export function insertRecordsIntoSteps(
 
   if (typeof editor.transact === "function") editor.transact(run);
   else run();
-  return { inserted, missing };
+  return { inserted, missing, insertedBlocks };
 }

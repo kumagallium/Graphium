@@ -333,6 +333,8 @@ export const ko: Record<string, string> = {
   "history.revisionsOne": "건의 편집 기록",
   "history.blocks": "블록",
   "history.labels": "라벨",
+  "history.voiceInputs": "음성으로 {n}개 문단",
+  "history.voiceInputsTidied": "음성으로 {n}개 문단(AI가 다듬은 {m}개)",
   "history.type.edit": "편집",
   "history.type.derive": "파생",
   "history.type.aiGen": "AI 생성",
