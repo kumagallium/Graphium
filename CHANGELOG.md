@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.189.1](https://github.com/kumagallium/Graphium/compare/v0.189.0...v0.189.1) - 2026-12-03
+
+- [docs] Manual: badges and a roadmap row for write by voice (v0.188.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2051
+- [docs] Manual: diagrams (v0.186.0) and HTML preview (v0.188.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2056
+- [docs] Manual: ask the chat for a new chart, line-thin bars, roadmap row (v0.189.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2053
+- [fix] Charts: center the shared Y axis name across joined panels by @kumagallium in https://github.com/kumagallium/Graphium/pull/2059
+- [fix] Diagram and HTML preview blocks open with the text box when inserted by @kumagallium in https://github.com/kumagallium/Graphium/pull/2060
+
 ## [v0.189.0](https://github.com/kumagallium/Graphium/compare/v0.188.0...v0.189.0) - 2026-12-03
 
 - [fix] Charts: joined panels keep the same X when one has bars; add a line-thin bar width by @kumagallium in https://github.com/kumagallium/Graphium/pull/2046
