@@ -68,6 +68,7 @@ export function StandaloneChatWorkspace({
   onSaveAsAnswer,
   onCreatePlanNote,
   onKeepAppPanel,
+  onKeepDiagram,
   onResend,
   onFork,
   onOpenWiki,
@@ -109,6 +110,8 @@ export function StandaloneChatWorkspace({
   onCreatePlanNote?: (question: string, answer: string) => void;
   /** チャットに描いたパネルを新しいノートに残す（渡さなければボタンを出さない） */
   onKeepAppPanel?: (panel: ChatAppPanel) => Promise<void>;
+  /** 回答の中の Mermaid の図を新しいノートに残す（渡さなければボタンを出さない） */
+  onKeepDiagram?: (source: string, title: string | null) => Promise<void>;
   onResend?: (text: string, rewindIndex: number) => void;
   onFork?: (index: number) => void;
   onOpenWiki?: (wikiId: string) => void;
@@ -243,6 +246,7 @@ export function StandaloneChatWorkspace({
               onSaveAsAnswer={onSaveAsAnswer}
               onCreatePlanNote={onCreatePlanNote}
               onKeepAppPanel={onKeepAppPanel}
+              onKeepDiagram={onKeepDiagram}
               onResend={onResend}
               onFork={onFork}
               onOpenWiki={onOpenWiki}

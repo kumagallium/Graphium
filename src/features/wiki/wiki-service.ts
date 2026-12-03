@@ -1638,6 +1638,11 @@ function indentLines(text: string, depth: number): string {
  * 式は content ではなく props.latex にあるので、content だけを見る抽出では消えてしまう。
  */
 function mathBlockText(block: any): string {
+  // 図ブロック（type: "diagram"）も文が props.source にあり content が無いので同じ扱い（コードとして含める）
+  if (block?.type === "diagram") {
+    const source = typeof block.props?.source === "string" ? block.props.source : "";
+    return source.trim() ? `\`\`\`mermaid\n${source}\n\`\`\`` : "";
+  }
   if (block?.type !== "math") return "";
   return mathBlockToMarkdown(String(block.props?.latex ?? ""));
 }

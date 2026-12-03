@@ -60,6 +60,9 @@ export function blockToPlainText(block: any): string {
     }
     case "math":
       return propStr(block, "latex");
+    case "diagram":
+      // 図の文はコードとして含める（math と同じく props にあり content は無い）
+      return propStr(block, "source");
     case "calc": {
       const name = propStr(block, "name").trim();
       const source = propStr(block, "source");

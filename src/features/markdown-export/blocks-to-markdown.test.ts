@@ -70,6 +70,25 @@ describe("blocksToMarkdown（フルスキーマのエディタ経由）", () => 
     expect(out).not.toContain("Loading chart");
   });
 
+  it("図ブロックは ```mermaid のコードフェンスで残る", async () => {
+    const out = await md([
+      { type: "diagram", props: { source: "flowchart TD\n  A --> B", kind: "mermaid" }, children: [] },
+    ]);
+    expect(out).toContain("```mermaid\nflowchart TD\n  A --> B\n```");
+  });
+
+  it("図の文の中に ``` があっても、外側の fence が長くなり閉じられない", async () => {
+    const out = await md([
+      { type: "diagram", props: { source: "flowchart TD\n  A[\"```\"] --> B", kind: "mermaid" }, children: [] },
+    ]);
+    expect(out).toMatch(/^`{4,}mermaid\n/);
+    expect(out.trimEnd()).toMatch(/\n`{4,}$/);
+  });
+
+  it("文が空の図ブロックは何も出さない", async () => {
+    expect((await md([{ type: "diagram", props: { source: "  ", kind: "mermaid" }, children: [] }])).trim()).toBe("");
+  });
+
   it("計算ブロックは式と結果が残る", async () => {
     const results = [{ kind: "value", text: "2 kg" }];
     const out = await md([

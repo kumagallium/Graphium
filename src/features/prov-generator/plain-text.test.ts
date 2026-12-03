@@ -121,3 +121,10 @@ describe("空のチェック項目", () => {
     expect(blockToPlainText(block("checkListItem", [text("  ")], { checked: true }))).toBe("");
   });
 });
+
+describe("diagram ブロックの平文", () => {
+  it("Mermaid の文をそのまま含める（props.source。content は無い）", () => {
+    expect(blockToPlainText({ type: "diagram", props: { source: "flowchart TD\n  A --> B", kind: "mermaid" } })).toBe("flowchart TD\n  A --> B");
+    expect(blockToPlainText({ type: "diagram", props: { source: 3 } })).toBe("");
+  });
+});

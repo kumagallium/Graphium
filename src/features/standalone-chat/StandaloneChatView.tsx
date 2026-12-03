@@ -38,6 +38,7 @@ export function StandaloneChatView({
   onSaveAsAnswer,
   onCreatePlanNote,
   onKeepAppPanel,
+  onKeepDiagram,
   onResend,
   onFork,
   onOpenWiki,
@@ -67,6 +68,8 @@ export function StandaloneChatView({
   onCreatePlanNote?: (question: string, answer: string) => void;
   /** チャットに描いたパネルを、題「{tool} — {server}」の新しいノートに残す（渡さなければボタンを出さない） */
   onKeepAppPanel?: (panel: ChatAppPanel) => Promise<void>;
+  /** 回答の中の Mermaid の図を新しいノートに残す（題は回答の最初の見出し。無ければ null。渡さなければボタンを出さない） */
+  onKeepDiagram?: (source: string, title: string | null) => Promise<void>;
   /** 「編集&再実行」「回答の再生成」共通の巻き戻し送信。rewindIndex 以降を捨てて text から送り直す */
   onResend?: (text: string, rewindIndex: number) => void;
   /** index までを引き継いだ新しい会話に分岐する */
@@ -208,6 +211,8 @@ export function StandaloneChatView({
             sourceLinks={sourceLinks}
             onComposeMessage={handleComposeFromPanel}
             onKeepAppPanel={onKeepAppPanel}
+            onKeepDiagram={onKeepDiagram}
+            streaming={loading && i === messages.length - 1}
           />
         ))}
         {loading && <ThinkingIndicator chatId={chatId} />}

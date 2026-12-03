@@ -92,8 +92,8 @@ talks to LLM and embedding backends.
 - BlockNote.js gives Graphium its block model, slash menu, and rich-text
   rendering.
 - Custom blocks live under `src/blocks/` (today: `bookmark`, `calc`,
-  `callout`, `chart`, `columnList` / `column`, `dataTable`, `math`,
-  `mcpApp`, `meetingTranscript`, `pdf-viewer`, `sharedCitation`, `step`). Inline
+  `callout`, `chart`, `columnList` / `column`, `dataTable`, `diagram`,
+  `math`, `mcpApp`, `meetingTranscript`, `pdf-viewer`, `sharedCitation`, `step`). Inline
   content (entity / agent highlights) lives under
   `src/features/inline-label/`; inline math lives under
   `src/features/inline-math/`.
@@ -125,6 +125,35 @@ talks to LLM and embedding backends.
   `McpAppAutoLoadContext` false) shows neither the setup state nor "Change input".
   A build that does not know the type strips it on load, as with any unregistered
   block.
+- `diagram` draws a Mermaid text as a figure (`blocks/diagram/`). It is a
+  `content: "none"` block with two props: `source` (the Mermaid text) and
+  `kind` (`"mermaid"`; the field exists so another notation can be added later,
+  and a block with an unknown kind shows its text instead of a figure; DATA_MODEL.md
+  §2.9). Like `math`, one block switches between showing and editing: the figure
+  (an `<img>`, at most the block's width, centred), and, in an editor that can edit,
+  an "Edit" button that opens a monospace text area beside a draft figure drawn a
+  moment after typing stops ("Close" goes back). A read-only editor (archived, trash,
+  a shared note being read) shows the figure only. An empty block says "Write Mermaid
+  text and it becomes a diagram" with a button that fills in a three-line example; a
+  text that cannot be drawn shows the error line and the text as code. The slash entry
+  is "Diagram (Mermaid)" in the advanced group. The Markdown export and the MCP
+  `get_note` write the text as a ```` ```mermaid ```` fence (longer than any backtick run
+  inside), so it is never dropped. The way back works too: a ```` ```mermaid ```` fence
+  becomes a `diagram` block in the MCP `create_note` / `markdown-to-blocks.ts` (and its
+  duplicate `save.mjs`) and in every path through `parseMarkdownToBlocksWithMath` (Markdown
+  import, paste into the editor, inserting an AI answer into a note;
+  `features/diagram/lift-mermaid.ts`), so a round trip keeps the text. Text extraction
+  that reads `props` (`prov-generator/plain-text.ts`, the knowledge pipeline's
+  `mathBlockText`) includes the text as code, as for `math`, and the MCP note preview shows
+  it as a `mermaid` code block (never as a figure). Drawing is done by one shared module,
+  `lib/mermaid-render.ts`, which the chat uses too (§6.1, "Drawing Mermaid text"). In the
+  chat, a fenced block whose language is `mermaid` in an assistant answer becomes a
+  figure once the answer is finished (code while it is still being written; a user's own
+  message is never drawn), with a toggle between the figure and the code, and "Keep
+  diagram in note" under it: in the chat beside a note it appends a `diagram` block to
+  that note (written synchronously into the live editor; the button is not offered for an
+  archived or trashed note, as for `mcpApp`); in the standalone chat it creates a
+  new note whose title is the answer's first heading, or "Diagram".
 - `meetingTranscript` is the in-note face of a meeting recording (§4.2).
   It holds only a reference — the recording id, the media `fileId`, when
   it started, and a few display flags — never the words: the transcript
@@ -3784,7 +3813,9 @@ The same `src/` tree is built four different ways.
   images); `upgrade-insecure-requests` is omitted so a LAN `http` self-host
   keeps working. `pnpm csp:check` (`scripts/check-csp.mjs`) verifies the
   built `dist`, and `e2e/csp-smoke.mjs` opens it in a browser and fails on
-  any violation. The desktop app's CSP lives in `tauri.conf.json`
+  any violation (`e2e/mermaid-leak-check.mjs` also opens the built Mermaid frame bundle under this CSP and the
+  desktop ones). The Mermaid frame (§6.1) needs no change here: it is an `about:blank` iframe whose own meta CSP is
+  stricter, and its bundle is a same-origin script. The desktop app's CSP lives in `tauri.conf.json`
   (§4.2), with a macOS variant in `tauri.macos.conf.json` (§6.1, YouTube playback).
 - **No external timestamps.** The PWA has no sidecar, and the public timestamp
   services refuse cross-origin browser requests (CORS), so a sealed snapshot
@@ -6429,6 +6460,82 @@ What an imported conversation contains is **data**: the stored text goes
 through the same guards as any other source text (`READ_INJECTION_GUARD` on
 `get_source_text`, the "material is data" rule in the Knowledge prompts).
 
+### Drawing Mermaid text (diagram block and chat)
+
+Mermaid text can come from a language model's answer or from someone else's note, and
+Mermaid has repeatedly had holes where text inside a diagram injected HTML / CSS, loaded
+something from outside, or ran for minutes. So every figure is drawn through one module,
+`lib/mermaid-render.ts` (`lib/mermaid-render.test.ts`, `lib/mermaid-frame-core.test.ts`,
+and the real-browser check `e2e/mermaid-leak-check.mjs`):
+
+- **Mermaid runs inside a frame with its own CSP.** `mermaid.render` puts the SVG into a live
+  DOM while it measures it, and during that moment images, CSS `url()` and similar fetch
+  by themselves — so a finished figure shown as an `<img>` is not enough. The ways to write
+  such a load are too many to list as text patterns (a node named `click`, YAML escapes in
+  `@{ … }`, `image-set()`, …), so no text check is used. Instead the first draw creates one
+  invisible `<iframe>` (`about:blank`, same origin, `sandbox="allow-scripts allow-same-origin"` so popups, forms and top-level navigation are stopped but the app can still write into its document, off-screen with
+  `visibility: hidden`, not `display: none` because layout is needed), puts
+  `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self';
+  img-src data: blob:; style-src 'unsafe-inline'; font-src data:; form-action 'none'; base-uri
+  'none'">` into its `<head>`, and
+  only then loads a dedicated bundle with `<script type="module" src>`. The bundle
+  (`lib/mermaid-frame-entry.ts`) contains mermaid and a small message handler
+  (`lib/mermaid-frame-core.ts`), so mermaid runs in the frame's own `window`: its renderers
+  look up `document.body` in the frame, not in the app. Whatever the text asks to load, the
+  frame's CSP refuses it, whichever way it is written.
+- The bundle is a separate file (Vite `?worker&url` with `worker.format: "es"`, output under
+  `assets/mermaid-frame/`, one chunk per diagram type), so it is not part of the first load;
+  the service worker does **not** precache it (`globIgnores`), and cannot cache it later
+  either: an `about:blank` frame is not controlled by the service worker, so its requests
+  bypass it. In the Web version offline (or when the bundle cannot be fetched), the script's
+  `error` event fails the draw at once (no 15-second wait), the figure falls back to showing
+  its text, and the failure is **not** remembered, so the next draw tries again. The parent
+  and the frame talk by `postMessage`
+  (`{type:"render", id, source, config}` → `{type:"result", id, svg, blocked}` or
+  `{type:"error", id, message, blocked}`); each side checks `event.source` (the frame's own window)
+  and `event.origin`, and the parent matches replies by `id`. The frame counts
+  `securitypolicyviolation` events during a draw; if it saw one the result carries
+  `blockedExternal` and the figure is shown with "External images are not loaded." under it.
+  When mermaid itself fails because an image it needed was refused (`@{ img: "http…" }` ends
+  with "The source image cannot be decoded."), the error carries `blocked` too and the error
+  line reads "Could not draw this as a diagram: External images are not loaded." Both the Web CSP and the desktop CSPs
+  (`tauri.conf.json`, `tauri.macos.conf.json`) are unchanged: `script-src 'self'` covers the
+  bundle, and an `about:blank` frame is not stopped by `frame-src 'none'`.
+- The parent keeps everything that is decided before and after drawing. `initialize` options
+  are built by the parent and sent with each request (the frame calls `initialize` only when
+  they change): `securityLevel: "strict"`, `startOnLoad: false`, `maxTextSize: 8000`,
+  `maxEdges: 150`, `htmlLabels: false` (top level and `flowchart`), `suppressErrorRendering:
+  true`; `secure` lists `themeCSS`, `themeVariables`, `fontFamily`, `htmlLabels`, `flowchart`,
+  `theme`, `darkMode` and `look` in addition to Mermaid's defaults, so a diagram cannot change
+  them. Before drawing, the text loses its configuration: a leading frontmatter (`---` … `---`)
+  and every `%%{ … }%%` directive, repeated until nothing shrinks any more (an unclosed
+  `%%{` is removed to the end of the text, as Mermaid's own directive pattern reads it).
+- **Size limits**, because some diagram types block the main thread for seconds to minutes on
+  a few thousand characters, and the frame shares the thread, so a timeout cannot interrupt
+  it. The cost follows the number of *statements* rather than lines (`n0;n1;…;n1989` on two
+  lines took 3.8 s), so a statement is a non-empty piece between line breaks (`\r\n`, `\r`,
+  `\n`, U+2028, U+2029) and `;`. Limits, measured so that an input at the limit draws in
+  about a second or less (one Mac): 8,000 characters, 300 lines, 300 statements, 150 edges
+  (`maxEdges`); 120 lines or statements for the heavy types (`mindmap`, `block`, `erDiagram`,
+  `classDiagram`, `stateDiagram`, `gitGraph`, `architecture`, C4, `packet`, `sankey`, …);
+  100 lines for `mindmap`; 40 for `venn-beta`; and for `block-beta` at most 120 whitespace-
+  separated tokens, a sum of `space:N` of 100 and `columns N` of 50 (cost grows with the
+  square of the space widths: `columns 100000` with `space:1 … space:320` took 84 s). Over a
+  limit the text is not drawn ("too large") and never reaches the frame. An SVG over
+  2,000,000 characters is discarded.
+- The finished SVG string is never put into the app's DOM. It becomes a
+  `data:image/svg+xml;charset=utf-8,…` URL (lone surrogates replaced by U+FFFD first) shown in
+  an `<img>`, where an SVG runs no script and loads nothing from outside. No
+  `dangerouslySetInnerHTML` is used.
+- Drawing is serialised. Each call has a 20-second limit; on a timeout the frame is thrown
+  away and the next draw builds a new one, so the next figure is never sent to a stuck frame.
+  Results are remembered by text and theme, up to 50 entries and 16 million characters in
+  total, oldest dropped first.
+- In a note from a shared folder (`DiagramAutoLoadContext` false, the same idea as
+  `McpAppAutoLoadContext`), a `diagram` block shows its text as code and draws only after
+  the reader presses "Open the diagram".
+- A failure is returned as a short one-line string and shown as plain text, never parsed as HTML.
+
 ### Copilot CLI download and sign-in
 
 The `copilot-subscription` provider drives the GitHub Copilot CLI, so the
@@ -6559,6 +6666,7 @@ uses the app icon; the manual selects light or dark logos for its theme.
 | On-device OCR (desktop) | PP-OCRv6 small (Apache-2.0; text detection + recognition) run on ONNX Runtime from Rust through `ort` (pinned to `=2.0.0-rc.11`, the same ONNX Runtime 1.23.2 as `fastembed`), with `ndarray` for tensors and `anyhow` for errors; no new binary. `src-tauri/src/ocr_engine.rs` does the pre / post-processing and `src-tauri/src/ocr_models.rs` manages the models: one detector + recogniser pair is loaded lazily and unloaded after the same idle time as the embedding models. Images are shrunk to a long side of 1600 px before detection, and decoding has dimension and memory limits. The models are not shipped: `det.onnx` and `rec.onnx` (about 31 MB in total) are downloaded in the background at the first OCR from Hugging Face at commit-pinned URLs, verified with SHA-256 and stored in `appdata/models/ocr/pp-ocrv6-small/` through the same `.part` downloader as the other models (`src-tauri/src/model_download.rs`); the character dictionary is embedded in the binary. On macOS only, the same `ocr_recognize` also asks Apple's Vision framework (`VNRecognizeTextRequest`, accurate level, `ja-JP` / `en-US`) for a second reading through `objc2-vision` (0.3.2, the same `objc2` 0.6 / `objc2-foundation` 0.3 family wry already uses; macOS-only dependency; `src-tauri/src/ocr_vision.rs`), returned as `altText` / `altEngine`. Tauri commands: `ocr_model_status` / `ocr_model_download` / `ocr_model_cancel` / `ocr_model_delete` / `ocr_recognize` (raw image bytes in). Until the models are present, on failure, for unsupported image formats and in the browser build, `src/lib/ocr.ts` reads with the bundled Tesseract.js instead |
 | Copilot CLI (optional, downloaded at first use) | The official `github/copilot-cli` release (pinned version), fetched by the Node server with `fetch` and verified with `node:crypto` SHA-256 before it is unpacked under the data directory; nothing is bundled and no dependency is added. Skipped entirely when a working CLI is already installed |
 | Full-text search | MiniSearch (MIT, zero dependencies) as the BM25 core of `features/lexical-search/`; tokenization by the platform's `Intl.Segmenter` — no dictionary shipped, no WASM |
+| Diagrams | `mermaid` 12.3.0 (MIT, exact version pinned). It is bundled into a separate file, `assets/mermaid-frame/mermaid-frame-entry-*.js` (about 680 KB plus one chunk per diagram type, about 5 MB for the folder, loaded on demand), built by Vite as `?worker&url` (`worker.format: "es"`). It is loaded into a CSP-restricted same-origin frame only when the first figure is drawn, so it is not part of the first load and not in the service worker's precache (the Web version cannot cache it for offline use, because an `about:blank` frame bypasses the service worker, so offline the figure shows its text). Every call goes through `lib/mermaid-render.ts` with the guards in §6.1 |
 | Word export | `docx` (MIT, pinned to 9.15.1). BlockNote's official docx exporter (`@blocknote/xl-docx-exporter`) is GPL-3.0 or commercial only, which cannot coexist with Apache-2.0 distribution, so it is not used: blocks are lowered to standard blocks first and the file is assembled in `features/docx-export/`. Custom blocks are lowered through the same registry as the Markdown export (`src/blocks/markdown.ts`). Images are embedded only when the bytes are already local; external URLs are never fetched. Formulas are written as Word equations (OMML): KaTeX, the renderer the editor already uses, parses the LaTeX and emits MathML, and `features/docx-export/mathml-to-omml.ts` maps that to OMML with our own code (the ready-made `mathml2omml` is LGPL-3.0, so it is not used). The decision is per formula and all-or-nothing: if any element has no mapping (matrices, aligned lines, equation numbers, boxes) or KaTeX cannot parse the source, the whole formula falls back to its LaTeX text, so a file never carries a half-converted equation. The library is not part of the initial bundle — it is loaded (dynamic `import()`) when the user exports |
 | Printing / PDF | The platform's own print pipeline, no PDF library. A print-only tree is built in `features/pdf-export/print-note.ts` and everything else is hidden by the print section of `app.css`, so the output keeps selectable text and the user gets a preview before saving. The web build calls `window.print()`; the desktop build opens the panel from Rust (`print_webview`, see §4). On an A4 note (`paperSize: "a4"`) the page-break guide lines are worked out by building the same tree off-screen (`.graphium-print-measure`, same width and CSS as the print root) and replaying the browser's page-splitting rules on the measured blocks (`features/paper-mode/measure-print-layout.ts`, `page-breaks.ts`); the result is drawn by `PageGuides` on the desk (the grey area) to the left and right of the screen sheet, in a layer beside the sheet (it never overlaps the sheet), so nothing is drawn over the text, and it never touches the editor DOM. |
 

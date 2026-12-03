@@ -2142,6 +2142,31 @@ else's note it shows one line saying no tool has been chosen. A build that does 
 know `mcpApp` removes it on load, the same as `chart` and `calc` before they were
 registered.
 
+### 2.9 Diagram block (`diagram`)
+
+A custom block (`content: "none"`) that holds a text and draws it as a figure
+(ARCHITECTURE.md §3.1 / §6.1):
+
+```ts
+type DiagramProps = {
+  source: string;  // the text of the diagram (Mermaid); "" when empty
+  kind: string;    // "mermaid" (the only notation today)
+};
+```
+
+`source` is plain text, not HTML; nothing drawn is stored. The text can come from
+someone else's note, so it is only handed to the shared renderer, which removes
+configuration (`---` frontmatter, `%%{ … }%%`), refuses a text over 8,000 characters, 300 lines or 300 statements (lines and `;`-separated pieces; fewer for heavy types, `mindmap`, `venn-beta` and `block-beta`) and an SVG
+over 2,000,000 characters, draws it inside a frame whose CSP refuses every load from outside (a refused
+load is reported as "External images are not loaded"), and shows the result as an `<img>`. In a shared-folder note the block draws only after "Open the diagram". A `kind` this build does not know is shown as its text.
+Markdown export and the MCP `get_note` write a ```` ```mermaid ```` code fence (an empty
+`source` writes nothing), and reading Markdown (MCP `create_note`, import, paste) turns a
+```` ```mermaid ```` fence back into this block (a fence made longer because the text itself
+contains ``` is not read back by the MCP converter). Plain-text extraction (PROV comments,
+knowledge pipeline) includes `source` as code, and the MCP note preview shows it as a
+`mermaid` code block. Adding a field is safe for older builds only in the sense that
+they ignore it; a build that does not know `diagram` removes the block on load, the same
+as `mcpApp` before it was registered.
 
 ## 3. Knowledge layer documents
 

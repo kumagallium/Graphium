@@ -181,3 +181,13 @@ describe("localMediaIdOf", () => {
     expect(localMediaIdOf("")).toBeNull();
   });
 });
+
+describe("buildNotePreview（図ブロック）", () => {
+  it("diagram は mermaid のコードで出す（図にはしない）", () => {
+    const preview = buildNotePreview({
+      noteId: "n",
+      doc: { title: "t", pages: [{ blocks: [{ id: "d", type: "diagram", props: { source: "flowchart TD\n  A --> B" }, children: [] }] }] },
+    });
+    expect(flattenPreviewBlocks(preview.blocks)).toContainEqual({ kind: "code", text: "flowchart TD\n  A --> B", language: "mermaid" });
+  });
+});

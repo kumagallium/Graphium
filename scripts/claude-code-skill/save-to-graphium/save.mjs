@@ -458,6 +458,16 @@ function codeBlock(lang, code) {
   };
 }
 
+// 図ブロック（Mermaid の文をそのまま持つ）
+function diagramBlock(source) {
+  return {
+    id: randomUUID(),
+    type: "diagram",
+    props: { source, kind: "mermaid" },
+    children: [],
+  };
+}
+
 // 数式ブロック（LaTeX はデリミタを除いた中身だけを持つ）
 function mathBlock(latex) {
   return {
@@ -530,7 +540,9 @@ function markdownToBlocks(md) {
         i++;
       }
       if (i < lines.length) i++;
-      blocks.push(codeBlock(lang, restoreRaw(buf.join("\n"), stash)));
+      const code = restoreRaw(buf.join("\n"), stash);
+      // 言語が mermaid のフェンスは図ブロックにする（get_note が書く形の往復）
+      blocks.push(lang.toLowerCase() === "mermaid" ? diagramBlock(code) : codeBlock(lang, code));
       continue;
     }
 

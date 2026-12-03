@@ -38,6 +38,7 @@ import { chartSlashItem } from "./chart";
 import { sharedCitationSlashItem } from "./shared-citation";
 import { meetingTranscriptSlashItem } from "./meeting-transcript";
 import { mcpAppSlashItem } from "./mcp-app";
+import { diagramSlashItem } from "./diagram";
 
 /**
  * どのエディタでも動く項目。
@@ -58,6 +59,7 @@ export function getCommonSlashMenuItems(options: { includeCite: boolean }): Slas
     calcSlashItem,
     getMemoSlashMenuItem(),
     chartSlashItem,
+    diagramSlashItem,
     // 外のサーバーの道具の画面（server が空のブロックを置く。設定はブロックの上）
     mcpAppSlashItem,
     ...(options.includeCite ? getCiteSlashMenuItems() : []),

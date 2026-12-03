@@ -15,6 +15,8 @@ import { ThinkingIndicator, ToolStepsDetails } from "./agent-progress";
 import { EditProposalList } from "./edit-proposal/EditProposalList";
 import { McpAppPanel } from "../mcp-apps/McpAppPanel";
 import { KeepPanelButton } from "../mcp-apps/KeepPanelButton";
+import { ChatMermaid } from "../diagram/ChatMermaid";
+import { firstHeadingOf, mermaidSourceFromPreChildren } from "../diagram/chat-mermaid";
 import { composeIntoInput } from "../mcp-apps/panel-message";
 import { validChatAppPanels } from "../mcp-apps/valid-panel";
 import { formatAttachmentTitle, stripAttachmentSuffix } from "./attachment-suffix";
@@ -107,6 +109,8 @@ type AiAssistantPanelProps = {
   onOpenAsset?: (fileId: string) => void;
   /** チャットに描いたパネルを、このノートの末尾にブロックとして残す（渡さない画面では「ノートに残す」を出さない） */
   onKeepAppPanel?: (panel: ChatAppPanel) => Promise<void>;
+  /** 回答の中の Mermaid の図を、このノートの末尾にブロックとして残す（渡さない画面では「図をノートに残す」を出さない） */
+  onKeepDiagram?: (source: string, title: string | null) => Promise<void>;
   /**
    * 外部（素材の右パネル「AI に質問」）から添付を注入する。値が変わるたびに
    * attachedNotes へ取り込み、onPendingAttachmentConsumed で親に消費を通知する。
@@ -132,6 +136,7 @@ export function AiAssistantPanel({
   onOpenNote,
   onOpenAsset,
   onKeepAppPanel,
+  onKeepDiagram,
   pendingAttachment,
   onPendingAttachmentConsumed,
 }: AiAssistantPanelProps) {
@@ -551,6 +556,8 @@ export function AiAssistantPanel({
                 onInsert={onInsertToScope}
                 onComposeMessage={handleComposeFromPanel}
                 onKeepAppPanel={onKeepAppPanel}
+                onKeepDiagram={onKeepDiagram}
+                streaming={loading && i === messages.length - 1}
                 onReplace={canReplace ? onReplaceBlocks : undefined}
                 onEditResend={
                   msg.role === "user"
@@ -823,8 +830,14 @@ export function ChatBubble({
   onOpenWiki,
   onComposeMessage,
   onKeepAppPanel,
+  onKeepDiagram,
+  streaming,
 }: {
   message: ChatMessage;
+  /** 回答の中の Mermaid の図をノートに残す（題は回答の最初の見出し。無ければ null）。渡さなければボタンを出さない */
+  onKeepDiagram?: (source: string, title: string | null) => Promise<void>;
+  /** この回答がまだ書き終わっていない（Mermaid はコードのまま出し、書き終わってから図にする） */
+  streaming?: boolean;
   /** MCP Apps のパネルから来たメッセージを、この画面の入力欄に入れる（無い画面ではパネルへエラーを返す） */
   onComposeMessage?: (text: string) => void;
   /** パネルをノート（またはノートなしのチャットでは新しいノート）に残す。渡さなければボタンを出さない */
@@ -855,7 +868,16 @@ export function ChatBubble({
   const t = useT();
   // components は描画のたびに作り直すと React が子を作り直し、押して読み込んだ画像が枠に戻る。
   // sourceLinks が変わるときだけ作り直す
-  const markdownComponents = useMemo(() => buildMarkdownComponents(sourceLinks), [sourceLinks]);
+  // Mermaid の図は、書き終わった回答のコードブロックだけ。ノートに残すときの題は回答の最初の見出し
+  const keepTitle = useMemo(() => firstHeadingOf(message.content), [message.content]);
+  const markdownComponents = useMemo(
+    () =>
+      buildMarkdownComponents(sourceLinks, {
+        diagrams: !streaming && message.role === "assistant",
+        onKeepDiagram: onKeepDiagram ? (source) => onKeepDiagram(source, keepTitle) : undefined,
+      }),
+    [sourceLinks, streaming, message.role, onKeepDiagram, keepTitle],
+  );
   const isUser = message.role === "user";
   const hasMakeKnowledge = !!onGenerateKnowledgeCandidates;
   // user メッセージの編集状態（編集&再実行）
@@ -1504,7 +1526,15 @@ function processChildren(
  * - 既存の bubble に収まるよう見出し・段落の余白を抑える
  * - テキストノード内の [Source: "..."] を Wiki リンクに変換
  */
-export function buildMarkdownComponents(handlers: SourceLinkHandlers | undefined): Components {
+export function buildMarkdownComponents(
+  handlers: SourceLinkHandlers | undefined,
+  options: {
+    /** language が mermaid のコードブロックを図にする（回答が書き終わってから。既定は図にしない） */
+    diagrams?: boolean;
+    /** 図をノートに残す。渡さなければボタンを出さない */
+    onKeepDiagram?: (source: string) => Promise<void>;
+  } = {},
+): Components {
   const proc = (children: ReactNode) => processChildren(children, handlers);
   return {
     h1: ({ children }) => <h1 className="text-base font-semibold mt-2 mb-1">{proc(children)}</h1>,
@@ -1534,9 +1564,11 @@ export function buildMarkdownComponents(handlers: SourceLinkHandlers | undefined
       if (className) return <code className={className}>{children}</code>;
       return <code className="px-1 py-0.5 rounded bg-background/60 text-xs font-mono">{children}</code>;
     },
-    pre: ({ children }) => (
-      <pre className="my-1.5 p-2 rounded bg-background/60 text-xs font-mono overflow-x-auto">{children}</pre>
-    ),
+    pre: ({ children }) => {
+      const mermaid = options.diagrams ? mermaidSourceFromPreChildren(children) : null;
+      if (mermaid !== null) return <ChatMermaid source={mermaid} onKeep={options.onKeepDiagram} />;
+      return <pre className="my-1.5 p-2 rounded bg-background/60 text-xs font-mono overflow-x-auto">{children}</pre>;
+    },
     a: ({ children, href }) => (
       <a href={href} target="_blank" rel="noopener noreferrer" className="text-blue-600 underline hover:text-blue-800">
         {proc(children)}
