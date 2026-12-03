@@ -323,6 +323,24 @@ What can be edited:
 | Built-in skills (such as the knowledge schema) | No |
 | Other people's notes in a shared folder | No |
 | Blocks with links, @ mentions, math, and the like; tables and images | Can't be rewritten or deleted; you can add after them |
+| Charts | Their look and the columns each series plots can be changed (see "Asking for a chart look" below); they can't be rewritten or deleted as text |
+
+### Asking for a chart look <Badge type="tip" text="Added in v0.185.0 (2026-12-03)" /> {#asking-for-a-chart-look}
+
+Ask the chat something like "use the err column for error bars and reverse the x axis" or "connect the points in table order and keep the axes to the same scale", and the AI suggests a new look for the chart. You can shape a figure in words instead of looking for the setting.
+
+- A **Chart style** card appears under the answer, listing what changes, such as "X axis Reverse direction: Off → On"
+  ![A Chart style card under an answer, listing axis names, aspect ratio and connect-by changes, and under "Which columns are plotted changes" the error column becoming height_sd_mm, with Skip and Apply buttons](/screenshots/chat-chart-style-card.png)
+
+- When the columns a series plots (X, Y or error) change, they are listed separately under "Which columns are plotted changes", because that changes what the figure means
+- **Apply**, **Skip** and **Undo** work as for text edits, and a suggestion is not applied if the chart changed after it was made
+- Series names and colors stay as they are
+
+The AI can change only what a [figure type](/notes-and-editor#chart-figure-types) can set (kind, axis names, ranges, reversed and log axes, equal axis scales, how lines are drawn, the legend, panels, a second Y axis on the right, stacked bars and so on) and the columns each series plots. It can't add or remove series, switch a series to another table, or change other notes. Columns are chosen from the table the series already reads.
+
+What the AI receives is the chart's settings and the column names of the tables it reads. In the chat beside a note, the note's text (tables included) is sent as before.
+
+If you ask for a figure Graphium can't draw yet (a heatmap, or points colored or sized by a value), the AI says so briefly and suggests nothing.
 
 ## The Composer (⌘K / Ctrl+K) {#the-composer-k}
 

@@ -26,11 +26,14 @@ import {
   SYMBOL_SIZES,
   FIGURE_TYPE_ID_PATTERN,
   NEW_SOURCE_MAX_SERIES,
+  DEFAULT_PANELS_CONFIG,
+  PANEL_SPLIT_RANGE,
   parseChartBlockConfig,
   stripControlChars,
   type AxisDetail,
   type ChartBlockConfig,
   type ChartSeriesConfig,
+  type PanelsConfig,
   type StackConfig,
 } from "./chart-config";
 import { CHART_ASPECT_RATIOS } from "./chart-theme";
@@ -47,6 +50,7 @@ const LIMITS = {
   match: 60,
   matchCount: 20,
   slots: 8,
+  perSeries: 8,
   axisName: 200,
   range: 40,
 } as const;
@@ -88,13 +92,37 @@ export type ChartTypeConfig = {
   yAxisDetail?: Partial<AxisDetail>;
   yRightAxisDetail?: Partial<AxisDetail>;
   stack?: Partial<StackConfig>;
+  /** 枠の分割（6 項目だけ。枠ごとの軸・段・凡例の位置は型に含めない） */
+  panels?: Partial<PanelsConfig>;
 };
 
 /** 型が系列に当てる見た目（許可リスト） */
 export type ChartTypeSeriesStyle = Pick<
   ChartSeriesConfig,
-  "lineType" | "lineWidth" | "showSymbol" | "symbol" | "symbolSize" | "barWidth" | "type" | "connect" | "step" | "area"
+  | "lineType"
+  | "lineWidth"
+  | "showSymbol"
+  | "symbol"
+  | "symbolSize"
+  | "barWidth"
+  | "type"
+  | "connect"
+  | "step"
+  | "area"
+  | "stacked"
 >;
+
+/**
+ * 並び順で系列ごとに重ねる見た目（要素 i が系列 i+1）。seriesStyle の上に重なる。
+ * 系列ごとにだけ意味がある Y 軸の左右（axis）もここで書ける。
+ * 例: 2 本目を右の軸・線にする = [{}, { axis: "right", type: "line" }]
+ */
+export type ChartTypePerSeriesStyle = ChartTypeSeriesStyle & Pick<ChartSeriesConfig, "axis">;
+
+/** 系列の見た目の許可キー（seriesStyle と perSeries で共通） */
+export const CHART_TYPE_SERIES_STYLE_KEYS = [
+  "lineType", "lineWidth", "showSymbol", "symbol", "symbolSize", "barWidth", "type", "connect", "step", "area", "stacked",
+] as const;
 
 export type ChartFigureType = {
   format: typeof CHART_TYPE_FORMAT;
@@ -106,6 +134,8 @@ export type ChartFigureType = {
   slots: ChartTypeSlot[];
   config: ChartTypeConfig;
   seriesStyle: ChartTypeSeriesStyle;
+  /** 系列ごとの上書き（並び順）。無ければ全系列が seriesStyle のまま */
+  perSeries?: ChartTypePerSeriesStyle[];
 };
 
 // ── 検証 ─────────────────────────────────────────────────────────
@@ -198,6 +228,25 @@ function parseStackPatch(raw: unknown): Partial<StackConfig> | undefined {
   return out;
 }
 
+/** 枠の分割を部分指定で読む。rows / cols は範囲内の整数だけ。不正な項目は捨てる */
+function parsePanelsPatch(raw: unknown): Partial<PanelsConfig> | undefined {
+  if (!isPlainObject(raw)) return undefined;
+  const out: Partial<PanelsConfig> = {};
+  for (const key of ["rows", "cols"] as const) {
+    const v = own(raw, key);
+    if (typeof v === "number" && Number.isInteger(v) && v >= PANEL_SPLIT_RANGE.min && v <= PANEL_SPLIT_RANGE.max) {
+      out[key] = v;
+    }
+  }
+  for (const key of ["joinVertical", "joinHorizontal", "showPanelLabels"] as const) {
+    const v = own(raw, key);
+    if (typeof v === "boolean") out[key] = v;
+  }
+  const pos = own(raw, "labelPosition");
+  if (oneOf(STACK_LABEL_POSITIONS, pos)) out.labelPosition = pos;
+  return out;
+}
+
 /** 型の config を許可リストで読む。型の違う値・長すぎる文字列は捨てる */
 function parseTypeConfig(raw: unknown): ChartTypeConfig {
   const out: ChartTypeConfig = {};
@@ -232,6 +281,8 @@ function parseTypeConfig(raw: unknown): ChartTypeConfig {
   }
   const stack = parseStackPatch(own(raw, "stack"));
   if (stack) out.stack = stack;
+  const panels = parsePanelsPatch(own(raw, "panels"));
+  if (panels) out.panels = panels;
   return out;
 }
 
@@ -254,11 +305,30 @@ function parseSeriesStyle(raw: unknown): ChartTypeSeriesStyle {
   if (oneOf(SERIES_TYPES, type)) out.type = type;
   const connect = own(raw, "connect");
   if (oneOf(SERIES_CONNECTS, connect)) out.connect = connect;
-  for (const key of ["step", "area"] as const) {
+  for (const key of ["step", "area", "stacked"] as const) {
     const v = own(raw, key);
     if (typeof v === "boolean") out[key] = v;
   }
   return out;
+}
+
+/**
+ * 系列ごとの上書きを読む。配列でない・上限を超える → null（型ごと読まない）。
+ * 要素は seriesStyle と同じ許可キーに axis を足したもの。要素が object でなければ空の上書きとして読む
+ */
+function parsePerSeries(raw: unknown): ChartTypePerSeriesStyle[] | null | undefined {
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw) || raw.length > LIMITS.perSeries) return null;
+  // Array.from は穴あき配列の穴も undefined として回す（map は穴を残す）
+  const out = Array.from(raw, (item: unknown): ChartTypePerSeriesStyle => {
+    const style: ChartTypePerSeriesStyle = parseSeriesStyle(item);
+    const axis = isPlainObject(item) ? own(item, "axis") : undefined;
+    if (axis === "left" || axis === "right") style.axis = axis;
+    return style;
+  });
+  // 末尾の空の上書きは意味が無いので落とす（書き出しと読み直しで形を揃える）
+  while (out.length > 0 && Object.keys(out[out.length - 1]).length === 0) out.pop();
+  return out.length > 0 ? out : undefined;
 }
 
 /**
@@ -279,6 +349,8 @@ export function parseChartType(raw: unknown): ChartFigureType | null {
   if (!name) return null;
   const description = parseLocalized(own(raw, "description"), LIMITS.description, false);
   if (description === null) return null;
+  const perSeries = parsePerSeries(own(raw, "perSeries"));
+  if (perSeries === null) return null;
   const rawSlots = own(raw, "slots");
   const slots: ChartTypeSlot[] = [];
   if (rawSlots !== undefined) {
@@ -299,6 +371,7 @@ export function parseChartType(raw: unknown): ChartFigureType | null {
     slots,
     config: parseTypeConfig(own(raw, "config")),
     seriesStyle: parseSeriesStyle(own(raw, "seriesStyle")),
+    ...(perSeries ? { perSeries } : {}),
   };
 }
 
@@ -376,6 +449,7 @@ function overlayConfig(base: ChartBlockConfig, patch: ChartTypeConfig): ChartBlo
     if (patch[key]) next[key] = { ...base[key], ...patch[key] };
   }
   if (patch.stack) next.stack = { ...base.stack, ...patch.stack };
+  if (patch.panels) next.panels = { ...base.panels, ...patch.panels };
   return next;
 }
 
@@ -442,6 +516,28 @@ export function applyChartType(
     });
   }
 
+  // 系列ごとの上書き: 並び順に重ねる（足した系列も含む）。axis の left は保存形では「キー無し」なので消す
+  const perSeries = type.perSeries ?? [];
+  if (perSeries.length > 0) {
+    series = series.map((s, i) => {
+      const patch = perSeries[i];
+      if (!patch) return s;
+      const { axis, ...rest } = patch;
+      const next: ChartSeriesConfig = { ...s, ...rest };
+      if (axis === "right") next.axis = "right";
+      else if (axis === "left") delete next.axis;
+      return next;
+    });
+  }
+
+  // 枠の振り分け: 当てたあとの枠が 2 以上で、当てる前はどの系列も枠 0（まだ分けていない図）のときだけ、
+  // 系列を並び順に枠へ入れる（枠より系列が多ければ最後の枠）。1 本でも枠 1 以上なら振り直さない。
+  // 枠が 1 に戻る型では panelIndex を触らない（描画は範囲外を枠 0 として扱う）
+  const panelCount = next.panels.rows * next.panels.cols;
+  if (panelCount >= 2 && config.series.every((s) => (s.panelIndex ?? 0) === 0)) {
+    series = series.map((s, i) => ({ ...s, panelIndex: Math.min(i, panelCount - 1) }));
+  }
+
   const record = { id: type.id, version: type.version, name: chartTypeText(type.name, locale) };
   return parseChartBlockConfig(JSON.stringify({ ...next, series, figureType: record }));
 }
@@ -454,6 +550,11 @@ export type ChartTypeMeta = {
   name: string | LocalizedText;
   description?: string | LocalizedText;
 };
+
+/** 枠の分割が既定（1 × 1・つなげない・記号なし）のままか */
+function isDefaultPanels(p: PanelsConfig): boolean {
+  return (Object.keys(DEFAULT_PANELS_CONFIG) as (keyof PanelsConfig)[]).every((k) => p[k] === DEFAULT_PANELS_CONFIG[k]);
+}
 
 function clampText(s: string, max: number): string {
   return s.length > max ? s.slice(0, max) : s;
@@ -494,13 +595,20 @@ export function chartTypeFromConfig(
   }
   const style: Record<string, unknown> = {};
   if (first) {
-    for (const key of [
-      "lineType", "lineWidth", "showSymbol", "symbol", "symbolSize", "barWidth", "type",
-      "connect", "step", "area",
-    ] as const) {
+    for (const key of CHART_TYPE_SERIES_STYLE_KEYS) {
       if (first[key] !== undefined) style[key] = first[key];
     }
   }
+  // 系列ごとの違い（最初の系列の見た目と違う項目・右の軸）を、並び順で perSeries に書く。
+  // 型は「既定に戻す」を書けないので、最初の系列が持つ項目を後の系列が持たない違いは写らない
+  const perSeries: Record<string, unknown>[] = config.series.slice(0, LIMITS.perSeries).map((s) => {
+    const diff: Record<string, unknown> = {};
+    for (const key of CHART_TYPE_SERIES_STYLE_KEYS) {
+      if (s[key] !== first?.[key] && s[key] !== undefined) diff[key] = s[key];
+    }
+    if (s.axis === "right") diff.axis = "right";
+    return diff;
+  });
   const raw = {
     format: CHART_TYPE_FORMAT,
     formatVersion: CHART_TYPE_FORMAT_VERSION,
@@ -531,8 +639,10 @@ export function chartTypeFromConfig(
       yAxisDetail: config.yAxisDetail,
       yRightAxisDetail: config.yRightAxisDetail,
       stack: config.stack,
+      ...(isDefaultPanels(config.panels) ? {} : { panels: config.panels }),
     },
     seriesStyle: style,
+    perSeries,
   };
   return parseChartType(raw);
 }

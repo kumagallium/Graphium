@@ -536,7 +536,11 @@ talks to LLM and embedding backends.
   (`connect: "data"`, for loops and back-and-forth sweeps), step, or fill
   the area below; the figure can make one unit equally long on both numeric
   axes (`equalAspect`), widening the narrower range around its centre and
-  never moving an axis the user fixed. Figure types can express all of
+  never moving an axis the user fixed. Figure types can also split the frame into panels (`config.panels`: rows,
+  columns, joining, panel labels; never per-panel axes). Applying a type that
+  makes two or more panels to a figure whose series are all still in panel 0
+  assigns the series to panels in order (extra series go to the last panel);
+  a figure already split is not reassigned. Figure types can express all of
   these, but an error column is only ever assigned by name hints — a type
   never writes one directly. **Tables with a date/time column** complement it on the input
   side: any standard table can be given a `datetime-auto` column (from
@@ -1084,7 +1088,22 @@ table):
   child note made with "derive" is not listed here (it carries its own
   `prov:wasDerivedFrom`), and neither are notes in the trash or notes missing
   from the index. The target is a stub (`graphium:external: true`, label = its
-  title). `dcterms:isPartOf` → the plan note, when the note belongs to
+  title). A note's `knowledgeLinks` hold three kinds of target, and each is
+  written by what it points at. A Knowledge entry is an influence. An ordinary
+  note (told apart by the index) is a reference, together with `noteLinks`. The
+  record of an `@`-cited material (an id with a material prefix: `pdf:`,
+  `document:`, `data:`, `image:`, `conversation:`) is the material itself, an
+  influence written once: from `citedAssetFileIds`, or from the link record
+  when the id is not listed there. A link record stays after the `@` text is
+  deleted from the body, so a reference that comes only from `knowledgeLinks`
+  carries the target's title only when the body still shows that `@title` or
+  the target is attached to a table row; otherwise the stub's label is its id.
+  When the index is not available, or the target is missing from it, a note
+  and a Knowledge entry cannot be told apart and the link is written as an
+  influence; so is a target with another prefix (`url:`, `memo:`, `chat:`,
+  `shared:`). When the exported document is itself a Knowledge page, its links
+  are its cited sources and all of them are written as influences.
+  `dcterms:isPartOf` → the plan note, when the note belongs to
   a paper plan (the plan side is a stub with no plan type). `graphium:provenanceBundle`
   → the edit-log Bundle. The referenced sources, templates and so on are
   declared as stubs (`graphium:external: true`, label = the raw id) unless
@@ -1332,7 +1351,11 @@ lines and the material rows, so one such note cannot stop the whole export.
 The same lines are present inside each
 note's file (`prov:wasDerivedFrom`, `dcterms:references`, and the
 `graphium:note/<id>/output/<id>` stubs that steps use), so the index is a
-per-note summary, not a second source of truth.
+per-note summary, not a second source of truth. Two things differ: a link to a
+Knowledge entry is `dcterms:references` here and `prov:wasInfluencedBy` in the
+note's own file, and a `dcterms:references` target that is in the trash or
+missing from the index is written here but left out of the note's own file
+(see the note record above).
 
 The bulk export reads saved documents and the saved index, captures and
 media index, so an unsaved edit in an open note is not included. The full
@@ -2660,7 +2683,11 @@ Notes:
   is returned to the model as an error rather than dropped, columns must
   belong to the table the series already reads, and series cannot be
   added, removed or repointed (checked again when applying, so a saved or
-  imported chat cannot repoint a chart). The change is an ordinary
+  imported chat cannot repoint a chart). It can also split the chart into
+  panels (`config.panels`); the only series property it may change besides
+  columns and style is the panel assignment that the split itself produces
+  (series fill the panels in order), and any other `panelIndex` change is
+  refused. The change is an ordinary
   proposal (`op: "chart"`, `before` / `after` being the block's
   `props.config`), shown as a list of what changes with column
   reassignments set apart, and applied, refused as stale, or undone
@@ -3777,6 +3804,16 @@ are correct), and the rename is also remembered
 so it can be applied inside the editor once it becomes ready — otherwise a
 later edit in that same editor would resave the stale label and undo the
 rename.
+
+Which blocks hold a mention of the renamed note is decided from two
+records: the reference links (`provLinks` / `knowledgeLinks`), and the
+row-to-note map of each table (`tableMeta[blockId].noteLinks`). A note
+created from a table row's "create note" icon rewrites the cell to
+`@name` and records only the row-to-note map, with no reference link, so
+both the open-editor path and the direct file write read that map as
+well. The map's key is the row's name cell text and points at exactly one
+note, so a cell whose label was left behind by an earlier rename is
+brought to the current title on the next rename.
 
 ## 4. Distribution targets
 

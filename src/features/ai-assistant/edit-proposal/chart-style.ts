@@ -25,6 +25,7 @@ import { readTableData } from "../../../blocks/chart/chart-data";
 import {
   CHART_TYPE_FORMAT,
   CHART_TYPE_FORMAT_VERSION,
+  CHART_TYPE_SERIES_STYLE_KEYS,
   applyChartType,
   chartTypeFromConfig,
   parseChartType,
@@ -117,7 +118,10 @@ export function describeChartForAi(block: any, blocks: any[]): string {
   const config = readChartConfig(block);
   const type = chartTypeFromConfig(config, { id: "current", version: "1", name: "current" });
   const lines: string[] = [];
-  if (type) lines.push(`style: ${JSON.stringify({ config: type.config, seriesStyle: type.seriesStyle })}`);
+  if (type) {
+    const style = { config: type.config, seriesStyle: type.seriesStyle, ...(type.perSeries ? { perSeries: type.perSeries } : {}) };
+    lines.push(`style: ${JSON.stringify(style)}`);
+  }
   config.series.forEach((s, i) => lines.push(describeSeries(s, i)));
   const tables = resolveTables(blocks, config);
   const done = new Set<string>();
@@ -151,7 +155,8 @@ function droppedKeys(input: unknown, parsed: unknown, path: string, out: string[
   const kept = isPlainObject(parsed) ? parsed : {};
   for (const key of Object.keys(input)) {
     if (path === "" && META_KEYS.has(key)) continue;
-    const at = path ? `${path}.${key}` : key;
+    // キー名は AI の入力。エラー文として AI に返すので、改行・制御文字を除いて短くする
+    const at = path ? `${path}.${safeText(key)}` : safeText(key);
     if (!Object.prototype.hasOwnProperty.call(kept, key)) {
       out.push(at);
     } else if (isPlainObject(input[key])) {
@@ -188,6 +193,10 @@ export function buildChartStyleChange(opts: {
   }
   if (figure === undefined || figure === null) figure = {};
   if (!isPlainObject(figure)) return { ok: false, error: "figureType must be an object." };
+  const rawPerSeries = figure.perSeries;
+  if (rawPerSeries !== undefined && (!Array.isArray(rawPerSeries) || rawPerSeries.length > current.series.length)) {
+    return { ok: false, error: `perSeries must be an array with at most one item per existing series (${current.series.length}).` };
+  }
   const raw = {
     ...figure,
     format: CHART_TYPE_FORMAT,
@@ -201,6 +210,16 @@ export function buildChartStyleChange(opts: {
   if (!type) return { ok: false, error: "figureType could not be read as a chart figure type. Check its shape and the lengths of its strings." };
   const dropped: string[] = [];
   droppedKeys(figure, type, "", dropped);
+  // perSeries は要素ごとに見る（読んだ後は末尾の空が落ちるので、添え字で突き合わせる）
+  if (Array.isArray(rawPerSeries)) {
+    const kept = (type.perSeries ?? []) as unknown[];
+    rawPerSeries.forEach((item, i) => {
+      if (!isPlainObject(item)) dropped.push(`perSeries[${i}]`);
+      else droppedKeys(item, kept[i] ?? {}, `perSeries[${i}]`, dropped);
+    });
+    const at = dropped.indexOf("perSeries");
+    if (at >= 0) dropped.splice(at, 1);
+  }
   if (dropped.length > 0) {
     return {
       ok: false,
@@ -277,19 +296,21 @@ export function sameChartConfig(a: string, b: string): boolean {
   return serializeChartBlockConfig(parseChartBlockConfig(a)) === serializeChartBlockConfig(parseChartBlockConfig(b));
 }
 
-/** 系列に写してよい見た目の項目（図の型の seriesStyle の許可キー） */
-const SERIES_STYLE_KEYS = [
-  "lineType", "lineWidth", "showSymbol", "symbol", "symbolSize", "barWidth", "type", "connect", "step", "area",
-] as const;
+/** 系列に写してよい見た目の項目（図の型の seriesStyle の許可キーと、perSeries だけが書ける Y 軸の左右） */
+const SERIES_STYLE_KEYS = [...CHART_TYPE_SERIES_STYLE_KEYS, "axis"] as const;
 
 /**
  * 今の設定を土台に、after から「図の型の許可リストの設定」「系列の見た目の許可キー」「系列の列」だけを写した候補を作る。
- * label・color・axis・scale・panelIndex・caption・widthRatio・panels・参照先などは今のまま。
+ * label・color・axis・scale・caption・widthRatio・panelAxes・参照先などは今のまま。
+ * panelIndex は枠の分割を当てたときの振り分け（applyChartType の規則）だけ許す。
  * 反映の検証（候補が after と一致するか）とカードの要約の両方がこれを使う（構築時と同じ保証）
  */
 function projectAllowed(current: ChartBlockConfig, after: ChartBlockConfig): ChartBlockConfig {
   const type = chartTypeFromConfig(after, { id: "chat-suggestion", version: "1", name: "Chat suggestion" });
-  const overlaid = type ? applyChartType(current, { ...type, slots: [], seriesStyle: {} }, new Map(), "en") : current;
+  // 枠の分割は既定のとき型に含まれないので、after の値を明示して重ねる（1 × 1 に戻す提案も通すため）
+  const overlaid = type
+    ? applyChartType(current, { ...type, slots: [], seriesStyle: {}, config: { ...type.config, panels: after.panels } }, new Map(), "en")
+    : current;
   const { figureType: _stamp, ...rest } = overlaid;
   const series = current.series.map((s, i): ChartSeriesConfig => {
     const a = after.series[i];
@@ -299,6 +320,10 @@ function projectAllowed(current: ChartBlockConfig, after: ChartBlockConfig): Cha
       if (a[k] !== undefined) next[k] = a[k];
       else delete next[k];
     }
+    // 枠の振り分け（panelIndex）は、同じ規則で作った overlaid の値だけを許す
+    const o = overlaid.series[i];
+    if (o?.panelIndex !== undefined) next.panelIndex = o.panelIndex;
+    else delete next.panelIndex;
     next.xColumn = a.xColumn;
     next.yColumn = a.yColumn;
     if (a.errorColumn !== undefined) next.errorColumn = a.errorColumn;
@@ -393,6 +418,12 @@ const BAR_WIDTH_KEYS: Record<string, string> = {
 };
 const CONNECT_KEYS: Record<string, string> = { x: "chart.connectX", data: "chart.connectData" };
 const ORIENT_KEYS: Record<string, string> = { horizontal: "chart.orientHorizontal", vertical: "chart.orientVertical" };
+const PANEL_POS_KEYS: Record<string, string> = {
+  "top-left": "chart.panelPosTopLeft",
+  "top-right": "chart.panelPosTopRight",
+  "bottom-left": "chart.panelPosBottomLeft",
+  "bottom-right": "chart.panelPosBottomRight",
+};
 const SYMBOL_KEYS: Record<string, string> = {
   circle: "chart.symbolCircle",
   emptyCircle: "chart.symbolEmptyCircle",
@@ -417,6 +448,9 @@ export function summarizeChartChange(beforeRaw: string, afterRaw: string, t: T):
     return k ? t(k) : (v ?? auto);
   };
   const of = (a: string, b: string) => t("editProposal.chartOf", { a, b });
+  // 自由に書ける文字（軸名・範囲）: 空は「自動」。値が「自動」の表示と同じ文字なら引用符で区別する
+  //（同じ表示だと変更が要約から消えたまま当たる）
+  const free = (v: string | undefined) => (!v ? auto : v === auto ? `"${v}"` : v);
   const push = (label: string, from: string, to: string, column = false) => {
     // 値（利用者・AI 由来の文字）は翻訳テンプレートに差し込まず、描く側が別のテキストとして並べる
     if (from !== to) lines.push({ kind: "change", label, from, to, column });
@@ -432,8 +466,8 @@ export function summarizeChartChange(beforeRaw: string, afterRaw: string, t: T):
   for (const ax of axes) {
     const b = before as unknown as Record<string, string>;
     const a = after as unknown as Record<string, string>;
-    push(of(ax.name, t("chart.axisName")), b[ax.nameKey] || auto, a[ax.nameKey] || auto);
-    const range = (c: Record<string, string>) => `${c[ax.min] || auto}〜${c[ax.max] || auto}`;
+    push(of(ax.name, t("chart.axisName")), free(b[ax.nameKey]), free(a[ax.nameKey]));
+    const range = (c: Record<string, string>) => `${free(c[ax.min])}〜${free(c[ax.max])}`;
     push(of(ax.name, t("chart.minMax")), range(b), range(a));
     const bd: AxisDetail = (before as any)[ax.detail];
     const ad: AxisDetail = (after as any)[ax.detail];
@@ -459,6 +493,15 @@ export function summarizeChartChange(beforeRaw: string, afterRaw: string, t: T):
   push(t("chart.legendOrient"), mapped(ORIENT_KEYS)(before.legendOrient), mapped(ORIENT_KEYS)(after.legendOrient));
   push(t("chart.frame"), on(before.showFrame), on(after.showFrame));
   push(t("chart.equalAspect"), on(before.equalAspect), on(after.equalAspect));
+  // 枠の分割: 行 × 列と、つなげる・記号
+  const bp = before.panels;
+  const ap = after.panels;
+  const panelsLabel = t("editProposal.chartPanels");
+  push(panelsLabel, `${bp.rows} × ${bp.cols}`, `${ap.rows} × ${ap.cols}`);
+  push(of(panelsLabel, t("chart.panelJoinVertical")), on(bp.joinVertical), on(ap.joinVertical));
+  push(of(panelsLabel, t("chart.panelJoinHorizontal")), on(bp.joinHorizontal), on(ap.joinHorizontal));
+  push(of(panelsLabel, t("chart.panelLabels")), on(bp.showPanelLabels), on(ap.showPanelLabels));
+  push(of(panelsLabel, t("chart.panelLabelPosition")), mapped(PANEL_POS_KEYS)(bp.labelPosition), mapped(PANEL_POS_KEYS)(ap.labelPosition));
   if (before.stack.enabled !== after.stack.enabled) {
     push(t("editProposal.chartStack"), on(before.stack.enabled), on(after.stack.enabled));
   } else if (JSON.stringify(before.stack) !== JSON.stringify(after.stack)) {
@@ -482,6 +525,8 @@ export function summarizeChartChange(beforeRaw: string, afterRaw: string, t: T):
     { key: "connect", label: t("chart.connect"), show: (v) => mapped(CONNECT_KEYS, "x")(v as string | undefined) },
     { key: "step", label: t("chart.step"), show: (v) => on(v as boolean | undefined) },
     { key: "area", label: t("chart.area"), show: (v) => on(v as boolean | undefined) },
+    { key: "stacked", label: t("chart.stacked"), show: (v) => on(v as boolean | undefined) },
+    { key: "axis", label: t("chart.seriesAxis"), show: (v) => t(v === "right" ? "chart.axisRight" : "chart.axisLeft") },
   ];
   const count = Math.min(before.series.length, after.series.length);
   const seriesName = (idxs: number[]) =>
@@ -501,6 +546,16 @@ export function summarizeChartChange(beforeRaw: string, afterRaw: string, t: T):
     }
   }
   for (const g of groups.values()) push(of(seriesName(g.idxs), g.field.label), g.from, g.to);
+
+  // 枠の振り分け: 系列ごとに枠が変わったら出す（枠の番号は 1 始まり。未指定は 1）
+  for (let i = 0; i < count; i++) {
+    const name = t("editProposal.chartSeries", { n: String(i + 1) });
+    push(
+      of(name, t("chart.panelTarget")),
+      String((before.series[i].panelIndex ?? 0) + 1),
+      String((after.series[i].panelIndex ?? 0) + 1)
+    );
+  }
 
   // 列の割り当て: 系列ごとに別の行で出す（目立たせる）
   const none = t("chart.errorColumnNone");

@@ -4443,7 +4443,12 @@ Defined in `src/lib/storage/types.ts`. The methods cluster into:
   (`chart-types`; one file, `{ version: 1, types }` — each entry is a
   figure type in the exchange format `{ format: "graphium-chart-type",
   formatVersion: 1, id, version, name, description?, slots, config,
-  seriesStyle }`, the same JSON a type is exported and imported as. Every
+  seriesStyle, perSeries? }`, the same JSON a type is exported and imported
+  as. `seriesStyle` applies to every series; `perSeries` (up to 8 items, item
+  `i` for series `i + 1`) is laid over it in series order and is the only
+  place a type can put one series on the right Y axis (`axis`), so a type can
+  describe two Y axes or a line drawn over bars. Older versions of Graphium
+  read such a type but drop the keys they do not know. Every
   entry is re-validated on read and invalid ones are dropped; saving an
   existing `id` replaces it, up to 100 types. A type only carries axis and
   appearance settings from an allow-list — never series, data sources or

@@ -74,6 +74,25 @@ const CHART: ChatEditProposal = {
   ],
 };
 
+// マニュアルの図（英語 UI・パン作りの世界観）。scripts/manual-screenshots-chart-types.mjs で撮る
+const CHART_BREAD: ChatEditProposal = {
+  id: "p4",
+  target: { kind: "note", id: "n1", title: "Whole wheat loaf, second bake" },
+  reason: "Adds the standard deviation as error bars and draws the line in table order.",
+  changes: [
+    {
+      id: "c1",
+      op: "chart",
+      blockId: "x",
+      before: chartConfig({ yAxisName: "Height (mm)" }, { sourceBlockId: "t1", xColumn: "time_min", yColumn: "height_mean_mm" }),
+      after: chartConfig(
+        { yAxisName: "Dough height (mm)", xAxisName: "Time (min)", aspect: "wide" },
+        { sourceBlockId: "t1", xColumn: "time_min", yColumn: "height_mean_mm", errorColumn: "height_sd_mm", connect: "data" },
+      ),
+    },
+  ],
+};
+
 function Interactive({ initial, initialStatuses = {} }: { initial: ChatEditProposal; initialStatuses?: Record<string, EditProposalStatus> }) {
   const [statuses, setStatuses] = useState(initialStatuses);
   const set = (ids: string[], status: EditProposalStatus) =>
@@ -117,6 +136,11 @@ export const MixedStatus: Story = {
 export const SkillRewrite: Story = { render: () => <Interactive initial={SKILL} /> };
 
 export const ChartStyle: Story = { render: () => <Interactive initial={CHART} /> };
+
+export const ChartStyleManual: Story = {
+  name: "Manual (English, bread world)",
+  render: () => <Interactive initial={CHART_BREAD} />,
+};
 
 export const ChartStyleApplied: Story = {
   render: () => <Interactive initial={CHART} initialStatuses={{ c1: "applied" }} />,

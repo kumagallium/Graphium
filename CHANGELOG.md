@@ -1,5 +1,22 @@
 # Changelog
 
+## [v0.187.1](https://github.com/kumagallium/Graphium/compare/v0.187.0...v0.187.1) - 2026-12-03
+
+- [docs] Manual: per-series settings and panels in figure types (v0.187.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2042
+- [fix] Follow renames for notes created from a table row by @kumagallium in https://github.com/kumagallium/Graphium/pull/2044
+- [fix] PROV export: write @-linked notes as references, not influences by @kumagallium in https://github.com/kumagallium/Graphium/pull/2039
+
+## [v0.187.0](https://github.com/kumagallium/Graphium/compare/v0.186.0...v0.187.0) - 2026-12-03
+
+- [feat] Figure types: stacked bars, a right Y axis and bars with a line by @kumagallium in https://github.com/kumagallium/Graphium/pull/2040
+
+## [v0.186.0](https://github.com/kumagallium/Graphium/compare/v0.185.0...v0.186.0) - 2026-12-03
+
+- [feat] Mermaid diagrams in chat and a diagram block in notes by @kumagallium in https://github.com/kumagallium/Graphium/pull/2033
+- [docs] Manual: ask the chat for a chart look (v0.185.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2035
+- [docs] Manual: chart screenshots, and "1 change" on a one-change edit card by @kumagallium in https://github.com/kumagallium/Graphium/pull/2036
+- [feat] Figure types can split a chart into panels by @kumagallium in https://github.com/kumagallium/Graphium/pull/2037
+
 ## [v0.185.0](https://github.com/kumagallium/Graphium/compare/v0.184.1...v0.185.0) - 2026-12-03
 
 - [docs] Manual: add npm / PyPI servers from the official list (v0.184.1) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2029

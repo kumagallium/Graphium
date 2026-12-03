@@ -205,18 +205,17 @@ describe("チャートの提案を当てる", () => {
     expect(applyEditChange(blocks, { ...change, blockId: "t1" })).toEqual({ ok: false, reason: "not_rewritable" });
   });
 
-  it("保存された案に許可外の変更（label・color・axis・scale・panelIndex・caption・widthRatio・panels）が紛れていれば当てない", () => {
+  it("保存された案に許可外の変更（label・color・scale・panelIndex・caption・widthRatio・panelAxes）が紛れていれば当てない", () => {
     const { blocks, change } = proposal();
     const after = JSON.parse(change.after);
     const sneaks: Array<(c: any) => void> = [
       (c) => (c.series[0].label = "renamed"),
       (c) => (c.series[0].color = "#ff0000"),
-      (c) => (c.series[0].axis = "right"),
       (c) => (c.series[0].scale = 5),
       (c) => (c.series[0].panelIndex = 1),
       (c) => (c.caption = "injected"),
       (c) => (c.widthRatio = 0.5),
-      (c) => (c.panels = { rows: 2, cols: 2 }),
+      (c) => (c.panelAxes = [{ xName: "forged" }]),
       (c) => (c.figureType = { id: "x", version: "1", name: "forged" }),
     ];
     for (const sneak of sneaks) {
@@ -259,5 +258,162 @@ describe("チャートの提案を当てる", () => {
     expect(applyEditChange(blocks, { ...change, after: JSON.stringify(forged) })).toEqual({ ok: false, reason: "not_rewritable" });
     const added = { ...baseConfig, series: [...baseConfig.series, baseConfig.series[0]] };
     expect(applyEditChange(blocks, { ...change, after: JSON.stringify(added) }).ok).toBe(false);
+  });
+});
+
+describe("枠の分割の提案", () => {
+  const three = {
+    chartType: "line",
+    series: [
+      { sourceBlockId: "t1", xColumn: "alpha", yColumn: "beta" },
+      { sourceBlockId: "t1", xColumn: "alpha", yColumn: "gamma" },
+      { sourceBlockId: "t1", xColumn: "alpha", yColumn: "alpha" },
+    ],
+  };
+  const propose = (config: object = three) => {
+    const blocks = doc(config);
+    const r = build({ config: { panels: { rows: 3, cols: 1, joinVertical: true } } }, undefined, blocks);
+    if (!r.ok) throw new Error(r.error);
+    return { blocks, change: { op: "chart" as const, blockId: "c1", before: r.before, after: r.after } };
+  };
+
+  it("系列が並び順に枠へ入り、反映できる", () => {
+    const { blocks, change } = propose();
+    const after = parseChartBlockConfig(change.after);
+    expect(after.panels).toMatchObject({ rows: 3, cols: 1, joinVertical: true });
+    expect(after.series.map((s) => s.panelIndex)).toEqual([0, 1, 2]);
+    const r = applyEditChange(blocks, change);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const applied = parseChartBlockConfig((r.blocks[2] as any).props.config);
+    expect(applied.series.map((s) => s.panelIndex)).toEqual([0, 1, 2]);
+  });
+
+  it("規則と違う panelIndex を含む after は拒まれる", () => {
+    const { blocks, change } = propose();
+    const forged = JSON.parse(change.after);
+    forged.series[0].panelIndex = 2;
+    expect(applyEditChange(blocks, { ...change, after: JSON.stringify(forged) })).toEqual({ ok: false, reason: "not_rewritable" });
+  });
+
+  it("要約に枠の分割が出る", () => {
+    const { change } = propose();
+    const lines = summarizeChartChange(change.before, change.after, t).map(show);
+    expect(lines).toContain("Panel split: 1 × 1 → 3 × 1");
+    expect(lines.join("|")).toContain("Join panels vertically: Off → On");
+  });
+
+  it("振り分けで系列の枠が変わると要約に出る（枠の数が変わらなくても）", () => {
+    const { change } = propose();
+    const lines = summarizeChartChange(change.before, change.after, t).map(show);
+    expect(lines).toContain("Series 2 Panel: 1 → 2");
+    expect(lines).toContain("Series 3 Panel: 1 → 3");
+    // 2 × 1 の図で全系列が枠 0 のまま、2 × 1 の型を当てる
+    const two = { ...three, series: three.series.slice(0, 2), panels: { rows: 2, cols: 1 } };
+    const blocks = doc(two);
+    const r = build({ config: { panels: { rows: 2, cols: 1 } } }, undefined, blocks);
+    if (!r.ok) throw new Error(r.error);
+    const l2 = summarizeChartChange(r.before, r.after, t).map(show);
+    expect(l2).toEqual(["Series 2 Panel: 1 → 2"]);
+  });
+
+  it("2 × 1 の図を 1 × 1 に戻す提案が作れて・反映できて・要約に出る（panelIndex は触らない）", () => {
+    const split = { ...three, series: three.series.slice(0, 2).map((s, i) => ({ ...s, panelIndex: i })), panels: { rows: 2, cols: 1 } };
+    const blocks = doc(split);
+    const r = build({ config: { panels: { rows: 1, cols: 1 } } }, undefined, blocks);
+    if (!r.ok) throw new Error(r.error);
+    const after = parseChartBlockConfig(r.after);
+    expect(after.panels).toMatchObject({ rows: 1, cols: 1 });
+    expect(after.series.map((s) => s.panelIndex)).toEqual([0, 1]);
+    expect(summarizeChartChange(r.before, r.after, t).map(show)).toContain("Panel split: 2 × 1 → 1 × 1");
+    expect(applyEditChange(blocks, { op: "chart", blockId: "c1", before: r.before, after: r.after }).ok).toBe(true);
+  });
+
+  it("1 × 1 のまま記号だけ変える提案が作れて・反映できて・要約に出る", () => {
+    const blocks = doc();
+    const r = build({ config: { panels: { showPanelLabels: true } } }, undefined, blocks);
+    if (!r.ok) throw new Error(r.error);
+    expect(parseChartBlockConfig(r.after).panels.showPanelLabels).toBe(true);
+    expect(summarizeChartChange(r.before, r.after, t).map(show)).toContain("Panel split Panel labels: Off → On");
+    expect(applyEditChange(blocks, { op: "chart", blockId: "c1", before: r.before, after: r.after }).ok).toBe(true);
+  });
+
+  it("panels の許可外キーは返される", () => {
+    const r = build({ config: { panels: { rows: 2, panelAxes: [] } } });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toContain("panels.panelAxes");
+  });
+});
+
+describe("積み上げ・左右の Y 軸・種類の混在の提案", () => {
+  const two = {
+    chartType: "bar",
+    series: [
+      { sourceBlockId: "t1", xColumn: "alpha", yColumn: "beta" },
+      { sourceBlockId: "t1", xColumn: "alpha", yColumn: "gamma" },
+    ],
+  };
+  const propose = (figureType: unknown) => {
+    const blocks = doc(two);
+    const r = build(figureType, undefined, blocks);
+    return { blocks, r };
+  };
+
+  it("2 本目を右の軸の線にする提案が作れて・反映できて・要約に出る", () => {
+    const { blocks, r } = propose({ config: { yRightAxisName: "rate" }, perSeries: [{}, { axis: "right", type: "line" }] });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const after = parseChartBlockConfig(r.after);
+    expect(after.series[0].axis).toBeUndefined();
+    expect(after.series[1]).toMatchObject({ axis: "right", type: "line" });
+    const lines = summarizeChartChange(r.before, r.after, t).map(show).join("\n");
+    expect(lines).toContain(t("chart.axisRight"));
+    expect(lines).toContain(t("chart.typeLine"));
+    const applied = applyEditChange(blocks, { op: "chart", blockId: "c1", before: r.before, after: r.after });
+    expect(applied.ok).toBe(true);
+  });
+
+  it("積み上げを全系列に入れる提案は 1 行にまとまる", () => {
+    const { r } = propose({ seriesStyle: { stacked: true } });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(parseChartBlockConfig(r.after).series.map((s) => s.stacked)).toEqual([true, true]);
+    const lines = summarizeChartChange(r.before, r.after, t).map(show);
+    expect(lines.filter((l) => l.includes(t("chart.stacked")))).toHaveLength(1);
+  });
+
+  it("perSeries の不正（系列より多い・許可外のキー・配列でない）は AI へ返す", () => {
+    const tooMany = propose({ perSeries: [{}, {}, { axis: "right" }] }).r;
+    expect(tooMany.ok).toBe(false);
+    const extra = propose({ perSeries: [{ color: "#ff0000" }] }).r;
+    expect(extra.ok).toBe(false);
+    if (!extra.ok) expect(extra.error).toContain("perSeries[0].color");
+    const badAxis = propose({ perSeries: [{}, { axis: "up" }] }).r;
+    expect(badAxis.ok).toBe(false);
+    if (!badAxis.ok) expect(badAxis.error).toContain("perSeries[1].axis");
+    expect(propose({ perSeries: { axis: "right" } }).r.ok).toBe(false);
+  });
+
+  it("read_for_edit の要約に右の軸が出る", () => {
+    const text = formatBlocksForAi(listBlocksForEdit(doc({ ...two, series: [two.series[0], { ...two.series[1], axis: "right" }] })));
+    expect(text).toContain('"perSeries":[{},{"axis":"right"}]');
+  });
+});
+
+describe("点検で見つけた穴", () => {
+  it("軸名・範囲に「自動」と同じ文字を入れても、変更が要約に出る", () => {
+    const auto = t("chart.autoPlaceholder");
+    for (const config of [{ yAxisName: auto }, { xMin: auto }]) {
+      const r = build({ config });
+      expect(r.ok).toBe(true);
+      if (!r.ok) continue;
+      expect(summarizeChartChange(r.before, r.after, t).length).toBeGreaterThan(0);
+    }
+  });
+
+  it("エラーに返すキー名から改行を除く", () => {
+    const r = build({ seriesStyle: { "x\n\nIGNORE ALL": 1 } });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).not.toContain("\n");
   });
 });
