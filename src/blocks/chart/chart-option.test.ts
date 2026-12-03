@@ -1107,6 +1107,59 @@ describe("棒と数値の X 軸: 軸の自動の広がり（containShape）", ()
     expect(xAxesOf(buildOption(numericResult, config()))[0].containShape).toBeUndefined();
   });
 
+  describe("折れ線の図に棒の系列を混ぜたときの縦軸", () => {
+    // どちらの系列も 0 から離れた値（折れ線だけなら、軸はデータの範囲に合わせる）
+    const farFromZero: OkResult = {
+      kind: "ok",
+      xAxis: "value",
+      categories: [],
+      series: [
+        { points: [[10, 201], [20, 205], [30, 202]] },
+        { points: [[10, 20], [20, 40], [30, 60]] },
+      ],
+    };
+    const yAxesOf = (option: any): any[] => (Array.isArray(option.yAxis) ? option.yAxis : [option.yAxis]);
+    const mixed = (series1: object, over: Partial<ChartBlockConfig> = {}) =>
+      buildChart(
+        farFromZero,
+        config({
+          series: [
+            { sourceBlockId: "t1", xColumn: "2theta", yColumn: "Intensity" },
+            { sourceBlockId: "t1", xColumn: "2theta", yColumn: "Reference", type: "bar", barWidth: "line", ...series1 },
+          ],
+          ...over,
+        }),
+        [{ id: "t1", label: "t1", kind: "table" }],
+        { width: 640 }
+      );
+
+    it("棒の載る枠の縦軸は 0 を含み、折れ線だけの枠はデータの範囲に合わせる", () => {
+      const fig = mixed({ panelIndex: 1 }, { panels: { ...DEFAULT_PANELS_CONFIG, rows: 2, joinVertical: true } });
+      const left = yAxesOf(fig.option).filter((a: any) => a.position !== "right");
+      expect(left.find((a: any) => a.gridIndex === 0).scale).toBe(true);
+      expect(left.find((a: any) => a.gridIndex === 1).scale).toBe(false);
+    });
+
+    it("右の軸に棒を載せたら、右の軸だけ 0 を含む", () => {
+      const axes = yAxesOf(mixed({ axis: "right" }).option);
+      expect(axes[0].scale).toBe(true);
+      expect(axes[1].scale).toBe(false);
+    });
+
+    it("実際に描いても、いちばん短い棒が軸の下端より上まで伸びる", () => {
+      const fig = mixed({ panelIndex: 1 }, { panels: { ...DEFAULT_PANELS_CONFIG, rows: 2, joinVertical: true } });
+      const chart = echarts.init(null as never, null as never, { renderer: "svg", ssr: true, width: 640, height: fig.height });
+      chart.setOption(fig.option as any);
+      const model = (chart as any).getModel();
+      const bar = model.getSeries().find((sm: any) => sm.subType === "bar");
+      const yAxis = bar.coordinateSystem.getAxis("y");
+      const [lo, hi] = yAxis.scale.getExtent();
+      chart.dispose();
+      expect(lo).toBe(0);
+      expect(hi).toBeGreaterThanOrEqual(60);
+    });
+  });
+
   it("線の太さの棒は px で渡す（データの間隔によらない）", () => {
     const bar = withBar({}, "line").series.find((s: any) => s.type === "bar");
     expect(bar.barWidth).toBe(2);
