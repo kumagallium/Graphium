@@ -73,7 +73,7 @@ export const SharedBeforeOpen: Story = {
   ),
 };
 
-// ---- 設定の状態（スラッシュの「道具の画面」で置いた直後） ----
+// ---- 設定の状態（スラッシュの「MCP アプリ」で置いた直後） ----
 
 const TOOLS = [
   {

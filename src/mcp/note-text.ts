@@ -148,7 +148,7 @@ export function blocksToMarkdown(blocks: any[], depth = 0, options: InlineTextOp
         const server = oneLineText(block.props?.server, 120);
         if (!tool && !server) break;
         const input = oneLineText(block.props?.input, 200);
-        out.push(`[道具の画面: ${tool}（${server}）]${input && input !== "{}" ? ` 入力: ${input}` : ""}`);
+        out.push(`[MCP アプリ: ${tool}（${server}）]${input && input !== "{}" ? ` 入力: ${input}` : ""}`);
         break;
       }
       default:
