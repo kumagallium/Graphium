@@ -28,7 +28,9 @@ Newest month first. Tinted chips are that month's highlights. Pick an area to se
 
 | Version | Date | Milestone |
 |---|---|---|
+| **v0.188.0** | 2026-12-03 | [HTML screens from AI answers](/notes-and-editor#html-preview). A small screen the AI wrote in HTML runs in the chat when you press Run, in a frame that gets none of your data, and can be kept in a note. |
 | **v0.188.0** | 2026-12-03 | [Write by voice](/voice-notes#write-by-voice). Without mouse or keyboard, what you say goes into the note. A recording can also be sorted into steps afterwards. |
+| **v0.186.0** | 2026-12-03 | [Diagrams from text](/notes-and-editor#diagrams). Flowcharts and sequence diagrams written in Mermaid are drawn in chat answers and in a Diagram block in notes. |
 | **v0.185.0** | 2026-12-03 | [Ask the chat for a chart look](/ai-chat-and-ask#asking-for-a-chart-look). Say how a chart should look; the AI suggests the change as a card you apply or skip. |
 | **v0.184.0** | 2026-12-02 | [Chart figure types and drawing](/notes-and-editor#chart-figure-types). Save settings as a type and share it; add error bars, row-order lines and equal axis scales. |
 | **v0.183.0** | 2026-12-02 | [Calling a tool from a note](/notes-and-editor#calling-a-tool-from-a-note). Without AI, type values or pick a table column and the MCP App goes into the note. |
