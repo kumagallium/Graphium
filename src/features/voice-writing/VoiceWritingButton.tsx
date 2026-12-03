@@ -69,6 +69,8 @@ const NOTICE_KEY: Record<VoiceWritingNotice, string> = {
   declined: "voiceWriting.notice.declined",
   askKept: "voiceWriting.notice.askKept",
   askNotUndone: "voiceWriting.notice.askNotUndone",
+  askingJudged: "voiceWriting.notice.askingJudged",
+  askRestored: "voiceWriting.notice.askRestored",
   undoFailed: "voiceWriting.notice.undoFailed",
 };
 

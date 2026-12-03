@@ -74,8 +74,12 @@ export type VoiceAskProposal = {
  */
 export type VoiceAskAnswer = { proposal: VoiceAskProposal | null; sent?: boolean };
 
-/** 「AI に、…」の中身をチャットへ渡す。答えられなかったら null */
-export type VoiceAsk = (text: string) => Promise<VoiceAskAnswer | null>;
+/**
+ * 発話をチャットへ渡す。答えられなかったら null。
+ * judged が true なら、呼びかけ（「AI に、…」）ではなく AI が頼みごとと見分けた発話。
+ * 本人が AI に向けて言ったとは限らない（周りの声・再生中の音でも起きうる）ので、渡す側は外へ出られる道具を付けない
+ */
+export type VoiceAsk = (text: string, opts?: { judged?: boolean }) => Promise<VoiceAskAnswer | null>;
 
 /** AI の結果待ちの発話 1 つ（書いた段落と、結果が来たときの扱いに要るもの） */
 type Turn = {
@@ -99,8 +103,12 @@ type UndoEntry =
     }
   /** 声で「入れて」と返事した AI の提案。done は反映の結果（反映の最中に「取り消し」と言われても、終わるのを待って戻す） */
   | { kind: "proposal"; proposal: VoiceAskProposal; done: Promise<boolean> }
-  /** AI に渡した発話。戻せないが、直後の「取り消し」が前の文を消さないよう山に置く */
-  | { kind: "ask" };
+  /**
+   * AI に渡した発話。戻せないが、直後の「取り消し」が前の文を消さないよう山に置く。
+   * spoken があるのは、AI が頼みごとと見分けて渡したもの: 「取り消し」は「それは頼みごとではなかった」の
+   * 意味にもなるので、話した文をノートに書き戻す（チャットに渡した分は戻らない）
+   */
+  | { kind: "ask"; spoken?: string; prevPending?: Session["pending"] };
 
 type Session = {
   /** 開いているノートの id（声の記録を溜める先） */
@@ -230,29 +238,43 @@ function pendingProposal(s: Session): VoiceAskProposal | null {
 }
 
 /** 「AI に、…」をチャットへ渡す。聞き取りは止めない（答えを待つあいだも書ける） */
-function startAsk(s: Session, text: string, spoken: string): void {
+function startAsk(
+  s: Session,
+  text: string,
+  spoken: string,
+  /** AI が見分けた頼みごと: 山のどこに置くか（書いた文の項目があった位置）。「取り消し」で文を書き戻せるようにする */
+  judged?: { at: number },
+): void {
   const ask = s.ask;
   if (!ask) return;
-  const entry: UndoEntry = { kind: "ask" };
-  s.undoStack.push(entry);
+  // 前の提案は、新しい頼みごとで流す（どの提案への返事か分からなくなるため）。
+  // ただし渡せなかった・答えが出なかった・AI の見分け違いを「取り消し」たときは、返事待ちに戻す
+  const prevPending = s.pending;
+  const restorePending = () => {
+    if (current === s && !s.pending && !s.asking) s.pending = prevPending;
+  };
+  const entry: UndoEntry = judged ? { kind: "ask", spoken, prevPending } : { kind: "ask" };
+  if (judged && judged.at >= 0 && judged.at <= s.undoStack.length) s.undoStack.splice(judged.at, 0, entry);
+  else s.undoStack.push(entry);
   s.asking = true;
-  // 前の提案は、新しい頼みごとで流す（どの提案への返事か分からなくなるため）
   s.pending = null;
-  notify("asking");
+  notify(judged ? "askingJudged" : "asking");
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<null>((resolve) => {
     timer = setTimeout(() => resolve(null), VOICE_ASK_TIMEOUT_MS);
   });
-  void Promise.race([ask(text).catch(() => null), timeout]).then((answer) => {
+  void Promise.race([ask(text, judged ? { judged: true } : undefined).catch(() => null), timeout]).then((answer) => {
     if (timer) clearTimeout(timer);
     s.asking = false;
     // 終えたあとに届いた答えは、チャットに出るだけ（声では扱わない）
     if (current !== s) return;
     if (!answer) {
+      restorePending();
       notify("askFailed");
       return;
     }
     if (answer.sent === false) {
+      restorePending();
       // チャットに送る前に止まった: 言葉がどこにも残らないので、文としてノートに書く
       const i = s.undoStack.indexOf(entry);
       if (i >= 0) s.undoStack.splice(i, 1);
@@ -302,9 +324,27 @@ function answerProposal(s: Session, proposal: VoiceAskProposal, reply: "apply" |
 }
 
 /** 山の 1 つを元に戻す。提案の取り消しだけは時間がかかるので Promise を返す（ほかはその場で終わる） */
-function undoEntry(s: Session, editor: any, e: UndoEntry): Promise<void> | void {
+function undoEntry(s: Session, editor: any, e: UndoEntry, all = false): Promise<void> | void {
   if (e.kind === "ask") {
-    notify("askNotUndone");
+    if (e.spoken === undefined) {
+      notify("askNotUndone");
+      return;
+    }
+    // 「全部取り消して」では書き戻さない（書き戻してもすぐ消すことになる）。チャットに渡した分は戻らないと知らせる
+    if (all) {
+      notify("askNotUndone");
+      return;
+    }
+    // 見分け違いだった: 流した返事待ちの提案を戻す（新しい提案が出ていなければ。期限は元のまま）
+    if (!s.pending && !s.asking && e.prevPending) s.pending = e.prevPending;
+    // AI が頼みごとと見分けた発話: 書き取りとして戻す（もう一度「取り消し」で消せる）
+    const w = writeAtCursor(editor, e.spoken, { now: new Date() });
+    if (w) {
+      s.written.push({ id: w.blockId, text: e.spoken });
+      s.undoStack.push({ kind: "write", write: w, turn: null });
+      logLive(s, w.blockId);
+    }
+    notify("askRestored");
     return;
   }
   if (e.kind === "proposal") {
@@ -352,7 +392,7 @@ async function undoAllEntries(s: Session, editor: any): Promise<void> {
   for (let guard = 0; guard < 500; guard++) {
     const e = s.undoStack.pop();
     if (!e) break;
-    const waiting = undoEntry(s, editor, e);
+    const waiting = undoEntry(s, editor, e, true);
     if (waiting) await waiting;
   }
 }
@@ -428,10 +468,24 @@ function applyTurnResult(s: Session, turn: Turn, res: TurnResponse): void {
     }
     return;
   }
-  if (r.type === "existing") {
-    // 既にある記録は変えない。話した文は消さずに書き取りとして残す（AI が書き取りを頼みごとと
-    // 見違えても言葉を失わない。要らなければ「取り消し」で消せる）
-    notify("existing");
+  if (r.type === "existing" || r.type === "ask") {
+    // 既にある記録への頼みごと・AI への質問: 話した文をそのままノートのチャットへ渡す（AI が書き直した文は渡さない）。
+    // 渡せないとき（渡し先が無い・前の答えを待っている・終えたあと・段落を手で触った）は、書き取りのまま残す
+    if (!s.ask || s.endedAt !== null) {
+      if (r.type === "existing") notify("existing");
+      return;
+    }
+    if (s.asking) {
+      notify("askBusy");
+      return;
+    }
+    if (currentBlockText(ed, id) !== turn.text) return;
+    const i = writeEntryIndex(s, turn);
+    if (i >= 0) s.undoStack.splice(i, 1);
+    undoWrite(ed, turn.write);
+    dropWritten(s, [id]);
+    dropVoiceInput(s.noteId, id);
+    startAsk(s, turn.text, turn.text, { at: i >= 0 ? i : s.undoStack.length });
     return;
   }
   if (r.type === "cue") {

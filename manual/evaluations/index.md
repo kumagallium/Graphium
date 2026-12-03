@@ -71,6 +71,7 @@ The model guide in Settings has been revised each time I measured again. Part of
 
 | What it does now | What it rests on | Measurement |
 |---|---|---|
+| When writing by voice, a question or request to the AI goes to the note's chat as you said it, without addressing the AI. The AI that looks at each utterance judges it, and "undo" puts what you said back in the note | With 3 models, all 10 questions and requests to the AI were sent to the chat in every run. Of 12 records that look like questions, Claude Opus 5.5 and gemma-4-31B-it kept all 12 as sentences, and gpt-oss-120b sent 1 to 2 of them. The wait was 0.8 to 1.7 seconds at the median | [When I write by voice, can an AI tell a question to it from a record, without being addressed?](/evaluations/voice-ask-routing) (2026-12-03) |
 | When writing by voice, the AI fixes mishearings and reshapes what was just written (bullets, numbers, a table, a heading). A request is only an imperative addressed to the note, a report is dictation, and when in doubt it is dictation. The sentence you said is kept even if it is taken for a request | With synthesized speech, both models told dictation from request correctly for 24 of 24 utterances in 3 runs each. Claude Opus 5.5 fixed 15 to 16 of 18 mishearings and gpt-oss-120b fixed 14. No number changed, and the wait was 1.5 to 2.5 seconds at the median | [When I write by voice, can an AI tell dictation from a request and fix mishearings?](/evaluations/voice-writing-turn) (2026-12-03) |
 | Voice records are sorted into plan steps by an AI, not by rules. The checking list offers a button to listen again and the text as heard, and a row the AI could not decide is not added until a step is chosen | With synthesized speech, the step was right for 16 to 17 of 17 records with Claude Opus 5.5 and 15 to 16 with gpt-oss-120b; simple rules alone got 10 to 14. With strong noise a number was heard as a different value | [If I say where each record goes while I work, can an AI sort it into the right steps afterwards?](/evaluations/voice-step-routing) (2026-12-02) |
 | Voice input passes the Latin-script terms (formulas, acronyms) from note titles and headings as a hint, space-separated, with Frequent terms at the end | With synthesized speech, Latin-script words spelled correctly went from 7 to 15 of 26, the same as giving the exact answers | [Hints for voice input](/evaluations/voice-input-hints) (2026-11-22) |
@@ -130,6 +131,7 @@ Most of these use my own working notes, so the questions and answers themselves 
 
 | Measured | Question | Area |
 |---|---|---|
+| 2026-12-03 | [When I write by voice, can an AI tell a question to it from a record, without being addressed?](/evaluations/voice-ask-routing) | Voice input |
 | 2026-12-03 | [When I write by voice, can an AI tell dictation from a request and fix mishearings?](/evaluations/voice-writing-turn) | Voice input |
 | 2026-12-02 | [If I say where each record goes while I work, can an AI sort it into the right steps afterwards?](/evaluations/voice-step-routing) | Voice input |
 | 2026-11-30 | [An observation keeps the conditions it was made under](/evaluations/observation-conditions) | Knowledge |

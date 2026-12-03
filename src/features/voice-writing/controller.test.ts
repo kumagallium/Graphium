@@ -407,6 +407,166 @@ describe("声で書く controller（AI で整える）", () => {
     expect(ops.undoWrite).toHaveBeenCalledWith(editor, { blockId: "b1", replacedEmpty: false });
   });
 
+  describe("AI が見分けた頼みごと（チャットへ渡す）", () => {
+    const beginAiAsk = async (ask: (t: string) => Promise<any>) => {
+      await startVoiceWriting({ noteId: "n1", getEditor: () => editor, useAi: true, ask });
+      await flush();
+    };
+    const notice = () => getVoiceWritingState().notice;
+
+    it.each(["existing", "ask"] as const)("%s: 書いた段落を消して、話した文のままチャットへ渡す", async (type) => {
+      turn.requestVoiceTurn.mockResolvedValue({ type });
+      const ask = vi.fn().mockReturnValue(new Promise(() => {}));
+      await beginAiAsk(ask);
+      await utter("ステップ2の温度を210度に直して");
+      await flush();
+      expect(ops.undoWrite).toHaveBeenCalledWith(editor, { blockId: "b1", replacedEmpty: false });
+      expect(ask).toHaveBeenCalledTimes(1);
+      // 呼びかけなしで渡したことを伝える（渡す側が、つないだ道具を付けないため）
+      expect(ask).toHaveBeenCalledWith("ステップ2の温度を210度に直して", { judged: true });
+      expect(notice()).toBe("askingJudged");
+    });
+
+    it("「取り消し」で話した文をノートに書き戻す（askRestored）。もう一度で消える", async () => {
+      turn.requestVoiceTurn.mockResolvedValueOnce({ type: "ask" });
+      await beginAiAsk(vi.fn().mockResolvedValue({ proposal: null }));
+      await utter("これでいいのかな");
+      await flush();
+      await utter("取り消し");
+      expect(ops.writeAtCursor).toHaveBeenLastCalledWith(editor, "これでいいのかな", expect.anything());
+      expect(notice()).toBe("askRestored");
+      await utter("取り消し");
+      expect(ops.undoWrite).toHaveBeenLastCalledWith(editor, { blockId: "b2", replacedEmpty: false });
+    });
+
+    it("あとに話した文があっても、山の位置は発話の順（取り消しはあとの文から）", async () => {
+      const d = deferred();
+      turn.requestVoiceTurn.mockReturnValueOnce(d.p).mockResolvedValue({ type: "text", text: "塩は5グラム" });
+      const ask = vi.fn().mockResolvedValue({ proposal: null });
+      await beginAiAsk(ask);
+      await utter("次は何をすればいい");
+      await utter("塩は5グラム");
+      d.resolve({ type: "ask" });
+      await flush();
+      expect(ask).toHaveBeenCalledWith("次は何をすればいい", { judged: true });
+      await utter("取り消し");
+      expect(ops.undoWrite).toHaveBeenLastCalledWith(editor, { blockId: "b2", replacedEmpty: false });
+      expect(notice()).not.toBe("askRestored");
+      await utter("取り消し");
+      expect(notice()).toBe("askRestored");
+    });
+
+    it("前の答えを待っているあいだは渡さず、文のまま残す（askBusy）", async () => {
+      turn.requestVoiceTurn.mockResolvedValue({ type: "ask" });
+      const ask = vi.fn().mockReturnValue(new Promise(() => {}));
+      await beginAiAsk(ask);
+      await utter("次は何をすればいい");
+      await flush();
+      await utter("この温度で合ってる？");
+      await flush();
+      expect(ask).toHaveBeenCalledTimes(1);
+      expect(ops.undoWrite).toHaveBeenCalledTimes(1);
+      expect(notice()).toBe("askBusy");
+    });
+
+    it("段落を手で触っていたら渡さない", async () => {
+      turn.requestVoiceTurn.mockResolvedValue({ type: "ask" });
+      const ask = vi.fn();
+      const d = deferred();
+      turn.requestVoiceTurn.mockReturnValueOnce(d.p);
+      await beginAiAsk(ask);
+      await utter("次は何をすればいい");
+      texts.b1 = "次は何をすればいいか検討";
+      d.resolve({ type: "ask" });
+      await flush();
+      expect(ask).not.toHaveBeenCalled();
+      expect(ops.undoWrite).not.toHaveBeenCalled();
+    });
+
+    it("チャットが受け取れなかった（sent: false）ら、話した文を書き戻す（askKept）", async () => {
+      turn.requestVoiceTurn.mockResolvedValueOnce({ type: "ask" });
+      await beginAiAsk(vi.fn().mockResolvedValue({ proposal: null, sent: false }));
+      await utter("次は何をすればいい");
+      await flush();
+      expect(ops.writeAtCursor).toHaveBeenLastCalledWith(editor, "次は何をすればいい", expect.anything());
+      expect(notice()).toBe("askKept");
+    });
+
+    it("「全部取り消して」では書き戻さず、あとの文も前の文も消える", async () => {
+      turn.requestVoiceTurn
+        .mockResolvedValueOnce({ type: "text", text: "塩は5グラム" })
+        .mockResolvedValueOnce({ type: "ask" });
+      await beginAiAsk(vi.fn().mockResolvedValue({ proposal: null }));
+      await utter("塩は5グラム");
+      await utter("次は何をすればいい");
+      await flush();
+      const before = ops.writeAtCursor.mock.calls.length;
+      await utter("全部取り消して");
+      await flush();
+      expect(ops.writeAtCursor.mock.calls.length).toBe(before);
+      expect(ops.undoWrite).toHaveBeenCalledWith(editor, { blockId: "b1", replacedEmpty: false });
+      expect(notice()).toBe("askNotUndone");
+    });
+
+    it("返事待ちの提案は、見分け違いを「取り消し」たら戻る（「入れて」が効く）", async () => {
+      const p = { apply: vi.fn().mockResolvedValue(true), decline: vi.fn(), undo: vi.fn().mockResolvedValue(true) };
+      turn.requestVoiceTurn.mockResolvedValueOnce({ type: "ask" }).mockResolvedValue({ type: "text", text: "入れて" });
+      const ask = vi.fn().mockResolvedValueOnce({ proposal: p }).mockResolvedValue({ proposal: null });
+      await beginAiAsk(ask);
+      await utter("AI に、直して");
+      await flush();
+      expect(notice()).toBe("proposal");
+      await utter("これでいいのかな");
+      await flush();
+      await utter("入れて");
+      await flush();
+      expect(p.apply).not.toHaveBeenCalled();
+      await utter("取り消し");
+      await utter("取り消し");
+      await flush();
+      await utter("入れて");
+      await flush();
+      expect(p.apply).toHaveBeenCalledTimes(1);
+    });
+
+    it("返事待ちの提案は、チャットが受け取れなかったら戻る", async () => {
+      const p = { apply: vi.fn().mockResolvedValue(true), decline: vi.fn(), undo: vi.fn().mockResolvedValue(true) };
+      turn.requestVoiceTurn.mockResolvedValue({ type: "ask" });
+      const ask = vi.fn().mockResolvedValueOnce({ proposal: p }).mockResolvedValue({ proposal: null, sent: false });
+      await beginAiAsk(ask);
+      await utter("AI に、直して");
+      await flush();
+      await utter("これでいいのかな");
+      await flush();
+      expect(notice()).toBe("askKept");
+      await utter("入れて");
+      await flush();
+      expect(p.apply).toHaveBeenCalledTimes(1);
+    });
+
+    it("終えたあとに届いた ask は渡さない", async () => {
+      const d = deferred();
+      turn.requestVoiceTurn.mockReturnValueOnce(d.p);
+      const ask = vi.fn();
+      await beginAiAsk(ask);
+      await utter("次は何をすればいい");
+      await utter("終わり");
+      d.resolve({ type: "ask" });
+      await flush();
+      expect(ask).not.toHaveBeenCalled();
+      expect(ops.undoWrite).not.toHaveBeenCalled();
+    });
+
+    it("渡し先が無ければ ask は文のまま（知らせも出さない）", async () => {
+      turn.requestVoiceTurn.mockResolvedValue({ type: "ask" });
+      await beginAi();
+      await utter("次は何をすればいい");
+      await flush();
+      expect(ops.undoWrite).not.toHaveBeenCalled();
+      expect(notice()).toBeNull();
+    });
+  });
+
   it("失敗は何もしない。設定の問題の code ならこの回は AI を呼ばない", async () => {
     turn.requestVoiceTurn.mockRejectedValueOnce(new Error("timeout"));
     await beginAi();
@@ -663,7 +823,8 @@ describe("声で書く controller（AI への頼みごと）", () => {
     await beginAsk(ask);
     await utter("AI に、温度を210度に直して");
     expect(ask).toHaveBeenCalledTimes(1);
-    expect(ask).toHaveBeenCalledWith("温度を210度に直して");
+    // 呼びかけで渡したものには judged を付けない（つないだ道具も使える）
+    expect(ask).toHaveBeenCalledWith("温度を210度に直して", undefined);
     expect(ops.writeAtCursor).not.toHaveBeenCalled();
     expect(notice()).toBe("asking");
     resolve({ proposal: null });

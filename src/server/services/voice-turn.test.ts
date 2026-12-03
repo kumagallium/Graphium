@@ -100,6 +100,10 @@ describe("parseVoiceTurnOutput", () => {
     expect(parseVoiceTurnOutput('{"type":"edit","action":"delete","targets":["r1"]}', "x", ids)).toBeNull();
     expect(parseVoiceTurnOutput('{"type":"other"}', "x", ids)).toBeNull();
   });
+  it("ask は種類だけで受け、プロンプトにも書かれている", () => {
+    expect(parseVoiceTurnOutput('{"type":"ask"}', "x", ids)).toEqual({ type: "ask" });
+    expect(buildVoiceTurnSystemPrompt("ja", ["混合"], "")).toContain('{"type":"ask"}');
+  });
   it("壊れた JSON は直して読み、読めなければ null。recent 空の edit は null", () => {
     expect(parseVoiceTurnOutput("{'type':'text','text':'あ',}", "あ", ids)).toEqual({ type: "text", text: "あ" });
     expect(parseVoiceTurnOutput("no json", "x", ids)).toBeNull();

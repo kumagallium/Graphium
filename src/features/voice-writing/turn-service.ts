@@ -32,6 +32,7 @@ function validateResult(value: unknown, recentIds: Set<string>, stepCount: numbe
   if (!value || typeof value !== "object") return null;
   const r = value as Record<string, unknown>;
   if (r.type === "existing") return { type: "existing" };
+  if (r.type === "ask") return { type: "ask" };
   if (r.type === "cue") {
     if (r.cue === "goto") {
       const n = r.step;

@@ -61,6 +61,21 @@ describe("POST /run", () => {
     expect(JSON.stringify(freeTools instanceof Map ? [...freeTools.entries()].map(([k, v]) => [k, [...(v as Set<string>)]]) : freeTools)).toContain("tavily-search");
   });
 
+  describe("no_mcp（声で書くの、呼びかけなしでチャットへ渡した発話）", () => {
+    const servers = [{ id: "t", type: "remote", name: "Tavily", url: "https://mcp.tavily.com/mcp", transport: "streamable-http" }];
+
+    it("true なら MCP の道具に繋がない", async () => {
+      await post({ "X-MCP-Servers": JSON.stringify(servers) }, { no_mcp: true });
+      expect(getMCPTools).toHaveBeenCalledWith([]);
+      expect(runAgentLoop.mock.calls[0][0].tools).toEqual({});
+    });
+
+    it("付けなければ、これまでどおり繋ぐ（true 以外の値でも繋ぐ）", async () => {
+      await post({ "X-MCP-Servers": JSON.stringify(servers) }, { no_mcp: "yes" });
+      expect((getMCPTools.mock.calls[0][0] as unknown[]).length).toBe(1);
+    });
+  });
+
   describe("使い方（grounding_scope: help）", () => {
     const servers = [{ id: "t", type: "remote", name: "Tavily", url: "https://mcp.tavily.com/mcp", transport: "streamable-http" }];
 

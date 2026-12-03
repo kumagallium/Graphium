@@ -5499,6 +5499,8 @@ function NoteEditorInner({
          * 出せなかったときは null
          */
         onAnswer?: (answer: { editProposals: ChatEditProposal[] } | null) => void;
+        /** この送信では MCP の道具を渡さない（声で書くの、呼びかけなしでチャットへ渡した発話） */
+        noMcp?: boolean;
       },
     ) => {
       // 新規ノート（fileId 未採番）でも AI チャットを許可する
@@ -5761,6 +5763,7 @@ function NoteEditorInner({
           message: userMessage,
           session_id: effectiveSessionId ?? undefined,
           ...(disabledTools.length > 0 ? { disabled_tools: disabledTools } : {}),
+          ...(opts?.noMcp ? { no_mcp: true } : {}),
           ...(wikiContext ? { wiki_context: wikiContext } : {}),
           ...(skillPrompts ? { custom_instructions: skillPrompts } : {}),
           // 外部参照（external）のときサーバーが Web 検索の強制指示を system prompt に注入する
@@ -6008,7 +6011,7 @@ function NoteEditorInner({
 
   // 声で書くの「AI に、…」: 中身をこのノートのチャットへ送り、答えに付いた修正案を声で扱う口にして返す。
   // 今の会話に続けて送る（相談を重ねられるように）。チャットのタブを開いて、答えとカードを見えるようにする
-  const handleVoiceAsk = useCallback<VoiceAsk>((text) => {
+  const handleVoiceAsk = useCallback<VoiceAsk>((text, askOpts) => {
     const h = composerHandlersRef.current;
     const noteKey = chatStorageIdRef.current;
     // 送れない（エディタが無い・AI の設定が消えた・チャットが別の答えを作っている最中）ときは、送らずに返す。
@@ -6023,6 +6026,8 @@ function NoteEditorInner({
     return new Promise((resolve) => {
       void h
         .handleAiChatSubmit(text, undefined, undefined, undefined, {
+          // 呼びかけなしで AI が見分けた発話は、周りの音でも起きうる。つないだ道具（MCP）は渡さない
+          noMcp: askOpts?.judged === true,
           onAnswer: (answer) =>
             resolve(
               answer

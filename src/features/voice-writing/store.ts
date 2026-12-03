@@ -44,6 +44,10 @@ export type VoiceWritingNotice =
   | "askKept"
   /** AI に渡した言葉は「取り消し」では戻らない */
   | "askNotUndone"
+  /** AI が頼みごとと見分けてチャットへ渡した（記録のつもりなら「取り消し」でノートに戻せる） */
+  | "askingJudged"
+  /** AI が頼みごとと見分けてチャットへ渡した文を、「取り消し」でノートに書き戻した（渡した分は戻らない） */
+  | "askRestored"
   /** 入れた提案を戻せなかった（入れたあとに本文が変わった） */
   | "undoFailed";
 

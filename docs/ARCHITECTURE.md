@@ -6041,9 +6041,27 @@ server keeps only target ids that belong to the paragraphs it was given, and
 the client narrows them again to the paragraphs written by voice in the
 current session. Existing records are never an `edit` target.
 
-**Voice requests to the chat.** An utterance that starts by addressing the AI
-("Hey AI, …", 「AI に、…」) is matched by a fixed pattern on the client, not by
-a model, and is sent to the note's chat as a typed message would be. Anything
+**Voice requests to the chat.** An utterance reaches the note's chat in two
+ways, and in both the chat receives the sentence as the user said it, as a
+typed message would be. One is a fixed pattern on the client, not a model: an
+utterance that starts by addressing the AI ("Hey AI, …", 「AI に、…」). The other
+is the per-utterance judgment of the voice-turn model: when it returns `ask`
+(a question or request to the AI) or `existing` (a request about a record that
+already exists), the client sends the spoken sentence, never the model's
+rewritten text, so model output does not enter the message to the chat. That
+the message is sent at all depends on a model's judgment and can also happen
+for surrounding speech; a notice and "undo" (which puts the spoken sentence
+back in the note) cover a wrong judgment, and nothing already sent is taken
+back. Because such a message is not known to come from the user, the run it
+starts gets no MCP tools (`no_mcp` on `/api/agent/run`): surrounding speech
+cannot drive a connected tool that reaches outside (search, fetch) or one that
+is exempt from approval. Only the client tools remain (reading notes and
+proposing an edit). A message sent by the fixed address pattern runs as a
+typed message does. The note itself changes only through the user's reply below (fixed
+phrases or the card's button), and that reply is never judged by a model.
+When there is no chat to send to (a previous answer pending, the chat cannot
+take it, or the paragraph was edited by hand), the sentence stays in the note.
+Anything
 the chat proposes goes through the same edit-proposal path as the card: it is
 applied only after the user answers ("apply", or the button), it is compared
 with the note as it is at that moment, and stale changes are skipped. Voice
