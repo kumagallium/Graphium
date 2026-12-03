@@ -126,3 +126,42 @@ describe("buildSavedForm", () => {
     expect(buildSavedForm(a)).not.toBe(buildSavedForm(b));
   });
 });
+
+describe("buildSavedForm と、知らない欄の持ち越し（carryUnknownFields）", () => {
+  // メインエディタは保存のたびにノートを組み立て直す。組み立てに無い欄（この版のアプリが知らない欄）が
+  // 落ちると、読み込んだ形と違ってしまい、開いただけで「変わった」と判定されて書き換わる。
+  // 持ち越したあとは、読み込んだ形と一致する（＝開いただけでは書かない）ことを固定する
+  const loadedWithFuture = (): GraphiumDocument =>
+    ({
+      ...baseDoc(),
+      futureField: { a: 1 },
+      pages: [
+        { ...baseDoc().pages[0], futurePageField: [1, 2] },
+        { id: "p2", title: "2 枚目", blocks: [], labels: {}, provLinks: [], knowledgeLinks: [] },
+      ],
+    }) as unknown as GraphiumDocument;
+
+  it("持ち越さないと形が変わり、持ち越すと読み込んだ形と一致する", async () => {
+    const { carryUnknownFields } = await import("../../lib/document-unknown-fields");
+    const loaded = loadedWithFuture();
+    // 組み立て直しただけ（知っている欄は読み込んだ値のまま、保存時刻だけ新しい）
+    const rebuilt = baseDoc({ modifiedAt: "2026-12-03T09:00:00.000Z" });
+    expect(buildSavedForm(rebuilt)).not.toBe(buildSavedForm(loaded));
+    expect(buildSavedForm(carryUnknownFields(rebuilt, loaded))).toBe(buildSavedForm(loaded));
+  });
+
+  it("版の番号がこの版より新しいノートも、持ち越すと読み込んだ形と一致する（開いただけで番号を下げない）", async () => {
+    const { carryUnknownFields } = await import("../../lib/document-unknown-fields");
+    const loaded = { ...baseDoc(), version: 7 } as unknown as GraphiumDocument;
+    const rebuilt = baseDoc({ modifiedAt: "2026-12-03T09:00:00.000Z" });
+    expect(rebuilt.version).not.toBe(7);
+    expect(buildSavedForm(rebuilt)).not.toBe(buildSavedForm(loaded));
+    expect(buildSavedForm(carryUnknownFields(rebuilt, loaded))).toBe(buildSavedForm(loaded));
+  });
+
+  it("知らない欄が無いノートでは、持ち越しても形は変わらない", async () => {
+    const { carryUnknownFields } = await import("../../lib/document-unknown-fields");
+    const rebuilt = baseDoc({ modifiedAt: "2026-12-03T09:00:00.000Z" });
+    expect(carryUnknownFields(rebuilt, baseDoc())).toBe(rebuilt);
+  });
+});

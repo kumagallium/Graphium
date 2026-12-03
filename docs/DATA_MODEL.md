@@ -344,7 +344,11 @@ load time.
 | **6** | Procedures become `step` blocks. Each `procedure`-labelled heading is converted into a `step` block that **keeps the heading's id** and takes the heading's scope (following blocks up to the next same-or-higher heading, recursively for nested procedures) as its children — so `activity_<id>`, `informed_by` links and block anchors all survive and the generated graph is unchanged. `plan` / `result` labels are stripped (phase was withdrawn; pre-v6 graphs may contain `_plan` nodes that no longer regenerate). Free-form tags are left as inert data. |
 
 Loaders accept any prior version and migrate forward. Saving always
-writes the latest version.
+writes the latest version, with one exception: a `version` above the
+build's own is kept as it is, so that a newer build does not take the note
+for an older shape and migrate it again. Such a note is still loaded and
+can still be edited — the build does not refuse it yet — and the fields
+it does not know are kept (§8, "Fields a build does not know").
 
 ### 2.2 `GraphiumPage`
 
@@ -4940,6 +4944,20 @@ Key model choices:
   evolving vocabulary, so it is kept out of the shared format's folder
   structure — older builds can still list, preview, and fork an entry
   whose `wikiKind` they do not know.
+- **A shared body holds only what the sharing build knows** — before
+  anything else, the copy loses every top-level field and every field of
+  the first page that the build's types do not list, and every page after
+  the first (`withoutUnknownFields` in
+  `src/lib/document-unknown-fields.ts`, called first in `prepareEntryDoc`,
+  so media on a dropped page is not uploaded as a blob either). Such a
+  field was written by a newer build or another tool, and this build
+  cannot tell whether its content may leave the author's machine; pages
+  after the first are not shown in the editor, so the author would share
+  them unseen. The author's own file keeps all of it (§8, "Fields a build
+  does not know"). The readable copy and its provenance file (§7.8) are
+  built from the same reduced document. Notes that hold only known fields
+  on one page — every note a current build writes — share exactly as
+  before.
 - **A `"note"` / `"knowledge"` body is a `GraphiumDocument` JSON, minus
   the private history** — by default `chats` (§2.5) and
   `documentProvenance` (§2.4) are dropped from the shared copy
@@ -5680,7 +5698,7 @@ Hard rules for changing any schema in this document.
 
 | If you change | You must |
 |---|---|
-| `GraphiumDocument` (add field) | Make the field `optional`. No other action. |
+| `GraphiumDocument` (add field) | Make the field `optional`, and add its name to `KNOWN_DOCUMENT_KEYS` (or `KNOWN_PAGE_KEYS`) in `src/lib/document-unknown-fields.ts` — the type check fails until you do. Listing it there is also what lets the field into shared copies, so decide at that point whether its content may be shared, and strip it in `prepareEntryDoc` if not. Builds released before the field existed treat it as described under "Fields a build does not know" below. |
 | `GraphiumDocument` (rename / remove / retype) | Bump `version`, write a migration in `src/lib/document-migration.ts`. |
 | `GraphiumPage` shape | Same as `GraphiumDocument`. |
 | `WikiMeta` shape | Same as `GraphiumDocument`. New optional fields are free. |
@@ -5694,6 +5712,54 @@ Hard rules for changing any schema in this document.
 These rules are also captured in the project's `CLAUDE.md` "破壊的変更
 チェック" section.
 
+### Fields a build does not know
+
+A note can hold fields the running build has never heard of: a newer build on
+another device wrote them, or another tool did. The rule from the release after
+v0.189.1 on:
+
+| Where | Top-level fields and first-page fields the build does not know | Pages after the first |
+|---|---|---|
+| Saving in the main editor | Kept. The editor still builds the note from its own state, then copies them over from the note as it was loaded (`carryUnknownFields` in `src/lib/document-unknown-fields.ts`, the last line of `captureDocument`). | Kept the same way. The editor reads and writes only the first page, and when it carries other pages it also keeps the first page's stored `id`, which they may point to. |
+| Saving in the side peek | Kept by the spread of the loaded note (`...base`, `...base.pages[0]`). | Kept — `captureCurrentDoc` ends with the same `carryUnknownFields` call. |
+| Shared copies (§7.1) | Not included. | Not included. |
+
+"Known" means listed in the two key lists of that file, which the type check
+ties to `GraphiumDocument` and `GraphiumPage`. A page field the types declare but
+the main editor does not write (`links`, `indexTables`, `logTables`,
+`highlights`, `derivedFromPageId`, `derivedFromBlockId`) is known, so the main
+editor leaves it out as before. Values are copied as they are, never read, and
+they are the ones the editor loaded: like the known fields it passes through,
+they are not read again before a save. Two details: a field literally named
+`__proto__` is not carried, and the main editor's save path still gives a table
+row a row identity where it has none, on every page. What sits inside the
+blocks is outside this rule — an unknown block type or inline style is still
+dealt with by the editor when it loads the note.
+
+A `version` above the build's own counts as something the build does not know:
+the main editor keeps the stored number instead of writing its own, and the side
+peek never changed it. Opening such a note therefore does not rewrite it. Editing
+it is still allowed.
+
+Version snapshots (§2.4) are copies of the stored note, so they hold these fields
+and pages as well. A sealed snapshot embeds the note whole, so an evidence archive
+exported from it contains them too.
+
+Builds up to v0.189.1 do none of this. In the main editor they drop those fields
+and pages, and write their own `version` over a higher one, as soon as the note is
+**opened**, not only when it is edited: the note they rebuild differs from the
+note on disk, so the comparison that normally prevents a write on open
+(ARCHITECTURE §3.4, "Unsaved edits") reports a change and the autosave writes the
+reduced note about three seconds later. The side peek of those builds keeps
+unknown fields but drops pages after the first, also on open.
+An optional field added now is therefore kept only where every build that opens
+the note is newer than v0.189.1.
+
+The rule covers the two editors and shared copies. The other paths that write a
+note back (the MCP tools, the Knowledge pipeline, the operations that edit a note
+that is not open) are not covered by it: one that rebuilds a note or a page from
+scratch still drops whatever it does not list, so spread the loaded note instead.
+
 ### Side stores and older builds
 
 The annotation side stores (`tableMeta`, `mediaInlineLabels`, `mediaOcr`,
@@ -5704,12 +5770,12 @@ blocks themselves are untouched, because the data that matters lives in the
 cells (for `memoQuotes`, in the quote's own text: an older build keeps the
 quoted text and loses only the link to the memo).
 
-Which save path drops an unknown page field: the main editor builds the page from
-its known fields on every save (`captureDocument` in `note-app.tsx`), so a note
-saved there by an older build loses `memoQuotes`. The side peek's save spreads the
-existing page (`...base.pages[0]`) before overwriting what it owns, so it keeps
-unknown page fields. Do not rely on that: any path that rebuilds a page must list
-the new field.
+Which save path dropped an unknown page field, up to v0.189.1: the main editor
+built the page from its known fields on every save (`captureDocument` in
+`note-app.tsx`), so a note saved there by an older build loses `memoQuotes`. The
+side peek's save spread the existing page (`...base.pages[0]`) before overwriting
+what it owns, so it kept unknown page fields. Later builds keep them in both
+editors ("Fields a build does not know" above).
 
 `tableMeta` superseded `indexTables` / `logTables` exactly this way: writers emit
 only the new field, so a note saved by a current build loses its timestamp and

@@ -991,3 +991,148 @@ describe("shareNote — チェックの件数の写し（extra.checklist）", ()
     else expect(fs.entries.size).toBe(0);
   });
 });
+
+describe("shareNote — この版のアプリが知らない欄と 2 ページ目以降は、共有コピーに載せない", () => {
+  const ROOT = "/tmp/shared";
+  const extractFileId = (url: string): string | null => {
+    const m = url.match(/^file-media:\/\/(.+)$/);
+    return m ? m[1] : null;
+  };
+  const fetched: string[] = [];
+  const fetchBytes = async (id: string): Promise<Uint8Array> => {
+    fetched.push(id);
+    return new Uint8Array([id.charCodeAt(0)]);
+  };
+
+  /** 新しい版のアプリが書いた形: ノートとページの直下に知らない欄、2 ページ目（素材つき） */
+  function docFromNewerApp(): GraphiumDocument {
+    const base = makeDoc();
+    return {
+      ...base,
+      relations: [{ type: "derivedFrom", to: { note: "n-secret", title: "ひみつの相手ノート" } }],
+      pages: [
+        {
+          ...base.pages[0],
+          blocks: [
+            { id: "b1", type: "paragraph", content: [{ type: "text", text: "hi" }] },
+            { id: "b2", type: "image", props: { url: "file-media://A" } },
+          ],
+          rowNotes: { row_1: "ひみつの行ノート" },
+        },
+        {
+          id: "p2",
+          title: "見えないページ",
+          blocks: [
+            { id: "x1", type: "paragraph", content: [{ type: "text", text: "ひみつの 2 ページ目" }] },
+            { id: "x2", type: "image", props: { url: "file-media://Z" } },
+          ],
+          labels: {},
+          provLinks: [],
+          knowledgeLinks: [],
+        },
+      ],
+    } as unknown as GraphiumDocument;
+  }
+
+  // 本文は UTF-8 のバイト列として読む（atob の戻り値をそのまま文字列として見ると、日本語を探せない）
+  const decodeBody = (raw: string) => {
+    const stored = JSON.parse(raw);
+    const bytes = Uint8Array.from(atob(stored.body_base64), (c) => c.charCodeAt(0));
+    return { stored, bytes, bodyJson: new TextDecoder().decode(bytes) };
+  };
+  const bodyOf = () => decodeBody([...fs.entries.values()][0]);
+
+  beforeEach(() => {
+    fetched.length = 0;
+  });
+
+  it("共有 body に知らない欄も 2 ページ目も無い。先頭ページの本文と素材はそのまま共有される", async () => {
+    const r = await shareNote(docFromNewerApp(), { root: ROOT, author, blobRoot: "/tmp/blob", __test: { extractFileId, fetchBytes } });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const { stored, bodyJson } = bodyOf();
+    const body = JSON.parse(bodyJson);
+    expect(bodyJson).not.toContain("ひみつ");
+    expect(bodyJson).not.toContain("n-secret");
+    expect(body).not.toHaveProperty("relations");
+    expect(body.pages).toHaveLength(1);
+    expect(body.pages[0]).not.toHaveProperty("rowNotes");
+    // 先頭ページは今までどおり
+    expect(body.pages[0].blocks[0].content[0].text).toBe("hi");
+    expect(body.pages[0].blocks[1].props.url).toMatch(/^shared-blob:sha256:[0-9a-f]{64}$/);
+    // 見えないページの素材は、共有先へ上げない
+    expect(fetched).toEqual(["A"]);
+    expect(stored.entry.extra.blobs).toHaveLength(1);
+    expect(fs.blobs.size).toBe(1);
+  });
+
+  it("手元に返す doc と、渡した doc には、知らない欄と 2 ページ目が残る", async () => {
+    const original = docFromNewerApp();
+    const before = JSON.stringify(original);
+    const r = await shareNote(original, { root: ROOT, author, blobRoot: "/tmp/blob", __test: { extractFileId, fetchBytes } });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(JSON.stringify(original)).toBe(before);
+    const mine = r.doc as unknown as Record<string, any>;
+    expect(mine.relations).toEqual((original as any).relations);
+    expect(mine.pages).toHaveLength(2);
+    expect(mine.pages[0].rowNotes).toEqual({ row_1: "ひみつの行ノート" });
+    expect(mine.pages[1]).toEqual(original.pages[1]);
+    expect(mine.sharedRef).toBeDefined();
+  });
+
+  it("hash は外した後の本文から計算される", async () => {
+    const r = await shareNote(docFromNewerApp(), { root: ROOT, author, blobRoot: "/tmp/blob", __test: { extractFileId, fetchBytes } });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const { stored, bytes, bodyJson } = bodyOf();
+    expect(bodyJson).not.toContain("relations");
+    const expected = await computeSharedEntryHash(stored.entry, bytes);
+    expect(r.doc.sharedRef!.hash).toBe(expected);
+  });
+
+  it("読める写し（Markdown と来歴）にも出ない", async () => {
+    setSharedFolders([{ ...createSharedFolder(ROOT), readableCopies: true }]);
+    const r = await shareNote(docFromNewerApp(), {
+      root: ROOT,
+      author,
+      blobRoot: "/tmp/blob",
+      readable: { noteId: "note-1" },
+      __test: { extractFileId, fetchBytes },
+    });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.readableCopy).toBe("written");
+    const call = fs.readable[fs.readable.length - 1];
+    expect(call.markdown).toContain("hi");
+    expect(call.markdown).not.toContain("ひみつ");
+    expect(call.prov).not.toContain("ひみつ");
+    expect(call.prov).not.toContain("n-secret");
+  });
+
+  it("knowledge と proposal の共有 body からも外す", async () => {
+    const k = await shareKnowledge(
+      { ...docFromNewerApp(), source: "ai", wikiMeta: { kind: "concept" } } as unknown as GraphiumDocument,
+      { root: ROOT, author, blobRoot: "/tmp/blob", __test: { extractFileId, fetchBytes } },
+    );
+    expect(k.ok).toBe(true);
+    const p = await shareGraphiumDocument(docFromNewerApp(), "proposal", {}, { root: ROOT, author, blobRoot: "/tmp/blob", __test: { extractFileId, fetchBytes } }, ["target-1"]);
+    expect(p.ok).toBe(true);
+    expect(fs.entries.size).toBe(2);
+    for (const raw of fs.entries.values()) {
+      const { bodyJson } = decodeBody(raw);
+      const body = JSON.parse(bodyJson);
+      expect(bodyJson).not.toContain("ひみつ");
+      expect(body).not.toHaveProperty("relations");
+      expect(body.pages).toHaveLength(1);
+    }
+  });
+
+  it("知らない欄の無い 1 ページのノートは、今までと同じ本文になる", async () => {
+    const doc = makeDoc({ noteContexts: ["lab"] as any });
+    const r = await shareNote(doc, { root: ROOT, author });
+    expect(r.ok).toBe(true);
+    const { bodyJson } = bodyOf();
+    expect(bodyJson).toBe(JSON.stringify(doc));
+  });
+});

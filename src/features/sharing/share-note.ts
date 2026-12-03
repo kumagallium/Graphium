@@ -25,6 +25,7 @@
 // 設計: docs/internal/team-shared-storage-design.md §3 / §12 Phase 2c / §24
 
 import type { GraphiumDocument } from "../../lib/document-types";
+import { withoutUnknownFields } from "../../lib/document-unknown-fields";
 import type { AuthorIdentity } from "../document-provenance/types";
 import {
   LocalFolderSharedProvider,
@@ -174,14 +175,21 @@ export function canUpdateSharedNote(entry: SharedEntry): boolean {
 }
 
 /**
- * 共有コピーの本文を作る前処理（blob 化 → チャットと編集来歴を落とす → メモの痕跡を落とす）。
+ * 共有コピーの本文を作る前処理（知らない欄を外す → blob 化 → チャットと編集来歴を落とす →
+ * メモの痕跡を落とす）。
  * 通常の共有（shareGraphiumDocument）と、受け付け中のノートへの更新
  * （update-shared-note.ts）の両方が通す。doc は変更しない。
  */
 export async function prepareEntryDoc(
-  doc: GraphiumDocument,
+  rawDoc: GraphiumDocument,
   options: ShareNoteOptions,
 ): Promise<{ ok: true; entryDoc: GraphiumDocument; blobs: BlobRef[] } | { ok: false; error: string }> {
+  // ── この版のアプリが知らない欄と、エディタに出ない 2 ページ目以降は、共有コピーに載せない ──
+  // 手元のファイルには残す（保存で消さない — lib/document-unknown-fields）が、その中身を共有先へ
+  // 出してよいかを、この版は判断できない。blob 化より前に外す（見えないページの素材を共有先へ
+  // 上げない）。知らない欄の無い 1 ページのノート（いまのノートすべて）では、何も変わらない
+  const doc = withoutUnknownFields(rawDoc);
+
   // ── Phase 2c-1: 自動 blob 化 ──
   const extractFileId =
     options.__test?.extractFileId ??
@@ -361,7 +369,8 @@ export async function shareGraphiumDocument(
     // 写しの失敗で共有は失敗にしない（結果として返す）
     let readableCopy: ReadableCopyStatus | undefined;
     if (entryType === "note") {
-      const memoFree = stripMemoTraces(stripPrivateHistory(doc));
+      // 来歴の書き出しも共有先に置くので、共有コピーと同じく、知らない欄と 2 ページ目以降は外す
+      const memoFree = stripMemoTraces(stripPrivateHistory(withoutUnknownFields(doc)));
       // 来歴はつながりの相手の題を索引から引くので、外すと選んだ相手は noteLinks ごと落とす
       const provDoc = options.hideSourceIds?.size ? stripUnsharedSources(memoFree, options.hideSourceIds) : memoFree;
       readableCopy = (

@@ -153,6 +153,40 @@ function docWithoutAnnotations(): GraphiumDocument {
   } as unknown as GraphiumDocument;
 }
 
+/**
+ * この版より新しい版のアプリが書いた形: ノートとページの直下に、この版が知らない欄。
+ * さらに、エディタが読み書きしない 2 ページ目
+ */
+function docFromNewerApp(): GraphiumDocument {
+  return {
+    version: 6,
+    title: "ノート",
+    relations: [{ type: "derivedFrom", to: { note: "n2" } }],
+    pages: [
+      {
+        id: "p1",
+        title: "ノート",
+        blocks: [paragraph("本文")],
+        labels: {},
+        provLinks: [],
+        knowledgeLinks: [],
+        rowNotes: { row_1: "n2" },
+      },
+      {
+        id: "p2",
+        title: "2 枚目",
+        blocks: [{ ...paragraph("2 枚目の本文"), id: "b2" }],
+        labels: {},
+        provLinks: [],
+        knowledgeLinks: [],
+        futurePageField: true,
+      },
+    ],
+    createdAt: "2026-09-25T00:00:00.000Z",
+    modifiedAt: "2026-09-25T00:00:00.000Z",
+  } as unknown as GraphiumDocument;
+}
+
 function Wrap({ children }: { children: ReactNode }) {
   return (
     <StrictMode>
@@ -278,5 +312,54 @@ describe("SidePeek: no-write-on-open", () => {
       await Promise.resolve();
     });
     expect(storage.saves).toEqual([]);
+  });
+
+  it("この版が知らない欄と 2 ページ目を持つノートを開いて何もしない → 書き込みが 0 回。未保存にならない", async () => {
+    const doc = docFromNewerApp();
+    storage.files.set("n1", doc);
+    const { container } = render(
+      <SidePeek noteId="n1" cachedDoc={doc} onClose={() => {}} onNavigate={() => {}} inline />,
+      { wrapper: Wrap },
+    );
+    await waitFor(() => expect(editors.list.length).toBeGreaterThan(0));
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(container.textContent).not.toContain("Unsaved");
+
+    await pressSave(container);
+    expect(storage.saves).toEqual([]);
+  });
+
+  it("本文を変えて保存しても、この版が知らない欄と 2 ページ目は残る", async () => {
+    const doc = docFromNewerApp();
+    const original = structuredClone(doc) as unknown as Record<string, any>;
+    storage.files.set("n1", doc);
+    const { container } = render(
+      <SidePeek noteId="n1" cachedDoc={doc} onClose={() => {}} onNavigate={() => {}} inline />,
+      { wrapper: Wrap },
+    );
+    await waitFor(() => expect(editors.list.length).toBeGreaterThan(0));
+    await typeInPeek("変えた");
+
+    await pressSave(container);
+    await waitFor(() => expect(storage.saves).toHaveLength(1));
+    const saved = storage.saves[0];
+    // 編集は保存されている
+    expect(saved.pages[0].blocks[0].content[0].text).toBe("変えた");
+    expect(saved.modifiedAt).not.toBe(original.modifiedAt);
+    // 知らない欄と 2 ページ目は、読み込んだときのまま
+    expect(saved.relations).toEqual(original.relations);
+    expect(saved.pages[0].rowNotes).toEqual(original.pages[0].rowNotes);
+    expect(saved.pages).toHaveLength(2);
+    expect(saved.pages[1]).toEqual(original.pages[1]);
+
+    // もう一度保存を呼んでも、2 回目は書かない（保存した形と同じ）
+    await pressSave(container);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(storage.saves).toHaveLength(1);
   });
 });

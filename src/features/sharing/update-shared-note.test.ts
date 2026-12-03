@@ -404,6 +404,54 @@ describe("restoreSharedVersion", () => {
   });
 });
 
+describe("この版のアプリが知らない欄と 2 ページ目以降は、共有へ書かない", () => {
+  it("更新の本文と読める写しに出さず、手元に返す doc には残す", async () => {
+    setSharedFolders([{ ...createSharedFolder(ROOT), readableCopies: true }]);
+    const { id } = await ownerShares(true);
+    const doc = await bobForks(id, "v2");
+    const mine = {
+      ...doc,
+      relations: [{ type: "derivedFrom", to: { note: "n-secret", title: "ひみつの相手ノート" } }],
+      pages: [
+        { ...doc.pages[0], rowNotes: { row_1: "ひみつの行ノート" } },
+        {
+          id: "p2",
+          title: "見えないページ",
+          blocks: [{ id: "x1", type: "paragraph", content: [{ type: "text", text: "ひみつの 2 ページ目" }] }],
+          labels: {},
+          provLinks: [],
+          knowledgeLinks: [],
+        },
+      ],
+    } as unknown as GraphiumDocument;
+    const before = JSON.stringify(mine);
+    const r = await updateSharedNoteFromCopy(mine, { root: ROOT, author: bob, noteId: "local-1", readable: { noteId: "note-b" } });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+
+    // 共有の本文
+    const body = fs.bodyDoc(id) as Record<string, any>;
+    expect(JSON.stringify(body)).toContain("v2");
+    expect(JSON.stringify(body)).not.toContain("ひみつ");
+    expect(body).not.toHaveProperty("relations");
+    expect(body.pages).toHaveLength(1);
+    expect(body.pages[0]).not.toHaveProperty("rowNotes");
+    // 読める写し
+    const call = last(fs.readable.filter((a) => a.markdown !== null));
+    expect(call.markdown).not.toContain("ひみつ");
+    expect(call.prov).not.toContain("ひみつ");
+    expect(call.prov).not.toContain("n-secret");
+    // 3 者比較の控えは共有の本文と同じ（知らない欄を持たない）
+    expect(saveForkBaseMock.mock.calls[0][1].body).not.toContain("ひみつ");
+    // 手元: 渡した doc は変わらず、返す doc にも残る
+    expect(JSON.stringify(mine)).toBe(before);
+    const mineAfter = r.doc as unknown as Record<string, any>;
+    expect(mineAfter.relations).toEqual((mine as any).relations);
+    expect(mineAfter.pages).toHaveLength(2);
+    expect(mineAfter.pages[0].rowNotes).toEqual({ row_1: "ひみつの行ノート" });
+  });
+});
+
 describe("点検で出た指摘の回帰", () => {
   it("読める写しの来歴に、更新した人の手元の関係（forkedFrom / フォルダ名）を出さず、entryHash を渡す", async () => {
     setSharedFolders([{ ...createSharedFolder(ROOT), readableCopies: true }]);

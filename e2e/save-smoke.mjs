@@ -7,11 +7,16 @@
  *   → ノート B 作成 → 本文入力 → 明示保存
  *   → ノート一覧から A を SidePeek で開閉
  *   → リロード → A / B の内容がディスク・画面ともに混線なく一致
+ *   → B のファイルに「この版が知らない欄」と 2 ページ目を足す（新しい版のアプリが書いた形）
+ *   → B を開く（書き換わらない）→ 編集して保存（足した欄と 2 ページ目が残る）
  *
  * 守っている不変条件（過去のデータ破壊バグ）:
  *   - 保存で複製が生まれない（activeFileId set なら saveFile。PR #454）
  *   - SidePeek の開閉が別ノートの内容を壊さない / タイトルを巻き戻さない
  *     （PR #502: SidePeek のノート切替でデータ破壊、PR #514: stale docCache）
+ *   - メインエディタが、この版が知らない欄と 2 ページ目以降を消さない。メインエディタは保存の
+ *     たびにノートを組み立て直すので、持ち越さないと、開いただけで「保存された形と違う」と
+ *     判定され、約 3 秒後の自動保存がそれらを消して書き込む（lib/document-unknown-fields.ts）
  *
  * 実行: pnpm test:e2e （または node e2e/save-smoke.mjs）
  *   - vite: ポート 5177 / server: ポート 3004（環境変数で変更可）
@@ -20,7 +25,7 @@
  *   - confirm ダイアログは自動 accept
  */
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -118,6 +123,23 @@ async function waitForNotesOnDisk(expected, timeoutMs = 30_000) {
         `timeout: expected ${expected} notes on disk, found ${notes.length} (${notes.map((n) => n.file).join(", ")})`
       );
     }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+}
+
+/** ファイルの中身が before から変わり、JSON として読めるまで poll して、その JSON を返す */
+async function waitForFileChange(path, before, timeoutMs = 30_000) {
+  const start = Date.now();
+  for (;;) {
+    const raw = readFileSync(path, "utf-8");
+    if (raw !== before) {
+      try {
+        return JSON.parse(raw);
+      } catch {
+        // 書き込み途中の可能性 → 再試行
+      }
+    }
+    if (Date.now() - start > timeoutMs) throw new Error(`timeout: ${path} was not rewritten`);
     await new Promise((r) => setTimeout(r, 200));
   }
 }
@@ -266,6 +288,58 @@ async function run() {
     assert(rawB.includes("Bravo content 222"), "Note B content missing on disk");
     assert(!rawB.includes("Alpha content 111"), "Note B on disk contaminated with Note A content");
     log("disk-level verification passed");
+
+    // ── この版が知らない欄と 2 ページ目を持つノート（新しい版のアプリが書いた形） ──
+    const fileB = join(NOTES_DIR, noteB.file);
+    const newer = JSON.parse(readFileSync(fileB, "utf-8"));
+    newer.relations = [{ type: "derivedFrom", to: { note: "note-from-a-newer-build" } }];
+    newer.pages[0].rowNotes = { row_1: "note-from-a-newer-build" };
+    newer.pages.push({
+      id: "page-2",
+      title: "Second page",
+      blocks: [{ id: "p2-1", type: "paragraph", props: {}, content: [{ type: "text", text: "Delta content 444", styles: {} }], children: [] }],
+      labels: {},
+      provLinks: [],
+      knowledgeLinks: [],
+    });
+    writeFileSync(fileB, JSON.stringify(newer));
+    const injected = readFileSync(fileB, "utf-8");
+    // アプリはファイルの外からの書き換えを検知しない。メモリ上の控えを捨てるため、ページごと
+    // 読み直す（開き直されるのは、最後に開いていた A）
+    await page.reload({ waitUntil: "load" });
+    await page.waitForFunction(
+      () => document.querySelector('[placeholder="Note title"]')?.value === "Note A",
+      { timeout: 30_000 }
+    );
+    await openNoteListFromSidebar(page);
+    await noteListTitle(page, "Note B").dblclick();
+    await page.waitForFunction(
+      () => document.querySelector('[placeholder="Note title"]')?.value === "Note B",
+      { timeout: 30_000 }
+    );
+    const paragraphB = page.locator(".bn-editor .bn-inline-content", { hasText: "Bravo content 222" }).first();
+    await paragraphB.waitFor({ timeout: 15_000 });
+    // 開いただけでは書かない（自動保存は 3 秒後。余裕を見て待つ）
+    await page.waitForTimeout(6_000);
+    assert(
+      readFileSync(fileB, "utf-8") === injected,
+      "opening a note that holds fields this build does not know must not rewrite it"
+    );
+    log("note with unknown fields: not rewritten on open");
+
+    // 編集して保存しても、足した欄と 2 ページ目は残る
+    await paragraphB.click();
+    await page.keyboard.press("End");
+    await page.keyboard.type(" Charlie 333");
+    await page.keyboard.press("Control+s");
+    const savedB = await waitForFileChange(fileB, injected);
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    assert(JSON.stringify(savedB.pages[0]).includes("Charlie 333"), "the edit is missing on disk");
+    assert(same(savedB.relations, newer.relations), "unknown top-level field was lost on save");
+    assert(same(savedB.pages[0].rowNotes, newer.pages[0].rowNotes), "unknown first-page field was lost on save");
+    assert(savedB.pages.length === 2, `pages after the first were lost on save (pages: ${savedB.pages.length})`);
+    assert(same(savedB.pages[1], newer.pages[1]), "the second page was changed on save");
+    log("note with unknown fields: kept across an edit");
 
     await context.close();
   } finally {
