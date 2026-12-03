@@ -3702,6 +3702,19 @@ compared. The same comparison also gates the "mark unsaved" effects that
 watch those stores, so opening a note does not show "Unsaved" for a few
 seconds either.
 
+"Everything else" includes fields this build does not know (a newer build
+or another tool wrote them) and pages after the first, which neither
+editor shows. The main editor builds the note from its own state, so
+without them its note would differ from the stored one, the comparison
+would report a change on every open, and the autosave would write the
+note back without them. Both editors therefore end their build step by
+copying those fields and pages from the note as it was loaded
+(`carryUnknownFields`, `src/lib/document-unknown-fields.ts`): the
+comparison stays equal on open, and a real save keeps them. The same step
+keeps a `version` that is above the build's own, for the same reason.
+Shared copies are the opposite case and leave the unknown fields and the
+extra pages out (DATA_MODEL §7.1 and §8, "Fields a build does not know").
+
 | When the editor goes away | What writes the edits | Guaranteed? |
 |---|---|---|
 | Closing a peek, switching notes, unmounting | The editor itself, in its layout-effect cleanup | Yes |

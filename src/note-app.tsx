@@ -355,6 +355,7 @@ import { PaperFrame } from "./features/paper-mode/PaperFrame";
 import { PageGuides } from "./features/paper-mode/PageGuides";
 import { findPaperSheetWidth, shouldAutoOpenProvPanel } from "./features/paper-mode/paper-layout";
 import { LATEST_DOCUMENT_VERSION } from "./lib/document-migration";
+import { carryUnknownFields } from "./lib/document-unknown-fields";
 import { recordRevision, detectActivityType } from "./features/document-provenance/tracker";
 import { loadAuthorIdentity } from "./features/identity";
 import {
@@ -4426,7 +4427,10 @@ function NoteEditorInner({
       createdAt: initialDoc?.createdAt || new Date().toISOString(),
       modifiedAt: new Date().toISOString(),
     };
-    return doc;
+    // 上の組み立てに無い欄（この版のアプリが知らない欄。新しい版のアプリやほかの道具が足したもの）と
+    // 2 ページ目以降は、読み込んだノートから写す。写さないと、開いて保存しただけで黙って消える。
+    // 知らない欄が無いノート（いまのノートすべて）では、doc をそのまま返す
+    return carryUnknownFields(doc, initialDoc);
   }, [title, labelStore, linkStore, tableMetaStore, mediaInlineLabelStore, mediaOcrStore, blockAlignmentStore, memoQuoteStore, aiAssistant, initialDoc, currentProvenance]);
 
   // 組んだ doc に来歴（リビジョン）を刻む。前回保存状態（prevPageRef）もここで進める

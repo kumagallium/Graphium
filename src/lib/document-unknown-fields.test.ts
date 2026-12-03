@@ -1,0 +1,318 @@
+// 保存で「アプリが知らない欄」を消さないための部品のテスト
+
+import { describe, it, expect } from "vitest";
+import {
+  carryUnknownFields,
+  unknownDocumentFields,
+  unknownPageFields,
+  withoutUnknownFields,
+} from "./document-unknown-fields";
+import type { GraphiumDocument } from "./document-types";
+import { LATEST_DOCUMENT_VERSION } from "./document-migration";
+
+/** エディタが組み立てる形（知っている欄だけ。値の無い欄は undefined で持つ） */
+function built(over?: Record<string, unknown>): GraphiumDocument {
+  return {
+    version: LATEST_DOCUMENT_VERSION,
+    title: "ノート",
+    pages: [
+      {
+        id: "main",
+        title: "ノート",
+        blocks: [{ id: "b1", type: "paragraph", content: [], children: [] }],
+        labels: {},
+        provLinks: [],
+        knowledgeLinks: [],
+        tableMeta: undefined,
+      },
+    ],
+    noteLinks: undefined,
+    createdAt: "2026-12-01T00:00:00.000Z",
+    modifiedAt: "2026-12-03T00:00:00.000Z",
+    ...over,
+  } as GraphiumDocument;
+}
+
+/** 保存先から読み込んだ形。over でノートの直下、page でページの直下に欄を足す */
+function loaded(over?: Record<string, unknown>, page?: Record<string, unknown>, restPages: unknown[] = []): GraphiumDocument {
+  return {
+    version: LATEST_DOCUMENT_VERSION,
+    title: "ノート",
+    pages: [
+      {
+        id: "main",
+        title: "ノート",
+        blocks: [{ id: "b1", type: "paragraph", content: [], children: [] }],
+        labels: {},
+        provLinks: [],
+        knowledgeLinks: [],
+        ...page,
+      },
+      ...restPages,
+    ],
+    createdAt: "2026-12-01T00:00:00.000Z",
+    modifiedAt: "2026-12-02T00:00:00.000Z",
+    ...over,
+  } as unknown as GraphiumDocument;
+}
+
+describe("unknownDocumentFields / unknownPageFields", () => {
+  it("知っている欄だけのノートからは、何も取り出さない", () => {
+    const doc = loaded({ noteLinks: [], noteContexts: ["a"], kind: "note", sharedRef: { id: "s" }, paperSize: "a4" });
+    expect(unknownDocumentFields(doc)).toEqual({});
+    expect(unknownPageFields(doc.pages[0])).toEqual({});
+  });
+
+  it("知らない欄だけを取り出す（値はそのまま）", () => {
+    const relations = [{ type: "derivedFrom", to: { note: "n1" } }];
+    const doc = loaded({ relations, deletedAt: "2026-12-03T00:00:00.000Z" }, { rowNotes: { row_1: "n2" } });
+    expect(unknownDocumentFields(doc)).toEqual({ relations, deletedAt: "2026-12-03T00:00:00.000Z" });
+    expect(unknownDocumentFields(doc).relations).toBe(relations);
+    expect(unknownPageFields(doc.pages[0])).toEqual({ rowNotes: { row_1: "n2" } });
+  });
+
+  it("廃止して書かなくなったページの欄は、知っている欄として扱う（取り出さない）", () => {
+    const page = { links: [], indexTables: {}, logTables: {}, highlights: [], derivedFromPageId: "p", derivedFromBlockId: "b" };
+    expect(unknownPageFields(loaded(undefined, page).pages[0])).toEqual({});
+  });
+
+  it("オブジェクトでないもの・配列からは何も取り出さない", () => {
+    for (const v of [null, undefined, "x", 1, true, [{ future: 1 }]]) {
+      expect(unknownDocumentFields(v)).toEqual({});
+      expect(unknownPageFields(v)).toEqual({});
+    }
+  });
+
+  it("__proto__ という名前の欄は取り出さない", () => {
+    const doc = JSON.parse('{"version":6,"title":"t","pages":[],"__proto__":{"polluted":true},"future":1}');
+    expect(Object.keys(unknownDocumentFields(doc))).toEqual(["future"]);
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+  });
+});
+
+describe("carryUnknownFields", () => {
+  it("読み込んだノートが無ければ、組み立てたノートをそのまま返す", () => {
+    const b = built();
+    expect(carryUnknownFields(b, null)).toBe(b);
+    expect(carryUnknownFields(b, undefined)).toBe(b);
+  });
+
+  it("知らない欄が無ければ、組み立てたノートをそのまま返す（同じ参照）", () => {
+    const b = built();
+    expect(carryUnknownFields(b, loaded({ noteLinks: [{ targetNoteId: "n", sourceBlockId: "b1", type: "derived_from" }] }))).toBe(b);
+  });
+
+  it("ノートの直下の知らない欄を写す", () => {
+    const b = built();
+    const out = carryUnknownFields(b, loaded({ relations: [{ type: "x" }], deletedAt: "2026-12-03T00:00:00.000Z" }));
+    expect(out).toMatchObject({ relations: [{ type: "x" }], deletedAt: "2026-12-03T00:00:00.000Z" });
+    // 組み立てた値はそのまま
+    expect(out.title).toBe(b.title);
+    expect(out.modifiedAt).toBe(b.modifiedAt);
+    expect(out.pages[0]).toBe(b.pages[0]);
+  });
+
+  it("先頭ページの直下の知らない欄を写す（ページの ID が違っていても先頭どうしで写す）", () => {
+    const b = built();
+    const out = carryUnknownFields(b, loaded(undefined, { id: "p1", rowNotes: { row_1: "n2" } }));
+    expect(out.pages).toHaveLength(1);
+    expect(out.pages[0]).toMatchObject({ id: "main", rowNotes: { row_1: "n2" } });
+    expect(out.pages[0].blocks).toBe(b.pages[0].blocks);
+  });
+
+  it("知っている欄は、読み込んだ側から写さない（組み立てで値を省いた欄は、省いたまま）", () => {
+    const b = built();
+    const out = carryUnknownFields(
+      b,
+      loaded(
+        { noteLinks: [{ targetNoteId: "n", sourceBlockId: "b1", type: "derived_from" }], chats: [{ id: "c" }], future: 1 },
+        { tableMeta: { t1: { caption: "表" } }, highlights: [{ id: "h" }], links: [{ id: "l" }], future: 2 },
+      ),
+    );
+    expect(out.noteLinks).toBeUndefined();
+    expect(out.chats).toBeUndefined();
+    expect(out.pages[0].tableMeta).toBeUndefined();
+    expect(out.pages[0]).not.toHaveProperty("highlights");
+    expect(out.pages[0]).not.toHaveProperty("links");
+    expect(out).toMatchObject({ future: 1 });
+    expect(out.pages[0]).toMatchObject({ future: 2 });
+  });
+
+  it("2 ページ目以降は、そのまま残す", () => {
+    const second = { id: "p2", title: "2 枚目", blocks: [{ id: "x" }], labels: {}, provLinks: [], knowledgeLinks: [], future: true };
+    const third = { id: "p3", title: "3 枚目", blocks: [], labels: {}, provLinks: [], knowledgeLinks: [] };
+    const b = built();
+    const out = carryUnknownFields(b, loaded(undefined, undefined, [second, third]));
+    expect(out.pages).toHaveLength(3);
+    expect(out.pages[0]).toBe(b.pages[0]);
+    expect(out.pages[1]).toBe(second);
+    expect(out.pages[2]).toBe(third);
+  });
+
+  it("2 ページ目以降を写すときは、先頭ページの ID も読み込んだまま保つ（ほかのページからの参照を切らず、ID も重ねない）", () => {
+    // 2 ページ目が先頭ページを ID で指し、しかも自分の ID がエディタの決まった ID と同じ
+    const second = { id: "main", title: "2 枚目", blocks: [], labels: {}, provLinks: [], knowledgeLinks: [], derivedFromPageId: "p1" };
+    const b = built();
+    const out = carryUnknownFields(b, loaded(undefined, { id: "p1" }, [second]));
+    expect(out.pages.map((p) => p.id)).toEqual(["p1", "main"]);
+    // 先頭ページの中身は組み立てた値のまま
+    expect(out.pages[0].blocks).toBe(b.pages[0].blocks);
+    expect(out.pages[0].title).toBe(b.pages[0].title);
+    expect(out.pages[1]).toBe(second);
+    expect(b.pages[0].id).toBe("main");
+  });
+
+  it("1 ページのノートでは、先頭ページの ID は組み立てた値のまま（今までどおり）", () => {
+    const b = built();
+    expect(carryUnknownFields(b, loaded(undefined, { id: "p1" }))).toBe(b);
+    const out = carryUnknownFields(b, loaded(undefined, { id: "p1", rowNotes: {} }));
+    expect(out.pages[0].id).toBe("main");
+  });
+
+  it("版の番号がこの版より新しいノートは、番号を下げない", () => {
+    const b = built();
+    const out = carryUnknownFields(b, loaded({ version: LATEST_DOCUMENT_VERSION + 1 }));
+    expect(out.version).toBe(LATEST_DOCUMENT_VERSION + 1);
+    // ほかは組み立てた値のまま
+    expect(out.title).toBe(b.title);
+    expect(out.modifiedAt).toBe(b.modifiedAt);
+    expect(out.pages[0]).toBe(b.pages[0]);
+    expect(b.version).toBe(LATEST_DOCUMENT_VERSION);
+  });
+
+  it("版の番号が同じ・古い・数でないときは、組み立てた番号のまま（同じ参照を返す）", () => {
+    for (const version of [LATEST_DOCUMENT_VERSION, 5, 2, 1, undefined, null, "7", NaN, Infinity, { n: 7 }]) {
+      const b = built();
+      expect(carryUnknownFields(b, loaded({ version }))).toBe(b);
+    }
+  });
+
+  it("組み立てた側がすでに複数ページを持つときは、ページを足さない", () => {
+    const b = built();
+    const two = { ...b, pages: [b.pages[0], { ...b.pages[0], id: "second" }] } as GraphiumDocument;
+    const out = carryUnknownFields(two, loaded({ future: 1 }, undefined, [{ id: "p2" }]));
+    expect(out.pages).toHaveLength(2);
+    expect(out).toMatchObject({ future: 1 });
+  });
+
+  it("組み立てた側がすでに持っている知らない欄は、上書きしない（SidePeek は読み込んだノートを広げて組む）", () => {
+    const b = { ...built(), future: "組み立てた値" } as unknown as GraphiumDocument;
+    const withPageField = {
+      ...b,
+      pages: [{ ...b.pages[0], pageFuture: "組み立てた値" }],
+    } as unknown as GraphiumDocument;
+    const out = carryUnknownFields(
+      withPageField,
+      loaded({ future: "読み込んだ値", other: 1 }, { pageFuture: "読み込んだ値", pageOther: 2 }),
+    );
+    expect(out).toMatchObject({ future: "組み立てた値", other: 1 });
+    expect(out.pages[0]).toMatchObject({ pageFuture: "組み立てた値", pageOther: 2 });
+  });
+
+  it("知らない欄はすでに持っていて、2 ページ目だけが足りないとき、2 ページ目だけを足す", () => {
+    const second = { id: "p2", title: "2 枚目", blocks: [], labels: {}, provLinks: [], knowledgeLinks: [] };
+    const l = loaded({ future: 1 }, { pageFuture: 2 }, [second]);
+    // SidePeek の組み立て: 読み込んだノートを広げ、先頭ページだけを組み直す
+    const b = { ...l, pages: [{ ...l.pages[0], blocks: [] }], modifiedAt: "2026-12-03T00:00:00.000Z" } as GraphiumDocument;
+    const out = carryUnknownFields(b, l);
+    expect(out.pages).toHaveLength(2);
+    expect(out.pages[0]).toBe(b.pages[0]);
+    expect(out.pages[1]).toBe(second);
+    expect(out).toMatchObject({ future: 1, modifiedAt: "2026-12-03T00:00:00.000Z" });
+  });
+
+  it("入力を書き換えない", () => {
+    const b = built();
+    const l = loaded({ future: { a: 1 } }, { future: [1] }, [{ id: "p2" }]);
+    const beforeBuilt = JSON.stringify(b);
+    const beforeLoaded = JSON.stringify(l);
+    carryUnknownFields(b, l);
+    expect(JSON.stringify(b)).toBe(beforeBuilt);
+    expect(JSON.stringify(l)).toBe(beforeLoaded);
+  });
+
+  it("写したノートは JSON にして読み戻しても、知らない欄を保つ", () => {
+    const l = loaded({ relations: [{ type: "x", to: { note: "n" } }] }, { rowNotes: { row_1: "n2" } }, [{ id: "p2", blocks: [] }]);
+    const out = JSON.parse(JSON.stringify(carryUnknownFields(built(), l)));
+    expect(out.relations).toEqual([{ type: "x", to: { note: "n" } }]);
+    expect(out.pages[0].rowNotes).toEqual({ row_1: "n2" });
+    expect(out.pages[1]).toEqual({ id: "p2", blocks: [] });
+  });
+});
+
+describe("withoutUnknownFields（手元の外へ出す写し）", () => {
+  it("知らない欄も 2 ページ目も無ければ、そのまま返す（同じ参照）", () => {
+    const doc = loaded({ noteLinks: [], noteContexts: ["a"], chats: [], sharedRef: { id: "s" } }, { tableMeta: {}, memoQuotes: {} });
+    expect(withoutUnknownFields(doc)).toBe(doc);
+  });
+
+  it("ノートの直下・先頭ページの直下の知らない欄を外す。知っている欄はそのまま", () => {
+    const doc = loaded(
+      { relations: [{ type: "x" }], noteContexts: ["a"], chats: [{ id: "c" }] },
+      { rowNotes: { row_1: "n2" }, tableMeta: { t1: { caption: "表" } } },
+    );
+    const out = withoutUnknownFields(doc);
+    expect(out).not.toHaveProperty("relations");
+    expect(out.pages[0]).not.toHaveProperty("rowNotes");
+    expect(out.noteContexts).toBe(doc.noteContexts);
+    expect(out.chats).toBe(doc.chats);
+    expect(out.pages[0].blocks).toBe(doc.pages[0].blocks);
+    expect(out.pages[0].tableMeta).toBe(doc.pages[0].tableMeta);
+    expect(Object.keys(out).sort()).toEqual(Object.keys(doc).filter((k) => k !== "relations").sort());
+  });
+
+  it("2 ページ目以降を外す（先頭ページに知らない欄が無ければ、先頭ページは同じ参照）", () => {
+    const doc = loaded(undefined, undefined, [{ id: "p2", blocks: [{ id: "x" }] }, { id: "p3", blocks: [] }]);
+    const out = withoutUnknownFields(doc);
+    expect(out.pages).toHaveLength(1);
+    expect(out.pages[0]).toBe(doc.pages[0]);
+  });
+
+  it("入力を書き換えない", () => {
+    const doc = loaded({ future: { a: 1 } }, { future: [1] }, [{ id: "p2" }]);
+    const before = JSON.stringify(doc);
+    withoutUnknownFields(doc);
+    expect(JSON.stringify(doc)).toBe(before);
+  });
+
+  it("__proto__ という名前の欄も外す", () => {
+    const doc = JSON.parse(
+      '{"version":6,"title":"t","pages":[{"id":"main","title":"t","blocks":[],"labels":{},"provLinks":[],"knowledgeLinks":[],"__proto__":{"x":1}}],"__proto__":{"polluted":true},"createdAt":"a","modifiedAt":"b"}',
+    ) as GraphiumDocument;
+    const out = withoutUnknownFields(doc);
+    expect(Object.keys(out).sort()).toEqual(["createdAt", "modifiedAt", "pages", "title", "version"]);
+    expect(Object.keys(out.pages[0]).sort()).toEqual(["blocks", "id", "knowledgeLinks", "labels", "provLinks", "title"]);
+    expect(JSON.stringify(out)).not.toContain("polluted");
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+  });
+
+  it("保存で写したもの（carryUnknownFields）を、外へ出す写しではすべて外す", () => {
+    const l = loaded({ relations: [{ type: "x" }] }, { rowNotes: { row_1: "n2" } }, [{ id: "p2", blocks: [] }]);
+    const saved = carryUnknownFields(built(), l);
+    expect(saved).toHaveProperty("relations");
+    const out = withoutUnknownFields(saved);
+    expect(out).not.toHaveProperty("relations");
+    expect(out.pages).toHaveLength(1);
+    expect(out.pages[0]).not.toHaveProperty("rowNotes");
+    // 知っている欄だけのノートと同じ形になる
+    expect(unknownDocumentFields(out)).toEqual({});
+    expect(unknownPageFields(out.pages[0])).toEqual({});
+  });
+
+  it("版の番号には触れない（この版より新しい番号でも、そのまま）", () => {
+    const doc = loaded({ version: LATEST_DOCUMENT_VERSION + 1, future: 1 });
+    const out = withoutUnknownFields(doc);
+    expect(out.version).toBe(LATEST_DOCUMENT_VERSION + 1);
+    expect(out).not.toHaveProperty("future");
+  });
+
+  it("ページが無い・形が違うノートでも落ちない", () => {
+    const noPages = { version: 6, title: "t", future: 1 } as unknown as GraphiumDocument;
+    expect(withoutUnknownFields(noPages)).toEqual({ version: 6, title: "t" });
+    const emptyPages = { version: 6, title: "t", pages: [] } as unknown as GraphiumDocument;
+    expect(withoutUnknownFields(emptyPages)).toBe(emptyPages);
+    const oddPage = { version: 6, title: "t", pages: ["x", { id: "p2" }] } as unknown as GraphiumDocument;
+    expect(withoutUnknownFields(oddPage).pages).toEqual(["x"]);
+    expect(withoutUnknownFields(null as unknown as GraphiumDocument)).toBeNull();
+  });
+});

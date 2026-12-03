@@ -40,6 +40,7 @@ import {
   STANDALONE_PANEL_TAB_KEY,
 } from "./standalone-panel-tab";
 import { pendingPeekSave, queuePeekSave, registerLivePeek } from "../../lib/peek-save-queue";
+import { carryUnknownFields } from "../../lib/document-unknown-fields";
 import { drainExternalChanges } from "../../lib/external-changes";
 import { copyBodyWidthFields } from "../paper-mode/bulk-body-width";
 import { isIncomingDocNewer } from "../../hooks/doc-recency";
@@ -1652,7 +1653,7 @@ function SidePeekInner({
     // 素材の usedIn は、保存後に呼ばれる reindexNoteFromDoc（use-file-manager）がメインの保存と
     // 同じ syncUsedIn で同期する（以前はピークの保存では同期せず、メインで保存するまで
     // ピークで入れた素材がノートのフォルダに出なかった）。
-    return normalizeTableRowIdentities({
+    const captured = normalizeTableRowIdentities({
       ...base,
       ...externalFields,
       pages: [
@@ -1672,6 +1673,10 @@ function SidePeekInner({
       ],
       modifiedAt: new Date().toISOString(),
     });
+    // ピークが組み立てるのも先頭ページだけ。2 ページ目以降は、あればそのまま残す（メインエディタの
+    // captureDocument と同じ決まり）。ノートとページの直下の、この版のアプリが知らない欄は、
+    // 上の base の spread で残っている。1 ページのノート（いまのノートすべて）では captured をそのまま返す
+    return carryUnknownFields(captured, base);
   }, [noteId]);
 
   // 保存処理（ref 経由で最新の store を参照し、依存を noteId のみに安定化）。

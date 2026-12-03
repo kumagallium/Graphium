@@ -51,4 +51,30 @@ describe("buildDocument が保存で落としてはいけないもの", () => {
     expect(body).not.toContain("sharedRef:");
     expect(source).toContain("sharedRef: sharedRefState");
   });
+
+  // 上の一覧は「この版のアプリが知っている欄」の書き忘れを防ぐ。この版が知らない欄
+  // （新しい版のアプリやほかの道具が足したもの）と 2 ページ目以降は、組み立ての最後に
+  // 読み込んだノートから写す（lib/document-unknown-fields）。写さないと、開いただけで
+  // 「保存された形と違う」と判定され、自動保存がそれらを消して書き込む
+  it("組み立てた doc は、知らない欄と 2 ページ目以降を initialDoc から写してから返す", () => {
+    expect(body).toContain("return carryUnknownFields(doc, initialDoc);");
+    // 写さずに返す出口を作らない
+    expect(body).not.toMatch(/return doc;/);
+  });
+});
+
+describe("SidePeek の組み立て（captureCurrentDoc）", () => {
+  const peekSource = readFileSync(resolve(__dirname, "../index-table/side-peek.tsx"), "utf8");
+
+  it("先頭ページだけを組み直したあと、2 ページ目以降を読み込んだノートから写して返す", () => {
+    const start = peekSource.indexOf("const captureCurrentDoc = useCallback");
+    expect(start).toBeGreaterThan(-1);
+    const end = peekSource.indexOf("const doSave = useCallback", start);
+    expect(end).toBeGreaterThan(start);
+    const peekBody = peekSource.slice(start, end);
+    // ノートとページの直下の知らない欄は、読み込んだノートを広げて残す
+    expect(peekBody).toContain("...base,");
+    expect(peekBody).toContain("...base.pages[0],");
+    expect(peekBody).toContain("return carryUnknownFields(captured, base);");
+  });
 });

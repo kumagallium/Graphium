@@ -13,6 +13,7 @@
 // 判定の本体は Rust（shared_write）。ここは手順と、衝突の返し方だけを持つ。
 
 import type { GraphiumDocument } from "../../lib/document-types";
+import { withoutUnknownFields } from "../../lib/document-unknown-fields";
 import type { AuthorIdentity } from "../document-provenance/types";
 import {
   LocalFolderSharedProvider,
@@ -207,7 +208,8 @@ export async function updateSharedNoteFromCopy(
     // 読める写し（失敗しても更新は成功のまま。結果として返す）。
     // 作者名は共有の作者のまま。履歴・メモの痕跡は共有コピーと同じ範囲で落とす
     // 来歴（.prov.jsonld）にも、更新した人の手元の関係（forkedFrom / sharedRef / フォルダ名）は出さない
-    const provBase: GraphiumDocument = { ...doc, title };
+    // 共有コピーと同じく、この版のアプリが知らない欄と 2 ページ目以降は外す
+    const provBase: GraphiumDocument = { ...withoutUnknownFields(doc), title };
     delete provBase.forkedFrom;
     delete provBase.sharedRef;
     if (existingDoc.noteContexts !== undefined) provBase.noteContexts = existingDoc.noteContexts;
