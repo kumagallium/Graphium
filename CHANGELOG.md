@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.189.0](https://github.com/kumagallium/Graphium/compare/v0.188.0...v0.189.0) - 2026-12-03
+
+- [fix] Charts: joined panels keep the same X when one has bars; add a line-thin bar width by @kumagallium in https://github.com/kumagallium/Graphium/pull/2046
+- [feat] AI chat can suggest adding a chart from a note's tables by @kumagallium in https://github.com/kumagallium/Graphium/pull/2050
+
 ## [v0.188.0](https://github.com/kumagallium/Graphium/compare/v0.187.2...v0.188.0) - 2026-12-03
 
 - [feat] Run HTML from AI answers and notes in an isolated frame, on click by @kumagallium in https://github.com/kumagallium/Graphium/pull/2038
