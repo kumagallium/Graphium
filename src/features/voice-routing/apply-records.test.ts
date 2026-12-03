@@ -21,6 +21,22 @@ describe("recordingStartFromName", () => {
 });
 
 describe("insertRecordsIntoSteps", () => {
+  it("リンクやメンションだけの段落は空とみなさず、置き換えない", () => {
+    for (const content of [
+      [{ type: "link", href: "https://example.com", content: [] }],
+      [{ type: "mention", props: { noteId: "n1" } }],
+      [{ type: "text", text: "  ", styles: {} }, { type: "mention", props: { noteId: "n1" } }],
+    ]) {
+      const document = [{ id: "s1", type: "step", children: [{ id: "p1", type: "paragraph", content, children: [] }] }];
+      const editor = { document, updateBlock: vi.fn(), insertBlocks: vi.fn() };
+      const r = insertRecordsIntoSteps(editor, [{ stepBlockId: "s1", text: "A" }]);
+      expect(r.inserted).toBe(1);
+      expect(editor.updateBlock).not.toHaveBeenCalled();
+      expect(editor.insertBlocks.mock.calls[0][1]).toBe("p1");
+      expect(editor.insertBlocks.mock.calls[0][2]).toBe("after");
+    }
+  });
+
   it("空の初期段落は置き換え、続きはその後ろに入れる", () => {
     const document = [
       { id: "s1", type: "step", children: [{ id: "p1", type: "paragraph", content: [], children: [] }] },
