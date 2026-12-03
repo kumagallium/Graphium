@@ -3772,6 +3772,16 @@ so it can be applied inside the editor once it becomes ready — otherwise a
 later edit in that same editor would resave the stale label and undo the
 rename.
 
+Which blocks hold a mention of the renamed note is decided from two
+records: the reference links (`provLinks` / `knowledgeLinks`), and the
+row-to-note map of each table (`tableMeta[blockId].noteLinks`). A note
+created from a table row's "create note" icon rewrites the cell to
+`@name` and records only the row-to-note map, with no reference link, so
+both the open-editor path and the direct file write read that map as
+well. The map's key is the row's name cell text and points at exactly one
+note, so a cell whose label was left behind by an earlier rename is
+brought to the current title on the next rename.
+
 ## 4. Distribution targets
 
 The same `src/` tree is built four different ways.
