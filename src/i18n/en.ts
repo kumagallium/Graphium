@@ -1538,6 +1538,7 @@ export const en: Record<string, string> = {
   "editProposal.chartColX": "X column",
   "editProposal.chartColY": "Y column",
   "editProposal.chartStack": "Offset layout",
+  "editProposal.chartPanels": "Panel split",
   "editProposal.chartStackDetail": "Offset layout settings change",
   "editProposal.chartColumnsTitle": "Which columns are plotted changes",
   "editProposal.chartNoDiff": "No visible change",

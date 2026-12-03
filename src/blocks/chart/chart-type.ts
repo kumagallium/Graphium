@@ -26,11 +26,14 @@ import {
   SYMBOL_SIZES,
   FIGURE_TYPE_ID_PATTERN,
   NEW_SOURCE_MAX_SERIES,
+  DEFAULT_PANELS_CONFIG,
+  PANEL_SPLIT_RANGE,
   parseChartBlockConfig,
   stripControlChars,
   type AxisDetail,
   type ChartBlockConfig,
   type ChartSeriesConfig,
+  type PanelsConfig,
   type StackConfig,
 } from "./chart-config";
 import { CHART_ASPECT_RATIOS } from "./chart-theme";
@@ -88,6 +91,8 @@ export type ChartTypeConfig = {
   yAxisDetail?: Partial<AxisDetail>;
   yRightAxisDetail?: Partial<AxisDetail>;
   stack?: Partial<StackConfig>;
+  /** 枠の分割（6 項目だけ。枠ごとの軸・段・凡例の位置は型に含めない） */
+  panels?: Partial<PanelsConfig>;
 };
 
 /** 型が系列に当てる見た目（許可リスト） */
@@ -198,6 +203,25 @@ function parseStackPatch(raw: unknown): Partial<StackConfig> | undefined {
   return out;
 }
 
+/** 枠の分割を部分指定で読む。rows / cols は範囲内の整数だけ。不正な項目は捨てる */
+function parsePanelsPatch(raw: unknown): Partial<PanelsConfig> | undefined {
+  if (!isPlainObject(raw)) return undefined;
+  const out: Partial<PanelsConfig> = {};
+  for (const key of ["rows", "cols"] as const) {
+    const v = own(raw, key);
+    if (typeof v === "number" && Number.isInteger(v) && v >= PANEL_SPLIT_RANGE.min && v <= PANEL_SPLIT_RANGE.max) {
+      out[key] = v;
+    }
+  }
+  for (const key of ["joinVertical", "joinHorizontal", "showPanelLabels"] as const) {
+    const v = own(raw, key);
+    if (typeof v === "boolean") out[key] = v;
+  }
+  const pos = own(raw, "labelPosition");
+  if (oneOf(STACK_LABEL_POSITIONS, pos)) out.labelPosition = pos;
+  return out;
+}
+
 /** 型の config を許可リストで読む。型の違う値・長すぎる文字列は捨てる */
 function parseTypeConfig(raw: unknown): ChartTypeConfig {
   const out: ChartTypeConfig = {};
@@ -232,6 +256,8 @@ function parseTypeConfig(raw: unknown): ChartTypeConfig {
   }
   const stack = parseStackPatch(own(raw, "stack"));
   if (stack) out.stack = stack;
+  const panels = parsePanelsPatch(own(raw, "panels"));
+  if (panels) out.panels = panels;
   return out;
 }
 
@@ -376,6 +402,7 @@ function overlayConfig(base: ChartBlockConfig, patch: ChartTypeConfig): ChartBlo
     if (patch[key]) next[key] = { ...base[key], ...patch[key] };
   }
   if (patch.stack) next.stack = { ...base.stack, ...patch.stack };
+  if (patch.panels) next.panels = { ...base.panels, ...patch.panels };
   return next;
 }
 
@@ -442,6 +469,14 @@ export function applyChartType(
     });
   }
 
+  // 枠の振り分け: 当てたあとの枠が 2 以上で、当てる前はどの系列も枠 0（まだ分けていない図）のときだけ、
+  // 系列を並び順に枠へ入れる（枠より系列が多ければ最後の枠）。1 本でも枠 1 以上なら振り直さない。
+  // 枠が 1 に戻る型では panelIndex を触らない（描画は範囲外を枠 0 として扱う）
+  const panelCount = next.panels.rows * next.panels.cols;
+  if (panelCount >= 2 && config.series.every((s) => (s.panelIndex ?? 0) === 0)) {
+    series = series.map((s, i) => ({ ...s, panelIndex: Math.min(i, panelCount - 1) }));
+  }
+
   const record = { id: type.id, version: type.version, name: chartTypeText(type.name, locale) };
   return parseChartBlockConfig(JSON.stringify({ ...next, series, figureType: record }));
 }
@@ -454,6 +489,11 @@ export type ChartTypeMeta = {
   name: string | LocalizedText;
   description?: string | LocalizedText;
 };
+
+/** 枠の分割が既定（1 × 1・つなげない・記号なし）のままか */
+function isDefaultPanels(p: PanelsConfig): boolean {
+  return (Object.keys(DEFAULT_PANELS_CONFIG) as (keyof PanelsConfig)[]).every((k) => p[k] === DEFAULT_PANELS_CONFIG[k]);
+}
 
 function clampText(s: string, max: number): string {
   return s.length > max ? s.slice(0, max) : s;
@@ -531,6 +571,7 @@ export function chartTypeFromConfig(
       yAxisDetail: config.yAxisDetail,
       yRightAxisDetail: config.yRightAxisDetail,
       stack: config.stack,
+      ...(isDefaultPanels(config.panels) ? {} : { panels: config.panels }),
     },
     seriesStyle: style,
   };

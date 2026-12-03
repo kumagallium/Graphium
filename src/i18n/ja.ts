@@ -1538,6 +1538,7 @@ export const ja: Record<string, string> = {
   "editProposal.chartColX": "X 列",
   "editProposal.chartColY": "Y 列",
   "editProposal.chartStack": "オフセット表示",
+  "editProposal.chartPanels": "枠の分割",
   "editProposal.chartStackDetail": "オフセット表示の設定が変わります",
   "editProposal.chartColumnsTitle": "列の割り当てが変わります",
   "editProposal.chartNoDiff": "見た目の変わる点はありません",

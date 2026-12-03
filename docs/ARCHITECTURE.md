@@ -522,7 +522,11 @@ talks to LLM and embedding backends.
   (`connect: "data"`, for loops and back-and-forth sweeps), step, or fill
   the area below; the figure can make one unit equally long on both numeric
   axes (`equalAspect`), widening the narrower range around its centre and
-  never moving an axis the user fixed. Figure types can express all of
+  never moving an axis the user fixed. Figure types can also split the frame into panels (`config.panels`: rows,
+  columns, joining, panel labels; never per-panel axes). Applying a type that
+  makes two or more panels to a figure whose series are all still in panel 0
+  assigns the series to panels in order (extra series go to the last panel);
+  a figure already split is not reassigned. Figure types can express all of
   these, but an error column is only ever assigned by name hints — a type
   never writes one directly. **Tables with a date/time column** complement it on the input
   side: any standard table can be given a `datetime-auto` column (from
@@ -2646,7 +2650,11 @@ Notes:
   is returned to the model as an error rather than dropped, columns must
   belong to the table the series already reads, and series cannot be
   added, removed or repointed (checked again when applying, so a saved or
-  imported chat cannot repoint a chart). The change is an ordinary
+  imported chat cannot repoint a chart). It can also split the chart into
+  panels (`config.panels`); the only series property it may change besides
+  columns and style is the panel assignment that the split itself produces
+  (series fill the panels in order), and any other `panelIndex` change is
+  refused. The change is an ordinary
   proposal (`op: "chart"`, `before` / `after` being the block's
   `props.config`), shown as a list of what changes with column
   reassignments set apart, and applied, refused as stale, or undone
