@@ -1075,3 +1075,62 @@ describe("buildOption（軸の逆向き・対数）", () => {
     expect(option.yAxis.map((a: any) => a.type)).toEqual(["log", "log"]);
   });
 });
+
+describe("棒と数値の X 軸: 軸の自動の広がり（containShape）", () => {
+  const withBar = (over: Partial<ChartBlockConfig>, barWidth?: "line" | "narrow") =>
+    buildOption(
+      numericResult,
+      config({
+        series: [
+          { sourceBlockId: "t1", xColumn: "2theta", yColumn: "Intensity" },
+          { sourceBlockId: "t1", xColumn: "2theta", yColumn: "Reference", type: "bar", ...(barWidth ? { barWidth } : {}), panelIndex: 1 },
+        ],
+        ...over,
+      })
+    ) as any;
+  const xAxesOf = (option: any): any[] => (Array.isArray(option.xAxis) ? option.xAxis : [option.xAxis]);
+
+  it("縦につないだ枠は、棒があっても X を広げない（段ごとに位置がずれないように）", () => {
+    const option = withBar({ panels: { ...DEFAULT_PANELS_CONFIG, rows: 2, joinVertical: true } }, "narrow");
+    const axes = xAxesOf(option);
+    expect(axes).toHaveLength(2);
+    expect(axes.every((x) => x.containShape === false)).toBe(true);
+    expect(axes[0].min).toBe(axes[1].min);
+    expect(axes[0].max).toBe(axes[1].max);
+  });
+
+  it("線の太さの棒だけの枠は広げない。幅のある棒は ECharts の既定のまま", () => {
+    expect(xAxesOf(withBar({}, "line"))[0].containShape).toBe(false);
+    expect(xAxesOf(withBar({}, "narrow"))[0].containShape).toBeUndefined();
+    expect(xAxesOf(buildOption(numericResult, config()))[0].containShape).toBeUndefined();
+  });
+
+  it("線の太さの棒は px で渡す（データの間隔によらない）", () => {
+    const bar = withBar({}, "line").series.find((s: any) => s.type === "bar");
+    expect(bar.barWidth).toBe(2);
+  });
+
+  it("実際に描いても、つなげた 2 段で同じ X の値が同じ横位置に来る", () => {
+    const fig = buildChart(
+      numericResult,
+      config({
+        panels: { ...DEFAULT_PANELS_CONFIG, rows: 2, joinVertical: true },
+        series: [
+          { sourceBlockId: "t1", xColumn: "2theta", yColumn: "Intensity" },
+          { sourceBlockId: "t1", xColumn: "2theta", yColumn: "Reference", type: "bar", barWidth: "wide", panelIndex: 1 },
+        ],
+      }),
+      [{ id: "t1", label: "t1", kind: "table" }],
+      { width: 640 }
+    );
+    const chart = echarts.init(null as never, null as never, { renderer: "svg", ssr: true, width: 640, height: fig.height });
+    chart.setOption(fig.option as any);
+    // 軸の範囲（scale）ではなく、描かれる位置で比べる（containShape は位置の側に効く）
+    const at = [0, 1].map((i) => {
+      const axis = (chart as any).getModel().getComponent("xAxis", i).axis;
+      return [10, 20, 30].map((v) => axis.toGlobalCoord(axis.dataToCoord(v)));
+    });
+    chart.dispose();
+    at[0].forEach((px, k) => expect(at[1][k]).toBeCloseTo(px, 3));
+  });
+});

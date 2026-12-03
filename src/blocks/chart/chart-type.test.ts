@@ -768,3 +768,12 @@ describe("perSeries の穴あき配列", () => {
     expect(t?.perSeries).toEqual([{}, { axis: "right" }]);
   });
 });
+
+describe("棒の幅: 線", () => {
+  it("型とノートの設定の両方で barWidth: line を読める", () => {
+    const t = parseChartType({ ...validRaw(), slots: [], perSeries: [{}, { type: "bar", barWidth: "line" }] })!;
+    expect(t.perSeries).toEqual([{}, { type: "bar", barWidth: "line" }]);
+    const cfg = parseChartBlockConfig(JSON.stringify({ series: [{ sourceBlockId: "t1", xColumn: "x", yColumn: "y", barWidth: "line" }] }));
+    expect(cfg.series[0].barWidth).toBe("line");
+  });
+});

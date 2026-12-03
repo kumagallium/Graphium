@@ -734,6 +734,7 @@ function SeriesStyleEditor({
                   style={styleStyles.select}
                 >
                   <option value="auto">{t("chart.barWidthAuto")}</option>
+                  <option value="line">{t("chart.barLine")}</option>
                   <option value="narrow">{t("chart.barNarrow")}</option>
                   <option value="medium">{t("chart.sizeMedium")}</option>
                   <option value="wide">{t("chart.barWide")}</option>
