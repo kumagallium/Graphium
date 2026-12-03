@@ -4380,6 +4380,7 @@ export const ja: Record<string, string> = {
   "chart.sizeLarge": "大",
   "chart.barWidth": "棒の幅",
   "chart.barWidthAuto": "自動",
+  "chart.barLine": "線",
   "chart.barNarrow": "細い",
   "chart.barWide": "太い",
   "chart.stacked": "積み上げ",

@@ -4318,6 +4318,7 @@ export const ko: Record<string, string> = {
   "chart.sizeLarge": "크게",
   "chart.barWidth": "막대 너비",
   "chart.barWidthAuto": "자동",
+  "chart.barLine": "선",
   "chart.barNarrow": "좁게",
   "chart.barWide": "넓게",
   "chart.stacked": "누적",

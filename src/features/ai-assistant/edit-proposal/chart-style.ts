@@ -412,6 +412,7 @@ const LEVEL_KEYS: Record<string, string> = { thin: "chart.widthThin", medium: "c
 const SIZE_KEYS: Record<string, string> = { small: "chart.sizeSmall", medium: "chart.sizeMedium", large: "chart.sizeLarge" };
 const BAR_WIDTH_KEYS: Record<string, string> = {
   auto: "chart.barWidthAuto",
+  line: "chart.barLine",
   narrow: "chart.barNarrow",
   medium: "chart.sizeMedium",
   wide: "chart.barWide",

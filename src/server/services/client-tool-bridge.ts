@@ -159,7 +159,8 @@ export const CLIENT_TOOL_DEFS: Record<string, { description: string; inputSchema
       "connect points in table row order (loops, back-and-forth) → seriesStyle.connect = \"data\"; step line → seriesStyle.step = true; " +
       "fill under the line → seriesStyle.area = true; stacked bars → config.chartType = \"bar\" and seriesStyle.stacked = true; " +
       "a second Y axis on the right for one series → perSeries with that series' item { axis: \"right\" } (perSeries item i is series i+1; use {} for series left as they are), name it with config.yRightAxisName; " +
-      "a line over bars → perSeries item { type: \"line\" } for that series; split into panels stacked vertically (or side by side) → config.panels.rows / cols (series go into the panels in order), join panels to share the axis → config.panels.joinVertical / joinHorizontal; error bars → series [{ index, errorColumn }]; " +
+      "a line over bars → perSeries item { type: \"line\" } for that series; " +
+      "positions with heights (a peak list, events) as thin vertical lines → that series' perSeries item { type: \"bar\", barWidth: \"line\" }; split into panels stacked vertically (or side by side) → config.panels.rows / cols (series go into the panels in order), join panels to share the axis → config.panels.joinVertical / joinHorizontal; error bars → series [{ index, errorColumn }]; " +
       "use another column for X or Y → series [{ index, xColumn or yColumn }]. Never tell the user to reorder or edit the table to get these. " +
       "Express the look as a chart figure type: `config` can set chartType " +
       "(line, bar, scatter, histogram), xAxisName, yAxisName, yRightAxisName, xAxisKind, xMin/xMax/yMin/yMax/yRightMin/yRightMax (strings), " +

@@ -99,8 +99,11 @@ export type SeriesConnect = "x" | "data";
 /** マーカーの大きさ（実寸は chart-theme.ts の CHART_SYMBOL_SIZES） */
 export type SeriesSymbolSize = "small" | "medium" | "large";
 
-/** 棒の幅（実寸は chart-theme.ts の CHART_BAR_WIDTHS）。auto は ECharts 任せ */
-export type SeriesBarWidth = "auto" | "narrow" | "medium" | "wide";
+/**
+ * 棒の幅（実寸は chart-theme.ts の CHART_BAR_WIDTHS）。auto は ECharts 任せ。
+ * line は線の太さの棒（位置と高さだけのデータ = ピークの一覧などを、縦の線で示す）
+ */
+export type SeriesBarWidth = "auto" | "line" | "narrow" | "medium" | "wide";
 
 /**
  * 軸ごとの詳細設定（eureco の「詳細設定」に対応）。
@@ -549,7 +552,7 @@ export const SYMBOL_SHAPES: SeriesSymbolShape[] = [
 ];
 export const SERIES_CONNECTS: SeriesConnect[] = ["x", "data"];
 export const SYMBOL_SIZES: SeriesSymbolSize[] = ["small", "medium", "large"];
-export const BAR_WIDTHS: SeriesBarWidth[] = ["auto", "narrow", "medium", "wide"];
+export const BAR_WIDTHS: SeriesBarWidth[] = ["auto", "line", "narrow", "medium", "wide"];
 export const STACK_LABEL_POSITIONS: StackLabelPosition[] = [
   "top-left",
   "top-right",

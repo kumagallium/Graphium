@@ -4377,6 +4377,7 @@ export const en: Record<string, string> = {
   "chart.sizeLarge": "Large",
   "chart.barWidth": "Bar width",
   "chart.barWidthAuto": "Auto",
+  "chart.barLine": "Line",
   "chart.barNarrow": "Narrow",
   "chart.barWide": "Wide",
   "chart.stacked": "Stacked",
