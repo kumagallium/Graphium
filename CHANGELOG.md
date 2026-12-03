@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.187.0](https://github.com/kumagallium/Graphium/compare/v0.186.0...v0.187.0) - 2026-12-03
+
+- [feat] Figure types: stacked bars, a right Y axis and bars with a line by @kumagallium in https://github.com/kumagallium/Graphium/pull/2040
+
 ## [v0.186.0](https://github.com/kumagallium/Graphium/compare/v0.185.0...v0.186.0) - 2026-12-03
 
 - [feat] Mermaid diagrams in chat and a diagram block in notes by @kumagallium in https://github.com/kumagallium/Graphium/pull/2033
