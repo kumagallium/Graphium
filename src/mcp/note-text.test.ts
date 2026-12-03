@@ -323,3 +323,16 @@ describe("blocksToMarkdown（図ブロック）", () => {
     expect(blocksToMarkdown([{ type: "diagram", props: { source: "" }, children: [] }])).toBe("");
   });
 });
+
+describe("blocksToMarkdown（HTML の画面ブロック）", () => {
+  it("```html のフェンスで出す（動かさず、黙って落とさない）", () => {
+    const md = blocksToMarkdown([{ type: "htmlPreview", props: { source: "<p>x</p>" }, children: [] }]);
+    expect(md).toBe("```html\n<p>x</p>\n```");
+  });
+
+  it("文の中の ``` より長い fence で囲む。空なら何も出さない", () => {
+    const md = blocksToMarkdown([{ type: "htmlPreview", props: { source: "<pre>```x```</pre>" }, children: [] }]);
+    expect(md.startsWith("````html\n")).toBe(true);
+    expect(blocksToMarkdown([{ type: "htmlPreview", props: { source: "" }, children: [] }])).toBe("");
+  });
+});

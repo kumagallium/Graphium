@@ -1,0 +1,133 @@
+// HTML を隔離した枠で動かす部品（MCP Apps と同じ隔離ページ。橋なし・許可先なし）
+//
+//  - 枠は sandbox="allow-scripts"（allow-same-origin は付けない）・referrerPolicy no-referrer・allow 属性なし。
+//    src は許可先を付けない隔離ページ（connect-src 'none'。外部の読み込みは全部不可）
+//  - 親がするのは「この枠の window からの ready を受け、HTML を 1 回渡す」だけ。枠からのほかのメッセージは受けない。
+//    2 回目の ready は、枠が自分で遷移した印なので HTML を渡さず閉じて、1 行の説明を出す
+//  - 枠が自分で別のページへ遷移したら（load の回数と、隔離ページの生きている印の途切れで見張る。mcp-apps/frame-watch.ts）、
+//    枠を外して 1 行の説明にする
+//  - 隔離ページに届かない環境（公開 Web 版など）は ready が来ないので、5 秒で 1 行の説明にする
+//  - 高さは自動で合わせない。初期 360px、利用者が縦に伸縮できる（CSS resize: vertical・120〜2400px）
+
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { PANEL_SANDBOX, SANDBOX_HTML_TYPE, SANDBOX_READY_TYPE, htmlGateFor, sandboxSrc } from "../mcp-apps/sandbox";
+import { FRAME_MAX_LOADS, sandboxTokenOf, startFrameWatch, type FrameWatch } from "../mcp-apps/frame-watch";
+import { useT } from "../../i18n";
+import {
+  HTML_PREVIEW_INITIAL_HEIGHT,
+  HTML_PREVIEW_MAX_HEIGHT,
+  HTML_PREVIEW_MIN_HEIGHT,
+  HTML_PREVIEW_READY_TIMEOUT_MS,
+} from "./html-preview";
+
+type FrameState = "waiting" | "running" | "unreachable" | "navigated";
+
+export function HtmlPreviewFrame({ html, onStop, title }: { html: string; onStop: () => void; title?: string }) {
+  const t = useT();
+  const [iframeEl, setIframeEl] = useState<HTMLIFrameElement | null>(null);
+  const [state, setState] = useState<FrameState>("waiting");
+  const stateRef = useRef<FrameState>("waiting");
+  stateRef.current = state;
+  // 枠の load の回数と、遷移の見張り
+  const loadsRef = useRef(0);
+  const watchRef = useRef<FrameWatch | null>(null);
+
+  // 枠の ready を受けて HTML を 1 回渡す。枠の load より前に聞き始めたいので layout effect
+  useLayoutEffect(() => {
+    const frameWindow = iframeEl?.contentWindow;
+    if (!iframeEl || !frameWindow) return;
+    const gate = htmlGateFor(iframeEl);
+    loadsRef.current = 0;
+    const onMessage = (event: MessageEvent) => {
+      // この枠の window からの ready だけ。ほかのメッセージ・ほかの送信元は受けない
+      if (event.source !== frameWindow) return;
+      const data = event.data as { type?: unknown } | null;
+      if (!data || data.type !== SANDBOX_READY_TYPE) return;
+      if (gate.next() === "navigated") {
+        setState("navigated");
+        return;
+      }
+      // 生きている印（token）を持たない隔離ページでは遷移を見張れないので、動かさない
+      const token = sandboxTokenOf(data);
+      if (!token) {
+        setState("unreachable");
+        return;
+      }
+      // 枠のオリジンは不透明（"null"）なので targetOrigin は "*"。送るのは枠の window だけ
+      frameWindow.postMessage({ type: SANDBOX_HTML_TYPE, html }, "*");
+      setState("running");
+      // 隔離ページの生きている印が途切れたら、枠が別のページへ遷移したとみなす
+      watchRef.current?.dispose();
+      watchRef.current = startFrameWatch({ frameWindow, token, onLost: () => setState("navigated") });
+    };
+    window.addEventListener("message", onMessage);
+    return () => {
+      window.removeEventListener("message", onMessage);
+      watchRef.current?.dispose();
+      watchRef.current = null;
+    };
+  }, [iframeEl, html]);
+
+  // 隔離ページに届かない環境: ready が来なければ説明にする
+  useEffect(() => {
+    if (state !== "waiting") return;
+    const timer = setTimeout(() => {
+      if (stateRef.current === "waiting") setState("unreachable");
+    }, HTML_PREVIEW_READY_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [state]);
+
+  if (state === "unreachable" || state === "navigated") {
+    return (
+      <div className="mt-1 text-xs text-muted-foreground" role="note" data-test="html-preview-notice">
+        {state === "unreachable" ? t("htmlPreview.unreachable") : t("htmlPreview.navigated")}
+        <button
+          type="button"
+          onClick={onStop}
+          className="ml-2 rounded border border-border px-2 py-0.5 text-foreground hover:bg-muted"
+        >
+          {t("htmlPreview.stop")}
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mt-1 w-full" data-test="html-preview-frame">
+      {/* 縦に伸縮できる（初期 360px・120〜2400px）。枠は囲みいっぱいに広げる */}
+      <div
+        className="w-full overflow-hidden rounded-md border border-border bg-white"
+        style={{
+          height: HTML_PREVIEW_INITIAL_HEIGHT,
+          minHeight: HTML_PREVIEW_MIN_HEIGHT,
+          maxHeight: HTML_PREVIEW_MAX_HEIGHT,
+          resize: "vertical",
+        }}
+      >
+        <iframe
+          ref={setIframeEl}
+          title={title ?? t("htmlPreview.frameTitle")}
+          src={sandboxSrc()}
+          sandbox={PANEL_SANDBOX}
+          referrerPolicy="no-referrer"
+          // load は、隔離ページと document.close で 2 回。それを超えたら遷移か書き直しなので閉じる
+          onLoad={() => {
+            loadsRef.current += 1;
+            if (loadsRef.current > FRAME_MAX_LOADS && stateRef.current === "running") setState("navigated");
+          }}
+          className="block h-full w-full border-0"
+        />
+      </div>
+      <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
+        <span className="min-w-0">{t("htmlPreview.noNetwork")}</span>
+        <button
+          type="button"
+          onClick={onStop}
+          className="shrink-0 rounded border border-border px-2 py-0.5 text-foreground hover:bg-muted"
+        >
+          {t("htmlPreview.stop")}
+        </button>
+      </div>
+    </div>
+  );
+}
