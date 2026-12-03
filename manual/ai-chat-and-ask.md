@@ -342,6 +342,20 @@ What the AI receives is the chart's settings and the column names of the tables 
 
 If you ask for a figure Graphium can't draw yet (a heatmap, or points colored or sized by a value), the AI says so briefly and suggests nothing.
 
+### Asking for a new chart <Badge type="tip" text="Added in v0.189.0 (2026-12-03)" /> {#asking-for-a-new-chart}
+
+If a note has a table, you can ask the chat for a figure even when there is no chart yet ("draw a figure of this measurement"). The AI suggests adding a chart that reads the tables in the note.
+
+- A **New chart** card appears under the answer. It shows where the chart goes, which columns each series uses (X column, Y column, error column), and what differs from the default look
+- Press **Apply** and the chart is added to the note, right after one of the tables it reads or after the paragraph named on the card. **Undo** removes it
+- Series can come from different tables. A measured curve in the upper panel and a peak list from another table as thin vertical lines in the lower panel can be one suggestion
+- A chart can only read tables and data tables in the same note. It can't be made from tables in other notes or from data that is not in a table
+- The AI does not set series names, colors or a caption. Add them in the settings panel afterwards
+
+What the AI receives is the tables' names and column names. In the chat beside a note, the note's text (tables included) is sent as before.
+
+The AI can't add a series to a chart that already exists. If you ask for more data, it suggests a new chart.
+
 ## The Composer (⌘K / Ctrl+K) {#the-composer-k}
 
 Press `⌘K` (`Ctrl+K` on Windows/Linux) to open the Composer — one input for both "find a note" and "ask the AI". The AI half needs a registered AI model; the search half does not. `Esc` closes it. The **Search** button at the top of the left nav opens the same Composer.

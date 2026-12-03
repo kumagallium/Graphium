@@ -28,6 +28,7 @@ Newest month first. Tinted chips are that month's highlights. Pick an area to se
 
 | Version | Date | Milestone |
 |---|---|---|
+| **v0.189.0** | 2026-12-03 | [Ask the chat for a new chart](/ai-chat-and-ask#asking-for-a-new-chart). With a table in the note, the AI suggests a chart to add; press Apply and it goes in after the table. |
 | **v0.185.0** | 2026-12-03 | [Ask the chat for a chart look](/ai-chat-and-ask#asking-for-a-chart-look). Say how a chart should look; the AI suggests the change as a card you apply or skip. |
 | **v0.184.0** | 2026-12-02 | [Chart figure types and drawing](/notes-and-editor#chart-figure-types). Save settings as a type and share it; add error bars, row-order lines and equal axis scales. |
 | **v0.183.0** | 2026-12-02 | [Calling a tool from a note](/notes-and-editor#calling-a-tool-from-a-note). Without AI, type values or pick a table column and the MCP App goes into the note. |
