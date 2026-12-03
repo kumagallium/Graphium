@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.187.1](https://github.com/kumagallium/Graphium/compare/v0.187.0...v0.187.1) - 2026-12-03
+
+- [docs] Manual: per-series settings and panels in figure types (v0.187.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2042
+- [fix] Follow renames for notes created from a table row by @kumagallium in https://github.com/kumagallium/Graphium/pull/2044
+- [fix] PROV export: write @-linked notes as references, not influences by @kumagallium in https://github.com/kumagallium/Graphium/pull/2039
+
 ## [v0.187.0](https://github.com/kumagallium/Graphium/compare/v0.186.0...v0.187.0) - 2026-12-03
 
 - [feat] Figure types: stacked bars, a right Y axis and bars with a line by @kumagallium in https://github.com/kumagallium/Graphium/pull/2040
