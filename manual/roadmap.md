@@ -28,6 +28,7 @@ Newest month first. Tinted chips are that month's highlights. Pick an area to se
 
 | Version | Date | Milestone |
 |---|---|---|
+| **v0.185.0** | 2026-12-03 | [Ask the chat for a chart look](/ai-chat-and-ask#asking-for-a-chart-look). Say how a chart should look; the AI suggests the change as a card you apply or skip. |
 | **v0.184.0** | 2026-12-02 | [Chart figure types and drawing](/notes-and-editor#chart-figure-types). Save settings as a type and share it; add error bars, row-order lines and equal axis scales. |
 | **v0.183.0** | 2026-12-02 | [Calling a tool from a note](/notes-and-editor#calling-a-tool-from-a-note). Without AI, type values or pick a table column and the tool's panel goes into the note. |
 | **v0.181.0** | 2026-12-02 | [Panels from connected servers in chat](/ai-chat-and-ask#panels-from-connected-servers). When the AI uses a tool that has a panel, the panel opens under the answer — a structure you can turn, for example. |

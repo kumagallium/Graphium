@@ -567,6 +567,8 @@ The table stays the source of truth: edit a cell or add a record and the chart f
 
 For figures that should follow the same conventions every time. Save the current chart settings as a **type**, then apply it to another chart.
 
+You can also ask for a look in words; see [Asking for a chart look](/ai-chat-and-ask#asking-for-a-chart-look). <Badge type="tip" text="Added in v0.185.0 (2026-12-03)" />
+
 The **Type & Series** tab of the settings panel starts with a **Figure type** row.
 
 - **Save current settings as a type**: in the **More** menu on the right. Give it a **Type name** and it is saved as one of your types. With no types yet, the row says "Save the current settings as a type to apply them here".
