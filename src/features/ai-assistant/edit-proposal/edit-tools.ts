@@ -2,18 +2,21 @@
 //   read_for_edit: 対象のノート・スキルを、ブロックの番号（b1 …）付きで読む
 //   propose_edit:  変更を修正案として出す。その場では書き換えない（回答の下のカードで利用者が反映する）
 //   propose_chart_style: チャートの見た目（図の型の形）と、系列の列の選び直しを修正案として出す（同じカードに並ぶ）
+//   propose_new_chart: ノートの中の表から、新しいチャートを足す案を出す（同じカードに並ぶ）
 // 番号は read_for_edit で読んだ時点のブロックに振る。propose_edit はその時点の本文を before に控え、
 // 反映するときに今の本文と照らす（edit-ops.ts）。
 
 import type { ChatEditChange, ChatEditProposal } from "../../../lib/document-types";
 import { getEditFileHost, readTargetBlocks, type EditTarget } from "./controller";
-import { buildChartStyleChange, chartRawConfig, findBlockById, sameChartConfig } from "./chart-style";
+import { CHART_BLOCK_TYPE, buildChartStyleChange, buildNewChart, chartRawConfig, findBlockById, sameChartConfig } from "./chart-style";
+import { serializeNewBlock } from "./new-block";
 import { formatBlocksForAi, listBlocksForEdit, markdownToNewBlocks, type BlockForEdit } from "./edit-ops";
 
 export const READ_FOR_EDIT_TOOL = "read_for_edit";
 export const PROPOSE_EDIT_TOOL = "propose_edit";
 export const PROPOSE_CHART_STYLE_TOOL = "propose_chart_style";
-export const EDIT_TOOL_NAMES = [READ_FOR_EDIT_TOOL, PROPOSE_EDIT_TOOL, PROPOSE_CHART_STYLE_TOOL] as const;
+export const PROPOSE_NEW_CHART_TOOL = "propose_new_chart";
+export const EDIT_TOOL_NAMES = [READ_FOR_EDIT_TOOL, PROPOSE_EDIT_TOOL, PROPOSE_CHART_STYLE_TOOL, PROPOSE_NEW_CHART_TOOL] as const;
 
 /** 1 回の提案で出せる変更の上限（カードが読み切れる量に抑える） */
 const MAX_CHANGES = 20;
@@ -26,6 +29,9 @@ export type EditToolSession = {
   /** この回答で出した修正案（対象ごとに 1 件） */
   proposals(): ChatEditProposal[];
 };
+
+/** AI が渡した番号をエラー文に戻すときの形（英数字だけ・短く） */
+const safeHandle = (s: string) => s.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 20);
 
 type ReadState = { target: EditTarget; blocks: Map<string, BlockForEdit> };
 
@@ -161,6 +167,66 @@ export function createEditToolSession(opts: {
     );
   };
 
+  const proposeNewChart = async (input: Record<string, unknown>): Promise<string> => {
+    const target = resolve(input.target);
+    if (typeof target === "string") return target;
+    if (target.kind !== "note") return "Error: a chart can only be added to a note.";
+    const state = reads.get(keyOf(target));
+    if (!state) return `Error: call ${READ_FOR_EDIT_TOOL} for "${target.title}" first.`;
+    const clean = (v: unknown) => (typeof v === "string" ? v.trim().replace(/^\[|\]$/g, "") : "");
+    const rawSeries = Array.isArray(input.series) ? input.series : [];
+    if (rawSeries.length === 0) return "Error: series is required.";
+    // 表はブロックの番号（b3 など）で受け、読んだ時点のブロック ID に直す
+    const series: Array<Record<string, unknown>> = [];
+    for (const [i, item] of rawSeries.entries()) {
+      const s = (item ?? {}) as Record<string, unknown>;
+      const handle = clean(s.table);
+      const info = state.blocks.get(handle);
+      if (!info) return `Error: series #${i + 1}: unknown block "${safeHandle(handle)}". Use the handle of a table from ${READ_FOR_EDIT_TOOL}.`;
+      if (info.table === undefined) return `Error: series #${i + 1}: ${handle} is not a table a chart can read.`;
+      const { table: _table, ...columns } = s;
+      series.push({ ...columns, sourceBlockId: info.id });
+    }
+    // 置く場所: 指定が無ければ、最初の系列の表のすぐ後ろ
+    const afterHandle = clean(input.after);
+    const anchor = afterHandle ? state.blocks.get(afterHandle) : state.blocks.get(clean((rawSeries[0] as Record<string, unknown>).table));
+    if (!anchor) return `Error: unknown block "${safeHandle(afterHandle)}" for after.`;
+    // 置けるのは、使う表の直後か、本文のあるブロックの直後（カードに場所を出せる所だけ）
+    if (!series.some((x) => x.sourceBlockId === anchor.id) && anchor.markdown.trim() === "") {
+      return "Error: after must be one of the tables the chart reads, or a block with text.";
+    }
+    const prevCount = (proposals.get(keyOf(target))?.changes ?? []).length;
+    if (prevCount >= MAX_CHANGES) return `Error: at most ${MAX_CHANGES} changes per answer.`;
+    const blocks = await readTargetBlocks(target);
+    if (!blocks || !findBlockById(blocks, anchor.id)) return `Error: the note changed after you read it. Call ${READ_FOR_EDIT_TOOL} again.`;
+    const built = buildNewChart({ blocks, series, figureType: input.figureType });
+    if (!built.ok) return `Error: ${built.error}`;
+
+    const reason = typeof input.reason === "string" ? input.reason.trim().slice(0, 300) : "";
+    const prev = proposals.get(keyOf(target));
+    // 同じ場所へのチャートの案を出し直したときは、前の案を置き換える
+    const kept = (prev?.changes ?? []).filter((c) => !(c.op === "block" && c.blockId === anchor.id));
+    proposals.set(keyOf(target), {
+      id: prev?.id ?? crypto.randomUUID(),
+      target,
+      ...(reason || prev?.reason ? { reason: reason || prev?.reason } : {}),
+      changes: [
+        ...kept,
+        {
+          id: crypto.randomUUID(),
+          op: "block",
+          blockId: anchor.id,
+          before: anchor.markdown,
+          after: serializeNewBlock({ type: CHART_BLOCK_TYPE, props: { config: built.config } }),
+        },
+      ],
+    });
+    return (
+      `Proposed a new chart in "${target.title}". Nothing has been added yet: ` +
+      "the user sees it as a card under your answer and chooses whether to add it."
+    );
+  };
+
   return {
     toolNames: [...EDIT_TOOL_NAMES],
     async execute(name, input) {
@@ -168,6 +234,7 @@ export function createEditToolSession(opts: {
         if (name === READ_FOR_EDIT_TOOL) return await readForEdit(input);
         if (name === PROPOSE_EDIT_TOOL) return await proposeEdit(input);
         if (name === PROPOSE_CHART_STYLE_TOOL) return await proposeChartStyle(input);
+        if (name === PROPOSE_NEW_CHART_TOOL) return await proposeNewChart(input);
         return `Error: unknown tool ${name}.`;
       } catch (err) {
         return `Error: ${err instanceof Error ? err.message : String(err)}`;

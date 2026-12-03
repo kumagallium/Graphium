@@ -1492,11 +1492,15 @@ type ScopeChat = {
         id: string;
         // insert = after blockId. chart = a chart block's settings
         // (`propose_chart_style`): before / after are its `props.config`
-        // JSON, and applying replaces only that prop
-        op: "replace" | "insert" | "delete" | "chart";
+        // JSON, and applying replaces only that prop. block = add a
+        // non-text block after blockId: `after` is `{ type, props }` JSON for
+        // a registered kind (today only `chart`, from `propose_new_chart`),
+        // re-validated against the note when applied (its tables and
+        // columns must still exist; nothing but allow-listed settings)
+        op: "replace" | "insert" | "delete" | "chart" | "block";
         blockId: string;
         before: string;
-        after?: string;                      // Markdown; replace / insert (chart: config JSON)
+        after?: string;                      // Markdown; replace / insert (chart: config JSON; block: { type, props } JSON)
       }[];
     }[];
     // Assistant messages only: panels of outside MCP servers (MCP Apps)

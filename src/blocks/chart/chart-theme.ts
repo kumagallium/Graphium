@@ -68,7 +68,8 @@ export const CHART_SYMBOL_SIZES = {
 } as const;
 
 /** 棒の幅（カテゴリ幅に対する比）。auto は ECharts の自動配分に任せる */
-export const CHART_BAR_WIDTHS = { narrow: "30%", medium: "50%", wide: "80%" } as const;
+// line は帯の幅に対する割合でなく px（データの間隔によらず、線の太さで立つ）
+export const CHART_BAR_WIDTHS = { line: 2, narrow: "30%", medium: "50%", wide: "80%" } as const;
 
 /**
  * アスペクト比（幅 ÷ 高さ）。standard は A 判の √2:1。

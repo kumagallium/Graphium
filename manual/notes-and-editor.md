@@ -190,6 +190,8 @@ Typing `/` shows the standard blocks and Graphium's own items in one list. Every
 | **Formula** | "Show a formula on its own line (LaTeX)" |
 | **Inline formula** | "Put a formula inside a sentence (LaTeX)" |
 | **MCP App** <Badge type="tip" text="Added in v0.183.0 (2026-12-02)" /> | "Call a tool on a connected server and place its panel in the note" — see [MCP Apps](#tool-panels) |
+| **Diagram (Mermaid)** <Badge type="tip" text="Added in v0.186.0 (2026-12-03)" /> | "Draw a flowchart or sequence diagram from text" — see [Diagrams](#diagrams) |
+| **HTML preview** <Badge type="tip" text="Added in v0.188.0 (2026-12-03)" /> | "Show HTML as code and run it in an isolated frame when you press Run" — see [HTML preview](#html-preview) |
 
 ### Media
 
@@ -375,6 +377,42 @@ Type `/` and choose **MCP App**. Then pick a **Server** (one registered in Setti
 In the Windows desktop app, or when the server is not registered or is turned off, the block shows what was sent to the tool (and a still image, if the tool returned one) instead of the panel. Notes from other people in a shared folder show **Open the panel** first; the panel loads only when you press it, and you cannot change their input.
 :::
 
+## Diagrams <Badge type="tip" text="Added in v0.186.0 (2026-12-03)" /> {#diagrams}
+
+A Diagram block turns text written in [Mermaid](https://mermaid.js.org/) into a figure: a flowchart, a sequence diagram, a state diagram and so on. The note keeps the text, so you can change the diagram by editing a few words.
+
+![A Diagram block in a note: a bread-making flowchart Mix → First rise → Shape → Proof → Bake, with an Edit button](/screenshots/note-diagram-block.png)
+
+- Type `/` and choose **Diagram (Mermaid)**. An empty block offers **Insert an example**; press it, then **Edit** to replace the example with your own text. **Close** puts the text away and leaves the figure
+- A diagram in an AI answer can be kept as this block, too. See [Diagrams and HTML in answers](/ai-chat-and-ask#diagrams-and-html-in-answers)
+- Settings written into the text (a `---` header or `%%{init}%%`) are left out, so a theme or title copied from another Mermaid editor does not carry over
+- Exporting the note as Markdown writes the text as a ```` ```mermaid ```` block, and importing such a block brings it back as a Diagram block. The text also goes to AI tools that read the note through [MCP](/mcp-server)
+- If the text has a mistake, "Could not draw this as a diagram" appears and the text stays as it is
+- Very large diagrams are not drawn ("This diagram is too large to draw."); the block keeps the text. The limit is about 8,000 characters or 300 lines, lower for heavy kinds such as mind maps
+- In a note from someone else in a shared folder, the diagram is drawn only when you press **Open the diagram**
+
+::: details How a diagram is drawn
+The diagram is drawn in a frame kept apart from the app and shown as a still image. Nothing in the text can run as a program or load anything from outside ("External images are not loaded."). In the web version used offline, diagrams show as text.
+:::
+
+## HTML preview <Badge type="tip" text="Added in v0.188.0 (2026-12-03)" /> {#html-preview}
+
+AI answers sometimes come with a small screen written in HTML: a unit converter, a table you can sort, a little simulation. An HTML preview block keeps such a screen in the note so you can run it again later.
+
+![An HTML preview block after Run and view: the HTML code on top, and below it a working baker's percentage calculator that turns 500 g of flour into water, salt and yeast amounts, with the line about blocked access and a Stop button](/screenshots/note-html-preview-block.png)
+
+- Type `/` and choose **HTML preview**, or keep one from a chat answer (see [Diagrams and HTML in answers](/ai-chat-and-ask#diagrams-and-html-in-answers)). The block shows the HTML as code. **Edit** lets you change it
+- **Nothing runs until you press Run and view.** Opening the note, including someone else's note in a shared folder, only shows the code. **Stop** closes the running screen
+- The running screen gets none of your data, and loading from outside and most network access are blocked (the line under the screen says so). A screen that tries to move itself to another page is closed ("The page moved its own frame elsewhere or stopped responding, so it was closed.")
+- HTML up to 524,288 (512 × 1,024) characters can be run
+- Markdown export writes an ```` ```html ```` block. Importing Markdown keeps such a block as a code block, so nothing that came in from a file runs by itself
+
+::: tip When it does not run
+- The **Windows desktop app** cannot run these screens: "This screen cannot be run on the Windows desktop version." The code is still shown
+- The **web version** (Graphium in a browser) cannot run them either, unless you run Graphium's server yourself: "Could not reach the isolated page, so this HTML is not run here."
+- A screen that loops forever can make the app stop responding. If that happens, quit and reopen the app (or reload the browser tab). This is why HTML runs only when you press the button
+:::
+
 ## Inserting media
 
 **Image**, **Video**, **Audio**, and **Document** all open the same picker: choose **Upload from file** for something new, or select a material you have already imported. The **Insert as** switch controls the result — **Embed** ("Expand the content inline in the note") or **Link** ("Insert as an @link (content stays collapsed)"). Everything you upload also lands in the material library — see [Materials & citations](/materials-and-citations). To look at an image closely, double-click it — it opens in the full view, and closing it returns you to the note (or select it and use **Open in side peek** in the toolbar for the side peek, with the material's details and the notes that use it); see [Reading materials](/materials-and-citations#reading-materials-side-peek-and-reader-view).
@@ -533,7 +571,7 @@ Insert it, pick a table, and open **Settings** in the top-right corner. The pane
 
 - **Type & Series** — the chart type (**Line**, **Bar**, **Scatter**, or **Histogram** — the distribution of a numeric column) and the **Data** that feeds it. Data is laid out source first <Badge type="tip" text="Added in v0.94.15 (2026-10-23)" />: each **source** — a table in the note, picked by caption (e.g. *Table 1*), or a data asset — is a card showing its name and size (*4 columns · 3 rows*), and the series drawn from it sit inside that card. **+ Add series** in a card lists that source's numeric columns (columns already plotted are ticked); **+ Add data source** at the bottom adds another table or data asset and proposes a series for each numeric column — up to eight; for a wider file the card says how many more columns **+ Add series** can still add. The ⇄ button on a card moves all of its series to another source (columns with the same name are kept), and × removes the source with its series. A series is the unit that knows how it is drawn: expand one to set its display label, its X/Y columns, its own chart type (mix a bar series into a line chart), which Y axis it belongs to, and its **Style**. Series can point at **different tables**, so two logs can be overlaid on one figure, and assigning a series to the **right** axis gives it its own scale: pain 0–10 on the left, pressure around 1000 hPa on the right.
   - **Pick a data asset…** <Badge type="tip" text="Added in v0.38.0 (2026-08-17)" /> — a series can also draw from a **data asset**: a `.csv` / `.txt` / `.dat` file already in your assets, or one you pick from disk, without pasting its table into the note. Choose **Pick a data asset…** from **+ Add data source** (or from a card's ⇄ to switch an existing source to a file). The picker shows what is inside each file <Badge type="tip" text="Added in v0.94.15 (2026-10-23)" /> — its columns, its number of rows and small overlaid lines of up to four numeric columns, each in the colour of its column name and plotted against the X column, with peaks kept — so files with similar names can be told apart; files in which no numeric column was found are folded away under a count and can be shown again (fixing the header row or delimiter on the next screen sometimes makes them usable). Pick the file, confirm how it is read on the import screen (**Use in chart**), and the series draws from the file. An empty chart block offers the same **Pick a data asset…** beside the table names. This is how a past measurement or a reference pattern is overlaid on a figure in another note: today's XRD scan stays a table in today's note, last week's sample and the literature pattern come straight from the asset library. The file itself stays the source of truth — the block remembers only which asset and how it was read — and if the asset is later removed, the series shows *(asset not found)*.
-  - **Style** <Badge type="tip" text="Added in v0.36.0 (2026-08-14)" /> — besides the color: line type (solid, dashed, dotted), line width, marker visibility, shape (circle, square, triangle, diamond, each also hollow) and size, and bar width. For a figure that will be printed in black and white, this is how series stay distinguishable without relying on color.
+  - **Style** <Badge type="tip" text="Added in v0.36.0 (2026-08-14)" /> — besides the color: line type (solid, dashed, dotted), line width, marker visibility, shape (circle, square, triangle, diamond, each also hollow) and size, and bar width. For a figure that will be printed in black and white, this is how series stay distinguishable without relying on color. Bar width also has **Line** <Badge type="tip" text="Added in v0.189.0 (2026-12-03)" />: a bar as thin as a line, for data that is only positions and heights (a peak list, for example). Put it in the same chart as a curve to compare positions.
   - **Line drawing** <Badge type="tip" text="Added in v0.184.0 (2026-12-02)" /> — for a line series, Style also has these.
     - **Connect by**: **X order** (the default) draws the line from the smallest X up. **Row order** draws it in the order the rows are written in the table, so a line that goes back and forth, or a loop, can be drawn.
     - **Step**: joins the points at right angles, like stairs.

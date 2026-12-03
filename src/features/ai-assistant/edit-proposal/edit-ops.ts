@@ -11,7 +11,8 @@
 //   置き換えも削除もしない（後ろに足すのは可）
 
 import { blockToMarkdown, parseMarkdownToBlocks } from "../../skill/skill-service";
-import { CHART_BLOCK_TYPE, applyChartChange, chartRawConfig, describeChartForAi } from "./chart-style";
+import { CHART_BLOCK_TYPE, applyChartChange, chartRawConfig, describeChartForAi, describeTablesForAi } from "./chart-style";
+import { buildNewBlock, newBlockRefs } from "./new-block";
 
 /** 文字のブロックとして書き換えを許す種別 */
 const TEXT_BLOCK_TYPES = new Set(["paragraph", "heading", "bulletListItem", "numberedListItem", "quote"]);
@@ -20,7 +21,8 @@ const TEXT_BLOCK_TYPES = new Set(["paragraph", "heading", "bulletListItem", "num
 const SAFE_STYLES = new Set(["bold", "code"]);
 
 // chart = チャートの見た目の変更（propose_chart_style）。before / after はブロックの props.config（JSON 文字列）
-export type EditOp = "replace" | "insert" | "delete" | "chart";
+// block = 文字以外のブロックを後ろに足す（new-block.ts に登録した種類だけ）。after は { type, props } の JSON 文字列
+export type EditOp = "replace" | "insert" | "delete" | "chart" | "block";
 
 export type BlockForEdit = {
   /** AI に見せる短い番号（b1 から文書順） */
@@ -36,6 +38,8 @@ export type BlockForEdit = {
   depth: number;
   /** チャートのブロックだけ: AI に見せる設定・列名の要約（表の値は含まない） */
   chart?: string;
+  /** 表・データ表だけ: チャートの参照先にできる表の要約（名前と列名。値は含まない） */
+  table?: string;
   /** チャートのブロックだけ: 読んだ時点の props.config（提案の時に、読んだ後に変わっていないかを見る） */
   chartConfig?: string;
 };
@@ -88,6 +92,7 @@ export function isRewritable(block: any): boolean {
  */
 export function listBlocksForEdit(blocks: any[], skip: ReadonlySet<string> = new Set()): BlockForEdit[] {
   const out: BlockForEdit[] = [];
+  const tables = describeTablesForAi(blocks);
   const walk = (list: any[], depth: number) => {
     for (const b of list ?? []) {
       if (!b || typeof b !== "object") continue;
@@ -101,6 +106,7 @@ export function listBlocksForEdit(blocks: any[], skip: ReadonlySet<string> = new
           hasChildren: Array.isArray(b.children) && b.children.length > 0,
           depth,
           ...(b.type === CHART_BLOCK_TYPE ? { chart: describeChartForAi(b, blocks), chartConfig: chartRawConfig(b) } : {}),
+          ...(tables.has(b.id) ? { table: tables.get(b.id) } : {}),
         });
       }
       if (Array.isArray(b.children) && b.children.length > 0) walk(b.children, depth + 1);
@@ -119,8 +125,9 @@ export function formatBlocksForAi(list: BlockForEdit[]): string {
       const flags = [b.type, ...(b.rewritable || b.chart !== undefined ? [] : ["read-only"]), ...(b.hasChildren ? ["has children"] : [])];
       const text = b.markdown ? b.markdown.replace(/\n/g, " ⏎ ") : "(empty)";
       const head = `${indent}[${b.handle} | ${flags.join(", ")}] ${text}`;
-      if (b.chart === undefined) return head;
-      const detail = b.chart.split("\n").map((l) => `${indent}    ${l}`);
+      const extra = b.chart ?? b.table;
+      if (extra === undefined) return head;
+      const detail = extra.split("\n").map((l) => `${indent}    ${l}`);
       return [head, ...detail].join("\n");
     })
     .join("\n");
@@ -156,6 +163,24 @@ export function applyEditChange(blocks: any[], change: EditChangeInput): ApplyRe
     // 見た目の変更は本文ではなく props.config だけを置き換える（本文の照合は使わない。古さは設定で見る）
     const r = applyChartChange(target, change, next);
     return r.ok ? { ok: true, blocks: next } : r;
+  }
+  if (change.op === "block") {
+    // 文字以外のブロックを後ろに足す。中身は種類ごとの検証（今の文書と照らす）を通ったものだけ。
+    // 置く場所は、カードに出せる所だけ: 足すブロックが参照するブロック（チャートなら参照先の表）の直後か、
+    // 本文のあるブロックの直後（案を出したときの本文と今の本文が同じこと。追加の案と同じ照合）
+    const block = buildNewBlock(change.after, next);
+    if (!block) return { ok: false, reason: "not_rewritable" };
+    if (!newBlockRefs(change.after).includes(change.blockId)) {
+      const own = normalizeForCompare(blockOwnMarkdown(target));
+      if (own === "" || own !== normalizeForCompare(change.before)) return { ok: false, reason: "stale" };
+    }
+    // 同じ案を 2 回当てない: 直後に同じ中身のブロックがすでにあれば当てない
+    const following = hit.parent[hit.index + 1];
+    if (following?.type === block.type && JSON.stringify(following.props ?? {}) === JSON.stringify(block.props)) {
+      return { ok: false, reason: "stale" };
+    }
+    hit.parent.splice(hit.index + 1, 0, block);
+    return { ok: true, blocks: next };
   }
   if (normalizeForCompare(blockOwnMarkdown(target)) !== normalizeForCompare(change.before)) {
     return { ok: false, reason: "stale" };

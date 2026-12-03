@@ -136,7 +136,7 @@ Audio that is not a meeting recording can be transcribed too, for example a voic
 - **Up to 2 hours, and 500 MB for the original file.** A longer one says **This audio is over 2 hours long. Audio up to 2 hours can be transcribed.** A file that is too large says **This audio is too large to transcribe.** The audio itself is kept either way.
 - **No speaker labels.** A meeting recording separates **Me** and **Others**; this audio is not split by speaker.
 
-## Write by voice {#write-by-voice}
+## Write by voice <Badge type="tip" text="Added in v0.188.0 (2026-12-03)" /> {#write-by-voice}
 
 Write a note without the mouse or keyboard: the note fills in as you speak. Each time you finish a sentence, what Graphium heard goes in as a paragraph at the cursor. Use it when your hands are busy, for example while wearing gloves.
 
@@ -208,7 +208,7 @@ When an AI model is connected and the switch is on, each sentence goes in right 
 - To write on the spot while looking at the screen, use **Write by voice**.
 - For work where you cannot look at the screen (recording on a phone), record first and use **Add from a recording…**. It is the next section.
 
-## Sorting a voice recording into steps {#route-to-steps}
+## Sorting a voice recording into steps <Badge type="tip" text="Added in v0.188.0 (2026-12-03)" /> {#route-to-steps}
 
 When your hands are busy, you can record by voice instead of writing. Afterwards, an AI decides which step each utterance belongs to. Once you have checked the result, the records go in as paragraphs at the end of each step's body.
 

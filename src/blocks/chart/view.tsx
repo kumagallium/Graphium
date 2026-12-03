@@ -1828,6 +1828,11 @@ export function buildChart(
       ...axisFromDetail(config.yRightAxisDetail, panel.yRightLabel),
       ...(split ? { gridIndex: p } : {}),
     }, yRightLog ? undefined : ySplit);
+    // この枠の棒の系列が、どれも線の太さか（棒が無い枠は false = ECharts の既定のまま）
+    const barWidthsInPanel = panel.indices
+      .filter((i) => isHistogram || (config.series[i]?.type ?? config.chartType) === "bar")
+      .map((i) => config.series[i]?.barWidth ?? "auto");
+    const onlyLineBars = barWidthsInPanel.length > 0 && barWidthsInPanel.every((w) => w === "line");
     // 軸名を載せるので、X 軸の詳細はこの枠ぶんを作る
     const xAxisDetail = axisFromDetail(config.xAxisDetail, panel.xLabel);
     const trimmedLeftAxis =
@@ -1859,6 +1864,11 @@ export function buildChart(
             // 種類によらず常にフィットさせる。時間軸は既定でデータ範囲に収まるので
             // 対象外（scale は value 軸のみ有効）
             ...(result.xAxis === "value" ? { scale: true } : {}),
+            // 棒があると ECharts は棒がはみ出さないよう軸を広げる（containShape）。広がり方は
+            // 枠ごとの棒の幅で違うので、X を共有する枠（縦につないだ列）では止める。
+            // 止めないと、目盛りは最下段にしか出ないのに段ごとに位置がずれた図になる。
+            // 棒がどれも線の太さ（barWidth: line）の枠も、はみ出す幅が無いので広げない
+            ...(shared || onlyLineBars ? { containShape: false } : {}),
             // min/max を明示していればそちらが優先される（ECharts の既定挙動）
             // （対数軸は 0 以下を描けないので、共有した範囲の端が 0 以下なら渡さない）
             ...(xMin !== null

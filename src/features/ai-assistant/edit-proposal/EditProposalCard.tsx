@@ -12,6 +12,7 @@ import { Check, FileText, Sparkles, Undo2, X } from "lucide-react";
 import { useT } from "../../../i18n";
 import type { ChatEditChange, ChatEditProposal } from "../../../lib/document-types";
 import { summarizeChartChange } from "./chart-style";
+import { newBlockLabelKey, summarizeNewBlock } from "./new-block";
 
 /** busy = サイドピーク・別ウィンドウの未保存の編集を書き出せず、書かなかった。もう一度押せる */
 export type EditProposalStatus = "pending" | "applied" | "declined" | "stale" | "failed" | "busy";
@@ -138,7 +139,9 @@ function ChangeRow({
         ? "editProposal.opInsert"
         : change.op === "chart"
           ? "editProposal.opChart"
-          : "editProposal.opDelete",
+          : change.op === "block"
+            ? (newBlockLabelKey(change.after) ?? "editProposal.opInsert")
+            : "editProposal.opDelete",
   );
   const settled = change.status !== "pending" && change.status !== "busy";
 
@@ -154,7 +157,8 @@ function ChangeRow({
         <p className="px-2 pb-1 text-xs text-amber-700 dark:text-amber-400">{t("editProposal.statusBusy")}</p>
       )}
       {change.op === "chart" && <ChartChangeBody before={change.before} after={change.after ?? ""} />}
-      {change.op !== "insert" && change.op !== "chart" && change.before !== undefined && (
+      {change.op === "block" && <NewBlockBody after={change.after} blockId={change.blockId} before={change.before} />}
+      {change.op !== "insert" && change.op !== "chart" && change.op !== "block" && change.before !== undefined && (
         <Block tone="before" label={t("editProposal.before")} text={change.before} strike={change.op === "delete"} />
       )}
       {change.op === "insert" && change.before !== undefined && (
@@ -162,10 +166,47 @@ function ChangeRow({
           {t("editProposal.insertAfter", { text: oneLine(change.before) })}
         </p>
       )}
-      {change.op !== "delete" && change.op !== "chart" && change.after !== undefined && (
+      {change.op !== "delete" && change.op !== "chart" && change.op !== "block" && change.after !== undefined && (
         <Block tone="after" label={t("editProposal.after")} text={change.after} />
       )}
     </div>
+  );
+}
+
+/** 足すブロックの中身。種類ごとの要約を出す（今はチャート: 使う列と、既定から変える見た目） */
+function NewBlockBody({ after, blockId, before }: { after?: string; blockId: string; before?: string }) {
+  const t = useT();
+  const summary = summarizeNewBlock(after, t);
+  if (!summary) return <p className="px-2 pb-1 text-xs text-muted-foreground">{t("editProposal.statusFailed")}</p>;
+  const { series, settings } = summary.chart;
+  // 置く場所: 使う表の直後か、本文のあるブロックの直後（反映もこの 2 つしか通さない）
+  const at = series.findIndex((s) => s.sourceBlockId === blockId);
+  const place = at >= 0 ? t("editProposal.newChartAfterTable", { n: String(at + 1) }) : t("editProposal.insertAfter", { text: oneLine(before ?? "") });
+  // 列名などの値は翻訳の差し込みを通さず、別のテキストとして並べる
+  return (
+    <>
+      <div className="bg-emerald-50 px-2 py-1.5 dark:bg-emerald-950/30">
+        <p className="truncate pb-1 text-xs text-muted-foreground" title={place}>{place}</p>
+        <p className="pb-0.5 text-[11px] font-medium text-emerald-800 dark:text-emerald-300">{t("editProposal.newChartData")}</p>
+        <ul className="list-disc space-y-0.5 pl-4 text-xs text-foreground">
+          {series.map((s, i) => (
+            <li key={i} className="break-words">
+              {s.label}: {t("editProposal.chartColX")} {s.x} / {t("editProposal.chartColY")} {s.y}
+              {s.error !== undefined && <> / {t("chart.errorColumn")} {s.error}</>}
+            </li>
+          ))}
+        </ul>
+      </div>
+      {settings.length > 0 && (
+        <div className="px-2 py-1.5">
+          <ul className="list-disc space-y-0.5 pl-4 text-xs text-foreground">
+            {settings.map((l, i) => (
+              <li key={i} className="break-words">{l.kind === "change" ? <>{l.label}: {l.to}</> : <>{l.text}</>}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </>
   );
 }
 
