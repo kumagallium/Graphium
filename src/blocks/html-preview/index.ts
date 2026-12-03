@@ -3,6 +3,7 @@ import type { CustomBlockEntry } from "../../base/schema";
 import { t } from "../../i18n";
 import { AppWindow } from "lucide-react";
 import { slashIcon } from "../../base/slash-menu-icon";
+import { markOpenOnInsert, newBlockId } from "../open-editor-on-insert";
 
 // ブロック登録エントリー
 export const htmlPreviewBlock: CustomBlockEntry = {
@@ -21,7 +22,11 @@ export const htmlPreviewSlashItem = {
   icon: slashIcon(AppWindow),
   onItemClick: (editor: any) => {
     const currentBlock = editor.getTextCursorPosition().block;
-    editor.insertBlocks([{ type: "htmlPreview", props: { source: "" } }], currentBlock, "after");
+    // 空のまま表示から始めず、入力欄を開いた状態で出す。
+    // 挿入の中で最初の描画が走るので、id を先に決めて印を付けてから入れる
+    const id = newBlockId();
+    markOpenOnInsert(id);
+    editor.insertBlocks([{ id, type: "htmlPreview", props: { source: "" } }], currentBlock, "after");
 
     // 現在のブロックが空（スラッシュだけ）なら削除して置き換える
     const content = currentBlock.content;

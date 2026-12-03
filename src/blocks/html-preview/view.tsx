@@ -11,6 +11,7 @@ import { AppWindow } from "lucide-react";
 import { HtmlPreviewRunner } from "../../features/html-preview/HtmlPreviewRunner";
 import { HTML_PREVIEW_EXAMPLE, htmlSourceOf } from "../../features/html-preview/html-preview";
 import { t, useLocaleSubscription } from "../../i18n";
+import { isOpenOnInsert } from "../open-editor-on-insert";
 
 export const HtmlPreviewBlock = createReactBlockSpec(
   {
@@ -27,7 +28,8 @@ export const HtmlPreviewBlock = createReactBlockSpec(
       useLocaleSubscription();
       const source = htmlSourceOf(props.block.props);
       const editable = (props.editor as any).isEditable !== false;
-      const [editing, setEditing] = useState(false);
+      // スラッシュメニューで入れた直後は入力欄から始める
+      const [editing, setEditing] = useState(() => editable && isOpenOnInsert(props.block.id));
       const [draft, setDraft] = useState(source);
 
       // 外部（取り込み・undo 等）で文が変わったら下書きも追従させる
@@ -47,9 +49,23 @@ export const HtmlPreviewBlock = createReactBlockSpec(
                 <AppWindow size={14} strokeWidth={2} />
                 HTML
               </span>
-              <button type="button" onClick={() => setEditing(false)} style={styles.smallButton}>
-                {t("htmlPreview.close")}
-              </button>
+              <span style={styles.headerButtons}>
+                {!draft.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDraft(HTML_PREVIEW_EXAMPLE);
+                      commit(HTML_PREVIEW_EXAMPLE);
+                    }}
+                    style={styles.smallButton}
+                  >
+                    {t("htmlPreview.insertExample")}
+                  </button>
+                )}
+                <button type="button" onClick={() => setEditing(false)} style={styles.smallButton}>
+                  {t("htmlPreview.close")}
+                </button>
+              </span>
             </div>
             <textarea
               value={draft}
@@ -85,9 +101,21 @@ export const HtmlPreviewBlock = createReactBlockSpec(
                 {t("htmlPreview.empty")}
               </span>
               {editable && (
-                <button type="button" onClick={() => commit(HTML_PREVIEW_EXAMPLE)} style={styles.smallButton}>
-                  {t("htmlPreview.insertExample")}
-                </button>
+                <span style={styles.headerButtons}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDraft("");
+                      setEditing(true);
+                    }}
+                    style={styles.smallButton}
+                  >
+                    {t("htmlPreview.edit")}
+                  </button>
+                  <button type="button" onClick={() => commit(HTML_PREVIEW_EXAMPLE)} style={styles.smallButton}>
+                    {t("htmlPreview.insertExample")}
+                  </button>
+                </span>
               )}
             </div>
           ) : (
@@ -174,6 +202,11 @@ const styles: Record<string, React.CSSProperties> = {
     gap: 8,
     fontSize: 12,
     color: "var(--color-muted-foreground)",
+  },
+  headerButtons: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 6,
   },
   editorTitle: {
     display: "inline-flex",

@@ -383,7 +383,7 @@ A Diagram block turns text written in [Mermaid](https://mermaid.js.org/) into a 
 
 ![A Diagram block in a note: a bread-making flowchart Mix → First rise → Shape → Proof → Bake, with an Edit button](/screenshots/note-diagram-block.png)
 
-- Type `/` and choose **Diagram (Mermaid)**. An empty block offers **Insert an example**; press it, then **Edit** to replace the example with your own text. **Close** puts the text away and leaves the figure
+- Type `/` and choose **Diagram (Mermaid)**. The new block opens with a text box: write or paste the Mermaid text and the figure is drawn beside it. While the box is empty, **Insert an example** puts in a sample to start from. **Close** puts the text away and leaves the figure; **Edit** opens it again
 - A diagram in an AI answer can be kept as this block, too. See [Diagrams and HTML in answers](/ai-chat-and-ask#diagrams-and-html-in-answers)
 - Settings written into the text (a `---` header or `%%{init}%%`) are left out, so a theme or title copied from another Mermaid editor does not carry over
 - Exporting the note as Markdown writes the text as a ```` ```mermaid ```` block, and importing such a block brings it back as a Diagram block. The text also goes to AI tools that read the note through [MCP](/mcp-server)
@@ -401,7 +401,7 @@ AI answers sometimes come with a small screen written in HTML: a unit converter,
 
 ![An HTML preview block after Run and view: the HTML code on top, and below it a working baker's percentage calculator that turns 500 g of flour into water, salt and yeast amounts, with the line about blocked access and a Stop button](/screenshots/note-html-preview-block.png)
 
-- Type `/` and choose **HTML preview**, or keep one from a chat answer (see [Diagrams and HTML in answers](/ai-chat-and-ask#diagrams-and-html-in-answers)). The block shows the HTML as code. **Edit** lets you change it
+- Type `/` and choose **HTML preview**, or keep one from a chat answer (see [Diagrams and HTML in answers](/ai-chat-and-ask#diagrams-and-html-in-answers)). A new block opens with a box to write or paste the HTML in (or **Insert an example**). After **Close**, the block shows the HTML as code; **Edit** opens it again
 - **Nothing runs until you press Run and view.** Opening the note, including someone else's note in a shared folder, only shows the code. **Stop** closes the running screen
 - The running screen gets none of your data, and loading from outside and most network access are blocked (the line under the screen says so). A screen that tries to move itself to another page is closed ("The page moved its own frame elsewhere or stopped responding, so it was closed.")
 - HTML up to 524,288 (512 × 1,024) characters can be run
