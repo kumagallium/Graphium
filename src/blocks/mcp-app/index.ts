@@ -5,7 +5,7 @@ import { t } from "../../i18n";
 import { slashIcon } from "../../base/slash-menu-icon";
 
 // ブロック登録エントリー。
-// 入口は 2 つ: チャットのパネルの「ノートに残す」と、スラッシュメニューの「道具の画面」
+// 入口は 2 つ: チャットのパネルの「ノートに残す」と、スラッシュメニューの「MCP アプリ」
 // （server が空のブロックを置き、ブロックの設定の状態でサーバーと道具を選ぶ）。
 export const mcpAppBlock: CustomBlockEntry = {
   type: "mcpApp",
@@ -30,7 +30,7 @@ export const mcpAppSlashItem = {
       (!content[0] || (content[0].type === "text" && content[0].text.replace("/", "").trim() === ""));
     if (isEmpty) editor.removeBlocks([currentBlock]);
   },
-  aliases: ["mcp", "tool", "panel", "app", "道具", "道具の画面", "どうぐ", "パネル"],
+  aliases: ["mcp", "mcp app", "tool", "panel", "app", "MCP アプリ", "アプリ", "道具", "道具の画面", "どうぐ", "パネル"],
 };
 
 export { McpAppAutoLoadContext } from "./auto-load";

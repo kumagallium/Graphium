@@ -282,11 +282,11 @@ describe("extractOneLiner", () => {
 });
 
 describe("blocksToMarkdown: mcpApp", () => {
-  it("道具の画面のブロックを黙って落とさず、1 行にする", () => {
+  it("MCP アプリのブロックを黙って落とさず、1 行にする", () => {
     const md = blocksToMarkdown([
       { type: "mcpApp", props: { tool: "show_chart", server: "chart-server", input: '{"n":1}' } },
     ]);
-    expect(md).toBe('[道具の画面: show_chart（chart-server）] 入力: {"n":1}');
+    expect(md).toBe('[MCP アプリ: show_chart（chart-server）] 入力: {"n":1}');
   });
 
   it("改行・見えない文字を除き、入力は 200 文字までにする", () => {

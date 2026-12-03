@@ -573,7 +573,7 @@ export const ko: Record<string, string> = {
   "slash.chartSub": "이 노트의 표를 차트로 표시",
   "slash.bookmark": "북마크",
   "slash.bookmarkSub": "URL을 카드로 표시",
-  "slash.mcpApp": "도구 화면",
+  "slash.mcpApp": "MCP 앱",
   "slash.mcpAppSub": "외부 서버의 도구를 호출해 화면을 노트에 둡니다",
   "slash.pdf": "PDF",  // 영어 유지
   "slash.pdfSub": "PDF 파일 삽입",
@@ -1766,7 +1766,7 @@ export const ko: Record<string, string> = {
   "standaloneChat.folderScope.empty": "아직 폴더가 없습니다",
   "aiChat.pageScope": "페이지 전체",
   // MCP Apps 패널 (외부 MCP 서버의 도구가 내는 화면)
-  "mcpApp.loading": "도구 화면을 불러오는 중...",
+  "mcpApp.loading": "MCP 앱을 불러오는 중...",
   "mcpApp.frameTitle": "{tool} 화면",
   "mcpApp.unsupportedPlatform": "이 도구에는 화면이 있지만 Windows 데스크톱 앱에서는 표시할 수 없습니다. 위의 텍스트 답변은 그대로 보실 수 있습니다.",
   "mcpApp.omitted": "이 도구에는 화면이 있지만 결과가 커서 여기에는 표시하지 않습니다.",
@@ -1790,7 +1790,7 @@ export const ko: Record<string, string> = {
   "mcpApp.gateNote": "공유 폴더의 노트에 있는 화면이라 열기 전에는 불러오지 않습니다.",
   "mcpApp.gateOpen": "화면 열기",
   "mcpApp.changeInput": "입력 바꾸기",
-  "mcpApp.setup.title": "도구 화면 놓기",
+  "mcpApp.setup.title": "MCP 앱 놓기",
   "mcpApp.setup.noServers": "설정 → AI → 외부 도구 연결(MCP)에서 등록해 주세요.",
   "mcpApp.setup.server": "서버",
   "mcpApp.setup.tool": "도구",
