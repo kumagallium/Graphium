@@ -1267,6 +1267,19 @@ export function buildChart(
     const { xMin, xMax } = panels[p].axis;
     return (xMin === null || xMin > 0) && (xMax === null || xMax > 0);
   }
+  // 枠 p の縦軸（左・右）に、棒の系列が載っているか。棒は長さが量を表すので、その軸は
+  // 0 を含める。図の種類が折れ線・散布図でも、系列ごとの指定で棒を混ぜられる
+  //（0 を含めないと、軸の下端と同じ高さの棒が長さ 0 になって消える）
+  function axisHasBar(side: "left" | "right", p: number): boolean {
+    if (isHistogram) return true;
+    const panel = panels[p];
+    return panel.indices.some((i) => {
+      const sc = config.series[i];
+      if ((sc?.type ?? config.chartType) !== "bar") return false;
+      return (side === "right") === (panel.useRight && sc?.axis === "right");
+    });
+  }
+
   // 枠 p の縦軸（左・右）に並ぶ目盛りラベル。ラベルを出さない軸は空
   function yTickLabelsOf(side: "left" | "right", p: number): string[] {
     const detail = side === "left" ? config.yAxisDetail : config.yRightAxisDetail;
@@ -1317,7 +1330,7 @@ export function buildChart(
       hi = Math.max(hi, stackHi);
     }
     // 棒・ヒストグラムの縦軸は 0 を含む（scale: false）
-    if (!fitAxis && Number.isFinite(lo)) {
+    if ((!fitAxis || axisHasBar(side, p)) && Number.isFinite(lo)) {
       lo = Math.min(lo, 0);
       hi = Math.max(hi, 0);
     }
@@ -1797,7 +1810,7 @@ export function buildChart(
       type: yLog ? ("log" as const) : ("value" as const),
       nameGap: margins.yNameGap,
       ...fixedYName,
-      scale: fitAxis,
+      scale: fitAxis && !axisHasBar("left", p),
       ...(yMin !== null ? { min: yMin } : {}),
       ...(yMax !== null ? { max: yMax } : {}),
       // 軸名は axisFromDetail が載せる。名前を渡さずに name だけ自前で置くと、
@@ -1822,7 +1835,7 @@ export function buildChart(
       type: yRightLog ? ("log" as const) : ("value" as const),
       nameGap: margins.yRightNameGap,
       ...fixedYName,
-      scale: fitAxis,
+      scale: fitAxis && !axisHasBar("right", p),
       ...(yRightMin !== null ? { min: yRightMin } : {}),
       ...(yRightMax !== null ? { max: yRightMax } : {}),
       ...axisFromDetail(config.yRightAxisDetail, panel.yRightLabel),
