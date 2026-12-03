@@ -5716,7 +5716,7 @@ These rules are also captured in the project's `CLAUDE.md` "破壊的変更
 
 A note can hold fields the running build has never heard of: a newer build on
 another device wrote them, or another tool did. The rule from the release after
-v0.188.0 on:
+v0.189.0 on:
 
 | Where | Top-level fields and first-page fields the build does not know | Pages after the first |
 |---|---|---|
@@ -5745,7 +5745,7 @@ Version snapshots (§2.4) are copies of the stored note, so they hold these fiel
 and pages as well. A sealed snapshot embeds the note whole, so an evidence archive
 exported from it contains them too.
 
-Builds up to v0.188.0 do none of this. In the main editor they drop those fields
+Builds up to v0.189.0 do none of this. In the main editor they drop those fields
 and pages, and write their own `version` over a higher one, as soon as the note is
 **opened**, not only when it is edited: the note they rebuild differs from the
 note on disk, so the comparison that normally prevents a write on open
@@ -5753,7 +5753,7 @@ note on disk, so the comparison that normally prevents a write on open
 reduced note about three seconds later. The side peek of those builds keeps
 unknown fields but drops pages after the first, also on open.
 An optional field added now is therefore kept only where every build that opens
-the note is newer than v0.188.0.
+the note is newer than v0.189.0.
 
 The rule covers the two editors and shared copies. The other paths that write a
 note back (the MCP tools, the Knowledge pipeline, the operations that edit a note
@@ -5770,7 +5770,7 @@ blocks themselves are untouched, because the data that matters lives in the
 cells (for `memoQuotes`, in the quote's own text: an older build keeps the
 quoted text and loses only the link to the memo).
 
-Which save path dropped an unknown page field, up to v0.188.0: the main editor
+Which save path dropped an unknown page field, up to v0.189.0: the main editor
 built the page from its known fields on every save (`captureDocument` in
 `note-app.tsx`), so a note saved there by an older build loses `memoQuotes`. The
 side peek's save spread the existing page (`...base.pages[0]`) before overwriting
