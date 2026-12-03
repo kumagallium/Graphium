@@ -573,6 +573,18 @@ describe("声で書く controller（AI で整える）", () => {
       expect(ops.undoWrite).not.toHaveBeenCalled();
     });
 
+    it("返事を待つ提案が無いときの「反映してください」は、文として残し、AI にもチャットにも渡さない", async () => {
+      turn.requestVoiceTurn.mockResolvedValue({ type: "existing" });
+      const ask = vi.fn();
+      await beginAiAsk(ask);
+      await utter("「反映してください」");
+      await flush();
+      expect(ops.writeAtCursor).toHaveBeenCalledTimes(1);
+      expect(turn.requestVoiceTurn).not.toHaveBeenCalled();
+      expect(ask).not.toHaveBeenCalled();
+      expect(notice()).toBe("replyNoProposal");
+    });
+
     it("渡し先が無ければ ask は文のまま（知らせも出さない）", async () => {
       turn.requestVoiceTurn.mockResolvedValue({ type: "ask" });
       await beginAi();

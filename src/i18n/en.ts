@@ -5420,6 +5420,7 @@ export const en: Record<string, string> = {
   "voiceWriting.notice.askNotUndone": "What was sent to the AI cannot be undone. Stop it in the chat",
   "voiceWriting.notice.askingJudged": "Sent to the chat as a request to the AI. If it was meant as a record, say \"undo\" to put it back in the note",
   "voiceWriting.notice.askRestored": "Put what you said back in the note (what was sent to the AI cannot be undone)",
+  "voiceWriting.notice.replyNoProposal": "There is no suggestion to answer by voice (it timed out, or you asked something else). Use the button on the card. What you said was kept as text (say \"undo\" to remove it)",
   "voiceWriting.notice.undoFailed": "The applied suggestion could not be reverted. Check the card in chat",
   "meeting.voiceWritingAiLabel": "When writing by voice, let AI fix mishearings and shape the text as asked",
   "meeting.voiceWritingAiSummary": "What you say and the note's step titles are sent to the same AI model used for polishing and summarizing. What it takes for a question or a request to the AI is sent to the chat's AI model together with the note text, as a typed chat message would be",

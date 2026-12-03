@@ -5423,6 +5423,7 @@ export const ja: Record<string, string> = {
   "voiceWriting.notice.askNotUndone": "AI に渡した言葉は取り消せません。止めるときはチャットで止めてください",
   "voiceWriting.notice.askingJudged": "AI への頼みごととしてチャットに渡しました。記録のつもりなら「取り消し」でノートに戻せます",
   "voiceWriting.notice.askRestored": "今の言葉をノートに戻しました（AI に渡した分は取り消せません）",
+  "voiceWriting.notice.replyNoProposal": "声で返事できる提案がありません（時間切れか、別の頼みごとのあと）。カードのボタンを押してください。今の言葉は文として残しました（「取り消し」で消せます）",
   "voiceWriting.notice.undoFailed": "入れた提案を戻せませんでした。チャットのカードを確かめてください",
   "meeting.voiceWritingAiLabel": "声で書くとき、AI が聞き違いを直し、頼んだ形に整える",
   "meeting.voiceWritingAiSummary": "話した内容と、ノートのステップの題が、清書とまとめと同じ AI モデルに送られます。AI への質問や頼みごとと見分けた言葉は、チャットに打ち込んだときと同じように、ノートの本文と一緒にチャットの AI モデルに送られます",

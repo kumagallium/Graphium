@@ -5348,6 +5348,7 @@ export const ko: Record<string, string> = {
   "voiceWriting.notice.askNotUndone": "AI에게 전달한 말은 취소할 수 없습니다. 멈추려면 채팅에서 멈춰 주세요",
   "voiceWriting.notice.askingJudged": "AI에게 보내는 요청으로 채팅에 전달했습니다. 기록하려던 말이라면 \"취소\"로 노트에 되돌릴 수 있습니다",
   "voiceWriting.notice.askRestored": "방금 말한 내용을 노트에 되돌렸습니다(AI에게 전달한 내용은 취소할 수 없습니다)",
+  "voiceWriting.notice.replyNoProposal": "음성으로 답할 수 있는 제안이 없습니다(시간이 지났거나 다른 요청을 한 뒤). 카드의 버튼을 눌러 주세요. 방금 말한 내용은 글로 남겼습니다(\"취소\"로 지울 수 있습니다)",
   "voiceWriting.notice.undoFailed": "반영한 제안을 되돌리지 못했습니다. 채팅의 카드를 확인해 주세요",
   "meeting.voiceWritingAiLabel": "음성으로 쓸 때 AI가 잘못 들은 부분을 고치고 요청한 형태로 정리",
   "meeting.voiceWritingAiSummary": "말한 내용과 노트의 단계 제목이 정리·요약과 같은 AI 모델로 전송됩니다. AI에게 하는 질문이나 요청으로 구분된 말은 채팅에 입력했을 때와 마찬가지로 노트 본문과 함께 채팅의 AI 모델로 전송됩니다",

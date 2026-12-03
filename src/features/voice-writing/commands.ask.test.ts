@@ -72,6 +72,9 @@ describe("parseProposalReply", () => {
   ])("「%s」は apply", (t) =>
     expect(parseProposalReply(t)).toBe("apply"),
   );
+  it.each(["「反映してください」", "『採用して』", "「反礼してください。」", "\"apply it\""])("引用符つきの「%s」は apply", (t) =>
+    expect(parseProposalReply(t)).toBe("apply"),
+  );
   it.each(["適用して", "確定してください", "それで決定", "反例して", "反撃して"])("「%s」は apply", (t) =>
     expect(parseProposalReply(t)).toBe("apply"),
   );

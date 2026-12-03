@@ -68,7 +68,12 @@ const HANEI_MISHEARD_RE = /^(?:判例|反例|反礼|半礼|繁栄|反英|反影|
 
 /** 提案への返事か。入れる = "apply"、やめる = "decline"、どちらでもなければ null */
 export function parseProposalReply(heard: string): "apply" | "decline" | null {
-  const text = heard.normalize("NFKC").trim().replace(HANEI_MISHEARD_RE, "反映");
+  // 聞き取りが引用符で包むことがある（2026-12-03 の実機で「反映してください」が鉤括弧つきで返り、返事にならずチャットへ行った）
+  const text = heard
+    .normalize("NFKC")
+    .replace(/[「」『』"'’‘“”()（）]/g, "")
+    .trim()
+    .replace(HANEI_MISHEARD_RE, "反映");
   const l = loose(text);
   // loose() は「してください」ごと落とすので（「反映してください」→「反映」）、丁寧な形は落とす前の文でも照らす
   const plain = text.normalize("NFKC").toLowerCase().replace(/[\s　。、.,!！?？，]+/g, "");

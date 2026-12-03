@@ -715,6 +715,9 @@ async function transcribeAndContinue(s: Session): Promise<void> {
     answerProposal(s, proposal, reply);
   } else if (text) {
     let action: VoiceAction = parseVoiceUtterance(text, collectAllSteps(ed.document ?? []));
+    // 返事を待っている提案が無いのに「反映して」「採用して」と言われた（時間切れ・別の頼みごとで流れた）:
+    // 文として残すが、AI には渡さない（チャットへ行って「カードから適用してください」と返るだけになる）
+    const staleReply = action.kind === "text" && !!s.ask && parseProposalReply(text) === "apply";
     if (action.kind === "ask" && (!s.ask || s.asking)) {
       // AI がつながっていない・前の答えを待っている: 話した言葉は失わず、文として残す
       if (s.asking) notify("askBusy");
@@ -755,10 +758,11 @@ async function transcribeAndContinue(s: Session): Promise<void> {
         if (w) {
           s.written.push({ id: w.blockId, text: action.text });
           const turn: Turn | null =
-            s.useAi && !s.aiDisabled ? { write: w, text: action.text, cancelled: false } : null;
+            s.useAi && !s.aiDisabled && !staleReply ? { write: w, text: action.text, cancelled: false } : null;
           s.undoStack.push({ kind: "write", write: w, turn });
           logLive(s, w.blockId);
           if (turn) startTurn(s, ed, turn, titles, hint);
+          if (staleReply) notify("replyNoProposal");
         }
         break;
       }
