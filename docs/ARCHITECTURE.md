@@ -1075,14 +1075,21 @@ table):
   `prov:wasDerivedFrom`), and neither are notes in the trash or notes missing
   from the index. The target is a stub (`graphium:external: true`, label = its
   title). A note's `knowledgeLinks` hold three kinds of target, and each is
-  written by what it points at: a Knowledge entry is an influence; an ordinary
-  note (told apart by the index) is a reference, together with `noteLinks`; an
-  `@`-cited material (an id with a prefix such as `pdf:`) is written once, as
-  the material from `citedAssetFileIds`. When the index is not available, or
-  the target is missing from it, the two cannot be told apart and the link is
-  written as an influence. When the exported document is itself a Knowledge
-  page, its links are its cited sources and all of them are written as
-  influences. `dcterms:isPartOf` → the plan note, when the note belongs to
+  written by what it points at. A Knowledge entry is an influence. An ordinary
+  note (told apart by the index) is a reference, together with `noteLinks`. The
+  record of an `@`-cited material (an id with a material prefix: `pdf:`,
+  `document:`, `data:`, `image:`, `conversation:`) is the material itself, an
+  influence written once: from `citedAssetFileIds`, or from the link record
+  when the id is not listed there. A link record stays after the `@` text is
+  deleted from the body, so a reference that comes only from `knowledgeLinks`
+  carries the target's title only when the body still shows that `@title` or
+  the target is attached to a table row; otherwise the stub's label is its id.
+  When the index is not available, or the target is missing from it, a note
+  and a Knowledge entry cannot be told apart and the link is written as an
+  influence; so is a target with another prefix (`url:`, `memo:`, `chat:`,
+  `shared:`). When the exported document is itself a Knowledge page, its links
+  are its cited sources and all of them are written as influences.
+  `dcterms:isPartOf` → the plan note, when the note belongs to
   a paper plan (the plan side is a stub with no plan type). `graphium:provenanceBundle`
   → the edit-log Bundle. The referenced sources, templates and so on are
   declared as stubs (`graphium:external: true`, label = the raw id) unless

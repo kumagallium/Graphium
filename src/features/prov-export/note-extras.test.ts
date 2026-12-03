@@ -555,12 +555,30 @@ describe("collectNoteProvExtras — knowledgeLinks の行き先を見分ける",
     targetNoteId,
     ...over,
   });
-  const docWith = (targets: string[], over?: Partial<GraphiumDocument>) =>
-    makeDoc({ ...over, page: { knowledgeLinks: targets.map((t) => refLink(t)) } });
+  const blue = (text: string) => ({ type: "text", text, styles: { textColor: "blue" } });
+  /** 本文に青い `@ラベル` を持つ段落 */
+  const mentionBlock = (...labels: string[]) => ({
+    id: "b1",
+    type: "paragraph",
+    props: {},
+    content: labels.flatMap((l) => [blue(`@${l}`), { type: "text", text: " ", styles: {} }]),
+    children: [],
+  });
+  const docWith = (targets: string[], over?: Partial<GraphiumDocument> & { blocks?: any[]; tableMeta?: any }) => {
+    const { blocks, tableMeta, ...rest } = over ?? {};
+    return makeDoc({
+      ...rest,
+      page: {
+        knowledgeLinks: targets.map((t) => refLink(t)),
+        ...(blocks ? { blocks } : {}),
+        ...(tableMeta ? { tableMeta } : {}),
+      },
+    });
+  };
 
-  it("@ でつないだふつうのノートは影響にせず、向きの無いつながりに出す", () => {
+  it("@ でつないだふつうのノートは影響にせず、向きの無いつながりに題つきで出す", () => {
     const extras = collectNoteProvExtras({
-      doc: docWith(["note-a"]),
+      doc: docWith(["note-a"], { blocks: [mentionBlock("相手")] }),
       noteId: NOTE_ID,
       noteIndex: idx([entry("note-a", { title: "相手" })]),
     });
@@ -568,7 +586,64 @@ describe("collectNoteProvExtras — knowledgeLinks の行き先を見分ける",
     expect(extras.references).toEqual([{ id: "note-a", label: "相手" }]);
   });
 
-  it("noteLinks と knowledgeLinks の両方にある相手は、つながりに 1 件だけ出る", () => {
+  it("本文に @ が残っていない相手（記録だけが残っている）は、つながりに ID だけで出す（題は付けない）", () => {
+    const extras = collectNoteProvExtras({
+      doc: docWith(["note-a"], { blocks: [mentionBlock("別のノート")] }),
+      noteId: NOTE_ID,
+      noteIndex: idx([entry("note-a", { title: "相手" })]),
+    });
+    expect(extras.influences).toBeUndefined();
+    expect(extras.references).toEqual([{ id: "note-a" }]);
+  });
+
+  it("@ は表のセル・子ブロック・リンクの中にあっても拾う。別のスタイルで分かれた青い文字はつなげて読む", () => {
+    const table = {
+      id: "t1",
+      type: "table",
+      content: { rows: [{ cells: [[blue("@セルの相手")], { type: "tableCell", content: [blue("@セルの相手 2")] }] }] },
+      children: [],
+    };
+    const parent = {
+      id: "p1",
+      type: "paragraph",
+      content: [{ type: "link", href: "#", content: [blue("@リンクの相手")] }],
+      children: [
+        {
+          id: "c1",
+          type: "paragraph",
+          content: [blue("@子の"), { type: "text", text: "相手", styles: { textColor: "blue", bold: true } }],
+          children: [],
+        },
+      ],
+    };
+    const extras = collectNoteProvExtras({
+      doc: docWith(["n1", "n2", "n3", "n4"], { blocks: [table, parent] }),
+      noteId: NOTE_ID,
+      noteIndex: idx([
+        entry("n1", { title: "セルの相手" }),
+        entry("n2", { title: "セルの相手 2" }),
+        entry("n3", { title: "リンクの相手" }),
+        entry("n4", { title: "子の相手" }),
+      ]),
+    });
+    expect(extras.references).toEqual([
+      { id: "n1", label: "セルの相手" },
+      { id: "n2", label: "セルの相手 2" },
+      { id: "n3", label: "リンクの相手" },
+      { id: "n4", label: "子の相手" },
+    ]);
+  });
+
+  it("表の行に紐付いた相手は、セルの文字が違っていても題つきで出す", () => {
+    const extras = collectNoteProvExtras({
+      doc: docWith(["note-a"], { tableMeta: { t1: { noteLinks: { 合成: "note-a" } } } }),
+      noteId: NOTE_ID,
+      noteIndex: idx([entry("note-a", { title: "合成の記録" })]),
+    });
+    expect(extras.references).toEqual([{ id: "note-a", label: "合成の記録" }]);
+  });
+
+  it("noteLinks と knowledgeLinks の両方にある相手は、つながりに 1 件だけ出る（題は noteLinks の規則で付く）", () => {
     const extras = collectNoteProvExtras({
       doc: makeDoc({
         noteLinks: [{ targetNoteId: "note-a", sourceBlockId: "b1", type: "derived_from" }],
@@ -581,11 +656,9 @@ describe("collectNoteProvExtras — knowledgeLinks の行き先を見分ける",
     expect(extras.references).toEqual([{ id: "note-a", label: "note-a" }]);
   });
 
-  it("@ で引いた素材の記録（接頭辞つきの ID）は、ナレッジの影響にしない。素材としての影響だけが残る", () => {
+  it("@ で引いた素材の記録は、ナレッジの影響にしない。citedAssetFileIds にあれば素材の影響は 1 件のまま", () => {
     const extras = collectNoteProvExtras({
-      doc: docWith(["pdf:pdf-1", "image:img-1", "url:https://example.com/a", "data:d-1", "memo:m-1"], {
-        citedAssetFileIds: ["pdf-1"],
-      }),
+      doc: docWith(["pdf:pdf-1"], { citedAssetFileIds: ["pdf-1"] }),
       noteId: NOTE_ID,
       mediaIndex: [media({ fileId: "pdf-1", name: "paper.pdf" })],
       noteIndex: idx([]),
@@ -594,9 +667,32 @@ describe("collectNoteProvExtras — knowledgeLinks の行き先を見分ける",
     expect(extras.references).toBeUndefined();
   });
 
-  it("索引が無くても、接頭辞つきの ID はナレッジの影響にしない", () => {
+  it("citedAssetFileIds に無い素材の記録は、素材の影響として足す（線を落とさない）", () => {
+    const extras = collectNoteProvExtras({
+      doc: docWith(["pdf:pdf-1", "data:d-1", "document:w-1", "image:img-1", "conversation:c-1"]),
+      noteId: NOTE_ID,
+      mediaIndex: [media({ fileId: "pdf-1", name: "paper.pdf" }), media({ fileId: "d-1", name: "run.csv", type: "data" as any })],
+      noteIndex: idx([]),
+    });
+    expect(extras.influences).toEqual([
+      { kind: "asset", id: "pdf-1", type: "pdf", label: "paper.pdf" },
+      { kind: "asset", id: "d-1", type: "data", label: "run.csv" },
+      // 素材の索引に無いものは、接頭辞の種類を型にして出す
+      { kind: "asset", id: "w-1", type: "document" },
+      { kind: "asset", id: "img-1", type: "image" },
+      { kind: "asset", id: "c-1", type: "conversation" },
+    ]);
+  });
+
+  it("索引が無くても、素材の記録は素材の影響として出す", () => {
     const extras = collectNoteProvExtras({ doc: docWith(["pdf:pdf-1"]), noteId: NOTE_ID });
-    expect(extras.influences).toBeUndefined();
+    expect(extras.influences).toEqual([{ kind: "asset", id: "pdf-1", type: "pdf" }]);
+  });
+
+  it("素材でない接頭辞（url: / memo: / chat: / shared:）の相手は、今までどおり影響として出す", () => {
+    const targets = ["url:https://example.com/a", "memo:m-1", "chat:2026-10-01", "shared:s-1"];
+    const extras = collectNoteProvExtras({ doc: docWith(targets), noteId: NOTE_ID, noteIndex: idx([]) });
+    expect(extras.influences).toEqual(targets.map((id) => ({ kind: "wiki", id })));
   });
 
   it("索引でナレッジと分かる相手は、影響のまま（つながりには出さない）", () => {
@@ -631,7 +727,7 @@ describe("collectNoteProvExtras — knowledgeLinks の行き先を見分ける",
 
   it("ゴミ箱のノートと、このノートから派生した子は、影響にもつながりにも出さない", () => {
     const extras = collectNoteProvExtras({
-      doc: docWith(["trashed", "child", "archived"]),
+      doc: docWith(["trashed", "child", "archived"], { blocks: [mentionBlock("trashed", "child", "archived")] }),
       noteId: NOTE_ID,
       noteIndex: idx([
         entry("trashed", { deletedAt: "2026-10-02T00:00:00.000Z" }),
@@ -645,7 +741,7 @@ describe("collectNoteProvExtras — knowledgeLinks の行き先を見分ける",
 
   it("noteIndex 未指定なら planContext.index で見分ける", () => {
     const extras = collectNoteProvExtras({
-      doc: docWith(["note-a"]),
+      doc: docWith(["note-a"], { blocks: [mentionBlock("note-a")] }),
       noteId: NOTE_ID,
       planContext: { index: idx([entry("note-a")]), planDocs: new Map() },
     });
@@ -671,24 +767,45 @@ describe("collectNoteProvExtras — knowledgeLinks の行き先を見分ける",
     const doc = makeDoc({
       citedAssetFileIds: ["pdf-1"],
       noteLinks: [{ targetNoteId: "note-a", sourceBlockId: "b1", type: "derived_from" }],
-      page: { knowledgeLinks: [refLink("note-a"), refLink("pdf:pdf-1"), refLink("wiki-1", { targetNoteTitle: "知見" })] },
+      page: {
+        blocks: [mentionBlock("相手", "いまも本文にある")],
+        knowledgeLinks: [
+          refLink("note-a"),
+          refLink("note-b"),
+          refLink("note-c"),
+          refLink("pdf:pdf-1"),
+          refLink("data:d-9"),
+          refLink("wiki-1", { targetNoteTitle: "知見" }),
+        ],
+      },
     });
     const extras = collectNoteProvExtras({
       doc,
       noteId: NOTE_ID,
       mediaIndex: [media({ fileId: "pdf-1", name: "paper.pdf" })],
-      noteIndex: idx([entry("note-a", { title: "相手" }), entry("wiki-1", { title: "知見", source: "ai", wikiKind: "claim" })]),
+      noteIndex: idx([
+        entry("note-a", { title: "相手" }),
+        entry("note-b", { title: "いまも本文にある" }),
+        entry("note-c", { title: "本文から消した相手" }),
+        entry("wiki-1", { title: "知見", source: "ai", wikiKind: "claim" }),
+      ]),
     });
     const page = doc.pages[0];
     const provDoc = generateProvDocument({ blocks: page.blocks, labels: new Map(Object.entries(page.labels)), links: [] });
     const out = buildNoteProvJsonLd({ provDoc, title: doc.title, noteId: NOTE_ID, page, extras });
-    const ids = out["@graph"].map((n) => n["@id"]);
-    const note = out["@graph"].find((n) => n["@id"] === "graphium:note/note-1")!;
+    const byId = new Map(out["@graph"].map((n) => [n["@id"], n]));
+    const note = byId.get("graphium:note/note-1")!;
     const refs = (key: string): string[] => ((note[key] as { "@id": string }[] | undefined) ?? []).map((r) => r["@id"]);
-    expect(refs("dcterms:references")).toEqual(["graphium:note/note-a"]);
-    expect(refs("prov:wasInfluencedBy")).toEqual(["graphium:pdf/pdf-1", "graphium:note/wiki-1"]);
+    expect(refs("dcterms:references")).toEqual(["graphium:note/note-a", "graphium:note/note-b", "graphium:note/note-c"]);
+    expect(refs("prov:wasInfluencedBy")).toEqual(["graphium:pdf/pdf-1", "graphium:data/d-9", "graphium:note/wiki-1"]);
+    // 本文に @ が残っている相手は題つき、本文から消した相手は ID のまま（題を書き出さない）
+    expect(JSON.stringify(byId.get("graphium:note/note-a"))).toContain("相手");
+    expect(JSON.stringify(byId.get("graphium:note/note-b"))).toContain("いまも本文にある");
+    expect(JSON.stringify(byId.get("graphium:note/note-c"))).not.toContain("本文から消した相手");
     // 素材の @ の記録（"pdf:pdf-1"）を ID に持つ「ノートの控え」は作られない
+    const ids = [...byId.keys()];
     expect(ids.filter((id) => typeof id === "string" && id.startsWith("graphium:note/pdf"))).toEqual([]);
+    expect(ids.filter((id) => typeof id === "string" && id.startsWith("graphium:note/data"))).toEqual([]);
   });
 });
 

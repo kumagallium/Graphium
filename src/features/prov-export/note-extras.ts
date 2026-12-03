@@ -13,7 +13,7 @@ import type { MediaIndexEntry } from "../asset-browser/media-index";
 import type { GraphiumIndex } from "../navigation/index-file";
 import { isLinkedEntry, sanitizeMediaLink } from "../linked-files/link-url";
 import { noteLinkKind } from "../../lib/note-link-kind";
-import { isExternalSourceId } from "../network-graph/external-source";
+import { parseExternalSource, type ExternalSourceKind } from "../network-graph/external-source";
 import { splitMemoBodyAndSource } from "../mobile-capture/memo-insert";
 import { collectOperationRows, findPlanNotesOf, normalizeOperationName } from "../network-graph/plan-flow";
 import type {
@@ -101,6 +101,67 @@ function toAssetEntry(e: MediaIndexEntry, derivedFrom: string[]): AssetExportEnt
 }
 
 /**
+ * 素材の fileId をそのまま持つ出どころの種類（"pdf:<fileId>" など）。@ で引いた素材の記録は
+ * この形で knowledgeLinks に入る（block-link/mention-insert.ts の insertAssetMention）。
+ * 種類の一覧は network-graph/external-source.ts。url: は URL、chat: / memo: / shared: は素材でないので入れない
+ */
+const ASSET_SOURCE_KINDS: ReadonlySet<ExternalSourceKind> = new Set<ExternalSourceKind>([
+  "pdf",
+  "document",
+  "data",
+  "image",
+  "conversation",
+]);
+
+const nfc = (s: string) => s.normalize("NFC").trim();
+
+/** インライン内容の青い `@ラベル` を集める（別のスタイルで分かれた青文字はつなげて読む） */
+function collectMentionLabels(content: unknown, out: Set<string>): void {
+  if (!Array.isArray(content)) return;
+  let run = "";
+  const flush = () => {
+    const text = run.trim();
+    if (text.startsWith("@") && !text.startsWith("@#")) out.add(nfc(text.slice(1)));
+    run = "";
+  };
+  for (const c of content) {
+    if (c?.type === "text" && c.styles?.textColor === "blue") {
+      run += c.text ?? "";
+      continue;
+    }
+    flush();
+    if (c?.type === "link") collectMentionLabels(c.content, out);
+  }
+  flush();
+}
+
+/**
+ * 本文（子ブロックと表のセルを含む）に入っている青い `@ラベル`。
+ * 読み方は block-link/mention-paste.ts の mentionLabelsInBlock と同じ（保存のときに本文から消えた
+ * つながりを外す note-link-cleanup.ts が使うもの）。あちらは @ メニューや全文の索引まで読み込むので、
+ * MCP からも呼ぶこのファイルには持ち込まず、同じ読み方を小さく書いている
+ */
+function bodyMentionLabels(blocks: unknown): Set<string> {
+  const out = new Set<string>();
+  const walk = (list: unknown) => {
+    if (!Array.isArray(list)) return;
+    for (const block of list) {
+      if (!block) continue;
+      if (block.type === "table") {
+        for (const row of block.content?.rows ?? []) {
+          for (const cell of row?.cells ?? []) collectMentionLabels(Array.isArray(cell) ? cell : cell?.content, out);
+        }
+      } else {
+        collectMentionLabels(block.content, out);
+      }
+      walk(block.children);
+    }
+  };
+  walk(blocks);
+  return out;
+}
+
+/**
  * doc とその周辺の索引から NoteProvExtras を集める。
  *
  * - sources: sourceUrl→url / sourcePdfFileId→pdf / sourceDocumentFileId→document /
@@ -108,7 +169,7 @@ function toAssetEntry(e: MediaIndexEntry, derivedFrom: string[]): AssetExportEnt
  *   forkedFrom→shared / importSource→import
  * - influences: citedAssetFileIds→asset / 先頭ページの knowledgeLinks のうちナレッジへのリンク→wiki
  *   （ふつうのノートの knowledgeLinks には @ でつないだふつうのノートと、@ で引いた素材の記録も入る。
- *   前者は references、後者は citedAssetFileIds の側で出すので、ここでは影響にしない。
+ *   前者は references に回す。後者は素材として出す — citedAssetFileIds に無ければ、ここで素材の影響に足す。
  *   ナレッジのページとスキルの knowledgeLinks は、今までどおりすべて影響として出す）
  * - memos: archived / deleted を除く。このノートのメモ、このノートが参照する素材のメモ、
  *   このノートに挿入済みのメモ
@@ -117,7 +178,9 @@ function toAssetEntry(e: MediaIndexEntry, derivedFrom: string[]): AssetExportEnt
  *
  * - references: doc.noteLinks のうち向きの無い「つながり」（本文の @・貼り付けたリンク・表の行に
  *   紐付けた既存ノート）と、knowledgeLinks のうち索引でふつうのノートと分かった相手。
- *   派生（wasDerivedFrom）や影響とは読ませない。
+ *   派生（wasDerivedFrom）や影響とは読ませない。knowledgeLinks だけにある相手の題は、本文に
+ *   その `@題` が残っているか、表の行に紐付いているときだけ付ける（本文から消した @ の相手の題を、
+ *   共有フォルダの読める写しへ出さないため。確かめられない相手は、これまでと同じく ID だけで出る）。
  *
  * noteLinks は派生（このノートから作った子ノート。相手の derivedFromNoteId がこのノート）と
  * つながりが同じ形で混ざる。子ノートは相手側の wasDerivedFrom で出るので references には入れない
@@ -188,15 +251,18 @@ export function collectNoteProvExtras(input: CollectNoteProvExtrasInput): NotePr
   }
   // ふつうのノートの knowledgeLinks には、ナレッジへのリンクのほかに、本文の @ でつないだふつうのノートと、
   // @ で引いた素材（"pdf:<fileId>" のような接頭辞つきの ID）の記録も入る。影響として出すのはナレッジだけ:
-  //   - 接頭辞つきの相手はノートでもナレッジでもない（素材の @ は、上の citedAssetFileIds が影響として出す）
+  //   - 素材の記録は、素材の影響として出す。citedAssetFileIds にあれば上で出ているので足さない。
+  //     無ければここで足す（古いノートで、素材への線がここにしか残っていない場合を落とさない）
   //   - 索引でふつうのノートと分かった相手は、向きの無いつながり（references）に回す
-  //   - 索引が無い・索引に相手が無いときは見分けられないので、今までどおり影響として出す
+  //   - それ以外（ナレッジ、索引が無い・索引に相手が無くて見分けられない相手、url: / chat: などの
+  //     素材でない接頭辞）は、今までどおり影響として出す
   // ナレッジのページとスキルは見分けない（ナレッジのページの knowledgeLinks は出典の引用で、
   // 相手のノートや資料から影響を受けている。今までどおり、すべて影響として出す）
   const classifyTargets = !doc.wikiMeta && !doc.skillMeta && (doc.source ?? "human") === "human";
   const refIndex = input.noteIndex ?? input.planContext?.index ?? null;
   const indexById = refIndex ? new Map(refIndex.notes.map((n) => [n.noteId, n])) : null;
   const wikiEntityIds = new Set((input.wikiEntities ?? []).map((w) => w.id));
+  const citedAssets = new Set(doc.citedAssetFileIds ?? []);
   const linkedNoteIds: string[] = [];
   const seenTarget = new Set<string>();
   for (const link of page?.knowledgeLinks ?? []) {
@@ -204,8 +270,21 @@ export function collectNoteProvExtras(input: CollectNoteProvExtrasInput): NotePr
     if (!target || target === noteId || seenTarget.has(target)) continue;
     seenTarget.add(target);
     if (classifyTargets) {
-      if (isExternalSourceId(target)) continue;
-      const entry = indexById?.get(target);
+      const ext = parseExternalSource(target);
+      if (ext && ASSET_SOURCE_KINDS.has(ext.kind) && ext.key) {
+        if (!citedAssets.has(ext.key)) {
+          citedAssets.add(ext.key);
+          const entry = media.get(ext.key);
+          influences.push({
+            kind: "asset",
+            id: ext.key,
+            type: entry?.type ?? ext.kind,
+            ...(entry?.name ? { label: entry.name } : {}),
+          });
+        }
+        continue;
+      }
+      const entry = ext ? undefined : indexById?.get(target);
       if (entry && !wikiEntityIds.has(target) && (entry.source ?? "human") === "human") {
         linkedNoteIds.push(target);
         continue;
@@ -220,18 +299,30 @@ export function collectNoteProvExtras(input: CollectNoteProvExtrasInput): NotePr
   if (indexById) {
     const references: NonNullable<NoteProvExtras["references"]> = [];
     const seenRef = new Set<string>();
-    const addReference = (target: string | undefined) => {
+    const addReference = (target: string | undefined, withTitle: boolean) => {
       if (!target || target === noteId || seenRef.has(target)) return;
       const entry = indexById.get(target);
       // 索引に無い相手は派生かつながりか決められないので出さない。ゴミ箱の相手も出さない
       if (!entry || entry.deletedAt) return;
       if (noteLinkKind(noteId, entry.derivedFromNoteId) === "derivation") return;
       seenRef.add(target);
-      references.push({ id: target, ...(entry.title ? { label: entry.title } : {}) });
+      references.push({ id: target, ...(withTitle && entry.title ? { label: entry.title } : {}) });
     };
-    for (const link of doc.noteLinks ?? []) addReference(link.targetNoteId);
-    // noteLinks に書かれず knowledgeLinks だけに残っている @（ふつうのノートへのもの）も拾う
-    for (const target of linkedNoteIds) addReference(target);
+    for (const link of doc.noteLinks ?? []) addReference(link.targetNoteId, true);
+    // noteLinks に書かれず knowledgeLinks だけに残っている、ふつうのノートへの線も拾う。
+    // 線の記録は、本文から @ の文字を消しても残る。題を付けるのは、本文にその `@題` が残っているか、
+    // 表の行に紐付いているときだけ（確かめられない相手は、これまでの影響と同じく ID だけで出る）
+    if (linkedNoteIds.length > 0) {
+      const labels = bodyMentionLabels(page?.blocks);
+      const rowLinked = new Set<string>();
+      for (const meta of Object.values(page?.tableMeta ?? {})) {
+        for (const id of Object.values(meta?.noteLinks ?? {})) rowLinked.add(id);
+      }
+      for (const target of linkedNoteIds) {
+        const title = indexById.get(target)?.title;
+        addReference(target, rowLinked.has(target) || (!!title && labels.has(nfc(title))));
+      }
+    }
     if (references.length > 0) extras.references = references;
   }
 
