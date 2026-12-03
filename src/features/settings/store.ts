@@ -1024,6 +1024,27 @@ export function saveSettings(settings: Settings): void {
   if (typeof window !== "undefined") window.dispatchEvent(new Event(SETTINGS_SAVED_EVENT));
 }
 
+/**
+ * MCP サーバーの登録だけを保存する。ほかの項目は保存済みの値のまま変えない。
+ * 設定画面で「つながった」と出たあと、下の「保存」を押さずに閉じると登録が消えていたため、
+ * 追加・編集・削除・切り替えはその場で保存する（画面のほかの未保存の変更は巻き込まない）。
+ */
+export function saveMcpServers(servers: McpServerEntry[]): void {
+  // 保存済みの JSON をそのまま使い、mcpServers だけを差し替える（読み込み時の移行や既定値の補完を書き戻さない）
+  let current: Record<string, unknown> = {};
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : null;
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) current = parsed as Record<string, unknown>;
+  } catch {
+    // 壊れた JSON は、通常の読み込みと同じく既定値から始める
+    current = { ...DEFAULT_SETTINGS };
+  }
+  if (Object.keys(current).length === 0) current = { ...DEFAULT_SETTINGS };
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...current, mcpServers: servers }));
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(SETTINGS_SAVED_EVENT));
+}
+
 /** saveSettings の後に window へ送るイベント名 */
 export const SETTINGS_SAVED_EVENT = "graphium:settings-saved";
 
