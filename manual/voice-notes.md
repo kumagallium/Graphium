@@ -164,6 +164,7 @@ An utterance is a cue only when the whole utterance is that cue. "Next" in the m
 |---|---|
 | "Next", "next step" (次に進んで) | Moves to the end of the next step |
 | "Step 3" | Moves to the third step. "Step 3, the room is 26 degrees" moves there, then writes |
+| 「ステップ 3 に室温は 26 度と入力」 (Japanese) | The same: moves to the third step and writes only the quoted words, without the closing "…と入力" (enter), "…と書いて" (write) |
 | "To the firing step, ..." | Moves to the step whose title matches exactly, then writes. If it is misheard, it is written as text |
 | "Undo" (取り消し, 取り消す, 元に戻して) | Removes the last thing written. After an AI reshaping, see [below](#write-by-voice-ai) |
 | 全部取り消して (undo all) | Removes everything written by voice in this session |
@@ -179,6 +180,7 @@ An utterance is a cue only when the whole utterance is that cue. "Next" in the m
 When an AI model is connected and the switch is on, each sentence goes in right away as pale text, and the AI replaces it with a version that has the mishearings fixed. The switch is on by default. Without an AI model, or with the switch off, writing by voice works as described above: what was heard goes in as it is.
 
 - **Mishearings.** The AI fixes a word only when the step titles and the note's words make it clear. It does not change numbers and units, and it does not make up a value that was not said.
+- **Cues in other words.** A cue that does not match the wording in the table above ("go on to the next step", "put 180 degrees for 20 minutes in the second one") is carried out as a cue when the AI recognizes it, and the sentence is removed. What is written at the step you moved to is only words taken as they are from what you said. Recognition differs by model. When the AI does not recognize it, the sentence is written as text. The wording in the table above is the sure way.
 - **Only what you wrote this time.** The AI replaces only paragraphs written by voice in this session. A paragraph you fixed by hand is not replaced, and neither are paragraphs that were already in the note.
 - **Reshaping by voice.** You can ask for a change to what you just wrote. It applies only to paragraphs written by voice this time.
 

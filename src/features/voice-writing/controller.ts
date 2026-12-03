@@ -502,7 +502,17 @@ function applyTurnResult(s: Session, turn: Turn, res: TurnResponse): void {
         moveToStep(ed, "next");
         break;
       case "goto":
-        moveToStep(ed, r.step);
+        if (moveToStep(ed, r.step) && r.text) {
+          // 「ステップ 2 に〜と入力」: 移った先に、言った中身を書く。山では、消した文の項目があった位置に置く
+          const w = writeAtCursor(ed, r.text, { now: new Date() });
+          if (w) {
+            s.written.push({ id: w.blockId, text: r.text });
+            const entry: UndoEntry = { kind: "write", write: w, turn: null };
+            if (i >= 0) s.undoStack.splice(i, 0, entry);
+            else s.undoStack.push(entry);
+            logLive(s, w.blockId);
+          }
+        }
         break;
       case "bottom":
         moveToEnd(ed);

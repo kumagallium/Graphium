@@ -720,6 +720,19 @@ describe("声で書く controller（AI で整える）", () => {
   });
 
   // ── 声の記録（編集履歴の素。本文には時刻を付けない） ──
+  it("cue goto に text があれば、書いた文を消して移り、その先に text を書く。取り消しで消える", async () => {
+    turn.requestVoiceTurn.mockResolvedValueOnce({ type: "cue", cue: "goto", step: 2, text: "180度で20分" });
+    ops.moveToStep.mockReturnValue(true);
+    await beginAi();
+    await utter("二つ目に180度で20分って入れといて");
+    await flush();
+    expect(ops.undoWrite).toHaveBeenCalledWith(editor, { blockId: "b1", replacedEmpty: false });
+    expect(ops.moveToStep).toHaveBeenCalledWith(editor, 2);
+    expect(ops.writeAtCursor).toHaveBeenLastCalledWith(editor, "180度で20分", expect.anything());
+    await utter("取り消し");
+    expect(ops.undoWrite).toHaveBeenLastCalledWith(editor, { blockId: "b2", replacedEmpty: false });
+  });
+
   describe("声の記録", () => {
     /** 溜まっている記録を、文書にある段落として取り出す */
     const take = (...ids: string[]) => takeVoiceInputs("n1", new Set(ids));

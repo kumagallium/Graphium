@@ -29,10 +29,11 @@ export type VoiceTurnResult =
   | { type: "ask" }
   /**
    * 声で書く道具そのものへの合図（決まった言い方に当たらなかった発話を AI が見分けたもの）。
-   * goto の step は 1 から（ステップの題の一覧の番号）
+   * goto の step は 1 から（ステップの題の一覧の番号）。text は、移った先に書く文（「ステップ 2 に温度が 300 度と入力」の
+   * 「温度が 300 度」）。発話にそのまま含まれる言葉だけ（isQuotedFrom で確かめる）
    */
   | { type: "cue"; cue: VoiceTurnSimpleCue }
-  | { type: "cue"; cue: "goto"; step: number };
+  | { type: "cue"; cue: "goto"; step: number; text?: string };
 
 /** 追加の値を持たない合図 */
 export type VoiceTurnSimpleCue = "next" | "undo" | "undoAll" | "end" | "bottom";
@@ -89,4 +90,10 @@ export function isTableGrounded(rows: string[][], sourceTexts: string[]): boolea
 /** 見出しの文: 改行・制御文字を空白にしてから整える（1 行の見出しにする） */
 export function cleanHeadingText(s: string): string {
   return s.replace(/[\p{Cc}\u2028\u2029]+/gu, " ").replace(/\s+/g, " ").trim();
+}
+
+/** 移った先に書く文が、発話にそのまま含まれる言葉か（AI が言っていない中身を書かせない）。空白と全角半角の違いは見ない */
+export function isQuotedFrom(text: string, utterance: string): boolean {
+  const t = squash(text);
+  return t.length > 0 && squash(utterance).includes(t);
 }

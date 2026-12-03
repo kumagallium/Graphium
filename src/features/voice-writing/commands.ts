@@ -127,6 +127,28 @@ const GOTO_RES = [
   new RegExp(`^(${NUM})番目の?(?:ステップ)?`),
 ];
 
+// 「ステップ 2 に温度が 300 度と入力」「ステップ 2 に、塩 5 グラムと書いて」: 移って、引用の中身を書く
+// （2026-12-03、実機でこの言い方が文として入った）。言い終わりが「と入力／と書いて」の命令の形のときだけ。
+// 「ステップ 2 に温度計を入れたと記録した」のような報告は、言い終わりが合わないので文のまま
+const STEP_HEAD = `(?:ステップ|step)[\\s　]*(${NUM})(?:番目?)?(?:のところ)?[\\s　]*[にへ][\\s　]*[、,，]?[\\s　]*`;
+const WRITE_AT_RE = new RegExp(
+  `^${STEP_HEAD}(.+?)[\\s　]*(?:と|って)[\\s　]*(?:入力|記入|記録|書いて|書き込んで|書く|メモ)(?:して|する|しておいて)?(?:ください|下さい|ほしい|ほしいです|お願い|お願いします)?[。.！!]*$`,
+  "is",
+);
+/** 「〜と入力して」「〜と書いて」の言い終わりを除いて、書く中身だけにする。除いて空になるなら元のまま */
+const WRITE_TAIL_RE =
+  /[\s　]*(?:と|って)[\s　]*(?:入力|記入|記録|書いて|書き込んで|書く|メモ)(?:して|する|しておいて)?(?:ください|下さい|ほしい|ほしいです|お願い|お願いします)?[。.！!]*$/;
+function stripWriteTail(s: string): string {
+  const r = s.replace(WRITE_TAIL_RE, "").trim();
+  return r && !PUNCT_ONLY.test(r) ? r : s;
+}
+
+// 「ステップ 2 に入力したいです」「ステップ 2 に移動して」: 移るだけ
+const MOVE_TO_RE = new RegExp(
+  `^${STEP_HEAD}(?:入力|記入|記録|書き込み|書き|書く|書いて|移動|移り|移って|行き|行って|進み|進んで)(?:したい|たい|します|する|して)?(?:です|ください|下さい|お願い|お願いします)?[。.！!]*$`,
+  "is",
+);
+
 export function parseVoiceUtterance(text: string, steps: { title: string }[]): VoiceAction {
   const raw = text.trim();
   const cue = normalizeCue(raw);
@@ -143,6 +165,18 @@ export function parseVoiceUtterance(text: string, steps: { title: string }[]): V
   if (ask) return { kind: "ask", text: ask };
 
   if (hasSteps) {
+    // 「ステップ 2 に〜と入力」「ステップ 2 に入力したい」
+    const nfkc = raw.normalize("NFKC");
+    const writeAt = WRITE_AT_RE.exec(nfkc);
+    const moveTo = writeAt ? null : MOVE_TO_RE.exec(nfkc);
+    const hit = writeAt ?? moveTo;
+    if (hit) {
+      const n = parseNumber(hit[1]);
+      if (Number.isFinite(n) && n >= 1 && n <= steps.length) {
+        const body = writeAt ? writeAt[2].trim() : "";
+        return body && !PUNCT_ONLY.test(body) ? { kind: "goto", step: n, text: body } : { kind: "goto", step: n };
+      }
+    }
     // 番号で移る
     for (const re of GOTO_RES) {
       const m = re.exec(raw);
@@ -153,7 +187,7 @@ export function parseVoiceUtterance(text: string, steps: { title: string }[]): V
       else {
         const sep = /^(?:[\s　]*[、,，][\s　]*|[\s　]+)(.+)$/s.exec(rest);
         if (!sep) continue;
-        body = stripMemo(sep[1].trim());
+        body = stripWriteTail(stripMemo(sep[1].trim()));
       }
       const n = parseNumber(m[1]);
       if (!Number.isFinite(n) || n < 1 || n > steps.length) return { kind: "text", text: raw };
@@ -168,7 +202,7 @@ export function parseVoiceUtterance(text: string, steps: { title: string }[]): V
     const withText = /^(.+?)のところ[にへ][、,，\s　]*(.+)$/s.exec(raw);
     if (withText) {
       const i = find(withText[1]);
-      if (i >= 0) return { kind: "goto", step: i + 1, text: stripMemo(withText[2].trim()) };
+      if (i >= 0) return { kind: "goto", step: i + 1, text: stripWriteTail(stripMemo(withText[2].trim())) };
     }
     const bare = raw.replace(/[。、.,!！?？，\s　]+$/u, "");
     const move = /^(.+?)(?:に移ります|に移る|へ)$/s.exec(bare);

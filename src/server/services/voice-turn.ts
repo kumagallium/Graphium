@@ -8,6 +8,7 @@ import {
   cleanHeadingText,
   isTableGrounded,
   sameNumbers,
+  isQuotedFrom,
   MAX_VOICE_TURN_TABLE_COLS,
   MAX_VOICE_TURN_TABLE_ROWS,
   MAX_VOICE_TURN_TEXT_CHARS,
@@ -55,7 +56,7 @@ Most utterances are dictation. Treat an utterance as a request only when it is a
    - targets must be ids from recent only. Decide which ones the utterance means (e.g. 「今の3行」 = the last 3, 「さっきの2つ」 = the last 2, 「ここまで」 = all of them). If you cannot decide, treat the utterance as dictation (type "text").
 3. A request that changes, deletes or moves records that are not in recent (content written in the note before this session): output {"type":"existing"}
 4. A command to this voice-writing tool itself (a voice cue): output {"type":"cue","cue":"..."}
-   - cue is one of: "next" (go to the next step, e.g. 「次のステップに進んで」「次行って」), "goto" (go to a specific step, e.g. 「3番目に行って」「焼成のステップに移って」: also output "step", the number from the Steps list above; if you cannot decide the number, it is not a cue), "undo" (undo the last thing written, e.g. 「今のは消して」「やっぱり今のなしで」), "undoAll" (undo everything written in this session, e.g. 「今日書いたのを全部消して」), "bottom" (go to the end of the note, e.g. 「ノートの最後に行って」), "end" (stop voice writing, e.g. 「もう終わりでいいです」「声で書くを止めて」).
+   - cue is one of: "next" (go to the next step, e.g. 「次のステップに進んで」「次行って」), "goto" (go to a specific step, e.g. 「3番目に行って」「焼成のステップに移って」: also output "step", the number from the Steps list above; if you cannot decide the number, it is not a cue. When the utterance also says what to write there, e.g. 「3番目に、粉を足したと書いて」「焼成のところに180度で20分と入力して」, also output "text": only the words to write (「粉を足した」, 「180度で20分」), copied from the utterance without changing them), "undo" (undo the last thing written, e.g. 「今のは消して」「やっぱり今のなしで」), "undoAll" (undo everything written in this session, e.g. 「今日書いたのを全部消して」), "bottom" (go to the end of the note, e.g. 「ノートの最後に行って」), "end" (stop voice writing, e.g. 「もう終わりでいいです」「声で書くを止めて」).
    - Only an imperative addressed to the tool is a cue. A question (「次のステップに移りますか」「取り消せるんですかね」) or a report of what the worker did (「次の工程に進んだ」「試料を取り消した」) is dictation, not a cue. When in doubt, choose dictation, as above.
 5. A question or a request for help addressed to the AI assistant, which the worker does not mean to keep as a record: output {"type":"ask"}
    - Examples: 「この後は何をしたらいい？」「この分量で問題ないか見て」「今日書いた分をまとめて」「この結果を図にして」「足りない工程があったら教えて」 "What should I do next?" "Summarize what I have so far."
@@ -140,9 +141,13 @@ export function parseVoiceTurnOutput(
   if (parsed.type === "cue") {
     if (parsed.cue === "goto") {
       const n = parsed.step;
-      return typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= stepCount
-        ? { type: "cue", cue: "goto", step: n }
-        : null;
+      if (!(typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= stepCount)) return null;
+      // 移った先に書く文は、発話にそのまま含まれる言葉だけを採る（違えば、移るだけにせず読めなかった扱い: 文のまま残る）
+      if (typeof parsed.text === "string" && parsed.text.trim()) {
+        const t = parsed.text.trim();
+        return isQuotedFrom(t, original) ? { type: "cue", cue: "goto", step: n, text: clip(t) } : null;
+      }
+      return { type: "cue", cue: "goto", step: n };
     }
     const cue = VOICE_TURN_SIMPLE_CUES.find((c) => c === parsed.cue);
     return cue ? { type: "cue", cue } : null;
