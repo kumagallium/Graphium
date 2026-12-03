@@ -63,7 +63,10 @@ export function EditProposalCard({ proposal: stored, statuses, onApply, onDeclin
           {proposal.target.title}
         </button>
         <span className="ml-auto shrink-0 text-xs text-muted-foreground">
-          {t("editProposal.count", { count: String(proposal.changes.length) })}
+          {/* 1 件のときは単数形（英語の "1 changes" を避ける） */}
+          {proposal.changes.length === 1
+            ? t("editProposal.countOne")
+            : t("editProposal.count", { count: String(proposal.changes.length) })}
         </span>
       </header>
 

@@ -1512,6 +1512,7 @@ export const ja: Record<string, string> = {
   "editProposal.kindNote": "ノート",
   "editProposal.kindSkill": "スキル",
   "editProposal.count": "{count} 件の変更",
+  "editProposal.countOne": "1 件の変更",
   "editProposal.opReplace": "書き換え",
   "editProposal.opInsert": "追加",
   "editProposal.opDelete": "削除",
