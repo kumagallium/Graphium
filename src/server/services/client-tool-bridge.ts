@@ -150,10 +150,60 @@ export const CLIENT_TOOL_DEFS: Record<string, { description: string; inputSchema
       additionalProperties: false,
     },
   },
+  propose_chart_style: {
+    description:
+      "Suggest a new look for a chart block you read with read_for_edit. This does NOT change anything: the user sees what would change " +
+      "as a card under your answer and applies or skips it. Express the look as a chart figure type: `config` can set chartType " +
+      "(line, bar, scatter, histogram), xAxisName, yAxisName, yRightAxisName, xAxisKind, xMin/xMax/yMin/yMax/yRightMin/yRightMax (strings), " +
+      "aspect, showLegend, legendPosition, legendOrient, showFrame, equalAspect, xAxisDetail/yAxisDetail/yRightAxisDetail " +
+      "(show, showLine, showTicks, showLabels, tickInside, showGrid, inverse, log, labelRotate) and stack; `seriesStyle` can set " +
+      "lineType, lineWidth, showSymbol, symbol, symbolSize, barWidth, type, connect, step, area for every series. " +
+      "Send only the items to change, using the same shape and values as the chart's current style shown by read_for_edit. " +
+      "To choose different columns, pass `series` with 1-based series numbers and column names from the table that series already reads " +
+      "(xColumn, yColumn, errorColumn; an empty errorColumn removes it). You cannot add or remove series, change which table a series reads, " +
+      "or draw kinds of figures this format has no item for. If the user asks for something that cannot be expressed this way, " +
+      "do not propose anything: tell them it is not possible in Graphium right now.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        target: { type: "string", minLength: 1, maxLength: 300, description: "Same target string you passed to read_for_edit" },
+        block: { type: "string", description: "Handle of the chart block from read_for_edit, e.g. b4" },
+        reason: { type: "string", maxLength: 300, description: "One or two sentences on why, in the user's language" },
+        figureType: {
+          type: "object",
+          description: "Chart figure type JSON: { config: {...}, seriesStyle: {...} }. id, name and version are optional.",
+          properties: {
+            id: { type: "string" },
+            name: { type: "string" },
+            version: { type: "string" },
+            config: { type: "object" },
+            seriesStyle: { type: "object" },
+          },
+        },
+        series: {
+          type: "array",
+          maxItems: 12,
+          items: {
+            type: "object",
+            properties: {
+              index: { type: "integer", minimum: 1, description: "Series number as shown by read_for_edit (1-based)" },
+              xColumn: { type: "string" },
+              yColumn: { type: "string" },
+              errorColumn: { type: "string", description: "Empty string removes the error column" },
+            },
+            required: ["index"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["target", "block", "figureType"],
+      additionalProperties: false,
+    },
+  },
 };
 
 /** 書き換えの道具（検索の節とは別の節で使い方を書く） */
-const EDIT_TOOLS = ["read_for_edit", "propose_edit"];
+const EDIT_TOOLS = ["read_for_edit", "propose_edit", "propose_chart_style"];
 
 /** 既知の道具名だけを残す（重複も除く） */
 export function normalizeClientTools(names: unknown): string[] {
@@ -169,7 +219,9 @@ export function normalizeClientTools(names: unknown): string[] {
 export function clientToolsPrompt(names: string[]): string {
   const sections: string[] = [];
   if (names.some((n) => !EDIT_TOOLS.includes(n))) sections.push(searchToolsPrompt(names));
-  if (EDIT_TOOLS.every((n) => names.includes(n))) sections.push(EDIT_TOOLS_PROMPT);
+  if (names.includes("read_for_edit") && names.includes("propose_edit")) {
+    sections.push(names.includes("propose_chart_style") ? `${EDIT_TOOLS_PROMPT}\n${CHART_STYLE_PROMPT}` : EDIT_TOOLS_PROMPT);
+  }
   return sections.join("\n\n");
 }
 
@@ -185,6 +237,11 @@ export const EDIT_TOOLS_PROMPT = [
     "never say the change has been made.",
   "- Only use these tools when the user asks for a change. Do not suggest edits on your own while answering a question.",
 ].join("\n");
+
+/** チャートの見た目の提案の使い方（propose_chart_style があるときだけ書き換えの節に足す） */
+export const CHART_STYLE_PROMPT =
+  "- To change how a chart looks (axes, ranges, direction, scale, line style, markers, legend, error column), read the note, " +
+  "then call propose_chart_style on the chart block. Do not try to rewrite a chart block with propose_edit.";
 
 function searchToolsPrompt(names: string[]): string {
   const has = (n: string) => names.includes(n);

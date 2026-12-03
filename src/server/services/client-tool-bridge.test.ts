@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import {
+  CLIENT_TOOL_DEFS,
   createClientToolBridge,
   resolveToolResult,
   normalizeClientTools,
@@ -142,6 +143,16 @@ describe("書き換えの道具", () => {
     const prompt = clientToolsPrompt(["read_for_edit", "propose_edit"]);
     expect(prompt).toContain("## Editing the user's notes and skills");
     expect(prompt).not.toContain("search_my_knowledge");
+  });
+
+  it("チャートの見た目の道具は許可され、書き換えの節に使い方が足される（検索の節は出さない）", () => {
+    const names = ["read_for_edit", "propose_edit", "propose_chart_style"];
+    expect(normalizeClientTools(names)).toEqual(names);
+    const prompt = clientToolsPrompt(names);
+    expect(prompt).toContain("propose_chart_style");
+    expect(prompt).not.toContain("search_my_knowledge");
+    expect(CLIENT_TOOL_DEFS.propose_chart_style.description).toMatch(/not possible in Graphium/);
+    expect(clientToolsPrompt(["read_for_edit", "propose_edit"])).not.toContain("propose_chart_style");
   });
 
   it("検索の道具と一緒なら両方の節を足す", () => {

@@ -1,0 +1,263 @@
+import { describe, expect, it } from "vitest";
+import { t } from "../../../i18n";
+import { parseChartBlockConfig } from "../../../blocks/chart/chart-config";
+import { applyEditChange, formatBlocksForAi, listBlocksForEdit } from "./edit-ops";
+import { buildChartStyleChange, summarizeChartChange } from "./chart-style";
+
+// 合成データ（分野の語を使わない）。値の 98765 が AI に出ないことを確かめる
+const cell = (text: string) => [{ type: "text", text, styles: {} }];
+const table = (id: string, headers: string[], rows: string[][]) => ({
+  id,
+  type: "table",
+  props: {},
+  content: { type: "tableContent", rows: [headers, ...rows].map((r) => ({ cells: r.map(cell) })) },
+  children: [],
+});
+const chart = (id: string, config: object) => ({ id, type: "chart", props: { config: JSON.stringify(config) }, children: [] });
+
+const baseConfig = {
+  chartType: "line",
+  series: [{ sourceBlockId: "t1", xColumn: "alpha", yColumn: "beta" }],
+};
+
+function doc(config: object = baseConfig) {
+  return [
+    table("t1", ["alpha", "beta", "gamma"], [["1", "98765", "3"]]),
+    table("t2", ["delta", "epsilon"], [["4", "5"]]),
+    chart("c1", config),
+  ];
+}
+
+import type { ChartChangeLine } from "./chart-style";
+const show = (l: ChartChangeLine) => (l.kind === "change" ? `${l.label}: ${l.from} → ${l.to}` : l.text);
+
+const build = (figureType: unknown, series?: unknown, blocks = doc()) =>
+  buildChartStyleChange({ block: blocks[2], blocks, figureType, series });
+
+describe("read_for_edit のチャートの出し方", () => {
+  it("chart の印と、設定・系列ごとの列名・参照先の表の列名を出し、値は出さない", () => {
+    const text = formatBlocksForAi(listBlocksForEdit(doc()));
+    const line = text.split("\n").find((l) => l.includes("[b3 |"))!;
+    expect(line).toContain("chart");
+    expect(line).not.toContain("read-only");
+    expect(text).toContain('"chartType":"line"');
+    expect(text).toContain('series 1: x="alpha", y="beta", error=none');
+    expect(text).toContain('columns: ["alpha", "beta", "gamma"]');
+    expect(text).not.toContain("98765");
+    expect(text).not.toContain("delta");
+  });
+
+  it("チャートはブロックの書き換え対象ではないまま", () => {
+    const [, , c] = listBlocksForEdit(doc());
+    expect(c.rewritable).toBe(false);
+  });
+});
+
+describe("propose_chart_style の検証", () => {
+  it("図の型を当てた後の設定を作る（id・name・version は補い、列は自動で割り当てない）", () => {
+    const r = build({ config: { xAxisDetail: { inverse: true }, yAxisName: "level" }, seriesStyle: { lineType: "dashed" } });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const after = parseChartBlockConfig(r.after);
+    expect(after.xAxisDetail.inverse).toBe(true);
+    expect(after.yAxisName).toBe("level");
+    expect(after.series).toHaveLength(1);
+    expect(after.series[0]).toMatchObject({ sourceBlockId: "t1", xColumn: "alpha", yColumn: "beta", lineType: "dashed" });
+    expect(after.figureType).toBeUndefined();
+    // before は移行・正規化した設定（旧形式でも系列を持つ）
+    expect(parseChartBlockConfig(r.before)).toEqual(parseChartBlockConfig(JSON.stringify(baseConfig)));
+  });
+
+  it("slots を渡しても列の自動割り当ては起きない", () => {
+    const r = build({ config: { aspect: "wide" }, slots: [{ role: "y", label: "g", match: ["gamma"] }] });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(parseChartBlockConfig(r.after).series[0].yColumn).toBe("beta");
+  });
+
+  it("壊れた図の型・許可外のキー・不正な値を断る", () => {
+    expect(build("not json").ok).toBe(false);
+    expect(build([1, 2]).ok).toBe(false);
+    const unknownKey = build({ config: { pie: true } });
+    expect(unknownKey.ok).toBe(false);
+    expect(!unknownKey.ok && unknownKey.error).toContain("config.pie");
+    const badValue = build({ config: { chartType: "donut" } });
+    expect(!badValue.ok && badValue.error).toContain("config.chartType");
+    const nested = build({ config: { xAxisDetail: { sparkle: true } } });
+    expect(!nested.ok && nested.error).toContain("config.xAxisDetail.sparkle");
+  });
+
+  it("旧形式のチャート（props.sourceBlockId ＋ xColumn / yColumns）でも系列を保ったまま提案できる", () => {
+    const legacy = (): any[] => [
+      table("t1", ["alpha", "beta", "gamma"], [["1", "98765", "3"]]),
+      {
+        id: "c1",
+        type: "chart",
+        props: { sourceBlockId: "t1", config: JSON.stringify({ chartType: "line", xColumn: "alpha", yColumns: ["beta", "gamma"] }) },
+        children: [],
+      },
+    ];
+    const blocks = legacy();
+    const read = formatBlocksForAi(listBlocksForEdit(blocks));
+    expect(read).toContain('series 1: x="alpha", y="beta"');
+    expect(read).toContain('series 2: x="alpha", y="gamma"');
+    const r = buildChartStyleChange({ block: blocks[1], blocks, figureType: { config: { xAxisDetail: { inverse: true } } }, series: undefined });
+    if (!r.ok) throw new Error(r.error);
+    const after = parseChartBlockConfig(r.after);
+    expect(after.series.map((s) => [s.sourceBlockId, s.xColumn, s.yColumn])).toEqual([["t1", "alpha", "beta"], ["t1", "alpha", "gamma"]]);
+    const applied = applyEditChange(blocks, { op: "chart", blockId: "c1", before: r.before, after: r.after });
+    expect(applied.ok).toBe(true);
+    if (!applied.ok) return;
+    const out = parseChartBlockConfig(applied.blocks[1].props.config, "t1");
+    expect(out.series).toHaveLength(2);
+    expect(out.xAxisDetail.inverse).toBe(true);
+    // 要約の前側にも旧形式の系列が出る（列の変更に見えない）
+    expect(summarizeChartChange(r.before, r.after, t).filter((l) => l.column)).toEqual([]);
+  });
+
+  it("変わらない提案は断る", () => {
+    expect(build({ config: { chartType: "line" } }).ok).toBe(false);
+  });
+
+  it("系列の列は、その系列が読む表の列だけ選べる", () => {
+    const ok = build({}, [{ index: 1, yColumn: "gamma", errorColumn: "alpha" }]);
+    expect(ok.ok).toBe(true);
+    if (ok.ok) expect(parseChartBlockConfig(ok.after).series[0]).toMatchObject({ yColumn: "gamma", errorColumn: "alpha" });
+    const missing = build({}, [{ index: 1, yColumn: "nothing" }]);
+    expect(!missing.ok && missing.error).toContain("not a column");
+    const otherTable = build({}, [{ index: 1, yColumn: "epsilon" }]);
+    expect(otherTable.ok).toBe(false);
+  });
+
+  it("系列の追加・参照先の変更・番号の誤りを断る", () => {
+    expect(build({}, [{ index: 2, yColumn: "gamma" }]).ok).toBe(false);
+    expect(build({}, [{ index: 0, yColumn: "gamma" }]).ok).toBe(false);
+    const ref = build({}, [{ index: 1, sourceBlockId: "t2", yColumn: "epsilon" }]);
+    expect(!ref.ok && ref.error).toContain("sourceBlockId");
+    expect(build({}, [{ index: 1, yColumn: "gamma" }, { index: 1, xColumn: "alpha" }]).ok).toBe(false);
+    expect(build({}, "x").ok).toBe(false);
+  });
+
+  it("誤差の列は空文字で外せる", () => {
+    const withError = { ...baseConfig, series: [{ ...baseConfig.series[0], errorColumn: "gamma" }] };
+    const r = build({}, [{ index: 1, errorColumn: "" }], doc(withError));
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(parseChartBlockConfig(r.after).series[0].errorColumn).toBeUndefined();
+  });
+});
+
+describe("変わる点の要約", () => {
+  it("逆向き・軸名・誤差の列・列の変更が出る（列の変更は column 印付き）", () => {
+    const r = build(
+      { config: { xAxisDetail: { inverse: true }, xAxisName: "<b>pos</b>" }, seriesStyle: { lineType: "dashed" } },
+      [{ index: 1, yColumn: "gamma", errorColumn: "alpha" }],
+    );
+    if (!r.ok) throw new Error(r.error);
+    const lines = summarizeChartChange(r.before, r.after, t);
+    const texts = lines.map(show);
+    expect(texts).toContain("X axis Reverse direction: Off → On");
+    expect(texts).toContain("X axis Label: Auto → <b>pos</b>");
+    expect(texts.some((x) => x === "Series 1 Line type: Solid → Dashed")).toBe(true);
+    const cols = lines.filter((l) => l.column).map(show);
+    expect(cols).toEqual(["Series 1 Y column: beta → gamma", "Series 1 Error: None → alpha"]);
+  });
+
+  it("同じ変更が全系列に入るときは 1 行にまとめる", () => {
+    const two = { ...baseConfig, series: [baseConfig.series[0], { sourceBlockId: "t1", xColumn: "alpha", yColumn: "gamma" }] };
+    const r = build({ seriesStyle: { step: true } }, undefined, doc(two));
+    if (!r.ok) throw new Error(r.error);
+    const texts = summarizeChartChange(r.before, r.after, t).map(show);
+    expect(texts).toHaveLength(1);
+    expect(texts[0]).toMatch(/^All series /);
+  });
+});
+
+describe("チャートの提案を当てる", () => {
+  const proposal = () => {
+    const blocks = doc();
+    const r = build({ config: { xAxisDetail: { inverse: true } } }, undefined, blocks);
+    if (!r.ok) throw new Error(r.error);
+    return { blocks, change: { op: "chart" as const, blockId: "c1", before: r.before, after: r.after } };
+  };
+
+  it("props.config だけを置き換える", () => {
+    const { blocks, change } = proposal();
+    blocks[2].props = { ...blocks[2].props, other: "keep" } as any;
+    const r = applyEditChange(blocks, change);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const c = r.blocks[2];
+    expect(parseChartBlockConfig(c.props.config).xAxisDetail.inverse).toBe(true);
+    expect(c.props.other).toBe("keep");
+    expect(r.blocks[0]).toEqual(blocks[0]);
+    expect(parseChartBlockConfig((blocks[2] as any).props.config).xAxisDetail.inverse).toBeFalsy();
+  });
+
+  it("案の後に設定が変わっていれば stale", () => {
+    const { blocks, change } = proposal();
+    blocks[2] = chart("c1", { ...baseConfig, yAxisName: "edited" });
+    expect(applyEditChange(blocks, change)).toEqual({ ok: false, reason: "stale" });
+  });
+
+  it("ブロックが無ければ missing（stale 扱い）・チャートでなければ当てない", () => {
+    const { blocks, change } = proposal();
+    expect(applyEditChange(blocks.slice(0, 2), change)).toEqual({ ok: false, reason: "missing" });
+    expect(applyEditChange(blocks, { ...change, blockId: "t1" })).toEqual({ ok: false, reason: "not_rewritable" });
+  });
+
+  it("保存された案に許可外の変更（label・color・axis・scale・panelIndex・caption・widthRatio・panels）が紛れていれば当てない", () => {
+    const { blocks, change } = proposal();
+    const after = JSON.parse(change.after);
+    const sneaks: Array<(c: any) => void> = [
+      (c) => (c.series[0].label = "renamed"),
+      (c) => (c.series[0].color = "#ff0000"),
+      (c) => (c.series[0].axis = "right"),
+      (c) => (c.series[0].scale = 5),
+      (c) => (c.series[0].panelIndex = 1),
+      (c) => (c.caption = "injected"),
+      (c) => (c.widthRatio = 0.5),
+      (c) => (c.panels = { rows: 2, cols: 2 }),
+      (c) => (c.figureType = { id: "x", version: "1", name: "forged" }),
+    ];
+    for (const sneak of sneaks) {
+      const forged = structuredClone(after);
+      sneak(forged);
+      expect(applyEditChange(blocks, { ...change, after: JSON.stringify(forged) })).toEqual({ ok: false, reason: "not_rewritable" });
+    }
+  });
+
+  it("反映時に、変わる列が参照先の表に無ければ当てない", () => {
+    const { blocks, change } = proposal();
+    const forged = JSON.parse(change.after);
+    forged.series[0].yColumn = "epsilon";
+    expect(applyEditChange(blocks, { ...change, after: JSON.stringify(forged) })).toEqual({ ok: false, reason: "not_rewritable" });
+    forged.series[0].yColumn = "gamma";
+    expect(applyEditChange(blocks, { ...change, after: JSON.stringify(forged) }).ok).toBe(true);
+  });
+
+  it("要約には、許可外の変更は出さない", () => {
+    const { change } = proposal();
+    const forged = JSON.parse(change.after);
+    forged.series[0].label = "renamed";
+    forged.caption = "injected";
+    const lines = summarizeChartChange(change.before, JSON.stringify(forged), t).map(show);
+    expect(lines.join("|")).not.toMatch(/renamed|injected/);
+    expect(lines).toContain("X axis Reverse direction: Off → On");
+  });
+
+  it("値に {to} などの差し込み記号があっても、ラベルと値は混ざらない", () => {
+    const r = build({ config: { xAxisName: "{to} {label} {from}" } });
+    if (!r.ok) throw new Error(r.error);
+    const [line] = summarizeChartChange(r.before, r.after, t);
+    expect(line).toMatchObject({ kind: "change", from: "Auto", to: "{to} {label} {from}" });
+    expect((line as any).label).toBe("X axis Label");
+  });
+
+  it("保存された案が系列の数・参照先を変えるものなら当てない", () => {
+    const { blocks, change } = proposal();
+    const forged = { ...baseConfig, series: [{ sourceBlockId: "t2", xColumn: "delta", yColumn: "epsilon" }] };
+    expect(applyEditChange(blocks, { ...change, after: JSON.stringify(forged) })).toEqual({ ok: false, reason: "not_rewritable" });
+    const added = { ...baseConfig, series: [...baseConfig.series, baseConfig.series[0]] };
+    expect(applyEditChange(blocks, { ...change, after: JSON.stringify(added) }).ok).toBe(false);
+  });
+});

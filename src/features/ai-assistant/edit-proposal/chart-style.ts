@@ -1,0 +1,514 @@
+// チャットの「チャートの見た目の提案」（propose_chart_style）の中身（純粋な関数。エディタにもファイルにも触らない）
+//
+// - describeChartForAi: read_for_edit でチャートのブロックを AI に見せる要約（設定・系列ごとの参照先と列名。値は出さない）
+// - buildChartStyleChange: AI の入力（図の型の JSON・系列の列）を検証し、反映後の設定を作る
+// - applyChartChange: 提案を今のブロックに当てる（古ければ当てない）
+// - summarizeChartChange: カードに出す「変わる点」
+//
+// 守ること
+// - AI の出力は信頼しない入力。図の型は parseChartType に通し、許可リストにない項目は黙って捨てずに AI へ返す
+// - 変えられるのは見た目と、系列が今参照している表の中での列の選び直しだけ。系列の追加・削除・参照先の変更はしない
+// - 列の自動割り当て（applyChartType の slots）は使わない。slots は常に空にし、系列の列は series で明示されたものだけ変える
+// - 表の値は AI に送らない（列名だけ）
+
+import {
+  assetFileIdFromKey,
+  assetSourceLabel,
+  parseChartBlockConfig,
+  serializeChartBlockConfig,
+  stripControlChars,
+  type AxisDetail,
+  type ChartBlockConfig,
+  type ChartSeriesConfig,
+} from "../../../blocks/chart/chart-config";
+import { readTableData } from "../../../blocks/chart/chart-data";
+import {
+  CHART_TYPE_FORMAT,
+  CHART_TYPE_FORMAT_VERSION,
+  applyChartType,
+  chartTypeFromConfig,
+  parseChartType,
+} from "../../../blocks/chart/chart-type";
+import { peekDataTableFromBlock, peekDelimitedAsset } from "../../../blocks/data-table/data";
+import { dataTableDisplayNameOf } from "../../../blocks/data-table/source";
+import { computeTableDisplayNames } from "../../table-meta/auto-name";
+
+export const CHART_BLOCK_TYPE = "chart";
+
+/** AI に見せる列名の上限（長い表で読み切れなくならないように） */
+const MAX_COLUMNS = 40;
+/** AI に見せる名前 1 つの長さの上限 */
+const MAX_NAME_CHARS = 60;
+
+type TableInfo = { name: string; columns: string[] };
+
+/** 利用者のデータ由来の文字列を、プロンプトに埋めても崩れない 1 行にする */
+function safeText(s: string): string {
+  const clean = stripControlChars(s).replace(/\s+/g, " ").trim();
+  return clean.length > MAX_NAME_CHARS ? `${clean.slice(0, MAX_NAME_CHARS)}…` : clean;
+}
+
+/** ブロックの設定を読む。旧形式（props.sourceBlockId ＋ xColumn / yColumns）は view.tsx と同じ移行で系列にする */
+function readChartConfig(block: any): ChartBlockConfig {
+  const c = block?.props?.config;
+  return parseChartBlockConfig(typeof c === "string" ? c : "", String(block?.props?.sourceBlockId ?? ""));
+}
+
+/** 移行・正規化した後の設定の文字列（提案の before・古さの比較に使う。旧形式でも系列を持つ形になる） */
+function rawConfigOf(block: any): string {
+  return serializeChartBlockConfig(readChartConfig(block));
+}
+
+/** 木の中のブロックを ID で探す */
+function findBlock(blocks: any[], id: string): any | null {
+  for (const b of blocks ?? []) {
+    if (b?.id === id) return b;
+    if (Array.isArray(b?.children)) {
+      const hit = findBlock(b.children, id);
+      if (hit) return hit;
+    }
+  }
+  return null;
+}
+
+/**
+ * 系列の参照先（キー → 名前と列名）を、文書のブロックから解く。
+ * ノート内の表・データ表・素材。読めないもの（読み込み前の素材など）は列が空になる
+ */
+function resolveTables(blocks: any[], config: ChartBlockConfig): Map<string, TableInfo> {
+  const out = new Map<string, TableInfo>();
+  const names = computeTableDisplayNames(blocks, () => "");
+  for (const s of config.series) {
+    const key = s.sourceBlockId;
+    if (out.has(key)) continue;
+    const fileId = assetFileIdFromKey(key);
+    if (fileId !== null) {
+      const source = config.assetSources.find((a) => a.fileId === fileId);
+      let headers: string[] = [];
+      try {
+        headers = source ? (peekDelimitedAsset(fileId, source.options)?.headers ?? []) : [];
+      } catch {
+        headers = [];
+      }
+      out.set(key, { name: source ? assetSourceLabel(source) : key, columns: headers.filter((h) => h.trim() !== "") });
+      continue;
+    }
+    const block = findBlock(blocks, key);
+    const headers = block ? (readTableData(block)?.headers ?? peekDataTableFromBlock(block)?.headers ?? []) : [];
+    const name = (block && (names.get(key) || dataTableDisplayNameOf(block))) || "";
+    out.set(key, { name, columns: headers.filter((h) => h.trim() !== "") });
+  }
+  return out;
+}
+
+const q = (s: string) => JSON.stringify(safeText(s));
+
+/** 系列 1 本ぶんの「どの表の・どの列か」 */
+function describeSeries(s: ChartSeriesConfig, i: number): string {
+  const parts = [`x=${q(s.xColumn)}`, `y=${q(s.yColumn)}`, `error=${s.errorColumn !== undefined ? q(s.errorColumn) : "none"}`];
+  return `series ${i + 1}: ${parts.join(", ")}`;
+}
+
+/**
+ * read_for_edit に出すチャートの要約（複数行。2 行目以降は字下げして返す）。
+ * 設定は図の型の形（config / seriesStyle）で、系列の参照先ごとに表の名前と列名を添える。データの値は出さない
+ */
+export function describeChartForAi(block: any, blocks: any[]): string {
+  const config = readChartConfig(block);
+  const type = chartTypeFromConfig(config, { id: "current", version: "1", name: "current" });
+  const lines: string[] = [];
+  if (type) lines.push(`style: ${JSON.stringify({ config: type.config, seriesStyle: type.seriesStyle })}`);
+  config.series.forEach((s, i) => lines.push(describeSeries(s, i)));
+  const tables = resolveTables(blocks, config);
+  const done = new Set<string>();
+  for (const s of config.series) {
+    if (done.has(s.sourceBlockId)) continue;
+    done.add(s.sourceBlockId);
+    const info = tables.get(s.sourceBlockId);
+    const idx = config.series.flatMap((x, i) => (x.sourceBlockId === s.sourceBlockId ? [i + 1] : []));
+    if (!info) continue;
+    const cols = info.columns.slice(0, MAX_COLUMNS).map(q).join(", ");
+    const more = info.columns.length > MAX_COLUMNS ? `, … (+${info.columns.length - MAX_COLUMNS})` : "";
+    lines.push(`table for series ${idx.join(", ")}: ${info.name ? q(info.name) : "(unnamed)"}, columns: [${cols}${more}]`);
+  }
+  return lines.join("\n");
+}
+
+// ── 提案を作る ─────────────────────────────────────────
+
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+/** 図の型の入力のうち、メタ情報（道具の中で補う・使わない）のキー */
+const META_KEYS = new Set(["format", "formatVersion", "id", "version", "name", "description", "slots"]);
+
+/** 入力にあって、読んだ後の型に残らなかったキー（許可リストにない・値が不正）を集める */
+function droppedKeys(input: unknown, parsed: unknown, path: string, out: string[]): void {
+  if (!isPlainObject(input)) return;
+  const kept = isPlainObject(parsed) ? parsed : {};
+  for (const key of Object.keys(input)) {
+    if (path === "" && META_KEYS.has(key)) continue;
+    const at = path ? `${path}.${key}` : key;
+    if (!Object.prototype.hasOwnProperty.call(kept, key)) {
+      out.push(at);
+    } else if (isPlainObject(input[key])) {
+      droppedKeys(input[key], kept[key], at, out);
+    }
+  }
+}
+
+const SERIES_KEYS = new Set(["index", "xColumn", "yColumn", "errorColumn"]);
+
+export type ChartStyleResult = { ok: true; before: string; after: string } | { ok: false; error: string };
+
+/**
+ * AI の入力から、反映後のチャートの設定を作る。
+ * block は read_for_edit で読んだチャートのブロック（今のもの）、blocks は文書全体（表の列名を引く）
+ */
+export function buildChartStyleChange(opts: {
+  block: any;
+  blocks: any[];
+  figureType: unknown;
+  series: unknown;
+}): ChartStyleResult {
+  const current = readChartConfig(opts.block);
+  const before = serializeChartBlockConfig(current);
+
+  // 図の型: 文字列の JSON も受ける。id・name・version などは道具の中で補い、slots は常に空にする
+  let figure: unknown = opts.figureType;
+  if (typeof figure === "string") {
+    try {
+      figure = JSON.parse(figure);
+    } catch {
+      return { ok: false, error: "figureType is not valid JSON." };
+    }
+  }
+  if (figure === undefined || figure === null) figure = {};
+  if (!isPlainObject(figure)) return { ok: false, error: "figureType must be an object." };
+  const raw = {
+    ...figure,
+    format: CHART_TYPE_FORMAT,
+    formatVersion: CHART_TYPE_FORMAT_VERSION,
+    id: "chat-suggestion",
+    version: "1",
+    name: "Chat suggestion",
+    slots: [],
+  };
+  const type = parseChartType(raw);
+  if (!type) return { ok: false, error: "figureType could not be read as a chart figure type. Check its shape and the lengths of its strings." };
+  const dropped: string[] = [];
+  droppedKeys(figure, type, "", dropped);
+  if (dropped.length > 0) {
+    return {
+      ok: false,
+      error:
+        `these figureType items are not supported or have a wrong value: ${dropped.join(", ")}. ` +
+        "Use only the items shown in the chart's current style, with values of the same kind. " +
+        "If the request cannot be expressed that way, tell the user it is not possible in Graphium right now.",
+    };
+  }
+
+  // 系列の列: 今参照している表の列名にあるものだけ。系列の追加・削除・参照先の変更はできない
+  const columnEdits = new Map<number, { xColumn?: string; yColumn?: string; errorColumn?: string | null }>();
+  if (opts.series !== undefined && opts.series !== null) {
+    if (!Array.isArray(opts.series)) return { ok: false, error: "series must be an array." };
+    const tables = resolveTables(opts.blocks, current);
+    for (const [n, item] of opts.series.entries()) {
+      if (!isPlainObject(item)) return { ok: false, error: `series #${n + 1} must be an object.` };
+      const extra = Object.keys(item).filter((k) => !SERIES_KEYS.has(k));
+      if (extra.length > 0) {
+        return {
+          ok: false,
+          error:
+            `series #${n + 1} has unsupported keys: ${extra.join(", ")}. Only index, xColumn, yColumn and errorColumn are allowed; ` +
+            "adding or removing series and changing which table a series reads are not possible.",
+        };
+      }
+      const index = item.index;
+      if (typeof index !== "number" || !Number.isInteger(index) || index < 1 || index > current.series.length) {
+        return { ok: false, error: `series #${n + 1}: index must be a number from 1 to ${current.series.length} (existing series only; adding series is not possible).` };
+      }
+      if (columnEdits.has(index - 1)) return { ok: false, error: `series ${index} appears more than once.` };
+      const columns = tables.get(current.series[index - 1].sourceBlockId)?.columns ?? [];
+      const edit: { xColumn?: string; yColumn?: string; errorColumn?: string | null } = {};
+      for (const key of ["xColumn", "yColumn", "errorColumn"] as const) {
+        const v = item[key];
+        if (v === undefined) continue;
+        if (key === "errorColumn" && (v === null || v === "")) {
+          edit.errorColumn = null;
+          continue;
+        }
+        if (typeof v !== "string" || v === "") return { ok: false, error: `series ${index}: ${key} must be a column name.` };
+        if (!columns.includes(v)) {
+          return {
+            ok: false,
+            error: `series ${index}: ${key} ${q(v)} is not a column of the table this series reads (columns: ${columns.map(q).join(", ") || "none known"}). Columns of other tables cannot be used.`,
+          };
+        }
+        edit[key] = v;
+      }
+      columnEdits.set(index - 1, edit);
+    }
+  }
+
+  // 図の型を当てる。列の手がかり（columnsBySource）は渡さず、自動の割り当てを止める
+  const applied = applyChartType(current, type, new Map(), "en");
+  const { figureType: _stamp, ...rest } = applied;
+  const base: ChartBlockConfig = { ...rest, ...(current.figureType ? { figureType: current.figureType } : {}) };
+  const series = base.series.map((s, i): ChartSeriesConfig => {
+    const edit = columnEdits.get(i);
+    if (!edit) return s;
+    const { errorColumn: _e, ...withoutError } = s;
+    const next: ChartSeriesConfig = { ...withoutError, ...(edit.xColumn !== undefined ? { xColumn: edit.xColumn } : {}), ...(edit.yColumn !== undefined ? { yColumn: edit.yColumn } : {}) };
+    if (edit.errorColumn === null) return next;
+    const error = edit.errorColumn ?? s.errorColumn;
+    return error !== undefined ? { ...next, errorColumn: error } : next;
+  });
+  const after = serializeChartBlockConfig(parseChartBlockConfig(JSON.stringify({ ...base, series })));
+  if (after === serializeChartBlockConfig(current)) return { ok: false, error: "this would not change the chart; it already looks like that." };
+  return { ok: true, before, after };
+}
+
+/** 読んだ時点と今のチャートの設定が同じか（読んだ後に変わっていたら、読み直させる） */
+export function sameChartConfig(a: string, b: string): boolean {
+  return serializeChartBlockConfig(parseChartBlockConfig(a)) === serializeChartBlockConfig(parseChartBlockConfig(b));
+}
+
+/** 系列に写してよい見た目の項目（図の型の seriesStyle の許可キー） */
+const SERIES_STYLE_KEYS = [
+  "lineType", "lineWidth", "showSymbol", "symbol", "symbolSize", "barWidth", "type", "connect", "step", "area",
+] as const;
+
+/**
+ * 今の設定を土台に、after から「図の型の許可リストの設定」「系列の見た目の許可キー」「系列の列」だけを写した候補を作る。
+ * label・color・axis・scale・panelIndex・caption・widthRatio・panels・参照先などは今のまま。
+ * 反映の検証（候補が after と一致するか）とカードの要約の両方がこれを使う（構築時と同じ保証）
+ */
+function projectAllowed(current: ChartBlockConfig, after: ChartBlockConfig): ChartBlockConfig {
+  const type = chartTypeFromConfig(after, { id: "chat-suggestion", version: "1", name: "Chat suggestion" });
+  const overlaid = type ? applyChartType(current, { ...type, slots: [], seriesStyle: {} }, new Map(), "en") : current;
+  const { figureType: _stamp, ...rest } = overlaid;
+  const series = current.series.map((s, i): ChartSeriesConfig => {
+    const a = after.series[i];
+    if (!a) return s;
+    const next: Record<string, unknown> = { ...s };
+    for (const k of SERIES_STYLE_KEYS) {
+      if (a[k] !== undefined) next[k] = a[k];
+      else delete next[k];
+    }
+    next.xColumn = a.xColumn;
+    next.yColumn = a.yColumn;
+    if (a.errorColumn !== undefined) next.errorColumn = a.errorColumn;
+    else delete next.errorColumn;
+    return next as ChartSeriesConfig;
+  });
+  const base: ChartBlockConfig = { ...rest, ...(current.figureType ? { figureType: current.figureType } : {}) };
+  return parseChartBlockConfig(JSON.stringify({ ...base, series }));
+}
+
+export { rawConfigOf as chartRawConfig, findBlock as findBlockById };
+
+// ── 当てる ────────────────────────────────────────────
+
+export type ChartApplyResult = { ok: true } | { ok: false; reason: "stale" | "not_rewritable" };
+
+/**
+ * チャートのブロック（コピー済みの木の中のもの）に提案を当てる。props.config だけを置き換える。
+ * 今の設定が before と違えば stale。after が系列の数・参照先・素材を変えていれば当てない（保存された案も信頼しない）
+ */
+export function applyChartChange(target: any, change: { before: string; after?: string }, blocks: any[]): ChartApplyResult {
+  if (target?.type !== CHART_BLOCK_TYPE || typeof change.after !== "string") return { ok: false, reason: "not_rewritable" };
+  const legacyId = String(target.props?.sourceBlockId ?? "");
+  const current = readChartConfig(target);
+  const before = serializeChartBlockConfig(parseChartBlockConfig(change.before, legacyId));
+  if (serializeChartBlockConfig(current) !== before) return { ok: false, reason: "stale" };
+  const after = parseChartBlockConfig(change.after, legacyId);
+  // 保存・取り込んだ案も信頼しない: 許可された項目だけを写した候補が after と一致しなければ当てない
+  const candidate = projectAllowed(current, after);
+  if (serializeChartBlockConfig(candidate) !== serializeChartBlockConfig(after)) return { ok: false, reason: "not_rewritable" };
+  // 変わる列は、反映時点でその系列の参照先の表に実在するものだけ
+  const tables = resolveTables(blocks, current);
+  for (const [i, s] of candidate.series.entries()) {
+    const cur = current.series[i];
+    const cols = tables.get(s.sourceBlockId)?.columns ?? [];
+    for (const k of ["xColumn", "yColumn", "errorColumn"] as const) {
+      const v = s[k];
+      if (v !== undefined && v !== cur[k] && !cols.includes(v)) return { ok: false, reason: "not_rewritable" };
+    }
+  }
+  target.props = { ...(target.props ?? {}), config: serializeChartBlockConfig(candidate) };
+  return { ok: true };
+}
+
+// ── カードの「変わる点」 ────────────────────────────────
+
+/** 1 行の変わる点。column = 列の割り当ての変更（カードで目立たせる） */
+export type ChartChangeLine =
+  | { kind: "change"; label: string; from: string; to: string; column: boolean }
+  | { kind: "note"; text: string; column: false };
+
+type T = (key: string, params?: Record<string, string>) => string;
+
+const CHART_TYPE_KEYS: Record<string, string> = {
+  line: "chart.typeLine",
+  bar: "chart.typeBar",
+  scatter: "chart.typeScatter",
+  histogram: "chart.typeHistogram",
+};
+const LEGEND_POS_KEYS: Record<string, string> = {
+  "top-left": "chart.posTopLeft",
+  "top-right": "chart.posTopRight",
+  bottom: "chart.posBottom",
+  "inside-top-left": "chart.posInsideTopLeft",
+  "inside-top-right": "chart.posInsideTopRight",
+  "inside-bottom-left": "chart.posInsideBottomLeft",
+  "inside-bottom-right": "chart.posInsideBottomRight",
+};
+const ASPECT_KEYS: Record<string, string> = {
+  standard: "chart.aspectStandard",
+  golden: "chart.aspectGolden",
+  wide: "chart.aspectWide",
+  panorama: "chart.aspectPanorama",
+  ultrawide: "chart.aspectUltrawide",
+  spectrum: "chart.aspectSpectrum",
+  square: "chart.aspectSquare",
+};
+const KIND_KEYS: Record<string, string> = {
+  auto: "chart.kindAuto",
+  time: "chart.kindTime",
+  value: "chart.kindValue",
+  category: "chart.kindCategory",
+};
+const LINE_TYPE_KEYS: Record<string, string> = { solid: "chart.lineSolid", dashed: "chart.lineDashed", dotted: "chart.lineDotted" };
+const LEVEL_KEYS: Record<string, string> = { thin: "chart.widthThin", medium: "chart.sizeMedium", thick: "chart.widthThick" };
+const SIZE_KEYS: Record<string, string> = { small: "chart.sizeSmall", medium: "chart.sizeMedium", large: "chart.sizeLarge" };
+const BAR_WIDTH_KEYS: Record<string, string> = {
+  auto: "chart.barWidthAuto",
+  narrow: "chart.barNarrow",
+  medium: "chart.sizeMedium",
+  wide: "chart.barWide",
+};
+const CONNECT_KEYS: Record<string, string> = { x: "chart.connectX", data: "chart.connectData" };
+const ORIENT_KEYS: Record<string, string> = { horizontal: "chart.orientHorizontal", vertical: "chart.orientVertical" };
+const SYMBOL_KEYS: Record<string, string> = {
+  circle: "chart.symbolCircle",
+  emptyCircle: "chart.symbolEmptyCircle",
+  rect: "chart.symbolRect",
+  emptyRect: "chart.symbolEmptyRect",
+  triangle: "chart.symbolTriangle",
+  emptyTriangle: "chart.symbolEmptyTriangle",
+  diamond: "chart.symbolDiamond",
+  emptyDiamond: "chart.symbolEmptyDiamond",
+};
+
+/** 変わる点の行を作る（値は文字列として返す。描く側は必ずテキストとして描く） */
+export function summarizeChartChange(beforeRaw: string, afterRaw: string, t: T): ChartChangeLine[] {
+  const before = parseChartBlockConfig(beforeRaw);
+  // 反映と同じ候補との差を出す（許可された項目以外の変更は、反映が断るので要約にも出さない）
+  const after = projectAllowed(before, parseChartBlockConfig(afterRaw));
+  const lines: ChartChangeLine[] = [];
+  const auto = t("chart.autoPlaceholder");
+  const on = (v: boolean | undefined) => t(v ? "editProposal.chartOn" : "editProposal.chartOff");
+  const mapped = (keys: Record<string, string>, fallback?: string) => (v: string | undefined) => {
+    const k = keys[v ?? fallback ?? ""];
+    return k ? t(k) : (v ?? auto);
+  };
+  const of = (a: string, b: string) => t("editProposal.chartOf", { a, b });
+  const push = (label: string, from: string, to: string, column = false) => {
+    // 値（利用者・AI 由来の文字）は翻訳テンプレートに差し込まず、描く側が別のテキストとして並べる
+    if (from !== to) lines.push({ kind: "change", label, from, to, column });
+  };
+
+  push(t("chart.sectionType"), mapped(CHART_TYPE_KEYS)(before.chartType), mapped(CHART_TYPE_KEYS)(after.chartType));
+
+  const axes = [
+    { name: t("chart.xAxis"), nameKey: "xAxisName", min: "xMin", max: "xMax", detail: "xAxisDetail" },
+    { name: t("chart.yAxis"), nameKey: "yAxisName", min: "yMin", max: "yMax", detail: "yAxisDetail" },
+    { name: t("chart.yAxisRight"), nameKey: "yRightAxisName", min: "yRightMin", max: "yRightMax", detail: "yRightAxisDetail" },
+  ] as const;
+  for (const ax of axes) {
+    const b = before as unknown as Record<string, string>;
+    const a = after as unknown as Record<string, string>;
+    push(of(ax.name, t("chart.axisName")), b[ax.nameKey] || auto, a[ax.nameKey] || auto);
+    const range = (c: Record<string, string>) => `${c[ax.min] || auto}〜${c[ax.max] || auto}`;
+    push(of(ax.name, t("chart.minMax")), range(b), range(a));
+    const bd: AxisDetail = (before as any)[ax.detail];
+    const ad: AxisDetail = (after as any)[ax.detail];
+    const flag = (key: "show" | "showLine" | "showTicks" | "showLabels" | "showGrid" | "inverse" | "log", labelKey: string) =>
+      push(of(ax.name, t(labelKey)), on(bd[key]), on(ad[key]));
+    flag("show", "chart.axisShow");
+    flag("showLine", "chart.axisLineShow");
+    flag("showTicks", "chart.ticksShow");
+    flag("showLabels", "chart.tickLabelsShow");
+    flag("showGrid", "chart.gridShow");
+    flag("inverse", "chart.axisInverse");
+    flag("log", "chart.axisLog");
+    const inside = (v: boolean) => t(v ? "chart.tickInside" : "chart.tickOutside");
+    push(of(ax.name, t("chart.tickKind")), inside(bd.tickInside), inside(ad.tickInside));
+    const rot = (v: number | null) => (v === null ? t("chart.rotateNone") : String(v));
+    push(of(ax.name, t("chart.tickLabelRotate")), rot(bd.labelRotate), rot(ad.labelRotate));
+  }
+  push(of(t("chart.xAxis"), t("chart.axisKind")), mapped(KIND_KEYS)(before.xAxisKind), mapped(KIND_KEYS)(after.xAxisKind));
+
+  push(t("chart.aspect"), mapped(ASPECT_KEYS)(before.aspect), mapped(ASPECT_KEYS)(after.aspect));
+  push(t("chart.legend"), on(before.showLegend), on(after.showLegend));
+  push(t("chart.legendPosition"), mapped(LEGEND_POS_KEYS)(before.legendPosition), mapped(LEGEND_POS_KEYS)(after.legendPosition));
+  push(t("chart.legendOrient"), mapped(ORIENT_KEYS)(before.legendOrient), mapped(ORIENT_KEYS)(after.legendOrient));
+  push(t("chart.frame"), on(before.showFrame), on(after.showFrame));
+  push(t("chart.equalAspect"), on(before.equalAspect), on(after.equalAspect));
+  if (before.stack.enabled !== after.stack.enabled) {
+    push(t("editProposal.chartStack"), on(before.stack.enabled), on(after.stack.enabled));
+  } else if (JSON.stringify(before.stack) !== JSON.stringify(after.stack)) {
+    lines.push({ kind: "note", text: t("editProposal.chartStackDetail"), column: false });
+  }
+
+  // 系列ごとの見た目: 同じ変更が全系列に入るときは 1 行にまとめる
+  type StyleField = {
+    key: keyof ChartSeriesConfig;
+    label: string;
+    show: (v: unknown) => string;
+  };
+  const fields: StyleField[] = [
+    { key: "type", label: t("chart.seriesType"), show: (v) => (v === undefined ? t("chart.typeFollowChart") : mapped(CHART_TYPE_KEYS)(v as string)) },
+    { key: "lineType", label: t("chart.lineType"), show: (v) => mapped(LINE_TYPE_KEYS, "solid")(v as string | undefined) },
+    { key: "lineWidth", label: t("chart.lineWidth"), show: (v) => mapped(LEVEL_KEYS, "medium")(v as string | undefined) },
+    { key: "showSymbol", label: t("chart.showSymbol"), show: (v) => on(v === undefined ? true : (v as boolean)) },
+    { key: "symbol", label: t("chart.symbolShape"), show: (v) => mapped(SYMBOL_KEYS)(v as string | undefined) },
+    { key: "symbolSize", label: t("chart.symbolSize"), show: (v) => mapped(SIZE_KEYS, "medium")(v as string | undefined) },
+    { key: "barWidth", label: t("chart.barWidth"), show: (v) => mapped(BAR_WIDTH_KEYS, "auto")(v as string | undefined) },
+    { key: "connect", label: t("chart.connect"), show: (v) => mapped(CONNECT_KEYS, "x")(v as string | undefined) },
+    { key: "step", label: t("chart.step"), show: (v) => on(v as boolean | undefined) },
+    { key: "area", label: t("chart.area"), show: (v) => on(v as boolean | undefined) },
+  ];
+  const count = Math.min(before.series.length, after.series.length);
+  const seriesName = (idxs: number[]) =>
+    idxs.length === count && count > 1
+      ? t("editProposal.chartAllSeries")
+      : t("editProposal.chartSeries", { n: idxs.map((i) => i + 1).join(", ") });
+  const groups = new Map<string, { field: StyleField; from: string; to: string; idxs: number[] }>();
+  for (let i = 0; i < count; i++) {
+    for (const f of fields) {
+      const from = f.show(before.series[i][f.key]);
+      const to = f.show(after.series[i][f.key]);
+      if (from === to) continue;
+      const id = JSON.stringify([f.key, from, to]);
+      const g = groups.get(id) ?? { field: f, from, to, idxs: [] };
+      g.idxs.push(i);
+      groups.set(id, g);
+    }
+  }
+  for (const g of groups.values()) push(of(seriesName(g.idxs), g.field.label), g.from, g.to);
+
+  // 列の割り当て: 系列ごとに別の行で出す（目立たせる）
+  const none = t("chart.errorColumnNone");
+  for (let i = 0; i < count; i++) {
+    const name = t("editProposal.chartSeries", { n: String(i + 1) });
+    const b = before.series[i];
+    const a = after.series[i];
+    push(of(name, t("editProposal.chartColX")), b.xColumn, a.xColumn, true);
+    push(of(name, t("editProposal.chartColY")), b.yColumn, a.yColumn, true);
+    push(of(name, t("chart.errorColumn")), b.errorColumn ?? none, a.errorColumn ?? none, true);
+  }
+  return lines;
+}
