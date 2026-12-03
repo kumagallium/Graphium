@@ -510,7 +510,29 @@ talks to LLM and embedding backends.
   corner override where the data runs through the default one. Panel
   rectangles are computed by a pure function (`chart-layout.ts`) rather
   than by ECharts' `containLabel`, which resolves per grid and would leave
-  the plot areas misaligned. **Tables with a date/time column** complement it on the input
+  the plot areas misaligned. Each value axis can be reversed (wavenumber
+  and binding-energy axes run high to low) or logarithmic; a log axis is
+  ignored where it cannot hold (time and category axes, offset rows,
+  stacked bars, a range bound at or below zero). **Figure types**
+  (`blocks/chart/chart-type.ts`) package a chart's axis and appearance
+  settings as a small JSON file — the user's own in app data
+  (`chart-types`), and any exported or imported as a file. The app ships no
+  field-specific types: the chart block stays general-purpose, and
+  field-specific ones are meant to be distributed as data, outside the app. A type is untrusted input: it is parsed through an allow-list
+  that never reaches series, data sources or captions, with length caps on
+  every string. Applying a type copies its values into the block's config
+  and maps columns by name hints (`slots`), so a chart never depends on the
+  type being installed. A series can carry a symmetric error column, drawn
+  as whiskers on line, scatter and non-stacked bar series (an ECharts
+  custom series kept out of the legend; errors stay aligned with their rows
+  through sorting and decimation, and are scaled with the row in offset
+  display). Line series can keep table row order instead of sorting by x
+  (`connect: "data"`, for loops and back-and-forth sweeps), step, or fill
+  the area below; the figure can make one unit equally long on both numeric
+  axes (`equalAspect`), widening the narrower range around its centre and
+  never moving an axis the user fixed. Figure types can express all of
+  these, but an error column is only ever assigned by name hints — a type
+  never writes one directly. **Tables with a date/time column** complement it on the input
   side: any standard table can be given a `datetime-auto` column (from
   the column handle menu), after which
   adding a row with the ordinary table controls stamps that column (the
@@ -6096,8 +6118,64 @@ never to any other URL. `mcp-connect/registry.ts` reads each
 `server.json`: entries with a remote (`streamable-http`/`sse`, URL without
 `{variables}`) become a form built from `remotes[].headers`
 (`Authorization` → the bearer `apiKey`, other names → the entry's
-`headers` map); package-only entries (npm/PyPI over stdio) are listed as
-needing Node.js and sent to the advanced form. A server is added only
+`headers` map). Package entries that run on this computer (`transport: stdio`,
+`registryType` npm → `npx`, PyPI → `uvx`) can be added too, with the
+version always pinned (npm: strict semver as defined by semver.org — no leading zeros, at most 9 digits per number, no empty
+identifiers, at most 64 characters; `1`, `1.x`, `1.0`, tags, URLs and
+tarball names are refused; PyPI: version characters only, no `*` or range
+signs) and only from the official registry (a `registryBaseUrl` other than
+`https://registry.npmjs.org` / `https://pypi.org` keeps the entry in the advanced
+form): npm becomes `npx -y <id>@<version> …`, PyPI
+`uvx <id>==<version> …`. Start-up options are not accepted: any
+`runtimeArguments` other than the `-y`/`--yes` Graphium adds itself (so `-c`,
+`-yc`, `--registry`, `--package`, `--shell`, uvx `--from`/`--index-url`/`--with`
+…) keep the entry in the advanced form. `packageArguments` are used only when
+the registry fixes the value, the value has none of `& | ; % ^ " ' < >`, a
+backtick, a backslash, braces, control or invisible characters, and a named argument is
+`--name value` with a name of letters, digits, `-` and `_`. An entry with an
+argument the user would have to fill in, no pinned version, or an
+`identifier`/`version` outside the npm/PyPI name characters also stays in the
+advanced form, as does one whose environment variable belongs to a family that
+changes how a process starts, talks or stores (`NODE_*`, `NPM_*`, `PIP_*`, `UV_*`,
+`PYTHON*`, `LD_*`, `DYLD_*`, `*_PROXY`, `SSL*`, `*CERT*`, `XDG_*`, `GIT_*`, `PATH`,
+`HOME`, `GO*`, `SHELL*`, `BASH*`, `*_PATH`, `*_OPTIONS`, `*_CONF`, `*_CONFIG`, …,
+case-insensitive); `oci`/`nuget`/`mcpb` and non-stdio package
+transports are not handled. `environmentVariables` become input fields whose values go into the entry's
+`env`; a registry default is never put into a field (it is shown as "e.g. …"
+only, so an empty field sends nothing). Before adding, the flow asks `GET /api/mcp/runtimes` for the absolute path
+of `npx` / `uvx` (PATH plus the usual places — `~/.local/bin`, `~/.cargo/bin`,
+Homebrew, `/usr/local/bin`, `~/.volta/bin`, the current nvm version's `bin`; on
+Windows `%USERPROFILE%\.local\bin`, `%APPDATA%\npm`, `Program Files\nodejs`;
+no side effects, nothing is installed — a missing one is explained with a link
+to the official install page and a "check again" button). The absolute path
+becomes the entry's `command`, and the real command line is shown through the
+same stdio confirmation as other stdio entries (declining adds nothing and runs
+nothing); from this flow the dialog also shows the values of non-secret
+environment variables (secret ones by name only), and texts that come from the registry (title, publisher, description,
+placeholder, example default) are stripped of invisible characters and cut
+(80 / 80 / 400 / 80 / 120) before they are shown, and the wording says where it
+runs — "this computer" on the desktop app (`isTauri`), "the server that runs
+Graphium" on the web / self-hosted build. Because a GUI-launched process has a short `PATH`, every stdio
+start appends those usual directories (and the directories of the `npx`/`uvx`
+found, so `npx` can find `node`) to the default `PATH`, unless the entry's own
+`env` sets `PATH` (`src/server/services/mcp-runtimes.ts`). The first run
+downloads the package, so this flow calls `POST /api/mcp/test` with
+`timeout_ms: 180000` (the server accepts an optional `timeout_ms`, capped at
+180 s; the default stays 10 s) and tells the user it can take 1 to 2 minutes.
+The deadline covers the whole test — connecting *and* listing the tools — so
+a server that answers `initialize` but never answers `tools/list` also fails in
+time; the chat pool's tool listing (`getMCPTools`, the MCP Apps tool lookup) has
+the same 10 s deadline, and on a timeout that client is closed and dropped
+from the pool (a running `tools/call` keeps its existing behaviour). On a timeout the stdio transport is closed at once (the child process is
+terminated even if it never answered `initialize`), and a client that comes up
+after the timeout is closed too, so no stdio child process is left behind. Known limit: only the child
+Graphium started is stopped; a process that child spawned itself (a
+grandchild) can survive (`npx` forwards the signal, so it stops).
+In the server list the URL is parsed with `new URL` and rebuilt for display —
+`protocol//` + `…@` when there is userinfo + the parsed host + path + the query
+with values hidden (`?key=…`) + `#…` for a hash (an unparsable URL shows `…`
+only), so the shown host is always the host that is really connected to; the
+stored value is unchanged. A server is added only
 after the same handshake as `/api/mcp/test` passes; curated entries with a
 `keyCheckUrl` also check the key first, because some servers (Tavily)
 accept the handshake with a wrong key and only refuse at tool-call time.

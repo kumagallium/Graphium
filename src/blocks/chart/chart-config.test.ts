@@ -657,3 +657,90 @@ describe("retargetSeriesGroup / dedupeSeries / seriesForNewSource", () => {
     ]);
   });
 });
+
+describe("軸の逆向き・対数・当てた図の型の記録", () => {
+  it("旧ノート（項目なし）は inverse / log を持たない", () => {
+    const parsed = parseChartBlockConfig(JSON.stringify({ xAxisDetail: { showGrid: true } }));
+    expect(parsed.xAxisDetail.inverse).toBeUndefined();
+    expect(parsed.xAxisDetail.log).toBeUndefined();
+    expect("inverse" in parsed.xAxisDetail).toBe(false);
+    expect(parsed.figureType).toBeUndefined();
+    expect("figureType" in parsed).toBe(false);
+  });
+
+  it("x・左 y・右 y それぞれの inverse / log を読む。真偽値以外は捨てる", () => {
+    const parsed = parseChartBlockConfig(
+      JSON.stringify({
+        xAxisDetail: { inverse: true, log: "yes" },
+        yAxisDetail: { log: true, inverse: 1 },
+        yRightAxisDetail: { inverse: false },
+      })
+    );
+    expect(parsed.xAxisDetail.inverse).toBe(true);
+    expect(parsed.xAxisDetail.log).toBeUndefined();
+    expect(parsed.yAxisDetail.log).toBe(true);
+    expect(parsed.yAxisDetail.inverse).toBeUndefined();
+    expect(parsed.yRightAxisDetail.inverse).toBe(false);
+  });
+
+  it("figureType は 3 項目とも文字列のときだけ読み、往復で保たれる", () => {
+    const rec = { id: "xrd-pattern", version: "1.0.0", name: "XRD pattern" };
+    const parsed = parseChartBlockConfig(JSON.stringify({ figureType: rec }));
+    expect(parsed.figureType).toEqual(rec);
+    expect(parseChartBlockConfig(serializeChartBlockConfig(parsed)).figureType).toEqual(rec);
+    for (const bad of [null, "x", { id: "a" }, { id: 1, version: "1", name: "n" }, { id: "", version: "1", name: "n" }]) {
+      expect(parseChartBlockConfig(JSON.stringify({ figureType: bad })).figureType).toBeUndefined();
+    }
+  });
+
+  describe("線の描き方・誤差の列・縦横の目盛り", () => {
+    const parseSeries = (extra: Record<string, unknown>) =>
+      parseChartBlockConfig(
+        JSON.stringify({ series: [{ sourceBlockId: "t", xColumn: "a", yColumn: "b", ...extra }] })
+      ).series[0];
+
+    it("新しい項目を読む", () => {
+      const s = parseSeries({ connect: "data", step: true, area: true, errorColumn: "err" });
+      expect(s).toEqual({
+        sourceBlockId: "t",
+        xColumn: "a",
+        yColumn: "b",
+        connect: "data",
+        step: true,
+        area: true,
+        errorColumn: "err",
+      });
+    });
+
+    it("知らない値・型違いは落とす（旧ノートと同じ形に戻る）", () => {
+      const s = parseSeries({ connect: "zigzag", step: "yes", area: 1, errorColumn: "  " });
+      expect(s).toEqual({ sourceBlockId: "t", xColumn: "a", yColumn: "b" });
+      expect(parseSeries({ errorColumn: 3 }).errorColumn).toBeUndefined();
+    });
+
+    it("旧ノートの JSON を読んでも新しいキーは増えない", () => {
+      const old = { sourceBlockId: "t", xColumn: "a", yColumn: "b", color: "#111111" };
+      const parsed = parseChartBlockConfig(JSON.stringify({ series: [old] }));
+      expect(parsed.series[0]).toEqual(old);
+      expect("equalAspect" in parsed).toBe(false);
+      expect(JSON.parse(serializeChartBlockConfig(parsed)).equalAspect).toBeUndefined();
+    });
+
+    it("equalAspect は真偽値だけ読み、往復で保たれる", () => {
+      expect(parseChartBlockConfig(JSON.stringify({ equalAspect: true })).equalAspect).toBe(true);
+      const off = parseChartBlockConfig(JSON.stringify({ equalAspect: false }));
+      expect(off.equalAspect).toBe(false);
+      expect(parseChartBlockConfig(serializeChartBlockConfig(off)).equalAspect).toBe(false);
+      expect("equalAspect" in parseChartBlockConfig(JSON.stringify({ equalAspect: "yes" }))).toBe(false);
+    });
+
+    it("参照先を付け替えると、新しい表に無い誤差の列は外れる", () => {
+      const table = { headers: ["a", "b", "e"], rows: [["1", "2", "3"]] };
+      const s = { sourceBlockId: "t", xColumn: "a", yColumn: "b" };
+      const kept = retargetSeriesGroup([{ ...s, errorColumn: "e" }], "u", table);
+      expect(kept[0].errorColumn).toBe("e");
+      const dropped = retargetSeriesGroup([{ ...s, errorColumn: "zzz" }], "u", table);
+      expect("errorColumn" in dropped[0]).toBe(false);
+    });
+  });
+});

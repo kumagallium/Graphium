@@ -32,6 +32,13 @@ export type SeriesSpec = {
   xColumn: string;
   /** Y（値）に使う列名 */
   yColumn: string;
+  /** 誤差の列名（± の対称）。未指定はひげなし */
+  errorColumn?: string;
+  /**
+   * 折れ線のつなぎ方。"data" は表の行の順のまま（X で並べ替えない）。
+   * 折れ線の系列にだけ渡すこと（未指定・"x" は X の昇順）
+   */
+  connect?: "x" | "data";
 };
 
 export type MultiChartConfig = {
@@ -51,6 +58,11 @@ export type ChartSeriesData = {
   offset?: number;
   /** スタック表示で掛けた倍率（規格化 × 系列ごとの倍率）。未変換なら undefined */
   scale?: number;
+  /**
+   * 誤差（± の対称）。points と同じ並び・同じ長さで、数でない・負の行は null。
+   * 誤差の列を指定した系列にだけ付く。値は元の測定値の尺度（スタックの倍率は描画側で掛ける）
+   */
+  errors?: Array<number | null>;
 };
 
 export type ChartDataResult =
@@ -198,6 +210,12 @@ export function buildHistogram(values: number[]): { labels: string[]; counts: nu
   return { labels: binSpec.labels, counts };
 }
 
+/** 誤差の値。数でない・負・有限でない値は null（その行はひげを描かない） */
+function parseErrorValue(raw: string): number | null {
+  const v = parseNumeric(raw);
+  return v !== null && Number.isFinite(v) && v >= 0 ? v : null;
+}
+
 /** 系列のテーブルから列の値を取り出す（テーブル無し・列無しは空配列） */
 function seriesColumnValues(spec: SeriesSpec, column: string): string[] {
   if (!spec.table) return [];
@@ -254,11 +272,15 @@ export function buildChartData(config: MultiChartConfig): ChartDataResult {
     // （同名ラベルは 1 つに束ねる。複数テーブルを重ねるための键化）
     const categories: string[] = [];
     const catIndex = new Map<string, number>();
-    const perSeries = config.series.map((s) => {
+    const errorByLabelOf = new Map<number, Map<string, number | null>>();
+    const perSeries = config.series.map((s, si) => {
       if (!s.table) return new Map<string, number>();
       const xIdx = columnIndex(s.table.headers, s.xColumn);
       const yIdx = columnIndex(s.table.headers, s.yColumn);
       if (xIdx < 0 || yIdx < 0) return new Map<string, number>();
+      const eIdx = s.errorColumn ? columnIndex(s.table.headers, s.errorColumn) : -1;
+      const errorByLabel = new Map<string, number | null>();
+      if (eIdx >= 0) errorByLabelOf.set(si, errorByLabel);
       const valueByLabel = new Map<string, number>();
       for (const r of s.table.rows) {
         const label = (r[xIdx] ?? "").trim();
@@ -268,35 +290,60 @@ export function buildChartData(config: MultiChartConfig): ChartDataResult {
           categories.push(label);
         }
         const y = parseNumeric(r[yIdx] ?? "");
-        if (y !== null && !valueByLabel.has(label)) valueByLabel.set(label, y);
+        if (y !== null && !valueByLabel.has(label)) {
+          valueByLabel.set(label, y);
+          if (eIdx >= 0) errorByLabel.set(label, parseErrorValue(r[eIdx] ?? ""));
+        }
       }
       return valueByLabel;
     });
     if (categories.length === 0) return { kind: "empty" };
-    const series = perSeries.map((valueByLabel) => ({
-      points: categories.map((label) => valueByLabel.get(label) ?? null),
-    }));
+    const series = perSeries.map((valueByLabel, si) => {
+      const errorByLabel = errorByLabelOf.get(si);
+      return {
+        points: categories.map((label) => valueByLabel.get(label) ?? null),
+        ...(errorByLabel
+          ? { errors: categories.map((label) => errorByLabel.get(label) ?? null) }
+          : {}),
+      };
+    });
     return { kind: "ok", xAxis: "category", categories, series };
   }
 
   // time / value 軸: [x, y] ペア。x か y が読めない行はスキップ。x でソート
   const parseX = xKind === "time" ? parseDateTime : parseNumeric;
   const series = config.series.map((s) => {
-    const points: Array<[number, number]> = [];
+    let points: Array<[number, number]> = [];
+    let errors: Array<number | null> | undefined;
     if (s.table) {
       const xIdx = columnIndex(s.table.headers, s.xColumn);
       const yIdx = columnIndex(s.table.headers, s.yColumn);
+      const eIdx = s.errorColumn ? columnIndex(s.table.headers, s.errorColumn) : -1;
       if (xIdx >= 0 && yIdx >= 0) {
+        const rowErrors: Array<number | null> = [];
         for (const r of s.table.rows) {
           const x = parseX(r[xIdx] ?? "");
           const y = parseNumeric(r[yIdx] ?? "");
           if (x === null || y === null) continue;
           points.push([x, y]);
+          if (eIdx >= 0) rowErrors.push(parseErrorValue(r[eIdx] ?? ""));
         }
-        points.sort((a, b) => a[0] - b[0]);
+        // "data" は表の行の順のまま（往復やループの線）。既定は X の昇順
+        // （誤差は点と同じ行のものを、並べ替えたあとも対応させる）
+        if (s.connect !== "data") {
+          if (eIdx >= 0) {
+            const order = points.map((_, i) => i).sort((a, b) => points[a][0] - points[b][0]);
+            points = order.map((i) => points[i]);
+            errors = order.map((i) => rowErrors[i]);
+          } else {
+            points.sort((a, b) => a[0] - b[0]);
+          }
+        } else if (eIdx >= 0) {
+          errors = rowErrors;
+        }
       }
     }
-    return { points };
+    return { points, ...(errors ? { errors } : {}) };
   });
   if (series.every((s) => s.points.length === 0)) return { kind: "empty" };
   return { kind: "ok", xAxis: xKind, categories: [], series };
@@ -371,6 +418,8 @@ export function applyStack(
       points: points.map(([x, y]) => [x, y * scale + offset] as [number, number]),
       offset,
       scale,
+      // 誤差は元の尺度のまま持ち回る（描くときに scale を掛け、ツールチップはそのまま出す）
+      ...(s.errors ? { errors: s.errors } : {}),
     };
   });
   return { ...result, series };

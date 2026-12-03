@@ -20,8 +20,9 @@ import {
   Table2,
   ArrowLeftRight,
   Check,
+  MoreHorizontal,
 } from "lucide-react";
-import { t } from "../../i18n";
+import { t, useLocaleSubscription } from "../../i18n";
 import { formatShortcut } from "../../lib/shortcut-label";
 import { detectXAxisKind, isNumericColumn, type TableData } from "./chart-data";
 import type { ChartType } from "./chart-data";
@@ -57,6 +58,7 @@ import {
   type PanelsConfig,
   type LegendPosition,
   type SeriesBarWidth,
+  type SeriesConnect,
   type SeriesLineType,
   type SeriesLineWidth,
   type SeriesSymbolShape,
@@ -69,6 +71,24 @@ import {
   type XAxisKindSetting,
 } from "./chart-config";
 import { toggleItalic } from "./rich-label";
+import {
+  applyChartType,
+  chartTypeFromConfig,
+  chartTypeIdFromName,
+  chartTypeText,
+  uniqueChartTypeId,
+  parseChartType,
+  serializeChartType,
+  type ChartFigureType,
+} from "./chart-type";
+import {
+  chartTypesAvailable,
+  deleteChartType,
+  hasChartType,
+  saveChartType,
+  takenChartTypeIds,
+  useCustomChartTypes,
+} from "./chart-type-store";
 import type { ChartAspect } from "./chart-theme";
 
 /** 設定パネル内のトグルスイッチ（settings/modal.tsx の switch と同じ見た目） */
@@ -148,6 +168,7 @@ function AxisDetailEditor({
   open,
   onToggle,
   ticksLocked = false,
+  logAllowed = true,
   label,
 }: {
   detail: AxisDetail;
@@ -156,6 +177,8 @@ function AxisDetailEditor({
   onToggle: () => void;
   /** オフセット表示中は縦軸の目盛りを描画側が強制的に消すため、ここの指定は効かない */
   ticksLocked?: boolean;
+  /** 対数にできる軸か（数値の軸だけ。時間軸・カテゴリ軸・オフセット表示中の縦軸では使えない） */
+  logAllowed?: boolean;
   /** 見出し。枠を分けた図では軸ごとの名前・範囲から離れて並ぶので、どの軸かを名乗る */
   label?: string;
 }) {
@@ -231,6 +254,20 @@ function AxisDetailEditor({
               checked={detail.showGrid && !ticksLocked}
               disabled={ticksLocked}
               onChange={(v) => onChange({ showGrid: v })}
+            />
+          </div>
+          <div style={detailStyles.row}>
+            <span style={detailStyles.label}>{t("chart.axisInverse")}</span>
+            <Toggle checked={detail.inverse === true} onChange={(v) => onChange({ inverse: v })} />
+          </div>
+          <div style={detailStyles.row} title={logAllowed ? undefined : t("chart.axisLogOnlyValue")}>
+            <span style={{ ...detailStyles.label, opacity: logAllowed ? 1 : 0.4 }}>
+              {t("chart.axisLog")}
+            </span>
+            <Toggle
+              checked={detail.log === true && logAllowed}
+              disabled={!logAllowed}
+              onChange={(v) => onChange({ log: v })}
             />
           </div>
         </div>
@@ -632,6 +669,25 @@ function SeriesStyleEditor({
                   onChange={(v) => onChange({ showSymbol: v })}
                 />
               </div>
+              <div style={detailStyles.row}>
+                <span style={detailStyles.label}>{t("chart.connect")}</span>
+                <select
+                  value={series.connect ?? "x"}
+                  onChange={(e) => onChange({ connect: e.target.value as SeriesConnect })}
+                  style={styleStyles.select}
+                >
+                  <option value="x">{t("chart.connectX")}</option>
+                  <option value="data">{t("chart.connectData")}</option>
+                </select>
+              </div>
+              <div style={detailStyles.row}>
+                <span style={detailStyles.label}>{t("chart.step")}</span>
+                <Toggle checked={series.step === true} onChange={(v) => onChange({ step: v })} />
+              </div>
+              <div style={detailStyles.row}>
+                <span style={detailStyles.label}>{t("chart.area")}</span>
+                <Toggle checked={series.area === true} onChange={(v) => onChange({ area: v })} />
+              </div>
             </>
           )}
 
@@ -949,6 +1005,348 @@ function MenuButton({
   );
 }
 
+/** 型の JSON として読み込むファイルの大きさの上限（信頼しない入力を丸ごと読まない） */
+const FIGURE_TYPE_FILE_MAX_BYTES = 200 * 1024;
+
+/** 文字列をファイルとしてダウンロードさせる */
+function downloadText(fileName: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+/**
+ * 図の型の行（種類・系列タブの先頭）。型を選んで「当てる」と、軸・見た目の設定と
+ * 系列の見た目が重なり、列は名前から自動で割り当てられる。
+ * その他メニュー: 今の設定を型として保存 / JSON で書き出す・読み込む / 自分の型の削除。
+ * 保存・削除は appData のある保存先だけ（無ければ入口を出さない。書き出し・読み込みは使える）
+ */
+function FigureTypeRow({
+  config,
+  onChange,
+  resolveTable,
+  onApplied,
+}: {
+  config: ChartBlockConfig;
+  onChange: (patch: Partial<ChartBlockConfig>) => void;
+  resolveTable: (blockId: string) => TableData | null;
+  /** 型を当てた直後（系列が入れ替わるので、開いている系列の行を閉じる用） */
+  onApplied: () => void;
+}) {
+  const locale = useLocaleSubscription();
+  const custom = useCustomChartTypes();
+  const canStore = chartTypesAvailable();
+  const [selectedId, setSelectedId] = useState("");
+  const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
+  // 「今の設定を型として保存」の入力。同じ id があるときは置き換えの確認に進む
+  const [saveDraft, setSaveDraft] = useState<{ name: string; askReplace: boolean } | null>(null);
+  const [deleteAsk, setDeleteAsk] = useState(false);
+  // 読み込んだ型が自分の型と同じ id のとき、置き換えか別名かを尋ねている型
+  const [importAsk, setImportAsk] = useState<ChartFigureType | null>(null);
+  // 保存先が無いときに読み込んだ型（このパネルを開いている間だけ使える）
+  const [session, setSession] = useState<ChartFigureType[]>([]);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  // 選べるのは自分の型と、読み込んだ型だけ
+  const mine = [...custom, ...session.filter((x) => !custom.some((c) => c.id === x.id))];
+  const selected = mine.find((x) => x.id === selectedId) ?? null;
+  const selectedIsCustom = selected !== null && custom.some((x) => x.id === selected.id);
+  const text = (x: { en: string; ja: string }) => chartTypeText(x, locale);
+
+  const columnsOf = (sourceId: string) => {
+    const table = resolveTable(sourceId);
+    return table ? table.headers.filter((h) => h.trim() !== "") : [];
+  };
+
+  const apply = () => {
+    if (!selected) return;
+    const columns = new Map<string, string[]>();
+    for (const sc of config.series) {
+      if (!columns.has(sc.sourceBlockId)) columns.set(sc.sourceBlockId, columnsOf(sc.sourceBlockId));
+    }
+    onChange(applyChartType(config, selected, columns, locale));
+    onApplied();
+    setNotice(null);
+  };
+
+  const startSave = () => {
+    setDeleteAsk(false);
+    setNotice(null);
+    setSaveDraft({ name: "", askReplace: false });
+  };
+
+  const commitSave = async (name: string, replace: boolean) => {
+    const trimmed = name.trim();
+    if (trimmed === "") return;
+    const id = chartTypeIdFromName(trimmed);
+    if (!replace && hasChartType(id)) {
+      setSaveDraft({ name, askReplace: true });
+      return;
+    }
+    const type = chartTypeFromConfig(
+      config,
+      { id, version: "1.0.0", name: trimmed.slice(0, 120) },
+      columnsOf
+    );
+    if (!type) {
+      setNotice({ text: t("chart.figureTypeSaveFailed"), error: true });
+      return;
+    }
+    const ok = await saveChartType(type);
+    setSaveDraft(null);
+    if (ok) setSelectedId(type.id);
+    setNotice({ text: ok ? t("chart.figureTypeSaved") : t("chart.figureTypeSaveFailed"), error: !ok });
+  };
+
+  const exportSelected = () => {
+    if (!selected) return;
+    downloadText(`${selected.id}.chart-type.json`, serializeChartType(selected));
+  };
+
+  const importFile = async (file: File) => {
+    setImportAsk(null);
+    setSaveDraft(null);
+    setDeleteAsk(false);
+    let type: ChartFigureType | null = null;
+    if (file.size <= FIGURE_TYPE_FILE_MAX_BYTES) {
+      try {
+        type = parseChartType(JSON.parse(await file.text()));
+      } catch {
+        type = null;
+      }
+    }
+    if (!type) {
+      setNotice({ text: t("chart.figureTypeImportError"), error: true });
+      return;
+    }
+    if (!canStore) {
+      // 保存先が無いときは、保存せずにこのパネルの間だけ使えるようにする
+      const loaded = type;
+      setSession((cur) => [...cur.filter((x) => x.id !== loaded.id), loaded]);
+      setSelectedId(loaded.id);
+      setNotice({ text: t("chart.figureTypeImported", { name: text(loaded.name) }), error: false });
+      return;
+    }
+    // 自分の型と同じ id なら、保存の入口と同じ形でその場で確認する（置き換える / 別名で残す）
+    if (hasChartType(type.id)) {
+      setImportAsk(type);
+      return;
+    }
+    await storeImported(type, false);
+  };
+
+  const storeImported = async (type: ChartFigureType, replaced: boolean) => {
+    setImportAsk(null);
+    const ok = await saveChartType(type);
+    if (ok) setSelectedId(type.id);
+    const name = text(type.name);
+    setNotice({
+      text: ok
+        ? t(replaced ? "chart.figureTypeImportReplaced" : "chart.figureTypeImported", { name })
+        : t("chart.figureTypeSaveFailed"),
+      error: !ok,
+    });
+  };
+
+  const doDelete = async () => {
+    if (!selected) return;
+    const ok = await deleteChartType(selected.id);
+    setDeleteAsk(false);
+    if (ok) setSelectedId("");
+    else setNotice({ text: t("chart.figureTypeSaveFailed"), error: true });
+  };
+
+  const menuItems: MenuItem[] = [];
+  if (canStore) {
+    menuItems.push({ kind: "item", label: t("chart.figureTypeSaveAs"), onSelect: startSave });
+  }
+  menuItems.push({
+    kind: "item",
+    label: t("chart.figureTypeExport"),
+    onSelect: exportSelected,
+    disabled: selected === null,
+  });
+  // 書き出す型には今の列名が入るので、渡す前に気づけるようにする
+  menuItems.push({ kind: "heading", label: t("chart.figureTypeExportNote") });
+  menuItems.push({
+    kind: "item",
+    label: t("chart.figureTypeImport"),
+    onSelect: () => fileRef.current?.click(),
+  });
+  if (selectedIsCustom) {
+    menuItems.push({ kind: "separator" });
+    menuItems.push({
+      kind: "item",
+      label: t("chart.figureTypeDelete"),
+      onSelect: () => {
+        setSaveDraft(null);
+        setDeleteAsk(true);
+      },
+    });
+  }
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 4 }} data-test="chart-figure-type">
+      <div style={styles.sectionLabel}>{t("chart.figureType")}</div>
+      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+        {mine.length > 0 ? (
+          <select
+            value={selectedId}
+            onChange={(e) => {
+              setSelectedId(e.target.value);
+              setDeleteAsk(false);
+              setNotice(null);
+            }}
+            style={{ ...styles.select, flex: 1, minWidth: 0 }}
+            aria-label={t("chart.figureType")}
+          >
+            <option value="">{t("chart.figureTypeChoose")}</option>
+            {mine.map((x) => (
+              <option key={x.id} value={x.id}>
+                {text(x.name)}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <span style={{ ...styles.fieldHint, whiteSpace: "normal", flex: 1 }}>{t("chart.figureTypeEmpty")}</span>
+        )}
+        <button
+          type="button"
+          style={{ ...styles.addSeriesInGroup, opacity: selected ? 1 : 0.4, cursor: selected ? "pointer" : "default" }}
+          disabled={!selected}
+          onClick={apply}
+        >
+          {t("chart.figureTypeApply")}
+        </button>
+        <MenuButton
+          items={menuItems}
+          style={styles.iconButton}
+          ariaLabel={t("chart.figureTypeMore")}
+          tooltip={t("chart.figureTypeMore")}
+          align="right"
+        >
+          <MoreHorizontal size={14} strokeWidth={2} />
+        </MenuButton>
+      </div>
+      <input
+        ref={fileRef}
+        type="file"
+        accept=".json,application/json"
+        style={{ display: "none" }}
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (file) void importFile(file);
+        }}
+      />
+      {selected?.description && (
+        <div style={{ ...styles.fieldHint, whiteSpace: "normal" }}>{text(selected.description)}</div>
+      )}
+      {saveDraft && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <input
+              type="text"
+              autoFocus
+              value={saveDraft.name}
+              maxLength={120}
+              placeholder={t("chart.figureTypeNameLabel")}
+              aria-label={t("chart.figureTypeNameLabel")}
+              className="gph-settings-input"
+              style={{ ...styles.input, flex: 1, minWidth: 0 }}
+              onChange={(e) => setSaveDraft({ name: e.target.value, askReplace: false })}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.nativeEvent.isComposing) void commitSave(saveDraft.name, false);
+              }}
+            />
+            <button
+              type="button"
+              style={styles.addSeriesInGroup}
+              disabled={saveDraft.name.trim() === ""}
+              onClick={() => void commitSave(saveDraft.name, false)}
+            >
+              {t("common.save")}
+            </button>
+            <button type="button" style={styles.addSeriesInGroup} onClick={() => setSaveDraft(null)}>
+              {t("common.cancel")}
+            </button>
+          </div>
+          {saveDraft.askReplace && (
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <span style={{ ...styles.fieldHint, whiteSpace: "normal", flex: 1 }}>
+                {t("chart.figureTypeReplaceAsk", { name: saveDraft.name.trim() })}
+              </span>
+              <button
+                type="button"
+                style={styles.addSeriesInGroup}
+                onClick={() => void commitSave(saveDraft.name, true)}
+              >
+                {t("chart.figureTypeReplaceDo")}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+      {importAsk && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+          <span style={{ ...styles.fieldHint, whiteSpace: "normal" }}>
+            {t("chart.figureTypeReplaceAsk", { name: text(importAsk.name) })}
+          </span>
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <button type="button" style={styles.addSeriesInGroup} onClick={() => void storeImported(importAsk, true)}>
+              {t("chart.figureTypeReplaceDo")}
+            </button>
+            <button
+              type="button"
+              style={styles.addSeriesInGroup}
+              onClick={() =>
+                void storeImported(
+                  { ...importAsk, id: uniqueChartTypeId(importAsk.id, takenChartTypeIds(), "number") },
+                  false
+                )
+              }
+            >
+              {t("chart.figureTypeKeepBoth")}
+            </button>
+            <button type="button" style={styles.addSeriesInGroup} onClick={() => setImportAsk(null)}>
+              {t("common.cancel")}
+            </button>
+          </div>
+        </div>
+      )}
+      {deleteAsk && selected && (
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          <span style={{ ...styles.fieldHint, whiteSpace: "normal", flex: 1 }}>
+            {t("chart.figureTypeDeleteAsk", { name: text(selected.name) })}
+          </span>
+          <button type="button" style={styles.addSeriesInGroup} onClick={() => void doDelete()}>
+            {t("chart.figureTypeDeleteDo")}
+          </button>
+          <button type="button" style={styles.addSeriesInGroup} onClick={() => setDeleteAsk(false)}>
+            {t("common.cancel")}
+          </button>
+        </div>
+      )}
+      {notice && (
+        <div
+          role="status"
+          style={{ ...styles.fieldHint, whiteSpace: "normal", color: notice.error ? "var(--color-error)" : undefined }}
+        >
+          {notice.text}
+        </div>
+      )}
+      {config.figureType && (
+        <div style={styles.fieldHint}>{t("chart.figureTypeApplied", { name: config.figureType.name })}</div>
+      )}
+    </div>
+  );
+}
+
 export function ChartSettingsPanel({
   config,
   onChange,
@@ -1214,6 +1612,12 @@ export function ChartSettingsPanel({
 
       {tab === "typeSeries" && (
         <div style={styles.body}>
+          <FigureTypeRow
+            config={config}
+            onChange={onChange}
+            resolveTable={resolveTable}
+            onApplied={() => setExpandedSeries(null)}
+          />
           <div style={styles.sectionLabel}>{t("chart.sectionType")}</div>
           <select
             value={config.chartType}
@@ -1459,6 +1863,30 @@ export function ChartSettingsPanel({
                         </select>
                       </label>
 
+                      {/* 誤差の列（± の対称）。X・Y に使っていない数値の列から選ぶ */}
+                      {!isHistogram && (
+                        <label style={styles.fieldRow}>
+                          <span style={styles.fieldLabel}>{t("chart.errorColumn")}</span>
+                          <select
+                            value={series.errorColumn ?? ""}
+                            onChange={(e) => updateSeries(i, { errorColumn: e.target.value || undefined })}
+                            style={{ ...styles.select, flex: 1 }}
+                          >
+                            <option value="">{t("chart.errorColumnNone")}</option>
+                            {[
+                              ...new Set([
+                                ...numericHeaders.filter((h) => h !== series.xColumn && h !== series.yColumn),
+                                ...(series.errorColumn ? [series.errorColumn] : []),
+                              ]),
+                            ].map((h) => (
+                              <option key={h} value={h}>
+                                {h}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+
                       {!isHistogram && (
                         <label style={styles.fieldRow}>
                           <span style={styles.fieldLabel}>{t("chart.seriesType")}</span>
@@ -1656,6 +2084,7 @@ export function ChartSettingsPanel({
           <AxisDetailEditor
             detail={config.xAxisDetail}
             onChange={(patch) => onChange({ xAxisDetail: { ...config.xAxisDetail, ...patch } })}
+            logAllowed={effectiveXKind === "value"}
             label={split ? t("chart.advanced") + shared : undefined}
             {...axisDetailProps("x")}
           />
@@ -1672,6 +2101,7 @@ export function ChartSettingsPanel({
             detail={config.yAxisDetail}
             onChange={(patch) => onChange({ yAxisDetail: { ...config.yAxisDetail, ...patch } })}
             ticksLocked={yTicksLocked}
+            logAllowed={!yTicksLocked && !isHistogram}
             label={split ? t("chart.advanced") + shared : undefined}
             {...axisDetailProps("y")}
           />
@@ -1849,6 +2279,15 @@ export function ChartSettingsPanel({
                   {yRightNameRange}
                   {yRightDetail}
                 </>
+              )}
+              {!isHistogram && (
+                <div style={styles.fieldRow} data-tooltip={t("chart.equalAspectHint")}>
+                  <span style={{ ...styles.fieldLabel, width: "auto", flex: 1 }}>{t("chart.equalAspect")}</span>
+                  <Toggle
+                    checked={config.equalAspect === true}
+                    onChange={(v) => onChange({ equalAspect: v })}
+                  />
+                </div>
               )}
             </div>
         );

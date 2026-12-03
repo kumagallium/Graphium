@@ -2,8 +2,8 @@
 //
 // JSON やコマンドから始めず、「何をつなぐか」を選んでキーを貼るだけにする。
 // - 上: Graphium が確かめた厳選の接続先
-// - 中: 公式 MCP Registry を探す。リモートで繋がるものだけ「つなぐ」を出し、
-//   パソコンに Node.js などが要るものは理由を添えて並べるだけにする
+// - 中: 公式 MCP Registry を探す。リモートで繋がるものと、パソコンの中で動かすパッケージ
+//   （npm / PyPI）に「設定する」を出し、入力が要る設定のものは理由を添えて並べるだけにする
 // - 下: 今の JSON・手入力・レジストリのフォーム（詳しい人の使い方は変えない）
 //
 // 見た目だけの部品。検索・接続テストの状態は props で受けて描くだけ。
@@ -11,8 +11,10 @@
 import { AlertCircle, ChevronLeft, ExternalLink, Loader2, Search } from "lucide-react";
 import { Input } from "@ui/form-field";
 import { useT } from "../../../i18n";
+import { sanitizeForDisplay as clip } from "../mcp-command-confirm";
+import { isTauri } from "../../../lib/platform";
 import type { CuratedServer, CuratedText } from "./catalog";
-import type { ConnectField, ConnectOption, RegistryResult } from "./registry";
+import type { ConnectField, ConnectOption, LocalOption, RegistryResult } from "./registry";
 import { SETTINGS_CARD_CLASS, SETTINGS_INNER_CARD_CLASS } from "../SettingsGroup";
 
 const primaryButton =
@@ -35,6 +37,7 @@ export type McpPickViewProps = {
   onSearch: () => void;
   onPickCurated: (server: CuratedServer) => void;
   onPickRegistry: (option: ConnectOption) => void;
+  onPickLocal: (option: LocalOption) => void;
   onOpenUrl: (url: string) => void;
   onAdvanced: () => void;
   onCancel: () => void;
@@ -49,6 +52,7 @@ export function McpPickView({
   onSearch,
   onPickCurated,
   onPickRegistry,
+  onPickLocal,
   onOpenUrl,
   onAdvanced,
   onCancel,
@@ -118,16 +122,21 @@ export function McpPickView({
         {search.kind === "done" && search.results.length > 0 && (
           <ul className="max-h-72 space-y-1.5 overflow-y-auto">
             {search.results.map((r) => {
-              const head = r.kind === "remote" ? r.option : r;
+              const head = "option" in r ? r.option : r;
               return (
                 <li key={head.id} className={`flex items-start gap-3 ${SETTINGS_INNER_CARD_CLASS} px-3 py-2`}>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-xs font-medium text-foreground">{head.title}</p>
+                    <p className="truncate text-xs font-medium text-foreground">{clip(head.title, 80)}</p>
                     <p className="truncate text-xs text-muted-foreground">
-                      {t("settings.mcp.connect.publisher", { publisher: head.publisher })}
+                      {t("settings.mcp.connect.publisher", { publisher: clip(head.publisher, 80) })}
                     </p>
                     {head.description && (
-                      <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{head.description}</p>
+                      <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{clip(head.description, 400)}</p>
+                    )}
+                    {r.kind === "local" && (
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        {t(isTauri() ? "settings.mcp.connect.localBadge" : "settings.mcp.connect.localBadgeServer", { kind: r.option.registryType === "npm" ? "npm" : "PyPI" })}
+                      </p>
                     )}
                     {head.websiteUrl && (
                       <button type="button" className={`${linkButton} mt-0.5`} onClick={() => onOpenUrl(head.websiteUrl!)}>
@@ -135,11 +144,15 @@ export function McpPickView({
                       </button>
                     )}
                   </div>
-                  {r.kind === "remote" ? (
+                  {r.kind === "remote" || r.kind === "local" ? (
                     added(r.option.serverName) ? (
                       <span className="shrink-0 text-xs text-muted-foreground">{t("settings.mcp.added")}</span>
                     ) : (
-                      <button type="button" className={primaryButton} onClick={() => onPickRegistry(r.option)}>
+                      <button
+                        type="button"
+                        className={primaryButton}
+                        onClick={() => (r.kind === "remote" ? onPickRegistry(r.option) : onPickLocal(r.option))}
+                      >
                         {t("settings.mcp.connect.pick")}
                       </button>
                     )
@@ -189,7 +202,7 @@ export type McpKeyViewProps = {
 };
 
 function fieldLabel(f: ConnectField, t: ReturnType<typeof useT>): string {
-  const name = f.bearer ? t("settings.mcp.connect.apiKey") : f.header;
+  const name = f.bearer ? t("settings.mcp.connect.apiKey") : clip(f.header, 80);
   return `${name}${f.required ? "" : t("settings.mcp.connect.optional")}`;
 }
 
@@ -219,9 +232,9 @@ export function McpKeyView({
         <ChevronLeft size={12} /> {t("settings.mcp.connect.back")}
       </button>
       <div>
-        <p className="text-xs font-semibold text-foreground">{t("settings.mcp.connect.keyTitle", { name: option.title })}</p>
-        <p className="text-xs text-muted-foreground">{t("settings.mcp.connect.publisher", { publisher: option.publisher })}</p>
-        {option.description && <p className="mt-1 text-xs text-muted-foreground">{option.description}</p>}
+        <p className="text-xs font-semibold text-foreground">{t("settings.mcp.connect.keyTitle", { name: clip(option.title, 80) })}</p>
+        <p className="text-xs text-muted-foreground">{t("settings.mcp.connect.publisher", { publisher: clip(option.publisher, 80) })}</p>
+        {option.description && <p className="mt-1 text-xs text-muted-foreground">{clip(option.description, 400)}</p>}
       </div>
 
       {inputs.length === 0 ? (
@@ -238,21 +251,21 @@ export function McpKeyView({
               autoComplete="off"
               value={values[f.header] ?? ""}
               onChange={(e) => onValueChange(f.header, e.target.value)}
-              placeholder={f.placeholder}
+              placeholder={f.placeholder === undefined ? undefined : clip(f.placeholder, 80)}
             />
-            {f.description && <p className="mt-1 text-xs text-muted-foreground">{f.description}</p>}
+            {f.description && <p className="mt-1 text-xs text-muted-foreground">{clip(f.description, 400)}</p>}
           </div>
         ))
       )}
 
       {signupUrl && (
         <button type="button" className={linkButton} onClick={() => onOpenUrl(signupUrl)}>
-          <ExternalLink size={11} /> {t("settings.mcp.connect.getKey", { name: option.title })}
+          <ExternalLink size={11} /> {t("settings.mcp.connect.getKey", { name: clip(option.title, 80) })}
         </button>
       )}
 
       {inputs.some((f) => f.secret) && (
-        <p className="text-xs text-muted-foreground">{t("settings.mcp.connect.keyNote", { publisher: option.publisher })}</p>
+        <p className="text-xs text-muted-foreground">{t("settings.mcp.connect.keyNote", { publisher: clip(option.publisher, 80) })}</p>
       )}
 
       {(phase.kind === "error" || phase.kind === "invalidKey") && (

@@ -9,6 +9,7 @@
 
 import { createMCPClient } from "@ai-sdk/mcp";
 import { StdioClientTransport, getDefaultEnvironment } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { buildStdioEnv } from "./mcp-runtimes.js";
 
 /** プールのキーになる接続情報。id で同一サーバーを識別する */
 export type MCPServerInfo =
@@ -35,6 +36,18 @@ export type MCPServerInfo =
 type MCPClient = Awaited<ReturnType<typeof createMCPClient>>;
 
 const CONNECTION_TIMEOUT_MS = 10_000;
+
+/**
+ * 接続テストで呼び出し側が指定できる待ち時間の上限。npx / uvx は初回にパッケージを取ってくるので
+ * 10 秒では足りないことがある（設定画面の「何をつなぎますか？」の流れが長めに指定する）
+ */
+export const MAX_TEST_TIMEOUT_MS = 180_000;
+
+/** 呼び出し側が指定した待ち時間を整える。数でない・0 以下なら未指定（既定の 10 秒）、上限は 180 秒 */
+export function resolveTestTimeout(raw: unknown): number | undefined {
+  if (typeof raw !== "number" || !Number.isFinite(raw) || raw <= 0) return undefined;
+  return Math.min(Math.floor(raw), MAX_TEST_TIMEOUT_MS);
+}
 
 // id → { 署名, 接続中/接続済みクライアント } の永続プール。
 // 同じプロセス（Tauri sidecar / Docker / dev）が生きている限り使い回す。
@@ -66,18 +79,32 @@ const UI_CAPABILITIES = {
   extensions: { "io.modelcontextprotocol/ui": { mimeTypes: ["text/html;profile=mcp-app"] } },
 } as NonNullable<Parameters<typeof createMCPClient>[0]["capabilities"]>;
 
-/** 1 サーバーに接続して MCP クライアントを生成する（タイムアウト付き） */
-function connectWithTimeout(s: MCPServerInfo): Promise<MCPClient> {
+/** 起動中の接続。client が成立するのを待てて、closeNow でいつでも（成立前でも）止められる */
+type Connection = { client: Promise<MCPClient>; closeNow: () => void };
+
+/**
+ * 1 サーバーへの接続を始める。
+ *
+ * stdio の transport は build の外で作って持っておく。時間切れのとき、握手に答えない子プロセスを
+ * ここから確実に止められるように（build の中に閉じ込めると、時間切れ後も子が残る）。
+ * getDefaultEnvironment() は PATH 等の安全な既定環境を返す。npx / uvx を解決するために必須。
+ * GUI アプリから起動した子プロセスの PATH は短いので、よくある置き場所（Homebrew・nvm・uv など）を
+ * 後ろに足す（利用者が env で PATH を指定していればそれを優先）。
+ *
+ * 止められるのは起動した子だけ。子が自分で生んだプロセス（孫）は残ることがある（npx は合図を孫へ伝える）。
+ */
+function startConnection(s: MCPServerInfo): Connection {
+  const stdioTransport =
+    s.type === "stdio"
+      ? new StdioClientTransport({
+          command: s.command,
+          args: s.args,
+          env: buildStdioEnv(getDefaultEnvironment(), s.env),
+        })
+      : undefined;
   const build = async (): Promise<MCPClient> => {
     if (s.type === "stdio") {
-      // getDefaultEnvironment() は PATH 等の安全な既定環境を返す。
-      // npx / uvx を解決するために必須。ユーザー指定の env で上書きする。
-      const transport = new StdioClientTransport({
-        command: s.command,
-        args: s.args,
-        env: { ...getDefaultEnvironment(), ...(s.env ?? {}) },
-      });
-      return createMCPClient({ transport, capabilities: UI_CAPABILITIES });
+      return createMCPClient({ transport: stdioTransport!, capabilities: UI_CAPABILITIES });
     }
     const merged: Record<string, string> = { ...(s.headers ?? {}) };
     if (s.apiKey) merged.Authorization = `Bearer ${s.apiKey}`;
@@ -88,12 +115,52 @@ function connectWithTimeout(s: MCPServerInfo): Promise<MCPClient> {
         : { type: "sse" as const, url: s.url, headers };
     return createMCPClient({ transport, capabilities: UI_CAPABILITIES });
   };
+  const client = build();
+  // 止めたあとに起動が成立したら、そのクライアントも閉じる（stdio の子プロセスを残さない）。close は 1 回だけ
+  let clientClosed = false;
+  const closeClient = (c: MCPClient) => {
+    if (clientClosed) return;
+    clientClosed = true;
+    closeQuietly(Promise.resolve(c));
+  };
+  return {
+    client,
+    closeNow: () => {
+      void stdioTransport?.close().catch(() => {});
+      client.then(closeClient, () => {});
+    },
+  };
+}
+
+/** promise に期限を付ける。期限が来たら onTimeout を呼んで "message" で失敗する */
+function withDeadline<T>(promise: Promise<T>, ms: number, message: string, onTimeout: () => void): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
   return Promise.race([
-    build(),
-    new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error("Connection timeout")), CONNECTION_TIMEOUT_MS),
-    ),
-  ]);
+    promise,
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        onTimeout();
+        reject(new Error(message));
+      }, ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
+/** 1 サーバーに接続して MCP クライアントを生成する（タイムアウト付き） */
+function connectWithTimeout(s: MCPServerInfo, timeoutMs: number = CONNECTION_TIMEOUT_MS): Promise<MCPClient> {
+  const conn = startConnection(s);
+  return withDeadline(conn.client, timeoutMs, "Connection timeout", conn.closeNow);
+}
+
+/**
+ * 道具の一覧を取る（接続と同じ 10 秒の期限つき）。握手は返すのに tools/list に答えないサーバーで
+ * 待ち続けないよう、時間切れならそのクライアントを閉じて pool から外す
+ */
+async function listToolsBounded(client: MCPClient, server: MCPServerInfo): ReturnType<MCPClient["listTools"]> {
+  return withDeadline(client.listTools(), CONNECTION_TIMEOUT_MS, "Tool list timeout", () => {
+    closeQuietly(Promise.resolve(client));
+    pool.delete(server.id);
+  });
 }
 
 /** プールからクライアントを取得（無ければ接続）。署名が変わっていたら張り直す */
@@ -173,7 +240,7 @@ async function listWithInfo(
   client: MCPClient,
   server: MCPServerInfo,
 ): Promise<{ tools: Record<string, unknown>; info: Record<string, MCPToolInfo> }> {
-  const definitions = await client.listTools();
+  const definitions = await listToolsBounded(client, server);
   const allTools = client.toolsFromDefinitions(definitions) as Record<string, unknown>;
   const tools: Record<string, unknown> = Object.create(null);
   const info: Record<string, MCPToolInfo> = Object.create(null);
@@ -293,7 +360,7 @@ type RawToolDef = { name: string; _meta?: Record<string, unknown> } & Record<str
 
 /** 1 サーバーの道具定義一覧（listTools の生の定義） */
 export async function listMcpToolDefinitions(server: MCPServerInfo): Promise<RawToolDef[]> {
-  const defs = await withClientNoRetry(server, (c) => c.listTools());
+  const defs = await withClientNoRetry(server, (c) => listToolsBounded(c, server));
   return defs.tools as unknown as RawToolDef[];
 }
 
@@ -367,16 +434,22 @@ export type MCPTestResult =
  * 逆に「トークンのスコープが足りているか」「向き先が正しいワークスペースか」は
  * ここでは判定できない — 接続できてツールが見えるところまでが保証範囲。
  */
-export async function testMCPServer(server: MCPServerInfo): Promise<MCPTestResult> {
-  let client: MCPClient | undefined;
+export async function testMCPServer(server: MCPServerInfo, timeoutMs?: number): Promise<MCPTestResult> {
+  const conn = startConnection(server);
   try {
-    client = await connectWithTimeout(server);
-    const tools = await client.tools();
-    return { ok: true, tools: Object.keys(tools) };
+    // 期限は接続から道具の一覧までの全体に掛ける。握手は返すのに tools/list に答えないサーバーでも、
+    // 時間内に失敗を返し、子プロセスを残さない
+    const tools = await withDeadline(
+      (async () => Object.keys(await (await conn.client).tools()))(),
+      resolveTestTimeout(timeoutMs) ?? CONNECTION_TIMEOUT_MS,
+      "Connection timeout",
+      conn.closeNow,
+    );
+    return { ok: true, tools };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
   } finally {
-    if (client) closeQuietly(Promise.resolve(client));
+    conn.closeNow();
   }
 }
 

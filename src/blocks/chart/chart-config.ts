@@ -90,6 +90,12 @@ export type SeriesSymbolShape =
   | "diamond"
   | "emptyDiamond";
 
+/**
+ * 折れ線のつなぎ方。x = X の昇順に並べてつなぐ（既定）、data = 表の行の順につなぐ
+ *（往復やループの線。並べ替えると形が壊れる）
+ */
+export type SeriesConnect = "x" | "data";
+
 /** マーカーの大きさ（実寸は chart-theme.ts の CHART_SYMBOL_SIZES） */
 export type SeriesSymbolSize = "small" | "medium" | "large";
 
@@ -115,6 +121,10 @@ export type AxisDetail = {
   tickInside: boolean;
   /** グリッド線の表示 */
   showGrid: boolean;
+  /** 軸の向きを逆にする（横軸を大きい方から小さい方へ並べる図など）。未定義 = 逆にしない（旧ノート） */
+  inverse?: boolean;
+  /** 対数軸（数値軸のときだけ効く）。未定義 = 線形（旧ノート） */
+  log?: boolean;
 };
 
 export const DEFAULT_AXIS_DETAIL: AxisDetail = {
@@ -125,6 +135,7 @@ export const DEFAULT_AXIS_DETAIL: AxisDetail = {
   labelRotate: null,
   tickInside: true,
   showGrid: false,
+  // inverse / log は未定義のまま（旧ノートと同じ = 逆向きでも対数でもない）
 };
 
 /**
@@ -223,6 +234,17 @@ export type ChartSeriesConfig = {
   symbolSize?: SeriesSymbolSize;
   /** 棒の幅（棒）。未指定は自動 */
   barWidth?: SeriesBarWidth;
+  /** つなぎ方（折れ線）。未指定は "x"（X の昇順に並べ替える = 従来の描画） */
+  connect?: SeriesConnect;
+  /** 階段状に描く（折れ線）。未指定は描かない */
+  step?: boolean;
+  /** 線の下を薄く塗る（折れ線。オフセット表示中は無視）。未指定は塗らない */
+  area?: boolean;
+  /**
+   * 誤差の列（同じ参照先の列名）。値は ± の対称。折れ線・散布図・積み上げでない棒に
+   * 縦のひげで描く。未指定はひげなし
+   */
+  errorColumn?: string;
   /**
    * 積み上げ（棒）。同じ Y 軸に割り当てた積み上げ系列同士が積み上がる。
    * スペクトル比較の StackConfig とは別物（あちらは折れ線を縦にずらす）
@@ -434,6 +456,11 @@ export type ChartBlockConfig = {
   panelLegendPositions: Array<LegendPosition | null>;
   /** プロット領域の全周枠（黒 box） */
   showFrame: boolean;
+  /**
+   * 縦横の目盛りを等しくする（1 単位あたりの長さを X・Y で揃える）。X・Y とも数値の軸で、
+   * 対数でなく、オフセット表示でないときだけ効く。未定義 = 揃えない（旧ノート）
+   */
+  equalAspect?: boolean;
   /** 軸ごとの詳細設定 */
   xAxisDetail: AxisDetail;
   yAxisDetail: AxisDetail;
@@ -463,7 +490,15 @@ export type ChartBlockConfig = {
    * 旧ノートには無いので空配列で読まれる
    */
   assetSources: ChartAssetSource[];
+  /**
+   * 最後に当てた「図の型」の記録（どの型の既定を当てたか）。描画には使わない。
+   * 型を当てた後に設定を変えても残る（当てた事実の記録）。旧ノートには無い
+   */
+  figureType?: FigureTypeRecord;
 };
+
+/** 当てた図の型の記録 */
+export type FigureTypeRecord = { id: string; version: string; name: string };
 
 export const DEFAULT_CHART_CONFIG: ChartBlockConfig = {
   chartType: "line",
@@ -497,11 +532,11 @@ export const DEFAULT_CHART_CONFIG: ChartBlockConfig = {
   assetSources: [],
 };
 
-const CHART_TYPES: ChartType[] = ["line", "bar", "scatter", "histogram"];
+export const CHART_TYPES: ChartType[] = ["line", "bar", "scatter", "histogram"];
 const DELIMITERS: DelimitedImportOptions["delimiter"][] = ["comma", "tab", "space", "custom"];
-const SERIES_TYPES: SeriesType[] = ["line", "bar", "scatter"];
-const LINE_TYPES: SeriesLineType[] = ["solid", "dashed", "dotted"];
-const LINE_WIDTHS: SeriesLineWidth[] = ["thin", "medium", "thick"];
+export const SERIES_TYPES: SeriesType[] = ["line", "bar", "scatter"];
+export const LINE_TYPES: SeriesLineType[] = ["solid", "dashed", "dotted"];
+export const LINE_WIDTHS: SeriesLineWidth[] = ["thin", "medium", "thick"];
 export const SYMBOL_SHAPES: SeriesSymbolShape[] = [
   "circle",
   "emptyCircle",
@@ -512,15 +547,16 @@ export const SYMBOL_SHAPES: SeriesSymbolShape[] = [
   "diamond",
   "emptyDiamond",
 ];
-const SYMBOL_SIZES: SeriesSymbolSize[] = ["small", "medium", "large"];
-const BAR_WIDTHS: SeriesBarWidth[] = ["auto", "narrow", "medium", "wide"];
+export const SERIES_CONNECTS: SeriesConnect[] = ["x", "data"];
+export const SYMBOL_SIZES: SeriesSymbolSize[] = ["small", "medium", "large"];
+export const BAR_WIDTHS: SeriesBarWidth[] = ["auto", "narrow", "medium", "wide"];
 export const STACK_LABEL_POSITIONS: StackLabelPosition[] = [
   "top-left",
   "top-right",
   "bottom-left",
   "bottom-right",
 ];
-const LEGEND_POSITIONS: LegendPosition[] = [
+export const LEGEND_POSITIONS: LegendPosition[] = [
   "top-left",
   "top-right",
   "bottom",
@@ -562,6 +598,13 @@ function parseSeries(raw: unknown): ChartSeriesConfig[] {
     if (SYMBOL_SIZES.includes(v.symbolSize)) entry.symbolSize = v.symbolSize;
     if (BAR_WIDTHS.includes(v.barWidth)) entry.barWidth = v.barWidth;
     if (typeof v.stacked === "boolean") entry.stacked = v.stacked;
+    if (SERIES_CONNECTS.includes(v.connect)) entry.connect = v.connect;
+    if (typeof v.step === "boolean") entry.step = v.step;
+    if (typeof v.area === "boolean") entry.area = v.area;
+    // 誤差の列は空でない列名だけ（実在の確認は描画側。列が無ければひげなしで描く）
+    if (typeof v.errorColumn === "string" && v.errorColumn.trim() !== "") {
+      entry.errorColumn = v.errorColumn;
+    }
     // 枠番号は整数のみ。範囲の検査は枠数を知る seriesPanelIndex() 側で行う
     //（設定を読む時点では分割数が確定していないため）
     if (typeof v.panelIndex === "number" && Number.isFinite(v.panelIndex) && v.panelIndex >= 0) {
@@ -668,7 +711,7 @@ function parsePanelAxis(raw: unknown): PanelAxisConfig {
   return out;
 }
 
-function parseStack(raw: unknown): StackConfig {
+export function parseStack(raw: unknown): StackConfig {
   const v = (typeof raw === "object" && raw !== null ? raw : {}) as any;
   const gap =
     typeof v.gap === "number" && Number.isFinite(v.gap)
@@ -686,8 +729,46 @@ function parseStack(raw: unknown): StackConfig {
   };
 }
 
+/** 図の型の id の形（chart-type.ts の検証と、記録の読み取りで共有する） */
+export const FIGURE_TYPE_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
+
+// 制御文字・改行・双方向制御文字（表示を乗っ取れるので文字列から除く）
+const UNSAFE_RANGES: Array<[number, number]> = [
+  [0x00, 0x1f], // C0 制御文字（改行・タブを含む）
+  [0x7f, 0x9f], // DEL・C1 制御文字
+  [0x200e, 0x200f], // 左右方向の印
+  [0x2028, 0x2029], // 行・段落の区切り
+  [0x202a, 0x202e], // 双方向の埋め込み・上書き
+  [0x2066, 0x2069], // 双方向の分離
+];
+const UNSAFE_TEXT = new RegExp(
+  "[" +
+    UNSAFE_RANGES.map(([lo, hi]) => `${String.fromCodePoint(lo)}-${String.fromCodePoint(hi)}`).join("") +
+    "]",
+  "g"
+);
+
+/** 外から来た文字列から、制御文字・改行・双方向制御文字を除く */
+export function stripControlChars(s: string): string {
+  return s.replace(UNSAFE_TEXT, "");
+}
+
+/** 当てた図の型の記録を読む。id が型の id の形でなければ記録ごと捨てる。名前・版は制御文字を除いて丸める */
+function parseFigureType(raw: unknown): FigureTypeRecord | undefined {
+  if (typeof raw !== "object" || raw === null) return undefined;
+  const v = raw as any;
+  if (typeof v.id !== "string" || typeof v.version !== "string" || typeof v.name !== "string") {
+    return undefined;
+  }
+  if (!FIGURE_TYPE_ID_PATTERN.test(v.id)) return undefined;
+  const name = stripControlChars(v.name).trim().slice(0, 120);
+  const version = stripControlChars(v.version).trim().slice(0, 32);
+  if (name === "" || version === "") return undefined;
+  return { id: v.id, version, name };
+}
+
 /** 軸の詳細設定を部分マージで読む（欠けはデフォルト、旧グリッドフラグを引き継げる） */
-function parseAxisDetail(raw: unknown, gridFallback: boolean): AxisDetail {
+export function parseAxisDetail(raw: unknown, gridFallback: boolean): AxisDetail {
   const v = (typeof raw === "object" && raw !== null ? raw : {}) as any;
   const bool = (x: unknown, d: boolean) => (typeof x === "boolean" ? x : d);
   return {
@@ -695,9 +776,16 @@ function parseAxisDetail(raw: unknown, gridFallback: boolean): AxisDetail {
     showLine: bool(v.showLine, DEFAULT_AXIS_DETAIL.showLine),
     showTicks: bool(v.showTicks, DEFAULT_AXIS_DETAIL.showTicks),
     showLabels: bool(v.showLabels, DEFAULT_AXIS_DETAIL.showLabels),
-    labelRotate: typeof v.labelRotate === "number" ? v.labelRotate : null,
+    // 回転は -90〜90 度に収める（ECharts に極端な値を渡さない）
+    labelRotate:
+      typeof v.labelRotate === "number" && Number.isFinite(v.labelRotate)
+        ? Math.min(90, Math.max(-90, v.labelRotate))
+        : null,
     tickInside: bool(v.tickInside, DEFAULT_AXIS_DETAIL.tickInside),
     showGrid: bool(v.showGrid, gridFallback),
+    // 旧ノートに無い項目は、キーごと持たせない（保存する JSON を変えない）
+    ...(typeof v.inverse === "boolean" ? { inverse: v.inverse } : {}),
+    ...(typeof v.log === "boolean" ? { log: v.log } : {}),
   };
 }
 
@@ -753,6 +841,7 @@ export function parseChartBlockConfig(raw: string, legacySourceBlockId = ""): Ch
   const series = Array.isArray(parsed.series)
     ? parseSeries(parsed.series)
     : migrateLegacyConfig(parsed, legacySourceBlockId);
+  const figureType = parseFigureType(parsed.figureType);
   return {
     chartType: CHART_TYPES.includes(parsed.chartType) ? parsed.chartType : DEFAULT_CHART_CONFIG.chartType,
     series,
@@ -783,6 +872,8 @@ export function parseChartBlockConfig(raw: string, legacySourceBlockId = ""): Ch
         )
       : [],
     showFrame: bool(parsed.showFrame, DEFAULT_CHART_CONFIG.showFrame),
+    // 旧ノートに無い項目は、キーごと持たせない（保存する JSON を変えない）
+    ...(typeof parsed.equalAspect === "boolean" ? { equalAspect: parsed.equalAspect } : {}),
     // 旧フィールド showGrid（一括）/ showGridX / showGridY は軸詳細のグリッドに引き継ぐ
     xAxisDetail: parseAxisDetail(
       parsed.xAxisDetail,
@@ -798,6 +889,7 @@ export function parseChartBlockConfig(raw: string, legacySourceBlockId = ""): Ch
     stack: parseStack(parsed.stack),
     panelStacks: Array.isArray(parsed.panelStacks) ? parsed.panelStacks.map(parseStack) : [],
     assetSources: parseAssetSources(parsed.assetSources),
+    ...(figureType ? { figureType } : {}),
   };
 }
 
@@ -1009,7 +1101,14 @@ export function retargetSeries(
   const yColumn = numeric.includes(series.yColumn)
     ? series.yColumn
     : (numeric.find((h) => h !== xColumn) ?? numeric[0] ?? "");
-  return { ...series, sourceBlockId: newSourceKey, xColumn, yColumn };
+  return withValidErrorColumn({ ...series, sourceBlockId: newSourceKey, xColumn, yColumn }, headers);
+}
+
+/** 付け替え先の表に誤差の列が無ければ外す（別の表の列名を指したままにしない） */
+function withValidErrorColumn(series: ChartSeriesConfig, headers: string[]): ChartSeriesConfig {
+  if (series.errorColumn === undefined || headers.includes(series.errorColumn)) return series;
+  const { errorColumn: _dropped, ...rest } = series;
+  return rest;
 }
 
 /** テーブル選択直後の初期系列: X = 最初の列、系列 = それ以外の数値列 */
@@ -1053,7 +1152,7 @@ export function retargetSeriesGroup(
         yColumn = numeric.find((h) => h !== xColumn) ?? numeric[0] ?? "";
       }
     }
-    return { ...s, sourceBlockId: newKey, xColumn, yColumn };
+    return withValidErrorColumn({ ...s, sourceBlockId: newKey, xColumn, yColumn }, headers);
   });
 }
 

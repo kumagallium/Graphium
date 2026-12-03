@@ -19,6 +19,7 @@ import { BlockAlignmentProvider } from "../../features/block-alignment/store";
 import { AiAssistantProvider } from "../../features/ai-assistant/store";
 import { DEFAULT_CHART_CONFIG, type ChartBlockConfig, type ChartSeriesConfig } from "./chart-config";
 import { ChartSettingsPanel } from "./chart-settings";
+import { __setChartTypeProviderForTest } from "./chart-type-store";
 import type { TableData } from "./chart-data";
 import { primeAssetText } from "./asset-source";
 
@@ -386,6 +387,91 @@ export const Scatter: StoryObj = {
           ]),
           showGridX: true,
           showGridY: true,
+        }}
+      />
+    </ErrorBoundary>
+  ),
+};
+
+/** 見出しと行を文字列で渡して、チャートが参照するテーブルブロックを作る（合成データ用） */
+function plainTable(id: string, headers: string[], rows: string[][]) {
+  return {
+    id,
+    type: "table",
+    content: {
+      type: "tableContent",
+      rows: [headers, ...rows].map((r) => ({ cells: r.map((c) => cell(c)) })),
+    },
+  };
+}
+
+// 誤差棒: 折れ線と散布図に、同じ表の「誤差」列から縦のひげを重ねる（合成データ）
+export const ErrorBars: StoryObj = {
+  name: "誤差棒（折れ線＋散布図、誤差の列）",
+  render: () => (
+    <ErrorBoundary>
+      <ChartDemo
+        hideTables
+        lead="合成データ。系列ごとに「誤差の列」を選ぶと、± の縦のひげが描かれる。"
+        baseTables={[
+          plainTable(
+            "err-table",
+            ["x", "a", "a の誤差", "b", "b の誤差"],
+            Array.from({ length: 8 }, (_, i) => [
+              String(i + 1),
+              (2 + i * 0.9 + Math.sin(i) * 0.4).toFixed(2),
+              (0.3 + (i % 3) * 0.15).toFixed(2),
+              (9 - i * 0.7 + Math.cos(i) * 0.3).toFixed(2),
+              (0.2 + (i % 4) * 0.1).toFixed(2),
+            ])
+          ),
+        ]}
+        config={{
+          chartType: "line",
+          series: series([
+            { sourceBlockId: "err-table", xColumn: "x", yColumn: "a", errorColumn: "a の誤差" },
+            {
+              sourceBlockId: "err-table",
+              xColumn: "x",
+              yColumn: "b",
+              errorColumn: "b の誤差",
+              type: "scatter",
+            },
+          ]),
+          xAxisName: "x",
+          yAxisName: "y",
+        }}
+      />
+    </ErrorBoundary>
+  ),
+};
+
+// 行の順につなぐ線＋塗り＋縦横の目盛りを等しく: 往復する線を X で並べ替えずに描く（合成データ）
+export const ConnectByRowOrderWithArea: StoryObj = {
+  name: "行の順につなぐ線＋線の下を塗る（縦横の目盛りを等しく）",
+  render: () => (
+    <ErrorBoundary>
+      <ChartDemo
+        hideTables
+        lead="合成データ。「つなぎ方」を表の行の順にすると、往復する線が崩れない。"
+        baseTables={[
+          plainTable(
+            "loop-table",
+            ["x", "y"],
+            Array.from({ length: 25 }, (_, i) => {
+              const t = (i / 24) * Math.PI * 2;
+              return [(Math.cos(t) * 2).toFixed(3), (Math.sin(t) * 1 + 1).toFixed(3)];
+            })
+          ),
+        ]}
+        config={{
+          chartType: "line",
+          series: series([
+            { sourceBlockId: "loop-table", xColumn: "x", yColumn: "y", connect: "data", area: true },
+          ]),
+          equalAspect: true,
+          xAxisName: "x",
+          yAxisName: "y",
         }}
       />
     </ErrorBoundary>
@@ -1683,6 +1769,88 @@ export const SettingsGroupedBySourceManual: StoryObj = {
   render: () => (
     <ErrorBoundary>
       <SettingsDemoEnglish />
+    </ErrorBoundary>
+  ),
+};
+
+// 図の型の行（種類・系列タブの先頭）。型を選んで「当てる」と、軸の名前・向きと線の見た目が
+// 重なり、列は名前から割り当てられる。自分の型の保存は appData のある保存先だけなので、
+// ここでは使い捨ての保存先（メモリ）を差して、保存した型が 2 つある状態にしてある
+const DEMO_TYPES = [
+  {
+    format: "graphium-chart-type",
+    formatVersion: 1,
+    id: "reversed-x",
+    version: "1.0.0",
+    name: { en: "Reversed X, thin line", ja: "X 逆向き・細線" },
+    description: { en: "Reverses the x axis and draws thin lines without markers", ja: "横軸を逆向きにして、マーカーなしの細い線で描きます" },
+    slots: [
+      { role: "x", label: "Position", match: ["position", "pos"] },
+      { role: "y", label: "Signal", match: ["signal", "count"], multiple: true },
+    ],
+    config: { chartType: "line", xAxisDetail: { inverse: true } },
+    seriesStyle: { lineWidth: "thin", showSymbol: false },
+  },
+  {
+    format: "graphium-chart-type",
+    formatVersion: 1,
+    id: "log-y-points",
+    version: "1.0.0",
+    name: { en: "Log y, points", ja: "縦軸は対数・点" },
+    slots: [],
+    config: { chartType: "scatter", yAxisDetail: { log: true } },
+    seriesStyle: {},
+  },
+];
+
+function FigureTypeDemo({ seeded = true }: { seeded?: boolean }) {
+  const [config, setConfig] = useState<ChartBlockConfig>({
+    ...DEFAULT_CHART_CONFIG,
+    series: [{ sourceBlockId: "scan", xColumn: "no", yColumn: "Background" }],
+  });
+  useState(() => {
+    const store = new Map<string, unknown>();
+    if (seeded) store.set("chart-types", { version: 1, types: DEMO_TYPES });
+    __setChartTypeProviderForTest({
+      readAppData: async (key) => store.get(key) ?? null,
+      writeAppData: async (key, data) => {
+        store.set(key, JSON.parse(JSON.stringify(data)));
+      },
+      listAppDataKeys: async () => [...store.keys()],
+    });
+  });
+  const scanTable: TableData = {
+    headers: ["no", "Position (mm)", "Signal (a.u.)", "Background"],
+    rows: [["1", "20", "120", "30"], ["2", "30", "480", "31"], ["3", "40", "210", "29"]],
+  };
+  return (
+    <div style={{ width: 320 }}>
+      <ChartSettingsPanel
+        config={config}
+        onChange={(patch) => setConfig((c) => ({ ...c, ...patch }))}
+        tables={[{ id: "scan", label: "Scan", kind: "table" }]}
+        resolveTable={(id) => (id === "scan" ? scanTable : null)}
+        placement="outside"
+        onClose={() => {}}
+      />
+    </div>
+  );
+}
+
+export const SettingsFigureType: StoryObj = {
+  name: "設定パネル: 図の型の行（保存した型を当てる・型を保存）",
+  render: () => (
+    <ErrorBoundary>
+      <FigureTypeDemo />
+    </ErrorBoundary>
+  ),
+};
+
+export const SettingsFigureTypeEmpty: StoryObj = {
+  name: "設定パネル: 図の型の行（型がまだ無いとき）",
+  render: () => (
+    <ErrorBoundary>
+      <FigureTypeDemo seeded={false} />
     </ErrorBoundary>
   ),
 };
