@@ -60,6 +60,9 @@ export function blockToPlainText(block: any): string {
     }
     case "math":
       return propStr(block, "latex");
+    case "htmlPreview":
+      // HTML の画面ブロックの元の HTML（props.source。content は無い）をコードとして含める
+      return propStr(block, "source");
     case "diagram":
       // 図の文はコードとして含める（math と同じく props にあり content は無い）
       return propStr(block, "source");

@@ -85,6 +85,11 @@ describe("blocksToMarkdown（フルスキーマのエディタ経由）", () => 
     expect(out.trimEnd()).toMatch(/\n`{4,}$/);
   });
 
+  it("HTML の画面ブロックは ```html のコードフェンスで残る（実行はしない）", async () => {
+    const out = await md([{ type: "htmlPreview", props: { source: "<p>hi</p>" }, children: [] }]);
+    expect(out).toContain("```html\n<p>hi</p>\n```");
+  });
+
   it("文が空の図ブロックは何も出さない", async () => {
     expect((await md([{ type: "diagram", props: { source: "  ", kind: "mermaid" }, children: [] }])).trim()).toBe("");
   });

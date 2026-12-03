@@ -64,18 +64,44 @@ const PAGE = `<!doctype html>
 <body>
 <script>
 (function () {
+  var parent = window.parent;
+  // この枠の持ち主の目印。HTML を書く前の、この関数の中だけが知っている（枠の中の HTML のスクリプトからは読めない）。
+  // 別のページへ遷移した枠は新しい Window になるので、この目印を返せない（親はそれで遷移を見分ける）
+  var token = "";
+  try {
+    var bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    for (var i = 0; i < bytes.length; i++) token += ("0" + bytes[i].toString(16)).slice(-2);
+  } catch (e) {
+    token = String(Math.random()).slice(2) + String(Date.now());
+  }
+  // WebRTC は connect-src で止まらない（UDP が外へ出る）。CSP の webrtc 'block' に加えて、HTML を書く前に
+  // 書き換え不可で潰す（document.open は同じ Window を保つ）
+  ["RTCPeerConnection", "webkitRTCPeerConnection", "RTCDataChannel", "RTCSessionDescription", "RTCIceCandidate", "RTCRtpSender", "RTCRtpReceiver", "RTCRtpTransceiver", "RTCSctpTransport", "RTCDtlsTransport", "RTCIceTransport"].forEach(function (name) {
+    try {
+      Object.defineProperty(window, name, { value: undefined, writable: false, configurable: false });
+    } catch (e) {}
+  });
   var received = false;
   window.addEventListener("message", function (event) {
-    if (received) return;
-    if (event.source !== window.parent) return;
+    if (event.source !== parent) return;
     var data = event.data;
-    if (!data || data.type !== "graphium:mcp-sandbox-html" || typeof data.html !== "string") return;
+    if (!data) return;
+    if (received) return;
+    if (data.type !== "graphium:mcp-sandbox-html" || typeof data.html !== "string") return;
     received = true;
     document.open();
     document.write(data.html);
     document.close();
+    // 生きている印。HTML を書いたあとも、この Window が残る限り打ち続ける（document.open はタイマーを残す）。
+    // 別のページへ遷移した枠は新しい Window になり、この目印を打てない。目印は HTML のスクリプトからは読めない
+    var beat = function () {
+      parent.postMessage({ type: "graphium:mcp-sandbox-alive", token: token }, "*");
+    };
+    beat();
+    setInterval(beat, 1000);
   });
-  window.parent.postMessage({ type: "graphium:mcp-sandbox-ready" }, "*");
+  parent.postMessage({ type: "graphium:mcp-sandbox-ready", token: token }, "*");
 })();
 </script>
 </body></html>`;
@@ -96,6 +122,8 @@ app.get("/", (c) => {
     `connect-src ${connect.length > 0 ? connect.join(" ") : "'none'"}`,
     "frame-src 'none'",
     "form-action 'none'",
+    // WebRTC（STUN などで UDP が外へ出る）。connect-src では止まらない
+    "webrtc 'block'",
     "base-uri 'none'",
   ].join("; ");
   return new Response(PAGE, {

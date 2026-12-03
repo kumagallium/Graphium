@@ -23,3 +23,12 @@ describe("liftMermaidBlocks", () => {
     expect(blocks.some((b) => b.type === "codeBlock")).toBe(true);
   });
 });
+
+describe("```html は取り込みでも貼り付けでもコードブロックのまま（動かせるブロックに変えない）", () => {
+  it("parseMarkdownToBlocksWithMath は html のフェンスを codeBlock のまま返す", () => {
+    const editor = BlockNoteEditor.create({ schema: BlockNoteSchema.create({ blockSpecs: defaultBlockSpecs }) });
+    const blocks = parseMarkdownToBlocksWithMath(editor, "```html\n<p>x</p>\n```");
+    expect(blocks.some((b) => b.type === "htmlPreview")).toBe(false);
+    expect(blocks.some((b) => b.type === "codeBlock")).toBe(true);
+  });
+});

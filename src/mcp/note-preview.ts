@@ -241,6 +241,12 @@ function walk(blocks: any[], depth: number, w: Walk): void {
         if (source.trim()) push({ kind: "code", text: source, language: "mermaid" });
         break;
       }
+      case "htmlPreview": {
+        // HTML の画面ブロックは元の HTML を props.source に持つ。プレビューの中では動かさず、html のコードで出す
+        const source = typeof block.props?.source === "string" ? block.props.source : "";
+        if (source.trim()) push({ kind: "code", text: source, language: "html" });
+        break;
+      }
       case "math": {
         // 数式ブロックは式を props.latex に持つ（content は無い）
         const latex = String(block.props?.latex ?? "");

@@ -1,0 +1,67 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FRAME_ALIVE_TIMEOUT_MS, SANDBOX_ALIVE_TYPE, sandboxTokenOf, startFrameWatch } from "./frame-watch";
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
+
+const frame = {} as Window;
+const beat = (token: string, source: unknown = frame) =>
+  window.dispatchEvent(new MessageEvent("message", { source: source as Window, data: { type: SANDBOX_ALIVE_TYPE, token } }));
+
+describe("frame-watch", () => {
+  it("token は文字列だけ（空・長すぎる・文字列以外は null）", () => {
+    expect(sandboxTokenOf({ token: "abc" })).toBe("abc");
+    expect(sandboxTokenOf({ token: "" })).toBeNull();
+    expect(sandboxTokenOf({ token: "a".repeat(129) })).toBeNull();
+    expect(sandboxTokenOf({ token: 1 })).toBeNull();
+    expect(sandboxTokenOf(null)).toBeNull();
+  });
+
+  it("印が続く間は呼ばない。途切れたら 1 回だけ onLost", () => {
+    const onLost = vi.fn();
+    startFrameWatch({ frameWindow: frame, token: "t", onLost });
+    for (let i = 0; i < 20; i++) {
+      beat("t");
+      vi.advanceTimersByTime(1000);
+    }
+    expect(onLost).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(FRAME_ALIVE_TIMEOUT_MS + 3000);
+    expect(onLost).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(60000);
+    expect(onLost).toHaveBeenCalledTimes(1);
+  });
+
+  it("別の token・別の送信元の印は数えない", () => {
+    const onLost = vi.fn();
+    startFrameWatch({ frameWindow: frame, token: "t", onLost });
+    for (let i = 0; i < 10; i++) {
+      beat("forged");
+      beat("t", window);
+      vi.advanceTimersByTime(1000);
+    }
+    expect(onLost).toHaveBeenCalledTimes(1);
+  });
+
+  it("見えていない間は数えない。見えるようになったら数え直す", () => {
+    let visible = false;
+    const onLost = vi.fn();
+    startFrameWatch({ frameWindow: frame, token: "t", onLost, isVisible: () => visible });
+    vi.advanceTimersByTime(FRAME_ALIVE_TIMEOUT_MS * 5);
+    expect(onLost).not.toHaveBeenCalled();
+    visible = true;
+    document.dispatchEvent(new Event("visibilitychange"));
+    vi.advanceTimersByTime(FRAME_ALIVE_TIMEOUT_MS - 1000);
+    expect(onLost).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(3000);
+    expect(onLost).toHaveBeenCalledTimes(1);
+  });
+
+  it("dispose したら呼ばない", () => {
+    const onLost = vi.fn();
+    const w = startFrameWatch({ frameWindow: frame, token: "t", onLost });
+    w.dispose();
+    vi.advanceTimersByTime(60000);
+    expect(onLost).not.toHaveBeenCalled();
+  });
+});

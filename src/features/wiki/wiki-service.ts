@@ -25,6 +25,7 @@ import { toGenerationLanguage, type GenerationLanguage } from "../../lib/languag
 import { attachSourceCheck } from "../source-check/attach";
 import { inlineContentToText, tableContentToText } from "../markdown-export/inline-text";
 import { mathBlockToMarkdown, stashMath, type MathStash } from "../math/markdown-math";
+import { fencedCode } from "../../lib/code-fence";
 import { unescapeScriptTagText } from "../../lib/script-styles";
 import { isBlankText } from "../../lib/blank-text";
 import type { ReconcileInput, ReconcileOutput } from "./reconcile-types";
@@ -1637,11 +1638,12 @@ function indentLines(text: string, depth: number): string {
  * 数式ブロック（type: "math"）の式を $$ … $$ にする。数式ブロックでなければ空文字。
  * 式は content ではなく props.latex にあるので、content だけを見る抽出では消えてしまう。
  */
-function mathBlockText(block: any): string {
-  // 図ブロック（type: "diagram"）も文が props.source にあり content が無いので同じ扱い（コードとして含める）
-  if (block?.type === "diagram") {
+export function mathBlockText(block: any): string {
+  // 図ブロック（type: "diagram"）と HTML の画面（type: "htmlPreview"）も、文が props.source にあり content が無いので
+  // 同じ扱い（コードとして含める）。source に ``` の行があってもフェンスが閉じないよう、外側を長くする
+  if (block?.type === "diagram" || block?.type === "htmlPreview") {
     const source = typeof block.props?.source === "string" ? block.props.source : "";
-    return source.trim() ? `\`\`\`mermaid\n${source}\n\`\`\`` : "";
+    return fencedCode(block.type === "diagram" ? "mermaid" : "html", source);
   }
   if (block?.type !== "math") return "";
   return mathBlockToMarkdown(String(block.props?.latex ?? ""));
