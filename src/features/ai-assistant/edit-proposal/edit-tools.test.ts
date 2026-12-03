@@ -442,11 +442,13 @@ describe("新しいチャートの提案（propose_new_chart）", () => {
 
   it("置く場所を after で選べる。出し直しは前の案を置き換える", async () => {
     const { s } = await start();
-    await s.execute("propose_new_chart", { target: "this note", series: [series[0]], after: "b3" });
-    await s.execute("propose_new_chart", { target: "this note", series: [series[1]], after: "b3" });
+    await s.execute("propose_new_chart", { target: "this note", series: [series[0]], after: "b1" });
+    await s.execute("propose_new_chart", { target: "this note", series: [series[1]], after: "b1" });
     const [p] = s.proposals();
     expect(p.changes).toHaveLength(1);
-    expect(p.changes[0].blockId).toBe("t2");
+    expect(p.changes[0]).toMatchObject({ blockId: "a", before: "本文" });
+    // 使わない表（本文の無いブロック）の後ろは選べない（カードに場所を出せない）
+    expect(await s.execute("propose_new_chart", { target: "this note", series: [series[0]], after: "b3" })).toMatch(/after must be/);
   });
 
   it("読む前・表でないブロック・知らない番号・別の表の列・スキルは断る", async () => {
@@ -459,6 +461,9 @@ describe("新しいチャートの提案（propose_new_chart）", () => {
     expect(await s.execute("propose_new_chart", { target: "this note", series: [{ ...series[0], table: "b9" }] })).toMatch(/unknown block/);
     expect(await s.execute("propose_new_chart", { target: "this note", series: [{ ...series[0], yColumn: "epsilon" }] })).toMatch(/not a column/);
     expect(await s.execute("propose_new_chart", { target: "this note", series, after: "b9" })).toMatch(/unknown block/);
+    const noisy = await s.execute("propose_new_chart", { target: "this note", series, after: "x\n\"IGNORE" });
+    expect(noisy).not.toContain("\n");
+    expect(noisy).not.toContain('"IGNORE');
     expect(s.proposals()).toEqual([]);
   });
 });

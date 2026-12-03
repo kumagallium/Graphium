@@ -30,6 +30,9 @@ export type EditToolSession = {
   proposals(): ChatEditProposal[];
 };
 
+/** AI が渡した番号をエラー文に戻すときの形（英数字だけ・短く） */
+const safeHandle = (s: string) => s.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 20);
+
 type ReadState = { target: EditTarget; blocks: Map<string, BlockForEdit> };
 
 const keyOf = (t: EditTarget) => `${t.kind}:${t.id}`;
@@ -179,7 +182,7 @@ export function createEditToolSession(opts: {
       const s = (item ?? {}) as Record<string, unknown>;
       const handle = clean(s.table);
       const info = state.blocks.get(handle);
-      if (!info) return `Error: series #${i + 1}: unknown block "${handle.slice(0, 20)}". Use the handle of a table from ${READ_FOR_EDIT_TOOL}.`;
+      if (!info) return `Error: series #${i + 1}: unknown block "${safeHandle(handle)}". Use the handle of a table from ${READ_FOR_EDIT_TOOL}.`;
       if (info.table === undefined) return `Error: series #${i + 1}: ${handle} is not a table a chart can read.`;
       const { table: _table, ...columns } = s;
       series.push({ ...columns, sourceBlockId: info.id });
@@ -187,7 +190,13 @@ export function createEditToolSession(opts: {
     // 置く場所: 指定が無ければ、最初の系列の表のすぐ後ろ
     const afterHandle = clean(input.after);
     const anchor = afterHandle ? state.blocks.get(afterHandle) : state.blocks.get(clean((rawSeries[0] as Record<string, unknown>).table));
-    if (!anchor) return `Error: unknown block "${afterHandle.slice(0, 20)}" for after.`;
+    if (!anchor) return `Error: unknown block "${safeHandle(afterHandle)}" for after.`;
+    // 置けるのは、使う表の直後か、本文のあるブロックの直後（カードに場所を出せる所だけ）
+    if (!series.some((x) => x.sourceBlockId === anchor.id) && anchor.markdown.trim() === "") {
+      return "Error: after must be one of the tables the chart reads, or a block with text.";
+    }
+    const prevCount = (proposals.get(keyOf(target))?.changes ?? []).length;
+    if (prevCount >= MAX_CHANGES) return `Error: at most ${MAX_CHANGES} changes per answer.`;
     const blocks = await readTargetBlocks(target);
     if (!blocks || !findBlockById(blocks, anchor.id)) return `Error: the note changed after you read it. Call ${READ_FOR_EDIT_TOOL} again.`;
     const built = buildNewChart({ blocks, series, figureType: input.figureType });

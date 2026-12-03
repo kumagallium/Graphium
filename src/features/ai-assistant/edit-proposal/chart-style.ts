@@ -133,15 +133,34 @@ function plottableTables(blocks: any[]): Map<string, TableInfo> {
 }
 
 /**
- * read_for_edit に出す、表の「チャートにできる」の要約（表でなければ undefined）。
+ * read_for_edit に出す、表の「チャートにできる」の要約（ブロック ID → 1 行）。
  * 列名だけを出す（値は出さない）
  */
-export function describeTableForAi(block: any, blocks: any[]): string | undefined {
-  const info = plottableTables(blocks).get(block?.id);
-  if (!info) return undefined;
-  const cols = info.columns.slice(0, MAX_COLUMNS).map(q).join(", ");
-  const more = info.columns.length > MAX_COLUMNS ? `, … (+${info.columns.length - MAX_COLUMNS})` : "";
-  return `table ${info.name ? q(info.name) : "(unnamed)"}, columns: [${cols}${more}] — to draw a chart from it, use propose_new_chart`;
+export function describeTablesForAi(blocks: any[]): Map<string, string> {
+  const out = new Map<string, string>();
+  // 文書を 1 回だけ走査する（ブロックごとに呼ぶと、ブロック数 × 文書全体になる）
+  for (const [id, info] of plottableTables(blocks)) {
+    out.set(id, `table ${info.name ? q(info.name) : "(unnamed)"}, columns: [${columnList(info.columns)}] — to draw a chart from it, use propose_new_chart`);
+  }
+  return out;
+}
+
+/** AI に見せる列名の並び（上限まで。超えた分は数だけ） */
+function columnList(columns: string[]): string {
+  const cols = columns.slice(0, MAX_COLUMNS).map(q).join(", ");
+  return columns.length > MAX_COLUMNS ? `${cols}, … (+${columns.length - MAX_COLUMNS})` : cols;
+}
+
+/**
+ * AI が渡した列名を、表の実際の列名に直す。そのまま一致すればそれ。
+ * AI には整えた名前（空白を詰め・制御文字を除き・長ければ切ったもの）を見せているので、
+ * 整えた名前がちょうど 1 つの列と一致すればその列にする。無ければ null
+ */
+function resolveColumn(columns: string[], given: string): string | null {
+  if (columns.includes(given)) return given;
+  const shown = safeText(given);
+  const hits = columns.filter((c) => safeText(c) === shown);
+  return hits.length === 1 ? hits[0] : null;
 }
 
 const q = (s: string) => JSON.stringify(safeText(s));
@@ -316,13 +335,14 @@ export function buildChartStyleChange(opts: {
           continue;
         }
         if (typeof v !== "string" || v === "") return { ok: false, error: `series ${index}: ${key} must be a column name.` };
-        if (!columns.includes(v)) {
+        const column = resolveColumn(columns, v);
+        if (column === null) {
           return {
             ok: false,
-            error: `series ${index}: ${key} ${q(v)} is not a column of the table this series reads (columns: ${columns.map(q).join(", ") || "none known"}). Columns of other tables cannot be used.`,
+            error: `series ${index}: ${key} ${q(v)} is not a column of the table this series reads (columns: ${columnList(columns) || "none known"}). Columns of other tables cannot be used.`,
           };
         }
-        edit[key] = v;
+        edit[key] = column;
       }
       columnEdits.set(index - 1, edit);
     }
@@ -373,13 +393,14 @@ export function buildNewChart(opts: { blocks: any[]; series: unknown; figureType
       const v = item[key];
       if (key === "errorColumn" && (v === undefined || v === null || v === "")) continue;
       if (typeof v !== "string" || v === "") return { ok: false, error: `series #${n + 1}: ${key} must be a column name.` };
-      if (!info.columns.includes(v)) {
+      const column = resolveColumn(info.columns, v);
+      if (column === null) {
         return {
           ok: false,
-          error: `series #${n + 1}: ${key} ${q(v)} is not a column of that table (columns: ${info.columns.map(q).join(", ")}).`,
+          error: `series #${n + 1}: ${key} ${q(v)} is not a column of that table (columns: ${columnList(info.columns)}).`,
         };
       }
-      next[key] = v;
+      next[key] = column;
     }
     series.push(next);
   }
@@ -428,9 +449,18 @@ export function validateNewChart(configRaw: string, blocks: any[]): string | nul
   return candidate === serializeChartBlockConfig(after) ? candidate : null;
 }
 
+/** 新しいチャートが参照する表のブロック ID（置く場所の検証に使う） */
+export function newChartSourceIds(configRaw: string): string[] {
+  try {
+    return [...new Set(parseChartBlockConfig(configRaw).series.map((s) => s.sourceBlockId))];
+  } catch {
+    return [];
+  }
+}
+
 /** 新しいチャートのカードの中身: 系列ごとの列と、既定から変わる見た目 */
 export type NewChartSummary = {
-  series: Array<{ label: string; x: string; y: string; error?: string }>;
+  series: Array<{ label: string; sourceBlockId: string; x: string; y: string; error?: string }>;
   settings: ChartChangeLine[];
 };
 
@@ -440,6 +470,7 @@ export function summarizeNewChart(configRaw: string, t: T): NewChartSummary {
   return {
     series: after.series.map((s, i) => ({
       label: t("editProposal.chartSeries", { n: String(i + 1) }),
+      sourceBlockId: s.sourceBlockId,
       x: s.xColumn,
       y: s.yColumn,
       ...(s.errorColumn !== undefined ? { error: s.errorColumn } : {}),

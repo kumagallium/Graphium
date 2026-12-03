@@ -157,7 +157,7 @@ function ChangeRow({
         <p className="px-2 pb-1 text-xs text-amber-700 dark:text-amber-400">{t("editProposal.statusBusy")}</p>
       )}
       {change.op === "chart" && <ChartChangeBody before={change.before} after={change.after ?? ""} />}
-      {change.op === "block" && <NewBlockBody after={change.after} />}
+      {change.op === "block" && <NewBlockBody after={change.after} blockId={change.blockId} before={change.before} />}
       {change.op !== "insert" && change.op !== "chart" && change.op !== "block" && change.before !== undefined && (
         <Block tone="before" label={t("editProposal.before")} text={change.before} strike={change.op === "delete"} />
       )}
@@ -174,15 +174,19 @@ function ChangeRow({
 }
 
 /** 足すブロックの中身。種類ごとの要約を出す（今はチャート: 使う列と、既定から変える見た目） */
-function NewBlockBody({ after }: { after?: string }) {
+function NewBlockBody({ after, blockId, before }: { after?: string; blockId: string; before?: string }) {
   const t = useT();
   const summary = summarizeNewBlock(after, t);
   if (!summary) return <p className="px-2 pb-1 text-xs text-muted-foreground">{t("editProposal.statusFailed")}</p>;
   const { series, settings } = summary.chart;
+  // 置く場所: 使う表の直後か、本文のあるブロックの直後（反映もこの 2 つしか通さない）
+  const at = series.findIndex((s) => s.sourceBlockId === blockId);
+  const place = at >= 0 ? t("editProposal.newChartAfterTable", { n: String(at + 1) }) : t("editProposal.insertAfter", { text: oneLine(before ?? "") });
   // 列名などの値は翻訳の差し込みを通さず、別のテキストとして並べる
   return (
     <>
       <div className="bg-emerald-50 px-2 py-1.5 dark:bg-emerald-950/30">
+        <p className="truncate pb-1 text-xs text-muted-foreground" title={place}>{place}</p>
         <p className="pb-0.5 text-[11px] font-medium text-emerald-800 dark:text-emerald-300">{t("editProposal.newChartData")}</p>
         <ul className="list-disc space-y-0.5 pl-4 text-xs text-foreground">
           {series.map((s, i) => (

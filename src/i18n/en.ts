@@ -1531,6 +1531,7 @@ export const en: Record<string, string> = {
   "editProposal.statusBusy": "Edits in an open side peek or another window haven't been saved yet. Press Apply again once they are",
   "editProposal.opChart": "Chart style",
   "editProposal.opNewChart": "New chart",
+  "editProposal.newChartAfterTable": "Right after the table of series {n}",
   "editProposal.newChartData": "Data it draws",
   "editProposal.chartOf": "{a} {b}",
   "editProposal.chartOn": "On",

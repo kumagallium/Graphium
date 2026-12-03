@@ -84,6 +84,21 @@ describe("buildNewChart（AI の入力の検証）", () => {
     expect(built([s1], { perSeries: [{}, { axis: "right" }] }).ok).toBe(false);
   });
 
+  it("AI に見せた形の列名（空白を詰めた・切った名前）でも、1 つに決まれば実際の列に直す", () => {
+    const long = "z".repeat(80);
+    const blocks = [table("t1", ["a  b", long, "c"], [["1", "2", "3"]])];
+    const r = buildNewChart({ blocks, series: [{ sourceBlockId: "t1", xColumn: "a b", yColumn: `${"z".repeat(60)}…` }], figureType: undefined });
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(parseChartBlockConfig(r.config).series[0]).toMatchObject({ xColumn: "a  b", yColumn: long });
+  });
+
+  it("列が多い表でも、エラー文の列名は上限まで", () => {
+    const blocks = [table("t1", Array.from({ length: 300 }, (_, i) => `col${i}`), [])];
+    const r = buildNewChart({ blocks, series: [{ sourceBlockId: "t1", xColumn: "col0", yColumn: "nope" }], figureType: undefined });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error.length).toBeLessThan(1500);
+  });
+
   it("エラー文に表の値は出ない。キー名の改行も出ない", () => {
     const r = built([{ ...s1, "bad\n\nkey": 1 }]);
     expect(r.ok).toBe(false);
@@ -183,6 +198,24 @@ describe("ブロックを足す案を当てる（op: block）", () => {
     }
   });
 
+  it("同じ案を 2 回当てても、チャートは 1 つ（2 回目は stale）", () => {
+    const c = change(okConfig([s1]));
+    const first = applyEditChange(doc(), c);
+    expect(first.ok).toBe(true);
+    if (!first.ok) return;
+    expect(applyEditChange(first.blocks, c)).toEqual({ ok: false, reason: "stale" });
+  });
+
+  it("置けるのは、使う表の直後か、本文が案のときと同じブロックの直後だけ", () => {
+    const cfg = okConfig([s1]);
+    // 使わない表（本文なし）の後ろ・本文が違う段落の後ろは当てない
+    expect(applyEditChange(doc(), change(cfg, "t2"))).toEqual({ ok: false, reason: "stale" });
+    expect(applyEditChange(doc(), { ...change(cfg, "p1"), before: "something else" })).toEqual({ ok: false, reason: "stale" });
+    const r = applyEditChange(doc(), { ...change(cfg, "p1"), before: "intro" });
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.blocks.map((b) => b.type)).toEqual(["paragraph", "chart", "table", "table"]);
+  });
+
   it("登録の無い種類は読めない（プロトタイプ上の名前も）", () => {
     expect(parseNewBlock(JSON.stringify({ type: "constructor", props: {} }))).toBeNull();
     expect(parseNewBlock(JSON.stringify({ type: "toString", props: {} }))).toBeNull();
@@ -196,8 +229,8 @@ describe("カードの中身", () => {
     expect(newBlockLabelKey(after)).toBe("editProposal.opNewChart");
     const summary = summarizeNewBlock(after, t)!;
     expect(summary.chart.series).toEqual([
-      { label: t("editProposal.chartSeries", { n: "1" }), x: "alpha", y: "beta", error: "gamma" },
-      { label: t("editProposal.chartSeries", { n: "2" }), x: "delta", y: "epsilon" },
+      { label: t("editProposal.chartSeries", { n: "1" }), sourceBlockId: "t1", x: "alpha", y: "beta", error: "gamma" },
+      { label: t("editProposal.chartSeries", { n: "2" }), sourceBlockId: "t2", x: "delta", y: "epsilon" },
     ]);
     expect(summary.chart.settings.some((l) => l.kind === "change" && l.label.includes(t("chart.axisInverse")))).toBe(true);
     expect(summarizeNewBlock("not json", t)).toBeNull();

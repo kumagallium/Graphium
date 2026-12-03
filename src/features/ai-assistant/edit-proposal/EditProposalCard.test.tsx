@@ -106,6 +106,8 @@ describe("新しいチャートの提案のカード", () => {
     );
     expect(screen.getByText("New chart")).toBeTruthy();
     expect(screen.getByText("Data it draws")).toBeTruthy();
+    // 置く場所: 使う表の直後
+    expect(screen.getByText("Right after the table of series 1")).toBeTruthy();
     expect(container.textContent).toContain("Series 1: X column <b>alpha</b> / Y column {to}");
     expect(container.textContent).toContain("sd");
     expect(container.textContent).toContain("X axis Reverse direction: On");

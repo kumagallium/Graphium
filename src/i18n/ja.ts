@@ -1531,6 +1531,7 @@ export const ja: Record<string, string> = {
   "editProposal.statusBusy": "開いているピークか別のウィンドウの編集を、まだ保存できていません。保存されてから、もう一度押してください",
   "editProposal.opChart": "チャートの見た目",
   "editProposal.opNewChart": "チャートを足す",
+  "editProposal.newChartAfterTable": "系列 {n} の表のすぐ後ろに",
   "editProposal.newChartData": "使うデータ",
   "editProposal.chartOf": "{a}・{b}",
   "editProposal.chartOn": "オン",

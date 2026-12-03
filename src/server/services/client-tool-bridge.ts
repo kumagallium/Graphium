@@ -222,9 +222,13 @@ export const CLIENT_TOOL_DEFS: Record<string, { description: string; inputSchema
       "\"to draw a chart from it\"), `xColumn` and `yColumn` (column names of that table, exactly as shown), and optionally `errorColumn`. " +
       "Series may read different tables (for example a measured curve from one table and reference positions from another). " +
       "`figureType` sets the look, in the same shape as propose_chart_style: { config, seriesStyle, perSeries } " +
-      "(perSeries item i is for series i+1). Examples: two tables on one X axis in panels stacked vertically → " +
-      "config.panels { rows: 2, cols: 1, joinVertical: true }; positions with heights as thin vertical lines → that series' perSeries item " +
-      "{ type: \"bar\", barWidth: \"line\" }; a second Y axis → perSeries item { axis: \"right\" }. " +
+      "(perSeries item i is for series i+1). Examples: one series above another (\"in the row below\", \"upper and lower\", " +
+      "comparing a measured curve with reference positions) → config.panels { rows: 2, cols: 1, joinVertical: true }, and the series go " +
+      "into the panels in order; a table that lists positions with heights (a peak list, reference positions, events) is not a curve: " +
+      "draw it as thin vertical lines with that series' perSeries item { type: \"bar\", barWidth: \"line\" }, never as a connected line; " +
+      "a second Y axis → perSeries item { axis: \"right\" }. " +
+      "When series have very different Y scales (counts in the thousands and relative values up to 100), never draw them on one Y axis: " +
+      "use panels, or put one on the right axis. " +
       "The chart is placed right after the first series' table unless `after` names another block. " +
       "You cannot set series names, colors or a caption, and cannot plot data that is not in a table of the note. " +
       "To change a chart that already exists, use propose_chart_style instead. " +

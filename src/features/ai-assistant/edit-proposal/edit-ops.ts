@@ -11,8 +11,8 @@
 //   置き換えも削除もしない（後ろに足すのは可）
 
 import { blockToMarkdown, parseMarkdownToBlocks } from "../../skill/skill-service";
-import { CHART_BLOCK_TYPE, applyChartChange, chartRawConfig, describeChartForAi, describeTableForAi } from "./chart-style";
-import { buildNewBlock } from "./new-block";
+import { CHART_BLOCK_TYPE, applyChartChange, chartRawConfig, describeChartForAi, describeTablesForAi } from "./chart-style";
+import { buildNewBlock, newBlockRefs } from "./new-block";
 
 /** 文字のブロックとして書き換えを許す種別 */
 const TEXT_BLOCK_TYPES = new Set(["paragraph", "heading", "bulletListItem", "numberedListItem", "quote"]);
@@ -92,7 +92,7 @@ export function isRewritable(block: any): boolean {
  */
 export function listBlocksForEdit(blocks: any[], skip: ReadonlySet<string> = new Set()): BlockForEdit[] {
   const out: BlockForEdit[] = [];
-  const tableOf = (b: any) => (b.type === CHART_BLOCK_TYPE ? undefined : describeTableForAi(b, blocks));
+  const tables = describeTablesForAi(blocks);
   const walk = (list: any[], depth: number) => {
     for (const b of list ?? []) {
       if (!b || typeof b !== "object") continue;
@@ -106,7 +106,7 @@ export function listBlocksForEdit(blocks: any[], skip: ReadonlySet<string> = new
           hasChildren: Array.isArray(b.children) && b.children.length > 0,
           depth,
           ...(b.type === CHART_BLOCK_TYPE ? { chart: describeChartForAi(b, blocks), chartConfig: chartRawConfig(b) } : {}),
-          ...(tableOf(b) !== undefined ? { table: tableOf(b) } : {}),
+          ...(tables.has(b.id) ? { table: tables.get(b.id) } : {}),
         });
       }
       if (Array.isArray(b.children) && b.children.length > 0) walk(b.children, depth + 1);
@@ -166,9 +166,19 @@ export function applyEditChange(blocks: any[], change: EditChangeInput): ApplyRe
   }
   if (change.op === "block") {
     // 文字以外のブロックを後ろに足す。中身は種類ごとの検証（今の文書と照らす）を通ったものだけ。
-    // 直前のブロックの本文は照らさない（足すだけで、そのブロックには触らないため）
+    // 置く場所は、カードに出せる所だけ: 足すブロックが参照するブロック（チャートなら参照先の表）の直後か、
+    // 本文のあるブロックの直後（案を出したときの本文と今の本文が同じこと。追加の案と同じ照合）
     const block = buildNewBlock(change.after, next);
     if (!block) return { ok: false, reason: "not_rewritable" };
+    if (!newBlockRefs(change.after).includes(change.blockId)) {
+      const own = normalizeForCompare(blockOwnMarkdown(target));
+      if (own === "" || own !== normalizeForCompare(change.before)) return { ok: false, reason: "stale" };
+    }
+    // 同じ案を 2 回当てない: 直後に同じ中身のブロックがすでにあれば当てない
+    const following = hit.parent[hit.index + 1];
+    if (following?.type === block.type && JSON.stringify(following.props ?? {}) === JSON.stringify(block.props)) {
+      return { ok: false, reason: "stale" };
+    }
     hit.parent.splice(hit.index + 1, 0, block);
     return { ok: true, blocks: next };
   }

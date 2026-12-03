@@ -8,7 +8,7 @@
 //
 // 文字のブロック（段落・見出し・箇条書き・引用）は Markdown の追加（op: "insert"）で足すので、ここには登録しない。
 
-import { CHART_BLOCK_TYPE, summarizeNewChart, validateNewChart, type NewChartSummary } from "./chart-style";
+import { CHART_BLOCK_TYPE, newChartSourceIds, summarizeNewChart, validateNewChart, type NewChartSummary } from "./chart-style";
 
 type T = (key: string, params?: Record<string, string>) => string;
 
@@ -21,6 +21,8 @@ export type NewBlockSummary = { kind: "chart"; chart: NewChartSummary };
 type NewBlockKind = {
   /** 検証して、足すブロックの props を返す。通らなければ null */
   build(props: Record<string, unknown>, blocks: any[]): Record<string, unknown> | null;
+  /** このブロックが参照するブロックの ID（その直後には、本文を照らさずに置ける） */
+  refs(props: Record<string, unknown>): string[];
   /** カードの題（翻訳キー） */
   labelKey: string;
   summarize(props: Record<string, unknown>, t: T): NewBlockSummary | null;
@@ -31,6 +33,9 @@ const KINDS: Record<string, NewBlockKind> = {
     build(props, blocks) {
       const config = typeof props.config === "string" ? validateNewChart(props.config, blocks) : null;
       return config === null ? null : { config };
+    },
+    refs(props) {
+      return typeof props.config === "string" ? newChartSourceIds(props.config) : [];
     },
     labelKey: "editProposal.opNewChart",
     summarize(props, t) {
@@ -67,6 +72,12 @@ export function buildNewBlock(after: string | undefined, blocks: any[]): any | n
   const props = KINDS[payload.type].build(payload.props, blocks);
   if (!props) return null;
   return { id: crypto.randomUUID(), type: payload.type, props, children: [] };
+}
+
+/** 足すブロックが参照するブロックの ID（読めない案は空） */
+export function newBlockRefs(after: string | undefined): string[] {
+  const payload = parseNewBlock(after);
+  return payload ? KINDS[payload.type].refs(payload.props) : [];
 }
 
 /** カードの題（翻訳キー）。読めない案は null */
