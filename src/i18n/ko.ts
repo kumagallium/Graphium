@@ -1517,6 +1517,7 @@ export const ko: Record<string, string> = {
   "editProposal.kindNote": "노트",
   "editProposal.kindSkill": "스킬",
   "editProposal.count": "변경 {count}건",
+  "editProposal.countOne": "변경 1건",
   "editProposal.opReplace": "고쳐 쓰기",
   "editProposal.opInsert": "추가",
   "editProposal.opDelete": "삭제",

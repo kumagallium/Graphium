@@ -330,6 +330,8 @@ What can be edited:
 Ask the chat something like "use the err column for error bars and reverse the x axis" or "connect the points in table order and keep the axes to the same scale", and the AI suggests a new look for the chart. You can shape a figure in words instead of looking for the setting.
 
 - A **Chart style** card appears under the answer, listing what changes, such as "X axis Reverse direction: Off → On"
+  ![A Chart style card under an answer, listing axis names, aspect ratio and connect-by changes, and under "Which columns are plotted changes" the error column becoming height_sd_mm, with Skip and Apply buttons](/screenshots/chat-chart-style-card.png)
+
 - When the columns a series plots (X, Y or error) change, they are listed separately under "Which columns are plotted changes", because that changes what the figure means
 - **Apply**, **Skip** and **Undo** work as for text edits, and a suggestion is not applied if the chart changed after it was made
 - Series names and colors stay as they are

@@ -1512,6 +1512,7 @@ export const en: Record<string, string> = {
   "editProposal.kindNote": "Note",
   "editProposal.kindSkill": "Skill",
   "editProposal.count": "{count} changes",
+  "editProposal.countOne": "1 change",
   "editProposal.opReplace": "Rewrite",
   "editProposal.opInsert": "Add",
   "editProposal.opDelete": "Delete",
