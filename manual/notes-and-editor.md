@@ -582,10 +582,13 @@ The **Type & Series** tab of the settings panel starts with a **Figure type** ro
 Applying a type changes the chart like this.
 
 - The axis and appearance settings are copied: chart type, axis labels, scale type, ranges, the equal-scale setting, aspect ratio, legend, frame and so on. Series get the style settings, such as line type, width, markers and connect-by.
+- <Badge type="tip" text="Added in v0.187.0 (2026-12-03)" /> A type can also give series different settings, in the order of the series: put the second series on the right Y axis, draw it as a line over bars, or stack the bars. Saving the current settings as a type keeps these differences.
 - No series is removed, and series names and colors stay as they are.
 - If the column-name hints in the type match the columns of the chart's table, the X column may switch, and when no series from that table uses a column matching the Y hints yet, series for the matching columns may be added (up to 8 series in all). If nothing matches, the columns stay.
 
-Some things are not part of a type: the data itself, what a series refers to (table or asset), and the caption. Panel splits are not included either.
+Some things are not part of a type: the data itself, what a series refers to (table or asset), and the caption.
+
+<Badge type="tip" text="Added in v0.186.0 (2026-12-03)" /> A panel split is part of a type: the number of rows and columns, joining the panels, and the panel letters. Each panel's own axis names and ranges are not. When a type with panels is applied to a chart that is not split yet, the series go into the panels in order.
 
 A type is kept in the chart as settings, so someone without the type sees the same figure when they open it.
 
