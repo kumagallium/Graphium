@@ -25,7 +25,27 @@ export type VoiceWritingState = {
 };
 
 /** 終わりではなく、続けながら出す案内 */
-export type VoiceWritingNotice = "existing";
+export type VoiceWritingNotice =
+  | "existing"
+  /** AI に渡した（答えを待っている） */
+  | "asking"
+  /** 前の頼みごとの答えを待っているので、今の言葉は文として残した */
+  | "askBusy"
+  /** AI が答えられなかった */
+  | "askFailed"
+  /** AI が答えた（変更の提案は無い） */
+  | "answered"
+  /** AI が変更を提案した（「入れて」「やめて」で返事できる） */
+  | "proposal"
+  | "applied"
+  | "applyFailed"
+  | "declined"
+  /** AI に渡せなかったので、今の言葉は文として残した */
+  | "askKept"
+  /** AI に渡した言葉は「取り消し」では戻らない */
+  | "askNotUndone"
+  /** 入れた提案を戻せなかった（入れたあとに本文が変わった） */
+  | "undoFailed";
 
 const initial: VoiceWritingState = { phase: "idle", level: 0, startedAt: null, noteId: null, error: null, notice: null, noticeAt: null };
 

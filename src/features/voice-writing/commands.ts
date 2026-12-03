@@ -9,6 +9,8 @@ export type VoiceAction =
   /** ノートの末尾へ移る（「最後へ」「ノートの末尾に移動して」） */
   | { kind: "bottom" }
   | { kind: "end" }
+  /** AI への頼みごと・相談（「AI に、…」と呼びかけて始めた発話）。text は呼びかけを除いた中身 */
+  | { kind: "ask"; text: string }
   | { kind: "text"; text: string };
 
 // 合図は「言い方の揺れ」を受ける（2026-12-03、実機で「取り消す」「全て取り消して」が文として入った）。
@@ -19,6 +21,55 @@ const UNDO_RE = /^(?:今の(?:を|は)?|さっきの(?:を|は)?)?(?:取り?消(
 const UNDO_ALL_RE = /^(?:全部|全て|すべて|ぜんぶ)(?:を)?(?:取り?消(?:し|す|して)?|とりけ(?:し|す|して)|元に戻(?:す|して)|もとにもど(?:す|して))$/;
 const END = new Set(["終わり", "おわり", "終了", "しゅうりょう", "おしまい", "終わって", "終わります", "終わりにして", "終わりにします", "終わりに", "終わりにし", "終える", "終わる", "声で書くを終わる", "声で書くを終える", "stop", "done"]);
 const BOTTOM_RE = /^(?:のーとの)?(?:末尾|最後|一番下|いちばんした|最後の行)(?:に|へ|まで)?(?:移動|移って|行って|いって|進んで|飛んで)?(?:して)?(?:書き込んで|書いて)?$/;
+
+// AI への呼びかけ。書き取りの文を頼みごとにしない（ノートに書かれず、チャットへ行ってしまう）よう、形を絞る:
+// 日本語は「AI に、」「AI へ、」（助詞と読点の両方）か、「AI にお願い、」のような語つきの形だけ。
+// 「AI、という言葉は…」「AI に 任せるのは危険だ」「AI: 結果は良好」は文として書く。
+// 英語は "Hey AI, …" と "Ask AI to …" / "Ask the AI: …" だけ（"AI, however, …" "Ask AI about it" は文）
+const AI_NAME = "(?:ai|a\\.i\\.|エーアイ|えーあい|エイアイ)";
+const ASK_RES = [
+  // 「AI に、…」「AI へ、…」
+  new RegExp(`^${AI_NAME}[\\s　]*[にへ][\\s　]*[、,，:：][\\s　]*(.+)$`, "is"),
+  // 「AI にお願い、…」「AI に質問です。…」「AI に相談。…」
+  new RegExp(
+    `^${AI_NAME}[\\s　]*[にへ]?[\\s　]*(?:お願い|おねがい|質問|相談|頼み)(?:です|します|があります|がある)?[\\s　]*[、,，:：。.][\\s　]*(.+)$`,
+    "is",
+  ),
+  // "Hey AI, …" / "OK AI: …"
+  /^(?:hey|ok|okay)[\s,]+ai\s*[,:]\s*(.+)$/is,
+  // "Ask AI to …" / "Ask the AI: …"
+  /^ask\s+(?:the\s+)?ai\s*(?:[,:]\s*|\s+to\s+)(.+)$/is,
+];
+
+/** AI への呼びかけなら、呼びかけを除いた中身を返す。そうでなければ null */
+export function parseAsk(text: string): string | null {
+  const raw = text.normalize("NFKC").trim();
+  for (const re of ASK_RES) {
+    const m = re.exec(raw);
+    if (!m) continue;
+    const body = m[1].trim();
+    if (body && !/^[。、.,!！?？，\s　]*$/.test(body)) return body;
+  }
+  return null;
+}
+
+// AI の提案（編集カード）への返事。提案が出ているあいだだけ、発話全体がこの語のときに受ける。
+// 入れる側は、はっきり頼む言い方だけにする。「OK」「それで」「はい」「お願い」のような、ひとりごとや
+// 周りの人の声でも出る短い語は入れない（カードを見ないまま、既にある記録が書き換わるのを避ける）
+const APPLY = new Set(["入れて", "いれて", "反映して", "それでお願い", "それでお願いし", "それでおねがい", "それでおねがいし", "採用して", "applyit", "apply", "acceptit", "accept"]);
+const APPLY_POLITE = new Set(["反映してください", "反映して下さい", "採用してください", "採用して下さい"]);
+const DECLINE = new Set(["やめて", "やめる", "やめとく", "入れないで", "いれないで", "反映しないで", "却下", "いらない", "要らない", "不要", "decline", "reject", "discard"]);
+
+/** 提案への返事か。入れる = "apply"、やめる = "decline"、どちらでもなければ null */
+export function parseProposalReply(text: string): "apply" | "decline" | null {
+  const l = loose(text);
+  // loose() は「してください」ごと落とすので（「反映してください」→「反映」）、丁寧な形は落とす前の文でも照らす
+  const plain = text.normalize("NFKC").toLowerCase().replace(/[\s　。、.,!！?？，]+/g, "");
+  if (APPLY_POLITE.has(plain)) return "apply";
+  if (APPLY.has(l)) return "apply";
+  if (DECLINE.has(l)) return "decline";
+  return null;
+}
 
 /** カタカナをひらがなに（照合のためだけ。書く文には使わない） */
 function toHiragana(s: string): string {
@@ -87,6 +138,9 @@ export function parseVoiceUtterance(text: string, steps: { title: string }[]): V
   if (UNDO_RE.test(l)) return { kind: "undo" };
   if (BOTTOM_RE.test(l) && l.length > 0) return { kind: "bottom" };
   if (hasSteps && (NEXT.has(cue) || NEXT.has(l))) return { kind: "next" };
+
+  const ask = parseAsk(raw);
+  if (ask) return { kind: "ask", text: ask };
 
   if (hasSteps) {
     // 番号で移る

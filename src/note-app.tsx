@@ -349,7 +349,7 @@ import {
 } from "./features/version-seal/seal-actions";
 import { formatSealReport } from "./features/version-seal/report-text";
 import { collectEvidenceFiles, zipEvidence } from "./features/version-seal/evidence-export";
-import type { ChatAppPanel, ChatImageRef, ChatMessage, GraphiumDocument, NoteLink, PaperSize, SourceCheckEntry, SourceCheckProfile, WikiMeta } from "./lib/document-types";
+import type { ChatAppPanel, ChatEditProposal, ChatImageRef, ChatMessage, GraphiumDocument, NoteLink, PaperSize, SourceCheckEntry, SourceCheckProfile, WikiMeta } from "./lib/document-types";
 import { applyNewNoteWidth } from "./features/paper-mode/new-note-draft";
 import { bodyWidthToDocFields, newNoteBodyWidth,resolveBodyWidth, type BodyWidth, toggleA4Choice, toggleFullWidthChoice, effectivePaperMode, withNormalizedBodyWidth } from "./features/paper-mode/body-width";
 import { PaperFrame } from "./features/paper-mode/PaperFrame";
@@ -669,6 +669,8 @@ import { newId } from "./lib/id";
 import { MeetingRecorderSidebar } from "./features/meeting-recorder/MeetingRecorderSidebar";
 import { VoiceWritingSidebar } from "./features/voice-writing/VoiceWritingSidebar";
 import { VoiceWritingButton, canUseVoiceWriting } from "./features/voice-writing/VoiceWritingButton";
+import { buildVoiceAskProposal } from "./features/voice-writing/ask-bridge";
+import type { VoiceAsk } from "./features/voice-writing/controller";
 import { MeetingRecorderMount, type MeetingBlockInsertProps } from "./features/meeting-recorder/MeetingRecorderMount";
 import { buildMeetingTranscriptBlock, insertMeetingTranscriptBlock, READY_MEETING_BLOCK_PROPS } from "./blocks/meeting-transcript";
 import { exportNoteToMarkdown } from "./features/markdown-export";
@@ -5492,18 +5494,25 @@ function NoteEditorInner({
         // 添える画像の参照。入力欄が送る直前に保存したもの、または編集&再実行・
         // 再生成で元のメッセージから引き継いだもの
         images?: { refs?: ChatImageRef[] };
+        /**
+         * 答えが出た・出せなかったときに 1 回呼ぶ（声で書くの「AI に、…」が、付いた修正案を声で扱うために使う）。
+         * 出せなかったときは null
+         */
+        onAnswer?: (answer: { editProposals: ChatEditProposal[] } | null) => void;
       },
     ) => {
       // 新規ノート（fileId 未採番）でも AI チャットを許可する
       // markDirty() 経由でオートセーブが走り、ファイルが作成される
       if (!editorRef.current) {
         aiAssistant.setError(tStatic("aiChat.editorNotReady"));
+        opts?.onAnswer?.(null);
         return;
       }
       if (!isAgentConfigured()) {
         aiAssistant.setError(
           tStatic("settings.aiNotConfigured"),
         );
+        opts?.onAnswer?.(null);
         return;
       }
       // Composer(Cmd+K) Ask は parkChat() 直後に同一 tick で呼ばれるため、この
@@ -5853,6 +5862,7 @@ function NoteEditorInner({
               // 自動 Wiki 保存はユーザーフィードバックを受けて廃止。Wiki 化は明示的なボタン操作で行う。
               const cleanMessage = assistantMessage.replace(/\s*<!--\s*wiki_worthy:\s*(?:true|false)\s*-->\s*$/, "");
               const toolSteps = agentic?.steps() ?? [];
+              opts?.onAnswer?.({ editProposals });
               return {
                 assistantMessage: {
                   role: "assistant" as const,
@@ -5865,6 +5875,8 @@ function NoteEditorInner({
                 sessionId: response.session_id,
               };
             } catch (err) {
+              // 止めた・失敗した: 声の側の待ちを終わらせる
+              opts?.onAnswer?.(null);
               // ユーザーが Stop した場合は中断（AbortError）。エラー文言に変換せず
               // そのまま投げ直し、manager 側に "aborted" と判定させる（エラー表示しない）。
               if (signal.aborted) throw err;
@@ -5881,6 +5893,7 @@ function NoteEditorInner({
         // プロンプト組み立て（エディタ・ストレージ依存の前処理）で失敗した場合。
         // run は未開始なので従来どおりその場でエラー表示する
         aiAssistant.setError(localizeAiError(err));
+        opts?.onAnswer?.(null);
       }
     },
     [chatStorageId, aiAssistant, noteIndex, captureIndexProp, mediaIndex, title],
@@ -5970,6 +5983,10 @@ function NoteEditorInner({
   // これを useEffect の deps に入れると登録/解除が大量に繰り返される（submit 中にも
   // cleanup が走って副作用をかき乱す）。そこで最新の callback を ref 経由で拾い、
   // useEffect は一度だけ走らせる（stable callback via ref パターン）。
+  const chatStorageIdRef = useRef(chatStorageId);
+  chatStorageIdRef.current = chatStorageId;
+  const aiAssistantRef = useRef(aiAssistant);
+  aiAssistantRef.current = aiAssistant;
   const composerHandlersRef = useRef({
     handleAiChatSubmit,
     runComposerAgent,
@@ -5988,6 +6005,34 @@ function NoteEditorInner({
     parkChat: aiAssistant.parkChat,
     collectCitedNotes,
   };
+
+  // 声で書くの「AI に、…」: 中身をこのノートのチャットへ送り、答えに付いた修正案を声で扱う口にして返す。
+  // 今の会話に続けて送る（相談を重ねられるように）。チャットのタブを開いて、答えとカードを見えるようにする
+  const handleVoiceAsk = useCallback<VoiceAsk>((text) => {
+    const h = composerHandlersRef.current;
+    const noteKey = chatStorageIdRef.current;
+    // 送れない（エディタが無い・AI の設定が消えた・チャットが別の答えを作っている最中）ときは、送らずに返す。
+    // 声の側が、話した言葉を文としてノートに残す
+    if (!editorRef.current || !isAgentConfigured() || aiAssistantRef.current.loading) {
+      return Promise.resolve({ proposal: null, sent: false });
+    }
+    h.setRightTab("chat");
+    // 声で反映してよいのは、いま開いている会話に出ている修正案だけ
+    const isShown = (ids: string[]) =>
+      aiAssistantRef.current.messages.some((m) => m.editProposals?.some((p) => ids.includes(p.id)));
+    return new Promise((resolve) => {
+      void h
+        .handleAiChatSubmit(text, undefined, undefined, undefined, {
+          onAnswer: (answer) =>
+            resolve(
+              answer
+                ? { proposal: noteKey ? buildVoiceAskProposal(answer.editProposals, noteKey, { isShown }) : null }
+                : null,
+            ),
+        })
+        .catch(() => resolve(null));
+    });
+  }, []);
 
   useEffect(() => {
     if (!composerSubmitRef) return;
@@ -8246,6 +8291,7 @@ function NoteEditorInner({
             getEditor={() => editorRef.current}
             onImport={aiAvailable && agentConfigured ? () => setVoiceRoutingOpen(true) : undefined}
             aiEnabled={!!aiAvailable && !!agentConfigured}
+            onAsk={handleVoiceAsk}
             canImport={() => collectAllSteps(editorRef.current?.document ?? []).length > 0}
           />
         )}

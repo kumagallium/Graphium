@@ -6041,6 +6041,23 @@ server keeps only target ids that belong to the paragraphs it was given, and
 the client narrows them again to the paragraphs written by voice in the
 current session. Existing records are never an `edit` target.
 
+**Voice requests to the chat.** An utterance that starts by addressing the AI
+("Hey AI, …", 「AI に、…」) is matched by a fixed pattern on the client, not by
+a model, and is sent to the note's chat as a typed message would be. Anything
+the chat proposes goes through the same edit-proposal path as the card: it is
+applied only after the user answers ("apply", or the button), it is compared
+with the note as it is at that moment, and stale changes are skipped. Voice
+adds limits on top: the spoken reply is accepted only as a whole utterance
+from a short fixed list of explicit phrases ("apply it", 「入れて」; not "OK"),
+only within 3 minutes of the proposal and before the next request, only for
+proposals whose target is the note being written (proposals for other notes or
+skills need the card), and only while the proposal is in the conversation that
+is currently open. The reply that triggers an edit comes from the user's
+microphone. The content of a proposal is model output and can be steered by
+text the model read (a note, a fetched page), exactly as with the card; the
+user's reply is the gate, which is why short words that occur in passing are
+not accepted as "apply".
+
 Other tokens you may see in headers (`X-LLM-API-Key`, `X-MCP-Servers`,
 `X-Registry-URL`/`X-Registry-Key`) are passthrough to upstream LLM / MCP /
 Registry APIs, not authentication for the Graphium server itself.

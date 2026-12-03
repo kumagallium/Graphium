@@ -189,11 +189,33 @@ When an AI model is connected and the switch is on, each sentence goes in right 
 | "Make this a table" / "Make the last 4 lines a table of ingredients and amounts" | The paragraphs are replaced by a table, with a header row |
 | "Add a heading, preparing the sample" | A heading goes in before the paragraphs it refers to, or at the cursor |
 
-- **Changing records that already exist.** A request such as "Change step 2's temperature to 210 degrees" changes nothing. Graphium shows **Finished records are not changed by voice. What you said was kept as text (say "undo" to remove it). Ask in chat to change records**, and what you said stays in the note as a sentence.
+- **Changing records that already exist.** A request such as "Change step 2's temperature to 210 degrees" changes nothing. Graphium shows **Finished records are not changed by voice. What you said was kept as text (say "undo" to remove it). To change records, start with "AI, …"**, and what you said stays in the note as a sentence. To change a record that already exists, address the AI as in the [next section](#ask-ai-by-voice).
 - **Undo.** Saying "undo" after a reshaping puts the original paragraphs back, and the words that were taken as a request come back as a sentence. If it really was a request, say "undo" once more to remove that sentence.
 - **What is sent.** What you said, the paragraphs written by voice this time, and the step titles go to the same AI model as clean-up and summaries, along with the words used as hints. To turn it off, go to [Settings](/settings) → **AI** → **Voice notes** and turn off **When writing by voice, let AI fix mishearings and shape the text as asked**. The switch can't be used until an AI model is connected (**Available once you connect an AI model**).
 - **If the AI does not answer.** If there is no answer in 20 seconds, the sentence stays as it was heard. If the AI cannot be used because of how it is connected or its key, Graphium does not call it again until you next start writing by voice.
 - **What I measured.** With a script of 24 utterances in synthesized speech, the AI told dictation from a request correctly every time, and the wait was 1.5 to 2.5 seconds at the median. The conditions and limits are in the [record of the measurement](/evaluations/voice-writing-turn).
+
+### Talking to the AI {#ask-ai-by-voice}
+
+With an AI model connected, what you say after addressing the AI is not written into the note. It is sent to that note's chat, exactly as if you had typed it there. The answer appears in the chat on the right. It is not read aloud.
+
+| What you say | What happens |
+|---|---|
+| "Hey AI, change step 2's temperature to 210 degrees" | The AI suggests a change, and a card appears in the chat |
+| "Ask AI: what should I check when the rise is slow?" | The answer appears in the chat |
+| "Apply it" / "Apply" / "Accept" | The suggestion on the card goes into the note. Short words such as "OK" do not apply it |
+| "Discard" / "Reject" / "Decline" | The suggestion is not applied |
+
+- **How to address it.** In English: "Hey AI, …", "OK AI, …", "Ask AI to …", "Ask the AI: …". In Japanese: 「AI に、…」「AI にお願い、…」「AI に質問です。…」「AI に相談。…」. A short pause after the address helps the transcription put the comma in. Sentences such as "AI models are improving" or "AI, however, is unreliable" are written as text.
+- **A suggestion waits for your reply.** When the AI suggests a change, Graphium shows **The AI suggested a change. Say "apply it" or "discard"**. Pressing the buttons on the card does the same. Before applying, Graphium compares the suggestion with the note as it is now; a change whose paragraph was edited after the suggestion is not applied.
+- **"Apply" works for 3 minutes.** Once 3 minutes have passed since the suggestion, or you address the AI again, "apply" is written as text. This keeps an old suggestion from going in unnoticed. The buttons on the card keep working.
+- **Only suggestions for the note you are writing.** Suggestions for other notes or skills are not applied by voice; use the card.
+- **Only the suggestion you can see.** After you switch the chat to another conversation, "apply" does nothing. Go back to the conversation that shows the card, or press its button.
+- **Undo.** Saying "undo" right after "apply" reverts the suggestion. If the note was changed after applying, it is not reverted. What was sent to the AI is not taken back by "undo"; stop it in the chat.
+- **While waiting.** Listening does not stop, so you can keep dictating. If you address the AI again before the previous answer arrives, what you said stays in the note as text. The same happens when the chat is already writing another answer.
+- **Without an AI model.** "Hey AI, …" is written as text like anything else.
+- **What is sent.** The same as typing in the chat: what you said and the text of the open note go to the AI model. See [AI chat](/ai-chat-and-ask).
+- **What it cannot do.** The AI answers in text, not by voice. If the address itself is misheard, the sentence is written as text; say "undo" and try again.
 
 ### Limits of writing by voice
 

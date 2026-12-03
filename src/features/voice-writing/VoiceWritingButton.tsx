@@ -10,7 +10,7 @@ import { formatShortcut } from "../../lib/shortcut-label";
 import { onMenuAction } from "../../lib/menu-events";
 import { isVoiceWritingAiEnabled } from "../settings/store";
 import { useMeetingRecorder } from "../meeting-recorder/use-meeting-recorder";
-import { startVoiceWriting, stopVoiceWriting } from "./controller";
+import { startVoiceWriting, stopVoiceWriting, type VoiceAsk } from "./controller";
 import {
   getVoiceWritingState,
   isVoiceWritingActive,
@@ -59,6 +59,17 @@ const ERROR_KEY: Record<VoiceWritingError, string> = {
 
 const NOTICE_KEY: Record<VoiceWritingNotice, string> = {
   existing: "voiceWriting.notice.existing",
+  asking: "voiceWriting.notice.asking",
+  askBusy: "voiceWriting.notice.askBusy",
+  askFailed: "voiceWriting.notice.askFailed",
+  answered: "voiceWriting.notice.answered",
+  proposal: "voiceWriting.notice.proposal",
+  applied: "voiceWriting.notice.applied",
+  applyFailed: "voiceWriting.notice.applyFailed",
+  declined: "voiceWriting.notice.declined",
+  askKept: "voiceWriting.notice.askKept",
+  askNotUndone: "voiceWriting.notice.askNotUndone",
+  undoFailed: "voiceWriting.notice.undoFailed",
 };
 
 /** 終わった理由を出しておく時間 */
@@ -227,7 +238,10 @@ export function VoiceWritingButton({
   onImport,
   canImport,
   aiEnabled = false,
+  onAsk,
 }: {
+  /** 「AI に、…」と話した中身をチャットへ渡す。AI のモデルが使えるときだけ使う */
+  onAsk?: VoiceAsk;
   /** AI のモデルが使えるか（ノートのヘッダーで AI の項目を出す条件と同じ）。設定の「AI で整える」と合わせて使うか決める */
   aiEnabled?: boolean;
   /** 今開いているノートの id */
@@ -248,8 +262,8 @@ export function VoiceWritingButton({
   const disabledReason = meetingBusy && !active ? t("voiceWriting.meetingBusy") : null;
 
   // 切り替え。最新の値を ref 越しに読み、リスナーを張り直さない
-  const latest = useRef({ active, meetingBusy, noteId, getEditor, aiEnabled });
-  latest.current = { active, meetingBusy, noteId, getEditor, aiEnabled };
+  const latest = useRef({ active, meetingBusy, noteId, getEditor, aiEnabled, onAsk });
+  latest.current = { active, meetingBusy, noteId, getEditor, aiEnabled, onAsk };
   const lastToggleAt = useRef(0);
   const toggle = useCallback(() => {
     const cur = latest.current;
@@ -263,6 +277,9 @@ export function VoiceWritingButton({
       noteId: cur.noteId,
       getEditor: cur.getEditor,
       useAi: cur.aiEnabled && isVoiceWritingAiEnabled(),
+      // 呼びかけての頼みごとは、本人がはっきり頼んだものなので「AI で整える」の設定とは別に受ける。
+      // 渡し先は始めたあとも最新のものを読む（チャットの送信関数は描画のたびに作り直される）
+      ...(cur.aiEnabled && cur.onAsk ? { ask: (text: string) => latest.current.onAsk?.(text) ?? Promise.resolve(null) } : {}),
     });
   }, []);
 

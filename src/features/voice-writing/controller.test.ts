@@ -43,7 +43,7 @@ vi.mock("../../blocks/step/view", () => ({
   ],
 }));
 
-const { startVoiceWriting, stopVoiceWriting, buildWritingHint } = await import("./controller");
+const { startVoiceWriting, stopVoiceWriting, buildWritingHint, VOICE_PROPOSAL_REPLY_MS } = await import("./controller");
 const { getVoiceWritingState, resetVoiceWritingState } = await import("./store");
 const { takeVoiceInputs, resetVoiceInputLog } = await import("./voice-input-log");
 
@@ -629,5 +629,226 @@ describe("声で書く controller（AI で整える）", () => {
       await utter("取り消し");
       expect(take("t1", "b1").map((r) => r.blockId)).toEqual(["b1"]);
     });
+  });
+});
+
+// ── 「AI に、…」をチャットへ渡し、提案を声で扱う ──
+
+describe("声で書く controller（AI への頼みごと）", () => {
+  const utter = async (text: string) => {
+    api.stopVoiceInput.mockResolvedValueOnce({ text, seconds: 2 });
+    await speakAndSilence();
+  };
+  const mkProposal = () => ({
+    apply: vi.fn().mockResolvedValue(true),
+    decline: vi.fn(),
+    undo: vi.fn().mockResolvedValue(true),
+  });
+  const beginAsk = async (ask?: (t: string) => Promise<any>) => {
+    await startVoiceWriting({ noteId: "n1", getEditor: () => editor, ask });
+    await flush();
+  };
+  const notice = () => getVoiceWritingState().notice;
+  const written = () => ops.writeAtCursor.mock.calls.map((c) => c[1]);
+
+  it("ask を渡さなければ、「AI に、…」は文として書かれる", async () => {
+    await beginAsk();
+    await utter("AI に、表にして");
+    expect(written()).toEqual(["AI に、表にして"]);
+  });
+
+  it("ask を渡すと中身で 1 回呼ばれ、段落は書かれない。notice は asking", async () => {
+    let resolve!: (v: unknown) => void;
+    const ask = vi.fn().mockReturnValue(new Promise((r) => (resolve = r)));
+    await beginAsk(ask);
+    await utter("AI に、温度を210度に直して");
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(ask).toHaveBeenCalledWith("温度を210度に直して");
+    expect(ops.writeAtCursor).not.toHaveBeenCalled();
+    expect(notice()).toBe("asking");
+    resolve({ proposal: null });
+    await flush();
+  });
+
+  it("提案つきの答え: 「入れて」で apply → applied。「取り消し」で proposal.undo", async () => {
+    const p = mkProposal();
+    await beginAsk(vi.fn().mockResolvedValue({ proposal: p }));
+    await utter("AI に、直して");
+    await flush();
+    expect(notice()).toBe("proposal");
+    await utter("入れて");
+    expect(p.apply).toHaveBeenCalledTimes(1);
+    expect(notice()).toBe("applied");
+    expect(ops.writeAtCursor).not.toHaveBeenCalled();
+    await utter("取り消し");
+    expect(p.undo).toHaveBeenCalledTimes(1);
+  });
+
+  it("「やめて」で decline → declined。apply は呼ばれない", async () => {
+    const p = mkProposal();
+    await beginAsk(vi.fn().mockResolvedValue({ proposal: p }));
+    await utter("AI に、直して");
+    await flush();
+    await utter("やめて");
+    expect(p.decline).toHaveBeenCalledTimes(1);
+    expect(p.apply).not.toHaveBeenCalled();
+    expect(notice()).toBe("declined");
+  });
+
+  it("提案が無い答えは answered。そのあとの「入れて」は文として書かれる", async () => {
+    await beginAsk(vi.fn().mockResolvedValue({ proposal: null }));
+    await utter("AI に、これは何？");
+    await flush();
+    expect(notice()).toBe("answered");
+    await utter("入れて");
+    expect(written()).toEqual(["入れて"]);
+  });
+
+  it("ask が null を返す・reject するとき askFailed", async () => {
+    await beginAsk(vi.fn().mockResolvedValue(null));
+    await utter("AI に、直して");
+    await flush();
+    expect(notice()).toBe("askFailed");
+    stopVoiceWriting();
+    resetVoiceWritingState();
+    await beginAsk(vi.fn().mockRejectedValue(new Error("boom")));
+    await utter("AI に、直して");
+    await flush();
+    expect(notice()).toBe("askFailed");
+  });
+
+  it("答えを待つあいだの 2 回目の「AI に、…」は ask を呼ばず、文として書かれ askBusy", async () => {
+    let resolve!: (v: unknown) => void;
+    const ask = vi.fn().mockReturnValue(new Promise((r) => (resolve = r)));
+    await beginAsk(ask);
+    await utter("AI に、一つ目");
+    await utter("AI に、二つ目");
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(written()).toEqual(["AI に、二つ目"]);
+    expect(notice()).toBe("askBusy");
+    resolve({ proposal: null });
+    await flush();
+  });
+
+  it("提案から VOICE_PROPOSAL_REPLY_MS を過ぎた「入れて」は apply を呼ばず文として書かれる", async () => {
+    const p = mkProposal();
+    await beginAsk(vi.fn().mockResolvedValue({ proposal: p }));
+    await utter("AI に、直して");
+    await flush();
+    const spy = vi.spyOn(Date, "now").mockReturnValue(Date.now() + VOICE_PROPOSAL_REPLY_MS + 1000);
+    try {
+      await utter("入れて");
+    } finally {
+      spy.mockRestore();
+    }
+    expect(p.apply).not.toHaveBeenCalled();
+    expect(written()).toEqual(["入れて"]);
+  });
+
+  it("apply が false なら applyFailed。山から外れ、返事待ちに戻る（もう一度「入れて」で apply がまた呼ばれる）", async () => {
+    const p = mkProposal();
+    p.apply.mockResolvedValueOnce(false);
+    await beginAsk(vi.fn().mockResolvedValue({ proposal: p }));
+    await utter("AI に、直して");
+    await flush();
+    await utter("入れて");
+    await flush();
+    expect(notice()).toBe("applyFailed");
+    await utter("取り消し");
+    expect(p.undo).not.toHaveBeenCalled();
+    await utter("入れて");
+    await flush();
+    expect(p.apply).toHaveBeenCalledTimes(2);
+    expect(notice()).toBe("applied");
+  });
+
+  it("ask が { proposal: null, sent: false } を返すと、話した文を呼びかけごと書き、askKept", async () => {
+    await beginAsk(vi.fn().mockResolvedValue({ proposal: null, sent: false }));
+    await utter("AI に、表にして");
+    await flush();
+    expect(written()).toEqual(["AI に、表にして"]);
+    expect(notice()).toBe("askKept");
+  });
+
+  it("「AI に、…」の直後の「取り消し」は前に書いた文を消さず askNotUndone", async () => {
+    await beginAsk(vi.fn().mockResolvedValue({ proposal: null }));
+    await utter("塩は5グラム");
+    await utter("AI に、これは何？");
+    await flush();
+    await utter("取り消し");
+    expect(ops.undoWrite).not.toHaveBeenCalled();
+    expect(notice()).toBe("askNotUndone");
+  });
+
+  it("反映が終わる前の「取り消し」は前の文を消さず、反映の完了後に proposal.undo が呼ばれる", async () => {
+    const p = mkProposal();
+    let done!: (v: boolean) => void;
+    p.apply.mockReturnValue(new Promise<boolean>((r) => (done = r)));
+    const order: string[] = [];
+    p.undo.mockImplementation(async () => (order.push("undo"), true));
+    await beginAsk(vi.fn().mockResolvedValue({ proposal: p }));
+    await utter("塩は5グラム");
+    await utter("AI に、直して");
+    await flush();
+    await utter("入れて");
+    await utter("取り消し");
+    // 反映の最中: 前の文は消えず、undo もまだ
+    expect(ops.undoWrite).not.toHaveBeenCalled();
+    expect(p.undo).not.toHaveBeenCalled();
+    done(true);
+    await flush();
+    await flush();
+    expect(p.undo).toHaveBeenCalledTimes(1);
+    expect(ops.undoWrite).not.toHaveBeenCalled();
+  });
+
+  it("proposal.undo が false を返すと undoFailed", async () => {
+    const p = mkProposal();
+    p.undo.mockResolvedValue(false);
+    await beginAsk(vi.fn().mockResolvedValue({ proposal: p }));
+    await utter("AI に、直して");
+    await flush();
+    await utter("入れて");
+    await flush();
+    await utter("取り消し");
+    await flush();
+    expect(p.undo).toHaveBeenCalledTimes(1);
+    expect(notice()).toBe("undoFailed");
+  });
+
+  it("「全部取り消して」: 提案より後の文 → proposal.undo → 提案より前の文 の順", async () => {
+    const p = mkProposal();
+    const order: string[] = [];
+    let n = 0;
+    ops.writeAtCursor.mockImplementation((_e: unknown, text: string) => ({ blockId: `b${++n}`, replacedEmpty: false, text }));
+    ops.undoWrite.mockImplementation((_e: unknown, w: { blockId: string }) => (order.push(w.blockId), true));
+    p.undo.mockImplementation(async () => {
+      await flush();
+      order.push("proposal");
+      return true;
+    });
+    await beginAsk(vi.fn().mockResolvedValue({ proposal: p }));
+    await utter("前の文"); // b1
+    await utter("AI に、直して");
+    await flush();
+    await utter("入れて");
+    await flush();
+    await utter("後の文"); // b2
+    await utter("全部取り消して");
+    await flush();
+    await flush();
+    await flush();
+    expect(order).toEqual(["b2", "proposal", "b1"]);
+  });
+
+  it("提案が出ているあいだでも、ふつうの文は文として書かれ、提案は残る", async () => {
+    const p = mkProposal();
+    await beginAsk(vi.fn().mockResolvedValue({ proposal: p }));
+    await utter("AI に、直して");
+    await flush();
+    await utter("室温は 26 度");
+    expect(written()).toEqual(["室温は 26 度"]);
+    await utter("入れて");
+    expect(p.apply).toHaveBeenCalledTimes(1);
   });
 });
