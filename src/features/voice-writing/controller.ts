@@ -23,6 +23,7 @@ import {
   applyTurnEdit,
   areAdjacentSiblings,
   currentBlockText,
+  moveToEnd,
   moveToStep,
   orderBlockIds,
   replaceWrittenText,
@@ -104,6 +105,30 @@ const AI_SETUP_ERROR_CODES = new Set([
 
 /** AI の 1 回の待ちの上限。返らないと後の発話の反映が止まる（結果は発話の順に反映するため） */
 const VOICE_TURN_TIMEOUT_MS = 20_000;
+
+/**
+ * 声で書くときの文字起こしの言語。設定が「自動」なら、画面の言語に固定する（日本語か英語）。
+ * 短い発話は言語の判定を外しやすく、日本語の発話が英語・仏語の文になった（2026-12-03 の実機）
+ */
+export function writingLanguage(setting: "auto" | "ja" | "en"): "auto" | "ja" | "en" {
+  if (setting !== "auto") return setting;
+  const loc = getLocale();
+  return loc === "ja" ? "ja" : loc === "en" ? "en" : "auto";
+}
+
+/**
+ * 物音・無音の区間で文字起こしが作る幻聴か。Rust 側でも定型句は捨てているが、字幕の決まり文句・
+ * 壊れた文字（U+FFFD）・日本語で書いているのに仏語のような文が出たもの（2026-12-03 の実機）をここでも捨てる
+ */
+export function isLikelyHallucination(raw: string, lang: string = getLocale()): boolean {
+  const t = raw.trim();
+  if (!t) return false;
+  if (t.includes("\uFFFD")) return true;
+  if (/closed\s*caption|captioning|subtitles?\s+by|thanks?\s+for\s+watching|ご視聴|チャンネル登録|字幕/i.test(t)) return true;
+  // 日本語で書いているのに、かな・漢字が無く、アクセント記号つきの字がある
+  if (lang === "ja" && !/[\u3040-\u30ff\u3400-\u9fff]/.test(t) && /[\u00c0-\u024f]/.test(t)) return true;
+  return false;
+}
 
 /** ステップの題に使う、ヒント先頭の最大長 */
 const STEP_HINT_MAX = 60;
@@ -345,7 +370,7 @@ async function transcribeAndContinue(s: Session): Promise<void> {
   const hint = buildWritingHint(titles, currentVoiceHintTerms(), settings.meetingVocabulary ?? "");
   try {
     const result = await stopVoiceInput({
-      language: settings.meetingLanguage,
+      language: writingLanguage(settings.meetingLanguage),
       modelSize: settings.meetingModelSize,
       vocabulary: hint || undefined,
     });
@@ -356,7 +381,7 @@ async function transcribeAndContinue(s: Session): Promise<void> {
   }
   if (current !== s) return; // stop のあとに届いた結果は書かない
 
-  const text = cleanVoiceText(raw);
+  const text = isLikelyHallucination(raw) ? "" : cleanVoiceText(raw);
   const ed = s.getEditor();
   if (!ed) {
     end(s, null);
@@ -373,6 +398,18 @@ async function transcribeAndContinue(s: Session): Promise<void> {
         if (e) undoEntry(s, ed, e);
         break;
       }
+      case "undoAll": {
+        // 今回書いたものを新しい順に全部戻す。組み直しの取り消しで書き戻した文もその場で戻す
+        for (let guard = 0; guard < 500; guard++) {
+          const e = s.undoStack.pop();
+          if (!e) break;
+          undoEntry(s, ed, e);
+        }
+        break;
+      }
+      case "bottom":
+        moveToEnd(ed);
+        break;
       case "next":
         moveToStep(ed, "next");
         break;

@@ -4,12 +4,36 @@ export type VoiceAction =
   | { kind: "next" }
   | { kind: "goto"; step: number; text?: string }
   | { kind: "undo" }
+  /** 今回書いたものを全部取り消す（「全部取り消して」） */
+  | { kind: "undoAll" }
+  /** ノートの末尾へ移る（「最後へ」「ノートの末尾に移動して」） */
+  | { kind: "bottom" }
   | { kind: "end" }
   | { kind: "text"; text: string };
 
-const NEXT = new Set(["次へ", "次", "次のステップ", "次のステップへ", "next", "next step"]);
-const UNDO = new Set(["取り消し", "取り消して", "元に戻して", "今のなし", "undo"]);
-const END = new Set(["終わり", "終了", "声で書くを終わる", "stop", "done"]);
+// 合図は「言い方の揺れ」を受ける（2026-12-03、実機で「取り消す」「全て取り消して」が文として入った）。
+// 照合の前に loose() で、カタカナ → ひらがな・空白と句読点を除く・丁寧な言い終わり（ください・です 等）を落とす。
+// 文の一部に合図の語が入っているだけのもの（「反応が終了した」）を合図にしないよう、発話全体で照合する
+const NEXT = new Set(["次へ", "つぎへ", "次", "次のすてっぷ", "次のすてっぷへ", "次に行って", "次にいって", "次に進んで", "次へ進んで", "next", "nextstep"]);
+const UNDO_RE = /^(?:今の(?:を|は)?|さっきの(?:を|は)?)?(?:取り?消(?:し|す|して)?|とり消(?:し|す|して)?|とりけ(?:し|す|して)|元に戻(?:す|して)|もとにもど(?:す|して)|戻して|もどして|やり直し|やりなおし|今のなし|いまのなし|undo)$/;
+const UNDO_ALL_RE = /^(?:全部|全て|すべて|ぜんぶ)(?:を)?(?:取り?消(?:し|す|して)?|とりけ(?:し|す|して)|元に戻(?:す|して)|もとにもど(?:す|して))$/;
+const END = new Set(["終わり", "おわり", "終了", "しゅうりょう", "おしまい", "終わって", "終わります", "終わりにして", "終わりにします", "終わりに", "終わりにし", "終える", "終わる", "声で書くを終わる", "声で書くを終える", "stop", "done"]);
+const BOTTOM_RE = /^(?:のーとの)?(?:末尾|最後|一番下|いちばんした|最後の行)(?:に|へ|まで)?(?:移動|移って|行って|いって|進んで|飛んで)?(?:して)?(?:書き込んで|書いて)?$/;
+
+/** カタカナをひらがなに（照合のためだけ。書く文には使わない） */
+function toHiragana(s: string): string {
+  return s.replace(/[\u30a1-\u30f6]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0x60));
+}
+
+/** 合図の照合用の緩い形 */
+export function loose(s: string): string {
+  let t = toHiragana(s.normalize("NFKC")).toLowerCase().replace(/[\s　。、.,!！?？，「」"'’]+/g, "");
+  // 丁寧な言い終わりを落とす（2 回まで: 「〜してほしいです」）
+  for (let i = 0; i < 2; i++) {
+    t = t.replace(/(?:してください|ください|下さい|してほしいです|ほしいです|してほしい|ほしい|です|ます|ね|よ)$/, "");
+  }
+  return t;
+}
 
 const PUNCT_ONLY = /^[。、.,!！?？，\s　]*$/;
 const KANJI: Record<string, number> = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
@@ -57,9 +81,12 @@ export function parseVoiceUtterance(text: string, steps: { title: string }[]): V
   const cue = normalizeCue(raw);
   const hasSteps = steps.length > 0;
 
-  if (END.has(cue)) return { kind: "end" };
-  if (UNDO.has(cue)) return { kind: "undo" };
-  if (hasSteps && NEXT.has(cue)) return { kind: "next" };
+  const l = loose(raw);
+  if (END.has(cue) || END.has(l)) return { kind: "end" };
+  if (UNDO_ALL_RE.test(l)) return { kind: "undoAll" };
+  if (UNDO_RE.test(l)) return { kind: "undo" };
+  if (BOTTOM_RE.test(l) && l.length > 0) return { kind: "bottom" };
+  if (hasSteps && (NEXT.has(cue) || NEXT.has(l))) return { kind: "next" };
 
   if (hasSteps) {
     // 番号で移る

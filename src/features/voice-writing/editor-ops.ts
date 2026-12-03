@@ -92,6 +92,16 @@ export function writeAtCursor(editor: any, text: string, opts: { now: Date }): V
 }
 
 /** ステップへカーソルを移す。本文の最後の子の末尾、子が無ければ題の末尾 */
+/** 文書の最後のブロックの末尾へカーソルを置く（「最後へ」） */
+export function moveToEnd(editor: any): boolean {
+  if (!editor) return false;
+  const all = flatten(editor.document ?? []);
+  const last = all[all.length - 1];
+  if (!last) return false;
+  putCursorAtEnd(editor, last.id);
+  return true;
+}
+
 export function moveToStep(editor: any, which: "next" | number): boolean {
   if (!editor) return false;
   const doc: any[] = editor.document ?? [];

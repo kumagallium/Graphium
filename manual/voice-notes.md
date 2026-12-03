@@ -158,18 +158,21 @@ It works in the [desktop app](/desktop-app). It works without an AI model: your 
 
 ### Cues you can say
 
-An utterance is a cue only when the whole utterance is that cue. "Next" in the middle of a sentence is written as text.
+An utterance is a cue only when the whole utterance is that cue. "Next" in the middle of a sentence is written as text. Variations in Japanese, such as 取り消す or 取り消してください, are accepted too.
 
 | What you say | What happens |
 |---|---|
-| "Next", "next step" | Moves to the end of the next step |
+| "Next", "next step" (次に進んで) | Moves to the end of the next step |
 | "Step 3" | Moves to the third step. "Step 3, the room is 26 degrees" moves there, then writes |
 | "To the firing step, ..." | Moves to the step whose title matches exactly, then writes. If it is misheard, it is written as text |
-| "Undo" | Removes the last thing written. After an AI reshaping, see [below](#write-by-voice-ai) |
-| "Done" | Ends writing by voice |
+| "Undo" (取り消し, 取り消す, 元に戻して) | Removes the last thing written. After an AI reshaping, see [below](#write-by-voice-ai) |
+| 全部取り消して (undo all) | Removes everything written by voice in this session |
+| 最後へ, ノートの末尾に移動して (to the end) | Moves to the end of the note |
+| "Done" (終わり, 終わりにします) | Ends writing by voice |
 
 - The Japanese cues (such as 次へ, ステップ 3, 取り消し, 終わり) work too.
 - In a note with no steps, "next" and "step 3" are written as text.
+- When the language in the voice notes settings is **Auto**, writing by voice listens in the app's language (Japanese or English), because short utterances are easy to misdetect.
 
 ### Fixing mishearings and reshaping with AI {#write-by-voice-ai}
 
