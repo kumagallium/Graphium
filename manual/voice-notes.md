@@ -207,7 +207,7 @@ With an AI model connected, a question or request to the AI is not written into 
 | "Change step 2's temperature to 210 degrees" | Sent to the chat as you said it. The AI suggests a change, and a card appears |
 | "Hey AI, change step 2's temperature to 210 degrees" | The same, sent straight away because of the address |
 | "Ask AI: what should I check when the rise is slow?" | The answer appears in the chat |
-| "Apply it" / "Apply" / "Accept" | The suggestion on the card goes into the note. Short words such as "OK" do not apply it |
+| "Apply it" / "Apply" / "Accept" | The suggestion on the card goes into the note. Short words such as "OK" do not apply it. Japanese reply words (採用して, 適用して, 確定して, 入れて, 反映して, それでお願いします) work too |
 | "Discard" / "Reject" / "Decline" | The suggestion is not applied |
 
 - **Without the address, connected tools are not used.** For words sent without the address, the AI does not use the tools you connected in Settings (MCP, such as web search). Speech from people nearby or from something playing can be sent too, and this keeps those words from running tools that reach outside. The AI can still read your notes and suggest changes. To let it use connected tools as well, start with "Hey AI, …".
@@ -216,6 +216,7 @@ With an AI model connected, a question or request to the AI is not written into 
 - **What I measured.** Whether the AI can tell a question to it from a record without being addressed is in [the record of the measurement](/evaluations/voice-ask-routing).
 - **Some models send a question-shaped murmur.** In the measurement, gpt-oss-120b took murmurs shaped like questions, such as "I wonder if I can undo it", for a question to the AI and sent them to the chat. That is why "undo" puts it back. The conditions and limits are in the [record of the measurement](/evaluations/voice-ask-routing).
 - **The reply to a suggestion is not judged by the AI.** "Apply it" and "Discard" work only as the fixed phrases in the table above.
+- **Short replies are easy to mishear.** In Japanese, short replies can be misheard when turned into text (for example 入れて becomes ゆえて, 反映して becomes 判例して). In a measurement with synthesized speech, 採用して, 適用して, 確定して and やめて were heard well, so the notice uses 採用して. Mishearings of 反映して (such as 判例して and 反礼して) are accepted as a reply too. I did not measure with a person's voice. The conditions and limits are in the [record of the measurement](/evaluations/voice-reply-hearing).
 - **How to address it.** In English: "Hey AI, …", "OK AI, …", "Ask AI to …", "Ask the AI: …". In Japanese: 「AI に、…」「AI にお願い、…」「AI に質問です。…」「AI に相談。…」. A short pause after the address helps the transcription put the comma in. Sentences such as "AI models are improving" or "AI, however, is unreliable" are written as text.
 - **A suggestion waits for your reply.** When the AI suggests a change, Graphium shows **The AI suggested a change. Say "apply it" or "discard"**. Pressing the buttons on the card does the same. Before applying, Graphium compares the suggestion with the note as it is now; a change whose paragraph was edited after the suggestion is not applied.
 - **"Apply" works for 3 minutes.** Once 3 minutes have passed since the suggestion, or you address the AI again, "apply" is written as text. This keeps an old suggestion from going in unnoticed. The buttons on the card keep working.
@@ -231,6 +232,7 @@ With an AI model connected, a question or request to the AI is not written into 
 
 - Text appears a few seconds after you finish speaking and the room goes quiet. While it turns your speech into text it is not listening, so if you keep talking you may be missed.
 - You can speak for up to 30 seconds at a time. Past that, it cuts there.
+- With a short or noisy utterance, the transcription can return a sentence made only of a repeated step title (such as "Step 2 Step 2 Step 2"). Graphium drops that sentence: it is not written and not taken as a signal. What you said does not go in, so say it again.
 - The sound is not kept, so you cannot listen again later. If you want to, record a voice note and use **Add from a recording…**.
 - A misheard number is not fixed by the AI. It does not make up a value that was not said, but a value that was misheard stays as it was. Check the screen, and if it is wrong, say "undo" and say it again. Without an AI model, or with the switch off, a misheard word goes in as it is too.
 - With the AI on, the text is tidied a little after it goes in: 1.5 to 2.5 seconds at the median in the measurement. If the AI does not answer in 20 seconds, the sentence stays as it was heard.

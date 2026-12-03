@@ -138,6 +138,7 @@ const enSidebar = [
         text: 'Voice input',
         collapsed: true,
         items: [
+          { text: 'Hearing short reply words when writing by voice', link: '/evaluations/voice-reply-hearing' },
           { text: 'Telling questions to the AI from records when writing by voice', link: '/evaluations/voice-ask-routing' },
           { text: 'Telling dictation from requests when writing by voice', link: '/evaluations/voice-writing-turn' },
           { text: 'Sorting voice records into steps', link: '/evaluations/voice-step-routing' },
@@ -277,6 +278,7 @@ const jaSidebar = [
         text: '声の入力',
         collapsed: true,
         items: [
+          { text: '声で書くときの短い返事の聞き取り', link: '/ja/evaluations/voice-reply-hearing' },
           { text: '声で書くときの AI への質問と記録の見分け', link: '/ja/evaluations/voice-ask-routing' },
           { text: '声で書くときの書き取りと頼みごとの見分け', link: '/ja/evaluations/voice-writing-turn' },
           { text: '声の記録のステップへの振り分け', link: '/ja/evaluations/voice-step-routing' },
