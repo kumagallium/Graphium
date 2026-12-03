@@ -28,6 +28,17 @@ export type VoiceInputRecord = {
   tidiedByAi?: true;
 };
 
+/** 紙の写真から入った段落の記録（「紙の写真から入れる」） */
+export type PaperInputRecord = {
+  blockId: string;
+  /** 紙の写真（素材・画像）の fileId */
+  sourceFileId?: string;
+  /** 読んだ AI のモデル名 */
+  model?: string;
+  /** 利用者が AI の読みを直してから入れた */
+  edited?: true;
+};
+
 /** リビジョンの変更サマリ */
 export type RevisionSummary = {
   blocksAdded: number;
@@ -48,6 +59,8 @@ export type RevisionSummary = {
   knowledgeLinksRemoved: number;
   /** このリビジョンで声から入った段落（声で書く・録音から入れる）。無ければ省く */
   voiceInputs?: VoiceInputRecord[];
+  /** このリビジョンで紙の写真から入った段落。無ければ省く */
+  paperInputs?: PaperInputRecord[];
 };
 
 /** prov:Entity — 各保存状態（リビジョン） */

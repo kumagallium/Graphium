@@ -658,8 +658,11 @@ import { isAbortError } from "./lib/abort-error";
 import { isBlankText, visibleTextLength } from "./lib/blank-text";
 import { printNote, PrintToast } from "./features/pdf-export";
 import { VoiceRoutingDialog } from "./features/voice-routing/VoiceRoutingDialog";
+import { PaperNotesDialog } from "./features/paper-notes/PaperNotesDialog";
+import { PaperNotesButton } from "./features/paper-notes/PaperNotesButton";
+import { restorePaperInputs, takePaperInputs } from "./features/paper-notes/paper-input-log";
 import { collectBlockIds, restoreVoiceInputs, takeVoiceInputs } from "./features/voice-writing/voice-input-log";
-import type { VoiceInputRecord } from "./features/document-provenance/types";
+import type { PaperInputRecord, VoiceInputRecord } from "./features/document-provenance/types";
 import { collectAllSteps } from "./blocks/step/view";
 import { setCurrentNoteTitle } from "./features/meeting-recorder/store";
 import { useTranscribeJobs } from "./features/meeting-recorder/use-meeting-recorder";
@@ -4442,6 +4445,7 @@ function NoteEditorInner({
 
   // 直近の保存のために取り出した声の記録（保存に失敗したら溜め直す）
   const lastTakenVoiceRef = useRef<{ noteId: string; recs: VoiceInputRecord[] } | null>(null);
+  const lastTakenPaperRef = useRef<{ noteId: string; recs: PaperInputRecord[] } | null>(null);
   // 組んだ doc に来歴（リビジョン）を刻む。前回保存状態（prevPageRef）もここで進める
   const finishDocument = useCallback(async (captured: GraphiumDocument): Promise<GraphiumDocument> => {
     let doc = captured;
@@ -4475,12 +4479,18 @@ function NoteEditorInner({
       ? takeVoiceInputs(fileId, collectBlockIds(doc.pages[0]?.blocks))
       : [];
     lastTakenVoiceRef.current = voiceInputs.length > 0 && fileId ? { noteId: fileId, recs: voiceInputs } : null;
+    // 紙の写真から入れた段落の記録も同じ形で取り出す（保存に失敗したら handleSave が戻す）
+    const paperInputs = fileId
+      ? takePaperInputs(fileId, collectBlockIds(doc.pages[0]?.blocks))
+      : [];
+    lastTakenPaperRef.current = paperInputs.length > 0 && fileId ? { noteId: fileId, recs: paperInputs } : null;
     doc = await recordRevision(doc, prevPageRef.current, actType, {
       agentLabel: actLabel,
       email,
       author,
       sources: citedSharedSources.length > 0 ? citedSharedSources : undefined,
       voiceInputs: voiceInputs.length > 0 ? voiceInputs : undefined,
+      paperInputs: paperInputs.length > 0 ? paperInputs : undefined,
     });
     // 前回保存状態を更新
     prevPageRef.current = structuredClone(doc.pages[0]);
@@ -4598,9 +4608,13 @@ function NoteEditorInner({
       const taken = lastTakenVoiceRef.current;
       if (taken) restoreVoiceInputs(taken.noteId, taken.recs);
       lastTakenVoiceRef.current = null;
+      const takenPaper = lastTakenPaperRef.current;
+      if (takenPaper) restorePaperInputs(takenPaper.noteId, takenPaper.recs);
+      lastTakenPaperRef.current = null;
       return false;
     }
     lastTakenVoiceRef.current = null;
+    lastTakenPaperRef.current = null;
     lastSavedFormRef.current = form;
     // タイトルが変わった保存なら、@メンションのラベルを参照元ノートへ伝播する。
     // ピークで開いているノートはファイル直書きすると、ピークの次のオートセーブが
@@ -7318,6 +7332,7 @@ function NoteEditorInner({
   // （最初の読み込みに入れない）。失敗は題のトーストと同じ見え方で知らせる
   // 声の記録の振り分けダイアログ
   const [voiceRoutingOpen, setVoiceRoutingOpen] = useState(false);
+  const [paperNotesOpen, setPaperNotesOpen] = useState(false);
   const docxExportingRef = useRef(false);
   const handleExportDocx = useCallback(async () => {
     const editor = editorRef.current;
@@ -8243,6 +8258,18 @@ function NoteEditorInner({
             onClick={() => setRightTab("comments")}
           />
         )}
+        {/* 紙の写真から入れる（AI が要る。普通のノートだけ。デスクトップ版に限らない）。マイクの左隣 */}
+        {fileId && aiAvailable && agentConfigured && !isWikiDoc && !isSkillDoc && !archived && !trashed && (
+          <PaperNotesButton
+            onClick={() => {
+              if (collectAllSteps(editorRef.current?.document ?? []).length === 0) {
+                showAiTitleToast({ kind: "error", message: t("paperNotes.needsSteps") });
+                return;
+              }
+              setPaperNotesOpen(true);
+            }}
+          />
+        )}
         {/* 声で書く（デスクトップ版の普通のノートだけ。AI は要らない）。▾ の「録音から入れる…」だけ AI が要る */}
         {fileId && canUseVoiceWriting({ tauri: isTauri(), isWikiDoc: !!isWikiDoc, isSkillDoc: !!isSkillDoc, archived: !!archived, trashed: !!trashed }) && (
           <VoiceWritingButton
@@ -8800,6 +8827,16 @@ function NoteEditorInner({
             noteId={fileId}
             getEditor={() => editorRef.current}
             onNotify={(message) => showAiTitleToast({ kind: "error", message })}
+          />
+        )}
+        {paperNotesOpen && (
+          <PaperNotesDialog
+            open
+            onClose={() => setPaperNotesOpen(false)}
+            noteId={fileId}
+            getEditor={() => editorRef.current}
+            onNotify={(message) => showAiTitleToast({ kind: "error", message })}
+            uploadAsset={uploadAsset}
           />
         )}
         {/* AI でタイトルを付けた結果のトースト。置き換えは ⌘Z で戻らないので「元に戻す」を付ける。

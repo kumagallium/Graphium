@@ -84,6 +84,9 @@ function formatSummary(summary: RevisionSummary, t: ReturnType<typeof useT>): st
         : t("history.voiceInputs", { n: String(voice.length) }),
     );
   }
+  // 紙の写真から入った段落（i18n キーは history.paperInputs）
+  const paper = summary.paperInputs ?? [];
+  if (paper.length > 0) parts.push(t("history.paperInputs" as never, { n: String(paper.length) }));
   if (summary.labelsChanged.length > 0) parts.push(`${t("history.labels")}: ${summary.labelsChanged.join(", ")}`);
   if (summary.provLinksAdded > 0) parts.push(`+${summary.provLinksAdded} prov links`);
   if (summary.provLinksRemoved > 0) parts.push(`-${summary.provLinksRemoved} prov links`);

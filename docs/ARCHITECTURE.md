@@ -271,6 +271,15 @@ talks to LLM and embedding backends.
   proposal: the user checks it in a list (each row can be re-aimed, edited or
   left out, and a row with no step blocks "Add to note") and only then is each
   record appended to the end of its step's body as a paragraph.
+  A photo of the printed plan with handwriting on it can likewise be read into
+  the steps: `POST /api/paper-notes/read` takes the step titles and one photo
+  (base64 only, JPEG / PNG / WebP; the server never fetches a URL) and asks
+  the user's vision-capable model for each handwritten addition: its `text`,
+  the `step` it belongs to (or null), a `kind` (`add` / `correct` / `general`),
+  the `unsure` parts and a `box` position. A model that cannot read images is
+  refused with `MODEL_NO_VISION`. Like the other write routes it sits inside
+  the cross-site write-origin guard, and the result is only a proposal the
+  user checks before anything is added to the note.
   "Write by voice" (the microphone at the top right of the note) can also pass
   each utterance that is not a voice cue to `POST /api/meeting/voice-turn`,
   when an AI model is connected and the setting is on (the default). The
