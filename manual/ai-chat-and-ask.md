@@ -137,6 +137,24 @@ To use one, register an MCP server that has panels in Settings → **AI**, under
 A panel runs in a frame kept apart from the app. It cannot touch the app's screen, your stored data or other servers. Loading and sending are limited to the places its server declared (nowhere, if it declared none), although a few channels such as WebRTC are outside what the browser's limits can stop. If a panel tries to move itself to another page, it is closed. See [Security](/security) for details.
 :::
 
+## Diagrams and HTML in answers {#diagrams-and-html-in-answers}
+
+### Diagrams <Badge type="tip" text="Added in v0.186.0 (2026-12-03)" /> {#diagrams-in-answers}
+
+When an answer contains a diagram written in Mermaid (AIs often write steps and relations this way), the chat shows the figure instead of the code once the answer has finished. You can also ask for one, for example "Draw this procedure as a Mermaid flowchart"; whether the AI answers in Mermaid depends on the model.
+
+- **Show code** shows the Mermaid text; **Show diagram** goes back to the figure
+- **Keep diagram in note** puts it into the note as a [Diagram block](/notes-and-editor#diagrams). In a chat with no note open, a new note is created for it
+- If the text cannot be drawn, "Could not draw the diagram, so the code is shown."
+
+### HTML screens <Badge type="tip" text="Added in v0.188.0 (2026-12-03)" /> {#html-in-answers}
+
+When an answer contains an ```` ```html ```` block, it is shown as code with a **Run and view** button under it. Nothing runs until you press the button; then the screen works inside the answer.
+
+- After running it, **Keep in note** puts it at the end of the note (in a note's chat), and **Keep in a new note** creates a note for it (in a chat with no note open). It becomes an [HTML preview block](/notes-and-editor#html-preview), and runs again only when you press **Run and view** there
+- The screen gets none of your data and cannot load from outside. Ask for a screen that works on its own, with what it needs written into the page
+- Not available in the Windows desktop app, nor in the web version unless you run Graphium's server yourself (see [HTML preview](/notes-and-editor#html-preview))
+
 ## Editing, regenerating, and forking <Badge type="tip" text="Added in v0.16.10 (2026-07-03)" />
 
 Conversations are editable, not append-only:
