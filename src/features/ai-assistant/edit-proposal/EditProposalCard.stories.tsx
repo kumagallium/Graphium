@@ -93,6 +93,35 @@ const CHART_BREAD: ChatEditProposal = {
   ],
 };
 
+// 新しいチャートを足す提案（op: "block"）。使う列と、既定から変える見た目が出る
+const NEW_CHART: ChatEditProposal = {
+  id: "p5",
+  target: { kind: "note", id: "n1", title: "測定 3 回目" },
+  reason: "測定の曲線を上に、目印の位置を下に細い縦線で並べます。",
+  changes: [
+    {
+      id: "c1",
+      op: "block",
+      blockId: "t1",
+      before: "",
+      after: JSON.stringify({
+        type: "chart",
+        props: {
+          config: JSON.stringify({
+            chartType: "line",
+            xAxisName: "position",
+            panels: { rows: 2, cols: 1, joinVertical: true, joinHorizontal: false, showPanelLabels: false, labelPosition: "top-left" },
+            series: [
+              { sourceBlockId: "t1", xColumn: "alpha", yColumn: "beta", showSymbol: false },
+              { sourceBlockId: "t2", xColumn: "delta", yColumn: "epsilon", showSymbol: false, type: "bar", barWidth: "line", panelIndex: 1 },
+            ],
+          }),
+        },
+      }),
+    },
+  ],
+};
+
 function Interactive({ initial, initialStatuses = {} }: { initial: ChatEditProposal; initialStatuses?: Record<string, EditProposalStatus> }) {
   const [statuses, setStatuses] = useState(initialStatuses);
   const set = (ids: string[], status: EditProposalStatus) =>
@@ -141,6 +170,8 @@ export const ChartStyleManual: Story = {
   name: "Manual (English, bread world)",
   render: () => <Interactive initial={CHART_BREAD} />,
 };
+
+export const NewChart: Story = { render: () => <Interactive initial={NEW_CHART} /> };
 
 export const ChartStyleApplied: Story = {
   render: () => <Interactive initial={CHART} initialStatuses={{ c1: "applied" }} />,

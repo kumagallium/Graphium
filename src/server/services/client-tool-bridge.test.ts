@@ -159,6 +159,16 @@ describe("書き換えの道具", () => {
     expect(clientToolsPrompt(["read_for_edit", "propose_edit"])).not.toContain("propose_chart_style");
   });
 
+  it("新しいチャートの道具は許可され、使い方が足される（チャートを足せないとは言わせない）", () => {
+    const names = ["read_for_edit", "propose_edit", "propose_chart_style", "propose_new_chart"];
+    expect(normalizeClientTools(names)).toEqual(names);
+    const prompt = clientToolsPrompt(names);
+    expect(prompt).toMatch(/Do not say you cannot add a chart/);
+    expect(prompt).not.toContain("search_my_knowledge");
+    expect(CLIENT_TOOL_DEFS.propose_new_chart.inputSchema.required).toEqual(["target", "series"]);
+    expect(clientToolsPrompt(names.slice(0, 3))).not.toContain("propose_new_chart");
+  });
+
   it("検索の道具と一緒なら両方の節を足す", () => {
     const prompt = clientToolsPrompt(["search_my_knowledge", "read_my_page", "read_for_edit", "propose_edit"]);
     expect(prompt).toContain("## Searching the user's Graphium");

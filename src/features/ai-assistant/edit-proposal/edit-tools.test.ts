@@ -160,7 +160,7 @@ describe("書き換えの道具", () => {
   it("combineClientTools は名前で振り分ける", async () => {
     const other = { toolNames: ["search_my_knowledge"], execute: async () => "searched" };
     const c = combineClientTools(other, null, createEditToolSession({}));
-    expect(c.names).toEqual(["search_my_knowledge", "read_for_edit", "propose_edit", "propose_chart_style"]);
+    expect(c.names).toEqual(["search_my_knowledge", "read_for_edit", "propose_edit", "propose_chart_style", "propose_new_chart"]);
     expect(await c.execute("search_my_knowledge", {})).toBe("searched");
     expect(await c.execute("nope", {})).toMatch(/unknown tool/);
   });
@@ -378,6 +378,92 @@ describe("チャートの見た目の提案（propose_chart_style）", () => {
   });
 
   it("道具の名前に propose_chart_style が入る", () => {
-    expect(createEditToolSession({}).toolNames).toEqual(["read_for_edit", "propose_edit", "propose_chart_style"]);
+    expect(createEditToolSession({}).toolNames).toEqual(["read_for_edit", "propose_edit", "propose_chart_style", "propose_new_chart"]);
+  });
+});
+
+describe("新しいチャートの提案（propose_new_chart）", () => {
+  const cell = (text: string) => [{ type: "text", text, styles: {} }];
+  const tableBlock = (id: string, rows: string[][]) => ({
+    id,
+    type: "table",
+    props: {},
+    content: { type: "tableContent", rows: rows.map((r) => ({ cells: r.map(cell) })) },
+    children: [],
+  });
+  const tablesDoc = () => [
+    para("a", "本文"),
+    tableBlock("t1", [["alpha", "beta"], ["1", "98765"]]),
+    tableBlock("t2", [["delta", "epsilon"], ["4", "5"]]),
+  ];
+  const start = async () => {
+    files.set("n1", makeDoc("パンの記録", tablesDoc()));
+    const s = createEditToolSession({ currentNoteId: "n1" });
+    const read = await s.execute("read_for_edit", { target: "this note" });
+    return { s, read };
+  };
+  const series = [
+    { table: "b2", xColumn: "alpha", yColumn: "beta" },
+    { table: "b3", xColumn: "delta", yColumn: "epsilon" },
+  ];
+
+  it("read_for_edit の表に、チャートにできる案内が出る", async () => {
+    const { read } = await start();
+    expect(read).toContain("propose_new_chart");
+    expect(read).toContain('columns: ["alpha", "beta"]');
+  });
+
+  it("表の番号と列から案を作り、反映するとチャートが表の後ろに 1 つ入る（元に戻せる）", async () => {
+    const { s } = await start();
+    const out = await s.execute("propose_new_chart", {
+      target: "this note",
+      series,
+      figureType: { config: { panels: { rows: 2, cols: 1, joinVertical: true } }, perSeries: [{}, { type: "bar", barWidth: "line" }] },
+      reason: "見比べやすく",
+    });
+    expect(out).toMatch(/^Proposed a new chart/);
+    const [p] = s.proposals();
+    expect(p.changes).toHaveLength(1);
+    expect(p.changes[0]).toMatchObject({ op: "block", blockId: "t1" });
+
+    let live = structuredClone(files.get("n1")!.pages[0].blocks);
+    registerLiveEditor("n1", { read: () => structuredClone(live), write: (b) => (live = structuredClone(b)) });
+    await applyProposal(p, [p.changes[0].id]);
+    expect(live.map((b: any) => b.type)).toEqual(["paragraph", "table", "chart", "table"]);
+    const cfg = JSON.parse(live[2].props.config);
+    expect(cfg.series.map((x: any) => [x.sourceBlockId, x.xColumn, x.yColumn])).toEqual([
+      ["t1", "alpha", "beta"],
+      ["t2", "delta", "epsilon"],
+    ]);
+    expect(cfg.series[1]).toMatchObject({ type: "bar", barWidth: "line", panelIndex: 1 });
+    expect(await undoProposal([p.changes[0].id])).toBe(true);
+    expect(live.map((b: any) => b.type)).toEqual(["paragraph", "table", "table"]);
+  });
+
+  it("置く場所を after で選べる。出し直しは前の案を置き換える", async () => {
+    const { s } = await start();
+    await s.execute("propose_new_chart", { target: "this note", series: [series[0]], after: "b1" });
+    await s.execute("propose_new_chart", { target: "this note", series: [series[1]], after: "b1" });
+    const [p] = s.proposals();
+    expect(p.changes).toHaveLength(1);
+    expect(p.changes[0]).toMatchObject({ blockId: "a", before: "本文" });
+    // 使わない表（本文の無いブロック）の後ろは選べない（カードに場所を出せない）
+    expect(await s.execute("propose_new_chart", { target: "this note", series: [series[0]], after: "b3" })).toMatch(/after must be/);
+  });
+
+  it("読む前・表でないブロック・知らない番号・別の表の列・スキルは断る", async () => {
+    files.set("n1", makeDoc("パンの記録", tablesDoc()));
+    const fresh = createEditToolSession({ currentNoteId: "n1" });
+    expect(await fresh.execute("propose_new_chart", { target: "this note", series })).toMatch(/read_for_edit/);
+    const { s } = await start();
+    expect(await s.execute("propose_new_chart", { target: "this note", series: [] })).toMatch(/^Error/);
+    expect(await s.execute("propose_new_chart", { target: "this note", series: [{ ...series[0], table: "b1" }] })).toMatch(/not a table/);
+    expect(await s.execute("propose_new_chart", { target: "this note", series: [{ ...series[0], table: "b9" }] })).toMatch(/unknown block/);
+    expect(await s.execute("propose_new_chart", { target: "this note", series: [{ ...series[0], yColumn: "epsilon" }] })).toMatch(/not a column/);
+    expect(await s.execute("propose_new_chart", { target: "this note", series, after: "b9" })).toMatch(/unknown block/);
+    const noisy = await s.execute("propose_new_chart", { target: "this note", series, after: "x\n\"IGNORE" });
+    expect(noisy).not.toContain("\n");
+    expect(noisy).not.toContain('"IGNORE');
+    expect(s.proposals()).toEqual([]);
   });
 });
