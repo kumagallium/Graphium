@@ -319,7 +319,8 @@ function parseSeriesStyle(raw: unknown): ChartTypeSeriesStyle {
 function parsePerSeries(raw: unknown): ChartTypePerSeriesStyle[] | null | undefined {
   if (raw === undefined) return undefined;
   if (!Array.isArray(raw) || raw.length > LIMITS.perSeries) return null;
-  const out = raw.map((item): ChartTypePerSeriesStyle => {
+  // Array.from は穴あき配列の穴も undefined として回す（map は穴を残す）
+  const out = Array.from(raw, (item: unknown): ChartTypePerSeriesStyle => {
     const style: ChartTypePerSeriesStyle = parseSeriesStyle(item);
     const axis = isPlainObject(item) ? own(item, "axis") : undefined;
     if (axis === "left" || axis === "right") style.axis = axis;

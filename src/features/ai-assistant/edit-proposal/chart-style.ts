@@ -155,7 +155,8 @@ function droppedKeys(input: unknown, parsed: unknown, path: string, out: string[
   const kept = isPlainObject(parsed) ? parsed : {};
   for (const key of Object.keys(input)) {
     if (path === "" && META_KEYS.has(key)) continue;
-    const at = path ? `${path}.${key}` : key;
+    // キー名は AI の入力。エラー文として AI に返すので、改行・制御文字を除いて短くする
+    const at = path ? `${path}.${safeText(key)}` : safeText(key);
     if (!Object.prototype.hasOwnProperty.call(kept, key)) {
       out.push(at);
     } else if (isPlainObject(input[key])) {
@@ -447,6 +448,9 @@ export function summarizeChartChange(beforeRaw: string, afterRaw: string, t: T):
     return k ? t(k) : (v ?? auto);
   };
   const of = (a: string, b: string) => t("editProposal.chartOf", { a, b });
+  // 自由に書ける文字（軸名・範囲）: 空は「自動」。値が「自動」の表示と同じ文字なら引用符で区別する
+  //（同じ表示だと変更が要約から消えたまま当たる）
+  const free = (v: string | undefined) => (!v ? auto : v === auto ? `"${v}"` : v);
   const push = (label: string, from: string, to: string, column = false) => {
     // 値（利用者・AI 由来の文字）は翻訳テンプレートに差し込まず、描く側が別のテキストとして並べる
     if (from !== to) lines.push({ kind: "change", label, from, to, column });
@@ -462,8 +466,8 @@ export function summarizeChartChange(beforeRaw: string, afterRaw: string, t: T):
   for (const ax of axes) {
     const b = before as unknown as Record<string, string>;
     const a = after as unknown as Record<string, string>;
-    push(of(ax.name, t("chart.axisName")), b[ax.nameKey] || auto, a[ax.nameKey] || auto);
-    const range = (c: Record<string, string>) => `${c[ax.min] || auto}〜${c[ax.max] || auto}`;
+    push(of(ax.name, t("chart.axisName")), free(b[ax.nameKey]), free(a[ax.nameKey]));
+    const range = (c: Record<string, string>) => `${free(c[ax.min])}〜${free(c[ax.max])}`;
     push(of(ax.name, t("chart.minMax")), range(b), range(a));
     const bd: AxisDetail = (before as any)[ax.detail];
     const ad: AxisDetail = (after as any)[ax.detail];

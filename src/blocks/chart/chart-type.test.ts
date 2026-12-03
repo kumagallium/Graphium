@@ -760,3 +760,11 @@ describe("図の型: 積み上げ・系列ごとの上書き（左右の Y 軸�
     expect(type.perSeries).toBeUndefined();
   });
 });
+
+describe("perSeries の穴あき配列", () => {
+  it("穴は空の上書きとして読み、末尾の穴でも落ちない", () => {
+    // eslint-disable-next-line no-sparse-arrays
+    const t = parseChartType({ ...validRaw(), perSeries: [, { axis: "right" }, ,] });
+    expect(t?.perSeries).toEqual([{}, { axis: "right" }]);
+  });
+});
