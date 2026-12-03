@@ -259,7 +259,7 @@ MCP (Model Context Protocol) is an open standard that lets the AI chat call exte
   - The first check downloads the package, so it can take a minute or two.
   - Entries that would need more than that — no exact version, extra options for `npx` / `uvx`, a package source other than the official npm or PyPI, or settings that change how Node.js or Python themselves behave — still say to use **Advanced setup**.
 
-**Connect and check** runs the same check as the list's **Test connection** button and only adds the server when it answers. As with every other setting, click **Save** at the bottom of Settings to keep it.
+**Connect and check** runs the same check as the list's **Test connection** button and only adds the server when it answers. The server is saved right away; you do not need to click **Save** at the bottom of Settings. Removing a server or turning it on or off is saved right away too.
 
 ### Advanced setup
 

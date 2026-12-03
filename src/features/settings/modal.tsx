@@ -27,7 +27,7 @@ import { ChevronLeft,
 import { Modal, ModalHeader, ModalBody, ModalFooter } from "@ui/modal";
 import { Button } from "@ui/button";
 import { Input } from "@ui/form-field";
-import { loadSettings, saveSettings, type Settings, type CustomLabels, type ExperimentalSettings, type FeatureFlags, getLLMModels, addLLMModel, removeLLMModel, type LLMModelConfig, type LatinFont, type JpFont, type ColorMode, LATIN_FONTS, JP_FONTS, COLOR_MODES, ATOMIZE_INGEST_BUDGET_MAX, applyFontMode, applyColorMode, type McpServerEntry, type McpStdioServer, type McpTransport, type SavedRegistry, type AsterismSettings, ASTERISM_RECOMMENDED, fillAsterismRecommendedIfEmpty, detectMcpTransport, parseMcpServersJson, inheritApprovalFields, uniqueMcpName, toMcpServersJson, getEmbeddingModel, followModelRename, followModelDeletion, mapModelNameSettings, isMissingModelName, isUnsupportedEmbeddingModelName, DUPLICATE_MODEL_NAME_ERROR } from "./store";
+import { loadSettings, saveSettings, saveMcpServers, type Settings, type CustomLabels, type ExperimentalSettings, type FeatureFlags, getLLMModels, addLLMModel, removeLLMModel, type LLMModelConfig, type LatinFont, type JpFont, type ColorMode, LATIN_FONTS, JP_FONTS, COLOR_MODES, ATOMIZE_INGEST_BUDGET_MAX, applyFontMode, applyColorMode, type McpServerEntry, type McpStdioServer, type McpTransport, type SavedRegistry, type AsterismSettings, ASTERISM_RECOMMENDED, fillAsterismRecommendedIfEmpty, detectMcpTransport, parseMcpServersJson, inheritApprovalFields, uniqueMcpName, toMcpServersJson, getEmbeddingModel, followModelRename, followModelDeletion, mapModelNameSettings, isMissingModelName, isUnsupportedEmbeddingModelName, DUPLICATE_MODEL_NAME_ERROR } from "./store";
 import { isDuplicateModelName } from "../../lib/model-name-rules";
 import { embeddingStore } from "../../lib/embedding-store";
 import {
@@ -312,6 +312,8 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
   const [registryUrl, setRegistryUrl] = useState("");
   // 手動登録の MCP サーバー（Crucible 非依存の接続経路）
   const [mcpServers, setMcpServers] = useState<McpServerEntry[]>([]);
+  // MCP の登録はその場で保存する（下の useEffect）。開いた直後の読み込みが済むまでは保存しない
+  const mcpHydratedRef = useRef(false);
   const [showMcpForm, setShowMcpForm] = useState(false);
   // 追加フォームの入力モード（paste = JSON コピペ / manual = フォーム / registry = レジストリから選ぶ）
   const [mcpAddMode, setMcpAddMode] = useState<"paste" | "manual" | "registry">("paste");
@@ -769,6 +771,8 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     setAsterism(settings.asterism);
     setDisabledTools(settings.disabledTools ?? []);
     setRegistryUrl(settings.registryUrl ?? "");
+    // 読み込んだ値が画面に入るまで、MCP のその場保存を止める（前回開いたときの古い一覧で上書きしない）
+    mcpHydratedRef.current = false;
     setMcpServers(settings.mcpServers ?? []);
     setSavedRegistries(settings.savedRegistries ?? []);
     setShowMcpForm(false);
@@ -1592,6 +1596,20 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     setSaved(true);
     setTimeout(() => onClose(), 600);
   }, [model, embeddingModel, standardModel, preciseModel, chatModel, standardTierEnabled, preciseTierEnabled, modelMissing, embeddingModelMissing, embeddingModelUnsupported, standardModelMissing, preciseModelMissing, chatModelMissing, asterism, disabledTools, registryUrl, mcpServers, savedRegistries, customLabels, latinFont, jpFont, colorMode, newNotesOnA4, experimental, features, atomizeIngestBudget, onClose]);
+
+  // MCP の登録（追加・編集・削除・有効の切り替え・確認の切り替え）は、変わったらその場で保存する。
+  // 「つながった」と出たのに、下の「保存」を押さずに閉じると消える、という罠をなくすため。
+  // 開いた直後は読み込んだ値が入るまで待つ（前回の古い一覧で上書きしない）。保存済みと同じなら書かない
+  useEffect(() => {
+    if (!isOpen) return;
+    if (!mcpHydratedRef.current) {
+      mcpHydratedRef.current = true;
+      return;
+    }
+    const stored = loadSettings().mcpServers ?? [];
+    if (JSON.stringify(stored) === JSON.stringify(mcpServers)) return;
+    saveMcpServers(mcpServers);
+  }, [isOpen, mcpServers]);
 
   // ── MCP 供給源（stdio / remote / registry）の操作 ──
   const resetMcpForm = useCallback(() => {
