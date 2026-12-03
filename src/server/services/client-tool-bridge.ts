@@ -157,13 +157,16 @@ export const CLIENT_TOOL_DEFS: Record<string, { description: string; inputSchema
       "Common requests: reverse an axis (high to low) → config.xAxisDetail.inverse or config.yAxisDetail.inverse = true; " +
       "log scale → ...AxisDetail.log = true; axis range → xMin/xMax/yMin/yMax as strings; same scale on both axes → config.equalAspect = true; " +
       "connect points in table row order (loops, back-and-forth) → seriesStyle.connect = \"data\"; step line → seriesStyle.step = true; " +
-      "fill under the line → seriesStyle.area = true; split into panels stacked vertically (or side by side) → config.panels.rows / cols (series go into the panels in order), join panels to share the axis → config.panels.joinVertical / joinHorizontal; error bars → series [{ index, errorColumn }]; " +
+      "fill under the line → seriesStyle.area = true; stacked bars → config.chartType = \"bar\" and seriesStyle.stacked = true; " +
+      "a second Y axis on the right for one series → perSeries with that series' item { axis: \"right\" } (perSeries item i is series i+1; use {} for series left as they are), name it with config.yRightAxisName; " +
+      "a line over bars → perSeries item { type: \"line\" } for that series; split into panels stacked vertically (or side by side) → config.panels.rows / cols (series go into the panels in order), join panels to share the axis → config.panels.joinVertical / joinHorizontal; error bars → series [{ index, errorColumn }]; " +
       "use another column for X or Y → series [{ index, xColumn or yColumn }]. Never tell the user to reorder or edit the table to get these. " +
       "Express the look as a chart figure type: `config` can set chartType " +
       "(line, bar, scatter, histogram), xAxisName, yAxisName, yRightAxisName, xAxisKind, xMin/xMax/yMin/yMax/yRightMin/yRightMax (strings), " +
       "aspect, showLegend, legendPosition, legendOrient, showFrame, equalAspect, xAxisDetail/yAxisDetail/yRightAxisDetail " +
       "(show, showLine, showTicks, showLabels, tickInside, showGrid, inverse, log, labelRotate) stack and panels (rows, cols, joinVertical, joinHorizontal, showPanelLabels, labelPosition); `seriesStyle` can set " +
-      "lineType, lineWidth, showSymbol, symbol, symbolSize, barWidth, type, connect, step, area for every series. " +
+      "lineType, lineWidth, showSymbol, symbol, symbolSize, barWidth, type, connect, step, area, stacked for every series; " +
+      "`perSeries` is an array in series order with the same items plus axis (left or right) for one series each, applied over seriesStyle. " +
       "Send only the items to change, using the same shape and values as the chart's current style shown by read_for_edit. " +
       "To choose different columns, pass `series` with 1-based series numbers and column names from the table that series already reads " +
       "(xColumn, yColumn, errorColumn; an empty errorColumn removes it). You cannot add or remove series, change which table a series reads, " +
@@ -179,13 +182,14 @@ export const CLIENT_TOOL_DEFS: Record<string, { description: string; inputSchema
         reason: { type: "string", maxLength: 300, description: "One or two sentences on why, in the user's language" },
         figureType: {
           type: "object",
-          description: "Chart figure type JSON: { config: {...}, seriesStyle: {...} }. id, name and version are optional.",
+          description: "Chart figure type JSON: { config: {...}, seriesStyle: {...}, perSeries: [...] }. id, name and version are optional.",
           properties: {
             id: { type: "string" },
             name: { type: "string" },
             version: { type: "string" },
             config: { type: "object" },
             seriesStyle: { type: "object" },
+            perSeries: { type: "array", maxItems: 8, items: { type: "object" } },
           },
         },
         series: {

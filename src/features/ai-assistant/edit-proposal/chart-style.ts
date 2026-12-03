@@ -25,6 +25,7 @@ import { readTableData } from "../../../blocks/chart/chart-data";
 import {
   CHART_TYPE_FORMAT,
   CHART_TYPE_FORMAT_VERSION,
+  CHART_TYPE_SERIES_STYLE_KEYS,
   applyChartType,
   chartTypeFromConfig,
   parseChartType,
@@ -117,7 +118,10 @@ export function describeChartForAi(block: any, blocks: any[]): string {
   const config = readChartConfig(block);
   const type = chartTypeFromConfig(config, { id: "current", version: "1", name: "current" });
   const lines: string[] = [];
-  if (type) lines.push(`style: ${JSON.stringify({ config: type.config, seriesStyle: type.seriesStyle })}`);
+  if (type) {
+    const style = { config: type.config, seriesStyle: type.seriesStyle, ...(type.perSeries ? { perSeries: type.perSeries } : {}) };
+    lines.push(`style: ${JSON.stringify(style)}`);
+  }
   config.series.forEach((s, i) => lines.push(describeSeries(s, i)));
   const tables = resolveTables(blocks, config);
   const done = new Set<string>();
@@ -151,7 +155,8 @@ function droppedKeys(input: unknown, parsed: unknown, path: string, out: string[
   const kept = isPlainObject(parsed) ? parsed : {};
   for (const key of Object.keys(input)) {
     if (path === "" && META_KEYS.has(key)) continue;
-    const at = path ? `${path}.${key}` : key;
+    // キー名は AI の入力。エラー文として AI に返すので、改行・制御文字を除いて短くする
+    const at = path ? `${path}.${safeText(key)}` : safeText(key);
     if (!Object.prototype.hasOwnProperty.call(kept, key)) {
       out.push(at);
     } else if (isPlainObject(input[key])) {
@@ -188,6 +193,10 @@ export function buildChartStyleChange(opts: {
   }
   if (figure === undefined || figure === null) figure = {};
   if (!isPlainObject(figure)) return { ok: false, error: "figureType must be an object." };
+  const rawPerSeries = figure.perSeries;
+  if (rawPerSeries !== undefined && (!Array.isArray(rawPerSeries) || rawPerSeries.length > current.series.length)) {
+    return { ok: false, error: `perSeries must be an array with at most one item per existing series (${current.series.length}).` };
+  }
   const raw = {
     ...figure,
     format: CHART_TYPE_FORMAT,
@@ -201,6 +210,16 @@ export function buildChartStyleChange(opts: {
   if (!type) return { ok: false, error: "figureType could not be read as a chart figure type. Check its shape and the lengths of its strings." };
   const dropped: string[] = [];
   droppedKeys(figure, type, "", dropped);
+  // perSeries は要素ごとに見る（読んだ後は末尾の空が落ちるので、添え字で突き合わせる）
+  if (Array.isArray(rawPerSeries)) {
+    const kept = (type.perSeries ?? []) as unknown[];
+    rawPerSeries.forEach((item, i) => {
+      if (!isPlainObject(item)) dropped.push(`perSeries[${i}]`);
+      else droppedKeys(item, kept[i] ?? {}, `perSeries[${i}]`, dropped);
+    });
+    const at = dropped.indexOf("perSeries");
+    if (at >= 0) dropped.splice(at, 1);
+  }
   if (dropped.length > 0) {
     return {
       ok: false,
@@ -277,10 +296,8 @@ export function sameChartConfig(a: string, b: string): boolean {
   return serializeChartBlockConfig(parseChartBlockConfig(a)) === serializeChartBlockConfig(parseChartBlockConfig(b));
 }
 
-/** 系列に写してよい見た目の項目（図の型の seriesStyle の許可キー） */
-const SERIES_STYLE_KEYS = [
-  "lineType", "lineWidth", "showSymbol", "symbol", "symbolSize", "barWidth", "type", "connect", "step", "area",
-] as const;
+/** 系列に写してよい見た目の項目（図の型の seriesStyle の許可キーと、perSeries だけが書ける Y 軸の左右） */
+const SERIES_STYLE_KEYS = [...CHART_TYPE_SERIES_STYLE_KEYS, "axis"] as const;
 
 /**
  * 今の設定を土台に、after から「図の型の許可リストの設定」「系列の見た目の許可キー」「系列の列」だけを写した候補を作る。
@@ -431,6 +448,9 @@ export function summarizeChartChange(beforeRaw: string, afterRaw: string, t: T):
     return k ? t(k) : (v ?? auto);
   };
   const of = (a: string, b: string) => t("editProposal.chartOf", { a, b });
+  // 自由に書ける文字（軸名・範囲）: 空は「自動」。値が「自動」の表示と同じ文字なら引用符で区別する
+  //（同じ表示だと変更が要約から消えたまま当たる）
+  const free = (v: string | undefined) => (!v ? auto : v === auto ? `"${v}"` : v);
   const push = (label: string, from: string, to: string, column = false) => {
     // 値（利用者・AI 由来の文字）は翻訳テンプレートに差し込まず、描く側が別のテキストとして並べる
     if (from !== to) lines.push({ kind: "change", label, from, to, column });
@@ -446,8 +466,8 @@ export function summarizeChartChange(beforeRaw: string, afterRaw: string, t: T):
   for (const ax of axes) {
     const b = before as unknown as Record<string, string>;
     const a = after as unknown as Record<string, string>;
-    push(of(ax.name, t("chart.axisName")), b[ax.nameKey] || auto, a[ax.nameKey] || auto);
-    const range = (c: Record<string, string>) => `${c[ax.min] || auto}〜${c[ax.max] || auto}`;
+    push(of(ax.name, t("chart.axisName")), free(b[ax.nameKey]), free(a[ax.nameKey]));
+    const range = (c: Record<string, string>) => `${free(c[ax.min])}〜${free(c[ax.max])}`;
     push(of(ax.name, t("chart.minMax")), range(b), range(a));
     const bd: AxisDetail = (before as any)[ax.detail];
     const ad: AxisDetail = (after as any)[ax.detail];
@@ -505,6 +525,8 @@ export function summarizeChartChange(beforeRaw: string, afterRaw: string, t: T):
     { key: "connect", label: t("chart.connect"), show: (v) => mapped(CONNECT_KEYS, "x")(v as string | undefined) },
     { key: "step", label: t("chart.step"), show: (v) => on(v as boolean | undefined) },
     { key: "area", label: t("chart.area"), show: (v) => on(v as boolean | undefined) },
+    { key: "stacked", label: t("chart.stacked"), show: (v) => on(v as boolean | undefined) },
+    { key: "axis", label: t("chart.seriesAxis"), show: (v) => t(v === "right" ? "chart.axisRight" : "chart.axisLeft") },
   ];
   const count = Math.min(before.series.length, after.series.length);
   const seriesName = (idxs: number[]) =>
