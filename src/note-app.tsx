@@ -21,6 +21,7 @@ import { SandboxEditor } from "./base/editor";
 import type { SlashMenuItem } from "./base/slash-menu-types";
 import { installRepeatColorBrowserGuard } from "./base/repeat-color";
 import { setBookmarkPickerCallback, setBookmarkPeekCallback } from "./blocks/bookmark";
+import { buildDiagramNoteDocument, diagramBlockFor, diagramNoteTitle } from "./blocks/diagram";
 import { buildMcpAppBlockProps, buildMcpAppNoteDocument, mcpAppBlockFor, mcpAppNoteTitle, setMcpAppUploadCallback } from "./blocks/mcp-app";
 import { getCommonSlashMenuItems, getMainEditorOnlySlashMenuItems, getSlashMenuGroupOrder } from "./blocks/slash-items";
 import { parseMarkdownToBlocksWithMath } from "./features/math/markdown-math";
@@ -6473,6 +6474,24 @@ function NoteEditorInner({
     [uploadAsset, markDirty, sameNoteStillOpen],
   );
 
+  // チャットの回答の中の Mermaid の図を、このノートの末尾に diagram ブロックとして残す。
+  // handleKeepAppPanel と同じく、押した時点のノートを控えて書き込む前に確かめ直す
+  const handleKeepDiagram = useCallback(
+    async (source: string): Promise<void> => {
+      const startFileId = openFileIdRef.current;
+      if (!sameNoteStillOpen(startFileId)) throw new Error("the note was switched");
+      const editor = liveEditor(liveEditorRef.current) ?? liveEditor(editorRef.current);
+      if (!editor) throw new Error("editor is not ready");
+      const block = diagramBlockFor(source) as any;
+      const last = editor.document[editor.document.length - 1];
+      // 本文が空で末尾が無いときは、先頭に入れる（何もせず成功を返さない）
+      if (last) editor.insertBlocks([block], last, "after");
+      else editor.replaceBlocks(editor.document, [block]);
+      markDirty();
+    },
+    [markDirty, sameNoteStillOpen],
+  );
+
   // AI 回答をスコープに反映
   const handleInsertToScope = useCallback(
     (markdown: string) => {
@@ -9047,6 +9066,7 @@ function NoteEditorInner({
                     onForkChat={handleAiChatFork}
                     onInsertToScope={handleInsertToScope}
                     onKeepAppPanel={archived || trashed ? undefined : handleKeepAppPanel}
+                    onKeepDiagram={archived || trashed ? undefined : (source) => handleKeepDiagram(source)}
                     onReplaceBlocks={handleReplaceBlocks}
                     onDeriveNote={handleAiDeriveFromChat}
                     onCreatePlanNote={onCreatePlanNote}
@@ -12409,6 +12429,27 @@ export function NoteApp() {
             status: "success" as const,
             noteTitle: mcpAppNoteTitle(panel),
             result: tStatic("mcpApp.keptToast"),
+            action: { label: tStatic("mcpApp.keptToastOpen"), onClick: () => navigateToNote(noteId) },
+          },
+        ],
+      }));
+    },
+    [fm, navigateToNote],
+  );
+  // ノートなしのチャットの回答の中の Mermaid の図を、新しいノート（題は回答の最初の見出し、無ければ「図」・
+  // 本文は diagram ブロック 1 つ）に残す。作ったら既存のトーストで知らせ、「開く」で開けるようにする
+  const handleKeepDiagramAsNote = useCallback(
+    async (source: string, heading: string | null): Promise<void> => {
+      const title = diagramNoteTitle(heading, tStatic("diagram.defaultTitle"));
+      const noteId = await fm.handleCreateNoteFromDocument(buildDiagramNoteDocument(source, title));
+      setIngestToast((prev) => ({
+        items: [
+          ...(prev?.items ?? []),
+          {
+            id: `diagram-keep:${noteId}`,
+            status: "success" as const,
+            noteTitle: title,
+            result: tStatic("diagram.keptToast"),
             action: { label: tStatic("mcpApp.keptToastOpen"), onClick: () => navigateToNote(noteId) },
           },
         ],
@@ -19378,6 +19419,7 @@ export function NoteApp() {
             onSaveAsAnswer={standardUiEnabled ? handleSaveStandaloneChatAsAnswer : undefined}
             onCreatePlanNote={preciseUiEnabled ? handleCreatePlanFromChat : undefined}
             onKeepAppPanel={handleKeepAppPanelAsNote}
+            onKeepDiagram={handleKeepDiagramAsNote}
             onOpenWiki={handleStandaloneChatOpenWiki}
             onResend={handleStandaloneChatResend}
             onFork={handleForkStandaloneChat}

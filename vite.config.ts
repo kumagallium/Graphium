@@ -202,6 +202,19 @@ export default defineConfig({
     // CJS→ESM 変換を通すために明示 include する（docx-import の EMF 変換で使用）。
     include: ["rtf.js/dist/EMFJS.bundle.js"],
   },
+  // 別ファイルの bundle（?worker&url / new Worker）の出力。mermaid の枠の専用 bundle
+  // （lib/mermaid-frame-entry.ts）は、図の種類ごとの chunk に分かれる（動的 import を持つので ES 形式が要る）。
+  // assets/mermaid-frame/ にまとめ、PWA の precache から外す（下。最初に図を描くときだけ読まれる）
+  worker: {
+    format: "es",
+    rollupOptions: {
+      output: {
+        entryFileNames: "assets/mermaid-frame/[name]-[hash].js",
+        chunkFileNames: "assets/mermaid-frame/[name]-[hash].js",
+        assetFileNames: "assets/mermaid-frame/[name]-[hash][extname]",
+      },
+    },
+  },
   build: {
     rollupOptions: {
       // Multi-page: root `/` serves the landing page, `/app/` serves the editor.
@@ -242,6 +255,10 @@ export default defineConfig({
           "**/tesseract/**",
           "fonts/jp/*.woff2",
           "fonts/jp/**/*.woff2",
+          // mermaid の枠の専用 bundle（約 5MB と図の種類ごとの chunk）。図を最初に描くときだけ読まれる
+          // ので、SW のインストールでは落とさない。about:blank の枠は SW に制御されないので、
+          // runtimeCaching でも覚えられない（Web 版のオフラインでは図はソース表示に落ちる）
+          "assets/mermaid-frame/**",
         ],
         maximumFileSizeToCacheInBytes: 10 * 1024 * 1024, // 10MB（BlockNote 等のバンドルが大きいため）
         // Google API や Drive API はキャッシュしない

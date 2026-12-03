@@ -123,6 +123,16 @@ export function blocksToMarkdown(blocks: any[], depth = 0, options: InlineTextOp
         if (math) out.push(math);
         break;
       }
+      case "diagram": {
+        // 図ブロックは文を props.source に持つ（content は無い）ので、ここで拾わないと消える。
+        // 文の中に ``` があっても閉じられないよう、外側の fence を内側の最長より長くする
+        const source = typeof block.props?.source === "string" ? block.props.source : "";
+        if (!source.trim()) break;
+        const longest = Math.max(0, ...(source.match(/`+/g) ?? []).map((run: string) => run.length));
+        const fence = "`".repeat(Math.max(3, longest + 1));
+        out.push(`${fence}mermaid\n${source}\n${fence}`);
+        break;
+      }
       case "image":
       case "video":
       case "audio":

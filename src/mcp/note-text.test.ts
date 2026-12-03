@@ -303,3 +303,23 @@ describe("blocksToMarkdown: mcpApp", () => {
     expect(blocksToMarkdown([{ type: "mcpApp", props: { server: "", tool: "", input: "{}", result: "" } }])).toBe("");
   });
 });
+
+describe("blocksToMarkdown（図ブロック）", () => {
+  it("```mermaid のフェンスで出す（黙って落とさない）", () => {
+    const md = blocksToMarkdown([
+      { type: "paragraph", content: text("前"), children: [] },
+      { type: "diagram", props: { source: "flowchart TD\n  A --> B", kind: "mermaid" }, children: [] },
+    ]);
+    expect(md).toContain("```mermaid\nflowchart TD\n  A --> B\n```");
+  });
+
+  it("文の中の ``` より長い fence で囲む", () => {
+    const md = blocksToMarkdown([{ type: "diagram", props: { source: "A[```x```]" }, children: [] }]);
+    expect(md.startsWith("````mermaid\n")).toBe(true);
+    expect(md.endsWith("\n````")).toBe(true);
+  });
+
+  it("文が空なら何も出さない", () => {
+    expect(blocksToMarkdown([{ type: "diagram", props: { source: "" }, children: [] }])).toBe("");
+  });
+});

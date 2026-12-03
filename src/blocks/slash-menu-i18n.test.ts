@@ -28,6 +28,7 @@ import { bookmarkSlashItem } from "./bookmark";
 import { calloutSlashItem } from "./callout";
 import { chartSlashItem } from "./chart";
 import { mathSlashItem } from "./math";
+import { diagramSlashItem } from "./diagram";
 import { columnsSlashItem } from "./multi-column";
 import { pdfSlashItem } from "./pdf-viewer";
 import { sharedCitationSlashItem } from "./shared-citation";
@@ -125,6 +126,7 @@ const slashItems: Record<string, unknown> = {
   calloutSlashItem,
   chartSlashItem,
   mathSlashItem,
+  diagramSlashItem,
   columnsSlashItem,
   pdfSlashItem,
   sharedCitationSlashItem,

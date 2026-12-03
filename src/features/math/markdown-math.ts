@@ -16,6 +16,7 @@
 import { maskCodeRegions, unmaskCodeRegions } from "../../lib/markdown-code-regions";
 import { guardScriptTagEscapes, markScriptTags, restoreScriptTags } from "../../lib/script-styles";
 import { decodeEntitiesInBlocks } from "../../lib/markdown-entities";
+import { liftMermaidBlocks } from "../diagram/lift-mermaid";
 
 /** 退避した数式 1 個 */
 export type MathStash = {
@@ -234,7 +235,8 @@ export function parseMarkdownToBlocksWithMath(editor: any, markdown: string): an
   // そのテキスト片を restoreMath が inlineMath に展開できる。
   // 文字参照（&amp; など）は BlockNote 0.51 からのパーサが戻さないので、ここで戻す
   // （lib/markdown-entities.ts。上付き・下付きの中は restoreScriptTags が戻し済み）
-  return restoreMath(decodeEntitiesInBlocks(restoreScriptTags(blocks)), math);
+  // 言語が mermaid のコードブロックは図ブロックにする（features/diagram/lift-mermaid.ts）
+  return liftMermaidBlocks(restoreMath(decodeEntitiesInBlocks(restoreScriptTags(blocks)), math));
 }
 
 // ─────────────────────────────────────────────

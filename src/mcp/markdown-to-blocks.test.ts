@@ -641,3 +641,19 @@ describe("save.mjs と同じブロックを出す", () => {
     });
   }
 });
+
+describe("mermaid のコードフェンスは diagram ブロックになる", () => {
+  it("言語が mermaid のフェンスだけ diagram。ほかの言語は従来どおり codeBlock", () => {
+    const blocks = markdownToBlocks("```mermaid\nflowchart TD\n  A --> B\n```\n\n```js\nconst a = 1;\n```");
+    expect(blocks[0]).toMatchObject({ type: "diagram", props: { source: "flowchart TD\n  A --> B", kind: "mermaid" } });
+    expect(blocks[1]).toMatchObject({ type: "codeBlock" });
+  });
+
+  it("diagram → Markdown（get_note）→ diagram で文が変わらない", () => {
+    const source = "flowchart TD\n  A[開始] --> B{条件}\n  B -->|はい| C[完了]\n\n  C --> A";
+    const md = blocksToMarkdown([{ id: "d", type: "diagram", props: { source, kind: "mermaid" }, children: [] }]);
+    const back = markdownToBlocks(md);
+    expect(back).toHaveLength(1);
+    expect((back[0].props as Record<string, unknown>).source).toBe(source);
+  });
+});

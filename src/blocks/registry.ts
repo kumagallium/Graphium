@@ -22,6 +22,7 @@ import { sharedCitationBlock } from "./shared-citation";
 import { dataTableBlock } from "./data-table";
 import { meetingTranscriptBlock } from "./meeting-transcript";
 import { mcpAppBlock } from "./mcp-app";
+import { diagramBlock } from "./diagram";
 import { normalizeCodeLanguage } from "../lib/code-language";
 
 // この配列に載せるのは「BlockNote が知らないブロック型」だけ。
@@ -45,6 +46,7 @@ export const customBlockEntries: CustomBlockEntry[] = [
   dataTableBlock,
   meetingTranscriptBlock,
   mcpAppBlock,
+  diagramBlock,
 ];
 
 export const CUSTOM_BLOCK_TYPES: ReadonlySet<string> = new Set(

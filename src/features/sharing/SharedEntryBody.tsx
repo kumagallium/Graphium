@@ -26,6 +26,7 @@ import { SandboxEditor } from "../../base/editor";
 import { customBlockEntries, sanitizeBlocksForLoad } from "../../blocks/registry";
 import { useRemoteContentScope } from "../../blocks/remote-content";
 import { McpAppAutoLoadContext } from "../../blocks/mcp-app/auto-load";
+import { DiagramAutoLoadContext } from "../../blocks/diagram/auto-load";
 import {
   LabelStoreProvider,
   ProvLabelsEnabledProvider,
@@ -324,6 +325,8 @@ export function SharedNotePreview({
                   <AiAssistantProvider aiAvailable={false}>
                     {/* 他人のノートにある道具の画面は、押すまで読み込まない */}
                     <McpAppAutoLoadContext.Provider value={false}>
+                    {/* 他人のノートの図は、押すまで描かない（コードは見せる） */}
+                    <DiagramAutoLoadContext.Provider value={false}>
                     <SandboxEditor
                       key={renderSeq}
                       blocks={customBlockEntries}
@@ -332,6 +335,7 @@ export function SharedNotePreview({
                       remoteContentScope={remoteScope}
                       onEditorReady={onEditorReady}
                     />
+                    </DiagramAutoLoadContext.Provider>
                     </McpAppAutoLoadContext.Provider>
                   </AiAssistantProvider>
                 </BlockAlignmentProvider>
