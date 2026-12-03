@@ -197,7 +197,7 @@ When an AI model is connected and the switch is on, each sentence goes in right 
 - **If the AI does not answer.** If there is no answer in 20 seconds, the sentence stays as it was heard. If the AI cannot be used because of how it is connected or its key, Graphium does not call it again until you next start writing by voice.
 - **What I measured.** With a script of 24 utterances in synthesized speech, the AI told dictation from a request correctly every time, and the wait was 1.5 to 2.5 seconds at the median. The conditions and limits are in the [record of the measurement](/evaluations/voice-writing-turn).
 
-### Talking to the AI {#ask-ai-by-voice}
+### Talking to the AI <Badge type="tip" text="Added in v0.190.0 (2026-12-03)" /> {#ask-ai-by-voice}
 
 With an AI model connected, a question or request to the AI is not written into the note. It is sent to that note's chat, exactly as if you had typed it there. You do not need to address the AI. When the AI that checks each utterance (the same switch as above) takes an utterance for a question or request to the AI, or for a request about a record that already exists, it goes to the chat as you said it. The AI's rewritten version is not sent. Addressing the AI ("Hey AI, …") remains as a sure shortcut: it does not wait for the AI's judgment. The answer appears in the chat on the right. It is not read aloud.
 
