@@ -121,6 +121,12 @@ function setStatuses(ids: string[], status: EditProposalStatus): void {
     ?.catch((err: unknown) => console.warn("修正案の状態を保存できませんでした:", err));
 }
 
+/** 変更 1 つの今の状態（画面の外から読む。声での返事が使う）。読み込みを待ってから返す */
+export async function readEditProposalStatus(changeId: string): Promise<EditProposalStatus> {
+  await ensureLoaded();
+  return statuses[changeId] ?? "pending";
+}
+
 /** 変更 ID → 状態（読み込み前は空） */
 export function useEditProposalStatuses(): Readonly<Record<string, EditProposalStatus>> {
   const [snapshot, setSnapshot] = useState(statuses);

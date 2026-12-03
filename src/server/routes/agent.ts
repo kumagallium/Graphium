@@ -104,6 +104,11 @@ app.post("/run", async (c) => {
     messages?: ModelMessage[];
     server_names?: string[];
     disabled_tools?: string[];
+    /**
+     * true なら、この実行には MCP の道具を渡さない（画面が実行する道具 client_tools は別）。
+     * 声で書くとき、AI が頼みごとと見分けてチャットへ渡した発話に付く: 周りの音が、外へ出られる道具を動かさないため
+     */
+    no_mcp?: boolean;
     /** Wiki Retriever が検索したコンテキスト（フロントエンドで embedding 検索済み） */
     wiki_context?: string;
     /** grounding スコープ。"external"（外部参照）のとき Web 検索の強制指示を注入する */
@@ -166,6 +171,7 @@ app.post("/run", async (c) => {
   const { servers: mcpServers, manualServers, registryServers } = await buildChatMcpServers(c, {
     serverNames: body.server_names,
     disabledTools: body.disabled_tools,
+    none: body.no_mcp === true,
   });
 
   // Wiki コンテキストを注入（Retriever 結果）

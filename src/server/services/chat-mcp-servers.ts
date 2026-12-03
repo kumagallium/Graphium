@@ -23,7 +23,7 @@ export type ChatMcpServers = {
  */
 export async function buildChatMcpServers(
   c: Context,
-  filter: { serverNames?: string[]; disabledTools?: string[] } = {},
+  filter: { serverNames?: string[]; disabledTools?: string[]; /** true なら MCP の道具を 1 つも渡さない */ none?: boolean } = {},
 ): Promise<ChatMcpServers> {
   const manualServers = getManualMcpServers(c);
   const envRegistryUrl = getRegistryUrl(c).replace(/\/$/, "");
@@ -34,7 +34,7 @@ export async function buildChatMcpServers(
   const allowedNames = filter.serverNames && filter.serverNames.length > 0 ? new Set(filter.serverNames) : null;
   const disabledNames = new Set(filter.disabledTools ?? []);
   const passesFilter = (name: string): boolean =>
-    (!allowedNames || allowedNames.has(name)) && !disabledNames.has(name);
+    !filter.none && (!allowedNames || allowedNames.has(name)) && !disabledNames.has(name);
 
   // (1) Crucible Registry 由来のサーバー。すべて remote 接続。
   const registryEndpoints: MCPServerInfo[] = registryServers

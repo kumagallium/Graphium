@@ -16,7 +16,7 @@ import {
 import { initialAutoStopState, stepAutoStop, type AutoStopState } from "../voice-input/auto-stop";
 import { cleanVoiceText } from "../voice-input/clean-text";
 import { buildVoiceHint, currentVoiceHintTerms, VOICE_HINT_MAX_CHARS } from "../voice-input/hint-terms";
-import { parseVoiceUtterance } from "./commands";
+import { parseProposalReply, parseVoiceUtterance, type VoiceAction } from "./commands";
 import { getLocale } from "../../i18n";
 import { toGenerationLanguage } from "../../lib/language";
 import {
@@ -36,7 +36,7 @@ import {
 } from "./editor-ops";
 import type { VoiceInputRecord } from "../document-provenance/types";
 import { dropVoiceInput, logVoiceInput, markVoiceInputTidied, peekVoiceInput } from "./voice-input-log";
-import { setVoiceWritingState, type VoiceWritingError } from "./store";
+import { setVoiceWritingState, type VoiceWritingError, type VoiceWritingNotice } from "./store";
 import {
   cleanHeadingText,
   isTableGrounded,
@@ -49,6 +49,37 @@ import { requestVoiceTurn } from "./turn-service";
 
 /** 終えてから、AI の結果を反映してよい時間 */
 export const VOICE_TURN_GRACE_MS = 20_000;
+
+/** AI の答えを待つ上限。過ぎたら声の側は待つのをやめる（答えはチャットに出る） */
+export const VOICE_ASK_TIMEOUT_MS = 180_000;
+
+/** 提案に声で返事できる時間。過ぎたら「入れて」は文として書く（古い提案を意図せず反映しない） */
+export const VOICE_PROPOSAL_REPLY_MS = 180_000;
+
+/**
+ * AI の答えに付いた変更の提案を、声で扱うための口（作るのは ask-bridge.ts）。
+ * 反映は編集カードと同じ道を通る（今の本文と照らし、当てられない変更は当てない）
+ */
+export type VoiceAskProposal = {
+  /** まだ決めていない変更を全部反映する。1 つでも反映できたら true */
+  apply: () => Promise<boolean>;
+  decline: () => void;
+  /** 反映を取り消す。戻せたら true */
+  undo: () => Promise<boolean>;
+};
+
+/**
+ * AI の答え。proposal は、変更の提案があるときだけ。
+ * sent が false なら、チャットに送る前に止まった（言葉がチャットにも残っていないので、文としてノートに書く）
+ */
+export type VoiceAskAnswer = { proposal: VoiceAskProposal | null; sent?: boolean };
+
+/**
+ * 発話をチャットへ渡す。答えられなかったら null。
+ * judged が true なら、呼びかけ（「AI に、…」）ではなく AI が頼みごとと見分けた発話。
+ * 本人が AI に向けて言ったとは限らない（周りの声・再生中の音でも起きうる）ので、渡す側は外へ出られる道具を付けない
+ */
+export type VoiceAsk = (text: string, opts?: { judged?: boolean }) => Promise<VoiceAskAnswer | null>;
 
 /** AI の結果待ちの発話 1 つ（書いた段落と、結果が来たときの扱いに要るもの） */
 type Turn = {
@@ -69,7 +100,15 @@ type UndoEntry =
       spoken: string;
       /** 表に置き換えて落とした段落の、保存前の声の記録（取り消したら溜め直す） */
       voice: VoiceInputRecord[];
-    };
+    }
+  /** 声で「入れて」と返事した AI の提案。done は反映の結果（反映の最中に「取り消し」と言われても、終わるのを待って戻す） */
+  | { kind: "proposal"; proposal: VoiceAskProposal; done: Promise<boolean> }
+  /**
+   * AI に渡した発話。戻せないが、直後の「取り消し」が前の文を消さないよう山に置く。
+   * spoken があるのは、AI が頼みごとと見分けて渡したもの: 「取り消し」は「それは頼みごとではなかった」の
+   * 意味にもなるので、話した文をノートに書き戻す（チャットに渡した分は戻らない）
+   */
+  | { kind: "ask"; spoken?: string; prevPending?: Session["pending"] };
 
 type Session = {
   /** 開いているノートの id（声の記録を溜める先） */
@@ -86,6 +125,12 @@ type Session = {
   useAi: boolean;
   /** AI が使えないと分かったら true（この回は呼ばない） */
   aiDisabled: boolean;
+  /** 「AI に、…」の渡し先（AI がつながっていなければ無い） */
+  ask: VoiceAsk | null;
+  /** AI の答えを待っている最中か */
+  asking: boolean;
+  /** 返事を待っている提案（出した時刻つき） */
+  pending: { proposal: VoiceAskProposal; at: number } | null;
   /** AI の結果を発話の順に反映するための鎖 */
   chain: Promise<void>;
   /** 終えた時刻（終えていなければ null） */
@@ -141,12 +186,38 @@ const STEP_HINT_MAX = 60;
 
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
-/** ステップの題を先頭に、あとは use-voice-input と同じ作り（全体は VOICE_HINT_MAX_CHARS 以内） */
+/** 「ステップ 2」「Step 3」「手順 1」のような、番号だけの題か */
+const GENERIC_STEP_TITLE_RE = /^(?:ステップ|すてっぷ|step|手順|工程)?[\s　]*[0-9０-９一二三四五六七八九十]+(?:番目?)?$/i;
+
+/**
+ * 聞き取りが、渡したヒントの語をそのまま繰り返しただけの文か（「ステップ 2 ステップ 2 ステップ 2」「焼成 焼成 焼成」）。
+ * 短い発話・雑音のある発話で起きる（2026-12-03 の測定: 番号だけの題をヒントに渡すと、雑音つきの短い発話 56 本のうち
+ * 30 本以上がこの形になった）。題が 2 回以上並び、ほかに何も無い文だけを当てる（「ステップ 2」1 回は合図）
+ */
+export function isHintEcho(text: string, stepTitles: string[]): boolean {
+  const squash = (x: string) => x.normalize("NFKC").replace(/[\s　。、.,!！?？，]+/g, "").toLowerCase();
+  let rest = squash(text);
+  if (!rest) return false;
+  const titles = [...new Set(stepTitles.map(squash).filter(Boolean))].sort((a, b) => b.length - a.length);
+  let count = 0;
+  for (let guard = 0; guard < 200 && rest; guard++) {
+    const hit = titles.find((t) => rest.startsWith(t));
+    if (!hit) return false;
+    rest = rest.slice(hit.length);
+    count += 1;
+  }
+  return count >= 2;
+}
+
+/**
+ * ステップの題を先頭に、あとは use-voice-input と同じ作り（全体は VOICE_HINT_MAX_CHARS 以内）。
+ * 番号だけの題（「ステップ 2」）は入れない: 聞き違いを直す手がかりにならず、聞き取りがヒントを繰り返す原因になる
+ */
 export function buildWritingHint(stepTitles: string[], terms: readonly string[], userVocabulary: string): string {
   let head = "";
   for (const t of stepTitles) {
     const title = t.replace(/\s+/g, " ").trim();
-    if (!title) continue;
+    if (!title || GENERIC_STEP_TITLE_RE.test(title.normalize("NFKC"))) continue;
     const next = head ? `${head} ${title}` : title;
     if (next.length > STEP_HINT_MAX) break;
     head = next;
@@ -178,8 +249,139 @@ function logLive(s: Session, blockId: string, extra?: Partial<VoiceInputRecord>)
   logVoiceInput(s.noteId, { blockId, spokenAt: new Date().toISOString(), via: "live", ...extra });
 }
 
-/** 山の 1 つを元に戻す */
-function undoEntry(s: Session, editor: any, e: UndoEntry): void {
+function notify(notice: VoiceWritingNotice): void {
+  setVoiceWritingState({ notice, noticeAt: Date.now() });
+}
+
+/** 返事を待っている提案（時間が過ぎていたら捨てる） */
+function pendingProposal(s: Session): VoiceAskProposal | null {
+  if (!s.pending) return null;
+  if (Date.now() - s.pending.at > VOICE_PROPOSAL_REPLY_MS) {
+    s.pending = null;
+    return null;
+  }
+  return s.pending.proposal;
+}
+
+/** 「AI に、…」をチャットへ渡す。聞き取りは止めない（答えを待つあいだも書ける） */
+function startAsk(
+  s: Session,
+  text: string,
+  spoken: string,
+  /** AI が見分けた頼みごと: 山のどこに置くか（書いた文の項目があった位置）。「取り消し」で文を書き戻せるようにする */
+  judged?: { at: number },
+): void {
+  const ask = s.ask;
+  if (!ask) return;
+  // 前の提案は、新しい頼みごとで流す（どの提案への返事か分からなくなるため）。
+  // ただし渡せなかった・答えが出なかった・AI の見分け違いを「取り消し」たときは、返事待ちに戻す
+  const prevPending = s.pending;
+  const restorePending = () => {
+    if (current === s && !s.pending && !s.asking) s.pending = prevPending;
+  };
+  const entry: UndoEntry = judged ? { kind: "ask", spoken, prevPending } : { kind: "ask" };
+  if (judged && judged.at >= 0 && judged.at <= s.undoStack.length) s.undoStack.splice(judged.at, 0, entry);
+  else s.undoStack.push(entry);
+  s.asking = true;
+  s.pending = null;
+  notify(judged ? "askingJudged" : "asking");
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), VOICE_ASK_TIMEOUT_MS);
+  });
+  void Promise.race([ask(text, judged ? { judged: true } : undefined).catch(() => null), timeout]).then((answer) => {
+    if (timer) clearTimeout(timer);
+    s.asking = false;
+    // 終えたあとに届いた答えは、チャットに出るだけ（声では扱わない）
+    if (current !== s) return;
+    if (!answer) {
+      restorePending();
+      notify("askFailed");
+      return;
+    }
+    if (answer.sent === false) {
+      restorePending();
+      // チャットに送る前に止まった: 言葉がどこにも残らないので、文としてノートに書く
+      const i = s.undoStack.indexOf(entry);
+      if (i >= 0) s.undoStack.splice(i, 1);
+      const ed = s.getEditor();
+      const w = ed ? writeAtCursor(ed, spoken, { now: new Date() }) : null;
+      if (w) {
+        s.written.push({ id: w.blockId, text: spoken });
+        s.undoStack.push({ kind: "write", write: w, turn: null });
+        logLive(s, w.blockId);
+      }
+      notify("askKept");
+      return;
+    }
+    if (answer.proposal) {
+      s.pending = { proposal: answer.proposal, at: Date.now() };
+      notify("proposal");
+    } else {
+      notify("answered");
+    }
+  });
+}
+
+/** 提案への返事（「入れて」「やめて」）を行う。反映は、AI の整えの結果と同じ鎖に並べる */
+function answerProposal(s: Session, proposal: VoiceAskProposal, reply: "apply" | "decline"): void {
+  const at = s.pending?.at ?? Date.now();
+  s.pending = null;
+  if (reply === "decline") {
+    proposal.decline();
+    notify("declined");
+    return;
+  }
+  const done = s.chain.then(() => proposal.apply()).catch(() => false);
+  // 山には今すぐ積む（反映が終わる前の「取り消し」が、前に書いた文を消さないように）
+  const entry: UndoEntry = { kind: "proposal", proposal, done };
+  s.undoStack.push(entry);
+  s.chain = done.then((ok) => {
+    if (ok) {
+      notify("applied");
+      return;
+    }
+    const i = s.undoStack.indexOf(entry);
+    if (i >= 0) s.undoStack.splice(i, 1);
+    // 入れられなかった: 言い直せるよう、返事待ちに戻す（新しい提案が出ていなければ。期限は元のまま）
+    if (current === s && !s.pending && !s.asking) s.pending = { proposal, at };
+    notify("applyFailed");
+  });
+}
+
+/** 山の 1 つを元に戻す。提案の取り消しだけは時間がかかるので Promise を返す（ほかはその場で終わる） */
+function undoEntry(s: Session, editor: any, e: UndoEntry, all = false): Promise<void> | void {
+  if (e.kind === "ask") {
+    if (e.spoken === undefined) {
+      notify("askNotUndone");
+      return;
+    }
+    // 「全部取り消して」では書き戻さない（書き戻してもすぐ消すことになる）。チャットに渡した分は戻らないと知らせる
+    if (all) {
+      notify("askNotUndone");
+      return;
+    }
+    // 見分け違いだった: 流した返事待ちの提案を戻す（新しい提案が出ていなければ。期限は元のまま）
+    if (!s.pending && !s.asking && e.prevPending) s.pending = e.prevPending;
+    // AI が頼みごとと見分けた発話: 書き取りとして戻す（もう一度「取り消し」で消せる）
+    const w = writeAtCursor(editor, e.spoken, { now: new Date() });
+    if (w) {
+      s.written.push({ id: w.blockId, text: e.spoken });
+      s.undoStack.push({ kind: "write", write: w, turn: null });
+      logLive(s, w.blockId);
+    }
+    notify("askRestored");
+    return;
+  }
+  if (e.kind === "proposal") {
+    // 反映が終わるのを待ってから戻す。反映のあとに本文が変わっていたら戻さない（編集カードの「元に戻す」と同じ）
+    return e.done
+      .then((ok) => (ok ? e.proposal.undo() : true))
+      .then((ok) => {
+        if (!ok) notify("undoFailed");
+      })
+      .catch(() => notify("undoFailed"));
+  }
   if (e.kind === "write") {
     if (e.turn) {
       // 結果待ちの段落を取り消した: 結果は捨てる
@@ -207,13 +409,26 @@ function undoEntry(s: Session, editor: any, e: UndoEntry): void {
   }
 }
 
-/** 今回書いたものを新しい順に全部戻す。組み直しの取り消しで書き戻した文もその場で戻す */
-function undoAllEntries(s: Session, editor: any): void {
+/**
+ * 今回書いたものを新しい順に全部戻す。組み直しの取り消しで書き戻した文もその場で戻す。
+ * 提案の取り消しは終わるのを待ってから、それより前のものを戻す（待たずに前の文を消すと、
+ * 本文が「入れた直後」と違ってしまい、提案が戻らない）。提案が無ければ、その場で全部終わる
+ */
+async function undoAllEntries(s: Session, editor: any): Promise<void> {
   for (let guard = 0; guard < 500; guard++) {
     const e = s.undoStack.pop();
     if (!e) break;
-    undoEntry(s, editor, e);
+    const waiting = undoEntry(s, editor, e, true);
+    if (waiting) await waiting;
   }
+}
+
+/** 山のいちばん上を戻す。提案の取り消しは、AI の結果の反映と同じ鎖に並べる */
+function undoLast(s: Session, editor: any): void {
+  const e = s.undoStack.pop();
+  if (!e) return;
+  const waiting = undoEntry(s, editor, e);
+  if (waiting) s.chain = s.chain.then(() => waiting);
 }
 
 /** 発話 1 つを AI に渡す。結果は発話の順に 1 つずつ反映する（聞き取りは止めない） */
@@ -279,10 +494,24 @@ function applyTurnResult(s: Session, turn: Turn, res: TurnResponse): void {
     }
     return;
   }
-  if (r.type === "existing") {
-    // 既にある記録は変えない。話した文は消さずに書き取りとして残す（AI が書き取りを頼みごとと
-    // 見違えても言葉を失わない。要らなければ「取り消し」で消せる）
-    setVoiceWritingState({ notice: "existing", noticeAt: Date.now() });
+  if (r.type === "existing" || r.type === "ask") {
+    // 既にある記録への頼みごと・AI への質問: 話した文をそのままノートのチャットへ渡す（AI が書き直した文は渡さない）。
+    // 渡せないとき（渡し先が無い・前の答えを待っている・終えたあと・段落を手で触った）は、書き取りのまま残す
+    if (!s.ask || s.endedAt !== null) {
+      if (r.type === "existing") notify("existing");
+      return;
+    }
+    if (s.asking) {
+      notify("askBusy");
+      return;
+    }
+    if (currentBlockText(ed, id) !== turn.text) return;
+    const i = writeEntryIndex(s, turn);
+    if (i >= 0) s.undoStack.splice(i, 1);
+    undoWrite(ed, turn.write);
+    dropWritten(s, [id]);
+    dropVoiceInput(s.noteId, id);
+    startAsk(s, turn.text, turn.text, { at: i >= 0 ? i : s.undoStack.length });
     return;
   }
   if (r.type === "cue") {
@@ -299,18 +528,26 @@ function applyTurnResult(s: Session, turn: Turn, res: TurnResponse): void {
         moveToStep(ed, "next");
         break;
       case "goto":
-        moveToStep(ed, r.step);
+        if (moveToStep(ed, r.step) && r.text) {
+          // 「ステップ 2 に〜と入力」: 移った先に、言った中身を書く。山では、消した文の項目があった位置に置く
+          const w = writeAtCursor(ed, r.text, { now: new Date() });
+          if (w) {
+            s.written.push({ id: w.blockId, text: r.text });
+            const entry: UndoEntry = { kind: "write", write: w, turn: null };
+            if (i >= 0) s.undoStack.splice(i, 0, entry);
+            else s.undoStack.push(entry);
+            logLive(s, w.blockId);
+          }
+        }
         break;
       case "bottom":
         moveToEnd(ed);
         break;
-      case "undo": {
-        const e = s.undoStack.pop();
-        if (e) undoEntry(s, ed, e);
+      case "undo":
+        undoLast(s, ed);
         break;
-      }
       case "undoAll":
-        undoAllEntries(s, ed);
+        void undoAllEntries(s, ed);
         break;
       case "end":
         // 終えたあとに届いた結果なら何もしない（end は current が違えば無視されるが、明示しておく）
@@ -463,25 +700,41 @@ async function transcribeAndContinue(s: Session): Promise<void> {
   }
   if (current !== s) return; // stop のあとに届いた結果は書かない
 
-  const text = isLikelyHallucination(raw) ? "" : cleanVoiceText(raw);
+  // 幻聴と、ヒントの繰り返しは捨てる（文として書かない・合図としても扱わない）
+  const heard = isLikelyHallucination(raw) ? "" : cleanVoiceText(raw);
+  const text = heard && isHintEcho(heard, titles) ? "" : heard;
   const ed = s.getEditor();
   if (!ed) {
     end(s, null);
     return;
   }
-  if (text) {
-    const action = parseVoiceUtterance(text, collectAllSteps(ed.document ?? []));
+  // 提案が出ているあいだだけ、「入れて」「やめて」を返事として受ける
+  const proposal = text ? pendingProposal(s) : null;
+  const reply = proposal ? parseProposalReply(text) : null;
+  if (proposal && reply) {
+    answerProposal(s, proposal, reply);
+  } else if (text) {
+    let action: VoiceAction = parseVoiceUtterance(text, collectAllSteps(ed.document ?? []));
+    // 返事を待っている提案が無いのに「反映して」「採用して」と言われた（時間切れ・別の頼みごとで流れた）:
+    // 文として残すが、AI には渡さない（チャットへ行って「カードから適用してください」と返るだけになる）
+    const staleReply = action.kind === "text" && !!s.ask && parseProposalReply(text) === "apply";
+    if (action.kind === "ask" && (!s.ask || s.asking)) {
+      // AI がつながっていない・前の答えを待っている: 話した言葉は失わず、文として残す
+      if (s.asking) notify("askBusy");
+      action = { kind: "text", text };
+    }
     switch (action.kind) {
+      case "ask":
+        startAsk(s, action.text, text);
+        break;
       case "end":
         end(s, null);
         return;
-      case "undo": {
-        const e = s.undoStack.pop();
-        if (e) undoEntry(s, ed, e);
+      case "undo":
+        undoLast(s, ed);
         break;
-      }
       case "undoAll":
-        undoAllEntries(s, ed);
+        void undoAllEntries(s, ed);
         break;
       case "bottom":
         moveToEnd(ed);
@@ -505,10 +758,11 @@ async function transcribeAndContinue(s: Session): Promise<void> {
         if (w) {
           s.written.push({ id: w.blockId, text: action.text });
           const turn: Turn | null =
-            s.useAi && !s.aiDisabled ? { write: w, text: action.text, cancelled: false } : null;
+            s.useAi && !s.aiDisabled && !staleReply ? { write: w, text: action.text, cancelled: false } : null;
           s.undoStack.push({ kind: "write", write: w, turn });
           logLive(s, w.blockId);
           if (turn) startTurn(s, ed, turn, titles, hint);
+          if (staleReply) notify("replyNoProposal");
         }
         break;
       }
@@ -530,11 +784,14 @@ export async function startVoiceWriting({
   noteId,
   getEditor,
   useAi = false,
+  ask,
 }: {
   noteId: string;
   getEditor: () => any;
   /** 聞き違いを AI で直し、頼んだ形に整えるか（設定が true で AI のモデルが使えるとき） */
   useAi?: boolean;
+  /** 「AI に、…」の渡し先。渡さなければ、その発話は文として書く */
+  ask?: VoiceAsk;
 }): Promise<void> {
   if (current) return;
   const s: Session = {
@@ -546,6 +803,9 @@ export async function startVoiceWriting({
     written: [],
     useAi,
     aiDisabled: false,
+    ask: ask ?? null,
+    asking: false,
+    pending: null,
     chain: Promise.resolve(),
     endedAt: null,
     unlistens: [],

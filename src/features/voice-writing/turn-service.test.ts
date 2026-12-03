@@ -22,6 +22,11 @@ describe("requestVoiceTurn", () => {
     expect(sent.model).toBe("m-x");
     expect(sent.recent).toHaveLength(2);
   });
+  it("ask を返す", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(ok({ type: "ask" }));
+    expect(await requestVoiceTurn({ ...base, recent })).toEqual({ type: "ask" });
+  });
+
   it("recent は新しい側だけ送る", async () => {
     const many = Array.from({ length: MAX_VOICE_TURN_RECENT + 3 }, (_, i) => ({ id: `p${i}`, text: "x" }));
     const f = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(ok({ type: "text", text: "あ" }));
