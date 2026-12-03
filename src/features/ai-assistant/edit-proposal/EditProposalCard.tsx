@@ -3,12 +3,15 @@
 // AI が書き換えの道具（propose_edit）を呼ぶと、その場では書き換えず、回答の下に
 // ブロックごとの前後の差分を並べる。利用者が「反映」を押したときだけ保存する。
 // - 1 枚 = 1 つの対象（ノート・スキル）。中に変更（置き換え・追加・削除）を並べる
+// - チャートの見た目の提案（op: "chart"）は、前後の本文ではなく「変わる点」の箇条を出す。
+//   列の割り当てが変わるものは別枠で目立たせる（値はすべてテキストとして描く）
 // - 状態: 未決 → 反映済み / やめた / 古い（案を出した後に本文が変わった）/ 失敗
 // - 「すべて反映」は未決の変更だけをまとめて反映する
 
 import { Check, FileText, Sparkles, Undo2, X } from "lucide-react";
 import { useT } from "../../../i18n";
 import type { ChatEditChange, ChatEditProposal } from "../../../lib/document-types";
+import { summarizeChartChange } from "./chart-style";
 
 /** busy = サイドピーク・別ウィンドウの未保存の編集を書き出せず、書かなかった。もう一度押せる */
 export type EditProposalStatus = "pending" | "applied" | "declined" | "stale" | "failed" | "busy";
@@ -126,7 +129,13 @@ function ChangeRow({
 }) {
   const t = useT();
   const opLabel = t(
-    change.op === "replace" ? "editProposal.opReplace" : change.op === "insert" ? "editProposal.opInsert" : "editProposal.opDelete",
+    change.op === "replace"
+      ? "editProposal.opReplace"
+      : change.op === "insert"
+        ? "editProposal.opInsert"
+        : change.op === "chart"
+          ? "editProposal.opChart"
+          : "editProposal.opDelete",
   );
   const settled = change.status !== "pending" && change.status !== "busy";
 
@@ -141,7 +150,8 @@ function ChangeRow({
       {change.status === "busy" && (
         <p className="px-2 pb-1 text-xs text-amber-700 dark:text-amber-400">{t("editProposal.statusBusy")}</p>
       )}
-      {change.op !== "insert" && change.before !== undefined && (
+      {change.op === "chart" && <ChartChangeBody before={change.before} after={change.after ?? ""} />}
+      {change.op !== "insert" && change.op !== "chart" && change.before !== undefined && (
         <Block tone="before" label={t("editProposal.before")} text={change.before} strike={change.op === "delete"} />
       )}
       {change.op === "insert" && change.before !== undefined && (
@@ -149,10 +159,47 @@ function ChangeRow({
           {t("editProposal.insertAfter", { text: oneLine(change.before) })}
         </p>
       )}
-      {change.op !== "delete" && change.after !== undefined && (
+      {change.op !== "delete" && change.op !== "chart" && change.after !== undefined && (
         <Block tone="after" label={t("editProposal.after")} text={change.after} />
       )}
     </div>
+  );
+}
+
+/** チャートの見た目の「変わる点」。設定の差から作る（列の割り当ては別枠） */
+function ChartChangeBody({ before, after }: { before: string; after: string }) {
+  const t = useT();
+  const lines = summarizeChartChange(before, after, t);
+  const settings = lines.filter((l) => !l.column);
+  // 値は翻訳の差し込みを通さず、別のテキストとして並べる（{to} のような文字を含んでいても崩れない）
+  const row = (l: (typeof lines)[number]) => (l.kind === "change" ? <>{l.label}: {l.from} → {l.to}</> : <>{l.text}</>);
+  const columns = lines.filter((l) => l.column);
+  return (
+    <>
+      {(settings.length > 0 || columns.length === 0) && (
+        <div className="bg-emerald-50 px-2 py-1.5 dark:bg-emerald-950/30">
+          {settings.length > 0 ? (
+            <ul className="list-disc space-y-0.5 pl-4 text-xs text-foreground">
+              {settings.map((l, i) => (
+                <li key={i} className="break-words">{row(l)}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-xs text-muted-foreground">{t("editProposal.chartNoDiff")}</p>
+          )}
+        </div>
+      )}
+      {columns.length > 0 && (
+        <div className="bg-amber-50 px-2 py-1.5 dark:bg-amber-950/30">
+          <p className="pb-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-300">{t("editProposal.chartColumnsTitle")}</p>
+          <ul className="list-disc space-y-0.5 pl-4 text-xs font-medium text-foreground">
+            {columns.map((l, i) => (
+              <li key={i} className="break-words">{row(l)}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </>
   );
 }
 

@@ -11,6 +11,7 @@
 //   置き換えも削除もしない（後ろに足すのは可）
 
 import { blockToMarkdown, parseMarkdownToBlocks } from "../../skill/skill-service";
+import { CHART_BLOCK_TYPE, applyChartChange, chartRawConfig, describeChartForAi } from "./chart-style";
 
 /** 文字のブロックとして書き換えを許す種別 */
 const TEXT_BLOCK_TYPES = new Set(["paragraph", "heading", "bulletListItem", "numberedListItem", "quote"]);
@@ -18,7 +19,8 @@ const TEXT_BLOCK_TYPES = new Set(["paragraph", "heading", "bulletListItem", "num
 /** 往復で失われない文字の飾り */
 const SAFE_STYLES = new Set(["bold", "code"]);
 
-export type EditOp = "replace" | "insert" | "delete";
+// chart = チャートの見た目の変更（propose_chart_style）。before / after はブロックの props.config（JSON 文字列）
+export type EditOp = "replace" | "insert" | "delete" | "chart";
 
 export type BlockForEdit = {
   /** AI に見せる短い番号（b1 から文書順） */
@@ -32,6 +34,10 @@ export type BlockForEdit = {
   /** 子ブロックを持つか（持つものは消せない） */
   hasChildren: boolean;
   depth: number;
+  /** チャートのブロックだけ: AI に見せる設定・列名の要約（表の値は含まない） */
+  chart?: string;
+  /** チャートのブロックだけ: 読んだ時点の props.config（提案の時に、読んだ後に変わっていないかを見る） */
+  chartConfig?: string;
 };
 
 export type EditChangeInput = {
@@ -94,6 +100,7 @@ export function listBlocksForEdit(blocks: any[], skip: ReadonlySet<string> = new
           rewritable: isRewritable(b),
           hasChildren: Array.isArray(b.children) && b.children.length > 0,
           depth,
+          ...(b.type === CHART_BLOCK_TYPE ? { chart: describeChartForAi(b, blocks), chartConfig: chartRawConfig(b) } : {}),
         });
       }
       if (Array.isArray(b.children) && b.children.length > 0) walk(b.children, depth + 1);
@@ -108,9 +115,13 @@ export function formatBlocksForAi(list: BlockForEdit[]): string {
   return list
     .map((b) => {
       const indent = "  ".repeat(b.depth);
-      const flags = [b.type, ...(b.rewritable ? [] : ["read-only"]), ...(b.hasChildren ? ["has children"] : [])];
+      // チャートは本文としては書き換えられないが、propose_chart_style で見た目を提案できる（read-only とは出さない）
+      const flags = [b.type, ...(b.rewritable || b.chart !== undefined ? [] : ["read-only"]), ...(b.hasChildren ? ["has children"] : [])];
       const text = b.markdown ? b.markdown.replace(/\n/g, " ⏎ ") : "(empty)";
-      return `${indent}[${b.handle} | ${flags.join(", ")}] ${text}`;
+      const head = `${indent}[${b.handle} | ${flags.join(", ")}] ${text}`;
+      if (b.chart === undefined) return head;
+      const detail = b.chart.split("\n").map((l) => `${indent}    ${l}`);
+      return [head, ...detail].join("\n");
     })
     .join("\n");
 }
@@ -141,6 +152,11 @@ export function applyEditChange(blocks: any[], change: EditChangeInput): ApplyRe
   const hit = locate(next, change.blockId);
   if (!hit) return { ok: false, reason: "missing" };
   const target = hit.parent[hit.index];
+  if (change.op === "chart") {
+    // 見た目の変更は本文ではなく props.config だけを置き換える（本文の照合は使わない。古さは設定で見る）
+    const r = applyChartChange(target, change, next);
+    return r.ok ? { ok: true, blocks: next } : r;
+  }
   if (normalizeForCompare(blockOwnMarkdown(target)) !== normalizeForCompare(change.before)) {
     return { ok: false, reason: "stale" };
   }

@@ -210,7 +210,7 @@ function parseTypeConfig(raw: unknown): ChartTypeConfig {
   }
   for (const key of ["xMin", "xMax", "yMin", "yMax", "yRightMin", "yRightMax"] as const) {
     const v = own(raw, key);
-    if (typeof v === "string" && v.length <= LIMITS.range) out[key] = v;
+    if (typeof v === "string" && v.length <= LIMITS.range) out[key] = stripControlChars(v);
   }
   const kind = own(raw, "xAxisKind");
   if (oneOf(["auto", "category", "value", "time"] as const, kind)) out.xAxisKind = kind;

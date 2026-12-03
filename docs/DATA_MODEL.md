@@ -1455,10 +1455,13 @@ type ScopeChat = {
       reason?: string;
       changes: {
         id: string;
-        op: "replace" | "insert" | "delete"; // insert = after blockId
+        // insert = after blockId. chart = a chart block's settings
+        // (`propose_chart_style`): before / after are its `props.config`
+        // JSON, and applying replaces only that prop
+        op: "replace" | "insert" | "delete" | "chart";
         blockId: string;
         before: string;
-        after?: string;                      // Markdown; replace / insert
+        after?: string;                      // Markdown; replace / insert (chart: config JSON)
       }[];
     }[];
     // Assistant messages only: panels of outside MCP servers (MCP Apps)

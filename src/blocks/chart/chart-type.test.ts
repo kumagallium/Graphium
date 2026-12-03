@@ -327,6 +327,14 @@ describe("文字列の掃除・値の丸め・id", () => {
     expect(t.config.xAxisName).toBe("ax");
   });
 
+  it("範囲の文字列（xMin など）からも制御文字・改行・双方向制御文字を除く", () => {
+    const t = parseChartType({
+      ...validRaw(),
+      config: { xMin: `1${BIDI}\n0`, xMax: "5", yMin: `\u00002`, yMax: "9", yRightMin: `3${BIDI}`, yRightMax: "4\n" },
+    })!;
+    expect(t.config).toMatchObject({ xMin: "10", xMax: "5", yMin: "2", yMax: "9", yRightMin: "3", yRightMax: "4" });
+  });
+
   it("version が掃除したあと空なら読み込まない", () => {
     expect(parseChartType({ ...validRaw(), version: BIDI })).toBeNull();
   });

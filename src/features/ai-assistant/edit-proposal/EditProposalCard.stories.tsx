@@ -53,6 +53,27 @@ const SKILL: ChatEditProposal = {
   ],
 };
 
+// チャートの見た目の提案（前後の props.config から「変わる点」を作る。列の割り当ての変更は別枠で目立つ）
+const chartConfig = (over: object, series: object) =>
+  JSON.stringify({ chartType: "line", series: [series], ...over });
+const CHART: ChatEditProposal = {
+  id: "p3",
+  target: { kind: "note", id: "n1", title: "測定 3 回目" },
+  reason: "横軸を逆向きにし、誤差の列を足します。",
+  changes: [
+    {
+      id: "c1",
+      op: "chart",
+      blockId: "x",
+      before: chartConfig({}, { sourceBlockId: "t1", xColumn: "alpha", yColumn: "beta" }),
+      after: chartConfig(
+        { xAxisDetail: { inverse: true }, yAxisName: "level", aspect: "wide" },
+        { sourceBlockId: "t1", xColumn: "alpha", yColumn: "gamma", errorColumn: "delta", lineType: "dashed" },
+      ),
+    },
+  ],
+};
+
 function Interactive({ initial, initialStatuses = {} }: { initial: ChatEditProposal; initialStatuses?: Record<string, EditProposalStatus> }) {
   const [statuses, setStatuses] = useState(initialStatuses);
   const set = (ids: string[], status: EditProposalStatus) =>
@@ -94,3 +115,9 @@ export const MixedStatus: Story = {
 };
 
 export const SkillRewrite: Story = { render: () => <Interactive initial={SKILL} /> };
+
+export const ChartStyle: Story = { render: () => <Interactive initial={CHART} /> };
+
+export const ChartStyleApplied: Story = {
+  render: () => <Interactive initial={CHART} initialStatuses={{ c1: "applied" }} />,
+};

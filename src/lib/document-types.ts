@@ -1118,8 +1118,11 @@ export type ChatEditProposal = {
 /** 修正案の中の 1 件の変更 */
 export type ChatEditChange = {
   id: string;
-  /** replace = 書き換え / insert = 後ろに足す / delete = 消す */
-  op: "replace" | "insert" | "delete";
+  /**
+   * replace = 書き換え / insert = 後ろに足す / delete = 消す /
+   * chart = チャートの見た目の変更（before / after はチャートの props.config の JSON 文字列）
+   */
+  op: "replace" | "insert" | "delete" | "chart";
   /** 対象のブロック ID（insert は直前のブロック） */
   blockId: string;
   /** 案を出したときの対象のブロックの本文（反映の前に今の本文と比べる） */

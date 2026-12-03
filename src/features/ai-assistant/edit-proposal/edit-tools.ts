@@ -1,16 +1,19 @@
 // チャットの書き換えの道具（ブラウザで実行する。サーバーの代理は client-tool-bridge.ts）
 //   read_for_edit: 対象のノート・スキルを、ブロックの番号（b1 …）付きで読む
 //   propose_edit:  変更を修正案として出す。その場では書き換えない（回答の下のカードで利用者が反映する）
+//   propose_chart_style: チャートの見た目（図の型の形）と、系列の列の選び直しを修正案として出す（同じカードに並ぶ）
 // 番号は read_for_edit で読んだ時点のブロックに振る。propose_edit はその時点の本文を before に控え、
 // 反映するときに今の本文と照らす（edit-ops.ts）。
 
 import type { ChatEditChange, ChatEditProposal } from "../../../lib/document-types";
 import { getEditFileHost, readTargetBlocks, type EditTarget } from "./controller";
+import { buildChartStyleChange, chartRawConfig, findBlockById, sameChartConfig } from "./chart-style";
 import { formatBlocksForAi, listBlocksForEdit, markdownToNewBlocks, type BlockForEdit } from "./edit-ops";
 
 export const READ_FOR_EDIT_TOOL = "read_for_edit";
 export const PROPOSE_EDIT_TOOL = "propose_edit";
-export const EDIT_TOOL_NAMES = [READ_FOR_EDIT_TOOL, PROPOSE_EDIT_TOOL] as const;
+export const PROPOSE_CHART_STYLE_TOOL = "propose_chart_style";
+export const EDIT_TOOL_NAMES = [READ_FOR_EDIT_TOOL, PROPOSE_EDIT_TOOL, PROPOSE_CHART_STYLE_TOOL] as const;
 
 /** 1 回の提案で出せる変更の上限（カードが読み切れる量に抑える） */
 const MAX_CHANGES = 20;
@@ -123,12 +126,48 @@ export function createEditToolSession(opts: {
     );
   };
 
+  const proposeChartStyle = async (input: Record<string, unknown>): Promise<string> => {
+    const target = resolve(input.target);
+    if (typeof target === "string") return target;
+    const state = reads.get(keyOf(target));
+    if (!state) return `Error: call ${READ_FOR_EDIT_TOOL} for "${target.title}" first.`;
+    const handle = typeof input.block === "string" ? input.block.trim().replace(/^\[|\]$/g, "") : "";
+    const info = state.blocks.get(handle);
+    if (!info) return `Error: unknown block "${handle}".`;
+    if (info.chartConfig === undefined) return `Error: ${handle} is not a chart.`;
+    // 今のチャートを読み直し、読んだ後に変わっていれば読み直させる（古い設定に重ねて人の変更を消さない）
+    const blocks = await readTargetBlocks(target);
+    const block = blocks ? findBlockById(blocks, info.id) : null;
+    if (!blocks || !block || block.type !== "chart") return `Error: ${handle} is gone. Call ${READ_FOR_EDIT_TOOL} again.`;
+    if (!sameChartConfig(chartRawConfig(block), info.chartConfig)) {
+      return `Error: the chart changed after you read it. Call ${READ_FOR_EDIT_TOOL} again.`;
+    }
+    const built = buildChartStyleChange({ block, blocks, figureType: input.figureType, series: input.series });
+    if (!built.ok) return `Error: ${built.error}`;
+
+    const reason = typeof input.reason === "string" ? input.reason.trim().slice(0, 300) : "";
+    const prev = proposals.get(keyOf(target));
+    // 同じチャートへの提案を出し直したときは、前の案を置き換える
+    const kept = (prev?.changes ?? []).filter((c) => !(c.op === "chart" && c.blockId === info.id));
+    proposals.set(keyOf(target), {
+      id: prev?.id ?? crypto.randomUUID(),
+      target,
+      ...(reason || prev?.reason ? { reason: reason || prev?.reason } : {}),
+      changes: [...kept, { id: crypto.randomUUID(), op: "chart", blockId: info.id, before: built.before, after: built.after }],
+    });
+    return (
+      `Proposed a style change to the chart ${handle} in "${target.title}". Nothing has been changed yet: ` +
+      "the user sees what would change as a card under your answer and chooses whether to apply it."
+    );
+  };
+
   return {
     toolNames: [...EDIT_TOOL_NAMES],
     async execute(name, input) {
       try {
         if (name === READ_FOR_EDIT_TOOL) return await readForEdit(input);
         if (name === PROPOSE_EDIT_TOOL) return await proposeEdit(input);
+        if (name === PROPOSE_CHART_STYLE_TOOL) return await proposeChartStyle(input);
         return `Error: unknown tool ${name}.`;
       } catch (err) {
         return `Error: ${err instanceof Error ? err.message : String(err)}`;

@@ -160,7 +160,7 @@ describe("書き換えの道具", () => {
   it("combineClientTools は名前で振り分ける", async () => {
     const other = { toolNames: ["search_my_knowledge"], execute: async () => "searched" };
     const c = combineClientTools(other, null, createEditToolSession({}));
-    expect(c.names).toEqual(["search_my_knowledge", "read_for_edit", "propose_edit"]);
+    expect(c.names).toEqual(["search_my_knowledge", "read_for_edit", "propose_edit", "propose_chart_style"]);
     expect(await c.execute("search_my_knowledge", {})).toBe("searched");
     expect(await c.execute("nope", {})).toMatch(/unknown tool/);
   });
@@ -264,5 +264,120 @@ describe("反映・やめる・元に戻す", () => {
     declineProposal([p.changes[0].id]);
     await vi.waitFor(() => expect(appData.get("edit-proposal-status")).toEqual({ [p.changes[0].id]: "declined" }));
     expect(saved).toEqual([]);
+  });
+});
+
+describe("チャートの見た目の提案（propose_chart_style）", () => {
+  const cell = (text: string) => [{ type: "text", text, styles: {} }];
+  const chartDoc = () => [
+    para("a", "本文"),
+    {
+      id: "t1",
+      type: "table",
+      props: {},
+      content: { type: "tableContent", rows: [["alpha", "beta", "gamma"], ["1", "98765", "3"]].map((r) => ({ cells: r.map(cell) })) },
+      children: [],
+    },
+    {
+      id: "c1",
+      type: "chart",
+      props: { config: JSON.stringify({ chartType: "line", series: [{ sourceBlockId: "t1", xColumn: "alpha", yColumn: "beta" }] }) },
+      children: [],
+    },
+  ];
+  const cfgOf = (blocks: any[]) => JSON.parse(blocks[2].props.config);
+
+  const propose = async (input: Record<string, unknown> = { figureType: { config: { xAxisDetail: { inverse: true } } } }) => {
+    files.set("n1", makeDoc("パンの記録", chartDoc()));
+    const s = createEditToolSession({ currentNoteId: "n1" });
+    const read = await s.execute("read_for_edit", { target: "this note" });
+    const out = await s.execute("propose_chart_style", { target: "this note", block: "b3", reason: "論文の向きに", ...input });
+    return { s, read, out, p: s.proposals()[0] };
+  };
+
+  it("読む前・チャートでないブロック・知らない番号は断る", async () => {
+    files.set("n1", makeDoc("パンの記録", chartDoc()));
+    const s = createEditToolSession({ currentNoteId: "n1" });
+    expect(await s.execute("propose_chart_style", { target: "this note", block: "b3", figureType: {} })).toMatch(/read_for_edit/);
+    await s.execute("read_for_edit", { target: "this note" });
+    expect(await s.execute("propose_chart_style", { target: "this note", block: "b1", figureType: {} })).toMatch(/not a chart/);
+    expect(await s.execute("propose_chart_style", { target: "this note", block: "b9", figureType: {} })).toMatch(/unknown block/);
+    expect(s.proposals()).toEqual([]);
+  });
+
+  it("提案は修正案になり、まだ何も書き換えない。本文の書き換えはチャートに効かない", async () => {
+    const { s, read, out, p } = await propose();
+    expect(read).toContain("[b3 | chart]");
+    expect(read).not.toContain("98765");
+    expect(out).toContain("Nothing has been changed yet");
+    expect(p.changes).toHaveLength(1);
+    expect(p.changes[0]).toMatchObject({ op: "chart", blockId: "c1" });
+    expect(saved).toEqual([]);
+    const rewrite = await s.execute("propose_edit", { target: "this note", changes: [{ op: "replace", block: "b3", text: "x" }] });
+    expect(rewrite).toMatch(/read-only/);
+  });
+
+  it("読んだ後にチャートが変わっていたら、読み直させる", async () => {
+    files.set("n1", makeDoc("パンの記録", chartDoc()));
+    const s = createEditToolSession({ currentNoteId: "n1" });
+    await s.execute("read_for_edit", { target: "this note" });
+    const changed = chartDoc();
+    changed[2].props = { config: JSON.stringify({ chartType: "bar", series: [{ sourceBlockId: "t1", xColumn: "alpha", yColumn: "beta" }] }) };
+    files.set("n1", makeDoc("パンの記録", changed));
+    expect(await s.execute("propose_chart_style", { target: "this note", block: "b3", figureType: { config: { aspect: "wide" } } })).toMatch(/read_for_edit again/);
+  });
+
+  it("検証に通らない入力はエラーを返す（別の表の列・系列の追加）", async () => {
+    const other = await propose({ figureType: {}, series: [{ index: 1, yColumn: "elsewhere" }] });
+    expect(other.out).toMatch(/^Error: .*not a column/);
+    expect(other.p).toBeUndefined();
+    const add = await propose({ figureType: {}, series: [{ index: 2, yColumn: "gamma" }] });
+    expect(add.out).toMatch(/^Error: .*adding series/);
+  });
+
+  it("同じチャートへの出し直しは前の案を置き換える", async () => {
+    const { s } = await propose();
+    await s.execute("propose_chart_style", { target: "this note", block: "b3", figureType: { config: { aspect: "wide" } } });
+    const [p] = s.proposals();
+    expect(p.changes).toHaveLength(1);
+    expect(cfgOf([0, 0, { props: { config: p.changes[0].after } }])).toMatchObject({ aspect: "wide" });
+  });
+
+  it("反映すると props.config だけが変わり、取り消せる（閉じたノートはファイルに保存）", async () => {
+    const { p } = await propose({ figureType: { config: { xAxisDetail: { inverse: true } } }, series: [{ index: 1, yColumn: "gamma" }] });
+    await applyProposal(p, [p.changes[0].id]);
+    const blocks = files.get("n1")!.pages[0].blocks;
+    expect(cfgOf(blocks).xAxisDetail.inverse).toBe(true);
+    expect(cfgOf(blocks).series[0].yColumn).toBe("gamma");
+    expect(blocks[1]).toEqual(chartDoc()[1]);
+    expect(appData.get("edit-proposal-status")).toEqual({ [p.changes[0].id]: "applied" });
+  });
+
+  it("開いているノートは元に戻せる（その後に触られていれば戻さない）", async () => {
+    const { p } = await propose();
+    let live = structuredClone(files.get("n1")!.pages[0].blocks);
+    registerLiveEditor("n1", { read: () => structuredClone(live), write: (b) => (live = structuredClone(b)) });
+    await applyProposal(p, [p.changes[0].id]);
+    expect(cfgOf(live).xAxisDetail.inverse).toBe(true);
+    expect(await undoProposal([p.changes[0].id])).toBe(true);
+    expect(cfgOf(live).xAxisDetail?.inverse).toBeFalsy();
+
+    await applyProposal(p, [p.changes[0].id]);
+    live[2].props = { config: JSON.stringify({ ...cfgOf(live), yAxisName: "edited" }) };
+    expect(await undoProposal([p.changes[0].id])).toBe(false);
+  });
+
+  it("案の後に設定が変わっていたら stale にして書かない", async () => {
+    const { p } = await propose();
+    const edited = chartDoc();
+    edited[2].props = { config: JSON.stringify({ chartType: "line", yAxisName: "edited", series: [{ sourceBlockId: "t1", xColumn: "alpha", yColumn: "beta" }] }) };
+    files.set("n1", makeDoc("パンの記録", edited));
+    await applyProposal(p, [p.changes[0].id]);
+    expect(saved).toEqual([]);
+    expect(appData.get("edit-proposal-status")).toEqual({ [p.changes[0].id]: "stale" });
+  });
+
+  it("道具の名前に propose_chart_style が入る", () => {
+    expect(createEditToolSession({}).toolNames).toEqual(["read_for_edit", "propose_edit", "propose_chart_style"]);
   });
 });

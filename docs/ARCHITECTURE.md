@@ -2579,7 +2579,7 @@ Notes:
   the rebuild generation only, so indexing thousands of sources does not
   re-render the whole app per source.
 - **Suggested edits from AI chat.** Both chats (beside a note and
-  standalone, but not the How-to help) always hand the model two more
+  standalone, but not the How-to help) always hand the model the editing
   browser tools, independent of the agentic-search setting below:
   `read_for_edit` (a note's or skill's blocks with short handles `b1`,
   `b2` …, marking blocks that hold links, mentions, math or other
@@ -2607,7 +2607,21 @@ Notes:
   writes use; if the edits cannot be flushed, nothing is written and the
   card lets the user try again.
   Undo restores the earlier blocks within the same session, and only if
-  no block's type, props or content changed after the apply. With only these tools the request keeps the chat's
+  no block's type, props or content changed after the apply.
+  A third tool, `propose_chart_style`, suggests a new look for a chart
+  block. `read_for_edit` lists a chart with its current settings in the
+  figure-type shape and the column names of the tables its series read —
+  never table values. The model sends a figure type (no ids or column
+  hints) and, optionally, new X / Y / error columns for existing series.
+  It goes through `parseChartType`; anything the format cannot express
+  is returned to the model as an error rather than dropped, columns must
+  belong to the table the series already reads, and series cannot be
+  added, removed or repointed (checked again when applying, so a saved or
+  imported chat cannot repoint a chart). The change is an ordinary
+  proposal (`op: "chart"`, `before` / `after` being the block's
+  `props.config`), shown as a list of what changes with column
+  reassignments set apart, and applied, refused as stale, or undone
+  through the same flow. With only these tools the request keeps the chat's
   model (the agentic model override applies only when search tools are
   present).
 - **Agentic search in AI chat (experimental, off by default).** The
