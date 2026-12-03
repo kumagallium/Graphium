@@ -3,6 +3,8 @@
 //                               各項目に根拠の発言 id を付けて返す。
 // POST /api/meeting/summarize-merge — 長い会議を分けて要約した結果の重なりを 1 つにまとめる。
 // POST /api/meeting/cleanup   — 文字起こしを読みやすい段落に清書し、各段落に元の発言 id を付けて返す。
+// POST /api/meeting/route-steps — 声の記録（文字起こし）をノートのステップへ振り分ける（付け先と記録の文を返す）。
+// POST /api/meeting/voice-turn — 「声で書く」の発話 1 つを、書き取り・組み直しの頼みごと・既存の記録の変更の頼みごとに分ける。
 // POST /api/meeting/context   — 清書・要約に使うモデルがこのパソコンの LM Studio なら、読み込み中の
 //                               コンテキスト長を返す（送る前に足りるかを画面で確かめる）。
 
@@ -32,6 +34,20 @@ import {
   isMeetingCleanupInputTooLarge,
   sanitizeVocabulary,
 } from "../services/meeting-cleanup.js";
+import {
+  buildVoiceRoutingSystemPrompt,
+  parseVoiceRoutingOutput,
+  isVoiceRoutingInputTooLarge,
+  sanitizeVoiceRoutingSteps,
+  MAX_VOICE_ROUTING_STEPS,
+  MAX_VOICE_ROUTING_TITLE_CHARS,
+} from "../services/voice-routing.js";
+import {
+  buildVoiceTurnSystemPrompt,
+  buildVoiceTurnUserMessage,
+  parseVoiceTurnOutput,
+} from "../services/voice-turn.js";
+import { MAX_VOICE_TURN_RECENT, MAX_VOICE_TURN_TEXT_CHARS } from "../../features/voice-writing/turn-types.js";
 import { maskText, parseMaskTerms } from "../../lib/meeting-mask.js";
 import { noModelRegisteredBody, errorBody, outputTruncatedBody } from "../../lib/ai-error-codes.js";
 import { fetchLoadedContext, isLocalApiBase } from "../services/local-model.js";
@@ -326,6 +342,178 @@ app.post("/cleanup", async (c) => {
     });
   } catch (err) {
     console.error("meeting cleanup error:", err);
+    return c.json(errorBody(err), 500);
+  }
+});
+
+app.post("/route-steps", async (c) => {
+  const body = await c.req
+    .json<{ model?: string; language?: string; utterances?: unknown; steps?: unknown; startStep?: unknown }>()
+    .catch(() => null);
+  if (!body) return c.json({ error: "Invalid JSON body." }, 400);
+
+  if (!isGenerationLanguage(body.language)) {
+    return c.json({ error: `language must be one of: ${GENERATION_LANGUAGES.join(", ")}.` }, 400);
+  }
+  const language = body.language;
+  if (!Array.isArray(body.utterances) || !body.utterances.every(isUtterance)) {
+    return c.json({ error: "utterances is invalid." }, 400);
+  }
+  const utterances = (body.utterances as MeetingUtterance[]).filter((u) => u.text.trim().length > 0);
+  if (utterances.length === 0) {
+    return c.json({ error: "No utterances to route." }, 400);
+  }
+  if (isVoiceRoutingInputTooLarge(utterances, language)) {
+    return c.json(
+      { error: "The transcript is too large to route at once.", code: "INPUT_TOO_LARGE" },
+      413,
+    );
+  }
+  const steps = sanitizeVoiceRoutingSteps(body.steps);
+  if (!steps) return c.json({ error: "steps is invalid." }, 400);
+  const startStep =
+    typeof body.startStep === "number" &&
+    Number.isInteger(body.startStep) &&
+    body.startStep >= 1 &&
+    body.startStep <= steps.length
+      ? body.startStep
+      : 1;
+
+  const modelConfig = resolveModelConfig(c, { modelName: body.model });
+  if (!modelConfig) {
+    return c.json(noModelRegisteredBody(), 400);
+  }
+
+  try {
+    const model = await createModel(modelConfig);
+    const userMessage = buildMeetingSummaryUserMessage(utterances, language);
+    const result = await runAgentLoop({
+      model,
+      modelId: modelConfig.modelId,
+      // 出力は入力とほぼ同じ長さ（発話ごとに 1 要素）。このパソコンのモデルが同じ文を繰り返し続けても
+      // コンテキストの上限まで待たずに打ち切る（清書と同じ上限の考え方）
+      ...(isLocalApiBase(modelConfig.apiBase)
+        ? { maxOutputTokens: cleanupOutputCap(estimateTokens(userMessage), "roomy") }
+        : {}),
+      systemPrompt: buildVoiceRoutingSystemPrompt(language, steps, startStep),
+      messages: [{ role: "user" as const, content: userMessage }],
+      maxSteps: 1,
+      feature: "meeting.routeSteps",
+      modelConfig,
+      abortSignal: c.req.raw.signal,
+      temperature: 0,
+    });
+
+    // 出力が上限で切れていたら、後半の欠けた振り分けになるので失敗にして理由を伝える
+    if (result.finishReason === "length") return c.json(outputTruncatedBody(), 502);
+    const parsed = parseVoiceRoutingOutput(result.message ?? "", utterances, steps.length, startStep);
+    if (!parsed) {
+      return c.json({ error: "The AI's reply could not be read." }, 502);
+    }
+    return c.json({ ...parsed, model: result.model, tokenUsage: result.tokenUsage });
+  } catch (err) {
+    console.error("meeting route-steps error:", err);
+    return c.json(errorBody(err), 500);
+  }
+});
+
+app.post("/voice-turn", async (c) => {
+  const body = await c.req
+    .json<{
+      model?: string;
+      language?: string;
+      utterance?: unknown;
+      recent?: unknown;
+      steps?: unknown;
+      vocabulary?: unknown;
+    }>()
+    .catch(() => null);
+  if (!body) return c.json({ error: "Invalid JSON body." }, 400);
+
+  if (!isGenerationLanguage(body.language)) {
+    return c.json({ error: `language must be one of: ${GENERATION_LANGUAGES.join(", ")}.` }, 400);
+  }
+  const language = body.language;
+  if (typeof body.utterance !== "string" || body.utterance.trim().length === 0) {
+    return c.json({ error: "utterance is invalid." }, 400);
+  }
+  const utterance = body.utterance.trim();
+  if ([...utterance].length > MAX_VOICE_TURN_TEXT_CHARS) {
+    return c.json({ error: "The utterance is too large.", code: "INPUT_TOO_LARGE" }, 413);
+  }
+
+  // recent: 超えたら新しい側を残し、各 text は上限で切る
+  let recent: Array<{ id: string; text: string }> = [];
+  if (body.recent !== undefined) {
+    if (!Array.isArray(body.recent)) return c.json({ error: "recent is invalid." }, 400);
+    for (const r of body.recent as unknown[]) {
+      const o = r as Record<string, unknown> | null;
+      if (
+        !o ||
+        typeof o !== "object" ||
+        typeof o.id !== "string" ||
+        o.id.length < 1 ||
+        [...o.id].length > 100 ||
+        typeof o.text !== "string"
+      ) {
+        return c.json({ error: "recent is invalid." }, 400);
+      }
+      recent.push({ id: o.id, text: [...o.text].slice(0, MAX_VOICE_TURN_TEXT_CHARS).join("") });
+    }
+    recent = recent.slice(-MAX_VOICE_TURN_RECENT);
+  }
+
+  // steps: 文字列の配列（件数・字数の上限は route-steps と同じ。制御文字は空白に）
+  let steps: string[] = [];
+  if (body.steps !== undefined) {
+    if (
+      !Array.isArray(body.steps) ||
+      body.steps.length > MAX_VOICE_ROUTING_STEPS ||
+      !body.steps.every((s) => typeof s === "string")
+    ) {
+      return c.json({ error: "steps is invalid." }, 400);
+    }
+    steps = (body.steps as string[]).map((s) =>
+      // eslint-disable-next-line no-control-regex
+      [...s.replace(/[\u0000-\u001f\u007f]+/g, " ").trim()].slice(0, MAX_VOICE_ROUTING_TITLE_CHARS).join("").trim(),
+    );
+  }
+
+  const modelConfig = resolveModelConfig(c, { modelName: body.model });
+  if (!modelConfig) {
+    return c.json(noModelRegisteredBody(), 400);
+  }
+
+  try {
+    const model = await createModel(modelConfig);
+    const userMessage = buildVoiceTurnUserMessage(utterance, recent);
+    const result = await runAgentLoop({
+      model,
+      modelId: modelConfig.modelId,
+      ...(isLocalApiBase(modelConfig.apiBase)
+        ? { maxOutputTokens: cleanupOutputCap(estimateTokens(userMessage), "tight") }
+        : {}),
+      systemPrompt: buildVoiceTurnSystemPrompt(language, steps, sanitizeVocabulary(body.vocabulary)),
+      messages: [{ role: "user" as const, content: userMessage }],
+      maxSteps: 1,
+      feature: "meeting.voiceTurn",
+      modelConfig,
+      abortSignal: c.req.raw.signal,
+      temperature: 0,
+    });
+
+    if (result.finishReason === "length") return c.json(outputTruncatedBody(), 502);
+    const parsed = parseVoiceTurnOutput(
+      result.message ?? "",
+      utterance,
+      recent.map((r) => r.id),
+      recent.map((r) => r.text),
+      steps.length,
+    );
+    if (!parsed) return c.json({ error: "The AI's reply could not be read." }, 502);
+    return c.json({ result: parsed, model: result.model, tokenUsage: result.tokenUsage });
+  } catch (err) {
+    console.error("meeting voice-turn error:", err);
     return c.json(errorBody(err), 500);
   }
 });

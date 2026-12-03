@@ -334,3 +334,83 @@ describe("POST /summarize-merge（伏せる）", () => {
     expect(content).not.toContain("田中");
   });
 });
+
+describe("POST /route-steps", () => {
+  const postRoute = (body: unknown) =>
+    meeting.request("/route-steps", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  const steps = [{ n: 1, title: "混合" }, { n: 2, title: "焼成" }];
+  const utterances = [{ id: "uuid-1", track: "mic", startMs: 0, text: "焼成のところに色が変わった" }];
+
+  it("振り分けを返し、元の id に戻す", async () => {
+    const { runAgentLoop } = await import("../services/agent-loop.js");
+    vi.mocked(runAgentLoop).mockResolvedValueOnce({
+      message: JSON.stringify({ entries: [{ id: "u1", kind: "memo", step: 2, memo: "色が変わった" }], currentStep: 2 }),
+      model: "m1",
+    } as never);
+    const res = await postRoute({ language: "ja", utterances, steps, startStep: 1 });
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.entries).toEqual([{ id: "uuid-1", kind: "memo", step: 2, memo: "色が変わった" }]);
+    expect(json.currentStep).toBe(2);
+    expect(json.model).toBe("m1");
+  });
+  it("読めない出力は 502・steps 不正は 400・大きすぎは 413", async () => {
+    const { runAgentLoop } = await import("../services/agent-loop.js");
+    vi.mocked(runAgentLoop).mockResolvedValueOnce({ message: "no json", model: "m1" } as never);
+    expect((await postRoute({ language: "ja", utterances, steps })).status).toBe(502);
+    expect((await postRoute({ language: "ja", utterances, steps: [{ n: 2, title: "x" }] })).status).toBe(400);
+    const big = [{ id: "u1", track: null, startMs: 0, text: "あ".repeat(13_000) }];
+    const res = await postRoute({ language: "ja", utterances: big, steps });
+    expect(res.status).toBe(413);
+    expect((await res.json()).code).toBe("INPUT_TOO_LARGE");
+  });
+});
+
+describe("POST /voice-turn", () => {
+  const postTurn = (body: unknown) =>
+    meeting.request("/voice-turn", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+  it("edit の targets を渡した recent の id に戻して返す", async () => {
+    const { runAgentLoop } = await import("../services/agent-loop.js");
+    vi.mocked(runAgentLoop).mockResolvedValueOnce({
+      message: JSON.stringify({ type: "edit", action: "bullets", targets: ["r1", "r2"] }),
+      model: "m1",
+    } as never);
+    const res = await postTurn({
+      language: "ja",
+      utterance: "今の2行を箇条書きにして",
+      recent: [{ id: "p-1", text: "混ぜた" }, { id: "p-2", text: "焼いた" }],
+      steps: ["混合", "焼成"],
+    });
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.result).toEqual({ type: "edit", action: "bullets", targets: ["p-1", "p-2"] });
+    expect(json.model).toBe("m1");
+  });
+  it("書き取りは recent なしでも通る", async () => {
+    const { runAgentLoop } = await import("../services/agent-loop.js");
+    vi.mocked(runAgentLoop).mockResolvedValueOnce({ message: '{"type":"text","text":"室温は26度"}', model: "m1" } as never);
+    const res = await postTurn({ language: "ja", utterance: "室温は26度" });
+    expect(res.status).toBe(200);
+    expect((await res.json()).result).toEqual({ type: "text", text: "室温は26度" });
+  });
+  it("不正な入力は 400・大きすぎは 413・読めない出力は 502", async () => {
+    const { runAgentLoop } = await import("../services/agent-loop.js");
+    expect((await postTurn({ language: "xx", utterance: "あ" })).status).toBe(400);
+    expect((await postTurn({ language: "ja", utterance: "  " })).status).toBe(400);
+    expect((await postTurn({ language: "ja", utterance: "あ", recent: [{ id: "", text: "a" }] })).status).toBe(400);
+    expect((await postTurn({ language: "ja", utterance: "あ", steps: [1] })).status).toBe(400);
+    const big = await postTurn({ language: "ja", utterance: "あ".repeat(1001) });
+    expect(big.status).toBe(413);
+    vi.mocked(runAgentLoop).mockResolvedValueOnce({ message: "no json", model: "m1" } as never);
+    expect((await postTurn({ language: "ja", utterance: "あ" })).status).toBe(502);
+  });
+});

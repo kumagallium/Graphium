@@ -68,6 +68,20 @@ export const JustStarted: Story = {
     </Frame>
   ),
 };
+export const VoiceWriting: Story = {
+  name: "声で書いている（同じ部品・見出しと止めるを替え、レベルは 1 本）",
+  args: {
+    elapsedMs: 3_000,
+    level: { system: 0, mic: 0.12 },
+    title: "声で書いています",
+    tracks: "mic",
+    stopLabel: "終える",
+    stopTooltip: "声で書くを終えます",
+    startHint: true,
+    startHintText: "「次へ」「取り消し」「終わり」と話すと操作できます",
+  },
+  render: Recording.render,
+};
 export const OverOneHour: Story = {
   name: "録音中（10 時間超え・いちばん長い表示）",
   args: { elapsedMs: 36_925_000 },

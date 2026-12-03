@@ -1064,6 +1064,37 @@ also set `used` on their `human_derivation` `EditActivity` to the source
 note id, so the provenance bundle records what a derived note was copied
 from, not just Wiki growth.
 
+**Voice input (`summary.voiceInputs`).** A revision's `summary` may carry
+`voiceInputs?: VoiceInputRecord[]`: the paragraphs that entered the note
+by voice in that save (dictation with "write by voice", or "Import from a
+recording"). The text itself carries no timestamp; this is where the
+spoken time lives.
+
+```ts
+type VoiceInputRecord = {
+  blockId: string;
+  spokenAt?: string;      // when it was spoken (ISO). Omitted for a recording whose start time is unknown
+  offsetMs?: number;      // position in the recording (ms). Recording imports only
+  via: "live" | "recording";
+  sourceFileId?: string;  // the audio material's fileId. Recording imports only
+  tidiedByAi?: true;      // the AI fixed mishearings or rebuilt the paragraphs
+};
+```
+
+The records are held in memory per note until the next save, then handed
+to `recordRevision({ voiceInputs })`. Only paragraphs still in the saved
+document are kept, and a paragraph removed before saving (undo) is
+dropped. A revision whose only change is a voice record is still written
+even if the block diff is empty; with no records the field is omitted.
+The field is optional, so documents written by older builds load
+unchanged. A build that predates it copies `documentProvenance` as a
+whole on save, so the field on existing revisions is carried through. In
+the PROV-JSON-LD edit-log bundle, the revision `Entity` gets
+`graphium:voiceInputCount` and `graphium:voiceInputs` (per paragraph:
+`graphium:blockId`, `graphium:via`, and when present `graphium:spokenAt` /
+`graphium:offsetMs` / `graphium:sourceFileId` / `graphium:tidiedByAi`);
+the same array is also inside `graphium:summary`.
+
 **What makes a revision.** A save appends a revision only when the
 comparison in `diff.ts` finds a difference. The comparison covers
 `blocks`, `labels`, `provLinks` and `knowledgeLinks`. For each block the

@@ -21,6 +21,18 @@ export type MeetingRecorderViewProps = {
   transcribeCount?: number | null;
   /** 始まった直後だけ出す「ここで止められます」 */
   startHint?: boolean;
+  /** 始まった直後の知らせの文言（既定は音声ノートの「ここで止められます」） */
+  startHintText?: string;
+  /** 見出しの文言（既定は「録音中」。声で書くは別の言葉を渡す） */
+  title?: string;
+  /** 見出しの tooltip に添える一言（指定すると文字起こしの発言数より優先） */
+  usage?: string;
+  /** レベルの棒（既定は相手と自分の 2 本。"mic" なら自分の 1 本） */
+  tracks?: "both" | "mic";
+  /** 止めるボタンの文言（既定は「止める」） */
+  stopLabel?: string;
+  /** 止めるボタンの tooltip（既定は録音を止めて保存する説明） */
+  stopTooltip?: string;
   onStop: () => void;
 };
 
@@ -42,8 +54,15 @@ function LevelBar({ label, level }: { label: string; level: number }) {
   );
 }
 
-function Levels({ level }: { level: MeetingRecorderViewProps["level"] }) {
+function Levels({ level, tracks = "both" }: { level: MeetingRecorderViewProps["level"]; tracks?: "both" | "mic" }) {
   const t = useT();
+  if (tracks === "mic") {
+    return (
+      <span className="flex shrink-0 items-center gap-0.5" data-tooltip={t("meeting.trackSelf")}>
+        <LevelBar label={t("meeting.trackSelf")} level={level.mic} />
+      </span>
+    );
+  }
   return (
     <span className="flex shrink-0 items-center gap-0.5" data-tooltip={`${t("meeting.trackOther")} / ${t("meeting.trackSelf")}`}>
       <LevelBar label={t("meeting.trackOther")} level={level.system} />
@@ -69,11 +88,11 @@ function Warning({ text }: { text: string }) {
 }
 
 /** 録音が始まった直後の知らせ。操作の邪魔をしないようにクリックは通す */
-function StartHint({ className }: { className: string }) {
+function StartHint({ className, text }: { className: string; text?: string }) {
   const t = useT();
   return (
     <span role="status" className={`pointer-events-none absolute z-50 whitespace-nowrap rounded-lg bg-foreground px-3 py-1.5 text-xs text-background shadow-lg ${className}`}>
-      {t("meeting.startedHint")}
+      {text ?? t("meeting.startedHint")}
     </span>
   );
 }
@@ -81,63 +100,67 @@ function StartHint({ className }: { className: string }) {
 const dotClass = "h-2 w-2 shrink-0 animate-pulse rounded-full bg-red-500";
 
 export function MeetingRecorderInline({
-  elapsedMs, level, stopping = false, warning = null, storage = "ok", transcribeCount = null, startHint = false, onStop,
+  elapsedMs, level, stopping = false, warning = null, storage = "ok", transcribeCount = null, startHint = false, startHintText, title, usage, tracks = "both", stopLabel, stopTooltip, onStop,
 }: MeetingRecorderViewProps) {
   const t = useT();
   const warningText = useWarningText(storage, warning);
+  const titleText = title ?? t("meeting.recording");
+  const usageText = usage ?? (transcribeCount !== null ? t("meeting.transcribing", { count: String(transcribeCount) }) : undefined);
   return (
     <div className="relative -ml-2 flex h-8 min-w-0 items-center gap-2 rounded-lg bg-[var(--rose-soft)] pl-2 pr-1 text-xs" data-testid="meeting-recorder-inline">
       <span
         className="flex shrink-0 items-center gap-1.5 font-semibold text-foreground"
-        aria-label={`${t("meeting.recording")} ${formatElapsed(elapsedMs)}`}
-        data-tooltip={t("meeting.recording")}
-        data-tooltip-usage={transcribeCount !== null ? t("meeting.transcribing", { count: String(transcribeCount) }) : undefined}
+        aria-label={`${titleText} ${formatElapsed(elapsedMs)}`}
+        data-tooltip={titleText}
+        data-tooltip-usage={usageText}
       >
         <span className={dotClass} aria-hidden />
         <span className="tabular-nums">{formatElapsedShort(elapsedMs)}</span>
       </span>
-      {warningText ? <Warning text={warningText} /> : <Levels level={level} />}
+      {warningText ? <Warning text={warningText} /> : <Levels level={level} tracks={tracks} />}
       <button
         onClick={onStop}
         disabled={stopping}
-        data-tooltip={t("meeting.stopTooltip")}
+        data-tooltip={stopTooltip ?? t("meeting.stopTooltip")}
         className="flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-destructive px-1.5 font-medium text-destructive-foreground hover:opacity-90 disabled:opacity-50 transition-opacity"
       >
         {/* 1 時間を過ぎると時刻が長くなり、右のアイコンに触れる。言葉のほうを残す */}
         {elapsedMs < 3_600_000 && <Square size={10} />}
-        {t("meeting.stop")}
+        {stopLabel ?? t("meeting.stop")}
       </button>
-      {startHint && <StartHint className="left-0 top-full mt-1.5" />}
+      {startHint && <StartHint className="left-0 top-full mt-1.5" text={startHintText} />}
     </div>
   );
 }
 
 export function MeetingRecorderRail({
-  elapsedMs, level, stopping = false, warning = null, storage = "ok", transcribeCount = null, startHint = false, onStop,
+  elapsedMs, level, stopping = false, warning = null, storage = "ok", transcribeCount = null, startHint = false, startHintText, title, usage, tracks = "both", stopLabel, stopTooltip, onStop,
 }: MeetingRecorderViewProps) {
   const t = useT();
   const warningText = useWarningText(storage, warning);
+  const titleText = title ?? t("meeting.recording");
+  const usageText = usage ?? (transcribeCount !== null ? t("meeting.transcribing", { count: String(transcribeCount) }) : undefined);
   return (
     <div className="relative mt-3 flex flex-col items-center gap-2" data-testid="meeting-recorder-rail">
       <span
         className="flex h-4 w-6 items-center justify-center"
-        aria-label={`${t("meeting.recording")} ${formatElapsed(elapsedMs)}`}
-        data-tooltip={`${t("meeting.recording")} ${formatElapsed(elapsedMs)}`}
-        data-tooltip-usage={transcribeCount !== null ? t("meeting.transcribing", { count: String(transcribeCount) }) : undefined}
+        aria-label={`${titleText} ${formatElapsed(elapsedMs)}`}
+        data-tooltip={`${titleText} ${formatElapsed(elapsedMs)}`}
+        data-tooltip-usage={usageText}
       >
         <span className={dotClass} aria-hidden />
       </span>
-      {warningText ? <Warning text={warningText} /> : <Levels level={level} />}
+      {warningText ? <Warning text={warningText} /> : <Levels level={level} tracks={tracks} />}
       <button
         onClick={onStop}
         disabled={stopping}
-        aria-label={t("meeting.stop")}
-        data-tooltip={t("meeting.stopTooltip")}
+        aria-label={stopLabel ?? t("meeting.stop")}
+        data-tooltip={stopTooltip ?? t("meeting.stopTooltip")}
         className="flex h-6 w-6 items-center justify-center rounded-md bg-destructive text-destructive-foreground hover:opacity-90 disabled:opacity-50 transition-opacity"
       >
         <Square size={10} />
       </button>
-      {startHint && <StartHint className="left-full bottom-0 ml-2" />}
+      {startHint && <StartHint className="left-full bottom-0 ml-2" text={startHintText} />}
     </div>
   );
 }

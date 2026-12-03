@@ -6580,6 +6580,11 @@ pub fn run() {
                 .accelerator("CmdOrCtrl+Shift+M")
                 .build(app)?;
 
+            // 声で書く（⌘⇧D）も ⌘⇧M と同じ理由でネイティブ項目にする
+            let voice_writing = MenuItemBuilder::with_id("voice-writing", "Write by Voice")
+                .accelerator("CmdOrCtrl+Shift+D")
+                .build(app)?;
+
             // 拡大縮小もアクセラレータを付ける（メニューに表示され、macOS では
             // key-equivalent として確実に届く）。muda は '+' をキー名に書けないので、
             // 拡大は US 配列で「+」の位置にある '=' で指定する。JIS 配列の「+」（Shift + ';'）は
@@ -6604,6 +6609,7 @@ pub fn run() {
             let file_menu = SubmenuBuilder::new(app, "File")
                 .text("new-note", "New Note")
                 .item(&new_memo)
+                .item(&voice_writing)
                 .separator()
                 .item(&export_pdf)
                 .text("export-prov", "Export PROV-JSON-LD")
@@ -6657,7 +6663,7 @@ pub fn run() {
                 let window = app.get_webview_window("main").unwrap();
                 let id = event.id().0.as_str();
                 match id {
-                    "new-note" | "new-memo" | "export-pdf" | "export-prov" | "toggle-graph"
+                    "new-note" | "new-memo" | "voice-writing" | "export-pdf" | "export-prov" | "toggle-graph"
                     | "toggle-chat" | "about" | "release-notes" | "restart-backend" | "ask-how-to"
                     | "open-manual" => {
                         // フロントエンドにイベントを送信

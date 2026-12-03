@@ -65,7 +65,8 @@ describe("no-write-on-open: メインエディタ", () => {
 
   it("handleSave: 書き込みに成功したら lastSavedFormRef を進める", () => {
     const body = bodyBetween("const handleSave = useCallback", "const flushPending = useCallback");
-    const saveAt = body.indexOf("if (!(await saveDoc(doc))) return false;");
+    // 書けなかったときに声の記録を溜め直す処理が入ったので、if の中身までは見ない（順序だけ守る）
+    const saveAt = body.indexOf("if (!(await saveDoc(doc)))");
     const updateAt = body.indexOf("lastSavedFormRef.current = form;");
     expect(saveAt).toBeGreaterThan(-1);
     expect(updateAt).toBeGreaterThan(saveAt);

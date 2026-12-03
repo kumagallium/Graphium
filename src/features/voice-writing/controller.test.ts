@@ -1,0 +1,633 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+type Handler = (e: never) => void;
+const handlers: Record<string, Handler> = {};
+const api = vi.hoisted(() => ({
+  startVoiceInput: vi.fn(),
+  stopVoiceInput: vi.fn(),
+  cancelVoiceInput: vi.fn(),
+}));
+vi.mock("../voice-input/api", () => ({
+  ...api,
+  onVoiceLevel: (cb: Handler) => ((handlers.level = cb), Promise.resolve(() => {})),
+  onVoiceLimit: (cb: Handler) => ((handlers.limit = cb), Promise.resolve(() => {})),
+  onVoiceError: (cb: Handler) => ((handlers.error = cb), Promise.resolve(() => {})),
+}));
+vi.mock("../settings/store", () => ({
+  loadSettings: () => ({ meetingLanguage: "ja", meetingModelSize: "small", meetingVocabulary: "XRD" }),
+}));
+const ops = vi.hoisted(() => ({
+  writeAtCursor: vi.fn(),
+  moveToStep: vi.fn(),
+  moveToEnd: vi.fn(),
+  undoWrite: vi.fn(),
+  replaceWrittenText: vi.fn(),
+  applyTurnEdit: vi.fn(),
+  undoTurnEdit: vi.fn(),
+  setVoicePending: vi.fn(),
+  currentBlockText: vi.fn(),
+  orderBlockIds: vi.fn(),
+  areAdjacentSiblings: vi.fn(),
+}));
+vi.mock("./editor-ops", () => ops);
+const turn = vi.hoisted(() => ({ requestVoiceTurn: vi.fn() }));
+vi.mock("./turn-service", () => turn);
+// 文書は { id } の平らな配列で足りる
+vi.mock("../voice-routing/apply-records", () => ({
+  findBlockById: (doc: any[], id: string) => (doc ?? []).find((b) => b.id === id),
+}));
+vi.mock("../../blocks/step/view", () => ({
+  collectAllSteps: () => [
+    { blockId: "s1", title: "計量" },
+    { blockId: "s2", title: "こねる" },
+  ],
+}));
+
+const { startVoiceWriting, stopVoiceWriting, buildWritingHint } = await import("./controller");
+const { getVoiceWritingState, resetVoiceWritingState } = await import("./store");
+const { takeVoiceInputs, resetVoiceInputLog } = await import("./voice-input-log");
+
+const emit = (name: string, payload: unknown) => (handlers[name] as (e: unknown) => void)(payload);
+const flush = () => new Promise<void>((r) => setTimeout(r, 0));
+/** 話してから静かになる（自動停止） */
+const speakAndSilence = async () => {
+  emit("level", { level: 0.2, seconds: 0.5 });
+  emit("level", { level: 0, seconds: 2.5 });
+  await flush();
+};
+
+let editor: any;
+const begin = async () => {
+  await startVoiceWriting({ noteId: "n1", getEditor: () => editor });
+  await flush();
+};
+
+beforeEach(async () => {
+  stopVoiceWriting();
+  vi.clearAllMocks();
+  resetVoiceWritingState();
+  editor = { document: [] };
+  api.startVoiceInput.mockResolvedValue(undefined);
+  api.cancelVoiceInput.mockResolvedValue(undefined);
+  api.stopVoiceInput.mockResolvedValue({ text: "塩は5グラム。", seconds: 3 });
+  ops.writeAtCursor.mockReturnValue({ blockId: "b1", replacedEmpty: false });
+  ops.moveToStep.mockReturnValue(true);
+  ops.undoWrite.mockReturnValue(true);
+  ops.replaceWrittenText.mockReturnValue(true);
+  ops.applyTurnEdit.mockReturnValue({ kind: "heading", id: "h1" });
+  ops.undoTurnEdit.mockReturnValue(true);
+  turn.requestVoiceTurn.mockReset();
+});
+
+describe("声で書く controller", () => {
+  it("話す → 書く → 次を始める", async () => {
+    await begin();
+    expect(getVoiceWritingState()).toMatchObject({ phase: "listening", noteId: "n1", error: null });
+    await speakAndSilence();
+    expect(api.stopVoiceInput).toHaveBeenCalledTimes(1);
+    expect(api.stopVoiceInput.mock.calls[0][0].vocabulary).toMatch(/^計量 こねる /);
+    expect(ops.writeAtCursor).toHaveBeenCalledWith(editor, "塩は5グラム", expect.objectContaining({ now: expect.any(Date) }));
+    expect(api.startVoiceInput).toHaveBeenCalledTimes(2);
+    expect(getVoiceWritingState().phase).toBe("listening");
+  });
+
+  it("二重に start しても 1 回だけ", async () => {
+    await begin();
+    await begin();
+    expect(api.startVoiceInput).toHaveBeenCalledTimes(1);
+  });
+
+  it("最初から 8 秒静かなら、文字にせず黙って再開する", async () => {
+    await begin();
+    emit("level", { level: 0, seconds: 0.2 });
+    emit("level", { level: 0, seconds: 8.3 });
+    await flush();
+    expect(api.cancelVoiceInput).toHaveBeenCalledTimes(1);
+    expect(api.stopVoiceInput).not.toHaveBeenCalled();
+    expect(api.startVoiceInput).toHaveBeenCalledTimes(2);
+    expect(getVoiceWritingState()).toMatchObject({ phase: "listening", error: null });
+  });
+
+  it("30 秒の上限でも文字にする", async () => {
+    await begin();
+    emit("limit", { seconds: 30 });
+    await flush();
+    expect(api.stopVoiceInput).toHaveBeenCalledTimes(1);
+  });
+
+  it("合図: next・undo・end", async () => {
+    await begin();
+    api.stopVoiceInput.mockResolvedValueOnce({ text: "室温は26度", seconds: 2 });
+    await speakAndSilence();
+    api.stopVoiceInput.mockResolvedValueOnce({ text: "次へ。", seconds: 1 });
+    await speakAndSilence();
+    expect(ops.moveToStep).toHaveBeenCalledWith(editor, "next");
+    api.stopVoiceInput.mockResolvedValueOnce({ text: "取り消し", seconds: 1 });
+    await speakAndSilence();
+    expect(ops.undoWrite).toHaveBeenCalledWith(editor, { blockId: "b1", replacedEmpty: false });
+    // 山が空なら何もしない
+    api.stopVoiceInput.mockResolvedValueOnce({ text: "取り消し", seconds: 1 });
+    await speakAndSilence();
+    expect(ops.undoWrite).toHaveBeenCalledTimes(1);
+    api.stopVoiceInput.mockResolvedValueOnce({ text: "終わり", seconds: 1 });
+    await speakAndSilence();
+    expect(getVoiceWritingState()).toMatchObject({ phase: "idle", startedAt: null, error: null });
+  });
+
+  it("文字にしている途中の stop では書かない", async () => {
+    await begin();
+    let resolve!: (v: unknown) => void;
+    api.stopVoiceInput.mockReturnValueOnce(new Promise((r) => (resolve = r)));
+    await speakAndSilence();
+    expect(getVoiceWritingState().phase).toBe("transcribing");
+    stopVoiceWriting();
+    resolve({ text: "遅れて届いた", seconds: 1 });
+    await flush();
+    expect(ops.writeAtCursor).not.toHaveBeenCalled();
+    expect(api.startVoiceInput).toHaveBeenCalledTimes(1);
+    expect(getVoiceWritingState().phase).toBe("idle");
+  });
+
+  it("録音中の stop は捨てる", async () => {
+    await begin();
+    stopVoiceWriting();
+    expect(api.cancelVoiceInput).toHaveBeenCalledTimes(1);
+    expect(getVoiceWritingState().phase).toBe("idle");
+  });
+
+  it("busy・no-device・model-missing・失敗で終わる", async () => {
+    api.startVoiceInput.mockRejectedValueOnce(new Error("busy"));
+    await begin();
+    expect(getVoiceWritingState()).toMatchObject({ phase: "idle", error: "busy" });
+
+    api.startVoiceInput.mockRejectedValueOnce("no-input-device");
+    await begin();
+    expect(getVoiceWritingState().error).toBe("no-device");
+
+    await begin();
+    api.stopVoiceInput.mockRejectedValueOnce(new Error("model-missing"));
+    await speakAndSilence();
+    expect(getVoiceWritingState()).toMatchObject({ phase: "idle", level: 0, error: "model-missing" });
+
+    await begin();
+    api.stopVoiceInput.mockRejectedValueOnce(new Error("boom"));
+    await speakAndSilence();
+    expect(getVoiceWritingState().error).toBe("failed");
+  });
+
+  it("ノートが閉じたら録っていた分を捨てて終わる", async () => {
+    await begin();
+    editor = null;
+    await speakAndSilence();
+    expect(api.stopVoiceInput).not.toHaveBeenCalled();
+    expect(api.cancelVoiceInput).toHaveBeenCalled();
+    expect(ops.writeAtCursor).not.toHaveBeenCalled();
+    expect(getVoiceWritingState()).toMatchObject({ phase: "idle", error: null });
+  });
+});
+
+describe("buildWritingHint", () => {
+  it("題を先頭に、全体を 160 字以内にする", () => {
+    const terms = Array.from({ length: 40 }, (_, i) => `Term${i}Abc`);
+    const h = buildWritingHint(["計量", "こねる"], terms, "XRD");
+    expect(h.startsWith("計量 こねる ")).toBe(true);
+    expect(h.endsWith(" XRD")).toBe(true);
+    expect(h.length).toBeLessThanOrEqual(160);
+  });
+});
+
+// ── 段 2: AI で整える ──
+
+describe("声で書く controller（AI で整える）", () => {
+  let n = 0;
+  /** 段落 id → 今の文（手で直したことにしたいときは書き換える） */
+  let texts: Record<string, string> = {};
+  /** 発話ごとに別の段落 id を返す */
+  const distinctBlocks = () => {
+    n = 0;
+    texts = {};
+    ops.writeAtCursor.mockImplementation((_e: unknown, text: string) => {
+      const blockId = `b${++n}`;
+      texts[blockId] = text;
+      return { blockId, replacedEmpty: false };
+    });
+    ops.currentBlockText.mockImplementation((_e: unknown, id: string) => texts[id] ?? null);
+    ops.orderBlockIds.mockImplementation((_e: unknown, ids: string[]) => ids);
+    ops.areAdjacentSiblings.mockReturnValue(true);
+  };
+  const beginAi = async (useAi = true) => {
+    await startVoiceWriting({ noteId: "n1", getEditor: () => editor, useAi });
+    await flush();
+  };
+  const utter = async (text: string) => {
+    api.stopVoiceInput.mockResolvedValueOnce({ text, seconds: 2 });
+    await speakAndSilence();
+  };
+  /** 手で返事を出せる呼び出し */
+  const deferred = () => {
+    let resolve!: (v: unknown) => void;
+    let reject!: (e: unknown) => void;
+    const p = new Promise((res, rej) => ((resolve = res), (reject = rej)));
+    return { p, resolve, reject };
+  };
+  const blocks = (...ids: string[]) => (editor.document = ids.map((id) => ({ id })));
+
+  beforeEach(() => {
+    distinctBlocks();
+    blocks("b1", "b2", "b3");
+  });
+
+  it("text: すぐ書いてから、返ってきた文に置き換える（印は付けて外す）", async () => {
+    turn.requestVoiceTurn.mockResolvedValue({ type: "text", text: "塩は五グラムです" });
+    await beginAi();
+    await utter("塩は五グラム。");
+    expect(ops.writeAtCursor).toHaveBeenCalledWith(editor, "塩は五グラム", expect.anything());
+    expect(ops.setVoicePending).toHaveBeenCalledWith(editor, "b1", true);
+    const arg = turn.requestVoiceTurn.mock.calls[0][0];
+    expect(arg).toMatchObject({ utterance: "塩は五グラム", recent: [], steps: ["計量", "こねる"], language: expect.any(String) });
+    expect(arg.vocabulary).toMatch(/^計量 こねる /);
+    await flush();
+    expect(ops.replaceWrittenText).toHaveBeenCalledWith(editor, "b1", "塩は五グラム", "塩は五グラムです");
+    expect(ops.setVoicePending).toHaveBeenLastCalledWith(editor, "b1", false);
+  });
+
+  it("recent には今の段落を含めず、前に書いた段落が入る", async () => {
+    turn.requestVoiceTurn.mockResolvedValue({ type: "text", text: "一つ目" });
+    await beginAi();
+    await utter("一つ目");
+    await utter("二つ目");
+    expect(turn.requestVoiceTurn.mock.calls[1][0].recent).toEqual([{ id: "b1", text: "一つ目" }]);
+  });
+
+  it("文が同じなら置き換えない・手で直されて置き換えられなければそのまま", async () => {
+    turn.requestVoiceTurn.mockResolvedValueOnce({ type: "text", text: "そのまま" });
+    await beginAi();
+    await utter("そのまま");
+    await flush();
+    expect(ops.replaceWrittenText).not.toHaveBeenCalled();
+    ops.replaceWrittenText.mockReturnValueOnce(false);
+    turn.requestVoiceTurn.mockResolvedValueOnce({ type: "text", text: "直した文" });
+    await utter("別の文");
+    await flush();
+    expect(ops.replaceWrittenText).toHaveBeenCalledTimes(1);
+    expect(ops.undoWrite).not.toHaveBeenCalled();
+  });
+
+  it("edit: 書いた段落を消してから組み直し、取り消しは組み直しを戻して話した文を書き取りとして戻す", async () => {
+    turn.requestVoiceTurn.mockResolvedValueOnce({ type: "text", text: "A" });
+    await beginAi();
+    await utter("A");
+    turn.requestVoiceTurn.mockResolvedValueOnce({ type: "edit", action: "bullets", targets: ["b1"] });
+    await utter("箇条書きにして");
+    await flush();
+    expect(ops.undoWrite).toHaveBeenCalledWith(editor, { blockId: "b2", replacedEmpty: false });
+    expect(ops.applyTurnEdit).toHaveBeenCalledWith(
+      editor,
+      { type: "edit", action: "bullets", targets: ["b1"] },
+      expect.objectContaining({ now: expect.any(Date) }),
+    );
+    expect(ops.undoWrite.mock.invocationCallOrder[0]).toBeLessThan(ops.applyTurnEdit.mock.invocationCallOrder[0]);
+    // 取り消し: 最後は組み直し。頼みごととして消した文は書き取りとして戻る（AI の見分け違いで言葉を失わない）
+    ops.writeAtCursor.mockReturnValueOnce({ blockId: "b9", replacedEmpty: false });
+    await utter("取り消し");
+    expect(ops.undoTurnEdit).toHaveBeenCalledWith(editor, { kind: "heading", id: "h1" });
+    expect(ops.writeAtCursor).toHaveBeenLastCalledWith(editor, "箇条書きにして", expect.objectContaining({ now: expect.any(Date) }));
+    // もう一度: 戻した文 b9
+    await utter("取り消し");
+    expect(ops.undoWrite).toHaveBeenLastCalledWith(editor, { blockId: "b9", replacedEmpty: false });
+    // さらに: 最初に書いた段落 b1
+    await utter("取り消し");
+    expect(ops.undoWrite).toHaveBeenLastCalledWith(editor, { blockId: "b1", replacedEmpty: false });
+  });
+
+  it("text: 数字が変わった文は採らない", async () => {
+    turn.requestVoiceTurn.mockResolvedValue({ type: "text", text: "塩は 6 グラム" });
+    await beginAi();
+    await utter("塩は 5 グラム");
+    await flush();
+    expect(ops.replaceWrittenText).not.toHaveBeenCalled();
+  });
+
+  it("edit: 手で直した段落・発話自身の段落があるときは組み直さない", async () => {
+    turn.requestVoiceTurn.mockResolvedValueOnce({ type: "text", text: "A" });
+    await beginAi();
+    await utter("A");
+    texts.b1 = "A を手で直した";
+    turn.requestVoiceTurn.mockResolvedValueOnce({ type: "edit", action: "bullets", targets: ["b1"] });
+    await utter("箇条書きにして");
+    await flush();
+    expect(ops.applyTurnEdit).not.toHaveBeenCalled();
+    expect(ops.undoWrite).not.toHaveBeenCalled();
+    // 発話自身の段落
+    texts.b1 = "A";
+    turn.requestVoiceTurn.mockImplementationOnce(async () => {
+      texts.b3 = "手で触った";
+      return { type: "edit", action: "bullets", targets: ["b1"] };
+    });
+    await utter("もう一度箇条書きに");
+    await flush();
+    expect(ops.applyTurnEdit).not.toHaveBeenCalled();
+    expect(ops.undoWrite).not.toHaveBeenCalled();
+  });
+
+  it("edit: targets は文書の順に並べ直す。表は隣り合わない・元の文に無い値なら組み直さない", async () => {
+    turn.requestVoiceTurn.mockResolvedValueOnce({ type: "text", text: "強力粉 250 g" });
+    await beginAi();
+    await utter("強力粉 250 g");
+    turn.requestVoiceTurn.mockResolvedValueOnce({ type: "text", text: "塩 5 g" });
+    await utter("塩 5 g");
+    ops.orderBlockIds.mockImplementation((_e: unknown, ids: string[]) => [...ids].sort());
+    turn.requestVoiceTurn.mockResolvedValueOnce({ type: "edit", action: "bullets", targets: ["b2", "b1"] });
+    await utter("箇条書きにして");
+    await flush();
+    expect(ops.applyTurnEdit.mock.calls[0][1].targets).toEqual(["b1", "b2"]);
+    // 表: 隣り合わない
+    ops.applyTurnEdit.mockClear();
+    ops.areAdjacentSiblings.mockReturnValue(false);
+    const rows = [["材料", "分量"], ["強力粉", "250 g"]];
+    turn.requestVoiceTurn.mockResolvedValueOnce({ type: "edit", action: "table", targets: ["b1"], rows });
+    await utter("表にして");
+    await flush();
+    expect(ops.applyTurnEdit).not.toHaveBeenCalled();
+    // 表: 元の文に無い値
+    ops.areAdjacentSiblings.mockReturnValue(true);
+    turn.requestVoiceTurn.mockResolvedValueOnce({
+      type: "edit",
+      action: "table",
+      targets: ["b1"],
+      rows: [["材料", "分量"], ["強力粉", "300 g"]],
+    });
+    await utter("表にして");
+    await flush();
+    expect(ops.applyTurnEdit).not.toHaveBeenCalled();
+    turn.requestVoiceTurn.mockResolvedValueOnce({ type: "edit", action: "table", targets: ["b1"], rows });
+    await utter("表にして");
+    await flush();
+    expect(ops.applyTurnEdit).toHaveBeenCalledTimes(1);
+  });
+
+  it("edit: 取り消し項目は write 項目があった位置に入る（後に話した文が先に消える）", async () => {
+    const d = deferred();
+    turn.requestVoiceTurn.mockResolvedValueOnce({ type: "text", text: "A" });
+    await beginAi();
+    await utter("A"); // b1
+    turn.requestVoiceTurn.mockReturnValueOnce(d.p);
+    await utter("箇条書きにして"); // b2（結果待ち）
+    turn.requestVoiceTurn.mockResolvedValueOnce({ type: "text", text: "B" });
+    await utter("B"); // b3
+    d.resolve({ type: "edit", action: "bullets", targets: ["b1"] });
+    await flush();
+    expect(ops.applyTurnEdit).toHaveBeenCalledTimes(1);
+    ops.undoWrite.mockClear();
+    await utter("取り消し");
+    expect(ops.undoWrite).toHaveBeenLastCalledWith(editor, { blockId: "b3", replacedEmpty: false });
+    expect(ops.undoTurnEdit).not.toHaveBeenCalled();
+    await utter("取り消し");
+    expect(ops.undoTurnEdit).toHaveBeenCalledTimes(1);
+  });
+
+  it("edit: 今回書いていない段落は対象にしない（線）", async () => {
+    await beginAi();
+    await utter("A");
+    turn.requestVoiceTurn.mockResolvedValueOnce({ type: "edit", action: "bullets", targets: ["old"] });
+    await utter("箇条書きにして");
+    await flush();
+    expect(ops.applyTurnEdit).not.toHaveBeenCalled();
+    expect(ops.undoWrite).not.toHaveBeenCalled();
+  });
+
+  it("existing: 話した文は消さずに残し、知らせる（取り消しで消せる）", async () => {
+    turn.requestVoiceTurn.mockResolvedValue({ type: "existing" });
+    await beginAi();
+    await utter("さっきの記録を直して");
+    await flush();
+    expect(ops.undoWrite).not.toHaveBeenCalled();
+    expect(getVoiceWritingState().notice).toBe("existing");
+    await utter("取り消し");
+    expect(ops.undoWrite).toHaveBeenCalledWith(editor, { blockId: "b1", replacedEmpty: false });
+  });
+
+  it("失敗は何もしない。設定の問題の code ならこの回は AI を呼ばない", async () => {
+    turn.requestVoiceTurn.mockRejectedValueOnce(new Error("timeout"));
+    await beginAi();
+    await utter("一つ目");
+    await flush();
+    expect(ops.undoWrite).not.toHaveBeenCalled();
+    expect(ops.replaceWrittenText).not.toHaveBeenCalled();
+    expect(ops.setVoicePending).toHaveBeenLastCalledWith(editor, "b1", false);
+    // 一時的な失敗（出力切れ）では止めない
+    turn.requestVoiceTurn.mockRejectedValueOnce(Object.assign(new Error("cut"), { code: "AI_OUTPUT_TRUNCATED" }));
+    await utter("一・五つ目");
+    await flush();
+    turn.requestVoiceTurn.mockRejectedValueOnce(Object.assign(new Error("no model"), { code: "NO_MODEL_REGISTERED" }));
+    await utter("二つ目");
+    await flush();
+    await utter("三つ目");
+    await flush();
+    expect(turn.requestVoiceTurn).toHaveBeenCalledTimes(3);
+    expect(ops.writeAtCursor).toHaveBeenCalledTimes(4);
+  });
+
+  it("結果は発話の順に反映する（後の結果が先に来ても待つ）", async () => {
+    const d1 = deferred();
+    const d2 = deferred();
+    turn.requestVoiceTurn.mockReturnValueOnce(d1.p).mockReturnValueOnce(d2.p);
+    await beginAi();
+    await utter("一つ目");
+    await utter("二つ目");
+    d2.resolve({ type: "text", text: "二つ目 直し" });
+    await flush();
+    expect(ops.replaceWrittenText).not.toHaveBeenCalled();
+    d1.resolve({ type: "text", text: "一つ目 直し" });
+    await flush();
+    expect(ops.replaceWrittenText.mock.calls.map((c) => c[1])).toEqual(["b1", "b2"]);
+  });
+
+  it("結果待ちの段落を取り消したら、その結果は捨てる", async () => {
+    const d1 = deferred();
+    turn.requestVoiceTurn.mockReturnValueOnce(d1.p);
+    await beginAi();
+    await utter("一つ目");
+    await utter("取り消し");
+    expect(ops.undoWrite).toHaveBeenCalledWith(editor, { blockId: "b1", replacedEmpty: false });
+    d1.resolve({ type: "text", text: "遅れた直し" });
+    await flush();
+    expect(ops.replaceWrittenText).not.toHaveBeenCalled();
+    expect(ops.setVoicePending).toHaveBeenLastCalledWith(editor, "b1", false);
+  });
+
+  it("終えたあとも、エディタがあれば 20 秒以内の結果は反映する。過ぎたら捨てる", async () => {
+    const d1 = deferred();
+    const d2 = deferred();
+    turn.requestVoiceTurn.mockReturnValueOnce(d1.p).mockReturnValueOnce(d2.p);
+    await beginAi();
+    await utter("一つ目");
+    await utter("二つ目");
+    stopVoiceWriting();
+    d1.resolve({ type: "text", text: "一つ目 直し" });
+    await flush();
+    expect(ops.replaceWrittenText).toHaveBeenCalledTimes(1);
+    const real = Date.now();
+    const spy = vi.spyOn(Date, "now").mockReturnValue(real + 21_000);
+    d2.resolve({ type: "text", text: "二つ目 直し" });
+    await flush();
+    spy.mockRestore();
+    expect(ops.replaceWrittenText).toHaveBeenCalledTimes(1);
+    expect(ops.setVoicePending).toHaveBeenLastCalledWith(editor, "b2", false);
+  });
+
+  it("AI を使わない設定では呼ばない（合図も呼ばない）", async () => {
+    await beginAi(false);
+    await utter("塩は五グラム");
+    await utter("次へ");
+    await flush();
+    expect(turn.requestVoiceTurn).not.toHaveBeenCalled();
+    expect(ops.setVoicePending).not.toHaveBeenCalled();
+    expect(ops.writeAtCursor).toHaveBeenCalledTimes(1);
+  });
+
+  it("AI を使う設定でも合図は AI を通さない", async () => {
+    await beginAi();
+    await utter("次へ");
+    await flush();
+    expect(turn.requestVoiceTurn).not.toHaveBeenCalled();
+  });
+
+  describe("cue（AI が見分けた合図）", () => {
+    it("段落を消してから合図を行う（next・goto・bottom）", async () => {
+      await beginAi();
+      turn.requestVoiceTurn.mockResolvedValueOnce({ type: "cue", cue: "next" });
+      await utter("次のステップに進んで");
+      await flush();
+      expect(ops.undoWrite).toHaveBeenCalledWith(editor, { blockId: "b1", replacedEmpty: false });
+      expect(ops.moveToStep).toHaveBeenCalledWith(editor, "next");
+      expect(ops.undoWrite.mock.invocationCallOrder[0]).toBeLessThan(ops.moveToStep.mock.invocationCallOrder[0]);
+      turn.requestVoiceTurn.mockResolvedValueOnce({ type: "cue", cue: "goto", step: 2 });
+      await utter("こねるのステップに移って");
+      await flush();
+      expect(ops.moveToStep).toHaveBeenLastCalledWith(editor, 2);
+      turn.requestVoiceTurn.mockResolvedValueOnce({ type: "cue", cue: "bottom" });
+      await utter("ノートの最後に行って");
+      await flush();
+      expect(ops.moveToEnd).toHaveBeenCalledWith(editor);
+    });
+
+    it("手で触った段落では何もしない", async () => {
+      await beginAi();
+      const d = deferred();
+      turn.requestVoiceTurn.mockReturnValueOnce(d.p);
+      await utter("次行って");
+      texts.b1 = "次行って（手で直した）";
+      d.resolve({ type: "cue", cue: "next" });
+      await flush();
+      expect(ops.undoWrite).not.toHaveBeenCalled();
+      expect(ops.moveToStep).not.toHaveBeenCalled();
+    });
+
+    it("undo は、その発話の段落を消したあと山の一番上（直前に書いた文）を戻す", async () => {
+      turn.requestVoiceTurn.mockResolvedValueOnce({ type: "text", text: "室温は26度" });
+      await beginAi();
+      await utter("室温は26度");
+      turn.requestVoiceTurn.mockResolvedValueOnce({ type: "cue", cue: "undo" });
+      await utter("今のは消して");
+      await flush();
+      expect(ops.undoWrite.mock.calls.map((c) => c[1].blockId)).toEqual(["b2", "b1"]);
+    });
+
+    it("undoAll は全部戻す。end は終える", async () => {
+      turn.requestVoiceTurn.mockResolvedValueOnce({ type: "text", text: "A" });
+      await beginAi();
+      await utter("A");
+      turn.requestVoiceTurn.mockResolvedValueOnce({ type: "text", text: "B" });
+      turn.requestVoiceTurn.mockResolvedValueOnce({ type: "cue", cue: "undoAll" });
+      await utter("B");
+      await utter("全部消して");
+      await flush();
+      expect(ops.undoWrite.mock.calls.map((c) => c[1].blockId).sort()).toEqual(["b1", "b2", "b3"]);
+      turn.requestVoiceTurn.mockResolvedValueOnce({ type: "cue", cue: "end" });
+      await utter("もう終わりでいいです");
+      await flush();
+      expect(getVoiceWritingState().phase).toBe("idle");
+    });
+
+    it("AI を使わない設定では呼ばない", async () => {
+      await beginAi(false);
+      await utter("次のステップに進んで");
+      await flush();
+      expect(turn.requestVoiceTurn).not.toHaveBeenCalled();
+      expect(ops.moveToStep).not.toHaveBeenCalled();
+    });
+  });
+
+  // ── 声の記録（編集履歴の素。本文には時刻を付けない） ──
+  describe("声の記録", () => {
+    /** 溜まっている記録を、文書にある段落として取り出す */
+    const take = (...ids: string[]) => takeVoiceInputs("n1", new Set(ids));
+    beforeEach(() => resetVoiceInputLog());
+
+    it("書いたら live で記録する（話した時刻つき）", async () => {
+      await beginAi(false);
+      await utter("塩は5グラム");
+      const recs = take("b1");
+      expect(recs).toHaveLength(1);
+      expect(recs[0]).toMatchObject({ blockId: "b1", via: "live" });
+      expect(Number.isNaN(Date.parse(recs[0].spokenAt ?? ""))).toBe(false);
+      expect(recs[0].tidiedByAi).toBeUndefined();
+    });
+
+    it("AI で文を置き換えたら tidiedByAi が付く", async () => {
+      turn.requestVoiceTurn.mockResolvedValue({ type: "text", text: "塩は五グラムです" });
+      await beginAi();
+      await utter("塩は五グラム。");
+      await flush();
+      expect(take("b1")[0].tidiedByAi).toBe(true);
+    });
+
+    it("取り消しで消えた段落の記録は消える", async () => {
+      await beginAi(false);
+      await utter("A");
+      await utter("B");
+      await utter("取り消し");
+      expect(take("b1", "b2").map((r) => r.blockId)).toEqual(["b1"]);
+    });
+
+    it("箇条書きに組み直したら、対象の段落に tidiedByAi が付き、頼みごとの発話の段落は記録しない", async () => {
+      turn.requestVoiceTurn.mockResolvedValueOnce({ type: "text", text: "A" });
+      await beginAi();
+      await utter("A");
+      turn.requestVoiceTurn.mockResolvedValueOnce({ type: "edit", action: "bullets", targets: ["b1"] });
+      ops.applyTurnEdit.mockReturnValueOnce({ kind: "retype", items: [{ id: "b1", type: "paragraph" }] });
+      await utter("箇条書きにして");
+      await flush();
+      const recs = take("b1", "b2");
+      expect(recs.map((r) => r.blockId)).toEqual(["b1"]);
+      expect(recs[0].tidiedByAi).toBe(true);
+    });
+
+    it("表に置き換えたら、新しい表の id で記録し直し、消えた段落の分は消す。取り消しで戻る", async () => {
+      turn.requestVoiceTurn.mockResolvedValueOnce({ type: "text", text: "強力粉 250 g" });
+      await beginAi();
+      await utter("強力粉 250 g");
+      const before = take("b1");
+      // take は消すので、溜め直して表の場面を作る
+      const { logVoiceInput } = await import("./voice-input-log");
+      logVoiceInput("n1", { ...before[0] });
+      ops.applyTurnEdit.mockReturnValueOnce({ kind: "table", tableId: "t1", removed: [] });
+      turn.requestVoiceTurn.mockResolvedValueOnce({
+        type: "edit",
+        action: "table",
+        targets: ["b1"],
+        rows: [["材料", "分量"], ["強力粉", "250 g"]],
+      });
+      await utter("表にして");
+      await flush();
+      const recs = take("t1", "b1", "b2");
+      expect(recs.map((r) => r.blockId)).toEqual(["t1"]);
+      expect(recs[0]).toMatchObject({ via: "live", tidiedByAi: true, spokenAt: before[0].spokenAt });
+      // 表を取り消すと、表の記録は消え、元の段落の記録が戻る
+      logVoiceInput("n1", { blockId: "t1", via: "live", tidiedByAi: true });
+      await utter("取り消し");
+      expect(take("t1", "b1").map((r) => r.blockId)).toEqual(["b1"]);
+    });
+  });
+});

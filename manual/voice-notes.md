@@ -136,6 +136,133 @@ Audio that is not a meeting recording can be transcribed too, for example a voic
 - **Up to 2 hours, and 500 MB for the original file.** A longer one says **This audio is over 2 hours long. Audio up to 2 hours can be transcribed.** A file that is too large says **This audio is too large to transcribe.** The audio itself is kept either way.
 - **No speaker labels.** A meeting recording separates **Me** and **Others**; this audio is not split by speaker.
 
+## Write by voice {#write-by-voice}
+
+Write a note without the mouse or keyboard: the note fills in as you speak. Each time you finish a sentence, what Graphium heard goes in as a paragraph at the cursor. Use it when your hands are busy, for example while wearing gloves.
+
+::: info Desktop app only
+It works in the [desktop app](/desktop-app). It works without an AI model: your voice is turned into text on your computer, with the same transcription model as voice notes. With an AI model connected, it can also fix mishearings and reshape what you wrote ([below](#write-by-voice-ai)). It is not available while a voice note is recording.
+:::
+
+### Starting and stopping
+
+- **Start.** Press the microphone at the top right of the note, or press `⌘⇧D` (`Ctrl+Shift+D` on Windows).
+- **While it is on.** The top of the left sidebar shows the same display as while a voice note records: a red dot, the elapsed time, the level and **Done**. Right after you start, it adds **Say "next", "undo" or "done" to control it**.
+- **Stop.** Any one of these: press the microphone (now a red square), press **Done**, press `⌘⇧D`, or say "done".
+
+### Where it is written
+
+- It goes in after the paragraph where the cursor is. If the cursor is in an empty paragraph, it goes there.
+- Click somewhere else with the mouse and it keeps writing from there.
+- No time is added to the text. The note's [edit history](/data-structure#edit-history) records the paragraph as written by voice, with the time you spoke it (shown as **By voice: 3** on that revision).
+
+### Cues you can say
+
+An utterance is a cue only when the whole utterance is that cue. "Next" in the middle of a sentence is written as text. Variations in Japanese, such as 取り消す or 取り消してください, are accepted too.
+
+| What you say | What happens |
+|---|---|
+| "Next", "next step" (次に進んで) | Moves to the end of the next step |
+| "Step 3" | Moves to the third step. "Step 3, the room is 26 degrees" moves there, then writes |
+| "To the firing step, ..." | Moves to the step whose title matches exactly, then writes. If it is misheard, it is written as text |
+| "Undo" (取り消し, 取り消す, 元に戻して) | Removes the last thing written. After an AI reshaping, see [below](#write-by-voice-ai) |
+| 全部取り消して (undo all) | Removes everything written by voice in this session |
+| 最後へ, ノートの末尾に移動して (to the end) | Moves to the end of the note |
+| "Done" (終わり, 終わりにします) | Ends writing by voice |
+
+- The Japanese cues (such as 次へ, ステップ 3, 取り消し, 終わり) work too.
+- In a note with no steps, "next" and "step 3" are written as text.
+- When the language in the voice notes settings is **Auto**, writing by voice listens in the app's language (Japanese or English), because short utterances are easy to misdetect.
+
+### Fixing mishearings and reshaping with AI {#write-by-voice-ai}
+
+When an AI model is connected and the switch is on, each sentence goes in right away as pale text, and the AI replaces it with a version that has the mishearings fixed. The switch is on by default. Without an AI model, or with the switch off, writing by voice works as described above: what was heard goes in as it is.
+
+- **Mishearings.** The AI fixes a word only when the step titles and the note's words make it clear. It does not change numbers and units, and it does not make up a value that was not said.
+- **Only what you wrote this time.** The AI replaces only paragraphs written by voice in this session. A paragraph you fixed by hand is not replaced, and neither are paragraphs that were already in the note.
+- **Reshaping by voice.** You can ask for a change to what you just wrote. It applies only to paragraphs written by voice this time.
+
+| What you say | What happens |
+|---|---|
+| "Make the last 3 lines a bulleted list" | The paragraphs become bullet items |
+| "Make the last 2 a numbered list" | The paragraphs become numbered items |
+| "Make this a table" / "Make the last 4 lines a table of ingredients and amounts" | The paragraphs are replaced by a table, with a header row |
+| "Add a heading, preparing the sample" | A heading goes in before the paragraphs it refers to, or at the cursor |
+
+- **Changing records that already exist.** A request such as "Change step 2's temperature to 210 degrees" changes nothing. Graphium shows **Finished records are not changed by voice. What you said was kept as text (say "undo" to remove it). Ask in chat to change records**, and what you said stays in the note as a sentence.
+- **Undo.** Saying "undo" after a reshaping puts the original paragraphs back, and the words that were taken as a request come back as a sentence. If it really was a request, say "undo" once more to remove that sentence.
+- **What is sent.** What you said, the paragraphs written by voice this time, and the step titles go to the same AI model as clean-up and summaries, along with the words used as hints. To turn it off, go to [Settings](/settings) → **AI** → **Voice notes** and turn off **When writing by voice, let AI fix mishearings and shape the text as asked**. The switch can't be used until an AI model is connected (**Available once you connect an AI model**).
+- **If the AI does not answer.** If there is no answer in 20 seconds, the sentence stays as it was heard. If the AI cannot be used because of how it is connected or its key, Graphium does not call it again until you next start writing by voice.
+- **What I measured.** With a script of 24 utterances in synthesized speech, the AI told dictation from a request correctly every time, and the wait was 1.5 to 2.5 seconds at the median. The conditions and limits are in the [record of the measurement](/evaluations/voice-writing-turn).
+
+### Limits of writing by voice
+
+- Text appears a few seconds after you finish speaking and the room goes quiet. While it turns your speech into text it is not listening, so if you keep talking you may be missed.
+- You can speak for up to 30 seconds at a time. Past that, it cuts there.
+- The sound is not kept, so you cannot listen again later. If you want to, record a voice note and use **Add from a recording…**.
+- A misheard number is not fixed by the AI. It does not make up a value that was not said, but a value that was misheard stays as it was. Check the screen, and if it is wrong, say "undo" and say it again. Without an AI model, or with the switch off, a misheard word goes in as it is too.
+- With the AI on, the text is tidied a little after it goes in: 1.5 to 2.5 seconds at the median in the measurement. If the AI does not answer in 20 seconds, the sentence stays as it was heard.
+
+### Choosing between this and Add from a recording…
+
+- To write on the spot while looking at the screen, use **Write by voice**.
+- For work where you cannot look at the screen (recording on a phone), record first and use **Add from a recording…**. It is the next section.
+
+## Sorting a voice recording into steps {#route-to-steps}
+
+When your hands are busy, you can record by voice instead of writing. Afterwards, an AI decides which step each utterance belongs to. Once you have checked the result, the records go in as paragraphs at the end of each step's body.
+
+::: info Desktop app only
+This needs the [desktop app](/desktop-app) and a connected AI model. You open it from the ▾ next to the microphone, to the left of the "…" at the top right of the note: choose **Add from a recording…**. The ▾ appears only when an AI model is connected, and the item works only when the note has at least one step (a step block). It does not appear for knowledge pages, skills, or notes you have moved to the archive or Trash. It is not available in the browser or on a phone alone.
+:::
+
+### How it goes
+
+1. While you work, record by voice. Audio imported from your phone and a voice-note recording both work. The recording has to be a **transcribed audio material**
+2. Open the ▾ next to the microphone at the top right of the note and choose **Add from a recording…**. A screen titled **Sort a voice recording** opens
+3. Choose the recording
+4. The AI decides the step for each utterance
+5. Check the result in the list
+6. Press **Add to note**. Each record goes in as a paragraph at the end of its step's body
+
+### Saying where it goes
+
+Speak like this in the recording.
+
+| What you say | Where it goes |
+|---|---|
+| "Step 3, ..." | The step you name by number |
+| "To the firing step, ..." | The step you name by title |
+| "Next", "next step", "moving on to the second rise" | A cue to move to the next step. It is not kept as a record |
+| Nothing | The current step |
+| "Adding to the earlier weighing step, ..." | The earlier step. The current step does not move |
+
+If you print the plan and carry it with you, you can read the numbers and names off it as you speak.
+
+The recording is read as starting at step 1. If you start recording partway through the plan, say a number or title first, such as "Step 4, ...".
+
+### Checking in the list
+
+The AI's sorting is a proposal. Nothing reaches the body until you have checked it. Each row shows:
+
+- **A time button.** Press it to play from that utterance (**Play from here**)
+- **The text to add.** You can edit it
+- **The text as heard.** It appears under it as **Heard: ...**
+- **The step to add to.** You can change it
+- **Leave out**
+
+A row the AI could not decide changes colour. **Add to note** stays disabled until you choose a step for it or leave it out. What the AI left out, such as cues and self-talk, is gathered at the bottom (**n cues and self-talk will be left out**). Press **Add** to put one back as a record. A row put back keeps the text as heard, and you choose its step yourself.
+
+No time is added to the paragraphs. The note's [edit history](/data-structure#edit-history) records them as written from a recording, with the material and the position in the recording. For a recording made as a voice note in the app, it also records the actual time you spoke, worked out from the start time in the material's name. For a recording whose start time is unknown, such as phone audio, or one whose material you have renamed, only the position in the recording is kept.
+
+### The model it uses
+
+The same setting as clean-up and summaries for voice notes. Choose it under **AI model for clean-up and summaries** in [Models and settings](#settings). The transcript of the recording and the titles of the steps are sent to that model. The setting that [hides names and contact details](#hiding) does not apply to this feature.
+
+### What I measured
+
+I read a script of 24 utterances for an 8-step bread plan in synthesized speech, and measured again with the same recordings after building the feature. The step was right for 16 to 17 of 17 records with Claude Opus 5.5 and 15 to 16 with gpt-oss-120b. Sorting by simple rules alone got 10 to 14 of 17. The conditions and limits are in the [record of the measurement](/evaluations/voice-step-routing).
+
 ## Models and settings {#settings}
 
 ![Settings → AI → Voice notes: model, language, frequent terms, transcribe while recording, AI model for clean-up and summaries, always-hide words](/screenshots/voice-note-settings.png)
@@ -148,6 +275,7 @@ Open [Settings](/settings) → **AI** → **Voice notes** (desktop app only); cl
 | **Language** | **Auto**, **Japanese**, or **English**. If you know the meeting's language, fix it — it is more reliable than Auto. |
 | **Frequent terms (hints for transcription)** | Comma-separated terms, up to 200 characters — product names, people, jargon. The model hears them more reliably. The note's title is used as a hint too, so name your voice note after the topic. |
 | **Transcribe while recording** | On by default. Off means no lines appear during the meeting; after you stop, run **Transcribe** from the recording's material preview. |
+| **When writing by voice, let AI fix mishearings and shape the text as asked** | On by default. Needs an AI model; until one is connected it shows **Available once you connect an AI model**. See [Fixing mishearings and reshaping with AI](#write-by-voice-ai). |
 | **AI model for clean-up and summaries** | Shown once an AI model is registered. **Same as the advanced work model** by default. Pick a stronger model here if the clean copy leaves mishearings in — transcription itself never uses it. |
 | **Always hide these words** | Shown with the AI model. Comma-separated words, up to 300 characters — names of people, clients or projects. In a voice note that [hides names and contact details](#hiding), they always become **[redacted]**, even if the model misses them. |
 
@@ -167,5 +295,8 @@ While it downloads, the recording is still made, and it can be transcribed once 
 - **Two sides only.** Everyone on the call is **Others**. Graphium does not tell individual remote speakers apart.
 - **Windows runs on the CPU.** Transcription on Windows is slower, so the text can trail further behind than 20 seconds. Nothing is skipped — Graphium transcribes what has piled up together.
 - **Quiet or silent stretches.** Silence is skipped on purpose so the speech model does not invent text over it; very quiet speech can be skipped with it.
+- **Writing by voice lands a few seconds after you finish speaking.** Keep talking and you may be missed, and you can speak for up to 30 seconds at a time. The sound is not kept, so check a misheard word on screen and fix it with "undo". With the AI on, a misheard number is not fixed (a value that was not said is not made up, but a misheard one stays), and the tidied text arrives a little later, or stays as heard if the AI does not answer in 20 seconds.
+- **Sorting a voice recording: watch the content more than the step.** With strong noise, a number can be heard as a different value. You cannot tell from the text alone, so replay it with the time button. Table cells are not filled in; the text goes in as a sentence. A weaker model may guess at an instruction it cannot decide.
+- **Sorting is not available in the browser or on a phone alone.** "Hide names and contact details" does not apply to this feature either.
 
 These are deliberate choices rather than bugs; the thresholds are listed in [the FAQ](/faq) (search for "Meeting transcription").

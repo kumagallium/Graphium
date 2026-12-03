@@ -1699,3 +1699,9 @@ body.gph-col-resizing * {
 .graphium-reader-body > :first-child,
 .graphium-reader-body > :first-child > :first-child,
 .graphium-reader-body > :first-child > :first-child > :first-child { margin-top: 0; }
+
+/* 声で書く: AI が整えている最中の段落（保存されない見た目だけ。終わると元の濃さへ戻る） */
+[data-voice-pending] {
+  color: var(--color-muted-foreground);
+  transition: color 0.3s ease;
+}

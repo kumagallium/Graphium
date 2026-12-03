@@ -656,6 +656,10 @@ import { ensureAgentConfigured, localizeAiError, AI_NOT_CONFIGURED_EVENT, EMBEDD
 import { isAbortError } from "./lib/abort-error";
 import { isBlankText, visibleTextLength } from "./lib/blank-text";
 import { printNote, PrintToast } from "./features/pdf-export";
+import { VoiceRoutingDialog } from "./features/voice-routing/VoiceRoutingDialog";
+import { collectBlockIds, restoreVoiceInputs, takeVoiceInputs } from "./features/voice-writing/voice-input-log";
+import type { VoiceInputRecord } from "./features/document-provenance/types";
+import { collectAllSteps } from "./blocks/step/view";
 import { setCurrentNoteTitle } from "./features/meeting-recorder/store";
 import { useTranscribeJobs } from "./features/meeting-recorder/use-meeting-recorder";
 import { loadTranscriptText } from "./features/meeting-recorder/transcript-text";
@@ -663,6 +667,8 @@ import { setMeetingNoteActions } from "./features/meeting-recorder/note-actions"
 import { getOpenNoteEditor } from "./lib/open-note-editors";
 import { newId } from "./lib/id";
 import { MeetingRecorderSidebar } from "./features/meeting-recorder/MeetingRecorderSidebar";
+import { VoiceWritingSidebar } from "./features/voice-writing/VoiceWritingSidebar";
+import { VoiceWritingButton, canUseVoiceWriting } from "./features/voice-writing/VoiceWritingButton";
 import { MeetingRecorderMount, type MeetingBlockInsertProps } from "./features/meeting-recorder/MeetingRecorderMount";
 import { buildMeetingTranscriptBlock, insertMeetingTranscriptBlock, READY_MEETING_BLOCK_PROPS } from "./blocks/meeting-transcript";
 import { exportNoteToMarkdown } from "./features/markdown-export";
@@ -4430,6 +4436,8 @@ function NoteEditorInner({
     return doc;
   }, [title, labelStore, linkStore, tableMetaStore, mediaInlineLabelStore, mediaOcrStore, blockAlignmentStore, memoQuoteStore, aiAssistant, initialDoc, currentProvenance]);
 
+  // 直近の保存のために取り出した声の記録（保存に失敗したら溜め直す）
+  const lastTakenVoiceRef = useRef<{ noteId: string; recs: VoiceInputRecord[] } | null>(null);
   // 組んだ doc に来歴（リビジョン）を刻む。前回保存状態（prevPageRef）もここで進める
   const finishDocument = useCallback(async (captured: GraphiumDocument): Promise<GraphiumDocument> => {
     let doc = captured;
@@ -4457,17 +4465,24 @@ function NoteEditorInner({
       prevPageRef.current?.blocks,
       doc.pages[0]?.blocks,
     );
+    // 声で書いた・録音から入れた段落の記録（保存までここに溜めてある）。文書にある段落の分だけ取り出す。
+    // 保存に失敗したら handleSave が戻す（lastTakenVoiceRef）
+    const voiceInputs = fileId
+      ? takeVoiceInputs(fileId, collectBlockIds(doc.pages[0]?.blocks))
+      : [];
+    lastTakenVoiceRef.current = voiceInputs.length > 0 && fileId ? { noteId: fileId, recs: voiceInputs } : null;
     doc = await recordRevision(doc, prevPageRef.current, actType, {
       agentLabel: actLabel,
       email,
       author,
       sources: citedSharedSources.length > 0 ? citedSharedSources : undefined,
+      voiceInputs: voiceInputs.length > 0 ? voiceInputs : undefined,
     });
     // 前回保存状態を更新
     prevPageRef.current = structuredClone(doc.pages[0]);
 
     return doc;
-  }, []);
+  }, [fileId]);
 
   const buildDocument = useCallback(
     async (): Promise<GraphiumDocument> => finishDocument(captureDocument()),
@@ -4574,7 +4589,14 @@ function NoteEditorInner({
     // lastSavedTitleRef が新しい題で上書きされるため、後から読むと改名に気づけない
     const prevTitle = lastSavedTitleRef.current;
     // 書き終わるまで待つ（書かなかったら編集を未保存のまま持つ — useAutoSave）
-    if (!(await saveDoc(doc))) return false;
+    if (!(await saveDoc(doc))) {
+      // 書けなかったので、取り出した声の記録を溜め直す（次の保存で残す）
+      const taken = lastTakenVoiceRef.current;
+      if (taken) restoreVoiceInputs(taken.noteId, taken.recs);
+      lastTakenVoiceRef.current = null;
+      return false;
+    }
+    lastTakenVoiceRef.current = null;
     lastSavedFormRef.current = form;
     // タイトルが変わった保存なら、@メンションのラベルを参照元ノートへ伝播する。
     // ピークで開いているノートはファイル直書きすると、ピークの次のオートセーブが
@@ -7290,6 +7312,8 @@ function NoteEditorInner({
   // ── Word（.docx）エクスポートハンドラー ──
   // Markdown と同じく今のエディタ内容（未保存の編集含む）が対象。docx は書き出すときに読み込む
   // （最初の読み込みに入れない）。失敗は題のトーストと同じ見え方で知らせる
+  // 声の記録の振り分けダイアログ
+  const [voiceRoutingOpen, setVoiceRoutingOpen] = useState(false);
   const docxExportingRef = useRef(false);
   const handleExportDocx = useCallback(async () => {
     const editor = editorRef.current;
@@ -8215,6 +8239,16 @@ function NoteEditorInner({
             onClick={() => setRightTab("comments")}
           />
         )}
+        {/* 声で書く（デスクトップ版の普通のノートだけ。AI は要らない）。▾ の「録音から入れる…」だけ AI が要る */}
+        {fileId && canUseVoiceWriting({ tauri: isTauri(), isWikiDoc: !!isWikiDoc, isSkillDoc: !!isSkillDoc, archived: !!archived, trashed: !!trashed }) && (
+          <VoiceWritingButton
+            noteId={fileId}
+            getEditor={() => editorRef.current}
+            onImport={aiAvailable && agentConfigured ? () => setVoiceRoutingOpen(true) : undefined}
+            aiEnabled={!!aiAvailable && !!agentConfigured}
+            canImport={() => collectAllSteps(editorRef.current?.document ?? []).length > 0}
+          />
+        )}
         <NoteHeaderMenu
           onSave={saveNow}
           onTakeSnapshot={
@@ -8754,6 +8788,15 @@ function NoteEditorInner({
             <Pin size={14} className="shrink-0 text-primary" aria-hidden />
             {versionToast}
           </div>
+        )}
+        {voiceRoutingOpen && (
+          <VoiceRoutingDialog
+            open
+            onClose={() => setVoiceRoutingOpen(false)}
+            noteId={fileId}
+            getEditor={() => editorRef.current}
+            onNotify={(message) => showAiTitleToast({ kind: "error", message })}
+          />
         )}
         {/* AI でタイトルを付けた結果のトースト。置き換えは ⌘Z で戻らないので「元に戻す」を付ける。
             版のトーストと重ならないよう、出ているときはその上に積む */}
@@ -18457,6 +18500,7 @@ export function NoteApp() {
               <PanelLeftOpen size={16} />
             </button>
             <MeetingRecorderSidebar variant="rail" />
+            <VoiceWritingSidebar variant="rail" />
           </div>
         ) : (
           <FileSidebar
