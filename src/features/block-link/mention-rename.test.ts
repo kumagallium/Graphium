@@ -561,6 +561,84 @@ describe("表のセルの @メンション（tableContent）", () => {
     expect((result!.doc.pages[0].blocks[0] as any).content.rows[2].cells[1].content[0].text).toBe("旧");
   });
 
+  // 行アイコンの「ノートを作成」で作った行: reference リンクは無く、表の注釈の行の紐付けだけがある
+  const rowCreatedTable = () => ({
+    id: "t1",
+    type: "table",
+    content: {
+      type: "tableContent",
+      rows: [
+        { cells: [cell([plainText("対象")]), cell([plainText("種類")])] },
+        { cells: [cell([{ type: "text", text: "@S-01", styles: { textColor: "blue" } }]), cell([])] },
+        { cells: [cell([{ type: "text", text: "@S-02", styles: { textColor: "blue" } }]), cell([])] },
+      ],
+    },
+    children: [],
+  });
+  const rowCreatedDoc = (): GraphiumDocument =>
+    ({
+      version: 6,
+      title: "セル",
+      pages: [
+        {
+          id: "main",
+          title: "セル",
+          blocks: [rowCreatedTable()],
+          labels: {},
+          provLinks: [],
+          knowledgeLinks: [],
+          tableMeta: { t1: { noteLinks: { "@S-01": "note-1", "@S-02": "note-2" } } },
+        },
+      ],
+      createdAt: "",
+      modifiedAt: "",
+    }) as unknown as GraphiumDocument;
+
+  it("行から作ったノート（reference リンク無し・行の紐付けだけ）の改名もセルとキーが追従する", () => {
+    const result = applyMentionRenameToDoc(rowCreatedDoc(), "note-2", "S-02", "モノマー合成", () => undefined);
+    expect(result).not.toBeNull();
+    const page = result!.doc.pages[0] as any;
+    expect(page.blocks[0].content.rows[1].cells[0].content[0].text).toBe("@S-01");
+    expect(page.blocks[0].content.rows[2].cells[0].content[0].text).toBe("@モノマー合成");
+    expect(page.tableMeta.t1.noteLinks).toEqual({ "@S-01": "note-1", "@モノマー合成": "note-2" });
+  });
+
+  it("行から作ったノート: 追従し損ねて旧名のまま残った行も、次の改名で揃う（ほかの行は触らない）", () => {
+    // セルもキーも「@S-02」のまま、ノートの題だけ「モノマー合成」になっている
+    const result = applyMentionRenameToDoc(rowCreatedDoc(), "note-2", "モノマー合成", "モノマー合成 2", () => undefined);
+    const page = result!.doc.pages[0] as any;
+    expect(page.blocks[0].content.rows[1].cells[0].content[0].text).toBe("@S-01");
+    expect(page.blocks[0].content.rows[2].cells[0].content[0].text).toBe("@モノマー合成 2");
+    expect(page.tableMeta.t1.noteLinks).toEqual({ "@S-01": "note-1", "@モノマー合成 2": "note-2" });
+  });
+
+  it("開いているエディタ: 行から作ったノートの改名も、リンクの記録が無くても追従する", () => {
+    const blocks = new Map<string, any>([["t1", rowCreatedTable()]]);
+    const metas: Record<string, any> = JSON.parse(JSON.stringify(rowCreatedDoc().pages[0].tableMeta));
+    const editor = {
+      getBlock: (id: string) => blocks.get(id),
+      updateBlock: (b: { id: string }, u: { content: unknown }) => {
+        blocks.set(b.id, { ...blocks.get(b.id), content: u.content });
+      },
+      get document() {
+        return [...blocks.values()];
+      },
+    };
+    const changed = applyMentionRenameToLiveEditor(editor, [], () => undefined, "note-2", "S-02", "モノマー合成", {
+      tableMeta: {
+        getSnapshot: () => metas,
+        replaceMeta: (id: string, meta: any) => {
+          metas[id] = meta;
+        },
+      },
+    });
+    expect(changed).toBe(true);
+    const rows = blocks.get("t1").content.rows;
+    expect(rows[1].cells[0].content[0].text).toBe("@S-01");
+    expect(rows[2].cells[0].content[0].text).toBe("@モノマー合成");
+    expect(metas.t1.noteLinks).toEqual({ "@S-01": "note-1", "@モノマー合成": "note-2" });
+  });
+
   it("開いているエディタ: 表ブロックを書き換え、表の注釈をストアへ書く", () => {
     const blocks = new Map<string, any>([["t1", tableBlock()]]);
     const metas: Record<string, any> = JSON.parse(JSON.stringify(docWithTable().pages[0].tableMeta));

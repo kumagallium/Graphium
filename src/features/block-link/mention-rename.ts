@@ -116,8 +116,12 @@ export function replaceMentionRunsInContent(
 export function rewriteMentionRunsForBlock(
   content: unknown,
   patterns: MentionPattern[],
-  opts?: { uniqueFallback?: boolean },
+  opts?: { uniqueFallback?: boolean; knownLabels?: readonly string[] },
 ): any | null {
+  if (opts?.knownLabels?.length) {
+    patterns = withKnownLabels(patterns, opts.knownLabels);
+    opts = { uniqueFallback: opts.uniqueFallback };
+  }
   if (isTableContent(content)) return rewriteMentionRunsInTable(content, patterns, opts);
   const exact = replaceMentionRunsInContent(content, patterns);
   if (exact || !opts?.uniqueFallback || !Array.isArray(content)) return exact;
@@ -137,6 +141,56 @@ export function rewriteMentionRunsForBlock(
   const next = [...runs];
   next[idx] = { ...run, text: pat.to };
   return next;
+}
+
+/**
+ * 改名したノートを指すと分かっているラベル（表の注釈の行の紐付けのキー）を、置換の
+ * パターンに足す。キーは行の名前セルの文字そのもので、表の中で 1 つのノートにしか
+ * 対応しないので、何世代前の名前でも取り違えずに新しいラベルへ書き換えられる。
+ * 装飾（🤖 Summary: など）はラベルの今の形（prefix 最長一致）を保つ。
+ */
+function withKnownLabels(patterns: MentionPattern[], labels: readonly string[]): MentionPattern[] {
+  const byLongestPrefix = [...patterns].sort((a, b) => b.prefix.length - a.prefix.length);
+  const next = [...patterns];
+  for (const label of labels) {
+    if (next.some((p) => p.from === label || p.to === label)) continue;
+    const pat = byLongestPrefix.find((p) => label.startsWith(p.prefix));
+    if (pat) next.push({ from: label, to: pat.to, prefix: pat.prefix });
+  }
+  return next;
+}
+
+type RowNoteRefs = {
+  /** 行の紐付けを、リンクと同じ形の参照として並べたもの（表ブロック → ノート） */
+  links: Array<Pick<BlockLink, "sourceBlockId" | "targetNoteId">>;
+  /** 表ブロックごとの、改名したノートを指す行のラベル（`@` で始まるキー） */
+  labels: Map<string, string[]>;
+};
+
+/**
+ * 表の注釈の行の紐付け（tableMeta.noteLinks: 行の値 → ノート）を読む。
+ *
+ * 行アイコンの「ノートを作成」（index-table/icon-layer.tsx・plan-flow-editor.tsx）は
+ * セルを `@名前` に書き換えて行の紐付けだけを残し、reference リンクは記録しない。
+ * リンクの記録だけを見ると、この行は「参照が無い」ことになり、作ったノートを改名しても
+ * セルのラベルが追従しない。行の紐付けも参照として数える。
+ */
+function collectRowNoteRefs(
+  metas: Record<string, TableMeta> | undefined,
+  renamedNoteId: string,
+): RowNoteRefs {
+  const refs: RowNoteRefs = { links: [], labels: new Map() };
+  for (const [blockId, meta] of Object.entries(metas ?? {})) {
+    for (const [key, noteId] of Object.entries(meta?.noteLinks ?? {})) {
+      if (!noteId) continue;
+      refs.links.push({ sourceBlockId: blockId, targetNoteId: noteId });
+      if (noteId !== renamedNoteId || !key.startsWith("@")) continue;
+      const list = refs.labels.get(blockId);
+      if (list) list.push(key);
+      else refs.labels.set(blockId, [key]);
+    }
+  }
+  return refs;
 }
 
 type TableContentLike = { type: "tableContent"; rows: Array<{ cells?: unknown[] }> };
@@ -336,6 +390,9 @@ export function applyMentionRenameToLiveEditor(
 ): boolean {
   if (!oldTitle || !newTitle || oldTitle === newTitle) return false;
   const patterns = buildMentionPatterns(oldTitle, newTitle, opts);
+  // 行アイコンで作ったノートの行は、表の注釈にしか対応が無い（collectRowNoteRefs）
+  const rowRefs = collectRowNoteRefs(opts?.tableMeta?.getSnapshot(), renamedNoteId);
+  allLinks = [...allLinks, ...rowRefs.links];
   const blockIds = new Set<string>();
   const blockTargets = new Map<string, Set<string>>();
   for (const l of allLinks) {
@@ -361,6 +418,7 @@ export function applyMentionRenameToLiveEditor(
       if (!block || !block.content) continue;
       const nc = rewriteMentionRunsForBlock(block.content, patterns, {
         uniqueFallback: blockTargets.get(bid)?.size === 1,
+        knownLabels: rowRefs.labels.get(bid),
       });
       if (nc) {
         editor.updateBlock(block, { content: nc });
@@ -524,10 +582,13 @@ export function applyMentionRenameToDoc(
   if (!oldTitle || !newTitle || oldTitle === newTitle) return null;
   const page = doc.pages?.[0];
   if (!page) return null;
+  // 行アイコンで作ったノートの行は、表の注釈にしか対応が無い（collectRowNoteRefs）
+  const rowRefs = collectRowNoteRefs(page.tableMeta, renamedNoteId);
   const links: Array<Pick<BlockLink, "sourceBlockId" | "targetNoteId">> = [
     ...(page.provLinks ?? []),
     ...(page.knowledgeLinks ?? []),
     ...(page.links ?? []),
+    ...rowRefs.links,
   ];
   const targetBlockIds = new Set<string>();
   // ブロックごとのノート参照先集合（一意フォールバック判定用）
@@ -565,6 +626,7 @@ export function applyMentionRenameToDoc(
           // 参照リンクがリネーム対象宛てのみのブロックは、完全一致しない旧世代
           // ラベルも一意に特定できるため修復する
           uniqueFallback: blockTargets.get(b.id)?.size === 1,
+          knownLabels: rowRefs.labels.get(b.id),
         });
         if (nc) {
           nb = { ...nb, content: nc };
