@@ -14,6 +14,7 @@ import { Workflow } from "lucide-react";
 import { MermaidFigure, MermaidImage, mermaidErrorText, useMermaidFigure } from "../../features/diagram/MermaidFigure";
 import { t, useLocaleSubscription } from "../../i18n";
 import { DiagramAutoLoadContext } from "./auto-load";
+import { isOpenOnInsert } from "../open-editor-on-insert";
 import { DIAGRAM_EXAMPLE, diagramSourceOf, isSupportedDiagramKind } from "./diagram-source";
 
 /** 入力が止まってから下書きの図を描くまでの待ち（ms） */
@@ -39,7 +40,8 @@ export const DiagramBlock = createReactBlockSpec(
       const editable = (props.editor as any).isEditable !== false;
       const autoLoad = useContext(DiagramAutoLoadContext);
       const [opened, setOpened] = useState(false);
-      const [editing, setEditing] = useState(false);
+      // スラッシュメニューで入れた直後は入力欄から始める
+      const [editing, setEditing] = useState(() => editable && isOpenOnInsert(props.block.id));
       const [draft, setDraft] = useState(source);
 
       // 外部（取り込み・undo 等）で文が変わったら下書きも追従させる
@@ -60,9 +62,23 @@ export const DiagramBlock = createReactBlockSpec(
                 <Workflow size={14} strokeWidth={2} />
                 Mermaid
               </span>
-              <button type="button" onClick={() => setEditing(false)} style={styles.smallButton}>
-                {t("diagram.close")}
-              </button>
+              <span style={styles.headerButtons}>
+                {!draft.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDraft(DIAGRAM_EXAMPLE);
+                      commit(DIAGRAM_EXAMPLE);
+                    }}
+                    style={styles.smallButton}
+                  >
+                    {t("diagram.insertExample")}
+                  </button>
+                )}
+                <button type="button" onClick={() => setEditing(false)} style={styles.smallButton}>
+                  {t("diagram.close")}
+                </button>
+              </span>
             </div>
             <div style={styles.editorBody}>
               <textarea
@@ -105,9 +121,21 @@ export const DiagramBlock = createReactBlockSpec(
                 {t("diagram.empty")}
               </span>
               {editable && (
-                <button type="button" onClick={() => commit(DIAGRAM_EXAMPLE)} style={styles.smallButton}>
-                  {t("diagram.insertExample")}
-                </button>
+                <span style={styles.headerButtons}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDraft("");
+                      setEditing(true);
+                    }}
+                    style={styles.smallButton}
+                  >
+                    {t("diagram.edit")}
+                  </button>
+                  <button type="button" onClick={() => commit(DIAGRAM_EXAMPLE)} style={styles.smallButton}>
+                    {t("diagram.insertExample")}
+                  </button>
+                </span>
               )}
             </div>
           ) : (
@@ -240,6 +268,11 @@ const styles: Record<string, React.CSSProperties> = {
     gap: 8,
     fontSize: 12,
     color: "var(--color-muted-foreground)",
+  },
+  headerButtons: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 6,
   },
   editorTitle: {
     display: "inline-flex",

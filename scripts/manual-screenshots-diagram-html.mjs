@@ -89,7 +89,7 @@ await editor.click();
 await page.keyboard.press("Enter");
 await page.keyboard.press("ArrowUp");
 
-// 空のブロックを置いて「Edit」→ 文を貼り付け（fill）→「Close」
+// ブロックを置く（入力欄が開いた状態で入る）→ 文を貼り付け（fill）→「Close」
 const placeBlock = async (slash, testId) => {
   await page.locator(".bn-editor .bn-block-outer").last().click();
   // スラッシュメニューが開かないことがあるので、開くまで数回やり直す
@@ -104,9 +104,8 @@ const placeBlock = async (slash, testId) => {
   await page.keyboard.press("Enter");
   const blk = page.locator(`[data-test="${testId}"]`).last();
   await blk.waitFor({ timeout: 10000 });
-  await blk.getByRole("button", { name: "Insert an example", exact: true }).waitFor({ timeout: 10000 });
-  await blk.getByRole("button", { name: "Insert an example", exact: true }).click();
-  await blk.getByRole("button", { name: "Edit", exact: true }).click();
+  // 入れた直後は入力欄が開いている
+  await blk.locator("textarea").waitFor({ timeout: 10000 });
   return blk;
 };
 
