@@ -152,8 +152,14 @@ export const CLIENT_TOOL_DEFS: Record<string, { description: string; inputSchema
   },
   propose_chart_style: {
     description:
-      "Suggest a new look for a chart block you read with read_for_edit. This does NOT change anything: the user sees what would change " +
-      "as a card under your answer and applies or skips it. Express the look as a chart figure type: `config` can set chartType " +
+      "Suggest a new look for a chart block you read with read_for_edit. Use this tool, not propose_edit, for any change to a chart. " +
+      "This does NOT change anything: the user sees what would change as a card under your answer and applies or skips it. " +
+      "Common requests: reverse an axis (high to low) → config.xAxisDetail.inverse or config.yAxisDetail.inverse = true; " +
+      "log scale → ...AxisDetail.log = true; axis range → xMin/xMax/yMin/yMax as strings; same scale on both axes → config.equalAspect = true; " +
+      "connect points in table row order (loops, back-and-forth) → seriesStyle.connect = \"data\"; step line → seriesStyle.step = true; " +
+      "fill under the line → seriesStyle.area = true; error bars → series [{ index, errorColumn }]; " +
+      "use another column for X or Y → series [{ index, xColumn or yColumn }]. Never tell the user to reorder or edit the table to get these. " +
+      "Express the look as a chart figure type: `config` can set chartType " +
       "(line, bar, scatter, histogram), xAxisName, yAxisName, yRightAxisName, xAxisKind, xMin/xMax/yMin/yMax/yRightMin/yRightMax (strings), " +
       "aspect, showLegend, legendPosition, legendOrient, showFrame, equalAspect, xAxisDetail/yAxisDetail/yRightAxisDetail " +
       "(show, showLine, showTicks, showLabels, tickInside, showGrid, inverse, log, labelRotate) and stack; `seriesStyle` can set " +
@@ -161,8 +167,10 @@ export const CLIENT_TOOL_DEFS: Record<string, { description: string; inputSchema
       "Send only the items to change, using the same shape and values as the chart's current style shown by read_for_edit. " +
       "To choose different columns, pass `series` with 1-based series numbers and column names from the table that series already reads " +
       "(xColumn, yColumn, errorColumn; an empty errorColumn removes it). You cannot add or remove series, change which table a series reads, " +
-      "or draw kinds of figures this format has no item for. If the user asks for something that cannot be expressed this way, " +
-      "do not propose anything: tell them it is not possible in Graphium right now.",
+      "or draw kinds of figures this format has no item for (for example heatmaps, or coloring points by a value). " +
+      "If the user asks for something that cannot be expressed this way, do not propose anything: tell them briefly that Graphium " +
+      "cannot draw it yet, without suggesting workarounds unless they ask. " +
+      "In your reply, describe the change in the user's words; do not mention block handles, tool names or setting keys.",
     inputSchema: {
       type: "object",
       properties: {
@@ -241,7 +249,12 @@ export const EDIT_TOOLS_PROMPT = [
 /** チャートの見た目の提案の使い方（propose_chart_style があるときだけ書き換えの節に足す） */
 export const CHART_STYLE_PROMPT =
   "- To change how a chart looks (axes, ranges, direction, scale, line style, markers, legend, error column), read the note, " +
-  "then call propose_chart_style on the chart block. Do not try to rewrite a chart block with propose_edit.";
+  "then call propose_chart_style on the chart block. Do not try to rewrite a chart block with propose_edit.\n" +
+  "- If a requested chart cannot be made with the items propose_chart_style lists (for example heatmaps, or coloring or sizing " +
+  "points by a value), say in one or two sentences that Graphium cannot draw it yet, and stop there. Do not suggest workarounds or " +
+  "alternatives unless the user asks for them; if they do, use only the items propose_chart_style lists.\n" +
+  "- When you reply about a chart change, say it in the user's words (\"error bars from signal_sd\", \"x axis from high to low\"). " +
+  "Do not show block handles, tool names, setting keys or JSON.";
 
 function searchToolsPrompt(names: string[]): string {
   const has = (n: string) => names.includes(n);

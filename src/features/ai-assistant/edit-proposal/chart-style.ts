@@ -131,6 +131,8 @@ export function describeChartForAi(block: any, blocks: any[]): string {
     const more = info.columns.length > MAX_COLUMNS ? `, … (+${info.columns.length - MAX_COLUMNS})` : "";
     lines.push(`table for series ${idx.join(", ")}: ${info.name ? q(info.name) : "(unnamed)"}, columns: [${cols}${more}]`);
   }
+  // 弱いモデルは本文の書き換えの道具でチャートを直そうとする（実モデルで確認）。ここで道具を名指しする
+  lines.push("to change this chart, use propose_chart_style (propose_edit cannot change a chart)");
   return lines.join("\n");
 }
 
