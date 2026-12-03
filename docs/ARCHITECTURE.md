@@ -1074,7 +1074,15 @@ table):
   child note made with "derive" is not listed here (it carries its own
   `prov:wasDerivedFrom`), and neither are notes in the trash or notes missing
   from the index. The target is a stub (`graphium:external: true`, label = its
-  title). `dcterms:isPartOf` → the plan note, when the note belongs to
+  title). A note's `knowledgeLinks` hold three kinds of target, and each is
+  written by what it points at: a Knowledge entry is an influence; an ordinary
+  note (told apart by the index) is a reference, together with `noteLinks`; an
+  `@`-cited material (an id with a prefix such as `pdf:`) is written once, as
+  the material from `citedAssetFileIds`. When the index is not available, or
+  the target is missing from it, the two cannot be told apart and the link is
+  written as an influence. When the exported document is itself a Knowledge
+  page, its links are its cited sources and all of them are written as
+  influences. `dcterms:isPartOf` → the plan note, when the note belongs to
   a paper plan (the plan side is a stub with no plan type). `graphium:provenanceBundle`
   → the edit-log Bundle. The referenced sources, templates and so on are
   declared as stubs (`graphium:external: true`, label = the raw id) unless
@@ -1322,7 +1330,11 @@ lines and the material rows, so one such note cannot stop the whole export.
 The same lines are present inside each
 note's file (`prov:wasDerivedFrom`, `dcterms:references`, and the
 `graphium:note/<id>/output/<id>` stubs that steps use), so the index is a
-per-note summary, not a second source of truth.
+per-note summary, not a second source of truth. Two things differ: a link to a
+Knowledge entry is `dcterms:references` here and `prov:wasInfluencedBy` in the
+note's own file, and a `dcterms:references` target that is in the trash or
+missing from the index is written here but left out of the note's own file
+(see the note record above).
 
 The bulk export reads saved documents and the saved index, captures and
 media index, so an unsaved edit in an open note is not included. The full

@@ -13,6 +13,7 @@ import type { MediaIndexEntry } from "../asset-browser/media-index";
 import type { GraphiumIndex } from "../navigation/index-file";
 import { isLinkedEntry, sanitizeMediaLink } from "../linked-files/link-url";
 import { noteLinkKind } from "../../lib/note-link-kind";
+import { isExternalSourceId } from "../network-graph/external-source";
 import { splitMemoBodyAndSource } from "../mobile-capture/memo-insert";
 import { collectOperationRows, findPlanNotesOf, normalizeOperationName } from "../network-graph/plan-flow";
 import type {
@@ -105,14 +106,18 @@ function toAssetEntry(e: MediaIndexEntry, derivedFrom: string[]): AssetExportEnt
  * - sources: sourceUrl→url / sourcePdfFileId→pdf / sourceDocumentFileId→document /
  *   sourceTextFileId→text / derivedFromNoteId→note / templateFrom→template /
  *   forkedFrom→shared / importSource→import
- * - influences: citedAssetFileIds→asset / 先頭ページの knowledgeLinks→wiki
+ * - influences: citedAssetFileIds→asset / 先頭ページの knowledgeLinks のうちナレッジへのリンク→wiki
+ *   （ふつうのノートの knowledgeLinks には @ でつないだふつうのノートと、@ で引いた素材の記録も入る。
+ *   前者は references、後者は citedAssetFileIds の側で出すので、ここでは影響にしない。
+ *   ナレッジのページとスキルの knowledgeLinks は、今までどおりすべて影響として出す）
  * - memos: archived / deleted を除く。このノートのメモ、このノートが参照する素材のメモ、
  *   このノートに挿入済みのメモ
  * - assets: ノートが参照する素材（引用・出典・メディアの使用・メモの出典素材）のうち索引にあるもの
  * - tableMeta / chats / folders / partOfPlanNoteId / modifiedAt は doc からそのまま
  *
  * - references: doc.noteLinks のうち向きの無い「つながり」（本文の @・貼り付けたリンク・表の行に
- *   紐付けた既存ノート）。派生（wasDerivedFrom）や影響とは読ませない。
+ *   紐付けた既存ノート）と、knowledgeLinks のうち索引でふつうのノートと分かった相手。
+ *   派生（wasDerivedFrom）や影響とは読ませない。
  *
  * noteLinks は派生（このノートから作った子ノート。相手の derivedFromNoteId がこのノート）と
  * つながりが同じ形で混ざる。子ノートは相手側の wasDerivedFrom で出るので references には入れない
@@ -181,32 +186,52 @@ export function collectNoteProvExtras(input: CollectNoteProvExtrasInput): NotePr
       ...(entry?.name ? { label: entry.name } : {}),
     });
   }
-  const seenWiki = new Set<string>();
+  // ふつうのノートの knowledgeLinks には、ナレッジへのリンクのほかに、本文の @ でつないだふつうのノートと、
+  // @ で引いた素材（"pdf:<fileId>" のような接頭辞つきの ID）の記録も入る。影響として出すのはナレッジだけ:
+  //   - 接頭辞つきの相手はノートでもナレッジでもない（素材の @ は、上の citedAssetFileIds が影響として出す）
+  //   - 索引でふつうのノートと分かった相手は、向きの無いつながり（references）に回す
+  //   - 索引が無い・索引に相手が無いときは見分けられないので、今までどおり影響として出す
+  // ナレッジのページとスキルは見分けない（ナレッジのページの knowledgeLinks は出典の引用で、
+  // 相手のノートや資料から影響を受けている。今までどおり、すべて影響として出す）
+  const classifyTargets = !doc.wikiMeta && !doc.skillMeta && (doc.source ?? "human") === "human";
+  const refIndex = input.noteIndex ?? input.planContext?.index ?? null;
+  const indexById = refIndex ? new Map(refIndex.notes.map((n) => [n.noteId, n])) : null;
+  const wikiEntityIds = new Set((input.wikiEntities ?? []).map((w) => w.id));
+  const linkedNoteIds: string[] = [];
+  const seenTarget = new Set<string>();
   for (const link of page?.knowledgeLinks ?? []) {
     const target = link.targetNoteId;
-    if (!target || target === noteId || seenWiki.has(target)) continue;
-    seenWiki.add(target);
+    if (!target || target === noteId || seenTarget.has(target)) continue;
+    seenTarget.add(target);
+    if (classifyTargets) {
+      if (isExternalSourceId(target)) continue;
+      const entry = indexById?.get(target);
+      if (entry && !wikiEntityIds.has(target) && (entry.source ?? "human") === "human") {
+        linkedNoteIds.push(target);
+        continue;
+      }
+    }
     const label = link.targetNoteTitle || input.wikiEntities?.find((w) => w.id === target)?.title;
     influences.push({ kind: "wiki", id: target, ...(label ? { label } : {}) });
   }
   if (influences.length > 0) extras.influences = influences;
 
   // ── ノート間のつながり（向きの無い参照）──
-  const refIndex = input.noteIndex ?? input.planContext?.index ?? null;
-  if (refIndex) {
-    const byId = new Map(refIndex.notes.map((n) => [n.noteId, n]));
+  if (indexById) {
     const references: NonNullable<NoteProvExtras["references"]> = [];
     const seenRef = new Set<string>();
-    for (const link of doc.noteLinks ?? []) {
-      const target = link.targetNoteId;
-      if (!target || target === noteId || seenRef.has(target)) continue;
-      const entry = byId.get(target);
+    const addReference = (target: string | undefined) => {
+      if (!target || target === noteId || seenRef.has(target)) return;
+      const entry = indexById.get(target);
       // 索引に無い相手は派生かつながりか決められないので出さない。ゴミ箱の相手も出さない
-      if (!entry || entry.deletedAt) continue;
-      if (noteLinkKind(noteId, entry.derivedFromNoteId) === "derivation") continue;
+      if (!entry || entry.deletedAt) return;
+      if (noteLinkKind(noteId, entry.derivedFromNoteId) === "derivation") return;
       seenRef.add(target);
       references.push({ id: target, ...(entry.title ? { label: entry.title } : {}) });
-    }
+    };
+    for (const link of doc.noteLinks ?? []) addReference(link.targetNoteId);
+    // noteLinks に書かれず knowledgeLinks だけに残っている @（ふつうのノートへのもの）も拾う
+    for (const target of linkedNoteIds) addReference(target);
     if (references.length > 0) extras.references = references;
   }
 
