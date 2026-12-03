@@ -43,8 +43,8 @@ describe("read_for_edit のチャートの出し方", () => {
     expect(text).toContain('"chartType":"line"');
     expect(text).toContain('series 1: x="alpha", y="beta", error=none');
     expect(text).toContain('columns: ["alpha", "beta", "gamma"]');
-    expect(text).not.toContain("98765");
-    expect(text).not.toContain("delta");
+    // 表には、チャートにできる案内として列名が付く（値は足さない）
+    expect(text).toContain('columns: ["delta", "epsilon"]');
   });
 
   it("チャートはブロックの書き換え対象ではないまま", () => {

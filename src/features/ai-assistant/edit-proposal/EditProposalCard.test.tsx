@@ -80,3 +80,42 @@ describe("チャートの提案のカード", () => {
     expect(onUndo).toHaveBeenCalledWith(["c1"]);
   });
 });
+
+describe("新しいチャートの提案のカード", () => {
+  const newChart = (configJson: string): ChatEditProposal => ({
+    id: "p",
+    target: { kind: "note", id: "n1", title: "ノート" },
+    changes: [{ id: "c1", op: "block", blockId: "t1", before: "", after: JSON.stringify({ type: "chart", props: { config: configJson } }) }],
+  });
+  const show = (p: ChatEditProposal) =>
+    render(
+      <LocaleProvider>
+        <EditProposalCard proposal={p} statuses={{}} onApply={() => {}} onDecline={() => {}} />
+      </LocaleProvider>,
+    );
+
+  it("題・使う列・既定から変える見た目を出す。列名はテキストとして描く", () => {
+    const { container } = show(
+      newChart(
+        JSON.stringify({
+          chartType: "line",
+          xAxisDetail: { inverse: true },
+          series: [{ sourceBlockId: "t1", xColumn: "<b>alpha</b>", yColumn: "{to}", errorColumn: "sd" }],
+        }),
+      ),
+    );
+    expect(screen.getByText("New chart")).toBeTruthy();
+    expect(screen.getByText("Data it draws")).toBeTruthy();
+    expect(container.textContent).toContain("Series 1: X column <b>alpha</b> / Y column {to}");
+    expect(container.textContent).toContain("sd");
+    expect(container.textContent).toContain("X axis Reverse direction: On");
+    expect(container.querySelector("b")).toBeNull();
+  });
+
+  it("読めない案は、反映できない旨を出す", () => {
+    const p = newChart("{}");
+    p.changes[0].after = "not json";
+    const { container } = show(p);
+    expect(container.textContent).toContain("Couldn't apply");
+  });
+});

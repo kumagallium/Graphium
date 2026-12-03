@@ -213,10 +213,62 @@ export const CLIENT_TOOL_DEFS: Record<string, { description: string; inputSchema
       additionalProperties: false,
     },
   },
+  propose_new_chart: {
+    description:
+      "Suggest adding a new chart that draws tables of a note you read with read_for_edit. Use it when the user asks for a chart or " +
+      "figure and the note has the table but no chart for it. This does NOT add anything: the user sees the chart's data and look as " +
+      "a card under your answer and adds or skips it. " +
+      "`series` lists what to plot: each item has `table` (the handle of a table block from read_for_edit, the ones marked " +
+      "\"to draw a chart from it\"), `xColumn` and `yColumn` (column names of that table, exactly as shown), and optionally `errorColumn`. " +
+      "Series may read different tables (for example a measured curve from one table and reference positions from another). " +
+      "`figureType` sets the look, in the same shape as propose_chart_style: { config, seriesStyle, perSeries } " +
+      "(perSeries item i is for series i+1). Examples: two tables on one X axis in panels stacked vertically → " +
+      "config.panels { rows: 2, cols: 1, joinVertical: true }; positions with heights as thin vertical lines → that series' perSeries item " +
+      "{ type: \"bar\", barWidth: \"line\" }; a second Y axis → perSeries item { axis: \"right\" }. " +
+      "The chart is placed right after the first series' table unless `after` names another block. " +
+      "You cannot set series names, colors or a caption, and cannot plot data that is not in a table of the note. " +
+      "To change a chart that already exists, use propose_chart_style instead. " +
+      "In your reply, describe the chart in the user's words; do not mention block handles, tool names or setting keys.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        target: { type: "string", minLength: 1, maxLength: 300, description: "Same target string you passed to read_for_edit" },
+        series: {
+          type: "array",
+          minItems: 1,
+          maxItems: 8,
+          items: {
+            type: "object",
+            properties: {
+              table: { type: "string", description: "Handle of a table block from read_for_edit, e.g. b3" },
+              xColumn: { type: "string" },
+              yColumn: { type: "string" },
+              errorColumn: { type: "string" },
+            },
+            required: ["table", "xColumn", "yColumn"],
+            additionalProperties: false,
+          },
+        },
+        figureType: {
+          type: "object",
+          description: "Optional look: { config: {...}, seriesStyle: {...}, perSeries: [...] }, as in propose_chart_style.",
+          properties: {
+            config: { type: "object" },
+            seriesStyle: { type: "object" },
+            perSeries: { type: "array", maxItems: 8, items: { type: "object" } },
+          },
+        },
+        after: { type: "string", description: "Optional handle of the block to place the chart after" },
+        reason: { type: "string", maxLength: 300, description: "One or two sentences on why, in the user's language" },
+      },
+      required: ["target", "series"],
+      additionalProperties: false,
+    },
+  },
 };
 
 /** 書き換えの道具（検索の節とは別の節で使い方を書く） */
-const EDIT_TOOLS = ["read_for_edit", "propose_edit", "propose_chart_style"];
+const EDIT_TOOLS = ["read_for_edit", "propose_edit", "propose_chart_style", "propose_new_chart"];
 
 /** 既知の道具名だけを残す（重複も除く） */
 export function normalizeClientTools(names: unknown): string[] {
@@ -233,7 +285,10 @@ export function clientToolsPrompt(names: string[]): string {
   const sections: string[] = [];
   if (names.some((n) => !EDIT_TOOLS.includes(n))) sections.push(searchToolsPrompt(names));
   if (names.includes("read_for_edit") && names.includes("propose_edit")) {
-    sections.push(names.includes("propose_chart_style") ? `${EDIT_TOOLS_PROMPT}\n${CHART_STYLE_PROMPT}` : EDIT_TOOLS_PROMPT);
+    const parts = [EDIT_TOOLS_PROMPT];
+    if (names.includes("propose_chart_style")) parts.push(CHART_STYLE_PROMPT);
+    if (names.includes("propose_new_chart")) parts.push(NEW_CHART_PROMPT);
+    sections.push(parts.join("\n"));
   }
   return sections.join("\n\n");
 }
@@ -260,6 +315,14 @@ export const CHART_STYLE_PROMPT =
   "alternatives unless the user asks for them; if they do, use only the items propose_chart_style lists.\n" +
   "- When you reply about a chart change, say it in the user's words (\"error bars from signal_sd\", \"x axis from high to low\"). " +
   "Do not show block handles, tool names, setting keys or JSON.";
+
+/** 新しいチャートの提案の使い方（propose_new_chart があるときだけ書き換えの節に足す） */
+export const NEW_CHART_PROMPT =
+  "- To draw a chart when the note has a table but no chart for it yet, read the note, then call propose_new_chart with the table's " +
+  "handle and its column names. Do not say you cannot add a chart, and do not ask the user to insert one first. " +
+  "A chart can only read tables that are in the note; if the note has no table, say so briefly.\n" +
+  "- When the user asks for a usual figure of some kind of data, pick the columns and the look yourself from the column names " +
+  "and propose it; do not ask them to choose settings first.";
 
 function searchToolsPrompt(names: string[]): string {
   const has = (n: string) => names.includes(n);

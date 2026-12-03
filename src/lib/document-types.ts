@@ -1120,9 +1120,10 @@ export type ChatEditChange = {
   id: string;
   /**
    * replace = 書き換え / insert = 後ろに足す / delete = 消す /
-   * chart = チャートの見た目の変更（before / after はチャートの props.config の JSON 文字列）
+   * chart = チャートの見た目の変更（before / after はチャートの props.config の JSON 文字列） /
+   * block = 文字以外のブロックを blockId の後ろに足す（after は { type, props } の JSON 文字列。今はチャートだけ）
    */
-  op: "replace" | "insert" | "delete" | "chart";
+  op: "replace" | "insert" | "delete" | "chart" | "block";
   /** 対象のブロック ID（insert は直前のブロック） */
   blockId: string;
   /** 案を出したときの対象のブロックの本文（反映の前に今の本文と比べる） */

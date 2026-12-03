@@ -1530,6 +1530,8 @@ export const ja: Record<string, string> = {
   "editProposal.statusFailed": "反映できませんでした",
   "editProposal.statusBusy": "開いているピークか別のウィンドウの編集を、まだ保存できていません。保存されてから、もう一度押してください",
   "editProposal.opChart": "チャートの見た目",
+  "editProposal.opNewChart": "チャートを足す",
+  "editProposal.newChartData": "使うデータ",
   "editProposal.chartOf": "{a}・{b}",
   "editProposal.chartOn": "オン",
   "editProposal.chartOff": "オフ",

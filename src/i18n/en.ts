@@ -1530,6 +1530,8 @@ export const en: Record<string, string> = {
   "editProposal.statusFailed": "Couldn't apply",
   "editProposal.statusBusy": "Edits in an open side peek or another window haven't been saved yet. Press Apply again once they are",
   "editProposal.opChart": "Chart style",
+  "editProposal.opNewChart": "New chart",
+  "editProposal.newChartData": "Data it draws",
   "editProposal.chartOf": "{a} {b}",
   "editProposal.chartOn": "On",
   "editProposal.chartOff": "Off",
