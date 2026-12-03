@@ -284,12 +284,16 @@ const SERIES_STYLE_KEYS = [
 
 /**
  * 今の設定を土台に、after から「図の型の許可リストの設定」「系列の見た目の許可キー」「系列の列」だけを写した候補を作る。
- * label・color・axis・scale・panelIndex・caption・widthRatio・panels・参照先などは今のまま。
+ * label・color・axis・scale・caption・widthRatio・panelAxes・参照先などは今のまま。
+ * panelIndex は枠の分割を当てたときの振り分け（applyChartType の規則）だけ許す。
  * 反映の検証（候補が after と一致するか）とカードの要約の両方がこれを使う（構築時と同じ保証）
  */
 function projectAllowed(current: ChartBlockConfig, after: ChartBlockConfig): ChartBlockConfig {
   const type = chartTypeFromConfig(after, { id: "chat-suggestion", version: "1", name: "Chat suggestion" });
-  const overlaid = type ? applyChartType(current, { ...type, slots: [], seriesStyle: {} }, new Map(), "en") : current;
+  // 枠の分割は既定のとき型に含まれないので、after の値を明示して重ねる（1 × 1 に戻す提案も通すため）
+  const overlaid = type
+    ? applyChartType(current, { ...type, slots: [], seriesStyle: {}, config: { ...type.config, panels: after.panels } }, new Map(), "en")
+    : current;
   const { figureType: _stamp, ...rest } = overlaid;
   const series = current.series.map((s, i): ChartSeriesConfig => {
     const a = after.series[i];
@@ -299,6 +303,10 @@ function projectAllowed(current: ChartBlockConfig, after: ChartBlockConfig): Cha
       if (a[k] !== undefined) next[k] = a[k];
       else delete next[k];
     }
+    // 枠の振り分け（panelIndex）は、同じ規則で作った overlaid の値だけを許す
+    const o = overlaid.series[i];
+    if (o?.panelIndex !== undefined) next.panelIndex = o.panelIndex;
+    else delete next.panelIndex;
     next.xColumn = a.xColumn;
     next.yColumn = a.yColumn;
     if (a.errorColumn !== undefined) next.errorColumn = a.errorColumn;
@@ -393,6 +401,12 @@ const BAR_WIDTH_KEYS: Record<string, string> = {
 };
 const CONNECT_KEYS: Record<string, string> = { x: "chart.connectX", data: "chart.connectData" };
 const ORIENT_KEYS: Record<string, string> = { horizontal: "chart.orientHorizontal", vertical: "chart.orientVertical" };
+const PANEL_POS_KEYS: Record<string, string> = {
+  "top-left": "chart.panelPosTopLeft",
+  "top-right": "chart.panelPosTopRight",
+  "bottom-left": "chart.panelPosBottomLeft",
+  "bottom-right": "chart.panelPosBottomRight",
+};
 const SYMBOL_KEYS: Record<string, string> = {
   circle: "chart.symbolCircle",
   emptyCircle: "chart.symbolEmptyCircle",
@@ -459,6 +473,15 @@ export function summarizeChartChange(beforeRaw: string, afterRaw: string, t: T):
   push(t("chart.legendOrient"), mapped(ORIENT_KEYS)(before.legendOrient), mapped(ORIENT_KEYS)(after.legendOrient));
   push(t("chart.frame"), on(before.showFrame), on(after.showFrame));
   push(t("chart.equalAspect"), on(before.equalAspect), on(after.equalAspect));
+  // 枠の分割: 行 × 列と、つなげる・記号
+  const bp = before.panels;
+  const ap = after.panels;
+  const panelsLabel = t("editProposal.chartPanels");
+  push(panelsLabel, `${bp.rows} × ${bp.cols}`, `${ap.rows} × ${ap.cols}`);
+  push(of(panelsLabel, t("chart.panelJoinVertical")), on(bp.joinVertical), on(ap.joinVertical));
+  push(of(panelsLabel, t("chart.panelJoinHorizontal")), on(bp.joinHorizontal), on(ap.joinHorizontal));
+  push(of(panelsLabel, t("chart.panelLabels")), on(bp.showPanelLabels), on(ap.showPanelLabels));
+  push(of(panelsLabel, t("chart.panelLabelPosition")), mapped(PANEL_POS_KEYS)(bp.labelPosition), mapped(PANEL_POS_KEYS)(ap.labelPosition));
   if (before.stack.enabled !== after.stack.enabled) {
     push(t("editProposal.chartStack"), on(before.stack.enabled), on(after.stack.enabled));
   } else if (JSON.stringify(before.stack) !== JSON.stringify(after.stack)) {
@@ -501,6 +524,16 @@ export function summarizeChartChange(beforeRaw: string, afterRaw: string, t: T):
     }
   }
   for (const g of groups.values()) push(of(seriesName(g.idxs), g.field.label), g.from, g.to);
+
+  // 枠の振り分け: 系列ごとに枠が変わったら出す（枠の番号は 1 始まり。未指定は 1）
+  for (let i = 0; i < count; i++) {
+    const name = t("editProposal.chartSeries", { n: String(i + 1) });
+    push(
+      of(name, t("chart.panelTarget")),
+      String((before.series[i].panelIndex ?? 0) + 1),
+      String((after.series[i].panelIndex ?? 0) + 1)
+    );
+  }
 
   // 列の割り当て: 系列ごとに別の行で出す（目立たせる）
   const none = t("chart.errorColumnNone");

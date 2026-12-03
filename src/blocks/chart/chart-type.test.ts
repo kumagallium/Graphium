@@ -96,7 +96,7 @@ describe("parseChartType（信頼しない入力の検証）", () => {
         yMax: "100",
       },
     })!;
-    expect(t.config).toEqual({ chartType: "scatter", showFrame: false, yMax: "100" });
+    expect(t.config).toEqual({ chartType: "scatter", showFrame: false, yMax: "100", panels: { rows: 4, cols: 4 } });
   });
 
   it("config の値は 1 つずつ検証し、型が違うものは捨てる", () => {
@@ -597,5 +597,91 @@ describe("図の型: 線の描き方・誤差の列・縦横の目盛り", () =>
       expect(out.equalAspect).toBe(true);
       expect(parseChartBlockConfig(JSON.stringify(out))).toEqual(out);
     });
+  });
+});
+
+describe("枠の分割（panels）", () => {
+  const raw = (panels: unknown) => ({ ...validRaw(), config: { panels } });
+  const series = (n: number, over: object[] = []) =>
+    Array.from({ length: n }, (_, i) => ({
+      sourceBlockId: "t1",
+      xColumn: "x",
+      yColumn: `y${i}`,
+      color: `#00000${i}`,
+      label: `s${i}`,
+      ...(over[i] ?? {}),
+    }));
+  const typeOf = (panels: object) => parseChartType(raw(panels))!;
+
+  it("parse: 範囲内の項目だけ読み、不正な値・許可外のキーは捨てる", () => {
+    expect(parseChartType(raw({ rows: 3, cols: 2, joinVertical: true, showPanelLabels: true, labelPosition: "top-right" }))!.config.panels)
+      .toEqual({ rows: 3, cols: 2, joinVertical: true, showPanelLabels: true, labelPosition: "top-right" });
+    const bad = parseChartType(
+      raw({ rows: 5, cols: 0, joinVertical: "yes", joinHorizontal: 1, labelPosition: "middle", panelAxes: [{}], panelStacks: [], panelLegendPositions: [] })
+    )!;
+    expect(bad.config.panels).toEqual({});
+    expect(parseChartType(raw({ rows: 2.5 }))!.config.panels).toEqual({});
+    expect(parseChartType(raw({ rows: "2" }))!.config.panels).toEqual({});
+    expect(parseChartType(raw({ cols: 2 }))!.config.panels).toEqual({ cols: 2 });
+    expect(parseChartType(raw("x"))!.config.panels).toBeUndefined();
+  });
+
+  it("分けていない図に 3 × 1 を当てると系列が枠 0・1・2 に入り、色・ラベル・列は変わらない", () => {
+    const cfg = base({ series: series(3) });
+    const out = applyChartType(cfg, typeOf({ rows: 3, cols: 1 }), new Map());
+    expect(out.panels).toMatchObject({ rows: 3, cols: 1 });
+    expect(out.series.map((s) => s.panelIndex)).toEqual([0, 1, 2]);
+    out.series.forEach((s, i) => {
+      expect(s).toMatchObject({ color: `#00000${i}`, label: `s${i}`, xColumn: "x", yColumn: `y${i}` });
+    });
+  });
+
+  it("系列が枠より多ければ最後の枠に入る", () => {
+    const out = applyChartType(base({ series: series(4) }), typeOf({ rows: 3, cols: 1 }), new Map());
+    expect(out.series.map((s) => s.panelIndex)).toEqual([0, 1, 2, 2]);
+  });
+
+  it("すでに分けてある図は振り直さない", () => {
+    const cfg = base({ series: series(3, [{}, { panelIndex: 1 }, {}]) });
+    const out = applyChartType(cfg, typeOf({ rows: 3, cols: 1 }), new Map());
+    expect(out.series.map((s) => s.panelIndex)).toEqual([undefined, 1, undefined]);
+  });
+
+  it("枠の数が 1 の型では panelIndex を触らない", () => {
+    const cfg = base({ series: series(2, [{}, { panelIndex: 1 }]) });
+    const out = applyChartType(cfg, typeOf({ rows: 1, cols: 1 }), new Map());
+    expect(out.series.map((s) => s.panelIndex)).toEqual([undefined, 1]);
+    const plain = applyChartType(base({ series: series(2) }), parseChartType(validRaw())!, new Map());
+    expect(plain.series.map((s) => s.panelIndex)).toEqual([undefined, undefined]);
+  });
+
+  it("列の手がかりで足した系列も振り分けの対象になる", () => {
+    const t = parseChartType({
+      ...validRaw(),
+      slots: [{ role: "y", label: "y", match: ["extra"], multiple: true }],
+      config: { panels: { rows: 2, cols: 1 } },
+    })!;
+    const out = applyChartType(base({ series: series(1) }), t, new Map([["t1", ["x", "y0", "extra"]]]));
+    expect(out.series.map((s) => s.yColumn)).toEqual(["y0", "extra"]);
+    expect(out.series.map((s) => s.panelIndex)).toEqual([0, 1]);
+  });
+
+  it("部分指定は今の設定に項目ごとに重なる", () => {
+    const cfg = base({ series: series(1), panels: { ...base().panels, joinVertical: true, showPanelLabels: true } });
+    const out = applyChartType(cfg, typeOf({ rows: 2 }), new Map());
+    expect(out.panels).toMatchObject({ rows: 2, cols: 1, joinVertical: true, showPanelLabels: true });
+  });
+
+  it("chartTypeFromConfig: 分けている図だけ panels を含み、往復で同じ枠になる", () => {
+    const split = base({ series: series(3), panels: { ...base().panels, rows: 3, joinVertical: true } });
+    const type = chartTypeFromConfig(split, { id: "t", version: "1", name: "t" })!;
+    expect(type.config.panels).toMatchObject({ rows: 3, cols: 1, joinVertical: true });
+    const back = applyChartType(base({ series: series(3) }), parseChartType(JSON.parse(serializeChartType(type)))!, new Map());
+    expect(back.panels).toEqual(split.panels);
+    expect(back.series.map((s) => s.panelIndex)).toEqual([0, 1, 2]);
+    expect(chartTypeFromConfig(base({ series: series(1) }), { id: "t", version: "1", name: "t" })!.config.panels).toBeUndefined();
+    // 1 × 1 でも既定と違えば含める
+    const labelled = base({ series: series(1), panels: { ...base().panels, showPanelLabels: true } });
+    expect(chartTypeFromConfig(labelled, { id: "t", version: "1", name: "t" })!.config.panels).toMatchObject({ rows: 1, cols: 1, showPanelLabels: true });
   });
 });
