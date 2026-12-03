@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.190.1](https://github.com/kumagallium/Graphium/compare/v0.190.0...v0.190.1) - 2026-12-03
+
+- [fix] Charts: a Y axis with a bar series includes zero in line charts too by @kumagallium in https://github.com/kumagallium/Graphium/pull/2063
+- [docs] Manual: figures for asking the chat for a new chart by @kumagallium in https://github.com/kumagallium/Graphium/pull/2064
+- [docs] Manual: badge and roadmap row for talking to the AI by voice (v0.190.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2065
+
 ## [v0.190.0](https://github.com/kumagallium/Graphium/compare/v0.189.1...v0.190.0) - 2026-12-03
 
 - [fix] Keep fields this build does not know when saving a note by @kumagallium in https://github.com/kumagallium/Graphium/pull/2058
