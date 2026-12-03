@@ -2146,8 +2146,11 @@ export function buildChart(
         type: "text" as const,
         // 狭い図は左の余白を目盛りラベルに合わせて詰めているので、枠ごとの軸名と
         // 同じ位置（軸線から nameGap 外）に置く。通常の図は従来どおり
-        left: compact ? Math.max(0, gridLeft - margins.yNameGap - 20) : 18,
-        top: (top + bottom) / 2,
+        // left / top は外接矩形の左上を合わせる指定なので、top に中央を渡すと名前の長さの
+        // 半分だけ下へずれる。原点（x / y）を中央に置き、文字はその点を中心に回す。
+        // x は、従来 left で合わせていた左端から、文字の高さの半分だけ内側
+        x: (compact ? Math.max(0, gridLeft - margins.yNameGap - 20) : 18) + CHART_FONT_SIZE / 2,
+        y: (top + bottom) / 2,
         rotation: Math.PI / 2,
         style: {
           // 軸に載せる名前と同じ扱い。人が書いた名前なら LaTeX 記法を解釈する

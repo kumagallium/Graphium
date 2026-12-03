@@ -307,7 +307,9 @@ describe("buildOption（枠の分割）", () => {
     // 縦は全枠の中央
     const top = Math.min(...option.grid.map((g: any) => g.top));
     const bottom = Math.max(...option.grid.map((g: any) => g.top + g.height));
-    expect(option.graphic[0].top).toBeCloseTo((top + bottom) / 2, 6);
+    expect(option.graphic[0].y).toBeCloseTo((top + bottom) / 2, 6);
+    // 外接矩形の上端を合わせる指定（top）は使わない（名前の長さの半分だけ下へずれる）
+    expect(option.graphic[0].top).toBeUndefined();
   });
 
   it("縦軸名が枠ごとに違えば、統合せず枠ごとに出す", () => {
@@ -1132,5 +1134,39 @@ describe("棒と数値の X 軸: 軸の自動の広がり（containShape）", ()
     });
     chart.dispose();
     at[0].forEach((px, k) => expect(at[1][k]).toBeCloseTo(px, 3));
+  });
+
+  it("実際に描いても、共有した縦軸名の中心が全枠の縦の中央に来る", () => {
+    const fig = buildChart(
+      numericResult,
+      config({
+        panels: { ...DEFAULT_PANELS_CONFIG, rows: 2, joinVertical: true },
+        yAxisName: "Intensity (a.u.)",
+        series: [
+          { sourceBlockId: "t1", xColumn: "2theta", yColumn: "Intensity" },
+          { sourceBlockId: "t1", xColumn: "2theta", yColumn: "Reference", panelIndex: 1 },
+        ],
+      }),
+      [{ id: "t1", label: "t1", kind: "table" }],
+      { width: 640 }
+    );
+    const option = fig.option as any;
+    const top = Math.min(...option.grid.map((g: any) => g.top));
+    const bottom = Math.max(...option.grid.map((g: any) => g.top + g.height));
+    const chart = echarts.init(null as never, null as never, { renderer: "svg", ssr: true, width: 640, height: fig.height });
+    chart.setOption(option);
+    // 描かれた文字の外接矩形（回転後）で比べる。上端を中央に合わせると、名前の長さの半分だけ下へずれる
+    const texts: any[] = [];
+    (chart as any).getZr().storage.traverse((el: any) => {
+      if (el.type === "text" && el.style?.text === "Intensity (a.u.)") texts.push(el);
+    });
+    expect(texts).toHaveLength(1);
+    const rect = texts[0].getBoundingRect().clone();
+    rect.applyTransform(texts[0].getComputedTransform());
+    chart.dispose();
+    expect(rect.height).toBeGreaterThan(rect.width);
+    expect(rect.y + rect.height / 2).toBeCloseTo((top + bottom) / 2, 0);
+    // 横の位置は従来どおり（左端が図の左から 18px）
+    expect(rect.x).toBeCloseTo(18, 0);
   });
 });
