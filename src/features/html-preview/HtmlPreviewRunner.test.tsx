@@ -1,0 +1,69 @@
+// @vitest-environment jsdom
+// 「実行して見る」: 押したときだけ枠を出す・Windows と大きすぎる HTML は 1 行だけ・内容が変わったら止める
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render } from "@testing-library/react";
+import { LocaleProvider } from "../../i18n";
+
+const platform = vi.hoisted(() => ({ show: true }));
+vi.mock("../mcp-apps/sandbox", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../mcp-apps/sandbox")>()),
+  canShowAppPanels: () => platform.show,
+}));
+
+import { HtmlPreviewRunner } from "./HtmlPreviewRunner";
+import { HTML_PREVIEW_MAX_CHARS } from "./html-preview";
+
+beforeEach(() => { platform.show = true; });
+afterEach(cleanup);
+
+const mount = (html: string) =>
+  render(
+    <LocaleProvider>
+      <HtmlPreviewRunner html={html}>
+        <pre>code</pre>
+      </HtmlPreviewRunner>
+    </LocaleProvider>,
+  );
+
+describe("HtmlPreviewRunner", () => {
+  it("自動では動かさない（枠なし・ボタンだけ）。押したときだけ枠を出し、止めるとコードに戻る", () => {
+    const { container, getByText } = mount("<p>x</p>");
+    expect(container.querySelector("iframe")).toBeNull();
+    expect(container.textContent).toContain("code");
+    fireEvent.click(getByText("Run and view"));
+    expect(container.querySelector("iframe")).not.toBeNull();
+    // コードは出したまま
+    expect(container.textContent).toContain("code");
+    fireEvent.click(getByText("Stop"));
+    expect(container.querySelector("iframe")).toBeNull();
+    expect(getByText("Run and view")).toBeTruthy();
+  });
+
+  it("Windows のデスクトップ版では、ボタンの代わりに 1 行の説明", () => {
+    platform.show = false;
+    const { container, queryByText } = mount("<p>x</p>");
+    expect(queryByText("Run and view")).toBeNull();
+    expect(container.textContent).toContain("Windows desktop");
+  });
+
+  it("大きすぎる HTML は動かさず 1 行", () => {
+    const { container, queryByText } = mount("a".repeat(HTML_PREVIEW_MAX_CHARS + 1));
+    expect(queryByText("Run and view")).toBeNull();
+    expect(container.textContent).toContain("too large");
+  });
+
+  it("HTML が変わったら止める（押さずに新しい内容を動かさない）", () => {
+    const { container, getByText, rerender } = mount("<p>a</p>");
+    fireEvent.click(getByText("Run and view"));
+    expect(container.querySelector("iframe")).not.toBeNull();
+    rerender(
+      <LocaleProvider>
+        <HtmlPreviewRunner html="<p>b</p>">
+          <pre>code</pre>
+        </HtmlPreviewRunner>
+      </LocaleProvider>,
+    );
+    expect(container.querySelector("iframe")).toBeNull();
+  });
+});

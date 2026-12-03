@@ -22,6 +22,7 @@ import type { SlashMenuItem } from "./base/slash-menu-types";
 import { installRepeatColorBrowserGuard } from "./base/repeat-color";
 import { setBookmarkPickerCallback, setBookmarkPeekCallback } from "./blocks/bookmark";
 import { buildDiagramNoteDocument, diagramBlockFor, diagramNoteTitle } from "./blocks/diagram";
+import { buildHtmlPreviewNoteDocument, htmlPreviewBlockFor, htmlPreviewNoteTitle } from "./blocks/html-preview";
 import { buildMcpAppBlockProps, buildMcpAppNoteDocument, mcpAppBlockFor, mcpAppNoteTitle, setMcpAppUploadCallback } from "./blocks/mcp-app";
 import { getCommonSlashMenuItems, getMainEditorOnlySlashMenuItems, getSlashMenuGroupOrder } from "./blocks/slash-items";
 import { parseMarkdownToBlocksWithMath } from "./features/math/markdown-math";
@@ -6492,6 +6493,24 @@ function NoteEditorInner({
     [markDirty, sameNoteStillOpen],
   );
 
+  // チャットの回答の ```html を動かして見たあと、このノートの末尾に htmlPreview ブロックとして残す（コードだけ）。
+  // handleKeepDiagram と同じく、押した時点のノートを控えて書き込む前に確かめ直す
+  const handleKeepHtml = useCallback(
+    async (source: string): Promise<void> => {
+      const startFileId = openFileIdRef.current;
+      if (!sameNoteStillOpen(startFileId)) throw new Error("the note was switched");
+      const editor = liveEditor(liveEditorRef.current) ?? liveEditor(editorRef.current);
+      if (!editor) throw new Error("editor is not ready");
+      const block = htmlPreviewBlockFor(source) as any;
+      const last = editor.document[editor.document.length - 1];
+      // 本文が空で末尾が無いときは、先頭に入れる（何もせず成功を返さない）
+      if (last) editor.insertBlocks([block], last, "after");
+      else editor.replaceBlocks(editor.document, [block]);
+      markDirty();
+    },
+    [markDirty, sameNoteStillOpen],
+  );
+
   // AI 回答をスコープに反映
   const handleInsertToScope = useCallback(
     (markdown: string) => {
@@ -9067,6 +9086,7 @@ function NoteEditorInner({
                     onInsertToScope={handleInsertToScope}
                     onKeepAppPanel={archived || trashed ? undefined : handleKeepAppPanel}
                     onKeepDiagram={archived || trashed ? undefined : (source) => handleKeepDiagram(source)}
+                    onKeepHtml={archived || trashed ? undefined : (source) => handleKeepHtml(source)}
                     onReplaceBlocks={handleReplaceBlocks}
                     onDeriveNote={handleAiDeriveFromChat}
                     onCreatePlanNote={onCreatePlanNote}
@@ -12450,6 +12470,27 @@ export function NoteApp() {
             status: "success" as const,
             noteTitle: title,
             result: tStatic("diagram.keptToast"),
+            action: { label: tStatic("mcpApp.keptToastOpen"), onClick: () => navigateToNote(noteId) },
+          },
+        ],
+      }));
+    },
+    [fm, navigateToNote],
+  );
+  // ノートなしのチャットの回答の ```html を、新しいノート（題は回答の最初の見出し、無ければ「HTML の画面」・
+  // 本文は htmlPreview ブロック 1 つ）に残す。作ったら既存のトーストで知らせ、「開く」で開けるようにする
+  const handleKeepHtmlAsNote = useCallback(
+    async (source: string, heading: string | null): Promise<void> => {
+      const title = htmlPreviewNoteTitle(heading, tStatic("htmlPreview.defaultTitle"));
+      const noteId = await fm.handleCreateNoteFromDocument(buildHtmlPreviewNoteDocument(source, title));
+      setIngestToast((prev) => ({
+        items: [
+          ...(prev?.items ?? []),
+          {
+            id: `html-preview-keep:${noteId}`,
+            status: "success" as const,
+            noteTitle: title,
+            result: tStatic("htmlPreview.keptToast"),
             action: { label: tStatic("mcpApp.keptToastOpen"), onClick: () => navigateToNote(noteId) },
           },
         ],
@@ -19420,6 +19461,7 @@ export function NoteApp() {
             onCreatePlanNote={preciseUiEnabled ? handleCreatePlanFromChat : undefined}
             onKeepAppPanel={handleKeepAppPanelAsNote}
             onKeepDiagram={handleKeepDiagramAsNote}
+            onKeepHtml={handleKeepHtmlAsNote}
             onOpenWiki={handleStandaloneChatOpenWiki}
             onResend={handleStandaloneChatResend}
             onFork={handleForkStandaloneChat}

@@ -16,6 +16,8 @@ import { EditProposalList } from "./edit-proposal/EditProposalList";
 import { McpAppPanel } from "../mcp-apps/McpAppPanel";
 import { KeepPanelButton } from "../mcp-apps/KeepPanelButton";
 import { ChatMermaid } from "../diagram/ChatMermaid";
+import { ChatHtmlPreview, type KeepHtmlKind } from "../html-preview/ChatHtmlPreview";
+import { htmlSourceFromPreChildren } from "../html-preview/html-preview";
 import { firstHeadingOf, mermaidSourceFromPreChildren } from "../diagram/chat-mermaid";
 import { composeIntoInput } from "../mcp-apps/panel-message";
 import { validChatAppPanels } from "../mcp-apps/valid-panel";
@@ -111,6 +113,8 @@ type AiAssistantPanelProps = {
   onKeepAppPanel?: (panel: ChatAppPanel) => Promise<void>;
   /** 回答の中の Mermaid の図を、このノートの末尾にブロックとして残す（渡さない画面では「図をノートに残す」を出さない） */
   onKeepDiagram?: (source: string, title: string | null) => Promise<void>;
+  /** 回答の中の ```html を動かして見たあと、このノートの末尾にブロックとして残す（渡さない画面では「ノートに残す」を出さない） */
+  onKeepHtml?: (source: string, title: string | null) => Promise<void>;
   /**
    * 外部（素材の右パネル「AI に質問」）から添付を注入する。値が変わるたびに
    * attachedNotes へ取り込み、onPendingAttachmentConsumed で親に消費を通知する。
@@ -137,6 +141,7 @@ export function AiAssistantPanel({
   onOpenAsset,
   onKeepAppPanel,
   onKeepDiagram,
+  onKeepHtml,
   pendingAttachment,
   onPendingAttachmentConsumed,
 }: AiAssistantPanelProps) {
@@ -557,6 +562,7 @@ export function AiAssistantPanel({
                 onComposeMessage={handleComposeFromPanel}
                 onKeepAppPanel={onKeepAppPanel}
                 onKeepDiagram={onKeepDiagram}
+                onKeepHtml={onKeepHtml}
                 streaming={loading && i === messages.length - 1}
                 onReplace={canReplace ? onReplaceBlocks : undefined}
                 onEditResend={
@@ -831,11 +837,17 @@ export function ChatBubble({
   onComposeMessage,
   onKeepAppPanel,
   onKeepDiagram,
+  onKeepHtml,
+  keepHtmlKind,
   streaming,
 }: {
   message: ChatMessage;
   /** 回答の中の Mermaid の図をノートに残す（題は回答の最初の見出し。無ければ null）。渡さなければボタンを出さない */
   onKeepDiagram?: (source: string, title: string | null) => Promise<void>;
+  /** 回答の中の ```html を動かして見たあと、ノートに残す（題は回答の最初の見出し。無ければ null）。渡さなければボタンを出さない */
+  onKeepHtml?: (source: string, title: string | null) => Promise<void>;
+  /** 残す先の言い方: "note"（ノートに残す。既定）／"newNote"（新しいノートに。ノートなしのチャット） */
+  keepHtmlKind?: KeepHtmlKind;
   /** この回答がまだ書き終わっていない（Mermaid はコードのまま出し、書き終わってから図にする） */
   streaming?: boolean;
   /** MCP Apps のパネルから来たメッセージを、この画面の入力欄に入れる（無い画面ではパネルへエラーを返す） */
@@ -875,8 +887,12 @@ export function ChatBubble({
       buildMarkdownComponents(sourceLinks, {
         diagrams: !streaming && message.role === "assistant",
         onKeepDiagram: onKeepDiagram ? (source) => onKeepDiagram(source, keepTitle) : undefined,
+        // ```html は、書き終わった回答だけ「実行して見る」を付ける（ストリーミング中はふつうのコードブロック）
+        htmlPreviews: !streaming && message.role === "assistant",
+        onKeepHtml: onKeepHtml ? (source) => onKeepHtml(source, keepTitle) : undefined,
+        keepHtmlKind,
       }),
-    [sourceLinks, streaming, message.role, onKeepDiagram, keepTitle],
+    [sourceLinks, streaming, message.role, onKeepDiagram, onKeepHtml, keepHtmlKind, keepTitle],
   );
   const isUser = message.role === "user";
   const hasMakeKnowledge = !!onGenerateKnowledgeCandidates;
@@ -1533,6 +1549,11 @@ export function buildMarkdownComponents(
     diagrams?: boolean;
     /** 図をノートに残す。渡さなければボタンを出さない */
     onKeepDiagram?: (source: string) => Promise<void>;
+    /** language が html / htm のコードブロックに「実行して見る」を付ける（回答が書き終わってから。既定は付けない） */
+    htmlPreviews?: boolean;
+    /** 動かした HTML をノートに残す。渡さなければボタンを出さない */
+    onKeepHtml?: (source: string) => Promise<void>;
+    keepHtmlKind?: KeepHtmlKind;
   } = {},
 ): Components {
   const proc = (children: ReactNode) => processChildren(children, handlers);
@@ -1567,6 +1588,8 @@ export function buildMarkdownComponents(
     pre: ({ children }) => {
       const mermaid = options.diagrams ? mermaidSourceFromPreChildren(children) : null;
       if (mermaid !== null) return <ChatMermaid source={mermaid} onKeep={options.onKeepDiagram} />;
+      const html = options.htmlPreviews ? htmlSourceFromPreChildren(children) : null;
+      if (html !== null) return <ChatHtmlPreview source={html} onKeep={options.onKeepHtml} keepKind={options.keepHtmlKind} />;
       return <pre className="my-1.5 p-2 rounded bg-background/60 text-xs font-mono overflow-x-auto">{children}</pre>;
     },
     a: ({ children, href }) => (

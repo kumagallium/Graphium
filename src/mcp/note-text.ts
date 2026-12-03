@@ -133,6 +133,16 @@ export function blocksToMarkdown(blocks: any[], depth = 0, options: InlineTextOp
         out.push(`${fence}mermaid\n${source}\n${fence}`);
         break;
       }
+      case "htmlPreview": {
+        // HTML の画面ブロックも文（HTML）を props.source に持つ（content は無い）ので、ここで拾わないと消える。
+        // 動かさず、元の HTML をコードとして出す
+        const source = typeof block.props?.source === "string" ? block.props.source : "";
+        if (!source.trim()) break;
+        const longest = Math.max(0, ...(source.match(/`+/g) ?? []).map((run: string) => run.length));
+        const fence = "`".repeat(Math.max(3, longest + 1));
+        out.push(`${fence}html\n${source}\n${fence}`);
+        break;
+      }
       case "image":
       case "video":
       case "audio":

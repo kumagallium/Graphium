@@ -2168,6 +2168,28 @@ knowledge pipeline) includes `source` as code, and the MCP note preview shows it
 they ignore it; a build that does not know `diagram` removes the block on load, the same
 as `mcpApp` before it was registered.
 
+### 2.10 HTML preview block (`htmlPreview`)
+
+A custom block (`content: "none"`) that holds an HTML text, shows it as code and runs it only when
+the user presses "Run and view" (ARCHITECTURE.md §3.1 / §6.1):
+
+```ts
+type HtmlPreviewProps = {
+  source: string;  // the HTML; "" when empty
+};
+```
+
+`source` is plain text; nothing run is stored. Opening a note, in any note including one from a shared
+folder, never runs it. When it is run it goes to the MCP Apps isolated page with no allowed
+destinations and no bridge; HTML over 512 K characters is not run. Markdown export and the MCP
+`get_note` write a ```` ```html ```` code fence (a fence made longer when the text itself contains
+```` ``` ````; an empty `source` writes nothing); the MCP note preview shows a code block of language
+`html`; PROV plain text and the knowledge extraction include `source` as code. Reading Markdown
+(import, paste, MCP `create_note`) does **not** turn a ```` ```html ```` fence into this block: it stays
+an ordinary code block. The block is added by the slash entry "HTML preview" or "Keep in note" /
+"Keep in a new note" under a run chat answer. Like `diagram`, a build that does not know `htmlPreview`
+removes the block on load.
+
 ## 3. Knowledge layer documents
 
 A Wiki document is a regular `GraphiumDocument` with `source: "ai"` and

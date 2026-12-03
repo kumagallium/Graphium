@@ -191,3 +191,13 @@ describe("buildNotePreview（図ブロック）", () => {
     expect(flattenPreviewBlocks(preview.blocks)).toContainEqual({ kind: "code", text: "flowchart TD\n  A --> B", language: "mermaid" });
   });
 });
+
+describe("buildNotePreview（HTML の画面ブロック）", () => {
+  it("htmlPreview は html のコードで出す（プレビューの中では動かさない）", () => {
+    const preview = buildNotePreview({
+      noteId: "n",
+      doc: { title: "t", pages: [{ blocks: [{ id: "d", type: "htmlPreview", props: { source: "<p>x</p>" }, children: [] }] }] },
+    });
+    expect(flattenPreviewBlocks(preview.blocks)).toContainEqual({ kind: "code", text: "<p>x</p>", language: "html" });
+  });
+});

@@ -26,6 +26,7 @@ import {
   sandboxSrc,
 } from "./sandbox";
 import { panelToolNeedsApproval } from "./call-approval";
+import { FRAME_MAX_LOADS, sandboxTokenOf, startFrameWatch, type FrameWatch } from "./frame-watch";
 import {
   contextTextFrom,
   formatContextNote,
@@ -127,6 +128,10 @@ export function McpAppPanel({
   const [navigated, setNavigated] = useState(false);
   // 枠を作り直す印（すでに HTML を渡した枠とは、橋を作り直しても接続し直せないので、枠ごと開き直す）
   const [frameKey, setFrameKey] = useState(0);
+  // 枠が自分で別のページへ遷移したかの見張り（load の回数。生きている印の途切れは橋の effect が見る）
+  const loadsRef = useRef(0);
+  const watchRef = useRef<FrameWatch | null>(null);
+  const lostRef = useRef<(() => void) | null>(null);
 
   // 枠を作り直したら、前の枠が知らせた文脈と保留は捨てる
   useEffect(() => {
@@ -169,6 +174,7 @@ export function McpAppPanel({
       setFrameKey((k) => k + 1);
       return;
     }
+    loadsRef.current = 0;
 
     const bridge = new AppBridge(
       null,
@@ -284,7 +290,22 @@ export function McpAppPanel({
       }
       // 枠のオリジンは不透明（"null"）なので targetOrigin は "*"。送るのは枠の window だけ
       frameWindow.postMessage({ type: SANDBOX_HTML_TYPE, html: resource.html }, "*");
+      // 隔離ページの生きている印が途切れたら（枠が外部のページへ遷移した）、遷移の扱いに合流させて閉じる
+      const token = sandboxTokenOf(data);
+      if (token) {
+        watchRef.current?.dispose();
+        watchRef.current = startFrameWatch({ frameWindow, token, onLost: lost });
+      }
     };
+    // 枠が自分で遷移した（生きている印の途切れ・load の回数）。2 回目の ready と同じく、パネルを閉じる
+    const lost = () => {
+      if (closed) return;
+      closed = true;
+      setPendingLink(null);
+      setPendingCompose(null);
+      setNavigated(true);
+    };
+    lostRef.current = lost;
     window.addEventListener("message", onReady);
 
     void bridge.connect(new PostMessageTransport(frameWindow, frameWindow)).catch(() => {});
@@ -309,6 +330,9 @@ export function McpAppPanel({
       clearTimeout(resizeTimer);
       window.removeEventListener("resize", onResize);
       window.removeEventListener("message", onReady);
+      watchRef.current?.dispose();
+      watchRef.current = null;
+      lostRef.current = null;
       const close = () => {
         void bridge.close().catch(() => {});
       };
@@ -337,6 +361,11 @@ export function McpAppPanel({
         sandbox={PANEL_SANDBOX}
         allow={iframeAllowFor(state.resource.permissions)}
         referrerPolicy="no-referrer"
+        // load は、隔離ページと document.close で 2 回。それを超えたら遷移か書き直しなので閉じる
+        onLoad={() => {
+          loadsRef.current += 1;
+          if (loadsRef.current > FRAME_MAX_LOADS && iframeEl && htmlGateFor(iframeEl).sent) lostRef.current?.();
+        }}
         className={`block w-full bg-transparent rounded-md ${state.resource.prefers_border ? "border border-border" : "border-0"}`}
         style={{ height }}
       />
