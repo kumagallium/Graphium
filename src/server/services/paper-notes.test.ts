@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   buildPaperNotesSystemPrompt,
   parsePaperNotesOutput,
+  resolveCell,
   sanitizePaperOutline,
+  sanitizeTable,
   stepBelowLines,
   MAX_PAPER_OUTLINE_LINES,
   type PaperOutlineLine,
@@ -37,7 +39,7 @@ describe("parsePaperNotesOutput", () => {
     const r = parsePaperNotesOutput(wrap(entry(), entry({ text: "b", step: null, kind: "general" })), 3)!;
     expect(r.entries.map((e) => e.id)).toEqual(["p1", "p2"]);
     expect(r.entries[0]).toEqual({
-      id: "p1", text: "27.5 g", step: 2, kind: "add", replaces: null, unsure: [], box: [0.1, 0.2, 0.3, 0.04], after: null,
+      id: "p1", text: "27.5 g", step: 2, kind: "add", replaces: null, unsure: [], box: [0.1, 0.2, 0.3, 0.04], after: null, cell: null,
     });
   });
 
@@ -243,5 +245,107 @@ describe("parsePaperNotesOutput の after", () => {
 
   it("outline が無ければ after は常に null", () => {
     expect(parsePaperNotesOutput(wrap(entry({ after: 2 })), 3)!.entries[0].after).toBeNull();
+  });
+});
+
+// 表つきの並び: 1=見出し / 2=表 / 3=終わり / 4=表でない段落
+const T = [
+  ["", "投入量", "温度"],
+  ["水", "", ""],
+  ["塩", "", ""],
+];
+const tableOutline: PaperOutlineLine[] = [
+  { kind: "stepStart", step: 1, text: "計量" },
+  { kind: "block", step: 1, text: "", table: T },
+  { kind: "stepEnd", step: 1 },
+  { kind: "block", step: null, text: "メモ" },
+];
+
+describe("sanitizeTable", () => {
+  it("形の不正は null", () => {
+    expect(sanitizeTable("x")).toBeNull();
+    expect(sanitizeTable([])).toBeNull();
+    expect(sanitizeTable([[]])).toBeNull();
+    expect(sanitizeTable(["a"])).toBeNull();
+    expect(sanitizeTable([["a", 1]])).toBeNull();
+  });
+  it("行・列・セルの上限", () => {
+    expect(sanitizeTable(Array.from({ length: 60 }, () => ["a"]))).toHaveLength(60);
+    expect(sanitizeTable(Array.from({ length: 61 }, () => ["a"]))).toBeNull();
+    expect(sanitizeTable([Array.from({ length: 12 }, () => "a")])![0]).toHaveLength(12);
+    expect(sanitizeTable([Array.from({ length: 13 }, () => "a")])).toBeNull();
+    expect(sanitizeTable([["x".repeat(100)]])![0][0]).toHaveLength(40);
+  });
+  it("制御文字・改行は空白にして整える", () => {
+    expect(sanitizeTable([["  a\nb c  "]])).toEqual([["a b c"]]);
+  });
+});
+
+describe("表つきの並びのプロンプトと合計字数", () => {
+  it("TABLE・行と列の番号・空のセルの ___ を含む", () => {
+    const p = buildPaperNotesSystemPrompt("ja", [{ n: 1, title: "計量" }], tableOutline);
+    expect(p).toContain("TABLE");
+    expect(p).toContain("r1 | c1: ___ | c2: 投入量 | c3: 温度");
+    expect(p).toContain("r2 | c1: 水 | c2: ___ | c3: ___");
+    expect(p).toContain('"cell":null');
+  });
+  it("並びの合計字数に表の文字も数える", () => {
+    const row = ["あ".repeat(40), "あ".repeat(40)];
+    const rows = Array.from({ length: 60 }, () => row);
+    const line = { kind: "block", step: null, text: "", table: rows };
+    // 4800 字 × 4 = 19200 は通り、5 つ（24000）は超える
+    expect(sanitizePaperOutline(Array.from({ length: 4 }, () => line), 0)).not.toBeNull();
+    expect(sanitizePaperOutline(Array.from({ length: 5 }, () => line), 0)).toBeNull();
+  });
+  it("不正な table を持つ行は並びごと null", () => {
+    expect(sanitizePaperOutline([{ kind: "block", step: null, text: "", table: [[1]] }], 0)).toBeNull();
+  });
+});
+
+describe("resolveCell", () => {
+  it("番号どおり", () => {
+    expect(resolveCell(T, [2, 3], null, null)).toEqual([2, 3]);
+    expect(resolveCell(T, [2, 3], "", "")).toEqual([2, 3]);
+  });
+  it("行の名前で直す", () => {
+    expect(resolveCell(T, [2, 2], "塩", null)).toEqual([3, 2]);
+  });
+  it("列の名前で直す", () => {
+    expect(resolveCell(T, [2, 2], null, "温度")).toEqual([2, 3]);
+  });
+  it("名前が 2 行にあるときは番号を使う", () => {
+    const dup = [["", "量"], ["水", ""], ["水", ""]];
+    expect(resolveCell(dup, [3, 2], "水", null)).toEqual([3, 2]);
+  });
+  it("名前が表に無いときは番号", () => {
+    expect(resolveCell(T, [2, 2], "砂糖", "圧力")).toEqual([2, 2]);
+  });
+  it("範囲外は null", () => {
+    expect(resolveCell(T, [4, 1], null, null)).toBeNull();
+    expect(resolveCell(T, [2, 4], null, null)).toBeNull();
+    expect(resolveCell(T, [0, 1], null, null)).toBeNull();
+    expect(resolveCell(T, ["a", 1.5], null, null)).toBeNull();
+  });
+  it("全角半角・空白・大文字小文字の違いを吸収する", () => {
+    const t = [["", "Ｖ ｏｌ"], ["Ａ 1", ""], ["B", ""]];
+    expect(resolveCell(t, [3, 1], "a1", "vol")).toEqual([2, 2]);
+  });
+});
+
+describe("parsePaperNotesOutput の cell", () => {
+  const parse = (e: Record<string, unknown>) => parsePaperNotesOutput(wrap(entry(e)), 1, tableOutline)!.entries[0];
+  it("after が表の行のとき、名前で照らして返す", () => {
+    expect(parse({ step: 1, after: 2, cell: [2, 2], rowLabel: "塩", colLabel: "投入量" }).cell).toEqual([3, 2]);
+    expect(parse({ step: 1, after: 2, cell: [2, 2] }).cell).toEqual([2, 2]);
+  });
+  it("after が表の行でないとき・cell の形が違うときは null", () => {
+    expect(parse({ step: null, after: 4, cell: [1, 1] }).cell).toBeNull();
+    expect(parse({ step: 1, after: 1, cell: [1, 1] }).cell).toBeNull();
+    expect(parse({ step: 1, after: 2, cell: [1] }).cell).toBeNull();
+    expect(parse({ step: 1, after: 2, cell: [9, 9] }).cell).toBeNull();
+    expect(parse({ step: 1, after: 2 }).cell).toBeNull();
+  });
+  it("outline が無ければ cell は null", () => {
+    expect(parsePaperNotesOutput(wrap(entry({ after: 2, cell: [2, 2] })), 1)!.entries[0].cell).toBeNull();
   });
 });

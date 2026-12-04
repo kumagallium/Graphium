@@ -37,6 +37,8 @@ export type PaperInputRecord = {
   model?: string;
   /** 利用者が AI の読みを直してから入れた */
   edited?: true;
+  /** 表のセルに入れたとき、blockId は表のブロックで、そのセル（行・列とも 1 から。1 行目は見出し） */
+  cell?: { row: number; col: number };
 };
 
 /** リビジョンの変更サマリ */

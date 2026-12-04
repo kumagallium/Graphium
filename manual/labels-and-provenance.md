@@ -44,7 +44,7 @@ The picker appears **only once you have written steps before**. While a step is 
 
 ## Bringing handwritten notes on paper into steps {#paper-notes}
 
-Where you cannot bring a computer, [print](/shortcuts) the plan, take it with you, and write on the paper by hand. Later, choose a photo of that paper: the AI reads the handwriting and proposes where each note goes. After you check them, each note is added as a paragraph just below the line nearest to where it was written on the paper. Text that is already there is not rewritten.
+Where you cannot bring a computer, [print](/shortcuts) the plan, take it with you, and write on the paper by hand. Later, choose a photo of that paper: the AI reads the handwriting and proposes where each note goes. After you check them, each note is added as a paragraph just below the line nearest to where it was written on the paper. A value written in an empty table cell goes into that cell. Text and values that are already there are not rewritten.
 
 ::: info Needs an AI model
 The entry point is the button to the left of the microphone at the top right of the note (**Add from a photo of paper**). It appears on ordinary notes when an [AI model](/ai-setup) is connected. It does not appear on knowledge pages, skills, or archived and trashed notes. If the note has no steps, pressing it shows **Available in notes that have steps**. A model that cannot read images cannot be used.
@@ -62,7 +62,7 @@ The entry point is the button to the left of the microphone at the top right of 
 
 The photo is not pasted into the body. It stays in your materials.
 
-**The photo you choose and this note's body are sent to the connected AI.** What is sent is the one photo you chose, the titles of the steps, and up to the first 120 characters of each line of the body (used to decide which line a note is nearest to). For a table, only its first row is sent. Do not choose a photo that shows anything that must not leave your computer.
+**The photo you choose and this note's body are sent to the connected AI.** What is sent is the one photo you chose, the titles of the steps, and up to the first 120 characters of each line of the body (used to decide which line a note is nearest to). For a table, up to the first 40 characters of each cell are sent (used to decide which cell was written in). Do not choose a photo that shows anything that must not leave your computer.
 
 ### How to write on the paper
 
@@ -76,7 +76,9 @@ The printout needs no special marks. The AI decides the place from where the not
 | A printed value struck through, with the new value beside it | Just below the line that holds the value. The text to add takes the form **Correction: 170 → 180**. The original text is not changed |
 | In the top margin of the sheet (date, room temperature) | The top of the note |
 | In the bottom margin, or below a step's box | The end of the note, or below that step (outside it) |
-| Inside or beside a table | Just below the table. Nothing is written into the table |
+| In an empty cell of a table | That cell. The row and column are decided from the printed item at the left of the cell and the column heading above it |
+| In a table cell that has a printed value (a struck-through correction, for example) | Just below the table. The text to add starts with the row and column names, like **Water, Plan:**. The cell's value is not changed |
+| Beside a table | Just below the table |
 
 A note whose place could not be decided appears in the list without one. Choose a place yourself, or remove it.
 
@@ -91,11 +93,12 @@ Each row has:
 - A **Has a number** mark on rows that contain a number. Handwritten numbers can be misread, so compare them with the photo
 - A **Not sure: …** mark for the parts the AI was not confident about
 - **Where to add.** You can change it: **Top of the note**, or for each step **Just below the heading**, just below each line, or **Below the step (outside)**. For a place inside a step, the step's name is shown above the field
+- **Cell to fill.** Shown when the place is a table. Choose an empty cell by its row and column names, like **Bread flour × Measured**, or **Not in a cell (just below the table)**. If the cell is no longer empty at the moment of adding, nothing is written into it; a paragraph with the row and column names is added just below the table instead
 - **Remove**
 
 Rows without a place change color. **Add to note** stays disabled until you choose a place or press **Remove**. Removed rows collect at the bottom, and **Add back** brings one back.
 
-The added paragraphs can be undone in one step (`⌘Z`). The note's [edit history](/data-structure#edit-history) records them as paragraphs from a paper photo, with the source photo (material) and the model that read it.
+The added paragraphs and cell values can be undone in one step (`⌘Z`). The note's [edit history](/data-structure#edit-history) records them as paragraphs from a paper photo, with the source photo (material) and the model that read it. For a value written into a cell, the table and the cell are recorded as well.
 
 ### What we measured
 
@@ -128,6 +131,18 @@ On the same 13 notes we also measured the place (which line the note goes just b
 The misses were the notes with arrows and one struck-through correction (placed just below the heading of the same step). On this sheet every step has a single paragraph of body. Whether the right line is chosen when a step has several lines has not been measured yet.
 
 **This is one person's handwriting and 13 notes.** With different handwriting or a different photo, misreadings can happen. Compare the numbers and the places with the photo before adding.
+
+Table cells were measured on samples we made: a plan with two tables and two or three lines per step, printed from Graphium, with 19 notes (9 of them in cells) overlaid in handwriting-style type, as four photos in two layouts.
+
+| Model | Notes found | Placed in the right cell | Placed in another cell | Outside tables, placed on the intended line |
+|---|---|---|---|---|
+| Claude Opus 5.5 (once) | 38 of 38 | 18 of 18 | 0 | 20 of 20 |
+| Claude Opus 4.7 (twice) | 76 of 76 | 36 of 36 | 0 | 39 of 40 |
+| gemma-4-31B (twice) | 74 of 76 | 34 of 36 | 0 | 34 of 40 |
+
+When the model answered the row and column by number alone, the row was sometimes off by one, so a value landed on another item (6 of 36 with gemma-4-31B, 1 with Opus 4.7). The model now also reads the printed item at the left of the cell and the column heading from the photo, and these are checked against the table's contents. On these samples no value landed in another cell.
+
+**The writing in these samples is a handwriting-style font, tidier than real handwriting.** In a table whose rows share the same name, or have no names, this check has no effect. Compare **Cell to fill** in the list with the photo before adding.
 
 ## Inline labels
 

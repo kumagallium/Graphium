@@ -27,16 +27,25 @@ export type PaperNoteEntry = {
    * 並びを渡していない・決められないときは null（付け先は step だけで決める）
    */
   after: number | null;
+  /**
+   * 表のセルの中に書かれていたとき、そのセルの [行, 列]（1 から。1 行目は見出しの行）。
+   * after がその表の行のときだけ付く。表の外・決められないときは null
+   */
+  cell: [number, number] | null;
 };
 
 /** 本文の並びの 1 行。番号は配列の順（1 から） */
 export type PaperOutlineLine =
-  | { kind: "block"; step: number | null; text: string }
+  | { kind: "block"; step: number | null; text: string; table?: string[][] }
   | { kind: "stepStart"; step: number; text: string }
   | { kind: "stepEnd"; step: number };
 
 export const MAX_PAPER_OUTLINE_LINES = 600;
 export const MAX_PAPER_OUTLINE_TEXT_CHARS = 120;
+/** 表 1 つの行・列・セルの文字の上限 */
+export const MAX_PAPER_TABLE_ROWS = 60;
+export const MAX_PAPER_TABLE_COLS = 12;
+export const MAX_PAPER_TABLE_CELL_CHARS = 40;
 /** 並びの文字の合計の上限。超える並びは受けない（クライアントは、超えるときは並びを送らない） */
 export const MAX_PAPER_OUTLINE_TOTAL_CHARS = 20000;
 
@@ -68,15 +77,68 @@ export function sanitizePaperOutline(input: unknown, stepCount: number): PaperOu
       open.pop();
     } else if (r.kind === "block") {
       if ((r.step ?? null) !== top) return null;
-      out.push({ kind: "block", step: top, text });
+      if (r.table === undefined) {
+        out.push({ kind: "block", step: top, text });
+      } else {
+        const table = sanitizeTable(r.table);
+        if (!table) return null;
+        out.push({ kind: "block", step: top, text, table });
+      }
     } else {
       return null;
     }
   }
   if (open.length > 0 || seen !== stepCount) return null;
-  const total = out.reduce((sum, l) => sum + (l.kind === "stepEnd" ? 0 : l.text.length), 0);
+  const total = out.reduce(
+    (sum, l) =>
+      sum +
+      (l.kind === "stepEnd" ? 0 : l.text.length) +
+      (l.kind === "block" && l.table ? l.table.reduce((s, row) => s + row.reduce((x, c) => x + c.length, 0), 0) : 0),
+    0,
+  );
   if (total > MAX_PAPER_OUTLINE_TOTAL_CHARS) return null;
   return out;
+}
+
+/** 表の中身（行 × 列の文字）を確かめて整える。形が違えば null */
+export function sanitizeTable(input: unknown): string[][] | null {
+  if (!Array.isArray(input) || input.length === 0 || input.length > MAX_PAPER_TABLE_ROWS) return null;
+  const rows: string[][] = [];
+  for (const row of input) {
+    if (!Array.isArray(row) || row.length === 0 || row.length > MAX_PAPER_TABLE_COLS) return null;
+    const cells: string[] = [];
+    for (const c of row) {
+      if (typeof c !== "string") return null;
+      cells.push(cut(c.replace(CONTROL_RE, " ").trim(), MAX_PAPER_TABLE_CELL_CHARS).trim());
+    }
+    rows.push(cells);
+  }
+  return rows;
+}
+
+const labelKey = (v: string) => v.normalize("NFKC").replace(/\s+/g, "").toLowerCase();
+
+/**
+ * モデルの答えた [行, 列] を、紙から読んだ行の名前（左端のセル）と列の名前（見出しの行）で確かめる。
+ * - 名前が表の中で 1 つに決まるときは、名前の指す行・列を使う（番号の数え違いを直す）
+ * - 名前が無い・表に無い・2 つ以上あるときは、番号をそのまま使う
+ * - 行か列が範囲の外なら null（セルに入れず、表のすぐ下に落とす）
+ */
+export function resolveCell(table: string[][], cell: unknown[], rowLabel: unknown, colLabel: unknown): [number, number] | null {
+  const [cr, cc] = cell;
+  let row = typeof cr === "number" && Number.isInteger(cr) ? cr : 0;
+  let col = typeof cc === "number" && Number.isInteger(cc) ? cc : 0;
+  if (typeof rowLabel === "string" && labelKey(rowLabel)) {
+    const hits = table.map((r, i) => (labelKey(r[0] ?? "") === labelKey(rowLabel) ? i + 1 : 0)).filter((x) => x > 0);
+    if (hits.length === 1) row = hits[0];
+  }
+  if (typeof colLabel === "string" && labelKey(colLabel)) {
+    const hits = (table[0] ?? []).map((c, i) => (labelKey(c) === labelKey(colLabel) ? i + 1 : 0)).filter((x) => x > 0);
+    if (hits.length === 1) col = hits[0];
+  }
+  if (row < 1 || row > table.length) return null;
+  if (col < 1 || col > table[row - 1].length) return null;
+  return [row, col];
 }
 
 /** 各行のすぐ下が、どのステップの中か（外なら null）。行番号 - 1 の添字で引く */
@@ -101,7 +163,15 @@ function outlineSection(outline: PaperOutlineLine[]): string {
       depth = Math.max(0, depth - 1);
       lines.push(`[${n}] ${"  ".repeat(depth)}(end of STEP ${l.step})`);
     } else {
-      lines.push(`[${n}] ${"  ".repeat(depth)}${l.text || "(a block without text)"}`);
+      if (l.table) {
+        lines.push(`[${n}] ${"  ".repeat(depth)}TABLE (r = row, c = column; an empty cell is shown as ___)`);
+        l.table.forEach((row, ri) => {
+          const cells = row.map((c, ci) => `c${ci + 1}: ${c || "___"}`).join(" | ");
+          lines.push(`     ${"  ".repeat(depth)}r${ri + 1} | ${cells}`);
+        });
+      } else {
+        lines.push(`[${n}] ${"  ".repeat(depth)}${l.text || "(a block without text)"}`);
+      }
     }
   });
   return lines.join("\n");
@@ -136,9 +206,11 @@ ${outlineSection(outline)}
   4. Writing in the top margin, above all the printed body: 0. Writing below a step's box, or in the bottom margin: the "(end of STEP n)" line it is under, or the last line.
   5. If you cannot tell which line, null. Do not force a choice.
   "after" and "step" must agree: when "after" is a line inside a step or a step's heading, "step" is that step. When "after" is outside every step, "step" is null.
-  A line that shows a table stands for the whole table: writing in or beside the table goes below that line.`
+  A TABLE line stands for the whole table: writing in or beside the table has that line as "after".
+- "cell": when the writing sits inside a cell of a table, [row, column] of that cell, counted as in the TABLE line (r1 is the first printed row, c1 the leftmost column). A struck-through printed value in a cell with a correction next to it: the cell that holds the printed value. Writing beside the table but not inside a cell, and anything outside a table: null. If you cannot tell the row or the column, null.
+- "rowLabel" and "colLabel": only when "cell" is not null. First read them from the photo, then choose the numbers. "rowLabel" is the printed text in the leftmost cell of the row the writing sits in, exactly as printed. "colLabel" is the printed heading at the top of the column the writing sits in. They are used to check "cell", so copy what is printed on the paper; do not derive them from the numbers.`
     : "";
-  const afterShape = hasOutline ? `,"after":12` : "";
+  const afterShape = hasOutline ? `,"after":12,"cell":null,"rowLabel":null,"colLabel":null` : "";
   return `You read a photo of a printed experiment plan that someone has written on by hand. The text that is printed is already in the note. Extract only what was added by hand.
 
 ## Input
@@ -255,6 +327,12 @@ export function parsePaperNotesOutput(
       after = r.after;
       step = after === 0 ? null : (below ?? (below = stepBelowLines(outline)))[after - 1];
     }
+    // cell は、after が表の行のときだけ。番号と、紙から読んだ行・列の名前を照らし合わせる
+    let cell: [number, number] | null = null;
+    const line = outline && after ? outline[after - 1] : null;
+    if (line && line.kind === "block" && line.table && Array.isArray(r.cell) && r.cell.length === 2) {
+      cell = resolveCell(line.table, r.cell as unknown[], r.rowLabel, r.colLabel);
+    }
     const kind: PaperNoteKind = r.kind === "correct" || r.kind === "general" ? r.kind : "add";
     const replaces = typeof r.replaces === "string" ? cut(r.replaces, MAX_PAPER_NOTE_REPLACES_CHARS) : null;
     const unsure = Array.isArray(r.unsure)
@@ -272,6 +350,7 @@ export function parsePaperNotesOutput(
       unsure,
       box: sanitizeBox(r.box),
       after,
+      cell,
     });
   }
   return { entries };

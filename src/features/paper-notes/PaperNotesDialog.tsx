@@ -11,13 +11,20 @@ import { readMediaIndex } from "../asset-browser/media-index";
 import { CleanupMessageError } from "../meeting-recorder/cleanup-service";
 import { collectAllSteps } from "../../blocks/step/view";
 import { getMeetingAiModelName } from "../settings/store";
-import { insertPaperNotes } from "./insert-at-place";
+import { insertPaperNotes, verifyInserted } from "./insert-at-place";
+import { getTableProtection } from "../table-meta/column-protection";
 import { buildPaperOutline, type PaperPlaceLine } from "./outline";
 import { logPaperInput } from "./paper-input-log";
 import { prepareImage, readPaperNotes, type PreparedImage } from "./read-service";
-import { exclude, restore, setPlace, setText, toInsertItems } from "./review-state";
+import { exclude, restore, setCell, setPlace, setText, toInsertItems } from "./review-state";
 import type { PaperRecord, PaperStep } from "./types";
 import { PaperNotesDialogView, type PaperImageOption, type PaperNotesStage } from "./PaperNotesDialogView";
+
+/** その表で、紙から値を入れない列の名前（列の保護・計算が書き込む列） */
+function lockedColumnNames(editor: any, blockId: string): Set<string> | undefined {
+  const p = getTableProtection(editor, blockId);
+  return p ? new Set([...p.columns, ...p.calcColumns]) : undefined;
+}
 
 export type PaperNotesDialogProps = {
   open: boolean;
@@ -81,7 +88,7 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
     setSelectedId(null);
     setPhoto(undefined);
     setSteps(collectAllSteps(getEditor()?.document ?? []).map((s) => ({ blockId: s.blockId, title: s.title })));
-    setOutline(buildPaperOutline(getEditor()?.document ?? []));
+    setOutline(buildPaperOutline(getEditor()?.document ?? [], { lockedColumnNames: (id) => lockedColumnNames(getEditor(), id) }));
     void readMediaIndex().then((index) => {
       if (cancelled) return;
       const list = (index?.media ?? [])
@@ -212,7 +219,12 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
     const editor = getEditor();
     const items = toInsertItems(records, outline);
     // 入れる直前に editor から探す。消えたブロックは missing に数えられる
-    const { inserted, missing, insertedBlocks } = insertPaperNotes(editor, outline, items);
+    const result = insertPaperNotes(editor, outline, items, { lockedColumnNames: (id) => lockedColumnNames(editor, id) });
+    // エディタの守りが変更を黙って捨てることがあるので、入れたあとの文書で確かめ、無いものは入れられなかった数に回す
+    const checked = verifyInserted(editor, result.insertedBlocks);
+    const insertedBlocks = checked.ok;
+    const inserted = insertedBlocks.length;
+    const missing = result.missing + checked.lost.length;
     // 入れた段落を編集履歴の素に溜める（本文には何も足さない）
     if (noteId && source) {
       for (const b of insertedBlocks) {
@@ -222,6 +234,7 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
           sourceFileId: source.fileId,
           model,
           ...(item?.edited ? { edited: true as const } : {}),
+          ...(b.cell ? { cell: { row: b.cell[0], col: b.cell[1] } } : {}),
         });
       }
     }
@@ -261,6 +274,7 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
       onSelect={setSelectedId}
       onTextChange={(id, text) => setRecords((rs) => setText(rs, id, text))}
       onPlaceChange={(id, place) => setRecords((rs) => setPlace(rs, id, place))}
+      onCellChange={(id, cell) => setRecords((rs) => setCell(rs, id, cell))}
       onExclude={(id) => setRecords((rs) => exclude(rs, id))}
       onRestore={(id) => setRecords((rs) => restore(rs, id))}
       onApply={apply}

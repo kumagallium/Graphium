@@ -189,6 +189,11 @@ export function setColumnProtectionResolver(editor: object, resolver: Resolver |
   else resolvers.delete(editor);
 }
 
+/** その表の保護（登録が無い・保護が無ければ undefined）。保護の列を自分から避けたい書き込みが使う */
+export function getTableProtection(editor: object | null | undefined, blockId: string): TableProtection | undefined {
+  return editor ? resolvers.get(editor)?.(blockId) : undefined;
+}
+
 const pluginKey = new PluginKey<DecorationSet>("columnProtection");
 
 /** 注釈（保護の付け外し・計算の書き込み先）が変わったとき、装飾を描き直す */

@@ -92,6 +92,7 @@ export function buildDocumentProvenanceBundle(
         ...(p.sourceFileId ? { "graphium:sourceFileId": p.sourceFileId } : {}),
         ...(p.model ? { "graphium:model": p.model } : {}),
         ...(p.edited ? { "graphium:edited": true } : {}),
+        ...(p.cell ? { "graphium:cell": { "graphium:row": p.cell.row, "graphium:col": p.cell.col } } : {}),
       }));
     }
     node["graphium:contentHash"] = revision.contentHash;

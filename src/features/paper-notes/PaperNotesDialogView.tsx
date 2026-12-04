@@ -6,7 +6,7 @@ import { ChevronDown, ChevronRight, ImageIcon, Loader2, Upload, X } from "lucide
 import { DIALOG_LAYER } from "@/ui/z-layers";
 import { useT } from "../../i18n";
 import { formatDateTime } from "../../lib/format-datetime";
-import type { PaperPlaceLine } from "./outline";
+import { cellColName, cellRowName, fillTemplate, type PaperPlaceLine } from "./outline";
 import type { PaperRecord } from "./types";
 import { canApply, hasNumber, unresolvedCount } from "./review-state";
 
@@ -36,6 +36,8 @@ export type PaperNotesDialogViewProps = {
   onSelect?: (id: string) => void;
   onTextChange?: (id: string, text: string) => void;
   onPlaceChange?: (id: string, place: number | null) => void;
+  /** 入れるセルを選ぶ（null はセルに入れず、表のすぐ下） */
+  onCellChange?: (id: string, cell: [number, number] | null) => void;
   onExclude?: (id: string) => void;
   onRestore?: (id: string) => void;
   onApply?: () => void;
@@ -309,6 +311,22 @@ function buildPlaceGroups(outline: PaperPlaceLine[], t: TFn): PlaceGroup[] {
   return groups;
 }
 
+/** 表の空のセルだけ（見出しの行・紙から入れない列は出さない）。値は「行,列」（1 から） */
+function emptyCellOptions(table: string[][], t: TFn, lockedCols: number[] = []): { value: string; label: string }[] {
+  const out: { value: string; label: string }[] = [];
+  for (let r = 2; r <= table.length; r++) {
+    table[r - 1].forEach((text, i) => {
+      const c = i + 1;
+      if (text !== "" || lockedCols.includes(c)) return;
+      out.push({
+        value: `${r},${c}`,
+        label: fillTemplate(t("paperNotes.cellOption"), { row: cellRowName(table, r, t), col: cellColName(table, c, t) }),
+      });
+    });
+  }
+  return out;
+}
+
 function ReviewStage({
   photoName = "",
   photoUrl,
@@ -318,6 +336,7 @@ function ReviewStage({
   onSelect,
   onTextChange,
   onPlaceChange,
+  onCellChange,
   onExclude,
   onRestore,
   onApply,
@@ -361,6 +380,10 @@ function ReviewStage({
               {items.map((r) => {
                 const undecided = r.place === null;
                 const isSelected = r.id === selectedId;
+                // 入れる場所が表の行なら、その表の空のセルを選べる
+                const placedLine = r.place !== null && r.place > 0 ? outline[r.place - 1] : null;
+                const placedTable = placedLine && placedLine.kind === "block" ? placedLine.table : undefined;
+const placedLocked = placedLine && placedLine.kind === "block" ? placedLine.lockedCols : undefined;
                 return (
                   <li
                     key={r.id}
@@ -430,6 +453,26 @@ function ReviewStage({
                         ),
                       )}
                     </select>
+                    {placedTable && (
+                      <select
+                        value={r.cell ? `${r.cell[0]},${r.cell[1]}` : ""}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          if (v === "") return onCellChange?.(r.id, null);
+                          const [row, col] = v.split(",").map(Number);
+                          onCellChange?.(r.id, [row, col]);
+                        }}
+                        aria-label={t("paperNotes.cellLabel")}
+                        className="mt-1 w-full rounded border border-border bg-background px-2 py-1 text-xs text-foreground outline-none focus:border-primary transition-colors"
+                      >
+                        <option value="">{t("paperNotes.cellNone")}</option>
+                        {emptyCellOptions(placedTable, t, placedLocked).map((o) => (
+                          <option key={o.value} value={o.value}>
+                            {o.label}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                     </div>
                     <button
                       type="button"

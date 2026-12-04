@@ -4,24 +4,27 @@
 
 import type { PaperInputRecord } from "../document-provenance/types";
 
-/** ノート ID → (blockId → 記録)。まだ保存していない分だけを持つ */
+/** 溜めるキー: blockId ＋ セル（同じ表の複数のセルが上書きし合わないように） */
+const keyOf = (rec: PaperInputRecord): string => (rec.cell ? `${rec.blockId}\u0000${rec.cell.row},${rec.cell.col}` : rec.blockId);
+
+/** ノート ID → (キー → 記録)。まだ保存していない分だけを持つ */
 const pending = new Map<string, Map<string, PaperInputRecord>>();
 
-/** 紙から入った段落を溜める。同じ blockId は上書きする */
+/** 紙から入った段落（表のセル）を溜める。同じ blockId・同じセルは上書きする */
 export function logPaperInput(noteId: string, rec: PaperInputRecord): void {
   let m = pending.get(noteId);
   if (!m) {
     m = new Map();
     pending.set(noteId, m);
   }
-  m.set(rec.blockId, rec);
+  m.set(keyOf(rec), rec);
 }
 
-/** 取り消しなどで段落が消えたときに記録も消す */
+/** 取り消しなどで段落（表）が消えたときに記録も消す（その blockId のセルの分も全部） */
 export function dropPaperInput(noteId: string, blockId: string): void {
   const m = pending.get(noteId);
   if (!m) return;
-  m.delete(blockId);
+  for (const [k, rec] of m) if (rec.blockId === blockId) m.delete(k);
   if (m.size === 0) pending.delete(noteId);
 }
 
@@ -40,10 +43,10 @@ export function takePaperInputs(noteId: string, existingBlockIds: Set<string>): 
   return out;
 }
 
-/** 取り出した分を戻す（保存の失敗で失わないため）。同じ blockId は新しい記録を優先 */
+/** 取り出した分を戻す（保存の失敗で失わないため）。同じキー（blockId・セル）は新しい記録を優先 */
 export function restorePaperInputs(noteId: string, recs: PaperInputRecord[]): void {
   for (const rec of recs) {
-    if (pending.get(noteId)?.has(rec.blockId)) continue;
+    if (pending.get(noteId)?.has(keyOf(rec))) continue;
     logPaperInput(noteId, rec);
   }
 }
