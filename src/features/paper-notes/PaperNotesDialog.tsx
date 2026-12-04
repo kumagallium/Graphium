@@ -13,7 +13,7 @@ import { collectAllSteps } from "../../blocks/step/view";
 import { getMeetingAiModelName } from "../settings/store";
 import { insertRecordsIntoSteps } from "../voice-routing/apply-records";
 import { logPaperInput } from "./paper-input-log";
-import { prepareImage, readPaperNotes } from "./read-service";
+import { prepareImage, readPaperNotes, type PreparedImage } from "./read-service";
 import { exclude, restore, setStep, setText, toInsertItems } from "./review-state";
 import type { PaperRecord, PaperStep } from "./types";
 import { PaperNotesDialogView, type PaperImageOption, type PaperNotesStage } from "./PaperNotesDialogView";
@@ -30,7 +30,7 @@ export type PaperNotesDialogProps = {
   uploadAsset?: (file: File) => Promise<{ fileId: string }>;
 };
 
-type Source = { fileId: string; name: string; blob?: Blob; mimeType?: string };
+type Source = { fileId: string; name: string; blob?: Blob; mimeType?: string; prepared?: PreparedImage };
 
 export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, uploadAsset }: PaperNotesDialogProps) {
   const language = toGenerationLanguage(useLocaleSubscription());
@@ -112,7 +112,18 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
         }
         if (ac.signal.aborted) return;
         setPhoto(URL.createObjectURL(blob));
-        const image = await prepareImage(blob);
+        let image = src.prepared;
+        if (!image) {
+          try {
+            image = await prepareImage(blob);
+          } catch {
+            // この環境で開けない形式（ブラウザ版の HEIC など）。AI には送らない
+            if (ac.signal.aborted) return;
+            setErrorMessage(t("paperNotes.cannotOpen"));
+            setStage("error");
+            return;
+          }
+        }
         if (ac.signal.aborted) return;
         const out = await readPaperNotes({ steps, image, language, signal: ac.signal });
         if (ac.signal.aborted) return;
@@ -146,6 +157,15 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
         return;
       }
       setStage("reading");
+      // 先に開けるか確かめる。開けない形式（ブラウザ版の HEIC など）は素材に保存せず、選び直してもらう
+      let prepared: PreparedImage;
+      try {
+        prepared = await prepareImage(file);
+      } catch {
+        setStage("pick");
+        setPickMessage(t("paperNotes.cannotOpen"));
+        return;
+      }
       // 素材への保存中に「やめる」・閉じるが押されたら、そのあと読み取り（AI への送信）を始めない
       const ac = new AbortController();
       abortRef.current = ac;
@@ -160,7 +180,7 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
         return;
       }
       if (ac.signal.aborted) return;
-      await read({ fileId, name: file.name, blob: file });
+      await read({ fileId, name: file.name, blob: file, prepared });
     },
     [uploadAsset, read],
   );

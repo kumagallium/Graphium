@@ -5457,6 +5457,7 @@ export const en: Record<string, string> = {
   "paperNotes.dropHint": "or drop a photo here",
   "paperNotes.noImages": "No image materials yet",
   "paperNotes.notImage": "Please choose an image file",
+  "paperNotes.cannotOpen": "This photo format could not be opened here. Convert it to JPEG or PNG and choose it again",
   "paperNotes.uploadFailed": "Couldn't save the photo as a material. Please try again",
   "paperNotes.reading": "Reading the handwriting…",
   "paperNotes.cancel": "Cancel",

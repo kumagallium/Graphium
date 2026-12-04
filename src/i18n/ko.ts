@@ -5385,6 +5385,7 @@ export const ko: Record<string, string> = {
   "paperNotes.dropHint": "또는 여기에 사진을 놓으세요",
   "paperNotes.noImages": "이미지 자료가 아직 없습니다",
   "paperNotes.notImage": "이미지 파일을 선택하세요",
+  "paperNotes.cannotOpen": "이 형식의 사진은 여기에서 열 수 없었습니다. JPEG 또는 PNG로 바꾼 뒤 다시 선택하세요",
   "paperNotes.uploadFailed": "사진을 자료로 저장하지 못했습니다. 다시 시도해 주세요",
   "paperNotes.reading": "쓴 내용을 읽고 있습니다…",
   "paperNotes.cancel": "취소",

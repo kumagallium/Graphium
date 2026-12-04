@@ -5460,6 +5460,7 @@ export const ja: Record<string, string> = {
   "paperNotes.dropHint": "または、ここに写真をドロップ",
   "paperNotes.noImages": "画像の素材がまだありません",
   "paperNotes.notImage": "画像のファイルを選んでください",
+  "paperNotes.cannotOpen": "この形式の写真は、ここでは開けませんでした。JPEG か PNG にしてから選んでください",
   "paperNotes.uploadFailed": "写真を素材に保存できませんでした。もう一度お試しください",
   "paperNotes.reading": "書き込みを読んでいます…",
   "paperNotes.cancel": "やめる",

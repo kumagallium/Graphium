@@ -55,7 +55,7 @@ The entry point is the button to the left of the microphone at the top right of 
 1. Print the note and write on the paper
 2. Take a photo of the paper
 3. Open the note and press **Add from a photo of paper** at the top right. A dialog titled **Add handwritten notes** opens
-4. Choose the photo: **Choose a file**, drop it onto the dialog, or pick from the list under **Choose from your image materials**. Photos taken with Graphium on your phone appear in that list when the phone uses the same storage as this computer. A photo chosen from a file is saved to your materials
+4. Choose the photo: **Choose a file**, drop it onto the dialog, or pick from the list under **Choose from your image materials**. Photos taken with Graphium on your phone appear in that list when the phone uses the same storage as this computer. A photo chosen from a file is saved to your materials. JPEG, PNG and WebP are the safe formats. An iPhone HEIC photo may not open in the browser version; you then see **This photo format could not be opened here**, and the photo is neither saved nor sent
 5. The AI reads the handwriting
 6. Check the list against the photo
 7. Press **Add to note**. Each note is added as a paragraph at the end of its step's body
@@ -71,7 +71,7 @@ The printout needs no special marks. The AI decides the step from where the note
 | How you write | Proposed step |
 |---|---|
 | Right beside or below a step's title or body | That step |
-| Pointed to with an arrow or a line | The step the arrow points to |
+| Pointed to with an arrow or a line | The step the arrow points to. Draw the arrow toward the step's title. If it points at a word inside a body, the note can be placed on the step that holds that word |
 | A printed value struck through, with the new value beside it | The step that holds the value. The text to add takes the form **Correction: 170 → 180**. The original text is not changed |
 | A note about the whole sheet in the margin (date, room temperature) | None. Choose a step yourself, or remove it |
 
@@ -103,7 +103,16 @@ We measured, on samples we made, whether the step can be found without marks on 
 
 Depending on the model, notes can be missed and placed on the wrong step. A missed note does not appear in the list, so compare with the photo for anything that is absent as well.
 
-The writing in these samples is a handwriting-style font. **How well real handwriting is read has not been measured yet.** Assume misreadings can happen, and compare with the photo before adding.
+The writing in these samples is a handwriting-style font. For real handwriting, we checked one set of paper written by one person: an eight-step plan printed from Graphium, 13 notes in everyday handwriting, and two photos taken with a phone. Each model read them twice.
+
+| Model | Notes found | Numbers correct | Placed on the right step |
+|---|---|---|---|
+| Claude Opus 5.5 | 13 of 13 | All | 12 of 13 |
+| Claude Opus 4.7 | 13 of 13 | All | 11 of 13 |
+
+Every wrong step was a note with an arrow. Where an arrow meant for another step pointed at a word inside a body, both models placed the note on the step it was written beside. Opus 5.5 split a two-line note in the margin into two entries.
+
+**This is one person's handwriting and 13 notes.** With different handwriting or a different photo, misreadings can happen. Compare the numbers with the photo before adding.
 
 ## Inline labels
 
