@@ -106,6 +106,79 @@ export type SeriesSymbolSize = "small" | "medium" | "large";
 export type SeriesBarWidth = "auto" | "line" | "narrow" | "medium" | "wide";
 
 /**
+ * 系列に重ねる当てはめ線。linear = 最小二乗の直線（図の上で直線になる座標で当てる。
+ * 対数の軸は log10 を取ってから当てる）。数値の X 軸のときだけ描く
+ */
+export type SeriesFit = "linear";
+export const SERIES_FITS: SeriesFit[] = ["linear"];
+
+/**
+ * 図に重ねる目印。x-line / y-line は軸に垂直な線、x-band / y-band は範囲の帯。
+ * しきい値・規格の範囲・「ここで加熱を始めた」などの印に使う（分野を問わない汎用の部品）
+ */
+export type ChartMarkKind = "x-line" | "y-line" | "x-band" | "y-band";
+export const CHART_MARK_KINDS: ChartMarkKind[] = ["x-line", "y-line", "x-band", "y-band"];
+
+export type ChartMark = {
+  kind: ChartMarkKind;
+  /**
+   * 線の位置・帯の始まり。軸の値を文字で持つ（数値の軸は数、時間の軸は日時、
+   * カテゴリの軸は項目名）。軸の範囲の入力欄と同じ扱い
+   */
+  value: string;
+  /** 帯の終わり（帯だけ） */
+  to?: string;
+  /** 印に添える文字（注記）。空なら文字なし */
+  label?: string;
+  /** 右の Y 軸の値として読む（y-line / y-band だけ。右の軸が無い枠では左で読む） */
+  axis?: "right";
+  /** どの枠に描くか（行優先の 0 起点）。未指定はすべての枠 */
+  panelIndex?: number;
+};
+
+/** 目印の上限（図 1 つあたり）と、文字の長さの上限 */
+export const CHART_MARKS_MAX = 20;
+export const CHART_MARK_VALUE_MAX = 40;
+export const CHART_MARK_LABEL_MAX = 80;
+
+/**
+ * 目印の配列を読む（ノートの保存値・図の型・AI の提案の共通）。
+ * 配列でなければ空。種類・値の型が違う要素は捨て、上限を超えたぶんは切る
+ */
+export function parseChartMarks(raw: unknown): ChartMark[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ChartMark[] = [];
+  for (const item of Array.from(raw as unknown[])) {
+    if (out.length >= CHART_MARKS_MAX) break;
+    if (typeof item !== "object" || item === null || Array.isArray(item)) continue;
+    const v = item as Record<string, unknown>;
+    const kind = Object.prototype.hasOwnProperty.call(v, "kind") ? v.kind : undefined;
+    if (!CHART_MARK_KINDS.includes(kind as ChartMarkKind)) continue;
+    const text = (key: string, max: number): string | undefined => {
+      const raw = Object.prototype.hasOwnProperty.call(v, key) ? v[key] : undefined;
+      if (typeof raw !== "string") return undefined;
+      const t = stripControlChars(raw).trim();
+      return t === "" ? undefined : t.slice(0, max);
+    };
+    const value = text("value", CHART_MARK_VALUE_MAX);
+    if (value === undefined) continue;
+    const mark: ChartMark = { kind: kind as ChartMarkKind, value };
+    if (kind === "x-band" || kind === "y-band") {
+      const to = text("to", CHART_MARK_VALUE_MAX);
+      if (to === undefined) continue;
+      mark.to = to;
+    }
+    const label = text("label", CHART_MARK_LABEL_MAX);
+    if (label !== undefined) mark.label = label;
+    if ((kind === "y-line" || kind === "y-band") && v.axis === "right") mark.axis = "right";
+    const pi = v.panelIndex;
+    if (typeof pi === "number" && Number.isFinite(pi) && pi >= 0 && pi < 16) mark.panelIndex = Math.floor(pi);
+    out.push(mark);
+  }
+  return out;
+}
+
+/**
  * 軸ごとの詳細設定（eureco の「詳細設定」に対応）。
  * 学術スタイルの既定（全表示・内向き目盛り・グリッドなし）から個別に外せる。
  */
@@ -258,6 +331,8 @@ export type ChartSeriesConfig = {
    * 枠を分割していない図には出てこない
    */
   panelIndex?: number;
+  /** 当てはめ線を重ねる（式と R² を線の端に添える）。未指定は重ねない */
+  fit?: SeriesFit;
 };
 
 /** 段の名前をどこに出すか。inline = 各段の右端に直接（論文図の作法） */
@@ -498,6 +573,8 @@ export type ChartBlockConfig = {
    * 型を当てた後に設定を変えても残る（当てた事実の記録）。旧ノートには無い
    */
   figureType?: FigureTypeRecord;
+  /** 図に重ねる目印（基準線・帯・注記）。旧ノートには無い（キーごと持たない） */
+  marks?: ChartMark[];
 };
 
 /** 当てた図の型の記録 */
@@ -604,6 +681,7 @@ function parseSeries(raw: unknown): ChartSeriesConfig[] {
     if (SERIES_CONNECTS.includes(v.connect)) entry.connect = v.connect;
     if (typeof v.step === "boolean") entry.step = v.step;
     if (typeof v.area === "boolean") entry.area = v.area;
+    if (SERIES_FITS.includes(v.fit)) entry.fit = v.fit;
     // 誤差の列は空でない列名だけ（実在の確認は描画側。列が無ければひげなしで描く）
     if (typeof v.errorColumn === "string" && v.errorColumn.trim() !== "") {
       entry.errorColumn = v.errorColumn;
@@ -845,6 +923,7 @@ export function parseChartBlockConfig(raw: string, legacySourceBlockId = ""): Ch
     ? parseSeries(parsed.series)
     : migrateLegacyConfig(parsed, legacySourceBlockId);
   const figureType = parseFigureType(parsed.figureType);
+  const marks = parseChartMarks(parsed.marks);
   return {
     chartType: CHART_TYPES.includes(parsed.chartType) ? parsed.chartType : DEFAULT_CHART_CONFIG.chartType,
     series,
@@ -893,6 +972,7 @@ export function parseChartBlockConfig(raw: string, legacySourceBlockId = ""): Ch
     panelStacks: Array.isArray(parsed.panelStacks) ? parsed.panelStacks.map(parseStack) : [],
     assetSources: parseAssetSources(parsed.assetSources),
     ...(figureType ? { figureType } : {}),
+    ...(marks.length > 0 ? { marks } : {}),
   };
 }
 

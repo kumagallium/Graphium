@@ -161,12 +161,16 @@ export const CLIENT_TOOL_DEFS: Record<string, { description: string; inputSchema
       "a second Y axis on the right for one series → perSeries with that series' item { axis: \"right\" } (perSeries item i is series i+1; use {} for series left as they are), name it with config.yRightAxisName; " +
       "a line over bars → perSeries item { type: \"line\" } for that series; " +
       "positions with heights (a peak list, events) as thin vertical lines → that series' perSeries item { type: \"bar\", barWidth: \"line\" }; split into panels stacked vertically (or side by side) → config.panels.rows / cols (series go into the panels in order), join panels to share the axis → config.panels.joinVertical / joinHorizontal; error bars → series [{ index, errorColumn }]; " +
+      "a straight-line fit with its equation and R² (calibration line, trend line) → seriesStyle.fit = \"linear\" (or that series' perSeries item); " +
+      "a threshold, limit or event line → config.marks [{ kind: \"y-line\" or \"x-line\", value, label }]; a shaded range → config.marks [{ kind: \"y-band\" or \"x-band\", value, to, label }] " +
+      "(values are axis values as strings; marks replace the chart's current marks, so keep the ones the user did not ask to remove; [] removes all); " +
       "use another column for X or Y → series [{ index, xColumn or yColumn }]. Never tell the user to reorder or edit the table to get these. " +
       "Express the look as a chart figure type: `config` can set chartType " +
       "(line, bar, scatter, histogram), xAxisName, yAxisName, yRightAxisName, xAxisKind, xMin/xMax/yMin/yMax/yRightMin/yRightMax (strings), " +
       "aspect, showLegend, legendPosition, legendOrient, showFrame, equalAspect, xAxisDetail/yAxisDetail/yRightAxisDetail " +
-      "(show, showLine, showTicks, showLabels, tickInside, showGrid, inverse, log, labelRotate) stack and panels (rows, cols, joinVertical, joinHorizontal, showPanelLabels, labelPosition); `seriesStyle` can set " +
-      "lineType, lineWidth, showSymbol, symbol, symbolSize, barWidth, type, connect, step, area, stacked for every series; " +
+      "(show, showLine, showTicks, showLabels, tickInside, showGrid, inverse, log, labelRotate) stack, panels (rows, cols, joinVertical, joinHorizontal, showPanelLabels, labelPosition) and marks " +
+      "(up to 20 items of kind, value, to, label, axis: \"right\", panelIndex); `seriesStyle` can set " +
+      "lineType, lineWidth, showSymbol, symbol, symbolSize, barWidth, type, connect, step, area, stacked, fit for every series; " +
       "`perSeries` is an array in series order with the same items plus axis (left or right) for one series each, applied over seriesStyle. " +
       "Send only the items to change, using the same shape and values as the chart's current style shown by read_for_edit. " +
       "To choose different columns, pass `series` with 1-based series numbers and column names from the table that series already reads " +
@@ -226,7 +230,8 @@ export const CLIENT_TOOL_DEFS: Record<string, { description: string; inputSchema
       "comparing a measured curve with reference positions) → config.panels { rows: 2, cols: 1, joinVertical: true }, and the series go " +
       "into the panels in order; a table that lists positions with heights (a peak list, reference positions, events) is not a curve: " +
       "draw it as thin vertical lines with that series' perSeries item { type: \"bar\", barWidth: \"line\" }, never as a connected line; " +
-      "a second Y axis → perSeries item { axis: \"right\" }. " +
+      "a second Y axis → perSeries item { axis: \"right\" }; a fitted straight line → seriesStyle.fit = \"linear\"; " +
+      "threshold lines and shaded ranges → config.marks, as in propose_chart_style. " +
       "When series have very different Y scales (counts in the thousands and relative values up to 100), never draw them on one Y axis: " +
       "use panels, or put one on the right axis. " +
       "The chart is placed right after the first series' table unless `after` names another block. " +
