@@ -40,7 +40,7 @@ describe("POST /api/paper-notes/read", () => {
     expect(res.status).toBe(200);
     const json = await res.json();
     expect(json.entries).toEqual([
-      { id: "p1", text: "27.5 g", step: 2, kind: "add", replaces: null, unsure: ["27.5"], box: [0.1, 0.2, 0.3, 0.04] },
+      { id: "p1", text: "27.5 g", step: 2, kind: "add", replaces: null, unsure: ["27.5"], box: [0.1, 0.2, 0.3, 0.04], after: null },
     ]);
     expect(json.model).toBe("m1");
     const call = vi.mocked(runAgentLoop).mock.calls[0][0];
@@ -48,6 +48,33 @@ describe("POST /api/paper-notes/read", () => {
     expect(call.maxSteps).toBe(1);
     const content = call.messages[0].content as Array<{ type: string }>;
     expect(content.map((p) => p.type)).toEqual(["text", "image"]);
+  });
+
+  it("outline を受けたら、プロンプトに並びを入れて after を返す", async () => {
+    vi.mocked(runAgentLoop).mockResolvedValueOnce({
+      message: JSON.stringify({ entries: [{ text: "27.5 g", step: 1, kind: "add", after: 2, box: null }] }),
+      model: "m1",
+    } as never);
+    const outline = [
+      { kind: "stepStart", step: 1, text: "計量" },
+      { kind: "block", step: 1, text: "小麦粉" },
+      { kind: "stepEnd", step: 1 },
+      { kind: "stepStart", step: 2, text: "混ぜる" },
+      { kind: "stepEnd", step: 2 },
+    ];
+    const res = await post({ language: "ja", steps, outline, image: okImage });
+    expect(res.status).toBe(200);
+    expect((await res.json()).entries[0]).toMatchObject({ step: 1, after: 2 });
+    const call = vi.mocked(runAgentLoop).mock.calls[0][0];
+    expect(call.systemPrompt).toContain("[2]   小麦粉");
+  });
+
+  it("outline 不正は 400（読み取りは始めない）", async () => {
+    // ステップの数が steps と合わない・配列でない・空
+    expect((await post({ language: "ja", steps, outline: [{ kind: "block", step: null, text: "a" }], image: okImage })).status).toBe(400);
+    expect((await post({ language: "ja", steps, outline: "x", image: okImage })).status).toBe(400);
+    expect((await post({ language: "ja", steps, outline: [], image: okImage })).status).toBe(400);
+    expect(runAgentLoop).not.toHaveBeenCalled();
   });
 
   it("不正な JSON は 400", async () => {

@@ -2,7 +2,8 @@
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { PaperNotesDialogView } from "./PaperNotesDialogView";
-import type { PaperRecord, PaperStep } from "./types";
+import type { PaperPlaceLine } from "./outline";
+import type { PaperRecord } from "./types";
 
 const meta: Meta<typeof PaperNotesDialogView> = {
   title: "Molecules/PaperNotesDialog",
@@ -13,9 +14,28 @@ const meta: Meta<typeof PaperNotesDialogView> = {
 export default meta;
 type Story = StoryObj<typeof PaperNotesDialogView>;
 
-const steps: PaperStep[] = ["計量", "こねる", "一次発酵", "分割とベンチタイム", "成形", "二次発酵", "焼成", "冷却"].map(
-  (title, i) => ({ blockId: `step-${i + 1}`, title }),
-);
+// 本文の並び: 先頭の段落・1 つのステップに複数行・文字のないブロック・ステップの外の段落
+const stepTitles = ["計量", "こねる", "一次発酵", "分割とベンチタイム", "成形", "二次発酵", "焼成", "冷却"];
+const childTexts: Record<number, string[]> = {
+  1: ["強力粉 250 g", "水 175 g", "塩 5 g"],
+  2: ["10 分こねる"],
+  3: ["28 度で 40 分"],
+  7: ["200 度で 20 分"],
+};
+const outline: PaperPlaceLine[] = [{ kind: "block", step: null, text: "パン作りの手順", blockId: "intro" }];
+stepTitles.forEach((title, i) => {
+  const n = i + 1;
+  outline.push({ kind: "stepStart", step: n, text: title, blockId: `step-${n}` });
+  (childTexts[n] ?? []).forEach((text, j) => outline.push({ kind: "block", step: n, text, blockId: `c-${n}-${j}` }));
+  if (n === 3) outline.push({ kind: "block", step: n, text: "", blockId: "c-3-table", blockType: "table" });
+  outline.push({ kind: "stepEnd", step: n, blockId: `step-${n}` });
+});
+outline.push({ kind: "block", step: null, text: "メモ: 室温が低い日は発酵を長めに", blockId: "outro" });
+// 行番号（1 から）を探す
+const lineOf = (pred: (l: PaperPlaceLine) => boolean) => outline.findIndex(pred) + 1;
+const startOf = (n: number) => lineOf((l) => l.kind === "stepStart" && l.step === n);
+const endOf = (n: number) => lineOf((l) => l.kind === "stepEnd" && l.step === n);
+const textLine = (text: string) => lineOf((l) => l.kind === "block" && l.text === text);
 
 const rec = (id: string, over: Partial<PaperRecord>): PaperRecord => ({
   id,
@@ -23,6 +43,7 @@ const rec = (id: string, over: Partial<PaperRecord>): PaperRecord => ({
   text: over.read ?? "",
   initialText: over.text ?? over.read ?? "",
   step: null,
+  place: null,
   kind: "add",
   replaces: null,
   unsure: [],
@@ -41,16 +62,17 @@ const photo =
   );
 
 const records: PaperRecord[] = [
-  rec("e1", { read: "室温 26 度", step: 1, box: [0.08, 0.08, 0.5, 0.05] }),
-  rec("e2", { read: "強力粉 250g", step: 1, box: [0.08, 0.14, 0.4, 0.05] }),
-  rec("e3", { read: "こね上げ温度 27 度", step: 2, unsure: ["27"], box: [0.08, 0.26, 0.55, 0.05] }),
+  rec("e1", { read: "室温 26 度", step: null, place: 0, box: [0.08, 0.08, 0.5, 0.05] }),
+  rec("e2", { read: "強力粉 250g", step: 1, place: textLine("強力粉 250 g"), box: [0.08, 0.14, 0.4, 0.05] }),
+  rec("e3", { read: "こね上げ温度 27 度", step: 2, place: startOf(2), unsure: ["27"], box: [0.08, 0.26, 0.55, 0.05] }),
   rec("e4", {
     read: "40 分で 2 倍",
     step: 3,
+    place: textLine("28 度で 40 分"),
     unsure: ["40"],
     box: [0.08, 0.38, 0.4, 0.05],
   }),
-  rec("e5", { read: "濡れ布巾をかけた", step: 3, box: [0.08, 0.44, 0.5, 0.05] }),
+  rec("e5", { read: "濡れ布巾をかけた", step: 3, place: endOf(3) - 1, box: [0.08, 0.44, 0.5, 0.05] }),
   rec("e6", {
     read: "210 度",
     text: "訂正: 200 度 → 210 度",
@@ -58,10 +80,11 @@ const records: PaperRecord[] = [
     kind: "correct",
     replaces: "200 度",
     step: 7,
+    place: textLine("200 度で 20 分"),
     box: [0.08, 0.7, 0.3, 0.05],
   }),
   rec("e7", { read: "少し焦げた、次は温度を下げる", step: null, box: [0.08, 0.78, 0.7, 0.05] }),
-  rec("e8", { read: "粗熱を取って 30 分", step: 8, box: [0.08, 0.86, 0.5, 0.05] }),
+  rec("e8", { read: "粗熱を取って 30 分", step: 8, place: startOf(8), box: [0.08, 0.86, 0.5, 0.05] }),
   rec("e9", { read: "パンの端に落書き", kind: "skip", prevKind: "add", step: null, box: [0.7, 0.02, 0.2, 0.04] }),
 ];
 
@@ -75,7 +98,7 @@ export const PickNoImages: Story = { args: { stage: "pick", images: [] } };
 export const PickNotImage: Story = { args: { stage: "pick", images, pickMessage: "画像のファイルを選んでください" } };
 export const Reading: Story = { args: { stage: "reading" } };
 export const Review: Story = {
-  args: { stage: "review", photoName: "IMG_2041.jpg", photoUrl: photo, records, steps, selectedId: "e6" },
+  args: { stage: "review", photoName: "IMG_2041.jpg", photoUrl: photo, records, outline, selectedId: "e6" },
 };
 export const ReviewNoBox: Story = {
   args: {
@@ -83,7 +106,7 @@ export const ReviewNoBox: Story = {
     photoName: "IMG_2041.jpg",
     photoUrl: photo,
     records: records.map((r) => ({ ...r, box: null })),
-    steps,
+    outline,
     selectedId: "e3",
   },
 };

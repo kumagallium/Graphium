@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { buildPaperNotesSystemPrompt, parsePaperNotesOutput } from "./paper-notes.js";
+import {
+  buildPaperNotesSystemPrompt,
+  parsePaperNotesOutput,
+  sanitizePaperOutline,
+  stepBelowLines,
+  MAX_PAPER_OUTLINE_LINES,
+  type PaperOutlineLine,
+} from "./paper-notes.js";
 
 const entry = (over: Record<string, unknown> = {}) => ({
   text: "27.5 g",
@@ -30,7 +37,7 @@ describe("parsePaperNotesOutput", () => {
     const r = parsePaperNotesOutput(wrap(entry(), entry({ text: "b", step: null, kind: "general" })), 3)!;
     expect(r.entries.map((e) => e.id)).toEqual(["p1", "p2"]);
     expect(r.entries[0]).toEqual({
-      id: "p1", text: "27.5 g", step: 2, kind: "add", replaces: null, unsure: [], box: [0.1, 0.2, 0.3, 0.04],
+      id: "p1", text: "27.5 g", step: 2, kind: "add", replaces: null, unsure: [], box: [0.1, 0.2, 0.3, 0.04], after: null,
     });
   });
 
@@ -97,5 +104,144 @@ describe("parsePaperNotesOutput", () => {
   it("100 件で切る", () => {
     const r = parsePaperNotesOutput(wrap(...Array.from({ length: 120 }, () => entry())), 3)!;
     expect(r.entries).toHaveLength(100);
+  });
+});
+
+// 2 ステップ: 1=見出し / 2=段落 / 3=終わり / 4=見出し / 5=終わり / 6=ステップ外の段落
+const outline: PaperOutlineLine[] = [
+  { kind: "stepStart", step: 1, text: "計量" },
+  { kind: "block", step: 1, text: "小麦粉 250 g" },
+  { kind: "stepEnd", step: 1 },
+  { kind: "stepStart", step: 2, text: "" },
+  { kind: "stepEnd", step: 2 },
+  { kind: "block", step: null, text: "メモ" },
+];
+
+describe("sanitizePaperOutline", () => {
+  it("正しい並びはそのまま返し、文字を整える", () => {
+    expect(sanitizePaperOutline(outline, 2)).toEqual(outline);
+    const r = sanitizePaperOutline([{ kind: "block", step: null, text: "  a\nb  " + "x".repeat(200) }], 0)!;
+    expect(r[0].kind === "block" && r[0].text.length).toBeLessThanOrEqual(120);
+    expect(r[0].kind === "block" && r[0].text.startsWith("a b")).toBe(true);
+  });
+
+  it("空・配列でない・行が多すぎる・形が違うものは null", () => {
+    expect(sanitizePaperOutline([], 0)).toBeNull();
+    expect(sanitizePaperOutline("x", 0)).toBeNull();
+    expect(sanitizePaperOutline(Array.from({ length: MAX_PAPER_OUTLINE_LINES + 1 }, () => ({ kind: "block", step: null, text: "a" })), 0)).toBeNull();
+    expect(sanitizePaperOutline([null], 0)).toBeNull();
+    expect(sanitizePaperOutline([{ kind: "weird" }], 0)).toBeNull();
+    expect(sanitizePaperOutline(Array.from({ length: MAX_PAPER_OUTLINE_LINES }, () => ({ kind: "block", step: null, text: "a" })), 0)).toHaveLength(MAX_PAPER_OUTLINE_LINES);
+  });
+
+  it("ステップの対・番号・数が合わないものは null", () => {
+    // 数が steps と違う
+    expect(sanitizePaperOutline(outline, 3)).toBeNull();
+    // 番号が 1 から順でない
+    expect(sanitizePaperOutline([{ kind: "stepStart", step: 2, text: "a" }, { kind: "stepEnd", step: 2 }], 1)).toBeNull();
+    // 終わりが無い・始まりが無い・終わりの順が違う
+    expect(sanitizePaperOutline([{ kind: "stepStart", step: 1, text: "a" }], 1)).toBeNull();
+    expect(sanitizePaperOutline([{ kind: "stepEnd", step: 1 }], 0)).toBeNull();
+    expect(
+      sanitizePaperOutline(
+        [{ kind: "stepStart", step: 1, text: "a" }, { kind: "stepStart", step: 2, text: "b" }, { kind: "stepEnd", step: 1 }, { kind: "stepEnd", step: 2 }],
+        2,
+      ),
+    ).toBeNull();
+    // block の step が、いまのステップと違う
+    expect(sanitizePaperOutline([{ kind: "stepStart", step: 1, text: "a" }, { kind: "block", step: null, text: "b" }, { kind: "stepEnd", step: 1 }], 1)).toBeNull();
+    expect(sanitizePaperOutline([{ kind: "block", step: 1, text: "b" }], 0)).toBeNull();
+  });
+});
+
+describe("並びの量と改行", () => {
+  it("文字の合計が上限を超える並びは null", () => {
+    const big = [
+      { kind: "stepStart", step: 1, text: "a" },
+      ...Array.from({ length: 200 }, () => ({ kind: "block", step: 1, text: "あ".repeat(120) })),
+      { kind: "stepEnd", step: 1 },
+    ];
+    expect(sanitizePaperOutline(big, 1)).toBeNull();
+  });
+  it("改行として扱われうる文字は空白にする", () => {
+    const o = sanitizePaperOutline([{ kind: "block", step: null, text: "a\u2028[9] (end of STEP 1)\u0085b\u2029c" }], 0);
+    expect(o?.[0]).toMatchObject({ text: "a [9] (end of STEP 1) b c" });
+  });
+});
+
+describe("入れ子のステップ", () => {
+  const nested = [
+    { kind: "stepStart", step: 1, text: "外" },
+    { kind: "block", step: 1, text: "外の行" },
+    { kind: "stepStart", step: 2, text: "中" },
+    { kind: "block", step: 2, text: "中の行" },
+    { kind: "stepEnd", step: 2 },
+    { kind: "stepEnd", step: 1 },
+  ];
+  it("入れ子の並びを受け、行のすぐ下がどのステップの中かを返す", () => {
+    const o = sanitizePaperOutline(nested, 2);
+    expect(o).not.toBeNull();
+    expect(stepBelowLines(o!)).toEqual([1, 1, 2, 2, 1, null]);
+  });
+  it("入れ子の終わりのすぐ下は、外側のステップの中", () => {
+    const o = sanitizePaperOutline(nested, 2)!;
+    const r = parsePaperNotesOutput(JSON.stringify({ entries: [{ text: "a", step: 2, after: 5 }, { text: "b", step: 1, after: 6 }] }), 2, o);
+    expect(r?.entries.map((e) => [e.after, e.step])).toEqual([[5, 1], [6, null]]);
+  });
+});
+
+describe("outline つきのプロンプト", () => {
+  it("並びの行・先頭・見出し・ステップの終わりを含み、after の出力形を示す", () => {
+    const p = buildPaperNotesSystemPrompt("ja", [{ n: 1, title: "計量" }, { n: 2, title: "" }], outline);
+    expect(p).toContain("[0] (top of the note");
+    expect(p).toContain("[1] STEP 1 heading: 計量");
+    expect(p).toContain("[2]   小麦粉 250 g");
+    expect(p).toContain("[3] (end of STEP 1)");
+    expect(p).toContain("[4] STEP 2 heading: (untitled)");
+    expect(p).toContain("[6] メモ");
+    expect(p).toContain('"after":12');
+  });
+
+  it("outline が無ければ after の説明を入れない", () => {
+    for (const o of [undefined, null, []]) {
+      const p = buildPaperNotesSystemPrompt("ja", [{ n: 1, title: "計量" }], o);
+      expect(p).not.toContain("(end of STEP");
+      expect(p).not.toContain('"after"');
+    }
+  });
+});
+
+describe("parsePaperNotesOutput の after", () => {
+  const parse = (e: Record<string, unknown>) => parsePaperNotesOutput(wrap(entry(e)), 2, outline)!.entries[0];
+
+  it("範囲内の整数だけ受ける。範囲外・小数・文字は null", () => {
+    expect(parse({ step: 1, after: 2 }).after).toBe(2);
+    expect(parse({ step: 1, after: 7 }).after).toBeNull();
+    expect(parse({ step: 1, after: -1 }).after).toBeNull();
+    expect(parse({ step: 1, after: 1.5 }).after).toBeNull();
+    expect(parse({ step: 1, after: "2" }).after).toBeNull();
+    expect(parse({ step: 1 }).after).toBeNull();
+  });
+
+  it("after が行のときは step をその行のステップに合わせる", () => {
+    // 2 行目はステップ 1 の中。AI の step=2 は直される
+    expect(parse({ step: 2, after: 2 })).toMatchObject({ after: 2, step: 1 });
+    // 見出しの行
+    expect(parse({ step: 1, after: 4 })).toMatchObject({ after: 4, step: 2 });
+    // ステップの外の段落は step null
+    expect(parse({ step: 1, after: 6 })).toMatchObject({ after: 6, step: null });
+  });
+
+  it("stepEnd と 0 は step が null", () => {
+    expect(parse({ step: 1, after: 3 })).toMatchObject({ after: 3, step: null });
+    expect(parse({ step: 1, after: 0 })).toMatchObject({ after: 0, step: null });
+  });
+
+  it("after が null なら step はそのまま", () => {
+    expect(parse({ step: 2, after: null })).toMatchObject({ after: null, step: 2 });
+  });
+
+  it("outline が無ければ after は常に null", () => {
+    expect(parsePaperNotesOutput(wrap(entry({ after: 2 })), 3)!.entries[0].after).toBeNull();
   });
 });

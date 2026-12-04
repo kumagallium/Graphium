@@ -5,8 +5,10 @@ export type PaperRecord = {
   read: string;
   /** ノートに入れる文（利用者が直せる） */
   text: string;
-  /** 付け先（steps の添字 + 1）。決めていなければ null */
+  /** 読み取りで決まった付け先のステップ（steps の添字 + 1）。決められなければ null。入れる場所の正は place */
   step: number | null;
+  /** 入れる場所: 並び（outline）の行番号のすぐ下。0 は本文の先頭。決めていなければ null */
+  place: number | null;
   /** add=書き足し / correct=訂正 / general=全体へのメモ / skip=入れない */
   kind: "add" | "correct" | "general" | "skip";
   /** 訂正のとき、消された元の文 */

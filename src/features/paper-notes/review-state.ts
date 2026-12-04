@@ -1,6 +1,7 @@
 // 確かめる画面の行の状態を書き換える純関数（画面の外に出してテストできるようにする）
 
-import type { PaperRecord, PaperStep } from "./types";
+import type { PaperPlaceLine } from "./outline";
+import type { PaperRecord } from "./types";
 
 const update = (records: PaperRecord[], id: string, patch: (r: PaperRecord) => PaperRecord): PaperRecord[] =>
   records.map((r) => (r.id === id ? patch(r) : r));
@@ -9,15 +10,15 @@ const update = (records: PaperRecord[], id: string, patch: (r: PaperRecord) => P
 export const setText = (records: PaperRecord[], id: string, text: string): PaperRecord[] =>
   update(records, id, (r) => ({ ...r, text }));
 
-/** 付け先を変える（null は未決） */
-export const setStep = (records: PaperRecord[], id: string, step: number | null): PaperRecord[] =>
-  update(records, id, (r) => ({ ...r, step }));
+/** 入れる場所を変える（並びの行番号。0 は本文の先頭、null は未決） */
+export const setPlace = (records: PaperRecord[], id: string, place: number | null): PaperRecord[] =>
+  update(records, id, (r) => ({ ...r, place }));
 
 /** 「入れない」へ移す。元の kind は戻せるよう覚える */
 export const exclude = (records: PaperRecord[], id: string): PaperRecord[] =>
   update(records, id, (r) => (r.kind === "skip" ? r : { ...r, kind: "skip", prevKind: r.kind }));
 
-/** 「入れない」から戻す。元の kind・付け先・文はそのまま */
+/** 「入れない」から戻す。元の kind・入れる場所・文はそのまま */
 export const restore = (records: PaperRecord[], id: string): PaperRecord[] =>
   update(records, id, (r) => {
     if (r.kind !== "skip") return r;
@@ -25,14 +26,14 @@ export const restore = (records: PaperRecord[], id: string): PaperRecord[] =>
     return { ...rest, kind: prevKind ?? "add" };
   });
 
-/** 付け先が決まっていない入れる行の数 */
+/** 入れる場所が決まっていない入れる行の数 */
 export const unresolvedCount = (records: PaperRecord[]): number =>
-  records.filter((r) => r.kind !== "skip" && r.step === null).length;
+  records.filter((r) => r.kind !== "skip" && r.place === null).length;
 
 /** 「ノートに入れる」を押してよいか。入れる行が 0 件・未決が残る・空の文があるときは不可 */
 export function canApply(records: PaperRecord[]): boolean {
   const items = records.filter((r) => r.kind !== "skip");
-  return items.length > 0 && items.every((r) => r.step !== null && r.text.trim().length > 0);
+  return items.length > 0 && items.every((r) => r.place !== null && r.text.trim().length > 0);
 }
 
 /** 半角・全角の数字を含むか（数値の読み違いを見てもらう目印に使う） */
@@ -41,8 +42,8 @@ export const hasNumber = (text: string): boolean => /[0-9０-９]/.test(text);
 /** 入れる行を紙の上から下の順（box の top の昇順、box 無しは元の順で後ろ）にして、ノートへ入れる形にする */
 export function toInsertItems(
   records: PaperRecord[],
-  steps: PaperStep[],
-): { stepBlockId: string; text: string; recordId: string; edited: boolean }[] {
+  outline: PaperPlaceLine[],
+): { place: number; text: string; recordId: string; edited: boolean }[] {
   const ordered = records
     .map((r, i) => ({ r, i }))
     .sort((a, b) => {
@@ -51,13 +52,14 @@ export function toInsertItems(
       if (ta !== tb) return ta < tb ? -1 : 1;
       return a.i - b.i;
     });
-  const items: { stepBlockId: string; text: string; recordId: string; edited: boolean }[] = [];
+  const items: { place: number; text: string; recordId: string; edited: boolean }[] = [];
   for (const { r } of ordered) {
-    if (r.kind === "skip" || r.step === null) continue;
-    const step = steps[r.step - 1];
+    if (r.kind === "skip" || r.place === null) continue;
+    // 並びの範囲外（0 〜 行数）は入れない
+    if (!Number.isInteger(r.place) || r.place < 0 || r.place > outline.length) continue;
     const text = r.text.trim();
-    if (!step || !text) continue;
-    items.push({ stepBlockId: step.blockId, text, recordId: r.id, edited: r.text !== r.initialText });
+    if (!text) continue;
+    items.push({ place: r.place, text, recordId: r.id, edited: r.text !== r.initialText });
   }
   return items;
 }
