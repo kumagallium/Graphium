@@ -272,11 +272,19 @@ talks to LLM and embedding backends.
   left out, and a row with no step blocks "Add to note") and only then is each
   record appended to the end of its step's body as a paragraph.
   A photo of the printed plan with handwriting on it can likewise be read into
-  the steps: `POST /api/paper-notes/read` takes the step titles and one photo
-  (base64 only, JPEG / PNG / WebP; the server never fetches a URL) and asks
-  the user's vision-capable model for each handwritten addition: its `text`,
-  the `step` it belongs to (or null), a `kind` (`add` / `correct` / `general`),
-  the `unsure` parts and a `box` position. A model that cannot read images is
+  the steps: `POST /api/paper-notes/read` takes the step titles, one photo
+  (base64 only, JPEG / PNG / WebP; the server never fetches a URL) and,
+  optionally, an `outline` of the body (numbered lines: each step's heading,
+  the blocks directly inside it and its end, plus the top-level blocks
+  outside steps; up to 600 lines of 120 characters, a table as its first
+  row) and asks the user's vision-capable model for each handwritten
+  addition: its `text`, the `step` it belongs to (or null), a `kind`
+  (`add` / `correct` / `general`), the `unsure` parts, a `box` position and,
+  when an outline was sent, `after`: the outline line the note sits nearest
+  to (0 = top of the body; null = undecided). The client adds each checked
+  note as a new paragraph just below that line (inside the step for a
+  heading or a line in it, outside for a step's end), never inside a table
+  and never by rewriting existing text. A model that cannot read images is
   refused with `MODEL_NO_VISION`. Like the other write routes it sits inside
   the cross-site write-origin guard, and the result is only a proposal the
   user checks before anything is added to the note.

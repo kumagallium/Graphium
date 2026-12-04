@@ -6,7 +6,8 @@ import { ChevronDown, ChevronRight, ImageIcon, Loader2, Upload, X } from "lucide
 import { DIALOG_LAYER } from "@/ui/z-layers";
 import { useT } from "../../i18n";
 import { formatDateTime } from "../../lib/format-datetime";
-import type { PaperRecord, PaperStep } from "./types";
+import type { PaperPlaceLine } from "./outline";
+import type { PaperRecord } from "./types";
 import { canApply, hasNumber, unresolvedCount } from "./review-state";
 
 export type PaperNotesStage = "pick" | "reading" | "review" | "error";
@@ -29,11 +30,12 @@ export type PaperNotesDialogViewProps = {
   /** 写真を表示する URL（blob / data URL） */
   photoUrl?: string;
   records?: PaperRecord[];
-  steps?: PaperStep[];
+  /** 入れる場所の候補（本文の並び。行番号は配列の順で 1 から、0 は本文の先頭） */
+  outline?: PaperPlaceLine[];
   selectedId?: string | null;
   onSelect?: (id: string) => void;
   onTextChange?: (id: string, text: string) => void;
-  onStepChange?: (id: string, step: number | null) => void;
+  onPlaceChange?: (id: string, place: number | null) => void;
   onExclude?: (id: string) => void;
   onRestore?: (id: string) => void;
   onApply?: () => void;
@@ -263,15 +265,59 @@ function PhotoPane({ photoUrl, name, box }: { photoUrl?: string; name: string; b
   );
 }
 
+const OPTION_TEXT_CHARS = 30;
+type TFn = ReturnType<typeof useT>;
+type PlaceGroup =
+  | { kind: "loose"; n: number; label: string }
+  | { kind: "step"; n: number; label: string; options: { n: number; label: string }[] };
+
+/** 「入れる場所」の選択肢。ステップの外の行はそのまま、ステップは optgroup にまとめる（行番号は 1 から） */
+function buildPlaceGroups(outline: PaperPlaceLine[], t: TFn): PlaceGroup[] {
+  const after = (l: PaperPlaceLine) => {
+    const raw = l.kind === "block" ? l.text : "";
+    const text = raw
+      ? raw.length > OPTION_TEXT_CHARS
+        ? `${raw.slice(0, OPTION_TEXT_CHARS)}…`
+        : raw
+      : t("paperNotes.placeNoText");
+    return t("paperNotes.placeAfter", { text });
+  };
+  const groups: PlaceGroup[] = [];
+  // 開いているステップの選択肢のまとまり（入れ子のステップにも耐える）
+  const open: Extract<PlaceGroup, { kind: "step" }>[] = [];
+  outline.forEach((l, i) => {
+    const n = i + 1;
+    const current = open[open.length - 1];
+    if (l.kind === "stepStart") {
+      const g: Extract<PlaceGroup, { kind: "step" }> = {
+        kind: "step",
+        n,
+        label: t("paperNotes.stepOption", { n: String(l.step), title: l.text }),
+        options: [{ n, label: t("paperNotes.placeStepTop") }],
+      };
+      groups.push(g);
+      open.push(g);
+    } else if (l.kind === "stepEnd") {
+      current?.options.push({ n, label: t("paperNotes.placeStepOutside") });
+      open.pop();
+    } else if (current) {
+      current.options.push({ n, label: after(l) });
+    } else {
+      groups.push({ kind: "loose", n, label: after(l) });
+    }
+  });
+  return groups;
+}
+
 function ReviewStage({
   photoName = "",
   photoUrl,
   records = [],
-  steps = [],
+  outline = [],
   selectedId,
   onSelect,
   onTextChange,
-  onStepChange,
+  onPlaceChange,
   onExclude,
   onRestore,
   onApply,
@@ -283,6 +329,13 @@ function ReviewStage({
   const skips = records.filter((r) => r.kind === "skip");
   const unresolved = unresolvedCount(records);
   const applicable = canApply(records);
+  const placeGroups = buildPlaceGroups(outline, t);
+  // ステップの中の場所なら、そのステップの名前（ステップの下（外）は中ではないので出さない）
+  const stepLabelOf = (place: number | null): string | null => {
+    if (place === null || place === 0) return null;
+    if (outline[place - 1]?.kind === "stepEnd") return null;
+    return placeGroups.find((g) => g.kind === "step" && g.options.some((o) => o.n === place))?.label ?? null;
+  };
   const selected = records.find((r) => r.id === selectedId) ?? null;
   return (
     <>
@@ -306,7 +359,7 @@ function ReviewStage({
           ) : (
             <ul className="flex flex-col gap-2">
               {items.map((r) => {
-                const undecided = r.step === null;
+                const undecided = r.place === null;
                 const isSelected = r.id === selectedId;
                 return (
                   <li
@@ -344,23 +397,40 @@ function ReviewStage({
                         </div>
                       )}
                     </div>
+                    <div className="w-48 shrink-0">
+                    {/* 閉じた選択欄には行の文しか出ないので、どのステップの中かを上に添える */}
+                    {stepLabelOf(r.place) && (
+                      <p className="mb-0.5 truncate px-1 text-[11px] text-muted-foreground">{stepLabelOf(r.place)}</p>
+                    )}
                     <select
-                      value={r.step === null ? "" : String(r.step)}
-                      onChange={(e) => onStepChange?.(r.id, e.target.value === "" ? null : Number(e.target.value))}
-                      aria-label={t("paperNotes.stepLabel")}
-                      className={`w-40 shrink-0 rounded border px-2 py-1 text-xs outline-none focus:border-primary transition-colors ${
+                      value={r.place === null ? "" : String(r.place)}
+                      onChange={(e) => onPlaceChange?.(r.id, e.target.value === "" ? null : Number(e.target.value))}
+                      aria-label={t("paperNotes.placeLabel")}
+                      className={`w-full rounded border px-2 py-1 text-xs outline-none focus:border-primary transition-colors ${
                         undecided
                           ? "border-warning-border bg-warning-bg text-warning"
                           : "border-border bg-background text-foreground"
                       }`}
                     >
-                      <option value="">{t("paperNotes.stepPlaceholder")}</option>
-                      {steps.map((s, i) => (
-                        <option key={s.blockId} value={String(i + 1)}>
-                          {t("paperNotes.stepOption", { n: String(i + 1), title: s.title })}
-                        </option>
-                      ))}
+                      <option value="">{t("paperNotes.placePlaceholder")}</option>
+                      <option value="0">{t("paperNotes.placeTop")}</option>
+                      {placeGroups.map((g) =>
+                        g.kind === "loose" ? (
+                          <option key={g.n} value={String(g.n)}>
+                            {g.label}
+                          </option>
+                        ) : (
+                          <optgroup key={g.n} label={g.label}>
+                            {g.options.map((o) => (
+                              <option key={o.n} value={String(o.n)}>
+                                {o.label}
+                              </option>
+                            ))}
+                          </optgroup>
+                        ),
+                      )}
                     </select>
+                    </div>
                     <button
                       type="button"
                       onClick={() => onExclude?.(r.id)}

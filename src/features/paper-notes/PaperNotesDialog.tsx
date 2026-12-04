@@ -11,10 +11,11 @@ import { readMediaIndex } from "../asset-browser/media-index";
 import { CleanupMessageError } from "../meeting-recorder/cleanup-service";
 import { collectAllSteps } from "../../blocks/step/view";
 import { getMeetingAiModelName } from "../settings/store";
-import { insertRecordsIntoSteps } from "../voice-routing/apply-records";
+import { insertPaperNotes } from "./insert-at-place";
+import { buildPaperOutline, type PaperPlaceLine } from "./outline";
 import { logPaperInput } from "./paper-input-log";
 import { prepareImage, readPaperNotes, type PreparedImage } from "./read-service";
-import { exclude, restore, setStep, setText, toInsertItems } from "./review-state";
+import { exclude, restore, setPlace, setText, toInsertItems } from "./review-state";
 import type { PaperRecord, PaperStep } from "./types";
 import { PaperNotesDialogView, type PaperImageOption, type PaperNotesStage } from "./PaperNotesDialogView";
 
@@ -37,6 +38,7 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
   const [stage, setStage] = useState<PaperNotesStage>("pick");
   const [images, setImages] = useState<PaperImageOption[]>([]);
   const [steps, setSteps] = useState<PaperStep[]>([]);
+  const [outline, setOutline] = useState<PaperPlaceLine[]>([]);
   const [pickMessage, setPickMessage] = useState("");
   const [source, setSource] = useState<Source | null>(null);
   const [photoUrl, setPhotoUrl] = useState<string | undefined>(undefined);
@@ -79,6 +81,7 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
     setSelectedId(null);
     setPhoto(undefined);
     setSteps(collectAllSteps(getEditor()?.document ?? []).map((s) => ({ blockId: s.blockId, title: s.title })));
+    setOutline(buildPaperOutline(getEditor()?.document ?? []));
     void readMediaIndex().then((index) => {
       if (cancelled) return;
       const list = (index?.media ?? [])
@@ -125,7 +128,7 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
           }
         }
         if (ac.signal.aborted) return;
-        const out = await readPaperNotes({ steps, image, language, signal: ac.signal });
+        const out = await readPaperNotes({ steps, outline, image, language, signal: ac.signal });
         if (ac.signal.aborted) return;
         setRecords(out.records);
         setModel(out.model || getMeetingAiModelName() || "");
@@ -141,7 +144,7 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
     },
     // errorText は t だけに依存する
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [steps, language, setPhoto],
+    [steps, outline, language, setPhoto],
   );
 
   // ファイルを選んだ・ドロップした: まず素材として保存し、その fileId を出どころにして読む
@@ -207,17 +210,13 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
 
   const apply = useCallback(() => {
     const editor = getEditor();
-    const items = toInsertItems(records, steps);
-    // 入れる直前に editor から探す。消えたステップは missing に数えられる。
-    // startMs に項目の添字を載せ、入れられた段落とどの項目かを突き合わせる
-    const { inserted, missing, insertedBlocks } = insertRecordsIntoSteps(
-      editor,
-      items.map((it, i) => ({ stepBlockId: it.stepBlockId, text: it.text, startMs: i })),
-    );
+    const items = toInsertItems(records, outline);
+    // 入れる直前に editor から探す。消えたブロックは missing に数えられる
+    const { inserted, missing, insertedBlocks } = insertPaperNotes(editor, outline, items);
     // 入れた段落を編集履歴の素に溜める（本文には何も足さない）
     if (noteId && source) {
       for (const b of insertedBlocks) {
-        const item = b.startMs !== undefined ? items[b.startMs] : undefined;
+        const item = items.find((it) => it.recordId === b.recordId);
         logPaperInput(noteId, {
           blockId: b.id,
           sourceFileId: source.fileId,
@@ -230,7 +229,7 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
     if (missing > 0) message += t("paperNotes.appliedMissing", { m: String(missing) });
     onNotify?.(message);
     close();
-  }, [getEditor, noteId, records, steps, source, model, onNotify, close]);
+  }, [getEditor, noteId, records, outline, source, model, onNotify, close]);
 
   // Esc で閉じる（読み取り中は「やめる」と同じ）。確かめている間は閉じない
   useEffect(() => {
@@ -257,11 +256,11 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
       photoName={source?.name}
       photoUrl={photoUrl}
       records={records}
-      steps={steps}
+      outline={outline}
       selectedId={selectedId}
       onSelect={setSelectedId}
       onTextChange={(id, text) => setRecords((rs) => setText(rs, id, text))}
-      onStepChange={(id, step) => setRecords((rs) => setStep(rs, id, step))}
+      onPlaceChange={(id, place) => setRecords((rs) => setPlace(rs, id, place))}
       onExclude={(id) => setRecords((rs) => exclude(rs, id))}
       onRestore={(id) => setRecords((rs) => restore(rs, id))}
       onApply={apply}

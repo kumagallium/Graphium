@@ -8,6 +8,7 @@ import type { GenerationLanguage } from "../../lib/language";
 import { getMeetingAiModelName } from "../settings/store";
 import { cleanupHeaders, CleanupMessageError } from "../meeting-recorder/cleanup-service";
 import { badOutputMessage } from "../meeting-recorder/bad-output";
+import { lastLineOfStep, toServerOutline, type PaperPlaceLine } from "./outline";
 import type { PaperRecord, PaperStep } from "./types";
 
 export type PreparedImage = { data: string; mediaType: "image/jpeg" };
@@ -76,6 +77,7 @@ type ServerEntry = {
   replaces?: unknown;
   unsure?: unknown;
   box?: unknown;
+  after?: unknown;
 };
 
 const isBox = (b: unknown): b is [number, number, number, number] =>
@@ -83,11 +85,14 @@ const isBox = (b: unknown): b is [number, number, number, number] =>
 
 export async function readPaperNotes(params: {
   steps: PaperStep[];
+  /** 本文の並び。600 行を超えるなどで送れないときも、place を作るのに使う */
+  outline: PaperPlaceLine[];
   image: PreparedImage;
   language: GenerationLanguage;
   signal?: AbortSignal;
 }): Promise<{ records: PaperRecord[]; model: string }> {
   const model = getMeetingAiModelName();
+  const serverOutline = toServerOutline(params.outline, params.steps.length);
   const res = await fetch(`${apiBase()}/paper-notes/read`, {
     method: "POST",
     headers: cleanupHeaders(),
@@ -95,6 +100,7 @@ export async function readPaperNotes(params: {
     body: JSON.stringify({
       language: params.language,
       steps: params.steps.map((s, i) => ({ n: i + 1, title: s.title })),
+      ...(serverOutline ? { outline: serverOutline } : {}),
       image: params.image,
       ...(model ? { model } : {}),
     }),
@@ -122,16 +128,26 @@ export async function readPaperNotes(params: {
       kind === "correct" && replaces
         ? t("paperNotes.correctionText").replace(/\{(from|to)\}/g, (_, k: string) => (k === "from" ? replaces : read))
         : read;
+    // 範囲外の番号は付け先なしにする（黙って捨てられないよう、一覧で選ばせる）
+    const step =
+      typeof e.step === "number" && Number.isInteger(e.step) && e.step >= 1 && e.step <= params.steps.length
+        ? e.step
+        : null;
+    // 入れる場所: AI の答え（after）が並びの範囲内ならそれ。無ければ付け先のステップの最後の行
+    // （今までの「ステップの末尾」と同じ）。どちらも無ければ未決
+    const place =
+      typeof e.after === "number" && Number.isInteger(e.after) && e.after >= 0 && e.after <= params.outline.length
+        ? e.after
+        : step !== null
+          ? lastLineOfStep(params.outline, step)
+          : null;
     records.push({
       id: e.id,
       read,
       text,
       initialText: text,
-      // 範囲外の番号は付け先なしにする（黙って捨てられないよう、一覧で選ばせる）
-      step:
-        typeof e.step === "number" && Number.isInteger(e.step) && e.step >= 1 && e.step <= params.steps.length
-          ? e.step
-          : null,
+      step,
+      place,
       kind,
       replaces,
       unsure: Array.isArray(e.unsure) ? e.unsure.filter((u): u is string => typeof u === "string") : [],

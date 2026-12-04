@@ -4,9 +4,18 @@ vi.mock("../../lib/platform", () => ({ apiBase: () => "/api", isTauri: () => tru
 vi.mock("../settings/store", () => ({ getMeetingAiLLMModel: () => undefined, getMeetingAiModelName: () => "" }));
 
 import { fitWithin, readPaperNotes } from "./read-service";
+import type { PaperPlaceLine } from "./outline";
 import { CleanupMessageError } from "../meeting-recorder/cleanup-service";
 
 const steps = [{ blockId: "b1", title: "混合" }, { blockId: "b2", title: "焼成" }];
+const outline: PaperPlaceLine[] = [
+  { kind: "stepStart", step: 1, text: "混合", blockId: "b1" },
+  { kind: "block", step: 1, text: "粉", blockId: "c1" },
+  { kind: "block", step: 1, text: "水", blockId: "c2" },
+  { kind: "stepEnd", step: 1, blockId: "b1" },
+  { kind: "stepStart", step: 2, text: "焼成", blockId: "b2" },
+  { kind: "stepEnd", step: 2, blockId: "b2" },
+];
 const image = { data: "AAAA", mediaType: "image/jpeg" as const };
 const okRes = (entries: unknown[], model = "m1") => new Response(JSON.stringify({ entries, model }), { status: 200 });
 
@@ -30,21 +39,24 @@ describe("readPaperNotes", () => {
     const f = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
       okRes(
         [
-          { id: "e1", text: "26 度", step: 1, kind: "add", replaces: null, unsure: [], box: [0.1, 0.2, 0.3, 0.05] },
+          { id: "e1", text: "26 度", step: 1, after: 3, kind: "add", replaces: null, unsure: [], box: [0.1, 0.2, 0.3, 0.05] },
           { id: "e2", text: "210 度", step: 7, kind: "correct", replaces: "200 度", unsure: ["210"], box: null },
           { id: "e3", text: "メモ", step: null, kind: "general", replaces: null, unsure: [], box: [1, 2] },
         ],
         "m2",
       ),
     );
-    const r = await readPaperNotes({ steps, image, language: "ja" });
+    const r = await readPaperNotes({ steps, outline, image, language: "ja" });
     const body = JSON.parse(f.mock.calls[0][1]!.body as string);
     expect(f.mock.calls[0][0]).toBe("/api/paper-notes/read");
     expect(body.steps).toEqual([{ n: 1, title: "混合" }, { n: 2, title: "焼成" }]);
+    expect(body.outline).toHaveLength(6);
+    expect(body.outline[0]).toEqual({ kind: "stepStart", step: 1, text: "混合" });
+    expect(JSON.stringify(body.outline)).not.toContain("blockId");
     expect(body.image).toEqual(image);
     expect(body.model).toBeUndefined();
     expect(r.model).toBe("m2");
-    expect(r.records[0]).toMatchObject({ id: "e1", read: "26 度", text: "26 度", step: 1, kind: "add", box: [0.1, 0.2, 0.3, 0.05] });
+    expect(r.records[0]).toMatchObject({ id: "e1", read: "26 度", text: "26 度", step: 1, place: 3, kind: "add", box: [0.1, 0.2, 0.3, 0.05] });
     expect(r.records[1].text).toContain("200 度");
     expect(r.records[1].text).toContain("210 度");
     expect(r.records[1].read).toBe("210 度");
@@ -55,16 +67,44 @@ describe("readPaperNotes", () => {
 
   it("413・502 と MODEL_NO_VISION は CleanupMessageError", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response("{}", { status: 413 }));
-    await expect(readPaperNotes({ steps, image, language: "ja" })).rejects.toBeInstanceOf(CleanupMessageError);
+    await expect(readPaperNotes({ steps, outline, image, language: "ja" })).rejects.toBeInstanceOf(CleanupMessageError);
     vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response("{}", { status: 502 }));
-    await expect(readPaperNotes({ steps, image, language: "ja" })).rejects.toBeInstanceOf(CleanupMessageError);
+    await expect(readPaperNotes({ steps, outline, image, language: "ja" })).rejects.toBeInstanceOf(CleanupMessageError);
     vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response(JSON.stringify({ code: "MODEL_NO_VISION" }), { status: 400 }));
-    await expect(readPaperNotes({ steps, image, language: "ja" })).rejects.toBeInstanceOf(CleanupMessageError);
+    await expect(readPaperNotes({ steps, outline, image, language: "ja" })).rejects.toBeInstanceOf(CleanupMessageError);
   });
 });
 
 describe("readPaperNotes の守り", () => {
   beforeEach(() => vi.restoreAllMocks());
+
+  it("after は並びの範囲内ならそのまま place に。after が null なら付け先のステップの最後の行", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      okRes([
+        { id: "e1", text: "A", step: 1, after: 0 },
+        { id: "e2", text: "B", step: 1, after: 2 },
+        { id: "e3", text: "C", step: 1, after: null },
+        { id: "e4", text: "D", step: 2, after: null },
+        { id: "e5", text: "E", step: null, after: null },
+        { id: "e6", text: "F", step: null, after: 7 },
+        { id: "e7", text: "G", step: 1, after: 1.5 },
+      ]),
+    );
+    const r = await readPaperNotes({ steps, outline, image, language: "ja" });
+    // e3: ステップ 1 の最後の子（3 行目）。e4: 子が無いので見出し（5 行目）。e6: 範囲外で step も無いので未決
+    expect(r.records.map((x) => x.place)).toEqual([0, 2, 3, 5, null, null, 3]);
+  });
+
+  it("並びが送れないとき（600 行超など）も、place はステップの最後の行から作る", async () => {
+    const long: PaperPlaceLine[] = [
+      ...outline,
+      ...Array.from({ length: 600 }, (_, i): PaperPlaceLine => ({ kind: "block", step: null, text: "a", blockId: `x${i}` })),
+    ];
+    const f = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(okRes([{ id: "e1", text: "A", step: 1, after: null }]));
+    const r = await readPaperNotes({ steps, outline: long, image, language: "ja" });
+    expect(JSON.parse(f.mock.calls[0][1]!.body as string).outline).toBeUndefined();
+    expect(r.records[0].place).toBe(3);
+  });
 
   it("範囲外の付け先は付け先なしにする（黙って捨てない）", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
@@ -75,15 +115,16 @@ describe("readPaperNotes の守り", () => {
         { id: "e4", text: "D", step: 2, kind: "add", replaces: null, unsure: [], box: null },
       ]),
     );
-    const r = await readPaperNotes({ steps, image, language: "ja" });
+    const r = await readPaperNotes({ steps, outline, image, language: "ja" });
     expect(r.records.map((x) => x.step)).toEqual([null, null, null, 2]);
+    expect(r.records.map((x) => x.place)).toEqual([null, null, null, 5]);
   });
 
   it("読んだ文字に差し込みの記号があっても、訂正の文が化けない", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
       okRes([{ id: "e1", text: "180", step: 1, kind: "correct", replaces: "{to}{from}", unsure: [], box: null }]),
     );
-    const r = await readPaperNotes({ steps, image, language: "ja" });
+    const r = await readPaperNotes({ steps, outline, image, language: "ja" });
     expect(r.records[0].text).toContain("{to}{from}");
     expect(r.records[0].text).toContain("180");
     expect(r.records[0].text.match(/180/g)).toHaveLength(1);
