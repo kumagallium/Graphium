@@ -25,7 +25,7 @@ import { canonicalize } from "../features/knowledge-maintenance/run-format";
 import type { NoteIndexEntry } from "../features/navigation/index-file";
 import {
   buildNoteIndex,
-  buildRewrittenPage,
+  buildRewrittenPages,
   buildWikiDocument,
   extractSectionsFromBlocks,
   mergeIntoWikiDocument,
@@ -874,11 +874,11 @@ export async function submitRewrite(input: SubmitRewriteInput, ctx: ToolContext,
       }
       const now = new Date().toISOString();
       const modelName = input.model?.trim() || undefined;
-      // アプリの rewriteAndMerge と同じ組み立て: 本文だけを差し替え、出典照合の判定は引き継がない
+      // アプリの rewriteAndMerge と同じ組み立て: 本文（先頭ページ）だけを差し替え、出典照合の判定は引き継がない
       let next: GraphiumDocument = attachSourceCheck(
         {
           ...current,
-          pages: [buildRewrittenPage(current, sections, buildNoteIndex(readNoteIndex(root)))],
+          pages: buildRewrittenPages(current, sections, buildNoteIndex(readNoteIndex(root))),
           wikiMeta: {
             ...current.wikiMeta!,
             generatedBy: {

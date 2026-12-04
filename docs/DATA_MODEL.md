@@ -5722,6 +5722,7 @@ v0.189.1 on:
 |---|---|---|
 | Saving in the main editor | Kept. The editor still builds the note from its own state, then copies them over from the note as it was loaded (`carryUnknownFields` in `src/lib/document-unknown-fields.ts`, the last line of `captureDocument`). | Kept the same way. The editor reads and writes only the first page, and when it carries other pages it also keeps the first page's stored `id`, which they may point to. |
 | Saving in the side peek | Kept by the spread of the loaded note (`...base`, `...base.pages[0]`). | Kept — `captureCurrentDoc` ends with the same `carryUnknownFields` call. |
+| An AI rewrite of a Knowledge page's body: new content merged into an existing Claim, a topic revised, the topic that is kept when topics are merged (a topic merged into it is not rewritten: it goes to the trash as it is, with all of its pages), a topic / answer / summary page rebuilt from its sources, the "write both sides" fix for a Contradiction — in the app and through the MCP tools that do the same (`submit_claims` when it adds to a page, `submit_rewrite`, `revise_topic`, `merge_topics`, `submit_topic_page`) | Kept by the spread of the stored page (`...existingDoc`, `...page`). Fields under `wikiMeta` that the build does not know are kept the same way. | Kept from the release after v0.190.2 on. The three functions that rebuild the body (`mergeIntoWikiDocument`, `buildRewrittenPages` and `rebuildSourceBackedWikiDocument` in `src/features/wiki/wiki-service.ts`) replace the first page and pass the others through. Builds up to v0.190.2 write the page back with its first page alone. |
 | Shared copies (§7.1) | Not included. | Not included. |
 
 "Known" means listed in the two key lists of that file, which the type check
@@ -5739,7 +5740,8 @@ dealt with by the editor when it loads the note.
 A `version` above the build's own counts as something the build does not know:
 the main editor keeps the stored number instead of writing its own, and the side
 peek never changed it. Opening such a note therefore does not rewrite it. Editing
-it is still allowed.
+it is still allowed. An AI rewrite of a Knowledge page spreads the stored page, so
+it keeps the stored number as well.
 
 Version snapshots (§2.4) are copies of the stored note, so they hold these fields
 and pages as well. A sealed snapshot embeds the note whole, so an evidence archive
@@ -5755,10 +5757,18 @@ unknown fields but drops pages after the first, also on open.
 An optional field added now is therefore kept only where every build that opens
 the note is newer than v0.189.1.
 
-The rule covers the two editors and shared copies. The other paths that write a
-note back (the MCP tools, the Knowledge pipeline, the operations that edit a note
+The rule covers the two editors, the AI rewrites of a Knowledge page's body listed
+in the table, and shared copies. The other paths that write a note back (the rest
+of the MCP tools and of the Knowledge pipeline, the operations that edit a note
 that is not open) are not covered by it: one that rebuilds a note or a page from
-scratch still drops whatever it does not list, so spread the loaded note instead.
+scratch still drops whatever it does not list, so spread the loaded note instead,
+and pass `pages.slice(1)` through when replacing the first page.
+
+`src/lib/document-unknown-fields.test-helpers.ts` holds a sample that adds all of
+the above to a note (unknown fields at each level, pages after the first, a
+`version` above the build's own). The tests run it through each covered path and
+check that nothing is lost, so give a new path that rewrites an existing note a
+case of its own.
 
 ### Side stores and older builds
 

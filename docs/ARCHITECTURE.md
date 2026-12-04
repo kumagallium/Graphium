@@ -2888,7 +2888,7 @@ Notes:
   `reconcileWikiById` loads the page and either rewrites it from its
   sources (`rebuildSourceBackedWikiDocument`) or, for a Contradiction
   between two pages, writes the other page's view with its sources into
-  each page (`buildRewrittenPage`), and the client saves the result
+  each page (`buildRewrittenPages`), and the client saves the result
   with `op.save`. The same call also takes `unbacked` statements (from
   the Source check, below) and fixes just those sentences in place — recorded as a `revise` operation, so the Upkeep history reads "fixed the sentences", not "wrote both sides"; the
   route accepts any of `disagreements`, `conflicts` or `unbacked`. A

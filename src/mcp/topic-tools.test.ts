@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { INDEX_SCHEMA_VERSION } from "../features/navigation/index-file";
+import { lostFutureFields, withFutureFields } from "../lib/document-unknown-fields.test-helpers";
 import { readTaskLedger } from "./knowledge-tasks";
 import { resetMediaIndexCache } from "./sources";
 import { resetSearchIndex } from "./search";
@@ -224,6 +225,20 @@ describe("get_topic_write_task / submit_topic_page", () => {
     const operationId = reply.match(/operationId: (\S+)/)?.[1] ?? "";
     expect(await undoOperation({ runId, operationId }, ctx, root)).toContain("取り消しました");
     expect(readJson(p("wiki", "t1.json")).wikiMeta.topicMarkdown).toBe(OLD_BODY);
+  });
+
+  it("改訂は、この版が知らない欄・2 ページ目以降・新しい版の番号をファイルに残す", async () => {
+    // この版より新しい版のアプリや、ほかの道具が、このページに足していたとする
+    const seeded = withFutureFields(readJson(p("wiki", "t1.json")));
+    writeJson(p("wiki", "t1.json"), seeded);
+
+    const taskId = (await routed({ update: ["t1"], create: [] })).split("\n")[0];
+    const kept = "## 定義\n\nパン生地は粉と水を混ぜたものである。[[source:other]]\nこねると弾力が出る。[[source:n1]]\n";
+    const reply = await submitTopicPage({ taskId, ref: "w1", output: JSON.stringify({ body: kept }) }, ctx, root);
+    expect(reply).toContain("改訂しました");
+    const after = readJson(p("wiki", "t1.json"));
+    expect(after.wikiMeta.topicMarkdown).toContain("こねると弾力が出る");
+    expect(lostFutureFields(after, seeded)).toEqual([]);
   });
 
   it("改訂で他の資料の文が消えたら 1 回だけ書き直しを頼み、残す文を USER MESSAGE に足す", async () => {
