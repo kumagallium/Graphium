@@ -1924,7 +1924,15 @@ export function buildChart(
 
     // 目印のうち、この枠に当たるもの。縦の線・帯の文字は枠の上端に並ぶので、
     // そのときは当てはめ線の式を 1 行下げて重ならないようにする
-    const panelMarks = (config.marks ?? []).filter((m) => m.panelIndex === undefined || m.panelIndex === p);
+    // ヒストグラムは設定画面に目印の欄が無いので描かない（他の種類から切り替えて残った目印も）。
+    // オフセット表示の縦軸は揃えた高さの位置で、値の意味が無いので横の目印は描かない（縦の目印は描く）
+    const panelMarks = isHistogram
+      ? []
+      : (config.marks ?? []).filter(
+          (m) =>
+            (m.panelIndex === undefined || m.panelIndex === p) &&
+            !(panel.stackActive && m.kind.startsWith("y-"))
+        );
     const marksUseTopRow = panelMarks.some((m) => m.kind.startsWith("x-") && !!m.label);
     panel.view.series.forEach((s, k) => {
       const i = panel.indices[k];
@@ -2125,9 +2133,16 @@ export function buildChart(
         }
       }
 
-      // 当てはめ線: 数値の X 軸で、オフセット表示でない系列だけ。全点で当て、両端を結ぶ。
+      // 当てはめ線: 折れ線・散布図の系列で、数値の X 軸・オフセット表示でないときだけ。全点で当て、両端を結ぶ。
       // 式と R² は線の右端に添える（線と重ならない側に置く）
-      if (sc?.fit === "linear" && result.xAxis === "value" && !panel.stackActive && !isHistogram) {
+      // 設定のスイッチは折れ線・散布図にだけ出る。棒に切り替えて残った fit では描かない
+      if (
+        sc?.fit === "linear" &&
+        (seriesType === "line" || seriesType === "scatter") &&
+        result.xAxis === "value" &&
+        !panel.stackActive &&
+        !isHistogram
+      ) {
         const onRight = panel.useRight && sc?.axis === "right";
         const logY = onRight ? yRightLog : yLog;
         const fit = fitLinear(points, { logX: xLog, logY });
