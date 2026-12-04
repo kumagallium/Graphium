@@ -6,6 +6,8 @@
  * - chat-chart-style-card.png : 回答の下の Chart style カード。AI は呼ばず Storybook のストーリーから撮る
  * - chat-new-chart-card.png   : 回答の下の New chart カード（チャートを足す提案）。同じく Storybook から撮る
  * - chart-curve-and-lines.png : そのカードを反映したあとのチャート（上に曲線、下に細い縦線）。本物のアプリで撮る
+ * - chart-fit-and-marks.png   : 当てはめ線（式と R²）と目印（横の線・縦の帯・縦の線）を重ねた散布図。本物のアプリで撮る
+ * - chart-marks-settings.png  : 設定パネル「軸」タブの末尾の Marks の一覧。同じチャートで撮る
  *
  * 使い方:
  *   DATA_DIR=<scratch> PORT=<api> node_modules/.bin/tsx src/server/index.ts                  # 別ターミナル
@@ -195,6 +197,66 @@ async function insertOvenTablesAndChart(page) {
   await page.mouse.move(5, 5);
 }
 
+/** 発酵の記録（時間と生地の高さ）と、当てはめ線・目印つきの散布図をエディタに差し込む */
+async function insertProofChart(page) {
+  await page.evaluate(() => {
+    const root = document.getElementById("root");
+    const key = Object.keys(root).find((k) => k.startsWith("__reactContainer$"));
+    const stack = [root[key]];
+    const seen = new Set();
+    let editor = null;
+    while (stack.length) {
+      const f = stack.pop();
+      if (!f || seen.has(f)) continue;
+      seen.add(f);
+      const props = f.memoizedProps ?? {};
+      for (const k of Object.keys(props)) {
+        const v = props[k];
+        if (!editor && v?._tiptapEditor && v?.schema?.blockSchema) editor = v;
+      }
+      if (f.child) stack.push(f.child);
+      if (f.sibling) stack.push(f.sibling);
+    }
+    if (!editor) throw new Error("editor not found");
+    const cell = (t) => ({ type: "tableCell", content: [{ type: "text", text: String(t), styles: {} }], props: {} });
+    const rows = [
+      ["time_min", "height_cm"],
+      [0, 3.1],
+      [15, 3.9],
+      [30, 4.8],
+      [45, 5.5],
+      [60, 6.4],
+      [75, 7.1],
+      [90, 8.0],
+    ];
+    const config = {
+      chartType: "scatter",
+      xAxisName: "Proof time (min)",
+      yAxisName: "Dough height (cm)",
+      series: [{ sourceBlockId: "proof-table", xColumn: "time_min", yColumn: "height_cm", label: "Dough height", fit: "linear" }],
+      marks: [
+        { kind: "y-line", value: "7.5", label: "Ready to bake" },
+        { kind: "x-band", value: "40", to: "50", label: "Fold" },
+        { kind: "x-line", value: "70", label: "Oven on" },
+      ],
+    };
+    const old = editor.document;
+    editor.insertBlocks(
+      [
+        { id: "proof-table", type: "table", content: { type: "tableContent", rows: rows.map((r) => ({ cells: r.map(cell) })) } },
+        { type: "chart", props: { config: JSON.stringify(config) } },
+      ],
+      old[0],
+      "before",
+    );
+    const stale = old.filter((b) => b.type === "table" || b.type === "chart");
+    if (stale.length > 0) editor.removeBlocks(stale);
+  });
+  await page.waitForSelector('[data-test="chart-block"] canvas, [data-test="chart-block"] svg', { timeout: 20000 });
+  await page.waitForTimeout(2500);
+  await page.mouse.move(5, 5);
+}
+
 /** 要素の局所クリップを撮る */
 async function shootBox(page, boxes, file, PAD = 16) {
   const x0 = Math.max(0, Math.min(...boxes.map((b) => b.x)) - PAD);
@@ -246,6 +308,48 @@ if (want("chart-error-bars.png") || want("chart-figure-type-row.png")) {
     // パネルの上部（タイトル・タブ・Figure type の行・その下の少し）
     const bottom = row.y + row.height + 58;
     await shootBox(page, [{ x: pb.x, y: pb.y, width: pb.width, height: bottom - pb.y }], "chart-figure-type-row.png", 6);
+  }
+  await page.close();
+}
+
+if (want("chart-fit-and-marks.png") || want("chart-marks-settings.png")) {
+  const page = await ctx.newPage();
+  await openApp(page);
+  await insertProofChart(page);
+  const block = page.locator('[data-test="chart-block"]').first();
+  // 図の下端（X 軸の名前）まで画面に入るよう、ブロックの上端を画面の上に寄せる
+  await block.evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await page.waitForTimeout(500);
+
+  if (want("chart-fit-and-marks.png")) {
+    const chart = await block.boundingBox();
+    if (!chart) throw new Error("chart block not found");
+    await page.evaluate(() => document.activeElement?.blur?.());
+    await page.addStyleTag({ content: '[data-chart-ui="true"] { visibility: hidden !important; }' });
+    await shootBox(page, [chart], "chart-fit-and-marks.png");
+    await page.evaluate(() => {
+      for (const s of document.querySelectorAll("style")) if (s.textContent?.includes('[data-chart-ui="true"] { visibility')) s.remove();
+    });
+  }
+
+  if (want("chart-marks-settings.png")) {
+    await block.getByRole("button", { name: "Settings", exact: true }).click();
+    const panel = page.locator('[data-test="chart-settings"]');
+    await panel.waitFor({ state: "visible" });
+    await panel.getByRole("tab", { name: "Axes", exact: true }).click();
+    await page.waitForTimeout(500);
+    const label = panel.getByText("Marks", { exact: true });
+    await label.scrollIntoViewIfNeeded();
+    const addBtn = panel.getByRole("button", { name: "Add mark", exact: true });
+    await addBtn.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(400);
+    await page.mouse.move(5, 5);
+    const pb = await panel.boundingBox();
+    const lb = await label.boundingBox();
+    const ab = await addBtn.boundingBox();
+    if (!pb || !lb || !ab) throw new Error("marks list not found");
+    const top = lb.y - 6;
+    await shootBox(page, [{ x: pb.x, y: top, width: pb.width, height: ab.y + ab.height + 6 - top }], "chart-marks-settings.png", 6);
   }
   await page.close();
 }
