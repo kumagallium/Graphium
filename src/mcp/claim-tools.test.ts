@@ -38,6 +38,7 @@ vi.mock("./upkeep/save", async (importActual) => {
 });
 
 import { INDEX_SCHEMA_VERSION } from "../features/navigation/index-file";
+import { lostFutureFields, withFutureFields } from "../lib/document-unknown-fields.test-helpers";
 import { protectEditedSections, startClaimTask, submitClaims, submitRewrite } from "./claim-tools";
 import { tasksLedgerPath } from "./knowledge-tasks";
 import { resetSearchIndex } from "./search";
@@ -641,6 +642,33 @@ describe("書き足し（merge）・昇格・清書", () => {
     expect(await submitRewrite({ taskId: claimsTaskId, output: "{}" }, ctx, root)).toMatch(/^TASK_DONE:/);
     const out = JSON.stringify({ sections: [{ heading: "概要", content: "ok" }] });
     expect(await submitRewrite({ taskId: rid, output: out }, ctx, root)).toContain("差し替えました");
+  });
+
+  it("書き足しと清書は、この版が知らない欄・2 ページ目以降・新しい版の番号をファイルに残す", async () => {
+    const id = await createFromA();
+    // この版より新しい版のアプリや、ほかの道具が、このページに足していたとする
+    const seeded = withFutureFields(readJson(p("wiki", `${id}.json`)));
+    writeJson(p("wiki", `${id}.json`), seeded);
+
+    const startB = await startClaimTask({ noteId: NOTE_B }, ctx, root);
+    const reply = await submitClaims(
+      {
+        taskId: taskIdOf(startB),
+        output: claimOutput("粒径は焼きなまし条件で決まる", { suggestedAction: "merge", mergeTargetId: "c1" }),
+      },
+      ctx,
+      root,
+    );
+    expect(reply).toContain(`書き足し: 「粒径は焼きなまし条件で決まる」 (id: ${id})`);
+    const merged = readJson(p("wiki", `${id}.json`));
+    expect(lostFutureFields(merged, seeded)).toEqual([]);
+    expect(merged.wikiMeta.derivedFromNotes).toEqual([NOTE_A, NOTE_B]);
+
+    const out = JSON.stringify({ sections: [{ heading: "整理した概要", content: "整理された本文。" }] });
+    expect(await submitRewrite({ taskId: rewriteTaskIdOf(reply), output: out }, ctx, root)).toContain("清書で差し替えました");
+    const rewritten = readJson(p("wiki", `${id}.json`));
+    expect(lostFutureFields(rewritten, seeded)).toEqual([]);
+    expect(JSON.stringify(rewritten.pages[0].blocks)).toContain("整理された本文");
   });
 
   it("protectEditedSections は手編集された節を元に戻す", () => {

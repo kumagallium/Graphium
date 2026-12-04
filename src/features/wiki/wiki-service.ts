@@ -551,11 +551,13 @@ export function mergeIntoWikiDocument(
   // （仕様: 本文を作り直す merge/regenerate 系は sourceCheck を引き継がない）。
   return attachSourceCheck({
     ...existingDoc,
+    // 書き足すのは先頭ページ（本文）だけ。2 ページ目以降は、あればそのまま残す
+    // （今の版が作るナレッジは 1 ページ。あるのは、新しい版のアプリやほかの道具が足したページ）
     pages: [appendSourceReference({
       ...(page ?? { id: "main", title: existingDoc.title, labels: {}, provLinks: [], knowledgeLinks: [] }),
       blocks: mergedBlocks,
       knowledgeLinks: [...(page?.knowledgeLinks ?? []), ...converted.knowledgeLinks],
-    }, source)],
+    }, source), ...existingDoc.pages.slice(1)],
     wikiMeta: mergeFrame(existingDoc.wikiMeta, {
       ...existingDoc.wikiMeta!,
       derivedFromNotes,
@@ -576,16 +578,20 @@ export function mergeIntoWikiDocument(
 }
 
 /**
- * 書き直したセクション列を既存ページに戻した新しいページを返す（rewriteAndMerge と MCP の submit_rewrite で共有）。
- * 本文を sections で置き換え、References 以降は既存のものを保持する。
+ * 書き直したセクション列で本文（先頭ページ）を差し替えた、ページの並びを返す
+ * （rewriteAndMerge・併記の節型・MCP の submit_rewrite で共有）。
+ * 先頭ページは、本文を sections で置き換え、References 以降は既存のものを保持する。
+ * 2 ページ目以降は、あればそのまま残す。今の版が作るナレッジは 1 ページだけで、あるのは
+ * この版より新しい版のアプリや、ほかの道具が足したページ（本文の書き直しで黙って消さない）。
+ * 文書の `pages` にそのまま渡す（先頭ページだけを取り出して 1 枚に包み直さない）。
  */
-export function buildRewrittenPage(
+export function buildRewrittenPages(
   existingDoc: GraphiumDocument,
   sections: { heading: string; content: string }[],
   noteIndex?: NoteIndex,
   /** 書き足す資料。本文の引用の解決先になり、References に無ければ行を足す */
   source?: CitableSource,
-): GraphiumDocument["pages"][number] {
+): GraphiumDocument["pages"] {
   const page = existingDoc.pages[0];
   // 再構成されたセクションをブロックに変換（[[...]] → @リンク）
   const converted = convertSectionsToBlocks(
@@ -612,11 +618,14 @@ export function buildRewrittenPage(
     return refBlockIds.has(link.sourceBlockId);
   });
 
-  return appendSourceReference({
-    ...page,
-    blocks: finalBlocks,
-    knowledgeLinks: [...existingRefLinks, ...converted.knowledgeLinks],
-  }, source);
+  return [
+    appendSourceReference({
+      ...page,
+      blocks: finalBlocks,
+      knowledgeLinks: [...existingRefLinks, ...converted.knowledgeLinks],
+    }, source),
+    ...existingDoc.pages.slice(1),
+  ];
 }
 
 /**
@@ -700,8 +709,9 @@ export async function rewriteAndMerge(
       return mergeIntoWikiDocument(existingDoc, ingesterOutput, sourceNoteId, model, noteIndex, source);
     }
 
-    // 再構成されたセクションをページに戻す（[[...]] → @リンク、References は既存のものを保持）
-    const rewrittenPage = buildRewrittenPage(existingDoc, data.sections, noteIndex, source);
+    // 再構成されたセクションをページに戻す（[[...]] → @リンク、References は既存のものを保持。
+    // 2 ページ目以降はそのまま）
+    const rewrittenPages = buildRewrittenPages(existingDoc, data.sections, noteIndex, source);
 
     const now = new Date().toISOString();
     const derivedFromNotes = [
@@ -712,7 +722,7 @@ export async function rewriteAndMerge(
     // （仕様: 本文を作り直す merge/regenerate 系は sourceCheck を引き継がない）。
     return attachSourceCheck({
       ...existingDoc,
-      pages: [rewrittenPage],
+      pages: rewrittenPages,
       wikiMeta: mergeFrame(existingDoc.wikiMeta, {
         ...existingDoc.wikiMeta!,
         derivedFromNotes,
@@ -3474,11 +3484,13 @@ export function rebuildSourceBackedWikiDocument(
 
   return attachSourceCheck({
     ...existingDoc,
+    // 作り直すのは先頭ページ（本文）だけ。2 ページ目以降は、あればそのまま残す
+    // （今の版が作るナレッジは 1 ページ。あるのは、新しい版のアプリやほかの道具が足したページ）
     pages: [{
       ...(page ?? { id: "main", title: existingDoc.title, labels: {}, provLinks: [], knowledgeLinks: [] }),
       blocks: [...converted.blocks, ...refs.blocks],
       knowledgeLinks: [...converted.knowledgeLinks, ...refs.knowledgeLinks, ...mentionLinks],
-    }],
+    }, ...existingDoc.pages.slice(1)],
     wikiMeta: {
       ...existingDoc.wikiMeta!,
       kind: kind ?? existingDoc.wikiMeta?.kind ?? "topic",

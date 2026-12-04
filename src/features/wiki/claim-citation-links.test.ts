@@ -2,7 +2,7 @@
 // 素材・会話・メモは noteIndex に載らないため、以前は引用がただの文字になり番号も付かなかった。
 
 import { describe, expect, it } from "vitest";
-import { buildRewrittenPage, buildWikiDocument, mergeIntoWikiDocument, urlReferenceTitle } from "./wiki-service";
+import { buildRewrittenPages, buildWikiDocument, mergeIntoWikiDocument, urlReferenceTitle } from "./wiki-service";
 import { repairRawTitleCitations } from "./repair-raw-citations";
 import { claimHashBody } from "../source-check/claim-hash";
 
@@ -65,8 +65,8 @@ describe("書き足し・清書", () => {
 
   it("清書で本文を差し替えても、References にある資料の引用はリンクになる", () => {
     const doc = build("本文[[20150514]]。");
-    const page = buildRewrittenPage(doc, [{ heading: "概要", content: "書き直し[[20150514.docx]]。" }], []);
-    expect(bodyMentions({ pages: [page] })).toEqual(["@20150514.docx"]);
+    const pages = buildRewrittenPages(doc, [{ heading: "概要", content: "書き直し[[20150514.docx]]。" }], []);
+    expect(bodyMentions({ pages })).toEqual(["@20150514.docx"]);
   });
 });
 

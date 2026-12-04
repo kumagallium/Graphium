@@ -500,7 +500,7 @@ import { buildDisagreements, buildUnbacked } from "./features/source-check/disag
 import { attachSourceCheck } from "./features/source-check/attach";
 import type { AutoUpkeepProgress, AutoUpkeepResult } from "./features/wiki/auto-upkeep";
 import type { ReconcileConflict, ReconcileDisagreement, ReconcileUnbacked } from "./features/wiki/reconcile-types";
-import { extractSectionsFromBlocks, buildRewrittenPage, urlReferenceTitle, reconcileWikiPage, setSourceDateLookup } from "./features/wiki/wiki-service";
+import { extractSectionsFromBlocks, buildRewrittenPages, urlReferenceTitle, reconcileWikiPage, setSourceDateLookup } from "./features/wiki/wiki-service";
 import { findSourceDrift, type SourceDrift } from "./features/wiki/source-drift";
 import { SourceDriftNotice } from "./features/wiki/SourceDriftNotice";
 import { relinkTopicMentions } from "./features/wiki/topic-mention-links";
@@ -17460,10 +17460,10 @@ export function NoteApp() {
         }
         model = out.model;
         sources = doc.wikiMeta.derivedFromNotes ?? [];
-        // 本文だけを差し替え、出典照合の判定は引き継がない（照合し直す）
+        // 本文（先頭ページ）だけを差し替え、出典照合の判定は引き継がない（照合し直す）
         rewritten = attachSourceCheck({
           ...doc,
-          pages: [buildRewrittenPage(doc, sections, buildNoteIndex(fm.noteIndex))],
+          pages: buildRewrittenPages(doc, sections, buildNoteIndex(fm.noteIndex)),
           wikiMeta: {
             ...doc.wikiMeta,
             reconciledWith: reconciledWithAfter(doc.wikiMeta.reconciledWith, input.conflicts),
