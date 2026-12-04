@@ -45,6 +45,8 @@ const rec = (id: string, over: Partial<PaperRecord>): PaperRecord => ({
   step: null,
   place: null,
   cell: null,
+  edge: null,
+  readEdge: null,
   kind: "add",
   replaces: null,
   unsure: [],
@@ -100,6 +102,30 @@ export const PickNotImage: Story = { args: { stage: "pick", images, pickMessage:
 export const Reading: Story = { args: { stage: "reading" } };
 export const Review: Story = {
   args: { stage: "review", photoName: "IMG_2041.jpg", photoUrl: photo, records, outline, selectedId: "e6" },
+};
+// 矢印（工程の図）の横の書き込み: 入れ先が「矢印のメモ」の行と、本文へ変えたあと戻せる行
+const flowSteps = stepTitles.map((title, i) => ({ blockId: `step-${i + 1}`, title }));
+const flowRecords: PaperRecord[] = [
+  rec("a1", {
+    read: "ここで 10 分置く",
+    step: 3,
+    place: endOf(3) - 1,
+    edge: { from: 2, to: 3 },
+    readEdge: { from: 2, to: 3 },
+    box: [0.45, 0.62, 0.3, 0.05],
+  }),
+  rec("a2", { read: "水は常温", step: 1, place: textLine("水 175 g"), box: [0.08, 0.14, 0.3, 0.05] }),
+];
+export const ReviewArrowMemo: Story = {
+  args: {
+    stage: "review",
+    photoName: "IMG_2043.jpg",
+    photoUrl: photo,
+    records: flowRecords,
+    outline,
+    steps: flowSteps,
+    selectedId: "a1",
+  },
 };
 export const ReviewNoBox: Story = {
   args: {

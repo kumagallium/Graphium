@@ -371,7 +371,8 @@ describe("og:image を描画に使う経路が復活していない", () => {
       "utf-8",
     );
 
-    // 印刷ツリーに入るのはこの 3 つだけ
+    // 印刷ツリーに入るのはこの 3 種類だけ。末尾の図の節（section）は 2 通りで、どちらか一方が入る:
+    // ステップの図（print-flow.ts がその場で描く SVG）か、従来の PROV グラフ（data URI の PNG）
     const appended = Array.from(
       source.matchAll(/root\.appendChild\(([^;\n]+)\);/g),
       (m) => m[1].trim(),
@@ -380,7 +381,17 @@ describe("og:image を描画に使う経路が復活していない", () => {
       "buildHeader(title, labels)",
       "cloneEditorContent(editorElement)",
       "section",
+      "section",
     ]);
+
+    // ステップの図は、箱・線・文字だけの SVG。取得先になる要素・属性を作らず、ラベル（ノートの中の
+    // 文字）はマークアップとして入れない
+    const flowSource = readFileSync(join(SRC_ROOT, "features", "pdf-export", "print-flow.ts"), "utf-8");
+    const svgTags = Array.from(flowSource.matchAll(/svgEl\(\s*"([a-zA-Z]+)"/g), (m) => m[1]);
+    expect(svgTags.length).toBeGreaterThan(0);
+    expect([...new Set(svgTags)].sort()).toEqual(["defs", "g", "marker", "path", "rect", "svg", "text"]);
+    expect(flowSource).not.toMatch(/createElement(?:NS)?\s*\(\s*(?!SVG_NS, tag\))/);
+    expect(flowSource).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|\bhref\b|\bsrc\b|\bfetch\s*\(/);
 
     // 本文と見出しを組む側は取得先になる要素を作らない。クローンがしているのは
     // 操作 UI の除去と textarea → div の置き換えだけで、src には触らない。

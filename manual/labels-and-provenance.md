@@ -62,11 +62,13 @@ The entry point is the button to the left of the microphone at the top right of 
 
 The photo is not pasted into the body. It stays in your materials.
 
-**The photo you choose and this note's body are sent to the connected AI.** What is sent is the one photo you chose, the titles of the steps, and up to the first 120 characters of each line of the body (used to decide which line a note is nearest to). For a table, up to the first 40 characters of each cell are sent (used to decide which cell was written in). Do not choose a photo that shows anything that must not leave your computer.
+**The photo you choose and this note's body are sent to the connected AI.** What is sent is the one photo you chose, the titles of the steps, and up to the first 120 characters of each line of the body (used to decide which line a note is nearest to). For a table, up to the first 40 characters of each cell are sent (used to decide which cell was written in). When the note has connections between steps, the pairs of step numbers (from which step to which) are sent as well. The text inside the diagram is not sent; the diagram appears only as part of the photo. Do not choose a photo that shows anything that must not leave your computer.
 
 ### How to write on the paper
 
 The printout needs no special marks. The AI decides the place from where the note is written.
+
+When the note's steps are connected (there is at least one line), the printout ends with a page that shows the same diagram as the **Steps** panel on the right: a box per step, smaller boxes for materials, tools and outputs, and arrows, with room around them to write. Parameters are not shown in the diagram. A note without connections still gets the provenance graph image, as before.
 
 | How you write | Proposed place |
 |---|---|
@@ -76,6 +78,10 @@ The printout needs no special marks. The AI decides the place from where the not
 | A printed value struck through, with the new value beside it | Just below the line that holds the value. The text to add takes the form **Correction: 170 → 180**. The original text is not changed |
 | In the top margin of the sheet (date, room temperature) | The top of the note |
 | In the bottom margin, or below a step's box | The end of the note, or below that step (outside it) |
+| Inside or right beside a step's box in the diagram | Just below the last line inside that step |
+| Beside a small box (material, tool, product) in the diagram | Just below the last line inside the step that box is connected to |
+| Beside the arrow between two steps in the diagram, or pointed at that arrow with a line | Not in the body. It is proposed as a memo on that arrow (the same memo you write by pressing a line in the **Steps** panel). **Where to add** shows **Memo on the arrow (A → B)** |
+| Beside an arrow that cannot be decided | The nearest step, or no place |
 | In an empty cell of a table | That cell. The row and column are decided from the printed item at the left of the cell and the column heading above it |
 | In a table cell that has a printed value (a struck-through correction, for example) | Just below the table. The text to add starts with the row and column names, like **Water, Plan:**. The cell's value is not changed |
 | Beside a table | Just below the table |
@@ -97,6 +103,12 @@ Each row has:
 - **Remove**
 
 Rows without a place change color. **Add to note** stays disabled until you choose a place or press **Remove**. Removed rows collect at the bottom, and **Add back** brings one back.
+
+A row for an arrow memo can be switched to a line of the body in **Where to add**, and switched back to the arrow memo. When you press **Add to note**, only the arrow memos you checked are kept, one by one, as memos (the message reads like "…added to the note. Saved 2 arrow memo(s)."). An arrow memo is not a change to the body, so `⌘Z` does not undo it; delete it from the memo itself. It is not listed under paragraphs from a paper photo in the edit history, and no link to the source photo is recorded.
+
+Arrow memos are proposed only for a note that has connections between steps and is not archived or trashed. If a memo could not be saved, only that row stays in the list: choose a place in the body for it and add it again, or cancel.
+
+A box in the diagram shows only the step's title. When steps share a title, or have none, the AI cannot tell the boxes apart and may propose another step or another arrow. In that case the arrow rows in the list also show the step numbers.
 
 The added paragraphs and cell values can be undone in one step (`⌘Z`). The note's [edit history](/data-structure#edit-history) records them as paragraphs from a paper photo, with the source photo (material) and the model that read it. For a value written into a cell, the table and the cell are recorded as well.
 
@@ -143,6 +155,20 @@ Table cells were measured on samples we made: a plan with two tables and two or 
 When the model answered the row and column by number alone, the row was sometimes off by one, so a value landed on another item (6 of 36 with gemma-4-31B, 1 with Opus 4.7). The model now also reads the printed item at the left of the cell and the column heading from the photo, and these are checked against the table's contents. On these samples no value landed in another cell.
 
 **The writing in these samples is a handwriting-style font, tidier than real handwriting.** In a table whose rows share the same name, or have no names, this check has no effect. Compare **Cell to fill** in the list with the photo before adding.
+
+Writing on the diagram was measured on samples we made. We printed two plans from Graphium (7 steps with material boxes and a merge; 6 steps with a fork) and overlaid handwriting-style type on the body page and the diagram page of each, then processed them to look like photos: 8 photos in two layouts. Each layout has 24 notes (10 beside boxes in the diagram, 8 beside arrows, 3 on body lines, 3 in margins). Each model read them twice (96 notes in all).
+
+| Model | Found | Beside a box → that step | Beside an arrow → that arrow | Another arrow | Fell back to a step |
+|---|---|---|---|---|---|
+| Claude Opus 5.5 | 96 of 96 | 40 of 40 | 32 of 32 | 0 | 0 |
+| Claude Opus 4.7 | 96 of 96 | 40 of 40 | 32 of 32 | 0 | 0 |
+| gemma-4-31B | 96 of 96 | 40 of 40 | 10 of 32 | 3 | 19 |
+
+gemma-4-31B often returned a note beside an arrow as a record on a nearby step (19; 5 of them on a step that is at neither end of the arrow). The 3 it put on another arrow were arrows near a merge or a fork. The 12 notes on body lines and the 12 in margins were right with all three models.
+
+On paper with no diagram (the four photos of the earlier sample with tables), giving the models the connections still did not make them propose an arrow memo (3 models, twice each).
+
+**The writing is a handwriting-style font, not measured with real handwriting. There are only two diagrams. Crowded diagrams and large diagrams were not measured.** Compare the **Memo on the arrow (A → B)** rows in the list with the photo before adding.
 
 ## Inline labels
 

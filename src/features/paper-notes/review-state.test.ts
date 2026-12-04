@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { PaperPlaceLine } from "./outline";
 import type { PaperRecord } from "./types";
-import { setCell, setText, setPlace, exclude, restore, canApply, toInsertItems, unresolvedCount, hasNumber } from "./review-state";
+import { setCell, setEdge, setText, setPlace, exclude, restore, canApply, toEdgeMemoItems, toInsertItems, unresolvedCount, hasNumber } from "./review-state";
 
 const rec = (id: string, over: Partial<PaperRecord> = {}): PaperRecord => ({
   id,
@@ -11,6 +11,8 @@ const rec = (id: string, over: Partial<PaperRecord> = {}): PaperRecord => ({
   step: 1,
   place: 2,
   cell: null,
+  edge: null,
+  readEdge: null,
   kind: "add",
   replaces: null,
   unsure: [],
@@ -99,5 +101,45 @@ describe("review-state のセル", () => {
     );
     expect(items.map((i) => i.cell)).toEqual([[2, 3], null]);
     expect(items[1].text).toBe("水・計画: 訂正: 170 → 175");
+  });
+});
+
+describe("矢印のメモ（edge）", () => {
+  const withEdge = (id: string, over: Partial<PaperRecord> = {}) =>
+    rec(id, { edge: { from: 1, to: 2 }, readEdge: { from: 1, to: 2 }, ...over });
+
+  it("setPlace・setCell で edge が外れ、readEdge は残る", () => {
+    const a = setPlace([withEdge("a")], "a", 3)[0];
+    expect(a).toMatchObject({ place: 3, edge: null, readEdge: { from: 1, to: 2 } });
+    const b = setCell([withEdge("a")], "a", [2, 1])[0];
+    expect(b).toMatchObject({ cell: [2, 1], edge: null });
+  });
+
+  it("setEdge で矢印に戻せる（cell は外れる）。null で外す", () => {
+    const back = setEdge([rec("a", { readEdge: { from: 1, to: 2 }, cell: [2, 1] })], "a", { from: 1, to: 2 })[0];
+    expect(back).toMatchObject({ edge: { from: 1, to: 2 }, cell: null });
+    expect(setEdge([back], "a", null)[0].edge).toBeNull();
+  });
+
+  it("toInsertItems から edge のある行を除く", () => {
+    const items = toInsertItems([withEdge("a"), rec("b")], outline);
+    expect(items.map((i) => i.recordId)).toEqual(["b"]);
+  });
+
+  it("toEdgeMemoItems: skip・空白だけの文・edge なしを除く", () => {
+    const items = toEdgeMemoItems([
+      withEdge("a", { text: " 10 分置く " }),
+      withEdge("b", { kind: "skip", prevKind: "add" }),
+      withEdge("c", { text: "   " }),
+      rec("d"),
+    ]);
+    expect(items).toEqual([{ recordId: "a", text: "10 分置く", edge: { from: 1, to: 2 } }]);
+  });
+
+  it("edge の行は place が無くても入れられる。未決の数にも数えない", () => {
+    const r = withEdge("a", { place: null });
+    expect(canApply([r])).toBe(true);
+    expect(unresolvedCount([r])).toBe(0);
+    expect(canApply([withEdge("a", { place: null, text: " " })])).toBe(false);
   });
 });

@@ -204,3 +204,42 @@ describe("readPaperNotes の表のセル", () => {
     expect(r.records.slice(1).map((x) => x.text)).toEqual(["b", "c", "d", "e"]);
   });
 });
+
+describe("readPaperNotes の flow", () => {
+  beforeEach(() => vi.restoreAllMocks());
+  const flow = [{ from: 1, to: 2 }];
+
+  it("flow を送らないとき、body に flow は無く、edge は null", async () => {
+    const f = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(okRes([{ id: "e1", text: "x", step: 1, kind: "add", edge: [1, 2] }]));
+    const r = await readPaperNotes({ steps, outline, image, language: "ja", canEdgeMemo: true });
+    expect(JSON.parse(f.mock.calls[0][1]!.body as string).flow).toBeUndefined();
+    expect(r.records[0]).toMatchObject({ edge: null, readEdge: null });
+  });
+
+  it("flow が空でも送らない", async () => {
+    const f = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(okRes([]));
+    await readPaperNotes({ steps, outline, image, language: "ja", flow: [], canEdgeMemo: true });
+    expect(JSON.parse(f.mock.calls[0][1]!.body as string).flow).toBeUndefined();
+  });
+
+  it("flow を送り、その中の組なら edge・readEdge に入れる。place は step の最後の行", async () => {
+    const f = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      okRes([{ id: "e1", text: "10 分置く", step: 2, after: 3, kind: "add", edge: [1, 2] }]),
+    );
+    const r = await readPaperNotes({ steps, outline, image, language: "ja", flow, canEdgeMemo: true });
+    expect(JSON.parse(f.mock.calls[0][1]!.body as string).flow).toEqual({ edges: flow });
+    expect(r.records[0]).toMatchObject({ edge: { from: 1, to: 2 }, readEdge: { from: 1, to: 2 }, step: 2, place: 5 });
+  });
+
+  it("送っていない組は edge にしない（本文の落とし先のまま）", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(okRes([{ id: "e1", text: "x", step: 1, kind: "add", edge: [2, 1] }]));
+    const r = await readPaperNotes({ steps, outline, image, language: "ja", flow, canEdgeMemo: true });
+    expect(r.records[0]).toMatchObject({ edge: null, readEdge: null, step: 1, place: 3 });
+  });
+
+  it("canEdgeMemo が false なら edge を付けない", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(okRes([{ id: "e1", text: "x", step: 2, kind: "add", edge: [1, 2] }]));
+    const r = await readPaperNotes({ steps, outline, image, language: "ja", flow, canEdgeMemo: false });
+    expect(r.records[0]).toMatchObject({ edge: null, readEdge: null, place: 5 });
+  });
+});

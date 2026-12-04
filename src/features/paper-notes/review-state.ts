@@ -10,13 +10,20 @@ const update = (records: PaperRecord[], id: string, patch: (r: PaperRecord) => P
 export const setText = (records: PaperRecord[], id: string, text: string): PaperRecord[] =>
   update(records, id, (r) => ({ ...r, text }));
 
-/** 入れる場所を変える（並びの行番号。0 は本文の先頭、null は未決）。入れるセルは外れる */
+/** 入れる場所を変える（並びの行番号。0 は本文の先頭、null は未決）。入れるセル・矢印は外れる */
 export const setPlace = (records: PaperRecord[], id: string, place: number | null): PaperRecord[] =>
-  update(records, id, (r) => ({ ...r, place, cell: null }));
+  update(records, id, (r) => ({ ...r, place, cell: null, edge: null }));
 
-/** 入れるセルを選ぶ（null はセルに入れず、表のすぐ下へ） */
+/** 入れるセルを選ぶ（null はセルに入れず、表のすぐ下へ）。矢印は外れる */
 export const setCell = (records: PaperRecord[], id: string, cell: [number, number] | null): PaperRecord[] =>
-  update(records, id, (r) => ({ ...r, cell }));
+  update(records, id, (r) => ({ ...r, cell, edge: null }));
+
+/** 入れ先を矢印のメモにする（null は外す。外したあとの本文の入れ先は place のまま）。入れるセルは外れる */
+export const setEdge = (
+  records: PaperRecord[],
+  id: string,
+  edge: { from: number; to: number } | null,
+): PaperRecord[] => update(records, id, (r) => ({ ...r, edge, cell: null }));
 
 /** 「入れない」へ移す。元の kind は戻せるよう覚える */
 export const exclude = (records: PaperRecord[], id: string): PaperRecord[] =>
@@ -32,12 +39,12 @@ export const restore = (records: PaperRecord[], id: string): PaperRecord[] =>
 
 /** 入れる場所が決まっていない入れる行の数 */
 export const unresolvedCount = (records: PaperRecord[]): number =>
-  records.filter((r) => r.kind !== "skip" && r.place === null).length;
+  records.filter((r) => r.kind !== "skip" && !r.edge && r.place === null).length;
 
 /** 「ノートに入れる」を押してよいか。入れる行が 0 件・未決が残る・空の文があるときは不可 */
 export function canApply(records: PaperRecord[]): boolean {
   const items = records.filter((r) => r.kind !== "skip");
-  return items.length > 0 && items.every((r) => r.place !== null && r.text.trim().length > 0);
+  return items.length > 0 && items.every((r) => (r.edge || r.place !== null) && r.text.trim().length > 0);
 }
 
 /** 半角・全角の数字を含むか（数値の読み違いを見てもらう目印に使う） */
@@ -58,12 +65,26 @@ export function toInsertItems(
     });
   const items: { place: number; text: string; recordId: string; edited: boolean; cell: [number, number] | null }[] = [];
   for (const { r } of ordered) {
-    if (r.kind === "skip" || r.place === null) continue;
+    if (r.kind === "skip" || r.edge || r.place === null) continue;
     // 並びの範囲外（0 〜 行数）は入れない
     if (!Number.isInteger(r.place) || r.place < 0 || r.place > outline.length) continue;
     const text = r.text.trim();
     if (!text) continue;
     items.push({ place: r.place, text, recordId: r.id, edited: r.text !== r.initialText, cell: r.cell });
+  }
+  return items;
+}
+
+/** 線のメモ（矢印）へ入れる行。入れない行・文が空白だけの行・矢印の無い行は含めない */
+export function toEdgeMemoItems(
+  records: PaperRecord[],
+): { recordId: string; text: string; edge: { from: number; to: number } }[] {
+  const items: { recordId: string; text: string; edge: { from: number; to: number } }[] = [];
+  for (const r of records) {
+    if (r.kind === "skip" || !r.edge) continue;
+    const text = r.text.trim();
+    if (!text) continue;
+    items.push({ recordId: r.id, text, edge: r.edge });
   }
   return items;
 }

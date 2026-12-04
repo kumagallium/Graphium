@@ -8,7 +8,12 @@ import { Hono } from "hono";
 import { createModel } from "../services/llm.js";
 import { resolveModelConfig } from "../services/header-model.js";
 import { runAgentLoop } from "../services/agent-loop.js";
-import { buildPaperNotesSystemPrompt, parsePaperNotesOutput, sanitizePaperOutline } from "../services/paper-notes.js";
+import {
+  buildPaperNotesSystemPrompt,
+  parsePaperNotesOutput,
+  sanitizePaperFlow,
+  sanitizePaperOutline,
+} from "../services/paper-notes.js";
 import { sanitizeVoiceRoutingSteps } from "../services/voice-routing.js";
 import { MAX_IMAGE_BASE64_LENGTH, isAcceptableImageData } from "../services/chat-images.js";
 import { modelAcceptsImages } from "../../lib/model-vision.js";
@@ -22,7 +27,7 @@ const PAPER_MEDIA_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 app.post("/read", async (c) => {
   const body = await c.req
-    .json<{ model?: string; language?: string; steps?: unknown; outline?: unknown; image?: unknown }>()
+    .json<{ model?: string; language?: string; steps?: unknown; outline?: unknown; flow?: unknown; image?: unknown }>()
     .catch(() => null);
   if (!body || typeof body !== "object") return c.json({ error: "Invalid JSON body." }, 400);
 
@@ -35,6 +40,9 @@ app.post("/read", async (c) => {
   // 本文の並びは任意。渡されたら、書かれた場所に近い行も答えさせる
   const outline = body.outline === undefined ? null : sanitizePaperOutline(body.outline, steps.length);
   if (body.outline !== undefined && !outline) return c.json({ error: "outline is invalid." }, 400);
+  // 工程の図の矢印は任意。渡されたら、矢印の横の書き込みを矢印の組で答えさせる
+  const flow = body.flow === undefined ? null : sanitizePaperFlow(body.flow, steps.length);
+  if (body.flow !== undefined && !flow) return c.json({ error: "flow is invalid." }, 400);
 
   const image = body.image as { data?: unknown; mediaType?: unknown } | null | undefined;
   if (!image || typeof image !== "object" || typeof image.data !== "string" || image.data.length === 0) {
@@ -64,7 +72,7 @@ app.post("/read", async (c) => {
     const result = await runAgentLoop({
       model,
       modelId: modelConfig.modelId,
-      systemPrompt: buildPaperNotesSystemPrompt(language, steps, outline),
+      systemPrompt: buildPaperNotesSystemPrompt(language, steps, outline, flow),
       messages: [
         {
           role: "user" as const,
@@ -83,7 +91,7 @@ app.post("/read", async (c) => {
 
     // 出力が上限で切れていたら、後半の欠けた読み取りになるので失敗にして理由を伝える
     if (result.finishReason === "length") return c.json(outputTruncatedBody(), 502);
-    const parsed = parsePaperNotesOutput(result.message ?? "", steps.length, outline);
+    const parsed = parsePaperNotesOutput(result.message ?? "", steps.length, outline, flow);
     if (!parsed) {
       return c.json({ error: "The AI's reply could not be read." }, 502);
     }

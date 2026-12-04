@@ -40,7 +40,7 @@ describe("POST /api/paper-notes/read", () => {
     expect(res.status).toBe(200);
     const json = await res.json();
     expect(json.entries).toEqual([
-      { id: "p1", text: "27.5 g", step: 2, kind: "add", replaces: null, unsure: ["27.5"], box: [0.1, 0.2, 0.3, 0.04], after: null, cell: null },
+      { id: "p1", text: "27.5 g", step: 2, kind: "add", replaces: null, unsure: ["27.5"], box: [0.1, 0.2, 0.3, 0.04], after: null, cell: null, edge: null },
     ]);
     expect(json.model).toBe("m1");
     const call = vi.mocked(runAgentLoop).mock.calls[0][0];
@@ -130,5 +130,39 @@ describe("POST /api/paper-notes/read", () => {
     const res = await post({ language: "ja", steps, image: okImage }, { Origin: "https://evil.example" });
     expect(res.status).toBe(403);
     expect(runAgentLoop).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /api/paper-notes/read の flow", () => {
+  beforeEach(() => {
+    vi.mocked(runAgentLoop).mockClear();
+    vi.mocked(resolveModelConfig).mockReturnValue({ provider: "anthropic", modelId: "m1" } as never);
+  });
+
+  it("flow が不正なら 400", async () => {
+    for (const flow of [{ edges: [{ from: 1, to: 3 }] }, { edges: [{ from: 1, to: 1 }] }, "x", null]) {
+      const res = await post({ language: "ja", steps, flow, image: okImage });
+      expect(res.status).toBe(400);
+      expect((await res.json()).error).toBe("flow is invalid.");
+    }
+    expect(runAgentLoop).not.toHaveBeenCalled();
+  });
+
+  it("flow を渡すと、プロンプトに矢印が入り、edge を返す", async () => {
+    vi.mocked(runAgentLoop).mockResolvedValueOnce({
+      message: JSON.stringify({ entries: [{ text: "10 分置く", step: 2, kind: "add", edge: [1, 2], box: null }] }),
+      model: "m1",
+    } as never);
+    const res = await post({ language: "ja", steps, flow: { edges: [{ from: 1, to: 2 }] }, image: okImage });
+    expect(res.status).toBe(200);
+    expect((await res.json()).entries[0]).toMatchObject({ step: 2, edge: [1, 2] });
+    expect(vi.mocked(runAgentLoop).mock.calls[0][0].systemPrompt).toContain("1 -> 2");
+  });
+
+  it("edges: [] は図なし。プロンプトは flow を渡さないときと同じ", async () => {
+    await post({ language: "ja", steps, image: okImage });
+    const base = vi.mocked(runAgentLoop).mock.calls[0][0].systemPrompt;
+    await post({ language: "ja", steps, flow: { edges: [] }, image: okImage });
+    expect(vi.mocked(runAgentLoop).mock.calls[1][0].systemPrompt).toBe(base);
   });
 });
