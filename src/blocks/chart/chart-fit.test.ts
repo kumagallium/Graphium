@@ -152,6 +152,41 @@ describe("当てはめ線と目印の描画", () => {
     expect(option.series.some((s: any) => String(s.id).startsWith(FIT_SERIES_ID_PREFIX))).toBe(false);
   });
 
+  it("棒の系列に残った fit では当てはめ線を描かない", () => {
+    const { option } = buildChart(
+      data,
+      config({ chartType: "scatter", series: [{ sourceBlockId: "t", xColumn: "x", yColumn: "y", type: "bar", fit: "linear" }] }),
+      [],
+      { width: 560 }
+    );
+    expect(option.series.some((s: any) => String(s.id).startsWith(FIT_SERIES_ID_PREFIX))).toBe(false);
+  });
+
+  it("ヒストグラムには目印を描かない（他の種類から切り替えて残った目印も）", () => {
+    const { option } = buildChart(
+      data,
+      config({ chartType: "histogram", marks: [{ kind: "x-line", value: "1" }, { kind: "y-line", value: "2" }] }),
+      [],
+      { width: 560 }
+    );
+    expect(option.series.some((s: any) => String(s.id).startsWith(MARK_SERIES_ID_PREFIX))).toBe(false);
+  });
+
+  it("オフセット表示では横の目印を描かず、縦の目印は描く", () => {
+    const { option } = buildChart(
+      data,
+      config({
+        chartType: "line",
+        stack: { ...DEFAULT_CHART_CONFIG.stack, enabled: true },
+        marks: [{ kind: "y-line", value: "2" }, { kind: "x-line", value: "1" }],
+      }),
+      [],
+      { width: 560 }
+    );
+    const hosts = option.series.filter((s: any) => String(s.id).startsWith(MARK_SERIES_ID_PREFIX));
+    expect(hosts.flatMap((h: any) => h.markLine.data.map((d: any) => Object.keys(d)[0]))).toEqual(["xAxis"]);
+  });
+
   it("目印は枠ごとの見えない系列に、線は markLine・帯は markArea で載る", () => {
     const { option } = buildChart(
       data,
