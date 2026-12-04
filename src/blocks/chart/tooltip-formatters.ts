@@ -7,6 +7,7 @@ import type { getLocale } from "../../i18n";
 import { escapeHtml } from "../../lib/escape-html";
 import { unstackValue, type ChartSeriesData, type XAxisKind } from "./chart-data";
 import { ERROR_SERIES_ID_PREFIX } from "./error-bars";
+import { FIT_SERIES_ID_PREFIX, MARK_SERIES_ID_PREFIX } from "./chart-fit";
 import { formatFullDateTime } from "./time-axis-format";
 
 /** ツールチップの丸印に使う既定色 */
@@ -35,9 +36,10 @@ function markerHtml(color: unknown): string {
   return `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${safeMarkerColor(color)};margin-right:4px"></span>`;
 }
 
-/** 誤差の系列（ひげの飾り）はツールチップの行にしない */
+/** 飾りの系列（誤差のひげ・当てはめ線・目印）はツールチップの行にしない */
+const DECORATION_PREFIXES = [ERROR_SERIES_ID_PREFIX, FIT_SERIES_ID_PREFIX, MARK_SERIES_ID_PREFIX];
 function isErrorBarParam(p: any): boolean {
-  return typeof p?.seriesId === "string" && p.seriesId.startsWith(ERROR_SERIES_ID_PREFIX);
+  return typeof p?.seriesId === "string" && DECORATION_PREFIXES.some((x) => p.seriesId.startsWith(x));
 }
 
 /** 値に「 ± 誤差」を添える。value はエスケープ済みの文字列。誤差が無ければそのまま */

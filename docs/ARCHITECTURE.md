@@ -577,7 +577,16 @@ talks to LLM and embedding backends.
   columns, joining, panel labels; never per-panel axes). Applying a type that
   makes two or more panels to a figure whose series are all still in panel 0
   assigns the series to panels in order (extra series go to the last panel);
-  a figure already split is not reassigned. Figure types can express all of
+  a figure already split is not reassigned. A series can also carry a
+  least-squares straight line (`fit: "linear"`, numeric X axes only), fitted
+  in the coordinates the figure draws — a log axis fits `log10` of the
+  values, so the line is straight on screen and the equation and R² beside it
+  describe that line. The figure can carry up to 20 marks (`marks`: vertical
+  or horizontal lines and bands, with an optional label, for one panel or
+  all), drawn with ECharts `markLine` / `markArea` on a hidden series per
+  panel and axis; mark values are added to that series' data so a limit
+  outside the data still shows. Fitted lines and marks are kept out of the
+  legend and the tooltip like error whiskers. Figure types can express all of
   these, but an error column is only ever assigned by name hints — a type
   never writes one directly. **Tables with a date/time column** complement it on the input
   side: any standard table can be given a `datetime-auto` column (from

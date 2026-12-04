@@ -135,6 +135,7 @@ import {
 } from "./tooltip-formatters";
 import { buildErrorBarData, ERROR_SERIES_ID_PREFIX, errorBarSeries } from "./error-bars";
 import { equalAspectRanges } from "./equal-aspect";
+import { FIT_SERIES_ID_PREFIX, fitEquationText, fitLinear, MARK_SERIES_ID_PREFIX } from "./chart-fit";
 // 記録テーブルの名前（キャプション）を参照表示に使う。Provider が無い場所でも
 // 動くよう optional 版で読む
 import { useTableMetaStoreOptional } from "../../features/table-meta/store";
@@ -1732,6 +1733,8 @@ export function buildChart(
   // 本文を出す係（各列の最上段の枠に属する系列）の、option 上の添字 → 列
   const reporterColumnOf = new Map<number, number>();
 
+  // 枠ごとに置いた当てはめ線の式の数（2 本目以降の式を 1 行ずつ下げる）
+  const fitRowOfPanel = new Map<number, number>();
   panels.forEach((panel, p) => {
     const col = split ? p % config.panels.cols : 0;
     const row = split ? Math.floor(p / config.panels.cols) : 0;
@@ -1919,6 +1922,10 @@ export function buildChart(
     );
 
 
+    // 目印のうち、この枠に当たるもの。縦の線・帯の文字は枠の上端に並ぶので、
+    // そのときは当てはめ線の式を 1 行下げて重ならないようにする
+    const panelMarks = (config.marks ?? []).filter((m) => m.panelIndex === undefined || m.panelIndex === p);
+    const marksUseTopRow = panelMarks.some((m) => m.kind.startsWith("x-") && !!m.label);
     panel.view.series.forEach((s, k) => {
       const i = panel.indices[k];
       const sc = config.series[i];
@@ -2117,7 +2124,180 @@ export function buildChart(
           tooltipSeries.push(null);
         }
       }
+
+      // 当てはめ線: 数値の X 軸で、オフセット表示でない系列だけ。全点で当て、両端を結ぶ。
+      // 式と R² は線の右端に添える（線と重ならない側に置く）
+      if (sc?.fit === "linear" && result.xAxis === "value" && !panel.stackActive && !isHistogram) {
+        const onRight = panel.useRight && sc?.axis === "right";
+        const logY = onRight ? yRightLog : yLog;
+        const fit = fitLinear(points, { logX: xLog, logY });
+        if (fit) {
+          const yInverse = !!(onRight ? config.yRightAxisDetail : config.yAxisDetail).inverse;
+          const xInverse = !!config.xAxisDetail.inverse;
+          // 図の上で右上がりか（逆向きの軸は見た目の傾きを反転させる）
+          const risingOnScreen = (fit.to[1] >= fit.from[1]) !== yInverse !== xInverse;
+          // 式は線の上側の空いた三角の隅に置く: 右上がりなら左上、右下がりなら右上。
+          // 隅 = 線の左端（右端）の X と、線の上端の Y。同じ枠に当てはめ線が複数あれば 1 行ずつ下げる
+          const leftEnd = xInverse ? fit.to : fit.from;
+          const rightEnd = xInverse ? fit.from : fit.to;
+          const topY = yInverse ? Math.min(fit.from[1], fit.to[1]) : Math.max(fit.from[1], fit.to[1]);
+          const corner: [number, number] = [risingOnScreen ? leftEnd[0] : rightEnd[0], topY];
+          const fitRow = fitRowOfPanel.get(p) ?? 0;
+          fitRowOfPanel.set(p, fitRow + 1);
+          optionSeries.push({
+            id: `${FIT_SERIES_ID_PREFIX}${i}`,
+            name: `${FIT_SERIES_ID_PREFIX}${i}`,
+            type: "line",
+            data: [fit.from, fit.to],
+            silent: true,
+            showSymbol: false,
+            animation: false,
+            lineStyle: { width: CHART_LINE_WIDTHS.thin, type: "dashed" as const, color },
+            itemStyle: { color },
+            z: 3,
+            ...axisIndex,
+            markPoint: {
+              silent: true,
+              animation: false,
+              symbol: "circle",
+              symbolSize: 0,
+              label: {
+                show: true,
+                formatter: () => fitEquationText(fit, { logX: xLog, logY }),
+                position: risingOnScreen ? "right" : "left",
+                offset: [risingOnScreen ? 4 : -4, 8 + (marksUseTopRow ? 18 : 0) + fitRow * 16],
+                fontSize: CHART_FONT_SIZE - 2,
+                color,
+              },
+              data: [{ coord: corner }],
+            },
+          });
+          tooltipSeries.push(null);
+        }
+      }
     });
+
+    // 目印（基準線・帯・注記）: この枠に当たるものを、軸ごとに見えない系列へ載せて描く。
+    // 値は軸の範囲の入力欄と同じ読み方。読めない値・対数の軸で 0 以下は描かない
+    if (panelMarks.length > 0) {
+      const readX = (raw: string): number | string | null => {
+        if (result.xAxis === "category") return raw;
+        const v = parseX(raw);
+        return v === null || (xLog && v <= 0) ? null : v;
+      };
+      const sides = panel.useRight ? (["left", "right"] as const) : (["left"] as const);
+      for (const side of sides) {
+        const logY = side === "right" ? yRightLog : yLog;
+        const readY = (raw: string): number | null => {
+          const v = parseNumeric(raw);
+          return v === null || (logY && v <= 0) ? null : v;
+        };
+        const onThisSide = (m: (typeof panelMarks)[number]) =>
+          m.kind.startsWith("x-")
+            ? side === "left"
+            : (side === "right") === (panel.useRight && m.axis === "right");
+        const lines: any[] = [];
+        const areas: any[] = [];
+        // 軸の範囲に目印の値を含めるための点（データの外にあるしきい値も見えるように）
+        const extentX: number[] = [];
+        const extentY: number[] = [];
+        for (const m of panelMarks.filter(onThisSide)) {
+          const isX = m.kind.startsWith("x-");
+          const read = isX ? readX : readY;
+          const a = read(m.value);
+          if (a === null) continue;
+          const key = isX ? "xAxis" : "yAxis";
+          const label = m.label
+            ? {
+                show: true,
+                formatter: () => m.label,
+                fontSize: CHART_FONT_SIZE - 2,
+                color: CHART_INK,
+              }
+            : { show: false };
+          if (m.kind.endsWith("-line")) {
+            // 縦線の文字は横書きで、枠の上端の少し下・線の横に置く（線が右半分なら左側へ）。
+            // 横線の文字は線の右端の上に置く
+            const rightHalf =
+              isX && typeof a === "number" && panel.xExtent !== null && a > (panel.xExtent.min + panel.xExtent.max) / 2;
+            lines.push({
+              [key]: a,
+              label: isX
+                ? {
+                    ...label,
+                    position: "insideEnd",
+                    rotate: 0,
+                    distance: 0,
+                    verticalAlign: "top",
+                    align: rightHalf ? "right" : "left",
+                    padding: rightHalf ? [4, 4, 0, 0] : [4, 0, 0, 4],
+                  }
+                : { ...label, position: "insideEndTop" },
+            });
+            if (typeof a === "number") (isX ? extentX : extentY).push(a);
+          } else {
+            const b = read(m.to ?? "");
+            if (b === null) continue;
+            areas.push([{ [key]: a, label: { ...label, position: isX ? "insideTop" : "insideTopLeft" } }, { [key]: b }]);
+            for (const v of [a, b]) if (typeof v === "number") (isX ? extentX : extentY).push(v);
+          }
+        }
+        if (lines.length === 0 && areas.length === 0) continue;
+        // 範囲を広げる点の相手の座標: この枠の最初のデータ点（無ければ広げない）
+        const firstPoint = (() => {
+          for (const vs of panel.view.series) {
+            for (const pt of vs.points as Array<[unknown, unknown]>) {
+              const [x, y] = Array.isArray(pt) ? pt : [null, pt];
+              if (typeof y === "number" && Number.isFinite(y)) return { x, y };
+            }
+          }
+          return null;
+        })();
+        const extentData: unknown[] = [];
+        if (firstPoint && result.xAxis !== "category") {
+          for (const v of extentY) extentData.push([firstPoint.x, v]);
+          for (const v of extentX) extentData.push([v, firstPoint.y]);
+        }
+        const markAxisIndex = split
+          ? { xAxisIndex: p, yAxisIndex: yAxisBase + (side === "right" ? 1 : 0) }
+          : panel.useRight
+            ? { yAxisIndex: side === "right" ? 1 : 0 }
+            : {};
+        optionSeries.push({
+          id: `${MARK_SERIES_ID_PREFIX}${p}-${side}`,
+          name: `${MARK_SERIES_ID_PREFIX}${p}-${side}`,
+          type: "line",
+          data: extentData,
+          silent: true,
+          showSymbol: false,
+          animation: false,
+          lineStyle: { opacity: 0 },
+          ...markAxisIndex,
+          ...(lines.length > 0
+            ? {
+                markLine: {
+                  silent: true,
+                  animation: false,
+                  symbol: "none",
+                  lineStyle: { color: CHART_INK, width: 1, type: "dashed" as const, opacity: 0.7 },
+                  data: lines,
+                },
+              }
+            : {}),
+          ...(areas.length > 0
+            ? {
+                markArea: {
+                  silent: true,
+                  animation: false,
+                  itemStyle: { color: CHART_INK, opacity: 0.08 },
+                  data: areas,
+                },
+              }
+            : {}),
+        });
+        tooltipSeries.push(null);
+      }
+    }
   });
 
   // パネル記号 (a)(b)(c)(d)。枠の左上の内側に置く。外に出すと、つなげたときに
@@ -2237,7 +2417,12 @@ export function buildChart(
           ? { formatter: stackTooltipFormatter(locale, result.xAxis, tooltipSeries) }
           : result.xAxis === "time"
             ? { formatter: timeTooltipFormatter(locale, tooltipSeries) }
-            : tooltipSeries.some((ts) => ts?.errors)
+            : // 誤差のある系列・当てはめ線・目印があるときは、飾りの系列を行にしない formatter を使う
+              // （既定の軸のツールチップは、見えない系列も行に出す）
+              tooltipSeries.some((ts) => ts?.errors) ||
+                optionSeries.some(
+                  (s) => typeof s.id === "string" && (s.id.startsWith(FIT_SERIES_ID_PREFIX) || s.id.startsWith(MARK_SERIES_ID_PREFIX))
+                )
               ? { formatter: errorTooltipFormatter(tooltipSeries) }
               : {}),
     },

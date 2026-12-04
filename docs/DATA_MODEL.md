@@ -4486,8 +4486,13 @@ Defined in `src/lib/storage/types.ts`. The methods cluster into:
   as. `seriesStyle` applies to every series; `perSeries` (up to 8 items, item
   `i` for series `i + 1`) is laid over it in series order and is the only
   place a type can put one series on the right Y axis (`axis`), so a type can
-  describe two Y axes or a line drawn over bars. Older versions of Graphium
-  read such a type but drop the keys they do not know. Every
+  describe two Y axes or a line drawn over bars. Both can also turn on a
+  fitted straight line (`fit: "linear"`). `config.marks` (up to 20 items of
+  `{ kind: "x-line" | "y-line" | "x-band" | "y-band", value, to?, label?,
+  axis?: "right", panelIndex? }`, values as axis-value strings, `to` only for
+  bands) replaces the chart's marks when the type is applied; a type without
+  `marks` leaves them as they are, and `[]` removes them. Older versions of
+  Graphium read such a type but drop the keys they do not know. Every
   entry is re-validated on read and invalid ones are dropped; saving an
   existing `id` replaces it, up to 100 types. A type only carries axis and
   appearance settings from an allow-list — never series, data sources or
