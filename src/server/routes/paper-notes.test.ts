@@ -40,7 +40,7 @@ describe("POST /api/paper-notes/read", () => {
     expect(res.status).toBe(200);
     const json = await res.json();
     expect(json.entries).toEqual([
-      { id: "p1", text: "27.5 g", step: 2, kind: "add", replaces: null, unsure: ["27.5"], box: [0.1, 0.2, 0.3, 0.04], after: null },
+      { id: "p1", text: "27.5 g", step: 2, kind: "add", replaces: null, unsure: ["27.5"], box: [0.1, 0.2, 0.3, 0.04], after: null, cell: null },
     ]);
     expect(json.model).toBe("m1");
     const call = vi.mocked(runAgentLoop).mock.calls[0][0];

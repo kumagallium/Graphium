@@ -10,9 +10,13 @@ const update = (records: PaperRecord[], id: string, patch: (r: PaperRecord) => P
 export const setText = (records: PaperRecord[], id: string, text: string): PaperRecord[] =>
   update(records, id, (r) => ({ ...r, text }));
 
-/** 入れる場所を変える（並びの行番号。0 は本文の先頭、null は未決） */
+/** 入れる場所を変える（並びの行番号。0 は本文の先頭、null は未決）。入れるセルは外れる */
 export const setPlace = (records: PaperRecord[], id: string, place: number | null): PaperRecord[] =>
-  update(records, id, (r) => ({ ...r, place }));
+  update(records, id, (r) => ({ ...r, place, cell: null }));
+
+/** 入れるセルを選ぶ（null はセルに入れず、表のすぐ下へ） */
+export const setCell = (records: PaperRecord[], id: string, cell: [number, number] | null): PaperRecord[] =>
+  update(records, id, (r) => ({ ...r, cell }));
 
 /** 「入れない」へ移す。元の kind は戻せるよう覚える */
 export const exclude = (records: PaperRecord[], id: string): PaperRecord[] =>
@@ -43,7 +47,7 @@ export const hasNumber = (text: string): boolean => /[0-9０-９]/.test(text);
 export function toInsertItems(
   records: PaperRecord[],
   outline: PaperPlaceLine[],
-): { place: number; text: string; recordId: string; edited: boolean }[] {
+): { place: number; text: string; recordId: string; edited: boolean; cell: [number, number] | null }[] {
   const ordered = records
     .map((r, i) => ({ r, i }))
     .sort((a, b) => {
@@ -52,14 +56,14 @@ export function toInsertItems(
       if (ta !== tb) return ta < tb ? -1 : 1;
       return a.i - b.i;
     });
-  const items: { place: number; text: string; recordId: string; edited: boolean }[] = [];
+  const items: { place: number; text: string; recordId: string; edited: boolean; cell: [number, number] | null }[] = [];
   for (const { r } of ordered) {
     if (r.kind === "skip" || r.place === null) continue;
     // 並びの範囲外（0 〜 行数）は入れない
     if (!Number.isInteger(r.place) || r.place < 0 || r.place > outline.length) continue;
     const text = r.text.trim();
     if (!text) continue;
-    items.push({ place: r.place, text, recordId: r.id, edited: r.text !== r.initialText });
+    items.push({ place: r.place, text, recordId: r.id, edited: r.text !== r.initialText, cell: r.cell });
   }
   return items;
 }

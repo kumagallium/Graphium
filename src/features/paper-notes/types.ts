@@ -15,6 +15,11 @@ export type PaperRecord = {
   replaces: string | null;
   /** AI が読みに自信が無かった語 */
   unsure: string[];
+  /**
+   * 入れる表のセル [行, 列]（1 から。1 行目は見出し）。place がその表の行で、空のセルのときだけ。
+   * null のときは place の行のすぐ下へ段落で入れる
+   */
+  cell: [number, number] | null;
   /** 写真の幅と高さを 1 とした [left, top, width, height]。場所が分からなければ null */
   box: [number, number, number, number] | null;
   /** skip にする前の kind（戻すために覚える） */

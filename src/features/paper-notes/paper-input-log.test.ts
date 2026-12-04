@@ -42,3 +42,36 @@ describe("paper-input-log", () => {
     expect(got.find((r) => r.blockId === "b")?.edited).toBe(true);
   });
 });
+
+describe("paper-input-log の表のセル", () => {
+  beforeEach(() => resetPaperInputLog());
+  const cellRec = (blockId: string, row: number, col: number, model = "m1") => ({ blockId, model, cell: { row, col } });
+
+  it("同じ表の 2 つのセルが上書きし合わず、両方残る。同じセルは上書き", () => {
+    logPaperInput("n1", cellRec("t", 2, 3));
+    logPaperInput("n1", cellRec("t", 3, 3));
+    logPaperInput("n1", cellRec("t", 2, 3, "new"));
+    const got = takePaperInputs("n1", new Set(["t"]));
+    expect(got).toHaveLength(2);
+    expect(got.find((r) => r.cell?.row === 2)?.model).toBe("new");
+  });
+
+  it("文書に表が無ければ全セル分が捨てられ、drop は表のセル全部を消す", () => {
+    logPaperInput("n1", cellRec("t", 2, 3));
+    logPaperInput("n1", cellRec("t", 3, 3));
+    logPaperInput("n1", rec("a"));
+    expect(takePaperInputs("n1", new Set(["a"])).map((r) => r.blockId)).toEqual(["a"]);
+    logPaperInput("n1", cellRec("t", 2, 3));
+    logPaperInput("n1", cellRec("t", 3, 3));
+    dropPaperInput("n1", "t");
+    expect(takePaperInputs("n1", new Set(["t"]))).toEqual([]);
+  });
+
+  it("restore はセルごとに、新しい記録を優先して戻す", () => {
+    logPaperInput("n1", cellRec("t", 2, 3, "new"));
+    restorePaperInputs("n1", [cellRec("t", 2, 3, "old"), cellRec("t", 3, 3, "old")]);
+    const got = takePaperInputs("n1", new Set(["t"]));
+    expect(got).toHaveLength(2);
+    expect(got.find((r) => r.cell?.row === 2)?.model).toBe("new");
+  });
+});

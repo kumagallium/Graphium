@@ -44,6 +44,7 @@ const rec = (id: string, over: Partial<PaperRecord>): PaperRecord => ({
   initialText: over.text ?? over.read ?? "",
   step: null,
   place: null,
+  cell: null,
   kind: "add",
   replaces: null,
   unsure: [],
@@ -110,6 +111,40 @@ export const ReviewNoBox: Story = {
     selectedId: "e3",
   },
 };
+// 表のある並び: 計画の表（見出し行 + 3 行）。空のセルに値が書かれた紙
+const planTable = [
+  ["材料", "計画", "実測"],
+  ["水", "170 g", ""],
+  ["強力粉", "250 g", ""],
+  ["塩", "5 g", ""],
+];
+const tableOutline: PaperPlaceLine[] = [
+  { kind: "stepStart", step: 1, text: "計量", blockId: "t-step" },
+  { kind: "block", step: 1, text: "材料 | 計画 | 実測", blockId: "t-table", table: planTable },
+  { kind: "stepEnd", step: 1, blockId: "t-step" },
+];
+const tableRecords: PaperRecord[] = [
+  // 空のセルに入る（AI が決めたセル）
+  rec("c1", { read: "172 g", step: 1, place: 2, cell: [2, 3], box: [0.5, 0.2, 0.2, 0.05] }),
+  // 訂正はセルに入れない: 行と列の名前を添えて、表のすぐ下へ
+  rec("c2", {
+    read: "175 g",
+    text: "水・計画: 訂正: 170 → 175",
+    initialText: "水・計画: 訂正: 170 → 175",
+    kind: "correct",
+    replaces: "170",
+    step: 1,
+    place: 2,
+    cell: null,
+    box: [0.3, 0.2, 0.2, 0.05],
+  }),
+  // 表のすぐ下に入る行。空のセルを選び直せる
+  rec("c3", { read: "251 g", step: 1, place: 2, cell: null, box: [0.5, 0.3, 0.2, 0.05] }),
+];
+export const ReviewTableCells: Story = {
+  args: { stage: "review", photoName: "IMG_2042.jpg", photoUrl: photo, records: tableRecords, outline: tableOutline, selectedId: "c1" },
+};
+
 export const ErrorState: Story = {
   args: { stage: "error", errorMessage: "つないでいるモデルは、画像を読めません。画像に対応したモデルを選んでください" },
 };

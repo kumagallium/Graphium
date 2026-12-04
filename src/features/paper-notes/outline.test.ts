@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { collectAllSteps } from "../../blocks/step/view";
-import { buildPaperOutline, lastLineOfStep, toServerOutline } from "./outline";
+import { buildPaperOutline, cellColName, cellRowName, lastLineOfStep, toServerOutline, withCellPrefix, isFillableCell } from "./outline";
 
 const para = (id: string, text: string, children: any[] = []) => ({
   id,
@@ -178,5 +178,92 @@ describe("lastLineOfStep", () => {
     expect(lastLineOfStep(o, 1)).toBe(3);
     expect(lastLineOfStep(o, 2)).toBe(5);
     expect(lastLineOfStep(o, 3)).toBeNull();
+  });
+});
+
+describe("表の中身（table）", () => {
+  const tCell = (text: string) => ({ type: "tableCell", props: {}, content: text ? [{ type: "text", text, styles: {} }] : [] });
+  const aCell = (text: string) => (text ? [{ type: "text", text, styles: {} }] : []);
+  const tbl = (rows: any[][]) => ({
+    id: "t",
+    type: "table",
+    content: { type: "tableContent", columnWidths: [100, 100], rows: rows.map((cells) => ({ cells })) },
+    children: [],
+  });
+
+  it("tableCell 形式・旧 inline 配列形式の両方から、行 × 列の文字を取る。text は見出し行のまま", () => {
+    for (const cell of [tCell, aCell]) {
+      const o = buildPaperOutline([tbl([[cell("材料"), cell("計画")], [cell("水"), cell("")]])]);
+      expect(o[0]).toMatchObject({ kind: "block", text: "材料 | 計画", table: [["材料", "計画"], ["水", ""]] });
+    }
+    // 形式の混在
+    expect((buildPaperOutline([tbl([[tCell("a"), aCell("b")]])])[0] as any).table).toEqual([["a", "b"]]);
+  });
+
+  it("セルの文字は 40 字で切る・改行は空白にする", () => {
+    const o = buildPaperOutline([tbl([[tCell("あ".repeat(60)), tCell("a\nb")]])]);
+    expect((o[0] as any).table[0][0]).toHaveLength(40);
+    expect((o[0] as any).table[0][1]).toBe("a b");
+  });
+
+  it("60 行・12 列を超える表、行が 0 の表、空の行がある表は table を付けない", () => {
+    const row = (n: number) => Array.from({ length: n }, () => tCell("a"));
+    expect((buildPaperOutline([tbl(Array.from({ length: 60 }, () => row(2)))])[0] as any).table).toHaveLength(60);
+    expect((buildPaperOutline([tbl(Array.from({ length: 61 }, () => row(2)))])[0] as any).table).toBeUndefined();
+    expect((buildPaperOutline([tbl([row(12)])])[0] as any).table).toHaveLength(1);
+    expect((buildPaperOutline([tbl([row(13)])])[0] as any).table).toBeUndefined();
+    expect((buildPaperOutline([tbl([])])[0] as any).table).toBeUndefined();
+    expect((buildPaperOutline([tbl([row(2), []])])[0] as any).table).toBeUndefined();
+  });
+
+  it("表でないブロックには付かない", () => {
+    expect((buildPaperOutline([para("p", "a")])[0] as any).table).toBeUndefined();
+  });
+
+  it("toServerOutline は table も送り、合計字数に表の文字も数える", () => {
+    const o = buildPaperOutline([tbl([[tCell("材料"), tCell("計画")], [tCell("水"), tCell("")]])]);
+    expect(toServerOutline(o, 0)![0]).toEqual({ kind: "block", step: null, text: "材料 | 計画", table: [["材料", "計画"], ["水", ""]] });
+    expect(JSON.stringify(toServerOutline(o, 0))).not.toContain("blockId");
+    // 40 字 × 2 列 × 60 行 = 4800 字の表 5 つ = 24000 字 > 20000（text は 40 字ずつ）
+    const big = () => tbl(Array.from({ length: 60 }, () => [tCell("あ".repeat(40)), tCell("あ".repeat(40))]));
+    expect(toServerOutline(buildPaperOutline([big(), big(), big(), big()]), 0)).not.toBeNull();
+    // 超えたら、まず表の中身を外して送る（場所は決められる。セルは決めない）
+    const stripped = toServerOutline(buildPaperOutline([big(), big(), big(), big(), big()]), 0);
+    expect(stripped).not.toBeNull();
+    expect(stripped!.every((l) => !("table" in l))).toBe(true);
+  });
+
+  it("結合セルのある表・列の数がそろわない表には table を付けない", () => {
+    const merged = tbl([[tCell("材料"), tCell("計画")], [tCell("水"), tCell("")]]);
+    merged.content.rows[0].cells[0].props = { colspan: 2 };
+    expect(buildPaperOutline([merged])[0]).not.toHaveProperty("table");
+    const ragged = tbl([[tCell("材料"), tCell("計画")], [tCell("水")]]);
+    expect(buildPaperOutline([ragged])[0]).not.toHaveProperty("table");
+  });
+
+  it("保護された列は lockedCols に入り、その列のセルは入れられない", () => {
+    const doc = [tbl([[tCell("材料"), tCell("計画"), tCell("実測")], [tCell("水"), tCell(""), tCell("")]])];
+    const o = buildPaperOutline(doc, { lockedColumnNames: () => new Set(["実測"]) });
+    expect(o[0]).toMatchObject({ lockedCols: [3] });
+    expect(isFillableCell(o[0], 2, 2)).toBe(true);
+    expect(isFillableCell(o[0], 2, 3)).toBe(false);
+    expect(isFillableCell(o[0], 1, 2)).toBe(false);
+    expect(isFillableCell(o[0], 2, 1)).toBe(false);
+    expect(isFillableCell(o[0], 9, 9)).toBe(false);
+  });
+});
+
+describe("行・列の名前", () => {
+  const t = (k: string) => ({ "paperNotes.cellRowN": "{n} 行目", "paperNotes.cellColN": "{n} 列目", "paperNotes.cellPrefix": "{row}・{col}: {text}" })[k] ?? k;
+  const table = [["材料", "計画"], ["水", ""], ["", ""]];
+  it("左端のセル・見出しの行の文字。空なら n 行目・n 列目", () => {
+    expect(cellRowName(table, 2, t)).toBe("水");
+    expect(cellRowName(table, 3, t)).toBe("3 行目");
+    expect(cellColName(table, 2, t)).toBe("計画");
+    expect(cellColName([["", ""]], 1, t)).toBe("1 列目");
+  });
+  it("名前を頭に添える。文の中の {text} は化けない", () => {
+    expect(withCellPrefix(table, 2, 2, "訂正: 170 → 175", t)).toBe("水・計画: 訂正: 170 → 175");
+    expect(withCellPrefix(table, 2, 2, "{row}{text}", t)).toBe("水・計画: {row}{text}");
   });
 });

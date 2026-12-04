@@ -8,7 +8,7 @@ import type { GenerationLanguage } from "../../lib/language";
 import { getMeetingAiModelName } from "../settings/store";
 import { cleanupHeaders, CleanupMessageError } from "../meeting-recorder/cleanup-service";
 import { badOutputMessage } from "../meeting-recorder/bad-output";
-import { lastLineOfStep, toServerOutline, type PaperPlaceLine } from "./outline";
+import { isFillableCell, lastLineOfStep, toServerOutline, withCellPrefix, type PaperPlaceLine } from "./outline";
 import type { PaperRecord, PaperStep } from "./types";
 
 export type PreparedImage = { data: string; mediaType: "image/jpeg" };
@@ -78,6 +78,7 @@ type ServerEntry = {
   unsure?: unknown;
   box?: unknown;
   after?: unknown;
+  cell?: unknown;
 };
 
 const isBox = (b: unknown): b is [number, number, number, number] =>
@@ -141,11 +142,33 @@ export async function readPaperNotes(params: {
         : step !== null
           ? lastLineOfStep(params.outline, step)
           : null;
+    // 表のセル: place がその表の行で、範囲内のときだけ。訂正・空でないセル・見出しの行は、
+    // 印刷の値を書き換えることになるのでセルに入れず、行と列の名前を添えて表のすぐ下の段落にする
+    let cell: [number, number] | null = null;
+    let finalText = text;
+    const placed = place !== null && place > 0 ? params.outline[place - 1] : null;
+    const table = placed && placed.kind === "block" ? placed.table : undefined;
+    // AI が after で決めた行のときだけ（ステップの最後の行への落とし先には付けない）
+    if (table && e.after === place && Array.isArray(e.cell) && e.cell.length === 2) {
+      const [row, col] = e.cell as unknown[];
+      if (
+        typeof row === "number" && Number.isInteger(row) && row >= 1 && row <= table.length &&
+        typeof col === "number" && Number.isInteger(col) && col >= 1 && col <= table[row - 1].length
+      ) {
+        // 保護された列・計算が書き込む列も、セルには入れない
+        if (kind === "correct" || !isFillableCell(placed, row, col)) {
+          finalText = withCellPrefix(table, row, col, text, t);
+        } else {
+          cell = [row, col];
+        }
+      }
+    }
     records.push({
       id: e.id,
       read,
-      text,
-      initialText: text,
+      text: finalText,
+      initialText: finalText,
+      cell,
       step,
       place,
       kind,

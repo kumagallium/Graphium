@@ -38,3 +38,15 @@ describe("buildDocumentProvenanceBundle + paperInputs", () => {
     expect("graphium:paperInputs" in node).toBe(false);
   });
 });
+
+describe("paperInputs の cell", () => {
+  it("表のセルに入れた記録は cell（行・列）を出す。無ければ出さない", () => {
+    const bundle = buildDocumentProvenanceBundle(prov([{ blockId: "t", cell: { row: 2, col: 3 } }, { blockId: "p" }]))!;
+    const node = bundle["@graph"].find((n) => n["@id"] === "rev_001")!;
+    expect(node["graphium:paperInputCount"]).toBe(2);
+    expect(node["graphium:paperInputs"]).toEqual([
+      { "graphium:blockId": "t", "graphium:cell": { "graphium:row": 2, "graphium:col": 3 } },
+      { "graphium:blockId": "p" },
+    ]);
+  });
+});

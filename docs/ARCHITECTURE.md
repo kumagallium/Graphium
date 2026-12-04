@@ -276,15 +276,24 @@ talks to LLM and embedding backends.
   (base64 only, JPEG / PNG / WebP; the server never fetches a URL) and,
   optionally, an `outline` of the body (numbered lines: each step's heading,
   the blocks directly inside it and its end, plus the top-level blocks
-  outside steps; up to 600 lines of 120 characters, a table as its first
-  row) and asks the user's vision-capable model for each handwritten
+  outside steps; up to 600 lines of 120 characters; a table line carries its
+  first row as text and its cells as `table`, up to 60 rows, 12 columns and
+  40 characters per cell) and asks the user's vision-capable model for each handwritten
   addition: its `text`, the `step` it belongs to (or null), a `kind`
   (`add` / `correct` / `general`), the `unsure` parts, a `box` position and,
   when an outline was sent, `after`: the outline line the note sits nearest
-  to (0 = top of the body; null = undecided). The client adds each checked
+  to (0 = top of the body; null = undecided), and `cell` (`[row, column]`,
+  1-based) when the writing sits inside a table cell. For a cell the model
+  also returns the printed row and column labels it read from the photo;
+  the server checks them against the table and, when a label is unique in
+  the table, uses the row or column the label names (this corrects an
+  off-by-one count). The client adds each checked
   note as a new paragraph just below that line (inside the step for a
-  heading or a line in it, outside for a step's end), never inside a table
-  and never by rewriting existing text. A model that cannot read images is
+  heading or a line in it, outside for a step's end). A value read from an
+  empty table cell is written into that cell if the cell is still empty at
+  that moment; a correction of a printed cell value, or a cell that is no
+  longer empty, becomes a paragraph just below the table that names the row
+  and column. Existing text and cell values are never rewritten. A model that cannot read images is
   refused with `MODEL_NO_VISION`. Like the other write routes it sits inside
   the cross-site write-origin guard, and the result is only a proposal the
   user checks before anything is added to the note.

@@ -1110,6 +1110,8 @@ type PaperInputRecord = {
   sourceFileId?: string;  // the photo material's (image) fileId
   model?: string;         // the model that read the photo
   edited?: true;          // the user corrected the AI's reading before adding
+  cell?: { row: number; col: number };  // set when the value went into a table cell;
+                                        // blockId is then the table block (1-based, row 1 = first row)
 };
 ```
 
@@ -1121,8 +1123,10 @@ optional, so documents written by older builds load unchanged. In the
 PROV-JSON-LD edit-log bundle, the revision `Entity` gets
 `graphium:paperInputCount` and `graphium:paperInputs` (per paragraph:
 `graphium:blockId`, and when present `graphium:sourceFileId` /
-`graphium:model` / `graphium:edited`); the same array is also inside
-`graphium:summary`.
+`graphium:model` / `graphium:edited` / `graphium:cell` with
+`graphium:row` and `graphium:col`); the same array is also inside
+`graphium:summary`. Several records may share one `blockId` when several
+cells of one table were filled.
 
 **What makes a revision.** A save appends a revision only when the
 comparison in `diff.ts` finds a difference. The comparison covers

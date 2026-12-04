@@ -130,3 +130,77 @@ describe("readPaperNotes の守り", () => {
     expect(r.records[0].text.match(/180/g)).toHaveLength(1);
   });
 });
+
+describe("readPaperNotes の表のセル", () => {
+  beforeEach(() => vi.restoreAllMocks());
+  // 7 行目が表（見出し + 水（計画に値あり・実測は空）+ 塩（どちらも空））
+  const table = [
+    ["材料", "計画", "実測"],
+    ["水", "170", ""],
+    ["塩", "", ""],
+  ];
+  const tableOutline: PaperPlaceLine[] = [
+    { kind: "stepStart", step: 1, text: "混合", blockId: "b1" },
+    { kind: "block", step: 1, text: "材料 | 計画 | 実測", blockId: "tb", table },
+    { kind: "stepEnd", step: 1, blockId: "b1" },
+    { kind: "stepStart", step: 2, text: "焼成", blockId: "b2" },
+    { kind: "stepEnd", step: 2, blockId: "b2" },
+  ];
+  const read = async (entries: unknown[], out = tableOutline) => {
+    const f = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(okRes(entries));
+    const r = await readPaperNotes({ steps, outline: out, image, language: "ja" });
+    return { r, body: JSON.parse(f.mock.calls[0][1]!.body as string) };
+  };
+
+  it("table を送り、空のセルを指す add はそのセルに入れる（文は読んだまま）", async () => {
+    const { r, body } = await read([{ id: "e1", text: "172", step: 1, after: 2, cell: [2, 3], kind: "add" }]);
+    expect(body.outline[1].table).toEqual(table);
+    expect(r.records[0]).toMatchObject({ place: 2, cell: [2, 3], text: "172", initialText: "172" });
+  });
+
+  it("訂正はセルに入れず、行と列の名前を添える", async () => {
+    const { r } = await read([{ id: "e1", text: "175", step: 1, after: 2, cell: [2, 2], kind: "correct", replaces: "170" }]);
+    const rec = r.records[0];
+    expect(rec.cell).toBeNull();
+    expect(rec.place).toBe(2);
+    expect(rec.text).toContain("水");
+    expect(rec.text).toContain("計画");
+    expect(rec.text).toContain("175");
+    expect(rec.initialText).toBe(rec.text);
+  });
+
+  it("空でないセルを指す add も、セルに入れず名前を添える", async () => {
+    const { r } = await read([{ id: "e1", text: "180", step: 1, after: 2, cell: [2, 2], kind: "add" }]);
+    expect(r.records[0].cell).toBeNull();
+    expect(r.records[0].text).toContain("水");
+    expect(r.records[0].text).toContain("計画");
+    expect(r.records[0].text).toContain("180");
+  });
+
+  it("名前が空なら「n 行目」「n 列目」に。利用者の文字の {text} は化けない", async () => {
+    const t2 = [["", "", "計画"], ["", "170", ""]];
+    const o: PaperPlaceLine[] = [
+      { kind: "stepStart", step: 1, text: "混合", blockId: "b1" },
+      { kind: "block", step: 1, text: "", blockId: "tb", table: t2 },
+      { kind: "stepEnd", step: 1, blockId: "b1" },
+      { kind: "stepStart", step: 2, text: "焼成", blockId: "b2" },
+      { kind: "stepEnd", step: 2, blockId: "b2" },
+    ];
+    const { r } = await read([{ id: "e1", text: "{row}{text}", step: 1, after: 2, cell: [2, 2], kind: "add" }], o);
+    expect(r.records[0].text).toContain("2");
+    expect(r.records[0].text.match(/\{row\}\{text\}/g)).toHaveLength(1);
+  });
+
+  it("見出しの行・範囲外・表でない行・after が無いときは cell を付けない", async () => {
+    const { r } = await read([
+      { id: "e1", text: "a", step: 1, after: 2, cell: [1, 3], kind: "add" },
+      { id: "e2", text: "b", step: 1, after: 2, cell: [9, 1], kind: "add" },
+      { id: "e3", text: "c", step: 1, after: 1, cell: [2, 3], kind: "add" },
+      { id: "e4", text: "d", step: 1, after: null, cell: [2, 3], kind: "add" },
+      { id: "e5", text: "e", step: 1, after: 2, cell: "x", kind: "add" },
+    ]);
+    expect(r.records.map((x) => x.cell)).toEqual([null, null, null, null, null]);
+    // 範囲外・表でない行・after なしは文もそのまま
+    expect(r.records.slice(1).map((x) => x.text)).toEqual(["b", "c", "d", "e"]);
+  });
+});

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { PaperPlaceLine } from "./outline";
 import type { PaperRecord } from "./types";
-import { setText, setPlace, exclude, restore, canApply, toInsertItems, unresolvedCount, hasNumber } from "./review-state";
+import { setCell, setText, setPlace, exclude, restore, canApply, toInsertItems, unresolvedCount, hasNumber } from "./review-state";
 
 const rec = (id: string, over: Partial<PaperRecord> = {}): PaperRecord => ({
   id,
@@ -10,6 +10,7 @@ const rec = (id: string, over: Partial<PaperRecord> = {}): PaperRecord => ({
   initialText: `text-${id}`,
   step: 1,
   place: 2,
+  cell: null,
   kind: "add",
   replaces: null,
   unsure: [],
@@ -73,5 +74,30 @@ describe("review-state", () => {
     expect(hasNumber("26 度")).toBe(true);
     expect(hasNumber("２６度")).toBe(true);
     expect(hasNumber("こねる")).toBe(false);
+  });
+});
+
+describe("review-state のセル", () => {
+  it("setCell は対象の行だけ変える。setPlace で cell は null に戻る", () => {
+    const rs = [rec("a", { cell: [2, 3] }), rec("b")];
+    const out = setCell(rs, "b", [3, 1]);
+    expect(out[0].cell).toEqual([2, 3]);
+    expect(out[1].cell).toEqual([3, 1]);
+    expect(setCell(out, "b", null)[1].cell).toBeNull();
+    const moved = setPlace(out, "a", 3);
+    expect(moved[0]).toMatchObject({ place: 3, cell: null });
+    expect(moved[1].cell).toEqual([3, 1]);
+  });
+
+  it("toInsertItems は cell も返す（訂正・名前つきの行は cell が null のまま）", () => {
+    const items = toInsertItems(
+      [
+        rec("a", { cell: [2, 3] }),
+        rec("b", { kind: "correct", text: "水・計画: 訂正: 170 → 175", cell: null }),
+      ],
+      outline,
+    );
+    expect(items.map((i) => i.cell)).toEqual([[2, 3], null]);
+    expect(items[1].text).toBe("水・計画: 訂正: 170 → 175");
   });
 });
