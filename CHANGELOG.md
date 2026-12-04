@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.192.0](https://github.com/kumagallium/Graphium/compare/v0.191.1...v0.192.0) - 2026-12-04
+
+- [feat] Add handwritten notes from a photo of the printed plan to steps by @kumagallium in https://github.com/kumagallium/Graphium/pull/2062
+- feat(paper-notes): add each note just below the line it was written beside by @kumagallium in https://github.com/kumagallium/Graphium/pull/2076
+- feat(paper-notes): write a value read from an empty table cell into that cell by @kumagallium in https://github.com/kumagallium/Graphium/pull/2077
+
 ## [v0.191.1](https://github.com/kumagallium/Graphium/compare/v0.191.0...v0.191.1) - 2026-12-04
 
 - [fix] Knowledge: AI rewrites keep pages this build does not know by @kumagallium in https://github.com/kumagallium/Graphium/pull/2071
