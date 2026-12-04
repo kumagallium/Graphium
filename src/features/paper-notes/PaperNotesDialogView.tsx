@@ -1,0 +1,424 @@
+// 紙の写真から書き込みを入れるダイアログ（表示だけ。状態・読み取り・ノートへの書き込みは PaperNotesDialog が持つ）
+// 4 段階: pick（写真を選ぶ）→ reading（読み取り中）→ review（写真を見ながら確かめる）／ error
+
+import { useEffect, useRef, useState } from "react";
+import { ChevronDown, ChevronRight, ImageIcon, Loader2, Upload, X } from "lucide-react";
+import { DIALOG_LAYER } from "@/ui/z-layers";
+import { useT } from "../../i18n";
+import { formatDateTime } from "../../lib/format-datetime";
+import type { PaperRecord, PaperStep } from "./types";
+import { canApply, hasNumber, unresolvedCount } from "./review-state";
+
+export type PaperNotesStage = "pick" | "reading" | "review" | "error";
+
+export type PaperImageOption = { fileId: string; name: string; uploadedAt: string };
+
+export type PaperNotesDialogViewProps = {
+  stage: PaperNotesStage;
+  onClose: () => void;
+  // pick
+  images?: PaperImageOption[];
+  onPickFile?: (file: File) => void;
+  onPickMaterial?: (fileId: string) => void;
+  /** 選んだものが画像でなかった・保存できなかったときの案内 */
+  pickMessage?: string;
+  // reading
+  onCancel?: () => void;
+  // review
+  photoName?: string;
+  /** 写真を表示する URL（blob / data URL） */
+  photoUrl?: string;
+  records?: PaperRecord[];
+  steps?: PaperStep[];
+  selectedId?: string | null;
+  onSelect?: (id: string) => void;
+  onTextChange?: (id: string, text: string) => void;
+  onStepChange?: (id: string, step: number | null) => void;
+  onExclude?: (id: string) => void;
+  onRestore?: (id: string) => void;
+  onApply?: () => void;
+  // error
+  errorMessage?: string;
+  onRetry?: () => void;
+};
+
+const ghostBtn =
+  "rounded-md border border-border bg-background px-3 py-1.5 text-xs text-foreground hover:bg-muted transition-colors";
+const primaryBtn =
+  "rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed";
+
+/** 一覧に出す素材の上限 */
+export const MAX_PICK_IMAGES = 30;
+/** 選んだ書き込みを写真の下で拡大する倍率 */
+const ZOOM = 2.5;
+
+export function PaperNotesDialogView(props: PaperNotesDialogViewProps) {
+  const t = useT();
+  const { stage, onClose } = props;
+  return (
+    <div
+      className={`fixed inset-0 ${DIALOG_LAYER} flex items-center justify-center bg-black/40`}
+      onClick={(e) => {
+        // 読み取り中と確かめている間は、暗幕の押下では閉じない（直した内容が 1 回の押し間違いで消えないように）
+        if (e.target === e.currentTarget && stage !== "reading" && stage !== "review") onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={t("paperNotes.title")}
+        className="bg-background border border-border rounded-lg shadow-2xl w-full max-w-5xl max-h-[85vh] flex flex-col overflow-hidden"
+      >
+        <div className="flex items-center gap-3 px-4 py-3 border-b border-border">
+          <h2 className="text-sm font-semibold text-foreground">{t("paperNotes.title")}</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t("paperNotes.close")}
+            data-tooltip={t("paperNotes.close")}
+            className="ml-auto rounded p-1 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+          >
+            <X size={16} />
+          </button>
+        </div>
+        {stage === "pick" && <PickStage {...props} />}
+        {stage === "reading" && <ReadingStage {...props} />}
+        {stage === "review" && <ReviewStage {...props} />}
+        {stage === "error" && <ErrorStage {...props} />}
+      </div>
+    </div>
+  );
+}
+
+function PickStage({ images = [], onPickFile, onPickMaterial, pickMessage }: PaperNotesDialogViewProps) {
+  const t = useT();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
+  const shown = images.slice(0, MAX_PICK_IMAGES);
+  return (
+    <div className="flex-1 overflow-auto p-4">
+      <p className="mb-3 text-xs text-muted-foreground">{t("paperNotes.sendsToAi")}</p>
+      <div
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragging(false);
+          const file = e.dataTransfer.files?.[0];
+          if (file) onPickFile?.(file);
+        }}
+        className={`flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-4 py-6 transition-colors ${
+          dragging ? "border-primary bg-primary/5" : "border-border bg-card"
+        }`}
+      >
+        <Upload size={20} className="text-muted-foreground/60" aria-hidden />
+        <button type="button" onClick={() => inputRef.current?.click()} className={primaryBtn}>
+          {t("paperNotes.pickFile")}
+        </button>
+        <p className="text-xs text-muted-foreground">{t("paperNotes.dropHint")}</p>
+        <input
+          ref={inputRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          data-testid="paper-notes-file-input"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            if (file) onPickFile?.(file);
+          }}
+        />
+      </div>
+      {pickMessage && (
+        <p role="alert" className="mt-2 text-xs text-warning">
+          {pickMessage}
+        </p>
+      )}
+      {shown.length > 0 && (
+        <>
+          <p className="mb-2 mt-4 text-xs text-muted-foreground">{t("paperNotes.pickLabel")}</p>
+          <ul className="flex flex-col gap-2">
+            {shown.map((im) => (
+              <li key={im.fileId}>
+                <button
+                  type="button"
+                  onClick={() => onPickMaterial?.(im.fileId)}
+                  className="flex w-full items-center gap-3 rounded-lg border border-border bg-card p-3 text-left transition-colors hover:border-primary/40 hover:bg-primary/5"
+                >
+                  <ImageIcon size={14} className="shrink-0 text-muted-foreground" aria-hidden />
+                  <span className="min-w-0 flex-1 truncate text-sm text-foreground">{im.name}</span>
+                  <span className="shrink-0 text-[10px] text-muted-foreground">{formatDateTime(im.uploadedAt)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}
+
+function ReadingStage({ onCancel }: PaperNotesDialogViewProps) {
+  const t = useT();
+  return (
+    <>
+      <div className="flex flex-1 flex-col items-center justify-center gap-2 py-10">
+        <Loader2 size={20} className="animate-spin text-primary" aria-hidden />
+        <p className="text-sm text-foreground">{t("paperNotes.reading")}</p>
+      </div>
+      <div className="flex justify-end border-t border-border px-4 py-3">
+        <button type="button" onClick={onCancel} className={ghostBtn}>
+          {t("paperNotes.cancel")}
+        </button>
+      </div>
+    </>
+  );
+}
+
+function ErrorStage({ errorMessage, onRetry, onClose }: PaperNotesDialogViewProps) {
+  const t = useT();
+  return (
+    <>
+      <div className="flex-1 px-4 py-8">
+        <p role="alert" className="text-sm text-foreground">
+          {errorMessage}
+        </p>
+      </div>
+      <div className="flex justify-end gap-2 border-t border-border px-4 py-3">
+        <button type="button" onClick={onClose} className={ghostBtn}>
+          {t("paperNotes.close")}
+        </button>
+        <button type="button" onClick={onRetry} className={primaryBtn}>
+          {t("paperNotes.retry")}
+        </button>
+      </div>
+    </>
+  );
+}
+
+/** 写真と、選んでいる書き込みの枠・拡大の小窓 */
+function PhotoPane({ photoUrl, name, box }: { photoUrl?: string; name: string; box: PaperRecord["box"] }) {
+  const t = useT();
+  const imgRef = useRef<HTMLImageElement>(null);
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  const measure = () => {
+    const el = imgRef.current;
+    if (el && el.clientWidth > 0) setSize({ w: el.clientWidth, h: el.clientHeight });
+  };
+  useEffect(() => {
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, []);
+  if (!photoUrl) return null;
+  const ZOOM_H = 120;
+  let zoomStyle: React.CSSProperties | null = null;
+  if (box && size) {
+    const cx = box[0] + box[2] / 2;
+    const cy = box[1] + box[3] / 2;
+    zoomStyle = {
+      height: ZOOM_H,
+      backgroundImage: `url(${photoUrl})`,
+      backgroundRepeat: "no-repeat",
+      backgroundSize: `${size.w * ZOOM}px ${size.h * ZOOM}px`,
+      backgroundPosition: `${size.w / 2 - cx * size.w * ZOOM}px ${ZOOM_H / 2 - cy * size.h * ZOOM}px`,
+    };
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="relative inline-block max-w-full self-start">
+        <img
+          ref={imgRef}
+          src={photoUrl}
+          alt={t("paperNotes.photoAlt")}
+          title={name}
+          onLoad={measure}
+          className="block max-h-[45vh] max-w-full rounded border border-border object-contain"
+        />
+        {box && (
+          <div
+            data-testid="paper-notes-box"
+            className="pointer-events-none absolute rounded-sm border-2 border-primary bg-primary/10"
+            style={{
+              left: `${box[0] * 100}%`,
+              top: `${box[1] * 100}%`,
+              width: `${box[2] * 100}%`,
+              height: `${box[3] * 100}%`,
+            }}
+          />
+        )}
+      </div>
+      {zoomStyle && (
+        <div
+          role="img"
+          aria-label={t("paperNotes.zoomAlt")}
+          data-testid="paper-notes-zoom"
+          className="w-full overflow-hidden rounded border border-border bg-card"
+          style={{ ...zoomStyle, maxWidth: size?.w }}
+        />
+      )}
+    </div>
+  );
+}
+
+function ReviewStage({
+  photoName = "",
+  photoUrl,
+  records = [],
+  steps = [],
+  selectedId,
+  onSelect,
+  onTextChange,
+  onStepChange,
+  onExclude,
+  onRestore,
+  onApply,
+  onClose,
+}: PaperNotesDialogViewProps) {
+  const t = useT();
+  const [skipOpen, setSkipOpen] = useState(false);
+  const items = records.filter((r) => r.kind !== "skip");
+  const skips = records.filter((r) => r.kind === "skip");
+  const unresolved = unresolvedCount(records);
+  const applicable = canApply(records);
+  const selected = records.find((r) => r.id === selectedId) ?? null;
+  return (
+    <>
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-4 md:flex-row">
+        <div className="md:w-2/5 md:shrink-0">
+          <PhotoPane photoUrl={photoUrl} name={photoName} box={selected?.box ?? null} />
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="mb-2 flex items-center gap-2">
+            <span className="min-w-0 truncate text-xs font-medium text-foreground">
+              {t("paperNotes.summary", { name: photoName, n: String(items.length) })}
+            </span>
+          </div>
+          {unresolved > 0 && (
+            <p role="status" className="mb-2 text-xs text-warning">
+              {t("paperNotes.unresolved", { n: String(unresolved) })}
+            </p>
+          )}
+          {items.length === 0 ? (
+            <p className="py-6 text-center text-xs text-muted-foreground">{t("paperNotes.emptyReview")}</p>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {items.map((r) => {
+                const undecided = r.step === null;
+                const isSelected = r.id === selectedId;
+                return (
+                  <li
+                    key={r.id}
+                    onClick={() => onSelect?.(r.id)}
+                    onFocusCapture={() => onSelect?.(r.id)}
+                    className={`flex items-start gap-2 rounded-lg border bg-card p-2 transition-colors ${
+                      isSelected ? "border-primary" : "border-border"
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <input
+                        type="text"
+                        value={r.text}
+                        onChange={(e) => onTextChange?.(r.id, e.target.value)}
+                        aria-label={t("paperNotes.textLabel")}
+                        className="w-full rounded border border-border bg-background px-2 py-1 text-sm text-foreground outline-none focus:border-primary transition-colors"
+                      />
+                      {/* 切らずに折り返す（読んだ文と入れる文を見比べるための行なので、全部見える必要がある） */}
+                      <p className="mt-0.5 whitespace-pre-wrap break-words px-1 text-[11px] text-muted-foreground">
+                        {t("paperNotes.read", { text: r.read })}
+                      </p>
+                      {(hasNumber(r.text) || r.unsure.length > 0) && (
+                        <div className="mt-1 flex flex-wrap gap-1 px-1">
+                          {hasNumber(r.text) && (
+                            <span className="rounded border border-warning-border bg-warning-bg px-1.5 py-0.5 text-[10px] text-warning">
+                              {t("paperNotes.hasNumber")}
+                            </span>
+                          )}
+                          {r.unsure.length > 0 && (
+                            <span className="rounded border border-warning-border bg-warning-bg px-1.5 py-0.5 text-[10px] text-warning">
+                              {t("paperNotes.unsure", { text: r.unsure.join("、") })}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                    <select
+                      value={r.step === null ? "" : String(r.step)}
+                      onChange={(e) => onStepChange?.(r.id, e.target.value === "" ? null : Number(e.target.value))}
+                      aria-label={t("paperNotes.stepLabel")}
+                      className={`w-40 shrink-0 rounded border px-2 py-1 text-xs outline-none focus:border-primary transition-colors ${
+                        undecided
+                          ? "border-warning-border bg-warning-bg text-warning"
+                          : "border-border bg-background text-foreground"
+                      }`}
+                    >
+                      <option value="">{t("paperNotes.stepPlaceholder")}</option>
+                      {steps.map((s, i) => (
+                        <option key={s.blockId} value={String(i + 1)}>
+                          {t("paperNotes.stepOption", { n: String(i + 1), title: s.title })}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => onExclude?.(r.id)}
+                      aria-label={t("paperNotes.exclude")}
+                      data-tooltip={t("paperNotes.exclude")}
+                      className="mt-0.5 shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+                    >
+                      <X size={14} aria-hidden />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <div className="mt-3">
+            <button
+              type="button"
+              onClick={() => setSkipOpen((v) => !v)}
+              aria-expanded={skipOpen}
+              className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
+            >
+              {skipOpen ? <ChevronDown size={12} aria-hidden /> : <ChevronRight size={12} aria-hidden />}
+              {t("paperNotes.skipToggle", { n: String(skips.length) })}
+            </button>
+            {skipOpen && (
+              <ul className="mt-2 flex flex-col gap-1">
+                {skips.length === 0 && (
+                  <li className="px-1 text-xs text-muted-foreground">{t("paperNotes.skipEmpty")}</li>
+                )}
+                {skips.map((r) => (
+                  <li key={r.id} className="flex items-center gap-2 rounded border border-border-subtle px-2 py-1">
+                    <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={r.read}>
+                      {r.read}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onRestore?.(r.id)}
+                      className="shrink-0 rounded px-2 py-0.5 text-xs text-primary hover:bg-muted transition-colors"
+                    >
+                      {t("paperNotes.include")}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      </div>
+      <div className="flex justify-end gap-2 border-t border-border px-4 py-3">
+        <button type="button" onClick={onClose} className={ghostBtn}>
+          {t("paperNotes.cancel")}
+        </button>
+        <span {...(!applicable ? { "data-tooltip": t("paperNotes.applyDisabled") } : {})}>
+          <button type="button" onClick={onApply} disabled={!applicable} className={primaryBtn}>
+            {t("paperNotes.apply")}
+          </button>
+        </span>
+      </div>
+    </>
+  );
+}

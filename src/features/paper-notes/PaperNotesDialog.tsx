@@ -1,0 +1,272 @@
+// 紙の写真から書き込みを入れるダイアログ（状態・読み取り・ノートへの書き込みを持つ container）
+// 見た目は PaperNotesDialogView。読み取りは read-service、確かめる画面の状態は review-state、
+// ノートへの足し方は voice-routing の apply-records と共通
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { t, useLocaleSubscription } from "../../i18n";
+import { toGenerationLanguage } from "../../lib/language";
+import { localizeAiError } from "../../lib/ai-error";
+import { getActiveProvider } from "../../lib/storage/registry";
+import { readMediaIndex } from "../asset-browser/media-index";
+import { CleanupMessageError } from "../meeting-recorder/cleanup-service";
+import { collectAllSteps } from "../../blocks/step/view";
+import { getMeetingAiModelName } from "../settings/store";
+import { insertRecordsIntoSteps } from "../voice-routing/apply-records";
+import { logPaperInput } from "./paper-input-log";
+import { prepareImage, readPaperNotes, type PreparedImage } from "./read-service";
+import { exclude, restore, setStep, setText, toInsertItems } from "./review-state";
+import type { PaperRecord, PaperStep } from "./types";
+import { PaperNotesDialogView, type PaperImageOption, type PaperNotesStage } from "./PaperNotesDialogView";
+
+export type PaperNotesDialogProps = {
+  open: boolean;
+  onClose: () => void;
+  getEditor: () => any;
+  /** 開いているノートの id（入れた段落を編集履歴に残すのに使う。無ければ残さない） */
+  noteId?: string | null;
+  /** 入れた結果などを知らせる（呼び出し側のトーストに流す） */
+  onNotify?: (message: string) => void;
+  /** 写真を素材として保存する（素材の索引への登録まで含む。fm.handleUploadAsset） */
+  uploadAsset?: (file: File) => Promise<{ fileId: string }>;
+};
+
+type Source = { fileId: string; name: string; blob?: Blob; mimeType?: string; prepared?: PreparedImage };
+
+export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, uploadAsset }: PaperNotesDialogProps) {
+  const language = toGenerationLanguage(useLocaleSubscription());
+  const [stage, setStage] = useState<PaperNotesStage>("pick");
+  const [images, setImages] = useState<PaperImageOption[]>([]);
+  const [steps, setSteps] = useState<PaperStep[]>([]);
+  const [pickMessage, setPickMessage] = useState("");
+  const [source, setSource] = useState<Source | null>(null);
+  const [photoUrl, setPhotoUrl] = useState<string | undefined>(undefined);
+  const [records, setRecords] = useState<PaperRecord[]>([]);
+  const [model, setModel] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState("");
+  const abortRef = useRef<AbortController | null>(null);
+  const photoUrlRef = useRef<string | undefined>(undefined);
+
+  const setPhoto = useCallback((url: string | undefined) => {
+    if (photoUrlRef.current?.startsWith("blob:")) URL.revokeObjectURL(photoUrlRef.current);
+    photoUrlRef.current = url;
+    setPhotoUrl(url);
+  }, []);
+
+  const stopAll = useCallback(() => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+  }, []);
+  useEffect(
+    () => () => {
+      stopAll();
+      if (photoUrlRef.current?.startsWith("blob:")) URL.revokeObjectURL(photoUrlRef.current);
+    },
+    [stopAll],
+  );
+
+  // 開いたとき: ステップ（開いた時点のもの）と画像の素材（新しい順）を取る
+  useEffect(() => {
+    if (!open) {
+      stopAll();
+      return;
+    }
+    let cancelled = false;
+    setStage("pick");
+    setPickMessage("");
+    setSource(null);
+    setRecords([]);
+    setSelectedId(null);
+    setPhoto(undefined);
+    setSteps(collectAllSteps(getEditor()?.document ?? []).map((s) => ({ blockId: s.blockId, title: s.title })));
+    void readMediaIndex().then((index) => {
+      if (cancelled) return;
+      const list = (index?.media ?? [])
+        .filter((m) => m.type === "image" && !m.archivedAt)
+        .sort((a, b) => (a.uploadedAt < b.uploadedAt ? 1 : a.uploadedAt > b.uploadedAt ? -1 : 0))
+        .map((m) => ({ fileId: m.fileId, name: m.name, uploadedAt: m.uploadedAt, mimeType: m.mimeType }));
+      setImages(list);
+    });
+    return () => {
+      cancelled = true;
+    };
+    // open の切り替わりだけで取り直す（getEditor は参照が変わっても意味が変わらない）
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  const errorText = (e: unknown) =>
+    e instanceof CleanupMessageError ? e.message : t("paperNotes.failed", { reason: localizeAiError(e) });
+
+  /** 写真（blob）を読み取りへ回す。blob が無ければ素材から取る */
+  const read = useCallback(
+    async (src: Source) => {
+      setSource(src);
+      setStage("reading");
+      const ac = new AbortController();
+      abortRef.current = ac;
+      try {
+        let blob = src.blob;
+        if (!blob) {
+          const url = await getActiveProvider().getMediaBlobUrl(src.fileId, src.mimeType ?? "image/jpeg");
+          blob = await (await fetch(url, { signal: ac.signal })).blob();
+        }
+        if (ac.signal.aborted) return;
+        setPhoto(URL.createObjectURL(blob));
+        let image = src.prepared;
+        if (!image) {
+          try {
+            image = await prepareImage(blob);
+          } catch {
+            // この環境で開けない形式（ブラウザ版の HEIC など）。AI には送らない
+            if (ac.signal.aborted) return;
+            setErrorMessage(t("paperNotes.cannotOpen"));
+            setStage("error");
+            return;
+          }
+        }
+        if (ac.signal.aborted) return;
+        const out = await readPaperNotes({ steps, image, language, signal: ac.signal });
+        if (ac.signal.aborted) return;
+        setRecords(out.records);
+        setModel(out.model || getMeetingAiModelName() || "");
+        setSelectedId(out.records.find((r) => r.kind !== "skip")?.id ?? null);
+        setStage("review");
+      } catch (e) {
+        if (ac.signal.aborted) return;
+        setErrorMessage(errorText(e));
+        setStage("error");
+      } finally {
+        if (abortRef.current === ac) abortRef.current = null;
+      }
+    },
+    // errorText は t だけに依存する
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [steps, language, setPhoto],
+  );
+
+  // ファイルを選んだ・ドロップした: まず素材として保存し、その fileId を出どころにして読む
+  const pickFile = useCallback(
+    async (file: File) => {
+      if (!file.type.startsWith("image/")) {
+        setPickMessage(t("paperNotes.notImage"));
+        return;
+      }
+      setPickMessage("");
+      if (!uploadAsset) {
+        setPickMessage(t("paperNotes.uploadFailed"));
+        return;
+      }
+      setStage("reading");
+      // 先に開けるか確かめる。開けない形式（ブラウザ版の HEIC など）は素材に保存せず、選び直してもらう
+      let prepared: PreparedImage;
+      try {
+        prepared = await prepareImage(file);
+      } catch {
+        setStage("pick");
+        setPickMessage(t("paperNotes.cannotOpen"));
+        return;
+      }
+      // 素材への保存中に「やめる」・閉じるが押されたら、そのあと読み取り（AI への送信）を始めない
+      const ac = new AbortController();
+      abortRef.current = ac;
+      let fileId: string;
+      try {
+        ({ fileId } = await uploadAsset(file));
+      } catch {
+        if (ac.signal.aborted) return;
+        abortRef.current = null;
+        setStage("pick");
+        setPickMessage(t("paperNotes.uploadFailed"));
+        return;
+      }
+      if (ac.signal.aborted) return;
+      await read({ fileId, name: file.name, blob: file, prepared });
+    },
+    [uploadAsset, read],
+  );
+
+  const pickMaterial = useCallback(
+    (fileId: string) => {
+      const im = images.find((i) => i.fileId === fileId) as (PaperImageOption & { mimeType?: string }) | undefined;
+      if (im) void read({ fileId, name: im.name, mimeType: im.mimeType });
+    },
+    [images, read],
+  );
+
+  // 「やめる」: 読み取り中なら止めて選び直しへ
+  const cancelReading = useCallback(() => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setStage("pick");
+  }, []);
+
+  const close = useCallback(() => {
+    stopAll();
+    onClose();
+  }, [stopAll, onClose]);
+
+  const apply = useCallback(() => {
+    const editor = getEditor();
+    const items = toInsertItems(records, steps);
+    // 入れる直前に editor から探す。消えたステップは missing に数えられる。
+    // startMs に項目の添字を載せ、入れられた段落とどの項目かを突き合わせる
+    const { inserted, missing, insertedBlocks } = insertRecordsIntoSteps(
+      editor,
+      items.map((it, i) => ({ stepBlockId: it.stepBlockId, text: it.text, startMs: i })),
+    );
+    // 入れた段落を編集履歴の素に溜める（本文には何も足さない）
+    if (noteId && source) {
+      for (const b of insertedBlocks) {
+        const item = b.startMs !== undefined ? items[b.startMs] : undefined;
+        logPaperInput(noteId, {
+          blockId: b.id,
+          sourceFileId: source.fileId,
+          model,
+          ...(item?.edited ? { edited: true as const } : {}),
+        });
+      }
+    }
+    let message = t("paperNotes.applied", { n: String(inserted) });
+    if (missing > 0) message += t("paperNotes.appliedMissing", { m: String(missing) });
+    onNotify?.(message);
+    close();
+  }, [getEditor, noteId, records, steps, source, model, onNotify, close]);
+
+  // Esc で閉じる（読み取り中は「やめる」と同じ）。確かめている間は閉じない
+  useEffect(() => {
+    if (!open) return;
+    const handler = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (stage === "reading") cancelReading();
+      else if (stage !== "review") close();
+    };
+    document.addEventListener("keydown", handler);
+    return () => document.removeEventListener("keydown", handler);
+  }, [open, stage, close, cancelReading]);
+
+  if (!open) return null;
+  return (
+    <PaperNotesDialogView
+      stage={stage}
+      onClose={close}
+      images={images}
+      onPickFile={(f) => void pickFile(f)}
+      onPickMaterial={pickMaterial}
+      pickMessage={pickMessage}
+      onCancel={cancelReading}
+      photoName={source?.name}
+      photoUrl={photoUrl}
+      records={records}
+      steps={steps}
+      selectedId={selectedId}
+      onSelect={setSelectedId}
+      onTextChange={(id, text) => setRecords((rs) => setText(rs, id, text))}
+      onStepChange={(id, step) => setRecords((rs) => setStep(rs, id, step))}
+      onExclude={(id) => setRecords((rs) => exclude(rs, id))}
+      onRestore={(id) => setRecords((rs) => restore(rs, id))}
+      onApply={apply}
+      errorMessage={errorMessage}
+      onRetry={() => source && void read(source)}
+    />
+  );
+}

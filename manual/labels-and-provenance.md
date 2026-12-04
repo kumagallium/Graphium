@@ -42,6 +42,78 @@ Picking one moves to the second stage, which offers what can be carried over.
 
 The picker appears **only once you have written steps before**. While a step is still unnamed, an outlined **Past steps** chip sits next to the icon as well, and disappears once you start typing.
 
+## Bringing handwritten notes on paper into steps {#paper-notes}
+
+Where you cannot bring a computer, [print](/shortcuts) the plan, take it with you, and write on the paper by hand. Later, choose a photo of that paper: the AI reads the handwriting and proposes which step each note belongs to. After you check them, each note is added as a paragraph at the end of its step's body. Text that is already there is not rewritten.
+
+::: info Needs an AI model
+The entry point is the button to the left of the microphone at the top right of the note (**Add from a photo of paper**). It appears on ordinary notes when an [AI model](/ai-setup) is connected. It does not appear on knowledge pages, skills, or archived and trashed notes. If the note has no steps, pressing it shows **Available in notes that have steps**. A model that cannot read images cannot be used.
+:::
+
+### The flow
+
+1. Print the note and write on the paper
+2. Take a photo of the paper
+3. Open the note and press **Add from a photo of paper** at the top right. A dialog titled **Add handwritten notes** opens
+4. Choose the photo: **Choose a file**, drop it onto the dialog, or pick from the list under **Choose from your image materials**. Photos taken with Graphium on your phone appear in that list when the phone uses the same storage as this computer. A photo chosen from a file is saved to your materials. JPEG, PNG and WebP are the safe formats. An iPhone HEIC photo may not open in the browser version; you then see **This photo format could not be opened here**, and the photo is neither saved nor sent
+5. The AI reads the handwriting
+6. Check the list against the photo
+7. Press **Add to note**. Each note is added as a paragraph at the end of its step's body
+
+The photo is not pasted into the body. It stays in your materials.
+
+**The photo you choose is sent to the connected AI.** What is sent is the one photo you chose and the titles of the steps. Do not choose a photo that shows anything that must not leave your computer.
+
+### How to write on the paper
+
+The printout needs no special marks. The AI decides the step from where the note is written.
+
+| How you write | Proposed step |
+|---|---|
+| Right beside or below a step's title or body | That step |
+| Pointed to with an arrow or a line | The step the arrow points to. Draw the arrow toward the step's title. If it points at a word inside a body, the note can be placed on the step that holds that word |
+| A printed value struck through, with the new value beside it | The step that holds the value. The text to add takes the form **Correction: 170 → 180**. The original text is not changed |
+| A note about the whole sheet in the margin (date, room temperature) | None. Choose a step yourself, or remove it |
+
+### Checking the list
+
+What the AI read is a proposal. Nothing enters the body until you have checked it. The photo is on the left and the list of notes on the right. Selecting a row outlines that note on the photo and shows it enlarged below. The outline is approximate and can be off.
+
+Each row has:
+
+- **The text to add.** You can edit it
+- **The text as the AI read it**, shown below as **Read as: …**
+- A **Has a number** mark on rows that contain a number. Handwritten numbers can be misread, so compare them with the photo
+- A **Not sure: …** mark for the parts the AI was not confident about
+- **The step it goes to.** You can change it
+- **Remove**
+
+Rows without a step change color. **Add to note** stays disabled until you choose a step or press **Remove**. Removed rows collect at the bottom, and **Add back** brings one back.
+
+The added paragraphs can be undone in one step (`⌘Z`). The note's [edit history](/data-structure#edit-history) records them as paragraphs from a paper photo, with the source photo (material) and the model that read it.
+
+### What we measured
+
+We measured, on samples we made, whether the step can be found without marks on the printout: three photos of a printed eight-step bread-making plan with 27 notes overlaid in handwriting-style type, including notes that point to another step with an arrow and struck-through corrections.
+
+| Model | Notes found | Placed on the right step |
+|---|---|---|
+| Claude Opus 5.5 | 27 of 27 | 27 of 27 |
+| Claude Opus 4.7 | 25 of 27 | 23 of 27 |
+
+Depending on the model, notes can be missed and placed on the wrong step. A missed note does not appear in the list, so compare with the photo for anything that is absent as well.
+
+The writing in these samples is a handwriting-style font. For real handwriting, we checked one set of paper written by one person: an eight-step plan printed from Graphium, 13 notes in everyday handwriting, and two photos taken with a phone. Each model read them twice.
+
+| Model | Notes found | Numbers correct | Placed on the right step |
+|---|---|---|---|
+| Claude Opus 5.5 | 13 of 13 | All | 12 of 13 |
+| Claude Opus 4.7 | 13 of 13 | All | 11 of 13 |
+
+Every wrong step was a note with an arrow. Where an arrow meant for another step pointed at a word inside a body, both models placed the note on the step it was written beside. Opus 5.5 split a two-line note in the margin into two entries.
+
+**This is one person's handwriting and 13 notes.** With different handwriting or a different photo, misreadings can happen. Compare the numbers with the photo before adding.
+
 ## Inline labels
 
 Select a span of text inside a step's body and a second row appears on the formatting toolbar with four label buttons. Each button carries its keyboard shortcut as a small keycap.

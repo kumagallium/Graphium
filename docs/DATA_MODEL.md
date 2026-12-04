@@ -1099,6 +1099,31 @@ the PROV-JSON-LD edit-log bundle, the revision `Entity` gets
 `graphium:offsetMs` / `graphium:sourceFileId` / `graphium:tidiedByAi`);
 the same array is also inside `graphium:summary`.
 
+**Paper input (`summary.paperInputs`).** A revision's `summary` may carry
+`paperInputs?: PaperInputRecord[]`: the paragraphs that entered the note
+from a photo of a printed plan with handwriting on it ("Import from a
+paper photo"), after the user checked the AI's reading in a list.
+
+```ts
+type PaperInputRecord = {
+  blockId: string;
+  sourceFileId?: string;  // the photo material's (image) fileId
+  model?: string;         // the model that read the photo
+  edited?: true;          // the user corrected the AI's reading before adding
+};
+```
+
+It is handled like `voiceInputs`: held in memory per note until the next
+save, then handed to `recordRevision({ paperInputs })`; only paragraphs still
+in the saved document are kept; a revision whose only change is a paper
+record is still written; with no records the field is omitted. The field is
+optional, so documents written by older builds load unchanged. In the
+PROV-JSON-LD edit-log bundle, the revision `Entity` gets
+`graphium:paperInputCount` and `graphium:paperInputs` (per paragraph:
+`graphium:blockId`, and when present `graphium:sourceFileId` /
+`graphium:model` / `graphium:edited`); the same array is also inside
+`graphium:summary`.
+
 **What makes a revision.** A save appends a revision only when the
 comparison in `diff.ts` finds a difference. The comparison covers
 `blocks`, `labels`, `provLinks` and `knowledgeLinks`. For each block the
