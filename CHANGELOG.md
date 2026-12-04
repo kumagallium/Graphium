@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.191.0](https://github.com/kumagallium/Graphium/compare/v0.190.2...v0.191.0) - 2026-12-04
+
+- [feat] Charts: fitted straight line and reference marks by @kumagallium in https://github.com/kumagallium/Graphium/pull/2069
+
 ## [v0.190.2](https://github.com/kumagallium/Graphium/compare/v0.190.1...v0.190.2) - 2026-12-04
 
 - [fix] Knowledge: changing a topic's type no longer undoes saved edits by @kumagallium in https://github.com/kumagallium/Graphium/pull/2067
