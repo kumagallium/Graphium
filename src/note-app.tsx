@@ -137,6 +137,7 @@ import {
   saveWikiWithRetry,
 } from "./features/wiki/rationale-write";
 import { mergeFrame } from "./features/wiki/merge-frame";
+import { saveTopicTypeChange } from "./features/wiki/topic-type-change";
 import { applyAsterismDefaults } from "./features/wiki/asterism-link";
 import { buildAsterismBundle, normalizeClaimBaseIri, serializeAsterismBundle } from "./features/wiki/asterism-export";
 import { AsterismExportDialog, type AsterismExportItem } from "./features/wiki/AsterismExportDialog";
@@ -349,7 +350,7 @@ import {
 } from "./features/version-seal/seal-actions";
 import { formatSealReport } from "./features/version-seal/report-text";
 import { collectEvidenceFiles, zipEvidence } from "./features/version-seal/evidence-export";
-import type { ChatAppPanel, ChatEditProposal, ChatImageRef, ChatMessage, GraphiumDocument, NoteLink, PaperSize, SourceCheckEntry, SourceCheckProfile, WikiMeta } from "./lib/document-types";
+import type { ChatAppPanel, ChatEditProposal, ChatImageRef, ChatMessage, GraphiumDocument, NoteLink, PaperSize, SourceCheckEntry, SourceCheckProfile, TopicType, WikiMeta } from "./lib/document-types";
 import { applyNewNoteWidth } from "./features/paper-mode/new-note-draft";
 import { bodyWidthToDocFields, newNoteBodyWidth,resolveBodyWidth, type BodyWidth, toggleA4Choice, toggleFullWidthChoice, effectivePaperMode, withNormalizedBodyWidth } from "./features/paper-mode/body-width";
 import { PaperFrame } from "./features/paper-mode/PaperFrame";
@@ -18080,6 +18081,42 @@ export function NoteApp() {
     });
   }, [fm.wikiFiles, fm.wikiMetas, fm.getCachedDoc]);
 
+  // 人がバナーで種類を直す。本文は触らず wikiMeta.topicType だけ変える（null は未分類に戻す）。
+  // 土台は最後に保存した文書（キャッシュ。無ければ保存先から読む）。開いている文書の写し
+  // （fm.activeDoc）は、ナレッジでは wikiMeta しか保存に追従しないので、土台にすると開いたあとに
+  // 保存した本文が開いた時点へ戻る（features/wiki/topic-type-change.ts）。ほかの保存の最中なら
+  // 待ってやり直し、最後まで書けなければ知らせる（選択は activeDoc の値に戻って見える）
+  const changeWikiTopicType = useCallback(
+    async (wikiId: string, type: TopicType | null) => {
+      const outcome = await saveTopicTypeChange(wikiId, type, {
+        loadLatestDoc: async (key) => {
+          // サイドピークで同じページを編集した直後なら、書き終わるのを待ってから読む
+          // （handleOpenWikiFile と同じ。ピークの保存は handleSaveWikiFile の順番待ちを通らない）
+          await flushPeekSaves(key);
+          return loadNoteDocByFullKey(key, fm.getCachedDoc);
+        },
+        saveWikiFile: (id, doc) => fm.handleSaveWikiFile(id, doc, { activityType: "human_edit" }),
+      }).catch((err) => {
+        console.error("トピックの種類の保存に失敗:", err);
+        return "failed" as const;
+      });
+      if (outcome === "saved") return;
+      setIngestToast((prev) => ({
+        items: [
+          ...(prev?.items ?? []),
+          {
+            id: `topic-type-failed:${crypto.randomUUID()}`,
+            status: "error" as const,
+            noteTitle: fm.wikiMetas.get(wikiId)?.title ?? wikiId,
+            result: tStatic("maintenance.saveFailed"),
+            excludeFromCount: true,
+          },
+        ],
+      }));
+    },
+    [fm.getCachedDoc, fm.handleSaveWikiFile, fm.wikiMetas],
+  );
+
   // 未分類のトピックに種類を付ける（手入れ → 足りないところを補う）。タイトルと定義の 1 文だけを
   // 50 件ずつ渡し、返った種類を wikiMeta.topicType に書いて保存する。本文は触らない。
   const assignTopicTypesForUpkeep = useCallback(async (onProgress: (done: number, total: number) => void, signal: AbortSignal) => {
@@ -19702,14 +19739,7 @@ export function NoteApp() {
                 loading={ingestToast?.items?.some((i) => i.id?.startsWith("regen:") && i.status === "generating")}
                 archived={isArchived}
                 onChangeTopicType={wikiIdForBanner && fm.activeDoc.wikiMeta.kind === "topic"
-                  ? (type) => {
-                      // 人が種類を直す。本文は触らず wikiMeta.topicType だけ変える（null は未分類に戻す）
-                      const doc = fm.activeDoc;
-                      if (!doc?.wikiMeta) return;
-                      const { topicType: _omit, ...rest } = doc.wikiMeta;
-                      const nextDoc = { ...doc, wikiMeta: { ...rest, ...(type ? { topicType: type } : {}) } };
-                      void fm.handleSaveWikiFile(wikiIdForBanner, nextDoc, { activityType: "human_edit" });
-                    }
+                  ? (type) => void changeWikiTopicType(wikiIdForBanner, type)
                   : undefined}
                 relatedPages={relatedPages}
                 onOpenRelatedPage={(id) => navigateToNote(`wiki:${id}`)}
