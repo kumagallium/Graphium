@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.191.1](https://github.com/kumagallium/Graphium/compare/v0.191.0...v0.191.1) - 2026-12-04
+
+- [fix] Knowledge: AI rewrites keep pages this build does not know by @kumagallium in https://github.com/kumagallium/Graphium/pull/2071
+- Manual: fitted lines and marks on charts by @kumagallium in https://github.com/kumagallium/Graphium/pull/2072
+- Charts: no fitted line on bars, no marks on histograms or horizontal marks in offset by @kumagallium in https://github.com/kumagallium/Graphium/pull/2074
+
 ## [v0.191.0](https://github.com/kumagallium/Graphium/compare/v0.190.2...v0.191.0) - 2026-12-04
 
 - [feat] Charts: fitted straight line and reference marks by @kumagallium in https://github.com/kumagallium/Graphium/pull/2069
