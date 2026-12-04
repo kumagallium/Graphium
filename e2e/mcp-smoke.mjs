@@ -31,6 +31,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { buildMinimalDocx, buildMinimalPdf } from "../src/mcp/test-support.ts";
+import { lostFutureFields, withFutureFields } from "../src/lib/document-unknown-fields.test-helpers.ts";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
@@ -761,6 +762,17 @@ try {
     operationId: reply.match(/operationId: (\S+)/)?.[1],
   });
 
+  // この版より新しい版のアプリや、ほかの道具が足したもの（知らない欄・2 ページ目以降・新しい版の番号）を
+  // トピックに持たせてから手入れを通し、書き直し・統合のあともファイルに残ることを見る
+  const topic1Path = join(root, "wiki", `${TOPIC_1}.json`);
+  const readTopic1 = () => JSON.parse(readFileSync(topic1Path, "utf8"));
+  const seededTopic1 = withFutureFields(readTopic1());
+  writeFileSync(topic1Path, JSON.stringify(seededTopic1, null, 2));
+  const checkNothingLost = (label) => {
+    const lost = lostFutureFields(readTopic1(), seededTopic1);
+    check(`${label}: この版が知らないものがファイルに残る`, lost.length === 0, lost.join(" / "));
+  };
+
   // revise_topic → get_topic → list_operations → search_notes → undo_operation
   const revised = await call("revise_topic", {
     topicId: TOPIC_1,
@@ -769,6 +781,7 @@ try {
   });
   const revisedIds = idsOf(revised);
   check("revise_topic が runId / operationId を返す", Boolean(revisedIds.runId && revisedIds.operationId), revised);
+  checkNothingLost("revise_topic");
   check("get_topic の本文が変わる", (await call("get_topic", { topicId: TOPIC_1 })).includes("ジェットミルでも粉末を解砕"));
   const ops = await call("list_operations", {});
   check("list_operations に 1 件・取り消せます", ops.includes(revisedIds.operationId) && ops.includes("取り消せます"), ops);
@@ -785,6 +798,7 @@ try {
     body: `混合では凝集と摩耗粉の両方に注意する [[source:${NOTE_A}]]`,
   });
   check("merge_topics が成功する", merged.includes("統合しました"), merged);
+  checkNothingLost("merge_topics（残す側）");
   check("吸収側が search_notes から消える", !(await call("search_notes", { query: "粉末混合の注意点" })).includes(TOPIC_2));
   check("note-index.json の吸収側に deletedAt が立つ", Boolean(entryOf(TOPIC_2)?.deletedAt));
   const mergeUndone = await call("undo_operation", idsOf(merged));

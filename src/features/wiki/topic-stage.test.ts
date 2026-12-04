@@ -15,6 +15,7 @@ import {
   collectSourceRefs,
 } from "./topic-stage";
 import type { GraphiumDocument, WikiMeta } from "../../lib/document-types";
+import { lostFutureFields, withFutureFields } from "../../lib/document-unknown-fields.test-helpers";
 
 function makeClaimDoc(id: string, title: string, topicIds: string[] = []): GraphiumDocument {
   const wikiMeta: WikiMeta = {
@@ -2270,5 +2271,174 @@ describe("runSourceTopicStage の進み具合", () => {
     global.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ update: [], create: [] }) })) as any;
     await runSourceTopicStage([{ id: "note-1", title: "資料1", text: "本文1" }], deps);
     expect(progress.map((p) => p.phase)).toEqual(["reading"]);
+  });
+});
+
+describe("この版が知らないものを残す（トピックの改訂・作り直し・統合）", () => {
+  // 知らない欄・2 ページ目以降・新しい版の番号を持つ見本（lib/document-unknown-fields.test-helpers）を
+  // 経路ごとに通し、保存に渡る文書を見る。本文を作り直す関数の単位では
+  // wiki-rewrite-keeps-future-fields.test.ts で固定している。ここは経路の出口。
+  const originalFetch = global.fetch;
+  beforeEach(() => { global.fetch = vi.fn(); });
+  afterEach(() => { global.fetch = originalFetch; vi.restoreAllMocks(); });
+
+  const LONG_TEXT = "あ".repeat(5000); // 窓 2 枚
+
+  const seededTopic = (title: string, markdown: string, sourceIds: string[]) =>
+    withFutureFields(makeSourceTopicDoc(title, markdown, sourceIds));
+
+  it("取り込み後の改訂（窓 1 枚）", async () => {
+    const { deps, docs } = makeSourceDeps({
+      existingTopicRefs: [{ id: "topic-1", title: "既存トピック" }],
+      resolveSource: vi.fn(async (id: string) => (id === "note-0" ? { title: "旧資料", text: "旧資料の本文" } : undefined)),
+    });
+    const seeded = seededTopic("既存トピック", "## 定義\n旧本文[[source:note-0]]", ["note-0"]);
+    docs.set("wiki:topic-1", seeded);
+    (global.fetch as any).mockImplementation(async (url: string) => {
+      if (String(url).includes("/route-topics")) return { ok: true, json: async () => ({ update: ["topic-1"], create: [] }) };
+      if (String(url).includes("/revise-topic")) return { ok: true, json: async () => ({ body: "## 定義\n新本文[[source:note-1]]" }) };
+      throw new Error(`unexpected fetch: ${url}`);
+    });
+
+    const result = await runSourceTopicStage([{ id: "note-1", title: "資料1", text: "本文1" }], deps);
+
+    expect(result).toMatchObject({ updated: 1, failed: 0 });
+    const saved = docs.get("wiki:topic-1")!;
+    expect(saved.wikiMeta?.topicMarkdown).toContain("新本文");
+    expect(lostFutureFields(saved, seeded)).toEqual([]);
+  });
+
+  it("取り込み後の改訂（長い資料・窓が複数）", async () => {
+    const { deps, docs } = makeSourceDeps({
+      surveySource: vi.fn(async () => "survey"),
+      existingTopicRefs: [{ id: "topic-1", title: "既存トピック" }],
+      resolveSource: vi.fn(async (id: string) => (id === "note-0" ? { title: "旧資料", text: "旧資料の本文" } : undefined)),
+    });
+    const seeded = seededTopic("既存トピック", "## 定義\n旧本文[[source:note-0]]", ["note-0"]);
+    docs.set("wiki:topic-1", seeded);
+    let reviseCalls = 0;
+    (global.fetch as any).mockImplementation(async (url: string) => {
+      if (String(url).includes("/route-topics")) return { ok: true, json: async () => ({ update: ["topic-1"], create: [] }) };
+      if (String(url).includes("/revise-topic")) {
+        reviseCalls++;
+        return { ok: true, json: async () => ({ body: `## 定義\n改訂${reviseCalls}[[source:note-1]]` }) };
+      }
+      throw new Error(`unexpected fetch: ${url}`);
+    });
+
+    await runSourceTopicStage([{ id: "note-1", title: "長い資料", text: LONG_TEXT }], deps);
+
+    expect(reviseCalls).toBeGreaterThan(1);
+    const saved = docs.get("wiki:topic-1")!;
+    expect(saved.wikiMeta?.topicMarkdown).toContain("改訂");
+    expect(lostFutureFields(saved, seeded)).toEqual([]);
+  });
+
+  it("資料からの作り直し（再生成）", async () => {
+    const docs = new Map<string, GraphiumDocument>();
+    const seeded = seededTopic("トピック", "## 定義\n旧本文[[source:note-1]]", ["note-1"]);
+    docs.set("wiki:topic-1", seeded);
+    (global.fetch as any).mockImplementation(async (url: string) => {
+      if (String(url).includes("/revise-topic")) return { ok: true, json: async () => ({ body: "## 定義\n作り直した本文[[source:note-1]]" }) };
+      throw new Error(`unexpected fetch: ${url}`);
+    });
+    const deps: RebuildTopicFromSourcesDeps = {
+      loadDoc: vi.fn(async (id: string) => docs.get(id) ?? null),
+      getCachedDoc: vi.fn((id: string) => docs.get(id) ?? null),
+      handleSaveWikiFile: vi.fn(async (wikiId: string, doc: GraphiumDocument) => {
+        docs.set(`wiki:${wikiId}`, doc);
+        return true;
+      }),
+      resolveSource: vi.fn(async () => ({ title: "資料", text: "本文" })),
+      locale: "ja",
+      knowledgeSchema: "schema",
+      log: vi.fn(),
+    };
+
+    const result = await rebuildTopicFromSources("topic-1", ["note-1"], deps);
+
+    expect(result).toMatchObject({ rebuilt: true, sourcesUsed: 1 });
+    const saved = docs.get("wiki:topic-1")!;
+    expect(saved.wikiMeta?.topicMarkdown).toContain("作り直した本文");
+    expect(lostFutureFields(saved, seeded)).toEqual([]);
+  });
+
+  it("統合の残す側（新形式どうし）", async () => {
+    const docs = new Map<string, GraphiumDocument>();
+    const seeded = seededTopic("焼結条件と粒成長", "## 定義\n本文1 [[source:s1]]", ["s1"]);
+    docs.set("wiki:t1", seeded);
+    docs.set("wiki:t2", makeSourceTopicDoc("SPS 焼結の粒成長抑制", "## 定義\n本文2 [[source:s2]]", ["s2"]));
+    (global.fetch as any).mockImplementation(async (url: string) => {
+      if (String(url).includes("/merge-topics")) {
+        return { ok: true, json: async () => ({ body: "## 定義\n統合後の本文 [[source:s1]][[source:s2]]" }) };
+      }
+      throw new Error(`unexpected fetch: ${url}`);
+    });
+    const deps: ConsolidateExistingTopicsDeps = {
+      loadDoc: vi.fn(async (id: string) => docs.get(id) ?? null),
+      getCachedDoc: vi.fn((id: string) => docs.get(id) ?? null),
+      handleSaveWikiFile: vi.fn(async (wikiId: string, doc: GraphiumDocument) => {
+        docs.set(`wiki:${wikiId}`, doc);
+        return true;
+      }),
+      handleDeleteWikiFile: vi.fn(async () => {}),
+      resolveSource: vi.fn(async () => undefined),
+      resolveSourceTitle: vi.fn((id: string) => `資料${id}`),
+      locale: "ja",
+      knowledgeSchema: "schema",
+      log: vi.fn(),
+    };
+    const existingTopics: ExistingTopicForMerge[] = [
+      { id: "t1", title: "焼結条件と粒成長", memberClaimIds: [] },
+      { id: "t2", title: "SPS 焼結の粒成長抑制", memberClaimIds: [] },
+    ];
+
+    const result = await mergeTopicsExplicit("t1", ["t2"], existingTopics, deps);
+
+    expect(result).toMatchObject({ merged: 1, failed: 0 });
+    const saved = docs.get("wiki:t1")!;
+    expect(saved.wikiMeta?.topicMarkdown).toContain("統合後の本文");
+    expect(saved.wikiMeta?.derivedFromNotes).toEqual(["s1", "s2"]);
+    expect(lostFutureFields(saved, seeded)).toEqual([]);
+  });
+
+  it("統合の残す側（旧形式を含む。資料から組み直す）", async () => {
+    const docs = new Map<string, GraphiumDocument>();
+    const seeded = withFutureFields(makeTopicDoc("t1", "焼結条件と粒成長", ["c1"]));
+    docs.set("wiki:t1", seeded);
+    docs.set("wiki:t2", makeTopicDoc("t2", "SPS 焼結の粒成長抑制", ["c2"]));
+    docs.set("wiki:c1", makeClaimDoc("c1", "知見1", ["t1"]));
+    docs.set("wiki:c2", makeClaimDoc("c2", "知見2", ["t2"]));
+    docs.get("wiki:c1")!.wikiMeta!.derivedFromNotes = ["s1"];
+    docs.get("wiki:c2")!.wikiMeta!.derivedFromNotes = ["s2"];
+    (global.fetch as any).mockImplementation(async (url: string) => {
+      if (String(url).includes("/revise-topic")) return { ok: true, json: async () => ({ body: "## 定義\n統合後の本文" }) };
+      throw new Error(`unexpected fetch: ${url}`);
+    });
+    const deps: ConsolidateExistingTopicsDeps = {
+      loadDoc: vi.fn(async (id: string) => docs.get(id) ?? null),
+      getCachedDoc: vi.fn((id: string) => docs.get(id) ?? null),
+      handleSaveWikiFile: vi.fn(async (wikiId: string, doc: GraphiumDocument) => {
+        docs.set(`wiki:${wikiId}`, doc);
+        return true;
+      }),
+      handleDeleteWikiFile: vi.fn(async () => {}),
+      resolveSource: vi.fn(async (id: string) => ({ title: `資料${id}`, text: "本文" })),
+      locale: "ja",
+      knowledgeSchema: "schema",
+      log: vi.fn(),
+    };
+    const existingTopics: ExistingTopicForMerge[] = [
+      { id: "t1", title: "焼結条件と粒成長", memberClaimIds: ["c1"] },
+      { id: "t2", title: "SPS 焼結の粒成長抑制", memberClaimIds: ["c2"] },
+    ];
+
+    const result = await mergeTopicsExplicit("t1", ["t2"], existingTopics, deps);
+
+    expect(result).toMatchObject({ merged: 1, rebuilt: 1, failed: 0 });
+    const saved = docs.get("wiki:t1")!;
+    expect(saved.wikiMeta?.topicMarkdown).toContain("統合後の本文");
+    expect(saved.wikiMeta?.derivedFromNotes).toEqual(["s1", "s2"]);
+    expect(lostFutureFields(saved, seeded)).toEqual([]);
   });
 });

@@ -122,6 +122,36 @@ const NEW_CHART: ChatEditProposal = {
   ],
 };
 
+// マニュアルの図（英語 UI・パン作りの世界観）。scripts/manual-screenshots-chart-types.mjs で撮る。
+// 同じ設定のチャートを、同じスクリプトが本物のアプリに入れて撮る（chart-curve-and-lines.png）
+const NEW_CHART_BREAD: ChatEditProposal = {
+  id: "p6",
+  target: { kind: "note", id: "n1", title: "Whole wheat loaf, second bake" },
+  reason: "Draws the oven temperature on top and each burst of steam below as a thin line, on one time axis.",
+  changes: [
+    {
+      id: "c1",
+      op: "block",
+      blockId: "t1",
+      before: "",
+      after: JSON.stringify({
+        type: "chart",
+        props: {
+          config: JSON.stringify({
+            chartType: "line",
+            xAxisName: "Time (min)",
+            panels: { rows: 2, cols: 1, joinVertical: true, joinHorizontal: false, showPanelLabels: false, labelPosition: "top-left" },
+            series: [
+              { sourceBlockId: "t1", xColumn: "time_min", yColumn: "oven_temp_C", showSymbol: false },
+              { sourceBlockId: "t2", xColumn: "time_min", yColumn: "steam_ml", type: "bar", barWidth: "line", panelIndex: 1 },
+            ],
+          }),
+        },
+      }),
+    },
+  ],
+};
+
 function Interactive({ initial, initialStatuses = {} }: { initial: ChatEditProposal; initialStatuses?: Record<string, EditProposalStatus> }) {
   const [statuses, setStatuses] = useState(initialStatuses);
   const set = (ids: string[], status: EditProposalStatus) =>
@@ -172,6 +202,11 @@ export const ChartStyleManual: Story = {
 };
 
 export const NewChart: Story = { render: () => <Interactive initial={NEW_CHART} /> };
+
+export const NewChartManual: Story = {
+  name: "Manual new chart (English, bread world)",
+  render: () => <Interactive initial={NEW_CHART_BREAD} />,
+};
 
 export const ChartStyleApplied: Story = {
   render: () => <Interactive initial={CHART} initialStatuses={{ c1: "applied" }} />,

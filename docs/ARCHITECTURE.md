@@ -586,7 +586,16 @@ talks to LLM and embedding backends.
   columns, joining, panel labels; never per-panel axes). Applying a type that
   makes two or more panels to a figure whose series are all still in panel 0
   assigns the series to panels in order (extra series go to the last panel);
-  a figure already split is not reassigned. Figure types can express all of
+  a figure already split is not reassigned. A series can also carry a
+  least-squares straight line (`fit: "linear"`, numeric X axes only), fitted
+  in the coordinates the figure draws — a log axis fits `log10` of the
+  values, so the line is straight on screen and the equation and R² beside it
+  describe that line. The figure can carry up to 20 marks (`marks`: vertical
+  or horizontal lines and bands, with an optional label, for one panel or
+  all), drawn with ECharts `markLine` / `markArea` on a hidden series per
+  panel and axis; mark values are added to that series' data so a limit
+  outside the data still shows. Fitted lines and marks are kept out of the
+  legend and the tooltip like error whiskers. Figure types can express all of
   these, but an error column is only ever assigned by name hints — a type
   never writes one directly. **Tables with a date/time column** complement it on the input
   side: any standard table can be given a `datetime-auto` column (from
@@ -2897,7 +2906,7 @@ Notes:
   `reconcileWikiById` loads the page and either rewrites it from its
   sources (`rebuildSourceBackedWikiDocument`) or, for a Contradiction
   between two pages, writes the other page's view with its sources into
-  each page (`buildRewrittenPage`), and the client saves the result
+  each page (`buildRewrittenPages`), and the client saves the result
   with `op.save`. The same call also takes `unbacked` statements (from
   the Source check, below) and fixes just those sentences in place — recorded as a `revise` operation, so the Upkeep history reads "fixed the sentences", not "wrote both sides"; the
   route accepts any of `disagreements`, `conflicts` or `unbacked`. A
@@ -6062,6 +6071,41 @@ written into the open note, so what it may touch is fenced on both sides: the
 server keeps only target ids that belong to the paragraphs it was given, and
 the client narrows them again to the paragraphs written by voice in the
 current session. Existing records are never an `edit` target.
+
+**Voice requests to the chat.** An utterance reaches the note's chat in two
+ways, and in both the chat receives the sentence as the user said it, as a
+typed message would be. One is a fixed pattern on the client, not a model: an
+utterance that starts by addressing the AI ("Hey AI, …", 「AI に、…」). The other
+is the per-utterance judgment of the voice-turn model: when it returns `ask`
+(a question or request to the AI) or `existing` (a request about a record that
+already exists), the client sends the spoken sentence, never the model's
+rewritten text, so model output does not enter the message to the chat. That
+the message is sent at all depends on a model's judgment and can also happen
+for surrounding speech; a notice and "undo" (which puts the spoken sentence
+back in the note) cover a wrong judgment, and nothing already sent is taken
+back. Because such a message is not known to come from the user, the run it
+starts gets no MCP tools (`no_mcp` on `/api/agent/run`): surrounding speech
+cannot drive a connected tool that reaches outside (search, fetch) or one that
+is exempt from approval. Only the client tools remain (reading notes and
+proposing an edit). A message sent by the fixed address pattern runs as a
+typed message does. The note itself changes only through the user's reply below (fixed
+phrases or the card's button), and that reply is never judged by a model.
+When there is no chat to send to (a previous answer pending, the chat cannot
+take it, or the paragraph was edited by hand), the sentence stays in the note.
+Anything
+the chat proposes goes through the same edit-proposal path as the card: it is
+applied only after the user answers ("apply", or the button), it is compared
+with the note as it is at that moment, and stale changes are skipped. Voice
+adds limits on top: the spoken reply is accepted only as a whole utterance
+from a short fixed list of explicit phrases ("apply it", 「入れて」; not "OK"),
+only within 3 minutes of the proposal and before the next request, only for
+proposals whose target is the note being written (proposals for other notes or
+skills need the card), and only while the proposal is in the conversation that
+is currently open. The reply that triggers an edit comes from the user's
+microphone. The content of a proposal is model output and can be steered by
+text the model read (a note, a fetched page), exactly as with the card; the
+user's reply is the gate, which is why short words that occur in passing are
+not accepted as "apply".
 
 Other tokens you may see in headers (`X-LLM-API-Key`, `X-MCP-Servers`,
 `X-Registry-URL`/`X-Registry-Key`) are passthrough to upstream LLM / MCP /

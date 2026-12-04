@@ -95,10 +95,26 @@ describe("parseVoiceTurnOutput", () => {
     const h = parseVoiceTurnOutput('{"type":"edit","action":"heading","targets":[],"heading":"試料\n準備"}', "x", ids);
     expect(h).toMatchObject({ heading: "試料 準備" });
   });
+  it("goto の text は、発話に含まれる言葉だけを採る（違えば読めなかった扱い）", () => {
+    const u = "焼成のところに180度で20分と入力して";
+    expect(parseVoiceTurnOutput('{"type":"cue","cue":"goto","step":2,"text":"180度で20分"}', u, ids, [], 3)).toEqual({
+      type: "cue",
+      cue: "goto",
+      step: 2,
+      text: "180度で20分",
+    });
+    expect(parseVoiceTurnOutput('{"type":"cue","cue":"goto","step":2,"text":"200度で20分"}', u, ids, [], 3)).toBeNull();
+    expect(parseVoiceTurnOutput('{"type":"cue","cue":"goto","step":2}', u, ids, [], 3)).toEqual({ type: "cue", cue: "goto", step: 2 });
+  });
+
   it("existing・知らない action・知らない type", () => {
     expect(parseVoiceTurnOutput('{"type":"existing"}', "x", ids)).toEqual({ type: "existing" });
     expect(parseVoiceTurnOutput('{"type":"edit","action":"delete","targets":["r1"]}', "x", ids)).toBeNull();
     expect(parseVoiceTurnOutput('{"type":"other"}', "x", ids)).toBeNull();
+  });
+  it("ask は種類だけで受け、プロンプトにも書かれている", () => {
+    expect(parseVoiceTurnOutput('{"type":"ask"}', "x", ids)).toEqual({ type: "ask" });
+    expect(buildVoiceTurnSystemPrompt("ja", ["混合"], "")).toContain('{"type":"ask"}');
   });
   it("壊れた JSON は直して読み、読めなければ null。recent 空の edit は null", () => {
     expect(parseVoiceTurnOutput("{'type':'text','text':'あ',}", "あ", ids)).toEqual({ type: "text", text: "あ" });

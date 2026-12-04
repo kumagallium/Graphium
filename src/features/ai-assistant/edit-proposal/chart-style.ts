@@ -12,7 +12,9 @@
 // - 表の値は AI に送らない（列名だけ）
 
 import {
+  CHART_MARKS_MAX,
   DEFAULT_CHART_CONFIG,
+  parseChartMarks,
   NEW_SOURCE_MAX_SERIES,
   assetFileIdFromKey,
   assetSourceLabel,
@@ -21,6 +23,7 @@ import {
   stripControlChars,
   type AxisDetail,
   type ChartBlockConfig,
+  type ChartMark,
   type ChartSeriesConfig,
 } from "../../../blocks/chart/chart-config";
 import { readTableData } from "../../../blocks/chart/chart-data";
@@ -271,6 +274,34 @@ function readFigureInput(
     const at = dropped.indexOf("perSeries");
     if (at >= 0) dropped.splice(at, 1);
   }
+  // 目印は配列なので、要素ごとに見る（読めない要素・許可外のキーは黙って落とさずに返す）
+  const rawConfig = isPlainObject(figure.config) ? figure.config : {};
+  const rawMarks = rawConfig.marks;
+  if (Array.isArray(rawMarks)) {
+    if (rawMarks.length > CHART_MARKS_MAX) dropped.push(`config.marks (at most ${CHART_MARKS_MAX} items)`);
+    const keptCount = type.config.marks?.length ?? 0;
+    rawMarks.slice(0, CHART_MARKS_MAX).forEach((item, i) => {
+      const extra = isPlainObject(item) ? Object.keys(item).filter((k) => !MARK_KEYS.has(k)) : [];
+      if (extra.length > 0) dropped.push(...extra.map((k) => `config.marks[${i}].${safeText(k)}`));
+    });
+    if (keptCount < Math.min(rawMarks.length, CHART_MARKS_MAX)) {
+      dropped.push("config.marks (each item needs kind x-line, y-line, x-band or y-band, a value, and `to` for a band)");
+    } else {
+      // 読めた要素でも、書いた項目の値が捨てられていれば返す（panelIndex の範囲外・axis が right 以外など）
+      rawMarks.slice(0, CHART_MARKS_MAX).forEach((item, i) => {
+        if (!isPlainObject(item)) return;
+        const kept = parseChartMarks([item])[0] as Record<string, unknown> | undefined;
+        for (const k of ["to", "label", "axis", "panelIndex"]) {
+          if (!Object.prototype.hasOwnProperty.call(item, k) || item[k] === undefined) continue;
+          // 空の文字（文字なし）と、線に付けた帯の終わりは意味を持たないだけなので通す
+          if (k === "label" && item[k] === "") continue;
+          if (kept && !Object.prototype.hasOwnProperty.call(kept, k) && !(k === "to" && String(item.kind).endsWith("-line"))) {
+            dropped.push(`config.marks[${i}].${k}`);
+          }
+        }
+      });
+    }
+  }
   if (dropped.length > 0) {
     return {
       ok: false,
@@ -285,6 +316,8 @@ function readFigureInput(
 }
 
 const SERIES_KEYS = new Set(["index", "xColumn", "yColumn", "errorColumn"]);
+/** 目印の要素で書ける項目 */
+const MARK_KEYS = new Set(["kind", "value", "to", "label", "axis", "panelIndex"]);
 
 export type ChartStyleResult = { ok: true; before: string; after: string } | { ok: false; error: string };
 
@@ -498,7 +531,13 @@ function projectAllowed(current: ChartBlockConfig, after: ChartBlockConfig): Cha
   const type = chartTypeFromConfig(after, { id: "chat-suggestion", version: "1", name: "Chat suggestion" });
   // 枠の分割は既定のとき型に含まれないので、after の値を明示して重ねる（1 × 1 に戻す提案も通すため）
   const overlaid = type
-    ? applyChartType(current, { ...type, slots: [], seriesStyle: {}, config: { ...type.config, panels: after.panels } }, new Map(), "en")
+    ? applyChartType(
+        current,
+        // 目印も既定（無し）のとき型に含まれないので、after の値を明示する（全部消す提案も通すため）
+        { ...type, slots: [], seriesStyle: {}, config: { ...type.config, panels: after.panels, marks: after.marks ?? [] } },
+        new Map(),
+        "en"
+      )
     : current;
   const { figureType: _stamp, ...rest } = overlaid;
   const series = current.series.map((s, i): ChartSeriesConfig => {
@@ -595,6 +634,12 @@ const KIND_KEYS: Record<string, string> = {
   time: "chart.kindTime",
   value: "chart.kindValue",
   category: "chart.kindCategory",
+};
+const MARK_KIND_KEYS: Record<ChartMark["kind"], string> = {
+  "x-line": "chart.markXLine",
+  "y-line": "chart.markYLine",
+  "x-band": "chart.markXBand",
+  "y-band": "chart.markYBand",
 };
 const LINE_TYPE_KEYS: Record<string, string> = { solid: "chart.lineSolid", dashed: "chart.lineDashed", dotted: "chart.lineDotted" };
 const LEVEL_KEYS: Record<string, string> = { thin: "chart.widthThin", medium: "chart.sizeMedium", thick: "chart.widthThick" };
@@ -698,6 +743,19 @@ export function summarizeChartChange(beforeRaw: string, afterRaw: string, t: T):
     lines.push({ kind: "note", text: t("editProposal.chartStackDetail"), column: false });
   }
 
+  // 目印: 1 つずつ「種類 値（〜値）: 文字」で並べる。値と文字は AI の入力なので、テンプレートに差し込まず値の側に置く
+  // 右の軸・枠の指定も文字にする（ここに出ない項目は、カードに出ないまま変わってしまう）
+  const markText = (m: ChartMark) => {
+    const range = m.to !== undefined ? `${m.value}〜${m.to}` : m.value;
+    const where = [
+      ...(m.axis === "right" ? [t("chart.axisRight")] : []),
+      ...(m.panelIndex !== undefined ? [t("chart.panelName", { n: String(m.panelIndex + 1) })] : []),
+    ];
+    return `${t(MARK_KIND_KEYS[m.kind])} ${range}${where.length > 0 ? ` (${where.join(", ")})` : ""}${m.label ? `: ${m.label}` : ""}`;
+  };
+  const marksOf = (c: ChartBlockConfig) => (c.marks ?? []).map(markText).join(" / ") || t("chart.marksNone");
+  push(t("chart.marks"), marksOf(before), marksOf(after));
+
   // 系列ごとの見た目: 同じ変更が全系列に入るときは 1 行にまとめる
   type StyleField = {
     key: keyof ChartSeriesConfig;
@@ -716,6 +774,7 @@ export function summarizeChartChange(beforeRaw: string, afterRaw: string, t: T):
     { key: "step", label: t("chart.step"), show: (v) => on(v as boolean | undefined) },
     { key: "area", label: t("chart.area"), show: (v) => on(v as boolean | undefined) },
     { key: "stacked", label: t("chart.stacked"), show: (v) => on(v as boolean | undefined) },
+    { key: "fit", label: t("chart.fitLine"), show: (v) => on(v === "linear") },
     { key: "axis", label: t("chart.seriesAxis"), show: (v) => t(v === "right" ? "chart.axisRight" : "chart.axisLeft") },
   ];
   const count = Math.min(before.series.length, after.series.length);

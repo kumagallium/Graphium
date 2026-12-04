@@ -25,7 +25,33 @@ export type VoiceWritingState = {
 };
 
 /** 終わりではなく、続けながら出す案内 */
-export type VoiceWritingNotice = "existing";
+export type VoiceWritingNotice =
+  | "existing"
+  /** AI に渡した（答えを待っている） */
+  | "asking"
+  /** 前の頼みごとの答えを待っているので、今の言葉は文として残した */
+  | "askBusy"
+  /** AI が答えられなかった */
+  | "askFailed"
+  /** AI が答えた（変更の提案は無い） */
+  | "answered"
+  /** AI が変更を提案した（「入れて」「やめて」で返事できる） */
+  | "proposal"
+  | "applied"
+  | "applyFailed"
+  | "declined"
+  /** AI に渡せなかったので、今の言葉は文として残した */
+  | "askKept"
+  /** AI に渡した言葉は「取り消し」では戻らない */
+  | "askNotUndone"
+  /** 「採用して」と言われたが、返事を待っている提案が無い（時間切れなど）。文として残した */
+  | "replyNoProposal"
+  /** AI が頼みごとと見分けてチャットへ渡した（記録のつもりなら「取り消し」でノートに戻せる） */
+  | "askingJudged"
+  /** AI が頼みごとと見分けてチャットへ渡した文を、「取り消し」でノートに書き戻した（渡した分は戻らない） */
+  | "askRestored"
+  /** 入れた提案を戻せなかった（入れたあとに本文が変わった） */
+  | "undoFailed";
 
 const initial: VoiceWritingState = { phase: "idle", level: 0, startedAt: null, noteId: null, error: null, notice: null, noticeAt: null };
 

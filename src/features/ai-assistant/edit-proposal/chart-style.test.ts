@@ -417,3 +417,59 @@ describe("点検で見つけた穴", () => {
     if (!r.ok) expect(r.error).not.toContain("\n");
   });
 });
+
+describe("当てはめ線と目印の提案", () => {
+  it("当てはめ線と目印を提案でき、要約に出る", () => {
+    const r = build({ seriesStyle: { fit: "linear" }, config: { marks: [{ kind: "y-line", value: "5", label: "limit" }] } });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const after = parseChartBlockConfig(r.after);
+    expect(after.series[0].fit).toBe("linear");
+    expect(after.marks).toEqual([{ kind: "y-line", value: "5", label: "limit" }]);
+    const lines = summarizeChartChange(r.before, r.after, t).map(show);
+    expect(lines).toContain(`${t("editProposal.chartOf", { a: t("editProposal.chartSeries", { n: "1" }), b: t("chart.fitLine") })}: ${t("editProposal.chartOff")} → ${t("editProposal.chartOn")}`);
+    expect(lines).toContain(`${t("chart.marks")}: ${t("chart.marksNone")} → ${t("chart.markYLine")} 5: limit`);
+  });
+
+  it("目印を空にする提案で、今の目印を消せる", () => {
+    const blocks = doc({ ...baseConfig, marks: [{ kind: "x-line", value: "1" }] });
+    const r = build({ config: { marks: [] } }, undefined, blocks);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect("marks" in parseChartBlockConfig(r.after)).toBe(false);
+    const applied = applyEditChange(blocks, { op: "chart", blockId: "c1", before: r.before, after: r.after });
+    expect(applied.ok).toBe(true);
+  });
+
+  it("目印の右の軸・枠だけを変える提案も、要約に出る", () => {
+    const blocks = doc({ ...baseConfig, marks: [{ kind: "y-line", value: "5", label: "limit" }] });
+    for (const extra of [{ axis: "right" }, { panelIndex: 1 }]) {
+      const r = build({ config: { marks: [{ kind: "y-line", value: "5", label: "limit", ...extra }] } }, undefined, blocks);
+      expect(r.ok).toBe(true);
+      if (!r.ok) continue;
+      const lines = summarizeChartChange(r.before, r.after, t).map(show);
+      expect(lines.some((l) => l.startsWith(`${t("chart.marks")}:`))).toBe(true);
+    }
+  });
+
+  it("目印の項目の値が不正なら、黙って捨てずに断る", () => {
+    for (const extra of [{ panelIndex: 99 }, { panelIndex: -1 }, { axis: "left" }, { label: 5 }]) {
+      const r = build({ config: { marks: [{ kind: "y-line", value: "1", ...extra }] } });
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.error).toContain(`config.marks[0].${Object.keys(extra)[0]}`);
+    }
+  });
+
+  it("読めない目印・許可外の項目は黙って落とさずに断る", () => {
+    for (const marks of [
+      [{ kind: "circle", value: "1" }],
+      [{ kind: "x-band", value: "1" }],
+      [{ kind: "y-line", value: "1", color: "red" }],
+      Array.from({ length: 21 }, () => ({ kind: "y-line", value: "1" })),
+    ]) {
+      const r = build({ config: { marks } });
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.error).toContain("config.marks");
+    }
+  });
+});

@@ -1,5 +1,7 @@
 # When I write by voice, can an AI tell dictation from a request and fix mishearings? <Badge type="info" text="Measured 2026-12-03 · v0.183" />
 
+After this measurement, I measured again how well questions to the AI can be told from records without addressing the AI: [When I write by voice, can an AI tell a question to it from a record, without being addressed?](/evaluations/voice-ask-routing) (2026-12-03).
+
 **Question.** When writing by voice, each utterance can be passed to an AI one at a time. Can it tell dictation from a request to reshape what was just written (bullets, numbers, a table, a heading)? Can it fix mishearings from the step titles and the note's words, without changing numbers or making up values? And does the wait stay within "the note fills in as I speak"?
 
 **Short answer.** With the second version of the instructions, both models told dictation from request correctly for all 24 utterances in all 3 runs. Claude Opus 5.5 fixed 15 to 16 of 18 mishearings and gpt-oss-120b fixed 14. No number changed (17 of 17), and the one value that was not said was not made up. The wait was 1.5 to 2.5 seconds at the median. Two limits remain: some mishearings are not fixed, and the script is synthesized speech with only 8 requests. **Decision:** adopt the second version of the instructions. A request is only an imperative addressed to the note, a report is dictation, and when in doubt it is dictation. What you said is never lost: even when the AI takes dictation for a request, the sentence stays.

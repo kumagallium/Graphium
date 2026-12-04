@@ -777,3 +777,48 @@ describe("棒の幅: 線", () => {
     expect(cfg.series[0].barWidth).toBe("line");
   });
 });
+
+describe("当てはめ線と目印を型で書く", () => {
+  const series = [
+    { sourceBlockId: "t1", xColumn: "x", yColumn: "a" },
+    { sourceBlockId: "t1", xColumn: "x", yColumn: "b" },
+  ];
+
+  it("seriesStyle.fit・perSeries の fit・config.marks を読む（不正な値は捨てる）", () => {
+    const t = parseChartType({
+      ...validRaw(),
+      config: { marks: [{ kind: "y-line", value: "0", label: "zero" }, { kind: "bogus", value: "1" }] },
+      seriesStyle: { fit: "linear" },
+      perSeries: [{}, { fit: "cubic" }],
+    })!;
+    expect(t.seriesStyle.fit).toBe("linear");
+    expect(t.perSeries).toBeUndefined();
+    expect(t.config.marks).toEqual([{ kind: "y-line", value: "0", label: "zero" }]);
+  });
+
+  it("目印のある型を当てると目印を置き換え、目印の無い型は今の目印を残す", () => {
+    const current = base({ series, marks: [{ kind: "x-line", value: "3", label: "mine" }] });
+    const withMarks = parseChartType({ ...validRaw(), slots: [], config: { marks: [{ kind: "y-band", value: "1", to: "2" }] } })!;
+    expect(applyChartType(current, withMarks, new Map()).marks).toEqual([{ kind: "y-band", value: "1", to: "2" }]);
+    const without = parseChartType({ ...validRaw(), slots: [] })!;
+    expect(applyChartType(current, without, new Map()).marks).toEqual([{ kind: "x-line", value: "3", label: "mine" }]);
+    const clear = parseChartType({ ...validRaw(), slots: [], config: { marks: [] } })!;
+    expect("marks" in applyChartType(current, clear, new Map())).toBe(false);
+  });
+
+  it("今の設定から型を作ると、当てはめ線と目印が往復する", () => {
+    const cfg = base({
+      series: [series[0], { ...series[1], fit: "linear" }],
+      marks: [{ kind: "y-line", value: "10", label: "limit", axis: "right", panelIndex: 0 }],
+    });
+    const t = chartTypeFromConfig(cfg, { id: "round-trip", version: "1", name: { en: "R", ja: "R" } })!;
+    expect(t.perSeries).toEqual([{}, { fit: "linear" }]);
+    expect(t.config.marks).toEqual(cfg.marks);
+    const back = applyChartType(base({ series }), t, new Map());
+    expect(back.series[1].fit).toBe("linear");
+    expect(back.series[0].fit).toBeUndefined();
+    expect(back.marks).toEqual(cfg.marks);
+    const again = parseChartType(JSON.parse(serializeChartType(t)))!;
+    expect(again.config.marks).toEqual(cfg.marks);
+  });
+});

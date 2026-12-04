@@ -137,6 +137,7 @@ import {
   saveWikiWithRetry,
 } from "./features/wiki/rationale-write";
 import { mergeFrame } from "./features/wiki/merge-frame";
+import { saveTopicTypeChange } from "./features/wiki/topic-type-change";
 import { applyAsterismDefaults } from "./features/wiki/asterism-link";
 import { buildAsterismBundle, normalizeClaimBaseIri, serializeAsterismBundle } from "./features/wiki/asterism-export";
 import { AsterismExportDialog, type AsterismExportItem } from "./features/wiki/AsterismExportDialog";
@@ -349,7 +350,7 @@ import {
 } from "./features/version-seal/seal-actions";
 import { formatSealReport } from "./features/version-seal/report-text";
 import { collectEvidenceFiles, zipEvidence } from "./features/version-seal/evidence-export";
-import type { ChatAppPanel, ChatImageRef, ChatMessage, GraphiumDocument, NoteLink, PaperSize, SourceCheckEntry, SourceCheckProfile, WikiMeta } from "./lib/document-types";
+import type { ChatAppPanel, ChatEditProposal, ChatImageRef, ChatMessage, GraphiumDocument, NoteLink, PaperSize, SourceCheckEntry, SourceCheckProfile, TopicType, WikiMeta } from "./lib/document-types";
 import { applyNewNoteWidth } from "./features/paper-mode/new-note-draft";
 import { bodyWidthToDocFields, newNoteBodyWidth,resolveBodyWidth, type BodyWidth, toggleA4Choice, toggleFullWidthChoice, effectivePaperMode, withNormalizedBodyWidth } from "./features/paper-mode/body-width";
 import { PaperFrame } from "./features/paper-mode/PaperFrame";
@@ -499,7 +500,7 @@ import { buildDisagreements, buildUnbacked } from "./features/source-check/disag
 import { attachSourceCheck } from "./features/source-check/attach";
 import type { AutoUpkeepProgress, AutoUpkeepResult } from "./features/wiki/auto-upkeep";
 import type { ReconcileConflict, ReconcileDisagreement, ReconcileUnbacked } from "./features/wiki/reconcile-types";
-import { extractSectionsFromBlocks, buildRewrittenPage, urlReferenceTitle, reconcileWikiPage, setSourceDateLookup } from "./features/wiki/wiki-service";
+import { extractSectionsFromBlocks, buildRewrittenPages, urlReferenceTitle, reconcileWikiPage, setSourceDateLookup } from "./features/wiki/wiki-service";
 import { findSourceDrift, type SourceDrift } from "./features/wiki/source-drift";
 import { SourceDriftNotice } from "./features/wiki/SourceDriftNotice";
 import { relinkTopicMentions } from "./features/wiki/topic-mention-links";
@@ -673,6 +674,8 @@ import { newId } from "./lib/id";
 import { MeetingRecorderSidebar } from "./features/meeting-recorder/MeetingRecorderSidebar";
 import { VoiceWritingSidebar } from "./features/voice-writing/VoiceWritingSidebar";
 import { VoiceWritingButton, canUseVoiceWriting } from "./features/voice-writing/VoiceWritingButton";
+import { buildVoiceAskProposal } from "./features/voice-writing/ask-bridge";
+import type { VoiceAsk } from "./features/voice-writing/controller";
 import { MeetingRecorderMount, type MeetingBlockInsertProps } from "./features/meeting-recorder/MeetingRecorderMount";
 import { buildMeetingTranscriptBlock, insertMeetingTranscriptBlock, READY_MEETING_BLOCK_PROPS } from "./blocks/meeting-transcript";
 import { exportNoteToMarkdown } from "./features/markdown-export";
@@ -5510,18 +5513,27 @@ function NoteEditorInner({
         // 添える画像の参照。入力欄が送る直前に保存したもの、または編集&再実行・
         // 再生成で元のメッセージから引き継いだもの
         images?: { refs?: ChatImageRef[] };
+        /**
+         * 答えが出た・出せなかったときに 1 回呼ぶ（声で書くの「AI に、…」が、付いた修正案を声で扱うために使う）。
+         * 出せなかったときは null
+         */
+        onAnswer?: (answer: { editProposals: ChatEditProposal[] } | null) => void;
+        /** この送信では MCP の道具を渡さない（声で書くの、呼びかけなしでチャットへ渡した発話） */
+        noMcp?: boolean;
       },
     ) => {
       // 新規ノート（fileId 未採番）でも AI チャットを許可する
       // markDirty() 経由でオートセーブが走り、ファイルが作成される
       if (!editorRef.current) {
         aiAssistant.setError(tStatic("aiChat.editorNotReady"));
+        opts?.onAnswer?.(null);
         return;
       }
       if (!isAgentConfigured()) {
         aiAssistant.setError(
           tStatic("settings.aiNotConfigured"),
         );
+        opts?.onAnswer?.(null);
         return;
       }
       // Composer(Cmd+K) Ask は parkChat() 直後に同一 tick で呼ばれるため、この
@@ -5770,6 +5782,7 @@ function NoteEditorInner({
           message: userMessage,
           session_id: effectiveSessionId ?? undefined,
           ...(disabledTools.length > 0 ? { disabled_tools: disabledTools } : {}),
+          ...(opts?.noMcp ? { no_mcp: true } : {}),
           ...(wikiContext ? { wiki_context: wikiContext } : {}),
           ...(skillPrompts ? { custom_instructions: skillPrompts } : {}),
           // 外部参照（external）のときサーバーが Web 検索の強制指示を system prompt に注入する
@@ -5871,6 +5884,7 @@ function NoteEditorInner({
               // 自動 Wiki 保存はユーザーフィードバックを受けて廃止。Wiki 化は明示的なボタン操作で行う。
               const cleanMessage = assistantMessage.replace(/\s*<!--\s*wiki_worthy:\s*(?:true|false)\s*-->\s*$/, "");
               const toolSteps = agentic?.steps() ?? [];
+              opts?.onAnswer?.({ editProposals });
               return {
                 assistantMessage: {
                   role: "assistant" as const,
@@ -5883,6 +5897,8 @@ function NoteEditorInner({
                 sessionId: response.session_id,
               };
             } catch (err) {
+              // 止めた・失敗した: 声の側の待ちを終わらせる
+              opts?.onAnswer?.(null);
               // ユーザーが Stop した場合は中断（AbortError）。エラー文言に変換せず
               // そのまま投げ直し、manager 側に "aborted" と判定させる（エラー表示しない）。
               if (signal.aborted) throw err;
@@ -5899,6 +5915,7 @@ function NoteEditorInner({
         // プロンプト組み立て（エディタ・ストレージ依存の前処理）で失敗した場合。
         // run は未開始なので従来どおりその場でエラー表示する
         aiAssistant.setError(localizeAiError(err));
+        opts?.onAnswer?.(null);
       }
     },
     [chatStorageId, aiAssistant, noteIndex, captureIndexProp, mediaIndex, title],
@@ -5988,6 +6005,10 @@ function NoteEditorInner({
   // これを useEffect の deps に入れると登録/解除が大量に繰り返される（submit 中にも
   // cleanup が走って副作用をかき乱す）。そこで最新の callback を ref 経由で拾い、
   // useEffect は一度だけ走らせる（stable callback via ref パターン）。
+  const chatStorageIdRef = useRef(chatStorageId);
+  chatStorageIdRef.current = chatStorageId;
+  const aiAssistantRef = useRef(aiAssistant);
+  aiAssistantRef.current = aiAssistant;
   const composerHandlersRef = useRef({
     handleAiChatSubmit,
     runComposerAgent,
@@ -6006,6 +6027,36 @@ function NoteEditorInner({
     parkChat: aiAssistant.parkChat,
     collectCitedNotes,
   };
+
+  // 声で書くの「AI に、…」: 中身をこのノートのチャットへ送り、答えに付いた修正案を声で扱う口にして返す。
+  // 今の会話に続けて送る（相談を重ねられるように）。チャットのタブを開いて、答えとカードを見えるようにする
+  const handleVoiceAsk = useCallback<VoiceAsk>((text, askOpts) => {
+    const h = composerHandlersRef.current;
+    const noteKey = chatStorageIdRef.current;
+    // 送れない（エディタが無い・AI の設定が消えた・チャットが別の答えを作っている最中）ときは、送らずに返す。
+    // 声の側が、話した言葉を文としてノートに残す
+    if (!editorRef.current || !isAgentConfigured() || aiAssistantRef.current.loading) {
+      return Promise.resolve({ proposal: null, sent: false });
+    }
+    h.setRightTab("chat");
+    // 声で反映してよいのは、いま開いている会話に出ている修正案だけ
+    const isShown = (ids: string[]) =>
+      aiAssistantRef.current.messages.some((m) => m.editProposals?.some((p) => ids.includes(p.id)));
+    return new Promise((resolve) => {
+      void h
+        .handleAiChatSubmit(text, undefined, undefined, undefined, {
+          // 呼びかけなしで AI が見分けた発話は、周りの音でも起きうる。つないだ道具（MCP）は渡さない
+          noMcp: askOpts?.judged === true,
+          onAnswer: (answer) =>
+            resolve(
+              answer
+                ? { proposal: noteKey ? buildVoiceAskProposal(answer.editProposals, noteKey, { isShown }) : null }
+                : null,
+            ),
+        })
+        .catch(() => resolve(null));
+    });
+  }, []);
 
   useEffect(() => {
     if (!composerSubmitRef) return;
@@ -8277,6 +8328,7 @@ function NoteEditorInner({
             getEditor={() => editorRef.current}
             onImport={aiAvailable && agentConfigured ? () => setVoiceRoutingOpen(true) : undefined}
             aiEnabled={!!aiAvailable && !!agentConfigured}
+            onAsk={handleVoiceAsk}
             canImport={() => collectAllSteps(editorRef.current?.document ?? []).length > 0}
           />
         )}
@@ -17445,10 +17497,10 @@ export function NoteApp() {
         }
         model = out.model;
         sources = doc.wikiMeta.derivedFromNotes ?? [];
-        // 本文だけを差し替え、出典照合の判定は引き継がない（照合し直す）
+        // 本文（先頭ページ）だけを差し替え、出典照合の判定は引き継がない（照合し直す）
         rewritten = attachSourceCheck({
           ...doc,
-          pages: [buildRewrittenPage(doc, sections, buildNoteIndex(fm.noteIndex))],
+          pages: buildRewrittenPages(doc, sections, buildNoteIndex(fm.noteIndex)),
           wikiMeta: {
             ...doc.wikiMeta,
             reconciledWith: reconciledWithAfter(doc.wikiMeta.reconciledWith, input.conflicts),
@@ -18065,6 +18117,42 @@ export function NoteApp() {
       };
     });
   }, [fm.wikiFiles, fm.wikiMetas, fm.getCachedDoc]);
+
+  // 人がバナーで種類を直す。本文は触らず wikiMeta.topicType だけ変える（null は未分類に戻す）。
+  // 土台は最後に保存した文書（キャッシュ。無ければ保存先から読む）。開いている文書の写し
+  // （fm.activeDoc）は、ナレッジでは wikiMeta しか保存に追従しないので、土台にすると開いたあとに
+  // 保存した本文が開いた時点へ戻る（features/wiki/topic-type-change.ts）。ほかの保存の最中なら
+  // 待ってやり直し、最後まで書けなければ知らせる（選択は activeDoc の値に戻って見える）
+  const changeWikiTopicType = useCallback(
+    async (wikiId: string, type: TopicType | null) => {
+      const outcome = await saveTopicTypeChange(wikiId, type, {
+        loadLatestDoc: async (key) => {
+          // サイドピークで同じページを編集した直後なら、書き終わるのを待ってから読む
+          // （handleOpenWikiFile と同じ。ピークの保存は handleSaveWikiFile の順番待ちを通らない）
+          await flushPeekSaves(key);
+          return loadNoteDocByFullKey(key, fm.getCachedDoc);
+        },
+        saveWikiFile: (id, doc) => fm.handleSaveWikiFile(id, doc, { activityType: "human_edit" }),
+      }).catch((err) => {
+        console.error("トピックの種類の保存に失敗:", err);
+        return "failed" as const;
+      });
+      if (outcome === "saved") return;
+      setIngestToast((prev) => ({
+        items: [
+          ...(prev?.items ?? []),
+          {
+            id: `topic-type-failed:${crypto.randomUUID()}`,
+            status: "error" as const,
+            noteTitle: fm.wikiMetas.get(wikiId)?.title ?? wikiId,
+            result: tStatic("maintenance.saveFailed"),
+            excludeFromCount: true,
+          },
+        ],
+      }));
+    },
+    [fm.getCachedDoc, fm.handleSaveWikiFile, fm.wikiMetas],
+  );
 
   // 未分類のトピックに種類を付ける（手入れ → 足りないところを補う）。タイトルと定義の 1 文だけを
   // 50 件ずつ渡し、返った種類を wikiMeta.topicType に書いて保存する。本文は触らない。
@@ -19688,14 +19776,7 @@ export function NoteApp() {
                 loading={ingestToast?.items?.some((i) => i.id?.startsWith("regen:") && i.status === "generating")}
                 archived={isArchived}
                 onChangeTopicType={wikiIdForBanner && fm.activeDoc.wikiMeta.kind === "topic"
-                  ? (type) => {
-                      // 人が種類を直す。本文は触らず wikiMeta.topicType だけ変える（null は未分類に戻す）
-                      const doc = fm.activeDoc;
-                      if (!doc?.wikiMeta) return;
-                      const { topicType: _omit, ...rest } = doc.wikiMeta;
-                      const nextDoc = { ...doc, wikiMeta: { ...rest, ...(type ? { topicType: type } : {}) } };
-                      void fm.handleSaveWikiFile(wikiIdForBanner, nextDoc, { activityType: "human_edit" });
-                    }
+                  ? (type) => void changeWikiTopicType(wikiIdForBanner, type)
                   : undefined}
                 relatedPages={relatedPages}
                 onOpenRelatedPage={(id) => navigateToNote(`wiki:${id}`)}

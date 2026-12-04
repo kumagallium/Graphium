@@ -1854,3 +1854,59 @@ export const SettingsFigureTypeEmpty: StoryObj = {
     </ErrorBoundary>
   ),
 };
+
+/** 生地の発酵（時間と高さ）。当てはめ線と目印の見本 */
+function proofTable(id: string) {
+  const rows: Array<[number, number]> = [[0, 3.1], [15, 3.9], [30, 4.8], [45, 5.5], [60, 6.4], [75, 7.1], [90, 8.0]];
+  return {
+    id,
+    type: "table",
+    content: {
+      type: "tableContent",
+      rows: [
+        { cells: [cell("time_min"), cell("height_cm")] },
+        ...rows.map(([x, y]) => ({ cells: [cell(String(x)), cell(String(y))] })),
+      ],
+    },
+  };
+}
+
+export const FitLineAndMarks: StoryObj = {
+  name: "当てはめ線と目印（横の線・縦の帯・縦の線）",
+  render: () => (
+    <ErrorBoundary>
+      <ChartDemo
+        baseTables={[proofTable("proof-table")]}
+        config={{
+          chartType: "scatter",
+          xAxisName: "Proof time (min)",
+          yAxisName: "Dough height (cm)",
+          series: series([{ sourceBlockId: "proof-table", xColumn: "time_min", yColumn: "height_cm", fit: "linear" }]),
+          marks: [
+            { kind: "y-line", value: "7.5", label: "Ready to bake" },
+            { kind: "x-band", value: "40", to: "50", label: "Fold" },
+            { kind: "x-line", value: "2", label: "Start" },
+          ],
+        }}
+      />
+    </ErrorBoundary>
+  ),
+};
+
+export const FitLineOnLogAxis: StoryObj = {
+  name: "当てはめ線（Y が対数の軸 = 指数の当てはめ）",
+  render: () => (
+    <ErrorBoundary>
+      <ChartDemo
+        baseTables={[proofTable("proof-table")]}
+        config={{
+          chartType: "scatter",
+          xAxisName: "Proof time (min)",
+          yAxisName: "Dough height (cm)",
+          yAxisDetail: { show: true, showLine: true, showTicks: true, showLabels: true, labelRotate: null, tickInside: true, showGrid: false, log: true },
+          series: series([{ sourceBlockId: "proof-table", xColumn: "time_min", yColumn: "height_cm", fit: "linear" }]),
+        }}
+      />
+    </ErrorBoundary>
+  ),
+};

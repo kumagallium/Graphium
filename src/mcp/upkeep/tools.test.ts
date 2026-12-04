@@ -23,6 +23,7 @@ vi.mock("./fs-storage", async (importActual) => {
 });
 
 import { INDEX_SCHEMA_VERSION } from "../../features/navigation/index-file";
+import { lostFutureFields, withFutureFields } from "../../lib/document-unknown-fields.test-helpers";
 import { resetSearchIndex } from "../search";
 import {
   archivePage,
@@ -291,6 +292,24 @@ describe("merge_topics", () => {
     expect(await mergeTopics({ keepId: "t1", absorbIds: ["a1"], body: "x" }, ctx, root)).toMatch(
       /^NOT_KNOWLEDGE_PAGE/,
     );
+  });
+});
+
+describe("この版が知らないものを残す", () => {
+  it("revise_topic と merge_topics（残す側）は、知らない欄・2 ページ目以降・新しい版の番号をファイルに残す", async () => {
+    // この版より新しい版のアプリや、ほかの道具が、このページに足していたとする
+    const seeded = withFutureFields(readJson(p("wiki", "t1.json")));
+    writeFileSync(p("wiki", "t1.json"), JSON.stringify(seeded));
+
+    const revised = await reviseTopic({ topicId: "t1", body: `新しい本文です [[source:${NOTE}]]` }, ctx, root);
+    expect(revised).toContain("書き直しました");
+    expect(wikiBody("t1")).toContain("新しい本文です");
+    expect(lostFutureFields(readJson(p("wiki", "t1.json")), seeded)).toEqual([]);
+
+    const merged = await mergeTopics({ keepId: "t1", absorbIds: ["t2"], body: `統合後 [[source:${NOTE}]]` }, ctx, root);
+    expect(merged).toContain("統合しました");
+    expect(wikiBody("t1")).toContain("統合後");
+    expect(lostFutureFields(readJson(p("wiki", "t1.json")), seeded)).toEqual([]);
   });
 });
 

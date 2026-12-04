@@ -354,9 +354,11 @@ Ask the chat something like "use the err column for error bars and reverse the x
 - **Apply**, **Skip** and **Undo** work as for text edits, and a suggestion is not applied if the chart changed after it was made
 - Series names and colors stay as they are
 
-The AI can change only what a [figure type](/notes-and-editor#chart-figure-types) can set (kind, axis names, ranges, reversed and log axes, equal axis scales, how lines are drawn, the legend, panels, a second Y axis on the right, stacked bars and so on) and the columns each series plots. It can't add or remove series, switch a series to another table, or change other notes. Columns are chosen from the table the series already reads.
+The AI can change only what a [figure type](/notes-and-editor#chart-figure-types) can set (kind, axis names, ranges, reversed and log axes, equal axis scales, how lines are drawn, the legend, panels, a second Y axis on the right, stacked bars, fitted lines, marks and so on) and the columns each series plots. It can't add or remove series, switch a series to another table, or change other notes. Columns are chosen from the table the series already reads.
 
 What the AI receives is the chart's settings and the column names of the tables it reads. In the chat beside a note, the note's text (tables included) is sent as before.
+
+<Badge type="tip" text="Added in v0.191.0 (2026-12-04)" /> You can ask for "a fitted line" or "a line at the upper limit of 7.5". When the marks change, the card lists them before and after; a fitted line shows as a series change, such as "Fitted line: Off → On".
 
 If you ask for a figure Graphium can't draw yet (a heatmap, or points colored or sized by a value), the AI says so briefly and suggests nothing.
 
@@ -365,8 +367,12 @@ If you ask for a figure Graphium can't draw yet (a heatmap, or points colored or
 If a note has a table, you can ask the chat for a figure even when there is no chart yet ("draw a figure of this measurement"). The AI suggests adding a chart that reads the tables in the note.
 
 - A **New chart** card appears under the answer. It shows where the chart goes, which columns each series uses (X column, Y column, error column), and what differs from the default look
+  ![A New chart card under an answer: the place (right after the table of series 1), under "Data it draws" the X and Y columns of two series, then the settings that differ from the default (X axis label, a 2 × 1 panel split joined vertically, series 2 as bars with the Line width in panel 2), with Skip and Apply buttons](/screenshots/chat-new-chart-card.png)
+
 - Press **Apply** and the chart is added to the note, right after one of the tables it reads or after the paragraph named on the card. **Undo** removes it
 - Series can come from different tables. A measured curve in the upper panel and a peak list from another table as thin vertical lines in the lower panel can be one suggestion
+  ![The chart after Apply: the oven temperature as a curve in the upper panel, and three bursts of steam from another table as thin vertical lines in the lower panel, on one time axis](/screenshots/chart-curve-and-lines.png)
+
 - A chart can only read tables and data tables in the same note. It can't be made from tables in other notes or from data that is not in a table
 - The AI does not set series names, colors or a caption. Add them in the settings panel afterwards
 

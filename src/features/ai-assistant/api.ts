@@ -76,6 +76,8 @@ export type AgentRunRequest = {
   custom_instructions?: string;
   server_names?: string[];
   disabled_tools?: string[];
+  /** true なら MCP の道具を渡さない（声で書くの、呼びかけなしでチャットへ渡した発話） */
+  no_mcp?: boolean;
   /** Wiki Retriever が検索したコンテキスト */
   wiki_context?: string;
   /** grounding スコープ。"external"（外部参照）のときサーバーが Web 検索の強制指示を注入する */
