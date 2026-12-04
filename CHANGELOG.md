@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.190.2](https://github.com/kumagallium/Graphium/compare/v0.190.1...v0.190.2) - 2026-12-04
+
+- [fix] Knowledge: changing a topic's type no longer undoes saved edits by @kumagallium in https://github.com/kumagallium/Graphium/pull/2067
+
 ## [v0.190.1](https://github.com/kumagallium/Graphium/compare/v0.190.0...v0.190.1) - 2026-12-03
 
 - [fix] Charts: a Y axis with a bar series includes zero in line charts too by @kumagallium in https://github.com/kumagallium/Graphium/pull/2063
