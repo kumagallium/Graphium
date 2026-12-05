@@ -130,6 +130,7 @@ const enSidebar = [
         text: 'Importing images and data',
         collapsed: true,
         items: [
+          { text: 'Notes on the printed Operations graph', link: '/evaluations/paper-plan-graph-notes' },
           { text: 'Notes on the printed step diagram', link: '/evaluations/paper-diagram-notes' },
           { text: 'Putting handwriting on paper back where it was written', link: '/evaluations/paper-notes-placement' },
           { text: 'OCR engines', link: '/evaluations/ocr-engines' },
@@ -272,6 +273,7 @@ const jaSidebar = [
         text: '画像とデータの取り込み',
         collapsed: true,
         items: [
+          { text: '印刷した工程グラフへの書き込み', link: '/ja/evaluations/paper-plan-graph-notes' },
           { text: '印刷したステップの図への書き込み', link: '/ja/evaluations/paper-diagram-notes' },
           { text: '紙の手書きを書いた場所と表のセルへ', link: '/ja/evaluations/paper-notes-placement' },
           { text: 'OCR エンジンの比較', link: '/ja/evaluations/ocr-engines' },

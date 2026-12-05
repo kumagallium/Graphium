@@ -275,15 +275,20 @@ export async function printNote(options: {
   // 図にならず、紙を 1 ページ増やすだけになる
   let flowSvg: SVGSVGElement | null = null;
   let flowKind: PrintFlowKind = "steps";
-  try {
-    // 箱が多すぎる図は 1 ページに収めると読めず、配置にも時間がかかるので従来のまま
-    const chosen = choosePrintFlow(planFlowGraph, () => (provDoc ? provDocToFlowGraph(provDoc) : null));
-    if (chosen) {
-      flowSvg = await buildPrintFlowSvg(chosen.graph);
-      flowKind = chosen.kind;
+  // 箱が多すぎる図は 1 ページに収めると読めず、配置にも時間がかかるので従来のまま。
+  // 工程グラフが描けなかったとき（配置の失敗など）は、ステップの図を試してから来歴のグラフの画像に落とす
+  const stepsFlow = () => (provDoc ? provDocToFlowGraph(provDoc) : null);
+  for (const plan of [planFlowGraph, null]) {
+    try {
+      const chosen = choosePrintFlow(plan, stepsFlow);
+      if (chosen) {
+        flowSvg = await buildPrintFlowSvg(chosen.graph);
+        flowKind = chosen.kind;
+      }
+    } catch {
+      flowSvg = null;
     }
-  } catch {
-    flowSvg = null;
+    if (flowSvg || !plan) break;
   }
   if (flowSvg) {
     const section = document.createElement("section");

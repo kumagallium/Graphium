@@ -81,7 +81,7 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
   const [images, setImages] = useState<PaperImageOption[]>([]);
   const [steps, setSteps] = useState<PaperStep[]>([]);
   const [outline, setOutline] = useState<PaperPlaceLine[]>([]);
-  const [flow, setFlow] = useState<PaperFlow>({ edges: [], printed: false, targetOf: () => null, boxes: null, boxTarget: () => null });
+  const [flow, setFlow] = useState<PaperFlow>({ edges: [], printed: false, targetOf: () => null, boxes: null, boxTarget: () => null, boxKeys: null });
   const [applying, setApplying] = useState(false);
   const applyingRef = useRef(false);
   const [pickMessage, setPickMessage] = useState("");
@@ -112,10 +112,24 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
     [stopAll],
   );
 
-  /** 開いた（保存の直前に引き直す）時点の図。計画ノートで工程の箱が 1 つ以上あれば工程グラフ、無ければステップの図 */
+  /**
+   * 開いた（保存の直前に引き直す）時点の図。印刷と同じく、計画ノートで工程グラフが印刷されるならそれ、
+   * そうでなければステップの図（pdf-export/print-flow.ts の choosePrintFlow と同じ順）
+   */
   const openFlow = (openSteps: PaperStep[]): PaperFlow => {
     const plan = getPlanFlowGraph ? buildPlanPaperFlow(getPlanFlowGraph()) : null;
-    return plan?.boxes && plan.boxes.length > 0 ? plan : buildPaperFlow(getFlowGraph?.(), openSteps);
+    return plan?.printed && plan.boxes && plan.boxes.length > 0 ? plan : buildPaperFlow(getFlowGraph?.(), openSteps);
+  };
+
+  /**
+   * 開いたときの図の番号を、保存の直前に作り直した図の番号へ引き直す（箱のキー＝行の安定 ID で突き合わせる）。
+   * 工程グラフでないとき（ステップの図）は番号のまま。見つからなければ null（行が消えた・並びが変わって無くなった）
+   */
+  const remapBox = (fresh: PaperFlow, n: number): number | null => {
+    if (!flow.boxKeys || !fresh.boxKeys) return flow.boxKeys || fresh.boxKeys ? null : n;
+    const key = flow.boxKeys[n - 1];
+    const i = key ? fresh.boxKeys.indexOf(key) : -1;
+    return i >= 0 ? i + 1 : null;
   };
 
   // 開いたとき: ステップ（開いた時点のもの）と画像の素材（新しい順）を取る
@@ -316,7 +330,9 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
       if (memoItems.length > 0) {
         const fresh = openFlow(steps);
         for (const it of memoItems) {
-          const target = onCreateEdgeMemo ? fresh.targetOf(it.edge.from, it.edge.to) : null;
+          const from = remapBox(fresh, it.edge.from);
+          const to = remapBox(fresh, it.edge.to);
+          const target = onCreateEdgeMemo && from !== null && to !== null ? fresh.targetOf(from, to) : null;
           if (!target || !onCreateEdgeMemo) {
             memoMissing += 1;
             failedIds.add(it.recordId);
@@ -356,7 +372,8 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
       if (boxItems.length > 0) {
         const fresh = openFlow(steps);
         for (const it of boxItems) {
-          const target = onCreateBoxMemo ? fresh.boxTarget(it.box) : null;
+          const n = remapBox(fresh, it.box);
+          const target = onCreateBoxMemo && n !== null ? fresh.boxTarget(n) : null;
           if (!target || !onCreateBoxMemo) {
             memoMissing += 1;
             failedIds.add(it.recordId);

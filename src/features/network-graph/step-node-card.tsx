@@ -69,6 +69,8 @@ export type StepNodeData = {
   memo?: {
     count: number;
     canWrite: boolean;
+    /** 工程の箱（工程ノートのメモ）のとき true。印の文言を「この工程のメモ」にする */
+    operation?: boolean;
     onOpen: (anchor: { top: number; bottom: number; left: number; right: number }) => void;
   };
 };
@@ -336,8 +338,12 @@ export function StepNodeCard({ id, data, selected }: NodeProps<StepFlowNode>) {
             <MemoChip
               count={data.memo.count}
               visible
-              label={t("memoStep.badge", { n: String(data.memo.count) })}
-              usage={t(data.memo.canWrite ? "memoStep.usage" : "memoStep.usageReadOnly")}
+              label={t(data.memo.operation ? "memoStep.badgeOperation" : "memoStep.badge", { n: String(data.memo.count) })}
+              usage={t(
+                data.memo.operation
+                  ? data.memo.canWrite ? "memoStep.usageOperation" : "memoStep.usageOperationReadOnly"
+                  : data.memo.canWrite ? "memoStep.usage" : "memoStep.usageReadOnly",
+              )}
               chipId={`step:${id}`}
               style={{ height: 18, minWidth: 18 }}
               onClick={(e) => {

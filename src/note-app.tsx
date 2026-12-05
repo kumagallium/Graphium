@@ -661,6 +661,7 @@ import { ensureAgentConfigured, localizeAiError, AI_NOT_CONFIGURED_EVENT, EMBEDD
 import { isAbortError } from "./lib/abort-error";
 import { isBlankText, visibleTextLength } from "./lib/blank-text";
 import { printNote, PrintToast } from "./features/pdf-export";
+import { isPrintableFlow } from "./features/pdf-export/print-flow";
 import { VoiceRoutingDialog } from "./features/voice-routing/VoiceRoutingDialog";
 import { PaperNotesDialog } from "./features/paper-notes/PaperNotesDialog";
 import { provDocToFlowGraph, type FlowGraphData } from "./features/network-graph/activity-graph-adapter";
@@ -8353,7 +8354,9 @@ function NoteEditorInner({
           <PaperNotesButton
             onClick={() => {
               // 計画ノートは、本文にステップが無くても、工程が 1 つ以上あれば開ける（工程グラフの書き込みを読む）
-              const hasOperations = !!getPaperPlanFlowGraph?.().steps.some((st) => !!st.noteRef);
+              // 工程グラフが印刷される計画ノートなら、本文にステップが無くても開ける（印刷と同じ判定）
+              const planGraph = getPaperPlanFlowGraph?.();
+              const hasOperations = !!planGraph && isPrintableFlow(planGraph) && planGraph.steps.some((st) => !!st.noteRef);
               if (collectAllSteps(editorRef.current?.document ?? []).length === 0 && !hasOperations) {
                 showAiTitleToast({ kind: "error", message: t("paperNotes.needsSteps") });
                 return;
@@ -8941,14 +8944,20 @@ function NoteEditorInner({
             onCreateBoxMemo={
               archived || trashed || !fileId
                 ? undefined
-                : (text, target) =>
-                    target.kind === "note"
-                      ? onCreateMemoOnNote
-                        ? onCreateMemoOnNote(text, { fileId: target.noteId, title: target.title })
-                        : Promise.reject(new Error("no memo target"))
-                      : onCreateNoteMemo
-                        ? onCreateNoteMemo(text, { blockId: target.tableBlockId, blockText: toMemoExcerpt(target.rowName) })
-                        : Promise.reject(new Error("no memo target"))
+                : (text, target) => {
+                    // 工程ノートへ書くのは、索引にある普通のノート（ゴミ箱・アーカイブ・ナレッジ・スキルでない）のときだけ。
+                    // それ以外（共有された計画ノートの noteLinks が見知らぬ id を指すなど）は、計画ノートの表のメモにする
+                    const entry =
+                      target.kind === "note" && !/^(wiki|skill):/.test(target.noteId)
+                        ? rawNoteIndex?.notes.find((n) => n.noteId === target.noteId && !n.deletedAt && !n.archivedAt)
+                        : undefined;
+                    if (target.kind === "note" && entry && onCreateMemoOnNote) {
+                      return onCreateMemoOnNote(text, { fileId: entry.noteId, title: entry.title || target.title });
+                    }
+                    return onCreateNoteMemo
+                      ? onCreateNoteMemo(text, { blockId: target.tableBlockId, blockText: toMemoExcerpt(target.rowName) })
+                      : Promise.reject(new Error("no memo target"));
+                  }
             }
             onCreateStepMemo={
               archived || trashed || !fileId || !onCreateNoteMemo

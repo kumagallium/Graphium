@@ -12,7 +12,8 @@ const MAX_FLOW_EDGES = 200;
 
 /** 工程の図の箱 1 つの付け先。工程ノートがあればそのノート、無ければ計画ノートの表のブロック（行の名前を添える） */
 export type PaperBoxTarget =
-  | { kind: "note"; noteId: string; title: string }
+  // note のときも、ノートが見つからないときの落とし先として行（表のブロックと行の名前）を持つ
+  | { kind: "note"; noteId: string; title: string; tableBlockId: string; rowName: string }
   | { kind: "row"; tableBlockId: string; rowName: string };
 
 export type PaperFlow = {
@@ -26,11 +27,16 @@ export type PaperFlow = {
   boxes: { title: string }[] | null;
   /** 箱の番号から、工程のメモの付け先を引く。ステップの図・範囲外は null */
   boxTarget: (n: number) => PaperBoxTarget | null;
+  /**
+   * 箱の識別キー（行の安定 ID。無ければ図のノード id）。番号は表の並びで変わるので、
+   * 保存の直前に作り直した図とは、番号ではなくこのキーで突き合わせる。ステップの図では null
+   */
+  boxKeys: string[] | null;
 };
 
 export function buildPaperFlow(graph: FlowGraphData | null | undefined, steps: PaperStep[]): PaperFlow {
   const printed = !!graph && isPrintableFlow(graph);
-  const none: PaperFlow = { edges: [], printed, targetOf: () => null, boxes: null, boxTarget: () => null };
+  const none: PaperFlow = { edges: [], printed, targetOf: () => null, boxes: null, boxTarget: () => null, boxKeys: null };
   if (!graph || graph.edges.length === 0 || steps.length === 0) return none;
   const numberOf = new Map<string, number>();
   steps.forEach((s, i) => {
@@ -53,7 +59,7 @@ export function buildPaperFlow(graph: FlowGraphData | null | undefined, steps: P
   }
   // 多すぎる図は送らない（図なしとして扱う）
   if (edges.length === 0 || edges.length > MAX_FLOW_EDGES) return none;
-  return { edges, printed, targetOf: (from, to) => targets.get(`${from}>${to}`) ?? null, boxes: null, boxTarget: () => null };
+  return { edges, printed, targetOf: (from, to) => targets.get(`${from}>${to}`) ?? null, boxes: null, boxTarget: () => null, boxKeys: null };
 }
 
 /**
@@ -63,7 +69,7 @@ export function buildPaperFlow(graph: FlowGraphData | null | undefined, steps: P
  */
 export function buildPlanPaperFlow(graph: FlowGraphData | null | undefined): PaperFlow {
   const printed = !!graph && isPrintableFlow(graph);
-  const empty: PaperFlow = { edges: [], printed, targetOf: () => null, boxes: null, boxTarget: () => null };
+  const empty: PaperFlow = { edges: [], printed, targetOf: () => null, boxes: null, boxTarget: () => null, boxKeys: null };
   if (!graph) return empty;
   const boxSteps = graph.steps.filter((s) => !!s.noteRef);
   if (boxSteps.length === 0) return empty;
@@ -93,12 +99,15 @@ export function buildPlanPaperFlow(graph: FlowGraphData | null | undefined): Pap
     printed,
     targetOf: tooMany ? () => null : (from, to) => targets.get(`${from}>${to}`) ?? null,
     boxes: boxSteps.map((s) => ({ title: s.name })),
+    boxKeys: boxSteps.map((s) => s.noteRef?.rowId ?? s.id),
     boxTarget: (n) => {
       const s = boxSteps[n - 1];
       const ref = s?.noteRef;
       if (!s || !ref) return null;
-      return ref.noteId
-        ? { kind: "note", noteId: ref.noteId, title: s.name }
+      // ゴミ箱・アーカイブ・同名の行は、工程ノートへは書かず、計画ノートの表のメモにする
+      // （利用者が一覧で見ているのは行の名前で、その先のノートの状態は見えないため）
+      return ref.noteId && !ref.state
+        ? { kind: "note", noteId: ref.noteId, title: s.name, tableBlockId: ref.tableBlockId, rowName: s.name }
         : { kind: "row", tableBlockId: ref.tableBlockId, rowName: s.name };
     },
   };

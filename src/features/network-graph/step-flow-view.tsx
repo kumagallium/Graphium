@@ -768,6 +768,7 @@ function StepFlowCanvas({
               ? {
                   count: stepMemosRef.current.count(s.id),
                   canWrite: stepMemosRef.current.canWrite,
+                  ...(stepMemosRef.current.forNoteRef ? { operation: true } : {}),
                   onOpen: (anchor: Rect) => stepMemosRef.current?.onOpen(s.id, anchor),
                 }
               : undefined,

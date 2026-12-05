@@ -145,10 +145,23 @@ describe("buildPlanPaperFlow", () => {
 
   it("boxTarget: 工程ノートがあれば note、無ければ row（表のブロックと行の名前）", () => {
     const f = buildPlanPaperFlow(pgraph([]));
-    expect(f.boxTarget(1)).toEqual({ kind: "note", noteId: "n1", title: "混合" });
+    expect(f.boxTarget(1)).toEqual({ kind: "note", noteId: "n1", title: "混合", tableBlockId: "tbl1", rowName: "混合" });
     expect(f.boxTarget(2)).toEqual({ kind: "row", tableBlockId: "tbl1", rowName: "焼成" });
     expect(f.boxTarget(4)).toBeNull();
     expect(f.boxTarget(0)).toBeNull();
+  });
+
+  it("boxTarget: ゴミ箱・アーカイブ・同名の行は、工程ノートではなく計画ノートの表（row）にする", () => {
+    const g = pgraph([]);
+    g.steps[0].noteRef = { ...g.steps[0].noteRef!, state: "trashed" };
+    expect(buildPlanPaperFlow(g).boxTarget(1)).toEqual({ kind: "row", tableBlockId: "tbl1", rowName: "混合" });
+  });
+
+  it("boxKeys: 箱ごとの行の安定 ID（無ければノード id）。並びが変わっても、保存時にキーで突き合わせられる", () => {
+    const f = buildPlanPaperFlow(pgraph([]));
+    expect(f.boxKeys).toEqual(f.boxes!.map((_, i) => f.boxKeys![i]));
+    expect(new Set(f.boxKeys).size).toBe(f.boxKeys!.length);
+    expect(buildPaperFlow(graph([edge("o1", "orderOnly", "s1", "s2")]), steps).boxKeys).toBeNull();
   });
 
   it("ステップの図の buildPaperFlow は boxes: null・boxTarget は常に null", () => {
