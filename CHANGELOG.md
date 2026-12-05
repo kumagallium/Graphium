@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.194.2](https://github.com/kumagallium/Graphium/compare/v0.194.1...v0.194.2) - 2026-12-05
+
+- [docs] Data model: inline marks live in text styles, not page.highlights by @kumagallium in https://github.com/kumagallium/Graphium/pull/2087
+- [fix] Materials: count photos and recordings behind paper notes, and links in table cells by @kumagallium in https://github.com/kumagallium/Graphium/pull/2089
+- [fix] Lineage: treat every source prefix as external, and draw Claim → topic lines in the MCP graph by @kumagallium in https://github.com/kumagallium/Graphium/pull/2090
+- [fix] Skills: replacing a built-in skill keeps what this build does not know by @kumagallium in https://github.com/kumagallium/Graphium/pull/2084
+- [fix] Open pages saved by a newer version read-only and never write them by @kumagallium in https://github.com/kumagallium/Graphium/pull/2094
+
 ## [v0.194.1](https://github.com/kumagallium/Graphium/compare/v0.194.0...v0.194.1) - 2026-12-05
 
 - [docs] Manual: v0.193.0 badges and roadmap line for Mine / Shared in the left nav by @kumagallium in https://github.com/kumagallium/Graphium/pull/2082
