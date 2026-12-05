@@ -92,6 +92,8 @@ A note whose place could not be decided appears in the list without one. Choose 
 
 What the AI read is a proposal. Nothing enters the body until you have checked it. The photo is on the left and the list of notes on the right. Selecting a row outlines that note on the photo and shows it enlarged below. The outline is approximate and can be off.
 
+![The checking list. On the left, a photo of a printed plan with handwriting on it (the plan is in Japanese) and an enlarged crop of the selected note. On the right, each note with the text to add, the text as read, the Has a number and Not sure marks, and where to add. A real photo of one person's handwriting](/screenshots/paper-notes-review.png)
+
 Each row has:
 
 - **The text to add.** You can edit it
@@ -102,6 +104,12 @@ Each row has:
 - **Cell to fill.** Shown when the place is a table. Choose an empty cell by its row and column names, like **Bread flour × Measured**, or **Not in a cell (just below the table)**. If the cell is no longer empty at the moment of adding, nothing is written into it; a paragraph with the row and column names is added just below the table instead
 - **Remove**
 
+A value written in an empty table cell goes in like this. The figures use a built sample with handwriting-style text.
+
+![The checking list for table cells. On the left, a built sample photo (the plan is in Japanese) with values written in the empty cells of a table in a handwriting-style font. On the right, each row has where to add and a cell field such as Bread flour × Measured](/screenshots/paper-notes-cells-review.png)
+
+![The table after adding. The empty Measured column now holds the values, and a paragraph below the table reads Water, Plan: Correction: 170 → 175. A built sample](/screenshots/paper-notes-cells-result.png)
+
 Rows without a place change color. **Add to note** stays disabled until you choose a place or press **Remove**. Removed rows collect at the bottom, and **Add back** brings one back.
 
 The AI can mistake one box or arrow for another. In a note with a diagram, every row lets you pick another step or another arrow from **Memos on steps** and **Memos on arrows** near the bottom of **Where to add**. The target the AI read is marked **(as read)**. A saved memo's target cannot be changed afterwards, so correct it here before adding. A row for an arrow memo or a step memo can be switched to a line of the body in **Where to add**, and switched back. For a step memo, the first place offered when you switch to the body is just below the last line of that step. When you press **Add to note**, only the arrow memos and step memos you checked are kept, one by one, as memos (the message reads like "Added 1 item to the note. Saved 10 memo(s)."; the count covers both kinds). A memo is not a change to the body, so `⌘Z` does not undo it; delete it from the memo itself. It is not listed under paragraphs from a paper photo in the edit history, and no link to the source photo is recorded.
@@ -109,6 +117,8 @@ The AI can mistake one box or arrow for another. In a note with a diagram, every
 Writing on the diagram is read only for a note whose printout carries the diagram (a note with connections between steps). Memos are proposed only for a note that is not archived or trashed. If a memo could not be saved, only that row stays in the list: choose a place in the body for it and add it again, or cancel. This happens when the step or the line is gone, or when saving failed.
 
 A box in the diagram shows only the step's title. When steps share a title, or have none, the AI cannot tell the boxes apart and may propose another step or another arrow. In that case the arrow rows in the list also show the step numbers.
+
+![The note after adding. A room-temperature memo sits at the top of the body, and a Correction: 170 → 176 paragraph and a measured value sit just below the line of the first step. Added from a real photo of one person's handwriting](/screenshots/paper-notes-result.png)
 
 The added paragraphs and cell values can be undone in one step (`⌘Z`). The note's [edit history](/data-structure#edit-history) records them as paragraphs from a paper photo, with the source photo (material) and the model that read it. For a value written into a cell, the table and the cell are recorded as well.
 
@@ -155,6 +165,8 @@ Table cells were measured on samples we made: a plan with two tables and two or 
 When the model answered the row and column by number alone, the row was sometimes off by one, so a value landed on another item (6 of 36 with gemma-4-31B, 1 with Opus 4.7). The model now also reads the printed item at the left of the cell and the column heading from the photo, and these are checked against the table's contents. On these samples no value landed in another cell.
 
 **The writing in these samples is a handwriting-style font, tidier than real handwriting.** In a table whose rows share the same name, or have no names, this check has no effect. Compare **Cell to fill** in the list with the photo before adding.
+
+The full record of how this was measured: [Can handwriting on a printed plan be put back, from a photo, where it was written and into table cells?](/evaluations/paper-notes-placement)
 
 Writing on the diagram was measured on samples we made. We printed two plans from Graphium (7 steps with material boxes and a merge; 6 steps with a fork) and overlaid handwriting-style type on the body page and the diagram page of each, then processed them to look like photos: 8 photos in two layouts. Each layout has 24 notes (10 beside boxes in the diagram, 8 beside arrows, 3 on body lines, 3 in margins). Each model read them twice (96 notes in all).
 
