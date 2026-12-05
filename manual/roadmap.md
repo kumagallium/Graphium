@@ -28,6 +28,7 @@ Newest month first. Tinted chips are that month's highlights. Pick an area to se
 
 | Version | Date | Milestone |
 |---|---|---|
+| **v0.193.0** | 2026-12-05 | [Mine / Shared in the left nav](/storage-and-sync#browse-and-fork). Browse the shared folder from a left nav laid out like your own. Memos moved to the Notes tab. |
 | **v0.191.0** | 2026-12-04 | [Fitted lines and marks on charts](/notes-and-editor#the-time-series-table-and-charts). Draw a least-squares line with its equation and R², and lay reference lines and bands over the data, from the settings or by asking the chat. |
 | **v0.190.0** | 2026-12-03 | [Talk to the AI by voice](/voice-notes#ask-ai-by-voice). While writing by voice, a question or request reaches the AI without addressing it, and a suggestion goes in when you say "apply it". |
 | **v0.189.0** | 2026-12-03 | [Ask the chat for a new chart](/ai-chat-and-ask#asking-for-a-new-chart). With a table in the note, the AI suggests a chart to add; press Apply and it goes in after the table. |
