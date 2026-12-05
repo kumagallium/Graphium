@@ -151,7 +151,6 @@ export const ja: Record<string, string> = {
   "sidebar.scopeLabel": "誰のものを見るか",
   "sidebar.scopeOwn": "自分",
   "sidebar.scopeShared": "共有",
-  "sidebar.sharedScopeHint": "共有フォルダにあるものを、右の画面に並べています。上のタブで、ノート・ナレッジ・素材を切り替えます。",
   "sidebar.sharedScopeNewNote": "新しいノートは、いつも自分の側に作られます。",
   "sidebar.templates": "テンプレート",
   "sidebar.templatesHint": "自分のテンプレート・共有されたテンプレート・公式のテンプレートをまとめて見ます",

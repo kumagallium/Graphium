@@ -377,6 +377,7 @@ import {
   type InboxInsertable, type InboxInsertTarget, type MobileInboxBinding, type InboxImportResult, type InboxCapturedPayload,
 } from "./features/mobile-capture/inbox";
 import { RecordsView } from "./features/record-dashboard/RecordsView";
+import type { SharedLibraryTab as SharedLibraryNavTab } from "./features/sharing/SharedLibraryTable";
 import { useMemoConnections } from "./features/memo-connections/memo-connection-store";
 import { selectInboxOcrTargets } from "./features/mobile-capture/inbox/ocr-targets";
 import { selectInboxTranscribeTargets } from "./features/mobile-capture/inbox/transcribe-targets";
@@ -9843,8 +9844,10 @@ export function NoteApp() {
   // 共有フォルダの画面で開くタブの依頼（左ナビの行から）。nonce は同じタブの再押下でも効かせる用。
   // 画面を閉じたら消す（他の経路で開き直したときに古い依頼が効かないように）
   const [sharedLibraryTabRequest, setSharedLibraryTabRequest] = useState<
-    { tab: "note" | "knowledge" | "asset"; nonce: number } | null
+    { tab: SharedLibraryNavTab; nonce: number } | null
   >(null);
+  // 共有フォルダの画面でいま開いている種類（左ナビの選択中の行に使う）
+  const [sharedLibraryActiveTab, setSharedLibraryActiveTab] = useState<SharedLibraryNavTab>("note");
   useEffect(() => {
     if (!showSharedLibrary) setSharedLibraryTabRequest((prev) => (prev ? null : prev));
   }, [showSharedLibrary]);
@@ -18476,7 +18479,7 @@ export function NoteApp() {
     trashActive: showTrash,
     trashCount: fm.trashedNotes.length + fm.archivedNotes.length,
     onShowSharedLibrary: getSharedRoot()
-      ? (tab?: "note" | "knowledge" | "asset") => {
+      ? (tab?: SharedLibraryNavTab) => {
           closeAllViews();
           // 左ナビのタブごとの行から開くときは、その種類のタブを開く（引数無しは今まで通り変えない）
           if (tab) setSharedLibraryTabRequest((prev) => ({ tab, nonce: (prev?.nonce ?? 0) + 1 }));
@@ -18487,6 +18490,7 @@ export function NoteApp() {
       : undefined,
     // 全画面（SharedNoteView）も Library 配下の画面なので「共有」を点灯させ続ける
     sharedLibraryActive: showSharedLibrary || sharedEntryViewId !== null,
+    sharedLibraryTab: sharedLibraryActiveTab,
   };
 
   // 一覧ビュー用サイドピーク（NoteEditorInner 外で表示）。
@@ -19533,6 +19537,10 @@ export function NoteApp() {
             sharedRoot={getSharedRoot()!}
             currentIdentity={loadAuthorIdentity()}
             tabRequest={sharedLibraryTabRequest}
+            // デスクトップで左ナビが開いているときは、種類の切り替えを左ナビに任せる
+            // （畳んでいるとき・モバイルでは、画面の中のタブで切り替える）
+            hideTabs={isDesktop && !desktopSidebarCollapsed}
+            onActiveTabChange={setSharedLibraryActiveTab}
             // 表のダブルクリック・詳細パネルの「開く」から全画面へ
             onOpenFull={(entry) => openSharedEntryFull(entry.id)}
             onForkNote={handleSharedForkNote}

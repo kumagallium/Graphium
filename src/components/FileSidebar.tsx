@@ -1,7 +1,10 @@
 // ファイル一覧サイドバー
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { Image, FileText, Table, Video, Volume2, Link, StickyNote, Bot, History, Scissors, Wrench, PanelLeftClose, RefreshCw, Sparkles, Trash2, Settings as SettingsIcon, CircleHelp, Library, FilePlus, ArrowRight, Waypoints, FolderInput, Plus, LayoutTemplate, Search, Smartphone, MessageSquare, ListOrdered, House, MessagesSquare, Spline } from "lucide-react";
+import { Image, FileText, Table, Video, Volume2, Link, StickyNote, Bot, History, Scissors, Wrench, PanelLeftClose, RefreshCw, Sparkles, Trash2, Settings as SettingsIcon, CircleHelp, Library, FilePlus, ArrowRight, Waypoints, FolderInput, Plus, LayoutTemplate, Search, Smartphone, MessageSquare, ListOrdered, House, MessagesSquare, Spline, Tag } from "lucide-react";
+
+/** 共有フォルダの画面の種類（features/sharing の SharedLibraryTab と同じ並び。components から features を引かないために写す） */
+type SharedNavTab = "note" | "knowledge" | "asset" | "labels" | "process" | "template" | "proposal";
 import { MeetingRecorderSidebar } from "../features/meeting-recorder/MeetingRecorderSidebar";
 import { VoiceWritingSidebar } from "../features/voice-writing/VoiceWritingSidebar";
 import { isVoiceWritingActive, useVoiceWriting } from "../features/voice-writing/store";
@@ -200,7 +203,9 @@ export type FileSidebarProps = {
    * Library > Shared を開く（Phase 2c）。
    * shared root が未設定なら呼び出し側で undefined を渡し、項目自体を非表示にする。
    */
-  onShowSharedLibrary?: (tab?: "note" | "knowledge" | "asset") => void;
+  onShowSharedLibrary?: (tab?: SharedNavTab) => void;
+  /** 共有フォルダの画面でいま開いている種類（「共有」の側の選択中の行に使う） */
+  sharedLibraryTab?: SharedNavTab;
   /** Shared Library がアクティブか */
   sharedLibraryActive?: boolean;
   /** ノートに紐づかないチャットの一覧を開く。渡らなければ項目自体を出さない */
@@ -399,6 +404,7 @@ export function FileSidebar({
   trashCount = 0,
   onShowSharedLibrary,
   sharedLibraryActive = false,
+  sharedLibraryTab = "note",
   onShowChatList,
   chatActive = false,
   chatCount = 0,
@@ -541,8 +547,28 @@ export function FileSidebar({
   // 出ないタブが選ばれているときは、ノートに落とす（保存値は触らない）
   const activeTab: SidebarTab =
     (tab === "knowledge" && !knowledgeAvailable) || (tab === "chat" && !chatTabAvailable) ? "notes" : tab;
-  const sharedTargetOf = (id: SidebarTab): "note" | "knowledge" | "asset" =>
+  const sharedTargetOf = (id: SidebarTab): SharedNavTab =>
     id === "knowledge" ? "knowledge" : id === "materials" ? "asset" : "note";
+  // 共有の側の行。自分の側と同じ棚分け: ノートのタブにノートとその道具、ナレッジ・素材はそれぞれのタブ
+  const sharedRowsOf = (id: SidebarTab): { tab: SharedNavTab; icon: ReactNode }[] =>
+    id === "knowledge"
+      ? [{ tab: "knowledge", icon: <Sparkles size={14} /> }]
+      : id === "materials"
+        ? [{ tab: "asset", icon: <Image size={14} /> }]
+        : [
+            { tab: "note", icon: <FileText size={14} /> },
+            { tab: "process", icon: <ListOrdered size={14} /> },
+            { tab: "labels", icon: <Tag size={14} /> },
+            { tab: "template", icon: <LayoutTemplate size={14} /> },
+            { tab: "proposal", icon: <MessageSquare size={14} /> },
+          ];
+  // 右の画面の側で種類が替わったら（共有の記録を直接開いたときなど）、左のタブも合わせる
+  useEffect(() => {
+    if (!inShared || !sharedLibraryActive) return;
+    const want: SidebarTab = sharedLibraryTab === "knowledge" ? "knowledge" : sharedLibraryTab === "asset" ? "materials" : "notes";
+    if (want !== activeTab) chooseTab(want);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sharedLibraryTab, inShared, sharedLibraryActive]);
 
   // 開いている画面に合わせてタブを切り替える。右の画面から「今どの棚にいるか」を導き、
   // 別の棚の画面を開いたとき（検索・リンク・戻る等）にサイドバーが追従する。
@@ -1560,10 +1586,23 @@ export function FileSidebar({
       <div role={isTabs ? "tabpanel" : undefined} id={isTabs ? panelDomId : undefined} aria-labelledby={isTabs ? tabDomId(activeTab) : undefined} className="flex-1 overflow-y-auto pb-2 [@media(max-height:620px)]:flex-none [@media(max-height:620px)]:overflow-y-visible">
         {inShared ? (
           // 共有の側: 一覧は右の画面に出す。左は、いま何を見ているかの説明だけ
-          <div className="px-4 pt-3 text-xs leading-relaxed text-sidebar-foreground/70">
-            <p className="m-0">{t("sidebar.sharedScopeHint")}</p>
-            <p className="m-0 mt-2">{t("sidebar.sharedScopeNewNote")}</p>
-          </div>
+          <>
+            <div className="px-4 pt-2 pb-1 space-y-0.5">
+              {sharedRowsOf(activeTab).map(({ tab: target, icon }) => (
+                <button
+                  key={target}
+                  onClick={() => onShowSharedLibrary?.(target)}
+                  className={noteRowClass(sharedLibraryActive && sharedLibraryTab === target)}
+                >
+                  <span className="text-muted-foreground shrink-0">{icon}</span>
+                  <span className="flex-1 text-left">{t(`library.tab.${target}`)}</span>
+                </button>
+              ))}
+            </div>
+            <p className="m-0 mx-4 mt-2 border-t border-sidebar-border/50 pt-2 text-xs leading-relaxed text-sidebar-foreground/60">
+              {t("sidebar.sharedScopeNewNote")}
+            </p>
+          </>
         ) : isTabs && activeTab === "chat" ? (
           // チャットのタブ: 会話一覧（会話を押すとチャット画面で開く）
           chatNav

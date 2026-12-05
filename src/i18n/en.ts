@@ -151,7 +151,6 @@ export const en: Record<string, string> = {
   "sidebar.scopeLabel": "Whose records to show",
   "sidebar.scopeOwn": "Mine",
   "sidebar.scopeShared": "Shared",
-  "sidebar.sharedScopeHint": "Records in the shared folder are listed on the right. Use the tabs above to switch between notes, knowledge and materials.",
   "sidebar.sharedScopeNewNote": "New notes are always created on your side.",
   "sidebar.templates": "Templates",
   "sidebar.templatesHint": "See your templates, shared templates, and built-in templates in one place",

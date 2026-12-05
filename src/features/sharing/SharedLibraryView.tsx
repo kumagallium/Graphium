@@ -129,6 +129,10 @@ type Props = {
    * 呼び出し側が nonce を増やす（nonce が変わったときだけ反映する）
    */
   tabRequest?: { tab: SharedLibraryTab; nonce: number } | null;
+  /** 種類のタブを出さない（左ナビが種類の切り替えを持っているとき） */
+  hideTabs?: boolean;
+  /** いま開いている種類を外へ知らせる（左ナビの選択中の行に使う） */
+  onActiveTabChange?: (tab: SharedLibraryTab) => void;
   /**
    * 共有ノート内の画像・ファイル（extra.blobs）を自分の素材として取り込む。
    * blob root 未設定などで取り込めない環境では未指定にする（操作を出さない）。
@@ -193,11 +197,17 @@ export function SharedLibraryView({
   readEntryBody,
   initialTab = "note",
   tabRequest,
+  hideTabs = false,
+  onActiveTabChange,
   onImportBlob,
   onOpenNoteList,
 }: Props) {
   const uiT = useT();
   const [activeTab, setActiveTab] = useState<SharedLibraryTab>(initialTab);
+  useEffect(() => {
+    onActiveTabChange?.(activeTab);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 知らせるのは種類が替わったときだけ
+  }, [activeTab]);
   // 反映済みの依頼の nonce。マウント時の依頼もここで反映する
   const appliedTabNonceRef = useRef<number | null>(null);
   useEffect(() => {
@@ -571,8 +581,8 @@ export function SharedLibraryView({
           </div>
         )}
 
-        {/* タブ */}
-        <div className="mt-3 flex gap-1 overflow-x-auto">
+        {/* タブ（左ナビが種類の切り替えを持っているときは出さない） */}
+        <div className={hideTabs ? "hidden" : "mt-3 flex gap-1 overflow-x-auto"}>
           {TAB_ORDER.map(({ tab, labelKey }) => {
             const isActive = activeTab === tab;
             const count = counts[tab];

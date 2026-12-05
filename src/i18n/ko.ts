@@ -156,7 +156,6 @@ export const ko: Record<string, string> = {
   "sidebar.scopeLabel": "누구의 기록을 볼지",
   "sidebar.scopeOwn": "내 것",
   "sidebar.scopeShared": "공유",
-  "sidebar.sharedScopeHint": "공유 폴더에 있는 것을 오른쪽 화면에 나열합니다. 위의 탭으로 노트·지식·자료를 전환합니다.",
   "sidebar.sharedScopeNewNote": "새 노트는 항상 내 쪽에 만들어집니다.",
   "sidebar.templates": "템플릿",
   "sidebar.templatesHint": "내 템플릿, 공유된 템플릿, 공식 템플릿을 한곳에서 봅니다",
