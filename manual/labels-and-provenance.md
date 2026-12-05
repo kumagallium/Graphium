@@ -42,7 +42,7 @@ Picking one moves to the second stage, which offers what can be carried over.
 
 The picker appears **only once you have written steps before**. While a step is still unnamed, an outlined **Past steps** chip sits next to the icon as well, and disappears once you start typing.
 
-## Bringing handwritten notes on paper into steps {#paper-notes}
+## Bringing handwritten notes on paper into steps <Badge type="tip" text="Added in v0.192.0 (2026-12-04)" /> {#paper-notes}
 
 Where you cannot bring a computer, [print](/shortcuts) the plan, take it with you, and write on the paper by hand. Later, choose a photo of that paper: the AI reads the handwriting and proposes where each note goes. After you check them, each note is added as a paragraph just below the line nearest to where it was written on the paper. A value written in an empty table cell goes into that cell. Text and values that are already there are not rewritten.
 
@@ -68,7 +68,7 @@ The photo is not pasted into the body. It stays in your materials.
 
 The printout needs no special marks. The AI decides the place from where the note is written.
 
-When the note's steps are connected (there is at least one line), the printout ends with a page that shows the same diagram as the **Steps** panel on the right: a box per step, smaller boxes for materials, tools and outputs, and arrows, with room around them to write. Parameters are not shown in the diagram. A note without connections still gets the provenance graph image, as before.
+<Badge type="tip" text="Added in v0.194.0 (2026-12-05)" /> When the note's steps are connected (there is at least one line), the printout ends with a page that shows the same diagram as the **Steps** panel on the right: a box per step, smaller boxes for materials, tools and outputs, and arrows, with room around them to write. Parameters are not shown in the diagram. A note without connections still gets the provenance graph image, as before.
 
 | How you write | Proposed place |
 |---|---|
@@ -290,7 +290,7 @@ A connection in the **Steps** graph, or in the **Operations** graph of a plan no
 - If a step at one end is deleted, or a step is duplicated or pasted so that it becomes a different step, the memos of the old pair come off the line. They are no longer shown on the line, but they stay in the note's **Memos** tab and in the export (where the end is written as the name it had when the memo was written).
 - It is written out with the note's other memos when you [export PROV-JSON-LD](#exporting-prov-json-ld), with the two ends attached.
 - In a note that is archived or in the trash you can read these memos but not add new ones. The genealogy, the process list and shared notes draw the lines as before.
-- In the **Steps** panel, a step card that has one or more memos shows a mark with the count (**{n} memo(s) on this step**). Click it to read the memos in a small window, and to write one right there on a screen that can be written on. Memos from a photo of paper and memos attached from the block menu are counted together. The mark on a line is as before. The Operations graph of a plan note does not show it.
+- <Badge type="tip" text="Added in v0.194.0 (2026-12-05)" /> In the **Steps** panel, a step card that has one or more memos shows a mark with the count (**{n} memo(s) on this step**). Click it to read the memos in a small window, and to write one right there on a screen that can be written on. Memos from a photo of paper and memos attached from the block menu are counted together. The mark on a line is as before. The Operations graph of a plan note does not show it.
 
 ## Exporting PROV-JSON-LD
 

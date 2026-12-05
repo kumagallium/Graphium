@@ -28,7 +28,9 @@ Newest month first. Tinted chips are that month's highlights. Pick an area to se
 
 | Version | Date | Milestone |
 |---|---|---|
+| **v0.194.0** | 2026-12-05 | [Writing on the printed step diagram](/labels-and-provenance#paper-notes). The printout ends with a diagram of the steps. Notes written by hand beside a box or an arrow come back from a photo as memos on that step or arrow. <!--chip: Notes on the printed diagram--> |
 | **v0.193.0** | 2026-12-05 | [Mine / Shared in the left nav](/storage-and-sync#browse-and-fork). Browse the shared folder from a left nav laid out like your own. Memos moved to the Notes tab. |
+| **v0.192.0** | 2026-12-04 | [Handwritten notes on paper into steps](/labels-and-provenance#paper-notes). Write on the printed plan, choose a photo of it, and after you check them the notes go just below the nearest line or into empty table cells. <!--chip: Notes from paper--> |
 | **v0.191.0** | 2026-12-04 | [Fitted lines and marks on charts](/notes-and-editor#the-time-series-table-and-charts). Draw a least-squares line with its equation and R², and lay reference lines and bands over the data, from the settings or by asking the chat. |
 | **v0.190.0** | 2026-12-03 | [Talk to the AI by voice](/voice-notes#ask-ai-by-voice). While writing by voice, a question or request reaches the AI without addressing it, and a suggestion goes in when you say "apply it". |
 | **v0.189.0** | 2026-12-03 | [Ask the chat for a new chart](/ai-chat-and-ask#asking-for-a-new-chart). With a table in the note, the AI suggests a chart to add; press Apply and it goes in after the table. |
