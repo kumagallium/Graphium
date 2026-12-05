@@ -28,6 +28,7 @@ import {
   groupSharedEntriesByType,
   notifySharedLibraryChanged,
   refreshSharedLibrary,
+  getSharedNoteContexts,
   useSharedLibrary,
   type SharedDerivedMetaMap,
 } from "./shared-library-store";
@@ -132,7 +133,7 @@ type Props = {
   /** 種類のタブを出さない（左ナビが種類の切り替えを持っているとき） */
   hideTabs?: boolean;
   /** 共有先（共有フォルダ）で絞る依頼（左ナビから）。root が null なら全部。nonce は同じ値の再依頼でも効かせる用 */
-  scopeRequest?: { root: string | null; nonce: number } | null;
+  scopeRequest?: { root: string | null; folder?: string | null; nonce: number } | null;
   /** いまの種類・件数・共有先を外へ知らせる（左ナビの行に使う） */
   onNavStateChange?: (state: SharedLibraryNavState) => void;
   /**
@@ -161,6 +162,10 @@ export type SharedLibraryNavState = {
   scope: string | null;
   /** 共有先の一覧（2 件以上のときだけ左ナビに並べる） */
   folders: { root: string; label: string }[];
+  /** 絞っている中のフォルダ（1 つだけ選んでいるとき。選んでいない・複数は null） */
+  folder: string | null;
+  /** 共有先ごとの、共有ノートに付いている中のフォルダ（共有した人が付けたフォルダ）と件数 */
+  innerFolders: { root: string; folders: { value: string; count: number }[] }[];
 };
 
 const TAB_ORDER: { tab: SharedLibraryTab; labelKey: string; types: SharedEntryType[] }[] = [
@@ -244,6 +249,8 @@ export function SharedLibraryView({
   >({});
   // 共有フォルダの絞り込み（§26）。null = すべて。共有フォルダが 2 件以上のときだけ出す
   const [scopeFilter, setScopeFilter] = useState<string | null>(null);
+  // フォルダの絞り込み（表の列の絞り込みと、左ナビの木が同じ値を見る）
+  const [navFolderFilter, setNavFolderFilter] = useState<string[]>([]);
   const multiFolder = !loadEntries && shared.roots.length > 1;
   // 登録から外れたフォルダを選んだままにしない
   const activeScope = multiFolder && scopeFilter && shared.roots.includes(scopeFilter) ? scopeFilter : null;
@@ -418,7 +425,23 @@ export function SharedLibraryView({
     if (!scopeRequest || appliedScopeNonceRef.current === scopeRequest.nonce) return;
     appliedScopeNonceRef.current = scopeRequest.nonce;
     setScopeFilter(scopeRequest.root);
+    if (scopeRequest.folder !== undefined) setNavFolderFilter(scopeRequest.folder ? [scopeRequest.folder] : []);
   }, [scopeRequest]);
+  // 共有先ごとの中のフォルダ（共有ノートから数える。絞り込みの前の全体）
+  const innerFolders = useMemo(() => {
+    const notes = loadEntries ? (diEntriesByType.note ?? []) : shared.entries.filter((e) => e.type === "note");
+    const byRoot = new Map<string, Map<string, number>>();
+    for (const e of notes) {
+      const root = loadEntries ? "" : (shared.entryRoots[e.id] ?? "");
+      const m = byRoot.get(root) ?? new Map<string, number>();
+      for (const c of getSharedNoteContexts(e, shared)) m.set(c, (m.get(c) ?? 0) + 1);
+      byRoot.set(root, m);
+    }
+    return [...byRoot].map(([root, m]) => ({
+      root,
+      folders: [...m].map(([value, count]) => ({ value, count })).sort((a, b) => a.value.localeCompare(b.value)),
+    }));
+  }, [loadEntries, diEntriesByType, shared]);
   // いまの状態を左ナビへ知らせる
   useEffect(() => {
     onNavStateChange?.({
@@ -426,9 +449,11 @@ export function SharedLibraryView({
       counts,
       scope: scopeFilter,
       folders: shared.roots.map((root) => ({ root, label: scopeLabel(root) })),
+      folder: navFolderFilter.length === 1 ? navFolderFilter[0] : null,
+      innerFolders,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 知らせる関数そのものは見ない
-  }, [activeTab, counts, scopeFilter, shared.roots, scopeLabel]);
+  }, [activeTab, counts, scopeFilter, shared.roots, scopeLabel, navFolderFilter, innerFolders]);
 
   // 素材タブに仮想行として並べる「共有ノート内の画像・ファイル」の親ノート。
   // 行の組み立ては SharedLibraryTable 側（後続担当）が行う
@@ -712,6 +737,10 @@ export function SharedLibraryView({
             // タブごとに語彙が違う種別フィルタや検索語を持ち越さないよう、タブ切替で表を作り直す
             key={activeTab}
             tab={activeTab}
+            // フォルダの列がある種類（ノート・素材）でだけ、左ナビと同じ絞り込みを掛ける。
+            // ほかの種類に持ち越すと、外す場所が見えないまま行が消える
+            folderFilterValue={activeTab === "note" || activeTab === "asset" ? navFolderFilter : undefined}
+            onFolderFilterChange={activeTab === "note" || activeTab === "asset" ? setNavFolderFilter : undefined}
             entries={activeEntries}
             currentIdentity={currentIdentity}
             hashStatus={hashStatus}

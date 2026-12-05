@@ -1,7 +1,7 @@
 // ファイル一覧サイドバー
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { Image, FileText, Table, Video, Volume2, Link, StickyNote, Bot, History, Scissors, Wrench, PanelLeftClose, RefreshCw, Sparkles, Trash2, Settings as SettingsIcon, CircleHelp, Library, FilePlus, ArrowRight, Waypoints, FolderInput, Plus, LayoutTemplate, Search, Smartphone, MessageSquare, ListOrdered, House, MessagesSquare, Spline, Tag } from "lucide-react";
+import { Image, FileText, Table, Video, Volume2, Link, StickyNote, Bot, History, Scissors, Wrench, PanelLeftClose, RefreshCw, Sparkles, Trash2, Settings as SettingsIcon, CircleHelp, Library, FilePlus, ArrowRight, Waypoints, FolderInput, Plus, LayoutTemplate, Search, Smartphone, MessageSquare, ListOrdered, House, MessagesSquare, Spline, Tag, Folder } from "lucide-react";
 import { MeetingRecorderSidebar } from "../features/meeting-recorder/MeetingRecorderSidebar";
 import { VoiceWritingSidebar } from "../features/voice-writing/VoiceWritingSidebar";
 import { isVoiceWritingActive, useVoiceWriting } from "../features/voice-writing/store";
@@ -19,6 +19,8 @@ type SharedNavState = {
   counts: Record<SharedNavTab, number>;
   scope: string | null;
   folders: { root: string; label: string }[];
+  folder: string | null;
+  innerFolders: { root: string; folders: { value: string; count: number }[] }[];
 };
 import { FolderTree } from "../features/note-context/FolderTree";
 import { buildFolderTree, collectFolderSource } from "../features/note-context/folder-tree-model";
@@ -210,8 +212,8 @@ export type FileSidebarProps = {
    * Library > Shared を開く（Phase 2c）。
    * shared root が未設定なら呼び出し側で undefined を渡し、項目自体を非表示にする。
    */
-  /** 共有フォルダの画面を開く。tab は種類、scope は共有先（null は全部。省くと変えない） */
-  onShowSharedLibrary?: (tab?: SharedNavTab, scope?: string | null) => void;
+  /** 共有フォルダの画面を開く。tab は種類、scope は共有先（null は全部）、folder は中のフォルダ（null で外す）。省いたものは変えない */
+  onShowSharedLibrary?: (tab?: SharedNavTab, scope?: string | null, folder?: string | null) => void;
   /** 共有フォルダの画面のいまの状態（「共有」の側の行の選択・件数・共有先に使う。開くまでは無い） */
   sharedLibraryNav?: SharedNavState;
   /** Shared Library がアクティブか */
@@ -572,6 +574,92 @@ export function FileSidebar({
             { tab: "proposal", icon: <MessageSquare size={14} /> },
           ];
   const sharedLibraryTab: SharedNavTab = sharedLibraryNav?.tab ?? "note";
+  // 共有の側のフォルダの節。自分の側の「すべてのノート ▸ フォルダ」と同じ位置に置く。
+  // - 共有先（共有フォルダ）が 2 件以上なら、共有先の行を並べる（どの種類にも効く）
+  // - ノートのタブでは、その下に「中のフォルダ」（共有した人がノートに付けていたフォルダ）を並べる。
+  //   共有先が 1 件だけなら、中のフォルダだけを並べる
+  // 中のフォルダは共有先ごとに 8 件まで。残りは「残り n 件を表示」で開く
+  const [sharedFoldersOpen, setSharedFoldersOpen] = useState<ReadonlySet<string>>(() => new Set());
+  // 描くときに呼ぶ（下で定義する行の見た目 noteRowClass を使うため、ここでは組み立てない）
+  const renderSharedFoldersSection = () => {
+    const nav = sharedLibraryNav;
+    if (!nav) return null;
+    const multi = nav.folders.length > 1;
+    const showInner = activeTab === "notes";
+    const inner = nav.innerFolders ?? [];
+    const innerOf = (root: string | null) =>
+      root === null
+        ? inner.flatMap((g) => g.folders)
+        : (inner.find((g) => g.root === root)?.folders ?? []);
+    const innerRows = (root: string | null, indent: boolean) => {
+      const all = innerOf(root);
+      const key = root ?? "__single";
+      const open = sharedFoldersOpen.has(key);
+      const shown = open ? all : all.slice(0, 8);
+      return (
+        <>
+          {shown.map(({ value, count }) => {
+            const active = sharedLibraryActive && nav.folder === value && (!multi || nav.scope === root);
+            return (
+              <button
+                key={`${key}/${value}`}
+                // もう一度押すと、フォルダの絞り込みを外す
+                onClick={() => onShowSharedLibrary?.("note", multi ? root : undefined, active ? null : value)}
+                className={`${noteRowClass(active)} ${indent ? "pl-7" : ""}`}
+              >
+                <span className="text-muted-foreground shrink-0"><Folder size={14} /></span>
+                <span className="flex-1 text-left truncate">{value}</span>
+                <span className="text-xs text-muted-foreground">{count}</span>
+              </button>
+            );
+          })}
+          {all.length > 8 && (
+            <button
+              onClick={() =>
+                setSharedFoldersOpen((cur) => {
+                  const next = new Set(cur);
+                  if (next.has(key)) next.delete(key);
+                  else next.add(key);
+                  return next;
+                })
+              }
+              className={`w-full rounded px-2 py-1 text-left text-xs text-sidebar-foreground/60 hover:text-sidebar-foreground ${indent ? "pl-7" : ""}`}
+            >
+              {open ? t("nav.foldersShowLess") : t("nav.foldersShowMore", { count: String(all.length - 8) })}
+            </button>
+          )}
+        </>
+      );
+    };
+    if (!multi) {
+      if (!showInner || innerOf(null).length === 0) return null;
+      return (
+        <CollapsibleSection storageKey="shared-inner-folders" title={t("nav.folders")} defaultOpen={true}>
+          {innerRows(null, false)}
+        </CollapsibleSection>
+      );
+    }
+    return (
+      <CollapsibleSection storageKey="shared-scope" title={t("sidebar.shared")} defaultOpen={true}>
+        {[null, ...nav.folders].map((f) => {
+          const root = f?.root ?? null;
+          return (
+            <div key={root ?? "__all"}>
+              <button
+                // 共有先を選び直したら、中のフォルダの絞り込みは外す
+                onClick={() => onShowSharedLibrary?.(undefined, root, null)}
+                className={noteRowClass(sharedLibraryActive && (nav.scope ?? null) === root && nav.folder === null)}
+              >
+                <span className="text-muted-foreground shrink-0"><Library size={14} /></span>
+                <span className="flex-1 text-left truncate">{f ? f.label : t("library.scope.all")}</span>
+              </button>
+              {showInner && root !== null && innerRows(root, true)}
+            </div>
+          );
+        })}
+      </CollapsibleSection>
+    );
+  };
   // 右の画面の側で種類が替わったら（共有の記録を直接開いたときなど）、左のタブも合わせる
   useEffect(() => {
     if (!inShared || !sharedLibraryActive) return;
@@ -1613,24 +1701,7 @@ export function FileSidebar({
                 </button>
               ))}
             </div>
-            {/* 共有先（共有フォルダ）が 2 件以上のときは、自分の側のフォルダと同じ位置に並べる。どのタブにも効く */}
-            {(sharedLibraryNav?.folders.length ?? 0) > 1 && (
-              <CollapsibleSection storageKey="shared-scope" title={t("sidebar.shared")} defaultOpen={true}>
-                {[null, ...(sharedLibraryNav?.folders ?? [])].map((f) => {
-                  const root = f?.root ?? null;
-                  return (
-                    <button
-                      key={root ?? "__all"}
-                      onClick={() => onShowSharedLibrary?.(undefined, root)}
-                      className={noteRowClass(sharedLibraryActive && (sharedLibraryNav?.scope ?? null) === root)}
-                    >
-                      <span className="text-muted-foreground shrink-0"><Library size={14} /></span>
-                      <span className="flex-1 text-left truncate">{f ? f.label : t("library.scope.all")}</span>
-                    </button>
-                  );
-                })}
-              </CollapsibleSection>
-            )}
+            {renderSharedFoldersSection()}
             <p className="m-0 mx-4 mt-2 border-t border-sidebar-border/50 pt-2 text-xs leading-relaxed text-sidebar-foreground/60">
               {t("sidebar.sharedScopeNewNote")}
             </p>

@@ -9850,7 +9850,7 @@ export function NoteApp() {
   // 共有フォルダの画面のいまの状態（種類・件数・共有先）。左ナビの「共有」の側の行に使う
   const [sharedLibraryNav, setSharedLibraryNav] = useState<SharedLibraryNavState | null>(null);
   // 左ナビからの共有先の絞り込みの依頼
-  const [sharedLibraryScopeRequest, setSharedLibraryScopeRequest] = useState<{ root: string | null; nonce: number } | null>(null);
+  const [sharedLibraryScopeRequest, setSharedLibraryScopeRequest] = useState<{ root: string | null; folder?: string | null; nonce: number } | null>(null);
   useEffect(() => {
     if (!showSharedLibrary) setSharedLibraryTabRequest((prev) => (prev ? null : prev));
   }, [showSharedLibrary]);
@@ -18482,9 +18482,16 @@ export function NoteApp() {
     trashActive: showTrash,
     trashCount: fm.trashedNotes.length + fm.archivedNotes.length,
     onShowSharedLibrary: getSharedRoot()
-      ? (tab?: SharedLibraryNavTab, scope?: string | null) => {
+      ? (tab?: SharedLibraryNavTab, scope?: string | null, folder?: string | null) => {
           closeAllViews();
-          if (scope !== undefined) setSharedLibraryScopeRequest((prev) => ({ root: scope, nonce: (prev?.nonce ?? 0) + 1 }));
+          // 共有先・中のフォルダの絞り込み（省いたものは変えない）
+          if (scope !== undefined || folder !== undefined) {
+            setSharedLibraryScopeRequest((prev) => ({
+              root: scope !== undefined ? scope : (sharedLibraryNav?.scope ?? null),
+              ...(folder !== undefined ? { folder } : {}),
+              nonce: (prev?.nonce ?? 0) + 1,
+            }));
+          }
           // 左ナビのタブごとの行から開くときは、その種類のタブを開く（引数無しは今まで通り変えない）
           if (tab) setSharedLibraryTabRequest((prev) => ({ tab, nonce: (prev?.nonce ?? 0) + 1 }));
           setShowSharedLibrary(true);

@@ -423,6 +423,8 @@ describe("FileSidebar のタブ", () => {
     counts: { note: 3, knowledge: 0, asset: 0, labels: 0, process: 0, template: 5, proposal: 0 },
     scope: null,
     folders: [] as { root: string; label: string }[],
+    folder: null as string | null,
+    innerFolders: [] as { root: string; folders: { value: string; count: number }[] }[],
   };
 
   it("sharedLibraryNav の tab の行が選択中の見た目になり、件数が 1 以上の行だけ件数が出る", () => {
@@ -450,9 +452,9 @@ describe("FileSidebar のタブ", () => {
       sharedLibraryNav: { ...NAV_BASE, folders },
     });
     fireEvent.click(screen.getByRole("button", { name: /FolderB/ }));
-    expect(onShowSharedLibrary).toHaveBeenLastCalledWith(undefined, "/b");
+    expect(onShowSharedLibrary).toHaveBeenLastCalledWith(undefined, "/b", null);
     fireEvent.click(screen.getByRole("button", { name: /すべての共有フォルダ|All shared folders/ }));
-    expect(onShowSharedLibrary).toHaveBeenLastCalledWith(undefined, null);
+    expect(onShowSharedLibrary).toHaveBeenLastCalledWith(undefined, null, null);
     unmount();
     // 1 件だけなら節は出ない
     renderSidebar({
@@ -461,6 +463,49 @@ describe("FileSidebar のタブ", () => {
       sharedLibraryNav: { ...NAV_BASE, folders: [folders[0]] },
     });
     expect(screen.queryByRole("button", { name: /FolderA/ })).toBeNull();
+  });
+
+  it("共有先が 1 件なら、ノートのタブに中のフォルダだけが並び、押すとそのフォルダで絞る（もう一度押すと外す）", () => {
+    const onShowSharedLibrary = vi.fn();
+    const innerFolders = [{ root: "/a", folders: [{ value: "Bread", count: 2 }, { value: "Curry", count: 1 }] }];
+    const nav = { ...NAV_BASE, folders: [{ root: "/a", label: "FolderA" }], innerFolders };
+    const { unmount } = renderSidebar({ onShowSharedLibrary, sharedLibraryActive: true, sharedLibraryNav: nav });
+    // 共有先の行は出ない（1 件だけ）
+    expect(screen.queryByRole("button", { name: /FolderA/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Bread/ }));
+    expect(onShowSharedLibrary).toHaveBeenLastCalledWith("note", undefined, "Bread");
+    unmount();
+    // 選んでいるフォルダをもう一度押すと外れる
+    renderSidebar({ onShowSharedLibrary, sharedLibraryActive: true, sharedLibraryNav: { ...nav, folder: "Bread" } });
+    fireEvent.click(screen.getByRole("button", { name: /Bread/ }));
+    expect(onShowSharedLibrary).toHaveBeenLastCalledWith("note", undefined, null);
+  });
+
+  it("共有先が 2 件以上なら、共有先ごとに中のフォルダが並び、押すと共有先とフォルダの両方で絞る", () => {
+    const onShowSharedLibrary = vi.fn();
+    const nav = {
+      ...NAV_BASE,
+      folders: [
+        { root: "/a", label: "FolderA" },
+        { root: "/b", label: "FolderB" },
+      ],
+      innerFolders: [
+        { root: "/a", folders: [{ value: "Bread", count: 2 }] },
+        { root: "/b", folders: [{ value: "Curry", count: 1 }] },
+      ],
+    };
+    renderSidebar({ onShowSharedLibrary, sharedLibraryActive: true, sharedLibraryNav: nav });
+    fireEvent.click(screen.getByRole("button", { name: /Curry/ }));
+    expect(onShowSharedLibrary).toHaveBeenLastCalledWith("note", "/b", "Curry");
+  });
+
+  it("中のフォルダは 8 件まで出て、残りは「残り n 件を表示」で開く", () => {
+    const folders = Array.from({ length: 11 }, (_, i) => ({ value: `F${String(i).padStart(2, "0")}`, count: 1 }));
+    const nav = { ...NAV_BASE, folders: [{ root: "/a", label: "FolderA" }], innerFolders: [{ root: "/a", folders }] };
+    renderSidebar({ onShowSharedLibrary: () => {}, sharedLibraryActive: true, sharedLibraryNav: nav });
+    expect(screen.queryByRole("button", { name: /F08/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /残り 3 件を表示|Show 3 more|3 more/ }));
+    expect(screen.getByRole("button", { name: /F10/ })).toBeTruthy();
   });
 
   it("sharedLibraryActive が true になると「共有」に、自分の棚の画面（noteListActive）に替わると「自分」に戻る", () => {
