@@ -21,9 +21,13 @@
 //
 // 手元の外へ出す写し（共有コピー）には、逆に載せない（withoutUnknownFields）。知らない欄の
 // 中身を共有先へ出してよいかを、この版のアプリは判断できないため。残すのは手元のファイルだけ。
+//
+// エディタのほかにも、既存のファイルを作り直して書く経路がある。同梱のスキルを既定の本文で
+// 置き換える経路（features/skill/system-skill-replace.ts）は、同じ部品で知らない欄を残す。
+// skillMeta は既定から作り直すので、その直下の知らない欄は carryUnknownSkillMetaFields で写す。
 // ──────────────────────────────────────────────
 
-import type { GraphiumDocument, GraphiumPage } from "./document-types";
+import type { GraphiumDocument, GraphiumPage, SkillMeta } from "./document-types";
 
 /**
  * このアプリが知っている、ノートの直下の欄。
@@ -94,6 +98,25 @@ const KNOWN_PAGE_KEYS: Record<keyof GraphiumPage, true> = {
   derivedFromBlockId: true,
 };
 
+/**
+ * このアプリが知っている、skillMeta の直下の欄。
+ * 型に欄を足したら、ここにも足す（足し忘れると型エラーになる）。ここに無い欄が「知らない欄」。
+ *
+ * 同梱のスキルを既定の本文で置き換える経路のうち、既定に戻す・言語の切り替えは、skillMeta を
+ * 既定から作り直す。ここに挙げた欄は既定の値になり（既定が持たない欄は無くなり）、挙げていない
+ * 欄だけが、置き換える前のファイルから残る。欄を足すときに、置き換えで既定に戻す欄か、残す欄かを
+ * 決め、残すなら features/skill/system-skill-replace.ts で引き継ぐ。
+ */
+const KNOWN_SKILL_META_KEYS: Record<keyof SkillMeta, true> = {
+  description: true,
+  availableForIngest: true,
+  createdAt: true,
+  systemSkillId: true,
+  language: true,
+  systemSkillVersion: true,
+  defaultPromptHash: true,
+};
+
 const hasOwn = (obj: object, key: string): boolean => Object.prototype.hasOwnProperty.call(obj, key);
 
 /** obj の直下の欄のうち、known に無いものの名前（`__proto__` という名前の欄も含む） */
@@ -121,6 +144,25 @@ export function unknownDocumentFields(doc: unknown): Record<string, unknown> {
 /** ページの直下の「知らない欄」 */
 export function unknownPageFields(page: unknown): Record<string, unknown> {
   return pickUnknown(page, KNOWN_PAGE_KEYS);
+}
+
+/** skillMeta の直下の「知らない欄」 */
+export function unknownSkillMetaFields(meta: unknown): Record<string, unknown> {
+  return pickUnknown(meta, KNOWN_SKILL_META_KEYS);
+}
+
+/**
+ * 作り直した skillMeta（built）に、置き換える前の skillMeta（loaded）が持っていた「知らない欄」を
+ * 写して返す。写すものが無ければ、built をそのまま返す（同じ参照）。
+ * built が持っている欄は上書きしない（作り直した値が正）。
+ */
+export function carryUnknownSkillMetaFields(built: SkillMeta, loaded: SkillMeta | null | undefined): SkillMeta {
+  const builtRecord = built as unknown as Record<string, unknown>;
+  const extra: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(unknownSkillMetaFields(loaded))) {
+    if (!hasOwn(builtRecord, key)) extra[key] = value;
+  }
+  return Object.keys(extra).length > 0 ? ({ ...built, ...extra } as SkillMeta) : built;
 }
 
 /** loaded の版の番号が built より新しければ、その番号。そうでなければ null */
