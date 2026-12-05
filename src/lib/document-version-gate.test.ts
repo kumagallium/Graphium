@@ -14,13 +14,13 @@ describe("document-version-gate", () => {
     expect(isNewerDocumentVersion({ version: 1 })).toBe(false);
     expect(isNewerDocumentVersion({ version: LATEST_DOCUMENT_VERSION })).toBe(false);
     expect(isNewerDocumentVersion({ version: LATEST_DOCUMENT_VERSION + 1 })).toBe(true);
-    expect(isNewerDocumentVersion({ version: 7 })).toBe(LATEST_DOCUMENT_VERSION < 7);
+    expect(isNewerDocumentVersion({ version: LATEST_DOCUMENT_VERSION + 1 })).toBe(true);
   });
 
   it("assert: 新しい版だけ投げる", () => {
     expect(() => assertWritableDocumentVersion({ version: 6 })).not.toThrow();
     expect(() => assertWritableDocumentVersion({})).not.toThrow();
-    expect(() => assertWritableDocumentVersion({ version: 7, title: "t" })).toThrow(NewerDocumentVersionError);
+    expect(() => assertWritableDocumentVersion({ version: LATEST_DOCUMENT_VERSION + 1, title: "t" })).toThrow(NewerDocumentVersionError);
   });
 
   it("エラーは名前と題を持つ", () => {

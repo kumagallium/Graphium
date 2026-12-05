@@ -28,6 +28,7 @@ import {
   hashSkillPrompt,
   resolveSystemSkillDefinition,
 } from "../features/skill/skill-service";
+import { LATEST_DOCUMENT_VERSION } from "../lib/document-migration";
 import { lostFutureFields, withFutureFields } from "../lib/document-unknown-fields.test-helpers";
 import { SYSTEM_SKILLS } from "../features/skill/system-skills";
 import { recordRevision } from "../features/document-provenance/tracker";
@@ -2224,5 +2225,88 @@ describe("useFileManager: これまでのノートの幅をまとめて変える
       r = await result.current.bulkChangeBodyWidth("a4", { signal: controller.signal });
     });
     expect(r).toMatchObject({ changed: 0, aborted: true });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 関所: 完全削除は、新しい版の親・子を書き換えず飛ばして、削除そのものは進める
+// ---------------------------------------------------------------------------
+
+describe("useFileManager: 完全削除と、新しい版の親・子（関所）", () => {
+  const link = (id: string) => ({ targetNoteId: id, type: "derived" }) as unknown as NonNullable<GraphiumDocument["noteLinks"]>[number];
+
+  async function setup(parentVersion: number, childVersion: number) {
+    const mock = setupProvider({
+      parent: mockDoc("親", { version: parentVersion as GraphiumDocument["version"], noteLinks: [link("child")] }),
+      child: mockDoc("子", { version: childVersion as GraphiumDocument["version"], derivedFromNoteId: "parent", noteLinks: [link("grand")] }),
+      grand: mockDoc("孫", { version: 6, derivedFromNoteId: "child" }),
+    });
+    const { result } = await renderFileManager();
+    return { mock, result };
+  }
+
+  it("対照: 版 6 の親は、リンクを外して書き直す", async () => {
+    const { mock, result } = await setup(6, 6);
+    await act(async () => {
+      await result.current.handlePermanentDelete("child");
+    });
+    expect(mock.calls.saveFile).toContain("parent");
+    expect(mock.calls.saveFile).toContain("grand");
+  });
+
+  it("新しい版の親・子は書き換えず、削除は進む", async () => {
+    const NEWER = (LATEST_DOCUMENT_VERSION + 1) as number;
+    const { mock, result } = await setup(NEWER, 6);
+    await act(async () => {
+      await result.current.handlePermanentDelete("child");
+    });
+    expect(mock.calls.saveFile).not.toContain("parent");
+    expect(mock.files.has("child")).toBe(false);
+  });
+
+  it("新しい版の子（派生先）は書き換えず、削除は進む", async () => {
+    const NEWER = (LATEST_DOCUMENT_VERSION + 1) as number;
+    const mock = setupProvider({
+      base: mockDoc("元", { version: 6, noteLinks: [link("kid")] }),
+      kid: mockDoc("派生先", { version: NEWER as GraphiumDocument["version"], derivedFromNoteId: "base" }),
+    });
+    const { result } = await renderFileManager();
+    await act(async () => {
+      await result.current.handlePermanentDelete("base");
+    });
+    expect(mock.calls.saveFile).not.toContain("kid");
+    expect(mock.files.has("base")).toBe(false);
+  });
+});
+
+describe("useFileManager: 新しい版のノートからは派生しない（関所）", () => {
+  const NEWER = (LATEST_DOCUMENT_VERSION + 1) as GraphiumDocument["version"];
+
+  it("ノート全体の派生・ブロックからの派生は、作る前に止めて知らせる。対照: 版 6 は作る", async () => {
+    const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
+    const mock = setupProvider({ newer: mockDoc("新しい", { version: NEWER }), old: mockDoc("古い", { version: 6 }) });
+    const { result } = await renderFileManager();
+
+    await act(async () => {
+      await result.current.handleOpenFile("newer");
+    });
+    await waitFor(() => expect(result.current.activeFileId).toBe("newer"));
+    await act(async () => {
+      await result.current.handleDeriveWholeNote("派生");
+    });
+    await act(async () => {
+      await result.current.handleDeriveNote("ブロック派生", "b1");
+    });
+    expect(mock.calls.createFile).toEqual([]);
+    expect(alertSpy).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      await result.current.handleOpenFile("old");
+    });
+    await waitFor(() => expect(result.current.activeFileId).toBe("old"));
+    await act(async () => {
+      await result.current.handleDeriveWholeNote("派生");
+    });
+    expect(mock.calls.createFile.length).toBe(1);
   });
 });

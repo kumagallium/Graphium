@@ -1987,8 +1987,10 @@ async function applyAtomReinforcement(opts: {
         dup.score !== undefined ? { matchScore: dup.score, candidateTitle: dup.candidate.title } : undefined,
       ).catch(() => {});
       reinforced += 1;
-    } catch {
-      // 支持追加の失敗は無視（従来どおり重複候補が捨てられるだけで、既存動作は壊れない）
+    } catch (err) {
+      // 支持追加の失敗は無視（従来どおり重複候補が捨てられるだけで、既存動作は壊れない）。
+      // 一致先が新しい版のアプリで保存されたページのときも、ここに来て黙って捨てる（書かない）
+      console.warn("洞察の補強に失敗:", dup.matchedDocId, err);
     }
   }
   return reinforced;
@@ -3775,6 +3777,7 @@ function NoteEditorInner({
         if (isTrashed?.(noteId)) return false;
         // サイドピークで開いていれば、その画面に足す（ファイルに書くとピークの自動保存で上書きされる）
         const open = getOpenNoteEditor(noteId);
+        if (open && open.isReadOnly?.()) return false; // 新しい版のページ（読むだけ）には足さない
         if (open) {
           const ed = open.getEditor();
           const doc: any[] = ed.document ?? [];
@@ -3792,6 +3795,8 @@ function NoteEditorInner({
         } catch {
           return false;
         }
+        // 新しい版のアプリが保存したページには足さない（ゴミ箱と同じく false）
+        if (isNewerDocumentVersion(doc)) return false;
         const page = doc.pages?.[0];
         if (!page) return false;
         page.blocks = [...(page.blocks ?? []), ...blocks];
@@ -5259,6 +5264,11 @@ function NoteEditorInner({
 
   const handleWithdrawProposal = useCallback(async () => {
     if (!sharedRoot || !sharedAuthor || sharedRefState?.type !== "proposal") return;
+    // 新しい版のページは書き換えられないので、共有先を取り下げる前に止める（取り下げだけ進むと、手元の印が残る）
+    if (newerVersion) {
+      window.alert(t("noteVersionGate.notChanged"));
+      return;
+    }
     if (!(await confirmAction(t("share.propose.withdrawConfirm"), { destructive: true }))) return;
     // 取り下げる提案は、出した先（元のノートがある共有フォルダ）にある
     const proposalRoot = getSharedEntryRoot(sharedRefState.id) ?? sharedRoot;
@@ -5284,7 +5294,7 @@ function NoteEditorInner({
     } finally {
       setShareBusy(false);
     }
-  }, [sharedRoot, sharedAuthor, sharedRefState, buildDocument, saveDocTracked, fileId, t]);
+  }, [sharedRoot, sharedAuthor, sharedRefState, buildDocument, saveDocTracked, fileId, t, newerVersion]);
 
   // ── PROV 生成 ──
   const { provDoc, triggerRegeneration } = useProvGeneration(

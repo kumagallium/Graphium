@@ -346,9 +346,9 @@ load time.
 Loaders accept any prior version and migrate forward. Saving always
 writes the latest version, with one exception: a `version` above the
 build's own is kept as it is, so that a newer build does not take the note
-for an older shape and migrate it again. Such a note is still loaded and
-can still be edited — the build does not refuse it yet — and the fields
-it does not know are kept (§8, "Fields a build does not know").
+for an older shape and migrate it again. From the release after v0.194.1 such a note is loaded read-only and never
+written back (§8, "Notes saved by a newer build"), and the fields it does not
+know are kept (§8, "Fields a build does not know").
 
 ### 2.2 `GraphiumPage`
 
@@ -5888,6 +5888,13 @@ Where it is enforced (`src/lib/document-version-gate.ts`):
 | Paths that rebuild the note and so write the build's own `version` (regenerate, reset or language switch of a bundled skill, the startup update of a bundled skill, restore a version, undo a maintenance operation, change a topic type) | Check the `version` of the note as loaded and do nothing, because the provider check cannot see it. The startup update skips silently; a user action shows a short notice |
 | Sharing and re-sharing, updating a shared copy | Refused at the entry (`shareGraphiumDocument`, `updateSharedNoteFromCopy`), because a shared copy drops fields the build does not know |
 | MCP (`saveWikiFileToVault`, `set_source_date`) | Read the `version` of the file on disk and refuse before writing |
+| Delete a note for good, merge atoms, derive a note, append to a note, withdraw a proposal | A parent or child note that is newer is skipped (the delete still goes ahead, leaving a dangling link on the skipped note); the other operations stop before they write or create anything |
+
+What the gate looks at, and what it cannot guarantee:
+
+- The app checks the `version` of the note **as it loaded it**; the MCP server checks the `version` of the file **on disk** when it writes. If a newer build changes a file on disk after this build has opened it, the open editor and the paths that write back the cached copy are not protected (the storage providers check the document they are given, not the file).
+- `set_source_date` checks every note in the call first and writes none if any one of them is newer.
+- Retries are not attempted for a newer page: the topic-link and rationale writers return failure at once instead of waiting through their retry delays. The notice shown for those is the generic one.
 
 ### Side stores and older builds
 

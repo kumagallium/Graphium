@@ -1,3 +1,4 @@
+import { LATEST_DOCUMENT_VERSION } from "../../lib/document-migration";
 import { describe, expect, it, vi } from "vitest";
 import type { GraphiumDocument } from "../../lib/document-types";
 import { saveTopicTypeChange, withTopicType, type TopicTypeChangeDeps } from "./topic-type-change";
@@ -103,7 +104,7 @@ describe("withTopicType", () => {
   });
 
   it("新しい版のアプリが保存したページには書かない（関所）", () => {
-    expect(withTopicType(topicDoc("本文", { version: 7 }), "concept")).toBeNull();
+    expect(withTopicType(topicDoc("本文", { version: LATEST_DOCUMENT_VERSION + 1 }), "concept")).toBeNull();
     expect(withTopicType(topicDoc("本文", { version: 6 }), "concept")).not.toBeNull();
   });
 

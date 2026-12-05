@@ -70,6 +70,7 @@ import { LocaleProvider } from "../../i18n";
 import { SidePeek } from "./side-peek";
 import { pendingPeekSave } from "../../lib/peek-save-queue";
 import type { GraphiumDocument } from "../../lib/document-types";
+import { LATEST_DOCUMENT_VERSION } from "../../lib/document-migration";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -95,6 +96,8 @@ window.matchMedia ??= ((query: string) => ({
 function paragraph(text: string) {
   return { id: "b1", type: "paragraph", props: {}, content: [{ type: "text", text, styles: {} }], children: [] };
 }
+
+const NEWER_VERSION = LATEST_DOCUMENT_VERSION + 1;
 
 function docOfVersion(version: number): GraphiumDocument {
   return {
@@ -142,7 +145,7 @@ afterEach(async () => {
 
 describe("SidePeek: 新しい版のページ（関所）", () => {
   it("帯が出て、エディタは編集できず、本文を変えても ⌘S でも書かない・未保存にならない", async () => {
-    const doc = docOfVersion(7);
+    const doc = docOfVersion(NEWER_VERSION);
     storage.files.set("n1", doc);
     const { container, getByTestId } = render(
       <SidePeek noteId="n1" cachedDoc={doc} onClose={() => {}} onNavigate={() => {}} inline />,
@@ -175,5 +178,29 @@ describe("SidePeek: 新しい版のページ（関所）", () => {
     await typeInPeek("変えた");
     await pressSave(container);
     await waitFor(() => expect(storage.saves).toHaveLength(1));
+  });
+});
+
+describe("SidePeek: 新しい版のページは題とフォルダも変えない（関所）", () => {
+  const withContexts = (version: number): GraphiumDocument =>
+    ({ ...docOfVersion(version), noteContexts: ["実験"] }) as GraphiumDocument;
+
+  it("題は読むだけ・フォルダの外すと追加の入口が無い。対照: 版 6 は入口がある", async () => {
+    for (const [version, editable] of [[NEWER_VERSION, false], [6, true]] as const) {
+      const doc = withContexts(version);
+      storage.files.set("n1", doc);
+      const { container, unmount } = render(
+        <SidePeek noteId="n1" cachedDoc={doc} onClose={() => {}} onNavigate={() => {}} inline />,
+        { wrapper: Wrap },
+      );
+      await waitFor(() => expect(editors.list.length).toBeGreaterThan(0));
+      const title = container.querySelector("textarea") as HTMLTextAreaElement;
+      expect(title.readOnly).toBe(!editable);
+      expect(container.textContent).toContain("実験");
+      const addButton = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("＋"));
+      expect(!!addButton).toBe(editable);
+      unmount();
+      editors.list = [];
+    }
   });
 });

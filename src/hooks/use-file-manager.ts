@@ -1667,6 +1667,14 @@ export function useFileManager(authenticated: boolean) {
     async (derivedTitle: string, sourceBlockId: string, sourceBodyWidth?: BodyWidth) => {
       setDeriving(true);
       try {
+        // 新しい版のアプリが保存した元からは派生しない（元へ派生の印を書けず、孤児のノートが残るため）
+        if (activeFileIdRef.current) {
+          const source = await loadFile(activeFileIdRef.current).catch(() => null);
+          if (source && isNewerDocumentVersion(source)) {
+            alert(tStatic("noteVersionGate.notChanged"));
+            return;
+          }
+        }
         // 派生先ノートを作成
         const now = new Date().toISOString();
         let newDoc: GraphiumDocument = {
@@ -1821,6 +1829,11 @@ export function useFileManager(authenticated: boolean) {
         // Drive 上の最新を読み直してからクローン（ローカルで編集中の未保存内容より
         // 永続化された最新を派生元にする方が PROV 的に正しい）
         const sourceDoc = await loadFile(sourceNoteId);
+        // 新しい版のアプリが保存した元からは派生しない（元へ派生の印を書けず、孤児のノートが残るため）
+        if (isNewerDocumentVersion(sourceDoc)) {
+          alert(tStatic("noteVersionGate.notChanged"));
+          return null;
+        }
         const title = derivedTitle?.trim() || `↳ ${sourceDoc.title}`;
         const now = new Date().toISOString();
 
@@ -2204,7 +2217,8 @@ export function useFileManager(authenticated: boolean) {
           // 1. 派生元ノートの noteLinks から参照を除去
           if (targetDoc.derivedFromNoteId) {
             const parentDoc = docCacheRef.current.get(targetDoc.derivedFromNoteId);
-            if (parentDoc?.noteLinks) {
+            // 新しい版のアプリが保存した親は書き換えず飛ばす（削除そのものは進める。切れたリンクは残る）
+            if (parentDoc?.noteLinks && !isNewerDocumentVersion(parentDoc)) {
               const filtered = parentDoc.noteLinks.filter(
                 (link) => link.targetNoteId !== fileId
               );
@@ -2222,7 +2236,7 @@ export function useFileManager(authenticated: boolean) {
           if (targetDoc.noteLinks) {
             for (const link of targetDoc.noteLinks) {
               const childDoc = docCacheRef.current.get(link.targetNoteId);
-              if (childDoc?.derivedFromNoteId === fileId) {
+              if (childDoc?.derivedFromNoteId === fileId && !isNewerDocumentVersion(childDoc)) {
                 const updatedChild = {
                   ...childDoc,
                   derivedFromNoteId: undefined,

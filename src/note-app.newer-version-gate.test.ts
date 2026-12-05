@@ -1,4 +1,6 @@
 // 関所（メインエディタ）: 新しい版のページは、読むだけで開き、書かない。
+// 【これは字面の検査です】動きを実際に確かめるものではなく、判定の行が消えたり別の式に変わったりしたら
+// 気づくための番人。動きそのものは、保存先の口・ピーク・ufm・各純関数のテストが確かめる。
 // note-app.tsx は単体で描画できないので、ソースの字面で、守る 4 点を見る
 // （ピークは side-peek.newer-version.test.tsx、保存先の口は storage/providers/version-gate.test.ts が実際に動かす）。
 //   1. 版が新しいかを、読み込んだ文書（initialDoc）から判定し、編集不可の判定（readOnlyPage）に入れる
@@ -37,6 +39,19 @@ describe("note-app.tsx の関所", () => {
   it("帯を出し、共有を止める", () => {
     expect(source).toMatch(/\{newerVersion && \(\s*<NewerVersionBanner/);
     expect(head("const handleShare = useCallback(async (chosenRoot?: string) => {")).toContain("if (newerVersion)");
+  });
+
+  it("題の入力・メモ・音声・選択の保存は、読むだけの判定に入っている", () => {
+    expect(head("const handleTitleChange = useCallback(", 400)).toContain("if (newerVersion) return;");
+    expect(source).toMatch(/const canWriteNoteMemo = [^;]*!readOnlyPage;/);
+    expect(source).toMatch(/const canSaveSelection = [^;]*!readOnlyPage[^;]*;/);
+    expect(source).toContain("archived: !!archived || newerVersion");
+  });
+
+  it("追記・提案の取り下げは、新しい版のページを断る", () => {
+    expect(source).toContain("if (open && open.isReadOnly?.()) return false;");
+    expect(source).toContain("if (isNewerDocumentVersion(doc)) return false;");
+    expect(head("const handleWithdrawProposal = useCallback(", 700)).toContain("if (newerVersion)");
   });
 
   it("再生成と版に戻すは、新しい版のページを作り直さない", () => {

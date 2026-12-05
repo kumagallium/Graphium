@@ -526,6 +526,7 @@ function SidePeekInner({
     () =>
       registerOpenNoteEditor(noteId, {
         getEditor: () => editorRef.current,
+        isReadOnly: () => isNewerDocumentVersion(docRef.current),
         addLink: (link) => linkStoreForOpenRef.current.addLink(link),
       }),
     [noteId],
@@ -2011,6 +2012,8 @@ function SidePeekInner({
   // @メンションの改名伝播を飛ばす。保存できなかったときは知らせない
   const applyPeekContexts = useCallback(
     async (next: string[]) => {
+      // 新しい版のページは、フォルダも変えない（書かないので、変えると見た目と中身がずれる）
+      if (isNewerDocumentVersion(docRef.current)) return;
       const normalized = normalizeNoteContexts(next);
       setPeekContexts(normalized ?? []);
       if (docRef.current) {
@@ -2666,7 +2669,10 @@ function SidePeekInner({
               <RemoteContentBar scope={remoteScope} variant="inline" />
               <textarea
                 value={effectiveDoc?.title ?? ""}
+                readOnly={newerVersion}
                 onChange={(e) => {
+                  // 新しい版のページは題も変えない（メインの handleTitleChange と同じ）
+                  if (newerVersion) return;
                   const newTitle = e.target.value.replace(/\r?\n/g, "");
                   if (docRef.current) {
                     docRef.current = { ...docRef.current, title: newTitle };
@@ -2708,21 +2714,21 @@ function SidePeekInner({
                 effectiveDoc.source !== "skill" &&
                 !noteId.startsWith("wiki:") &&
                 !noteId.startsWith("skill:") &&
-                (peekContexts.length > 0 || !archived) && (
+                (peekContexts.length > 0 || !(archived || newerVersion)) && (
                   <div className="px-[54px] -mt-2 mb-4 flex flex-wrap items-center gap-1.5">
                     {peekContexts.map((c) => (
                       <ContextBadge
                         key={c}
                         value={c}
                         onRemove={
-                          archived
+                          archived || newerVersion
                             ? undefined
                             : () => applyPeekContexts(removeNoteContext(peekContexts, c) ?? [])
                         }
                         removeLabel={t("nav.removeContext")}
                       />
                     ))}
-                    {!archived && (
+                    {!archived && !newerVersion && (
                       <button
                         type="button"
                         onClick={(e) => {

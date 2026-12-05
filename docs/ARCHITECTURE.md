@@ -7014,8 +7014,10 @@ treated as load-bearing.
 - **Pages saved by a newer build.** A page whose `version` is above
   `LATEST_DOCUMENT_VERSION` is opened read-only and never written back
   (the providers, the editors, the rebuild paths, sharing and the MCP server
-  all check it; `src/lib/document-version-gate.ts`). See DATA_MODEL §8,
-  "Notes saved by a newer build".
+  all check it; `src/lib/document-version-gate.ts`). The app checks the version
+  of the note as loaded and the MCP server checks the file on disk; a file
+  that a newer build changes after this build opened it is not protected. See
+  DATA_MODEL §8, "Notes saved by a newer build".
 - **IndexedDB stores.** Schema changes require bumping the DB version
   and writing a `onupgradeneeded` migration in `local.ts`.
 - **Tauri commands.** Commands added or renamed in `src-tauri/src/lib.rs`
