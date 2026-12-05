@@ -64,6 +64,7 @@ The model guide in Settings has been revised each time I measured again. Part of
 
 | What it does now | What it rests on | Measurement |
 |---|---|---|
+| Writing on the printed step diagram is proposed as a memo on that step or that arrow, not as body text. Every row can be re-aimed at any step or arrow before adding (v0.194.0) | On samples in a handwriting-style font, notes beside a box went to the right step 40 of 40 times with all three models; notes beside an arrow went to the right arrow 32 of 32 with Claude Opus 5.5 and 4.7 and 12 of 32 with gemma-4-31B | [When I write on the printed step diagram, can an AI tell which step or arrow each note is beside?](/evaluations/paper-diagram-notes) (2026-12-05) |
 | The desktop app reads images with PP-OCRv6 small (v0.142.0). On macOS, from the release after that, the OS's own reading is kept as well, for finding only | The old OCR found none of 160 handwritten phrases | [OCR engines](/evaluations/ocr-engines) (2026-11-18) |
 | Data tables get no row limit | With synthetic data of 230,000 rows, the longest freeze before the import screen opened went from 16.3–17.1 seconds to 0.50–0.55 seconds | [Large data tables](/evaluations/large-data-tables) (2026-11-18) |
 
@@ -133,6 +134,7 @@ Most of these use my own working notes, so the questions and answers themselves 
 
 | Measured | Question | Area |
 |---|---|---|
+| 2026-12-05 | [When I write on the printed step diagram, can an AI tell which step or arrow each note is beside?](/evaluations/paper-diagram-notes) | Importing images and data |
 | 2026-12-03 | [Are short reply words heard correctly when I write by voice?](/evaluations/voice-reply-hearing) | Voice input |
 | 2026-12-03 | [When I write by voice, can an AI tell a question to it from a record, without being addressed?](/evaluations/voice-ask-routing) | Voice input |
 | 2026-12-03 | [When I write by voice, can an AI tell dictation from a request and fix mishearings?](/evaluations/voice-writing-turn) | Voice input |
