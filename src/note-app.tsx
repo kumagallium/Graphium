@@ -137,6 +137,7 @@ import {
   saveWikiWithRetry,
 } from "./features/wiki/rationale-write";
 import { mergeFrame } from "./features/wiki/merge-frame";
+import { saveTopicTypeChange } from "./features/wiki/topic-type-change";
 import { applyAsterismDefaults } from "./features/wiki/asterism-link";
 import { buildAsterismBundle, normalizeClaimBaseIri, serializeAsterismBundle } from "./features/wiki/asterism-export";
 import { AsterismExportDialog, type AsterismExportItem } from "./features/wiki/AsterismExportDialog";
@@ -349,7 +350,7 @@ import {
 } from "./features/version-seal/seal-actions";
 import { formatSealReport } from "./features/version-seal/report-text";
 import { collectEvidenceFiles, zipEvidence } from "./features/version-seal/evidence-export";
-import type { ChatAppPanel, ChatEditProposal, ChatImageRef, ChatMessage, GraphiumDocument, NoteLink, PaperSize, SourceCheckEntry, SourceCheckProfile, WikiMeta } from "./lib/document-types";
+import type { ChatAppPanel, ChatEditProposal, ChatImageRef, ChatMessage, GraphiumDocument, NoteLink, PaperSize, SourceCheckEntry, SourceCheckProfile, TopicType, WikiMeta } from "./lib/document-types";
 import { applyNewNoteWidth } from "./features/paper-mode/new-note-draft";
 import { bodyWidthToDocFields, newNoteBodyWidth,resolveBodyWidth, type BodyWidth, toggleA4Choice, toggleFullWidthChoice, effectivePaperMode, withNormalizedBodyWidth } from "./features/paper-mode/body-width";
 import { PaperFrame } from "./features/paper-mode/PaperFrame";
@@ -500,7 +501,7 @@ import { buildDisagreements, buildUnbacked } from "./features/source-check/disag
 import { attachSourceCheck } from "./features/source-check/attach";
 import type { AutoUpkeepProgress, AutoUpkeepResult } from "./features/wiki/auto-upkeep";
 import type { ReconcileConflict, ReconcileDisagreement, ReconcileUnbacked } from "./features/wiki/reconcile-types";
-import { extractSectionsFromBlocks, buildRewrittenPage, urlReferenceTitle, reconcileWikiPage, setSourceDateLookup } from "./features/wiki/wiki-service";
+import { extractSectionsFromBlocks, buildRewrittenPages, urlReferenceTitle, reconcileWikiPage, setSourceDateLookup } from "./features/wiki/wiki-service";
 import { findSourceDrift, type SourceDrift } from "./features/wiki/source-drift";
 import { SourceDriftNotice } from "./features/wiki/SourceDriftNotice";
 import { relinkTopicMentions } from "./features/wiki/topic-mention-links";
@@ -659,8 +660,11 @@ import { isAbortError } from "./lib/abort-error";
 import { isBlankText, visibleTextLength } from "./lib/blank-text";
 import { printNote, PrintToast } from "./features/pdf-export";
 import { VoiceRoutingDialog } from "./features/voice-routing/VoiceRoutingDialog";
+import { PaperNotesDialog } from "./features/paper-notes/PaperNotesDialog";
+import { PaperNotesButton } from "./features/paper-notes/PaperNotesButton";
+import { restorePaperInputs, takePaperInputs } from "./features/paper-notes/paper-input-log";
 import { collectBlockIds, restoreVoiceInputs, takeVoiceInputs } from "./features/voice-writing/voice-input-log";
-import type { VoiceInputRecord } from "./features/document-provenance/types";
+import type { PaperInputRecord, VoiceInputRecord } from "./features/document-provenance/types";
 import { collectAllSteps } from "./blocks/step/view";
 import { setCurrentNoteTitle } from "./features/meeting-recorder/store";
 import { useTranscribeJobs } from "./features/meeting-recorder/use-meeting-recorder";
@@ -4445,6 +4449,7 @@ function NoteEditorInner({
 
   // 直近の保存のために取り出した声の記録（保存に失敗したら溜め直す）
   const lastTakenVoiceRef = useRef<{ noteId: string; recs: VoiceInputRecord[] } | null>(null);
+  const lastTakenPaperRef = useRef<{ noteId: string; recs: PaperInputRecord[] } | null>(null);
   // 組んだ doc に来歴（リビジョン）を刻む。前回保存状態（prevPageRef）もここで進める
   const finishDocument = useCallback(async (captured: GraphiumDocument): Promise<GraphiumDocument> => {
     let doc = captured;
@@ -4478,12 +4483,18 @@ function NoteEditorInner({
       ? takeVoiceInputs(fileId, collectBlockIds(doc.pages[0]?.blocks))
       : [];
     lastTakenVoiceRef.current = voiceInputs.length > 0 && fileId ? { noteId: fileId, recs: voiceInputs } : null;
+    // 紙の写真から入れた段落の記録も同じ形で取り出す（保存に失敗したら handleSave が戻す）
+    const paperInputs = fileId
+      ? takePaperInputs(fileId, collectBlockIds(doc.pages[0]?.blocks))
+      : [];
+    lastTakenPaperRef.current = paperInputs.length > 0 && fileId ? { noteId: fileId, recs: paperInputs } : null;
     doc = await recordRevision(doc, prevPageRef.current, actType, {
       agentLabel: actLabel,
       email,
       author,
       sources: citedSharedSources.length > 0 ? citedSharedSources : undefined,
       voiceInputs: voiceInputs.length > 0 ? voiceInputs : undefined,
+      paperInputs: paperInputs.length > 0 ? paperInputs : undefined,
     });
     // 前回保存状態を更新
     prevPageRef.current = structuredClone(doc.pages[0]);
@@ -4601,9 +4612,13 @@ function NoteEditorInner({
       const taken = lastTakenVoiceRef.current;
       if (taken) restoreVoiceInputs(taken.noteId, taken.recs);
       lastTakenVoiceRef.current = null;
+      const takenPaper = lastTakenPaperRef.current;
+      if (takenPaper) restorePaperInputs(takenPaper.noteId, takenPaper.recs);
+      lastTakenPaperRef.current = null;
       return false;
     }
     lastTakenVoiceRef.current = null;
+    lastTakenPaperRef.current = null;
     lastSavedFormRef.current = form;
     // タイトルが変わった保存なら、@メンションのラベルを参照元ノートへ伝播する。
     // ピークで開いているノートはファイル直書きすると、ピークの次のオートセーブが
@@ -7369,6 +7384,7 @@ function NoteEditorInner({
   // （最初の読み込みに入れない）。失敗は題のトーストと同じ見え方で知らせる
   // 声の記録の振り分けダイアログ
   const [voiceRoutingOpen, setVoiceRoutingOpen] = useState(false);
+  const [paperNotesOpen, setPaperNotesOpen] = useState(false);
   const docxExportingRef = useRef(false);
   const handleExportDocx = useCallback(async () => {
     const editor = editorRef.current;
@@ -8294,6 +8310,18 @@ function NoteEditorInner({
             onClick={() => setRightTab("comments")}
           />
         )}
+        {/* 紙の写真から入れる（AI が要る。普通のノートだけ。デスクトップ版に限らない）。マイクの左隣 */}
+        {fileId && aiAvailable && agentConfigured && !isWikiDoc && !isSkillDoc && !archived && !trashed && (
+          <PaperNotesButton
+            onClick={() => {
+              if (collectAllSteps(editorRef.current?.document ?? []).length === 0) {
+                showAiTitleToast({ kind: "error", message: t("paperNotes.needsSteps") });
+                return;
+              }
+              setPaperNotesOpen(true);
+            }}
+          />
+        )}
         {/* 声で書く（デスクトップ版の普通のノートだけ。AI は要らない）。▾ の「録音から入れる…」だけ AI が要る */}
         {fileId && canUseVoiceWriting({ tauri: isTauri(), isWikiDoc: !!isWikiDoc, isSkillDoc: !!isSkillDoc, archived: !!archived, trashed: !!trashed }) && (
           <VoiceWritingButton
@@ -8852,6 +8880,16 @@ function NoteEditorInner({
             noteId={fileId}
             getEditor={() => editorRef.current}
             onNotify={(message) => showAiTitleToast({ kind: "error", message })}
+          />
+        )}
+        {paperNotesOpen && (
+          <PaperNotesDialog
+            open
+            onClose={() => setPaperNotesOpen(false)}
+            noteId={fileId}
+            getEditor={() => editorRef.current}
+            onNotify={(message) => showAiTitleToast({ kind: "error", message })}
+            uploadAsset={uploadAsset}
           />
         )}
         {/* AI でタイトルを付けた結果のトースト。置き換えは ⌘Z で戻らないので「元に戻す」を付ける。
@@ -17463,10 +17501,10 @@ export function NoteApp() {
         }
         model = out.model;
         sources = doc.wikiMeta.derivedFromNotes ?? [];
-        // 本文だけを差し替え、出典照合の判定は引き継がない（照合し直す）
+        // 本文（先頭ページ）だけを差し替え、出典照合の判定は引き継がない（照合し直す）
         rewritten = attachSourceCheck({
           ...doc,
-          pages: [buildRewrittenPage(doc, sections, buildNoteIndex(fm.noteIndex))],
+          pages: buildRewrittenPages(doc, sections, buildNoteIndex(fm.noteIndex)),
           wikiMeta: {
             ...doc.wikiMeta,
             reconciledWith: reconciledWithAfter(doc.wikiMeta.reconciledWith, input.conflicts),
@@ -18083,6 +18121,42 @@ export function NoteApp() {
       };
     });
   }, [fm.wikiFiles, fm.wikiMetas, fm.getCachedDoc]);
+
+  // 人がバナーで種類を直す。本文は触らず wikiMeta.topicType だけ変える（null は未分類に戻す）。
+  // 土台は最後に保存した文書（キャッシュ。無ければ保存先から読む）。開いている文書の写し
+  // （fm.activeDoc）は、ナレッジでは wikiMeta しか保存に追従しないので、土台にすると開いたあとに
+  // 保存した本文が開いた時点へ戻る（features/wiki/topic-type-change.ts）。ほかの保存の最中なら
+  // 待ってやり直し、最後まで書けなければ知らせる（選択は activeDoc の値に戻って見える）
+  const changeWikiTopicType = useCallback(
+    async (wikiId: string, type: TopicType | null) => {
+      const outcome = await saveTopicTypeChange(wikiId, type, {
+        loadLatestDoc: async (key) => {
+          // サイドピークで同じページを編集した直後なら、書き終わるのを待ってから読む
+          // （handleOpenWikiFile と同じ。ピークの保存は handleSaveWikiFile の順番待ちを通らない）
+          await flushPeekSaves(key);
+          return loadNoteDocByFullKey(key, fm.getCachedDoc);
+        },
+        saveWikiFile: (id, doc) => fm.handleSaveWikiFile(id, doc, { activityType: "human_edit" }),
+      }).catch((err) => {
+        console.error("トピックの種類の保存に失敗:", err);
+        return "failed" as const;
+      });
+      if (outcome === "saved") return;
+      setIngestToast((prev) => ({
+        items: [
+          ...(prev?.items ?? []),
+          {
+            id: `topic-type-failed:${crypto.randomUUID()}`,
+            status: "error" as const,
+            noteTitle: fm.wikiMetas.get(wikiId)?.title ?? wikiId,
+            result: tStatic("maintenance.saveFailed"),
+            excludeFromCount: true,
+          },
+        ],
+      }));
+    },
+    [fm.getCachedDoc, fm.handleSaveWikiFile, fm.wikiMetas],
+  );
 
   // 未分類のトピックに種類を付ける（手入れ → 足りないところを補う）。タイトルと定義の 1 文だけを
   // 50 件ずつ渡し、返った種類を wikiMeta.topicType に書いて保存する。本文は触らない。
@@ -19711,14 +19785,7 @@ export function NoteApp() {
                 loading={ingestToast?.items?.some((i) => i.id?.startsWith("regen:") && i.status === "generating")}
                 archived={isArchived}
                 onChangeTopicType={wikiIdForBanner && fm.activeDoc.wikiMeta.kind === "topic"
-                  ? (type) => {
-                      // 人が種類を直す。本文は触らず wikiMeta.topicType だけ変える（null は未分類に戻す）
-                      const doc = fm.activeDoc;
-                      if (!doc?.wikiMeta) return;
-                      const { topicType: _omit, ...rest } = doc.wikiMeta;
-                      const nextDoc = { ...doc, wikiMeta: { ...rest, ...(type ? { topicType: type } : {}) } };
-                      void fm.handleSaveWikiFile(wikiIdForBanner, nextDoc, { activityType: "human_edit" });
-                    }
+                  ? (type) => void changeWikiTopicType(wikiIdForBanner, type)
                   : undefined}
                 relatedPages={relatedPages}
                 onOpenRelatedPage={(id) => navigateToNote(`wiki:${id}`)}

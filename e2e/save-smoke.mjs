@@ -9,6 +9,7 @@
  *   → リロード → A / B の内容がディスク・画面ともに混線なく一致
  *   → B のファイルに「この版が知らない欄」と 2 ページ目を足す（新しい版のアプリが書いた形）
  *   → B を開く（書き換わらない）→ 編集して保存（足した欄と 2 ページ目が残る）
+ *   → ナレッジのトピックを開く → 本文を編集して保存 → バナーで種類を変える（保存した本文が残る）
  *
  * 守っている不変条件（過去のデータ破壊バグ）:
  *   - 保存で複製が生まれない（activeFileId set なら saveFile。PR #454）
@@ -17,6 +18,9 @@
  *   - メインエディタが、この版が知らない欄と 2 ページ目以降を消さない。メインエディタは保存の
  *     たびにノートを組み立て直すので、持ち越さないと、開いただけで「保存された形と違う」と
  *     判定され、約 3 秒後の自動保存がそれらを消して書き込む（lib/document-unknown-fields.ts）
+ *   - ナレッジのバナーで種類を変えても、開いたあとに保存した本文が戻らない。開いている文書の写し
+ *     （activeDoc）は、ナレッジでは wikiMeta しか保存に追従しない。それを土台に種類を書くと、
+ *     本文が開いた時点のものへ戻る（features/wiki/topic-type-change.ts）
  *
  * 実行: pnpm test:e2e （または node e2e/save-smoke.mjs）
  *   - vite: ポート 5177 / server: ポート 3004（環境変数で変更可）
@@ -140,6 +144,16 @@ async function waitForFileChange(path, before, timeoutMs = 30_000) {
       }
     }
     if (Date.now() - start > timeoutMs) throw new Error(`timeout: ${path} was not rewritten`);
+    await new Promise((r) => setTimeout(r, 200));
+  }
+}
+
+/** 条件が成り立つまで poll する（成り立たなければ msg で落とす） */
+async function waitForCondition(check, msg, timeoutMs = 30_000) {
+  const start = Date.now();
+  for (;;) {
+    if (check()) return;
+    if (Date.now() - start > timeoutMs) throw new Error(`timeout: ${msg}`);
     await new Promise((r) => setTimeout(r, 200));
   }
 }
@@ -340,6 +354,125 @@ async function run() {
     assert(savedB.pages.length === 2, `pages after the first were lost on save (pages: ${savedB.pages.length})`);
     assert(same(savedB.pages[1], newer.pages[1]), "the second page was changed on save");
     log("note with unknown fields: kept across an edit");
+
+    // ── ナレッジのトピック: 本文を編集して保存したあとにバナーで種類を変えても、本文が戻らない ──
+    // 開いている文書の写し（activeDoc）は、ナレッジでは wikiMeta しか保存に追従しない。バナーが
+    // それを土台に種類を書いていたので、開いたあとに保存した本文が、開いた時点のものへ戻っていた
+    // （画面には編集後の本文が出たままなので、そのあと編集せずに閉じると編集が失われる）
+    const WIKI_DIR = join(DATA_DIR, "wiki");
+    const topicId = "33333333-3333-4333-8333-333333333333";
+    const topicFile = join(WIKI_DIR, `${topicId}.json`);
+    const seededAt = "2026-12-01T00:00:00.000Z";
+    mkdirSync(WIKI_DIR, { recursive: true });
+    writeFileSync(
+      topicFile,
+      JSON.stringify({
+        version: 2,
+        title: "Topic T",
+        pages: [
+          {
+            id: "main",
+            title: "Topic T",
+            blocks: [{ id: "t-1", type: "paragraph", props: {}, content: [{ type: "text", text: "Echo content 555", styles: {} }], children: [] }],
+            labels: {},
+            provLinks: [],
+            knowledgeLinks: [],
+          },
+        ],
+        source: "ai",
+        wikiMeta: {
+          kind: "topic",
+          derivedFromNotes: [],
+          derivedFromChats: [],
+          derivedFromClaims: [],
+          topicMarkdown: "Echo content 555",
+          generatedAt: seededAt,
+          generatedBy: { model: "e2e", version: "1.0.0" },
+          lastIngestedAt: seededAt,
+        },
+        generatedBy: { agent: "ai", sessionId: "e2e-topic", model: "e2e" },
+        createdAt: seededAt,
+        modifiedAt: seededAt,
+      })
+    );
+    const topicOnDisk = () => {
+      try {
+        return JSON.parse(readFileSync(topicFile, "utf-8"));
+      } catch {
+        return null; // 書き込み途中の可能性 → poll で再試行される
+      }
+    };
+    // ファイルは外から置いたので、ページごと読み直して一覧に載せる（開き直されるのは、最後に
+    // 開いていた B）。そのあと、読み込み済みのアプリの中で URL の行き先を変えてトピックを開く
+    // （行き先つきの URL で読み込むと、前回のノートの復元が後から勝つ）
+    await page.reload({ waitUntil: "load" });
+    await page.waitForFunction(
+      () => document.querySelector('[placeholder="Note title"]')?.value === "Note B",
+      { timeout: 30_000 }
+    );
+    await page.evaluate((id) => {
+      window.location.hash = `#note/wiki:${id}`;
+    }, topicId);
+    const paragraphT = page.locator(".bn-editor .bn-inline-content", { hasText: "Echo content 555" }).first();
+    await paragraphT.waitFor({ timeout: 30_000 });
+    await paragraphT.click();
+    await page.keyboard.press("End");
+    await page.keyboard.type(" Foxtrot 666");
+    await page.keyboard.press("Control+s");
+    await waitForCondition(
+      () => JSON.stringify(topicOnDisk()?.pages?.[0] ?? null).includes("Foxtrot 666"),
+      "the topic edit was not saved"
+    );
+    log("topic edit saved to disk");
+
+    /** 種類を選び、ファイルに入るのを待って、そのときのファイルの中身を返す */
+    const changeTopicTypeAndRead = async (type) => {
+      await page.locator('[data-testid="wiki-topic-type"]').selectOption(type);
+      let saved = null;
+      await waitForCondition(() => {
+        const doc = topicOnDisk();
+        if (doc?.wikiMeta?.topicType !== type) return false;
+        saved = doc;
+        return true;
+      }, `the topic type "${type}" was not saved`);
+      return saved;
+    };
+
+    // (1) 保存の直後に種類を変える。エディタの保存がまだ終わっていなくても、待ってやり直して書く
+    //     （以前は、ほかの保存の最中だと種類の変更を黙って捨てていた）
+    const topicAfterFirst = await changeTopicTypeAndRead("method");
+    assert(
+      JSON.stringify(topicAfterFirst.pages[0]).includes("Foxtrot 666"),
+      "changing the topic type right after a save rolled the saved body back"
+    );
+    log("topic type change right after a save: written, saved edit kept");
+
+    // (2) もう一度編集して保存し、保存が落ち着いてから種類を変える。古い写しを土台にしていると、
+    //     ここで本文が、開いた時点のもの（"Echo content 555" だけ）へ戻る
+    await paragraphT.click();
+    await page.keyboard.press("End");
+    await page.keyboard.type(" Golf 777");
+    await page.keyboard.press("Control+s");
+    let topicAfterEdit = null;
+    await waitForCondition(() => {
+      const doc = topicOnDisk();
+      if (!JSON.stringify(doc?.pages?.[0] ?? null).includes("Golf 777")) return false;
+      topicAfterEdit = doc;
+      return true;
+    }, "the second topic edit was not saved");
+    // エディタの保存が、直前に書いた種類を巻き戻さない（エディタは wikiMeta を、開いている文書の写しから書く）
+    assert(
+      topicAfterEdit.wikiMeta?.topicType === "method",
+      `the editor's save rolled the topic type back (topicType: ${topicAfterEdit.wikiMeta?.topicType})`
+    );
+    await page.waitForTimeout(1_500);
+    const topicAfterSecond = await changeTopicTypeAndRead("material");
+    const topicBody = JSON.stringify(topicAfterSecond.pages[0]);
+    assert(
+      topicBody.includes("Foxtrot 666") && topicBody.includes("Golf 777"),
+      "changing the topic type rolled the saved body back to what it was when the page was opened"
+    );
+    log("topic type change after the save settled: saved edits kept");
 
     await context.close();
   } finally {

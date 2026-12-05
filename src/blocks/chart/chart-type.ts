@@ -35,6 +35,9 @@ import {
   type ChartSeriesConfig,
   type PanelsConfig,
   type StackConfig,
+  parseChartMarks,
+  SERIES_FITS,
+  type ChartMark,
 } from "./chart-config";
 import { CHART_ASPECT_RATIOS } from "./chart-theme";
 
@@ -94,6 +97,8 @@ export type ChartTypeConfig = {
   stack?: Partial<StackConfig>;
   /** 枠の分割（6 項目だけ。枠ごとの軸・段・凡例の位置は型に含めない） */
   panels?: Partial<PanelsConfig>;
+  /** 図に重ねる目印（基準線・帯・注記）。当てると今の目印を置き換える（空配列で消す） */
+  marks?: ChartMark[];
 };
 
 /** 型が系列に当てる見た目（許可リスト） */
@@ -110,6 +115,7 @@ export type ChartTypeSeriesStyle = Pick<
   | "step"
   | "area"
   | "stacked"
+  | "fit"
 >;
 
 /**
@@ -121,7 +127,7 @@ export type ChartTypePerSeriesStyle = ChartTypeSeriesStyle & Pick<ChartSeriesCon
 
 /** 系列の見た目の許可キー（seriesStyle と perSeries で共通） */
 export const CHART_TYPE_SERIES_STYLE_KEYS = [
-  "lineType", "lineWidth", "showSymbol", "symbol", "symbolSize", "barWidth", "type", "connect", "step", "area", "stacked",
+  "lineType", "lineWidth", "showSymbol", "symbol", "symbolSize", "barWidth", "type", "connect", "step", "area", "stacked", "fit",
 ] as const;
 
 export type ChartFigureType = {
@@ -283,6 +289,8 @@ function parseTypeConfig(raw: unknown): ChartTypeConfig {
   if (stack) out.stack = stack;
   const panels = parsePanelsPatch(own(raw, "panels"));
   if (panels) out.panels = panels;
+  const marks = own(raw, "marks");
+  if (Array.isArray(marks)) out.marks = parseChartMarks(marks);
   return out;
 }
 
@@ -309,6 +317,8 @@ function parseSeriesStyle(raw: unknown): ChartTypeSeriesStyle {
     const v = own(raw, key);
     if (typeof v === "boolean") out[key] = v;
   }
+  const fit = own(raw, "fit");
+  if (oneOf(SERIES_FITS, fit)) out.fit = fit;
   return out;
 }
 
@@ -450,6 +460,10 @@ function overlayConfig(base: ChartBlockConfig, patch: ChartTypeConfig): ChartBlo
   }
   if (patch.stack) next.stack = { ...base.stack, ...patch.stack };
   if (patch.panels) next.panels = { ...base.panels, ...patch.panels };
+  if (patch.marks) {
+    if (patch.marks.length > 0) next.marks = patch.marks;
+    else delete next.marks;
+  }
   return next;
 }
 
@@ -640,6 +654,7 @@ export function chartTypeFromConfig(
       yRightAxisDetail: config.yRightAxisDetail,
       stack: config.stack,
       ...(isDefaultPanels(config.panels) ? {} : { panels: config.panels }),
+      ...(config.marks && config.marks.length > 0 ? { marks: config.marks } : {}),
     },
     seriesStyle: style,
     perSeries,

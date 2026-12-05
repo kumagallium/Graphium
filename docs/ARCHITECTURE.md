@@ -271,6 +271,32 @@ talks to LLM and embedding backends.
   proposal: the user checks it in a list (each row can be re-aimed, edited or
   left out, and a row with no step blocks "Add to note") and only then is each
   record appended to the end of its step's body as a paragraph.
+  A photo of the printed plan with handwriting on it can likewise be read into
+  the steps: `POST /api/paper-notes/read` takes the step titles, one photo
+  (base64 only, JPEG / PNG / WebP; the server never fetches a URL) and,
+  optionally, an `outline` of the body (numbered lines: each step's heading,
+  the blocks directly inside it and its end, plus the top-level blocks
+  outside steps; up to 600 lines of 120 characters; a table line carries its
+  first row as text and its cells as `table`, up to 60 rows, 12 columns and
+  40 characters per cell) and asks the user's vision-capable model for each handwritten
+  addition: its `text`, the `step` it belongs to (or null), a `kind`
+  (`add` / `correct` / `general`), the `unsure` parts, a `box` position and,
+  when an outline was sent, `after`: the outline line the note sits nearest
+  to (0 = top of the body; null = undecided), and `cell` (`[row, column]`,
+  1-based) when the writing sits inside a table cell. For a cell the model
+  also returns the printed row and column labels it read from the photo;
+  the server checks them against the table and, when a label is unique in
+  the table, uses the row or column the label names (this corrects an
+  off-by-one count). The client adds each checked
+  note as a new paragraph just below that line (inside the step for a
+  heading or a line in it, outside for a step's end). A value read from an
+  empty table cell is written into that cell if the cell is still empty at
+  that moment; a correction of a printed cell value, or a cell that is no
+  longer empty, becomes a paragraph just below the table that names the row
+  and column. Existing text and cell values are never rewritten. A model that cannot read images is
+  refused with `MODEL_NO_VISION`. Like the other write routes it sits inside
+  the cross-site write-origin guard, and the result is only a proposal the
+  user checks before anything is added to the note.
   "Write by voice" (the microphone at the top right of the note) can also pass
   each utterance that is not a voice cue to `POST /api/meeting/voice-turn`,
   when an AI model is connected and the setting is on (the default). The
@@ -577,7 +603,16 @@ talks to LLM and embedding backends.
   columns, joining, panel labels; never per-panel axes). Applying a type that
   makes two or more panels to a figure whose series are all still in panel 0
   assigns the series to panels in order (extra series go to the last panel);
-  a figure already split is not reassigned. Figure types can express all of
+  a figure already split is not reassigned. A series can also carry a
+  least-squares straight line (`fit: "linear"`, numeric X axes only), fitted
+  in the coordinates the figure draws — a log axis fits `log10` of the
+  values, so the line is straight on screen and the equation and R² beside it
+  describe that line. The figure can carry up to 20 marks (`marks`: vertical
+  or horizontal lines and bands, with an optional label, for one panel or
+  all), drawn with ECharts `markLine` / `markArea` on a hidden series per
+  panel and axis; mark values are added to that series' data so a limit
+  outside the data still shows. Fitted lines and marks are kept out of the
+  legend and the tooltip like error whiskers. Figure types can express all of
   these, but an error column is only ever assigned by name hints — a type
   never writes one directly. **Tables with a date/time column** complement it on the input
   side: any standard table can be given a `datetime-auto` column (from
@@ -2888,7 +2923,7 @@ Notes:
   `reconcileWikiById` loads the page and either rewrites it from its
   sources (`rebuildSourceBackedWikiDocument`) or, for a Contradiction
   between two pages, writes the other page's view with its sources into
-  each page (`buildRewrittenPage`), and the client saves the result
+  each page (`buildRewrittenPages`), and the client saves the result
   with `op.save`. The same call also takes `unbacked` statements (from
   the Source check, below) and fixes just those sentences in place — recorded as a `revise` operation, so the Upkeep history reads "fixed the sentences", not "wrote both sides"; the
   route accepts any of `disagreements`, `conflicts` or `unbacked`. A

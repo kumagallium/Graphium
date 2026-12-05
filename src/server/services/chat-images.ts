@@ -19,9 +19,8 @@ const BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
 
 type Part = { type: string; [k: string]: unknown };
 
-function isAcceptableImagePart(part: Part): boolean {
-  const image = part.image;
-  const mediaType = part.mediaType;
+/** base64 の画像データと mediaType が、受け付ける形・大きさか（URL・data: 接頭辞は通さない） */
+export function isAcceptableImageData(image: unknown, mediaType: unknown): boolean {
   return (
     typeof image === "string" &&
     image.length > 0 &&
@@ -30,6 +29,10 @@ function isAcceptableImagePart(part: Part): boolean {
     typeof mediaType === "string" &&
     IMAGE_MEDIA_TYPE_RE.test(mediaType)
   );
+}
+
+function isAcceptableImagePart(part: Part): boolean {
+  return isAcceptableImageData(part.image, part.mediaType);
 }
 
 /**

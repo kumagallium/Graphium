@@ -83,6 +83,18 @@ export function buildDocumentProvenanceBundle(
         ...(v.tidiedByAi ? { "graphium:tidiedByAi": true } : {}),
       }));
     }
+    // 紙の写真から入った段落。声と同じ形（sourceFileId / model / edited は無ければ省く）
+    const paper = revision.summary.paperInputs;
+    if (paper && paper.length > 0) {
+      node["graphium:paperInputCount"] = paper.length;
+      node["graphium:paperInputs"] = paper.map((p) => ({
+        "graphium:blockId": p.blockId,
+        ...(p.sourceFileId ? { "graphium:sourceFileId": p.sourceFileId } : {}),
+        ...(p.model ? { "graphium:model": p.model } : {}),
+        ...(p.edited ? { "graphium:edited": true } : {}),
+        ...(p.cell ? { "graphium:cell": { "graphium:row": p.cell.row, "graphium:col": p.cell.col } } : {}),
+      }));
+    }
     node["graphium:contentHash"] = revision.contentHash;
     if (revision.prevContentHash) {
       node["graphium:prevContentHash"] = revision.prevContentHash;

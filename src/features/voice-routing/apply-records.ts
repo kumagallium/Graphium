@@ -80,7 +80,8 @@ export function appendParagraphToStep(
   const lastIsEmptyPara =
     children.length === 1 &&
     last?.type === "paragraph" &&
-    !(last.content ?? []).some((c: any) => typeof c?.text === "string" && c.text.trim() !== "");
+    // 文字が無くても、リンクやメンションなど文字以外の要素があれば中身ありと数える（置き換えて消さない）
+    !(last.content ?? []).some((c: any) => (c?.type === "text" ? typeof c.text === "string" && c.text.trim() !== "" : true));
   if (lastIsEmptyPara) {
     editor.updateBlock(last.id, { content });
     return { id: last.id, replacedEmpty: true };

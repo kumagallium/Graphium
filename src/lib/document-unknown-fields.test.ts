@@ -9,6 +9,7 @@ import {
 } from "./document-unknown-fields";
 import type { GraphiumDocument } from "./document-types";
 import { LATEST_DOCUMENT_VERSION } from "./document-migration";
+import { FUTURE_VERSION, lostFutureFields, withFutureFields } from "./document-unknown-fields.test-helpers";
 
 /** エディタが組み立てる形（知っている欄だけ。値の無い欄は undefined で持つ） */
 function built(over?: Record<string, unknown>): GraphiumDocument {
@@ -314,5 +315,80 @@ describe("withoutUnknownFields（手元の外へ出す写し）", () => {
     const oddPage = { version: 6, title: "t", pages: ["x", { id: "p2" }] } as unknown as GraphiumDocument;
     expect(withoutUnknownFields(oddPage).pages).toEqual(["x"]);
     expect(withoutUnknownFields(null as unknown as GraphiumDocument)).toBeNull();
+  });
+});
+
+describe("見本（withFutureFields / lostFutureFields。既存の文書を書き直す経路のテストが使う）", () => {
+  const wiki = (): GraphiumDocument =>
+    loaded({ wikiMeta: { kind: "claim", derivedFromNotes: [], derivedFromChats: [] } });
+
+  it("足したものがすべて残っていれば、欠けは無い（JSON にして読み戻しても）", () => {
+    const seeded = withFutureFields(wiki());
+    expect(seeded.version).toBe(FUTURE_VERSION);
+    expect(seeded.pages).toHaveLength(3);
+    expect(lostFutureFields(seeded, seeded)).toEqual([]);
+    expect(lostFutureFields(JSON.parse(JSON.stringify(seeded)), seeded)).toEqual([]);
+  });
+
+  it("欠けたものを、種類ごとに名前で返す", () => {
+    const seeded = withFutureFields(wiki());
+    const as = (v: unknown) => v as unknown as GraphiumDocument;
+    const { futureFlag: _dropped, ...withoutDocField } = seeded as unknown as Record<string, unknown>;
+
+    expect(lostFutureFields(as(withoutDocField), seeded)).toEqual(["(a) 文書の直下: futureFlag"]);
+    expect(lostFutureFields(as({ ...seeded, wikiMeta: { kind: "claim" } }), seeded)).toEqual([
+      "(a') wikiMeta の直下: futureReview",
+    ]);
+    expect(lostFutureFields(as({ ...seeded, pages: [{ id: "main" }, ...seeded.pages.slice(1)] }), seeded)).toEqual([
+      "(b) 先頭ページの直下: futureRowNotes",
+    ]);
+    expect(lostFutureFields({ ...seeded, pages: [seeded.pages[0]] }, seeded)).toEqual(["(c) 2 ページ目以降"]);
+    expect(lostFutureFields({ ...seeded, version: LATEST_DOCUMENT_VERSION }, seeded)).toEqual(["(d) 新しい版の番号"]);
+  });
+
+  it("2 ページ目以降は、順番や中身が変わっても欠けと見なす", () => {
+    const seeded = withFutureFields(wiki());
+    const [first, second, third] = seeded.pages;
+    expect(lostFutureFields({ ...seeded, pages: [first, third, second] }, seeded)).toEqual(["(c) 2 ページ目以降"]);
+    expect(lostFutureFields({ ...seeded, pages: [first, { ...second, blocks: [] }, third] }, seeded)).toEqual([
+      "(c) 2 ページ目以降",
+    ]);
+  });
+
+  it("先頭ページの ID が変わっていれば、欠けと見なす（2 ページ目以降が ID で指していることがある）", () => {
+    const seeded = withFutureFields(wiki());
+    const [first, ...rest] = seeded.pages;
+    expect(lostFutureFields({ ...seeded, pages: [{ ...first, id: "renamed" }, ...rest] }, seeded)).toEqual([
+      "(c) 先頭ページの ID",
+    ]);
+  });
+
+  it("wikiMeta の無い文書には (a') を足さず、検査もしない", () => {
+    const seeded = withFutureFields(loaded());
+    expect(seeded.wikiMeta).toBeUndefined();
+    expect(lostFutureFields(seeded, seeded)).toEqual([]);
+  });
+
+  it("元の文書は書き換えない。複数ページの文書には使えない", () => {
+    const doc = wiki();
+    const before = JSON.stringify(doc);
+    const seeded = withFutureFields(doc);
+    expect(JSON.stringify(doc)).toBe(before);
+    expect(() => withFutureFields(seeded)).toThrow();
+  });
+
+  it("メインエディタの保存（carryUnknownFields）は、見本に足したものを残す", () => {
+    const seeded = withFutureFields(loaded());
+    expect(lostFutureFields(carryUnknownFields(built(), seeded), seeded)).toEqual([]);
+  });
+
+  it("外へ出す写し（withoutUnknownFields）は、知らない欄と 2 ページ目以降を外す。版の番号は変えない", () => {
+    const seeded = withFutureFields(loaded());
+    expect(lostFutureFields(withoutUnknownFields(seeded), seeded)).toEqual([
+      "(a) 文書の直下: futureRelations",
+      "(a) 文書の直下: futureFlag",
+      "(b) 先頭ページの直下: futureRowNotes",
+      "(c) 2 ページ目以降",
+    ]);
   });
 });
