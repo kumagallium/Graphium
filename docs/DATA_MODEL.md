@@ -89,7 +89,7 @@ provider). The top-level shape:
 
 ```ts
 type GraphiumDocument = {
-  version: 1 | 2 | 3 | 4 | 5;
+  version: 1 | 2 | 3 | 4 | 5 | 6;
   title: string;
   pages: GraphiumPage[];
 
@@ -340,7 +340,7 @@ load time.
 | **2** | `links` split into `provLinks` and `knowledgeLinks`. |
 | **3** | Label values normalized from Japanese brackets (`[材料]`) to internal keys (`material`). |
 | **4** | Internal key `result` (Output Entity) renamed to `output`. Phase labels `plan` / `result` introduced. |
-| **5** | Inline-type labels (`material`, `tool`, `attribute`, `output`) moved from block-level labels to inline highlights. `LabelStore` is heading-only (`procedure` / `plan` / `result` / `free.*`), with **table blocks** as the one entity-label exception — see §2.3 (structured tables). |
+| **5** | Inline-type labels (`material`, `tool`, `attribute`, `output`) moved from block-level labels to inline text styles (`inlineMaterial` etc., value = `entityId`). The `page.highlights[]` field was not adopted as the store and is no longer written. `LabelStore` is heading-only (`procedure` / `plan` / `result` / `free.*`), with **table blocks** as the one entity-label exception — see §2.3 (structured tables). |
 | **6** | Procedures become `step` blocks. Each `procedure`-labelled heading is converted into a `step` block that **keeps the heading's id** and takes the heading's scope (following blocks up to the next same-or-higher heading, recursively for nested procedures) as its children — so `activity_<id>`, `informed_by` links and block anchors all survive and the generated graph is unchanged. `plan` / `result` labels are stripped (phase was withdrawn; pre-v6 graphs may contain `_plan` nodes that no longer regenerate). Free-form tags are left as inert data. |
 
 Loaders accept any prior version and migrate forward. Saving always
@@ -377,8 +377,10 @@ type GraphiumPage = {
                                      // (re-exported from features/block-link/link-types.ts,
                                      // which keeps only the display metadata)
 
-  // ── inline highlights (v5+) ─────────────────────────
-  highlights?: InlineHighlight[];    // material / tool / attribute / output
+  // ── inline highlights (legacy) ──────────────────────
+  highlights?: InlineHighlight[];    // legacy; the editor does not write it. Inline marks
+                                     // live in the text styles (see §2.3). Note duplication
+                                     // copies it if present.
   mediaInlineLabels?: Record<string, MediaInlineLabel>;  // for image/video/audio/pdf/file blocks
 
   // ── table annotations ───────────────────────────────
@@ -438,14 +440,14 @@ type GraphiumPage = {
   derivedFromBlockId?: string;
 
   // ── deprecated ──────────────────────────────────────
-  links?: any[];                     // v1 only; loaders convert to provLinks/knowledgeLinks
+  links?: any[];                     // v1 only; only the migration code reads it
   indexTables?: Record<string, Record<string, string>>;
                                      // superseded by tableMeta (note-link columns);
-                                     // loaders convert, writers no longer emit it
+                                     // only the migration code reads it, writers no longer emit it
   logTables?: Record<string, Record<string, unknown>>;
                                      // superseded by tableMeta (datetime-auto columns
-                                     // plus caption); loaders convert, writers no
-                                     // longer emit it
+                                     // plus caption); only the migration code
+                                     // reads it, writers no longer emit it
 };
 ```
 
@@ -665,7 +667,7 @@ PROV-DM information attaches to blocks in four places:
 |---|---|---|
 | **`step` block type** | The block itself is a PROV *Activity*. Its children are the Activity's contents, and its title is the Activity label. Carries no label — the block type says it. This is the only way to author a procedure. | `page.blocks[]` (`type: "step"`) |
 | **Block label** | On **table blocks** *inside a step*: a `material` / `tool` / `output` *structured-table* marker, or `attribute` for a *parameter table* (see below). Applied from the drag-handle menu. The `#` affordance is gone entirely. Legacy heading labels no longer survive loading: the v6 migration converts `procedure` headings into `step` blocks and strips `plan` / `result` (§2.1). Free-form tags in older notes remain as inert data and can be removed. | `page.labels[blockId]` |
-| **Inline highlight** | Spans of text inside a block as PROV *Entity* (with `material` / `tool` / `output` subtypes) or as a *Property* (`attribute`) on the parent. | `page.highlights[]` |
+| **Inline highlight** | Spans of text inside a block as PROV *Entity* (with `material` / `tool` / `output` subtypes) or as a *Property* (`attribute`) on the parent. | Text styles `inlineMaterial` / `inlineTool` / `inlineAttribute` / `inlineOutput` on the block content; the style value is the `entityId`. (`page.highlights[]` is a legacy field, see below.) |
 | **Media inline label** | Same as above but for non-text blocks (image / video / audio / pdf / file) where BlockNote inline styles do not apply. | `page.mediaInlineLabels[blockId]` |
 
 **Structured tables.** A table is a block whose cells are atomic values,
@@ -696,6 +698,13 @@ row identity (see below), or `activity_<tableBlockId>_<n>` (1-based,
 counting only non-empty rows) otherwise. This is the structured
 counterpart of an inline `attribute` highlight, which attaches a single
 property to its parent.
+
+The editor does not write `page.highlights[]`. The v4 to v5 migration turns
+block-level inline labels into the text styles above, and the field stays in
+the type only because older files may still carry it. Note duplication copies
+it when present; nothing else reads it. The shape below is that legacy
+record. The text styles carry the same information (the label from the style
+name, the `entityId` from its value).
 
 ```ts
 type InlineHighlight = {

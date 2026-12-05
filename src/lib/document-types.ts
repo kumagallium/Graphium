@@ -1184,8 +1184,10 @@ export type ScopeChat = {
 //   3: labels の値を日本語ブラケット表記（[材料] 等）から内部キー（material 等）に移行
 //   4: 旧内部キー "result"（Output Entity）を "output" にリネーム。
 //      Phase ラベル "plan" / "result" を新設（衝突回避）。
-//   5: block-level inline-type ラベル（material/tool/attribute/output）をインラインハイライト
-//      （Highlight 配列）に移行。LabelStore は heading 用（procedure/plan/result/free*）に純化。
+//   5: block-level inline-type ラベル（material/tool/attribute/output）を、本文の文字の書式
+//      （inlineMaterial 等。値は entityId）に移行。LabelStore は heading 用（procedure/plan/result/free*）に純化。
+//      page.highlights（Highlight 配列）は保存先に採らず、今は書かない（下の型のコメント）。
+//   6: procedure の見出しとその範囲を step ブロックに変換（plan / result のラベルは外す）。
 export type GraphiumDocument = {
   version: 1 | 2 | 3 | 4 | 5 | 6;
   title: string;
@@ -1392,7 +1394,7 @@ export type GraphiumPage = {
   blocks: any[];
   /**
    * ブロックラベル（heading 用 = procedure / plan / result / free.* のみ）。
-   * v5 以降、material / tool / attribute / output は highlights に移行する。
+   * v5 以降、material / tool / attribute / output は本文の文字の書式（inlineMaterial 等）に移行した。
    */
   labels: Record<string, string>;
   /** PROV 層リンク（DAG 制約） */
@@ -1427,9 +1429,9 @@ export type GraphiumPage = {
    */
   logTables?: Record<string, Record<string, unknown>>;
   /**
-   * インラインハイライト（v5 で導入）。
-   * material / tool / attribute / output は本文ブロック内のテキスト範囲として保存される。
-   * 1 ハイライト = 1 ブロック内（越境禁止）。
+   * インラインハイライト（古い形式。エディタは書かない）。
+   * 印（material / tool / attribute / output）は本文の文字の書式（inlineMaterial 等。値は entityId）に持つ。
+   * この欄は古いファイルのために型に残し、ノートの複製が、あれば写すだけ。
    */
   highlights?: InlineHighlight[];
   /**
