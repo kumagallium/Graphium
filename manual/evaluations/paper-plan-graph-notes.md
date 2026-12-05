@@ -9,7 +9,7 @@
 | | |
 |---|---|
 | Plans | Two plan notes printed from Graphium. (1) 7 operations, one of them without an operation note, with a merge (Preheat and Second rise both lead to Bake). (2) 6 operations, with a branch and a merge |
-| Writing | Handwriting-style fonts laid over the real print output (the body page and the Operations page), then turned into photo-like images (keystone, about 2 to 3.5 degrees of rotation, a shadow on one side, light blur, JPEG). Two layouts: smaller and straight, or larger, slanted and on the other side of boxes and arrows. 8 photos in all |
+| Writing | Handwriting-style fonts laid over the real print output (the body page and the Operations page), then turned into photo-like images (keystone, about 2 to 3.5 degrees of rotation, a shadow on one side, light blur, JPEG). Two layouts: smaller with a slight tilt, or larger with a stronger tilt and a different color mix, with two arrow notes on the other side of their arrow. 8 photos in all |
 | Notes | 12 for plan (1) and 10 for plan (2), per layout: 9 beside or inside a box (in total over both plans), 8 beside an arrow (2 written away from the arrow and pointing at it with a line), 2 beside body lines, 3 in margins |
 | Reading | Graphium's `POST /api/paper-notes/read`, with the body outline, the list of operation boxes and the list of arrows between them. Claude Opus 5.5, Claude Opus 4.7 and gemma-4-31B (through a hosted service), twice each, so 88 notes per model |
 | Scoring | Each written note is paired with the output item that shares the most characters. A box note is right when it names that operation and no arrow. An arrow note is right when it names that pair of operations |
@@ -40,7 +40,7 @@
 ## What this measurement decided
 
 - **A plan note with connected operations prints its Operations graph**, one page, with room to write. It is chosen before the step diagram.
-- **A note beside an operation's box becomes a memo on that operation's note.** A row without an operation note falls back to a memo on the plan's table. A note beside an arrow becomes a memo on that arrow, the same memo you can write by clicking a line in the **Operations** tab.
+- **A note beside an operation's box becomes a memo on that operation's note.** A row without an operation note, or whose note is trashed, archived, not found or not an ordinary note, falls back to a memo on the plan's table. A note beside an arrow becomes a memo on that arrow, the same memo you can write by clicking a line in the **Operations** tab.
 - **The checking list stays, and memos can be re-aimed** at any operation or any arrow before adding, because a note between a box and an arrow can be read either way.
 - **Operation boxes show a count of the memos on their note**, so what came back from paper is visible on the graph.
 
@@ -48,5 +48,6 @@
 
 - The writing is a handwriting-style font. Real handwriting has not been measured.
 - Two plan notes only. Crowded graphs, graphs with several tables (bands), and operations that share a name were not measured.
-- Saving was checked through the app with one photo only (Claude Opus 5.5): 9 memos went to the operation notes, the plan's table and the arrows, one note went into the body as a paragraph, and the blocks already in the plan did not change.
+- Saving was checked through the app with two photos only, one per plan (Claude Opus 5.5). With the first: 9 memos went to the operation notes, the plan's table and the arrows, one note went into the body as a paragraph, and the blocks already in the plan did not change. With the second: 8 memos.
+- Writing beside an operation's output box was not measured: the sample operation notes had no outputs, so no output boxes were printed. Output boxes appear on the printout only when the app has built its operation index (opening the **Operations** tab does it).
 - The desktop app was not checked with a printed page.

@@ -196,7 +196,7 @@ On paper with no diagram (the four photos of the earlier sample with tables), gi
 
 Writing on the Operations graph of a plan note was measured on samples we made. We printed two plans from Graphium (7 operations with one operation that has no note and a merge; 6 operations with a fork) and overlaid handwriting-style type on the body page and the Operations graph page of each, then processed them to look like photos: 8 photos in two layouts. The two plans have 12 and 10 notes. Each model read them twice (88 notes in all).
 
-| Model | Found | Beside a box → that operation | Beside an arrow → that arrow | Fell back to a step | No place |
+| Model | Found | Beside a box → that operation | Beside an arrow → that arrow | Fell back to an operation | No place |
 |---|---|---|---|---|---|
 | Claude Opus 5.5 | 88 of 88 | 36 of 36 | 30 of 32 | 2 | 0 |
 | Claude Opus 4.7 | 88 of 88 | 36 of 36 | 32 of 32 | 0 | 0 |
@@ -204,7 +204,7 @@ Writing on the Operations graph of a plan note was measured on samples we made. 
 
 The 2 notes of Claude Opus 5.5 were in a layout where another note sits just below the Preheat box: it put the note for the Preheat → Bake arrow on the Preheat operation. gemma-4-31B missed 6 notes (4 below the Preheat box, 2 in the top right margin). Notes on body lines and in margins went to their place in the body with all three models, and none was mistaken for writing on the diagram (apart from the margin notes gemma-4-31B missed).
 
-**The writing is a handwriting-style font, not measured with real handwriting. There are only two plans. What was measured is where the notes go; saving was checked with one photo.** The conditions and limits are in the [record of the measurement](/evaluations/paper-plan-graph-notes).
+**The writing is a handwriting-style font, not measured with real handwriting. There are only two plans. What was measured is where the notes go; saving was checked with two photos.** Writing beside an operation's output box was not measured (the samples had no output boxes). The conditions and limits are in the [record of the measurement](/evaluations/paper-plan-graph-notes).
 
 ## Inline labels
 
