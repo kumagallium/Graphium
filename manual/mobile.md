@@ -27,7 +27,7 @@ Other ways in:
 
 | Entry point | Where |
 |---|---|
-| **+** beside **Memos** | In the sidebar's **Materials** tab — hover the **Memos** row |
+| **+** beside **Memos** | In the sidebar's **Notes** tab — hover the **Memos** row |
 | **New Memo** | Button at the top of the memo gallery |
 | **File → New Memo** | Native menu in the [desktop app](/desktop-app), same `⌘⇧M` shortcut |
 | **Save as memo** | While reading a PDF or web page in [materials](/materials-and-citations), select text to quote it into a memo |
@@ -72,7 +72,7 @@ Captures live in *that phone's* queue until they are sent — they do not reach 
 
 ## The memo gallery
 
-On the desktop, click **Memos** in the sidebar's **Materials** tab (the count next to it shows how many you have). Memos are shown as a wall of sticky-note cards; toggle between **Gallery** and **List** views.
+On the desktop, click **Memos** at the top of the sidebar's **Notes** tab (the count next to it shows how many you have). Memos are shown as a wall of sticky-note cards; toggle between **Gallery** and **List** views.
 
 ![The memo gallery as a wall of sticky-note cards. Two of the three cards show the paragraph or note they are attached to, and every card has its date and the two reaction buttons at the bottom.](/screenshots/memo-gallery.png)
 
