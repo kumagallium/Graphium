@@ -827,6 +827,8 @@ export const ko: Record<string, string> = {
   "noteVersionGate.checkUpdate": "업데이트 확인",
   "noteVersionGate.checking": "확인하는 중…",
   "noteVersionGate.reload": "새로고침",
+  "noteVersionGate.notChanged": "이 페이지는 더 새로운 버전의 Graphium에서 저장되어 있어 이 버전에서는 변경하지 않았습니다. Graphium을 업데이트한 뒤 다시 시도해 주세요.",
+  "noteVersionGate.notShared": "이 페이지는 더 새로운 버전의 Graphium에서 저장되어 있어 이 버전에서는 공유하지 않습니다. Graphium을 업데이트한 뒤 다시 시도해 주세요.",
   "template.edit.notFound": "이 템플릿을 찾지 못했습니다. 다른 곳에서 삭제되었을 수 있습니다.",
   "template.tag.plan": "계획",
   "template.tag.run": "공정",

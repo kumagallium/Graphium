@@ -85,6 +85,17 @@ function makeDoc(overrides: Partial<GraphiumDocument> = {}): GraphiumDocument {
   };
 }
 
+describe("shareNote — 関所（新しい版のページは共有しない）", () => {
+  it("版が新しいページは断り、何も書かない。版 6 以下は共有できる", async () => {
+    const writes = fs.entries.size + fs.blobs.size;
+    const result = await shareNote(makeDoc({ version: 7 as unknown as GraphiumDocument["version"] }), { root: "/tmp/shared", author });
+    expect(result.ok).toBe(false);
+    expect(fs.entries.size + fs.blobs.size).toBe(writes);
+    const ok = await shareNote(makeDoc({ version: 6 }), { root: "/tmp/shared", author });
+    expect(ok.ok).toBe(true);
+  });
+});
+
 describe("shareNote — first share", () => {
   it("ok=true、新しい sharedRef が付き、isUpdate=false", async () => {
     const result = await shareNote(makeDoc(), { root: "/tmp/shared", author });

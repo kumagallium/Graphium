@@ -5805,9 +5805,10 @@ dealt with by the editor when it loads the note.
 
 A `version` above the build's own counts as something the build does not know:
 the main editor keeps the stored number instead of writing its own, and the side
-peek never changed it. Opening such a note therefore does not rewrite it. Editing
-it is still allowed. An AI rewrite of a Knowledge page spreads the stored page, so
-it keeps the stored number as well.
+peek never changed it. Opening such a note therefore does not rewrite it. An AI
+rewrite of a Knowledge page spreads the stored page, so it keeps the stored number
+as well. From the release after v0.194.1 such a note is also not written at all
+(next section); up to v0.194.1 editing it was still allowed.
 
 Version snapshots (§2.4) are copies of the stored note, so they hold these fields
 and pages as well. A sealed snapshot embeds the note whole, so an evidence archive
@@ -5835,6 +5836,27 @@ the above to a note (unknown fields at each level, pages after the first, a
 `version` above the build's own). The tests run it through each covered path and
 check that nothing is lost, so give a new path that rewrites an existing note a
 case of its own.
+
+### Notes saved by a newer build
+
+From the release after v0.194.1, a page whose `version` is higher than the
+build's own `LATEST_DOCUMENT_VERSION` (`src/lib/document-migration.ts`) is opened
+read-only: the build does not save it, rebuild it, share it or write it through
+the MCP server. The point is that a build which does not know what the newer
+build added would write the page back in its own shape and remove it. A banner
+above the page says so, with a way to update (the desktop app checks for
+updates; the web version reloads), also on Knowledge and Skill pages. Pages at
+or below the build's own `version` behave exactly as before.
+
+Where it is enforced (`src/lib/document-version-gate.ts`):
+
+| Path | What happens with a newer page |
+|---|---|
+| Storage providers (`local`, `filesystem`, `server-fs`) `saveFile` / `saveWikiFile` / `saveSkillFile` | Throw `NewerDocumentVersionError` before writing. This is the last line: every path that writes back the loaded note, with its `version` kept, stops here. `createFile` is not gated (a new file is written in the build's own version) |
+| Main editor and side peek | Opened with `editable` off; the save and the unmount flush return without writing and without marking the note unsaved |
+| Paths that rebuild the note and so write the build's own `version` (regenerate, reset or language switch of a bundled skill, the startup update of a bundled skill, restore a version, undo a maintenance operation, change a topic type) | Check the `version` of the note as loaded and do nothing, because the provider check cannot see it. The startup update skips silently; a user action shows a short notice |
+| Sharing and re-sharing, updating a shared copy | Refused at the entry (`shareGraphiumDocument`, `updateSharedNoteFromCopy`), because a shared copy drops fields the build does not know |
+| MCP (`saveWikiFileToVault`, `set_source_date`) | Read the `version` of the file on disk and refuse before writing |
 
 ### Side stores and older builds
 

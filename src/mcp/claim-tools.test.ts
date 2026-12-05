@@ -644,10 +644,10 @@ describe("書き足し（merge）・昇格・清書", () => {
     expect(await submitRewrite({ taskId: rid, output: out }, ctx, root)).toContain("差し替えました");
   });
 
-  it("書き足しと清書は、この版が知らない欄・2 ページ目以降・新しい版の番号をファイルに残す", async () => {
+  it("書き足しと清書は、この版が知らない欄・2 ページ目以降をファイルに残す", async () => {
     const id = await createFromA();
-    // この版より新しい版のアプリや、ほかの道具が、このページに足していたとする
-    const seeded = withFutureFields(readJson(p("wiki", `${id}.json`)));
+    // この版と同じ版の番号で、ほかの道具が欄とページを足していたとする（版の番号が新しいものは、下の関所のテスト）
+    const seeded = withFutureFields(readJson(p("wiki", `${id}.json`)), { newerVersion: false });
     writeJson(p("wiki", `${id}.json`), seeded);
 
     const startB = await startClaimTask({ noteId: NOTE_B }, ctx, root);
@@ -669,6 +669,25 @@ describe("書き足し（merge）・昇格・清書", () => {
     const rewritten = readJson(p("wiki", `${id}.json`));
     expect(lostFutureFields(rewritten, seeded)).toEqual([]);
     expect(JSON.stringify(rewritten.pages[0].blocks)).toContain("整理された本文");
+  });
+
+  it("新しい版の番号のページは、書き足しも清書も断り、ファイルは変わらない（関所）", async () => {
+    const id = await createFromA();
+    const seeded = withFutureFields(readJson(p("wiki", `${id}.json`)));
+    writeJson(p("wiki", `${id}.json`), seeded);
+    const before = readFileSync(p("wiki", `${id}.json`), "utf8");
+
+    const startB = await startClaimTask({ noteId: NOTE_B }, ctx, root);
+    const reply = await submitClaims(
+      {
+        taskId: taskIdOf(startB),
+        output: claimOutput("粒径は焼きなまし条件で決まる", { suggestedAction: "merge", mergeTargetId: "c1" }),
+      },
+      ctx,
+      root,
+    );
+    expect(reply).not.toContain("書き足し: 「粒径は焼きなまし条件で決まる」");
+    expect(readFileSync(p("wiki", `${id}.json`), "utf8")).toBe(before);
   });
 
   it("protectEditedSections は手編集された節を元に戻す", () => {

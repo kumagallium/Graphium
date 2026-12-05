@@ -822,6 +822,8 @@ export const en: Record<string, string> = {
   "noteVersionGate.checkUpdate": "Check for updates",
   "noteVersionGate.checking": "Checking...",
   "noteVersionGate.reload": "Reload",
+  "noteVersionGate.notChanged": "This page was saved by a newer version of Graphium, so this version did not change it. Update Graphium and try again.",
+  "noteVersionGate.notShared": "This page was saved by a newer version of Graphium, so this version does not share it. Update Graphium and try again.",
   "template.edit.notFound": "This template couldn't be found. It may have been deleted elsewhere.",
   "template.tag.plan": "Plan",
   "template.tag.run": "Operation",

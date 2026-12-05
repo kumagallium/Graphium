@@ -822,6 +822,8 @@ export const ja: Record<string, string> = {
   "noteVersionGate.checkUpdate": "更新を確かめる",
   "noteVersionGate.checking": "確かめています…",
   "noteVersionGate.reload": "再読み込み",
+  "noteVersionGate.notChanged": "このページは新しい版の Graphium で保存されているため、この版では変更しませんでした。Graphium を更新してからもう一度お試しください。",
+  "noteVersionGate.notShared": "このページは新しい版の Graphium で保存されているため、この版では共有しません。Graphium を更新してからもう一度お試しください。",
   "template.edit.notFound": "このテンプレートが見つかりませんでした。別の場所で削除された可能性があります。",
   "template.tag.plan": "計画",
   "template.tag.run": "工程",

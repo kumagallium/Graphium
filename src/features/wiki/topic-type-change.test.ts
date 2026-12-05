@@ -88,18 +88,23 @@ describe("withTopicType", () => {
 
   it("このアプリが知らない欄と 2 ページ目以降も、そのまま残す", () => {
     const secondPage = { id: "p2", title: "2 ページ目", blocks: [], labels: {}, provLinks: [], knowledgeLinks: [] };
-    const base = topicDoc("本文", { version: 999, futureField: { a: 1 } });
+    const base = topicDoc("本文", { version: 6, futureField: { a: 1 } });
     const doc = {
       ...base,
       pages: [{ ...base.pages[0], futurePageField: "x" }, secondPage],
       wikiMeta: { ...base.wikiMeta, futureMeta: [1, 2] },
     } as unknown as GraphiumDocument;
     const next = withTopicType(doc, "concept") as unknown as Record<string, unknown> & GraphiumDocument;
-    expect(next.version).toBe(999);
+    expect(next.version).toBe(6);
     expect(next.futureField).toEqual({ a: 1 });
     expect((next.pages[0] as unknown as Record<string, unknown>).futurePageField).toBe("x");
     expect(next.pages[1]).toBe(secondPage);
     expect((next.wikiMeta as unknown as Record<string, unknown>).futureMeta).toEqual([1, 2]);
+  });
+
+  it("新しい版のアプリが保存したページには書かない（関所）", () => {
+    expect(withTopicType(topicDoc("本文", { version: 7 }), "concept")).toBeNull();
+    expect(withTopicType(topicDoc("本文", { version: 6 }), "concept")).not.toBeNull();
   });
 
   it("トピックでないページには書かない", () => {

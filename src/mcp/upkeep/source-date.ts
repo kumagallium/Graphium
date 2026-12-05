@@ -20,6 +20,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 import type { GraphiumDocument } from "../../lib/document-types";
 import { recordRevision } from "../../features/document-provenance/tracker";
+import { isNewerDocumentVersion } from "../../lib/document-version-gate";
 import {
   SOURCE_DATE_KINDS,
   normalizeSourceDateKind,
@@ -99,6 +100,11 @@ export async function setSourceDate(input: SetSourceDateInput, ctx: ToolContext,
       const doc = readHumanNote(root, id);
       if (!doc) {
         problems.push(`ノートが見つかりません（notes/ の人のノートだけが対象です）: ${id}`);
+        continue;
+      }
+      // 新しい版のアプリが保存したノートは書き換えない（全件を確かめる段で断る。1 件でもあれば何も書かない）
+      if (isNewerDocumentVersion(doc)) {
+        problems.push(`${id}: NEWER_VERSION: this note was saved by a newer version of Graphium, so it is not changed`);
         continue;
       }
       const reason = unsupportedReason(doc);

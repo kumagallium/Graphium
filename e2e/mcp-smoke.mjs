@@ -31,7 +31,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { buildMinimalDocx, buildMinimalPdf } from "../src/mcp/test-support.ts";
-import { lostFutureFields, withFutureFields } from "../src/lib/document-unknown-fields.test-helpers.ts";
+import { FUTURE_VERSION, lostFutureFields, withFutureFields } from "../src/lib/document-unknown-fields.test-helpers.ts";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
@@ -766,7 +766,7 @@ try {
   // トピックに持たせてから手入れを通し、書き直し・統合のあともファイルに残ることを見る
   const topic1Path = join(root, "wiki", `${TOPIC_1}.json`);
   const readTopic1 = () => JSON.parse(readFileSync(topic1Path, "utf8"));
-  const seededTopic1 = withFutureFields(readTopic1());
+  const seededTopic1 = withFutureFields(readTopic1(), { newerVersion: false });
   writeFileSync(topic1Path, JSON.stringify(seededTopic1, null, 2));
   const checkNothingLost = (label) => {
     const lost = lostFutureFields(readTopic1(), seededTopic1);
@@ -808,6 +808,22 @@ try {
     !entryOf(TOPIC_2)?.deletedAt && (await call("search_notes", { query: "粉末混合の注意点" })).includes(TOPIC_2),
   );
 
+  // 関所: 新しい版の番号のページは、書き直し・日付の書き込みを断り、ファイルは変わらない
+  const newerTopic = { ...readTopic1(), version: FUTURE_VERSION };
+  writeFileSync(topic1Path, JSON.stringify(newerTopic, null, 2));
+  const newerBefore = readFileSync(topic1Path, "utf8");
+  const newerRevise = await call("revise_topic", {
+    topicId: TOPIC_1,
+    body: `関所の確認 [[source:${NOTE_A}]]`,
+    model: "test-model",
+  });
+  check(
+    "新しい版のページは revise_topic が断り、ファイルは変わらない（関所）",
+    !newerRevise.includes("書き直しました") && readFileSync(topic1Path, "utf8") === newerBefore,
+    newerRevise,
+  );
+  writeFileSync(topic1Path, JSON.stringify(seededTopic1, null, 2));
+
   // archive_page → restore_page
   const archived = await call("archive_page", { pageIds: [TOPIC_2] });
   check("archive_page が成功し archivedAt が立つ", archived.includes("アーカイブしました") && Boolean(entryOf(TOPIC_2)?.archivedAt), archived);
@@ -829,6 +845,17 @@ try {
   );
   check("note-index.json に資料の日付が写る", entryOf(NOTE_A)?.sourceDate === "2012-03");
   check("get_note が資料の日付を出す", (await call("get_note", { noteId: NOTE_A })).includes("資料の日付: 2012-03"));
+  const NEWER_NOTE = "eeeeeeee-0000-4000-8000-000000000099";
+  const newerNotePath = join(root, "notes", `${NEWER_NOTE}.json`);
+  writeFileSync(newerNotePath, JSON.stringify({ ...JSON.parse(readFileSync(noteAPath, "utf8")), version: 99 }, null, 2));
+  const newerNoteBefore = readFileSync(newerNotePath, "utf8");
+  const newerDate = await call("set_source_date", { items: [{ noteId: NEWER_NOTE, sourceDate: "2012" }] });
+  check(
+    "新しい版のノートは set_source_date が断り、ファイルは変わらない（関所）",
+    newerDate.includes("NEWER_VERSION") && readFileSync(newerNotePath, "utf8") === newerNoteBefore,
+    newerDate,
+  );
+  rmSync(newerNotePath, { force: true });
   const badDate = await call("set_source_date", { items: [{ noteId: NOTE_A, sourceDate: "そのうち" }] });
   check("読めない日付では何も変えない", badDate.startsWith("INVALID_ARGUMENT") && JSON.parse(readFileSync(noteAPath, "utf8")).sourceDate === "2012-03", badDate);
   const undated = await call("set_source_date", { items: [{ noteId: NOTE_A, sourceDate: null }] });

@@ -54,6 +54,14 @@ describe("bulkWidthCandidates（対象の選び方）", () => {
   });
 });
 
+describe("planBulkWidth — 関所", () => {
+  it("版が新しいページは、どちらの向きでも触らない（失敗ではなく飛ばす）", () => {
+    const doc = { ...makeDoc("n"), version: 7 } as unknown as GraphiumDocument;
+    expect(planBulkWidth(doc, "a4")).toEqual({ kind: "skip", reason: "newerVersion" });
+    expect(planBulkWidth({ ...doc, paperSize: "a4" } as GraphiumDocument, "standard")).toEqual({ kind: "skip", reason: "newerVersion" });
+  });
+});
+
 describe("planBulkWidth（A4 にする）", () => {
   it("標準のノート: paperSize: a4 を書く。幅の項目以外は 1 つも変わらない", () => {
     const doc = makeDoc("標準");

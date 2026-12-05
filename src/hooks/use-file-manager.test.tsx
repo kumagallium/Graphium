@@ -968,6 +968,53 @@ describe("useFileManager: Skill一覧失敗時はsystem Skillを上書きしな�
     expect(mock.appData.get("snapshot-index:knowledge-schema")).toHaveLength(1);
   });
 
+  describe("関所: 新しい版のスキルは作り直さない", () => {
+    // 同梱の既定より古い版（systemSkillVersion: 1）で、起動時に自動更新が走る形の Knowledge Schema
+    async function outdatedSchema(version: number): Promise<GraphiumDocument> {
+      const base = SYSTEM_SKILLS.find((skill) => skill.id === "knowledge-schema")!;
+      const doc = await buildSystemSkillDocument(resolveSystemSkillDefinition(base, "ja"));
+      return {
+        ...doc,
+        version: version as GraphiumDocument["version"],
+        skillMeta: { ...doc.skillMeta!, systemSkillVersion: 1 },
+      };
+    }
+
+    it("対照: 版 6 の古い Schema は、起動時に自動更新で書き直す", async () => {
+      const mock = setupProvider();
+      const skillStorage = enableSkillStorage(mock, { "knowledge-schema": await outdatedSchema(6) });
+      await renderFileManager();
+      await waitFor(() => {
+        expect(skillStorage.calls.saveSkillFile.some(({ id }) => id === "knowledge-schema")).toBe(true);
+      });
+    });
+
+    it("版が新しい Schema は、起動時の自動更新・既定に戻す・言語の切り替えのどれでも書かない", async () => {
+      const mock = setupProvider();
+      const skillStorage = enableSkillStorage(mock, { "knowledge-schema": await outdatedSchema(7) });
+      const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
+      const hook = await renderFileManager();
+      await waitFor(() => {
+        expect(hook.result.current.skillMetas.get("knowledge-schema")?.language).toBe("ja");
+      });
+      await act(async () => {
+        await Promise.resolve();
+      });
+      const schemaWrites = () => skillStorage.calls.saveSkillFile.filter(({ id }) => id === "knowledge-schema");
+      expect(schemaWrites()).toEqual([]);
+
+      await act(async () => {
+        await hook.result.current.handleResetSystemSkill("knowledge-schema");
+      });
+      await act(async () => {
+        await hook.result.current.handleSwitchKnowledgeSchemaLanguage("en");
+      });
+      expect(schemaWrites()).toEqual([]);
+      expect(alertSpy).toHaveBeenCalledTimes(2);
+      expect(mock.appData.get("snapshot-index:knowledge-schema")).toBeUndefined();
+    });
+  });
+
   it("Schemaの版復元保存ではsnapshot_restoreに通常編集Revisionを重ねない", async () => {
     const mock = setupProvider();
     const base = SYSTEM_SKILLS.find((skill) => skill.id === "knowledge-schema")!;

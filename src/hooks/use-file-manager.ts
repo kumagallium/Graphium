@@ -7,6 +7,7 @@ import type { GraphiumFile, GraphiumDocument, WikiKind, WikiMetaSummary } from "
 import { getGenerationLanguage } from "../i18n";
 import type { GenerationLanguage } from "../lib/language";
 import { migrateToLatest } from "../lib/document-migration";
+import { isNewerDocumentVersion } from "../lib/document-version-gate";
 import { clearAppDataFileCache } from "../lib/storage/app-data-file";
 import { getActiveProvider } from "../lib/storage/registry";
 import { drainExternalChanges, sameDocumentContent } from "../lib/external-changes";
@@ -535,6 +536,8 @@ export function useFileManager(authenticated: boolean) {
               const survivor = (systemSkillFiles.get(baseDef.id) ?? [])[0];
               const doc = survivor ? docCacheRef.current.get(`skill:${survivor.id}`) : undefined;
               if (!survivor || !doc) continue;
+              // 新しい版のアプリが保存したスキルは、起動時の自動更新で書き換えない（黙って飛ばす）
+              if (isNewerDocumentVersion(doc)) continue;
               const def = resolveSystemSkillDefinitionForDocument(baseDef, doc);
               const fileId = survivor.id;
               const currentHash = await hashSkillPrompt(extractSkillPrompt(doc));
@@ -4104,6 +4107,11 @@ export function useFileManager(authenticated: boolean) {
         const baseDef = getSystemSkillById(meta.systemSkillId as import("../features/skill/system-skills").SystemSkillId);
         if (!baseDef) return;
         const prevDoc = docCacheRef.current.get(`skill:${skillId}`) ?? await loadSkillFile(skillId).catch(() => undefined);
+        // 新しい版のアプリが保存したスキルは、既定に戻さない（作り直すと番号が自分の版になるため）
+        if (isNewerDocumentVersion(prevDoc)) {
+          alert(tStatic("noteVersionGate.notChanged"));
+          return;
+        }
         const def = resolveSystemSkillDefinition(baseDef, prevDoc?.skillMeta?.language ?? meta.language);
         let doc = await buildSystemSkillDocument(def);
         // 内容はデフォルトへ完全に戻すが、documentProvenance と作成日時は引き継いで
@@ -4162,6 +4170,11 @@ export function useFileManager(authenticated: boolean) {
         const previous = docCacheRef.current.get(`skill:${skillId}`) ?? await loadSkillFile(skillId);
         if (previous.skillMeta?.systemSkillId !== skillId) {
           throw new Error("固定 ID の文書が Knowledge Schema ではありません");
+        }
+        // 新しい版のアプリが保存したスキルは、言語を切り替えて作り直さない
+        if (isNewerDocumentVersion(previous)) {
+          alert(tStatic("noteVersionGate.notChanged"));
+          return;
         }
 
         const definition = resolveSystemSkillDefinition(baseDef, language);
