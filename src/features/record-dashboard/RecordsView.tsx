@@ -4,6 +4,7 @@
 // 共有ストアの購読はこの画面の中だけで行い、アプリ全体を共有フォルダの更新で描き直させない。
 // ⌘K が「行き先へ飛ぶ」ためのものなのに対し、ここは「何を残したか」を日ごとに振り返る場所。
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemoConnections } from "../memo-connections/memo-connection-store";
 import type { MediaIndex } from "../asset-browser/media-index";
 import type { CaptureIndex } from "../mobile-capture/capture-store";
 import type { GraphiumIndex, NoteIndexEntry } from "../navigation/index-file";
@@ -31,6 +32,8 @@ export function __resetRecordsViewResumeForTest(): void {
 }
 
 export type RecordsViewProps = {
+  /** 残したつながりの行を押したときに、つながりの一覧を開く。渡さなければ、つながりは並べない */
+  onOpenConnections?: () => void;
   noteIndex: GraphiumIndex | null | undefined;
   mediaIndex: MediaIndex | null | undefined;
   captureIndex: CaptureIndex | null | undefined;
@@ -92,7 +95,13 @@ export function RecordsView({
   onOpenShared,
   selfEmail,
   sharedLibrary,
+  onOpenConnections,
 }: RecordsViewProps) {
+  const { connections: keptConnections } = useMemoConnections();
+  const connectionList = useMemo(
+    () => (onOpenConnections ? Object.entries(keptConnections).map(([key, r]) => ({ key, a: r.a, b: r.b, at: r.at, note: r.note })) : []),
+    [keptConnections, onOpenConnections],
+  );
   const copy = useRecordCopy();
   const sharedStore = useSharedLibrary();
   const shared = sharedLibrary ?? sharedStore;
@@ -114,8 +123,9 @@ export function RecordsView({
         media: mediaIndex?.media ?? [],
         captures: captureIndex?.captures ?? [],
         hiddenNotes: [...(trashedNotes ?? []), ...(archivedNotes ?? [])],
+        connections: connectionList,
       }),
-    [noteIndex, mediaIndex, captureIndex, trashedNotes, archivedNotes],
+    [noteIndex, mediaIndex, captureIndex, trashedNotes, archivedNotes, connectionList],
   );
   // 共有フォルダにほかの人が出した記録。開く先が無いとき（onOpenShared なし）は並べない
   const canOpenShared = !!onOpenShared;
@@ -152,6 +162,10 @@ export function RecordsView({
       if (!onOpenShared) return;
       resumeSharedAuthors = true;
       onOpenShared(sharedId);
+      return;
+    }
+    if (item.pair) {
+      onOpenConnections?.();
       return;
     }
     const id = sourceIdOf(item);

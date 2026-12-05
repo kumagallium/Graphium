@@ -20,6 +20,7 @@ import {
   Smartphone,
   Sparkles,
   SquareCheck,
+  Spline,
   StickyNote,
   Table2,
   Users,
@@ -43,6 +44,7 @@ export const ORIGIN_STYLE: Record<RecordOrigin, { icon: LucideIcon; tone: "plain
   file: { icon: FileDown, tone: "plain" },
   template: { icon: LayoutTemplate, tone: "plain" },
   memo: { icon: StickyNote, tone: "plain" },
+  connection: { icon: Spline, tone: "forest" },
   shared: { icon: Users, tone: "plain" },
 };
 
@@ -140,6 +142,26 @@ export function WhoLabel({ who, copy, query }: { who: RecordWho; copy: RecordCop
 }
 
 function What({ item, query, copy }: { item: RecordItem; query?: string; copy: RecordCopy }) {
+  // 残したつながり: 2 つのメモを上下に並べ、左の線でつなぐ。一言があれば下に添える
+  if (item.pair) {
+    return (
+      <div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 6, borderLeft: "2px solid color-mix(in oklch, var(--forest) 45%, transparent)", paddingLeft: 12 }}>
+          <p className="rd-text" style={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
+            <Marked text={item.pair.a} query={query} />
+          </p>
+          <p className="rd-text" style={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
+            <Marked text={item.pair.b} query={query} />
+          </p>
+        </div>
+        {item.pair.note && (
+          <p className="rd-detail" style={{ marginTop: 6 }}>
+            <Marked text={item.pair.note} query={query} />
+          </p>
+        )}
+      </div>
+    );
+  }
   // メモは題を持たないので、本文そのものが「何を」になる。引用は左に線を引いて区別する
   if (item.kind === "memo") {
     return (

@@ -38,6 +38,8 @@ export type RecordOrigin =
   | "quote"
   /** メモ — 出典を持たないメモ（どの端末で書いたかは記録に無い） */
   | "memo"
+  /** つながり — 2 つのメモを結んで残したもの（appdata の memo-connections） */
+  | "connection"
   /** 共有ライブラリ — SharedEntry（作者は author.name） */
   | "shared";
 
@@ -100,6 +102,8 @@ export type RecordItem = {
    * 作成の行はそのまま作った日に残る。過去の日の更新の行も、あとで書き換えても動かない
    */
   update?: { createdAt: string };
+  /** 残したつながりの行 — 結んだ 2 つのメモの本文と、本人の一言（あれば）。このとき at は残した日時 */
+  pair?: { a: string; b: string; note?: string };
 };
 
 /** 仮データ（Storybook）の言語。画面の表示言語は i18n の Locale を使う */

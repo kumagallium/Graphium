@@ -8,6 +8,7 @@ import type { CaptureIndex, CaptureEntry } from "../mobile-capture";
 import type { MediaIndexEntry } from "./media-index";
 import { MemoComposer } from "./MemoComposer";
 import { MemoList } from "./MemoList";
+import { useMemoConnectionsForMemos } from "../memo-connections/MemoConnectionsSection";
 import { useT } from "../../i18n";
 
 export type AssetMemosSectionProps = {
@@ -52,6 +53,8 @@ export function AssetMemosSection({
 }: AssetMemosSectionProps) {
   const t = useT();
   const memos = useMemo(() => filterMemosByAsset(captureIndex, entry), [captureIndex, entry]);
+  // ほかの場所で書いたメモのうち、つながるかもしれないもの（メモごと。候補が無ければ何も出ない）
+  const renderConnections = useMemoConnectionsForMemos(memos, captureIndex);
 
   return (
     <div style={{ display: "flex", flexDirection: "column" }}>
@@ -62,6 +65,7 @@ export function AssetMemosSection({
         memos={memos}
         onDeleteMemo={onDeleteMemo}
         reactions
+        renderBelow={renderConnections}
         emptyContent={
           <>
             {t("memo.emptyForAsset")}

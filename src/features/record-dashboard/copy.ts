@@ -91,6 +91,7 @@ export function buildRecordCopy(t: Translate): RecordCopy {
       template: t("records.origin.template"),
       quote: t("records.origin.quote"),
       memo: t("records.origin.memo"),
+      connection: t("records.origin.connection"),
       shared: t("records.origin.shared"),
     },
     who: {

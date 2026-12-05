@@ -20,6 +20,8 @@ export type MemoListProps = {
   emptyContent?: ReactNode;
   /** 各メモにリアクション（納得・ワクワク）のボタンを出す（右パネルの一覧用。小窓では出さない） */
   reactions?: boolean;
+  /** 各メモの下（操作の行の下）に足す中身（オプション）。メモの id を受け取る */
+  renderBelow?: (memoId: string) => ReactNode;
 };
 
 /**
@@ -32,7 +34,7 @@ export function splitMemoBody(text: string): { body: string; sourceLine: string 
   return { body: text.slice(0, idx), sourceLine: text.slice(idx + 2) };
 }
 
-export function MemoList({ memos, onDeleteMemo, onOpenMemo, emptyContent, reactions }: MemoListProps) {
+export function MemoList({ memos, onDeleteMemo, onOpenMemo, emptyContent, reactions, renderBelow }: MemoListProps) {
   if (memos.length === 0) {
     if (!emptyContent) return null;
     return (
@@ -112,6 +114,7 @@ export function MemoList({ memos, onDeleteMemo, onOpenMemo, emptyContent, reacti
                   reactions={reactions}
                   onDelete={onDeleteMemo && (() => onDeleteMemo(memo.id))}
                 />
+                {renderBelow?.(memo.id)}
               </div>
             </div>
           </div>

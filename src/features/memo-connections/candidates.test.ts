@@ -1,0 +1,154 @@
+import { describe, expect, it } from "vitest";
+import type { CaptureEntry, CaptureIndex } from "../mobile-capture";
+import {
+  groupMemoConnectionCandidatesByOwn,
+  parseMemoConnectionCandidateFile,
+  selectMemoConnectionCandidates,
+} from "./candidates";
+import { memoConnectionKey, type MemoConnectionRecord } from "./memo-connection-store";
+
+const AT = "2026-01-01T00:00:00.000Z";
+
+function memo(id: string, over: Partial<CaptureEntry> = {}): CaptureEntry {
+  return { id, text: `本文 ${id}`, createdAt: AT, ...over };
+}
+
+function index(captures: CaptureEntry[]): CaptureIndex {
+  return { version: 1, updatedAt: AT, captures };
+}
+
+function kept(a: string, b: string): Record<string, MemoConnectionRecord> {
+  const [x, y] = a <= b ? [a, b] : [b, a];
+  return { [memoConnectionKey(a, b)]: { a: x, b: y, at: AT } };
+}
+
+describe("parseMemoConnectionCandidateFile", () => {
+  it("正しい形を読む", () => {
+    expect(parseMemoConnectionCandidateFile({ version: 1, generatedAt: AT, pairs: [{ own: "a", candidate: "b" }] })).toEqual([
+      { own: "a", candidate: "b" },
+    ]);
+  });
+
+  it("version 違い・pairs が配列でない・オブジェクトでないものは空", () => {
+    expect(parseMemoConnectionCandidateFile({ version: 2, pairs: [{ own: "a", candidate: "b" }] })).toEqual([]);
+    expect(parseMemoConnectionCandidateFile({ version: 1, pairs: {} })).toEqual([]);
+    expect(parseMemoConnectionCandidateFile(null)).toEqual([]);
+    expect(parseMemoConnectionCandidateFile("x")).toEqual([]);
+  });
+
+  it("own と candidate が同じ組・形の違う要素は飛ばす", () => {
+    const raw = {
+      version: 1,
+      pairs: [{ own: "a", candidate: "a" }, null, 3, { own: "a" }, { own: 1, candidate: "b" }, { own: "a", candidate: "c" }],
+    };
+    expect(parseMemoConnectionCandidateFile(raw)).toEqual([{ own: "a", candidate: "c" }]);
+  });
+});
+
+describe("selectMemoConnectionCandidates", () => {
+  const own = [memo("o1")];
+  const idx = index([memo("o1"), memo("x1"), memo("x2"), memo("x3"), memo("x4")]);
+  const pairs = [
+    { own: "o1", candidate: "x1" },
+    { own: "o1", candidate: "x2" },
+    { own: "o1", candidate: "x3" },
+    { own: "o1", candidate: "x4" },
+  ];
+
+  it("captureIndex が null なら空", () => {
+    expect(selectMemoConnectionCandidates(own, null, pairs, {}, {})).toEqual([]);
+  });
+
+  it("limit で止まる", () => {
+    const r = selectMemoConnectionCandidates(own, idx, pairs, {}, {}, 2);
+    expect(r.map((c) => c.candidate.id)).toEqual(["x1", "x2"]);
+    expect(r[0].key).toBe(memoConnectionKey("o1", "x1"));
+  });
+
+  it("残した組は上限に関係なく先頭に出る", () => {
+    const r = selectMemoConnectionCandidates(own, idx, pairs, kept("o1", "x4"), {}, 1);
+    expect(r.map((c) => c.candidate.id)).toEqual(["x4", "x1"]);
+  });
+
+  it("外した組は出ない", () => {
+    const r = selectMemoConnectionCandidates(own, idx, pairs, {}, { [memoConnectionKey("o1", "x1")]: {} });
+    expect(r.map((c) => c.candidate.id)).toEqual(["x2", "x3", "x4"]);
+  });
+
+  it("相手が deletedAt・archivedAt なら出ない", () => {
+    const i = index([memo("o1"), memo("x1", { deletedAt: AT }), memo("x2", { archivedAt: AT }), memo("x3")]);
+    const r = selectMemoConnectionCandidates(own, i, pairs, {}, {});
+    expect(r.map((c) => c.candidate.id)).toEqual(["x3"]);
+  });
+
+  it("残した組は archivedAt でも出る（deletedAt は出ない）", () => {
+    const i = index([memo("o1"), memo("x1", { archivedAt: AT }), memo("x2", { deletedAt: AT })]);
+    const conns = { ...kept("o1", "x1"), ...kept("o1", "x2") };
+    const r = selectMemoConnectionCandidates(own, i, [], conns, {});
+    expect(r.map((c) => c.candidate.id)).toEqual(["x1"]);
+  });
+
+  it("相手が同じ場所のメモなら出ない", () => {
+    const o = [memo("o1"), memo("o2")];
+    const i = index([memo("o1"), memo("o2"), memo("x1")]);
+    const r = selectMemoConnectionCandidates(
+      o,
+      i,
+      [
+        { own: "o1", candidate: "o2" },
+        { own: "o1", candidate: "x1" },
+      ],
+      {},
+      {},
+    );
+    expect(r.map((c) => c.candidate.id)).toEqual(["x1"]);
+  });
+
+  it("同じ相手は 1 回だけ", () => {
+    const o = [memo("o1"), memo("o2")];
+    const i = index([memo("o1"), memo("o2"), memo("x1")]);
+    const r = selectMemoConnectionCandidates(
+      o,
+      i,
+      [
+        { own: "o1", candidate: "x1" },
+        { own: "o2", candidate: "x1" },
+      ],
+      {},
+      {},
+    );
+    expect(r).toHaveLength(1);
+    expect(r[0].own.id).toBe("o1");
+  });
+});
+
+describe("groupMemoConnectionCandidatesByOwn", () => {
+  it("メモごとに分かれる", () => {
+    const o = [memo("o1"), memo("o2")];
+    const i = index([memo("o1"), memo("o2"), memo("x1"), memo("x2")]);
+    const g = groupMemoConnectionCandidatesByOwn(
+      o,
+      i,
+      [
+        { own: "o1", candidate: "x1" },
+        { own: "o2", candidate: "x2" },
+      ],
+      {},
+      {},
+    );
+    expect(g.get("o1")?.map((c) => c.candidate.id)).toEqual(["x1"]);
+    expect(g.get("o2")?.map((c) => c.candidate.id)).toEqual(["x2"]);
+  });
+
+  it("残していない候補は perMemo で絞られ、残した組は数に入らない", () => {
+    const o = [memo("o1")];
+    const i = index([memo("o1"), memo("k1"), memo("x1"), memo("x2"), memo("x3")]);
+    const pairs = [
+      { own: "o1", candidate: "x1" },
+      { own: "o1", candidate: "x2" },
+      { own: "o1", candidate: "x3" },
+    ];
+    const g = groupMemoConnectionCandidatesByOwn(o, i, pairs, kept("o1", "k1"), {}, 2);
+    expect(g.get("o1")?.map((c) => c.candidate.id)).toEqual(["k1", "x1", "x2"]);
+  });
+});

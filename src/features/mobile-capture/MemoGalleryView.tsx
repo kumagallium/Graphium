@@ -4,7 +4,7 @@
 import { DIALOG_LAYER } from "@/ui/z-layers";
 import type { DropdownPosition } from "@/ui/dropdown";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
-import { StickyNote, Trash2, Archive, BookOpen, ClipboardCopy, Network, History, Plus, LayoutGrid, List as ListIcon , Folder, Bot, SmilePlus } from "lucide-react";
+import { StickyNote, Trash2, Archive, BookOpen, ClipboardCopy, Network, History, Plus, LayoutGrid, List as ListIcon , Folder, Bot, SmilePlus, Spline } from "lucide-react";
 import { BulkActionBar, type BulkAction } from "@/ui/bulk-action-bar";
 import { CaptureDialog } from "./CaptureDialog";
 import { ExpandableMemoText } from "./ExpandableMemoText";
@@ -36,6 +36,8 @@ import { formatDate, formatDateTime } from "../../lib/format-datetime";
 import { useT } from "../../i18n";
 import { useRangeSelect } from "../../hooks/use-range-select";
 import { ReactionButtons } from "../reactions/ReactionButtons";
+import { MemoConnectionList, type MemoConnectionListItem } from "../memo-connections/MemoConnectionList";
+import { setMemoConnectionKept, setMemoConnectionNote, useMemoConnections } from "../memo-connections/memo-connection-store";
 import { NO_REACTIONS, filterByReactions, reactionsAvailable, reactionTargetForMemo, useReaction, useReactions } from "../reactions/reaction-store";
 
 // ── 一括削除確認ダイアログ（メモ用、AssetGalleryView と同パターン） ──
@@ -755,7 +757,10 @@ export function MemoGalleryView({
   noteFolders,
   sourceLookup = NO_SOURCE_LOOKUP,
   onOpenSource,
+  connectionsOnly = false,
 }: {
+  /** 残したつながりだけを並べる（左ナビの「つながり」から開いたとき） */
+  connectionsOnly?: boolean;
   captureIndex: CaptureIndex | null;
   loading: boolean;
   onBack: () => void;
@@ -838,6 +843,20 @@ export function MemoGalleryView({
     [allCaptures, sourceLookup, t],
   );
   const sourcesOf = (entry: CaptureEntry) => sourcesById.get(entry.id) ?? [];
+  // 残したつながり（左ナビの「つながり」から開いたときに並べる）
+  const { connections } = useMemoConnections();
+  const connectionItems = useMemo<MemoConnectionListItem[]>(() => {
+    const byId = new Map((captureIndex?.captures ?? []).map((c) => [c.id, c] as const));
+    const cell = (id: string) => {
+      const entry = byId.get(id);
+      if (!entry || entry.deletedAt) return null;
+      return { id, text: entry.text, createdAt: entry.createdAt, source: sourcesById.get(id)?.[0] };
+    };
+    return Object.entries(connections)
+      .map(([key, rec]) => ({ key, a: cell(rec.a), b: cell(rec.b), keptAt: rec.at, note: rec.note }))
+      .sort((x, y) => y.keptAt.localeCompare(x.keptAt));
+  }, [captureIndex, connections, sourcesById]);
+  const showConnections = connectionsOnly;
   // フォルダの列も同じ規則 — どのメモもフォルダに入っていないときは出さない。
   // ギャラリー表示のカードと同じ印（ContextBadge）で、ノート一覧のフォルダ列と同じ位置に置く
   const showFolderColumn = useMemo(
@@ -994,13 +1013,13 @@ export function MemoGalleryView({
         >
           {t("common.back")}
         </button>
-        <h1 className="text-base font-semibold text-foreground">{t("memo.title")}</h1>
+        <h1 className="text-base font-semibold text-foreground">{showConnections ? t("memoConnection.listHeading") : t("memo.title")}</h1>
         <span className="text-xs text-muted-foreground">
-          {loading ? t("common.loading") : t("memo.count", { count: String(captures.length) })}
+          {loading ? t("common.loading") : t("memo.count", { count: String(showConnections ? connectionItems.length : captures.length) })}
         </span>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {/* gallery モードの「すべて選択」。list は列ヘッダのチェックボックスが担う */}
-          {viewMode === "gallery" && captures.length > 0 && (
+          {!showConnections && viewMode === "gallery" && captures.length > 0 && (
             <input
               type="checkbox"
               checked={allSelected}
@@ -1010,6 +1029,8 @@ export function MemoGalleryView({
               data-tooltip={allSelected ? t("memo.deselectAll") : t("memo.selectAll")}
             />
           )}
+          {/* 絞り込みと表示の切り替えはメモの一覧のもの。残したつながりを並べている間は出さない */}
+          {!showConnections && (<>
           {/* フォルダで絞る。素材ギャラリーと同じ FilterPopup */}
           <button
             ref={folderFilterBtnRef}
@@ -1079,6 +1100,7 @@ export function MemoGalleryView({
               <ListIcon size={12} />
             </button>
           </div>
+          </>)}
           {onCreateMemo && (
             <button
               onClick={() => setShowCaptureDialog(true)}
@@ -1163,6 +1185,19 @@ export function MemoGalleryView({
             <StickyNote size={32} className="text-muted-foreground/50" />
             <p className="text-sm text-muted-foreground">{t("memo.emptyDesktop")}</p>
           </div>
+        ) : showConnections ? (
+          <MemoConnectionList
+            items={connectionItems}
+            onNoteChange={(key, note) => void setMemoConnectionNote(key, note)}
+            onRemove={(key) => {
+              const rec = connections[key];
+              if (rec) void setMemoConnectionKept(rec.a, rec.b, false, "list");
+            }}
+            onOpen={(id) => {
+              const entry = captureIndex?.captures.find((c) => c.id === id);
+              if (entry) setDetailEntry(entry);
+            }}
+          />
         ) : viewMode === "gallery" ? (
           // 列数はビューポート幅でなく枠の幅で決める（サイドバー・右パネルで枠が狭まっても
           // カードが 1 行 9 文字ほどに縮まない）。カード幅の下限は 220px。
