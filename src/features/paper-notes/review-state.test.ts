@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { PaperPlaceLine } from "./outline";
 import type { PaperRecord } from "./types";
-import { setCell, setText, setPlace, exclude, restore, canApply, toInsertItems, unresolvedCount, hasNumber } from "./review-state";
+import { setCell, setEdge, setStepMemo, toStepMemoItems, setText, setPlace, exclude, restore, canApply, toEdgeMemoItems, toInsertItems, unresolvedCount, hasNumber } from "./review-state";
 
 const rec = (id: string, over: Partial<PaperRecord> = {}): PaperRecord => ({
   id,
@@ -11,6 +11,10 @@ const rec = (id: string, over: Partial<PaperRecord> = {}): PaperRecord => ({
   step: 1,
   place: 2,
   cell: null,
+  edge: null,
+  readEdge: null,
+  stepMemo: null,
+  readStepMemo: null,
   kind: "add",
   replaces: null,
   unsure: [],
@@ -99,5 +103,87 @@ describe("review-state のセル", () => {
     );
     expect(items.map((i) => i.cell)).toEqual([[2, 3], null]);
     expect(items[1].text).toBe("水・計画: 訂正: 170 → 175");
+  });
+});
+
+describe("矢印のメモ（edge）", () => {
+  const withEdge = (id: string, over: Partial<PaperRecord> = {}) =>
+    rec(id, { edge: { from: 1, to: 2 }, readEdge: { from: 1, to: 2 }, ...over });
+
+  it("setPlace・setCell で edge が外れ、readEdge は残る", () => {
+    const a = setPlace([withEdge("a")], "a", 3)[0];
+    expect(a).toMatchObject({ place: 3, edge: null, readEdge: { from: 1, to: 2 } });
+    const b = setCell([withEdge("a")], "a", [2, 1])[0];
+    expect(b).toMatchObject({ cell: [2, 1], edge: null });
+  });
+
+  it("setEdge で矢印に戻せる（cell は外れる）。null で外す", () => {
+    const back = setEdge([rec("a", { readEdge: { from: 1, to: 2 }, cell: [2, 1] })], "a", { from: 1, to: 2 })[0];
+    expect(back).toMatchObject({ edge: { from: 1, to: 2 }, cell: null });
+    expect(setEdge([back], "a", null)[0].edge).toBeNull();
+  });
+
+  it("toInsertItems から edge のある行を除く", () => {
+    const items = toInsertItems([withEdge("a"), rec("b")], outline);
+    expect(items.map((i) => i.recordId)).toEqual(["b"]);
+  });
+
+  it("toEdgeMemoItems: skip・空白だけの文・edge なしを除く", () => {
+    const items = toEdgeMemoItems([
+      withEdge("a", { text: " 10 分置く " }),
+      withEdge("b", { kind: "skip", prevKind: "add" }),
+      withEdge("c", { text: "   " }),
+      rec("d"),
+    ]);
+    expect(items).toEqual([{ recordId: "a", text: "10 分置く", edge: { from: 1, to: 2 } }]);
+  });
+
+  it("edge の行は place が無くても入れられる。未決の数にも数えない", () => {
+    const r = withEdge("a", { place: null });
+    expect(canApply([r])).toBe(true);
+    expect(unresolvedCount([r])).toBe(0);
+    expect(canApply([withEdge("a", { place: null, text: " " })])).toBe(false);
+  });
+});
+
+describe("ステップのメモ（stepMemo）", () => {
+  const withMemo = (id: string, over: Partial<PaperRecord> = {}) => rec(id, { stepMemo: 2, readStepMemo: 2, ...over });
+
+  it("setPlace・setCell・setEdge で stepMemo が外れ、readStepMemo は残る", () => {
+    expect(setPlace([withMemo("a")], "a", 3)[0]).toMatchObject({ place: 3, stepMemo: null, readStepMemo: 2 });
+    expect(setCell([withMemo("a")], "a", [2, 1])[0]).toMatchObject({ stepMemo: null });
+    expect(setEdge([withMemo("a")], "a", { from: 1, to: 2 })[0]).toMatchObject({ stepMemo: null });
+  });
+
+  it("setEdge・setStepMemo は読みと違う組・番号も入れられる", () => {
+    const base = rec("a", { readEdge: { from: 1, to: 2 }, readStepMemo: 2 });
+    expect(setEdge([base], "a", { from: 3, to: 4 })[0]).toMatchObject({ edge: { from: 3, to: 4 }, readEdge: { from: 1, to: 2 } });
+    expect(setStepMemo([base], "a", 5)[0]).toMatchObject({ stepMemo: 5, readStepMemo: 2 });
+    // 互いに外す決まりはそのまま
+    const toStep = setStepMemo([rec("a", { edge: { from: 1, to: 2 } })], "a", 3)[0];
+    expect(toStep.edge).toBeNull();
+    expect(setEdge([toStep], "a", { from: 2, to: 3 })[0].stepMemo).toBeNull();
+  });
+  it("setStepMemo で戻せる（edge・cell は外れる）。null で外す", () => {
+    const back = setStepMemo([rec("a", { readStepMemo: 2, cell: [2, 1], edge: { from: 1, to: 2 } })], "a", 2)[0];
+    expect(back).toMatchObject({ stepMemo: 2, cell: null, edge: null });
+    expect(setStepMemo([back], "a", null)[0].stepMemo).toBeNull();
+  });
+
+  it("toInsertItems から除く。toStepMemoItems は skip・空白だけ・stepMemo なしを除く", () => {
+    expect(toInsertItems([withMemo("a"), rec("b")], outline).map((i) => i.recordId)).toEqual(["b"]);
+    const items = toStepMemoItems([
+      withMemo("a", { text: " 短く " }),
+      withMemo("b", { kind: "skip", prevKind: "add" }),
+      withMemo("c", { text: "  " }),
+      rec("d"),
+    ]);
+    expect(items).toEqual([{ recordId: "a", text: "短く", step: 2 }]);
+  });
+
+  it("place が無くても入れられる。未決の数にも数えない", () => {
+    const r = withMemo("a", { place: null });
+    expect(canApply([r])).toBe(true);
+    expect(unresolvedCount([r])).toBe(0);
   });
 });

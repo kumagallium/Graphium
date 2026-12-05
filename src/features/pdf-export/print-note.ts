@@ -24,9 +24,12 @@ import { provToCytoscapeElements, cyStyles, applyElkLayout } from "../prov-gener
 import { isTauri } from "../../lib/platform";
 import type { PaperSize } from "../../lib/document-types";
 import { PRINT_PAGE_CONTENT_HEIGHT_PX } from "../paper-mode/paper-layout";
+import { provDocToFlowGraph } from "../network-graph/activity-graph-adapter";
+import { buildPrintFlowSvg, isPrintableFlow } from "./print-flow";
 
 /** 印刷用ルートの id（app.css の印刷セクションと対になる） */
 const PRINT_ROOT_ID = "graphium-print-root";
+
 
 /**
  * PROV グラフを PNG 画像として生成（オフスクリーン Cytoscape）
@@ -262,8 +265,30 @@ export async function printNote(options: {
   root.appendChild(buildHeader(title, labels));
   root.appendChild(cloneEditorContent(editorElement));
 
-  // PROV グラフ（画像なので印刷でもそのまま出る）
-  if (provDoc && provDoc["@graph"].length > 0) {
+  // ステップのあるノートは、画面の「ステップ」パネルと同じ構造の工程の図（SVG）を
+  // 独立した 1 ページに出す。ステップが無い・描けなかったときは従来の PROV グラフ（PNG）。
+  // 線が 1 本も無いノート（つながりを作っていない計画）も従来のまま: 箱が横一列に並ぶだけで
+  // 図にならず、紙を 1 ページ増やすだけになる
+  let flowSvg: SVGSVGElement | null = null;
+  if (provDoc) {
+    try {
+      const flow = provDocToFlowGraph(provDoc);
+      // 箱が多すぎる図は 1 ページに収めると読めず、配置にも時間がかかるので従来のまま
+      flowSvg = isPrintableFlow(flow) ? await buildPrintFlowSvg(flow) : null;
+    } catch {
+      flowSvg = null;
+    }
+  }
+  if (flowSvg) {
+    const section = document.createElement("section");
+    section.className = "graphium-print-flow";
+    const heading = document.createElement("h2");
+    heading.textContent = t("print.flowHeading");
+    section.appendChild(heading);
+    section.appendChild(flowSvg);
+    root.appendChild(section);
+  } else if (provDoc && provDoc["@graph"].length > 0) {
+    // PROV グラフ（画像なので印刷でもそのまま出る）
     const pngDataUrl = await renderProvGraphToPng(provDoc);
     if (pngDataUrl) {
       const section = document.createElement("section");

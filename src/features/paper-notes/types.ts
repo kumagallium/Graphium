@@ -20,6 +20,17 @@ export type PaperRecord = {
    * null のときは place の行のすぐ下へ段落で入れる
    */
   cell: [number, number] | null;
+  /**
+   * いまの入れ先が線のメモ（工程の図の矢印）のとき、その矢印のステップ番号の組 [from, to]（1 から）。
+   * null のときは place の本文へ入れる
+   */
+  edge: { from: number; to: number } | null;
+  /** AI が読んだ矢印の組。利用者が本文へ変えたあとも、矢印へ戻せるよう覚える */
+  readEdge: { from: number; to: number } | null;
+  /** いまの入れ先がステップのメモ（ブロックのメモ）のとき、そのステップ番号（1 から）。null のときは本文か矢印 */
+  stepMemo: number | null;
+  /** AI が図の箱の書き込みと読んだステップ。利用者が本文へ変えたあとも、ステップのメモへ戻せるよう覚える */
+  readStepMemo: number | null;
   /** 写真の幅と高さを 1 とした [left, top, width, height]。場所が分からなければ null */
   box: [number, number, number, number] | null;
   /** skip にする前の kind（戻すために覚える） */

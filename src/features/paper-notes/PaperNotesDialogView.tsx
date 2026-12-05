@@ -7,7 +7,7 @@ import { DIALOG_LAYER } from "@/ui/z-layers";
 import { useT } from "../../i18n";
 import { formatDateTime } from "../../lib/format-datetime";
 import { cellColName, cellRowName, fillTemplate, type PaperPlaceLine } from "./outline";
-import type { PaperRecord } from "./types";
+import type { PaperRecord, PaperStep } from "./types";
 import { canApply, hasNumber, unresolvedCount } from "./review-state";
 
 export type PaperNotesStage = "pick" | "reading" | "review" | "error";
@@ -38,6 +38,20 @@ export type PaperNotesDialogViewProps = {
   onPlaceChange?: (id: string, place: number | null) => void;
   /** 入れるセルを選ぶ（null はセルに入れず、表のすぐ下） */
   onCellChange?: (id: string, cell: [number, number] | null) => void;
+  /** 入れ先を矢印のメモにする（読み取りで矢印の組が付いた行だけ選べる） */
+  onEdgeChange?: (id: string, edge: { from: number; to: number } | null) => void;
+  /** 入れ先をステップのメモにする（読み取りで図の箱の書き込みと読まれた行だけ選べる） */
+  onStepMemoChange?: (id: string, step: number | null) => void;
+  /**
+   * メモの付け先を、そのノートのどのステップ・どの矢印にも選び直せるようにする。
+   * steps = ステップのメモを残せる画面か、edges = 選べる矢印の組（残せないときは []）。
+   * 渡さないときは、読み取りで付いた 1 つだけを選べる
+   */
+  memoTargets?: { steps: boolean; edges: { from: number; to: number }[] };
+  /** 矢印の両端の題を出すためのステップ（番号は添字 + 1） */
+  steps?: PaperStep[];
+  /** 入れている最中。true の間は「ノートに入れる」を押せない（二度押しの防止） */
+  applying?: boolean;
   onExclude?: (id: string) => void;
   onRestore?: (id: string) => void;
   onApply?: () => void;
@@ -337,6 +351,11 @@ function ReviewStage({
   onTextChange,
   onPlaceChange,
   onCellChange,
+  onEdgeChange,
+  onStepMemoChange,
+  memoTargets,
+  steps = [],
+  applying = false,
   onExclude,
   onRestore,
   onApply,
@@ -347,7 +366,20 @@ function ReviewStage({
   const items = records.filter((r) => r.kind !== "skip");
   const skips = records.filter((r) => r.kind === "skip");
   const unresolved = unresolvedCount(records);
-  const applicable = canApply(records);
+  const applicable = canApply(records) && !applying;
+  /**
+   * 矢印（{from} → {to}）の題。題が空なら線のメモと同じ「名前のない手順」。
+   * 同じ題・題の無いステップがあるノートでは、題だけでは矢印を見分けられないので番号を頭に添える
+   */
+  const stepTitles = steps.map((s) => s.title.trim());
+  const ambiguousTitles = stepTitles.some((x) => !x) || new Set(stepTitles).size !== stepTitles.length;
+  const edgeEnd = (n: number) => {
+    const name = stepTitles[n - 1] || t("memoEdge.unnamedStep");
+    return ambiguousTitles ? `${n} ${name}` : name;
+  };
+  const edgeLabel = (e: { from: number; to: number }) =>
+    t("paperNotes.placeEdge", { from: edgeEnd(e.from), to: edgeEnd(e.to) });
+  const stepMemoLabel = (n: number) => t("paperNotes.placeStepMemo", { step: edgeEnd(n) });
   const placeGroups = buildPlaceGroups(outline, t);
   // ステップの中の場所なら、そのステップの名前（ステップの下（外）は中ではないので出さない）
   const stepLabelOf = (place: number | null): string | null => {
@@ -378,10 +410,10 @@ function ReviewStage({
           ) : (
             <ul className="flex flex-col gap-2">
               {items.map((r) => {
-                const undecided = r.place === null;
+                const undecided = r.place === null && !r.edge && r.stepMemo === null;
                 const isSelected = r.id === selectedId;
                 // 入れる場所が表の行なら、その表の空のセルを選べる
-                const placedLine = r.place !== null && r.place > 0 ? outline[r.place - 1] : null;
+                const placedLine = !r.edge && r.stepMemo === null && r.place !== null && r.place > 0 ? outline[r.place - 1] : null;
                 const placedTable = placedLine && placedLine.kind === "block" ? placedLine.table : undefined;
 const placedLocked = placedLine && placedLine.kind === "block" ? placedLine.lockedCols : undefined;
                 return (
@@ -422,12 +454,27 @@ const placedLocked = placedLine && placedLine.kind === "block" ? placedLine.lock
                     </div>
                     <div className="w-48 shrink-0">
                     {/* 閉じた選択欄には行の文しか出ないので、どのステップの中かを上に添える */}
-                    {stepLabelOf(r.place) && (
+                    {!r.edge && r.stepMemo === null && stepLabelOf(r.place) && (
                       <p className="mb-0.5 truncate px-1 text-[11px] text-muted-foreground">{stepLabelOf(r.place)}</p>
                     )}
                     <select
-                      value={r.place === null ? "" : String(r.place)}
-                      onChange={(e) => onPlaceChange?.(r.id, e.target.value === "" ? null : Number(e.target.value))}
+                      value={
+                        r.edge
+                          ? memoTargets ? `edge:${r.edge.from}-${r.edge.to}` : "edge"
+                          : r.stepMemo !== null
+                            ? memoTargets ? `stepmemo:${r.stepMemo}` : "stepmemo"
+                            : r.place === null ? "" : String(r.place)
+                      }
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        const em = /^edge:(\d+)-(\d+)$/.exec(v);
+                        if (em) return onEdgeChange?.(r.id, { from: Number(em[1]), to: Number(em[2]) });
+                        const sm = /^stepmemo:(\d+)$/.exec(v);
+                        if (sm) return onStepMemoChange?.(r.id, Number(sm[1]));
+                        if (v === "edge") return onEdgeChange?.(r.id, r.readEdge);
+                        if (v === "stepmemo") return onStepMemoChange?.(r.id, r.readStepMemo);
+                        onPlaceChange?.(r.id, v === "" ? null : Number(v));
+                      }}
                       aria-label={t("paperNotes.placeLabel")}
                       className={`w-full rounded border px-2 py-1 text-xs outline-none focus:border-primary transition-colors ${
                         undecided
@@ -436,6 +483,8 @@ const placedLocked = placedLine && placedLine.kind === "block" ? placedLine.lock
                       }`}
                     >
                       <option value="">{t("paperNotes.placePlaceholder")}</option>
+                      {!memoTargets && r.readEdge && <option value="edge">{edgeLabel(r.readEdge)}</option>}
+                      {!memoTargets && r.readStepMemo !== null && <option value="stepmemo">{stepMemoLabel(r.readStepMemo)}</option>}
                       <option value="0">{t("paperNotes.placeTop")}</option>
                       {placeGroups.map((g) =>
                         g.kind === "loose" ? (
@@ -451,6 +500,26 @@ const placedLocked = placedLine && placedLine.kind === "block" ? placedLine.lock
                             ))}
                           </optgroup>
                         ),
+                      )}
+                      {memoTargets?.steps && (
+                        <optgroup label={t("paperNotes.groupStepMemos")}>
+                          {steps.map((_, i) => (
+                            <option key={`sm${i + 1}`} value={`stepmemo:${i + 1}`}>
+                              {stepMemoLabel(i + 1)}
+                              {r.readStepMemo === i + 1 ? t("paperNotes.readMark") : ""}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                      {memoTargets && memoTargets.edges.length > 0 && (
+                        <optgroup label={t("paperNotes.groupEdgeMemos")}>
+                          {memoTargets.edges.map((e) => (
+                            <option key={`e${e.from}-${e.to}`} value={`edge:${e.from}-${e.to}`}>
+                              {edgeLabel(e)}
+                              {r.readEdge && r.readEdge.from === e.from && r.readEdge.to === e.to ? t("paperNotes.readMark") : ""}
+                            </option>
+                          ))}
+                        </optgroup>
                       )}
                     </select>
                     {placedTable && (

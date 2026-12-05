@@ -110,6 +110,9 @@ export type SharedLibraryTableProps = {
    * （共有フォルダが 1 件なら全行同じなので、呼び出し側は渡さない）。blob 行は親ノートの範囲
    */
   scopeOf?: (entry: SharedEntry) => string | null;
+  /** フォルダの絞り込みを外から持つとき（左ナビの木と同じ値にする）。渡さなければ表の中で持つ */
+  folderFilterValue?: string[];
+  onFolderFilterChange?: (values: string[]) => void;
 };
 
 const SORT_OPTIONS: { key: SharedLibrarySortKey; labelKey: string }[] = [
@@ -226,6 +229,8 @@ export function SharedLibraryTable({
   resolveTargetEntry,
   onOpenTarget,
   scopeOf,
+  folderFilterValue,
+  onFolderFilterChange,
 }: SharedLibraryTableProps) {
   const t = useT();
   const collation = listCollationLocale(useLocale().locale);
@@ -270,7 +275,9 @@ export function SharedLibraryTable({
   const [searchQuery, setSearchQuery] = useState("");
   const [kindFilter, setKindFilter] = useState<string[]>([]);
   const [authorFilter, setAuthorFilter] = useState<string[]>([]);
-  const [folderFilter, setFolderFilter] = useState<string[]>([]);
+  const [folderFilterInner, setFolderFilterInner] = useState<string[]>([]);
+  const folderFilter = folderFilterValue ?? folderFilterInner;
+  const setFolderFilter = onFolderFilterChange ?? setFolderFilterInner;
 
   // blob 行の取り込み中表示。busyId は共有エントリ id なので blob 行には使えない
   const [importingKey, setImportingKey] = useState<string | null>(null);

@@ -42,7 +42,7 @@ Two hours later the oven timer rings and you think *"crumb looks better when the
 
 ![The quick memo dialog — capture first, file never](/screenshots/quick-memo.png)
 
-The memo lands in **Memos** (under the sidebar's **Materials** tab), out of your way, until you want it: insert it into a note with `/memo`, or leave it as raw material. On your phone the same capture-first idea goes further — photos, voice, links — see [Mobile capture](/mobile).
+The memo lands in **Memos** (at the top of the sidebar's **Notes** tab), out of your way, until you want it: insert it into a note with `/memo`, or leave it as raw material. On your phone the same capture-first idea goes further — photos, voice, links — see [Mobile capture](/mobile).
 
 ## 4. Link it to what you already know
 

@@ -452,11 +452,11 @@ figures["sample-walkthrough"] = async () => {
 };
 
 // ------------------------------------------------------------------ sidebar-tabs
-// Storybook「Components/FileSidebar IA Proposal」の「タブごとの中身」（TabsEachTab）。左ナビを 4 タブぶん並べる。
+// Storybook「Components/FileSidebar IA Proposal」の「タブごとの中身」（TabsEachTab）。左ナビを 4 タブぶんと、「共有」を選んだときのノートのタブを並べる（5 列）。
 // ストーリーが各列の上に付けている日本語の見出し（ノート / ナレッジ …）は図には要らないので、撮る間だけ隠す
 // （ストーリー側の見出しで、製品の表示ではない）
 figures["sidebar-tabs"] = async () => {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2, locale: "en-US" });
+  const ctx = await browser.newContext({ viewport: { width: 1560, height: 900 }, deviceScaleFactor: 2, locale: "en-US" });
   await ctx.addInitScript(() => localStorage.setItem("graphium_locale", "en"));
   const page = await ctx.newPage();
   await page.goto(`${SB}?id=components-filesidebar-ia-proposal--tabs-each-tab&viewMode=story`);
@@ -469,7 +469,7 @@ figures["sidebar-tabs"] = async () => {
       if (label) label.style.visibility = "hidden";
     }
   });
-  await settle(page, 300, 1270, 890);
+  await settle(page, 300, 1550, 890);
   const boxes = await page.locator("[data-variant]").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON()));
   const x0 = Math.min(...boxes.map((b) => b.x));
   const x1 = Math.max(...boxes.map((b) => b.x + b.width));

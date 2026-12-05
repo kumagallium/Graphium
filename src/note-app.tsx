@@ -377,6 +377,8 @@ import {
   type InboxInsertable, type InboxInsertTarget, type MobileInboxBinding, type InboxImportResult, type InboxCapturedPayload,
 } from "./features/mobile-capture/inbox";
 import { RecordsView } from "./features/record-dashboard/RecordsView";
+import type { SharedLibraryTab as SharedLibraryNavTab } from "./features/sharing/SharedLibraryTable";
+import type { SharedLibraryNavState } from "./features/sharing/SharedLibraryView";
 import { useMemoConnections } from "./features/memo-connections/memo-connection-store";
 import { selectInboxOcrTargets } from "./features/mobile-capture/inbox/ocr-targets";
 import { selectInboxTranscribeTargets } from "./features/mobile-capture/inbox/transcribe-targets";
@@ -597,7 +599,7 @@ import { collectFolderScopeIds, normalizeFolderScope } from "./features/note-con
 import type { StandaloneChat, StandaloneChatSummary } from "./features/standalone-chat/types";
 import type { WikiKind } from "./lib/document-types";
 import { lowestEpistemicStatus } from "./lib/document-types";
-import { MobileCaptureView, MemoGalleryView, MemoPickerModal, setMemoPickerCallback, CaptureDialog, getTrashedCaptures, getArchivedCaptures, resolveMemoBlockLabel, isCaptureStoreEmpty, MEMO_TARGET_NONE, memoTargetToSources, resolveNoteViewContext, resolveQuickMemoTarget } from "./features/mobile-capture";
+import { MobileCaptureView, MemoGalleryView, MemoPickerModal, setMemoPickerCallback, CaptureDialog, getTrashedCaptures, getArchivedCaptures, resolveMemoBlockLabel, isCaptureStoreEmpty, MEMO_TARGET_NONE, memoTargetToSources, toMemoExcerpt, resolveNoteViewContext, resolveQuickMemoTarget } from "./features/mobile-capture";
 import type { MemoTarget, NoteViewMemoContext } from "./features/mobile-capture";
 import { TemplateListView } from "./features/template/TemplateListView";
 import { useTemplatePicker, buildDocumentFromTemplate, deserializeTemplate, SaveTemplateDialog, TemplatePickerModal, createNoteFromOfficialTemplate, createNoteFromUserTemplate, isUserTemplateSupported, TemplateEditBanner, templateEditDocKey, userTemplateToEditDocument, startTemplateEditing, setUserTemplateEditHandler, getUserTemplate, updateUserTemplate, updateUserTemplateAttributes, revertUserTemplate, type TemplateEditing, type UserTemplateRecord } from "./features/template";
@@ -661,6 +663,7 @@ import { isBlankText, visibleTextLength } from "./lib/blank-text";
 import { printNote, PrintToast } from "./features/pdf-export";
 import { VoiceRoutingDialog } from "./features/voice-routing/VoiceRoutingDialog";
 import { PaperNotesDialog } from "./features/paper-notes/PaperNotesDialog";
+import { provDocToFlowGraph } from "./features/network-graph/activity-graph-adapter";
 import { PaperNotesButton } from "./features/paper-notes/PaperNotesButton";
 import { restorePaperInputs, takePaperInputs } from "./features/paper-notes/paper-input-log";
 import { collectBlockIds, restoreVoiceInputs, takeVoiceInputs } from "./features/voice-writing/voice-input-log";
@@ -8890,6 +8893,21 @@ function NoteEditorInner({
             getEditor={() => editorRef.current}
             onNotify={(message) => showAiTitleToast({ kind: "error", message })}
             uploadAsset={uploadAsset}
+            // 工程の図の矢印の横の書き込みは、線のメモとして提案する。アーカイブ・ゴミ箱は読むだけ
+            getFlowGraph={() => provDocToFlowGraph(provDoc)}
+            onCreateEdgeMemo={archived || trashed || !fileId ? undefined : onCreateEdgeMemo}
+            // 図の箱の書き込みは、そのステップのメモ（ブロックのメモ）として提案する。
+            // onCreateNoteMemo は保存に失敗したら reject する（ブロックのメモの入力欄と同じ経路）ので、そのまま使う
+            onCreateStepMemo={
+              archived || trashed || !fileId || !onCreateNoteMemo
+                ? undefined
+                : (text, step) =>
+                    onCreateNoteMemo(text, {
+                      blockId: step.blockId,
+                      // 題の無いステップは、collectAllSteps が id の頭を題の代わりに返す。メモの抜粋には出さない
+                      blockText: toMemoExcerpt(step.title === step.blockId.slice(0, 8) ? "" : step.title),
+                    })
+            }
           />
         )}
         {/* AI でタイトルを付けた結果のトースト。置き換えは ⌘Z で戻らないので「元に戻す」を付ける。
@@ -9212,6 +9230,8 @@ function NoteEditorInner({
                     // 線（つながり）のメモ。メモの一覧は captureIndex から引く。アーカイブ・ゴミ箱のノートは読むだけ
                     captureIndex={captureIndexProp ?? null}
                     onCreateEdgeMemo={archived || trashed ? undefined : onCreateEdgeMemo}
+                    // ステップのメモ。ブロックのメニューの「メモ」と同じ保存（onCreateNoteMemo）を使う
+                    onCreateStepMemo={canWriteNoteMemo ? onCreateNoteMemo : undefined}
                     onOpenMemo={onOpenMemoSource}
                   />
                 )}
@@ -9843,8 +9863,12 @@ export function NoteApp() {
   // 共有フォルダの画面で開くタブの依頼（左ナビの行から）。nonce は同じタブの再押下でも効かせる用。
   // 画面を閉じたら消す（他の経路で開き直したときに古い依頼が効かないように）
   const [sharedLibraryTabRequest, setSharedLibraryTabRequest] = useState<
-    { tab: "note" | "knowledge" | "asset"; nonce: number } | null
+    { tab: SharedLibraryNavTab; nonce: number } | null
   >(null);
+  // 共有フォルダの画面のいまの状態（種類・件数・共有先）。左ナビの「共有」の側の行に使う
+  const [sharedLibraryNav, setSharedLibraryNav] = useState<SharedLibraryNavState | null>(null);
+  // 左ナビからの共有先の絞り込みの依頼
+  const [sharedLibraryScopeRequest, setSharedLibraryScopeRequest] = useState<{ root: string | null; folder?: string | null; nonce: number } | null>(null);
   useEffect(() => {
     if (!showSharedLibrary) setSharedLibraryTabRequest((prev) => (prev ? null : prev));
   }, [showSharedLibrary]);
@@ -18476,8 +18500,16 @@ export function NoteApp() {
     trashActive: showTrash,
     trashCount: fm.trashedNotes.length + fm.archivedNotes.length,
     onShowSharedLibrary: getSharedRoot()
-      ? (tab?: "note" | "knowledge" | "asset") => {
+      ? (tab?: SharedLibraryNavTab, scope?: string | null, folder?: string | null) => {
           closeAllViews();
+          // 共有先・中のフォルダの絞り込み（省いたものは変えない）
+          if (scope !== undefined || folder !== undefined) {
+            setSharedLibraryScopeRequest((prev) => ({
+              root: scope !== undefined ? scope : (sharedLibraryNav?.scope ?? null),
+              ...(folder !== undefined ? { folder } : {}),
+              nonce: (prev?.nonce ?? 0) + 1,
+            }));
+          }
           // 左ナビのタブごとの行から開くときは、その種類のタブを開く（引数無しは今まで通り変えない）
           if (tab) setSharedLibraryTabRequest((prev) => ({ tab, nonce: (prev?.nonce ?? 0) + 1 }));
           setShowSharedLibrary(true);
@@ -18487,6 +18519,7 @@ export function NoteApp() {
       : undefined,
     // 全画面（SharedNoteView）も Library 配下の画面なので「共有」を点灯させ続ける
     sharedLibraryActive: showSharedLibrary || sharedEntryViewId !== null,
+    sharedLibraryNav: sharedLibraryNav ?? undefined,
   };
 
   // 一覧ビュー用サイドピーク（NoteEditorInner 外で表示）。
@@ -19533,6 +19566,11 @@ export function NoteApp() {
             sharedRoot={getSharedRoot()!}
             currentIdentity={loadAuthorIdentity()}
             tabRequest={sharedLibraryTabRequest}
+            // デスクトップで左ナビが開いているときは、種類の切り替えを左ナビに任せる
+            // （畳んでいるとき・モバイルでは、画面の中のタブで切り替える）
+            hideTabs={isDesktop && !desktopSidebarCollapsed}
+            scopeRequest={sharedLibraryScopeRequest}
+            onNavStateChange={setSharedLibraryNav}
             // 表のダブルクリック・詳細パネルの「開く」から全画面へ
             onOpenFull={(entry) => openSharedEntryFull(entry.id)}
             onForkNote={handleSharedForkNote}

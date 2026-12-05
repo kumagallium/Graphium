@@ -15,8 +15,22 @@ import { insertPaperNotes, verifyInserted } from "./insert-at-place";
 import { getTableProtection } from "../table-meta/column-protection";
 import { buildPaperOutline, type PaperPlaceLine } from "./outline";
 import { logPaperInput } from "./paper-input-log";
+import type { FlowGraphData } from "../network-graph/activity-graph-adapter";
+import type { MemoSourceEdge } from "../mobile-capture";
+import { buildPaperFlow, type PaperFlow } from "./flow";
 import { prepareImage, readPaperNotes, type PreparedImage } from "./read-service";
-import { exclude, restore, setCell, setPlace, setText, toInsertItems } from "./review-state";
+import {
+  exclude,
+  restore,
+  setCell,
+  setEdge,
+  setPlace,
+  setStepMemo,
+  setText,
+  toEdgeMemoItems,
+  toInsertItems,
+  toStepMemoItems,
+} from "./review-state";
 import type { PaperRecord, PaperStep } from "./types";
 import { PaperNotesDialogView, type PaperImageOption, type PaperNotesStage } from "./PaperNotesDialogView";
 
@@ -36,16 +50,28 @@ export type PaperNotesDialogProps = {
   onNotify?: (message: string) => void;
   /** 写真を素材として保存する（素材の索引への登録まで含む。fm.handleUploadAsset） */
   uploadAsset?: (file: File) => Promise<{ fileId: string }>;
+  /** 工程の図（ステップ間の矢印）の元になるグラフ。開いたときに 1 回読む。無ければ矢印は読まない */
+  getFlowGraph?: () => FlowGraphData | null;
+  /** 矢印（線）のメモを保存する。失敗は reject。無ければ矢印のメモは提案しない（読むだけの画面） */
+  onCreateEdgeMemo?: (text: string, edge: MemoSourceEdge) => void | Promise<void>;
+  /**
+   * ステップのメモ（ブロックのメモ）を保存する。失敗は reject。
+   * 無ければ図の箱の書き込みもステップのメモにせず、本文へ入れる
+   */
+  onCreateStepMemo?: (text: string, step: { blockId: string; title: string }) => void | Promise<void>;
 };
 
 type Source = { fileId: string; name: string; blob?: Blob; mimeType?: string; prepared?: PreparedImage };
 
-export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, uploadAsset }: PaperNotesDialogProps) {
+export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, uploadAsset, getFlowGraph, onCreateEdgeMemo, onCreateStepMemo }: PaperNotesDialogProps) {
   const language = toGenerationLanguage(useLocaleSubscription());
   const [stage, setStage] = useState<PaperNotesStage>("pick");
   const [images, setImages] = useState<PaperImageOption[]>([]);
   const [steps, setSteps] = useState<PaperStep[]>([]);
   const [outline, setOutline] = useState<PaperPlaceLine[]>([]);
+  const [flow, setFlow] = useState<PaperFlow>({ edges: [], printed: false, targetOf: () => null });
+  const [applying, setApplying] = useState(false);
+  const applyingRef = useRef(false);
   const [pickMessage, setPickMessage] = useState("");
   const [source, setSource] = useState<Source | null>(null);
   const [photoUrl, setPhotoUrl] = useState<string | undefined>(undefined);
@@ -87,7 +113,11 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
     setRecords([]);
     setSelectedId(null);
     setPhoto(undefined);
-    setSteps(collectAllSteps(getEditor()?.document ?? []).map((s) => ({ blockId: s.blockId, title: s.title })));
+    const openSteps = collectAllSteps(getEditor()?.document ?? []).map((s) => ({ blockId: s.blockId, title: s.title }));
+    setSteps(openSteps);
+    setFlow(buildPaperFlow(getFlowGraph?.(), openSteps));
+    setApplying(false);
+    applyingRef.current = false;
     setOutline(buildPaperOutline(getEditor()?.document ?? [], { lockedColumnNames: (id) => lockedColumnNames(getEditor(), id) }));
     void readMediaIndex().then((index) => {
       if (cancelled) return;
@@ -135,7 +165,18 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
           }
         }
         if (ac.signal.aborted) return;
-        const out = await readPaperNotes({ steps, outline, image, language, signal: ac.signal });
+        const out = await readPaperNotes({
+          steps,
+          outline,
+          image,
+          language,
+          signal: ac.signal,
+          // 図が印刷されていて、線のメモかステップのメモを残せるときだけ図を送る（矢印が 0 本なら空の並び）。
+          // 残せない画面では送らない（今までの読みのまま）
+          flow: flow.printed && (onCreateEdgeMemo || onCreateStepMemo) ? (onCreateEdgeMemo ? flow.edges : []) : null,
+          canEdgeMemo: !!onCreateEdgeMemo,
+          canStepMemo: !!onCreateStepMemo,
+        });
         if (ac.signal.aborted) return;
         setRecords(out.records);
         setModel(out.model || getMeetingAiModelName() || "");
@@ -151,7 +192,7 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
     },
     // errorText は t だけに依存する
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [steps, outline, language, setPhoto],
+    [steps, outline, flow, onCreateEdgeMemo, onCreateStepMemo, language, setPhoto],
   );
 
   // ファイルを選んだ・ドロップした: まず素材として保存し、その fileId を出どころにして読む
@@ -215,34 +256,103 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
     onClose();
   }, [stopAll, onClose]);
 
-  const apply = useCallback(() => {
-    const editor = getEditor();
-    const items = toInsertItems(records, outline);
-    // 入れる直前に editor から探す。消えたブロックは missing に数えられる
-    const result = insertPaperNotes(editor, outline, items, { lockedColumnNames: (id) => lockedColumnNames(editor, id) });
-    // エディタの守りが変更を黙って捨てることがあるので、入れたあとの文書で確かめ、無いものは入れられなかった数に回す
-    const checked = verifyInserted(editor, result.insertedBlocks);
-    const insertedBlocks = checked.ok;
-    const inserted = insertedBlocks.length;
-    const missing = result.missing + checked.lost.length;
-    // 入れた段落を編集履歴の素に溜める（本文には何も足さない）
-    if (noteId && source) {
-      for (const b of insertedBlocks) {
-        const item = items.find((it) => it.recordId === b.recordId);
-        logPaperInput(noteId, {
-          blockId: b.id,
-          sourceFileId: source.fileId,
-          model,
-          ...(item?.edited ? { edited: true as const } : {}),
-          ...(b.cell ? { cell: { row: b.cell[0], col: b.cell[1] } } : {}),
-        });
+  const apply = useCallback(async () => {
+    // 二度押しを防ぐ（線のメモの保存を待つ間も、本文へ重ねて入れない）
+    if (applyingRef.current) return;
+    applyingRef.current = true;
+    setApplying(true);
+    try {
+      const editor = getEditor();
+      const items = toInsertItems(records, outline);
+      // 入れる直前に editor から探す。消えたブロックは missing に数えられる
+      const result = insertPaperNotes(editor, outline, items, { lockedColumnNames: (id) => lockedColumnNames(editor, id) });
+      // エディタの守りが変更を黙って捨てることがあるので、入れたあとの文書で確かめ、無いものは入れられなかった数に回す
+      const checked = verifyInserted(editor, result.insertedBlocks);
+      const insertedBlocks = checked.ok;
+      const inserted = insertedBlocks.length;
+      const missing = result.missing + checked.lost.length;
+      // 入れた段落を編集履歴の素に溜める（本文には何も足さない）
+      if (noteId && source) {
+        for (const b of insertedBlocks) {
+          const item = items.find((it) => it.recordId === b.recordId);
+          logPaperInput(noteId, {
+            blockId: b.id,
+            sourceFileId: source.fileId,
+            model,
+            ...(item?.edited ? { edited: true as const } : {}),
+            ...(b.cell ? { cell: { row: b.cell[0], col: b.cell[1] } } : {}),
+          });
+        }
       }
+      // 矢印の横の書き込みは、確かめた線のメモとして 1 件ずつ保存する。
+      // 線が消えていた・保存に失敗したものは入れられなかった数に足す。保存の対象は開いたときの steps の番号で引き直す
+      const memoItems = toEdgeMemoItems(records);
+      let memos = 0;
+      let memoMissing = 0;
+      // 残せなかった矢印のメモの行。確かめた文を捨てないよう、この行だけ一覧に残して閉じない
+      const failedIds = new Set<string>();
+      if (memoItems.length > 0) {
+        const fresh = buildPaperFlow(getFlowGraph?.(), steps);
+        for (const it of memoItems) {
+          const target = onCreateEdgeMemo ? fresh.targetOf(it.edge.from, it.edge.to) : null;
+          if (!target || !onCreateEdgeMemo) {
+            memoMissing += 1;
+            failedIds.add(it.recordId);
+            continue;
+          }
+          try {
+            await onCreateEdgeMemo(it.text, target);
+            memos += 1;
+          } catch {
+            memoMissing += 1;
+            failedIds.add(it.recordId);
+          }
+        }
+      }
+      // ステップのメモ: 保存の直前に、そのブロックがまだ文書にあるかを確かめる。無い・保存に失敗したものは入れられなかった数に足す
+      const stepItems = toStepMemoItems(records);
+      if (stepItems.length > 0) {
+        const liveBlockIds = new Set(collectAllSteps(editor?.document ?? []).map((s) => s.blockId));
+        for (const it of stepItems) {
+          const target = steps[it.step - 1];
+          if (!target || !onCreateStepMemo || !liveBlockIds.has(target.blockId)) {
+            memoMissing += 1;
+            failedIds.add(it.recordId);
+            continue;
+          }
+          try {
+            await onCreateStepMemo(it.text, target);
+            memos += 1;
+          } catch {
+            memoMissing += 1;
+            failedIds.add(it.recordId);
+          }
+        }
+      }
+      let message = "";
+      if (inserted > 0 || memos === 0) {
+        message = t("paperNotes.applied", { n: String(inserted) });
+        if (missing + memoMissing > 0) message += t("paperNotes.appliedMissing", { m: String(missing + memoMissing) });
+        if (memos > 0) message += t("paperNotes.appliedMemos", { k: String(memos) });
+      } else {
+        // メモだけのとき。本文の「0 件」は出さない
+        message = t("paperNotes.appliedMemos", { k: String(memos) }).replace(/^[\s。.]+/, "");
+        if (missing + memoMissing > 0) message += t("paperNotes.appliedMissing", { m: String(missing + memoMissing) });
+      }
+      onNotify?.(message);
+      if (failedIds.size > 0) {
+        // 入った行は一覧から外す（もう一度押しても本文へ重ねて入らない）。残った行は、本文の場所を選び直して入れられる
+        setRecords((rs) => rs.filter((r) => failedIds.has(r.id)).map((r) => ({ ...r, edge: null, readEdge: null, stepMemo: null, readStepMemo: null })));
+        setSelectedId(null);
+        return;
+      }
+      close();
+    } finally {
+      // 途中で例外が出ても、ボタンが押せないまま固まらないようにする
+      applyingRef.current = false;
+      setApplying(false);
     }
-    let message = t("paperNotes.applied", { n: String(inserted) });
-    if (missing > 0) message += t("paperNotes.appliedMissing", { m: String(missing) });
-    onNotify?.(message);
-    close();
-  }, [getEditor, noteId, records, outline, source, model, onNotify, close]);
+  }, [getEditor, noteId, records, outline, steps, source, model, onNotify, close, getFlowGraph, onCreateEdgeMemo, onCreateStepMemo]);
 
   // Esc で閉じる（読み取り中は「やめる」と同じ）。確かめている間は閉じない
   useEffect(() => {
@@ -277,7 +387,16 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
       onCellChange={(id, cell) => setRecords((rs) => setCell(rs, id, cell))}
       onExclude={(id) => setRecords((rs) => exclude(rs, id))}
       onRestore={(id) => setRecords((rs) => restore(rs, id))}
-      onApply={apply}
+      onEdgeChange={(id, edge) => setRecords((rs) => setEdge(rs, id, edge))}
+      onStepMemoChange={(id, step) => setRecords((rs) => setStepMemo(rs, id, step))}
+      memoTargets={
+        flow.printed
+          ? { steps: !!onCreateStepMemo, edges: onCreateEdgeMemo ? flow.edges : [] }
+          : undefined
+      }
+      steps={steps}
+      applying={applying}
+      onApply={() => void apply()}
       errorMessage={errorMessage}
       onRetry={() => source && void read(source)}
     />

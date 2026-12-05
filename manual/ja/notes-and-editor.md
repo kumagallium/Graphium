@@ -47,14 +47,18 @@ Graphium は `⌘⇧N`（Windows/Linux は `Ctrl+Shift+N`）を「新規ノー�
 
 その下の **ノート** / **ナレッジ** / **素材** / **チャット** のタブは、左のナビの中身だけを切り替えます。右の画面は変わりません。**チャット** タブには、[ノートについてではない会話](/ja/ai-chat-and-ask#ノートを開かずに話す)が並びます。開いた画面に合わせてタブは自動で切り替わり、選んだタブは覚えられます。
 
-**ノート** タブには、**テンプレート**、**プロセス**、**共有フォルダ**、**ラベル** が並び、その下に **すべてのノート** とフォルダが続きます。増えていくフォルダの一覧を最後に置いているので、短い項目が下へ押し出されません。
+**ノート** タブは、上から次の順に並びます。
 
-共有フォルダを設定している場合、**共有フォルダ** は次の位置に出ます。開くと、同じ種類の共有分が見られます。
+- **メモ**。右の数字が件数です。行にカーソルを合わせると出る **+** は、`⌘⇧M` と同じです。
+- 区切り線をはさんで、**テンプレート**、**プロセス**
+- **ラベル**。最初は畳まれていて、見出しを押すと開きます。開いたか畳んだかは、端末が覚えます。
+- **すべてのノート** とフォルダ
 
-- **ノート** タブでは、**テンプレート** と **プロセス** の次
-- **ナレッジ** と **素材** のタブでは、一番下
+増えていくフォルダの一覧を最後に置いているので、短い項目が下へ押し出されません。
 
-![左のナビをタブごとに 4 つ並べた図。上はどれも同じで、⌘K の付いた Search、+ Note、スマートフォンのアイコンと 3 が付いた Bring in。Notes のタブには Templates・Processes・Shared folder、その下に Input・Result・Step・Parameter・Tool の入った Labels、最後に All Notes。Knowledge のタブには Topics・Q&A・Claims・Insights（どちらも Preview の印付き）・Summaries、続けて Log と Upkeep、細い線をはさんで Shared folder。Materials のタブには Memos・Images・Documents・Data・Videos・Audio・URLs・AI conversations と、細い線をはさんで Shared folder。Chat のタブには + New chat と、Today・Yesterday・Previous 7 days・Older ごとの会話。下端には Skill と Global Graph、その下に 4 つのアイコンの並び（歯車の Settings〔AI が接続されていると緑の点〕・Trash & Archive・? の Ask how to・Release Notes）。](/screenshots/sidebar-tabs.png)
+<Badge type="tip" text="v0.193.0 (2026-12-05) で追加" /> 共有フォルダを設定している場合は、タブの上に **自分** / **共有** の切り替えが出ます。アプリを開き直すと、**自分** から始まります。**共有** を選ぶと、右に共有フォルダの画面が開き、左のタブも共有分のものに変わります。くわしくは[共有フォルダの見方](/ja/storage-and-sync#browse-and-fork)を見てください。
+
+![左のナビを 5 つ並べた図。Mine（自分）の側のタブごとに 4 つと、Shared（共有）の側が 1 つ。上はどれも同じで、⌘K の付いた Search、+ Note、スマートフォンのアイコンと 3 が付いた Bring in。その下に Mine / Shared の切り替えとタブ。Mine の側の Notes のタブには Memos、細い線をはさんで Templates・Processes、畳まれた Labels、最後に All Notes とフォルダ。Knowledge のタブには Topics・Q&A・Claims・Insights（どちらも Preview の印付き）・Summaries、続けて Log と Upkeep。Materials のタブには Images・Documents・Data・Videos・Audio・URLs・AI conversations。Chat のタブには + New chat と、Today・Yesterday・Previous 7 days・Older ごとの会話。Shared の側では、Bring in の下に Chat の行が出て、タブは Notes・Knowledge・Materials の 3 つ。Notes のタブには Templates・Processes・Labels・Notes（選択中）・Proposals が件数つきで並び、その下の Shared folder の節に All shared folders・Whole lab・Bread team と、それぞれの中のフォルダが字下げで並ぶ。下端には Skill と Global Graph、その下に 4 つのアイコンの並び（歯車の Settings〔AI が接続されていると緑の点〕・Trash & Archive・? の Ask how to・Release Notes）。](/screenshots/sidebar-tabs.png)
 
 **すべてのノート** は、全ノートを表で見せます。表には、検索ボックス（「検索...」）と件数表示（「12 / 40 件」）が付いています。検索ボックスは、タイトル、画像から読み取った文字、ノート本文を探します <Badge type="tip" text="v0.39.0 (2026-08-17) で追加" />。本文だけが一致した行には **本文** バッジが付き、カーソルを乗せると一致した箇所が見えます。
 
@@ -168,7 +172,7 @@ Graphium は `⌘⇧N`（Windows/Linux は `Ctrl+Shift+N`）を「新規ノー�
   - 畳んだ見出しの中で何ページも変わるときは、同じ位置の線を 1 本にまとめ、「2〜5 ページ」のように範囲で出します。
   - 線は、印刷と同じ決まりで計算した目安です。実際の印刷と、数行ずれることがあります。
   - 印刷の 1 ページ目には題名と日時が付きます。線は、それも数えています。
-  - 印刷のとき本文のあとに付く来歴グラフは、数えません。
+  - 印刷のとき本文のあとに付く図（ステップの図・来歴グラフ）は、数えません。
   - ページ番号やヘッダー・フッターは、印刷されません。
 - 本文の領域が用紙より狭いとき（小さな画面で右パネルを開いているときなど）は、通常の流れる本文に戻ります。本文の右上に小さなアイコンが出て、マウスを載せると理由が分かります。縮小するか右パネルを閉じると、用紙の表示に戻ります。用紙を縮めて収めることはありません。同じ理由で、用紙が出ているノートでは、右パネルを開くと用紙が隠れてしまう場合に、右パネルは自動では開きません。手で開くのは、いつでもできます。
 - サイドピークとモバイルでは、常に通常の表示です。
@@ -970,7 +974,7 @@ m  = n0 * col("配合", "比率")
 
 スラッシュメニューの **メモ** を選ぶと、**メモを選択** のピッカーが開きます。これまでに書き留めたメモが、すべて並びます。対象は次の 2 種類です。
 
-- クイックメモ。`⌘⇧M`（Windows/Linux は `Ctrl+Shift+M`）で書けます。サイドバーの **素材** タブで **メモ** にカーソルを合わせると出る **+** でも書けます。
+- クイックメモ。`⌘⇧M`（Windows/Linux は `Ctrl+Shift+M`）で書けます。サイドバーの **ノート** タブで **メモ** にカーソルを合わせると出る **+** でも書けます。
 - スマホから書いた、自分向けのメモ
 
 選ぶと、元のメモとつながったままの引用ブロックとして、ノートに入ります。メモが書き直されたときは気づくことができ、新しい本文を取り込めます（[くわしくは](/ja/mobile#quoted-memos)）。外出先での記録は、[スマホでの記録](/ja/mobile)を参照してください。

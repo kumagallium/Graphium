@@ -297,6 +297,31 @@ talks to LLM and embedding backends.
   refused with `MODEL_NO_VISION`. Like the other write routes it sits inside
   the cross-site write-origin guard, and the result is only a proposal the
   user checks before anything is added to the note.
+  The body may also carry `flow: { edges: [{ from, to }] }`: pairs of step
+  numbers (up to 200; integers in 1..step count; `from` != `to`; any other
+  shape is a 400). The client sends only the pairs a line memo can be attached
+  to (an order-only line, or a line that joins two steps through one material;
+  the same test as `network-graph/edge-memo.ts`). Only when `flow` is present
+  does the instruction text carry a description of the diagram and the list of
+  arrows, and the model returns `edge` (`[from, to]` or null) for each
+  addition; the server keeps only pairs found in the list (a reversed pair is
+  turned to the listed direction). The model also returns `diagram` (whether
+  the writing sits on the diagram); the server reads it only when `flow` is
+  present, and when `diagram` is true (whether or not `edge` is set) it sets
+  `after` and `cell` to null. `flow: { edges: [] }` counts as "a diagram is
+  present" (no arrow between steps) and the instruction text still describes
+  the diagram. Without `flow` the instruction text is unchanged. The client
+  does not put an addition with `edge` into the body: after the user checks it
+  in the list, it is saved as a line memo (`MemoSourceEdge { graph: "steps",
+  from, to }` plus the note's `sourceNote`), and just before saving the client
+  looks the line up again in the current graph. An addition with `diagram`
+  true, no `edge` and a `step` is saved, after the check, as a block memo of
+  that step (`sourceNote: { fileId, blockId, blockText }`, no `sourceEdge`);
+  just before saving the client confirms the step is still in the document.
+  Neither kind of memo is recorded in `summary.paperInputs`. The **Steps**
+  panel counts block memos (this note, with a `blockId`, no `sourceEdge`, not
+  archived or trashed) per step and shows the count on the step card
+  (`network-graph/step-memo.ts`).
   "Write by voice" (the microphone at the top right of the note) can also pass
   each utterance that is not a voice cue to `POST /api/meeting/voice-turn`,
   when an AI model is connected and the setting is on (the default). The
@@ -640,7 +665,10 @@ talks to LLM and embedding backends.
   global graph, asset graph) stay on cytoscape (canvas), which
   scales better for large force-directed views;
   `provToCytoscapeElements` also still feeds printing, where the graph is
-  rasterized to a PNG and appended to the printed note. The global graph's
+  rasterized to a PNG and appended to the printed note. When the note has at least one line between steps,
+  `pdf-export/print-flow.ts` is used instead: it lays out the graph from
+  `provDocToFlowGraph` with ELK and draws it as an SVG (labels are set through
+  `textContent`); other notes keep the PNG. The global graph's
   overview adds three structure-derived transforms on top of the raw
   cytoscape rendering: folding leaves (single-link non-focus nodes) into a
   `+n` on their parent, sizing nodes by reach (how many other focus-kind
