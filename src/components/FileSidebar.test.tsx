@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 // FileSidebar の「メモ」入口のテスト。
 // 上段（「+ ノート」と「ファイル取り込み」）には「+ メモ」を置かず、
-// メモは素材の節の「メモ」行の ＋ から作る（design.md 2026-10-20）。
+// メモはノートのタブ先頭の「メモ」行の ＋ から作る（タブ表示。1 列の並びでは素材の中。2026-12-05）。
 
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { render, fireEvent, cleanup, screen } from "@testing-library/react";
+import { render, fireEvent, cleanup, screen, within } from "@testing-library/react";
 // FileSidebar → PdfViewer → react-pdf が jsdom に無い DOMMatrix を要求するので差し替える
 vi.mock("react-pdf", () => ({ Document: () => null, Page: () => null, pdfjs: { GlobalWorkerOptions: {} } }));
 vi.mock("react-pdf/dist/Page/TextLayer.css", () => ({}));
@@ -48,7 +48,7 @@ function renderSidebar(extra: Partial<FileSidebarProps> = {}) {
 
 describe("FileSidebar のメモ入口", () => {
   it("上段に「+ メモ」ボタンは無い", () => {
-    const { queryByText } = renderSidebar({ defaultTab: "materials", onNewMemo: () => {}, onOpenIntake: () => {} });
+    const { queryByText } = renderSidebar({ defaultTab: "notes", onNewMemo: () => {}, onOpenIntake: () => {} });
     expect(queryByText("+ メモ")).toBeNull();
     expect(queryByText("+ Memo")).toBeNull();
   });
@@ -56,7 +56,7 @@ describe("FileSidebar のメモ入口", () => {
   it("メモ行の ＋ を押すと onNewMemo が呼ばれ、一覧は開かない", () => {
     const onNewMemo = vi.fn();
     const onShowMemos = vi.fn();
-    const { container } = renderSidebar({ defaultTab: "materials", onNewMemo, onShowMemos });
+    const { container } = renderSidebar({ defaultTab: "notes", onNewMemo, onShowMemos });
     const plus = container.querySelector<HTMLButtonElement>('button[data-tooltip*="M"][aria-label]');
     expect(plus).not.toBeNull();
     fireEvent.click(plus!);
@@ -65,7 +65,7 @@ describe("FileSidebar のメモ入口", () => {
   });
 
   it("0 件でもメモ行は出て、数字は出さない", () => {
-    const { container } = renderSidebar({ defaultTab: "materials", onNewMemo: () => {}, memoCount: 0 });
+    const { container } = renderSidebar({ defaultTab: "notes", onNewMemo: () => {}, memoCount: 0 });
     const row = container.querySelector(".group.relative");
     expect(row).not.toBeNull();
     expect(row!.textContent).not.toMatch(/\d/);
@@ -79,7 +79,7 @@ describe("FileSidebar のメモ入口", () => {
   }
 
   it("選択中は ＋ を出したまま、件数をその左に置く（hover でも隠さない）", () => {
-    const { container } = renderSidebar({ defaultTab: "materials", onNewMemo: () => {}, memoCount: 3, memosActive: true });
+    const { container } = renderSidebar({ defaultTab: "notes", onNewMemo: () => {}, memoCount: 3, memosActive: true });
     const { button, count } = memoRow(container);
     expect(button.className).toMatch(/(^|\s)pr-7(\s|$)/);
     expect(button.className).not.toContain("md:pr-2");
@@ -87,24 +87,101 @@ describe("FileSidebar のメモ入口", () => {
   });
 
   it("選択していないときは hover で件数と ＋ を入れ替え、hover の無い幅では ＋ の分を空ける", () => {
-    const { container } = renderSidebar({ defaultTab: "materials", onNewMemo: () => {}, memoCount: 3 });
+    const { container } = renderSidebar({ defaultTab: "notes", onNewMemo: () => {}, memoCount: 3 });
     const { button, count } = memoRow(container);
     expect(button.className).toContain("pr-7 md:pr-2");
     expect(count.className).toContain("md:group-hover:invisible");
   });
 
   it("onNewMemo が無ければ ＋ は出さない", () => {
-    const { container } = renderSidebar({ defaultTab: "materials" });
+    const { container } = renderSidebar({ defaultTab: "notes" });
     expect(container.querySelector(".group.relative button[aria-label]")).toBeNull();
   });
 });
 
 describe("FileSidebar のタブ", () => {
-  it("タブを押すと中身が切り替わる（ノート → 素材でメモ行が出る）", () => {
+  it("タブを押すと中身が切り替わる（メモ行はノートのタブにあり、素材のタブには無い）", () => {
     const { container } = renderSidebar({ onNewMemo: () => {} });
-    expect(container.querySelector(".group.relative")).toBeNull();
-    fireEvent.click(screen.getByRole("tab", { name: /素材|Materials/i }));
     expect(container.querySelector(".group.relative")).not.toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: /素材|Materials/i }));
+    expect(container.querySelector(".group.relative")).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: /ノート|Notes/i }));
+    expect(container.querySelector(".group.relative")).not.toBeNull();
+  });
+
+  it('layout: "sections" ではメモ行が素材の中に残る', () => {
+    const { container } = renderSidebar({ layout: "sections", onNewMemo: () => {} });
+    expect(container.querySelector(".group.relative")).not.toBeNull();
+  });
+
+  it("メモの一覧を開く（memosActive）と、素材のタブからノートのタブに切り替わる", () => {
+    const props = {
+      activeFileId: null,
+      onSelect: () => {},
+      onNewNote: () => {},
+      onRefresh: () => {},
+      onShowReleaseNotes: () => {},
+      onShowSettings: () => {},
+      agentConfigured: true,
+      recentNotes: [],
+      onShowNoteList: () => {},
+      onShowAssetGallery: () => {},
+      onShowLabelGallery: () => {},
+      activeAssetType: null,
+      activeLabel: null,
+      onShowMemos: () => {},
+    } as unknown as FileSidebarProps;
+    const ui = (extra: Partial<FileSidebarProps>) => (
+      <LocaleProvider>
+        <FileSidebar {...props} {...extra} />
+      </LocaleProvider>
+    );
+    const { rerender } = render(ui({ defaultTab: "materials" }));
+    expect(screen.getByRole("tab", { name: /素材|Materials/ }).getAttribute("aria-selected")).toBe("true");
+    rerender(ui({ defaultTab: "materials", memosActive: true }));
+    expect(screen.getByRole("tab", { name: /ノート|Notes/ }).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("つながりの一覧を開く（memoConnectionsActive）と、素材のタブからノートのタブに切り替わる", () => {
+    const props = {
+      activeFileId: null,
+      onSelect: () => {},
+      onNewNote: () => {},
+      onRefresh: () => {},
+      onShowReleaseNotes: () => {},
+      onShowSettings: () => {},
+      agentConfigured: true,
+      recentNotes: [],
+      onShowNoteList: () => {},
+      onShowAssetGallery: () => {},
+      onShowLabelGallery: () => {},
+      activeAssetType: null,
+      activeLabel: null,
+      onShowMemos: () => {},
+      onShowMemoConnections: () => {},
+      memoConnectionCount: 2,
+    } as unknown as FileSidebarProps;
+    const ui = (extra: Partial<FileSidebarProps>) => (
+      <LocaleProvider>
+        <FileSidebar {...props} {...extra} />
+      </LocaleProvider>
+    );
+    const { rerender } = render(ui({ defaultTab: "materials" }));
+    rerender(ui({ defaultTab: "materials", memoConnectionsActive: true }));
+    expect(screen.getByRole("tab", { name: /ノート|Notes/ }).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("ラベルの節は最初は畳まれていて、保存された開閉があればそれに従う", () => {
+    const noteIndex = {
+      notes: [{ noteId: "n1", title: "Baguette", labels: [{ label: "material", preview: "flour" }] }],
+    } as unknown as FileSidebarProps["noteIndex"];
+    const { unmount } = renderSidebar({ noteIndex, onSelectFolder: () => {} });
+    const header = () => screen.getByText(/^ラベル$|^Labels$/).closest("button")!;
+    expect(header().getAttribute("aria-expanded")).toBe("false");
+    unmount();
+    localStorage.setItem("graphium-sidebar-section:labels", "1");
+    renderSidebar({ noteIndex, onSelectFolder: () => {} });
+    expect(header().getAttribute("aria-expanded")).toBe("true");
   });
 
   it("タブを押しても右の画面は切り替えない", () => {
@@ -259,29 +336,165 @@ describe("FileSidebar のタブ", () => {
     expect(screen.getByRole("tab", { name: /ノート|Notes/ }).getAttribute("aria-selected")).toBe("true");
   });
 
-  it("共有フォルダの行が 3 つのタブの一番下に出て、押すとタブごとの種類で呼ばれる", () => {
-    const onShowSharedLibrary = vi.fn();
-    renderSidebar({ onShowSharedLibrary, onShowWikiList: () => {}, aiAvailable: true, agentConfigured: true });
-    const sharedBtn = () => screen.getByRole("button", { name: /共有フォルダ|Shared folder/ });
-    fireEvent.click(sharedBtn());
-    expect(onShowSharedLibrary).toHaveBeenLastCalledWith("note");
-    fireEvent.click(screen.getByRole("tab", { name: /ナレッジ|Knowledge/ }));
-    fireEvent.click(sharedBtn());
-    expect(onShowSharedLibrary).toHaveBeenLastCalledWith("knowledge");
-    fireEvent.click(screen.getByRole("tab", { name: /素材|Materials/ }));
-    fireEvent.click(sharedBtn());
-    expect(onShowSharedLibrary).toHaveBeenLastCalledWith("asset");
+  it("自分／共有の切り替えは onShowSharedLibrary があるときだけ出る", () => {
+    const { unmount } = renderSidebar({ onShowSharedLibrary: () => {} });
+    const group = screen.getByRole("radiogroup");
+    expect(group.querySelectorAll('[role="radio"]')).toHaveLength(2);
+    expect(screen.getByRole("radio", { name: /自分|Mine/ }).getAttribute("aria-checked")).toBe("true");
+    unmount();
+    renderSidebar({});
+    expect(screen.queryByRole("radiogroup")).toBeNull();
   });
 
-  it("onShowSharedLibrary が無ければどのタブにも共有フォルダの行は出ない", () => {
-    renderSidebar({ onShowWikiList: () => {}, aiAvailable: true, agentConfigured: true });
+  it("切り替えがあるとき、どのタブにも「共有フォルダ」の行は出ない", () => {
+    renderSidebar({ onShowSharedLibrary: () => {}, onShowWikiList: () => {}, aiAvailable: true, agentConfigured: true });
     for (const name of [/ノート|Notes/, /ナレッジ|Knowledge/, /素材|Materials/]) {
       fireEvent.click(screen.getByRole("tab", { name }));
       expect(screen.queryByRole("button", { name: /共有フォルダ|Shared folder/ })).toBeNull();
     }
   });
 
-  it("ナレッジのタブで sharedLibraryActive が true になってもタブは動かない", () => {
+  it("「共有」を押すと、いまのタブに対応する種類で onShowSharedLibrary が呼ばれる", () => {
+    const onShowSharedLibrary = vi.fn();
+    renderSidebar({ onShowSharedLibrary, onShowWikiList: () => {}, aiAvailable: true, agentConfigured: true });
+    const pickShared = () => fireEvent.click(screen.getByRole("radio", { name: /^(共有|Shared)$/ }));
+    const pickOwn = () => fireEvent.click(screen.getByRole("radio", { name: /自分|Mine/ }));
+    pickShared();
+    expect(onShowSharedLibrary).toHaveBeenLastCalledWith("note");
+    pickOwn();
+    fireEvent.click(screen.getByRole("tab", { name: /ナレッジ|Knowledge/ }));
+    pickShared();
+    expect(onShowSharedLibrary).toHaveBeenLastCalledWith("knowledge");
+    pickOwn();
+    fireEvent.click(screen.getByRole("tab", { name: /素材|Materials/ }));
+    pickShared();
+    expect(onShowSharedLibrary).toHaveBeenLastCalledWith("asset");
+  });
+
+  it("共有の側ではチャットのタブが出ない", () => {
+    renderSidebar({ onShowSharedLibrary: () => {}, chatNav: <div>chat-list</div> } as Partial<FileSidebarProps>);
+    expect(screen.getByRole("tab", { name: /チャット|Chat/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: /^(共有|Shared)$/ }));
+    expect(screen.queryByRole("tab", { name: /チャット|Chat/ })).toBeNull();
+  });
+
+  // 共有の側のタブパネルにある行の名前を上から並べる
+  const sharedRowNames = () =>
+    within(screen.getByRole("tabpanel"))
+      .getAllByRole("button")
+      .map((b) => b.textContent ?? "");
+
+  it("共有の側のノートのタブにはテンプレート・プロセス・ラベル・ノート・提案の行がこの順で並ぶ", () => {
+    renderSidebar({ onShowSharedLibrary: () => {} });
+    fireEvent.click(screen.getByRole("radio", { name: /^(共有|Shared)$/ }));
+    const names = sharedRowNames();
+    expect(names).toHaveLength(5);
+    const order = [/テンプレート|Templates/, /プロセス|Processes/, /ラベル|Labels/, /^(ノート|Notes)$/, /提案|Proposals/];
+    order.forEach((re, i) => expect(names[i]).toMatch(re));
+  });
+
+  it("共有の側のナレッジ・素材のタブにはそれぞれ 1 行だけ並ぶ", () => {
+    renderSidebar({ onShowSharedLibrary: () => {}, onShowWikiList: () => {}, aiAvailable: true, agentConfigured: true });
+    fireEvent.click(screen.getByRole("radio", { name: /^(共有|Shared)$/ }));
+    fireEvent.click(screen.getByRole("tab", { name: /ナレッジ|Knowledge/ }));
+    expect(sharedRowNames()).toHaveLength(1);
+    expect(sharedRowNames()[0]).toMatch(/ナレッジ|Knowledge/);
+    fireEvent.click(screen.getByRole("tab", { name: /素材|Materials/ }));
+    expect(sharedRowNames()).toHaveLength(1);
+    expect(sharedRowNames()[0]).toMatch(/素材|Assets/);
+  });
+
+  it("共有の側で行を押すとその種類で、タブを押すとタブの種類で onShowSharedLibrary が呼ばれる", () => {
+    const onShowSharedLibrary = vi.fn();
+    renderSidebar({ onShowSharedLibrary, onShowWikiList: () => {}, aiAvailable: true, agentConfigured: true });
+    fireEvent.click(screen.getByRole("radio", { name: /^(共有|Shared)$/ }));
+    fireEvent.click(within(screen.getByRole("tabpanel")).getByRole("button", { name: /テンプレート|Templates/ }));
+    expect(onShowSharedLibrary).toHaveBeenLastCalledWith("template");
+    fireEvent.click(within(screen.getByRole("tabpanel")).getByRole("button", { name: /提案|Proposals/ }));
+    expect(onShowSharedLibrary).toHaveBeenLastCalledWith("proposal");
+    fireEvent.click(screen.getByRole("tab", { name: /ナレッジ|Knowledge/ }));
+    expect(onShowSharedLibrary).toHaveBeenLastCalledWith("knowledge");
+    fireEvent.click(screen.getByRole("tab", { name: /素材|Materials/ }));
+    expect(onShowSharedLibrary).toHaveBeenLastCalledWith("asset");
+  });
+
+  const NAV_BASE = {
+    tab: "note" as const,
+    counts: { note: 3, knowledge: 0, asset: 0, labels: 0, process: 0, template: 5, proposal: 0 },
+    scope: null,
+    folders: [] as { root: string; label: string }[],
+  };
+
+  it("sharedLibraryNav の tab の行が選択中の見た目になり、件数が 1 以上の行だけ件数が出る", () => {
+    renderSidebar({ onShowSharedLibrary: () => {}, sharedLibraryActive: true, sharedLibraryNav: NAV_BASE });
+    const rows = within(screen.getByRole("tabpanel")).getAllByRole("button");
+    const noteRow = rows.find((b) => /^(ノート|Notes)\d*$/.test(b.textContent ?? ""))!;
+    const templateRow = rows.find((b) => /テンプレート|Templates/.test(b.textContent ?? ""))!;
+    const labelsRow = rows.find((b) => /ラベル|Labels/.test(b.textContent ?? ""))!;
+    expect(noteRow.className).toContain("font-semibold");
+    expect(templateRow.className).not.toContain("font-semibold");
+    expect(noteRow.textContent).toContain("3");
+    expect(templateRow.textContent).toContain("5");
+    expect(labelsRow.textContent).not.toMatch(/\d/);
+  });
+
+  it("共有フォルダが 2 件以上のときだけ「共有フォルダ」の節に「すべて」と各フォルダの行が出て、押すと共有先つきで呼ばれる", () => {
+    const onShowSharedLibrary = vi.fn();
+    const folders = [
+      { root: "/a", label: "FolderA" },
+      { root: "/b", label: "FolderB" },
+    ];
+    const { unmount } = renderSidebar({
+      onShowSharedLibrary,
+      sharedLibraryActive: true,
+      sharedLibraryNav: { ...NAV_BASE, folders },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /FolderB/ }));
+    expect(onShowSharedLibrary).toHaveBeenLastCalledWith(undefined, "/b");
+    fireEvent.click(screen.getByRole("button", { name: /すべての共有フォルダ|All shared folders/ }));
+    expect(onShowSharedLibrary).toHaveBeenLastCalledWith(undefined, null);
+    unmount();
+    // 1 件だけなら節は出ない
+    renderSidebar({
+      onShowSharedLibrary,
+      sharedLibraryActive: true,
+      sharedLibraryNav: { ...NAV_BASE, folders: [folders[0]] },
+    });
+    expect(screen.queryByRole("button", { name: /FolderA/ })).toBeNull();
+  });
+
+  it("sharedLibraryActive が true になると「共有」に、自分の棚の画面（noteListActive）に替わると「自分」に戻る", () => {
+    const base = {
+      activeFileId: null,
+      onSelect: () => {},
+      onNewNote: () => {},
+      onRefresh: () => {},
+      onShowReleaseNotes: () => {},
+      onShowSettings: () => {},
+      agentConfigured: true,
+      recentNotes: [],
+      onShowNoteList: () => {},
+      onShowAssetGallery: () => {},
+      onShowLabelGallery: () => {},
+      activeAssetType: null,
+      activeLabel: null,
+      onShowSharedLibrary: () => {},
+    } as unknown as FileSidebarProps;
+    const ui = (extra: Partial<FileSidebarProps>) => (
+      <LocaleProvider>
+        <FileSidebar {...base} {...extra} />
+      </LocaleProvider>
+    );
+    const checked = (re: RegExp) => screen.getByRole("radio", { name: re }).getAttribute("aria-checked");
+    const { rerender } = render(ui({ sharedLibraryActive: false }));
+    expect(checked(/自分|Mine/)).toBe("true");
+    rerender(ui({ sharedLibraryActive: true }));
+    expect(checked(/^(共有|Shared)$/)).toBe("true");
+    rerender(ui({ sharedLibraryActive: false, noteListActive: true }));
+    expect(checked(/自分|Mine/)).toBe("true");
+  });
+
+  it("共有の側で右の画面の種類が替わると、左のタブも合わせる（knowledge → ナレッジのタブ）", () => {
     const base = {
       activeFileId: null,
       onSelect: () => {},
@@ -305,10 +518,17 @@ describe("FileSidebar のタブ", () => {
         <FileSidebar {...base} {...extra} />
       </LocaleProvider>
     );
-    const { rerender } = render(ui({ sharedLibraryActive: false }));
-    fireEvent.click(screen.getByRole("tab", { name: /ナレッジ|Knowledge/ }));
-    rerender(ui({ sharedLibraryActive: true }));
+    const { rerender } = render(ui({ sharedLibraryActive: true, sharedLibraryNav: NAV_BASE }));
+    rerender(ui({ sharedLibraryActive: true, sharedLibraryNav: { ...NAV_BASE, tab: "knowledge" } }));
     expect(screen.getByRole("tab", { name: /ナレッジ|Knowledge/ }).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("onShowSharedLibrary が無ければどのタブにも共有フォルダの行は出ない", () => {
+    renderSidebar({ onShowWikiList: () => {}, aiAvailable: true, agentConfigured: true });
+    for (const name of [/ノート|Notes/, /ナレッジ|Knowledge/, /素材|Materials/]) {
+      fireEvent.click(screen.getByRole("tab", { name }));
+      expect(screen.queryByRole("button", { name: /共有フォルダ|Shared folder/ })).toBeNull();
+    }
   });
 
   it("sections では共有フォルダの行は引数無しで呼ばれる", () => {
@@ -320,15 +540,11 @@ describe("FileSidebar のタブ", () => {
     expect(onShowSharedLibrary).toHaveBeenCalledWith();
   });
 
-  it("ノートのタブでは共有フォルダの行が「すべてのノート」より前にある", () => {
-    const { container } = renderSidebar({
-      onShowSharedLibrary: () => {},
-      onSelectFolder: () => {},
-    });
-    const shared = screen.getByRole("button", { name: /共有フォルダ|Shared folder/ });
-    const allNotes = screen.getByText(/すべてのノート|All Notes/);
-    expect(container.contains(allNotes)).toBe(true);
-    expect(shared.compareDocumentPosition(allNotes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  it("sections では切り替えは出ず、旧来の「共有フォルダ」の行が残る", () => {
+    localStorage.setItem("graphium-sidebar-section:library", "1");
+    renderSidebar({ layout: "sections", onShowSharedLibrary: () => {}, onSelectFolder: () => {} });
+    expect(screen.queryByRole("radiogroup")).toBeNull();
+    expect(screen.getByRole("button", { name: /共有フォルダ|Shared folder/ })).toBeTruthy();
   });
 
   it("ノートのタブではラベルの節が「すべてのノート」（伸びるフォルダの一覧）より前にある", () => {
@@ -349,13 +565,13 @@ describe("FileSidebar のメモのつながり入口", () => {
   const NAV = /^(つながり|Connections)$/;
 
   it("memoConnectionCount が 0 のときは「つながり」の行を出さない", () => {
-    renderSidebar({ defaultTab: "materials", memoConnectionCount: 0, onShowMemoConnections: () => {} });
+    renderSidebar({ defaultTab: "notes", memoConnectionCount: 0, onShowMemoConnections: () => {} });
     expect(screen.queryByText(NAV)).toBeNull();
   });
 
   it("1 以上なら行が出て件数が見え、押すと onShowMemoConnections が呼ばれる", () => {
     const onShowMemoConnections = vi.fn();
-    renderSidebar({ defaultTab: "materials", memoConnectionCount: 4, onShowMemoConnections });
+    renderSidebar({ defaultTab: "notes", memoConnectionCount: 4, onShowMemoConnections });
     const row = screen.getByText(NAV).closest("button")!;
     expect(row.textContent).toContain("4");
     fireEvent.click(row);

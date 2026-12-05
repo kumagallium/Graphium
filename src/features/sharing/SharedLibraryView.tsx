@@ -131,8 +131,10 @@ type Props = {
   tabRequest?: { tab: SharedLibraryTab; nonce: number } | null;
   /** 種類のタブを出さない（左ナビが種類の切り替えを持っているとき） */
   hideTabs?: boolean;
-  /** いま開いている種類を外へ知らせる（左ナビの選択中の行に使う） */
-  onActiveTabChange?: (tab: SharedLibraryTab) => void;
+  /** 共有先（共有フォルダ）で絞る依頼（左ナビから）。root が null なら全部。nonce は同じ値の再依頼でも効かせる用 */
+  scopeRequest?: { root: string | null; nonce: number } | null;
+  /** いまの種類・件数・共有先を外へ知らせる（左ナビの行に使う） */
+  onNavStateChange?: (state: SharedLibraryNavState) => void;
   /**
    * 共有ノート内の画像・ファイル（extra.blobs）を自分の素材として取り込む。
    * blob root 未設定などで取り込めない環境では未指定にする（操作を出さない）。
@@ -151,6 +153,16 @@ type Props = {
 // report は SharedEntryType としては予約されており
 // データ層は読み書きできるが、UI に「Share」エントリポイントが整うまで非表示。
 // asset タブは reference + data-manifest を合算する（利用者からは「素材」1 種に見える）。
+/** 左ナビに知らせる、共有フォルダの画面のいまの状態 */
+export type SharedLibraryNavState = {
+  tab: SharedLibraryTab;
+  counts: Record<SharedLibraryTab, number>;
+  /** 絞っている共有先（null は全部） */
+  scope: string | null;
+  /** 共有先の一覧（2 件以上のときだけ左ナビに並べる） */
+  folders: { root: string; label: string }[];
+};
+
 const TAB_ORDER: { tab: SharedLibraryTab; labelKey: string; types: SharedEntryType[] }[] = [
   { tab: "note", labelKey: "library.tab.note", types: ["note"] },
   { tab: "knowledge", labelKey: "library.tab.knowledge", types: ["knowledge"] },
@@ -198,16 +210,13 @@ export function SharedLibraryView({
   initialTab = "note",
   tabRequest,
   hideTabs = false,
-  onActiveTabChange,
+  scopeRequest,
+  onNavStateChange,
   onImportBlob,
   onOpenNoteList,
 }: Props) {
   const uiT = useT();
   const [activeTab, setActiveTab] = useState<SharedLibraryTab>(initialTab);
-  useEffect(() => {
-    onActiveTabChange?.(activeTab);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- 知らせるのは種類が替わったときだけ
-  }, [activeTab]);
   // 反映済みの依頼の nonce。マウント時の依頼もここで反映する
   const appliedTabNonceRef = useRef<number | null>(null);
   useEffect(() => {
@@ -403,6 +412,24 @@ export function SharedLibraryView({
     return out;
   }, [entriesByTab, projection, sharedNoteIds]);
 
+  // 左ナビからの共有先の絞り込み
+  const appliedScopeNonceRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!scopeRequest || appliedScopeNonceRef.current === scopeRequest.nonce) return;
+    appliedScopeNonceRef.current = scopeRequest.nonce;
+    setScopeFilter(scopeRequest.root);
+  }, [scopeRequest]);
+  // いまの状態を左ナビへ知らせる
+  useEffect(() => {
+    onNavStateChange?.({
+      tab: activeTab,
+      counts,
+      scope: scopeFilter,
+      folders: shared.roots.map((root) => ({ root, label: scopeLabel(root) })),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 知らせる関数そのものは見ない
+  }, [activeTab, counts, scopeFilter, shared.roots, scopeLabel]);
+
   // 素材タブに仮想行として並べる「共有ノート内の画像・ファイル」の親ノート。
   // 行の組み立ては SharedLibraryTable 側（後続担当）が行う
   const blobParents = useMemo(
@@ -552,7 +579,7 @@ export function SharedLibraryView({
         </div>
 
         {/* 共有フォルダの絞り込み（2 件以上のときだけ）。範囲＝どの共有フォルダにあるか */}
-        {multiFolder && (
+        {multiFolder && !hideTabs && (
           <div
             className="mt-3 flex gap-1 overflow-x-auto"
             role="group"
@@ -582,7 +609,8 @@ export function SharedLibraryView({
         )}
 
         {/* タブ（左ナビが種類の切り替えを持っているときは出さない） */}
-        <div className={hideTabs ? "hidden" : "mt-3 flex gap-1 overflow-x-auto"}>
+        {!hideTabs && (
+        <div className="mt-3 flex gap-1 overflow-x-auto">
           {TAB_ORDER.map(({ tab, labelKey }) => {
             const isActive = activeTab === tab;
             const count = counts[tab];
@@ -604,6 +632,7 @@ export function SharedLibraryView({
             );
           })}
         </div>
+        )}
       </div>
 
       {/* リスト + 詳細パネル（既存サイドピークと同じ並置レイアウト） */}

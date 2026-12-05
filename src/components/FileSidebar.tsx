@@ -2,9 +2,6 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Image, FileText, Table, Video, Volume2, Link, StickyNote, Bot, History, Scissors, Wrench, PanelLeftClose, RefreshCw, Sparkles, Trash2, Settings as SettingsIcon, CircleHelp, Library, FilePlus, ArrowRight, Waypoints, FolderInput, Plus, LayoutTemplate, Search, Smartphone, MessageSquare, ListOrdered, House, MessagesSquare, Spline, Tag } from "lucide-react";
-
-/** 共有フォルダの画面の種類（features/sharing の SharedLibraryTab と同じ並び。components から features を引かないために写す） */
-type SharedNavTab = "note" | "knowledge" | "asset" | "labels" | "process" | "template" | "proposal";
 import { MeetingRecorderSidebar } from "../features/meeting-recorder/MeetingRecorderSidebar";
 import { VoiceWritingSidebar } from "../features/voice-writing/VoiceWritingSidebar";
 import { isVoiceWritingActive, useVoiceWriting } from "../features/voice-writing/store";
@@ -13,6 +10,16 @@ import { NewNoteSplitButton } from "./NewNoteSplitButton";
 import { AiUpgradeNotice } from "./AiUpgradeNotice";
 import { BackendStartingNotice, BackendUnavailableNotice } from "./BackendStatusNotice";
 import { CollapsibleSection } from "./CollapsibleSection";
+
+/** 共有フォルダの画面の種類（features/sharing の SharedLibraryTab と同じ並び。components から features を引かないために写す） */
+type SharedNavTab = "note" | "knowledge" | "asset" | "labels" | "process" | "template" | "proposal";
+/** 共有フォルダの画面のいまの状態（features/sharing の SharedLibraryNavState と同じ形） */
+type SharedNavState = {
+  tab: SharedNavTab;
+  counts: Record<SharedNavTab, number>;
+  scope: string | null;
+  folders: { root: string; label: string }[];
+};
 import { FolderTree } from "../features/note-context/FolderTree";
 import { buildFolderTree, collectFolderSource } from "../features/note-context/folder-tree-model";
 import { isTauri } from "../lib/platform";
@@ -203,9 +210,10 @@ export type FileSidebarProps = {
    * Library > Shared を開く（Phase 2c）。
    * shared root が未設定なら呼び出し側で undefined を渡し、項目自体を非表示にする。
    */
-  onShowSharedLibrary?: (tab?: SharedNavTab) => void;
-  /** 共有フォルダの画面でいま開いている種類（「共有」の側の選択中の行に使う） */
-  sharedLibraryTab?: SharedNavTab;
+  /** 共有フォルダの画面を開く。tab は種類、scope は共有先（null は全部。省くと変えない） */
+  onShowSharedLibrary?: (tab?: SharedNavTab, scope?: string | null) => void;
+  /** 共有フォルダの画面のいまの状態（「共有」の側の行の選択・件数・共有先に使う。開くまでは無い） */
+  sharedLibraryNav?: SharedNavState;
   /** Shared Library がアクティブか */
   sharedLibraryActive?: boolean;
   /** ノートに紐づかないチャットの一覧を開く。渡らなければ項目自体を出さない */
@@ -404,7 +412,7 @@ export function FileSidebar({
   trashCount = 0,
   onShowSharedLibrary,
   sharedLibraryActive = false,
-  sharedLibraryTab = "note",
+  sharedLibraryNav,
   onShowChatList,
   chatActive = false,
   chatCount = 0,
@@ -555,13 +563,15 @@ export function FileSidebar({
       ? [{ tab: "knowledge", icon: <Sparkles size={14} /> }]
       : id === "materials"
         ? [{ tab: "asset", icon: <Image size={14} /> }]
-        : [
-            { tab: "note", icon: <FileText size={14} /> },
+        : // 自分の側と同じ順（テンプレート → プロセス → ラベル → ノート）。提案は共有にしか無いので最後
+          [
+            { tab: "template", icon: <LayoutTemplate size={14} /> },
             { tab: "process", icon: <ListOrdered size={14} /> },
             { tab: "labels", icon: <Tag size={14} /> },
-            { tab: "template", icon: <LayoutTemplate size={14} /> },
+            { tab: "note", icon: <FileText size={14} /> },
             { tab: "proposal", icon: <MessageSquare size={14} /> },
           ];
+  const sharedLibraryTab: SharedNavTab = sharedLibraryNav?.tab ?? "note";
   // 右の画面の側で種類が替わったら（共有の記録を直接開いたときなど）、左のタブも合わせる
   useEffect(() => {
     if (!inShared || !sharedLibraryActive) return;
@@ -577,8 +587,9 @@ export function FileSidebar({
   // selectedFolder は判定にも署名にも使わない: 一覧を離れても null に戻らないため、
   // 一度フォルダを選ぶとチャットなど棚の無い画面でもノートのタブへ戻されてしまう。
   // フォルダを選べば noteListActive が立つので、それで足りる。
-  // sharedLibraryActive も使わない: 共有フォルダの行は 3 つのタブの一番下にあるので、
-  // 「開いたらノートのタブへ」が残ると、ナレッジのタブで行を押した直後にノートへ飛ばされる。
+  // sharedLibraryActive も使わない: 共有フォルダの画面はどのタブからも開くので、
+  // 「開いたらノートのタブへ」が残ると、ナレッジのタブで開いた直後にノートへ飛ばされる。
+  // （共有の側のタブは、下の effect が右の画面の種類に合わせる）
   // どの棚でもない画面（ノートを開いている・チャット等）は何もせず、最後のタブのまま。
   const derivedTab: SidebarTab | null =
     chatActive && chatTabAvailable
@@ -1596,9 +1607,30 @@ export function FileSidebar({
                 >
                   <span className="text-muted-foreground shrink-0">{icon}</span>
                   <span className="flex-1 text-left">{t(`library.tab.${target}`)}</span>
+                  {(sharedLibraryNav?.counts[target] ?? 0) > 0 && (
+                    <span className="text-xs text-muted-foreground">{sharedLibraryNav?.counts[target]}</span>
+                  )}
                 </button>
               ))}
             </div>
+            {/* 共有先（共有フォルダ）が 2 件以上のときは、自分の側のフォルダと同じ位置に並べる。どのタブにも効く */}
+            {(sharedLibraryNav?.folders.length ?? 0) > 1 && (
+              <CollapsibleSection storageKey="shared-scope" title={t("sidebar.shared")} defaultOpen={true}>
+                {[null, ...(sharedLibraryNav?.folders ?? [])].map((f) => {
+                  const root = f?.root ?? null;
+                  return (
+                    <button
+                      key={root ?? "__all"}
+                      onClick={() => onShowSharedLibrary?.(undefined, root)}
+                      className={noteRowClass(sharedLibraryActive && (sharedLibraryNav?.scope ?? null) === root)}
+                    >
+                      <span className="text-muted-foreground shrink-0"><Library size={14} /></span>
+                      <span className="flex-1 text-left truncate">{f ? f.label : t("library.scope.all")}</span>
+                    </button>
+                  );
+                })}
+              </CollapsibleSection>
+            )}
             <p className="m-0 mx-4 mt-2 border-t border-sidebar-border/50 pt-2 text-xs leading-relaxed text-sidebar-foreground/60">
               {t("sidebar.sharedScopeNewNote")}
             </p>
