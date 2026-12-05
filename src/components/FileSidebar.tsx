@@ -648,7 +648,8 @@ export function FileSidebar({
               <button
                 // 共有先を選び直したら、中のフォルダの絞り込みは外す
                 onClick={() => onShowSharedLibrary?.(undefined, root, null)}
-                className={noteRowClass(sharedLibraryActive && (nav.scope ?? null) === root && nav.folder === null)}
+                // 中のフォルダで絞っている間は、その行のほうを選択中にする（中のフォルダが並ばないタブでは、共有先を選択中に見せる）
+                className={noteRowClass(sharedLibraryActive && (nav.scope ?? null) === root && (nav.folder === null || !showInner))}
               >
                 <span className="text-muted-foreground shrink-0"><Library size={14} /></span>
                 <span className="flex-1 text-left truncate">{f ? f.label : t("library.scope.all")}</span>
