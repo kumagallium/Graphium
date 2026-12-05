@@ -10,6 +10,7 @@ import type { GraphiumDocument } from "../../lib/document-types";
 import type { StorageProvider } from "../../lib/storage/types";
 import { takeSnapshot } from "../version-snapshots/snapshot-store";
 import { t } from "../../i18n";
+import { isNewerDocumentVersion } from "../../lib/document-version-gate";
 
 /**
  * prefix 無しの通常ノート id だけ true。
@@ -113,6 +114,8 @@ export async function writeRationaleToWiki(
   const key = `wiki:${wikiId}`;
   const doc = deps.getCachedDoc(key) ?? (await deps.loadDoc(key));
   if (!doc?.wikiMeta?.decisionFrame) throw new Error(`decisionFrame not found: ${wikiId}`);
+  // 新しい版のアプリが保存したページは書かない。控えも取らず、待たずにすぐ失敗にする
+  if (isNewerDocumentVersion(doc)) throw new Error(`page saved by a newer version: ${wikiId}`);
   await takeSnapshot(deps.provider, wikiId, doc, t("version.frameBackfillLabel"), "frame_backfill", true);
   const next: GraphiumDocument = {
     ...doc,
@@ -134,6 +137,7 @@ export async function saveWikiWithRetry(
   wikiId: string,
   doc: GraphiumDocument,
 ): Promise<void> {
+  if (isNewerDocumentVersion(doc)) throw new Error(`page saved by a newer version: ${wikiId}`);
   for (let i = 0; i < SAVE_RETRIES; i++) {
     if (await save(wikiId, doc)) return;
     if (i < SAVE_RETRIES - 1) await new Promise((r) => setTimeout(r, SAVE_RETRY_WAIT_MS));

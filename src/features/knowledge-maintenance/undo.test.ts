@@ -1,3 +1,4 @@
+import { LATEST_DOCUMENT_VERSION } from "../../lib/document-migration";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GraphiumDocument } from "../../lib/document-types";
 import { beginMaintenanceRun } from "./recorder";
@@ -169,6 +170,19 @@ describe("一部が戻せないとき", () => {
     expect(out.failedPages).toEqual([{ wikiId: "w1", title: "統合先", reason: "missing" }]);
     expect(out.restoredFlags).toHaveLength(1); // フラグは戻る
     expect(await stateOf(h, t)).toBe("undo_partial");
+  });
+
+  it("現在のページが新しい版の番号なら、そのページは戻さず失敗にする（関所）", async () => {
+    const h = setupMerge();
+    const t = await doMerge(h, "w1", ["w2"], makeDoc("統合先", "新"));
+    const newer = { ...h.pages.get("w1")!, version: LATEST_DOCUMENT_VERSION + 1 } as unknown as GraphiumDocument;
+    h.pages.set("w1", newer);
+
+    const out = await undoMaintenanceOperation(h.host, makeExtras(), t);
+
+    if (out.status !== "done") throw new Error("done のはず");
+    expect(out.failedPages).toEqual([{ wikiId: "w1", title: "統合先", reason: "newer_version" }]);
+    expect(h.pages.get("w1")).toBe(newer);
   });
 
   it("人がすでに手で戻していたフラグは触らない（失敗にもしない）", async () => {

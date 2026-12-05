@@ -15,6 +15,7 @@ import {
   sameContent,
   type BlockingOperation,
 } from "./run-format";
+import { isNewerDocumentVersion } from "../../lib/document-version-gate";
 import { loadPageCopy, loadRunsFrom } from "./run-store";
 import { withPageLock } from "./page-lock";
 import {
@@ -523,6 +524,11 @@ async function runUndo(
           const current = await host.loadWikiDocFresh(page.wikiId);
           if (!current) {
             pageResults[i] = { wikiId: page.wikiId, ok: false, reason: "missing" };
+            return;
+          }
+          // 新しい版のアプリが保存したページは、戻さない（戻すと番号が控えのものになり、関所をすり抜ける）
+          if (isNewerDocumentVersion(current)) {
+            pageResults[i] = { wikiId: page.wikiId, ok: false, reason: "newer_version" };
             return;
           }
           // やり直しで二重に書かない

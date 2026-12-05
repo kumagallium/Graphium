@@ -16,6 +16,7 @@ import {
   type ClaimLinkTopicRef,
   type ClaimTopicLinkAnswer,
 } from "../../server/services/wiki-claim-topic-linker";
+import { isNewerDocumentVersion } from "../../lib/document-version-gate";
 import { cyrb53 } from "./asterism-knowledge";
 import { extractTopicOneLiner } from "./wiki-service";
 
@@ -90,6 +91,8 @@ export async function saveWikiWithRetry(
   for (let attempt = 0; attempt <= SAVE_RETRIES; attempt++) {
     const doc = await build();
     if (!doc) return "skipped";
+    // 新しい版のアプリが保存したページは書かない。待って再試行しても同じなので、すぐ失敗で返す
+    if (isNewerDocumentVersion(doc)) return "failed";
     if ((await save(wikiId, doc)) !== false) return "saved";
     if (attempt < SAVE_RETRIES) await new Promise((resolve) => setTimeout(resolve, delayMs * (attempt + 1)));
   }

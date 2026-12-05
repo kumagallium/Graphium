@@ -48,6 +48,7 @@ import { collectAdoptedProposals } from "./proposal-apply";
 import { parsePlanRowRef, type PlanRowRef } from "./plan-row-ref";
 import { buildChecklistMirror } from "./checklist-count";
 import { getActiveProvider } from "../../lib/storage/registry";
+import { isNewerDocumentVersion, NEWER_VERSION_SHARE_ERROR } from "../../lib/document-version-gate";
 import { invoke } from "@tauri-apps/api/core";
 import {
   syncReadableCopy,
@@ -251,6 +252,8 @@ export async function shareGraphiumDocument(
   options: ShareNoteOptions,
   derivedFrom: string[] = [],
 ): Promise<ShareNoteResult> {
+  // 新しい版のアプリが保存したページは共有しない（写しは知らない欄を外すので、写しが欠ける）
+  if (isNewerDocumentVersion(doc)) return { ok: false, error: NEWER_VERSION_SHARE_ERROR };
   // 提案として共有中のノートを、通常の共有で上書きしない。同じ id に別種別で書くと
   // proposals/ と notes/ に同じ id が並び、受け取り側の一覧から提案が消える。
   // 1 つの手元ノートが指せる封筒は 1 通（§25）。

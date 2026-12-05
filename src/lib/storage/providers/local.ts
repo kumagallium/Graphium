@@ -4,6 +4,7 @@
 import type { StorageProvider, AuthState, MediaUploadResult } from "../types";
 import type { GraphiumDocument, GraphiumFile } from "../../document-types";
 import { migrateToLatest } from "../../document-migration";
+import { assertWritableDocumentVersion } from "../../document-version-gate";
 import { newId } from "../../id";
 import { assertValidAppDataKey, isValidAppDataKey } from "../app-data-key";
 
@@ -169,6 +170,7 @@ export class LocalStorageProvider implements StorageProvider {
   }
 
   async saveFile(fileId: string, content: GraphiumDocument): Promise<void> {
+    assertWritableDocumentVersion(content);
     const existing = await withStore<any>(STORE_FILES, "readonly", (store) =>
       store.get(fileId)
     );
@@ -382,6 +384,7 @@ export class LocalStorageProvider implements StorageProvider {
   }
 
   async saveWikiFile(fileId: string, content: GraphiumDocument): Promise<void> {
+    assertWritableDocumentVersion(content);
     const key = `__wiki__${fileId}`;
     const existing = await withStore<any>(STORE_FILES, "readonly", (store) =>
       store.get(key)
@@ -439,6 +442,7 @@ export class LocalStorageProvider implements StorageProvider {
   }
 
   async saveSkillFile(fileId: string, content: GraphiumDocument): Promise<void> {
+    assertWritableDocumentVersion(content);
     const key = `__skill__${fileId}`;
     const existing = await withStore<any>(STORE_FILES, "readonly", (store) =>
       store.get(key)

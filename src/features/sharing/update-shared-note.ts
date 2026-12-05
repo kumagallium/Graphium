@@ -32,6 +32,7 @@ import {
   type ShareNoteOptions,
 } from "./share-note";
 import { stripMemoTraces } from "./strip-memo-traces";
+import { isNewerDocumentVersion, NEWER_VERSION_SHARE_ERROR } from "../../lib/document-version-gate";
 import { buildChecklistMirror } from "./checklist-count";
 import { syncReadableCopy, type ReadableCopyContext, type ReadableCopyStatus } from "./readable-copy";
 
@@ -122,6 +123,8 @@ export async function updateSharedNoteFromCopy(
 ): Promise<UpdateSharedNoteResult> {
   const forkedFrom = doc.forkedFrom;
   if (!forkedFrom?.sharedId) return { ok: false, error: "This note is not a copy of a shared note." };
+  // 新しい版のアプリが保存した写しは、共有へ反映しない（共有の写しは知らない欄を外すので欠ける）
+  if (isNewerDocumentVersion(doc)) return { ok: false, error: NEWER_VERSION_SHARE_ERROR };
   try {
     const provider = new LocalFolderSharedProvider(options.root, { email: options.author.email });
     const { entry: existing, body: existingBody } = await provider.read(forkedFrom.sharedId);

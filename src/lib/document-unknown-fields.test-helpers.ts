@@ -75,12 +75,17 @@ function stable(value: unknown): string {
  * doc に (a)〜(d) を足した写しを返す（doc は書き換えない）。
  * 1 ページの文書に使う。(a') は wikiMeta を持つ文書にだけ、(a'') は skillMeta を持つ文書にだけ足す。
  */
-export function withFutureFields(doc: GraphiumDocument): GraphiumDocument {
+export function withFutureFields(
+  doc: GraphiumDocument,
+  opts?: { newerVersion?: boolean },
+): GraphiumDocument {
   if (doc.pages.length !== 1) throw new Error("withFutureFields は 1 ページの文書に使う");
   return {
     ...doc,
     ...clone(FUTURE_DOC_FIELDS),
-    version: FUTURE_VERSION,
+    // 関所があるので、新しい版の番号（d）つきの文書は書き直す経路が断る。「残る」を見る場面は
+    // { newerVersion: false } で（d）を外し、「断る・ファイルは変わらない」を見る場面は既定のまま使う
+    ...(opts?.newerVersion === false ? {} : { version: FUTURE_VERSION }),
     pages: [{ ...doc.pages[0], ...clone(FUTURE_PAGE_FIELDS) }, ...clone(FUTURE_REST_PAGES)],
     ...(doc.wikiMeta ? { wikiMeta: { ...doc.wikiMeta, ...clone(FUTURE_WIKI_META_FIELDS) } } : {}),
     ...(doc.skillMeta ? { skillMeta: { ...doc.skillMeta, ...clone(FUTURE_SKILL_META_FIELDS) } } : {}),
@@ -120,6 +125,6 @@ export function lostFutureFields(written: GraphiumDocument, seeded: GraphiumDocu
   // 2 ページ目以降が、先頭ページを ID で指していることがある。先頭ページの ID も、足したときのまま
   const seededFirstId = (seeded.pages[0] as { id?: unknown } | undefined)?.id;
   if (firstRecord.id !== seededFirstId) lost.push("(c) 先頭ページの ID");
-  if (written.version !== FUTURE_VERSION) lost.push("(d) 新しい版の番号");
+  if (written.version !== seeded.version) lost.push("(d) 新しい版の番号");
   return lost;
 }

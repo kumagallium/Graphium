@@ -28,6 +28,7 @@ import {
   hashSkillPrompt,
   resolveSystemSkillDefinition,
 } from "../features/skill/skill-service";
+import { LATEST_DOCUMENT_VERSION } from "../lib/document-migration";
 import { lostFutureFields, withFutureFields } from "../lib/document-unknown-fields.test-helpers";
 import { SYSTEM_SKILLS } from "../features/skill/system-skills";
 import { recordRevision } from "../features/document-provenance/tracker";
@@ -974,6 +975,53 @@ describe("useFileManager: Skill一覧失敗時はsystem Skillを上書きしな�
     expect(mock.appData.get("snapshot-index:knowledge-schema")).toHaveLength(1);
   });
 
+  describe("関所: 新しい版のスキルは作り直さない", () => {
+    // 同梱の既定より古い版（systemSkillVersion: 1）で、起動時に自動更新が走る形の Knowledge Schema
+    async function outdatedSchema(version: number): Promise<GraphiumDocument> {
+      const base = SYSTEM_SKILLS.find((skill) => skill.id === "knowledge-schema")!;
+      const doc = await buildSystemSkillDocument(resolveSystemSkillDefinition(base, "ja"));
+      return {
+        ...doc,
+        version: version as GraphiumDocument["version"],
+        skillMeta: { ...doc.skillMeta!, systemSkillVersion: 1 },
+      };
+    }
+
+    it("対照: 版 6 の古い Schema は、起動時に自動更新で書き直す", async () => {
+      const mock = setupProvider();
+      const skillStorage = enableSkillStorage(mock, { "knowledge-schema": await outdatedSchema(6) });
+      await renderFileManager();
+      await waitFor(() => {
+        expect(skillStorage.calls.saveSkillFile.some(({ id }) => id === "knowledge-schema")).toBe(true);
+      });
+    });
+
+    it("版が新しい Schema は、起動時の自動更新・既定に戻す・言語の切り替えのどれでも書かない", async () => {
+      const mock = setupProvider();
+      const skillStorage = enableSkillStorage(mock, { "knowledge-schema": await outdatedSchema(7) });
+      const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
+      const hook = await renderFileManager();
+      await waitFor(() => {
+        expect(hook.result.current.skillMetas.get("knowledge-schema")?.language).toBe("ja");
+      });
+      await act(async () => {
+        await Promise.resolve();
+      });
+      const schemaWrites = () => skillStorage.calls.saveSkillFile.filter(({ id }) => id === "knowledge-schema");
+      expect(schemaWrites()).toEqual([]);
+
+      await act(async () => {
+        await hook.result.current.handleResetSystemSkill("knowledge-schema");
+      });
+      await act(async () => {
+        await hook.result.current.handleSwitchKnowledgeSchemaLanguage("en");
+      });
+      expect(schemaWrites()).toEqual([]);
+      expect(alertSpy).toHaveBeenCalledTimes(2);
+      expect(mock.appData.get("snapshot-index:knowledge-schema")).toBeUndefined();
+    });
+  });
+
   it("Schemaの版復元保存ではsnapshot_restoreに通常編集Revisionを重ねない", async () => {
     const mock = setupProvider();
     const base = SYSTEM_SKILLS.find((skill) => skill.id === "knowledge-schema")!;
@@ -1009,6 +1057,9 @@ describe("useFileManager: Skill一覧失敗時はsystem Skillを上書きしな�
 // ---------------------------------------------------------------------------
 
 describe("useFileManager: 同梱のスキルの置き換えは、このアプリが知らないものを残す", () => {
+  // 関所があるので、新しい版の番号（d）は外す。ふつうの利用者のファイルと同じ、この版の番号（6）で足す
+  const atOwnVersion = (doc: GraphiumDocument): GraphiumDocument => ({ ...doc, version: 6 });
+
   const paragraph = (id: string, text: string) => ({
     id,
     type: "paragraph",
@@ -1025,7 +1076,7 @@ describe("useFileManager: 同梱のスキルの置き換えは、このアプリ
       ...built,
       pages: [{ ...built.pages[0], blocks: [...built.pages[0].blocks, paragraph("user-block", "利用者が足した行")] }],
     };
-    const seeded = withFutureFields(edited);
+    const seeded = atOwnVersion(withFutureFields(edited, { newerVersion: false }));
     const skillStorage = enableSkillStorage(mock, { "voice-file-1": seeded });
     const hook = await renderFileManager();
 
@@ -1050,7 +1101,7 @@ describe("useFileManager: 同梱のスキルの置き換えは、このアプリ
   it("Knowledge Schema の言語の切り替え: 本文は切り替え先の既定になり、足したものは残る", async () => {
     const mock = setupProvider();
     const base = SYSTEM_SKILLS.find((skill) => skill.id === "knowledge-schema")!;
-    const seeded = withFutureFields(await buildSystemSkillDocument(resolveSystemSkillDefinition(base, "ja")));
+    const seeded = atOwnVersion(withFutureFields(await buildSystemSkillDocument(resolveSystemSkillDefinition(base, "ja")), { newerVersion: false }));
     const skillStorage = enableSkillStorage(mock, { "knowledge-schema": seeded });
     const hook = await renderFileManager();
 
@@ -1096,7 +1147,7 @@ describe("useFileManager: 同梱のスキルの置き換えは、このアプリ
         defaultPromptHash: await hashSkillPrompt(extractSkillPrompt(outdatedBody)),
       },
     };
-    const seeded = withFutureFields(outdated);
+    const seeded = atOwnVersion(withFutureFields(outdated, { newerVersion: false }));
     const skillStorage = enableSkillStorage(mock, { "knowledge-schema": seeded });
     vi.spyOn(console, "info").mockImplementation(() => {});
 
@@ -2174,5 +2225,88 @@ describe("useFileManager: これまでのノートの幅をまとめて変える
       r = await result.current.bulkChangeBodyWidth("a4", { signal: controller.signal });
     });
     expect(r).toMatchObject({ changed: 0, aborted: true });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 関所: 完全削除は、新しい版の親・子を書き換えず飛ばして、削除そのものは進める
+// ---------------------------------------------------------------------------
+
+describe("useFileManager: 完全削除と、新しい版の親・子（関所）", () => {
+  const link = (id: string) => ({ targetNoteId: id, type: "derived" }) as unknown as NonNullable<GraphiumDocument["noteLinks"]>[number];
+
+  async function setup(parentVersion: number, childVersion: number) {
+    const mock = setupProvider({
+      parent: mockDoc("親", { version: parentVersion as GraphiumDocument["version"], noteLinks: [link("child")] }),
+      child: mockDoc("子", { version: childVersion as GraphiumDocument["version"], derivedFromNoteId: "parent", noteLinks: [link("grand")] }),
+      grand: mockDoc("孫", { version: 6, derivedFromNoteId: "child" }),
+    });
+    const { result } = await renderFileManager();
+    return { mock, result };
+  }
+
+  it("対照: 版 6 の親は、リンクを外して書き直す", async () => {
+    const { mock, result } = await setup(6, 6);
+    await act(async () => {
+      await result.current.handlePermanentDelete("child");
+    });
+    expect(mock.calls.saveFile).toContain("parent");
+    expect(mock.calls.saveFile).toContain("grand");
+  });
+
+  it("新しい版の親・子は書き換えず、削除は進む", async () => {
+    const NEWER = (LATEST_DOCUMENT_VERSION + 1) as number;
+    const { mock, result } = await setup(NEWER, 6);
+    await act(async () => {
+      await result.current.handlePermanentDelete("child");
+    });
+    expect(mock.calls.saveFile).not.toContain("parent");
+    expect(mock.files.has("child")).toBe(false);
+  });
+
+  it("新しい版の子（派生先）は書き換えず、削除は進む", async () => {
+    const NEWER = (LATEST_DOCUMENT_VERSION + 1) as number;
+    const mock = setupProvider({
+      base: mockDoc("元", { version: 6, noteLinks: [link("kid")] }),
+      kid: mockDoc("派生先", { version: NEWER as GraphiumDocument["version"], derivedFromNoteId: "base" }),
+    });
+    const { result } = await renderFileManager();
+    await act(async () => {
+      await result.current.handlePermanentDelete("base");
+    });
+    expect(mock.calls.saveFile).not.toContain("kid");
+    expect(mock.files.has("base")).toBe(false);
+  });
+});
+
+describe("useFileManager: 新しい版のノートからは派生しない（関所）", () => {
+  const NEWER = (LATEST_DOCUMENT_VERSION + 1) as GraphiumDocument["version"];
+
+  it("ノート全体の派生・ブロックからの派生は、作る前に止めて知らせる。対照: 版 6 は作る", async () => {
+    const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
+    const mock = setupProvider({ newer: mockDoc("新しい", { version: NEWER }), old: mockDoc("古い", { version: 6 }) });
+    const { result } = await renderFileManager();
+
+    await act(async () => {
+      await result.current.handleOpenFile("newer");
+    });
+    await waitFor(() => expect(result.current.activeFileId).toBe("newer"));
+    await act(async () => {
+      await result.current.handleDeriveWholeNote("派生");
+    });
+    await act(async () => {
+      await result.current.handleDeriveNote("ブロック派生", "b1");
+    });
+    expect(mock.calls.createFile).toEqual([]);
+    expect(alertSpy).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      await result.current.handleOpenFile("old");
+    });
+    await waitFor(() => expect(result.current.activeFileId).toBe("old"));
+    await act(async () => {
+      await result.current.handleDeriveWholeNote("派生");
+    });
+    expect(mock.calls.createFile.length).toBe(1);
   });
 });

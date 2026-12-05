@@ -7,6 +7,9 @@ import { createPortal } from "react-dom";
 import { Component, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ErrorInfo, type ReactNode, type SetStateAction } from "react";
 import { Save, FileDown, Share2, MoreHorizontal, Network, GitBranch, ListChecks, Bot, History, FileText, FileType, PanelLeftOpen, BookPlus, BookOpen, Trash2, Archive, ArchiveRestore, StickyNote, Link2, Check, Pin, MoveHorizontal, RectangleVertical, ClipboardList, LayoutTemplate, GitPullRequestArrow, Sparkles, FolderInput, UploadCloud, Smartphone } from "lucide-react";
 import { apiBase, isTauri, tauriDetectionDetail } from "./lib/platform";
+import { isNewerDocumentVersion } from "./lib/document-version-gate";
+import { runNewerVersionUpdate } from "./features/note-version-gate/update-action";
+import { NewerVersionBanner } from "./features/note-version-gate/NewerVersionBanner";
 import { isUnknownModelTopic, runUnknownModelBackfill, type UsageEventLite } from "./features/wiki/unknown-model-backfill";
 import { openExternalUrl } from "./lib/external-link";
 import { manualHomeUrl } from "./features/app-help/manual-url";
@@ -1984,8 +1987,10 @@ async function applyAtomReinforcement(opts: {
         dup.score !== undefined ? { matchScore: dup.score, candidateTitle: dup.candidate.title } : undefined,
       ).catch(() => {});
       reinforced += 1;
-    } catch {
-      // 支持追加の失敗は無視（従来どおり重複候補が捨てられるだけで、既存動作は壊れない）
+    } catch (err) {
+      // 支持追加の失敗は無視（従来どおり重複候補が捨てられるだけで、既存動作は壊れない）。
+      // 一致先が新しい版のアプリで保存されたページのときも、ここに来て黙って捨てる（書かない）
+      console.warn("洞察の補強に失敗:", dup.matchedDocId, err);
     }
   }
   return reinforced;
@@ -2317,6 +2322,20 @@ function NoteEditorInner({
   renderPeekWikiContext,
   templateEditing,
 }: NoteEditorProps) {
+  // 新しい版のアプリが保存したページ（関所）。読むだけで開き、保存しない。
+  // initialDoc が無い（新規）・版 6 以下のときは false で、既存の動きは変わらない
+  const newerVersion = isNewerDocumentVersion(initialDoc);
+  const readOnlyPage = archived || trashed || newerVersion;
+  const [checkingNewerUpdate, setCheckingNewerUpdate] = useState(false);
+  const handleNewerUpdate = useCallback(async () => {
+    setCheckingNewerUpdate(true);
+    try {
+      // 更新があれば、いつもの更新の知らせ（UpdateBanner）が出る。Web 版は再読み込み
+      await runNewerVersionUpdate();
+    } finally {
+      setCheckingNewerUpdate(false);
+    }
+  }, []);
   const provLabelsEnabled = useProvLabelsEnabled();
   const labelStore = useLabelStore();
   // テンプレートの編集画面: 保存のたびに連動属性を読めるよう、最新のストアを読む関数を渡す
@@ -3758,6 +3777,7 @@ function NoteEditorInner({
         if (isTrashed?.(noteId)) return false;
         // サイドピークで開いていれば、その画面に足す（ファイルに書くとピークの自動保存で上書きされる）
         const open = getOpenNoteEditor(noteId);
+        if (open && open.isReadOnly?.()) return false; // 新しい版のページ（読むだけ）には足さない
         if (open) {
           const ed = open.getEditor();
           const doc: any[] = ed.document ?? [];
@@ -3775,6 +3795,8 @@ function NoteEditorInner({
         } catch {
           return false;
         }
+        // 新しい版のアプリが保存したページには足さない（ゴミ箱と同じく false）
+        if (isNewerDocumentVersion(doc)) return false;
         const page = doc.pages?.[0];
         if (!page) return false;
         page.blocks = [...(page.blocks ?? []), ...blocks];
@@ -4589,6 +4611,8 @@ function NoteEditorInner({
   }, [fileId, isWikiDoc]);
 
   const handleSave = useCallback(async (): Promise<boolean> => {
+    // 新しい版のページは書かない。成功扱いで返し、「未保存」も出さない・失敗を繰り返さない
+    if (newerVersion) return true;
     const baseDoc = await buildDocument();
     // 通常保存時にも sharedRef を持たせる（buildDocument が落とすため）。
     // これがないと auto-save ごとに sharedRef がディスクから消え、再共有時に
@@ -4657,7 +4681,7 @@ function NoteEditorInner({
       }
     }
     return true;
-  }, [saveDoc, buildDocument, fileId, sharedRefState, sidePeekNoteId, isWikiDoc, onPropagateMentionRename, pruneNoteLinksForWrite]);
+  }, [saveDoc, buildDocument, fileId, sharedRefState, sidePeekNoteId, isWikiDoc, onPropagateMentionRename, pruneNoteLinksForWrite, newerVersion]);
 
   // 未保存の編集の書き出し。2 つの入口から呼ぶ:
   // - アンマウント時（ノートを切り替えた・一覧や素材ギャラリーへ移った瞬間に残っていた、直前
@@ -4670,6 +4694,8 @@ function NoteEditorInner({
   // onWritten: 書けたとき（開いたままなら「未保存」の表示を下ろす）
   // 戻り値は書き込みが終わったら解決する Promise（失敗でも reject しない）
   const flushPending = useCallback((ready: Promise<boolean>, onFailed?: () => void, onWritten?: (doc: GraphiumDocument) => void) => {
+    // 新しい版のページは書かない
+    if (newerVersion) return;
     const target = saveTargetRef.current!;
     // 削除した・保存先が切り替わった・同じノートを外の更新で作り直した、なら書かない（fm）
     if (!canFlushOnUnmount?.(target)) return;
@@ -4712,7 +4738,7 @@ function NoteEditorInner({
         onFailed?.();
       },
     );
-  }, [canFlushOnUnmount, captureDocument, finishDocument, onSave, sharedRefState, fileId, isWikiDoc, onPropagateMentionRename, pruneNoteLinksForWrite]);
+  }, [canFlushOnUnmount, captureDocument, finishDocument, onSave, sharedRefState, fileId, isWikiDoc, onPropagateMentionRename, pruneNoteLinksForWrite, newerVersion]);
 
   // ── オートセーブ ──
   const { dirty, setDirty, markDirty, saveNow, hasUnsaved, takeUnsaved, restoreUnsaved, trackSave, pendingSaves } =
@@ -4907,6 +4933,11 @@ function NoteEditorInner({
   );
   const handleShare = useCallback(async (chosenRoot?: string) => {
     if (!sharedRoot || !sharedAuthor) return;
+    // 新しい版のページは共有しない（共有の写しは知らない欄を外すので、写しが欠ける）
+    if (newerVersion) {
+      window.alert(t("noteVersionGate.notShared"));
+      return;
+    }
     if (!chosenRoot && needsSharedFolderChoice(!!sharedRefState)) {
       setShareFolderDialogOpen(true);
       return;
@@ -4998,7 +5029,7 @@ function NoteEditorInner({
     } finally {
       setShareBusy(false);
     }
-  }, [sharedRoot, sharedAuthor, buildDocument, saveDocTracked, t, sharedRefState, isWikiDoc, fileId, readableCopyContext, onForkSharedNote, askHiddenSources, resolvePlanRow]);
+  }, [sharedRoot, sharedAuthor, buildDocument, saveDocTracked, t, sharedRefState, isWikiDoc, fileId, readableCopyContext, onForkSharedNote, askHiddenSources, resolvePlanRow, newerVersion]);
 
   // ── 別の共有フォルダへ移す（§26 PR4）──
   // 新しいフォルダへ同じ id で書いてから、元のフォルダで共有解除する（この順なら途中で失敗しても
@@ -5233,6 +5264,11 @@ function NoteEditorInner({
 
   const handleWithdrawProposal = useCallback(async () => {
     if (!sharedRoot || !sharedAuthor || sharedRefState?.type !== "proposal") return;
+    // 新しい版のページは書き換えられないので、共有先を取り下げる前に止める（取り下げだけ進むと、手元の印が残る）
+    if (newerVersion) {
+      window.alert(t("noteVersionGate.notChanged"));
+      return;
+    }
     if (!(await confirmAction(t("share.propose.withdrawConfirm"), { destructive: true }))) return;
     // 取り下げる提案は、出した先（元のノートがある共有フォルダ）にある
     const proposalRoot = getSharedEntryRoot(sharedRefState.id) ?? sharedRoot;
@@ -5258,7 +5294,7 @@ function NoteEditorInner({
     } finally {
       setShareBusy(false);
     }
-  }, [sharedRoot, sharedAuthor, sharedRefState, buildDocument, saveDocTracked, fileId, t]);
+  }, [sharedRoot, sharedAuthor, sharedRefState, buildDocument, saveDocTracked, fileId, t, newerVersion]);
 
   // ── PROV 生成 ──
   const { provDoc, triggerRegeneration } = useProvGeneration(
@@ -5332,7 +5368,7 @@ function NoteEditorInner({
   }, [provLabelsEnabled, rightTab]);
   // 受信箱のタブは、同期フォルダを接続していて本文を書ける間だけ出す。
   // 開いたまま条件が外れたら（フォルダの接続を外した・ゴミ箱へ移した）、空のパネルを残さず閉じる
-  const mobileTabAvailable = !!mobileInbox && !!fileId && !templateEditing && !archived && !trashed;
+  const mobileTabAvailable = !!mobileInbox && !!fileId && !templateEditing && !readOnlyPage;
   useEffect(() => {
     if (!mobileTabAvailable && rightTab === "mobile") setRightTab(null);
   }, [mobileTabAvailable, rightTab]);
@@ -7214,7 +7250,7 @@ function NoteEditorInner({
   // 書式ツールバーの「メモ」ボタン（文字を選んだとき）→ 選んだ文に付けるメモの入力を開く。
   // メインのノート編集のエディタにだけ登録する（サイドピーク・共有閲覧・テンプレート編集には
   // 開き手が無いのでボタン自体が出ない）。開いた先はブロックメニューの「メモを追加」と同じダイアログ
-  const canWriteNoteMemo = Boolean(onCreateNoteMemo) && !templateEditing && !archived && !trashed;
+  const canWriteNoteMemo = Boolean(onCreateNoteMemo) && !templateEditing && !readOnlyPage;
   useEffect(() => {
     if (!mainEditor || !canWriteNoteMemo) return;
     setSelectionMemoOpener(mainEditor, (params) => setBlockMemoTarget(params));
@@ -7321,11 +7357,13 @@ function NoteEditorInner({
   // タイトル変更時に自動保存トリガー
   const handleTitleChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      // 新しい版のページは題も変えない（書かないので、変えると見た目と中身がずれる）
+      if (newerVersion) return;
       // 改行は単一行扱い（textarea で複数行入力されても 1 行に正規化）
       setTitle(e.target.value.replace(/\r?\n/g, ""));
       markDirty();
     },
-    [markDirty]
+    [markDirty, newerVersion]
   );
 
   // ── AI でタイトルを付ける（⋯ メニュー）──
@@ -7941,7 +7979,7 @@ function NoteEditorInner({
   // 「メモに保存」はメモだけ作る。「ノートに引用」はメモを作り、そのメモをこのノートの
   // カーソルの位置へ引用する（メモ一覧の「挿入」と同じ quote ＋ memoQuotes。出典＝素材とページはメモ側に残る）。
   // 書けないノート（アーカイブ・ゴミ箱）と、未登録の URL（出典の素材がまだ無い）では、どちらも出さない
-  const canSaveSelection = !!onSaveSelectionMemo && !archived && !trashed && !materialPeekUrlUnregistered;
+  const canSaveSelection = !!onSaveSelectionMemo && !readOnlyPage && !materialPeekUrlUnregistered;
   const peekSelectionMemo = canSaveSelection
     ? (source: CitationSource) => { void onSaveSelectionMemo?.(source); }
     : undefined;
@@ -7982,7 +8020,7 @@ function NoteEditorInner({
           editor={mainEditor}
           wrapperEl={editorPaneEl}
           captureIndex={captureIndexProp}
-          editable={!archived && !trashed}
+          editable={!readOnlyPage}
           onOpenMemo={onOpenMemoSource}
           resolveOpenSource={resolveQuoteSourceOpener}
           hidden={!isDesktop && rightTab !== null}
@@ -7994,7 +8032,7 @@ function NoteEditorInner({
           wrapperEl={editorPaneEl}
           captureIndex={captureIndexProp}
           mediaIndex={mediaIndex}
-          onCreateMemo={archived || trashed ? undefined : onCreateAssetMemo}
+          onCreateMemo={readOnlyPage ? undefined : onCreateAssetMemo}
           onOpenMedia={onOpenMedia}
           onOpenMemo={onOpenMemoSource}
           hidden={!isDesktop && rightTab !== null}
@@ -8314,7 +8352,7 @@ function NoteEditorInner({
           />
         )}
         {/* 紙の写真から入れる（AI が要る。普通のノートだけ。デスクトップ版に限らない）。マイクの左隣 */}
-        {fileId && aiAvailable && agentConfigured && !isWikiDoc && !isSkillDoc && !archived && !trashed && (
+        {fileId && aiAvailable && agentConfigured && !isWikiDoc && !isSkillDoc && !readOnlyPage && (
           <PaperNotesButton
             onClick={() => {
               if (collectAllSteps(editorRef.current?.document ?? []).length === 0) {
@@ -8326,7 +8364,7 @@ function NoteEditorInner({
           />
         )}
         {/* 声で書く（デスクトップ版の普通のノートだけ。AI は要らない）。▾ の「録音から入れる…」だけ AI が要る */}
-        {fileId && canUseVoiceWriting({ tauri: isTauri(), isWikiDoc: !!isWikiDoc, isSkillDoc: !!isSkillDoc, archived: !!archived, trashed: !!trashed }) && (
+        {fileId && canUseVoiceWriting({ tauri: isTauri(), isWikiDoc: !!isWikiDoc, isSkillDoc: !!isSkillDoc, archived: !!archived || newerVersion, trashed: !!trashed }) && (
           <VoiceWritingButton
             noteId={fileId}
             getEditor={() => editorRef.current}
@@ -8347,7 +8385,7 @@ function NoteEditorInner({
           onGenerateTitle={
             // 普通のノートだけ（Wiki / Skill の題は別の仕組みが持つ）。AI を使っていないなら出さない。
             // read-only（アーカイブ/ゴミ箱）では保存できないので隠す
-            !isWikiDoc && !isSkillDoc && !archived && !trashed && aiAvailable && agentConfigured
+            !isWikiDoc && !isSkillDoc && !readOnlyPage && aiAvailable && agentConfigured
               ? () => void handleGenerateTitle()
               : undefined
           }
@@ -8362,7 +8400,7 @@ function NoteEditorInner({
           isPlan={noteKind === "plan"}
           onTogglePlan={
             // 普通のノートだけ。read-only（アーカイブ/ゴミ箱）では保存できないので隠す
-            hasNoteKind && !isWikiDoc && !isSkillDoc && !archived && !trashed
+            hasNoteKind && !isWikiDoc && !isSkillDoc && !readOnlyPage
               ? () => {
                   const next: NoteKind = noteKindRef.current === "plan" ? "note" : "plan";
                   noteKindRef.current = next;
@@ -8443,12 +8481,12 @@ function NoteEditorInner({
           fullWidth={fullWidth}
           onToggleFullWidth={
             // read-only（アーカイブ/ゴミ箱）では保存できないため項目ごと隠す
-            !archived && !trashed ? () => applyBodyWidth(toggleFullWidthChoice(currentBodyWidth())) : undefined
+            !readOnlyPage ? () => applyBodyWidth(toggleFullWidthChoice(currentBodyWidth())) : undefined
           }
           paperA4={paperSize === "a4"}
           onToggleA4={
             // モバイルは全幅の別の作りで用紙にしないので、項目ごと隠す
-            !archived && !trashed && isDesktop ? () => applyBodyWidth(toggleA4Choice(currentBodyWidth())) : undefined
+            !readOnlyPage && isDesktop ? () => applyBodyWidth(toggleA4Choice(currentBodyWidth())) : undefined
           }
           t={t}
         />
@@ -8456,6 +8494,15 @@ function NoteEditorInner({
 
       {/* タイトルバー直下のサブヘッダー（WikiBanner / SkillBanner 用、D1 配置） */}
       {subHeaderSlot}
+
+      {/* 新しい版のアプリが保存したページ。読むだけで開く（案 A）。ナレッジ・スキルでも出す */}
+      {newerVersion && (
+        <NewerVersionBanner
+          updateAction={isTauri() ? "desktop" : "web"}
+          onUpdate={() => void handleNewerUpdate()}
+          checking={checkingNewerUpdate}
+        />
+      )}
 
       {/* 通常ノートのアーカイブバナー。Wiki / Skill は専用バナー（subHeaderSlot）が
           アーカイブ表示を担うため除外する。エディタは archived のとき read-only
@@ -8707,9 +8754,9 @@ function NoteEditorInner({
                 <SourceDateLine
                     value={sourceDate}
                     createdAt={initialDoc?.createdAt}
-                    editable={!archived && !trashed}
+                    editable={!readOnlyPage}
                     onChange={(next) => {
-                      if (archived || trashed) return;
+                      if (readOnlyPage) return;
                       sourceDateRef.current = next;
                       if (!next) sourceDateKindRef.current = undefined;
                       setSourceDate(next);
@@ -8729,7 +8776,7 @@ function NoteEditorInner({
             <SandboxEditor
               // 鍵は付けない。fileId 由来の鍵だと、最初の保存で作り直されて保存の最中の編集が
               // 消える。ノートの切り替えは、外側の key={fm.editorKey} が NoteEditor ごと作り直す
-              editable={!archived && !trashed}
+              editable={!readOnlyPage}
               // 外部メディアの読み込み同意の単位。fileId 由来にしない: 新規ノートは最初の
               // 保存で fileId が付くが、開いている本文は同じなので、同意の単位は変えない。
               remoteContentScope={remoteScope}
@@ -8895,11 +8942,11 @@ function NoteEditorInner({
             uploadAsset={uploadAsset}
             // 工程の図の矢印の横の書き込みは、線のメモとして提案する。アーカイブ・ゴミ箱は読むだけ
             getFlowGraph={() => provDocToFlowGraph(provDoc)}
-            onCreateEdgeMemo={archived || trashed || !fileId ? undefined : onCreateEdgeMemo}
+            onCreateEdgeMemo={readOnlyPage || !fileId ? undefined : onCreateEdgeMemo}
             // 図の箱の書き込みは、そのステップのメモ（ブロックのメモ）として提案する。
             // onCreateNoteMemo は保存に失敗したら reject する（ブロックのメモの入力欄と同じ経路）ので、そのまま使う
             onCreateStepMemo={
-              archived || trashed || !fileId || !onCreateNoteMemo
+              readOnlyPage || !fileId || !onCreateNoteMemo
                 ? undefined
                 : (text, step) =>
                     onCreateNoteMemo(text, {
@@ -9059,7 +9106,7 @@ function NoteEditorInner({
               onNavigateNote(noteId);
             }}
             captureIndex={captureIndexProp}
-            onCreateMemo={onCreateAssetMemo && !archived && !trashed ? (entry, text) => onCreateAssetMemo(text, { fileId: entry.fileId, type: entry.type }) : undefined}
+            onCreateMemo={onCreateAssetMemo && !readOnlyPage ? (entry, text) => onCreateAssetMemo(text, { fileId: entry.fileId, type: entry.type }) : undefined}
             onOpenMemo={onOpenMemoSource}
             onSaveSelectionAsMemo={peekSelectionMemo}
           />
@@ -9093,7 +9140,7 @@ function NoteEditorInner({
               onNavigateNote(noteId);
             }}
             captureIndex={captureIndexProp}
-            onCreateMemo={onCreateAssetMemo && !archived && !trashed ? (entry, text) => onCreateAssetMemo(text, { fileId: entry.fileId, type: entry.type }) : undefined}
+            onCreateMemo={onCreateAssetMemo && !readOnlyPage ? (entry, text) => onCreateAssetMemo(text, { fileId: entry.fileId, type: entry.type }) : undefined}
             onOpenMemo={onOpenMemoSource}
             onSaveSelectionAsMemo={peekSelectionMemo}
           />
@@ -9229,7 +9276,7 @@ function NoteEditorInner({
                     index={rawNoteIndex ?? null}
                     // 線（つながり）のメモ。メモの一覧は captureIndex から引く。アーカイブ・ゴミ箱のノートは読むだけ
                     captureIndex={captureIndexProp ?? null}
-                    onCreateEdgeMemo={archived || trashed ? undefined : onCreateEdgeMemo}
+                    onCreateEdgeMemo={readOnlyPage ? undefined : onCreateEdgeMemo}
                     // ステップのメモ。ブロックのメニューの「メモ」と同じ保存（onCreateNoteMemo）を使う
                     onCreateStepMemo={canWriteNoteMemo ? onCreateNoteMemo : undefined}
                     onOpenMemo={onOpenMemoSource}
@@ -9241,9 +9288,9 @@ function NoteEditorInner({
                     onStop={handleAiChatStop}
                     onForkChat={handleAiChatFork}
                     onInsertToScope={handleInsertToScope}
-                    onKeepAppPanel={archived || trashed ? undefined : handleKeepAppPanel}
-                    onKeepDiagram={archived || trashed ? undefined : (source) => handleKeepDiagram(source)}
-                    onKeepHtml={archived || trashed ? undefined : (source) => handleKeepHtml(source)}
+                    onKeepAppPanel={readOnlyPage ? undefined : handleKeepAppPanel}
+                    onKeepDiagram={readOnlyPage ? undefined : (source) => handleKeepDiagram(source)}
+                    onKeepHtml={readOnlyPage ? undefined : (source) => handleKeepHtml(source)}
                     onReplaceBlocks={handleReplaceBlocks}
                     onDeriveNote={handleAiDeriveFromChat}
                     onCreatePlanNote={onCreatePlanNote}
@@ -16486,6 +16533,10 @@ export function NoteApp() {
     if (!doc || !doc.wikiMeta) {
       return { ok: false, error: "Wiki not found" };
     }
+    // 新しい版のアプリが保存したページは作り直さない（作り直すと番号が自分の版になり、関所をすり抜ける）
+    if (isNewerDocumentVersion(doc)) {
+      return { ok: false, error: tStatic("noteVersionGate.notChanged") };
+    }
 
     const wikiTitle = doc.title;
     const selectedModel = options?.model || undefined;
@@ -20023,6 +20074,11 @@ export function NoteApp() {
               const skillId = fm.activeFileId?.replace("skill:", "");
               const current = fm.activeDoc;
               if (!skillId || !current) return;
+              // 新しい版のアプリが保存したページは、版に戻さない（戻すと番号が版のものになり、関所をすり抜ける）
+              if (isNewerDocumentVersion(current)) {
+                alert(tStatic("noteVersionGate.notChanged"));
+                return;
+              }
               if (!(await confirmAction(t("version.restoreConfirm"), { destructive: true }))) return;
               try {
                 const provider = getActiveProvider();
@@ -20044,6 +20100,10 @@ export function NoteApp() {
               const wikiId = fm.activeFileId?.replace("wiki:", "");
               const current = fm.activeDoc;
               if (!wikiId || !current) return;
+              if (isNewerDocumentVersion(current)) {
+                pushMaintenanceNotice("error", tStatic("noteVersionGate.notChanged"));
+                return;
+              }
               if (!(await confirmAction(t("version.restoreConfirm"), { destructive: true }))) return;
               // 保守の操作の記録（restore_version）。写しは op.save が保存の直前に取る
               let run: MaintenanceRunHandle | undefined;

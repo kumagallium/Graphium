@@ -7,6 +7,8 @@
 /** 開いているノートへの書き込み口（エディタと、そのノートのリンクの記録先） */
 export type OpenNoteEditor = {
   getEditor: () => any;
+  /** 新しい版のアプリが保存したページ（読むだけ）なら true。足さない */
+  isReadOnly?: () => boolean;
   addLink: (link: {
     sourceBlockId: string;
     targetBlockId: string;

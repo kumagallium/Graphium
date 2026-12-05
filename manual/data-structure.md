@@ -73,6 +73,8 @@ One file holds the following.
 | Edit history | See [Edit history](#edit-history) below |
 | Shape version | The version of the file's shape. Notes in an older shape are moved to the current shape when they are read |
 
+If a page was saved by a newer version of Graphium than the one you are using (for example, on another device you have already updated), the page opens read-only with a note above it. This version does not save, rebuild or share it, so what the newer version added is not removed. Update Graphium and open it again to edit.
+
 Materials (PDFs, images, recordings and so on) are not embedded in the note. They stay in their original format in the `media` folder, and the note points to them by ID. That is why the contents of the `media` folder open fine outside Graphium.
 
 ## Labels and the provenance graph {#labels-and-graph}

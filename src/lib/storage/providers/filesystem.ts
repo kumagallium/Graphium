@@ -6,6 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { StorageProvider, AuthState, MediaUploadResult } from "../types";
 import type { GraphiumDocument, GraphiumFile } from "../../document-types";
 import { migrateToLatest } from "../../document-migration";
+import { assertWritableDocumentVersion } from "../../document-version-gate";
 import { bytesToBase64 } from "@/lib/base64";
 import { assertValidAppDataKey } from "../app-data-key";
 import { isSafeStorageId } from "../safe-id";
@@ -128,6 +129,7 @@ export class LocalFilesystemProvider implements StorageProvider {
   }
 
   async saveFile(fileId: string, content: GraphiumDocument): Promise<void> {
+    assertWritableDocumentVersion(content);
     const json = JSON.stringify(content);
     await invoke("write_note_file", { fileId, content: json });
   }
@@ -352,6 +354,7 @@ export class LocalFilesystemProvider implements StorageProvider {
   }
 
   async saveWikiFile(fileId: string, content: GraphiumDocument): Promise<void> {
+    assertWritableDocumentVersion(content);
     const json = JSON.stringify(content);
     await invoke("write_wiki_file", { fileId, content: json });
   }
@@ -385,6 +388,7 @@ export class LocalFilesystemProvider implements StorageProvider {
   }
 
   async saveSkillFile(fileId: string, content: GraphiumDocument): Promise<void> {
+    assertWritableDocumentVersion(content);
     const json = JSON.stringify(content);
     await invoke("write_skill_file", { fileId, content: json });
   }
