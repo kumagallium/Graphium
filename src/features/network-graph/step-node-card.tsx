@@ -15,6 +15,7 @@ import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { t } from "../../i18n";
 import type { ActivityNode, ActivityParam, FlowNoteRef, FlowStep } from "./activity-graph-adapter";
 import { KIND_PALETTE, selectionRing } from "./flow-palette";
+import { MemoChip } from "../asset-browser/MemoChip";
 
 /** 段階（stage）を持つパラメータ列を、段階ごとの連続した塊にまとめる。
  *  params は「own params → 段階 1 → 段階 2 …」の順で連結済み（adapter 側）なので、
@@ -60,6 +61,15 @@ export type StepNodeData = {
    * isConnectable にする
    */
   connectNoteRefs?: boolean;
+  /**
+   * このステップ（ブロック）に付いたメモの件数と、印を押したときの口（stepMemos を渡した画面だけ）。
+   * 件数が 1 以上のときだけタイトル帯の右に印を出す。外部の工程・工程ノートには付けない
+   */
+  memo?: {
+    count: number;
+    canWrite: boolean;
+    onOpen: (anchor: { top: number; bottom: number; left: number; right: number }) => void;
+  };
 };
 
 export type StepFlowNode = Node<StepNodeData, "step">;
@@ -316,6 +326,25 @@ export function StepNodeCard({ id, data, selected }: NodeProps<StepFlowNode>) {
             }}
           >
             {activity.name}
+          </span>
+        )}
+
+        {/* ステップのメモの印（件数が 1 以上のときだけ。線のメモの印と同じ MemoChip） */}
+        {data.memo && data.memo.count > 0 && !editing && !external && !noteRef && (
+          <span className="nodrag nopan" data-test="stepMemoBadge" style={{ display: "inline-flex", flexShrink: 0 }}>
+            <MemoChip
+              count={data.memo.count}
+              visible
+              label={t("memoStep.badge", { n: String(data.memo.count) })}
+              usage={t(data.memo.canWrite ? "memoStep.usage" : "memoStep.usageReadOnly")}
+              chipId={`step:${id}`}
+              style={{ height: 18, minWidth: 18 }}
+              onClick={(e) => {
+                e.stopPropagation();
+                const r = e.currentTarget.getBoundingClientRect();
+                data.memo?.onOpen({ top: r.top, bottom: r.bottom, left: r.left, right: r.right });
+              }}
+            />
           </span>
         )}
 

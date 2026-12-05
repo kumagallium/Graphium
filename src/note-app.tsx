@@ -596,7 +596,7 @@ import { collectFolderScopeIds, normalizeFolderScope } from "./features/note-con
 import type { StandaloneChat, StandaloneChatSummary } from "./features/standalone-chat/types";
 import type { WikiKind } from "./lib/document-types";
 import { lowestEpistemicStatus } from "./lib/document-types";
-import { MobileCaptureView, MemoGalleryView, MemoPickerModal, setMemoPickerCallback, CaptureDialog, getTrashedCaptures, getArchivedCaptures, resolveMemoBlockLabel, isCaptureStoreEmpty, MEMO_TARGET_NONE, memoTargetToSources, resolveNoteViewContext, resolveQuickMemoTarget } from "./features/mobile-capture";
+import { MobileCaptureView, MemoGalleryView, MemoPickerModal, setMemoPickerCallback, CaptureDialog, getTrashedCaptures, getArchivedCaptures, resolveMemoBlockLabel, isCaptureStoreEmpty, MEMO_TARGET_NONE, memoTargetToSources, toMemoExcerpt, resolveNoteViewContext, resolveQuickMemoTarget } from "./features/mobile-capture";
 import type { MemoTarget, NoteViewMemoContext } from "./features/mobile-capture";
 import { TemplateListView } from "./features/template/TemplateListView";
 import { useTemplatePicker, buildDocumentFromTemplate, deserializeTemplate, SaveTemplateDialog, TemplatePickerModal, createNoteFromOfficialTemplate, createNoteFromUserTemplate, isUserTemplateSupported, TemplateEditBanner, templateEditDocKey, userTemplateToEditDocument, startTemplateEditing, setUserTemplateEditHandler, getUserTemplate, updateUserTemplate, updateUserTemplateAttributes, revertUserTemplate, type TemplateEditing, type UserTemplateRecord } from "./features/template";
@@ -8893,6 +8893,18 @@ function NoteEditorInner({
             // 工程の図の矢印の横の書き込みは、線のメモとして提案する。アーカイブ・ゴミ箱は読むだけ
             getFlowGraph={() => provDocToFlowGraph(provDoc)}
             onCreateEdgeMemo={archived || trashed || !fileId ? undefined : onCreateEdgeMemo}
+            // 図の箱の書き込みは、そのステップのメモ（ブロックのメモ）として提案する。
+            // onCreateNoteMemo は保存に失敗したら reject する（ブロックのメモの入力欄と同じ経路）ので、そのまま使う
+            onCreateStepMemo={
+              archived || trashed || !fileId || !onCreateNoteMemo
+                ? undefined
+                : (text, step) =>
+                    onCreateNoteMemo(text, {
+                      blockId: step.blockId,
+                      // 題の無いステップは、collectAllSteps が id の頭を題の代わりに返す。メモの抜粋には出さない
+                      blockText: toMemoExcerpt(step.title === step.blockId.slice(0, 8) ? "" : step.title),
+                    })
+            }
           />
         )}
         {/* AI でタイトルを付けた結果のトースト。置き換えは ⌘Z で戻らないので「元に戻す」を付ける。
@@ -9215,6 +9227,8 @@ function NoteEditorInner({
                     // 線（つながり）のメモ。メモの一覧は captureIndex から引く。アーカイブ・ゴミ箱のノートは読むだけ
                     captureIndex={captureIndexProp ?? null}
                     onCreateEdgeMemo={archived || trashed ? undefined : onCreateEdgeMemo}
+                    // ステップのメモ。ブロックのメニューの「メモ」と同じ保存（onCreateNoteMemo）を使う
+                    onCreateStepMemo={canWriteNoteMemo ? onCreateNoteMemo : undefined}
                     onOpenMemo={onOpenMemoSource}
                   />
                 )}

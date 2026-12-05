@@ -40,7 +40,7 @@ describe("parsePaperNotesOutput", () => {
     const r = parsePaperNotesOutput(wrap(entry(), entry({ text: "b", step: null, kind: "general" })), 3)!;
     expect(r.entries.map((e) => e.id)).toEqual(["p1", "p2"]);
     expect(r.entries[0]).toEqual({
-      id: "p1", text: "27.5 g", step: 2, kind: "add", replaces: null, unsure: [], box: [0.1, 0.2, 0.3, 0.04], after: null, cell: null, edge: null,
+      id: "p1", text: "27.5 g", step: 2, kind: "add", replaces: null, unsure: [], box: [0.1, 0.2, 0.3, 0.04], after: null, cell: null, edge: null, diagram: false,
     });
   });
 
@@ -397,9 +397,53 @@ describe("工程の図（flow）つきのプロンプトとパース", () => {
       const base = buildPaperNotesSystemPrompt("ja", steps3, o);
       expect(buildPaperNotesSystemPrompt("ja", steps3, o, undefined)).toBe(base);
       expect(buildPaperNotesSystemPrompt("ja", steps3, o, null)).toBe(base);
-      expect(buildPaperNotesSystemPrompt("ja", steps3, o, [])).toBe(base);
       expect(base).not.toContain("edge");
+      expect(base).not.toContain("diagram");
     }
+  });
+
+  it("flow が空配列でも図の指示文が入り、矢印の一覧の代わりに 1 行出る", () => {
+    const p = buildPaperNotesSystemPrompt("ja", steps3, null, []);
+    expect(p).toContain("(no step-to-step arrows)");
+    expect(p).toContain('- "diagram": true when the writing is on the flow diagram');
+    expect(p).toContain(',"edge":null,"diagram":false');
+    expect(p).not.toMatch(/^\d+ -> \d+$/m);
+  });
+
+  it("flow があるとき diagram の規則と例の JSON が入る", () => {
+    const p = buildPaperNotesSystemPrompt("ja", steps3, null, flow);
+    expect(p).toContain('- "diagram": true when the writing is on the flow diagram');
+    expect(p).toContain(',"diagram":false');
+  });
+
+  it("diagram: flow があるときだけ true を採る。edge を採ったときも true", () => {
+    const r = parsePaperNotesOutput(
+      wrap(entry({ step: 2, diagram: true }), entry({ step: 2, edge: [1, 2] }), entry({ step: 2 }), entry({ step: 2, diagram: "yes" })),
+      3,
+      null,
+      flow,
+    );
+    expect(r?.entries.map((e) => e.diagram)).toEqual([true, true, false, false]);
+    // 空の図（矢印 0 本）でも diagram は採る。edge は採れない
+    const r0 = parsePaperNotesOutput(wrap(entry({ step: 2, diagram: true, edge: [1, 2] })), 3, null, []);
+    expect(r0?.entries[0]).toMatchObject({ diagram: true, edge: null, step: 2 });
+    // flow なしでは diagram は常に false
+    const rn = parsePaperNotesOutput(wrap(entry({ step: 2, diagram: true })), 3, null);
+    expect(rn?.entries[0].diagram).toBe(false);
+  });
+
+  it("diagram で edge が無いとき after・cell は null、step はモデルの答えのまま", () => {
+    const outline: PaperOutlineLine[] = [
+      { kind: "stepStart", step: 1, text: "混合" },
+      { kind: "block", step: 1, text: "水 175 g" },
+      { kind: "stepEnd", step: 1 },
+      { kind: "stepStart", step: 2, text: "焼成" },
+      { kind: "stepEnd", step: 2 },
+      { kind: "stepStart", step: 3, text: "測定" },
+      { kind: "stepEnd", step: 3 },
+    ];
+    const r = parsePaperNotesOutput(wrap(entry({ step: 3, after: 2, diagram: true })), 3, outline, flow);
+    expect(r?.entries[0]).toMatchObject({ after: null, cell: null, step: 3, diagram: true });
   });
 
   it("flow があれば、矢印の並びと edge の規則・例が入る", () => {

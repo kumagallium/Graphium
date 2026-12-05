@@ -25,13 +25,11 @@ import { isTauri } from "../../lib/platform";
 import type { PaperSize } from "../../lib/document-types";
 import { PRINT_PAGE_CONTENT_HEIGHT_PX } from "../paper-mode/paper-layout";
 import { provDocToFlowGraph } from "../network-graph/activity-graph-adapter";
-import { buildPrintFlowSvg } from "./print-flow";
+import { buildPrintFlowSvg, isPrintableFlow } from "./print-flow";
 
 /** 印刷用ルートの id（app.css の印刷セクションと対になる） */
 const PRINT_ROOT_ID = "graphium-print-root";
 
-/** ステップの図として描く箱（ステップ・材料など）の数の上限。超えるノートは従来の PROV グラフのまま */
-export const MAX_PRINT_FLOW_NODES = 120;
 
 /**
  * PROV グラフを PNG 画像として生成（オフスクリーン Cytoscape）
@@ -276,8 +274,7 @@ export async function printNote(options: {
     try {
       const flow = provDocToFlowGraph(provDoc);
       // 箱が多すぎる図は 1 ページに収めると読めず、配置にも時間がかかるので従来のまま
-      const drawable = flow.edges.length > 0 && flow.steps.length + flow.entities.length <= MAX_PRINT_FLOW_NODES;
-      flowSvg = drawable ? await buildPrintFlowSvg(flow) : null;
+      flowSvg = isPrintableFlow(flow) ? await buildPrintFlowSvg(flow) : null;
     } catch {
       flowSvg = null;
     }

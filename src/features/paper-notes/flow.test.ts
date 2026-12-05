@@ -26,6 +26,15 @@ describe("buildPaperFlow", () => {
     expect(buildPaperFlow(undefined, steps).edges).toEqual([]);
     expect(buildPaperFlow(graph([]), steps).edges).toEqual([]);
     expect(buildPaperFlow(null, steps).targetOf(1, 2)).toBeNull();
+    expect(buildPaperFlow(null, steps).printed).toBe(false);
+    expect(buildPaperFlow(graph([]), steps).printed).toBe(false);
+  });
+
+  it("線が 1 本でもあれば printed。矢印にならない線だけでも printed は true（edges は空）", () => {
+    const f = buildPaperFlow(graph([edge("o1", "orderOnly", "s1", "s9")]), steps);
+    expect(f.edges).toEqual([]);
+    expect(f.printed).toBe(true);
+    expect(buildPaperFlow(graph([edge("o1", "orderOnly", "s1", "s2")]), steps).printed).toBe(true);
   });
 
   it("orderOnly の線を番号の組にし、付け先は blockId の組", () => {
@@ -62,5 +71,20 @@ describe("buildPaperFlow", () => {
     const edges = many.slice(1).map((s, i) => edge(`e${i}`, "orderOnly", many[i].id, s.id));
     const f = buildPaperFlow({ steps: many, entities: [], edges }, manySteps);
     expect(f.edges).toEqual([]);
+    // 箱が 120 を超えるので、印刷にも図は出ない（isPrintableFlow）
+    expect(f.printed).toBe(false);
+  });
+});
+
+describe("buildPaperFlow: 図が印刷される条件は印刷と同じ", () => {
+  it("箱が多すぎるグラフは、線があっても図なし（印刷が従来の図に落ちるノートで、図の指示文を送らない）", () => {
+    const steps = Array.from({ length: 121 }, (_, i) => ({ id: `s${i}`, name: `S${i}`, params: [] }));
+    const graph = {
+      steps,
+      entities: [],
+      edges: [{ id: "e", kind: "orderOnly" as const, source: "s0", target: "s1" }],
+    };
+    const flow = buildPaperFlow(graph, steps.map((s) => ({ blockId: s.id, title: s.name })));
+    expect(flow.printed).toBe(false);
   });
 });

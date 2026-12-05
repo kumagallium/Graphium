@@ -305,13 +305,23 @@ talks to LLM and embedding backends.
   does the instruction text carry a description of the diagram and the list of
   arrows, and the model returns `edge` (`[from, to]` or null) for each
   addition; the server keeps only pairs found in the list (a reversed pair is
-  turned to the listed direction) and sets `after` and `cell` to null for
-  them. Without `flow` the instruction text is unchanged. The client does not
-  put an addition with `edge` into the body: after the user checks it in the
-  list, it is saved as a line memo (`MemoSourceEdge { graph: "steps", from,
-  to }` plus the note's `sourceNote`), and just before saving the client looks
-  the line up again in the current graph. A line memo is not recorded in
-  `summary.paperInputs`.
+  turned to the listed direction). The model also returns `diagram` (whether
+  the writing sits on the diagram); the server reads it only when `flow` is
+  present, and when `diagram` is true (whether or not `edge` is set) it sets
+  `after` and `cell` to null. `flow: { edges: [] }` counts as "a diagram is
+  present" (no arrow between steps) and the instruction text still describes
+  the diagram. Without `flow` the instruction text is unchanged. The client
+  does not put an addition with `edge` into the body: after the user checks it
+  in the list, it is saved as a line memo (`MemoSourceEdge { graph: "steps",
+  from, to }` plus the note's `sourceNote`), and just before saving the client
+  looks the line up again in the current graph. An addition with `diagram`
+  true, no `edge` and a `step` is saved, after the check, as a block memo of
+  that step (`sourceNote: { fileId, blockId, blockText }`, no `sourceEdge`);
+  just before saving the client confirms the step is still in the document.
+  Neither kind of memo is recorded in `summary.paperInputs`. The **Steps**
+  panel counts block memos (this note, with a `blockId`, no `sourceEdge`, not
+  archived or trashed) per step and shows the count on the step card
+  (`network-graph/step-memo.ts`).
   "Write by voice" (the microphone at the top right of the note) can also pass
   each utterance that is not a voice cue to `POST /api/meeting/voice-turn`,
   when an AI model is connected and the setting is on (the default). The

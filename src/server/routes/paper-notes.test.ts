@@ -40,7 +40,7 @@ describe("POST /api/paper-notes/read", () => {
     expect(res.status).toBe(200);
     const json = await res.json();
     expect(json.entries).toEqual([
-      { id: "p1", text: "27.5 g", step: 2, kind: "add", replaces: null, unsure: ["27.5"], box: [0.1, 0.2, 0.3, 0.04], after: null, cell: null, edge: null },
+      { id: "p1", text: "27.5 g", step: 2, kind: "add", replaces: null, unsure: ["27.5"], box: [0.1, 0.2, 0.3, 0.04], after: null, cell: null, edge: null, diagram: false },
     ]);
     expect(json.model).toBe("m1");
     const call = vi.mocked(runAgentLoop).mock.calls[0][0];
@@ -159,10 +159,13 @@ describe("POST /api/paper-notes/read の flow", () => {
     expect(vi.mocked(runAgentLoop).mock.calls[0][0].systemPrompt).toContain("1 -> 2");
   });
 
-  it("edges: [] は図なし。プロンプトは flow を渡さないときと同じ", async () => {
+  it("edges: [] は「図あり・矢印なし」。プロンプトに図の指示と diagram が入り、flow なしとは別になる", async () => {
     await post({ language: "ja", steps, image: okImage });
     const base = vi.mocked(runAgentLoop).mock.calls[0][0].systemPrompt;
     await post({ language: "ja", steps, flow: { edges: [] }, image: okImage });
-    expect(vi.mocked(runAgentLoop).mock.calls[1][0].systemPrompt).toBe(base);
+    const p = vi.mocked(runAgentLoop).mock.calls[1][0].systemPrompt;
+    expect(p).not.toBe(base);
+    expect(p).toContain("(no step-to-step arrows)");
+    expect(p).toContain('"diagram"');
   });
 });

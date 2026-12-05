@@ -80,6 +80,7 @@ type ServerEntry = {
   after?: unknown;
   cell?: unknown;
   edge?: unknown;
+  diagram?: unknown;
 };
 
 const isBox = (b: unknown): b is [number, number, number, number] =>
@@ -92,10 +93,15 @@ export async function readPaperNotes(params: {
   image: PreparedImage;
   language: GenerationLanguage;
   signal?: AbortSignal;
-  /** 工程の図の矢印（ステップ番号の組）。1 本以上あるときだけサーバーへ送る */
-  flow?: { from: number; to: number }[];
+  /**
+   * 工程の図の矢印（ステップ番号の組）。null / undefined は送らない（図が印刷されない）。
+   * 配列は送る（空配列は「図はあるが、ステップ間の矢印は無い」）
+   */
+  flow?: { from: number; to: number }[] | null;
   /** 線のメモを入れられる画面か。false のときは矢印を読んでも edge を付けない */
   canEdgeMemo?: boolean;
+  /** ステップのメモを入れられる画面か。false のときは図の箱の書き込みでも stepMemo を付けない */
+  canStepMemo?: boolean;
 }): Promise<{ records: PaperRecord[]; model: string }> {
   const model = getMeetingAiModelName();
   const serverOutline = toServerOutline(params.outline, params.steps.length);
@@ -107,7 +113,7 @@ export async function readPaperNotes(params: {
       language: params.language,
       steps: params.steps.map((s, i) => ({ n: i + 1, title: s.title })),
       ...(serverOutline ? { outline: serverOutline } : {}),
-      ...(params.flow && params.flow.length > 0 ? { flow: { edges: params.flow } } : {}),
+      ...(params.flow ? { flow: { edges: params.flow } } : {}),
       image: params.image,
       ...(model ? { model } : {}),
     }),
@@ -148,11 +154,13 @@ export async function readPaperNotes(params: {
         edge = { from: a, to: b };
       }
     }
+    // ステップのメモ: 図の箱の書き込み（diagram で矢印ではない）で、付け先のステップが決まり、入れられる画面のとき
+    const stepMemo = !edge && params.flow && params.canStepMemo && e.diagram === true && step !== null ? step : null;
     // 入れる場所: AI の答え（after）が並びの範囲内ならそれ。無ければ付け先のステップの最後の行
     // （今までの「ステップの末尾」と同じ）。どちらも無ければ未決
     // 矢印のレコードは AI が after を決めない（決めても使わない）。step の最後の行を落とし先にする
     const place =
-      !edge && typeof e.after === "number" && Number.isInteger(e.after) && e.after >= 0 && e.after <= params.outline.length
+      !edge && stepMemo === null && typeof e.after === "number" && Number.isInteger(e.after) && e.after >= 0 && e.after <= params.outline.length
         ? e.after
         : step !== null
           ? lastLineOfStep(params.outline, step)
@@ -164,7 +172,7 @@ export async function readPaperNotes(params: {
     const placed = place !== null && place > 0 ? params.outline[place - 1] : null;
     const table = placed && placed.kind === "block" ? placed.table : undefined;
     // AI が after で決めた行のときだけ（ステップの最後の行への落とし先には付けない）
-    if (!edge && table && e.after === place && Array.isArray(e.cell) && e.cell.length === 2) {
+    if (!edge && stepMemo === null && table && e.after === place && Array.isArray(e.cell) && e.cell.length === 2) {
       const [row, col] = e.cell as unknown[];
       if (
         typeof row === "number" && Number.isInteger(row) && row >= 1 && row <= table.length &&
@@ -186,6 +194,8 @@ export async function readPaperNotes(params: {
       cell,
       edge,
       readEdge: edge,
+      stepMemo,
+      readStepMemo: stepMemo,
       step,
       place,
       kind,

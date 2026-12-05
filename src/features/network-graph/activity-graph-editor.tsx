@@ -52,6 +52,7 @@ import {
 import { addCrossNoteOriginsToFlowGraph } from "./cross-note-flow";
 import { provFlowScope } from "./graph-layout";
 import { useEdgeMemos } from "./use-edge-memos";
+import { useStepMemos } from "./use-step-memos";
 import type { CaptureIndex, MemoSourceEdge } from "../mobile-capture";
 import {
   getIndexTableCallbacks,
@@ -131,6 +132,7 @@ export function ActivityGraphEditor({
   emptyHint,
   captureIndex,
   onCreateEdgeMemo,
+  onCreateStepMemo,
   onOpenMemo,
 }: {
   doc: ProvJsonLd | null;
@@ -148,6 +150,8 @@ export function ActivityGraphEditor({
   captureIndex?: CaptureIndex | null;
   /** 線にメモを書く。無ければ小窓は読むだけ */
   onCreateEdgeMemo?: (text: string, edge: MemoSourceEdge) => void | Promise<void>;
+  /** ステップ（ブロック）にメモを書く（ブロックのメモと同じ保存）。無ければステップの小窓は読むだけ */
+  onCreateStepMemo?: (text: string, block: { blockId: string; blockText: string }) => void | Promise<void>;
   /** 小窓の一覧の項目を押したとき（メモのピークを開く） */
   onOpenMemo?: (memoId: string) => void;
 }) {
@@ -799,12 +803,21 @@ export function ActivityGraphEditor({
     onCreateMemo: onCreateEdgeMemo,
     onOpenMemo,
   });
+  // ステップ（手順のカード）のメモ。ブロックに付いたメモの件数の印と小窓
+  const { stepMemos, popover: stepMemoPopover } = useStepMemos({
+    graph,
+    noteFileId: noteId,
+    captureIndex,
+    onCreateMemo: onCreateStepMemo,
+    onOpenMemo,
+  });
 
   return (
     <>
     <StepFlowView
       graph={graph}
       edgeMemos={edgeMemos}
+      stepMemos={stepMemos}
       onConnectSteps={onConnectSteps}
       onRemoveOrderEdge={onRemoveOrderEdge}
       onConnectEntityToStep={hasEditor ? onConnectEntityToStep : undefined}
@@ -836,6 +849,7 @@ export function ActivityGraphEditor({
       onMoveParamToTable={hasEditor ? onMoveParamToTable : undefined}
     />
     {edgeMemoPopover}
+    {stepMemoPopover}
     </>
   );
 }

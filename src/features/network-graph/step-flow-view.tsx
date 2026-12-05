@@ -47,6 +47,7 @@ import { fitBandsToMembers, toAbsoluteLayout } from "./flow-bands";
 import { StepNodeCard } from "./step-node-card";
 import { edgeTypes as memoEdgeTypes, MEMO_EDGE_TYPE } from "./memo-edge";
 import { decideEdgeMenu, pointToRect, withEdgeMemo, type EdgeMemos, type EdgePopoverActions } from "./edge-memo";
+import type { StepMemos } from "./step-memo";
 import type { Rect } from "../../ui/floating-position";
 import type { MemoSourceEdge } from "../mobile-capture";
 import { stepFlowFitPadding, stepFlowHintClearance } from "./step-flow-fit";
@@ -172,6 +173,11 @@ export type StepFlowViewProps = {
    * プロセス一覧・共有表示は渡さない。手順グラフと工程グラフの編集だけが渡す）
    */
   edgeMemos?: EdgeMemos;
+  /**
+   * ステップ（手順のカード）のメモ。渡すと、ブロックにメモの付いたステップのカードに件数の印が付き、
+   * 押すとメモの小窓が開く。渡さなければ何も変わらない（作業手順グラフの編集だけが渡す）
+   */
+  stepMemos?: StepMemos;
   /** 削除確認に出す「中身のブロック数」 */
   getStepContentCount?: (blockId: string) => number;
   /** 共有行の「表に追加」: その step の kind 表に行を書く（表が無ければ作る） */
@@ -375,6 +381,7 @@ function StepFlowCanvas({
   edgeLabelSuggestions,
   staticHint,
   edgeMemos,
+  stepMemos,
   getStepContentCount,
   onAddEntity,
   onRenameEntity,
@@ -554,6 +561,17 @@ function StepFlowCanvas({
   // 件数や付け先が変わったときだけ組み直すため、線ごとの件数を畳んだ印を依存に入れる
   const edgeMemosRef = useRef(edgeMemos);
   edgeMemosRef.current = edgeMemos;
+  // ステップのメモも同じ。件数が変わったときだけ組み直すため、ステップごとの件数を畳んだ印を依存に入れる
+  const stepMemosRef = useRef(stepMemos);
+  stepMemosRef.current = stepMemos;
+  const stepMemoSig = useMemo(() => {
+    if (!stepMemos) return "";
+    const eligible = (s: FlowStep) => !s.externalOrigin && !s.noteRef;
+    return graph.steps
+      .filter(eligible)
+      .map((s) => `${s.id}=${stepMemos.count(s.id)}`)
+      .join("|") + (stepMemos.canWrite ? "|w" : "");
+  }, [graph.steps, stepMemos]);
   // 線の操作（名前・削除）の最新の口。メモの小窓の見出しに渡す操作は、押した時点のこれを読む
   const edgeHandlersRef = useRef({ onSetEdgeLabel, onRemoveOrderEdge, onRemovePlannedEdge, edgeLabelSuggestions });
   edgeHandlersRef.current = { onSetEdgeLabel, onRemoveOrderEdge, onRemovePlannedEdge, edgeLabelSuggestions };
@@ -741,6 +759,15 @@ function StepFlowCanvas({
           distinguishers: distinguishers.get(s.id),
           showParams,
           connectNoteRefs,
+          // ステップのメモ（stepMemos を渡した画面の、自ノートのステップだけ。件数 0 でも口は渡す）
+          memo:
+            stepMemosRef.current && !s.externalOrigin && !s.noteRef
+              ? {
+                  count: stepMemosRef.current.count(s.id),
+                  canWrite: stepMemosRef.current.canWrite,
+                  onOpen: (anchor: Rect) => stepMemosRef.current?.onOpen(s.id, anchor),
+                }
+              : undefined,
         },
         draggable: nodesAreDraggable,
         selected: s.id === selectedIdRef.current,
@@ -908,6 +935,7 @@ function StepFlowCanvas({
   }, [
     renderKey,
     edgeMemoSig,
+    stepMemoSig,
     onRenameActivity,
     onDeleteActivity,
     onJumpToBlock,

@@ -10,6 +10,18 @@ import { layoutStepFlow } from "../network-graph/elk-flow-layout";
 import type { FlowEdgeKind, FlowGraphData } from "../network-graph/activity-graph-adapter";
 import { KIND_PALETTE } from "../network-graph/flow-palette";
 
+/** ステップの図として描く箱（ステップ・材料など）の数の上限。超えるノートは従来の PROV グラフのまま */
+export const MAX_PRINT_FLOW_NODES = 120;
+
+/**
+ * このグラフを、印刷の末尾の「ステップの図」として描くか。
+ * 線が 1 本も無い（箱が横一列に並ぶだけ）・箱が多すぎる（1 ページに収めると読めない）ときは描かない。
+ * 紙の写真の読み取り（paper-notes/flow.ts）も同じ判定で「紙に図があるか」を決める
+ */
+export function isPrintableFlow(graph: Pick<FlowGraphData, "steps" | "entities" | "edges">): boolean {
+  return graph.edges.length > 0 && graph.steps.length + graph.entities.length <= MAX_PRINT_FLOW_NODES;
+}
+
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 export type PrintFlowNode = {

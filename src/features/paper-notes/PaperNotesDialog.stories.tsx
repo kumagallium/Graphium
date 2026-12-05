@@ -47,6 +47,8 @@ const rec = (id: string, over: Partial<PaperRecord>): PaperRecord => ({
   cell: null,
   edge: null,
   readEdge: null,
+  stepMemo: null,
+  readStepMemo: null,
   kind: "add",
   replaces: null,
   unsure: [],
@@ -113,6 +115,15 @@ const flowRecords: PaperRecord[] = [
     edge: { from: 2, to: 3 },
     readEdge: { from: 2, to: 3 },
     box: [0.45, 0.62, 0.3, 0.05],
+  }),
+  // 図の箱の横の書き込み: 入れ先は「ステップのメモ」（本文の場所にも変えられる）
+  rec("a3", {
+    read: "ここは短く",
+    step: 2,
+    place: endOf(2) - 1,
+    stepMemo: 2,
+    readStepMemo: 2,
+    box: [0.2, 0.7, 0.3, 0.05],
   }),
   rec("a2", { read: "水は常温", step: 1, place: textLine("水 175 g"), box: [0.08, 0.14, 0.3, 0.05] }),
 ];

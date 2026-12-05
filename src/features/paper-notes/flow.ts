@@ -4,6 +4,7 @@
 import type { FlowGraphData } from "../network-graph/activity-graph-adapter";
 import { buildEdgeMemoResolver } from "../network-graph/edge-memo";
 import type { MemoSourceEdge } from "../mobile-capture";
+import { isPrintableFlow } from "../pdf-export/print-flow";
 import type { PaperStep } from "./types";
 
 /** サーバーが受ける矢印の上限（services/paper-notes.ts の MAX_PAPER_FLOW_EDGES と同じ） */
@@ -12,12 +13,15 @@ const MAX_FLOW_EDGES = 200;
 export type PaperFlow = {
   /** ステップ番号（steps の添字 + 1）の組。線のメモを付けられる矢印だけ */
   edges: { from: number; to: number }[];
+  /** 図が印刷されるか（印刷と同じ判定 isPrintableFlow）。ステップ間の矢印が 0 本でも true になりうる */
+  printed: boolean;
   /** 読み取りの組から線のメモの付け先を引く。線が消えていれば null */
   targetOf: (from: number, to: number) => MemoSourceEdge | null;
 };
 
 export function buildPaperFlow(graph: FlowGraphData | null | undefined, steps: PaperStep[]): PaperFlow {
-  const none: PaperFlow = { edges: [], targetOf: () => null };
+  const printed = !!graph && isPrintableFlow(graph);
+  const none: PaperFlow = { edges: [], printed, targetOf: () => null };
   if (!graph || graph.edges.length === 0 || steps.length === 0) return none;
   const numberOf = new Map<string, number>();
   steps.forEach((s, i) => {
@@ -40,5 +44,5 @@ export function buildPaperFlow(graph: FlowGraphData | null | undefined, steps: P
   }
   // 多すぎる図は送らない（図なしとして扱う）
   if (edges.length === 0 || edges.length > MAX_FLOW_EDGES) return none;
-  return { edges, targetOf: (from, to) => targets.get(`${from}>${to}`) ?? null };
+  return { edges, printed, targetOf: (from, to) => targets.get(`${from}>${to}`) ?? null };
 }
