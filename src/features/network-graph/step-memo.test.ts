@@ -1,6 +1,6 @@
 // buildStepMemoIndex（ステップのメモの集計）のテスト
 import { describe, it, expect } from "vitest";
-import { buildStepMemoIndex } from "./step-memo";
+import { buildStepMemoIndex, buildPlanStepMemoIndex } from "./step-memo";
 import type { CaptureEntry, CaptureIndex } from "../mobile-capture";
 
 const memo = (id: string, createdAt: string, extra: Partial<CaptureEntry> = {}): CaptureEntry => ({
@@ -56,5 +56,48 @@ describe("buildStepMemoIndex", () => {
   it("captureIndex・noteFileId が無ければ空", () => {
     expect(buildStepMemoIndex(null, "note1").size).toBe(0);
     expect(buildStepMemoIndex(idx([memo("a", "2026-12-01T00:00:00.000Z")]), null).size).toBe(0);
+  });
+});
+
+describe("buildPlanStepMemoIndex（工程の箱のメモ）", () => {
+  const steps = [
+    { id: "note:p1", noteRef: { noteId: "p1" } },
+    { id: "note:p2", noteRef: { noteId: "p2" } },
+    { id: "row:t:0", noteRef: { noteId: null } },
+    { id: "plain" },
+  ];
+  const onNote = (id: string, fileId: string, createdAt: string, extra: Partial<CaptureEntry> = {}) =>
+    memo(id, createdAt, { sourceNote: { fileId }, ...extra });
+
+  it("工程ノートに付いたメモを箱ごとに、新しい順で集める", () => {
+    const map = buildPlanStepMemoIndex(
+      idx([
+        onNote("a", "p1", "2026-12-01T00:00:00.000Z"),
+        onNote("b", "p1", "2026-12-02T00:00:00.000Z"),
+        onNote("c", "wiki:p2", "2026-12-01T00:00:00.000Z"),
+      ]),
+      steps,
+    );
+    expect(map.get("note:p1")?.map((c) => c.id)).toEqual(["b", "a"]);
+    expect(map.get("note:p2")?.map((c) => c.id)).toEqual(["c"]);
+  });
+
+  it("アーカイブ・ゴミ箱・別ノートのメモは数えない", () => {
+    const map = buildPlanStepMemoIndex(
+      idx([
+        onNote("arch", "p1", "2026-12-01T00:00:00.000Z", { archivedAt: "2026-12-02T00:00:00.000Z" }),
+        onNote("trash", "p1", "2026-12-01T00:00:00.000Z", { deletedAt: "2026-12-02T00:00:00.000Z" }),
+        onNote("other", "zzz", "2026-12-01T00:00:00.000Z"),
+      ]),
+      steps,
+    );
+    expect(map.size).toBe(0);
+  });
+
+  it("工程ノートの無い箱（未作成の行・noteRef なし）には載せない。captureIndex が無ければ空", () => {
+    const map = buildPlanStepMemoIndex(idx([onNote("a", "", "2026-12-01T00:00:00.000Z")]), steps);
+    expect(map.has("row:t:0")).toBe(false);
+    expect(map.has("plain")).toBe(false);
+    expect(buildPlanStepMemoIndex(null, steps).size).toBe(0);
   });
 });

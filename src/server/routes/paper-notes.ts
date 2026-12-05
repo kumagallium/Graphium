@@ -12,6 +12,7 @@ import {
   buildPaperNotesSystemPrompt,
   parsePaperNotesOutput,
   sanitizePaperFlow,
+  sanitizePaperFlowBoxes,
   sanitizePaperOutline,
 } from "../services/paper-notes.js";
 import { sanitizeVoiceRoutingSteps } from "../services/voice-routing.js";
@@ -35,7 +36,10 @@ app.post("/read", async (c) => {
     return c.json({ error: `language must be one of: ${GENERATION_LANGUAGES.join(", ")}.` }, 400);
   }
   const language = body.language;
-  const steps = sanitizeVoiceRoutingSteps(body.steps);
+  // 計画ノートの工程の図（flow.boxes が 1 個以上）のときだけ、本文のステップが 0 件でも受ける
+  const boxes = body.flow === undefined ? undefined : sanitizePaperFlowBoxes(body.flow);
+  const emptySteps = Array.isArray(body.steps) && body.steps.length === 0 && !!boxes && boxes.length > 0;
+  const steps = emptySteps ? [] : sanitizeVoiceRoutingSteps(body.steps);
   if (!steps) return c.json({ error: "steps is invalid." }, 400);
   // 本文の並びは任意。渡されたら、書かれた場所に近い行も答えさせる
   const outline = body.outline === undefined ? null : sanitizePaperOutline(body.outline, steps.length);
@@ -72,7 +76,7 @@ app.post("/read", async (c) => {
     const result = await runAgentLoop({
       model,
       modelId: modelConfig.modelId,
-      systemPrompt: buildPaperNotesSystemPrompt(language, steps, outline, flow),
+      systemPrompt: buildPaperNotesSystemPrompt(language, steps, outline, flow, boxes),
       messages: [
         {
           role: "user" as const,
@@ -91,7 +95,7 @@ app.post("/read", async (c) => {
 
     // 出力が上限で切れていたら、後半の欠けた読み取りになるので失敗にして理由を伝える
     if (result.finishReason === "length") return c.json(outputTruncatedBody(), 502);
-    const parsed = parsePaperNotesOutput(result.message ?? "", steps.length, outline, flow);
+    const parsed = parsePaperNotesOutput(result.message ?? "", steps.length, outline, flow, boxes);
     if (!parsed) {
       return c.json({ error: "The AI's reply could not be read." }, 502);
     }

@@ -5,6 +5,7 @@ import {
   resolveCell,
   sanitizePaperOutline,
   sanitizePaperFlow,
+  sanitizePaperFlowBoxes,
   sanitizeTable,
   stepBelowLines,
   MAX_PAPER_OUTLINE_LINES,
@@ -40,7 +41,7 @@ describe("parsePaperNotesOutput", () => {
     const r = parsePaperNotesOutput(wrap(entry(), entry({ text: "b", step: null, kind: "general" })), 3)!;
     expect(r.entries.map((e) => e.id)).toEqual(["p1", "p2"]);
     expect(r.entries[0]).toEqual({
-      id: "p1", text: "27.5 g", step: 2, kind: "add", replaces: null, unsure: [], box: [0.1, 0.2, 0.3, 0.04], after: null, cell: null, edge: null, diagram: false,
+      id: "p1", text: "27.5 g", step: 2, kind: "add", replaces: null, unsure: [], box: [0.1, 0.2, 0.3, 0.04], after: null, cell: null, edge: null, diagram: false, operation: null,
     });
   });
 
@@ -499,5 +500,68 @@ describe("工程の図（flow）つきのプロンプトとパース", () => {
     expect(r?.entries[0].edge).toBeNull();
     const r2 = parsePaperNotesOutput(wrap(entry({ edge: [1, 2] })), 3, null, []);
     expect(r2?.entries[0].edge).toBeNull();
+  });
+});
+
+describe("工程の図（flow.boxes）", () => {
+  const boxes = [{ n: 1, title: "混合" }, { n: 2, title: "焼成" }, { n: 3, title: "" }];
+
+  it("sanitizePaperFlow: boxes があれば矢印の番号は 1..boxes.length で確かめる", () => {
+    expect(sanitizePaperFlow({ edges: [{ from: 1, to: 3 }], boxes }, 0)).toEqual([{ from: 1, to: 3 }]);
+    expect(sanitizePaperFlow({ edges: [{ from: 1, to: 4 }], boxes }, 9)).toBeNull();
+    // boxes が無ければ今のまま（stepCount）
+    expect(sanitizePaperFlow({ edges: [{ from: 1, to: 4 }] }, 3)).toBeNull();
+    expect(sanitizePaperFlow({ edges: [{ from: 1, to: 4 }] }, 4)).toEqual([{ from: 1, to: 4 }]);
+  });
+
+  it("sanitizePaperFlowBoxes: 連番・題の整形・200 個まで・形が違えば null・無ければ undefined", () => {
+    expect(sanitizePaperFlowBoxes({ edges: [] })).toBeUndefined();
+    expect(sanitizePaperFlowBoxes({ edges: [], boxes: [{ n: 1, title: " a\nb " }] })).toEqual([{ n: 1, title: "a b" }]);
+    expect(sanitizePaperFlowBoxes({ boxes: [{ n: 1, title: "x".repeat(200) }] })![0].title).toHaveLength(120);
+    expect(sanitizePaperFlowBoxes({ boxes: [{ n: 2, title: "a" }] })).toBeNull();
+    expect(sanitizePaperFlowBoxes({ boxes: [{ n: 1, title: 5 }] })).toBeNull();
+    expect(sanitizePaperFlowBoxes({ boxes: "x" })).toBeNull();
+    const many = Array.from({ length: 201 }, (_, i) => ({ n: i + 1, title: "a" }));
+    expect(sanitizePaperFlowBoxes({ boxes: many })).toBeNull();
+    expect(sanitizePaperFlow({ edges: [], boxes: many }, 3)).toBeNull();
+  });
+
+  it("boxes が無いときの指示文は今と同一（boxes を渡さない・null・空でも）", () => {
+    const steps = [{ n: 1, title: "計量" }, { n: 2, title: "混ぜる" }];
+    const base = buildPaperNotesSystemPrompt("ja", steps, null, [{ from: 1, to: 2 }]);
+    expect(buildPaperNotesSystemPrompt("ja", steps, null, [{ from: 1, to: 2 }], null)).toBe(base);
+    expect(buildPaperNotesSystemPrompt("ja", steps, null, [{ from: 1, to: 2 }], [])).toBe(base);
+    expect(base).not.toContain("operation");
+    expect(base).toContain("The printed sheet may end with a flow diagram of the same steps");
+  });
+
+  it("boxes があるときの指示文: 箱と矢印の一覧・規則・例に operation", () => {
+    const p = buildPaperNotesSystemPrompt("ja", [], null, [{ from: 1, to: 2 }], boxes);
+    expect(p).toContain("the plan's operations, not the steps of the body");
+    expect(p).toContain("1. 混合");
+    expect(p).toContain("3. (untitled)");
+    expect(p).toContain("1 -> 2");
+    expect(p).toContain('"operation":null');
+    expect(p).toContain("(no steps in the body)");
+  });
+
+  const wrapE = (...es: unknown[]) => JSON.stringify({ entries: es });
+  const parseBox = (over: Record<string, unknown>, flow = [{ from: 1, to: 2 }]) =>
+    parsePaperNotesOutput(wrapE(entry({ step: null, ...over })), 0, null, flow, boxes)!.entries[0];
+
+  it("operation のパース: 範囲内の整数だけ採り、diagram = true・step・after・cell は null", () => {
+    expect(parseBox({ operation: 2 })).toMatchObject({ operation: 2, diagram: true, step: null, after: null, cell: null, edge: null });
+    expect(parseBox({ operation: 4 }).operation).toBeNull();
+    expect(parseBox({ operation: 0 }).operation).toBeNull();
+    expect(parseBox({ operation: 1.5 }).operation).toBeNull();
+    expect(parseBox({ operation: "1" }).operation).toBeNull();
+    expect(parseBox({}).operation).toBeNull();
+  });
+
+  it("edge を採ったときは operation は null。boxes を渡さなければ operation は無視", () => {
+    expect(parseBox({ operation: 1, edge: [1, 2] })).toMatchObject({ edge: [1, 2], operation: null, diagram: true });
+    const noBoxes = parsePaperNotesOutput(wrapE(entry({ operation: 1 })), 3, null, [{ from: 1, to: 2 }])!.entries[0];
+    expect(noBoxes.operation).toBeNull();
+    expect(parsePaperNotesOutput(wrapE(entry({ operation: 1 })), 3)!.entries[0].operation).toBeNull();
   });
 });

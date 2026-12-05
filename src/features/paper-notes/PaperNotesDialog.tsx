@@ -17,16 +17,18 @@ import { buildPaperOutline, type PaperPlaceLine } from "./outline";
 import { logPaperInput } from "./paper-input-log";
 import type { FlowGraphData } from "../network-graph/activity-graph-adapter";
 import type { MemoSourceEdge } from "../mobile-capture";
-import { buildPaperFlow, type PaperFlow } from "./flow";
+import { buildPaperFlow, buildPlanPaperFlow, type PaperBoxTarget, type PaperFlow } from "./flow";
 import { prepareImage, readPaperNotes, type PreparedImage } from "./read-service";
 import {
   exclude,
   restore,
   setCell,
+  setBoxMemo,
   setEdge,
   setPlace,
   setStepMemo,
   setText,
+  toBoxMemoItems,
   toEdgeMemoItems,
   toInsertItems,
   toStepMemoItems,
@@ -59,17 +61,27 @@ export type PaperNotesDialogProps = {
    * 無ければ図の箱の書き込みもステップのメモにせず、本文へ入れる
    */
   onCreateStepMemo?: (text: string, step: { blockId: string; title: string }) => void | Promise<void>;
+  /**
+   * 計画ノートの工程グラフ（表の 1 行 = 工程の箱）。開いたときに 1 回読む。箱が 1 つ以上あれば、
+   * ステップの図の代わりに使う（計画ノートの印刷の末尾は工程グラフ）。無ければ今までのステップの図
+   */
+  getPlanFlowGraph?: () => FlowGraphData | null;
+  /**
+   * 工程のメモ（工程ノートのメモ、または工程ノートが無い行は計画ノートの表のブロックのメモ）を保存する。失敗は reject。
+   * 無ければ工程の箱の書き込みを工程のメモにせず、本文へ入れる
+   */
+  onCreateBoxMemo?: (text: string, target: PaperBoxTarget) => void | Promise<void>;
 };
 
 type Source = { fileId: string; name: string; blob?: Blob; mimeType?: string; prepared?: PreparedImage };
 
-export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, uploadAsset, getFlowGraph, onCreateEdgeMemo, onCreateStepMemo }: PaperNotesDialogProps) {
+export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, uploadAsset, getFlowGraph, onCreateEdgeMemo, onCreateStepMemo, getPlanFlowGraph, onCreateBoxMemo }: PaperNotesDialogProps) {
   const language = toGenerationLanguage(useLocaleSubscription());
   const [stage, setStage] = useState<PaperNotesStage>("pick");
   const [images, setImages] = useState<PaperImageOption[]>([]);
   const [steps, setSteps] = useState<PaperStep[]>([]);
   const [outline, setOutline] = useState<PaperPlaceLine[]>([]);
-  const [flow, setFlow] = useState<PaperFlow>({ edges: [], printed: false, targetOf: () => null });
+  const [flow, setFlow] = useState<PaperFlow>({ edges: [], printed: false, targetOf: () => null, boxes: null, boxTarget: () => null });
   const [applying, setApplying] = useState(false);
   const applyingRef = useRef(false);
   const [pickMessage, setPickMessage] = useState("");
@@ -100,6 +112,12 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
     [stopAll],
   );
 
+  /** 開いた（保存の直前に引き直す）時点の図。計画ノートで工程の箱が 1 つ以上あれば工程グラフ、無ければステップの図 */
+  const openFlow = (openSteps: PaperStep[]): PaperFlow => {
+    const plan = getPlanFlowGraph ? buildPlanPaperFlow(getPlanFlowGraph()) : null;
+    return plan?.boxes && plan.boxes.length > 0 ? plan : buildPaperFlow(getFlowGraph?.(), openSteps);
+  };
+
   // 開いたとき: ステップ（開いた時点のもの）と画像の素材（新しい順）を取る
   useEffect(() => {
     if (!open) {
@@ -115,7 +133,7 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
     setPhoto(undefined);
     const openSteps = collectAllSteps(getEditor()?.document ?? []).map((s) => ({ blockId: s.blockId, title: s.title }));
     setSteps(openSteps);
-    setFlow(buildPaperFlow(getFlowGraph?.(), openSteps));
+    setFlow(openFlow(openSteps));
     setApplying(false);
     applyingRef.current = false;
     setOutline(buildPaperOutline(getEditor()?.document ?? [], { lockedColumnNames: (id) => lockedColumnNames(getEditor(), id) }));
@@ -171,11 +189,15 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
           image,
           language,
           signal: ac.signal,
-          // 図が印刷されていて、線のメモかステップのメモを残せるときだけ図を送る（矢印が 0 本なら空の並び）。
-          // 残せない画面では送らない（今までの読みのまま）
-          flow: flow.printed && (onCreateEdgeMemo || onCreateStepMemo) ? (onCreateEdgeMemo ? flow.edges : []) : null,
+          // 図が印刷されていて、線のメモかステップ（工程）のメモを残せるときだけ図を送る（矢印が 0 本なら空の並び）。
+          // 残せない画面では送らない（今までの読みのまま）。工程の図のときは箱の一覧も送る
+          flow:
+            flow.printed && (onCreateEdgeMemo || (flow.boxes ? onCreateBoxMemo : onCreateStepMemo))
+              ? (onCreateEdgeMemo ? flow.edges : [])
+              : null,
           canEdgeMemo: !!onCreateEdgeMemo,
-          canStepMemo: !!onCreateStepMemo,
+          canStepMemo: !flow.boxes && !!onCreateStepMemo,
+          ...(flow.boxes ? { flowBoxes: flow.boxes, canBoxMemo: !!onCreateBoxMemo } : {}),
         });
         if (ac.signal.aborted) return;
         setRecords(out.records);
@@ -192,7 +214,7 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
     },
     // errorText は t だけに依存する
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [steps, outline, flow, onCreateEdgeMemo, onCreateStepMemo, language, setPhoto],
+    [steps, outline, flow, onCreateEdgeMemo, onCreateStepMemo, onCreateBoxMemo, language, setPhoto],
   );
 
   // ファイルを選んだ・ドロップした: まず素材として保存し、その fileId を出どころにして読む
@@ -292,7 +314,7 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
       // 残せなかった矢印のメモの行。確かめた文を捨てないよう、この行だけ一覧に残して閉じない
       const failedIds = new Set<string>();
       if (memoItems.length > 0) {
-        const fresh = buildPaperFlow(getFlowGraph?.(), steps);
+        const fresh = openFlow(steps);
         for (const it of memoItems) {
           const target = onCreateEdgeMemo ? fresh.targetOf(it.edge.from, it.edge.to) : null;
           if (!target || !onCreateEdgeMemo) {
@@ -329,6 +351,26 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
           }
         }
       }
+      // 工程のメモ: 保存の直前に、図を作り直して箱の付け先を引き直す（行が消えていれば失敗）。1 件ずつ保存する
+      const boxItems = toBoxMemoItems(records);
+      if (boxItems.length > 0) {
+        const fresh = openFlow(steps);
+        for (const it of boxItems) {
+          const target = onCreateBoxMemo ? fresh.boxTarget(it.box) : null;
+          if (!target || !onCreateBoxMemo) {
+            memoMissing += 1;
+            failedIds.add(it.recordId);
+            continue;
+          }
+          try {
+            await onCreateBoxMemo(it.text, target);
+            memos += 1;
+          } catch {
+            memoMissing += 1;
+            failedIds.add(it.recordId);
+          }
+        }
+      }
       let message = "";
       if (inserted > 0 || memos === 0) {
         message = t("paperNotes.applied", { n: String(inserted) });
@@ -342,7 +384,7 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
       onNotify?.(message);
       if (failedIds.size > 0) {
         // 入った行は一覧から外す（もう一度押しても本文へ重ねて入らない）。残った行は、本文の場所を選び直して入れられる
-        setRecords((rs) => rs.filter((r) => failedIds.has(r.id)).map((r) => ({ ...r, edge: null, readEdge: null, stepMemo: null, readStepMemo: null })));
+        setRecords((rs) => rs.filter((r) => failedIds.has(r.id)).map((r) => ({ ...r, edge: null, readEdge: null, stepMemo: null, readStepMemo: null, boxMemo: null, readBoxMemo: null })));
         setSelectedId(null);
         return;
       }
@@ -352,7 +394,7 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
       applyingRef.current = false;
       setApplying(false);
     }
-  }, [getEditor, noteId, records, outline, steps, source, model, onNotify, close, getFlowGraph, onCreateEdgeMemo, onCreateStepMemo]);
+  }, [getEditor, noteId, records, outline, steps, source, model, onNotify, close, getFlowGraph, onCreateEdgeMemo, onCreateStepMemo, getPlanFlowGraph, onCreateBoxMemo]);
 
   // Esc で閉じる（読み取り中は「やめる」と同じ）。確かめている間は閉じない
   useEffect(() => {
@@ -389,9 +431,12 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
       onRestore={(id) => setRecords((rs) => restore(rs, id))}
       onEdgeChange={(id, edge) => setRecords((rs) => setEdge(rs, id, edge))}
       onStepMemoChange={(id, step) => setRecords((rs) => setStepMemo(rs, id, step))}
+      onBoxMemoChange={(id, box) => setRecords((rs) => setBoxMemo(rs, id, box))}
       memoTargets={
         flow.printed
-          ? { steps: !!onCreateStepMemo, edges: onCreateEdgeMemo ? flow.edges : [] }
+          ? flow.boxes
+            ? { steps: false, edges: onCreateEdgeMemo ? flow.edges : [], boxes: flow.boxes.map((b) => b.title), boxMemos: !!onCreateBoxMemo }
+            : { steps: !!onCreateStepMemo, edges: onCreateEdgeMemo ? flow.edges : [] }
           : undefined
       }
       steps={steps}

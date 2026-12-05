@@ -759,9 +759,12 @@ function StepFlowCanvas({
           distinguishers: distinguishers.get(s.id),
           showParams,
           connectNoteRefs,
-          // ステップのメモ（stepMemos を渡した画面の、自ノートのステップだけ。件数 0 でも口は渡す）
+          // ステップのメモ（stepMemos を渡した画面の、自ノートのステップだけ。件数 0 でも口は渡す）。
+          // forNoteRef の画面（計画ノートの工程グラフ）は逆に、工程ノート（noteRef）のカードだけ
           memo:
-            stepMemosRef.current && !s.externalOrigin && !s.noteRef
+            stepMemosRef.current &&
+            !s.externalOrigin &&
+            (stepMemosRef.current.forNoteRef ? !!s.noteRef : !s.noteRef)
               ? {
                   count: stepMemosRef.current.count(s.id),
                   canWrite: stepMemosRef.current.canWrite,

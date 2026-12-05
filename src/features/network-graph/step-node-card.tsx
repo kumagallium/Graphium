@@ -63,7 +63,8 @@ export type StepNodeData = {
   connectNoteRefs?: boolean;
   /**
    * このステップ（ブロック）に付いたメモの件数と、印を押したときの口（stepMemos を渡した画面だけ）。
-   * 件数が 1 以上のときだけタイトル帯の右に印を出す。外部の工程・工程ノートには付けない
+   * 件数が 1 以上のときだけタイトル帯の右に印を出す。出す・出さないは渡す側が決める
+   * （step-flow-view は自ノートのステップ、工程グラフでは工程ノートのカードにだけ渡す）
    */
   memo?: {
     count: number;
@@ -330,7 +331,7 @@ export function StepNodeCard({ id, data, selected }: NodeProps<StepFlowNode>) {
         )}
 
         {/* ステップのメモの印（件数が 1 以上のときだけ。線のメモの印と同じ MemoChip） */}
-        {data.memo && data.memo.count > 0 && !editing && !external && !noteRef && (
+        {data.memo && data.memo.count > 0 && !editing && !external && (
           <span className="nodrag nopan" data-test="stepMemoBadge" style={{ display: "inline-flex", flexShrink: 0 }}>
             <MemoChip
               count={data.memo.count}

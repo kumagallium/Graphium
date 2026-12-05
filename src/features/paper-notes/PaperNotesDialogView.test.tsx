@@ -20,6 +20,8 @@ const rec = (id: string, over: Partial<PaperRecord> = {}): PaperRecord => ({
   readEdge: null,
   stepMemo: null,
   readStepMemo: null,
+  boxMemo: null,
+  readBoxMemo: null,
   kind: "add",
   replaces: null,
   unsure: [],
@@ -120,5 +122,80 @@ describe("PaperNotesDialogView memoTargets", () => {
     expect(selects[1].querySelector('option[value="edge"]')).not.toBeNull();
     expect(selects[2].querySelector('option[value="edge"]')).toBeNull();
     expect(selects[2].querySelector('option[value^="stepmemo:"]')).toBeNull();
+  });
+});
+
+describe("PaperNotesDialogView 工程の図（memoTargets.boxes）", () => {
+  const boxes = ["混合", "焼成", "測定"];
+  const boxRecords = [
+    rec("op", { place: null, boxMemo: 2, readBoxMemo: 2 }),
+    rec("arrow", { place: null, edge: { from: 1, to: 2 }, readEdge: { from: 1, to: 2 } }),
+    rec("body", { place: 0 }),
+  ];
+  const render1 = (targets: Record<string, unknown>, extra: Record<string, unknown> = {}) => {
+    const onBoxMemoChange = vi.fn();
+    render(
+      <LocaleProvider>
+        <PaperNotesDialogView
+          stage="review"
+          onClose={() => {}}
+          photoName="p.jpg"
+          records={boxRecords}
+          outline={[]}
+          steps={[]}
+          onBoxMemoChange={onBoxMemoChange}
+          memoTargets={targets as never}
+          {...extra}
+        />
+      </LocaleProvider>,
+    );
+    const selects = screen.getAllByRole("combobox").filter((s) => (s as HTMLSelectElement).options.length > 0) as HTMLSelectElement[];
+    return { selects, onBoxMemoChange };
+  };
+
+  it("全行に工程のメモの optgroup が出て、ステップのメモは出ない", () => {
+    const { selects } = render1({ steps: false, edges: [{ from: 1, to: 2 }], boxes });
+    for (const s of selects) {
+      expect(s.querySelectorAll('option[value^="boxmemo:"]').length).toBe(3);
+      expect(s.querySelectorAll('option[value^="stepmemo:"]').length).toBe(0);
+      expect(s.querySelectorAll('option[value^="edge:"]').length).toBe(1);
+    }
+    expect(selects[0].value).toBe("boxmemo:2");
+    const marked = Array.from(selects[0].options).filter((o) => /読み取り|as read/.test(o.text));
+    expect(marked.map((o) => o.value)).toEqual(["boxmemo:2"]);
+  });
+
+  it("別の箱を選ぶと onBoxMemoChange(id, n)", () => {
+    const { selects, onBoxMemoChange } = render1({ steps: false, edges: [], boxes });
+    fireEvent.change(selects[2], { target: { value: "boxmemo:3" } });
+    expect(onBoxMemoChange).toHaveBeenCalledWith("body", 3);
+  });
+
+  it("矢印の題は箱の題で出る（ステップの題ではない）", () => {
+    const { selects } = render1({ steps: false, edges: [{ from: 1, to: 2 }], boxes }, { steps: [{ blockId: "x", title: "本文のステップ" }] });
+    const arrow = selects[1].querySelector('option[value="edge:1-2"]')!;
+    expect(arrow.textContent).toContain("混合");
+    expect(arrow.textContent).toContain("焼成");
+    expect(arrow.textContent).not.toContain("本文のステップ");
+  });
+
+  it("同じ題・空の題の箱は番号を添える", () => {
+    const { selects } = render1({ steps: false, edges: [], boxes: ["洗う", "", "洗う"] });
+    const texts = Array.from(selects[2].querySelectorAll('option[value^="boxmemo:"]')).map((o) => o.textContent);
+    expect(texts[0]).toContain("1 洗う");
+    expect(texts[1]).toContain("2 ");
+    expect(texts[2]).toContain("3 洗う");
+  });
+
+  it("boxMemos が false なら工程のメモの選択肢は出さない", () => {
+    const { selects } = render1({ steps: false, edges: [{ from: 1, to: 2 }], boxes, boxMemos: false });
+    expect(selects[2].querySelector('option[value^="boxmemo:"]')).toBeNull();
+    expect(selects[2].querySelectorAll('option[value^="edge:"]').length).toBe(1);
+  });
+
+  it("memoTargets なしは、読んだ 1 つだけ（boxmemo）", () => {
+    const { selects } = render1(undefined as never);
+    expect(selects[0].querySelector('option[value="boxmemo"]')).not.toBeNull();
+    expect(selects[0].value).toBe("boxmemo");
   });
 });

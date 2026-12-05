@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FlowEdge, FlowGraphData, FlowStep } from "../network-graph/activity-graph-adapter";
-import { buildPaperFlow } from "./flow";
+import { buildPaperFlow, buildPlanPaperFlow } from "./flow";
 
 const step = (id: string, name: string): FlowStep => ({ id, name, params: [] });
 const edge = (id: string, kind: FlowEdge["kind"], source: string, target: string): FlowEdge => ({
@@ -86,5 +86,74 @@ describe("buildPaperFlow: 図が印刷される条件は印刷と同じ", () => 
     };
     const flow = buildPaperFlow(graph, steps.map((s) => ({ blockId: s.id, title: s.name })));
     expect(flow.printed).toBe(false);
+  });
+});
+
+describe("buildPlanPaperFlow", () => {
+  const pstep = (id: string, name: string, rowId: string | undefined, noteId: string | null): FlowStep => ({
+    id,
+    name,
+    params: [],
+    noteRef: { noteId, tableBlockId: "tbl1", rowIndex: 1, ...(rowId ? { rowId } : {}) },
+  });
+  const planEdge = (id: string, kind: "planned" | "used", from: string, to: string): FlowEdge => ({
+    id,
+    kind,
+    source: from,
+    target: to,
+    pair: { from, to },
+  });
+  const pgraph = (edges: FlowEdge[]): FlowGraphData => ({
+    steps: [
+      pstep("op1", "混合", "r1", "n1"),
+      step("plain", "noteRef の無い step"),
+      pstep("op2", "焼成", "r2", null),
+      pstep("op3", "測定", "r3", "n3"),
+    ],
+    entities: [],
+    edges,
+  });
+
+  it("グラフが無いときは箱なし", () => {
+    const f = buildPlanPaperFlow(null);
+    expect(f.boxes).toBeNull();
+    expect(f.printed).toBe(false);
+    expect(f.boxTarget(1)).toBeNull();
+  });
+
+  it("箱は noteRef のある step（出現順・番号は 1 から）", () => {
+    const f = buildPlanPaperFlow(pgraph([planEdge("e1", "planned", "op1", "op2")]));
+    expect(f.boxes).toEqual([{ title: "混合" }, { title: "焼成" }, { title: "測定" }]);
+    expect(f.printed).toBe(true);
+  });
+
+  it("矢印は行の安定 ID の組を箱の番号に引く。予定と実績の重複は 1 本。targetOf は graph: plan", () => {
+    const f = buildPlanPaperFlow(
+      pgraph([planEdge("e1", "planned", "op1", "op2"), planEdge("e2", "used", "op1", "op2"), planEdge("e3", "planned", "op2", "op3")]),
+    );
+    expect(f.edges).toEqual([{ from: 1, to: 2 }, { from: 2, to: 3 }]);
+    expect(f.targetOf(1, 2)).toMatchObject({ graph: "plan", from: "r1", to: "r2" });
+    expect(f.targetOf(2, 1)).toBeNull();
+  });
+
+  it("行の安定 ID の無い端・箱でない端の線は矢印にしない", () => {
+    const g = pgraph([planEdge("e1", "planned", "op1", "plain"), planEdge("e2", "planned", "op1", "op3")]);
+    g.steps.push(pstep("op4", "ID なし", undefined, null));
+    g.edges.push(planEdge("e3", "planned", "op1", "op4"));
+    expect(buildPlanPaperFlow(g).edges).toEqual([{ from: 1, to: 3 }]);
+  });
+
+  it("boxTarget: 工程ノートがあれば note、無ければ row（表のブロックと行の名前）", () => {
+    const f = buildPlanPaperFlow(pgraph([]));
+    expect(f.boxTarget(1)).toEqual({ kind: "note", noteId: "n1", title: "混合" });
+    expect(f.boxTarget(2)).toEqual({ kind: "row", tableBlockId: "tbl1", rowName: "焼成" });
+    expect(f.boxTarget(4)).toBeNull();
+    expect(f.boxTarget(0)).toBeNull();
+  });
+
+  it("ステップの図の buildPaperFlow は boxes: null・boxTarget は常に null", () => {
+    const f = buildPaperFlow(graph([edge("o1", "orderOnly", "s1", "s2")]), steps);
+    expect(f.boxes).toBeNull();
+    expect(f.boxTarget(1)).toBeNull();
   });
 });
