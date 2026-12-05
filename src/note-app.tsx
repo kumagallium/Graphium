@@ -1681,6 +1681,11 @@ type NoteEditorProps = {
     text: string,
     edge: import("./features/mobile-capture").MemoSourceEdge,
   ) => void | Promise<void>;
+  /**
+   * 別のノート（計画ノートの工程グラフの箱が指す工程ノートなど）に付くメモを書く。sourceNote を
+   * そのノートにして保存する。保存に失敗したら reject する。無ければ書けない（読むだけ）
+   */
+  onCreateMemoOnNote?: (text: string, note: { fileId: string; title?: string }) => Promise<void>;
   /** 右パネル「Memos」タブからメモを削除する */
   onDeleteNoteMemo?: (memoId: string) => void;
   /** エディタ参照を親に伝播するコールバック */
@@ -2272,6 +2277,7 @@ function NoteEditorInner({
   onCreateAssetMemo,
   onSaveSelectionMemo,
   onCreateEdgeMemo,
+  onCreateMemoOnNote,
   onDeleteNoteMemo,
   onEditorRef,
   onIngestToWiki,
@@ -20245,6 +20251,14 @@ export function NoteApp() {
                 edge,
               });
               const ok = await saveMemo(text, undefined, sourceNote, undefined, { sourceEdge });
+              if (!ok) throw new Error("memo save failed");
+            }}
+            onCreateMemoOnNote={async (text, note) => {
+              // 工程グラフの箱（工程ノート）へのメモ。付け先はそのノート（接頭辞は外す）。保存に失敗したら reject
+              const ok = await saveMemo(text, undefined, {
+                fileId: stripDocKeyPrefix(note.fileId),
+                ...(note.title ? { title: note.title } : {}),
+              });
               if (!ok) throw new Error("memo save failed");
             }}
             memoContextRef={noteMemoContextRef}
