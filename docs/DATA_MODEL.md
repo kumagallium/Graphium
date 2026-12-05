@@ -1128,6 +1128,14 @@ PROV-JSON-LD edit-log bundle, the revision `Entity` gets
 `graphium:summary`. Several records may share one `blockId` when several
 cells of one table were filled.
 
+The photo or recording a record points to (`sourceFileId` in `paperInputs` and
+`voiceInputs`) is not pasted into the body, so the media index counts it in
+`usedIn` from the revision history (media index version 15). The same version
+also counts links inside table cells for URL materials. The version snapshot
+reference check and the version seal's manifest use the same collection, so a
+seal made after this change lists those materials; a seal that already exists
+is not recomputed.
+
 **What makes a revision.** A save appends a revision only when the
 comparison in `diff.ts` finds a difference. The comparison covers
 `blocks`, `labels`, `provLinks` and `knowledgeLinks`. For each block the
