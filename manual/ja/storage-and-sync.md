@@ -269,9 +269,9 @@ AI モデルを設定していると、レールにもう 1 つ **AI に質問**
 - プロセスのタブから自分のノートへ fork する操作は、自分の手順を fork するときと同じです。
 - ラベルやプロセスだけを共有する専用の操作はありません。それらを含むノートを共有すれば足ります。両方のタブに、その旨の説明と、自分のノート一覧へ戻るリンクがあります。 <Badge type="tip" text="v0.54.0 (2026-09-04) で追加" />
 
-![共有フォルダのラベルタブ。共有ノートから集まった Input のラベルが並ぶ](/screenshots/shared-library-labels.png)
+![共有フォルダのラベル。共有ノートから集まった Input のラベルが並ぶ](/screenshots/shared-library-labels.png)
 
-![共有フォルダのプロセスタブ。共有された手順とその流れ](/screenshots/shared-library-process.png)
+![共有フォルダのプロセス。共有された手順とその流れ](/screenshots/shared-library-process.png)
 
 **テンプレート** タブには、テンプレートとして共有されたページ（前述）が並びます。**ノート** タブのフォルダ列の代わりに、**説明** 列があります。
 
@@ -281,7 +281,7 @@ AI モデルを設定していると、レールにもう 1 つ **AI に質問**
 
 同じテンプレート一覧は、エディタの `/template` ピッカーの中にも出ます。新しいノートを作らずに、開いているノートへ挿入することもできます。詳しくは[ノートとエディタ](/ja/notes-and-editor#templates)を参照してください。 <Badge type="tip" text="v0.54.0 (2026-09-04) で追加" />
 
-![共有フォルダのテンプレートタブ。フォルダ列の代わりに説明列が並ぶ](/screenshots/shared-library-templates.png)
+![共有フォルダのテンプレート。フォルダ列の代わりに説明列が並ぶ](/screenshots/shared-library-templates.png)
 
 ### 検索と AI チャットでの共有エントリ <Badge type="tip" text="v0.52.0 (2026-09-03) で追加" /> {#shared-entries-in-search-and-ai-chat}
 
@@ -400,7 +400,7 @@ AI モデルを設定していると、レールにもう 1 つ **AI に質問**
 | 取り込み済み | 元を書いた人がこの提案を取り込みました |
 | 元のノートがその後更新されました | 提案を出したあとに元が変わりました |
 
-![共有フォルダの Proposals タブ。ヘッダーに共有フォルダ /Volumes/Bakery/Shared が見え、3 件の提案が表で並び、元のノート・作者・日付・版・状態（Open / Original updated since / Adopted）が見える。](/screenshots/shared-library-proposals.png)
+![共有フォルダの提案（Proposals）。ヘッダーに共有フォルダ /Volumes/Bakery/Shared が見え、3 件の提案が表で並び、元のノート・作者・日付・版・状態（Open / Original updated since / Adopted）が見える。](/screenshots/shared-library-proposals.png)
 
 提案を全画面で開くと、右側に **差分** のタブが出ます。ここに、元のノートとの違いが、ブロック単位で並びます。表は、1 マス単位まで細かく比べます。項目を押すと、本文プレビューの該当箇所が光ります。
 

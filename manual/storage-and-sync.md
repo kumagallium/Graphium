@@ -180,13 +180,13 @@ The **Assets** tab also has a Folder column, and lists every image or file embed
 
 Two more tabs mirror your own left-hand navigation: **Labels** and **Processes**. They show labels and PROV-DM procedures found in shared notes, extracted the same way your own note list and process list are. This piggybacks on the background read that also powers shared search and AI chat (see below), so a shared note whose content Graphium has not read yet will not contribute to these tabs until it does. Forking a process into your own notes works the same way it does for your own procedures. There is no separate action to share a label or a process — sharing the note that contains them is enough, and both tabs explain this with a link back to your own note list. <Badge type="tip" text="Added in v0.54.0 (2026-09-04)" />
 
-![The Labels tab of the shared folder, listing the inputs collected from shared notes](/screenshots/shared-library-labels.png)
+![Labels in the shared folder, listing the inputs collected from shared notes](/screenshots/shared-library-labels.png)
 
-![The Processes tab of the shared folder, with a shared procedure and its flow](/screenshots/shared-library-process.png)
+![Processes in the shared folder, with a shared procedure and its flow](/screenshots/shared-library-process.png)
 
 The **Templates** tab lists pages shared as templates (see above), with a **Description** column in place of the folder column you see on the Notes tab. There is no **Fork to my notes** here — a template is a blank starting point, not a record to copy — but its detail panel has **New note from template**, available on any entry including your own. It reads the template, rebuilds its blocks and labels into a new note, materializes any embedded media into your own library, and opens the result. The new note records which template it came from, separately from a fork's "derived from" — a template does not hand you any facts, only a shape to start from. The same template list also appears inside the editor's `/template` picker, so you can insert a shared template into a note you already have open instead of starting a new one — see [Notes & the editor](/notes-and-editor#templates). <Badge type="tip" text="Added in v0.54.0 (2026-09-04)" />
 
-![The Templates tab of the shared folder, with a Description column in place of Folder](/screenshots/shared-library-templates.png)
+![Templates in the shared folder, with a Description column in place of Folder](/screenshots/shared-library-templates.png)
 
 ### Shared entries in search and AI chat <Badge type="tip" text="Added in v0.52.0 (2026-09-03)" /> {#shared-entries-in-search-and-ai-chat}
 
@@ -263,7 +263,7 @@ The shared folder screen gains a **Proposals** tab listing title, the original n
 | Adopted | The original's author took this proposal in |
 | Original updated since | The original changed after the proposal was made |
 
-![The shared folder Proposals tab with the shared folder /Volumes/Bakery/Shared in the header and a table listing three proposals with their original notes, authors, dates, versions and states: Open, Original updated since, and Adopted.](/screenshots/shared-library-proposals.png)
+![Proposals in the shared folder, with the shared folder /Volumes/Bakery/Shared in the header and a table listing three proposals with their original notes, authors, dates, versions and states: Open, Original updated since, and Adopted.](/screenshots/shared-library-proposals.png)
 
 Open a proposal in full view and a **Changes** tab appears in the right-hand rail, listing the differences from the original block by block — and, for tables, cell by cell. Click an item and the matching spot in the body preview lights up.
 
