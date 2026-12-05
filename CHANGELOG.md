@@ -1,5 +1,12 @@
 # Changelog
 
+## [v0.194.1](https://github.com/kumagallium/Graphium/compare/v0.194.0...v0.194.1) - 2026-12-05
+
+- [docs] Manual: v0.193.0 badges and roadmap line for Mine / Shared in the left nav by @kumagallium in https://github.com/kumagallium/Graphium/pull/2082
+- [docs] Manual: badges and roadmap rows for paper notes and notes on the printed step diagram by @kumagallium in https://github.com/kumagallium/Graphium/pull/2086
+- [docs] Manual: figures and a measurement page for paper notes by @kumagallium in https://github.com/kumagallium/Graphium/pull/2088
+- [docs] Manual: figures and measurement record for notes on the printed step diagram by @kumagallium in https://github.com/kumagallium/Graphium/pull/2091
+
 ## [v0.194.0](https://github.com/kumagallium/Graphium/compare/v0.193.0...v0.194.0) - 2026-12-05
 
 - [feat] Read handwriting on the printed step diagram into step memos and arrow memos by @kumagallium in https://github.com/kumagallium/Graphium/pull/2078
