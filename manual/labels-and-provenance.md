@@ -70,6 +70,8 @@ The printout needs no special marks. The AI decides the place from where the not
 
 <Badge type="tip" text="Added in v0.194.0 (2026-12-05)" /> When the note's steps are connected (there is at least one line), the printout ends with a page that shows the same diagram as the **Steps** panel on the right: a box per step, smaller boxes for materials, tools and outputs, and arrows, with room around them to write. Parameters are not shown in the diagram. A note without connections still gets the provenance graph image, as before.
 
+![A photo of the printed step diagram with handwriting on it: notes beside the Knead, Preheat and Bake boxes, 75 min inside the First rise box, 175 mL under the water box, degas well and move at once beside two arrows, sift the flour pointing at the arrow from Weigh to Knead, and 2 loaves next time in the margin](/screenshots/paper-diagram-photo.png)
+
 | How you write | Proposed place |
 |---|---|
 | Right beside or below a line of the body | Just below that line |
@@ -92,6 +94,8 @@ A note whose place could not be decided appears in the list without one. Choose 
 
 What the AI read is a proposal. Nothing enters the body until you have checked it. The photo is on the left and the list of notes on the right. Selecting a row outlines that note on the photo and shows it enlarged below. The outline is approximate and can be off.
 
+![The checking list. On the left, a photo of a printed plan with handwriting on it (the plan is in Japanese) and an enlarged crop of the selected note. On the right, each note with the text to add, the text as read, the Has a number and Not sure marks, and where to add. A real photo of one person's handwriting](/screenshots/paper-notes-review.png)
+
 Each row has:
 
 - **The text to add.** You can edit it
@@ -102,9 +106,19 @@ Each row has:
 - **Cell to fill.** Shown when the place is a table. Choose an empty cell by its row and column names, like **Bread flour × Measured**, or **Not in a cell (just below the table)**. If the cell is no longer empty at the moment of adding, nothing is written into it; a paragraph with the row and column names is added just below the table instead
 - **Remove**
 
+A value written in an empty table cell goes in like this. The figures use a built sample with handwriting-style text.
+
+![The checking list for table cells. On the left, a built sample photo (the plan is in Japanese) with values written in the empty cells of a table in a handwriting-style font. On the right, each row has where to add and a cell field such as Bread flour × Measured](/screenshots/paper-notes-cells-review.png)
+
+![The table after adding. The empty Measured column now holds the values, and a paragraph below the table reads Water, Plan: Correction: 170 → 175. A built sample](/screenshots/paper-notes-cells-result.png)
+
 Rows without a place change color. **Add to note** stays disabled until you choose a place or press **Remove**. Removed rows collect at the bottom, and **Add back** brings one back.
 
+![The note after adding. A room-temperature memo sits at the top of the body, and a Correction: 170 → 176 paragraph and a measured value sit just below the line of the first step. Added from a real photo of one person's handwriting](/screenshots/paper-notes-result.png)
+
 The AI can mistake one box or arrow for another. In a note with a diagram, every row lets you pick another step or another arrow from **Memos on steps** and **Memos on arrows** near the bottom of **Where to add**. The target the AI read is marked **(as read)**. A saved memo's target cannot be changed afterwards, so correct it here before adding. A row for an arrow memo or a step memo can be switched to a line of the body in **Where to add**, and switched back. For a step memo, the first place offered when you switch to the body is just below the last line of that step. When you press **Add to note**, only the arrow memos and step memos you checked are kept, one by one, as memos (the message reads like "Added 1 item to the note. Saved 10 memo(s)."; the count covers both kinds). A memo is not a change to the body, so `⌘Z` does not undo it; delete it from the memo itself. It is not listed under paragraphs from a paper photo in the edit history, and no link to the source photo is recorded.
+
+![The Add handwritten notes dialog for that photo: each row has the text to add, Read as, and Where to add set to Memo on the step (Weigh), Memo on the arrow (Weigh → Knead), Memo on the step (Knead) and so on. The selected row's writing is enlarged under the photo](/screenshots/paper-notes-diagram-review.png)
 
 Writing on the diagram is read only for a note whose printout carries the diagram (a note with connections between steps). Memos are proposed only for a note that is not archived or trashed. If a memo could not be saved, only that row stays in the list: choose a place in the body for it and add it again, or cancel. This happens when the step or the line is gone, or when saving failed.
 
@@ -156,6 +170,8 @@ When the model answered the row and column by number alone, the row was sometime
 
 **The writing in these samples is a handwriting-style font, tidier than real handwriting.** In a table whose rows share the same name, or have no names, this check has no effect. Compare **Cell to fill** in the list with the photo before adding.
 
+The full record of how this was measured: [Can handwriting on a printed plan be put back, from a photo, where it was written and into table cells?](/evaluations/paper-notes-placement)
+
 Writing on the diagram was measured on samples we made. We printed two plans from Graphium (7 steps with material boxes and a merge; 6 steps with a fork) and overlaid handwriting-style type on the body page and the diagram page of each, then processed them to look like photos: 8 photos in two layouts. Each layout has 24 notes (10 beside boxes in the diagram, 8 beside arrows, 3 on body lines, 3 in margins). Each model read them twice (96 notes in all).
 
 | Model | Found | Beside a box → that step's memo | Beside an arrow → that arrow | Another arrow | Fell back to a step |
@@ -170,7 +186,7 @@ While the instruction text was being written, Claude Opus 4.7 sometimes left out
 
 On paper with no diagram (the four photos of the earlier sample with tables), giving the models the connections did not make them propose an arrow memo or a step memo (3 models, twice each). Claude Opus 4.7 proposed 2 table values to the cell one row below in 1 of 6 runs (the other 5 runs, and the 6 runs without the connections, gave 0).
 
-**The writing is a handwriting-style font, not measured with real handwriting. There are only two diagrams. Crowded diagrams and large diagrams were not measured.** Compare the **Memo on the arrow (A → B)** and **Memo on the step (A)** rows in the list with the photo before adding.
+**The writing is a handwriting-style font, not measured with real handwriting. There are only two diagrams. Crowded diagrams and large diagrams were not measured.** Compare the **Memo on the arrow (A → B)** and **Memo on the step (A)** rows in the list with the photo before adding. The conditions and limits are in the [record of the measurement](/evaluations/paper-diagram-notes).
 
 ## Inline labels
 
@@ -291,6 +307,8 @@ A connection in the **Steps** graph, or in the **Operations** graph of a plan no
 - It is written out with the note's other memos when you [export PROV-JSON-LD](#exporting-prov-json-ld), with the two ends attached.
 - In a note that is archived or in the trash you can read these memos but not add new ones. The genealogy, the process list and shared notes draw the lines as before.
 - <Badge type="tip" text="Added in v0.194.0 (2026-12-05)" /> In the **Steps** panel, a step card that has one or more memos shows a mark with the count (**{n} memo(s) on this step**). Click it to read the memos in a small window, and to write one right there on a screen that can be written on. Memos from a photo of paper and memos attached from the block menu are counted together. The mark on a line is as before. The Operations graph of a plan note does not show it.
+
+  ![The Steps panel after adding: the Weigh, Knead, First rise, Preheat and Bake cards and three arrows carry memo marks with counts, and the small window for Bake lists 421 g and out at 17 min under a field to write a memo](/screenshots/paper-notes-step-memos.png)
 
 ## Exporting PROV-JSON-LD
 
