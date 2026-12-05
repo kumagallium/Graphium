@@ -47,7 +47,7 @@ The picker appears **only once you have written steps before**. While a step is 
 Where you cannot bring a computer, [print](/shortcuts) the plan, take it with you, and write on the paper by hand. Later, choose a photo of that paper: the AI reads the handwriting and proposes where each note goes. After you check them, each note is added as a paragraph just below the line nearest to where it was written on the paper. A value written in an empty table cell goes into that cell. Text and values that are already there are not rewritten.
 
 ::: info Needs an AI model
-The entry point is the button to the left of the microphone at the top right of the note (**Add from a photo of paper**). It appears on ordinary notes when an [AI model](/ai-setup) is connected. It does not appear on knowledge pages, skills, or archived and trashed notes. If the note has no steps, pressing it shows **Available in notes that have steps**. A model that cannot read images cannot be used.
+The entry point is the button to the left of the microphone at the top right of the note (**Add from a photo of paper**). It appears on ordinary notes when an [AI model](/ai-setup) is connected. It does not appear on knowledge pages, skills, or archived and trashed notes. If the note has no steps, pressing it shows **Available in notes that have steps**. In a plan note, it can be pressed when the note has operations, even if the body has no steps. A model that cannot read images cannot be used.
 :::
 
 ### The flow
@@ -70,6 +70,8 @@ The printout needs no special marks. The AI decides the place from where the not
 
 <Badge type="tip" text="Added in v0.194.0 (2026-12-05)" /> When the note's steps are connected (there is at least one line), the printout ends with a page that shows the same diagram as the **Steps** panel on the right: a box per step, smaller boxes for materials, tools and outputs, and arrows, with room around them to write. Parameters are not shown in the diagram. A note without connections still gets the provenance graph image, as before.
 
+In a plan note whose operations are connected (the Operations graph has at least one line and at most 120 boxes), the page after the body shows the Operations graph instead, under the heading **Operations**. It is the same diagram as the **Operations** tab of the **Steps** panel on the right, and it is chosen before the step diagram. Otherwise the printout is as before (the step diagram, or the provenance graph image). The boxes for what an operation produces appear in the printout only when the app has finished building the operation index (opening the **Operations** tab builds it). Planned lines are grey dotted lines.
+
 ![A photo of the printed step diagram with handwriting on it: notes beside the Knead, Preheat and Bake boxes, 75 min inside the First rise box, 175 mL under the water box, degas well and move at once beside two arrows, sift the flour pointing at the arrow from Weigh to Knead, and 2 loaves next time in the margin](/screenshots/paper-diagram-photo.png)
 
 | How you write | Proposed place |
@@ -84,6 +86,8 @@ The printout needs no special marks. The AI decides the place from where the not
 | Beside a small box (material, tool, product) in the diagram | The memo of the step that box is connected to |
 | Beside the arrow between two steps in the diagram, or pointed at that arrow with a line | Not in the body. It is proposed as a memo on that arrow (the same memo you write by pressing a line in the **Steps** panel). **Where to add** shows **Memo on the arrow (A → B)** |
 | Beside an arrow that cannot be decided | The memo of the nearest step, or no place |
+| In a plan note: inside or beside an operation's box in the diagram, or beside a small box (product) hanging from it | Not in the body. It is proposed as that operation note's memo (the one shown in the note's **Memos** tab). **Where to add** shows **Memo on the operation (A)**. If the row has no operation note yet, it is a memo on the table of the plan note (the row's name is in the excerpt) |
+| In a plan note: beside the arrow between two operations in the diagram, or pointed at that arrow with a line | Not in the body. It is proposed as a memo on that arrow (the same memo you write by pressing a line in the **Operations** tab). **Where to add** shows **Memo on the arrow (A → B)** |
 | In an empty cell of a table | That cell. The row and column are decided from the printed item at the left of the cell and the column heading above it |
 | In a table cell that has a printed value (a struck-through correction, for example) | Just below the table. The text to add starts with the row and column names, like **Water, Plan:**. The cell's value is not changed |
 | Beside a table | Just below the table |
@@ -120,7 +124,9 @@ The AI can mistake one box or arrow for another. In a note with a diagram, every
 
 ![The Add handwritten notes dialog for that photo: each row has the text to add, Read as, and Where to add set to Memo on the step (Weigh), Memo on the arrow (Weigh → Knead), Memo on the step (Knead) and so on. The selected row's writing is enlarged under the photo](/screenshots/paper-notes-diagram-review.png)
 
-Writing on the diagram is read only for a note whose printout carries the diagram (a note with connections between steps). Memos are proposed only for a note that is not archived or trashed. If a memo could not be saved, only that row stays in the list: choose a place in the body for it and add it again, or cancel. This happens when the step or the line is gone, or when saving failed.
+Writing on the diagram is read only for a note whose printout carries the diagram (a note with connections between steps, or a plan note whose operations are connected).
+
+In a plan note, each row of the list can be switched to another place under **Memos on operations** and **Memos on arrows**. The choices for memos on steps are not shown in a plan note. What is sent to the AI is the photo, the lines of the body (as before), the titles of the operations, and the pairs of operation numbers (which operation to which). The contents of an operation's table are sent as lines of the body, as before. Memos are proposed only for a note that is not archived or trashed. If a memo could not be saved, only that row stays in the list: choose a place in the body for it and add it again, or cancel. This happens when the step or the line is gone, or when saving failed.
 
 A box in the diagram shows only the step's title. When steps share a title, or have none, the AI cannot tell the boxes apart and may propose another step or another arrow. In that case the arrow rows in the list also show the step numbers.
 
@@ -187,6 +193,18 @@ While the instruction text was being written, Claude Opus 4.7 sometimes left out
 On paper with no diagram (the four photos of the earlier sample with tables), giving the models the connections did not make them propose an arrow memo or a step memo (3 models, twice each). Claude Opus 4.7 proposed 2 table values to the cell one row below in 1 of 6 runs (the other 5 runs, and the 6 runs without the connections, gave 0).
 
 **The writing is a handwriting-style font, not measured with real handwriting. There are only two diagrams. Crowded diagrams and large diagrams were not measured.** Compare the **Memo on the arrow (A → B)** and **Memo on the step (A)** rows in the list with the photo before adding. The conditions and limits are in the [record of the measurement](/evaluations/paper-diagram-notes).
+
+Writing on the Operations graph of a plan note was measured on samples we made. We printed two plans from Graphium (7 operations with one operation that has no note and a merge; 6 operations with a fork) and overlaid handwriting-style type on the body page and the Operations graph page of each, then processed them to look like photos: 8 photos in two layouts. The two plans have 12 and 10 notes. Each model read them twice (88 notes in all).
+
+| Model | Found | Beside a box → that operation | Beside an arrow → that arrow | Fell back to an operation | No place |
+|---|---|---|---|---|---|
+| Claude Opus 5.5 | 88 of 88 | 36 of 36 | 30 of 32 | 2 | 0 |
+| Claude Opus 4.7 | 88 of 88 | 36 of 36 | 32 of 32 | 0 | 0 |
+| gemma-4-31B | 82 of 88 | 32 of 36 | 24 of 32 | 6 | 2 |
+
+The 2 notes of Claude Opus 5.5 were in a layout where another note sits just below the Preheat box: it put the note for the Preheat → Bake arrow on the Preheat operation. gemma-4-31B missed 6 notes (4 below the Preheat box, 2 in the top right margin). Notes on body lines and in margins went to their place in the body with all three models, and none was mistaken for writing on the diagram (apart from the margin notes gemma-4-31B missed).
+
+**The writing is a handwriting-style font, not measured with real handwriting. There are only two plans. What was measured is where the notes go; saving was checked with two photos.** Writing beside an operation's output box was not measured (the samples had no output boxes). The conditions and limits are in the [record of the measurement](/evaluations/paper-plan-graph-notes).
 
 ## Inline labels
 
@@ -306,9 +324,11 @@ A connection in the **Steps** graph, or in the **Operations** graph of a plan no
 - If a step at one end is deleted, or a step is duplicated or pasted so that it becomes a different step, the memos of the old pair come off the line. They are no longer shown on the line, but they stay in the note's **Memos** tab and in the export (where the end is written as the name it had when the memo was written).
 - It is written out with the note's other memos when you [export PROV-JSON-LD](#exporting-prov-json-ld), with the two ends attached.
 - In a note that is archived or in the trash you can read these memos but not add new ones. The genealogy, the process list and shared notes draw the lines as before.
-- <Badge type="tip" text="Added in v0.194.0 (2026-12-05)" /> In the **Steps** panel, a step card that has one or more memos shows a mark with the count (**{n} memo(s) on this step**). Click it to read the memos in a small window, and to write one right there on a screen that can be written on. Memos from a photo of paper and memos attached from the block menu are counted together. The mark on a line is as before. The Operations graph of a plan note does not show it.
+- <Badge type="tip" text="Added in v0.194.0 (2026-12-05)" /> In the **Steps** panel, a step card that has one or more memos shows a mark with the count (**{n} memo(s) on this step**). Click it to read the memos in a small window, and to write one right there on a screen that can be written on. Memos from a photo of paper and memos attached from the block menu are counted together. The mark on a line is as before.
 
   ![The Steps panel after adding: the Weigh, Knead, First rise, Preheat and Bake cards and three arrows carry memo marks with counts, and the small window for Bake lists 421 g and out at 17 min under a field to write a memo](/screenshots/paper-notes-step-memos.png)
+
+- In the **Operations** graph of a plan note, an operation's box shows a mark with the count when that operation's note has one or more memos (**{n} memo(s) on this operation**). Click it to read that note's memos in a small window, and to write one right there on a screen that can be written on (it becomes a memo of that note). A box for a row with no operation note does not show it.
 
 ## Exporting PROV-JSON-LD
 

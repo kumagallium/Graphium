@@ -25,7 +25,8 @@ import { isTauri } from "../../lib/platform";
 import type { PaperSize } from "../../lib/document-types";
 import { PRINT_PAGE_CONTENT_HEIGHT_PX } from "../paper-mode/paper-layout";
 import { provDocToFlowGraph } from "../network-graph/activity-graph-adapter";
-import { buildPrintFlowSvg, isPrintableFlow } from "./print-flow";
+import type { FlowGraphData } from "../network-graph/activity-graph-adapter";
+import { buildPrintFlowSvg, choosePrintFlow, type PrintFlowKind } from "./print-flow";
 
 /** 印刷用ルートの id（app.css の印刷セクションと対になる） */
 const PRINT_ROOT_ID = "graphium-print-root";
@@ -248,13 +249,15 @@ export async function printNote(options: {
   title: string;
   editorElement: HTMLElement;
   provDoc: ProvJsonLd | null;
+  /** 計画ノートの工程グラフ（右パネルの「工程」と同じもの）。描けるときはステップの図より優先して出す */
+  planFlowGraph?: FlowGraphData | null;
   labels?: Map<string, string>;
   /** ノートの紙の種類。"a4" のときは本文を 170mm にする（app.css の data-paper="a4"）。標準は 180mm */
   paperSize?: PaperSize;
   /** 印刷パネルを開く直前に呼ぶ。準備中の表示を畳むためのフック。 */
   onReady?: () => void;
 }): Promise<void> {
-  const { title, editorElement, provDoc, labels, paperSize, onReady } = options;
+  const { title, editorElement, provDoc, planFlowGraph, labels, paperSize, onReady } = options;
 
   // 前回の残骸が居たら消す（印刷が中断された場合など）
   document.getElementById(PRINT_ROOT_ID)?.remove();
@@ -266,24 +269,32 @@ export async function printNote(options: {
   root.appendChild(cloneEditorContent(editorElement));
 
   // ステップのあるノートは、画面の「ステップ」パネルと同じ構造の工程の図（SVG）を
-  // 独立した 1 ページに出す。ステップが無い・描けなかったときは従来の PROV グラフ（PNG）。
+  // 独立した 1 ページに出す。計画ノートは右パネルの「工程」と同じ工程グラフを優先する。
+  // どちらも描けなかったときは従来の PROV グラフ（PNG）。
   // 線が 1 本も無いノート（つながりを作っていない計画）も従来のまま: 箱が横一列に並ぶだけで
   // 図にならず、紙を 1 ページ増やすだけになる
   let flowSvg: SVGSVGElement | null = null;
-  if (provDoc) {
+  let flowKind: PrintFlowKind = "steps";
+  // 箱が多すぎる図は 1 ページに収めると読めず、配置にも時間がかかるので従来のまま。
+  // 工程グラフが描けなかったとき（配置の失敗など）は、ステップの図を試してから来歴のグラフの画像に落とす
+  const stepsFlow = () => (provDoc ? provDocToFlowGraph(provDoc) : null);
+  for (const plan of [planFlowGraph, null]) {
     try {
-      const flow = provDocToFlowGraph(provDoc);
-      // 箱が多すぎる図は 1 ページに収めると読めず、配置にも時間がかかるので従来のまま
-      flowSvg = isPrintableFlow(flow) ? await buildPrintFlowSvg(flow) : null;
+      const chosen = choosePrintFlow(plan, stepsFlow);
+      if (chosen) {
+        flowSvg = await buildPrintFlowSvg(chosen.graph);
+        flowKind = chosen.kind;
+      }
     } catch {
       flowSvg = null;
     }
+    if (flowSvg || !plan) break;
   }
   if (flowSvg) {
     const section = document.createElement("section");
     section.className = "graphium-print-flow";
     const heading = document.createElement("h2");
-    heading.textContent = t("print.flowHeading");
+    heading.textContent = t(flowKind === "plan" ? "print.planFlowHeading" : "print.flowHeading");
     section.appendChild(heading);
     section.appendChild(flowSvg);
     root.appendChild(section);

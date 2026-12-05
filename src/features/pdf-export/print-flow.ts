@@ -22,6 +22,25 @@ export function isPrintableFlow(graph: Pick<FlowGraphData, "steps" | "entities" 
   return graph.edges.length > 0 && graph.steps.length + graph.entities.length <= MAX_PRINT_FLOW_NODES;
 }
 
+/** 印刷の末尾に描く図の種類。plan = 計画ノートの工程グラフ / steps = ステップの図 */
+export type PrintFlowKind = "plan" | "steps";
+
+/**
+ * 末尾にどの図を描くかを決める（純関数）。
+ * 計画ノートの工程グラフが描けるならそれを優先し、描けない・無いときはステップの図
+ * （getStepsFlow は工程グラフを使わないときだけ呼ぶ）。どちらも描けなければ null
+ * （呼び出し側は従来の PROV グラフの画像に戻す）
+ */
+export function choosePrintFlow(
+  planFlowGraph: FlowGraphData | null | undefined,
+  getStepsFlow: () => FlowGraphData | null,
+): { kind: PrintFlowKind; graph: FlowGraphData } | null {
+  if (planFlowGraph && isPrintableFlow(planFlowGraph)) return { kind: "plan", graph: planFlowGraph };
+  const steps = getStepsFlow();
+  if (steps && isPrintableFlow(steps)) return { kind: "steps", graph: steps };
+  return null;
+}
+
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 export type PrintFlowNode = {

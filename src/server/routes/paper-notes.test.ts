@@ -40,7 +40,7 @@ describe("POST /api/paper-notes/read", () => {
     expect(res.status).toBe(200);
     const json = await res.json();
     expect(json.entries).toEqual([
-      { id: "p1", text: "27.5 g", step: 2, kind: "add", replaces: null, unsure: ["27.5"], box: [0.1, 0.2, 0.3, 0.04], after: null, cell: null, edge: null, diagram: false },
+      { id: "p1", text: "27.5 g", step: 2, kind: "add", replaces: null, unsure: ["27.5"], box: [0.1, 0.2, 0.3, 0.04], after: null, cell: null, edge: null, diagram: false, operation: null },
     ]);
     expect(json.model).toBe("m1");
     const call = vi.mocked(runAgentLoop).mock.calls[0][0];
@@ -167,5 +167,35 @@ describe("POST /api/paper-notes/read の flow", () => {
     expect(p).not.toBe(base);
     expect(p).toContain("(no step-to-step arrows)");
     expect(p).toContain('"diagram"');
+  });
+});
+
+describe("POST /api/paper-notes/read（工程の図 flow.boxes）", () => {
+  const boxes = [{ n: 1, title: "混合" }, { n: 2, title: "焼成" }];
+  beforeEach(() => vi.mocked(runAgentLoop).mockClear());
+
+  it("steps が空でも、flow.boxes が 1 個以上あれば受ける。operation を返す", async () => {
+    vi.mocked(runAgentLoop).mockResolvedValueOnce({
+      message: JSON.stringify({ entries: [{ text: "30 分", step: null, kind: "add", operation: 2, box: null }] }),
+      model: "m1",
+    } as never);
+    const res = await post({ language: "ja", steps: [], flow: { edges: [{ from: 1, to: 2 }], boxes }, image: okImage });
+    expect(res.status).toBe(200);
+    expect((await res.json()).entries[0]).toMatchObject({ step: null, operation: 2, diagram: true });
+    const p = vi.mocked(runAgentLoop).mock.calls[0][0].systemPrompt;
+    expect(p).toContain("1. 混合");
+    expect(p).toContain("1 -> 2");
+  });
+
+  it("steps が空で boxes が無い・空・不正なら 400", async () => {
+    for (const flow of [undefined, { edges: [] }, { edges: [], boxes: [] }, { edges: [], boxes: [{ n: 2, title: "x" }] }]) {
+      expect((await post({ language: "ja", steps: [], flow, image: okImage })).status).toBe(400);
+    }
+    expect(runAgentLoop).not.toHaveBeenCalled();
+  });
+
+  it("矢印の番号は boxes の数で確かめる", async () => {
+    expect((await post({ language: "ja", steps, flow: { edges: [{ from: 1, to: 3 }], boxes }, image: okImage })).status).toBe(400);
+    expect((await post({ language: "ja", steps, flow: { edges: [{ from: 1, to: 2 }], boxes }, image: okImage })).status).toBe(200);
   });
 });

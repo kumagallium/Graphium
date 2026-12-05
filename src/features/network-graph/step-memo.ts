@@ -6,10 +6,11 @@
 
 import type { Rect } from "../../ui/floating-position";
 import type { CaptureEntry, CaptureIndex } from "../mobile-capture";
+import { filterMemosByNote } from "../asset-browser/NoteMemosSection";
 
 /**
  * StepFlowView に渡す「ステップのメモ」の口。渡さなければ何も変わらない
- * （系譜・プロセス一覧・共有表示・ストーリー・計画ノートの工程グラフは渡さない）
+ * （系譜・プロセス一覧・共有表示・ストーリーは渡さない。計画ノートの工程グラフは forNoteRef 付きで渡す）
  */
 export type StepMemos = {
   /** そのステップ（blockId）のメモの件数 */
@@ -21,6 +22,11 @@ export type StepMemos = {
    * 同じステップの小窓が開いているときに印を押したら閉じる（開閉の切り替え）
    */
   onOpen(blockId: string, anchor: Rect): void;
+  /**
+   * true のとき、印を出す対象は工程ノート（noteRef）のカードだけ（計画ノートの工程グラフ）。
+   * 未指定・false のときは従来どおり、自ノートのステップ（noteRef の無いカード）だけ
+   */
+  forNoteRef?: boolean;
 };
 
 /** wiki: / skill: の接頭辞を外す（buildEdgeMemoIndex と同じ規則） */
@@ -51,5 +57,25 @@ export function buildStepMemoIndex(
     else index.set(note.blockId, [c]);
   }
   for (const list of index.values()) list.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+  return index;
+}
+
+/**
+ * 計画ノートの工程グラフ用。工程の箱（step.id）ごとに、その工程ノート（noteRef.noteId）に付いたメモを集める（新しい順）。
+ * 規則は asset-browser の filterMemosByNote（ノートのメモ一覧）と同じ: sourceNote.fileId がその工程ノートで、
+ * アーカイブ・ゴミ箱は除く。工程ノートの無い箱（未作成の行）は載せない
+ */
+export function buildPlanStepMemoIndex(
+  captureIndex: CaptureIndex | null | undefined,
+  steps: ReadonlyArray<{ id: string; noteRef?: { noteId?: string | null } | null }>,
+): Map<string, CaptureEntry[]> {
+  const index = new Map<string, CaptureEntry[]>();
+  if (!captureIndex) return index;
+  for (const s of steps) {
+    const noteId = s.noteRef?.noteId;
+    if (!noteId) continue;
+    const memos = filterMemosByNote(captureIndex, noteId);
+    if (memos.length > 0) index.set(s.id, memos);
+  }
   return index;
 }

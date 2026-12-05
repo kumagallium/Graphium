@@ -49,6 +49,8 @@ const rec = (id: string, over: Partial<PaperRecord>): PaperRecord => ({
   readEdge: null,
   stepMemo: null,
   readStepMemo: null,
+  boxMemo: null,
+  readBoxMemo: null,
   kind: "add",
   replaces: null,
   unsure: [],
@@ -200,6 +202,34 @@ const tableRecords: PaperRecord[] = [
 ];
 export const ReviewTableCells: Story = {
   args: { stage: "review", photoName: "IMG_2042.jpg", photoUrl: photo, records: tableRecords, outline: tableOutline, selectedId: "c1" },
+};
+
+// 計画ノートの工程の図: 箱 = 工程。工程の箱の横は「工程のメモ」、矢印の横は「矢印のメモ」。本文のステップは 0 件でもよい
+const planBoxes = ["原料を混ぜる", "焼成", "焼成後の測定"];
+const planRecords: PaperRecord[] = [
+  rec("o1", { read: "30 分延長", boxMemo: 2, readBoxMemo: 2, box: [0.5, 0.2, 0.2, 0.05] }),
+  rec("o2", { read: "色が濃い", boxMemo: 3, readBoxMemo: 3, box: [0.5, 0.35, 0.2, 0.05] }),
+  rec("o3", { read: "先に乾燥", edge: { from: 1, to: 2 }, readEdge: { from: 1, to: 2 }, box: [0.3, 0.28, 0.2, 0.05] }),
+  rec("o4", { read: "来週やり直し", place: null, box: [0.1, 0.9, 0.3, 0.05] }),
+];
+export const ReviewPlanFlow: Story = {
+  args: {
+    stage: "review",
+    photoName: "IMG_2043.jpg",
+    photoUrl: photo,
+    records: planRecords,
+    outline: [],
+    steps: [],
+    selectedId: "o1",
+    memoTargets: {
+      steps: false,
+      edges: [
+        { from: 1, to: 2 },
+        { from: 2, to: 3 },
+      ],
+      boxes: planBoxes,
+    },
+  },
 };
 
 export const ErrorState: Story = {
