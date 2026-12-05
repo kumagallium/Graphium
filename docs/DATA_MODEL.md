@@ -4507,7 +4507,21 @@ Defined in `src/lib/storage/types.ts`. The methods cluster into:
   they are the reader's response, not part of the content, so regenerating
   a page or sharing a note never carries or drops them. A write re-reads
   the file first and applies one change; if the key exists but cannot be
-  read, nothing is written), the user's own chart figure types
+  read, nothing is written), connections the user kept between two memos
+  (`memo-connections`; one file, `{ version: 1, updatedAt, connections,
+  dismissed, log }` — `connections` maps a pair key (the two capture ids,
+  sorted and joined with `|`) to `{ a, b, at, note?, via? }`, where `note` is
+  an optional line the user wrote about what the two memos share; `dismissed`
+  maps a pair key to `{ at }` for suggestions the user turned down, so they
+  are not offered again; `log` is the history of `keep` / `remove` / `note` /
+  `dismiss` as `{ key, action, at, via? }`, oldest first, capped at 5000
+  entries. A connection is a record about two memos, not a memo: it is not
+  listed, searched or quoted as one, and deleting a memo leaves the record in
+  place. It follows the same write rule as `reactions`), suggested memo pairs
+  (`memo-connection-candidates`; `{ version: 1, generatedAt, pairs: [{ own,
+  candidate }] }`, best first — an experimental, read-only input: the app
+  never writes it, and when the key is absent no suggestions are shown), the
+  user's own chart figure types
   (`chart-types`; one file, `{ version: 1, types }` — each entry is a
   figure type in the exchange format `{ format: "graphium-chart-type",
   formatVersion: 1, id, version, name, description?, slots, config,

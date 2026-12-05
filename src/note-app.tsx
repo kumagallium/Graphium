@@ -377,6 +377,7 @@ import {
   type InboxInsertable, type InboxInsertTarget, type MobileInboxBinding, type InboxImportResult, type InboxCapturedPayload,
 } from "./features/mobile-capture/inbox";
 import { RecordsView } from "./features/record-dashboard/RecordsView";
+import { useMemoConnections } from "./features/memo-connections/memo-connection-store";
 import { selectInboxOcrTargets } from "./features/mobile-capture/inbox/ocr-targets";
 import { selectInboxTranscribeTargets } from "./features/mobile-capture/inbox/transcribe-targets";
 import { enqueueInboxTranscribe } from "./features/meeting-recorder/inbox-auto-transcribe";
@@ -9796,6 +9797,9 @@ export function NoteApp() {
     try { localStorage.setItem("graphium-sidebar-collapsed", desktopSidebarCollapsed ? "1" : "0"); } catch {}
   }, [desktopSidebarCollapsed]);
   const [showMemos, setShowMemos] = useState(false);
+  // メモの一覧を「残したつながり」だけで開いているか（左ナビの「つながり」・ホームのカードから）
+  const [memoConnectionsView, setMemoConnectionsView] = useState(false);
+  const memoConnectionCount = Object.keys(useMemoConnections().connections).length;
   // モバイル受信箱ビュー（同期フォルダ <root>/Inbox/ の「まだ取り込んでいない」ファイル一覧）。
   // 取り込むと素材ライブラリへ振り分けられ、この一覧からは消える（_imported/ 退避）。
   const [showMobile, setShowMobile] = useState(false);
@@ -18374,8 +18378,11 @@ export function NoteApp() {
     activeLabel: fm.activeLabel,
     filesLoading: fm.filesLoading,
     memoCount: capture.captureIndex?.captures.length ?? 0,
-    onShowMemos: () => { closeAllViews(); setShowMemos(true); setSidebarOpen(false); router.navigate({ view: "memos" }); },
-    memosActive: showMemos,
+    onShowMemos: () => { closeAllViews(); setMemoConnectionsView(false); setShowMemos(true); setSidebarOpen(false); router.navigate({ view: "memos" }); },
+    memosActive: showMemos && !memoConnectionsView,
+    memoConnectionCount,
+    onShowMemoConnections: () => { closeAllViews(); setMemoConnectionsView(true); setShowMemos(true); setSidebarOpen(false); router.navigate({ view: "memos" }); },
+    memoConnectionsActive: showMemos && memoConnectionsView,
     onShowRecords: () => { closeAllViews(); setRecordsQuery(""); setShowRecords(true); setSidebarOpen(false); router.navigate({ view: "records" }); },
     recordsActive: showRecords,
     // モバイル（受信箱）: **未処理**件数。取り込み済み素材の数ではない。
@@ -19243,6 +19250,7 @@ export function NoteApp() {
           />
         ) : showMemos ? (
           <MemoGalleryView
+            connectionsOnly={memoConnectionsView}
             captureIndex={capture.captureIndex}
             loading={capture.captureLoading}
             onBack={() => setShowMemos(false)}
@@ -19314,6 +19322,7 @@ export function NoteApp() {
             // 共有フォルダを設定していない端末では開けないので、渡さない（共有の記録も並ばない）
             onOpenShared={getSharedRoot() ? openSharedEntryFull : undefined}
             selfEmail={loadAuthorIdentity()?.email ?? null}
+            onOpenConnections={() => { closeAllViews(); setMemoConnectionsView(true); setShowMemos(true); router.navigate({ view: "memos" }); }}
           />
         ) : showMobile ? (
           // モバイル受信箱: 同期フォルダ <root>/Inbox/ の **まだ取り込んでいない** ファイル一覧。

@@ -25,6 +25,8 @@ export type RecordSources = {
    * アプリは notes からごみ箱・アーカイブを除いて渡すので、別に受け取る
    */
   hiddenNotes?: readonly NoteIndexEntry[];
+  /** 残したつながり（appdata の memo-connections）。渡すと、残した日時の行として並ぶ */
+  connections?: readonly { key: string; a: string; b: string; at: string; note?: string }[];
 };
 
 /** 題の下の 1 行に並べる見出しの数 */
@@ -264,6 +266,25 @@ export function buildRecords(sources: RecordSources): RecordItem[] {
   for (const c of sources.captures) {
     if (c.deletedAt || c.archivedAt) continue;
     items.push(memoToRecord(c));
+  }
+  // 残したつながり: 2 つのメモがどちらも残っているものだけ（片方が消えたものは一覧の側で見る）
+  if (sources.connections && sources.connections.length > 0) {
+    const byId = new Map(sources.captures.map((c) => [c.id, c] as const));
+    for (const rec of sources.connections) {
+      const a = byId.get(rec.a);
+      const b = byId.get(rec.b);
+      if (!a || !b || a.deletedAt || b.deletedAt) continue;
+      items.push({
+        id: `connection:${rec.key}`,
+        kind: "memo",
+        at: rec.at,
+        origin: "connection",
+        who: { type: "self" },
+        // 探す言葉は 2 つのメモと一言のどれにも当たる
+        text: [a.text, b.text, rec.note ?? ""].filter(Boolean).join("\n"),
+        pair: { a: a.text, b: b.text, ...(rec.note ? { note: rec.note } : {}) },
+      });
+    }
   }
   return items.sort((a, b) => timeOf(b.at) - timeOf(a.at));
 }

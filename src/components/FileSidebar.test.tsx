@@ -344,3 +344,21 @@ describe("FileSidebar のタブ", () => {
     expect(labels.compareDocumentPosition(allNotes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
+
+describe("FileSidebar のメモのつながり入口", () => {
+  const NAV = /^(つながり|Connections)$/;
+
+  it("memoConnectionCount が 0 のときは「つながり」の行を出さない", () => {
+    renderSidebar({ defaultTab: "materials", memoConnectionCount: 0, onShowMemoConnections: () => {} });
+    expect(screen.queryByText(NAV)).toBeNull();
+  });
+
+  it("1 以上なら行が出て件数が見え、押すと onShowMemoConnections が呼ばれる", () => {
+    const onShowMemoConnections = vi.fn();
+    renderSidebar({ defaultTab: "materials", memoConnectionCount: 4, onShowMemoConnections });
+    const row = screen.getByText(NAV).closest("button")!;
+    expect(row.textContent).toContain("4");
+    fireEvent.click(row);
+    expect(onShowMemoConnections).toHaveBeenCalledTimes(1);
+  });
+});

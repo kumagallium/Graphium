@@ -1,0 +1,263 @@
+// 右パネルのメモの並びの下に出す「つながるかもしれないメモ」の段（見た目だけの部品）。
+// いま開いているノート・素材に付けたメモ（own）に対して、ほかの場所で書いたメモ（candidate）を少数だけ並べる。
+// - 探しに行く場所ではなく、目に入る場所。通知・件数の印は出さず、色も控えめにする
+// - 相手のメモは原文をそのまま見せる（AI の説明文は付けない）
+// - 「残す」は押すだけで完結する。一言は残したあとにだけ現れ、書かなくてもよい
+// 候補の選び方・保存先は持たない（呼び出し側が渡す）。
+
+import { useState } from "react";
+import { Spline, X } from "lucide-react";
+import { IconButton } from "@/ui/icon-button";
+import { cn } from "@/lib/utils";
+import { formatDateTime } from "../../lib/format-datetime";
+import { useT } from "../../i18n";
+
+/** 候補 1 件 = 開いている側のメモ（own）と、相手のメモ（candidate）の組 */
+export type MemoConnectionCandidate = {
+  /** 組のキー（own と candidate の id から呼び出し側が作る） */
+  key: string;
+  /** 開いているノート・素材に付けたメモ */
+  own: { id: string; text: string };
+  /** 相手のメモ（ほかの場所で書いたもの） */
+  candidate: { id: string; text: string; createdAt: string; sourceLabel?: string };
+};
+
+/** 残した組。note は本人の一言（無くてもよい） */
+export type SavedMemoConnection = { note?: string };
+
+export type MemoConnectionSuggestionsProps = {
+  candidates: readonly MemoConnectionCandidate[];
+  /** 残した組（キー → 記録）。無いキーは残していない */
+  saved: Readonly<Record<string, SavedMemoConnection>>;
+  /** 残す・外す（残していれば外す） */
+  onToggle: (key: string) => void;
+  /** 一言を書く・消す（空文字で消す） */
+  onNoteChange: (key: string, note: string) => void;
+  /** 相手のメモを開く（任意） */
+  onOpen?: (candidateId: string) => void;
+  /** 外れの候補を外す（任意）。渡すと、残す前の候補に小さな × が出る */
+  onDismiss?: (key: string) => void;
+  /**
+   * 開いている側のメモ（組の相手）をいつ添えるか。
+   * - "kept"（既定）: 残したあとだけ。残す前は「残す」ボタンのツールチップで分かる
+   * - "always": いつも（すぐ上に同じメモが並ぶ場所では繰り返しになる）
+   * - "never": 出さない（メモが 1 件だけの場所）
+   */
+  showOwn?: "kept" | "always" | "never";
+  /**
+   * 置き方。
+   * - "section"（既定）: 見出しつきの独立した段
+   * - "inline": 1 件のメモのすぐ下に、字下げして並べる（どのメモへの候補かが位置で分かる。
+   *   組の相手の枠は出さない）
+   */
+  variant?: "section" | "inline";
+  /**
+   * 最初から見せる、残していない候補の数（省略時は全部見せる）。
+   * 超えたぶんは「ほか n 件」を押すと出る。残した組は数に入れず、いつも見せる
+   */
+  collapseAfter?: number;
+  className?: string;
+};
+
+/** 先頭の 1 行（空行は飛ばす） */
+function firstLine(text: string): string {
+  return text.split("\n").map((l) => l.trim()).find((l) => l.length > 0) ?? "";
+}
+
+export function NoteField({
+  note,
+  onCommit,
+}: {
+  note: string | undefined;
+  onCommit: (note: string) => void;
+}) {
+  const t = useT();
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(note ?? "");
+
+  if (editing) {
+    const commit = () => {
+      onCommit(draft.trim());
+      setEditing(false);
+    };
+    return (
+      <input
+        autoFocus
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          // 変換の確定の Enter では閉じない
+          if (e.key === "Enter" && !e.nativeEvent.isComposing) commit();
+          if (e.key === "Escape") {
+            setDraft(note ?? "");
+            setEditing(false);
+          }
+        }}
+        placeholder={t("memoConnection.notePlaceholder")}
+        aria-label={t("memoConnection.addNote")}
+        className="mt-1.5 w-full rounded-md border border-border-subtle bg-transparent px-2 py-1 text-xs text-foreground placeholder:text-text-tertiary focus:outline-none focus:border-primary"
+      />
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        setDraft(note ?? "");
+        setEditing(true);
+      }}
+      className={cn(
+        "mt-1.5 block max-w-full text-left text-xs",
+        note ? "text-foreground" : "text-text-tertiary hover:text-foreground",
+      )}
+      data-tooltip={note ? t("memoConnection.editNote") : undefined}
+    >
+      {note || t("memoConnection.addNote")}
+    </button>
+  );
+}
+
+export function MemoConnectionSuggestions({
+  candidates,
+  saved,
+  onToggle,
+  onNoteChange,
+  onOpen,
+  onDismiss,
+  showOwn = "kept",
+  variant = "section",
+  collapseAfter,
+  className,
+}: MemoConnectionSuggestionsProps) {
+  const t = useT();
+  const [expanded, setExpanded] = useState(false);
+  if (candidates.length === 0) return null;
+  const inline = variant === "inline";
+
+  // 畳むのは残していない候補だけ。開いたあとに残しても並びが動かないよう、元の順のまま隠す・見せるを決める
+  let freshSeen = 0;
+  let hiddenCount = 0;
+  const visible = candidates.filter((c) => {
+    if (saved[c.key] !== undefined) return true;
+    freshSeen += 1;
+    if (collapseAfter === undefined || expanded || freshSeen <= collapseAfter) return true;
+    hiddenCount += 1;
+    return false;
+  });
+  const collapsible = collapseAfter !== undefined && freshSeen > collapseAfter;
+
+  return (
+    <section
+      className={cn("flex flex-col", inline && "mt-2 gap-1.5", className)}
+      aria-label={t("memoConnection.heading")}
+      // メモの行が押せる場所でも、候補の操作で行を開かない
+      onClick={inline ? (e) => e.stopPropagation() : undefined}
+    >
+      {inline ? (
+        <div className="flex items-center gap-1 text-[10px] text-text-tertiary">
+          <Spline size={10} className="shrink-0" />
+          {t("memoConnection.heading")}
+        </div>
+      ) : (
+        // NoteMemosSection の段の見出しと同じ大きさ・色。件数は出さない
+        <div className="px-3 pt-2.5 pb-1 text-[11px] font-semibold text-text-tertiary">
+          {t("memoConnection.heading")}
+        </div>
+      )}
+      {visible.map(({ key, own, candidate }) => {
+        const record = saved[key];
+        const kept = record !== undefined;
+        const ownVisible = !inline && (showOwn === "always" || (showOwn === "kept" && kept));
+        const keepUsage = kept
+          ? t("reaction.remove")
+          : t("memoConnection.keepWith", { text: firstLine(own.text) });
+        const keepClick = () => onToggle(key);
+        return (
+          <div
+            key={key}
+            className={cn(
+              "text-xs leading-[1.55]",
+              inline
+                ? "border-l-2 border-l-border-subtle py-0.5 pl-2.5 text-text-secondary"
+                : "border-b border-border-subtle border-l-2 border-l-transparent py-2.5 pr-3 pl-2.5 text-foreground",
+              kept && (inline ? "border-l-primary/50 text-foreground" : "border-l-primary/50 bg-accent/40"),
+            )}
+          >
+            {ownVisible && (
+              <span
+                className="mb-1 inline-flex max-w-full items-center gap-1 rounded-full border border-border-subtle px-1.5 py-px text-[10px] text-text-tertiary"
+                data-tooltip={own.text}
+              >
+                <Spline size={9} className="shrink-0" />
+                <span className="truncate">{firstLine(own.text)}</span>
+              </span>
+            )}
+            <p
+              className={cn(
+                "m-0 whitespace-pre-wrap break-words",
+                // 字下げの形は場所を取らないよう 2 行まで。残したものは全文を見せる
+                inline ? (kept ? "" : "line-clamp-2") : "line-clamp-3",
+                onOpen && "cursor-pointer",
+              )}
+              onClick={onOpen ? () => onOpen(candidate.id) : undefined}
+            >
+              {candidate.text}
+            </p>
+            <div className={cn("flex items-center justify-between gap-2 text-[10px] text-text-tertiary", !inline && "mt-1")}>
+              <span className="inline-flex min-w-0 items-center gap-2">
+                {candidate.sourceLabel && <span className="truncate">{candidate.sourceLabel}</span>}
+                <span className="whitespace-nowrap">{formatDateTime(candidate.createdAt)}</span>
+              </span>
+              <span className="-mr-1.5 inline-flex shrink-0 items-center gap-0.5">
+                {onDismiss && !kept && (
+                  <IconButton
+                    type="button"
+                    size="sm"
+                    aria-label={t("memoConnection.dismiss")}
+                    tooltipUsage={t("memoConnection.dismissHint")}
+                    className="text-text-tertiary"
+                    onClick={() => onDismiss(key)}
+                  >
+                    <X />
+                  </IconButton>
+                )}
+                {/* 文字のボタン（アイコンは小さいと読めず、鎖は URL のリンクに見えるため。2026-12-04 に決定） */}
+                <button
+                  type="button"
+                  aria-pressed={kept}
+                  data-tooltip={t("memoConnection.keep")}
+                  data-tooltip-usage={keepUsage}
+                  className={cn(
+                    "mr-1.5 h-7 rounded-lg px-2 text-[11px] text-text-tertiary transition-colors duration-200 hover:bg-accent hover:text-accent-foreground",
+                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    kept && "bg-accent text-primary hover:text-primary",
+                  )}
+                  onClick={keepClick}
+                >
+                  {kept ? t("memoConnection.keptShort") : t("memoConnection.keepShort")}
+                </button>
+              </span>
+            </div>
+            {kept && <NoteField note={record.note} onCommit={(note) => onNoteChange(key, note)} />}
+          </div>
+        );
+      })}
+      {collapsible && (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          className={cn(
+            "self-start rounded-md text-[10px] text-text-tertiary hover:text-foreground",
+            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            inline ? "pl-3" : "px-3 py-1.5",
+          )}
+          onClick={() => setExpanded((v) => !v)}
+        >
+          {expanded ? t("memoConnection.less") : t("memoConnection.more", { count: String(hiddenCount) })}
+        </button>
+      )}
+    </section>
+  );
+}

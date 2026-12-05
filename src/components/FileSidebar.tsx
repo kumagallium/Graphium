@@ -1,7 +1,7 @@
 // ファイル一覧サイドバー
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { Image, FileText, Table, Video, Volume2, Link, StickyNote, Bot, History, Scissors, Wrench, PanelLeftClose, RefreshCw, Sparkles, Trash2, Settings as SettingsIcon, CircleHelp, Library, FilePlus, ArrowRight, Waypoints, FolderInput, Plus, LayoutTemplate, Search, Smartphone, MessageSquare, ListOrdered, House, MessagesSquare } from "lucide-react";
+import { Image, FileText, Table, Video, Volume2, Link, StickyNote, Bot, History, Scissors, Wrench, PanelLeftClose, RefreshCw, Sparkles, Trash2, Settings as SettingsIcon, CircleHelp, Library, FilePlus, ArrowRight, Waypoints, FolderInput, Plus, LayoutTemplate, Search, Smartphone, MessageSquare, ListOrdered, House, MessagesSquare, Spline } from "lucide-react";
 import { MeetingRecorderSidebar } from "../features/meeting-recorder/MeetingRecorderSidebar";
 import { VoiceWritingSidebar } from "../features/voice-writing/VoiceWritingSidebar";
 import { isVoiceWritingActive, useVoiceWriting } from "../features/voice-writing/store";
@@ -122,6 +122,10 @@ export type FileSidebarProps = {
   onShowMemos?: () => void;
   /** メモセクションがアクティブか */
   memosActive?: boolean;
+  /** 残したつながりの数。1 件以上で「メモ」の下に行を出す */
+  memoConnectionCount?: number;
+  onShowMemoConnections?: () => void;
+  memoConnectionsActive?: boolean;
   /** 記録の画面（残したものを残した順に見る）を開く。渡らなければ行を出さない */
   onShowRecords?: () => void;
   /** 記録の画面がアクティブか */
@@ -359,6 +363,9 @@ export function FileSidebar({
   memoCount = 0,
   onShowMemos,
   memosActive = false,
+  memoConnectionCount = 0,
+  onShowMemoConnections,
+  memoConnectionsActive = false,
   onShowRecords,
   recordsActive = false,
   mobileCount = 0,
@@ -545,7 +552,7 @@ export function FileSidebar({
       ? "chat"
       : activeWikiKind != null || activeWikiView != null
       ? "knowledge"
-      : activeAssetType != null || memosActive
+      : activeAssetType != null || memosActive || memoConnectionsActive
         ? "materials"
         : noteListActive || templateActive || processGalleryActive || activeLabel != null
           ? "notes"
@@ -556,6 +563,7 @@ export function FileSidebar({
     activeWikiView ?? "",
     activeAssetType ?? "",
     memosActive,
+    memoConnectionsActive,
     noteListActive,
     templateActive,
     !!processGalleryActive,
@@ -1002,17 +1010,8 @@ export function FileSidebar({
     </>
   );
 
-  const materialsBlock = (
+  const memoRows = (
     <>
-        {/* ③ 素材（旧: データ） */}
-        <CollapsibleSection
-          storageKey="data"
-          bare={isTabs}
-          // 「素材」は名前だけでは中身が分かりにくいので説明を添える（design.md「ヒントの 3 種類」）
-          title={<span data-tooltip={t("sidebar.materialsHint")}>{t("asset.dataSection")}</span>}
-          defaultOpen={true}
-          count={dataCount}
-        >
             {/* メモは「取っておいて使い回す部品」なので素材の中に置く（E 案）。
                 かつては独立見出しだった。 */}
             {onShowMemos && (
@@ -1058,6 +1057,36 @@ export function FileSidebar({
                 )}
               </div>
             )}
+            {/* 残したつながり。メモのすぐ下に、同じ並びで置く（字下げしない）。1 件残すまでは出さない */}
+            {onShowMemos && onShowMemoConnections && memoConnectionCount > 0 && (
+              <button
+                onClick={onShowMemoConnections}
+                className={`w-full flex items-center gap-2 px-2 py-1 rounded text-sm transition-colors ${
+                  memoConnectionsActive
+                    ? "bg-primary/10 text-primary font-semibold"
+                    : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground"
+                }`}
+              >
+                <span className="text-muted-foreground shrink-0"><Spline size={14} /></span>
+                <span className="flex-1 text-left">{t("memoConnection.nav")}</span>
+                <span className="text-xs text-muted-foreground">{memoConnectionCount}</span>
+              </button>
+            )}
+    </>
+  );
+
+  const materialsBlock = (
+    <>
+        {/* ③ 素材（旧: データ） */}
+        <CollapsibleSection
+          storageKey="data"
+          bare={isTabs}
+          // 「素材」は名前だけでは中身が分かりにくいので説明を添える（design.md「ヒントの 3 種類」）
+          title={<span data-tooltip={t("sidebar.materialsHint")}>{t("asset.dataSection")}</span>}
+          defaultOpen={true}
+          count={dataCount}
+        >
+            {memoRows}
           {MEDIA_NAV_ITEMS.map(({ type, icon }) => {
             // Documents タブには PDF も含まれる（mediaType の内部区別は維持しつつ UI 上で統合）
             const count = type === "document"

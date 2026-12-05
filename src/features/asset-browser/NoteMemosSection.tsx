@@ -39,6 +39,7 @@ import type { CaptureIndex, CaptureEntry } from "../mobile-capture";
 import { MemoItemFooter } from "./MemoItemFooter";
 import { formatMemoEdgeLabel } from "../mobile-capture/memo-edge";
 import { MemoComposer } from "./MemoComposer";
+import { useMemoConnectionsForMemos } from "../memo-connections/MemoConnectionsSection";
 import { useT } from "../../i18n";
 
 export type NoteMemosSectionProps = {
@@ -157,6 +158,9 @@ export function NoteMemosSection({
     () => resolveQuotedMemos(captureIndex, quotedMemos, new Set(memos.map((m) => m.id))),
     [captureIndex, quotedMemos, memos],
   );
+
+  // ほかの場所で書いたメモのうち、つながるかもしれないもの（メモごと。候補が無ければ何も出ない）
+  const renderConnections = useMemoConnectionsForMemos(memos, captureIndex);
 
   // 選択中メモ（そのブロックをエディタ側でハイライト表示中）
   const [selectedMemoId, setSelectedMemoId] = useState<string | null>(null);
@@ -337,6 +341,7 @@ export function NoteMemosSection({
                       reactions
                       onDelete={onDeleteMemo && (() => onDeleteMemo(memo.id))}
                     />
+                    {renderConnections(memo.id)}
                   </div>
                 </div>
               </div>
