@@ -21,7 +21,8 @@ import type { MediaIndex } from "../features/asset-browser/media-index";
 import type { LineageResult } from "./lineage";
 import { describeSource, isExternalSourceId } from "./sources";
 import { allEntries } from "./search";
-import { appDataDir, readNoteIndex, resolveGraphiumRoot } from "./vault";
+import { appDataDir, readNote, readNoteIndex, resolveGraphiumRoot } from "./vault";
+import type { GraphiumIndex } from "../features/navigation/index-file";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -236,6 +237,31 @@ export type KnowledgeAppPayload = {
   insightsEnabled: boolean;
 };
 
+/**
+ * 知見 → トピックの参照線に使う topicIds の写し（アプリの note-app.tsx の claimTopicMetas と同じ形）。
+ * 索引には topicIds が無いので、アプリは wikiMetas から作る。MCP は知見（wikiKind === "claim"）の
+ * ファイルだけを読んで作る（全ナレッジは読まない）。読めないファイルは飛ばす。
+ */
+export function readClaimTopicMetas(
+  index: GraphiumIndex,
+  root: string,
+): Map<string, { kind: "claim"; topicIds: string[] }> {
+  const map = new Map<string, { kind: "claim"; topicIds: string[] }>();
+  for (const e of index.notes) {
+    if (e.wikiKind !== "claim" || e.deletedAt || e.archivedAt) continue;
+    let topicIds: unknown;
+    try {
+      topicIds = readNote(e.noteId, root)?.wikiMeta?.topicIds;
+    } catch {
+      continue;
+    }
+    if (!Array.isArray(topicIds)) continue;
+    const ids = topicIds.filter((t): t is string => typeof t === "string");
+    if (ids.length) map.set(e.noteId, { kind: "claim", topicIds: ids });
+  }
+  return map;
+}
+
 export function buildKnowledgeAppPayload(
   options: { folder?: string } = {},
   root = resolveGraphiumRoot(),
@@ -244,7 +270,7 @@ export function buildKnowledgeAppPayload(
   if (!index) return null;
   syncLocale("ja");
   // standIns / standInByTitle（チャットの横のグラフ用の Map）は JSON に載らないので渡さない
-  const { nodes, edges } = buildGlobalGraph(index, readMediaIndexRaw(root));
+  const { nodes, edges } = buildGlobalGraph(index, readMediaIndexRaw(root), readClaimTopicMetas(index, root));
   const data = { nodes, edges };
   const folder = normalizeFolderScope(options.folder);
   const scope = folder ? collectFolderScopeIds(allEntries(root), folder) : null;

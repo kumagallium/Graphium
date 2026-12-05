@@ -34,7 +34,7 @@ export function describeLinkedFile(
 import { allEntries } from "./search";
 import { appDataDir, resolveGraphiumRoot } from "./vault";
 
-export type SourceKind = "note" | "pdf" | "document" | "url" | "chat" | "memo" | "conversation" | "unknown";
+export type SourceKind = "note" | "pdf" | "document" | "url" | "chat" | "memo" | "conversation" | "shared" | "data" | "image" | "unknown";
 
 export type SourceRef = {
   /** 元の ID（そのまま返す。Graphium 側で開くときの手がかり） */
@@ -53,6 +53,9 @@ export const SOURCE_KIND_LABEL: Record<SourceKind, string> = {
   chat: "AI チャット",
   memo: "メモ",
   conversation: "AI との会話",
+  shared: "共有ストレージのエントリ",
+  data: "データ",
+  image: "画像",
   unknown: "不明",
 };
 
@@ -122,6 +125,14 @@ export function describeSource(
     const m = readMediaIndex(root).get(rest);
     return { id, kind: "conversation", title: m?.name ?? "AI との会話" };
   }
+
+  // 区切りテキストのデータ・画像の素材。素材の一覧から名前を引く（無ければ ID のまま）
+  if (prefix === "data" || prefix === "image") {
+    const m = readMediaIndex(root).get(rest);
+    return { id, kind: prefix, title: m?.name ?? id };
+  }
+  // 共有ストレージのエントリ。名前の控えがないので ID のまま
+  if (prefix === "shared") return { id, kind: "shared", title: id };
 
   const table = titles ?? new Map(allEntries(root).map((e) => [e.noteId, e.title]));
   const title = table.get(id);

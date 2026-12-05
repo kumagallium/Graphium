@@ -336,3 +336,24 @@ describe("trace_lineage がたどった線（チャットの横のグラフで�
     expect(edges.filter((e) => [e.from, e.to].sort().join() === "arc,quench")).toHaveLength(1);
   });
 });
+
+describe("trace_lineage は conversation: など外部資料の本体を読みに行かない", () => {
+  const convDoc = {
+    title: "会話を使った実験",
+    pages: [{ blocks: [], provLinks: [{ targetNoteId: "conversation:c1", sourceBlockId: "s1", targetBlockId: "", type: "used" }] }],
+  } as unknown as GraphiumDocument;
+  const convEntries = [buildIndexEntry("convnote", convDoc)];
+
+  it("来歴の終点として名前つきで出し、loadDoc には渡さない", async () => {
+    const loadDoc = vi.fn(async (id: string) => (id === "convnote" ? convDoc : null));
+    setProvGraphData({
+      entries: () => convEntries,
+      getCachedDoc: () => undefined,
+      loadDoc,
+      media: () => [{ fileId: "c1", name: "Claude との相談", type: "conversation" } as never],
+    });
+    const out = (await runProvTool("trace_lineage", { ref: "会話を使った実験" }, makeCtx()))!;
+    expect(out).toContain("Claude との相談 (source file)");
+    expect(loadDoc.mock.calls.map(([id]) => id)).toEqual(["convnote"]);
+  });
+});

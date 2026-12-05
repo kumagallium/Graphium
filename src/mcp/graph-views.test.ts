@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -139,6 +139,34 @@ describe("buildKnowledgeAppPayload", () => {
     expect([...(scoped.scopeIds ?? [])].sort()).toEqual(["a", "ca"]);
     // 設定の写しが無いときは洞察を見せる
     expect(scoped.insightsEnabled).toBe(true);
+  });
+
+  it("知見の topicIds から、知見 → トピックの参照線が出る（読めない知見は飛ばす）", () => {
+    seed();
+    const wiki = (kind: string, extra: Record<string, unknown> = {}) => ({
+      version: 2,
+      title: kind,
+      source: "ai",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      modifiedAt: "2026-01-01T00:00:00.000Z",
+      pages: [{ id: "main", title: kind, blocks: [], labels: {}, provLinks: [], knowledgeLinks: [] }],
+      wikiMeta: { kind, generatedBy: { model: "m", at: "2026-01-01T00:00:00.000Z" }, ...extra },
+    });
+    const topic = wiki("topic", { derivedFromNotes: ["a"] });
+    const claim = wiki("claim", { derivedFromNotes: ["a"], topicIds: ["tp"] });
+    writeFileSync(p("wiki", "tp.json"), JSON.stringify(topic));
+    writeFileSync(p("wiki", "cz.json"), JSON.stringify(claim));
+    // 壊れた知見のファイル（飛ばして他を妨げない）
+    writeFileSync(p("wiki", "broken.json"), "{not json");
+    const idx = JSON.parse(readFileSync(p("appdata", "note-index.json"), "utf8"));
+    idx.notes.push(
+      buildIndexEntry("tp", topic as never),
+      buildIndexEntry("cz", claim as never),
+      buildIndexEntry("broken", claim as never),
+    );
+    writeFileSync(p("appdata", "note-index.json"), JSON.stringify(idx));
+    const payload = buildKnowledgeAppPayload({}, root)!;
+    expect(payload.data.edges.some((e) => e.source === "cz" && e.target === "tp")).toBe(true);
   });
 
   it("洞察を使わない設定なら insightsEnabled は false", () => {

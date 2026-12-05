@@ -2667,7 +2667,8 @@ wiki log). A Claim that already has `topicIds` is never overwritten. The link do
 change a page's body, so no revision is recorded. The graphs draw it as a
 Claim → Topic **reference** edge (dashed), not a derivation: the Topic was not made
 from the Claim. The Topic's neighbourhood graph reads it from the Claim documents; the
-global graph reads it from the app's in-memory wiki metadata, because `topicIds` is not
+global graph reads it from the app's in-memory wiki metadata (the MCP server reads the
+Claim files, `wikiKind === "claim"` only, skipping unreadable ones), because `topicIds` is not
 mirrored into the note index (a save that only writes `topicIds` leaves the index
 untouched, so a mirror would go stale). Where a legacy `derivedFromClaims` link joins the
 same pair, the derivation edge is kept. A failed or stopped judgment never
