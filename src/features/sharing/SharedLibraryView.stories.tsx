@@ -770,6 +770,8 @@ export const ManualEnglish: Story = {
   args: {
     ...baseArgs,
     sharedRoot: "/Users/mia/shared-bakery",
+    // マニュアルの図は、左ナビを開いたデスクトップの見え方で撮る（種類の切り替えは左ナビにある）
+    hideTabs: true,
     currentIdentity: MANUAL_MENTOR,
     loadEntries: async () => MANUAL_ENTRIES,
   },
@@ -1103,6 +1105,8 @@ const manualProjectionDecorators = [
 const manualArgs = {
   ...baseArgs,
   sharedRoot: "/Users/mia/shared-bakery",
+    // マニュアルの図は、左ナビを開いたデスクトップの見え方で撮る（種類の切り替えは左ナビにある）
+    hideTabs: true,
   currentIdentity: MANUAL_MENTOR,
   loadEntries: async () => MANUAL_ENTRIES_WITH_REPLIES,
 };

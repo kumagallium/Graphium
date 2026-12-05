@@ -1404,6 +1404,8 @@ export const TabsEachTab: Story = {
           { key: "knowledge", label: "ナレッジ" },
           { key: "materials", label: "素材" },
           { key: "chat", label: "チャット" },
+          // 「共有」を選んだときのノートのタブ（共有先 2 つ・中のフォルダつき）
+          { key: "shared", label: "共有" },
         ] as const).map(({ key, label }) => (
           <div key={key} className="shrink-0">
             <div className="text-xs text-muted-foreground mb-1">{label}</div>
@@ -1421,7 +1423,26 @@ export const TabsEachTab: Story = {
                 onShowWikiLint={() => {}}
                 onCollapse={() => {}}
                 layout="tabs"
-                defaultTab={key}
+                defaultTab={key === "shared" ? "notes" : key}
+                {...(key === "shared"
+                  ? {
+                      sharedLibraryActive: true,
+                      sharedLibraryNav: {
+                        tab: "note" as const,
+                        counts: { note: 8, knowledge: 3, asset: 4, labels: 6, process: 2, template: 2, proposal: 1 },
+                        scope: null,
+                        folder: null,
+                        folders: [
+                          { root: "/shared/lab", label: "Whole lab" },
+                          { root: "/shared/bread", label: "Bread team" },
+                        ],
+                        innerFolders: [
+                          { root: "/shared/lab", folders: [{ value: "Methods", count: 2 }, { value: "Weekly meetings", count: 1 }] },
+                          { root: "/shared/bread", folders: [{ value: "Brioche trials", count: 3 }, { value: "Sourdough", count: 2 }] },
+                        ],
+                      },
+                    }
+                  : {})}
                 chatNav={
                   <StandaloneChatNav chats={TABS_CHAT_SUMMARIES} activeChatId="c1" onSelect={() => {}} onNew={() => {}} />
                 }

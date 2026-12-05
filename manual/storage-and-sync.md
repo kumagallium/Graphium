@@ -96,7 +96,7 @@ Organizations rarely have one folder everybody can read. More often there is a f
 
   ![The dialog "Which shared folder should this go to?" for the note "Sourdough starter log — day 3": under Share to, "Whole bakery" (/Volumes/Bakery/Shared, Default) is selected and "Sourdough team" (/Volumes/Bakery/Sourdough) is the other choice, with a note that who can read it is decided by the folder's permissions, and Cancel and Share buttons.](/screenshots/share-to-folder-dialog.png)
 - **Everything else follows the entry.** Updating a shared copy, unsharing, comments, proposals (they sit next to the original note), citations, forks and new notes from a shared template all use the folder the entry is in, and that folder's large files folder.
-- **The shared folder view lists all of them.** With two or more folders, a row of chips above the tabs narrows the view to one folder, and a **Scope** column shows which folder each row comes from. If a folder can't be reached, a notice names it and the view keeps what was last read from it.
+- **The shared folder view lists all of them.** With two or more folders, a **Shared folders** section appears in the left nav on the **Shared** side, listing **All shared folders** and each folder by name; choosing one narrows every type to that folder. When the left nav is collapsed, and on mobile, the switch is inside the screen instead. A **Scope** column shows which folder each row comes from. If a folder can't be reached, a notice names it and the view keeps what was last read from it.
 - **A warning when citations cross folders.** If a note, knowledge page or template cites shared entries that live in a different shared folder from the one you are sharing to, Graphium names those folders and asks before sharing. People who can read the destination but not those folders would see the citation cards as "not found", with only their titles. Graphium can't tell which folder is "wider" — that is up to the folders' permissions — so it asks whenever the folders differ.
 - **A warning when a page carries sources you haven't shared.** <Badge type="tip" text="Added in v0.157.0 (2026-11-24)" /> A topic or answer page is made from several notes, and it keeps the passages it quotes and the titles of those notes. A note's @ links put the linked notes' titles in the readable copy. Before sharing, Graphium counts the sources that aren't in the destination folder: not shared, shared to a different folder, or PDF and web materials. If there are any, it asks. **Share without them** (the default) removes those passages and links, and replaces their titles with **@Unshared source**. The summary text stays. **Share as is** keeps everything. Your own page or note doesn't change either way.
 - **Move to another shared folder.** On a note or knowledge page you have shared, the `⋯` menu offers **Move to another shared folder** when two or more folders are registered. Graphium shares it again in the new folder under the same id and then unshares it from the old one, so other people's citations and forks keep working. Comments and proposals stay in the old folder, and the update count starts over in the new one.
@@ -153,7 +153,14 @@ Each share of a page as a template creates a brand-new entry rather than updatin
 
 ### Browse and fork
 
-Once a shared folder is configured, a **Shared folder** entry appears in the sidebar's Notes, Knowledge and Materials tabs (near the top of the Notes tab, at the bottom of the Knowledge and Materials tabs), and it opens the shared items of the same kind as the tab you pressed (notes, knowledge or materials). It lists what everyone on the team has shared — notes, knowledge pages, references, and data files — on a tab each. Entries from others are read-only — press **Fork to my notes** to copy one into your own storage, where you can edit it freely. Any media it carries is materialized into your local library automatically, and the fork records where it came from.
+Once a shared folder is configured, a **Mine** / **Shared** switch appears above the left nav's tabs. The app starts on **Mine** each time you reopen it.
+
+- **Choose Shared** and the shared folder screen opens on the right, while the tabs on the left become three: **Notes**, **Knowledge** and **Materials**. There is no **Chat** tab.
+- The **Notes** tab lists **Templates**, **Processes**, **Labels**, **Notes** and **Proposals**, each with a count; pressing one switches the screen on the right to that type. **Knowledge** and **Materials** are one row each.
+- The type tabs on the right screen (Notes, Knowledge, Materials, Labels, Processes, Templates, Proposals) are hidden while the left nav is open. When the sidebar is closed, and on mobile, they are shown inside the screen.
+- A new note is always created on your own side, even while **Shared** is selected.
+
+It lists what everyone on the team has shared — notes, knowledge pages, references, and data files — on a tab each. Entries from others are read-only — press **Fork to my notes** to copy one into your own storage, where you can edit it freely. Any media it carries is materialized into your local library automatically, and the fork records where it came from.
 
 Clicking a row opens it in the detail panel beside the table, the same as a click in your own note list. Double-click a row — or press **Open in full view** at the top of the detail panel — to read it full-page instead, in the same place and at the same width as your own notes. A right-hand rail lets you switch between **Comments**, **Version**, **Steps**, **Backlinks**, and **Graph** without leaving the page; **Comments** is open by default. The breadcrumb at the top (**Shared › Shared folder › title**) takes you back to the table. <Badge type="tip" text="Added in v0.58.0 (2026-09-07)" />
 
@@ -167,17 +174,19 @@ A shared note also carries the folder it was in when it was shared, so the **Not
 
 ![Filtering the shared folder by folder](/screenshots/shared-library-folder-filter.png)
 
+On the **Shared** side, the **Notes** tab also lists the folders the shared notes were filed in, each with a count. With one shared folder they sit in a **Folders** section; with two or more, they are indented under each shared folder. Pressing one filters the table on the right to that folder, and pressing it again clears the filter. Folders beyond eight open with **Show n more**. The value is the same as the filter on the table's **Folder** column, so choosing it in either place gives the same result.
+
 The **Assets** tab also has a Folder column, and lists every image or file embedded in a shared note alongside items shared directly as a material. A note's images and files are not entries you can fork or verify on their own — you can **open the parent note** or **add the file to your own materials**, and if the same file appears in several shared notes it is shown once with a count of how many notes carry it. <Badge type="tip" text="Added in v0.54.0 (2026-09-04)" />
 
 Two more tabs mirror your own left-hand navigation: **Labels** and **Processes**. They show labels and PROV-DM procedures found in shared notes, extracted the same way your own note list and process list are. This piggybacks on the background read that also powers shared search and AI chat (see below), so a shared note whose content Graphium has not read yet will not contribute to these tabs until it does. Forking a process into your own notes works the same way it does for your own procedures. There is no separate action to share a label or a process — sharing the note that contains them is enough, and both tabs explain this with a link back to your own note list. <Badge type="tip" text="Added in v0.54.0 (2026-09-04)" />
 
-![The Labels tab of the shared folder, listing the inputs collected from shared notes](/screenshots/shared-library-labels.png)
+![Labels in the shared folder, listing the inputs collected from shared notes](/screenshots/shared-library-labels.png)
 
-![The Processes tab of the shared folder, with a shared procedure and its flow](/screenshots/shared-library-process.png)
+![Processes in the shared folder, with a shared procedure and its flow](/screenshots/shared-library-process.png)
 
 The **Templates** tab lists pages shared as templates (see above), with a **Description** column in place of the folder column you see on the Notes tab. There is no **Fork to my notes** here — a template is a blank starting point, not a record to copy — but its detail panel has **New note from template**, available on any entry including your own. It reads the template, rebuilds its blocks and labels into a new note, materializes any embedded media into your own library, and opens the result. The new note records which template it came from, separately from a fork's "derived from" — a template does not hand you any facts, only a shape to start from. The same template list also appears inside the editor's `/template` picker, so you can insert a shared template into a note you already have open instead of starting a new one — see [Notes & the editor](/notes-and-editor#templates). <Badge type="tip" text="Added in v0.54.0 (2026-09-04)" />
 
-![The Templates tab of the shared folder, with a Description column in place of Folder](/screenshots/shared-library-templates.png)
+![Templates in the shared folder, with a Description column in place of Folder](/screenshots/shared-library-templates.png)
 
 ### Shared entries in search and AI chat <Badge type="tip" text="Added in v0.52.0 (2026-09-03)" /> {#shared-entries-in-search-and-ai-chat}
 
@@ -254,7 +263,7 @@ The shared folder screen gains a **Proposals** tab listing title, the original n
 | Adopted | The original's author took this proposal in |
 | Original updated since | The original changed after the proposal was made |
 
-![The shared folder Proposals tab with the shared folder /Volumes/Bakery/Shared in the header and a table listing three proposals with their original notes, authors, dates, versions and states: Open, Original updated since, and Adopted.](/screenshots/shared-library-proposals.png)
+![Proposals in the shared folder, with the shared folder /Volumes/Bakery/Shared in the header and a table listing three proposals with their original notes, authors, dates, versions and states: Open, Original updated since, and Adopted.](/screenshots/shared-library-proposals.png)
 
 Open a proposal in full view and a **Changes** tab appears in the right-hand rail, listing the differences from the original block by block — and, for tables, cell by cell. Click an item and the matching spot in the body preview lights up.
 
