@@ -4,6 +4,7 @@ import {
   parsePaperNotesOutput,
   resolveCell,
   sanitizePaperOutline,
+  sanitizePaperFlow,
   sanitizeTable,
   stepBelowLines,
   MAX_PAPER_OUTLINE_LINES,
@@ -39,7 +40,7 @@ describe("parsePaperNotesOutput", () => {
     const r = parsePaperNotesOutput(wrap(entry(), entry({ text: "b", step: null, kind: "general" })), 3)!;
     expect(r.entries.map((e) => e.id)).toEqual(["p1", "p2"]);
     expect(r.entries[0]).toEqual({
-      id: "p1", text: "27.5 g", step: 2, kind: "add", replaces: null, unsure: [], box: [0.1, 0.2, 0.3, 0.04], after: null, cell: null,
+      id: "p1", text: "27.5 g", step: 2, kind: "add", replaces: null, unsure: [], box: [0.1, 0.2, 0.3, 0.04], after: null, cell: null, edge: null, diagram: false,
     });
   });
 
@@ -347,5 +348,156 @@ describe("parsePaperNotesOutput の cell", () => {
   });
   it("outline が無ければ cell は null", () => {
     expect(parsePaperNotesOutput(wrap(entry({ after: 2, cell: [2, 2] })), 1)!.entries[0].cell).toBeNull();
+  });
+});
+
+describe("sanitizePaperFlow", () => {
+  it("正しい矢印は通し、重複は 1 本にする", () => {
+    expect(
+      sanitizePaperFlow({ edges: [{ from: 1, to: 2 }, { from: 1, to: 2 }, { from: 2, to: 1 }] }, 3),
+    ).toEqual([{ from: 1, to: 2 }, { from: 2, to: 1 }]);
+  });
+  it("edges: [] は図なし（空の配列）", () => {
+    expect(sanitizePaperFlow({ edges: [] }, 3)).toEqual([]);
+  });
+  it("形が違う・範囲外・同じ端・200 本超は null", () => {
+    expect(sanitizePaperFlow(null, 3)).toBeNull();
+    expect(sanitizePaperFlow([], 3)).toBeNull();
+    expect(sanitizePaperFlow({ edges: "x" }, 3)).toBeNull();
+    expect(sanitizePaperFlow({ edges: [null] }, 3)).toBeNull();
+    expect(sanitizePaperFlow({ edges: [{ from: 0, to: 1 }] }, 3)).toBeNull();
+    expect(sanitizePaperFlow({ edges: [{ from: 1, to: 4 }] }, 3)).toBeNull();
+    expect(sanitizePaperFlow({ edges: [{ from: 1.5, to: 2 }] }, 3)).toBeNull();
+    expect(sanitizePaperFlow({ edges: [{ from: "1", to: 2 }] }, 3)).toBeNull();
+    expect(sanitizePaperFlow({ edges: [{ from: 2, to: 2 }] }, 3)).toBeNull();
+    const many = Array.from({ length: 201 }, () => ({ from: 1, to: 2 }));
+    expect(sanitizePaperFlow({ edges: many }, 3)).toBeNull();
+  });
+});
+
+describe("工程の図（flow）つきのプロンプトとパース", () => {
+  const steps3 = [
+    { n: 1, title: "計量" },
+    { n: 2, title: "混ぜる" },
+    { n: 3, title: "焼く" },
+  ];
+  const flow = [{ from: 1, to: 2 }, { from: 2, to: 3 }];
+  const outline: PaperOutlineLine[] = [
+    { kind: "stepStart", step: 1, text: "計量" },
+    { kind: "block", step: 1, text: "粉" },
+    { kind: "stepEnd", step: 1 },
+    { kind: "stepStart", step: 2, text: "混ぜる" },
+    { kind: "stepEnd", step: 2 },
+    { kind: "stepStart", step: 3, text: "焼く" },
+    { kind: "stepEnd", step: 3 },
+  ];
+
+  it("flow が無い・空のときは、今のプロンプトと完全に同じ", () => {
+    for (const o of [undefined, null, outline]) {
+      const base = buildPaperNotesSystemPrompt("ja", steps3, o);
+      expect(buildPaperNotesSystemPrompt("ja", steps3, o, undefined)).toBe(base);
+      expect(buildPaperNotesSystemPrompt("ja", steps3, o, null)).toBe(base);
+      expect(base).not.toContain("edge");
+      expect(base).not.toContain("diagram");
+    }
+  });
+
+  it("flow が空配列でも図の指示文が入り、矢印の一覧の代わりに 1 行出る", () => {
+    const p = buildPaperNotesSystemPrompt("ja", steps3, null, []);
+    expect(p).toContain("(no step-to-step arrows)");
+    expect(p).toContain('- "diagram": true when the writing is on the flow diagram');
+    expect(p).toContain(',"edge":null,"diagram":false');
+    expect(p).not.toMatch(/^\d+ -> \d+$/m);
+  });
+
+  it("flow があるとき diagram の規則と例の JSON が入る", () => {
+    const p = buildPaperNotesSystemPrompt("ja", steps3, null, flow);
+    expect(p).toContain('- "diagram": true when the writing is on the flow diagram');
+    expect(p).toContain(',"diagram":false');
+  });
+
+  it("diagram: flow があるときだけ true を採る。edge を採ったときも true", () => {
+    const r = parsePaperNotesOutput(
+      wrap(entry({ step: 2, diagram: true }), entry({ step: 2, edge: [1, 2] }), entry({ step: 2 }), entry({ step: 2, diagram: "yes" })),
+      3,
+      null,
+      flow,
+    );
+    expect(r?.entries.map((e) => e.diagram)).toEqual([true, true, false, false]);
+    // 空の図（矢印 0 本）でも diagram は採る。edge は採れない
+    const r0 = parsePaperNotesOutput(wrap(entry({ step: 2, diagram: true, edge: [1, 2] })), 3, null, []);
+    expect(r0?.entries[0]).toMatchObject({ diagram: true, edge: null, step: 2 });
+    // flow なしでは diagram は常に false
+    const rn = parsePaperNotesOutput(wrap(entry({ step: 2, diagram: true })), 3, null);
+    expect(rn?.entries[0].diagram).toBe(false);
+  });
+
+  it("diagram で edge が無いとき after・cell は null、step はモデルの答えのまま", () => {
+    const outline: PaperOutlineLine[] = [
+      { kind: "stepStart", step: 1, text: "混合" },
+      { kind: "block", step: 1, text: "水 175 g" },
+      { kind: "stepEnd", step: 1 },
+      { kind: "stepStart", step: 2, text: "焼成" },
+      { kind: "stepEnd", step: 2 },
+      { kind: "stepStart", step: 3, text: "測定" },
+      { kind: "stepEnd", step: 3 },
+    ];
+    const r = parsePaperNotesOutput(wrap(entry({ step: 3, after: 2, diagram: true })), 3, outline, flow);
+    expect(r?.entries[0]).toMatchObject({ after: null, cell: null, step: 3, diagram: true });
+  });
+
+  it("flow があれば、矢印の並びと edge の規則・例が入る", () => {
+    const p = buildPaperNotesSystemPrompt("ja", steps3, null, flow);
+    expect(p).toContain('"from -> to" (step numbers)');
+    expect(p).toContain("\n1 -> 2\n2 -> 3\n");
+    expect(p).toContain('- "edge": for writing on the flow diagram.');
+    expect(p.match(/,"edge":null/g)).toHaveLength(2);
+    expect(p).not.toContain('"after" is null and "cell" is null');
+  });
+
+  it("outline と flow が両方あるとき、図の書き込みで after・cell を選ばせない 1 行が入る", () => {
+    const p = buildPaperNotesSystemPrompt("ja", steps3, outline, flow);
+    expect(p).toContain('For writing on the flow diagram, "after" is null and "cell" is null');
+    // 並びの節の後に矢印の並びが来る
+    expect(p.indexOf("[0] (top of the note")).toBeLessThan(p.indexOf("1 -> 2"));
+    expect(p.match(/,"edge":null/g)).toHaveLength(2);
+  });
+
+  it("flow にある組だけ edge に採る。付けたら after・cell は null、step はモデルの答えのまま", () => {
+    const r = parsePaperNotesOutput(
+      wrap(entry({ step: 3, edge: [2, 3], after: 2, cell: [1, 1] })),
+      3,
+      outline,
+      flow,
+    );
+    expect(r?.entries[0]).toMatchObject({ edge: [2, 3], after: null, cell: null, step: 3 });
+  });
+
+  it("向きが逆の組しか無ければ、flow の向きに直す", () => {
+    const r = parsePaperNotesOutput(wrap(entry({ step: 3, edge: [3, 2] })), 3, null, flow);
+    expect(r?.entries[0].edge).toEqual([2, 3]);
+  });
+
+  it("flow に無い組・形の違う edge は null（step はそのまま）", () => {
+    const r = parsePaperNotesOutput(
+      wrap(
+        entry({ step: 2, edge: [1, 3] }),
+        entry({ step: 2, edge: [1] }),
+        entry({ step: 2, edge: [1.5, 2] }),
+        entry({ step: 2, edge: "1->2" }),
+      ),
+      3,
+      null,
+      flow,
+    );
+    expect(r?.entries.map((e) => e.edge)).toEqual([null, null, null, null]);
+    expect(r?.entries[0].step).toBe(2);
+  });
+
+  it("flow を渡さないときは edge があっても null", () => {
+    const r = parsePaperNotesOutput(wrap(entry({ edge: [1, 2] })), 3, null);
+    expect(r?.entries[0].edge).toBeNull();
+    const r2 = parsePaperNotesOutput(wrap(entry({ edge: [1, 2] })), 3, null, []);
+    expect(r2?.entries[0].edge).toBeNull();
   });
 });

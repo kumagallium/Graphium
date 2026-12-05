@@ -254,6 +254,7 @@ export function ProvGraphPanel({
   index,
   captureIndex,
   onCreateEdgeMemo,
+  onCreateStepMemo,
   onOpenMemo,
 }: {
   doc: ProvJsonLd | null;
@@ -271,6 +272,8 @@ export function ProvGraphPanel({
   captureIndex?: CaptureIndex | null;
   /** 線にメモを書く（sourceNote / sourceEdge は呼び出し側が付ける）。無ければ小窓は読むだけ */
   onCreateEdgeMemo?: (text: string, edge: MemoSourceEdge) => void | Promise<void>;
+  /** 作業手順のステップ（ブロック）にメモを書く（ブロックのメモと同じ保存）。無ければステップの小窓は読むだけ */
+  onCreateStepMemo?: (text: string, block: { blockId: string; blockText: string }) => void | Promise<void>;
   /** 小窓の一覧の項目を押したとき（メモのピークを開く） */
   onOpenMemo?: (memoId: string) => void;
 }) {
@@ -391,6 +394,7 @@ export function ProvGraphPanel({
       emptyHint={isPlan ? t("planFlow.workStepsEmptyHint") : undefined}
       captureIndex={captureIndex}
       onCreateEdgeMemo={onCreateEdgeMemo}
+      onCreateStepMemo={onCreateStepMemo}
       onOpenMemo={onOpenMemo}
     />
   );
@@ -418,6 +422,7 @@ export function ProvGraphPanel({
       emptyHint={isPlan ? t("planFlow.workStepsEmptyHint") : undefined}
       captureIndex={captureIndex}
       onCreateEdgeMemo={onCreateEdgeMemo}
+      onCreateStepMemo={onCreateStepMemo}
       onOpenMemo={onOpenMemo}
     />
   );

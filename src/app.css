@@ -1258,6 +1258,23 @@ body.gph-col-resizing * {
   border-radius: 8px;
   border: 1px solid #e0e0e0;
 }
+/* 工程の図（SVG）。紙に手で書き込めるよう、独立した 1 ページに出す */
+.graphium-print-flow {
+  break-before: page;
+  page-break-before: always;
+}
+.graphium-print-flow h2 {
+  font-size: 16px;
+  font-weight: 600;
+  margin-bottom: 12px;
+  color: #4b7a52;
+}
+.graphium-print-flow svg {
+  display: block;
+  margin: 0 auto;
+  max-width: 100%;
+  height: auto;
+}
 
 /* チャート（ECharts の SVG）を描画枠いっぱいに広げる。デスクトップ版の拡大縮小（WKWebView の
    ページズーム）では、WebKit が SVG の width/height 属性の大きさだけ拡大せず、中の図は拡大して

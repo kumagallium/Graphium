@@ -7,7 +7,7 @@
 // - stageCount が無い（または 1 以下の）通常 step は従来どおり件数 / params をそのまま出す
 
 import { describe, it, expect, afterEach, beforeEach } from "vitest";
-import { render, cleanup, screen } from "@testing-library/react";
+import { render, cleanup, screen, fireEvent } from "@testing-library/react";
 import { ReactFlowProvider } from "@xyflow/react";
 import { StepNodeCard, groupParamsByStage, type StepNodeData } from "./step-node-card";
 import type { ActivityParam } from "./activity-graph-adapter";
@@ -125,5 +125,46 @@ describe("StepNodeCard — 段階（stage）表示", () => {
     const text = container.textContent ?? "";
     expect(text).toContain("rpm: 300");
     expect(text).not.toMatch(/段階 \d/);
+  });
+});
+
+describe("StepNodeCard — ステップのメモの印", () => {
+  beforeEach(() => {
+    syncLocale("ja");
+  });
+  afterEach(() => {
+    syncLocale("en");
+  });
+
+  it("件数が 1 以上なら印が出て、押すと onOpen が呼ばれる", () => {
+    const calls: unknown[] = [];
+    const { container } = renderCard({
+      activity: baseActivity(),
+      memo: { count: 3, canWrite: true, onOpen: (a) => calls.push(a) },
+    });
+    const badge = container.querySelector('[data-test="stepMemoBadge"]');
+    expect(badge).toBeTruthy();
+    const button = badge!.querySelector("button")!;
+    expect(button.getAttribute("aria-label")).toBe("このステップのメモ 3 件");
+    fireEvent.click(button);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("0 件・口なし・外部の工程・工程ノートでは印を出さない", () => {
+    const off = (data: StepNodeData) => {
+      const { container, unmount } = renderCard(data);
+      expect(container.querySelector('[data-test="stepMemoBadge"]')).toBeNull();
+      unmount();
+    };
+    off({ activity: baseActivity(), memo: { count: 0, canWrite: true, onOpen: () => {} } });
+    off({ activity: baseActivity() });
+    off({
+      activity: baseActivity({ externalOrigin: { noteId: "n", noteTitle: "t" } as any }),
+      memo: { count: 2, canWrite: true, onOpen: () => {} },
+    });
+    off({
+      activity: baseActivity({ noteRef: { noteId: "n", title: "t" } as any }),
+      memo: { count: 2, canWrite: true, onOpen: () => {} },
+    });
   });
 });

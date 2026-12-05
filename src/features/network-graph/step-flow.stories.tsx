@@ -13,6 +13,7 @@ import type { TableData } from "./table-row-edit";
 import type { FlowGraphData, FlowNoteRef, FlowStep } from "./activity-graph-adapter";
 import { LocaleProvider } from "../../i18n";
 import { useEdgeMemos } from "./use-edge-memos";
+import { useStepMemos } from "./use-step-memos";
 import type { CaptureEntry, CaptureIndex, MemoSourceEdge } from "../mobile-capture";
 
 const meta: Meta = {
@@ -1074,4 +1075,59 @@ export const EdgeMemosSharedMaterial: Story = {
 export const EdgeMemosPlan: Story = {
   name: "線にメモ（工程グラフ: 予定の線・実績の線・ノート未作成の線）",
   render: () => <EdgeMemosDemo graphKind="plan" graph={PLAN_EDGE_MEMOS_GRAPH} memos={PLAN_EDGE_MEMOS} />,
+};
+
+// ── ステップのメモ（カードの印） ──
+// ブロックに付けたメモ（sourceNote.blockId）の件数が、そのステップのカードのタイトル帯に印で出る。
+// 押すとメモの小窓が開く。0 件のステップには出さない。実アプリでは ActivityGraphEditor が
+// useStepMemos で同じ口を渡す。
+
+function StepMemosDemo({ readOnly = false }: { readOnly?: boolean }) {
+  const mk = (id: string, text: string, createdAt: string, blockId: string, blockText: string): CaptureEntry => ({
+    id,
+    text,
+    createdAt,
+    sourceNote: { fileId: EDGE_MEMO_NOTE_ID, blockId, blockText },
+  });
+  const [captureIndex, setCaptureIndex] = useState<CaptureIndex>({
+    version: 1,
+    updatedAt: "2026-10-30T00:00:00.000Z",
+    captures: [
+      mk("sm1", "焼成の温度は炉の癖で 10 度ずれる。", "2026-10-30T09:00:00.000Z", "s-fire", "焼成"),
+      mk("sm2", "昇温は 3 時間かけた。", "2026-10-30T10:00:00.000Z", "s-fire", "焼成"),
+      mk("sm3", "計量は乾燥の後。", "2026-10-30T11:00:00.000Z", "s-weigh", "計量"),
+    ],
+  });
+  const { stepMemos, popover } = useStepMemos({
+    graph: RICH_GRAPH,
+    noteFileId: EDGE_MEMO_NOTE_ID,
+    captureIndex,
+    onCreateMemo: readOnly
+      ? undefined
+      : (text, block) =>
+          setCaptureIndex((prev) => ({
+            ...prev,
+            captures: [
+              mk(`sm${prev.captures.length + 1}`, text, new Date().toISOString(), block.blockId, block.blockText),
+              ...prev.captures,
+            ],
+          })),
+    onOpenMemo: (id) => console.log("onOpenMemo", id),
+  });
+  return (
+    <>
+      <StepFlowView graph={RICH_GRAPH} stepMemos={stepMemos} />
+      {popover}
+    </>
+  );
+}
+
+export const StepMemos: Story = {
+  name: "ステップにメモ（カードの印・小窓）",
+  render: () => <StepMemosDemo />,
+};
+
+export const StepMemosReadOnly: Story = {
+  name: "ステップにメモ（読むだけ: アーカイブ・ゴミ箱のノート）",
+  render: () => <StepMemosDemo readOnly />,
 };
