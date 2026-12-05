@@ -296,9 +296,9 @@ describe("merge_topics", () => {
 });
 
 describe("この版が知らないものを残す", () => {
-  it("revise_topic と merge_topics（残す側）は、知らない欄・2 ページ目以降・新しい版の番号をファイルに残す", async () => {
-    // この版より新しい版のアプリや、ほかの道具が、このページに足していたとする
-    const seeded = withFutureFields(readJson(p("wiki", "t1.json")));
+  it("revise_topic と merge_topics（残す側）は、知らない欄・2 ページ目以降をファイルに残す", async () => {
+    // この版と同じ版の番号で、ほかの道具が欄とページを足していたとする（版の番号が新しいものは、次のテスト）
+    const seeded = withFutureFields(readJson(p("wiki", "t1.json")), { newerVersion: false });
     writeFileSync(p("wiki", "t1.json"), JSON.stringify(seeded));
 
     const revised = await reviseTopic({ topicId: "t1", body: `新しい本文です [[source:${NOTE}]]` }, ctx, root);
@@ -310,6 +310,20 @@ describe("この版が知らないものを残す", () => {
     expect(merged).toContain("統合しました");
     expect(wikiBody("t1")).toContain("統合後");
     expect(lostFutureFields(readJson(p("wiki", "t1.json")), seeded)).toEqual([]);
+  });
+
+  it("新しい版の番号のページは、revise_topic と merge_topics（残す側）が断り、ファイルは変わらない（関所）", async () => {
+    const seeded = withFutureFields(readJson(p("wiki", "t1.json")));
+    writeFileSync(p("wiki", "t1.json"), JSON.stringify(seeded));
+    const before = readFileSync(p("wiki", "t1.json"), "utf8");
+
+    const revised = await reviseTopic({ topicId: "t1", body: `新しい本文です [[source:${NOTE}]]` }, ctx, root);
+    expect(revised).not.toContain("書き直しました");
+    expect(readFileSync(p("wiki", "t1.json"), "utf8")).toBe(before);
+
+    const merged = await mergeTopics({ keepId: "t1", absorbIds: ["t2"], body: `統合後 [[source:${NOTE}]]` }, ctx, root);
+    expect(merged).not.toContain("統合しました");
+    expect(readFileSync(p("wiki", "t1.json"), "utf8")).toBe(before);
   });
 });
 

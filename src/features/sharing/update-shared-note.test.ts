@@ -3,6 +3,7 @@
 // Tauri invoke を、Rust（shared_write）の判定を真似たフェイクに差し替える。
 // Rust 側の判定そのものは lib.rs のテストで確かめている。
 
+import { LATEST_DOCUMENT_VERSION } from "../../lib/document-migration";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 
 const invokeMock = vi.hoisted(() => vi.fn());
@@ -182,6 +183,15 @@ describe("setAcceptsUpdates", () => {
 });
 
 describe("updateSharedNoteFromCopy", () => {
+  it("版が新しい写しは、共有へ反映せず、何も書かない（関所）", async () => {
+    const { id } = await ownerShares(true);
+    const doc = await bobForks(id, "v2");
+    const writes = fs.writes.length;
+    const r = await updateSharedNoteFromCopy({ ...doc, version: (LATEST_DOCUMENT_VERSION + 1) as unknown as GraphiumDocument["version"] }, { root: ROOT, author: bob });
+    expect(r.ok).toBe(false);
+    expect(fs.writes.length).toBe(writes);
+  });
+
   it("受け付けていないノートは断り、何も書かない", async () => {
     const { id } = await ownerShares(false);
     const doc = await bobForks(id);

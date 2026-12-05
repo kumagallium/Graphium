@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { takeSnapshot } from "../version-snapshots/snapshot-store";
 import type { GraphiumDocument } from "../../lib/document-types";
+import { LATEST_DOCUMENT_VERSION } from "../../lib/document-migration";
 import {
   isRegularNoteId,
   pickRationaleTargets,
@@ -90,6 +91,16 @@ describe("writeRationaleToWiki", () => {
     const { mergeFrame } = await import("./merge-frame");
     const incoming = { derivedFromNotes: ["n1"], decisionFrame: { triggerClaimIds: [], action: "A", rationale: null, reviewState: "extracted" } } as any;
     expect(mergeFrame(saved, incoming).decisionFrame?.rationale).toBe("人の理由");
+  });
+  it("新しい版のページは、控えも取らず待たずに例外で返す（関所）", async () => {
+    const save = vi.fn(async () => false);
+    const newer = { version: LATEST_DOCUMENT_VERSION + 1, wikiMeta: meta(null, ["n1"]) } as unknown as GraphiumDocument;
+    vi.mocked(takeSnapshot).mockClear();
+    await expect(
+      writeRationaleToWiki({ provider: {} as any, getCachedDoc: () => newer, loadDoc: async () => null, handleSaveWikiFile: save }, "w1", "x"),
+    ).rejects.toThrow(/newer version/);
+    expect(save).not.toHaveBeenCalled();
+    expect(takeSnapshot).not.toHaveBeenCalled();
   });
   it("false が続けば例外", async () => {
     vi.useFakeTimers();

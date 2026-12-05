@@ -8,6 +8,7 @@
 
 import type { GraphiumDocument } from "../../lib/document-types";
 import type { NoteIndexEntry } from "../navigation/index-file";
+import { isNewerDocumentVersion } from "../../lib/document-version-gate";
 import { resolveBodyWidth, type BodyWidth } from "./body-width";
 
 /** a4: 標準のノートを A4 にする / standard: A4 のノートを標準に戻す */
@@ -24,7 +25,7 @@ export function bulkWidthCandidates(notes: readonly NoteIndexEntry[]): NoteIndex
 
 export type BulkWidthPlan =
   | { kind: "change"; doc: GraphiumDocument }
-  | { kind: "skip"; reason: "fullWidth" | "alreadyA4" | "notA4" | "unknownPaper" };
+  | { kind: "skip"; reason: "fullWidth" | "alreadyA4" | "notA4" | "unknownPaper" | "newerVersion" };
 
 /**
  * doc 1 件をどうするか決める。変えるときは、幅の 2 項目だけを差し替えた新しい doc を返す
@@ -36,6 +37,8 @@ export type BulkWidthPlan =
  *   見えていた幅が A4（resolveBodyWidth）なので、fullWidth も外して標準にする。それ以外は触らない
  */
 export function planBulkWidth(doc: GraphiumDocument, mode: BulkWidthMode): BulkWidthPlan {
+  // 新しい版のアプリが保存したページは触らない（失敗ではなく「変えなかった」に数える）
+  if (isNewerDocumentVersion(doc)) return { kind: "skip", reason: "newerVersion" };
   const raw = doc as { fullWidth?: boolean; paperSize?: unknown };
   const knownPaper = raw.paperSize == null || raw.paperSize === "a4";
   if (mode === "a4") {

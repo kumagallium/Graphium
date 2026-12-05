@@ -89,7 +89,7 @@ provider). The top-level shape:
 
 ```ts
 type GraphiumDocument = {
-  version: 1 | 2 | 3 | 4 | 5;
+  version: 1 | 2 | 3 | 4 | 5 | 6;
   title: string;
   pages: GraphiumPage[];
 
@@ -340,15 +340,15 @@ load time.
 | **2** | `links` split into `provLinks` and `knowledgeLinks`. |
 | **3** | Label values normalized from Japanese brackets (`[材料]`) to internal keys (`material`). |
 | **4** | Internal key `result` (Output Entity) renamed to `output`. Phase labels `plan` / `result` introduced. |
-| **5** | Inline-type labels (`material`, `tool`, `attribute`, `output`) moved from block-level labels to inline highlights. `LabelStore` is heading-only (`procedure` / `plan` / `result` / `free.*`), with **table blocks** as the one entity-label exception — see §2.3 (structured tables). |
+| **5** | Inline-type labels (`material`, `tool`, `attribute`, `output`) moved from block-level labels to inline text styles (`inlineMaterial` etc., value = `entityId`). The `page.highlights[]` field was not adopted as the store and is no longer written. `LabelStore` is heading-only (`procedure` / `plan` / `result` / `free.*`), with **table blocks** as the one entity-label exception — see §2.3 (structured tables). |
 | **6** | Procedures become `step` blocks. Each `procedure`-labelled heading is converted into a `step` block that **keeps the heading's id** and takes the heading's scope (following blocks up to the next same-or-higher heading, recursively for nested procedures) as its children — so `activity_<id>`, `informed_by` links and block anchors all survive and the generated graph is unchanged. `plan` / `result` labels are stripped (phase was withdrawn; pre-v6 graphs may contain `_plan` nodes that no longer regenerate). Free-form tags are left as inert data. |
 
 Loaders accept any prior version and migrate forward. Saving always
 writes the latest version, with one exception: a `version` above the
 build's own is kept as it is, so that a newer build does not take the note
-for an older shape and migrate it again. Such a note is still loaded and
-can still be edited — the build does not refuse it yet — and the fields
-it does not know are kept (§8, "Fields a build does not know").
+for an older shape and migrate it again. From the release after v0.194.1 such a note is loaded read-only and never
+written back (§8, "Notes saved by a newer build"), and the fields it does not
+know are kept (§8, "Fields a build does not know").
 
 ### 2.2 `GraphiumPage`
 
@@ -377,8 +377,10 @@ type GraphiumPage = {
                                      // (re-exported from features/block-link/link-types.ts,
                                      // which keeps only the display metadata)
 
-  // ── inline highlights (v5+) ─────────────────────────
-  highlights?: InlineHighlight[];    // material / tool / attribute / output
+  // ── inline highlights (legacy) ──────────────────────
+  highlights?: InlineHighlight[];    // legacy; the editor does not write it. Inline marks
+                                     // live in the text styles (see §2.3). Note duplication
+                                     // copies it if present.
   mediaInlineLabels?: Record<string, MediaInlineLabel>;  // for image/video/audio/pdf/file blocks
 
   // ── table annotations ───────────────────────────────
@@ -438,14 +440,14 @@ type GraphiumPage = {
   derivedFromBlockId?: string;
 
   // ── deprecated ──────────────────────────────────────
-  links?: any[];                     // v1 only; loaders convert to provLinks/knowledgeLinks
+  links?: any[];                     // v1 only; only the migration code reads it
   indexTables?: Record<string, Record<string, string>>;
                                      // superseded by tableMeta (note-link columns);
-                                     // loaders convert, writers no longer emit it
+                                     // only the migration code reads it, writers no longer emit it
   logTables?: Record<string, Record<string, unknown>>;
                                      // superseded by tableMeta (datetime-auto columns
-                                     // plus caption); loaders convert, writers no
-                                     // longer emit it
+                                     // plus caption); only the migration code
+                                     // reads it, writers no longer emit it
 };
 ```
 
@@ -665,7 +667,7 @@ PROV-DM information attaches to blocks in four places:
 |---|---|---|
 | **`step` block type** | The block itself is a PROV *Activity*. Its children are the Activity's contents, and its title is the Activity label. Carries no label — the block type says it. This is the only way to author a procedure. | `page.blocks[]` (`type: "step"`) |
 | **Block label** | On **table blocks** *inside a step*: a `material` / `tool` / `output` *structured-table* marker, or `attribute` for a *parameter table* (see below). Applied from the drag-handle menu. The `#` affordance is gone entirely. Legacy heading labels no longer survive loading: the v6 migration converts `procedure` headings into `step` blocks and strips `plan` / `result` (§2.1). Free-form tags in older notes remain as inert data and can be removed. | `page.labels[blockId]` |
-| **Inline highlight** | Spans of text inside a block as PROV *Entity* (with `material` / `tool` / `output` subtypes) or as a *Property* (`attribute`) on the parent. | `page.highlights[]` |
+| **Inline highlight** | Spans of text inside a block as PROV *Entity* (with `material` / `tool` / `output` subtypes) or as a *Property* (`attribute`) on the parent. | Text styles `inlineMaterial` / `inlineTool` / `inlineAttribute` / `inlineOutput` on the block content; the style value is the `entityId`. (`page.highlights[]` is a legacy field, see below.) |
 | **Media inline label** | Same as above but for non-text blocks (image / video / audio / pdf / file) where BlockNote inline styles do not apply. | `page.mediaInlineLabels[blockId]` |
 
 **Structured tables.** A table is a block whose cells are atomic values,
@@ -696,6 +698,13 @@ row identity (see below), or `activity_<tableBlockId>_<n>` (1-based,
 counting only non-empty rows) otherwise. This is the structured
 counterpart of an inline `attribute` highlight, which attaches a single
 property to its parent.
+
+The editor does not write `page.highlights[]`. The v4 to v5 migration turns
+block-level inline labels into the text styles above, and the field stays in
+the type only because older files may still carry it. Note duplication copies
+it when present; nothing else reads it. The shape below is that legacy
+record. The text styles carry the same information (the label from the style
+name, the `entityId` from its value).
 
 ```ts
 type InlineHighlight = {
@@ -1127,6 +1136,14 @@ PROV-JSON-LD edit-log bundle, the revision `Entity` gets
 `graphium:row` and `graphium:col`); the same array is also inside
 `graphium:summary`. Several records may share one `blockId` when several
 cells of one table were filled.
+
+The photo or recording a record points to (`sourceFileId` in `paperInputs` and
+`voiceInputs`) is not pasted into the body, so the media index counts it in
+`usedIn` from the revision history (media index version 15). The same version
+also counts links inside table cells for URL materials. The version snapshot
+reference check and the version seal's manifest use the same collection, so a
+seal made after this change lists those materials; a seal that already exists
+is not recomputed.
 
 **What makes a revision.** A save appends a revision only when the
 comparison in `diff.ts` finds a difference. The comparison covers
@@ -2650,7 +2667,8 @@ wiki log). A Claim that already has `topicIds` is never overwritten. The link do
 change a page's body, so no revision is recorded. The graphs draw it as a
 Claim → Topic **reference** edge (dashed), not a derivation: the Topic was not made
 from the Claim. The Topic's neighbourhood graph reads it from the Claim documents; the
-global graph reads it from the app's in-memory wiki metadata, because `topicIds` is not
+global graph reads it from the app's in-memory wiki metadata (the MCP server reads the
+Claim files, `wikiKind === "claim"` only, skipping unreadable ones), because `topicIds` is not
 mirrored into the note index (a save that only writes `topicIds` leaves the index
 untouched, so a mirror would go stale). Where a legacy `derivedFromClaims` link joins the
 same pair, the derivation edge is kept. A failed or stopped judgment never
@@ -3998,6 +4016,22 @@ and stop its auto-updates; a unit test pins the hashes of the shipped
 defaults for that reason.
 Auto-update and *Reset to default* both append a `skill_default_update`
 activity to the document provenance chain instead of discarding it.
+
+What each replacement rewrites, among the fields the build knows (all three
+also set `modifiedAt` to the time of the replacement and append their activity
+to the provenance chain):
+
+| Replacement | Takes the shipped default's value | Kept from the stored skill |
+|---|---|---|
+| Startup auto-update | the first page, except its `id` and title; `skillMeta.systemSkillVersion`, `defaultPromptHash`, `language` | everything else: title, the first page's `id`, the rest of `skillMeta` (`description`, `availableForIngest`, `createdAt`), `createdAt`, the provenance chain, `version`, the other top-level fields |
+| *Reset to default* | the whole document | `createdAt`, the provenance chain, `skillMeta.createdAt`, and `version` when the stored number is the higher one (§8) |
+| Knowledge Schema language switch (§2, "Knowledge Schema system Skill") | title, the first page, `skillMeta` | `skillMeta.createdAt`, `createdAt`, the provenance chain, `version`, the other top-level fields |
+
+None of the three removes what the build does not know: fields it has never
+heard of (top-level, first-page, under `skillMeta`), pages after the first and a
+`version` above its own stay in the file (§8, "Fields a build does not know").
+The functions that build the replaced document are in
+`src/features/skill/system-skill-replace.ts`.
 
 ## 5. The navigation index: `GraphiumIndex`
 
@@ -5750,6 +5784,7 @@ Hard rules for changing any schema in this document.
 | `GraphiumDocument` (rename / remove / retype) | Bump `version`, write a migration in `src/lib/document-migration.ts`. |
 | `GraphiumPage` shape | Same as `GraphiumDocument`. |
 | `WikiMeta` shape | Same as `GraphiumDocument`. New optional fields are free. |
+| `SkillMeta` (add field) | Make the field `optional`, and add its name to `KNOWN_SKILL_META_KEYS` in `src/lib/document-unknown-fields.ts` — the type check fails until you do. *Reset to default* and the Knowledge Schema language switch rebuild `skillMeta` from the shipped default, so there a listed field takes the default's value, or is dropped when the default does not set it; if it should survive them, carry it over in `src/features/skill/system-skill-replace.ts`. |
 | `NoteIndexEntry` / `GraphiumIndex` shape | Bump `INDEX_SCHEMA_VERSION` in `src/features/navigation/index-file.ts`. The index will be auto-rebuilt on mismatch — no per-field migration needed. |
 | `StorageProvider` interface | Update all three providers (`local`, `filesystem`, `server-fs`). Prefer optional methods for additive changes. |
 | IndexedDB stores or keys | Bump `DB_VERSION` in `local.ts` and write an `onupgradeneeded` migration. Do not silently change the layout. |
@@ -5771,10 +5806,13 @@ v0.189.1 on:
 | Saving in the main editor | Kept. The editor still builds the note from its own state, then copies them over from the note as it was loaded (`carryUnknownFields` in `src/lib/document-unknown-fields.ts`, the last line of `captureDocument`). | Kept the same way. The editor reads and writes only the first page, and when it carries other pages it also keeps the first page's stored `id`, which they may point to. |
 | Saving in the side peek | Kept by the spread of the loaded note (`...base`, `...base.pages[0]`). | Kept — `captureCurrentDoc` ends with the same `carryUnknownFields` call. |
 | An AI rewrite of a Knowledge page's body: new content merged into an existing Claim, a topic revised, the topic that is kept when topics are merged (a topic merged into it is not rewritten: it goes to the trash as it is, with all of its pages), a topic / answer / summary page rebuilt from its sources, the "write both sides" fix for a Contradiction — in the app and through the MCP tools that do the same (`submit_claims` when it adds to a page, `submit_rewrite`, `revise_topic`, `merge_topics`, `submit_topic_page`) | Kept by the spread of the stored page (`...existingDoc`, `...page`). Fields under `wikiMeta` that the build does not know are kept the same way. | Kept from the release after v0.191.0 on. The three functions that rebuild the body (`mergeIntoWikiDocument`, `buildRewrittenPages` and `rebuildSourceBackedWikiDocument` in `src/features/wiki/wiki-service.ts`) replace the first page and pass the others through. Builds up to v0.191.0 write the page back with its first page alone. |
+| Replacing a built-in skill's body with the shipped default (§4.1): *Reset to default*, the Knowledge Schema language switch, the startup auto-update of a skill that was never edited | Kept from the release after v0.194.1 on, along with fields under `skillMeta` that the build does not know. The three functions that build the replaced document (`src/features/skill/system-skill-replace.ts`) end with `carryUnknownFields`; where they rebuild `skillMeta` from the default (Reset, language switch), `carryUnknownSkillMetaFields` copies its unknown fields over. Fields the build knows are replaced or kept exactly as before (§4.1). A first-page field the build does not know stays even though the body under it is replaced, so anything in it that points to a block of the old body now points to nothing. Builds up to v0.194.1 drop them: Reset drops all of these fields, the language switch drops the first-page and `skillMeta` ones, the auto-update drops the first-page ones. | Kept from the release after v0.194.1 on, with the first page's stored `id`. Builds up to v0.194.1 write the skill back with its first page alone. |
 | Shared copies (§7.1) | Not included. | Not included. |
 
 "Known" means listed in the two key lists of that file, which the type check
-ties to `GraphiumDocument` and `GraphiumPage`. A page field the types declare but
+ties to `GraphiumDocument` and `GraphiumPage`. A third list in the same file,
+`KNOWN_SKILL_META_KEYS`, is tied to `SkillMeta` the same way and is used only by
+the built-in skill replacements. A page field the types declare but
 the main editor does not write (`links`, `indexTables`, `logTables`,
 `highlights`, `derivedFromPageId`, `derivedFromBlockId`) is known, so the main
 editor leaves it out as before. Values are copied as they are, never read, and
@@ -5787,9 +5825,20 @@ dealt with by the editor when it loads the note.
 
 A `version` above the build's own counts as something the build does not know:
 the main editor keeps the stored number instead of writing its own, and the side
-peek never changed it. Opening such a note therefore does not rewrite it. Editing
-it is still allowed. An AI rewrite of a Knowledge page spreads the stored page, so
-it keeps the stored number as well.
+peek never changed it. Opening such a note therefore does not rewrite it. An AI
+rewrite of a Knowledge page spreads the stored page, so
+it keeps the stored number as well. So does replacing a built-in skill's body.
+*Reset to default* builds the document anew, and from the release after v0.194.1
+on it writes the stored number whenever that is higher than the number the new
+document starts with (builds up to v0.194.1 wrote the new document's own number,
+`2`). This holds below the build's own `version` too: the pages Reset carries
+over are in the shape of the stored number, and a lower number would send them
+through the migrations again when the skill is next loaded. The shipped default
+itself reads the same under either number — migrating a freshly built default
+changes nothing but its `version`, which a unit test pins.
+
+From the release after v0.194.1 such a note is also not written at all (next
+section); up to v0.194.1 editing it was still allowed.
 
 Version snapshots (§2.4) are copies of the stored note, so they hold these fields
 and pages as well. A sealed snapshot embeds the note whole, so an evidence archive
@@ -5805,8 +5854,9 @@ unknown fields but drops pages after the first, also on open.
 An optional field added now is therefore kept only where every build that opens
 the note is newer than v0.189.1.
 
-The rule covers the two editors, the AI rewrites of a Knowledge page's body listed
-in the table, and shared copies. The other paths that write a note back (the rest
+The rule covers the two editors, the AI rewrites of a Knowledge page's body and
+the built-in skill replacements listed in the table, and shared copies. The
+other paths that write a note back (the rest
 of the MCP tools and of the Knowledge pipeline, the operations that edit a note
 that is not open) are not covered by it: one that rebuilds a note or a page from
 scratch still drops whatever it does not list, so spread the loaded note instead,
@@ -5817,6 +5867,34 @@ the above to a note (unknown fields at each level, pages after the first, a
 `version` above the build's own). The tests run it through each covered path and
 check that nothing is lost, so give a new path that rewrites an existing note a
 case of its own.
+
+### Notes saved by a newer build
+
+From the release after v0.194.1, a page whose `version` is higher than the
+build's own `LATEST_DOCUMENT_VERSION` (`src/lib/document-migration.ts`) is opened
+read-only: the build does not save it, rebuild it, share it or write it through
+the MCP server. The point is that a build which does not know what the newer
+build added would write the page back in its own shape and remove it. A banner
+above the page says so, with a way to update (the desktop app checks for
+updates; the web version reloads), also on Knowledge and Skill pages. Pages at
+or below the build's own `version` behave exactly as before.
+
+Where it is enforced (`src/lib/document-version-gate.ts`):
+
+| Path | What happens with a newer page |
+|---|---|
+| Storage providers (`local`, `filesystem`, `server-fs`) `saveFile` / `saveWikiFile` / `saveSkillFile` | Throw `NewerDocumentVersionError` before writing. This is the last line: every path that writes back the loaded note, with its `version` kept, stops here. `createFile` is not gated (a new file is written in the build's own version) |
+| Main editor and side peek | Opened with `editable` off; the save and the unmount flush return without writing and without marking the note unsaved |
+| Paths that rebuild the note and so write the build's own `version` (regenerate, reset or language switch of a bundled skill, the startup update of a bundled skill, restore a version, undo a maintenance operation, change a topic type) | Check the `version` of the note as loaded and do nothing, because the provider check cannot see it. The startup update skips silently; a user action shows a short notice |
+| Sharing and re-sharing, updating a shared copy | Refused at the entry (`shareGraphiumDocument`, `updateSharedNoteFromCopy`), because a shared copy drops fields the build does not know |
+| MCP (`saveWikiFileToVault`, `set_source_date`) | Read the `version` of the file on disk and refuse before writing |
+| Delete a note for good, merge atoms, derive a note, append to a note, withdraw a proposal | A parent or child note that is newer is skipped (the delete still goes ahead, leaving a dangling link on the skipped note); the other operations stop before they write or create anything |
+
+What the gate looks at, and what it cannot guarantee:
+
+- The app checks the `version` of the note **as it loaded it**; the MCP server checks the `version` of the file **on disk** when it writes. If a newer build changes a file on disk after this build has opened it, the open editor and the paths that write back the cached copy are not protected (the storage providers check the document they are given, not the file).
+- `set_source_date` checks every note in the call first and writes none if any one of them is newer.
+- Retries are not attempted for a newer page: the topic-link and rationale writers return failure at once instead of waiting through their retry delays. The notice shown for those is the generic one.
 
 ### Side stores and older builds
 

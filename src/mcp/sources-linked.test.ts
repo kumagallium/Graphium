@@ -30,3 +30,29 @@ describe("describeLinkedFile", () => {
     expect(describeLinkedFile({ type: "url", url: "https://x.example", link: undefined } as never)).toBeUndefined();
   });
 });
+
+describe("describeSource（data: / image: / shared:）", () => {
+  it("素材の名前を引き、引けなければ ID のまま。ノートとして「見つからない」にはしない", async () => {
+    const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { describeSource, resetMediaIndexCache } = await import("./sources");
+    const root = mkdtempSync(join(tmpdir(), "sources-"));
+    try {
+      mkdirSync(join(root, "appdata"), { recursive: true });
+      writeFileSync(
+        join(root, "appdata", "media-index.json"),
+        JSON.stringify({ media: [{ fileId: "d1", name: "測定.csv", type: "data" }, { fileId: "i1", name: "写真.png", type: "image" }] }),
+      );
+      resetMediaIndexCache();
+      const titles = new Map<string, string>();
+      expect(describeSource("data:d1", root, titles)).toMatchObject({ kind: "data", title: "測定.csv" });
+      expect(describeSource("image:i1", root, titles)).toMatchObject({ kind: "image", title: "写真.png" });
+      expect(describeSource("image:none", root, titles)).toMatchObject({ kind: "image", title: "image:none" });
+      expect(describeSource("shared:s1", root, titles)).toMatchObject({ kind: "shared", title: "shared:s1" });
+    } finally {
+      resetMediaIndexCache();
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});

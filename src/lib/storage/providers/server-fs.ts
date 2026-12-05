@@ -7,6 +7,7 @@
 import type { StorageProvider, AuthState, MediaUploadResult } from "../types";
 import type { GraphiumDocument, GraphiumFile } from "../../document-types";
 import { migrateToLatest } from "../../document-migration";
+import { assertWritableDocumentVersion } from "../../document-version-gate";
 import { assertValidAppDataKey } from "../app-data-key";
 
 const TOKEN_KEY = "graphium_server_token";
@@ -163,6 +164,7 @@ export class ServerFilesystemProvider implements StorageProvider {
   }
 
   async saveFile(fileId: string, content: GraphiumDocument): Promise<void> {
+    assertWritableDocumentVersion(content);
     await authedFetchInternal(`/api/storage/notes/${encodeURIComponent(fileId)}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
@@ -375,6 +377,7 @@ export class ServerFilesystemProvider implements StorageProvider {
   }
 
   async saveWikiFile(fileId: string, content: GraphiumDocument): Promise<void> {
+    assertWritableDocumentVersion(content);
     await authedFetchInternal(`/api/storage/wiki/${encodeURIComponent(fileId)}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
@@ -411,6 +414,7 @@ export class ServerFilesystemProvider implements StorageProvider {
   }
 
   async saveSkillFile(fileId: string, content: GraphiumDocument): Promise<void> {
+    assertWritableDocumentVersion(content);
     await authedFetchInternal(`/api/storage/skills/${encodeURIComponent(fileId)}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },

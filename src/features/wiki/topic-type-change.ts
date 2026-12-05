@@ -12,14 +12,17 @@
 
 import type { GraphiumDocument, TopicType } from "../../lib/document-types";
 import { saveWikiWithRetry } from "./claim-topic-link";
+import { isNewerDocumentVersion } from "../../lib/document-version-gate";
 
 /**
  * 種類（wikiMeta.topicType）だけを差し替えた文書を返す。null は未分類に戻す（欄ごと外す）。
  * 本文・ほかの欄には触れない（渡された文書を広げるだけ。doc は書き換えない）。
- * ナレッジのトピックでなければ null（書かない）。
+ * ナレッジのトピックでなければ null（書かない）。新しい版のアプリが保存したページも null。
  */
 export function withTopicType(doc: GraphiumDocument, type: TopicType | null): GraphiumDocument | null {
   if (doc.wikiMeta?.kind !== "topic") return null;
+  // 新しい版のアプリが保存したページは書かない（書かないので、種類も変えない）
+  if (isNewerDocumentVersion(doc)) return null;
   const { topicType: _omit, ...rest } = doc.wikiMeta;
   return { ...doc, wikiMeta: { ...rest, ...(type ? { topicType: type } : {}) } };
 }

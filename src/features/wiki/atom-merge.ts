@@ -13,6 +13,7 @@
 
 import type { GraphiumDocument, WikiMeta, AtomRelation } from "../../lib/document-types";
 import type { EditActivityType } from "../document-provenance/types";
+import { isNewerDocumentVersion } from "../../lib/document-version-gate";
 
 export type MergeAtomsDeps = {
   loadDoc: (noteId: string) => Promise<GraphiumDocument | null>;
@@ -59,6 +60,12 @@ export async function mergeAtomsExplicit(
   const keepDoc = deps.getCachedDoc(`wiki:${keepId}`) ?? (await deps.loadDoc(`wiki:${keepId}`));
   if (!keepDoc?.wikiMeta || keepDoc.wikiMeta.kind !== "atom") {
     log("洞察の統合: keep 側が Atom ではない、または読み込めない", keepId);
+    result.failed++;
+    return result;
+  }
+  // 新しい版のアプリが保存した残す側は書き換えられない。吸収側をアーカイブする前に止める
+  if (isNewerDocumentVersion(keepDoc)) {
+    log("洞察の統合: keep 側が新しい版のアプリで保存されているので統合しない", keepId);
     result.failed++;
     return result;
   }

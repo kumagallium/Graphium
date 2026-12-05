@@ -7,6 +7,7 @@ import type { GraphiumFile, GraphiumDocument, WikiKind, WikiMetaSummary } from "
 import { getGenerationLanguage } from "../i18n";
 import type { GenerationLanguage } from "../lib/language";
 import { migrateToLatest } from "../lib/document-migration";
+import { isNewerDocumentVersion } from "../lib/document-version-gate";
 import { clearAppDataFileCache } from "../lib/storage/app-data-file";
 import { getActiveProvider } from "../lib/storage/registry";
 import { drainExternalChanges, sameDocumentContent } from "../lib/external-changes";
@@ -22,6 +23,11 @@ import {
   loadKnowledgeSchemaPrompt,
   type SkillMetaSummary,
 } from "../features/skill/skill-service";
+import {
+  buildAutoUpdatedSystemSkillDocument,
+  buildLanguageSwitchedSystemSkillDocument,
+  buildResetSystemSkillDocument,
+} from "../features/skill/system-skill-replace";
 import { promoteClaimStatusIfCorroborated, unlinkClaimFromTopic } from "../features/wiki/wiki-service";
 
 /** Wiki 保存・新規作成時のリビジョン記録オプション */
@@ -535,6 +541,8 @@ export function useFileManager(authenticated: boolean) {
               const survivor = (systemSkillFiles.get(baseDef.id) ?? [])[0];
               const doc = survivor ? docCacheRef.current.get(`skill:${survivor.id}`) : undefined;
               if (!survivor || !doc) continue;
+              // 新しい版のアプリが保存したスキルは、起動時の自動更新で書き換えない（黙って飛ばす）
+              if (isNewerDocumentVersion(doc)) continue;
               const def = resolveSystemSkillDefinitionForDocument(baseDef, doc);
               const fileId = survivor.id;
               const currentHash = await hashSkillPrompt(extractSkillPrompt(doc));
@@ -555,18 +563,10 @@ export function useFileManager(authenticated: boolean) {
                 docCacheRef.current.set(`skill:${fileId}`, migrated);
               } else if (decision === "auto_update") {
                 // 未編集なので新デフォルトの本文へ差し替える。title / description /
-                // Ingest 設定・createdAt・documentProvenance はユーザーの状態を維持する
+                // Ingest 設定・createdAt・documentProvenance はユーザーの状態を維持する。
+                // このアプリが知らない欄と 2 ページ目以降も残す（system-skill-replace.ts）
                 const fresh = await buildSystemSkillDocument(def);
-                let updated: GraphiumDocument = {
-                  ...doc,
-                  pages: [{ ...fresh.pages[0], id: doc.pages[0]?.id ?? fresh.pages[0].id, title: doc.title }],
-                  skillMeta: buildSyncedSystemSkillMeta(
-                    doc.skillMeta!,
-                    def,
-                    fresh.skillMeta!.defaultPromptHash!,
-                  ),
-                  modifiedAt: new Date().toISOString(),
-                };
+                let updated = buildAutoUpdatedSystemSkillDocument(fresh, doc, def, new Date().toISOString());
                 updated = await recordRevision(
                   updated,
                   doc.pages[0] ?? null,
@@ -1667,6 +1667,14 @@ export function useFileManager(authenticated: boolean) {
     async (derivedTitle: string, sourceBlockId: string, sourceBodyWidth?: BodyWidth) => {
       setDeriving(true);
       try {
+        // 新しい版のアプリが保存した元からは派生しない（元へ派生の印を書けず、孤児のノートが残るため）
+        if (activeFileIdRef.current) {
+          const source = await loadFile(activeFileIdRef.current).catch(() => null);
+          if (source && isNewerDocumentVersion(source)) {
+            alert(tStatic("noteVersionGate.notChanged"));
+            return;
+          }
+        }
         // 派生先ノートを作成
         const now = new Date().toISOString();
         let newDoc: GraphiumDocument = {
@@ -1821,6 +1829,11 @@ export function useFileManager(authenticated: boolean) {
         // Drive 上の最新を読み直してからクローン（ローカルで編集中の未保存内容より
         // 永続化された最新を派生元にする方が PROV 的に正しい）
         const sourceDoc = await loadFile(sourceNoteId);
+        // 新しい版のアプリが保存した元からは派生しない（元へ派生の印を書けず、孤児のノートが残るため）
+        if (isNewerDocumentVersion(sourceDoc)) {
+          alert(tStatic("noteVersionGate.notChanged"));
+          return null;
+        }
         const title = derivedTitle?.trim() || `↳ ${sourceDoc.title}`;
         const now = new Date().toISOString();
 
@@ -2204,7 +2217,8 @@ export function useFileManager(authenticated: boolean) {
           // 1. 派生元ノートの noteLinks から参照を除去
           if (targetDoc.derivedFromNoteId) {
             const parentDoc = docCacheRef.current.get(targetDoc.derivedFromNoteId);
-            if (parentDoc?.noteLinks) {
+            // 新しい版のアプリが保存した親は書き換えず飛ばす（削除そのものは進める。切れたリンクは残る）
+            if (parentDoc?.noteLinks && !isNewerDocumentVersion(parentDoc)) {
               const filtered = parentDoc.noteLinks.filter(
                 (link) => link.targetNoteId !== fileId
               );
@@ -2222,7 +2236,7 @@ export function useFileManager(authenticated: boolean) {
           if (targetDoc.noteLinks) {
             for (const link of targetDoc.noteLinks) {
               const childDoc = docCacheRef.current.get(link.targetNoteId);
-              if (childDoc?.derivedFromNoteId === fileId) {
+              if (childDoc?.derivedFromNoteId === fileId && !isNewerDocumentVersion(childDoc)) {
                 const updatedChild = {
                   ...childDoc,
                   derivedFromNoteId: undefined,
@@ -4104,18 +4118,16 @@ export function useFileManager(authenticated: boolean) {
         const baseDef = getSystemSkillById(meta.systemSkillId as import("../features/skill/system-skills").SystemSkillId);
         if (!baseDef) return;
         const prevDoc = docCacheRef.current.get(`skill:${skillId}`) ?? await loadSkillFile(skillId).catch(() => undefined);
-        const def = resolveSystemSkillDefinition(baseDef, prevDoc?.skillMeta?.language ?? meta.language);
-        let doc = await buildSystemSkillDocument(def);
-        // 内容はデフォルトへ完全に戻すが、documentProvenance と作成日時は引き継いで
-        // 編集履歴のチェーンを切らない（リセットも来歴上の 1 操作として記録する）
-        if (prevDoc) {
-          doc = {
-            ...doc,
-            createdAt: prevDoc.createdAt,
-            documentProvenance: prevDoc.documentProvenance,
-            skillMeta: { ...doc.skillMeta!, createdAt: prevDoc.skillMeta?.createdAt ?? doc.skillMeta!.createdAt },
-          };
+        // 新しい版のアプリが保存したスキルは、既定に戻さない（作り直すと番号が自分の版になるため）
+        if (isNewerDocumentVersion(prevDoc)) {
+          alert(tStatic("noteVersionGate.notChanged"));
+          return;
         }
+        const def = resolveSystemSkillDefinition(baseDef, prevDoc?.skillMeta?.language ?? meta.language);
+        // 内容はデフォルトへ完全に戻すが、documentProvenance と作成日時は引き継いで
+        // 編集履歴のチェーンを切らない（リセットも来歴上の 1 操作として記録する）。
+        // このアプリが知らない欄と 2 ページ目以降も残す（system-skill-replace.ts）
+        let doc = buildResetSystemSkillDocument(await buildSystemSkillDocument(def), prevDoc);
         doc = await recordRevision(
           doc,
           prevDoc?.pages[0] ?? null,
@@ -4163,6 +4175,11 @@ export function useFileManager(authenticated: boolean) {
         if (previous.skillMeta?.systemSkillId !== skillId) {
           throw new Error("固定 ID の文書が Knowledge Schema ではありません");
         }
+        // 新しい版のアプリが保存したスキルは、言語を切り替えて作り直さない
+        if (isNewerDocumentVersion(previous)) {
+          alert(tStatic("noteVersionGate.notChanged"));
+          return;
+        }
 
         const definition = resolveSystemSkillDefinition(baseDef, language);
         const fresh = await buildSystemSkillDocument(definition);
@@ -4174,16 +4191,9 @@ export function useFileManager(authenticated: boolean) {
           undefined,
           true,
         );
-        let updated: GraphiumDocument = {
-          ...previous,
-          title: fresh.title,
-          pages: fresh.pages,
-          modifiedAt: fresh.modifiedAt,
-          skillMeta: {
-            ...fresh.skillMeta!,
-            createdAt: previous.skillMeta.createdAt,
-          },
-        };
+        // 題・先頭ページ・skillMeta を切り替え先の既定にする。このアプリが知らない欄と
+        // 2 ページ目以降は残す（system-skill-replace.ts）
+        let updated = buildLanguageSwitchedSystemSkillDocument(fresh, previous);
         updated = await recordRevision(
           updated,
           previous.pages[0] ?? null,

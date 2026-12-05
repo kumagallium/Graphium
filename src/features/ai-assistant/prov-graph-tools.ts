@@ -136,6 +136,10 @@ function sourceTitleFrom(id: string, data: AppGraphData, titles?: Map<string, st
     // AI との会話の素材。document と同じく素材の一覧から名前を引く。
     return data.media().find((x) => x.fileId === rest)?.name ?? "AI conversation";
   }
+  if (prefix === "data" || prefix === "image") {
+    return data.media().find((x) => x.fileId === rest)?.name ?? id;
+  }
+  if (prefix === "shared") return id;
   if (prefix === "url") {
     const m = data.media().find((x) => x.type === "url" && x.url === rest);
     return m ? `${m.name} (${rest})` : rest;

@@ -227,9 +227,9 @@ describe("get_topic_write_task / submit_topic_page", () => {
     expect(readJson(p("wiki", "t1.json")).wikiMeta.topicMarkdown).toBe(OLD_BODY);
   });
 
-  it("改訂は、この版が知らない欄・2 ページ目以降・新しい版の番号をファイルに残す", async () => {
-    // この版より新しい版のアプリや、ほかの道具が、このページに足していたとする
-    const seeded = withFutureFields(readJson(p("wiki", "t1.json")));
+  it("改訂は、この版が知らない欄・2 ページ目以降をファイルに残す", async () => {
+    // この版と同じ版の番号で、ほかの道具が欄とページを足していたとする（版の番号が新しいものは、次のテスト）
+    const seeded = withFutureFields(readJson(p("wiki", "t1.json")), { newerVersion: false });
     writeJson(p("wiki", "t1.json"), seeded);
 
     const taskId = (await routed({ update: ["t1"], create: [] })).split("\n")[0];
@@ -239,6 +239,18 @@ describe("get_topic_write_task / submit_topic_page", () => {
     const after = readJson(p("wiki", "t1.json"));
     expect(after.wikiMeta.topicMarkdown).toContain("こねると弾力が出る");
     expect(lostFutureFields(after, seeded)).toEqual([]);
+  });
+
+  it("新しい版の番号のページは、改訂を断り、ファイルは変わらない（関所）", async () => {
+    const seeded = withFutureFields(readJson(p("wiki", "t1.json")));
+    writeJson(p("wiki", "t1.json"), seeded);
+    const before = readFileSync(p("wiki", "t1.json"), "utf8");
+
+    const taskId = (await routed({ update: ["t1"], create: [] })).split("\n")[0];
+    const kept = "## 定義\n\nパン生地は粉と水を混ぜたものである。[[source:other]]\nこねると弾力が出る。[[source:n1]]\n";
+    const reply = await submitTopicPage({ taskId, ref: "w1", output: JSON.stringify({ body: kept }) }, ctx, root);
+    expect(reply).not.toContain("改訂しました");
+    expect(readFileSync(p("wiki", "t1.json"), "utf8")).toBe(before);
   });
 
   it("改訂で他の資料の文が消えたら 1 回だけ書き直しを頼み、残す文を USER MESSAGE に足す", async () => {

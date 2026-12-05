@@ -7,6 +7,10 @@ import type { DropdownPosition } from "@/ui/dropdown";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Archive, ArchiveRestore, Trash2, TrendingUp, Pin, PictureInPicture2 } from "lucide-react";
+import { isNewerDocumentVersion } from "../../lib/document-version-gate";
+import { isTauri } from "../../lib/platform";
+import { NewerVersionBanner } from "../note-version-gate/NewerVersionBanner";
+import { runNewerVersionUpdate } from "../note-version-gate/update-action";
 import { openViewerWindow } from "../../lib/viewer-window";
 import {
   hasStructuredHtml,
@@ -522,6 +526,7 @@ function SidePeekInner({
     () =>
       registerOpenNoteEditor(noteId, {
         getEditor: () => editorRef.current,
+        isReadOnly: () => isNewerDocumentVersion(docRef.current),
         addLink: (link) => linkStoreForOpenRef.current.addLink(link),
       }),
     [noteId],
@@ -1589,6 +1594,9 @@ function SidePeekInner({
   // （cachedDoc を優先すると title 編集が stale な cachedDoc.title に固定され、
   //  サイドピークで「タイトルが変えられない」不具合になる。）
   const effectiveDoc = doc ?? initialCachedDoc;
+  // 新しい版のアプリが保存したページ（関所）。読むだけで開き、保存しない。版 6 以下では false
+  const newerVersion = isNewerDocumentVersion(effectiveDoc);
+  const [checkingNewerUpdate, setCheckingNewerUpdate] = useState(false);
   // 本文下の文脈欄（WikiContextDrawer）に渡す doc。照合・判定の消去は note-app 側が
   // doc キャッシュ経由で保存するため、キャッシュを優先して開いたままでも結果を反映する
   // （ピーク自身の保存も onSaved → reindexNoteFromDoc でキャッシュに載る）。
@@ -1688,6 +1696,12 @@ function SidePeekInner({
     // 版スナップショット（snapshot:）は不変・読み取り専用。エディタも editable=false に
     // しているが、保存経路にも多重ガードを置く（誤って書き戻すと版が壊れるため）。
     if (noteId.startsWith("snapshot:")) return null;
+    // 新しい版のページは書かない（保存経路の多重ガード。未保存を残さず、繰り返さない）
+    if (isNewerDocumentVersion(docRef.current)) {
+      unsavedRef.current = false;
+      setSaveStatus("saved");
+      return null;
+    }
     // 保存を始めた時点の docRef。書き込みを待つ間に docRef へ入った書き換えは、
     // 保存が終わったときにこれと突き合わせて残す（applySavedToPeekDoc）
     const base = docRef.current;
@@ -1998,6 +2012,8 @@ function SidePeekInner({
   // @メンションの改名伝播を飛ばす。保存できなかったときは知らせない
   const applyPeekContexts = useCallback(
     async (next: string[]) => {
+      // 新しい版のページは、フォルダも変えない（書かないので、変えると見た目と中身がずれる）
+      if (isNewerDocumentVersion(docRef.current)) return;
       const normalized = normalizeNoteContexts(next);
       setPeekContexts(normalized ?? []);
       if (docRef.current) {
@@ -2490,7 +2506,7 @@ function SidePeekInner({
             <IndexTableIconLayer
               editorRef={editorRef}
               wrapperEl={wrapperEl}
-              readOnly={archived || trashed || noteId.startsWith("snapshot:")}
+              readOnly={archived || trashed || newerVersion || noteId.startsWith("snapshot:")}
             />
             {/* 表の名前・取り込み元バッジ・長い表の折りたたみ。メインと同じ層を
                 ピークの外枠に閉じて使う（wrapperEl 無しだとメイン側の表を測る） */}
@@ -2552,6 +2568,17 @@ function SidePeekInner({
                   <Pin size={14} style={{ flexShrink: 0, color: "var(--color-primary)" }} />
                   <span style={{ flex: 1, lineHeight: 1.4 }}>{t("version.peekHint")}</span>
                 </div>
+              )}
+              {/* 新しい版のアプリが保存したページ。読むだけで開く（帯は note-version-gate） */}
+              {newerVersion && (
+                <NewerVersionBanner
+                  updateAction={isTauri() ? "desktop" : "web"}
+                  onUpdate={() => {
+                    setCheckingNewerUpdate(true);
+                    void runNewerVersionUpdate().finally(() => setCheckingNewerUpdate(false));
+                  }}
+                  checking={checkingNewerUpdate}
+                />
               )}
               {/* アーカイブ済みノートの状態表示 + 復元導線。エディタは read-only
                   （editable={!archived}）なので、ここで状態を可視化する。 */}
@@ -2642,7 +2669,10 @@ function SidePeekInner({
               <RemoteContentBar scope={remoteScope} variant="inline" />
               <textarea
                 value={effectiveDoc?.title ?? ""}
+                readOnly={newerVersion}
                 onChange={(e) => {
+                  // 新しい版のページは題も変えない（メインの handleTitleChange と同じ）
+                  if (newerVersion) return;
                   const newTitle = e.target.value.replace(/\r?\n/g, "");
                   if (docRef.current) {
                     docRef.current = { ...docRef.current, title: newTitle };
@@ -2684,21 +2714,21 @@ function SidePeekInner({
                 effectiveDoc.source !== "skill" &&
                 !noteId.startsWith("wiki:") &&
                 !noteId.startsWith("skill:") &&
-                (peekContexts.length > 0 || !archived) && (
+                (peekContexts.length > 0 || !(archived || newerVersion)) && (
                   <div className="px-[54px] -mt-2 mb-4 flex flex-wrap items-center gap-1.5">
                     {peekContexts.map((c) => (
                       <ContextBadge
                         key={c}
                         value={c}
                         onRemove={
-                          archived
+                          archived || newerVersion
                             ? undefined
                             : () => applyPeekContexts(removeNoteContext(peekContexts, c) ?? [])
                         }
                         removeLabel={t("nav.removeContext")}
                       />
                     ))}
-                    {!archived && (
+                    {!archived && !newerVersion && (
                       <button
                         type="button"
                         onClick={(e) => {
@@ -2758,7 +2788,7 @@ function SidePeekInner({
               <RemoteImportToast state={remoteImportToast} />
               <SandboxEditor
                 key={noteId}
-                editable={!archived && !trashed && !noteId.startsWith("snapshot:")}
+                editable={!archived && !trashed && !newerVersion && !noteId.startsWith("snapshot:")}
                 // 外部メディアの読み込み同意の単位（メインエディタと同じ考え方）
                 remoteContentScope={remoteScope}
                 // ナレッジページは本文の引用を References の番号で見せる

@@ -5337,7 +5337,7 @@ own AI usage record, which changes no page, index or setting); the registrations
 `src/mcp/media-tools.ts` (the three media tools; the file-naming rules there mirror
 `src-tauri/src/lib.rs` — `media_ext` / `find_media_data_file`).
 
-Source ids follow the same prefixes as the in-app graph (`network-graph/graph-builder.ts`): `pdf:<fileId>` / `document:<fileId>` / `url:<URL>` / `chat:` / `memo:` / `conversation:<fileId>`. The MCP server resolves PDF, Word and conversation names from `appdata/media-index.json` (`src/mcp/sources.ts`) so an agent can name a source instead of quoting an opaque id. A note's own import source (`sourcePdfFileId` / `sourceDocumentFileId` / `sourceUrl`) is its PROV-layer upstream, except for AI-written notes (the same exclusion the app's graph applies; the MCP side additionally treats a Word source as upstream, which the in-app graph does not draw yet).
+Source ids follow the same prefixes as the in-app graph (`network-graph/graph-builder.ts`): `pdf:<fileId>` / `document:<fileId>` / `url:<URL>` / `chat:` / `memo:` / `conversation:<fileId>` (plus `shared:` / `data:` / `image:`, which appear only as references). All of these count as external sources (`isExternalSourceId`, `prov-graph/source-id.ts`): a lineage walk ends at them and the body is never loaded, and notes made from them show downstream. The MCP server resolves PDF, Word, conversation, data and image names from `appdata/media-index.json` (`src/mcp/sources.ts`) so an agent can name a source instead of quoting an opaque id. A note's own import source (`sourcePdfFileId` / `sourceDocumentFileId` / `sourceUrl`) is its PROV-layer upstream, except for AI-written notes (the same exclusion the app's graph applies; the MCP side additionally treats a Word source as upstream, which the in-app graph does not draw yet).
 
 The knowledge layer (topic / claim / insight) is not reachable from `NoteIndexEntry` alone — `topicIds` / `derivedFromClaims` / `conflictsWith` are not mirrored into the index, so these tools read `doc.wikiMeta` directly after narrowing the candidate set by `wikiKind` (never a blanket read of every wiki doc).
 
@@ -7034,6 +7034,13 @@ treated as load-bearing.
   (`src/lib/storage/types.ts`) require updates in all three providers
   (`local`, `filesystem`, `server-fs`). Optional methods are preferred
   for additive changes.
+- **Pages saved by a newer build.** A page whose `version` is above
+  `LATEST_DOCUMENT_VERSION` is opened read-only and never written back
+  (the providers, the editors, the rebuild paths, sharing and the MCP server
+  all check it; `src/lib/document-version-gate.ts`). The app checks the version
+  of the note as loaded and the MCP server checks the file on disk; a file
+  that a newer build changes after this build opened it is not protected. See
+  DATA_MODEL §8, "Notes saved by a newer build".
 - **IndexedDB stores.** Schema changes require bumping the DB version
   and writing a `onupgradeneeded` migration in `local.ts`.
 - **Tauri commands.** Commands added or renamed in `src-tauri/src/lib.rs`

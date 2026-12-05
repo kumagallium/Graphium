@@ -27,9 +27,10 @@
 // 粗い。外部資料（sourcePdfFileId 等）は索引に無いので、本体が無いと上流に出ない。
 //
 // ── ナレッジ層 ────────────────────────────────────────────
-// topicIds / derivedFromClaims / conflictsWith は index にミラーされていない
-// （index-file.ts 参照）ため doc.wikiMeta を直接読む。対象は wikiKind で絞ってから
-// readNote() する（全 wiki を無条件に読まない）。
+// 索引には derivedFromClaims（v31）と derivedFromNotes が写っているが、topicIds /
+// conflictsWith は写っていない（index-file.ts 参照）。ここは索引の写しを使わず
+// doc.wikiMeta の本体を直接読む。対象は wikiKind で絞ってから readNote() する
+// （全 wiki を無条件に読まない）。
 //   - topic   → derivedFromClaims: メンバー知見（上流。以前の形式）
 //   - insight(atom) → derivedFromClaims: 元になった知見（上流）
 //   - どの種類も → derivedFromNotes: 出どころのノート・資料（上流）。

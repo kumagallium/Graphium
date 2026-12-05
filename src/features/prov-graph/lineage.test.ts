@@ -95,3 +95,33 @@ describe("本体を持たない読み手（索引だけ）", () => {
     }
   });
 });
+
+describe("外部資料の接頭辞（conversation: など）は来歴の終点", () => {
+  const convId = "conversation:f1";
+  const conv: Record<string, GraphiumDocument> = {
+    claim: plain("会話から出た知見", {
+      wikiMeta: { kind: "claim", derivedFromNotes: [convId] },
+    } as never),
+    memo1: plain("会話を @ で引いたノート", { noteLinks: [noteLink(convId)] }),
+  };
+  const convEntries: NoteIndexEntry[] = Object.entries(conv).map(([id, d]) => buildIndexEntry(id, d));
+  const r: ProvGraphReader = {
+    entries: () => convEntries,
+    readNote: (id) => conv[id] ?? null,
+    sourceTitle: (id) => id,
+  };
+
+  it("知見の上流に出て、そこで止まる（その先をノートとして辿らない）", () => {
+    const res = traceLineage("claim", { direction: "upstream", depth: 3 }, r);
+    expect(res.upstream.map((n) => n.noteId)).toEqual([convId]);
+  });
+
+  it("その資料から作られた知見が下流に出る", () => {
+    const res = traceLineage(convId, { direction: "downstream", depth: 2 }, r);
+    expect(res.downstream.map((n) => n.noteId)).toContain("claim");
+  });
+
+  it("外部資料はつながり（@ の逆引き）の起点にならない", () => {
+    expect(connectionsOf(convId, r)).toEqual([]);
+  });
+});
