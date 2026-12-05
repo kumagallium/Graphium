@@ -3,11 +3,13 @@
 import { describe, it, expect } from "vitest";
 import {
   carryUnknownFields,
+  carryUnknownSkillMetaFields,
   unknownDocumentFields,
   unknownPageFields,
+  unknownSkillMetaFields,
   withoutUnknownFields,
 } from "./document-unknown-fields";
-import type { GraphiumDocument } from "./document-types";
+import type { GraphiumDocument, SkillMeta } from "./document-types";
 import { LATEST_DOCUMENT_VERSION } from "./document-migration";
 import { FUTURE_VERSION, lostFutureFields, withFutureFields } from "./document-unknown-fields.test-helpers";
 
@@ -88,6 +90,80 @@ describe("unknownDocumentFields / unknownPageFields", () => {
     const doc = JSON.parse('{"version":6,"title":"t","pages":[],"__proto__":{"polluted":true},"future":1}');
     expect(Object.keys(unknownDocumentFields(doc))).toEqual(["future"]);
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+  });
+});
+
+describe("unknownSkillMetaFields / carryUnknownSkillMetaFields（skillMeta の直下）", () => {
+  /** 既定から作り直した skillMeta（知っている欄をすべて持つ） */
+  const builtMeta = (): SkillMeta => ({
+    description: "既定の説明",
+    availableForIngest: true,
+    createdAt: "2026-12-01T00:00:00.000Z",
+    systemSkillId: "default-voice-ja",
+    language: "ja",
+    systemSkillVersion: 2,
+    defaultPromptHash: "new-hash",
+  });
+  /** 置き換える前の skillMeta。over で知らない欄を足す */
+  const loadedMeta = (over?: Record<string, unknown>): SkillMeta =>
+    ({
+      description: "利用者が変えた説明",
+      availableForIngest: false,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      systemSkillId: "default-voice-ja",
+      language: "ja",
+      systemSkillVersion: 1,
+      defaultPromptHash: "old-hash",
+      ...over,
+    }) as SkillMeta;
+
+  it("知っている欄だけの skillMeta からは、何も取り出さない", () => {
+    expect(unknownSkillMetaFields(loadedMeta())).toEqual({});
+  });
+
+  it("知らない欄だけを取り出す（値はそのまま）", () => {
+    const scope = { appliesTo: ["chat"] };
+    expect(unknownSkillMetaFields(loadedMeta({ futureScope: scope, futurePinned: true }))).toEqual({
+      futureScope: scope,
+      futurePinned: true,
+    });
+    expect(unknownSkillMetaFields(loadedMeta({ futureScope: scope })).futureScope).toBe(scope);
+  });
+
+  it("オブジェクトでないもの・配列からは何も取り出さない。__proto__ という名前の欄も取り出さない", () => {
+    for (const v of [null, undefined, "x", 1, true, [{ future: 1 }]]) {
+      expect(unknownSkillMetaFields(v)).toEqual({});
+    }
+    const meta = JSON.parse('{"description":"d","__proto__":{"polluted":true},"future":1}');
+    expect(Object.keys(unknownSkillMetaFields(meta))).toEqual(["future"]);
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+  });
+
+  it("写すものが無ければ、作り直した skillMeta をそのまま返す（同じ参照）", () => {
+    const b = builtMeta();
+    expect(carryUnknownSkillMetaFields(b, loadedMeta())).toBe(b);
+    expect(carryUnknownSkillMetaFields(b, undefined)).toBe(b);
+    expect(carryUnknownSkillMetaFields(b, null)).toBe(b);
+  });
+
+  it("知らない欄だけを写す。知っている欄は、作り直した値のまま", () => {
+    const b = builtMeta();
+    const next = carryUnknownSkillMetaFields(b, loadedMeta({ futurePinned: true }));
+    expect(next).toEqual({ ...b, futurePinned: true });
+    expect(next).not.toBe(b);
+  });
+
+  it("作り直した側が同じ名前の欄を持っていれば、上書きしない", () => {
+    const b = { ...builtMeta(), futurePinned: false } as SkillMeta;
+    expect(carryUnknownSkillMetaFields(b, loadedMeta({ futurePinned: true }))).toBe(b);
+  });
+
+  it("入力を書き換えない", () => {
+    const b = builtMeta();
+    const l = loadedMeta({ futurePinned: true });
+    const before = JSON.stringify([b, l]);
+    carryUnknownSkillMetaFields(b, l);
+    expect(JSON.stringify([b, l])).toBe(before);
   });
 });
 
@@ -367,6 +443,24 @@ describe("見本（withFutureFields / lostFutureFields。既存の文書を書�
     const seeded = withFutureFields(loaded());
     expect(seeded.wikiMeta).toBeUndefined();
     expect(lostFutureFields(seeded, seeded)).toEqual([]);
+  });
+
+  it("skillMeta を持つ文書には (a'') を足し、欠ければ名前で返す。無い文書には足さず、検査もしない", () => {
+    const skill = (): GraphiumDocument =>
+      loaded({
+        source: "skill",
+        skillMeta: { description: "説明", availableForIngest: true, createdAt: "2026-12-01T00:00:00.000Z" },
+      });
+    const seeded = withFutureFields(skill());
+    expect(seeded.skillMeta).toMatchObject({ description: "説明", futureScope: { appliesTo: ["ingest", "chat"] } });
+    expect(lostFutureFields(seeded, seeded)).toEqual([]);
+    expect(lostFutureFields(JSON.parse(JSON.stringify(seeded)), seeded)).toEqual([]);
+    expect(lostFutureFields({ ...seeded, skillMeta: skill().skillMeta }, seeded)).toEqual([
+      "(a'') skillMeta の直下: futureScope",
+    ]);
+
+    expect(withFutureFields(loaded()).skillMeta).toBeUndefined();
+    expect(withFutureFields(wiki()).skillMeta).toBeUndefined();
   });
 
   it("元の文書は書き換えない。複数ページの文書には使えない", () => {
