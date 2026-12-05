@@ -138,6 +138,26 @@ export const ReviewArrowMemo: Story = {
     selectedId: "a1",
   },
 };
+// 付け先をどのステップ・どの矢印にも選び直せる（箱の行・矢印の行・本文の行のどれでも選べる）
+export const ReviewMemoTargets: Story = {
+  args: {
+    stage: "review",
+    photoName: "IMG_2043.jpg",
+    photoUrl: photo,
+    records: flowRecords,
+    outline,
+    steps: flowSteps,
+    selectedId: "a1",
+    memoTargets: {
+      steps: true,
+      edges: [
+        { from: 1, to: 2 },
+        { from: 2, to: 3 },
+        { from: 3, to: 4 },
+      ],
+    },
+  },
+};
 export const ReviewNoBox: Story = {
   args: {
     stage: "review",

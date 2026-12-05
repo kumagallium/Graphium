@@ -42,6 +42,12 @@ export type PaperNotesDialogViewProps = {
   onEdgeChange?: (id: string, edge: { from: number; to: number } | null) => void;
   /** 入れ先をステップのメモにする（読み取りで図の箱の書き込みと読まれた行だけ選べる） */
   onStepMemoChange?: (id: string, step: number | null) => void;
+  /**
+   * メモの付け先を、そのノートのどのステップ・どの矢印にも選び直せるようにする。
+   * steps = ステップのメモを残せる画面か、edges = 選べる矢印の組（残せないときは []）。
+   * 渡さないときは、読み取りで付いた 1 つだけを選べる
+   */
+  memoTargets?: { steps: boolean; edges: { from: number; to: number }[] };
   /** 矢印の両端の題を出すためのステップ（番号は添字 + 1） */
   steps?: PaperStep[];
   /** 入れている最中。true の間は「ノートに入れる」を押せない（二度押しの防止） */
@@ -347,6 +353,7 @@ function ReviewStage({
   onCellChange,
   onEdgeChange,
   onStepMemoChange,
+  memoTargets,
   steps = [],
   applying = false,
   onExclude,
@@ -451,9 +458,19 @@ const placedLocked = placedLine && placedLine.kind === "block" ? placedLine.lock
                       <p className="mb-0.5 truncate px-1 text-[11px] text-muted-foreground">{stepLabelOf(r.place)}</p>
                     )}
                     <select
-                      value={r.edge ? "edge" : r.stepMemo !== null ? "stepmemo" : r.place === null ? "" : String(r.place)}
+                      value={
+                        r.edge
+                          ? memoTargets ? `edge:${r.edge.from}-${r.edge.to}` : "edge"
+                          : r.stepMemo !== null
+                            ? memoTargets ? `stepmemo:${r.stepMemo}` : "stepmemo"
+                            : r.place === null ? "" : String(r.place)
+                      }
                       onChange={(e) => {
                         const v = e.target.value;
+                        const em = /^edge:(\d+)-(\d+)$/.exec(v);
+                        if (em) return onEdgeChange?.(r.id, { from: Number(em[1]), to: Number(em[2]) });
+                        const sm = /^stepmemo:(\d+)$/.exec(v);
+                        if (sm) return onStepMemoChange?.(r.id, Number(sm[1]));
                         if (v === "edge") return onEdgeChange?.(r.id, r.readEdge);
                         if (v === "stepmemo") return onStepMemoChange?.(r.id, r.readStepMemo);
                         onPlaceChange?.(r.id, v === "" ? null : Number(v));
@@ -466,8 +483,8 @@ const placedLocked = placedLine && placedLine.kind === "block" ? placedLine.lock
                       }`}
                     >
                       <option value="">{t("paperNotes.placePlaceholder")}</option>
-                      {r.readEdge && <option value="edge">{edgeLabel(r.readEdge)}</option>}
-                      {r.readStepMemo !== null && <option value="stepmemo">{stepMemoLabel(r.readStepMemo)}</option>}
+                      {!memoTargets && r.readEdge && <option value="edge">{edgeLabel(r.readEdge)}</option>}
+                      {!memoTargets && r.readStepMemo !== null && <option value="stepmemo">{stepMemoLabel(r.readStepMemo)}</option>}
                       <option value="0">{t("paperNotes.placeTop")}</option>
                       {placeGroups.map((g) =>
                         g.kind === "loose" ? (
@@ -483,6 +500,26 @@ const placedLocked = placedLine && placedLine.kind === "block" ? placedLine.lock
                             ))}
                           </optgroup>
                         ),
+                      )}
+                      {memoTargets?.steps && (
+                        <optgroup label={t("paperNotes.groupStepMemos")}>
+                          {steps.map((_, i) => (
+                            <option key={`sm${i + 1}`} value={`stepmemo:${i + 1}`}>
+                              {stepMemoLabel(i + 1)}
+                              {r.readStepMemo === i + 1 ? t("paperNotes.readMark") : ""}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                      {memoTargets && memoTargets.edges.length > 0 && (
+                        <optgroup label={t("paperNotes.groupEdgeMemos")}>
+                          {memoTargets.edges.map((e) => (
+                            <option key={`e${e.from}-${e.to}`} value={`edge:${e.from}-${e.to}`}>
+                              {edgeLabel(e)}
+                              {r.readEdge && r.readEdge.from === e.from && r.readEdge.to === e.to ? t("paperNotes.readMark") : ""}
+                            </option>
+                          ))}
+                        </optgroup>
                       )}
                     </select>
                     {placedTable && (

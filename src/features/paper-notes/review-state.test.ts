@@ -155,6 +155,15 @@ describe("ステップのメモ（stepMemo）", () => {
     expect(setEdge([withMemo("a")], "a", { from: 1, to: 2 })[0]).toMatchObject({ stepMemo: null });
   });
 
+  it("setEdge・setStepMemo は読みと違う組・番号も入れられる", () => {
+    const base = rec("a", { readEdge: { from: 1, to: 2 }, readStepMemo: 2 });
+    expect(setEdge([base], "a", { from: 3, to: 4 })[0]).toMatchObject({ edge: { from: 3, to: 4 }, readEdge: { from: 1, to: 2 } });
+    expect(setStepMemo([base], "a", 5)[0]).toMatchObject({ stepMemo: 5, readStepMemo: 2 });
+    // 互いに外す決まりはそのまま
+    const toStep = setStepMemo([rec("a", { edge: { from: 1, to: 2 } })], "a", 3)[0];
+    expect(toStep.edge).toBeNull();
+    expect(setEdge([toStep], "a", { from: 2, to: 3 })[0].stepMemo).toBeNull();
+  });
   it("setStepMemo で戻せる（edge・cell は外れる）。null で外す", () => {
     const back = setStepMemo([rec("a", { readStepMemo: 2, cell: [2, 1], edge: { from: 1, to: 2 } })], "a", 2)[0];
     expect(back).toMatchObject({ stepMemo: 2, cell: null, edge: null });

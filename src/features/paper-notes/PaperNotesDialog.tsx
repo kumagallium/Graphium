@@ -389,6 +389,11 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
       onRestore={(id) => setRecords((rs) => restore(rs, id))}
       onEdgeChange={(id, edge) => setRecords((rs) => setEdge(rs, id, edge))}
       onStepMemoChange={(id, step) => setRecords((rs) => setStepMemo(rs, id, step))}
+      memoTargets={
+        flow.printed
+          ? { steps: !!onCreateStepMemo, edges: onCreateEdgeMemo ? flow.edges : [] }
+          : undefined
+      }
       steps={steps}
       applying={applying}
       onApply={() => void apply()}
