@@ -569,13 +569,18 @@ export function isMobileCapture(entry: MediaIndexEntry): boolean {
  *       ブロックは素材を id で参照するだけで url も本文も持たないので、これを入れないと
  *       静止画が未使用扱いになり、削除前の参照チェックをすり抜けて静止画が消える。
  *       bump により既存ノートの参照を一度の再構築で回収する
+ *  - 15: 紙の写真・録音から入れた記録（編集履歴 documentProvenance.revisions[].summary の
+ *       paperInputs / voiceInputs の sourceFileId）が指す素材と、表のセルの中のリンク
+ *       （tableContent の rows → cells → link）を usedIn に含める。写真は本文に貼らず素材にだけ
+ *       置くので、これを入れないと使っている写真・録音が未使用扱いになる。URL 素材も、表の
+ *       セルにだけ貼ったリンクが使用先に出なかった。bump により既存ノートの参照を一度の再構築で回収する
  *    バージョンが古い既存インデックスは ensureMediaIndex で強制再構築する
  */
-export const CURRENT_MEDIA_INDEX_VERSION = 14 as const;
+export const CURRENT_MEDIA_INDEX_VERSION = 15 as const;
 
 /** メディアインデックス全体 */
 export type MediaIndex = {
-  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14;
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15;
   updatedAt: string;
   media: MediaIndexEntry[];
 };
@@ -1188,6 +1193,17 @@ export function collectSourceAssetFileIdsFromDoc(doc: {
   sourceUrl?: string | null | undefined;
   citedAssetFileIds?: string[] | null | undefined;
   sourceTextFileId?: string | null | undefined;
+  documentProvenance?:
+    | {
+        revisions?: Array<{
+          summary?: {
+            paperInputs?: Array<{ sourceFileId?: string }> | null;
+            voiceInputs?: Array<{ sourceFileId?: string }> | null;
+          } | null;
+        }> | null;
+      }
+    | null
+    | undefined;
   pages?:
     | Array<{
         tableMeta?: Record<string, { source?: { fileId?: string; derivation?: { fromFileId?: string } } }> | null;
@@ -1228,6 +1244,16 @@ export function collectSourceAssetFileIdsFromDoc(doc: {
       // 会話の素材 id の形をしたものだけ（別の素材の id を書いて、その「利用ノート」に入り込ませない）
       const fileId = ref.slice(CONVERSATION_SOURCE_PREFIX.length);
       if (parseConversationFileId(fileId)) ids.add(fileId);
+    }
+  }
+  // 紙の写真・録音から入れた記録（編集履歴）が指す素材。写真は本文に貼らず素材にだけ
+  // 置くので、ブロック走査では拾えない。これを入れないと使っている写真・録音が未使用扱いになる
+  for (const rev of doc.documentProvenance?.revisions ?? []) {
+    for (const rec of rev?.summary?.paperInputs ?? []) {
+      if (typeof rec?.sourceFileId === "string" && rec.sourceFileId) ids.add(rec.sourceFileId);
+    }
+    for (const rec of rev?.summary?.voiceInputs ?? []) {
+      if (typeof rec?.sourceFileId === "string" && rec.sourceFileId) ids.add(rec.sourceFileId);
     }
   }
   // 区切りテキストから取り込んだテーブルの元ファイル（tableMeta.source.fileId）。
@@ -2443,11 +2469,23 @@ export function extractMediaFromBlocks(blocks: any[]): Map<string, string> {
     // usedIn が空のままになり、画像・PDF と違ってアセットグラフに出ない
     // （= 素材タイプ間で UI が不一致になる）。
     // 実メディアブロックの blockId を優先したいので、未登録の href のみ設定する。
+    // 表ブロックの content は { type: "tableContent", rows } で配列ではないので、
+    // 行 → セルの中の行内要素も辿る（inlineImage の走査と同じ辿り方）
+    const inlines: any[] = [];
     if (Array.isArray(block.content)) {
-      for (const inline of block.content) {
-        if (inline?.type === "link" && typeof inline.href === "string" && inline.href && !map.has(inline.href)) {
-          map.set(inline.href, block.id);
+      inlines.push(...block.content);
+    } else if (block.content && Array.isArray(block.content.rows)) {
+      for (const row of block.content.rows) {
+        for (const cell of row?.cells ?? []) {
+          // セルは行内要素の配列か、{ type: "tableCell", content: [...] }
+          if (Array.isArray(cell)) inlines.push(...cell);
+          else if (Array.isArray(cell?.content)) inlines.push(...cell.content);
         }
+      }
+    }
+    for (const inline of inlines) {
+      if (inline?.type === "link" && typeof inline.href === "string" && inline.href && !map.has(inline.href)) {
+        map.set(inline.href, block.id);
       }
     }
     // 子ブロックも再帰的に走査
