@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.193.0](https://github.com/kumagallium/Graphium/compare/v0.192.0...v0.193.0) - 2026-12-05
+
+- [feat] Keep connections between two memos (experimental, hidden unless a candidate file exists) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2079
+- [feat] Sidebar: Mine / Shared switch above the tabs, memos on the Notes tab by @kumagallium in https://github.com/kumagallium/Graphium/pull/2080
+
 ## [v0.192.0](https://github.com/kumagallium/Graphium/compare/v0.191.1...v0.192.0) - 2026-12-04
 
 - [feat] Add handwritten notes from a photo of the printed plan to steps by @kumagallium in https://github.com/kumagallium/Graphium/pull/2062
