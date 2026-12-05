@@ -153,7 +153,7 @@ Each share of a page as a template creates a brand-new entry rather than updatin
 
 ### Browse and fork
 
-Once a shared folder is configured, a **Mine** / **Shared** switch appears above the left nav's tabs. The app starts on **Mine** each time you reopen it.
+<Badge type="tip" text="Added in v0.193.0 (2026-12-05)" /> Once a shared folder is configured, a **Mine** / **Shared** switch appears above the left nav's tabs. The app starts on **Mine** each time you reopen it.
 
 - **Choose Shared** and the shared folder screen opens on the right, while the tabs on the left become three: **Notes**, **Knowledge** and **Materials**. There is no **Chat** tab.
 - The **Notes** tab lists **Templates**, **Processes**, **Labels**, **Notes** and **Proposals**, each with a count; pressing one switches the screen on the right to that type. **Knowledge** and **Materials** are one row each.
