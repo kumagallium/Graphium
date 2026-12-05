@@ -46,6 +46,7 @@ import { withProtectionBypass } from "../table-meta/column-protection";
 import { t } from "../../i18n";
 import type { GraphiumIndex } from "../navigation/index-file";
 import { useEdgeMemos } from "./use-edge-memos";
+import { usePlanStepMemos } from "./use-plan-step-memos";
 import type { CaptureIndex, MemoSourceEdge } from "../mobile-capture";
 
 /** 工程パネルに描くセクション。計画ノート自身のインデックステーブルだけを出す */
@@ -166,6 +167,7 @@ export function PlanFlowEditor({
   onGraphChange,
   captureIndex,
   onCreateEdgeMemo,
+  onCreateMemoOnNote,
   onOpenMemo,
 }: {
   /** 手動配置の保存キー planFlowScope(noteId) に使う */
@@ -188,6 +190,8 @@ export function PlanFlowEditor({
   captureIndex?: CaptureIndex | null;
   /** 線にメモを書く。無ければ小窓は読むだけ */
   onCreateEdgeMemo?: (text: string, edge: MemoSourceEdge) => void | Promise<void>;
+  /** 工程ノート（箱）にメモを書く。無ければ工程の箱の小窓は読むだけ */
+  onCreateMemoOnNote?: (text: string, note: { fileId: string; title?: string }) => void | Promise<void>;
   /** 小窓の一覧の項目を押したとき（メモのピークを開く） */
   onOpenMemo?: (memoId: string) => void;
 }) {
@@ -484,11 +488,20 @@ export function PlanFlowEditor({
     onOpenMemo,
   });
 
+  // 工程の箱のメモ。箱に対応する工程ノートに付いたメモの件数の印（captureIndex が無ければ出ない）
+  const { stepMemos, popover: stepMemoPopover } = usePlanStepMemos({
+    graph: result.graph,
+    captureIndex,
+    onCreateMemoOnNote,
+    onOpenMemo,
+  });
+
   return (
     <>
     <StepFlowView
       graph={result.graph}
       edgeMemos={edgeMemos}
+      stepMemos={stepMemos}
       getPanelFor={getPanelFor}
       panelSections={PLAN_PANEL_SECTIONS}
       onSetCell={onSetCell}
@@ -512,6 +525,7 @@ export function PlanFlowEditor({
       edgeLabelSuggestions={edgeLabelSuggestions}
     />
     {edgeMemoPopover}
+    {stepMemoPopover}
     </>
   );
 }

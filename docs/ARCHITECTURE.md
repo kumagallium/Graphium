@@ -322,6 +322,24 @@ talks to LLM and embedding backends.
   panel counts block memos (this note, with a `blockId`, no `sourceEdge`, not
   archived or trashed) per step and shows the count on the step card
   (`network-graph/step-memo.ts`).
+  For a plan note the body may also carry `flow.boxes` (optional;
+  `[{ n, title }]`, up to 200 boxes, a title up to 120 characters). When it is
+  present, the boxes of the diagram are that list (the operations of the plan
+  note) instead of the step blocks of the body, and the numbers in the arrows
+  are the same numbers; `steps` may be empty only when `boxes` is present. For
+  a write on a box the model returns `operation` (the box number); the server
+  keeps it only when it is in range, and sets `after` and `cell` to null.
+  Without `boxes` the instruction text is unchanged. For a plan note the
+  client builds the boxes and the lines from `buildPlanFlowGraph` (the lines
+  are the pairs that have a place to attach a memo, by the plan test in
+  `network-graph/edge-memo.ts`). A write on a box is saved as a memo of the
+  operation note (`sourceNote: { fileId: <operation note> }`; for a row with
+  no operation note, a memo of the table block of the plan note), and a write
+  on an arrow as `MemoSourceEdge { graph: "plan" }`. Just before saving, the
+  client looks the boxes and lines up again in the current table. The mark on
+  an operation box comes from `network-graph/use-plan-step-memos.tsx`, which
+  counts the memos of the operation note by the same rule as
+  `filterMemosByNote`.
   "Write by voice" (the microphone at the top right of the note) can also pass
   each utterance that is not a voice cue to `POST /api/meeting/voice-turn`,
   when an AI model is connected and the setting is on (the default). The
@@ -668,7 +686,12 @@ talks to LLM and embedding backends.
   rasterized to a PNG and appended to the printed note. When the note has at least one line between steps,
   `pdf-export/print-flow.ts` is used instead: it lays out the graph from
   `provDocToFlowGraph` with ELK and draws it as an SVG (labels are set through
-  `textContent`); other notes keep the PNG. The global graph's
+  `textContent`); other notes keep the PNG. `choosePrintFlow` in that file
+  picks, in this order, the operation graph of a plan note (at least one line
+  and at most 120 boxes; under the heading `print.planFlowHeading`), the step
+  diagram, and the provenance graph image. The boxes for the outputs of an
+  operation are in the printout only when the operation index has been built
+  (opening the **Operations** tab builds it). The global graph's
   overview adds three structure-derived transforms on top of the raw
   cytoscape rendering: folding leaves (single-link non-focus nodes) into a
   `+n` on their parent, sizing nodes by reach (how many other focus-kind

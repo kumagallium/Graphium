@@ -2,7 +2,7 @@
 // 印刷用の工程の図のテスト
 import { describe, it, expect } from "vitest";
 import type { FlowGraphData } from "../network-graph/activity-graph-adapter";
-import { printFlowModel, buildPrintFlowSvg } from "./print-flow";
+import { printFlowModel, buildPrintFlowSvg, choosePrintFlow } from "./print-flow";
 
 function graph(over: Partial<FlowGraphData> = {}): FlowGraphData {
   return {
@@ -101,5 +101,51 @@ describe("buildPrintFlowSvg", () => {
     const small = (await buildPrintFlowSvg(graph({ entities: [], edges: [] }), { maxWidth: 5000, maxHeight: 5000 }))!;
     const vb = small.getAttribute("viewBox")!.split(" ").map(Number);
     expect(Number(small.getAttribute("width"))).toBeLessThanOrEqual(vb[2] * 1.25 + 0.01);
+  });
+});
+
+// 計画ノートの工程グラフ（noteRef の箱・planned の線）
+function planGraph(): FlowGraphData {
+  const ref = (id: string) => ({ noteId: id, tableBlockId: "t", rowIndex: 0 });
+  return {
+    steps: [
+      { id: "note:a", name: "混合", params: [], noteRef: ref("a") },
+      { id: "note:b", name: "焼成", params: [], noteRef: ref("b") },
+    ],
+    entities: [],
+    edges: [{ id: "p", kind: "planned", source: "note:a", target: "note:b" }],
+  } as FlowGraphData;
+}
+
+describe("計画ノートの工程グラフを描く", () => {
+  it("noteRef の箱を題つきで描き、planned の線は灰色の点線", async () => {
+    const svg = (await buildPrintFlowSvg(planGraph()))!;
+    expect(svg.querySelectorAll("g[data-kind='step']").length).toBe(2);
+    expect(svg.textContent).toContain("混合");
+    const path = svg.querySelector("g[data-layer='edges'] path")!;
+    expect(path.getAttribute("stroke-dasharray")).toBeTruthy();
+    expect(path.getAttribute("stroke")).toBe("#9a9a9a");
+  });
+});
+
+describe("choosePrintFlow", () => {
+  it("描ける工程グラフがあればステップの図より優先し、ステップの図は作らない", () => {
+    let called = false;
+    const r = choosePrintFlow(planGraph(), () => {
+      called = true;
+      return graph();
+    });
+    expect(r?.kind).toBe("plan");
+    expect(called).toBe(false);
+  });
+
+  it("工程グラフが無い・線が無いときはステップの図", () => {
+    expect(choosePrintFlow(null, () => graph())?.kind).toBe("steps");
+    expect(choosePrintFlow({ ...planGraph(), edges: [] }, () => graph())?.kind).toBe("steps");
+  });
+
+  it("どちらも描けなければ null（従来の PROV グラフへ）", () => {
+    expect(choosePrintFlow(undefined, () => null)).toBeNull();
+    expect(choosePrintFlow(null, () => graph({ edges: [] }))).toBeNull();
   });
 });

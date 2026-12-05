@@ -63,11 +63,14 @@ export type StepNodeData = {
   connectNoteRefs?: boolean;
   /**
    * このステップ（ブロック）に付いたメモの件数と、印を押したときの口（stepMemos を渡した画面だけ）。
-   * 件数が 1 以上のときだけタイトル帯の右に印を出す。外部の工程・工程ノートには付けない
+   * 件数が 1 以上のときだけタイトル帯の右に印を出す。出す・出さないは渡す側が決める
+   * （step-flow-view は自ノートのステップ、工程グラフでは工程ノートのカードにだけ渡す）
    */
   memo?: {
     count: number;
     canWrite: boolean;
+    /** 工程の箱（工程ノートのメモ）のとき true。印の文言を「この工程のメモ」にする */
+    operation?: boolean;
     onOpen: (anchor: { top: number; bottom: number; left: number; right: number }) => void;
   };
 };
@@ -330,13 +333,17 @@ export function StepNodeCard({ id, data, selected }: NodeProps<StepFlowNode>) {
         )}
 
         {/* ステップのメモの印（件数が 1 以上のときだけ。線のメモの印と同じ MemoChip） */}
-        {data.memo && data.memo.count > 0 && !editing && !external && !noteRef && (
+        {data.memo && data.memo.count > 0 && !editing && !external && (
           <span className="nodrag nopan" data-test="stepMemoBadge" style={{ display: "inline-flex", flexShrink: 0 }}>
             <MemoChip
               count={data.memo.count}
               visible
-              label={t("memoStep.badge", { n: String(data.memo.count) })}
-              usage={t(data.memo.canWrite ? "memoStep.usage" : "memoStep.usageReadOnly")}
+              label={t(data.memo.operation ? "memoStep.badgeOperation" : "memoStep.badge", { n: String(data.memo.count) })}
+              usage={t(
+                data.memo.operation
+                  ? data.memo.canWrite ? "memoStep.usageOperation" : "memoStep.usageOperationReadOnly"
+                  : data.memo.canWrite ? "memoStep.usage" : "memoStep.usageReadOnly",
+              )}
               chipId={`step:${id}`}
               style={{ height: 18, minWidth: 18 }}
               onClick={(e) => {

@@ -150,7 +150,15 @@ describe("StepNodeCard — ステップのメモの印", () => {
     expect(calls).toHaveLength(1);
   });
 
-  it("0 件・口なし・外部の工程・工程ノートでは印を出さない", () => {
+  it("工程ノート（noteRef）のカードも、memo を渡されれば印が出る（計画ノートの工程グラフ）", () => {
+    const { container } = renderCard({
+      activity: baseActivity({ noteRef: { noteId: "n", title: "t" } as any }),
+      memo: { count: 2, canWrite: true, onOpen: () => {} },
+    });
+    expect(container.querySelector('[data-test="stepMemoBadge"]')).toBeTruthy();
+  });
+
+  it("0 件・口なし・外部の工程・memo なしの工程ノートでは印を出さない", () => {
     const off = (data: StepNodeData) => {
       const { container, unmount } = renderCard(data);
       expect(container.querySelector('[data-test="stepMemoBadge"]')).toBeNull();
@@ -162,9 +170,7 @@ describe("StepNodeCard — ステップのメモの印", () => {
       activity: baseActivity({ externalOrigin: { noteId: "n", noteTitle: "t" } as any }),
       memo: { count: 2, canWrite: true, onOpen: () => {} },
     });
-    off({
-      activity: baseActivity({ noteRef: { noteId: "n", title: "t" } as any }),
-      memo: { count: 2, canWrite: true, onOpen: () => {} },
-    });
+    // 工程ノート（noteRef）でも、memo が渡されなければ出さない（出すかどうかは渡す側が決める）
+    off({ activity: baseActivity({ noteRef: { noteId: "n", title: "t" } as any }) });
   });
 });

@@ -277,3 +277,45 @@ describe("readPaperNotes の flow", () => {
     expect(r.records[0]).toMatchObject({ edge: null, readEdge: null, place: 5 });
   });
 });
+
+describe("readPaperNotes の工程の図（flowBoxes）", () => {
+  beforeEach(() => vi.restoreAllMocks());
+  const flowBoxes = [{ title: "混合" }, { title: "焼成" }];
+  const flow = [{ from: 1, to: 2 }];
+
+  it("boxes を { n, title } にして flow に足して送る。flowBoxes が無ければ今のまま", async () => {
+    const f = vi.spyOn(globalThis, "fetch").mockImplementation(async () => okRes([]));
+    await readPaperNotes({ steps: [], outline: [], image, language: "ja", flow, canEdgeMemo: true, flowBoxes, canBoxMemo: true });
+    expect(JSON.parse(f.mock.calls[0][1]!.body as string).flow).toEqual({
+      edges: flow,
+      boxes: [{ n: 1, title: "混合" }, { n: 2, title: "焼成" }],
+    });
+    await readPaperNotes({ steps, outline, image, language: "ja", flow, canEdgeMemo: true });
+    expect(JSON.parse(f.mock.calls[1][1]!.body as string).flow).toEqual({ edges: flow });
+  });
+
+  it("operation が範囲内で canBoxMemo なら boxMemo = readBoxMemo。place は決めない", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      okRes([
+        { id: "e1", text: "30 分", step: null, kind: "add", operation: 2, diagram: true, box: null },
+        { id: "e2", text: "範囲外", step: null, kind: "add", operation: 3, diagram: true, box: null },
+      ]),
+    );
+    const r = await readPaperNotes({ steps: [], outline: [], image, language: "ja", flow, canBoxMemo: true, flowBoxes });
+    expect(r.records[0]).toMatchObject({ boxMemo: 2, readBoxMemo: 2, place: null, edge: null, stepMemo: null });
+    expect(r.records[1]).toMatchObject({ boxMemo: null, readBoxMemo: null });
+  });
+
+  it("canBoxMemo が false なら boxMemo は付かない。矢印を採った行にも付かない", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      okRes([
+        { id: "e1", text: "a", step: null, kind: "add", operation: 1, diagram: true, box: null },
+        { id: "e2", text: "b", step: null, kind: "add", operation: 1, edge: [1, 2], diagram: true, box: null },
+      ]),
+    );
+    const off = await readPaperNotes({ steps: [], outline: [], image, language: "ja", flow, flowBoxes, canBoxMemo: false });
+    expect(off.records[0].boxMemo).toBeNull();
+    const on = await readPaperNotes({ steps: [], outline: [], image, language: "ja", flow, flowBoxes, canBoxMemo: true, canEdgeMemo: true });
+    expect(on.records[1]).toMatchObject({ edge: { from: 1, to: 2 }, boxMemo: null });
+  });
+});

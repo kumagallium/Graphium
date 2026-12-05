@@ -664,9 +664,10 @@ import { ensureAgentConfigured, localizeAiError, AI_NOT_CONFIGURED_EVENT, EMBEDD
 import { isAbortError } from "./lib/abort-error";
 import { isBlankText, visibleTextLength } from "./lib/blank-text";
 import { printNote, PrintToast } from "./features/pdf-export";
+import { isPrintableFlow } from "./features/pdf-export/print-flow";
 import { VoiceRoutingDialog } from "./features/voice-routing/VoiceRoutingDialog";
 import { PaperNotesDialog } from "./features/paper-notes/PaperNotesDialog";
-import { provDocToFlowGraph } from "./features/network-graph/activity-graph-adapter";
+import { provDocToFlowGraph, type FlowGraphData } from "./features/network-graph/activity-graph-adapter";
 import { PaperNotesButton } from "./features/paper-notes/PaperNotesButton";
 import { restorePaperInputs, takePaperInputs } from "./features/paper-notes/paper-input-log";
 import { collectBlockIds, restoreVoiceInputs, takeVoiceInputs } from "./features/voice-writing/voice-input-log";
@@ -695,7 +696,8 @@ import { collectNoteProvExtras } from "./features/prov-export/note-extras";
 import { buildPlanProvJsonLd, type PlanProvExportInput } from "./features/prov-export/plan-export";
 import { generateProvDocument } from "./features/prov-generator/generator";
 import { pageToGeneratorInput } from "./features/prov-generator/page-input";
-import { collectOperationRows, PLAN_FLOW_MAX_DEPTH } from "./features/network-graph/plan-flow";
+import { buildPlanFlowGraph, collectOperationRows, collectOperationRowsFromBlocks, PLAN_FLOW_MAX_DEPTH } from "./features/network-graph/plan-flow";
+import { getLatestProcessIndex } from "./features/network-graph/process-index";
 import { isPlanNote, resolveNoteKind, type NoteKind } from "./features/note-context/reserved-folders";
 import { PlanNoteChip } from "./components/plan-note-mark";
 
@@ -1684,6 +1686,11 @@ type NoteEditorProps = {
     text: string,
     edge: import("./features/mobile-capture").MemoSourceEdge,
   ) => void | Promise<void>;
+  /**
+   * 別のノート（計画ノートの工程グラフの箱が指す工程ノートなど）に付くメモを書く。sourceNote を
+   * そのノートにして保存する。保存に失敗したら reject する。無ければ書けない（読むだけ）
+   */
+  onCreateMemoOnNote?: (text: string, note: { fileId: string; title?: string }) => Promise<void>;
   /** 右パネル「Memos」タブからメモを削除する */
   onDeleteNoteMemo?: (memoId: string) => void;
   /** エディタ参照を親に伝播するコールバック */
@@ -2277,6 +2284,7 @@ function NoteEditorInner({
   onCreateAssetMemo,
   onSaveSelectionMemo,
   onCreateEdgeMemo,
+  onCreateMemoOnNote,
   onDeleteNoteMemo,
   onEditorRef,
   onIngestToWiki,
@@ -5397,10 +5405,28 @@ function NoteEditorInner({
       setPrintPreparing(false);
     };
     try {
+      // 計画ノートは、末尾の図に右パネルの「工程」と同じ工程グラフを出す（描けなければ printNote が従来の図に戻す）
+      let planFlowGraph: FlowGraphData | null = null;
+      if (hasNoteKind && noteKind === "plan") {
+        try {
+          planFlowGraph = buildPlanFlowGraph({
+            rows: collectOperationRowsFromBlocks(
+              editorRef.current?.document ?? [],
+              tableMetaStoreRef.current.getSnapshot(),
+              rawNoteIndex ?? null,
+            ),
+            index: rawNoteIndex ?? null,
+            processIndex: getLatestProcessIndex(),
+          }).graph;
+        } catch {
+          planFlowGraph = null;
+        }
+      }
       await printNote({
         title,
         editorElement: editorEl,
         provDoc,
+        planFlowGraph,
         labels: labelStore.labels,
         paperSize,
         onReady: dismissToast,
@@ -5410,7 +5436,7 @@ function NoteEditorInner({
       pdfExportingRef.current = false;
       setPdfExporting(false);
     }
-  }, [title, provDoc, labelStore.labels, paperSize]);
+  }, [title, provDoc, labelStore.labels, paperSize, hasNoteKind, noteKind, rawNoteIndex]);
 
   // デスクトップ（Tauri）のネイティブメニュー File → Print / PDF からも同じ処理を呼ぶ。
   // 登録をエディタのマウント中に限るのは、handleExportPdf がエディタの DOM から本文を
@@ -7251,6 +7277,16 @@ function NoteEditorInner({
   // メインのノート編集のエディタにだけ登録する（サイドピーク・共有閲覧・テンプレート編集には
   // 開き手が無いのでボタン自体が出ない）。開いた先はブロックメニューの「メモを追加」と同じダイアログ
   const canWriteNoteMemo = Boolean(onCreateNoteMemo) && !templateEditing && !readOnlyPage;
+  // 紙の写真から入れる: 計画ノートの印刷の末尾にある「工程グラフ」（表の 1 行 = 工程の箱）。計画ノートでなければ undefined
+  const getPaperPlanFlowGraph =
+    hasNoteKind && noteKind === "plan"
+      ? () =>
+          buildPlanFlowGraph({
+            rows: collectOperationRowsFromBlocks(editorRef.current?.document ?? [], tableMetaStoreRef.current.getSnapshot(), rawNoteIndex ?? null),
+            index: rawNoteIndex ?? null,
+            processIndex: getLatestProcessIndex(),
+          }).graph
+      : undefined;
   useEffect(() => {
     if (!mainEditor || !canWriteNoteMemo) return;
     setSelectionMemoOpener(mainEditor, (params) => setBlockMemoTarget(params));
@@ -8355,7 +8391,11 @@ function NoteEditorInner({
         {fileId && aiAvailable && agentConfigured && !isWikiDoc && !isSkillDoc && !readOnlyPage && (
           <PaperNotesButton
             onClick={() => {
-              if (collectAllSteps(editorRef.current?.document ?? []).length === 0) {
+              // 計画ノートは、本文にステップが無くても、工程が 1 つ以上あれば開ける（工程グラフの書き込みを読む）
+              // 工程グラフが印刷される計画ノートなら、本文にステップが無くても開ける（印刷と同じ判定）
+              const planGraph = getPaperPlanFlowGraph?.();
+              const hasOperations = !!planGraph && isPrintableFlow(planGraph) && planGraph.steps.some((st) => !!st.noteRef);
+              if (collectAllSteps(editorRef.current?.document ?? []).length === 0 && !hasOperations) {
                 showAiTitleToast({ kind: "error", message: t("paperNotes.needsSteps") });
                 return;
               }
@@ -8945,6 +8985,27 @@ function NoteEditorInner({
             onCreateEdgeMemo={readOnlyPage || !fileId ? undefined : onCreateEdgeMemo}
             // 図の箱の書き込みは、そのステップのメモ（ブロックのメモ）として提案する。
             // onCreateNoteMemo は保存に失敗したら reject する（ブロックのメモの入力欄と同じ経路）ので、そのまま使う
+            // 計画ノートの工程の箱（と出力の箱）の横の書き込みは、その工程ノートのメモ。工程ノートの無い行は、
+            // 計画ノートの表のブロックのメモ（抜粋に行の名前）にする
+            getPlanFlowGraph={getPaperPlanFlowGraph}
+            onCreateBoxMemo={
+              archived || trashed || !fileId
+                ? undefined
+                : (text, target) => {
+                    // 工程ノートへ書くのは、索引にある普通のノート（ゴミ箱・アーカイブ・ナレッジ・スキルでない）のときだけ。
+                    // それ以外（共有された計画ノートの noteLinks が見知らぬ id を指すなど）は、計画ノートの表のメモにする
+                    const entry =
+                      target.kind === "note" && !/^(wiki|skill):/.test(target.noteId)
+                        ? rawNoteIndex?.notes.find((n) => n.noteId === target.noteId && !n.deletedAt && !n.archivedAt)
+                        : undefined;
+                    if (target.kind === "note" && entry && onCreateMemoOnNote) {
+                      return onCreateMemoOnNote(text, { fileId: entry.noteId, title: entry.title || target.title });
+                    }
+                    return onCreateNoteMemo
+                      ? onCreateNoteMemo(text, { blockId: target.tableBlockId, blockText: toMemoExcerpt(target.rowName) })
+                      : Promise.reject(new Error("no memo target"));
+                  }
+            }
             onCreateStepMemo={
               readOnlyPage || !fileId || !onCreateNoteMemo
                 ? undefined
@@ -9279,6 +9340,8 @@ function NoteEditorInner({
                     onCreateEdgeMemo={readOnlyPage ? undefined : onCreateEdgeMemo}
                     // ステップのメモ。ブロックのメニューの「メモ」と同じ保存（onCreateNoteMemo）を使う
                     onCreateStepMemo={canWriteNoteMemo ? onCreateNoteMemo : undefined}
+                    // 計画ノートの工程の箱のメモ。書き込み先は工程ノート（アーカイブ・ゴミ箱・テンプレート編集中は読むだけ）
+                    onCreateMemoOnNote={canWriteNoteMemo ? onCreateMemoOnNote : undefined}
                     onOpenMemo={onOpenMemoSource}
                   />
                 )}
@@ -20305,6 +20368,14 @@ export function NoteApp() {
                 edge,
               });
               const ok = await saveMemo(text, undefined, sourceNote, undefined, { sourceEdge });
+              if (!ok) throw new Error("memo save failed");
+            }}
+            onCreateMemoOnNote={async (text, note) => {
+              // 工程グラフの箱（工程ノート）へのメモ。付け先はそのノート（接頭辞は外す）。保存に失敗したら reject
+              const ok = await saveMemo(text, undefined, {
+                fileId: stripDocKeyPrefix(note.fileId),
+                ...(note.title ? { title: note.title } : {}),
+              });
               if (!ok) throw new Error("memo save failed");
             }}
             memoContextRef={noteMemoContextRef}

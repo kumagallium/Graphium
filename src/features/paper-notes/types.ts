@@ -31,6 +31,10 @@ export type PaperRecord = {
   stepMemo: number | null;
   /** AI が図の箱の書き込みと読んだステップ。利用者が本文へ変えたあとも、ステップのメモへ戻せるよう覚える */
   readStepMemo: number | null;
+  /** いまの入れ先が工程のメモ（計画ノートの工程グラフの箱）のとき、その箱の番号（1 から）。null のときは本文・矢印・ステップのメモ */
+  boxMemo: number | null;
+  /** AI が工程の図の箱の書き込みと読んだ箱の番号。利用者が本文へ変えたあとも、工程のメモへ戻せるよう覚える */
+  readBoxMemo: number | null;
   /** 写真の幅と高さを 1 とした [left, top, width, height]。場所が分からなければ null */
   box: [number, number, number, number] | null;
   /** skip にする前の kind（戻すために覚える） */

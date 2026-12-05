@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { PaperPlaceLine } from "./outline";
 import type { PaperRecord } from "./types";
-import { setCell, setEdge, setStepMemo, toStepMemoItems, setText, setPlace, exclude, restore, canApply, toEdgeMemoItems, toInsertItems, unresolvedCount, hasNumber } from "./review-state";
+import { setBoxMemo, toBoxMemoItems, setCell, setEdge, setStepMemo, toStepMemoItems, setText, setPlace, exclude, restore, canApply, toEdgeMemoItems, toInsertItems, unresolvedCount, hasNumber } from "./review-state";
 
 const rec = (id: string, over: Partial<PaperRecord> = {}): PaperRecord => ({
   id,
@@ -15,6 +15,8 @@ const rec = (id: string, over: Partial<PaperRecord> = {}): PaperRecord => ({
   readEdge: null,
   stepMemo: null,
   readStepMemo: null,
+  boxMemo: null,
+  readBoxMemo: null,
   kind: "add",
   replaces: null,
   unsure: [],
@@ -183,6 +185,42 @@ describe("ステップのメモ（stepMemo）", () => {
 
   it("place が無くても入れられる。未決の数にも数えない", () => {
     const r = withMemo("a", { place: null });
+    expect(canApply([r])).toBe(true);
+    expect(unresolvedCount([r])).toBe(0);
+  });
+});
+
+describe("工程のメモ（boxMemo）", () => {
+  it("setBoxMemo は edge・stepMemo・cell を外し、null で外せる（place は残る）", () => {
+    const r = rec("a", { place: 2, cell: [2, 2], edge: { from: 1, to: 2 }, stepMemo: 1 });
+    const out = setBoxMemo([r], "a", 3)[0];
+    expect(out).toMatchObject({ boxMemo: 3, edge: null, stepMemo: null, cell: null, place: 2 });
+    expect(setBoxMemo([out], "a", null)[0]).toMatchObject({ boxMemo: null, place: 2 });
+  });
+
+  it("setPlace・setCell・setEdge・setStepMemo は boxMemo を外す", () => {
+    const r = rec("a", { boxMemo: 2, readBoxMemo: 2, place: null });
+    expect(setPlace([r], "a", 1)[0].boxMemo).toBeNull();
+    expect(setCell([r], "a", [2, 2])[0].boxMemo).toBeNull();
+    expect(setEdge([r], "a", { from: 1, to: 2 })[0].boxMemo).toBeNull();
+    expect(setStepMemo([r], "a", 1)[0].boxMemo).toBeNull();
+    // 外れても、AI の読みは覚えている
+    expect(setPlace([r], "a", 1)[0].readBoxMemo).toBe(2);
+  });
+
+  it("toInsertItems から除き、toBoxMemoItems に入る（skip・空の文は除く）", () => {
+    const rs = [
+      rec("a", { boxMemo: 1, place: null }),
+      rec("b", { boxMemo: 2, place: 2, kind: "skip" }),
+      rec("c", { boxMemo: 3, place: null, text: "  " }),
+      rec("d", { place: 2 }),
+    ];
+    expect(toInsertItems(rs, outline).map((i) => i.recordId)).toEqual(["d"]);
+    expect(toBoxMemoItems(rs)).toEqual([{ recordId: "a", text: "text-a", box: 1 }]);
+  });
+
+  it("canApply・unresolvedCount は boxMemo を決まった行として扱う", () => {
+    const r = rec("a", { boxMemo: 1, place: null });
     expect(canApply([r])).toBe(true);
     expect(unresolvedCount([r])).toBe(0);
   });
