@@ -23,6 +23,11 @@ import {
   loadKnowledgeSchemaPrompt,
   type SkillMetaSummary,
 } from "../features/skill/skill-service";
+import {
+  buildAutoUpdatedSystemSkillDocument,
+  buildLanguageSwitchedSystemSkillDocument,
+  buildResetSystemSkillDocument,
+} from "../features/skill/system-skill-replace";
 import { promoteClaimStatusIfCorroborated, unlinkClaimFromTopic } from "../features/wiki/wiki-service";
 
 /** Wiki 保存・新規作成時のリビジョン記録オプション */
@@ -558,18 +563,10 @@ export function useFileManager(authenticated: boolean) {
                 docCacheRef.current.set(`skill:${fileId}`, migrated);
               } else if (decision === "auto_update") {
                 // 未編集なので新デフォルトの本文へ差し替える。title / description /
-                // Ingest 設定・createdAt・documentProvenance はユーザーの状態を維持する
+                // Ingest 設定・createdAt・documentProvenance はユーザーの状態を維持する。
+                // このアプリが知らない欄と 2 ページ目以降も残す（system-skill-replace.ts）
                 const fresh = await buildSystemSkillDocument(def);
-                let updated: GraphiumDocument = {
-                  ...doc,
-                  pages: [{ ...fresh.pages[0], id: doc.pages[0]?.id ?? fresh.pages[0].id, title: doc.title }],
-                  skillMeta: buildSyncedSystemSkillMeta(
-                    doc.skillMeta!,
-                    def,
-                    fresh.skillMeta!.defaultPromptHash!,
-                  ),
-                  modifiedAt: new Date().toISOString(),
-                };
+                let updated = buildAutoUpdatedSystemSkillDocument(fresh, doc, def, new Date().toISOString());
                 updated = await recordRevision(
                   updated,
                   doc.pages[0] ?? null,
@@ -4113,17 +4110,10 @@ export function useFileManager(authenticated: boolean) {
           return;
         }
         const def = resolveSystemSkillDefinition(baseDef, prevDoc?.skillMeta?.language ?? meta.language);
-        let doc = await buildSystemSkillDocument(def);
         // 内容はデフォルトへ完全に戻すが、documentProvenance と作成日時は引き継いで
-        // 編集履歴のチェーンを切らない（リセットも来歴上の 1 操作として記録する）
-        if (prevDoc) {
-          doc = {
-            ...doc,
-            createdAt: prevDoc.createdAt,
-            documentProvenance: prevDoc.documentProvenance,
-            skillMeta: { ...doc.skillMeta!, createdAt: prevDoc.skillMeta?.createdAt ?? doc.skillMeta!.createdAt },
-          };
-        }
+        // 編集履歴のチェーンを切らない（リセットも来歴上の 1 操作として記録する）。
+        // このアプリが知らない欄と 2 ページ目以降も残す（system-skill-replace.ts）
+        let doc = buildResetSystemSkillDocument(await buildSystemSkillDocument(def), prevDoc);
         doc = await recordRevision(
           doc,
           prevDoc?.pages[0] ?? null,
@@ -4187,16 +4177,9 @@ export function useFileManager(authenticated: boolean) {
           undefined,
           true,
         );
-        let updated: GraphiumDocument = {
-          ...previous,
-          title: fresh.title,
-          pages: fresh.pages,
-          modifiedAt: fresh.modifiedAt,
-          skillMeta: {
-            ...fresh.skillMeta!,
-            createdAt: previous.skillMeta.createdAt,
-          },
-        };
+        // 題・先頭ページ・skillMeta を切り替え先の既定にする。このアプリが知らない欄と
+        // 2 ページ目以降は残す（system-skill-replace.ts）
+        let updated = buildLanguageSwitchedSystemSkillDocument(fresh, previous);
         updated = await recordRevision(
           updated,
           previous.pages[0] ?? null,

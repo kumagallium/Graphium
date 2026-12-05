@@ -22,7 +22,13 @@ import { renderHook, act, waitFor } from "@testing-library/react";
 import { useFileManager, type EditorSaveTarget } from "./use-file-manager";
 import { getActiveProvider, registerProvider, setActiveProvider } from "../lib/storage/registry";
 import { clearMediaIndexCache, type MediaIndexEntry } from "../features/asset-browser";
-import { buildSystemSkillDocument, resolveSystemSkillDefinition } from "../features/skill/skill-service";
+import {
+  buildSystemSkillDocument,
+  extractSkillPrompt,
+  hashSkillPrompt,
+  resolveSystemSkillDefinition,
+} from "../features/skill/skill-service";
+import { lostFutureFields, withFutureFields } from "../lib/document-unknown-fields.test-helpers";
 import { SYSTEM_SKILLS } from "../features/skill/system-skills";
 import { recordRevision } from "../features/document-provenance/tracker";
 import {
@@ -1040,6 +1046,120 @@ describe("useFileManager: Skill一覧失敗時はsystem Skillを上書きしな�
     const saved = skillStorage.skills.get("knowledge-schema")!;
     expect(saved.documentProvenance?.activities.map((activity) => activity.type))
       .toEqual(["snapshot_restore"]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 同梱のスキルを既定の本文で置き換える 3 つの経路は、このアプリが知らないものを残す
+// （知らない欄・2 ページ目以降・新しい版の番号。見本は lib/document-unknown-fields.test-helpers.ts。
+//   組み立ての細部は features/skill/system-skill-replace.test.ts）
+// ---------------------------------------------------------------------------
+
+describe("useFileManager: 同梱のスキルの置き換えは、このアプリが知らないものを残す", () => {
+  const paragraph = (id: string, text: string) => ({
+    id,
+    type: "paragraph",
+    props: {},
+    content: [{ type: "text", text, styles: {} }],
+    children: [],
+  });
+
+  it("既定に戻す（ランダムな ID の同梱スキル）: 本文は既定に戻り、足したものは残る", async () => {
+    const mock = setupProvider();
+    const base = SYSTEM_SKILLS.find((skill) => skill.id === "default-voice-ja")!;
+    const built = await buildSystemSkillDocument(base);
+    const edited: GraphiumDocument = {
+      ...built,
+      pages: [{ ...built.pages[0], blocks: [...built.pages[0].blocks, paragraph("user-block", "利用者が足した行")] }],
+    };
+    const seeded = withFutureFields(edited);
+    const skillStorage = enableSkillStorage(mock, { "voice-file-1": seeded });
+    const hook = await renderFileManager();
+
+    await waitFor(() => {
+      expect(hook.result.current.skillMetas.get("voice-file-1")?.systemSkillId).toBe("default-voice-ja");
+    });
+    // 起動時の同期は、最新の既定を持つスキルを書き直さない
+    expect(skillStorage.calls.saveSkillFile.some(({ id }) => id === "voice-file-1")).toBe(false);
+
+    await act(async () => {
+      await hook.result.current.handleResetSystemSkill("voice-file-1");
+    });
+
+    const saved = skillStorage.skills.get("voice-file-1")!;
+    expect(JSON.stringify(saved.pages[0])).not.toContain("利用者が足した行");
+    expect(extractSkillPrompt(saved)).toBe(extractSkillPrompt(built));
+    const activities = saved.documentProvenance?.activities ?? [];
+    expect(activities[activities.length - 1]?.type).toBe("skill_default_update");
+    expect(lostFutureFields(saved, seeded)).toEqual([]);
+  });
+
+  it("Knowledge Schema の言語の切り替え: 本文は切り替え先の既定になり、足したものは残る", async () => {
+    const mock = setupProvider();
+    const base = SYSTEM_SKILLS.find((skill) => skill.id === "knowledge-schema")!;
+    const seeded = withFutureFields(await buildSystemSkillDocument(resolveSystemSkillDefinition(base, "ja")));
+    const skillStorage = enableSkillStorage(mock, { "knowledge-schema": seeded });
+    const hook = await renderFileManager();
+
+    await waitFor(() => {
+      expect(hook.result.current.skillMetas.get("knowledge-schema")?.language).toBe("ja");
+    });
+
+    await act(async () => {
+      await hook.result.current.handleSwitchKnowledgeSchemaLanguage("en");
+    });
+
+    const saved = skillStorage.skills.get("knowledge-schema")!;
+    expect(saved.skillMeta?.language).toBe("en");
+    expect(JSON.stringify(saved.pages[0])).toContain("Safe to change");
+    expect(JSON.stringify(saved.pages[0])).not.toContain("安全に変更してよい");
+    const activities = saved.documentProvenance?.activities ?? [];
+    expect(activities[activities.length - 1]?.type).toBe("knowledge_schema_language_switch");
+    expect(lostFutureFields(saved, seeded)).toEqual([]);
+
+    // 続けて既定に戻しても、残る
+    await act(async () => {
+      await hook.result.current.handleResetSystemSkill("knowledge-schema");
+    });
+    const reset = skillStorage.skills.get("knowledge-schema")!;
+    expect(reset.skillMeta?.language).toBe("en");
+    expect(lostFutureFields(reset, seeded)).toEqual([]);
+  });
+
+  it("起動時の自動更新（未編集の古い既定）: 本文は新しい既定になり、足したものは残る", async () => {
+    const mock = setupProvider();
+    const base = SYSTEM_SKILLS.find((skill) => skill.id === "knowledge-schema")!;
+    const current = await buildSystemSkillDocument(resolveSystemSkillDefinition(base, "ja"));
+    // 1 つ前の版の既定のまま、利用者は編集していない（本文のハッシュが、記録した既定のハッシュと一致する）
+    const outdatedBody: GraphiumDocument = {
+      ...current,
+      pages: [{ ...current.pages[0], blocks: [current.pages[0].blocks[0], paragraph("old-body", "古い既定の本文")] }],
+    };
+    const outdated: GraphiumDocument = {
+      ...outdatedBody,
+      skillMeta: {
+        ...current.skillMeta!,
+        systemSkillVersion: base.version - 1,
+        defaultPromptHash: await hashSkillPrompt(extractSkillPrompt(outdatedBody)),
+      },
+    };
+    const seeded = withFutureFields(outdated);
+    const skillStorage = enableSkillStorage(mock, { "knowledge-schema": seeded });
+    vi.spyOn(console, "info").mockImplementation(() => {});
+
+    await renderFileManager();
+
+    await waitFor(() => {
+      expect(skillStorage.calls.saveSkillFile.some(({ id }) => id === "knowledge-schema")).toBe(true);
+    });
+    const saved = skillStorage.skills.get("knowledge-schema")!;
+    expect(saved.skillMeta?.systemSkillVersion).toBe(base.version);
+    expect(saved.skillMeta?.defaultPromptHash).toBe(current.skillMeta!.defaultPromptHash);
+    expect(JSON.stringify(saved.pages[0])).toContain("安全に変更してよい");
+    expect(JSON.stringify(saved.pages[0])).not.toContain("古い既定の本文");
+    const activities = saved.documentProvenance?.activities ?? [];
+    expect(activities[activities.length - 1]?.type).toBe("knowledge_schema_default_update");
+    expect(lostFutureFields(saved, seeded)).toEqual([]);
   });
 });
 
