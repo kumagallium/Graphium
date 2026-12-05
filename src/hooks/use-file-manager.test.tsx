@@ -1056,6 +1056,9 @@ describe("useFileManager: Skill一覧失敗時はsystem Skillを上書きしな�
 // ---------------------------------------------------------------------------
 
 describe("useFileManager: 同梱のスキルの置き換えは、このアプリが知らないものを残す", () => {
+  // 関所があるので、新しい版の番号（d）は外す。ふつうの利用者のファイルと同じ、この版の番号（6）で足す
+  const atOwnVersion = (doc: GraphiumDocument): GraphiumDocument => ({ ...doc, version: 6 });
+
   const paragraph = (id: string, text: string) => ({
     id,
     type: "paragraph",
@@ -1072,7 +1075,7 @@ describe("useFileManager: 同梱のスキルの置き換えは、このアプリ
       ...built,
       pages: [{ ...built.pages[0], blocks: [...built.pages[0].blocks, paragraph("user-block", "利用者が足した行")] }],
     };
-    const seeded = withFutureFields(edited);
+    const seeded = atOwnVersion(withFutureFields(edited, { newerVersion: false }));
     const skillStorage = enableSkillStorage(mock, { "voice-file-1": seeded });
     const hook = await renderFileManager();
 
@@ -1097,7 +1100,7 @@ describe("useFileManager: 同梱のスキルの置き換えは、このアプリ
   it("Knowledge Schema の言語の切り替え: 本文は切り替え先の既定になり、足したものは残る", async () => {
     const mock = setupProvider();
     const base = SYSTEM_SKILLS.find((skill) => skill.id === "knowledge-schema")!;
-    const seeded = withFutureFields(await buildSystemSkillDocument(resolveSystemSkillDefinition(base, "ja")));
+    const seeded = atOwnVersion(withFutureFields(await buildSystemSkillDocument(resolveSystemSkillDefinition(base, "ja")), { newerVersion: false }));
     const skillStorage = enableSkillStorage(mock, { "knowledge-schema": seeded });
     const hook = await renderFileManager();
 
@@ -1143,7 +1146,7 @@ describe("useFileManager: 同梱のスキルの置き換えは、このアプリ
         defaultPromptHash: await hashSkillPrompt(extractSkillPrompt(outdatedBody)),
       },
     };
-    const seeded = withFutureFields(outdated);
+    const seeded = atOwnVersion(withFutureFields(outdated, { newerVersion: false }));
     const skillStorage = enableSkillStorage(mock, { "knowledge-schema": seeded });
     vi.spyOn(console, "info").mockImplementation(() => {});
 
