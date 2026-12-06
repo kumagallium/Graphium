@@ -22,28 +22,84 @@ export const MEMO_CONNECTION_PER_MEMO_LIMIT = 5;
 /** メモ 1 件の下に最初から見せる数。残りは「ほか n 件」を押すと出る（見込みの計算は測定 21 の 14 組中 6 組から） */
 export const MEMO_CONNECTION_PER_MEMO_VISIBLE = 2;
 
-/** 候補の組 1 件。own = 手がかりにした側、candidate = 相手。並びは良い順 */
-export type MemoConnectionCandidatePair = { own: string; candidate: string };
+/** 候補の組 1 件。own = 手がかりにした側、candidate = 相手。並びは良い順。reason は AI が添えた一言（AI の組だけ） */
+export type MemoConnectionCandidatePair = { own: string; candidate: string; reason?: string };
+
+/** AI の一言の上限（文字） */
+export const MEMO_CONNECTION_REASON_MAX = 200;
+
+export type MemoConnectionAiSection = {
+  generatedAt: string;
+  model?: string;
+  pairs: (MemoConnectionCandidatePair & { reason: string })[];
+};
 
 export type MemoConnectionCandidateFile = {
   version: 1;
   generatedAt: string;
+  /** 埋め込みの組を作ったときの対象メモの基準（同じなら作り直さない） */
+  basis?: string;
+  model?: string;
   pairs: MemoConnectionCandidatePair[];
+  /** AI が選び直した組（押したときだけ作る。埋め込みの作り直しでは消さない） */
+  ai?: MemoConnectionAiSection;
 };
 
-/** 寛容な読み取り。形の違うものは空として扱う */
-export function parseMemoConnectionCandidateFile(raw: unknown): MemoConnectionCandidatePair[] {
-  if (typeof raw !== "object" || raw === null) return [];
-  const r = raw as { version?: unknown; pairs?: unknown };
-  if (r.version !== 1 || !Array.isArray(r.pairs)) return [];
+function parsePairs(raw: unknown): MemoConnectionCandidatePair[] {
   const out: MemoConnectionCandidatePair[] = [];
-  for (const p of r.pairs) {
+  if (!Array.isArray(raw)) return out;
+  for (const p of raw) {
     if (typeof p !== "object" || p === null) continue;
     const { own, candidate } = p as { own?: unknown; candidate?: unknown };
     if (typeof own !== "string" || typeof candidate !== "string" || own === candidate) continue;
     out.push({ own, candidate });
   }
   return out;
+}
+
+/** 寛容な読み取り（basis・ai も含む）。形の違うものは null */
+export function parseMemoConnectionCandidateFileFull(raw: unknown): MemoConnectionCandidateFile | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const r = raw as Record<string, unknown>;
+  if (r.version !== 1 || !Array.isArray(r.pairs)) return null;
+  const file: MemoConnectionCandidateFile = {
+    version: 1,
+    generatedAt: typeof r.generatedAt === "string" ? r.generatedAt : "",
+    pairs: parsePairs(r.pairs),
+  };
+  if (typeof r.basis === "string") file.basis = r.basis;
+  if (typeof r.model === "string") file.model = r.model;
+  const ai = r.ai;
+  if (typeof ai === "object" && ai !== null && Array.isArray((ai as { pairs?: unknown }).pairs)) {
+    const a = ai as { generatedAt?: unknown; model?: unknown; pairs: unknown[] };
+    const pairs: MemoConnectionAiSection["pairs"] = [];
+    for (const p of a.pairs) {
+      if (typeof p !== "object" || p === null) continue;
+      const { own, candidate, reason } = p as { own?: unknown; candidate?: unknown; reason?: unknown };
+      if (typeof own !== "string" || typeof candidate !== "string" || own === candidate) continue;
+      if (typeof reason !== "string") continue;
+      const text = reason.trim().slice(0, MEMO_CONNECTION_REASON_MAX);
+      if (!text) continue;
+      pairs.push({ own, candidate, reason: text });
+    }
+    file.ai = {
+      generatedAt: typeof a.generatedAt === "string" ? a.generatedAt : "",
+      ...(typeof a.model === "string" ? { model: a.model } : {}),
+      pairs,
+    };
+  }
+  return file;
+}
+
+/** 寛容な読み取り。形の違うものは空として扱う（埋め込みの組だけ） */
+export function parseMemoConnectionCandidateFile(raw: unknown): MemoConnectionCandidatePair[] {
+  return parseMemoConnectionCandidateFileFull(raw)?.pairs ?? [];
+}
+
+/** 並べる順の組: AI が選んだ組が先、そのあと埋め込みの組 */
+export function orderedMemoConnectionPairs(file: MemoConnectionCandidateFile | null): MemoConnectionCandidatePair[] {
+  if (!file) return [];
+  return [...(file.ai?.pairs ?? []), ...file.pairs];
 }
 
 /** 相手のメモの出どころ（ノートの題。無ければメモ本文の末尾の出典行） */
@@ -73,13 +129,17 @@ export function selectMemoConnectionCandidates(
   const kept: MemoConnectionCandidate[] = [];
   const fresh: MemoConnectionCandidate[] = [];
   const seen = new Set<string>();
+  const reasonOf = new Map<string, string>();
+  for (const p of pairs) if (p.reason) reasonOf.set(memoConnectionKey(p.own, p.candidate), p.reason);
 
   const build = (ownMemo: CaptureEntry, other: CaptureEntry): MemoConnectionCandidate => {
     const { body, sourceLine } = splitMemoBody(other.text);
+    const reason = reasonOf.get(memoConnectionKey(ownMemo.id, other.id));
     return {
       key: memoConnectionKey(ownMemo.id, other.id),
       own: { id: ownMemo.id, text: splitMemoBody(ownMemo.text).body },
       candidate: { id: other.id, text: body, createdAt: other.createdAt, sourceLabel: sourceLabelOf(other, sourceLine) },
+      ...(reason ? { reason } : {}),
     };
   };
 
@@ -137,44 +197,108 @@ export function groupMemoConnectionCandidatesByOwn(
   return out;
 }
 
-// ── 候補のファイルの読み込み（起動中に 1 回） ──
+// ── 候補のファイルの読み込み・保存（購読できる小さなストア） ──
 
-let loaded: Promise<MemoConnectionCandidatePair[]> | null = null;
+let loaded: Promise<void> | null = null;
+/** 読み込んだときの保存先。切り替わっていたら読み直す（起動直後は保存先が決まる前に呼ばれうる） */
+let loadedFor: unknown = null;
+let currentFile: MemoConnectionCandidateFile | null = null;
+let snapshot: readonly MemoConnectionCandidatePair[] = Object.freeze([]);
+const listeners = new Set<() => void>();
 
-async function loadPairs(): Promise<MemoConnectionCandidatePair[]> {
+function publish(file: MemoConnectionCandidateFile | null): void {
+  currentFile = file;
+  const ordered = orderedMemoConnectionPairs(file);
+  snapshot = ordered.length > 0 ? ordered : Object.freeze([]);
+  for (const l of [...listeners]) l();
+}
+
+function activeProviderOrNull(): ReturnType<typeof getActiveProvider> | null {
   try {
-    const p = getActiveProvider();
-    if (typeof p.readAppData !== "function") return [];
-    // 在るかを先に確かめる（無いキーを読みに行って失敗の記録を残さない）
-    if (typeof p.listAppDataKeys === "function") {
-      const keys = await p.listAppDataKeys(MEMO_CONNECTION_CANDIDATES_APP_DATA_KEY);
-      if (!keys.includes(MEMO_CONNECTION_CANDIDATES_APP_DATA_KEY)) return [];
-    }
-    return parseMemoConnectionCandidateFile(await p.readAppData(MEMO_CONNECTION_CANDIDATES_APP_DATA_KEY));
+    return getActiveProvider();
   } catch {
-    return [];
+    return null;
   }
 }
 
-const NO_PAIRS: readonly MemoConnectionCandidatePair[] = Object.freeze([]);
+async function readFile(p: ReturnType<typeof getActiveProvider> | null): Promise<MemoConnectionCandidateFile | null> {
+  if (!p) return null;
+  try {
+    if (typeof p.readAppData !== "function") return null;
+    // 在るかを先に確かめる（無いキーを読みに行って失敗の記録を残さない）
+    if (typeof p.listAppDataKeys === "function") {
+      const keys = await p.listAppDataKeys(MEMO_CONNECTION_CANDIDATES_APP_DATA_KEY);
+      if (!keys.includes(MEMO_CONNECTION_CANDIDATES_APP_DATA_KEY)) return null;
+    }
+    return parseMemoConnectionCandidateFileFull(await p.readAppData(MEMO_CONNECTION_CANDIDATES_APP_DATA_KEY));
+  } catch {
+    return null;
+  }
+}
 
-/** 候補の組の一覧。読めるまでは空 */
-export function useMemoConnectionCandidatePairs(): readonly MemoConnectionCandidatePair[] {
-  const [pairs, setPairs] = useState<readonly MemoConnectionCandidatePair[]>(NO_PAIRS);
+/** 起動中に 1 回だけ読み込み、いまのファイルを返す */
+export async function loadMemoConnectionCandidateFile(): Promise<MemoConnectionCandidateFile | null> {
+  const p = activeProviderOrNull();
+  if (loaded && loadedFor !== p) loaded = null;
+  if (!loaded) {
+    loadedFor = p;
+    loaded = readFile(p).then((f) => {
+      // 読んでいる間に保存先が切り替わっていたら、古い保存先の中身を配らない
+      if (loadedFor === p) publish(f);
+    });
+  }
+  await loaded;
+  return currentFile;
+}
+
+/** ファイルを保存して、購読側へ反映する。書き込めないプロバイダでは false（何もしない） */
+export async function saveMemoConnectionCandidateFile(file: MemoConnectionCandidateFile): Promise<boolean> {
+  const p = getActiveProvider();
+  if (typeof p.writeAppData !== "function") return false;
+  await p.writeAppData(MEMO_CONNECTION_CANDIDATES_APP_DATA_KEY, file);
+  if (loadedFor !== p) {
+    loadedFor = p;
+    loaded = Promise.resolve();
+  }
+  loaded ??= Promise.resolve();
+  publish(file);
+  return true;
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/**
+ * 候補の組の一覧（AI の組が先）。読めるまでは空。
+ * reloadKey が変わると読み直す（アプリの根元では保存先を渡す。保存先が決まる前に読んだ空の結果を使い回さないため）
+ */
+export function useMemoConnectionCandidatePairs(reloadKey?: unknown): readonly MemoConnectionCandidatePair[] {
+  const [pairs, setPairs] = useState<readonly MemoConnectionCandidatePair[]>(snapshot);
   useEffect(() => {
     let alive = true;
-    loaded ??= loadPairs();
-    void loaded.then((p) => {
-      if (alive && p.length > 0) setPairs(p);
+    const unsub = subscribe(() => {
+      if (alive) setPairs(snapshot);
+    });
+    void loadMemoConnectionCandidateFile().then(() => {
+      if (alive) setPairs(snapshot);
     });
     return () => {
       alive = false;
+      unsub();
     };
-  }, []);
+  }, [reloadKey]);
   return pairs;
 }
 
 /** テスト用: 読み込みをやり直す */
 export function __resetMemoConnectionCandidatesForTest(): void {
   loaded = null;
+  loadedFor = null;
+  currentFile = null;
+  snapshot = Object.freeze([]);
+  listeners.clear();
 }

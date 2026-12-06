@@ -103,6 +103,14 @@ Every memo carries two buttons, **Makes sense** (thumbs-up) and **Spark** (light
 
 The same two buttons are on each memo in the right-hand panel that lists the memos attached to a material or a note, so you can react while you read them. They are also in the **New Memo** window (<kbd>⌘</kbd><kbd>⇧</kbd><kbd>M</kbd>): choose **Makes sense**, **Spark**, or both while you write, and they are attached to the memo when it is saved.
 
+### Memos that might connect {#memo-connections}
+
+In the right-hand panel of a material or a note, a few **Memos that might connect** can appear just below each memo. They are memos you wrote elsewhere whose wording is close in meaning. Memos attached to the same material or the same note are not offered, since they are expected to be related. The app rebuilds the suggestions when memos are added or edited (it measures closeness in meaning with the [embeddings](/how-search-works) you have set up; no text-writing AI is used).
+
+If you see a link, press **Keep**. You can add a short note on what the two share (keeping works without one). Press × on a suggestion that is not a match, and it is not offered there again. Kept connections are listed under **Connections**, just below **Memos** in the left navigation.
+
+On the **Connections** page, **Ask AI to pick candidates again** has AI pick the suggestions again. It looks for memos whose topics are far apart but whose way of thinking is the same, and adds one sentence on what is alike. The sentence appears under the other memo, marked **AI:**. This runs only when you press the button, and it sends the memo text (up to 800 characters per memo) to the AI model you set up.
+
 ## Putting memos into notes
 
 A memo is raw material; sooner or later you pull it into a note.

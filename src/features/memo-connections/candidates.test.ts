@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { CaptureEntry, CaptureIndex } from "../mobile-capture";
 import {
   groupMemoConnectionCandidatesByOwn,
+  orderedMemoConnectionPairs,
   parseMemoConnectionCandidateFile,
+  parseMemoConnectionCandidateFileFull,
   selectMemoConnectionCandidates,
 } from "./candidates";
 import { memoConnectionKey, type MemoConnectionRecord } from "./memo-connection-store";
@@ -150,5 +152,50 @@ describe("groupMemoConnectionCandidatesByOwn", () => {
     ];
     const g = groupMemoConnectionCandidatesByOwn(o, i, pairs, kept("o1", "k1"), {}, 2);
     expect(g.get("o1")?.map((c) => c.candidate.id)).toEqual(["k1", "x1", "x2"]);
+  });
+});
+
+describe("parseMemoConnectionCandidateFileFull / 並び順", () => {
+  const raw = {
+    version: 1,
+    generatedAt: AT,
+    basis: "abc",
+    model: "m",
+    pairs: [{ own: "o1", candidate: "x1" }],
+    ai: {
+      generatedAt: AT,
+      pairs: [
+        { own: "o1", candidate: "x2", reason: "  似ている  " },
+        { own: "o1", candidate: "x3", reason: "" },
+        { own: "o1", candidate: "x4" },
+        { own: "o1", candidate: "x1", reason: "あ".repeat(300) },
+      ],
+    },
+  };
+
+  it("basis・ai を読み、reason は 200 字で切り、空は捨てる。pairs の戻り値は変わらない", () => {
+    const f = parseMemoConnectionCandidateFileFull(raw)!;
+    expect(f.basis).toBe("abc");
+    expect(f.ai?.pairs.map((p) => p.candidate)).toEqual(["x2", "x1"]);
+    expect(f.ai?.pairs[0].reason).toBe("似ている");
+    expect(f.ai?.pairs[1].reason).toHaveLength(200);
+    expect(parseMemoConnectionCandidateFile(raw)).toEqual([{ own: "o1", candidate: "x1" }]);
+    expect(parseMemoConnectionCandidateFileFull({ version: 1, generatedAt: AT, pairs: [] })?.ai).toBeUndefined();
+  });
+
+  it("AI の組が先に並び、reason が candidate に入る（重なる相手は AI 側が勝つ）", () => {
+    const pairs = orderedMemoConnectionPairs(parseMemoConnectionCandidateFileFull(raw));
+    expect(pairs.map((p) => p.candidate)).toEqual(["x2", "x1", "x1"]);
+    const idx = index([memo("o1"), memo("x1"), memo("x2")]);
+    const res = selectMemoConnectionCandidates([memo("o1")], idx, pairs, {}, {});
+    expect(res.map((c) => c.candidate.id)).toEqual(["x2", "x1"]);
+    expect(res[0].reason).toBe("似ている");
+    expect(res[1].reason).toHaveLength(200);
+  });
+
+  it("AI の組が無ければ reason は付かない", () => {
+    const pairs = orderedMemoConnectionPairs({ version: 1, generatedAt: AT, pairs: [{ own: "o1", candidate: "x1" }] });
+    const res = selectMemoConnectionCandidates([memo("o1")], index([memo("o1"), memo("x1")]), pairs, {}, {});
+    expect(res[0].reason).toBeUndefined();
   });
 });

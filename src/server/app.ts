@@ -17,6 +17,7 @@ import provRoutes from "./routes/prov.js";
 import translateRoutes from "./routes/translate.js";
 import meetingRoutes from "./routes/meeting.js";
 import paperNotesRoutes from "./routes/paper-notes.js";
+import memoConnectionsRoutes from "./routes/memo-connections.js";
 import storageRoutes from "./routes/storage.js";
 import mcpRoutes from "./routes/mcp.js";
 import worldGroundingRoutes from "./routes/world-grounding.js";
@@ -293,6 +294,7 @@ export function createApp(options: CreateAppOptions = { mode: "node" }): Hono {
   app.route("/api/translate", translateRoutes);
   app.route("/api/meeting", meetingRoutes);
   app.route("/api/paper-notes", paperNotesRoutes);
+  app.route("/api/memo-connections", memoConnectionsRoutes);
   app.route("/api/storage", storageRoutes);
   app.route("/api/mcp", mcpRoutes);
   app.route("/api/mcp-apps", mcpAppsRoutes);

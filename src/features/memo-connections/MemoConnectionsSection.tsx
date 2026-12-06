@@ -2,8 +2,9 @@
 // 開いている場所のメモ（ownMemos）を渡すと、メモ 1 件ごとの候補を返す。
 // 使う側は、各メモのすぐ下で renderFor(memo.id) を呼ぶ。候補が無いメモでは何も出ない。
 
-import { useCallback, useMemo, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, type ReactNode } from "react";
 import type { CaptureEntry, CaptureIndex } from "../mobile-capture";
+import { ensureMemoConnectionCandidates } from "./generate";
 import { MemoConnectionSuggestions, type SavedMemoConnection } from "./MemoConnectionSuggestions";
 import {
   MEMO_CONNECTION_PER_MEMO_VISIBLE,
@@ -27,6 +28,17 @@ export function useMemoConnectionsForMemos(
   via: string = "panel",
 ): (memoId: string) => ReactNode {
   const pairs = useMemoConnectionCandidatePairs();
+  // 候補のファイルが今のメモに合っていなければ、手の空いたときに作り直す（失敗は静かにあきらめる）
+  useEffect(() => {
+    if (!captureIndex) return;
+    const run = () => void ensureMemoConnectionCandidates(captureIndex);
+    if (typeof requestIdleCallback === "function") {
+      const id = requestIdleCallback(run, { timeout: 5000 });
+      return () => cancelIdleCallback(id);
+    }
+    const id = setTimeout(run, 500);
+    return () => clearTimeout(id);
+  }, [captureIndex]);
   const { connections, dismissed } = useMemoConnections();
   const grouped = useMemo(
     () => groupMemoConnectionCandidatesByOwn(ownMemos, captureIndex, pairs, connections, dismissed),

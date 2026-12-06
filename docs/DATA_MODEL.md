@@ -4552,9 +4552,17 @@ Defined in `src/lib/storage/types.ts`. The methods cluster into:
   entries. A connection is a record about two memos, not a memo: it is not
   listed, searched or quoted as one, and deleting a memo leaves the record in
   place. It follows the same write rule as `reactions`), suggested memo pairs
-  (`memo-connection-candidates`; `{ version: 1, generatedAt, pairs: [{ own,
-  candidate }] }`, best first — an experimental, read-only input: the app
-  never writes it, and when the key is absent no suggestions are shown), the
+  (`memo-connection-candidates`; `{ version: 1, generatedAt, basis?, model?,
+  pairs: [{ own, candidate }], ai?: { generatedAt, model?, pairs: [{ own,
+  candidate, reason }] } }`, best first. The app writes it: `pairs` is rebuilt
+  from memo embeddings (closest first, up to 5 per memo, never two memos
+  attached to the same material or note) whenever `basis` — a hash of the
+  eligible memos' ids and edit times — no longer matches; `ai` is written
+  only when the user asks AI to pick again, holds the pairs the model chose
+  with a one-sentence `reason` (at most 200 characters), and is kept when
+  `pairs` is rebuilt. `ai` pairs are shown before `pairs`. A file written by
+  older versions or by hand, without `basis`, is read as is and rebuilt on
+  the next pass), the
   user's own chart figure types
   (`chart-types`; one file, `{ version: 1, types }` — each entry is a
   figure type in the exchange format `{ format: "graphium-chart-type",
