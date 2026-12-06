@@ -103,13 +103,13 @@ Every memo carries two buttons, **Makes sense** (thumbs-up) and **Spark** (light
 
 The same two buttons are on each memo in the right-hand panel that lists the memos attached to a material or a note, so you can react while you read them. They are also in the **New Memo** window (<kbd>⌘</kbd><kbd>⇧</kbd><kbd>M</kbd>): choose **Makes sense**, **Spark**, or both while you write, and they are attached to the memo when it is saved.
 
-### Memos that might connect {#memo-connections}
+### Related memos {#memo-connections}
 
-In the right-hand panel of a material or a note, a few **Memos that might connect** can appear just below each memo. They are memos you wrote elsewhere. Each memo gets up to five: the three closest in meaning, and two taken from further down the list, so that not every suggestion is on the same topic. Memos attached to the same material or the same note are not offered, since they are expected to be related. The app rebuilds the suggestions when memos are added or edited (it measures closeness in meaning with the [embeddings](/how-search-works) you have set up; no text-writing AI is used for this).
+In the right-hand panel of a material or a note, a few **Related memos** can appear just below each memo. They are memos you wrote elsewhere. Each memo gets up to five: the three closest in meaning, and two taken from further down the list, so that not every suggestion is on the same topic. Memos attached to the same material or the same note are not offered, since they are expected to be related. The app rebuilds the suggestions when memos are added or edited (it measures closeness in meaning with the [embeddings](/how-search-works) you have set up; no text-writing AI is used for this).
 
 If you see a link, press **Keep**. You can add a short note on what the two share (keeping works without one). Press × on a suggestion that is not a match, and it is not offered there again. Kept connections are listed under **Connections**, just below **Memos** in the left navigation.
 
-If you have set up an AI model, memos you marked with **Spark** also get partners picked by AI. It looks for memos whose topics are far apart but whose way of thinking is the same, and adds one sentence on what is alike. These come first under the memo, with the sentence marked **AI:**. Each memo is sent once, when you mark it (and again only after you edit it): its text and its candidates, up to 800 characters each, go to the same AI model used for polishing and summarizing. To stop this, turn off **Let AI also look for memos that might connect** in **Settings** → **AI** → **Knowledge**; the suggestions from embeddings still appear.
+If you have set up an AI model, memos you marked with **Spark** also get partners picked by AI. It looks for memos whose topics are far apart but whose way of thinking is the same, and adds one sentence on what is alike. These come first under the memo, with the sentence marked **AI:**. Each memo is sent once, when you mark it (and again only after you edit it): its text and its candidates, up to 800 characters each, go to the same AI model used for polishing and summarizing. To stop this, turn off **Let AI also find related memos** in **Settings** → **AI** → **Knowledge**; the suggestions from embeddings still appear.
 
 ## Putting memos into notes
 
