@@ -23,9 +23,13 @@ vi.mock("../../lib/pdfjs-config", () => ({}));
 // BlockNote 実体は jsdom で描けないので、本文（document）と変更通知だけを持つ偽エディタに
 // 差し替える（side-peek.unmount-save.test.tsx と同じ）
 type FakeEditorEntry = { editor: { document: any[] }; onChange?: () => void; initialContent: any[] };
-const editors = vi.hoisted(() => ({ list: [] as FakeEditorEntry[] }));
+// normalize: エディタが読み込んだ本文を自分の形に直す動き（BlockNote は表を完全な形に直す）を真似る
+const editors = vi.hoisted(() => ({
+  list: [] as FakeEditorEntry[],
+  normalize: null as ((blocks: any[]) => any[]) | null,
+}));
 vi.mock("../../base/editor", async () => {
-  const { useEffect } = await import("react");
+  const { useEffect, useState } = await import("react");
   return {
     SandboxEditor: ({
       initialContent,
@@ -36,13 +40,20 @@ vi.mock("../../base/editor", async () => {
       onEditorReady?: (editor: any) => void;
       onChange?: () => void;
     }) => {
-      useEffect(() => {
-        const editor = {
-          document: initialContent ?? [],
+      // 実物と同じく、エディタは 1 回の表示につき 1 つ（StrictMode で effect が 2 回走っても
+      // 同じものを渡す）
+      const [editor] = useState(() => {
+        const e = {
+          document: editors.normalize ? editors.normalize(initialContent ?? []) : (initialContent ?? []),
           domElement: document.createElement("div"),
-          getBlock: (id: string) => editor.document.find((b: any) => b.id === id) ?? null,
-          updateBlock: () => {},
+          getBlock: (id: string) => e.document.find((b: any) => b.id === id) ?? null,
+          updateBlock: (id: string, patch: any) => {
+            e.document = e.document.map((b: any) => (b.id === id ? { ...b, ...patch } : b));
+          },
         };
+        return e;
+      });
+      useEffect(() => {
         editors.list.push({ editor, onChange, initialContent: initialContent ?? [] });
         onEditorReady?.(editor);
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -187,6 +198,63 @@ function docFromNewerApp(): GraphiumDocument {
   } as unknown as GraphiumDocument;
 }
 
+/**
+ * アプリの外（MCP など）で作られたノート。表は短い形（props なし・列幅なし・セルは素の配列）で、
+ * 行の identity もまだ無い
+ */
+function docWithShortFormTable(): GraphiumDocument {
+  const cell = (text: string) => [{ type: "text", text, styles: {} }];
+  return {
+    version: 6,
+    title: "ノート",
+    pages: [
+      {
+        id: "p1",
+        title: "ノート",
+        blocks: [
+          paragraph("本文"),
+          {
+            id: "t1",
+            type: "table",
+            content: {
+              type: "tableContent",
+              rows: [{ cells: [cell("モデル"), cell("結果")] }, { cells: [cell("A"), cell("9/9")] }],
+            },
+            children: [],
+          },
+        ],
+        labels: {},
+        provLinks: [],
+        knowledgeLinks: [],
+      },
+    ],
+    createdAt: "2026-12-05T00:00:00.000Z",
+    modifiedAt: "2026-12-05T00:00:00.000Z",
+  } as unknown as GraphiumDocument;
+}
+
+/** BlockNote が表を読み込むときの直し方（props・列幅・tableCell）を真似る */
+function normalizeTablesLikeBlockNote(blocks: any[]): any[] {
+  const cellProps = { colspan: 1, rowspan: 1, backgroundColor: "default", textColor: "default", textAlignment: "left" };
+  return blocks.map((b) =>
+    b.type !== "table"
+      ? b
+      : {
+          ...b,
+          props: { textColor: "default" },
+          content: {
+            type: "tableContent",
+            columnWidths: b.content.rows[0].cells.map(() => null),
+            rows: b.content.rows.map((row: any) => ({
+              cells: row.cells.map((c: any) =>
+                Array.isArray(c) ? { type: "tableCell", content: c, props: cellProps } : c,
+              ),
+            })),
+          },
+        },
+  );
+}
+
 function Wrap({ children }: { children: ReactNode }) {
   return (
     <StrictMode>
@@ -220,6 +288,7 @@ afterEach(async () => {
   cleanup();
   await waitFor(() => expect(pendingPeekSave("n1")).toBeNull());
   editors.list = [];
+  editors.normalize = null;
   storage.files.clear();
   storage.saves = [];
 });
@@ -260,6 +329,51 @@ describe("SidePeek: no-write-on-open", () => {
 
     await pressSave(container);
     expect(storage.saves).toEqual([]);
+  });
+
+  it("アプリの外で作られた表入りのノートを開いて何もしない → 書き込みが 0 回。未保存にならない", async () => {
+    // エディタが表を完全な形に直し、行の identity も振る。ファイルの形とは違うが、
+    // 利用者は何も変えていないので書かない（書くと更新日時が進み、ホームに「更新」の行が出る）
+    editors.normalize = normalizeTablesLikeBlockNote;
+    const doc = docWithShortFormTable();
+    storage.files.set("n1", doc);
+    const { container } = render(
+      <SidePeek noteId="n1" cachedDoc={doc} onClose={() => {}} onNavigate={() => {}} inline />,
+      { wrapper: Wrap },
+    );
+    await waitFor(() => expect(editors.list.length).toBeGreaterThan(0));
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(container.textContent).not.toContain("Unsaved");
+
+    await pressSave(container);
+    expect(storage.saves).toEqual([]);
+  });
+
+  it("アプリの外で作られた表入りのノートも、本文を変えれば書き込む。表は直した形で入る", async () => {
+    editors.normalize = normalizeTablesLikeBlockNote;
+    const doc = docWithShortFormTable();
+    storage.files.set("n1", doc);
+    const { container } = render(
+      <SidePeek noteId="n1" cachedDoc={doc} onClose={() => {}} onNavigate={() => {}} inline />,
+      { wrapper: Wrap },
+    );
+    await waitFor(() => expect(editors.list.length).toBeGreaterThan(0));
+    const entry = editors.list[editors.list.length - 1];
+    entry.editor.document = [paragraph("変えた"), ...entry.editor.document.slice(1)];
+    await act(async () => {
+      entry.onChange?.();
+    });
+
+    await pressSave(container);
+    await waitFor(() => expect(storage.saves).toHaveLength(1));
+    const table = storage.saves[0].pages[0].blocks[1];
+    expect(table.content.columnWidths).toEqual([null, null]);
+    expect(table.content.rows[1].cells[0].type).toBe("tableCell");
+    // 行の identity も一緒に書かれる（見出しの行は除く）
+    expect(table.content.rows[1].cells[0].content[0].styles.tableRowIdentity).toMatch(/^row_/);
   });
 
   it("開いたあと本文を 1 文字変えると書き込む。更新日時が進む", async () => {

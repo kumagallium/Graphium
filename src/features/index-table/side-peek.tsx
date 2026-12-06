@@ -49,7 +49,7 @@ import { drainExternalChanges } from "../../lib/external-changes";
 import { copyBodyWidthFields } from "../paper-mode/bulk-body-width";
 import { isIncomingDocNewer } from "../../hooks/doc-recency";
 import { getActiveProvider } from "../../lib/storage/registry";
-import { buildSavedPageFields, buildSavedForm, saveNoteDoc } from "@features/note-save";
+import { buildSavedPageFields, buildSavedForm, buildOpenedForm, saveNoteDoc } from "@features/note-save";
 import { SandboxEditor } from "../../base/editor";
 import { ContextBadge } from "../note-context/ContextBadge";
 import { ContextTagPicker } from "../note-context/ContextTagPicker";
@@ -667,6 +667,47 @@ function SidePeekInner({
   // doc が実際にディスクにある形なら設定する。直前のピークの書き出しが失敗した doc を
   // 引き継ぐとき（unsaved=true）は基準にしない（null=まだ分からない。次の保存は必ず書く）
   const lastSavedFormRef = useRef<string | null>(null);
+  // 開いた doc（基準をエディタの本文で取り直すまで持つ）と、エディタを作った元の本文。
+  // エディタは読み込んだ本文を自分の形に直すので（アプリの外で作られたノートの表など）、
+  // ファイルの形のままを基準にすると開いただけで書き込む。settleOpenedBaseline が、
+  // エディタの用意と open() の両方が済んだ時点で、基準の本文をエディタのものに差し替える
+  const openedDocRef = useRef<GraphiumDocument | null>(null);
+  const editorMountBlocksRef = useRef<unknown[] | null | undefined>(undefined);
+  // エディタが読み込んだ直後の本文（どの本文から作ったエディタのものか、と対で持つ）。
+  // エディタの用意ができた最初の 1 回だけ読む（その時点では利用者はまだ何も打てない）。
+  // 以後は読み直さない — あとから読むと、保存に渡していない編集が基準に混ざり、
+  // その編集が書かれなくなる。open() がもう一度走って基準がファイルの形に戻ったときは、
+  // 控えたこの本文で基準を作り直す
+  // blocks が null は「読めなかった」。あとから読み直さない（ファイルの形の基準のままにする）
+  const openedEditorBlocksRef = useRef<{ source: unknown; blocks: unknown[] | null } | null>(null);
+  // 取り直した基準（いまの基準がこれと同じなら、開いてからまだ 1 度も保存していない）
+  const settledOpenedFormRef = useRef<string | null>(null);
+  const settleOpenedBaseline = useCallback(() => {
+    const editor = editorRef.current;
+    const opened = openedDocRef.current;
+    if (!editor || !opened) return;
+    // 保存しないページ（版のスナップショット・新しい版のページ）は基準を使わない
+    if (noteId.startsWith("snapshot:") || isNewerDocumentVersion(opened)) return;
+    // エディタが別の本文から作られている・基準がもう進んでいる（保存した）ときは触らない
+    const source = opened.pages?.[0]?.blocks ?? null;
+    if (editorMountBlocksRef.current !== source) return;
+    if (lastSavedFormRef.current !== buildSavedForm(opened)) return;
+    try {
+      if (openedEditorBlocksRef.current?.source !== source) {
+        // 先に「読めなかった」で控える（下の読み取りが失敗しても、あとから読み直さない）
+        openedEditorBlocksRef.current = { source, blocks: null };
+        // 本文の読み取り（captureCurrentDoc）と同じく、表の行の identity もここで揃える
+        openedEditorBlocksRef.current = { source, blocks: syncTableRowIdentitiesToEditor(editor) };
+      }
+      const blocks = openedEditorBlocksRef.current.blocks;
+      if (!blocks) return;
+      const form = buildOpenedForm(opened, blocks);
+      lastSavedFormRef.current = form;
+      settledOpenedFormRef.current = form;
+    } catch {
+      // 取り直せなければファイルの形の基準のまま（これまでどおり）
+    }
+  }, [noteId]);
   // アンマウント済みか。後片付けの書き出しの後に届く変更通知で自動保存を張らないため
   const unmountedRef = useRef(false);
   // 外から内容が差し替わると決まった（applyExternalDoc）。外枠が作り直すまでの隙間に届く変更通知と、
@@ -798,6 +839,10 @@ function SidePeekInner({
       // 「最後に保存先にあった形」の基準（no-write-on-open）。unsaved で開くとき
       // （直前のピークの書き出し失敗を引き継ぐ）は d がまだディスクに無いので基準にしない
       lastSavedFormRef.current = unsaved ? null : buildSavedForm(d);
+      // エディタが先に用意できていれば、基準の本文をエディタのものに差し替える
+      // （まだなら handleEditorReady が行う）
+      openedDocRef.current = unsaved ? null : d;
+      settleOpenedBaseline();
       // 文脈ラベル（タイトル直下のタグ行）は開いた doc から一度だけ取り込む。以降の
       // 本文編集による doc 変化では取り直さない（ローカル state が正）
       setPeekContexts(normalizeNoteContexts(d.noteContexts) ?? []);
@@ -948,6 +993,8 @@ function SidePeekInner({
   const handleEditorReady = useCallback((editor: any) => {
     editorRef.current = editor;
     setSidePeekEditor(editor);
+    // 開いただけで書き込まない: 基準の本文を、エディタが読み込んだ直後のものに差し替える
+    settleOpenedBaseline();
     // mention-live: リンクの復元がエディタ実体より先に終わっていた場合はここで拾う
     // （上の doc effect の時点ではエディタがまだ無く flushPending を呼べなかった）
     if (linksRestoredRef.current) {
@@ -1594,6 +1641,15 @@ function SidePeekInner({
   // （cachedDoc を優先すると title 編集が stale な cachedDoc.title に固定され、
   //  サイドピークで「タイトルが変えられない」不具合になる。）
   const effectiveDoc = doc ?? initialCachedDoc;
+  // エディタを作った元の本文を控える（描画の条件は下の SandboxEditor と同じ）。
+  // エディタは最初の initialContent しか読まないので、出ている間は最初の値を保つ
+  if (loading || error || !effectiveDoc) {
+    // エディタが外れた。次に出るエディタは作り直しなので、控えた本文も捨てる
+    editorMountBlocksRef.current = undefined;
+    openedEditorBlocksRef.current = null;
+  } else if (editorMountBlocksRef.current === undefined) {
+    editorMountBlocksRef.current = effectiveDoc.pages?.[0]?.blocks ?? null;
+  }
   // 新しい版のアプリが保存したページ（関所）。読むだけで開き、保存しない。版 6 以下では false
   const newerVersion = isNewerDocumentVersion(effectiveDoc);
   const [checkingNewerUpdate, setCheckingNewerUpdate] = useState(false);
@@ -1841,7 +1897,15 @@ function SidePeekInner({
         // 「最後に保存先にあった形」も書いた doc に合わせる（未保存にはしない・書き込まない）
         applyBodyWidth: (_width, savedDoc) => {
           if (docRef.current) docRef.current = copyBodyWidthFields(docRef.current, savedDoc);
-          if (lastSavedFormRef.current !== null) lastSavedFormRef.current = buildSavedForm(savedDoc);
+          if (lastSavedFormRef.current !== null) {
+            // 開いてからまだ保存していなければ、ファイルの本文は開いたときのまま（エディタが
+            // 直す前の形）。基準の本文は、開いたときと同じくエディタが読み込んだ直後のものにする
+            const blocks = openedEditorBlocksRef.current?.blocks;
+            const untouched = lastSavedFormRef.current === settledOpenedFormRef.current;
+            const form = untouched && blocks ? buildOpenedForm(savedDoc, blocks) : buildSavedForm(savedDoc);
+            lastSavedFormRef.current = form;
+            if (untouched && blocks) settledOpenedFormRef.current = form;
+          }
         },
         // 開いているページが外から書き換わった（ナレッジの保守の取り消し）。呼ぶ側は先に
         // flushPeekSaves で未保存を書き出している。念のため、未保存の編集・書き込み中の保存・
