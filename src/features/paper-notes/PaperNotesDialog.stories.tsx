@@ -4,6 +4,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { PaperNotesDialogView } from "./PaperNotesDialogView";
 import type { PaperPlaceLine } from "./outline";
 import type { PaperRecord } from "./types";
+import { storyPhotoImages as images } from "../asset-browser/MediaPickerTile.fixtures";
 
 const meta: Meta<typeof PaperNotesDialogView> = {
   title: "Molecules/PaperNotesDialog",
@@ -95,10 +96,6 @@ const records: PaperRecord[] = [
   rec("e9", { read: "パンの端に落書き", kind: "skip", prevKind: "add", step: null, box: [0.7, 0.02, 0.2, 0.04] }),
 ];
 
-const images = [
-  { fileId: "f1", name: "IMG_2041.jpg", uploadedAt: "2026-12-02T18:30:00+09:00" },
-  { fileId: "f2", name: "パン作りの記録.png", uploadedAt: "2026-11-28T09:10:00+09:00" },
-];
 
 export const Pick: Story = { args: { stage: "pick", images } };
 export const PickNoImages: Story = { args: { stage: "pick", images: [] } };

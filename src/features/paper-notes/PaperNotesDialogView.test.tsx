@@ -199,3 +199,44 @@ describe("PaperNotesDialogView 工程の図（memoTargets.boxes）", () => {
     expect(selects[0].value).toBe("boxmemo");
   });
 });
+
+describe("写真を選ぶ段: 素材の写真を縮小表示で並べる", () => {
+  const img = (fileId: string, name: string) => ({
+    fileId,
+    name,
+    type: "image" as const,
+    mimeType: "image/jpeg",
+    url: `https://example.com/${fileId}.jpg`,
+    thumbnailUrl: `https://example.com/${fileId}.jpg`,
+    uploadedAt: "2026-12-01T00:00:00Z",
+    usedIn: [],
+  });
+  const images = [img("f1", "IMG_2041.jpg"), img("f2", "パン作りの記録.png"), img("f3", "IMG_2038.jpg")];
+
+  it("画像ブロックの素材ピッカーと同じ 1 枚（名前つき）で並び、押すとその素材を読みに行く", () => {
+    const onPickMaterial = vi.fn();
+    render(
+      <LocaleProvider>
+        <PaperNotesDialogView stage="pick" onClose={() => {}} images={images} onPickMaterial={onPickMaterial} />
+      </LocaleProvider>,
+    );
+    const gallery = screen.getByTestId("paper-notes-gallery");
+    expect(gallery.className).toContain("grid-cols-4");
+    expect(gallery.querySelectorAll("button")).toHaveLength(3);
+    fireEvent.click(screen.getByTitle("パン作りの記録.png"));
+    expect(onPickMaterial).toHaveBeenCalledWith("f2");
+  });
+
+  it("名前で絞れる。当たらなければ空の案内を出す", () => {
+    render(
+      <LocaleProvider>
+        <PaperNotesDialogView stage="pick" onClose={() => {}} images={images} />
+      </LocaleProvider>,
+    );
+    const search = screen.getByRole("textbox");
+    fireEvent.change(search, { target: { value: "img_20" } });
+    expect(screen.getByTestId("paper-notes-gallery").querySelectorAll("button")).toHaveLength(2);
+    fireEvent.change(search, { target: { value: "zzz" } });
+    expect(screen.queryByTestId("paper-notes-gallery")).toBeNull();
+  });
+});
