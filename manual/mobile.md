@@ -103,9 +103,11 @@ Every memo carries two buttons, **Makes sense** (thumbs-up) and **Spark** (light
 
 The same two buttons are on each memo in the right-hand panel that lists the memos attached to a material or a note, so you can react while you read them. They are also in the **New Memo** window (<kbd>⌘</kbd><kbd>⇧</kbd><kbd>M</kbd>): choose **Makes sense**, **Spark**, or both while you write, and they are attached to the memo when it is saved.
 
-### Related memos {#memo-connections}
+### Related memos <Badge type="tip" text="Added in v0.196.0 (2026-12-06)" /> {#memo-connections}
 
 In the right-hand panel of a material or a note, a few **Related memos** can appear just below each memo. They are memos you wrote elsewhere. Each memo gets up to five: the three closest in meaning, and two taken from further down the list, so that not every suggestion is on the same topic. Memos attached to the same material or the same note are not offered, since they are expected to be related. The app rebuilds the suggestions when memos are added or edited (it measures closeness in meaning with the [embeddings](/how-search-works) you have set up; no text-writing AI is used for this).
+
+![Two memos in the right-hand panel, each with Related memos just below. The first memo is marked Spark, so its first suggestion was picked by AI and carries a line starting with AI:; the next one is close in meaning, and 1 more is folded. Each suggestion shows where it was written, its date, × and Keep.](/screenshots/memo-related.png)
 
 If you see a link, press **Keep**. You can add a short note on what the two share (keeping works without one). Press × on a suggestion that is not a match, and it is not offered there again. Kept connections are listed under **Connections**, just below **Memos** in the left navigation.
 

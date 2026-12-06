@@ -1,18 +1,20 @@
 // 紙の写真から書き込みを入れるダイアログ（表示だけ。状態・読み取り・ノートへの書き込みは PaperNotesDialog が持つ）
 // 4 段階: pick（写真を選ぶ）→ reading（読み取り中）→ review（写真を見ながら確かめる）／ error
 
-import { useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, ImageIcon, Loader2, Upload, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, ChevronRight, Loader2, Upload, X } from "lucide-react";
 import { DIALOG_LAYER } from "@/ui/z-layers";
 import { useT } from "../../i18n";
-import { formatDateTime } from "../../lib/format-datetime";
+import type { MediaIndexEntry } from "../asset-browser/media-index";
+import { MediaPickerTile } from "../asset-browser/MediaPickerTile";
 import { cellColName, cellRowName, fillTemplate, type PaperPlaceLine } from "./outline";
 import type { PaperRecord, PaperStep } from "./types";
 import { canApply, hasNumber, unresolvedCount } from "./review-state";
 
 export type PaperNotesStage = "pick" | "reading" | "review" | "error";
 
-export type PaperImageOption = { fileId: string; name: string; uploadedAt: string };
+/** 「素材の写真から選ぶ」に並べる素材（画像ブロックの素材ピッカーと同じ縮小表示で出す） */
+export type PaperImageOption = MediaIndexEntry;
 
 export type PaperNotesDialogViewProps = {
   stage: PaperNotesStage;
@@ -68,8 +70,6 @@ const ghostBtn =
 const primaryBtn =
   "rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed";
 
-/** 一覧に出す素材の上限 */
-export const MAX_PICK_IMAGES = 30;
 /** 選んだ書き込みを写真の下で拡大する倍率 */
 const ZOOM = 2.5;
 
@@ -88,7 +88,10 @@ export function PaperNotesDialogView(props: PaperNotesDialogViewProps) {
         role="dialog"
         aria-modal="true"
         aria-label={t("paperNotes.title")}
-        className="bg-background border border-border rounded-lg shadow-2xl w-full max-w-5xl max-h-[85vh] flex flex-col overflow-hidden"
+        // 写真を選ぶ段は、画像ブロックの素材ピッカーと同じ幅（600px）で同じ並びを見せる。確かめる段は写真と一覧を横に並べるので広く
+        className={`bg-background border border-border rounded-lg shadow-2xl w-full ${
+          stage === "pick" ? "max-w-[600px]" : "max-w-5xl"
+        } max-h-[85vh] flex flex-col overflow-hidden`}
       >
         <div className="flex items-center gap-3 px-4 py-3 border-b border-border">
           <h2 className="text-sm font-semibold text-foreground">{t("paperNotes.title")}</h2>
@@ -115,7 +118,12 @@ function PickStage({ images = [], onPickFile, onPickMaterial, pickMessage }: Pap
   const t = useT();
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
-  const shown = images.slice(0, MAX_PICK_IMAGES);
+  const [query, setQuery] = useState("");
+  // 名前で絞る（素材ピッカーの検索と同じ: 大文字小文字を区別しない部分一致）
+  const shown = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return q ? images.filter((im) => im.name.toLowerCase().includes(q)) : images;
+  }, [images, query]);
   return (
     <div className="flex-1 overflow-auto p-4">
       <p className="mb-3 text-xs text-muted-foreground">{t("paperNotes.sendsToAi")}</p>
@@ -158,24 +166,29 @@ function PickStage({ images = [], onPickFile, onPickMaterial, pickMessage }: Pap
           {pickMessage}
         </p>
       )}
-      {shown.length > 0 && (
+      {images.length > 0 && (
         <>
-          <p className="mb-2 mt-4 text-xs text-muted-foreground">{t("paperNotes.pickLabel")}</p>
-          <ul className="flex flex-col gap-2">
-            {shown.map((im) => (
-              <li key={im.fileId}>
-                <button
-                  type="button"
-                  onClick={() => onPickMaterial?.(im.fileId)}
-                  className="flex w-full items-center gap-3 rounded-lg border border-border bg-card p-3 text-left transition-colors hover:border-primary/40 hover:bg-primary/5"
-                >
-                  <ImageIcon size={14} className="shrink-0 text-muted-foreground" aria-hidden />
-                  <span className="min-w-0 flex-1 truncate text-sm text-foreground">{im.name}</span>
-                  <span className="shrink-0 text-[10px] text-muted-foreground">{formatDateTime(im.uploadedAt)}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
+          <div className="mb-2 mt-4 flex items-center gap-3">
+            <p className="text-xs text-muted-foreground">{t("paperNotes.pickLabel")}</p>
+            <span className="text-[10px] text-muted-foreground">{t("asset.count", { count: String(shown.length) })}</span>
+          </div>
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={t("asset.search")}
+            aria-label={t("asset.search")}
+            className="mb-3 w-full text-xs px-3 py-1.5 rounded border border-border bg-background text-foreground placeholder:text-muted-foreground outline-none focus:border-primary transition-colors"
+          />
+          {shown.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">{t("asset.noMedia")}</p>
+          ) : (
+            <div className="grid grid-cols-4 gap-2" data-testid="paper-notes-gallery">
+              {shown.map((im) => (
+                <MediaPickerTile key={im.fileId} entry={im} onSelect={(e) => onPickMaterial?.(e.fileId)} />
+              ))}
+            </div>
+          )}
         </>
       )}
     </div>

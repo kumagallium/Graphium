@@ -55,7 +55,7 @@ The entry point is the button to the left of the microphone at the top right of 
 1. Print the note and write on the paper
 2. Take a photo of the paper
 3. Open the note and press **Add from a photo of paper** at the top right. A dialog titled **Add handwritten notes** opens
-4. Choose the photo: **Choose a file**, drop it onto the dialog, or pick from the list under **Choose from your image materials**. Photos taken with Graphium on your phone appear in that list when the phone uses the same storage as this computer. A photo chosen from a file is saved to your materials. JPEG, PNG and WebP are the safe formats. An iPhone HEIC photo may not open in the browser version; you then see **This photo format could not be opened here**, and the photo is neither saved nor sent
+4. Choose the photo: **Choose a file**, drop it onto the dialog, or pick a thumbnail under **Choose from your image materials**. Your image materials appear in the same grid as when you choose a material for an image block, and you can filter them by name. SVG, GIF and icon images are not shown, because they are not photos of paper. Photos taken with Graphium on your phone appear in that list when the phone uses the same storage as this computer. A photo chosen from a file is saved to your materials. JPEG, PNG and WebP are the safe formats. An iPhone HEIC photo may not open in the browser version; you then see **This photo format could not be opened here**, and the photo is neither saved nor sent
 5. The AI reads the handwriting
 6. Check the list against the photo
 7. Press **Add to note**. Each note is added as a paragraph in its place
