@@ -239,8 +239,8 @@ Images, videos, audio, files, and PDFs can carry a label as a whole block — "t
 
 The drag handle (⠿) menu offers a **Label** submenu for tables and media blocks — the same four labels, applied at block level:
 
-- On a **table**, the hint reads **Each row → one Entity**: every row becomes its own entity, which is why per-cell inline labels are unnecessary. The label shows as a small chip just above the table, aligned to its right edge — click it to change or remove it. <Badge type="tip" text="Added in v0.28.0 (2026-08-04)" />
-- On a **media block**, the hint reads **Whole block = one Entity** — equivalent to labeling it from the toolbar.
+- On a **table**, the hint reads **Each row becomes a separate item**: every row becomes its own entity, which is why per-cell inline labels are unnecessary. The label shows as a small chip just above the table, aligned to its right edge — click it to change or remove it. <Badge type="tip" text="Added in v0.28.0 (2026-08-04)" />
+- On a **media block**, the hint reads **Whole block = one item** — equivalent to labeling it from the toolbar.
 
 ![The Label submenu in the drag-handle menu](/screenshots/label-dropdown.png)
 
@@ -384,7 +384,7 @@ Labels and links also feed graphs that span your whole workspace:
   a fixed size per kind, and the layout groups connected notes into islands
   instead of one undifferentiated cloud. All three layers are always shown.
   The **Display** menu holds the view switches: **Hide references**, **Show
-  isolated**, **Fold leaves** (on/off), **Pull by meaning**, and **Island
+  isolated**, **Group single-link items** (on/off), **Pull by meaning**, and **Island
   center** — **Claim · Insight** when the workspace has a knowledge layer
   (islands are built around topics rather than individual claims, since claims
   usually far outnumber topics), otherwise **Notes**. Zooming out hides the

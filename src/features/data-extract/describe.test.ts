@@ -13,7 +13,7 @@ describe("describeCondition / describeSpec", () => {
       "temperature ≥ 300"
     );
     expect(describeCondition({ column: "comment", op: "contains", value: "ok" }, t)).toBe(
-      'comment を含む "ok"'
+      'comment が "ok" を含む'
     );
     expect(describeCondition({ column: "value", op: "notEmpty" }, t)).toBe("value が空でない");
   });

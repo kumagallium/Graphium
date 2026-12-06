@@ -415,7 +415,7 @@ AI answers sometimes come with a small screen written in HTML: a unit converter,
 
 ## Inserting media
 
-**Image**, **Video**, **Audio**, and **Document** all open the same picker: choose **Upload from file** for something new, or select a material you have already imported. The **Insert as** switch controls the result — **Embed** ("Expand the content inline in the note") or **Link** ("Insert as an @link (content stays collapsed)"). Everything you upload also lands in the material library — see [Materials & citations](/materials-and-citations). To look at an image closely, double-click it — it opens in the full view, and closing it returns you to the note (or select it and use **Open in side peek** in the toolbar for the side peek, with the material's details and the notes that use it); see [Reading materials](/materials-and-citations#reading-materials-side-peek-and-reader-view).
+**Image**, **Video**, **Audio**, and **Document** all open the same picker: choose **Upload from file** for something new, or select a material you have already imported. The **Insert as** switch controls the result — **Embed** ("Expand the content inline in the note") or **Link** ("Insert as an @link (content stays collapsed)"). Everything you upload also lands in the material library — see [Materials & citations](/materials-and-citations). To look at an image closely, double-click it — it opens in the full view, and closing it returns you to the note (or select it and use **Open beside** in the toolbar for the side peek, with the material's details and the notes that use it); see [Reading materials](/materials-and-citations#reading-materials-side-peek-and-reader-view).
 
 ![The Select Images picker opened from the slash menu over a note, with a search box, the Insert as Embed / Link switch, an Upload from file button, and two existing images (proofed-dough.png, oven-panel.png).](/screenshots/media-picker.png)
 
@@ -523,7 +523,7 @@ A table with a note per row is a table built for managing a list of samples, run
 - Fill the first column, then click the row's icon ("Create note for A-01") to generate a linked note for that row. An empty first column shows "Enter the note title in the first column" instead.
 - <Badge type="tip" text="Added in v0.156.2 (2026-11-24)" /> The note made from a row goes into the same [folders](#folders) as the note with the table, so the notes made from a project's plan stay in the project's folder. You can change its folders afterwards.
 - Typing `@` inside a row's first column links the row to an existing note instead.
-- Linked rows offer **Open note** and **Side peek** — the side peek opens the row's note next to the current one, so you can update a run without leaving the plan.
+- Linked rows offer **Open note** and **Open beside** — the side peek opens the row's note next to the current one, so you can update a run without leaving the plan.
 - In a note opened in the side peek, you can also give a table a note per row, create a note from a row's icon, and link a row to an existing note by typing `@`. Either way, the row's note is linked to the note shown in the peek, and the peek stays on the table instead of switching to the row's note — click the row's name to open it there.
 
 Such a table is an ordinary table with the row-to-note behavior switched on, so any existing table can become one (and stop being one) at any time.

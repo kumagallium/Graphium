@@ -20,19 +20,19 @@ You can also ground several items at once. In the Claims or Insights list, a **W
 
 ## Reading the verdict
 
-The verdict appears as a chip in the banner, phrased as the knowledge base's position (hover it to see **KB position** and the rationale):
+The verdict appears as a chip in the banner, phrased as the knowledge base's position (hover it to see **Check result** and the rationale):
 
 | Chip | What it means |
 |---|---|
 | **Aligned with established** | The claim lines up with well-established, textbook-level knowledge. |
 | **Aligned with supported** | The claim lines up with knowledge that has published support, but is less settled. |
-| **KB sees as weakly-grounded** | The knowledge base found only weak grounding for this claim. |
-| **KB has counter-evidence** | The knowledge base holds evidence that cuts against the claim. |
-| **Checked · no KB match** | The check ran, but nothing matched — the claim is neither supported nor refuted. |
+| **Weakly grounded** | The knowledge base found only weak grounding for this claim. |
+| **Counter-evidence exists** | The knowledge base holds evidence that cuts against the claim. |
+| **Checked · no match** | The check ran, but nothing matched — the claim is neither supported nor refuted. |
 
 For the full picture, scroll to the bottom of the item. A **World check** section shows the **Rationale**, the **Sources** (each one a link you can open), the **Matched keywords**, and **Checked by** — which tells you whether the answer came from the local knowledge base, from a web-evidence-backed judgment, or from a model answering from its own knowledge.
 
-When two insights ground to the same world fact, Graphium links them: the section **Insights grounded to the same world fact** lists other insights that touched the world at the same point. This is a connection an isolated AI answer cannot hold for you.
+When two insights ground to the same world fact, Graphium links them: the section **Insights linked to the same reference data entry** lists other insights that touched the world at the same point. This is a connection an isolated AI answer cannot hold for you.
 
 ## Source check: does the source actually say it? <Badge type="tip" text="Added in v0.77.0 (2026-09-17)" />
 
@@ -52,7 +52,7 @@ Run it from the **Check sources** button in a Claim's or Topic's banner (next to
 | **Couldn't tell** | The judge read the source but couldn't decide either way. |
 | **Source unavailable** | The source itself couldn't be checked — see below. |
 
-Open the **Source check details** section at the bottom of the item for the per-source breakdown: each source's judgment, a short rationale, and, when the model's quote could be traced to one exact note block, a **Go to source** link. That link opens the source note, Word file, or Claim it points to — it stops at opening the item, since Graphium has no existing way to scroll straight to one block inside it. <Badge type="tip" text="Added in v0.132.1 (2026-11-14)" /> When the source is a PDF, clicking its name opens it at the page that holds the quote and highlights the quoted sentence; if that sentence can't be found on the rendered page, it just goes to the page shown below the quote. Sources that can't be opened at all (no source recorded, an AI-chat origin, or a Cmd-K answer with no note behind it) aren't rendered as links. For a Topic, each entry also shows the **statement** it checked — the specific sentence, not the whole page. <Badge type="tip" text="Added in v0.133.0 (2026-11-14)" /> If the AI gives no quote but the sentence carries the [source passage it was written from](/knowledge-layer#sources-behind-sentences), and that passage is in the source, the passage is shown as the quote (the judgment is not changed by it, and a sentence judged *Not in source* never gets one). If the passage the AI copied when it wrote the sentence wasn't found in the source, the entry shows that passage too, so you can see what the AI changed.
+Open the **Source check details** section at the bottom of the item for the per-source breakdown: each source's judgment, a short rationale, and, when the model's quote could be traced to one exact note block, a **Open the passage in the source** link. That link opens the source note, Word file, or Claim it points to — it stops at opening the item, since Graphium has no existing way to scroll straight to one block inside it. <Badge type="tip" text="Added in v0.132.1 (2026-11-14)" /> When the source is a PDF, clicking its name opens it at the page that holds the quote and highlights the quoted sentence; if that sentence can't be found on the rendered page, it just goes to the page shown below the quote. Sources that can't be opened at all (no source recorded, an AI-chat origin, or a Cmd-K answer with no note behind it) aren't rendered as links. For a Topic, each entry also shows the **statement** it checked — the specific sentence, not the whole page. <Badge type="tip" text="Added in v0.133.0 (2026-11-14)" /> If the AI gives no quote but the sentence carries the [source passage it was written from](/knowledge-layer#sources-behind-sentences), and that passage is in the source, the passage is shown as the quote (the judgment is not changed by it, and a sentence judged *Not in source* never gets one). If the passage the AI copied when it wrote the sentence wasn't found in the source, the entry shows that passage too, so you can see what the AI changed.
 
 <Badge type="tip" text="Added in v0.80.0 (2026-09-18)" /> When the source is a PDF or a Word file, the quote also shows where in that document it came from — a line right under it reads, for example, **Page 12**, **Pages 12–13**, or **Paragraph 3**. Graphium works this out mechanically from the same text the check just read rather than asking the model, and it never changes the verdict — it only helps you find the passage. If the exact same wording appears more than once in the source, at different pages or paragraphs, Graphium can't tell which one was meant and leaves this line out rather than guess.
 
@@ -136,8 +136,8 @@ A related control with the same name appears when you ask the AI a question: the
 
 ![The Grounding data tab in Settings, listing cached KB entries with verdict filters](/screenshots/grounding-data-tab.png)
 
-- The header shows the entry count, and you can narrow the list with verdict filter chips or the **Search KB...** box.
-- Each entry carries a badge: **seed** for curated entries bundled with the app (these cannot be deleted from the UI), **model** for entries sedimented from a model judgment — hover the badge to see which model produced it.
+- The header shows the entry count, and you can narrow the list with verdict filter chips or the **Search reference data** box.
+- Each entry carries a badge: **bundled** for curated entries bundled with the app (these cannot be deleted from the UI), **AI** for entries sedimented from a model judgment — hover the badge to see which model produced it.
 - Delete a single cached entry with its trash button, or press **Clear sedimented entries** with the count to wipe every model-cached entry at once. Seed entries are kept either way.
 
 Deleting entries only affects future checks — it is how you evict a judgment you no longer trust so the next **Check world** re-derives it from fresh evidence.

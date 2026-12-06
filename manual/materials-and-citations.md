@@ -92,7 +92,7 @@ There are several routes, all ending in the same library:
 |---|---|
 | Drag & drop or paste | Drop a file into a note (or paste an image from the clipboard). It is uploaded to your library and inserted as a block. Images that arrive as part of copied web-page content are also captured into the library, so they keep working even if the original page goes away |
 | Slash menu | Type `/` and pick **Image**, **Video**, **Audio**, **Document** ("Upload new or insert existing PDF / Word"), or **Data** (turns a `.csv` / `.txt` / `.dat` into a table). The picker offers **Upload from file** and an **Insert as** choice: **Embed** (content expands inline) or **Link** (an @-link; content stays collapsed) |
-| Paste a URL | Pasting a URL into a note opens a small menu: **Link** ("Paste as inline text") or **Bookmark** ("Display as a card with preview"); for a YouTube video there is also **Embed video**. Either way the URL is registered in the **URLs** gallery |
+| Paste a URL | Pasting a URL into a note opens a small menu: **Link** ("Paste as an in-text link") or **Bookmark** ("Display as a card with preview"); for a YouTube video there is also **Embed video**. Either way the URL is registered in the **URLs** gallery |
 | Links already in a note | Clicking a link that is not registered yet — for example one written into the note by an AI chat answer — opens the side peek with an **Add to materials** button in the header. Review the page first, then register it: the URL joins the **URLs** gallery and appears in graphs. Nothing is registered automatically |
 | Slash menu **Bookmark** / **PDF** | Insert a URL card or an embedded PDF viewer directly as a block |
 | Gallery buttons | **Upload** (Images, Data, Videos, Audio), **Add URL** (URLs), and **Add PDF** / **Add Word** under the **⋯** menu in Documents — add materials without touching any note |
@@ -274,7 +274,7 @@ It can be set on images, PDFs, documents, data, videos and audio that you brough
 
 Clicking a material opens it in a side peek next to your note, so you can read without leaving what you are writing. Use **Open in full view** for a full-screen reading layout.
 
-<Badge type="tip" text="Added in v0.84.0 (2026-09-30)" /> An image in a note opens the same way: **double-click the image** to open it in the full view; closing the full view takes you back to the note. Or select it and press **Open in side peek** in the toolbar to see it in the panel beside the note, with the material's details, the notes that use it, and the full view one click away. The button and the double-click only work for images that are in your materials — an image linked from another site has no material to open.
+<Badge type="tip" text="Added in v0.84.0 (2026-09-30)" /> An image in a note opens the same way: **double-click the image** to open it in the full view; closing the full view takes you back to the note. Or select it and press **Open beside** in the toolbar to see it in the panel beside the note, with the material's details, the notes that use it, and the full view one click away. The button and the double-click only work for images that are in your materials — an image linked from another site has no material to open.
 
 - **PDFs** render with a selectable text layer, zoom controls, and page navigation.
 - **URLs** open in Reader Mode — a cleaned-up article view fetched from the page. Reader images can be saved into your library with **Save image**. If the URL is not in your library yet, the header shows **Add to materials**, so you can check a page before deciding to keep it. <Badge type="tip" text="Added in v0.29.0 (2026-08-05)" />
@@ -318,7 +318,7 @@ What the app opens is a copy, not the material itself, so you can edit and save 
 
 | The material is… | The button | What happens |
 |---|---|---|
-| not cited anywhere yet | **Bring edits in** | The material is replaced by the edited file. Its preview and page count follow |
+| not cited anywhere yet | **Replace** | The material is replaced by the edited file. Its preview and page count follow |
 | cited by a note, knowledge, an earlier version of a note, a template, or shared with your team | **Add as new version** | The material stays exactly as it was, and the edited file is added as a new material that records it is a revision of the earlier one. The two are linked in the material's asset graph |
 
 ![Two notices in the bottom-right corner: proofing-schedule.xlsx with Discard edits and Bring edits in, and sourdough-method.docx with Discard edits and Add as new version, each with a close button.](/screenshots/material-opened-copy-notice.png)

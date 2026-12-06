@@ -86,7 +86,7 @@ describe("SourceCheckLintSection", () => {
       </LocaleProvider>,
     );
 
-    fireEvent.click(screen.getByText("Review plan"));
+    fireEvent.click(screen.getByText("Check count"));
     await waitFor(() => expect(onPlan).toHaveBeenCalledWith("both", "unchecked"));
     expect(await screen.findByText("2 target(s) · 1 model call(s)")).toBeTruthy();
   });
@@ -105,7 +105,7 @@ describe("SourceCheckLintSection", () => {
       </LocaleProvider>,
     );
 
-    fireEvent.click(screen.getByText("Review plan"));
+    fireEvent.click(screen.getByText("Check count"));
     await screen.findByText("2 target(s) · 1 model call(s)");
     fireEvent.click(screen.getByText("Run"));
 
@@ -121,7 +121,7 @@ describe("SourceCheckLintSection", () => {
       </LocaleProvider>,
     );
 
-    fireEvent.click(screen.getByText("Review plan"));
+    fireEvent.click(screen.getByText("Check count"));
     await screen.findByText("0 target(s) · 1 model call(s)");
     expect((screen.getByText("Run").closest("button") as HTMLButtonElement).disabled).toBe(true);
   });
@@ -137,7 +137,7 @@ describe("SourceCheckLintSection", () => {
       </LocaleProvider>,
     );
 
-    fireEvent.click(screen.getByText("Review plan"));
+    fireEvent.click(screen.getByText("Check count"));
     await screen.findByText("2 target(s) · 1 model call(s)");
     fireEvent.click(screen.getByText("Run"));
     await screen.findByText("Stop");
@@ -159,7 +159,7 @@ describe("SourceCheckLintSection", () => {
       </LocaleProvider>,
     );
 
-    fireEvent.click(screen.getByText("Review plan"));
+    fireEvent.click(screen.getByText("Check count"));
     await screen.findByText("2 target(s) · 1 model call(s)");
     fireEvent.click(screen.getByText("Run"));
     const runningRegion = await screen.findByText("Stop");

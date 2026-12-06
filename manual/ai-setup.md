@@ -19,7 +19,7 @@ When you launch the desktop app, the backend takes a few seconds to come up. Whi
 
 The AI tab checks the backend each time you open it. A per-component **Connection Status** panel lives at the top of the **About** tab in Settings; when the backend is down, the desktop app also offers a **Restart backend** button there, with **Show log** to see what went wrong.
 
-If the backend stops on its own while the app is running, the desktop app shows a banner at the top of the window — **The AI backend has stopped. Restart it to use AI features.** — with the same **Restart backend** and **Show log** buttons, so you don't have to open Settings to recover.
+If the backend stops on its own while the app is running, the desktop app shows a banner at the top of the window — **The AI backend has stopped. Press "Restart backend" to use AI features.** — with the same **Restart backend** and **Show log** buttons, so you don't have to open Settings to recover.
 :::
 
 ## Adding a model
@@ -41,7 +41,7 @@ While no model is registered, **Settings → AI** first asks **Which AI do you u
 | **A connection my lab or institution gave me** | **Load a file you were given** ([below](#share-a-connection)). If you were only given a URL, **Enter the URL** |
 | **Other ways to connect** | Moves straight to **Where do you want to connect?** below. No service is recommended |
 
-**Back to the single question**, above that choice, returns here. You can skip this: bringing records in and searching them works without AI.
+**Back to the first question**, above that choice, returns here. You can skip this: bringing records in and searching them works without AI.
 
 ### Choose where to connect <Badge type="tip" text="Added in v0.95.8 (2026-10-26)" /> {#choose-where-to-connect}
 
@@ -64,7 +64,7 @@ Once you pick a service, only the fields it needs appear. Paste your key and Gra
 
 **Connect with an address (your organization's server, etc.)** is for servers that speak the OpenAI API (vLLM, llama.cpp, LiteLLM, Groq, and so on). Anthropic, OpenAI, and Google are under **Connect with an API key**, where **Advanced settings** lets you change the address too, and GitHub Copilot is under **Use your GitHub account**, so this form does not ask for a provider.
 
-Enter the **API Base URL** (usually ending in `/v1`), and an **API key** only if the server wants one. Click **Fetch available models**, pick one from the list (or use **Or enter model ID manually**), optionally set a **Display name**, and click **Add**. The first model you register becomes the default, and the AI features appear throughout the app. Display names must be unique — adding or renaming a model to a name another one already has is refused with a reason shown right in the form.
+Enter the **API Base URL** (usually ending in `/v1`), and an **API key** only if the server wants one. Click **Fetch model list**, pick one from the list (or use **Or enter model ID manually**), optionally set a **Display name**, and click **Add**. The first model you register becomes the default, and the AI features appear throughout the app. Display names must be unique — adding or renaming a model to a name another one already has is refused with a reason shown right in the form.
 
 **A cloud service in your country (example):** if you want your data kept in Japan, Sakura Internet's "Sakura AI Engine" is in the **Connect with an API key** list (its address, `https://api.ai.sakura.ad.jp/v1`, is filled in for you). Its free base-model plan allows up to 3,000 requests a month (past that, limits apply; billing does not start). Check the official [pricing and conditions](https://ai.sakura.ad.jp/sakura-ai/ai-engine/) before you rely on it.
 
@@ -90,7 +90,7 @@ What you give the AI — notes, materials, chats — is sent to GitHub Copilot. 
 
 **When your sign-in expires:** GitHub sign-in can lapse after a while. When it does, the top of **Settings → AI** shows "You have been signed out of GitHub Copilot" — click **Sign in again**. The same action is available as **Sign in to GitHub again** on the Copilot model's row in the list. You only approve in the browser; the registered model stays as it is.
 
-**For terminal users:** if you have already signed in with the GitHub Copilot CLI (`npm install -g @github/copilot`, then `copilot` once in a terminal), **Connect** uses that sign-in and needs no approval. To add another Copilot model, use **Add another model from a service you already use**, pick GitHub Copilot, and click **Fetch available models**. To switch GitHub accounts later, click **Sign in to GitHub again** on the Copilot model in **Settings → AI** and pick the other account in your browser.
+**For terminal users:** if you have already signed in with the GitHub Copilot CLI (`npm install -g @github/copilot`, then `copilot` once in a terminal), **Connect** uses that sign-in and needs no approval. To add another Copilot model, use **Add another model from a service you already use**, pick GitHub Copilot, and click **Fetch model list**. To switch GitHub accounts later, click **Sign in to GitHub again** on the Copilot model in **Settings → AI** and pick the other account in your browser.
 
 ::: info The Claude subscription provider was removed
 ### Connect with your ChatGPT plan {#chatgpt-plan}
@@ -173,7 +173,7 @@ Click **Edit** on a registered model to set its **Pricing** — input and output
 
 **Model assignment** sits right below **Registered Models** and starts open (press the heading to close it; it then shows the current model of each tier on one line). It decides which registered model handles which job. Only the light work model matters at first — leave the others empty and every AI feature uses the light work model; the rest are optional refinements. The slots are arranged by the nature of the work, not by feature (light = checking and judging, standard = summarizing your notes, advanced = writing at length without adding what the source does not say).
 
-<Badge type="tip" text="Added in v0.168.0 (2026-11-25)" /> With **only one model registered** and no per-tier model chosen yet, the three tiers are replaced by one line, **All three tiers use "(model name)"**, because there is nothing to choose per tier. Below it are the **Use standard work** and **Use advanced work** switches and a caution that heavy work may not go well, depending on the model. **Per-tier settings and model guide** opens the three tiers below. With two or more models, or once a tier has its own model, the three tiers show from the start.
+<Badge type="tip" text="Added in v0.168.0 (2026-11-25)" /> With **only one model registered** and no per-tier model chosen yet, the three tiers are replaced by one line, **All three processing steps use "(model name)"**, because there is nothing to choose per tier. Below it are the **Use standard work** and **Use advanced work** switches and a caution that heavy work may not go well, depending on the model. **Settings per processing step and model guide** opens the three tiers below. With two or more models, or once a tier has its own model, the three tiers show from the start.
 
 Once you have registered a model, **Registered Models** collapses to a one-line list of names so the assignments stay near the top. Click the heading to open the list again to edit or delete a model.
 

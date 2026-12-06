@@ -136,7 +136,7 @@ describe("DataImportModal / 絞り込む", () => {
 
   it("段は畳んだ状態が既定で、絞らずに確定すると結果に extract が無い", () => {
     const { onConfirm, confirm } = renderModal();
-    const toggle = screen.getByRole("button", { name: /絞り込む/ });
+    const toggle = screen.getByRole("button", { name: /絞り込み/ });
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(confirm());
     const r = onConfirm.mock.calls[0][0] as DataImportResult;
@@ -146,7 +146,7 @@ describe("DataImportModal / 絞り込む", () => {
 
   it("段を開いただけ（条件なし・全列）でも、結果に extract が無い", () => {
     const { onConfirm, confirm } = renderModal();
-    fireEvent.click(screen.getByRole("button", { name: /絞り込む/ }));
+    fireEvent.click(screen.getByRole("button", { name: /絞り込み/ }));
     fireEvent.click(confirm());
     const r = onConfirm.mock.calls[0][0] as DataImportResult;
     expect("extract" in r).toBe(false);
@@ -154,8 +154,8 @@ describe("DataImportModal / 絞り込む", () => {
 
   it("条件を足すと extract が入り、行数が絞った後の数になる", () => {
     const { onConfirm, confirm } = renderModal();
-    fireEvent.click(screen.getByRole("button", { name: /絞り込む/ }));
-    fireEvent.click(screen.getByRole("button", { name: "条件を足す" }));
+    fireEvent.click(screen.getByRole("button", { name: /絞り込み/ }));
+    fireEvent.click(screen.getByRole("button", { name: "条件を追加" }));
     fireEvent.change(screen.getByLabelText("条件"), { target: { value: "ge" } });
     fireEvent.change(screen.getByLabelText("値"), { target: { value: "90" } });
     fireEvent.click(confirm());
@@ -173,7 +173,7 @@ describe("DataImportModal / 絞り込む", () => {
 
   it("「なし」で 0 列になり、確定できず理由が出る（全列扱いにしない）", () => {
     const { onConfirm, confirm } = renderModal();
-    fireEvent.click(screen.getByRole("button", { name: /絞り込む/ }));
+    fireEvent.click(screen.getByRole("button", { name: /絞り込み/ }));
     fireEvent.click(screen.getByRole("button", { name: "なし" }));
     expect(confirm().disabled).toBe(true);
     expect(screen.getByText("列を 1 つ以上選んでください")).toBeTruthy();
@@ -219,7 +219,7 @@ describe("DataImportModal / 絞り込む", () => {
         conditions: [{ column: "value", op: "lt", value: "10" }],
       },
     });
-    expect(screen.getByRole("button", { name: /絞り込む/ }).getAttribute("aria-expanded")).toBe(
+    expect(screen.getByRole("button", { name: /絞り込み/ }).getAttribute("aria-expanded")).toBe(
       "true"
     );
     expect((screen.getByLabelText("値") as HTMLInputElement).value).toBe("10");
@@ -238,7 +238,7 @@ describe("DataImportModal / 絞り込む", () => {
     const { onConfirm, confirm } = renderModal({
       initialExtract: { columns: [], conditions: [{ column: "value", op: "lt", value: "10" }] },
     });
-    fireEvent.click(screen.getByRole("button", { name: /絞り込む/ }));
+    fireEvent.click(screen.getByRole("button", { name: /絞り込み/ }));
     expect(screen.getByText(/120 行のうち \d+ 行: value < 10/)).toBeTruthy();
     fireEvent.click(confirm());
     expect((onConfirm.mock.calls[0][0] as DataImportResult).extract).toBeDefined();
@@ -249,7 +249,7 @@ describe("DataImportModal / 絞り込む", () => {
     const { onConfirm, confirm } = renderModal({}, csv(total));
     // 閉じたままなら今までどおり標本だけ・確定できる
     expect(confirm().disabled).toBe(false);
-    fireEvent.click(screen.getByRole("button", { name: /絞り込む/ }));
+    fireEvent.click(screen.getByRole("button", { name: /絞り込み/ }));
     expect(screen.getByText("全体を読んでいます…")).toBeTruthy();
     // 列・条件が未指定なら、読んでいる間も確定を止めない（全体をそのまま取り込む形のまま）
     expect(confirm().disabled).toBe(false);
@@ -258,7 +258,7 @@ describe("DataImportModal / 絞り込む", () => {
     });
     expect(confirm().disabled).toBe(false);
     // 全行から絞る: value = i % 97 が 96 の行
-    fireEvent.click(screen.getByRole("button", { name: "条件を足す" }));
+    fireEvent.click(screen.getByRole("button", { name: "条件を追加" }));
     fireEvent.change(screen.getByLabelText("値"), { target: { value: "96" } });
     fireEvent.change(screen.getByLabelText("列"), { target: { value: "value" } });
     fireEvent.click(confirm());
@@ -373,7 +373,7 @@ describe("DataImportModal / showExtract", () => {
         onConfirm={onConfirm}
       />
     );
-    expect(screen.queryByRole("button", { name: /絞り込む/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /絞り込み/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "確定する" }));
     const r = onConfirm.mock.calls[0][0] as DataImportResult;
     expect("extract" in r).toBe(false);
@@ -411,7 +411,7 @@ describe("DataImportModal / 全列の正規化", () => {
 
   it("全列の配列で開き、条件を消して確定すると extract が付かない", () => {
     const onConfirm = open([{ column: "value", op: "ge", value: "50" }]);
-    fireEvent.click(screen.getByRole("button", { name: "この条件を消す" }));
+    fireEvent.click(screen.getByRole("button", { name: "この条件を削除" }));
     fireEvent.click(screen.getByRole("button", { name: "確定する" }));
     const r = onConfirm.mock.calls[0][0] as DataImportResult;
     expect("extract" in r).toBe(false);
