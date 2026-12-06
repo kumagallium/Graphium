@@ -122,6 +122,19 @@ describe("applyKeep", () => {
     expect(f.log[1]).not.toHaveProperty("via");
   });
 
+  it("残した・外した候補の出どころを、組と履歴に残す（読み直しても保つ）", () => {
+    let f = applyKeep(createEmptyMemoConnectionFile(), "a", "b", true, "t1", "panel", "ai");
+    f = applyDismiss(f, "a", "c", "t2", "panel", "spread");
+    f = applyKeep(f, "a", "b", false, "t3", "panel", "ai");
+    expect(f.log.map((e) => e.origin)).toEqual(["ai", "spread", undefined]);
+    const kept = applyKeep(createEmptyMemoConnectionFile(), "a", "b", true, "t1", undefined, "near");
+    expect(kept.connections["a|b"].origin).toBe("near");
+    const reread = parseMemoConnectionFile(JSON.parse(JSON.stringify({ ...f, connections: kept.connections })));
+    expect(reread.connections["a|b"].origin).toBe("near");
+    expect(reread.log.map((e) => e.origin)).toEqual(["ai", "spread", undefined]);
+    expect(parseMemoConnectionFile({ ...f, log: [{ key: "a|b", action: "keep", at: "t", origin: "x" }] }).log[0]).not.toHaveProperty("origin");
+  });
+
   it("外すと note も消える（残し直しても戻らない）", () => {
     let f = applyKeep(createEmptyMemoConnectionFile(), "a", "b", true, "t1");
     f = applyNote(f, "a|b", "理由", "t2");
