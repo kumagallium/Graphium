@@ -5,7 +5,7 @@ import { safeExternalHref } from "../../lib/safe-href";
 import { DIALOG_LAYER } from "@/ui/z-layers";
 import type { DropdownPosition } from "@/ui/dropdown";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
-import { Image, Video, Volume2, FileText, Table, Paperclip, Play, Link, ExternalLink, Plus, LayoutGrid, List as ListIcon, Bot, MoreHorizontal, Download, Images, Loader2, ScanText, Folder, Share2, Pencil, Type, BookMarked, MessagesSquare, File as FileIcon } from "lucide-react";
+import { Image, Video, Volume2, FileText, Paperclip, Play, Link, ExternalLink, Plus, LayoutGrid, List as ListIcon, Bot, MoreHorizontal, Download, Images, Loader2, ScanText, Folder, Share2, Pencil, Type, BookMarked, MessagesSquare, File as FileIcon } from "lucide-react";
 import { BulkActionBar, type BulkAction } from "@/ui/bulk-action-bar";
 import { UNFILED_PATH } from "../note-context/folder-tree-model";
 import { aggregateNoteContexts, noteContextHue, addNoteContext, removeNoteContext, replaceNoteContext } from "../note-context/context-tags";
@@ -21,8 +21,7 @@ import { FilterPopup, type FilterOption } from "@/ui/filter-popup";
 import { useT } from "../../i18n";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { thumbnailUrlFor, useInView } from "./thumbnail-source";
-import { useDataPreview } from "../../blocks/chart/data-preview-store";
-import { DataSummary, Sparkline } from "../../blocks/chart/data-preview-parts";
+import { DataSummaryLine, DataThumbnail } from "./data-thumbnail";
 import { useRangeSelect } from "../../hooks/use-range-select";
 import { formatDateTime } from "../../lib/format-datetime";
 import { phraseHitsBySource, useLexicalStatus, type BestHit } from "../lexical-search";
@@ -368,50 +367,6 @@ function UrlThumbnail({ entry, compact = false }: { entry: MediaIndexEntry; comp
   );
 }
 
-// データ素材（.csv / .txt / .dat）のサムネイル: 中身の線の形（チャートのデータピッカーと同じ下見）。
-// 画面に入ってから読む。数値列が無い・読めない・読み込み中は表アイコンのまま
-// （列名と行数は list 行の名前の下に DataSummaryLine で出す）
-function DataThumbnail({ entry, compact = false }: { entry: MediaIndexEntry; compact?: boolean }) {
-  const [ref, inView] = useInView<HTMLDivElement>();
-  const state = useDataPreview(entry.fileId, inView);
-  const series = state.kind === "ready" ? state.preview.sparkline : [];
-  const cls = compact
-    ? "w-10 h-10 flex items-center justify-center rounded bg-muted overflow-hidden shrink-0"
-    : "w-full h-40 flex items-center justify-center bg-muted px-4 py-6";
-  return (
-    <div ref={ref} className={cls}>
-      {series.length > 0 ? (
-        <Sparkline
-          series={series}
-          width={compact ? 40 : 240}
-          height={compact ? 40 : 112}
-          className="w-full h-full"
-        />
-      ) : (
-        <Table size={compact ? 16 : 32} className="text-muted-foreground" />
-      )}
-    </div>
-  );
-}
-
-// list 行の名前の下に出す「列: A, B · N 行」。読み込みは DataThumbnail が始めるので、ここは見るだけ
-function DataSummaryLine({ entry }: { entry: MediaIndexEntry }) {
-  const t = useT();
-  const state = useDataPreview(entry.fileId, false);
-  if (state.kind === "idle") return null;
-  return (
-    <div className="text-[10px] text-muted-foreground truncate">
-      {state.kind === "ready" ? (
-        <DataSummary preview={state.preview} />
-      ) : state.kind === "failed" ? (
-        t("chart.pickerReadFailed")
-      ) : (
-        t("chart.pickerLoading")
-      )}
-    </div>
-  );
-}
-
 // PowerPoint のサムネイル: ファイルに保存されている表紙（1 枚目の縮小画像）。
 // 画面に入ってから読む。縮小画像が無いファイル・読み込み中はクリップのアイコンのまま
 function PptxCoverThumbnail({ entry, compact = false }: { entry: MediaIndexEntry; compact?: boolean }) {
@@ -477,7 +432,7 @@ function MediaThumbnail({ entry, compact = false }: { entry: MediaIndexEntry; co
       }
       return <UrlThumbnail entry={entry} compact={compact} />;
     case "data":
-      return <DataThumbnail entry={entry} compact={compact} />;
+      return <DataThumbnail entry={entry} variant={compact ? "compact" : "card"} />;
     case "document":
       if (isPptxEntry(entry)) return <PptxCoverThumbnail entry={entry} compact={compact} />;
       return <div className={compact
