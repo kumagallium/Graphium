@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.197.1](https://github.com/kumagallium/Graphium/compare/v0.197.0...v0.197.1) - 2026-12-06
+
+- [fix] Do not write a note made outside the app just because it was opened by @kumagallium in https://github.com/kumagallium/Graphium/pull/2109
+- [feat] Put All Notes first in the Notes tab of the left nav (Mine and Shared) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2110
+
 ## [v0.197.0](https://github.com/kumagallium/Graphium/compare/v0.196.1...v0.197.0) - 2026-12-06
 
 - [feat] Add box plots to charts by @kumagallium in https://github.com/kumagallium/Graphium/pull/2101
