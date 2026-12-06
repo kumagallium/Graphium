@@ -53,7 +53,7 @@ export function AssetMemosSection({
 }: AssetMemosSectionProps) {
   const t = useT();
   const memos = useMemo(() => filterMemosByAsset(captureIndex, entry), [captureIndex, entry]);
-  // ほかの場所で書いたメモのうち、つながるかもしれないもの（メモごと。候補が無ければ何も出ない）
+  // ほかの場所で書いたメモのうち、関連しそうなもの（メモごと。候補が無ければ何も出ない）
   const renderConnections = useMemoConnectionsForMemos(memos, captureIndex);
 
   return (
