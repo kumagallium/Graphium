@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.196.1](https://github.com/kumagallium/Graphium/compare/v0.196.0...v0.196.1) - 2026-12-06
+
+- [feat] Show data previews in the /Data picker by @kumagallium in https://github.com/kumagallium/Graphium/pull/2098
+- [fix] Rename the memo suggestion heading to Related memos by @kumagallium in https://github.com/kumagallium/Graphium/pull/2099
+
 ## [v0.196.0](https://github.com/kumagallium/Graphium/compare/v0.195.0...v0.196.0) - 2026-12-06
 
 - [docs] Manual: v0.195.0 badges, figures and roadmap row for writing on the printed Operations graph by @kumagallium in https://github.com/kumagallium/Graphium/pull/2095
