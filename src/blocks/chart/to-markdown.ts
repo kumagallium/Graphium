@@ -63,6 +63,11 @@ function describeSeries(config: ChartBlockConfig, names: string[]): string {
   const sharedX = xs.length > 0 && xs.every((x) => x === xs[0]) ? xs[0] : "";
 
   if (config.chartType === "histogram") return `${unique.join(", ")}${count}`;
+  // 箱ひげ図は X を使わない。グループの列があれば「〜 by 列」
+  if (config.chartType === "box") {
+    const groups = [...new Set(config.series.map((s) => String(s.groupColumn ?? "").trim()).filter(Boolean))];
+    return `${unique.join(", ")}${groups.length > 0 ? ` by ${groups.join(", ")}` : ""}${count}`;
+  }
   if (sharedX) return `${unique.join(", ")} vs ${sharedX}${count}`;
 
   // X が系列ごとに違う（複数テーブルを重ねている）ときは組で書く

@@ -1056,7 +1056,7 @@ const styleStyles: Record<string, React.CSSProperties> = {
 
 type Tab = "typeSeries" | "axes" | "appearance";
 
-const CHART_TYPES: ChartType[] = ["line", "bar", "scatter", "histogram"];
+const CHART_TYPES: ChartType[] = ["line", "bar", "scatter", "histogram", "box"];
 
 /**
  * 軸名・表示名の入力欄で ⌘I（Windows は Ctrl+I）を押したら、選択部分を
@@ -1100,6 +1100,8 @@ export function chartTypeLabel(type: ChartType): string {
       return t("chart.typeScatter");
     case "histogram":
       return t("chart.typeHistogram");
+    case "box":
+      return t("chart.typeBox");
   }
 }
 
@@ -1653,11 +1655,15 @@ export function ChartSettingsPanel({
     onToggle: () => setOpenAxisDetail((cur) => (cur === key ? null : key)),
   });
   const isHistogram = config.chartType === "histogram";
-  const rightAxisInUse = usesRightAxis(config) && !isHistogram;
+  // 箱ひげ図: X の代わりにグループの列を選ぶ。右軸・誤差・系列の種類・オフセット表示は持たない
+  const isBox = config.chartType === "box";
+  // 分布・箱ひげ図は値の列だけを使う図（系列の種類・誤差・右軸・オフセット表示が効かない）
+  const valuesOnly = isHistogram || isBox;
+  const rightAxisInUse = usesRightAxis(config) && !valuesOnly;
 
   // X 軸の実効的な目盛り種類（min/max 入力の有効・無効の判定に使う）
   const effectiveXKind = useMemo(() => {
-    if (config.chartType === "histogram") return "category";
+    if (config.chartType === "histogram" || config.chartType === "box") return "category";
     if (config.xAxisKind !== "auto") return config.xAxisKind;
     const xValues = config.series.flatMap((s) => {
       const table = resolveTable(s.sourceBlockId);
@@ -1903,7 +1909,7 @@ export function ChartSettingsPanel({
           </select>
           {/* 複合図（棒＋折れ線）は系列の「種類」で作る。系列を開かないと出会えない
               設定なので、複数系列があるときだけここで存在を知らせる */}
-          {!isHistogram && config.series.length >= 2 && (
+          {!valuesOnly && config.series.length >= 2 && (
             <div style={styles.fieldHint}>{t("chart.comboHint")}</div>
           )}
 
@@ -1913,13 +1919,15 @@ export function ChartSettingsPanel({
             <div style={detailStyles.shell}>
               <div style={detailStyles.body}>
                 <PanelFields panels={config.panels} onChange={updatePanels} />
-                <StackFields
-                  stack={stackConfigForPanel(config, editingPanel)}
-                  onChange={updateStack}
-                  panelCount={panels}
-                  panelIndex={editingPanel}
-                  onPanelIndexChange={setEditingPanel}
-                />
+                {!isBox && (
+                  <StackFields
+                    stack={stackConfigForPanel(config, editingPanel)}
+                    onChange={updateStack}
+                    panelCount={panels}
+                    panelIndex={editingPanel}
+                    onPanelIndexChange={setEditingPanel}
+                  />
+                )}
               </div>
             </div>
           )}
@@ -1937,7 +1945,7 @@ export function ChartSettingsPanel({
                     : t("chart.seriesTableGone")
                 : null;
               // X にしている列は系列の候補から外す（X 対 X の線になるだけ）。分布は X を使わない
-              const groupX = isHistogram ? null : config.series[group.indices[0]]?.xColumn;
+              const groupX = valuesOnly ? null : config.series[group.indices[0]]?.xColumn;
               const groupNumeric = numericColumnsOf(groupTable).filter((h) => h !== groupX);
               const usedY = new Set(group.indices.map((i) => config.series[i].yColumn));
               // 既に他のグループになっている参照先は候補から外す（参照先を追加メニューと揃える）
@@ -2103,7 +2111,30 @@ export function ChartSettingsPanel({
                       </div>
 
                       <div style={styles.assignLabel}>{t("chart.assignData")}</div>
-                      {!isHistogram && (
+                      {/* 箱ひげ図: X の代わりにグループの列（任意）。数値の列でもよい（温度ごとの箱など） */}
+                      {isBox && (
+                        <>
+                          <label style={styles.fieldRow}>
+                            <span style={styles.fieldLabel}>{t("chart.boxGroup")}</span>
+                            <select
+                              value={series.groupColumn ?? ""}
+                              onChange={(e) => updateSeries(i, { groupColumn: e.target.value || undefined })}
+                              style={{ ...styles.select, flex: 1 }}
+                            >
+                              <option value="">{t("chart.boxGroupNone")}</option>
+                              {headers
+                                .filter((h) => h !== series.yColumn)
+                                .map((h) => (
+                                  <option key={h} value={h}>
+                                    {h}
+                                  </option>
+                                ))}
+                            </select>
+                          </label>
+                          <div style={{ ...styles.fieldHint, marginLeft: 54 }}>{t("chart.boxGroupHint")}</div>
+                        </>
+                      )}
+                      {!valuesOnly && (
                         <label style={styles.fieldRow}>
                           <span style={styles.fieldLabel}>{t("chart.seriesX")}</span>
                           <select
@@ -2126,7 +2157,7 @@ export function ChartSettingsPanel({
                           onChange={(e) => updateSeries(i, { yColumn: e.target.value })}
                           style={{ ...styles.select, flex: 1 }}
                         >
-                          {(isHistogram ? numericHeaders : headers).map((h) => (
+                          {(valuesOnly ? numericHeaders : headers).map((h) => (
                             <option key={h} value={h}>
                               {h}
                             </option>
@@ -2135,7 +2166,7 @@ export function ChartSettingsPanel({
                       </label>
 
                       {/* 誤差の列（± の対称）。X・Y に使っていない数値の列から選ぶ */}
-                      {!isHistogram && (
+                      {!valuesOnly && (
                         <label style={styles.fieldRow}>
                           <span style={styles.fieldLabel}>{t("chart.errorColumn")}</span>
                           <select
@@ -2158,7 +2189,7 @@ export function ChartSettingsPanel({
                         </label>
                       )}
 
-                      {!isHistogram && (
+                      {!valuesOnly && (
                         <label style={styles.fieldRow}>
                           <span style={styles.fieldLabel}>{t("chart.seriesType")}</span>
                           <select
@@ -2178,7 +2209,7 @@ export function ChartSettingsPanel({
                         </label>
                       )}
 
-                      {!isHistogram && (
+                      {!valuesOnly && (
                         <div style={styles.fieldRow}>
                           <span style={styles.fieldLabel}>{t("chart.seriesAxis")}</span>
                           <span style={styles.segment}>
@@ -2220,7 +2251,7 @@ export function ChartSettingsPanel({
                         </label>
                       )}
 
-                      {!isHistogram &&
+                      {!valuesOnly &&
                         stackConfigForPanel(config, seriesPanelIndex(series, panels)).enabled && (
                         <>
                           <div style={styles.assignLabel}>{t("chart.stackSeriesSection")}</div>
@@ -2271,7 +2302,7 @@ export function ChartSettingsPanel({
                       <SeriesStyleEditor
                         series={series}
                         effectiveType={
-                          isHistogram
+                          valuesOnly
                             ? "histogram"
                             : ((series.type ?? config.chartType) as SeriesType)
                         }
@@ -2372,7 +2403,7 @@ export function ChartSettingsPanel({
             detail={config.yAxisDetail}
             onChange={(patch) => onChange({ yAxisDetail: { ...config.yAxisDetail, ...patch } })}
             ticksLocked={yTicksLocked}
-            logAllowed={!yTicksLocked && !isHistogram}
+            logAllowed={!yTicksLocked && !valuesOnly}
             label={split ? t("chart.advanced") + shared : undefined}
             {...axisDetailProps("y")}
           />
@@ -2402,34 +2433,38 @@ export function ChartSettingsPanel({
               />
             </label>
             {richHint}
-            {xKindField}
-            <label style={styles.fieldRow} data-tooltip={effectiveXKind === "category" ? t("chart.minMaxCategoryHint") : undefined}>
-              <span style={styles.fieldLabel}>{t("chart.minMax")}</span>
-              <input
-                type="text"
-                value={xAxisValues.xMin}
-                placeholder={effectiveXKind === "time" ? "2026-08-01" : t("chart.autoPlaceholder")}
-                disabled={effectiveXKind === "category"}
-                onChange={(e) => updateAxis("x", { xMin: e.target.value })}
-                className="gph-settings-input"
-                style={{ ...styles.input, width: 88, opacity: effectiveXKind === "category" ? 0.5 : 1 }}
-              />
-              <span style={styles.rangeDash}>–</span>
-              <input
-                type="text"
-                value={xAxisValues.xMax}
-                placeholder={effectiveXKind === "time" ? "2026-08-31" : t("chart.autoPlaceholder")}
-                disabled={effectiveXKind === "category"}
-                onChange={(e) => updateAxis("x", { xMax: e.target.value })}
-                className="gph-settings-input"
-                style={{ ...styles.input, width: 88, opacity: effectiveXKind === "category" ? 0.5 : 1 }}
-              />
-            </label>
-            {/* なぜ入力できないのかを、その場で理由と抜け道つきで見せる */}
-            {effectiveXKind === "category" && (
-              <div style={{ ...styles.fieldHint, marginLeft: 54 }}>
-                {t("chart.minMaxCategoryHint")}
-              </div>
+            {!isBox && xKindField}
+            {!isBox && (
+              <>
+                <label style={styles.fieldRow} data-tooltip={effectiveXKind === "category" ? t("chart.minMaxCategoryHint") : undefined}>
+                  <span style={styles.fieldLabel}>{t("chart.minMax")}</span>
+                  <input
+                    type="text"
+                    value={xAxisValues.xMin}
+                    placeholder={effectiveXKind === "time" ? "2026-08-01" : t("chart.autoPlaceholder")}
+                    disabled={effectiveXKind === "category"}
+                    onChange={(e) => updateAxis("x", { xMin: e.target.value })}
+                    className="gph-settings-input"
+                    style={{ ...styles.input, width: 88, opacity: effectiveXKind === "category" ? 0.5 : 1 }}
+                  />
+                  <span style={styles.rangeDash}>–</span>
+                  <input
+                    type="text"
+                    value={xAxisValues.xMax}
+                    placeholder={effectiveXKind === "time" ? "2026-08-31" : t("chart.autoPlaceholder")}
+                    disabled={effectiveXKind === "category"}
+                    onChange={(e) => updateAxis("x", { xMax: e.target.value })}
+                    className="gph-settings-input"
+                    style={{ ...styles.input, width: 88, opacity: effectiveXKind === "category" ? 0.5 : 1 }}
+                  />
+                </label>
+                {/* なぜ入力できないのかを、その場で理由と抜け道つきで見せる */}
+                {effectiveXKind === "category" && (
+                  <div style={{ ...styles.fieldHint, marginLeft: 54 }}>
+                    {t("chart.minMaxCategoryHint")}
+                  </div>
+                )}
+              </>
             )}
           </>
         );
@@ -2551,7 +2586,7 @@ export function ChartSettingsPanel({
                   {yRightDetail}
                 </>
               )}
-              {!isHistogram && (
+              {!valuesOnly && (
                 <div style={styles.fieldRow} data-tooltip={t("chart.equalAspectHint")}>
                   <span style={{ ...styles.fieldLabel, width: "auto", flex: 1 }}>{t("chart.equalAspect")}</span>
                   <Toggle

@@ -164,9 +164,10 @@ export const CLIENT_TOOL_DEFS: Record<string, { description: string; inputSchema
       "a straight-line fit with its equation and R² (calibration line, trend line) → seriesStyle.fit = \"linear\" (or that series' perSeries item); " +
       "a threshold, limit or event line → config.marks [{ kind: \"y-line\" or \"x-line\", value, label }]; a shaded range → config.marks [{ kind: \"y-band\" or \"x-band\", value, to, label }] " +
       "(values are axis values as strings; marks replace the chart's current marks, so keep the ones the user did not ask to remove; [] removes all); " +
+      "a box plot (spread of values, median and quartiles, one box per series) → config.chartType = \"box\"; one box per value of another column (per condition, per sample) → series [{ index, groupColumn }] (an empty groupColumn removes it; X is not used by box plots); " +
       "use another column for X or Y → series [{ index, xColumn or yColumn }]. Never tell the user to reorder or edit the table to get these. " +
       "Express the look as a chart figure type: `config` can set chartType " +
-      "(line, bar, scatter, histogram), xAxisName, yAxisName, yRightAxisName, xAxisKind, xMin/xMax/yMin/yMax/yRightMin/yRightMax (strings), " +
+      "(line, bar, scatter, histogram, box), xAxisName, yAxisName, yRightAxisName, xAxisKind, xMin/xMax/yMin/yMax/yRightMin/yRightMax (strings), " +
       "aspect, showLegend, legendPosition, legendOrient, showFrame, equalAspect, xAxisDetail/yAxisDetail/yRightAxisDetail " +
       "(show, showLine, showTicks, showLabels, tickInside, showGrid, inverse, log, labelRotate) stack, panels (rows, cols, joinVertical, joinHorizontal, showPanelLabels, labelPosition) and marks " +
       "(up to 20 items of kind, value, to, label, axis: \"right\", panelIndex); `seriesStyle` can set " +
@@ -174,7 +175,7 @@ export const CLIENT_TOOL_DEFS: Record<string, { description: string; inputSchema
       "`perSeries` is an array in series order with the same items plus axis (left or right) for one series each, applied over seriesStyle. " +
       "Send only the items to change, using the same shape and values as the chart's current style shown by read_for_edit. " +
       "To choose different columns, pass `series` with 1-based series numbers and column names from the table that series already reads " +
-      "(xColumn, yColumn, errorColumn; an empty errorColumn removes it). You cannot add or remove series, change which table a series reads, " +
+      "(xColumn, yColumn, errorColumn, groupColumn; an empty errorColumn or groupColumn removes it). You cannot add or remove series, change which table a series reads, " +
       "or draw kinds of figures this format has no item for (for example heatmaps, or coloring points by a value). " +
       "If the user asks for something that cannot be expressed this way, do not propose anything: tell them briefly that Graphium " +
       "cannot draw it yet, without suggesting workarounds unless they ask. " +
@@ -207,6 +208,7 @@ export const CLIENT_TOOL_DEFS: Record<string, { description: string; inputSchema
               xColumn: { type: "string" },
               yColumn: { type: "string" },
               errorColumn: { type: "string", description: "Empty string removes the error column" },
+              groupColumn: { type: "string", description: "Box plots only: one box per value of this column. Empty string removes it" },
             },
             required: ["index"],
             additionalProperties: false,
@@ -231,6 +233,7 @@ export const CLIENT_TOOL_DEFS: Record<string, { description: string; inputSchema
       "into the panels in order; a table that lists positions with heights (a peak list, reference positions, events) is not a curve: " +
       "draw it as thin vertical lines with that series' perSeries item { type: \"bar\", barWidth: \"line\" }, never as a connected line; " +
       "a second Y axis → perSeries item { axis: \"right\" }; a fitted straight line → seriesStyle.fit = \"linear\"; " +
+      "a box plot → config.chartType = \"box\" (yColumn holds the values; add groupColumn for one box per condition, xColumn is not used but still required); " +
       "threshold lines and shaded ranges → config.marks, as in propose_chart_style. " +
       "When series have very different Y scales (counts in the thousands and relative values up to 100), never draw them on one Y axis: " +
       "use panels, or put one on the right axis. " +
@@ -253,6 +256,7 @@ export const CLIENT_TOOL_DEFS: Record<string, { description: string; inputSchema
               xColumn: { type: "string" },
               yColumn: { type: "string" },
               errorColumn: { type: "string" },
+              groupColumn: { type: "string", description: "Box plots only: one box per value of this column" },
             },
             required: ["table", "xColumn", "yColumn"],
             additionalProperties: false,
