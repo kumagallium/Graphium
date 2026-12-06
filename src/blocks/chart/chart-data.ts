@@ -17,7 +17,7 @@ export type TableData = {
   rows: string[][];
 };
 
-export type ChartType = "line" | "bar" | "scatter" | "histogram";
+export type ChartType = "line" | "bar" | "scatter" | "histogram" | "box";
 
 export type XAxisKind = "time" | "value" | "category";
 
@@ -39,6 +39,30 @@ export type SeriesSpec = {
    * 折れ線の系列にだけ渡すこと（未指定・"x" は X の昇順）
    */
   connect?: "x" | "data";
+  /**
+   * 箱ひげ図だけ: 値を分けるグループの列（同じ参照先の列名）。未指定は Y 列の値すべてで 1 つの箱
+   */
+  groupColumn?: string;
+  /** 箱ひげ図だけ: グループの列が無い系列の箱の名前（カテゴリ軸のラベル）。未指定は Y 列名 */
+  label?: string;
+};
+
+/**
+ * 箱ひげ図の 1 つの箱。四分位は線形補間（Excel の QUARTILE.INC・numpy の既定と同じ）。
+ * ひげは箱から 1.5×IQR の内側にある最も遠い値まで。その外の値が外れ値
+ */
+export type BoxStats = {
+  /** 箱に使った値の数 */
+  n: number;
+  /** 下のひげの端（外れ値を除いた最小） */
+  low: number;
+  q1: number;
+  median: number;
+  q3: number;
+  /** 上のひげの端（外れ値を除いた最大） */
+  high: number;
+  /** 外れ値（昇順） */
+  outliers: number[];
 };
 
 export type MultiChartConfig = {
@@ -63,6 +87,11 @@ export type ChartSeriesData = {
    * 誤差の列を指定した系列にだけ付く。値は元の測定値の尺度（スタックの倍率は描画側で掛ける）
    */
   errors?: Array<number | null>;
+  /**
+   * 箱ひげ図だけ: categories と同じ並び・同じ長さの箱（値が無いカテゴリは null）。
+   * このとき points は各箱の中央値（軸や凡例の共通処理が読む値）
+   */
+  boxes?: Array<BoxStats | null>;
 };
 
 export type ChartDataResult =
@@ -224,6 +253,97 @@ function seriesColumnValues(spec: SeriesSpec, column: string): string[] {
   return spec.table.rows.map((r) => r[idx] ?? "");
 }
 
+/** 昇順に並んだ値の分位点（線形補間） */
+function quantileSorted(sorted: number[], p: number): number {
+  const pos = (sorted.length - 1) * p;
+  const lo = Math.floor(pos);
+  const hi = Math.ceil(pos);
+  if (lo === hi) return sorted[lo];
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
+}
+
+/** 値の集まり → 箱。値が無ければ null */
+export function computeBoxStats(values: number[]): BoxStats | null {
+  const sorted = values.filter((v) => Number.isFinite(v)).sort((a, b) => a - b);
+  if (sorted.length === 0) return null;
+  const q1 = quantileSorted(sorted, 0.25);
+  const median = quantileSorted(sorted, 0.5);
+  const q3 = quantileSorted(sorted, 0.75);
+  const iqr = q3 - q1;
+  const lowFence = q1 - 1.5 * iqr;
+  const highFence = q3 + 1.5 * iqr;
+  const inside = sorted.filter((v) => v >= lowFence && v <= highFence);
+  return {
+    n: sorted.length,
+    // 柵の内側は少なくとも四分位の間の値を含むので空にならない
+    low: inside[0] ?? q1,
+    q1,
+    median,
+    q3,
+    high: inside[inside.length - 1] ?? q3,
+    outliers: sorted.filter((v) => v < lowFence || v > highFence),
+  };
+}
+
+/**
+ * 箱ひげ図のデータ。カテゴリ（横に並ぶ箱の名前）は、グループの列を選んだ系列ならその列の値、
+ * 選んでいない系列なら系列の名前。カテゴリは出現順。各系列は全カテゴリに並べた箱を持つ
+ */
+function buildBoxData(config: MultiChartConfig): ChartDataResult {
+  const categories: string[] = [];
+  const seen = new Set<string>();
+  const addCategory = (label: string) => {
+    if (seen.has(label)) return;
+    seen.add(label);
+    categories.push(label);
+  };
+  // グループの無い系列の箱の名前。同じ名前の系列が 2 本あると箱が重なるので、2 本目から番号を足す
+  const usedOwnLabels = new Set<string>();
+  const perSeries = config.series.map((s) => {
+    const valuesByLabel = new Map<string, number[]>();
+    const push = (label: string, v: number) => {
+      addCategory(label);
+      const list = valuesByLabel.get(label);
+      if (list) list.push(v);
+      else valuesByLabel.set(label, [v]);
+    };
+    if (!s.table) return valuesByLabel;
+    const yIdx = columnIndex(s.table.headers, s.yColumn);
+    if (yIdx < 0) return valuesByLabel;
+    const group = (s.groupColumn ?? "").trim();
+    const gIdx = group ? columnIndex(s.table.headers, group) : -1;
+    let ownLabel = (s.label ?? "").trim() || s.yColumn;
+    if (!group) {
+      const base = ownLabel;
+      for (let n = 2; usedOwnLabels.has(ownLabel); n++) ownLabel = `${base} (${n})`;
+      usedOwnLabels.add(ownLabel);
+    }
+    for (const r of s.table.rows) {
+      const v = parseNumeric(r[yIdx] ?? "");
+      if (v === null) continue;
+      if (group) {
+        // グループの値が空の行は、どの箱にも入れない（勝手に名前を付けない）
+        if (gIdx < 0) continue;
+        const label = (r[gIdx] ?? "").trim();
+        if (label === "") continue;
+        push(label, v);
+      } else {
+        push(ownLabel, v);
+      }
+    }
+    return valuesByLabel;
+  });
+  if (categories.length === 0) return { kind: "empty" };
+  const series = perSeries.map((valuesByLabel) => {
+    const boxes = categories.map((label) => {
+      const values = valuesByLabel.get(label);
+      return values ? computeBoxStats(values) : null;
+    });
+    return { points: boxes.map((b) => (b ? b.median : null)), boxes };
+  });
+  return { kind: "ok", xAxis: "category", categories, series };
+}
+
 /**
  * 系列の束 → 描画可能なデータ。系列ごとにテーブルが違ってよい。
  * ここが「集計層」の境界: 将来 CSV や外部エンジンに差し替えるときは
@@ -231,6 +351,8 @@ function seriesColumnValues(spec: SeriesSpec, column: string): string[] {
  */
 export function buildChartData(config: MultiChartConfig): ChartDataResult {
   if (config.series.length === 0) return { kind: "no-series" };
+
+  if (config.chartType === "box") return buildBoxData(config);
 
   if (config.chartType === "histogram") {
     // 全系列で共通のビンを使う（分布の比較ができるように）

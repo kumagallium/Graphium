@@ -4564,7 +4564,7 @@ Defined in `src/lib/storage/types.ts`. The methods cluster into:
   "spread"`), so not every suggestion is on the same topic; two memos attached
   to the same material or note are never paired. `ai` is written
   automatically when an AI model is set up, the precise tier is on and the
-  "Let AI also look for memos that might connect" setting is on (the
+  "Let AI also find related memos" setting is on (the
   default). It covers only memos marked with the `spark` reaction: each such
   memo is sent once, with 8 partners (4 closest, 4 spread), and `checked`
   maps the memo id to its edit time when it was sent, so a memo is sent again

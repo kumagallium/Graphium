@@ -7,6 +7,7 @@ import { getActiveProvider } from "../../lib/storage/registry";
 import type { MediaIndexEntry } from "./media-index";
 import { thumbnailUrlFor, useInView } from "./thumbnail-source";
 import { Favicon } from "./favicon";
+import { DataSummaryLine, DataThumbnail } from "./data-thumbnail";
 import { isPlaceUrl } from "../linked-files/link-url";
 
 // 画像サムネイル: local-media:// URL を Blob URL に変換して表示
@@ -117,11 +118,8 @@ export function MediaPickerTile({
           </div>
         );
       case "data":
-        return (
-          <div className="w-full h-20 flex items-center justify-center rounded bg-muted">
-            <span className="text-xl">🧾</span>
-          </div>
-        );
+        // 素材の一覧と同じ下見（中身の線の形）。数値列が無い・読み込み中は表アイコン
+        return <DataThumbnail entry={entry} variant="picker" />;
       case "url":
         // リンクした素材（置き場のファイル）は favicon を取りに行かず、ファイルの印を出す
         if (isPlaceUrl(entry.url)) {
@@ -159,9 +157,13 @@ export function MediaPickerTile({
       className="border border-border rounded bg-background hover:border-primary hover:bg-primary/5 transition-colors cursor-pointer text-left"
     >
       {thumbnail}
-      <p className="px-1.5 py-1 text-[10px] text-foreground truncate" title={entry.name}>
-        {entry.name}
-      </p>
+      <div className="px-1.5 py-1 min-w-0">
+        <p className="text-[10px] text-foreground truncate" title={entry.name}>
+          {entry.name}
+        </p>
+        {/* データは名前だけだと見分けにくいので、列名と行数を添える（一覧のリスト表示と同じ） */}
+        {entry.type === "data" && <DataSummaryLine entry={entry} className="text-[9px]" />}
+      </div>
     </button>
   );
 }

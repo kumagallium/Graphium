@@ -146,6 +146,27 @@ describe("propose_chart_style の検証", () => {
   });
 });
 
+describe("箱ひげ図の提案", () => {
+  it("種類を箱ひげ図にして、グループの列を選べる（カードに種類とグループの行が出る）", () => {
+    const r = build({ config: { chartType: "box" } }, [{ index: 1, groupColumn: "alpha" }]);
+    if (!r.ok) throw new Error(r.error);
+    const after = parseChartBlockConfig(r.after);
+    expect(after.chartType).toBe("box");
+    expect(after.series[0].groupColumn).toBe("alpha");
+    const lines = summarizeChartChange(r.before, r.after, t);
+    expect(lines.filter((l) => l.column).map(show)).toContain("Series 1 Group: None → alpha");
+    expect(lines.map(show)).toContain("Type: Line → Box plot");
+  });
+
+  it("グループの列は、その系列が読む表の列だけ。空文字で外せる", () => {
+    expect(build({}, [{ index: 1, groupColumn: "epsilon" }]).ok).toBe(false);
+    const grouped = { chartType: "box", series: [{ ...baseConfig.series[0], groupColumn: "gamma" }] };
+    const r = build({}, [{ index: 1, groupColumn: "" }], doc(grouped));
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(parseChartBlockConfig(r.after).series[0].groupColumn).toBeUndefined();
+  });
+});
+
 describe("変わる点の要約", () => {
   it("逆向き・軸名・誤差の列・列の変更が出る（列の変更は column 印付き）", () => {
     const r = build(

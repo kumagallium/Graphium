@@ -45,10 +45,13 @@ export const chartSlashItem = {
     "line",
     "bar",
     "histogram",
+    "box",
+    "boxplot",
     "チャート",
     "グラフ",
     "折れ線",
     "棒",
     "分布",
+    "箱ひげ",
   ],
 };

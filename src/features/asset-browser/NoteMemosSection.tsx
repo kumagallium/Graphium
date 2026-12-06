@@ -159,7 +159,7 @@ export function NoteMemosSection({
     [captureIndex, quotedMemos, memos],
   );
 
-  // ほかの場所で書いたメモのうち、つながるかもしれないもの（メモごと。候補が無ければ何も出ない）
+  // ほかの場所で書いたメモのうち、関連しそうなもの（メモごと。候補が無ければ何も出ない）
   const renderConnections = useMemoConnectionsForMemos(memos, captureIndex);
 
   // 選択中メモ（そのブロックをエディタ側でハイライト表示中）
