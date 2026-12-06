@@ -26,7 +26,7 @@
  * - ウェルカムモーダル（Open Graphium）は出るのを waitFor してから閉じる
  * - Service Worker を block しないと PWA の自動リロードが click と競合する
  * - 設定ボタンは getByRole で掴めない。page.evaluate で textContent 一致の button を click
- * - 世界照合の判定（Checked · no KB match 等）は LLM を呼ばず、claim の JSON
+ * - 世界照合の判定（Checked · no match 等）は LLM を呼ばず、claim の JSON
  *   （wikiMeta.grounding）を直接書き換えて作る。書いた後にページを再読み込みする
  * - 取り込み図の .dat は scratch に生成して hidden input[type=file] へ setInputFiles
  */
@@ -586,8 +586,8 @@ SHOTS["upkeep-source-check"] = async () => {
   if (await reviewFold.count()) await reviewFold.first().click();
   const manualFold = page.getByRole("button", { name: "Check against sources yourself" });
   if (await manualFold.count()) await manualFold.first().click();
-  // 「Review plan」を押して計画（対象数・モデル呼び出し数・検査できない内訳）を出す。計画の数え上げはローカルで LLM を呼ばない。Run は押さない
-  await page.getByRole("button", { name: "Review plan", exact: true }).click();
+  // 「Check count」を押して計画（対象数・モデル呼び出し数・検査できない内訳）を出す。計画の数え上げはローカルで LLM を呼ばない。Run は押さない
+  await page.getByRole("button", { name: "Check count", exact: true }).click();
   await page.getByText(/target\(s\) · \d+ model call\(s\)/).first().waitFor({ state: "visible", timeout: 20000 });
   await page.waitForTimeout(1200);
   // おまかせ・要確認・計画が縦に並んで画面に収まらないので、この 1 枚だけ高さを伸ばし、先頭へ戻す

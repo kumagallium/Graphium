@@ -172,7 +172,7 @@ export const WithError: Story = {
 };
 
 export const WithScopeChip: Story = {
-  name: "渡す範囲チップ（外部参照 / 内部参照）",
+  name: "渡す範囲チップ（Web / ナレッジ）",
   args: {
     title: "焼結温度の決め方",
     messages: threeTurnMessages,

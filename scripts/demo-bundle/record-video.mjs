@@ -58,7 +58,7 @@ if (!KEY) { console.error("SAKURA_AI_ENGINE_KEY が環境に無い"); process.ex
 mkdirSync(OUT, { recursive: true });
 
 const L = LOCALE === "ja"
-  ? { intake: "ファイル取り込み", done: "取り込みました", selectAll: "すべて選択", ingest: /^ナレッジ化$/, newChat: "新しいチャット", ask: "気になることを聞いてみましょう", stop: "停止" }
+  ? { intake: "ファイル取り込み", done: "取り込みました", selectAll: "すべて選択", ingest: /^ナレッジ化$/, newChat: "新しいチャット", ask: "質問を入力", stop: "停止" }
   : { intake: "Bring in files", done: "Brought in", selectAll: "Select all", ingest: /^Add to Knowledge$/, newChat: "New chat", ask: "Ask something", stop: "Stop" };
 
 const files = readdirSync(NOTES_DIR).filter((f) => /\.md$/i.test(f)).sort().map((f) => resolve(NOTES_DIR, f));
