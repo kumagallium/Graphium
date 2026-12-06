@@ -1,6 +1,6 @@
 // ファイル一覧サイドバー
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Image, FileText, Table, Video, Volume2, Link, StickyNote, Bot, History, Scissors, Wrench, PanelLeftClose, RefreshCw, Sparkles, Trash2, Settings as SettingsIcon, CircleHelp, Library, FilePlus, ArrowRight, Waypoints, FolderInput, Plus, LayoutTemplate, Search, Smartphone, MessageSquare, ListOrdered, House, MessagesSquare, Spline, Tag, Folder } from "lucide-react";
 import { MeetingRecorderSidebar } from "../features/meeting-recorder/MeetingRecorderSidebar";
 import { VoiceWritingSidebar } from "../features/voice-writing/VoiceWritingSidebar";
@@ -238,6 +238,13 @@ export type FileSidebarProps = {
    * 比較ストーリー用に残す（intakePlacement と同じ考え方）
    */
   layout?: "tabs" | "sections";
+  /**
+   * ノートのタブの並び（タブ表示のときだけ効く）。"notes-first"（採用・2026-12-06）= すべてのノートを
+   * 先頭のふつうの行にし、開閉するのは見出し（ラベル・フォルダ）だけにする。プロセスとテンプレートは
+   * メモの下の行（ノートのタブの中のまま。下段は増やさない）。"tools-first"（以前）= メモ → テンプレート・
+   * プロセス → ラベル → すべてのノート（見出し兼フォルダの開閉）。比較ストーリー用に残す
+   */
+  notesOrder?: "tools-first" | "notes-first";
   /** 初期タブ。保存値より優先する（ストーリー・テスト用） */
   defaultTab?: SidebarTab;
 };
@@ -421,6 +428,7 @@ export function FileSidebar({
   chatNav,
   onOpenSearch,
   layout = "tabs",
+  notesOrder = "notes-first",
   defaultTab,
 }: FileSidebarProps) {
   const meeting = useMeetingRecorder();
@@ -524,6 +532,7 @@ export function FileSidebar({
     return counts;
   }, [noteIndex]);
   const isTabs = layout === "tabs";
+  const notesFirst = isTabs && notesOrder === "notes-first";
   // ヘッダーの入口を 2 段にまとめるか（提案の並び）。タブ表示のときだけ
   const pairedHeader = isTabs && headerLayout !== "stacked";
   // ノートを幅いっぱいに保つ並び（提案 B）
@@ -562,19 +571,30 @@ export function FileSidebar({
   const sharedTargetOf = (id: SidebarTab): SharedNavTab =>
     id === "knowledge" ? "knowledge" : id === "materials" ? "asset" : "note";
   // 共有の側の行。自分の側と同じ棚分け: ノートのタブにノートとその道具、ナレッジ・素材はそれぞれのタブ
-  const sharedRowsOf = (id: SidebarTab): { tab: SharedNavTab; icon: ReactNode }[] =>
+  // lineBefore: その行の上に細い線を引く（書いたものと、その道具を分ける）
+  const sharedRowsOf = (id: SidebarTab): { tab: SharedNavTab; icon: ReactNode; lineBefore?: boolean }[] =>
     id === "knowledge"
       ? [{ tab: "knowledge", icon: <Sparkles size={14} /> }]
       : id === "materials"
         ? [{ tab: "asset", icon: <Image size={14} /> }]
-        : // 自分の側と同じ順（テンプレート → プロセス → ラベル → ノート）。提案は共有にしか無いので最後
-          [
-            { tab: "template", icon: <LayoutTemplate size={14} /> },
-            { tab: "process", icon: <ListOrdered size={14} /> },
-            { tab: "labels", icon: <Tag size={14} /> },
-            { tab: "note", icon: <FileText size={14} /> },
-            { tab: "proposal", icon: <MessageSquare size={14} /> },
-          ];
+        : notesFirst
+          ? // 自分の側と同じ順（2026-12-06 見直し）: 主役のノートが先頭。提案は人が書いたものなので、
+            // 自分の側のメモと同じ位置（ノートのすぐ下）。線の下は道具（プロセス → テンプレート → ラベル）
+            [
+              { tab: "note", icon: <FileText size={14} /> },
+              { tab: "proposal", icon: <MessageSquare size={14} /> },
+              { tab: "process", icon: <ListOrdered size={14} />, lineBefore: true },
+              { tab: "template", icon: <LayoutTemplate size={14} /> },
+              { tab: "labels", icon: <Tag size={14} /> },
+            ]
+          : // 以前の順（比較用。テンプレート → プロセス → ラベル → ノート）。提案は共有にしか無いので最後
+            [
+              { tab: "template", icon: <LayoutTemplate size={14} /> },
+              { tab: "process", icon: <ListOrdered size={14} /> },
+              { tab: "labels", icon: <Tag size={14} /> },
+              { tab: "note", icon: <FileText size={14} /> },
+              { tab: "proposal", icon: <MessageSquare size={14} /> },
+            ];
   const sharedLibraryTab: SharedNavTab = sharedLibraryNav?.tab ?? "note";
   // 共有の側のフォルダの節。自分の側の「すべてのノート ▸ フォルダ」と同じ位置に置く。
   // - 共有先（共有フォルダ）が 2 件以上なら、共有先の行を並べる（どの種類にも効く）
@@ -1369,6 +1389,70 @@ export function FileSidebar({
       </CollapsibleSection>
     ) : null;
 
+  // ── notes-first（提案）の部品 ──
+  // 先頭のまとまり: すべてのノート（主役・ふつうの行）→ メモ・つながり → 共有フォルダ。
+  // 「すべてのノート」は行き先だけを持ち、フォルダの開閉は下の「フォルダ」の見出しが持つ
+  // （1 つの行が行き先と見出しを兼ねると、主役が見出しの姿で一番下に来る）
+  const notesFirstTopBlock = (
+    <CollapsibleSection storageKey="notes-first-top" title="" bare>
+      <button
+        onClick={onShowNoteList}
+        // フォルダを開いているあいだは、フォルダの行のほうを選択中に見せる
+        className={noteRowClass(noteListActive && selectedFolder == null)}
+      >
+        <span className="text-muted-foreground shrink-0"><FileText size={14} /></span>
+        <span className="flex-1 text-left">{t("nav.noteList")}</span>
+        {noteCount > 0 && <span className="text-xs text-muted-foreground">{noteCount}</span>}
+      </button>
+      {memoRows}
+      {/* 線の上は書いたもの、下はノートの見方（プロセス）と型（テンプレート）。どれも押すと画面が開く行。
+          下段へ移す案は、下段が混み合うので取り下げた（下段は全部のタブをまたぐものだけ） */}
+      {(showProcessRow || onShowTemplateList || (!scopeAvailable && onShowSharedLibrary)) && (
+        <div className="!my-1.5 border-t border-sidebar-border/50" aria-hidden />
+      )}
+      {showProcessRow && (
+        <button onClick={onShowProcessGallery} className={noteRowClass(!!processGalleryActive)}>
+          <span className="text-muted-foreground shrink-0"><ListOrdered size={14} /></span>
+          <span className="flex-1 text-left">{t("process.title")}</span>
+          <span className="text-xs text-muted-foreground">{processCount}</span>
+        </button>
+      )}
+      {onShowTemplateList && (
+        <button
+          onClick={onShowTemplateList}
+          data-tooltip={t("sidebar.templatesHint")}
+          className={noteRowClass(!!templateActive)}
+        >
+          <span className="text-muted-foreground shrink-0"><LayoutTemplate size={14} /></span>
+          <span className="flex-1 text-left">{t("sidebar.templates")}</span>
+        </button>
+      )}
+      {!scopeAvailable && sharedButton("note")}
+    </CollapsibleSection>
+  );
+  // フォルダは開閉するだけの見出し（押しても画面は変わらない）。主な中身なので最初は開いておく
+  const foldersOnlyBlock = onSelectFolder ? (
+    <CollapsibleSection
+      storageKey="folders"
+      title={<span data-tooltip={t("nav.foldersTooltip")}>{t("nav.folders")}</span>}
+      defaultOpen={true}
+    >
+      <FolderTree
+        folders={folderData.folders}
+        sharedFolders={folderData.sharedFolders}
+        emptyFolders={emptyFolders}
+        unfiledCount={folderData.unfiledCount}
+        selected={selectedFolder}
+        onSelectFolder={(path) => onSelectFolder(path, [path])}
+        onSelectUnfiled={onSelectUnfiledFolder}
+        onCreateFolder={onCreateFolder}
+        onFolderContextMenu={onFolderContextMenu}
+        onRenameFolder={onRenameFolder}
+        onDropNotes={onDropNotesToFolder}
+        maxTopLevel={8}
+      />
+    </CollapsibleSection>
+  ) : null;
   // ナレッジ・素材のタブの一番下の共有フォルダ。上の「自分のもの」と分ける細い線
   // （GroupLabel の線と同じ薄さ）つき。ナレッジの起動待ち・到達不可の案内の下でも出す
   const sharedRow = (target: "knowledge" | "asset") =>
@@ -1698,18 +1782,20 @@ export function FileSidebar({
           // 共有の側: 一覧は右の画面に出す。左は、いま何を見ているかの説明だけ
           <>
             <div className="px-4 pt-2 pb-1 space-y-0.5">
-              {sharedRowsOf(activeTab).map(({ tab: target, icon }) => (
-                <button
-                  key={target}
-                  onClick={() => onShowSharedLibrary?.(target)}
-                  className={noteRowClass(sharedLibraryActive && sharedLibraryTab === target)}
-                >
-                  <span className="text-muted-foreground shrink-0">{icon}</span>
-                  <span className="flex-1 text-left">{t(`library.tab.${target}`)}</span>
-                  {(sharedLibraryNav?.counts[target] ?? 0) > 0 && (
-                    <span className="text-xs text-muted-foreground">{sharedLibraryNav?.counts[target]}</span>
-                  )}
-                </button>
+              {sharedRowsOf(activeTab).map(({ tab: target, icon, lineBefore }) => (
+                <Fragment key={target}>
+                  {lineBefore && <div className="!my-1.5 border-t border-sidebar-border/50" aria-hidden />}
+                  <button
+                    onClick={() => onShowSharedLibrary?.(target)}
+                    className={noteRowClass(sharedLibraryActive && sharedLibraryTab === target)}
+                  >
+                    <span className="text-muted-foreground shrink-0">{icon}</span>
+                    <span className="flex-1 text-left">{t(`library.tab.${target}`)}</span>
+                    {(sharedLibraryNav?.counts[target] ?? 0) > 0 && (
+                      <span className="text-xs text-muted-foreground">{sharedLibraryNav?.counts[target]}</span>
+                    )}
+                  </button>
+                </Fragment>
               ))}
             </div>
             {renderSharedFoldersSection()}
@@ -1719,7 +1805,15 @@ export function FileSidebar({
           </>
         ) : isTabs ? (
           // タブ表示: 見出し（GroupLabel）は出さない。タブの名前が「どこにあるか」を示す
-          activeTab === "notes" ? (
+          activeTab === "notes" && notesFirst ? (
+            // 提案: 主役（すべてのノート）が先頭。その下は開閉する見出しだけ（ラベルは畳んで 1 行、
+            // フォルダは最上位 8 件で止まる）。行（押すと画面）が先、開閉する見出しが後
+            <>
+              {notesFirstTopBlock}
+              {labelsBlock}
+              {foldersOnlyBlock}
+            </>
+          ) : activeTab === "notes" ? (
             // 並びは「長さの決まっているものが先、伸びる一覧が最後」。ラベルは多くても数行だが、
             // フォルダは増えるほど伸びるので、ラベルをフォルダの下に置くと押し出されて
             // スクロールしないと見えなくなる（共有フォルダを上へ移したのと同じ理由）。

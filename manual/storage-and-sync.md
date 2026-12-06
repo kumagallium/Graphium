@@ -156,7 +156,7 @@ Each share of a page as a template creates a brand-new entry rather than updatin
 <Badge type="tip" text="Added in v0.193.0 (2026-12-05)" /> Once a shared folder is configured, a **Mine** / **Shared** switch appears above the left nav's tabs. The app starts on **Mine** each time you reopen it.
 
 - **Choose Shared** and the shared folder screen opens on the right, while the **Notes**, **Knowledge** and **Materials** tabs on the left switch to the shared ones. The **Chat** tab stays and lists the same conversations as on **Mine**; pressing it does not change the screen on the right. Chat looks through your own records and the shared folder alike (see [Shared entries in search and AI chat](#shared-entries-in-search-and-ai-chat)), so it is in the same place on both sides.
-- The **Notes** tab lists **Templates**, **Processes**, **Labels**, **Notes** and **Proposals**, each with a count; pressing one switches the screen on the right to that type. **Knowledge** and **Materials** are one row each.
+- The **Notes** tab lists **Notes** and **Proposals**, then **Processes**, **Templates** and **Labels**, each with a count, in the same order as your own side; pressing one switches the screen on the right to that type. **Knowledge** and **Materials** are one row each.
 - The type tabs on the right screen (Notes, Knowledge, Materials, Labels, Processes, Templates, Proposals) are hidden while the left nav is open. When the sidebar is closed, and on mobile, they are shown inside the screen.
 - A new note is always created on your own side, even while **Shared** is selected.
 

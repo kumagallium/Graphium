@@ -49,16 +49,17 @@ Graphium は `⌘⇧N`（Windows/Linux は `Ctrl+Shift+N`）を「新規ノー�
 
 **ノート** タブは、上から次の順に並びます。
 
+- **すべてのノート**。押すと、ノートの一覧が開きます。
 - **メモ**。右の数字が件数です。行にカーソルを合わせると出る **+** は、`⌘⇧M` と同じです。
-- 区切り線をはさんで、**テンプレート**、**プロセス**
+- 区切り線をはさんで、**プロセス**、**テンプレート**
 - **ラベル**。最初は畳まれていて、見出しを押すと開きます。開いたか畳んだかは、端末が覚えます。
-- **すべてのノート** とフォルダ
+- **フォルダ**。最初は開いていて、見出しを押すと畳めます。
 
-増えていくフォルダの一覧を最後に置いているので、短い項目が下へ押し出されません。
+押すと画面が開く行を上に、開いたり畳んだりする見出しを下に分けています。増えていくフォルダの一覧を最後に置いているので、短い項目が下へ押し出されません。
 
 <Badge type="tip" text="v0.193.0 (2026-12-05) で追加" /> 共有フォルダを設定している場合は、タブの上に **自分** / **共有** の切り替えが出ます。アプリを開き直すと、**自分** から始まります。**共有** を選ぶと、右に共有フォルダの画面が開き、左のタブも共有分のものに変わります。くわしくは[共有フォルダの見方](/ja/storage-and-sync#browse-and-fork)を見てください。
 
-![左のナビを 5 つ並べた図。Mine（自分）の側のタブごとに 4 つと、Shared（共有）の側が 1 つ。上はどれも同じで、⌘K の付いた Search、+ Note、スマートフォンのアイコンと 3 が付いた Bring in。その下に Mine / Shared の切り替えとタブ。Mine の側の Notes のタブには Memos、細い線をはさんで Templates・Processes、畳まれた Labels、最後に All Notes とフォルダ。Knowledge のタブには Topics・Q&A・Claims・Insights（どちらも Preview の印付き）・Summaries、続けて Log と Upkeep。Materials のタブには Images・Documents・Data・Videos・Audio・URLs・AI conversations。Chat のタブには + New chat と、Today・Yesterday・Previous 7 days・Older ごとの会話。Shared の側でも、タブは同じ 4 つ（Notes・Knowledge・Materials・Chat）。Notes のタブには Templates・Processes・Labels・Notes（選択中）・Proposals が件数つきで並び、その下の Shared folder の節に All shared folders・Whole lab・Bread team と、それぞれの中のフォルダが字下げで並ぶ。下端には Skill と Global Graph、その下に 4 つのアイコンの並び（歯車の Settings〔AI が接続されていると緑の点〕・Trash & Archive・? の Ask how to・Release Notes）。](/screenshots/sidebar-tabs.png)
+![左のナビを 5 つ並べた図。Mine（自分）の側のタブごとに 4 つと、Shared（共有）の側が 1 つ。上はどれも同じで、⌘K の付いた Search、+ Note、スマートフォンのアイコンと 3 が付いた Bring in。その下に Mine / Shared の切り替えとタブ。Mine の側の Notes のタブには All Notes・Memos、細い線をはさんで Processes・Templates、畳まれた Labels、最後に Folders の見出しとフォルダ。Knowledge のタブには Topics・Q&A・Claims・Insights（どちらも Preview の印付き）・Summaries、続けて Log と Upkeep。Materials のタブには Images・Documents・Data・Videos・Audio・URLs・AI conversations。Chat のタブには + New chat と、Today・Yesterday・Previous 7 days・Older ごとの会話。Shared の側でも、タブは同じ 4 つ（Notes・Knowledge・Materials・Chat）。Notes のタブには Notes（選択中）・Proposals、細い線をはさんで Processes・Templates・Labels が件数つきで並び、その下の Shared folder の節に All shared folders・Whole lab・Bread team と、それぞれの中のフォルダが字下げで並ぶ。下端には Skill と Global Graph、その下に 4 つのアイコンの並び（歯車の Settings〔AI が接続されていると緑の点〕・Trash & Archive・? の Ask how to・Release Notes）。](/screenshots/sidebar-tabs.png)
 
 **すべてのノート** は、全ノートを表で見せます。表には、検索ボックス（「検索...」）と件数表示（「12 / 40 件」）が付いています。検索ボックスは、タイトル、画像から読み取った文字、ノート本文を探します <Badge type="tip" text="v0.39.0 (2026-08-17) で追加" />。本文だけが一致した行には **本文** バッジが付き、カーソルを乗せると一致した箇所が見えます。
 
@@ -1113,7 +1114,7 @@ Web 版には、外へ送る仕組みがありません。公開の時刻証明�
 - 計画ノートかどうかは、見てすぐ分かります。<Badge type="tip" text="v0.161.0 (2026-11-24) で追加" /> 開いた計画ノートは、上の題の左に **計画** の札が出ます。ノートの一覧では、題の横に計画の印が出ます。
 - 以前のバージョンでは、**「計画」** という名前のフォルダに入れたノートが計画ノートになりました。そこに入れたノートは計画ノートのままです。「計画」フォルダは今は普通のフォルダなので、名前の変更も削除もできます。
 
-<Badge type="tip" text="v0.49.0 (2026-08-31) で追加" /> 左のサイドバーの **ノート** タブにも、**フォルダ** の一覧が出ます。**すべてのノート** の **▸** で開閉できます。
+<Badge type="tip" text="v0.49.0 (2026-08-31) で追加" /> 左のサイドバーの **ノート** タブにも、**フォルダ** の一覧が出ます。**フォルダ** の見出しを押すと、開閉できます。
 
 - フォルダは、中のノートが多い順に並びます。子フォルダの分も数えます。同じ数なら名前順です。
 - 最上位のフォルダは 8 件まで出します。それより多いと、**残り N 件を表示** が出ます。押すと全部出て、**少なく表示** に変わります。選択中のフォルダが隠れる側にあるときは、最初から全部出ます。

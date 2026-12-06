@@ -484,14 +484,18 @@ figures["folder-rename-inline"] = async () => {
   const { ctx, page } = await openApp();
   await page.getByText("All Notes", { exact: true }).first().click();
   await page.waitForTimeout(1200);
-  // サイドバーの All Notes を開いてフォルダを出す（左端の ›）
-  await page.mouse.click(19, 465);
-  await page.waitForTimeout(800);
+  // フォルダの一覧は「Folders」の見出しの下（最初は開いている）。畳まれていたら見出しを押して開く
+  const bread = page.getByText("Bread", { exact: true }).first();
+  if (!(await bread.isVisible())) {
+    await page.getByRole("button", { name: "Folders", exact: true }).click();
+    await page.waitForTimeout(800);
+  }
   // 名前の文字の上に乗せると名前のツールチップが出るので、行の右寄り（件数の左）に置く
-  const box = await page.getByText("Bread", { exact: true }).first().boundingBox();
+  const box = await bread.boundingBox();
   await page.mouse.move(150, box.y + box.height / 2);
   await page.waitForTimeout(250);
-  await shoot(page, "folder-rename-inline", { x: 0, y: 440, width: 256, height: 140 });
+  // 見出しの行から下を切り出す（並びが変わっても位置がずれないよう、行の位置から決める）
+  await shoot(page, "folder-rename-inline", { x: 0, y: Math.max(0, Math.round(box.y) - 40), width: 256, height: 140 });
   await ctx.close();
 };
 
