@@ -333,6 +333,11 @@ export type ChartSeriesConfig = {
   panelIndex?: number;
   /** 当てはめ線を重ねる（式と R² を線の端に添える）。未指定は重ねない */
   fit?: SeriesFit;
+  /**
+   * 箱ひげ図だけ: 値を分けるグループの列（同じ参照先の列名）。その列の値ごとに箱を作る。
+   * 未指定は Y 列の値すべてで 1 つの箱。X 列とは別に持つ（種類を戻しても X は変わらない）
+   */
+  groupColumn?: string;
 };
 
 /** 段の名前をどこに出すか。inline = 各段の右端に直接（論文図の作法） */
@@ -612,7 +617,7 @@ export const DEFAULT_CHART_CONFIG: ChartBlockConfig = {
   assetSources: [],
 };
 
-export const CHART_TYPES: ChartType[] = ["line", "bar", "scatter", "histogram"];
+export const CHART_TYPES: ChartType[] = ["line", "bar", "scatter", "histogram", "box"];
 const DELIMITERS: DelimitedImportOptions["delimiter"][] = ["comma", "tab", "space", "custom"];
 export const SERIES_TYPES: SeriesType[] = ["line", "bar", "scatter"];
 export const LINE_TYPES: SeriesLineType[] = ["solid", "dashed", "dotted"];
@@ -685,6 +690,10 @@ function parseSeries(raw: unknown): ChartSeriesConfig[] {
     // 誤差の列は空でない列名だけ（実在の確認は描画側。列が無ければひげなしで描く）
     if (typeof v.errorColumn === "string" && v.errorColumn.trim() !== "") {
       entry.errorColumn = v.errorColumn;
+    }
+    // グループの列も空でない列名だけ（実在の確認は描画側。列が無ければその系列は箱を作らない）
+    if (typeof v.groupColumn === "string" && v.groupColumn.trim() !== "") {
+      entry.groupColumn = v.groupColumn;
     }
     // 枠番号は整数のみ。範囲の検査は枠数を知る seriesPanelIndex() 側で行う
     //（設定を読む時点では分割数が確定していないため）
@@ -1158,7 +1167,7 @@ export function isPanelStackActive(
   panelSeriesCount: number
 ): boolean {
   if (!stackConfigForPanel(config, panelIndex).enabled) return false;
-  if (config.chartType === "histogram") return false;
+  if (config.chartType === "histogram" || config.chartType === "box") return false;
   if (xAxisKind === "category") return false;
   return panelSeriesCount > 0;
 }
@@ -1187,11 +1196,18 @@ export function retargetSeries(
   return withValidErrorColumn({ ...series, sourceBlockId: newSourceKey, xColumn, yColumn }, headers);
 }
 
-/** 付け替え先の表に誤差の列が無ければ外す（別の表の列名を指したままにしない） */
+/** 付け替え先の表に誤差・グループの列が無ければ外す（別の表の列名を指したままにしない） */
 function withValidErrorColumn(series: ChartSeriesConfig, headers: string[]): ChartSeriesConfig {
-  if (series.errorColumn === undefined || headers.includes(series.errorColumn)) return series;
-  const { errorColumn: _dropped, ...rest } = series;
-  return rest;
+  let out = series;
+  if (out.errorColumn !== undefined && !headers.includes(out.errorColumn)) {
+    const { errorColumn: _dropped, ...rest } = out;
+    out = rest;
+  }
+  if (out.groupColumn !== undefined && !headers.includes(out.groupColumn)) {
+    const { groupColumn: _dropped, ...rest } = out;
+    out = rest;
+  }
+  return out;
 }
 
 /** テーブル選択直後の初期系列: X = 最初の列、系列 = それ以外の数値列 */

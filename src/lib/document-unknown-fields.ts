@@ -27,7 +27,7 @@
 // skillMeta は既定から作り直すので、その直下の知らない欄は carryUnknownSkillMetaFields で写す。
 // ──────────────────────────────────────────────
 
-import type { GraphiumDocument, GraphiumPage, SkillMeta } from "./document-types";
+import type { GraphiumDocument, GraphiumPage, SkillMeta, WikiMeta } from "./document-types";
 
 /**
  * このアプリが知っている、ノートの直下の欄。
@@ -117,6 +117,59 @@ const KNOWN_SKILL_META_KEYS: Record<keyof SkillMeta, true> = {
   defaultPromptHash: true,
 };
 
+/**
+ * このアプリが知っている、wikiMeta の直下の欄。
+ * 型に欄を足したら、ここにも足す（足し忘れると型エラーになる）。ここに無い欄が「知らない欄」。
+ *
+ * ナレッジの再生成（features/wiki/regenerate-document.ts）は、wikiMeta を作り直す。
+ * 知っている欄の扱いは再生成の側が決め、ここに無い欄だけが、再生成の前のファイルから残る。
+ */
+const KNOWN_WIKI_META_KEYS: Record<keyof WikiMeta, true> = {
+  kind: true,
+  derivedFromNotes: true,
+  derivedFromChats: true,
+  generatedAt: true,
+  generatedBy: true,
+  lastIngestedAt: true,
+  skillsUsed: true,
+  editedSections: true,
+  sectionEmbeddings: true,
+  language: true,
+  level: true,
+  status: true,
+  evidenceSpan: true,
+  derivedFromClaims: true,
+  topicIds: true,
+  topicMarkdown: true,
+  passageContexts: true,
+  topicType: true,
+  citedKnowledgeIds: true,
+  confidence: true,
+  claimRole: true,
+  atomType: true,
+  shape: true,
+  shapeFamily: true,
+  transfer: true,
+  synthesisMode: true,
+  hypothesisStatus: true,
+  theme: true,
+  epistemicStatus: true,
+  procedureContext: true,
+  rebuttalConditions: true,
+  backing: true,
+  modalQualifier: true,
+  relatedAtoms: true,
+  conflictsWith: true,
+  reconciledWith: true,
+  grounding: true,
+  sourceCheck: true,
+  statementForm: true,
+  decisionFrame: true,
+  ruleFrame: true,
+  observationFrame: true,
+  asterism: true,
+};
+
 const hasOwn = (obj: object, key: string): boolean => Object.prototype.hasOwnProperty.call(obj, key);
 
 /** obj の直下の欄のうち、known に無いものの名前（`__proto__` という名前の欄も含む） */
@@ -163,6 +216,25 @@ export function carryUnknownSkillMetaFields(built: SkillMeta, loaded: SkillMeta 
     if (!hasOwn(builtRecord, key)) extra[key] = value;
   }
   return Object.keys(extra).length > 0 ? ({ ...built, ...extra } as SkillMeta) : built;
+}
+
+/** wikiMeta の直下の「知らない欄」 */
+export function unknownWikiMetaFields(meta: unknown): Record<string, unknown> {
+  return pickUnknown(meta, KNOWN_WIKI_META_KEYS);
+}
+
+/**
+ * 作り直した wikiMeta（built）に、作り直す前の wikiMeta（loaded）が持っていた「知らない欄」を
+ * 写して返す。写すものが無ければ、built をそのまま返す（同じ参照）。
+ * built が持っている欄は上書きしない（作り直した値が正）。
+ */
+export function carryUnknownWikiMetaFields(built: WikiMeta, loaded: WikiMeta | null | undefined): WikiMeta {
+  const builtRecord = built as unknown as Record<string, unknown>;
+  const extra: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(unknownWikiMetaFields(loaded))) {
+    if (!hasOwn(builtRecord, key)) extra[key] = value;
+  }
+  return Object.keys(extra).length > 0 ? ({ ...built, ...extra } as WikiMeta) : built;
 }
 
 /** loaded の版の番号が built より新しければ、その番号。そうでなければ null */

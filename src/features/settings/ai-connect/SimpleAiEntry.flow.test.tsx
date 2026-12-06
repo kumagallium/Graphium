@@ -83,7 +83,7 @@ describe("簡易表示（simpleFirst）", () => {
     expect(screen.queryByText(/すべてのつなぎ方を見る/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /その他のつなぎ方/ }));
     expect(screen.getByText("API キーでつなぐ（クラウドのサービス）")).toBeTruthy();
-    fireEvent.click(screen.getByText(/1 問の画面に戻る/));
+    fireEvent.click(screen.getByText(/最初の質問に戻る/));
     expect(screen.getByText("いま使っている AI はありますか？")).toBeTruthy();
   });
 });

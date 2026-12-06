@@ -62,7 +62,7 @@ describe("VoiceWritingButtonView", () => {
   it("マイクで切り替わり、使用中は終えるの名前になる", () => {
     const onToggle = vi.fn();
     show(<VoiceWritingButtonView {...props} active onToggle={onToggle} />);
-    fireEvent.click(screen.getByLabelText("声で書くを終える"));
+    fireEvent.click(screen.getByLabelText("声で書くのを終える"));
     expect(onToggle).toHaveBeenCalledTimes(1);
   });
 

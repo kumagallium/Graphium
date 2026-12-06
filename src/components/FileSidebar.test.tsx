@@ -371,11 +371,39 @@ describe("FileSidebar のタブ", () => {
     expect(onShowSharedLibrary).toHaveBeenLastCalledWith("asset");
   });
 
-  it("共有の側ではチャットのタブが出ない", () => {
-    renderSidebar({ onShowSharedLibrary: () => {}, chatNav: <div>chat-list</div> } as Partial<FileSidebarProps>);
+  it("共有の側でもチャットのタブが出て、上段のチャットの行は出ない", () => {
+    renderSidebar({
+      onShowSharedLibrary: () => {},
+      onShowChatList: () => {},
+      chatNav: <div>chat-list</div>,
+    } as Partial<FileSidebarProps>);
     expect(screen.getByRole("tab", { name: /チャット|Chat/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("radio", { name: /^(共有|Shared)$/ }));
-    expect(screen.queryByRole("tab", { name: /チャット|Chat/ })).toBeNull();
+    expect(screen.getByRole("tab", { name: /チャット|Chat/ })).toBeTruthy();
+    // タブがあるので、取り込みの下の 1 行（タブが無いとき用の入口）は出ない
+    expect(screen.queryByRole("button", { name: /^(チャット|Chat)/ })).toBeNull();
+  });
+
+  it("共有の側でチャットのタブを押すと会話一覧が出て、右の画面は変えない", () => {
+    const onShowSharedLibrary = vi.fn();
+    renderSidebar({ onShowSharedLibrary, chatNav: <div>chat-list</div> } as Partial<FileSidebarProps>);
+    fireEvent.click(screen.getByRole("radio", { name: /^(共有|Shared)$/ }));
+    onShowSharedLibrary.mockClear();
+    fireEvent.click(screen.getByRole("tab", { name: /チャット|Chat/ }));
+    expect(screen.getByText("chat-list")).toBeTruthy();
+    expect(onShowSharedLibrary).not.toHaveBeenCalled();
+    // 共有の側のまま（自分に戻さない）
+    expect(screen.getByRole("radio", { name: /^(共有|Shared)$/ }).getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("チャットのタブのまま「共有」を押すと、共有のノートが開き、タブもノートに移る", () => {
+    const onShowSharedLibrary = vi.fn();
+    renderSidebar({ onShowSharedLibrary, chatNav: <div>chat-list</div>, defaultTab: "chat" } as Partial<FileSidebarProps>);
+    expect(screen.getByText("chat-list")).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: /^(共有|Shared)$/ }));
+    expect(onShowSharedLibrary).toHaveBeenLastCalledWith("note");
+    expect(screen.getByRole("tab", { name: /ノート|Notes/ }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.queryByText("chat-list")).toBeNull();
   });
 
   // 共有の側のタブパネルにある行の名前を上から並べる

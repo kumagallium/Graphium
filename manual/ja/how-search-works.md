@@ -44,7 +44,7 @@ Graphium は、`⌘K` の Composer、ノート一覧、AI チャットなど、�
 | [`⌘K` の Composer](/ja/ai-chat-and-ask#composerk) | まずタイトル・見出し・ラベル・作者。続いてノート本文と素材の文字（画像から読み取った文字、PDF、Web ページ。デスクトップ版では録音・動画の文字起こしも）、メモの本文 | 言葉 |
 | 記録の画面の検索欄 | まずタイトルとメモの本文。続いて、同じ全文の索引を通したノート本文と素材の文字。デスクトップ版では、録音を持つノートは、その録音で話された言葉でも見つかります <Badge type="tip" text="v0.143.0 (2026-11-18) で追加" />。本文だけで見つかった記録は、タイトルの下に当たった箇所が出ます | 言葉 |
 | [ノート一覧](/ja/notes-and-editor)の検索欄 | タイトル、画像から読み取った文字、ノート本文 | 言葉 |
-| [AI チャット](/ja/ai-chat-and-ask#choosing-what-grounds-the-answer)の最初の検索（**内部参照**・**外部参照**） | ナレッジページと、ノート・素材の短い断片 | 言葉＋意味を混ぜる |
+| [AI チャット](/ja/ai-chat-and-ask#choosing-what-grounds-the-answer)の最初の検索（**ナレッジ**・**Web**） | ナレッジページと、ノート・素材の短い断片 | 言葉＋意味を混ぜる |
 | [AI チャットでじっくり調べてから答える](/ja/ai-chat-and-ask#letting-the-ai-search-again) | 最初の検索と同じ。言葉は AI が選ぶ | 言葉＋意味 |
 | AI チャットで AI が構造をたどる | ラベルを付けた材料・道具・条件・出力、手順、ノートどうしのつながり | 構造 |
 
@@ -141,16 +141,16 @@ AI が使う事実は、すべて番号付きの結果として届きます。�
 
 ## AI に自分で調べてもらう（agentic search）
 
-**じっくり調べてから答える**（[設定](/ja/settings) → AI → チャット）をオンにすると、AI に読み取り専用の道具が渡ります。道具は、検索し直す、ページを読む、そして上で説明した構造の調べものです。
+**じっくり調べてから答える**（[設定](/ja/settings) → AI → チャット）をオンにすると、AI に読み取り専用のツールが渡ります。ツールは、検索し直す、ページを読む、そして上で説明した構造の調べものです。
 
-どの道具を呼ぶかは、AI が決めます。AI は、結果を見てから次の道具を選び、最後に答えます。考えることと動くことを交互に行うこのやり方は、**ReAct** という手法として知られています。この形で検索することは、**agentic search** と呼ばれています。
+どのツールを呼ぶかは、AI が決めます。AI は、結果を見てから次のツールを選び、最後に答えます。考えることと動くことを交互に行うこのやり方は、**ReAct** という手法として知られています。この形で検索することは、**agentic search** と呼ばれています。
 
 <figure class="search-diagram">
-<svg viewBox="0 0 720 200" role="img" aria-label="AI が道具を選び、Graphium がこの端末の中で実行して結果を返す。AI は結果を見て、別の道具を呼ぶか、答えを書く。調べたことは回答の下に一覧で残る。" style="width:100%;height:auto;font-family:inherit">
+<svg viewBox="0 0 720 200" role="img" aria-label="AI がツールを選び、Graphium がこの端末の中で実行して結果を返す。AI は結果を見て、別のツールを呼ぶか、答えを書く。調べたことは回答の下に一覧で残る。" style="width:100%;height:auto;font-family:inherit">
   <defs><marker id="hsw-arrow-3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" style="fill:var(--vp-c-text-3)"/></marker></defs>
   <g style="font-size:13px">
     <rect x="30" y="70" width="130" height="50" rx="8" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-brand-1)"/>
-    <text x="95" y="100" text-anchor="middle" style="fill:var(--vp-c-text-1)">AI が道具を選ぶ</text>
+    <text x="95" y="100" text-anchor="middle" style="fill:var(--vp-c-text-1)">AI がツールを選ぶ</text>
     <rect x="240" y="70" width="170" height="50" rx="8" style="fill:var(--vp-c-bg);stroke:var(--vp-c-divider)"/>
     <text x="325" y="93" text-anchor="middle" style="fill:var(--vp-c-text-1)">Graphium が実行</text>
     <text x="325" y="110" text-anchor="middle" style="fill:var(--vp-c-text-2);font-size:11px">この端末の中で・読むだけ</text>
@@ -169,7 +169,7 @@ AI が使う事実は、すべて番号付きの結果として届きます。�
 </svg>
 </figure>
 
-「X を使った実験はどれで、温度は何度？」のような、2 段階の質問にも答えられます。そのかわり、時間がかかり、AI の利用量が増えます。また、モデルが道具をうまく使えるかどうかにも左右されます。くわしくは [じっくり調べてから答えてもらう](/ja/ai-chat-and-ask#letting-the-ai-search-again) を見てください。
+「X を使った実験はどれで、温度は何度？」のような、2 段階の質問にも答えられます。そのかわり、時間がかかり、AI の利用量が増えます。また、モデルがツールをうまく使えるかどうかにも左右されます。くわしくは [じっくり調べてから答えてもらう](/ja/ai-chat-and-ask#letting-the-ai-search-again) を見てください。
 
 ## 出典
 
@@ -179,4 +179,4 @@ AI が使う事実は、すべて番号付きの結果として届きます。�
 - **RRF**: G. V. Cormack, C. L. A. Clarke, S. Buettcher, "Reciprocal rank fusion outperforms Condorcet and individual rank learning methods", *SIGIR 2009*（[doi:10.1145/1571941.1572114](https://doi.org/10.1145/1571941.1572114)）
 - **RAG**: P. Lewis, E. Perez, A. Piktus ほか, "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks", *NeurIPS 2020*（[arXiv:2005.11401](https://arxiv.org/abs/2005.11401)）
 - **来歴（PROV）**: W3C, "PROV-DM: The PROV Data Model", W3C 勧告, 2013（[w3.org/TR/prov-dm](https://www.w3.org/TR/prov-dm/)）
-- **道具を呼びながら考える型**: S. Yao, J. Zhao, D. Yu ほか, "ReAct: Synergizing Reasoning and Acting in Language Models", *ICLR 2023*（[arXiv:2210.03629](https://arxiv.org/abs/2210.03629)）
+- **ツールを呼びながら考える型**: S. Yao, J. Zhao, D. Yu ほか, "ReAct: Synergizing Reasoning and Acting in Language Models", *ICLR 2023*（[arXiv:2210.03629](https://arxiv.org/abs/2210.03629)）

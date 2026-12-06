@@ -561,8 +561,10 @@ export function FileSidebar({
   const scopeAvailable = isTabs && !!onShowSharedLibrary;
   const [scope, setScope] = useState<"own" | "shared">("own");
   const inShared = scopeAvailable && scope === "shared";
-  // チャットのタブを出すか（会話一覧が渡されているときだけ。モバイルの Sheet では出さない）。共有の側には会話が無い
-  const chatTabAvailable = isTabs && !!chatNav && !inShared;
+  // チャットのタブを出すか（会話一覧が渡されているときだけ。モバイルの Sheet では出さない）。
+  // 自分の側でも共有の側でも同じに出す: チャットは自分の記録と共有フォルダの両方を探すので、
+  // どちらを眺めていても入口は同じ場所にある（共有の側で消すと、上段の行に跳んで形が変わる）
+  const chatTabAvailable = isTabs && !!chatNav;
   // 出ないタブが選ばれているときは、ノートに落とす（保存値は触らない）
   const activeTab: SidebarTab =
     (tab === "knowledge" && !knowledgeAvailable) || (tab === "chat" && !chatTabAvailable) ? "notes" : tab;
@@ -1684,8 +1686,12 @@ export function FileSidebar({
               aria-checked={scope === id}
               onClick={() => {
                 setScope(id);
-                // 共有を選んだら、いまのタブと同じ種類の共有分を右に開く
-                if (id === "shared") onShowSharedLibrary?.(sharedTargetOf(activeTab === "chat" ? "notes" : activeTab));
+                // 共有を選んだら、いまのタブと同じ種類の共有分を右に開く。
+                // チャットのタブからは共有のノートへ（会話に共有分は無いので、タブもノートに移す）
+                if (id === "shared") {
+                  if (activeTab === "chat") chooseTab("notes");
+                  onShowSharedLibrary?.(sharedTargetOf(activeTab === "chat" ? "notes" : activeTab));
+                }
               }}
               className={`flex-1 inline-flex items-center justify-center gap-1 rounded px-2 py-1 text-xs transition-colors ${
                 scope === id
@@ -1716,8 +1722,9 @@ export function FileSidebar({
               tabIndex={activeTab === id ? 0 : -1}
               onClick={() => {
                 chooseTab(id);
-                // 共有の側では、タブがそのまま共有フォルダの種類の切り替えになる
-                if (inShared) onShowSharedLibrary?.(sharedTargetOf(id));
+                // 共有の側では、タブがそのまま共有フォルダの種類の切り替えになる。
+                // チャットのタブだけは別: 会話一覧を出すだけで、右の画面は変えない
+                if (inShared && id !== "chat") onShowSharedLibrary?.(sharedTargetOf(id));
               }}
               onKeyDown={(e) => {
                 // ← → は端で折り返し、Home / End は先頭・末尾。選択とフォーカスを一緒に移す
@@ -1768,7 +1775,10 @@ export function FileSidebar({
         className="flex-1 min-h-0 flex flex-col [@media(max-height:620px)]:overflow-y-auto"
       >
       <div role={isTabs ? "tabpanel" : undefined} id={isTabs ? panelDomId : undefined} aria-labelledby={isTabs ? tabDomId(activeTab) : undefined} className="flex-1 overflow-y-auto pb-2 [@media(max-height:620px)]:flex-none [@media(max-height:620px)]:overflow-y-visible">
-        {inShared ? (
+        {isTabs && activeTab === "chat" ? (
+          // チャットのタブ: 会話一覧（会話を押すとチャット画面で開く）。自分の側でも共有の側でも同じ
+          chatNav
+        ) : inShared ? (
           // 共有の側: 一覧は右の画面に出す。左は、いま何を見ているかの説明だけ
           <>
             <div className="px-4 pt-2 pb-1 space-y-0.5">
@@ -1793,9 +1803,6 @@ export function FileSidebar({
               {t("sidebar.sharedScopeNewNote")}
             </p>
           </>
-        ) : isTabs && activeTab === "chat" ? (
-          // チャットのタブ: 会話一覧（会話を押すとチャット画面で開く）
-          chatNav
         ) : isTabs ? (
           // タブ表示: 見出し（GroupLabel）は出さない。タブの名前が「どこにあるか」を示す
           activeTab === "notes" && notesFirst ? (

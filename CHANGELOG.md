@@ -1,5 +1,19 @@
 # Changelog
 
+## [v0.197.0](https://github.com/kumagallium/Graphium/compare/v0.196.1...v0.197.0) - 2026-12-06
+
+- [feat] Add box plots to charts by @kumagallium in https://github.com/kumagallium/Graphium/pull/2101
+- [fix] Keep the Chat tab on the Shared side of the left nav by @kumagallium in https://github.com/kumagallium/Graphium/pull/2104
+- [docs] Manual: v0.196.0 badge and figure for Related memos by @kumagallium in https://github.com/kumagallium/Graphium/pull/2106
+- [feat] Pick paper photos from thumbnails, like the image block picker by @kumagallium in https://github.com/kumagallium/Graphium/pull/2100
+- [fix] Knowledge: regenerating a Claim or Atom keeps the share mark, chats and unknown fields by @kumagallium in https://github.com/kumagallium/Graphium/pull/2103
+- [fix] Make Japanese UI wording concise and drop internal terms by @kumagallium in https://github.com/kumagallium/Graphium/pull/2107
+
+## [v0.196.1](https://github.com/kumagallium/Graphium/compare/v0.196.0...v0.196.1) - 2026-12-06
+
+- [feat] Show data previews in the /Data picker by @kumagallium in https://github.com/kumagallium/Graphium/pull/2098
+- [fix] Rename the memo suggestion heading to Related memos by @kumagallium in https://github.com/kumagallium/Graphium/pull/2099
+
 ## [v0.196.0](https://github.com/kumagallium/Graphium/compare/v0.195.0...v0.196.0) - 2026-12-06
 
 - [docs] Manual: v0.195.0 badges, figures and roadmap row for writing on the printed Operations graph by @kumagallium in https://github.com/kumagallium/Graphium/pull/2095

@@ -91,7 +91,7 @@ Select several memos at once — drag across cards or shift-click — and act on
 
 <Badge type="tip" text="Added in v0.56.0 (2026-09-06)" /> When you write a memo, a folder picker sits to the left of the **New memo** button. It starts on the folder of whatever you are looking at — the note's folder when you write from inside a note, the open folder when one is selected in the sidebar, and nothing otherwise (the same rule as **New in folder** for notes) — so most of the time ⌘+Enter is all it takes. A memo you filed shows its folder on the card, and the folder icon in the header filters the gallery down to it. Renaming or deleting a folder carries memos along, exactly as it does notes and materials.
 
-Click a single memo to open its detail: edit the text (an **Edit history** is kept), and switch between the **Network** tab — a small graph of which notes this memo has been inserted into — and the **History** tab.
+Click a single memo to open its detail: edit the text (an **Edit history** is kept), and switch between the **Used in** tab — a small graph of which notes this memo has been inserted into — and the **History** tab.
 
 <Badge type="tip" text="Added in v0.176.1 (2026-11-30)" /> A memo attached to a material, a note, a paragraph, or a link between steps shows what it is attached to: at the bottom of the card in **Gallery** view, and in the **Attached to** column in **List** view. Memos taken from a PDF also show the page. In the detail you can click it to go there: a material opens at the side, and a note opens full screen. A memo that stands on its own shows nothing.
 
@@ -103,13 +103,15 @@ Every memo carries two buttons, **Makes sense** (thumbs-up) and **Spark** (light
 
 The same two buttons are on each memo in the right-hand panel that lists the memos attached to a material or a note, so you can react while you read them. They are also in the **New Memo** window (<kbd>⌘</kbd><kbd>⇧</kbd><kbd>M</kbd>): choose **Makes sense**, **Spark**, or both while you write, and they are attached to the memo when it is saved.
 
-### Memos that might connect {#memo-connections}
+### Related memos <Badge type="tip" text="Added in v0.196.0 (2026-12-06)" /> {#memo-connections}
 
-In the right-hand panel of a material or a note, a few **Memos that might connect** can appear just below each memo. They are memos you wrote elsewhere. Each memo gets up to five: the three closest in meaning, and two taken from further down the list, so that not every suggestion is on the same topic. Memos attached to the same material or the same note are not offered, since they are expected to be related. The app rebuilds the suggestions when memos are added or edited (it measures closeness in meaning with the [embeddings](/how-search-works) you have set up; no text-writing AI is used for this).
+In the right-hand panel of a material or a note, a few **Related memos** can appear just below each memo. They are memos you wrote elsewhere. Each memo gets up to five: the three closest in meaning, and two taken from further down the list, so that not every suggestion is on the same topic. Memos attached to the same material or the same note are not offered, since they are expected to be related. The app rebuilds the suggestions when memos are added or edited (it measures closeness in meaning with the [embeddings](/how-search-works) you have set up; no text-writing AI is used for this).
+
+![Two memos in the right-hand panel, each with Related memos just below. The first memo is marked Spark, so its first suggestion was picked by AI and carries a line starting with AI:; the next one is close in meaning, and 1 more is folded. Each suggestion shows where it was written, its date, × and Keep.](/screenshots/memo-related.png)
 
 If you see a link, press **Keep**. You can add a short note on what the two share (keeping works without one). Press × on a suggestion that is not a match, and it is not offered there again. Kept connections are listed under **Connections**, just below **Memos** in the left navigation.
 
-If you have set up an AI model, memos you marked with **Spark** also get partners picked by AI. It looks for memos whose topics are far apart but whose way of thinking is the same, and adds one sentence on what is alike. These come first under the memo, with the sentence marked **AI:**. Each memo is sent once, when you mark it (and again only after you edit it): its text and its candidates, up to 800 characters each, go to the same AI model used for polishing and summarizing. To stop this, turn off **Let AI also look for memos that might connect** in **Settings** → **AI** → **Knowledge**; the suggestions from embeddings still appear.
+If you have set up an AI model, memos you marked with **Spark** also get partners picked by AI. It looks for memos whose topics are far apart but whose way of thinking is the same, and adds one sentence on what is alike. These come first under the memo, with the sentence marked **AI:**. Each memo is sent once, when you mark it (and again only after you edit it): its text and its candidates, up to 800 characters each, go to the same AI model used for polishing and summarizing. To stop this, turn off **Let AI also find related memos** in **Settings** → **AI** → **Knowledge**; the suggestions from embeddings still appear.
 
 ## Putting memos into notes
 
@@ -144,7 +146,7 @@ Memos can also annotate a specific block instead of the whole note: open the blo
 Memos are not throwaway text — they carry lineage, which is the whole point of capturing in Graphium rather than a scratchpad:
 
 - A memo made with **Save as memo** remembers which material it was quoted from, down to the PDF page.
-- Every insertion is recorded, so a memo knows the notes it was used in (the "Used in" count and the **Network** tab).
+- Every insertion is recorded, so a memo knows the notes it was used in (the "Used in" count and the **Used in** tab).
 - When you run **Turn into Knowledge**, the resulting knowledge entries record the memo as their source, so the [lineage graph](/labels-and-provenance) can trace a claim back through the memo to the moment you captured it.
 
 ## Sending captures to your desktop <Badge type="tip" text="Added in v0.23.1 (2026-07-29)" />

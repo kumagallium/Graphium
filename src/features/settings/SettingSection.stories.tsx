@@ -132,7 +132,7 @@ export const BeforeAfter: Story = {
         <SettingSection
           icon={Smartphone}
           title="スマホから送る"
-          summary="スマホで撮った写真を、この PC に届くようにします。"
+          summary="スマホで撮った写真を、この PC に送れるようにします。"
           details={
             <p>
               クラウドストレージが同期しているフォルダを選んでください。Graphium はその中の

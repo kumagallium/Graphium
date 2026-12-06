@@ -93,10 +93,10 @@ describe("WikiListView 参照先・被参照の列", () => {
     );
     // 参照先は t2 だけ、被参照は t1 だけに値がある。どちらの列も出て、値の無い行は「—」
     expect(linksCell("トピック1")).toBe("—");
-    expect(cellUnder("Incoming", "トピック1")).toBe("← 1");
-    expect(cellUnder("Incoming", "トピック2")).toBe("—");
+    expect(cellUnder("Referenced by", "トピック1")).toBe("← 1");
+    expect(cellUnder("Referenced by", "トピック2")).toBe("—");
     // どのトピックからも何も作られていないので、派生の列は出ない
-    expect(headerLabels().some((h) => h.startsWith("Derived"))).toBe(false);
+    expect(headerLabels().some((h) => h.startsWith("Created from this"))).toBe(false);
   });
 
   it("古い形式のトピックは束ねている知見へのリンクも生成元として数えない", () => {
@@ -166,8 +166,8 @@ describe("WikiListView 生成元列（洞察）", () => {
     // 列ごと出さない（「—」だけの列を並べない）
     const headers = headerLabels();
     expect(headers.some((h) => h.startsWith("Outgoing"))).toBe(false);
-    expect(headers.some((h) => h.startsWith("Incoming"))).toBe(false);
-    expect(headers.some((h) => h.startsWith("Derived"))).toBe(false);
+    expect(headers.some((h) => h.startsWith("Referenced by"))).toBe(false);
+    expect(headers.some((h) => h.startsWith("Created from this"))).toBe(false);
   });
 });
 
@@ -202,9 +202,9 @@ describe("WikiListView 派生列（知見）", () => {
         />
       </LocaleProvider>,
     );
-    expect(cellUnder("Derived", "知見1")).toBe("2");
-    expect(cellUnder("Derived", "知見2")).toBe("1");
-    expect(cellUnder("Incoming", "知見1")).toBe("← 1");
-    expect(cellUnder("Incoming", "知見2")).toBe("—");
+    expect(cellUnder("Created from this", "知見1")).toBe("2");
+    expect(cellUnder("Created from this", "知見2")).toBe("1");
+    expect(cellUnder("Referenced by", "知見1")).toBe("← 1");
+    expect(cellUnder("Referenced by", "知見2")).toBe("—");
   });
 });

@@ -55,7 +55,7 @@ The entry point is the button to the left of the microphone at the top right of 
 1. Print the note and write on the paper
 2. Take a photo of the paper
 3. Open the note and press **Add from a photo of paper** at the top right. A dialog titled **Add handwritten notes** opens
-4. Choose the photo: **Choose a file**, drop it onto the dialog, or pick from the list under **Choose from your image materials**. Photos taken with Graphium on your phone appear in that list when the phone uses the same storage as this computer. A photo chosen from a file is saved to your materials. JPEG, PNG and WebP are the safe formats. An iPhone HEIC photo may not open in the browser version; you then see **This photo format could not be opened here**, and the photo is neither saved nor sent
+4. Choose the photo: **Choose a file**, drop it onto the dialog, or pick a thumbnail under **Choose from your image materials**. Your image materials appear in the same grid as when you choose a material for an image block, and you can filter them by name. SVG, GIF and icon images are not shown, because they are not photos of paper. Photos taken with Graphium on your phone appear in that list when the phone uses the same storage as this computer. A photo chosen from a file is saved to your materials. JPEG, PNG and WebP are the safe formats. An iPhone HEIC photo may not open in the browser version; you then see **This photo format could not be opened here**, and the photo is neither saved nor sent
 5. The AI reads the handwriting
 6. Check the list against the photo
 7. Press **Add to note**. Each note is added as a paragraph in its place
@@ -239,8 +239,8 @@ Images, videos, audio, files, and PDFs can carry a label as a whole block — "t
 
 The drag handle (⠿) menu offers a **Label** submenu for tables and media blocks — the same four labels, applied at block level:
 
-- On a **table**, the hint reads **Each row → one Entity**: every row becomes its own entity, which is why per-cell inline labels are unnecessary. The label shows as a small chip just above the table, aligned to its right edge — click it to change or remove it. <Badge type="tip" text="Added in v0.28.0 (2026-08-04)" />
-- On a **media block**, the hint reads **Whole block = one Entity** — equivalent to labeling it from the toolbar.
+- On a **table**, the hint reads **Each row becomes a separate item**: every row becomes its own entity, which is why per-cell inline labels are unnecessary. The label shows as a small chip just above the table, aligned to its right edge — click it to change or remove it. <Badge type="tip" text="Added in v0.28.0 (2026-08-04)" />
+- On a **media block**, the hint reads **Whole block = one item** — equivalent to labeling it from the toolbar.
 
 ![The Label submenu in the drag-handle menu](/screenshots/label-dropdown.png)
 
@@ -384,7 +384,7 @@ Labels and links also feed graphs that span your whole workspace:
   a fixed size per kind, and the layout groups connected notes into islands
   instead of one undifferentiated cloud. All three layers are always shown.
   The **Display** menu holds the view switches: **Hide references**, **Show
-  isolated**, **Fold leaves** (on/off), **Pull by meaning**, and **Island
+  isolated**, **Group single-link items** (on/off), **Pull by meaning**, and **Island
   center** — **Claim · Insight** when the workspace has a knowledge layer
   (islands are built around topics rather than individual claims, since claims
   usually far outnumber topics), otherwise **Notes**. Zooming out hides the

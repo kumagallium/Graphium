@@ -4564,7 +4564,7 @@ Defined in `src/lib/storage/types.ts`. The methods cluster into:
   "spread"`), so not every suggestion is on the same topic; two memos attached
   to the same material or note are never paired. `ai` is written
   automatically when an AI model is set up, the precise tier is on and the
-  "Let AI also look for memos that might connect" setting is on (the
+  "Let AI also find related memos" setting is on (the
   default). It covers only memos marked with the `spark` reaction: each such
   memo is sent once, with 8 partners (4 closest, 4 spread), and `checked`
   maps the memo id to its edit time when it was sent, so a memo is sent again
@@ -5825,12 +5825,18 @@ v0.189.1 on:
 | Saving in the side peek | Kept by the spread of the loaded note (`...base`, `...base.pages[0]`). | Kept — `captureCurrentDoc` ends with the same `carryUnknownFields` call. |
 | An AI rewrite of a Knowledge page's body: new content merged into an existing Claim, a topic revised, the topic that is kept when topics are merged (a topic merged into it is not rewritten: it goes to the trash as it is, with all of its pages), a topic / answer / summary page rebuilt from its sources, the "write both sides" fix for a Contradiction — in the app and through the MCP tools that do the same (`submit_claims` when it adds to a page, `submit_rewrite`, `revise_topic`, `merge_topics`, `submit_topic_page`) | Kept by the spread of the stored page (`...existingDoc`, `...page`). Fields under `wikiMeta` that the build does not know are kept the same way. | Kept from the release after v0.191.0 on. The three functions that rebuild the body (`mergeIntoWikiDocument`, `buildRewrittenPages` and `rebuildSourceBackedWikiDocument` in `src/features/wiki/wiki-service.ts`) replace the first page and pass the others through. Builds up to v0.191.0 write the page back with its first page alone. |
 | Replacing a built-in skill's body with the shipped default (§4.1): *Reset to default*, the Knowledge Schema language switch, the startup auto-update of a skill that was never edited | Kept from the release after v0.194.1 on, along with fields under `skillMeta` that the build does not know. The three functions that build the replaced document (`src/features/skill/system-skill-replace.ts`) end with `carryUnknownFields`; where they rebuild `skillMeta` from the default (Reset, language switch), `carryUnknownSkillMetaFields` copies its unknown fields over. Fields the build knows are replaced or kept exactly as before (§4.1). A first-page field the build does not know stays even though the body under it is replaced, so anything in it that points to a block of the old body now points to nothing. Builds up to v0.194.1 drop them: Reset drops all of these fields, the language switch drops the first-page and `skillMeta` ones, the auto-update drops the first-page ones. | Kept from the release after v0.194.1 on, with the first page's stored `id`. Builds up to v0.194.1 write the skill back with its first page alone. |
+| Regenerating a Knowledge page of kind Claim or Atom (the *Regenerate* action and the bulk rebuild, which share one path) | Kept from the release after v0.196.1 on: unknown fields at the top level, in the first page and under `wikiMeta` (`carryUnknownFields`, `carryUnknownWikiMetaFields`; the document is assembled by `buildRegeneratedWikiDocument` / `buildRegeneratedAtomDocument` in `src/features/wiki/regenerate-document.ts`). The regenerated content (title, first page, `source`, `generatedBy`, the `wikiMeta` fields the generator writes, `modifiedAt`) is new, as before. A first-page or `wikiMeta` field the build does not know stays even though the body under it is replaced, so anything in it that points to a block of the old body now points to nothing. From the same release the fields the build knows but the generator never writes are kept too: the share mark (`sharedRef`), `forkedFrom`, `templateFrom`, `chats`, `noteContexts`, `kind`, `partOfPlanNoteId`, `importSource`, `sourceDate` / `sourceDateKind`, `derivedFromNoteId` / `derivedFromBlockId`, `fullWidth`, `paperSize`, and the `source*` fields that record where a page came from; they are copied from the stored page when it has them and not added when it does not. `documentProvenance` and `createdAt` were already kept. `noteLinks` and `citedAssetFileIds` are not copied: the generators do not write them either, so a regeneration still drops them. Builds up to v0.196.1 drop the unknown fields and the copied fields listed here. (Topic, answer and summary pages are rebuilt through the row above and were never affected.) | Kept from the release after v0.196.1 on; when there are such pages, the first page keeps its stored `id`. Builds up to v0.196.1 write the page back with its first page alone. |
 | Shared copies (§7.1) | Not included. | Not included. |
 
 "Known" means listed in the two key lists of that file, which the type check
-ties to `GraphiumDocument` and `GraphiumPage`. A third list in the same file,
-`KNOWN_SKILL_META_KEYS`, is tied to `SkillMeta` the same way and is used only by
-the built-in skill replacements. A page field the types declare but
+ties to `GraphiumDocument` and `GraphiumPage`. Two more lists in the same file,
+`KNOWN_SKILL_META_KEYS` and `KNOWN_WIKI_META_KEYS`, are tied to `SkillMeta` and
+`WikiMeta` the same way and are used only by the built-in skill replacements and
+by the regeneration of Claim and Atom pages. Which top-level fields a
+regeneration takes from the generator, copies from the stored page or leaves
+to the body is fixed by `REGENERATE_FIELD_POLICY` in
+`src/features/wiki/regenerate-document.ts`, which the type check ties to
+`GraphiumDocument`. A page field the types declare but
 the main editor does not write (`links`, `indexTables`, `logTables`,
 `highlights`, `derivedFromPageId`, `derivedFromBlockId`) is known, so the main
 editor leaves it out as before. Values are copied as they are, never read, and
@@ -5853,7 +5859,12 @@ document starts with (builds up to v0.194.1 wrote the new document's own number,
 over are in the shape of the stored number, and a lower number would send them
 through the migrations again when the skill is next loaded. The shipped default
 itself reads the same under either number — migrating a freshly built default
-changes nothing but its `version`, which a unit test pins.
+changes nothing but its `version`, which a unit test pins. Regenerating a Claim
+or Atom page keeps the stored number from the release after v0.196.1 on, but
+only when the stored page holds something the build does not know (an unknown
+field or a page after the first); a page without any is written with the
+generator's own number, as before. The generated document also reads the same
+under either number, which a unit test pins.
 
 From the release after v0.194.1 such a note is also not written at all (next
 section); up to v0.194.1 editing it was still allowed.
@@ -5872,8 +5883,9 @@ unknown fields but drops pages after the first, also on open.
 An optional field added now is therefore kept only where every build that opens
 the note is newer than v0.189.1.
 
-The rule covers the two editors, the AI rewrites of a Knowledge page's body and
-the built-in skill replacements listed in the table, and shared copies. The
+The rule covers the two editors, the AI rewrites of a Knowledge page's body, the
+built-in skill replacements and the regeneration of Claim and Atom pages listed
+in the table, and shared copies. The
 other paths that write a note back (the rest
 of the MCP tools and of the Knowledge pipeline, the operations that edit a note
 that is not open) are not covered by it: one that rebuilds a note or a page from

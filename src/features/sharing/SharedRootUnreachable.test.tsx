@@ -97,7 +97,7 @@ import type { SharedLibraryLoadResult } from "./shared-library-loader";
 
 const FAILED: SharedLibraryLoadResult = {
   entries: { note: [], reference: [], "data-manifest": [], template: [], knowledge: [], report: [], proposal: [], comment: [] },
-  errors: { note: "共有フォルダに到達できません: /Volumes/Kumagai/graphium_commons (os error 2)" },
+  errors: { note: "共有フォルダに接続できません: /Volumes/Kumagai/graphium_commons (os error 2)" },
 };
 
 function renderLibrary(diagnose: (root: string) => Promise<SharedRootDiagnosis>) {

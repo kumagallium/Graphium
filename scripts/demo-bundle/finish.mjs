@@ -41,7 +41,7 @@ if (!KEY) {
 mkdirSync(SHOTS, { recursive: true });
 
 const L = LOCALE === "ja"
-  ? { selectAll: "すべて選択", ingest: /件をナレッジ化|^ナレッジ化$/, settings: "設定", tab: "ナレッジ管理", discover: "洞察を発見", newChat: "新しいチャット", ask: "気になることを聞いてみましょう", stop: "停止" }
+  ? { selectAll: "すべて選択", ingest: /件をナレッジ化|^ナレッジ化$/, settings: "設定", tab: "ナレッジ管理", discover: "洞察を発見", newChat: "新しいチャット", ask: "質問を入力", stop: "停止" }
   : { selectAll: "Select all", ingest: /to Knowledge/, settings: "Settings", tab: "Knowledge", discover: "Discover Insights", newChat: "New chat", ask: "Ask something", stop: "Stop" };
 
 const readUsage = () => {

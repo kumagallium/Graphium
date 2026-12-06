@@ -139,9 +139,8 @@ import {
   writeRationaleToWiki,
   saveWikiWithRetry,
 } from "./features/wiki/rationale-write";
-import { mergeFrame } from "./features/wiki/merge-frame";
+import { buildRegeneratedAtomDocument, buildRegeneratedWikiDocument } from "./features/wiki/regenerate-document";
 import { saveTopicTypeChange } from "./features/wiki/topic-type-change";
-import { applyAsterismDefaults } from "./features/wiki/asterism-link";
 import { buildAsterismBundle, normalizeClaimBaseIri, serializeAsterismBundle } from "./features/wiki/asterism-export";
 import { AsterismExportDialog, type AsterismExportItem } from "./features/wiki/AsterismExportDialog";
 import { downloadBlob } from "./lib/download-file";
@@ -16736,27 +16735,14 @@ export function NoteApp() {
           doc.wikiMeta?.derivedFromClaims ?? newDoc.wikiMeta!.derivedFromClaims ?? [],
           wikiId,
         );
-        const rewritten: GraphiumDocument = {
-          ...newDoc,
-          // buildAtomDocument は素の新規 doc を返すため、ここで引き継がないと
-          // それまでの成長履歴（ingest/merge/cross-update のリビジョン連鎖）が
-          // 再生成 1 回で全消去される。recordRevision は既存チェーンに追記する。
-          documentProvenance: doc.documentProvenance,
-          createdAt: doc.createdAt ?? newDoc.createdAt,
+        // 組み立ては純関数へ（生成しない管理の欄・知らない欄・2 ページ目以降を元の文書から戻す）
+        const rewritten = buildRegeneratedAtomDocument({
+          newDoc,
+          previous: doc,
+          derivedFromClaims: preservedDerivedFromClaims,
+          model: atomResult.model ?? selectedModel ?? "unknown",
           modifiedAt: new Date().toISOString(),
-          wikiMeta: {
-            ...newDoc.wikiMeta!,
-            derivedFromClaims: preservedDerivedFromClaims,
-            // conflictsWith は re-lift 対象ではなく、discovery が双方向に書いた矛盾関係
-            // （retire-summaries）。buildAtomDocument は素の新規 doc を返すため、
-            // ここで引き継がないと再生成のたびに矛盾フラグが消えてしまう。
-            conflictsWith: doc.wikiMeta?.conflictsWith,
-            generatedBy: {
-              model: atomResult.model ?? selectedModel ?? "unknown",
-              version: "1.0.0",
-            },
-          },
-        };
+        });
         // 写しは op.save が保存の直前に取る（LLM を待つ間の編集を失わない）
         await op.save(wikiId, rewritten, {
           activityType: "wiki_regenerate",
@@ -17099,30 +17085,17 @@ export function NoteApp() {
           const preservedDerivedFromNotes = (doc.wikiMeta?.derivedFromNotes ?? []).filter(
             (id) => id !== wikiId,
           );
-          const rewritten: GraphiumDocument = {
-            ...newDoc,
-            // buildWikiDocument は素の新規 doc を返すため、ここで引き継がないと
-            // それまでの成長履歴（リビジョン連鎖・hash chain）が全消去される。
-            documentProvenance: doc.documentProvenance,
-            createdAt: doc.createdAt ?? newDoc.createdAt,
+          // 組み立ては純関数へ。frame 群は mergeFrame で既存と突き合わせ（人が付けた欄・確認済みの
+          // frame を再生成で消さない）、Asterism の型は merge 後に現在の設定で再計算する
+          const rewritten = buildRegeneratedWikiDocument({
+            newDoc,
+            previous: doc,
+            derivedFromNotes: preservedDerivedFromNotes,
+            model: result.model ?? selectedModel ?? "unknown",
             modifiedAt: new Date().toISOString(),
-            // frame 群は再抽出の結果を mergeFrame で既存と突き合わせる
-            // （人が付けた欄・確認済みの frame を再生成で消さない）
-            // Asterism の型は、merge 後に現在の設定で再計算する（人が選んだ値は保持）
-            wikiMeta: applyAsterismDefaults(
-              mergeFrame(doc.wikiMeta, {
-                ...newDoc.wikiMeta!,
-                derivedFromNotes: preservedDerivedFromNotes,
-                derivedFromChats: doc.wikiMeta?.derivedFromChats ?? [],
-                generatedBy: {
-                  model: result.model ?? selectedModel ?? "unknown",
-                  version: "1.0.0",
-                },
-              }),
-              loadSettings().asterism,
-              loadSettings().features?.asterism === true,
-            ),
-          };
+            asterism: loadSettings().asterism,
+            asterismEnabled: loadSettings().features?.asterism === true,
+          });
           await op.save(wikiId, rewritten, {
             activityType: "wiki_regenerate",
             agentLabel: result.model ?? selectedModel ?? undefined,

@@ -134,6 +134,7 @@ import {
   timeTooltipFormatter,
 } from "./tooltip-formatters";
 import { buildErrorBarData, ERROR_SERIES_ID_PREFIX, errorBarSeries } from "./error-bars";
+import { boxPlotSeries, boxTooltipFormatter, buildBoxData } from "./box-plot";
 import { equalAspectRanges } from "./equal-aspect";
 import { FIT_SERIES_ID_PREFIX, fitEquationText, fitLinear, MARK_SERIES_ID_PREFIX } from "./chart-fit";
 // 記録テーブルの名前（キャプション）を参照表示に使う。Provider が無い場所でも
@@ -275,6 +276,8 @@ type ChartSpec = {
   yColumn: string;
   errorColumn?: string;
   connect?: "data";
+  groupColumn?: string;
+  label?: string;
 };
 
 // 数値化（buildChartData）の入力が前回と同じか。表は行の配列の同一性で比べる
@@ -291,6 +294,7 @@ function sameChartInputs(
     const p = prev.specs[i];
     if (p.xColumn !== sp.xColumn || p.yColumn !== sp.yColumn) return false;
     if (p.errorColumn !== sp.errorColumn || p.connect !== sp.connect) return false;
+    if (p.groupColumn !== sp.groupColumn || p.label !== sp.label) return false;
     if (p.table === sp.table) return true;
     return !!p.table && !!sp.table && p.table.headers === sp.table.headers && p.table.rows === sp.table.rows;
   });
@@ -323,9 +327,18 @@ function useChartData(
     xColumn: s.xColumn,
     yColumn: s.yColumn,
     // 誤差の列・行の順につなぐ指定。ヒストグラムには効かない。つなぎ方は折れ線の系列だけ
-    ...(s.errorColumn && config.chartType !== "histogram" ? { errorColumn: s.errorColumn } : {}),
+    ...(s.errorColumn && config.chartType !== "histogram" && config.chartType !== "box"
+      ? { errorColumn: s.errorColumn }
+      : {}),
     ...(s.connect === "data" && (s.type ?? config.chartType) === "line" && config.chartType !== "histogram"
       ? { connect: "data" as const }
+      : {}),
+    // 箱ひげ図: グループの列と、グループの無い箱の名前（記法を落とした表示名）
+    ...(config.chartType === "box"
+      ? {
+          ...(s.groupColumn ? { groupColumn: s.groupColumn } : {}),
+          label: plainOf(seriesConfigDisplayLabel(s)),
+        }
       : {}),
   }));
   let base = baseRef.current;
@@ -983,7 +996,19 @@ export function buildChart(
   area: ChartArea
 ): ChartFigure {
   const isHistogram = config.chartType === "histogram";
+  // 箱ひげ図。グループの列を選んだ系列が 1 つでもあれば、箱を系列ごとに横へ並べて色で分ける。
+  // 無ければ系列 1 つが箱 1 つで、横軸のラベルが系列の名前になる（凡例は同じ情報なので出さない）
+  const isBox = config.chartType === "box";
+  const boxGrouped = isBox && config.series.some((s) => (s.groupColumn ?? "").trim() !== "");
   const count = panelCount(config);
+  // 箱ひげ図で、枠の中の系列 i を横に並べる位置。グループのある系列どうしで並べ、
+  // グループの無い系列（自分の名前のカテゴリに 1 つだけ箱を持つ）は帯の中央に置く
+  const boxSlotOf = (indices: number[], i: number): { slot: number; slotCount: number } => {
+    const hasGroup = (j: number) => (config.series[j]?.groupColumn ?? "").trim() !== "";
+    if (!hasGroup(i)) return { slot: 0, slotCount: 1 };
+    const grouped = indices.filter(hasGroup);
+    return { slot: grouped.indexOf(i), slotCount: grouped.length };
+  };
   // 枠を分割していない図は従来どおり 1 枚の grid（外周からの余白指定）で描く。
   // 分割時だけ grid を配列にして px で置く — ECharts の grid は px か % しか
   // 取れないので、割り付けには要素の実寸が要る
@@ -1029,7 +1054,8 @@ export function buildChart(
   // 折れ線・散布図の値軸はデータ範囲にフィットさせる（scale: true = 0 を含む強制を
   // 外す）。気圧 ~1000 hPa のような系列が 0 起点で上に張り付くのを防ぐ。
   // 棒・ヒストグラムは長さが量を表すので 0 基準のまま
-  const fitAxis = config.chartType === "line" || config.chartType === "scatter";
+  // 箱ひげ図も値の散らばりを見る図なので 0 に縛らない
+  const fitAxis = config.chartType === "line" || config.chartType === "scatter" || isBox;
 
   // ── 枠ごとの中身を先に組む ──────────────────────────────────────
   // 軸の範囲を枠をまたいで揃える（つなげたとき）ので、描画は 2 周目に回す
@@ -1069,7 +1095,8 @@ export function buildChart(
     // オフセット表示は枠ごとに独立して効く（片方の枠だけ積む、が成り立つ）
     const stackActive = isPanelStackActive(config, p, result.xAxis, panelSeries.length);
     // スタック中は段の縦位置がすべての意味を持つので、第 2 軸は併用させない
-    const useRight = !isHistogram && !stackActive && panelSeries.some((s) => s?.axis === "right");
+    // 箱ひげ図は右軸を持たない（設定画面にも出さない）
+    const useRight = !isHistogram && !isBox && !stackActive && panelSeries.some((s) => s?.axis === "right");
 
     // 描画に使う値は規格化 + 段オフセット後のもの。元の値は各系列に残る
     // offset / scale から復元してツールチップに出す
@@ -1084,7 +1111,12 @@ export function buildChart(
 
     // X 軸名の自動値: histogram は対象列、それ以外は枠の中で共通の X 列名
     const axis = axisOf(p);
-    const xColumns = [...new Set(panelSeries.map((s) => (isHistogram ? s?.yColumn : s?.xColumn)))];
+    // 箱ひげ図はグループの列（グループの無い図は自動の名前を付けない。ラベルが系列名なので）
+    const xColumns = isBox
+      ? boxGrouped
+        ? [...new Set(panelSeries.map((s) => s?.groupColumn ?? ""))]
+        : [""]
+      : [...new Set(panelSeries.map((s) => (isHistogram ? s?.yColumn : s?.xColumn)))];
     const xLabel: DisplayLabel = axis.xAxisName.trim()
       ? authored(axis.xAxisName.trim())
       : derived(xColumns.length === 1 ? (xColumns[0] ?? "") : "");
@@ -1101,7 +1133,10 @@ export function buildChart(
         ? derived("")
         : isHistogram
           ? derived(t("chart.frequency"))
-          : leftSeries.length === 1 && leftSeries[0]
+          : isBox && panelSeries.length === 1 && panelSeries[0]
+            ? // 箱ひげ図は右軸を持たないので、残った axis: "right" に関わらず枠の系列で決める
+              seriesConfigDisplayLabel(panelSeries[0])
+            : leftSeries.length === 1 && leftSeries[0]
             ? // 系列の表示名を軸名に流用するときは、その名前の出どころごと引き継ぐ
               seriesConfigDisplayLabel(leftSeries[0])
             : derived("");
@@ -1207,7 +1242,7 @@ export function buildChart(
     legendItems(
       entries.map(({ name, i }): LegendItemSeries => {
         const sc = config.series[i];
-        const seriesType = isHistogram ? "bar" : (sc?.type ?? config.chartType);
+        const seriesType = isHistogram ? "bar" : isBox ? "box" : (sc?.type ?? config.chartType);
         return {
           name,
           scatterSymbol: seriesType === "scatter" ? resolveSeriesStyle(sc, "scatter").symbol : null,
@@ -1250,7 +1285,7 @@ export function buildChart(
   // 積み上げ棒の枠と、最小/最大が 0 以下の指定（対数軸は 0 以下を描けない）は線形のまま
   function yLogActive(side: "left" | "right", p: number): boolean {
     const detail = side === "left" ? config.yAxisDetail : config.yRightAxisDetail;
-    if (!detail.log || isHistogram) return false;
+    if (!detail.log || isHistogram || isBox) return false;
     const panel = panels[p];
     if (panel.stackActive) return false;
     const stackedBar = panel.indices.some((i) => {
@@ -1273,6 +1308,8 @@ export function buildChart(
   //（0 を含めないと、軸の下端と同じ高さの棒が長さ 0 になって消える）
   function axisHasBar(side: "left" | "right", p: number): boolean {
     if (isHistogram) return true;
+    // 箱ひげ図は系列ごとの種類を使わない（他の種類から切り替えて残った type: "bar" で 0 に縛らない）
+    if (isBox) return false;
     const panel = panels[p];
     return panel.indices.some((i) => {
       const sc = config.series[i];
@@ -1306,7 +1343,11 @@ export function buildChart(
       const seriesType: SeriesType = isHistogram ? "bar" : ((sc?.type ?? config.chartType) as SeriesType);
       let sLo = Infinity;
       let sHi = -Infinity;
-      for (const point of s.points as Array<number | null | [number, number | null]>) {
+      // 箱ひげ図は中央値だけでなく、ひげの端と外れ値まで軸に載る
+      const boxValues = s.boxes
+        ? s.boxes.flatMap((b) => (b ? [b.low, b.high, ...b.outliers] : []))
+        : null;
+      for (const point of (boxValues ?? s.points) as Array<number | null | [number, number | null]>) {
         const y = Array.isArray(point) ? point[1] : point;
         if (typeof y !== "number" || !Number.isFinite(y)) continue;
         if (y < sLo) sLo = y;
@@ -1317,7 +1358,7 @@ export function buildChart(
         }
       }
       if (!Number.isFinite(sLo)) return;
-      if (seriesType === "bar" && !isHistogram && resolveSeriesStyle(sc, seriesType).stacked) {
+      if (seriesType === "bar" && !isHistogram && !isBox && resolveSeriesStyle(sc, seriesType).stacked) {
         anyStacked = true;
         stackLo += Math.min(0, sLo);
         stackHi += Math.max(0, sHi);
@@ -1351,7 +1392,8 @@ export function buildChart(
 
   // ── レイアウト ──────────────────────────────────────────────────
   // 段ラベルを図に直接置くときは、凡例は同じ情報の二重表示になるので出さない
-  const showLegend = config.showLegend && !anyInlineStackLabels;
+  // グループの無い箱ひげ図も、横軸のラベルが系列の名前なので凡例は出さない
+  const showLegend = config.showLegend && !anyInlineStackLabels && !(isBox && !boxGrouped);
   // panel スコープの凡例は枠の中に収まるので、図の外周（プロット領域の余白）を
   // 割かない — legendTop/legendBottom は false 扱いにする
   const legendTop =
@@ -1945,6 +1987,21 @@ export function buildChart(
       // 同じ色にする（seriesColorByName、名前の初出系列の色を使う）
       const color =
         sc?.color || seriesColorByName.get(name) || CHART_SERIES_COLORS[i % CHART_SERIES_COLORS.length];
+      // 箱ひげ図: 箱・ひげ・外れ値を 1 つの系列で描く。系列ごとの種類・見た目・誤差・当てはめ線は効かない。
+      // グループのある図は、枠の中の系列を横に並べる（枠の中で何番目か）
+      if (isBox) {
+        optionSeries.push({
+          ...boxPlotSeries({
+            name,
+            color,
+            data: buildBoxData(s.boxes ?? []),
+            ...boxSlotOf(panel.indices, i),
+          }),
+          ...(split ? { xAxisIndex: p, yAxisIndex: yAxisBase } : {}),
+        });
+        tooltipSeries.push(s);
+        return;
+      }
       const points = s.points as Array<[number, number]>;
       // 段の名前は枠の左右どちらかの端に寄せ、縦はその段が占める範囲の内側に収める。
       // 範囲内に 1 点も無い段は図に何も描かれないので名前も出さない
@@ -2405,7 +2462,7 @@ export function buildChart(
           bottom: gridBottom,
         },
     tooltip: {
-      trigger: config.chartType === "scatter" ? "item" : "axis",
+      trigger: config.chartType === "scatter" || isBox ? "item" : "axis",
       axisPointer: {
         type: "line",
         lineStyle: { width: 0.8, type: "dashed" },
@@ -2419,7 +2476,18 @@ export function buildChart(
       // スタック中は描画値が規格化済みなので、元の値に戻して出す
       // つないだ枠は同じ x を見ているので、ECharts は枠の数だけツールチップを開く。
       // 先頭の枠のぶんだけが本文を出し、そこに全枠の値をまとめて並べる
-      ...(crossPanelTooltip && crossPanelRows.length > 0
+      ...(isBox
+        ? {
+            formatter: boxTooltipFormatter(result.categories, {
+              upper: t("chart.boxUpper"),
+              q3: "Q3",
+              median: t("chart.boxMedian"),
+              q1: "Q1",
+              lower: t("chart.boxLower"),
+              outlier: t("chart.boxOutlier"),
+            }),
+          }
+        : crossPanelTooltip && crossPanelRows.length > 0
         ? {
             formatter: crossPanelTooltipFormatter(
               locale,

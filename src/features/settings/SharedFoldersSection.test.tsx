@@ -107,7 +107,7 @@ describe("SharedFoldersSection", () => {
         entryRoots: { n1: "/Volumes/TeamA", n2: "/Volumes/TeamA", t1: "/Volumes/Org", c1: "/Volumes/TeamA" },
       },
     });
-    await waitFor(() => expect(within(rows()[1]).getByText("Can't reach")).toBeTruthy());
+    await waitFor(() => expect(within(rows()[1]).getByText("Can't access")).toBeTruthy());
     expect(within(rows()[0]).getByText("Connected")).toBeTruthy();
     expect(within(rows()[0]).getByText("Templates 1")).toBeTruthy();
     // コメントは数えない
@@ -127,11 +127,11 @@ describe("SharedFoldersSection", () => {
     setSharedFolders([createSharedFolder("/Volumes/Org", "Org")]);
     renderSection();
     fireEvent.click(within(rows()[0]).getByRole("button", { name: "Show details" }));
-    const box = screen.getByRole("checkbox", { name: /Also keep readable copies/ }) as HTMLInputElement;
+    const box = screen.getByRole("checkbox", { name: /Also keep Markdown copies/ }) as HTMLInputElement;
     expect(box.checked).toBe(false);
     fireEvent.click(box);
     expect(getSharedFolders()[0].readableCopies).toBe(true);
-    fireEvent.click(screen.getByRole("checkbox", { name: /Also keep readable copies/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Also keep Markdown copies/ }));
     expect(getSharedFolders()[0].readableCopies).toBeUndefined();
   });
 });
