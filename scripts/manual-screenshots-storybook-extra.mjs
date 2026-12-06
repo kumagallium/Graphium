@@ -1,5 +1,5 @@
 /**
- * マニュアル用スクリーンショット撮影（Storybook の小さな部品 5 枚）
+ * マニュアル用スクリーンショット撮影（Storybook の小さな部品 7 枚）
  *
  * 実アプリでは撮りにくい（デスクトップ専用・AI や外部アプリの状態が要る）部品を、
  * Storybook の英語・パン作り世界観のストーリーから局所クリップで撮る。AI は呼ばない。
@@ -16,6 +16,7 @@
  *   update-banner-security.png     セキュリティの修正を含む更新のバナー（同上）
  *   mobile-inbox.png               デスクトップの受信画面（Mobile Capture / InboxView）
  *   mobile-inbox-panel.png         ノートの横の受信箱（Mobile Capture / MobileInboxPanel）
+ *   memo-related.png               メモの下の関連メモ（Molecules / MemoConnectionSuggestions）
  */
 import { chromium } from "playwright";
 import { mkdirSync } from "fs";
@@ -126,6 +127,18 @@ if (want("mobile-inbox-panel")) {
   await page.waitForTimeout(500);
   await page.screenshot({ path: out("mobile-inbox-panel.png"), clip: pad(await root.boundingBox()) });
   console.log("saved mobile-inbox-panel.png");
+}
+
+if (want("memo-related")) {
+  // メモの下の関連メモ（Molecules/MemoConnectionSuggestions の Manual (English, bread world)）
+  await open("molecules-memoconnectionsuggestions--manual-english");
+  const root = page.locator("#storybook-root > div").first();
+  await root.waitFor({ state: "visible" });
+  await page.getByText("AI:", { exact: false }).first().waitFor({ state: "visible" });
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: out("memo-related.png"), clip: pad(await root.boundingBox()) });
+  console.log("saved memo-related.png");
 }
 
 await browser.close();

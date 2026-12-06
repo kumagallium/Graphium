@@ -211,6 +211,84 @@ export const InlineUnderMemo: Story = {
   ),
 };
 
+// マニュアルの図（manual/mobile.md #memo-connections）。英語・パン作りの世界観で、素材のメモ欄に入った姿。
+// 1 件目のメモはワクワク付きで、AI の候補（一言つき）が先に並ぶ
+const EN_OWN_A = { id: "en_own_a", text: "Warm proofing is faster, but the bread loses its aroma. Rushing costs something." };
+const EN_OWN_B = { id: "en_own_b", text: "Over-kneaded dough can't be undone. Under-kneaded dough can still be worked more." };
+const EN_NOTE = { fileId: "note:manual", title: "Sandwich loaf, trial 5" };
+const EN_INDEX: CaptureIndex = {
+  version: 1,
+  updatedAt: "2026-12-04T10:00:00.000Z",
+  captures: [
+    { ...EN_OWN_A, createdAt: "2026-12-04T09:45:00.000Z", sourceNote: EN_NOTE },
+    { ...EN_OWN_B, createdAt: "2026-12-04T09:30:00.000Z", sourceNote: EN_NOTE },
+  ],
+};
+const EN_CANDIDATES: MemoConnectionCandidate[] = [
+  {
+    key: "en_own_a|en_c1",
+    own: EN_OWN_A,
+    origin: "ai",
+    reason: "Both say that speeding something up loses what only time builds.",
+    candidate: {
+      id: "en_c1",
+      text: "Books I skimmed I can summarize, but only the slow ones changed how I think.",
+      createdAt: "2026-10-12T08:20:00.000Z",
+      sourceLabel: "Reading log",
+    },
+  },
+  {
+    key: "en_own_a|en_c2",
+    own: EN_OWN_A,
+    origin: "near",
+    candidate: {
+      id: "en_c2",
+      text: "Cold overnight proof: slower, but the crumb smells sweeter.",
+      createdAt: "2026-11-20T21:10:00.000Z",
+      sourceLabel: "Baguette, trial 2",
+    },
+  },
+  {
+    key: "en_own_a|en_c3",
+    own: EN_OWN_A,
+    origin: "spread",
+    candidate: { id: "en_c3", text: "Onions fried on high heat brown fast but never turn sweet.", createdAt: "2026-07-14T18:30:00.000Z" },
+  },
+  {
+    key: "en_own_b|en_c4",
+    own: EN_OWN_B,
+    origin: "near",
+    candidate: {
+      id: "en_c4",
+      text: "You can add salt but not take it out. Season from the light side.",
+      createdAt: "2026-09-03T19:05:00.000Z",
+      sourceLabel: "Curry, trial 3",
+    },
+  },
+];
+
+export const ManualEnglish: Story = {
+  name: "Manual (English, bread world)",
+  parameters: { locale: "en" },
+  loaders: [
+    async () => {
+      installMemoryReactionProvider({ "memo:en_own_a": ["spark"] });
+      return {};
+    },
+  ],
+  render: () => (
+    <MemoList
+      memos={EN_INDEX.captures}
+      reactions
+      onDeleteMemo={() => {}}
+      renderBelow={(id) => {
+        const list = EN_CANDIDATES.filter((c) => c.own.id === id);
+        return list.length > 0 ? <LiveInline candidates={list} /> : null;
+      }}
+    />
+  ),
+};
+
 export const English: Story = {
   name: "英語",
   parameters: { locale: "en" },
