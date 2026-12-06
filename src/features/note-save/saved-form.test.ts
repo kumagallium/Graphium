@@ -5,7 +5,7 @@
 // 固定する。
 
 import { describe, it, expect } from "vitest";
-import { buildSavedForm } from "./saved-form";
+import { buildSavedForm, buildOpenedForm } from "./saved-form";
 import type { GraphiumDocument } from "../../lib/document-types";
 
 function baseDoc(overrides: Partial<GraphiumDocument> = {}): GraphiumDocument {
@@ -163,5 +163,41 @@ describe("buildSavedForm と、知らない欄の持ち越し（carryUnknownFiel
     const { carryUnknownFields } = await import("../../lib/document-unknown-fields");
     const rebuilt = baseDoc({ modifiedAt: "2026-12-03T09:00:00.000Z" });
     expect(carryUnknownFields(rebuilt, baseDoc())).toBe(rebuilt);
+  });
+});
+
+describe("buildOpenedForm", () => {
+  // エディタが読み込んだ直後の本文（表を完全な形に直したもの、の代わり）
+  const editorBlocks = [
+    { id: "b1", type: "paragraph", props: { textColor: "default" }, content: [{ type: "text", text: "hello", styles: {} }], children: [] },
+  ];
+
+  it("本文だけをエディタのものに差し替えた形になる（ファイルの形とは違う）", () => {
+    const opened = baseDoc();
+    const form = buildOpenedForm(opened, editorBlocks);
+    expect(form).not.toBe(buildSavedForm(opened));
+    expect(form).toBe(
+      buildSavedForm({ ...opened, pages: [{ ...opened.pages[0], blocks: editorBlocks as any }] }),
+    );
+  });
+
+  it("本文以外（ラベル・題など）の違いは、これまでどおり違いとして出る", () => {
+    const opened = baseDoc();
+    const relabeled = { ...opened, pages: [{ ...opened.pages[0], labels: { b1: "result" } }] } as GraphiumDocument;
+    expect(buildOpenedForm(relabeled, editorBlocks)).not.toBe(buildOpenedForm(opened, editorBlocks));
+    expect(buildOpenedForm({ ...opened, title: "別の題" }, editorBlocks)).not.toBe(buildOpenedForm(opened, editorBlocks));
+  });
+
+  it("2 ページ目以降はそのまま残す", () => {
+    const second = { id: "p2", title: "2 枚目", blocks: [], labels: {}, provLinks: [], knowledgeLinks: [] };
+    const opened = baseDoc();
+    const withSecond = { ...opened, pages: [...opened.pages, second] } as unknown as GraphiumDocument;
+    expect(buildOpenedForm(withSecond, editorBlocks)).not.toBe(buildOpenedForm(opened, editorBlocks));
+    expect(JSON.parse(buildOpenedForm(withSecond, editorBlocks)).pages[1].id).toBe("p2");
+  });
+
+  it("ページの無い doc はそのままの形", () => {
+    const empty = { ...baseDoc(), pages: [] } as unknown as GraphiumDocument;
+    expect(buildOpenedForm(empty, editorBlocks)).toBe(buildSavedForm(empty));
   });
 });

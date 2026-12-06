@@ -9,4 +9,4 @@ export {
   type LabelSnapshotSource,
   type AlignmentSource,
 } from "./save-note-doc";
-export { buildSavedForm } from "./saved-form";
+export { buildSavedForm, buildOpenedForm } from "./saved-form";

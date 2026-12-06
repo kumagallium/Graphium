@@ -114,12 +114,16 @@ describe("markdownToBlocks", () => {
     expect(blocks).toHaveLength(1);
     const block = blocks[0] as Block;
     expect(block.type).toBe("table");
-    const content = block.content as { rows: Array<{ cells: unknown[][] }> };
+    // エディタが保存するのと同じ完全な形（表の props・列幅・セルは tableCell）
+    expect(block.props).toEqual({ textColor: "default" });
+    const content = block.content as { columnWidths: unknown[]; rows: Array<{ cells: Array<{ content: unknown[] }> }> };
+    expect(content.columnWidths).toEqual([null, null]);
     expect(content.rows).toHaveLength(2);
-    expect(textOf(content.rows[0].cells[0])).toBe("a");
-    expect(textOf(content.rows[0].cells[1])).toBe("b");
-    expect(textOf(content.rows[1].cells[0])).toBe("1");
-    expect(textOf(content.rows[1].cells[1])).toBe("2");
+    expect(content.rows[0].cells[0]).toEqual(cell(text("a")));
+    expect(textOf(content.rows[0].cells[0].content)).toBe("a");
+    expect(textOf(content.rows[0].cells[1].content)).toBe("b");
+    expect(textOf(content.rows[1].cells[0].content)).toBe("1");
+    expect(textOf(content.rows[1].cells[1].content)).toBe("2");
   });
 
   it("空の Markdown からは空 paragraph 1件を返す", () => {
@@ -186,6 +190,12 @@ function withoutIds(value: unknown): unknown {
 
 const text = (t: string, styles: Record<string, unknown> = {}) => ({ type: "text", text: t, styles });
 const math = (latex: string) => ({ type: "inlineMath", props: { latex } });
+/** 表のセル（エディタが保存するのと同じ完全な形） */
+const cell = (...content: unknown[]) => ({
+  type: "tableCell",
+  content,
+  props: { colspan: 1, rowspan: 1, backgroundColor: "default", textColor: "default", textAlignment: "left" },
+});
 const hasInlineMath = (content: unknown) =>
   Array.isArray(content) && content.some((c) => (c as Record<string, unknown>).type === "inlineMath");
 
@@ -294,7 +304,7 @@ describe("数式", () => {
     expect(blocks[1].content).toEqual([text("式 "), math("x")]);
     expect(blocks[2].content).toEqual([text("項目 "), math("y")]);
     const rows = (blocks[3].content as { rows: Array<{ cells: unknown[][] }> }).rows;
-    expect(rows[0].cells[1]).toEqual([math("z")]);
+    expect(rows[0].cells[1]).toEqual(cell(math("z")));
   });
 
   it("コードの中の $ は数式にしない", () => {
@@ -442,9 +452,10 @@ describe("タグの中の \\[ \\] \\( \\) と数式の区切り", () => {
     );
     expect(table.content).toEqual({
       type: "tableContent",
+      columnWidths: [null, null],
       rows: [
-        { cells: [[text("a"), text("[1]", { superscript: true })], [text("\\(2\\)", { subscript: true })]] },
-        { cells: [[text("[", { superscript: true })], [math("z")]] },
+        { cells: [cell(text("a"), text("[1]", { superscript: true })), cell(text("\\(2\\)", { subscript: true }))] },
+        { cells: [cell(text("[", { superscript: true })), cell(math("z"))] },
       ],
     });
   });
@@ -513,11 +524,13 @@ describe("get_note の表記を読み戻す", () => {
       {
         id: "t",
         type: "table",
+        props: { textColor: "default" },
         content: {
           type: "tableContent",
+          columnWidths: [null, null],
           rows: [
-            { cells: [[text("a")], [text("b")]] },
-            { cells: [[text("x"), text("2", { superscript: true })], [math("\\alpha")]] },
+            { cells: [cell(text("a")), cell(text("b"))] },
+            { cells: [cell(text("x"), text("2", { superscript: true })), cell(math("\\alpha"))] },
           ],
         },
         children: [],

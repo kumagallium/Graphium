@@ -3842,6 +3842,22 @@ compared. The same comparison also gates the "mark unsaved" effects that
 watch those stores, so opening a note does not show "Unsaved" for a few
 seconds either.
 
+The body is the one part the comparison does not take from the file as it
+is. The editor rewrites the blocks it loads into its own form: a note made
+outside the app (the MCP server, the save-to-graphium script) may carry a
+table in the short form (cells as bare arrays, no `props`, no
+`columnWidths`), which the editor expands, and the first read of the body
+gives each table row its identity. Compared against the file, that looks
+like an edit, so opening such a note wrote it and bumped `modifiedAt`. Each
+editor therefore reads the body once, when the editor instance becomes
+ready (before the user can type), and builds the reference form from the
+opened note with that body in place of the file's
+(`buildOpenedForm`). It never re-reads the body later: a later read could
+fold an unsaved edit into the reference, and that edit would then not be
+written. The editor's form reaches the file with the next real edit. The
+MCP server and the script now write tables in the editor's full form as
+well.
+
 "Everything else" includes fields this build does not know (a newer build
 or another tool wrote them) and pages after the first, which neither
 editor shows. The main editor builds the note from its own state, so

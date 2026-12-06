@@ -47,6 +47,25 @@ describe("no-write-on-open: メインエディタ", () => {
     expect(source).toMatch(/paperSize:\s*paperSizeRef\.current/);
   });
 
+  it("基準の本文は、エディタが読み込んだ直後のものに差し替える（アプリの外で作られた表入りのノートを開いただけで書かない）", () => {
+    const body = bodyBetween("const settleOpenedBaseline = () => {", "const settleOpenedBaselineRef");
+    // 本文を読むのは最初の 1 回だけ（あとから読むと、保存に渡していない編集が基準に混ざる）
+    expect(body).toContain("openedEditorBlocksRef.current ??= syncTableRowIdentitiesToEditor(editor)");
+    expect(body).toContain("const form = buildOpenedForm(opened, openedEditorBlocksRef.current);");
+    expect(body).toContain("lastSavedFormRef.current = form;");
+    // 読めなかったら、あとから読み直さない
+    expect(body).toContain("if (openedEditorBlocksRef.current === false) return;");
+    expect(body).toContain("openedEditorBlocksRef.current = false;");
+    // 基準がもう進んでいる（保存した）・エディタが別の本文から作られているときは触らない
+    expect(body).toContain("if (lastSavedFormRef.current !== buildSavedForm(opened)) return;");
+    expect(body).toContain("if (editorMountBlocksRef.current !== (initialDoc.pages?.[0]?.blocks ?? null)) return;");
+    // エディタの用意ができたときと、initialDoc の差し替えで基準を作り直したときの両方で呼ぶ
+    const ready = bodyBetween("const handleEditorReady = useCallback((editor: any) => {", "labelAutoRef.current = setupLabelAutoAssign");
+    expect(ready).toContain("settleOpenedBaselineRef.current();");
+    const reset = bodyBetween("// 別のノートを開いた（initialDoc が変わった）ときは新しい基準に追従する", "}, [initialDoc]);");
+    expect(reset).toContain("settleOpenedBaselineRef.current();");
+  });
+
   it("handleSave: 保存の直前に buildSavedForm で比べ、同じなら saveDoc を呼ばない", () => {
     const body = bodyBetween("const handleSave = useCallback", "const flushPending = useCallback");
     const compareAt = body.indexOf("if (buildSavedForm(unprunedDoc) === lastSavedFormRef.current) return true;");
@@ -134,7 +153,10 @@ describe("本文の幅が外から変わった（設定のまとめて変える�
     expect(body).toContain("paperSizeRef.current = next.paperSize;");
     expect(body).toContain("setFullWidth(next.fullWidth);");
     expect(body).toContain("setPaperSize(next.paperSize);");
-    expect(body).toContain("lastSavedFormRef.current = buildSavedForm(withNormalizedBodyWidth(savedDoc));");
+    // 開いてからまだ保存していなければ、基準の本文はエディタが読み込んだ直後のもの（開いたときと同じ）
+    expect(body).toContain("const saved = withNormalizedBodyWidth(savedDoc);");
+    expect(body).toContain("const form = untouched && blocks ? buildOpenedForm(saved, blocks) : buildSavedForm(saved);");
+    expect(body).toContain("lastSavedFormRef.current = form;");
   });
 
   it("未保存にしない（markDirty を呼ばない）", () => {

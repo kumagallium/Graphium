@@ -177,7 +177,7 @@ import {
   setChartAssetSourceCallback,
   type ChartAssetSourceResult,
 } from "./blocks/chart";
-import { buildSavedPageFields, buildSavedForm } from "./features/note-save";
+import { buildSavedPageFields, buildSavedForm, buildOpenedForm } from "./features/note-save";
 import { IntakeModal, IntakeDropOverlay, useIntake, useGlobalFileDrop, findExistingImportId } from "./features/intake";
 import { useConversationIntake } from "./features/conversation-import/use-conversation-intake";
 import { conversationIngestCandidates, conversationIngestLeftOutCount } from "./features/conversation-import/ingest-candidates";
@@ -2643,7 +2643,44 @@ function NoteEditorInner({
   // （sharedRefState・lastSavedTitleRef と同じ流儀）
   useEffect(() => {
     lastSavedFormRef.current = initialDoc ? buildSavedForm(withNormalizedBodyWidth(initialDoc)) : null;
+    settleOpenedBaselineRef.current();
   }, [initialDoc]);
+  // エディタは読み込んだ本文を自分の形に直す（アプリの外で作られたノートの表は短い形で
+  // 書かれていて、エディタが完全な形に直す。行の identity も本文を読み取るときに振られる）。
+  // ファイルの形のままを基準にすると、開いただけで「変わった」と判定して書き込み、更新日時が
+  // 進む。エディタの用意ができた時点で、基準の本文をエディタが読み込んだ直後のものに差し替える
+  // （buildOpenedForm）。直した形は、利用者が次に書き換えたときの保存で一緒に書かれる。
+  // エディタを作った元の本文（エディタは最初の initialContent しか読まない）
+  const editorMountBlocksRef = useRef(initialDoc?.pages?.[0]?.blocks ?? null);
+  // エディタが読み込んだ直後の本文。エディタの用意ができた最初の 1 回だけ読む（その時点では
+  // 利用者はまだ何も打てない）。以後は読み直さない — あとから読むと、保存に渡していない
+  // 編集が基準に混ざり、その編集が書かれなくなる。initialDoc が同じ本文のまま差し替わって
+  // 基準がファイルの形に戻ったとき（上の effect）は、控えたこの本文で基準を作り直す
+  // false は「読めなかった」。あとから読み直さない（ファイルの形の基準のままにする）
+  const openedEditorBlocksRef = useRef<unknown[] | null | false>(null);
+  // 取り直した基準（いまの基準がこれと同じなら、開いてからまだ 1 度も保存していない）
+  const settledOpenedFormRef = useRef<string | null>(null);
+  const settleOpenedBaseline = () => {
+    const editor = editorRef.current;
+    if (!editor || !initialDoc || newerVersion) return;
+    // エディタが別の本文から作られている・基準がもう進んでいる（保存した）ときは触らない
+    if (editorMountBlocksRef.current !== (initialDoc.pages?.[0]?.blocks ?? null)) return;
+    const opened = withNormalizedBodyWidth(initialDoc);
+    if (lastSavedFormRef.current !== buildSavedForm(opened)) return;
+    if (openedEditorBlocksRef.current === false) return;
+    try {
+      // 本文の読み取り（captureDocument）と同じく、表の行の identity もここで揃える
+      openedEditorBlocksRef.current ??= syncTableRowIdentitiesToEditor(editor);
+      const form = buildOpenedForm(opened, openedEditorBlocksRef.current);
+      lastSavedFormRef.current = form;
+      settledOpenedFormRef.current = form;
+    } catch {
+      // 取り直せなければファイルの形の基準のまま（これまでどおり）。あとから読み直さない
+      openedEditorBlocksRef.current = false;
+    }
+  };
+  const settleOpenedBaselineRef = useRef(settleOpenedBaseline);
+  settleOpenedBaselineRef.current = settleOpenedBaseline;
   // 本文の幅が外から変わった（設定のまとめて変える操作が、ファイルを直接書き換えた）とき。
   // ref・state を新しい幅に合わせ、「最後に保存先にあった形」も書いた doc に合わせる。
   // markDirty しない（書き込みも版の記録もしない。開いただけで書き込まない不変条件を保つ）。
@@ -2653,7 +2690,14 @@ function NoteEditorInner({
     paperSizeRef.current = next.paperSize;
     setFullWidth(next.fullWidth);
     setPaperSize(next.paperSize);
-    lastSavedFormRef.current = buildSavedForm(withNormalizedBodyWidth(savedDoc));
+    // 開いてからまだ保存していなければ、ファイルの本文は開いたときのまま（エディタが直す前の形）。
+    // 基準の本文は、開いたときと同じくエディタが読み込んだ直後のものにする（settleOpenedBaseline）
+    const blocks = openedEditorBlocksRef.current;
+    const untouched = lastSavedFormRef.current !== null && lastSavedFormRef.current === settledOpenedFormRef.current;
+    const saved = withNormalizedBodyWidth(savedDoc);
+    const form = untouched && blocks ? buildOpenedForm(saved, blocks) : buildSavedForm(saved);
+    lastSavedFormRef.current = form;
+    if (untouched && blocks) settledOpenedFormRef.current = form;
   };
   const applyExternalBodyWidthRef = useRef(applyExternalBodyWidth);
   applyExternalBodyWidthRef.current = applyExternalBodyWidth;
@@ -4029,6 +4073,8 @@ function NoteEditorInner({
     editorRef.current = editor;
     setMainEditor(editor);
     onEditorRef?.(editor);
+    // 開いただけで書き込まない: 基準の本文を、エディタが読み込んだ直後のものに差し替える
+    settleOpenedBaselineRef.current();
     // mention-live: 初期データの復元がエディタ実体より先に終わっていた場合はここで拾う
     // （上の初期データの復元 effect の時点ではエディタがまだ無く flushPending を呼べなかった）
     if (initializedRef.current) {

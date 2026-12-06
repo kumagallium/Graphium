@@ -492,14 +492,30 @@ function isTableSeparator(line) {
   return /^\s*\|[\s\-:|]+\|\s*$/.test(line) && /-/.test(line);
 }
 
+// 表のブロック。エディタ（BlockNote）が保存するのと同じ完全な形で書く
+// （表の props・列幅・セルは tableCell）。短い形だと、エディタが開いたときに直すので
+// ファイルの形と食い違う
 function tableBlock(rows, stash) {
+  const columnCount = rows.reduce((max, cells) => Math.max(max, cells.length), 0);
   return {
     id: randomUUID(),
     type: "table",
+    props: { textColor: "default" },
     content: {
       type: "tableContent",
+      columnWidths: Array.from({ length: columnCount }, () => null),
       rows: rows.map((cells) => ({
-        cells: cells.map((cell) => parseInlineContent(cell, stash)),
+        cells: cells.map((cell) => ({
+          type: "tableCell",
+          content: parseInlineContent(cell, stash),
+          props: {
+            colspan: 1,
+            rowspan: 1,
+            backgroundColor: "default",
+            textColor: "default",
+            textAlignment: "left",
+          },
+        })),
       })),
     },
     children: [],

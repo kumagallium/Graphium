@@ -68,3 +68,24 @@ export function buildSavedForm(doc: GraphiumDocument): string {
   };
   return JSON.stringify(canonicalize(withoutMechanicalFields));
 }
+
+/**
+ * 開いた doc の「最後に保存先にあった形」を、エディタが読み込んだ直後の本文で作る。
+ *
+ * エディタは読み込んだ本文を自分の形に直す（例: アプリの外で作られたノートの表は、
+ * セルが素の配列で列幅も無い短い形で書かれていて、エディタが完全な形に直す。行の
+ * identity もまだ無いので、本文を読み取るときに振られる）。ファイルの形のままを基準に
+ * すると、開いただけで「変わった」と判定して書き込み、更新日時が進む。
+ *
+ * そこで、本文だけはエディタが読み込んだ直後のもの（editorBlocks）に差し替えて基準を作る。
+ * 本文以外（ラベル・リンク・題など）は開いた doc のまま比べる。直した形は、利用者が
+ * 次に書き換えたときの保存で一緒に書かれる。
+ */
+export function buildOpenedForm(doc: GraphiumDocument, editorBlocks: unknown[]): string {
+  const [first, ...rest] = doc.pages ?? [];
+  if (!first) return buildSavedForm(doc);
+  return buildSavedForm({
+    ...doc,
+    pages: [{ ...first, blocks: editorBlocks as typeof first.blocks }, ...rest],
+  });
+}
