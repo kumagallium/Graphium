@@ -3706,7 +3706,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                   summary={t("settings.features.autoFullCheck.summary")}
                   details={<p>{t("settings.features.autoFullCheck.help")}</p>}
                 />
-                {/* つながるかもしれないメモを、ワクワクの付いたメモについて AI にも探してもらう（既定オン・押した時点で保存）。
+                {/* 関連メモを、ワクワクの付いたメモについて AI にも探してもらう（既定オン・押した時点で保存）。
                     精密な処理の段のモデルを使うので、段がオフなら出さない（オフのときは動かない） */}
                 {preciseTierEnabled && <MemoConnectionsAiSetting />}
             </SettingsGroup>
