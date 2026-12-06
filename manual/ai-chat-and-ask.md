@@ -162,7 +162,7 @@ Conversations are editable, not append-only:
 | Action | Where | What it does |
 |---|---|---|
 | **Edit and resend** | Pencil icon under your own message | Rewrite the message and press **Resend**. As the note warns, "Resending replaces the conversation after this message." Attached notes are re-attached automatically. |
-| **Regenerate response** | Circular-arrow icon under an AI reply | Asks the model to answer the same question again. |
+| **Regenerate** | Circular-arrow icon under an AI reply | Asks the model to answer the same question again. |
 | **New chat from here** | Fork icon under an AI reply | Starts a new chat carrying the conversation up to that reply, leaving the original intact. Forked chats show a **Forked** badge in the history list. |
 
 ## Chat without a note open <Badge type="tip" text="Added in v0.81.0 (2026-09-18)" />

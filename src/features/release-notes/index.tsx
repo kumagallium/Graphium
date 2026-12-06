@@ -316,7 +316,7 @@ export function ReleaseNotesPanel({ onClose }: { onClose: () => void }) {
       <div className="bg-background border border-border rounded-xl shadow-lg w-full max-w-lg max-h-[80vh] flex flex-col">
         <div className="px-5 py-4 border-b border-border flex items-center justify-between shrink-0">
           <h2 className="text-sm font-semibold text-foreground">
-            Release Notes
+            {t("sidebar.releaseNotes")}
           </h2>
           <button
             onClick={onClose}

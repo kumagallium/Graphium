@@ -117,11 +117,11 @@ Tick **Hide names and contact details** above the tabs of a voice note block whe
 - Features that read the note — **Add to Knowledge**, AI chat, titling with AI — see only what you added to the note. AI chat no longer receives the block's utterances either.
 - The full transcript stays with the recording on this computer, so the **Transcript** tab still shows what was heard.
 
-![The Clean copy tab of a voice note block with Hide names and contact details ticked, showing name, contact and organization placeholders in the text, and a Names that may not be hidden: Baker line with an Add to always-hide words and hide button.](/screenshots/voice-note-hide-names.png)
+![The Clean copy tab of a voice note block with Hide names and contact details ticked, showing name, contact and organization placeholders in the text, and a Possibly unmasked names: Baker line with an Add to always-hide words button.](/screenshots/voice-note-hide-names.png)
 
 ::: warning What hiding cannot do
 - **The model that cleans up and summarizes still reads everything.** Hiding happens in that step, so pick a model you can trust with the raw text in **AI model for clean-up and summaries** — for example, one run by your organization.
-- **A model can miss a name.** Read the clean copy before you add it, and put the names that matter in **Always hide these words**. When a word just before an honorific (さん, 様, 先生 and the like, or Mr. / Dr. in English) is left in the hidden text, the tab lists it under **Names that may not be hidden**; **Add to always-hide words and hide** adds them and hides them in the clean copy and the summary without asking the AI again. Common words such as 皆さん or お客様 are not listed.
+- **A model can miss a name.** Read the clean copy before you add it, and put the names that matter in **Always hide these words**. When a word just before an honorific (さん, 様, 先生 and the like, or Mr. / Dr. in English) is left in the hidden text, the tab lists it under **Names that may not be hidden**; **Add to always-hide words** adds them and hides them in the clean copy and the summary without asking the AI again. Common words such as 皆さん or お客様 are not listed.
 - **It hides who, not what.** Unpublished results, compositions, amounts and ideas you have not filed yet stay in the text — hiding them would leave nothing for the topics. For such a meeting, protect the content by the model instead: use a model you trust for **Add to Knowledge** too (the standard work model, or the light work model when that is empty; [Settings](/settings)).
 - **What you already added to the note stays as it is.** Ticking the box does not change paragraphs added earlier.
 - A misheard name cannot be corrected, because it is hidden instead.

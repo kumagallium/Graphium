@@ -80,7 +80,7 @@ export function describeRefusalJa(refusal: UndoRefusal): string {
     case "unsupported":
       return "UNSUPPORTED: この保存先では、操作の取り消しに対応していません";
     case "copy_unreadable":
-      return "COPY_UNREADABLE: 元の内容の写しが読めないため、取り消せません";
+      return "COPY_UNREADABLE: 元の内容のコピーを読めないため、取り消せません";
     default:
       return "UNSUPPORTED: 取り消せません";
   }

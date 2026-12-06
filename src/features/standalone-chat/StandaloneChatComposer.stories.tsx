@@ -52,7 +52,7 @@ function WithScopeState({ initial, ...rest }: { initial: GroundingScope } & Part
 }
 
 export const Default: Story = {
-  name: "既定（内部参照）",
+  name: "既定（ナレッジ）",
   render: () => <WithScopeState initial="internal" />,
 };
 

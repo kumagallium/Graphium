@@ -3303,7 +3303,7 @@ fn require_root_reachable(root: &str) -> Result<PathBuf, String> {
             root_path.display()
         )),
         Err(e) => Err(format!(
-            "共有フォルダに到達できません（マウントされているか・パスが同じか確認してください）: {} ({e})",
+            "共有フォルダに接続できません（マウントされているか・パスが同じか確認してください）: {} ({e})",
             root_path.display()
         )),
     }
@@ -7268,10 +7268,10 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
         let tmp = tempfile::tempdir().unwrap();
         let missing = tmp.path().join("not-mounted").to_string_lossy().to_string();
         let err = shared_list(missing.clone(), "notes".into()).unwrap_err();
-        assert!(err.contains("到達できません"), "{err}");
+        assert!(err.contains("接続できません"), "{err}");
         let hash = format!("sha256:{}", "ab".repeat(32));
         let err = shared_blob_exists(missing, hash).unwrap_err();
-        assert!(err.contains("到達できません"), "{err}");
+        assert!(err.contains("接続できません"), "{err}");
     }
 
     #[cfg(unix)]

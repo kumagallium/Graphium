@@ -346,7 +346,7 @@ export const SubmenuTable: Story = {
     <BlockRow block={<TablePreview />}>
       <DragHandleMenu
         submenu={ENTITY_LABELS}
-        hint="各行が 1 Entity に展開されます（2 行 → 2 Entity / 列見出し = 属性キー）。パラメータを選ぶと手順の params になります。"
+        hint="各行が別々の項目になります（2 行 → 2 項目 / 列見出し = 属性キー）。パラメータを選ぶと手順の params になります。"
       />
     </BlockRow>
   ),
@@ -404,11 +404,11 @@ export const Overview: Story = {
       <div style={{ display: "flex", gap: 32, flexWrap: "wrap" }}>
         <div>
           <div style={{ fontSize: 12, color: tokens.mutedFg, marginBottom: 8 }}>テーブル</div>
-          <DragHandleMenu submenu={ENTITY_LABELS} hint="各行が 1 Entity に展開。" />
+          <DragHandleMenu submenu={ENTITY_LABELS} hint="各行が別々の項目になる。" />
         </div>
         <div>
           <div style={{ fontSize: 12, color: tokens.mutedFg, marginBottom: 8 }}>メディア</div>
-          <DragHandleMenu submenu={ENTITY_LABELS} hint="ブロック全体 = 1 Entity。" />
+          <DragHandleMenu submenu={ENTITY_LABELS} hint="ブロック全体で 1 つの項目。" />
         </div>
         <div>
           <div style={{ fontSize: 12, color: tokens.mutedFg, marginBottom: 8 }}>見出し</div>

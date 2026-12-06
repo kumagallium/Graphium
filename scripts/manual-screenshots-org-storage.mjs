@@ -2,7 +2,7 @@
  * マニュアル用スクリーンショット撮影（組織の置き場に合わせる機能の 4 枚）
  *
  * - note-menu-word          ノートのメニューの Word (.docx)（実アプリの見本モード ?demo=bread-en）
- * - readable-copies-setting 共有フォルダの詳細にある「読める写しも置く」のスイッチ（Storybook）
+ * - readable-copies-setting 共有フォルダの詳細にある「Markdown のコピーも置く」のスイッチ（Storybook）
  * - linked-file-details     リンクした素材の詳細（Storybook。デスクトップ版だけの機能）
  * - settings-data-places    設定 → ストレージ → データの置き場（Storybook。デスクトップ版だけの機能）
  *
@@ -82,7 +82,7 @@ if (want("note-menu-word")) {
 if (want("readable-copies-setting")) {
   await openStory("molecules-sharedfolderssection--readable-copies-on");
   await page.getByText("Whole bakery").first().click();
-  await page.getByText("Also keep readable copies").first().waitFor({ state: "visible" });
+  await page.getByText("Also keep Markdown copies").first().waitFor({ state: "visible" });
   await page.waitForTimeout(600);
   await page.mouse.move(1200, 780);
   await page.waitForTimeout(300);
