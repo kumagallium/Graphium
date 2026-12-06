@@ -1,7 +1,7 @@
 // 右パネルのメモの並びの下に出す「つながるかもしれないメモ」の段（見た目だけの部品）。
 // いま開いているノート・素材に付けたメモ（own）に対して、ほかの場所で書いたメモ（candidate）を少数だけ並べる。
 // - 探しに行く場所ではなく、目に入る場所。通知・件数の印は出さず、色も控えめにする
-// - 相手のメモは原文をそのまま見せる（AI の説明文は付けない）
+// - 相手のメモは原文をそのまま見せる（AI の一言は、押して選び直したときだけ、AI と明示して添える）
 // - 「残す」は押すだけで完結する。一言は残したあとにだけ現れ、書かなくてもよい
 // 候補の選び方・保存先は持たない（呼び出し側が渡す）。
 
@@ -20,6 +20,10 @@ export type MemoConnectionCandidate = {
   own: { id: string; text: string };
   /** 相手のメモ（ほかの場所で書いたもの） */
   candidate: { id: string; text: string; createdAt: string; sourceLabel?: string };
+  /** AI が選んだときの、似ている点の一言（AI 由来の候補だけ） */
+  reason?: string;
+  /** どこから来た候補か（near = 埋め込みの近い順・spread = 散らして拾った相手・ai）。記録用で画面には出さない */
+  origin?: "near" | "spread" | "ai";
 };
 
 /** 残した組。note は本人の一言（無くてもよい） */
@@ -166,7 +170,7 @@ export function MemoConnectionSuggestions({
           {t("memoConnection.heading")}
         </div>
       )}
-      {visible.map(({ key, own, candidate }) => {
+      {visible.map(({ key, own, candidate, reason }) => {
         const record = saved[key];
         const kept = record !== undefined;
         const ownVisible = !inline && (showOwn === "always" || (showOwn === "kept" && kept));
@@ -205,6 +209,11 @@ export function MemoConnectionSuggestions({
             >
               {candidate.text}
             </p>
+            {reason && (
+              <p className="m-0 mt-0.5 text-xs text-text-tertiary">
+                {t("memoConnection.aiReasonPrefix")}: {reason}
+              </p>
+            )}
             <div className={cn("flex items-center justify-between gap-2 text-[10px] text-text-tertiary", !inline && "mt-1")}>
               <span className="inline-flex min-w-0 items-center gap-2">
                 {candidate.sourceLabel && <span className="truncate">{candidate.sourceLabel}</span>}
