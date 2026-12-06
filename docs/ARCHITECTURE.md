@@ -569,7 +569,7 @@ talks to LLM and embedding backends.
   and source building, `components/`), wired in `handleDataImportConfirm` /
   `handleTableReimport` in `src/note-app.tsx`.
 - `chart` renders a table from the same note as a line / bar / scatter /
-  histogram chart (Apache ECharts, SVG renderer, lazy-loaded on first
+  histogram / box plot chart (Apache ECharts, SVG renderer, lazy-loaded on first
   paint so notes without charts pay nothing extra). The table stays the
   source of truth: the block stores only the referenced table's id, the
   column names, and how each series is drawn — its own type, color, line
@@ -594,7 +594,10 @@ talks to LLM and embedding backends.
   than `CHART_MAX_DRAWN_POINTS` (4,000) points inside the visible x range
   keeps the first / min / max / last of each run for lines and an even
   stride for scatter and bars (`blocks/chart/decimate.ts`); histograms
-  are binned over all points. Normalisation, stacking and axis ranges
+  are binned over all points, and box plots summarise all points into
+  quartiles (linear interpolation), whiskers at 1.5 × IQR and outliers,
+  one box per series or per value of the series' `groupColumn`, drawn as
+  a custom series (`blocks/chart/box-plot.ts`). Normalisation, stacking and axis ranges
   are computed on all points first; the thinning happens last, on the
   data handed to ECharts (a series at or under the limit is passed
   through unchanged), and a note under the figure says the chart draws a

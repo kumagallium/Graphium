@@ -8,6 +8,8 @@
  * - chart-curve-and-lines.png : そのカードを反映したあとのチャート（上に曲線、下に細い縦線）。本物のアプリで撮る
  * - chart-fit-and-marks.png   : 当てはめ線（式と R²）と目印（横の線・縦の帯・縦の線）を重ねた散布図。本物のアプリで撮る
  * - chart-marks-settings.png  : 設定パネル「軸」タブの末尾の Marks の一覧。同じチャートで撮る
+ * - chart-box-plot.png        : 箱ひげ図（粉の種類ごと・窯 2 つを並べる。外れ値 1 つ）。本物のアプリで撮る
+ * - chart-box-group.png       : 設定パネルの系列の Group の欄。同じチャートで撮る
  *
  * 使い方:
  *   DATA_DIR=<scratch> PORT=<api> node_modules/.bin/tsx src/server/index.ts                  # 別ターミナル
@@ -257,6 +259,71 @@ async function insertProofChart(page) {
   await page.mouse.move(5, 5);
 }
 
+/** 箱ひげ図: 粉の種類ごとの焼き上がりの高さ。窯 A・B の 2 系列をグループで並べる */
+async function insertBoxChart(page) {
+  await page.evaluate(() => {
+    const root = document.getElementById("root");
+    const key = Object.keys(root).find((k) => k.startsWith("__reactContainer$"));
+    const stack = [root[key]];
+    const seen = new Set();
+    let editor = null;
+    while (stack.length) {
+      const f = stack.pop();
+      if (!f || seen.has(f)) continue;
+      seen.add(f);
+      const props = f.memoizedProps ?? {};
+      for (const k of Object.keys(props)) {
+        const v = props[k];
+        if (!editor && v?._tiptapEditor && v?.schema?.blockSchema) editor = v;
+      }
+      if (f.child) stack.push(f.child);
+      if (f.sibling) stack.push(f.sibling);
+    }
+    if (!editor) throw new Error("editor not found");
+    const cell = (t) => ({ type: "tableCell", content: [{ type: "text", text: String(t), styles: {} }], props: {} });
+    const rows = [
+      ["flour", "oven_a_cm", "oven_b_cm"],
+      ["Bread flour", 11.8, 11.2],
+      ["Bread flour", 12.4, 11.6],
+      ["Bread flour", 12.1, 10.9],
+      ["Bread flour", 12.9, 11.5],
+      ["Bread flour", 12.2, 11.8],
+      ["All-purpose", 10.6, 10.1],
+      ["All-purpose", 10.9, 9.6],
+      ["All-purpose", 10.2, 10.4],
+      ["All-purpose", 11.3, 9.9],
+      ["All-purpose", 10.8, 10.2],
+      ["Whole wheat", 8.9, 8.4],
+      ["Whole wheat", 9.4, 8.1],
+      ["Whole wheat", 9.1, 8.7],
+      ["Whole wheat", 6.2, 8.3],
+      ["Whole wheat", 9.6, 7.9],
+    ];
+    const config = {
+      chartType: "box",
+      yAxisName: "Loaf height (cm)",
+      series: [
+        { sourceBlockId: "loaf-table", xColumn: "flour", yColumn: "oven_a_cm", label: "Oven A", groupColumn: "flour" },
+        { sourceBlockId: "loaf-table", xColumn: "flour", yColumn: "oven_b_cm", label: "Oven B", groupColumn: "flour" },
+      ],
+    };
+    const old = editor.document;
+    editor.insertBlocks(
+      [
+        { id: "loaf-table", type: "table", content: { type: "tableContent", rows: rows.map((r) => ({ cells: r.map(cell) })) } },
+        { type: "chart", props: { config: JSON.stringify(config) } },
+      ],
+      old[0],
+      "before",
+    );
+    const stale = old.filter((b) => b.type === "table" || b.type === "chart");
+    if (stale.length > 0) editor.removeBlocks(stale);
+  });
+  await page.waitForSelector('[data-test="chart-block"] canvas, [data-test="chart-block"] svg', { timeout: 20000 });
+  await page.waitForTimeout(2500);
+  await page.mouse.move(5, 5);
+}
+
 /** 要素の局所クリップを撮る */
 async function shootBox(page, boxes, file, PAD = 16) {
   const x0 = Math.max(0, Math.min(...boxes.map((b) => b.x)) - PAD);
@@ -350,6 +417,50 @@ if (want("chart-fit-and-marks.png") || want("chart-marks-settings.png")) {
     if (!pb || !lb || !ab) throw new Error("marks list not found");
     const top = lb.y - 6;
     await shootBox(page, [{ x: pb.x, y: top, width: pb.width, height: ab.y + ab.height + 6 - top }], "chart-marks-settings.png", 6);
+  }
+  await page.close();
+}
+
+if (want("chart-box-plot.png") || want("chart-box-group.png")) {
+  const page = await ctx.newPage();
+  await openApp(page);
+  await insertBoxChart(page);
+  const block = page.locator('[data-test="chart-block"]').first();
+  await block.evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await page.waitForTimeout(500);
+
+  if (want("chart-box-plot.png")) {
+    const chart = await block.boundingBox();
+    if (!chart) throw new Error("chart block not found");
+    await page.evaluate(() => document.activeElement?.blur?.());
+    await page.addStyleTag({ content: '[data-chart-ui="true"] { visibility: hidden !important; }' });
+    await shootBox(page, [chart], "chart-box-plot.png");
+    await page.evaluate(() => {
+      for (const s of document.querySelectorAll("style")) if (s.textContent?.includes('[data-chart-ui="true"] { visibility')) s.remove();
+    });
+  }
+
+  if (want("chart-box-group.png")) {
+    await block.getByRole("button", { name: "Settings", exact: true }).click();
+    const panel = page.locator('[data-test="chart-settings"]');
+    await panel.waitFor({ state: "visible" });
+    await page.waitForTimeout(500);
+    // 1 本目の系列を開く
+    await panel.getByRole("button", { name: "Series settings", exact: true }).first().click();
+    await page.waitForTimeout(400);
+    const label = panel.getByText("Group", { exact: true }).first();
+    await label.scrollIntoViewIfNeeded();
+    const hint = panel.getByText(/^Splits the values/).first();
+    // 説明の下にある Y の欄まで見せる（パネルの中でスクロールさせる）
+    await panel.getByText("Y", { exact: true }).first().scrollIntoViewIfNeeded();
+    await page.waitForTimeout(300);
+    await page.mouse.move(5, 5);
+    const pb = await panel.boundingBox();
+    const lb = await label.boundingBox();
+    const hb = await hint.boundingBox();
+    if (!pb || !lb || !hb) throw new Error("group field not found");
+    const top = lb.y - 8;
+    await shootBox(page, [{ x: pb.x, y: top, width: pb.width, height: hb.y + hb.height + 8 - top }], "chart-box-group.png", 6);
   }
   await page.close();
 }

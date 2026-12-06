@@ -451,7 +451,7 @@ export type Settings = {
    */
   voiceWritingAi?: boolean;
   /**
-   * 「つながるかもしれないメモ」を、ワクワクの付いたメモについて AI にも選んでもらうか。未設定 = オン。
+   * 「関連メモ」を、ワクワクの付いたメモについて AI にも選んでもらうか。未設定 = オン。
    * 実際に使うのは、AI のモデルが使えて、精密な処理の段がオンのときだけ（呼び出し側で判定）
    */
   memoConnectionsAi?: boolean;
@@ -1485,7 +1485,7 @@ export function setVoiceWritingAiEnabled(on: boolean): void {
   saveSettings({ ...rest, ...(on ? {} : { voiceWritingAi: false }) });
 }
 
-/** 「つながるかもしれないメモ」を AI にも選んでもらう設定か（未設定はオン） */
+/** 「関連メモ」を AI にも選んでもらう設定か（未設定はオン） */
 export function isMemoConnectionsAiEnabled(): boolean {
   return loadSettings().memoConnectionsAi !== false;
 }
