@@ -29,7 +29,7 @@ The **Used in** count tracks which notes reference each material. When you try t
 
 ### Seeing what is inside a data file <Badge type="tip" text="Added in v0.103.0 (2026-10-29)" /> {#data-file-contents}
 
-In **Data**, each file shows what it holds without being opened. The thumbnail draws the shape of its numeric columns (up to four lines, the same preview the chart's data picker shows), and in the list view the line under the name gives the column names and the number of rows — for example **Columns: hour, dough_temp, room_temp · 48 rows**. The columns drawn as lines are coloured like their lines. A table with no numeric column keeps the table icon but still shows its columns and rows, and a file that cannot be read says **Could not be read**. Files are read as they scroll into view.
+In **Data**, each file shows what it holds without being opened. The thumbnail draws the shape of its numeric columns (up to four lines, the same preview the chart's data picker shows), and in the list view the line under the name gives the column names and the number of rows — for example **Columns: hour, dough_temp, room_temp · 48 rows**. The columns drawn as lines are coloured like their lines. A table with no numeric column keeps the table icon but still shows its columns and rows, and a file that cannot be read says **Could not be read**. Files are read as they scroll into view. The **/Data** picker in a note shows the same lines, columns and rows, so files with similar names can be told apart by what they hold.
 
 ![The Data list with line thumbnails and column names](/screenshots/material-data-list.png)
 
