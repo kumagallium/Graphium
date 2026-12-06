@@ -170,7 +170,12 @@ const q = (s: string) => JSON.stringify(safeText(s));
 
 /** 系列 1 本ぶんの「どの表の・どの列か」 */
 function describeSeries(s: ChartSeriesConfig, i: number): string {
-  const parts = [`x=${q(s.xColumn)}`, `y=${q(s.yColumn)}`, `error=${s.errorColumn !== undefined ? q(s.errorColumn) : "none"}`];
+  const parts = [
+    `x=${q(s.xColumn)}`,
+    `y=${q(s.yColumn)}`,
+    `error=${s.errorColumn !== undefined ? q(s.errorColumn) : "none"}`,
+    `group=${s.groupColumn !== undefined ? q(s.groupColumn) : "none"}`,
+  ];
   return `series ${i + 1}: ${parts.join(", ")}`;
 }
 
@@ -315,7 +320,12 @@ function readFigureInput(
   return { ok: true, type };
 }
 
-const SERIES_KEYS = new Set(["index", "xColumn", "yColumn", "errorColumn"]);
+const SERIES_KEYS = new Set(["index", "xColumn", "yColumn", "errorColumn", "groupColumn"]);
+/** 系列の列のうち、空にして外せるもの（誤差の列・箱ひげ図のグループの列） */
+const OPTIONAL_COLUMN_KEYS = ["errorColumn", "groupColumn"] as const;
+type OptionalColumnKey = (typeof OPTIONAL_COLUMN_KEYS)[number];
+const isOptionalColumnKey = (k: string): k is OptionalColumnKey => (OPTIONAL_COLUMN_KEYS as readonly string[]).includes(k);
+type ColumnEdit = { xColumn?: string; yColumn?: string; errorColumn?: string | null; groupColumn?: string | null };
 /** 目印の要素で書ける項目 */
 const MARK_KEYS = new Set(["kind", "value", "to", "label", "axis", "panelIndex"]);
 
@@ -338,7 +348,7 @@ export function buildChartStyleChange(opts: {
   if (!read.ok) return read;
   const type = read.type;
   // 系列の列: 今参照している表の列名にあるものだけ。系列の追加・削除・参照先の変更はできない
-  const columnEdits = new Map<number, { xColumn?: string; yColumn?: string; errorColumn?: string | null }>();
+  const columnEdits = new Map<number, ColumnEdit>();
   if (opts.series !== undefined && opts.series !== null) {
     if (!Array.isArray(opts.series)) return { ok: false, error: "series must be an array." };
     const tables = resolveTables(opts.blocks, current);
@@ -349,7 +359,7 @@ export function buildChartStyleChange(opts: {
         return {
           ok: false,
           error:
-            `series #${n + 1} has unsupported keys: ${extra.join(", ")}. Only index, xColumn, yColumn and errorColumn are allowed; ` +
+            `series #${n + 1} has unsupported keys: ${extra.join(", ")}. Only index, xColumn, yColumn, errorColumn and groupColumn are allowed; ` +
             "adding or removing series and changing which table a series reads are not possible.",
         };
       }
@@ -359,12 +369,12 @@ export function buildChartStyleChange(opts: {
       }
       if (columnEdits.has(index - 1)) return { ok: false, error: `series ${index} appears more than once.` };
       const columns = tables.get(current.series[index - 1].sourceBlockId)?.columns ?? [];
-      const edit: { xColumn?: string; yColumn?: string; errorColumn?: string | null } = {};
-      for (const key of ["xColumn", "yColumn", "errorColumn"] as const) {
+      const edit: ColumnEdit = {};
+      for (const key of ["xColumn", "yColumn", ...OPTIONAL_COLUMN_KEYS] as const) {
         const v = item[key];
         if (v === undefined) continue;
-        if (key === "errorColumn" && (v === null || v === "")) {
-          edit.errorColumn = null;
+        if (isOptionalColumnKey(key) && (v === null || v === "")) {
+          edit[key] = null;
           continue;
         }
         if (typeof v !== "string" || v === "") return { ok: false, error: `series ${index}: ${key} must be a column name.` };
@@ -388,11 +398,15 @@ export function buildChartStyleChange(opts: {
   const series = base.series.map((s, i): ChartSeriesConfig => {
     const edit = columnEdits.get(i);
     if (!edit) return s;
-    const { errorColumn: _e, ...withoutError } = s;
-    const next: ChartSeriesConfig = { ...withoutError, ...(edit.xColumn !== undefined ? { xColumn: edit.xColumn } : {}), ...(edit.yColumn !== undefined ? { yColumn: edit.yColumn } : {}) };
-    if (edit.errorColumn === null) return next;
-    const error = edit.errorColumn ?? s.errorColumn;
-    return error !== undefined ? { ...next, errorColumn: error } : next;
+    const { errorColumn: _e, groupColumn: _g, ...withoutOptional } = s;
+    const next: ChartSeriesConfig = { ...withoutOptional, ...(edit.xColumn !== undefined ? { xColumn: edit.xColumn } : {}), ...(edit.yColumn !== undefined ? { yColumn: edit.yColumn } : {}) };
+    // 空で外す（null）・変える・今のまま、を列ごとに
+    for (const key of OPTIONAL_COLUMN_KEYS) {
+      if (edit[key] === null) continue;
+      const v = edit[key] ?? s[key];
+      if (v !== undefined) next[key] = v;
+    }
+    return next;
   });
   const after = serializeChartBlockConfig(parseChartBlockConfig(JSON.stringify({ ...base, series })));
   if (after === serializeChartBlockConfig(current)) return { ok: false, error: "this would not change the chart; it already looks like that." };
@@ -401,7 +415,7 @@ export function buildChartStyleChange(opts: {
 
 // ── 新しいチャートを足す提案 ─────────────────────────────
 
-const NEW_SERIES_KEYS = new Set(["sourceBlockId", "xColumn", "yColumn", "errorColumn"]);
+const NEW_SERIES_KEYS = new Set(["sourceBlockId", "xColumn", "yColumn", "errorColumn", "groupColumn"]);
 
 export type NewChartResult = { ok: true; config: string } | { ok: false; error: string };
 
@@ -422,9 +436,9 @@ export function buildNewChart(opts: { blocks: any[]; series: unknown; figureType
     const info = typeof item.sourceBlockId === "string" ? tables.get(item.sourceBlockId) : undefined;
     if (!info) return { ok: false, error: `series #${n + 1}: table is not a table in this note that a chart can read.` };
     const next: ChartSeriesConfig = { sourceBlockId: item.sourceBlockId as string, xColumn: "", yColumn: "" };
-    for (const key of ["xColumn", "yColumn", "errorColumn"] as const) {
+    for (const key of ["xColumn", "yColumn", ...OPTIONAL_COLUMN_KEYS] as const) {
       const v = item[key];
-      if (key === "errorColumn" && (v === undefined || v === null || v === "")) continue;
+      if (isOptionalColumnKey(key) && (v === undefined || v === null || v === "")) continue;
       if (typeof v !== "string" || v === "") return { ok: false, error: `series #${n + 1}: ${key} must be a column name.` };
       const column = resolveColumn(info.columns, v);
       if (column === null) {
@@ -472,9 +486,9 @@ export function validateNewChart(configRaw: string, blocks: any[]): string | nul
   for (const s of after.series) {
     const info = tables.get(s.sourceBlockId);
     if (!info || assetFileIdFromKey(s.sourceBlockId) !== null) return null;
-    for (const k of ["xColumn", "yColumn", "errorColumn"] as const) {
+    for (const k of ["xColumn", "yColumn", ...OPTIONAL_COLUMN_KEYS] as const) {
       const v = s[k];
-      if (k === "errorColumn" && v === undefined) continue;
+      if (isOptionalColumnKey(k) && v === undefined) continue;
       if (typeof v !== "string" || !info.columns.includes(v)) return null;
     }
   }
@@ -493,7 +507,7 @@ export function newChartSourceIds(configRaw: string): string[] {
 
 /** 新しいチャートのカードの中身: 系列ごとの列と、既定から変わる見た目 */
 export type NewChartSummary = {
-  series: Array<{ label: string; sourceBlockId: string; x: string; y: string; error?: string }>;
+  series: Array<{ label: string; sourceBlockId: string; x: string; y: string; error?: string; group?: string }>;
   settings: ChartChangeLine[];
 };
 
@@ -507,6 +521,7 @@ export function summarizeNewChart(configRaw: string, t: T): NewChartSummary {
       x: s.xColumn,
       y: s.yColumn,
       ...(s.errorColumn !== undefined ? { error: s.errorColumn } : {}),
+      ...(s.groupColumn !== undefined ? { group: s.groupColumn } : {}),
     })),
     // 誤差の列は series の行に出すので、ここでは見た目の行だけを残す
     settings: summarizeChartChange(before, configRaw, t).filter((l) => !l.column),
@@ -554,8 +569,10 @@ function projectAllowed(current: ChartBlockConfig, after: ChartBlockConfig): Cha
     else delete next.panelIndex;
     next.xColumn = a.xColumn;
     next.yColumn = a.yColumn;
-    if (a.errorColumn !== undefined) next.errorColumn = a.errorColumn;
-    else delete next.errorColumn;
+    for (const k of OPTIONAL_COLUMN_KEYS) {
+      if (a[k] !== undefined) next[k] = a[k];
+      else delete next[k];
+    }
     return next as ChartSeriesConfig;
   });
   const base: ChartBlockConfig = { ...rest, ...(current.figureType ? { figureType: current.figureType } : {}) };
@@ -587,7 +604,7 @@ export function applyChartChange(target: any, change: { before: string; after?: 
   for (const [i, s] of candidate.series.entries()) {
     const cur = current.series[i];
     const cols = tables.get(s.sourceBlockId)?.columns ?? [];
-    for (const k of ["xColumn", "yColumn", "errorColumn"] as const) {
+    for (const k of ["xColumn", "yColumn", ...OPTIONAL_COLUMN_KEYS] as const) {
       const v = s[k];
       if (v !== undefined && v !== cur[k] && !cols.includes(v)) return { ok: false, reason: "not_rewritable" };
     }
@@ -610,6 +627,7 @@ const CHART_TYPE_KEYS: Record<string, string> = {
   bar: "chart.typeBar",
   scatter: "chart.typeScatter",
   histogram: "chart.typeHistogram",
+  box: "chart.typeBox",
 };
 const LEGEND_POS_KEYS: Record<string, string> = {
   "top-left": "chart.posTopLeft",
@@ -815,6 +833,7 @@ export function summarizeChartChange(beforeRaw: string, afterRaw: string, t: T):
     push(of(name, t("editProposal.chartColX")), b.xColumn, a.xColumn, true);
     push(of(name, t("editProposal.chartColY")), b.yColumn, a.yColumn, true);
     push(of(name, t("chart.errorColumn")), b.errorColumn ?? none, a.errorColumn ?? none, true);
+    push(of(name, t("chart.boxGroup")), b.groupColumn ?? none, a.groupColumn ?? none, true);
   }
   return lines;
 }

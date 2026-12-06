@@ -193,6 +193,7 @@ function NewBlockBody({ after, blockId, before }: { after?: string; blockId: str
             <li key={i} className="break-words">
               {s.label}: {t("editProposal.chartColX")} {s.x} / {t("editProposal.chartColY")} {s.y}
               {s.error !== undefined && <> / {t("chart.errorColumn")} {s.error}</>}
+              {s.group !== undefined && <> / {t("chart.boxGroup")} {s.group}</>}
             </li>
           ))}
         </ul>
