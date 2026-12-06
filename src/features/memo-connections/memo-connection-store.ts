@@ -22,12 +22,19 @@ export function memoConnectionKey(a: string, b: string): string {
   return a <= b ? `${a}|${b}` : `${b}|${a}`;
 }
 
-/** 残した組 1 件。a < b（キーと同じ順）。via = どこで残したか。省略可 */
-export type MemoConnectionRecord = { a: string; b: string; at: string; note?: string; via?: string };
+/** 候補がどこから来たか。near = 埋め込みの近い順・spread = 埋め込みで散らして拾った相手・ai = AI が選んだ */
+export type MemoConnectionOrigin = "near" | "spread" | "ai";
+
+function isOrigin(v: unknown): v is MemoConnectionOrigin {
+  return v === "near" || v === "spread" || v === "ai";
+}
+
+/** 残した組 1 件。a < b（キーと同じ順）。via = どこで残したか。origin = 残したときの候補の出どころ。どちらも省略可 */
+export type MemoConnectionRecord = { a: string; b: string; at: string; note?: string; via?: string; origin?: MemoConnectionOrigin };
 
 export type MemoConnectionAction = "keep" | "remove" | "note" | "dismiss";
 
-export type MemoConnectionLogEntry = { key: string; action: MemoConnectionAction; at: string; via?: string };
+export type MemoConnectionLogEntry = { key: string; action: MemoConnectionAction; at: string; via?: string; origin?: MemoConnectionOrigin };
 
 export type MemoConnectionFile = {
   version: 1;
@@ -67,6 +74,7 @@ export function parseMemoConnectionFile(raw: unknown): MemoConnectionFile {
         at: v.at,
         ...(typeof v.note === "string" && v.note.trim() !== "" ? { note: v.note } : {}),
         ...(typeof v.via === "string" ? { via: v.via } : {}),
+        ...(isOrigin(v.origin) ? { origin: v.origin } : {}),
       };
     }
   }
@@ -81,7 +89,13 @@ export function parseMemoConnectionFile(raw: unknown): MemoConnectionFile {
   if (Array.isArray(raw.log)) {
     for (const e of raw.log) {
       if (!isRecord(e) || typeof e.key !== "string" || typeof e.at !== "string" || !isAction(e.action)) continue;
-      log.push({ key: e.key, action: e.action, at: e.at, ...(typeof e.via === "string" ? { via: e.via } : {}) });
+      log.push({
+        key: e.key,
+        action: e.action,
+        at: e.at,
+        ...(typeof e.via === "string" ? { via: e.via } : {}),
+        ...(isOrigin(e.origin) ? { origin: e.origin } : {}),
+      });
     }
   }
   return {
@@ -99,7 +113,15 @@ function appendLog(log: MemoConnectionLogEntry[], entry: MemoConnectionLogEntry)
 }
 
 /** 組を残す(on = true)・外す(on = false)。外すと note も消える。変化が無ければ同じ参照を返す（元は変えない） */
-export function applyKeep(file: MemoConnectionFile, a: string, b: string, on: boolean, at: string, via?: string): MemoConnectionFile {
+export function applyKeep(
+  file: MemoConnectionFile,
+  a: string,
+  b: string,
+  on: boolean,
+  at: string,
+  via?: string,
+  origin?: MemoConnectionOrigin,
+): MemoConnectionFile {
   if (a === b) return file;
   const key = memoConnectionKey(a, b);
   const current = file.connections[key] !== undefined;
@@ -107,7 +129,7 @@ export function applyKeep(file: MemoConnectionFile, a: string, b: string, on: bo
   const connections = { ...file.connections };
   if (on) {
     const [lo, hi] = a < b ? [a, b] : [b, a];
-    connections[key] = { a: lo, b: hi, at, ...(via ? { via } : {}) };
+    connections[key] = { a: lo, b: hi, at, ...(via ? { via } : {}), ...(origin ? { origin } : {}) };
   } else {
     delete connections[key];
   }
@@ -115,7 +137,7 @@ export function applyKeep(file: MemoConnectionFile, a: string, b: string, on: bo
     ...file,
     updatedAt: at,
     connections,
-    log: appendLog(file.log, { key, action: on ? "keep" : "remove", at, ...(via ? { via } : {}) }),
+    log: appendLog(file.log, { key, action: on ? "keep" : "remove", at, ...(via ? { via } : {}), ...(on && origin ? { origin } : {}) }),
   };
 }
 
@@ -139,7 +161,14 @@ export function applyNote(file: MemoConnectionFile, key: string, note: string, a
 }
 
 /** 候補から外した組に足す。すでにあれば、また残している組なら同じ参照を返す */
-export function applyDismiss(file: MemoConnectionFile, a: string, b: string, at: string, via?: string): MemoConnectionFile {
+export function applyDismiss(
+  file: MemoConnectionFile,
+  a: string,
+  b: string,
+  at: string,
+  via?: string,
+  origin?: MemoConnectionOrigin,
+): MemoConnectionFile {
   if (a === b) return file;
   const key = memoConnectionKey(a, b);
   if (file.connections[key] !== undefined || file.dismissed[key] !== undefined) return file;
@@ -147,7 +176,7 @@ export function applyDismiss(file: MemoConnectionFile, a: string, b: string, at:
     ...file,
     updatedAt: at,
     dismissed: { ...file.dismissed, [key]: { at } },
-    log: appendLog(file.log, { key, action: "dismiss", at, ...(via ? { via } : {}) }),
+    log: appendLog(file.log, { key, action: "dismiss", at, ...(via ? { via } : {}), ...(origin ? { origin } : {}) }),
   };
 }
 
@@ -203,7 +232,7 @@ let writeEpoch = 0;
 const listeners = new Set<() => void>();
 
 function sameConnection(x: MemoConnectionRecord, y: MemoConnectionRecord): boolean {
-  return x.a === y.a && x.b === y.b && x.at === y.at && x.note === y.note && x.via === y.via;
+  return x.a === y.a && x.b === y.b && x.at === y.at && x.note === y.note && x.via === y.via && x.origin === y.origin;
 }
 
 /** 前の値と中身が同じなら前の参照を返す（キーごとにも使い回す） */
@@ -349,9 +378,9 @@ function mutate(build: (at: string) => Apply): Promise<void> {
   return run;
 }
 
-/** 組を残す(on = true)・外す(on = false) */
-export function setMemoConnectionKept(a: string, b: string, on: boolean, via?: string): Promise<void> {
-  return mutate((at) => (f) => applyKeep(f, a, b, on, at, via));
+/** 組を残す(on = true)・外す(on = false)。origin = 残した候補の出どころ（あとで出どころごとの残す率を比べるため） */
+export function setMemoConnectionKept(a: string, b: string, on: boolean, via?: string, origin?: MemoConnectionOrigin): Promise<void> {
+  return mutate((at) => (f) => applyKeep(f, a, b, on, at, via, origin));
 }
 
 /** 残した組のメモ（ひとこと）を書く。空で消す */
@@ -360,8 +389,8 @@ export function setMemoConnectionNote(key: string, note: string): Promise<void> 
 }
 
 /** 組を候補から外す */
-export function dismissMemoConnection(a: string, b: string, via?: string): Promise<void> {
-  return mutate((at) => (f) => applyDismiss(f, a, b, at, via));
+export function dismissMemoConnection(a: string, b: string, via?: string, origin?: MemoConnectionOrigin): Promise<void> {
+  return mutate((at) => (f) => applyDismiss(f, a, b, at, via, origin));
 }
 
 // ── 画面から使う hook ──

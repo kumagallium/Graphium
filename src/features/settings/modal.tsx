@@ -95,6 +95,7 @@ import * as localEmbedding from "../embedding/api";
 import { hasApiVectors, refreshEmbeddingDefaultProbe } from "../embedding/default-probe";
 import { ZoomSettingSection } from "../ui-zoom/ZoomSetting";
 import { QuickMemoSetting } from "../quick-memo-window/QuickMemoSetting";
+import { MemoConnectionsAiSetting } from "../memo-connections/MemoConnectionsAiSetting";
 import { BulkBodyWidthSection, type BulkBodyWidthSectionProps } from "./BulkBodyWidthSection";
 import { SETTINGS_BLOCK_BAND_CLASS, SETTINGS_BLOCK_BODY_CLASS, SETTINGS_BLOCK_TITLE_CLASS, SETTINGS_BLOCK_TITLE_TEXT_CLASS, SETTINGS_CARD_CLASS, SETTINGS_HEADING_ICON_SIZE, SETTINGS_INNER_CARD_CLASS, SETTINGS_ITEM_BODY_CLASS, SettingsBlockTitle, SettingsGroup, usePersistentOpen } from "./SettingsGroup";
 import { SettingsStatus } from "./SettingsStatus";
@@ -3705,6 +3706,9 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                   summary={t("settings.features.autoFullCheck.summary")}
                   details={<p>{t("settings.features.autoFullCheck.help")}</p>}
                 />
+                {/* つながるかもしれないメモを、ワクワクの付いたメモについて AI にも探してもらう（既定オン・押した時点で保存）。
+                    精密な処理の段のモデルを使うので、段がオフなら出さない（オフのときは動かない） */}
+                {preciseTierEnabled && <MemoConnectionsAiSetting />}
             </SettingsGroup>
             )}
 

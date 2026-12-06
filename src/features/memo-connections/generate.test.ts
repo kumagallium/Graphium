@@ -76,6 +76,23 @@ describe("buildEmbeddingPairs", () => {
     const vs = ms.map((_, i) => [1, i]);
     expect(buildEmbeddingPairs(ms, vs).filter((p) => p.own === "m0")).toHaveLength(5);
   });
+  it("散らすと、近い 3 件（near）と残りの幅から拾った 2 件（spread）", () => {
+    // m0 から見た近さ: m1 > m2 > … > m11（角度が開いていく）
+    const ms = Array.from({ length: 12 }, (_, i) => target(`m${i}`));
+    const vs = ms.map((_, i) => [Math.cos(i * 0.1), Math.sin(i * 0.1)]);
+    const forM0 = buildEmbeddingPairs(ms, vs, 5, { spread: true }).filter((p) => p.own === "m0");
+    expect(forM0.map((p) => p.candidate)).toEqual(["m1", "m2", "m3", "m6", "m10"]);
+    expect(forM0.map((p) => p.origin)).toEqual(["near", "near", "near", "spread", "spread"]);
+  });
+  it("相手が少なければ全部 near", () => {
+    const pairs = buildEmbeddingPairs(memos, vectors, 5, { spread: true }).filter((p) => p.own === "a");
+    expect(pairs.map((p) => p.origin)).toEqual(["near", "near", "near"]);
+  });
+  it("ownIds を渡すと、そのメモだけを own にする（相手は全メモから）", () => {
+    const pairs = buildEmbeddingPairs(memos, vectors, 5, { ownIds: new Set(["c"]) });
+    expect(new Set(pairs.map((p) => p.own))).toEqual(new Set(["c"]));
+    expect(pairs).toHaveLength(3);
+  });
 });
 
 describe("memoConnectionBasis", () => {

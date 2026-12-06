@@ -1,9 +1,7 @@
 // 「つながるかもしれないメモ」の候補を、開いている場所のメモに合わせて選ぶ。
 //
-// 試しの段階の作り（2026-12-04）:
-// - 候補の組そのものは、アプリの外で作って appData のキー `memo-connection-candidates` に置く。
-//   アプリは読むだけ。ファイルが無ければ何も出さない（＝この機能は見えない）。
-//   どう作るか（埋め込み・LLM）は、横に出して閃きが起きるかを確かめてから決める。
+// - 候補の組は appData のキー `memo-connection-candidates` に置く。作るのは generate.ts
+//   （埋め込みの組はいつも。AI の組は AI が使えて、ワクワクの付いたメモについてだけ）。
 // - ここでは「いま開いている場所のメモに対する組」を取り出し、外した組を除き、数を絞る。
 
 import { useEffect, useState } from "react";
@@ -11,7 +9,7 @@ import { getActiveProvider } from "../../lib/storage/registry";
 import type { CaptureEntry, CaptureIndex } from "../mobile-capture";
 import { splitMemoBody } from "../asset-browser/MemoList";
 import type { MemoConnectionCandidate } from "./MemoConnectionSuggestions";
-import { memoConnectionKey, type MemoConnectionRecord } from "./memo-connection-store";
+import { memoConnectionKey, type MemoConnectionOrigin, type MemoConnectionRecord } from "./memo-connection-store";
 
 export const MEMO_CONNECTION_CANDIDATES_APP_DATA_KEY = "memo-connection-candidates";
 
@@ -22,8 +20,14 @@ export const MEMO_CONNECTION_PER_MEMO_LIMIT = 5;
 /** メモ 1 件の下に最初から見せる数。残りは「ほか n 件」を押すと出る（見込みの計算は測定 21 の 14 組中 6 組から） */
 export const MEMO_CONNECTION_PER_MEMO_VISIBLE = 2;
 
-/** 候補の組 1 件。own = 手がかりにした側、candidate = 相手。並びは良い順。reason は AI が添えた一言（AI の組だけ） */
-export type MemoConnectionCandidatePair = { own: string; candidate: string; reason?: string };
+/** 埋め込みの組の出どころ。near = 近い順の上位、spread = 残りの幅から散らして拾った相手 */
+export type MemoConnectionEmbeddingOrigin = "near" | "spread";
+
+/**
+ * 候補の組 1 件。own = 手がかりにした側、candidate = 相手。並びは良い順。
+ * reason は AI が添えた一言（AI の組だけ）。origin は埋め込みの組の出どころ（無い古いファイルもある）
+ */
+export type MemoConnectionCandidatePair = { own: string; candidate: string; reason?: string; origin?: MemoConnectionEmbeddingOrigin };
 
 /** AI の一言の上限（文字） */
 export const MEMO_CONNECTION_REASON_MAX = 200;
@@ -32,6 +36,8 @@ export type MemoConnectionAiSection = {
   generatedAt: string;
   model?: string;
   pairs: (MemoConnectionCandidatePair & { reason: string })[];
+  /** AI に見てもらったメモ（id → そのときの modifiedAt ?? createdAt）。0 件を選んだメモも入る。編集されたら見直す */
+  checked?: Record<string, string>;
 };
 
 export type MemoConnectionCandidateFile = {
@@ -41,7 +47,7 @@ export type MemoConnectionCandidateFile = {
   basis?: string;
   model?: string;
   pairs: MemoConnectionCandidatePair[];
-  /** AI が選び直した組（押したときだけ作る。埋め込みの作り直しでは消さない） */
+  /** AI が選んだ組（ワクワクの付いたメモについて自動で作る。埋め込みの作り直しでは消さない） */
   ai?: MemoConnectionAiSection;
 };
 
@@ -50,9 +56,9 @@ function parsePairs(raw: unknown): MemoConnectionCandidatePair[] {
   if (!Array.isArray(raw)) return out;
   for (const p of raw) {
     if (typeof p !== "object" || p === null) continue;
-    const { own, candidate } = p as { own?: unknown; candidate?: unknown };
+    const { own, candidate, origin } = p as { own?: unknown; candidate?: unknown; origin?: unknown };
     if (typeof own !== "string" || typeof candidate !== "string" || own === candidate) continue;
-    out.push({ own, candidate });
+    out.push({ own, candidate, ...(origin === "near" || origin === "spread" ? { origin } : {}) });
   }
   return out;
 }
@@ -71,7 +77,7 @@ export function parseMemoConnectionCandidateFileFull(raw: unknown): MemoConnecti
   if (typeof r.model === "string") file.model = r.model;
   const ai = r.ai;
   if (typeof ai === "object" && ai !== null && Array.isArray((ai as { pairs?: unknown }).pairs)) {
-    const a = ai as { generatedAt?: unknown; model?: unknown; pairs: unknown[] };
+    const a = ai as { generatedAt?: unknown; model?: unknown; pairs: unknown[]; checked?: unknown };
     const pairs: MemoConnectionAiSection["pairs"] = [];
     for (const p of a.pairs) {
       if (typeof p !== "object" || p === null) continue;
@@ -82,10 +88,17 @@ export function parseMemoConnectionCandidateFileFull(raw: unknown): MemoConnecti
       if (!text) continue;
       pairs.push({ own, candidate, reason: text });
     }
+    const checked: Record<string, string> = {};
+    if (typeof a.checked === "object" && a.checked !== null && !Array.isArray(a.checked)) {
+      for (const [id, stamp] of Object.entries(a.checked as Record<string, unknown>)) {
+        if (typeof stamp === "string") checked[id] = stamp;
+      }
+    }
     file.ai = {
       generatedAt: typeof a.generatedAt === "string" ? a.generatedAt : "",
       ...(typeof a.model === "string" ? { model: a.model } : {}),
       pairs,
+      ...(Object.keys(checked).length > 0 ? { checked } : {}),
     };
   }
   return file;
@@ -130,16 +143,27 @@ export function selectMemoConnectionCandidates(
   const fresh: MemoConnectionCandidate[] = [];
   const seen = new Set<string>();
   const reasonOf = new Map<string, string>();
-  for (const p of pairs) if (p.reason) reasonOf.set(memoConnectionKey(p.own, p.candidate), p.reason);
+  const originOf = new Map<string, MemoConnectionOrigin>();
+  for (const p of pairs) {
+    const key = memoConnectionKey(p.own, p.candidate);
+    if (originOf.has(key)) continue; // 先に当たった組（AI が先）を採る
+    if (p.reason) {
+      reasonOf.set(key, p.reason);
+      originOf.set(key, "ai");
+    } else if (p.origin) originOf.set(key, p.origin);
+  }
 
   const build = (ownMemo: CaptureEntry, other: CaptureEntry): MemoConnectionCandidate => {
     const { body, sourceLine } = splitMemoBody(other.text);
-    const reason = reasonOf.get(memoConnectionKey(ownMemo.id, other.id));
+    const key = memoConnectionKey(ownMemo.id, other.id);
+    const reason = reasonOf.get(key);
+    const origin = originOf.get(key);
     return {
-      key: memoConnectionKey(ownMemo.id, other.id),
+      key,
       own: { id: ownMemo.id, text: splitMemoBody(ownMemo.text).body },
       candidate: { id: other.id, text: body, createdAt: other.createdAt, sourceLabel: sourceLabelOf(other, sourceLine) },
       ...(reason ? { reason } : {}),
+      ...(origin ? { origin } : {}),
     };
   };
 

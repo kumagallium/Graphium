@@ -20,8 +20,10 @@ export type MemoConnectionCandidate = {
   own: { id: string; text: string };
   /** 相手のメモ（ほかの場所で書いたもの） */
   candidate: { id: string; text: string; createdAt: string; sourceLabel?: string };
-  /** AI が選び直したときの、似ている点の一言（AI 由来の候補だけ） */
+  /** AI が選んだときの、似ている点の一言（AI 由来の候補だけ） */
   reason?: string;
+  /** どこから来た候補か（near = 埋め込みの近い順・spread = 散らして拾った相手・ai）。記録用で画面には出さない */
+  origin?: "near" | "spread" | "ai";
 };
 
 /** 残した組。note は本人の一言（無くてもよい） */

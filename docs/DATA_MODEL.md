@@ -4544,25 +4544,35 @@ Defined in `src/lib/storage/types.ts`. The methods cluster into:
   read, nothing is written), connections the user kept between two memos
   (`memo-connections`; one file, `{ version: 1, updatedAt, connections,
   dismissed, log }` — `connections` maps a pair key (the two capture ids,
-  sorted and joined with `|`) to `{ a, b, at, note?, via? }`, where `note` is
-  an optional line the user wrote about what the two memos share; `dismissed`
-  maps a pair key to `{ at }` for suggestions the user turned down, so they
-  are not offered again; `log` is the history of `keep` / `remove` / `note` /
-  `dismiss` as `{ key, action, at, via? }`, oldest first, capped at 5000
-  entries. A connection is a record about two memos, not a memo: it is not
+  sorted and joined with `|`) to `{ a, b, at, note?, via?, origin? }`, where
+  `note` is an optional line the user wrote about what the two memos share and
+  `origin` says where the suggestion came from (`near` / `spread` — the two
+  embedding slots below — or `ai`); `dismissed` maps a pair key to `{ at }` for
+  suggestions the user turned down, so they are not offered again; `log` is
+  the history of `keep` / `remove` / `note` / `dismiss` as `{ key, action, at,
+  via?, origin? }` (`origin` on `keep` and `dismiss`), oldest first, capped at
+  5000 entries. A connection is a record about two memos, not a memo: it is not
   listed, searched or quoted as one, and deleting a memo leaves the record in
   place. It follows the same write rule as `reactions`), suggested memo pairs
   (`memo-connection-candidates`; `{ version: 1, generatedAt, basis?, model?,
-  pairs: [{ own, candidate }], ai?: { generatedAt, model?, pairs: [{ own,
-  candidate, reason }] } }`, best first. The app writes it: `pairs` is rebuilt
-  from memo embeddings (closest first, up to 5 per memo, never two memos
-  attached to the same material or note) whenever `basis` — a hash of the
-  eligible memos' ids and edit times — no longer matches; `ai` is written
-  only when the user asks AI to pick again, holds the pairs the model chose
-  with a one-sentence `reason` (at most 200 characters), and is kept when
-  `pairs` is rebuilt. `ai` pairs are shown before `pairs`. A file written by
-  older versions or by hand, without `basis`, is read as is and rebuilt on
-  the next pass), the
+  pairs: [{ own, candidate, origin? }], ai?: { generatedAt, model?, pairs:
+  [{ own, candidate, reason }], checked? } }`, best first. The app writes it:
+  `pairs` is rebuilt from memo embeddings whenever `basis` — a hash of the
+  eligible memos' ids and edit times and of the picking rule's version — no
+  longer matches. Each memo gets up to 5 partners: the 3 closest (`origin:
+  "near"`) and 2 picked at even steps from the rest of the ranking (`origin:
+  "spread"`), so not every suggestion is on the same topic; two memos attached
+  to the same material or note are never paired. `ai` is written
+  automatically when an AI model is set up, the precise tier is on and the
+  "Let AI also look for memos that might connect" setting is on (the
+  default). It covers only memos marked with the `spark` reaction: each such
+  memo is sent once, with 8 partners (4 closest, 4 spread), and `checked`
+  maps the memo id to its edit time when it was sent, so a memo is sent again
+  only after it is edited. `ai` holds the pairs the model chose with a
+  one-sentence `reason` (at most 200 characters), and is kept when `pairs` is
+  rebuilt. `ai` pairs are shown before `pairs`. A file written by older
+  versions or by hand, without `basis` or `origin`, is read as is and rebuilt
+  on the next pass), the
   user's own chart figure types
   (`chart-types`; one file, `{ version: 1, types }` — each entry is a
   figure type in the exchange format `{ format: "graphium-chart-type",

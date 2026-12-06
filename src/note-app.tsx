@@ -383,7 +383,6 @@ import { RecordsView } from "./features/record-dashboard/RecordsView";
 import type { SharedLibraryTab as SharedLibraryNavTab } from "./features/sharing/SharedLibraryTable";
 import type { SharedLibraryNavState } from "./features/sharing/SharedLibraryView";
 import { useMemoConnections } from "./features/memo-connections/memo-connection-store";
-import { useMemoConnectionCandidatePairs } from "./features/memo-connections/candidates";
 import { selectInboxOcrTargets } from "./features/mobile-capture/inbox/ocr-targets";
 import { selectInboxTranscribeTargets } from "./features/mobile-capture/inbox/transcribe-targets";
 import { enqueueInboxTranscribe } from "./features/meeting-recorder/inbox-auto-transcribe";
@@ -9931,8 +9930,6 @@ export function NoteApp() {
   // メモの一覧を「残したつながり」だけで開いているか（左ナビの「つながり」・ホームのカードから）
   const [memoConnectionsView, setMemoConnectionsView] = useState(false);
   const memoConnectionCount = Object.keys(useMemoConnections().connections).length;
-  const memoConnectionsAvailable =
-    useMemoConnectionCandidatePairs(!authLoading && !initFailure ? storageProvider : null).length > 0;
   // モバイル受信箱ビュー（同期フォルダ <root>/Inbox/ の「まだ取り込んでいない」ファイル一覧）。
   // 取り込むと素材ライブラリへ振り分けられ、この一覧からは消える（_imported/ 退避）。
   const [showMobile, setShowMobile] = useState(false);
@@ -18522,7 +18519,6 @@ export function NoteApp() {
     onShowMemos: () => { closeAllViews(); setMemoConnectionsView(false); setShowMemos(true); setSidebarOpen(false); router.navigate({ view: "memos" }); },
     memosActive: showMemos && !memoConnectionsView,
     memoConnectionCount,
-    memoConnectionsAvailable,
     onShowMemoConnections: () => { closeAllViews(); setMemoConnectionsView(true); setShowMemos(true); setSidebarOpen(false); router.navigate({ view: "memos" }); },
     memoConnectionsActive: showMemos && memoConnectionsView,
     onShowRecords: () => { closeAllViews(); setRecordsQuery(""); setShowRecords(true); setSidebarOpen(false); router.navigate({ view: "records" }); },

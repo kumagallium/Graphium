@@ -105,11 +105,11 @@ The same two buttons are on each memo in the right-hand panel that lists the mem
 
 ### Memos that might connect {#memo-connections}
 
-In the right-hand panel of a material or a note, a few **Memos that might connect** can appear just below each memo. They are memos you wrote elsewhere whose wording is close in meaning. Memos attached to the same material or the same note are not offered, since they are expected to be related. The app rebuilds the suggestions when memos are added or edited (it measures closeness in meaning with the [embeddings](/how-search-works) you have set up; no text-writing AI is used).
+In the right-hand panel of a material or a note, a few **Memos that might connect** can appear just below each memo. They are memos you wrote elsewhere. Each memo gets up to five: the three closest in meaning, and two taken from further down the list, so that not every suggestion is on the same topic. Memos attached to the same material or the same note are not offered, since they are expected to be related. The app rebuilds the suggestions when memos are added or edited (it measures closeness in meaning with the [embeddings](/how-search-works) you have set up; no text-writing AI is used for this).
 
 If you see a link, press **Keep**. You can add a short note on what the two share (keeping works without one). Press × on a suggestion that is not a match, and it is not offered there again. Kept connections are listed under **Connections**, just below **Memos** in the left navigation.
 
-On the **Connections** page, **Ask AI to pick candidates again** has AI pick the suggestions again. It looks for memos whose topics are far apart but whose way of thinking is the same, and adds one sentence on what is alike. The sentence appears under the other memo, marked **AI:**. This runs only when you press the button, and it sends the memo text (up to 800 characters per memo) to the AI model you set up.
+If you have set up an AI model, memos you marked with **Spark** also get partners picked by AI. It looks for memos whose topics are far apart but whose way of thinking is the same, and adds one sentence on what is alike. These come first under the memo, with the sentence marked **AI:**. Each memo is sent once, when you mark it (and again only after you edit it): its text and its candidates, up to 800 characters each, go to the same AI model used for polishing and summarizing. To stop this, turn off **Let AI also look for memos that might connect** in **Settings** → **AI** → **Knowledge**; the suggestions from embeddings still appear.
 
 ## Putting memos into notes
 

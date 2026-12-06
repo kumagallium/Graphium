@@ -197,5 +197,28 @@ describe("parseMemoConnectionCandidateFileFull / 並び順", () => {
     const pairs = orderedMemoConnectionPairs({ version: 1, generatedAt: AT, pairs: [{ own: "o1", candidate: "x1" }] });
     const res = selectMemoConnectionCandidates([memo("o1")], index([memo("o1"), memo("x1")]), pairs, {}, {});
     expect(res[0].reason).toBeUndefined();
+    expect(res[0].origin).toBeUndefined();
+  });
+
+  it("出どころ（near・spread・ai）が candidate に入り、見てもらった印を読む", () => {
+    const f = parseMemoConnectionCandidateFileFull({
+      version: 1,
+      generatedAt: AT,
+      pairs: [
+        { own: "o1", candidate: "x1", origin: "near" },
+        { own: "o1", candidate: "x2", origin: "spread" },
+        { own: "o1", candidate: "x3", origin: "bogus" },
+      ],
+      ai: { generatedAt: AT, pairs: [{ own: "o1", candidate: "x4", reason: "形が同じ" }], checked: { o1: "s1", bad: 3 } },
+    })!;
+    expect(f.ai?.checked).toEqual({ o1: "s1" });
+    const idx = index([memo("o1"), memo("x1"), memo("x2"), memo("x3"), memo("x4")]);
+    const res = selectMemoConnectionCandidates([memo("o1")], idx, orderedMemoConnectionPairs(f), {}, {}, 10);
+    expect(res.map((c) => [c.candidate.id, c.origin])).toEqual([
+      ["x4", "ai"],
+      ["x1", "near"],
+      ["x2", "spread"],
+      ["x3", undefined],
+    ]);
   });
 });

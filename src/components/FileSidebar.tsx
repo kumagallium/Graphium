@@ -136,8 +136,6 @@ export type FileSidebarProps = {
   memosActive?: boolean;
   /** 残したつながりの数。1 件以上で「メモ」の下に行を出す */
   memoConnectionCount?: number;
-  /** 候補が出ている（残したつながりが 0 件でも行を出す。AI に選び直してもらう入口がその先にあるため） */
-  memoConnectionsAvailable?: boolean;
   onShowMemoConnections?: () => void;
   memoConnectionsActive?: boolean;
   /** 記録の画面（残したものを残した順に見る）を開く。渡らなければ行を出さない */
@@ -381,7 +379,6 @@ export function FileSidebar({
   onShowMemos,
   memosActive = false,
   memoConnectionCount = 0,
-  memoConnectionsAvailable = false,
   onShowMemoConnections,
   memoConnectionsActive = false,
   onShowRecords,
@@ -1199,8 +1196,8 @@ export function FileSidebar({
                 )}
               </div>
             )}
-            {/* 残したつながり。メモのすぐ下に、同じ並びで置く（字下げしない）。候補も残したものも無いうちは出さない */}
-            {onShowMemos && onShowMemoConnections && (memoConnectionCount > 0 || memoConnectionsAvailable) && (
+            {/* 残したつながり。メモのすぐ下に、同じ並びで置く（字下げしない）。1 件残すまでは出さない */}
+            {onShowMemos && onShowMemoConnections && memoConnectionCount > 0 && (
               <button
                 onClick={onShowMemoConnections}
                 className={`w-full flex items-center gap-2 px-2 py-1 rounded text-sm transition-colors ${
@@ -1211,7 +1208,7 @@ export function FileSidebar({
               >
                 <span className="text-muted-foreground shrink-0"><Spline size={14} /></span>
                 <span className="flex-1 text-left">{t("memoConnection.nav")}</span>
-                {memoConnectionCount > 0 && <span className="text-xs text-muted-foreground">{memoConnectionCount}</span>}
+                <span className="text-xs text-muted-foreground">{memoConnectionCount}</span>
               </button>
             )}
     </>

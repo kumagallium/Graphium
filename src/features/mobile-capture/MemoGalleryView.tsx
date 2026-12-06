@@ -33,10 +33,7 @@ import { ContextBadge } from "../note-context/ContextBadge";
 import { FilterPopup, type FilterOption } from "@/ui/filter-popup";
 import { LinkCountBadge } from "../navigation/LinkCountBadge";
 import { formatDate, formatDateTime } from "../../lib/format-datetime";
-import { useT, useLocaleSubscription } from "../../i18n";
-import { toGenerationLanguage } from "../../lib/language";
-import { localizeAiError } from "../../lib/ai-error";
-import { pickMemoConnectionsWithAI } from "../memo-connections/generate";
+import { useT } from "../../i18n";
 import { useRangeSelect } from "../../hooks/use-range-select";
 import { ReactionButtons } from "../reactions/ReactionButtons";
 import { MemoConnectionList, type MemoConnectionListItem } from "../memo-connections/MemoConnectionList";
@@ -797,26 +794,6 @@ export function MemoGalleryView({
   onOpenSource?: (source: MemoSourceView) => void;
 }) {
   const t = useT();
-  const generationLanguage = toGenerationLanguage(useLocaleSubscription());
-  // 「AI に候補を選び直してもらう」の状態（押したときだけ動く）
-  const [aiPickStatus, setAiPickStatus] = useState<string>("");
-  const [aiPicking, setAiPicking] = useState(false);
-  const runAiPick = useCallback(async () => {
-    setAiPicking(true);
-    setAiPickStatus("");
-    try {
-      const memos = await pickMemoConnectionsWithAI(captureIndex, {
-        language: generationLanguage,
-        onProgress: ({ done, total }) =>
-          setAiPickStatus(t("memoConnection.aiPicking", { done: String(done), total: String(total) })),
-      });
-      setAiPickStatus(t("memoConnection.aiPicked", { count: String(memos) }));
-    } catch (e) {
-      setAiPickStatus(t("memoConnection.aiPickFailed", { reason: localizeAiError(e) }));
-    } finally {
-      setAiPicking(false);
-    }
-  }, [captureIndex, generationLanguage, t]);
   // アーカイブ・ゴミ箱を除いた active なメモのみ一覧に表示する
   const [folderFilter, setFolderFilter] = useState<string[]>([]);
   const [folderFilterOpen, setFolderFilterOpen] = useState(false);
@@ -1041,19 +1018,6 @@ export function MemoGalleryView({
           {loading ? t("common.loading") : t("memo.count", { count: String(showConnections ? connectionItems.length : captures.length) })}
         </span>
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          {showConnections && (
-            <>
-              {aiPickStatus && <span className="text-xs text-muted-foreground" role="status">{aiPickStatus}</span>}
-              <button
-                type="button"
-                disabled={aiPicking || loading}
-                onClick={() => void runAiPick()}
-                className="text-xs text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {t("memoConnection.aiPick")}
-              </button>
-            </>
-          )}
           {/* gallery モードの「すべて選択」。list は列ヘッダのチェックボックスが担う */}
           {!showConnections && viewMode === "gallery" && captures.length > 0 && (
             <input
