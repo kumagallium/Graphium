@@ -1,6 +1,6 @@
 // ファイル一覧サイドバー
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Image, FileText, Table, Video, Volume2, Link, StickyNote, Bot, History, Scissors, Wrench, PanelLeftClose, RefreshCw, Sparkles, Trash2, Settings as SettingsIcon, CircleHelp, Library, FilePlus, ArrowRight, Waypoints, FolderInput, Plus, LayoutTemplate, Search, Smartphone, MessageSquare, ListOrdered, House, MessagesSquare, Spline, Tag, Folder } from "lucide-react";
 import { MeetingRecorderSidebar } from "../features/meeting-recorder/MeetingRecorderSidebar";
 import { VoiceWritingSidebar } from "../features/voice-writing/VoiceWritingSidebar";
@@ -569,19 +569,30 @@ export function FileSidebar({
   const sharedTargetOf = (id: SidebarTab): SharedNavTab =>
     id === "knowledge" ? "knowledge" : id === "materials" ? "asset" : "note";
   // 共有の側の行。自分の側と同じ棚分け: ノートのタブにノートとその道具、ナレッジ・素材はそれぞれのタブ
-  const sharedRowsOf = (id: SidebarTab): { tab: SharedNavTab; icon: ReactNode }[] =>
+  // lineBefore: その行の上に細い線を引く（書いたものと、その道具を分ける）
+  const sharedRowsOf = (id: SidebarTab): { tab: SharedNavTab; icon: ReactNode; lineBefore?: boolean }[] =>
     id === "knowledge"
       ? [{ tab: "knowledge", icon: <Sparkles size={14} /> }]
       : id === "materials"
         ? [{ tab: "asset", icon: <Image size={14} /> }]
-        : // 自分の側と同じ順（テンプレート → プロセス → ラベル → ノート）。提案は共有にしか無いので最後
-          [
-            { tab: "template", icon: <LayoutTemplate size={14} /> },
-            { tab: "process", icon: <ListOrdered size={14} /> },
-            { tab: "labels", icon: <Tag size={14} /> },
-            { tab: "note", icon: <FileText size={14} /> },
-            { tab: "proposal", icon: <MessageSquare size={14} /> },
-          ];
+        : notesFirst
+          ? // 自分の側と同じ順（2026-12-06 見直し）: 主役のノートが先頭。提案は人が書いたものなので、
+            // 自分の側のメモと同じ位置（ノートのすぐ下）。線の下は道具（プロセス → テンプレート → ラベル）
+            [
+              { tab: "note", icon: <FileText size={14} /> },
+              { tab: "proposal", icon: <MessageSquare size={14} /> },
+              { tab: "process", icon: <ListOrdered size={14} />, lineBefore: true },
+              { tab: "template", icon: <LayoutTemplate size={14} /> },
+              { tab: "labels", icon: <Tag size={14} /> },
+            ]
+          : // 以前の順（比較用。テンプレート → プロセス → ラベル → ノート）。提案は共有にしか無いので最後
+            [
+              { tab: "template", icon: <LayoutTemplate size={14} /> },
+              { tab: "process", icon: <ListOrdered size={14} /> },
+              { tab: "labels", icon: <Tag size={14} /> },
+              { tab: "note", icon: <FileText size={14} /> },
+              { tab: "proposal", icon: <MessageSquare size={14} /> },
+            ];
   const sharedLibraryTab: SharedNavTab = sharedLibraryNav?.tab ?? "note";
   // 共有の側のフォルダの節。自分の側の「すべてのノート ▸ フォルダ」と同じ位置に置く。
   // - 共有先（共有フォルダ）が 2 件以上なら、共有先の行を並べる（どの種類にも効く）
@@ -1761,18 +1772,20 @@ export function FileSidebar({
           // 共有の側: 一覧は右の画面に出す。左は、いま何を見ているかの説明だけ
           <>
             <div className="px-4 pt-2 pb-1 space-y-0.5">
-              {sharedRowsOf(activeTab).map(({ tab: target, icon }) => (
-                <button
-                  key={target}
-                  onClick={() => onShowSharedLibrary?.(target)}
-                  className={noteRowClass(sharedLibraryActive && sharedLibraryTab === target)}
-                >
-                  <span className="text-muted-foreground shrink-0">{icon}</span>
-                  <span className="flex-1 text-left">{t(`library.tab.${target}`)}</span>
-                  {(sharedLibraryNav?.counts[target] ?? 0) > 0 && (
-                    <span className="text-xs text-muted-foreground">{sharedLibraryNav?.counts[target]}</span>
-                  )}
-                </button>
+              {sharedRowsOf(activeTab).map(({ tab: target, icon, lineBefore }) => (
+                <Fragment key={target}>
+                  {lineBefore && <div className="!my-1.5 border-t border-sidebar-border/50" aria-hidden />}
+                  <button
+                    onClick={() => onShowSharedLibrary?.(target)}
+                    className={noteRowClass(sharedLibraryActive && sharedLibraryTab === target)}
+                  >
+                    <span className="text-muted-foreground shrink-0">{icon}</span>
+                    <span className="flex-1 text-left">{t(`library.tab.${target}`)}</span>
+                    {(sharedLibraryNav?.counts[target] ?? 0) > 0 && (
+                      <span className="text-xs text-muted-foreground">{sharedLibraryNav?.counts[target]}</span>
+                    )}
+                  </button>
+                </Fragment>
               ))}
             </div>
             {renderSharedFoldersSection()}

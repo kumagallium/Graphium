@@ -384,11 +384,19 @@ describe("FileSidebar のタブ", () => {
       .getAllByRole("button")
       .map((b) => b.textContent ?? "");
 
-  it("共有の側のノートのタブにはテンプレート・プロセス・ラベル・ノート・提案の行がこの順で並ぶ", () => {
+  it("共有の側のノートのタブは自分の側と同じ順（ノート・提案・プロセス・テンプレート・ラベル）で並ぶ", () => {
     renderSidebar({ onShowSharedLibrary: () => {} });
     fireEvent.click(screen.getByRole("radio", { name: /^(共有|Shared)$/ }));
     const names = sharedRowNames();
     expect(names).toHaveLength(5);
+    const order = [/^(ノート|Notes)$/, /提案|Proposals/, /プロセス|Processes/, /テンプレート|Templates/, /ラベル|Labels/];
+    order.forEach((re, i) => expect(names[i]).toMatch(re));
+  });
+
+  it("notesOrder=tools-first では共有の側も以前の順（テンプレート・プロセス・ラベル・ノート・提案）", () => {
+    renderSidebar({ onShowSharedLibrary: () => {}, notesOrder: "tools-first" });
+    fireEvent.click(screen.getByRole("radio", { name: /^(共有|Shared)$/ }));
+    const names = sharedRowNames();
     const order = [/テンプレート|Templates/, /プロセス|Processes/, /ラベル|Labels/, /^(ノート|Notes)$/, /提案|Proposals/];
     order.forEach((re, i) => expect(names[i]).toMatch(re));
   });
