@@ -28,6 +28,7 @@ Newest month first. Tinted chips are that month's highlights. Pick an area to se
 
 | Version | Date | Milestone |
 |---|---|---|
+| **v0.195.0** | 2026-12-05 | [Writing on the printed Operations graph](/labels-and-provenance#paper-notes). A plan's printout ends with its Operations graph. Notes by a box or an arrow come back from a photo as memos on that operation's note or that arrow. <!--chip: Notes on the Operations graph--> |
 | **v0.194.0** | 2026-12-05 | [Writing on the printed step diagram](/labels-and-provenance#paper-notes). The printout ends with a diagram of the steps. Notes written by hand beside a box or an arrow come back from a photo as memos on that step or arrow. <!--chip: Notes on the printed diagram--> |
 | **v0.193.0** | 2026-12-05 | [Mine / Shared in the left nav](/storage-and-sync#browse-and-fork). Browse the shared folder from a left nav laid out like your own. Memos moved to the Notes tab. |
 | **v0.192.0** | 2026-12-04 | [Handwritten notes on paper into steps](/labels-and-provenance#paper-notes). Write on the printed plan, choose a photo of it, and after you check them the notes go just below the nearest line or into empty table cells. <!--chip: Notes from paper--> |
