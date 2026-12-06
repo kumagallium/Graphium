@@ -592,17 +592,65 @@ describe("FileSidebar のタブ", () => {
     expect(screen.getByRole("button", { name: /共有フォルダ|Shared folder/ })).toBeTruthy();
   });
 
-  it("ノートのタブではラベルの節が「すべてのノート」（伸びるフォルダの一覧）より前にある", () => {
-    // ラベルは数行で長さが決まっている。フォルダの下に置くと押し出されて見えなくなる
-    const noteIndex = {
-      notes: [
-        { noteId: "n1", title: "Baguette", labels: [{ label: "material", preview: "flour" }] },
-      ],
-    } as unknown as FileSidebarProps["noteIndex"];
-    renderSidebar({ noteIndex, onSelectFolder: () => {} });
+  const LABELED_INDEX = {
+    notes: [
+      { noteId: "n1", title: "Baguette", labels: [{ label: "material", preview: "flour" }] },
+    ],
+  } as unknown as FileSidebarProps["noteIndex"];
+  const follows = (a: Element, b: Element) =>
+    !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+  it("ノートのタブは「すべてのノート」の行が先頭で、行（メモ・プロセス・テンプレート）→ ラベル → フォルダの順に並ぶ", () => {
+    // 主役が先頭。押すと画面が開く行が先、開閉する見出しが後。ラベルは数行で長さが決まっているので、
+    // 伸びるフォルダの一覧より前（フォルダの下に置くと押し出されて見えなくなる）
+    renderSidebar({
+      noteIndex: LABELED_INDEX,
+      onSelectFolder: () => {},
+      onShowTemplateList: () => {},
+      onShowProcessGallery: () => {},
+      processCount: 2,
+    });
+    const panel = within(screen.getByRole("tabpanel"));
+    const allNotes = panel.getByRole("button", { name: /すべてのノート|All Notes/ });
+    expect(panel.getAllByRole("button")[0]).toBe(allNotes);
+    const order = [
+      allNotes,
+      panel.getByRole("button", { name: /^(メモ|Memos)/ }),
+      panel.getByRole("button", { name: /プロセス|Processes/ }),
+      panel.getByRole("button", { name: /テンプレート|Templates/ }),
+      panel.getByText(/^ラベル$|^Labels$/),
+      panel.getByText(/^フォルダ$|^Folders$/),
+    ];
+    for (let i = 0; i < order.length - 1; i++) expect(follows(order[i], order[i + 1])).toBe(true);
+  });
+
+  it("「すべてのノート」の行は押すと一覧を開くだけで、フォルダの開閉は「フォルダ」の見出しが持つ", () => {
+    const onShowNoteList = vi.fn();
+    renderSidebar({ noteIndex: LABELED_INDEX, onSelectFolder: () => {}, onShowNoteList });
+    const panel = within(screen.getByRole("tabpanel"));
+    const allNotes = panel.getByRole("button", { name: /すべてのノート|All Notes/ });
+    expect(allNotes.getAttribute("aria-expanded")).toBeNull();
+    fireEvent.click(allNotes);
+    expect(onShowNoteList).toHaveBeenCalledTimes(1);
+    // フォルダの見出しは最初は開いていて、押すと畳む（画面は変えない）
+    const heading = panel.getByText(/^フォルダ$|^Folders$/).closest("button")!;
+    expect(heading.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(heading);
+    expect(heading.getAttribute("aria-expanded")).toBe("false");
+    expect(onShowNoteList).toHaveBeenCalledTimes(1);
+  });
+
+  it("フォルダを開いているあいだ、「すべてのノート」の行は選択中にしない", () => {
+    renderSidebar({ onSelectFolder: () => {}, noteListActive: true, selectedFolder: "Sourdough" });
+    const row = within(screen.getByRole("tabpanel")).getByRole("button", { name: /すべてのノート|All Notes/ });
+    expect(row.className).not.toContain("font-semibold");
+  });
+
+  it('notesOrder="tools-first"（以前の並び）ではラベルの節が「すべてのノート」の見出しより前にある', () => {
+    renderSidebar({ noteIndex: LABELED_INDEX, onSelectFolder: () => {}, notesOrder: "tools-first" });
     const labels = screen.getByText(/^ラベル$|^Labels$/);
     const allNotes = screen.getByText(/すべてのノート|All Notes/);
-    expect(labels.compareDocumentPosition(allNotes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(follows(labels, allNotes)).toBe(true);
   });
 });
 

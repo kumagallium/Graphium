@@ -1530,3 +1530,75 @@ export const HeaderComparisonKorean: Story = {
   name: "ヘッダーの入口: 韓国語",
   render: () => <HeaderCompare locale="ko" />,
 };
+
+// ── ノートのタブの並び: 主役を先頭に（2026-12-06 採用） ─────────────────────────
+//
+// 指摘: メモ・テンプレート・プロセス（押すと画面）と、ラベル・すべてのノート（開閉する見出し）が入り乱れ、
+// 一番の主役の「すべてのノート」が、開閉する見出しの姿で一番下に来ている。
+// 採用（notesOrder="notes-first"）:
+//   - 「すべてのノート」は先頭のふつうの行（行き先だけ）。フォルダの開閉は「フォルダ」の見出しに分ける
+//   - 開閉するのは見出し（ラベル・フォルダ）だけ。行はどれも「押すと画面」
+//   - プロセス・テンプレートはノートのタブの中のまま（ノートだけに関わるもの）。メモの下に線で分けて置く。
+//     下段へ移す案は、下段が 4 行に混み合うので取り下げた（下段は全部のタブをまたぐものだけ）
+// 「長さの決まっているものが先、伸びる一覧が最後」（2026-11-09）は保つ。
+const NOTES_FIRST_PROPS = {
+  ...TABS_COMPARISON_PROPS,
+  memoCount: 122,
+  processCount: 15,
+  skillCount: 5,
+  onNewNoteFromTemplate: () => {},
+  onCollapse: () => {},
+  layout: "tabs" as const,
+  defaultTab: "notes" as const,
+};
+
+function WithFoldersOnlyOpen({ children }: { children: ReactNode }) {
+  try {
+    localStorage.setItem("graphium-sidebar-section:folders", "1");
+  } catch {
+    /* ignore */
+  }
+  return <>{children}</>;
+}
+
+const notesFirstColumns = (height: number | string) => (
+  <WithFoldersOnlyOpen>
+    <div className="flex gap-6 p-4 overflow-x-auto" style={{ fontFamily: "'Inter', system-ui, sans-serif" }}>
+      {([
+        { key: "tools-first", label: "以前: メモ → テンプレート・プロセス → ラベル → すべてのノート", active: false },
+        { key: "notes-first", label: "採用: すべてのノートが先頭。行が先、開閉する見出しが後", active: false },
+        { key: "notes-first", label: "採用（すべてのノートを開いているとき）", active: true },
+      ] as const).map(({ key, label, active }, i) => (
+        <div key={i} className="shrink-0" style={{ width: 256 }}>
+          <div className="text-xs text-muted-foreground mb-1" style={{ minHeight: 40 }}>{label}</div>
+          <div
+            data-variant={`${key}${active ? "-active" : ""}`}
+            className="border border-sidebar-border rounded-lg overflow-hidden flex"
+            style={{ width: 256, height }}
+          >
+            <FileSidebar
+              {...NOTES_FIRST_PROPS}
+              notesOrder={key}
+              noteListActive={active}
+              // 実アプリと同じく、チャットは 4 つ目のタブ（渡さないと上段の行になる）
+              chatNav={<StandaloneChatNav chats={TABS_CHAT_SUMMARIES} activeChatId="c1" onSelect={() => {}} onNew={() => {}} />}
+            />
+          </div>
+        </div>
+      ))}
+    </div>
+  </WithFoldersOnlyOpen>
+);
+
+export const NotesFirstComparison: Story = {
+  name: "ノートのタブの並び（以前 vs 採用・主役を先頭に）",
+  render: () => notesFirstColumns(780),
+};
+
+// Windows 150%（1280×660）で中段がどれだけ残るかを確かめる
+export const NotesFirstLowHeight: Story = {
+  name: "ノートのタブの並び: 低い画面（1280×660）",
+  parameters: { viewport: { options: LOW_HEIGHT_VIEWPORTS } },
+  globals: { viewport: { value: "win150", isRotated: false } },
+  render: () => notesFirstColumns("calc(100vh - 80px)"),
+};
