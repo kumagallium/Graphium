@@ -35,6 +35,7 @@ import {
 } from "./review-state";
 import type { PaperRecord, PaperStep } from "./types";
 import { PaperNotesDialogView, type PaperImageOption, type PaperNotesStage } from "./PaperNotesDialogView";
+import { isPaperPhotoCandidate } from "./photo-candidates";
 
 /** その表で、紙から値を入れない列の名前（列の保護・計算が書き込む列） */
 function lockedColumnNames(editor: any, blockId: string): Set<string> | undefined {
@@ -154,9 +155,8 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
     void readMediaIndex().then((index) => {
       if (cancelled) return;
       const list = (index?.media ?? [])
-        .filter((m) => m.type === "image" && !m.archivedAt)
-        .sort((a, b) => (a.uploadedAt < b.uploadedAt ? 1 : a.uploadedAt > b.uploadedAt ? -1 : 0))
-        .map((m) => ({ fileId: m.fileId, name: m.name, uploadedAt: m.uploadedAt, mimeType: m.mimeType }));
+        .filter(isPaperPhotoCandidate)
+        .sort((a, b) => (a.uploadedAt < b.uploadedAt ? 1 : a.uploadedAt > b.uploadedAt ? -1 : 0));
       setImages(list);
     });
     return () => {
@@ -274,7 +274,7 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
 
   const pickMaterial = useCallback(
     (fileId: string) => {
-      const im = images.find((i) => i.fileId === fileId) as (PaperImageOption & { mimeType?: string }) | undefined;
+      const im = images.find((i) => i.fileId === fileId);
       if (im) void read({ fileId, name: im.name, mimeType: im.mimeType });
     },
     [images, read],
