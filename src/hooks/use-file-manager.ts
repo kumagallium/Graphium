@@ -29,6 +29,7 @@ import {
   buildResetSystemSkillDocument,
 } from "../features/skill/system-skill-replace";
 import { promoteClaimStatusIfCorroborated, unlinkClaimFromTopic } from "../features/wiki/wiki-service";
+import { withWikiMetaSavedMeanwhile } from "../features/wiki/editor-save-retry";
 
 /** Wiki 保存・新規作成時のリビジョン記録オプション */
 export type WikiSaveOptions = {
@@ -261,6 +262,15 @@ export function useFileManager(authenticated: boolean) {
   const [activeDoc, setActiveDoc] = useState<GraphiumDocument | null>(null);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
+  // 保存の順番待ち（savingRef）が空くのを待っているもの。空いたら起こす
+  const savingReleaseWaitersRef = useRef(new Set<() => void>());
+  /** 順番待ちを空け、待っているものを起こす（savingRef を下ろすのはここだけ） */
+  const releaseSavingLock = () => {
+    savingRef.current = false;
+    const waiters = [...savingReleaseWaitersRef.current];
+    savingReleaseWaitersRef.current.clear();
+    for (const wake of waiters) wake();
+  };
   // エディタを強制的にリマウントするためのキー
   const [editorKey, setEditorKey] = useState(0);
   // ノートキャッシュ（Drive API 呼び出しを削減）
@@ -1548,7 +1558,7 @@ export function useFileManager(authenticated: boolean) {
         console.error("保存に失敗:", err);
         alert(tStatic("editor.saveFailed"));
       } finally {
-        savingRef.current = false;
+        releaseSavingLock();
         setSaving(false);
       }
     },
@@ -1571,6 +1581,15 @@ export function useFileManager(authenticated: boolean) {
   /** 保存先のノートの activeFileId の形（新規ノートはこの回で作った id） */
   const resolveEditorTargetKey = (target: EditorSaveTarget): string | null =>
     target.key ?? createdIdBySessionRef.current.get(target.session) ?? null;
+
+  // ナレッジのページのエディタの保存を、ほかの保存の最中だったので書かずに戻した記録
+  // （エディタの回ごと）。metas は、戻した時点で最後に保存されていた wikiMeta（続けて戻したら足す）。
+  // - editorSaveRetrySignal: 記録があれば、順番待ちが空いたときにエディタへやり直させる
+  // - 次の保存: エディタがまだそのどれかを持ったまま（画面の更新が追いつく前）なら、待つあいだに
+  //   外の保存が書いた新しい wikiMeta を採る（withWikiMetaSavedMeanwhile）
+  const busyDroppedWikiSaveRef = useRef(
+    new Map<number, { wikiId: string; metas: NonNullable<GraphiumDocument["wikiMeta"]>[]; signaled: boolean }>(),
+  );
 
   /**
    * アンマウントしたエディタの未保存を書き出すか（後片付けの中で同期で決める）。
@@ -1606,7 +1625,27 @@ export function useFileManager(authenticated: boolean) {
       const force = !!opts?.unmounting;
       const rawKey = target.key?.replace(/^(wiki|skill):/, "") ?? null;
       if (target.kind === "wiki") {
-        return rawKey ? handleSaveWikiFile(rawKey, doc, force ? { force } : undefined) : false;
+        if (!rawKey) return false;
+        const cached = docCacheRef.current.get(`wiki:${rawKey}`);
+        if (!force && savingRef.current) {
+          // ほかの保存（種類の付け直し・知見の結び直し・AI の更新など、エディタの外の保存）の最中。
+          // これまでどおり書かずに戻る（エディタは編集を未保存のまま持ち、ページを離れるとき・
+          // 終了のときの書き出しもこれまでどおり働く）。加えて、戻したことを控えておき、
+          // 順番待ちが空いたらエディタにやり直させる（editorSaveRetrySignal）。以前はやり直しが
+          // 無く、この編集は次に打つかページを離れるまで保存先に入らなかった
+          const earlier = busyDroppedWikiSaveRef.current.get(target.session);
+          const metas = earlier?.wikiId === rawKey ? [...earlier.metas] : [];
+          if (cached?.wikiMeta && !metas.includes(cached.wikiMeta)) metas.push(cached.wikiMeta);
+          busyDroppedWikiSaveRef.current.set(target.session, { wikiId: rawKey, metas, signaled: false });
+          return false;
+        }
+        const dropped = busyDroppedWikiSaveRef.current.get(target.session);
+        busyDroppedWikiSaveRef.current.delete(target.session);
+        const next =
+          dropped && dropped.wikiId === rawKey
+            ? withWikiMetaSavedMeanwhile(doc, dropped.metas, cached)
+            : doc;
+        return handleSaveWikiFile(rawKey, next, force ? { force } : undefined);
       }
       if (target.kind === "skill") {
         return rawKey ? handleSaveSkillFile(rawKey, doc) : false;
@@ -1650,7 +1689,7 @@ export function useFileManager(authenticated: boolean) {
         return false;
       } finally {
         if (!force) {
-          savingRef.current = false;
+          releaseSavingLock();
           setSaving(false);
         }
       }
@@ -1659,6 +1698,22 @@ export function useFileManager(authenticated: boolean) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [writeNoteDoc]
   );
+
+  /**
+   * メインエディタの保存が false で戻ったあとに、エディタが呼ぶ。その保存を「ほかの保存の最中
+   * だったので書かなかった」のなら、順番待ちが空いたら解決する Promise を返す（エディタは
+   * そのあと、最新の中身でもう一度保存する）。それ以外（失敗した・書く相手が無い）は null。
+   * 書かなかった保存 1 回につき 1 度だけ返す（やり直しが別の理由で書けなくても、繰り返させない）
+   */
+  const editorSaveRetrySignal = useCallback((target: EditorSaveTarget): Promise<void> | null => {
+    const dropped = busyDroppedWikiSaveRef.current.get(target.session);
+    if (!dropped || dropped.signaled) return null;
+    dropped.signaled = true;
+    if (!savingRef.current) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      savingReleaseWaitersRef.current.add(resolve);
+    });
+  }, []);
 
   // 派生ノートを別ファイルとして作成
   const handleDeriveNote = useCallback(
@@ -3439,7 +3494,7 @@ export function useFileManager(authenticated: boolean) {
         return false;
       } finally {
         if (ownsLock) {
-          savingRef.current = false;
+          releaseSavingLock();
           setSaving(false);
         }
       }
@@ -4351,6 +4406,7 @@ export function useFileManager(authenticated: boolean) {
     handleNewFromTemplate,
     handleSave,
     saveEditorDoc,
+    editorSaveRetrySignal,
     shouldFlushEditor,
     handleSaveNoteById,
     handleDeriveNote,
