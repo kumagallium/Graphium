@@ -705,7 +705,10 @@ counterpart of an inline `attribute` highlight, which attaches a single
 property to its parent.
 
 The editor does not write `page.highlights[]`. The v4 to v5 migration turns
-block-level inline labels into the text styles above, and the field stays in
+block-level inline labels into the text styles above (a label on a table
+is left as it is when the page has a `step` block: step blocks only exist
+from v6, so that label is the current table label, in a file that an earlier
+build wrote with an old version number), and the field stays in
 the type only because older files may still carry it. Note duplication copies
 it when present; nothing else reads it. The shape below is that legacy
 record. The text styles carry the same information (the label from the style
