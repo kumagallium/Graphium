@@ -19,6 +19,7 @@ import { parseExternalSource, type ExternalSourceKind } from "../network-graph/e
 import { extractNoteRelations } from "../relations/extract-note-relations";
 import type { WikiEntityInfo } from "./export-jsonld";
 import type { NoteProvExtras } from "./note-export";
+import { legacyNoteEdges, legacyProvLines } from "./relation-lines-legacy";
 
 /** 関係の相手の ID（ノート・素材など ID を持つ端） */
 const idOf = (r: { to: object }): string => (r.to as unknown as { id: string }).id;
@@ -89,6 +90,61 @@ function bodyMentionLabels(blocks: unknown): Set<string> {
   };
   walk(blocks);
   return out;
+}
+
+// ── 0. 形の判定 ──
+
+type Rec = Record<string, unknown>;
+const isObj = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
+const absent = (v: unknown) => v === undefined || v === null;
+/** 無い（undefined・null）か、空でない文字列。書き換え前が truthy で読む ID の欄の、新旧で結果が同じになる形 */
+const idOrAbsent = (v: unknown) => absent(v) || (typeof v === "string" && v !== "");
+/** 無いか、文字列。label に使う控え（書き換え前は truthy なら値をそのまま label にする） */
+const textOrAbsent = (v: unknown) => absent(v) || typeof v === "string";
+/** 無いか、配列で、要素がすべて ok */
+const listOf = (v: unknown, ok: (el: unknown) => boolean) => absent(v) || (Array.isArray(v) && v.every(ok));
+/** 無いか、オブジェクトで、中身が ok */
+const objOf = (v: unknown, ok: (o: Rec) => boolean) => absent(v) || (isObj(v) && ok(v));
+
+/**
+ * 関係の欄の形が整っているか。true の文書だけ、関係の抽出（新しい経路）で線を組む。
+ * false なら、書き換え前の読み方（relation-lines-legacy.ts）のまま。
+ *
+ * 保守的に判定する。新しい経路と前の経路で出力（例外の出方を含む）が変わりうる形を 1 つでも含めば false:
+ * - 配列のはずの欄（noteLinks・noteContexts・citedAssetFileIds・pages・各ページの knowledgeLinks・provLinks）が
+ *   無い以外で配列でない／要素がオブジェクトでない（文字列の欄を 1 文字ずつ読む・null で例外になる、など）
+ * - ID の欄（derivedFromNoteId・partOfPlanNoteId・出どころの 4 欄・templateFrom の 3 つの ID・forkedFrom.sharedId・
+ *   importSource.contentHash・リンクの targetNoteId / targetEntityId・citedAssetFileIds と noteContexts の要素）が、
+ *   無い（undefined・null。citedAssetFileIds の要素は不可）か空でない文字列以外（空文字は、
+ *   templateFrom では ?? と || で選び方が分かれる。文字列でない値は新しい経路が飛ばす）
+ * - templateFrom・forkedFrom・importSource・ページ・tableMeta とその noteLinks がオブジェクトでない
+ * - label に使う控え（sourceTitle・sourcePdfName・sourceDocumentName・templateFrom.title・importSource.path・
+ *   targetNoteTitle）が文字列でない
+ * noteId を渡したときは、文字列であること。索引・素材の索引・ナレッジの一覧は、新旧とも同じコードで読むので見ない
+ */
+export function hasWellFormedRelationFields(doc: GraphiumDocument, noteId?: string): boolean {
+  if (noteId !== undefined && typeof noteId !== "string") return false;
+  if (!isObj(doc)) return false;
+  const d = doc as unknown as Rec;
+  const link = (idKeys: string[], textKeys: string[]) => (el: unknown) =>
+    isObj(el) && idKeys.every((k) => idOrAbsent(el[k])) && textKeys.every((k) => textOrAbsent(el[k]));
+  const single = (v: unknown) => typeof v === "string" && v !== "";
+
+  if (!["derivedFromNoteId", "partOfPlanNoteId", "sourceUrl", "sourcePdfFileId", "sourceDocumentFileId", "sourceTextFileId"].every((k) => idOrAbsent(d[k]))) return false;
+  if (!["sourceTitle", "sourcePdfName", "sourceDocumentName"].every((k) => textOrAbsent(d[k]))) return false;
+  if (!objOf(d.templateFrom, (t) => ["sharedId", "userTemplateId", "officialTemplateId"].every((k) => idOrAbsent(t[k])) && textOrAbsent(t.title))) return false;
+  if (!objOf(d.forkedFrom, (f) => idOrAbsent(f.sharedId))) return false;
+  if (!objOf(d.importSource, (i) => idOrAbsent(i.contentHash) && textOrAbsent(i.path))) return false;
+  if (!listOf(d.noteContexts, single)) return false;
+  if (!listOf(d.citedAssetFileIds, single)) return false;
+  if (!listOf(d.noteLinks, link(["targetNoteId"], []))) return false;
+  const pageOk = (p: unknown) => {
+    if (!isObj(p)) return false;
+    if (!listOf(p.knowledgeLinks, link(["targetNoteId"], ["targetNoteTitle"]))) return false;
+    if (!listOf(p.provLinks, link(["targetNoteId", "targetEntityId"], []))) return false;
+    return objOf(p.tableMeta, (tm) => Object.values(tm).every((m) => objOf(m, (meta) => objOf(meta.noteLinks, () => true))));
+  };
+  return listOf(d.pages, pageOk);
 }
 
 // ── 1. ノート 1 件の付属情報の線 ──
@@ -236,8 +292,12 @@ export function provExtrasLinesFromRelations(rels: Relation[], input: ProvExtras
   return out;
 }
 
-/** ノートから関係を取り出して、付属情報の線を作る（collectNoteProvExtras が使う） */
+/**
+ * ノートから関係を取り出して、付属情報の線を作る（collectNoteProvExtras が使う）。
+ * 関係の欄の形が整っていない文書は、書き換え前の読み方のまま（hasWellFormedRelationFields）
+ */
 export function collectProvExtrasLines(input: ProvExtrasLinesInput): ProvExtrasLines {
+  if (!hasWellFormedRelationFields(input.doc, input.noteId)) return legacyProvLines(input);
   return provExtrasLinesFromRelations(extractNoteRelations(input.noteId, input.doc), input);
 }
 

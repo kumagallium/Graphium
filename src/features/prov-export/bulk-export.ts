@@ -35,7 +35,8 @@ import { pageToGeneratorInput } from "../prov-generator/page-input";
 import { assignZipNames } from "../markdown-export/filenames";
 import { buildNoteProvJsonLdText } from "./note-jsonld-text";
 import { collectNoteProvExtras } from "./note-extras";
-import { bulkEdgesFromRelations, type BulkEdges } from "./relation-lines";
+import { bulkEdgesFromRelations, hasWellFormedRelationFields, type BulkEdges } from "./relation-lines";
+import { legacyNoteEdges } from "./relation-lines-legacy";
 import { extractNoteRelations } from "../relations/extract-note-relations";
 import { buildPlanProvJsonLd, type PlanProvExportInput } from "./plan-export";
 import { buildProvExportContext, noteIriOf } from "./note-export";
@@ -207,6 +208,8 @@ export function collectNoteEdges(
   doc: GraphiumDocument,
   parentOf: (targetId: string) => string | undefined,
 ): NoteEdges {
+  // 関係の欄の形が整っていない文書は、書き換え前の読み方のまま
+  if (!hasWellFormedRelationFields(doc, noteId)) return legacyNoteEdges(noteId, doc, parentOf, isIriSafeId);
   return bulkEdgesFromRelations(noteId, extractNoteRelations(noteId, doc), parentOf, isIriSafeId);
 }
 

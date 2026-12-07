@@ -912,7 +912,11 @@ and each one records the field it was read from (`site`, plus `pageIndex` and
 `ordinal`). De-duplication, dropping links to the note itself, reading only the
 first page and similar rules belong to the reader. The other readers (the note
 index's outgoing links, the material usage index, lineage and the graphs) still
-read the saved note on their own and are not built on it yet.
+read the saved note on their own and are not built on it yet. A document whose
+relation fields are not well formed (a field that is not an array, an ID that
+is not a string, and similar) is still read the way it was before, by
+`src/features/prov-export/relation-lines-legacy.ts`, so the export output does
+not change for it.
 
 #### Labels feeding the world-provenance graph
 

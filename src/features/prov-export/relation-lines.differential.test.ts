@@ -1,29 +1,42 @@
-// 関係の線の書き出し（relation-lines.ts）を、書き換え前の実装（参照実装）と突き合わせる。
-//   (a) 見本の束の全文書 × app / raw の両経路で、出力が同じ
-//   (b) 束の各文書を、乱数の種を固定して壊した変種（各文書・各経路 200 個）でも、出力が同じ。
-//       参照実装が例外を投げる入力では、新しい実装も投げる
+// 関係の線の書き出しの突き合わせ。
+//
+// 書き出しの入口（collectProvExtrasLines・collectNoteEdges）は、関係の欄の形が整っている文書
+// （hasWellFormedRelationFields が true）だけ関係の抽出から線を組み、そうでなければ書き換え前の読み方
+// （relation-lines-legacy.ts）のまま読む。どんな入力でも、出力（例外のメッセージを含む）が書き換え前と
+// 同じであることを、次で確かめる:
+//   (a) 見本の束の全文書 × app / raw の両経路（壊していない文書は全部「形が整っている」）
+//   (b) 束の各文書を、乱数の種を固定して壊した変種（各文書・各経路 400 個。壊し方は全部）
+//   - 入口の結果が、書き換え前の読み方と deep equal（書き換え前が例外なら、入口も同じメッセージの例外）
+//   - 形が整っていると判定された変種では、関係からの経路そのものも書き換え前と同じ（本体の保証）
+//   - 判定を常に true にしたら差が出ること（判定が実際に差を防いでいること）
 // 固定値は「きれいな見本」しか通らない。利用者の実データの壊れた形・古い形でも出力が変わらないことを確かめる。
 
 import { isDeepStrictEqual } from "node:util";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import type { GraphiumDocument } from "../../lib/document-types";
 import type { MediaIndexEntry } from "../asset-browser/media-index";
 import type { GraphiumIndex } from "../navigation/index-file";
+import { extractNoteRelations } from "../relations/extract-note-relations";
 import { buildCorpus, docsOf, type Route } from "../../test-support/relation-corpus/corpus";
 import { appWikiEntities } from "../../test-support/relation-corpus/golden/app-inputs";
 import { useFixedClock } from "../../test-support/relation-corpus/golden/golden-helpers";
 import type { WikiEntityInfo } from "./export-jsonld";
 import { collectNoteEdges, isIriSafeId } from "./bulk-export";
 import { collectNoteProvExtras } from "./note-extras";
-import { collectProvExtrasLines } from "./relation-lines";
-import { referenceNoteEdges, referenceProvLines } from "./relation-lines.reference.test-helpers";
+import {
+  bulkEdgesFromRelations,
+  collectProvExtrasLines,
+  hasWellFormedRelationFields,
+  provExtrasLinesFromRelations,
+} from "./relation-lines";
+import { legacyNoteEdges, legacyProvLines } from "./relation-lines-legacy";
 
 useFixedClock();
 const corpus = buildCorpus();
 const clone = <T,>(v: T): T => (v === undefined ? v : (JSON.parse(JSON.stringify(v)) as T));
 const VARIANTS_PER_DOC = 200;
-/** 変種を数万回回すので、負荷の高い CI でも切れないように長めに取る */
-const TIMEOUT = 120_000;
+/** 1 文書分（200 変種 × 2 回）は軽いが、負荷の高い CI でも切れないように長めに取る */
+const TIMEOUT = 60_000;
 
 // ── 比べる対象 ──
 
@@ -57,14 +70,45 @@ function norm(v: unknown): unknown {
 
 const mediaMapOf = (c: Case) => new Map((c.mediaIndex ?? []).map((m) => [m.fileId, m]));
 
-/** 付属情報の線: 新しい実装（collectNoteProvExtras の経由と、線だけの関数）と参照実装 */
-function provLinesOutcomes(c: Case) {
-  const ref = run(() =>
-    referenceProvLines({ doc: c.doc, noteId: c.noteId, media: mediaMapOf(c), refIndex: c.noteIndex, wikiEntities: c.wikiEntities }),
-  );
-  const mine = run(() =>
-    collectProvExtrasLines({ doc: c.doc, noteId: c.noteId, media: mediaMapOf(c), refIndex: c.noteIndex, wikiEntities: c.wikiEntities }),
-  );
+type Diff = { kind: string; label: string; ref?: unknown; mine?: unknown };
+
+/** 書き換え前（ref）と比べる。例外は、投げたことと、メッセージまで同じであること */
+function compare(kind: string, label: string, ref: Outcome, mine: Outcome): Diff | null {
+  if ("threw" in ref) {
+    if ("threw" in mine) return ref.threw === mine.threw ? null : { kind: `${kind}: 例外のメッセージが違う`, label, ref: ref.threw, mine: mine.threw };
+    return { kind: `${kind}: 書き換え前は例外・新は値`, label, ref: ref.threw, mine: mine.value };
+  }
+  if ("threw" in mine) return { kind: `${kind}: 書き換え前は値・新は例外`, label, ref: ref.value, mine: mine.threw };
+  return isDeepStrictEqual(norm(ref.value), norm(mine.value)) ? null : { kind: `${kind}: 値が違う`, label, ref: ref.value, mine: mine.value };
+}
+
+/** 集計（全部のテストの合計。最後のテストで確かめる） */
+const totals = {
+  variants: 0,
+  wellFormed: 0,
+  legacyThrew: 0,
+  entryThrewSame: 0,
+  /** 判定を無視して新しい経路を直接呼ぶと、書き換え前と違う出力になった入力の数（判定が防いだ差） */
+  guardedDiffs: 0,
+  /** そのうち、判定が true だったもの（0 のはず） */
+  guardedDiffsWhileWellFormed: 0,
+  changed: 0,
+  byMode: { strict: { variants: 0, wellFormed: 0 }, known: { variants: 0, wellFormed: 0 } },
+  kinds: new Set<string>(),
+};
+
+type CaseResult = { diffs: Diff[]; wellFormed: boolean };
+
+function checkCase(c: Case, label: string): CaseResult {
+  const diffs: Diff[] = [];
+  const wellFormed = hasWellFormedRelationFields(c.doc, c.noteId);
+  const media = mediaMapOf(c);
+  const linesInput = { doc: c.doc, noteId: c.noteId, media, refIndex: c.noteIndex, wikiEntities: c.wikiEntities };
+
+  // 付属情報の線
+  const legacy = run(() => legacyProvLines(linesInput));
+  const entry = run(() => collectProvExtrasLines(linesInput));
+  const direct = run(() => provExtrasLinesFromRelations(extractNoteRelations(c.noteId, c.doc), linesInput));
   const viaExtras = run(() => {
     const e = collectNoteProvExtras({
       doc: c.doc,
@@ -76,46 +120,35 @@ function provLinesOutcomes(c: Case) {
     });
     return { sources: e.sources, influences: e.influences, references: e.references, partOfPlanNoteId: e.partOfPlanNoteId, folders: e.folders };
   });
-  return { ref, mine, viaExtras };
-}
+  const push = (d: Diff | null) => void (d && diffs.push(d));
+  push(compare("入口（付属情報の線）", label, legacy, entry));
+  // collectNoteProvExtras は線以外の部分（メモ・チャットなど）で壊れた形に当たると投げるので、
+  // 書き換え前が値を返すのに経由だけ投げたときは、線の違いとは数えない（入口の関数と比べて確かめている）
+  if (!("threw" in viaExtras) || "threw" in legacy) push(compare("collectNoteProvExtras 経由", label, legacy, viaExtras));
+  if (wellFormed) push(compare("関係からの経路そのもの（付属情報の線）", label, legacy, direct));
+  const linesGuarded = compare("", label, legacy, direct) !== null;
 
-/** 一括書き出しの線 */
-function edgesOutcomes(c: Case) {
+  // 一括書き出しの線
   const entryById = new Map((c.noteIndex?.notes ?? []).map((n) => [n.noteId, n]));
   const parentOf = (id: string) => entryById.get(id)?.derivedFromNoteId;
-  const ref = run(() => referenceNoteEdges(c.noteId, c.doc, parentOf, isIriSafeId));
-  const mine = run(() => collectNoteEdges(c.noteId, c.doc, parentOf));
-  return { ref, mine };
-}
+  const eLegacy = run(() => legacyNoteEdges(c.noteId, c.doc, parentOf, isIriSafeId));
+  const eEntry = run(() => collectNoteEdges(c.noteId, c.doc, parentOf));
+  const eDirect = run(() => bulkEdgesFromRelations(c.noteId, extractNoteRelations(c.noteId, c.doc), parentOf, isIriSafeId));
+  push(compare("入口（一括の線）", label, eLegacy, eEntry));
+  if (wellFormed) push(compare("関係からの経路そのもの（一括の線）", label, eLegacy, eDirect));
+  const edgesGuarded = compare("", label, eLegacy, eDirect) !== null;
 
-type Diff = { kind: string; label: string; ref?: unknown; mine?: unknown };
-
-/** 参照と新しい実装を比べて、違いを返す */
-function compare(kind: string, label: string, ref: Outcome, mine: Outcome): Diff | null {
-  if ("threw" in ref) {
-    return "threw" in mine ? null : { kind: `${kind}: 参照は例外・新は値`, label, ref: ref.threw, mine: mine.value };
+  totals.variants++;
+  if (wellFormed) totals.wellFormed++;
+  if ("threw" in legacy || "threw" in eLegacy) {
+    totals.legacyThrew++;
+    if (("threw" in legacy ? "threw" in entry : true) && ("threw" in eLegacy ? "threw" in eEntry : true)) totals.entryThrewSame++;
   }
-  if ("threw" in mine) return { kind: `${kind}: 参照は値・新は例外`, label, ref: ref.value, mine: mine.threw };
-  return isDeepStrictEqual(norm(ref.value), norm(mine.value)) ? null : { kind: `${kind}: 値が違う`, label, ref: ref.value, mine: mine.value };
-}
-
-function diffsOf(c: Case, label: string): Diff[] {
-  const out: Diff[] = [];
-  const p = provLinesOutcomes(c);
-  for (const [k, o] of [
-    ["付属情報の線", p.mine],
-    ["collectNoteProvExtras 経由", p.viaExtras],
-  ] as const) {
-    // collectNoteProvExtras は線以外の部分（メモ・チャットなど）で壊れた形に当たると投げるので、
-    // 参照が値を返すのに経由だけ投げたときは、線の違いとは数えない（線だけの関数と比べて確かめている）
-    if (k === "collectNoteProvExtras 経由" && "threw" in o && !("threw" in p.ref)) continue;
-    const d = compare(k, label, p.ref, o);
-    if (d) out.push(d);
+  if (linesGuarded || edgesGuarded) {
+    totals.guardedDiffs++;
+    if (wellFormed) totals.guardedDiffsWhileWellFormed++;
   }
-  const e = edgesOutcomes(c);
-  const d = compare("一括の線", label, e.ref, e.mine);
-  if (d) out.push(d);
-  return out;
+  return { diffs, wellFormed };
 }
 
 // ── (a) 見本の束の全文書 ──
@@ -129,11 +162,17 @@ function caseOf(id: string, doc: GraphiumDocument): Case {
 
 describe("突き合わせ (a): 見本の束の全文書", () => {
   for (const route of ROUTES) {
-    it(`参照実装と同じ出力（${route}）`, () => {
+    it(`書き換え前と同じ出力で、全部「形が整っている」（${route}）`, () => {
       const docs = docsOf(corpus, route);
       const diffs: Diff[] = [];
-      for (const c of docs) diffs.push(...diffsOf(caseOf(c.id, clone(c.doc)), `${route}:${c.id}`));
+      const notWellFormed: string[] = [];
+      for (const c of docs) {
+        const r = checkCase(caseOf(c.id, clone(c.doc)), `${route}:${c.id}`);
+        diffs.push(...r.diffs);
+        if (!r.wellFormed) notWellFormed.push(c.id);
+      }
       expect(diffs).toEqual([]);
+      expect(notWellFormed).toEqual([]);
       expect(docs.length).toBeGreaterThanOrEqual(47);
     });
   }
@@ -221,10 +260,10 @@ function weirdValues(doc: GraphiumDocument, noteId: string, current: unknown): [
 }
 
 /**
- * known: 新しい実装が書き換え前と同じにならない壊し方（理由つき）。無ければ null。
- * 抽出は「文字列でない・空の ID は飛ばす」「例外を投げない」を決まりにしている（extract-note-relations.test.ts）。
- * 書き換え前の実装は、そういう値をそのまま出力に載せたり、例外を投げたりしていた。ここは合わせ込まず、
- * 別のテストで「新しい実装は例外を投げず、書き換え前が値を返した入力では新も値を返す」ことだけを確かめる
+ * known: 抽出の決まり（文字列でない・空の ID は飛ばす・例外を投げない）のために、関係からの経路が
+ * 書き換え前と同じにならない壊し方（理由つき）。無ければ null。
+ * 入口は、こういう文書では書き換え前の読み方に回る（hasWellFormedRelationFields が false）。
+ * それでも入口の出力が書き換え前と同じであることを確かめるため、この壊し方も全部使う
  */
 type Mutation = { desc: string; known: string | null; apply: () => void };
 
@@ -432,39 +471,8 @@ function variantOf(base: GraphiumDocument, noteId: string, seed: number, ops: nu
   return { c, descs, reasons };
 }
 
-type Found = Diff & { descs: string[] };
 
-/** 全文書 × 全変種を回して、差を集める */
-function runVariants(route: Route, mode: Mode) {
-  const docs = docsOf(corpus, route);
-  const diffs: Found[] = [];
-  let variants = 0;
-  let refThrew = 0;
-  const reasons = new Map<string, number>();
-  const kinds = new Set<string>();
-  // 壊したことで出力が変わった変種の数（壊しても何も変わらない変種ばかりでないことの確認）
-  let changed = 0;
-  for (let di = 0; di < docs.length; di++) {
-    const base = docs[di];
-    const noteId = base.id.replace(/^(wiki|skill):/, "");
-    const baseRef = provLinesOutcomes(caseOf(base.id, clone(base.doc))).ref;
-    const baseOut = JSON.stringify(norm("threw" in baseRef ? { threw: true } : baseRef.value));
-    for (let v = 0; v < VARIANTS_PER_DOC; v++) {
-      // 前半は壊し方 1 つ、後半は 2〜3 つ重ねる
-      const ops = v < VARIANTS_PER_DOC / 2 ? 1 : 2 + (v % 2);
-      const seed = (route === "app" ? 1000 : 500000) + di * 1000 + v + (mode === "known" ? 90000000 : 0);
-      const { c, descs, reasons: rs } = variantOf(base.doc, noteId, seed, ops, mode);
-      variants++;
-      for (const x of new Set(rs)) reasons.set(x, (reasons.get(x) ?? 0) + 1);
-      for (const d of descs) kinds.add(d);
-      const outcomes = provLinesOutcomes(c);
-      if ("threw" in outcomes.ref) refThrew++;
-      if (JSON.stringify(norm("threw" in outcomes.ref ? { threw: true } : outcomes.ref.value)) !== baseOut) changed++;
-      for (const d of diffsOf(c, `${route}:${base.id}#${v}`)) diffs.push({ ...d, descs });
-    }
-  }
-  return { docs, diffs, variants, refThrew, reasons, kinds, changed };
-}
+type Found = Diff & { descs: string[] };
 
 /** 差を種類ごとに数えて、読める文字列にする（空なら差なし） */
 function summarize(diffs: Found[]): string {
@@ -477,7 +485,6 @@ function summarize(diffs: Found[]): string {
     else byKind.set(key, { n: 1, first: d });
   }
   return [...byKind.entries()]
-    .filter(([k]) => verbose || !k.startsWith("collectNoteProvExtras 経由"))
     .map(([k, v]) => {
       const base = `${v.n} 件 ${k}`;
       if (!verbose) return base;
@@ -486,36 +493,72 @@ function summarize(diffs: Found[]): string {
     .join("\n");
 }
 
-describe("突き合わせ (b): 壊した変種（合わせられる壊し方）", () => {
-  for (const route of ROUTES) {
-    it(`各文書 ${VARIANTS_PER_DOC} 個の変種で、参照実装と同じ出力（${route}）`, () => {
-      const { docs, diffs, variants, kinds, changed } = runVariants(route, "strict");
-      expect(variants).toBeGreaterThanOrEqual(docs.length * 200);
-      // 壊し方が広く当たっていて、出力を実際に変えている
-      expect(kinds.size).toBeGreaterThanOrEqual(150);
-      expect(changed).toBeGreaterThan(variants * 0.2);
-      expect(summarize(diffs)).toBe("");
-    }, TIMEOUT);
+/** 1 文書分の変種を回して、差を集める */
+function runDoc(route: Route, mode: Mode, docIndex: number): Found[] {
+  const base = docsOf(corpus, route)[docIndex];
+  const noteId = base.id.replace(/^(wiki|skill):/, "");
+  const baseCase = caseOf(base.id, clone(base.doc));
+  const baseOut = JSON.stringify(
+    norm(run(() => legacyProvLines({ doc: baseCase.doc, noteId, media: mediaMapOf(baseCase), refIndex: baseCase.noteIndex, wikiEntities: baseCase.wikiEntities }))),
+  );
+  const diffs: Found[] = [];
+  for (let v = 0; v < VARIANTS_PER_DOC; v++) {
+    // 前半は壊し方 1 つ、後半は 2〜3 つ重ねる
+    const ops = v < VARIANTS_PER_DOC / 2 ? 1 : 2 + (v % 2);
+    const seed = (route === "app" ? 1000 : 500000) + docIndex * 1000 + v + (mode === "known" ? 90000000 : 0);
+    const { c, descs } = variantOf(base.doc, noteId, seed, ops, mode);
+    for (const d of descs) totals.kinds.add(d);
+    const mediaMap = mediaMapOf(c);
+    const out = JSON.stringify(
+      norm(run(() => legacyProvLines({ doc: c.doc, noteId, media: mediaMap, refIndex: c.noteIndex, wikiEntities: c.wikiEntities }))),
+    );
+    if (out !== baseOut) totals.changed++;
+    totals.byMode[mode].variants++;
+    if (hasWellFormedRelationFields(c.doc, noteId)) totals.byMode[mode].wellFormed++;
+    for (const d of checkCase(c, `${route}:${base.id}#${v}`).diffs) diffs.push({ ...d, descs });
   }
-});
-
-describe("突き合わせ (b): 壊した変種（合わせない壊し方。差の範囲を確かめる）", () => {
-  // 抽出は「例外を投げない」「文字列でない・空の ID は飛ばす」を決まりにしている。書き換え前は、そういう入力で
-  // 例外を投げたり、壊れた値をそのまま出力に載せたりしていた。合わせ込まず、差が次の範囲に収まることだけ確かめる:
-  //   - 新しい実装は、書き換え前が値を返した入力で例外を投げない
-  //   - 差は「書き換え前が例外」か「書き換え前が壊れた値を出していた」に限られる（新の側が値を作り損ねる形）
-  for (const route of ROUTES) {
-    it(`新しい実装は例外を投げない（${route}）`, () => {
-      const { diffs, variants, refThrew, reasons } = runVariants(route, "known");
-      expect(variants).toBeGreaterThanOrEqual(docsOfCount() * 200);
-      expect(diffs.filter((d) => d.kind.includes("参照は値・新は例外"))).toEqual([]);
-      // 理由の一覧が空でないこと（この壊し方が実際に当たっている）
-      expect(reasons.size).toBeGreaterThanOrEqual(5);
-      expect(refThrew).toBeGreaterThan(0);
-    }, TIMEOUT);
-  }
-});
-
-function docsOfCount(): number {
-  return docsOf(corpus, "raw").length;
+  return diffs;
 }
+
+const MODES: { mode: Mode; title: string }[] = [
+  { mode: "strict", title: "整った形を保つ壊し方" },
+  { mode: "known", title: "配列でない欄・文字列でない ID など、形を崩す壊し方" },
+];
+
+for (const { mode, title } of MODES) {
+  for (const route of ROUTES) {
+    describe(`突き合わせ (b): 壊した変種 ${title}（${route}）`, () => {
+      docsOf(corpus, route).forEach((base, di) => {
+        it(`${base.id}: ${VARIANTS_PER_DOC} 個の変種で、入口が書き換え前と同じ`, () => {
+          expect(summarize(runDoc(route, mode, di))).toBe("");
+        }, TIMEOUT);
+      });
+    });
+  }
+}
+
+// 全文書・全変種の集計（上のテストのあとに走る）
+describe("突き合わせ (b): 集計", () => {
+  it("新しい経路が実際に使われ、判定が差を防いでいる", () => {
+    const docs = docsOf(corpus, "raw").length;
+    expect(totals.variants).toBeGreaterThanOrEqual(docs * 2 * 2 * VARIANTS_PER_DOC);
+    // 形が整っていると判定された変種の割合（＝新しい経路が使われた割合）
+    if (process.env.DIFF_STATS) console.log("STATS", JSON.stringify({ ...totals, kinds: totals.kinds.size }));
+    expect(totals.wellFormed / totals.variants).toBeGreaterThan(MIN_SHARE_ALL);
+    const strict = totals.byMode.strict;
+    expect(strict.wellFormed / strict.variants).toBeGreaterThan(MIN_SHARE_STRICT);
+    // 書き換え前が例外を投げた変種では、入口も同じように投げている
+    expect(totals.legacyThrew).toBeGreaterThan(0);
+    expect(totals.entryThrewSame).toBe(totals.legacyThrew);
+    // 判定を常に true にしたら（新しい経路を直接呼ぶと）差が出る。その差は全部、判定が false の変種
+    expect(totals.guardedDiffs).toBeGreaterThan(0);
+    expect(totals.guardedDiffsWhileWellFormed).toBe(0);
+    // 壊し方が広く当たっていて、出力を実際に変えている
+    expect(totals.kinds.size).toBeGreaterThanOrEqual(150);
+    expect(totals.changed).toBeGreaterThan(totals.variants * 0.2);
+  });
+});
+
+/** 判定が true になる変種の割合の下限（実測して決めた値）。全変種と、整った形を保つ壊し方だけ */
+const MIN_SHARE_ALL = 0.35;
+const MIN_SHARE_STRICT = 0.7;

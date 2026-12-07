@@ -1,10 +1,14 @@
-// 書き換え前の実装の写し。突き合わせ専用（本番のコードから使わない）。
+// ──────────────────────────────────────────────
+// 関係の欄の形が整っていない文書のための、書き換え前の読み方。出力を変えないために残す。
+// 消すときは利用者に見える動きが変わるので、決めてから。
 //
 // 関係の抽出（extractNoteRelations）に乗せ替える前の、
 //   - collectNoteProvExtras のうち sources・influences・references・partOfPlanNoteId・folders を集める部分
 //   - collectNoteEdges（一括書き出しの index.jsonld の線）
-// を、書き換え前の形のまま写してある。新しい実装との出力の一致を、見本の束と壊した変種で確かめるために残す。
-// ここは直さない（直すと突き合わせの意味が無くなる）。
+// を、書き換え前の形のまま写してある。relation-lines.ts の hasWellFormedRelationFields が false の文書
+// （配列でない欄・文字列でない ID など、新旧で出力が変わりうる形を含むもの）は、こちらで読む。
+// 例外の出方（メッセージ）も書き換え前と同じ。ここは直さない。
+// ──────────────────────────────────────────────
 
 import type { GraphiumDocument } from "../../lib/document-types";
 import { noteLinkKind } from "../../lib/note-link-kind";
@@ -63,16 +67,16 @@ function bodyMentionLabels(blocks: unknown): Set<string> {
   return out;
 }
 
-export type ReferenceProvLines = Pick<NoteProvExtras, "sources" | "influences" | "references" | "partOfPlanNoteId" | "folders">;
+export type LegacyProvLines = Pick<NoteProvExtras, "sources" | "influences" | "references" | "partOfPlanNoteId" | "folders">;
 
 /** 書き換え前の collectNoteProvExtras の、線を集める部分 */
-export function referenceProvLines(input: {
+export function legacyProvLines(input: {
   doc: GraphiumDocument;
   noteId: string;
   media: Map<string, MediaIndexEntry>;
   refIndex: GraphiumIndex | null;
   wikiEntities?: WikiEntityInfo[];
-}): ReferenceProvLines {
+}): LegacyProvLines {
   const { doc, noteId, media } = input;
   const page = doc.pages?.[0];
   const extras: NoteProvExtras = {};
@@ -204,7 +208,7 @@ export function referenceProvLines(input: {
 }
 
 /** 書き換え前の collectNoteEdges（bulk-export.ts） */
-export function referenceNoteEdges(
+export function legacyNoteEdges(
   noteId: string,
   doc: GraphiumDocument,
   parentOf: (targetId: string) => string | undefined,
