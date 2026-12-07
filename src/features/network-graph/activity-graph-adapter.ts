@@ -334,6 +334,15 @@ export type FlowGroup = {
   highlight?: "focus" | "here";
   /** 系譜の手順の全体: 工程ノートを開くボタン（帯のラベルの右に出す）。通常は付けない */
   openRef?: FlowNoteRef;
+  /**
+   * 外側の帯（系譜の手順の全体で、入れ子の計画の工程をその場で開いたとき）。
+   * 付いていると、この帯は外側の帯の中に置かれる。外側の帯は中身が帯だけでも描く
+   */
+  parent?: FlowGroup;
+  /** 入れ子の深さ（一番外の帯が 0）。parent があるときは parent.depth + 1。色の濃淡に使う */
+  depth?: number;
+  /** 系譜の手順の全体: その場で開いた帯を畳むボタン（noteRef.inline と同じ鍵を持つ）。通常は付けない */
+  collapseRef?: FlowNoteRef;
 };
 
 export type FlowNoteRef = {
@@ -358,6 +367,12 @@ export type FlowNoteRef = {
   action?: "open" | "expand";
   /** 系譜: 派生ノートが工程の子のとき、親の工程の noteId（展開時の経路に工程を挟む） */
   via?: string;
+  /**
+   * 系譜の手順の全体: 入れ子の計画の工程を、下の段ではなく図の中でその場に開く鍵
+   * （計画からの行のノート id の並び）。付いている札のボタンは「ここに開く」になり、
+   * 帯の collapseRef に付いているときは「畳む」になる
+   */
+  inline?: string;
   /**
    * 系譜の工程グラフ（手順を表示オフ）で、カードの枠をブランドグリーンにして印を付ける
    * （focus = 下に開いている工程 / here = 現在地。here は「現在地」も添える）。通常は付けない

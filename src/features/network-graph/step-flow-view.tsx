@@ -351,20 +351,35 @@ function groupNodeId(groupId: string): string {
   return `group:${groupId}`;
 }
 
-/** React Flow のノードが属する帯ノードの id（工程ノードの step.group、または材料・出力の entity.group があるときだけ） */
+/** 帯 1 つとその外側の帯（parent を辿る）を、内側 → 外側の順で返す。循環は打ち切る */
+function groupChain(group: FlowGroup): FlowGroup[] {
+  const chain: FlowGroup[] = [];
+  const seen = new Set<string>();
+  for (let g: FlowGroup | undefined = group; g && !seen.has(g.id); g = g.parent) {
+    seen.add(g.id);
+    chain.push(g);
+  }
+  return chain;
+}
+
+/**
+ * React Flow のノードが属する帯ノードの id。工程ノードの step.group、材料・出力の entity.group、
+ * 帯ノード自身は外側の帯（data.parentBand）。無ければ null
+ */
 export function bandOfNode(n: Node): string | null {
-  const data = n.data as { activity?: FlowStep; entity?: FlowEntity } | undefined;
+  const data = n.data as { activity?: FlowStep; entity?: FlowEntity; parentBand?: string | null } | undefined;
+  if (n.type === "band") return data?.parentBand ?? null;
   let group: FlowGroup | undefined;
   if (n.type === "step") group = data?.activity?.group;
   else if (n.type === "entity") group = data?.entity?.group;
   return group ? groupNodeId(group.id) : null;
 }
 
-/** グラフに登場する帯ノード id の集合（step.group から重複なく集める） */
+/** グラフに登場する帯ノード id の集合（step.group / entity.group と、その外側の帯から重複なく集める） */
 export function groupNodeIdsOf(graph: Pick<FlowGraphData, "steps" | "entities">): string[] {
   const ids = new Set<string>();
-  for (const s of graph.steps) if (s.group) ids.add(groupNodeId(s.group.id));
-  for (const e of graph.entities) if (e.group) ids.add(groupNodeId(e.group.id));
+  for (const s of graph.steps) if (s.group) for (const g of groupChain(s.group)) ids.add(groupNodeId(g.id));
+  for (const e of graph.entities) if (e.group) for (const g of groupChain(e.group)) ids.add(groupNodeId(g.id));
   return [...ids];
 }
 
@@ -711,13 +726,23 @@ function StepFlowCanvas({
 
       // 帯ノード（重複なし、表の出現順）。先頭に置く（背面表示は zIndex で担保）
       const groupsById = new Map<string, FlowGroup>();
-      for (const s of graph.steps) {
-        if (s.group && !groupsById.has(s.group.id)) groupsById.set(s.group.id, s.group);
-      }
-      for (const e of graph.entities) {
-        if (e.group && !groupsById.has(e.group.id)) groupsById.set(e.group.id, e.group);
-      }
-      const groups = [...groupsById.values()].sort((a, b) => a.index - b.index);
+      const addGroup = (group: FlowGroup | undefined) => {
+        if (!group) return;
+        for (const g of groupChain(group)) if (!groupsById.has(g.id)) groupsById.set(g.id, g);
+      };
+      for (const s of graph.steps) addGroup(s.group);
+      for (const e of graph.entities) addGroup(e.group);
+      // 外側（depth が浅い）を先に描く → 内側が上に重なる。同じ深さは表の出現順
+      const groups = [...groupsById.values()].sort(
+        (a, b) => (a.depth ?? 0) - (b.depth ?? 0) || a.index - b.index,
+      );
+      // 帯の onOpenRef 用: 帯の中の工程。中身が帯だけなら子孫の帯の工程、無ければ先頭の工程に落とす
+      const stepForGroup = (gid: string) => {
+        const direct = graph.steps.find((x) => x.group?.id === gid);
+        if (direct) return direct;
+        const nested = graph.steps.find((x) => x.group && groupChain(x.group).some((c) => c.id === gid));
+        return nested ?? graph.steps[0];
+      };
       const groupNodes: Node[] = groups.map((g) => {
         const gid = groupNodeId(g.id);
         const prevGroupStyle = prevStyle.get(gid) as { width?: number; height?: number } | undefined;
@@ -734,12 +759,19 @@ function StepFlowCanvas({
             label: g.label,
             index: g.index,
             highlight: g.highlight,
-            ...(g.openRef && onOpenNoteRef
+            depth: g.depth ?? 0,
+            // 外側の帯の id（bandOfNode が読む。fit と自動配置の入れ子に使う）
+            parentBand: g.parent ? groupNodeId(g.parent.id) : null,
+            ...((g.openRef || g.collapseRef) && onOpenNoteRef
               ? {
-                  openRef: g.openRef,
-                  openLabel: noteRefOpenLabel ?? t("planFlow.openNote"),
+                  ...(g.openRef
+                    ? { openRef: g.openRef, openLabel: noteRefOpenLabel ?? t("planFlow.openNote") }
+                    : {}),
+                  ...(g.collapseRef
+                    ? { collapseRef: g.collapseRef, collapseLabel: t("lineageFlow.collapseInline") }
+                    : {}),
                   onOpenRef: (ref: FlowNoteRef) => {
-                    const step = graph.steps.find((x) => x.group?.id === g.id);
+                    const step = stepForGroup(g.id);
                     if (step) onOpenNoteRef(ref, step);
                   },
                 }
@@ -1015,8 +1047,9 @@ function StepFlowCanvas({
     // 帯の子は parentId を渡し、compound layout の対象にする（React Flow 側では
     // 親子にしない。結果の相対座標は下で絶対座標に直す）
     const sized: ElkLayoutNode[] = current.map((n) => {
-      if (n.type === "band") return { id: n.id };
       const band = bandOfNode(n);
+      // 帯ノードは width/height を渡さない（ELK が子から決める）。外側の帯があればその子にする
+      if (n.type === "band") return { id: n.id, ...(band ? { parentId: band } : {}) };
       return {
         id: n.id,
         width: n.measured?.width ?? 180,

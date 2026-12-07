@@ -9,7 +9,7 @@
 // 黒い枠と灰色の背景を当ててしまう。"band" として登録し、見た目はこの中で全部決める。
 
 import type { Node, NodeProps } from "@xyflow/react";
-import { FileText } from "lucide-react";
+import { ChevronsDownUp, FileText } from "lucide-react";
 import { t } from "../../i18n";
 import type { FlowNoteRef } from "./activity-graph-adapter";
 
@@ -30,6 +30,11 @@ export type GroupNodeData = {
   openRef?: FlowNoteRef;
   openLabel?: string;
   onOpenRef?: (ref: FlowNoteRef) => void;
+  /** 入れ子の深さ（一番外が 0）。奇数は白系の塗りにして外側と見分ける */
+  depth?: number;
+  /** 「畳む」ボタンの対象（入れ子で開いた工程）。押下は onOpenRef(collapseRef) */
+  collapseRef?: FlowNoteRef;
+  collapseLabel?: string;
 };
 
 export type GroupFlowNode = Node<GroupNodeData, "band">;
@@ -45,7 +50,7 @@ export function GroupFlowNode({ data }: NodeProps<GroupFlowNode>) {
         height: "100%",
         borderRadius: 12,
         border: data.highlight ? "2px solid var(--color-primary)" : `1px dashed ${colors.stroke}`,
-        background: colors.fill,
+        background: (data.depth ?? 0) % 2 === 1 ? "var(--color-card)" : colors.fill,
         boxSizing: "border-box",
         // 帯はただの背景。ポインタを通さないと帯の内側の余白クリックが
         // 「ノード上」扱いになり、onPaneClick（線のメニューを閉じる等）や
@@ -93,6 +98,32 @@ export function GroupFlowNode({ data }: NodeProps<GroupFlowNode>) {
             }}
           >
             <FileText size={12} />
+          </button>
+        )}
+        {data.collapseRef && data.onOpenRef && (
+          <button
+            type="button"
+            className="nodrag nopan"
+            aria-label={data.collapseLabel}
+            data-tooltip={data.collapseLabel}
+            onClick={(event) => {
+              event.stopPropagation();
+              data.onOpenRef?.(data.collapseRef!);
+            }}
+            style={{
+              pointerEvents: "auto",
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: 3,
+              border: `1px solid ${colors.stroke}`,
+              borderRadius: 6,
+              background: "var(--color-card)",
+              color: colors.ink,
+              cursor: "pointer",
+            }}
+          >
+            <ChevronsDownUp size={12} />
           </button>
         )}
       </div>

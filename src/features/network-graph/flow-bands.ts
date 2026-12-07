@@ -31,33 +31,64 @@ export function fitBandsToMembers<T extends FlowNodeLike>(
   nodes: T[],
   bandOf: (node: T) => string | null,
 ): T[] {
-  const bounds = new Map<string, { minX: number; minY: number; maxX: number; maxY: number }>();
+  type Bounds = { minX: number; minY: number; maxX: number; maxY: number };
+  const bounds = new Map<string, Bounds>();
+  const extend = (band: string, x: number, y: number, w: number, h: number) => {
+    const b = bounds.get(band);
+    if (!b) bounds.set(band, { minX: x, minY: y, maxX: x + w, maxY: y + h });
+    else {
+      b.minX = Math.min(b.minX, x);
+      b.minY = Math.min(b.minY, y);
+      b.maxX = Math.max(b.maxX, x + w);
+      b.maxY = Math.max(b.maxY, y + h);
+    }
+  };
   for (const n of nodes) {
     if (n.type === "band") continue;
     const band = bandOf(n);
     if (!band) continue;
-    const w = n.measured?.width ?? FALLBACK_SIZE.width;
-    const h = n.measured?.height ?? FALLBACK_SIZE.height;
-    const b = bounds.get(band);
-    if (!b) {
-      bounds.set(band, { minX: n.position.x, minY: n.position.y, maxX: n.position.x + w, maxY: n.position.y + h });
-    } else {
-      b.minX = Math.min(b.minX, n.position.x);
-      b.minY = Math.min(b.minY, n.position.y);
-      b.maxX = Math.max(b.maxX, n.position.x + w);
-      b.maxY = Math.max(b.maxY, n.position.y + h);
+    extend(band, n.position.x, n.position.y, n.measured?.width ?? FALLBACK_SIZE.width, n.measured?.height ?? FALLBACK_SIZE.height);
+  }
+
+  // 帯の入れ子の深さ（外側の帯を辿った段数）。深い帯から順に囲み直す
+  const bandNodes = nodes.filter((n) => n.type === "band");
+  const bandIds = new Set(bandNodes.map((n) => n.id));
+  const parentBand = new Map<string, string>();
+  for (const n of bandNodes) {
+    const p = bandOf(n);
+    if (p && p !== n.id && bandIds.has(p)) parentBand.set(n.id, p);
+  }
+  const depthOf = (id: string): number => {
+    let d = 0;
+    const seen = new Set<string>([id]);
+    for (let cur = parentBand.get(id); cur && !seen.has(cur); cur = parentBand.get(cur)) {
+      seen.add(cur);
+      d += 1;
     }
+    return d;
+  };
+  const ordered = [...bandNodes].sort((a, b) => depthOf(b.id) - depthOf(a.id));
+
+  // 囲み直した帯の結果（外側の帯がこれを囲む）
+  const fitted = new Map<string, { x: number; y: number; width: number; height: number }>();
+  for (const n of ordered) {
+    const b = bounds.get(n.id);
+    if (!b) continue;
+    const x = b.minX - BAND_PADDING.left;
+    const y = b.minY - BAND_PADDING.top;
+    const width = b.maxX - b.minX + BAND_PADDING.left + BAND_PADDING.right;
+    const height = b.maxY - b.minY + BAND_PADDING.top + BAND_PADDING.bottom;
+    fitted.set(n.id, { x, y, width, height });
+    const outer = parentBand.get(n.id);
+    if (outer) extend(outer, x, y, width, height);
   }
 
   let changed = false;
   const next = nodes.map((n) => {
     if (n.type !== "band") return n;
-    const b = bounds.get(n.id);
-    if (!b) return n;
-    const x = b.minX - BAND_PADDING.left;
-    const y = b.minY - BAND_PADDING.top;
-    const width = b.maxX - b.minX + BAND_PADDING.left + BAND_PADDING.right;
-    const height = b.maxY - b.minY + BAND_PADDING.top + BAND_PADDING.bottom;
+    const f = fitted.get(n.id);
+    if (!f) return n;
+    const { x, y, width, height } = f;
     const same =
       Math.abs(n.position.x - x) < 0.5 &&
       Math.abs(n.position.y - y) < 0.5 &&
@@ -81,10 +112,23 @@ export function toAbsoluteLayout(
   parentOf: (id: string) => string | null,
 ): Map<string, ElkLayoutPosition> {
   const result = new Map<string, ElkLayoutPosition>();
+  // 親の絶対座標を再帰で求める（帯の中の帯にも効く）。メモ化し、循環は打ち切る
+  const absolute = new Map<string, { x: number; y: number }>();
+  const absOf = (id: string, seen: Set<string>): { x: number; y: number } => {
+    const memo = absolute.get(id);
+    if (memo) return memo;
+    const pos = positions.get(id);
+    if (!pos) return { x: 0, y: 0 };
+    const parent = seen.has(id) ? null : parentOf(id);
+    seen.add(id);
+    const base = parent && positions.has(parent) ? absOf(parent, seen) : { x: 0, y: 0 };
+    const abs = { x: base.x + pos.x, y: base.y + pos.y };
+    absolute.set(id, abs);
+    return abs;
+  };
   for (const [id, pos] of positions) {
-    const parent = parentOf(id);
-    const parentPos = parent ? positions.get(parent) : undefined;
-    result.set(id, parentPos ? { ...pos, x: parentPos.x + pos.x, y: parentPos.y + pos.y } : pos);
+    const abs = absOf(id, new Set());
+    result.set(id, { ...pos, x: abs.x, y: abs.y });
   }
   return result;
 }

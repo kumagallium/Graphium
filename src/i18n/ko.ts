@@ -297,6 +297,8 @@ export const ko: Record<string, string> = {
   "lineageStack.here": "현재 위치",
   "lineageStack.openNote": "노트 열기",
   "lineageFlow.expand": "아래로 펼치기",
+  "lineageFlow.openInline": "여기에 펼치기",
+  "lineageFlow.collapseInline": "접기",
   "lineageLine.from": "바탕이 된 것",
   "lineageLine.here": "지금 보는 항목",
   "lineageLine.selected": "선택한 항목",

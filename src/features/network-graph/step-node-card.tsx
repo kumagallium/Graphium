@@ -126,7 +126,9 @@ export function StepNodeCard({ id, data, selected }: NodeProps<StepFlowNode>) {
   const noteRef = activity.noteRef;
   // 系譜: action が "open" のノードは「ノートを開く」。それ以外（未指定を含む）は今までどおり
   const noteRefButton: { label: string; icon: "open" | "expand" } =
-    noteRef?.action === "open"
+    noteRef?.inline && noteRef.action !== "open"
+      ? { label: t("lineageFlow.openInline"), icon: "expand" }
+      : noteRef?.action === "open"
       ? { label: data.noteRefOpenLabel ?? t("planFlow.openNote"), icon: "open" }
       : (data.noteRefAction ?? {
           label: noteRef?.noteId ? t("planFlow.openNote") : t("planFlow.createNote"),

@@ -53,7 +53,8 @@ export async function layoutStepFlow(
       return {
         id: n.id,
         layoutOptions: { "elk.padding": "[top=40,left=16,bottom=16,right=16]" },
-        children: children.map((c) => ({ id: c.id, width: c.width, height: c.height })),
+        // 子が帯なら、その子もさらに入れ子にする（再帰）
+        children: children.map(toElkChild),
       };
     }
     return { id: n.id, width: n.width, height: n.height };

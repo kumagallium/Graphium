@@ -22,3 +22,16 @@ describe("帯への所属", () => {
     expect(groupNodeIdsOf({ steps: [], entities: [entity, entity] })).toEqual(["group:t1"]);
   });
 });
+
+describe("入れ子の帯への所属", () => {
+  const outerG = { id: "o", label: "外", index: 0, depth: 0 };
+  const innerG = { id: "i", label: "内", index: 1, depth: 1, parent: outerG };
+  it("帯ノードは外側の帯の id を返し、帯 id の集合は外側の帯も含む", () => {
+    const band = { id: "group:i", type: "band", position: { x: 0, y: 0 }, data: { parentBand: "group:o" } } as Node;
+    const top = { id: "group:o", type: "band", position: { x: 0, y: 0 }, data: { parentBand: null } } as Node;
+    expect(bandOfNode(band)).toBe("group:o");
+    expect(bandOfNode(top)).toBeNull();
+    const inStep: FlowStep = { id: "s", name: "x", params: [], group: innerG };
+    expect(groupNodeIdsOf({ steps: [inStep], entities: [] }).sort()).toEqual(["group:i", "group:o"]);
+  });
+});
