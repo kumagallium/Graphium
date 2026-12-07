@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.202.3](https://github.com/kumagallium/Graphium/compare/v0.202.2...v0.202.3) - 2026-12-07
+
+- [fix] Retry a knowledge-page save that was dropped while another save was in flight by @kumagallium in https://github.com/kumagallium/Graphium/pull/2171
+- [refactor] Build the note index's outgoing links from the relation extraction by @kumagallium in https://github.com/kumagallium/Graphium/pull/2173
+
 ## [v0.202.2](https://github.com/kumagallium/Graphium/compare/v0.202.1...v0.202.2) - 2026-12-07
 
 - [refactor] Build the material usage index from the relation extraction by @kumagallium in https://github.com/kumagallium/Graphium/pull/2166
