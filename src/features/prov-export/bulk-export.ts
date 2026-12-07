@@ -28,7 +28,6 @@ import type { GraphiumDocument } from "../../lib/document-types";
 import type { CaptureIndex } from "../mobile-capture/capture-store";
 import type { MediaIndexEntry } from "../asset-browser/media-index";
 import type { GraphiumIndex, NoteIndexEntry } from "../navigation/index-file";
-import { noteLinkKind } from "../../lib/note-link-kind";
 import { isPlanNote } from "../note-context/reserved-folders";
 import { collectOperationRows, findPlanNotesOf, PLAN_FLOW_MAX_DEPTH } from "../network-graph/plan-flow";
 import { generateProvDocument } from "../prov-generator/generator";
@@ -36,6 +35,8 @@ import { pageToGeneratorInput } from "../prov-generator/page-input";
 import { assignZipNames } from "../markdown-export/filenames";
 import { buildNoteProvJsonLdText } from "./note-jsonld-text";
 import { collectNoteProvExtras } from "./note-extras";
+import { bulkEdgesFromRelations, type BulkEdges } from "./relation-lines";
+import { extractNoteRelations } from "../relations/extract-note-relations";
 import { buildPlanProvJsonLd, type PlanProvExportInput } from "./plan-export";
 import { buildProvExportContext, noteIriOf } from "./note-export";
 import { toW3CLabel } from "./export-jsonld";
@@ -190,11 +191,7 @@ async function buildPlanText(
 }
 
 /** ノート 1 件の、ほかのノートへの線（index.jsonld 用） */
-type NoteEdges = {
-  derivedFrom: string[];
-  references: string[];
-  influencedBy: string[];
-};
+type NoteEdges = BulkEdges;
 
 /**
  * ノートの保存済みの内容から、ほかのノートへの線を集める。全体グラフ（graph-builder の buildNoteGraph）と同じ読み方:
@@ -202,46 +199,15 @@ type NoteEdges = {
  * - noteLinks → 相手の派生元がこのノートなら派生の子（子の側に出るので省く）、それ以外は向きの無いつながり（dcterms:references）
  * - knowledgeLinks → 参照（dcterms:references）
  * - provLinks の informed_by で他ノートを指すもの（他ノートの出力を使った）→ prov:wasInfluencedBy
+ * 関係の抽出（extractNoteRelations）の結果から組む。畳み方・除き方は relation-lines.ts の bulkEdgesFromRelations
+ * （テストから突き合わせるために export している）
  */
-function collectNoteEdges(
+export function collectNoteEdges(
   noteId: string,
   doc: GraphiumDocument,
   parentOf: (targetId: string) => string | undefined,
 ): NoteEdges {
-  const derivedFrom = new Set<string>();
-  const references = new Set<string>();
-  const influencedBy = new Set<string>();
-  if (doc.derivedFromNoteId && doc.derivedFromNoteId !== noteId) derivedFrom.add(doc.derivedFromNoteId);
-  for (const link of doc.noteLinks ?? []) {
-    const target = link.targetNoteId;
-    if (!target || target === noteId) continue;
-    if (noteLinkKind(noteId, parentOf(target)) === "derivation") continue;
-    references.add(target);
-  }
-  for (const page of doc.pages ?? []) {
-    for (const link of page.knowledgeLinks ?? []) {
-      const target = link.targetNoteId;
-      if (!target || target === noteId) continue;
-      // 派生の子を指す線は子の側の wasDerivedFrom に任せる（buildNoteGraph も派生を優先して 1 本に畳む）
-      if (noteLinkKind(noteId, parentOf(target)) === "derivation") continue;
-      references.add(target);
-    }
-    for (const link of page.provLinks ?? []) {
-      // 各ノートの .jsonld と同じく、相手の出力（targetEntityId）まで分かる線だけ
-      if (link.type === "informed_by" && link.targetNoteId && link.targetEntityId && link.targetNoteId !== noteId) {
-        influencedBy.add(link.targetNoteId);
-      }
-    }
-  }
-  // 派生でもある相手は、参照に重ねて書かない
-  for (const id of derivedFrom) references.delete(id);
-  // ノートでない相手（data: / pdf: / url: などの接頭辞つきの素材・出典）は外す。
-  // ノートの ID は接頭辞を持たない。素材や出典は各ノートの .jsonld に素材 Entity として出る
-  // IRI にできない ID（孤立サロゲート）も外す
-  for (const set of [derivedFrom, references, influencedBy]) {
-    for (const id of [...set]) if (id.includes(":") || !isIriSafeId(id)) set.delete(id);
-  }
-  return { derivedFrom: [...derivedFrom], references: [...references], influencedBy: [...influencedBy] };
+  return bulkEdgesFromRelations(noteId, extractNoteRelations(noteId, doc), parentOf, isIriSafeId);
 }
 
 type IndexItem = {

@@ -12,8 +12,6 @@ import type { CaptureIndex } from "../mobile-capture/capture-store";
 import type { MediaIndexEntry } from "../asset-browser/media-index";
 import type { GraphiumIndex } from "../navigation/index-file";
 import { isLinkedEntry, sanitizeMediaLink } from "../linked-files/link-url";
-import { noteLinkKind } from "../../lib/note-link-kind";
-import { parseExternalSource, type ExternalSourceKind } from "../network-graph/external-source";
 import { splitMemoBodyAndSource } from "../mobile-capture/memo-insert";
 import { collectOperationRows, findPlanNotesOf, normalizeOperationName } from "../network-graph/plan-flow";
 import type {
@@ -25,6 +23,7 @@ import type {
 import { stripDocKeyPrefix } from "./note-export";
 import { collectQuoteBlockIds, liveMemoQuoteEntries } from "../memo-quote/memo-quote";
 import type { WikiEntityInfo } from "./export-jsonld";
+import { collectProvExtrasLines } from "./relation-lines";
 
 export type CollectNoteProvExtrasInput = {
   doc: GraphiumDocument;
@@ -101,67 +100,6 @@ function toAssetEntry(e: MediaIndexEntry, derivedFrom: string[]): AssetExportEnt
 }
 
 /**
- * 素材の fileId をそのまま持つ出どころの種類（"pdf:<fileId>" など）。@ で引いた素材の記録は
- * この形で knowledgeLinks に入る（block-link/mention-insert.ts の insertAssetMention）。
- * 種類の一覧は network-graph/external-source.ts。url: は URL、chat: / memo: / shared: は素材でないので入れない
- */
-const ASSET_SOURCE_KINDS: ReadonlySet<ExternalSourceKind> = new Set<ExternalSourceKind>([
-  "pdf",
-  "document",
-  "data",
-  "image",
-  "conversation",
-]);
-
-const nfc = (s: string) => s.normalize("NFC").trim();
-
-/** インライン内容の青い `@ラベル` を集める（別のスタイルで分かれた青文字はつなげて読む） */
-function collectMentionLabels(content: unknown, out: Set<string>): void {
-  if (!Array.isArray(content)) return;
-  let run = "";
-  const flush = () => {
-    const text = run.trim();
-    if (text.startsWith("@") && !text.startsWith("@#")) out.add(nfc(text.slice(1)));
-    run = "";
-  };
-  for (const c of content) {
-    if (c?.type === "text" && c.styles?.textColor === "blue") {
-      run += c.text ?? "";
-      continue;
-    }
-    flush();
-    if (c?.type === "link") collectMentionLabels(c.content, out);
-  }
-  flush();
-}
-
-/**
- * 本文（子ブロックと表のセルを含む）に入っている青い `@ラベル`。
- * 読み方は block-link/mention-paste.ts の mentionLabelsInBlock と同じ（保存のときに本文から消えた
- * つながりを外す note-link-cleanup.ts が使うもの）。あちらは @ メニューや全文の索引まで読み込むので、
- * MCP からも呼ぶこのファイルには持ち込まず、同じ読み方を小さく書いている
- */
-function bodyMentionLabels(blocks: unknown): Set<string> {
-  const out = new Set<string>();
-  const walk = (list: unknown) => {
-    if (!Array.isArray(list)) return;
-    for (const block of list) {
-      if (!block) continue;
-      if (block.type === "table") {
-        for (const row of block.content?.rows ?? []) {
-          for (const cell of row?.cells ?? []) collectMentionLabels(Array.isArray(cell) ? cell : cell?.content, out);
-        }
-      } else {
-        collectMentionLabels(block.content, out);
-      }
-      walk(block.children);
-    }
-  };
-  walk(blocks);
-  return out;
-}
-
-/**
  * doc とその周辺の索引から NoteProvExtras を集める。
  *
  * - sources: sourceUrl→url / sourcePdfFileId→pdf / sourceDocumentFileId→document /
@@ -196,135 +134,19 @@ export function collectNoteProvExtras(input: CollectNoteProvExtrasInput): NotePr
 
   // ── 時刻・フォルダ・計画への所属 ──
   if (doc.modifiedAt) extras.modifiedAt = doc.modifiedAt;
-  const folders = (doc.noteContexts ?? []).filter((f) => typeof f === "string" && f.trim() !== "");
-  if (folders.length > 0) extras.folders = folders;
-  if (doc.partOfPlanNoteId) extras.partOfPlanNoteId = doc.partOfPlanNoteId;
-
-  // ── 出典・派生元 ──
-  const sources: NonNullable<NoteProvExtras["sources"]> = [];
-  if (doc.sourceUrl) {
-    sources.push({ kind: "url", id: doc.sourceUrl, ...(doc.sourceTitle ? { label: doc.sourceTitle } : {}) });
-  }
-  if (doc.sourcePdfFileId) {
-    sources.push({ kind: "pdf", id: doc.sourcePdfFileId, ...(doc.sourcePdfName ? { label: doc.sourcePdfName } : {}) });
-  }
-  if (doc.sourceDocumentFileId) {
-    sources.push({
-      kind: "document",
-      id: doc.sourceDocumentFileId,
-      ...(doc.sourceDocumentName ? { label: doc.sourceDocumentName } : {}),
-    });
-  }
-  if (doc.sourceTextFileId) sources.push({ kind: "text", id: doc.sourceTextFileId });
-  if (doc.derivedFromNoteId) sources.push({ kind: "note", id: doc.derivedFromNoteId });
-  const tpl = doc.templateFrom;
-  const tplId = tpl?.sharedId ?? tpl?.userTemplateId ?? tpl?.officialTemplateId;
-  if (tpl && tplId) sources.push({ kind: "template", id: tplId, ...(tpl.title ? { label: tpl.title } : {}) });
-  if (doc.forkedFrom?.sharedId) sources.push({ kind: "shared", id: doc.forkedFrom.sharedId });
-  if (doc.importSource?.contentHash) {
-    sources.push({
-      kind: "import",
-      id: doc.importSource.contentHash,
-      ...(doc.importSource.path ? { label: doc.importSource.path } : {}),
-    });
-  }
-  // 同じ (kind, id) は 1 つに
-  const seenSource = new Set<string>();
-  const uniqueSources = sources.filter((s) => {
-    const key = `${s.kind}\u0000${s.id}`;
-    if (seenSource.has(key)) return false;
-    seenSource.add(key);
-    return true;
+  // フォルダ・計画への所属・出典・影響・ノート間のつながりは、関係の抽出の結果から組む（relation-lines.ts）
+  const lines = collectProvExtrasLines({
+    doc,
+    noteId,
+    media,
+    refIndex: input.noteIndex ?? input.planContext?.index ?? null,
+    wikiEntities: input.wikiEntities,
   });
-  if (uniqueSources.length > 0) extras.sources = uniqueSources;
-
-  // ── 影響（@ 引用した素材・知識層リンク）──
-  const influences: NonNullable<NoteProvExtras["influences"]> = [];
-  for (const fileId of doc.citedAssetFileIds ?? []) {
-    const entry = media.get(fileId);
-    influences.push({
-      kind: "asset",
-      id: fileId,
-      ...(entry?.type ? { type: entry.type } : {}),
-      ...(entry?.name ? { label: entry.name } : {}),
-    });
-  }
-  // ふつうのノートの knowledgeLinks には、ナレッジへのリンクのほかに、本文の @ でつないだふつうのノートと、
-  // @ で引いた素材（"pdf:<fileId>" のような接頭辞つきの ID）の記録も入る。影響として出すのはナレッジだけ:
-  //   - 素材の記録は、素材の影響として出す。citedAssetFileIds にあれば上で出ているので足さない。
-  //     無ければここで足す（古いノートで、素材への線がここにしか残っていない場合を落とさない）
-  //   - 索引でふつうのノートと分かった相手は、向きの無いつながり（references）に回す
-  //   - それ以外（ナレッジ、索引が無い・索引に相手が無くて見分けられない相手、url: / chat: などの
-  //     素材でない接頭辞）は、今までどおり影響として出す
-  // ナレッジのページとスキルは見分けない（ナレッジのページの knowledgeLinks は出典の引用で、
-  // 相手のノートや資料から影響を受けている。今までどおり、すべて影響として出す）
-  const classifyTargets = !doc.wikiMeta && !doc.skillMeta && (doc.source ?? "human") === "human";
-  const refIndex = input.noteIndex ?? input.planContext?.index ?? null;
-  const indexById = refIndex ? new Map(refIndex.notes.map((n) => [n.noteId, n])) : null;
-  const wikiEntityIds = new Set((input.wikiEntities ?? []).map((w) => w.id));
-  const citedAssets = new Set(doc.citedAssetFileIds ?? []);
-  const linkedNoteIds: string[] = [];
-  const seenTarget = new Set<string>();
-  for (const link of page?.knowledgeLinks ?? []) {
-    const target = link.targetNoteId;
-    if (!target || target === noteId || seenTarget.has(target)) continue;
-    seenTarget.add(target);
-    if (classifyTargets) {
-      const ext = parseExternalSource(target);
-      if (ext && ASSET_SOURCE_KINDS.has(ext.kind) && ext.key) {
-        if (!citedAssets.has(ext.key)) {
-          citedAssets.add(ext.key);
-          const entry = media.get(ext.key);
-          influences.push({
-            kind: "asset",
-            id: ext.key,
-            type: entry?.type ?? ext.kind,
-            ...(entry?.name ? { label: entry.name } : {}),
-          });
-        }
-        continue;
-      }
-      const entry = ext ? undefined : indexById?.get(target);
-      if (entry && !wikiEntityIds.has(target) && (entry.source ?? "human") === "human") {
-        linkedNoteIds.push(target);
-        continue;
-      }
-    }
-    const label = link.targetNoteTitle || input.wikiEntities?.find((w) => w.id === target)?.title;
-    influences.push({ kind: "wiki", id: target, ...(label ? { label } : {}) });
-  }
-  if (influences.length > 0) extras.influences = influences;
-
-  // ── ノート間のつながり（向きの無い参照）──
-  if (indexById) {
-    const references: NonNullable<NoteProvExtras["references"]> = [];
-    const seenRef = new Set<string>();
-    const addReference = (target: string | undefined, withTitle: boolean) => {
-      if (!target || target === noteId || seenRef.has(target)) return;
-      const entry = indexById.get(target);
-      // 索引に無い相手は派生かつながりか決められないので出さない。ゴミ箱の相手も出さない
-      if (!entry || entry.deletedAt) return;
-      if (noteLinkKind(noteId, entry.derivedFromNoteId) === "derivation") return;
-      seenRef.add(target);
-      references.push({ id: target, ...(withTitle && entry.title ? { label: entry.title } : {}) });
-    };
-    for (const link of doc.noteLinks ?? []) addReference(link.targetNoteId, true);
-    // noteLinks に書かれず knowledgeLinks だけに残っている、ふつうのノートへの線も拾う。
-    // 線の記録は、本文から @ の文字を消しても残る。題を付けるのは、本文にその `@題` が残っているか、
-    // 表の行に紐付いているときだけ（確かめられない相手は、これまでの影響と同じく ID だけで出る）
-    if (linkedNoteIds.length > 0) {
-      const labels = bodyMentionLabels(page?.blocks);
-      const rowLinked = new Set<string>();
-      for (const meta of Object.values(page?.tableMeta ?? {})) {
-        for (const id of Object.values(meta?.noteLinks ?? {})) rowLinked.add(id);
-      }
-      for (const target of linkedNoteIds) {
-        const title = indexById.get(target)?.title;
-        addReference(target, rowLinked.has(target) || (!!title && labels.has(nfc(title))));
-      }
-    }
-    if (references.length > 0) extras.references = references;
-  }
+  if (lines.folders) extras.folders = lines.folders;
+  if (lines.partOfPlanNoteId) extras.partOfPlanNoteId = lines.partOfPlanNoteId;
+  if (lines.sources) extras.sources = lines.sources;
+  if (lines.influences) extras.influences = lines.influences;
+  if (lines.references) extras.references = lines.references;
 
   // ── 表の名前と取り込み元 ──
   const tableMeta: NonNullable<NoteProvExtras["tableMeta"]> = {};
