@@ -21,7 +21,7 @@ import {
   buildWikiSnapshots,
   rewriteAnswerFromConversation,
   formatWikiIndexForLLM,
-  isExternalSourceId, findSourceSummaryId, summarizeSource,
+  isSummarySourceId, findSourceSummaryId, summarizeSource,
   type AtomCandidate,
   type ExistingTopicRef,
   type WikiIndexEntry,
@@ -1254,13 +1254,13 @@ describe("formatWikiIndexForLLM - 索引はタイトルのみ（プレビュー�
 });
 
 describe("資料の要約ページ（summary）", () => {
-  it("isExternalSourceId: pdf: / url: だけが要約の対象（Word・ノート・メモは対象外）", () => {
-    expect(isExternalSourceId("pdf:abc")).toBe(true);
-    expect(isExternalSourceId("url:https://example.com")).toBe(true);
+  it("isSummarySourceId: pdf: / url: だけが要約の対象（Word・ノート・メモは対象外）", () => {
+    expect(isSummarySourceId("pdf:abc")).toBe(true);
+    expect(isSummarySourceId("url:https://example.com")).toBe(true);
     // Word はノートとほぼ変わらないので対象外
-    expect(isExternalSourceId("document:xyz")).toBe(false);
-    expect(isExternalSourceId("note-1")).toBe(false);
-    expect(isExternalSourceId("memo:1")).toBe(false);
+    expect(isSummarySourceId("document:xyz")).toBe(false);
+    expect(isSummarySourceId("note-1")).toBe(false);
+    expect(isSummarySourceId("memo:1")).toBe(false);
   });
 
   it("findSourceSummaryId: その資料を出典にする summary だけを返す（トピックや他資料の要約は返さない）", () => {

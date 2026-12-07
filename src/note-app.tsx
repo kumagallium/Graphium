@@ -562,7 +562,7 @@ import {
   planTopicRebuild, type TopicRebuildTarget,
   isIngestInsufficient,
   buildSourceBackedWikiDocument, rebuildSourceBackedWikiDocument,
-  surveySourceForWindows, assignTopicTypes, summarizeSource, findSourceSummaryId, isExternalSourceId,
+  surveySourceForWindows, assignTopicTypes, summarizeSource, findSourceSummaryId, isSummarySourceId,
   rewriteAnswerFromConversation,
   type AnswerRewriteConversationMessage,
 } from "./features/wiki";
@@ -15330,7 +15330,7 @@ export function NoteApp() {
       // 同じ資料の取り込み直しでは 2 枚目を作らず既存の要約ページを書き直す。
       // 失敗しても取り込み全体は止めない（理由はトーストの注記に出す）。
       let summaryNotice: string | undefined;
-      if (isSourceSummariesEnabled() && isExternalSourceId(sourceNoteId) && !isBlankText(result.sourceText) && !signal.aborted) {
+      if (isSourceSummariesEnabled() && isSummarySourceId(sourceNoteId) && !isBlankText(result.sourceText) && !signal.aborted) {
         showStep(tStatic("ingest.stepSummarizing"));
         const summaryLanguage = getGenerationLanguage();
         const summary = await summarizeSource(
@@ -16911,7 +16911,7 @@ export function NoteApp() {
         return { ok: true, sourcesSkipped: rebuildResult.sourcesSkipped };
       } else if (isSummary) {
         const summarySourceId = doc.wikiMeta.derivedFromNotes?.[0];
-        if (typeof doc.wikiMeta.topicMarkdown === "string" && summarySourceId && isExternalSourceId(summarySourceId)) {
+        if (typeof doc.wikiMeta.topicMarkdown === "string" && summarySourceId && isSummarySourceId(summarySourceId)) {
           // 資料の要約ページ（新形式）: 資料本文を読み直して要約を 1 回で書き直す
           // （取り込み直しと同じ経路。前の本文は入力に渡さない）。
           const { resolveSource } = buildTopicSourceResolvers();
