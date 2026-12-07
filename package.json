@@ -176,7 +176,8 @@
       "@vitest/mocker@4": ">=4.1.12 <5",
       "vue@3": ">=3.5.42 <4",
       "@vue/server-renderer@3": ">=3.5.42 <4",
-      "storybook>esbuild": ">=0.28.2 <0.29"
+      "storybook>esbuild": ">=0.28.2 <0.29",
+      "glob@>=11 <15": ">=14.0.6 <15"
     }
   }
 }
