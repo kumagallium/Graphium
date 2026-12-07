@@ -55,6 +55,8 @@ function apiHeaders(
         apiBase: model.apiBase,
         name: model.name,
         rate: model.rate,
+        // 利用者が決めた「画像を読める」（チャットの画像をそのまま見せるかの判定に使う）
+        vision: model.vision,
       });
     }
   }
@@ -157,6 +159,8 @@ export type ModelInfo = {
   api_base: string;
   supports_function_calling: boolean;
   id: string;
+  /** 画像を読めるか（利用者が決めた値）。未設定なら名前から推し量る */
+  vision?: boolean;
   /** トークン単価（1M tokens あたり）。AI 使用量ダッシュボードのコスト計算用 */
   rate?: {
     input: number;

@@ -113,7 +113,7 @@ In the right-hand panel of a material or a note, a few **Related memos** can app
 
 If you see a link, press **Keep**. You can add a short note on what the two share (keeping works without one). Press × on a suggestion that is not a match, and it is not offered there again. Kept connections are listed under **Connections**, just below **Memos** in the left navigation.
 
-If you have set up an AI model, memos you marked with **Spark** also get partners picked by AI. It looks for memos whose topics are far apart but whose way of thinking is the same, and adds one sentence on what is alike. These come first under the memo, with the sentence marked **AI:**. Each memo is sent once, when you mark it (and again only after you edit it): its text and its candidates, up to 800 characters each, go to the same AI model used for polishing and summarizing. To stop this, turn off **Let AI also find related memos** in **Settings** → **AI** → **Knowledge**; the suggestions from embeddings still appear.
+If you have set up an AI model, memos you marked with **Spark** also get partners picked by AI. It looks for memos whose topics are far apart but whose way of thinking is the same, and adds one sentence on what is alike. These come first under the memo, with the sentence marked **AI:**. Each memo is sent once, when you mark it (and again only after you edit it): its text and its candidates, up to 800 characters each, go to the **AI model for voice records** (under Voice notes). To stop this, turn off **Let AI also find related memos** in **Settings** → **AI** → **Knowledge**; the suggestions from embeddings still appear.
 
 ## Putting memos into notes
 

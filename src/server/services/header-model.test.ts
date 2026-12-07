@@ -61,3 +61,15 @@ describe("resolveModelConfig — silent fallback の解消", () => {
     expect(resolveModelConfig(fakeCtx(), { modelName: "Copilot-default" })?.modelId).toBe("default");
   });
 });
+
+describe("resolveModelConfig — 画像を読める（vision）", () => {
+  it("ヘッダーの vision は真偽値のときだけ使う", () => {
+    const base = { provider: "openai-compatible", modelId: "m", apiKey: "k" };
+    const on = resolveModelConfig(fakeCtx({ "X-LLM-API-Key": JSON.stringify({ ...base, vision: true }) }));
+    expect(on?.vision).toBe(true);
+    const off = resolveModelConfig(fakeCtx({ "X-LLM-API-Key": JSON.stringify({ ...base, vision: false }) }));
+    expect(off?.vision).toBe(false);
+    const odd = resolveModelConfig(fakeCtx({ "X-LLM-API-Key": JSON.stringify({ ...base, vision: "true" }) }));
+    expect(odd).not.toHaveProperty("vision");
+  });
+});

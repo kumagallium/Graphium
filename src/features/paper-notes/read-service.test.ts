@@ -2,6 +2,9 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 vi.mock("../../lib/platform", () => ({ apiBase: () => "/api", isTauri: () => true }));
 vi.mock("../settings/store", () => ({ getMeetingAiLLMModel: () => undefined, getMeetingAiModelName: () => "" }));
+// 読むモデルの選び方は vision-model.test.ts で確かめる。ここでは選んだ結果を差し替える
+const choice = vi.hoisted(() => ({ value: { name: "", fellBackFrom: null, tierModels: [] } as Record<string, unknown> }));
+vi.mock("./vision-model", () => ({ choosePaperNotesModel: async () => choice.value }));
 
 import { fitWithin, readPaperNotes } from "./read-service";
 import type { PaperPlaceLine } from "./outline";
@@ -33,7 +36,43 @@ describe("fitWithin", () => {
 });
 
 describe("readPaperNotes", () => {
-  beforeEach(() => vi.restoreAllMocks());
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    choice.value = { name: "", fellBackFrom: null, tierModels: [] };
+  });
+
+  it("どの段のモデルも画像を読めないときは、段のモデル名を添えて案内する", async () => {
+    choice.value = { name: "gpt-oss", fellBackFrom: null, tierModels: ["gpt-oss", "llama"] };
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(JSON.stringify({ code: "MODEL_NO_VISION" }), { status: 400 }),
+    );
+    const err = await readPaperNotes({ steps, outline, image, language: "ja" }).catch((e) => e);
+    expect(err).toBeInstanceOf(CleanupMessageError);
+    expect(String(err.message)).toContain("gpt-oss");
+    expect(String(err.message)).toContain("llama");
+  });
+
+  it("選んだモデルが画像を読めず回したときは、名前を送り、回した元と先を返す", async () => {
+    choice.value = { name: "Gemma 4", fellBackFrom: "gpt-oss" };
+    const f = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(okRes([], "preview/gemma-4-31B-it"));
+    const r = await readPaperNotes({ steps, outline, image, language: "ja" });
+    expect(JSON.parse(f.mock.calls[0][1]!.body as string).model).toBe("Gemma 4");
+    expect(r.model).toBe("preview/gemma-4-31B-it");
+    expect(r.fellBack).toEqual({ from: "gpt-oss", to: "Gemma 4" });
+  });
+
+  it("Web 版は選んだモデルだけをヘッダーに載せる（vision も添える）", async () => {
+    choice.value = {
+      name: "Gemma 4",
+      fellBackFrom: null,
+      config: { id: "x", name: "Gemma 4", provider: "openai-compatible", modelId: "gemma-4", apiKey: "k1", apiBase: "http://h/v1", vision: true },
+    };
+    const f = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(okRes([]));
+    const r = await readPaperNotes({ steps, outline, image, language: "ja" });
+    const header = JSON.parse((f.mock.calls[0][1]!.headers as Record<string, string>)["X-LLM-API-Key"]);
+    expect(header).toMatchObject({ name: "Gemma 4", apiKey: "k1", apiBase: "http://h/v1", vision: true });
+    expect(r.fellBack).toBeNull();
+  });
 
   it("送る形と、読んだ結果の整形（訂正は「訂正: 元 → 新」が初期値）", async () => {
     const f = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(

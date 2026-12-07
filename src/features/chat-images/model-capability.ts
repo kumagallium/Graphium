@@ -15,7 +15,7 @@ export async function resolveChatModelAcceptsImages(): Promise<boolean> {
     const { models, default: defaultName } = await fetchModels();
     const name = getChatSynthesisModelName() || defaultName;
     const m = models.find((x) => x.name === name) ?? models.find((x) => x.name === defaultName);
-    return m ? modelAcceptsImages({ provider: m.provider, modelId: m.model_id, apiBase: m.api_base || undefined }) : false;
+    return m ? modelAcceptsImages({ provider: m.provider, modelId: m.model_id, apiBase: m.api_base || undefined, vision: m.vision }) : false;
   } catch {
     // 判定できないときは読める扱いにしておく。サーバー側でも読めないモデルには
     // 画像を注記に置き換えるので、送っても会話は壊れない

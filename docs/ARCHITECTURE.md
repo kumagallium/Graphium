@@ -293,8 +293,18 @@ talks to LLM and embedding backends.
   empty table cell is written into that cell if the cell is still empty at
   that moment; a correction of a printed cell value, or a cell that is no
   longer empty, becomes a paragraph just below the table that names the row
-  and column. Existing text and cell values are never rewritten. A model that cannot read images is
-  refused with `MODEL_NO_VISION`. Like the other write routes it sits inside
+  and column. Existing text and cell values are never rewritten. The client
+  sends the advanced work model (`getPreciseModelName`, then standard, then
+  light); if that model cannot read images, it picks the first connected model
+  that can among the models assigned to a work level, in the order
+  advanced → standard → light (`src/features/paper-notes/vision-model.ts`);
+  models not assigned to a level are never used, so a photo does not go to a
+  provider the user did not pick. The review list names both models. If none
+  of the three reads images, the error message names them. On the web build only the chosen model's settings go in the
+  `X-LLM-API-Key` header. Whether a model reads images is
+  `modelAcceptsImages` (`src/lib/model-vision.ts`): the user's explicit
+  `vision` on the model wins, otherwise it is guessed from the provider and
+  model ID. A model that cannot read images is refused with `MODEL_NO_VISION`. Like the other write routes it sits inside
   the cross-site write-origin guard, and the result is only a proposal the
   user checks before anything is added to the note.
   The body may also carry `flow: { edges: [{ from, to }] }`: pairs of step

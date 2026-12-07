@@ -240,3 +240,17 @@ describe("写真を選ぶ段: 素材の写真を縮小表示で並べる", () =>
     expect(screen.queryByTestId("paper-notes-gallery")).toBeNull();
   });
 });
+
+describe("確かめる段: 画像を読めるモデルへ回したとき", () => {
+  it("回した元と先のモデル名を出す。回していなければ出さない", () => {
+    setup({ fellBack: { from: "gpt-oss-120b", to: "Gemma 4" } });
+    const line = screen.getByTestId("paper-notes-fell-back");
+    expect(line.textContent).toContain("gpt-oss-120b");
+    expect(line.textContent).toContain("Gemma 4");
+  });
+
+  it("回していなければ出さない", () => {
+    setup();
+    expect(screen.queryByTestId("paper-notes-fell-back")).toBeNull();
+  });
+});

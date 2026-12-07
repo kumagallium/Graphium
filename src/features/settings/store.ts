@@ -1696,6 +1696,8 @@ export type LLMModelConfig = {
   apiBase: string | null;
   /** トークン単価。未設定ならコスト計算をスキップする。 */
   rate?: LLMTokenRate;
+  /** 画像を読めるか（利用者が決めた値）。未設定なら名前から推し量る（lib/model-vision） */
+  vision?: boolean;
 };
 
 /** クライアント保存のモデル一覧を取得 */

@@ -1,9 +1,11 @@
-// チャットに貼った画像を、そのモデルにそのまま見せてよいかの判定。
+// モデルが画像を読めるかの判定。
 //
-// クライアント（送る前に OCR へ切り替えるか決める）とサーバー（読めないモデルに
-// 画像が届いたら文字の注記に置き換える）の両方で同じ規則を使う。
+// チャットに貼った画像・紙の書き込みの写真など、画像を AI に見せる機能で使う。
+// クライアント（送る前に OCR へ切り替える・読めるモデルへ回す）とサーバー（読めないモデルに
+// 画像が届いたら断る・文字の注記に置き換える）の両方で同じ規則を使う。
 //
-// 判定は「確実に読めるもの」だけ true にする控えめな規則:
+// 1. 利用者がモデルの設定で「画像を読める」を決めていれば、その値（vision）を最優先する
+// 2. 決めていなければ名前から推し量る。「確実に読めるもの」だけ true にする控えめな規則:
 //   - Anthropic / Google / Copilot: 現行のチャット向けモデルはすべて画像を読める
 //   - OpenAI（公式）: 画像を読めない古い系列だけ外す
 //   - OpenAI 互換・自前の API Base: モデル名に画像対応の系列名があるときだけ
@@ -14,6 +16,8 @@ export type VisionModelInfo = {
   provider: string;
   modelId: string;
   apiBase?: string | null;
+  /** 利用者が決めた「画像を読める」。未設定（undefined / null）は名前から推し量る */
+  vision?: boolean | null;
 };
 
 /** OpenAI 公式で画像を読めない系列 */
@@ -21,9 +25,10 @@ const OPENAI_TEXT_ONLY_RE = /^(gpt-3\.5|gpt-4(-0314|-0613|-32k.*)?$|o1-mini|o1-p
 
 /** OpenAI 互換のモデル名で、画像を読めると分かっている系列 */
 const COMPATIBLE_VISION_RE =
-  /(vision|[-_.]vl([-_.:]|$)|llava|pixtral|gemma-?3|qwen[\d.]*-?vl|internvl|minicpm-v|moondream|llama-?4|gpt-4o|gpt-4\.1|gpt-5|claude|gemini)/i;
+  /(vision|[-_.]vl([-_.:]|$)|llava|pixtral|gemma-?[34]|qwen[\d.]*-?vl|internvl|minicpm-v|moondream|llama-?4|gpt-4o|gpt-4\.1|gpt-5|claude|gemini)/i;
 
-export function modelAcceptsImages(model: VisionModelInfo | null | undefined): boolean {
+/** 名前（プロバイダーとモデル ID）だけから推し量った値。設定画面の初期値にも使う */
+export function inferModelAcceptsImages(model: VisionModelInfo | null | undefined): boolean {
   if (!model) return false;
   const id = model.modelId ?? "";
   switch (model.provider) {
@@ -44,4 +49,19 @@ export function modelAcceptsImages(model: VisionModelInfo | null | undefined): b
     default:
       return false;
   }
+}
+
+/** 画像を読めるか。利用者が決めた値があればそれ、無ければ名前から推し量った値 */
+export function modelAcceptsImages(model: VisionModelInfo | null | undefined): boolean {
+  if (!model) return false;
+  if (typeof model.vision === "boolean") return model.vision;
+  return inferModelAcceptsImages(model);
+}
+
+/**
+ * 保存する「画像を読める」の値。推し量った値と同じなら undefined（保存しない）。
+ * 決めていない既存のモデルは、あとで名前の規則が良くなったときにその恩恵を受けられるようにする
+ */
+export function visionToStore(model: VisionModelInfo, chosen: boolean): boolean | undefined {
+  return chosen === inferModelAcceptsImages(model) ? undefined : chosen;
 }

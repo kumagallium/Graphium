@@ -32,6 +32,8 @@ export type PaperNotesDialogViewProps = {
   /** 写真を表示する URL（blob / data URL） */
   photoUrl?: string;
   records?: PaperRecord[];
+  /** 選ばれていたモデルが画像を読めず、別のモデルで読んだとき（どちらも表示名）。確かめる段の上に出す */
+  fellBack?: { from: string; to: string } | null;
   /** 入れる場所の候補（本文の並び。行番号は配列の順で 1 から、0 は本文の先頭） */
   outline?: PaperPlaceLine[];
   selectedId?: string | null;
@@ -361,6 +363,7 @@ function ReviewStage({
   photoName = "",
   photoUrl,
   records = [],
+  fellBack = null,
   outline = [],
   selectedId,
   onSelect,
@@ -419,6 +422,11 @@ function ReviewStage({
               {t("paperNotes.summary", { name: photoName, n: String(items.length) })}
             </span>
           </div>
+          {fellBack && (
+            <p role="status" className="mb-2 text-xs text-muted-foreground" data-testid="paper-notes-fell-back">
+              {t("paperNotes.fellBack", { from: fellBack.from, to: fellBack.to })}
+            </p>
+          )}
           {unresolved > 0 && (
             <p role="status" className="mb-2 text-xs text-warning">
               {t("paperNotes.unresolved", { n: String(unresolved) })}

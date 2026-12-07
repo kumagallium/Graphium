@@ -119,6 +119,20 @@ describe("POST /api/paper-notes/read", () => {
     expect(runAgentLoop).not.toHaveBeenCalled();
   });
 
+  it("名前で読めないと推し量るモデルでも、利用者が画像を読めると決めていれば読む", async () => {
+    vi.mocked(resolveModelConfig).mockReturnValue({ provider: "openai-compatible", modelId: "my-private-model", apiBase: "http://x/v1", vision: true } as never);
+    const res = await post({ language: "ja", steps, image: okImage });
+    expect(res.status).toBe(200);
+    expect(runAgentLoop).toHaveBeenCalledTimes(1);
+  });
+
+  it("名前で読めると推し量るモデルでも、読めないと決めていれば MODEL_NO_VISION", async () => {
+    vi.mocked(resolveModelConfig).mockReturnValue({ provider: "anthropic", modelId: "claude-sonnet-5-5", vision: false } as never);
+    const res = await post({ language: "ja", steps, image: okImage });
+    expect((await res.json()).code).toBe("MODEL_NO_VISION");
+    expect(runAgentLoop).not.toHaveBeenCalled();
+  });
+
   it("出力が切れていたら 502・読めない出力も 502", async () => {
     vi.mocked(runAgentLoop).mockResolvedValueOnce({ message: "{", finishReason: "length", model: "m1" } as never);
     expect((await post({ language: "ja", steps, image: okImage })).status).toBe(502);
