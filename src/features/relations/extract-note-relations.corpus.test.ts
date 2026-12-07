@@ -10,7 +10,7 @@ import { buildIndexEntry, legacyOutgoingLinks } from "../navigation/index-file";
 import { buildProvZipFiles, isIriSafeId } from "../prov-export/bulk-export";
 import { noteIriOf } from "../prov-export/note-export";
 import { collectNoteProvExtras } from "../prov-export/note-extras";
-import { upstreamOf } from "../prov-graph/lineage";
+import { legacyReaders, upstreamOfWith } from "../prov-graph/lineage";
 import type { GraphiumDocument } from "../../lib/document-types";
 import { RELATION_SITE_VALUES, type Relation } from "../../lib/prov-types";
 import { parseExternalSource } from "../network-graph/external-source";
@@ -144,7 +144,8 @@ for (const route of ROUTES) {
       for (const c of docs) {
         const doc = reader.readNote(c.id);
         if (!doc) continue; // 本体が読めないときの読み手は索引の写しから読む（関係の対象外）
-        const read = tryRead(() => upstreamOf(c.id, reader));
+        // 比べる相手は前の読み方に固定した版（本番の upstreamOf は関係の抽出から組むので、新しい関数どうしの比較にしない）
+        const read = tryRead(() => upstreamOfWith(c.id, reader, legacyReaders));
         if (read.threw !== undefined) continue;
         const mine = upstreamFromRelations(c.id, doc, extractNoteRelations(c.id, doc), reader);
         expect(mine, c.id).toEqual(read.value);

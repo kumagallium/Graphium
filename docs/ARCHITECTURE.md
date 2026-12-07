@@ -976,8 +976,18 @@ those sites, and `blockContents: false` skips the block walk alone). A note
 with a long edit history costs no more than before. A note whose link
 fields are not well formed is read the way it
 was before (`legacyOutgoingLinks` in `index-file.ts`), so its index entry does
-not change. The other readers (lineage and the step
-graphs) still read the saved note on their own and are not built on it yet. A
+not change. Lineage (`src/features/prov-graph/lineage.ts`, behind the chat's
+lineage tool and the MCP `trace_lineage` / `show_lineage`) reads a note's body
+through the extraction in four places, each with only the sites it needs:
+the upstream links of a note, its `noteLinks`, whether a note was made from a
+given external source, and the upstream of a knowledge page
+(`src/features/prov-graph/lineage-from-relations.ts`). The rules of lineage
+stay where they were (links to the note itself are dropped, the same link is
+folded once, sources of an AI-generated note are not shown), and a note whose
+fields are not well formed is read by the previous code (`legacyUpstreamBody`
+and the other `legacy…` functions), so the tools return the same result. The
+reverse lookup of knowledge pages reads one field directly and is not built on
+the extraction. The step graphs still read the saved note on their own. A
 document whose relation fields are not well formed (a field that is not an
 array, an ID that is not a string, and similar) is still read the way it was
 before, by `src/features/prov-export/relation-lines-legacy.ts`, so the export

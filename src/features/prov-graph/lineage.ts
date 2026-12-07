@@ -47,7 +47,24 @@
 // 読む reader を渡す。
 
 import type { LinkType } from "../../lib/block-link-types";
+import type { GraphiumDocument } from "../../lib/document-types";
+import type { RelationSite } from "../../lib/prov-types";
 import { noteLinkKind } from "../../lib/note-link-kind";
+import { extractNoteRelations } from "../relations/extract-note-relations";
+import {
+  externalSourceIdsFromRelations,
+  KNOWLEDGE_UPSTREAM_SITES,
+  NOTE_LINKS_SITES,
+  SOURCE_SITES,
+  UPSTREAM_SITES,
+  hasWellFormedKnowledgeUpstreamFields,
+  hasWellFormedNoteLinksField,
+  hasWellFormedSourceFields,
+  hasWellFormedUpstreamFields,
+  knowledgeUpstreamFromRelations,
+  noteLinksFromRelations,
+  upstreamFromRelations,
+} from "./lineage-from-relations";
 import type { ProvGraphReader } from "./reader";
 import { isExternalSourceId } from "./source-id";
 
@@ -74,11 +91,36 @@ export type LineageEdge = {
   createdBy?: string;
 };
 
+type NoteLinkLine = { targetNoteId: string; sourceBlockId: string; type: LinkType };
+
+/**
+ * ノートの本体を読む所の読み方。本番（defaultReaders）は、形が整っていれば関係の抽出から、
+ * そうでなければ前の読み方（legacy…）で読む。テストは legacyReaders（常に前の読み方）と突き合わせる。
+ */
+export type LineageBodyReaders = {
+  /** upstreamOf の本体がある経路 */
+  upstreamBody(noteId: string, doc: GraphiumDocument, r: ProvGraphReader): LineageEdge[];
+  /** noteLinksOf の本体がある経路 */
+  noteLinks(noteId: string, doc: GraphiumDocument): NoteLinkLine[];
+  /** notesDerivedFromSource: このノートが外部資料 sourceId を元資料に持つか */
+  derivesFromSource(entryNoteId: string, doc: GraphiumDocument | null, sourceId: string): boolean;
+  /** upstreamKnowledgeOf: ナレッジ層の上流（wikiMeta を持たなければ空） */
+  upstreamKnowledge(noteId: string, doc: GraphiumDocument | null, r: ProvGraphReader): LineageEdge[];
+};
+
 /** ノートから出ている PROV リンク（= 上流）を集める */
 export function upstreamOf(noteId: string, r: ProvGraphReader): LineageEdge[] {
+  return upstreamOfWith(noteId, r, defaultReaders);
+}
+
+export function upstreamOfWith(noteId: string, r: ProvGraphReader, readers: LineageBodyReaders): LineageEdge[] {
   const doc = r.readNote(noteId);
   if (!doc) return upstreamFromIndex(noteId, r);
+  return readers.upstreamBody(noteId, doc, r);
+}
 
+/** upstreamOf の本体がある経路の前の読み方（本体を自前で読んで線を集める） */
+export function legacyUpstreamBody(noteId: string, doc: GraphiumDocument, r: ProvGraphReader): LineageEdge[] {
   const edges: LineageEdge[] = [];
   const seen = new Set<string>();
 
@@ -153,10 +195,14 @@ export function upstreamOf(noteId: string, r: ProvGraphReader): LineageEdge[] {
  * noteLinks のうち派生でない線（本文の @ など）は下流に入れない（connectionsOf）。
  */
 export function downstreamOf(noteId: string, r: ProvGraphReader): LineageEdge[] {
+  return downstreamOfWith(noteId, r, defaultReaders);
+}
+
+export function downstreamOfWith(noteId: string, r: ProvGraphReader, readers: LineageBodyReaders): LineageEdge[] {
   // 起点が外部資料（「この PDF から何を作ったか」）のときは、元資料の項目
   // （sourcePdfFileId 等）を持つノートを探す。この項目は索引にミラーされていないので
   // 本体を読むが、外部資料を起点にしたときだけなので全件読みは許容する
-  if (isExternalSourceId(noteId)) return notesDerivedFromSource(noteId, r);
+  if (isExternalSourceId(noteId)) return notesDerivedFromSource(noteId, r, readers);
 
   const edges: LineageEdge[] = [];
   const seen = new Set<string>();
@@ -171,7 +217,7 @@ export function downstreamOf(noteId: string, r: ProvGraphReader): LineageEdge[] 
 
   // 1) 自ノートの noteLinks が派生先を指している（相手の derivedFromNoteId が自分の線だけ）
   const parentOf = derivedFromLookup(r);
-  for (const link of noteLinksOf(noteId, r)) {
+  for (const link of noteLinksOf(noteId, r, readers)) {
     if (!link.targetNoteId || link.targetNoteId === noteId) continue;
     if (noteLinkKind(noteId, parentOf(link.targetNoteId)) !== "derivation") continue;
     push({
@@ -193,7 +239,7 @@ export function downstreamOf(noteId: string, r: ProvGraphReader): LineageEdge[] 
       ),
   );
   for (const entry of candidates) {
-    for (const edge of upstreamOf(entry.noteId, r)) {
+    for (const edge of upstreamOfWith(entry.noteId, r, readers)) {
       if (edge.noteId !== noteId) continue;
       push({
         ...edge,
@@ -221,22 +267,22 @@ function derivedFromLookup(r: ProvGraphReader): (noteId: string) => string | und
  * （索引は noteLinks の sourceBlockId を targetBlockId に写している。index-file.ts）。
  * v32 以前の索引は via を持たないので、本体が無いと読めない（空）。
  */
-function noteLinksOf(
-  noteId: string,
-  r: ProvGraphReader,
-): { targetNoteId: string; sourceBlockId: string; type: LinkType }[] {
+function noteLinksOf(noteId: string, r: ProvGraphReader, readers: LineageBodyReaders): NoteLinkLine[] {
   const doc = r.readNote(noteId);
-  if (doc) {
-    return (doc.noteLinks ?? []).map((l) => ({
-      targetNoteId: l.targetNoteId,
-      sourceBlockId: l.sourceBlockId ?? "",
-      type: l.type,
-    }));
-  }
+  if (doc) return readers.noteLinks(noteId, doc);
   const entry = r.entries().find((e) => e.noteId === noteId);
   return (entry?.outgoingLinks ?? [])
     .filter((l) => l.via === "noteLink")
     .map((l) => ({ targetNoteId: l.targetNoteId, sourceBlockId: l.targetBlockId ?? "", type: "derived_from" as const }));
+}
+
+/** noteLinksOf の本体がある経路の前の読み方 */
+export function legacyNoteLinks(_noteId: string, doc: GraphiumDocument): NoteLinkLine[] {
+  return (doc.noteLinks ?? []).map((l) => ({
+    targetNoteId: l.targetNoteId,
+    sourceBlockId: l.sourceBlockId ?? "",
+    type: l.type,
+  }));
 }
 
 /**
@@ -285,6 +331,10 @@ function upstreamFromIndex(noteId: string, r: ProvGraphReader): LineageEdge[] {
  * 相手が Knowledge のページでも返す（@ で入れた Knowledge は noteLinks に入らないので通常は来ない）。
  */
 export function connectionsOf(noteId: string, r: ProvGraphReader): LineageEdge[] {
+  return connectionsOfWith(noteId, r, defaultReaders);
+}
+
+export function connectionsOfWith(noteId: string, r: ProvGraphReader, readers: LineageBodyReaders): LineageEdge[] {
   if (isExternalSourceId(noteId)) return [];
   const entries = r.entries();
   const titles = new Map(entries.map((e) => [e.noteId, e.title]));
@@ -305,7 +355,7 @@ export function connectionsOf(noteId: string, r: ProvGraphReader): LineageEdge[]
   };
 
   // 1) 自分の noteLinks のうち、相手が自分から派生していない線
-  for (const link of noteLinksOf(noteId, r)) {
+  for (const link of noteLinksOf(noteId, r, readers)) {
     if (!link.targetNoteId || link.targetNoteId === noteId) continue;
     if (noteLinkKind(noteId, parentOf(link.targetNoteId)) !== "connection") continue;
     push(link.targetNoteId, link.sourceBlockId);
@@ -334,18 +384,12 @@ export function connectionsOf(noteId: string, r: ProvGraphReader): LineageEdge[]
 }
 
 /** 外部資料 ID（pdf:/document:/url:）を元資料に持つノートを探す（upstreamOf の逆） */
-function notesDerivedFromSource(sourceId: string, r: ProvGraphReader): LineageEdge[] {
+function notesDerivedFromSource(sourceId: string, r: ProvGraphReader, readers: LineageBodyReaders): LineageEdge[] {
   const edges: LineageEdge[] = [];
   for (const entry of r.entries()) {
     if (entry.wikiKind) continue; // ナレッジ層は downstreamKnowledgeOf が索引から引く
     const doc = r.readNote(entry.noteId);
-    if (!doc || doc.source === "ai") continue;
-    const ids = [
-      doc.sourcePdfFileId ? `pdf:${doc.sourcePdfFileId}` : null,
-      doc.sourceDocumentFileId ? `document:${doc.sourceDocumentFileId}` : null,
-      doc.sourceUrl ? `url:${doc.sourceUrl}` : null,
-    ];
-    if (!ids.includes(sourceId)) continue;
+    if (!readers.derivesFromSource(entry.noteId, doc, sourceId)) continue;
     edges.push({
       noteId: entry.noteId,
       title: entry.title,
@@ -358,13 +402,33 @@ function notesDerivedFromSource(sourceId: string, r: ProvGraphReader): LineageEd
   return edges;
 }
 
+/** notesDerivedFromSource の前の読み方: 本体が読めて AI 生成でなく、元資料に sourceId を持つか */
+export function legacyDerivesFromSource(_entryNoteId: string, doc: GraphiumDocument | null, sourceId: string): boolean {
+  if (!doc || doc.source === "ai") return false;
+  const ids = [
+    doc.sourcePdfFileId ? `pdf:${doc.sourcePdfFileId}` : null,
+    doc.sourceDocumentFileId ? `document:${doc.sourceDocumentFileId}` : null,
+    doc.sourceUrl ? `url:${doc.sourceUrl}` : null,
+  ];
+  if (!ids.includes(sourceId)) return false;
+  return true;
+}
+
 /**
  * ナレッジ層の上流（このドキュメントが束ねた／抽象化した側）。
  * topic・insight(atom) は derivedFromClaims（メンバー知見）、どの種類も derivedFromNotes
  * （出どころのノート・資料）を見る。wikiMeta を持たないノートは空。
  */
 export function upstreamKnowledgeOf(noteId: string, r: ProvGraphReader): LineageEdge[] {
-  const doc = r.readNote(noteId);
+  return upstreamKnowledgeOfWith(noteId, r, defaultReaders);
+}
+
+export function upstreamKnowledgeOfWith(noteId: string, r: ProvGraphReader, readers: LineageBodyReaders): LineageEdge[] {
+  return readers.upstreamKnowledge(noteId, r.readNote(noteId), r);
+}
+
+/** upstreamKnowledgeOf の前の読み方（wikiMeta の本体を直接読む） */
+export function legacyUpstreamKnowledge(noteId: string, doc: GraphiumDocument | null, r: ProvGraphReader): LineageEdge[] {
   const meta = doc?.wikiMeta;
   if (!meta) return [];
 
@@ -396,6 +460,10 @@ export function upstreamKnowledgeOf(noteId: string, r: ProvGraphReader): Lineage
  * - このノートが知見(claim)なら、それをメンバーに持つ topic / insight(atom) を探す
  * - このノートがノート/知見なら、それを出どころにする claim・トピック・回答ページなどを探す
  * 対象は wikiKind で絞ってから readNote() する（全 wiki を無条件に読まない）。
+ *
+ * 本体の読み方は関係の抽出に乗せ替えていない: 見るのは derivedFromClaims の 1 欄の includes だけで、
+ * 線を集めていない（site を絞った抽出に替えても、topic・atom の本体ごとに関係の配列を作るぶん
+ * 得が無い。traceLineage の下流では何十回も呼ばれる）。
  */
 export function downstreamKnowledgeOf(noteId: string, r: ProvGraphReader): LineageEdge[] {
   const entries = r.entries();
@@ -500,15 +568,24 @@ export function traceLineage(
   options: { direction?: "upstream" | "downstream" | "both"; depth?: number },
   r: ProvGraphReader,
 ): LineageResult {
+  return traceLineageWith(noteId, options, r, defaultReaders);
+}
+
+export function traceLineageWith(
+  noteId: string,
+  options: { direction?: "upstream" | "downstream" | "both"; depth?: number },
+  r: ProvGraphReader,
+  readers: LineageBodyReaders,
+): LineageResult {
   const { direction = "both", depth = 2 } = options;
   const titles = new Map(r.entries().map((e) => [e.noteId, e.title]));
   const titleOf = (id: string) => titles.get(id) ?? "";
 
   // PROV 層とナレッジ層を合わせて辿る。既存ノート（wikiMeta なし）では
   // ナレッジ層側は常に空を返すので、PROV 層のみの挙動は変わらない。
-  const upstreamStep = (id: string) => [...upstreamOf(id, r), ...upstreamKnowledgeOf(id, r)];
+  const upstreamStep = (id: string) => [...upstreamOfWith(id, r, readers), ...upstreamKnowledgeOfWith(id, r, readers)];
   const downstreamStep = (id: string) => [
-    ...downstreamOf(id, r),
+    ...downstreamOfWith(id, r, readers),
     ...downstreamKnowledgeOf(id, r),
   ];
 
@@ -516,7 +593,49 @@ export function traceLineage(
   const upstream = direction === "downstream" ? [] : walk(noteId, depth, upstreamStep, titleOf);
   const downstream = direction === "upstream" ? [] : walk(noteId, depth, downstreamStep, titleOf);
   const listed = new Set([...upstream, ...downstream].map((n) => n.noteId));
-  const connections = walk(noteId, 1, (id) => connectionsOf(id, r), titleOf).filter((n) => !listed.has(n.noteId));
+  const connections = walk(noteId, 1, (id) => connectionsOfWith(id, r, readers), titleOf).filter((n) => !listed.has(n.noteId));
 
   return { noteId, upstream, downstream, connections };
 }
+
+// ── 本体の読み方（前の読み方 / 本番） ──
+
+/** 常に前の読み方（テストの突き合わせの相手） */
+export const legacyReaders: LineageBodyReaders = {
+  upstreamBody: legacyUpstreamBody,
+  noteLinks: legacyNoteLinks,
+  derivesFromSource: legacyDerivesFromSource,
+  upstreamKnowledge: legacyUpstreamKnowledge,
+};
+
+/**
+ * 抽出は読み手が要る site だけを読む（来歴は、ブロックの中身・活動・版・表の行などを読まない。
+ * 指定していない site の欄は、読みも歩きもしない）
+ */
+const relationsOf = (noteId: string, doc: GraphiumDocument, sites: ReadonlySet<RelationSite>) =>
+  extractNoteRelations(noteId, doc, { blockContents: false, sites });
+
+/**
+ * 本番。形が整っている（判定が true）ときだけ関係の抽出から線を組み、そうでなければ前の読み方のまま。
+ * 判定は lineage-from-relations.ts の hasWellFormed…（前の読み方と結果・例外が同じになる形だけ true）。
+ * 結果が前の読み方と同じになる範囲は、保存された JSON として現れうる入力。読むと投げる getter・Proxy を持つ
+ * メモリ上の文書は対象外（抽出は読み手が要る site の欄しか読まないが、getter の呼び出しまでは前の読み方と揃えない）。
+ */
+export const defaultReaders: LineageBodyReaders = {
+  upstreamBody: (noteId, doc, r) =>
+    hasWellFormedUpstreamFields(doc)
+      ? upstreamFromRelations(noteId, doc, relationsOf(noteId, doc, UPSTREAM_SITES), r)
+      : legacyUpstreamBody(noteId, doc, r),
+  noteLinks: (noteId, doc) =>
+    hasWellFormedNoteLinksField(doc) ? noteLinksFromRelations(relationsOf(noteId, doc, NOTE_LINKS_SITES)) : legacyNoteLinks(noteId, doc),
+  derivesFromSource: (entryNoteId, doc, sourceId) => {
+    if (!doc || !hasWellFormedSourceFields(doc)) return legacyDerivesFromSource(entryNoteId, doc, sourceId);
+    if (doc.source === "ai") return false;
+    return externalSourceIdsFromRelations(relationsOf(entryNoteId, doc, SOURCE_SITES)).includes(sourceId);
+  },
+  upstreamKnowledge: (noteId, doc, r) => {
+    if (!doc || !hasWellFormedKnowledgeUpstreamFields(doc)) return legacyUpstreamKnowledge(noteId, doc, r);
+    if (!doc.wikiMeta) return [];
+    return knowledgeUpstreamFromRelations(noteId, doc.wikiMeta.kind, relationsOf(noteId, doc, KNOWLEDGE_UPSTREAM_SITES), r);
+  },
+};
