@@ -8,7 +8,7 @@ import { FileText, Library, Lightbulb, Maximize2, NotebookPen, Workflow, X } fro
 import { DIALOG_LAYER } from "@/ui/z-layers";
 import { useT } from "../../i18n";
 import type { FlowGraphData, FlowNoteRef } from "./activity-graph-adapter";
-import type { LevelFlow } from "./lineage-flow-builder";
+import { toggleInlineKey, type LevelFlow } from "./lineage-flow-builder";
 import type { LineageStackModel, StackNode, StackNodeKind } from "./lineage-stack-model";
 import { KIND_PALETTE } from "./flow-palette";
 import {
@@ -404,7 +404,7 @@ export function LineageFlowView({
 }: {
   stack: LineageStackModel;
   /** 段のノード id → その段の図。panel から注入する（memo 化は呼び出し側） */
-  getLevelFlow: (nodeId: string, nextId?: string) => LevelFlow;
+  getLevelFlow: (nodeId: string, nextId?: string, opened?: ReadonlySet<string>) => LevelFlow;
   /** 「ノートを開く」（サイドピーク） */
   onOpen?: (node: StackNode) => void;
   canOpen?: (node: StackNode) => boolean;
@@ -420,6 +420,8 @@ export function LineageFlowView({
   const [diagramToggled, setDiagramToggled] = useState<Map<string, boolean>>(() => new Map());
   // 「ほかに N 件」を開いている元の行（ノード id）
   const [siblingsOpen, setSiblingsOpen] = useState<Set<string>>(() => new Set());
+  // 計画の段の「手順を表示」の図で、その場で開いた入れ子の工程（段のノード id → 工程の鍵の集合）
+  const [inlineOpen, setInlineOpen] = useState<Map<string, Set<string>>>(() => new Map());
   // 計画の段の「手順を表示」。図全体で 1 つ（すべての計画の段で共通）、端末ごとに覚える
   const [showSteps, setShowSteps] = useState<boolean>(readShowSteps);
   const toggleSteps = useCallback(() => {
@@ -437,6 +439,7 @@ export function LineageFlowView({
     setPath(initialPathRef.current);
     setDiagramToggled(new Map());
     setSiblingsOpen(new Set());
+    setInlineOpen(new Map());
   }, [modelKey]);
 
   // Esc で全画面を閉じる
@@ -466,6 +469,18 @@ export function LineageFlowView({
   };
 
   const openRef = (levelIndex: number, ref: FlowNoteRef) => {
+    // 入れ子の工程を図の中でその場に開く／畳む（経路は伸ばさない）。札にも帯の「畳む」にも付く
+    if (ref.inline) {
+      const levelId = validPath[levelIndex];
+      if (!levelId) return;
+      const key = ref.inline;
+      setInlineOpen((prev) => {
+        const next = new Map(prev);
+        next.set(levelId, toggleInlineKey(next.get(levelId) ?? new Set(), key));
+        return next;
+      });
+      return;
+    }
     const target = ref.noteId;
     if (!target) return;
     // 「ノートを開く」: 経路には積まず、サイドピークで開く。stack に無ければ何もしない
@@ -527,7 +542,7 @@ export function LineageFlowView({
 
   const rows = validPath.map((id, i) => {
     const node = stack.nodes[id];
-    const flow = getLevelFlow(id, validPath[i + 1]);
+    const flow = getLevelFlow(id, validPath[i + 1], inlineOpen.get(id));
     if (i < lastIndex) {
       // 元にしたもの。押すとそこを注目に戻す。同じ元から作ったほかのものは畳む
       const others = childGroupsOf(stack, node)

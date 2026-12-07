@@ -593,18 +593,41 @@
               }
             },
             {
-              "id": "plan-finish::note:plan-finish",
-              "name": "仕上げ",
-              "params": [
-                {
-                  "label": "手順はまだありません"
-                }
-              ],
+              "id": "plan-finish::note:step-glaze",
+              "name": "つや出し",
+              "params": [],
               "noteRef": {
-                "noteId": "plan-finish",
-                "tableBlockId": "lineage",
-                "rowIndex": 3,
-                "action": "open"
+                "noteId": "step-glaze",
+                "tableBlockId": "tbl-finish",
+                "rowIndex": 1,
+                "rowId": "row_glaze",
+                "action": "expand",
+                "inline": "plan-finish>step-glaze"
+              },
+              "group": {
+                "id": "plan-finish",
+                "label": "仕上げ",
+                "index": 3,
+                "openRef": {
+                  "noteId": "plan-finish",
+                  "tableBlockId": "lineage",
+                  "rowIndex": 3,
+                  "action": "open"
+                }
+              }
+            },
+            {
+              "id": "plan-finish::row:tbl-finish:2",
+              "name": "盛り付け",
+              "params": [],
+              "noteRef": {
+                "noteId": null,
+                "tableBlockId": "tbl-finish",
+                "rowIndex": 2,
+                "state": "unlinked",
+                "rowId": "row_serve",
+                "action": "open",
+                "readOnly": true
               },
               "group": {
                 "id": "plan-finish",
@@ -995,6 +1018,12 @@
               "target": "step-bake::inline_output_ent_loaf"
             },
             {
+              "id": "procedure-used:step-bake::inline_output_ent_loaf->plan-finish::note:step-glaze",
+              "kind": "used",
+              "source": "step-bake::inline_output_ent_loaf",
+              "target": "plan-finish::note:step-glaze"
+            },
+            {
               "id": "procedure-planned:step-knead->step-proof",
               "kind": "planned",
               "source": "step-knead::s-knead",
@@ -1016,10 +1045,10 @@
               "userLabel": "追加の粉"
             },
             {
-              "id": "procedure-planned:step-bake->plan-finish",
+              "id": "procedure-planned:plan-finish>step-glaze->plan-finish>row:tbl-finish:2",
               "kind": "planned",
-              "source": "step-bake::s-bake",
-              "target": "plan-finish::note:plan-finish"
+              "source": "plan-finish::note:step-glaze",
+              "target": "plan-finish::row:tbl-finish:2"
             }
           ]
         },

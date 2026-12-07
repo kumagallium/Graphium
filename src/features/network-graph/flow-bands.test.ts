@@ -88,3 +88,53 @@ describe("toAbsoluteLayout", () => {
     expect(abs.get("out")).toEqual({ x: 500, y: 500 });
   });
 });
+
+describe("入れ子の帯", () => {
+  const nested: N[] = [
+    { id: "group:outer", type: "band", position: { x: 0, y: 0 }, style: { width: 10, height: 10 } },
+    { id: "group:inner", type: "band", position: { x: 0, y: 0 }, style: { width: 10, height: 10 }, band: "group:outer" },
+    { id: "a", type: "step", position: { x: 100, y: 200 }, measured: { width: 100, height: 40 }, band: "group:inner" },
+    { id: "b", type: "step", position: { x: 400, y: 300 }, measured: { width: 100, height: 40 }, band: "group:outer" },
+  ];
+
+  it("外側の帯は、直接の工程と内側の帯の矩形の両方を囲む", () => {
+    const out = fitBandsToMembers(nested, bandOf);
+    const inner = out[1];
+    expect(inner.position).toEqual({ x: 100 - BAND_PADDING.left, y: 200 - BAND_PADDING.top });
+    const innerW = 100 + BAND_PADDING.left + BAND_PADDING.right;
+    const innerH = 40 + BAND_PADDING.top + BAND_PADDING.bottom;
+    expect(inner.style).toEqual({ width: innerW, height: innerH });
+    const outer = out[0];
+    // 左上は内側の帯の左上、右下は工程 b の右下
+    expect(outer.position).toEqual({ x: inner.position.x - BAND_PADDING.left, y: inner.position.y - BAND_PADDING.top });
+    expect(outer.style).toEqual({
+      width: 500 - inner.position.x + BAND_PADDING.left + BAND_PADDING.right,
+      height: 340 - inner.position.y + BAND_PADDING.top + BAND_PADDING.bottom,
+    });
+  });
+
+  it("中身が内側の帯だけの帯も囲み、2 回目は同じ参照を返す", () => {
+    const only = nested.filter((n) => n.id !== "b");
+    const once = fitBandsToMembers(only, bandOf);
+    const inner = once[1];
+    const outer = once[0];
+    expect(outer.position).toEqual({ x: inner.position.x - BAND_PADDING.left, y: inner.position.y - BAND_PADDING.top });
+    expect(outer.style?.width).toBe((inner.style!.width as number) + BAND_PADDING.left + BAND_PADDING.right);
+    expect(fitBandsToMembers(once, bandOf)).toBe(once);
+  });
+});
+
+describe("toAbsoluteLayout（2 段）", () => {
+  it("帯の中の帯の相対座標を外側から足し合わせる", () => {
+    const positions = new Map([
+      ["outer", { x: 10, y: 20, width: 400, height: 300 }],
+      ["inner", { x: 16, y: 40, width: 200, height: 100 }],
+      ["a", { x: 16, y: 40 }],
+    ]);
+    const parents: Record<string, string> = { inner: "outer", a: "inner" };
+    const abs = toAbsoluteLayout(positions, (id) => parents[id] ?? null);
+    expect(abs.get("outer")).toEqual({ x: 10, y: 20, width: 400, height: 300 });
+    expect(abs.get("inner")).toEqual({ x: 26, y: 60, width: 200, height: 100 });
+    expect(abs.get("a")).toEqual({ x: 42, y: 100 });
+  });
+});

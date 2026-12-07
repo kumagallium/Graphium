@@ -174,3 +174,23 @@ describe("StepNodeCard — ステップのメモの印", () => {
     off({ activity: baseActivity({ noteRef: { noteId: "n", title: "t" } as any }) });
   });
 });
+
+describe("StepNodeCard — その場で開く札", () => {
+  beforeEach(() => {
+    syncLocale("ja");
+  });
+  afterEach(() => {
+    syncLocale("en");
+  });
+
+  it("noteRef.inline があり action が open でない札は「ここに開く」になる", () => {
+    const data: StepNodeData = {
+      activity: baseActivity({
+        noteRef: { noteId: "n1", tableBlockId: "t", rowIndex: 0, inline: "k1" },
+      }),
+      onOpenNoteRef: () => {},
+    };
+    renderCard(data);
+    expect(screen.getByText("ここに開く")).toBeTruthy();
+  });
+});

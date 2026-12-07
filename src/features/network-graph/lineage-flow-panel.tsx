@@ -68,11 +68,13 @@ export function LineageFlowPanel({
       return flow;
     };
     // 計画の段は「手順を表示」の図（steps）も持つ。次の段が計画の工程なら、その帯に印を付ける
-    return (nodeId: string, nextId?: string): LevelFlow => {
+    return (nodeId: string, nextId?: string, opened?: ReadonlySet<string>): LevelFlow => {
       const base = build(nodeId);
       if (!model || base.kind !== "plan") return base;
       const focus = nextId && planHasOperation(base, nextId) ? nextId : null;
-      const key = `plan-steps:${nodeId}>${focus ?? ""}`;
+      // その場で開いた工程の組ごとに作り分ける（同じ組なら同じ参照を返し、図を作り直させない）
+      const openedKey = opened && opened.size > 0 ? [...opened].sort().join("|") : "";
+      const key = `plan-steps:${nodeId}>${focus ?? ""}>${openedKey}`;
       const hit = cache.get(key);
       if (hit) return hit;
       const flow = withPlanSteps(
@@ -84,6 +86,7 @@ export function LineageFlowPanel({
           stack: model,
           focusOperationId: focus,
           currentId,
+          opened,
           labels: procLabels,
         },
         nodeId,
