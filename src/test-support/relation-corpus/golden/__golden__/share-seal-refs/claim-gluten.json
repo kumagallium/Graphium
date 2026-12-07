@@ -1,0 +1,30 @@
+{
+  "referencedSourceIds": {
+    "app": [
+      "step-knead",
+      "pdf:file-pdf-1",
+      "conversation:conv-claude-code-sess1",
+      "url:https://example.com/article",
+      "chat:chat-1",
+      "document:file-doc-1",
+      "step-proof",
+      "pdf:file-pdf-2",
+      "pdf:file-pdf-3",
+      "url:https://example.com/checked-only"
+    ],
+    "raw": "<app と同じ>"
+  },
+  "sealMediaRefs": {
+    "serverFs": {
+      "file-pdf-1": [],
+      "file-doc-1": [],
+      "conv-claude-code-sess1": []
+    },
+    "filesystem": {
+      "file-pdf-1": [],
+      "file-doc-1": [],
+      "conv-claude-code-sess1": []
+    }
+  },
+  "blockMediaNames": {}
+}

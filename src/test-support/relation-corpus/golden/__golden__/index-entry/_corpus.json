@@ -1,0 +1,168 @@
+{
+  "incomingReferencesMap": {
+    "plan-bread": [],
+    "plan-finish": [
+      "plan-bread"
+    ],
+    "step-knead": [
+      "plan-bread",
+      "step-proof",
+      "step-bake",
+      "plan-archived",
+      "claim-gluten",
+      "legacy-v1",
+      "legacy-v2",
+      "future-same-version",
+      "future-newer-version",
+      "future-wiki"
+    ],
+    "step-proof": [
+      "plan-bread",
+      "step-bake",
+      "legacy-v3"
+    ],
+    "step-bake": [
+      "plan-bread",
+      "step-glaze",
+      "derived-roll"
+    ],
+    "step-glaze": [
+      "plan-finish"
+    ],
+    "derived-roll": [
+      "step-bake"
+    ],
+    "trashed-note": [
+      "plan-bread",
+      "mentions-hub"
+    ],
+    "archived-note": [
+      "plan-bread",
+      "mentions-hub"
+    ],
+    "plan-trashed": [],
+    "plan-archived": [],
+    "note-a": [
+      "mentions-hub",
+      "origin-multi",
+      "legacy-v1",
+      "future-same-version",
+      "future-newer-version"
+    ],
+    "note-b": [
+      "archived-note",
+      "mentions-hub",
+      "legacy-v2",
+      "multi-page"
+    ],
+    "note-c": [
+      "mentions-hub"
+    ],
+    "mentions-hub": [],
+    "origin-url": [],
+    "origin-pdf": [],
+    "origin-document": [],
+    "origin-text": [],
+    "origin-tpl-shared": [],
+    "origin-tpl-user": [],
+    "origin-tpl-official": [],
+    "origin-fork": [],
+    "origin-import": [],
+    "origin-shared": [],
+    "origin-multi": [],
+    "media-blocks": [],
+    "step-table-source": [],
+    "cited-conversation": [],
+    "cites-shared": [],
+    "memo-quote-note": [],
+    "edit-history-note": [],
+    "chat-note": [],
+    "claim-gluten": [
+      "mentions-hub",
+      "claim-archived",
+      "topic-bread",
+      "atom-temperature",
+      "legacy-v3"
+    ],
+    "claim-trashed": [
+      "mentions-hub"
+    ],
+    "claim-archived": [
+      "mentions-hub"
+    ],
+    "claim-overproof": [],
+    "topic-bread": [],
+    "topic-other": [
+      "topic-bread"
+    ],
+    "atom-temperature": [],
+    "atom-time": [],
+    "summary-knead": [],
+    "answer-ferment": [],
+    "skill-summarize": [],
+    "legacy-v1": [],
+    "legacy-v2": [],
+    "legacy-v3": [],
+    "legacy-v4": [],
+    "legacy-v5": [],
+    "future-same-version": [],
+    "future-newer-version": [],
+    "future-wiki": [],
+    "future-skill": [],
+    "multi-page": []
+  },
+  "knowledgeMap": {
+    "step-knead": [
+      "claim-gluten",
+      "claim-trashed",
+      "summary-knead",
+      "future-wiki"
+    ],
+    "pdf:file-pdf-1": [
+      "claim-gluten",
+      "answer-ferment",
+      "future-wiki"
+    ],
+    "url:https://example.com/article": [
+      "claim-gluten",
+      "topic-bread"
+    ],
+    "chat:chat-1": [
+      "claim-gluten"
+    ],
+    "memo:memo-1": [
+      "claim-gluten",
+      "topic-other"
+    ],
+    "document:file-doc-1": [
+      "claim-gluten",
+      "claim-overproof",
+      "answer-ferment"
+    ],
+    "conversation:conv-claude-code-sess1": [
+      "claim-gluten"
+    ],
+    "note-a": [
+      "claim-archived",
+      "topic-bread"
+    ],
+    "step-proof": [
+      "claim-overproof"
+    ],
+    "data:file-csv-1": [
+      "claim-overproof"
+    ],
+    "image:file-img-2": [
+      "claim-overproof"
+    ],
+    "shared:shared-9": [
+      "claim-overproof"
+    ],
+    "claim-gluten": [
+      "atom-temperature"
+    ],
+    "note-b": [
+      "answer-ferment"
+    ]
+  }
+}

@@ -1,0 +1,477 @@
+{
+  "noteGraph": {
+    "nodes": [
+      {
+        "id": "answer-ferment",
+        "title": "発酵は何分？",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": true,
+        "wikiKind": "answer"
+      },
+      {
+        "id": "pdf:file-pdf-1",
+        "title": "パンの本.pdf",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "pdf",
+        "externalUrl": "media-server://file-pdf-1"
+      },
+      {
+        "id": "document:file-doc-1",
+        "title": "手順書.docx",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "document",
+        "externalUrl": "file-media://file-doc-1",
+        "mediaFileId": "file-doc-1",
+        "mediaType": "document"
+      },
+      {
+        "id": "note-b",
+        "title": "ノートB",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "origin-pdf",
+        "title": "パンの本のノート",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "origin-multi",
+        "title": "出どころが多いノート",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "claim-gluten",
+        "title": "グルテンが粘りを作る",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "claim"
+      },
+      {
+        "id": "legacy-v3",
+        "title": "古い形 v3",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "future-wiki",
+        "title": "知らない欄のある知見",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "claim"
+      },
+      {
+        "id": "claim-overproof",
+        "title": "過発酵は生地を弱くする",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "claim"
+      },
+      {
+        "id": "archived-note",
+        "title": "しまったメモ",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "mentions-hub",
+        "title": "つながりの見本",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "legacy-v2",
+        "title": "古い形 v2",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "multi-page",
+        "title": "2 ページあるノート",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      }
+    ],
+    "edges": [
+      {
+        "source": "archived-note",
+        "target": "note-b",
+        "sourceBlockLabel": "しまったメモのメモ",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "archived-note",
+        "sourceBlockLabel": "@しまったメモ",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "note-b",
+        "sourceBlockLabel": "参照: @ノートB",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "claim-gluten",
+        "sourceBlockLabel": "@グルテン の話",
+        "relation": "reference"
+      },
+      {
+        "source": "pdf:file-pdf-1",
+        "target": "origin-pdf",
+        "relation": "used"
+      },
+      {
+        "source": "pdf:file-pdf-1",
+        "target": "origin-multi",
+        "relation": "used"
+      },
+      {
+        "source": "pdf:file-pdf-1",
+        "target": "claim-gluten",
+        "relation": "used"
+      },
+      {
+        "source": "document:file-doc-1",
+        "target": "claim-gluten",
+        "relation": "used"
+      },
+      {
+        "source": "document:file-doc-1",
+        "target": "claim-overproof",
+        "relation": "used"
+      },
+      {
+        "source": "pdf:file-pdf-1",
+        "target": "answer-ferment",
+        "relation": "used"
+      },
+      {
+        "source": "document:file-doc-1",
+        "target": "answer-ferment",
+        "relation": "used"
+      },
+      {
+        "source": "note-b",
+        "target": "answer-ferment",
+        "relation": "derived"
+      },
+      {
+        "source": "legacy-v2",
+        "target": "note-b",
+        "sourceBlockLabel": "生地",
+        "relation": "reference"
+      },
+      {
+        "source": "legacy-v3",
+        "target": "claim-gluten",
+        "sourceBlockLabel": "焼き上がり",
+        "relation": "reference"
+      },
+      {
+        "source": "pdf:file-pdf-1",
+        "target": "legacy-v3",
+        "relation": "used"
+      },
+      {
+        "source": "pdf:file-pdf-1",
+        "target": "future-wiki",
+        "relation": "used"
+      },
+      {
+        "source": "multi-page",
+        "target": "note-b",
+        "sourceBlockLabel": "粉 を使う@ノートB",
+        "relation": "reference"
+      }
+    ]
+  },
+  "noteGraphWithMemos": {
+    "nodes": [
+      {
+        "id": "answer-ferment",
+        "title": "発酵は何分？",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": true,
+        "wikiKind": "answer"
+      },
+      {
+        "id": "pdf:file-pdf-1",
+        "title": "パンの本.pdf",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "pdf",
+        "externalUrl": "media-server://file-pdf-1"
+      },
+      {
+        "id": "document:file-doc-1",
+        "title": "手順書.docx",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "document",
+        "externalUrl": "file-media://file-doc-1",
+        "mediaFileId": "file-doc-1",
+        "mediaType": "document"
+      },
+      {
+        "id": "note-b",
+        "title": "ノートB",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "origin-pdf",
+        "title": "パンの本のノート",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "origin-multi",
+        "title": "出どころが多いノート",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "claim-gluten",
+        "title": "グルテンが粘りを作る",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "claim"
+      },
+      {
+        "id": "legacy-v3",
+        "title": "古い形 v3",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "future-wiki",
+        "title": "知らない欄のある知見",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "claim"
+      },
+      {
+        "id": "claim-overproof",
+        "title": "過発酵は生地を弱くする",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "claim"
+      },
+      {
+        "id": "archived-note",
+        "title": "しまったメモ",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "mentions-hub",
+        "title": "つながりの見本",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "legacy-v2",
+        "title": "古い形 v2",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "multi-page",
+        "title": "2 ページあるノート",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "memo:memo-1",
+        "title": "生地は耳たぶくらいの固さ",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "memo"
+      }
+    ],
+    "edges": [
+      {
+        "source": "archived-note",
+        "target": "note-b",
+        "sourceBlockLabel": "しまったメモのメモ",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "archived-note",
+        "sourceBlockLabel": "@しまったメモ",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "note-b",
+        "sourceBlockLabel": "参照: @ノートB",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "claim-gluten",
+        "sourceBlockLabel": "@グルテン の話",
+        "relation": "reference"
+      },
+      {
+        "source": "pdf:file-pdf-1",
+        "target": "origin-pdf",
+        "relation": "used"
+      },
+      {
+        "source": "pdf:file-pdf-1",
+        "target": "origin-multi",
+        "relation": "used"
+      },
+      {
+        "source": "pdf:file-pdf-1",
+        "target": "claim-gluten",
+        "relation": "used"
+      },
+      {
+        "source": "document:file-doc-1",
+        "target": "claim-gluten",
+        "relation": "used"
+      },
+      {
+        "source": "document:file-doc-1",
+        "target": "claim-overproof",
+        "relation": "used"
+      },
+      {
+        "source": "pdf:file-pdf-1",
+        "target": "answer-ferment",
+        "relation": "used"
+      },
+      {
+        "source": "document:file-doc-1",
+        "target": "answer-ferment",
+        "relation": "used"
+      },
+      {
+        "source": "note-b",
+        "target": "answer-ferment",
+        "relation": "derived"
+      },
+      {
+        "source": "legacy-v2",
+        "target": "note-b",
+        "sourceBlockLabel": "生地",
+        "relation": "reference"
+      },
+      {
+        "source": "legacy-v3",
+        "target": "claim-gluten",
+        "sourceBlockLabel": "焼き上がり",
+        "relation": "reference"
+      },
+      {
+        "source": "pdf:file-pdf-1",
+        "target": "legacy-v3",
+        "relation": "used"
+      },
+      {
+        "source": "pdf:file-pdf-1",
+        "target": "future-wiki",
+        "relation": "used"
+      },
+      {
+        "source": "multi-page",
+        "target": "note-b",
+        "sourceBlockLabel": "粉 を使う@ノートB",
+        "relation": "reference"
+      },
+      {
+        "source": "memo:memo-1",
+        "target": "pdf:file-pdf-1",
+        "relation": "used",
+        "weak": true
+      }
+    ]
+  },
+  "oneHop": {
+    "nodes": [
+      {
+        "id": "answer-ferment",
+        "title": "発酵は何分？",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": true,
+        "wikiKind": "answer"
+      },
+      {
+        "id": "pdf:file-pdf-1",
+        "title": "パンの本.pdf",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "pdf",
+        "externalUrl": "media-server://file-pdf-1"
+      },
+      {
+        "id": "document:file-doc-1",
+        "title": "手順書.docx",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "document",
+        "externalUrl": "file-media://file-doc-1",
+        "mediaFileId": "file-doc-1",
+        "mediaType": "document"
+      },
+      {
+        "id": "note-b",
+        "title": "ノートB",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      }
+    ],
+    "edges": [
+      {
+        "source": "pdf:file-pdf-1",
+        "target": "answer-ferment",
+        "relation": "used"
+      },
+      {
+        "source": "document:file-doc-1",
+        "target": "answer-ferment",
+        "relation": "used"
+      },
+      {
+        "source": "note-b",
+        "target": "answer-ferment",
+        "relation": "derived"
+      }
+    ]
+  }
+}

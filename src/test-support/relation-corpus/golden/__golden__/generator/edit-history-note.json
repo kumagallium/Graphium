@@ -1,0 +1,222 @@
+{
+  "app": {
+    "@context": {
+      "prov": "http://www.w3.org/ns/prov#",
+      "graphium": "https://kumagallium.github.io/Graphium/ns#",
+      "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+      "xsd": "http://www.w3.org/2001/XMLSchema#"
+    },
+    "@graph": [],
+    "graphium:documentProvenance": {
+      "@type": "prov:Bundle",
+      "@graph": [
+        {
+          "@id": "agent-human",
+          "@type": "prov:Agent",
+          "rdfs:label": "編集者",
+          "graphium:agentType": "human"
+        },
+        {
+          "@id": "agent-ai",
+          "@type": "prov:Agent",
+          "rdfs:label": "assistant-model",
+          "graphium:agentType": "ai"
+        },
+        {
+          "@id": "act-1",
+          "@type": "prov:Activity",
+          "graphium:editType": "human_edit",
+          "prov:startedAtTime": "2026-03-01T09:10:00.000Z",
+          "prov:endedAtTime": "2026-03-01T09:10:00.000Z",
+          "prov:wasAssociatedWith": {
+            "@id": "agent-human"
+          }
+        },
+        {
+          "@id": "act-2",
+          "@type": "prov:Activity",
+          "graphium:editType": "ai_derivation",
+          "prov:startedAtTime": "2026-03-01T10:20:00.000Z",
+          "prov:endedAtTime": "2026-03-01T10:20:00.000Z",
+          "prov:wasAssociatedWith": {
+            "@id": "agent-ai"
+          },
+          "prov:used": [
+            {
+              "@id": "note-a"
+            },
+            {
+              "@id": "pdf:file-pdf-1"
+            },
+            {
+              "@id": "url:https://example.com/article"
+            },
+            {
+              "@id": "chat:chat-1"
+            },
+            {
+              "@id": "shared:shared-note-9"
+            }
+          ]
+        },
+        {
+          "@id": "act-3",
+          "@type": "prov:Activity",
+          "graphium:editType": "human_edit",
+          "prov:startedAtTime": "2026-03-02T08:00:00.000Z",
+          "prov:endedAtTime": "2026-03-02T08:00:00.000Z",
+          "prov:wasAssociatedWith": {
+            "@id": "agent-human"
+          }
+        },
+        {
+          "@id": "rev-1",
+          "@type": "prov:Entity",
+          "prov:generatedAtTime": "2026-03-01T09:10:00.000Z",
+          "prov:wasGeneratedBy": {
+            "@id": "act-1"
+          },
+          "graphium:summary": {
+            "blocksAdded": 2,
+            "blocksRemoved": 0,
+            "blocksModified": 0,
+            "addedBlockIds": [
+              "p-eh-1",
+              "p-eh-2"
+            ],
+            "labelsChanged": [],
+            "provLinksAdded": 0,
+            "provLinksRemoved": 0,
+            "knowledgeLinksAdded": 0,
+            "knowledgeLinksRemoved": 0,
+            "paperInputs": [
+              {
+                "blockId": "p-eh-1",
+                "sourceFileId": "file-img-6",
+                "model": "reader-model",
+                "edited": true
+              },
+              {
+                "blockId": "m-eh-table",
+                "sourceFileId": "file-img-6",
+                "cell": {
+                  "row": 2,
+                  "col": 1
+                }
+              }
+            ]
+          },
+          "graphium:paperInputCount": 2,
+          "graphium:paperInputs": [
+            {
+              "graphium:blockId": "p-eh-1",
+              "graphium:sourceFileId": "file-img-6",
+              "graphium:model": "reader-model",
+              "graphium:edited": true
+            },
+            {
+              "graphium:blockId": "m-eh-table",
+              "graphium:sourceFileId": "file-img-6",
+              "graphium:cell": {
+                "graphium:row": 2,
+                "graphium:col": 1
+              }
+            }
+          ],
+          "graphium:contentHash": "hash-rev-1"
+        },
+        {
+          "@id": "rev-2",
+          "@type": "prov:Entity",
+          "prov:generatedAtTime": "2026-03-01T10:20:00.000Z",
+          "prov:wasGeneratedBy": {
+            "@id": "act-2"
+          },
+          "graphium:summary": {
+            "blocksAdded": 1,
+            "blocksRemoved": 0,
+            "blocksModified": 1,
+            "labelsChanged": [],
+            "provLinksAdded": 1,
+            "provLinksRemoved": 0,
+            "knowledgeLinksAdded": 1,
+            "knowledgeLinksRemoved": 0,
+            "mediaLabelsChanged": [
+              "m-eh-img"
+            ],
+            "tableMetaChanged": [
+              {
+                "blockId": "m-eh-table",
+                "fields": [
+                  "noteLinks",
+                  "edgeLabels"
+                ]
+              }
+            ],
+            "voiceInputs": [
+              {
+                "blockId": "p-eh-2",
+                "via": "recording",
+                "offsetMs": 12000,
+                "sourceFileId": "file-aud-3",
+                "tidiedByAi": true
+              },
+              {
+                "blockId": "p-eh-3",
+                "via": "live",
+                "spokenAt": "2026-03-01T10:20:00.000Z"
+              }
+            ]
+          },
+          "prov:wasDerivedFrom": {
+            "@id": "rev-1"
+          },
+          "graphium:voiceInputCount": 2,
+          "graphium:voiceInputs": [
+            {
+              "graphium:blockId": "p-eh-2",
+              "graphium:via": "recording",
+              "graphium:offsetMs": 12000,
+              "graphium:sourceFileId": "file-aud-3",
+              "graphium:tidiedByAi": true
+            },
+            {
+              "graphium:blockId": "p-eh-3",
+              "graphium:via": "live",
+              "graphium:spokenAt": "2026-03-01T10:20:00.000Z"
+            }
+          ],
+          "graphium:contentHash": "hash-rev-2",
+          "graphium:prevContentHash": "hash-rev-1"
+        },
+        {
+          "@id": "rev-3",
+          "@type": "prov:Entity",
+          "prov:generatedAtTime": "2026-03-02T08:00:00.000Z",
+          "prov:wasGeneratedBy": {
+            "@id": "act-3"
+          },
+          "graphium:summary": {
+            "blocksAdded": 0,
+            "blocksRemoved": 1,
+            "blocksModified": 0,
+            "removedBlockIds": [
+              "p-gone"
+            ],
+            "labelsChanged": [],
+            "provLinksAdded": 0,
+            "provLinksRemoved": 0,
+            "knowledgeLinksAdded": 0,
+            "knowledgeLinksRemoved": 0
+          },
+          "prov:wasDerivedFrom": {
+            "@id": "rev-2"
+          },
+          "graphium:contentHash": "hash-rev-3",
+          "graphium:prevContentHash": "hash-rev-2"
+        }
+      ]
+    }
+  },
+  "raw": "<app と同じ>"
+}

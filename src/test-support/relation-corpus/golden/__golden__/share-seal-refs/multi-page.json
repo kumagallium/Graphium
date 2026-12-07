@@ -1,0 +1,20 @@
+{
+  "referencedSourceIds": {
+    "app": [
+      "note-b",
+      "step-proof"
+    ],
+    "raw": "<app と同じ>"
+  },
+  "sealMediaRefs": {
+    "serverFs": {
+      "file-img-7": [
+        "img-mp2"
+      ]
+    },
+    "filesystem": {}
+  },
+  "blockMediaNames": {
+    "file-img-7": "2ページ目の写真.png"
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "entry": {
+    "app": {
+      "noteId": "origin-tpl-official",
+      "title": "組み込みの雛形から作ったノート",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-03-02T10:31:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "labels": [],
+      "outgoingLinks": [],
+      "templateFrom": {
+        "kind": "official",
+        "id": "plan"
+      },
+      "kind": "note"
+    },
+    "raw": {
+      "noteId": "origin-tpl-official",
+      "title": "組み込みの雛形から作ったノート",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-04-01T00:00:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "labels": [],
+      "outgoingLinks": [],
+      "templateFrom": {
+        "kind": "official",
+        "id": "plan"
+      },
+      "kind": "note"
+    }
+  },
+  "incomingReferences": []
+}

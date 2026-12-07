@@ -1,0 +1,20 @@
+{
+  "rows": [],
+  "flow": {
+    "graph": {
+      "steps": [],
+      "entities": [],
+      "edges": []
+    },
+    "truncated": false,
+    "brokenCount": 0,
+    "unresolvedPlanned": []
+  },
+  "operationNoteIds": [
+    "step-knead",
+    "pdf:file-pdf-1",
+    "conversation:conv-claude-code-sess1"
+  ],
+  "planNotesOfThis": [],
+  "crossNoteReferencesToThis": []
+}

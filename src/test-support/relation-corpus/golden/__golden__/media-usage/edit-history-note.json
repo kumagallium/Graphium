@@ -1,0 +1,44 @@
+{
+  "readers": {
+    "app": {
+      "sourceAssetFileIds": {
+        "<Set>": [
+          "file-img-6",
+          "file-aud-3"
+        ]
+      },
+      "pdfFileIds": {
+        "<Set>": []
+      },
+      "mediaByUrl": {
+        "<Map>": [
+          [
+            "media-server://file-img-1",
+            "m-eh-img"
+          ]
+        ]
+      },
+      "inlineImages": {
+        "<Set>": []
+      },
+      "dataTables": {
+        "<Set>": []
+      },
+      "meetingTranscripts": {
+        "<Set>": []
+      },
+      "charts": {
+        "<Set>": []
+      },
+      "mcpAppSnapshots": {
+        "<Set>": []
+      }
+    },
+    "raw": "<app と同じ>"
+  },
+  "usedIn": {
+    "file-img-1": "m-eh-img",
+    "file-img-6": "__doc_ref__",
+    "file-aud-3": "__doc_ref__"
+  }
+}

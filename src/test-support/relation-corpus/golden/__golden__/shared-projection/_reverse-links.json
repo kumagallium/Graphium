@@ -1,0 +1,52 @@
+{
+  "shared-tpl-1": {
+    "cites": [],
+    "forks": [],
+    "templates": [
+      "shared-of-origin-tpl-shared",
+      "shared-of-origin-multi"
+    ]
+  },
+  "shared-note-7": {
+    "cites": [],
+    "forks": [
+      "shared-of-origin-fork"
+    ],
+    "templates": []
+  },
+  "shared-fork-1": {
+    "cites": [],
+    "forks": [
+      "shared-of-origin-multi"
+    ],
+    "templates": []
+  },
+  "shared-note-9": {
+    "cites": [
+      "shared-of-media-blocks"
+    ],
+    "forks": [],
+    "templates": []
+  },
+  "shared-of-media-blocks": {
+    "cites": [
+      "shared-of-cites-shared"
+    ],
+    "forks": [],
+    "templates": []
+  },
+  "shared-of-origin-pdf": {
+    "cites": [],
+    "forks": [
+      "shared-of-cites-shared"
+    ],
+    "templates": []
+  },
+  "shared-of-origin-fork": {
+    "cites": [],
+    "forks": [],
+    "templates": [
+      "shared-of-cites-shared"
+    ]
+  }
+}

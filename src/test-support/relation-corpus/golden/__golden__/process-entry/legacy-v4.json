@@ -1,0 +1,117 @@
+{
+  "app": {
+    "noteId": "legacy-v4",
+    "title": "古い形 v4",
+    "sourceModifiedAt": "2026-03-02T10:30:00.000Z",
+    "fileModifiedAt": "2026-03-02T10:31:00.000Z",
+    "projectedAt": "2026-04-01T00:00:00.000Z",
+    "graph": {
+      "steps": [
+        {
+          "id": "h-1",
+          "name": "盛り付け",
+          "params": [
+            {
+              "label": "温かいうちに出す",
+              "entityId": "ent_p-3"
+            }
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "id": "used-inline_tool_ent_p-1->h-1",
+          "kind": "used",
+          "source": "inline_tool_ent_p-1",
+          "target": "h-1"
+        },
+        {
+          "id": "gen-h-1->inline_output_ent_p-2",
+          "kind": "generates",
+          "source": "h-1",
+          "target": "inline_output_ent_p-2"
+        }
+      ],
+      "entities": [
+        {
+          "id": "inline_tool_ent_p-1",
+          "label": "皿",
+          "kind": "tool",
+          "entityId": "ent_p-1",
+          "attrs": []
+        },
+        {
+          "id": "inline_output_ent_p-2",
+          "label": "パン",
+          "kind": "output",
+          "entityId": "ent_p-2",
+          "attrs": []
+        }
+      ]
+    },
+    "crossNoteLinks": [],
+    "summary": {
+      "stepCount": 1,
+      "materialCount": 0,
+      "toolCount": 1,
+      "outputCount": 1,
+      "branching": false
+    }
+  },
+  "raw": {
+    "noteId": "legacy-v4",
+    "title": "古い形 v4",
+    "sourceModifiedAt": "2026-03-02T10:30:00.000Z",
+    "fileModifiedAt": "2026-03-02T10:31:00.000Z",
+    "projectedAt": "2026-04-01T00:00:00.000Z",
+    "graph": {
+      "steps": [
+        {
+          "id": "h-1",
+          "name": "盛り付け",
+          "params": [
+            {
+              "label": "温かいうちに出す"
+            }
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "id": "used-entity_p-1->h-1",
+          "kind": "used",
+          "source": "entity_p-1",
+          "target": "h-1"
+        },
+        {
+          "id": "gen-h-1->result_p-2",
+          "kind": "generates",
+          "source": "h-1",
+          "target": "result_p-2"
+        }
+      ],
+      "entities": [
+        {
+          "id": "entity_p-1",
+          "label": "皿",
+          "kind": "tool",
+          "attrs": []
+        },
+        {
+          "id": "result_p-2",
+          "label": "パン",
+          "kind": "output",
+          "attrs": []
+        }
+      ]
+    },
+    "crossNoteLinks": [],
+    "summary": {
+      "stepCount": 1,
+      "materialCount": 0,
+      "toolCount": 1,
+      "outputCount": 1,
+      "branching": false
+    }
+  }
+}

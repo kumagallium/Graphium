@@ -1,0 +1,19 @@
+{
+  "rows": [],
+  "flow": {
+    "graph": {
+      "steps": [],
+      "entities": [],
+      "edges": []
+    },
+    "truncated": false,
+    "brokenCount": 0,
+    "unresolvedPlanned": []
+  },
+  "operationNoteIds": [
+    "pdf:file-pdf-1",
+    "document:file-doc-1"
+  ],
+  "planNotesOfThis": [],
+  "crossNoteReferencesToThis": []
+}

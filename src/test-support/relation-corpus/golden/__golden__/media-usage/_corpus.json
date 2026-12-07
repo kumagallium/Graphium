@@ -1,0 +1,86 @@
+{
+  "file-img-1": [
+    "step-knead @ img-dough",
+    "media-blocks @ m-img",
+    "edit-history-note @ m-eh-img"
+  ],
+  "file-img-2": [
+    "mentions-hub @ __doc_ref__",
+    "legacy-v5 @ __doc_ref__"
+  ],
+  "file-img-3": [
+    "media-blocks @ __doc_ref__"
+  ],
+  "file-img-4": [
+    "media-blocks @ __doc_ref__"
+  ],
+  "file-img-5": [
+    "media-blocks @ __doc_ref__"
+  ],
+  "file-img-6": [
+    "edit-history-note @ __doc_ref__"
+  ],
+  "file-img-7": [],
+  "file-vid-1": [
+    "media-blocks @ m-vid"
+  ],
+  "file-aud-1": [
+    "media-blocks @ m-aud"
+  ],
+  "file-aud-2": [
+    "media-blocks @ __doc_ref__"
+  ],
+  "file-aud-3": [
+    "edit-history-note @ __doc_ref__"
+  ],
+  "file-pdf-1": [
+    "mentions-hub @ __doc_ref__",
+    "origin-pdf @ __doc_ref__",
+    "origin-multi @ __doc_ref__",
+    "media-blocks @ m-pdf",
+    "wiki:claim-gluten @ __doc_ref__",
+    "wiki:answer-ferment @ __doc_ref__",
+    "legacy-v3 @ __doc_ref__",
+    "wiki:future-wiki @ __doc_ref__"
+  ],
+  "file-doc-1": [
+    "origin-document @ __doc_ref__",
+    "origin-multi @ __doc_ref__",
+    "media-blocks @ m-file",
+    "wiki:claim-gluten @ __doc_ref__",
+    "wiki:claim-overproof @ __doc_ref__",
+    "wiki:answer-ferment @ __doc_ref__"
+  ],
+  "file-txt-1": [
+    "origin-text @ __doc_ref__",
+    "origin-multi @ __doc_ref__"
+  ],
+  "file-csv-0": [
+    "media-blocks @ __doc_ref__"
+  ],
+  "file-csv-1": [
+    "media-blocks @ __doc_ref__"
+  ],
+  "file-csv-2": [
+    "media-blocks @ __doc_ref__"
+  ],
+  "file-csv-3": [
+    "media-blocks @ __doc_ref__",
+    "step-table-source @ __doc_ref__"
+  ],
+  "file-csv-4": [
+    "media-blocks @ __doc_ref__",
+    "step-table-source @ __doc_ref__"
+  ],
+  "url_1700000000_ab12": [
+    "mentions-hub @ __doc_ref__",
+    "origin-url @ __doc_ref__",
+    "media-blocks @ m-bookmark",
+    "wiki:claim-gluten @ __doc_ref__",
+    "wiki:topic-bread @ __doc_ref__"
+  ],
+  "conv-claude-code-sess1": [
+    "cited-conversation @ __doc_ref__",
+    "wiki:claim-gluten @ __doc_ref__"
+  ]
+}

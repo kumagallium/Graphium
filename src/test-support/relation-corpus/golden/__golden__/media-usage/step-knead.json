@@ -1,0 +1,39 @@
+{
+  "readers": {
+    "app": {
+      "sourceAssetFileIds": {
+        "<Set>": []
+      },
+      "pdfFileIds": {
+        "<Set>": []
+      },
+      "mediaByUrl": {
+        "<Map>": [
+          [
+            "media-server://file-img-1",
+            "img-dough"
+          ]
+        ]
+      },
+      "inlineImages": {
+        "<Set>": []
+      },
+      "dataTables": {
+        "<Set>": []
+      },
+      "meetingTranscripts": {
+        "<Set>": []
+      },
+      "charts": {
+        "<Set>": []
+      },
+      "mcpAppSnapshots": {
+        "<Set>": []
+      }
+    },
+    "raw": "<app と同じ>"
+  },
+  "usedIn": {
+    "file-img-1": "img-dough"
+  }
+}

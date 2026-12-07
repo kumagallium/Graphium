@@ -1,0 +1,292 @@
+{
+  "@context": [
+    {
+      "prov": "http://www.w3.org/ns/prov#",
+      "xsd": "http://www.w3.org/2001/XMLSchema#",
+      "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+      "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+      "graphium": "https://kumagallium.github.io/Graphium/ns#",
+      "foaf": "http://xmlns.com/foaf/0.1/",
+      "dcterms": "http://purl.org/dc/terms/",
+      "Entity": "prov:Entity",
+      "Activity": "prov:Activity",
+      "Agent": "prov:Agent",
+      "Bundle": "prov:Bundle",
+      "Usage": "prov:Usage",
+      "Generation": "prov:Generation",
+      "Derivation": "prov:Derivation",
+      "Association": "prov:Association",
+      "Attribution": "prov:Attribution",
+      "label": {
+        "@id": "rdfs:label"
+      },
+      "type": {
+        "@id": "rdf:type",
+        "@type": "@id"
+      },
+      "activity": {
+        "@id": "prov:activity",
+        "@type": "@id"
+      },
+      "entity": {
+        "@id": "prov:entity",
+        "@type": "@id"
+      },
+      "agent": {
+        "@id": "prov:agent",
+        "@type": "@id"
+      },
+      "usedEntity": {
+        "@id": "prov:entity",
+        "@type": "@id"
+      },
+      "generatedEntity": {
+        "@reverse": "prov:qualifiedDerivation",
+        "@type": "@id"
+      },
+      "startTime": {
+        "@id": "prov:startedAtTime",
+        "@type": "xsd:dateTime"
+      },
+      "endTime": {
+        "@id": "prov:endedAtTime",
+        "@type": "xsd:dateTime"
+      },
+      "p-plan": "http://purl.org/net/p-plan#",
+      "oa": "http://www.w3.org/ns/oa#",
+      "dc": "http://purl.org/dc/elements/1.1/",
+      "owl": "http://www.w3.org/2002/07/owl#"
+    },
+    "https://openprovenance.org/prov-jsonld/context.jsonld"
+  ],
+  "@graph": [
+    {
+      "@type": "Entity",
+      "@id": "graphium:note/media-blocks",
+      "label": [
+        {
+          "@value": "素材の使い方の見本"
+        }
+      ]
+    },
+    {
+      "@type": "Entity",
+      "@id": "graphium:note/media-blocks/text/9c8b8bac478391a480068af68a8093b8e81adebabef42380db649179405b90ba",
+      "prov:specializationOf": {
+        "@id": "graphium:note/media-blocks"
+      },
+      "prov:value": "[image: 生地.png]\n[video: こねる.mp4]\n[audio: 音声メモ.m4a]\n[pdf: パンの本.pdf]\n[file: 手順書.docx]\n家庭で焼くパン\n参考: リンクだけの記事\n名前 | 写真\nA | \nB | 表の中のリンク\n本文の中の画像: ",
+      "dc:format": "text/plain",
+      "label": [
+        {
+          "@value": "素材の使い方の見本"
+        }
+      ],
+      "prov:generatedAtTime": {
+        "@value": "2026-03-02T10:30:00.000Z",
+        "@type": "xsd:dateTime"
+      }
+    },
+    {
+      "@type": "Entity",
+      "@id": "graphium:note/media-blocks/media_file-aud-2",
+      "label": [
+        {
+          "@value": "会議の録音"
+        }
+      ],
+      "dcterms:isPartOf": {
+        "@id": "graphium:note/media-blocks"
+      },
+      "graphium:blockId": "m-meeting",
+      "graphium:mediaType": "audio",
+      "graphium:channels": "left=others,right=self"
+    },
+    {
+      "@type": "Activity",
+      "@id": "graphium:note/media-blocks/transcription_m-meeting",
+      "label": [
+        {
+          "@value": "文字起こし"
+        }
+      ],
+      "dcterms:isPartOf": {
+        "@id": "graphium:note/media-blocks"
+      },
+      "graphium:blockId": "m-meeting",
+      "graphium:engine": "whisper.cpp"
+    },
+    {
+      "@type": "Usage",
+      "@id": "_:note_media_blocks_usage_transcription_m-meeting_media_file-aud-2",
+      "activity": "graphium:note/media-blocks/transcription_m-meeting",
+      "entity": "graphium:note/media-blocks/media_file-aud-2"
+    },
+    {
+      "@type": "Entity",
+      "@id": "graphium:note/media-blocks/block_m-meeting",
+      "label": [
+        {
+          "@value": "会議の文字起こし"
+        }
+      ],
+      "dcterms:isPartOf": {
+        "@id": "graphium:note/media-blocks"
+      },
+      "graphium:blockId": "m-meeting"
+    },
+    {
+      "@type": "Generation",
+      "@id": "_:note_media_blocks_generation_block_m-meeting_transcription_m-meeting",
+      "entity": "graphium:note/media-blocks/block_m-meeting",
+      "activity": "graphium:note/media-blocks/transcription_m-meeting"
+    },
+    {
+      "@type": "Entity",
+      "@id": "graphium:note/mentions-hub",
+      "label": [
+        {
+          "@value": "mentions-hub"
+        }
+      ],
+      "graphium:external": true
+    },
+    {
+      "@type": [
+        "Agent",
+        "prov:Person"
+      ],
+      "@id": "graphium:agent/person/anonymous"
+    },
+    {
+      "@type": "Entity",
+      "@id": "graphium:pdf/file-pdf-1",
+      "label": [
+        {
+          "@value": "パンの本.pdf"
+        }
+      ],
+      "graphium:sourceKind": "pdf",
+      "dc:format": "application/pdf",
+      "dc:creator": [
+        "作者A"
+      ],
+      "dc:date": "2020"
+    },
+    {
+      "@type": "Entity",
+      "@id": "graphium:data/file-csv-1",
+      "label": [
+        {
+          "@value": "焼成温度.csv"
+        }
+      ],
+      "graphium:sourceKind": "data",
+      "dc:format": "text/csv"
+    },
+    {
+      "@type": [
+        "oa:Annotation",
+        "Entity"
+      ],
+      "@id": "graphium:memo/memo-1",
+      "oa:motivatedBy": [
+        {
+          "@id": "oa:highlighting"
+        },
+        {
+          "@id": "oa:commenting"
+        }
+      ],
+      "oa:hasBody": {
+        "@type": "oa:TextualBody",
+        "rdf:value": "生地は耳たぶくらいの固さ",
+        "dc:format": "text/plain"
+      },
+      "oa:hasTarget": [
+        {
+          "@id": "graphium:note/mentions-hub"
+        },
+        {
+          "@type": "oa:SpecificResource",
+          "oa:hasSource": {
+            "@id": "graphium:pdf/file-pdf-1"
+          },
+          "oa:hasSelector": {
+            "@type": "oa:FragmentSelector",
+            "rdf:value": "page=3",
+            "dcterms:conformsTo": {
+              "@id": "http://tools.ietf.org/rfc/rfc3778"
+            },
+            "oa:refinedBy": {
+              "@type": "oa:TextQuoteSelector",
+              "oa:exact": "耳たぶくらいの固さ",
+              "oa:prefix": "生地は"
+            }
+          }
+        }
+      ],
+      "dcterms:created": {
+        "@value": "2026-03-01T08:00:00.000Z",
+        "@type": "xsd:dateTime"
+      },
+      "prov:generatedAtTime": {
+        "@value": "2026-03-01T08:00:00.000Z",
+        "@type": "xsd:dateTime"
+      },
+      "dcterms:creator": {
+        "@id": "graphium:agent/person/anonymous"
+      },
+      "prov:wasAttributedTo": {
+        "@id": "graphium:agent/person/anonymous"
+      }
+    },
+    {
+      "@type": [
+        "oa:Annotation",
+        "Entity"
+      ],
+      "@id": "graphium:memo/memo-5",
+      "oa:motivatedBy": [
+        {
+          "@id": "oa:commenting"
+        }
+      ],
+      "oa:hasBody": {
+        "@type": "oa:TextualBody",
+        "rdf:value": "この素材について",
+        "dc:format": "text/plain"
+      },
+      "oa:hasTarget": [
+        {
+          "@id": "graphium:data/file-csv-1"
+        }
+      ],
+      "dcterms:created": {
+        "@value": "2026-03-01T08:00:00.000Z",
+        "@type": "xsd:dateTime"
+      },
+      "prov:generatedAtTime": {
+        "@value": "2026-03-01T08:00:00.000Z",
+        "@type": "xsd:dateTime"
+      },
+      "dcterms:creator": {
+        "@id": "graphium:agent/person/anonymous"
+      },
+      "prov:wasAttributedTo": {
+        "@id": "graphium:agent/person/anonymous"
+      }
+    },
+    {
+      "@type": "prov:SoftwareAgent",
+      "@id": "graphium:generator",
+      "label": [
+        {
+          "@value": "Graphium"
+        }
+      ],
+      "graphium:appVersion": "<appVersion>",
+      "graphium:projectionVersion": 5
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "entry": {
+    "app": {
+      "noteId": "trashed-note",
+      "title": "捨てたメモ",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-03-02T10:31:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "labels": [],
+      "outgoingLinks": [
+        {
+          "targetNoteId": "note-a",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "note-a",
+          "targetBlockId": "p-trashed-note",
+          "layer": "prov",
+          "via": "noteLink"
+        }
+      ],
+      "kind": "note"
+    },
+    "raw": {
+      "noteId": "trashed-note",
+      "title": "捨てたメモ",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-04-01T00:00:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "labels": [],
+      "outgoingLinks": [
+        {
+          "targetNoteId": "note-a",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "note-a",
+          "targetBlockId": "p-trashed-note",
+          "layer": "prov",
+          "via": "noteLink"
+        }
+      ],
+      "kind": "note"
+    }
+  },
+  "incomingReferences": [
+    "plan-bread",
+    "mentions-hub"
+  ]
+}

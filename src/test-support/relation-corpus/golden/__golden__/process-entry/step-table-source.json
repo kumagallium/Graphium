@@ -1,0 +1,101 @@
+{
+  "app": {
+    "noteId": "step-table-source",
+    "title": "表の取り込み元の見本",
+    "sourceModifiedAt": "2026-03-02T10:30:00.000Z",
+    "fileModifiedAt": "2026-03-02T10:31:00.000Z",
+    "projectedAt": "2026-04-01T00:00:00.000Z",
+    "graph": {
+      "steps": [
+        {
+          "id": "s-tbl",
+          "name": "計量してこねる",
+          "params": [
+            {
+              "label": "温度: 25℃"
+            },
+            {
+              "label": "時間: 10分"
+            }
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "id": "used-entity_tbl-ingredients_強力粉->s-tbl",
+          "kind": "used",
+          "source": "entity_tbl-ingredients_強力粉",
+          "target": "s-tbl"
+        },
+        {
+          "id": "used-entity_tbl-ingredients_水->s-tbl",
+          "kind": "used",
+          "source": "entity_tbl-ingredients_水",
+          "target": "s-tbl"
+        },
+        {
+          "id": "gen-s-tbl->result_tbl-outputs_生地",
+          "kind": "generates",
+          "source": "s-tbl",
+          "target": "result_tbl-outputs_生地"
+        }
+      ],
+      "entities": [
+        {
+          "id": "entity_tbl-ingredients_強力粉",
+          "label": "強力粉",
+          "kind": "material",
+          "tableRef": {
+            "blockId": "tbl-ingredients",
+            "rowName": "強力粉"
+          },
+          "rowIdentity": "row_i_flour",
+          "attrs": [
+            {
+              "label": "量: 300g"
+            }
+          ]
+        },
+        {
+          "id": "entity_tbl-ingredients_水",
+          "label": "水",
+          "kind": "material",
+          "tableRef": {
+            "blockId": "tbl-ingredients",
+            "rowName": "水"
+          },
+          "rowIdentity": "row_i_water",
+          "attrs": [
+            {
+              "label": "量: 200g"
+            }
+          ]
+        },
+        {
+          "id": "result_tbl-outputs_生地",
+          "label": "生地",
+          "kind": "output",
+          "tableRef": {
+            "blockId": "tbl-outputs",
+            "rowName": "生地"
+          },
+          "rowIdentity": "row_o_dough",
+          "attrs": [
+            {
+              "label": "重さ: 480g"
+            }
+          ]
+        }
+      ]
+    },
+    "crossNoteLinks": [],
+    "summary": {
+      "stepCount": 1,
+      "materialCount": 2,
+      "toolCount": 0,
+      "outputCount": 1,
+      "branching": false
+    }
+  },
+  "raw": "<app と同じ>"
+}

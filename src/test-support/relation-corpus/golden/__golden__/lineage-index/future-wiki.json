@@ -1,0 +1,70 @@
+{
+  "indexOnly": {
+    "upstreamOf": [],
+    "downstreamOf": [],
+    "connectionsOf": [],
+    "upstreamKnowledgeOf": [],
+    "downstreamKnowledgeOf": [],
+    "traceLineage": {
+      "noteId": "future-wiki",
+      "upstream": [],
+      "downstream": [],
+      "connections": []
+    }
+  },
+  "oldIndex": {
+    "upstreamOf": [],
+    "downstreamOf": [],
+    "connectionsOf": [],
+    "upstreamKnowledgeOf": [
+      {
+        "noteId": "step-knead",
+        "title": "仕込み",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "pdf:file-pdf-1",
+        "title": "pdf:file-pdf-1",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      }
+    ],
+    "downstreamKnowledgeOf": [],
+    "traceLineage": {
+      "noteId": "future-wiki",
+      "upstream": [
+        {
+          "noteId": "step-knead",
+          "title": "仕込み",
+          "depth": 1,
+          "fromId": "future-wiki",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "pdf:file-pdf-1",
+          "title": "pdf:file-pdf-1",
+          "depth": 1,
+          "fromId": "future-wiki",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        }
+      ],
+      "downstream": [],
+      "connections": []
+    }
+  }
+}

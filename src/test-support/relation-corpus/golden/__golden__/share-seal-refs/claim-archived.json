@@ -1,0 +1,14 @@
+{
+  "referencedSourceIds": {
+    "app": [
+      "claim-gluten",
+      "note-a"
+    ],
+    "raw": "<app と同じ>"
+  },
+  "sealMediaRefs": {
+    "serverFs": {},
+    "filesystem": {}
+  },
+  "blockMediaNames": {}
+}

@@ -1,0 +1,16 @@
+{
+  "app": {
+    "hash": "hash-of-media-blocks",
+    "title": "素材の使い方の見本",
+    "updatedAt": "2026-03-02T10:32:00.000Z",
+    "createdAt": "2026-03-01T09:05:00.000Z",
+    "author": "共有した人",
+    "headings": [],
+    "labels": [],
+    "process": null,
+    "citedSharedIds": [
+      "shared-note-9"
+    ]
+  },
+  "raw": "<app と同じ>"
+}

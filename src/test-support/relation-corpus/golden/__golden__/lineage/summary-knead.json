@@ -1,0 +1,57 @@
+{
+  "app": {
+    "upstreamOf": [],
+    "downstreamOf": [],
+    "connectionsOf": [],
+    "upstreamKnowledgeOf": [
+      {
+        "noteId": "step-knead",
+        "title": "仕込み",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      }
+    ],
+    "downstreamKnowledgeOf": [],
+    "traceLineage": {
+      "noteId": "summary-knead",
+      "upstream": [
+        {
+          "noteId": "step-knead",
+          "title": "仕込み",
+          "depth": 1,
+          "fromId": "summary-knead",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        }
+      ],
+      "downstream": [],
+      "connections": []
+    },
+    "traceLineageDeep": {
+      "noteId": "summary-knead",
+      "upstream": [
+        {
+          "noteId": "step-knead",
+          "title": "仕込み",
+          "depth": 1,
+          "fromId": "summary-knead",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        }
+      ],
+      "downstream": [],
+      "connections": []
+    }
+  },
+  "raw": "<app と同じ>"
+}

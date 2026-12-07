@@ -1,0 +1,49 @@
+{
+  "entry": {
+    "app": {
+      "noteId": "claim-archived",
+      "title": "しまった知見",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-03-02T10:31:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "labels": [],
+      "outgoingLinks": [
+        {
+          "targetNoteId": "claim-gluten",
+          "layer": "knowledge"
+        }
+      ],
+      "source": "ai",
+      "wikiKind": "claim",
+      "model": "assistant-model",
+      "derivedFromNotes": [
+        "note-a"
+      ]
+    },
+    "raw": {
+      "noteId": "claim-archived",
+      "title": "しまった知見",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-04-01T00:00:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "labels": [],
+      "outgoingLinks": [
+        {
+          "targetNoteId": "claim-gluten",
+          "layer": "knowledge"
+        }
+      ],
+      "source": "ai",
+      "wikiKind": "claim",
+      "model": "assistant-model",
+      "derivedFromNotes": [
+        "note-a"
+      ]
+    }
+  },
+  "incomingReferences": [
+    "mentions-hub"
+  ]
+}

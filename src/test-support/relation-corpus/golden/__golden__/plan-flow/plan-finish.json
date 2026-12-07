@@ -1,0 +1,93 @@
+{
+  "rows": [
+    {
+      "rowIndex": 1,
+      "tableBlockId": "tbl-finish",
+      "name": "つや出し",
+      "rowId": "row_glaze",
+      "noteId": "step-glaze",
+      "attrs": [],
+      "cells": [],
+      "plannedFrom": [],
+      "tableCaption": "",
+      "tableIndex": 0
+    },
+    {
+      "rowIndex": 2,
+      "tableBlockId": "tbl-finish",
+      "name": "盛り付け",
+      "rowId": "row_serve",
+      "noteId": null,
+      "attrs": [],
+      "cells": [],
+      "state": "unlinked",
+      "plannedFrom": [
+        "つや出し"
+      ],
+      "tableCaption": "",
+      "tableIndex": 0
+    }
+  ],
+  "flow": {
+    "graph": {
+      "steps": [
+        {
+          "id": "note:step-glaze",
+          "name": "つや出し",
+          "params": [],
+          "noteRef": {
+            "noteId": "step-glaze",
+            "tableBlockId": "tbl-finish",
+            "rowIndex": 1,
+            "rowId": "row_glaze"
+          },
+          "group": {
+            "id": "tbl-finish",
+            "label": "",
+            "index": 0
+          }
+        },
+        {
+          "id": "row:tbl-finish:2",
+          "name": "盛り付け",
+          "params": [],
+          "noteRef": {
+            "noteId": null,
+            "tableBlockId": "tbl-finish",
+            "rowIndex": 2,
+            "state": "unlinked",
+            "rowId": "row_serve"
+          },
+          "group": {
+            "id": "tbl-finish",
+            "label": "",
+            "index": 0
+          }
+        }
+      ],
+      "entities": [],
+      "edges": [
+        {
+          "id": "planned:note:step-glaze:row:tbl-finish:2",
+          "kind": "planned",
+          "source": "note:step-glaze",
+          "target": "row:tbl-finish:2",
+          "pair": {
+            "from": "note:step-glaze",
+            "to": "row:tbl-finish:2"
+          }
+        }
+      ]
+    },
+    "truncated": false,
+    "brokenCount": 0,
+    "unresolvedPlanned": []
+  },
+  "operationNoteIds": [
+    "step-glaze"
+  ],
+  "planNotesOfThis": [
+    "plan-bread"
+  ],
+  "crossNoteReferencesToThis": []
+}

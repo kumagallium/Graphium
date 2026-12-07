@@ -1,0 +1,117 @@
+{
+  "indexOnly": {
+    "upstreamOf": [
+      {
+        "noteId": "step-knead",
+        "title": "",
+        "type": "derived_from",
+        "layer": "prov",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      }
+    ],
+    "downstreamOf": [],
+    "connectionsOf": [
+      {
+        "noteId": "note-b",
+        "title": "ノートB",
+        "type": "reference",
+        "layer": "connection",
+        "sourceBlockId": "p-1",
+        "targetBlockId": ""
+      }
+    ],
+    "upstreamKnowledgeOf": [],
+    "downstreamKnowledgeOf": [],
+    "traceLineage": {
+      "noteId": "legacy-v2",
+      "upstream": [
+        {
+          "noteId": "step-knead",
+          "title": "仕込み",
+          "depth": 1,
+          "fromId": "legacy-v2",
+          "via": {
+            "type": "derived_from",
+            "layer": "prov",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        }
+      ],
+      "downstream": [],
+      "connections": [
+        {
+          "noteId": "note-b",
+          "title": "ノートB",
+          "depth": 1,
+          "fromId": "legacy-v2",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "p-1",
+            "targetBlockId": ""
+          }
+        }
+      ]
+    }
+  },
+  "oldIndex": {
+    "upstreamOf": [
+      {
+        "noteId": "step-knead",
+        "title": "",
+        "type": "informed_by",
+        "layer": "prov",
+        "sourceBlockId": "h-1",
+        "targetBlockId": "",
+        "createdBy": "human"
+      }
+    ],
+    "downstreamOf": [],
+    "connectionsOf": [
+      {
+        "noteId": "note-b",
+        "title": "ノートB",
+        "type": "reference",
+        "layer": "connection",
+        "sourceBlockId": "p-1",
+        "targetBlockId": ""
+      }
+    ],
+    "upstreamKnowledgeOf": [],
+    "downstreamKnowledgeOf": [],
+    "traceLineage": {
+      "noteId": "legacy-v2",
+      "upstream": [
+        {
+          "noteId": "step-knead",
+          "title": "仕込み",
+          "depth": 1,
+          "fromId": "legacy-v2",
+          "via": {
+            "type": "informed_by",
+            "layer": "prov",
+            "sourceBlockId": "h-1",
+            "targetBlockId": ""
+          }
+        }
+      ],
+      "downstream": [],
+      "connections": [
+        {
+          "noteId": "note-b",
+          "title": "ノートB",
+          "depth": 1,
+          "fromId": "legacy-v2",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "p-1",
+            "targetBlockId": ""
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,165 @@
+{
+  "indexOnly": {
+    "upstreamOf": [
+      {
+        "noteId": "step-bake",
+        "title": "",
+        "type": "derived_from",
+        "layer": "prov",
+        "sourceBlockId": "",
+        "targetBlockId": "s-bake"
+      }
+    ],
+    "downstreamOf": [],
+    "connectionsOf": [
+      {
+        "noteId": "plan-finish",
+        "title": "仕上げの計画",
+        "type": "reference",
+        "layer": "connection",
+        "sourceBlockId": "tbl-finish",
+        "targetBlockId": ""
+      }
+    ],
+    "upstreamKnowledgeOf": [],
+    "downstreamKnowledgeOf": [],
+    "traceLineage": {
+      "noteId": "step-glaze",
+      "upstream": [
+        {
+          "noteId": "step-bake",
+          "title": "焼成",
+          "depth": 1,
+          "fromId": "step-glaze",
+          "via": {
+            "type": "derived_from",
+            "layer": "prov",
+            "sourceBlockId": "",
+            "targetBlockId": "s-bake"
+          }
+        },
+        {
+          "noteId": "step-proof",
+          "title": "発酵",
+          "depth": 2,
+          "fromId": "step-bake",
+          "via": {
+            "type": "derived_from",
+            "layer": "prov",
+            "sourceBlockId": "",
+            "targetBlockId": "s-proof2"
+          }
+        },
+        {
+          "noteId": "step-knead",
+          "title": "仕込み",
+          "depth": 2,
+          "fromId": "step-bake",
+          "via": {
+            "type": "derived_from",
+            "layer": "prov",
+            "sourceBlockId": "",
+            "targetBlockId": "s-bake"
+          }
+        }
+      ],
+      "downstream": [],
+      "connections": [
+        {
+          "noteId": "plan-finish",
+          "title": "仕上げの計画",
+          "depth": 1,
+          "fromId": "step-glaze",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "tbl-finish",
+            "targetBlockId": ""
+          }
+        }
+      ]
+    }
+  },
+  "oldIndex": {
+    "upstreamOf": [
+      {
+        "noteId": "step-bake",
+        "title": "",
+        "type": "informed_by",
+        "layer": "prov",
+        "sourceBlockId": "s-glaze",
+        "targetBlockId": "s-bake",
+        "createdBy": "human"
+      }
+    ],
+    "downstreamOf": [],
+    "connectionsOf": [
+      {
+        "noteId": "plan-finish",
+        "title": "仕上げの計画",
+        "type": "reference",
+        "layer": "connection",
+        "sourceBlockId": "tbl-finish",
+        "targetBlockId": ""
+      }
+    ],
+    "upstreamKnowledgeOf": [],
+    "downstreamKnowledgeOf": [],
+    "traceLineage": {
+      "noteId": "step-glaze",
+      "upstream": [
+        {
+          "noteId": "step-bake",
+          "title": "焼成",
+          "depth": 1,
+          "fromId": "step-glaze",
+          "via": {
+            "type": "informed_by",
+            "layer": "prov",
+            "sourceBlockId": "s-glaze",
+            "targetBlockId": "s-bake"
+          }
+        },
+        {
+          "noteId": "step-proof",
+          "title": "発酵",
+          "depth": 2,
+          "fromId": "step-bake",
+          "via": {
+            "type": "informed_by",
+            "layer": "prov",
+            "sourceBlockId": "s-bake",
+            "targetBlockId": "s-proof2"
+          }
+        },
+        {
+          "noteId": "step-knead",
+          "title": "仕込み",
+          "depth": 2,
+          "fromId": "step-bake",
+          "via": {
+            "type": "reproduction_of",
+            "layer": "prov",
+            "sourceBlockId": "s-bake",
+            "targetBlockId": "s-bake"
+          }
+        }
+      ],
+      "downstream": [],
+      "connections": [
+        {
+          "noteId": "plan-finish",
+          "title": "仕上げの計画",
+          "depth": 1,
+          "fromId": "step-glaze",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "tbl-finish",
+            "targetBlockId": ""
+          }
+        }
+      ]
+    }
+  }
+}

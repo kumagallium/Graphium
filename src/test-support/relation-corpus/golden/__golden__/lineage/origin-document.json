@@ -1,0 +1,57 @@
+{
+  "app": {
+    "upstreamOf": [
+      {
+        "noteId": "document:file-doc-1",
+        "title": "手順書.docx",
+        "type": "used",
+        "layer": "prov",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      }
+    ],
+    "downstreamOf": [],
+    "connectionsOf": [],
+    "upstreamKnowledgeOf": [],
+    "downstreamKnowledgeOf": [],
+    "traceLineage": {
+      "noteId": "origin-document",
+      "upstream": [
+        {
+          "noteId": "document:file-doc-1",
+          "title": "手順書.docx",
+          "depth": 1,
+          "fromId": "origin-document",
+          "via": {
+            "type": "used",
+            "layer": "prov",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        }
+      ],
+      "downstream": [],
+      "connections": []
+    },
+    "traceLineageDeep": {
+      "noteId": "origin-document",
+      "upstream": [
+        {
+          "noteId": "document:file-doc-1",
+          "title": "手順書.docx",
+          "depth": 1,
+          "fromId": "origin-document",
+          "via": {
+            "type": "used",
+            "layer": "prov",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        }
+      ],
+      "downstream": [],
+      "connections": []
+    }
+  },
+  "raw": "<app と同じ>"
+}

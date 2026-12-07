@@ -1,0 +1,45 @@
+{
+  "readers": {
+    "app": {
+      "sourceAssetFileIds": {
+        "<Set>": [
+          "file-pdf-1",
+          "file-img-2",
+          "url:https://example.com/article"
+        ]
+      },
+      "pdfFileIds": {
+        "<Set>": []
+      },
+      "mediaByUrl": {
+        "<Map>": [
+          [
+            "https://example.com/recipe",
+            "tbl-mentions"
+          ]
+        ]
+      },
+      "inlineImages": {
+        "<Set>": []
+      },
+      "dataTables": {
+        "<Set>": []
+      },
+      "meetingTranscripts": {
+        "<Set>": []
+      },
+      "charts": {
+        "<Set>": []
+      },
+      "mcpAppSnapshots": {
+        "<Set>": []
+      }
+    },
+    "raw": "<app と同じ>"
+  },
+  "usedIn": {
+    "file-img-2": "__doc_ref__",
+    "file-pdf-1": "__doc_ref__",
+    "url_1700000000_ab12": "__doc_ref__"
+  }
+}

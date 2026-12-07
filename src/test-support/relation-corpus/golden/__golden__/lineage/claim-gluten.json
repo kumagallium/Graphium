@@ -1,0 +1,628 @@
+{
+  "app": {
+    "upstreamOf": [],
+    "downstreamOf": [],
+    "connectionsOf": [],
+    "upstreamKnowledgeOf": [
+      {
+        "noteId": "step-knead",
+        "title": "仕込み",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "pdf:file-pdf-1",
+        "title": "パンの本.pdf",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "url:https://example.com/article",
+        "title": "家庭で焼くパン (https://example.com/article)",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "chat:chat-1",
+        "title": "AI chat",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "memo:memo-1",
+        "title": "Memo",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "document:file-doc-1",
+        "title": "手順書.docx",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "conversation:conv-claude-code-sess1",
+        "title": "パンの相談",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      }
+    ],
+    "downstreamKnowledgeOf": [
+      {
+        "noteId": "topic-bread",
+        "title": "パンの発酵",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "atom-temperature",
+        "title": "温度は発酵速度を決める",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      }
+    ],
+    "traceLineage": {
+      "noteId": "claim-gluten",
+      "upstream": [
+        {
+          "noteId": "step-knead",
+          "title": "仕込み",
+          "depth": 1,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "pdf:file-pdf-1",
+          "title": "パンの本.pdf",
+          "depth": 1,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "url:https://example.com/article",
+          "title": "家庭で焼くパン (https://example.com/article)",
+          "depth": 1,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "chat:chat-1",
+          "title": "AI chat",
+          "depth": 1,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "memo:memo-1",
+          "title": "Memo",
+          "depth": 1,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "document:file-doc-1",
+          "title": "手順書.docx",
+          "depth": 1,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "conversation:conv-claude-code-sess1",
+          "title": "パンの相談",
+          "depth": 1,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        }
+      ],
+      "downstream": [
+        {
+          "noteId": "topic-bread",
+          "title": "パンの発酵",
+          "depth": 1,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "atom-temperature",
+          "title": "温度は発酵速度を決める",
+          "depth": 1,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        }
+      ],
+      "connections": []
+    },
+    "traceLineageDeep": {
+      "noteId": "claim-gluten",
+      "upstream": [
+        {
+          "noteId": "step-knead",
+          "title": "仕込み",
+          "depth": 1,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "pdf:file-pdf-1",
+          "title": "パンの本.pdf",
+          "depth": 1,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "url:https://example.com/article",
+          "title": "家庭で焼くパン (https://example.com/article)",
+          "depth": 1,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "chat:chat-1",
+          "title": "AI chat",
+          "depth": 1,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "memo:memo-1",
+          "title": "Memo",
+          "depth": 1,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "document:file-doc-1",
+          "title": "手順書.docx",
+          "depth": 1,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "conversation:conv-claude-code-sess1",
+          "title": "パンの相談",
+          "depth": 1,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        }
+      ],
+      "downstream": [
+        {
+          "noteId": "topic-bread",
+          "title": "パンの発酵",
+          "depth": 1,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "atom-temperature",
+          "title": "温度は発酵速度を決める",
+          "depth": 1,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        }
+      ],
+      "connections": []
+    }
+  },
+  "raw": {
+    "upstreamOf": [],
+    "downstreamOf": [],
+    "connectionsOf": [],
+    "upstreamKnowledgeOf": [
+      {
+        "noteId": "step-knead",
+        "title": "仕込み",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "pdf:file-pdf-1",
+        "title": "パンの本.pdf",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "url:https://example.com/article",
+        "title": "家庭で焼くパン（https://example.com/article）",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "chat:chat-1",
+        "title": "AI チャット",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "memo:memo-1",
+        "title": "メモ",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "document:file-doc-1",
+        "title": "手順書.docx",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "conversation:conv-claude-code-sess1",
+        "title": "パンの相談",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      }
+    ],
+    "downstreamKnowledgeOf": [
+      {
+        "noteId": "topic-bread",
+        "title": "パンの発酵",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "atom-temperature",
+        "title": "温度は発酵速度を決める",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      }
+    ],
+    "traceLineage": {
+      "noteId": "claim-gluten",
+      "upstream": [
+        {
+          "noteId": "step-knead",
+          "title": "仕込み",
+          "depth": 1,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "pdf:file-pdf-1",
+          "title": "パンの本.pdf",
+          "depth": 1,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "url:https://example.com/article",
+          "title": "家庭で焼くパン（https://example.com/article）",
+          "depth": 1,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "chat:chat-1",
+          "title": "AI チャット",
+          "depth": 1,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "memo:memo-1",
+          "title": "メモ",
+          "depth": 1,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "document:file-doc-1",
+          "title": "手順書.docx",
+          "depth": 1,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "conversation:conv-claude-code-sess1",
+          "title": "パンの相談",
+          "depth": 1,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        }
+      ],
+      "downstream": [
+        {
+          "noteId": "topic-bread",
+          "title": "パンの発酵",
+          "depth": 1,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "atom-temperature",
+          "title": "温度は発酵速度を決める",
+          "depth": 1,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        }
+      ],
+      "connections": []
+    },
+    "traceLineageDeep": {
+      "noteId": "claim-gluten",
+      "upstream": [
+        {
+          "noteId": "step-knead",
+          "title": "仕込み",
+          "depth": 1,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "pdf:file-pdf-1",
+          "title": "パンの本.pdf",
+          "depth": 1,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "url:https://example.com/article",
+          "title": "家庭で焼くパン（https://example.com/article）",
+          "depth": 1,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "chat:chat-1",
+          "title": "AI チャット",
+          "depth": 1,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "memo:memo-1",
+          "title": "メモ",
+          "depth": 1,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "document:file-doc-1",
+          "title": "手順書.docx",
+          "depth": 1,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "conversation:conv-claude-code-sess1",
+          "title": "パンの相談",
+          "depth": 1,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        }
+      ],
+      "downstream": [
+        {
+          "noteId": "topic-bread",
+          "title": "パンの発酵",
+          "depth": 1,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "atom-temperature",
+          "title": "温度は発酵速度を決める",
+          "depth": 1,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        }
+      ],
+      "connections": []
+    }
+  }
+}

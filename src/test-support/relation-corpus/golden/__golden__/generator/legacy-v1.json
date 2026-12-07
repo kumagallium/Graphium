@@ -1,0 +1,84 @@
+{
+  "app": {
+    "@context": {
+      "prov": "http://www.w3.org/ns/prov#",
+      "graphium": "https://kumagallium.github.io/Graphium/ns#",
+      "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+      "xsd": "http://www.w3.org/2001/XMLSchema#"
+    },
+    "@graph": [
+      {
+        "@id": "activity_h-1",
+        "@type": "prov:Activity",
+        "rdfs:label": "こねる",
+        "graphium:blockId": "h-1",
+        "prov:used": [
+          {
+            "@id": "inline_material_ent_p-1"
+          }
+        ],
+        "rdfs:comment": "強力粉 300g\n生地ができた\n名前\nサンプルA"
+      },
+      {
+        "@id": "inline_material_ent_p-1",
+        "@type": "prov:Entity",
+        "rdfs:label": "強力粉 300g",
+        "graphium:blockId": "p-1",
+        "graphium:phase": "execution",
+        "graphium:entityType": "material"
+      },
+      {
+        "@id": "inline_output_ent_p-2",
+        "@type": "prov:Entity",
+        "rdfs:label": "生地ができた",
+        "graphium:blockId": "p-2",
+        "graphium:phase": "execution",
+        "prov:wasGeneratedBy": [
+          {
+            "@id": "activity_h-1"
+          }
+        ]
+      }
+    ]
+  },
+  "raw": {
+    "@context": {
+      "prov": "http://www.w3.org/ns/prov#",
+      "graphium": "https://kumagallium.github.io/Graphium/ns#",
+      "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+      "xsd": "http://www.w3.org/2001/XMLSchema#"
+    },
+    "@graph": [
+      {
+        "@id": "activity_h-1",
+        "@type": "prov:Activity",
+        "rdfs:label": "こねる",
+        "graphium:blockId": "h-1",
+        "prov:used": [
+          {
+            "@id": "entity_p-1"
+          }
+        ],
+        "rdfs:comment": "名前\nサンプルA"
+      },
+      {
+        "@id": "entity_p-1",
+        "@type": "prov:Entity",
+        "rdfs:label": "強力粉 300g",
+        "graphium:blockId": "p-1",
+        "graphium:entityType": "material"
+      },
+      {
+        "@id": "result_p-2",
+        "@type": "prov:Entity",
+        "rdfs:label": "生地ができた",
+        "graphium:blockId": "p-2",
+        "prov:wasGeneratedBy": [
+          {
+            "@id": "activity_h-1"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "noteGraph": {
+    "nodes": [
+      {
+        "id": "skill-summarize",
+        "title": "要約のスキル",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      }
+    ],
+    "edges": []
+  },
+  "noteGraphWithMemos": {
+    "nodes": [
+      {
+        "id": "skill-summarize",
+        "title": "要約のスキル",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      }
+    ],
+    "edges": []
+  },
+  "oneHop": {
+    "nodes": [
+      {
+        "id": "skill-summarize",
+        "title": "要約のスキル",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      }
+    ],
+    "edges": []
+  }
+}

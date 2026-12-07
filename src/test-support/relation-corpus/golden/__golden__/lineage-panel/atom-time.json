@@ -1,0 +1,891 @@
+{
+  "tree": {
+    "id": "atom-time",
+    "title": "時間も発酵を決める",
+    "navId": "wiki:atom-time",
+    "isCurrent": true,
+    "kind": "wiki",
+    "depth": 0,
+    "relations": [],
+    "parents": [
+      {
+        "id": "claim-overproof",
+        "title": "過発酵は生地を弱くする",
+        "navId": "wiki:claim-overproof",
+        "isCurrent": false,
+        "kind": "wiki",
+        "depth": 1,
+        "relations": [
+          "wikiConcept"
+        ],
+        "parents": [
+          {
+            "id": "data:file-csv-1",
+            "title": "(unknown)",
+            "navId": "data:file-csv-1",
+            "isCurrent": false,
+            "kind": "note",
+            "depth": 2,
+            "relations": [
+              "external"
+            ],
+            "parents": []
+          },
+          {
+            "id": "image:file-img-2",
+            "title": "(unknown)",
+            "navId": "image:file-img-2",
+            "isCurrent": false,
+            "kind": "note",
+            "depth": 2,
+            "relations": [
+              "external"
+            ],
+            "parents": []
+          },
+          {
+            "id": "shared:shared-9",
+            "title": "(unknown)",
+            "navId": "shared:shared-9",
+            "isCurrent": false,
+            "kind": "note",
+            "depth": 2,
+            "relations": [
+              "external"
+            ],
+            "parents": []
+          },
+          {
+            "id": "document:file-doc-1",
+            "title": "手順書.docx",
+            "navId": null,
+            "isCurrent": false,
+            "kind": "document",
+            "depth": 2,
+            "relations": [
+              "external"
+            ],
+            "parents": [],
+            "externalUrl": "file-media://file-doc-1"
+          },
+          {
+            "id": "step-proof",
+            "title": "発酵",
+            "navId": "step-proof",
+            "isCurrent": false,
+            "kind": "note",
+            "depth": 2,
+            "relations": [
+              "wiki"
+            ],
+            "parents": []
+          }
+        ]
+      }
+    ]
+  },
+  "stack": {
+    "nodes": {
+      "image:file-img-2": {
+        "id": "image:file-img-2",
+        "title": "image:file-img-2",
+        "isCurrent": false,
+        "groups": [
+          {
+            "key": "claims",
+            "label": "知見",
+            "children": [
+              "claim-overproof"
+            ]
+          }
+        ],
+        "links": [],
+        "kind": "asset"
+      },
+      "shared:shared-9": {
+        "id": "shared:shared-9",
+        "title": "shared:shared-9",
+        "isCurrent": false,
+        "groups": [
+          {
+            "key": "claims",
+            "label": "知見",
+            "children": [
+              "claim-overproof"
+            ]
+          }
+        ],
+        "links": [],
+        "kind": "asset"
+      },
+      "document:file-doc-1": {
+        "id": "document:file-doc-1",
+        "title": "手順書.docx",
+        "isCurrent": false,
+        "groups": [
+          {
+            "key": "claims",
+            "label": "知見",
+            "children": [
+              "claim-gluten",
+              "answer-ferment",
+              "claim-overproof"
+            ]
+          }
+        ],
+        "links": [],
+        "open": {
+          "type": "media",
+          "fileId": "file-doc-1"
+        },
+        "kind": "asset"
+      },
+      "data:file-csv-1": {
+        "id": "data:file-csv-1",
+        "title": "data:file-csv-1",
+        "isCurrent": false,
+        "groups": [
+          {
+            "key": "claims",
+            "label": "知見",
+            "children": [
+              "claim-overproof"
+            ]
+          }
+        ],
+        "links": [],
+        "kind": "asset"
+      },
+      "step-proof": {
+        "id": "step-proof",
+        "title": "発酵",
+        "isCurrent": false,
+        "groups": [
+          {
+            "key": "whole",
+            "label": "ノート全体から",
+            "children": [
+              "legacy-v3"
+            ]
+          },
+          {
+            "key": "claims",
+            "label": "知見",
+            "children": [
+              "claim-overproof"
+            ]
+          }
+        ],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "step-proof"
+        },
+        "kind": "proc",
+        "steps": [
+          {
+            "name": "一次発酵",
+            "inputFrom": "仕込み · 生地"
+          },
+          {
+            "name": "ガス抜き"
+          }
+        ],
+        "outputs": [
+          "丸めた生地"
+        ]
+      },
+      "__sources__": {
+        "id": "__sources__",
+        "title": "出典",
+        "kind": "root",
+        "groups": [
+          {
+            "key": "materials",
+            "label": "資料",
+            "children": [
+              "data:file-csv-1",
+              "image:file-img-2",
+              "shared:shared-9",
+              "document:file-doc-1"
+            ]
+          },
+          {
+            "key": "notes",
+            "label": "ノート",
+            "children": [
+              "step-proof"
+            ]
+          }
+        ],
+        "links": []
+      },
+      "claim-overproof": {
+        "id": "claim-overproof",
+        "title": "過発酵は生地を弱くする",
+        "isCurrent": false,
+        "groups": [
+          {
+            "key": "topics",
+            "label": "トピック",
+            "children": [
+              "topic-bread",
+              "atom-time",
+              "atom-temperature"
+            ]
+          }
+        ],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "wiki:claim-overproof"
+        },
+        "kind": "knowledge",
+        "body": "発酵しすぎると生地が緩んで膨らみが悪くなる。",
+        "sources": [
+          "発酵",
+          "手順書.docx",
+          "data:file-csv-1",
+          "image:file-img-2",
+          "shared:shared-9"
+        ]
+      },
+      "atom-time": {
+        "id": "atom-time",
+        "title": "時間も発酵を決める",
+        "isCurrent": true,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "wiki:atom-time"
+        },
+        "kind": "knowledge",
+        "body": "時間をかけると風味が出る。",
+        "sources": [
+          "過発酵は生地を弱くする"
+        ]
+      },
+      "claim-gluten": {
+        "id": "claim-gluten",
+        "title": "グルテンが粘りを作る",
+        "isCurrent": false,
+        "groups": [
+          {
+            "key": "claims",
+            "label": "知見",
+            "children": [
+              "atom-temperature"
+            ]
+          },
+          {
+            "key": "topics",
+            "label": "トピック",
+            "children": [
+              "topic-bread"
+            ]
+          }
+        ],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "wiki:claim-gluten"
+        },
+        "kind": "knowledge",
+        "body": "こねるとグルテンが形成される",
+        "sources": [
+          "仕込み",
+          "パンの本.pdf",
+          "家庭で焼くパン",
+          "AI Chat",
+          "Memo",
+          "手順書.docx"
+        ]
+      },
+      "answer-ferment": {
+        "id": "answer-ferment",
+        "title": "発酵は何分？",
+        "isCurrent": false,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "wiki:answer-ferment"
+        },
+        "kind": "knowledge",
+        "body": "室温なら 60 分が目安。[[source:pdf:file-pdf-1|60 分前後]]",
+        "sources": [
+          "パンの本.pdf",
+          "手順書.docx",
+          "ノートB"
+        ]
+      },
+      "legacy-v3": {
+        "id": "legacy-v3",
+        "title": "古い形 v3",
+        "isCurrent": false,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "legacy-v3"
+        },
+        "kind": "proc",
+        "steps": [
+          {
+            "name": "焼く"
+          }
+        ],
+        "outputs": [
+          "焼き上がり"
+        ]
+      },
+      "topic-bread": {
+        "id": "topic-bread",
+        "title": "パンの発酵",
+        "isCurrent": false,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "wiki:topic-bread"
+        },
+        "kind": "knowledge",
+        "body": "パンの発酵は温度で決まる。",
+        "sources": [
+          "ノートA",
+          "家庭で焼くパン",
+          "グルテンが粘りを作る",
+          "過発酵は生地を弱くする",
+          "(unknown)",
+          "しまった知見"
+        ]
+      },
+      "atom-temperature": {
+        "id": "atom-temperature",
+        "title": "温度は発酵速度を決める",
+        "isCurrent": false,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "wiki:atom-temperature"
+        },
+        "kind": "knowledge",
+        "body": "温度が高いと発酵は速くなる。",
+        "sources": [
+          "グルテンが粘りを作る",
+          "過発酵は生地を弱くする"
+        ]
+      }
+    },
+    "rootId": "__sources__",
+    "initialPath": [
+      "__sources__",
+      "data:file-csv-1",
+      "claim-overproof",
+      "atom-time"
+    ]
+  },
+  "levelFlows": {
+    "image:file-img-2": {
+      "kind": "children",
+      "graph": {
+        "steps": [
+          {
+            "id": "note:claim-overproof",
+            "name": "過発酵は生地を弱くする",
+            "params": [],
+            "noteRef": {
+              "noteId": "claim-overproof",
+              "tableBlockId": "lineage",
+              "rowIndex": 0,
+              "action": "expand"
+            },
+            "group": {
+              "id": "lineage-box:claims",
+              "label": "知見",
+              "index": 100
+            }
+          }
+        ],
+        "entities": [],
+        "edges": []
+      },
+      "layoutScope": null
+    },
+    "shared:shared-9": {
+      "kind": "children",
+      "graph": {
+        "steps": [
+          {
+            "id": "note:claim-overproof",
+            "name": "過発酵は生地を弱くする",
+            "params": [],
+            "noteRef": {
+              "noteId": "claim-overproof",
+              "tableBlockId": "lineage",
+              "rowIndex": 0,
+              "action": "expand"
+            },
+            "group": {
+              "id": "lineage-box:claims",
+              "label": "知見",
+              "index": 100
+            }
+          }
+        ],
+        "entities": [],
+        "edges": []
+      },
+      "layoutScope": null
+    },
+    "document:file-doc-1": {
+      "kind": "children",
+      "graph": {
+        "steps": [
+          {
+            "id": "note:claim-gluten",
+            "name": "グルテンが粘りを作る",
+            "params": [],
+            "noteRef": {
+              "noteId": "claim-gluten",
+              "tableBlockId": "lineage",
+              "rowIndex": 0,
+              "action": "expand"
+            },
+            "group": {
+              "id": "lineage-box:claims",
+              "label": "知見",
+              "index": 100
+            }
+          },
+          {
+            "id": "note:answer-ferment",
+            "name": "発酵は何分？",
+            "params": [],
+            "noteRef": {
+              "noteId": "answer-ferment",
+              "tableBlockId": "lineage",
+              "rowIndex": 1,
+              "action": "open"
+            },
+            "group": {
+              "id": "lineage-box:claims",
+              "label": "知見",
+              "index": 100
+            }
+          },
+          {
+            "id": "note:claim-overproof",
+            "name": "過発酵は生地を弱くする",
+            "params": [],
+            "noteRef": {
+              "noteId": "claim-overproof",
+              "tableBlockId": "lineage",
+              "rowIndex": 2,
+              "action": "expand"
+            },
+            "group": {
+              "id": "lineage-box:claims",
+              "label": "知見",
+              "index": 100
+            }
+          }
+        ],
+        "entities": [],
+        "edges": []
+      },
+      "layoutScope": null
+    },
+    "data:file-csv-1": {
+      "kind": "children",
+      "graph": {
+        "steps": [
+          {
+            "id": "note:claim-overproof",
+            "name": "過発酵は生地を弱くする",
+            "params": [],
+            "noteRef": {
+              "noteId": "claim-overproof",
+              "tableBlockId": "lineage",
+              "rowIndex": 0,
+              "action": "expand"
+            },
+            "group": {
+              "id": "lineage-box:claims",
+              "label": "知見",
+              "index": 100
+            }
+          }
+        ],
+        "entities": [],
+        "edges": []
+      },
+      "layoutScope": null
+    },
+    "step-proof": {
+      "kind": "note",
+      "graph": {
+        "steps": [
+          {
+            "id": "s-proof",
+            "name": "一次発酵",
+            "params": []
+          },
+          {
+            "id": "s-proof2",
+            "name": "ガス抜き",
+            "params": []
+          },
+          {
+            "id": "external-step:step-knead:p-knead-1",
+            "name": "こねる",
+            "params": [],
+            "externalOrigin": {
+              "noteId": "step-knead",
+              "noteTitle": "仕込み",
+              "stepId": "p-knead-1",
+              "stepTitle": "こねる",
+              "outputLabel": "生地",
+              "broken": true
+            }
+          },
+          {
+            "id": "note:legacy-v3",
+            "name": "古い形 v3",
+            "params": [],
+            "noteRef": {
+              "noteId": "legacy-v3",
+              "tableBlockId": "lineage",
+              "rowIndex": 0,
+              "action": "expand"
+            },
+            "group": {
+              "id": "lineage-box:whole",
+              "label": "ノート全体から",
+              "index": 100
+            }
+          },
+          {
+            "id": "note:claim-overproof",
+            "name": "過発酵は生地を弱くする",
+            "params": [],
+            "noteRef": {
+              "noteId": "claim-overproof",
+              "tableBlockId": "lineage",
+              "rowIndex": 0,
+              "action": "expand"
+            },
+            "group": {
+              "id": "lineage-box:claims",
+              "label": "知見",
+              "index": 101
+            }
+          }
+        ],
+        "entities": [
+          {
+            "id": "inline_material_ent_dough_in",
+            "label": "生地",
+            "kind": "material",
+            "entityId": "ent_dough_in",
+            "attrs": []
+          },
+          {
+            "id": "inline_tool_ent_proofer",
+            "label": "発酵器",
+            "kind": "tool",
+            "entityId": "ent_proofer",
+            "attrs": []
+          },
+          {
+            "id": "inline_output_ent_round",
+            "label": "丸めた生地",
+            "kind": "output",
+            "entityId": "ent_round",
+            "attrs": []
+          }
+        ],
+        "edges": [
+          {
+            "id": "used-inline_material_ent_dough_in->s-proof",
+            "kind": "used",
+            "source": "inline_material_ent_dough_in",
+            "target": "s-proof"
+          },
+          {
+            "id": "used-inline_tool_ent_proofer->s-proof",
+            "kind": "used",
+            "source": "inline_tool_ent_proofer",
+            "target": "s-proof"
+          },
+          {
+            "id": "order-s-proof->s-proof2",
+            "kind": "orderOnly",
+            "source": "s-proof",
+            "target": "s-proof2"
+          },
+          {
+            "id": "gen-s-proof2->inline_output_ent_round",
+            "kind": "generates",
+            "source": "s-proof2",
+            "target": "inline_output_ent_round"
+          },
+          {
+            "id": "external-external-step:step-knead:p-knead-1->s-proof",
+            "kind": "external",
+            "source": "external-step:step-knead:p-knead-1",
+            "target": "s-proof"
+          }
+        ]
+      },
+      "layoutScope": "prov:step-proof"
+    },
+    "__sources__": {
+      "kind": "children",
+      "graph": {
+        "steps": [
+          {
+            "id": "note:data:file-csv-1",
+            "name": "data:file-csv-1",
+            "params": [],
+            "noteRef": {
+              "noteId": "data:file-csv-1",
+              "tableBlockId": "lineage",
+              "rowIndex": 0,
+              "action": "expand"
+            },
+            "group": {
+              "id": "lineage-box:materials",
+              "label": "資料",
+              "index": 100
+            }
+          },
+          {
+            "id": "note:image:file-img-2",
+            "name": "image:file-img-2",
+            "params": [],
+            "noteRef": {
+              "noteId": "image:file-img-2",
+              "tableBlockId": "lineage",
+              "rowIndex": 1,
+              "action": "expand"
+            },
+            "group": {
+              "id": "lineage-box:materials",
+              "label": "資料",
+              "index": 100
+            }
+          },
+          {
+            "id": "note:shared:shared-9",
+            "name": "shared:shared-9",
+            "params": [],
+            "noteRef": {
+              "noteId": "shared:shared-9",
+              "tableBlockId": "lineage",
+              "rowIndex": 2,
+              "action": "expand"
+            },
+            "group": {
+              "id": "lineage-box:materials",
+              "label": "資料",
+              "index": 100
+            }
+          },
+          {
+            "id": "note:document:file-doc-1",
+            "name": "手順書.docx",
+            "params": [],
+            "noteRef": {
+              "noteId": "document:file-doc-1",
+              "tableBlockId": "lineage",
+              "rowIndex": 3,
+              "action": "expand"
+            },
+            "group": {
+              "id": "lineage-box:materials",
+              "label": "資料",
+              "index": 100
+            }
+          },
+          {
+            "id": "note:step-proof",
+            "name": "発酵",
+            "params": [],
+            "noteRef": {
+              "noteId": "step-proof",
+              "tableBlockId": "lineage",
+              "rowIndex": 0,
+              "action": "expand"
+            },
+            "group": {
+              "id": "lineage-box:notes",
+              "label": "ノート",
+              "index": 101
+            }
+          }
+        ],
+        "entities": [],
+        "edges": []
+      },
+      "layoutScope": null
+    },
+    "claim-overproof": {
+      "kind": "children",
+      "graph": {
+        "steps": [
+          {
+            "id": "note:topic-bread",
+            "name": "パンの発酵",
+            "params": [],
+            "noteRef": {
+              "noteId": "topic-bread",
+              "tableBlockId": "lineage",
+              "rowIndex": 0,
+              "action": "open"
+            },
+            "group": {
+              "id": "lineage-box:topics",
+              "label": "トピック",
+              "index": 100
+            }
+          },
+          {
+            "id": "note:atom-time",
+            "name": "時間も発酵を決める",
+            "params": [],
+            "noteRef": {
+              "noteId": "atom-time",
+              "tableBlockId": "lineage",
+              "rowIndex": 1,
+              "action": "open"
+            },
+            "group": {
+              "id": "lineage-box:topics",
+              "label": "トピック",
+              "index": 100
+            }
+          },
+          {
+            "id": "note:atom-temperature",
+            "name": "温度は発酵速度を決める",
+            "params": [],
+            "noteRef": {
+              "noteId": "atom-temperature",
+              "tableBlockId": "lineage",
+              "rowIndex": 2,
+              "action": "open"
+            },
+            "group": {
+              "id": "lineage-box:topics",
+              "label": "トピック",
+              "index": 100
+            }
+          }
+        ],
+        "entities": [],
+        "edges": []
+      },
+      "layoutScope": null
+    },
+    "atom-time": {
+      "kind": "none"
+    },
+    "claim-gluten": {
+      "kind": "children",
+      "graph": {
+        "steps": [
+          {
+            "id": "note:atom-temperature",
+            "name": "温度は発酵速度を決める",
+            "params": [],
+            "noteRef": {
+              "noteId": "atom-temperature",
+              "tableBlockId": "lineage",
+              "rowIndex": 0,
+              "action": "open"
+            },
+            "group": {
+              "id": "lineage-box:claims",
+              "label": "知見",
+              "index": 100
+            }
+          },
+          {
+            "id": "note:topic-bread",
+            "name": "パンの発酵",
+            "params": [],
+            "noteRef": {
+              "noteId": "topic-bread",
+              "tableBlockId": "lineage",
+              "rowIndex": 0,
+              "action": "open"
+            },
+            "group": {
+              "id": "lineage-box:topics",
+              "label": "トピック",
+              "index": 101
+            }
+          }
+        ],
+        "entities": [],
+        "edges": []
+      },
+      "layoutScope": null
+    },
+    "answer-ferment": {
+      "kind": "none"
+    },
+    "legacy-v3": {
+      "kind": "note",
+      "graph": {
+        "steps": [
+          {
+            "id": "h-1",
+            "name": "焼く",
+            "params": []
+          }
+        ],
+        "edges": [
+          {
+            "id": "used-inline_material_ent_p-1->h-1",
+            "kind": "used",
+            "source": "inline_material_ent_p-1",
+            "target": "h-1"
+          },
+          {
+            "id": "gen-h-1->inline_output_ent_p-2",
+            "kind": "generates",
+            "source": "h-1",
+            "target": "inline_output_ent_p-2"
+          }
+        ],
+        "entities": [
+          {
+            "id": "inline_material_ent_p-1",
+            "label": "丸めた生地",
+            "kind": "material",
+            "entityId": "ent_p-1",
+            "attrs": []
+          },
+          {
+            "id": "inline_output_ent_p-2",
+            "label": "焼き上がり",
+            "kind": "output",
+            "entityId": "ent_p-2",
+            "attrs": []
+          }
+        ]
+      },
+      "layoutScope": "prov:legacy-v3"
+    },
+    "topic-bread": {
+      "kind": "none"
+    },
+    "atom-temperature": {
+      "kind": "none"
+    }
+  }
+}

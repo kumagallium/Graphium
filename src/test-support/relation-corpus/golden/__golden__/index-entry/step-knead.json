@@ -1,0 +1,126 @@
+{
+  "entry": {
+    "app": {
+      "noteId": "step-knead",
+      "title": "仕込み",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-03-02T10:31:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "steps": [
+        {
+          "blockId": "s-knead",
+          "text": "こねる"
+        }
+      ],
+      "labels": [],
+      "outgoingLinks": [],
+      "inlineLabels": [
+        {
+          "blockId": "p-knead-1",
+          "label": "material",
+          "text": "強力粉",
+          "entityId": "ent_flour"
+        },
+        {
+          "blockId": "p-knead-1",
+          "label": "material",
+          "text": "水",
+          "entityId": "ent_water"
+        },
+        {
+          "blockId": "p-knead-1",
+          "label": "tool",
+          "text": "ボウル",
+          "entityId": "ent_bowl"
+        },
+        {
+          "blockId": "p-knead-1",
+          "label": "attribute",
+          "text": "10分",
+          "entityId": "ent_time"
+        },
+        {
+          "blockId": "p-knead-1",
+          "label": "output",
+          "text": "生地",
+          "entityId": "ent_dough"
+        },
+        {
+          "blockId": "img-dough",
+          "label": "output",
+          "text": "生地.png",
+          "entityId": "ent_dough_photo"
+        }
+      ],
+      "kind": "note"
+    },
+    "raw": {
+      "noteId": "step-knead",
+      "title": "仕込み",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-04-01T00:00:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "steps": [
+        {
+          "blockId": "s-knead",
+          "text": "こねる"
+        }
+      ],
+      "labels": [],
+      "outgoingLinks": [],
+      "inlineLabels": [
+        {
+          "blockId": "p-knead-1",
+          "label": "material",
+          "text": "強力粉",
+          "entityId": "ent_flour"
+        },
+        {
+          "blockId": "p-knead-1",
+          "label": "material",
+          "text": "水",
+          "entityId": "ent_water"
+        },
+        {
+          "blockId": "p-knead-1",
+          "label": "tool",
+          "text": "ボウル",
+          "entityId": "ent_bowl"
+        },
+        {
+          "blockId": "p-knead-1",
+          "label": "attribute",
+          "text": "10分",
+          "entityId": "ent_time"
+        },
+        {
+          "blockId": "p-knead-1",
+          "label": "output",
+          "text": "生地",
+          "entityId": "ent_dough"
+        },
+        {
+          "blockId": "img-dough",
+          "label": "output",
+          "text": "生地.png",
+          "entityId": "ent_dough_photo"
+        }
+      ],
+      "kind": "note"
+    }
+  },
+  "incomingReferences": [
+    "plan-bread",
+    "step-proof",
+    "step-bake",
+    "plan-archived",
+    "claim-gluten",
+    "legacy-v1",
+    "legacy-v2",
+    "future-same-version",
+    "future-newer-version",
+    "future-wiki"
+  ]
+}

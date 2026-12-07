@@ -1,0 +1,89 @@
+{
+  "app": {
+    "upstreamOf": [],
+    "downstreamOf": [],
+    "connectionsOf": [
+      {
+        "noteId": "step-glaze",
+        "title": "つや出し",
+        "type": "reference",
+        "layer": "connection",
+        "sourceBlockId": "tbl-finish",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "plan-bread",
+        "title": "パンの計画",
+        "type": "reference",
+        "layer": "connection",
+        "sourceBlockId": "tbl-plan",
+        "targetBlockId": ""
+      }
+    ],
+    "upstreamKnowledgeOf": [],
+    "downstreamKnowledgeOf": [],
+    "traceLineage": {
+      "noteId": "plan-finish",
+      "upstream": [],
+      "downstream": [],
+      "connections": [
+        {
+          "noteId": "step-glaze",
+          "title": "つや出し",
+          "depth": 1,
+          "fromId": "plan-finish",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "tbl-finish",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "plan-bread",
+          "title": "パンの計画",
+          "depth": 1,
+          "fromId": "plan-finish",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "tbl-plan",
+            "targetBlockId": ""
+          }
+        }
+      ]
+    },
+    "traceLineageDeep": {
+      "noteId": "plan-finish",
+      "upstream": [],
+      "downstream": [],
+      "connections": [
+        {
+          "noteId": "step-glaze",
+          "title": "つや出し",
+          "depth": 1,
+          "fromId": "plan-finish",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "tbl-finish",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "plan-bread",
+          "title": "パンの計画",
+          "depth": 1,
+          "fromId": "plan-finish",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "tbl-plan",
+            "targetBlockId": ""
+          }
+        }
+      ]
+    }
+  },
+  "raw": "<app と同じ>"
+}

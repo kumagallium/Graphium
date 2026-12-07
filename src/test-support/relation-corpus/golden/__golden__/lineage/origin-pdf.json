@@ -1,0 +1,57 @@
+{
+  "app": {
+    "upstreamOf": [
+      {
+        "noteId": "pdf:file-pdf-1",
+        "title": "パンの本.pdf",
+        "type": "used",
+        "layer": "prov",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      }
+    ],
+    "downstreamOf": [],
+    "connectionsOf": [],
+    "upstreamKnowledgeOf": [],
+    "downstreamKnowledgeOf": [],
+    "traceLineage": {
+      "noteId": "origin-pdf",
+      "upstream": [
+        {
+          "noteId": "pdf:file-pdf-1",
+          "title": "パンの本.pdf",
+          "depth": 1,
+          "fromId": "origin-pdf",
+          "via": {
+            "type": "used",
+            "layer": "prov",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        }
+      ],
+      "downstream": [],
+      "connections": []
+    },
+    "traceLineageDeep": {
+      "noteId": "origin-pdf",
+      "upstream": [
+        {
+          "noteId": "pdf:file-pdf-1",
+          "title": "パンの本.pdf",
+          "depth": 1,
+          "fromId": "origin-pdf",
+          "via": {
+            "type": "used",
+            "layer": "prov",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        }
+      ],
+      "downstream": [],
+      "connections": []
+    }
+  },
+  "raw": "<app と同じ>"
+}

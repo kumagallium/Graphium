@@ -1,0 +1,131 @@
+{
+  "noteGraph": {
+    "nodes": [
+      {
+        "id": "step-table-source",
+        "title": "表の取り込み元の見本",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "media:file-csv-3",
+        "title": "写真の一覧.csv",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "media",
+        "externalUrl": "media-server://file-csv-3",
+        "mediaFileId": "file-csv-3",
+        "mediaType": "data"
+      },
+      {
+        "id": "media:file-csv-4",
+        "title": "元の一覧.csv",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "media",
+        "externalUrl": "media-server://file-csv-4",
+        "mediaFileId": "file-csv-4",
+        "mediaType": "data"
+      }
+    ],
+    "edges": [
+      {
+        "source": "media:file-csv-3",
+        "target": "step-table-source",
+        "relation": "used"
+      },
+      {
+        "source": "media:file-csv-4",
+        "target": "step-table-source",
+        "relation": "used"
+      }
+    ]
+  },
+  "noteGraphWithMemos": {
+    "nodes": [
+      {
+        "id": "step-table-source",
+        "title": "表の取り込み元の見本",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "media:file-csv-3",
+        "title": "写真の一覧.csv",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "media",
+        "externalUrl": "media-server://file-csv-3",
+        "mediaFileId": "file-csv-3",
+        "mediaType": "data"
+      },
+      {
+        "id": "media:file-csv-4",
+        "title": "元の一覧.csv",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "media",
+        "externalUrl": "media-server://file-csv-4",
+        "mediaFileId": "file-csv-4",
+        "mediaType": "data"
+      }
+    ],
+    "edges": [
+      {
+        "source": "media:file-csv-3",
+        "target": "step-table-source",
+        "relation": "used"
+      },
+      {
+        "source": "media:file-csv-4",
+        "target": "step-table-source",
+        "relation": "used"
+      }
+    ]
+  },
+  "oneHop": {
+    "nodes": [
+      {
+        "id": "step-table-source",
+        "title": "表の取り込み元の見本",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "media:file-csv-3",
+        "title": "写真の一覧.csv",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "media",
+        "externalUrl": "media-server://file-csv-3",
+        "mediaFileId": "file-csv-3",
+        "mediaType": "data"
+      },
+      {
+        "id": "media:file-csv-4",
+        "title": "元の一覧.csv",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "media",
+        "externalUrl": "media-server://file-csv-4",
+        "mediaFileId": "file-csv-4",
+        "mediaType": "data"
+      }
+    ],
+    "edges": [
+      {
+        "source": "media:file-csv-3",
+        "target": "step-table-source",
+        "relation": "used"
+      },
+      {
+        "source": "media:file-csv-4",
+        "target": "step-table-source",
+        "relation": "used"
+      }
+    ]
+  }
+}

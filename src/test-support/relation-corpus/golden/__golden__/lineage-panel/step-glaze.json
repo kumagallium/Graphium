@@ -1,0 +1,91 @@
+{
+  "tree": {
+    "id": "step-glaze",
+    "title": "つや出し",
+    "navId": "step-glaze",
+    "isCurrent": true,
+    "kind": "note",
+    "depth": 0,
+    "relations": [],
+    "parents": []
+  },
+  "stack": {
+    "nodes": {
+      "step-glaze": {
+        "id": "step-glaze",
+        "title": "つや出し",
+        "isCurrent": true,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "step-glaze"
+        },
+        "kind": "proc",
+        "steps": [
+          {
+            "name": "塗る",
+            "inputFrom": "焼成 · 焼き上がり"
+          }
+        ],
+        "outputs": []
+      }
+    },
+    "rootId": "step-glaze",
+    "initialPath": [
+      "step-glaze"
+    ]
+  },
+  "levelFlows": {
+    "step-glaze": {
+      "kind": "note",
+      "graph": {
+        "steps": [
+          {
+            "id": "s-glaze",
+            "name": "塗る",
+            "params": []
+          },
+          {
+            "id": "external-step:step-bake:s-bake",
+            "name": "焼く",
+            "params": [],
+            "externalOrigin": {
+              "noteId": "step-bake",
+              "noteTitle": "焼成",
+              "stepId": "s-bake",
+              "stepTitle": "焼く",
+              "outputLabel": "焼き上がり",
+              "broken": false,
+              "attrs": []
+            }
+          }
+        ],
+        "entities": [
+          {
+            "id": "inline_material_ent_egg",
+            "label": "溶き卵",
+            "kind": "material",
+            "entityId": "ent_egg",
+            "attrs": []
+          }
+        ],
+        "edges": [
+          {
+            "id": "used-inline_material_ent_egg->s-glaze",
+            "kind": "used",
+            "source": "inline_material_ent_egg",
+            "target": "s-glaze"
+          },
+          {
+            "id": "external-external-step:step-bake:s-bake->s-glaze",
+            "kind": "external",
+            "source": "external-step:step-bake:s-bake",
+            "target": "s-glaze"
+          }
+        ]
+      },
+      "layoutScope": "prov:step-glaze"
+    }
+  }
+}

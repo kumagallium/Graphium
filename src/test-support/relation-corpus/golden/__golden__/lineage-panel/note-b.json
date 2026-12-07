@@ -1,0 +1,90 @@
+{
+  "tree": {
+    "id": "note-b",
+    "title": "ノートB",
+    "navId": "note-b",
+    "isCurrent": true,
+    "kind": "note",
+    "depth": 0,
+    "relations": [],
+    "parents": []
+  },
+  "stack": {
+    "nodes": {
+      "note-b": {
+        "id": "note-b",
+        "title": "ノートB",
+        "isCurrent": true,
+        "groups": [
+          {
+            "key": "claims",
+            "label": "知見",
+            "children": [
+              "answer-ferment"
+            ]
+          }
+        ],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "note-b"
+        },
+        "kind": "text",
+        "body": "ノートBの本文"
+      },
+      "answer-ferment": {
+        "id": "answer-ferment",
+        "title": "発酵は何分？",
+        "isCurrent": false,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "wiki:answer-ferment"
+        },
+        "kind": "knowledge",
+        "body": "室温なら 60 分が目安。[[source:pdf:file-pdf-1|60 分前後]]",
+        "sources": [
+          "パンの本.pdf",
+          "手順書.docx",
+          "ノートB"
+        ]
+      }
+    },
+    "rootId": "note-b",
+    "initialPath": [
+      "note-b"
+    ]
+  },
+  "levelFlows": {
+    "note-b": {
+      "kind": "children",
+      "graph": {
+        "steps": [
+          {
+            "id": "note:answer-ferment",
+            "name": "発酵は何分？",
+            "params": [],
+            "noteRef": {
+              "noteId": "answer-ferment",
+              "tableBlockId": "lineage",
+              "rowIndex": 0,
+              "action": "open"
+            },
+            "group": {
+              "id": "lineage-box:claims",
+              "label": "知見",
+              "index": 100
+            }
+          }
+        ],
+        "entities": [],
+        "edges": []
+      },
+      "layoutScope": "prov:note-b"
+    },
+    "answer-ferment": {
+      "kind": "none"
+    }
+  }
+}

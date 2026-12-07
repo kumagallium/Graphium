@@ -1,0 +1,1406 @@
+{
+  "claimTopicMetas": {
+    "<Map>": [
+      [
+        "claim-gluten",
+        {
+          "kind": "claim",
+          "topicIds": [
+            "topic-bread"
+          ]
+        }
+      ],
+      [
+        "claim-overproof",
+        {
+          "kind": "claim",
+          "topicIds": [
+            "topic-bread",
+            "topic-missing"
+          ]
+        }
+      ],
+      [
+        "future-wiki",
+        {
+          "kind": "claim",
+          "topicIds": [
+            "topic-bread"
+          ]
+        }
+      ]
+    ]
+  },
+  "knowledgeApp": {
+    "mode": "knowledge-app",
+    "data": {
+      "nodes": [
+        {
+          "id": "plan-bread",
+          "title": "パンの計画",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false,
+          "noteContexts": [
+            "計画"
+          ]
+        },
+        {
+          "id": "plan-finish",
+          "title": "仕上げの計画",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "step-knead",
+          "title": "仕込み",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "step-proof",
+          "title": "発酵",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "step-bake",
+          "title": "焼成",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "step-glaze",
+          "title": "つや出し",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "derived-roll",
+          "title": "ロールパンの作り方",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "note-a",
+          "title": "ノートA",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "note-b",
+          "title": "ノートB",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "note-c",
+          "title": "ノートC",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "mentions-hub",
+          "title": "つながりの見本",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "origin-url",
+          "title": "パンの記事のノート",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "origin-pdf",
+          "title": "パンの本のノート",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "origin-document",
+          "title": "手順書のノート",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "origin-text",
+          "title": "原文テキストのノート",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "origin-tpl-shared",
+          "title": "共有の雛形から作ったノート",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "origin-tpl-user",
+          "title": "個人の雛形から作ったノート",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "origin-tpl-official",
+          "title": "組み込みの雛形から作ったノート",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "origin-fork",
+          "title": "共有ノートの写し",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "origin-import",
+          "title": "取り込んだファイルのノート",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "origin-shared",
+          "title": "共有したノート",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "origin-multi",
+          "title": "出どころが多いノート",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "media-blocks",
+          "title": "素材の使い方の見本",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "step-table-source",
+          "title": "表の取り込み元の見本",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "cited-conversation",
+          "title": "会話を引用したノート",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "cites-shared",
+          "title": "共有を引用したノート",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "memo-quote-note",
+          "title": "メモを引用したノート",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "edit-history-note",
+          "title": "編集の履歴の見本",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "chat-note",
+          "title": "チャットの見本",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "claim-gluten",
+          "title": "グルテンが粘りを作る",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": true,
+          "wikiKind": "claim"
+        },
+        {
+          "id": "claim-overproof",
+          "title": "過発酵は生地を弱くする",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": true,
+          "wikiKind": "claim"
+        },
+        {
+          "id": "topic-bread",
+          "title": "パンの発酵",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": true,
+          "wikiKind": "topic"
+        },
+        {
+          "id": "topic-other",
+          "title": "ほかのトピック",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": true,
+          "wikiKind": "topic"
+        },
+        {
+          "id": "atom-temperature",
+          "title": "温度は発酵速度を決める",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": true,
+          "wikiKind": "atom"
+        },
+        {
+          "id": "atom-time",
+          "title": "時間も発酵を決める",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": true,
+          "wikiKind": "atom"
+        },
+        {
+          "id": "answer-ferment",
+          "title": "発酵は何分？",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": true,
+          "wikiKind": "answer"
+        },
+        {
+          "id": "skill-summarize",
+          "title": "要約のスキル",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "legacy-v1",
+          "title": "古い形 v1",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "legacy-v2",
+          "title": "古い形 v2",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "legacy-v3",
+          "title": "古い形 v3",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "legacy-v4",
+          "title": "古い形 v4",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "legacy-v5",
+          "title": "古い形 v5",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "future-same-version",
+          "title": "知らない欄のあるノート",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "future-newer-version",
+          "title": "知らない欄のあるノート",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "future-wiki",
+          "title": "知らない欄のある知見",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": true,
+          "wikiKind": "claim"
+        },
+        {
+          "id": "future-skill",
+          "title": "知らない欄のあるスキル",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "multi-page",
+          "title": "2 ページあるノート",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "pdf:file-pdf-1",
+          "title": "パンの本.pdf",
+          "isCurrent": false,
+          "hop": 0,
+          "external": "pdf",
+          "externalUrl": "media-server://file-pdf-1"
+        },
+        {
+          "id": "url:https://example.com/article",
+          "title": "家庭で焼くパン",
+          "isCurrent": false,
+          "hop": 0,
+          "external": "url",
+          "externalUrl": "https://example.com/article"
+        },
+        {
+          "id": "chat:chat-1",
+          "title": "AI Chat",
+          "isCurrent": false,
+          "hop": 0,
+          "external": "chat"
+        },
+        {
+          "id": "memo:memo-1",
+          "title": "Memo",
+          "isCurrent": false,
+          "hop": 0,
+          "external": "memo"
+        },
+        {
+          "id": "document:file-doc-1",
+          "title": "手順書.docx",
+          "isCurrent": false,
+          "hop": 0,
+          "external": "document",
+          "externalUrl": "file-media://file-doc-1",
+          "mediaFileId": "file-doc-1"
+        },
+        {
+          "id": "conversation:conv-claude-code-sess1",
+          "title": "パンの相談",
+          "isCurrent": false,
+          "hop": 0,
+          "external": "conversation",
+          "externalUrl": "media-server://conv-claude-code-sess1",
+          "mediaFileId": "conv-claude-code-sess1"
+        },
+        {
+          "id": "data:file-csv-1",
+          "title": "AI Chat",
+          "isCurrent": false,
+          "hop": 0,
+          "external": "chat"
+        },
+        {
+          "id": "image:file-img-2",
+          "title": "AI Chat",
+          "isCurrent": false,
+          "hop": 0,
+          "external": "chat"
+        },
+        {
+          "id": "shared:shared-9",
+          "title": "AI Chat",
+          "isCurrent": false,
+          "hop": 0,
+          "external": "chat"
+        }
+      ],
+      "edges": [
+        {
+          "source": "plan-bread",
+          "target": "step-knead",
+          "relation": "reference"
+        },
+        {
+          "source": "plan-bread",
+          "target": "step-proof",
+          "relation": "reference"
+        },
+        {
+          "source": "plan-bread",
+          "target": "step-bake",
+          "relation": "reference"
+        },
+        {
+          "source": "plan-bread",
+          "target": "plan-finish",
+          "relation": "reference"
+        },
+        {
+          "source": "plan-finish",
+          "target": "step-glaze",
+          "relation": "reference"
+        },
+        {
+          "source": "step-proof",
+          "target": "step-knead",
+          "relation": "derived"
+        },
+        {
+          "source": "step-bake",
+          "target": "step-proof",
+          "relation": "derived"
+        },
+        {
+          "source": "step-bake",
+          "target": "step-knead",
+          "relation": "derived"
+        },
+        {
+          "source": "step-bake",
+          "target": "derived-roll",
+          "relation": "derived"
+        },
+        {
+          "source": "step-glaze",
+          "target": "step-bake",
+          "relation": "derived"
+        },
+        {
+          "source": "mentions-hub",
+          "target": "note-a",
+          "relation": "reference"
+        },
+        {
+          "source": "mentions-hub",
+          "target": "note-b",
+          "relation": "reference"
+        },
+        {
+          "source": "mentions-hub",
+          "target": "note-c",
+          "relation": "reference"
+        },
+        {
+          "source": "mentions-hub",
+          "target": "claim-gluten",
+          "relation": "reference"
+        },
+        {
+          "source": "origin-multi",
+          "target": "note-a",
+          "relation": "derived"
+        },
+        {
+          "source": "step-knead",
+          "target": "claim-gluten",
+          "relation": "derived"
+        },
+        {
+          "source": "pdf:file-pdf-1",
+          "target": "claim-gluten",
+          "relation": "used"
+        },
+        {
+          "source": "url:https://example.com/article",
+          "target": "claim-gluten",
+          "relation": "used"
+        },
+        {
+          "source": "chat:chat-1",
+          "target": "claim-gluten",
+          "relation": "used"
+        },
+        {
+          "source": "memo:memo-1",
+          "target": "claim-gluten",
+          "relation": "used"
+        },
+        {
+          "source": "document:file-doc-1",
+          "target": "claim-gluten",
+          "relation": "used"
+        },
+        {
+          "source": "conversation:conv-claude-code-sess1",
+          "target": "claim-gluten",
+          "relation": "used"
+        },
+        {
+          "source": "claim-gluten",
+          "target": "topic-bread",
+          "relation": "derived"
+        },
+        {
+          "source": "step-proof",
+          "target": "claim-overproof",
+          "relation": "derived"
+        },
+        {
+          "source": "document:file-doc-1",
+          "target": "claim-overproof",
+          "relation": "used"
+        },
+        {
+          "source": "data:file-csv-1",
+          "target": "claim-overproof",
+          "relation": "used"
+        },
+        {
+          "source": "image:file-img-2",
+          "target": "claim-overproof",
+          "relation": "used"
+        },
+        {
+          "source": "shared:shared-9",
+          "target": "claim-overproof",
+          "relation": "used"
+        },
+        {
+          "source": "claim-overproof",
+          "target": "topic-bread",
+          "relation": "derived"
+        },
+        {
+          "source": "topic-bread",
+          "target": "topic-other",
+          "relation": "reference"
+        },
+        {
+          "source": "note-a",
+          "target": "topic-bread",
+          "relation": "derived"
+        },
+        {
+          "source": "url:https://example.com/article",
+          "target": "topic-bread",
+          "relation": "used"
+        },
+        {
+          "source": "memo:memo-1",
+          "target": "topic-other",
+          "relation": "used"
+        },
+        {
+          "source": "claim-gluten",
+          "target": "atom-temperature",
+          "relation": "derived"
+        },
+        {
+          "source": "claim-overproof",
+          "target": "atom-temperature",
+          "relation": "derived"
+        },
+        {
+          "source": "claim-overproof",
+          "target": "atom-time",
+          "relation": "derived"
+        },
+        {
+          "source": "pdf:file-pdf-1",
+          "target": "answer-ferment",
+          "relation": "used"
+        },
+        {
+          "source": "document:file-doc-1",
+          "target": "answer-ferment",
+          "relation": "used"
+        },
+        {
+          "source": "note-b",
+          "target": "answer-ferment",
+          "relation": "derived"
+        },
+        {
+          "source": "legacy-v1",
+          "target": "step-knead",
+          "relation": "derived"
+        },
+        {
+          "source": "legacy-v1",
+          "target": "note-a",
+          "relation": "reference"
+        },
+        {
+          "source": "legacy-v2",
+          "target": "step-knead",
+          "relation": "derived"
+        },
+        {
+          "source": "legacy-v2",
+          "target": "note-b",
+          "relation": "reference"
+        },
+        {
+          "source": "legacy-v3",
+          "target": "claim-gluten",
+          "relation": "reference"
+        },
+        {
+          "source": "legacy-v3",
+          "target": "step-proof",
+          "relation": "derived"
+        },
+        {
+          "source": "future-same-version",
+          "target": "step-knead",
+          "relation": "derived"
+        },
+        {
+          "source": "future-same-version",
+          "target": "note-a",
+          "relation": "reference"
+        },
+        {
+          "source": "future-newer-version",
+          "target": "step-knead",
+          "relation": "derived"
+        },
+        {
+          "source": "future-newer-version",
+          "target": "note-a",
+          "relation": "reference"
+        },
+        {
+          "source": "step-knead",
+          "target": "future-wiki",
+          "relation": "derived"
+        },
+        {
+          "source": "pdf:file-pdf-1",
+          "target": "future-wiki",
+          "relation": "used"
+        },
+        {
+          "source": "future-wiki",
+          "target": "topic-bread",
+          "relation": "reference"
+        },
+        {
+          "source": "multi-page",
+          "target": "note-b",
+          "relation": "reference"
+        }
+      ]
+    },
+    "scopeIds": null,
+    "insightsEnabled": true
+  },
+  "knowledgeAppScopedToPlanFolder": {
+    "mode": "knowledge-app",
+    "data": {
+      "nodes": [
+        {
+          "id": "plan-bread",
+          "title": "パンの計画",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false,
+          "noteContexts": [
+            "計画"
+          ]
+        },
+        {
+          "id": "plan-finish",
+          "title": "仕上げの計画",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "step-knead",
+          "title": "仕込み",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "step-proof",
+          "title": "発酵",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "step-bake",
+          "title": "焼成",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "step-glaze",
+          "title": "つや出し",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "derived-roll",
+          "title": "ロールパンの作り方",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "note-a",
+          "title": "ノートA",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "note-b",
+          "title": "ノートB",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "note-c",
+          "title": "ノートC",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "mentions-hub",
+          "title": "つながりの見本",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "origin-url",
+          "title": "パンの記事のノート",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "origin-pdf",
+          "title": "パンの本のノート",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "origin-document",
+          "title": "手順書のノート",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "origin-text",
+          "title": "原文テキストのノート",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "origin-tpl-shared",
+          "title": "共有の雛形から作ったノート",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "origin-tpl-user",
+          "title": "個人の雛形から作ったノート",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "origin-tpl-official",
+          "title": "組み込みの雛形から作ったノート",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "origin-fork",
+          "title": "共有ノートの写し",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "origin-import",
+          "title": "取り込んだファイルのノート",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "origin-shared",
+          "title": "共有したノート",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "origin-multi",
+          "title": "出どころが多いノート",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "media-blocks",
+          "title": "素材の使い方の見本",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "step-table-source",
+          "title": "表の取り込み元の見本",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "cited-conversation",
+          "title": "会話を引用したノート",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "cites-shared",
+          "title": "共有を引用したノート",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "memo-quote-note",
+          "title": "メモを引用したノート",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "edit-history-note",
+          "title": "編集の履歴の見本",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "chat-note",
+          "title": "チャットの見本",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "claim-gluten",
+          "title": "グルテンが粘りを作る",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": true,
+          "wikiKind": "claim"
+        },
+        {
+          "id": "claim-overproof",
+          "title": "過発酵は生地を弱くする",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": true,
+          "wikiKind": "claim"
+        },
+        {
+          "id": "topic-bread",
+          "title": "パンの発酵",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": true,
+          "wikiKind": "topic"
+        },
+        {
+          "id": "topic-other",
+          "title": "ほかのトピック",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": true,
+          "wikiKind": "topic"
+        },
+        {
+          "id": "atom-temperature",
+          "title": "温度は発酵速度を決める",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": true,
+          "wikiKind": "atom"
+        },
+        {
+          "id": "atom-time",
+          "title": "時間も発酵を決める",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": true,
+          "wikiKind": "atom"
+        },
+        {
+          "id": "answer-ferment",
+          "title": "発酵は何分？",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": true,
+          "wikiKind": "answer"
+        },
+        {
+          "id": "skill-summarize",
+          "title": "要約のスキル",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "legacy-v1",
+          "title": "古い形 v1",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "legacy-v2",
+          "title": "古い形 v2",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "legacy-v3",
+          "title": "古い形 v3",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "legacy-v4",
+          "title": "古い形 v4",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "legacy-v5",
+          "title": "古い形 v5",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "future-same-version",
+          "title": "知らない欄のあるノート",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "future-newer-version",
+          "title": "知らない欄のあるノート",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "future-wiki",
+          "title": "知らない欄のある知見",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": true,
+          "wikiKind": "claim"
+        },
+        {
+          "id": "future-skill",
+          "title": "知らない欄のあるスキル",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "multi-page",
+          "title": "2 ページあるノート",
+          "isCurrent": false,
+          "hop": 0,
+          "isWiki": false
+        },
+        {
+          "id": "pdf:file-pdf-1",
+          "title": "パンの本.pdf",
+          "isCurrent": false,
+          "hop": 0,
+          "external": "pdf",
+          "externalUrl": "media-server://file-pdf-1"
+        },
+        {
+          "id": "url:https://example.com/article",
+          "title": "家庭で焼くパン",
+          "isCurrent": false,
+          "hop": 0,
+          "external": "url",
+          "externalUrl": "https://example.com/article"
+        },
+        {
+          "id": "chat:chat-1",
+          "title": "AI Chat",
+          "isCurrent": false,
+          "hop": 0,
+          "external": "chat"
+        },
+        {
+          "id": "memo:memo-1",
+          "title": "Memo",
+          "isCurrent": false,
+          "hop": 0,
+          "external": "memo"
+        },
+        {
+          "id": "document:file-doc-1",
+          "title": "手順書.docx",
+          "isCurrent": false,
+          "hop": 0,
+          "external": "document",
+          "externalUrl": "file-media://file-doc-1",
+          "mediaFileId": "file-doc-1"
+        },
+        {
+          "id": "conversation:conv-claude-code-sess1",
+          "title": "パンの相談",
+          "isCurrent": false,
+          "hop": 0,
+          "external": "conversation",
+          "externalUrl": "media-server://conv-claude-code-sess1",
+          "mediaFileId": "conv-claude-code-sess1"
+        },
+        {
+          "id": "data:file-csv-1",
+          "title": "AI Chat",
+          "isCurrent": false,
+          "hop": 0,
+          "external": "chat"
+        },
+        {
+          "id": "image:file-img-2",
+          "title": "AI Chat",
+          "isCurrent": false,
+          "hop": 0,
+          "external": "chat"
+        },
+        {
+          "id": "shared:shared-9",
+          "title": "AI Chat",
+          "isCurrent": false,
+          "hop": 0,
+          "external": "chat"
+        }
+      ],
+      "edges": [
+        {
+          "source": "plan-bread",
+          "target": "step-knead",
+          "relation": "reference"
+        },
+        {
+          "source": "plan-bread",
+          "target": "step-proof",
+          "relation": "reference"
+        },
+        {
+          "source": "plan-bread",
+          "target": "step-bake",
+          "relation": "reference"
+        },
+        {
+          "source": "plan-bread",
+          "target": "plan-finish",
+          "relation": "reference"
+        },
+        {
+          "source": "plan-finish",
+          "target": "step-glaze",
+          "relation": "reference"
+        },
+        {
+          "source": "step-proof",
+          "target": "step-knead",
+          "relation": "derived"
+        },
+        {
+          "source": "step-bake",
+          "target": "step-proof",
+          "relation": "derived"
+        },
+        {
+          "source": "step-bake",
+          "target": "step-knead",
+          "relation": "derived"
+        },
+        {
+          "source": "step-bake",
+          "target": "derived-roll",
+          "relation": "derived"
+        },
+        {
+          "source": "step-glaze",
+          "target": "step-bake",
+          "relation": "derived"
+        },
+        {
+          "source": "mentions-hub",
+          "target": "note-a",
+          "relation": "reference"
+        },
+        {
+          "source": "mentions-hub",
+          "target": "note-b",
+          "relation": "reference"
+        },
+        {
+          "source": "mentions-hub",
+          "target": "note-c",
+          "relation": "reference"
+        },
+        {
+          "source": "mentions-hub",
+          "target": "claim-gluten",
+          "relation": "reference"
+        },
+        {
+          "source": "origin-multi",
+          "target": "note-a",
+          "relation": "derived"
+        },
+        {
+          "source": "step-knead",
+          "target": "claim-gluten",
+          "relation": "derived"
+        },
+        {
+          "source": "pdf:file-pdf-1",
+          "target": "claim-gluten",
+          "relation": "used"
+        },
+        {
+          "source": "url:https://example.com/article",
+          "target": "claim-gluten",
+          "relation": "used"
+        },
+        {
+          "source": "chat:chat-1",
+          "target": "claim-gluten",
+          "relation": "used"
+        },
+        {
+          "source": "memo:memo-1",
+          "target": "claim-gluten",
+          "relation": "used"
+        },
+        {
+          "source": "document:file-doc-1",
+          "target": "claim-gluten",
+          "relation": "used"
+        },
+        {
+          "source": "conversation:conv-claude-code-sess1",
+          "target": "claim-gluten",
+          "relation": "used"
+        },
+        {
+          "source": "claim-gluten",
+          "target": "topic-bread",
+          "relation": "derived"
+        },
+        {
+          "source": "step-proof",
+          "target": "claim-overproof",
+          "relation": "derived"
+        },
+        {
+          "source": "document:file-doc-1",
+          "target": "claim-overproof",
+          "relation": "used"
+        },
+        {
+          "source": "data:file-csv-1",
+          "target": "claim-overproof",
+          "relation": "used"
+        },
+        {
+          "source": "image:file-img-2",
+          "target": "claim-overproof",
+          "relation": "used"
+        },
+        {
+          "source": "shared:shared-9",
+          "target": "claim-overproof",
+          "relation": "used"
+        },
+        {
+          "source": "claim-overproof",
+          "target": "topic-bread",
+          "relation": "derived"
+        },
+        {
+          "source": "topic-bread",
+          "target": "topic-other",
+          "relation": "reference"
+        },
+        {
+          "source": "note-a",
+          "target": "topic-bread",
+          "relation": "derived"
+        },
+        {
+          "source": "url:https://example.com/article",
+          "target": "topic-bread",
+          "relation": "used"
+        },
+        {
+          "source": "memo:memo-1",
+          "target": "topic-other",
+          "relation": "used"
+        },
+        {
+          "source": "claim-gluten",
+          "target": "atom-temperature",
+          "relation": "derived"
+        },
+        {
+          "source": "claim-overproof",
+          "target": "atom-temperature",
+          "relation": "derived"
+        },
+        {
+          "source": "claim-overproof",
+          "target": "atom-time",
+          "relation": "derived"
+        },
+        {
+          "source": "pdf:file-pdf-1",
+          "target": "answer-ferment",
+          "relation": "used"
+        },
+        {
+          "source": "document:file-doc-1",
+          "target": "answer-ferment",
+          "relation": "used"
+        },
+        {
+          "source": "note-b",
+          "target": "answer-ferment",
+          "relation": "derived"
+        },
+        {
+          "source": "legacy-v1",
+          "target": "step-knead",
+          "relation": "derived"
+        },
+        {
+          "source": "legacy-v1",
+          "target": "note-a",
+          "relation": "reference"
+        },
+        {
+          "source": "legacy-v2",
+          "target": "step-knead",
+          "relation": "derived"
+        },
+        {
+          "source": "legacy-v2",
+          "target": "note-b",
+          "relation": "reference"
+        },
+        {
+          "source": "legacy-v3",
+          "target": "claim-gluten",
+          "relation": "reference"
+        },
+        {
+          "source": "legacy-v3",
+          "target": "step-proof",
+          "relation": "derived"
+        },
+        {
+          "source": "future-same-version",
+          "target": "step-knead",
+          "relation": "derived"
+        },
+        {
+          "source": "future-same-version",
+          "target": "note-a",
+          "relation": "reference"
+        },
+        {
+          "source": "future-newer-version",
+          "target": "step-knead",
+          "relation": "derived"
+        },
+        {
+          "source": "future-newer-version",
+          "target": "note-a",
+          "relation": "reference"
+        },
+        {
+          "source": "step-knead",
+          "target": "future-wiki",
+          "relation": "derived"
+        },
+        {
+          "source": "pdf:file-pdf-1",
+          "target": "future-wiki",
+          "relation": "used"
+        },
+        {
+          "source": "future-wiki",
+          "target": "topic-bread",
+          "relation": "reference"
+        },
+        {
+          "source": "multi-page",
+          "target": "note-b",
+          "relation": "reference"
+        }
+      ]
+    },
+    "scopeIds": [
+      "plan-bread"
+    ],
+    "insightsEnabled": true
+  }
+}

@@ -1,0 +1,147 @@
+{
+  "tree": {
+    "id": "legacy-v1",
+    "title": "古い形 v1",
+    "navId": "legacy-v1",
+    "isCurrent": true,
+    "kind": "note",
+    "depth": 0,
+    "relations": [],
+    "parents": [
+      {
+        "id": "url:https://example.com/old-article",
+        "title": "https://example.com/old-article",
+        "navId": null,
+        "isCurrent": false,
+        "kind": "url",
+        "depth": 1,
+        "relations": [
+          "external"
+        ],
+        "parents": [],
+        "externalUrl": "https://example.com/old-article"
+      }
+    ]
+  },
+  "stack": {
+    "nodes": {
+      "url:https://example.com/old-article": {
+        "id": "url:https://example.com/old-article",
+        "title": "https://example.com/old-article",
+        "isCurrent": false,
+        "groups": [
+          {
+            "key": "notes",
+            "label": "ノート",
+            "children": [
+              "legacy-v1"
+            ]
+          }
+        ],
+        "links": [],
+        "open": {
+          "type": "url",
+          "url": "https://example.com/old-article"
+        },
+        "kind": "asset"
+      },
+      "legacy-v1": {
+        "id": "legacy-v1",
+        "title": "古い形 v1",
+        "isCurrent": true,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "legacy-v1"
+        },
+        "kind": "proc",
+        "steps": [
+          {
+            "name": "こねる",
+            "inputFrom": "step-knead"
+          }
+        ],
+        "outputs": [
+          "生地ができた"
+        ]
+      }
+    },
+    "rootId": "url:https://example.com/old-article",
+    "initialPath": [
+      "url:https://example.com/old-article",
+      "legacy-v1"
+    ]
+  },
+  "levelFlows": {
+    "url:https://example.com/old-article": {
+      "kind": "children",
+      "graph": {
+        "steps": [
+          {
+            "id": "note:legacy-v1",
+            "name": "古い形 v1",
+            "params": [],
+            "noteRef": {
+              "noteId": "legacy-v1",
+              "tableBlockId": "lineage",
+              "rowIndex": 0,
+              "action": "expand"
+            },
+            "group": {
+              "id": "lineage-box:notes",
+              "label": "ノート",
+              "index": 100
+            }
+          }
+        ],
+        "entities": [],
+        "edges": []
+      },
+      "layoutScope": null
+    },
+    "legacy-v1": {
+      "kind": "note",
+      "graph": {
+        "steps": [
+          {
+            "id": "h-1",
+            "name": "こねる",
+            "params": []
+          }
+        ],
+        "edges": [
+          {
+            "id": "used-inline_material_ent_p-1->h-1",
+            "kind": "used",
+            "source": "inline_material_ent_p-1",
+            "target": "h-1"
+          },
+          {
+            "id": "gen-h-1->inline_output_ent_p-2",
+            "kind": "generates",
+            "source": "h-1",
+            "target": "inline_output_ent_p-2"
+          }
+        ],
+        "entities": [
+          {
+            "id": "inline_material_ent_p-1",
+            "label": "強力粉 300g",
+            "kind": "material",
+            "entityId": "ent_p-1",
+            "attrs": []
+          },
+          {
+            "id": "inline_output_ent_p-2",
+            "label": "生地ができた",
+            "kind": "output",
+            "entityId": "ent_p-2",
+            "attrs": []
+          }
+        ]
+      },
+      "layoutScope": "prov:legacy-v1"
+    }
+  }
+}

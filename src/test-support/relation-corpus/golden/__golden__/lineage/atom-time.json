@@ -1,0 +1,190 @@
+{
+  "app": {
+    "upstreamOf": [],
+    "downstreamOf": [],
+    "connectionsOf": [],
+    "upstreamKnowledgeOf": [
+      {
+        "noteId": "claim-overproof",
+        "title": "過発酵は生地を弱くする",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      }
+    ],
+    "downstreamKnowledgeOf": [],
+    "traceLineage": {
+      "noteId": "atom-time",
+      "upstream": [
+        {
+          "noteId": "claim-overproof",
+          "title": "過発酵は生地を弱くする",
+          "depth": 1,
+          "fromId": "atom-time",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "step-proof",
+          "title": "発酵",
+          "depth": 2,
+          "fromId": "claim-overproof",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "document:file-doc-1",
+          "title": "手順書.docx",
+          "depth": 2,
+          "fromId": "claim-overproof",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "data:file-csv-1",
+          "title": "焼成温度.csv",
+          "depth": 2,
+          "fromId": "claim-overproof",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "image:file-img-2",
+          "title": "断面.png",
+          "depth": 2,
+          "fromId": "claim-overproof",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "shared:shared-9",
+          "title": "shared:shared-9",
+          "depth": 2,
+          "fromId": "claim-overproof",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        }
+      ],
+      "downstream": [],
+      "connections": []
+    },
+    "traceLineageDeep": {
+      "noteId": "atom-time",
+      "upstream": [
+        {
+          "noteId": "claim-overproof",
+          "title": "過発酵は生地を弱くする",
+          "depth": 1,
+          "fromId": "atom-time",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "step-proof",
+          "title": "発酵",
+          "depth": 2,
+          "fromId": "claim-overproof",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "document:file-doc-1",
+          "title": "手順書.docx",
+          "depth": 2,
+          "fromId": "claim-overproof",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "data:file-csv-1",
+          "title": "焼成温度.csv",
+          "depth": 2,
+          "fromId": "claim-overproof",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "image:file-img-2",
+          "title": "断面.png",
+          "depth": 2,
+          "fromId": "claim-overproof",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "shared:shared-9",
+          "title": "shared:shared-9",
+          "depth": 2,
+          "fromId": "claim-overproof",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "step-knead",
+          "title": "仕込み",
+          "depth": 3,
+          "fromId": "step-proof",
+          "via": {
+            "type": "informed_by",
+            "layer": "prov",
+            "sourceBlockId": "s-proof",
+            "targetBlockId": "p-knead-1",
+            "stepTitle": "こねる"
+          }
+        }
+      ],
+      "downstream": [],
+      "connections": []
+    }
+  },
+  "raw": "<app と同じ>"
+}

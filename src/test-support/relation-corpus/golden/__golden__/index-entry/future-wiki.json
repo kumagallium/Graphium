@@ -1,0 +1,49 @@
+{
+  "entry": {
+    "app": {
+      "noteId": "future-wiki",
+      "title": "知らない欄のある知見",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-03-02T10:31:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "labels": [],
+      "outgoingLinks": [
+        {
+          "targetNoteId": "step-knead",
+          "layer": "knowledge"
+        }
+      ],
+      "source": "ai",
+      "wikiKind": "claim",
+      "model": "assistant-model",
+      "derivedFromNotes": [
+        "step-knead",
+        "pdf:file-pdf-1"
+      ]
+    },
+    "raw": {
+      "noteId": "future-wiki",
+      "title": "知らない欄のある知見",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-04-01T00:00:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "labels": [],
+      "outgoingLinks": [
+        {
+          "targetNoteId": "step-knead",
+          "layer": "knowledge"
+        }
+      ],
+      "source": "ai",
+      "wikiKind": "claim",
+      "model": "assistant-model",
+      "derivedFromNotes": [
+        "step-knead",
+        "pdf:file-pdf-1"
+      ]
+    }
+  },
+  "incomingReferences": []
+}

@@ -1,0 +1,121 @@
+{
+  "entry": {
+    "app": {
+      "noteId": "legacy-v5",
+      "title": "古い形 v5",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-03-02T10:31:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [
+        {
+          "blockId": "h-3",
+          "text": "考察",
+          "level": 2
+        }
+      ],
+      "steps": [
+        {
+          "blockId": "h-1",
+          "text": "こねる"
+        },
+        {
+          "blockId": "h-2",
+          "text": "寝かせる"
+        }
+      ],
+      "labels": [
+        {
+          "blockId": "h-3",
+          "label": "free.discussion",
+          "preview": "考察"
+        }
+      ],
+      "outgoingLinks": [],
+      "inlineLabels": [
+        {
+          "blockId": "p-1",
+          "label": "material",
+          "text": "強力粉",
+          "entityId": "ent_flour"
+        },
+        {
+          "blockId": "p-1",
+          "label": "tool",
+          "text": "ボウル",
+          "entityId": "ent_bowl"
+        },
+        {
+          "blockId": "p-1",
+          "label": "output",
+          "text": "生地",
+          "entityId": "ent_dough"
+        }
+      ],
+      "kind": "note"
+    },
+    "raw": {
+      "noteId": "legacy-v5",
+      "title": "古い形 v5",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-04-01T00:00:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [
+        {
+          "blockId": "h-1",
+          "text": "こねる",
+          "level": 2
+        },
+        {
+          "blockId": "h-2",
+          "text": "寝かせる",
+          "level": 2
+        },
+        {
+          "blockId": "h-3",
+          "text": "考察",
+          "level": 2
+        }
+      ],
+      "labels": [
+        {
+          "blockId": "h-1",
+          "label": "procedure",
+          "preview": "こねる"
+        },
+        {
+          "blockId": "h-2",
+          "label": "procedure",
+          "preview": "寝かせる"
+        },
+        {
+          "blockId": "h-3",
+          "label": "free.discussion",
+          "preview": "考察"
+        }
+      ],
+      "outgoingLinks": [],
+      "inlineLabels": [
+        {
+          "blockId": "p-1",
+          "label": "material",
+          "text": "強力粉",
+          "entityId": "ent_flour"
+        },
+        {
+          "blockId": "p-1",
+          "label": "tool",
+          "text": "ボウル",
+          "entityId": "ent_bowl"
+        },
+        {
+          "blockId": "p-1",
+          "label": "output",
+          "text": "生地",
+          "entityId": "ent_dough"
+        }
+      ],
+      "kind": "note"
+    }
+  },
+  "incomingReferences": []
+}

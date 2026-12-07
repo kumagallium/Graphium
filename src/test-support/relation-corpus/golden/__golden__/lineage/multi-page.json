@@ -1,0 +1,119 @@
+{
+  "app": {
+    "upstreamOf": [
+      {
+        "noteId": "step-proof",
+        "title": "",
+        "type": "informed_by",
+        "layer": "prov",
+        "sourceBlockId": "s-mp2",
+        "targetBlockId": "",
+        "createdBy": "human"
+      }
+    ],
+    "downstreamOf": [],
+    "connectionsOf": [
+      {
+        "noteId": "note-b",
+        "title": "ノートB",
+        "type": "reference",
+        "layer": "connection",
+        "sourceBlockId": "p-mp2",
+        "targetBlockId": ""
+      }
+    ],
+    "upstreamKnowledgeOf": [],
+    "downstreamKnowledgeOf": [],
+    "traceLineage": {
+      "noteId": "multi-page",
+      "upstream": [
+        {
+          "noteId": "step-proof",
+          "title": "発酵",
+          "depth": 1,
+          "fromId": "multi-page",
+          "via": {
+            "type": "informed_by",
+            "layer": "prov",
+            "sourceBlockId": "s-mp2",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "step-knead",
+          "title": "仕込み",
+          "depth": 2,
+          "fromId": "step-proof",
+          "via": {
+            "type": "informed_by",
+            "layer": "prov",
+            "sourceBlockId": "s-proof",
+            "targetBlockId": "p-knead-1",
+            "stepTitle": "こねる"
+          }
+        }
+      ],
+      "downstream": [],
+      "connections": [
+        {
+          "noteId": "note-b",
+          "title": "ノートB",
+          "depth": 1,
+          "fromId": "multi-page",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "p-mp2",
+            "targetBlockId": ""
+          }
+        }
+      ]
+    },
+    "traceLineageDeep": {
+      "noteId": "multi-page",
+      "upstream": [
+        {
+          "noteId": "step-proof",
+          "title": "発酵",
+          "depth": 1,
+          "fromId": "multi-page",
+          "via": {
+            "type": "informed_by",
+            "layer": "prov",
+            "sourceBlockId": "s-mp2",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "step-knead",
+          "title": "仕込み",
+          "depth": 2,
+          "fromId": "step-proof",
+          "via": {
+            "type": "informed_by",
+            "layer": "prov",
+            "sourceBlockId": "s-proof",
+            "targetBlockId": "p-knead-1",
+            "stepTitle": "こねる"
+          }
+        }
+      ],
+      "downstream": [],
+      "connections": [
+        {
+          "noteId": "note-b",
+          "title": "ノートB",
+          "depth": 1,
+          "fromId": "multi-page",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "p-mp2",
+            "targetBlockId": ""
+          }
+        }
+      ]
+    }
+  },
+  "raw": "<app と同じ>"
+}

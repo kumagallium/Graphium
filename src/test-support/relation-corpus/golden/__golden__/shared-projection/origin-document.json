@@ -1,0 +1,14 @@
+{
+  "app": {
+    "hash": "hash-of-origin-document",
+    "title": "手順書のノート",
+    "updatedAt": "2026-03-02T10:32:00.000Z",
+    "createdAt": "2026-03-01T09:05:00.000Z",
+    "author": "共有した人",
+    "headings": [],
+    "labels": [],
+    "process": null,
+    "citedSharedIds": []
+  },
+  "raw": "<app と同じ>"
+}

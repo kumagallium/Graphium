@@ -1,0 +1,248 @@
+{
+  "noteGraph": {
+    "nodes": [
+      {
+        "id": "note-c",
+        "title": "ノートC",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "mentions-hub",
+        "title": "つながりの見本",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "note-a",
+        "title": "ノートA",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "archived-note",
+        "title": "しまったメモ",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "note-b",
+        "title": "ノートB",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "claim-gluten",
+        "title": "グルテンが粘りを作る",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "claim"
+      },
+      {
+        "id": "claim-archived",
+        "title": "しまった知見",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "claim"
+      }
+    ],
+    "edges": [
+      {
+        "source": "archived-note",
+        "target": "note-b",
+        "sourceBlockLabel": "しまったメモのメモ",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "note-a",
+        "sourceBlockLabel": "参照: @ノートA",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "archived-note",
+        "sourceBlockLabel": "@しまったメモ",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "note-b",
+        "sourceBlockLabel": "参照: @ノートB",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "note-c",
+        "sourceBlockLabel": "ノートCのことは文字では書いていない",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "claim-gluten",
+        "sourceBlockLabel": "@グルテン の話",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "claim-archived",
+        "sourceBlockLabel": "@捨てた知見 と @しまった知見",
+        "relation": "reference"
+      },
+      {
+        "source": "claim-archived",
+        "target": "claim-gluten",
+        "sourceBlockLabel": "しまった知見の本文",
+        "relation": "reference"
+      },
+      {
+        "source": "note-a",
+        "target": "claim-archived",
+        "relation": "derived"
+      }
+    ]
+  },
+  "noteGraphWithMemos": {
+    "nodes": [
+      {
+        "id": "note-c",
+        "title": "ノートC",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "mentions-hub",
+        "title": "つながりの見本",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "note-a",
+        "title": "ノートA",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "archived-note",
+        "title": "しまったメモ",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "note-b",
+        "title": "ノートB",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "claim-gluten",
+        "title": "グルテンが粘りを作る",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "claim"
+      },
+      {
+        "id": "claim-archived",
+        "title": "しまった知見",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "claim"
+      }
+    ],
+    "edges": [
+      {
+        "source": "archived-note",
+        "target": "note-b",
+        "sourceBlockLabel": "しまったメモのメモ",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "note-a",
+        "sourceBlockLabel": "参照: @ノートA",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "archived-note",
+        "sourceBlockLabel": "@しまったメモ",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "note-b",
+        "sourceBlockLabel": "参照: @ノートB",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "note-c",
+        "sourceBlockLabel": "ノートCのことは文字では書いていない",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "claim-gluten",
+        "sourceBlockLabel": "@グルテン の話",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "claim-archived",
+        "sourceBlockLabel": "@捨てた知見 と @しまった知見",
+        "relation": "reference"
+      },
+      {
+        "source": "claim-archived",
+        "target": "claim-gluten",
+        "sourceBlockLabel": "しまった知見の本文",
+        "relation": "reference"
+      },
+      {
+        "source": "note-a",
+        "target": "claim-archived",
+        "relation": "derived"
+      }
+    ]
+  },
+  "oneHop": {
+    "nodes": [
+      {
+        "id": "note-c",
+        "title": "ノートC",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "mentions-hub",
+        "title": "つながりの見本",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      }
+    ],
+    "edges": [
+      {
+        "source": "mentions-hub",
+        "target": "note-c",
+        "sourceBlockLabel": "ノートCのことは文字では書いていない",
+        "relation": "reference"
+      }
+    ]
+  }
+}

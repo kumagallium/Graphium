@@ -1,0 +1,266 @@
+{
+  "tree": {
+    "id": "future-same-version",
+    "title": "知らない欄のあるノート",
+    "navId": "future-same-version",
+    "isCurrent": true,
+    "kind": "note",
+    "depth": 0,
+    "relations": [],
+    "parents": [
+      {
+        "id": "url:https://example.com/future",
+        "title": "https://example.com/future",
+        "navId": null,
+        "isCurrent": false,
+        "kind": "url",
+        "depth": 1,
+        "relations": [
+          "external"
+        ],
+        "parents": [],
+        "externalUrl": "https://example.com/future"
+      }
+    ]
+  },
+  "stack": {
+    "nodes": {
+      "url:https://example.com/future": {
+        "id": "url:https://example.com/future",
+        "title": "https://example.com/future",
+        "isCurrent": false,
+        "groups": [
+          {
+            "key": "notes",
+            "label": "ノート",
+            "children": [
+              "future-same-version",
+              "future-newer-version"
+            ]
+          }
+        ],
+        "links": [],
+        "open": {
+          "type": "url",
+          "url": "https://example.com/future"
+        },
+        "kind": "asset"
+      },
+      "future-same-version": {
+        "id": "future-same-version",
+        "title": "知らない欄のあるノート",
+        "isCurrent": true,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "future-same-version"
+        },
+        "kind": "proc",
+        "steps": [
+          {
+            "name": "こねる",
+            "inputFrom": "step-knead"
+          }
+        ],
+        "outputs": [
+          "生地"
+        ]
+      },
+      "future-newer-version": {
+        "id": "future-newer-version",
+        "title": "知らない欄のあるノート",
+        "isCurrent": false,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "future-newer-version"
+        },
+        "kind": "proc",
+        "steps": [
+          {
+            "name": "こねる",
+            "inputFrom": "step-knead"
+          }
+        ],
+        "outputs": [
+          "生地"
+        ]
+      }
+    },
+    "rootId": "url:https://example.com/future",
+    "initialPath": [
+      "url:https://example.com/future",
+      "future-same-version"
+    ]
+  },
+  "levelFlows": {
+    "url:https://example.com/future": {
+      "kind": "children",
+      "graph": {
+        "steps": [
+          {
+            "id": "note:future-same-version",
+            "name": "知らない欄のあるノート",
+            "params": [],
+            "noteRef": {
+              "noteId": "future-same-version",
+              "tableBlockId": "lineage",
+              "rowIndex": 0,
+              "action": "expand"
+            },
+            "group": {
+              "id": "lineage-box:notes",
+              "label": "ノート",
+              "index": 100
+            }
+          },
+          {
+            "id": "note:future-newer-version",
+            "name": "知らない欄のあるノート",
+            "params": [],
+            "noteRef": {
+              "noteId": "future-newer-version",
+              "tableBlockId": "lineage",
+              "rowIndex": 1,
+              "action": "expand"
+            },
+            "group": {
+              "id": "lineage-box:notes",
+              "label": "ノート",
+              "index": 100
+            }
+          }
+        ],
+        "entities": [],
+        "edges": []
+      },
+      "layoutScope": null
+    },
+    "future-same-version": {
+      "kind": "note",
+      "graph": {
+        "steps": [
+          {
+            "id": "s-f1",
+            "name": "こねる",
+            "params": []
+          },
+          {
+            "id": "external-step:step-knead:",
+            "name": "",
+            "params": [],
+            "externalOrigin": {
+              "noteId": "step-knead",
+              "noteTitle": "step-knead",
+              "stepId": "",
+              "stepTitle": "",
+              "outputLabel": "ent_dough",
+              "broken": true
+            }
+          }
+        ],
+        "entities": [
+          {
+            "id": "inline_material_ent_f_flour",
+            "label": "粉",
+            "kind": "material",
+            "entityId": "ent_f_flour",
+            "attrs": []
+          },
+          {
+            "id": "inline_output_ent_f_dough",
+            "label": "生地",
+            "kind": "output",
+            "entityId": "ent_f_dough",
+            "attrs": []
+          }
+        ],
+        "edges": [
+          {
+            "id": "used-inline_material_ent_f_flour->s-f1",
+            "kind": "used",
+            "source": "inline_material_ent_f_flour",
+            "target": "s-f1"
+          },
+          {
+            "id": "gen-s-f1->inline_output_ent_f_dough",
+            "kind": "generates",
+            "source": "s-f1",
+            "target": "inline_output_ent_f_dough"
+          },
+          {
+            "id": "external-external-step:step-knead:->s-f1",
+            "kind": "external",
+            "source": "external-step:step-knead:",
+            "target": "s-f1"
+          }
+        ]
+      },
+      "layoutScope": "prov:future-same-version"
+    },
+    "future-newer-version": {
+      "kind": "note",
+      "graph": {
+        "steps": [
+          {
+            "id": "s-f1",
+            "name": "こねる",
+            "params": []
+          },
+          {
+            "id": "external-step:step-knead:",
+            "name": "",
+            "params": [],
+            "externalOrigin": {
+              "noteId": "step-knead",
+              "noteTitle": "step-knead",
+              "stepId": "",
+              "stepTitle": "",
+              "outputLabel": "ent_dough",
+              "broken": true
+            }
+          }
+        ],
+        "entities": [
+          {
+            "id": "inline_material_ent_f_flour",
+            "label": "粉",
+            "kind": "material",
+            "entityId": "ent_f_flour",
+            "attrs": []
+          },
+          {
+            "id": "inline_output_ent_f_dough",
+            "label": "生地",
+            "kind": "output",
+            "entityId": "ent_f_dough",
+            "attrs": []
+          }
+        ],
+        "edges": [
+          {
+            "id": "used-inline_material_ent_f_flour->s-f1",
+            "kind": "used",
+            "source": "inline_material_ent_f_flour",
+            "target": "s-f1"
+          },
+          {
+            "id": "gen-s-f1->inline_output_ent_f_dough",
+            "kind": "generates",
+            "source": "s-f1",
+            "target": "inline_output_ent_f_dough"
+          },
+          {
+            "id": "external-external-step:step-knead:->s-f1",
+            "kind": "external",
+            "source": "external-step:step-knead:",
+            "target": "s-f1"
+          }
+        ]
+      },
+      "layoutScope": "prov:future-newer-version"
+    }
+  }
+}

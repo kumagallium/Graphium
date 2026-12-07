@@ -1,0 +1,15 @@
+{
+  "referencedSourceIds": {
+    "app": [
+      "step-proof",
+      "step-knead",
+      "derived-roll"
+    ],
+    "raw": "<app と同じ>"
+  },
+  "sealMediaRefs": {
+    "serverFs": {},
+    "filesystem": {}
+  },
+  "blockMediaNames": {}
+}

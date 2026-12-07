@@ -1,0 +1,217 @@
+{
+  "app": {
+    "upstreamOf": [],
+    "downstreamOf": [],
+    "connectionsOf": [
+      {
+        "noteId": "step-knead",
+        "title": "仕込み",
+        "type": "reference",
+        "layer": "connection",
+        "sourceBlockId": "tbl-plan",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "step-proof",
+        "title": "発酵",
+        "type": "reference",
+        "layer": "connection",
+        "sourceBlockId": "tbl-plan",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "step-bake",
+        "title": "焼成",
+        "type": "reference",
+        "layer": "connection",
+        "sourceBlockId": "tbl-plan",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "plan-finish",
+        "title": "仕上げの計画",
+        "type": "reference",
+        "layer": "connection",
+        "sourceBlockId": "tbl-plan",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "trashed-note",
+        "title": "",
+        "type": "reference",
+        "layer": "connection",
+        "sourceBlockId": "tbl-plan",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "archived-note",
+        "title": "",
+        "type": "reference",
+        "layer": "connection",
+        "sourceBlockId": "tbl-plan",
+        "targetBlockId": ""
+      }
+    ],
+    "upstreamKnowledgeOf": [],
+    "downstreamKnowledgeOf": [],
+    "traceLineage": {
+      "noteId": "plan-bread",
+      "upstream": [],
+      "downstream": [],
+      "connections": [
+        {
+          "noteId": "step-knead",
+          "title": "仕込み",
+          "depth": 1,
+          "fromId": "plan-bread",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "tbl-plan",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "step-proof",
+          "title": "発酵",
+          "depth": 1,
+          "fromId": "plan-bread",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "tbl-plan",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "step-bake",
+          "title": "焼成",
+          "depth": 1,
+          "fromId": "plan-bread",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "tbl-plan",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "plan-finish",
+          "title": "仕上げの計画",
+          "depth": 1,
+          "fromId": "plan-bread",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "tbl-plan",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "trashed-note",
+          "title": "",
+          "depth": 1,
+          "fromId": "plan-bread",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "tbl-plan",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "archived-note",
+          "title": "",
+          "depth": 1,
+          "fromId": "plan-bread",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "tbl-plan",
+            "targetBlockId": ""
+          }
+        }
+      ]
+    },
+    "traceLineageDeep": {
+      "noteId": "plan-bread",
+      "upstream": [],
+      "downstream": [],
+      "connections": [
+        {
+          "noteId": "step-knead",
+          "title": "仕込み",
+          "depth": 1,
+          "fromId": "plan-bread",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "tbl-plan",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "step-proof",
+          "title": "発酵",
+          "depth": 1,
+          "fromId": "plan-bread",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "tbl-plan",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "step-bake",
+          "title": "焼成",
+          "depth": 1,
+          "fromId": "plan-bread",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "tbl-plan",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "plan-finish",
+          "title": "仕上げの計画",
+          "depth": 1,
+          "fromId": "plan-bread",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "tbl-plan",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "trashed-note",
+          "title": "",
+          "depth": 1,
+          "fromId": "plan-bread",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "tbl-plan",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "archived-note",
+          "title": "",
+          "depth": 1,
+          "fromId": "plan-bread",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "tbl-plan",
+            "targetBlockId": ""
+          }
+        }
+      ]
+    }
+  },
+  "raw": "<app と同じ>"
+}

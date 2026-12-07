@@ -1,0 +1,38 @@
+{
+  "tree": {
+    "id": "memo-quote-note",
+    "title": "メモを引用したノート",
+    "navId": "memo-quote-note",
+    "isCurrent": true,
+    "kind": "note",
+    "depth": 0,
+    "relations": [],
+    "parents": []
+  },
+  "stack": {
+    "nodes": {
+      "memo-quote-note": {
+        "id": "memo-quote-note",
+        "title": "メモを引用したノート",
+        "isCurrent": true,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "memo-quote-note"
+        },
+        "kind": "text",
+        "body": "メモから 引用のあとの考察"
+      }
+    },
+    "rootId": "memo-quote-note",
+    "initialPath": [
+      "memo-quote-note"
+    ]
+  },
+  "levelFlows": {
+    "memo-quote-note": {
+      "kind": "none"
+    }
+  }
+}

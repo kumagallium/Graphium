@@ -1,0 +1,118 @@
+{
+  "app": {
+    "noteId": "legacy-v1",
+    "title": "古い形 v1",
+    "sourceModifiedAt": "2026-03-02T10:30:00.000Z",
+    "fileModifiedAt": "2026-03-02T10:31:00.000Z",
+    "projectedAt": "2026-04-01T00:00:00.000Z",
+    "graph": {
+      "steps": [
+        {
+          "id": "h-1",
+          "name": "こねる",
+          "params": []
+        }
+      ],
+      "edges": [
+        {
+          "id": "used-inline_material_ent_p-1->h-1",
+          "kind": "used",
+          "source": "inline_material_ent_p-1",
+          "target": "h-1"
+        },
+        {
+          "id": "gen-h-1->inline_output_ent_p-2",
+          "kind": "generates",
+          "source": "h-1",
+          "target": "inline_output_ent_p-2"
+        }
+      ],
+      "entities": [
+        {
+          "id": "inline_material_ent_p-1",
+          "label": "強力粉 300g",
+          "kind": "material",
+          "entityId": "ent_p-1",
+          "attrs": []
+        },
+        {
+          "id": "inline_output_ent_p-2",
+          "label": "生地ができた",
+          "kind": "output",
+          "entityId": "ent_p-2",
+          "attrs": []
+        }
+      ]
+    },
+    "crossNoteLinks": [
+      {
+        "id": "ol-3",
+        "sourceBlockId": "h-1",
+        "targetBlockId": "",
+        "type": "informed_by",
+        "targetNoteId": "step-knead",
+        "createdBy": "human",
+        "layer": "prov"
+      }
+    ],
+    "summary": {
+      "stepCount": 1,
+      "materialCount": 1,
+      "toolCount": 0,
+      "outputCount": 1,
+      "branching": false
+    }
+  },
+  "raw": {
+    "noteId": "legacy-v1",
+    "title": "古い形 v1",
+    "sourceModifiedAt": "2026-03-02T10:30:00.000Z",
+    "fileModifiedAt": "2026-03-02T10:31:00.000Z",
+    "projectedAt": "2026-04-01T00:00:00.000Z",
+    "graph": {
+      "steps": [
+        {
+          "id": "h-1",
+          "name": "こねる",
+          "params": []
+        }
+      ],
+      "edges": [
+        {
+          "id": "used-entity_p-1->h-1",
+          "kind": "used",
+          "source": "entity_p-1",
+          "target": "h-1"
+        },
+        {
+          "id": "gen-h-1->result_p-2",
+          "kind": "generates",
+          "source": "h-1",
+          "target": "result_p-2"
+        }
+      ],
+      "entities": [
+        {
+          "id": "entity_p-1",
+          "label": "強力粉 300g",
+          "kind": "material",
+          "attrs": []
+        },
+        {
+          "id": "result_p-2",
+          "label": "生地ができた",
+          "kind": "output",
+          "attrs": []
+        }
+      ]
+    },
+    "crossNoteLinks": [],
+    "summary": {
+      "stepCount": 1,
+      "materialCount": 1,
+      "toolCount": 0,
+      "outputCount": 1,
+      "branching": false
+    }
+  }
+}

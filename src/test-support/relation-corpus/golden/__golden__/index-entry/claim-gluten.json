@@ -1,0 +1,93 @@
+{
+  "entry": {
+    "app": {
+      "noteId": "claim-gluten",
+      "title": "グルテンが粘りを作る",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-03-02T10:31:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [
+        {
+          "blockId": "h-c1",
+          "text": "主張",
+          "level": 2
+        }
+      ],
+      "labels": [],
+      "outgoingLinks": [
+        {
+          "targetNoteId": "step-knead",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "pdf:file-pdf-1",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "conversation:conv-claude-code-sess1",
+          "layer": "knowledge"
+        }
+      ],
+      "source": "ai",
+      "wikiKind": "claim",
+      "model": "assistant-model",
+      "derivedFromNotes": [
+        "step-knead",
+        "pdf:file-pdf-1",
+        "url:https://example.com/article",
+        "chat:chat-1",
+        "memo:memo-1",
+        "document:file-doc-1",
+        "conversation:conv-claude-code-sess1"
+      ]
+    },
+    "raw": {
+      "noteId": "claim-gluten",
+      "title": "グルテンが粘りを作る",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-04-01T00:00:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [
+        {
+          "blockId": "h-c1",
+          "text": "主張",
+          "level": 2
+        }
+      ],
+      "labels": [],
+      "outgoingLinks": [
+        {
+          "targetNoteId": "step-knead",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "pdf:file-pdf-1",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "conversation:conv-claude-code-sess1",
+          "layer": "knowledge"
+        }
+      ],
+      "source": "ai",
+      "wikiKind": "claim",
+      "model": "assistant-model",
+      "derivedFromNotes": [
+        "step-knead",
+        "pdf:file-pdf-1",
+        "url:https://example.com/article",
+        "chat:chat-1",
+        "memo:memo-1",
+        "document:file-doc-1",
+        "conversation:conv-claude-code-sess1"
+      ]
+    }
+  },
+  "incomingReferences": [
+    "mentions-hub",
+    "claim-archived",
+    "topic-bread",
+    "atom-temperature",
+    "legacy-v3"
+  ]
+}

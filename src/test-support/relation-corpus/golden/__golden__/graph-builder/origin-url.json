@@ -1,0 +1,142 @@
+{
+  "noteGraph": {
+    "nodes": [
+      {
+        "id": "origin-url",
+        "title": "パンの記事のノート",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "url:https://example.com/article",
+        "title": "家庭で焼くパン",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "url",
+        "externalUrl": "https://example.com/article"
+      },
+      {
+        "id": "claim-gluten",
+        "title": "グルテンが粘りを作る",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "claim"
+      },
+      {
+        "id": "topic-bread",
+        "title": "パンの発酵",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "topic"
+      }
+    ],
+    "edges": [
+      {
+        "source": "url:https://example.com/article",
+        "target": "origin-url",
+        "relation": "used"
+      },
+      {
+        "source": "url:https://example.com/article",
+        "target": "claim-gluten",
+        "relation": "used"
+      },
+      {
+        "source": "claim-gluten",
+        "target": "topic-bread",
+        "relation": "derived"
+      },
+      {
+        "source": "url:https://example.com/article",
+        "target": "topic-bread",
+        "relation": "used"
+      }
+    ]
+  },
+  "noteGraphWithMemos": {
+    "nodes": [
+      {
+        "id": "origin-url",
+        "title": "パンの記事のノート",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "url:https://example.com/article",
+        "title": "家庭で焼くパン",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "url",
+        "externalUrl": "https://example.com/article"
+      },
+      {
+        "id": "claim-gluten",
+        "title": "グルテンが粘りを作る",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "claim"
+      },
+      {
+        "id": "topic-bread",
+        "title": "パンの発酵",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "topic"
+      }
+    ],
+    "edges": [
+      {
+        "source": "url:https://example.com/article",
+        "target": "origin-url",
+        "relation": "used"
+      },
+      {
+        "source": "url:https://example.com/article",
+        "target": "claim-gluten",
+        "relation": "used"
+      },
+      {
+        "source": "claim-gluten",
+        "target": "topic-bread",
+        "relation": "derived"
+      },
+      {
+        "source": "url:https://example.com/article",
+        "target": "topic-bread",
+        "relation": "used"
+      }
+    ]
+  },
+  "oneHop": {
+    "nodes": [
+      {
+        "id": "origin-url",
+        "title": "パンの記事のノート",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "url:https://example.com/article",
+        "title": "家庭で焼くパン",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "url",
+        "externalUrl": "https://example.com/article"
+      }
+    ],
+    "edges": [
+      {
+        "source": "url:https://example.com/article",
+        "target": "origin-url",
+        "relation": "used"
+      }
+    ]
+  }
+}

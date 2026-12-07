@@ -1,0 +1,95 @@
+{
+  "entry": {
+    "app": {
+      "noteId": "atom-temperature",
+      "title": "温度は発酵速度を決める",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-03-02T10:31:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "labels": [],
+      "outgoingLinks": [
+        {
+          "targetNoteId": "claim-gluten",
+          "layer": "knowledge"
+        }
+      ],
+      "source": "ai",
+      "wikiKind": "atom",
+      "model": "assistant-model",
+      "derivedFromNotes": [
+        "claim-gluten"
+      ],
+      "derivedFromClaims": [
+        "claim-gluten",
+        "claim-overproof"
+      ],
+      "atomType": "causal",
+      "backing": [
+        {
+          "source": "note",
+          "citation": "仕込みのノート",
+          "internalClaimId": "claim-gluten"
+        }
+      ],
+      "relatedAtoms": [
+        {
+          "atomId": "atom-absorbed",
+          "relationType": "shares-mechanism",
+          "citation": "同じ温度の話"
+        },
+        {
+          "atomId": "atom-time",
+          "relationType": "extends",
+          "citation": "時間との関係"
+        }
+      ]
+    },
+    "raw": {
+      "noteId": "atom-temperature",
+      "title": "温度は発酵速度を決める",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-04-01T00:00:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "labels": [],
+      "outgoingLinks": [
+        {
+          "targetNoteId": "claim-gluten",
+          "layer": "knowledge"
+        }
+      ],
+      "source": "ai",
+      "wikiKind": "atom",
+      "model": "assistant-model",
+      "derivedFromNotes": [
+        "claim-gluten"
+      ],
+      "derivedFromClaims": [
+        "claim-gluten",
+        "claim-overproof"
+      ],
+      "atomType": "causal",
+      "backing": [
+        {
+          "source": "note",
+          "citation": "仕込みのノート",
+          "internalClaimId": "claim-gluten"
+        }
+      ],
+      "relatedAtoms": [
+        {
+          "atomId": "atom-absorbed",
+          "relationType": "shares-mechanism",
+          "citation": "同じ温度の話"
+        },
+        {
+          "atomId": "atom-time",
+          "relationType": "extends",
+          "citation": "時間との関係"
+        }
+      ]
+    }
+  },
+  "incomingReferences": []
+}

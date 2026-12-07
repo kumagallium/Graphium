@@ -1,0 +1,15 @@
+{
+  "referencedSourceIds": {
+    "app": [],
+    "raw": "<app と同じ>"
+  },
+  "sealMediaRefs": {
+    "serverFs": {
+      "file-doc-1": []
+    },
+    "filesystem": {
+      "file-doc-1": []
+    }
+  },
+  "blockMediaNames": {}
+}

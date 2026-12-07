@@ -1,0 +1,38 @@
+{
+  "tree": {
+    "id": "mentions-hub",
+    "title": "つながりの見本",
+    "navId": "mentions-hub",
+    "isCurrent": true,
+    "kind": "note",
+    "depth": 0,
+    "relations": [],
+    "parents": []
+  },
+  "stack": {
+    "nodes": {
+      "mentions-hub": {
+        "id": "mentions-hub",
+        "title": "つながりの見本",
+        "isCurrent": true,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "mentions-hub"
+        },
+        "kind": "text",
+        "body": "参照: @ノートA 参照: @ノートB ノートCのことは文字では書いていない @グルテン の話 @パンの本.pdf @焼成温度.csv 画像を引用した @捨てたメモ @消えたノート @しまったメモ @捨てた知見 と @しまった知見 外の資料"
+      }
+    },
+    "rootId": "mentions-hub",
+    "initialPath": [
+      "mentions-hub"
+    ]
+  },
+  "levelFlows": {
+    "mentions-hub": {
+      "kind": "none"
+    }
+  }
+}

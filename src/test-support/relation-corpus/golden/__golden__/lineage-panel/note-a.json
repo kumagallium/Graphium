@@ -1,0 +1,199 @@
+{
+  "tree": {
+    "id": "note-a",
+    "title": "ノートA",
+    "navId": "note-a",
+    "isCurrent": true,
+    "kind": "note",
+    "depth": 0,
+    "relations": [],
+    "parents": []
+  },
+  "stack": {
+    "nodes": {
+      "note-a": {
+        "id": "note-a",
+        "title": "ノートA",
+        "isCurrent": true,
+        "groups": [
+          {
+            "key": "whole",
+            "label": "ノート全体から",
+            "children": [
+              "origin-multi"
+            ]
+          },
+          {
+            "key": "claims",
+            "label": "知見",
+            "children": [
+              "claim-archived",
+              "topic-bread"
+            ]
+          }
+        ],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "note-a"
+        },
+        "kind": "text",
+        "body": "ノートAの本文"
+      },
+      "origin-multi": {
+        "id": "origin-multi",
+        "title": "出どころが多いノート",
+        "isCurrent": false,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "origin-multi"
+        },
+        "kind": "text",
+        "body": "出どころが多いノートの要約"
+      },
+      "claim-archived": {
+        "id": "claim-archived",
+        "title": "しまった知見",
+        "isCurrent": false,
+        "groups": [
+          {
+            "key": "topics",
+            "label": "トピック",
+            "children": [
+              "topic-bread"
+            ]
+          }
+        ],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "wiki:claim-archived"
+        },
+        "kind": "knowledge",
+        "body": "しまった知見の本文",
+        "sources": [
+          "ノートA"
+        ]
+      },
+      "topic-bread": {
+        "id": "topic-bread",
+        "title": "パンの発酵",
+        "isCurrent": false,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "wiki:topic-bread"
+        },
+        "kind": "knowledge",
+        "body": "パンの発酵は温度で決まる。",
+        "sources": [
+          "ノートA",
+          "家庭で焼くパン",
+          "グルテンが粘りを作る",
+          "過発酵は生地を弱くする",
+          "(unknown)",
+          "しまった知見"
+        ]
+      }
+    },
+    "rootId": "note-a",
+    "initialPath": [
+      "note-a"
+    ]
+  },
+  "levelFlows": {
+    "note-a": {
+      "kind": "children",
+      "graph": {
+        "steps": [
+          {
+            "id": "note:origin-multi",
+            "name": "出どころが多いノート",
+            "params": [],
+            "noteRef": {
+              "noteId": "origin-multi",
+              "tableBlockId": "lineage",
+              "rowIndex": 0,
+              "action": "open"
+            },
+            "group": {
+              "id": "lineage-box:whole",
+              "label": "ノート全体から",
+              "index": 100
+            }
+          },
+          {
+            "id": "note:claim-archived",
+            "name": "しまった知見",
+            "params": [],
+            "noteRef": {
+              "noteId": "claim-archived",
+              "tableBlockId": "lineage",
+              "rowIndex": 0,
+              "action": "expand"
+            },
+            "group": {
+              "id": "lineage-box:claims",
+              "label": "知見",
+              "index": 101
+            }
+          },
+          {
+            "id": "note:topic-bread",
+            "name": "パンの発酵",
+            "params": [],
+            "noteRef": {
+              "noteId": "topic-bread",
+              "tableBlockId": "lineage",
+              "rowIndex": 1,
+              "action": "open"
+            },
+            "group": {
+              "id": "lineage-box:claims",
+              "label": "知見",
+              "index": 101
+            }
+          }
+        ],
+        "entities": [],
+        "edges": []
+      },
+      "layoutScope": "prov:note-a"
+    },
+    "origin-multi": {
+      "kind": "none"
+    },
+    "claim-archived": {
+      "kind": "children",
+      "graph": {
+        "steps": [
+          {
+            "id": "note:topic-bread",
+            "name": "パンの発酵",
+            "params": [],
+            "noteRef": {
+              "noteId": "topic-bread",
+              "tableBlockId": "lineage",
+              "rowIndex": 0,
+              "action": "open"
+            },
+            "group": {
+              "id": "lineage-box:topics",
+              "label": "トピック",
+              "index": 100
+            }
+          }
+        ],
+        "entities": [],
+        "edges": []
+      },
+      "layoutScope": null
+    },
+    "topic-bread": {
+      "kind": "none"
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "referencedSourceIds": {
+    "app": [],
+    "raw": "<app と同じ>"
+  },
+  "sealMediaRefs": {
+    "serverFs": {
+      "file-csv-3": [],
+      "file-csv-4": []
+    },
+    "filesystem": {
+      "file-csv-3": [],
+      "file-csv-4": []
+    }
+  },
+  "blockMediaNames": {}
+}

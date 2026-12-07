@@ -1,0 +1,38 @@
+{
+  "tree": {
+    "id": "edit-history-note",
+    "title": "編集の履歴の見本",
+    "navId": "edit-history-note",
+    "isCurrent": true,
+    "kind": "note",
+    "depth": 0,
+    "relations": [],
+    "parents": []
+  },
+  "stack": {
+    "nodes": {
+      "edit-history-note": {
+        "id": "edit-history-note",
+        "title": "編集の履歴の見本",
+        "isCurrent": true,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "edit-history-note"
+        },
+        "kind": "text",
+        "body": "紙から入れた段落 録音から入れた段落 声で書いた段落"
+      }
+    },
+    "rootId": "edit-history-note",
+    "initialPath": [
+      "edit-history-note"
+    ]
+  },
+  "levelFlows": {
+    "edit-history-note": {
+      "kind": "none"
+    }
+  }
+}

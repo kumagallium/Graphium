@@ -1,0 +1,38 @@
+{
+  "tree": {
+    "id": "origin-tpl-shared",
+    "title": "共有の雛形から作ったノート",
+    "navId": "origin-tpl-shared",
+    "isCurrent": true,
+    "kind": "note",
+    "depth": 0,
+    "relations": [],
+    "parents": []
+  },
+  "stack": {
+    "nodes": {
+      "origin-tpl-shared": {
+        "id": "origin-tpl-shared",
+        "title": "共有の雛形から作ったノート",
+        "isCurrent": true,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "origin-tpl-shared"
+        },
+        "kind": "text",
+        "body": "共有の雛形から作ったノートの要約"
+      }
+    },
+    "rootId": "origin-tpl-shared",
+    "initialPath": [
+      "origin-tpl-shared"
+    ]
+  },
+  "levelFlows": {
+    "origin-tpl-shared": {
+      "kind": "none"
+    }
+  }
+}

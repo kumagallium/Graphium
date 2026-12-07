@@ -1,0 +1,422 @@
+{
+  "app": {
+    "@context": [
+      {
+        "prov": "http://www.w3.org/ns/prov#",
+        "xsd": "http://www.w3.org/2001/XMLSchema#",
+        "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+        "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+        "graphium": "https://kumagallium.github.io/Graphium/ns#",
+        "foaf": "http://xmlns.com/foaf/0.1/",
+        "dcterms": "http://purl.org/dc/terms/",
+        "Entity": "prov:Entity",
+        "Activity": "prov:Activity",
+        "Agent": "prov:Agent",
+        "Bundle": "prov:Bundle",
+        "Usage": "prov:Usage",
+        "Generation": "prov:Generation",
+        "Derivation": "prov:Derivation",
+        "Association": "prov:Association",
+        "Attribution": "prov:Attribution",
+        "label": {
+          "@id": "rdfs:label"
+        },
+        "type": {
+          "@id": "rdf:type",
+          "@type": "@id"
+        },
+        "activity": {
+          "@id": "prov:activity",
+          "@type": "@id"
+        },
+        "entity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "agent": {
+          "@id": "prov:agent",
+          "@type": "@id"
+        },
+        "usedEntity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "generatedEntity": {
+          "@reverse": "prov:qualifiedDerivation",
+          "@type": "@id"
+        },
+        "startTime": {
+          "@id": "prov:startedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "endTime": {
+          "@id": "prov:endedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "p-plan": "http://purl.org/net/p-plan#",
+        "oa": "http://www.w3.org/ns/oa#",
+        "dc": "http://purl.org/dc/elements/1.1/",
+        "owl": "http://www.w3.org/2002/07/owl#"
+      },
+      "https://openprovenance.org/prov-jsonld/context.jsonld"
+    ],
+    "@graph": [
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/future-newer-version",
+        "label": [
+          {
+            "@value": "知らない欄のあるノート"
+          }
+        ],
+        "prov:hadPrimarySource": [
+          {
+            "@id": "graphium:url/https%3A%2F%2Fexample.com%2Ffuture"
+          }
+        ],
+        "dcterms:references": [
+          {
+            "@id": "graphium:note/note-a"
+          }
+        ]
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/future-newer-version/text/dd16460e4ca31c090eef5c1fcd2df89e1f444ace2a794f11b8219e9d9e0c2035",
+        "prov:specializationOf": {
+          "@id": "graphium:note/future-newer-version"
+        },
+        "prov:value": "こねる\n粉 と 生地\n参照: @ノートA",
+        "dc:format": "text/plain",
+        "label": [
+          {
+            "@value": "知らない欄のあるノート"
+          }
+        ],
+        "prov:generatedAtTime": {
+          "@value": "2026-03-02T10:30:00.000Z",
+          "@type": "xsd:dateTime"
+        }
+      },
+      {
+        "@type": "Activity",
+        "@id": "graphium:note/future-newer-version/activity_s-f1",
+        "label": [
+          {
+            "@value": "こねる"
+          }
+        ],
+        "rdfs:comment": "粉 と 生地",
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/future-newer-version"
+        },
+        "graphium:blockId": "s-f1"
+      },
+      {
+        "@type": "Usage",
+        "@id": "_:note_future_newer_version_usage_activity_s-f1_inline_material_ent_f_flour",
+        "activity": "graphium:note/future-newer-version/activity_s-f1",
+        "entity": "graphium:note/future-newer-version/inline_material_ent_f_flour"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/future-newer-version/inline_material_ent_f_flour",
+        "label": [
+          {
+            "@value": "粉"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/future-newer-version"
+        },
+        "type": [
+          {
+            "@value": "material"
+          }
+        ],
+        "graphium:blockId": "p-f1",
+        "graphium:phase": "execution",
+        "graphium:entityType": "material"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/future-newer-version/inline_output_ent_f_dough",
+        "label": [
+          {
+            "@value": "生地"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/future-newer-version"
+        },
+        "graphium:blockId": "p-f1",
+        "graphium:phase": "execution"
+      },
+      {
+        "@type": "Generation",
+        "@id": "_:note_future_newer_version_generation_inline_output_ent_f_dough_activity_s-f1",
+        "entity": "graphium:note/future-newer-version/inline_output_ent_f_dough",
+        "activity": "graphium:note/future-newer-version/activity_s-f1"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-knead/output/ent_dough",
+        "label": [
+          {
+            "@value": "ent_dough"
+          }
+        ],
+        "graphium:external": true,
+        "graphium:sourceNoteId": "step-knead",
+        "graphium:sourceStepId": ""
+      },
+      {
+        "@type": "Usage",
+        "@id": "_:note_future_newer_version_cross_note_usage_activity_s-f1_graphium%3Anote%2Fstep-knead%2Foutput%2Fent_dough",
+        "activity": "graphium:note/future-newer-version/activity_s-f1",
+        "entity": "graphium:note/step-knead/output/ent_dough"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:url/https%3A%2F%2Fexample.com%2Ffuture",
+        "label": [
+          {
+            "@value": "https://example.com/future"
+          }
+        ],
+        "graphium:sourceKind": "url"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/note-a",
+        "label": [
+          {
+            "@value": "ノートA"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "prov:SoftwareAgent",
+        "@id": "graphium:generator",
+        "label": [
+          {
+            "@value": "Graphium"
+          }
+        ],
+        "graphium:appVersion": "<appVersion>",
+        "graphium:projectionVersion": 5
+      }
+    ]
+  },
+  "mcp": {
+    "@context": [
+      {
+        "prov": "http://www.w3.org/ns/prov#",
+        "xsd": "http://www.w3.org/2001/XMLSchema#",
+        "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+        "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+        "graphium": "https://kumagallium.github.io/Graphium/ns#",
+        "foaf": "http://xmlns.com/foaf/0.1/",
+        "dcterms": "http://purl.org/dc/terms/",
+        "Entity": "prov:Entity",
+        "Activity": "prov:Activity",
+        "Agent": "prov:Agent",
+        "Bundle": "prov:Bundle",
+        "Usage": "prov:Usage",
+        "Generation": "prov:Generation",
+        "Derivation": "prov:Derivation",
+        "Association": "prov:Association",
+        "Attribution": "prov:Attribution",
+        "label": {
+          "@id": "rdfs:label"
+        },
+        "type": {
+          "@id": "rdf:type",
+          "@type": "@id"
+        },
+        "activity": {
+          "@id": "prov:activity",
+          "@type": "@id"
+        },
+        "entity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "agent": {
+          "@id": "prov:agent",
+          "@type": "@id"
+        },
+        "usedEntity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "generatedEntity": {
+          "@reverse": "prov:qualifiedDerivation",
+          "@type": "@id"
+        },
+        "startTime": {
+          "@id": "prov:startedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "endTime": {
+          "@id": "prov:endedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "p-plan": "http://purl.org/net/p-plan#",
+        "oa": "http://www.w3.org/ns/oa#",
+        "dc": "http://purl.org/dc/elements/1.1/",
+        "owl": "http://www.w3.org/2002/07/owl#"
+      },
+      "https://openprovenance.org/prov-jsonld/context.jsonld"
+    ],
+    "@graph": [
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/future-newer-version",
+        "label": [
+          {
+            "@value": "知らない欄のあるノート"
+          }
+        ],
+        "prov:hadPrimarySource": [
+          {
+            "@id": "graphium:url/https%3A%2F%2Fexample.com%2Ffuture"
+          }
+        ],
+        "dcterms:references": [
+          {
+            "@id": "graphium:note/note-a"
+          }
+        ]
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/future-newer-version/text/dd16460e4ca31c090eef5c1fcd2df89e1f444ace2a794f11b8219e9d9e0c2035",
+        "prov:specializationOf": {
+          "@id": "graphium:note/future-newer-version"
+        },
+        "prov:value": "こねる\n粉 と 生地\n参照: @ノートA",
+        "dc:format": "text/plain",
+        "label": [
+          {
+            "@value": "知らない欄のあるノート"
+          }
+        ],
+        "prov:generatedAtTime": {
+          "@value": "2026-03-02T10:30:00.000Z",
+          "@type": "xsd:dateTime"
+        }
+      },
+      {
+        "@type": "Activity",
+        "@id": "graphium:note/future-newer-version/activity_s-f1",
+        "label": [
+          {
+            "@value": "こねる"
+          }
+        ],
+        "rdfs:comment": "粉 と 生地",
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/future-newer-version"
+        },
+        "graphium:blockId": "s-f1"
+      },
+      {
+        "@type": "Usage",
+        "@id": "_:note_future_newer_version_usage_activity_s-f1_inline_material_ent_f_flour",
+        "activity": "graphium:note/future-newer-version/activity_s-f1",
+        "entity": "graphium:note/future-newer-version/inline_material_ent_f_flour"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/future-newer-version/inline_material_ent_f_flour",
+        "label": [
+          {
+            "@value": "粉"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/future-newer-version"
+        },
+        "type": [
+          {
+            "@value": "material"
+          }
+        ],
+        "graphium:blockId": "p-f1",
+        "graphium:phase": "execution",
+        "graphium:entityType": "material"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/future-newer-version/inline_output_ent_f_dough",
+        "label": [
+          {
+            "@value": "生地"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/future-newer-version"
+        },
+        "graphium:blockId": "p-f1",
+        "graphium:phase": "execution"
+      },
+      {
+        "@type": "Generation",
+        "@id": "_:note_future_newer_version_generation_inline_output_ent_f_dough_activity_s-f1",
+        "entity": "graphium:note/future-newer-version/inline_output_ent_f_dough",
+        "activity": "graphium:note/future-newer-version/activity_s-f1"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-knead/output/ent_dough",
+        "label": [
+          {
+            "@value": "ent_dough"
+          }
+        ],
+        "graphium:external": true,
+        "graphium:sourceNoteId": "step-knead",
+        "graphium:sourceStepId": ""
+      },
+      {
+        "@type": "Usage",
+        "@id": "_:note_future_newer_version_cross_note_usage_activity_s-f1_graphium%3Anote%2Fstep-knead%2Foutput%2Fent_dough",
+        "activity": "graphium:note/future-newer-version/activity_s-f1",
+        "entity": "graphium:note/step-knead/output/ent_dough"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:url/https%3A%2F%2Fexample.com%2Ffuture",
+        "label": [
+          {
+            "@value": "https://example.com/future"
+          }
+        ],
+        "graphium:sourceKind": "url"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/note-a",
+        "label": [
+          {
+            "@value": "ノートA"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "prov:SoftwareAgent",
+        "@id": "graphium:generator",
+        "label": [
+          {
+            "@value": "Graphium"
+          }
+        ],
+        "graphium:appVersion": "<appVersion>",
+        "graphium:projectionVersion": 5
+      }
+    ]
+  }
+}

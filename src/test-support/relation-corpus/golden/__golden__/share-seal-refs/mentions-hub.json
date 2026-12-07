@@ -1,0 +1,34 @@
+{
+  "referencedSourceIds": {
+    "app": [
+      "note-a",
+      "note-b",
+      "note-c",
+      "claim-gluten",
+      "pdf:file-pdf-1",
+      "data:file-csv-1",
+      "trashed-note",
+      "ghost-note",
+      "archived-note",
+      "claim-trashed",
+      "claim-archived",
+      "url:https://example.com/linked-only",
+      "chat:chat-1",
+      "document:file-doc-1",
+      "conversation:conv-claude-code-sess1",
+      "shared:shared-9"
+    ],
+    "raw": "<app と同じ>"
+  },
+  "sealMediaRefs": {
+    "serverFs": {
+      "file-pdf-1": [],
+      "file-img-2": []
+    },
+    "filesystem": {
+      "file-pdf-1": [],
+      "file-img-2": []
+    }
+  },
+  "blockMediaNames": {}
+}

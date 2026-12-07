@@ -1,0 +1,106 @@
+{
+  "noteGraph": {
+    "nodes": [
+      {
+        "id": "derived-roll",
+        "title": "ロールパンの作り方",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "step-bake",
+        "title": "焼成",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "plan-bread",
+        "title": "パンの計画",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      }
+    ],
+    "edges": [
+      {
+        "source": "plan-bread",
+        "target": "step-bake",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "step-bake",
+        "target": "derived-roll",
+        "sourceBlockLabel": "焼き上がり を取り出す",
+        "relation": "derived"
+      }
+    ]
+  },
+  "noteGraphWithMemos": {
+    "nodes": [
+      {
+        "id": "derived-roll",
+        "title": "ロールパンの作り方",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "step-bake",
+        "title": "焼成",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "plan-bread",
+        "title": "パンの計画",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      }
+    ],
+    "edges": [
+      {
+        "source": "plan-bread",
+        "target": "step-bake",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "step-bake",
+        "target": "derived-roll",
+        "sourceBlockLabel": "焼き上がり を取り出す",
+        "relation": "derived"
+      }
+    ]
+  },
+  "oneHop": {
+    "nodes": [
+      {
+        "id": "derived-roll",
+        "title": "ロールパンの作り方",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "step-bake",
+        "title": "焼成",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      }
+    ],
+    "edges": [
+      {
+        "source": "step-bake",
+        "target": "derived-roll",
+        "sourceBlockLabel": "焼き上がり を取り出す",
+        "relation": "derived"
+      }
+    ]
+  }
+}

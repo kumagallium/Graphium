@@ -1,0 +1,112 @@
+{
+  "noteGraph": {
+    "nodes": [
+      {
+        "id": "cited-conversation",
+        "title": "会話を引用したノート",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "conversation:conv-claude-code-sess1",
+        "title": "パンの相談",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "conversation",
+        "externalUrl": "media-server://conv-claude-code-sess1",
+        "mediaFileId": "conv-claude-code-sess1",
+        "mediaType": "conversation"
+      },
+      {
+        "id": "claim-gluten",
+        "title": "グルテンが粘りを作る",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "claim"
+      }
+    ],
+    "edges": [
+      {
+        "source": "conversation:conv-claude-code-sess1",
+        "target": "claim-gluten",
+        "relation": "used"
+      },
+      {
+        "source": "conversation:conv-claude-code-sess1",
+        "target": "cited-conversation",
+        "relation": "used"
+      }
+    ]
+  },
+  "noteGraphWithMemos": {
+    "nodes": [
+      {
+        "id": "cited-conversation",
+        "title": "会話を引用したノート",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "conversation:conv-claude-code-sess1",
+        "title": "パンの相談",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "conversation",
+        "externalUrl": "media-server://conv-claude-code-sess1",
+        "mediaFileId": "conv-claude-code-sess1",
+        "mediaType": "conversation"
+      },
+      {
+        "id": "claim-gluten",
+        "title": "グルテンが粘りを作る",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "claim"
+      }
+    ],
+    "edges": [
+      {
+        "source": "conversation:conv-claude-code-sess1",
+        "target": "claim-gluten",
+        "relation": "used"
+      },
+      {
+        "source": "conversation:conv-claude-code-sess1",
+        "target": "cited-conversation",
+        "relation": "used"
+      }
+    ]
+  },
+  "oneHop": {
+    "nodes": [
+      {
+        "id": "cited-conversation",
+        "title": "会話を引用したノート",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "conversation:conv-claude-code-sess1",
+        "title": "パンの相談",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "conversation",
+        "externalUrl": "media-server://conv-claude-code-sess1",
+        "mediaFileId": "conv-claude-code-sess1",
+        "mediaType": "conversation"
+      }
+    ],
+    "edges": [
+      {
+        "source": "conversation:conv-claude-code-sess1",
+        "target": "cited-conversation",
+        "relation": "used"
+      }
+    ]
+  }
+}

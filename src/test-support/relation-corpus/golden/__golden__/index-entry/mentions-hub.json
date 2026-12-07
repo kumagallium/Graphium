@@ -1,0 +1,237 @@
+{
+  "entry": {
+    "app": {
+      "noteId": "mentions-hub",
+      "title": "つながりの見本",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-03-02T10:31:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "labels": [],
+      "outgoingLinks": [
+        {
+          "targetNoteId": "note-a",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "note-b",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "note-c",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "claim-gluten",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "pdf:file-pdf-1",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "data:file-csv-1",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "trashed-note",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "ghost-note",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "archived-note",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "claim-trashed",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "claim-archived",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "url:https://example.com/linked-only",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "chat:chat-1",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "memo:memo-1",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "document:file-doc-1",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "conversation:conv-claude-code-sess1",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "shared:shared-9",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "note-a",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "note-a",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "note-b",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "note-a",
+          "targetBlockId": "p-m-both",
+          "layer": "prov",
+          "via": "noteLink"
+        },
+        {
+          "targetNoteId": "trashed-note",
+          "targetBlockId": "p-m-trash",
+          "layer": "prov",
+          "via": "noteLink"
+        },
+        {
+          "targetNoteId": "ghost-note",
+          "targetBlockId": "p-m-ghost",
+          "layer": "prov",
+          "via": "noteLink"
+        },
+        {
+          "targetNoteId": "archived-note",
+          "targetBlockId": "p-m-arch",
+          "layer": "prov",
+          "via": "noteLink"
+        }
+      ],
+      "kind": "note"
+    },
+    "raw": {
+      "noteId": "mentions-hub",
+      "title": "つながりの見本",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-04-01T00:00:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "labels": [],
+      "outgoingLinks": [
+        {
+          "targetNoteId": "note-a",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "note-b",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "note-c",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "claim-gluten",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "pdf:file-pdf-1",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "data:file-csv-1",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "trashed-note",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "ghost-note",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "archived-note",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "claim-trashed",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "claim-archived",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "url:https://example.com/linked-only",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "chat:chat-1",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "memo:memo-1",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "document:file-doc-1",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "conversation:conv-claude-code-sess1",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "shared:shared-9",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "note-a",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "note-a",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "note-b",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "note-a",
+          "targetBlockId": "p-m-both",
+          "layer": "prov",
+          "via": "noteLink"
+        },
+        {
+          "targetNoteId": "trashed-note",
+          "targetBlockId": "p-m-trash",
+          "layer": "prov",
+          "via": "noteLink"
+        },
+        {
+          "targetNoteId": "ghost-note",
+          "targetBlockId": "p-m-ghost",
+          "layer": "prov",
+          "via": "noteLink"
+        },
+        {
+          "targetNoteId": "archived-note",
+          "targetBlockId": "p-m-arch",
+          "layer": "prov",
+          "via": "noteLink"
+        }
+      ],
+      "kind": "note"
+    }
+  },
+  "incomingReferences": []
+}

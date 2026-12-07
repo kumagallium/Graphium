@@ -1,0 +1,13 @@
+{
+  "referencedSourceIds": {
+    "app": [
+      "note-b"
+    ],
+    "raw": "<app と同じ>"
+  },
+  "sealMediaRefs": {
+    "serverFs": {},
+    "filesystem": {}
+  },
+  "blockMediaNames": {}
+}

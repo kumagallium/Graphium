@@ -1,0 +1,38 @@
+{
+  "tree": {
+    "id": "origin-tpl-official",
+    "title": "組み込みの雛形から作ったノート",
+    "navId": "origin-tpl-official",
+    "isCurrent": true,
+    "kind": "note",
+    "depth": 0,
+    "relations": [],
+    "parents": []
+  },
+  "stack": {
+    "nodes": {
+      "origin-tpl-official": {
+        "id": "origin-tpl-official",
+        "title": "組み込みの雛形から作ったノート",
+        "isCurrent": true,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "origin-tpl-official"
+        },
+        "kind": "text",
+        "body": "組み込みの雛形から作ったノートの要約"
+      }
+    },
+    "rootId": "origin-tpl-official",
+    "initialPath": [
+      "origin-tpl-official"
+    ]
+  },
+  "levelFlows": {
+    "origin-tpl-official": {
+      "kind": "none"
+    }
+  }
+}

@@ -1,0 +1,196 @@
+{
+  "noteGraph": {
+    "nodes": [
+      {
+        "id": "legacy-v2",
+        "title": "古い形 v2",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "note-b",
+        "title": "ノートB",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "archived-note",
+        "title": "しまったメモ",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "mentions-hub",
+        "title": "つながりの見本",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "answer-ferment",
+        "title": "発酵は何分？",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "answer"
+      },
+      {
+        "id": "multi-page",
+        "title": "2 ページあるノート",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      }
+    ],
+    "edges": [
+      {
+        "source": "archived-note",
+        "target": "note-b",
+        "sourceBlockLabel": "しまったメモのメモ",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "archived-note",
+        "sourceBlockLabel": "@しまったメモ",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "note-b",
+        "sourceBlockLabel": "参照: @ノートB",
+        "relation": "reference"
+      },
+      {
+        "source": "note-b",
+        "target": "answer-ferment",
+        "relation": "derived"
+      },
+      {
+        "source": "legacy-v2",
+        "target": "note-b",
+        "sourceBlockLabel": "生地",
+        "relation": "reference"
+      },
+      {
+        "source": "multi-page",
+        "target": "note-b",
+        "sourceBlockLabel": "粉 を使う@ノートB",
+        "relation": "reference"
+      }
+    ]
+  },
+  "noteGraphWithMemos": {
+    "nodes": [
+      {
+        "id": "legacy-v2",
+        "title": "古い形 v2",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "note-b",
+        "title": "ノートB",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "archived-note",
+        "title": "しまったメモ",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "mentions-hub",
+        "title": "つながりの見本",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "answer-ferment",
+        "title": "発酵は何分？",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "answer"
+      },
+      {
+        "id": "multi-page",
+        "title": "2 ページあるノート",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      }
+    ],
+    "edges": [
+      {
+        "source": "archived-note",
+        "target": "note-b",
+        "sourceBlockLabel": "しまったメモのメモ",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "archived-note",
+        "sourceBlockLabel": "@しまったメモ",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "note-b",
+        "sourceBlockLabel": "参照: @ノートB",
+        "relation": "reference"
+      },
+      {
+        "source": "note-b",
+        "target": "answer-ferment",
+        "relation": "derived"
+      },
+      {
+        "source": "legacy-v2",
+        "target": "note-b",
+        "sourceBlockLabel": "生地",
+        "relation": "reference"
+      },
+      {
+        "source": "multi-page",
+        "target": "note-b",
+        "sourceBlockLabel": "粉 を使う@ノートB",
+        "relation": "reference"
+      }
+    ]
+  },
+  "oneHop": {
+    "nodes": [
+      {
+        "id": "legacy-v2",
+        "title": "古い形 v2",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "note-b",
+        "title": "ノートB",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      }
+    ],
+    "edges": [
+      {
+        "source": "legacy-v2",
+        "target": "note-b",
+        "sourceBlockLabel": "生地",
+        "relation": "reference"
+      }
+    ]
+  }
+}

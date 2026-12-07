@@ -1,0 +1,18 @@
+{
+  "referencedSourceIds": {
+    "app": [
+      "step-knead",
+      "step-proof",
+      "step-bake",
+      "plan-finish",
+      "trashed-note",
+      "archived-note"
+    ],
+    "raw": "<app と同じ>"
+  },
+  "sealMediaRefs": {
+    "serverFs": {},
+    "filesystem": {}
+  },
+  "blockMediaNames": {}
+}

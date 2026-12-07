@@ -1,0 +1,86 @@
+{
+  "noteGraph": {
+    "nodes": [
+      {
+        "id": "legacy-v5",
+        "title": "古い形 v5",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "media:file-img-2",
+        "title": "断面.png",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "media",
+        "externalUrl": "media-server://file-img-2",
+        "mediaFileId": "file-img-2",
+        "mediaType": "image"
+      }
+    ],
+    "edges": [
+      {
+        "source": "media:file-img-2",
+        "target": "legacy-v5",
+        "relation": "used"
+      }
+    ]
+  },
+  "noteGraphWithMemos": {
+    "nodes": [
+      {
+        "id": "legacy-v5",
+        "title": "古い形 v5",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "media:file-img-2",
+        "title": "断面.png",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "media",
+        "externalUrl": "media-server://file-img-2",
+        "mediaFileId": "file-img-2",
+        "mediaType": "image"
+      }
+    ],
+    "edges": [
+      {
+        "source": "media:file-img-2",
+        "target": "legacy-v5",
+        "relation": "used"
+      }
+    ]
+  },
+  "oneHop": {
+    "nodes": [
+      {
+        "id": "legacy-v5",
+        "title": "古い形 v5",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "media:file-img-2",
+        "title": "断面.png",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "media",
+        "externalUrl": "media-server://file-img-2",
+        "mediaFileId": "file-img-2",
+        "mediaType": "image"
+      }
+    ],
+    "edges": [
+      {
+        "source": "media:file-img-2",
+        "target": "legacy-v5",
+        "relation": "used"
+      }
+    ]
+  }
+}

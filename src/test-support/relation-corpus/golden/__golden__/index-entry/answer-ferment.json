@@ -1,0 +1,59 @@
+{
+  "entry": {
+    "app": {
+      "noteId": "answer-ferment",
+      "title": "発酵は何分？",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-03-02T10:31:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "labels": [],
+      "outgoingLinks": [
+        {
+          "targetNoteId": "pdf:file-pdf-1",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "document:file-doc-1",
+          "layer": "knowledge"
+        }
+      ],
+      "source": "ai",
+      "wikiKind": "answer",
+      "model": "assistant-model",
+      "derivedFromNotes": [
+        "pdf:file-pdf-1",
+        "document:file-doc-1",
+        "note-b"
+      ]
+    },
+    "raw": {
+      "noteId": "answer-ferment",
+      "title": "発酵は何分？",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-04-01T00:00:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "labels": [],
+      "outgoingLinks": [
+        {
+          "targetNoteId": "pdf:file-pdf-1",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "document:file-doc-1",
+          "layer": "knowledge"
+        }
+      ],
+      "source": "ai",
+      "wikiKind": "answer",
+      "model": "assistant-model",
+      "derivedFromNotes": [
+        "pdf:file-pdf-1",
+        "document:file-doc-1",
+        "note-b"
+      ]
+    }
+  },
+  "incomingReferences": []
+}

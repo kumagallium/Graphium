@@ -1,0 +1,48 @@
+{
+  "rows": [
+    {
+      "rowIndex": 1,
+      "tableBlockId": "tbl-plan-trashed",
+      "name": "仕込みだけ",
+      "rowId": "row_plan-trashed",
+      "noteId": "step-knead",
+      "attrs": [],
+      "cells": [],
+      "plannedFrom": [],
+      "tableCaption": "",
+      "tableIndex": 0
+    }
+  ],
+  "flow": {
+    "graph": {
+      "steps": [
+        {
+          "id": "note:step-knead",
+          "name": "仕込みだけ",
+          "params": [],
+          "noteRef": {
+            "noteId": "step-knead",
+            "tableBlockId": "tbl-plan-trashed",
+            "rowIndex": 1,
+            "rowId": "row_plan-trashed"
+          },
+          "group": {
+            "id": "tbl-plan-trashed",
+            "label": "",
+            "index": 0
+          }
+        }
+      ],
+      "entities": [],
+      "edges": []
+    },
+    "truncated": false,
+    "brokenCount": 0,
+    "unresolvedPlanned": []
+  },
+  "operationNoteIds": [
+    "step-knead"
+  ],
+  "planNotesOfThis": [],
+  "crossNoteReferencesToThis": []
+}

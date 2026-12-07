@@ -1,0 +1,428 @@
+{
+  "default": {
+    "@context": [
+      {
+        "prov": "http://www.w3.org/ns/prov#",
+        "xsd": "http://www.w3.org/2001/XMLSchema#",
+        "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+        "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+        "graphium": "https://kumagallium.github.io/Graphium/ns#",
+        "foaf": "http://xmlns.com/foaf/0.1/",
+        "dcterms": "http://purl.org/dc/terms/",
+        "Entity": "prov:Entity",
+        "Activity": "prov:Activity",
+        "Agent": "prov:Agent",
+        "Bundle": "prov:Bundle",
+        "Usage": "prov:Usage",
+        "Generation": "prov:Generation",
+        "Derivation": "prov:Derivation",
+        "Association": "prov:Association",
+        "Attribution": "prov:Attribution",
+        "label": {
+          "@id": "rdfs:label"
+        },
+        "type": {
+          "@id": "rdf:type",
+          "@type": "@id"
+        },
+        "activity": {
+          "@id": "prov:activity",
+          "@type": "@id"
+        },
+        "entity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "agent": {
+          "@id": "prov:agent",
+          "@type": "@id"
+        },
+        "usedEntity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "generatedEntity": {
+          "@reverse": "prov:qualifiedDerivation",
+          "@type": "@id"
+        },
+        "startTime": {
+          "@id": "prov:startedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "endTime": {
+          "@id": "prov:endedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "p-plan": "http://purl.org/net/p-plan#",
+        "oa": "http://www.w3.org/ns/oa#",
+        "dc": "http://purl.org/dc/elements/1.1/",
+        "owl": "http://www.w3.org/2002/07/owl#"
+      },
+      "https://openprovenance.org/prov-jsonld/context.jsonld"
+    ],
+    "@graph": [
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/legacy-v5",
+        "label": [
+          {
+            "@value": "古い形 v5"
+          }
+        ],
+        "prov:wasInfluencedBy": [
+          {
+            "@id": "graphium:image/file-img-2"
+          }
+        ]
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/legacy-v5/text/3aad79e96fc5ed4b3e0b27b2ceb9c6b9eda4d860b12e06f0014a70bb701401ae",
+        "prov:specializationOf": {
+          "@id": "graphium:note/legacy-v5"
+        },
+        "prov:value": "こねる\n強力粉 を ボウル で混ぜて 生地\n寝かせる\n30 分おく\n## 考察\n考察の本文",
+        "dc:format": "text/plain",
+        "label": [
+          {
+            "@value": "古い形 v5"
+          }
+        ],
+        "prov:generatedAtTime": {
+          "@value": "2026-03-02T10:30:00.000Z",
+          "@type": "xsd:dateTime"
+        }
+      },
+      {
+        "@type": "Activity",
+        "@id": "graphium:note/legacy-v5/activity_h-1",
+        "label": [
+          {
+            "@value": "こねる"
+          }
+        ],
+        "rdfs:comment": "強力粉 を ボウル で混ぜて 生地",
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/legacy-v5"
+        },
+        "graphium:blockId": "h-1"
+      },
+      {
+        "@type": "Usage",
+        "@id": "_:note_legacy_v5_usage_activity_h-1_inline_material_ent_flour",
+        "activity": "graphium:note/legacy-v5/activity_h-1",
+        "entity": "graphium:note/legacy-v5/inline_material_ent_flour"
+      },
+      {
+        "@type": "Usage",
+        "@id": "_:note_legacy_v5_usage_activity_h-1_inline_tool_ent_bowl",
+        "activity": "graphium:note/legacy-v5/activity_h-1",
+        "entity": "graphium:note/legacy-v5/inline_tool_ent_bowl"
+      },
+      {
+        "@type": "Activity",
+        "@id": "graphium:note/legacy-v5/activity_h-2",
+        "label": [
+          {
+            "@value": "寝かせる"
+          }
+        ],
+        "rdfs:comment": "30 分おく",
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/legacy-v5"
+        },
+        "graphium:blockId": "h-2"
+      },
+      {
+        "@type": "Usage",
+        "@id": "_:note_legacy_v5_usage_activity_h-2_inline_output_ent_dough",
+        "activity": "graphium:note/legacy-v5/activity_h-2",
+        "entity": "graphium:note/legacy-v5/inline_output_ent_dough"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/legacy-v5/inline_material_ent_flour",
+        "label": [
+          {
+            "@value": "強力粉"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/legacy-v5"
+        },
+        "type": [
+          {
+            "@value": "material"
+          }
+        ],
+        "graphium:blockId": "p-1",
+        "graphium:phase": "execution",
+        "graphium:entityType": "material"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/legacy-v5/inline_tool_ent_bowl",
+        "label": [
+          {
+            "@value": "ボウル"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/legacy-v5"
+        },
+        "type": [
+          {
+            "@value": "tool"
+          }
+        ],
+        "graphium:blockId": "p-1",
+        "graphium:phase": "execution",
+        "graphium:entityType": "tool"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/legacy-v5/inline_output_ent_dough",
+        "label": [
+          {
+            "@value": "生地"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/legacy-v5"
+        },
+        "graphium:blockId": "p-1",
+        "graphium:phase": "execution"
+      },
+      {
+        "@type": "Generation",
+        "@id": "_:note_legacy_v5_generation_inline_output_ent_dough_activity_h-1",
+        "entity": "graphium:note/legacy-v5/inline_output_ent_dough",
+        "activity": "graphium:note/legacy-v5/activity_h-1"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:image/file-img-2",
+        "label": [
+          {
+            "@value": "断面.png"
+          }
+        ],
+        "graphium:sourceKind": "image",
+        "dc:format": "image/png"
+      }
+    ]
+  },
+  "hiddenSources": {
+    "@context": [
+      {
+        "prov": "http://www.w3.org/ns/prov#",
+        "xsd": "http://www.w3.org/2001/XMLSchema#",
+        "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+        "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+        "graphium": "https://kumagallium.github.io/Graphium/ns#",
+        "foaf": "http://xmlns.com/foaf/0.1/",
+        "dcterms": "http://purl.org/dc/terms/",
+        "Entity": "prov:Entity",
+        "Activity": "prov:Activity",
+        "Agent": "prov:Agent",
+        "Bundle": "prov:Bundle",
+        "Usage": "prov:Usage",
+        "Generation": "prov:Generation",
+        "Derivation": "prov:Derivation",
+        "Association": "prov:Association",
+        "Attribution": "prov:Attribution",
+        "label": {
+          "@id": "rdfs:label"
+        },
+        "type": {
+          "@id": "rdf:type",
+          "@type": "@id"
+        },
+        "activity": {
+          "@id": "prov:activity",
+          "@type": "@id"
+        },
+        "entity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "agent": {
+          "@id": "prov:agent",
+          "@type": "@id"
+        },
+        "usedEntity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "generatedEntity": {
+          "@reverse": "prov:qualifiedDerivation",
+          "@type": "@id"
+        },
+        "startTime": {
+          "@id": "prov:startedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "endTime": {
+          "@id": "prov:endedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "p-plan": "http://purl.org/net/p-plan#",
+        "oa": "http://www.w3.org/ns/oa#",
+        "dc": "http://purl.org/dc/elements/1.1/",
+        "owl": "http://www.w3.org/2002/07/owl#"
+      },
+      "https://openprovenance.org/prov-jsonld/context.jsonld"
+    ],
+    "@graph": [
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/legacy-v5",
+        "label": [
+          {
+            "@value": "古い形 v5"
+          }
+        ],
+        "prov:wasInfluencedBy": [
+          {
+            "@id": "graphium:image/file-img-2"
+          }
+        ]
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/legacy-v5/text/3aad79e96fc5ed4b3e0b27b2ceb9c6b9eda4d860b12e06f0014a70bb701401ae",
+        "prov:specializationOf": {
+          "@id": "graphium:note/legacy-v5"
+        },
+        "prov:value": "こねる\n強力粉 を ボウル で混ぜて 生地\n寝かせる\n30 分おく\n## 考察\n考察の本文",
+        "dc:format": "text/plain",
+        "label": [
+          {
+            "@value": "古い形 v5"
+          }
+        ],
+        "prov:generatedAtTime": {
+          "@value": "2026-03-02T10:30:00.000Z",
+          "@type": "xsd:dateTime"
+        }
+      },
+      {
+        "@type": "Activity",
+        "@id": "graphium:note/legacy-v5/activity_h-1",
+        "label": [
+          {
+            "@value": "こねる"
+          }
+        ],
+        "rdfs:comment": "強力粉 を ボウル で混ぜて 生地",
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/legacy-v5"
+        },
+        "graphium:blockId": "h-1"
+      },
+      {
+        "@type": "Usage",
+        "@id": "_:note_legacy_v5_usage_activity_h-1_inline_material_ent_flour",
+        "activity": "graphium:note/legacy-v5/activity_h-1",
+        "entity": "graphium:note/legacy-v5/inline_material_ent_flour"
+      },
+      {
+        "@type": "Usage",
+        "@id": "_:note_legacy_v5_usage_activity_h-1_inline_tool_ent_bowl",
+        "activity": "graphium:note/legacy-v5/activity_h-1",
+        "entity": "graphium:note/legacy-v5/inline_tool_ent_bowl"
+      },
+      {
+        "@type": "Activity",
+        "@id": "graphium:note/legacy-v5/activity_h-2",
+        "label": [
+          {
+            "@value": "寝かせる"
+          }
+        ],
+        "rdfs:comment": "30 分おく",
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/legacy-v5"
+        },
+        "graphium:blockId": "h-2"
+      },
+      {
+        "@type": "Usage",
+        "@id": "_:note_legacy_v5_usage_activity_h-2_inline_output_ent_dough",
+        "activity": "graphium:note/legacy-v5/activity_h-2",
+        "entity": "graphium:note/legacy-v5/inline_output_ent_dough"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/legacy-v5/inline_material_ent_flour",
+        "label": [
+          {
+            "@value": "強力粉"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/legacy-v5"
+        },
+        "type": [
+          {
+            "@value": "material"
+          }
+        ],
+        "graphium:blockId": "p-1",
+        "graphium:phase": "execution",
+        "graphium:entityType": "material"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/legacy-v5/inline_tool_ent_bowl",
+        "label": [
+          {
+            "@value": "ボウル"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/legacy-v5"
+        },
+        "type": [
+          {
+            "@value": "tool"
+          }
+        ],
+        "graphium:blockId": "p-1",
+        "graphium:phase": "execution",
+        "graphium:entityType": "tool"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/legacy-v5/inline_output_ent_dough",
+        "label": [
+          {
+            "@value": "生地"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/legacy-v5"
+        },
+        "graphium:blockId": "p-1",
+        "graphium:phase": "execution"
+      },
+      {
+        "@type": "Generation",
+        "@id": "_:note_legacy_v5_generation_inline_output_ent_dough_activity_h-1",
+        "entity": "graphium:note/legacy-v5/inline_output_ent_dough",
+        "activity": "graphium:note/legacy-v5/activity_h-1"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:image/file-img-2",
+        "label": [
+          {
+            "@value": "断面.png"
+          }
+        ],
+        "graphium:sourceKind": "image",
+        "dc:format": "image/png"
+      }
+    ]
+  }
+}

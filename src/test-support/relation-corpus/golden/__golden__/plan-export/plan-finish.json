@@ -1,0 +1,556 @@
+{
+  "app": {
+    "@context": [
+      {
+        "prov": "http://www.w3.org/ns/prov#",
+        "xsd": "http://www.w3.org/2001/XMLSchema#",
+        "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+        "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+        "graphium": "https://kumagallium.github.io/Graphium/ns#",
+        "foaf": "http://xmlns.com/foaf/0.1/",
+        "dcterms": "http://purl.org/dc/terms/",
+        "Entity": "prov:Entity",
+        "Activity": "prov:Activity",
+        "Agent": "prov:Agent",
+        "Bundle": "prov:Bundle",
+        "Usage": "prov:Usage",
+        "Generation": "prov:Generation",
+        "Derivation": "prov:Derivation",
+        "Association": "prov:Association",
+        "Attribution": "prov:Attribution",
+        "label": {
+          "@id": "rdfs:label"
+        },
+        "type": {
+          "@id": "rdf:type",
+          "@type": "@id"
+        },
+        "activity": {
+          "@id": "prov:activity",
+          "@type": "@id"
+        },
+        "entity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "agent": {
+          "@id": "prov:agent",
+          "@type": "@id"
+        },
+        "usedEntity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "generatedEntity": {
+          "@reverse": "prov:qualifiedDerivation",
+          "@type": "@id"
+        },
+        "startTime": {
+          "@id": "prov:startedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "endTime": {
+          "@id": "prov:endedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "p-plan": "http://purl.org/net/p-plan#",
+        "oa": "http://www.w3.org/ns/oa#",
+        "dc": "http://purl.org/dc/elements/1.1/",
+        "owl": "http://www.w3.org/2002/07/owl#"
+      },
+      "https://openprovenance.org/prov-jsonld/context.jsonld"
+    ],
+    "@graph": [
+      {
+        "@type": "p-plan:Step",
+        "@id": "graphium:note/plan-finish/step/%E3%81%A4%E3%82%84%E5%87%BA%E3%81%97",
+        "label": [
+          {
+            "@value": "つや出し"
+          }
+        ],
+        "p-plan:isStepOfPlan": {
+          "@id": "graphium:note/plan-finish"
+        },
+        "rdfs:seeAlso": {
+          "@id": "graphium:note/step-glaze"
+        },
+        "graphium:tableBlockId": "tbl-finish",
+        "graphium:rowIndex": 1,
+        "p-plan:hasOutputVar": [
+          {
+            "@id": "graphium:note/plan-finish/var/%E3%81%A4%E3%82%84%E5%87%BA%E3%81%97/%E7%9B%9B%E3%82%8A%E4%BB%98%E3%81%91"
+          }
+        ]
+      },
+      {
+        "@type": "p-plan:Step",
+        "@id": "graphium:note/plan-finish/step/%E7%9B%9B%E3%82%8A%E4%BB%98%E3%81%91",
+        "label": [
+          {
+            "@value": "盛り付け"
+          }
+        ],
+        "p-plan:isStepOfPlan": {
+          "@id": "graphium:note/plan-finish"
+        },
+        "graphium:tableBlockId": "tbl-finish",
+        "graphium:rowIndex": 2,
+        "p-plan:hasInputVar": [
+          {
+            "@id": "graphium:note/plan-finish/var/%E3%81%A4%E3%82%84%E5%87%BA%E3%81%97/%E7%9B%9B%E3%82%8A%E4%BB%98%E3%81%91"
+          }
+        ],
+        "p-plan:isPreceededBy": [
+          {
+            "@id": "graphium:note/plan-finish/step/%E3%81%A4%E3%82%84%E5%87%BA%E3%81%97"
+          }
+        ]
+      },
+      {
+        "@type": "p-plan:Variable",
+        "@id": "graphium:note/plan-finish/var/%E3%81%A4%E3%82%84%E5%87%BA%E3%81%97/%E7%9B%9B%E3%82%8A%E4%BB%98%E3%81%91",
+        "p-plan:isVariableOfPlan": {
+          "@id": "graphium:note/plan-finish"
+        },
+        "p-plan:isOutputVarOf": {
+          "@id": "graphium:note/plan-finish/step/%E3%81%A4%E3%82%84%E5%87%BA%E3%81%97"
+        },
+        "p-plan:isInputVarOf": {
+          "@id": "graphium:note/plan-finish/step/%E7%9B%9B%E3%82%8A%E4%BB%98%E3%81%91"
+        }
+      },
+      {
+        "@type": [
+          "Entity",
+          "prov:Plan",
+          "p-plan:Plan"
+        ],
+        "@id": "graphium:note/plan-finish",
+        "label": [
+          {
+            "@value": "仕上げの計画"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/plan-bread"
+        },
+        "dcterms:references": [
+          {
+            "@id": "graphium:note/step-glaze"
+          }
+        ]
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/plan-finish/text/05e7820fe1e50e4544bc0082bdb46b94fefe012dc606aecd7de49f7ce57b202a",
+        "prov:specializationOf": {
+          "@id": "graphium:note/plan-finish"
+        },
+        "prov:value": "工程 | 入力元\nつや出し | \n盛り付け | つや出し",
+        "dc:format": "text/plain",
+        "label": [
+          {
+            "@value": "仕上げの計画"
+          }
+        ],
+        "prov:generatedAtTime": {
+          "@value": "2026-03-02T10:30:00.000Z",
+          "@type": "xsd:dateTime"
+        }
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/plan-bread",
+        "label": [
+          {
+            "@value": "plan-bread"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-glaze",
+        "label": [
+          {
+            "@value": "つや出し"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/plan-finish"
+        }
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-glaze/text/65266167b0a7506b3a40f4be465d03923833ea7b32543eea6b117bae4c6e59a1",
+        "prov:specializationOf": {
+          "@id": "graphium:note/step-glaze"
+        },
+        "prov:value": "塗る\n溶き卵 を表面に塗る",
+        "dc:format": "text/plain",
+        "label": [
+          {
+            "@value": "つや出し"
+          }
+        ],
+        "prov:generatedAtTime": {
+          "@value": "2026-03-02T10:30:00.000Z",
+          "@type": "xsd:dateTime"
+        }
+      },
+      {
+        "@type": [
+          "Activity",
+          "p-plan:Activity"
+        ],
+        "@id": "graphium:note/step-glaze/activity_s-glaze",
+        "label": [
+          {
+            "@value": "塗る"
+          }
+        ],
+        "rdfs:comment": "溶き卵 を表面に塗る",
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/step-glaze"
+        },
+        "graphium:blockId": "s-glaze",
+        "p-plan:correspondsToStep": {
+          "@id": "graphium:note/plan-finish/step/%E3%81%A4%E3%82%84%E5%87%BA%E3%81%97"
+        }
+      },
+      {
+        "@type": "Usage",
+        "@id": "_:note_step_glaze_usage_activity_s-glaze_inline_material_ent_egg",
+        "activity": "graphium:note/step-glaze/activity_s-glaze",
+        "entity": "graphium:note/step-glaze/inline_material_ent_egg"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-glaze/inline_material_ent_egg",
+        "label": [
+          {
+            "@value": "溶き卵"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/step-glaze"
+        },
+        "type": [
+          {
+            "@value": "material"
+          }
+        ],
+        "graphium:blockId": "p-glaze-1",
+        "graphium:phase": "execution",
+        "graphium:entityType": "material"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-bake/output/ent_loaf",
+        "label": [
+          {
+            "@value": "ent_loaf"
+          }
+        ],
+        "graphium:external": true,
+        "graphium:sourceNoteId": "step-bake",
+        "graphium:sourceStepId": "s-bake"
+      },
+      {
+        "@type": "Usage",
+        "@id": "_:note_step_glaze_cross_note_usage_activity_s-glaze_graphium%3Anote%2Fstep-bake%2Foutput%2Fent_loaf",
+        "activity": "graphium:note/step-glaze/activity_s-glaze",
+        "entity": "graphium:note/step-bake/output/ent_loaf"
+      },
+      {
+        "@type": "prov:SoftwareAgent",
+        "@id": "graphium:generator",
+        "label": [
+          {
+            "@value": "Graphium"
+          }
+        ],
+        "graphium:appVersion": "<appVersion>",
+        "graphium:projectionVersion": 5
+      }
+    ]
+  },
+  "mcp": {
+    "@context": [
+      {
+        "prov": "http://www.w3.org/ns/prov#",
+        "xsd": "http://www.w3.org/2001/XMLSchema#",
+        "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+        "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+        "graphium": "https://kumagallium.github.io/Graphium/ns#",
+        "foaf": "http://xmlns.com/foaf/0.1/",
+        "dcterms": "http://purl.org/dc/terms/",
+        "Entity": "prov:Entity",
+        "Activity": "prov:Activity",
+        "Agent": "prov:Agent",
+        "Bundle": "prov:Bundle",
+        "Usage": "prov:Usage",
+        "Generation": "prov:Generation",
+        "Derivation": "prov:Derivation",
+        "Association": "prov:Association",
+        "Attribution": "prov:Attribution",
+        "label": {
+          "@id": "rdfs:label"
+        },
+        "type": {
+          "@id": "rdf:type",
+          "@type": "@id"
+        },
+        "activity": {
+          "@id": "prov:activity",
+          "@type": "@id"
+        },
+        "entity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "agent": {
+          "@id": "prov:agent",
+          "@type": "@id"
+        },
+        "usedEntity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "generatedEntity": {
+          "@reverse": "prov:qualifiedDerivation",
+          "@type": "@id"
+        },
+        "startTime": {
+          "@id": "prov:startedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "endTime": {
+          "@id": "prov:endedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "p-plan": "http://purl.org/net/p-plan#",
+        "oa": "http://www.w3.org/ns/oa#",
+        "dc": "http://purl.org/dc/elements/1.1/",
+        "owl": "http://www.w3.org/2002/07/owl#"
+      },
+      "https://openprovenance.org/prov-jsonld/context.jsonld"
+    ],
+    "@graph": [
+      {
+        "@type": "p-plan:Step",
+        "@id": "graphium:note/plan-finish/step/%E3%81%A4%E3%82%84%E5%87%BA%E3%81%97",
+        "label": [
+          {
+            "@value": "つや出し"
+          }
+        ],
+        "p-plan:isStepOfPlan": {
+          "@id": "graphium:note/plan-finish"
+        },
+        "rdfs:seeAlso": {
+          "@id": "graphium:note/step-glaze"
+        },
+        "graphium:tableBlockId": "tbl-finish",
+        "graphium:rowIndex": 1,
+        "p-plan:hasOutputVar": [
+          {
+            "@id": "graphium:note/plan-finish/var/%E3%81%A4%E3%82%84%E5%87%BA%E3%81%97/%E7%9B%9B%E3%82%8A%E4%BB%98%E3%81%91"
+          }
+        ]
+      },
+      {
+        "@type": "p-plan:Step",
+        "@id": "graphium:note/plan-finish/step/%E7%9B%9B%E3%82%8A%E4%BB%98%E3%81%91",
+        "label": [
+          {
+            "@value": "盛り付け"
+          }
+        ],
+        "p-plan:isStepOfPlan": {
+          "@id": "graphium:note/plan-finish"
+        },
+        "graphium:tableBlockId": "tbl-finish",
+        "graphium:rowIndex": 2,
+        "p-plan:hasInputVar": [
+          {
+            "@id": "graphium:note/plan-finish/var/%E3%81%A4%E3%82%84%E5%87%BA%E3%81%97/%E7%9B%9B%E3%82%8A%E4%BB%98%E3%81%91"
+          }
+        ],
+        "p-plan:isPreceededBy": [
+          {
+            "@id": "graphium:note/plan-finish/step/%E3%81%A4%E3%82%84%E5%87%BA%E3%81%97"
+          }
+        ]
+      },
+      {
+        "@type": "p-plan:Variable",
+        "@id": "graphium:note/plan-finish/var/%E3%81%A4%E3%82%84%E5%87%BA%E3%81%97/%E7%9B%9B%E3%82%8A%E4%BB%98%E3%81%91",
+        "p-plan:isVariableOfPlan": {
+          "@id": "graphium:note/plan-finish"
+        },
+        "p-plan:isOutputVarOf": {
+          "@id": "graphium:note/plan-finish/step/%E3%81%A4%E3%82%84%E5%87%BA%E3%81%97"
+        },
+        "p-plan:isInputVarOf": {
+          "@id": "graphium:note/plan-finish/step/%E7%9B%9B%E3%82%8A%E4%BB%98%E3%81%91"
+        }
+      },
+      {
+        "@type": [
+          "Entity",
+          "prov:Plan",
+          "p-plan:Plan"
+        ],
+        "@id": "graphium:note/plan-finish",
+        "label": [
+          {
+            "@value": "仕上げの計画"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/plan-bread"
+        },
+        "dcterms:references": [
+          {
+            "@id": "graphium:note/step-glaze"
+          }
+        ]
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/plan-finish/text/05e7820fe1e50e4544bc0082bdb46b94fefe012dc606aecd7de49f7ce57b202a",
+        "prov:specializationOf": {
+          "@id": "graphium:note/plan-finish"
+        },
+        "prov:value": "工程 | 入力元\nつや出し | \n盛り付け | つや出し",
+        "dc:format": "text/plain",
+        "label": [
+          {
+            "@value": "仕上げの計画"
+          }
+        ],
+        "prov:generatedAtTime": {
+          "@value": "2026-03-02T10:30:00.000Z",
+          "@type": "xsd:dateTime"
+        }
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/plan-bread",
+        "label": [
+          {
+            "@value": "plan-bread"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-glaze",
+        "label": [
+          {
+            "@value": "つや出し"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/plan-finish"
+        }
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-glaze/text/65266167b0a7506b3a40f4be465d03923833ea7b32543eea6b117bae4c6e59a1",
+        "prov:specializationOf": {
+          "@id": "graphium:note/step-glaze"
+        },
+        "prov:value": "塗る\n溶き卵 を表面に塗る",
+        "dc:format": "text/plain",
+        "label": [
+          {
+            "@value": "つや出し"
+          }
+        ],
+        "prov:generatedAtTime": {
+          "@value": "2026-03-02T10:30:00.000Z",
+          "@type": "xsd:dateTime"
+        }
+      },
+      {
+        "@type": [
+          "Activity",
+          "p-plan:Activity"
+        ],
+        "@id": "graphium:note/step-glaze/activity_s-glaze",
+        "label": [
+          {
+            "@value": "塗る"
+          }
+        ],
+        "rdfs:comment": "溶き卵 を表面に塗る",
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/step-glaze"
+        },
+        "graphium:blockId": "s-glaze",
+        "p-plan:correspondsToStep": {
+          "@id": "graphium:note/plan-finish/step/%E3%81%A4%E3%82%84%E5%87%BA%E3%81%97"
+        }
+      },
+      {
+        "@type": "Usage",
+        "@id": "_:note_step_glaze_usage_activity_s-glaze_inline_material_ent_egg",
+        "activity": "graphium:note/step-glaze/activity_s-glaze",
+        "entity": "graphium:note/step-glaze/inline_material_ent_egg"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-glaze/inline_material_ent_egg",
+        "label": [
+          {
+            "@value": "溶き卵"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/step-glaze"
+        },
+        "type": [
+          {
+            "@value": "material"
+          }
+        ],
+        "graphium:blockId": "p-glaze-1",
+        "graphium:phase": "execution",
+        "graphium:entityType": "material"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-bake/output/ent_loaf",
+        "label": [
+          {
+            "@value": "ent_loaf"
+          }
+        ],
+        "graphium:external": true,
+        "graphium:sourceNoteId": "step-bake",
+        "graphium:sourceStepId": "s-bake"
+      },
+      {
+        "@type": "Usage",
+        "@id": "_:note_step_glaze_cross_note_usage_activity_s-glaze_graphium%3Anote%2Fstep-bake%2Foutput%2Fent_loaf",
+        "activity": "graphium:note/step-glaze/activity_s-glaze",
+        "entity": "graphium:note/step-bake/output/ent_loaf"
+      },
+      {
+        "@type": "prov:SoftwareAgent",
+        "@id": "graphium:generator",
+        "label": [
+          {
+            "@value": "Graphium"
+          }
+        ],
+        "graphium:appVersion": "<appVersion>",
+        "graphium:projectionVersion": 5
+      }
+    ]
+  }
+}

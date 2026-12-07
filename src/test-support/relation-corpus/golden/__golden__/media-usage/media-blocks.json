@@ -1,0 +1,103 @@
+{
+  "readers": {
+    "app": {
+      "sourceAssetFileIds": {
+        "<Set>": [
+          "file-csv-3",
+          "file-csv-4",
+          "file-csv-2",
+          "file-img-3",
+          "file-img-5",
+          "file-csv-1",
+          "file-csv-0",
+          "file-aud-2",
+          "file-img-4"
+        ]
+      },
+      "pdfFileIds": {
+        "<Set>": []
+      },
+      "mediaByUrl": {
+        "<Map>": [
+          [
+            "media-server://file-img-1",
+            "m-img"
+          ],
+          [
+            "media-server://file-vid-1",
+            "m-vid"
+          ],
+          [
+            "media-server://file-aud-1",
+            "m-aud"
+          ],
+          [
+            "media-server://file-pdf-1",
+            "m-pdf"
+          ],
+          [
+            "file-media://file-doc-1",
+            "m-file"
+          ],
+          [
+            "https://example.com/article",
+            "m-bookmark"
+          ],
+          [
+            "https://example.com/link-only",
+            "p-link"
+          ],
+          [
+            "https://example.com/in-table",
+            "m-table"
+          ]
+        ]
+      },
+      "inlineImages": {
+        "<Set>": [
+          "file-img-3",
+          "file-img-5"
+        ]
+      },
+      "dataTables": {
+        "<Set>": [
+          "file-csv-1",
+          "file-csv-0"
+        ]
+      },
+      "meetingTranscripts": {
+        "<Set>": [
+          "file-aud-2"
+        ]
+      },
+      "charts": {
+        "<Set>": [
+          "file-csv-2"
+        ]
+      },
+      "mcpAppSnapshots": {
+        "<Set>": [
+          "file-img-4"
+        ]
+      }
+    },
+    "raw": "<app と同じ>"
+  },
+  "usedIn": {
+    "file-img-1": "m-img",
+    "file-img-3": "__doc_ref__",
+    "file-img-4": "__doc_ref__",
+    "file-img-5": "__doc_ref__",
+    "file-vid-1": "m-vid",
+    "file-aud-1": "m-aud",
+    "file-aud-2": "__doc_ref__",
+    "file-pdf-1": "m-pdf",
+    "file-doc-1": "m-file",
+    "file-csv-0": "__doc_ref__",
+    "file-csv-1": "__doc_ref__",
+    "file-csv-2": "__doc_ref__",
+    "file-csv-3": "__doc_ref__",
+    "file-csv-4": "__doc_ref__",
+    "url_1700000000_ab12": "m-bookmark"
+  }
+}

@@ -1,0 +1,767 @@
+{
+  "noteGraph": {
+    "nodes": [
+      {
+        "id": "step-knead",
+        "title": "仕込み",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "plan-bread",
+        "title": "パンの計画",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "plan-archived",
+        "title": "しまった計画",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "claim-gluten",
+        "title": "グルテンが粘りを作る",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": true,
+        "wikiKind": "claim"
+      },
+      {
+        "id": "summary-knead",
+        "title": "仕込みの要約",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": true,
+        "wikiKind": "summary"
+      },
+      {
+        "id": "future-wiki",
+        "title": "知らない欄のある知見",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": true,
+        "wikiKind": "claim"
+      },
+      {
+        "id": "media:file-img-1",
+        "title": "生地.png",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "media",
+        "externalUrl": "media-server://file-img-1",
+        "mediaFileId": "file-img-1",
+        "mediaType": "image"
+      },
+      {
+        "id": "step-proof",
+        "title": "発酵",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "step-bake",
+        "title": "焼成",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "plan-finish",
+        "title": "仕上げの計画",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "archived-note",
+        "title": "しまったメモ",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "mentions-hub",
+        "title": "つながりの見本",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "pdf:file-pdf-1",
+        "title": "パンの本.pdf",
+        "isCurrent": false,
+        "hop": 2,
+        "external": "pdf",
+        "externalUrl": "media-server://file-pdf-1"
+      },
+      {
+        "id": "url:https://example.com/article",
+        "title": "家庭で焼くパン",
+        "isCurrent": false,
+        "hop": 2,
+        "external": "url",
+        "externalUrl": "https://example.com/article"
+      },
+      {
+        "id": "chat:chat-1",
+        "title": "AI Chat",
+        "isCurrent": false,
+        "hop": 2,
+        "external": "chat"
+      },
+      {
+        "id": "memo:memo-1",
+        "title": "Memo",
+        "isCurrent": false,
+        "hop": 2,
+        "external": "memo"
+      },
+      {
+        "id": "document:file-doc-1",
+        "title": "手順書.docx",
+        "isCurrent": false,
+        "hop": 2,
+        "external": "document",
+        "externalUrl": "file-media://file-doc-1",
+        "mediaFileId": "file-doc-1",
+        "mediaType": "document"
+      },
+      {
+        "id": "conversation:conv-claude-code-sess1",
+        "title": "パンの相談",
+        "isCurrent": false,
+        "hop": 2,
+        "external": "conversation",
+        "externalUrl": "media-server://conv-claude-code-sess1",
+        "mediaFileId": "conv-claude-code-sess1",
+        "mediaType": "conversation"
+      },
+      {
+        "id": "topic-bread",
+        "title": "パンの発酵",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "topic"
+      },
+      {
+        "id": "claim-archived",
+        "title": "しまった知見",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "claim"
+      },
+      {
+        "id": "atom-temperature",
+        "title": "温度は発酵速度を決める",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "atom"
+      },
+      {
+        "id": "legacy-v3",
+        "title": "古い形 v3",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      }
+    ],
+    "edges": [
+      {
+        "source": "plan-bread",
+        "target": "step-knead",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-bread",
+        "target": "step-proof",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-bread",
+        "target": "step-bake",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-bread",
+        "target": "plan-finish",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-bread",
+        "target": "archived-note",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-archived",
+        "target": "step-knead",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "archived-note",
+        "sourceBlockLabel": "@しまったメモ",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "claim-gluten",
+        "sourceBlockLabel": "@グルテン の話",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "claim-archived",
+        "sourceBlockLabel": "@捨てた知見 と @しまった知見",
+        "relation": "reference"
+      },
+      {
+        "source": "step-knead",
+        "target": "claim-gluten",
+        "relation": "derived"
+      },
+      {
+        "source": "pdf:file-pdf-1",
+        "target": "claim-gluten",
+        "relation": "used"
+      },
+      {
+        "source": "url:https://example.com/article",
+        "target": "claim-gluten",
+        "relation": "used"
+      },
+      {
+        "source": "chat:chat-1",
+        "target": "claim-gluten",
+        "relation": "used"
+      },
+      {
+        "source": "memo:memo-1",
+        "target": "claim-gluten",
+        "relation": "used"
+      },
+      {
+        "source": "document:file-doc-1",
+        "target": "claim-gluten",
+        "relation": "used"
+      },
+      {
+        "source": "conversation:conv-claude-code-sess1",
+        "target": "claim-gluten",
+        "relation": "used"
+      },
+      {
+        "source": "claim-gluten",
+        "target": "topic-bread",
+        "relation": "derived"
+      },
+      {
+        "source": "claim-archived",
+        "target": "claim-gluten",
+        "sourceBlockLabel": "しまった知見の本文",
+        "relation": "reference"
+      },
+      {
+        "source": "claim-archived",
+        "target": "topic-bread",
+        "relation": "derived"
+      },
+      {
+        "source": "url:https://example.com/article",
+        "target": "topic-bread",
+        "relation": "used"
+      },
+      {
+        "source": "claim-gluten",
+        "target": "atom-temperature",
+        "relation": "derived"
+      },
+      {
+        "source": "step-knead",
+        "target": "summary-knead",
+        "relation": "derived"
+      },
+      {
+        "source": "step-proof",
+        "target": "legacy-v3",
+        "relation": "derived"
+      },
+      {
+        "source": "legacy-v3",
+        "target": "claim-gluten",
+        "sourceBlockLabel": "焼き上がり",
+        "relation": "reference"
+      },
+      {
+        "source": "pdf:file-pdf-1",
+        "target": "legacy-v3",
+        "relation": "used"
+      },
+      {
+        "source": "step-knead",
+        "target": "future-wiki",
+        "relation": "derived"
+      },
+      {
+        "source": "pdf:file-pdf-1",
+        "target": "future-wiki",
+        "relation": "used"
+      },
+      {
+        "source": "future-wiki",
+        "target": "topic-bread",
+        "relation": "reference"
+      },
+      {
+        "source": "media:file-img-1",
+        "target": "step-knead",
+        "relation": "used"
+      }
+    ]
+  },
+  "noteGraphWithMemos": {
+    "nodes": [
+      {
+        "id": "step-knead",
+        "title": "仕込み",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "plan-bread",
+        "title": "パンの計画",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "plan-archived",
+        "title": "しまった計画",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "claim-gluten",
+        "title": "グルテンが粘りを作る",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": true,
+        "wikiKind": "claim"
+      },
+      {
+        "id": "summary-knead",
+        "title": "仕込みの要約",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": true,
+        "wikiKind": "summary"
+      },
+      {
+        "id": "future-wiki",
+        "title": "知らない欄のある知見",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": true,
+        "wikiKind": "claim"
+      },
+      {
+        "id": "media:file-img-1",
+        "title": "生地.png",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "media",
+        "externalUrl": "media-server://file-img-1",
+        "mediaFileId": "file-img-1",
+        "mediaType": "image"
+      },
+      {
+        "id": "step-proof",
+        "title": "発酵",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "step-bake",
+        "title": "焼成",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "plan-finish",
+        "title": "仕上げの計画",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "archived-note",
+        "title": "しまったメモ",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "mentions-hub",
+        "title": "つながりの見本",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "pdf:file-pdf-1",
+        "title": "パンの本.pdf",
+        "isCurrent": false,
+        "hop": 2,
+        "external": "pdf",
+        "externalUrl": "media-server://file-pdf-1"
+      },
+      {
+        "id": "url:https://example.com/article",
+        "title": "家庭で焼くパン",
+        "isCurrent": false,
+        "hop": 2,
+        "external": "url",
+        "externalUrl": "https://example.com/article"
+      },
+      {
+        "id": "chat:chat-1",
+        "title": "AI Chat",
+        "isCurrent": false,
+        "hop": 2,
+        "external": "chat"
+      },
+      {
+        "id": "memo:memo-1",
+        "title": "生地は耳たぶくらいの固さ",
+        "isCurrent": false,
+        "hop": 2,
+        "external": "memo"
+      },
+      {
+        "id": "document:file-doc-1",
+        "title": "手順書.docx",
+        "isCurrent": false,
+        "hop": 2,
+        "external": "document",
+        "externalUrl": "file-media://file-doc-1",
+        "mediaFileId": "file-doc-1",
+        "mediaType": "document"
+      },
+      {
+        "id": "conversation:conv-claude-code-sess1",
+        "title": "パンの相談",
+        "isCurrent": false,
+        "hop": 2,
+        "external": "conversation",
+        "externalUrl": "media-server://conv-claude-code-sess1",
+        "mediaFileId": "conv-claude-code-sess1",
+        "mediaType": "conversation"
+      },
+      {
+        "id": "topic-bread",
+        "title": "パンの発酵",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "topic"
+      },
+      {
+        "id": "claim-archived",
+        "title": "しまった知見",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "claim"
+      },
+      {
+        "id": "atom-temperature",
+        "title": "温度は発酵速度を決める",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "atom"
+      },
+      {
+        "id": "legacy-v3",
+        "title": "古い形 v3",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      }
+    ],
+    "edges": [
+      {
+        "source": "plan-bread",
+        "target": "step-knead",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-bread",
+        "target": "step-proof",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-bread",
+        "target": "step-bake",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-bread",
+        "target": "plan-finish",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-bread",
+        "target": "archived-note",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-archived",
+        "target": "step-knead",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "archived-note",
+        "sourceBlockLabel": "@しまったメモ",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "claim-gluten",
+        "sourceBlockLabel": "@グルテン の話",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "claim-archived",
+        "sourceBlockLabel": "@捨てた知見 と @しまった知見",
+        "relation": "reference"
+      },
+      {
+        "source": "step-knead",
+        "target": "claim-gluten",
+        "relation": "derived"
+      },
+      {
+        "source": "pdf:file-pdf-1",
+        "target": "claim-gluten",
+        "relation": "used"
+      },
+      {
+        "source": "url:https://example.com/article",
+        "target": "claim-gluten",
+        "relation": "used"
+      },
+      {
+        "source": "chat:chat-1",
+        "target": "claim-gluten",
+        "relation": "used"
+      },
+      {
+        "source": "memo:memo-1",
+        "target": "claim-gluten",
+        "relation": "used"
+      },
+      {
+        "source": "document:file-doc-1",
+        "target": "claim-gluten",
+        "relation": "used"
+      },
+      {
+        "source": "conversation:conv-claude-code-sess1",
+        "target": "claim-gluten",
+        "relation": "used"
+      },
+      {
+        "source": "claim-gluten",
+        "target": "topic-bread",
+        "relation": "derived"
+      },
+      {
+        "source": "claim-archived",
+        "target": "claim-gluten",
+        "sourceBlockLabel": "しまった知見の本文",
+        "relation": "reference"
+      },
+      {
+        "source": "claim-archived",
+        "target": "topic-bread",
+        "relation": "derived"
+      },
+      {
+        "source": "url:https://example.com/article",
+        "target": "topic-bread",
+        "relation": "used"
+      },
+      {
+        "source": "claim-gluten",
+        "target": "atom-temperature",
+        "relation": "derived"
+      },
+      {
+        "source": "step-knead",
+        "target": "summary-knead",
+        "relation": "derived"
+      },
+      {
+        "source": "step-proof",
+        "target": "legacy-v3",
+        "relation": "derived"
+      },
+      {
+        "source": "legacy-v3",
+        "target": "claim-gluten",
+        "sourceBlockLabel": "焼き上がり",
+        "relation": "reference"
+      },
+      {
+        "source": "pdf:file-pdf-1",
+        "target": "legacy-v3",
+        "relation": "used"
+      },
+      {
+        "source": "step-knead",
+        "target": "future-wiki",
+        "relation": "derived"
+      },
+      {
+        "source": "pdf:file-pdf-1",
+        "target": "future-wiki",
+        "relation": "used"
+      },
+      {
+        "source": "future-wiki",
+        "target": "topic-bread",
+        "relation": "reference"
+      },
+      {
+        "source": "media:file-img-1",
+        "target": "step-knead",
+        "relation": "used"
+      },
+      {
+        "source": "memo:memo-1",
+        "target": "pdf:file-pdf-1",
+        "relation": "used",
+        "weak": true
+      }
+    ]
+  },
+  "oneHop": {
+    "nodes": [
+      {
+        "id": "step-knead",
+        "title": "仕込み",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "plan-bread",
+        "title": "パンの計画",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "plan-archived",
+        "title": "しまった計画",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "claim-gluten",
+        "title": "グルテンが粘りを作る",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": true,
+        "wikiKind": "claim"
+      },
+      {
+        "id": "summary-knead",
+        "title": "仕込みの要約",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": true,
+        "wikiKind": "summary"
+      },
+      {
+        "id": "future-wiki",
+        "title": "知らない欄のある知見",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": true,
+        "wikiKind": "claim"
+      },
+      {
+        "id": "media:file-img-1",
+        "title": "生地.png",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "media",
+        "externalUrl": "media-server://file-img-1",
+        "mediaFileId": "file-img-1",
+        "mediaType": "image"
+      }
+    ],
+    "edges": [
+      {
+        "source": "plan-bread",
+        "target": "step-knead",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-archived",
+        "target": "step-knead",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "step-knead",
+        "target": "claim-gluten",
+        "relation": "derived"
+      },
+      {
+        "source": "step-knead",
+        "target": "summary-knead",
+        "relation": "derived"
+      },
+      {
+        "source": "step-knead",
+        "target": "future-wiki",
+        "relation": "derived"
+      },
+      {
+        "source": "media:file-img-1",
+        "target": "step-knead",
+        "relation": "used"
+      }
+    ]
+  }
+}
