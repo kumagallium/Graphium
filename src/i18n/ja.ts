@@ -292,6 +292,8 @@ export const ja: Record<string, string> = {
   "lineageStack.here": "現在地",
   "lineageStack.openNote": "ノートを開く",
   "lineageFlow.expand": "下に展開",
+  "lineageFlow.openInline": "ここに開く",
+  "lineageFlow.collapseInline": "畳む",
   "lineageLine.from": "元にしたもの",
   "lineageLine.here": "いま見ている",
   "lineageLine.selected": "選んでいるもの",

@@ -87,4 +87,27 @@ describe("layoutStepFlow", () => {
     expect(g.width).toBeGreaterThan(0);
     expect(g.height).toBeGreaterThan(0);
   });
+
+  it("帯の中の帯（2 段の compound）では、内側の帯が外側の帯の矩形の中に入る", async () => {
+    const positions = await layoutStepFlow(
+      [
+        { id: "outer" },
+        { id: "inner", parentId: "outer" },
+        { id: "a", width: 180, height: 48, parentId: "inner" },
+        { id: "b", width: 180, height: 48, parentId: "outer" },
+      ],
+      [{ id: "e1", source: "a", target: "b" }],
+    );
+    const outer = positions.get("outer")!;
+    const inner = positions.get("inner")!;
+    const a = positions.get("a")!;
+    // 座標は親からの相対。内側の帯は外側の padding 以上の位置で、外側の大きさに収まる
+    expect(inner.x).toBeGreaterThanOrEqual(16);
+    expect(inner.y).toBeGreaterThanOrEqual(40);
+    expect(inner.x + inner.width!).toBeLessThanOrEqual(outer.width!);
+    expect(inner.y + inner.height!).toBeLessThanOrEqual(outer.height!);
+    expect(a.x).toBeGreaterThanOrEqual(16);
+    expect(a.y).toBeGreaterThanOrEqual(40);
+    expect(a.x + 180).toBeLessThanOrEqual(inner.width!);
+  });
 });

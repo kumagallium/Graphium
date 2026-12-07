@@ -292,6 +292,8 @@ export const en: Record<string, string> = {
   "lineageStack.here": "You are here",
   "lineageStack.openNote": "Open note",
   "lineageFlow.expand": "Expand below",
+  "lineageFlow.openInline": "Open here",
+  "lineageFlow.collapseInline": "Collapse",
   "lineageLine.from": "Made from",
   "lineageLine.here": "You are viewing",
   "lineageLine.selected": "Selected",

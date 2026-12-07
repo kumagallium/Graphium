@@ -11,8 +11,20 @@ import type { FlowEdge, FlowEntity, FlowGraphData, FlowGroup, FlowNoteRef, FlowS
 import { addCrossNoteOriginsToFlowGraph } from "./cross-note-flow";
 import { planFlowScope, procedureFlowScope, provFlowScope } from "./graph-layout";
 import type { LineageStackModel, StackNode } from "./lineage-stack-model";
-import { buildPlanFlowGraph, collectOperationRows, normalizeOperationName, resolvePlannedRow, type PlanFlowResult } from "./plan-flow";
-import { createCrossNoteOutputResolver, type CrossNoteOutputOccurrence, type ProcessIndex } from "./process-index";
+import {
+  buildPlanFlowGraph,
+  collectOperationRows,
+  normalizeOperationName,
+  PLAN_FLOW_MAX_DEPTH,
+  resolvePlannedRow,
+  type OperationRow,
+} from "./plan-flow";
+import {
+  createCrossNoteOutputResolver,
+  type CrossNoteOutputOccurrence,
+  type ProcessIndex,
+  type ProcessIndexEntry,
+} from "./process-index";
 
 /** 計画の段の「手順を表示」オンの図（buildProcedureFlow）。layoutScope は procedure:<planId> */
 export type ProcedureFlow = { graph: FlowGraphData; layoutScope: string; operationIds: string[] };
@@ -260,51 +272,74 @@ export type BuildProcedureFlowInput = {
   focusOperationId: string | null;
   /** 現在地のノート（工程ならその帯に「現在地」） */
   currentId: string | null;
+  /**
+   * 入れ子の計画の中で、その場で開いた工程の鍵（FlowNoteRef.inline）。
+   * 無い工程は札 1 枚で描く。一番上の層の工程はいつも開いている
+   */
+  opened?: ReadonlySet<string>;
   labels: { derivedBand: string; noSteps: string; here: string };
 };
 
 const PROCEDURE_SEP = "::";
-const pid = (noteId: string, id: string) => `${noteId}${PROCEDURE_SEP}${id}`;
+const pid = (key: string, id: string) => `${key}${PROCEDURE_SEP}${id}`;
+/** 入れ子の工程の鍵の区切り（計画からの行のノート id の並び） */
+export const INLINE_KEY_SEP = ">";
+const KEY_SEP = INLINE_KEY_SEP;
+/** 1 枚の図で辿る工程の数の上限（循環・巨大な入れ子で図が組めなくなるのを防ぐ） */
+const PROCEDURE_UNIT_LIMIT = 400;
+
+/** 行の札の id（工程グラフ plan-flow.ts の stepIdOfRow と同じ規則） */
+const rowStepId = (row: OperationRow) =>
+  row.noteId ? `note:${row.noteId}` : `row:${row.tableBlockId}:${row.rowIndex}`;
+const stripAt = (name: string) => (name.startsWith("@") ? name.slice(1) : name);
 
 /**
- * 工程グラフ（子の計画の図）で、流れの最初と最後の工程を選ぶ。
- * 帯どうしの予定の線を、帯の中のどの札につなぐかを決めるのに使う
+ * 図の中の工程 1 つ（計画の表の行）。どの深さでも同じ形で持つ。
+ * 開いている工程は帯（中身は手順か、子の工程）、閉じている工程は札 1 枚で描く
  */
-function endsOfPlanGraph(graph: FlowGraphData): { first: string | null; last: string | null } {
-  const producerOf = new Map<string, string>();
-  for (const e of graph.edges) if (e.kind === "generates") producerOf.set(e.target, e.source);
-  const incoming = new Set<string>();
-  const outgoing = new Set<string>();
-  for (const e of graph.edges) {
-    if (e.kind === "planned") {
-      outgoing.add(e.source);
-      incoming.add(e.target);
-    } else if (e.kind === "used" && !e.broken) {
-      const from = producerOf.get(e.source);
-      if (from) outgoing.add(from);
-      incoming.add(e.target);
-    }
-  }
-  const ids = graph.steps.map((st) => st.id);
-  const first = ids.find((id) => !incoming.has(id)) ?? ids[0] ?? null;
-  const last = [...ids].reverse().find((id) => !outgoing.has(id)) ?? ids[ids.length - 1] ?? null;
-  return { first, last };
-}
+type Unit = {
+  /** 計画からの行のノート id の並び（一番上の層はノート id そのもの）。ノードの id の接頭辞にもなる */
+  key: string;
+  noteId: string | null;
+  name: string;
+  row: OperationRow;
+  parent: Unit | null;
+  depth: number;
+  /** 一番上の層の工程の並び順（帯の色相） */
+  topIndex: number;
+  /** leaf = 手順を持つ工程ノート / plan = 表に工程がある計画 / empty = どちらでもない（開けない） */
+  kind: "leaf" | "plan" | "empty";
+  entry: ProcessIndexEntry | undefined;
+  /** leaf のとき: 手順（元の id） */
+  ownSteps: FlowStep[];
+  /** plan のとき: 表の全行（入力元の名前の解決に使う）と子の工程 */
+  allRows: OperationRow[];
+  children: Unit[];
+  open: boolean;
+  // ↓ 描画で決まる
+  group: FlowGroup | null;
+  cardId: string | null;
+  placeholderId: string | null;
+  /** 開いた leaf の帯に入れた元の entity と edge（元の id） */
+  partEntities: FlowEntity[];
+  partEdges: FlowEdge[];
+};
 
 /**
  * 計画ノートの全工程の手順の図を、工程ごとの帯につなげた図を作る（系譜の「手順の全体」）。
- * 帯の中は工程ノートの手順・材料・出力。工程をまたぐ実際の受け渡し（used）と、
- * 受け渡しの無い組だけの予定の線（planned）を足す。
- * 行が計画（入れ子）のときは、帯の中に子の計画の工程グラフ（工程の札と、予定・実績の線）を
- * 1 層ぶん描く。その下の層は札の「下に展開」で開く。
+ * 帯の中は工程ノートの手順・材料・出力。行が計画（入れ子）なら、帯の中は子の計画の工程で、
+ * 閉じた工程は札、opened にある工程はその場で開いた帯（帯の中の帯）になる。深さは問わない。
+ * 工程をまたぐ実際の受け渡し（used）は、両端を「見えている一番奥のもの」（開いた帯の出力・
+ * 手順か、閉じた札）につなぐ。受け渡しの無い組には、同じ計画の工程どうしで予定の線（planned）を足す。
  */
 export function buildProcedureFlow(input: BuildProcedureFlowInput): ProcedureFlow {
   const { planId, docs, index, processIndex, stack, focusOperationId, currentId, labels } = input;
+  const opened = input.opened ?? new Set<string>();
   const actionCtx: ActionContext = { stack, index, processIndex };
   const layoutScope = procedureFlowScope(planId);
   const planDoc = docs.get(planId);
   const allRows = planDoc ? collectOperationRows(planDoc, index) : [];
-  // 工程 = noteId のある行（表の順）。同じノートが複数行にあれば最初の行だけ
+  // 一番上の層の工程 = noteId のある行（表の順）。同じノートが複数行にあれば最初の行だけ
   const rows: typeof allRows = [];
   const seenOps = new Set<string>();
   for (const r of allRows) {
@@ -314,6 +349,73 @@ export function buildProcedureFlow(input: BuildProcedureFlowInput): ProcedureFlo
   }
   const operationIds = rows.map((r) => r.noteId!);
 
+  const entryOf = (noteId: string) => processIndex?.processes.find((p) => p.noteId === noteId);
+  const ownStepsOf = (entry: ProcessIndexEntry | undefined) =>
+    entry ? entry.graph.steps.filter((st) => !st.externalOrigin && !st.noteRef) : [];
+
+  // ── 1. 工程の木（見え方に関係なく、辿れるところまで） ──
+  let unitBudget = PROCEDURE_UNIT_LIMIT;
+  const allUnits: Unit[] = [];
+  const makeUnit = (row: OperationRow, parent: Unit | null, topIndex: number, ancestors: ReadonlySet<string>): Unit => {
+    unitBudget--;
+    const noteId = row.noteId;
+    const depth = parent ? parent.depth + 1 : 0;
+    const key = parent ? `${parent.key}${KEY_SEP}${noteId ?? rowStepId(row)}` : noteId!;
+    const entry = noteId ? entryOf(noteId) : undefined;
+    // 一番上の層は、行の状態にかかわらず手順を描く（今までどおり）。下の層の、ゴミ箱・アーカイブ・
+    // 同名衝突の行は、工程グラフと同じく中を辿らない
+    const traversable = !!noteId && (!parent || !row.state) && !ancestors.has(noteId);
+    const ownSteps = traversable ? ownStepsOf(entry) : [];
+    let kind: Unit["kind"] = "empty";
+    let childRows: OperationRow[] = [];
+    if (ownSteps.length > 0) {
+      kind = "leaf";
+    } else if (traversable && !row.state && depth < PLAN_FLOW_MAX_DEPTH && unitBudget > 0 && index) {
+      const childDoc = docs.get(noteId!);
+      if (childDoc && isPlanNote(index.notes.find((n) => n.noteId === noteId))) {
+        childRows = collectOperationRows(childDoc, index);
+        if (childRows.length > 0) kind = "plan";
+      }
+    }
+    const unit: Unit = {
+      key,
+      noteId,
+      name: stripAt(row.name),
+      row,
+      parent,
+      depth,
+      topIndex,
+      kind,
+      entry,
+      ownSteps,
+      allRows: childRows,
+      children: [],
+      open: !parent || (parent.open && (kind === "leaf" || kind === "plan") && opened.has(key)),
+      group: null,
+      cardId: null,
+      placeholderId: null,
+      partEntities: [],
+      partEdges: [],
+    };
+    allUnits.push(unit);
+    if (kind === "plan") {
+      const nextAncestors = new Set(ancestors);
+      nextAncestors.add(noteId!);
+      // 子の表で同じノートが 2 行にあれば、最初の行だけ（上の層の工程と同じ扱い）
+      const seenChildren = new Set<string>();
+      for (const cr of childRows) {
+        const ck = rowStepId(cr);
+        if (seenChildren.has(ck)) continue;
+        seenChildren.add(ck);
+        if (unitBudget <= 0) break;
+        unit.children.push(makeUnit(cr, unit, topIndex, nextAncestors));
+      }
+    }
+    return unit;
+  };
+  const topUnits = rows.map((row, i) => makeUnit(row, null, i, new Set([planId])));
+
+  // ── 2. 描く ──
   const steps: FlowStep[] = [];
   const entities: FlowEntity[] = [];
   const edges: FlowEdge[] = [];
@@ -323,189 +425,173 @@ export function buildProcedureFlow(input: BuildProcedureFlowInput): ProcedureFlo
     edgeIds.add(e.id);
     edges.push(e);
   };
-
-  // 工程ごとの帯の内訳（受け渡し・予定の線の端点探しに使う）
-  type Part = {
-    noteId: string;
-    group: FlowGroup;
-    entry: ProcessIndex["processes"][number] | undefined;
-    /** 帯に入れた元の step（元の id） */
-    steps: FlowStep[];
-    entities: FlowEntity[];
-    /** 元の id → 接頭辞付き id の edges（元の辺） */
-    edges: FlowEdge[];
-    /** 手順が 0 のときの noteRef ノード id */
-    placeholderId: string | null;
-    /** 行が計画（入れ子）のとき: 帯に描いた子の計画の工程グラフの手がかり */
-    nested: {
-      /** 手順を持つ工程ノート（奥も含む）→ 帯の中でそれを表す工程（子の計画の行）の noteId */
-      owners: PlanFlowResult["ownersByNote"];
-      /** 帯の中の最初／最後の工程の札（接頭辞付き id） */
-      first: string | null;
-      last: string | null;
-    } | null;
-  };
-  const parts = new Map<string, Part>();
   const placedEntityIds = new Set<string>();
-
-  /** 行のノートが計画で、表に工程があれば、その工程グラフ。本文を読めていなければ null */
-  const nestedPlanOf = (noteId: string): PlanFlowResult | null => {
-    if (!index || !isPlanNote(index.notes.find((n) => n.noteId === noteId))) return null;
-    const childDoc = docs.get(noteId);
-    if (!childDoc) return null;
-    const childRows = collectOperationRows(childDoc, index);
-    return childRows.length > 0 ? buildPlanFlowGraph({ rows: childRows, index, processIndex }) : null;
+  const pushEntity = (e: FlowEntity) => {
+    if (placedEntityIds.has(e.id)) return;
+    placedEntityIds.add(e.id);
+    entities.push(e);
   };
+  const unopenable = (noteId: string | null, state: OperationRow["state"]) =>
+    !noteId || state === "trashed" || state === "archived" || (!stack.nodes[noteId] && !docs.has(noteId));
 
-  rows.forEach((row, i) => {
-    const noteId = row.noteId!;
-    const name = row.name.startsWith("@") ? row.name.slice(1) : row.name;
-    const isHere = noteId === currentId;
-    const isFocus = noteId === focusOperationId;
+  // 帯と札のボタンの行番号。一番上の層は工程の並び順（今までどおり）、下の層は表の行
+  const refRowIndex = (u: Unit) => (u.parent ? u.row.rowIndex : u.topIndex);
+
+  const drawOpen = (u: Unit) => {
+    const isTop = !u.parent;
+    const isHere = isTop && u.noteId === currentId;
+    const isFocus = isTop && u.noteId === focusOperationId;
     const group: FlowGroup = {
-      id: noteId,
-      label: isHere ? `${name} · ${labels.here}` : name,
-      index: i,
+      id: u.key,
+      label: isHere ? `${u.name} · ${labels.here}` : u.name,
+      index: u.topIndex,
       ...(isHere ? { highlight: "here" as const } : isFocus ? { highlight: "focus" as const } : {}),
       // 帯のラベルの右の「ノートを開く」（工程は帯なので、工程ノートを開く口はここ）
-      openRef: { noteId, tableBlockId: "lineage", rowIndex: i, action: "open" },
+      ...(u.noteId ? { openRef: { noteId: u.noteId, tableBlockId: "lineage", rowIndex: refRowIndex(u), action: "open" as const } } : {}),
+      ...(u.parent
+        ? {
+            parent: u.parent.group!,
+            depth: u.depth,
+            // その場で開いた帯は、同じ鍵で畳める
+            collapseRef: { noteId: u.noteId, tableBlockId: "lineage", rowIndex: refRowIndex(u), inline: u.key },
+          }
+        : {}),
     };
-    const entry = processIndex?.processes.find((p) => p.noteId === noteId);
-    const ownSteps = entry ? entry.graph.steps.filter((st) => !st.externalOrigin && !st.noteRef) : [];
-    const part: Part = { noteId, group, entry, steps: ownSteps, entities: [], edges: [], placeholderId: null, nested: null };
-    parts.set(noteId, part);
+    u.group = group;
 
-    // 行が計画（入れ子）: 「手順はまだありません」ではなく、子の計画の工程と受け渡しを帯に描く
-    // ゴミ箱・アーカイブ済み・同名衝突の行は、工程グラフと同じく中を辿らない
-    const child = ownSteps.length === 0 && !row.state ? nestedPlanOf(noteId) : null;
-    if (child) {
-      const placedSteps = new Set<string>();
-      for (const st of child.graph.steps) {
-        // 子の表で同じノートが 2 行にあれば、最初の行だけ（上の層の工程と同じ扱い）
-        if (placedSteps.has(st.id)) continue;
-        placedSteps.add(st.id);
-        const r = st.noteRef;
-        const cid = r?.noteId ?? null;
-        // 未作成・ゴミ箱・アーカイブ・開けないノートの行にはボタンを出さない（計画の段の図と同じ）
-        const unopenable = !cid || r?.state === "trashed" || r?.state === "archived" || (!stack.nodes[cid] && !docs.has(cid));
-        steps.push({
-          ...st,
-          id: pid(noteId, st.id),
-          group,
-          ...(r
-            ? {
-                noteRef: {
-                  ...r,
-                  // 下の層は、経路に子の計画を挟んで開く
-                  action: cid ? noteActionOf(actionCtx, cid) : ("open" as const),
-                  via: noteId,
-                  ...(unopenable ? { readOnly: true } : {}),
-                },
-              }
-            : {}),
-        });
+    if (u.kind === "leaf") {
+      const entry = u.entry!;
+      const stepIds = new Set(u.ownSteps.map((st) => st.id));
+      for (const st of u.ownSteps) steps.push({ ...st, id: pid(u.key, st.id), group });
+      const entityIds = new Set(entry.graph.entities.map((e) => e.id));
+      for (const e of entry.graph.entities) {
+        u.partEntities.push(e);
+        pushEntity({ ...e, id: pid(u.key, e.id), group });
       }
-      for (const e of child.graph.entities) {
-        const id = pid(noteId, e.id);
-        placedEntityIds.add(id);
-        entities.push({ ...e, id, group });
+      for (const e of entry.graph.edges) {
+        const ok = (id: string) => stepIds.has(id) || entityIds.has(id);
+        if (!ok(e.source) || !ok(e.target)) continue;
+        u.partEdges.push(e);
+        pushEdge({ ...e, id: pid(u.key, e.id), source: pid(u.key, e.source), target: pid(u.key, e.target) });
       }
-      for (const e of child.graph.edges) {
-        // pair（線の名前を付ける組）は子の計画の図の持ち物なので、ここへは持ち込まない
-        const { pair: _pair, ...rest } = e;
-        pushEdge({ ...rest, id: pid(noteId, e.id), source: pid(noteId, e.source), target: pid(noteId, e.target) });
-      }
-      const ends = endsOfPlanGraph(child.graph);
-      part.nested = {
-        owners: child.ownersByNote,
-        first: ends.first ? pid(noteId, ends.first) : null,
-        last: ends.last ? pid(noteId, ends.last) : null,
-      };
       return;
     }
 
-    if (!entry || ownSteps.length === 0) {
-      // 手順の無い工程は、工程ノート自身の noteRef ノード 1 つ（下に展開できる）
-      const placeholderId = pid(noteId, `note:${noteId}`);
-      part.placeholderId = placeholderId;
-      steps.push({
-        id: placeholderId,
-        name,
-        params: [{ label: labels.noSteps }],
-        noteRef: { noteId, tableBlockId: "lineage", rowIndex: i, action: "open" },
-        group,
-      });
+    if (u.kind === "plan") {
+      for (const c of u.children) {
+        if (c.open) drawOpen(c);
+        else drawCard(c);
+      }
+      // 閉じた札の出力（工程グラフと同じもの）。開いた工程は帯の中に本物の出力がある
+      const pg = buildPlanFlowGraph({ rows: u.allRows, index, processIndex });
+      const closedByStepId = new Map(u.children.filter((c) => !c.open).map((c) => [rowStepId(c.row), c]));
+      const producerOf = new Map<string, string>();
+      for (const e of pg.graph.edges) if (e.kind === "generates") producerOf.set(e.target, e.source);
+      for (const e of pg.graph.entities) {
+        const owner = producerOf.get(e.id);
+        const card = owner ? closedByStepId.get(owner) : undefined;
+        if (!card?.cardId) continue;
+        const id = pid(u.key, e.id);
+        pushEntity({ ...e, id, group });
+        pushEdge({ id: `generates:${id}`, kind: "generates", source: card.cardId, target: id });
+      }
       return;
     }
 
-    const stepIds = new Set(ownSteps.map((st) => st.id));
-    for (const st of ownSteps) steps.push({ ...st, id: pid(noteId, st.id), group });
-    const ownEntities = entry!.graph.entities;
-    const entityIds = new Set(ownEntities.map((e) => e.id));
-    for (const e of ownEntities) {
-      const copy = { ...e, id: pid(noteId, e.id), group };
-      part.entities.push(e);
-      placedEntityIds.add(copy.id);
-      entities.push(copy);
-    }
-    for (const e of entry!.graph.edges) {
-      const ok = (id: string) => stepIds.has(id) || entityIds.has(id);
-      if (!ok(e.source) || !ok(e.target)) continue;
-      part.edges.push(e);
-      pushEdge({ ...e, id: pid(noteId, e.id), source: pid(noteId, e.source), target: pid(noteId, e.target) });
-    }
-  });
+    // 手順も工程も無い工程は、工程ノート自身の札 1 つ
+    const placeholderId = pid(u.key, `note:${u.noteId}`);
+    u.placeholderId = placeholderId;
+    steps.push({
+      id: placeholderId,
+      name: u.name,
+      params: [{ label: labels.noSteps }],
+      noteRef: { noteId: u.noteId, tableBlockId: "lineage", rowIndex: refRowIndex(u), action: "open" },
+      group,
+    });
+  };
 
-  const opSet = new Set(operationIds);
-  // 実際の受け渡しがあった組（"producer->consumer"）
+  function drawCard(u: Unit) {
+    const parent = u.parent!;
+    const r = u.row;
+    const cardId = pid(parent.key, rowStepId(r));
+    u.cardId = cardId;
+    const inline = u.kind === "leaf" || u.kind === "plan";
+    // 開ける工程は「ここに開く」。開けない工程は、ノートを開く（1 段目の派生ノートは今までどおり下に展開）
+    const action: FlowNoteRef["action"] = inline
+      ? "expand"
+      : u.noteId && u.depth === 1
+        ? noteActionOf(actionCtx, u.noteId)
+        : "open";
+    steps.push({
+      id: cardId,
+      name: u.name,
+      params: r.attrs,
+      noteRef: {
+        noteId: u.noteId,
+        tableBlockId: r.tableBlockId,
+        rowIndex: r.rowIndex,
+        ...(r.state ? { state: r.state } : {}),
+        ...(r.rowId ? { rowId: r.rowId } : {}),
+        action,
+        ...(inline ? { inline: u.key } : u.noteId && u.depth === 1 && action === "expand" ? { via: parent.noteId! } : {}),
+        ...(unopenable(u.noteId, r.state) ? { readOnly: true } : {}),
+      },
+      group: parent.group!,
+    });
+  }
+
+  for (const u of topUnits) drawOpen(u);
+
+  // ── 3. 実際の受け渡し ──
+  /** 祖先から自分までの並び */
+  const chainOf = (u: Unit): Unit[] => {
+    const chain: Unit[] = [];
+    for (let x: Unit | null = u; x; x = x.parent) chain.unshift(x);
+    return chain;
+  };
+  /** 見えている一番奥のもの: 祖先から辿って最初の閉じた工程（札）。全部開いていれば自分（帯） */
+  const seatOf = (u: Unit): Unit => chainOf(u).find((x) => !x.open) ?? u;
+  const leavesByNote = new Map<string, Unit[]>();
+  for (const u of allUnits) {
+    if (u.kind !== "leaf" || !u.noteId) continue;
+    const list = leavesByNote.get(u.noteId);
+    if (list) list.push(u);
+    else leavesByNote.set(u.noteId, [u]);
+  }
+  // 実際の受け渡しがあった、同じ計画の工程どうしの組（"渡す側の鍵->受け取る側の鍵"）
   const handedOver = new Set<string>();
   const resolve = createCrossNoteOutputResolver(processIndex);
-
-  // 手順を持つノート → それが入っている帯と、帯の中でそのノートを表す札。
-  // 葉の帯（工程ノート）は自分自身（owner が null）。入れ子の帯は、奥のノートを含む工程の札
-  type Seat = { part: Part; owner: string | null };
-  const seats = new Map<string, Seat[]>();
-  const seat = (noteId: string, s: Seat) => {
-    const list = seats.get(noteId);
-    if (list) list.push(s);
-    else seats.set(noteId, [s]);
-  };
-  for (const part of parts.values()) {
-    if (!part.nested) {
-      seat(part.noteId, { part, owner: null });
-      continue;
-    }
-    for (const [deepId, owners] of part.nested.owners) {
-      for (const owner of owners) seat(deepId, { part, owner });
-    }
-  }
-  const entryOf = (noteId: string) => processIndex?.processes.find((p) => p.noteId === noteId);
   const identityOf = (e: FlowEntity) => e.rowIdentity ?? e.entityId ?? e.id;
 
-  /** 渡す側の線の始点。葉の帯は出力そのもの、入れ子の帯は工程の札にぶら下げた出力（無ければ足す） */
-  const sourceNodeOf = (s: Seat, producerNoteId: string, resolved: CrossNoteOutputOccurrence): string | null => {
-    if (!s.owner) {
-      const out = s.part.entities.find((e) => identityOf(e) === resolved.entityIdentity);
-      return out ? pid(s.part.noteId, out.id) : null;
+  /** 渡す側の線の始点。開いた帯は出力そのもの、閉じた札は札にぶら下げた出力（無ければ足す） */
+  const sourceNodeOf = (seat: Unit, producer: Unit, resolved: CrossNoteOutputOccurrence): string | null => {
+    if (seat.open) {
+      const out = seat.partEntities.find((e) => identityOf(e) === resolved.entityIdentity);
+      return out ? pid(seat.key, out.id) : null;
     }
-    const original = entryOf(producerNoteId)?.graph.entities.find((e) => identityOf(e) === resolved.entityIdentity);
-    const ownerNode = pid(s.part.noteId, `note:${s.owner}`);
-    const id = pid(s.part.noteId, `note:${s.owner}#${original?.id ?? resolved.entityIdentity}`);
-    if (!placedEntityIds.has(id)) {
-      placedEntityIds.add(id);
-      entities.push({ id, label: original?.label ?? resolved.label, kind: "output", attrs: original?.attrs ?? [], group: s.part.group });
-      pushEdge({ id: `generates:${id}`, kind: "generates", source: ownerNode, target: id });
-    }
+    const original = producer.entry?.graph.entities.find((e) => identityOf(e) === resolved.entityIdentity);
+    const id = pid(seat.parent!.key, `note:${seat.noteId}#${original?.id ?? resolved.entityIdentity}`);
+    pushEntity({ id, label: original?.label ?? resolved.label, kind: "output", attrs: original?.attrs ?? [], group: seat.parent!.group! });
+    pushEdge({ id: `generates:${id}`, kind: "generates", source: seat.cardId!, target: id });
     return id;
   };
+  /** 受け取る側の線の終点。開いた帯は受け取る材料か手順、閉じた札は札そのもの */
+  const targetNodeOf = (seat: Unit, link: { sourceEntityId?: string; sourceBlockId?: string }): string | null => {
+    if (!seat.open) return seat.cardId;
+    const local = link.sourceEntityId
+      ? seat.partEntities.find((e) => e.entityId === link.sourceEntityId || e.rowIdentity === link.sourceEntityId)
+      : undefined;
+    if (local) return pid(seat.key, local.id);
+    if (link.sourceBlockId && seat.ownSteps.some((st) => st.id === link.sourceBlockId)) return pid(seat.key, link.sourceBlockId);
+    return null;
+  };
 
-  for (const [consumerNoteId, consumerSeats] of seats) {
+  for (const [consumerNoteId, consumers] of leavesByNote) {
     const consumerEntry = entryOf(consumerNoteId);
-    if (!consumerEntry) continue;
-    for (const link of consumerEntry.crossNoteLinks ?? []) {
+    for (const link of consumerEntry?.crossNoteLinks ?? []) {
       if (link.type !== "informed_by" || !link.targetNoteId || !link.targetEntityId) continue;
-      const producerSeats = seats.get(link.targetNoteId);
-      if (!producerSeats) continue;
+      const producers = leavesByNote.get(link.targetNoteId);
+      if (!producers) continue;
       const resolved = resolve({
         noteId: link.targetNoteId,
         sourceModifiedAt: link.targetSourceModifiedAt,
@@ -516,106 +602,129 @@ export function buildProcedureFlow(input: BuildProcedureFlowInput): ProcedureFlo
         outputCount: link.targetEntityCount,
       });
       if (!resolved) continue;
-      for (const cs of consumerSeats) {
-        const consumer = cs.part;
-        let target: string | undefined;
-        if (cs.owner) {
-          // 入れ子の帯: 受け取るノートを含む工程の札へ
-          target = pid(consumer.noteId, `note:${cs.owner}`);
-        } else {
-          const localEntity = link.sourceEntityId
-            ? consumer.entities.find((e) => e.entityId === link.sourceEntityId || e.rowIdentity === link.sourceEntityId)
-            : undefined;
-          let targetOriginal: string | undefined = localEntity?.id;
-          if (!targetOriginal && consumer.steps.some((st) => st.id === link.sourceBlockId)) targetOriginal = link.sourceBlockId;
-          if (targetOriginal) target = pid(consumer.noteId, targetOriginal);
-        }
-        if (!target) continue;
-        for (const ps of producerSeats) {
-          // 同じ帯の中の受け渡しは、帯の中の図（手順の辺・子の計画の工程グラフ）が描いている
-          if (ps.part === consumer) continue;
-          const source = sourceNodeOf(ps, link.targetNoteId, resolved);
+      for (const c of consumers) {
+        const cChain = chainOf(c);
+        for (const p of producers) {
+          // 同じ計画の工程どうしの組に印を付ける（予定の線を描かないため。見えていない層も含む）
+          for (const a of chainOf(p)) {
+            for (const b of cChain) {
+              if (a !== b && a.parent === b.parent) handedOver.add(`${a.key}->${b.key}`);
+            }
+          }
+          const ps = seatOf(p);
+          const cs = seatOf(c);
+          // 同じ札の中・同じ帯の中の受け渡しは、外から見えない／帯の中の手順の辺が描いている
+          if (ps === cs) continue;
+          const target = targetNodeOf(cs, link);
+          if (!target) continue;
+          const source = sourceNodeOf(ps, p, resolved);
           if (!source) continue;
           pushEdge({ id: `procedure-used:${source}->${target}`, kind: "used", source, target });
-          handedOver.add(`${ps.part.noteId}->${consumer.noteId}`);
         }
       }
     }
   }
 
-  // 帯の最初／最後の手順（無ければ noteRef ノード）
-  const lastNodeOf = (part: Part): string | null => {
-    if (part.nested) return part.nested.last;
-    if (part.placeholderId) return part.placeholderId;
-    const ids = part.steps.map((st) => st.id);
-    const outgoing = new Set(part.edges.filter((e) => e.kind === "orderOnly" || e.kind === "used").map((e) => e.source));
-    const last = ids.filter((id) => !outgoing.has(id));
-    const pick = last.length > 0 ? last[last.length - 1] : ids[ids.length - 1];
-    return pick ? pid(part.noteId, pick) : null;
-  };
-  const firstNodeOf = (part: Part): string | null => {
-    if (part.nested) return part.nested.first;
-    if (part.placeholderId) return part.placeholderId;
-    const ids = part.steps.map((st) => st.id);
-    const incoming = new Set(part.edges.filter((e) => e.kind === "orderOnly").map((e) => e.target));
-    const first = ids.filter((id) => !incoming.has(id));
-    const pick = first.length > 0 ? first[0] : ids[0];
-    return pick ? pid(part.noteId, pick) : null;
-  };
-
-  // 予定の線（入力元列）。実際の受け渡しが 1 本も無い組だけ
-  for (const row of rows) {
-    const consumer = parts.get(row.noteId!);
-    if (!consumer) continue;
-    for (const name of row.plannedFrom) {
-      const prodRow = resolvePlannedRow(allRows, name);
-      if (!prodRow?.noteId || prodRow.noteId === row.noteId) continue;
-      const producer = parts.get(prodRow.noteId);
-      if (!producer || handedOver.has(`${producer.noteId}->${consumer.noteId}`)) continue;
-      const source = lastNodeOf(producer);
-      const target = firstNodeOf(consumer);
-      if (!source || !target) continue;
-      const userLabel = row.inputLabels?.[normalizeOperationName(prodRow.name)];
-      pushEdge({
-        id: `procedure-planned:${producer.noteId}->${consumer.noteId}`,
-        kind: "planned",
-        source,
-        target,
-        ...(userLabel ? { userLabel } : {}),
-      });
+  // ── 4. 予定の線（入力元列）。同じ計画の工程どうしで、実際の受け渡しが 1 本も無い組だけ ──
+  type Context = { units: Unit[]; rows: OperationRow[] };
+  const contexts: Context[] = [{ units: topUnits, rows: allRows }];
+  for (const u of allUnits) if (u.open && u.kind === "plan") contexts.push({ units: u.children, rows: u.allRows });
+  const unitOfRow = (ctx: Context, row: OperationRow) =>
+    ctx.units.find((x) => (row.noteId ? x.noteId === row.noteId : x.row === row));
+  // 同じ計画の中の流れ（予定・実績）。帯の中の最初／最後の工程を選ぶのに使う
+  const flowPairs: { ctx: Context; producer: Unit; consumer: Unit; label?: string }[] = [];
+  for (const ctx of contexts) {
+    for (const consumer of ctx.units) {
+      for (const name of consumer.row.plannedFrom) {
+        const prodRow = resolvePlannedRow(ctx.rows, name);
+        if (!prodRow) continue;
+        const producer = unitOfRow(ctx, prodRow);
+        if (!producer || producer === consumer) continue;
+        const label = consumer.row.inputLabels?.[normalizeOperationName(prodRow.name)];
+        flowPairs.push({ ctx, producer, consumer, ...(label ? { label } : {}) });
+      }
     }
   }
+  const linkedOut = (u: Unit, siblings: Unit[]) =>
+    siblings.some((s) => s !== u && (handedOver.has(`${u.key}->${s.key}`) || flowPairs.some((f) => f.producer === u && f.consumer === s)));
+  const linkedIn = (u: Unit, siblings: Unit[]) =>
+    siblings.some((s) => s !== u && (handedOver.has(`${s.key}->${u.key}`) || flowPairs.some((f) => f.producer === s && f.consumer === u)));
 
-  // 派生ノート: 各工程の子を、その工程の帯に noteRef ノードで足す
+  // 工程の最初／最後の見えているもの（札・手順・帯の中の工程）
+  const lastNodeOf = (u: Unit): string | null => {
+    if (!u.open) return u.cardId;
+    if (u.placeholderId) return u.placeholderId;
+    if (u.kind === "plan") {
+      const tail = [...u.children].reverse().find((c) => !linkedOut(c, u.children)) ?? u.children[u.children.length - 1];
+      return tail ? lastNodeOf(tail) : null;
+    }
+    const ids = u.ownSteps.map((st) => st.id);
+    const outgoing = new Set(u.partEdges.filter((e) => e.kind === "orderOnly" || e.kind === "used").map((e) => e.source));
+    const last = ids.filter((id) => !outgoing.has(id));
+    const pick = last.length > 0 ? last[last.length - 1] : ids[ids.length - 1];
+    return pick ? pid(u.key, pick) : null;
+  };
+  const firstNodeOf = (u: Unit): string | null => {
+    if (!u.open) return u.cardId;
+    if (u.placeholderId) return u.placeholderId;
+    if (u.kind === "plan") {
+      const head = u.children.find((c) => !linkedIn(c, u.children)) ?? u.children[0];
+      return head ? firstNodeOf(head) : null;
+    }
+    const ids = u.ownSteps.map((st) => st.id);
+    const incoming = new Set(u.partEdges.filter((e) => e.kind === "orderOnly").map((e) => e.target));
+    const first = ids.filter((id) => !incoming.has(id));
+    const pick = first.length > 0 ? first[0] : ids[0];
+    return pick ? pid(u.key, pick) : null;
+  };
+
+  for (const f of flowPairs) {
+    if (handedOver.has(`${f.producer.key}->${f.consumer.key}`)) continue;
+    const source = lastNodeOf(f.producer);
+    const target = firstNodeOf(f.consumer);
+    if (!source || !target) continue;
+    pushEdge({
+      id: `procedure-planned:${f.producer.key}->${f.consumer.key}`,
+      kind: "planned",
+      source,
+      target,
+      ...(f.label ? { userLabel: f.label } : {}),
+    });
+  }
+
+  // ── 5. 派生ノート: 一番上の層の工程の子を、その工程の帯に noteRef ノードで足す ──
+  const opSet = new Set(operationIds);
   let left = LEVEL_FLOW_NODE_LIMIT;
   const known = new Set(steps.map((st) => st.id));
-  for (const part of parts.values()) {
-    const opNode = stack.nodes[part.noteId];
-    if (!opNode) continue;
+  for (const top of topUnits) {
+    const opNode = stack.nodes[top.noteId!];
+    if (!opNode || !top.group) continue;
+    // 入れ子の工程として図にあるノートは、派生ノートとしては足さない（開いた帯と重ならないように）
+    const inside = new Set(allUnits.filter((x) => x !== top && x.key.startsWith(`${top.key}${KEY_SEP}`)).map((x) => x.noteId));
     const childIds: Item[] = [];
     for (const g of opNode.groups) {
       for (const id of g.children) childIds.push({ id, title: stack.nodes[id]?.title ?? docs.get(id)?.title ?? id });
       for (const h of g.hidden ?? []) childIds.push({ id: h.id, title: h.title });
     }
-    const ownStepIds = new Set(part.steps.map((st) => st.id));
+    const ownStepIds = new Set(top.ownSteps.map((st) => st.id));
     let ci = 0;
     for (const item of childIds) {
       if (left <= 0) break;
-      if (opSet.has(item.id)) continue;
-      const nodeId = pid(part.noteId, `note:${item.id}`);
+      if (opSet.has(item.id) || inside.has(item.id)) continue;
+      const nodeId = pid(top.key, `note:${item.id}`);
       if (known.has(nodeId)) continue;
       known.add(nodeId);
       left--;
       steps.push({
-        ...noteRefStep(item, ci++, part.group, { action: noteActionOf(actionCtx, item.id), via: part.noteId }),
+        ...noteRefStep(item, ci++, top.group, { action: noteActionOf(actionCtx, item.id), via: top.noteId! }),
         id: nodeId,
       });
       const from = docs.get(item.id)?.derivedFromBlockId;
       if (from && ownStepIds.has(from)) {
         pushEdge({
-          id: `lineage-derived:${pid(part.noteId, from)}->${item.id}`,
+          id: `lineage-derived:${pid(top.key, from)}->${item.id}`,
           kind: "derived",
-          source: pid(part.noteId, from),
+          source: pid(top.key, from),
           target: nodeId,
         });
       }
