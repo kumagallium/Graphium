@@ -1,5 +1,14 @@
 # Changelog
 
+## [v0.203.0](https://github.com/kumagallium/Graphium/compare/v0.202.3...v0.203.0) - 2026-12-07
+
+- docs(manual): add the Windows MCP Apps milestone to the roadmap by @kumagallium in https://github.com/kumagallium/Graphium/pull/2175
+- [fix] Retry publishing latest.json from a fresh main after a conflict by @kumagallium in https://github.com/kumagallium/Graphium/pull/2176
+- [chore] Log why a sandboxed panel frame was closed by @kumagallium in https://github.com/kumagallium/Graphium/pull/2170
+- [fix] Table names follow the table when a block above changes height by @kumagallium in https://github.com/kumagallium/Graphium/pull/2168
+- [feat] Run your own HTML as a custom block without an MCP server by @kumagallium in https://github.com/kumagallium/Graphium/pull/2174
+- [fix] Do not show "Unsaved" for a moment after opening a note made outside the app by @kumagallium in https://github.com/kumagallium/Graphium/pull/2178
+
 ## [v0.202.3](https://github.com/kumagallium/Graphium/compare/v0.202.2...v0.202.3) - 2026-12-07
 
 - [fix] Retry a knowledge-page save that was dropped while another save was in flight by @kumagallium in https://github.com/kumagallium/Graphium/pull/2171
