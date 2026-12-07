@@ -364,7 +364,7 @@ There are two ways to get a connected tool's panel:
 - **From a chat**: under a panel in the chat, press **Keep panel in note**. In a note's chat the block goes to the end of that note; in a chat with no note open, a new note is created for it. See [Panels from connected servers in chat](/ai-chat-and-ask#panels-from-connected-servers)
 - **From the note, without AI** <Badge type="tip" text="Added in v0.183.0 (2026-12-02)" /> — see below
 
-### Using your own HTML <Badge type="tip" text="Added in VSTAGE1" /> {#your-own-html}
+### Using your own HTML <Badge type="tip" text="Added in v0.203.0 (2026-12-07)" /> {#your-own-html}
 
 For a light calculation such as a conversion table or a set of input fields, you don't need a server: a single HTML file can be the block.
 
@@ -376,7 +376,7 @@ Type `/`, choose **Custom block**, and under **Use your own HTML** pick an HTML 
 - **It can't reach the network.** The HTML runs in the same isolated frame as a tool's panel: it can't load outside files or send anything out
 - **In someone else's note in a shared folder**, **Open** appears first, and the HTML does not run until you press it. You can't keep a result there
 
-#### Asking AI to make one <Badge type="tip" text="Added in VSTAGE2" /> {#ask-ai-for-a-custom-block}
+#### Asking AI to make one {#ask-ai-for-a-custom-block}
 
 If you have set up an AI model, you can ask in a note's chat, for example "make a table that gives the weighing from a composition and a total mass". The AI answers with a single HTML file. Check it with **Run and view**, then press **Keep in note as a custom block**: the HTML is saved as a material and becomes the block (in a chat with no note open, **Keep in a new note as a custom block**). The AI never changes the note itself.
 
