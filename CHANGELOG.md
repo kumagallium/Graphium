@@ -1,5 +1,14 @@
 # Changelog
 
+## [v0.199.2](https://github.com/kumagallium/Graphium/compare/v0.199.1...v0.199.2) - 2026-12-07
+
+- [refactor] Rename the summary-page source check (was a second isExternalSourceId) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2134
+- [fix] Edit history records label changes on media blocks and table annotation changes by @kumagallium in https://github.com/kumagallium/Graphium/pull/2136
+- [fix] A derived note keeps the source's document version instead of a fixed 3 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2137
+- [fix] New documents are written with the latest document version by @kumagallium in https://github.com/kumagallium/Graphium/pull/2138
+- [fix] PROV exports and seal files record which version of the code built them by @kumagallium in https://github.com/kumagallium/Graphium/pull/2139
+- [feat] Ask AI to fill in an MCP App's input from a short request by @kumagallium in https://github.com/kumagallium/Graphium/pull/2140
+
 ## [v0.199.1](https://github.com/kumagallium/Graphium/compare/v0.199.0...v0.199.1) - 2026-12-07
 
 - [feat] Install uv from the connect screen when a Python tool needs it by @kumagallium in https://github.com/kumagallium/Graphium/pull/2131
