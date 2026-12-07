@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { GraphiumDocument, GraphiumPage } from "../../lib/document-types";
 import type { Relation } from "../../lib/prov-types";
-import { buildIndexEntry, type NoteIndexEntry } from "../navigation/index-file";
+import { buildIndexEntry } from "../navigation/index-file";
 import { collectSourceAssetFileIdsFromDoc } from "../asset-browser/media-index";
-import { upstreamOf, type LineageEdge } from "../prov-graph/lineage";
+import { upstreamOf } from "../prov-graph/lineage";
 import type { ProvGraphReader } from "../prov-graph/reader";
 import { extractNoteRelations } from "./extract-note-relations";
+import { outgoingLinksFromRelations, sourceAssetIdsFromRelations, upstreamFromRelations } from "./relation-readers.test-helpers";
 
 // テストの題材はすべて作り話（パン作り）
 
@@ -531,35 +532,6 @@ describe("extractNoteRelations: 決まりごと", () => {
 // 今の読み手の再現
 // ──────────────────────────────────────────────
 
-/** 一覧の索引の outgoingLinks を、関係から作る（先頭ページ・今の索引と同じ並び） */
-function outgoingLinksFromRelations(rels: Relation[], page0HasTableMeta: boolean): NoteIndexEntry["outgoingLinks"] {
-  const out: NoteIndexEntry["outgoingLinks"] = [];
-  const on = (site: string) => rels.filter((r) => r.site === site && (r.pageIndex === undefined || r.pageIndex === 0));
-  for (const r of on("page.provLinks")) {
-    const targetNoteId = r.attrs?.targetNoteId;
-    if (typeof targetNoteId !== "string" || !targetNoteId) continue;
-    out.push({ targetNoteId, targetBlockId: (r.attrs?.targetBlockId as string) || undefined, layer: "prov" });
-  }
-  for (const r of on("page.knowledgeLinks")) {
-    const targetNoteId = r.attrs?.rawId ?? (r.to.kind === "note" ? r.to.id : undefined);
-    out.push({ targetNoteId: targetNoteId as string, targetBlockId: (r.attrs?.targetBlockId as string) || undefined, layer: "knowledge" });
-  }
-  // tableMeta を持つページは tableMeta だけ。無ければ古い indexTables
-  for (const r of on(page0HasTableMeta ? "page.tableMeta.noteLinks" : "page.indexTables")) {
-    out.push({ targetNoteId: (r.to as { id: string }).id, layer: "knowledge" });
-  }
-  for (const r of on("doc.derivedFromNoteId")) out.push({ targetNoteId: (r.to as { id: string }).id, layer: "prov" });
-  for (const r of on("doc.noteLinks")) {
-    out.push({
-      targetNoteId: (r.to as { id: string }).id,
-      targetBlockId: r.from.kind === "block" ? r.from.id : undefined,
-      layer: "prov",
-      via: "noteLink",
-    });
-  }
-  return out;
-}
-
 const knowledgeLink = (id: string, extra: Record<string, unknown> = {}) => ({
   id,
   sourceBlockId: "b-k",
@@ -639,39 +611,6 @@ describe("今の読み手の再現: buildIndexEntry", () => {
   });
 });
 
-/** 素材の索引の「ブロックの中身に由来しない分」を、関係から作る */
-function sourceAssetIdsFromRelations(rels: Relation[]): Set<string> {
-  const ids = new Set<string>();
-  for (const r of rels) {
-    const to = r.to;
-    switch (r.site) {
-      case "doc.sourcePdfFileId":
-      case "doc.sourceDocumentFileId":
-      case "doc.sourceTextFileId":
-      case "documentProvenance.revisions.paperInputs":
-      case "documentProvenance.revisions.voiceInputs":
-      case "page.tableMeta.source":
-      case "page.tableMeta.source.derivation":
-        if (to.kind === "asset") ids.add(to.id);
-        break;
-      case "doc.sourceUrl":
-        if (to.kind === "external") ids.add(`url:${to.url}`);
-        break;
-      case "doc.citedAssetFileIds":
-        if (to.kind === "asset") ids.add(to.id);
-        else if (to.kind === "external") ids.add(String(r.attrs?.rawId));
-        break;
-      case "wikiMeta.derivedFromNotes":
-        if (to.kind === "external") ids.add(`url:${to.url}`);
-        // 素材の索引が数えるのは pdf / document / 会話の素材 id の形をしたものだけ（data image chat memo shared は数えない）
-        else if (to.kind === "asset" && (to.assetKind === "pdf" || to.assetKind === "document")) ids.add(to.id);
-        else if (to.kind === "asset" && to.assetKind === "conversation" && to.id.startsWith("conv-claude-code-")) ids.add(to.id);
-        break;
-    }
-  }
-  return ids;
-}
-
 describe("今の読み手の再現: collectSourceAssetFileIdsFromDoc（ブロックの中身に由来しない分）", () => {
   it("ブロックを持たない文書で一致する", () => {
     const doc = makeDoc(
@@ -727,51 +666,6 @@ describe("今の読み手の再現: collectSourceAssetFileIdsFromDoc（ブロッ
   });
 });
 
-/** 来歴（lineage.ts）の上流を、関係から作る */
-function upstreamFromRelations(noteId: string, doc: GraphiumDocument, r: ProvGraphReader): LineageEdge[] {
-  const rels = extractNoteRelations(noteId, doc);
-  const edges: LineageEdge[] = [];
-  const seen = new Set<string>();
-  for (const rel of rels.filter((x) => x.site === "page.provLinks")) {
-    const target = rel.attrs?.targetNoteId as string | undefined;
-    if (!target || target === noteId) continue;
-    const sourceBlockId = rel.from.kind === "block" ? rel.from.id : "";
-    const targetBlockId = rel.attrs?.targetBlockId as string;
-    const key = `${target}:${sourceBlockId}:${targetBlockId}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    edges.push({
-      noteId: target,
-      title: (rel.attrs?.targetNoteTitle as string) ?? "",
-      type: rel.attrs?.linkType as LineageEdge["type"],
-      layer: "prov",
-      sourceBlockId,
-      targetBlockId,
-      stepTitle: rel.attrs?.targetStepTitle as string | undefined,
-      entityLabel: rel.attrs?.targetEntityLabel as string | undefined,
-      createdBy: rel.attrs?.createdBy as string | undefined,
-    });
-  }
-  for (const rel of rels.filter((x) => x.site === "doc.derivedFromNoteId")) {
-    const id = (rel.to as { id: string }).id;
-    if (id === noteId) continue;
-    const blockId = (rel.attrs?.blockId as string) ?? "";
-    edges.push({ noteId: id, title: "", type: "derived_from", layer: "prov", sourceBlockId: blockId, targetBlockId: blockId });
-  }
-  if (doc.source !== "ai") {
-    // 今の読み手は pdf → document → url の順（関係の出力順は site 順で url が先）
-    const order = ["doc.sourcePdfFileId", "doc.sourceDocumentFileId", "doc.sourceUrl"];
-    for (const site of order) {
-      for (const rel of rels.filter((x) => x.site === site)) {
-        const to = rel.to;
-        const id = to.kind === "external" ? `url:${to.url}` : to.kind === "asset" ? `${to.assetKind}:${to.id}` : "";
-        edges.push({ noteId: id, title: r.sourceTitle(id), type: "used", layer: "prov", sourceBlockId: "", targetBlockId: "" });
-      }
-    }
-  }
-  return edges;
-}
-
 function memoryReader(docs: Record<string, GraphiumDocument>): ProvGraphReader {
   return {
     entries: () => [],
@@ -808,7 +702,7 @@ describe("今の読み手の再現: upstreamOf", () => {
   for (const [name, doc] of Object.entries(cases)) {
     it(`並び順まで一致する（${name}）`, () => {
       const reader = memoryReader({ [NOTE]: doc });
-      expect(upstreamFromRelations(NOTE, doc, reader)).toEqual(upstreamOf(NOTE, reader));
+      expect(upstreamFromRelations(NOTE, doc, extractNoteRelations(NOTE, doc), reader)).toEqual(upstreamOf(NOTE, reader));
     });
   }
   it("一致の比較が空振りしていない（最初の例は 6 本以上の線を持つ）", () => {

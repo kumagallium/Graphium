@@ -16,7 +16,7 @@
 //   inlineImage（props.fileId）、dataTable、meetingTranscript（fileId・memoNoteIds・minutesNoteId）、
 //   チャート（assetSources・asset: 接頭辞）、mcpApp（snapshotFileId）、sharedCitation（sharedId）
 // - 文字の書式（物の印の entityId・表の行の ID）と page.mediaInlineLabels・page.mediaOcr
-// - wikiMeta の decisionFrame・backing・passageContexts・sourceCheck・procedureContext・asterism
+// - wikiMeta の decisionFrame・backing・passageContexts・sourceCheck・procedureContext・asterism・skillsUsed（書くだけで読み手が無い）
 // - チャット（chats[] の添付・読んだもの）
 // - page.derivedFromPageId / derivedFromBlockId（ページ単位の派生元）
 // - page.tableMeta の edgeLabels・columns（planned-input の予定の線は行名で引く）
