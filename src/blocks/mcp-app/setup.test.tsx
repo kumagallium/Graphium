@@ -271,10 +271,33 @@ describe("道具の一覧が作業フォルダ（cwd）で失敗したとき", (
     expect(screen.queryByText(t("mcpApp.setup.toolsFailed", { server: "chem" }))).toBeNull();
   });
 
-  it("ほかの理由なら、これまでどおりの 1 行", async () => {
-    setup({ loadTools: async () => Promise.reject(Object.assign(new Error("x"), { detail: "Connection closed" })) });
+  it("ほかの理由なら、その理由（サーバーの言葉）を出す", async () => {
+    const detail = "Connection closed. The server's last output: python: No module named e4m_materials";
+    setup({ loadTools: async () => Promise.reject(Object.assign(new Error("x"), { detail })) });
+    fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: "chem" } });
+    expect(await screen.findByText(t("mcpApp.setup.toolsFailedReason", { server: "chem" }))).toBeTruthy();
+    expect(screen.getByText(detail)).toBeTruthy();
+  });
+
+  it("理由が無ければ、これまでどおりの 1 行", async () => {
+    setup({ loadTools: async () => Promise.reject(new Error("x")) });
     fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: "chem" } });
     expect(await screen.findByText(t("mcpApp.setup.toolsFailed", { server: "chem" }))).toBeTruthy();
+  });
+
+  it("「もう一度読み込む」で、サーバーを選び直さずに読み直せる（設定を直したあと）", async () => {
+    let calls = 0;
+    const loadTools = vi.fn(async () => {
+      calls += 1;
+      if (calls === 1) throw Object.assign(new Error("x"), { detail: "Connection closed" });
+      return [];
+    });
+    setup({ loadTools });
+    fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: "chem" } });
+    fireEvent.click(await screen.findByText(t("mcpApp.setup.reloadTools")));
+    expect(await screen.findByText(t("mcpApp.setup.noTools"))).toBeTruthy();
+    expect(loadTools).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText(t("mcpApp.setup.reloadTools"))).toBeNull();
   });
 
   it("mcpAppCwdProblem は detail が cwd の文のときだけ返す", () => {
