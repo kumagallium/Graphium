@@ -1,0 +1,434 @@
+// ノートから関係（Relation）を取り出す関数。
+//
+// 設計の決まり:
+// - 保存されている場所 1 か所につき 1 件。重複は畳まない。自分自身を指す線も、相手が
+//   存在するかどうかも、ここでは判断しない（絞るのは読み手）。値が文字列でない・空のものだけ飛ばす
+// - 引数だけで動く純関数（索引・素材の索引・時刻・乱数を読まない）。入力は書き換えない
+// - すべてのページを読む（pageIndex を付ける）。先頭ページだけを読む読み手は pageIndex === 0 で絞る
+// - 出力の順は決め打ち: 下の取り出し順（site 順）→ ページ順 → 欄の中の保存順
+// - 接頭辞つきの ID（pdf: など）は parseExternalSource で見分けて RelationRef に直し、
+//   元の文字列は attrs.rawId に残す
+// - 壊れた形（配列のはずが違う・null など）でも例外を投げない。読めないものは飛ばす
+// - 古い形の欄（page.links・page.indexTables）もあれば読む。migrateToLatest は呼ばない
+//
+// 取り出していない置き場所（あとの段で足す）:
+// - ブロックの中身: props.url（画像・動画・音声・PDF・ファイル・bookmark）、本文のインラインリンク、
+//   inlineImage（props.fileId）、dataTable、meetingTranscript（fileId・memoNoteIds・minutesNoteId）、
+//   チャート（assetSources・asset: 接頭辞）、mcpApp（snapshotFileId）、sharedCitation（sharedId）
+// - 文字の書式（物の印の entityId・表の行の ID）と page.mediaInlineLabels・page.mediaOcr
+// - wikiMeta の decisionFrame・backing・passageContexts・sourceCheck・procedureContext・asterism
+// - チャット（chats[] の添付・読んだもの）
+// - page.derivedFromPageId / derivedFromBlockId（ページ単位の派生元）
+// - page.tableMeta の edgeLabels・columns（planned-input の予定の線は行名で引く）
+// - 文書の外（appData の memo-connections・メモの sourceNote / sourceAsset / sourceEdge・usedIn）
+
+import type { GraphiumDocument } from "../../lib/document-types";
+import type { Relation, RelationRef, RelationSite, RelationType } from "../../lib/prov-types";
+import { parseExternalSource } from "../network-graph/external-source";
+
+type Rec = Record<string, unknown>;
+
+const isStr = (v: unknown): v is string => typeof v === "string" && v.length > 0;
+const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
+const asArray = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+const asRec = (v: unknown): Rec => (isRec(v) ? v : {});
+
+/** 欄にある（undefined でない）値だけを写す */
+function pick(obj: Rec, keys: string[]): Rec {
+  const out: Rec = {};
+  for (const k of keys) if (obj[k] !== undefined) out[k] = obj[k];
+  return out;
+}
+
+/** 接頭辞つきの ID を RelationRef に直す。接頭辞なしはノート。接頭辞だけで中身が空なら unknown */
+function refFromId(id: string): { ref: RelationRef; prefixed: boolean } {
+  const p = parseExternalSource(id);
+  if (!p) return { ref: { kind: "note", id }, prefixed: false };
+  if (!p.key) return { ref: { kind: "unknown", raw: id }, prefixed: true };
+  switch (p.kind) {
+    case "url":
+      return { ref: { kind: "external", url: p.key }, prefixed: true };
+    case "chat":
+      return { ref: { kind: "chat", id: p.key }, prefixed: true };
+    case "memo":
+      return { ref: { kind: "memo", id: p.key }, prefixed: true };
+    case "shared":
+      return { ref: { kind: "shared", id: p.key }, prefixed: true };
+    default:
+      // pdf / document / data / image / conversation
+      return { ref: { kind: "asset", id: p.key, assetKind: p.kind }, prefixed: true };
+  }
+}
+
+export function extractNoteRelations(noteId: string, doc: GraphiumDocument): Relation[] {
+  const out: Relation[] = [];
+  if (!isRec(doc)) return out;
+  const d = doc as unknown as Rec;
+  const self: RelationRef = { kind: "note", id: noteId };
+  const counters = new Map<string, number>();
+
+  const emit = (
+    site: RelationSite,
+    type: RelationType,
+    from: RelationRef,
+    to: RelationRef,
+    opts: {
+      pageIndex?: number;
+      by?: "human" | "ai" | "system";
+      crossesBoundary?: boolean;
+      attrs?: Rec;
+    } = {},
+  ) => {
+    const key = `${site}|${opts.pageIndex ?? ""}`;
+    const ordinal = counters.get(key) ?? 0;
+    counters.set(key, ordinal + 1);
+    const rel: Relation = { type, from, to, site, ordinal };
+    if (opts.pageIndex !== undefined) rel.pageIndex = opts.pageIndex;
+    if (opts.by) rel.by = opts.by;
+    if (opts.crossesBoundary) rel.crossesBoundary = true;
+    if (opts.attrs && Object.keys(opts.attrs).length > 0) rel.attrs = opts.attrs;
+    out.push(rel);
+  };
+
+  // ページごとに読む欄を、site 順に処理するための補助（pageIndex は配列の位置）
+  const eachPage = (fn: (page: Rec, pageIndex: number) => void) => {
+    asArray(d.pages).forEach((page, i) => {
+      if (isRec(page)) fn(page, i);
+    });
+  };
+
+  // ── doc.derivedFromNoteId ──
+  if (isStr(d.derivedFromNoteId)) {
+    emit("doc.derivedFromNoteId", "derivedFrom", self, { kind: "note", id: d.derivedFromNoteId }, {
+      attrs: isStr(d.derivedFromBlockId) ? { blockId: d.derivedFromBlockId } : {},
+    });
+  }
+
+  // ── doc.templateFrom（共有 > 個人 > 公式。indexTemplateFrom と同じ選び方） ──
+  if (isRec(d.templateFrom)) {
+    const t = d.templateFrom;
+    let to: RelationRef | null = null;
+    if (isStr(t.sharedId)) to = { kind: "template", id: t.sharedId, templateKind: "shared" };
+    else if (isStr(t.userTemplateId)) to = { kind: "template", id: t.userTemplateId, templateKind: "user" };
+    else if (isStr(t.officialTemplateId)) to = { kind: "template", id: t.officialTemplateId, templateKind: "official" };
+    if (to) {
+      const shared = to.kind === "template" && to.templateKind === "shared";
+      emit("doc.templateFrom", "fromTemplate", self, to, {
+        crossesBoundary: shared,
+        attrs: pick(t, ["title", "usedAt", ...(shared ? ["hash"] : [])]),
+      });
+    }
+  }
+
+  // ── doc.forkedFrom ──
+  if (isRec(d.forkedFrom) && isStr(d.forkedFrom.sharedId)) {
+    emit("doc.forkedFrom", "forkedFrom", self, { kind: "shared", id: d.forkedFrom.sharedId }, {
+      crossesBoundary: true,
+      // 作者の名前・メールは関係に流さない（受け渡しの照合に要るのは ID・ハッシュ・日時だけ）
+      attrs: pick(d.forkedFrom, ["hash", "forkedAt"]),
+    });
+  }
+
+  // ── doc.importSource ──
+  if (isRec(d.importSource) && isStr(d.importSource.contentHash)) {
+    emit("doc.importSource", "importedFrom", self, { kind: "import", contentHash: d.importSource.contentHash }, {
+      crossesBoundary: true,
+      attrs: pick(d.importSource, ["path", "importedAt"]),
+    });
+  }
+
+  // ── doc.sourceUrl / sourcePdfFileId / sourceDocumentFileId / sourceTextFileId ──
+  if (isStr(d.sourceUrl)) {
+    emit("doc.sourceUrl", "primarySource", self, { kind: "external", url: d.sourceUrl }, {
+      attrs: pick(d, ["sourceTitle", "sourceFetchedAt"]),
+    });
+  }
+  if (isStr(d.sourcePdfFileId)) {
+    emit("doc.sourcePdfFileId", "primarySource", self, { kind: "asset", id: d.sourcePdfFileId, assetKind: "pdf" }, {
+      attrs: pick(d, ["sourcePdfName"]),
+    });
+  }
+  if (isStr(d.sourceDocumentFileId)) {
+    emit(
+      "doc.sourceDocumentFileId",
+      "primarySource",
+      self,
+      { kind: "asset", id: d.sourceDocumentFileId, assetKind: "document" },
+      { attrs: pick(d, ["sourceDocumentName"]) },
+    );
+  }
+  if (isStr(d.sourceTextFileId)) {
+    emit("doc.sourceTextFileId", "primarySource", self, { kind: "asset", id: d.sourceTextFileId, assetKind: "text" });
+  }
+
+  // ── doc.citedAssetFileIds（"url:<URL>" の形は external） ──
+  for (const v of asArray(d.citedAssetFileIds)) {
+    if (!isStr(v)) continue;
+    const p = parseExternalSource(v);
+    if (p && p.kind === "url" && p.key) {
+      emit("doc.citedAssetFileIds", "cites", self, { kind: "external", url: p.key }, { attrs: { rawId: v } });
+    } else {
+      emit("doc.citedAssetFileIds", "cites", self, { kind: "asset", id: v });
+    }
+  }
+
+  // ── doc.partOfPlanNoteId ──
+  if (isStr(d.partOfPlanNoteId)) {
+    emit("doc.partOfPlanNoteId", "partOfPlan", self, { kind: "note", id: d.partOfPlanNoteId });
+  }
+
+  // ── doc.noteContexts（フォルダ。trim・重複除去は読み手の仕事） ──
+  for (const v of asArray(d.noteContexts)) {
+    if (isStr(v)) emit("doc.noteContexts", "inFolder", self, { kind: "folder", name: v });
+  }
+
+  // ── doc.sharedRef ──
+  if (isRec(d.sharedRef) && isStr(d.sharedRef.id)) {
+    const s = d.sharedRef;
+    const sharedId = s.id as string;
+    emit("doc.sharedRef", "sharedAs", self, { kind: "shared", id: sharedId }, {
+      crossesBoundary: true,
+      attrs: {
+        ...pick(s, ["hash", "sharedAt", "bodyHash"]),
+        ...(s.type !== undefined ? { entryType: s.type } : {}),
+      },
+    });
+  }
+
+  // ── doc.noteLinks ──
+  for (const link of asArray(d.noteLinks)) {
+    if (!isRec(link) || !isStr(link.targetNoteId)) continue;
+    const from: RelationRef = isStr(link.sourceBlockId)
+      ? { kind: "block", noteId, id: link.sourceBlockId }
+      : self;
+    emit("doc.noteLinks", "noteLink", from, { kind: "note", id: link.targetNoteId }, {
+      attrs: link.type !== undefined ? { linkType: link.type } : {},
+    });
+  }
+
+  // ── page.provLinks ──
+  eachPage((page, pageIndex) => {
+    for (const link of asArray(page.provLinks)) {
+      if (!isRec(link)) continue;
+      const crossNote = isStr(link.targetNoteId) && link.targetNoteId !== noteId;
+      let to: RelationRef | null = null;
+      if (isStr(link.targetNoteId)) {
+        to = isStr(link.targetBlockId)
+          ? { kind: "block", noteId: link.targetNoteId, id: link.targetBlockId }
+          : { kind: "note", id: link.targetNoteId };
+      } else if (isStr(link.targetBlockId)) {
+        to = { kind: "block", noteId, id: link.targetBlockId };
+      }
+      if (!to) continue;
+      const from: RelationRef = isStr(link.sourceBlockId)
+        ? { kind: "block", noteId, id: link.sourceBlockId }
+        : self;
+      const by =
+        link.createdBy === "human" || link.createdBy === "ai" || link.createdBy === "system"
+          ? link.createdBy
+          : undefined;
+      emit("page.provLinks", "provLink", from, to, {
+        pageIndex,
+        by,
+        attrs: {
+          ...pick(link, [
+            "id",
+            "targetNoteId",
+            "targetBlockId",
+            "targetEntityId",
+            "targetNoteTitle",
+            "targetStepTitle",
+            "targetEntityLabel",
+            "createdBy",
+          ]),
+          ...(link.type !== undefined ? { linkType: link.type } : {}),
+          ...(crossNote ? { crossNote: true } : {}),
+        },
+      });
+    }
+  });
+
+  // ── page.knowledgeLinks ──
+  eachPage((page, pageIndex) => {
+    for (const link of asArray(page.knowledgeLinks)) {
+      if (!isRec(link) || !isStr(link.targetNoteId)) continue;
+      const { ref, prefixed } = refFromId(link.targetNoteId);
+      const from: RelationRef = isStr(link.sourceBlockId)
+        ? { kind: "block", noteId, id: link.sourceBlockId }
+        : self;
+      const by =
+        link.createdBy === "human" || link.createdBy === "ai" || link.createdBy === "system"
+          ? link.createdBy
+          : undefined;
+      emit("page.knowledgeLinks", "knowledgeLink", from, ref, {
+        pageIndex,
+        by,
+        attrs: {
+          ...pick(link, ["id", "targetBlockId", "targetNoteTitle", "targetStepTitle", "targetEntityLabel", "createdBy"]),
+          ...(link.type !== undefined ? { linkType: link.type } : {}),
+          ...(prefixed ? { rawId: link.targetNoteId } : {}),
+        },
+      });
+    }
+  });
+
+  // ── page.links（古い形。version 1） ──
+  eachPage((page, pageIndex) => {
+    for (const link of asArray(page.links)) {
+      if (!isRec(link)) continue;
+      let to: RelationRef | null = null;
+      if (isStr(link.targetNoteId)) {
+        to = isStr(link.targetBlockId)
+          ? { kind: "block", noteId: link.targetNoteId, id: link.targetBlockId }
+          : { kind: "note", id: link.targetNoteId };
+      } else if (isStr(link.targetBlockId)) {
+        to = { kind: "block", noteId, id: link.targetBlockId };
+      }
+      if (!to) continue;
+      const from: RelationRef = isStr(link.sourceBlockId)
+        ? { kind: "block", noteId, id: link.sourceBlockId }
+        : self;
+      let attrs: Rec = {};
+      try {
+        attrs = structuredClone(link) as Rec;
+      } catch {
+        attrs = pick(link, ["id", "type", "layer", "sourceBlockId", "targetBlockId", "targetNoteId"]);
+      }
+      emit("page.links", "legacyLink", from, to, { pageIndex, attrs });
+    }
+  });
+
+  // ── page.tableMeta[blockId].noteLinks / page.indexTables[blockId]（行 → ノート） ──
+  const rowNotes = (
+    site: "page.tableMeta.noteLinks" | "page.indexTables",
+    pick_: (page: Rec) => Rec,
+    linksOf: (v: unknown) => Rec,
+  ) => {
+    eachPage((page, pageIndex) => {
+      for (const [tableBlockId, v] of Object.entries(pick_(page))) {
+        for (const [key, target] of Object.entries(linksOf(v))) {
+          if (!isStr(target)) continue;
+          emit(site, "rowNote", { kind: "row", noteId, tableBlockId, key }, { kind: "note", id: target }, { pageIndex });
+        }
+      }
+    });
+  };
+  rowNotes("page.tableMeta.noteLinks", (p) => asRec(p.tableMeta), (m) => asRec(asRec(m).noteLinks));
+  rowNotes("page.indexTables", (p) => asRec(p.indexTables), (m) => asRec(m));
+
+  // ── page.tableMeta[blockId].source（と derivation） ──
+  eachPage((page, pageIndex) => {
+    for (const [blockId, meta] of Object.entries(asRec(page.tableMeta))) {
+      const src = asRec(asRec(meta).source);
+      if (!isStr(src.fileId)) continue;
+      emit("page.tableMeta.source", "tableSource", { kind: "block", noteId, id: blockId }, { kind: "asset", id: src.fileId }, {
+        pageIndex,
+        attrs: {
+          ...pick(src, ["fileName", "importedAt"]),
+          ...(src.kind !== undefined ? { sourceKind: src.kind } : {}),
+        },
+      });
+    }
+  });
+  eachPage((page, pageIndex) => {
+    for (const [blockId, meta] of Object.entries(asRec(page.tableMeta))) {
+      const der = asRec(asRec(asRec(meta).source).derivation);
+      if (!isStr(der.fromFileId)) continue;
+      emit(
+        "page.tableMeta.source.derivation",
+        "tableSource",
+        { kind: "block", noteId, id: blockId },
+        { kind: "asset", id: der.fromFileId },
+        {
+          pageIndex,
+          attrs: {
+            ...pick(der, ["fromFileName", "createdAt"]),
+            ...(der.kind !== undefined ? { derivationKind: der.kind } : {}),
+          },
+        },
+      );
+    }
+  });
+
+  // ── page.memoQuotes ──
+  eachPage((page, pageIndex) => {
+    for (const [blockId, q] of Object.entries(asRec(page.memoQuotes))) {
+      const quote = asRec(q);
+      if (!isStr(quote.captureId)) continue;
+      emit("page.memoQuotes", "quotesMemo", { kind: "block", noteId, id: blockId }, { kind: "memo", id: quote.captureId }, {
+        pageIndex,
+        attrs: pick(quote, ["quotedAt"]),
+      });
+    }
+  });
+
+  // ── wikiMeta ──
+  const wm = asRec(d.wikiMeta);
+  for (const v of asArray(wm.derivedFromNotes)) {
+    if (!isStr(v)) continue;
+    const { ref, prefixed } = refFromId(v);
+    emit("wikiMeta.derivedFromNotes", "source", self, ref, { attrs: prefixed ? { rawId: v } : {} });
+  }
+  const plainIds = (site: RelationSite, type: RelationType, value: unknown) => {
+    for (const v of asArray(value)) {
+      if (isStr(v)) emit(site, type, self, { kind: "note", id: v });
+    }
+  };
+  plainIds("wikiMeta.derivedFromClaims", "abstractedFrom", wm.derivedFromClaims);
+  for (const v of asArray(wm.derivedFromChats)) {
+    if (isStr(v)) emit("wikiMeta.derivedFromChats", "fromChat", self, { kind: "chat", id: v });
+  }
+  plainIds("wikiMeta.citedKnowledgeIds", "citedKnowledge", wm.citedKnowledgeIds);
+  plainIds("wikiMeta.topicIds", "memberOf", wm.topicIds);
+
+  // 文字列、またはオブジェクト（ID の欄 atomId を型で確かめて読み、残りは attrs）
+  const atomRefs = (site: RelationSite, type: RelationType, value: unknown) => {
+    for (const v of asArray(value)) {
+      if (isStr(v)) {
+        emit(site, type, self, { kind: "note", id: v });
+      } else if (isRec(v) && isStr(v.atomId)) {
+        const { atomId, ...rest } = v;
+        emit(site, type, self, { kind: "note", id: atomId }, { attrs: rest });
+      }
+    }
+  };
+  atomRefs("wikiMeta.conflictsWith", "conflictsWith", wm.conflictsWith);
+  atomRefs("wikiMeta.relatedAtoms", "relatedTo", wm.relatedAtoms);
+  atomRefs("wikiMeta.reconciledWith", "reconciledWith", wm.reconciledWith);
+
+  // ── documentProvenance ──
+  const prov = asRec(d.documentProvenance);
+  for (const act of asArray(prov.activities)) {
+    if (!isRec(act)) continue;
+    for (const v of asArray(act.used)) {
+      if (!isStr(v)) continue;
+      const { ref, prefixed } = refFromId(v);
+      emit("documentProvenance.activities.used", "editUsed", self, ref, {
+        attrs: {
+          ...(act.id !== undefined ? { activityId: act.id } : {}),
+          ...(prefixed ? { rawId: v } : {}),
+        },
+      });
+    }
+  }
+  for (const [site, field, inputKind] of [
+    ["documentProvenance.revisions.paperInputs", "paperInputs", "paper"],
+    ["documentProvenance.revisions.voiceInputs", "voiceInputs", "voice"],
+  ] as const) {
+    for (const rev of asArray(prov.revisions)) {
+      if (!isRec(rev)) continue;
+      for (const rec of asArray(asRec(rev.summary)[field])) {
+        if (!isRec(rec) || !isStr(rec.sourceFileId)) continue;
+        emit(site, "editInput", self, { kind: "asset", id: rec.sourceFileId }, {
+          attrs: {
+            ...(rev.id !== undefined ? { revisionId: rev.id } : {}),
+            inputKind,
+            ...pick(rec, ["blockId"]),
+          },
+        });
+      }
+    }
+  }
+
+  return out;
+}
