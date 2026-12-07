@@ -360,6 +360,8 @@ What the AI receives is the chart's settings and the column names of the tables 
 
 <Badge type="tip" text="Added in v0.191.0 (2026-12-04)" /> You can ask for "a fitted line" or "a line at the upper limit of 7.5". When the marks change, the card lists them before and after; a fitted line shows as a series change, such as "Fitted line: Off → On".
 
+<Badge type="tip" text="Added in v0.197.0 (2026-12-06)" /> You can also ask for a [box plot](/notes-and-editor#the-time-series-table-and-charts), such as "a box plot of loaf height by flour" — for a chart already in the note, or as a [new chart](#asking-for-a-new-chart). The column that splits the boxes shows on the card as **Group**, among the columns the series plots.
+
 If you ask for a figure Graphium can't draw yet (a heatmap, or points colored or sized by a value), the AI says so briefly and suggests nothing.
 
 ### Asking for a new chart <Badge type="tip" text="Added in v0.189.0 (2026-12-03)" /> {#asking-for-a-new-chart}
