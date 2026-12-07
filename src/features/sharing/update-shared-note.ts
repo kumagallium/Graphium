@@ -32,7 +32,12 @@ import {
   type ShareNoteOptions,
 } from "./share-note";
 import { stripMemoTraces } from "./strip-memo-traces";
-import { isNewerDocumentVersion, NEWER_VERSION_SHARE_ERROR } from "../../lib/document-version-gate";
+import {
+  isNewerDocumentVersion,
+  isNewerSharedBody,
+  NEWER_SHARED_COPY_ERROR,
+  NEWER_VERSION_SHARE_ERROR,
+} from "../../lib/document-version-gate";
 import { buildChecklistMirror } from "./checklist-count";
 import { carrySharedBodyUnknownFields } from "./entry-unknown-fields";
 import { syncReadableCopy, type ReadableCopyContext, type ReadableCopyStatus } from "./readable-copy";
@@ -145,6 +150,11 @@ export async function updateSharedNoteFromCopy(
       existingDocParsed = true;
     } catch {
       // 共有の本文が読めなくても更新は通す（題と noteContexts を引き継げないだけ）
+    }
+    // 関所: 共有の本文が、新しい版のアプリの書いたものなら反映しない（何も書かない・blob も置かない）。
+    // 手元の写しの版（上の関所）とは別に見る: 写しが古い番号でも、共有側だけ新しいことがある
+    if (existingDocParsed && isNewerSharedBody(existingDoc)) {
+      return { ok: false, error: NEWER_SHARED_COPY_ERROR };
     }
     const sharedTitle = (existingDoc.title ?? (existing.extra?.title as string | undefined)) || "";
     // 写しの題が「<共有の題> (forked)」のままなら、共有の題を使う（(forked) を共有に持ち込まない）
