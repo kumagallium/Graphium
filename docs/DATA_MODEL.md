@@ -4608,7 +4608,11 @@ Defined in `src/lib/storage/types.ts`. The methods cluster into:
   axis?: "right", panelIndex? }`, values as axis-value strings, `to` only for
   bands) replaces the chart's marks when the type is applied; a type without
   `marks` leaves them as they are, and `[]` removes them. Older versions of
-  Graphium read such a type but drop the keys they do not know. Every
+  Graphium read such a type but drop the keys they do not know. `slots`
+  name columns by role with name hints: `x`, `y`, `error`, and `group` (the
+  column a box plot splits its boxes by; assigned only when the type makes the
+  chart a box plot, to series that have no group column yet). A version that
+  does not know a slot's role rejects the whole type. Every
   entry is re-validated on read and invalid ones are dropped; saving an
   existing `id` replaces it, up to 100 types. A type only carries axis and
   appearance settings from an allow-list — never series, data sources or

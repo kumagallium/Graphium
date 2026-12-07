@@ -63,9 +63,12 @@ const ID_PATTERN = FIGURE_TYPE_ID_PATTERN;
 /** 言語ごとの文字列（en が基準。無い言語は en に落ちる） */
 export type LocalizedText = { en: string; ja: string };
 
-/** 列の割り当て枠。x は 1 列、y は multiple のとき複数列、error は誤差の列（系列が 1 本の参照先だけ） */
+/**
+ * 列の割り当て枠。x は 1 列、y は multiple のとき複数列、error は誤差の列（系列が 1 本の参照先だけ）、
+ * group は箱ひげ図で箱を分ける列（この役を知らない古いアプリは、この役を持つ型を読めない）
+ */
 export type ChartTypeSlot = {
-  role: "x" | "y" | "error";
+  role: "x" | "y" | "error" | "group";
   label: LocalizedText;
   /** 列名に含まれる語（大文字小文字・空白・記号を無視して比べる） */
   match: string[];
@@ -185,7 +188,7 @@ function parseLocalized(raw: unknown, max: number, required: boolean): Localized
 function parseSlot(raw: unknown): ChartTypeSlot | null {
   if (!isPlainObject(raw)) return null;
   const role = own(raw, "role");
-  if (role !== "x" && role !== "y" && role !== "error") return null;
+  if (role !== "x" && role !== "y" && role !== "error" && role !== "group") return null;
   const label = parseLocalized(own(raw, "label"), LIMITS.label, true);
   if (!label) return null;
   const rawMatch = own(raw, "match");
@@ -530,6 +533,19 @@ export function applyChartType(
     });
   }
 
+  // グループの列（箱ひげ図だけ）: グループがまだ無い系列に、group スロットに一致する列のうち
+  // 先に書いた語のものを割り当てる。その系列の Y の列は選ばない。一致が無ければ何もしない
+  const groupSlot = type.slots.find((s) => s.role === "group");
+  if (groupSlot && next.chartType === "box") {
+    series = series.map((s) => {
+      if ((s.groupColumn ?? "").trim() !== "") return s;
+      const columns = columnsBySource.get(s.sourceBlockId);
+      if (!columns) return s;
+      const found = matchColumns(columns, groupSlot.match).find((c) => c !== s.yColumn);
+      return found === undefined ? s : { ...s, groupColumn: found };
+    });
+  }
+
   // 系列ごとの上書き: 並び順に重ねる（足した系列も含む）。axis の left は保存形では「キー無し」なので消す
   const perSeries = type.perSeries ?? [];
   if (perSeries.length > 0) {
@@ -606,6 +622,11 @@ export function chartTypeFromConfig(
   if (first?.errorColumn !== undefined && exists(first.errorColumn)) {
     const label = clampText(first.errorColumn, LIMITS.label);
     slots.push({ role: "error", label: { en: label, ja: label }, match: fit([first.errorColumn]) });
+  }
+  const groupColumn = config.chartType === "box" ? (first?.groupColumn ?? "") : "";
+  if (groupColumn.trim() !== "" && exists(groupColumn)) {
+    const label = clampText(groupColumn, LIMITS.label);
+    slots.push({ role: "group", label: { en: label, ja: label }, match: fit([groupColumn]) });
   }
   const style: Record<string, unknown> = {};
   if (first) {
