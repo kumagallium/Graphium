@@ -969,9 +969,11 @@ link columns, backlinks and the global graph read) are built from the
 extracted relations as well, in `src/features/navigation/index-links-from-relations.ts`,
 with the reader's own rules kept as they were (first page only, a page with
 `tableMeta` ignores the old `indexTables`, no de-duplication). The index does
-not need what the blocks point at, so it asks the extraction to skip the block
-walk (`blockContents: false`, which returns the same relations minus the
-trailing block ones) and a large note costs no more than before. A note whose link
+only needs six of the stored places, so it passes them as `sites` and the
+extraction reads nothing else: not the blocks, not the edit log, not the
+knowledge-page fields (`sites` returns exactly the default output filtered to
+those sites, and `blockContents: false` skips the block walk alone). A note
+with a long edit history costs no more than before. A note whose link
 fields are not well formed is read the way it
 was before (`legacyOutgoingLinks` in `index-file.ts`), so its index entry does
 not change. The other readers (lineage and the step
