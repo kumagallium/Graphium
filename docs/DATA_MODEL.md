@@ -1160,7 +1160,9 @@ is not recomputed.
 
 **What makes a revision.** A save appends a revision only when the
 comparison in `diff.ts` finds a difference. The comparison covers
-`blocks`, `labels`, `provLinks` and `knowledgeLinks`. For each block the
+`blocks`, `labels`, `provLinks` and `knowledgeLinks`, and, since the release
+after v0.199.1, the image-style labels (`mediaInlineLabels`) and the table
+annotations (`tableMeta`), described below. For each block the
 key (`blockContentKey`) is its `type`, its **normalized content** and its
 `props` (default values dropped). For inline content, `props` are compared with falsy defaults dropped too, so an older note missing an `inlineImage` `width` does not raise a false revision. Normalizing means that inline content is
 compared as a list of `{ type, text, styles, href, props }` elements (empty
@@ -1171,9 +1173,36 @@ stored as an array or as a `{ type: "tableCell", content, props }` object;
 style are ignored. So an edit to a **single table cell**, to an **inline
 formula** (`inlineMath` latex), to a **link target** (`href`) or to a
 **text style** alone now stands as a revision; before, such edits were not
-detected and left no version. Two kinds of change still leave no version:
-`mediaInlineLabels` and `tableMeta` (captions, column types, note links,
-edge names). `contentDiff` before/after is the plain text of the block
+detected and left no version.
+
+**Labels on media blocks and table annotations.** Since the release after
+v0.199.1, a change to `mediaInlineLabels` (a label added, changed to another
+label or entity, or removed) and a change to the `columns` (column types),
+`noteLinks` (row links), `edgeLabels` (edge names) or `source` (import
+origin) of a `tableMeta` entry also stand as a revision. They are recorded in
+two optional `summary` fields, each omitted when empty:
+`mediaLabelsChanged?: string[]` (block IDs) and
+`tableMetaChanged?: { blockId, fields: ("columns" | "noteLinks" | "edgeLabels" | "source")[] }[]`.
+A table's `caption`, `mediaOcr`, `blockAlignments` and `memoQuotes` are not
+counted: changing only those leaves no version. Only blocks present in both
+the previous and the current save are compared; a block that was added or
+removed is already a block revision, and a leftover annotation of a deleted
+block is not a change. An older note that still has `logTables` /
+`indexTables` is converted with `migrateTableMeta` on both sides before
+comparing, so the first save after opening it does not count the change of
+shape. The comparison ignores key order and, at any depth, keys whose value
+is `undefined` or `null`, empty objects and empty arrays (so `columns: {}`
+equals no `columns`, and `source.meta: []` equals no `meta`). For `columns`,
+only the types matter: a column with no types counts as absent, the order of
+the types is ignored, and a change of the column name alone is not a change
+(the app re-attaches the note-link column to the first column's heading on
+its own); the `columns` field is listed only when the set of type lists
+changes. A `source` that gains its `fileId` after the imported file is
+registered as a material is a change of `source` and stands as a revision. An
+annotation-only revision carries the same `contentHash` as the revision before
+it, as a forced or voice-input revision can.
+
+`contentDiff` before/after is the plain text of the block
 (`blockToPlainText`, the same function the PROV export uses, so a table
 reads as rows of cells); when only the formatting changed and the text is
 identical, the block is listed in `blocksModified` and no `contentDiff` is

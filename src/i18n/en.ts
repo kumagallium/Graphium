@@ -335,6 +335,8 @@ export const en: Record<string, string> = {
   "history.voiceInputs": "By voice: {n}",
   "history.voiceInputsTidied": "By voice: {n} ({m} tidied by AI)",
   "history.paperInputs": "{n} paragraphs from a paper photo",
+  "history.mediaLabels": "Image labels: {n}",
+  "history.tableMeta": "Table settings: {n}",
   "history.type.edit": "Edit",
   "history.type.derive": "Derive",
   "history.type.aiGen": "AI Generate",

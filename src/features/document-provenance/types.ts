@@ -59,6 +59,13 @@ export type RevisionSummary = {
   provLinksRemoved: number;
   knowledgeLinksAdded: number;
   knowledgeLinksRemoved: number;
+  /** 画像などのラベル（mediaInlineLabels）が付いた・変わった・外れたブロックの ID。無ければ省く */
+  mediaLabelsChanged?: string[];
+  /**
+   * 注釈（tableMeta）が変わった表のブロック ID と、変わった欄。無ければ省く。
+   * 表の名前（caption）は数えない
+   */
+  tableMetaChanged?: { blockId: string; fields: ("columns" | "noteLinks" | "edgeLabels" | "source")[] }[];
   /** このリビジョンで声から入った段落（声で書く・録音から入れる）。無ければ省く */
   voiceInputs?: VoiceInputRecord[];
   /** このリビジョンで紙の写真から入った段落。無ければ省く */

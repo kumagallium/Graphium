@@ -87,6 +87,11 @@ function formatSummary(summary: RevisionSummary, t: ReturnType<typeof useT>): st
   // 紙の写真から入った段落（i18n キーは history.paperInputs）
   const paper = summary.paperInputs ?? [];
   if (paper.length > 0) parts.push(t("history.paperInputs" as never, { n: String(paper.length) }));
+  // 画像などのラベル・表の注釈（件数）
+  const mediaLabels = summary.mediaLabelsChanged ?? [];
+  if (mediaLabels.length > 0) parts.push(t("history.mediaLabels" as never, { n: String(mediaLabels.length) }));
+  const tableMeta = summary.tableMetaChanged ?? [];
+  if (tableMeta.length > 0) parts.push(t("history.tableMeta" as never, { n: String(tableMeta.length) }));
   if (summary.labelsChanged.length > 0) parts.push(`${t("history.labels")}: ${summary.labelsChanged.join(", ")}`);
   if (summary.provLinksAdded > 0) parts.push(`+${summary.provLinksAdded} prov links`);
   if (summary.provLinksRemoved > 0) parts.push(`-${summary.provLinksRemoved} prov links`);
@@ -106,6 +111,9 @@ function getChangedBlockIds(summary: RevisionSummary): string[] {
   return [
     ...(summary.addedBlockIds ?? []),
     ...(summary.modifiedBlockIds ?? []),
+    // 注釈だけの版も、該当の画像・表を強調できるように
+    ...(summary.mediaLabelsChanged ?? []),
+    ...(summary.tableMetaChanged ?? []).map((c) => c.blockId),
   ];
 }
 
