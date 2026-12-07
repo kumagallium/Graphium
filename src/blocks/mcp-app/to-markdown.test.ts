@@ -63,3 +63,30 @@ describe("mcpAppToMarkdown", () => {
     expect(out.some((b) => b.type === "image")).toBe(false);
   });
 });
+
+describe("mcpAppToMarkdown: 道具の結果", () => {
+  const rows = Array.from({ length: 60 }, (_, i) => ({ n: i, sq: i * i }));
+  const withResult = (result: unknown) => ({ props: { ...base.props, result: JSON.stringify(result) } });
+
+  it("表になる結果は表で出し、50 行を超えた分は行数だけ書く", () => {
+    const out = mcpAppToMarkdown(withResult({ content: [], structuredContent: { result: rows } }), ctx);
+    const table = out.find((b) => b.type === "table");
+    expect(table?.content.rows).toHaveLength(51); // 見出し + 50 行
+    expect(table?.content.headerRows).toBe(1);
+    expect(text(out[out.length - 1])).toContain("10");
+  });
+
+  it("文字の結果はコード（書き出し先で記法として読まれない）、入れ子の JSON は JSON のコードで出す", () => {
+    const outText = mcpAppToMarkdown(withResult({ content: [{ type: "text", text: "# 一\n\n二" }] }), ctx);
+    expect(outText.slice(2).map((b) => b.type)).toEqual(["codeBlock"]);
+    expect(outText[2].props.language).toBe("text");
+    const outJson = mcpAppToMarkdown(withResult({ content: [], structuredContent: { a: { b: 1 } } }), ctx);
+    expect(outJson[2].type).toBe("codeBlock");
+    expect(outJson[2].props.language).toBe("json");
+  });
+
+  it("結果を残していない・エラーのブロックはこれまでどおり（名前と入力だけ）", () => {
+    expect(mcpAppToMarkdown({ props: { ...base.props, result: "", resultOmitted: true } }, ctx)).toHaveLength(2);
+    expect(mcpAppToMarkdown(withResult({ isError: true, content: [{ type: "text", text: "boom" }] }), ctx)).toHaveLength(2);
+  });
+});

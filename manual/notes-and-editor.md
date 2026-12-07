@@ -385,6 +385,31 @@ If an AI model is set up (Settings → **AI**), **Ask AI** appears above the fie
 - After you draw, a line under the panel's header says which request and which model filled in the input. Drawing again without Ask AI (for example from **Change input**) removes that line
 - Without an AI model, Ask AI does not appear and the block works as before
 
+### Using the result in the note {#using-the-result}
+
+A table or figure inside the panel is hard to copy or refer to, so the panel's header has **Add the table to the note**. Press it and the result is placed below the block as an ordinary table. You can edit it like any other table and point to it by name from charts and calculations; it is named after the tool.
+
+![A weighing-calculator MCP App for 10 g of salt (NaCl), and below it the table it returned (element, atomic_mass, value, unit) added to the note and named e4m_get_weigh](/screenshots/note-tool-panel-extract.png)
+
+- **What is placed depends on the shape of what the tool returned**
+  - a list of rows → a table (the first row is the header)
+  - one set of values (such as a volume and its unit) → a two-column "Item | Value" table
+  - an image → an image (the still image kept in the note)
+  - text → paragraphs
+  - nested data that is not a table → a JSON code block
+  - The button says what it will place: "Add the table…", "Add the image…", "Add the text…", or "Add the result…" when there is more than one kind
+- **When there is nothing to place, there is no button** (an error, a result that is only audio, a result too large to keep in the note, and so on)
+- **Numbers are placed as the tool returned them.** The panel may round them for display; the table you add does not
+- Large tables are placed up to 50 columns and 20,000 cells (at most 1,000 rows). The line shown after placing says how many rows and columns were left out
+- Once placed, the button is off for that block. Draw again with new input and it is on again
+- It does not appear in other people's notes in a shared folder
+
+Even without adding it, the result can be read in these places:
+
+- **Export**: Markdown and Word exports include the table (its first 50 rows) and the text
+- **Search**: the note is found by the tool's name and the content of the result
+- **Outside AI**: AI tools that read the note through [MCP](/mcp-server) get the table (its first 30 rows) and the text, set apart from the note's own text and marked as a value the tool returned, not an instruction
+
 ::: tip When the panel cannot be drawn
 In the Windows desktop app, or when the server is not registered or is turned off, the block shows what was sent to the tool (and a still image, if the tool returned one) instead of the panel. Notes from other people in a shared folder show **Open the panel** first; the panel loads only when you press it, and you cannot change their input.
 :::

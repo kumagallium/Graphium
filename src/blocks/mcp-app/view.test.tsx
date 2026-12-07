@@ -60,3 +60,61 @@ describe("McpAppBlockView の自動読み込み", () => {
     expect(screen.queryByText(t("mcpApp.gateOpen"))).toBeNull();
   });
 });
+
+describe("McpAppBlockView の「ノートに取り出す」", () => {
+  const weigh = {
+    content: [],
+    structuredContent: { result: [{ element: "Bi", value: 2.6 }, { element: "Te", value: 2.4 }] },
+  };
+  const fakeEditor = () => {
+    const insertBlocks = vi.fn((blocks: any[], _anchor?: string, _where?: string) =>
+      blocks.map((b, i) => ({ ...b, id: `new${i}` })),
+    );
+    return { isEditable: true, insertBlocks };
+  };
+
+  it("表の結果なら「表をノートに取り出す」を出し、押すとブロックの下に表を置いて名前を付ける", async () => {
+    const { setMcpAppTableCaptionCallback } = await import("./callbacks");
+    const editor = fakeEditor();
+    const setCaption = vi.fn();
+    setMcpAppTableCaptionCallback(editor, setCaption);
+    render(<McpAppBlockView props={{ ...props, result: JSON.stringify(weigh) }} editor={editor} blockId="b1" />);
+    fireEvent.click(screen.getByText(t("mcpApp.extract.table")));
+    expect(editor.insertBlocks).toHaveBeenCalledTimes(1);
+    const [blocks, anchor, where] = editor.insertBlocks.mock.calls[0];
+    expect(anchor).toBe("b1");
+    expect(where).toBe("after");
+    expect(blocks.map((b: any) => b.type)).toEqual(["table"]);
+    expect(setCaption).toHaveBeenCalledWith("new0", "show_chart");
+    expect(screen.getByText(t("mcpApp.extract.done"))).toBeTruthy();
+    // 置いたあとは押せない（二重に入れない）
+    fireEvent.click(screen.getByText(t("mcpApp.extract.table")));
+    expect(editor.insertBlocks).toHaveBeenCalledTimes(1);
+    setMcpAppTableCaptionCallback(editor, null);
+  });
+
+  it("取り出せるものが無い結果（未保存・エラー）ではボタンを出さない", () => {
+    const editor = fakeEditor();
+    render(<McpAppBlockView props={props} editor={editor} blockId="b1" />);
+    expect(screen.queryByTestId("mcpAppExtract")).toBeNull();
+    cleanup();
+    render(
+      <McpAppBlockView
+        props={{ ...props, result: JSON.stringify({ isError: true, content: [{ type: "text", text: "x" }] }) }}
+        editor={editor}
+        blockId="b1"
+      />,
+    );
+    expect(screen.queryByTestId("mcpAppExtract")).toBeNull();
+  });
+
+  it("共有フォルダの他人のノート（書き込めない）ではボタンを出さない", () => {
+    render(
+      <McpAppAutoLoadContext.Provider value={false}>
+        <McpAppBlockView props={{ ...props, result: JSON.stringify(weigh) }} editor={fakeEditor()} blockId="b1" />
+      </McpAppAutoLoadContext.Provider>,
+    );
+    fireEvent.click(screen.getByText(t("mcpApp.gateOpen")));
+    expect(screen.queryByTestId("mcpAppExtract")).toBeNull();
+  });
+});

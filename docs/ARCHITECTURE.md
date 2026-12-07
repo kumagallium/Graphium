@@ -123,8 +123,24 @@ talks to LLM and embedding backends.
   a per-editor upload callback the host registers, as for `dataTable`'s export), then
   the block shows the panel. The panel's header has "Change input", which returns to
   the setup state with the current input as the initial values; drawing again
-  overwrites the props. A block in someone else's note (shared folder,
-  `McpAppAutoLoadContext` false) shows neither the setup state nor "Change input".
+  overwrites the props. Next to it, "Add the table / image / text / result to the
+  note" places the kept result below the block as ordinary blocks
+  (`blocks/mcp-app/result-parts.ts`, sorted only by the standard MCP result shapes,
+  never per tool): a `structuredContent` that is a list of flat rows (or FastMCP's
+  `{ result: [...] }`, or, from older servers, rows sent as JSON `text` items) becomes a
+  `table` with a header row, named after the tool through a per-editor caption callback
+  the host registers (the table's name lives in `tableMeta`); a single flat object
+  becomes a two-column "Item | Value" table; other JSON becomes a `json` code block;
+  plain text becomes paragraphs; the kept still image becomes an `image` block. Audio,
+  resource links and error results give nothing, and then the button is not shown.
+  Tables are cut at 50 columns and 20,000 cells (at most 1,000 rows), and the status
+  line says how many rows and columns were left out. The same sorting feeds Markdown /
+  Word export (the table up to 50 rows, text as a code block), the MCP `get_note` text
+  (inside a fence after a line saying it is a value the tool returned, up to 30 rows /
+  2,000 characters) and the full-text index (tool name and result, up to 4,000
+  characters). A block in someone else's note (shared folder,
+  `McpAppAutoLoadContext` false) shows neither the setup state, "Change input" nor
+  the button to add the result.
   A build that does not know the type strips it on load, as with any unregistered
   block.
 - `htmlPreview` shows an HTML text as code and runs it **only when the user presses "Run and

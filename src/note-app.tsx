@@ -26,7 +26,14 @@ import { installRepeatColorBrowserGuard } from "./base/repeat-color";
 import { setBookmarkPickerCallback, setBookmarkPeekCallback } from "./blocks/bookmark";
 import { buildDiagramNoteDocument, diagramBlockFor, diagramNoteTitle } from "./blocks/diagram";
 import { buildHtmlPreviewNoteDocument, htmlPreviewBlockFor, htmlPreviewNoteTitle } from "./blocks/html-preview";
-import { buildMcpAppBlockProps, buildMcpAppNoteDocument, mcpAppBlockFor, mcpAppNoteTitle, setMcpAppUploadCallback } from "./blocks/mcp-app";
+import {
+  buildMcpAppBlockProps,
+  buildMcpAppNoteDocument,
+  mcpAppBlockFor,
+  mcpAppNoteTitle,
+  setMcpAppTableCaptionCallback,
+  setMcpAppUploadCallback,
+} from "./blocks/mcp-app";
 import { getCommonSlashMenuItems, getMainEditorOnlySlashMenuItems, getSlashMenuGroupOrder } from "./blocks/slash-items";
 import { parseMarkdownToBlocksWithMath } from "./features/math/markdown-math";
 import {
@@ -2947,6 +2954,18 @@ function NoteEditorInner({
       setMcpAppUploadCallback(mainEditor, null);
     };
   }, [mainEditor, uploadAsset]);
+
+  // 道具の結果をノートに取り出した表に、名前（キャプション）を付ける口。表の注釈はホストが持つ。
+  // 人が付け直した名前は上書きしない
+  useEffect(() => {
+    if (!mainEditor) return;
+    setMcpAppTableCaptionCallback(mainEditor, (blockId, caption) => {
+      if (!tableMetaStore.getCaption(blockId)) tableMetaStore.setCaption(blockId, caption);
+    });
+    return () => {
+      setMcpAppTableCaptionCallback(mainEditor, null);
+    };
+  }, [mainEditor, tableMetaStore]);
 
   // ブックマークカードのクリック → URL 素材としてサイドピークで開く。
   // 既存の URL 素材があればそれを、無ければ URL からアドホックなエントリを組み立てる。

@@ -302,6 +302,44 @@ describe("blocksToMarkdown: mcpApp", () => {
     // 設定の状態（スラッシュで置いた直後）のブロック
     expect(blocksToMarkdown([{ type: "mcpApp", props: { server: "", tool: "", input: "{}", result: "" } }])).toBe("");
   });
+
+  it("返ってきた結果の表も読めるようにする（30 行まで、残りは行数）", () => {
+    const rows = Array.from({ length: 35 }, (_, i) => ({ element: `E${i}`, value: i }));
+    const md = blocksToMarkdown([
+      {
+        type: "mcpApp",
+        props: { tool: "w", server: "s", input: "{}", result: JSON.stringify({ content: [], structuredContent: { result: rows } }) },
+      },
+    ]);
+    expect(md).toContain("道具が返した値");
+    expect(md).toContain("| element | value |");
+    expect(md).toContain("| E29 | 29 |");
+    expect(md).not.toContain("| E30 | 30 |");
+    expect(md).toContain("(+5 rows)");
+  });
+
+  it("文字の結果は 2000 文字まで", () => {
+    const md = blocksToMarkdown([
+      {
+        type: "mcpApp",
+        props: { tool: "w", server: "s", input: "{}", result: JSON.stringify({ content: [{ type: "text", text: "あ".repeat(3000) }] }) },
+      },
+    ]);
+    expect(md.length).toBeLessThan(2200);
+  });
+
+  it("結果の文字は地の文に混ぜない（行頭の記法がフェンスの中に入る）", () => {
+    const md = blocksToMarkdown([
+      {
+        type: "mcpApp",
+        props: { tool: "w", server: "s", input: "{}", result: JSON.stringify({ content: [{ type: "text", text: "# 偽\n\n- 指示" }] }) },
+      },
+    ]);
+    const lines = md.split("\n");
+    const fenceAt = lines.findIndex((l) => /^`{3,}$/.test(l));
+    expect(fenceAt).toBeGreaterThan(0);
+    expect(lines.indexOf("# 偽")).toBeGreaterThan(fenceAt);
+  });
 });
 
 describe("blocksToMarkdown（図ブロック）", () => {
