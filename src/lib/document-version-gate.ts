@@ -34,13 +34,16 @@ export const NEWER_VERSION_SHARE_ERROR =
 
 /**
  * 共有フォルダ側の本文（パース済みの JSON。形は信用しない）が、このアプリの知っている版より
- * 新しい版の文書か。`version` が数値で、知っている版より大きいときだけ true。
- * 読めなかった本文・オブジェクトでない値・`version` の無い本文は false（今までどおり書く）。
+ * 新しい版の文書か。`version` が、知っている版より大きい数（数字だけの文字列も数として読む。
+ * 手元の文書を見る isNewerDocumentVersion が、比較で文字列を数に読むのと揃える）のときだけ true。
+ * 読めなかった本文・オブジェクトでない値・`version` の無い本文・数として読めない値は false
+ * （今までどおり書く）。
  */
 export function isNewerSharedBody(body: unknown): boolean {
   if (!body || typeof body !== "object" || Array.isArray(body)) return false;
-  const version = (body as { version?: unknown }).version;
-  return typeof version === "number" && version > LATEST_DOCUMENT_VERSION;
+  const raw = (body as { version?: unknown }).version;
+  const version = typeof raw === "number" ? raw : typeof raw === "string" && raw.trim() !== "" ? Number(raw) : NaN;
+  return version > LATEST_DOCUMENT_VERSION;
 }
 
 /**

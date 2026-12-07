@@ -7,7 +7,7 @@ import { createPortal } from "react-dom";
 import { Component, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ErrorInfo, type ReactNode, type SetStateAction } from "react";
 import { Save, FileDown, Share2, MoreHorizontal, Network, GitBranch, ListChecks, Bot, History, FileText, FileType, PanelLeftOpen, BookPlus, BookOpen, Trash2, Archive, ArchiveRestore, StickyNote, Link2, Check, Pin, MoveHorizontal, RectangleVertical, ClipboardList, LayoutTemplate, GitPullRequestArrow, Sparkles, FolderInput, UploadCloud, Smartphone } from "lucide-react";
 import { apiBase, isTauri, tauriDetectionDetail } from "./lib/platform";
-import { isNewerDocumentVersion } from "./lib/document-version-gate";
+import { isNewerDocumentVersion, NEWER_SHARED_COPY_ERROR } from "./lib/document-version-gate";
 import { runNewerVersionUpdate } from "./features/note-version-gate/update-action";
 import { NewerVersionBanner } from "./features/note-version-gate/NewerVersionBanner";
 import { isUnknownModelTopic, runUnknownModelBackfill, type UsageEventLite } from "./features/wiki/unknown-model-backfill";
@@ -390,6 +390,7 @@ import type { CaptureRef } from "./features/mobile-capture/inbox/types";
 import { useWebClipInbox, appendClipQuote, WebClipPairingPrompt, WEB_CLIP_FOLDER } from "./features/web-clip";
 import {
   shareNote,
+  isSharedCopyNewer,
   shareKnowledge,
   forkSharedNote,
   resolvePlanRowForNote,
@@ -5124,6 +5125,12 @@ function NoteEditorInner({
     }
     setShareBusy(true);
     try {
+      // 関所: 元のフォルダの本文が新しい版のアプリの書いたものなら、移さない。移すと、移した先には
+      // この版の形の本文を書き、元の本文は消える（移した先には封筒が無いので、共有の関所は見ない）
+      if (await isSharedCopyNewer(sharedRefState.id, moveFromRoot)) {
+        window.alert(t("share.failed") + ": " + NEWER_SHARED_COPY_ERROR);
+        return;
+      }
       const baseDoc = await buildDocument();
       const docWithRef: GraphiumDocument = { ...baseDoc, sharedRef: sharedRefState };
       if (!(await confirmCrossFolderCitations(findCrossFolderCitations(docWithRef, toRoot), toRoot, t))) return;

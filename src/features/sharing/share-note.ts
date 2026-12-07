@@ -248,6 +248,21 @@ export async function prepareEntryDoc(
 }
 
 /**
+ * 共有フォルダ（root）にあるその id の本文が、新しい版のアプリの書いたものか。
+ * 読めない・無い・本文が JSON でないときは false（止めない）。
+ * 別の共有フォルダへ移す操作が使う: 移した先には封筒がまだ無いので、shareGraphiumDocument の
+ * 関所は元のフォルダの本文を見ない。移すと元の本文は消えるので、先にここで確かめる。
+ */
+export async function isSharedCopyNewer(sharedId: string, root: string): Promise<boolean> {
+  try {
+    const { body } = await new LocalFolderSharedProvider(root).read(sharedId);
+    return isNewerSharedBody(JSON.parse(new TextDecoder().decode(body)));
+  } catch {
+    return false;
+  }
+}
+
+/**
  * ノート / Knowledge / 提案 共通の Share コア。GraphiumDocument を JSON 化して
  * shared に書き出すフローは entry type と extra フィールド以外同一。
  * share-knowledge.ts / share-proposal.ts からも使う（features/sharing 内部専用）。

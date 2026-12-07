@@ -18,10 +18,12 @@ vi.mock("./fork-base", () => ({ saveForkBase: saveForkBaseMock }));
 const syncReadableMock = vi.hoisted(() => vi.fn());
 vi.mock("./readable-copy", () => ({ syncReadableCopy: syncReadableMock }));
 
-import { shareNote, prepareEntryDoc, canUpdateSharedNote, type ShareNoteOptions } from "./share-note";
+import { shareNote, isSharedCopyNewer, prepareEntryDoc, canUpdateSharedNote, type ShareNoteOptions } from "./share-note";
 import { shareKnowledge } from "./share-knowledge";
 import { shareProposal, updateProposal } from "./share-proposal";
-import { setAcceptsUpdates, updateSharedNoteFromCopy } from "./update-shared-note";
+import { setAcceptsUpdates, updateSharedNoteFromCopy, restoreSharedVersion } from "./update-shared-note";
+import { unshareEntry } from "./unshare-entry";
+import { createComment } from "./shared-comments";
 import { forkSharedNote } from "./fork-note";
 import { appendHistory } from "./share-history";
 import { parsePlanRowRef } from "./plan-row-ref";
@@ -44,6 +46,10 @@ class FakeFs {
   writes: any[] = [];
   /** true なら shared_read を失敗させる（共有側が読めない） */
   failRead = false;
+  /** 前の版（受け付け中のノートの上書き前の控え）。key = `${id}/${name}` */
+  versions = new Map<string, string>();
+  /** shared_delete で作られた tombstone */
+  tombstones = new Map<string, string>();
   install() {
     invokeMock.mockReset();
     invokeMock.mockImplementation(async (cmd: string, args: any) => {
@@ -59,6 +65,9 @@ class FakeFs {
             if (args.expectedHash !== undefined && args.expectedHash !== curEntry.hash) {
               throw new Error(`SHARED_CONFLICT:${curEntry.hash}`);
             }
+          }
+          if (cur !== undefined && JSON.parse(cur).entry.extra?.acceptsUpdates) {
+            this.versions.set(`${args.id}/${String(this.versions.size).padStart(13, "0")}-${"a".repeat(16)}.json`, cur);
           }
           this.writes.push(args);
           this.entries.set(key, args.content);
@@ -81,6 +90,20 @@ class FakeFs {
         case "shared_blob_exists":
           return this.blobs.has(args.hash);
         case "shared_versions_list":
+          return [...this.versions.keys()]
+            .filter((k) => k.startsWith(`${args.id}/`))
+            .map((k) => k.split("/")[1])
+            .sort()
+            .reverse();
+        case "shared_version_read": {
+          const v = this.versions.get(`${args.id}/${args.name}`);
+          if (!v) throw new Error("not found");
+          return v;
+        }
+        case "shared_delete":
+          this.tombstones.set(`${args.entryType}/${args.id}`, args.tombstoneContent);
+          this.entries.delete(`${args.entryType}/${args.id}`);
+          return null;
         case "shared_conflict_copies":
           return [];
         case "shared_readable_sync":
@@ -599,3 +622,107 @@ describe("新規の共有・手元の版の関所", () => {
     expect(invokeMock).not.toHaveBeenCalled();
   });
 });
+
+describe("isSharedCopyNewer（共有フォルダの本文が新しい版か。移す操作が使う）", () => {
+  async function shared() {
+    const first = await shareNote(makeDoc(), { root: ROOT, author: owner });
+    if (!first.ok) throw new Error("share failed");
+    return first.doc.sharedRef!.id;
+  }
+
+  it("新しい版は true。数字だけの文字列の版（\"7\"）も true", async () => {
+    const id = await shared();
+    setSharedVersion(id, NEWER);
+    expect(await isSharedCopyNewer(id, ROOT)).toBe(true);
+    fs.seed(id, () => {}, { ...fs.body(id), version: String(NEWER) });
+    expect(await isSharedCopyNewer(id, ROOT)).toBe(true);
+  });
+
+  it("同じ版・古い版・版なし・数として読めない版は false", async () => {
+    const id = await shared();
+    for (const v of [LATEST_DOCUMENT_VERSION, 1, undefined]) {
+      setSharedVersion(id, v);
+      expect(await isSharedCopyNewer(id, ROOT), String(v)).toBe(false);
+    }
+    fs.seed(id, () => {}, { ...fs.body(id), version: "abc" });
+    expect(await isSharedCopyNewer(id, ROOT)).toBe(false);
+  });
+
+  it("本文が JSON でない・その id が無い・読めないときは false（例外にしない）", async () => {
+    const id = await shared();
+    fs.seedRawBody(id, "not json {");
+    expect(await isSharedCopyNewer(id, ROOT)).toBe(false);
+    expect(await isSharedCopyNewer("00000000-0000-7000-8000-000000000000", ROOT)).toBe(false);
+    fs.failRead = true;
+    expect(await isSharedCopyNewer(id, ROOT)).toBe(false);
+  });
+
+  it("identity 無しの provider で読め、何も書かない", async () => {
+    const id = await shared();
+    setSharedVersion(id, NEWER);
+    clearCalls();
+    expect(await isSharedCopyNewer(id, ROOT)).toBe(true);
+    for (const c of cmds()) expect(WRITE_CMDS).not.toContain(c);
+    expect(cmds()).toContain("shared_read");
+  });
+});
+
+describe("止めてはいけない操作は、共有側の本文が新しい版でも止まらない", () => {
+  it("restoreSharedVersion: 前の版のバイト列がそのまま書かれ、成功する", async () => {
+    const { id } = await ownerShares(true);
+    const doc = await bobForks(id, "v2");
+    advance();
+    expect((await updateSharedNoteFromCopy(doc, { root: ROOT, author: bob })).ok).toBe(true);
+    const previousName = (await invokeMock("shared_versions_list", { id })) as string[];
+    expect(previousName.length).toBeGreaterThan(0);
+    const previousBody = JSON.parse(fs.versions.get(`${id}/${previousName[0]}`)!).body_base64 as string;
+    setSharedVersion(id, NEWER);
+    expect(isNewerBody(fs.body(id))).toBe(true);
+    const r = await restoreSharedVersion(id, previousName[0], { root: ROOT, author: owner });
+    expect(r.ok).toBe(true);
+    expect(fs.stored(id).body_base64).toBe(previousBody);
+    expect(fs.body(id).version).toBe(5);
+  });
+
+  it("unshareEntry: 成功し、tombstone になる", async () => {
+    const { id } = await ownerShares(false);
+    setSharedVersion(id, NEWER);
+    const r = await unshareEntry(id, { root: ROOT, author: owner });
+    expect(r.ok).toBe(true);
+    const tomb = [...fs.tombstones.entries()].find(([k]) => k.endsWith(`/${id}`));
+    expect(tomb).toBeDefined();
+    expect(JSON.parse(tomb![1]).entry.status).toBe("unshared");
+    expect(() => fs.key(id)).toThrow();
+  });
+
+  it("setAcceptsUpdates: 成功し、本文のバイト列は変わらず版 7 のまま", async () => {
+    const { id } = await ownerShares(false);
+    setSharedVersion(id, NEWER);
+    const bodyBefore = fs.stored(id).body_base64;
+    const r = await setAcceptsUpdates(id, true, { root: ROOT, author: owner });
+    expect(r.ok).toBe(true);
+    expect(fs.stored(id).body_base64).toBe(bodyBefore);
+    expect(fs.body(id).version).toBe(NEWER);
+    expect(fs.entry(id).extra.acceptsUpdates).toBe(true);
+  });
+
+  it("別の id の新規の共有は成功する", async () => {
+    const { id } = await ownerShares(false);
+    setSharedVersion(id, NEWER);
+    const other = await shareNote(makeDoc({ title: "別のノート" }), { root: ROOT, author: owner });
+    expect(other.ok).toBe(true);
+    if (other.ok) expect(other.doc.sharedRef!.id).not.toBe(id);
+  });
+
+  it("コメントの作成は成功する", async () => {
+    const { id } = await ownerShares(false);
+    setSharedVersion(id, NEWER);
+    const r = await createComment({ root: ROOT, author: bob, target: id, targetHash: fs.entry(id).hash, text: "指摘です" });
+    expect(r.ok).toBe(true);
+    expect([...fs.entries.keys()].some((k) => k.startsWith("comments/"))).toBe(true);
+  });
+});
+
+function isNewerBody(b: unknown): boolean {
+  return (b as { version?: number }).version === NEWER;
+}
