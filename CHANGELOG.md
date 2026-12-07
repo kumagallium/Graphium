@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.202.2](https://github.com/kumagallium/Graphium/compare/v0.202.1...v0.202.2) - 2026-12-07
+
+- [refactor] Build the material usage index from the relation extraction by @kumagallium in https://github.com/kumagallium/Graphium/pull/2166
+
 ## [v0.202.1](https://github.com/kumagallium/Graphium/compare/v0.202.0...v0.202.1) - 2026-12-07
 
 - feat: open nested plan operations in place in Genealogy's Show steps diagram by @kumagallium in https://github.com/kumagallium/Graphium/pull/2144
