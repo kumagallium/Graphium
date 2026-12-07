@@ -385,7 +385,7 @@ If an AI model is set up (Settings → **AI**), **Ask AI** appears above the fie
 - After you draw, a line under the panel's header says which request and which model filled in the input. Drawing again without Ask AI (for example from **Change input**) removes that line
 - Without an AI model, Ask AI does not appear and the block works as before
 
-### Using the result in the note {#using-the-result}
+### Using the result in the note <Badge type="tip" text="Added in v0.201.0 (2026-12-07)" /> {#using-the-result}
 
 A table or figure inside the panel is hard to copy or refer to, so the panel's header has **Add the table to the note**. Press it and the result is placed below the block as an ordinary table. You can edit it like any other table and point to it by name from charts and calculations; it is named after the tool.
 
