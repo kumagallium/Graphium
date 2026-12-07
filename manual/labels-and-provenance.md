@@ -325,7 +325,7 @@ A connection in the **Steps** graph, or in the **Operations** graph of a plan no
 - A memo on a connection is an ordinary memo of the note. It appears in the note's **Memos** tab with "from → to" where a block memo shows the ¶ mark, and in the memo list. The two names are the ones the steps had when you wrote the memo, so the memo stays readable if you rename them later.
 - If a step at one end is deleted, or a step is duplicated or pasted so that it becomes a different step, the memos of the old pair come off the line. They are no longer shown on the line, but they stay in the note's **Memos** tab and in the export (where the end is written as the name it had when the memo was written).
 - It is written out with the note's other memos when you [export PROV-JSON-LD](#exporting-prov-json-ld), with the two ends attached.
-- In a note that is archived or in the trash you can read these memos but not add new ones. The genealogy, the process list and shared notes draw the lines as before.
+- In a note that is archived or in the trash you can read these memos but not add new ones. The genealogy, the step list and shared notes draw the lines as before.
 - <Badge type="tip" text="Added in v0.194.0 (2026-12-05)" /> In the **Steps** panel, a step card that has one or more memos shows a mark with the count (**{n} memo(s) on this step**). Click it to read the memos in a small window, and to write one right there on a screen that can be written on. Memos from a photo of paper and memos attached from the block menu are counted together. The mark on a line is as before.
 
   ![The Steps panel after adding: the Weigh, Knead, First rise, Preheat and Bake cards and three arrows carry memo marks with counts, and the small window for Bake lists 421 g and out at 17 min under a field to write a memo](/screenshots/paper-notes-step-memos.png)
@@ -419,7 +419,7 @@ Labels and links also feed graphs that span your whole workspace:
 
   ![The Global Graph in Islands layout: topics sized by reach, claims and insights gathered around them, related topics grouped into islands](/screenshots/global-graph-islands_en.png)
 - **Activity graph editor** — the **Steps (only)** view described [above](#the-provenance-graph-panel), where the step order itself can be rewired by dragging.
-- **Process list** — in the sidebar under **Processes**: the flow each note describes, listed side by side (see [Process list](#process-list) below).
+- **Step list** — in the sidebar under **Steps**: the flow each note describes, listed side by side (see [Step list](#process-list) below).
 
 ## Arranging graphs by hand <Badge type="tip" text="Added in v0.43.0 (2026-08-25)" /> {#arranging-graphs-by-hand}
 
@@ -434,16 +434,16 @@ Every graph lays itself out automatically — and until this version, kept doing
 
 In the Steps view, grabbing the middle of a card moves it; the small ports at the card's edges still create connections, as before.
 
-## Process list <Badge type="tip" text="Added in v0.40.0 (2026-08-20)" /> {#process-list}
+## Step list <Badge type="tip" text="Added in v0.40.0 (2026-08-20)" /> {#process-list}
 
-**Processes** in the sidebar lists the flow each note describes, side by side.
+**Steps** in the sidebar lists the flow each note describes, side by side.
 
-![The process list, with the selected process drawn beside it](/screenshots/process-list.png)
+![The step list, with the steps of the selected note drawn beside it](/screenshots/process-list.png)
 
 - A row leads with the **flow** rather than the title (**Ball milling → Hot pressing**), because what an experiment *is* comes across through its sequence long before its name does.
 - Selecting a row draws that flow on the right — **the same figure** you see in the right panel with the note open.
 - Search **matches step names too**, so "which notes did a sintering step" is findable without knowing what those notes were called.
-- To use an existing process as the starting point for another run, select it and choose **Copy this process and open a note** <Badge type="tip" text="Added in v0.41.0 (2026-08-21)" />. Graphium copies the whole note, opens the copy, and records which note it came from. The original stays unchanged.
-- A process **cannot be edited directly here**. It is derived from the note's text, so use **Open note** to change the original.
+- To use existing steps as the starting point for another run, select the note and choose **Copy these steps and open a note** <Badge type="tip" text="Added in v0.41.0 (2026-08-21)" />. Graphium copies the whole note, opens the copy, and records which note it came from. The original stays unchanged.
+- Steps **cannot be edited directly here**. It is derived from the note's text, so use **Open note** to change the original.
 
 Together these answer the question labels exist for: not just "what did I write," but "where did this come from, and what did it lead to."
