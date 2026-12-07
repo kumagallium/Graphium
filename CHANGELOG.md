@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.202.1](https://github.com/kumagallium/Graphium/compare/v0.202.0...v0.202.1) - 2026-12-07
+
+- feat: open nested plan operations in place in Genealogy's Show steps diagram by @kumagallium in https://github.com/kumagallium/Graphium/pull/2144
+
 ## [v0.202.0](https://github.com/kumagallium/Graphium/compare/v0.201.4...v0.202.0) - 2026-12-07
 
 - [refactor] Read what blocks point at in the relation extraction by @kumagallium in https://github.com/kumagallium/Graphium/pull/2161
