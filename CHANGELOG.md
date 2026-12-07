@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.198.0](https://github.com/kumagallium/Graphium/compare/v0.197.2...v0.198.0) - 2026-12-07
+
+- [feat] Record how handwritten memos were made and filter memos by source by @kumagallium in https://github.com/kumagallium/Graphium/pull/2115
+- [fix] Re-share and update keep fields a shared entry holds that the build does not know by @kumagallium in https://github.com/kumagallium/Graphium/pull/2117
+
 ## [v0.197.2](https://github.com/kumagallium/Graphium/compare/v0.197.1...v0.197.2) - 2026-12-07
 
 - fix(deps): pin glob to 14.0.6+ (GHSA-c6wh-w8c3-cv3g) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2108
