@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.198.2](https://github.com/kumagallium/Graphium/compare/v0.198.1...v0.198.2) - 2026-12-07
+
+- [docs] Retake manual screenshots that show the left nav in its new order by @kumagallium in https://github.com/kumagallium/Graphium/pull/2119
+- [feat] Figure types can name the Group column of a box plot by @kumagallium in https://github.com/kumagallium/Graphium/pull/2121
+
 ## [v0.198.1](https://github.com/kumagallium/Graphium/compare/v0.198.0...v0.198.1) - 2026-12-07
 
 - [fix] Leave hand-overs inside a nested plan out of the parent's operations flow by @kumagallium in https://github.com/kumagallium/Graphium/pull/2118
