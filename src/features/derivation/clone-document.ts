@@ -222,7 +222,10 @@ export function buildDerivedDocument(input: BuildDerivedDocumentInput): Graphium
   });
 
   return {
-    version: 3,
+    // 写した中身は元の形のまま（labels の移行もしていない）なので、番号も元から引き継ぐ。
+    // 固定の 3 を書くと、v6 の形のノートが次の読み込みで v4→v5 の移行にかかり、
+    // 手順の表の attribute 等のラベルが消える。無いときは migrateToLatest と同じく 1 とみなす
+    version: (sourceDoc.version ?? 1) as GraphiumDocument["version"],
     title: derivedTitle,
     pages,
     derivedFromNoteId: sourceNoteId,
