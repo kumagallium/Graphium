@@ -16,7 +16,7 @@ import { getTableProtection } from "../table-meta/column-protection";
 import { buildPaperOutline, type PaperPlaceLine } from "./outline";
 import { logPaperInput } from "./paper-input-log";
 import type { FlowGraphData } from "../network-graph/activity-graph-adapter";
-import type { MemoSourceEdge } from "../mobile-capture";
+import type { MemoGeneratedBy, MemoSourceEdge } from "../mobile-capture";
 import { buildPaperFlow, buildPlanPaperFlow, type PaperBoxTarget, type PaperFlow } from "./flow";
 import { prepareImage, readPaperNotes, type PreparedImage } from "./read-service";
 import {
@@ -56,12 +56,13 @@ export type PaperNotesDialogProps = {
   /** 工程の図（ステップ間の矢印）の元になるグラフ。開いたときに 1 回読む。無ければ矢印は読まない */
   getFlowGraph?: () => FlowGraphData | null;
   /** 矢印（線）のメモを保存する。失敗は reject。無ければ矢印のメモは提案しない（読むだけの画面） */
-  onCreateEdgeMemo?: (text: string, edge: MemoSourceEdge) => void | Promise<void>;
+  // generatedBy: 読んだ写真・モデル・直したか（メモの作り方。PROV の wasGeneratedBy）
+  onCreateEdgeMemo?: (text: string, edge: MemoSourceEdge, generatedBy?: MemoGeneratedBy) => void | Promise<void>;
   /**
    * ステップのメモ（ブロックのメモ）を保存する。失敗は reject。
    * 無ければ図の箱の書き込みもステップのメモにせず、本文へ入れる
    */
-  onCreateStepMemo?: (text: string, step: { blockId: string; title: string }) => void | Promise<void>;
+  onCreateStepMemo?: (text: string, step: { blockId: string; title: string }, generatedBy?: MemoGeneratedBy) => void | Promise<void>;
   /**
    * 計画ノートの工程グラフ（表の 1 行 = 工程の箱）。開いたときに 1 回読む。箱が 1 つ以上あれば、
    * ステップの図の代わりに使う（計画ノートの印刷の末尾は工程グラフ）。無ければ今までのステップの図
@@ -71,7 +72,7 @@ export type PaperNotesDialogProps = {
    * 工程のメモ（工程ノートのメモ、または工程ノートが無い行は計画ノートの表のブロックのメモ）を保存する。失敗は reject。
    * 無ければ工程の箱の書き込みを工程のメモにせず、本文へ入れる
    */
-  onCreateBoxMemo?: (text: string, target: PaperBoxTarget) => void | Promise<void>;
+  onCreateBoxMemo?: (text: string, target: PaperBoxTarget, generatedBy?: MemoGeneratedBy) => void | Promise<void>;
 };
 
 type Source = { fileId: string; name: string; blob?: Blob; mimeType?: string; prepared?: PreparedImage };
@@ -322,6 +323,13 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
       }
       // 矢印の横の書き込みは、確かめた線のメモとして 1 件ずつ保存する。
       // 線が消えていた・保存に失敗したものは入れられなかった数に足す。保存の対象は開いたときの steps の番号で引き直す
+      // メモの作り方: どの写真を、どのモデルが読み、利用者が直したか（本文側の logPaperInput と同じ項目）
+      const generatedBy = (edited: boolean): MemoGeneratedBy => ({
+        activity: "paper-read",
+        ...(source ? { sourceFileId: source.fileId } : {}),
+        ...(model ? { model } : {}),
+        ...(edited ? { edited: true as const } : {}),
+      });
       const memoItems = toEdgeMemoItems(records);
       let memos = 0;
       let memoMissing = 0;
@@ -339,7 +347,7 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
             continue;
           }
           try {
-            await onCreateEdgeMemo(it.text, target);
+            await onCreateEdgeMemo(it.text, target, generatedBy(it.edited));
             memos += 1;
           } catch {
             memoMissing += 1;
@@ -359,7 +367,7 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
             continue;
           }
           try {
-            await onCreateStepMemo(it.text, target);
+            await onCreateStepMemo(it.text, target, generatedBy(it.edited));
             memos += 1;
           } catch {
             memoMissing += 1;
@@ -380,7 +388,7 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
             continue;
           }
           try {
-            await onCreateBoxMemo(it.text, target);
+            await onCreateBoxMemo(it.text, target, generatedBy(it.edited));
             memos += 1;
           } catch {
             memoMissing += 1;

@@ -1895,11 +1895,28 @@ type CaptureEntry = {
     fromLabel?: string;         // names at the time of writing (display snapshot)
     toLabel?: string;
   };
+  generatedBy?: {               // how the memo was made; absent on memos a person wrote
+    activity: "paper-read";     // the AI read handwriting on a photo of a printed note
+                                // ("Add handwritten notes": memos on steps, arrows and operations)
+    sourceFileId?: string;      // the photo material (image) that was read
+    model?: string;             // the model that read it
+    edited?: true;              // the user corrected the AI's reading before saving
+  };
   archivedAt?: string;          // archived or deleted memos are not exported
   deletedAt?: string;
   // also: knowledgedInto, noteContexts (not exported)
 };
 ```
+
+`generatedBy` says how a memo was made, apart from what it is attached to: the
+photo is the material the memo was read from, not the thing it is about, so it is
+not written to `sourceAsset`. The keys match `PaperInputRecord` (§2.4) for
+paragraphs that entered the body from the same photo. The memo list's
+**Filter by source** counts a memo with `generatedBy.activity === "paper-read"` as
+handwritten only; otherwise a memo with `sourceNote` / `sourceEdge` counts as a
+note memo, one with `sourceAsset` as a material memo (a memo on a material block
+counts as both), and one with none of them as having no target. The field is
+optional and `version` stays 1.
 
 A memo on a line points at the two ends, not at the drawn line: the line's id
 is derived from its kind and ends, and changes when a link switches between
@@ -1924,7 +1941,11 @@ inserted into the note — `usedIn` names the note, or a `quote` block in the
 note's body is linked to it through `page.memoQuotes` (§2.2; entries whose
 block is gone are ignored, and so are archived and deleted memos). A memo is a **quote** when it has a
 `sourceAsset` and its text contains the `"\n\n— "` source line
-(`splitMemoBodyAndSource`).
+(`splitMemoBodyAndSource`). A memo with `generatedBy` gets
+`prov:wasGeneratedBy` an `Activity` (`<memo IRI>/paper-read`, with
+`graphium:activityKind`, `prov:used` the photo, and `graphium:model` /
+`graphium:edited` when present) and `prov:wasDerivedFrom` the photo; the photo
+is declared as a material of the export but is not a target of the annotation.
 
 **Materials: `MediaIndexEntry.sourceInfo`.** The provenance of a material is
 kept on its media-index entry (`media-index.ts`), filled from the file's

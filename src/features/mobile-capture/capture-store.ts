@@ -118,6 +118,24 @@ export type MemoSourceEdge = {
   toLabel?: string;
 };
 
+/**
+ * メモの作り方（PROV の wasGeneratedBy）。人が書いたメモには無い。
+ * 付け先（sourceAsset / sourceNote / sourceEdge）とは別の軸 — 付け先は「何についてのメモか」、
+ * これは「どうやって作られたか」。
+ * - activity: "paper-read" = 紙の写真の書き込みを AI が読んで作った（紙の書き込みの小窓）
+ * - sourceFileId: 読んだ写真（素材・画像）の fileId（PROV の used / wasDerivedFrom）。
+ *   写真はメモの付け先ではないので sourceAsset には入れない
+ * - model: 読んだ AI のモデル名（wasAssociatedWith）
+ * - edited: 利用者が AI の読みを直してから保存した
+ * 本文側の紙の記録（RevisionSummary.paperInputs の PaperInputRecord）と同じ項目名に揃える。
+ */
+export type MemoGeneratedBy = {
+  activity: "paper-read";
+  sourceFileId?: string;
+  model?: string;
+  edited?: true;
+};
+
 /** 付箋キャプチャ1件 */
 export type CaptureEntry = {
   /** 一意 ID */
@@ -140,6 +158,8 @@ export type CaptureEntry = {
   sourceNote?: MemoSourceNote;
   /** 出典のつながり（作業手順・工程グラフの線に付けたメモ。sourceNote も併せて持つ） */
   sourceEdge?: MemoSourceEdge;
+  /** 作り方（紙の写真から AI が読んだメモなど）。人が書いたメモには無い */
+  generatedBy?: MemoGeneratedBy;
   /** ナレッジ化して生成されたノート（ナレッジ化済みの記録・逆リンク） */
   knowledgedInto?: MemoKnowledged[];
   /** アーカイブ日時（ISO 文字列）。存在すれば一覧から退避するが参照・履歴は保持 */

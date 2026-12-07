@@ -86,37 +86,37 @@ export function toInsertItems(
 /** 線のメモ（矢印）へ入れる行。入れない行・文が空白だけの行・矢印の無い行は含めない */
 export function toEdgeMemoItems(
   records: PaperRecord[],
-): { recordId: string; text: string; edge: { from: number; to: number } }[] {
-  const items: { recordId: string; text: string; edge: { from: number; to: number } }[] = [];
+): { recordId: string; text: string; edge: { from: number; to: number }; edited: boolean }[] {
+  const items: { recordId: string; text: string; edge: { from: number; to: number }; edited: boolean }[] = [];
   for (const r of records) {
     if (r.kind === "skip" || !r.edge) continue;
     const text = r.text.trim();
     if (!text) continue;
-    items.push({ recordId: r.id, text, edge: r.edge });
+    items.push({ recordId: r.id, text, edge: r.edge, edited: r.text !== r.initialText });
   }
   return items;
 }
 
 /** ステップのメモ（ブロックのメモ）へ入れる行。入れない行・文が空白だけの行・ステップのメモでない行は含めない */
-export function toStepMemoItems(records: PaperRecord[]): { recordId: string; text: string; step: number }[] {
-  const items: { recordId: string; text: string; step: number }[] = [];
+export function toStepMemoItems(records: PaperRecord[]): { recordId: string; text: string; step: number; edited: boolean }[] {
+  const items: { recordId: string; text: string; step: number; edited: boolean }[] = [];
   for (const r of records) {
     if (r.kind === "skip" || r.stepMemo === null) continue;
     const text = r.text.trim();
     if (!text) continue;
-    items.push({ recordId: r.id, text, step: r.stepMemo });
+    items.push({ recordId: r.id, text, step: r.stepMemo, edited: r.text !== r.initialText });
   }
   return items;
 }
 
 /** 工程のメモ（計画ノートの工程グラフの箱）へ入れる行。入れない行・文が空白だけの行・工程のメモでない行は含めない */
-export function toBoxMemoItems(records: PaperRecord[]): { recordId: string; text: string; box: number }[] {
-  const items: { recordId: string; text: string; box: number }[] = [];
+export function toBoxMemoItems(records: PaperRecord[]): { recordId: string; text: string; box: number; edited: boolean }[] {
+  const items: { recordId: string; text: string; box: number; edited: boolean }[] = [];
   for (const r of records) {
     if (r.kind === "skip" || r.boxMemo === null) continue;
     const text = r.text.trim();
     if (!text) continue;
-    items.push({ recordId: r.id, text, box: r.boxMemo });
+    items.push({ recordId: r.id, text, box: r.boxMemo, edited: r.text !== r.initialText });
   }
   return items;
 }

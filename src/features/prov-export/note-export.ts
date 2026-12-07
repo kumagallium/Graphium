@@ -60,6 +60,8 @@ export type MemoExportEntry = {
     /** 選んだ文そのもの（本文と別に残したもの。本文を書き換えても変わらない） */
     quote?: { exact: string; prefix?: string; suffix?: string };
   };
+  /** 作り方（紙の写真から AI が読んだメモ）。CaptureEntry.generatedBy と同じ形 */
+  generatedBy?: { activity: "paper-read"; sourceFileId?: string; model?: string; edited?: true };
   usedInThisNote: boolean;
   /**
    * 素材からの引用メモ。sourceAsset.quote がある、または sourceAsset があって本文に
@@ -955,6 +957,24 @@ export function buildNoteProvGraph(input: NoteProvExportInput): W3CProvNode[] {
       if (modified) node["dcterms:modified"] = modified;
       node["dcterms:creator"] = ref(agentIri);
       node["prov:wasAttributedTo"] = ref(agentIri);
+      // 作り方（紙の写真から AI が読んだメモ）: メモ ←wasGeneratedBy← 読み取り（used → 写真）、
+      // メモ ←wasDerivedFrom← 写真。写真はメモの付け先ではないので oa:hasTarget には入れない
+      if (memo.generatedBy) {
+        const gen = memo.generatedBy;
+        const photoIri = gen.sourceFileId ? assetRef(gen.sourceFileId, "image") : undefined;
+        const activity: W3CProvNode = {
+          "@type": "Activity",
+          "@id": `${memoIri}/${gen.activity}`,
+          "graphium:activityKind": gen.activity,
+          ...(photoIri ? { "prov:used": ref(photoIri) } : {}),
+          ...(gen.model ? { "graphium:model": gen.model } : {}),
+          ...(gen.edited ? { "graphium:edited": true } : {}),
+          ...(created ? { "prov:endedAtTime": created } : {}),
+        } as any;
+        node["prov:wasGeneratedBy"] = ref(activity["@id"]);
+        if (photoIri) node["prov:wasDerivedFrom"] = ref(photoIri);
+        memoNodes.push(activity);
+      }
       memoNodes.push(node);
 
       if (memo.usedInThisNote) pushUnique(influenced, memoIri);
