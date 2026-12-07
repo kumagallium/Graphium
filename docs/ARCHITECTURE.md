@@ -143,6 +143,22 @@ talks to LLM and embedding backends.
   the button to add the result.
   A build that does not know the type strips it on load, as with any unregistered
   block.
+  **Your own HTML (custom block).** The setup state also offers "Use your own HTML":
+  pick an HTML material, or choose an `.html` file (saved as a material, at most
+  512 KB). The block then has `source: "html"`, `htmlFileId` and `htmlSha256`
+  (`blocks/mcp-app/html-source.tsx`, `features/custom-blocks/html-block.ts`). The
+  HTML is drawn in the same sandboxed frame and spoken to with the same MCP Apps
+  messages, but no server is involved: the bridge declares no `serverTools` and a
+  `tools/call` is refused. The page receives the block's input as
+  `ui/notifications/tool-input` and reports back with `ui/update-model-context`
+  whose `structuredContent` is `{ input, result }`. The host keeps only the latest
+  report and writes it to the block's `input` / `result` (as a `CallToolResult`
+  whose `structuredContent` is the result, so "Add the table to the note" works
+  unchanged) only when the user presses "Keep this result". The SHA-256 of the HTML
+  is kept with the result; if the material later differs, the block says so. The
+  name comes from `<script type="application/json" id="graphium-block">`
+  (`name`, `description`, `inputSchema`), then `<title>`, then the file name. In
+  someone else's note the HTML is not read until "Open" is pressed.
 - `htmlPreview` shows an HTML text as code and runs it **only when the user presses "Run and
   view"** (`blocks/html-preview/`, `features/html-preview/`). It is a `content: "none"` block with
   one prop, `source` (the HTML; DATA_MODEL.md §2.10). It is displayed as code (a box with a maximum

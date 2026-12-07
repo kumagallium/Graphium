@@ -66,7 +66,7 @@ function syntheticDocs(): { id: string; doc: GraphiumDocument }[] {
     b("dt", "dataTable", { source }),
     b("mt", "meetingTranscript", { fileId: "f-a", minutesNoteId: "n-1", memoNoteIds: JSON.stringify(["n-2"]) }),
     b("ch", "chart", { config, sourceBlockId: "" }),
-    b("mc", "mcpApp", { snapshotFileId: "f-s" }),
+    b("mc", "mcpApp", { snapshotFileId: "f-s", htmlFileId: "f-h" }),
     b("sc", "sharedCitation", { sharedId: "sh", citedHash: "h", citedAt: "x", entryType: "note" }),
     b("cl", "columnList", {}, { children: [b("c0", "column", {}, { children: [b("deep", "pdf", { url: "media-server://f-p" })] })] }),
   ];

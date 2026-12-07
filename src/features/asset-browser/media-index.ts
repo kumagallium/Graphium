@@ -581,13 +581,16 @@ export function isMobileCapture(entry: MediaIndexEntry): boolean {
  *       （tableContent の rows → cells → link）を usedIn に含める。写真は本文に貼らず素材にだけ
  *       置くので、これを入れないと使っている写真・録音が未使用扱いになる。URL 素材も、表の
  *       セルにだけ貼ったリンクが使用先に出なかった。bump により既存ノートの参照を一度の再構築で回収する
+ *  - 16: mcpApp ブロックの自作 HTML（props.htmlFileId）を usedIn に含める。静止画と同じく
+ *       ブロックは素材を id で参照するだけなので、これを入れないと HTML が未使用扱いになり、
+ *       削除前の参照チェックをすり抜けて消える。bump により既存ノートの参照を一度の再構築で回収する
  *    バージョンが古い既存インデックスは ensureMediaIndex で強制再構築する
  */
-export const CURRENT_MEDIA_INDEX_VERSION = 15 as const;
+export const CURRENT_MEDIA_INDEX_VERSION = 16 as const;
 
 /** メディアインデックス全体 */
 export type MediaIndex = {
-  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15;
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16;
   updatedAt: string;
   media: MediaIndexEntry[];
 };
@@ -1291,7 +1294,7 @@ export function collectSourceAssetFileIdsFromDoc(doc: {
     for (const fileId of collectDataTableAssetFileIdsFromBlocks(page?.blocks ?? [])) ids.add(fileId);
     // 会議の文字起こしブロック（録音素材を props.fileId で参照するだけ）。url も本文も持たない
     for (const fileId of collectMeetingTranscriptFileIdsFromBlocks(page?.blocks ?? [])) ids.add(fileId);
-    // MCP Apps のパネルのブロックの静止画（props.snapshotFileId で参照するだけ）
+    // MCP Apps のパネルのブロックの静止画（props.snapshotFileId）と自作 HTML（props.htmlFileId）。どちらも id で参照するだけ
     for (const fileId of collectMcpAppSnapshotFileIdsFromBlocks(page?.blocks ?? [])) ids.add(fileId);
   }
   return ids;
@@ -2563,19 +2566,22 @@ export function extractMediaFromBlocks(blocks: any[]): Map<string, string> {
   return map;
 }
 
-/** ブロック木（子ブロック・カラム内も含む）から mcpApp ブロックの静止画の素材 fileId を集める */
+/** ブロック木（子ブロック・カラム内も含む）から mcpApp ブロックの静止画（snapshotFileId）と自作 HTML（htmlFileId）の素材 fileId を集める */
 export function collectMcpAppSnapshotFileIdsFromBlocks(blocks: any[]): Set<string> {
   const ids = new Set<string>();
-  const visit = (list: any[]) => {
+  // 関係の抽出は site 順（全ブロックの snapshotFileId → 全ブロックの htmlFileId）に出すので、
+  // 順序を揃えるため 2 回歩く
+  const visit = (list: any[], key: "snapshotFileId" | "htmlFileId") => {
     for (const b of list ?? []) {
       if (!b || typeof b !== "object") continue;
       if (b.type === "mcpApp") {
-        const fileId = b.props?.snapshotFileId;
+        const fileId = b.props?.[key];
         if (typeof fileId === "string" && fileId) ids.add(fileId);
       }
-      if (Array.isArray(b.children)) visit(b.children);
+      if (Array.isArray(b.children)) visit(b.children, key);
     }
   };
-  visit(blocks);
+  visit(blocks, "snapshotFileId");
+  visit(blocks, "htmlFileId");
   return ids;
 }

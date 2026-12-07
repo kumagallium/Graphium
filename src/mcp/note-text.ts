@@ -164,7 +164,7 @@ export function blocksToMarkdown(blocks: any[], depth = 0, options: InlineTextOp
         const server = oneLineText(block.props?.server, 120);
         if (!tool && !server) break;
         const input = oneLineText(block.props?.input, 200);
-        out.push(`[MCP アプリ: ${tool}（${server}）]${input && input !== "{}" ? ` 入力: ${input}` : ""}`);
+        out.push(`[MCP アプリ: ${tool}${server ? `（${server}）` : ""}]${input && input !== "{}" ? ` 入力: ${input}` : ""}`);
         // 返ってきた結果（表・文字・JSON）も読めるようにする。数千行で本文が埋まらないよう短く切り、
         // 地の文と混ざらないようフェンスで囲む（他人のノートの値が、AI への指示として読まれないように）
         const result = resultPartsToAiText(resultPartsFromProps(block.props), MCP_APP_TEXT_ROW_LIMIT, MCP_APP_TEXT_MAX_CHARS);

@@ -950,6 +950,13 @@ describe("extractNoteRelations: ブロックの中身", () => {
     expect(bySite(rels, "block.mcpApp.snapshotFileId")).toMatchObject([{ type: "snapshot", to: { kind: "asset", id: "f-snap" }, from: { id: "a" } }]);
   });
 
+  it("block.mcpApp.htmlFileId", () => {
+    const rels = extractNoteRelations(NOTE, docOf([blk("a", "mcpApp", { snapshotFileId: "f-snap", htmlFileId: "f-html" }), blk("b", "mcpApp", { htmlFileId: "" }), blk("c", "mcpApp", {})]));
+    expect(bySite(rels, "block.mcpApp.htmlFileId")).toMatchObject([{ type: "embedsMedia", to: { kind: "asset", id: "f-html" }, from: { id: "a" } }]);
+    // snapshot → html の順で出る
+    expect(rels.map((r) => r.site)).toEqual(["block.mcpApp.snapshotFileId", "block.mcpApp.htmlFileId"]);
+  });
+
   it("block.sharedCitation: 境界をまたぐ。ハッシュ・日時・種別だけ attrs に。作者名・題は流さない", () => {
     const rels = extractNoteRelations(
       NOTE,
@@ -1000,7 +1007,7 @@ describe("extractNoteRelations: ブロックの中身", () => {
         blocks: [
           blk("p", "paragraph", {}, { content: [link("https://l.example/"), inlineImg("f-i")] }),
           blk("i", "image", { url: "u-i" }),
-          blk("m", "mcpApp", { snapshotFileId: "f-s" }),
+          blk("m", "mcpApp", { snapshotFileId: "f-s", htmlFileId: "f-h" }),
         ],
       }),
     ]);
@@ -1013,6 +1020,7 @@ describe("extractNoteRelations: ブロックの中身", () => {
       "block.inlineLink",
       "block.inlineImage",
       "block.mcpApp.snapshotFileId",
+      "block.mcpApp.htmlFileId",
     ]);
   });
 
@@ -1092,11 +1100,11 @@ describe("今の読み手の再現: extractMediaFromBlocks・ブロック由来�
         blk("m", "meetingTranscript", { fileId: "f-aud", minutesNoteId: "n-1" }),
         blk("i", "image", { url: "u" }),
       ],
-      [page({ blocks: [blk("c", "chart", { config }), blk("s", "mcpApp", { snapshotFileId: "f-snap" }), blk("x", "sharedCitation", { sharedId: "sh" })] })],
+      [page({ blocks: [blk("c", "chart", { config }), blk("s", "mcpApp", { snapshotFileId: "f-snap", htmlFileId: "f-html" }), blk("x", "sharedCitation", { sharedId: "sh" })] })],
     );
     const rels = extractNoteRelations(NOTE, doc);
     const mine = new Set([...sourceAssetIdsFromRelations(rels), ...blockAssetIdsFromRelations(rels)]);
-    expect([...mine].sort()).toEqual(["f-aud", "f-chart", "f-from", "f-inline", "f-snap", "f-src"]);
+    expect([...mine].sort()).toEqual(["f-aud", "f-chart", "f-from", "f-html", "f-inline", "f-snap", "f-src"]);
     expect([...mine].sort()).toEqual([...collectSourceAssetFileIdsFromDoc(doc as never)].sort());
   });
 });

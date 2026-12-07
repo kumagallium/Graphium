@@ -107,6 +107,7 @@ export function blockAssetIdsFromRelations(rels: Relation[]): Set<string> {
       case "block.dataTable.source.derivation":
       case "block.meetingTranscript.fileId":
       case "block.mcpApp.snapshotFileId":
+      case "block.mcpApp.htmlFileId":
         if (r.to.kind === "asset") ids.add(r.to.id);
         break;
     }
