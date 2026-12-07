@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.199.1](https://github.com/kumagallium/Graphium/compare/v0.199.0...v0.199.1) - 2026-12-07
+
+- [feat] Install uv from the connect screen when a Python tool needs it by @kumagallium in https://github.com/kumagallium/Graphium/pull/2131
+
 ## [v0.199.0](https://github.com/kumagallium/Graphium/compare/v0.198.4...v0.199.0) - 2026-12-07
 
 - [feat] Mark which models read images, and read paper notes with the advanced work model by @kumagallium in https://github.com/kumagallium/Graphium/pull/2126
