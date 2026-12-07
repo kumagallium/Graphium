@@ -690,7 +690,9 @@ function buildDocument({ title, body, source, author, model, folder }) {
     generatedBy.model = model.trim();
   }
   const doc = {
-    version: 2,
+    // src/lib/document-migration.ts の LATEST_DOCUMENT_VERSION と同じ値（単体で動くので import せず直書き。
+    // 一致は src/lib/document-version-builders.test.ts が固定する）
+    version: 6,
     title,
     pages: [
       {

@@ -172,7 +172,9 @@ describe("既定に戻す（buildResetSystemSkillDocument）", () => {
 
   it("版の番号は、置き換える前の文書より下げない。置き換える前のほうが古ければ、既定の文書の番号", async () => {
     const def = definition("default-voice-ja");
-    const fresh = await buildSystemSkillDocument(def);
+    // 既定の文書は最新の番号で書かれるようになった。「置き換える前より古い番号の既定の文書」を
+    // 見るために、番号だけを古い値（直す前の 2）にした見本を使う（中身は同じ）
+    const fresh: GraphiumDocument = { ...(await buildSystemSkillDocument(def)), version: 2 };
     const stored = await storedSkill(def);
     expect(fresh.version).toBeLessThan(LATEST_DOCUMENT_VERSION);
 
@@ -191,7 +193,8 @@ describe("既定に戻す（buildResetSystemSkillDocument）", () => {
 
   it("今の版の文書が持つ 2 ページ目以降は、読み込み直しても変わらない（番号を下げると、移行がもう一度かかる）", async () => {
     const def = definition("default-voice-ja");
-    const fresh = await buildSystemSkillDocument(def);
+    // 番号だけを古い値（直す前の 2）にした既定の文書の見本（理由は上のテストと同じ）
+    const fresh: GraphiumDocument = { ...(await buildSystemSkillDocument(def)), version: 2 };
     // 今の版の「result」は、見出しの段階のラベル。版 3 までの「result」とは意味が違い、
     // 版 4 への移行は「result」を「output」へ書き換える
     const secondPage = {

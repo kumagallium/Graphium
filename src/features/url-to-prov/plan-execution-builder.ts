@@ -24,6 +24,7 @@
 // この helper は (1) (2) 用のドキュメント組み立てだけを担う。
 
 import type { GraphiumDocument } from "../../lib/document-types";
+import { LATEST_DOCUMENT_VERSION } from "../../lib/document-migration";
 import type { ProvIngesterOutput } from "../../server/services/prov-ingester";
 import { buildProvNoteDocument } from "./prov-note-builder";
 
@@ -164,7 +165,7 @@ function buildPlanNote(
   }
 
   return {
-    version: 5,
+    version: LATEST_DOCUMENT_VERSION,
     title: planTitle,
     pages: [
       {

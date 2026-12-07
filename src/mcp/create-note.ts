@@ -18,6 +18,7 @@ import { randomUUID } from "node:crypto";
 
 import type { BlockLink } from "../lib/block-link-types";
 import type { GraphiumDocument } from "../lib/document-types";
+import { LATEST_DOCUMENT_VERSION } from "../lib/document-migration";
 import { makeProps, markdownToBlocks, parseInlineContent, type Block } from "./markdown-to-blocks";
 import { normalizeFolderScope } from "../features/note-context/folder-scope";
 import { normalizeSourceDateKind, parseSourceDate, type SourceDateKind } from "../lib/source-date";
@@ -152,7 +153,7 @@ export function buildNoteDocument(input: CreateNoteInput, root = resolveGraphium
   const refs = buildCitationReferenceBlocks(input.citations ?? [], root);
 
   const doc: GraphiumDocument = {
-    version: 2,
+    version: LATEST_DOCUMENT_VERSION,
     title: input.title,
     pages: [
       {

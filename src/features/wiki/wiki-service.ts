@@ -15,6 +15,7 @@ import { getEmbeddingModel, getDefaultLLMModel, getEmbeddingLLMModel, getSelecte
 import { applyAsterismDefaults } from "./asterism-link";
 import { apiBase, isTauri } from "../../lib/platform";
 import { toAsciiJson } from "../../lib/ascii-json";
+import { LATEST_DOCUMENT_VERSION } from "../../lib/document-migration";
 import { TOPIC_TYPER_BATCH_SIZE } from "../../server/services/wiki-topic-writer";
 import type { ClaimLinkClaimRef, ClaimLinkTopicRef, ClaimTopicLinkAnswer } from "../../server/services/wiki-claim-topic-linker";
 import { aiErrorFromResponse, notifyEmbeddingFailure } from "../../lib/ai-error";
@@ -444,7 +445,7 @@ export function buildWikiDocument(
   const wikiMetaWithAsterism = applyAsterismDefaults(wikiMeta, asterismSettings, loadSettings().features?.asterism === true);
 
   return {
-    version: 2,
+    version: LATEST_DOCUMENT_VERSION,
     title: ingesterOutput.title,
     pages: [{
       id: "main",
@@ -2787,7 +2788,7 @@ export function buildAtomDocument(
   };
 
   return {
-    version: 2,
+    version: LATEST_DOCUMENT_VERSION,
     title: candidate.title,
     pages: [{
       id: "main",
@@ -3399,7 +3400,7 @@ export function buildSourceBackedWikiDocument(
   };
 
   return {
-    version: 2,
+    version: LATEST_DOCUMENT_VERSION,
     title,
     pages: [{
       id: "main",

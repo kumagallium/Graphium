@@ -2,6 +2,8 @@
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { createNoteFromRow, getFirstCellText } from "./create-note-from-row";
+import type { GraphiumDocument } from "../../lib/document-types";
+import { LATEST_DOCUMENT_VERSION, migrateToLatest } from "../../lib/document-migration";
 
 // createNoteFromRow が使う保存先と設定を差し替える
 const createFile = vi.fn(async (_title: string, _doc: unknown) => "new-id");
@@ -195,5 +197,25 @@ describe("createNoteFromRow のフォルダ（親のノートと同じフォル�
     for (const call of createFile.mock.calls) {
       expect("noteContexts" in (call[1] as Record<string, unknown>)).toBe(false);
     }
+  });
+});
+
+describe("createNoteFromRow が書く文書の版の番号", () => {
+  it("最新の版で書き、移行は何もしない（直す前の番号 2 でも移行後は同じ）", async () => {
+    createFile.mockClear();
+    const editor = {
+      getBlock: () => ({
+        type: "table",
+        content: { rows: [{ cells: [[{ type: "text", text: "Sample-002" }]] }] },
+      }),
+    };
+    await createNoteFromRow(editor, "tbl", 0, [], { setNoteLink: () => {} });
+    const doc = createFile.mock.calls[0][1] as GraphiumDocument;
+    expect(doc.version).toBe(LATEST_DOCUMENT_VERSION);
+    expect(doc.pages[0].labels).toEqual({});
+    expect(migrateToLatest(structuredClone(doc))).toStrictEqual(doc);
+    const old = structuredClone(doc);
+    old.version = 2;
+    expect(migrateToLatest(old)).toStrictEqual(migrateToLatest(structuredClone(doc)));
   });
 });
