@@ -720,6 +720,25 @@ export function ActivityGraphEditor({
     [onAddEntity],
   );
 
+  // 出力の Entity → 同じ名前の入力の Entity: 2 つは同じ物、と示す操作。
+  // 本文は書き換えず、使う手順それぞれと作った手順の間に informed_by を張るだけ —
+  // 同名の入力は generator の unification が出力のノードへまとめる。
+  // 循環になる組は store が拒否する。張れなかった組が 1 つでもあれば理由を返す
+  // （一部だけまとまったのに、すべてまとまったように見せない）。
+  const onMergeEntities = useCallback((producer: string, consumers: string[]) => {
+    let error: string | null = null;
+    for (const consumer of consumers) {
+      const res = linkStoreRef.current.addLink({
+        sourceBlockId: consumer,
+        targetBlockId: producer,
+        type: "informed_by",
+        createdBy: "human",
+      });
+      if (res && res.error) error = res.error;
+    }
+    return { error };
+  }, []);
+
   // Entity の下ポートを空白へドロップ → その Entity を受け取る新しい手順を作る。
   // 生成元 step の直後に置き、入力 span + informed_by まで張って
   // 「引き出したら次の工程が生まれる」を 1 操作で完結させる。
@@ -821,6 +840,7 @@ export function ActivityGraphEditor({
       onConnectSteps={onConnectSteps}
       onRemoveOrderEdge={onRemoveOrderEdge}
       onConnectEntityToStep={hasEditor ? onConnectEntityToStep : undefined}
+      onMergeEntities={hasEditor ? onMergeEntities : undefined}
       onCreateStepFromEntity={hasEditor ? onCreateStepFromEntity : undefined}
       onAddActivity={hasEditor ? onAddActivity : undefined}
       addActivityLabel={addActivityLabel}
