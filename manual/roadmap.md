@@ -28,6 +28,7 @@ Newest month first. Tinted chips are that month's highlights. Pick an area to se
 
 | Version | Date | Milestone |
 |---|---|---|
+| **v0.202.0** | 2026-12-07 | [MCP Apps and HTML previews on Windows](/ai-chat-and-ask#panels-from-connected-servers). The Windows desktop app now opens panels from connected servers and HTML previews, in the same isolated frame as on macOS. |
 | **v0.201.0** | 2026-12-07 | [Use an MCP App's result in the note](/notes-and-editor#using-the-result). One button adds the result as a plain table, image or text below the block. Exports, search and AI read it too. |
 | **v0.199.2** | 2026-12-07 | [Ask AI in an MCP App](/notes-and-editor#ask-ai-to-fill-in). Say what you want in a few words and AI fills in the tool's fields. You check them and draw; the note's text is not sent. |
 | **v0.197.0** | 2026-12-06 | [Box plots](/notes-and-editor#the-time-series-table-and-charts). Compare how repeated measurements spread: one box per condition from a column, side by side by series, with outliers. You can also ask the chat for one. |

@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { appGraphReader } from "../ai-assistant/prov-graph-tools";
 import { collectSourceAssetFileIdsFromDoc, extractMediaFromBlocks } from "../asset-browser/media-index";
-import { buildIndexEntry } from "../navigation/index-file";
+import { buildIndexEntry, legacyOutgoingLinks } from "../navigation/index-file";
 import { buildProvZipFiles, isIriSafeId } from "../prov-export/bulk-export";
 import { noteIriOf } from "../prov-export/note-export";
 import { collectNoteProvExtras } from "../prov-export/note-extras";
@@ -64,7 +64,8 @@ for (const route of ROUTES) {
         const entry = read.value!;
         if (entry.outgoingLinks.length > 0) withLinks++;
         const rels = extractNoteRelations(c.id, c.doc);
-        expect(outgoingLinksFromRelations(rels, !!c.doc.pages?.[0]?.tableMeta), c.id).toEqual(entry.outgoingLinks);
+        // 比べる相手は前の読み方（独立した検証。buildIndexEntry は今は同じ関数を通る）
+        expect(outgoingLinksFromRelations(rels, !!c.doc.pages?.[0]?.tableMeta), c.id).toEqual(legacyOutgoingLinks(c.doc));
         const first = (site: string) => rels.find((r) => r.site === site);
         expect((first("doc.derivedFromNoteId")?.to as { id: string } | undefined)?.id, c.id).toBe(entry.derivedFromNoteId);
         const tpl = first("doc.templateFrom")?.to;
