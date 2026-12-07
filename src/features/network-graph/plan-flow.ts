@@ -631,6 +631,10 @@ export function buildPlanFlowGraph(input: {
       if (!targetNoteId || !entityIdentity) continue;
       const producerOwners = ownersByDeepNote.get(targetNoteId);
       if (!producerOwners) continue; // 計画外（このグラフに無い）参照は出さない
+      // 渡す側も受け取る側も同じ行（入れ子の計画）の中にある受け渡しは、この図では出さない。
+      // この図が見せるのは行どうしの受け渡しで、行の中の受け渡しは子の計画の図が見せる。
+      // 出すと、行から自分自身へ戻る線になり、予定の線と突き合わせて「計画外」に見えてしまう
+      if (producerOwners.size === 1 && producerOwners.has(consumerTopOwner)) continue;
 
       const ref: CrossNoteOutputRef = {
         noteId: targetNoteId,
@@ -667,6 +671,8 @@ export function buildPlanFlowGraph(input: {
       // producer が複数オーナー（ダイヤモンド）を持つ場合、そのすべてのオーナー配下に
       // entity を出す（entity id は owner ごとに別ノードになる設計）
       for (const producerTopOwner of producerOwners) {
+        // 渡す側が複数の行に属していても、受け取る側と同じ行のぶんは行の中の受け渡しなので出さない
+        if (producerTopOwner === consumerTopOwner) continue;
         // 解決できたが末端出力ではなかった（＝途中 output）場合、ここで初めて可視化する
         const key = `${targetNoteId}::${producerTopOwner}::${resolved.entityIdentity}`;
         let visibleId = deepEntityIndex.get(key);
