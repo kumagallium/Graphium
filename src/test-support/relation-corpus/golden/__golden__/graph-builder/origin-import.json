@@ -1,0 +1,38 @@
+{
+  "noteGraph": {
+    "nodes": [
+      {
+        "id": "origin-import",
+        "title": "取り込んだファイルのノート",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      }
+    ],
+    "edges": []
+  },
+  "noteGraphWithMemos": {
+    "nodes": [
+      {
+        "id": "origin-import",
+        "title": "取り込んだファイルのノート",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      }
+    ],
+    "edges": []
+  },
+  "oneHop": {
+    "nodes": [
+      {
+        "id": "origin-import",
+        "title": "取り込んだファイルのノート",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      }
+    ],
+    "edges": []
+  }
+}

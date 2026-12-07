@@ -1,0 +1,90 @@
+{
+  "tree": {
+    "id": "legacy-v4",
+    "title": "古い形 v4",
+    "navId": "legacy-v4",
+    "isCurrent": true,
+    "kind": "note",
+    "depth": 0,
+    "relations": [],
+    "parents": []
+  },
+  "stack": {
+    "nodes": {
+      "legacy-v4": {
+        "id": "legacy-v4",
+        "title": "古い形 v4",
+        "isCurrent": true,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "legacy-v4"
+        },
+        "kind": "proc",
+        "steps": [
+          {
+            "name": "盛り付け"
+          }
+        ],
+        "outputs": [
+          "パン"
+        ]
+      }
+    },
+    "rootId": "legacy-v4",
+    "initialPath": [
+      "legacy-v4"
+    ]
+  },
+  "levelFlows": {
+    "legacy-v4": {
+      "kind": "note",
+      "graph": {
+        "steps": [
+          {
+            "id": "h-1",
+            "name": "盛り付け",
+            "params": [
+              {
+                "label": "温かいうちに出す",
+                "entityId": "ent_p-3"
+              }
+            ]
+          }
+        ],
+        "edges": [
+          {
+            "id": "used-inline_tool_ent_p-1->h-1",
+            "kind": "used",
+            "source": "inline_tool_ent_p-1",
+            "target": "h-1"
+          },
+          {
+            "id": "gen-h-1->inline_output_ent_p-2",
+            "kind": "generates",
+            "source": "h-1",
+            "target": "inline_output_ent_p-2"
+          }
+        ],
+        "entities": [
+          {
+            "id": "inline_tool_ent_p-1",
+            "label": "皿",
+            "kind": "tool",
+            "entityId": "ent_p-1",
+            "attrs": []
+          },
+          {
+            "id": "inline_output_ent_p-2",
+            "label": "パン",
+            "kind": "output",
+            "entityId": "ent_p-2",
+            "attrs": []
+          }
+        ]
+      },
+      "layoutScope": "prov:legacy-v4"
+    }
+  }
+}

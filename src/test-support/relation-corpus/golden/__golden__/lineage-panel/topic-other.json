@@ -1,0 +1,241 @@
+{
+  "tree": {
+    "id": "topic-other",
+    "title": "ほかのトピック",
+    "navId": "wiki:topic-other",
+    "isCurrent": true,
+    "kind": "wiki",
+    "depth": 0,
+    "relations": [],
+    "parents": [
+      {
+        "id": "memo:memo-1",
+        "title": "Memo",
+        "navId": null,
+        "isCurrent": false,
+        "kind": "memo",
+        "depth": 1,
+        "relations": [
+          "external"
+        ],
+        "parents": []
+      }
+    ]
+  },
+  "stack": {
+    "nodes": {
+      "memo:memo-1": {
+        "id": "memo:memo-1",
+        "title": "Memo",
+        "isCurrent": false,
+        "groups": [
+          {
+            "key": "claims",
+            "label": "知見",
+            "children": [
+              "claim-gluten",
+              "topic-other"
+            ]
+          }
+        ],
+        "links": [],
+        "open": {
+          "type": "memo",
+          "captureId": "memo-1"
+        },
+        "kind": "asset"
+      },
+      "topic-other": {
+        "id": "topic-other",
+        "title": "ほかのトピック",
+        "isCurrent": true,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "wiki:topic-other"
+        },
+        "kind": "knowledge",
+        "body": "つながりの先が存在しないトピック",
+        "sources": [
+          "Memo",
+          "(unknown)"
+        ]
+      },
+      "claim-gluten": {
+        "id": "claim-gluten",
+        "title": "グルテンが粘りを作る",
+        "isCurrent": false,
+        "groups": [
+          {
+            "key": "claims",
+            "label": "知見",
+            "children": [
+              "atom-temperature"
+            ]
+          },
+          {
+            "key": "topics",
+            "label": "トピック",
+            "children": [
+              "topic-bread"
+            ]
+          }
+        ],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "wiki:claim-gluten"
+        },
+        "kind": "knowledge",
+        "body": "こねるとグルテンが形成される",
+        "sources": [
+          "仕込み",
+          "パンの本.pdf",
+          "家庭で焼くパン",
+          "AI Chat",
+          "Memo",
+          "手順書.docx"
+        ]
+      },
+      "atom-temperature": {
+        "id": "atom-temperature",
+        "title": "温度は発酵速度を決める",
+        "isCurrent": false,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "wiki:atom-temperature"
+        },
+        "kind": "knowledge",
+        "body": "温度が高いと発酵は速くなる。",
+        "sources": [
+          "グルテンが粘りを作る",
+          "過発酵は生地を弱くする"
+        ]
+      },
+      "topic-bread": {
+        "id": "topic-bread",
+        "title": "パンの発酵",
+        "isCurrent": false,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "wiki:topic-bread"
+        },
+        "kind": "knowledge",
+        "body": "パンの発酵は温度で決まる。",
+        "sources": [
+          "ノートA",
+          "家庭で焼くパン",
+          "グルテンが粘りを作る",
+          "過発酵は生地を弱くする",
+          "(unknown)",
+          "しまった知見"
+        ]
+      }
+    },
+    "rootId": "memo:memo-1",
+    "initialPath": [
+      "memo:memo-1",
+      "topic-other"
+    ]
+  },
+  "levelFlows": {
+    "memo:memo-1": {
+      "kind": "children",
+      "graph": {
+        "steps": [
+          {
+            "id": "note:claim-gluten",
+            "name": "グルテンが粘りを作る",
+            "params": [],
+            "noteRef": {
+              "noteId": "claim-gluten",
+              "tableBlockId": "lineage",
+              "rowIndex": 0,
+              "action": "expand"
+            },
+            "group": {
+              "id": "lineage-box:claims",
+              "label": "知見",
+              "index": 100
+            }
+          },
+          {
+            "id": "note:topic-other",
+            "name": "ほかのトピック",
+            "params": [],
+            "noteRef": {
+              "noteId": "topic-other",
+              "tableBlockId": "lineage",
+              "rowIndex": 1,
+              "action": "open"
+            },
+            "group": {
+              "id": "lineage-box:claims",
+              "label": "知見",
+              "index": 100
+            }
+          }
+        ],
+        "entities": [],
+        "edges": []
+      },
+      "layoutScope": null
+    },
+    "topic-other": {
+      "kind": "none"
+    },
+    "claim-gluten": {
+      "kind": "children",
+      "graph": {
+        "steps": [
+          {
+            "id": "note:atom-temperature",
+            "name": "温度は発酵速度を決める",
+            "params": [],
+            "noteRef": {
+              "noteId": "atom-temperature",
+              "tableBlockId": "lineage",
+              "rowIndex": 0,
+              "action": "open"
+            },
+            "group": {
+              "id": "lineage-box:claims",
+              "label": "知見",
+              "index": 100
+            }
+          },
+          {
+            "id": "note:topic-bread",
+            "name": "パンの発酵",
+            "params": [],
+            "noteRef": {
+              "noteId": "topic-bread",
+              "tableBlockId": "lineage",
+              "rowIndex": 0,
+              "action": "open"
+            },
+            "group": {
+              "id": "lineage-box:topics",
+              "label": "トピック",
+              "index": 101
+            }
+          }
+        ],
+        "entities": [],
+        "edges": []
+      },
+      "layoutScope": null
+    },
+    "atom-temperature": {
+      "kind": "none"
+    },
+    "topic-bread": {
+      "kind": "none"
+    }
+  }
+}

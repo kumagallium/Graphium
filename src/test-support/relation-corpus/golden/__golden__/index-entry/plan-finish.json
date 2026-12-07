@@ -1,0 +1,51 @@
+{
+  "entry": {
+    "app": {
+      "noteId": "plan-finish",
+      "title": "仕上げの計画",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-03-02T10:31:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "labels": [],
+      "outgoingLinks": [
+        {
+          "targetNoteId": "step-glaze",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "step-glaze",
+          "targetBlockId": "tbl-finish",
+          "layer": "prov",
+          "via": "noteLink"
+        }
+      ],
+      "kind": "plan"
+    },
+    "raw": {
+      "noteId": "plan-finish",
+      "title": "仕上げの計画",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-04-01T00:00:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "labels": [],
+      "outgoingLinks": [
+        {
+          "targetNoteId": "step-glaze",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "step-glaze",
+          "targetBlockId": "tbl-finish",
+          "layer": "prov",
+          "via": "noteLink"
+        }
+      ],
+      "kind": "plan"
+    }
+  },
+  "incomingReferences": [
+    "plan-bread"
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "tree": {
+    "id": "future-skill",
+    "title": "知らない欄のあるスキル",
+    "navId": "future-skill",
+    "isCurrent": true,
+    "kind": "note",
+    "depth": 0,
+    "relations": [],
+    "parents": []
+  },
+  "stack": {
+    "nodes": {
+      "future-skill": {
+        "id": "future-skill",
+        "title": "知らない欄のあるスキル",
+        "isCurrent": true,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "future-skill"
+        },
+        "kind": "text",
+        "body": "手順 2 ページ目の本文"
+      }
+    },
+    "rootId": "future-skill",
+    "initialPath": [
+      "future-skill"
+    ]
+  },
+  "levelFlows": {
+    "future-skill": {
+      "kind": "none"
+    }
+  }
+}

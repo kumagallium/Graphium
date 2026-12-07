@@ -1,0 +1,393 @@
+{
+  "rows": [
+    {
+      "rowIndex": 1,
+      "tableBlockId": "tbl-plan",
+      "name": "@仕込み",
+      "rowId": "row_knead",
+      "noteId": "step-knead",
+      "attrs": [
+        {
+          "label": "温度: 25℃"
+        }
+      ],
+      "cells": [
+        {
+          "header": "温度",
+          "value": "25℃"
+        }
+      ],
+      "plannedFrom": [],
+      "tableCaption": "工程表",
+      "tableIndex": 0
+    },
+    {
+      "rowIndex": 2,
+      "tableBlockId": "tbl-plan",
+      "name": "発酵",
+      "rowId": "row_proof",
+      "noteId": "step-proof",
+      "attrs": [
+        {
+          "label": "温度: 35℃"
+        }
+      ],
+      "cells": [
+        {
+          "header": "温度",
+          "value": "35℃"
+        }
+      ],
+      "plannedFrom": [
+        "仕込み"
+      ],
+      "inputLabels": {
+        "仕込み": "生地"
+      },
+      "tableCaption": "工程表",
+      "tableIndex": 0
+    },
+    {
+      "rowIndex": 3,
+      "tableBlockId": "tbl-plan",
+      "name": "焼成",
+      "rowId": "row_bake",
+      "noteId": "step-bake",
+      "attrs": [
+        {
+          "label": "温度: 230℃"
+        }
+      ],
+      "cells": [
+        {
+          "header": "温度",
+          "value": "230℃"
+        }
+      ],
+      "plannedFrom": [
+        "発酵",
+        "仕込み"
+      ],
+      "inputLabels": {
+        "発酵": "発酵済みの生地",
+        "仕込み": "追加の粉"
+      },
+      "tableCaption": "工程表",
+      "tableIndex": 0
+    },
+    {
+      "rowIndex": 4,
+      "tableBlockId": "tbl-plan",
+      "name": "仕上げ",
+      "rowId": "row_finish",
+      "noteId": "plan-finish",
+      "attrs": [],
+      "cells": [],
+      "plannedFrom": [
+        "焼成"
+      ],
+      "tableCaption": "工程表",
+      "tableIndex": 0
+    },
+    {
+      "rowIndex": 5,
+      "tableBlockId": "tbl-plan",
+      "name": "試食",
+      "rowId": "row_taste",
+      "noteId": null,
+      "attrs": [],
+      "cells": [],
+      "state": "unlinked",
+      "plannedFrom": [
+        "仕上げ"
+      ],
+      "tableCaption": "工程表",
+      "tableIndex": 0
+    },
+    {
+      "rowIndex": 6,
+      "tableBlockId": "tbl-plan",
+      "name": "廃棄",
+      "rowId": "row_trash",
+      "noteId": "trashed-note",
+      "attrs": [],
+      "cells": [],
+      "state": "trashed",
+      "plannedFrom": [],
+      "tableCaption": "工程表",
+      "tableIndex": 0
+    },
+    {
+      "rowIndex": 7,
+      "tableBlockId": "tbl-plan",
+      "name": "保管",
+      "rowId": "row_archive",
+      "noteId": "archived-note",
+      "attrs": [],
+      "cells": [],
+      "state": "archived",
+      "plannedFrom": [],
+      "tableCaption": "工程表",
+      "tableIndex": 0
+    },
+    {
+      "rowIndex": 8,
+      "tableBlockId": "tbl-plan",
+      "name": "仕込み",
+      "rowId": "row_dup",
+      "noteId": null,
+      "attrs": [],
+      "cells": [],
+      "state": "duplicateName",
+      "plannedFrom": [],
+      "tableCaption": "工程表",
+      "tableIndex": 0
+    }
+  ],
+  "flow": {
+    "graph": {
+      "steps": [
+        {
+          "id": "note:step-knead",
+          "name": "仕込み",
+          "params": [
+            {
+              "label": "温度: 25℃"
+            }
+          ],
+          "noteRef": {
+            "noteId": "step-knead",
+            "tableBlockId": "tbl-plan",
+            "rowIndex": 1,
+            "rowId": "row_knead"
+          },
+          "group": {
+            "id": "tbl-plan",
+            "label": "工程表",
+            "index": 0
+          }
+        },
+        {
+          "id": "note:step-proof",
+          "name": "発酵",
+          "params": [
+            {
+              "label": "温度: 35℃"
+            }
+          ],
+          "noteRef": {
+            "noteId": "step-proof",
+            "tableBlockId": "tbl-plan",
+            "rowIndex": 2,
+            "rowId": "row_proof"
+          },
+          "group": {
+            "id": "tbl-plan",
+            "label": "工程表",
+            "index": 0
+          }
+        },
+        {
+          "id": "note:step-bake",
+          "name": "焼成",
+          "params": [
+            {
+              "label": "温度: 230℃"
+            }
+          ],
+          "noteRef": {
+            "noteId": "step-bake",
+            "tableBlockId": "tbl-plan",
+            "rowIndex": 3,
+            "rowId": "row_bake"
+          },
+          "group": {
+            "id": "tbl-plan",
+            "label": "工程表",
+            "index": 0
+          }
+        },
+        {
+          "id": "note:plan-finish",
+          "name": "仕上げ",
+          "params": [],
+          "noteRef": {
+            "noteId": "plan-finish",
+            "tableBlockId": "tbl-plan",
+            "rowIndex": 4,
+            "rowId": "row_finish"
+          },
+          "group": {
+            "id": "tbl-plan",
+            "label": "工程表",
+            "index": 0
+          }
+        },
+        {
+          "id": "row:tbl-plan:5",
+          "name": "試食",
+          "params": [],
+          "noteRef": {
+            "noteId": null,
+            "tableBlockId": "tbl-plan",
+            "rowIndex": 5,
+            "state": "unlinked",
+            "rowId": "row_taste"
+          },
+          "group": {
+            "id": "tbl-plan",
+            "label": "工程表",
+            "index": 0
+          }
+        },
+        {
+          "id": "note:trashed-note",
+          "name": "廃棄",
+          "params": [],
+          "noteRef": {
+            "noteId": "trashed-note",
+            "tableBlockId": "tbl-plan",
+            "rowIndex": 6,
+            "state": "trashed",
+            "rowId": "row_trash"
+          },
+          "group": {
+            "id": "tbl-plan",
+            "label": "工程表",
+            "index": 0
+          }
+        },
+        {
+          "id": "note:archived-note",
+          "name": "保管",
+          "params": [],
+          "noteRef": {
+            "noteId": "archived-note",
+            "tableBlockId": "tbl-plan",
+            "rowIndex": 7,
+            "state": "archived",
+            "rowId": "row_archive"
+          },
+          "group": {
+            "id": "tbl-plan",
+            "label": "工程表",
+            "index": 0
+          }
+        },
+        {
+          "id": "row:tbl-plan:8",
+          "name": "仕込み",
+          "params": [],
+          "noteRef": {
+            "noteId": null,
+            "tableBlockId": "tbl-plan",
+            "rowIndex": 8,
+            "state": "duplicateName",
+            "rowId": "row_dup"
+          },
+          "group": {
+            "id": "tbl-plan",
+            "label": "工程表",
+            "index": 0
+          }
+        }
+      ],
+      "entities": [
+        {
+          "id": "note:step-bake#inline_output_ent_loaf",
+          "label": "焼き上がり",
+          "kind": "output",
+          "attrs": []
+        },
+        {
+          "id": "note:step-knead#broken:pl-cross",
+          "label": "生地",
+          "kind": "output",
+          "attrs": []
+        }
+      ],
+      "edges": [
+        {
+          "id": "generates:note:step-bake#inline_output_ent_loaf",
+          "kind": "generates",
+          "source": "note:step-bake",
+          "target": "note:step-bake#inline_output_ent_loaf"
+        },
+        {
+          "id": "used:note:step-knead#broken:pl-cross->note:step-proof",
+          "kind": "used",
+          "source": "note:step-knead#broken:pl-cross",
+          "target": "note:step-proof",
+          "broken": true
+        },
+        {
+          "id": "used:note:step-bake#inline_output_ent_loaf->note:plan-finish",
+          "kind": "used",
+          "source": "note:step-bake#inline_output_ent_loaf",
+          "target": "note:plan-finish",
+          "pair": {
+            "from": "note:step-bake",
+            "to": "note:plan-finish"
+          },
+          "plan": "asPlanned"
+        },
+        {
+          "id": "planned:note:step-knead:note:step-proof",
+          "kind": "planned",
+          "source": "note:step-knead",
+          "target": "note:step-proof",
+          "pair": {
+            "from": "note:step-knead",
+            "to": "note:step-proof"
+          },
+          "userLabel": "生地"
+        },
+        {
+          "id": "planned:note:step-proof:note:step-bake",
+          "kind": "planned",
+          "source": "note:step-proof",
+          "target": "note:step-bake",
+          "pair": {
+            "from": "note:step-proof",
+            "to": "note:step-bake"
+          },
+          "userLabel": "発酵済みの生地"
+        },
+        {
+          "id": "planned:note:step-knead:note:step-bake",
+          "kind": "planned",
+          "source": "note:step-knead",
+          "target": "note:step-bake",
+          "pair": {
+            "from": "note:step-knead",
+            "to": "note:step-bake"
+          },
+          "userLabel": "追加の粉"
+        },
+        {
+          "id": "planned:note:plan-finish:row:tbl-plan:5",
+          "kind": "planned",
+          "source": "note:plan-finish",
+          "target": "row:tbl-plan:5",
+          "pair": {
+            "from": "note:plan-finish",
+            "to": "row:tbl-plan:5"
+          }
+        }
+      ]
+    },
+    "truncated": false,
+    "brokenCount": 1,
+    "unresolvedPlanned": []
+  },
+  "operationNoteIds": [
+    "step-knead",
+    "step-proof",
+    "step-bake",
+    "plan-finish",
+    "trashed-note",
+    "archived-note"
+  ],
+  "planNotesOfThis": [],
+  "crossNoteReferencesToThis": []
+}

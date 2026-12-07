@@ -1,0 +1,56 @@
+{
+  "app": {
+    "@context": {
+      "prov": "http://www.w3.org/ns/prov#",
+      "graphium": "https://kumagallium.github.io/Graphium/ns#",
+      "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+      "xsd": "http://www.w3.org/2001/XMLSchema#"
+    },
+    "@graph": [
+      {
+        "@id": "activity_s-f1",
+        "@type": "prov:Activity",
+        "rdfs:label": "こねる",
+        "graphium:blockId": "s-f1",
+        "prov:used": [
+          {
+            "@id": "inline_material_ent_f_flour"
+          }
+        ],
+        "rdfs:comment": "粉 と 生地"
+      },
+      {
+        "@id": "inline_material_ent_f_flour",
+        "@type": "prov:Entity",
+        "rdfs:label": "粉",
+        "graphium:blockId": "p-f1",
+        "graphium:phase": "execution",
+        "graphium:entityType": "material"
+      },
+      {
+        "@id": "inline_output_ent_f_dough",
+        "@type": "prov:Entity",
+        "rdfs:label": "生地",
+        "graphium:blockId": "p-f1",
+        "graphium:phase": "execution",
+        "prov:wasGeneratedBy": [
+          {
+            "@id": "activity_s-f1"
+          }
+        ]
+      }
+    ],
+    "graphium:crossNoteLinks": [
+      {
+        "linkId": "fl-1",
+        "type": "informed_by",
+        "sourceBlockId": "s-f1",
+        "targetNoteId": "step-knead",
+        "targetBlockId": "",
+        "targetEntityId": "ent_dough",
+        "activityId": "activity_s-f1"
+      }
+    ]
+  },
+  "raw": "<app と同じ>"
+}

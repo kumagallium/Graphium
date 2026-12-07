@@ -1,0 +1,69 @@
+{
+  "entry": {
+    "app": {
+      "noteId": "step-glaze",
+      "title": "つや出し",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-03-02T10:31:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "steps": [
+        {
+          "blockId": "s-glaze",
+          "text": "塗る"
+        }
+      ],
+      "labels": [],
+      "outgoingLinks": [
+        {
+          "targetNoteId": "step-bake",
+          "targetBlockId": "s-bake",
+          "layer": "prov"
+        }
+      ],
+      "inlineLabels": [
+        {
+          "blockId": "p-glaze-1",
+          "label": "material",
+          "text": "溶き卵",
+          "entityId": "ent_egg"
+        }
+      ],
+      "kind": "note"
+    },
+    "raw": {
+      "noteId": "step-glaze",
+      "title": "つや出し",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-04-01T00:00:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "steps": [
+        {
+          "blockId": "s-glaze",
+          "text": "塗る"
+        }
+      ],
+      "labels": [],
+      "outgoingLinks": [
+        {
+          "targetNoteId": "step-bake",
+          "targetBlockId": "s-bake",
+          "layer": "prov"
+        }
+      ],
+      "inlineLabels": [
+        {
+          "blockId": "p-glaze-1",
+          "label": "material",
+          "text": "溶き卵",
+          "entityId": "ent_egg"
+        }
+      ],
+      "kind": "note"
+    }
+  },
+  "incomingReferences": [
+    "plan-finish"
+  ]
+}

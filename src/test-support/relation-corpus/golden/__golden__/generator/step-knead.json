@@ -1,0 +1,97 @@
+{
+  "app": {
+    "@context": {
+      "prov": "http://www.w3.org/ns/prov#",
+      "graphium": "https://kumagallium.github.io/Graphium/ns#",
+      "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+      "xsd": "http://www.w3.org/2001/XMLSchema#"
+    },
+    "@graph": [
+      {
+        "@id": "activity_s-knead",
+        "@type": "prov:Activity",
+        "rdfs:label": "こねる",
+        "graphium:blockId": "s-knead",
+        "prov:used": [
+          {
+            "@id": "inline_material_ent_flour"
+          },
+          {
+            "@id": "inline_material_ent_water"
+          },
+          {
+            "@id": "inline_tool_ent_bowl"
+          },
+          {
+            "@id": "block_p-knead-1"
+          }
+        ],
+        "rdfs:comment": "強力粉 300g と 水 を ボウル で混ぜ、10分 こねて 生地 にする\n仕込みの終わりに生地の様子を撮る"
+      },
+      {
+        "@id": "inline_material_ent_flour",
+        "@type": "prov:Entity",
+        "rdfs:label": "強力粉",
+        "graphium:blockId": "p-knead-1",
+        "graphium:phase": "execution",
+        "graphium:entityType": "material"
+      },
+      {
+        "@id": "inline_material_ent_water",
+        "@type": "prov:Entity",
+        "rdfs:label": "水",
+        "graphium:blockId": "p-knead-1",
+        "graphium:phase": "execution",
+        "graphium:entityType": "material"
+      },
+      {
+        "@id": "inline_tool_ent_bowl",
+        "@type": "prov:Entity",
+        "rdfs:label": "ボウル",
+        "graphium:blockId": "p-knead-1",
+        "graphium:phase": "execution",
+        "graphium:entityType": "tool",
+        "graphium:attributes": [
+          {
+            "rdfs:label": "10分",
+            "graphium:blockId": "p-knead-1",
+            "graphium:entityId": "ent_time"
+          }
+        ]
+      },
+      {
+        "@id": "inline_output_ent_dough",
+        "@type": "prov:Entity",
+        "rdfs:label": "生地",
+        "graphium:blockId": "p-knead-1",
+        "graphium:phase": "execution",
+        "prov:wasGeneratedBy": [
+          {
+            "@id": "activity_s-knead"
+          }
+        ]
+      },
+      {
+        "@id": "inline_output_ent_dough_photo",
+        "@type": "prov:Entity",
+        "rdfs:label": "生地.png",
+        "graphium:blockId": "img-dough",
+        "graphium:phase": "execution",
+        "graphium:mediaType": "image",
+        "graphium:mediaUrl": "media-server://file-img-1",
+        "prov:wasGeneratedBy": [
+          {
+            "@id": "activity_s-knead"
+          }
+        ]
+      },
+      {
+        "@id": "block_p-knead-1",
+        "@type": "prov:Entity",
+        "rdfs:label": "強力粉 300g と 水 を ボウル で混ぜ、10分 こねて",
+        "graphium:blockId": "p-knead-1"
+      }
+    ]
+  },
+  "raw": "<app と同じ>"
+}

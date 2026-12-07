@@ -1,0 +1,39 @@
+{
+  "rows": [],
+  "flow": {
+    "graph": {
+      "steps": [],
+      "entities": [],
+      "edges": []
+    },
+    "truncated": false,
+    "brokenCount": 0,
+    "unresolvedPlanned": []
+  },
+  "operationNoteIds": [],
+  "planNotesOfThis": [
+    "plan-bread"
+  ],
+  "crossNoteReferencesToThis": [
+    {
+      "fromNoteId": "step-proof",
+      "linkId": "pl-cross"
+    },
+    {
+      "fromNoteId": "legacy-v1",
+      "linkId": "ol-3"
+    },
+    {
+      "fromNoteId": "legacy-v2",
+      "linkId": "ol-2"
+    },
+    {
+      "fromNoteId": "future-same-version",
+      "linkId": "fl-1"
+    },
+    {
+      "fromNoteId": "future-newer-version",
+      "linkId": "fl-1"
+    }
+  ]
+}

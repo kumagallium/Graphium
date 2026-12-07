@@ -1,0 +1,463 @@
+{
+  "@context": [
+    {
+      "prov": "http://www.w3.org/ns/prov#",
+      "xsd": "http://www.w3.org/2001/XMLSchema#",
+      "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+      "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+      "graphium": "https://kumagallium.github.io/Graphium/ns#",
+      "foaf": "http://xmlns.com/foaf/0.1/",
+      "dcterms": "http://purl.org/dc/terms/",
+      "Entity": "prov:Entity",
+      "Activity": "prov:Activity",
+      "Agent": "prov:Agent",
+      "Bundle": "prov:Bundle",
+      "Usage": "prov:Usage",
+      "Generation": "prov:Generation",
+      "Derivation": "prov:Derivation",
+      "Association": "prov:Association",
+      "Attribution": "prov:Attribution",
+      "label": {
+        "@id": "rdfs:label"
+      },
+      "type": {
+        "@id": "rdf:type",
+        "@type": "@id"
+      },
+      "activity": {
+        "@id": "prov:activity",
+        "@type": "@id"
+      },
+      "entity": {
+        "@id": "prov:entity",
+        "@type": "@id"
+      },
+      "agent": {
+        "@id": "prov:agent",
+        "@type": "@id"
+      },
+      "usedEntity": {
+        "@id": "prov:entity",
+        "@type": "@id"
+      },
+      "generatedEntity": {
+        "@reverse": "prov:qualifiedDerivation",
+        "@type": "@id"
+      },
+      "startTime": {
+        "@id": "prov:startedAtTime",
+        "@type": "xsd:dateTime"
+      },
+      "endTime": {
+        "@id": "prov:endedAtTime",
+        "@type": "xsd:dateTime"
+      },
+      "p-plan": "http://purl.org/net/p-plan#",
+      "oa": "http://www.w3.org/ns/oa#",
+      "dc": "http://purl.org/dc/elements/1.1/",
+      "owl": "http://www.w3.org/2002/07/owl#"
+    },
+    "https://openprovenance.org/prov-jsonld/context.jsonld"
+  ],
+  "@graph": [
+    {
+      "@type": "Entity",
+      "@id": "graphium:note/edit-history-note",
+      "label": [
+        {
+          "@value": "編集の履歴の見本"
+        }
+      ],
+      "graphium:provenanceBundle": {
+        "@id": "graphium:documentProvenance/%E7%B7%A8%E9%9B%86%E3%81%AE%E5%B1%A5%E6%AD%B4%E3%81%AE%E8%A6%8B%E6%9C%AC"
+      }
+    },
+    {
+      "@type": "Entity",
+      "@id": "graphium:note/edit-history-note/text/33809befb358b2680293d498d16afb91ecb15d3151e844a092d75171f4cd4ce8",
+      "prov:specializationOf": {
+        "@id": "graphium:note/edit-history-note"
+      },
+      "prov:value": "紙から入れた段落\n録音から入れた段落\n声で書いた段落\n[image: 生地.png]",
+      "dc:format": "text/plain",
+      "label": [
+        {
+          "@value": "編集の履歴の見本"
+        }
+      ],
+      "prov:generatedAtTime": {
+        "@value": "2026-03-02T10:30:00.000Z",
+        "@type": "xsd:dateTime"
+      }
+    },
+    {
+      "@type": "prov:Bundle",
+      "@id": "graphium:documentProvenance/%E7%B7%A8%E9%9B%86%E3%81%AE%E5%B1%A5%E6%AD%B4%E3%81%AE%E8%A6%8B%E6%9C%AC",
+      "@graph": [
+        {
+          "@type": "Agent",
+          "@id": "graphium:documentProvenance/%E7%B7%A8%E9%9B%86%E3%81%AE%E5%B1%A5%E6%AD%B4%E3%81%AE%E8%A6%8B%E6%9C%AC/agent-human",
+          "label": [
+            {
+              "@value": "編集者"
+            }
+          ],
+          "graphium:agentType": "human"
+        },
+        {
+          "@type": "Agent",
+          "@id": "graphium:documentProvenance/%E7%B7%A8%E9%9B%86%E3%81%AE%E5%B1%A5%E6%AD%B4%E3%81%AE%E8%A6%8B%E6%9C%AC/agent-ai",
+          "label": [
+            {
+              "@value": "assistant-model"
+            }
+          ],
+          "graphium:agentType": "ai"
+        },
+        {
+          "@type": "Activity",
+          "@id": "graphium:documentProvenance/%E7%B7%A8%E9%9B%86%E3%81%AE%E5%B1%A5%E6%AD%B4%E3%81%AE%E8%A6%8B%E6%9C%AC/act-1",
+          "graphium:editType": "human_edit",
+          "startTime": "2026-03-01T09:10:00.000Z",
+          "endTime": "2026-03-01T09:10:00.000Z"
+        },
+        {
+          "@type": "Association",
+          "@id": "_:assoc_graphium%3AdocumentProvenance%2F%25E7%25B7%25A8%25E9%259B%2586%25E3%2581%25AE%25E5%25B1%25A5%25E6%25AD%25B4%25E3%2581%25AE%25E8%25A6%258B%25E6%259C%25AC%2Fact-1",
+          "activity": "graphium:documentProvenance/%E7%B7%A8%E9%9B%86%E3%81%AE%E5%B1%A5%E6%AD%B4%E3%81%AE%E8%A6%8B%E6%9C%AC/act-1",
+          "agent": "graphium:documentProvenance/%E7%B7%A8%E9%9B%86%E3%81%AE%E5%B1%A5%E6%AD%B4%E3%81%AE%E8%A6%8B%E6%9C%AC/agent-human"
+        },
+        {
+          "@type": "Activity",
+          "@id": "graphium:documentProvenance/%E7%B7%A8%E9%9B%86%E3%81%AE%E5%B1%A5%E6%AD%B4%E3%81%AE%E8%A6%8B%E6%9C%AC/act-2",
+          "graphium:editType": "ai_derivation",
+          "startTime": "2026-03-01T10:20:00.000Z",
+          "endTime": "2026-03-01T10:20:00.000Z"
+        },
+        {
+          "@type": "Association",
+          "@id": "_:assoc_graphium%3AdocumentProvenance%2F%25E7%25B7%25A8%25E9%259B%2586%25E3%2581%25AE%25E5%25B1%25A5%25E6%25AD%25B4%25E3%2581%25AE%25E8%25A6%258B%25E6%259C%25AC%2Fact-2",
+          "activity": "graphium:documentProvenance/%E7%B7%A8%E9%9B%86%E3%81%AE%E5%B1%A5%E6%AD%B4%E3%81%AE%E8%A6%8B%E6%9C%AC/act-2",
+          "agent": "graphium:documentProvenance/%E7%B7%A8%E9%9B%86%E3%81%AE%E5%B1%A5%E6%AD%B4%E3%81%AE%E8%A6%8B%E6%9C%AC/agent-ai"
+        },
+        {
+          "@type": "Usage",
+          "@id": "_:usage_graphium%3AdocumentProvenance%2F%25E7%25B7%25A8%25E9%259B%2586%25E3%2581%25AE%25E5%25B1%25A5%25E6%25AD%25B4%25E3%2581%25AE%25E8%25A6%258B%25E6%259C%25AC%2Fact-2_note-a",
+          "activity": "graphium:documentProvenance/%E7%B7%A8%E9%9B%86%E3%81%AE%E5%B1%A5%E6%AD%B4%E3%81%AE%E8%A6%8B%E6%9C%AC/act-2",
+          "entity": "graphium:note/note-a"
+        },
+        {
+          "@type": "Usage",
+          "@id": "_:usage_graphium%3AdocumentProvenance%2F%25E7%25B7%25A8%25E9%259B%2586%25E3%2581%25AE%25E5%25B1%25A5%25E6%25AD%25B4%25E3%2581%25AE%25E8%25A6%258B%25E6%259C%25AC%2Fact-2_pdf%3Afile-pdf-1",
+          "activity": "graphium:documentProvenance/%E7%B7%A8%E9%9B%86%E3%81%AE%E5%B1%A5%E6%AD%B4%E3%81%AE%E8%A6%8B%E6%9C%AC/act-2",
+          "entity": "graphium:pdf/file-pdf-1"
+        },
+        {
+          "@type": "Usage",
+          "@id": "_:usage_graphium%3AdocumentProvenance%2F%25E7%25B7%25A8%25E9%259B%2586%25E3%2581%25AE%25E5%25B1%25A5%25E6%25AD%25B4%25E3%2581%25AE%25E8%25A6%258B%25E6%259C%25AC%2Fact-2_url%3Ahttps%3A%2F%2Fexample.com%2Farticle",
+          "activity": "graphium:documentProvenance/%E7%B7%A8%E9%9B%86%E3%81%AE%E5%B1%A5%E6%AD%B4%E3%81%AE%E8%A6%8B%E6%9C%AC/act-2",
+          "entity": "graphium:url/https%3A%2F%2Fexample.com%2Farticle"
+        },
+        {
+          "@type": "Usage",
+          "@id": "_:usage_graphium%3AdocumentProvenance%2F%25E7%25B7%25A8%25E9%259B%2586%25E3%2581%25AE%25E5%25B1%25A5%25E6%25AD%25B4%25E3%2581%25AE%25E8%25A6%258B%25E6%259C%25AC%2Fact-2_chat%3Achat-1",
+          "activity": "graphium:documentProvenance/%E7%B7%A8%E9%9B%86%E3%81%AE%E5%B1%A5%E6%AD%B4%E3%81%AE%E8%A6%8B%E6%9C%AC/act-2",
+          "entity": "graphium:chat/chat-1"
+        },
+        {
+          "@type": "Usage",
+          "@id": "_:usage_graphium%3AdocumentProvenance%2F%25E7%25B7%25A8%25E9%259B%2586%25E3%2581%25AE%25E5%25B1%25A5%25E6%25AD%25B4%25E3%2581%25AE%25E8%25A6%258B%25E6%259C%25AC%2Fact-2_shared%3Ashared-note-9",
+          "activity": "graphium:documentProvenance/%E7%B7%A8%E9%9B%86%E3%81%AE%E5%B1%A5%E6%AD%B4%E3%81%AE%E8%A6%8B%E6%9C%AC/act-2",
+          "entity": "graphium:shared/shared-note-9"
+        },
+        {
+          "@type": "Activity",
+          "@id": "graphium:documentProvenance/%E7%B7%A8%E9%9B%86%E3%81%AE%E5%B1%A5%E6%AD%B4%E3%81%AE%E8%A6%8B%E6%9C%AC/act-3",
+          "graphium:editType": "human_edit",
+          "startTime": "2026-03-02T08:00:00.000Z",
+          "endTime": "2026-03-02T08:00:00.000Z"
+        },
+        {
+          "@type": "Association",
+          "@id": "_:assoc_graphium%3AdocumentProvenance%2F%25E7%25B7%25A8%25E9%259B%2586%25E3%2581%25AE%25E5%25B1%25A5%25E6%25AD%25B4%25E3%2581%25AE%25E8%25A6%258B%25E6%259C%25AC%2Fact-3",
+          "activity": "graphium:documentProvenance/%E7%B7%A8%E9%9B%86%E3%81%AE%E5%B1%A5%E6%AD%B4%E3%81%AE%E8%A6%8B%E6%9C%AC/act-3",
+          "agent": "graphium:documentProvenance/%E7%B7%A8%E9%9B%86%E3%81%AE%E5%B1%A5%E6%AD%B4%E3%81%AE%E8%A6%8B%E6%9C%AC/agent-human"
+        },
+        {
+          "@type": "Entity",
+          "@id": "graphium:documentProvenance/%E7%B7%A8%E9%9B%86%E3%81%AE%E5%B1%A5%E6%AD%B4%E3%81%AE%E8%A6%8B%E6%9C%AC/rev-1",
+          "prov:generatedAtTime": {
+            "@value": "2026-03-01T09:10:00.000Z",
+            "@type": "xsd:dateTime"
+          },
+          "graphium:summary": {
+            "blocksAdded": 2,
+            "blocksRemoved": 0,
+            "blocksModified": 0,
+            "addedBlockIds": [
+              "p-eh-1",
+              "p-eh-2"
+            ],
+            "labelsChanged": [],
+            "provLinksAdded": 0,
+            "provLinksRemoved": 0,
+            "knowledgeLinksAdded": 0,
+            "knowledgeLinksRemoved": 0,
+            "paperInputs": [
+              {
+                "blockId": "p-eh-1",
+                "sourceFileId": "file-img-6",
+                "model": "reader-model",
+                "edited": true
+              },
+              {
+                "blockId": "m-eh-table",
+                "sourceFileId": "file-img-6",
+                "cell": {
+                  "row": 2,
+                  "col": 1
+                }
+              }
+            ]
+          },
+          "graphium:contentHash": "hash-rev-1"
+        },
+        {
+          "@type": "Generation",
+          "@id": "_:gen_graphium%3AdocumentProvenance%2F%25E7%25B7%25A8%25E9%259B%2586%25E3%2581%25AE%25E5%25B1%25A5%25E6%25AD%25B4%25E3%2581%25AE%25E8%25A6%258B%25E6%259C%25AC%2Frev-1",
+          "entity": "graphium:documentProvenance/%E7%B7%A8%E9%9B%86%E3%81%AE%E5%B1%A5%E6%AD%B4%E3%81%AE%E8%A6%8B%E6%9C%AC/rev-1",
+          "activity": "graphium:documentProvenance/%E7%B7%A8%E9%9B%86%E3%81%AE%E5%B1%A5%E6%AD%B4%E3%81%AE%E8%A6%8B%E6%9C%AC/act-1"
+        },
+        {
+          "@type": "Entity",
+          "@id": "graphium:documentProvenance/%E7%B7%A8%E9%9B%86%E3%81%AE%E5%B1%A5%E6%AD%B4%E3%81%AE%E8%A6%8B%E6%9C%AC/rev-2",
+          "prov:generatedAtTime": {
+            "@value": "2026-03-01T10:20:00.000Z",
+            "@type": "xsd:dateTime"
+          },
+          "graphium:summary": {
+            "blocksAdded": 1,
+            "blocksRemoved": 0,
+            "blocksModified": 1,
+            "labelsChanged": [],
+            "provLinksAdded": 1,
+            "provLinksRemoved": 0,
+            "knowledgeLinksAdded": 1,
+            "knowledgeLinksRemoved": 0,
+            "mediaLabelsChanged": [
+              "m-eh-img"
+            ],
+            "tableMetaChanged": [
+              {
+                "blockId": "m-eh-table",
+                "fields": [
+                  "noteLinks",
+                  "edgeLabels"
+                ]
+              }
+            ],
+            "voiceInputs": [
+              {
+                "blockId": "p-eh-2",
+                "via": "recording",
+                "offsetMs": 12000,
+                "sourceFileId": "file-aud-3",
+                "tidiedByAi": true
+              },
+              {
+                "blockId": "p-eh-3",
+                "via": "live",
+                "spokenAt": "2026-03-01T10:20:00.000Z"
+              }
+            ]
+          },
+          "graphium:contentHash": "hash-rev-2",
+          "graphium:prevContentHash": "hash-rev-1"
+        },
+        {
+          "@type": "Generation",
+          "@id": "_:gen_graphium%3AdocumentProvenance%2F%25E7%25B7%25A8%25E9%259B%2586%25E3%2581%25AE%25E5%25B1%25A5%25E6%25AD%25B4%25E3%2581%25AE%25E8%25A6%258B%25E6%259C%25AC%2Frev-2",
+          "entity": "graphium:documentProvenance/%E7%B7%A8%E9%9B%86%E3%81%AE%E5%B1%A5%E6%AD%B4%E3%81%AE%E8%A6%8B%E6%9C%AC/rev-2",
+          "activity": "graphium:documentProvenance/%E7%B7%A8%E9%9B%86%E3%81%AE%E5%B1%A5%E6%AD%B4%E3%81%AE%E8%A6%8B%E6%9C%AC/act-2"
+        },
+        {
+          "@type": "Derivation",
+          "@id": "_:deriv_graphium%3AdocumentProvenance%2F%25E7%25B7%25A8%25E9%259B%2586%25E3%2581%25AE%25E5%25B1%25A5%25E6%25AD%25B4%25E3%2581%25AE%25E8%25A6%258B%25E6%259C%25AC%2Frev-2",
+          "generatedEntity": "graphium:documentProvenance/%E7%B7%A8%E9%9B%86%E3%81%AE%E5%B1%A5%E6%AD%B4%E3%81%AE%E8%A6%8B%E6%9C%AC/rev-2",
+          "usedEntity": "graphium:documentProvenance/%E7%B7%A8%E9%9B%86%E3%81%AE%E5%B1%A5%E6%AD%B4%E3%81%AE%E8%A6%8B%E6%9C%AC/rev-1"
+        },
+        {
+          "@type": "Entity",
+          "@id": "graphium:documentProvenance/%E7%B7%A8%E9%9B%86%E3%81%AE%E5%B1%A5%E6%AD%B4%E3%81%AE%E8%A6%8B%E6%9C%AC/rev-3",
+          "prov:generatedAtTime": {
+            "@value": "2026-03-02T08:00:00.000Z",
+            "@type": "xsd:dateTime"
+          },
+          "graphium:summary": {
+            "blocksAdded": 0,
+            "blocksRemoved": 1,
+            "blocksModified": 0,
+            "removedBlockIds": [
+              "p-gone"
+            ],
+            "labelsChanged": [],
+            "provLinksAdded": 0,
+            "provLinksRemoved": 0,
+            "knowledgeLinksAdded": 0,
+            "knowledgeLinksRemoved": 0
+          },
+          "graphium:contentHash": "hash-rev-3",
+          "graphium:prevContentHash": "hash-rev-2"
+        },
+        {
+          "@type": "Generation",
+          "@id": "_:gen_graphium%3AdocumentProvenance%2F%25E7%25B7%25A8%25E9%259B%2586%25E3%2581%25AE%25E5%25B1%25A5%25E6%25AD%25B4%25E3%2581%25AE%25E8%25A6%258B%25E6%259C%25AC%2Frev-3",
+          "entity": "graphium:documentProvenance/%E7%B7%A8%E9%9B%86%E3%81%AE%E5%B1%A5%E6%AD%B4%E3%81%AE%E8%A6%8B%E6%9C%AC/rev-3",
+          "activity": "graphium:documentProvenance/%E7%B7%A8%E9%9B%86%E3%81%AE%E5%B1%A5%E6%AD%B4%E3%81%AE%E8%A6%8B%E6%9C%AC/act-3"
+        },
+        {
+          "@type": "Derivation",
+          "@id": "_:deriv_graphium%3AdocumentProvenance%2F%25E7%25B7%25A8%25E9%259B%2586%25E3%2581%25AE%25E5%25B1%25A5%25E6%25AD%25B4%25E3%2581%25AE%25E8%25A6%258B%25E6%259C%25AC%2Frev-3",
+          "generatedEntity": "graphium:documentProvenance/%E7%B7%A8%E9%9B%86%E3%81%AE%E5%B1%A5%E6%AD%B4%E3%81%AE%E8%A6%8B%E6%9C%AC/rev-3",
+          "usedEntity": "graphium:documentProvenance/%E7%B7%A8%E9%9B%86%E3%81%AE%E5%B1%A5%E6%AD%B4%E3%81%AE%E8%A6%8B%E6%9C%AC/rev-2"
+        },
+        {
+          "@type": "Entity",
+          "@id": "graphium:note/note-a",
+          "label": [
+            {
+              "@value": "note-a"
+            }
+          ],
+          "graphium:external": true
+        },
+        {
+          "@type": "Entity",
+          "@id": "graphium:pdf/file-pdf-1",
+          "label": [
+            {
+              "@value": "file-pdf-1"
+            }
+          ],
+          "graphium:sourceKind": "pdf"
+        },
+        {
+          "@type": "Entity",
+          "@id": "graphium:url/https%3A%2F%2Fexample.com%2Farticle",
+          "label": [
+            {
+              "@value": "https://example.com/article"
+            }
+          ],
+          "graphium:sourceKind": "url"
+        },
+        {
+          "@type": "Entity",
+          "@id": "graphium:chat/chat-1",
+          "label": [
+            {
+              "@value": "chat-1"
+            }
+          ],
+          "graphium:sourceKind": "chat"
+        },
+        {
+          "@type": "Entity",
+          "@id": "graphium:shared/shared-note-9",
+          "label": [
+            {
+              "@value": "shared-note-9"
+            }
+          ],
+          "graphium:sourceKind": "shared"
+        }
+      ]
+    },
+    {
+      "@type": [
+        "Agent",
+        "prov:Person"
+      ],
+      "@id": "graphium:agent/person/42cd75caca75173437ec0e7ae495a9424d2be53b",
+      "foaf:mbox_sha1sum": "7706c98e22301396096cb2ae2cbd8c97f5819037"
+    },
+    {
+      "@type": "Entity",
+      "@id": "graphium:image/file-img-6",
+      "label": [
+        {
+          "@value": "紙のメモ写真.png"
+        }
+      ],
+      "graphium:sourceKind": "image",
+      "dc:format": "image/png"
+    },
+    {
+      "@type": "Activity",
+      "@id": "graphium:memo/memo-4/paper-read",
+      "graphium:activityKind": "paper-read",
+      "prov:used": {
+        "@id": "graphium:image/file-img-6"
+      },
+      "graphium:model": "reader-model",
+      "graphium:edited": true,
+      "prov:endedAtTime": {
+        "@value": "2026-03-01T08:00:00.000Z",
+        "@type": "xsd:dateTime"
+      }
+    },
+    {
+      "@type": [
+        "oa:Annotation",
+        "Entity"
+      ],
+      "@id": "graphium:memo/memo-4",
+      "oa:motivatedBy": [
+        {
+          "@id": "oa:commenting"
+        }
+      ],
+      "oa:hasBody": {
+        "@type": "oa:TextualBody",
+        "rdf:value": "紙に書いてあった配合",
+        "dc:format": "text/plain"
+      },
+      "oa:hasTarget": [
+        {
+          "@id": "graphium:image/file-img-6"
+        }
+      ],
+      "dcterms:created": {
+        "@value": "2026-03-01T08:00:00.000Z",
+        "@type": "xsd:dateTime"
+      },
+      "prov:generatedAtTime": {
+        "@value": "2026-03-01T08:00:00.000Z",
+        "@type": "xsd:dateTime"
+      },
+      "dcterms:creator": {
+        "@id": "graphium:agent/person/42cd75caca75173437ec0e7ae495a9424d2be53b"
+      },
+      "prov:wasAttributedTo": {
+        "@id": "graphium:agent/person/42cd75caca75173437ec0e7ae495a9424d2be53b"
+      },
+      "prov:wasGeneratedBy": {
+        "@id": "graphium:memo/memo-4/paper-read"
+      },
+      "prov:wasDerivedFrom": {
+        "@id": "graphium:image/file-img-6"
+      }
+    },
+    {
+      "@type": "prov:SoftwareAgent",
+      "@id": "graphium:generator",
+      "label": [
+        {
+          "@value": "Graphium"
+        }
+      ],
+      "graphium:appVersion": "<appVersion>",
+      "graphium:projectionVersion": 5
+    }
+  ]
+}

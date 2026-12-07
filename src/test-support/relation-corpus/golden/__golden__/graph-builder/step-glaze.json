@@ -1,0 +1,106 @@
+{
+  "noteGraph": {
+    "nodes": [
+      {
+        "id": "step-glaze",
+        "title": "つや出し",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "plan-finish",
+        "title": "仕上げの計画",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "plan-bread",
+        "title": "パンの計画",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      }
+    ],
+    "edges": [
+      {
+        "source": "plan-bread",
+        "target": "plan-finish",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-finish",
+        "target": "step-glaze",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      }
+    ]
+  },
+  "noteGraphWithMemos": {
+    "nodes": [
+      {
+        "id": "step-glaze",
+        "title": "つや出し",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "plan-finish",
+        "title": "仕上げの計画",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "plan-bread",
+        "title": "パンの計画",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      }
+    ],
+    "edges": [
+      {
+        "source": "plan-bread",
+        "target": "plan-finish",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-finish",
+        "target": "step-glaze",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      }
+    ]
+  },
+  "oneHop": {
+    "nodes": [
+      {
+        "id": "step-glaze",
+        "title": "つや出し",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "plan-finish",
+        "title": "仕上げの計画",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      }
+    ],
+    "edges": [
+      {
+        "source": "plan-finish",
+        "target": "step-glaze",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      }
+    ]
+  }
+}

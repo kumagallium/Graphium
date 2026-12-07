@@ -1,0 +1,90 @@
+{
+  "indexOnly": {
+    "upstreamOf": [],
+    "downstreamOf": [],
+    "connectionsOf": [],
+    "upstreamKnowledgeOf": [],
+    "downstreamKnowledgeOf": [],
+    "traceLineage": {
+      "noteId": "answer-ferment",
+      "upstream": [],
+      "downstream": [],
+      "connections": []
+    }
+  },
+  "oldIndex": {
+    "upstreamOf": [],
+    "downstreamOf": [],
+    "connectionsOf": [],
+    "upstreamKnowledgeOf": [
+      {
+        "noteId": "pdf:file-pdf-1",
+        "title": "pdf:file-pdf-1",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "document:file-doc-1",
+        "title": "document:file-doc-1",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "note-b",
+        "title": "ノートB",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      }
+    ],
+    "downstreamKnowledgeOf": [],
+    "traceLineage": {
+      "noteId": "answer-ferment",
+      "upstream": [
+        {
+          "noteId": "pdf:file-pdf-1",
+          "title": "pdf:file-pdf-1",
+          "depth": 1,
+          "fromId": "answer-ferment",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "document:file-doc-1",
+          "title": "document:file-doc-1",
+          "depth": 1,
+          "fromId": "answer-ferment",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "note-b",
+          "title": "ノートB",
+          "depth": 1,
+          "fromId": "answer-ferment",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        }
+      ],
+      "downstream": [],
+      "connections": []
+    }
+  }
+}

@@ -1,0 +1,121 @@
+{
+  "app": {
+    "upstreamOf": [],
+    "downstreamOf": [],
+    "connectionsOf": [],
+    "upstreamKnowledgeOf": [
+      {
+        "noteId": "pdf:file-pdf-1",
+        "title": "パンの本.pdf",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "document:file-doc-1",
+        "title": "手順書.docx",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "note-b",
+        "title": "ノートB",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      }
+    ],
+    "downstreamKnowledgeOf": [],
+    "traceLineage": {
+      "noteId": "answer-ferment",
+      "upstream": [
+        {
+          "noteId": "pdf:file-pdf-1",
+          "title": "パンの本.pdf",
+          "depth": 1,
+          "fromId": "answer-ferment",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "document:file-doc-1",
+          "title": "手順書.docx",
+          "depth": 1,
+          "fromId": "answer-ferment",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "note-b",
+          "title": "ノートB",
+          "depth": 1,
+          "fromId": "answer-ferment",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        }
+      ],
+      "downstream": [],
+      "connections": []
+    },
+    "traceLineageDeep": {
+      "noteId": "answer-ferment",
+      "upstream": [
+        {
+          "noteId": "pdf:file-pdf-1",
+          "title": "パンの本.pdf",
+          "depth": 1,
+          "fromId": "answer-ferment",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "document:file-doc-1",
+          "title": "手順書.docx",
+          "depth": 1,
+          "fromId": "answer-ferment",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "note-b",
+          "title": "ノートB",
+          "depth": 1,
+          "fromId": "answer-ferment",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        }
+      ],
+      "downstream": [],
+      "connections": []
+    }
+  },
+  "raw": "<app と同じ>"
+}

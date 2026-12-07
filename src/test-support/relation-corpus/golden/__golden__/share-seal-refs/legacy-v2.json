@@ -1,0 +1,14 @@
+{
+  "referencedSourceIds": {
+    "app": [
+      "note-b",
+      "step-knead"
+    ],
+    "raw": "<app と同じ>"
+  },
+  "sealMediaRefs": {
+    "serverFs": {},
+    "filesystem": {}
+  },
+  "blockMediaNames": {}
+}

@@ -1,0 +1,20 @@
+{
+  "rows": [],
+  "flow": {
+    "graph": {
+      "steps": [],
+      "entities": [],
+      "edges": []
+    },
+    "truncated": false,
+    "brokenCount": 0,
+    "unresolvedPlanned": []
+  },
+  "operationNoteIds": [
+    "step-bake"
+  ],
+  "planNotesOfThis": [
+    "plan-finish"
+  ],
+  "crossNoteReferencesToThis": []
+}

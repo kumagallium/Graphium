@@ -1,0 +1,40 @@
+{
+  "readers": {
+    "app": {
+      "sourceAssetFileIds": {
+        "<Set>": [
+          "file-pdf-1",
+          "file-doc-1"
+        ]
+      },
+      "pdfFileIds": {
+        "<Set>": [
+          "file-pdf-1"
+        ]
+      },
+      "mediaByUrl": {
+        "<Map>": []
+      },
+      "inlineImages": {
+        "<Set>": []
+      },
+      "dataTables": {
+        "<Set>": []
+      },
+      "meetingTranscripts": {
+        "<Set>": []
+      },
+      "charts": {
+        "<Set>": []
+      },
+      "mcpAppSnapshots": {
+        "<Set>": []
+      }
+    },
+    "raw": "<app と同じ>"
+  },
+  "usedIn": {
+    "file-pdf-1": "__doc_ref__",
+    "file-doc-1": "__doc_ref__"
+  }
+}

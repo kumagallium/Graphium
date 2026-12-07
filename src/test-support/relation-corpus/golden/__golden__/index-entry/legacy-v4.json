@@ -1,0 +1,88 @@
+{
+  "entry": {
+    "app": {
+      "noteId": "legacy-v4",
+      "title": "古い形 v4",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-03-02T10:31:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "steps": [
+        {
+          "blockId": "h-1",
+          "text": "盛り付け"
+        }
+      ],
+      "labels": [],
+      "outgoingLinks": [],
+      "templateFrom": {
+        "kind": "official",
+        "id": "experiment"
+      },
+      "inlineLabels": [
+        {
+          "blockId": "p-1",
+          "label": "tool",
+          "text": "皿",
+          "entityId": "ent_p-1"
+        },
+        {
+          "blockId": "p-2",
+          "label": "output",
+          "text": "パン",
+          "entityId": "ent_p-2"
+        },
+        {
+          "blockId": "p-3",
+          "label": "attribute",
+          "text": "温かいうちに出す",
+          "entityId": "ent_p-3"
+        }
+      ],
+      "kind": "note"
+    },
+    "raw": {
+      "noteId": "legacy-v4",
+      "title": "古い形 v4",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-04-01T00:00:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [
+        {
+          "blockId": "h-1",
+          "text": "盛り付け",
+          "level": 2
+        }
+      ],
+      "labels": [
+        {
+          "blockId": "h-1",
+          "label": "procedure",
+          "preview": "盛り付け"
+        },
+        {
+          "blockId": "p-1",
+          "label": "tool",
+          "preview": "皿"
+        },
+        {
+          "blockId": "p-2",
+          "label": "output",
+          "preview": "パン"
+        },
+        {
+          "blockId": "p-3",
+          "label": "attribute",
+          "preview": "温かいうちに出す"
+        }
+      ],
+      "outgoingLinks": [],
+      "templateFrom": {
+        "kind": "official",
+        "id": "experiment"
+      },
+      "kind": "note"
+    }
+  },
+  "incomingReferences": []
+}

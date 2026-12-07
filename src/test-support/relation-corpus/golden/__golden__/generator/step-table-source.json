@@ -1,0 +1,61 @@
+{
+  "app": {
+    "@context": {
+      "prov": "http://www.w3.org/ns/prov#",
+      "graphium": "https://kumagallium.github.io/Graphium/ns#",
+      "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+      "xsd": "http://www.w3.org/2001/XMLSchema#"
+    },
+    "@graph": [
+      {
+        "@id": "activity_s-tbl",
+        "@type": "prov:Activity",
+        "rdfs:label": "計量してこねる",
+        "graphium:blockId": "s-tbl",
+        "graphium:温度": "25℃",
+        "graphium:時間": "10分",
+        "prov:used": [
+          {
+            "@id": "entity_tbl-ingredients_強力粉"
+          },
+          {
+            "@id": "entity_tbl-ingredients_水"
+          }
+        ],
+        "rdfs:comment": "[attribute] 温度 | 時間\n25℃ | 10分"
+      },
+      {
+        "@id": "entity_tbl-ingredients_強力粉",
+        "@type": "prov:Entity",
+        "rdfs:label": "強力粉",
+        "graphium:blockId": "tbl-ingredients",
+        "graphium:entityType": "material",
+        "graphium:tableRowId": "row_i_flour",
+        "graphium:量": "300g"
+      },
+      {
+        "@id": "entity_tbl-ingredients_水",
+        "@type": "prov:Entity",
+        "rdfs:label": "水",
+        "graphium:blockId": "tbl-ingredients",
+        "graphium:entityType": "material",
+        "graphium:tableRowId": "row_i_water",
+        "graphium:量": "200g"
+      },
+      {
+        "@id": "result_tbl-outputs_生地",
+        "@type": "prov:Entity",
+        "rdfs:label": "生地",
+        "graphium:blockId": "tbl-outputs",
+        "graphium:tableRowId": "row_o_dough",
+        "graphium:重さ": "480g",
+        "prov:wasGeneratedBy": [
+          {
+            "@id": "activity_s-tbl"
+          }
+        ]
+      }
+    ]
+  },
+  "raw": "<app と同じ>"
+}

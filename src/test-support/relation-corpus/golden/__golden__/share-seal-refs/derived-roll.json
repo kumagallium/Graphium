@@ -1,0 +1,13 @@
+{
+  "referencedSourceIds": {
+    "app": [
+      "step-bake"
+    ],
+    "raw": "<app と同じ>"
+  },
+  "sealMediaRefs": {
+    "serverFs": {},
+    "filesystem": {}
+  },
+  "blockMediaNames": {}
+}

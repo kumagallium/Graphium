@@ -1,0 +1,69 @@
+{
+  "entry": {
+    "app": {
+      "noteId": "topic-bread",
+      "title": "パンの発酵",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-03-02T10:31:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "labels": [],
+      "outgoingLinks": [
+        {
+          "targetNoteId": "claim-gluten",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "topic-other",
+          "layer": "knowledge"
+        }
+      ],
+      "source": "ai",
+      "wikiKind": "topic",
+      "model": "assistant-model",
+      "derivedFromNotes": [
+        "note-a",
+        "url:https://example.com/article"
+      ],
+      "derivedFromClaims": [
+        "claim-gluten",
+        "claim-overproof",
+        "claim-trashed",
+        "claim-archived"
+      ]
+    },
+    "raw": {
+      "noteId": "topic-bread",
+      "title": "パンの発酵",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-04-01T00:00:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "labels": [],
+      "outgoingLinks": [
+        {
+          "targetNoteId": "claim-gluten",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "topic-other",
+          "layer": "knowledge"
+        }
+      ],
+      "source": "ai",
+      "wikiKind": "topic",
+      "model": "assistant-model",
+      "derivedFromNotes": [
+        "note-a",
+        "url:https://example.com/article"
+      ],
+      "derivedFromClaims": [
+        "claim-gluten",
+        "claim-overproof",
+        "claim-trashed",
+        "claim-archived"
+      ]
+    }
+  },
+  "incomingReferences": []
+}

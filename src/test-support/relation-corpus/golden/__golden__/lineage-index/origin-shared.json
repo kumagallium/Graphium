@@ -1,0 +1,28 @@
+{
+  "indexOnly": {
+    "upstreamOf": [],
+    "downstreamOf": [],
+    "connectionsOf": [],
+    "upstreamKnowledgeOf": [],
+    "downstreamKnowledgeOf": [],
+    "traceLineage": {
+      "noteId": "origin-shared",
+      "upstream": [],
+      "downstream": [],
+      "connections": []
+    }
+  },
+  "oldIndex": {
+    "upstreamOf": [],
+    "downstreamOf": [],
+    "connectionsOf": [],
+    "upstreamKnowledgeOf": [],
+    "downstreamKnowledgeOf": [],
+    "traceLineage": {
+      "noteId": "origin-shared",
+      "upstream": [],
+      "downstream": [],
+      "connections": []
+    }
+  }
+}

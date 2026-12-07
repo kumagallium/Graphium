@@ -1,0 +1,22 @@
+{
+  "app": {
+    "upstreamOf": [],
+    "downstreamOf": [],
+    "connectionsOf": [],
+    "upstreamKnowledgeOf": [],
+    "downstreamKnowledgeOf": [],
+    "traceLineage": {
+      "noteId": "origin-tpl-user",
+      "upstream": [],
+      "downstream": [],
+      "connections": []
+    },
+    "traceLineageDeep": {
+      "noteId": "origin-tpl-user",
+      "upstream": [],
+      "downstream": [],
+      "connections": []
+    }
+  },
+  "raw": "<app と同じ>"
+}

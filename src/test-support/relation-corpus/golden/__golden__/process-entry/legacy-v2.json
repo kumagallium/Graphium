@@ -1,0 +1,155 @@
+{
+  "app": {
+    "noteId": "legacy-v2",
+    "title": "古い形 v2",
+    "sourceModifiedAt": "2026-03-02T10:30:00.000Z",
+    "fileModifiedAt": "2026-03-02T10:31:00.000Z",
+    "projectedAt": "2026-04-01T00:00:00.000Z",
+    "graph": {
+      "steps": [
+        {
+          "id": "h-1",
+          "name": "発酵",
+          "params": []
+        }
+      ],
+      "edges": [
+        {
+          "id": "used-inline_material_ent_p-1->h-1",
+          "kind": "used",
+          "source": "inline_material_ent_p-1",
+          "target": "h-1"
+        },
+        {
+          "id": "used-inline_tool_ent_p-2->h-1",
+          "kind": "used",
+          "source": "inline_tool_ent_p-2",
+          "target": "h-1"
+        },
+        {
+          "id": "gen-h-1->inline_output_ent_p-3",
+          "kind": "generates",
+          "source": "h-1",
+          "target": "inline_output_ent_p-3"
+        }
+      ],
+      "entities": [
+        {
+          "id": "inline_material_ent_p-1",
+          "label": "生地",
+          "kind": "material",
+          "entityId": "ent_p-1",
+          "attrs": []
+        },
+        {
+          "id": "inline_tool_ent_p-2",
+          "label": "発酵器",
+          "kind": "tool",
+          "entityId": "ent_p-2",
+          "attrs": []
+        },
+        {
+          "id": "inline_output_ent_p-3",
+          "label": "発酵した生地",
+          "kind": "output",
+          "entityId": "ent_p-3",
+          "attrs": []
+        }
+      ]
+    },
+    "crossNoteLinks": [
+      {
+        "id": "ol-2",
+        "sourceBlockId": "h-1",
+        "targetBlockId": "",
+        "type": "informed_by",
+        "layer": "prov",
+        "createdBy": "human",
+        "targetNoteId": "step-knead",
+        "targetEntityId": "ent_dough"
+      }
+    ],
+    "summary": {
+      "stepCount": 1,
+      "materialCount": 1,
+      "toolCount": 1,
+      "outputCount": 1,
+      "branching": false
+    }
+  },
+  "raw": {
+    "noteId": "legacy-v2",
+    "title": "古い形 v2",
+    "sourceModifiedAt": "2026-03-02T10:30:00.000Z",
+    "fileModifiedAt": "2026-03-02T10:31:00.000Z",
+    "projectedAt": "2026-04-01T00:00:00.000Z",
+    "graph": {
+      "steps": [
+        {
+          "id": "h-1",
+          "name": "発酵",
+          "params": []
+        }
+      ],
+      "edges": [
+        {
+          "id": "used-entity_p-1->h-1",
+          "kind": "used",
+          "source": "entity_p-1",
+          "target": "h-1"
+        },
+        {
+          "id": "used-entity_p-2->h-1",
+          "kind": "used",
+          "source": "entity_p-2",
+          "target": "h-1"
+        },
+        {
+          "id": "gen-h-1->result_p-3",
+          "kind": "generates",
+          "source": "h-1",
+          "target": "result_p-3"
+        }
+      ],
+      "entities": [
+        {
+          "id": "entity_p-1",
+          "label": "生地",
+          "kind": "material",
+          "attrs": []
+        },
+        {
+          "id": "entity_p-2",
+          "label": "発酵器",
+          "kind": "tool",
+          "attrs": []
+        },
+        {
+          "id": "result_p-3",
+          "label": "発酵した生地",
+          "kind": "output",
+          "attrs": []
+        }
+      ]
+    },
+    "crossNoteLinks": [
+      {
+        "id": "ol-2",
+        "sourceBlockId": "h-1",
+        "targetBlockId": "",
+        "type": "informed_by",
+        "layer": "prov",
+        "createdBy": "human",
+        "targetNoteId": "step-knead",
+        "targetEntityId": "ent_dough"
+      }
+    ],
+    "summary": {
+      "stepCount": 1,
+      "materialCount": 1,
+      "toolCount": 1,
+      "outputCount": 1,
+      "branching": false
+    }
+  }
+}

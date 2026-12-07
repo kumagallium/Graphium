@@ -1,0 +1,543 @@
+{
+  "noteGraph": {
+    "nodes": [
+      {
+        "id": "plan-bread",
+        "title": "パンの計画",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "step-knead",
+        "title": "仕込み",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "step-proof",
+        "title": "発酵",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "step-bake",
+        "title": "焼成",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "plan-finish",
+        "title": "仕上げの計画",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "archived-note",
+        "title": "しまったメモ",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "plan-archived",
+        "title": "しまった計画",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "claim-gluten",
+        "title": "グルテンが粘りを作る",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "claim"
+      },
+      {
+        "id": "summary-knead",
+        "title": "仕込みの要約",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "summary"
+      },
+      {
+        "id": "future-wiki",
+        "title": "知らない欄のある知見",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "claim"
+      },
+      {
+        "id": "claim-overproof",
+        "title": "過発酵は生地を弱くする",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "claim"
+      },
+      {
+        "id": "legacy-v3",
+        "title": "古い形 v3",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "derived-roll",
+        "title": "ロールパンの作り方",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "step-glaze",
+        "title": "つや出し",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "note-b",
+        "title": "ノートB",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "mentions-hub",
+        "title": "つながりの見本",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      }
+    ],
+    "edges": [
+      {
+        "source": "plan-bread",
+        "target": "step-knead",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-bread",
+        "target": "step-proof",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-bread",
+        "target": "step-bake",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-bread",
+        "target": "plan-finish",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-bread",
+        "target": "archived-note",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-finish",
+        "target": "step-glaze",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "step-bake",
+        "target": "derived-roll",
+        "sourceBlockLabel": "焼き上がり を取り出す",
+        "relation": "derived"
+      },
+      {
+        "source": "archived-note",
+        "target": "note-b",
+        "sourceBlockLabel": "しまったメモのメモ",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-archived",
+        "target": "step-knead",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "archived-note",
+        "sourceBlockLabel": "@しまったメモ",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "note-b",
+        "sourceBlockLabel": "参照: @ノートB",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "claim-gluten",
+        "sourceBlockLabel": "@グルテン の話",
+        "relation": "reference"
+      },
+      {
+        "source": "step-knead",
+        "target": "claim-gluten",
+        "relation": "derived"
+      },
+      {
+        "source": "step-proof",
+        "target": "claim-overproof",
+        "relation": "derived"
+      },
+      {
+        "source": "step-knead",
+        "target": "summary-knead",
+        "relation": "derived"
+      },
+      {
+        "source": "step-proof",
+        "target": "legacy-v3",
+        "relation": "derived"
+      },
+      {
+        "source": "legacy-v3",
+        "target": "claim-gluten",
+        "sourceBlockLabel": "焼き上がり",
+        "relation": "reference"
+      },
+      {
+        "source": "step-knead",
+        "target": "future-wiki",
+        "relation": "derived"
+      }
+    ]
+  },
+  "noteGraphWithMemos": {
+    "nodes": [
+      {
+        "id": "plan-bread",
+        "title": "パンの計画",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "step-knead",
+        "title": "仕込み",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "step-proof",
+        "title": "発酵",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "step-bake",
+        "title": "焼成",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "plan-finish",
+        "title": "仕上げの計画",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "archived-note",
+        "title": "しまったメモ",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "plan-archived",
+        "title": "しまった計画",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "claim-gluten",
+        "title": "グルテンが粘りを作る",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "claim"
+      },
+      {
+        "id": "summary-knead",
+        "title": "仕込みの要約",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "summary"
+      },
+      {
+        "id": "future-wiki",
+        "title": "知らない欄のある知見",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "claim"
+      },
+      {
+        "id": "claim-overproof",
+        "title": "過発酵は生地を弱くする",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "claim"
+      },
+      {
+        "id": "legacy-v3",
+        "title": "古い形 v3",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "derived-roll",
+        "title": "ロールパンの作り方",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "step-glaze",
+        "title": "つや出し",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "note-b",
+        "title": "ノートB",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "mentions-hub",
+        "title": "つながりの見本",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "memo:memo-2",
+        "title": "発酵と焼成の間は短くする",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "memo"
+      }
+    ],
+    "edges": [
+      {
+        "source": "plan-bread",
+        "target": "step-knead",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-bread",
+        "target": "step-proof",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-bread",
+        "target": "step-bake",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-bread",
+        "target": "plan-finish",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-bread",
+        "target": "archived-note",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-finish",
+        "target": "step-glaze",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "step-bake",
+        "target": "derived-roll",
+        "sourceBlockLabel": "焼き上がり を取り出す",
+        "relation": "derived"
+      },
+      {
+        "source": "archived-note",
+        "target": "note-b",
+        "sourceBlockLabel": "しまったメモのメモ",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-archived",
+        "target": "step-knead",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "archived-note",
+        "sourceBlockLabel": "@しまったメモ",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "note-b",
+        "sourceBlockLabel": "参照: @ノートB",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "claim-gluten",
+        "sourceBlockLabel": "@グルテン の話",
+        "relation": "reference"
+      },
+      {
+        "source": "step-knead",
+        "target": "claim-gluten",
+        "relation": "derived"
+      },
+      {
+        "source": "step-proof",
+        "target": "claim-overproof",
+        "relation": "derived"
+      },
+      {
+        "source": "step-knead",
+        "target": "summary-knead",
+        "relation": "derived"
+      },
+      {
+        "source": "step-proof",
+        "target": "legacy-v3",
+        "relation": "derived"
+      },
+      {
+        "source": "legacy-v3",
+        "target": "claim-gluten",
+        "sourceBlockLabel": "焼き上がり",
+        "relation": "reference"
+      },
+      {
+        "source": "step-knead",
+        "target": "future-wiki",
+        "relation": "derived"
+      },
+      {
+        "source": "memo:memo-2",
+        "target": "plan-bread",
+        "relation": "used",
+        "weak": true
+      }
+    ]
+  },
+  "oneHop": {
+    "nodes": [
+      {
+        "id": "plan-bread",
+        "title": "パンの計画",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "step-knead",
+        "title": "仕込み",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "step-proof",
+        "title": "発酵",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "step-bake",
+        "title": "焼成",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "plan-finish",
+        "title": "仕上げの計画",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "archived-note",
+        "title": "しまったメモ",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      }
+    ],
+    "edges": [
+      {
+        "source": "plan-bread",
+        "target": "step-knead",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-bread",
+        "target": "step-proof",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-bread",
+        "target": "step-bake",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-bread",
+        "target": "plan-finish",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-bread",
+        "target": "archived-note",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      }
+    ]
+  }
+}

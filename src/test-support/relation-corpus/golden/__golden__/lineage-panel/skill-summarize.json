@@ -1,0 +1,38 @@
+{
+  "tree": {
+    "id": "skill-summarize",
+    "title": "要約のスキル",
+    "navId": "skill-summarize",
+    "isCurrent": true,
+    "kind": "note",
+    "depth": 0,
+    "relations": [],
+    "parents": []
+  },
+  "stack": {
+    "nodes": {
+      "skill-summarize": {
+        "id": "skill-summarize",
+        "title": "要約のスキル",
+        "isCurrent": true,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "skill-summarize"
+        },
+        "kind": "text",
+        "body": "ノートを 3 行で要約する"
+      }
+    },
+    "rootId": "skill-summarize",
+    "initialPath": [
+      "skill-summarize"
+    ]
+  },
+  "levelFlows": {
+    "skill-summarize": {
+      "kind": "none"
+    }
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "indexOnly": {
+    "upstreamOf": [],
+    "downstreamOf": [],
+    "connectionsOf": [],
+    "upstreamKnowledgeOf": [],
+    "downstreamKnowledgeOf": [],
+    "traceLineage": {
+      "noteId": "origin-pdf",
+      "upstream": [],
+      "downstream": [],
+      "connections": []
+    }
+  },
+  "oldIndex": {
+    "upstreamOf": [
+      {
+        "noteId": "pdf:file-pdf-1",
+        "title": "pdf:file-pdf-1",
+        "type": "used",
+        "layer": "prov",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      }
+    ],
+    "downstreamOf": [],
+    "connectionsOf": [],
+    "upstreamKnowledgeOf": [],
+    "downstreamKnowledgeOf": [],
+    "traceLineage": {
+      "noteId": "origin-pdf",
+      "upstream": [
+        {
+          "noteId": "pdf:file-pdf-1",
+          "title": "pdf:file-pdf-1",
+          "depth": 1,
+          "fromId": "origin-pdf",
+          "via": {
+            "type": "used",
+            "layer": "prov",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        }
+      ],
+      "downstream": [],
+      "connections": []
+    }
+  }
+}

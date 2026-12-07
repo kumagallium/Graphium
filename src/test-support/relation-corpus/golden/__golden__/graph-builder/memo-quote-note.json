@@ -1,0 +1,63 @@
+{
+  "noteGraph": {
+    "nodes": [
+      {
+        "id": "memo-quote-note",
+        "title": "メモを引用したノート",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      }
+    ],
+    "edges": []
+  },
+  "noteGraphWithMemos": {
+    "nodes": [
+      {
+        "id": "memo-quote-note",
+        "title": "メモを引用したノート",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "memo:memo-1",
+        "title": "生地は耳たぶくらいの固さ",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "memo"
+      },
+      {
+        "id": "memo:memo-3",
+        "title": "オーブンは予熱しておく",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "memo"
+      }
+    ],
+    "edges": [
+      {
+        "source": "memo:memo-1",
+        "target": "memo-quote-note",
+        "relation": "used"
+      },
+      {
+        "source": "memo:memo-3",
+        "target": "memo-quote-note",
+        "relation": "used"
+      }
+    ]
+  },
+  "oneHop": {
+    "nodes": [
+      {
+        "id": "memo-quote-note",
+        "title": "メモを引用したノート",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      }
+    ],
+    "edges": []
+  }
+}

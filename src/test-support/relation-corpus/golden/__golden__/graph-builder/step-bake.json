@@ -1,0 +1,236 @@
+{
+  "noteGraph": {
+    "nodes": [
+      {
+        "id": "step-bake",
+        "title": "焼成",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "plan-bread",
+        "title": "パンの計画",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "derived-roll",
+        "title": "ロールパンの作り方",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "step-knead",
+        "title": "仕込み",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "step-proof",
+        "title": "発酵",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "plan-finish",
+        "title": "仕上げの計画",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "archived-note",
+        "title": "しまったメモ",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      }
+    ],
+    "edges": [
+      {
+        "source": "plan-bread",
+        "target": "step-knead",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-bread",
+        "target": "step-proof",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-bread",
+        "target": "step-bake",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-bread",
+        "target": "plan-finish",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-bread",
+        "target": "archived-note",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "step-bake",
+        "target": "derived-roll",
+        "sourceBlockLabel": "焼き上がり を取り出す",
+        "relation": "derived"
+      }
+    ]
+  },
+  "noteGraphWithMemos": {
+    "nodes": [
+      {
+        "id": "step-bake",
+        "title": "焼成",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "plan-bread",
+        "title": "パンの計画",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "derived-roll",
+        "title": "ロールパンの作り方",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "step-knead",
+        "title": "仕込み",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "step-proof",
+        "title": "発酵",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "plan-finish",
+        "title": "仕上げの計画",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "archived-note",
+        "title": "しまったメモ",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "memo:memo-3",
+        "title": "オーブンは予熱しておく",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "memo"
+      }
+    ],
+    "edges": [
+      {
+        "source": "plan-bread",
+        "target": "step-knead",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-bread",
+        "target": "step-proof",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-bread",
+        "target": "step-bake",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-bread",
+        "target": "plan-finish",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-bread",
+        "target": "archived-note",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "step-bake",
+        "target": "derived-roll",
+        "sourceBlockLabel": "焼き上がり を取り出す",
+        "relation": "derived"
+      },
+      {
+        "source": "memo:memo-3",
+        "target": "step-bake",
+        "relation": "used",
+        "weak": true
+      }
+    ]
+  },
+  "oneHop": {
+    "nodes": [
+      {
+        "id": "step-bake",
+        "title": "焼成",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "plan-bread",
+        "title": "パンの計画",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "derived-roll",
+        "title": "ロールパンの作り方",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      }
+    ],
+    "edges": [
+      {
+        "source": "plan-bread",
+        "target": "step-bake",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "step-bake",
+        "target": "derived-roll",
+        "sourceBlockLabel": "焼き上がり を取り出す",
+        "relation": "derived"
+      }
+    ]
+  }
+}

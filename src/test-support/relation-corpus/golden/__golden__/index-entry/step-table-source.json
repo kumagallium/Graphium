@@ -1,0 +1,71 @@
+{
+  "entry": {
+    "app": {
+      "noteId": "step-table-source",
+      "title": "表の取り込み元の見本",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-03-02T10:31:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "steps": [
+        {
+          "blockId": "s-tbl",
+          "text": "計量してこねる"
+        }
+      ],
+      "labels": [
+        {
+          "blockId": "tbl-ingredients",
+          "label": "material",
+          "preview": "名前 量 強力粉 300g 水 200g"
+        },
+        {
+          "blockId": "tbl-outputs",
+          "label": "output",
+          "preview": "名前 重さ 生地 480g"
+        },
+        {
+          "blockId": "tbl-params",
+          "label": "attribute",
+          "preview": "温度 時間 25℃ 10分"
+        }
+      ],
+      "outgoingLinks": [],
+      "kind": "note"
+    },
+    "raw": {
+      "noteId": "step-table-source",
+      "title": "表の取り込み元の見本",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-04-01T00:00:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "steps": [
+        {
+          "blockId": "s-tbl",
+          "text": "計量してこねる"
+        }
+      ],
+      "labels": [
+        {
+          "blockId": "tbl-ingredients",
+          "label": "material",
+          "preview": "名前 量 強力粉 300g 水 200g"
+        },
+        {
+          "blockId": "tbl-outputs",
+          "label": "output",
+          "preview": "名前 重さ 生地 480g"
+        },
+        {
+          "blockId": "tbl-params",
+          "label": "attribute",
+          "preview": "温度 時間 25℃ 10分"
+        }
+      ],
+      "outgoingLinks": [],
+      "kind": "note"
+    }
+  },
+  "incomingReferences": []
+}

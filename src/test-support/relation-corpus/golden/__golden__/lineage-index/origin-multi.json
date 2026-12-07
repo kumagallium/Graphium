@@ -1,0 +1,132 @@
+{
+  "indexOnly": {
+    "upstreamOf": [
+      {
+        "noteId": "note-a",
+        "title": "",
+        "type": "derived_from",
+        "layer": "prov",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      }
+    ],
+    "downstreamOf": [],
+    "connectionsOf": [],
+    "upstreamKnowledgeOf": [],
+    "downstreamKnowledgeOf": [],
+    "traceLineage": {
+      "noteId": "origin-multi",
+      "upstream": [
+        {
+          "noteId": "note-a",
+          "title": "ノートA",
+          "depth": 1,
+          "fromId": "origin-multi",
+          "via": {
+            "type": "derived_from",
+            "layer": "prov",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        }
+      ],
+      "downstream": [],
+      "connections": []
+    }
+  },
+  "oldIndex": {
+    "upstreamOf": [
+      {
+        "noteId": "note-a",
+        "title": "",
+        "type": "derived_from",
+        "layer": "prov",
+        "sourceBlockId": "p-note-a",
+        "targetBlockId": "p-note-a"
+      },
+      {
+        "noteId": "pdf:file-pdf-1",
+        "title": "pdf:file-pdf-1",
+        "type": "used",
+        "layer": "prov",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "document:file-doc-1",
+        "title": "document:file-doc-1",
+        "type": "used",
+        "layer": "prov",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "url:https://example.com/multi",
+        "title": "url:https://example.com/multi",
+        "type": "used",
+        "layer": "prov",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      }
+    ],
+    "downstreamOf": [],
+    "connectionsOf": [],
+    "upstreamKnowledgeOf": [],
+    "downstreamKnowledgeOf": [],
+    "traceLineage": {
+      "noteId": "origin-multi",
+      "upstream": [
+        {
+          "noteId": "note-a",
+          "title": "ノートA",
+          "depth": 1,
+          "fromId": "origin-multi",
+          "via": {
+            "type": "derived_from",
+            "layer": "prov",
+            "sourceBlockId": "p-note-a",
+            "targetBlockId": "p-note-a"
+          }
+        },
+        {
+          "noteId": "pdf:file-pdf-1",
+          "title": "pdf:file-pdf-1",
+          "depth": 1,
+          "fromId": "origin-multi",
+          "via": {
+            "type": "used",
+            "layer": "prov",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "document:file-doc-1",
+          "title": "document:file-doc-1",
+          "depth": 1,
+          "fromId": "origin-multi",
+          "via": {
+            "type": "used",
+            "layer": "prov",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "url:https://example.com/multi",
+          "title": "url:https://example.com/multi",
+          "depth": 1,
+          "fromId": "origin-multi",
+          "via": {
+            "type": "used",
+            "layer": "prov",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        }
+      ],
+      "downstream": [],
+      "connections": []
+    }
+  }
+}

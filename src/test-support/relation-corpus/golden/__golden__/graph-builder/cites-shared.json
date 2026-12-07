@@ -1,0 +1,38 @@
+{
+  "noteGraph": {
+    "nodes": [
+      {
+        "id": "cites-shared",
+        "title": "共有を引用したノート",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      }
+    ],
+    "edges": []
+  },
+  "noteGraphWithMemos": {
+    "nodes": [
+      {
+        "id": "cites-shared",
+        "title": "共有を引用したノート",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      }
+    ],
+    "edges": []
+  },
+  "oneHop": {
+    "nodes": [
+      {
+        "id": "cites-shared",
+        "title": "共有を引用したノート",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      }
+    ],
+    "edges": []
+  }
+}

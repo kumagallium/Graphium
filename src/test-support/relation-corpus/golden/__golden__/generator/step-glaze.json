@@ -1,0 +1,44 @@
+{
+  "app": {
+    "@context": {
+      "prov": "http://www.w3.org/ns/prov#",
+      "graphium": "https://kumagallium.github.io/Graphium/ns#",
+      "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+      "xsd": "http://www.w3.org/2001/XMLSchema#"
+    },
+    "@graph": [
+      {
+        "@id": "activity_s-glaze",
+        "@type": "prov:Activity",
+        "rdfs:label": "塗る",
+        "graphium:blockId": "s-glaze",
+        "prov:used": [
+          {
+            "@id": "inline_material_ent_egg"
+          }
+        ],
+        "rdfs:comment": "溶き卵 を表面に塗る"
+      },
+      {
+        "@id": "inline_material_ent_egg",
+        "@type": "prov:Entity",
+        "rdfs:label": "溶き卵",
+        "graphium:blockId": "p-glaze-1",
+        "graphium:phase": "execution",
+        "graphium:entityType": "material"
+      }
+    ],
+    "graphium:crossNoteLinks": [
+      {
+        "linkId": "pl-glaze",
+        "type": "informed_by",
+        "sourceBlockId": "s-glaze",
+        "targetNoteId": "step-bake",
+        "targetBlockId": "s-bake",
+        "targetEntityId": "ent_loaf",
+        "activityId": "activity_s-glaze"
+      }
+    ]
+  },
+  "raw": "<app と同じ>"
+}

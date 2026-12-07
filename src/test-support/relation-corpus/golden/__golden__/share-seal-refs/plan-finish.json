@@ -1,0 +1,13 @@
+{
+  "referencedSourceIds": {
+    "app": [
+      "step-glaze"
+    ],
+    "raw": "<app と同じ>"
+  },
+  "sealMediaRefs": {
+    "serverFs": {},
+    "filesystem": {}
+  },
+  "blockMediaNames": {}
+}

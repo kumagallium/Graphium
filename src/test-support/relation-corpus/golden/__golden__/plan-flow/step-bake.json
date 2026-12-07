@@ -1,0 +1,27 @@
+{
+  "rows": [],
+  "flow": {
+    "graph": {
+      "steps": [],
+      "entities": [],
+      "edges": []
+    },
+    "truncated": false,
+    "brokenCount": 0,
+    "unresolvedPlanned": []
+  },
+  "operationNoteIds": [
+    "step-proof",
+    "step-knead",
+    "derived-roll"
+  ],
+  "planNotesOfThis": [
+    "plan-bread"
+  ],
+  "crossNoteReferencesToThis": [
+    {
+      "fromNoteId": "step-glaze",
+      "linkId": "pl-glaze"
+    }
+  ]
+}

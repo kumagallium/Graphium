@@ -1,0 +1,96 @@
+{
+  "app": {
+    "@context": {
+      "prov": "http://www.w3.org/ns/prov#",
+      "graphium": "https://kumagallium.github.io/Graphium/ns#",
+      "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+      "xsd": "http://www.w3.org/2001/XMLSchema#"
+    },
+    "@graph": [
+      {
+        "@id": "activity_s-proof",
+        "@type": "prov:Activity",
+        "rdfs:label": "一次発酵",
+        "graphium:blockId": "s-proof",
+        "prov:used": [
+          {
+            "@id": "inline_material_ent_dough_in"
+          },
+          {
+            "@id": "inline_tool_ent_proofer"
+          }
+        ],
+        "rdfs:comment": "生地 を 発酵器 で 60 分寝かせる"
+      },
+      {
+        "@id": "activity_s-proof2",
+        "@type": "prov:Activity",
+        "rdfs:label": "ガス抜き",
+        "graphium:blockId": "s-proof2",
+        "prov:used": [
+          {
+            "@id": "result_synthetic_s-proof"
+          }
+        ],
+        "rdfs:comment": "軽く押してガスを抜き、丸めた生地"
+      },
+      {
+        "@id": "inline_material_ent_dough_in",
+        "@type": "prov:Entity",
+        "rdfs:label": "生地",
+        "graphium:blockId": "p-proof-1",
+        "graphium:phase": "execution",
+        "graphium:entityType": "material"
+      },
+      {
+        "@id": "inline_tool_ent_proofer",
+        "@type": "prov:Entity",
+        "rdfs:label": "発酵器",
+        "graphium:blockId": "p-proof-1",
+        "graphium:phase": "execution",
+        "graphium:entityType": "tool"
+      },
+      {
+        "@id": "inline_output_ent_round",
+        "@type": "prov:Entity",
+        "rdfs:label": "丸めた生地",
+        "graphium:blockId": "p-proof-2",
+        "graphium:phase": "execution",
+        "prov:wasGeneratedBy": [
+          {
+            "@id": "activity_s-proof2"
+          }
+        ]
+      },
+      {
+        "@id": "result_synthetic_s-proof",
+        "@type": "prov:Entity",
+        "rdfs:label": "一次発酵 の結果",
+        "graphium:blockId": "s-proof",
+        "prov:wasGeneratedBy": [
+          {
+            "@id": "activity_s-proof"
+          }
+        ]
+      }
+    ],
+    "graphium:crossNoteLinks": [
+      {
+        "linkId": "pl-cross",
+        "type": "informed_by",
+        "sourceBlockId": "s-proof",
+        "targetNoteId": "step-knead",
+        "targetBlockId": "p-knead-1",
+        "targetEntityId": "ent_dough",
+        "activityId": "activity_s-proof",
+        "targetEntityStable": true,
+        "targetEntityIndex": 0,
+        "targetEntityCount": 1,
+        "targetEntityLabel": "生地",
+        "targetNoteTitle": "仕込み",
+        "targetStepTitle": "こねる"
+      }
+    ]
+  },
+  "raw": "<app と同じ>"
+}

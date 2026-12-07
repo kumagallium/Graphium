@@ -1,0 +1,307 @@
+{
+  "noteGraph": {
+    "nodes": [
+      {
+        "id": "future-same-version",
+        "title": "知らない欄のあるノート",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "note-a",
+        "title": "ノートA",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "url:https://example.com/future",
+        "title": "https://example.com/future",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "url",
+        "externalUrl": "https://example.com/future"
+      },
+      {
+        "id": "mentions-hub",
+        "title": "つながりの見本",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "origin-multi",
+        "title": "出どころが多いノート",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "claim-archived",
+        "title": "しまった知見",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "claim"
+      },
+      {
+        "id": "topic-bread",
+        "title": "パンの発酵",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "topic"
+      },
+      {
+        "id": "legacy-v1",
+        "title": "古い形 v1",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "future-newer-version",
+        "title": "知らない欄のあるノート",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      }
+    ],
+    "edges": [
+      {
+        "source": "mentions-hub",
+        "target": "note-a",
+        "sourceBlockLabel": "参照: @ノートA",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "claim-archived",
+        "sourceBlockLabel": "@捨てた知見 と @しまった知見",
+        "relation": "reference"
+      },
+      {
+        "source": "note-a",
+        "target": "origin-multi",
+        "sourceBlockLabel": "ノートAの本文",
+        "relation": "derived"
+      },
+      {
+        "source": "note-a",
+        "target": "claim-archived",
+        "relation": "derived"
+      },
+      {
+        "source": "claim-archived",
+        "target": "topic-bread",
+        "relation": "derived"
+      },
+      {
+        "source": "note-a",
+        "target": "topic-bread",
+        "relation": "derived"
+      },
+      {
+        "source": "legacy-v1",
+        "target": "note-a",
+        "sourceBlockLabel": "強力粉 300g",
+        "relation": "reference"
+      },
+      {
+        "source": "future-same-version",
+        "target": "note-a",
+        "sourceBlockLabel": "参照: @ノートA",
+        "relation": "reference"
+      },
+      {
+        "source": "url:https://example.com/future",
+        "target": "future-same-version",
+        "relation": "used"
+      },
+      {
+        "source": "future-newer-version",
+        "target": "note-a",
+        "sourceBlockLabel": "参照: @ノートA",
+        "relation": "reference"
+      },
+      {
+        "source": "url:https://example.com/future",
+        "target": "future-newer-version",
+        "relation": "used"
+      }
+    ]
+  },
+  "noteGraphWithMemos": {
+    "nodes": [
+      {
+        "id": "future-same-version",
+        "title": "知らない欄のあるノート",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "note-a",
+        "title": "ノートA",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "url:https://example.com/future",
+        "title": "https://example.com/future",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "url",
+        "externalUrl": "https://example.com/future"
+      },
+      {
+        "id": "mentions-hub",
+        "title": "つながりの見本",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "origin-multi",
+        "title": "出どころが多いノート",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "claim-archived",
+        "title": "しまった知見",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "claim"
+      },
+      {
+        "id": "topic-bread",
+        "title": "パンの発酵",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "topic"
+      },
+      {
+        "id": "legacy-v1",
+        "title": "古い形 v1",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "future-newer-version",
+        "title": "知らない欄のあるノート",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      }
+    ],
+    "edges": [
+      {
+        "source": "mentions-hub",
+        "target": "note-a",
+        "sourceBlockLabel": "参照: @ノートA",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "claim-archived",
+        "sourceBlockLabel": "@捨てた知見 と @しまった知見",
+        "relation": "reference"
+      },
+      {
+        "source": "note-a",
+        "target": "origin-multi",
+        "sourceBlockLabel": "ノートAの本文",
+        "relation": "derived"
+      },
+      {
+        "source": "note-a",
+        "target": "claim-archived",
+        "relation": "derived"
+      },
+      {
+        "source": "claim-archived",
+        "target": "topic-bread",
+        "relation": "derived"
+      },
+      {
+        "source": "note-a",
+        "target": "topic-bread",
+        "relation": "derived"
+      },
+      {
+        "source": "legacy-v1",
+        "target": "note-a",
+        "sourceBlockLabel": "強力粉 300g",
+        "relation": "reference"
+      },
+      {
+        "source": "future-same-version",
+        "target": "note-a",
+        "sourceBlockLabel": "参照: @ノートA",
+        "relation": "reference"
+      },
+      {
+        "source": "url:https://example.com/future",
+        "target": "future-same-version",
+        "relation": "used"
+      },
+      {
+        "source": "future-newer-version",
+        "target": "note-a",
+        "sourceBlockLabel": "参照: @ノートA",
+        "relation": "reference"
+      },
+      {
+        "source": "url:https://example.com/future",
+        "target": "future-newer-version",
+        "relation": "used"
+      }
+    ]
+  },
+  "oneHop": {
+    "nodes": [
+      {
+        "id": "future-same-version",
+        "title": "知らない欄のあるノート",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "note-a",
+        "title": "ノートA",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "url:https://example.com/future",
+        "title": "https://example.com/future",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "url",
+        "externalUrl": "https://example.com/future"
+      }
+    ],
+    "edges": [
+      {
+        "source": "future-same-version",
+        "target": "note-a",
+        "sourceBlockLabel": "参照: @ノートA",
+        "relation": "reference"
+      },
+      {
+        "source": "url:https://example.com/future",
+        "target": "future-same-version",
+        "relation": "used"
+      }
+    ]
+  }
+}

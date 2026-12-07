@@ -1,0 +1,84 @@
+{
+  "app": {
+    "@context": {
+      "prov": "http://www.w3.org/ns/prov#",
+      "graphium": "https://kumagallium.github.io/Graphium/ns#",
+      "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+      "xsd": "http://www.w3.org/2001/XMLSchema#"
+    },
+    "@graph": [
+      {
+        "@id": "activity_h-1",
+        "@type": "prov:Activity",
+        "rdfs:label": "焼く",
+        "graphium:blockId": "h-1",
+        "prov:used": [
+          {
+            "@id": "inline_material_ent_p-1"
+          }
+        ],
+        "rdfs:comment": "丸めた生地\n焼き上がり"
+      },
+      {
+        "@id": "inline_material_ent_p-1",
+        "@type": "prov:Entity",
+        "rdfs:label": "丸めた生地",
+        "graphium:blockId": "p-1",
+        "graphium:phase": "execution",
+        "graphium:entityType": "material"
+      },
+      {
+        "@id": "inline_output_ent_p-2",
+        "@type": "prov:Entity",
+        "rdfs:label": "焼き上がり",
+        "graphium:blockId": "p-2",
+        "graphium:phase": "execution",
+        "prov:wasGeneratedBy": [
+          {
+            "@id": "activity_h-1"
+          }
+        ]
+      }
+    ]
+  },
+  "raw": {
+    "@context": {
+      "prov": "http://www.w3.org/ns/prov#",
+      "graphium": "https://kumagallium.github.io/Graphium/ns#",
+      "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+      "xsd": "http://www.w3.org/2001/XMLSchema#"
+    },
+    "@graph": [
+      {
+        "@id": "activity_h-1",
+        "@type": "prov:Activity",
+        "rdfs:label": "焼く",
+        "graphium:blockId": "h-1",
+        "prov:used": [
+          {
+            "@id": "entity_p-1"
+          }
+        ],
+        "rdfs:comment": "[result] 焼き上がり"
+      },
+      {
+        "@id": "entity_p-1",
+        "@type": "prov:Entity",
+        "rdfs:label": "丸めた生地",
+        "graphium:blockId": "p-1",
+        "graphium:entityType": "material"
+      },
+      {
+        "@id": "block_p-2",
+        "@type": "prov:Entity",
+        "rdfs:label": "焼き上がり",
+        "graphium:blockId": "p-2",
+        "prov:wasGeneratedBy": [
+          {
+            "@id": "activity_h-1"
+          }
+        ]
+      }
+    ]
+  }
+}

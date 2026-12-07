@@ -1,0 +1,38 @@
+{
+  "tree": {
+    "id": "cites-shared",
+    "title": "共有を引用したノート",
+    "navId": "cites-shared",
+    "isCurrent": true,
+    "kind": "note",
+    "depth": 0,
+    "relations": [],
+    "parents": []
+  },
+  "stack": {
+    "nodes": {
+      "cites-shared": {
+        "id": "cites-shared",
+        "title": "共有を引用したノート",
+        "isCurrent": true,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "cites-shared"
+        },
+        "kind": "text",
+        "body": ""
+      }
+    },
+    "rootId": "cites-shared",
+    "initialPath": [
+      "cites-shared"
+    ]
+  },
+  "levelFlows": {
+    "cites-shared": {
+      "kind": "none"
+    }
+  }
+}

@@ -1,0 +1,129 @@
+{
+  "tree": {
+    "id": "step-table-source",
+    "title": "表の取り込み元の見本",
+    "navId": "step-table-source",
+    "isCurrent": true,
+    "kind": "note",
+    "depth": 0,
+    "relations": [],
+    "parents": []
+  },
+  "stack": {
+    "nodes": {
+      "step-table-source": {
+        "id": "step-table-source",
+        "title": "表の取り込み元の見本",
+        "isCurrent": true,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "step-table-source"
+        },
+        "kind": "proc",
+        "steps": [
+          {
+            "name": "計量してこねる"
+          }
+        ],
+        "outputs": [
+          "生地"
+        ]
+      }
+    },
+    "rootId": "step-table-source",
+    "initialPath": [
+      "step-table-source"
+    ]
+  },
+  "levelFlows": {
+    "step-table-source": {
+      "kind": "note",
+      "graph": {
+        "steps": [
+          {
+            "id": "s-tbl",
+            "name": "計量してこねる",
+            "params": [
+              {
+                "label": "温度: 25℃"
+              },
+              {
+                "label": "時間: 10分"
+              }
+            ]
+          }
+        ],
+        "edges": [
+          {
+            "id": "used-entity_tbl-ingredients_強力粉->s-tbl",
+            "kind": "used",
+            "source": "entity_tbl-ingredients_強力粉",
+            "target": "s-tbl"
+          },
+          {
+            "id": "used-entity_tbl-ingredients_水->s-tbl",
+            "kind": "used",
+            "source": "entity_tbl-ingredients_水",
+            "target": "s-tbl"
+          },
+          {
+            "id": "gen-s-tbl->result_tbl-outputs_生地",
+            "kind": "generates",
+            "source": "s-tbl",
+            "target": "result_tbl-outputs_生地"
+          }
+        ],
+        "entities": [
+          {
+            "id": "entity_tbl-ingredients_強力粉",
+            "label": "強力粉",
+            "kind": "material",
+            "tableRef": {
+              "blockId": "tbl-ingredients",
+              "rowName": "強力粉"
+            },
+            "rowIdentity": "row_i_flour",
+            "attrs": [
+              {
+                "label": "量: 300g"
+              }
+            ]
+          },
+          {
+            "id": "entity_tbl-ingredients_水",
+            "label": "水",
+            "kind": "material",
+            "tableRef": {
+              "blockId": "tbl-ingredients",
+              "rowName": "水"
+            },
+            "rowIdentity": "row_i_water",
+            "attrs": [
+              {
+                "label": "量: 200g"
+              }
+            ]
+          },
+          {
+            "id": "result_tbl-outputs_生地",
+            "label": "生地",
+            "kind": "output",
+            "tableRef": {
+              "blockId": "tbl-outputs",
+              "rowName": "生地"
+            },
+            "rowIdentity": "row_o_dough",
+            "attrs": [
+              {
+                "label": "重さ: 480g"
+              }
+            ]
+          }
+        ]
+      },
+      "layoutScope": "prov:step-table-source"
+    }
+  }
+}

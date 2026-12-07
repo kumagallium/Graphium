@@ -1,0 +1,18 @@
+{
+  "referencedSourceIds": {
+    "app": [
+      "step-knead",
+      "pdf:file-pdf-1"
+    ],
+    "raw": "<app と同じ>"
+  },
+  "sealMediaRefs": {
+    "serverFs": {
+      "file-pdf-1": []
+    },
+    "filesystem": {
+      "file-pdf-1": []
+    }
+  },
+  "blockMediaNames": {}
+}

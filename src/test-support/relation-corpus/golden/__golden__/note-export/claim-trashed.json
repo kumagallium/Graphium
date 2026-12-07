@@ -1,0 +1,282 @@
+{
+  "app": {
+    "@context": [
+      {
+        "prov": "http://www.w3.org/ns/prov#",
+        "xsd": "http://www.w3.org/2001/XMLSchema#",
+        "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+        "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+        "graphium": "https://kumagallium.github.io/Graphium/ns#",
+        "foaf": "http://xmlns.com/foaf/0.1/",
+        "dcterms": "http://purl.org/dc/terms/",
+        "Entity": "prov:Entity",
+        "Activity": "prov:Activity",
+        "Agent": "prov:Agent",
+        "Bundle": "prov:Bundle",
+        "Usage": "prov:Usage",
+        "Generation": "prov:Generation",
+        "Derivation": "prov:Derivation",
+        "Association": "prov:Association",
+        "Attribution": "prov:Attribution",
+        "label": {
+          "@id": "rdfs:label"
+        },
+        "type": {
+          "@id": "rdf:type",
+          "@type": "@id"
+        },
+        "activity": {
+          "@id": "prov:activity",
+          "@type": "@id"
+        },
+        "entity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "agent": {
+          "@id": "prov:agent",
+          "@type": "@id"
+        },
+        "usedEntity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "generatedEntity": {
+          "@reverse": "prov:qualifiedDerivation",
+          "@type": "@id"
+        },
+        "startTime": {
+          "@id": "prov:startedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "endTime": {
+          "@id": "prov:endedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "p-plan": "http://purl.org/net/p-plan#",
+        "oa": "http://www.w3.org/ns/oa#",
+        "dc": "http://purl.org/dc/elements/1.1/",
+        "owl": "http://www.w3.org/2002/07/owl#"
+      },
+      "https://openprovenance.org/prov-jsonld/context.jsonld"
+    ],
+    "@graph": [
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/claim-trashed",
+        "label": [
+          {
+            "@value": "捨てた知見"
+          }
+        ],
+        "prov:wasInfluencedBy": [
+          {
+            "@id": "graphium:note/claim-gluten"
+          }
+        ]
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/claim-trashed/text/1391e1c3e90e60ea19e00d2d2398d9c6644d3e272eef965c7fb27fcb5ab92f11",
+        "prov:specializationOf": {
+          "@id": "graphium:note/claim-trashed"
+        },
+        "prov:value": "捨てた知見の本文",
+        "dc:format": "text/plain",
+        "label": [
+          {
+            "@value": "捨てた知見"
+          }
+        ],
+        "prov:generatedAtTime": {
+          "@value": "2026-03-02T10:30:00.000Z",
+          "@type": "xsd:dateTime"
+        }
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:wiki/%E6%8D%A8%E3%81%A6%E3%81%9F%E7%9F%A5%E8%A6%8B",
+        "label": [
+          {
+            "@value": "捨てた知見"
+          }
+        ],
+        "graphium:wikiKind": "claim",
+        "graphium:wikiStatus": "active",
+        "graphium:generatedAt": "2026-03-03T09:00:00.000Z",
+        "graphium:generatedBy": "assistant-model",
+        "graphium:noteId": "claim-trashed"
+      },
+      {
+        "@type": "Derivation",
+        "@id": "_:wiki_deriv_%E6%8D%A8%E3%81%A6%E3%81%9F%E7%9F%A5%E8%A6%8B_step-knead",
+        "generatedEntity": "graphium:wiki/%E6%8D%A8%E3%81%A6%E3%81%9F%E7%9F%A5%E8%A6%8B",
+        "usedEntity": "graphium:note/step-knead"
+      },
+      {
+        "@type": "Attribution",
+        "@id": "_:wiki_attr_%E6%8D%A8%E3%81%A6%E3%81%9F%E7%9F%A5%E8%A6%8B",
+        "entity": "graphium:wiki/%E6%8D%A8%E3%81%A6%E3%81%9F%E7%9F%A5%E8%A6%8B",
+        "agent": "graphium:agent/assistant-model"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-knead",
+        "label": [
+          {
+            "@value": "step-knead"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "Agent",
+        "@id": "graphium:agent/assistant-model",
+        "label": [
+          {
+            "@value": "assistant-model"
+          }
+        ],
+        "graphium:agentType": "ai"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/claim-gluten",
+        "label": [
+          {
+            "@value": "claim-gluten"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "prov:SoftwareAgent",
+        "@id": "graphium:generator",
+        "label": [
+          {
+            "@value": "Graphium"
+          }
+        ],
+        "graphium:appVersion": "<appVersion>",
+        "graphium:projectionVersion": 5
+      }
+    ]
+  },
+  "mcp": {
+    "@context": [
+      {
+        "prov": "http://www.w3.org/ns/prov#",
+        "xsd": "http://www.w3.org/2001/XMLSchema#",
+        "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+        "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+        "graphium": "https://kumagallium.github.io/Graphium/ns#",
+        "foaf": "http://xmlns.com/foaf/0.1/",
+        "dcterms": "http://purl.org/dc/terms/",
+        "Entity": "prov:Entity",
+        "Activity": "prov:Activity",
+        "Agent": "prov:Agent",
+        "Bundle": "prov:Bundle",
+        "Usage": "prov:Usage",
+        "Generation": "prov:Generation",
+        "Derivation": "prov:Derivation",
+        "Association": "prov:Association",
+        "Attribution": "prov:Attribution",
+        "label": {
+          "@id": "rdfs:label"
+        },
+        "type": {
+          "@id": "rdf:type",
+          "@type": "@id"
+        },
+        "activity": {
+          "@id": "prov:activity",
+          "@type": "@id"
+        },
+        "entity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "agent": {
+          "@id": "prov:agent",
+          "@type": "@id"
+        },
+        "usedEntity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "generatedEntity": {
+          "@reverse": "prov:qualifiedDerivation",
+          "@type": "@id"
+        },
+        "startTime": {
+          "@id": "prov:startedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "endTime": {
+          "@id": "prov:endedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "p-plan": "http://purl.org/net/p-plan#",
+        "oa": "http://www.w3.org/ns/oa#",
+        "dc": "http://purl.org/dc/elements/1.1/",
+        "owl": "http://www.w3.org/2002/07/owl#"
+      },
+      "https://openprovenance.org/prov-jsonld/context.jsonld"
+    ],
+    "@graph": [
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/claim-trashed",
+        "label": [
+          {
+            "@value": "捨てた知見"
+          }
+        ],
+        "prov:wasInfluencedBy": [
+          {
+            "@id": "graphium:note/claim-gluten"
+          }
+        ]
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/claim-trashed/text/1391e1c3e90e60ea19e00d2d2398d9c6644d3e272eef965c7fb27fcb5ab92f11",
+        "prov:specializationOf": {
+          "@id": "graphium:note/claim-trashed"
+        },
+        "prov:value": "捨てた知見の本文",
+        "dc:format": "text/plain",
+        "label": [
+          {
+            "@value": "捨てた知見"
+          }
+        ],
+        "prov:generatedAtTime": {
+          "@value": "2026-03-02T10:30:00.000Z",
+          "@type": "xsd:dateTime"
+        }
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/claim-gluten",
+        "label": [
+          {
+            "@value": "claim-gluten"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "prov:SoftwareAgent",
+        "@id": "graphium:generator",
+        "label": [
+          {
+            "@value": "Graphium"
+          }
+        ],
+        "graphium:appVersion": "<appVersion>",
+        "graphium:projectionVersion": 5
+      }
+    ]
+  }
+}

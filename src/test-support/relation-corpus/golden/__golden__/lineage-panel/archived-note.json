@@ -1,0 +1,38 @@
+{
+  "tree": {
+    "id": "archived-note",
+    "title": "しまったメモ",
+    "navId": "archived-note",
+    "isCurrent": true,
+    "kind": "note",
+    "depth": 0,
+    "relations": [],
+    "parents": []
+  },
+  "stack": {
+    "nodes": {
+      "archived-note": {
+        "id": "archived-note",
+        "title": "しまったメモ",
+        "isCurrent": true,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "archived-note"
+        },
+        "kind": "text",
+        "body": "しまったメモのメモ"
+      }
+    },
+    "rootId": "archived-note",
+    "initialPath": [
+      "archived-note"
+    ]
+  },
+  "levelFlows": {
+    "archived-note": {
+      "kind": "none"
+    }
+  }
+}

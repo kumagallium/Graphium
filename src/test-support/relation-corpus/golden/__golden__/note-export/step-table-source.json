@@ -1,0 +1,552 @@
+{
+  "app": {
+    "@context": [
+      {
+        "prov": "http://www.w3.org/ns/prov#",
+        "xsd": "http://www.w3.org/2001/XMLSchema#",
+        "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+        "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+        "graphium": "https://kumagallium.github.io/Graphium/ns#",
+        "foaf": "http://xmlns.com/foaf/0.1/",
+        "dcterms": "http://purl.org/dc/terms/",
+        "Entity": "prov:Entity",
+        "Activity": "prov:Activity",
+        "Agent": "prov:Agent",
+        "Bundle": "prov:Bundle",
+        "Usage": "prov:Usage",
+        "Generation": "prov:Generation",
+        "Derivation": "prov:Derivation",
+        "Association": "prov:Association",
+        "Attribution": "prov:Attribution",
+        "label": {
+          "@id": "rdfs:label"
+        },
+        "type": {
+          "@id": "rdf:type",
+          "@type": "@id"
+        },
+        "activity": {
+          "@id": "prov:activity",
+          "@type": "@id"
+        },
+        "entity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "agent": {
+          "@id": "prov:agent",
+          "@type": "@id"
+        },
+        "usedEntity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "generatedEntity": {
+          "@reverse": "prov:qualifiedDerivation",
+          "@type": "@id"
+        },
+        "startTime": {
+          "@id": "prov:startedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "endTime": {
+          "@id": "prov:endedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "p-plan": "http://purl.org/net/p-plan#",
+        "oa": "http://www.w3.org/ns/oa#",
+        "dc": "http://purl.org/dc/elements/1.1/",
+        "owl": "http://www.w3.org/2002/07/owl#"
+      },
+      "https://openprovenance.org/prov-jsonld/context.jsonld"
+    ],
+    "@graph": [
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-table-source",
+        "label": [
+          {
+            "@value": "表の取り込み元の見本"
+          }
+        ]
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-table-source/text/e5b7ded7137e39a4168036382d3e5c11d8d15749725ef60bbee532ca3bf9122b",
+        "prov:specializationOf": {
+          "@id": "graphium:note/step-table-source"
+        },
+        "prov:value": "計量してこねる\n名前 | 量\n強力粉 | 300g\n水 | 200g\n名前 | 重さ\n生地 | 480g\n温度 | 時間\n25℃ | 10分",
+        "dc:format": "text/plain",
+        "label": [
+          {
+            "@value": "表の取り込み元の見本"
+          }
+        ],
+        "prov:generatedAtTime": {
+          "@value": "2026-03-02T10:30:00.000Z",
+          "@type": "xsd:dateTime"
+        }
+      },
+      {
+        "@type": "Activity",
+        "@id": "graphium:note/step-table-source/activity_s-tbl",
+        "label": [
+          {
+            "@value": "計量してこねる"
+          }
+        ],
+        "rdfs:comment": "[attribute] 温度 | 時間\n25℃ | 10分",
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/step-table-source"
+        },
+        "graphium:blockId": "s-tbl",
+        "graphium:温度": "25℃",
+        "graphium:時間": "10分"
+      },
+      {
+        "@type": "Usage",
+        "@id": "_:note_step_table_source_usage_activity_s-tbl_entity_tbl-ingredients_強力粉",
+        "activity": "graphium:note/step-table-source/activity_s-tbl",
+        "entity": "graphium:note/step-table-source/entity_tbl-ingredients_強力粉"
+      },
+      {
+        "@type": "Usage",
+        "@id": "_:note_step_table_source_usage_activity_s-tbl_entity_tbl-ingredients_水",
+        "activity": "graphium:note/step-table-source/activity_s-tbl",
+        "entity": "graphium:note/step-table-source/entity_tbl-ingredients_水"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-table-source/entity_tbl-ingredients_強力粉",
+        "label": [
+          {
+            "@value": "強力粉"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/step-table-source"
+        },
+        "type": [
+          {
+            "@value": "material"
+          }
+        ],
+        "graphium:blockId": "tbl-ingredients",
+        "graphium:tableRowId": "row_i_flour",
+        "graphium:量": "300g",
+        "graphium:entityType": "material"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-table-source/entity_tbl-ingredients_水",
+        "label": [
+          {
+            "@value": "水"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/step-table-source"
+        },
+        "type": [
+          {
+            "@value": "material"
+          }
+        ],
+        "graphium:blockId": "tbl-ingredients",
+        "graphium:tableRowId": "row_i_water",
+        "graphium:量": "200g",
+        "graphium:entityType": "material"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-table-source/result_tbl-outputs_生地",
+        "label": [
+          {
+            "@value": "生地"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/step-table-source"
+        },
+        "graphium:blockId": "tbl-outputs",
+        "graphium:tableRowId": "row_o_dough",
+        "graphium:重さ": "480g"
+      },
+      {
+        "@type": "Generation",
+        "@id": "_:note_step_table_source_generation_result_tbl-outputs_生地_activity_s-tbl",
+        "entity": "graphium:note/step-table-source/result_tbl-outputs_生地",
+        "activity": "graphium:note/step-table-source/activity_s-tbl"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-table-source/import/tbl-ingredients",
+        "label": [
+          {
+            "@value": "配合.csv"
+          }
+        ],
+        "graphium:meta": [
+          {
+            "rdfs:label": "装置",
+            "rdf:value": "はかり"
+          }
+        ],
+        "graphium:delimiter": ";",
+        "prov:generatedAtTime": {
+          "@value": "2026-02-20T08:00:00.000Z",
+          "@type": "xsd:dateTime"
+        },
+        "prov:wasDerivedFrom": {
+          "@id": "graphium:data/file-csv-3"
+        }
+      },
+      {
+        "@type": [
+          "Entity",
+          "prov:Collection"
+        ],
+        "@id": "graphium:note/step-table-source/collection/tbl-ingredients",
+        "label": [
+          {
+            "@value": "材料表"
+          }
+        ],
+        "prov:hadMember": [
+          {
+            "@id": "graphium:note/step-table-source/entity_tbl-ingredients_強力粉"
+          },
+          {
+            "@id": "graphium:note/step-table-source/entity_tbl-ingredients_水"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/step-table-source"
+        },
+        "prov:wasDerivedFrom": [
+          {
+            "@id": "graphium:note/step-table-source/import/tbl-ingredients"
+          }
+        ]
+      },
+      {
+        "@type": [
+          "Entity",
+          "prov:Collection"
+        ],
+        "@id": "graphium:note/step-table-source/collection/tbl-outputs",
+        "label": [
+          {
+            "@value": "出来上がり"
+          }
+        ],
+        "prov:hadMember": [
+          {
+            "@id": "graphium:note/step-table-source/result_tbl-outputs_生地"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/step-table-source"
+        }
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:data/file-csv-3",
+        "label": [
+          {
+            "@value": "写真の一覧.csv"
+          }
+        ],
+        "graphium:sourceKind": "data",
+        "dc:format": "text/csv"
+      },
+      {
+        "@type": "prov:SoftwareAgent",
+        "@id": "graphium:generator",
+        "label": [
+          {
+            "@value": "Graphium"
+          }
+        ],
+        "graphium:appVersion": "<appVersion>",
+        "graphium:projectionVersion": 5
+      }
+    ]
+  },
+  "mcp": {
+    "@context": [
+      {
+        "prov": "http://www.w3.org/ns/prov#",
+        "xsd": "http://www.w3.org/2001/XMLSchema#",
+        "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+        "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+        "graphium": "https://kumagallium.github.io/Graphium/ns#",
+        "foaf": "http://xmlns.com/foaf/0.1/",
+        "dcterms": "http://purl.org/dc/terms/",
+        "Entity": "prov:Entity",
+        "Activity": "prov:Activity",
+        "Agent": "prov:Agent",
+        "Bundle": "prov:Bundle",
+        "Usage": "prov:Usage",
+        "Generation": "prov:Generation",
+        "Derivation": "prov:Derivation",
+        "Association": "prov:Association",
+        "Attribution": "prov:Attribution",
+        "label": {
+          "@id": "rdfs:label"
+        },
+        "type": {
+          "@id": "rdf:type",
+          "@type": "@id"
+        },
+        "activity": {
+          "@id": "prov:activity",
+          "@type": "@id"
+        },
+        "entity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "agent": {
+          "@id": "prov:agent",
+          "@type": "@id"
+        },
+        "usedEntity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "generatedEntity": {
+          "@reverse": "prov:qualifiedDerivation",
+          "@type": "@id"
+        },
+        "startTime": {
+          "@id": "prov:startedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "endTime": {
+          "@id": "prov:endedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "p-plan": "http://purl.org/net/p-plan#",
+        "oa": "http://www.w3.org/ns/oa#",
+        "dc": "http://purl.org/dc/elements/1.1/",
+        "owl": "http://www.w3.org/2002/07/owl#"
+      },
+      "https://openprovenance.org/prov-jsonld/context.jsonld"
+    ],
+    "@graph": [
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-table-source",
+        "label": [
+          {
+            "@value": "表の取り込み元の見本"
+          }
+        ]
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-table-source/text/e5b7ded7137e39a4168036382d3e5c11d8d15749725ef60bbee532ca3bf9122b",
+        "prov:specializationOf": {
+          "@id": "graphium:note/step-table-source"
+        },
+        "prov:value": "計量してこねる\n名前 | 量\n強力粉 | 300g\n水 | 200g\n名前 | 重さ\n生地 | 480g\n温度 | 時間\n25℃ | 10分",
+        "dc:format": "text/plain",
+        "label": [
+          {
+            "@value": "表の取り込み元の見本"
+          }
+        ],
+        "prov:generatedAtTime": {
+          "@value": "2026-03-02T10:30:00.000Z",
+          "@type": "xsd:dateTime"
+        }
+      },
+      {
+        "@type": "Activity",
+        "@id": "graphium:note/step-table-source/activity_s-tbl",
+        "label": [
+          {
+            "@value": "計量してこねる"
+          }
+        ],
+        "rdfs:comment": "[attribute] 温度 | 時間\n25℃ | 10分",
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/step-table-source"
+        },
+        "graphium:blockId": "s-tbl",
+        "graphium:温度": "25℃",
+        "graphium:時間": "10分"
+      },
+      {
+        "@type": "Usage",
+        "@id": "_:note_step_table_source_usage_activity_s-tbl_entity_tbl-ingredients_強力粉",
+        "activity": "graphium:note/step-table-source/activity_s-tbl",
+        "entity": "graphium:note/step-table-source/entity_tbl-ingredients_強力粉"
+      },
+      {
+        "@type": "Usage",
+        "@id": "_:note_step_table_source_usage_activity_s-tbl_entity_tbl-ingredients_水",
+        "activity": "graphium:note/step-table-source/activity_s-tbl",
+        "entity": "graphium:note/step-table-source/entity_tbl-ingredients_水"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-table-source/entity_tbl-ingredients_強力粉",
+        "label": [
+          {
+            "@value": "強力粉"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/step-table-source"
+        },
+        "type": [
+          {
+            "@value": "material"
+          }
+        ],
+        "graphium:blockId": "tbl-ingredients",
+        "graphium:tableRowId": "row_i_flour",
+        "graphium:量": "300g",
+        "graphium:entityType": "material"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-table-source/entity_tbl-ingredients_水",
+        "label": [
+          {
+            "@value": "水"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/step-table-source"
+        },
+        "type": [
+          {
+            "@value": "material"
+          }
+        ],
+        "graphium:blockId": "tbl-ingredients",
+        "graphium:tableRowId": "row_i_water",
+        "graphium:量": "200g",
+        "graphium:entityType": "material"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-table-source/result_tbl-outputs_生地",
+        "label": [
+          {
+            "@value": "生地"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/step-table-source"
+        },
+        "graphium:blockId": "tbl-outputs",
+        "graphium:tableRowId": "row_o_dough",
+        "graphium:重さ": "480g"
+      },
+      {
+        "@type": "Generation",
+        "@id": "_:note_step_table_source_generation_result_tbl-outputs_生地_activity_s-tbl",
+        "entity": "graphium:note/step-table-source/result_tbl-outputs_生地",
+        "activity": "graphium:note/step-table-source/activity_s-tbl"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-table-source/import/tbl-ingredients",
+        "label": [
+          {
+            "@value": "配合.csv"
+          }
+        ],
+        "graphium:meta": [
+          {
+            "rdfs:label": "装置",
+            "rdf:value": "はかり"
+          }
+        ],
+        "graphium:delimiter": ";",
+        "prov:generatedAtTime": {
+          "@value": "2026-02-20T08:00:00.000Z",
+          "@type": "xsd:dateTime"
+        },
+        "prov:wasDerivedFrom": {
+          "@id": "graphium:data/file-csv-3"
+        }
+      },
+      {
+        "@type": [
+          "Entity",
+          "prov:Collection"
+        ],
+        "@id": "graphium:note/step-table-source/collection/tbl-ingredients",
+        "label": [
+          {
+            "@value": "材料表"
+          }
+        ],
+        "prov:hadMember": [
+          {
+            "@id": "graphium:note/step-table-source/entity_tbl-ingredients_強力粉"
+          },
+          {
+            "@id": "graphium:note/step-table-source/entity_tbl-ingredients_水"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/step-table-source"
+        },
+        "prov:wasDerivedFrom": [
+          {
+            "@id": "graphium:note/step-table-source/import/tbl-ingredients"
+          }
+        ]
+      },
+      {
+        "@type": [
+          "Entity",
+          "prov:Collection"
+        ],
+        "@id": "graphium:note/step-table-source/collection/tbl-outputs",
+        "label": [
+          {
+            "@value": "出来上がり"
+          }
+        ],
+        "prov:hadMember": [
+          {
+            "@id": "graphium:note/step-table-source/result_tbl-outputs_生地"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/step-table-source"
+        }
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:data/file-csv-3",
+        "label": [
+          {
+            "@value": "写真の一覧.csv"
+          }
+        ],
+        "graphium:sourceKind": "data",
+        "dc:format": "text/csv"
+      },
+      {
+        "@type": "prov:SoftwareAgent",
+        "@id": "graphium:generator",
+        "label": [
+          {
+            "@value": "Graphium"
+          }
+        ],
+        "graphium:appVersion": "<appVersion>",
+        "graphium:projectionVersion": 5
+      }
+    ]
+  }
+}

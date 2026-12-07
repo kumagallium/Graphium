@@ -1,0 +1,90 @@
+{
+  "tree": {
+    "id": "multi-page",
+    "title": "2 ページあるノート",
+    "navId": "multi-page",
+    "isCurrent": true,
+    "kind": "note",
+    "depth": 0,
+    "relations": [],
+    "parents": []
+  },
+  "stack": {
+    "nodes": {
+      "multi-page": {
+        "id": "multi-page",
+        "title": "2 ページあるノート",
+        "isCurrent": true,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "multi-page"
+        },
+        "kind": "proc",
+        "steps": [
+          {
+            "name": "2 ページ目の手順",
+            "inputFrom": "step-proof"
+          }
+        ],
+        "outputs": []
+      }
+    },
+    "rootId": "multi-page",
+    "initialPath": [
+      "multi-page"
+    ]
+  },
+  "levelFlows": {
+    "multi-page": {
+      "kind": "note",
+      "graph": {
+        "steps": [
+          {
+            "id": "s-mp2",
+            "name": "2 ページ目の手順",
+            "params": []
+          },
+          {
+            "id": "external-step:step-proof:",
+            "name": "",
+            "params": [],
+            "externalOrigin": {
+              "noteId": "step-proof",
+              "noteTitle": "step-proof",
+              "stepId": "",
+              "stepTitle": "",
+              "outputLabel": "ent_round",
+              "broken": true
+            }
+          }
+        ],
+        "entities": [
+          {
+            "id": "inline_material_ent_mp_flour",
+            "label": "粉",
+            "kind": "material",
+            "entityId": "ent_mp_flour",
+            "attrs": []
+          }
+        ],
+        "edges": [
+          {
+            "id": "used-inline_material_ent_mp_flour->s-mp2",
+            "kind": "used",
+            "source": "inline_material_ent_mp_flour",
+            "target": "s-mp2"
+          },
+          {
+            "id": "external-external-step:step-proof:->s-mp2",
+            "kind": "external",
+            "source": "external-step:step-proof:",
+            "target": "s-mp2"
+          }
+        ]
+      },
+      "layoutScope": "prov:multi-page"
+    }
+  }
+}

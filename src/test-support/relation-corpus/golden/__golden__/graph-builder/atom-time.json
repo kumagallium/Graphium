@@ -1,0 +1,274 @@
+{
+  "noteGraph": {
+    "nodes": [
+      {
+        "id": "atom-time",
+        "title": "時間も発酵を決める",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": true,
+        "wikiKind": "atom"
+      },
+      {
+        "id": "claim-overproof",
+        "title": "過発酵は生地を弱くする",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": true,
+        "wikiKind": "claim"
+      },
+      {
+        "id": "step-proof",
+        "title": "発酵",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "document:file-doc-1",
+        "title": "手順書.docx",
+        "isCurrent": false,
+        "hop": 2,
+        "external": "document",
+        "externalUrl": "file-media://file-doc-1",
+        "mediaFileId": "file-doc-1",
+        "mediaType": "document"
+      },
+      {
+        "id": "data:file-csv-1",
+        "title": "不明なノート",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "image:file-img-2",
+        "title": "不明なノート",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "shared:shared-9",
+        "title": "不明なノート",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "topic-bread",
+        "title": "パンの発酵",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "topic"
+      },
+      {
+        "id": "atom-temperature",
+        "title": "温度は発酵速度を決める",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "atom"
+      }
+    ],
+    "edges": [
+      {
+        "source": "step-proof",
+        "target": "claim-overproof",
+        "relation": "derived"
+      },
+      {
+        "source": "document:file-doc-1",
+        "target": "claim-overproof",
+        "relation": "used"
+      },
+      {
+        "source": "data:file-csv-1",
+        "target": "claim-overproof",
+        "relation": "used"
+      },
+      {
+        "source": "image:file-img-2",
+        "target": "claim-overproof",
+        "relation": "used"
+      },
+      {
+        "source": "shared:shared-9",
+        "target": "claim-overproof",
+        "relation": "used"
+      },
+      {
+        "source": "claim-overproof",
+        "target": "topic-bread",
+        "relation": "derived"
+      },
+      {
+        "source": "claim-overproof",
+        "target": "atom-temperature",
+        "relation": "derived"
+      },
+      {
+        "source": "claim-overproof",
+        "target": "atom-time",
+        "relation": "derived"
+      }
+    ]
+  },
+  "noteGraphWithMemos": {
+    "nodes": [
+      {
+        "id": "atom-time",
+        "title": "時間も発酵を決める",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": true,
+        "wikiKind": "atom"
+      },
+      {
+        "id": "claim-overproof",
+        "title": "過発酵は生地を弱くする",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": true,
+        "wikiKind": "claim"
+      },
+      {
+        "id": "step-proof",
+        "title": "発酵",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "document:file-doc-1",
+        "title": "手順書.docx",
+        "isCurrent": false,
+        "hop": 2,
+        "external": "document",
+        "externalUrl": "file-media://file-doc-1",
+        "mediaFileId": "file-doc-1",
+        "mediaType": "document"
+      },
+      {
+        "id": "data:file-csv-1",
+        "title": "不明なノート",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "image:file-img-2",
+        "title": "不明なノート",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "shared:shared-9",
+        "title": "不明なノート",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "topic-bread",
+        "title": "パンの発酵",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "topic"
+      },
+      {
+        "id": "atom-temperature",
+        "title": "温度は発酵速度を決める",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "atom"
+      },
+      {
+        "id": "memo:memo-5",
+        "title": "この素材について",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "memo"
+      }
+    ],
+    "edges": [
+      {
+        "source": "step-proof",
+        "target": "claim-overproof",
+        "relation": "derived"
+      },
+      {
+        "source": "document:file-doc-1",
+        "target": "claim-overproof",
+        "relation": "used"
+      },
+      {
+        "source": "data:file-csv-1",
+        "target": "claim-overproof",
+        "relation": "used"
+      },
+      {
+        "source": "image:file-img-2",
+        "target": "claim-overproof",
+        "relation": "used"
+      },
+      {
+        "source": "shared:shared-9",
+        "target": "claim-overproof",
+        "relation": "used"
+      },
+      {
+        "source": "claim-overproof",
+        "target": "topic-bread",
+        "relation": "derived"
+      },
+      {
+        "source": "claim-overproof",
+        "target": "atom-temperature",
+        "relation": "derived"
+      },
+      {
+        "source": "claim-overproof",
+        "target": "atom-time",
+        "relation": "derived"
+      },
+      {
+        "source": "memo:memo-5",
+        "target": "data:file-csv-1",
+        "relation": "used",
+        "weak": true
+      }
+    ]
+  },
+  "oneHop": {
+    "nodes": [
+      {
+        "id": "atom-time",
+        "title": "時間も発酵を決める",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": true,
+        "wikiKind": "atom"
+      },
+      {
+        "id": "claim-overproof",
+        "title": "過発酵は生地を弱くする",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": true,
+        "wikiKind": "claim"
+      }
+    ],
+    "edges": [
+      {
+        "source": "claim-overproof",
+        "target": "atom-time",
+        "relation": "derived"
+      }
+    ]
+  }
+}

@@ -1,0 +1,432 @@
+{
+  "tree": {
+    "id": "origin-pdf",
+    "title": "パンの本のノート",
+    "navId": "origin-pdf",
+    "isCurrent": true,
+    "kind": "note",
+    "depth": 0,
+    "relations": [],
+    "parents": [
+      {
+        "id": "pdf:file-pdf-1",
+        "title": "パンの本.pdf",
+        "navId": null,
+        "isCurrent": false,
+        "kind": "pdf",
+        "depth": 1,
+        "relations": [
+          "external"
+        ],
+        "parents": [],
+        "externalUrl": "media-server://file-pdf-1"
+      }
+    ]
+  },
+  "stack": {
+    "nodes": {
+      "pdf:file-pdf-1": {
+        "id": "pdf:file-pdf-1",
+        "title": "パンの本.pdf",
+        "isCurrent": false,
+        "groups": [
+          {
+            "key": "notes",
+            "label": "ノート",
+            "children": [
+              "origin-pdf",
+              "origin-multi",
+              "legacy-v3"
+            ]
+          },
+          {
+            "key": "claims",
+            "label": "知見",
+            "children": [
+              "claim-gluten",
+              "answer-ferment",
+              "future-wiki"
+            ]
+          }
+        ],
+        "links": [],
+        "open": {
+          "type": "media",
+          "fileId": "file-pdf-1"
+        },
+        "kind": "asset"
+      },
+      "origin-pdf": {
+        "id": "origin-pdf",
+        "title": "パンの本のノート",
+        "isCurrent": true,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "origin-pdf"
+        },
+        "kind": "text",
+        "body": "パンの本のノートの要約"
+      },
+      "origin-multi": {
+        "id": "origin-multi",
+        "title": "出どころが多いノート",
+        "isCurrent": false,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "origin-multi"
+        },
+        "kind": "text",
+        "body": "出どころが多いノートの要約"
+      },
+      "legacy-v3": {
+        "id": "legacy-v3",
+        "title": "古い形 v3",
+        "isCurrent": false,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "legacy-v3"
+        },
+        "kind": "proc",
+        "steps": [
+          {
+            "name": "焼く"
+          }
+        ],
+        "outputs": [
+          "焼き上がり"
+        ]
+      },
+      "claim-gluten": {
+        "id": "claim-gluten",
+        "title": "グルテンが粘りを作る",
+        "isCurrent": false,
+        "groups": [
+          {
+            "key": "claims",
+            "label": "知見",
+            "children": [
+              "atom-temperature"
+            ]
+          },
+          {
+            "key": "topics",
+            "label": "トピック",
+            "children": [
+              "topic-bread"
+            ]
+          }
+        ],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "wiki:claim-gluten"
+        },
+        "kind": "knowledge",
+        "body": "こねるとグルテンが形成される",
+        "sources": [
+          "仕込み",
+          "パンの本.pdf",
+          "家庭で焼くパン",
+          "AI Chat",
+          "Memo",
+          "手順書.docx"
+        ]
+      },
+      "answer-ferment": {
+        "id": "answer-ferment",
+        "title": "発酵は何分？",
+        "isCurrent": false,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "wiki:answer-ferment"
+        },
+        "kind": "knowledge",
+        "body": "室温なら 60 分が目安。[[source:pdf:file-pdf-1|60 分前後]]",
+        "sources": [
+          "パンの本.pdf",
+          "手順書.docx",
+          "ノートB"
+        ]
+      },
+      "future-wiki": {
+        "id": "future-wiki",
+        "title": "知らない欄のある知見",
+        "isCurrent": false,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "wiki:future-wiki"
+        },
+        "kind": "knowledge",
+        "body": "知見の本文 2 ページ目の本文",
+        "sources": [
+          "仕込み",
+          "パンの本.pdf"
+        ]
+      },
+      "atom-temperature": {
+        "id": "atom-temperature",
+        "title": "温度は発酵速度を決める",
+        "isCurrent": false,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "wiki:atom-temperature"
+        },
+        "kind": "knowledge",
+        "body": "温度が高いと発酵は速くなる。",
+        "sources": [
+          "グルテンが粘りを作る",
+          "過発酵は生地を弱くする"
+        ]
+      },
+      "topic-bread": {
+        "id": "topic-bread",
+        "title": "パンの発酵",
+        "isCurrent": false,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "wiki:topic-bread"
+        },
+        "kind": "knowledge",
+        "body": "パンの発酵は温度で決まる。",
+        "sources": [
+          "ノートA",
+          "家庭で焼くパン",
+          "グルテンが粘りを作る",
+          "過発酵は生地を弱くする",
+          "(unknown)",
+          "しまった知見"
+        ]
+      }
+    },
+    "rootId": "pdf:file-pdf-1",
+    "initialPath": [
+      "pdf:file-pdf-1",
+      "origin-pdf"
+    ]
+  },
+  "levelFlows": {
+    "pdf:file-pdf-1": {
+      "kind": "children",
+      "graph": {
+        "steps": [
+          {
+            "id": "note:origin-pdf",
+            "name": "パンの本のノート",
+            "params": [],
+            "noteRef": {
+              "noteId": "origin-pdf",
+              "tableBlockId": "lineage",
+              "rowIndex": 0,
+              "action": "open"
+            },
+            "group": {
+              "id": "lineage-box:notes",
+              "label": "ノート",
+              "index": 100
+            }
+          },
+          {
+            "id": "note:origin-multi",
+            "name": "出どころが多いノート",
+            "params": [],
+            "noteRef": {
+              "noteId": "origin-multi",
+              "tableBlockId": "lineage",
+              "rowIndex": 1,
+              "action": "open"
+            },
+            "group": {
+              "id": "lineage-box:notes",
+              "label": "ノート",
+              "index": 100
+            }
+          },
+          {
+            "id": "note:legacy-v3",
+            "name": "古い形 v3",
+            "params": [],
+            "noteRef": {
+              "noteId": "legacy-v3",
+              "tableBlockId": "lineage",
+              "rowIndex": 2,
+              "action": "expand"
+            },
+            "group": {
+              "id": "lineage-box:notes",
+              "label": "ノート",
+              "index": 100
+            }
+          },
+          {
+            "id": "note:claim-gluten",
+            "name": "グルテンが粘りを作る",
+            "params": [],
+            "noteRef": {
+              "noteId": "claim-gluten",
+              "tableBlockId": "lineage",
+              "rowIndex": 0,
+              "action": "expand"
+            },
+            "group": {
+              "id": "lineage-box:claims",
+              "label": "知見",
+              "index": 101
+            }
+          },
+          {
+            "id": "note:answer-ferment",
+            "name": "発酵は何分？",
+            "params": [],
+            "noteRef": {
+              "noteId": "answer-ferment",
+              "tableBlockId": "lineage",
+              "rowIndex": 1,
+              "action": "open"
+            },
+            "group": {
+              "id": "lineage-box:claims",
+              "label": "知見",
+              "index": 101
+            }
+          },
+          {
+            "id": "note:future-wiki",
+            "name": "知らない欄のある知見",
+            "params": [],
+            "noteRef": {
+              "noteId": "future-wiki",
+              "tableBlockId": "lineage",
+              "rowIndex": 2,
+              "action": "open"
+            },
+            "group": {
+              "id": "lineage-box:claims",
+              "label": "知見",
+              "index": 101
+            }
+          }
+        ],
+        "entities": [],
+        "edges": []
+      },
+      "layoutScope": null
+    },
+    "origin-pdf": {
+      "kind": "none"
+    },
+    "origin-multi": {
+      "kind": "none"
+    },
+    "legacy-v3": {
+      "kind": "note",
+      "graph": {
+        "steps": [
+          {
+            "id": "h-1",
+            "name": "焼く",
+            "params": []
+          }
+        ],
+        "edges": [
+          {
+            "id": "used-inline_material_ent_p-1->h-1",
+            "kind": "used",
+            "source": "inline_material_ent_p-1",
+            "target": "h-1"
+          },
+          {
+            "id": "gen-h-1->inline_output_ent_p-2",
+            "kind": "generates",
+            "source": "h-1",
+            "target": "inline_output_ent_p-2"
+          }
+        ],
+        "entities": [
+          {
+            "id": "inline_material_ent_p-1",
+            "label": "丸めた生地",
+            "kind": "material",
+            "entityId": "ent_p-1",
+            "attrs": []
+          },
+          {
+            "id": "inline_output_ent_p-2",
+            "label": "焼き上がり",
+            "kind": "output",
+            "entityId": "ent_p-2",
+            "attrs": []
+          }
+        ]
+      },
+      "layoutScope": "prov:legacy-v3"
+    },
+    "claim-gluten": {
+      "kind": "children",
+      "graph": {
+        "steps": [
+          {
+            "id": "note:atom-temperature",
+            "name": "温度は発酵速度を決める",
+            "params": [],
+            "noteRef": {
+              "noteId": "atom-temperature",
+              "tableBlockId": "lineage",
+              "rowIndex": 0,
+              "action": "open"
+            },
+            "group": {
+              "id": "lineage-box:claims",
+              "label": "知見",
+              "index": 100
+            }
+          },
+          {
+            "id": "note:topic-bread",
+            "name": "パンの発酵",
+            "params": [],
+            "noteRef": {
+              "noteId": "topic-bread",
+              "tableBlockId": "lineage",
+              "rowIndex": 0,
+              "action": "open"
+            },
+            "group": {
+              "id": "lineage-box:topics",
+              "label": "トピック",
+              "index": 101
+            }
+          }
+        ],
+        "entities": [],
+        "edges": []
+      },
+      "layoutScope": null
+    },
+    "answer-ferment": {
+      "kind": "none"
+    },
+    "future-wiki": {
+      "kind": "none"
+    },
+    "atom-temperature": {
+      "kind": "none"
+    },
+    "topic-bread": {
+      "kind": "none"
+    }
+  }
+}

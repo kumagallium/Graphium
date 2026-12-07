@@ -1,0 +1,19 @@
+{
+  "app": {
+    "hash": "hash-of-cites-shared",
+    "title": "共有を引用したノート",
+    "updatedAt": "2026-03-02T10:32:00.000Z",
+    "createdAt": "2026-03-01T09:05:00.000Z",
+    "author": "共有した人",
+    "headings": [],
+    "labels": [],
+    "process": null,
+    "citedSharedIds": [
+      "shared-of-media-blocks",
+      "shared-of-cites-shared"
+    ],
+    "forkedFromSharedId": "shared-of-origin-pdf",
+    "templateFromSharedId": "shared-of-origin-fork"
+  },
+  "raw": "<app と同じ>"
+}

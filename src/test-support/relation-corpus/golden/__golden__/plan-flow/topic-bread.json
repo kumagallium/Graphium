@@ -1,0 +1,19 @@
+{
+  "rows": [],
+  "flow": {
+    "graph": {
+      "steps": [],
+      "entities": [],
+      "edges": []
+    },
+    "truncated": false,
+    "brokenCount": 0,
+    "unresolvedPlanned": []
+  },
+  "operationNoteIds": [
+    "claim-gluten",
+    "topic-other"
+  ],
+  "planNotesOfThis": [],
+  "crossNoteReferencesToThis": []
+}

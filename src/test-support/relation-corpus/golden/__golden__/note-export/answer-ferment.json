@@ -1,0 +1,508 @@
+{
+  "app": {
+    "@context": [
+      {
+        "prov": "http://www.w3.org/ns/prov#",
+        "xsd": "http://www.w3.org/2001/XMLSchema#",
+        "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+        "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+        "graphium": "https://kumagallium.github.io/Graphium/ns#",
+        "foaf": "http://xmlns.com/foaf/0.1/",
+        "dcterms": "http://purl.org/dc/terms/",
+        "Entity": "prov:Entity",
+        "Activity": "prov:Activity",
+        "Agent": "prov:Agent",
+        "Bundle": "prov:Bundle",
+        "Usage": "prov:Usage",
+        "Generation": "prov:Generation",
+        "Derivation": "prov:Derivation",
+        "Association": "prov:Association",
+        "Attribution": "prov:Attribution",
+        "label": {
+          "@id": "rdfs:label"
+        },
+        "type": {
+          "@id": "rdf:type",
+          "@type": "@id"
+        },
+        "activity": {
+          "@id": "prov:activity",
+          "@type": "@id"
+        },
+        "entity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "agent": {
+          "@id": "prov:agent",
+          "@type": "@id"
+        },
+        "usedEntity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "generatedEntity": {
+          "@reverse": "prov:qualifiedDerivation",
+          "@type": "@id"
+        },
+        "startTime": {
+          "@id": "prov:startedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "endTime": {
+          "@id": "prov:endedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "p-plan": "http://purl.org/net/p-plan#",
+        "oa": "http://www.w3.org/ns/oa#",
+        "dc": "http://purl.org/dc/elements/1.1/",
+        "owl": "http://www.w3.org/2002/07/owl#"
+      },
+      "https://openprovenance.org/prov-jsonld/context.jsonld"
+    ],
+    "@graph": [
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/answer-ferment",
+        "label": [
+          {
+            "@value": "発酵は何分？"
+          }
+        ],
+        "prov:wasInfluencedBy": [
+          {
+            "@id": "graphium:note/pdf%3Afile-pdf-1"
+          },
+          {
+            "@id": "graphium:note/document%3Afile-doc-1"
+          }
+        ]
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/answer-ferment/text/fefbdceecc7d8e8f92a8cbb22bef30d5ce2ea648514492aeae8e81ddef12c2fa",
+        "prov:specializationOf": {
+          "@id": "graphium:note/answer-ferment"
+        },
+        "prov:value": "室温なら 60 分が目安。[[source:pdf:file-pdf-1|60 分前後]]",
+        "dc:format": "text/plain",
+        "label": [
+          {
+            "@value": "発酵は何分？"
+          }
+        ],
+        "prov:generatedAtTime": {
+          "@value": "2026-03-02T10:30:00.000Z",
+          "@type": "xsd:dateTime"
+        }
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:wiki/%E7%99%BA%E9%85%B5%E3%81%AF%E4%BD%95%E5%88%86%EF%BC%9F",
+        "label": [
+          {
+            "@value": "発酵は何分？"
+          }
+        ],
+        "graphium:wikiKind": "answer",
+        "graphium:wikiStatus": "active",
+        "graphium:generatedAt": "2026-03-03T09:00:00.000Z",
+        "graphium:generatedBy": "assistant-model",
+        "graphium:noteId": "answer-ferment"
+      },
+      {
+        "@type": "Derivation",
+        "@id": "_:wiki_deriv_%E7%99%BA%E9%85%B5%E3%81%AF%E4%BD%95%E5%88%86%EF%BC%9F_pdf%3Afile-pdf-1",
+        "generatedEntity": "graphium:wiki/%E7%99%BA%E9%85%B5%E3%81%AF%E4%BD%95%E5%88%86%EF%BC%9F",
+        "usedEntity": "graphium:pdf/file-pdf-1"
+      },
+      {
+        "@type": "Derivation",
+        "@id": "_:wiki_deriv_%E7%99%BA%E9%85%B5%E3%81%AF%E4%BD%95%E5%88%86%EF%BC%9F_document%3Afile-doc-1",
+        "generatedEntity": "graphium:wiki/%E7%99%BA%E9%85%B5%E3%81%AF%E4%BD%95%E5%88%86%EF%BC%9F",
+        "usedEntity": "graphium:document/file-doc-1"
+      },
+      {
+        "@type": "Derivation",
+        "@id": "_:wiki_deriv_%E7%99%BA%E9%85%B5%E3%81%AF%E4%BD%95%E5%88%86%EF%BC%9F_note-b",
+        "generatedEntity": "graphium:wiki/%E7%99%BA%E9%85%B5%E3%81%AF%E4%BD%95%E5%88%86%EF%BC%9F",
+        "usedEntity": "graphium:note/note-b"
+      },
+      {
+        "@type": "Attribution",
+        "@id": "_:wiki_attr_%E7%99%BA%E9%85%B5%E3%81%AF%E4%BD%95%E5%88%86%EF%BC%9F",
+        "entity": "graphium:wiki/%E7%99%BA%E9%85%B5%E3%81%AF%E4%BD%95%E5%88%86%EF%BC%9F",
+        "agent": "graphium:agent/assistant-model"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:document/file-doc-1",
+        "label": [
+          {
+            "@value": "file-doc-1"
+          }
+        ],
+        "graphium:sourceKind": "document"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/note-b",
+        "label": [
+          {
+            "@value": "note-b"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "Agent",
+        "@id": "graphium:agent/assistant-model",
+        "label": [
+          {
+            "@value": "assistant-model"
+          }
+        ],
+        "graphium:agentType": "ai"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/pdf%3Afile-pdf-1",
+        "label": [
+          {
+            "@value": "pdf:file-pdf-1"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/document%3Afile-doc-1",
+        "label": [
+          {
+            "@value": "document:file-doc-1"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/mentions-hub",
+        "label": [
+          {
+            "@value": "mentions-hub"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": [
+          "Agent",
+          "prov:Person"
+        ],
+        "@id": "graphium:agent/person/anonymous"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:pdf/file-pdf-1",
+        "label": [
+          {
+            "@value": "パンの本.pdf"
+          }
+        ],
+        "graphium:sourceKind": "pdf",
+        "dc:format": "application/pdf",
+        "dc:creator": [
+          "作者A"
+        ],
+        "dc:date": "2020"
+      },
+      {
+        "@type": [
+          "oa:Annotation",
+          "Entity"
+        ],
+        "@id": "graphium:memo/memo-1",
+        "oa:motivatedBy": [
+          {
+            "@id": "oa:highlighting"
+          },
+          {
+            "@id": "oa:commenting"
+          }
+        ],
+        "oa:hasBody": {
+          "@type": "oa:TextualBody",
+          "rdf:value": "生地は耳たぶくらいの固さ",
+          "dc:format": "text/plain"
+        },
+        "oa:hasTarget": [
+          {
+            "@id": "graphium:note/mentions-hub"
+          },
+          {
+            "@type": "oa:SpecificResource",
+            "oa:hasSource": {
+              "@id": "graphium:pdf/file-pdf-1"
+            },
+            "oa:hasSelector": {
+              "@type": "oa:FragmentSelector",
+              "rdf:value": "page=3",
+              "dcterms:conformsTo": {
+                "@id": "http://tools.ietf.org/rfc/rfc3778"
+              },
+              "oa:refinedBy": {
+                "@type": "oa:TextQuoteSelector",
+                "oa:exact": "耳たぶくらいの固さ",
+                "oa:prefix": "生地は"
+              }
+            }
+          }
+        ],
+        "dcterms:created": {
+          "@value": "2026-03-01T08:00:00.000Z",
+          "@type": "xsd:dateTime"
+        },
+        "prov:generatedAtTime": {
+          "@value": "2026-03-01T08:00:00.000Z",
+          "@type": "xsd:dateTime"
+        },
+        "dcterms:creator": {
+          "@id": "graphium:agent/person/anonymous"
+        },
+        "prov:wasAttributedTo": {
+          "@id": "graphium:agent/person/anonymous"
+        }
+      },
+      {
+        "@type": "prov:SoftwareAgent",
+        "@id": "graphium:generator",
+        "label": [
+          {
+            "@value": "Graphium"
+          }
+        ],
+        "graphium:appVersion": "<appVersion>",
+        "graphium:projectionVersion": 5
+      }
+    ]
+  },
+  "mcp": {
+    "@context": [
+      {
+        "prov": "http://www.w3.org/ns/prov#",
+        "xsd": "http://www.w3.org/2001/XMLSchema#",
+        "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+        "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+        "graphium": "https://kumagallium.github.io/Graphium/ns#",
+        "foaf": "http://xmlns.com/foaf/0.1/",
+        "dcterms": "http://purl.org/dc/terms/",
+        "Entity": "prov:Entity",
+        "Activity": "prov:Activity",
+        "Agent": "prov:Agent",
+        "Bundle": "prov:Bundle",
+        "Usage": "prov:Usage",
+        "Generation": "prov:Generation",
+        "Derivation": "prov:Derivation",
+        "Association": "prov:Association",
+        "Attribution": "prov:Attribution",
+        "label": {
+          "@id": "rdfs:label"
+        },
+        "type": {
+          "@id": "rdf:type",
+          "@type": "@id"
+        },
+        "activity": {
+          "@id": "prov:activity",
+          "@type": "@id"
+        },
+        "entity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "agent": {
+          "@id": "prov:agent",
+          "@type": "@id"
+        },
+        "usedEntity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "generatedEntity": {
+          "@reverse": "prov:qualifiedDerivation",
+          "@type": "@id"
+        },
+        "startTime": {
+          "@id": "prov:startedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "endTime": {
+          "@id": "prov:endedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "p-plan": "http://purl.org/net/p-plan#",
+        "oa": "http://www.w3.org/ns/oa#",
+        "dc": "http://purl.org/dc/elements/1.1/",
+        "owl": "http://www.w3.org/2002/07/owl#"
+      },
+      "https://openprovenance.org/prov-jsonld/context.jsonld"
+    ],
+    "@graph": [
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/answer-ferment",
+        "label": [
+          {
+            "@value": "発酵は何分？"
+          }
+        ],
+        "prov:wasInfluencedBy": [
+          {
+            "@id": "graphium:note/pdf%3Afile-pdf-1"
+          },
+          {
+            "@id": "graphium:note/document%3Afile-doc-1"
+          }
+        ]
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/answer-ferment/text/fefbdceecc7d8e8f92a8cbb22bef30d5ce2ea648514492aeae8e81ddef12c2fa",
+        "prov:specializationOf": {
+          "@id": "graphium:note/answer-ferment"
+        },
+        "prov:value": "室温なら 60 分が目安。[[source:pdf:file-pdf-1|60 分前後]]",
+        "dc:format": "text/plain",
+        "label": [
+          {
+            "@value": "発酵は何分？"
+          }
+        ],
+        "prov:generatedAtTime": {
+          "@value": "2026-03-02T10:30:00.000Z",
+          "@type": "xsd:dateTime"
+        }
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/pdf%3Afile-pdf-1",
+        "label": [
+          {
+            "@value": "pdf:file-pdf-1"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/document%3Afile-doc-1",
+        "label": [
+          {
+            "@value": "document:file-doc-1"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/mentions-hub",
+        "label": [
+          {
+            "@value": "mentions-hub"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": [
+          "Agent",
+          "prov:Person"
+        ],
+        "@id": "graphium:agent/person/anonymous"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:pdf/file-pdf-1",
+        "label": [
+          {
+            "@value": "パンの本.pdf"
+          }
+        ],
+        "graphium:sourceKind": "pdf",
+        "dc:format": "application/pdf",
+        "dc:creator": [
+          "作者A"
+        ],
+        "dc:date": "2020"
+      },
+      {
+        "@type": [
+          "oa:Annotation",
+          "Entity"
+        ],
+        "@id": "graphium:memo/memo-1",
+        "oa:motivatedBy": [
+          {
+            "@id": "oa:highlighting"
+          },
+          {
+            "@id": "oa:commenting"
+          }
+        ],
+        "oa:hasBody": {
+          "@type": "oa:TextualBody",
+          "rdf:value": "生地は耳たぶくらいの固さ",
+          "dc:format": "text/plain"
+        },
+        "oa:hasTarget": [
+          {
+            "@id": "graphium:note/mentions-hub"
+          },
+          {
+            "@type": "oa:SpecificResource",
+            "oa:hasSource": {
+              "@id": "graphium:pdf/file-pdf-1"
+            },
+            "oa:hasSelector": {
+              "@type": "oa:FragmentSelector",
+              "rdf:value": "page=3",
+              "dcterms:conformsTo": {
+                "@id": "http://tools.ietf.org/rfc/rfc3778"
+              },
+              "oa:refinedBy": {
+                "@type": "oa:TextQuoteSelector",
+                "oa:exact": "耳たぶくらいの固さ",
+                "oa:prefix": "生地は"
+              }
+            }
+          }
+        ],
+        "dcterms:created": {
+          "@value": "2026-03-01T08:00:00.000Z",
+          "@type": "xsd:dateTime"
+        },
+        "prov:generatedAtTime": {
+          "@value": "2026-03-01T08:00:00.000Z",
+          "@type": "xsd:dateTime"
+        },
+        "dcterms:creator": {
+          "@id": "graphium:agent/person/anonymous"
+        },
+        "prov:wasAttributedTo": {
+          "@id": "graphium:agent/person/anonymous"
+        }
+      },
+      {
+        "@type": "prov:SoftwareAgent",
+        "@id": "graphium:generator",
+        "label": [
+          {
+            "@value": "Graphium"
+          }
+        ],
+        "graphium:appVersion": "<appVersion>",
+        "graphium:projectionVersion": 5
+      }
+    ]
+  }
+}

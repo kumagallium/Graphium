@@ -1,0 +1,210 @@
+{
+  "app": {
+    "upstreamOf": [
+      {
+        "noteId": "step-proof",
+        "title": "",
+        "type": "informed_by",
+        "layer": "prov",
+        "sourceBlockId": "s-bake",
+        "targetBlockId": "s-proof2",
+        "createdBy": "human"
+      },
+      {
+        "noteId": "step-knead",
+        "title": "",
+        "type": "reproduction_of",
+        "layer": "prov",
+        "sourceBlockId": "s-bake",
+        "targetBlockId": "s-bake",
+        "createdBy": "human"
+      }
+    ],
+    "downstreamOf": [
+      {
+        "noteId": "derived-roll",
+        "title": "ロールパンの作り方",
+        "type": "derived_from",
+        "layer": "prov",
+        "sourceBlockId": "p-bake-result",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "step-glaze",
+        "title": "つや出し",
+        "type": "informed_by",
+        "layer": "prov",
+        "sourceBlockId": "s-glaze",
+        "targetBlockId": "s-bake",
+        "createdBy": "human"
+      },
+      {
+        "noteId": "derived-roll",
+        "title": "ロールパンの作り方",
+        "type": "derived_from",
+        "layer": "prov",
+        "sourceBlockId": "p-bake-result",
+        "targetBlockId": "p-bake-result"
+      }
+    ],
+    "connectionsOf": [
+      {
+        "noteId": "plan-bread",
+        "title": "パンの計画",
+        "type": "reference",
+        "layer": "connection",
+        "sourceBlockId": "tbl-plan",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "derived-roll",
+        "title": "ロールパンの作り方",
+        "type": "reference",
+        "layer": "connection",
+        "sourceBlockId": "p-roll-1",
+        "targetBlockId": ""
+      }
+    ],
+    "upstreamKnowledgeOf": [],
+    "downstreamKnowledgeOf": [],
+    "traceLineage": {
+      "noteId": "step-bake",
+      "upstream": [
+        {
+          "noteId": "step-proof",
+          "title": "発酵",
+          "depth": 1,
+          "fromId": "step-bake",
+          "via": {
+            "type": "informed_by",
+            "layer": "prov",
+            "sourceBlockId": "s-bake",
+            "targetBlockId": "s-proof2"
+          }
+        },
+        {
+          "noteId": "step-knead",
+          "title": "仕込み",
+          "depth": 1,
+          "fromId": "step-bake",
+          "via": {
+            "type": "reproduction_of",
+            "layer": "prov",
+            "sourceBlockId": "s-bake",
+            "targetBlockId": "s-bake"
+          }
+        }
+      ],
+      "downstream": [
+        {
+          "noteId": "derived-roll",
+          "title": "ロールパンの作り方",
+          "depth": 1,
+          "fromId": "step-bake",
+          "via": {
+            "type": "derived_from",
+            "layer": "prov",
+            "sourceBlockId": "p-bake-result",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "step-glaze",
+          "title": "つや出し",
+          "depth": 1,
+          "fromId": "step-bake",
+          "via": {
+            "type": "informed_by",
+            "layer": "prov",
+            "sourceBlockId": "s-glaze",
+            "targetBlockId": "s-bake"
+          }
+        }
+      ],
+      "connections": [
+        {
+          "noteId": "plan-bread",
+          "title": "パンの計画",
+          "depth": 1,
+          "fromId": "step-bake",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "tbl-plan",
+            "targetBlockId": ""
+          }
+        }
+      ]
+    },
+    "traceLineageDeep": {
+      "noteId": "step-bake",
+      "upstream": [
+        {
+          "noteId": "step-proof",
+          "title": "発酵",
+          "depth": 1,
+          "fromId": "step-bake",
+          "via": {
+            "type": "informed_by",
+            "layer": "prov",
+            "sourceBlockId": "s-bake",
+            "targetBlockId": "s-proof2"
+          }
+        },
+        {
+          "noteId": "step-knead",
+          "title": "仕込み",
+          "depth": 1,
+          "fromId": "step-bake",
+          "via": {
+            "type": "reproduction_of",
+            "layer": "prov",
+            "sourceBlockId": "s-bake",
+            "targetBlockId": "s-bake"
+          }
+        }
+      ],
+      "downstream": [
+        {
+          "noteId": "derived-roll",
+          "title": "ロールパンの作り方",
+          "depth": 1,
+          "fromId": "step-bake",
+          "via": {
+            "type": "derived_from",
+            "layer": "prov",
+            "sourceBlockId": "p-bake-result",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "step-glaze",
+          "title": "つや出し",
+          "depth": 1,
+          "fromId": "step-bake",
+          "via": {
+            "type": "informed_by",
+            "layer": "prov",
+            "sourceBlockId": "s-glaze",
+            "targetBlockId": "s-bake"
+          }
+        }
+      ],
+      "connections": [
+        {
+          "noteId": "plan-bread",
+          "title": "パンの計画",
+          "depth": 1,
+          "fromId": "step-bake",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "tbl-plan",
+            "targetBlockId": ""
+          }
+        }
+      ]
+    }
+  },
+  "raw": "<app と同じ>"
+}

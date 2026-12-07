@@ -1,0 +1,103 @@
+{
+  "entry": {
+    "app": {
+      "noteId": "step-proof",
+      "title": "発酵",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-03-02T10:31:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "steps": [
+        {
+          "blockId": "s-proof",
+          "text": "一次発酵"
+        },
+        {
+          "blockId": "s-proof2",
+          "text": "ガス抜き"
+        }
+      ],
+      "labels": [],
+      "outgoingLinks": [
+        {
+          "targetNoteId": "step-knead",
+          "targetBlockId": "p-knead-1",
+          "layer": "prov"
+        }
+      ],
+      "inlineLabels": [
+        {
+          "blockId": "p-proof-1",
+          "label": "material",
+          "text": "生地",
+          "entityId": "ent_dough_in"
+        },
+        {
+          "blockId": "p-proof-1",
+          "label": "tool",
+          "text": "発酵器",
+          "entityId": "ent_proofer"
+        },
+        {
+          "blockId": "p-proof-2",
+          "label": "output",
+          "text": "丸めた生地",
+          "entityId": "ent_round"
+        }
+      ],
+      "kind": "note"
+    },
+    "raw": {
+      "noteId": "step-proof",
+      "title": "発酵",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-04-01T00:00:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "steps": [
+        {
+          "blockId": "s-proof",
+          "text": "一次発酵"
+        },
+        {
+          "blockId": "s-proof2",
+          "text": "ガス抜き"
+        }
+      ],
+      "labels": [],
+      "outgoingLinks": [
+        {
+          "targetNoteId": "step-knead",
+          "targetBlockId": "p-knead-1",
+          "layer": "prov"
+        }
+      ],
+      "inlineLabels": [
+        {
+          "blockId": "p-proof-1",
+          "label": "material",
+          "text": "生地",
+          "entityId": "ent_dough_in"
+        },
+        {
+          "blockId": "p-proof-1",
+          "label": "tool",
+          "text": "発酵器",
+          "entityId": "ent_proofer"
+        },
+        {
+          "blockId": "p-proof-2",
+          "label": "output",
+          "text": "丸めた生地",
+          "entityId": "ent_round"
+        }
+      ],
+      "kind": "note"
+    }
+  },
+  "incomingReferences": [
+    "plan-bread",
+    "step-bake",
+    "legacy-v3"
+  ]
+}

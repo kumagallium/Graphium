@@ -1,0 +1,38 @@
+{
+  "tree": {
+    "id": "origin-import",
+    "title": "取り込んだファイルのノート",
+    "navId": "origin-import",
+    "isCurrent": true,
+    "kind": "note",
+    "depth": 0,
+    "relations": [],
+    "parents": []
+  },
+  "stack": {
+    "nodes": {
+      "origin-import": {
+        "id": "origin-import",
+        "title": "取り込んだファイルのノート",
+        "isCurrent": true,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "origin-import"
+        },
+        "kind": "text",
+        "body": "取り込んだファイルのノートの要約"
+      }
+    },
+    "rootId": "origin-import",
+    "initialPath": [
+      "origin-import"
+    ]
+  },
+  "levelFlows": {
+    "origin-import": {
+      "kind": "none"
+    }
+  }
+}

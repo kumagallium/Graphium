@@ -1,0 +1,933 @@
+{
+  "@context": [
+    {
+      "prov": "http://www.w3.org/ns/prov#",
+      "xsd": "http://www.w3.org/2001/XMLSchema#",
+      "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+      "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+      "graphium": "https://kumagallium.github.io/Graphium/ns#",
+      "foaf": "http://xmlns.com/foaf/0.1/",
+      "dcterms": "http://purl.org/dc/terms/",
+      "Entity": "prov:Entity",
+      "Activity": "prov:Activity",
+      "Agent": "prov:Agent",
+      "Bundle": "prov:Bundle",
+      "Usage": "prov:Usage",
+      "Generation": "prov:Generation",
+      "Derivation": "prov:Derivation",
+      "Association": "prov:Association",
+      "Attribution": "prov:Attribution",
+      "label": {
+        "@id": "rdfs:label"
+      },
+      "type": {
+        "@id": "rdf:type",
+        "@type": "@id"
+      },
+      "activity": {
+        "@id": "prov:activity",
+        "@type": "@id"
+      },
+      "entity": {
+        "@id": "prov:entity",
+        "@type": "@id"
+      },
+      "agent": {
+        "@id": "prov:agent",
+        "@type": "@id"
+      },
+      "usedEntity": {
+        "@id": "prov:entity",
+        "@type": "@id"
+      },
+      "generatedEntity": {
+        "@reverse": "prov:qualifiedDerivation",
+        "@type": "@id"
+      },
+      "startTime": {
+        "@id": "prov:startedAtTime",
+        "@type": "xsd:dateTime"
+      },
+      "endTime": {
+        "@id": "prov:endedAtTime",
+        "@type": "xsd:dateTime"
+      },
+      "p-plan": "http://purl.org/net/p-plan#",
+      "oa": "http://www.w3.org/ns/oa#",
+      "dc": "http://purl.org/dc/elements/1.1/",
+      "owl": "http://www.w3.org/2002/07/owl#"
+    },
+    "https://openprovenance.org/prov-jsonld/context.jsonld"
+  ],
+  "@graph": [
+    {
+      "@id": "graphium:export/2026-04-01T00:00:00.000Z",
+      "@type": [
+        "Entity",
+        "prov:Collection"
+      ],
+      "label": [
+        {
+          "@value": "Graphium PROV-JSON-LD export"
+        }
+      ],
+      "prov:generatedAtTime": "2026-04-01T00:00:00.000Z",
+      "prov:hadMember": [
+        {
+          "@id": "graphium:note/plan-bread"
+        },
+        {
+          "@id": "graphium:note/plan-finish"
+        },
+        {
+          "@id": "graphium:note/step-knead"
+        },
+        {
+          "@id": "graphium:note/step-proof"
+        },
+        {
+          "@id": "graphium:note/step-bake"
+        },
+        {
+          "@id": "graphium:note/step-glaze"
+        },
+        {
+          "@id": "graphium:note/derived-roll"
+        },
+        {
+          "@id": "graphium:note/trashed-note"
+        },
+        {
+          "@id": "graphium:note/archived-note"
+        },
+        {
+          "@id": "graphium:note/plan-trashed"
+        },
+        {
+          "@id": "graphium:note/plan-archived"
+        },
+        {
+          "@id": "graphium:note/note-a"
+        },
+        {
+          "@id": "graphium:note/note-b"
+        },
+        {
+          "@id": "graphium:note/note-c"
+        },
+        {
+          "@id": "graphium:note/mentions-hub"
+        },
+        {
+          "@id": "graphium:note/origin-url"
+        },
+        {
+          "@id": "graphium:note/origin-pdf"
+        },
+        {
+          "@id": "graphium:note/origin-document"
+        },
+        {
+          "@id": "graphium:note/origin-text"
+        },
+        {
+          "@id": "graphium:note/origin-tpl-shared"
+        },
+        {
+          "@id": "graphium:note/origin-tpl-user"
+        },
+        {
+          "@id": "graphium:note/origin-tpl-official"
+        },
+        {
+          "@id": "graphium:note/origin-fork"
+        },
+        {
+          "@id": "graphium:note/origin-import"
+        },
+        {
+          "@id": "graphium:note/origin-shared"
+        },
+        {
+          "@id": "graphium:note/origin-multi"
+        },
+        {
+          "@id": "graphium:note/media-blocks"
+        },
+        {
+          "@id": "graphium:note/step-table-source"
+        },
+        {
+          "@id": "graphium:note/cited-conversation"
+        },
+        {
+          "@id": "graphium:note/cites-shared"
+        },
+        {
+          "@id": "graphium:note/memo-quote-note"
+        },
+        {
+          "@id": "graphium:note/edit-history-note"
+        },
+        {
+          "@id": "graphium:note/chat-note"
+        },
+        {
+          "@id": "graphium:note/legacy-v1"
+        },
+        {
+          "@id": "graphium:note/legacy-v2"
+        },
+        {
+          "@id": "graphium:note/legacy-v3"
+        },
+        {
+          "@id": "graphium:note/legacy-v4"
+        },
+        {
+          "@id": "graphium:note/legacy-v5"
+        },
+        {
+          "@id": "graphium:note/future-same-version"
+        },
+        {
+          "@id": "graphium:note/future-newer-version"
+        },
+        {
+          "@id": "graphium:note/multi-page"
+        }
+      ]
+    },
+    {
+      "@id": "graphium:note/plan-bread",
+      "@type": "Entity",
+      "label": [
+        {
+          "@value": "パンの計画"
+        }
+      ],
+      "graphium:noteId": "plan-bread",
+      "graphium:file": "notes/パンの計画.jsonld",
+      "graphium:planFile": "plans/パンの計画.plan.jsonld",
+      "graphium:noteKind": "plan",
+      "dcterms:created": "2026-03-01T09:00:00.000Z",
+      "dcterms:modified": "2026-03-02T10:30:00.000Z",
+      "dcterms:references": [
+        {
+          "@id": "graphium:note/step-knead"
+        },
+        {
+          "@id": "graphium:note/step-proof"
+        },
+        {
+          "@id": "graphium:note/step-bake"
+        },
+        {
+          "@id": "graphium:note/plan-finish"
+        },
+        {
+          "@id": "graphium:note/trashed-note"
+        },
+        {
+          "@id": "graphium:note/archived-note"
+        }
+      ]
+    },
+    {
+      "@id": "graphium:note/plan-finish",
+      "@type": "Entity",
+      "label": [
+        {
+          "@value": "仕上げの計画"
+        }
+      ],
+      "graphium:noteId": "plan-finish",
+      "graphium:file": "notes/仕上げの計画.jsonld",
+      "graphium:planFile": "plans/仕上げの計画.plan.jsonld",
+      "graphium:noteKind": "plan",
+      "dcterms:created": "2026-03-01T09:00:00.000Z",
+      "dcterms:modified": "2026-03-02T10:30:00.000Z",
+      "dcterms:references": [
+        {
+          "@id": "graphium:note/step-glaze"
+        }
+      ]
+    },
+    {
+      "@id": "graphium:note/step-knead",
+      "@type": "Entity",
+      "label": [
+        {
+          "@value": "仕込み"
+        }
+      ],
+      "graphium:noteId": "step-knead",
+      "graphium:file": "notes/仕込み.jsonld",
+      "graphium:noteKind": "note",
+      "dcterms:created": "2026-03-01T09:00:00.000Z",
+      "dcterms:modified": "2026-03-02T10:30:00.000Z"
+    },
+    {
+      "@id": "graphium:note/step-proof",
+      "@type": "Entity",
+      "label": [
+        {
+          "@value": "発酵"
+        }
+      ],
+      "graphium:noteId": "step-proof",
+      "graphium:file": "notes/発酵.jsonld",
+      "graphium:noteKind": "note",
+      "dcterms:created": "2026-03-01T09:00:00.000Z",
+      "dcterms:modified": "2026-03-02T10:30:00.000Z",
+      "prov:wasInfluencedBy": [
+        {
+          "@id": "graphium:note/step-knead"
+        }
+      ]
+    },
+    {
+      "@id": "graphium:note/step-bake",
+      "@type": "Entity",
+      "label": [
+        {
+          "@value": "焼成"
+        }
+      ],
+      "graphium:noteId": "step-bake",
+      "graphium:file": "notes/焼成.jsonld",
+      "graphium:noteKind": "note",
+      "dcterms:created": "2026-03-01T09:00:00.000Z",
+      "dcterms:modified": "2026-03-02T10:30:00.000Z"
+    },
+    {
+      "@id": "graphium:note/step-glaze",
+      "@type": "Entity",
+      "label": [
+        {
+          "@value": "つや出し"
+        }
+      ],
+      "graphium:noteId": "step-glaze",
+      "graphium:file": "notes/つや出し.jsonld",
+      "graphium:noteKind": "note",
+      "dcterms:created": "2026-03-01T09:00:00.000Z",
+      "dcterms:modified": "2026-03-02T10:30:00.000Z",
+      "prov:wasInfluencedBy": [
+        {
+          "@id": "graphium:note/step-bake"
+        }
+      ]
+    },
+    {
+      "@id": "graphium:note/derived-roll",
+      "@type": "Entity",
+      "label": [
+        {
+          "@value": "ロールパンの作り方"
+        }
+      ],
+      "graphium:noteId": "derived-roll",
+      "graphium:file": "notes/ロールパンの作り方.jsonld",
+      "graphium:noteKind": "note",
+      "dcterms:created": "2026-03-01T09:00:00.000Z",
+      "dcterms:modified": "2026-03-02T10:30:00.000Z",
+      "prov:wasDerivedFrom": [
+        {
+          "@id": "graphium:note/step-bake"
+        }
+      ]
+    },
+    {
+      "@id": "graphium:note/trashed-note",
+      "@type": "Entity",
+      "label": [
+        {
+          "@value": "捨てたメモ"
+        }
+      ],
+      "graphium:noteId": "trashed-note",
+      "graphium:file": "notes/捨てたメモ.jsonld",
+      "graphium:noteKind": "note",
+      "dcterms:created": "2026-03-01T09:00:00.000Z",
+      "dcterms:modified": "2026-03-02T10:30:00.000Z",
+      "graphium:trashedAt": "2026-03-02T12:00:00.000Z",
+      "dcterms:references": [
+        {
+          "@id": "graphium:note/note-a"
+        }
+      ]
+    },
+    {
+      "@id": "graphium:note/archived-note",
+      "@type": "Entity",
+      "label": [
+        {
+          "@value": "しまったメモ"
+        }
+      ],
+      "graphium:noteId": "archived-note",
+      "graphium:file": "notes/しまったメモ.jsonld",
+      "graphium:noteKind": "note",
+      "dcterms:created": "2026-03-01T09:00:00.000Z",
+      "dcterms:modified": "2026-03-02T10:30:00.000Z",
+      "graphium:archivedAt": "2026-03-02T12:00:00.000Z",
+      "dcterms:references": [
+        {
+          "@id": "graphium:note/note-b"
+        }
+      ]
+    },
+    {
+      "@id": "graphium:note/plan-trashed",
+      "@type": "Entity",
+      "label": [
+        {
+          "@value": "捨てた計画"
+        }
+      ],
+      "graphium:noteId": "plan-trashed",
+      "graphium:file": "notes/捨てた計画.jsonld",
+      "graphium:planFile": "plans/捨てた計画.plan.jsonld",
+      "graphium:noteKind": "plan",
+      "dcterms:created": "2026-03-01T09:00:00.000Z",
+      "dcterms:modified": "2026-03-02T10:30:00.000Z",
+      "graphium:trashedAt": "2026-03-02T12:00:00.000Z",
+      "dcterms:references": [
+        {
+          "@id": "graphium:note/step-knead"
+        }
+      ]
+    },
+    {
+      "@id": "graphium:note/plan-archived",
+      "@type": "Entity",
+      "label": [
+        {
+          "@value": "しまった計画"
+        }
+      ],
+      "graphium:noteId": "plan-archived",
+      "graphium:file": "notes/しまった計画.jsonld",
+      "graphium:planFile": "plans/しまった計画.plan.jsonld",
+      "graphium:noteKind": "plan",
+      "dcterms:created": "2026-03-01T09:00:00.000Z",
+      "dcterms:modified": "2026-03-02T10:30:00.000Z",
+      "graphium:archivedAt": "2026-03-02T12:00:00.000Z",
+      "dcterms:references": [
+        {
+          "@id": "graphium:note/step-knead"
+        }
+      ]
+    },
+    {
+      "@id": "graphium:note/note-a",
+      "@type": "Entity",
+      "label": [
+        {
+          "@value": "ノートA"
+        }
+      ],
+      "graphium:noteId": "note-a",
+      "graphium:file": "notes/ノートA.jsonld",
+      "graphium:noteKind": "note",
+      "dcterms:created": "2026-03-01T09:00:00.000Z",
+      "dcterms:modified": "2026-03-02T10:30:00.000Z"
+    },
+    {
+      "@id": "graphium:note/note-b",
+      "@type": "Entity",
+      "label": [
+        {
+          "@value": "ノートB"
+        }
+      ],
+      "graphium:noteId": "note-b",
+      "graphium:file": "notes/ノートB.jsonld",
+      "graphium:noteKind": "note",
+      "dcterms:created": "2026-03-01T09:00:00.000Z",
+      "dcterms:modified": "2026-03-02T10:30:00.000Z"
+    },
+    {
+      "@id": "graphium:note/note-c",
+      "@type": "Entity",
+      "label": [
+        {
+          "@value": "ノートC"
+        }
+      ],
+      "graphium:noteId": "note-c",
+      "graphium:file": "notes/ノートC.jsonld",
+      "graphium:noteKind": "note",
+      "dcterms:created": "2026-03-01T09:00:00.000Z",
+      "dcterms:modified": "2026-03-02T10:30:00.000Z"
+    },
+    {
+      "@id": "graphium:note/mentions-hub",
+      "@type": "Entity",
+      "label": [
+        {
+          "@value": "つながりの見本"
+        }
+      ],
+      "graphium:noteId": "mentions-hub",
+      "graphium:file": "notes/つながりの見本.jsonld",
+      "graphium:noteKind": "note",
+      "dcterms:created": "2026-03-01T09:00:00.000Z",
+      "dcterms:modified": "2026-03-02T10:30:00.000Z",
+      "dcterms:references": [
+        {
+          "@id": "graphium:note/note-a"
+        },
+        {
+          "@id": "graphium:note/trashed-note"
+        },
+        {
+          "@id": "graphium:note/ghost-note"
+        },
+        {
+          "@id": "graphium:note/archived-note"
+        },
+        {
+          "@id": "graphium:note/note-b"
+        },
+        {
+          "@id": "graphium:note/note-c"
+        },
+        {
+          "@id": "graphium:note/claim-gluten"
+        },
+        {
+          "@id": "graphium:note/claim-trashed"
+        },
+        {
+          "@id": "graphium:note/claim-archived"
+        }
+      ]
+    },
+    {
+      "@id": "graphium:note/origin-url",
+      "@type": "Entity",
+      "label": [
+        {
+          "@value": "パンの記事のノート"
+        }
+      ],
+      "graphium:noteId": "origin-url",
+      "graphium:file": "notes/パンの記事のノート.jsonld",
+      "graphium:noteKind": "note",
+      "dcterms:created": "2026-03-01T09:00:00.000Z",
+      "dcterms:modified": "2026-03-02T10:30:00.000Z"
+    },
+    {
+      "@id": "graphium:note/origin-pdf",
+      "@type": "Entity",
+      "label": [
+        {
+          "@value": "パンの本のノート"
+        }
+      ],
+      "graphium:noteId": "origin-pdf",
+      "graphium:file": "notes/パンの本のノート.jsonld",
+      "graphium:noteKind": "note",
+      "dcterms:created": "2026-03-01T09:00:00.000Z",
+      "dcterms:modified": "2026-03-02T10:30:00.000Z"
+    },
+    {
+      "@id": "graphium:note/origin-document",
+      "@type": "Entity",
+      "label": [
+        {
+          "@value": "手順書のノート"
+        }
+      ],
+      "graphium:noteId": "origin-document",
+      "graphium:file": "notes/手順書のノート.jsonld",
+      "graphium:noteKind": "note",
+      "dcterms:created": "2026-03-01T09:00:00.000Z",
+      "dcterms:modified": "2026-03-02T10:30:00.000Z"
+    },
+    {
+      "@id": "graphium:note/origin-text",
+      "@type": "Entity",
+      "label": [
+        {
+          "@value": "原文テキストのノート"
+        }
+      ],
+      "graphium:noteId": "origin-text",
+      "graphium:file": "notes/原文テキストのノート.jsonld",
+      "graphium:noteKind": "note",
+      "dcterms:created": "2026-03-01T09:00:00.000Z",
+      "dcterms:modified": "2026-03-02T10:30:00.000Z"
+    },
+    {
+      "@id": "graphium:note/origin-tpl-shared",
+      "@type": "Entity",
+      "label": [
+        {
+          "@value": "共有の雛形から作ったノート"
+        }
+      ],
+      "graphium:noteId": "origin-tpl-shared",
+      "graphium:file": "notes/共有の雛形から作ったノート.jsonld",
+      "graphium:noteKind": "note",
+      "dcterms:created": "2026-03-01T09:00:00.000Z",
+      "dcterms:modified": "2026-03-02T10:30:00.000Z"
+    },
+    {
+      "@id": "graphium:note/origin-tpl-user",
+      "@type": "Entity",
+      "label": [
+        {
+          "@value": "個人の雛形から作ったノート"
+        }
+      ],
+      "graphium:noteId": "origin-tpl-user",
+      "graphium:file": "notes/個人の雛形から作ったノート.jsonld",
+      "graphium:noteKind": "note",
+      "dcterms:created": "2026-03-01T09:00:00.000Z",
+      "dcterms:modified": "2026-03-02T10:30:00.000Z"
+    },
+    {
+      "@id": "graphium:note/origin-tpl-official",
+      "@type": "Entity",
+      "label": [
+        {
+          "@value": "組み込みの雛形から作ったノート"
+        }
+      ],
+      "graphium:noteId": "origin-tpl-official",
+      "graphium:file": "notes/組み込みの雛形から作ったノート.jsonld",
+      "graphium:noteKind": "note",
+      "dcterms:created": "2026-03-01T09:00:00.000Z",
+      "dcterms:modified": "2026-03-02T10:30:00.000Z"
+    },
+    {
+      "@id": "graphium:note/origin-fork",
+      "@type": "Entity",
+      "label": [
+        {
+          "@value": "共有ノートの写し"
+        }
+      ],
+      "graphium:noteId": "origin-fork",
+      "graphium:file": "notes/共有ノートの写し.jsonld",
+      "graphium:noteKind": "note",
+      "dcterms:created": "2026-03-01T09:00:00.000Z",
+      "dcterms:modified": "2026-03-02T10:30:00.000Z"
+    },
+    {
+      "@id": "graphium:note/origin-import",
+      "@type": "Entity",
+      "label": [
+        {
+          "@value": "取り込んだファイルのノート"
+        }
+      ],
+      "graphium:noteId": "origin-import",
+      "graphium:file": "notes/取り込んだファイルのノート.jsonld",
+      "graphium:noteKind": "note",
+      "dcterms:created": "2026-03-01T09:00:00.000Z",
+      "dcterms:modified": "2026-03-02T10:30:00.000Z"
+    },
+    {
+      "@id": "graphium:note/origin-shared",
+      "@type": "Entity",
+      "label": [
+        {
+          "@value": "共有したノート"
+        }
+      ],
+      "graphium:noteId": "origin-shared",
+      "graphium:file": "notes/共有したノート.jsonld",
+      "graphium:noteKind": "note",
+      "dcterms:created": "2026-03-01T09:00:00.000Z",
+      "dcterms:modified": "2026-03-02T10:30:00.000Z"
+    },
+    {
+      "@id": "graphium:note/origin-multi",
+      "@type": "Entity",
+      "label": [
+        {
+          "@value": "出どころが多いノート"
+        }
+      ],
+      "graphium:noteId": "origin-multi",
+      "graphium:file": "notes/出どころが多いノート.jsonld",
+      "graphium:noteKind": "note",
+      "dcterms:created": "2026-03-01T09:00:00.000Z",
+      "dcterms:modified": "2026-03-02T10:30:00.000Z",
+      "prov:wasDerivedFrom": [
+        {
+          "@id": "graphium:note/note-a"
+        }
+      ]
+    },
+    {
+      "@id": "graphium:note/media-blocks",
+      "@type": "Entity",
+      "label": [
+        {
+          "@value": "素材の使い方の見本"
+        }
+      ],
+      "graphium:noteId": "media-blocks",
+      "graphium:file": "notes/素材の使い方の見本.jsonld",
+      "graphium:noteKind": "note",
+      "dcterms:created": "2026-03-01T09:00:00.000Z",
+      "dcterms:modified": "2026-03-02T10:30:00.000Z"
+    },
+    {
+      "@id": "graphium:note/step-table-source",
+      "@type": "Entity",
+      "label": [
+        {
+          "@value": "表の取り込み元の見本"
+        }
+      ],
+      "graphium:noteId": "step-table-source",
+      "graphium:file": "notes/表の取り込み元の見本.jsonld",
+      "graphium:noteKind": "note",
+      "dcterms:created": "2026-03-01T09:00:00.000Z",
+      "dcterms:modified": "2026-03-02T10:30:00.000Z"
+    },
+    {
+      "@id": "graphium:note/cited-conversation",
+      "@type": "Entity",
+      "label": [
+        {
+          "@value": "会話を引用したノート"
+        }
+      ],
+      "graphium:noteId": "cited-conversation",
+      "graphium:file": "notes/会話を引用したノート.jsonld",
+      "graphium:noteKind": "note",
+      "dcterms:created": "2026-03-01T09:00:00.000Z",
+      "dcterms:modified": "2026-03-02T10:30:00.000Z"
+    },
+    {
+      "@id": "graphium:note/cites-shared",
+      "@type": "Entity",
+      "label": [
+        {
+          "@value": "共有を引用したノート"
+        }
+      ],
+      "graphium:noteId": "cites-shared",
+      "graphium:file": "notes/共有を引用したノート.jsonld",
+      "graphium:noteKind": "note",
+      "dcterms:created": "2026-03-01T09:00:00.000Z",
+      "dcterms:modified": "2026-03-02T10:30:00.000Z"
+    },
+    {
+      "@id": "graphium:note/memo-quote-note",
+      "@type": "Entity",
+      "label": [
+        {
+          "@value": "メモを引用したノート"
+        }
+      ],
+      "graphium:noteId": "memo-quote-note",
+      "graphium:file": "notes/メモを引用したノート.jsonld",
+      "graphium:noteKind": "note",
+      "dcterms:created": "2026-03-01T09:00:00.000Z",
+      "dcterms:modified": "2026-03-02T10:30:00.000Z"
+    },
+    {
+      "@id": "graphium:note/edit-history-note",
+      "@type": "Entity",
+      "label": [
+        {
+          "@value": "編集の履歴の見本"
+        }
+      ],
+      "graphium:noteId": "edit-history-note",
+      "graphium:file": "notes/編集の履歴の見本.jsonld",
+      "graphium:noteKind": "note",
+      "dcterms:created": "2026-03-01T09:00:00.000Z",
+      "dcterms:modified": "2026-03-02T10:30:00.000Z"
+    },
+    {
+      "@id": "graphium:note/chat-note",
+      "@type": "Entity",
+      "label": [
+        {
+          "@value": "チャットの見本"
+        }
+      ],
+      "graphium:noteId": "chat-note",
+      "graphium:file": "notes/チャットの見本.jsonld",
+      "graphium:noteKind": "note",
+      "dcterms:created": "2026-03-01T09:00:00.000Z",
+      "dcterms:modified": "2026-03-02T10:30:00.000Z"
+    },
+    {
+      "@id": "graphium:note/legacy-v1",
+      "@type": "Entity",
+      "label": [
+        {
+          "@value": "古い形 v1"
+        }
+      ],
+      "graphium:noteId": "legacy-v1",
+      "graphium:file": "notes/古い形 v1.jsonld",
+      "graphium:noteKind": "note",
+      "dcterms:created": "2026-03-01T09:00:00.000Z",
+      "dcterms:modified": "2026-03-02T10:30:00.000Z",
+      "dcterms:references": [
+        {
+          "@id": "graphium:note/note-a"
+        }
+      ]
+    },
+    {
+      "@id": "graphium:note/legacy-v2",
+      "@type": "Entity",
+      "label": [
+        {
+          "@value": "古い形 v2"
+        }
+      ],
+      "graphium:noteId": "legacy-v2",
+      "graphium:file": "notes/古い形 v2.jsonld",
+      "graphium:noteKind": "note",
+      "dcterms:created": "2026-03-01T09:00:00.000Z",
+      "dcterms:modified": "2026-03-02T10:30:00.000Z",
+      "dcterms:references": [
+        {
+          "@id": "graphium:note/note-b"
+        }
+      ],
+      "prov:wasInfluencedBy": [
+        {
+          "@id": "graphium:note/step-knead"
+        }
+      ]
+    },
+    {
+      "@id": "graphium:note/legacy-v3",
+      "@type": "Entity",
+      "label": [
+        {
+          "@value": "古い形 v3"
+        }
+      ],
+      "graphium:noteId": "legacy-v3",
+      "graphium:file": "notes/古い形 v3.jsonld",
+      "graphium:noteKind": "note",
+      "dcterms:created": "2026-03-01T09:00:00.000Z",
+      "dcterms:modified": "2026-03-02T10:30:00.000Z",
+      "prov:wasDerivedFrom": [
+        {
+          "@id": "graphium:note/step-proof"
+        }
+      ],
+      "dcterms:references": [
+        {
+          "@id": "graphium:note/claim-gluten"
+        }
+      ]
+    },
+    {
+      "@id": "graphium:note/legacy-v4",
+      "@type": "Entity",
+      "label": [
+        {
+          "@value": "古い形 v4"
+        }
+      ],
+      "graphium:noteId": "legacy-v4",
+      "graphium:file": "notes/古い形 v4.jsonld",
+      "graphium:noteKind": "note",
+      "dcterms:created": "2026-03-01T09:00:00.000Z",
+      "dcterms:modified": "2026-03-02T10:30:00.000Z"
+    },
+    {
+      "@id": "graphium:note/legacy-v5",
+      "@type": "Entity",
+      "label": [
+        {
+          "@value": "古い形 v5"
+        }
+      ],
+      "graphium:noteId": "legacy-v5",
+      "graphium:file": "notes/古い形 v5.jsonld",
+      "graphium:noteKind": "note",
+      "dcterms:created": "2026-03-01T09:00:00.000Z",
+      "dcterms:modified": "2026-03-02T10:30:00.000Z"
+    },
+    {
+      "@id": "graphium:note/future-same-version",
+      "@type": "Entity",
+      "label": [
+        {
+          "@value": "知らない欄のあるノート"
+        }
+      ],
+      "graphium:noteId": "future-same-version",
+      "graphium:file": "notes/知らない欄のあるノート.jsonld",
+      "graphium:noteKind": "note",
+      "dcterms:created": "2026-03-01T09:00:00.000Z",
+      "dcterms:modified": "2026-03-02T10:30:00.000Z",
+      "dcterms:references": [
+        {
+          "@id": "graphium:note/note-a"
+        }
+      ],
+      "prov:wasInfluencedBy": [
+        {
+          "@id": "graphium:note/step-knead"
+        }
+      ]
+    },
+    {
+      "@id": "graphium:note/future-newer-version",
+      "@type": "Entity",
+      "label": [
+        {
+          "@value": "知らない欄のあるノート"
+        }
+      ],
+      "graphium:noteId": "future-newer-version",
+      "graphium:file": "notes/知らない欄のあるノート-future-newer-version.jsonld",
+      "graphium:noteKind": "note",
+      "dcterms:created": "2026-03-01T09:00:00.000Z",
+      "dcterms:modified": "2026-03-02T10:30:00.000Z",
+      "dcterms:references": [
+        {
+          "@id": "graphium:note/note-a"
+        }
+      ],
+      "prov:wasInfluencedBy": [
+        {
+          "@id": "graphium:note/step-knead"
+        }
+      ]
+    },
+    {
+      "@id": "graphium:note/multi-page",
+      "@type": "Entity",
+      "label": [
+        {
+          "@value": "2 ページあるノート"
+        }
+      ],
+      "graphium:noteId": "multi-page",
+      "graphium:file": "notes/2 ページあるノート.jsonld",
+      "graphium:noteKind": "note",
+      "dcterms:created": "2026-03-01T09:00:00.000Z",
+      "dcterms:modified": "2026-03-02T10:30:00.000Z",
+      "dcterms:references": [
+        {
+          "@id": "graphium:note/note-b"
+        }
+      ],
+      "prov:wasInfluencedBy": [
+        {
+          "@id": "graphium:note/step-proof"
+        }
+      ]
+    }
+  ]
+}

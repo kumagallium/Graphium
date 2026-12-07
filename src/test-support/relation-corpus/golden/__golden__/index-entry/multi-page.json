@@ -1,0 +1,41 @@
+{
+  "entry": {
+    "app": {
+      "noteId": "multi-page",
+      "title": "2 ページあるノート",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-03-02T10:31:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "labels": [],
+      "outgoingLinks": [
+        {
+          "targetNoteId": "note-b",
+          "targetBlockId": "p-mp2",
+          "layer": "prov",
+          "via": "noteLink"
+        }
+      ],
+      "kind": "note"
+    },
+    "raw": {
+      "noteId": "multi-page",
+      "title": "2 ページあるノート",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-04-01T00:00:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "labels": [],
+      "outgoingLinks": [
+        {
+          "targetNoteId": "note-b",
+          "targetBlockId": "p-mp2",
+          "layer": "prov",
+          "via": "noteLink"
+        }
+      ],
+      "kind": "note"
+    }
+  },
+  "incomingReferences": []
+}

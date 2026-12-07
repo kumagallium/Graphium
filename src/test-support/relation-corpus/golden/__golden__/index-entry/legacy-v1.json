@@ -1,0 +1,87 @@
+{
+  "entry": {
+    "app": {
+      "noteId": "legacy-v1",
+      "title": "古い形 v1",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-03-02T10:31:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "steps": [
+        {
+          "blockId": "h-1",
+          "text": "こねる"
+        }
+      ],
+      "labels": [],
+      "outgoingLinks": [
+        {
+          "targetNoteId": "step-knead",
+          "layer": "prov"
+        },
+        {
+          "targetNoteId": "note-a",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "note-a",
+          "layer": "knowledge"
+        }
+      ],
+      "inlineLabels": [
+        {
+          "blockId": "p-1",
+          "label": "material",
+          "text": "強力粉 300g",
+          "entityId": "ent_p-1"
+        },
+        {
+          "blockId": "p-2",
+          "label": "output",
+          "text": "生地ができた",
+          "entityId": "ent_p-2"
+        }
+      ],
+      "kind": "note"
+    },
+    "raw": {
+      "noteId": "legacy-v1",
+      "title": "古い形 v1",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-04-01T00:00:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [
+        {
+          "blockId": "h-1",
+          "text": "こねる",
+          "level": 2
+        }
+      ],
+      "labels": [
+        {
+          "blockId": "h-1",
+          "label": "procedure",
+          "preview": "こねる"
+        },
+        {
+          "blockId": "p-1",
+          "label": "material",
+          "preview": "強力粉 300g"
+        },
+        {
+          "blockId": "p-2",
+          "label": "output",
+          "preview": "生地ができた"
+        }
+      ],
+      "outgoingLinks": [
+        {
+          "targetNoteId": "note-a",
+          "layer": "knowledge"
+        }
+      ],
+      "kind": "note"
+    }
+  },
+  "incomingReferences": []
+}

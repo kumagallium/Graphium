@@ -1,0 +1,17 @@
+{
+  "referencedSourceIds": {
+    "app": [
+      "claim-gluten",
+      "topic-other",
+      "note-a",
+      "url:https://example.com/article",
+      "pdf:file-pdf-1"
+    ],
+    "raw": "<app と同じ>"
+  },
+  "sealMediaRefs": {
+    "serverFs": {},
+    "filesystem": {}
+  },
+  "blockMediaNames": {}
+}

@@ -1,0 +1,45 @@
+{
+  "entry": {
+    "app": {
+      "noteId": "claim-overproof",
+      "title": "過発酵は生地を弱くする",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-03-02T10:31:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "labels": [],
+      "outgoingLinks": [],
+      "source": "ai",
+      "wikiKind": "claim",
+      "model": "assistant-model",
+      "derivedFromNotes": [
+        "step-proof",
+        "document:file-doc-1",
+        "data:file-csv-1",
+        "image:file-img-2",
+        "shared:shared-9"
+      ]
+    },
+    "raw": {
+      "noteId": "claim-overproof",
+      "title": "過発酵は生地を弱くする",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-04-01T00:00:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "labels": [],
+      "outgoingLinks": [],
+      "source": "ai",
+      "wikiKind": "claim",
+      "model": "assistant-model",
+      "derivedFromNotes": [
+        "step-proof",
+        "document:file-doc-1",
+        "data:file-csv-1",
+        "image:file-img-2",
+        "shared:shared-9"
+      ]
+    }
+  },
+  "incomingReferences": []
+}

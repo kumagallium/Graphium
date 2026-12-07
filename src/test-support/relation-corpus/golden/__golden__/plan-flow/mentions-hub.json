@@ -1,0 +1,118 @@
+{
+  "rows": [
+    {
+      "rowIndex": 1,
+      "tableBlockId": "tbl-mentions",
+      "name": "サンプルA",
+      "rowId": "row_a",
+      "noteId": "note-a",
+      "attrs": [
+        {
+          "label": "メモ: @ノートA と"
+        }
+      ],
+      "cells": [
+        {
+          "header": "メモ",
+          "value": "@ノートA と"
+        }
+      ],
+      "plannedFrom": [],
+      "tableCaption": "サンプル表",
+      "tableIndex": 0
+    },
+    {
+      "rowIndex": 2,
+      "tableBlockId": "tbl-mentions",
+      "name": "サンプルB",
+      "rowId": "row_b",
+      "noteId": "note-b",
+      "attrs": [
+        {
+          "label": "メモ: なし"
+        }
+      ],
+      "cells": [
+        {
+          "header": "メモ",
+          "value": "なし"
+        }
+      ],
+      "plannedFrom": [],
+      "tableCaption": "サンプル表",
+      "tableIndex": 0
+    }
+  ],
+  "flow": {
+    "graph": {
+      "steps": [
+        {
+          "id": "note:note-a",
+          "name": "サンプルA",
+          "params": [
+            {
+              "label": "メモ: @ノートA と"
+            }
+          ],
+          "noteRef": {
+            "noteId": "note-a",
+            "tableBlockId": "tbl-mentions",
+            "rowIndex": 1,
+            "rowId": "row_a"
+          },
+          "group": {
+            "id": "tbl-mentions",
+            "label": "サンプル表",
+            "index": 0
+          }
+        },
+        {
+          "id": "note:note-b",
+          "name": "サンプルB",
+          "params": [
+            {
+              "label": "メモ: なし"
+            }
+          ],
+          "noteRef": {
+            "noteId": "note-b",
+            "tableBlockId": "tbl-mentions",
+            "rowIndex": 2,
+            "rowId": "row_b"
+          },
+          "group": {
+            "id": "tbl-mentions",
+            "label": "サンプル表",
+            "index": 0
+          }
+        }
+      ],
+      "entities": [],
+      "edges": []
+    },
+    "truncated": false,
+    "brokenCount": 0,
+    "unresolvedPlanned": []
+  },
+  "operationNoteIds": [
+    "note-a",
+    "note-b",
+    "note-c",
+    "claim-gluten",
+    "pdf:file-pdf-1",
+    "data:file-csv-1",
+    "trashed-note",
+    "ghost-note",
+    "archived-note",
+    "claim-trashed",
+    "claim-archived",
+    "url:https://example.com/linked-only",
+    "chat:chat-1",
+    "memo:memo-1",
+    "document:file-doc-1",
+    "conversation:conv-claude-code-sess1",
+    "shared:shared-9"
+  ],
+  "planNotesOfThis": [],
+  "crossNoteReferencesToThis": []
+}

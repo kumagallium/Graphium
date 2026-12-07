@@ -1,0 +1,117 @@
+{
+  "entry": {
+    "app": {
+      "noteId": "step-bake",
+      "title": "焼成",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-03-02T10:31:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "steps": [
+        {
+          "blockId": "s-bake",
+          "text": "焼く"
+        }
+      ],
+      "labels": [],
+      "outgoingLinks": [
+        {
+          "targetNoteId": "step-proof",
+          "targetBlockId": "s-proof2",
+          "layer": "prov"
+        },
+        {
+          "targetNoteId": "step-knead",
+          "targetBlockId": "s-bake",
+          "layer": "prov"
+        },
+        {
+          "targetNoteId": "derived-roll",
+          "targetBlockId": "p-bake-result",
+          "layer": "prov",
+          "via": "noteLink"
+        }
+      ],
+      "inlineLabels": [
+        {
+          "blockId": "p-bake-1",
+          "label": "material",
+          "text": "丸めた生地",
+          "entityId": "ent_round_in"
+        },
+        {
+          "blockId": "p-bake-1",
+          "label": "tool",
+          "text": "オーブン",
+          "entityId": "ent_oven"
+        },
+        {
+          "blockId": "p-bake-result",
+          "label": "output",
+          "text": "焼き上がり",
+          "entityId": "ent_loaf"
+        }
+      ],
+      "kind": "note"
+    },
+    "raw": {
+      "noteId": "step-bake",
+      "title": "焼成",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-04-01T00:00:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "steps": [
+        {
+          "blockId": "s-bake",
+          "text": "焼く"
+        }
+      ],
+      "labels": [],
+      "outgoingLinks": [
+        {
+          "targetNoteId": "step-proof",
+          "targetBlockId": "s-proof2",
+          "layer": "prov"
+        },
+        {
+          "targetNoteId": "step-knead",
+          "targetBlockId": "s-bake",
+          "layer": "prov"
+        },
+        {
+          "targetNoteId": "derived-roll",
+          "targetBlockId": "p-bake-result",
+          "layer": "prov",
+          "via": "noteLink"
+        }
+      ],
+      "inlineLabels": [
+        {
+          "blockId": "p-bake-1",
+          "label": "material",
+          "text": "丸めた生地",
+          "entityId": "ent_round_in"
+        },
+        {
+          "blockId": "p-bake-1",
+          "label": "tool",
+          "text": "オーブン",
+          "entityId": "ent_oven"
+        },
+        {
+          "blockId": "p-bake-result",
+          "label": "output",
+          "text": "焼き上がり",
+          "entityId": "ent_loaf"
+        }
+      ],
+      "kind": "note"
+    }
+  },
+  "incomingReferences": [
+    "plan-bread",
+    "step-glaze",
+    "derived-roll"
+  ]
+}

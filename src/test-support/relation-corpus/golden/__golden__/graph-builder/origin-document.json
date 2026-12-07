@@ -1,0 +1,164 @@
+{
+  "noteGraph": {
+    "nodes": [
+      {
+        "id": "origin-document",
+        "title": "手順書のノート",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "document:file-doc-1",
+        "title": "手順書.docx",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "document",
+        "externalUrl": "file-media://file-doc-1",
+        "mediaFileId": "file-doc-1",
+        "mediaType": "document"
+      },
+      {
+        "id": "claim-gluten",
+        "title": "グルテンが粘りを作る",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "claim"
+      },
+      {
+        "id": "claim-overproof",
+        "title": "過発酵は生地を弱くする",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "claim"
+      },
+      {
+        "id": "answer-ferment",
+        "title": "発酵は何分？",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "answer"
+      }
+    ],
+    "edges": [
+      {
+        "source": "document:file-doc-1",
+        "target": "claim-gluten",
+        "relation": "used"
+      },
+      {
+        "source": "document:file-doc-1",
+        "target": "claim-overproof",
+        "relation": "used"
+      },
+      {
+        "source": "document:file-doc-1",
+        "target": "answer-ferment",
+        "relation": "used"
+      },
+      {
+        "source": "document:file-doc-1",
+        "target": "origin-document",
+        "relation": "used"
+      }
+    ]
+  },
+  "noteGraphWithMemos": {
+    "nodes": [
+      {
+        "id": "origin-document",
+        "title": "手順書のノート",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "document:file-doc-1",
+        "title": "手順書.docx",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "document",
+        "externalUrl": "file-media://file-doc-1",
+        "mediaFileId": "file-doc-1",
+        "mediaType": "document"
+      },
+      {
+        "id": "claim-gluten",
+        "title": "グルテンが粘りを作る",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "claim"
+      },
+      {
+        "id": "claim-overproof",
+        "title": "過発酵は生地を弱くする",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "claim"
+      },
+      {
+        "id": "answer-ferment",
+        "title": "発酵は何分？",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "answer"
+      }
+    ],
+    "edges": [
+      {
+        "source": "document:file-doc-1",
+        "target": "claim-gluten",
+        "relation": "used"
+      },
+      {
+        "source": "document:file-doc-1",
+        "target": "claim-overproof",
+        "relation": "used"
+      },
+      {
+        "source": "document:file-doc-1",
+        "target": "answer-ferment",
+        "relation": "used"
+      },
+      {
+        "source": "document:file-doc-1",
+        "target": "origin-document",
+        "relation": "used"
+      }
+    ]
+  },
+  "oneHop": {
+    "nodes": [
+      {
+        "id": "origin-document",
+        "title": "手順書のノート",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "document:file-doc-1",
+        "title": "手順書.docx",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "document",
+        "externalUrl": "file-media://file-doc-1",
+        "mediaFileId": "file-doc-1",
+        "mediaType": "document"
+      }
+    ],
+    "edges": [
+      {
+        "source": "document:file-doc-1",
+        "target": "origin-document",
+        "relation": "used"
+      }
+    ]
+  }
+}

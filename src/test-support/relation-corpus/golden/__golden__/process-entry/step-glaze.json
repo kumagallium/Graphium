@@ -1,0 +1,55 @@
+{
+  "app": {
+    "noteId": "step-glaze",
+    "title": "つや出し",
+    "sourceModifiedAt": "2026-03-02T10:30:00.000Z",
+    "fileModifiedAt": "2026-03-02T10:31:00.000Z",
+    "projectedAt": "2026-04-01T00:00:00.000Z",
+    "graph": {
+      "steps": [
+        {
+          "id": "s-glaze",
+          "name": "塗る",
+          "params": []
+        }
+      ],
+      "edges": [
+        {
+          "id": "used-inline_material_ent_egg->s-glaze",
+          "kind": "used",
+          "source": "inline_material_ent_egg",
+          "target": "s-glaze"
+        }
+      ],
+      "entities": [
+        {
+          "id": "inline_material_ent_egg",
+          "label": "溶き卵",
+          "kind": "material",
+          "entityId": "ent_egg",
+          "attrs": []
+        }
+      ]
+    },
+    "crossNoteLinks": [
+      {
+        "id": "pl-glaze",
+        "sourceBlockId": "s-glaze",
+        "targetBlockId": "s-bake",
+        "type": "informed_by",
+        "layer": "prov",
+        "createdBy": "human",
+        "targetNoteId": "step-bake",
+        "targetEntityId": "ent_loaf"
+      }
+    ],
+    "summary": {
+      "stepCount": 1,
+      "materialCount": 1,
+      "toolCount": 0,
+      "outputCount": 0,
+      "branching": false
+    }
+  },
+  "raw": "<app と同じ>"
+}

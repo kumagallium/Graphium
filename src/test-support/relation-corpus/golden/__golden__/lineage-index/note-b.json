@@ -1,0 +1,156 @@
+{
+  "indexOnly": {
+    "upstreamOf": [],
+    "downstreamOf": [],
+    "connectionsOf": [
+      {
+        "noteId": "legacy-v2",
+        "title": "古い形 v2",
+        "type": "reference",
+        "layer": "connection",
+        "sourceBlockId": "p-1",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "multi-page",
+        "title": "2 ページあるノート",
+        "type": "reference",
+        "layer": "connection",
+        "sourceBlockId": "p-mp2",
+        "targetBlockId": ""
+      }
+    ],
+    "upstreamKnowledgeOf": [],
+    "downstreamKnowledgeOf": [
+      {
+        "noteId": "answer-ferment",
+        "title": "発酵は何分？",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      }
+    ],
+    "traceLineage": {
+      "noteId": "note-b",
+      "upstream": [],
+      "downstream": [
+        {
+          "noteId": "answer-ferment",
+          "title": "発酵は何分？",
+          "depth": 1,
+          "fromId": "note-b",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        }
+      ],
+      "connections": [
+        {
+          "noteId": "legacy-v2",
+          "title": "古い形 v2",
+          "depth": 1,
+          "fromId": "note-b",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "p-1",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "multi-page",
+          "title": "2 ページあるノート",
+          "depth": 1,
+          "fromId": "note-b",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "p-mp2",
+            "targetBlockId": ""
+          }
+        }
+      ]
+    }
+  },
+  "oldIndex": {
+    "upstreamOf": [],
+    "downstreamOf": [],
+    "connectionsOf": [
+      {
+        "noteId": "legacy-v2",
+        "title": "古い形 v2",
+        "type": "reference",
+        "layer": "connection",
+        "sourceBlockId": "p-1",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "multi-page",
+        "title": "2 ページあるノート",
+        "type": "reference",
+        "layer": "connection",
+        "sourceBlockId": "p-mp2",
+        "targetBlockId": ""
+      }
+    ],
+    "upstreamKnowledgeOf": [],
+    "downstreamKnowledgeOf": [
+      {
+        "noteId": "answer-ferment",
+        "title": "発酵は何分？",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      }
+    ],
+    "traceLineage": {
+      "noteId": "note-b",
+      "upstream": [],
+      "downstream": [
+        {
+          "noteId": "answer-ferment",
+          "title": "発酵は何分？",
+          "depth": 1,
+          "fromId": "note-b",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        }
+      ],
+      "connections": [
+        {
+          "noteId": "legacy-v2",
+          "title": "古い形 v2",
+          "depth": 1,
+          "fromId": "note-b",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "p-1",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "multi-page",
+          "title": "2 ページあるノート",
+          "depth": 1,
+          "fromId": "note-b",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "p-mp2",
+            "targetBlockId": ""
+          }
+        }
+      ]
+    }
+  }
+}

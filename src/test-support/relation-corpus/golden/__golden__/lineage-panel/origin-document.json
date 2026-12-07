@@ -1,0 +1,38 @@
+{
+  "tree": {
+    "id": "origin-document",
+    "title": "手順書のノート",
+    "navId": "origin-document",
+    "isCurrent": true,
+    "kind": "note",
+    "depth": 0,
+    "relations": [],
+    "parents": []
+  },
+  "stack": {
+    "nodes": {
+      "origin-document": {
+        "id": "origin-document",
+        "title": "手順書のノート",
+        "isCurrent": true,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "origin-document"
+        },
+        "kind": "text",
+        "body": "手順書のノートの要約"
+      }
+    },
+    "rootId": "origin-document",
+    "initialPath": [
+      "origin-document"
+    ]
+  },
+  "levelFlows": {
+    "origin-document": {
+      "kind": "none"
+    }
+  }
+}

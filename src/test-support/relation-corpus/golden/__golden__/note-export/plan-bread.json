@@ -1,0 +1,474 @@
+{
+  "app": {
+    "@context": [
+      {
+        "prov": "http://www.w3.org/ns/prov#",
+        "xsd": "http://www.w3.org/2001/XMLSchema#",
+        "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+        "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+        "graphium": "https://kumagallium.github.io/Graphium/ns#",
+        "foaf": "http://xmlns.com/foaf/0.1/",
+        "dcterms": "http://purl.org/dc/terms/",
+        "Entity": "prov:Entity",
+        "Activity": "prov:Activity",
+        "Agent": "prov:Agent",
+        "Bundle": "prov:Bundle",
+        "Usage": "prov:Usage",
+        "Generation": "prov:Generation",
+        "Derivation": "prov:Derivation",
+        "Association": "prov:Association",
+        "Attribution": "prov:Attribution",
+        "label": {
+          "@id": "rdfs:label"
+        },
+        "type": {
+          "@id": "rdf:type",
+          "@type": "@id"
+        },
+        "activity": {
+          "@id": "prov:activity",
+          "@type": "@id"
+        },
+        "entity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "agent": {
+          "@id": "prov:agent",
+          "@type": "@id"
+        },
+        "usedEntity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "generatedEntity": {
+          "@reverse": "prov:qualifiedDerivation",
+          "@type": "@id"
+        },
+        "startTime": {
+          "@id": "prov:startedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "endTime": {
+          "@id": "prov:endedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "p-plan": "http://purl.org/net/p-plan#",
+        "oa": "http://www.w3.org/ns/oa#",
+        "dc": "http://purl.org/dc/elements/1.1/",
+        "owl": "http://www.w3.org/2002/07/owl#"
+      },
+      "https://openprovenance.org/prov-jsonld/context.jsonld"
+    ],
+    "@graph": [
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/plan-bread",
+        "label": [
+          {
+            "@value": "パンの計画"
+          }
+        ],
+        "prov:atLocation": [
+          {
+            "@id": "graphium:folder/%E8%A8%88%E7%94%BB"
+          }
+        ],
+        "dcterms:references": [
+          {
+            "@id": "graphium:note/step-knead"
+          },
+          {
+            "@id": "graphium:note/step-proof"
+          },
+          {
+            "@id": "graphium:note/step-bake"
+          },
+          {
+            "@id": "graphium:note/plan-finish"
+          },
+          {
+            "@id": "graphium:note/archived-note"
+          }
+        ]
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/plan-bread/text/d5c321dc880b9a30c7e63d033bcd4294d54fe53652deb9f9f2047cafd346cb0f",
+        "prov:specializationOf": {
+          "@id": "graphium:note/plan-bread"
+        },
+        "prov:value": "## 工程の一覧\n工程 | 入力元 | 温度\n@仕込み |  | 25℃\n発酵 | 仕込み | 35℃\n焼成 | 発酵、仕込み | 230℃\n仕上げ | 焼成 | \n試食 | 仕上げ | \n廃棄 |  | \n保管 |  | \n仕込み |  | \n全体の流れは @パンの計画（仕上げ）",
+        "dc:format": "text/plain",
+        "label": [
+          {
+            "@value": "パンの計画"
+          }
+        ],
+        "prov:generatedAtTime": {
+          "@value": "2026-03-02T10:30:00.000Z",
+          "@type": "xsd:dateTime"
+        }
+      },
+      {
+        "@type": "prov:Location",
+        "@id": "graphium:folder/%E8%A8%88%E7%94%BB",
+        "label": [
+          {
+            "@value": "計画"
+          }
+        ]
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-knead",
+        "label": [
+          {
+            "@value": "仕込み"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-proof",
+        "label": [
+          {
+            "@value": "発酵"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-bake",
+        "label": [
+          {
+            "@value": "焼成"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/plan-finish",
+        "label": [
+          {
+            "@value": "仕上げの計画"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/archived-note",
+        "label": [
+          {
+            "@value": "しまったメモ"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": [
+          "Agent",
+          "prov:Person"
+        ],
+        "@id": "graphium:agent/person/anonymous"
+      },
+      {
+        "@type": [
+          "oa:Annotation",
+          "Entity"
+        ],
+        "@id": "graphium:memo/memo-2",
+        "oa:motivatedBy": [
+          {
+            "@id": "oa:commenting"
+          }
+        ],
+        "oa:hasBody": {
+          "@type": "oa:TextualBody",
+          "rdf:value": "発酵と焼成の間は短くする",
+          "dc:format": "text/plain"
+        },
+        "oa:hasTarget": [
+          {
+            "@type": "oa:SpecificResource",
+            "oa:hasSource": {
+              "@id": "graphium:note/plan-bread"
+            },
+            "graphium:edgeGraph": "plan",
+            "graphium:edgeFrom": "発酵",
+            "graphium:edgeTo": "焼成"
+          }
+        ],
+        "dcterms:created": {
+          "@value": "2026-03-01T08:00:00.000Z",
+          "@type": "xsd:dateTime"
+        },
+        "prov:generatedAtTime": {
+          "@value": "2026-03-01T08:00:00.000Z",
+          "@type": "xsd:dateTime"
+        },
+        "dcterms:modified": {
+          "@value": "2026-03-01T09:30:00.000Z",
+          "@type": "xsd:dateTime"
+        },
+        "dcterms:creator": {
+          "@id": "graphium:agent/person/anonymous"
+        },
+        "prov:wasAttributedTo": {
+          "@id": "graphium:agent/person/anonymous"
+        }
+      },
+      {
+        "@type": "prov:SoftwareAgent",
+        "@id": "graphium:generator",
+        "label": [
+          {
+            "@value": "Graphium"
+          }
+        ],
+        "graphium:appVersion": "<appVersion>",
+        "graphium:projectionVersion": 5
+      }
+    ]
+  },
+  "mcp": {
+    "@context": [
+      {
+        "prov": "http://www.w3.org/ns/prov#",
+        "xsd": "http://www.w3.org/2001/XMLSchema#",
+        "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+        "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+        "graphium": "https://kumagallium.github.io/Graphium/ns#",
+        "foaf": "http://xmlns.com/foaf/0.1/",
+        "dcterms": "http://purl.org/dc/terms/",
+        "Entity": "prov:Entity",
+        "Activity": "prov:Activity",
+        "Agent": "prov:Agent",
+        "Bundle": "prov:Bundle",
+        "Usage": "prov:Usage",
+        "Generation": "prov:Generation",
+        "Derivation": "prov:Derivation",
+        "Association": "prov:Association",
+        "Attribution": "prov:Attribution",
+        "label": {
+          "@id": "rdfs:label"
+        },
+        "type": {
+          "@id": "rdf:type",
+          "@type": "@id"
+        },
+        "activity": {
+          "@id": "prov:activity",
+          "@type": "@id"
+        },
+        "entity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "agent": {
+          "@id": "prov:agent",
+          "@type": "@id"
+        },
+        "usedEntity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "generatedEntity": {
+          "@reverse": "prov:qualifiedDerivation",
+          "@type": "@id"
+        },
+        "startTime": {
+          "@id": "prov:startedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "endTime": {
+          "@id": "prov:endedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "p-plan": "http://purl.org/net/p-plan#",
+        "oa": "http://www.w3.org/ns/oa#",
+        "dc": "http://purl.org/dc/elements/1.1/",
+        "owl": "http://www.w3.org/2002/07/owl#"
+      },
+      "https://openprovenance.org/prov-jsonld/context.jsonld"
+    ],
+    "@graph": [
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/plan-bread",
+        "label": [
+          {
+            "@value": "パンの計画"
+          }
+        ],
+        "prov:atLocation": [
+          {
+            "@id": "graphium:folder/%E8%A8%88%E7%94%BB"
+          }
+        ],
+        "dcterms:references": [
+          {
+            "@id": "graphium:note/step-knead"
+          },
+          {
+            "@id": "graphium:note/step-proof"
+          },
+          {
+            "@id": "graphium:note/step-bake"
+          },
+          {
+            "@id": "graphium:note/plan-finish"
+          },
+          {
+            "@id": "graphium:note/archived-note"
+          }
+        ]
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/plan-bread/text/d5c321dc880b9a30c7e63d033bcd4294d54fe53652deb9f9f2047cafd346cb0f",
+        "prov:specializationOf": {
+          "@id": "graphium:note/plan-bread"
+        },
+        "prov:value": "## 工程の一覧\n工程 | 入力元 | 温度\n@仕込み |  | 25℃\n発酵 | 仕込み | 35℃\n焼成 | 発酵、仕込み | 230℃\n仕上げ | 焼成 | \n試食 | 仕上げ | \n廃棄 |  | \n保管 |  | \n仕込み |  | \n全体の流れは @パンの計画（仕上げ）",
+        "dc:format": "text/plain",
+        "label": [
+          {
+            "@value": "パンの計画"
+          }
+        ],
+        "prov:generatedAtTime": {
+          "@value": "2026-03-02T10:30:00.000Z",
+          "@type": "xsd:dateTime"
+        }
+      },
+      {
+        "@type": "prov:Location",
+        "@id": "graphium:folder/%E8%A8%88%E7%94%BB",
+        "label": [
+          {
+            "@value": "計画"
+          }
+        ]
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-knead",
+        "label": [
+          {
+            "@value": "仕込み"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-proof",
+        "label": [
+          {
+            "@value": "発酵"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-bake",
+        "label": [
+          {
+            "@value": "焼成"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/plan-finish",
+        "label": [
+          {
+            "@value": "仕上げの計画"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/archived-note",
+        "label": [
+          {
+            "@value": "しまったメモ"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": [
+          "Agent",
+          "prov:Person"
+        ],
+        "@id": "graphium:agent/person/anonymous"
+      },
+      {
+        "@type": [
+          "oa:Annotation",
+          "Entity"
+        ],
+        "@id": "graphium:memo/memo-2",
+        "oa:motivatedBy": [
+          {
+            "@id": "oa:commenting"
+          }
+        ],
+        "oa:hasBody": {
+          "@type": "oa:TextualBody",
+          "rdf:value": "発酵と焼成の間は短くする",
+          "dc:format": "text/plain"
+        },
+        "oa:hasTarget": [
+          {
+            "@type": "oa:SpecificResource",
+            "oa:hasSource": {
+              "@id": "graphium:note/plan-bread"
+            },
+            "graphium:edgeGraph": "plan",
+            "graphium:edgeFrom": "発酵",
+            "graphium:edgeTo": "焼成"
+          }
+        ],
+        "dcterms:created": {
+          "@value": "2026-03-01T08:00:00.000Z",
+          "@type": "xsd:dateTime"
+        },
+        "prov:generatedAtTime": {
+          "@value": "2026-03-01T08:00:00.000Z",
+          "@type": "xsd:dateTime"
+        },
+        "dcterms:modified": {
+          "@value": "2026-03-01T09:30:00.000Z",
+          "@type": "xsd:dateTime"
+        },
+        "dcterms:creator": {
+          "@id": "graphium:agent/person/anonymous"
+        },
+        "prov:wasAttributedTo": {
+          "@id": "graphium:agent/person/anonymous"
+        }
+      },
+      {
+        "@type": "prov:SoftwareAgent",
+        "@id": "graphium:generator",
+        "label": [
+          {
+            "@value": "Graphium"
+          }
+        ],
+        "graphium:appVersion": "<appVersion>",
+        "graphium:projectionVersion": 5
+      }
+    ]
+  }
+}
