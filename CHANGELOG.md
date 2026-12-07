@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.200.0](https://github.com/kumagallium/Graphium/compare/v0.199.2...v0.200.0) - 2026-12-07
+
+- [docs] Manual: badges and roadmap row for Ask AI in an MCP App (v0.199.2) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2142
+- Confirm MCP tools that send to a URL or changed since last approval by @kumagallium in https://github.com/kumagallium/Graphium/pull/2141
+
 ## [v0.199.2](https://github.com/kumagallium/Graphium/compare/v0.199.1...v0.199.2) - 2026-12-07
 
 - [refactor] Rename the summary-page source check (was a second isExternalSourceId) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2134
