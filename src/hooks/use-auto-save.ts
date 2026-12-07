@@ -18,12 +18,28 @@ export type AutoSaveHandler = () => void | boolean | Promise<void | boolean>;
  */
 export type UnmountFlushHandler = (ready: Promise<boolean>) => void;
 
-export function useAutoSave(onSave: AutoSaveHandler, onUnmountFlush?: UnmountFlushHandler) {
+/**
+ * 保存が false で戻ったあとに呼ぶ。「いまは書けなかったが、あとで書ける」（ほかの保存の最中
+ * だった）なら、書けるようになったら解決する Promise を返す。それ以外（失敗した）は null
+ */
+export type SaveRetrySignal = () => Promise<void> | null;
+
+/** 書けるようになってから、やり直しの保存を始めるまでの間（ミリ秒）。画面の更新を先に通す */
+export const SAVE_RETRY_DELAY_MS = 50;
+
+export function useAutoSave(
+  onSave: AutoSaveHandler,
+  onUnmountFlush?: UnmountFlushHandler,
+  retrySignal?: SaveRetrySignal,
+) {
   const [dirty, setDirty] = useState(false);
   const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const handleSaveRef = useRef<AutoSaveHandler>(() => {});
   const onUnmountFlushRef = useRef(onUnmountFlush);
   onUnmountFlushRef.current = onUnmountFlush;
+  const retrySignalRef = useRef(retrySignal);
+  retrySignalRef.current = retrySignal;
+  const executeSaveRef = useRef<() => Promise<void>>(async () => {});
   // 保存にまだ渡していない編集があるか。markDirty で立て、保存を始めた時点で下ろし、
   // 保存が書かなかったら立て直す。アンマウント時に書き出すかをこれで決める
   // （dirty は描画用。保存中に打った分も、先の保存の完了で false に戻ってしまう）
@@ -67,7 +83,22 @@ export function useAutoSave(onSave: AutoSaveHandler, onUnmountFlush?: UnmountFlu
       unsavedRef.current = false;
       try {
         const saved = await handleSaveRef.current();
-        if (saved === false) unsavedRef.current = true;
+        if (saved === false) {
+          unsavedRef.current = true;
+          // ほかの保存の最中で書けなかったのなら、空いたらもう一度保存する（本文はそのとき読み直す）。
+          // 未保存の印は立てたままなので、それまでにページを離れる・終了するときの書き出しは
+          // これまでどおり働く。打ち直して自動保存が予約済みなら、そちらに任せる
+          const retry = retrySignalRef.current?.();
+          if (retry) {
+            void retry.then(() => {
+              if (unmountedRef.current || !unsavedRef.current || autoSaveTimerRef.current) return;
+              autoSaveTimerRef.current = setTimeout(() => {
+                autoSaveTimerRef.current = null;
+                void executeSaveRef.current();
+              }, SAVE_RETRY_DELAY_MS);
+            });
+          }
+        }
       } catch (err) {
         unsavedRef.current = true;
         throw err;
@@ -78,6 +109,7 @@ export function useAutoSave(onSave: AutoSaveHandler, onUnmountFlush?: UnmountFlu
     trackInflight(run);
     await run;
   }, [trackInflight]);
+  executeSaveRef.current = executeSave;
 
   // 変更をマーク → 3秒後に自動保存（ref 経由で常に最新の状態で保存）
   const markDirty = useCallback(() => {
