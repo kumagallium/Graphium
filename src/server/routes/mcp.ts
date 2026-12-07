@@ -17,6 +17,7 @@ import { resolveTestTimeout, testMCPServer, type MCPServerInfo } from "../servic
 import { findRuntimes } from "../services/mcp-runtimes.js";
 import { UvInstallError, uvManager } from "../services/uv-manager.js";
 import { toHeaderRecord } from "../services/env.js";
+import { normalizeStdioCwd } from "../services/stdio-cwd.js";
 
 const app = new Hono();
 
@@ -41,7 +42,8 @@ function parseServer(raw: unknown): { server: MCPServerInfo } | { error: string 
               .map(([k, v]) => [k, v as string]),
           )
         : undefined;
-    return { server: { id, type: "stdio", name, command, args, env } };
+    const cwd = normalizeStdioCwd(s.cwd);
+    return { server: { id, type: "stdio", name, command, args, env, ...(cwd ? { cwd } : {}) } };
   }
 
   if (s.type === "remote") {

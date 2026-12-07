@@ -6309,7 +6309,19 @@ Registry APIs, not authentication for the Graphium server itself.
 - **stdio (local)** — the server spawns the configured `command`/`args`
   as a child process and speaks MCP over its stdio, the same model as
   Claude Desktop. Only works where the backend can spawn processes
-  (Tauri sidecar, Docker, dev) — not in a pure browser.
+  (Tauri sidecar, Docker, dev) — not in a pure browser. An optional `cwd`
+  (the `mcpServers` working folder, e.g. for `uv run` inside a project) is
+  stored, shown in the stdio confirmation, and passed to the spawn; a leading
+  `~` is expanded, and a relative, missing or non-folder `cwd` fails before
+  anything is spawned (`src/server/services/stdio-cwd.ts`; the note's MCP App
+  block shows that reason instead of the generic "couldn't load the tools").
+  On Windows, a bare command name (`uv`, `npx`) is pinned to its absolute
+  path on `PATH` when `cwd` is set, because Windows would otherwise look in
+  the child's working folder first and could run a same-named file placed
+  there; if it isn't on `PATH`, nothing is spawned. Changing `cwd`
+  counts as a new target: it asks for confirmation again and drops
+  "don't ask again", because the same command can run a different program
+  from another folder.
 - **remote (HTTP/SSE)** — connects to an already-running server by URL,
   with an optional per-server bearer token and optional extra headers
   (`x-api-key` and the like).

@@ -7,6 +7,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChatAppPanel } from "../../lib/document-types";
 import type { McpAppFillResult, McpAppToolDef } from "../../features/ai-assistant/api";
+
+/**
+ * 道具の一覧の失敗の理由が stdio の作業フォルダ（cwd）なら、その文を返す（それ以外は null）。
+ * 「ツールを読み込めませんでした」だけでは、README の見本のパスのまま貼ったことに気づけないため。
+ * 理由は API の誤り（McpAppApiError）の detail に入っている
+ */
+export function mcpAppCwdProblem(err: unknown): string | null {
+  const detail = (err as { detail?: unknown } | null)?.detail;
+  if (typeof detail !== "string" || !detail) return null;
+  return /working folder \(cwd\)/.test(detail) ? detail : null;
+}
 import { t, useLocaleSubscription } from "../../i18n";
 import { localizeAiError } from "../../lib/ai-error";
 import { FILL_REQUEST_MAX_CHARS, checkFilledArgs, type McpAppAiFill } from "../../lib/mcp-app-fill";
@@ -339,6 +350,8 @@ export function McpAppSetup({
   const [server, setServer] = useState(initial && deps.servers.includes(initial.server) ? initial.server : "");
   const [tools, setTools] = useState<McpAppToolDef[] | null>(null);
   const [toolsFailed, setToolsFailed] = useState(false);
+  // 失敗の理由が作業フォルダ（cwd）のとき、その文（サーバーの言葉。テキストとしてだけ出す）
+  const [cwdProblem, setCwdProblem] = useState<string | null>(null);
   const [toolName, setToolName] = useState(initial && initial.server === server ? initial.tool : "");
   const [values, setValues] = useState<FormValues>({});
   const [busy, setBusy] = useState(false);
@@ -355,13 +368,16 @@ export function McpAppSetup({
     let cancelled = false;
     setTools(null);
     setToolsFailed(false);
+    setCwdProblem(null);
     deps
       .loadTools(server)
       .then((list) => {
         if (!cancelled) setTools(list);
       })
-      .catch(() => {
-        if (!cancelled) setToolsFailed(true);
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setToolsFailed(true);
+        setCwdProblem(mcpAppCwdProblem(err));
       });
     return () => {
       cancelled = true;
@@ -497,7 +513,13 @@ export function McpAppSetup({
         </label>
       </div>
       {tools === null && !toolsFailed && <div className="text-xs text-muted-foreground">{t("mcpApp.setup.toolsLoading")}</div>}
-      {toolsFailed && <div className="text-xs text-destructive">{t("mcpApp.setup.toolsFailed", { server })}</div>}
+      {toolsFailed && !cwdProblem && <div className="text-xs text-destructive">{t("mcpApp.setup.toolsFailed", { server })}</div>}
+      {toolsFailed && cwdProblem && (
+        <div className="text-xs text-destructive" data-test="mcpAppCwdProblem">
+          <div>{t("mcpApp.setup.toolsFailedCwd", { server })}</div>
+          <div className="mt-0.5 break-all font-mono opacity-80">{cwdProblem}</div>
+        </div>
+      )}
       {tools && tools.length === 0 && <div className="text-xs text-muted-foreground">{t("mcpApp.setup.noTools")}</div>}
       {tool?.description && <div className="line-clamp-3 text-xs text-muted-foreground">{tool.description}</div>}
 

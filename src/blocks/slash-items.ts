@@ -25,7 +25,7 @@ import { t } from "../i18n";
 import { isTauri } from "../lib/platform";
 import { getMediaSlashMenuItems } from "../features/asset-browser/slash-menu-items";
 import { getMemoSlashMenuItem } from "../features/mobile-capture/slash-menu-item";
-import { getCiteSlashMenuItems } from "../features/cite-picker/slash-menu-items";
+import { getCiteSlashMenuItems, type CitePickerKind } from "../features/cite-picker/slash-menu-items";
 import { inlineMathSlashItem } from "../features/inline-math/spec";
 import { getTemplateSlashMenuItem } from "../features/template/slash-menu-item";
 import { bookmarkSlashItem } from "./bookmark";
@@ -45,8 +45,13 @@ import { htmlPreviewSlashItem } from "./html-preview";
  * どのエディタでも動く項目。
  * includeCite: ノート・wiki の引用はピッカーがノート一覧を要るので、
  * 一覧を持たない画面（ノート一覧を渡されていない SidePeek）では出さない。
+ * citeKinds: 出す引用の種類（省略時は両方）。AI 未登録で引用先の無い種類は呼び出し側が外す
+ * （citeKindsToShow）
  */
-export function getCommonSlashMenuItems(options: { includeCite: boolean }): SlashMenuItem[] {
+export function getCommonSlashMenuItems(options: {
+  includeCite: boolean;
+  citeKinds?: readonly CitePickerKind[];
+}): SlashMenuItem[] {
   return [
     ...getMediaSlashMenuItems(),
     bookmarkSlashItem,
@@ -64,7 +69,7 @@ export function getCommonSlashMenuItems(options: { includeCite: boolean }): Slas
     htmlPreviewSlashItem,
     // 外のサーバーの道具の画面（server が空のブロックを置く。設定はブロックの上）
     mcpAppSlashItem,
-    ...(options.includeCite ? getCiteSlashMenuItems() : []),
+    ...(options.includeCite ? getCiteSlashMenuItems(options.citeKinds) : []),
     // 共有ライブラリはデスクトップ版だけの機能
     ...(isTauri() ? [sharedCitationSlashItem] : []),
     // 音声（/音声）: 押されたエディタに準備中のブロックを置くだけ。録音はブロックの

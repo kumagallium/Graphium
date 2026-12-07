@@ -13,6 +13,7 @@ import { t } from "../../i18n";
 import type { SlashMenuItem } from "../../base/slash-menu-types";
 import { Lightbulb, Quote, type LucideIcon } from "lucide-react";
 import { slashIcon } from "../../base/slash-menu-icon";
+import type { GraphiumIndex } from "../navigation/index-file";
 
 /** ピッカーの種別。コードと wikiKind の対応はモーダル側でマップする。 */
 export type CitePickerKind = "claims" | "insights";
@@ -51,23 +52,64 @@ function createCiteSlashItem(
   };
 }
 
-/** スラッシュメニューに追加する引用挿入アイテム */
-export function getCiteSlashMenuItems(): SlashMenuItem[] {
-  return [
-    createCiteSlashItem(
-      "cite.slashClaim",
-      "cite.slashClaimSub",
+// CitePickerKind と wikiKind の対応（CitePickerModal と同じ）
+const KIND_TO_WIKI_KIND: Record<CitePickerKind, string> = {
+  claims: "claim",
+  insights: "atom",
+};
+
+const ALL_CITE_KINDS: readonly CitePickerKind[] = ["claims", "insights"];
+
+/**
+ * スラッシュメニューに出す引用の種類。
+ * AI が使える（モデル登録済み）なら両方出す。使えないときは、引用できる既存ページ
+ * （ゴミ箱・アーカイブ以外）がある種類だけ出す。AI 未登録の最初の状態では知見・洞察は
+ * 作られないので、空のピッカーを開く入口を見せない。モデルを消しただけの人は、
+ * 残っているページを引き続き引用できる（左ナビのナレッジと同じ考え方）
+ */
+export function citeKindsToShow(
+  noteIndex: GraphiumIndex | null | undefined,
+  aiEnabled: boolean,
+): CitePickerKind[] {
+  if (aiEnabled) return [...ALL_CITE_KINDS];
+  if (!noteIndex) return [];
+  return ALL_CITE_KINDS.filter((kind) =>
+    noteIndex.notes.some(
+      (n) =>
+        n.source === "ai" &&
+        n.wikiKind === KIND_TO_WIKI_KIND[kind] &&
+        !n.deletedAt &&
+        !n.archivedAt,
+    ),
+  );
+}
+
+/** スラッシュメニューに追加する引用挿入アイテム。kinds で出す種類を絞る（既定は両方） */
+export function getCiteSlashMenuItems(
+  kinds: readonly CitePickerKind[] = ALL_CITE_KINDS,
+): SlashMenuItem[] {
+  const items: Array<[CitePickerKind, SlashMenuItem]> = [
+    [
       "claims",
-      // 英語コマンド / 日本語表記（漢字・かな）/ ローマ字（IME を介さず絞り込めるように）
-      ["claim", "claims", "知見", "ちけん", "chiken"],
-      Quote,
-    ),
-    createCiteSlashItem(
-      "cite.slashInsight",
-      "cite.slashInsightSub",
+      createCiteSlashItem(
+        "cite.slashClaim",
+        "cite.slashClaimSub",
+        "claims",
+        // 英語コマンド / 日本語表記（漢字・かな）/ ローマ字（IME を介さず絞り込めるように）
+        ["claim", "claims", "知見", "ちけん", "chiken"],
+        Quote,
+      ),
+    ],
+    [
       "insights",
-      ["insight", "insights", "洞察", "どうさつ", "dousatsu", "atom"],
-      Lightbulb,
-    ),
+      createCiteSlashItem(
+        "cite.slashInsight",
+        "cite.slashInsightSub",
+        "insights",
+        ["insight", "insights", "洞察", "どうさつ", "dousatsu", "atom"],
+        Lightbulb,
+      ),
+    ],
   ];
+  return items.filter(([kind]) => kinds.includes(kind)).map(([, item]) => item);
 }

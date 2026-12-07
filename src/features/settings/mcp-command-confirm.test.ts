@@ -147,3 +147,20 @@ describe("公式一覧から足すときの環境変数の見せ方", () => {
     expect(Array.from(sanitizeForDisplay("あ".repeat(500), 400))).toHaveLength(401);
   });
 });
+
+describe("作業フォルダ（cwd）の見せ方と確認", () => {
+  it("cwd があればコマンド行の次に cwd の行を出す。見た目をごまかす文字は置き換える", () => {
+    expect(buildCommandSummary([stdio({ command: "uv", args: ["run"], cwd: "/Users/me/my repo" })])).toBe(
+      'uv run\ncwd: "/Users/me/my repo"',
+    );
+    expect(buildCommandSummary([stdio({ cwd: `/tmp/${RLO}x` })])).toContain("cwd: /tmp/\\u202Ex");
+    expect(buildCommandSummary([stdio({ cwd: "/a", env: { TOKEN: "s" } })])).toBe("npx\ncwd: /a\nenv: TOKEN");
+  });
+
+  it("cwd が変わる・付く・外れる編集は確認し直す", () => {
+    expect(needsStdioConfirm(stdio({ cwd: "/a" }), stdio({ cwd: "/b" }))).toBe(true);
+    expect(needsStdioConfirm(stdio(), stdio({ cwd: "/a" }))).toBe(true);
+    expect(needsStdioConfirm(stdio({ cwd: "/a" }), stdio())).toBe(true);
+    expect(needsStdioConfirm(stdio({ cwd: "/a" }), stdio({ cwd: "/a", name: "x" }))).toBe(false);
+  });
+});
