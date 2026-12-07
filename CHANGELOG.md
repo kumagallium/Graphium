@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.199.0](https://github.com/kumagallium/Graphium/compare/v0.198.4...v0.199.0) - 2026-12-07
+
+- [feat] Mark which models read images, and read paper notes with the advanced work model by @kumagallium in https://github.com/kumagallium/Graphium/pull/2126
+
 ## [v0.198.4](https://github.com/kumagallium/Graphium/compare/v0.198.3...v0.198.4) - 2026-12-07
 
 - [docs] Retake the paper-notes screenshots with the new left nav by @kumagallium in https://github.com/kumagallium/Graphium/pull/2125
