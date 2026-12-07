@@ -54,6 +54,9 @@ describe("htmlBlockName", () => {
     expect(htmlBlockName(manifest('{"name":"書き置き"}'))).toBe("書き置き");
     expect(htmlBlockName("<title>題 &amp; 名</title>")).toBe("題 & 名");
     expect(htmlTitleOf("<p>no title</p>")).toBe("");
+    // 二重に戻さない・閉じタグの後ろに何か付いていても読む
+    expect(htmlTitleOf("<title>a &amp;lt; b</title >")).toBe("a &lt; b");
+    expect(parseBlockManifest('<script type="application/json" id="graphium-block">{"name":"x"}</script\t\n bar>')?.name).toBe("x");
     expect(htmlBlockName("<p></p>", "weighing.html")).toBe("weighing");
     expect(htmlBlockName("<p></p>")).toBe("HTML");
   });

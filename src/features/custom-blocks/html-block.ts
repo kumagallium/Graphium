@@ -69,8 +69,10 @@ function oneLine(v: unknown, max: number): string {
  */
 export function parseBlockManifest(html: string): HtmlBlockManifest | null {
   if (typeof html !== "string" || html.length === 0) return null;
-  // 属性の順序・引用符の違いを許す。id と type の両方が合う script を探す
-  const re = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi;
+  // 属性の順序・引用符の違いを許す。id と type の両方が合う script を探す。
+  // ここは名前を読むだけで、HTML の無害化には使わない（描くのは隔離した枠の中）。
+  // 閉じタグはブラウザと同じく </script の後ろに何が付いても閉じとみなす
+  const re = /<script\b([^>]*)>([\s\S]*?)<\/script\b[^>]*>/gi;
   let m: RegExpExecArray | null;
   while ((m = re.exec(html))) {
     const attrs = m[1];
@@ -98,8 +100,9 @@ export function parseBlockManifest(html: string): HtmlBlockManifest | null {
 
 /** HTML の <title> を 1 行で（無ければ ""）。名前の書き置きが無いときの補い */
 export function htmlTitleOf(html: string): string {
-  const m = /<title\b[^>]*>([\s\S]*?)<\/title\s*>/i.exec(html ?? "");
-  return m ? oneLine(m[1].replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">"), MAX_NAME) : "";
+  const m = /<title\b[^>]*>([\s\S]*?)<\/title\b[^>]*>/i.exec(html ?? "");
+  // &amp; は最後に戻す（先に戻すと &amp;lt; が < になる二重の戻し）
+  return m ? oneLine(m[1].replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&"), MAX_NAME) : "";
 }
 
 /** ブロックに出す名前: 書き置き → <title> → ファイル名（拡張子を除く） → "HTML" */
