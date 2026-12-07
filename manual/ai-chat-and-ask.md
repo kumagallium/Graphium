@@ -121,7 +121,7 @@ To use one, register an MCP server that has panels in Settings → **AI**, under
 
 - **Panels come back when you reopen the chat.** The tool's input and result are kept with the conversation and handed to the panel again; the tool is not called again. A result larger than 512 KB is not kept, so that panel does not come back
 - **Panels fit the chat.** Graphium tells the panel how tall the visible chat is, so a panel that honours it fits on one screen
-- **Tools used from a panel ask first, too.** A tool that may change something asks the same way as when the AI uses it (not for servers set to "Don't ask again", nor for read-only tools)
+- **Tools used from a panel ask first, too.** A tool that may change something asks the same way as when the AI uses it (not for servers set to "Don't ask again", nor for read-only tools). Tools that take a URL and tools that changed since last time ask either way ([Tools that send to a URL, and tools that changed](/ai-setup#url-and-changed-tools))
 - **When a panel wants to open a link, you only see the URL.** It opens in your browser when you press **Open**
 - **When a panel wants to write in the chat, a box appears under it.** "This panel wants to write this in the chat" shows the full text; check it and press **Put in input**. It only goes into the input box — sending is up to you. If the panel has something selected (a pinned group, for example), that is added as a visible "(Panel state: …)" line
 - **Copying works only in panels whose server says they copy**

@@ -103,6 +103,9 @@ app.post("/resource", async (c) => {
       ...(i.title ? { title: i.title } : {}),
       readOnly: i.readOnly,
       ...(i.visibility ? { visibility: i.visibility } : {}),
+      // URL を受け取る道具と、中身の指紋（パネルからの呼び出しも、チャットと同じく確かめる）
+      ...(i.takesUrl ? { takesUrl: true } : {}),
+      fingerprint: i.fingerprint,
     }));
     return c.json({
       html: content.text,

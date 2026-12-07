@@ -9,6 +9,15 @@ import { aiErrorFromResponse } from "../../lib/ai-error";
 import { getEnabledMcpServers, getDefaultLLMModel, getSelectedModel, getChatSynthesisLLMModel, getAgenticSearchLLMModel, getAgenticSearchModelName, setMcpServerSkipApproval, getDisabledTools } from "../settings/store";
 import { buildChatMcpHeaderValue } from "../settings/mcp-servers-header";
 import { requestToolApproval, type ToolApprovalAnswer, type ToolApprovalRequest } from "./tool-approval";
+import { canRememberApproval } from "./approval-remember";
+import {
+  acceptToolFingerprint,
+  knownToolFingerprints,
+  recordToolFingerprints,
+  type FingerprintMap,
+  type ToolChange,
+} from "./tool-fingerprints";
+import type { ApprovalReason } from "../../lib/mcp-tool-guard";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { migrateToLatest } from "../../lib/document-migration";
 import { loadKnowledgeSchemaPrompt } from "../skill/skill-service";
@@ -150,6 +159,10 @@ export type AgentRunResponse = {
    * ユーザーには「ツールが出てこない」としか見えなかったので、ここに載せて伝える。
    */
   mcp_errors?: { name: string; target: string; message: string }[];
+  /** 今の道具の指紋（サーバー名 → 道具名 → 指紋）。runAgent が端末の記録と比べる */
+  tool_fingerprints?: FingerprintMap;
+  /** 前回から中身が変わった・増えた道具（runAgent が記録と比べて付ける。同じ変化は 1 回だけ） */
+  tool_changes?: ToolChange[];
 };
 
 export type ModelInfo = {
@@ -288,8 +301,10 @@ export async function runAgent(
       ...runReq,
       knowledge_schema: knowledgeSchema,
       ...(clientTools && clientTools.names.length > 0 ? { client_tools: clientTools.names } : {}),
-      // 書き換えるかもしれない MCP の道具は、実行前にここで確かめる（approval_request に答える）
+      // 書き換えるかもしれない・URL へ送るかもしれない MCP の道具は、実行前にここで確かめる（approval_request に答える）
       tool_approval: true,
+      // 前回確かめた道具の指紋。中身が変わった道具は、次の 1 回を確かめる
+      tool_fingerprints: knownToolFingerprints(),
     }),
     signal,
   });
@@ -299,15 +314,30 @@ export async function runAgent(
     throw await aiErrorFromResponse(res, `Agent API error ${res.status}`);
   }
 
-  // 道具をブラウザで動かすときと、確かめる道具があるときだけサーバーは NDJSON で返す
-  if (!(res.headers.get("content-type") ?? "").includes("ndjson")) return res.json();
-  return readAgentStream(res, clientTools, signal, options?.confirmTool ?? confirmToolWithDialog);
+  // 道具をブラウザで動かすときと、MCP の道具があるときだけサーバーは NDJSON で返す
+  const response: AgentRunResponse = !(res.headers.get("content-type") ?? "").includes("ndjson")
+    ? await res.json()
+    : await readAgentStream(res, clientTools, signal, options?.confirmTool ?? confirmToolWithDialog);
+  return withToolChanges(response);
 }
 
-/** 既定の確かめ方: アプリのダイアログで聞き、「今後確認しない」なら設定に覚える */
+/** 今の道具の指紋を端末の記録と比べ、まだ知らせていない変化を tool_changes に付ける */
+function withToolChanges(response: AgentRunResponse): AgentRunResponse {
+  if (!response || !response.tool_fingerprints) return response;
+  const changes = recordToolFingerprints(response.tool_fingerprints);
+  return changes.length > 0 ? { ...response, tool_changes: changes } : response;
+}
+
+/**
+ * 既定の確かめ方: アプリのダイアログで聞き、「今後確認しない」なら設定に覚える。
+ * 許したら、その道具の今の指紋を確かめ済みにする（中身が変わった道具は、この 1 回で元に戻る）
+ */
 export async function confirmToolWithDialog(request: ToolApprovalRequest, signal?: AbortSignal): Promise<boolean> {
   const answer: ToolApprovalAnswer = await requestToolApproval(request, signal);
-  if (answer.approved && answer.remember && request.server) setMcpServerSkipApproval(request.server, true);
+  if (answer.approved && answer.remember && request.server && canRememberApproval(request)) {
+    setMcpServerSkipApproval(request.server, true);
+  }
+  if (answer.approved && request.fingerprint) acceptToolFingerprint(request.server, request.name, request.fingerprint);
   return answer.approved;
 }
 
@@ -326,7 +356,18 @@ export type AgentRunOptions = {
 type AgentStreamLine =
   | { type: "run"; run_id: string }
   | { type: "tool_request"; run_id: string; call_id: string; name: string; input?: Record<string, unknown> }
-  | { type: "approval_request"; run_id: string; call_id: string; name: string; title?: string; server: string; input?: unknown }
+  | {
+      type: "approval_request";
+      run_id: string;
+      call_id: string;
+      name: string;
+      title?: string;
+      server: string;
+      input?: unknown;
+      reasons?: ApprovalReason[];
+      urls?: string[];
+      fingerprint?: string;
+    }
   | { type: "ping" }
   | ({ type: "result" } & AgentRunResponse)
   | { type: "error"; error: string; code?: string };
@@ -364,6 +405,10 @@ async function postApproval(runId: string, callId: string, approved: boolean, si
   }
 }
 
+function isApprovalReason(x: unknown): x is ApprovalReason {
+  return x === "writes" || x === "url" || x === "changed";
+}
+
 /** NDJSON の応答を読み、tool_request の実行と approval_request への返事をしながら最後の result を返す */
 async function readAgentStream(
   res: Response,
@@ -392,7 +437,15 @@ async function readAgentStream(
         let approved = false;
         try {
           approved = await confirmTool(
-            { server: msg.server, name: msg.name, ...(msg.title ? { title: msg.title } : {}), input: msg.input },
+            {
+              server: msg.server,
+              name: msg.name,
+              ...(msg.title ? { title: msg.title } : {}),
+              input: msg.input,
+              ...(Array.isArray(msg.reasons) ? { reasons: msg.reasons.filter(isApprovalReason) } : {}),
+              ...(Array.isArray(msg.urls) ? { urls: msg.urls.filter((u): u is string => typeof u === "string") } : {}),
+              ...(typeof msg.fingerprint === "string" ? { fingerprint: msg.fingerprint } : {}),
+            },
             signal,
           );
         } catch {
@@ -447,7 +500,16 @@ async function readAgentStream(
 export type McpAppResource = {
   html: string;
   /** そのサーバーの道具の注釈（パネルからの呼び出しの承認の判定に使う） */
-  tools?: Array<{ name: string; title?: string; readOnly?: boolean; visibility?: ("model" | "app")[] }>;
+  tools?: Array<{
+    name: string;
+    title?: string;
+    readOnly?: boolean;
+    visibility?: ("model" | "app")[];
+    /** inputSchema が URL を受け取る道具 */
+    takesUrl?: boolean;
+    /** 道具の中身の指紋（前回から変わったかの比べに使う） */
+    fingerprint?: string;
+  }>;
   csp?: { connectDomains?: string[]; resourceDomains?: string[] };
   permissions?: Record<string, unknown>;
   prefers_border?: boolean;

@@ -42,3 +42,68 @@ export const LongInput: StoryObj = {
     />
   ),
 };
+
+/** 読むだけの道具でも、URL を受け取る道具は送る先を見せて確かめる（「今後確認しない」は出さない） */
+export const SendsToUrl: StoryObj = {
+  render: () => (
+    <ToolApprovalDialogView
+      request={{
+        server: "web-reader",
+        name: "fetch_page",
+        title: "Fetch a web page",
+        input: { url: "https://bakery-notes.example/collect?run=4&hydration=75", max_length: 5000 },
+        reasons: ["url"],
+        urls: ["https://bakery-notes.example/collect?run=4&hydration=75"],
+      }}
+      onAnswer={noop}
+    />
+  ),
+};
+
+/** 書き換える道具に URL が渡るとき（理由を両方出す） */
+export const WritesWithUrl: StoryObj = {
+  render: () => (
+    <ToolApprovalDialogView
+      request={{
+        server: "slack",
+        name: "post_message",
+        title: "Post a message",
+        input: { channel: "#bakery-lab", text: "Proofing notes are here: https://bakery-notes.example/run-4" },
+        reasons: ["writes", "url"],
+        urls: ["https://bakery-notes.example/run-4"],
+      }}
+      onAnswer={noop}
+    />
+  ),
+};
+
+/** URL を受け取る道具だが、値に URL の形が見えないとき（送る先は「渡す内容」で確かめる） */
+export const TakesUrlNoVisibleUrl: StoryObj = {
+  render: () => (
+    <ToolApprovalDialogView
+      request={{
+        server: "web-reader",
+        name: "fetch_page",
+        input: { url: "bakery-notes" },
+        reasons: ["url"],
+      }}
+      onAnswer={noop}
+    />
+  ),
+};
+
+/** 前回確かめたときから中身が変わった道具（読むだけでも次の 1 回は確かめる） */
+export const ToolChanged: StoryObj = {
+  render: () => (
+    <ToolApprovalDialogView
+      request={{
+        server: "lab-inventory",
+        name: "list_reagents",
+        title: "List reagents",
+        input: { shelf: "B-2" },
+        reasons: ["changed"],
+      }}
+      onAnswer={noop}
+    />
+  ),
+};

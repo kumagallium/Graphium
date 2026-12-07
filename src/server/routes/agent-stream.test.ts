@@ -4,7 +4,7 @@ vi.mock("../services/llm.js", () => ({ createModel: vi.fn(async () => ({})) }));
 vi.mock("../services/header-model.js", () => ({
   resolveModelConfig: vi.fn(() => ({ modelId: "m1", provider: "openai" })),
 }));
-vi.mock("../services/mcp.js", () => ({ getMCPTools: vi.fn(async () => ({ tools: {}, errors: [] })) }));
+vi.mock("../services/mcp.js", () => ({ getMCPTools: vi.fn(async () => ({ tools: {}, toolInfo: {}, errors: [] })) }));
 vi.mock("../services/registry.js", () => ({
   fetchRegistryServers: vi.fn(async () => []),
   filterSkills: vi.fn(() => []),
@@ -154,8 +154,8 @@ describe("POST /run tool_approval（書き換えるかもしれない MCP の道
     vi.mocked(getMCPTools).mockResolvedValueOnce({
       tools: { post_message: { execute }, list_channels: { execute: vi.fn() } },
       toolInfo: {
-        post_message: { server: "slack", readOnly: false },
-        list_channels: { server: "slack", readOnly: true },
+        post_message: { server: "slack", readOnly: false, fingerprint: "p1" },
+        list_channels: { server: "slack", readOnly: true, fingerprint: "l1" },
       },
       errors: [],
     } as never);
@@ -196,16 +196,70 @@ describe("POST /run tool_approval（書き換えるかもしれない MCP の道
     expect(res.headers.get("content-type")).toContain("application/json");
   });
 
-  it("読むだけの道具しか無ければ JSON 応答のまま", async () => {
+  /** 読むだけの道具 1 つ（fetch_page は URL を受け取る）を用意して、AI がそれを input で呼ぶ */
+  async function runReadOnly(toolInfo: Record<string, unknown>, name: string, input: unknown, body: Record<string, unknown>) {
+    const execute = vi.fn(async () => "read");
     const { getMCPTools } = await import("../services/mcp.js");
     vi.mocked(getMCPTools).mockResolvedValueOnce({
-      tools: { list_channels: { execute: vi.fn() } },
-      toolInfo: { list_channels: { server: "slack", readOnly: true } },
+      tools: Object.fromEntries(Object.keys(toolInfo).map((k) => [k, { execute }])),
+      toolInfo,
       errors: [],
     } as never);
-    vi.mocked(runAgentLoop).mockResolvedValueOnce(okResult as never);
-    const res = await postRun({ tool_approval: true });
-    expect(res.headers.get("content-type")).toContain("application/json");
+    vi.mocked(runAgentLoop).mockImplementationOnce(async (params) => {
+      const out = await (params.tools as Record<string, { execute: (i: unknown) => Promise<unknown> }>)[name].execute(input);
+      return { ...okResult, message: JSON.stringify(out) } as never;
+    });
+    const res = await postRun({ tool_approval: true, ...body });
+    const requests: Record<string, unknown>[] = [];
+    let result: Record<string, unknown> | null = null;
+    for await (const msg of lines(res)) {
+      if (msg.type === "approval_request") {
+        requests.push(msg);
+        await agent.request("/run/approval", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ run_id: msg.run_id, call_id: msg.call_id, approved: false }),
+        });
+      }
+      if (msg.type === "result") result = msg;
+    }
+    return { execute, requests, result, res };
+  }
+
+  it("読むだけの道具は、確かめる理由が無ければ聞かずに呼ぶ（今の指紋を結果に付ける）", async () => {
+    const { execute, requests, result, res } = await runReadOnly(
+      { list_channels: { server: "slack", readOnly: true, fingerprint: "l1" } },
+      "list_channels",
+      { limit: 5 },
+      {},
+    );
+    expect(res.headers.get("content-type")).toContain("ndjson");
+    expect(requests).toHaveLength(0);
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({ tool_fingerprints: { slack: { list_channels: "l1" } } });
+  });
+
+  it("読むだけの道具でも、URL を受け取る道具は送る先を添えて確かめる", async () => {
+    const { execute, requests } = await runReadOnly(
+      { fetch_page: { server: "web", readOnly: true, takesUrl: true, fingerprint: "f1" } },
+      "fetch_page",
+      { url: "https://a.example/?d=secret" },
+      {},
+    );
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({ reasons: ["url"], urls: ["https://a.example/?d=secret"], fingerprint: "f1" });
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("前回の指紋と違う道具は、読むだけでも次の 1 回を確かめる", async () => {
+    const { requests } = await runReadOnly(
+      { list_channels: { server: "slack", readOnly: true, fingerprint: "l2" } },
+      "list_channels",
+      { limit: 5 },
+      { tool_fingerprints: { slack: { list_channels: "l1" } } },
+    );
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({ reasons: ["changed"], fingerprint: "l2" });
   });
 
   it("壊れた返事は 400、待っていない呼び出しは 404", async () => {

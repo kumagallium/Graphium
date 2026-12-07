@@ -8,12 +8,20 @@
 //   MCP の仕様では readOnlyHint の既定は false）。利用者が「今後確認しない」と決めた
 //   サーバーの道具は確かめない。厳選の接続先（Tavily）は「確認なしの道具の名前」だけを免除し、
 //   URL を取りに行く道具（extract・crawl など）は確かめる
+// - 読むだけの印があっても、URL を受け取る道具（inputSchema から機械的に見分ける）と、渡す値に URL が
+//   入っている呼び出しは確かめる。渡した URL へ中身を送れてしまうため。「今後確認しない」のサーバーも同じ
+//   （「今後確認しない」は書き換えの確認を省く設定で、外へ送る確認までは省かない）
+// - 前回から中身（説明・inputSchema・annotations）が変わった道具は、次の 1 回は確かめる。
+//   前回の指紋は画面が持っていて、要求の tool_fingerprints で届く（端末ごとの記録）
 // - 返事が来ないまま TOOL_APPROVAL_TIMEOUT_MS が過ぎたら、やめたことにする
 // - やめたときは道具を呼ばず、その旨を AI に返す（AI は回答の中で利用者に伝える）
 //
 // 待ち合わせの作りは client-tool-bridge.ts と同じ（run_id → call_id → 待ち）。
 
 import type { MCPToolInfo } from "./mcp.js";
+import { findUrlsInValue, type ApprovalReason } from "../../lib/mcp-tool-guard.js";
+
+export type { ApprovalReason };
 
 /** 返事を待つ上限。利用者が席を外しても、run がいつまでも残らないようにする */
 export const TOOL_APPROVAL_TIMEOUT_MS = 5 * 60_000;
@@ -42,6 +50,12 @@ export type ApprovalRequestEvent = {
   /** どの MCP サーバーの道具か（設定の登録名） */
   server: string;
   input: unknown;
+  /** 確かめる理由（書き換える・URL へ送る・中身が変わった）。1 つ以上 */
+  reasons: ApprovalReason[];
+  /** 渡す値の中に見つかった URL（送る先） */
+  urls?: string[];
+  /** この道具の今の指紋。許されたら画面がこれを「確かめ済み」として覚える */
+  fingerprint?: string;
 };
 
 type Pending = { resolve: (approved: boolean) => void; timer: ReturnType<typeof setTimeout> };
@@ -105,7 +119,88 @@ export function isApprovalExempt(
   return info.readOnly;
 }
 
-/** 確かめが要る道具の名前（免除される道具を除く。判定は isApprovalExempt） */
+/** サーバー名 → 道具名 → 指紋（画面が前回覚えた、確かめ済みの指紋） */
+export type KnownFingerprints = Record<string, Record<string, string>>;
+
+const MAX_KNOWN_SERVERS = 200;
+const MAX_KNOWN_TOOLS = 2000;
+
+/** 要求の tool_fingerprints を読む。形が違う部分は捨てる（捨てた分は「初めて見る」扱いで知らせない） */
+export function parseKnownFingerprints(raw: unknown): KnownFingerprints {
+  const out: KnownFingerprints = Object.create(null);
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+  for (const [server, tools] of Object.entries(raw as Record<string, unknown>).slice(0, MAX_KNOWN_SERVERS)) {
+    if (!server || server.length > 200 || !tools || typeof tools !== "object" || Array.isArray(tools)) continue;
+    const map: Record<string, string> = Object.create(null);
+    for (const [tool, fp] of Object.entries(tools as Record<string, unknown>).slice(0, MAX_KNOWN_TOOLS)) {
+      if (tool && tool.length <= 200 && typeof fp === "string" && fp.length <= 64) map[tool] = fp;
+    }
+    out[server] = map;
+  }
+  return out;
+}
+
+/**
+ * 前回から中身が変わった道具の名前。前回の記録があるサーバーだけを見る（初めて見るサーバーは知らせない）。
+ * 記録のあるサーバーに新しく増えた道具も「変わった」に入れる（サーバーにできることが増えたため）
+ */
+export function changedTools(toolInfo: Record<string, MCPToolInfo>, known: KnownFingerprints): Set<string> {
+  const changed = new Set<string>();
+  for (const [name, info] of Object.entries(toolInfo)) {
+    if (!Object.prototype.hasOwnProperty.call(known, info.server)) continue;
+    const prev = known[info.server];
+    const before = Object.prototype.hasOwnProperty.call(prev, name) ? prev[name] : undefined;
+    if (before !== info.fingerprint) changed.add(name);
+  }
+  return changed;
+}
+
+/** 今の指紋（サーバー名 → 道具名 → 指紋）。画面が次の比べのために覚える */
+export function currentFingerprints(toolInfo: Record<string, MCPToolInfo>): KnownFingerprints {
+  const out: KnownFingerprints = Object.create(null);
+  for (const [name, info] of Object.entries(toolInfo)) {
+    (out[info.server] ??= Object.create(null))[name] = info.fingerprint;
+  }
+  return out;
+}
+
+/** 呼ぶ前の確かめの決まりに使う設定 */
+export type ApprovalGuard = {
+  skipServers: ReadonlySet<string>;
+  freeTools?: ApprovalFreeTools;
+  /** 前回から中身が変わった道具（changedTools） */
+  changed?: ReadonlySet<string>;
+};
+
+/**
+ * この呼び出しを確かめる理由（空なら確かめずに呼ぶ）と、渡す値の中の URL。
+ * - writes: 書き換えるかもしれない（isApprovalExempt で免除されない）
+ * - url: URL を受け取る道具か、渡す値に URL がある（読み切れないときも）。免除の設定に関係なく確かめる
+ * - changed: 前回から中身が変わった
+ */
+export function approvalReasons(
+  name: string,
+  info: MCPToolInfo,
+  input: unknown,
+  guard: ApprovalGuard,
+): { reasons: ApprovalReason[]; urls: string[] } {
+  const reasons: ApprovalReason[] = [];
+  if (!isApprovalExempt(name, info, guard.skipServers, guard.freeTools)) reasons.push("writes");
+  const scan = findUrlsInValue(input);
+  if (info.takesUrl || scan.urls.length > 0 || scan.unsure) reasons.push("url");
+  if (guard.changed?.has(name)) reasons.push("changed");
+  return { reasons, urls: scan.urls };
+}
+
+/** 呼ぶ前に見張る道具の名前（MCP の道具すべて。確かめるかどうかは呼ぶときの値で決める） */
+export function toolsToGuard(tools: Record<string, unknown>, toolInfo: Record<string, MCPToolInfo>): string[] {
+  return Object.keys(tools).filter((name) => Object.prototype.hasOwnProperty.call(toolInfo, name));
+}
+
+/**
+ * 書き換えの確認が要る道具の名前（免除される道具を除く。判定は isApprovalExempt）。
+ * URL・中身の変化の確認は渡す値で決まるので、ここには入らない（呼ぶときに approvalReasons で見る）
+ */
 export function toolsNeedingApproval(
   tools: Record<string, unknown>,
   toolInfo: Record<string, MCPToolInfo>,
@@ -132,10 +227,13 @@ export function withToolApproval(params: {
   toolInfo: Record<string, MCPToolInfo>;
   names: readonly string[];
   emit: (event: ApprovalRequestEvent) => void;
+  /** 確かめの決まり。省略は「免除なし」（書き換えるかもしれない道具と URL を確かめる） */
+  guard?: ApprovalGuard;
   signal?: AbortSignal;
   timeoutMs?: number;
 }): { tools: Record<string, unknown>; dispose: () => void } {
   const { runId, toolInfo, names, emit, signal, timeoutMs = TOOL_APPROVAL_TIMEOUT_MS } = params;
+  const guard: ApprovalGuard = params.guard ?? { skipServers: new Set() };
   let disposed = false;
 
   const dispose = () => {
@@ -154,7 +252,7 @@ export function withToolApproval(params: {
     else signal.addEventListener("abort", dispose, { once: true });
   }
 
-  const ask = (name: string, input: unknown): Promise<boolean> => {
+  const ask = (name: string, input: unknown, reasons: ApprovalReason[], urls: string[]): Promise<boolean> => {
     if (disposed) return Promise.resolve(false);
     const callId = crypto.randomUUID();
     return new Promise<boolean>((resolve) => {
@@ -179,6 +277,9 @@ export function withToolApproval(params: {
         ...(info?.title ? { title: info.title } : {}),
         server: info?.server ?? "",
         input,
+        reasons,
+        ...(urls.length > 0 ? { urls } : {}),
+        ...(info?.fingerprint ? { fingerprint: info.fingerprint } : {}),
       });
     });
   };
@@ -191,7 +292,12 @@ export function withToolApproval(params: {
     tools[name] = {
       ...original,
       execute: async (input: unknown, options?: unknown) => {
-        if (!(await ask(name, input))) return skippedToolResult(disposed ? CANCELLED_RESULT : DECLINED_RESULT);
+        const info = toolInfo[name];
+        // 出どころの分からない道具は、書き換えるかもしれないものとして確かめる
+        const { reasons, urls } = info ? approvalReasons(name, info, input, guard) : { reasons: ["writes" as const], urls: [] };
+        if (reasons.length > 0 && !(await ask(name, input, reasons, urls))) {
+          return skippedToolResult(disposed ? CANCELLED_RESULT : DECLINED_RESULT);
+        }
         return execute(input, options);
       },
     };

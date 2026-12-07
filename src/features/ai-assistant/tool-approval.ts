@@ -7,6 +7,7 @@
 // 画面（ホスト）が無いときは聞きようがないので、やめたことにする（黙って実行しない）。
 
 import { useSyncExternalStore } from "react";
+import type { ApprovalReason } from "../../lib/mcp-tool-guard";
 
 export type ToolApprovalRequest = {
   /** どの MCP サーバーの道具か（設定の登録名） */
@@ -19,6 +20,12 @@ export type ToolApprovalRequest = {
   input: unknown;
   /** 誰が呼ぼうとしているか。"panel" はチャットに描いた道具の画面（MCP Apps）。省略は AI */
   caller?: "panel";
+  /** 確かめる理由。省略は書き換え（writes）だけ */
+  reasons?: ApprovalReason[];
+  /** 渡す値の中に見つかった URL（送る先） */
+  urls?: string[];
+  /** 道具の今の指紋。許したら確かめ済みとして覚える */
+  fingerprint?: string;
 };
 
 export type ToolApprovalAnswer = {

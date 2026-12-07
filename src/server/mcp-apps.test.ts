@@ -99,7 +99,7 @@ describe("getMCPTools", () => {
 });
 
 describe("buildAppPanels", () => {
-  const info = { gen: { server: "chem", readOnly: false, ui: { resourceUri: "ui://a" } }, plain: { server: "chem", readOnly: false } };
+  const info = { gen: { server: "chem", readOnly: false, fingerprint: "f", ui: { resourceUri: "ui://a" } }, plain: { server: "chem", readOnly: false, fingerprint: "f" } };
   const ok = { content: [{ type: "text", text: "x" }] };
   it("ui の無い道具・isError は入らない", () => {
     const p = buildAppPanels(

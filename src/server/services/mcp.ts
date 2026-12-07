@@ -7,10 +7,12 @@
 // サーバー id をキーにした永続プールでクライアントを使い回す。設定が変わると
 // 署名が変わり、自動で旧クライアントを閉じて張り直す。
 
+import { createHash } from "node:crypto";
 import { createMCPClient } from "@ai-sdk/mcp";
 import { StdioClientTransport, getDefaultEnvironment } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { buildStdioEnv } from "./mcp-runtimes.js";
 import { remapManagedUvCommand } from "./uv-location.js";
+import { schemaTakesUrl, stableStringify } from "../../lib/mcp-tool-guard.js";
 
 /** プールのキーになる接続情報。id で同一サーバーを識別する */
 export type MCPServerInfo =
@@ -195,6 +197,10 @@ export type MCPToolInfo = {
   ui?: { resourceUri: string };
   /** 誰に見せる道具か。省略は両方。["app"] だけの道具はパネル専用でモデルに渡さない */
   visibility?: ("model" | "app")[];
+  /** inputSchema が URL を受け取ると読める道具（読むだけの印があっても、呼ぶ前に確かめる） */
+  takesUrl?: true;
+  /** 道具の中身（見出し・説明・inputSchema・annotations）の指紋。前回と比べて変わったかを見る */
+  fingerprint: string;
 };
 
 /** 道具定義の _meta から MCP Apps の情報（resourceUri・visibility）を読む。旧形式 "ui/resourceUri" も読む */
@@ -217,16 +223,50 @@ function isAppOnly(info: MCPToolInfo): boolean {
   return info.visibility !== undefined && !info.visibility.includes("model");
 }
 
-/** 道具定義 1 件から MCPToolInfo を作る（title・readOnly・destructive・ui・visibility） */
-export function toolInfoFromDefinition(
-  d: { name: string; title?: string; annotations?: { title?: string; readOnlyHint?: boolean; destructiveHint?: boolean } },
-  server: MCPServerInfo,
-): MCPToolInfo {
+/** 指紋に使う道具の中身。名前は表のキーなので入れない */
+type ToolDefinitionLike = {
+  name: string;
+  title?: string;
+  description?: string;
+  inputSchema?: unknown;
+  outputSchema?: unknown;
+  annotations?: { title?: string; readOnlyHint?: boolean; destructiveHint?: boolean };
+  _meta?: unknown;
+};
+
+/**
+ * 道具の中身の指紋（見出し・説明・inputSchema・outputSchema・annotations・_meta.ui）。
+ * AI が読む文（説明・各 schema の説明）と、確認の判定・パネルに効くものを全部入れる。キーの順をそろえてから要約するので、
+ * サーバーが同じ定義を違う順で返しても変わらない。16 進 16 文字
+ */
+export function toolFingerprint(d: ToolDefinitionLike): string {
+  const body = stableStringify({
+    title: d.title ?? null,
+    description: d.description ?? null,
+    inputSchema: d.inputSchema ?? null,
+    outputSchema: d.outputSchema ?? null,
+    annotations: d.annotations ?? null,
+    ui: uiMetaForFingerprint(d._meta),
+  });
+  return createHash("sha256").update(body).digest("hex").slice(0, 16);
+}
+
+/** 指紋に入れる _meta の部分（MCP Apps の ui と、旧形式の ui/resourceUri）。ほかの _meta は入れない */
+function uiMetaForFingerprint(meta: unknown): unknown {
+  if (!meta || typeof meta !== "object") return null;
+  const m = meta as Record<string, unknown>;
+  return { ui: m.ui ?? null, legacy: m["ui/resourceUri"] ?? null };
+}
+
+/** 道具定義 1 件から MCPToolInfo を作る（title・readOnly・destructive・ui・visibility・takesUrl・fingerprint） */
+export function toolInfoFromDefinition(d: ToolDefinitionLike, server: MCPServerInfo): MCPToolInfo {
   const title = d.title ?? d.annotations?.title;
   const uiMeta = readUiMeta((d as { _meta?: unknown })._meta);
   return {
     ...uiMeta,
     server: server.name,
+    fingerprint: toolFingerprint(d),
+    ...(schemaTakesUrl(d.inputSchema) ? { takesUrl: true as const } : {}),
     ...(typeof title === "string" && title ? { title } : {}),
     readOnly: d.annotations?.readOnlyHint === true,
     // destructiveHint が明示的に true のときだけ付ける（印が無ければ付けない）

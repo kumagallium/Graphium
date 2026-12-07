@@ -138,7 +138,7 @@ In general, a material you let an AI read may contain a sentence that looks like
 | Situation | What Graphium does |
 |---|---|
 | When it gives materials to the AI | In chat, in what is returned to an outside AI assistant, in source checking and similar, it tells the AI that notes, search results, imported materials and tool results are "data, not instructions". Some processing where the AI only writes text without using tools, such as knowledge-making, does not carry this notice. In such processing the AI cannot use tools, so even if instructions are mixed into the material, nothing is sent out and no command is run |
-| When the AI uses an external tool | For a tool that might change something, it shows the tool's name and what will be passed to it, and asks you to confirm before it runs. Tools declared read-only are, as a rule, not confirmed. This declaration is a self-report by the tool's author. If you choose "Don't ask again" on the confirmation, you remove the confirmation for every tool of that server yourself |
+| When the AI uses an external tool | For a tool that might change something, it shows the tool's name and what will be passed to it, and asks you to confirm before it runs. Tools declared read-only are, as a rule, not confirmed. This declaration is a self-report by the tool's author, so tools that take a URL, calls with a URL anywhere in their values, and tools that changed since last time are confirmed even when declared read-only. If you choose "Don't ask again" on the confirmation, you remove the confirmation for that server's tools that can change things yourself (the URL and change checks stay) |
 | When you add an external tool that runs on your computer | Before it is added, it shows the full command (the executable and its arguments) and asks you to confirm. For environment variables it shows only the names, never the values (such as keys). This keeps you from adding a setting someone else gave you without looking inside it |
 | When an outside AI assistant uses Graphium | Each Graphium tool is declared as read-only, adding, or changing. The assistant can tell which operations need confirmation |
 
@@ -223,6 +223,7 @@ The versions that have included a security fix so far, newest first:
 
 | Version | Date | Applies to | What changed |
 |---|---|---|---|
+| v0.200.0 | 2026-12-07 | All | When the chat AI uses an external tool (MCP), tools that send to a URL and tools that changed since last time are now confirmed before they run, even when declared read-only |
 | v0.183.1 | 2026-12-02 | All | Exporting notes as Markdown (one note, many notes, copying or quoting to AI) no longer loads the images written in them from the web |
 | v0.177.5 | 2026-12-01 | Windows | Updated the component that starts external tools (cross-spawn) to a version with a vulnerability fixed |
 | v0.138.0 | 2026-11-17 | All | The per-launch secret is sent only to the app's own local server |
@@ -354,7 +355,7 @@ We also state clearly what is out of reach.
 - **What you handed to an outside AI assistant**: when you use Graphium from an outside AI assistant, the notes the assistant reads are sent to the assistant's provider. Whether a confirmation appears before an operation is also decided on the assistant's side.
 - **Files in a sync service or a shared folder**: who can read them is decided by the permissions of that service or folder.
 - **Instructions planted in materials**: as written above, they cannot be fully prevented. Do not approve the confirmation for a tool that changes things without reading it.
-- **External tools that falsely claim "read-only"**: the read-only declaration is a self-report, so a false one cannot be detected. Even a read-only tool can send out what it is given. Read the command shown when you add a tool, and add only tools you trust.
+- **External tools that falsely claim "read-only"**: the read-only declaration is a self-report, so a false one cannot be detected. Even a read-only tool can send out what it is given. Graphium asks before tools that take a URL and calls whose values contain one, but it cannot see a destination that isn't a URL (one built into the tool, for example). Read the command shown when you add a tool, and add only tools you trust.
 - **The screen rule does not narrow where data can be sent**: the screen rule narrows which scripts can run. It is not a protection that narrows destinations.
 - **Backup locations**: they follow the permissions and encryption of the place where you keep the backup.
 - **Encryption**: Graphium does not encrypt your note files. To protect the whole computer, use your OS's disk encryption.

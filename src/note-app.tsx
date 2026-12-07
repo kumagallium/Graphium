@@ -5990,7 +5990,7 @@ function NoteEditorInner({
               // 検索ツール（検索 MCP / Copilot 内蔵 web_search）の出典はツール結果から
               // 決定論的に拾えている。モデルが散文で出典を出さない取りこぼしを埋めるため
               // ここで明示的に付与する（"Sources:" 見出しの差し替え・二重付与の防止は helper 側）。
-              const { appendWebSources, appendMcpErrors } = await import(
+              const { appendWebSources, appendMcpErrors, appendToolChanges } = await import(
                 "./features/ai-assistant/citation-normalize"
               );
               assistantMessage = appendWebSources(
@@ -6005,6 +6005,8 @@ function NoteEditorInner({
                 response.mcp_errors ?? [],
                 t("settings.mcp.errorBanner"),
               );
+              // 前回から中身が変わった MCP の道具があれば、そのことも末尾に出す
+              assistantMessage = appendToolChanges(assistantMessage, response.tool_changes, t("toolApproval.changedBanner"));
               // <!-- wiki_worthy: true/false --> タグは表示には不要なので除去する。
               // 自動 Wiki 保存はユーザーフィードバックを受けて廃止。Wiki 化は明示的なボタン操作で行う。
               const cleanMessage = assistantMessage.replace(/\s*<!--\s*wiki_worthy:\s*(?:true|false)\s*-->\s*$/, "");
@@ -11055,16 +11057,20 @@ export function NoteApp() {
         }
         // web 出典（検索 MCP / Copilot 内蔵 web_search）はノート内チャットと同じ付け方で末尾へ。
         // 末尾の wiki_worthy マーカーを先に落としてから付ける（付けた後だとマーカーが末尾でなくなる）。
-        const { appendWebSources, appendMcpErrors } = await import("./features/ai-assistant/citation-normalize");
-        // 繋がらなかった MCP サーバーも、ノート内チャットと同じく本文末尾に出す
-        const cleanMessage = appendMcpErrors(
-          appendWebSources(
-            assistantMessage.replace(/\s*<!--\s*wiki_worthy:\s*(?:true|false)\s*-->\s*$/, ""),
-            response.web_sources ?? [],
-            tStatic("chat.sources.fromWeb"),
+        const { appendWebSources, appendMcpErrors, appendToolChanges } = await import("./features/ai-assistant/citation-normalize");
+        // 繋がらなかった MCP サーバー・中身が変わった道具も、ノート内チャットと同じく本文末尾に出す
+        const cleanMessage = appendToolChanges(
+          appendMcpErrors(
+            appendWebSources(
+              assistantMessage.replace(/\s*<!--\s*wiki_worthy:\s*(?:true|false)\s*-->\s*$/, ""),
+              response.web_sources ?? [],
+              tStatic("chat.sources.fromWeb"),
+            ),
+            response.mcp_errors ?? [],
+            tStatic("settings.mcp.errorBanner"),
           ),
-          response.mcp_errors ?? [],
-          tStatic("settings.mcp.errorBanner"),
+          response.tool_changes,
+          tStatic("toolApproval.changedBanner"),
         );
         const assistantAt = new Date().toISOString();
         const finalChat: StandaloneChat = {

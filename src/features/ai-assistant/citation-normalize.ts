@@ -232,3 +232,21 @@ export function appendMcpErrors(
   const names = errors.map((e) => e.name).filter(Boolean).join(", ");
   return `${message}\n\n---\n⚠️ ${banner}` + (names ? `\n\n  - ${names}` : "");
 }
+
+/**
+ * 前回から中身が変わった・増えた MCP の道具があれば、そのことを本文末尾に出す。
+ * 道具の説明や引数は、サーバーの更新で黙って変わることがある。変わった道具は次の 1 回を確かめる。
+ *
+ * @param banner ローカライズ済みの文言（toolApproval.changedBanner）
+ */
+export function appendToolChanges(
+  message: string,
+  changes: ReadonlyArray<{ server?: string; tool?: string }> | undefined,
+  banner: string,
+): string {
+  if (!changes || changes.length === 0) return message;
+  const items = changes
+    .filter((c) => c.tool)
+    .map((c) => `  - ${c.server ? `${c.server}: ` : ""}${c.tool}`);
+  return `${message}\n\n---\nℹ️ ${banner}` + (items.length > 0 ? `\n\n${items.join("\n")}` : "");
+}

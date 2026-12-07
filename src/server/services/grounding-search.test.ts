@@ -218,3 +218,16 @@ describe("isTrustedGroundingTool（世界照合が使う道具の信頼判定）
     expect(isTrustedGroundingTool("x_search", d, new Set(), free, new Set())).toBe(false);
   });
 });
+
+describe("isTrustedGroundingTool（URL を受け取る道具）", () => {
+  it("確かめずに呼ぶ世界照合では、URL を受け取る道具を選ばない", () => {
+    const toolInfo = {
+      "tavily-search": { server: "tavily", readOnly: true },
+      "tavily-extract": { server: "tavily", readOnly: true, takesUrl: true },
+    };
+    const free = new Map([["tavily", new Set(["tavily-search", "tavily-extract"])]]);
+    expect(isTrustedGroundingTool("tavily-search", toolInfo, new Set(), free)).toBe(true);
+    expect(isTrustedGroundingTool("tavily-extract", toolInfo, new Set(), free)).toBe(false);
+    expect(isTrustedGroundingTool("tavily-extract", toolInfo, new Set(), new Map(), new Set(["tavily"]))).toBe(false);
+  });
+});

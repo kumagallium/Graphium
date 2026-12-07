@@ -4,6 +4,7 @@ import {
   appendKnowledgeReferenced,
   appendWebSources,
   appendMcpErrors,
+  appendToolChanges,
   convertCitationsToSourceRefs,
 } from "./citation-normalize";
 
@@ -262,5 +263,17 @@ describe("appendMcpErrors", () => {
 
   it("名前が無くても文言だけは出す", () => {
     expect(appendMcpErrors("回答", [{}], "繋がらなかった")).toBe("回答\n\n---\n⚠️ 繋がらなかった");
+  });
+});
+
+describe("appendToolChanges", () => {
+  it("変化が無ければそのまま", () => {
+    expect(appendToolChanges("回答", [], "変わった")).toBe("回答");
+    expect(appendToolChanges("回答", undefined, "変わった")).toBe("回答");
+  });
+  it("サーバーと道具の名前を並べる", () => {
+    expect(appendToolChanges("回答", [{ server: "web", tool: "fetch" }, { server: "web", tool: "crawl" }], "変わった")).toBe(
+      "回答\n\n---\nℹ️ 変わった\n\n  - web: fetch\n  - web: crawl",
+    );
   });
 });
