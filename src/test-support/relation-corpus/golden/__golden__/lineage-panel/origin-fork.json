@@ -1,0 +1,38 @@
+{
+  "tree": {
+    "id": "origin-fork",
+    "title": "共有ノートの写し",
+    "navId": "origin-fork",
+    "isCurrent": true,
+    "kind": "note",
+    "depth": 0,
+    "relations": [],
+    "parents": []
+  },
+  "stack": {
+    "nodes": {
+      "origin-fork": {
+        "id": "origin-fork",
+        "title": "共有ノートの写し",
+        "isCurrent": true,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "origin-fork"
+        },
+        "kind": "text",
+        "body": "共有ノートの写しの要約"
+      }
+    },
+    "rootId": "origin-fork",
+    "initialPath": [
+      "origin-fork"
+    ]
+  },
+  "levelFlows": {
+    "origin-fork": {
+      "kind": "none"
+    }
+  }
+}

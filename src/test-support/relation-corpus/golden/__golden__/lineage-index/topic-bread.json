@@ -1,0 +1,270 @@
+{
+  "indexOnly": {
+    "upstreamOf": [],
+    "downstreamOf": [],
+    "connectionsOf": [],
+    "upstreamKnowledgeOf": [],
+    "downstreamKnowledgeOf": [],
+    "traceLineage": {
+      "noteId": "topic-bread",
+      "upstream": [],
+      "downstream": [],
+      "connections": []
+    }
+  },
+  "oldIndex": {
+    "upstreamOf": [],
+    "downstreamOf": [],
+    "connectionsOf": [],
+    "upstreamKnowledgeOf": [
+      {
+        "noteId": "claim-gluten",
+        "title": "グルテンが粘りを作る",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "claim-overproof",
+        "title": "過発酵は生地を弱くする",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "claim-trashed",
+        "title": "捨てた知見",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "claim-archived",
+        "title": "しまった知見",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "note-a",
+        "title": "ノートA",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "url:https://example.com/article",
+        "title": "url:https://example.com/article",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      }
+    ],
+    "downstreamKnowledgeOf": [],
+    "traceLineage": {
+      "noteId": "topic-bread",
+      "upstream": [
+        {
+          "noteId": "claim-gluten",
+          "title": "グルテンが粘りを作る",
+          "depth": 1,
+          "fromId": "topic-bread",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "claim-overproof",
+          "title": "過発酵は生地を弱くする",
+          "depth": 1,
+          "fromId": "topic-bread",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "claim-trashed",
+          "title": "捨てた知見",
+          "depth": 1,
+          "fromId": "topic-bread",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "claim-archived",
+          "title": "しまった知見",
+          "depth": 1,
+          "fromId": "topic-bread",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "note-a",
+          "title": "ノートA",
+          "depth": 1,
+          "fromId": "topic-bread",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "url:https://example.com/article",
+          "title": "url:https://example.com/article",
+          "depth": 1,
+          "fromId": "topic-bread",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "step-knead",
+          "title": "仕込み",
+          "depth": 2,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "pdf:file-pdf-1",
+          "title": "pdf:file-pdf-1",
+          "depth": 2,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "chat:chat-1",
+          "title": "chat:chat-1",
+          "depth": 2,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "memo:memo-1",
+          "title": "memo:memo-1",
+          "depth": 2,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "document:file-doc-1",
+          "title": "document:file-doc-1",
+          "depth": 2,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "conversation:conv-claude-code-sess1",
+          "title": "conversation:conv-claude-code-sess1",
+          "depth": 2,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "step-proof",
+          "title": "発酵",
+          "depth": 2,
+          "fromId": "claim-overproof",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "data:file-csv-1",
+          "title": "data:file-csv-1",
+          "depth": 2,
+          "fromId": "claim-overproof",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "image:file-img-2",
+          "title": "image:file-img-2",
+          "depth": 2,
+          "fromId": "claim-overproof",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "shared:shared-9",
+          "title": "shared:shared-9",
+          "depth": 2,
+          "fromId": "claim-overproof",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        }
+      ],
+      "downstream": [],
+      "connections": []
+    }
+  }
+}

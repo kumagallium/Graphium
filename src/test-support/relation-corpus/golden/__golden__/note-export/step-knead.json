@@ -1,0 +1,816 @@
+{
+  "app": {
+    "@context": [
+      {
+        "prov": "http://www.w3.org/ns/prov#",
+        "xsd": "http://www.w3.org/2001/XMLSchema#",
+        "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+        "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+        "graphium": "https://kumagallium.github.io/Graphium/ns#",
+        "foaf": "http://xmlns.com/foaf/0.1/",
+        "dcterms": "http://purl.org/dc/terms/",
+        "Entity": "prov:Entity",
+        "Activity": "prov:Activity",
+        "Agent": "prov:Agent",
+        "Bundle": "prov:Bundle",
+        "Usage": "prov:Usage",
+        "Generation": "prov:Generation",
+        "Derivation": "prov:Derivation",
+        "Association": "prov:Association",
+        "Attribution": "prov:Attribution",
+        "label": {
+          "@id": "rdfs:label"
+        },
+        "type": {
+          "@id": "rdf:type",
+          "@type": "@id"
+        },
+        "activity": {
+          "@id": "prov:activity",
+          "@type": "@id"
+        },
+        "entity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "agent": {
+          "@id": "prov:agent",
+          "@type": "@id"
+        },
+        "usedEntity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "generatedEntity": {
+          "@reverse": "prov:qualifiedDerivation",
+          "@type": "@id"
+        },
+        "startTime": {
+          "@id": "prov:startedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "endTime": {
+          "@id": "prov:endedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "p-plan": "http://purl.org/net/p-plan#",
+        "oa": "http://www.w3.org/ns/oa#",
+        "dc": "http://purl.org/dc/elements/1.1/",
+        "owl": "http://www.w3.org/2002/07/owl#"
+      },
+      "https://openprovenance.org/prov-jsonld/context.jsonld"
+    ],
+    "@graph": [
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-knead",
+        "label": [
+          {
+            "@value": "仕込み"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/plan-bread"
+        }
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-knead/text/ef2f41ec47e958417ef059ab9c7460cf583d038f6466ee4aad81673116bbd221",
+        "prov:specializationOf": {
+          "@id": "graphium:note/step-knead"
+        },
+        "prov:value": "こねる\n強力粉 300g と 水 を ボウル で混ぜ、10分 こねて 生地 にする\n[image: 生地.png]\n仕込みの終わりに生地の様子を撮る",
+        "dc:format": "text/plain",
+        "label": [
+          {
+            "@value": "仕込み"
+          }
+        ],
+        "prov:generatedAtTime": {
+          "@value": "2026-03-02T10:30:00.000Z",
+          "@type": "xsd:dateTime"
+        }
+      },
+      {
+        "@type": "Activity",
+        "@id": "graphium:note/step-knead/activity_s-knead",
+        "label": [
+          {
+            "@value": "こねる"
+          }
+        ],
+        "rdfs:comment": "強力粉 300g と 水 を ボウル で混ぜ、10分 こねて 生地 にする\n仕込みの終わりに生地の様子を撮る",
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/step-knead"
+        },
+        "graphium:blockId": "s-knead"
+      },
+      {
+        "@type": "Usage",
+        "@id": "_:note_step_knead_usage_activity_s-knead_inline_material_ent_flour",
+        "activity": "graphium:note/step-knead/activity_s-knead",
+        "entity": "graphium:note/step-knead/inline_material_ent_flour"
+      },
+      {
+        "@type": "Usage",
+        "@id": "_:note_step_knead_usage_activity_s-knead_inline_material_ent_water",
+        "activity": "graphium:note/step-knead/activity_s-knead",
+        "entity": "graphium:note/step-knead/inline_material_ent_water"
+      },
+      {
+        "@type": "Usage",
+        "@id": "_:note_step_knead_usage_activity_s-knead_inline_tool_ent_bowl",
+        "activity": "graphium:note/step-knead/activity_s-knead",
+        "entity": "graphium:note/step-knead/inline_tool_ent_bowl"
+      },
+      {
+        "@type": "Usage",
+        "@id": "_:note_step_knead_usage_activity_s-knead_block_p-knead-1",
+        "activity": "graphium:note/step-knead/activity_s-knead",
+        "entity": "graphium:note/step-knead/block_p-knead-1"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-knead/inline_material_ent_flour",
+        "label": [
+          {
+            "@value": "強力粉"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/step-knead"
+        },
+        "type": [
+          {
+            "@value": "material"
+          }
+        ],
+        "graphium:blockId": "p-knead-1",
+        "graphium:phase": "execution",
+        "graphium:entityType": "material"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-knead/inline_material_ent_water",
+        "label": [
+          {
+            "@value": "水"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/step-knead"
+        },
+        "type": [
+          {
+            "@value": "material"
+          }
+        ],
+        "graphium:blockId": "p-knead-1",
+        "graphium:phase": "execution",
+        "graphium:entityType": "material"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-knead/inline_tool_ent_bowl",
+        "label": [
+          {
+            "@value": "ボウル"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/step-knead"
+        },
+        "type": [
+          {
+            "@value": "tool"
+          }
+        ],
+        "graphium:blockId": "p-knead-1",
+        "graphium:attributes": [
+          {
+            "label": [
+              {
+                "@value": "10分"
+              }
+            ],
+            "graphium:blockId": "p-knead-1"
+          }
+        ],
+        "graphium:phase": "execution",
+        "graphium:entityType": "tool"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-knead/inline_output_ent_dough",
+        "label": [
+          {
+            "@value": "生地"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/step-knead"
+        },
+        "graphium:blockId": "p-knead-1",
+        "graphium:phase": "execution"
+      },
+      {
+        "@type": "Generation",
+        "@id": "_:note_step_knead_generation_inline_output_ent_dough_activity_s-knead",
+        "entity": "graphium:note/step-knead/inline_output_ent_dough",
+        "activity": "graphium:note/step-knead/activity_s-knead"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-knead/inline_output_ent_dough_photo",
+        "label": [
+          {
+            "@value": "生地.png"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/step-knead"
+        },
+        "graphium:blockId": "img-dough",
+        "graphium:phase": "execution",
+        "graphium:mediaType": "image",
+        "graphium:mediaUrl": "media-server://file-img-1",
+        "prov:specializationOf": {
+          "@id": "graphium:image/file-img-1"
+        }
+      },
+      {
+        "@type": "Generation",
+        "@id": "_:note_step_knead_generation_inline_output_ent_dough_photo_activity_s-knead",
+        "entity": "graphium:note/step-knead/inline_output_ent_dough_photo",
+        "activity": "graphium:note/step-knead/activity_s-knead"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-knead/block_p-knead-1",
+        "label": [
+          {
+            "@value": "強力粉 300g と 水 を ボウル で混ぜ、10分 こねて"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/step-knead"
+        },
+        "graphium:blockId": "p-knead-1"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:wiki/%E3%82%B0%E3%83%AB%E3%83%86%E3%83%B3%E3%81%8C%E7%B2%98%E3%82%8A%E3%82%92%E4%BD%9C%E3%82%8B",
+        "label": [
+          {
+            "@value": "グルテンが粘りを作る"
+          }
+        ],
+        "graphium:wikiKind": "claim",
+        "graphium:wikiStatus": "verified",
+        "graphium:generatedAt": "2026-03-03T09:00:00.000Z",
+        "graphium:generatedBy": "assistant-model",
+        "graphium:noteId": "claim-gluten",
+        "graphium:claimLevel": "finding",
+        "graphium:procedureContext": {
+          "derivedFromNotes": [
+            "step-knead",
+            "step-proof"
+          ],
+          "keyTools": [
+            "ボウル"
+          ]
+        },
+        "rdfs:seeAlso": {
+          "@id": "https://example.com/evidence/1"
+        },
+        "graphium:asterismType": "dough-property"
+      },
+      {
+        "@type": "Derivation",
+        "@id": "_:wiki_deriv_%E3%82%B0%E3%83%AB%E3%83%86%E3%83%B3%E3%81%8C%E7%B2%98%E3%82%8A%E3%82%92%E4%BD%9C%E3%82%8B_step-knead",
+        "generatedEntity": "graphium:wiki/%E3%82%B0%E3%83%AB%E3%83%86%E3%83%B3%E3%81%8C%E7%B2%98%E3%82%8A%E3%82%92%E4%BD%9C%E3%82%8B",
+        "usedEntity": "graphium:note/step-knead"
+      },
+      {
+        "@type": "Derivation",
+        "@id": "_:wiki_deriv_%E3%82%B0%E3%83%AB%E3%83%86%E3%83%B3%E3%81%8C%E7%B2%98%E3%82%8A%E3%82%92%E4%BD%9C%E3%82%8B_pdf%3Afile-pdf-1",
+        "generatedEntity": "graphium:wiki/%E3%82%B0%E3%83%AB%E3%83%86%E3%83%B3%E3%81%8C%E7%B2%98%E3%82%8A%E3%82%92%E4%BD%9C%E3%82%8B",
+        "usedEntity": "graphium:pdf/file-pdf-1"
+      },
+      {
+        "@type": "Derivation",
+        "@id": "_:wiki_deriv_%E3%82%B0%E3%83%AB%E3%83%86%E3%83%B3%E3%81%8C%E7%B2%98%E3%82%8A%E3%82%92%E4%BD%9C%E3%82%8B_url%3Ahttps%3A%2F%2Fexample.com%2Farticle",
+        "generatedEntity": "graphium:wiki/%E3%82%B0%E3%83%AB%E3%83%86%E3%83%B3%E3%81%8C%E7%B2%98%E3%82%8A%E3%82%92%E4%BD%9C%E3%82%8B",
+        "usedEntity": "graphium:url/https%3A%2F%2Fexample.com%2Farticle"
+      },
+      {
+        "@type": "Derivation",
+        "@id": "_:wiki_deriv_%E3%82%B0%E3%83%AB%E3%83%86%E3%83%B3%E3%81%8C%E7%B2%98%E3%82%8A%E3%82%92%E4%BD%9C%E3%82%8B_chat%3Achat-1",
+        "generatedEntity": "graphium:wiki/%E3%82%B0%E3%83%AB%E3%83%86%E3%83%B3%E3%81%8C%E7%B2%98%E3%82%8A%E3%82%92%E4%BD%9C%E3%82%8B",
+        "usedEntity": "graphium:chat/chat-1"
+      },
+      {
+        "@type": "Derivation",
+        "@id": "_:wiki_deriv_%E3%82%B0%E3%83%AB%E3%83%86%E3%83%B3%E3%81%8C%E7%B2%98%E3%82%8A%E3%82%92%E4%BD%9C%E3%82%8B_memo%3Amemo-1",
+        "generatedEntity": "graphium:wiki/%E3%82%B0%E3%83%AB%E3%83%86%E3%83%B3%E3%81%8C%E7%B2%98%E3%82%8A%E3%82%92%E4%BD%9C%E3%82%8B",
+        "usedEntity": "graphium:memo/memo-1"
+      },
+      {
+        "@type": "Derivation",
+        "@id": "_:wiki_deriv_%E3%82%B0%E3%83%AB%E3%83%86%E3%83%B3%E3%81%8C%E7%B2%98%E3%82%8A%E3%82%92%E4%BD%9C%E3%82%8B_document%3Afile-doc-1",
+        "generatedEntity": "graphium:wiki/%E3%82%B0%E3%83%AB%E3%83%86%E3%83%B3%E3%81%8C%E7%B2%98%E3%82%8A%E3%82%92%E4%BD%9C%E3%82%8B",
+        "usedEntity": "graphium:document/file-doc-1"
+      },
+      {
+        "@type": "Derivation",
+        "@id": "_:wiki_deriv_%E3%82%B0%E3%83%AB%E3%83%86%E3%83%B3%E3%81%8C%E7%B2%98%E3%82%8A%E3%82%92%E4%BD%9C%E3%82%8B_conversation%3Aconv-claude-code-sess1",
+        "generatedEntity": "graphium:wiki/%E3%82%B0%E3%83%AB%E3%83%86%E3%83%B3%E3%81%8C%E7%B2%98%E3%82%8A%E3%82%92%E4%BD%9C%E3%82%8B",
+        "usedEntity": "graphium:conversation/conv-claude-code-sess1"
+      },
+      {
+        "@type": "Attribution",
+        "@id": "_:wiki_attr_%E3%82%B0%E3%83%AB%E3%83%86%E3%83%B3%E3%81%8C%E7%B2%98%E3%82%8A%E3%82%92%E4%BD%9C%E3%82%8B",
+        "entity": "graphium:wiki/%E3%82%B0%E3%83%AB%E3%83%86%E3%83%B3%E3%81%8C%E7%B2%98%E3%82%8A%E3%82%92%E4%BD%9C%E3%82%8B",
+        "agent": "graphium:agent/assistant-model"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:wiki/%E6%8D%A8%E3%81%A6%E3%81%9F%E7%9F%A5%E8%A6%8B",
+        "label": [
+          {
+            "@value": "捨てた知見"
+          }
+        ],
+        "graphium:wikiKind": "claim",
+        "graphium:wikiStatus": "active",
+        "graphium:generatedAt": "2026-03-03T09:00:00.000Z",
+        "graphium:generatedBy": "assistant-model",
+        "graphium:noteId": "claim-trashed"
+      },
+      {
+        "@type": "Derivation",
+        "@id": "_:wiki_deriv_%E6%8D%A8%E3%81%A6%E3%81%9F%E7%9F%A5%E8%A6%8B_step-knead",
+        "generatedEntity": "graphium:wiki/%E6%8D%A8%E3%81%A6%E3%81%9F%E7%9F%A5%E8%A6%8B",
+        "usedEntity": "graphium:note/step-knead"
+      },
+      {
+        "@type": "Attribution",
+        "@id": "_:wiki_attr_%E6%8D%A8%E3%81%A6%E3%81%9F%E7%9F%A5%E8%A6%8B",
+        "entity": "graphium:wiki/%E6%8D%A8%E3%81%A6%E3%81%9F%E7%9F%A5%E8%A6%8B",
+        "agent": "graphium:agent/assistant-model"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:wiki/%E4%BB%95%E8%BE%BC%E3%81%BF%E3%81%AE%E8%A6%81%E7%B4%84",
+        "label": [
+          {
+            "@value": "仕込みの要約"
+          }
+        ],
+        "graphium:wikiKind": "summary",
+        "graphium:wikiStatus": "active",
+        "graphium:generatedAt": "2026-03-03T09:00:00.000Z",
+        "graphium:generatedBy": "assistant-model",
+        "graphium:noteId": "summary-knead"
+      },
+      {
+        "@type": "Derivation",
+        "@id": "_:wiki_deriv_%E4%BB%95%E8%BE%BC%E3%81%BF%E3%81%AE%E8%A6%81%E7%B4%84_step-knead",
+        "generatedEntity": "graphium:wiki/%E4%BB%95%E8%BE%BC%E3%81%BF%E3%81%AE%E8%A6%81%E7%B4%84",
+        "usedEntity": "graphium:note/step-knead"
+      },
+      {
+        "@type": "Attribution",
+        "@id": "_:wiki_attr_%E4%BB%95%E8%BE%BC%E3%81%BF%E3%81%AE%E8%A6%81%E7%B4%84",
+        "entity": "graphium:wiki/%E4%BB%95%E8%BE%BC%E3%81%BF%E3%81%AE%E8%A6%81%E7%B4%84",
+        "agent": "graphium:agent/assistant-model"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:wiki/%E7%9F%A5%E3%82%89%E3%81%AA%E3%81%84%E6%AC%84%E3%81%AE%E3%81%82%E3%82%8B%E7%9F%A5%E8%A6%8B",
+        "label": [
+          {
+            "@value": "知らない欄のある知見"
+          }
+        ],
+        "graphium:wikiKind": "claim",
+        "graphium:wikiStatus": "active",
+        "graphium:generatedAt": "2026-03-01T09:00:00.000Z",
+        "graphium:generatedBy": "assistant-model",
+        "graphium:noteId": "future-wiki"
+      },
+      {
+        "@type": "Derivation",
+        "@id": "_:wiki_deriv_%E7%9F%A5%E3%82%89%E3%81%AA%E3%81%84%E6%AC%84%E3%81%AE%E3%81%82%E3%82%8B%E7%9F%A5%E8%A6%8B_step-knead",
+        "generatedEntity": "graphium:wiki/%E7%9F%A5%E3%82%89%E3%81%AA%E3%81%84%E6%AC%84%E3%81%AE%E3%81%82%E3%82%8B%E7%9F%A5%E8%A6%8B",
+        "usedEntity": "graphium:note/step-knead"
+      },
+      {
+        "@type": "Derivation",
+        "@id": "_:wiki_deriv_%E7%9F%A5%E3%82%89%E3%81%AA%E3%81%84%E6%AC%84%E3%81%AE%E3%81%82%E3%82%8B%E7%9F%A5%E8%A6%8B_pdf%3Afile-pdf-1",
+        "generatedEntity": "graphium:wiki/%E7%9F%A5%E3%82%89%E3%81%AA%E3%81%84%E6%AC%84%E3%81%AE%E3%81%82%E3%82%8B%E7%9F%A5%E8%A6%8B",
+        "usedEntity": "graphium:pdf/file-pdf-1"
+      },
+      {
+        "@type": "Attribution",
+        "@id": "_:wiki_attr_%E7%9F%A5%E3%82%89%E3%81%AA%E3%81%84%E6%AC%84%E3%81%AE%E3%81%82%E3%82%8B%E7%9F%A5%E8%A6%8B",
+        "entity": "graphium:wiki/%E7%9F%A5%E3%82%89%E3%81%AA%E3%81%84%E6%AC%84%E3%81%AE%E3%81%82%E3%82%8B%E7%9F%A5%E8%A6%8B",
+        "agent": "graphium:agent/assistant-model"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:pdf/file-pdf-1",
+        "label": [
+          {
+            "@value": "file-pdf-1"
+          }
+        ],
+        "graphium:sourceKind": "pdf"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:url/https%3A%2F%2Fexample.com%2Farticle",
+        "label": [
+          {
+            "@value": "https://example.com/article"
+          }
+        ],
+        "graphium:sourceKind": "url"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:chat/chat-1",
+        "label": [
+          {
+            "@value": "chat-1"
+          }
+        ],
+        "graphium:sourceKind": "chat"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:memo/memo-1",
+        "label": [
+          {
+            "@value": "memo-1"
+          }
+        ],
+        "graphium:sourceKind": "memo"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:document/file-doc-1",
+        "label": [
+          {
+            "@value": "file-doc-1"
+          }
+        ],
+        "graphium:sourceKind": "document"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:conversation/conv-claude-code-sess1",
+        "label": [
+          {
+            "@value": "conv-claude-code-sess1"
+          }
+        ],
+        "graphium:sourceKind": "conversation"
+      },
+      {
+        "@type": "Agent",
+        "@id": "graphium:agent/assistant-model",
+        "label": [
+          {
+            "@value": "assistant-model"
+          }
+        ],
+        "graphium:agentType": "ai"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/plan-bread",
+        "label": [
+          {
+            "@value": "plan-bread"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:image/file-img-1",
+        "label": [
+          {
+            "@value": "生地.png"
+          }
+        ],
+        "graphium:sourceKind": "image",
+        "dc:format": "image/png"
+      },
+      {
+        "@type": "prov:SoftwareAgent",
+        "@id": "graphium:generator",
+        "label": [
+          {
+            "@value": "Graphium"
+          }
+        ],
+        "graphium:appVersion": "<appVersion>",
+        "graphium:projectionVersion": 5
+      }
+    ]
+  },
+  "mcp": {
+    "@context": [
+      {
+        "prov": "http://www.w3.org/ns/prov#",
+        "xsd": "http://www.w3.org/2001/XMLSchema#",
+        "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+        "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+        "graphium": "https://kumagallium.github.io/Graphium/ns#",
+        "foaf": "http://xmlns.com/foaf/0.1/",
+        "dcterms": "http://purl.org/dc/terms/",
+        "Entity": "prov:Entity",
+        "Activity": "prov:Activity",
+        "Agent": "prov:Agent",
+        "Bundle": "prov:Bundle",
+        "Usage": "prov:Usage",
+        "Generation": "prov:Generation",
+        "Derivation": "prov:Derivation",
+        "Association": "prov:Association",
+        "Attribution": "prov:Attribution",
+        "label": {
+          "@id": "rdfs:label"
+        },
+        "type": {
+          "@id": "rdf:type",
+          "@type": "@id"
+        },
+        "activity": {
+          "@id": "prov:activity",
+          "@type": "@id"
+        },
+        "entity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "agent": {
+          "@id": "prov:agent",
+          "@type": "@id"
+        },
+        "usedEntity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "generatedEntity": {
+          "@reverse": "prov:qualifiedDerivation",
+          "@type": "@id"
+        },
+        "startTime": {
+          "@id": "prov:startedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "endTime": {
+          "@id": "prov:endedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "p-plan": "http://purl.org/net/p-plan#",
+        "oa": "http://www.w3.org/ns/oa#",
+        "dc": "http://purl.org/dc/elements/1.1/",
+        "owl": "http://www.w3.org/2002/07/owl#"
+      },
+      "https://openprovenance.org/prov-jsonld/context.jsonld"
+    ],
+    "@graph": [
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-knead",
+        "label": [
+          {
+            "@value": "仕込み"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/plan-bread"
+        }
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-knead/text/ef2f41ec47e958417ef059ab9c7460cf583d038f6466ee4aad81673116bbd221",
+        "prov:specializationOf": {
+          "@id": "graphium:note/step-knead"
+        },
+        "prov:value": "こねる\n強力粉 300g と 水 を ボウル で混ぜ、10分 こねて 生地 にする\n[image: 生地.png]\n仕込みの終わりに生地の様子を撮る",
+        "dc:format": "text/plain",
+        "label": [
+          {
+            "@value": "仕込み"
+          }
+        ],
+        "prov:generatedAtTime": {
+          "@value": "2026-03-02T10:30:00.000Z",
+          "@type": "xsd:dateTime"
+        }
+      },
+      {
+        "@type": "Activity",
+        "@id": "graphium:note/step-knead/activity_s-knead",
+        "label": [
+          {
+            "@value": "こねる"
+          }
+        ],
+        "rdfs:comment": "強力粉 300g と 水 を ボウル で混ぜ、10分 こねて 生地 にする\n仕込みの終わりに生地の様子を撮る",
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/step-knead"
+        },
+        "graphium:blockId": "s-knead"
+      },
+      {
+        "@type": "Usage",
+        "@id": "_:note_step_knead_usage_activity_s-knead_inline_material_ent_flour",
+        "activity": "graphium:note/step-knead/activity_s-knead",
+        "entity": "graphium:note/step-knead/inline_material_ent_flour"
+      },
+      {
+        "@type": "Usage",
+        "@id": "_:note_step_knead_usage_activity_s-knead_inline_material_ent_water",
+        "activity": "graphium:note/step-knead/activity_s-knead",
+        "entity": "graphium:note/step-knead/inline_material_ent_water"
+      },
+      {
+        "@type": "Usage",
+        "@id": "_:note_step_knead_usage_activity_s-knead_inline_tool_ent_bowl",
+        "activity": "graphium:note/step-knead/activity_s-knead",
+        "entity": "graphium:note/step-knead/inline_tool_ent_bowl"
+      },
+      {
+        "@type": "Usage",
+        "@id": "_:note_step_knead_usage_activity_s-knead_block_p-knead-1",
+        "activity": "graphium:note/step-knead/activity_s-knead",
+        "entity": "graphium:note/step-knead/block_p-knead-1"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-knead/inline_material_ent_flour",
+        "label": [
+          {
+            "@value": "強力粉"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/step-knead"
+        },
+        "type": [
+          {
+            "@value": "material"
+          }
+        ],
+        "graphium:blockId": "p-knead-1",
+        "graphium:phase": "execution",
+        "graphium:entityType": "material"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-knead/inline_material_ent_water",
+        "label": [
+          {
+            "@value": "水"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/step-knead"
+        },
+        "type": [
+          {
+            "@value": "material"
+          }
+        ],
+        "graphium:blockId": "p-knead-1",
+        "graphium:phase": "execution",
+        "graphium:entityType": "material"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-knead/inline_tool_ent_bowl",
+        "label": [
+          {
+            "@value": "ボウル"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/step-knead"
+        },
+        "type": [
+          {
+            "@value": "tool"
+          }
+        ],
+        "graphium:blockId": "p-knead-1",
+        "graphium:attributes": [
+          {
+            "label": [
+              {
+                "@value": "10分"
+              }
+            ],
+            "graphium:blockId": "p-knead-1"
+          }
+        ],
+        "graphium:phase": "execution",
+        "graphium:entityType": "tool"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-knead/inline_output_ent_dough",
+        "label": [
+          {
+            "@value": "生地"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/step-knead"
+        },
+        "graphium:blockId": "p-knead-1",
+        "graphium:phase": "execution"
+      },
+      {
+        "@type": "Generation",
+        "@id": "_:note_step_knead_generation_inline_output_ent_dough_activity_s-knead",
+        "entity": "graphium:note/step-knead/inline_output_ent_dough",
+        "activity": "graphium:note/step-knead/activity_s-knead"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-knead/inline_output_ent_dough_photo",
+        "label": [
+          {
+            "@value": "生地.png"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/step-knead"
+        },
+        "graphium:blockId": "img-dough",
+        "graphium:phase": "execution",
+        "graphium:mediaType": "image",
+        "graphium:mediaUrl": "media-server://file-img-1",
+        "prov:specializationOf": {
+          "@id": "graphium:image/file-img-1"
+        }
+      },
+      {
+        "@type": "Generation",
+        "@id": "_:note_step_knead_generation_inline_output_ent_dough_photo_activity_s-knead",
+        "entity": "graphium:note/step-knead/inline_output_ent_dough_photo",
+        "activity": "graphium:note/step-knead/activity_s-knead"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-knead/block_p-knead-1",
+        "label": [
+          {
+            "@value": "強力粉 300g と 水 を ボウル で混ぜ、10分 こねて"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/step-knead"
+        },
+        "graphium:blockId": "p-knead-1"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/plan-bread",
+        "label": [
+          {
+            "@value": "plan-bread"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:image/file-img-1",
+        "label": [
+          {
+            "@value": "生地.png"
+          }
+        ],
+        "graphium:sourceKind": "image",
+        "dc:format": "image/png"
+      },
+      {
+        "@type": "prov:SoftwareAgent",
+        "@id": "graphium:generator",
+        "label": [
+          {
+            "@value": "Graphium"
+          }
+        ],
+        "graphium:appVersion": "<appVersion>",
+        "graphium:projectionVersion": 5
+      }
+    ]
+  }
+}

@@ -1,0 +1,99 @@
+{
+  "tree": {
+    "id": "origin-text",
+    "title": "原文テキストのノート",
+    "navId": "origin-text",
+    "isCurrent": true,
+    "kind": "note",
+    "depth": 0,
+    "relations": [],
+    "parents": [
+      {
+        "id": "url:https://example.com/text-page",
+        "title": "https://example.com/text-page",
+        "navId": null,
+        "isCurrent": false,
+        "kind": "url",
+        "depth": 1,
+        "relations": [
+          "external"
+        ],
+        "parents": [],
+        "externalUrl": "https://example.com/text-page"
+      }
+    ]
+  },
+  "stack": {
+    "nodes": {
+      "url:https://example.com/text-page": {
+        "id": "url:https://example.com/text-page",
+        "title": "https://example.com/text-page",
+        "isCurrent": false,
+        "groups": [
+          {
+            "key": "notes",
+            "label": "ノート",
+            "children": [
+              "origin-text"
+            ]
+          }
+        ],
+        "links": [],
+        "open": {
+          "type": "url",
+          "url": "https://example.com/text-page"
+        },
+        "kind": "asset"
+      },
+      "origin-text": {
+        "id": "origin-text",
+        "title": "原文テキストのノート",
+        "isCurrent": true,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "origin-text"
+        },
+        "kind": "text",
+        "body": "原文テキストのノートの要約"
+      }
+    },
+    "rootId": "url:https://example.com/text-page",
+    "initialPath": [
+      "url:https://example.com/text-page",
+      "origin-text"
+    ]
+  },
+  "levelFlows": {
+    "url:https://example.com/text-page": {
+      "kind": "children",
+      "graph": {
+        "steps": [
+          {
+            "id": "note:origin-text",
+            "name": "原文テキストのノート",
+            "params": [],
+            "noteRef": {
+              "noteId": "origin-text",
+              "tableBlockId": "lineage",
+              "rowIndex": 0,
+              "action": "open"
+            },
+            "group": {
+              "id": "lineage-box:notes",
+              "label": "ノート",
+              "index": 100
+            }
+          }
+        ],
+        "entities": [],
+        "edges": []
+      },
+      "layoutScope": null
+    },
+    "origin-text": {
+      "kind": "none"
+    }
+  }
+}

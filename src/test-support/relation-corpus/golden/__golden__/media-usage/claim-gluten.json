@@ -1,0 +1,44 @@
+{
+  "readers": {
+    "app": {
+      "sourceAssetFileIds": {
+        "<Set>": [
+          "file-pdf-1",
+          "url:https://example.com/article",
+          "file-doc-1",
+          "conv-claude-code-sess1"
+        ]
+      },
+      "pdfFileIds": {
+        "<Set>": [
+          "file-pdf-1"
+        ]
+      },
+      "mediaByUrl": {
+        "<Map>": []
+      },
+      "inlineImages": {
+        "<Set>": []
+      },
+      "dataTables": {
+        "<Set>": []
+      },
+      "meetingTranscripts": {
+        "<Set>": []
+      },
+      "charts": {
+        "<Set>": []
+      },
+      "mcpAppSnapshots": {
+        "<Set>": []
+      }
+    },
+    "raw": "<app と同じ>"
+  },
+  "usedIn": {
+    "file-pdf-1": "__doc_ref__",
+    "file-doc-1": "__doc_ref__",
+    "url_1700000000_ab12": "__doc_ref__",
+    "conv-claude-code-sess1": "__doc_ref__"
+  }
+}

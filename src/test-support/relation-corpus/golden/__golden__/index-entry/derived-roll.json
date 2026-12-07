@@ -1,0 +1,53 @@
+{
+  "entry": {
+    "app": {
+      "noteId": "derived-roll",
+      "title": "ロールパンの作り方",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-03-02T10:31:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "labels": [],
+      "outgoingLinks": [
+        {
+          "targetNoteId": "step-bake",
+          "layer": "prov"
+        },
+        {
+          "targetNoteId": "step-bake",
+          "targetBlockId": "p-roll-1",
+          "layer": "prov",
+          "via": "noteLink"
+        }
+      ],
+      "derivedFromNoteId": "step-bake",
+      "kind": "note"
+    },
+    "raw": {
+      "noteId": "derived-roll",
+      "title": "ロールパンの作り方",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-04-01T00:00:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "labels": [],
+      "outgoingLinks": [
+        {
+          "targetNoteId": "step-bake",
+          "layer": "prov"
+        },
+        {
+          "targetNoteId": "step-bake",
+          "targetBlockId": "p-roll-1",
+          "layer": "prov",
+          "via": "noteLink"
+        }
+      ],
+      "derivedFromNoteId": "step-bake",
+      "kind": "note"
+    }
+  },
+  "incomingReferences": [
+    "step-bake"
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "entry": {
+    "app": {
+      "noteId": "origin-import",
+      "title": "取り込んだファイルのノート",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-03-02T10:31:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "labels": [],
+      "outgoingLinks": [],
+      "importSourceHash": "sha256:aaaa1111",
+      "kind": "note"
+    },
+    "raw": {
+      "noteId": "origin-import",
+      "title": "取り込んだファイルのノート",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-04-01T00:00:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "labels": [],
+      "outgoingLinks": [],
+      "importSourceHash": "sha256:aaaa1111",
+      "kind": "note"
+    }
+  },
+  "incomingReferences": []
+}

@@ -1,0 +1,35 @@
+{
+  "entry": {
+    "app": {
+      "noteId": "edit-history-note",
+      "title": "編集の履歴の見本",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-03-02T10:31:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "editedAt": [
+        "2026-03-01T09:10:00.000Z",
+        "2026-03-02T08:00:00.000Z"
+      ],
+      "headings": [],
+      "labels": [],
+      "outgoingLinks": [],
+      "kind": "note"
+    },
+    "raw": {
+      "noteId": "edit-history-note",
+      "title": "編集の履歴の見本",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-04-01T00:00:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "editedAt": [
+        "2026-03-01T09:10:00.000Z",
+        "2026-03-02T08:00:00.000Z"
+      ],
+      "headings": [],
+      "labels": [],
+      "outgoingLinks": [],
+      "kind": "note"
+    }
+  },
+  "incomingReferences": []
+}

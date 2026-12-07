@@ -1,0 +1,158 @@
+{
+  "indexOnly": {
+    "upstreamOf": [],
+    "downstreamOf": [
+      {
+        "noteId": "origin-multi",
+        "title": "出どころが多いノート",
+        "type": "derived_from",
+        "layer": "prov",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      }
+    ],
+    "connectionsOf": [
+      {
+        "noteId": "mentions-hub",
+        "title": "つながりの見本",
+        "type": "reference",
+        "layer": "connection",
+        "sourceBlockId": "p-m-both",
+        "targetBlockId": ""
+      }
+    ],
+    "upstreamKnowledgeOf": [],
+    "downstreamKnowledgeOf": [
+      {
+        "noteId": "topic-bread",
+        "title": "パンの発酵",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      }
+    ],
+    "traceLineage": {
+      "noteId": "note-a",
+      "upstream": [],
+      "downstream": [
+        {
+          "noteId": "origin-multi",
+          "title": "出どころが多いノート",
+          "depth": 1,
+          "fromId": "note-a",
+          "via": {
+            "type": "derived_from",
+            "layer": "prov",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "topic-bread",
+          "title": "パンの発酵",
+          "depth": 1,
+          "fromId": "note-a",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        }
+      ],
+      "connections": [
+        {
+          "noteId": "mentions-hub",
+          "title": "つながりの見本",
+          "depth": 1,
+          "fromId": "note-a",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "p-m-both",
+            "targetBlockId": ""
+          }
+        }
+      ]
+    }
+  },
+  "oldIndex": {
+    "upstreamOf": [],
+    "downstreamOf": [
+      {
+        "noteId": "origin-multi",
+        "title": "出どころが多いノート",
+        "type": "derived_from",
+        "layer": "prov",
+        "sourceBlockId": "p-note-a",
+        "targetBlockId": "p-note-a"
+      }
+    ],
+    "connectionsOf": [
+      {
+        "noteId": "mentions-hub",
+        "title": "つながりの見本",
+        "type": "reference",
+        "layer": "connection",
+        "sourceBlockId": "p-m-both",
+        "targetBlockId": ""
+      }
+    ],
+    "upstreamKnowledgeOf": [],
+    "downstreamKnowledgeOf": [
+      {
+        "noteId": "topic-bread",
+        "title": "パンの発酵",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      }
+    ],
+    "traceLineage": {
+      "noteId": "note-a",
+      "upstream": [],
+      "downstream": [
+        {
+          "noteId": "origin-multi",
+          "title": "出どころが多いノート",
+          "depth": 1,
+          "fromId": "note-a",
+          "via": {
+            "type": "derived_from",
+            "layer": "prov",
+            "sourceBlockId": "p-note-a",
+            "targetBlockId": "p-note-a"
+          }
+        },
+        {
+          "noteId": "topic-bread",
+          "title": "パンの発酵",
+          "depth": 1,
+          "fromId": "note-a",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        }
+      ],
+      "connections": [
+        {
+          "noteId": "mentions-hub",
+          "title": "つながりの見本",
+          "depth": 1,
+          "fromId": "note-a",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "p-m-both",
+            "targetBlockId": ""
+          }
+        }
+      ]
+    }
+  }
+}

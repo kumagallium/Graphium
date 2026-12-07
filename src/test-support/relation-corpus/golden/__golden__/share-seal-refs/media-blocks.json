@@ -1,0 +1,79 @@
+{
+  "referencedSourceIds": {
+    "app": [],
+    "raw": "<app と同じ>"
+  },
+  "sealMediaRefs": {
+    "serverFs": {
+      "file-img-1": [
+        "m-img"
+      ],
+      "file-vid-1": [
+        "m-vid"
+      ],
+      "file-aud-1": [
+        "m-aud"
+      ],
+      "file-pdf-1": [
+        "m-pdf"
+      ],
+      "file-img-3": [
+        "m-table"
+      ],
+      "file-img-5": [
+        "p-inline"
+      ],
+      "file-csv-1": [
+        "m-data"
+      ],
+      "file-csv-0": [
+        "m-data"
+      ],
+      "file-aud-2": [
+        "m-meeting"
+      ],
+      "file-csv-2": [
+        "m-chart"
+      ],
+      "file-img-4": [
+        "m-mcp"
+      ],
+      "file-csv-3": [],
+      "file-csv-4": []
+    },
+    "filesystem": {
+      "file-doc-1": [
+        "m-file"
+      ],
+      "file-img-3": [
+        "m-table"
+      ],
+      "file-img-5": [
+        "p-inline"
+      ],
+      "file-csv-1": [
+        "m-data"
+      ],
+      "file-csv-0": [
+        "m-data"
+      ],
+      "file-aud-2": [
+        "m-meeting"
+      ],
+      "file-csv-2": [
+        "m-chart"
+      ],
+      "file-img-4": [
+        "m-mcp"
+      ],
+      "file-csv-3": [],
+      "file-csv-4": []
+    }
+  },
+  "blockMediaNames": {
+    "file-img-1": "生地.png",
+    "file-vid-1": "こねる.mp4",
+    "file-aud-1": "音声メモ.m4a",
+    "file-pdf-1": "パンの本.pdf"
+  }
+}

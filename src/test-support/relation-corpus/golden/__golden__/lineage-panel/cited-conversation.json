@@ -1,0 +1,38 @@
+{
+  "tree": {
+    "id": "cited-conversation",
+    "title": "会話を引用したノート",
+    "navId": "cited-conversation",
+    "isCurrent": true,
+    "kind": "note",
+    "depth": 0,
+    "relations": [],
+    "parents": []
+  },
+  "stack": {
+    "nodes": {
+      "cited-conversation": {
+        "id": "cited-conversation",
+        "title": "会話を引用したノート",
+        "isCurrent": true,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "cited-conversation"
+        },
+        "kind": "text",
+        "body": "会話を引用したノートの要約"
+      }
+    },
+    "rootId": "cited-conversation",
+    "initialPath": [
+      "cited-conversation"
+    ]
+  },
+  "levelFlows": {
+    "cited-conversation": {
+      "kind": "none"
+    }
+  }
+}

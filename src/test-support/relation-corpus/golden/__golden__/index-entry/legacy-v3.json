@@ -1,0 +1,89 @@
+{
+  "entry": {
+    "app": {
+      "noteId": "legacy-v3",
+      "title": "古い形 v3",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-03-02T10:31:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "steps": [
+        {
+          "blockId": "h-1",
+          "text": "焼く"
+        }
+      ],
+      "labels": [],
+      "outgoingLinks": [
+        {
+          "targetNoteId": "claim-gluten",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "step-proof",
+          "layer": "prov"
+        }
+      ],
+      "derivedFromNoteId": "step-proof",
+      "inlineLabels": [
+        {
+          "blockId": "p-1",
+          "label": "material",
+          "text": "丸めた生地",
+          "entityId": "ent_p-1"
+        },
+        {
+          "blockId": "p-2",
+          "label": "output",
+          "text": "焼き上がり",
+          "entityId": "ent_p-2"
+        }
+      ],
+      "kind": "note"
+    },
+    "raw": {
+      "noteId": "legacy-v3",
+      "title": "古い形 v3",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-04-01T00:00:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [
+        {
+          "blockId": "h-1",
+          "text": "焼く",
+          "level": 2
+        }
+      ],
+      "labels": [
+        {
+          "blockId": "h-1",
+          "label": "procedure",
+          "preview": "焼く"
+        },
+        {
+          "blockId": "p-1",
+          "label": "material",
+          "preview": "丸めた生地"
+        },
+        {
+          "blockId": "p-2",
+          "label": "result",
+          "preview": "焼き上がり"
+        }
+      ],
+      "outgoingLinks": [
+        {
+          "targetNoteId": "claim-gluten",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "step-proof",
+          "layer": "prov"
+        }
+      ],
+      "derivedFromNoteId": "step-proof",
+      "kind": "note"
+    }
+  },
+  "incomingReferences": []
+}

@@ -1,0 +1,108 @@
+{
+  "app": {
+    "noteId": "legacy-v3",
+    "title": "古い形 v3",
+    "sourceModifiedAt": "2026-03-02T10:30:00.000Z",
+    "fileModifiedAt": "2026-03-02T10:31:00.000Z",
+    "projectedAt": "2026-04-01T00:00:00.000Z",
+    "graph": {
+      "steps": [
+        {
+          "id": "h-1",
+          "name": "焼く",
+          "params": []
+        }
+      ],
+      "edges": [
+        {
+          "id": "used-inline_material_ent_p-1->h-1",
+          "kind": "used",
+          "source": "inline_material_ent_p-1",
+          "target": "h-1"
+        },
+        {
+          "id": "gen-h-1->inline_output_ent_p-2",
+          "kind": "generates",
+          "source": "h-1",
+          "target": "inline_output_ent_p-2"
+        }
+      ],
+      "entities": [
+        {
+          "id": "inline_material_ent_p-1",
+          "label": "丸めた生地",
+          "kind": "material",
+          "entityId": "ent_p-1",
+          "attrs": []
+        },
+        {
+          "id": "inline_output_ent_p-2",
+          "label": "焼き上がり",
+          "kind": "output",
+          "entityId": "ent_p-2",
+          "attrs": []
+        }
+      ]
+    },
+    "crossNoteLinks": [],
+    "summary": {
+      "stepCount": 1,
+      "materialCount": 1,
+      "toolCount": 0,
+      "outputCount": 1,
+      "branching": false
+    }
+  },
+  "raw": {
+    "noteId": "legacy-v3",
+    "title": "古い形 v3",
+    "sourceModifiedAt": "2026-03-02T10:30:00.000Z",
+    "fileModifiedAt": "2026-03-02T10:31:00.000Z",
+    "projectedAt": "2026-04-01T00:00:00.000Z",
+    "graph": {
+      "steps": [
+        {
+          "id": "h-1",
+          "name": "焼く",
+          "params": []
+        }
+      ],
+      "edges": [
+        {
+          "id": "used-entity_p-1->h-1",
+          "kind": "used",
+          "source": "entity_p-1",
+          "target": "h-1"
+        },
+        {
+          "id": "gen-h-1->block_p-2",
+          "kind": "generates",
+          "source": "h-1",
+          "target": "block_p-2"
+        }
+      ],
+      "entities": [
+        {
+          "id": "entity_p-1",
+          "label": "丸めた生地",
+          "kind": "material",
+          "attrs": []
+        },
+        {
+          "id": "block_p-2",
+          "label": "焼き上がり",
+          "kind": "block",
+          "attrs": []
+        }
+      ]
+    },
+    "crossNoteLinks": [],
+    "summary": {
+      "stepCount": 1,
+      "materialCount": 1,
+      "toolCount": 0,
+      "outputCount": 0,
+      "branching": false
+    }
+  }
+}

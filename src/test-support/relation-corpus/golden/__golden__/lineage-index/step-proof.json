@@ -1,0 +1,331 @@
+{
+  "indexOnly": {
+    "upstreamOf": [
+      {
+        "noteId": "step-knead",
+        "title": "",
+        "type": "derived_from",
+        "layer": "prov",
+        "sourceBlockId": "",
+        "targetBlockId": "p-knead-1"
+      }
+    ],
+    "downstreamOf": [
+      {
+        "noteId": "step-bake",
+        "title": "焼成",
+        "type": "derived_from",
+        "layer": "prov",
+        "sourceBlockId": "",
+        "targetBlockId": "s-proof2"
+      },
+      {
+        "noteId": "legacy-v3",
+        "title": "古い形 v3",
+        "type": "derived_from",
+        "layer": "prov",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      }
+    ],
+    "connectionsOf": [
+      {
+        "noteId": "plan-bread",
+        "title": "パンの計画",
+        "type": "reference",
+        "layer": "connection",
+        "sourceBlockId": "tbl-plan",
+        "targetBlockId": ""
+      }
+    ],
+    "upstreamKnowledgeOf": [],
+    "downstreamKnowledgeOf": [
+      {
+        "noteId": "claim-overproof",
+        "title": "過発酵は生地を弱くする",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      }
+    ],
+    "traceLineage": {
+      "noteId": "step-proof",
+      "upstream": [
+        {
+          "noteId": "step-knead",
+          "title": "仕込み",
+          "depth": 1,
+          "fromId": "step-proof",
+          "via": {
+            "type": "derived_from",
+            "layer": "prov",
+            "sourceBlockId": "",
+            "targetBlockId": "p-knead-1"
+          }
+        }
+      ],
+      "downstream": [
+        {
+          "noteId": "step-bake",
+          "title": "焼成",
+          "depth": 1,
+          "fromId": "step-proof",
+          "via": {
+            "type": "derived_from",
+            "layer": "prov",
+            "sourceBlockId": "",
+            "targetBlockId": "s-proof2"
+          }
+        },
+        {
+          "noteId": "legacy-v3",
+          "title": "古い形 v3",
+          "depth": 1,
+          "fromId": "step-proof",
+          "via": {
+            "type": "derived_from",
+            "layer": "prov",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "claim-overproof",
+          "title": "過発酵は生地を弱くする",
+          "depth": 1,
+          "fromId": "step-proof",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "derived-roll",
+          "title": "ロールパンの作り方",
+          "depth": 2,
+          "fromId": "step-bake",
+          "via": {
+            "type": "derived_from",
+            "layer": "prov",
+            "sourceBlockId": "p-bake-result",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "step-glaze",
+          "title": "つや出し",
+          "depth": 2,
+          "fromId": "step-bake",
+          "via": {
+            "type": "derived_from",
+            "layer": "prov",
+            "sourceBlockId": "",
+            "targetBlockId": "s-bake"
+          }
+        }
+      ],
+      "connections": [
+        {
+          "noteId": "plan-bread",
+          "title": "パンの計画",
+          "depth": 1,
+          "fromId": "step-proof",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "tbl-plan",
+            "targetBlockId": ""
+          }
+        }
+      ]
+    }
+  },
+  "oldIndex": {
+    "upstreamOf": [
+      {
+        "noteId": "step-knead",
+        "title": "仕込み",
+        "type": "informed_by",
+        "layer": "prov",
+        "sourceBlockId": "s-proof",
+        "targetBlockId": "p-knead-1",
+        "stepTitle": "こねる",
+        "entityLabel": "生地",
+        "createdBy": "human"
+      }
+    ],
+    "downstreamOf": [
+      {
+        "noteId": "step-bake",
+        "title": "焼成",
+        "type": "informed_by",
+        "layer": "prov",
+        "sourceBlockId": "s-bake",
+        "targetBlockId": "s-proof2",
+        "createdBy": "human"
+      },
+      {
+        "noteId": "legacy-v3",
+        "title": "古い形 v3",
+        "type": "derived_from",
+        "layer": "prov",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      }
+    ],
+    "connectionsOf": [
+      {
+        "noteId": "plan-bread",
+        "title": "パンの計画",
+        "type": "reference",
+        "layer": "connection",
+        "sourceBlockId": "tbl-plan",
+        "targetBlockId": ""
+      }
+    ],
+    "upstreamKnowledgeOf": [],
+    "downstreamKnowledgeOf": [
+      {
+        "noteId": "claim-overproof",
+        "title": "過発酵は生地を弱くする",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      }
+    ],
+    "traceLineage": {
+      "noteId": "step-proof",
+      "upstream": [
+        {
+          "noteId": "step-knead",
+          "title": "仕込み",
+          "depth": 1,
+          "fromId": "step-proof",
+          "via": {
+            "type": "informed_by",
+            "layer": "prov",
+            "sourceBlockId": "s-proof",
+            "targetBlockId": "p-knead-1",
+            "stepTitle": "こねる"
+          }
+        }
+      ],
+      "downstream": [
+        {
+          "noteId": "step-bake",
+          "title": "焼成",
+          "depth": 1,
+          "fromId": "step-proof",
+          "via": {
+            "type": "informed_by",
+            "layer": "prov",
+            "sourceBlockId": "s-bake",
+            "targetBlockId": "s-proof2"
+          }
+        },
+        {
+          "noteId": "legacy-v3",
+          "title": "古い形 v3",
+          "depth": 1,
+          "fromId": "step-proof",
+          "via": {
+            "type": "derived_from",
+            "layer": "prov",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "claim-overproof",
+          "title": "過発酵は生地を弱くする",
+          "depth": 1,
+          "fromId": "step-proof",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "derived-roll",
+          "title": "ロールパンの作り方",
+          "depth": 2,
+          "fromId": "step-bake",
+          "via": {
+            "type": "derived_from",
+            "layer": "prov",
+            "sourceBlockId": "p-bake-result",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "step-glaze",
+          "title": "つや出し",
+          "depth": 2,
+          "fromId": "step-bake",
+          "via": {
+            "type": "informed_by",
+            "layer": "prov",
+            "sourceBlockId": "s-glaze",
+            "targetBlockId": "s-bake"
+          }
+        },
+        {
+          "noteId": "topic-bread",
+          "title": "パンの発酵",
+          "depth": 2,
+          "fromId": "claim-overproof",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "atom-temperature",
+          "title": "温度は発酵速度を決める",
+          "depth": 2,
+          "fromId": "claim-overproof",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "atom-time",
+          "title": "時間も発酵を決める",
+          "depth": 2,
+          "fromId": "claim-overproof",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        }
+      ],
+      "connections": [
+        {
+          "noteId": "plan-bread",
+          "title": "パンの計画",
+          "depth": 1,
+          "fromId": "step-proof",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "tbl-plan",
+            "targetBlockId": ""
+          }
+        }
+      ]
+    }
+  }
+}

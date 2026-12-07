@@ -1,0 +1,36 @@
+{
+  "readers": {
+    "app": {
+      "sourceAssetFileIds": {
+        "<Set>": [
+          "conv-claude-code-sess1"
+        ]
+      },
+      "pdfFileIds": {
+        "<Set>": []
+      },
+      "mediaByUrl": {
+        "<Map>": []
+      },
+      "inlineImages": {
+        "<Set>": []
+      },
+      "dataTables": {
+        "<Set>": []
+      },
+      "meetingTranscripts": {
+        "<Set>": []
+      },
+      "charts": {
+        "<Set>": []
+      },
+      "mcpAppSnapshots": {
+        "<Set>": []
+      }
+    },
+    "raw": "<app と同じ>"
+  },
+  "usedIn": {
+    "conv-claude-code-sess1": "__doc_ref__"
+  }
+}

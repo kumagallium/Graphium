@@ -1,0 +1,50 @@
+{
+  "indexOnly": {
+    "upstreamOf": [],
+    "downstreamOf": [],
+    "connectionsOf": [],
+    "upstreamKnowledgeOf": [],
+    "downstreamKnowledgeOf": [],
+    "traceLineage": {
+      "noteId": "plan-archived",
+      "upstream": [],
+      "downstream": [],
+      "connections": []
+    }
+  },
+  "oldIndex": {
+    "upstreamOf": [],
+    "downstreamOf": [],
+    "connectionsOf": [
+      {
+        "noteId": "step-knead",
+        "title": "仕込み",
+        "type": "reference",
+        "layer": "connection",
+        "sourceBlockId": "tbl-plan-archived",
+        "targetBlockId": ""
+      }
+    ],
+    "upstreamKnowledgeOf": [],
+    "downstreamKnowledgeOf": [],
+    "traceLineage": {
+      "noteId": "plan-archived",
+      "upstream": [],
+      "downstream": [],
+      "connections": [
+        {
+          "noteId": "step-knead",
+          "title": "仕込み",
+          "depth": 1,
+          "fromId": "plan-archived",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "tbl-plan-archived",
+            "targetBlockId": ""
+          }
+        }
+      ]
+    }
+  }
+}

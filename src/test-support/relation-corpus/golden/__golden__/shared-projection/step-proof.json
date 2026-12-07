@@ -1,0 +1,121 @@
+{
+  "app": {
+    "hash": "hash-of-step-proof",
+    "title": "発酵",
+    "updatedAt": "2026-03-02T10:32:00.000Z",
+    "createdAt": "2026-03-01T09:05:00.000Z",
+    "author": "共有した人",
+    "headings": [],
+    "steps": [
+      {
+        "blockId": "s-proof",
+        "text": "一次発酵"
+      },
+      {
+        "blockId": "s-proof2",
+        "text": "ガス抜き"
+      }
+    ],
+    "labels": [],
+    "inlineLabels": [
+      {
+        "blockId": "p-proof-1",
+        "label": "material",
+        "text": "生地",
+        "entityId": "ent_dough_in"
+      },
+      {
+        "blockId": "p-proof-1",
+        "label": "tool",
+        "text": "発酵器",
+        "entityId": "ent_proofer"
+      },
+      {
+        "blockId": "p-proof-2",
+        "label": "output",
+        "text": "丸めた生地",
+        "entityId": "ent_round"
+      }
+    ],
+    "process": {
+      "noteId": "shared-of-step-proof",
+      "title": "発酵",
+      "sourceModifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-03-02T10:32:00.000Z",
+      "projectedAt": "2026-04-01T00:00:00.000Z",
+      "graph": {
+        "steps": [
+          {
+            "id": "s-proof",
+            "name": "一次発酵",
+            "params": []
+          },
+          {
+            "id": "s-proof2",
+            "name": "ガス抜き",
+            "params": []
+          }
+        ],
+        "edges": [
+          {
+            "id": "used-inline_material_ent_dough_in->s-proof",
+            "kind": "used",
+            "source": "inline_material_ent_dough_in",
+            "target": "s-proof"
+          },
+          {
+            "id": "used-inline_tool_ent_proofer->s-proof",
+            "kind": "used",
+            "source": "inline_tool_ent_proofer",
+            "target": "s-proof"
+          },
+          {
+            "id": "order-s-proof->s-proof2",
+            "kind": "orderOnly",
+            "source": "s-proof",
+            "target": "s-proof2"
+          },
+          {
+            "id": "gen-s-proof2->inline_output_ent_round",
+            "kind": "generates",
+            "source": "s-proof2",
+            "target": "inline_output_ent_round"
+          }
+        ],
+        "entities": [
+          {
+            "id": "inline_material_ent_dough_in",
+            "label": "生地",
+            "kind": "material",
+            "entityId": "ent_dough_in",
+            "attrs": []
+          },
+          {
+            "id": "inline_tool_ent_proofer",
+            "label": "発酵器",
+            "kind": "tool",
+            "entityId": "ent_proofer",
+            "attrs": []
+          },
+          {
+            "id": "inline_output_ent_round",
+            "label": "丸めた生地",
+            "kind": "output",
+            "entityId": "ent_round",
+            "attrs": []
+          }
+        ]
+      },
+      "crossNoteLinks": [],
+      "summary": {
+        "stepCount": 2,
+        "materialCount": 1,
+        "toolCount": 1,
+        "outputCount": 1,
+        "branching": false
+      }
+    },
+    "citedSharedIds": []
+  },
+  "raw": "<app と同じ>"
+}

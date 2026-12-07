@@ -1,0 +1,53 @@
+{
+  "entry": {
+    "app": {
+      "noteId": "atom-time",
+      "title": "時間も発酵を決める",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-03-02T10:31:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "labels": [],
+      "outgoingLinks": [],
+      "source": "ai",
+      "wikiKind": "atom",
+      "model": "assistant-model",
+      "derivedFromNotes": [],
+      "derivedFromClaims": [
+        "claim-overproof"
+      ],
+      "relatedAtoms": [
+        {
+          "atomId": "atom-temperature",
+          "relationType": "extends",
+          "citation": "温度との関係"
+        }
+      ]
+    },
+    "raw": {
+      "noteId": "atom-time",
+      "title": "時間も発酵を決める",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-04-01T00:00:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "labels": [],
+      "outgoingLinks": [],
+      "source": "ai",
+      "wikiKind": "atom",
+      "model": "assistant-model",
+      "derivedFromNotes": [],
+      "derivedFromClaims": [
+        "claim-overproof"
+      ],
+      "relatedAtoms": [
+        {
+          "atomId": "atom-temperature",
+          "relationType": "extends",
+          "citation": "温度との関係"
+        }
+      ]
+    }
+  },
+  "incomingReferences": []
+}

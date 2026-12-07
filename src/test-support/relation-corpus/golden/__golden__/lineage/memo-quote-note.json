@@ -1,0 +1,22 @@
+{
+  "app": {
+    "upstreamOf": [],
+    "downstreamOf": [],
+    "connectionsOf": [],
+    "upstreamKnowledgeOf": [],
+    "downstreamKnowledgeOf": [],
+    "traceLineage": {
+      "noteId": "memo-quote-note",
+      "upstream": [],
+      "downstream": [],
+      "connections": []
+    },
+    "traceLineageDeep": {
+      "noteId": "memo-quote-note",
+      "upstream": [],
+      "downstream": [],
+      "connections": []
+    }
+  },
+  "raw": "<app と同じ>"
+}

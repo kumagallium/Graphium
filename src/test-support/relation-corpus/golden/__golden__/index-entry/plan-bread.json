@@ -1,0 +1,167 @@
+{
+  "entry": {
+    "app": {
+      "noteId": "plan-bread",
+      "title": "パンの計画",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-03-02T10:31:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [
+        {
+          "blockId": "h-plan",
+          "text": "工程の一覧",
+          "level": 2
+        }
+      ],
+      "labels": [],
+      "outgoingLinks": [
+        {
+          "targetNoteId": "step-knead",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "step-proof",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "step-bake",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "plan-finish",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "trashed-note",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "archived-note",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "step-knead",
+          "targetBlockId": "tbl-plan",
+          "layer": "prov",
+          "via": "noteLink"
+        },
+        {
+          "targetNoteId": "step-proof",
+          "targetBlockId": "tbl-plan",
+          "layer": "prov",
+          "via": "noteLink"
+        },
+        {
+          "targetNoteId": "step-bake",
+          "targetBlockId": "tbl-plan",
+          "layer": "prov",
+          "via": "noteLink"
+        },
+        {
+          "targetNoteId": "plan-finish",
+          "targetBlockId": "tbl-plan",
+          "layer": "prov",
+          "via": "noteLink"
+        },
+        {
+          "targetNoteId": "trashed-note",
+          "targetBlockId": "tbl-plan",
+          "layer": "prov",
+          "via": "noteLink"
+        },
+        {
+          "targetNoteId": "archived-note",
+          "targetBlockId": "tbl-plan",
+          "layer": "prov",
+          "via": "noteLink"
+        }
+      ],
+      "noteContexts": [
+        "計画"
+      ],
+      "kind": "plan"
+    },
+    "raw": {
+      "noteId": "plan-bread",
+      "title": "パンの計画",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-04-01T00:00:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [
+        {
+          "blockId": "h-plan",
+          "text": "工程の一覧",
+          "level": 2
+        }
+      ],
+      "labels": [],
+      "outgoingLinks": [
+        {
+          "targetNoteId": "step-knead",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "step-proof",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "step-bake",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "plan-finish",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "trashed-note",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "archived-note",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "step-knead",
+          "targetBlockId": "tbl-plan",
+          "layer": "prov",
+          "via": "noteLink"
+        },
+        {
+          "targetNoteId": "step-proof",
+          "targetBlockId": "tbl-plan",
+          "layer": "prov",
+          "via": "noteLink"
+        },
+        {
+          "targetNoteId": "step-bake",
+          "targetBlockId": "tbl-plan",
+          "layer": "prov",
+          "via": "noteLink"
+        },
+        {
+          "targetNoteId": "plan-finish",
+          "targetBlockId": "tbl-plan",
+          "layer": "prov",
+          "via": "noteLink"
+        },
+        {
+          "targetNoteId": "trashed-note",
+          "targetBlockId": "tbl-plan",
+          "layer": "prov",
+          "via": "noteLink"
+        },
+        {
+          "targetNoteId": "archived-note",
+          "targetBlockId": "tbl-plan",
+          "layer": "prov",
+          "via": "noteLink"
+        }
+      ],
+      "noteContexts": [
+        "計画"
+      ],
+      "kind": "plan"
+    }
+  },
+  "incomingReferences": []
+}

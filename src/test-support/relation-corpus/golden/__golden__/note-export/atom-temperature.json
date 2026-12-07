@@ -1,0 +1,319 @@
+{
+  "app": {
+    "@context": [
+      {
+        "prov": "http://www.w3.org/ns/prov#",
+        "xsd": "http://www.w3.org/2001/XMLSchema#",
+        "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+        "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+        "graphium": "https://kumagallium.github.io/Graphium/ns#",
+        "foaf": "http://xmlns.com/foaf/0.1/",
+        "dcterms": "http://purl.org/dc/terms/",
+        "Entity": "prov:Entity",
+        "Activity": "prov:Activity",
+        "Agent": "prov:Agent",
+        "Bundle": "prov:Bundle",
+        "Usage": "prov:Usage",
+        "Generation": "prov:Generation",
+        "Derivation": "prov:Derivation",
+        "Association": "prov:Association",
+        "Attribution": "prov:Attribution",
+        "label": {
+          "@id": "rdfs:label"
+        },
+        "type": {
+          "@id": "rdf:type",
+          "@type": "@id"
+        },
+        "activity": {
+          "@id": "prov:activity",
+          "@type": "@id"
+        },
+        "entity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "agent": {
+          "@id": "prov:agent",
+          "@type": "@id"
+        },
+        "usedEntity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "generatedEntity": {
+          "@reverse": "prov:qualifiedDerivation",
+          "@type": "@id"
+        },
+        "startTime": {
+          "@id": "prov:startedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "endTime": {
+          "@id": "prov:endedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "p-plan": "http://purl.org/net/p-plan#",
+        "oa": "http://www.w3.org/ns/oa#",
+        "dc": "http://purl.org/dc/elements/1.1/",
+        "owl": "http://www.w3.org/2002/07/owl#"
+      },
+      "https://openprovenance.org/prov-jsonld/context.jsonld"
+    ],
+    "@graph": [
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/atom-temperature",
+        "label": [
+          {
+            "@value": "温度は発酵速度を決める"
+          }
+        ],
+        "prov:wasInfluencedBy": [
+          {
+            "@id": "graphium:note/claim-gluten"
+          }
+        ]
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/atom-temperature/text/ff30a6e274370da0e325cddc35a5bb82dcf5d047ec4909aa3a26101c82aa76d6",
+        "prov:specializationOf": {
+          "@id": "graphium:note/atom-temperature"
+        },
+        "prov:value": "温度が高いと発酵は速くなる。",
+        "dc:format": "text/plain",
+        "label": [
+          {
+            "@value": "温度は発酵速度を決める"
+          }
+        ],
+        "prov:generatedAtTime": {
+          "@value": "2026-03-02T10:30:00.000Z",
+          "@type": "xsd:dateTime"
+        }
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:wiki/%E6%B8%A9%E5%BA%A6%E3%81%AF%E7%99%BA%E9%85%B5%E9%80%9F%E5%BA%A6%E3%82%92%E6%B1%BA%E3%82%81%E3%82%8B",
+        "label": [
+          {
+            "@value": "温度は発酵速度を決める"
+          }
+        ],
+        "graphium:wikiKind": "atom",
+        "graphium:wikiStatus": "active",
+        "graphium:generatedAt": "2026-03-03T09:00:00.000Z",
+        "graphium:generatedBy": "assistant-model",
+        "graphium:noteId": "atom-temperature",
+        "graphium:atomType": "causal",
+        "graphium:reviewState": "confirmed",
+        "rdfs:comment": "速く膨らむ"
+      },
+      {
+        "@type": "Derivation",
+        "@id": "_:wiki_deriv_%E6%B8%A9%E5%BA%A6%E3%81%AF%E7%99%BA%E9%85%B5%E9%80%9F%E5%BA%A6%E3%82%92%E6%B1%BA%E3%82%81%E3%82%8B_claim-gluten",
+        "generatedEntity": "graphium:wiki/%E6%B8%A9%E5%BA%A6%E3%81%AF%E7%99%BA%E9%85%B5%E9%80%9F%E5%BA%A6%E3%82%92%E6%B1%BA%E3%82%81%E3%82%8B",
+        "usedEntity": "graphium:note/claim-gluten"
+      },
+      {
+        "@type": "Derivation",
+        "@id": "_:wiki_cited_%E6%B8%A9%E5%BA%A6%E3%81%AF%E7%99%BA%E9%85%B5%E9%80%9F%E5%BA%A6%E3%82%92%E6%B1%BA%E3%82%81%E3%82%8B_claim-gluten",
+        "generatedEntity": "graphium:wiki/%E6%B8%A9%E5%BA%A6%E3%81%AF%E7%99%BA%E9%85%B5%E9%80%9F%E5%BA%A6%E3%82%92%E6%B1%BA%E3%82%81%E3%82%8B",
+        "usedEntity": "graphium:note/claim-gluten"
+      },
+      {
+        "@type": "Derivation",
+        "@id": "_:wiki_cited_%E6%B8%A9%E5%BA%A6%E3%81%AF%E7%99%BA%E9%85%B5%E9%80%9F%E5%BA%A6%E3%82%92%E6%B1%BA%E3%82%81%E3%82%8B_topic-bread",
+        "generatedEntity": "graphium:wiki/%E6%B8%A9%E5%BA%A6%E3%81%AF%E7%99%BA%E9%85%B5%E9%80%9F%E5%BA%A6%E3%82%92%E6%B1%BA%E3%82%81%E3%82%8B",
+        "usedEntity": "graphium:note/topic-bread"
+      },
+      {
+        "@type": "Derivation",
+        "@id": "_:wiki_claim_%E6%B8%A9%E5%BA%A6%E3%81%AF%E7%99%BA%E9%85%B5%E9%80%9F%E5%BA%A6%E3%82%92%E6%B1%BA%E3%82%81%E3%82%8B_claim-gluten",
+        "generatedEntity": "graphium:wiki/%E6%B8%A9%E5%BA%A6%E3%81%AF%E7%99%BA%E9%85%B5%E9%80%9F%E5%BA%A6%E3%82%92%E6%B1%BA%E3%82%81%E3%82%8B",
+        "usedEntity": "graphium:note/claim-gluten"
+      },
+      {
+        "@type": "Derivation",
+        "@id": "_:wiki_claim_%E6%B8%A9%E5%BA%A6%E3%81%AF%E7%99%BA%E9%85%B5%E9%80%9F%E5%BA%A6%E3%82%92%E6%B1%BA%E3%82%81%E3%82%8B_claim-overproof",
+        "generatedEntity": "graphium:wiki/%E6%B8%A9%E5%BA%A6%E3%81%AF%E7%99%BA%E9%85%B5%E9%80%9F%E5%BA%A6%E3%82%92%E6%B1%BA%E3%82%81%E3%82%8B",
+        "usedEntity": "graphium:note/claim-overproof"
+      },
+      {
+        "@type": "Attribution",
+        "@id": "_:wiki_attr_%E6%B8%A9%E5%BA%A6%E3%81%AF%E7%99%BA%E9%85%B5%E9%80%9F%E5%BA%A6%E3%82%92%E6%B1%BA%E3%82%81%E3%82%8B",
+        "entity": "graphium:wiki/%E6%B8%A9%E5%BA%A6%E3%81%AF%E7%99%BA%E9%85%B5%E9%80%9F%E5%BA%A6%E3%82%92%E6%B1%BA%E3%82%81%E3%82%8B",
+        "agent": "graphium:agent/assistant-model"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/claim-gluten",
+        "label": [
+          {
+            "@value": "claim-gluten"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/topic-bread",
+        "label": [
+          {
+            "@value": "topic-bread"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/claim-overproof",
+        "label": [
+          {
+            "@value": "claim-overproof"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "Agent",
+        "@id": "graphium:agent/assistant-model",
+        "label": [
+          {
+            "@value": "assistant-model"
+          }
+        ],
+        "graphium:agentType": "ai"
+      },
+      {
+        "@type": "prov:SoftwareAgent",
+        "@id": "graphium:generator",
+        "label": [
+          {
+            "@value": "Graphium"
+          }
+        ],
+        "graphium:appVersion": "<appVersion>",
+        "graphium:projectionVersion": 5
+      }
+    ]
+  },
+  "mcp": {
+    "@context": [
+      {
+        "prov": "http://www.w3.org/ns/prov#",
+        "xsd": "http://www.w3.org/2001/XMLSchema#",
+        "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+        "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+        "graphium": "https://kumagallium.github.io/Graphium/ns#",
+        "foaf": "http://xmlns.com/foaf/0.1/",
+        "dcterms": "http://purl.org/dc/terms/",
+        "Entity": "prov:Entity",
+        "Activity": "prov:Activity",
+        "Agent": "prov:Agent",
+        "Bundle": "prov:Bundle",
+        "Usage": "prov:Usage",
+        "Generation": "prov:Generation",
+        "Derivation": "prov:Derivation",
+        "Association": "prov:Association",
+        "Attribution": "prov:Attribution",
+        "label": {
+          "@id": "rdfs:label"
+        },
+        "type": {
+          "@id": "rdf:type",
+          "@type": "@id"
+        },
+        "activity": {
+          "@id": "prov:activity",
+          "@type": "@id"
+        },
+        "entity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "agent": {
+          "@id": "prov:agent",
+          "@type": "@id"
+        },
+        "usedEntity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "generatedEntity": {
+          "@reverse": "prov:qualifiedDerivation",
+          "@type": "@id"
+        },
+        "startTime": {
+          "@id": "prov:startedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "endTime": {
+          "@id": "prov:endedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "p-plan": "http://purl.org/net/p-plan#",
+        "oa": "http://www.w3.org/ns/oa#",
+        "dc": "http://purl.org/dc/elements/1.1/",
+        "owl": "http://www.w3.org/2002/07/owl#"
+      },
+      "https://openprovenance.org/prov-jsonld/context.jsonld"
+    ],
+    "@graph": [
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/atom-temperature",
+        "label": [
+          {
+            "@value": "温度は発酵速度を決める"
+          }
+        ],
+        "prov:wasInfluencedBy": [
+          {
+            "@id": "graphium:note/claim-gluten"
+          }
+        ]
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/atom-temperature/text/ff30a6e274370da0e325cddc35a5bb82dcf5d047ec4909aa3a26101c82aa76d6",
+        "prov:specializationOf": {
+          "@id": "graphium:note/atom-temperature"
+        },
+        "prov:value": "温度が高いと発酵は速くなる。",
+        "dc:format": "text/plain",
+        "label": [
+          {
+            "@value": "温度は発酵速度を決める"
+          }
+        ],
+        "prov:generatedAtTime": {
+          "@value": "2026-03-02T10:30:00.000Z",
+          "@type": "xsd:dateTime"
+        }
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/claim-gluten",
+        "label": [
+          {
+            "@value": "claim-gluten"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "prov:SoftwareAgent",
+        "@id": "graphium:generator",
+        "label": [
+          {
+            "@value": "Graphium"
+          }
+        ],
+        "graphium:appVersion": "<appVersion>",
+        "graphium:projectionVersion": 5
+      }
+    ]
+  }
+}

@@ -1,0 +1,224 @@
+{
+  "default": {
+    "@context": [
+      {
+        "prov": "http://www.w3.org/ns/prov#",
+        "xsd": "http://www.w3.org/2001/XMLSchema#",
+        "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+        "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+        "graphium": "https://kumagallium.github.io/Graphium/ns#",
+        "foaf": "http://xmlns.com/foaf/0.1/",
+        "dcterms": "http://purl.org/dc/terms/",
+        "Entity": "prov:Entity",
+        "Activity": "prov:Activity",
+        "Agent": "prov:Agent",
+        "Bundle": "prov:Bundle",
+        "Usage": "prov:Usage",
+        "Generation": "prov:Generation",
+        "Derivation": "prov:Derivation",
+        "Association": "prov:Association",
+        "Attribution": "prov:Attribution",
+        "label": {
+          "@id": "rdfs:label"
+        },
+        "type": {
+          "@id": "rdf:type",
+          "@type": "@id"
+        },
+        "activity": {
+          "@id": "prov:activity",
+          "@type": "@id"
+        },
+        "entity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "agent": {
+          "@id": "prov:agent",
+          "@type": "@id"
+        },
+        "usedEntity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "generatedEntity": {
+          "@reverse": "prov:qualifiedDerivation",
+          "@type": "@id"
+        },
+        "startTime": {
+          "@id": "prov:startedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "endTime": {
+          "@id": "prov:endedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "p-plan": "http://purl.org/net/p-plan#",
+        "oa": "http://www.w3.org/ns/oa#",
+        "dc": "http://purl.org/dc/elements/1.1/",
+        "owl": "http://www.w3.org/2002/07/owl#"
+      },
+      "https://openprovenance.org/prov-jsonld/context.jsonld"
+    ],
+    "@graph": [
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/origin-pdf",
+        "label": [
+          {
+            "@value": "パンの本のノート"
+          }
+        ],
+        "prov:hadPrimarySource": [
+          {
+            "@id": "graphium:pdf/file-pdf-1"
+          }
+        ]
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/origin-pdf/text/ca8fe03b2dae6c0182c26cf2929eddf41b06f0fab283652c0604efa2cf2fae98",
+        "prov:specializationOf": {
+          "@id": "graphium:note/origin-pdf"
+        },
+        "prov:value": "パンの本のノートの要約",
+        "dc:format": "text/plain",
+        "label": [
+          {
+            "@value": "パンの本のノート"
+          }
+        ],
+        "prov:generatedAtTime": {
+          "@value": "2026-03-02T10:30:00.000Z",
+          "@type": "xsd:dateTime"
+        }
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:pdf/file-pdf-1",
+        "label": [
+          {
+            "@value": "パンの本.pdf"
+          }
+        ],
+        "graphium:sourceKind": "pdf",
+        "dc:format": "application/pdf",
+        "dc:creator": [
+          "作者A"
+        ],
+        "dc:date": "2020"
+      }
+    ]
+  },
+  "hiddenSources": {
+    "@context": [
+      {
+        "prov": "http://www.w3.org/ns/prov#",
+        "xsd": "http://www.w3.org/2001/XMLSchema#",
+        "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+        "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+        "graphium": "https://kumagallium.github.io/Graphium/ns#",
+        "foaf": "http://xmlns.com/foaf/0.1/",
+        "dcterms": "http://purl.org/dc/terms/",
+        "Entity": "prov:Entity",
+        "Activity": "prov:Activity",
+        "Agent": "prov:Agent",
+        "Bundle": "prov:Bundle",
+        "Usage": "prov:Usage",
+        "Generation": "prov:Generation",
+        "Derivation": "prov:Derivation",
+        "Association": "prov:Association",
+        "Attribution": "prov:Attribution",
+        "label": {
+          "@id": "rdfs:label"
+        },
+        "type": {
+          "@id": "rdf:type",
+          "@type": "@id"
+        },
+        "activity": {
+          "@id": "prov:activity",
+          "@type": "@id"
+        },
+        "entity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "agent": {
+          "@id": "prov:agent",
+          "@type": "@id"
+        },
+        "usedEntity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "generatedEntity": {
+          "@reverse": "prov:qualifiedDerivation",
+          "@type": "@id"
+        },
+        "startTime": {
+          "@id": "prov:startedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "endTime": {
+          "@id": "prov:endedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "p-plan": "http://purl.org/net/p-plan#",
+        "oa": "http://www.w3.org/ns/oa#",
+        "dc": "http://purl.org/dc/elements/1.1/",
+        "owl": "http://www.w3.org/2002/07/owl#"
+      },
+      "https://openprovenance.org/prov-jsonld/context.jsonld"
+    ],
+    "@graph": [
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/origin-pdf",
+        "label": [
+          {
+            "@value": "パンの本のノート"
+          }
+        ],
+        "prov:hadPrimarySource": [
+          {
+            "@id": "graphium:pdf/file-pdf-1"
+          }
+        ]
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/origin-pdf/text/ca8fe03b2dae6c0182c26cf2929eddf41b06f0fab283652c0604efa2cf2fae98",
+        "prov:specializationOf": {
+          "@id": "graphium:note/origin-pdf"
+        },
+        "prov:value": "パンの本のノートの要約",
+        "dc:format": "text/plain",
+        "label": [
+          {
+            "@value": "パンの本のノート"
+          }
+        ],
+        "prov:generatedAtTime": {
+          "@value": "2026-03-02T10:30:00.000Z",
+          "@type": "xsd:dateTime"
+        }
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:pdf/file-pdf-1",
+        "label": [
+          {
+            "@value": "パンの本.pdf"
+          }
+        ],
+        "graphium:sourceKind": "pdf",
+        "dc:format": "application/pdf",
+        "dc:creator": [
+          "作者A"
+        ],
+        "dc:date": "2020"
+      }
+    ]
+  }
+}

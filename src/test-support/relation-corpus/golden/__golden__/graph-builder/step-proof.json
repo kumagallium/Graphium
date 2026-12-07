@@ -1,0 +1,569 @@
+{
+  "noteGraph": {
+    "nodes": [
+      {
+        "id": "step-proof",
+        "title": "発酵",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "plan-bread",
+        "title": "パンの計画",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "claim-overproof",
+        "title": "過発酵は生地を弱くする",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": true,
+        "wikiKind": "claim"
+      },
+      {
+        "id": "legacy-v3",
+        "title": "古い形 v3",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "step-knead",
+        "title": "仕込み",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "step-bake",
+        "title": "焼成",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "plan-finish",
+        "title": "仕上げの計画",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "archived-note",
+        "title": "しまったメモ",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "document:file-doc-1",
+        "title": "手順書.docx",
+        "isCurrent": false,
+        "hop": 2,
+        "external": "document",
+        "externalUrl": "file-media://file-doc-1",
+        "mediaFileId": "file-doc-1",
+        "mediaType": "document"
+      },
+      {
+        "id": "data:file-csv-1",
+        "title": "不明なノート",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "image:file-img-2",
+        "title": "不明なノート",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "shared:shared-9",
+        "title": "不明なノート",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "topic-bread",
+        "title": "パンの発酵",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "topic"
+      },
+      {
+        "id": "atom-temperature",
+        "title": "温度は発酵速度を決める",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "atom"
+      },
+      {
+        "id": "atom-time",
+        "title": "時間も発酵を決める",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "atom"
+      },
+      {
+        "id": "claim-gluten",
+        "title": "グルテンが粘りを作る",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "claim"
+      },
+      {
+        "id": "pdf:file-pdf-1",
+        "title": "パンの本.pdf",
+        "isCurrent": false,
+        "hop": 2,
+        "external": "pdf",
+        "externalUrl": "media-server://file-pdf-1"
+      }
+    ],
+    "edges": [
+      {
+        "source": "plan-bread",
+        "target": "step-knead",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-bread",
+        "target": "step-proof",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-bread",
+        "target": "step-bake",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-bread",
+        "target": "plan-finish",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-bread",
+        "target": "archived-note",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "step-knead",
+        "target": "claim-gluten",
+        "relation": "derived"
+      },
+      {
+        "source": "pdf:file-pdf-1",
+        "target": "claim-gluten",
+        "relation": "used"
+      },
+      {
+        "source": "document:file-doc-1",
+        "target": "claim-gluten",
+        "relation": "used"
+      },
+      {
+        "source": "claim-gluten",
+        "target": "topic-bread",
+        "relation": "derived"
+      },
+      {
+        "source": "step-proof",
+        "target": "claim-overproof",
+        "relation": "derived"
+      },
+      {
+        "source": "document:file-doc-1",
+        "target": "claim-overproof",
+        "relation": "used"
+      },
+      {
+        "source": "data:file-csv-1",
+        "target": "claim-overproof",
+        "relation": "used"
+      },
+      {
+        "source": "image:file-img-2",
+        "target": "claim-overproof",
+        "relation": "used"
+      },
+      {
+        "source": "shared:shared-9",
+        "target": "claim-overproof",
+        "relation": "used"
+      },
+      {
+        "source": "claim-overproof",
+        "target": "topic-bread",
+        "relation": "derived"
+      },
+      {
+        "source": "claim-gluten",
+        "target": "atom-temperature",
+        "relation": "derived"
+      },
+      {
+        "source": "claim-overproof",
+        "target": "atom-temperature",
+        "relation": "derived"
+      },
+      {
+        "source": "claim-overproof",
+        "target": "atom-time",
+        "relation": "derived"
+      },
+      {
+        "source": "step-proof",
+        "target": "legacy-v3",
+        "relation": "derived"
+      },
+      {
+        "source": "legacy-v3",
+        "target": "claim-gluten",
+        "sourceBlockLabel": "焼き上がり",
+        "relation": "reference"
+      },
+      {
+        "source": "pdf:file-pdf-1",
+        "target": "legacy-v3",
+        "relation": "used"
+      }
+    ]
+  },
+  "noteGraphWithMemos": {
+    "nodes": [
+      {
+        "id": "step-proof",
+        "title": "発酵",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "plan-bread",
+        "title": "パンの計画",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "claim-overproof",
+        "title": "過発酵は生地を弱くする",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": true,
+        "wikiKind": "claim"
+      },
+      {
+        "id": "legacy-v3",
+        "title": "古い形 v3",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "step-knead",
+        "title": "仕込み",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "step-bake",
+        "title": "焼成",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "plan-finish",
+        "title": "仕上げの計画",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "archived-note",
+        "title": "しまったメモ",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "document:file-doc-1",
+        "title": "手順書.docx",
+        "isCurrent": false,
+        "hop": 2,
+        "external": "document",
+        "externalUrl": "file-media://file-doc-1",
+        "mediaFileId": "file-doc-1",
+        "mediaType": "document"
+      },
+      {
+        "id": "data:file-csv-1",
+        "title": "不明なノート",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "image:file-img-2",
+        "title": "不明なノート",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "shared:shared-9",
+        "title": "不明なノート",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "topic-bread",
+        "title": "パンの発酵",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "topic"
+      },
+      {
+        "id": "atom-temperature",
+        "title": "温度は発酵速度を決める",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "atom"
+      },
+      {
+        "id": "atom-time",
+        "title": "時間も発酵を決める",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "atom"
+      },
+      {
+        "id": "claim-gluten",
+        "title": "グルテンが粘りを作る",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "claim"
+      },
+      {
+        "id": "pdf:file-pdf-1",
+        "title": "パンの本.pdf",
+        "isCurrent": false,
+        "hop": 2,
+        "external": "pdf",
+        "externalUrl": "media-server://file-pdf-1"
+      },
+      {
+        "id": "memo:memo-5",
+        "title": "この素材について",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "memo"
+      },
+      {
+        "id": "memo:memo-1",
+        "title": "生地は耳たぶくらいの固さ",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "memo"
+      }
+    ],
+    "edges": [
+      {
+        "source": "plan-bread",
+        "target": "step-knead",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-bread",
+        "target": "step-proof",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-bread",
+        "target": "step-bake",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-bread",
+        "target": "plan-finish",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-bread",
+        "target": "archived-note",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "step-knead",
+        "target": "claim-gluten",
+        "relation": "derived"
+      },
+      {
+        "source": "pdf:file-pdf-1",
+        "target": "claim-gluten",
+        "relation": "used"
+      },
+      {
+        "source": "document:file-doc-1",
+        "target": "claim-gluten",
+        "relation": "used"
+      },
+      {
+        "source": "claim-gluten",
+        "target": "topic-bread",
+        "relation": "derived"
+      },
+      {
+        "source": "step-proof",
+        "target": "claim-overproof",
+        "relation": "derived"
+      },
+      {
+        "source": "document:file-doc-1",
+        "target": "claim-overproof",
+        "relation": "used"
+      },
+      {
+        "source": "data:file-csv-1",
+        "target": "claim-overproof",
+        "relation": "used"
+      },
+      {
+        "source": "image:file-img-2",
+        "target": "claim-overproof",
+        "relation": "used"
+      },
+      {
+        "source": "shared:shared-9",
+        "target": "claim-overproof",
+        "relation": "used"
+      },
+      {
+        "source": "claim-overproof",
+        "target": "topic-bread",
+        "relation": "derived"
+      },
+      {
+        "source": "claim-gluten",
+        "target": "atom-temperature",
+        "relation": "derived"
+      },
+      {
+        "source": "claim-overproof",
+        "target": "atom-temperature",
+        "relation": "derived"
+      },
+      {
+        "source": "claim-overproof",
+        "target": "atom-time",
+        "relation": "derived"
+      },
+      {
+        "source": "step-proof",
+        "target": "legacy-v3",
+        "relation": "derived"
+      },
+      {
+        "source": "legacy-v3",
+        "target": "claim-gluten",
+        "sourceBlockLabel": "焼き上がり",
+        "relation": "reference"
+      },
+      {
+        "source": "pdf:file-pdf-1",
+        "target": "legacy-v3",
+        "relation": "used"
+      },
+      {
+        "source": "memo:memo-5",
+        "target": "data:file-csv-1",
+        "relation": "used",
+        "weak": true
+      },
+      {
+        "source": "memo:memo-1",
+        "target": "pdf:file-pdf-1",
+        "relation": "used",
+        "weak": true
+      }
+    ]
+  },
+  "oneHop": {
+    "nodes": [
+      {
+        "id": "step-proof",
+        "title": "発酵",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "plan-bread",
+        "title": "パンの計画",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "claim-overproof",
+        "title": "過発酵は生地を弱くする",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": true,
+        "wikiKind": "claim"
+      },
+      {
+        "id": "legacy-v3",
+        "title": "古い形 v3",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      }
+    ],
+    "edges": [
+      {
+        "source": "plan-bread",
+        "target": "step-proof",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "step-proof",
+        "target": "claim-overproof",
+        "relation": "derived"
+      },
+      {
+        "source": "step-proof",
+        "target": "legacy-v3",
+        "relation": "derived"
+      }
+    ]
+  }
+}

@@ -1,0 +1,310 @@
+{
+  "app": {
+    "upstreamOf": [],
+    "downstreamOf": [],
+    "connectionsOf": [],
+    "upstreamKnowledgeOf": [
+      {
+        "noteId": "step-proof",
+        "title": "発酵",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "document:file-doc-1",
+        "title": "手順書.docx",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "data:file-csv-1",
+        "title": "焼成温度.csv",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "image:file-img-2",
+        "title": "断面.png",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "shared:shared-9",
+        "title": "shared:shared-9",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      }
+    ],
+    "downstreamKnowledgeOf": [
+      {
+        "noteId": "topic-bread",
+        "title": "パンの発酵",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "atom-temperature",
+        "title": "温度は発酵速度を決める",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "atom-time",
+        "title": "時間も発酵を決める",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      }
+    ],
+    "traceLineage": {
+      "noteId": "claim-overproof",
+      "upstream": [
+        {
+          "noteId": "step-proof",
+          "title": "発酵",
+          "depth": 1,
+          "fromId": "claim-overproof",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "document:file-doc-1",
+          "title": "手順書.docx",
+          "depth": 1,
+          "fromId": "claim-overproof",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "data:file-csv-1",
+          "title": "焼成温度.csv",
+          "depth": 1,
+          "fromId": "claim-overproof",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "image:file-img-2",
+          "title": "断面.png",
+          "depth": 1,
+          "fromId": "claim-overproof",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "shared:shared-9",
+          "title": "shared:shared-9",
+          "depth": 1,
+          "fromId": "claim-overproof",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "step-knead",
+          "title": "仕込み",
+          "depth": 2,
+          "fromId": "step-proof",
+          "via": {
+            "type": "informed_by",
+            "layer": "prov",
+            "sourceBlockId": "s-proof",
+            "targetBlockId": "p-knead-1",
+            "stepTitle": "こねる"
+          }
+        }
+      ],
+      "downstream": [
+        {
+          "noteId": "topic-bread",
+          "title": "パンの発酵",
+          "depth": 1,
+          "fromId": "claim-overproof",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "atom-temperature",
+          "title": "温度は発酵速度を決める",
+          "depth": 1,
+          "fromId": "claim-overproof",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "atom-time",
+          "title": "時間も発酵を決める",
+          "depth": 1,
+          "fromId": "claim-overproof",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        }
+      ],
+      "connections": []
+    },
+    "traceLineageDeep": {
+      "noteId": "claim-overproof",
+      "upstream": [
+        {
+          "noteId": "step-proof",
+          "title": "発酵",
+          "depth": 1,
+          "fromId": "claim-overproof",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "document:file-doc-1",
+          "title": "手順書.docx",
+          "depth": 1,
+          "fromId": "claim-overproof",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "data:file-csv-1",
+          "title": "焼成温度.csv",
+          "depth": 1,
+          "fromId": "claim-overproof",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "image:file-img-2",
+          "title": "断面.png",
+          "depth": 1,
+          "fromId": "claim-overproof",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "shared:shared-9",
+          "title": "shared:shared-9",
+          "depth": 1,
+          "fromId": "claim-overproof",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "step-knead",
+          "title": "仕込み",
+          "depth": 2,
+          "fromId": "step-proof",
+          "via": {
+            "type": "informed_by",
+            "layer": "prov",
+            "sourceBlockId": "s-proof",
+            "targetBlockId": "p-knead-1",
+            "stepTitle": "こねる"
+          }
+        }
+      ],
+      "downstream": [
+        {
+          "noteId": "topic-bread",
+          "title": "パンの発酵",
+          "depth": 1,
+          "fromId": "claim-overproof",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "atom-temperature",
+          "title": "温度は発酵速度を決める",
+          "depth": 1,
+          "fromId": "claim-overproof",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "atom-time",
+          "title": "時間も発酵を決める",
+          "depth": 1,
+          "fromId": "claim-overproof",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        }
+      ],
+      "connections": []
+    }
+  },
+  "raw": "<app と同じ>"
+}

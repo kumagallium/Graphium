@@ -1,0 +1,38 @@
+{
+  "noteGraph": {
+    "nodes": [
+      {
+        "id": "legacy-v4",
+        "title": "古い形 v4",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      }
+    ],
+    "edges": []
+  },
+  "noteGraphWithMemos": {
+    "nodes": [
+      {
+        "id": "legacy-v4",
+        "title": "古い形 v4",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      }
+    ],
+    "edges": []
+  },
+  "oneHop": {
+    "nodes": [
+      {
+        "id": "legacy-v4",
+        "title": "古い形 v4",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      }
+    ],
+    "edges": []
+  }
+}

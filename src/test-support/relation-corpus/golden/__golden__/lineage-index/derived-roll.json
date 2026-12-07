@@ -1,0 +1,138 @@
+{
+  "indexOnly": {
+    "upstreamOf": [
+      {
+        "noteId": "step-bake",
+        "title": "",
+        "type": "derived_from",
+        "layer": "prov",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      }
+    ],
+    "downstreamOf": [],
+    "connectionsOf": [
+      {
+        "noteId": "step-bake",
+        "title": "焼成",
+        "type": "reference",
+        "layer": "connection",
+        "sourceBlockId": "p-roll-1",
+        "targetBlockId": ""
+      }
+    ],
+    "upstreamKnowledgeOf": [],
+    "downstreamKnowledgeOf": [],
+    "traceLineage": {
+      "noteId": "derived-roll",
+      "upstream": [
+        {
+          "noteId": "step-bake",
+          "title": "焼成",
+          "depth": 1,
+          "fromId": "derived-roll",
+          "via": {
+            "type": "derived_from",
+            "layer": "prov",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "step-proof",
+          "title": "発酵",
+          "depth": 2,
+          "fromId": "step-bake",
+          "via": {
+            "type": "derived_from",
+            "layer": "prov",
+            "sourceBlockId": "",
+            "targetBlockId": "s-proof2"
+          }
+        },
+        {
+          "noteId": "step-knead",
+          "title": "仕込み",
+          "depth": 2,
+          "fromId": "step-bake",
+          "via": {
+            "type": "derived_from",
+            "layer": "prov",
+            "sourceBlockId": "",
+            "targetBlockId": "s-bake"
+          }
+        }
+      ],
+      "downstream": [],
+      "connections": []
+    }
+  },
+  "oldIndex": {
+    "upstreamOf": [
+      {
+        "noteId": "step-bake",
+        "title": "",
+        "type": "derived_from",
+        "layer": "prov",
+        "sourceBlockId": "p-bake-result",
+        "targetBlockId": "p-bake-result"
+      }
+    ],
+    "downstreamOf": [],
+    "connectionsOf": [
+      {
+        "noteId": "step-bake",
+        "title": "焼成",
+        "type": "reference",
+        "layer": "connection",
+        "sourceBlockId": "p-roll-1",
+        "targetBlockId": ""
+      }
+    ],
+    "upstreamKnowledgeOf": [],
+    "downstreamKnowledgeOf": [],
+    "traceLineage": {
+      "noteId": "derived-roll",
+      "upstream": [
+        {
+          "noteId": "step-bake",
+          "title": "焼成",
+          "depth": 1,
+          "fromId": "derived-roll",
+          "via": {
+            "type": "derived_from",
+            "layer": "prov",
+            "sourceBlockId": "p-bake-result",
+            "targetBlockId": "p-bake-result"
+          }
+        },
+        {
+          "noteId": "step-proof",
+          "title": "発酵",
+          "depth": 2,
+          "fromId": "step-bake",
+          "via": {
+            "type": "informed_by",
+            "layer": "prov",
+            "sourceBlockId": "s-bake",
+            "targetBlockId": "s-proof2"
+          }
+        },
+        {
+          "noteId": "step-knead",
+          "title": "仕込み",
+          "depth": 2,
+          "fromId": "step-bake",
+          "via": {
+            "type": "reproduction_of",
+            "layer": "prov",
+            "sourceBlockId": "s-bake",
+            "targetBlockId": "s-bake"
+          }
+        }
+      ],
+      "downstream": [],
+      "connections": []
+    }
+  }
+}

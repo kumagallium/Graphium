@@ -1,0 +1,112 @@
+{
+  "tree": {
+    "id": "legacy-v5",
+    "title": "古い形 v5",
+    "navId": "legacy-v5",
+    "isCurrent": true,
+    "kind": "note",
+    "depth": 0,
+    "relations": [],
+    "parents": []
+  },
+  "stack": {
+    "nodes": {
+      "legacy-v5": {
+        "id": "legacy-v5",
+        "title": "古い形 v5",
+        "isCurrent": true,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "legacy-v5"
+        },
+        "kind": "proc",
+        "steps": [
+          {
+            "name": "こねる"
+          },
+          {
+            "name": "寝かせる"
+          }
+        ],
+        "outputs": [
+          "生地"
+        ]
+      }
+    },
+    "rootId": "legacy-v5",
+    "initialPath": [
+      "legacy-v5"
+    ]
+  },
+  "levelFlows": {
+    "legacy-v5": {
+      "kind": "note",
+      "graph": {
+        "steps": [
+          {
+            "id": "h-1",
+            "name": "こねる",
+            "params": []
+          },
+          {
+            "id": "h-2",
+            "name": "寝かせる",
+            "params": []
+          }
+        ],
+        "edges": [
+          {
+            "id": "used-inline_material_ent_flour->h-1",
+            "kind": "used",
+            "source": "inline_material_ent_flour",
+            "target": "h-1"
+          },
+          {
+            "id": "used-inline_tool_ent_bowl->h-1",
+            "kind": "used",
+            "source": "inline_tool_ent_bowl",
+            "target": "h-1"
+          },
+          {
+            "id": "used-inline_output_ent_dough->h-2",
+            "kind": "used",
+            "source": "inline_output_ent_dough",
+            "target": "h-2"
+          },
+          {
+            "id": "gen-h-1->inline_output_ent_dough",
+            "kind": "generates",
+            "source": "h-1",
+            "target": "inline_output_ent_dough"
+          }
+        ],
+        "entities": [
+          {
+            "id": "inline_material_ent_flour",
+            "label": "強力粉",
+            "kind": "material",
+            "entityId": "ent_flour",
+            "attrs": []
+          },
+          {
+            "id": "inline_tool_ent_bowl",
+            "label": "ボウル",
+            "kind": "tool",
+            "entityId": "ent_bowl",
+            "attrs": []
+          },
+          {
+            "id": "inline_output_ent_dough",
+            "label": "生地",
+            "kind": "output",
+            "entityId": "ent_dough",
+            "attrs": []
+          }
+        ]
+      },
+      "layoutScope": "prov:legacy-v5"
+    }
+  }
+}

@@ -1,0 +1,166 @@
+{
+  "tree": {
+    "id": "derived-roll",
+    "title": "ロールパンの作り方",
+    "navId": "derived-roll",
+    "isCurrent": true,
+    "kind": "note",
+    "depth": 0,
+    "relations": [],
+    "parents": [
+      {
+        "id": "step-bake",
+        "title": "焼成",
+        "navId": "step-bake",
+        "isCurrent": false,
+        "kind": "note",
+        "depth": 1,
+        "relations": [
+          "noteLink",
+          "derivedFrom"
+        ],
+        "parents": []
+      }
+    ]
+  },
+  "stack": {
+    "nodes": {
+      "step-bake": {
+        "id": "step-bake",
+        "title": "焼成",
+        "isCurrent": false,
+        "groups": [
+          {
+            "key": "whole",
+            "label": "ノート全体から",
+            "children": [
+              "derived-roll"
+            ]
+          }
+        ],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "step-bake"
+        },
+        "kind": "proc",
+        "steps": [
+          {
+            "name": "焼く",
+            "inputFrom": "step-proof"
+          }
+        ],
+        "outputs": [
+          "焼き上がり"
+        ]
+      },
+      "derived-roll": {
+        "id": "derived-roll",
+        "title": "ロールパンの作り方",
+        "isCurrent": true,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "derived-roll"
+        },
+        "kind": "text",
+        "body": "焼き上がりを小さく丸めて、ロールパンにする"
+      }
+    },
+    "rootId": "step-bake",
+    "initialPath": [
+      "step-bake",
+      "derived-roll"
+    ]
+  },
+  "levelFlows": {
+    "step-bake": {
+      "kind": "note",
+      "graph": {
+        "steps": [
+          {
+            "id": "s-bake",
+            "name": "焼く",
+            "params": []
+          },
+          {
+            "id": "note:derived-roll",
+            "name": "ロールパンの作り方",
+            "params": [],
+            "noteRef": {
+              "noteId": "derived-roll",
+              "tableBlockId": "lineage",
+              "rowIndex": 0,
+              "action": "open"
+            },
+            "group": {
+              "id": "lineage-box:whole",
+              "label": "ノート全体から",
+              "index": 100
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "used-inline_material_ent_round_in->s-bake",
+            "kind": "used",
+            "source": "inline_material_ent_round_in",
+            "target": "s-bake"
+          },
+          {
+            "id": "used-inline_tool_ent_oven->s-bake",
+            "kind": "used",
+            "source": "inline_tool_ent_oven",
+            "target": "s-bake"
+          },
+          {
+            "id": "gen-s-bake->inline_output_ent_loaf",
+            "kind": "generates",
+            "source": "s-bake",
+            "target": "inline_output_ent_loaf"
+          },
+          {
+            "id": "derived-block_p-bake-1->inline_output_ent_loaf",
+            "kind": "derived",
+            "source": "block_p-bake-1",
+            "target": "inline_output_ent_loaf"
+          }
+        ],
+        "entities": [
+          {
+            "id": "inline_material_ent_round_in",
+            "label": "丸めた生地",
+            "kind": "material",
+            "entityId": "ent_round_in",
+            "attrs": []
+          },
+          {
+            "id": "inline_tool_ent_oven",
+            "label": "オーブン",
+            "kind": "tool",
+            "entityId": "ent_oven",
+            "attrs": []
+          },
+          {
+            "id": "inline_output_ent_loaf",
+            "label": "焼き上がり",
+            "kind": "output",
+            "entityId": "ent_loaf",
+            "attrs": []
+          },
+          {
+            "id": "block_p-bake-1",
+            "label": "丸めた生地 を オーブン で焼く",
+            "kind": "block",
+            "attrs": []
+          }
+        ]
+      },
+      "layoutScope": "prov:step-bake"
+    },
+    "derived-roll": {
+      "kind": "none"
+    }
+  }
+}

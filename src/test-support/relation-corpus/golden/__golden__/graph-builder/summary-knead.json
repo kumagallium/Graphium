@@ -1,0 +1,184 @@
+{
+  "noteGraph": {
+    "nodes": [
+      {
+        "id": "summary-knead",
+        "title": "仕込みの要約",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": true,
+        "wikiKind": "summary"
+      },
+      {
+        "id": "step-knead",
+        "title": "仕込み",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "plan-bread",
+        "title": "パンの計画",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "plan-archived",
+        "title": "しまった計画",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "claim-gluten",
+        "title": "グルテンが粘りを作る",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "claim"
+      },
+      {
+        "id": "future-wiki",
+        "title": "知らない欄のある知見",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "claim"
+      }
+    ],
+    "edges": [
+      {
+        "source": "plan-bread",
+        "target": "step-knead",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-archived",
+        "target": "step-knead",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "step-knead",
+        "target": "claim-gluten",
+        "relation": "derived"
+      },
+      {
+        "source": "step-knead",
+        "target": "summary-knead",
+        "relation": "derived"
+      },
+      {
+        "source": "step-knead",
+        "target": "future-wiki",
+        "relation": "derived"
+      }
+    ]
+  },
+  "noteGraphWithMemos": {
+    "nodes": [
+      {
+        "id": "summary-knead",
+        "title": "仕込みの要約",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": true,
+        "wikiKind": "summary"
+      },
+      {
+        "id": "step-knead",
+        "title": "仕込み",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "plan-bread",
+        "title": "パンの計画",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "plan-archived",
+        "title": "しまった計画",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "claim-gluten",
+        "title": "グルテンが粘りを作る",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "claim"
+      },
+      {
+        "id": "future-wiki",
+        "title": "知らない欄のある知見",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "claim"
+      }
+    ],
+    "edges": [
+      {
+        "source": "plan-bread",
+        "target": "step-knead",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-archived",
+        "target": "step-knead",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "step-knead",
+        "target": "claim-gluten",
+        "relation": "derived"
+      },
+      {
+        "source": "step-knead",
+        "target": "summary-knead",
+        "relation": "derived"
+      },
+      {
+        "source": "step-knead",
+        "target": "future-wiki",
+        "relation": "derived"
+      }
+    ]
+  },
+  "oneHop": {
+    "nodes": [
+      {
+        "id": "summary-knead",
+        "title": "仕込みの要約",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": true,
+        "wikiKind": "summary"
+      },
+      {
+        "id": "step-knead",
+        "title": "仕込み",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      }
+    ],
+    "edges": [
+      {
+        "source": "step-knead",
+        "target": "summary-knead",
+        "relation": "derived"
+      }
+    ]
+  }
+}

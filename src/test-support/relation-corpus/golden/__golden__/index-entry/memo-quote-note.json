@@ -1,0 +1,39 @@
+{
+  "entry": {
+    "app": {
+      "noteId": "memo-quote-note",
+      "title": "メモを引用したノート",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-03-02T10:31:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [
+        {
+          "blockId": "h-mq",
+          "text": "メモから",
+          "level": 2
+        }
+      ],
+      "labels": [],
+      "outgoingLinks": [],
+      "kind": "note"
+    },
+    "raw": {
+      "noteId": "memo-quote-note",
+      "title": "メモを引用したノート",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-04-01T00:00:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [
+        {
+          "blockId": "h-mq",
+          "text": "メモから",
+          "level": 2
+        }
+      ],
+      "labels": [],
+      "outgoingLinks": [],
+      "kind": "note"
+    }
+  },
+  "incomingReferences": []
+}

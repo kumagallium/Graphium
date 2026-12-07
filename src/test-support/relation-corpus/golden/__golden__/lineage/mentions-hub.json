@@ -1,0 +1,153 @@
+{
+  "app": {
+    "upstreamOf": [],
+    "downstreamOf": [],
+    "connectionsOf": [
+      {
+        "noteId": "note-a",
+        "title": "ノートA",
+        "type": "reference",
+        "layer": "connection",
+        "sourceBlockId": "p-m-both",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "trashed-note",
+        "title": "",
+        "type": "reference",
+        "layer": "connection",
+        "sourceBlockId": "p-m-trash",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "ghost-note",
+        "title": "",
+        "type": "reference",
+        "layer": "connection",
+        "sourceBlockId": "p-m-ghost",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "archived-note",
+        "title": "",
+        "type": "reference",
+        "layer": "connection",
+        "sourceBlockId": "p-m-arch",
+        "targetBlockId": ""
+      }
+    ],
+    "upstreamKnowledgeOf": [],
+    "downstreamKnowledgeOf": [],
+    "traceLineage": {
+      "noteId": "mentions-hub",
+      "upstream": [],
+      "downstream": [],
+      "connections": [
+        {
+          "noteId": "note-a",
+          "title": "ノートA",
+          "depth": 1,
+          "fromId": "mentions-hub",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "p-m-both",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "trashed-note",
+          "title": "",
+          "depth": 1,
+          "fromId": "mentions-hub",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "p-m-trash",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "ghost-note",
+          "title": "",
+          "depth": 1,
+          "fromId": "mentions-hub",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "p-m-ghost",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "archived-note",
+          "title": "",
+          "depth": 1,
+          "fromId": "mentions-hub",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "p-m-arch",
+            "targetBlockId": ""
+          }
+        }
+      ]
+    },
+    "traceLineageDeep": {
+      "noteId": "mentions-hub",
+      "upstream": [],
+      "downstream": [],
+      "connections": [
+        {
+          "noteId": "note-a",
+          "title": "ノートA",
+          "depth": 1,
+          "fromId": "mentions-hub",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "p-m-both",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "trashed-note",
+          "title": "",
+          "depth": 1,
+          "fromId": "mentions-hub",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "p-m-trash",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "ghost-note",
+          "title": "",
+          "depth": 1,
+          "fromId": "mentions-hub",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "p-m-ghost",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "archived-note",
+          "title": "",
+          "depth": 1,
+          "fromId": "mentions-hub",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "p-m-arch",
+            "targetBlockId": ""
+          }
+        }
+      ]
+    }
+  },
+  "raw": "<app と同じ>"
+}

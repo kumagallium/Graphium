@@ -1,0 +1,38 @@
+{
+  "tree": {
+    "id": "note-c",
+    "title": "ノートC",
+    "navId": "note-c",
+    "isCurrent": true,
+    "kind": "note",
+    "depth": 0,
+    "relations": [],
+    "parents": []
+  },
+  "stack": {
+    "nodes": {
+      "note-c": {
+        "id": "note-c",
+        "title": "ノートC",
+        "isCurrent": true,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "note-c"
+        },
+        "kind": "text",
+        "body": "ノートCの本文"
+      }
+    },
+    "rootId": "note-c",
+    "initialPath": [
+      "note-c"
+    ]
+  },
+  "levelFlows": {
+    "note-c": {
+      "kind": "none"
+    }
+  }
+}

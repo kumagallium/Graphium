@@ -1,0 +1,21 @@
+{
+  "referencedSourceIds": {
+    "app": [
+      "step-proof",
+      "document:file-doc-1",
+      "data:file-csv-1",
+      "image:file-img-2",
+      "shared:shared-9"
+    ],
+    "raw": "<app と同じ>"
+  },
+  "sealMediaRefs": {
+    "serverFs": {
+      "file-doc-1": []
+    },
+    "filesystem": {
+      "file-doc-1": []
+    }
+  },
+  "blockMediaNames": {}
+}

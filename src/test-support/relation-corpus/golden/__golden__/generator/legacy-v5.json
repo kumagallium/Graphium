@@ -1,0 +1,75 @@
+{
+  "app": {
+    "@context": {
+      "prov": "http://www.w3.org/ns/prov#",
+      "graphium": "https://kumagallium.github.io/Graphium/ns#",
+      "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+      "xsd": "http://www.w3.org/2001/XMLSchema#"
+    },
+    "@graph": [
+      {
+        "@id": "activity_h-1",
+        "@type": "prov:Activity",
+        "rdfs:label": "こねる",
+        "graphium:blockId": "h-1",
+        "prov:used": [
+          {
+            "@id": "inline_material_ent_flour"
+          },
+          {
+            "@id": "inline_tool_ent_bowl"
+          }
+        ],
+        "rdfs:comment": "強力粉 を ボウル で混ぜて 生地"
+      },
+      {
+        "@id": "activity_h-2",
+        "@type": "prov:Activity",
+        "rdfs:label": "寝かせる",
+        "graphium:blockId": "h-2",
+        "prov:used": [
+          {
+            "@id": "inline_output_ent_dough"
+          }
+        ],
+        "rdfs:comment": "30 分おく"
+      },
+      {
+        "@id": "inline_material_ent_flour",
+        "@type": "prov:Entity",
+        "rdfs:label": "強力粉",
+        "graphium:blockId": "p-1",
+        "graphium:phase": "execution",
+        "graphium:entityType": "material"
+      },
+      {
+        "@id": "inline_tool_ent_bowl",
+        "@type": "prov:Entity",
+        "rdfs:label": "ボウル",
+        "graphium:blockId": "p-1",
+        "graphium:phase": "execution",
+        "graphium:entityType": "tool"
+      },
+      {
+        "@id": "inline_output_ent_dough",
+        "@type": "prov:Entity",
+        "rdfs:label": "生地",
+        "graphium:blockId": "p-1",
+        "graphium:phase": "execution",
+        "prov:wasGeneratedBy": [
+          {
+            "@id": "activity_h-1"
+          }
+        ]
+      }
+    ],
+    "graphium:warnings": [
+      {
+        "type": "unknown-label",
+        "blockId": "h-3",
+        "message": "\"free.discussion\" はフリーラベル — PROVに変換しません"
+      }
+    ]
+  },
+  "raw": "<app と同じ>"
+}

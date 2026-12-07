@@ -1,0 +1,121 @@
+{
+  "app": {
+    "upstreamOf": [],
+    "downstreamOf": [],
+    "connectionsOf": [
+      {
+        "noteId": "note-b",
+        "title": "ノートB",
+        "type": "reference",
+        "layer": "connection",
+        "sourceBlockId": "p-archived-note",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "plan-bread",
+        "title": "パンの計画",
+        "type": "reference",
+        "layer": "connection",
+        "sourceBlockId": "tbl-plan",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "mentions-hub",
+        "title": "つながりの見本",
+        "type": "reference",
+        "layer": "connection",
+        "sourceBlockId": "p-m-arch",
+        "targetBlockId": ""
+      }
+    ],
+    "upstreamKnowledgeOf": [],
+    "downstreamKnowledgeOf": [],
+    "traceLineage": {
+      "noteId": "archived-note",
+      "upstream": [],
+      "downstream": [],
+      "connections": [
+        {
+          "noteId": "note-b",
+          "title": "ノートB",
+          "depth": 1,
+          "fromId": "archived-note",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "p-archived-note",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "plan-bread",
+          "title": "パンの計画",
+          "depth": 1,
+          "fromId": "archived-note",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "tbl-plan",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "mentions-hub",
+          "title": "つながりの見本",
+          "depth": 1,
+          "fromId": "archived-note",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "p-m-arch",
+            "targetBlockId": ""
+          }
+        }
+      ]
+    },
+    "traceLineageDeep": {
+      "noteId": "archived-note",
+      "upstream": [],
+      "downstream": [],
+      "connections": [
+        {
+          "noteId": "note-b",
+          "title": "ノートB",
+          "depth": 1,
+          "fromId": "archived-note",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "p-archived-note",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "plan-bread",
+          "title": "パンの計画",
+          "depth": 1,
+          "fromId": "archived-note",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "tbl-plan",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "mentions-hub",
+          "title": "つながりの見本",
+          "depth": 1,
+          "fromId": "archived-note",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "p-m-arch",
+            "targetBlockId": ""
+          }
+        }
+      ]
+    }
+  },
+  "raw": "<app と同じ>"
+}

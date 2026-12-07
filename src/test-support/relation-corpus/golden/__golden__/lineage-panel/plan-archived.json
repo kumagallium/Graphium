@@ -1,0 +1,267 @@
+{
+  "tree": {
+    "id": "plan-archived",
+    "title": "しまった計画",
+    "navId": "plan-archived",
+    "isCurrent": true,
+    "kind": "note",
+    "depth": 0,
+    "relations": [],
+    "parents": []
+  },
+  "stack": {
+    "nodes": {
+      "plan-archived": {
+        "id": "plan-archived",
+        "title": "しまった計画",
+        "isCurrent": true,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "plan-archived"
+        },
+        "kind": "text",
+        "body": ""
+      }
+    },
+    "rootId": "plan-archived",
+    "initialPath": [
+      "plan-archived"
+    ]
+  },
+  "levelFlows": {
+    "plan-archived": {
+      "kind": "plan",
+      "graph": {
+        "steps": [
+          {
+            "id": "note:step-knead",
+            "name": "仕込みだけ",
+            "params": [],
+            "noteRef": {
+              "noteId": "step-knead",
+              "tableBlockId": "tbl-plan-archived",
+              "rowIndex": 1,
+              "rowId": "row_plan-archived",
+              "action": "open"
+            },
+            "group": {
+              "id": "tbl-plan-archived",
+              "label": "",
+              "index": 0
+            }
+          }
+        ],
+        "entities": [],
+        "edges": []
+      },
+      "layoutScope": "plan:plan-archived",
+      "steps": null
+    },
+    "plan-archived (手順を表示)": {
+      "kind": "plan",
+      "graph": {
+        "steps": [
+          {
+            "id": "note:step-knead",
+            "name": "仕込みだけ",
+            "params": [],
+            "noteRef": {
+              "noteId": "step-knead",
+              "tableBlockId": "tbl-plan-archived",
+              "rowIndex": 1,
+              "rowId": "row_plan-archived",
+              "action": "open"
+            },
+            "group": {
+              "id": "tbl-plan-archived",
+              "label": "",
+              "index": 0
+            }
+          }
+        ],
+        "entities": [],
+        "edges": []
+      },
+      "layoutScope": "plan:plan-archived",
+      "steps": {
+        "graph": {
+          "steps": [
+            {
+              "id": "step-knead::s-knead",
+              "name": "こねる",
+              "params": [],
+              "group": {
+                "id": "step-knead",
+                "label": "仕込みだけ",
+                "index": 0,
+                "openRef": {
+                  "noteId": "step-knead",
+                  "tableBlockId": "lineage",
+                  "rowIndex": 0,
+                  "action": "open"
+                }
+              }
+            }
+          ],
+          "entities": [
+            {
+              "id": "step-knead::inline_material_ent_flour",
+              "label": "強力粉",
+              "kind": "material",
+              "entityId": "ent_flour",
+              "attrs": [],
+              "group": {
+                "id": "step-knead",
+                "label": "仕込みだけ",
+                "index": 0,
+                "openRef": {
+                  "noteId": "step-knead",
+                  "tableBlockId": "lineage",
+                  "rowIndex": 0,
+                  "action": "open"
+                }
+              }
+            },
+            {
+              "id": "step-knead::inline_material_ent_water",
+              "label": "水",
+              "kind": "material",
+              "entityId": "ent_water",
+              "attrs": [],
+              "group": {
+                "id": "step-knead",
+                "label": "仕込みだけ",
+                "index": 0,
+                "openRef": {
+                  "noteId": "step-knead",
+                  "tableBlockId": "lineage",
+                  "rowIndex": 0,
+                  "action": "open"
+                }
+              }
+            },
+            {
+              "id": "step-knead::inline_tool_ent_bowl",
+              "label": "ボウル",
+              "kind": "tool",
+              "entityId": "ent_bowl",
+              "attrs": [
+                {
+                  "label": "10分",
+                  "entityId": "ent_time"
+                }
+              ],
+              "group": {
+                "id": "step-knead",
+                "label": "仕込みだけ",
+                "index": 0,
+                "openRef": {
+                  "noteId": "step-knead",
+                  "tableBlockId": "lineage",
+                  "rowIndex": 0,
+                  "action": "open"
+                }
+              }
+            },
+            {
+              "id": "step-knead::block_p-knead-1",
+              "label": "強力粉 300g と 水 を ボウル で混ぜ、10分 こねて",
+              "kind": "block",
+              "attrs": [],
+              "group": {
+                "id": "step-knead",
+                "label": "仕込みだけ",
+                "index": 0,
+                "openRef": {
+                  "noteId": "step-knead",
+                  "tableBlockId": "lineage",
+                  "rowIndex": 0,
+                  "action": "open"
+                }
+              }
+            },
+            {
+              "id": "step-knead::inline_output_ent_dough",
+              "label": "生地",
+              "kind": "output",
+              "entityId": "ent_dough",
+              "attrs": [],
+              "group": {
+                "id": "step-knead",
+                "label": "仕込みだけ",
+                "index": 0,
+                "openRef": {
+                  "noteId": "step-knead",
+                  "tableBlockId": "lineage",
+                  "rowIndex": 0,
+                  "action": "open"
+                }
+              }
+            },
+            {
+              "id": "step-knead::inline_output_ent_dough_photo",
+              "label": "生地.png",
+              "kind": "output",
+              "attrs": [],
+              "group": {
+                "id": "step-knead",
+                "label": "仕込みだけ",
+                "index": 0,
+                "openRef": {
+                  "noteId": "step-knead",
+                  "tableBlockId": "lineage",
+                  "rowIndex": 0,
+                  "action": "open"
+                }
+              }
+            }
+          ],
+          "edges": [
+            {
+              "id": "step-knead::used-inline_material_ent_flour->s-knead",
+              "kind": "used",
+              "source": "step-knead::inline_material_ent_flour",
+              "target": "step-knead::s-knead"
+            },
+            {
+              "id": "step-knead::used-inline_material_ent_water->s-knead",
+              "kind": "used",
+              "source": "step-knead::inline_material_ent_water",
+              "target": "step-knead::s-knead"
+            },
+            {
+              "id": "step-knead::used-inline_tool_ent_bowl->s-knead",
+              "kind": "used",
+              "source": "step-knead::inline_tool_ent_bowl",
+              "target": "step-knead::s-knead"
+            },
+            {
+              "id": "step-knead::used-block_p-knead-1->s-knead",
+              "kind": "used",
+              "source": "step-knead::block_p-knead-1",
+              "target": "step-knead::s-knead"
+            },
+            {
+              "id": "step-knead::gen-s-knead->inline_output_ent_dough",
+              "kind": "generates",
+              "source": "step-knead::s-knead",
+              "target": "step-knead::inline_output_ent_dough"
+            },
+            {
+              "id": "step-knead::gen-s-knead->inline_output_ent_dough_photo",
+              "kind": "generates",
+              "source": "step-knead::s-knead",
+              "target": "step-knead::inline_output_ent_dough_photo"
+            }
+          ]
+        },
+        "layoutScope": "procedure:plan-archived",
+        "operationIds": [
+          "step-knead"
+        ]
+      }
+    }
+  }
+}

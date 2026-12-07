@@ -1,0 +1,993 @@
+{
+  "app": {
+    "upstreamOf": [],
+    "downstreamOf": [
+      {
+        "noteId": "step-proof",
+        "title": "発酵",
+        "type": "informed_by",
+        "layer": "prov",
+        "sourceBlockId": "s-proof",
+        "targetBlockId": "p-knead-1",
+        "stepTitle": "こねる",
+        "entityLabel": "生地",
+        "createdBy": "human"
+      },
+      {
+        "noteId": "step-bake",
+        "title": "焼成",
+        "type": "reproduction_of",
+        "layer": "prov",
+        "sourceBlockId": "s-bake",
+        "targetBlockId": "s-bake",
+        "createdBy": "human"
+      },
+      {
+        "noteId": "legacy-v1",
+        "title": "古い形 v1",
+        "type": "informed_by",
+        "layer": "prov",
+        "sourceBlockId": "h-1",
+        "targetBlockId": "",
+        "createdBy": "human"
+      },
+      {
+        "noteId": "legacy-v2",
+        "title": "古い形 v2",
+        "type": "informed_by",
+        "layer": "prov",
+        "sourceBlockId": "h-1",
+        "targetBlockId": "",
+        "createdBy": "human"
+      },
+      {
+        "noteId": "future-same-version",
+        "title": "知らない欄のあるノート",
+        "type": "informed_by",
+        "layer": "prov",
+        "sourceBlockId": "s-f1",
+        "targetBlockId": "",
+        "createdBy": "human"
+      },
+      {
+        "noteId": "future-newer-version",
+        "title": "知らない欄のあるノート",
+        "type": "informed_by",
+        "layer": "prov",
+        "sourceBlockId": "s-f1",
+        "targetBlockId": "",
+        "createdBy": "human"
+      }
+    ],
+    "connectionsOf": [
+      {
+        "noteId": "plan-bread",
+        "title": "パンの計画",
+        "type": "reference",
+        "layer": "connection",
+        "sourceBlockId": "tbl-plan",
+        "targetBlockId": ""
+      }
+    ],
+    "upstreamKnowledgeOf": [],
+    "downstreamKnowledgeOf": [
+      {
+        "noteId": "claim-gluten",
+        "title": "グルテンが粘りを作る",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "summary-knead",
+        "title": "仕込みの要約",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "future-wiki",
+        "title": "知らない欄のある知見",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      }
+    ],
+    "traceLineage": {
+      "noteId": "step-knead",
+      "upstream": [],
+      "downstream": [
+        {
+          "noteId": "step-proof",
+          "title": "発酵",
+          "depth": 1,
+          "fromId": "step-knead",
+          "via": {
+            "type": "informed_by",
+            "layer": "prov",
+            "sourceBlockId": "s-proof",
+            "targetBlockId": "p-knead-1",
+            "stepTitle": "こねる"
+          }
+        },
+        {
+          "noteId": "step-bake",
+          "title": "焼成",
+          "depth": 1,
+          "fromId": "step-knead",
+          "via": {
+            "type": "reproduction_of",
+            "layer": "prov",
+            "sourceBlockId": "s-bake",
+            "targetBlockId": "s-bake"
+          }
+        },
+        {
+          "noteId": "legacy-v1",
+          "title": "古い形 v1",
+          "depth": 1,
+          "fromId": "step-knead",
+          "via": {
+            "type": "informed_by",
+            "layer": "prov",
+            "sourceBlockId": "h-1",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "legacy-v2",
+          "title": "古い形 v2",
+          "depth": 1,
+          "fromId": "step-knead",
+          "via": {
+            "type": "informed_by",
+            "layer": "prov",
+            "sourceBlockId": "h-1",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "future-same-version",
+          "title": "知らない欄のあるノート",
+          "depth": 1,
+          "fromId": "step-knead",
+          "via": {
+            "type": "informed_by",
+            "layer": "prov",
+            "sourceBlockId": "s-f1",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "future-newer-version",
+          "title": "知らない欄のあるノート",
+          "depth": 1,
+          "fromId": "step-knead",
+          "via": {
+            "type": "informed_by",
+            "layer": "prov",
+            "sourceBlockId": "s-f1",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "claim-gluten",
+          "title": "グルテンが粘りを作る",
+          "depth": 1,
+          "fromId": "step-knead",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "summary-knead",
+          "title": "仕込みの要約",
+          "depth": 1,
+          "fromId": "step-knead",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "future-wiki",
+          "title": "知らない欄のある知見",
+          "depth": 1,
+          "fromId": "step-knead",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "legacy-v3",
+          "title": "古い形 v3",
+          "depth": 2,
+          "fromId": "step-proof",
+          "via": {
+            "type": "derived_from",
+            "layer": "prov",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "claim-overproof",
+          "title": "過発酵は生地を弱くする",
+          "depth": 2,
+          "fromId": "step-proof",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "derived-roll",
+          "title": "ロールパンの作り方",
+          "depth": 2,
+          "fromId": "step-bake",
+          "via": {
+            "type": "derived_from",
+            "layer": "prov",
+            "sourceBlockId": "p-bake-result",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "step-glaze",
+          "title": "つや出し",
+          "depth": 2,
+          "fromId": "step-bake",
+          "via": {
+            "type": "informed_by",
+            "layer": "prov",
+            "sourceBlockId": "s-glaze",
+            "targetBlockId": "s-bake"
+          }
+        },
+        {
+          "noteId": "topic-bread",
+          "title": "パンの発酵",
+          "depth": 2,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "atom-temperature",
+          "title": "温度は発酵速度を決める",
+          "depth": 2,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        }
+      ],
+      "connections": [
+        {
+          "noteId": "plan-bread",
+          "title": "パンの計画",
+          "depth": 1,
+          "fromId": "step-knead",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "tbl-plan",
+            "targetBlockId": ""
+          }
+        }
+      ]
+    },
+    "traceLineageDeep": {
+      "noteId": "step-knead",
+      "upstream": [],
+      "downstream": [
+        {
+          "noteId": "step-proof",
+          "title": "発酵",
+          "depth": 1,
+          "fromId": "step-knead",
+          "via": {
+            "type": "informed_by",
+            "layer": "prov",
+            "sourceBlockId": "s-proof",
+            "targetBlockId": "p-knead-1",
+            "stepTitle": "こねる"
+          }
+        },
+        {
+          "noteId": "step-bake",
+          "title": "焼成",
+          "depth": 1,
+          "fromId": "step-knead",
+          "via": {
+            "type": "reproduction_of",
+            "layer": "prov",
+            "sourceBlockId": "s-bake",
+            "targetBlockId": "s-bake"
+          }
+        },
+        {
+          "noteId": "legacy-v1",
+          "title": "古い形 v1",
+          "depth": 1,
+          "fromId": "step-knead",
+          "via": {
+            "type": "informed_by",
+            "layer": "prov",
+            "sourceBlockId": "h-1",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "legacy-v2",
+          "title": "古い形 v2",
+          "depth": 1,
+          "fromId": "step-knead",
+          "via": {
+            "type": "informed_by",
+            "layer": "prov",
+            "sourceBlockId": "h-1",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "future-same-version",
+          "title": "知らない欄のあるノート",
+          "depth": 1,
+          "fromId": "step-knead",
+          "via": {
+            "type": "informed_by",
+            "layer": "prov",
+            "sourceBlockId": "s-f1",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "future-newer-version",
+          "title": "知らない欄のあるノート",
+          "depth": 1,
+          "fromId": "step-knead",
+          "via": {
+            "type": "informed_by",
+            "layer": "prov",
+            "sourceBlockId": "s-f1",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "claim-gluten",
+          "title": "グルテンが粘りを作る",
+          "depth": 1,
+          "fromId": "step-knead",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "summary-knead",
+          "title": "仕込みの要約",
+          "depth": 1,
+          "fromId": "step-knead",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "future-wiki",
+          "title": "知らない欄のある知見",
+          "depth": 1,
+          "fromId": "step-knead",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "legacy-v3",
+          "title": "古い形 v3",
+          "depth": 2,
+          "fromId": "step-proof",
+          "via": {
+            "type": "derived_from",
+            "layer": "prov",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "claim-overproof",
+          "title": "過発酵は生地を弱くする",
+          "depth": 2,
+          "fromId": "step-proof",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "derived-roll",
+          "title": "ロールパンの作り方",
+          "depth": 2,
+          "fromId": "step-bake",
+          "via": {
+            "type": "derived_from",
+            "layer": "prov",
+            "sourceBlockId": "p-bake-result",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "step-glaze",
+          "title": "つや出し",
+          "depth": 2,
+          "fromId": "step-bake",
+          "via": {
+            "type": "informed_by",
+            "layer": "prov",
+            "sourceBlockId": "s-glaze",
+            "targetBlockId": "s-bake"
+          }
+        },
+        {
+          "noteId": "topic-bread",
+          "title": "パンの発酵",
+          "depth": 2,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "atom-temperature",
+          "title": "温度は発酵速度を決める",
+          "depth": 2,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "atom-time",
+          "title": "時間も発酵を決める",
+          "depth": 3,
+          "fromId": "claim-overproof",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        }
+      ],
+      "connections": [
+        {
+          "noteId": "plan-bread",
+          "title": "パンの計画",
+          "depth": 1,
+          "fromId": "step-knead",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "tbl-plan",
+            "targetBlockId": ""
+          }
+        }
+      ]
+    }
+  },
+  "raw": {
+    "upstreamOf": [],
+    "downstreamOf": [
+      {
+        "noteId": "step-proof",
+        "title": "発酵",
+        "type": "informed_by",
+        "layer": "prov",
+        "sourceBlockId": "s-proof",
+        "targetBlockId": "p-knead-1",
+        "stepTitle": "こねる",
+        "entityLabel": "生地",
+        "createdBy": "human"
+      },
+      {
+        "noteId": "step-bake",
+        "title": "焼成",
+        "type": "reproduction_of",
+        "layer": "prov",
+        "sourceBlockId": "s-bake",
+        "targetBlockId": "s-bake",
+        "createdBy": "human"
+      },
+      {
+        "noteId": "legacy-v2",
+        "title": "古い形 v2",
+        "type": "informed_by",
+        "layer": "prov",
+        "sourceBlockId": "h-1",
+        "targetBlockId": "",
+        "createdBy": "human"
+      },
+      {
+        "noteId": "future-same-version",
+        "title": "知らない欄のあるノート",
+        "type": "informed_by",
+        "layer": "prov",
+        "sourceBlockId": "s-f1",
+        "targetBlockId": "",
+        "createdBy": "human"
+      },
+      {
+        "noteId": "future-newer-version",
+        "title": "知らない欄のあるノート",
+        "type": "informed_by",
+        "layer": "prov",
+        "sourceBlockId": "s-f1",
+        "targetBlockId": "",
+        "createdBy": "human"
+      }
+    ],
+    "connectionsOf": [
+      {
+        "noteId": "plan-bread",
+        "title": "パンの計画",
+        "type": "reference",
+        "layer": "connection",
+        "sourceBlockId": "tbl-plan",
+        "targetBlockId": ""
+      }
+    ],
+    "upstreamKnowledgeOf": [],
+    "downstreamKnowledgeOf": [
+      {
+        "noteId": "claim-gluten",
+        "title": "グルテンが粘りを作る",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "summary-knead",
+        "title": "仕込みの要約",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      },
+      {
+        "noteId": "future-wiki",
+        "title": "知らない欄のある知見",
+        "type": "derived_from",
+        "layer": "knowledge",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      }
+    ],
+    "traceLineage": {
+      "noteId": "step-knead",
+      "upstream": [],
+      "downstream": [
+        {
+          "noteId": "step-proof",
+          "title": "発酵",
+          "depth": 1,
+          "fromId": "step-knead",
+          "via": {
+            "type": "informed_by",
+            "layer": "prov",
+            "sourceBlockId": "s-proof",
+            "targetBlockId": "p-knead-1",
+            "stepTitle": "こねる"
+          }
+        },
+        {
+          "noteId": "step-bake",
+          "title": "焼成",
+          "depth": 1,
+          "fromId": "step-knead",
+          "via": {
+            "type": "reproduction_of",
+            "layer": "prov",
+            "sourceBlockId": "s-bake",
+            "targetBlockId": "s-bake"
+          }
+        },
+        {
+          "noteId": "legacy-v2",
+          "title": "古い形 v2",
+          "depth": 1,
+          "fromId": "step-knead",
+          "via": {
+            "type": "informed_by",
+            "layer": "prov",
+            "sourceBlockId": "h-1",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "future-same-version",
+          "title": "知らない欄のあるノート",
+          "depth": 1,
+          "fromId": "step-knead",
+          "via": {
+            "type": "informed_by",
+            "layer": "prov",
+            "sourceBlockId": "s-f1",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "future-newer-version",
+          "title": "知らない欄のあるノート",
+          "depth": 1,
+          "fromId": "step-knead",
+          "via": {
+            "type": "informed_by",
+            "layer": "prov",
+            "sourceBlockId": "s-f1",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "claim-gluten",
+          "title": "グルテンが粘りを作る",
+          "depth": 1,
+          "fromId": "step-knead",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "summary-knead",
+          "title": "仕込みの要約",
+          "depth": 1,
+          "fromId": "step-knead",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "future-wiki",
+          "title": "知らない欄のある知見",
+          "depth": 1,
+          "fromId": "step-knead",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "legacy-v3",
+          "title": "古い形 v3",
+          "depth": 2,
+          "fromId": "step-proof",
+          "via": {
+            "type": "derived_from",
+            "layer": "prov",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "claim-overproof",
+          "title": "過発酵は生地を弱くする",
+          "depth": 2,
+          "fromId": "step-proof",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "derived-roll",
+          "title": "ロールパンの作り方",
+          "depth": 2,
+          "fromId": "step-bake",
+          "via": {
+            "type": "derived_from",
+            "layer": "prov",
+            "sourceBlockId": "p-bake-result",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "step-glaze",
+          "title": "つや出し",
+          "depth": 2,
+          "fromId": "step-bake",
+          "via": {
+            "type": "informed_by",
+            "layer": "prov",
+            "sourceBlockId": "s-glaze",
+            "targetBlockId": "s-bake"
+          }
+        },
+        {
+          "noteId": "topic-bread",
+          "title": "パンの発酵",
+          "depth": 2,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "atom-temperature",
+          "title": "温度は発酵速度を決める",
+          "depth": 2,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        }
+      ],
+      "connections": [
+        {
+          "noteId": "plan-bread",
+          "title": "パンの計画",
+          "depth": 1,
+          "fromId": "step-knead",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "tbl-plan",
+            "targetBlockId": ""
+          }
+        }
+      ]
+    },
+    "traceLineageDeep": {
+      "noteId": "step-knead",
+      "upstream": [],
+      "downstream": [
+        {
+          "noteId": "step-proof",
+          "title": "発酵",
+          "depth": 1,
+          "fromId": "step-knead",
+          "via": {
+            "type": "informed_by",
+            "layer": "prov",
+            "sourceBlockId": "s-proof",
+            "targetBlockId": "p-knead-1",
+            "stepTitle": "こねる"
+          }
+        },
+        {
+          "noteId": "step-bake",
+          "title": "焼成",
+          "depth": 1,
+          "fromId": "step-knead",
+          "via": {
+            "type": "reproduction_of",
+            "layer": "prov",
+            "sourceBlockId": "s-bake",
+            "targetBlockId": "s-bake"
+          }
+        },
+        {
+          "noteId": "legacy-v2",
+          "title": "古い形 v2",
+          "depth": 1,
+          "fromId": "step-knead",
+          "via": {
+            "type": "informed_by",
+            "layer": "prov",
+            "sourceBlockId": "h-1",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "future-same-version",
+          "title": "知らない欄のあるノート",
+          "depth": 1,
+          "fromId": "step-knead",
+          "via": {
+            "type": "informed_by",
+            "layer": "prov",
+            "sourceBlockId": "s-f1",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "future-newer-version",
+          "title": "知らない欄のあるノート",
+          "depth": 1,
+          "fromId": "step-knead",
+          "via": {
+            "type": "informed_by",
+            "layer": "prov",
+            "sourceBlockId": "s-f1",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "claim-gluten",
+          "title": "グルテンが粘りを作る",
+          "depth": 1,
+          "fromId": "step-knead",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "summary-knead",
+          "title": "仕込みの要約",
+          "depth": 1,
+          "fromId": "step-knead",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "future-wiki",
+          "title": "知らない欄のある知見",
+          "depth": 1,
+          "fromId": "step-knead",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "legacy-v3",
+          "title": "古い形 v3",
+          "depth": 2,
+          "fromId": "step-proof",
+          "via": {
+            "type": "derived_from",
+            "layer": "prov",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "claim-overproof",
+          "title": "過発酵は生地を弱くする",
+          "depth": 2,
+          "fromId": "step-proof",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "derived-roll",
+          "title": "ロールパンの作り方",
+          "depth": 2,
+          "fromId": "step-bake",
+          "via": {
+            "type": "derived_from",
+            "layer": "prov",
+            "sourceBlockId": "p-bake-result",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "step-glaze",
+          "title": "つや出し",
+          "depth": 2,
+          "fromId": "step-bake",
+          "via": {
+            "type": "informed_by",
+            "layer": "prov",
+            "sourceBlockId": "s-glaze",
+            "targetBlockId": "s-bake"
+          }
+        },
+        {
+          "noteId": "topic-bread",
+          "title": "パンの発酵",
+          "depth": 2,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "atom-temperature",
+          "title": "温度は発酵速度を決める",
+          "depth": 2,
+          "fromId": "claim-gluten",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        },
+        {
+          "noteId": "atom-time",
+          "title": "時間も発酵を決める",
+          "depth": 3,
+          "fromId": "claim-overproof",
+          "via": {
+            "type": "derived_from",
+            "layer": "knowledge",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        }
+      ],
+      "connections": [
+        {
+          "noteId": "plan-bread",
+          "title": "パンの計画",
+          "depth": 1,
+          "fromId": "step-knead",
+          "via": {
+            "type": "reference",
+            "layer": "connection",
+            "sourceBlockId": "tbl-plan",
+            "targetBlockId": ""
+          }
+        }
+      ]
+    }
+  }
+}

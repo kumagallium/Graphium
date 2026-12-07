@@ -1,0 +1,238 @@
+{
+  "app": {
+    "@context": [
+      {
+        "prov": "http://www.w3.org/ns/prov#",
+        "xsd": "http://www.w3.org/2001/XMLSchema#",
+        "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+        "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+        "graphium": "https://kumagallium.github.io/Graphium/ns#",
+        "foaf": "http://xmlns.com/foaf/0.1/",
+        "dcterms": "http://purl.org/dc/terms/",
+        "Entity": "prov:Entity",
+        "Activity": "prov:Activity",
+        "Agent": "prov:Agent",
+        "Bundle": "prov:Bundle",
+        "Usage": "prov:Usage",
+        "Generation": "prov:Generation",
+        "Derivation": "prov:Derivation",
+        "Association": "prov:Association",
+        "Attribution": "prov:Attribution",
+        "label": {
+          "@id": "rdfs:label"
+        },
+        "type": {
+          "@id": "rdf:type",
+          "@type": "@id"
+        },
+        "activity": {
+          "@id": "prov:activity",
+          "@type": "@id"
+        },
+        "entity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "agent": {
+          "@id": "prov:agent",
+          "@type": "@id"
+        },
+        "usedEntity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "generatedEntity": {
+          "@reverse": "prov:qualifiedDerivation",
+          "@type": "@id"
+        },
+        "startTime": {
+          "@id": "prov:startedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "endTime": {
+          "@id": "prov:endedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "p-plan": "http://purl.org/net/p-plan#",
+        "oa": "http://www.w3.org/ns/oa#",
+        "dc": "http://purl.org/dc/elements/1.1/",
+        "owl": "http://www.w3.org/2002/07/owl#"
+      },
+      "https://openprovenance.org/prov-jsonld/context.jsonld"
+    ],
+    "@graph": [
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/origin-document",
+        "label": [
+          {
+            "@value": "手順書のノート"
+          }
+        ],
+        "prov:hadPrimarySource": [
+          {
+            "@id": "graphium:document/file-doc-1"
+          }
+        ]
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/origin-document/text/657ffcc1c653a311c76693649ccb3d07d408643408b16e7f97ea67baf1b8cc0c",
+        "prov:specializationOf": {
+          "@id": "graphium:note/origin-document"
+        },
+        "prov:value": "手順書のノートの要約",
+        "dc:format": "text/plain",
+        "label": [
+          {
+            "@value": "手順書のノート"
+          }
+        ],
+        "prov:generatedAtTime": {
+          "@value": "2026-03-02T10:30:00.000Z",
+          "@type": "xsd:dateTime"
+        }
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:document/file-doc-1",
+        "label": [
+          {
+            "@value": "手順書.docx"
+          }
+        ],
+        "graphium:sourceKind": "document",
+        "dc:format": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+      },
+      {
+        "@type": "prov:SoftwareAgent",
+        "@id": "graphium:generator",
+        "label": [
+          {
+            "@value": "Graphium"
+          }
+        ],
+        "graphium:appVersion": "<appVersion>",
+        "graphium:projectionVersion": 5
+      }
+    ]
+  },
+  "mcp": {
+    "@context": [
+      {
+        "prov": "http://www.w3.org/ns/prov#",
+        "xsd": "http://www.w3.org/2001/XMLSchema#",
+        "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+        "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+        "graphium": "https://kumagallium.github.io/Graphium/ns#",
+        "foaf": "http://xmlns.com/foaf/0.1/",
+        "dcterms": "http://purl.org/dc/terms/",
+        "Entity": "prov:Entity",
+        "Activity": "prov:Activity",
+        "Agent": "prov:Agent",
+        "Bundle": "prov:Bundle",
+        "Usage": "prov:Usage",
+        "Generation": "prov:Generation",
+        "Derivation": "prov:Derivation",
+        "Association": "prov:Association",
+        "Attribution": "prov:Attribution",
+        "label": {
+          "@id": "rdfs:label"
+        },
+        "type": {
+          "@id": "rdf:type",
+          "@type": "@id"
+        },
+        "activity": {
+          "@id": "prov:activity",
+          "@type": "@id"
+        },
+        "entity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "agent": {
+          "@id": "prov:agent",
+          "@type": "@id"
+        },
+        "usedEntity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "generatedEntity": {
+          "@reverse": "prov:qualifiedDerivation",
+          "@type": "@id"
+        },
+        "startTime": {
+          "@id": "prov:startedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "endTime": {
+          "@id": "prov:endedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "p-plan": "http://purl.org/net/p-plan#",
+        "oa": "http://www.w3.org/ns/oa#",
+        "dc": "http://purl.org/dc/elements/1.1/",
+        "owl": "http://www.w3.org/2002/07/owl#"
+      },
+      "https://openprovenance.org/prov-jsonld/context.jsonld"
+    ],
+    "@graph": [
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/origin-document",
+        "label": [
+          {
+            "@value": "手順書のノート"
+          }
+        ],
+        "prov:hadPrimarySource": [
+          {
+            "@id": "graphium:document/file-doc-1"
+          }
+        ]
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/origin-document/text/657ffcc1c653a311c76693649ccb3d07d408643408b16e7f97ea67baf1b8cc0c",
+        "prov:specializationOf": {
+          "@id": "graphium:note/origin-document"
+        },
+        "prov:value": "手順書のノートの要約",
+        "dc:format": "text/plain",
+        "label": [
+          {
+            "@value": "手順書のノート"
+          }
+        ],
+        "prov:generatedAtTime": {
+          "@value": "2026-03-02T10:30:00.000Z",
+          "@type": "xsd:dateTime"
+        }
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:document/file-doc-1",
+        "label": [
+          {
+            "@value": "手順書.docx"
+          }
+        ],
+        "graphium:sourceKind": "document",
+        "dc:format": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+      },
+      {
+        "@type": "prov:SoftwareAgent",
+        "@id": "graphium:generator",
+        "label": [
+          {
+            "@value": "Graphium"
+          }
+        ],
+        "graphium:appVersion": "<appVersion>",
+        "graphium:projectionVersion": 5
+      }
+    ]
+  }
+}

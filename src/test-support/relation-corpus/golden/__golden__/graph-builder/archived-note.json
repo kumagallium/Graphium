@@ -1,0 +1,498 @@
+{
+  "noteGraph": {
+    "nodes": [
+      {
+        "id": "archived-note",
+        "title": "しまったメモ",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "plan-bread",
+        "title": "パンの計画",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "note-b",
+        "title": "ノートB",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "mentions-hub",
+        "title": "つながりの見本",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "step-knead",
+        "title": "仕込み",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "step-proof",
+        "title": "発酵",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "step-bake",
+        "title": "焼成",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "plan-finish",
+        "title": "仕上げの計画",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "answer-ferment",
+        "title": "発酵は何分？",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "answer"
+      },
+      {
+        "id": "legacy-v2",
+        "title": "古い形 v2",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "multi-page",
+        "title": "2 ページあるノート",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "note-a",
+        "title": "ノートA",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "note-c",
+        "title": "ノートC",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "claim-gluten",
+        "title": "グルテンが粘りを作る",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "claim"
+      },
+      {
+        "id": "claim-archived",
+        "title": "しまった知見",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "claim"
+      }
+    ],
+    "edges": [
+      {
+        "source": "plan-bread",
+        "target": "step-knead",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-bread",
+        "target": "step-proof",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-bread",
+        "target": "step-bake",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-bread",
+        "target": "plan-finish",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-bread",
+        "target": "archived-note",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "archived-note",
+        "target": "note-b",
+        "sourceBlockLabel": "しまったメモのメモ",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "note-a",
+        "sourceBlockLabel": "参照: @ノートA",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "archived-note",
+        "sourceBlockLabel": "@しまったメモ",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "note-b",
+        "sourceBlockLabel": "参照: @ノートB",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "note-c",
+        "sourceBlockLabel": "ノートCのことは文字では書いていない",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "claim-gluten",
+        "sourceBlockLabel": "@グルテン の話",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "claim-archived",
+        "sourceBlockLabel": "@捨てた知見 と @しまった知見",
+        "relation": "reference"
+      },
+      {
+        "source": "step-knead",
+        "target": "claim-gluten",
+        "relation": "derived"
+      },
+      {
+        "source": "claim-archived",
+        "target": "claim-gluten",
+        "sourceBlockLabel": "しまった知見の本文",
+        "relation": "reference"
+      },
+      {
+        "source": "note-a",
+        "target": "claim-archived",
+        "relation": "derived"
+      },
+      {
+        "source": "note-b",
+        "target": "answer-ferment",
+        "relation": "derived"
+      },
+      {
+        "source": "legacy-v2",
+        "target": "note-b",
+        "sourceBlockLabel": "生地",
+        "relation": "reference"
+      },
+      {
+        "source": "multi-page",
+        "target": "note-b",
+        "sourceBlockLabel": "粉 を使う@ノートB",
+        "relation": "reference"
+      }
+    ]
+  },
+  "noteGraphWithMemos": {
+    "nodes": [
+      {
+        "id": "archived-note",
+        "title": "しまったメモ",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "plan-bread",
+        "title": "パンの計画",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "note-b",
+        "title": "ノートB",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "mentions-hub",
+        "title": "つながりの見本",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "step-knead",
+        "title": "仕込み",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "step-proof",
+        "title": "発酵",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "step-bake",
+        "title": "焼成",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "plan-finish",
+        "title": "仕上げの計画",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "answer-ferment",
+        "title": "発酵は何分？",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "answer"
+      },
+      {
+        "id": "legacy-v2",
+        "title": "古い形 v2",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "multi-page",
+        "title": "2 ページあるノート",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "note-a",
+        "title": "ノートA",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "note-c",
+        "title": "ノートC",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": false
+      },
+      {
+        "id": "claim-gluten",
+        "title": "グルテンが粘りを作る",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "claim"
+      },
+      {
+        "id": "claim-archived",
+        "title": "しまった知見",
+        "isCurrent": false,
+        "hop": 2,
+        "isWiki": true,
+        "wikiKind": "claim"
+      }
+    ],
+    "edges": [
+      {
+        "source": "plan-bread",
+        "target": "step-knead",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-bread",
+        "target": "step-proof",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-bread",
+        "target": "step-bake",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-bread",
+        "target": "plan-finish",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "plan-bread",
+        "target": "archived-note",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "archived-note",
+        "target": "note-b",
+        "sourceBlockLabel": "しまったメモのメモ",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "note-a",
+        "sourceBlockLabel": "参照: @ノートA",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "archived-note",
+        "sourceBlockLabel": "@しまったメモ",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "note-b",
+        "sourceBlockLabel": "参照: @ノートB",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "note-c",
+        "sourceBlockLabel": "ノートCのことは文字では書いていない",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "claim-gluten",
+        "sourceBlockLabel": "@グルテン の話",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "claim-archived",
+        "sourceBlockLabel": "@捨てた知見 と @しまった知見",
+        "relation": "reference"
+      },
+      {
+        "source": "step-knead",
+        "target": "claim-gluten",
+        "relation": "derived"
+      },
+      {
+        "source": "claim-archived",
+        "target": "claim-gluten",
+        "sourceBlockLabel": "しまった知見の本文",
+        "relation": "reference"
+      },
+      {
+        "source": "note-a",
+        "target": "claim-archived",
+        "relation": "derived"
+      },
+      {
+        "source": "note-b",
+        "target": "answer-ferment",
+        "relation": "derived"
+      },
+      {
+        "source": "legacy-v2",
+        "target": "note-b",
+        "sourceBlockLabel": "生地",
+        "relation": "reference"
+      },
+      {
+        "source": "multi-page",
+        "target": "note-b",
+        "sourceBlockLabel": "粉 を使う@ノートB",
+        "relation": "reference"
+      }
+    ]
+  },
+  "oneHop": {
+    "nodes": [
+      {
+        "id": "archived-note",
+        "title": "しまったメモ",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "plan-bread",
+        "title": "パンの計画",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "note-b",
+        "title": "ノートB",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      },
+      {
+        "id": "mentions-hub",
+        "title": "つながりの見本",
+        "isCurrent": false,
+        "hop": 1,
+        "isWiki": false
+      }
+    ],
+    "edges": [
+      {
+        "source": "plan-bread",
+        "target": "archived-note",
+        "sourceBlockLabel": "table",
+        "relation": "reference"
+      },
+      {
+        "source": "archived-note",
+        "target": "note-b",
+        "sourceBlockLabel": "しまったメモのメモ",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "archived-note",
+        "sourceBlockLabel": "@しまったメモ",
+        "relation": "reference"
+      },
+      {
+        "source": "mentions-hub",
+        "target": "note-b",
+        "sourceBlockLabel": "参照: @ノートB",
+        "relation": "reference"
+      }
+    ]
+  }
+}

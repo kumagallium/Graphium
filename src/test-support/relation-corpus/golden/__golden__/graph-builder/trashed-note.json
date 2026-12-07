@@ -1,0 +1,38 @@
+{
+  "noteGraph": {
+    "nodes": [
+      {
+        "id": "trashed-note",
+        "title": "不明なノート",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      }
+    ],
+    "edges": []
+  },
+  "noteGraphWithMemos": {
+    "nodes": [
+      {
+        "id": "trashed-note",
+        "title": "不明なノート",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      }
+    ],
+    "edges": []
+  },
+  "oneHop": {
+    "nodes": [
+      {
+        "id": "trashed-note",
+        "title": "不明なノート",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      }
+    ],
+    "edges": []
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "app": {
+    "hash": "hash-of-origin-multi",
+    "title": "出どころが多いノート",
+    "updatedAt": "2026-03-02T10:32:00.000Z",
+    "createdAt": "2026-03-01T09:05:00.000Z",
+    "author": "共有した人",
+    "headings": [],
+    "labels": [],
+    "process": null,
+    "citedSharedIds": [],
+    "forkedFromSharedId": "shared-fork-1",
+    "templateFromSharedId": "shared-tpl-1"
+  },
+  "raw": "<app と同じ>"
+}

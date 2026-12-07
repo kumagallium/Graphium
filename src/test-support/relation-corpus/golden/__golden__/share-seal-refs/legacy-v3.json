@@ -1,0 +1,17 @@
+{
+  "referencedSourceIds": {
+    "app": [
+      "claim-gluten"
+    ],
+    "raw": "<app と同じ>"
+  },
+  "sealMediaRefs": {
+    "serverFs": {
+      "file-pdf-1": []
+    },
+    "filesystem": {
+      "file-pdf-1": []
+    }
+  },
+  "blockMediaNames": {}
+}

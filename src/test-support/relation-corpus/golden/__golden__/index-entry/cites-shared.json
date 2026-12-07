@@ -1,0 +1,35 @@
+{
+  "entry": {
+    "app": {
+      "noteId": "cites-shared",
+      "title": "共有を引用したノート",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-03-02T10:31:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "labels": [],
+      "outgoingLinks": [],
+      "templateFrom": {
+        "kind": "shared",
+        "id": "shared-of-origin-fork"
+      },
+      "kind": "note"
+    },
+    "raw": {
+      "noteId": "cites-shared",
+      "title": "共有を引用したノート",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-04-01T00:00:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "labels": [],
+      "outgoingLinks": [],
+      "templateFrom": {
+        "kind": "shared",
+        "id": "shared-of-origin-fork"
+      },
+      "kind": "note"
+    }
+  },
+  "incomingReferences": []
+}

@@ -1,0 +1,15 @@
+{
+  "app": {
+    "hash": "hash-of-origin-fork",
+    "title": "共有ノートの写し",
+    "updatedAt": "2026-03-02T10:32:00.000Z",
+    "createdAt": "2026-03-01T09:05:00.000Z",
+    "author": "共有した人",
+    "headings": [],
+    "labels": [],
+    "process": null,
+    "citedSharedIds": [],
+    "forkedFromSharedId": "shared-note-7"
+  },
+  "raw": "<app と同じ>"
+}

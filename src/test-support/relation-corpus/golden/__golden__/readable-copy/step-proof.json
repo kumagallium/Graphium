@@ -1,0 +1,500 @@
+{
+  "default": {
+    "@context": [
+      {
+        "prov": "http://www.w3.org/ns/prov#",
+        "xsd": "http://www.w3.org/2001/XMLSchema#",
+        "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+        "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+        "graphium": "https://kumagallium.github.io/Graphium/ns#",
+        "foaf": "http://xmlns.com/foaf/0.1/",
+        "dcterms": "http://purl.org/dc/terms/",
+        "Entity": "prov:Entity",
+        "Activity": "prov:Activity",
+        "Agent": "prov:Agent",
+        "Bundle": "prov:Bundle",
+        "Usage": "prov:Usage",
+        "Generation": "prov:Generation",
+        "Derivation": "prov:Derivation",
+        "Association": "prov:Association",
+        "Attribution": "prov:Attribution",
+        "label": {
+          "@id": "rdfs:label"
+        },
+        "type": {
+          "@id": "rdf:type",
+          "@type": "@id"
+        },
+        "activity": {
+          "@id": "prov:activity",
+          "@type": "@id"
+        },
+        "entity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "agent": {
+          "@id": "prov:agent",
+          "@type": "@id"
+        },
+        "usedEntity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "generatedEntity": {
+          "@reverse": "prov:qualifiedDerivation",
+          "@type": "@id"
+        },
+        "startTime": {
+          "@id": "prov:startedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "endTime": {
+          "@id": "prov:endedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "p-plan": "http://purl.org/net/p-plan#",
+        "oa": "http://www.w3.org/ns/oa#",
+        "dc": "http://purl.org/dc/elements/1.1/",
+        "owl": "http://www.w3.org/2002/07/owl#"
+      },
+      "https://openprovenance.org/prov-jsonld/context.jsonld"
+    ],
+    "@graph": [
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-proof",
+        "label": [
+          {
+            "@value": "発酵"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/plan-bread"
+        }
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-proof/text/00182f0f2b1b6ad17f3aa3ed658509f89aa2f9d343d8c02ea0c9f61eb6040a87",
+        "prov:specializationOf": {
+          "@id": "graphium:note/step-proof"
+        },
+        "prov:value": "一次発酵\n生地 を 発酵器 で 60 分寝かせる\nガス抜き\n軽く押してガスを抜き、丸めた生地",
+        "dc:format": "text/plain",
+        "label": [
+          {
+            "@value": "発酵"
+          }
+        ],
+        "prov:generatedAtTime": {
+          "@value": "2026-03-02T10:30:00.000Z",
+          "@type": "xsd:dateTime"
+        }
+      },
+      {
+        "@type": "Activity",
+        "@id": "graphium:note/step-proof/activity_s-proof",
+        "label": [
+          {
+            "@value": "一次発酵"
+          }
+        ],
+        "rdfs:comment": "生地 を 発酵器 で 60 分寝かせる",
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/step-proof"
+        },
+        "graphium:blockId": "s-proof"
+      },
+      {
+        "@type": "Usage",
+        "@id": "_:note_step_proof_usage_activity_s-proof_inline_material_ent_dough_in",
+        "activity": "graphium:note/step-proof/activity_s-proof",
+        "entity": "graphium:note/step-proof/inline_material_ent_dough_in"
+      },
+      {
+        "@type": "Usage",
+        "@id": "_:note_step_proof_usage_activity_s-proof_inline_tool_ent_proofer",
+        "activity": "graphium:note/step-proof/activity_s-proof",
+        "entity": "graphium:note/step-proof/inline_tool_ent_proofer"
+      },
+      {
+        "@type": "Activity",
+        "@id": "graphium:note/step-proof/activity_s-proof2",
+        "label": [
+          {
+            "@value": "ガス抜き"
+          }
+        ],
+        "rdfs:comment": "軽く押してガスを抜き、丸めた生地",
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/step-proof"
+        },
+        "graphium:blockId": "s-proof2"
+      },
+      {
+        "@type": "Usage",
+        "@id": "_:note_step_proof_usage_activity_s-proof2_result_synthetic_s-proof",
+        "activity": "graphium:note/step-proof/activity_s-proof2",
+        "entity": "graphium:note/step-proof/result_synthetic_s-proof"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-proof/inline_material_ent_dough_in",
+        "label": [
+          {
+            "@value": "生地"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/step-proof"
+        },
+        "type": [
+          {
+            "@value": "material"
+          }
+        ],
+        "graphium:blockId": "p-proof-1",
+        "graphium:phase": "execution",
+        "graphium:entityType": "material"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-proof/inline_tool_ent_proofer",
+        "label": [
+          {
+            "@value": "発酵器"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/step-proof"
+        },
+        "type": [
+          {
+            "@value": "tool"
+          }
+        ],
+        "graphium:blockId": "p-proof-1",
+        "graphium:phase": "execution",
+        "graphium:entityType": "tool"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-proof/inline_output_ent_round",
+        "label": [
+          {
+            "@value": "丸めた生地"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/step-proof"
+        },
+        "graphium:blockId": "p-proof-2",
+        "graphium:phase": "execution"
+      },
+      {
+        "@type": "Generation",
+        "@id": "_:note_step_proof_generation_inline_output_ent_round_activity_s-proof2",
+        "entity": "graphium:note/step-proof/inline_output_ent_round",
+        "activity": "graphium:note/step-proof/activity_s-proof2"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-proof/result_synthetic_s-proof",
+        "label": [
+          {
+            "@value": "一次発酵 の結果"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/step-proof"
+        },
+        "graphium:blockId": "s-proof"
+      },
+      {
+        "@type": "Generation",
+        "@id": "_:note_step_proof_generation_result_synthetic_s-proof_activity_s-proof",
+        "entity": "graphium:note/step-proof/result_synthetic_s-proof",
+        "activity": "graphium:note/step-proof/activity_s-proof"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-knead/output/ent_dough",
+        "label": [
+          {
+            "@value": "生地"
+          }
+        ],
+        "graphium:external": true,
+        "graphium:sourceNoteId": "step-knead",
+        "graphium:sourceStepId": "p-knead-1",
+        "graphium:sourceNoteTitle": "仕込み",
+        "graphium:sourceStepTitle": "こねる"
+      },
+      {
+        "@type": "Usage",
+        "@id": "_:note_step_proof_cross_note_usage_activity_s-proof_graphium%3Anote%2Fstep-knead%2Foutput%2Fent_dough",
+        "activity": "graphium:note/step-proof/activity_s-proof",
+        "entity": "graphium:note/step-knead/output/ent_dough"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/plan-bread",
+        "label": [
+          {
+            "@value": "plan-bread"
+          }
+        ],
+        "graphium:external": true
+      }
+    ]
+  },
+  "hiddenSources": {
+    "@context": [
+      {
+        "prov": "http://www.w3.org/ns/prov#",
+        "xsd": "http://www.w3.org/2001/XMLSchema#",
+        "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+        "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+        "graphium": "https://kumagallium.github.io/Graphium/ns#",
+        "foaf": "http://xmlns.com/foaf/0.1/",
+        "dcterms": "http://purl.org/dc/terms/",
+        "Entity": "prov:Entity",
+        "Activity": "prov:Activity",
+        "Agent": "prov:Agent",
+        "Bundle": "prov:Bundle",
+        "Usage": "prov:Usage",
+        "Generation": "prov:Generation",
+        "Derivation": "prov:Derivation",
+        "Association": "prov:Association",
+        "Attribution": "prov:Attribution",
+        "label": {
+          "@id": "rdfs:label"
+        },
+        "type": {
+          "@id": "rdf:type",
+          "@type": "@id"
+        },
+        "activity": {
+          "@id": "prov:activity",
+          "@type": "@id"
+        },
+        "entity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "agent": {
+          "@id": "prov:agent",
+          "@type": "@id"
+        },
+        "usedEntity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "generatedEntity": {
+          "@reverse": "prov:qualifiedDerivation",
+          "@type": "@id"
+        },
+        "startTime": {
+          "@id": "prov:startedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "endTime": {
+          "@id": "prov:endedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "p-plan": "http://purl.org/net/p-plan#",
+        "oa": "http://www.w3.org/ns/oa#",
+        "dc": "http://purl.org/dc/elements/1.1/",
+        "owl": "http://www.w3.org/2002/07/owl#"
+      },
+      "https://openprovenance.org/prov-jsonld/context.jsonld"
+    ],
+    "@graph": [
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-proof",
+        "label": [
+          {
+            "@value": "発酵"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/plan-bread"
+        }
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-proof/text/00182f0f2b1b6ad17f3aa3ed658509f89aa2f9d343d8c02ea0c9f61eb6040a87",
+        "prov:specializationOf": {
+          "@id": "graphium:note/step-proof"
+        },
+        "prov:value": "一次発酵\n生地 を 発酵器 で 60 分寝かせる\nガス抜き\n軽く押してガスを抜き、丸めた生地",
+        "dc:format": "text/plain",
+        "label": [
+          {
+            "@value": "発酵"
+          }
+        ],
+        "prov:generatedAtTime": {
+          "@value": "2026-03-02T10:30:00.000Z",
+          "@type": "xsd:dateTime"
+        }
+      },
+      {
+        "@type": "Activity",
+        "@id": "graphium:note/step-proof/activity_s-proof",
+        "label": [
+          {
+            "@value": "一次発酵"
+          }
+        ],
+        "rdfs:comment": "生地 を 発酵器 で 60 分寝かせる",
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/step-proof"
+        },
+        "graphium:blockId": "s-proof"
+      },
+      {
+        "@type": "Usage",
+        "@id": "_:note_step_proof_usage_activity_s-proof_inline_material_ent_dough_in",
+        "activity": "graphium:note/step-proof/activity_s-proof",
+        "entity": "graphium:note/step-proof/inline_material_ent_dough_in"
+      },
+      {
+        "@type": "Usage",
+        "@id": "_:note_step_proof_usage_activity_s-proof_inline_tool_ent_proofer",
+        "activity": "graphium:note/step-proof/activity_s-proof",
+        "entity": "graphium:note/step-proof/inline_tool_ent_proofer"
+      },
+      {
+        "@type": "Activity",
+        "@id": "graphium:note/step-proof/activity_s-proof2",
+        "label": [
+          {
+            "@value": "ガス抜き"
+          }
+        ],
+        "rdfs:comment": "軽く押してガスを抜き、丸めた生地",
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/step-proof"
+        },
+        "graphium:blockId": "s-proof2"
+      },
+      {
+        "@type": "Usage",
+        "@id": "_:note_step_proof_usage_activity_s-proof2_result_synthetic_s-proof",
+        "activity": "graphium:note/step-proof/activity_s-proof2",
+        "entity": "graphium:note/step-proof/result_synthetic_s-proof"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-proof/inline_material_ent_dough_in",
+        "label": [
+          {
+            "@value": "生地"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/step-proof"
+        },
+        "type": [
+          {
+            "@value": "material"
+          }
+        ],
+        "graphium:blockId": "p-proof-1",
+        "graphium:phase": "execution",
+        "graphium:entityType": "material"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-proof/inline_tool_ent_proofer",
+        "label": [
+          {
+            "@value": "発酵器"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/step-proof"
+        },
+        "type": [
+          {
+            "@value": "tool"
+          }
+        ],
+        "graphium:blockId": "p-proof-1",
+        "graphium:phase": "execution",
+        "graphium:entityType": "tool"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-proof/inline_output_ent_round",
+        "label": [
+          {
+            "@value": "丸めた生地"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/step-proof"
+        },
+        "graphium:blockId": "p-proof-2",
+        "graphium:phase": "execution"
+      },
+      {
+        "@type": "Generation",
+        "@id": "_:note_step_proof_generation_inline_output_ent_round_activity_s-proof2",
+        "entity": "graphium:note/step-proof/inline_output_ent_round",
+        "activity": "graphium:note/step-proof/activity_s-proof2"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-proof/result_synthetic_s-proof",
+        "label": [
+          {
+            "@value": "一次発酵 の結果"
+          }
+        ],
+        "dcterms:isPartOf": {
+          "@id": "graphium:note/step-proof"
+        },
+        "graphium:blockId": "s-proof"
+      },
+      {
+        "@type": "Generation",
+        "@id": "_:note_step_proof_generation_result_synthetic_s-proof_activity_s-proof",
+        "entity": "graphium:note/step-proof/result_synthetic_s-proof",
+        "activity": "graphium:note/step-proof/activity_s-proof"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-knead/output/ent_dough",
+        "label": [
+          {
+            "@value": "生地"
+          }
+        ],
+        "graphium:external": true,
+        "graphium:sourceNoteId": "step-knead",
+        "graphium:sourceStepId": "p-knead-1",
+        "graphium:sourceNoteTitle": "仕込み",
+        "graphium:sourceStepTitle": "こねる"
+      },
+      {
+        "@type": "Usage",
+        "@id": "_:note_step_proof_cross_note_usage_activity_s-proof_graphium%3Anote%2Fstep-knead%2Foutput%2Fent_dough",
+        "activity": "graphium:note/step-proof/activity_s-proof",
+        "entity": "graphium:note/step-knead/output/ent_dough"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/plan-bread",
+        "label": [
+          {
+            "@value": "plan-bread"
+          }
+        ],
+        "graphium:external": true
+      }
+    ]
+  }
+}

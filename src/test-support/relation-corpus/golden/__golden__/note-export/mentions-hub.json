@@ -1,0 +1,864 @@
+{
+  "app": {
+    "@context": [
+      {
+        "prov": "http://www.w3.org/ns/prov#",
+        "xsd": "http://www.w3.org/2001/XMLSchema#",
+        "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+        "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+        "graphium": "https://kumagallium.github.io/Graphium/ns#",
+        "foaf": "http://xmlns.com/foaf/0.1/",
+        "dcterms": "http://purl.org/dc/terms/",
+        "Entity": "prov:Entity",
+        "Activity": "prov:Activity",
+        "Agent": "prov:Agent",
+        "Bundle": "prov:Bundle",
+        "Usage": "prov:Usage",
+        "Generation": "prov:Generation",
+        "Derivation": "prov:Derivation",
+        "Association": "prov:Association",
+        "Attribution": "prov:Attribution",
+        "label": {
+          "@id": "rdfs:label"
+        },
+        "type": {
+          "@id": "rdf:type",
+          "@type": "@id"
+        },
+        "activity": {
+          "@id": "prov:activity",
+          "@type": "@id"
+        },
+        "entity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "agent": {
+          "@id": "prov:agent",
+          "@type": "@id"
+        },
+        "usedEntity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "generatedEntity": {
+          "@reverse": "prov:qualifiedDerivation",
+          "@type": "@id"
+        },
+        "startTime": {
+          "@id": "prov:startedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "endTime": {
+          "@id": "prov:endedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "p-plan": "http://purl.org/net/p-plan#",
+        "oa": "http://www.w3.org/ns/oa#",
+        "dc": "http://purl.org/dc/elements/1.1/",
+        "owl": "http://www.w3.org/2002/07/owl#"
+      },
+      "https://openprovenance.org/prov-jsonld/context.jsonld"
+    ],
+    "@graph": [
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/mentions-hub",
+        "label": [
+          {
+            "@value": "つながりの見本"
+          }
+        ],
+        "prov:wasInfluencedBy": [
+          {
+            "@id": "graphium:pdf/file-pdf-1"
+          },
+          {
+            "@id": "graphium:image/file-img-2"
+          },
+          {
+            "@id": "graphium:other/url%3Ahttps%3A%2F%2Fexample.com%2Farticle"
+          },
+          {
+            "@id": "graphium:note/claim-gluten"
+          },
+          {
+            "@id": "graphium:data/file-csv-1"
+          },
+          {
+            "@id": "graphium:note/ghost-note"
+          },
+          {
+            "@id": "graphium:note/claim-trashed"
+          },
+          {
+            "@id": "graphium:note/claim-archived"
+          },
+          {
+            "@id": "graphium:note/url%3Ahttps%3A%2F%2Fexample.com%2Flinked-only"
+          },
+          {
+            "@id": "graphium:note/chat%3Achat-1"
+          },
+          {
+            "@id": "graphium:note/memo%3Amemo-1"
+          },
+          {
+            "@id": "graphium:document/file-doc-1"
+          },
+          {
+            "@id": "graphium:conversation/conv-claude-code-sess1"
+          },
+          {
+            "@id": "graphium:note/shared%3Ashared-9"
+          }
+        ],
+        "dcterms:references": [
+          {
+            "@id": "graphium:note/note-a"
+          },
+          {
+            "@id": "graphium:note/archived-note"
+          },
+          {
+            "@id": "graphium:note/note-b"
+          },
+          {
+            "@id": "graphium:note/note-c"
+          }
+        ]
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/mentions-hub/text/2cc947b04911a158ed6e6481faf0666a0657f7d5c4f34e335c9010e686f6f617",
+        "prov:specializationOf": {
+          "@id": "graphium:note/mentions-hub"
+        },
+        "prov:value": "参照: @ノートA\n参照: @ノートB\nノートCのことは文字では書いていない\n@グルテン の話\n@パンの本.pdf\n@焼成温度.csv\n画像を引用した\n@捨てたメモ\n@消えたノート\n@しまったメモ\n@捨てた知見 と @しまった知見\n外の資料を引いた\n名前 | メモ\nサンプルA | @ノートA と レシピ\nサンプルB | なし",
+        "dc:format": "text/plain",
+        "label": [
+          {
+            "@value": "つながりの見本"
+          }
+        ],
+        "prov:generatedAtTime": {
+          "@value": "2026-03-02T10:30:00.000Z",
+          "@type": "xsd:dateTime"
+        }
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:other/url%3Ahttps%3A%2F%2Fexample.com%2Farticle",
+        "label": [
+          {
+            "@value": "url:https://example.com/article"
+          }
+        ],
+        "graphium:sourceKind": "other",
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/claim-gluten",
+        "label": [
+          {
+            "@value": "グルテンが粘りを作る"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:data/file-csv-1",
+        "label": [
+          {
+            "@value": "file-csv-1"
+          }
+        ],
+        "graphium:sourceKind": "data",
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/ghost-note",
+        "label": [
+          {
+            "@value": "消えたノート"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/claim-trashed",
+        "label": [
+          {
+            "@value": "捨てた知見"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/claim-archived",
+        "label": [
+          {
+            "@value": "しまった知見"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/url%3Ahttps%3A%2F%2Fexample.com%2Flinked-only",
+        "label": [
+          {
+            "@value": "url:https://example.com/linked-only"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/chat%3Achat-1",
+        "label": [
+          {
+            "@value": "chat:chat-1"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/memo%3Amemo-1",
+        "label": [
+          {
+            "@value": "memo:memo-1"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:document/file-doc-1",
+        "label": [
+          {
+            "@value": "file-doc-1"
+          }
+        ],
+        "graphium:sourceKind": "document",
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:conversation/conv-claude-code-sess1",
+        "label": [
+          {
+            "@value": "conv-claude-code-sess1"
+          }
+        ],
+        "graphium:sourceKind": "conversation",
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/shared%3Ashared-9",
+        "label": [
+          {
+            "@value": "shared:shared-9"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/note-a",
+        "label": [
+          {
+            "@value": "ノートA"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/archived-note",
+        "label": [
+          {
+            "@value": "しまったメモ"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/note-b",
+        "label": [
+          {
+            "@value": "ノートB"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/note-c",
+        "label": [
+          {
+            "@value": "note-c"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": [
+          "Agent",
+          "prov:Person"
+        ],
+        "@id": "graphium:agent/person/anonymous"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:pdf/file-pdf-1",
+        "label": [
+          {
+            "@value": "パンの本.pdf"
+          }
+        ],
+        "graphium:sourceKind": "pdf",
+        "dc:format": "application/pdf",
+        "dc:creator": [
+          "作者A"
+        ],
+        "dc:date": "2020"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:image/file-img-2",
+        "label": [
+          {
+            "@value": "断面.png"
+          }
+        ],
+        "graphium:sourceKind": "image",
+        "dc:format": "image/png"
+      },
+      {
+        "@type": [
+          "oa:Annotation",
+          "Entity"
+        ],
+        "@id": "graphium:memo/memo-1",
+        "oa:motivatedBy": [
+          {
+            "@id": "oa:highlighting"
+          },
+          {
+            "@id": "oa:commenting"
+          }
+        ],
+        "oa:hasBody": {
+          "@type": "oa:TextualBody",
+          "rdf:value": "生地は耳たぶくらいの固さ",
+          "dc:format": "text/plain"
+        },
+        "oa:hasTarget": [
+          {
+            "@type": "oa:SpecificResource",
+            "oa:hasSource": {
+              "@id": "graphium:note/mentions-hub"
+            },
+            "oa:hasSelector": [
+              {
+                "@type": "oa:FragmentSelector",
+                "rdf:value": "p-m-pdf",
+                "dcterms:conformsTo": {
+                  "@id": "https://kumagallium.github.io/Graphium/ns#block-id"
+                }
+              },
+              {
+                "@type": "oa:CssSelector",
+                "rdf:value": "[data-id=\"p-m-pdf\"]"
+              }
+            ],
+            "graphium:blockText": "パンの本.pdf"
+          },
+          {
+            "@type": "oa:SpecificResource",
+            "oa:hasSource": {
+              "@id": "graphium:pdf/file-pdf-1"
+            },
+            "oa:hasSelector": {
+              "@type": "oa:FragmentSelector",
+              "rdf:value": "page=3",
+              "dcterms:conformsTo": {
+                "@id": "http://tools.ietf.org/rfc/rfc3778"
+              },
+              "oa:refinedBy": {
+                "@type": "oa:TextQuoteSelector",
+                "oa:exact": "耳たぶくらいの固さ",
+                "oa:prefix": "生地は"
+              }
+            }
+          }
+        ],
+        "dcterms:created": {
+          "@value": "2026-03-01T08:00:00.000Z",
+          "@type": "xsd:dateTime"
+        },
+        "prov:generatedAtTime": {
+          "@value": "2026-03-01T08:00:00.000Z",
+          "@type": "xsd:dateTime"
+        },
+        "dcterms:creator": {
+          "@id": "graphium:agent/person/anonymous"
+        },
+        "prov:wasAttributedTo": {
+          "@id": "graphium:agent/person/anonymous"
+        }
+      },
+      {
+        "@type": "prov:SoftwareAgent",
+        "@id": "graphium:generator",
+        "label": [
+          {
+            "@value": "Graphium"
+          }
+        ],
+        "graphium:appVersion": "<appVersion>",
+        "graphium:projectionVersion": 5
+      }
+    ]
+  },
+  "mcp": {
+    "@context": [
+      {
+        "prov": "http://www.w3.org/ns/prov#",
+        "xsd": "http://www.w3.org/2001/XMLSchema#",
+        "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+        "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+        "graphium": "https://kumagallium.github.io/Graphium/ns#",
+        "foaf": "http://xmlns.com/foaf/0.1/",
+        "dcterms": "http://purl.org/dc/terms/",
+        "Entity": "prov:Entity",
+        "Activity": "prov:Activity",
+        "Agent": "prov:Agent",
+        "Bundle": "prov:Bundle",
+        "Usage": "prov:Usage",
+        "Generation": "prov:Generation",
+        "Derivation": "prov:Derivation",
+        "Association": "prov:Association",
+        "Attribution": "prov:Attribution",
+        "label": {
+          "@id": "rdfs:label"
+        },
+        "type": {
+          "@id": "rdf:type",
+          "@type": "@id"
+        },
+        "activity": {
+          "@id": "prov:activity",
+          "@type": "@id"
+        },
+        "entity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "agent": {
+          "@id": "prov:agent",
+          "@type": "@id"
+        },
+        "usedEntity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "generatedEntity": {
+          "@reverse": "prov:qualifiedDerivation",
+          "@type": "@id"
+        },
+        "startTime": {
+          "@id": "prov:startedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "endTime": {
+          "@id": "prov:endedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "p-plan": "http://purl.org/net/p-plan#",
+        "oa": "http://www.w3.org/ns/oa#",
+        "dc": "http://purl.org/dc/elements/1.1/",
+        "owl": "http://www.w3.org/2002/07/owl#"
+      },
+      "https://openprovenance.org/prov-jsonld/context.jsonld"
+    ],
+    "@graph": [
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/mentions-hub",
+        "label": [
+          {
+            "@value": "つながりの見本"
+          }
+        ],
+        "prov:wasInfluencedBy": [
+          {
+            "@id": "graphium:pdf/file-pdf-1"
+          },
+          {
+            "@id": "graphium:image/file-img-2"
+          },
+          {
+            "@id": "graphium:other/url%3Ahttps%3A%2F%2Fexample.com%2Farticle"
+          },
+          {
+            "@id": "graphium:note/claim-gluten"
+          },
+          {
+            "@id": "graphium:data/file-csv-1"
+          },
+          {
+            "@id": "graphium:note/ghost-note"
+          },
+          {
+            "@id": "graphium:note/claim-trashed"
+          },
+          {
+            "@id": "graphium:note/claim-archived"
+          },
+          {
+            "@id": "graphium:note/url%3Ahttps%3A%2F%2Fexample.com%2Flinked-only"
+          },
+          {
+            "@id": "graphium:note/chat%3Achat-1"
+          },
+          {
+            "@id": "graphium:note/memo%3Amemo-1"
+          },
+          {
+            "@id": "graphium:document/file-doc-1"
+          },
+          {
+            "@id": "graphium:conversation/conv-claude-code-sess1"
+          },
+          {
+            "@id": "graphium:note/shared%3Ashared-9"
+          }
+        ],
+        "dcterms:references": [
+          {
+            "@id": "graphium:note/note-a"
+          },
+          {
+            "@id": "graphium:note/archived-note"
+          },
+          {
+            "@id": "graphium:note/note-b"
+          },
+          {
+            "@id": "graphium:note/note-c"
+          }
+        ]
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/mentions-hub/text/2cc947b04911a158ed6e6481faf0666a0657f7d5c4f34e335c9010e686f6f617",
+        "prov:specializationOf": {
+          "@id": "graphium:note/mentions-hub"
+        },
+        "prov:value": "参照: @ノートA\n参照: @ノートB\nノートCのことは文字では書いていない\n@グルテン の話\n@パンの本.pdf\n@焼成温度.csv\n画像を引用した\n@捨てたメモ\n@消えたノート\n@しまったメモ\n@捨てた知見 と @しまった知見\n外の資料を引いた\n名前 | メモ\nサンプルA | @ノートA と レシピ\nサンプルB | なし",
+        "dc:format": "text/plain",
+        "label": [
+          {
+            "@value": "つながりの見本"
+          }
+        ],
+        "prov:generatedAtTime": {
+          "@value": "2026-03-02T10:30:00.000Z",
+          "@type": "xsd:dateTime"
+        }
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:other/url%3Ahttps%3A%2F%2Fexample.com%2Farticle",
+        "label": [
+          {
+            "@value": "url:https://example.com/article"
+          }
+        ],
+        "graphium:sourceKind": "other",
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/claim-gluten",
+        "label": [
+          {
+            "@value": "グルテンが粘りを作る"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:data/file-csv-1",
+        "label": [
+          {
+            "@value": "file-csv-1"
+          }
+        ],
+        "graphium:sourceKind": "data",
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/ghost-note",
+        "label": [
+          {
+            "@value": "消えたノート"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/claim-trashed",
+        "label": [
+          {
+            "@value": "捨てた知見"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/claim-archived",
+        "label": [
+          {
+            "@value": "しまった知見"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/url%3Ahttps%3A%2F%2Fexample.com%2Flinked-only",
+        "label": [
+          {
+            "@value": "url:https://example.com/linked-only"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/chat%3Achat-1",
+        "label": [
+          {
+            "@value": "chat:chat-1"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/memo%3Amemo-1",
+        "label": [
+          {
+            "@value": "memo:memo-1"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:document/file-doc-1",
+        "label": [
+          {
+            "@value": "file-doc-1"
+          }
+        ],
+        "graphium:sourceKind": "document",
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:conversation/conv-claude-code-sess1",
+        "label": [
+          {
+            "@value": "conv-claude-code-sess1"
+          }
+        ],
+        "graphium:sourceKind": "conversation",
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/shared%3Ashared-9",
+        "label": [
+          {
+            "@value": "shared:shared-9"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/note-a",
+        "label": [
+          {
+            "@value": "ノートA"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/archived-note",
+        "label": [
+          {
+            "@value": "しまったメモ"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/note-b",
+        "label": [
+          {
+            "@value": "ノートB"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/note-c",
+        "label": [
+          {
+            "@value": "note-c"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": [
+          "Agent",
+          "prov:Person"
+        ],
+        "@id": "graphium:agent/person/anonymous"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:pdf/file-pdf-1",
+        "label": [
+          {
+            "@value": "パンの本.pdf"
+          }
+        ],
+        "graphium:sourceKind": "pdf",
+        "dc:format": "application/pdf",
+        "dc:creator": [
+          "作者A"
+        ],
+        "dc:date": "2020"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:image/file-img-2",
+        "label": [
+          {
+            "@value": "断面.png"
+          }
+        ],
+        "graphium:sourceKind": "image",
+        "dc:format": "image/png"
+      },
+      {
+        "@type": [
+          "oa:Annotation",
+          "Entity"
+        ],
+        "@id": "graphium:memo/memo-1",
+        "oa:motivatedBy": [
+          {
+            "@id": "oa:highlighting"
+          },
+          {
+            "@id": "oa:commenting"
+          }
+        ],
+        "oa:hasBody": {
+          "@type": "oa:TextualBody",
+          "rdf:value": "生地は耳たぶくらいの固さ",
+          "dc:format": "text/plain"
+        },
+        "oa:hasTarget": [
+          {
+            "@type": "oa:SpecificResource",
+            "oa:hasSource": {
+              "@id": "graphium:note/mentions-hub"
+            },
+            "oa:hasSelector": [
+              {
+                "@type": "oa:FragmentSelector",
+                "rdf:value": "p-m-pdf",
+                "dcterms:conformsTo": {
+                  "@id": "https://kumagallium.github.io/Graphium/ns#block-id"
+                }
+              },
+              {
+                "@type": "oa:CssSelector",
+                "rdf:value": "[data-id=\"p-m-pdf\"]"
+              }
+            ],
+            "graphium:blockText": "パンの本.pdf"
+          },
+          {
+            "@type": "oa:SpecificResource",
+            "oa:hasSource": {
+              "@id": "graphium:pdf/file-pdf-1"
+            },
+            "oa:hasSelector": {
+              "@type": "oa:FragmentSelector",
+              "rdf:value": "page=3",
+              "dcterms:conformsTo": {
+                "@id": "http://tools.ietf.org/rfc/rfc3778"
+              },
+              "oa:refinedBy": {
+                "@type": "oa:TextQuoteSelector",
+                "oa:exact": "耳たぶくらいの固さ",
+                "oa:prefix": "生地は"
+              }
+            }
+          }
+        ],
+        "dcterms:created": {
+          "@value": "2026-03-01T08:00:00.000Z",
+          "@type": "xsd:dateTime"
+        },
+        "prov:generatedAtTime": {
+          "@value": "2026-03-01T08:00:00.000Z",
+          "@type": "xsd:dateTime"
+        },
+        "dcterms:creator": {
+          "@id": "graphium:agent/person/anonymous"
+        },
+        "prov:wasAttributedTo": {
+          "@id": "graphium:agent/person/anonymous"
+        }
+      },
+      {
+        "@type": "prov:SoftwareAgent",
+        "@id": "graphium:generator",
+        "label": [
+          {
+            "@value": "Graphium"
+          }
+        ],
+        "graphium:appVersion": "<appVersion>",
+        "graphium:projectionVersion": 5
+      }
+    ]
+  }
+}

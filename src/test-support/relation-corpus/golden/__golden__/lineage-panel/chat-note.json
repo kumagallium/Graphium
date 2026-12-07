@@ -1,0 +1,38 @@
+{
+  "tree": {
+    "id": "chat-note",
+    "title": "チャットの見本",
+    "navId": "chat-note",
+    "isCurrent": true,
+    "kind": "note",
+    "depth": 0,
+    "relations": [],
+    "parents": []
+  },
+  "stack": {
+    "nodes": {
+      "chat-note": {
+        "id": "chat-note",
+        "title": "チャットの見本",
+        "isCurrent": true,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "chat-note"
+        },
+        "kind": "text",
+        "body": "相談 発酵の時間について相談した"
+      }
+    },
+    "rootId": "chat-note",
+    "initialPath": [
+      "chat-note"
+    ]
+  },
+  "levelFlows": {
+    "chat-note": {
+      "kind": "none"
+    }
+  }
+}

@@ -1,0 +1,127 @@
+{
+  "app": {
+    "@context": {
+      "prov": "http://www.w3.org/ns/prov#",
+      "graphium": "https://kumagallium.github.io/Graphium/ns#",
+      "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+      "xsd": "http://www.w3.org/2001/XMLSchema#"
+    },
+    "@graph": [
+      {
+        "@id": "activity_h-1",
+        "@type": "prov:Activity",
+        "rdfs:label": "発酵",
+        "graphium:blockId": "h-1",
+        "prov:used": [
+          {
+            "@id": "inline_material_ent_p-1"
+          },
+          {
+            "@id": "inline_tool_ent_p-2"
+          }
+        ],
+        "rdfs:comment": "生地\n発酵器\n発酵した生地\n名前\nサンプルB"
+      },
+      {
+        "@id": "inline_material_ent_p-1",
+        "@type": "prov:Entity",
+        "rdfs:label": "生地",
+        "graphium:blockId": "p-1",
+        "graphium:phase": "execution",
+        "graphium:entityType": "material"
+      },
+      {
+        "@id": "inline_tool_ent_p-2",
+        "@type": "prov:Entity",
+        "rdfs:label": "発酵器",
+        "graphium:blockId": "p-2",
+        "graphium:phase": "execution",
+        "graphium:entityType": "tool"
+      },
+      {
+        "@id": "inline_output_ent_p-3",
+        "@type": "prov:Entity",
+        "rdfs:label": "発酵した生地",
+        "graphium:blockId": "p-3",
+        "graphium:phase": "execution",
+        "prov:wasGeneratedBy": [
+          {
+            "@id": "activity_h-1"
+          }
+        ]
+      }
+    ],
+    "graphium:crossNoteLinks": [
+      {
+        "linkId": "ol-2",
+        "type": "informed_by",
+        "sourceBlockId": "h-1",
+        "targetNoteId": "step-knead",
+        "targetBlockId": "",
+        "targetEntityId": "ent_dough",
+        "activityId": "activity_h-1"
+      }
+    ]
+  },
+  "raw": {
+    "@context": {
+      "prov": "http://www.w3.org/ns/prov#",
+      "graphium": "https://kumagallium.github.io/Graphium/ns#",
+      "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+      "xsd": "http://www.w3.org/2001/XMLSchema#"
+    },
+    "@graph": [
+      {
+        "@id": "activity_h-1",
+        "@type": "prov:Activity",
+        "rdfs:label": "発酵",
+        "graphium:blockId": "h-1",
+        "prov:used": [
+          {
+            "@id": "entity_p-1"
+          },
+          {
+            "@id": "entity_p-2"
+          }
+        ],
+        "rdfs:comment": "名前\nサンプルB"
+      },
+      {
+        "@id": "entity_p-1",
+        "@type": "prov:Entity",
+        "rdfs:label": "生地",
+        "graphium:blockId": "p-1",
+        "graphium:entityType": "material"
+      },
+      {
+        "@id": "entity_p-2",
+        "@type": "prov:Entity",
+        "rdfs:label": "発酵器",
+        "graphium:blockId": "p-2",
+        "graphium:entityType": "tool"
+      },
+      {
+        "@id": "result_p-3",
+        "@type": "prov:Entity",
+        "rdfs:label": "発酵した生地",
+        "graphium:blockId": "p-3",
+        "prov:wasGeneratedBy": [
+          {
+            "@id": "activity_h-1"
+          }
+        ]
+      }
+    ],
+    "graphium:crossNoteLinks": [
+      {
+        "linkId": "ol-2",
+        "type": "informed_by",
+        "sourceBlockId": "h-1",
+        "targetNoteId": "step-knead",
+        "targetBlockId": "",
+        "targetEntityId": "ent_dough",
+        "activityId": "activity_h-1"
+      }
+    ]
+  }
+}

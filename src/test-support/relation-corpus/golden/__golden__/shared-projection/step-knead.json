@@ -1,0 +1,166 @@
+{
+  "app": {
+    "hash": "hash-of-step-knead",
+    "title": "仕込み",
+    "updatedAt": "2026-03-02T10:32:00.000Z",
+    "createdAt": "2026-03-01T09:05:00.000Z",
+    "author": "共有した人",
+    "headings": [],
+    "steps": [
+      {
+        "blockId": "s-knead",
+        "text": "こねる"
+      }
+    ],
+    "labels": [],
+    "inlineLabels": [
+      {
+        "blockId": "p-knead-1",
+        "label": "material",
+        "text": "強力粉",
+        "entityId": "ent_flour"
+      },
+      {
+        "blockId": "p-knead-1",
+        "label": "material",
+        "text": "水",
+        "entityId": "ent_water"
+      },
+      {
+        "blockId": "p-knead-1",
+        "label": "tool",
+        "text": "ボウル",
+        "entityId": "ent_bowl"
+      },
+      {
+        "blockId": "p-knead-1",
+        "label": "attribute",
+        "text": "10分",
+        "entityId": "ent_time"
+      },
+      {
+        "blockId": "p-knead-1",
+        "label": "output",
+        "text": "生地",
+        "entityId": "ent_dough"
+      },
+      {
+        "blockId": "img-dough",
+        "label": "output",
+        "text": "生地.png",
+        "entityId": "ent_dough_photo"
+      }
+    ],
+    "process": {
+      "noteId": "shared-of-step-knead",
+      "title": "仕込み",
+      "sourceModifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-03-02T10:32:00.000Z",
+      "projectedAt": "2026-04-01T00:00:00.000Z",
+      "graph": {
+        "steps": [
+          {
+            "id": "s-knead",
+            "name": "こねる",
+            "params": []
+          }
+        ],
+        "edges": [
+          {
+            "id": "used-inline_material_ent_flour->s-knead",
+            "kind": "used",
+            "source": "inline_material_ent_flour",
+            "target": "s-knead"
+          },
+          {
+            "id": "used-inline_material_ent_water->s-knead",
+            "kind": "used",
+            "source": "inline_material_ent_water",
+            "target": "s-knead"
+          },
+          {
+            "id": "used-inline_tool_ent_bowl->s-knead",
+            "kind": "used",
+            "source": "inline_tool_ent_bowl",
+            "target": "s-knead"
+          },
+          {
+            "id": "used-block_p-knead-1->s-knead",
+            "kind": "used",
+            "source": "block_p-knead-1",
+            "target": "s-knead"
+          },
+          {
+            "id": "gen-s-knead->inline_output_ent_dough",
+            "kind": "generates",
+            "source": "s-knead",
+            "target": "inline_output_ent_dough"
+          },
+          {
+            "id": "gen-s-knead->inline_output_ent_dough_photo",
+            "kind": "generates",
+            "source": "s-knead",
+            "target": "inline_output_ent_dough_photo"
+          }
+        ],
+        "entities": [
+          {
+            "id": "inline_material_ent_flour",
+            "label": "強力粉",
+            "kind": "material",
+            "entityId": "ent_flour",
+            "attrs": []
+          },
+          {
+            "id": "inline_material_ent_water",
+            "label": "水",
+            "kind": "material",
+            "entityId": "ent_water",
+            "attrs": []
+          },
+          {
+            "id": "inline_tool_ent_bowl",
+            "label": "ボウル",
+            "kind": "tool",
+            "entityId": "ent_bowl",
+            "attrs": [
+              {
+                "label": "10分",
+                "entityId": "ent_time"
+              }
+            ]
+          },
+          {
+            "id": "block_p-knead-1",
+            "label": "強力粉 300g と 水 を ボウル で混ぜ、10分 こねて",
+            "kind": "block",
+            "attrs": []
+          },
+          {
+            "id": "inline_output_ent_dough",
+            "label": "生地",
+            "kind": "output",
+            "entityId": "ent_dough",
+            "attrs": []
+          },
+          {
+            "id": "inline_output_ent_dough_photo",
+            "label": "生地.png",
+            "kind": "output",
+            "attrs": []
+          }
+        ]
+      },
+      "crossNoteLinks": [],
+      "summary": {
+        "stepCount": 1,
+        "materialCount": 2,
+        "toolCount": 1,
+        "outputCount": 2,
+        "branching": false
+      }
+    },
+    "citedSharedIds": []
+  },
+  "raw": "<app と同じ>"
+}

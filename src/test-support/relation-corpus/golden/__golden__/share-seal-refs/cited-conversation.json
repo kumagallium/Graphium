@@ -1,0 +1,15 @@
+{
+  "referencedSourceIds": {
+    "app": [],
+    "raw": "<app と同じ>"
+  },
+  "sealMediaRefs": {
+    "serverFs": {
+      "conv-claude-code-sess1": []
+    },
+    "filesystem": {
+      "conv-claude-code-sess1": []
+    }
+  },
+  "blockMediaNames": {}
+}

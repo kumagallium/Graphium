@@ -1,0 +1,67 @@
+{
+  "app": {
+    "@context": {
+      "prov": "http://www.w3.org/ns/prov#",
+      "graphium": "https://kumagallium.github.io/Graphium/ns#",
+      "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+      "xsd": "http://www.w3.org/2001/XMLSchema#"
+    },
+    "@graph": [
+      {
+        "@id": "activity_s-bake",
+        "@type": "prov:Activity",
+        "rdfs:label": "焼く",
+        "graphium:blockId": "s-bake",
+        "prov:used": [
+          {
+            "@id": "inline_material_ent_round_in"
+          },
+          {
+            "@id": "inline_tool_ent_oven"
+          }
+        ],
+        "rdfs:comment": "丸めた生地 を オーブン で焼く\n焼き上がり を取り出す"
+      },
+      {
+        "@id": "inline_material_ent_round_in",
+        "@type": "prov:Entity",
+        "rdfs:label": "丸めた生地",
+        "graphium:blockId": "p-bake-1",
+        "graphium:phase": "execution",
+        "graphium:entityType": "material"
+      },
+      {
+        "@id": "inline_tool_ent_oven",
+        "@type": "prov:Entity",
+        "rdfs:label": "オーブン",
+        "graphium:blockId": "p-bake-1",
+        "graphium:phase": "execution",
+        "graphium:entityType": "tool"
+      },
+      {
+        "@id": "inline_output_ent_loaf",
+        "@type": "prov:Entity",
+        "rdfs:label": "焼き上がり",
+        "graphium:blockId": "p-bake-result",
+        "graphium:phase": "execution",
+        "prov:wasGeneratedBy": [
+          {
+            "@id": "activity_s-bake"
+          }
+        ],
+        "prov:wasDerivedFrom": [
+          {
+            "@id": "block_p-bake-1"
+          }
+        ]
+      },
+      {
+        "@id": "block_p-bake-1",
+        "@type": "prov:Entity",
+        "rdfs:label": "丸めた生地 を オーブン で焼く",
+        "graphium:blockId": "p-bake-1"
+      }
+    ]
+  },
+  "raw": "<app と同じ>"
+}

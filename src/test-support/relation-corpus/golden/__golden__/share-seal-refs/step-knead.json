@@ -1,0 +1,17 @@
+{
+  "referencedSourceIds": {
+    "app": [],
+    "raw": "<app と同じ>"
+  },
+  "sealMediaRefs": {
+    "serverFs": {
+      "file-img-1": [
+        "img-dough"
+      ]
+    },
+    "filesystem": {}
+  },
+  "blockMediaNames": {
+    "file-img-1": "生地.png"
+  }
+}

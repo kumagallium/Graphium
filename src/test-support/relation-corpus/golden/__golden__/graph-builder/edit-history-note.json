@@ -1,0 +1,189 @@
+{
+  "noteGraph": {
+    "nodes": [
+      {
+        "id": "edit-history-note",
+        "title": "編集の履歴の見本",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "media:file-img-1",
+        "title": "生地.png",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "media",
+        "externalUrl": "media-server://file-img-1",
+        "mediaFileId": "file-img-1",
+        "mediaType": "image"
+      },
+      {
+        "id": "media:file-img-6",
+        "title": "紙のメモ写真.png",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "media",
+        "externalUrl": "media-server://file-img-6",
+        "mediaFileId": "file-img-6",
+        "mediaType": "image"
+      },
+      {
+        "id": "media:file-aud-3",
+        "title": "声のメモ.m4a",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "media",
+        "externalUrl": "media-server://file-aud-3",
+        "mediaFileId": "file-aud-3",
+        "mediaType": "audio"
+      }
+    ],
+    "edges": [
+      {
+        "source": "media:file-img-1",
+        "target": "edit-history-note",
+        "relation": "used"
+      },
+      {
+        "source": "media:file-img-6",
+        "target": "edit-history-note",
+        "relation": "used"
+      },
+      {
+        "source": "media:file-aud-3",
+        "target": "edit-history-note",
+        "relation": "used"
+      }
+    ]
+  },
+  "noteGraphWithMemos": {
+    "nodes": [
+      {
+        "id": "edit-history-note",
+        "title": "編集の履歴の見本",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "media:file-img-1",
+        "title": "生地.png",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "media",
+        "externalUrl": "media-server://file-img-1",
+        "mediaFileId": "file-img-1",
+        "mediaType": "image"
+      },
+      {
+        "id": "media:file-img-6",
+        "title": "紙のメモ写真.png",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "media",
+        "externalUrl": "media-server://file-img-6",
+        "mediaFileId": "file-img-6",
+        "mediaType": "image"
+      },
+      {
+        "id": "media:file-aud-3",
+        "title": "声のメモ.m4a",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "media",
+        "externalUrl": "media-server://file-aud-3",
+        "mediaFileId": "file-aud-3",
+        "mediaType": "audio"
+      },
+      {
+        "id": "memo:memo-4",
+        "title": "紙に書いてあった配合",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "memo"
+      }
+    ],
+    "edges": [
+      {
+        "source": "media:file-img-1",
+        "target": "edit-history-note",
+        "relation": "used"
+      },
+      {
+        "source": "media:file-img-6",
+        "target": "edit-history-note",
+        "relation": "used"
+      },
+      {
+        "source": "media:file-aud-3",
+        "target": "edit-history-note",
+        "relation": "used"
+      },
+      {
+        "source": "memo:memo-4",
+        "target": "media:file-img-6",
+        "relation": "used",
+        "weak": true
+      }
+    ]
+  },
+  "oneHop": {
+    "nodes": [
+      {
+        "id": "edit-history-note",
+        "title": "編集の履歴の見本",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "media:file-img-1",
+        "title": "生地.png",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "media",
+        "externalUrl": "media-server://file-img-1",
+        "mediaFileId": "file-img-1",
+        "mediaType": "image"
+      },
+      {
+        "id": "media:file-img-6",
+        "title": "紙のメモ写真.png",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "media",
+        "externalUrl": "media-server://file-img-6",
+        "mediaFileId": "file-img-6",
+        "mediaType": "image"
+      },
+      {
+        "id": "media:file-aud-3",
+        "title": "声のメモ.m4a",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "media",
+        "externalUrl": "media-server://file-aud-3",
+        "mediaFileId": "file-aud-3",
+        "mediaType": "audio"
+      }
+    ],
+    "edges": [
+      {
+        "source": "media:file-img-1",
+        "target": "edit-history-note",
+        "relation": "used"
+      },
+      {
+        "source": "media:file-img-6",
+        "target": "edit-history-note",
+        "relation": "used"
+      },
+      {
+        "source": "media:file-aud-3",
+        "target": "edit-history-note",
+        "relation": "used"
+      }
+    ]
+  }
+}

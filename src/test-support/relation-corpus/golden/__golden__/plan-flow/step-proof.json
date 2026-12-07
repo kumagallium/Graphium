@@ -1,0 +1,29 @@
+{
+  "rows": [],
+  "flow": {
+    "graph": {
+      "steps": [],
+      "entities": [],
+      "edges": []
+    },
+    "truncated": false,
+    "brokenCount": 0,
+    "unresolvedPlanned": []
+  },
+  "operationNoteIds": [
+    "step-knead"
+  ],
+  "planNotesOfThis": [
+    "plan-bread"
+  ],
+  "crossNoteReferencesToThis": [
+    {
+      "fromNoteId": "step-bake",
+      "linkId": "pl-cross-noent"
+    },
+    {
+      "fromNoteId": "multi-page",
+      "linkId": "mpl-1"
+    }
+  ]
+}

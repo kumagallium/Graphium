@@ -1,0 +1,456 @@
+{
+  "app": {
+    "@context": [
+      {
+        "prov": "http://www.w3.org/ns/prov#",
+        "xsd": "http://www.w3.org/2001/XMLSchema#",
+        "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+        "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+        "graphium": "https://kumagallium.github.io/Graphium/ns#",
+        "foaf": "http://xmlns.com/foaf/0.1/",
+        "dcterms": "http://purl.org/dc/terms/",
+        "Entity": "prov:Entity",
+        "Activity": "prov:Activity",
+        "Agent": "prov:Agent",
+        "Bundle": "prov:Bundle",
+        "Usage": "prov:Usage",
+        "Generation": "prov:Generation",
+        "Derivation": "prov:Derivation",
+        "Association": "prov:Association",
+        "Attribution": "prov:Attribution",
+        "label": {
+          "@id": "rdfs:label"
+        },
+        "type": {
+          "@id": "rdf:type",
+          "@type": "@id"
+        },
+        "activity": {
+          "@id": "prov:activity",
+          "@type": "@id"
+        },
+        "entity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "agent": {
+          "@id": "prov:agent",
+          "@type": "@id"
+        },
+        "usedEntity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "generatedEntity": {
+          "@reverse": "prov:qualifiedDerivation",
+          "@type": "@id"
+        },
+        "startTime": {
+          "@id": "prov:startedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "endTime": {
+          "@id": "prov:endedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "p-plan": "http://purl.org/net/p-plan#",
+        "oa": "http://www.w3.org/ns/oa#",
+        "dc": "http://purl.org/dc/elements/1.1/",
+        "owl": "http://www.w3.org/2002/07/owl#"
+      },
+      "https://openprovenance.org/prov-jsonld/context.jsonld"
+    ],
+    "@graph": [
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/future-wiki",
+        "label": [
+          {
+            "@value": "知らない欄のある知見"
+          }
+        ],
+        "prov:wasInfluencedBy": [
+          {
+            "@id": "graphium:note/step-knead"
+          }
+        ]
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/future-wiki/text/e44d51de16900d4cdb961a22fed793d58c79678f704f5db13d4cbd303c793fba",
+        "prov:specializationOf": {
+          "@id": "graphium:note/future-wiki"
+        },
+        "prov:value": "知見の本文",
+        "dc:format": "text/plain",
+        "label": [
+          {
+            "@value": "知らない欄のある知見"
+          }
+        ],
+        "prov:generatedAtTime": {
+          "@value": "2026-03-02T10:30:00.000Z",
+          "@type": "xsd:dateTime"
+        }
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:wiki/%E7%9F%A5%E3%82%89%E3%81%AA%E3%81%84%E6%AC%84%E3%81%AE%E3%81%82%E3%82%8B%E7%9F%A5%E8%A6%8B",
+        "label": [
+          {
+            "@value": "知らない欄のある知見"
+          }
+        ],
+        "graphium:wikiKind": "claim",
+        "graphium:wikiStatus": "active",
+        "graphium:generatedAt": "2026-03-01T09:00:00.000Z",
+        "graphium:generatedBy": "assistant-model",
+        "graphium:noteId": "future-wiki"
+      },
+      {
+        "@type": "Derivation",
+        "@id": "_:wiki_deriv_%E7%9F%A5%E3%82%89%E3%81%AA%E3%81%84%E6%AC%84%E3%81%AE%E3%81%82%E3%82%8B%E7%9F%A5%E8%A6%8B_step-knead",
+        "generatedEntity": "graphium:wiki/%E7%9F%A5%E3%82%89%E3%81%AA%E3%81%84%E6%AC%84%E3%81%AE%E3%81%82%E3%82%8B%E7%9F%A5%E8%A6%8B",
+        "usedEntity": "graphium:note/step-knead"
+      },
+      {
+        "@type": "Derivation",
+        "@id": "_:wiki_deriv_%E7%9F%A5%E3%82%89%E3%81%AA%E3%81%84%E6%AC%84%E3%81%AE%E3%81%82%E3%82%8B%E7%9F%A5%E8%A6%8B_pdf%3Afile-pdf-1",
+        "generatedEntity": "graphium:wiki/%E7%9F%A5%E3%82%89%E3%81%AA%E3%81%84%E6%AC%84%E3%81%AE%E3%81%82%E3%82%8B%E7%9F%A5%E8%A6%8B",
+        "usedEntity": "graphium:pdf/file-pdf-1"
+      },
+      {
+        "@type": "Attribution",
+        "@id": "_:wiki_attr_%E7%9F%A5%E3%82%89%E3%81%AA%E3%81%84%E6%AC%84%E3%81%AE%E3%81%82%E3%82%8B%E7%9F%A5%E8%A6%8B",
+        "entity": "graphium:wiki/%E7%9F%A5%E3%82%89%E3%81%AA%E3%81%84%E6%AC%84%E3%81%AE%E3%81%82%E3%82%8B%E7%9F%A5%E8%A6%8B",
+        "agent": "graphium:agent/assistant-model"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-knead",
+        "label": [
+          {
+            "@value": "step-knead"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "Agent",
+        "@id": "graphium:agent/assistant-model",
+        "label": [
+          {
+            "@value": "assistant-model"
+          }
+        ],
+        "graphium:agentType": "ai"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/mentions-hub",
+        "label": [
+          {
+            "@value": "mentions-hub"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": [
+          "Agent",
+          "prov:Person"
+        ],
+        "@id": "graphium:agent/person/anonymous"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:pdf/file-pdf-1",
+        "label": [
+          {
+            "@value": "パンの本.pdf"
+          }
+        ],
+        "graphium:sourceKind": "pdf",
+        "dc:format": "application/pdf",
+        "dc:creator": [
+          "作者A"
+        ],
+        "dc:date": "2020"
+      },
+      {
+        "@type": [
+          "oa:Annotation",
+          "Entity"
+        ],
+        "@id": "graphium:memo/memo-1",
+        "oa:motivatedBy": [
+          {
+            "@id": "oa:highlighting"
+          },
+          {
+            "@id": "oa:commenting"
+          }
+        ],
+        "oa:hasBody": {
+          "@type": "oa:TextualBody",
+          "rdf:value": "生地は耳たぶくらいの固さ",
+          "dc:format": "text/plain"
+        },
+        "oa:hasTarget": [
+          {
+            "@id": "graphium:note/mentions-hub"
+          },
+          {
+            "@type": "oa:SpecificResource",
+            "oa:hasSource": {
+              "@id": "graphium:pdf/file-pdf-1"
+            },
+            "oa:hasSelector": {
+              "@type": "oa:FragmentSelector",
+              "rdf:value": "page=3",
+              "dcterms:conformsTo": {
+                "@id": "http://tools.ietf.org/rfc/rfc3778"
+              },
+              "oa:refinedBy": {
+                "@type": "oa:TextQuoteSelector",
+                "oa:exact": "耳たぶくらいの固さ",
+                "oa:prefix": "生地は"
+              }
+            }
+          }
+        ],
+        "dcterms:created": {
+          "@value": "2026-03-01T08:00:00.000Z",
+          "@type": "xsd:dateTime"
+        },
+        "prov:generatedAtTime": {
+          "@value": "2026-03-01T08:00:00.000Z",
+          "@type": "xsd:dateTime"
+        },
+        "dcterms:creator": {
+          "@id": "graphium:agent/person/anonymous"
+        },
+        "prov:wasAttributedTo": {
+          "@id": "graphium:agent/person/anonymous"
+        }
+      },
+      {
+        "@type": "prov:SoftwareAgent",
+        "@id": "graphium:generator",
+        "label": [
+          {
+            "@value": "Graphium"
+          }
+        ],
+        "graphium:appVersion": "<appVersion>",
+        "graphium:projectionVersion": 5
+      }
+    ]
+  },
+  "mcp": {
+    "@context": [
+      {
+        "prov": "http://www.w3.org/ns/prov#",
+        "xsd": "http://www.w3.org/2001/XMLSchema#",
+        "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+        "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+        "graphium": "https://kumagallium.github.io/Graphium/ns#",
+        "foaf": "http://xmlns.com/foaf/0.1/",
+        "dcterms": "http://purl.org/dc/terms/",
+        "Entity": "prov:Entity",
+        "Activity": "prov:Activity",
+        "Agent": "prov:Agent",
+        "Bundle": "prov:Bundle",
+        "Usage": "prov:Usage",
+        "Generation": "prov:Generation",
+        "Derivation": "prov:Derivation",
+        "Association": "prov:Association",
+        "Attribution": "prov:Attribution",
+        "label": {
+          "@id": "rdfs:label"
+        },
+        "type": {
+          "@id": "rdf:type",
+          "@type": "@id"
+        },
+        "activity": {
+          "@id": "prov:activity",
+          "@type": "@id"
+        },
+        "entity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "agent": {
+          "@id": "prov:agent",
+          "@type": "@id"
+        },
+        "usedEntity": {
+          "@id": "prov:entity",
+          "@type": "@id"
+        },
+        "generatedEntity": {
+          "@reverse": "prov:qualifiedDerivation",
+          "@type": "@id"
+        },
+        "startTime": {
+          "@id": "prov:startedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "endTime": {
+          "@id": "prov:endedAtTime",
+          "@type": "xsd:dateTime"
+        },
+        "p-plan": "http://purl.org/net/p-plan#",
+        "oa": "http://www.w3.org/ns/oa#",
+        "dc": "http://purl.org/dc/elements/1.1/",
+        "owl": "http://www.w3.org/2002/07/owl#"
+      },
+      "https://openprovenance.org/prov-jsonld/context.jsonld"
+    ],
+    "@graph": [
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/future-wiki",
+        "label": [
+          {
+            "@value": "知らない欄のある知見"
+          }
+        ],
+        "prov:wasInfluencedBy": [
+          {
+            "@id": "graphium:note/step-knead"
+          }
+        ]
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/future-wiki/text/e44d51de16900d4cdb961a22fed793d58c79678f704f5db13d4cbd303c793fba",
+        "prov:specializationOf": {
+          "@id": "graphium:note/future-wiki"
+        },
+        "prov:value": "知見の本文",
+        "dc:format": "text/plain",
+        "label": [
+          {
+            "@value": "知らない欄のある知見"
+          }
+        ],
+        "prov:generatedAtTime": {
+          "@value": "2026-03-02T10:30:00.000Z",
+          "@type": "xsd:dateTime"
+        }
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/step-knead",
+        "label": [
+          {
+            "@value": "step-knead"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:note/mentions-hub",
+        "label": [
+          {
+            "@value": "mentions-hub"
+          }
+        ],
+        "graphium:external": true
+      },
+      {
+        "@type": [
+          "Agent",
+          "prov:Person"
+        ],
+        "@id": "graphium:agent/person/anonymous"
+      },
+      {
+        "@type": "Entity",
+        "@id": "graphium:pdf/file-pdf-1",
+        "label": [
+          {
+            "@value": "パンの本.pdf"
+          }
+        ],
+        "graphium:sourceKind": "pdf",
+        "dc:format": "application/pdf",
+        "dc:creator": [
+          "作者A"
+        ],
+        "dc:date": "2020"
+      },
+      {
+        "@type": [
+          "oa:Annotation",
+          "Entity"
+        ],
+        "@id": "graphium:memo/memo-1",
+        "oa:motivatedBy": [
+          {
+            "@id": "oa:highlighting"
+          },
+          {
+            "@id": "oa:commenting"
+          }
+        ],
+        "oa:hasBody": {
+          "@type": "oa:TextualBody",
+          "rdf:value": "生地は耳たぶくらいの固さ",
+          "dc:format": "text/plain"
+        },
+        "oa:hasTarget": [
+          {
+            "@id": "graphium:note/mentions-hub"
+          },
+          {
+            "@type": "oa:SpecificResource",
+            "oa:hasSource": {
+              "@id": "graphium:pdf/file-pdf-1"
+            },
+            "oa:hasSelector": {
+              "@type": "oa:FragmentSelector",
+              "rdf:value": "page=3",
+              "dcterms:conformsTo": {
+                "@id": "http://tools.ietf.org/rfc/rfc3778"
+              },
+              "oa:refinedBy": {
+                "@type": "oa:TextQuoteSelector",
+                "oa:exact": "耳たぶくらいの固さ",
+                "oa:prefix": "生地は"
+              }
+            }
+          }
+        ],
+        "dcterms:created": {
+          "@value": "2026-03-01T08:00:00.000Z",
+          "@type": "xsd:dateTime"
+        },
+        "prov:generatedAtTime": {
+          "@value": "2026-03-01T08:00:00.000Z",
+          "@type": "xsd:dateTime"
+        },
+        "dcterms:creator": {
+          "@id": "graphium:agent/person/anonymous"
+        },
+        "prov:wasAttributedTo": {
+          "@id": "graphium:agent/person/anonymous"
+        }
+      },
+      {
+        "@type": "prov:SoftwareAgent",
+        "@id": "graphium:generator",
+        "label": [
+          {
+            "@value": "Graphium"
+          }
+        ],
+        "graphium:appVersion": "<appVersion>",
+        "graphium:projectionVersion": 5
+      }
+    ]
+  }
+}

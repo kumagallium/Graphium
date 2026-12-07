@@ -1,0 +1,118 @@
+{
+  "entry": {
+    "app": {
+      "noteId": "legacy-v2",
+      "title": "古い形 v2",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-03-02T10:31:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "steps": [
+        {
+          "blockId": "h-1",
+          "text": "発酵"
+        }
+      ],
+      "labels": [],
+      "outgoingLinks": [
+        {
+          "targetNoteId": "step-knead",
+          "layer": "prov"
+        },
+        {
+          "targetNoteId": "note-b",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "note-b",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "note-b",
+          "targetBlockId": "p-1",
+          "layer": "prov",
+          "via": "noteLink"
+        }
+      ],
+      "inlineLabels": [
+        {
+          "blockId": "p-1",
+          "label": "material",
+          "text": "生地",
+          "entityId": "ent_p-1"
+        },
+        {
+          "blockId": "p-2",
+          "label": "tool",
+          "text": "発酵器",
+          "entityId": "ent_p-2"
+        },
+        {
+          "blockId": "p-3",
+          "label": "output",
+          "text": "発酵した生地",
+          "entityId": "ent_p-3"
+        }
+      ],
+      "kind": "note"
+    },
+    "raw": {
+      "noteId": "legacy-v2",
+      "title": "古い形 v2",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-04-01T00:00:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [
+        {
+          "blockId": "h-1",
+          "text": "発酵",
+          "level": 2
+        }
+      ],
+      "labels": [
+        {
+          "blockId": "h-1",
+          "label": "procedure",
+          "preview": "発酵"
+        },
+        {
+          "blockId": "p-1",
+          "label": "material",
+          "preview": "生地"
+        },
+        {
+          "blockId": "p-2",
+          "label": "tool",
+          "preview": "発酵器"
+        },
+        {
+          "blockId": "p-3",
+          "label": "output",
+          "preview": "発酵した生地"
+        }
+      ],
+      "outgoingLinks": [
+        {
+          "targetNoteId": "step-knead",
+          "layer": "prov"
+        },
+        {
+          "targetNoteId": "note-b",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "note-b",
+          "layer": "knowledge"
+        },
+        {
+          "targetNoteId": "note-b",
+          "targetBlockId": "p-1",
+          "layer": "prov",
+          "via": "noteLink"
+        }
+      ],
+      "kind": "note"
+    }
+  },
+  "incomingReferences": []
+}

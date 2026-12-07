@@ -1,0 +1,261 @@
+{
+  "tree": {
+    "id": "origin-url",
+    "title": "パンの記事のノート",
+    "navId": "origin-url",
+    "isCurrent": true,
+    "kind": "note",
+    "depth": 0,
+    "relations": [],
+    "parents": [
+      {
+        "id": "url:https://example.com/article",
+        "title": "家庭で焼くパン",
+        "navId": null,
+        "isCurrent": false,
+        "kind": "url",
+        "depth": 1,
+        "relations": [
+          "external"
+        ],
+        "parents": [],
+        "externalUrl": "https://example.com/article"
+      }
+    ]
+  },
+  "stack": {
+    "nodes": {
+      "url:https://example.com/article": {
+        "id": "url:https://example.com/article",
+        "title": "家庭で焼くパン",
+        "isCurrent": false,
+        "groups": [
+          {
+            "key": "notes",
+            "label": "ノート",
+            "children": [
+              "origin-url"
+            ]
+          },
+          {
+            "key": "claims",
+            "label": "知見",
+            "children": [
+              "claim-gluten",
+              "topic-bread"
+            ]
+          }
+        ],
+        "links": [],
+        "open": {
+          "type": "url",
+          "url": "https://example.com/article"
+        },
+        "kind": "asset"
+      },
+      "origin-url": {
+        "id": "origin-url",
+        "title": "パンの記事のノート",
+        "isCurrent": true,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "origin-url"
+        },
+        "kind": "text",
+        "body": "パンの記事のノートの要約"
+      },
+      "claim-gluten": {
+        "id": "claim-gluten",
+        "title": "グルテンが粘りを作る",
+        "isCurrent": false,
+        "groups": [
+          {
+            "key": "claims",
+            "label": "知見",
+            "children": [
+              "atom-temperature"
+            ]
+          },
+          {
+            "key": "topics",
+            "label": "トピック",
+            "children": [
+              "topic-bread"
+            ]
+          }
+        ],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "wiki:claim-gluten"
+        },
+        "kind": "knowledge",
+        "body": "こねるとグルテンが形成される",
+        "sources": [
+          "仕込み",
+          "パンの本.pdf",
+          "家庭で焼くパン",
+          "AI Chat",
+          "Memo",
+          "手順書.docx"
+        ]
+      },
+      "topic-bread": {
+        "id": "topic-bread",
+        "title": "パンの発酵",
+        "isCurrent": false,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "wiki:topic-bread"
+        },
+        "kind": "knowledge",
+        "body": "パンの発酵は温度で決まる。",
+        "sources": [
+          "ノートA",
+          "家庭で焼くパン",
+          "グルテンが粘りを作る",
+          "過発酵は生地を弱くする",
+          "(unknown)",
+          "しまった知見"
+        ]
+      },
+      "atom-temperature": {
+        "id": "atom-temperature",
+        "title": "温度は発酵速度を決める",
+        "isCurrent": false,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "wiki:atom-temperature"
+        },
+        "kind": "knowledge",
+        "body": "温度が高いと発酵は速くなる。",
+        "sources": [
+          "グルテンが粘りを作る",
+          "過発酵は生地を弱くする"
+        ]
+      }
+    },
+    "rootId": "url:https://example.com/article",
+    "initialPath": [
+      "url:https://example.com/article",
+      "origin-url"
+    ]
+  },
+  "levelFlows": {
+    "url:https://example.com/article": {
+      "kind": "children",
+      "graph": {
+        "steps": [
+          {
+            "id": "note:origin-url",
+            "name": "パンの記事のノート",
+            "params": [],
+            "noteRef": {
+              "noteId": "origin-url",
+              "tableBlockId": "lineage",
+              "rowIndex": 0,
+              "action": "open"
+            },
+            "group": {
+              "id": "lineage-box:notes",
+              "label": "ノート",
+              "index": 100
+            }
+          },
+          {
+            "id": "note:claim-gluten",
+            "name": "グルテンが粘りを作る",
+            "params": [],
+            "noteRef": {
+              "noteId": "claim-gluten",
+              "tableBlockId": "lineage",
+              "rowIndex": 0,
+              "action": "expand"
+            },
+            "group": {
+              "id": "lineage-box:claims",
+              "label": "知見",
+              "index": 101
+            }
+          },
+          {
+            "id": "note:topic-bread",
+            "name": "パンの発酵",
+            "params": [],
+            "noteRef": {
+              "noteId": "topic-bread",
+              "tableBlockId": "lineage",
+              "rowIndex": 1,
+              "action": "open"
+            },
+            "group": {
+              "id": "lineage-box:claims",
+              "label": "知見",
+              "index": 101
+            }
+          }
+        ],
+        "entities": [],
+        "edges": []
+      },
+      "layoutScope": null
+    },
+    "origin-url": {
+      "kind": "none"
+    },
+    "claim-gluten": {
+      "kind": "children",
+      "graph": {
+        "steps": [
+          {
+            "id": "note:atom-temperature",
+            "name": "温度は発酵速度を決める",
+            "params": [],
+            "noteRef": {
+              "noteId": "atom-temperature",
+              "tableBlockId": "lineage",
+              "rowIndex": 0,
+              "action": "open"
+            },
+            "group": {
+              "id": "lineage-box:claims",
+              "label": "知見",
+              "index": 100
+            }
+          },
+          {
+            "id": "note:topic-bread",
+            "name": "パンの発酵",
+            "params": [],
+            "noteRef": {
+              "noteId": "topic-bread",
+              "tableBlockId": "lineage",
+              "rowIndex": 0,
+              "action": "open"
+            },
+            "group": {
+              "id": "lineage-box:topics",
+              "label": "トピック",
+              "index": 101
+            }
+          }
+        ],
+        "entities": [],
+        "edges": []
+      },
+      "layoutScope": null
+    },
+    "topic-bread": {
+      "kind": "none"
+    },
+    "atom-temperature": {
+      "kind": "none"
+    }
+  }
+}

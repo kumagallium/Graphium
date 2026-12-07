@@ -1,0 +1,204 @@
+{
+  "tree": {
+    "id": "plan-finish",
+    "title": "仕上げの計画",
+    "navId": "plan-finish",
+    "isCurrent": true,
+    "kind": "note",
+    "depth": 0,
+    "relations": [],
+    "parents": []
+  },
+  "stack": {
+    "nodes": {
+      "plan-finish": {
+        "id": "plan-finish",
+        "title": "仕上げの計画",
+        "isCurrent": true,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "plan-finish"
+        },
+        "kind": "text",
+        "body": ""
+      }
+    },
+    "rootId": "plan-finish",
+    "initialPath": [
+      "plan-finish"
+    ]
+  },
+  "levelFlows": {
+    "plan-finish": {
+      "kind": "plan",
+      "graph": {
+        "steps": [
+          {
+            "id": "note:step-glaze",
+            "name": "つや出し",
+            "params": [],
+            "noteRef": {
+              "noteId": "step-glaze",
+              "tableBlockId": "tbl-finish",
+              "rowIndex": 1,
+              "rowId": "row_glaze",
+              "action": "open"
+            },
+            "group": {
+              "id": "tbl-finish",
+              "label": "",
+              "index": 0
+            }
+          },
+          {
+            "id": "row:tbl-finish:2",
+            "name": "盛り付け",
+            "params": [],
+            "noteRef": {
+              "noteId": null,
+              "tableBlockId": "tbl-finish",
+              "rowIndex": 2,
+              "state": "unlinked",
+              "rowId": "row_serve",
+              "action": "open",
+              "readOnly": true
+            },
+            "group": {
+              "id": "tbl-finish",
+              "label": "",
+              "index": 0
+            }
+          }
+        ],
+        "entities": [],
+        "edges": [
+          {
+            "id": "planned:note:step-glaze:row:tbl-finish:2",
+            "kind": "planned",
+            "source": "note:step-glaze",
+            "target": "row:tbl-finish:2",
+            "pair": {
+              "from": "note:step-glaze",
+              "to": "row:tbl-finish:2"
+            }
+          }
+        ]
+      },
+      "layoutScope": "plan:plan-finish",
+      "steps": null
+    },
+    "plan-finish (手順を表示)": {
+      "kind": "plan",
+      "graph": {
+        "steps": [
+          {
+            "id": "note:step-glaze",
+            "name": "つや出し",
+            "params": [],
+            "noteRef": {
+              "noteId": "step-glaze",
+              "tableBlockId": "tbl-finish",
+              "rowIndex": 1,
+              "rowId": "row_glaze",
+              "action": "open"
+            },
+            "group": {
+              "id": "tbl-finish",
+              "label": "",
+              "index": 0
+            }
+          },
+          {
+            "id": "row:tbl-finish:2",
+            "name": "盛り付け",
+            "params": [],
+            "noteRef": {
+              "noteId": null,
+              "tableBlockId": "tbl-finish",
+              "rowIndex": 2,
+              "state": "unlinked",
+              "rowId": "row_serve",
+              "action": "open",
+              "readOnly": true
+            },
+            "group": {
+              "id": "tbl-finish",
+              "label": "",
+              "index": 0
+            }
+          }
+        ],
+        "entities": [],
+        "edges": [
+          {
+            "id": "planned:note:step-glaze:row:tbl-finish:2",
+            "kind": "planned",
+            "source": "note:step-glaze",
+            "target": "row:tbl-finish:2",
+            "pair": {
+              "from": "note:step-glaze",
+              "to": "row:tbl-finish:2"
+            }
+          }
+        ]
+      },
+      "layoutScope": "plan:plan-finish",
+      "steps": {
+        "graph": {
+          "steps": [
+            {
+              "id": "step-glaze::s-glaze",
+              "name": "塗る",
+              "params": [],
+              "group": {
+                "id": "step-glaze",
+                "label": "つや出し",
+                "index": 0,
+                "openRef": {
+                  "noteId": "step-glaze",
+                  "tableBlockId": "lineage",
+                  "rowIndex": 0,
+                  "action": "open"
+                }
+              }
+            }
+          ],
+          "entities": [
+            {
+              "id": "step-glaze::inline_material_ent_egg",
+              "label": "溶き卵",
+              "kind": "material",
+              "entityId": "ent_egg",
+              "attrs": [],
+              "group": {
+                "id": "step-glaze",
+                "label": "つや出し",
+                "index": 0,
+                "openRef": {
+                  "noteId": "step-glaze",
+                  "tableBlockId": "lineage",
+                  "rowIndex": 0,
+                  "action": "open"
+                }
+              }
+            }
+          ],
+          "edges": [
+            {
+              "id": "step-glaze::used-inline_material_ent_egg->s-glaze",
+              "kind": "used",
+              "source": "step-glaze::inline_material_ent_egg",
+              "target": "step-glaze::s-glaze"
+            }
+          ]
+        },
+        "layoutScope": "procedure:plan-finish",
+        "operationIds": [
+          "step-glaze"
+        ]
+      }
+    }
+  }
+}

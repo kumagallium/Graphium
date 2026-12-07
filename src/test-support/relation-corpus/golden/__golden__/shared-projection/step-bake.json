@@ -1,0 +1,118 @@
+{
+  "app": {
+    "hash": "hash-of-step-bake",
+    "title": "焼成",
+    "updatedAt": "2026-03-02T10:32:00.000Z",
+    "createdAt": "2026-03-01T09:05:00.000Z",
+    "author": "共有した人",
+    "headings": [],
+    "steps": [
+      {
+        "blockId": "s-bake",
+        "text": "焼く"
+      }
+    ],
+    "labels": [],
+    "inlineLabels": [
+      {
+        "blockId": "p-bake-1",
+        "label": "material",
+        "text": "丸めた生地",
+        "entityId": "ent_round_in"
+      },
+      {
+        "blockId": "p-bake-1",
+        "label": "tool",
+        "text": "オーブン",
+        "entityId": "ent_oven"
+      },
+      {
+        "blockId": "p-bake-result",
+        "label": "output",
+        "text": "焼き上がり",
+        "entityId": "ent_loaf"
+      }
+    ],
+    "process": {
+      "noteId": "shared-of-step-bake",
+      "title": "焼成",
+      "sourceModifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-03-02T10:32:00.000Z",
+      "projectedAt": "2026-04-01T00:00:00.000Z",
+      "graph": {
+        "steps": [
+          {
+            "id": "s-bake",
+            "name": "焼く",
+            "params": []
+          }
+        ],
+        "edges": [
+          {
+            "id": "used-inline_material_ent_round_in->s-bake",
+            "kind": "used",
+            "source": "inline_material_ent_round_in",
+            "target": "s-bake"
+          },
+          {
+            "id": "used-inline_tool_ent_oven->s-bake",
+            "kind": "used",
+            "source": "inline_tool_ent_oven",
+            "target": "s-bake"
+          },
+          {
+            "id": "gen-s-bake->inline_output_ent_loaf",
+            "kind": "generates",
+            "source": "s-bake",
+            "target": "inline_output_ent_loaf"
+          },
+          {
+            "id": "derived-block_p-bake-1->inline_output_ent_loaf",
+            "kind": "derived",
+            "source": "block_p-bake-1",
+            "target": "inline_output_ent_loaf"
+          }
+        ],
+        "entities": [
+          {
+            "id": "inline_material_ent_round_in",
+            "label": "丸めた生地",
+            "kind": "material",
+            "entityId": "ent_round_in",
+            "attrs": []
+          },
+          {
+            "id": "inline_tool_ent_oven",
+            "label": "オーブン",
+            "kind": "tool",
+            "entityId": "ent_oven",
+            "attrs": []
+          },
+          {
+            "id": "inline_output_ent_loaf",
+            "label": "焼き上がり",
+            "kind": "output",
+            "entityId": "ent_loaf",
+            "attrs": []
+          },
+          {
+            "id": "block_p-bake-1",
+            "label": "丸めた生地 を オーブン で焼く",
+            "kind": "block",
+            "attrs": []
+          }
+        ]
+      },
+      "crossNoteLinks": [],
+      "summary": {
+        "stepCount": 1,
+        "materialCount": 1,
+        "toolCount": 1,
+        "outputCount": 1,
+        "branching": false
+      }
+    },
+    "citedSharedIds": []
+  },
+  "raw": "<app と同じ>"
+}

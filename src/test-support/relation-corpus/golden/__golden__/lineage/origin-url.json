@@ -1,0 +1,110 @@
+{
+  "app": {
+    "upstreamOf": [
+      {
+        "noteId": "url:https://example.com/article",
+        "title": "家庭で焼くパン (https://example.com/article)",
+        "type": "used",
+        "layer": "prov",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      }
+    ],
+    "downstreamOf": [],
+    "connectionsOf": [],
+    "upstreamKnowledgeOf": [],
+    "downstreamKnowledgeOf": [],
+    "traceLineage": {
+      "noteId": "origin-url",
+      "upstream": [
+        {
+          "noteId": "url:https://example.com/article",
+          "title": "家庭で焼くパン (https://example.com/article)",
+          "depth": 1,
+          "fromId": "origin-url",
+          "via": {
+            "type": "used",
+            "layer": "prov",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        }
+      ],
+      "downstream": [],
+      "connections": []
+    },
+    "traceLineageDeep": {
+      "noteId": "origin-url",
+      "upstream": [
+        {
+          "noteId": "url:https://example.com/article",
+          "title": "家庭で焼くパン (https://example.com/article)",
+          "depth": 1,
+          "fromId": "origin-url",
+          "via": {
+            "type": "used",
+            "layer": "prov",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        }
+      ],
+      "downstream": [],
+      "connections": []
+    }
+  },
+  "raw": {
+    "upstreamOf": [
+      {
+        "noteId": "url:https://example.com/article",
+        "title": "家庭で焼くパン（https://example.com/article）",
+        "type": "used",
+        "layer": "prov",
+        "sourceBlockId": "",
+        "targetBlockId": ""
+      }
+    ],
+    "downstreamOf": [],
+    "connectionsOf": [],
+    "upstreamKnowledgeOf": [],
+    "downstreamKnowledgeOf": [],
+    "traceLineage": {
+      "noteId": "origin-url",
+      "upstream": [
+        {
+          "noteId": "url:https://example.com/article",
+          "title": "家庭で焼くパン（https://example.com/article）",
+          "depth": 1,
+          "fromId": "origin-url",
+          "via": {
+            "type": "used",
+            "layer": "prov",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        }
+      ],
+      "downstream": [],
+      "connections": []
+    },
+    "traceLineageDeep": {
+      "noteId": "origin-url",
+      "upstream": [
+        {
+          "noteId": "url:https://example.com/article",
+          "title": "家庭で焼くパン（https://example.com/article）",
+          "depth": 1,
+          "fromId": "origin-url",
+          "via": {
+            "type": "used",
+            "layer": "prov",
+            "sourceBlockId": "",
+            "targetBlockId": ""
+          }
+        }
+      ],
+      "downstream": [],
+      "connections": []
+    }
+  }
+}

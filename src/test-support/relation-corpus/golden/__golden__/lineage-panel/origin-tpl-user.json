@@ -1,0 +1,38 @@
+{
+  "tree": {
+    "id": "origin-tpl-user",
+    "title": "個人の雛形から作ったノート",
+    "navId": "origin-tpl-user",
+    "isCurrent": true,
+    "kind": "note",
+    "depth": 0,
+    "relations": [],
+    "parents": []
+  },
+  "stack": {
+    "nodes": {
+      "origin-tpl-user": {
+        "id": "origin-tpl-user",
+        "title": "個人の雛形から作ったノート",
+        "isCurrent": true,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "origin-tpl-user"
+        },
+        "kind": "text",
+        "body": "個人の雛形から作ったノートの要約"
+      }
+    },
+    "rootId": "origin-tpl-user",
+    "initialPath": [
+      "origin-tpl-user"
+    ]
+  },
+  "levelFlows": {
+    "origin-tpl-user": {
+      "kind": "none"
+    }
+  }
+}

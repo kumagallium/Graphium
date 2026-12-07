@@ -1,0 +1,38 @@
+{
+  "tree": {
+    "id": "media-blocks",
+    "title": "素材の使い方の見本",
+    "navId": "media-blocks",
+    "isCurrent": true,
+    "kind": "note",
+    "depth": 0,
+    "relations": [],
+    "parents": []
+  },
+  "stack": {
+    "nodes": {
+      "media-blocks": {
+        "id": "media-blocks",
+        "title": "素材の使い方の見本",
+        "isCurrent": true,
+        "groups": [],
+        "links": [],
+        "open": {
+          "type": "note",
+          "navId": "media-blocks"
+        },
+        "kind": "text",
+        "body": "参考: リンクだけの記事 本文の中の画像:"
+      }
+    },
+    "rootId": "media-blocks",
+    "initialPath": [
+      "media-blocks"
+    ]
+  },
+  "levelFlows": {
+    "media-blocks": {
+      "kind": "none"
+    }
+  }
+}

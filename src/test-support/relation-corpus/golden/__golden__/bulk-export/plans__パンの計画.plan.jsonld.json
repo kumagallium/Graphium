@@ -1,0 +1,1311 @@
+{
+  "@context": [
+    {
+      "prov": "http://www.w3.org/ns/prov#",
+      "xsd": "http://www.w3.org/2001/XMLSchema#",
+      "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+      "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+      "graphium": "https://kumagallium.github.io/Graphium/ns#",
+      "foaf": "http://xmlns.com/foaf/0.1/",
+      "dcterms": "http://purl.org/dc/terms/",
+      "Entity": "prov:Entity",
+      "Activity": "prov:Activity",
+      "Agent": "prov:Agent",
+      "Bundle": "prov:Bundle",
+      "Usage": "prov:Usage",
+      "Generation": "prov:Generation",
+      "Derivation": "prov:Derivation",
+      "Association": "prov:Association",
+      "Attribution": "prov:Attribution",
+      "label": {
+        "@id": "rdfs:label"
+      },
+      "type": {
+        "@id": "rdf:type",
+        "@type": "@id"
+      },
+      "activity": {
+        "@id": "prov:activity",
+        "@type": "@id"
+      },
+      "entity": {
+        "@id": "prov:entity",
+        "@type": "@id"
+      },
+      "agent": {
+        "@id": "prov:agent",
+        "@type": "@id"
+      },
+      "usedEntity": {
+        "@id": "prov:entity",
+        "@type": "@id"
+      },
+      "generatedEntity": {
+        "@reverse": "prov:qualifiedDerivation",
+        "@type": "@id"
+      },
+      "startTime": {
+        "@id": "prov:startedAtTime",
+        "@type": "xsd:dateTime"
+      },
+      "endTime": {
+        "@id": "prov:endedAtTime",
+        "@type": "xsd:dateTime"
+      },
+      "p-plan": "http://purl.org/net/p-plan#",
+      "oa": "http://www.w3.org/ns/oa#",
+      "dc": "http://purl.org/dc/elements/1.1/",
+      "owl": "http://www.w3.org/2002/07/owl#"
+    },
+    "https://openprovenance.org/prov-jsonld/context.jsonld"
+  ],
+  "@graph": [
+    {
+      "@type": "p-plan:Step",
+      "@id": "graphium:note/plan-bread/step/%E4%BB%95%E8%BE%BC%E3%81%BF",
+      "label": [
+        {
+          "@value": "仕込み"
+        }
+      ],
+      "p-plan:isStepOfPlan": {
+        "@id": "graphium:note/plan-bread"
+      },
+      "rdfs:seeAlso": {
+        "@id": "graphium:note/step-knead"
+      },
+      "graphium:tableBlockId": "tbl-plan",
+      "graphium:tableCaption": "工程表",
+      "graphium:rowIndex": 1,
+      "graphium:condition": [
+        {
+          "rdfs:label": "温度",
+          "rdf:value": "25℃"
+        }
+      ],
+      "p-plan:hasOutputVar": [
+        {
+          "@id": "graphium:note/plan-bread/var/%E4%BB%95%E8%BE%BC%E3%81%BF/%E7%99%BA%E9%85%B5"
+        },
+        {
+          "@id": "graphium:note/plan-bread/var/%E4%BB%95%E8%BE%BC%E3%81%BF/%E7%84%BC%E6%88%90"
+        }
+      ]
+    },
+    {
+      "@type": "p-plan:Step",
+      "@id": "graphium:note/plan-bread/step/%E7%99%BA%E9%85%B5",
+      "label": [
+        {
+          "@value": "発酵"
+        }
+      ],
+      "p-plan:isStepOfPlan": {
+        "@id": "graphium:note/plan-bread"
+      },
+      "rdfs:seeAlso": {
+        "@id": "graphium:note/step-proof"
+      },
+      "graphium:tableBlockId": "tbl-plan",
+      "graphium:tableCaption": "工程表",
+      "graphium:rowIndex": 2,
+      "graphium:condition": [
+        {
+          "rdfs:label": "温度",
+          "rdf:value": "35℃"
+        }
+      ],
+      "p-plan:hasInputVar": [
+        {
+          "@id": "graphium:note/plan-bread/var/%E4%BB%95%E8%BE%BC%E3%81%BF/%E7%99%BA%E9%85%B5"
+        }
+      ],
+      "p-plan:isPreceededBy": [
+        {
+          "@id": "graphium:note/plan-bread/step/%E4%BB%95%E8%BE%BC%E3%81%BF"
+        }
+      ],
+      "p-plan:hasOutputVar": [
+        {
+          "@id": "graphium:note/plan-bread/var/%E7%99%BA%E9%85%B5/%E7%84%BC%E6%88%90"
+        }
+      ]
+    },
+    {
+      "@type": "p-plan:Step",
+      "@id": "graphium:note/plan-bread/step/%E7%84%BC%E6%88%90",
+      "label": [
+        {
+          "@value": "焼成"
+        }
+      ],
+      "p-plan:isStepOfPlan": {
+        "@id": "graphium:note/plan-bread"
+      },
+      "rdfs:seeAlso": {
+        "@id": "graphium:note/step-bake"
+      },
+      "graphium:tableBlockId": "tbl-plan",
+      "graphium:tableCaption": "工程表",
+      "graphium:rowIndex": 3,
+      "graphium:condition": [
+        {
+          "rdfs:label": "温度",
+          "rdf:value": "230℃"
+        }
+      ],
+      "p-plan:hasInputVar": [
+        {
+          "@id": "graphium:note/plan-bread/var/%E7%99%BA%E9%85%B5/%E7%84%BC%E6%88%90"
+        },
+        {
+          "@id": "graphium:note/plan-bread/var/%E4%BB%95%E8%BE%BC%E3%81%BF/%E7%84%BC%E6%88%90"
+        }
+      ],
+      "p-plan:isPreceededBy": [
+        {
+          "@id": "graphium:note/plan-bread/step/%E7%99%BA%E9%85%B5"
+        },
+        {
+          "@id": "graphium:note/plan-bread/step/%E4%BB%95%E8%BE%BC%E3%81%BF"
+        }
+      ],
+      "p-plan:hasOutputVar": [
+        {
+          "@id": "graphium:note/plan-bread/var/%E7%84%BC%E6%88%90/%E4%BB%95%E4%B8%8A%E3%81%92"
+        }
+      ]
+    },
+    {
+      "@type": [
+        "p-plan:Step",
+        "p-plan:MultiStep"
+      ],
+      "@id": "graphium:note/plan-bread/step/%E4%BB%95%E4%B8%8A%E3%81%92",
+      "label": [
+        {
+          "@value": "仕上げ"
+        }
+      ],
+      "p-plan:isStepOfPlan": {
+        "@id": "graphium:note/plan-bread"
+      },
+      "p-plan:isDecomposedAsPlan": {
+        "@id": "graphium:note/plan-finish"
+      },
+      "rdfs:seeAlso": {
+        "@id": "graphium:note/plan-finish"
+      },
+      "graphium:tableBlockId": "tbl-plan",
+      "graphium:tableCaption": "工程表",
+      "graphium:rowIndex": 4,
+      "p-plan:hasInputVar": [
+        {
+          "@id": "graphium:note/plan-bread/var/%E7%84%BC%E6%88%90/%E4%BB%95%E4%B8%8A%E3%81%92"
+        }
+      ],
+      "p-plan:isPreceededBy": [
+        {
+          "@id": "graphium:note/plan-bread/step/%E7%84%BC%E6%88%90"
+        }
+      ],
+      "p-plan:hasOutputVar": [
+        {
+          "@id": "graphium:note/plan-bread/var/%E4%BB%95%E4%B8%8A%E3%81%92/%E8%A9%A6%E9%A3%9F"
+        }
+      ]
+    },
+    {
+      "@type": "p-plan:Step",
+      "@id": "graphium:note/plan-bread/step/%E8%A9%A6%E9%A3%9F",
+      "label": [
+        {
+          "@value": "試食"
+        }
+      ],
+      "p-plan:isStepOfPlan": {
+        "@id": "graphium:note/plan-bread"
+      },
+      "graphium:tableBlockId": "tbl-plan",
+      "graphium:tableCaption": "工程表",
+      "graphium:rowIndex": 5,
+      "p-plan:hasInputVar": [
+        {
+          "@id": "graphium:note/plan-bread/var/%E4%BB%95%E4%B8%8A%E3%81%92/%E8%A9%A6%E9%A3%9F"
+        }
+      ],
+      "p-plan:isPreceededBy": [
+        {
+          "@id": "graphium:note/plan-bread/step/%E4%BB%95%E4%B8%8A%E3%81%92"
+        }
+      ]
+    },
+    {
+      "@type": "Entity",
+      "@id": "graphium:note/trashed-note",
+      "label": [
+        {
+          "@value": "捨てたメモ"
+        }
+      ],
+      "graphium:external": true
+    },
+    {
+      "@type": "p-plan:Step",
+      "@id": "graphium:note/plan-bread/step/%E5%BB%83%E6%A3%84",
+      "label": [
+        {
+          "@value": "廃棄"
+        }
+      ],
+      "p-plan:isStepOfPlan": {
+        "@id": "graphium:note/plan-bread"
+      },
+      "rdfs:seeAlso": {
+        "@id": "graphium:note/trashed-note"
+      },
+      "graphium:tableBlockId": "tbl-plan",
+      "graphium:tableCaption": "工程表",
+      "graphium:rowIndex": 6
+    },
+    {
+      "@type": "Entity",
+      "@id": "graphium:note/archived-note",
+      "label": [
+        {
+          "@value": "しまったメモ"
+        }
+      ],
+      "graphium:external": true
+    },
+    {
+      "@type": "p-plan:Step",
+      "@id": "graphium:note/plan-bread/step/%E4%BF%9D%E7%AE%A1",
+      "label": [
+        {
+          "@value": "保管"
+        }
+      ],
+      "p-plan:isStepOfPlan": {
+        "@id": "graphium:note/plan-bread"
+      },
+      "rdfs:seeAlso": {
+        "@id": "graphium:note/archived-note"
+      },
+      "graphium:tableBlockId": "tbl-plan",
+      "graphium:tableCaption": "工程表",
+      "graphium:rowIndex": 7
+    },
+    {
+      "@type": "p-plan:Variable",
+      "@id": "graphium:note/plan-bread/var/%E4%BB%95%E8%BE%BC%E3%81%BF/%E7%99%BA%E9%85%B5",
+      "p-plan:isVariableOfPlan": {
+        "@id": "graphium:note/plan-bread"
+      },
+      "p-plan:isOutputVarOf": {
+        "@id": "graphium:note/plan-bread/step/%E4%BB%95%E8%BE%BC%E3%81%BF"
+      },
+      "p-plan:isInputVarOf": {
+        "@id": "graphium:note/plan-bread/step/%E7%99%BA%E9%85%B5"
+      },
+      "label": [
+        {
+          "@value": "生地"
+        }
+      ]
+    },
+    {
+      "@type": "p-plan:Variable",
+      "@id": "graphium:note/plan-bread/var/%E7%99%BA%E9%85%B5/%E7%84%BC%E6%88%90",
+      "p-plan:isVariableOfPlan": {
+        "@id": "graphium:note/plan-bread"
+      },
+      "p-plan:isOutputVarOf": {
+        "@id": "graphium:note/plan-bread/step/%E7%99%BA%E9%85%B5"
+      },
+      "p-plan:isInputVarOf": {
+        "@id": "graphium:note/plan-bread/step/%E7%84%BC%E6%88%90"
+      },
+      "label": [
+        {
+          "@value": "発酵済みの生地"
+        }
+      ]
+    },
+    {
+      "@type": "p-plan:Variable",
+      "@id": "graphium:note/plan-bread/var/%E4%BB%95%E8%BE%BC%E3%81%BF/%E7%84%BC%E6%88%90",
+      "p-plan:isVariableOfPlan": {
+        "@id": "graphium:note/plan-bread"
+      },
+      "p-plan:isOutputVarOf": {
+        "@id": "graphium:note/plan-bread/step/%E4%BB%95%E8%BE%BC%E3%81%BF"
+      },
+      "p-plan:isInputVarOf": {
+        "@id": "graphium:note/plan-bread/step/%E7%84%BC%E6%88%90"
+      },
+      "label": [
+        {
+          "@value": "追加の粉"
+        }
+      ]
+    },
+    {
+      "@type": "p-plan:Variable",
+      "@id": "graphium:note/plan-bread/var/%E7%84%BC%E6%88%90/%E4%BB%95%E4%B8%8A%E3%81%92",
+      "p-plan:isVariableOfPlan": {
+        "@id": "graphium:note/plan-bread"
+      },
+      "p-plan:isOutputVarOf": {
+        "@id": "graphium:note/plan-bread/step/%E7%84%BC%E6%88%90"
+      },
+      "p-plan:isInputVarOf": {
+        "@id": "graphium:note/plan-bread/step/%E4%BB%95%E4%B8%8A%E3%81%92"
+      }
+    },
+    {
+      "@type": "p-plan:Variable",
+      "@id": "graphium:note/plan-bread/var/%E4%BB%95%E4%B8%8A%E3%81%92/%E8%A9%A6%E9%A3%9F",
+      "p-plan:isVariableOfPlan": {
+        "@id": "graphium:note/plan-bread"
+      },
+      "p-plan:isOutputVarOf": {
+        "@id": "graphium:note/plan-bread/step/%E4%BB%95%E4%B8%8A%E3%81%92"
+      },
+      "p-plan:isInputVarOf": {
+        "@id": "graphium:note/plan-bread/step/%E8%A9%A6%E9%A3%9F"
+      }
+    },
+    {
+      "@type": "p-plan:Step",
+      "@id": "graphium:note/plan-finish/step/%E3%81%A4%E3%82%84%E5%87%BA%E3%81%97",
+      "label": [
+        {
+          "@value": "つや出し"
+        }
+      ],
+      "p-plan:isStepOfPlan": {
+        "@id": "graphium:note/plan-finish"
+      },
+      "rdfs:seeAlso": {
+        "@id": "graphium:note/step-glaze"
+      },
+      "graphium:tableBlockId": "tbl-finish",
+      "graphium:rowIndex": 1,
+      "p-plan:hasOutputVar": [
+        {
+          "@id": "graphium:note/plan-finish/var/%E3%81%A4%E3%82%84%E5%87%BA%E3%81%97/%E7%9B%9B%E3%82%8A%E4%BB%98%E3%81%91"
+        }
+      ]
+    },
+    {
+      "@type": "p-plan:Step",
+      "@id": "graphium:note/plan-finish/step/%E7%9B%9B%E3%82%8A%E4%BB%98%E3%81%91",
+      "label": [
+        {
+          "@value": "盛り付け"
+        }
+      ],
+      "p-plan:isStepOfPlan": {
+        "@id": "graphium:note/plan-finish"
+      },
+      "graphium:tableBlockId": "tbl-finish",
+      "graphium:rowIndex": 2,
+      "p-plan:hasInputVar": [
+        {
+          "@id": "graphium:note/plan-finish/var/%E3%81%A4%E3%82%84%E5%87%BA%E3%81%97/%E7%9B%9B%E3%82%8A%E4%BB%98%E3%81%91"
+        }
+      ],
+      "p-plan:isPreceededBy": [
+        {
+          "@id": "graphium:note/plan-finish/step/%E3%81%A4%E3%82%84%E5%87%BA%E3%81%97"
+        }
+      ]
+    },
+    {
+      "@type": "p-plan:Variable",
+      "@id": "graphium:note/plan-finish/var/%E3%81%A4%E3%82%84%E5%87%BA%E3%81%97/%E7%9B%9B%E3%82%8A%E4%BB%98%E3%81%91",
+      "p-plan:isVariableOfPlan": {
+        "@id": "graphium:note/plan-finish"
+      },
+      "p-plan:isOutputVarOf": {
+        "@id": "graphium:note/plan-finish/step/%E3%81%A4%E3%82%84%E5%87%BA%E3%81%97"
+      },
+      "p-plan:isInputVarOf": {
+        "@id": "graphium:note/plan-finish/step/%E7%9B%9B%E3%82%8A%E4%BB%98%E3%81%91"
+      }
+    },
+    {
+      "@type": [
+        "Entity",
+        "prov:Plan",
+        "p-plan:Plan"
+      ],
+      "@id": "graphium:note/plan-bread",
+      "label": [
+        {
+          "@value": "パンの計画"
+        }
+      ],
+      "prov:atLocation": [
+        {
+          "@id": "graphium:folder/%E8%A8%88%E7%94%BB"
+        }
+      ],
+      "dcterms:references": [
+        {
+          "@id": "graphium:note/step-knead"
+        },
+        {
+          "@id": "graphium:note/step-proof"
+        },
+        {
+          "@id": "graphium:note/step-bake"
+        },
+        {
+          "@id": "graphium:note/plan-finish"
+        },
+        {
+          "@id": "graphium:note/archived-note"
+        }
+      ]
+    },
+    {
+      "@type": "Entity",
+      "@id": "graphium:note/plan-bread/text/d5c321dc880b9a30c7e63d033bcd4294d54fe53652deb9f9f2047cafd346cb0f",
+      "prov:specializationOf": {
+        "@id": "graphium:note/plan-bread"
+      },
+      "prov:value": "## 工程の一覧\n工程 | 入力元 | 温度\n@仕込み |  | 25℃\n発酵 | 仕込み | 35℃\n焼成 | 発酵、仕込み | 230℃\n仕上げ | 焼成 | \n試食 | 仕上げ | \n廃棄 |  | \n保管 |  | \n仕込み |  | \n全体の流れは @パンの計画（仕上げ）",
+      "dc:format": "text/plain",
+      "label": [
+        {
+          "@value": "パンの計画"
+        }
+      ],
+      "prov:generatedAtTime": {
+        "@value": "2026-03-02T10:30:00.000Z",
+        "@type": "xsd:dateTime"
+      }
+    },
+    {
+      "@type": "prov:Location",
+      "@id": "graphium:folder/%E8%A8%88%E7%94%BB",
+      "label": [
+        {
+          "@value": "計画"
+        }
+      ]
+    },
+    {
+      "@type": [
+        "Agent",
+        "prov:Person"
+      ],
+      "@id": "graphium:agent/person/anonymous"
+    },
+    {
+      "@type": [
+        "oa:Annotation",
+        "Entity"
+      ],
+      "@id": "graphium:memo/memo-2",
+      "oa:motivatedBy": [
+        {
+          "@id": "oa:commenting"
+        }
+      ],
+      "oa:hasBody": {
+        "@type": "oa:TextualBody",
+        "rdf:value": "発酵と焼成の間は短くする",
+        "dc:format": "text/plain"
+      },
+      "oa:hasTarget": [
+        {
+          "@type": "oa:SpecificResource",
+          "oa:hasSource": {
+            "@id": "graphium:note/plan-bread"
+          },
+          "graphium:edgeGraph": "plan",
+          "graphium:edgeFrom": "発酵",
+          "graphium:edgeTo": "焼成"
+        }
+      ],
+      "dcterms:created": {
+        "@value": "2026-03-01T08:00:00.000Z",
+        "@type": "xsd:dateTime"
+      },
+      "prov:generatedAtTime": {
+        "@value": "2026-03-01T08:00:00.000Z",
+        "@type": "xsd:dateTime"
+      },
+      "dcterms:modified": {
+        "@value": "2026-03-01T09:30:00.000Z",
+        "@type": "xsd:dateTime"
+      },
+      "dcterms:creator": {
+        "@id": "graphium:agent/person/anonymous"
+      },
+      "prov:wasAttributedTo": {
+        "@id": "graphium:agent/person/anonymous"
+      }
+    },
+    {
+      "@type": "Entity",
+      "@id": "graphium:note/step-knead",
+      "label": [
+        {
+          "@value": "仕込み"
+        }
+      ],
+      "dcterms:isPartOf": {
+        "@id": "graphium:note/plan-bread"
+      }
+    },
+    {
+      "@type": "Entity",
+      "@id": "graphium:note/step-knead/text/ef2f41ec47e958417ef059ab9c7460cf583d038f6466ee4aad81673116bbd221",
+      "prov:specializationOf": {
+        "@id": "graphium:note/step-knead"
+      },
+      "prov:value": "こねる\n強力粉 300g と 水 を ボウル で混ぜ、10分 こねて 生地 にする\n[image: 生地.png]\n仕込みの終わりに生地の様子を撮る",
+      "dc:format": "text/plain",
+      "label": [
+        {
+          "@value": "仕込み"
+        }
+      ],
+      "prov:generatedAtTime": {
+        "@value": "2026-03-02T10:30:00.000Z",
+        "@type": "xsd:dateTime"
+      }
+    },
+    {
+      "@type": [
+        "Activity",
+        "p-plan:Activity"
+      ],
+      "@id": "graphium:note/step-knead/activity_s-knead",
+      "label": [
+        {
+          "@value": "こねる"
+        }
+      ],
+      "rdfs:comment": "強力粉 300g と 水 を ボウル で混ぜ、10分 こねて 生地 にする\n仕込みの終わりに生地の様子を撮る",
+      "dcterms:isPartOf": {
+        "@id": "graphium:note/step-knead"
+      },
+      "graphium:blockId": "s-knead",
+      "p-plan:correspondsToStep": {
+        "@id": "graphium:note/plan-bread/step/%E4%BB%95%E8%BE%BC%E3%81%BF"
+      }
+    },
+    {
+      "@type": "Usage",
+      "@id": "_:note_step_knead_usage_activity_s-knead_inline_material_ent_flour",
+      "activity": "graphium:note/step-knead/activity_s-knead",
+      "entity": "graphium:note/step-knead/inline_material_ent_flour"
+    },
+    {
+      "@type": "Usage",
+      "@id": "_:note_step_knead_usage_activity_s-knead_inline_material_ent_water",
+      "activity": "graphium:note/step-knead/activity_s-knead",
+      "entity": "graphium:note/step-knead/inline_material_ent_water"
+    },
+    {
+      "@type": "Usage",
+      "@id": "_:note_step_knead_usage_activity_s-knead_inline_tool_ent_bowl",
+      "activity": "graphium:note/step-knead/activity_s-knead",
+      "entity": "graphium:note/step-knead/inline_tool_ent_bowl"
+    },
+    {
+      "@type": "Usage",
+      "@id": "_:note_step_knead_usage_activity_s-knead_block_p-knead-1",
+      "activity": "graphium:note/step-knead/activity_s-knead",
+      "entity": "graphium:note/step-knead/block_p-knead-1"
+    },
+    {
+      "@type": "Entity",
+      "@id": "graphium:note/step-knead/inline_material_ent_flour",
+      "label": [
+        {
+          "@value": "強力粉"
+        }
+      ],
+      "dcterms:isPartOf": {
+        "@id": "graphium:note/step-knead"
+      },
+      "type": [
+        {
+          "@value": "material"
+        }
+      ],
+      "graphium:blockId": "p-knead-1",
+      "graphium:phase": "execution",
+      "graphium:entityType": "material"
+    },
+    {
+      "@type": "Entity",
+      "@id": "graphium:note/step-knead/inline_material_ent_water",
+      "label": [
+        {
+          "@value": "水"
+        }
+      ],
+      "dcterms:isPartOf": {
+        "@id": "graphium:note/step-knead"
+      },
+      "type": [
+        {
+          "@value": "material"
+        }
+      ],
+      "graphium:blockId": "p-knead-1",
+      "graphium:phase": "execution",
+      "graphium:entityType": "material"
+    },
+    {
+      "@type": "Entity",
+      "@id": "graphium:note/step-knead/inline_tool_ent_bowl",
+      "label": [
+        {
+          "@value": "ボウル"
+        }
+      ],
+      "dcterms:isPartOf": {
+        "@id": "graphium:note/step-knead"
+      },
+      "type": [
+        {
+          "@value": "tool"
+        }
+      ],
+      "graphium:blockId": "p-knead-1",
+      "graphium:attributes": [
+        {
+          "label": [
+            {
+              "@value": "10分"
+            }
+          ],
+          "graphium:blockId": "p-knead-1"
+        }
+      ],
+      "graphium:phase": "execution",
+      "graphium:entityType": "tool"
+    },
+    {
+      "@type": [
+        "Entity",
+        "p-plan:Entity"
+      ],
+      "@id": "graphium:note/step-knead/inline_output_ent_dough",
+      "label": [
+        {
+          "@value": "生地"
+        }
+      ],
+      "dcterms:isPartOf": {
+        "@id": "graphium:note/step-knead"
+      },
+      "graphium:blockId": "p-knead-1",
+      "graphium:phase": "execution"
+    },
+    {
+      "@type": "Generation",
+      "@id": "_:note_step_knead_generation_inline_output_ent_dough_activity_s-knead",
+      "entity": "graphium:note/step-knead/inline_output_ent_dough",
+      "activity": "graphium:note/step-knead/activity_s-knead"
+    },
+    {
+      "@type": "Entity",
+      "@id": "graphium:note/step-knead/inline_output_ent_dough_photo",
+      "label": [
+        {
+          "@value": "生地.png"
+        }
+      ],
+      "dcterms:isPartOf": {
+        "@id": "graphium:note/step-knead"
+      },
+      "graphium:blockId": "img-dough",
+      "graphium:phase": "execution",
+      "graphium:mediaType": "image",
+      "graphium:mediaUrl": "media-server://file-img-1",
+      "prov:specializationOf": {
+        "@id": "graphium:image/file-img-1"
+      }
+    },
+    {
+      "@type": "Generation",
+      "@id": "_:note_step_knead_generation_inline_output_ent_dough_photo_activity_s-knead",
+      "entity": "graphium:note/step-knead/inline_output_ent_dough_photo",
+      "activity": "graphium:note/step-knead/activity_s-knead"
+    },
+    {
+      "@type": "Entity",
+      "@id": "graphium:note/step-knead/block_p-knead-1",
+      "label": [
+        {
+          "@value": "強力粉 300g と 水 を ボウル で混ぜ、10分 こねて"
+        }
+      ],
+      "dcterms:isPartOf": {
+        "@id": "graphium:note/step-knead"
+      },
+      "graphium:blockId": "p-knead-1"
+    },
+    {
+      "@type": "Entity",
+      "@id": "graphium:image/file-img-1",
+      "label": [
+        {
+          "@value": "生地.png"
+        }
+      ],
+      "graphium:sourceKind": "image",
+      "dc:format": "image/png"
+    },
+    {
+      "@type": "Entity",
+      "@id": "graphium:note/step-proof",
+      "label": [
+        {
+          "@value": "発酵"
+        }
+      ],
+      "dcterms:isPartOf": {
+        "@id": "graphium:note/plan-bread"
+      }
+    },
+    {
+      "@type": "Entity",
+      "@id": "graphium:note/step-proof/text/00182f0f2b1b6ad17f3aa3ed658509f89aa2f9d343d8c02ea0c9f61eb6040a87",
+      "prov:specializationOf": {
+        "@id": "graphium:note/step-proof"
+      },
+      "prov:value": "一次発酵\n生地 を 発酵器 で 60 分寝かせる\nガス抜き\n軽く押してガスを抜き、丸めた生地",
+      "dc:format": "text/plain",
+      "label": [
+        {
+          "@value": "発酵"
+        }
+      ],
+      "prov:generatedAtTime": {
+        "@value": "2026-03-02T10:30:00.000Z",
+        "@type": "xsd:dateTime"
+      }
+    },
+    {
+      "@type": [
+        "Activity",
+        "p-plan:Activity"
+      ],
+      "@id": "graphium:note/step-proof/activity_s-proof",
+      "label": [
+        {
+          "@value": "一次発酵"
+        }
+      ],
+      "rdfs:comment": "生地 を 発酵器 で 60 分寝かせる",
+      "dcterms:isPartOf": {
+        "@id": "graphium:note/step-proof"
+      },
+      "graphium:blockId": "s-proof",
+      "p-plan:correspondsToStep": {
+        "@id": "graphium:note/plan-bread/step/%E7%99%BA%E9%85%B5"
+      }
+    },
+    {
+      "@type": "Usage",
+      "@id": "_:note_step_proof_usage_activity_s-proof_inline_material_ent_dough_in",
+      "activity": "graphium:note/step-proof/activity_s-proof",
+      "entity": "graphium:note/step-proof/inline_material_ent_dough_in"
+    },
+    {
+      "@type": "Usage",
+      "@id": "_:note_step_proof_usage_activity_s-proof_inline_tool_ent_proofer",
+      "activity": "graphium:note/step-proof/activity_s-proof",
+      "entity": "graphium:note/step-proof/inline_tool_ent_proofer"
+    },
+    {
+      "@type": [
+        "Activity",
+        "p-plan:Activity"
+      ],
+      "@id": "graphium:note/step-proof/activity_s-proof2",
+      "label": [
+        {
+          "@value": "ガス抜き"
+        }
+      ],
+      "rdfs:comment": "軽く押してガスを抜き、丸めた生地",
+      "dcterms:isPartOf": {
+        "@id": "graphium:note/step-proof"
+      },
+      "graphium:blockId": "s-proof2",
+      "p-plan:correspondsToStep": {
+        "@id": "graphium:note/plan-bread/step/%E7%99%BA%E9%85%B5"
+      }
+    },
+    {
+      "@type": "Usage",
+      "@id": "_:note_step_proof_usage_activity_s-proof2_result_synthetic_s-proof",
+      "activity": "graphium:note/step-proof/activity_s-proof2",
+      "entity": "graphium:note/step-proof/result_synthetic_s-proof"
+    },
+    {
+      "@type": "Entity",
+      "@id": "graphium:note/step-proof/inline_material_ent_dough_in",
+      "label": [
+        {
+          "@value": "生地"
+        }
+      ],
+      "dcterms:isPartOf": {
+        "@id": "graphium:note/step-proof"
+      },
+      "type": [
+        {
+          "@value": "material"
+        }
+      ],
+      "graphium:blockId": "p-proof-1",
+      "graphium:phase": "execution",
+      "graphium:entityType": "material"
+    },
+    {
+      "@type": "Entity",
+      "@id": "graphium:note/step-proof/inline_tool_ent_proofer",
+      "label": [
+        {
+          "@value": "発酵器"
+        }
+      ],
+      "dcterms:isPartOf": {
+        "@id": "graphium:note/step-proof"
+      },
+      "type": [
+        {
+          "@value": "tool"
+        }
+      ],
+      "graphium:blockId": "p-proof-1",
+      "graphium:phase": "execution",
+      "graphium:entityType": "tool"
+    },
+    {
+      "@type": "Entity",
+      "@id": "graphium:note/step-proof/inline_output_ent_round",
+      "label": [
+        {
+          "@value": "丸めた生地"
+        }
+      ],
+      "dcterms:isPartOf": {
+        "@id": "graphium:note/step-proof"
+      },
+      "graphium:blockId": "p-proof-2",
+      "graphium:phase": "execution"
+    },
+    {
+      "@type": "Generation",
+      "@id": "_:note_step_proof_generation_inline_output_ent_round_activity_s-proof2",
+      "entity": "graphium:note/step-proof/inline_output_ent_round",
+      "activity": "graphium:note/step-proof/activity_s-proof2"
+    },
+    {
+      "@type": "Entity",
+      "@id": "graphium:note/step-proof/result_synthetic_s-proof",
+      "label": [
+        {
+          "@value": "一次発酵 の結果"
+        }
+      ],
+      "dcterms:isPartOf": {
+        "@id": "graphium:note/step-proof"
+      },
+      "graphium:blockId": "s-proof"
+    },
+    {
+      "@type": "Generation",
+      "@id": "_:note_step_proof_generation_result_synthetic_s-proof_activity_s-proof",
+      "entity": "graphium:note/step-proof/result_synthetic_s-proof",
+      "activity": "graphium:note/step-proof/activity_s-proof"
+    },
+    {
+      "@type": "Entity",
+      "@id": "graphium:note/step-bake",
+      "label": [
+        {
+          "@value": "焼成"
+        }
+      ],
+      "dcterms:isPartOf": {
+        "@id": "graphium:note/plan-bread"
+      }
+    },
+    {
+      "@type": "Entity",
+      "@id": "graphium:note/step-bake/text/f6a9525ac2b844096cb99c6b24cde32ca69e04d1f3a3ed328ba78d467ffcebea",
+      "prov:specializationOf": {
+        "@id": "graphium:note/step-bake"
+      },
+      "prov:value": "焼く\n丸めた生地 を オーブン で焼く\n焼き上がり を取り出す",
+      "dc:format": "text/plain",
+      "label": [
+        {
+          "@value": "焼成"
+        }
+      ],
+      "prov:generatedAtTime": {
+        "@value": "2026-03-02T10:30:00.000Z",
+        "@type": "xsd:dateTime"
+      }
+    },
+    {
+      "@type": [
+        "Activity",
+        "p-plan:Activity"
+      ],
+      "@id": "graphium:note/step-bake/activity_s-bake",
+      "label": [
+        {
+          "@value": "焼く"
+        }
+      ],
+      "rdfs:comment": "丸めた生地 を オーブン で焼く\n焼き上がり を取り出す",
+      "dcterms:isPartOf": {
+        "@id": "graphium:note/step-bake"
+      },
+      "graphium:blockId": "s-bake",
+      "p-plan:correspondsToStep": {
+        "@id": "graphium:note/plan-bread/step/%E7%84%BC%E6%88%90"
+      }
+    },
+    {
+      "@type": "Usage",
+      "@id": "_:note_step_bake_usage_activity_s-bake_inline_material_ent_round_in",
+      "activity": "graphium:note/step-bake/activity_s-bake",
+      "entity": "graphium:note/step-bake/inline_material_ent_round_in"
+    },
+    {
+      "@type": "Usage",
+      "@id": "_:note_step_bake_usage_activity_s-bake_inline_tool_ent_oven",
+      "activity": "graphium:note/step-bake/activity_s-bake",
+      "entity": "graphium:note/step-bake/inline_tool_ent_oven"
+    },
+    {
+      "@type": "Entity",
+      "@id": "graphium:note/step-bake/inline_material_ent_round_in",
+      "label": [
+        {
+          "@value": "丸めた生地"
+        }
+      ],
+      "dcterms:isPartOf": {
+        "@id": "graphium:note/step-bake"
+      },
+      "type": [
+        {
+          "@value": "material"
+        }
+      ],
+      "graphium:blockId": "p-bake-1",
+      "graphium:phase": "execution",
+      "graphium:entityType": "material"
+    },
+    {
+      "@type": "Entity",
+      "@id": "graphium:note/step-bake/inline_tool_ent_oven",
+      "label": [
+        {
+          "@value": "オーブン"
+        }
+      ],
+      "dcterms:isPartOf": {
+        "@id": "graphium:note/step-bake"
+      },
+      "type": [
+        {
+          "@value": "tool"
+        }
+      ],
+      "graphium:blockId": "p-bake-1",
+      "graphium:phase": "execution",
+      "graphium:entityType": "tool"
+    },
+    {
+      "@type": [
+        "Entity",
+        "p-plan:Entity"
+      ],
+      "@id": "graphium:note/step-bake/inline_output_ent_loaf",
+      "label": [
+        {
+          "@value": "焼き上がり"
+        }
+      ],
+      "dcterms:isPartOf": {
+        "@id": "graphium:note/step-bake"
+      },
+      "graphium:blockId": "p-bake-result",
+      "graphium:phase": "execution"
+    },
+    {
+      "@type": "Generation",
+      "@id": "_:note_step_bake_generation_inline_output_ent_loaf_activity_s-bake",
+      "entity": "graphium:note/step-bake/inline_output_ent_loaf",
+      "activity": "graphium:note/step-bake/activity_s-bake"
+    },
+    {
+      "@type": "Derivation",
+      "@id": "_:note_step_bake_derivation_inline_output_ent_loaf_block_p-bake-1",
+      "generatedEntity": "graphium:note/step-bake/inline_output_ent_loaf",
+      "usedEntity": "graphium:note/step-bake/block_p-bake-1"
+    },
+    {
+      "@type": "Entity",
+      "@id": "graphium:note/step-bake/block_p-bake-1",
+      "label": [
+        {
+          "@value": "丸めた生地 を オーブン で焼く"
+        }
+      ],
+      "dcterms:isPartOf": {
+        "@id": "graphium:note/step-bake"
+      },
+      "graphium:blockId": "p-bake-1"
+    },
+    {
+      "@type": [
+        "oa:Annotation",
+        "Entity"
+      ],
+      "@id": "graphium:memo/memo-3",
+      "oa:motivatedBy": [
+        {
+          "@id": "oa:commenting"
+        }
+      ],
+      "oa:hasBody": {
+        "@type": "oa:TextualBody",
+        "rdf:value": "オーブンは予熱しておく",
+        "dc:format": "text/plain"
+      },
+      "oa:hasTarget": [
+        {
+          "@type": "oa:SpecificResource",
+          "oa:hasSource": {
+            "@id": "graphium:note/step-bake"
+          },
+          "oa:hasSelector": [
+            {
+              "@type": "oa:FragmentSelector",
+              "rdf:value": "p-bake-1",
+              "dcterms:conformsTo": {
+                "@id": "https://kumagallium.github.io/Graphium/ns#block-id"
+              }
+            },
+            {
+              "@type": "oa:CssSelector",
+              "rdf:value": "[data-id=\"p-bake-1\"]"
+            }
+          ],
+          "graphium:blockText": "オーブンで焼く"
+        },
+        {
+          "@id": "graphium:note/step-bake/inline_material_ent_round_in"
+        }
+      ],
+      "dcterms:created": {
+        "@value": "2026-03-01T08:00:00.000Z",
+        "@type": "xsd:dateTime"
+      },
+      "prov:generatedAtTime": {
+        "@value": "2026-03-01T08:00:00.000Z",
+        "@type": "xsd:dateTime"
+      },
+      "dcterms:creator": {
+        "@id": "graphium:agent/person/anonymous"
+      },
+      "prov:wasAttributedTo": {
+        "@id": "graphium:agent/person/anonymous"
+      }
+    },
+    {
+      "@type": [
+        "Entity",
+        "prov:Plan",
+        "p-plan:Plan"
+      ],
+      "@id": "graphium:note/plan-finish",
+      "label": [
+        {
+          "@value": "仕上げの計画"
+        }
+      ],
+      "dcterms:isPartOf": {
+        "@id": "graphium:note/plan-bread"
+      },
+      "dcterms:references": [
+        {
+          "@id": "graphium:note/step-glaze"
+        }
+      ],
+      "p-plan:isSubPlanOfPlan": {
+        "@id": "graphium:note/plan-bread"
+      }
+    },
+    {
+      "@type": "Entity",
+      "@id": "graphium:note/plan-finish/text/05e7820fe1e50e4544bc0082bdb46b94fefe012dc606aecd7de49f7ce57b202a",
+      "prov:specializationOf": {
+        "@id": "graphium:note/plan-finish"
+      },
+      "prov:value": "工程 | 入力元\nつや出し | \n盛り付け | つや出し",
+      "dc:format": "text/plain",
+      "label": [
+        {
+          "@value": "仕上げの計画"
+        }
+      ],
+      "prov:generatedAtTime": {
+        "@value": "2026-03-02T10:30:00.000Z",
+        "@type": "xsd:dateTime"
+      }
+    },
+    {
+      "@type": "Entity",
+      "@id": "graphium:note/step-glaze",
+      "label": [
+        {
+          "@value": "つや出し"
+        }
+      ],
+      "dcterms:isPartOf": {
+        "@id": "graphium:note/plan-finish"
+      }
+    },
+    {
+      "@type": "Entity",
+      "@id": "graphium:note/step-glaze/text/65266167b0a7506b3a40f4be465d03923833ea7b32543eea6b117bae4c6e59a1",
+      "prov:specializationOf": {
+        "@id": "graphium:note/step-glaze"
+      },
+      "prov:value": "塗る\n溶き卵 を表面に塗る",
+      "dc:format": "text/plain",
+      "label": [
+        {
+          "@value": "つや出し"
+        }
+      ],
+      "prov:generatedAtTime": {
+        "@value": "2026-03-02T10:30:00.000Z",
+        "@type": "xsd:dateTime"
+      }
+    },
+    {
+      "@type": [
+        "Activity",
+        "p-plan:Activity"
+      ],
+      "@id": "graphium:note/step-glaze/activity_s-glaze",
+      "label": [
+        {
+          "@value": "塗る"
+        }
+      ],
+      "rdfs:comment": "溶き卵 を表面に塗る",
+      "dcterms:isPartOf": {
+        "@id": "graphium:note/step-glaze"
+      },
+      "graphium:blockId": "s-glaze",
+      "p-plan:correspondsToStep": {
+        "@id": "graphium:note/plan-finish/step/%E3%81%A4%E3%82%84%E5%87%BA%E3%81%97"
+      }
+    },
+    {
+      "@type": "Usage",
+      "@id": "_:note_step_glaze_usage_activity_s-glaze_inline_material_ent_egg",
+      "activity": "graphium:note/step-glaze/activity_s-glaze",
+      "entity": "graphium:note/step-glaze/inline_material_ent_egg"
+    },
+    {
+      "@type": "Entity",
+      "@id": "graphium:note/step-glaze/inline_material_ent_egg",
+      "label": [
+        {
+          "@value": "溶き卵"
+        }
+      ],
+      "dcterms:isPartOf": {
+        "@id": "graphium:note/step-glaze"
+      },
+      "type": [
+        {
+          "@value": "material"
+        }
+      ],
+      "graphium:blockId": "p-glaze-1",
+      "graphium:phase": "execution",
+      "graphium:entityType": "material"
+    },
+    {
+      "@type": "Usage",
+      "@id": "_:note_step_proof_cross_note_usage_activity_s-proof_graphium%3Anote%2Fstep-knead%2Finline_output_ent_dough",
+      "activity": "graphium:note/step-proof/activity_s-proof",
+      "entity": "graphium:note/step-knead/inline_output_ent_dough",
+      "label": [
+        {
+          "@value": "生地"
+        }
+      ]
+    },
+    {
+      "@type": "Usage",
+      "@id": "_:note_step_glaze_cross_note_usage_activity_s-glaze_graphium%3Anote%2Fstep-bake%2Finline_output_ent_loaf",
+      "activity": "graphium:note/step-glaze/activity_s-glaze",
+      "entity": "graphium:note/step-bake/inline_output_ent_loaf"
+    },
+    {
+      "@type": "graphium:Warning",
+      "@id": "graphium:note/plan-bread/warning/1",
+      "graphium:warningType": "row-note-unavailable",
+      "graphium:step": {
+        "@id": "graphium:note/plan-bread/step/%E5%BB%83%E6%A3%84"
+      },
+      "graphium:note": {
+        "@id": "graphium:note/trashed-note"
+      }
+    },
+    {
+      "@type": "graphium:Warning",
+      "@id": "graphium:note/plan-bread/warning/2",
+      "graphium:warningType": "row-note-unavailable",
+      "graphium:step": {
+        "@id": "graphium:note/plan-bread/step/%E4%BF%9D%E7%AE%A1"
+      },
+      "graphium:note": {
+        "@id": "graphium:note/archived-note"
+      }
+    },
+    {
+      "@type": "graphium:Warning",
+      "@id": "graphium:note/plan-bread/warning/3",
+      "graphium:warningType": "duplicate-row",
+      "graphium:name": "仕込み"
+    },
+    {
+      "@type": "prov:SoftwareAgent",
+      "@id": "graphium:generator",
+      "label": [
+        {
+          "@value": "Graphium"
+        }
+      ],
+      "graphium:appVersion": "<appVersion>",
+      "graphium:projectionVersion": 5
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "app": {
+    "@context": {
+      "prov": "http://www.w3.org/ns/prov#",
+      "graphium": "https://kumagallium.github.io/Graphium/ns#",
+      "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+      "xsd": "http://www.w3.org/2001/XMLSchema#"
+    },
+    "@graph": [
+      {
+        "@id": "media_file-aud-2",
+        "@type": "prov:Entity",
+        "rdfs:label": "会議の録音",
+        "graphium:blockId": "m-meeting",
+        "graphium:mediaType": "audio",
+        "graphium:channels": "left=others,right=self"
+      },
+      {
+        "@id": "transcription_m-meeting",
+        "@type": "prov:Activity",
+        "rdfs:label": "文字起こし",
+        "graphium:blockId": "m-meeting",
+        "prov:type": "graphium:Transcription",
+        "graphium:engine": "whisper.cpp",
+        "prov:used": [
+          {
+            "@id": "media_file-aud-2"
+          }
+        ]
+      },
+      {
+        "@id": "block_m-meeting",
+        "@type": "prov:Entity",
+        "rdfs:label": "会議の文字起こし",
+        "graphium:blockId": "m-meeting",
+        "prov:wasGeneratedBy": [
+          {
+            "@id": "transcription_m-meeting"
+          }
+        ]
+      }
+    ]
+  },
+  "raw": "<app と同じ>"
+}

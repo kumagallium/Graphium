@@ -1,0 +1,85 @@
+{
+  "entry": {
+    "app": {
+      "noteId": "future-same-version",
+      "title": "知らない欄のあるノート",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-03-02T10:31:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "steps": [
+        {
+          "blockId": "s-f1",
+          "text": "こねる"
+        }
+      ],
+      "labels": [],
+      "outgoingLinks": [
+        {
+          "targetNoteId": "step-knead",
+          "layer": "prov"
+        },
+        {
+          "targetNoteId": "note-a",
+          "layer": "knowledge"
+        }
+      ],
+      "inlineLabels": [
+        {
+          "blockId": "p-f1",
+          "label": "material",
+          "text": "粉",
+          "entityId": "ent_f_flour"
+        },
+        {
+          "blockId": "p-f1",
+          "label": "output",
+          "text": "生地",
+          "entityId": "ent_f_dough"
+        }
+      ],
+      "kind": "note"
+    },
+    "raw": {
+      "noteId": "future-same-version",
+      "title": "知らない欄のあるノート",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-04-01T00:00:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [],
+      "steps": [
+        {
+          "blockId": "s-f1",
+          "text": "こねる"
+        }
+      ],
+      "labels": [],
+      "outgoingLinks": [
+        {
+          "targetNoteId": "step-knead",
+          "layer": "prov"
+        },
+        {
+          "targetNoteId": "note-a",
+          "layer": "knowledge"
+        }
+      ],
+      "inlineLabels": [
+        {
+          "blockId": "p-f1",
+          "label": "material",
+          "text": "粉",
+          "entityId": "ent_f_flour"
+        },
+        {
+          "blockId": "p-f1",
+          "label": "output",
+          "text": "生地",
+          "entityId": "ent_f_dough"
+        }
+      ],
+      "kind": "note"
+    }
+  },
+  "incomingReferences": []
+}

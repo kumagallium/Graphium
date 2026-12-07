@@ -1,0 +1,39 @@
+{
+  "entry": {
+    "app": {
+      "noteId": "chat-note",
+      "title": "チャットの見本",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-03-02T10:31:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [
+        {
+          "blockId": "h-chat",
+          "text": "相談",
+          "level": 2
+        }
+      ],
+      "labels": [],
+      "outgoingLinks": [],
+      "kind": "note"
+    },
+    "raw": {
+      "noteId": "chat-note",
+      "title": "チャットの見本",
+      "modifiedAt": "2026-03-02T10:30:00.000Z",
+      "fileModifiedAt": "2026-04-01T00:00:00.000Z",
+      "createdAt": "2026-03-01T09:00:00.000Z",
+      "headings": [
+        {
+          "blockId": "h-chat",
+          "text": "相談",
+          "level": 2
+        }
+      ],
+      "labels": [],
+      "outgoingLinks": [],
+      "kind": "note"
+    }
+  },
+  "incomingReferences": []
+}

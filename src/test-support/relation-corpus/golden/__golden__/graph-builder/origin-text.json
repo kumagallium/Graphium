@@ -1,0 +1,125 @@
+{
+  "noteGraph": {
+    "nodes": [
+      {
+        "id": "origin-text",
+        "title": "原文テキストのノート",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "url:https://example.com/text-page",
+        "title": "https://example.com/text-page",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "url",
+        "externalUrl": "https://example.com/text-page"
+      },
+      {
+        "id": "media:file-txt-1",
+        "title": "原文.txt",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "media",
+        "externalUrl": "media-server://file-txt-1",
+        "mediaFileId": "file-txt-1",
+        "mediaType": "data"
+      }
+    ],
+    "edges": [
+      {
+        "source": "url:https://example.com/text-page",
+        "target": "origin-text",
+        "relation": "used"
+      },
+      {
+        "source": "media:file-txt-1",
+        "target": "origin-text",
+        "relation": "used"
+      }
+    ]
+  },
+  "noteGraphWithMemos": {
+    "nodes": [
+      {
+        "id": "origin-text",
+        "title": "原文テキストのノート",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "url:https://example.com/text-page",
+        "title": "https://example.com/text-page",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "url",
+        "externalUrl": "https://example.com/text-page"
+      },
+      {
+        "id": "media:file-txt-1",
+        "title": "原文.txt",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "media",
+        "externalUrl": "media-server://file-txt-1",
+        "mediaFileId": "file-txt-1",
+        "mediaType": "data"
+      }
+    ],
+    "edges": [
+      {
+        "source": "url:https://example.com/text-page",
+        "target": "origin-text",
+        "relation": "used"
+      },
+      {
+        "source": "media:file-txt-1",
+        "target": "origin-text",
+        "relation": "used"
+      }
+    ]
+  },
+  "oneHop": {
+    "nodes": [
+      {
+        "id": "origin-text",
+        "title": "原文テキストのノート",
+        "isCurrent": true,
+        "hop": 0,
+        "isWiki": false
+      },
+      {
+        "id": "url:https://example.com/text-page",
+        "title": "https://example.com/text-page",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "url",
+        "externalUrl": "https://example.com/text-page"
+      },
+      {
+        "id": "media:file-txt-1",
+        "title": "原文.txt",
+        "isCurrent": false,
+        "hop": 1,
+        "external": "media",
+        "externalUrl": "media-server://file-txt-1",
+        "mediaFileId": "file-txt-1",
+        "mediaType": "data"
+      }
+    ],
+    "edges": [
+      {
+        "source": "url:https://example.com/text-page",
+        "target": "origin-text",
+        "relation": "used"
+      },
+      {
+        "source": "media:file-txt-1",
+        "target": "origin-text",
+        "relation": "used"
+      }
+    ]
+  }
+}
