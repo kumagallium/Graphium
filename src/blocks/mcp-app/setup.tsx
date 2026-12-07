@@ -18,6 +18,15 @@ export function mcpAppCwdProblem(err: unknown): string | null {
   if (typeof detail !== "string" || !detail) return null;
   return /working folder \(cwd\)/.test(detail) ? detail : null;
 }
+
+/**
+ * 道具の一覧の失敗の理由（サーバーの言葉。API の誤りの detail）。無ければ null。
+ * 起動の失敗（`No module named …` など）は、サーバーが最後に出した言葉が入っている
+ */
+export function mcpAppLoadDetail(err: unknown): string | null {
+  const detail = (err as { detail?: unknown } | null)?.detail;
+  return typeof detail === "string" && detail.trim() ? detail.trim() : null;
+}
 import { t, useLocaleSubscription } from "../../i18n";
 import { localizeAiError } from "../../lib/ai-error";
 import { FILL_REQUEST_MAX_CHARS, checkFilledArgs, type McpAppAiFill } from "../../lib/mcp-app-fill";
@@ -352,6 +361,10 @@ export function McpAppSetup({
   const [toolsFailed, setToolsFailed] = useState(false);
   // 失敗の理由が作業フォルダ（cwd）のとき、その文（サーバーの言葉。テキストとしてだけ出す）
   const [cwdProblem, setCwdProblem] = useState<string | null>(null);
+  // それ以外の失敗の理由（サーバーの言葉。テキストとしてだけ出す）
+  const [loadDetail, setLoadDetail] = useState<string | null>(null);
+  // 「もう一度読み込む」で増やす。設定を直したあと、サーバーを選び直さずに読み直せるように
+  const [reloadSeq, setReloadSeq] = useState(0);
   const [toolName, setToolName] = useState(initial && initial.server === server ? initial.tool : "");
   const [values, setValues] = useState<FormValues>({});
   const [busy, setBusy] = useState(false);
@@ -369,6 +382,7 @@ export function McpAppSetup({
     setTools(null);
     setToolsFailed(false);
     setCwdProblem(null);
+    setLoadDetail(null);
     deps
       .loadTools(server)
       .then((list) => {
@@ -378,13 +392,14 @@ export function McpAppSetup({
         if (cancelled) return;
         setToolsFailed(true);
         setCwdProblem(mcpAppCwdProblem(err));
+        setLoadDetail(mcpAppLoadDetail(err));
       });
     return () => {
       cancelled = true;
     };
-    // deps は呼び出し側で作り直されうるので、サーバーの変更だけで読み直す
+    // deps は呼び出し側で作り直されうるので、サーバーの変更と「もう一度読み込む」だけで読み直す
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [server]);
+  }, [server, reloadSeq]);
 
   const tool = tools?.find((x) => x.name === toolName) ?? null;
   const fields = useMemo(() => (tool ? schemaToFields(tool.inputSchema) : []), [tool]);
@@ -513,11 +528,20 @@ export function McpAppSetup({
         </label>
       </div>
       {tools === null && !toolsFailed && <div className="text-xs text-muted-foreground">{t("mcpApp.setup.toolsLoading")}</div>}
-      {toolsFailed && !cwdProblem && <div className="text-xs text-destructive">{t("mcpApp.setup.toolsFailed", { server })}</div>}
-      {toolsFailed && cwdProblem && (
-        <div className="text-xs text-destructive" data-test="mcpAppCwdProblem">
-          <div>{t("mcpApp.setup.toolsFailedCwd", { server })}</div>
-          <div className="mt-0.5 break-all font-mono opacity-80">{cwdProblem}</div>
+      {toolsFailed && (
+        <div className="text-xs text-destructive" data-test={cwdProblem ? "mcpAppCwdProblem" : "mcpAppToolsFailed"}>
+          <div>
+            {cwdProblem
+              ? t("mcpApp.setup.toolsFailedCwd", { server })
+              : loadDetail
+                ? t("mcpApp.setup.toolsFailedReason", { server })
+                : t("mcpApp.setup.toolsFailed", { server })}
+          </div>
+          {loadDetail && <div className="mt-0.5 break-all font-mono opacity-80">{loadDetail}</div>}
+          {/* 設定を直したら、ここから読み直す（失敗は覚えたままなので、押さないと前の結果が残る） */}
+          <button type="button" className={`${BUTTON_CLASS} mt-1`} onClick={() => setReloadSeq((n) => n + 1)}>
+            {t("mcpApp.setup.reloadTools")}
+          </button>
         </div>
       )}
       {tools && tools.length === 0 && <div className="text-xs text-muted-foreground">{t("mcpApp.setup.noTools")}</div>}
