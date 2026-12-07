@@ -18,7 +18,7 @@ Graphium の AI は任意の機能です。AI がなくても、アプリはノ�
 |---|---|
 | [ノートの編集](/ja/notes-and-editor) | [チャットと Composer](/ja/ai-chat-and-ask) |
 | [ステップとラベル](/ja/labels-and-provenance#step-blocks)（Input・Tool・Parameter・Output） | [ナレッジ](/ja/knowledge-layer)（**ナレッジに追加**） |
-| [計画と工程一覧](/ja/labels-and-provenance#process-list) | [紙の書き込みの取り込み](/ja/labels-and-provenance#paper-notes)（ノート右上の **紙の写真から入れる**。写真は AI が読みます） |
+| [ステップの一覧](/ja/labels-and-provenance#process-list)と[計画の書き出し](/ja/labels-and-provenance#計画の-prov-を書き出す) | [紙の書き込みの取り込み](/ja/labels-and-provenance#paper-notes)（ノート右上の **紙の写真から入れる**。写真は AI が読みます） |
 | [計算](/ja/notes-and-editor#calculations) | 素材からの[ステップの抽出とノート化](/ja/materials-and-citations)（素材のメニュー） |
 | [表と列の保護](/ja/notes-and-editor#protecting-columns) | [音声ノートの清書と要約](/ja/voice-notes) |
 | [画像の文字読み取り（OCR）](/ja/materials-and-citations) | 声で書くの[録音から入れる…](/ja/voice-notes#route-to-steps) |

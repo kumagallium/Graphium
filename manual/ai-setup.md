@@ -10,7 +10,7 @@ Everything in the first column works with no model registered. Everything in the
 |---|---|
 | [Writing and editing notes](/notes-and-editor) | [Chat and the Composer](/ai-chat-and-ask) |
 | [Steps and labels](/labels-and-provenance#step-blocks) (Input, Tool, Parameter, Output) | [Knowledge pages](/knowledge-layer) (**Add to Knowledge**) |
-| [Plans and the process list](/labels-and-provenance#process-list) | [Adding handwritten notes from a photo of paper](/labels-and-provenance#paper-notes) (the **Add from a photo of paper** button at the top right of a note; the AI reads the photo) |
+| [The step list](/labels-and-provenance#process-list) and [plan export](/labels-and-provenance#plan-prov-export) | [Adding handwritten notes from a photo of paper](/labels-and-provenance#paper-notes) (the **Add from a photo of paper** button at the top right of a note; the AI reads the photo) |
 | [Calculations](/notes-and-editor#calculations) | [Extract steps into a note](/materials-and-citations#turning-materials-into-notes-and-knowledge-ai) from a material |
 | [Tables and protected columns](/notes-and-editor#protecting-columns) | [Clean copy and summary of a voice note](/voice-notes#summary) |
 | [Reading text from images (OCR)](/materials-and-citations#reading-text-from-images-ocr) | [**Add from a recording…** in write by voice](/voice-notes#route-to-steps) |
