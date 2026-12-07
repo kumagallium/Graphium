@@ -708,7 +708,7 @@ export const ja: Record<string, string> = {
   "htmlPreview.stop": "止める",
   "htmlPreview.noNetwork": "この画面には、あなたのデータを渡していません。外部の読み込みと、ほとんどの通信は止めています",
   "htmlPreview.frameTitle": "HTML の画面",
-  "htmlPreview.unsupportedPlatform": "Windows のデスクトップ版では、この画面は動かせません。",
+  "htmlPreview.unsupportedPlatform": "このアプリでは、この画面は動かせません。",
   "htmlPreview.unreachable": "隔離ページに接続できないため、ここでは HTML を動かしません。",
   "htmlPreview.navigated": "画面が別のページへ移動した、または応答しなくなったため、閉じました。",
   "htmlPreview.tooLarge": "HTML が大きすぎて動かせません（{max} 文字まで）。",
@@ -1836,7 +1836,7 @@ export const ja: Record<string, string> = {
   // MCP Apps のパネル（外の MCP サーバーの道具が出す画面）
   "mcpApp.loading": "MCP アプリを読み込んでいます...",
   "mcpApp.frameTitle": "{tool} の画面",
-  "mcpApp.unsupportedPlatform": "このツールには画面がありますが、Windows のデスクトップ版では表示できません。上の文章の答えはそのまま読めます。",
+  "mcpApp.unsupportedPlatform": "このツールには画面がありますが、このアプリでは表示できません。上の文章の答えはそのまま読めます。",
   "mcpApp.omitted": "このツールには画面がありますが、結果が大きいためここには表示していません。",
   "mcpApp.resourceFailed": "「{server}」の画面を読み込めませんでした。設定でこのサーバーが有効か確認してください。",
   "mcpApp.unreachable": "Graphium のバックエンドに接続できないため、画面を表示できません。",

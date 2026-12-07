@@ -128,7 +128,7 @@ To use one, register an MCP server that has panels in Settings → **AI**, under
 - **You can keep a panel in a note** <Badge type="tip" text="Added in v0.182.0 (2026-12-02)" /> — press **Keep panel in note** under it and it becomes a block in a note. See [MCP Apps](/notes-and-editor#tool-panels)
 
 ::: tip When a panel does not show
-- In the **Windows desktop app**, a one-line note appears instead of the panel (the text answer is complete)
+- Panels also open in the **Windows desktop app** (through v0.201.x, a one-line note appeared instead)
 - In the **web version** (Graphium in a browser), panels do not show, because there is no background service to connect to MCP servers
 - If you see "Couldn't load the panel", check in Settings that the server is turned on
 :::
@@ -153,7 +153,7 @@ When an answer contains an ```` ```html ```` block, it is shown as code with a *
 
 - After running it, **Keep in note** puts it at the end of the note (in a note's chat), and **Keep in a new note** creates a note for it (in a chat with no note open). It becomes an [HTML preview block](/notes-and-editor#html-preview), and runs again only when you press **Run and view** there
 - The screen gets none of your data and cannot load from outside. Ask for a screen that works on its own, with what it needs written into the page
-- Not available in the Windows desktop app, nor in the web version unless you run Graphium's server yourself (see [HTML preview](/notes-and-editor#html-preview))
+- Not available in the web version unless you run Graphium's server yourself (see [HTML preview](/notes-and-editor#html-preview))
 
 ## Editing, regenerating, and forking <Badge type="tip" text="Added in v0.16.10 (2026-07-03)" />
 

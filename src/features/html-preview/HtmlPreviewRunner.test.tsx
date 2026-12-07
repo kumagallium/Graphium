@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// 「実行して見る」: 押したときだけ枠を出す・Windows と大きすぎる HTML は 1 行だけ・内容が変わったら止める
+// 「実行して見る」: 押したときだけ枠を出す・枠を開けない環境と大きすぎる HTML は 1 行だけ・内容が変わったら止める
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render } from "@testing-library/react";
@@ -40,11 +40,11 @@ describe("HtmlPreviewRunner", () => {
     expect(getByText("Run and view")).toBeTruthy();
   });
 
-  it("Windows のデスクトップ版では、ボタンの代わりに 1 行の説明", () => {
+  it("枠を開けない環境（canShowAppPanels が false）では、ボタンの代わりに 1 行の説明", () => {
     platform.show = false;
     const { container, queryByText } = mount("<p>x</p>");
     expect(queryByText("Run and view")).toBeNull();
-    expect(container.textContent).toContain("Windows desktop");
+    expect(container.textContent).toContain("cannot be run in this version of the app");
   });
 
   it("大きすぎる HTML は動かさず 1 行", () => {
