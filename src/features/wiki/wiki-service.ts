@@ -2249,7 +2249,7 @@ export function formatWikiIndexForLLM(entries: WikiIndexEntry[]): string {
   const syntheses = entries.filter((e) => e.kind === "synthesis");
   const atoms = entries.filter((e) => e.kind === "atom");
   const topics = entries.filter((e) => e.kind === "topic");
-  const sourceSummaries = entries.filter((e) => e.kind === "summary" && e.derivedFromNotes.some(isExternalSourceId));
+  const sourceSummaries = entries.filter((e) => e.kind === "summary" && e.derivedFromNotes.some(isSummarySourceId));
   const indexedCount = topics.length + concepts.length + syntheses.length + atoms.length + sourceSummaries.length;
 
   let text = `## Wiki Index (${indexedCount} pages)\n\n`;
@@ -3617,8 +3617,11 @@ export async function surveySourceForWindows(
 /**
  * 要約ページを作る対象の資料 id か（pdf: / url: だけ）。ノート・メモには作らない（本人が書いた一次資料）。
  * Word（document:）も対象外 — 本人や同僚が書いた文書で、ノートとほぼ変わらない（2026-10-20 決定）
+ *
+ * 「外部資料かどうか」（接頭辞 9 種。network-graph/external-source.ts の isExternalSourceId）とは別の問い。
+ * 以前は同じ名前だったので、取り違えないよう名前を分けた
  */
-export function isExternalSourceId(sourceId: string): boolean {
+export function isSummarySourceId(sourceId: string): boolean {
   return /^(pdf|url):/.test(sourceId);
 }
 

@@ -24,12 +24,12 @@
 //   - "data:<mediaFileId>"     区切りテキスト（.csv/.txt/.dat）のデータ素材への引用リンク
 //                              （@メンションの linkStore にのみ入る。Knowledge 化の対象では
 //                              ないため derivedFromNotes には入らず、ingester のモード判定
-//                              （server/routes/wiki.ts）にも関与しない）
+//                              （server/services/wiki-prompts.ts）にも関与しない）
 //   - "image:<mediaFileId>"    画像素材への参照（inlineImage のクリック → 素材ピーク等）。
 //                              data: と同じくリンク用途のみで Knowledge 化には関与しない
 //   上記以外（プレフィックス無し）は通常ノート / Knowledge ノートの素 ID。
 //
-// 注: server/routes/wiki.ts のモード判定 regex はここを import できない
+// 注: server/services/wiki-prompts.ts のモード判定 regex はここを import できない
 // （バンドル境界）ため列挙を複製している。pdf:/document:/url:/chat: は
 // document モード（多数の知見を収穫）、memo: は memo モード（1 断片 ≈ 1 着想を
 // 抽出）と、ingester の Claim ガイダンスがソース種別で切り替わる。
