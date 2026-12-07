@@ -3989,9 +3989,12 @@ ready (before the user can type), and builds the reference form from the
 opened note with that body in place of the file's
 (`buildOpenedForm`). It never re-reads the body later: a later read could
 fold an unsaved edit into the reference, and that edit would then not be
-written. The editor's form reaches the file with the next real edit. The
-MCP server and the script now write tables in the editor's full form as
-well.
+written. Giving the rows their identity during that read updates the
+blocks, and the editor reports a change synchronously; a change reported
+while the reference is being built is not an edit, so it does not mark the
+note "Unsaved". The editor's form reaches the file with the next real edit.
+The MCP server and the script now write tables in the editor's full form
+as well.
 
 "Everything else" includes fields this build does not know (a newer build
 or another tool wrote them) and pages after the first, which neither
