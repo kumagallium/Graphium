@@ -652,6 +652,98 @@ describe("buildPlanFlowGraph", () => {
     expect(generatesEdges.map((e) => e.source).sort()).toEqual(["note:note-mid1", "note:note-mid2"]);
   });
 
+  it("入れ子の中の受け渡しは、親の図に出さない（行から自分へ戻る線にしない）", () => {
+    // plan-1 の工程行 = note-mid（計画。工程行 = leaf-a → leaf-b）と note-next。
+    // leaf-b が leaf-a の output を使うのは note-mid の中の受け渡しなので、plan-1 の図には出さない。
+    // note-next が leaf-b の output を使うのは行どうしの受け渡しなので出す
+    const rows = linearRows([
+      ["中間工程", "note-mid"],
+      ["次工程", "note-next"],
+    ]);
+    const index = makeIndex([
+      noteEntry({
+        noteId: "note-mid",
+        noteContexts: ["計画"],
+        outgoingLinks: [
+          { targetNoteId: "leaf-a", layer: "knowledge" },
+          { targetNoteId: "leaf-b", layer: "knowledge" },
+        ],
+      }),
+      noteEntry({ noteId: "leaf-a" }),
+      noteEntry({ noteId: "leaf-b" }),
+      noteEntry({ noteId: "note-next" }),
+    ]);
+    const processIndex = makeProcessIndex([
+      processEntry({
+        noteId: "leaf-a",
+        graph: {
+          steps: [{ id: "step-a", name: "A", params: [] }],
+          entities: [{ id: "out-a", label: "粉末", kind: "output", rowIdentity: "row-a", attrs: [] }],
+          edges: [{ id: "g-a", kind: "generates", source: "step-a", target: "out-a" }],
+        },
+      }),
+      processEntry({
+        noteId: "leaf-b",
+        graph: {
+          steps: [{ id: "step-b", name: "B", params: [] }],
+          entities: [{ id: "out-b", label: "バルク試料", kind: "output", rowIdentity: "row-b", attrs: [] }],
+          edges: [{ id: "g-b", kind: "generates", source: "step-b", target: "out-b" }],
+        },
+        crossNoteLinks: [
+          crossLink({ id: "l-a-b", targetNoteId: "leaf-a", targetBlockId: "step-a", targetEntityId: "row-a" }),
+        ],
+      }),
+      processEntry({
+        noteId: "note-next",
+        graph: { steps: [{ id: "step-next", name: "次", params: [] }], entities: [], edges: [] },
+        crossNoteLinks: [
+          crossLink({ id: "l-b-next", targetNoteId: "leaf-b", targetBlockId: "step-b", targetEntityId: "row-b" }),
+        ],
+      }),
+    ]);
+    const result = buildPlanFlowGraph({ rows, index, processIndex });
+    expect(result.graph.steps.map((s) => s.id)).toEqual(["note:note-mid", "note:note-next"]);
+    // 出るのは行をまたいだ「バルク試料」だけ。行の中で渡った「粉末」は出ない
+    expect(result.graph.entities.map((e) => e.label)).toEqual(["バルク試料"]);
+    const used = result.graph.edges.filter((e) => e.kind === "used");
+    expect(used).toHaveLength(1);
+    expect(used[0].target).toBe("note:note-next");
+    // 行から自分へ戻る線は無い
+    expect(used.some((e) => e.target === "note:note-mid")).toBe(false);
+  });
+
+  it("入れ子の中の参照が切れていても、親の図では数えない（子の計画の図で知らせる）", () => {
+    const rows = linearRows([["中間工程", "note-mid"]]);
+    const index = makeIndex([
+      noteEntry({
+        noteId: "note-mid",
+        noteContexts: ["計画"],
+        outgoingLinks: [
+          { targetNoteId: "leaf-a", layer: "knowledge" },
+          { targetNoteId: "leaf-b", layer: "knowledge" },
+        ],
+      }),
+      noteEntry({ noteId: "leaf-a" }),
+      noteEntry({ noteId: "leaf-b" }),
+    ]);
+    const processIndex = makeProcessIndex([
+      processEntry({
+        noteId: "leaf-a",
+        graph: { steps: [{ id: "step-a", name: "A", params: [] }], entities: [], edges: [] },
+      }),
+      processEntry({
+        noteId: "leaf-b",
+        graph: { steps: [{ id: "step-b", name: "B", params: [] }], entities: [], edges: [] },
+        crossNoteLinks: [
+          crossLink({ id: "l-gone", targetNoteId: "leaf-a", targetBlockId: "step-a", targetEntityId: "row-gone" }),
+        ],
+      }),
+    ]);
+    const result = buildPlanFlowGraph({ rows, index, processIndex });
+    expect(result.brokenCount).toBe(0);
+    expect(result.graph.edges).toEqual([]);
+  });
+
   it("どの工程にも使われていない output は出さない（計画の最終成果物も例外にしない）", () => {
     // A の output を B が使う。B の output はどこにも使われない（計画の最終成果物）。
     // 出したままだと、ポートを掴めるのに引くと生成元の工程からの予定線ができるずれが生まれる
