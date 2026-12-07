@@ -11,6 +11,7 @@ import {
 import {
   buildSealManifest,
   collectSealMediaRefs,
+  parseSealManifest,
   sha256HexOfText,
 } from "./manifest";
 import {
@@ -85,6 +86,21 @@ describe("sealSnapshot", () => {
     const parsed = JSON.parse(text!);
     expect(parsed.format).toBe("graphium-seal/1");
     expect(parsed.prevSealHash).toBeNull();
+  });
+
+  it("generator を渡した封印も、渡さない封印も、同じ点検を通る", async () => {
+    const { provider } = makeProvider();
+    const a = await takeSnapshot(provider, "n1", makeDoc("v1"));
+    const b = await takeSnapshot(provider, "n1", makeDoc("v2"));
+    const generator = { appVersion: "9.9.9", projectionVersion: 7 };
+    await sealSnapshot(provider, { noteId: "n1", snapshotId: a.meta.id, author });
+    await sealSnapshot(provider, { noteId: "n1", snapshotId: b.meta.id, author, generator });
+    expect(JSON.parse((await loadSealText(provider, a.meta.id))!).generator).toBeUndefined();
+    expect(JSON.parse((await loadSealText(provider, b.meta.id))!).generator).toEqual(generator);
+    const metas = await listSnapshots(provider, "n1");
+    expect(metas.every((m) => m.seal?.sealIndex)).toBe(true);
+    expect((await checkSealChain(provider, "n1")).problems).toEqual([]);
+    for (const m of metas) expect((await checkSealLocally(provider, m)).manifestIntact).toBe(true);
   });
 
   it("2 つ目の封印は 1 つ目のハッシュを覚えている（連鎖）", async () => {
@@ -287,5 +303,42 @@ describe("buildSealManifest", () => {
     const b = await buildSealManifest(input);
     expect(a.sealHash).toBe(b.sealHash);
     expect(a.text.startsWith('{"format":"graphium-seal/1","noteId":"n1"')).toBe(true);
+  });
+
+  describe("generator（生成の版）", () => {
+    const base = {
+      noteId: "n1",
+      snapshotId: "s1",
+      version: 1,
+      snapshotSavedAt: "2026-11-05T00:00:00.000Z",
+      sealedAt: "2026-11-05T00:01:00.000Z",
+      sealIndex: 1,
+      prevSealHash: null,
+      author: null,
+      document: makeDoc("v1"),
+      media: [],
+    };
+
+    it("渡さなければ従来と同じ文字列（キーの並びも同じ）", async () => {
+      const { text, manifest } = await buildSealManifest(base);
+      expect(Object.keys(manifest)).toEqual([
+        "format", "noteId", "snapshotId", "title", "version", "snapshotSavedAt",
+        "sealedAt", "sealIndex", "prevSealHash", "author", "document", "media",
+      ]);
+      expect(text).not.toContain("generator");
+      expect(parseSealManifest(text)).toEqual(manifest);
+    });
+
+    it("渡すと author の後・document の前に入る。読み直しても同じ", async () => {
+      const generator = { appVersion: "9.9.9", projectionVersion: 7 };
+      const { text, manifest } = await buildSealManifest({ ...base, generator });
+      const keys = Object.keys(manifest);
+      expect(keys.indexOf("generator")).toBe(keys.indexOf("author") + 1);
+      expect(keys.indexOf("document")).toBe(keys.indexOf("generator") + 1);
+      expect(parseSealManifest(text)?.generator).toEqual(generator);
+      // generator を除けば、渡さなかったときと同じ中身
+      const { generator: _g, ...rest } = manifest;
+      expect(rest).toEqual((await buildSealManifest(base)).manifest);
+    });
   });
 });

@@ -340,6 +340,8 @@ The note menu (the **⋯** button at the top right of the editor) includes **Pro
 
 ![The note's top-right ⋯ menu open, listing Save, Save version, Title with AI, Duplicate as new note, Save as template, an Export group (Print / PDF, Markdown (.md), Provenance (PROV-JSON-LD)), Full width, Write on A4 width, Copy link, share items, Already in Knowledge, Archive and Move to trash.](/screenshots/note-more-menu.png)
 
+The file ends with one `graphium:generator` node (a `prov:SoftwareAgent`) that records which Graphium version, and which version of the graph-building logic, produced it. Files exported from the release after v0.199.1 on have it. The copy of a note that a shared folder keeps for reading does not.
+
 The export is scoped to the current note. It includes the labeled steps and entities, the note's edit-history agents (human and AI), and any [Knowledge layer](/knowledge-layer) entries derived from the note. It also records the note itself: its title and full text, the folders it sits in, where it came from (a URL, PDF or Word source, a template, or the note it was derived from), the materials and knowledge pages it draws on, your memos about it or quoted into it, and the tables that have a name or an import source. The words written between the labeled steps come out too, attached to the step they belong to, and a media caption comes out with its image or video. AI chats are **not** included in this export. The menu item is available for any saved note, even one with no steps or labels yet.
 
 To export many notes at once — with Markdown, the material files and an index of how they connect — see [Choose what goes in](/storage-and-sync#bulk-prov-export).

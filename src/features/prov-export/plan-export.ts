@@ -34,6 +34,7 @@ import {
   type WikiEntityInfo,
 } from "./export-jsonld";
 import {
+  buildGeneratorNode,
   buildNoteProvGraph,
   buildProvExportContext,
   dedupeStubs,
@@ -681,8 +682,11 @@ export function buildPlanProvJsonLd(input: PlanProvExportInput): W3CProvDocument
     ...bundleNodes,
   ]);
 
+  const outGraph = dedupeStubs(graph);
+  // 生成元は文書の入口で 1 つだけ足す（ノートごとの buildNoteProvGraph には足さない）
+  if (input.options?.includeGenerator ?? true) outGraph.push(buildGeneratorNode());
   return {
     "@context": buildProvExportContext(),
-    "@graph": dedupeStubs(graph),
+    "@graph": outGraph,
   };
 }

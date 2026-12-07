@@ -11,6 +11,7 @@ import { loadAuthorIdentity } from "../identity/store";
 import { listSnapshots } from "../version-snapshots/snapshot-store";
 import type { SnapshotMeta } from "../version-snapshots/types";
 import type { SnapshotRowSeal } from "../version-snapshots/SnapshotRow";
+import { getGeneratorInfo } from "../prov-export/generator-info";
 import { sha256HexOfText, type MediaInfoLookup } from "./manifest";
 import { verifyTimeStampResponse } from "./rfc3161";
 import { TSA_REGISTRY } from "./tsa-registry";
@@ -62,6 +63,7 @@ export async function sealAndTimestamp(
     noteId,
     snapshotId,
     author: identity ? { name: identity.name } : null,
+    generator: getGeneratorInfo(),
     lookupMedia: mediaLookup(),
   });
   const proofs: AttachResult[] = [];

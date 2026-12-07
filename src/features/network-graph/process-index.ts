@@ -30,13 +30,10 @@ import { readAppDataFile, writeAppDataFile } from "../../lib/storage/app-data-fi
 import { getActiveProvider } from "../../lib/storage/registry";
 import type { StorageProvider } from "../../lib/storage/types";
 import { isProvLink, type BlockLink } from "../block-link/link-types";
+import { PROCESS_INDEX_VERSION } from "./process-index-version";
 
-/**
- * 投影ロジック（generator + adapter）の版。
- * 出力の形が変わったら上げる → 読み込み時に全再投影される。
- * note-index の INDEX_SCHEMA_VERSION とは独立に上げてよい（別ファイルにした理由）。
- */
-export const PROCESS_INDEX_VERSION = 5;
+// 投影ロジックの版。定義は process-index-version.ts（書き出しと固定の記録も同じ値を読むので 1 か所に置く）
+export { PROCESS_INDEX_VERSION };
 
 const APP_DATA_KEY = "process-index";
 const DRIVE_FILE_NAME = ".graphium-process-index.json";

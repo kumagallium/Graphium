@@ -55,6 +55,11 @@ export interface SealManifest {
   /** 直前の封印の sealHash（最初の封印は null）。途中の封印が消されたら穴が分かる */
   prevSealHash: string | null;
   author: SealAuthor | null;
+  /**
+   * 固定したときの生成の版（アプリの版と投影ロジックの版）。足した後の版で固定したものにだけ入る。
+   * 古い記録には無い。有無で検証は変わらない（SEAL_FORMAT は上げない）。
+   */
+  generator?: { appVersion: string; projectionVersion: number };
   /** 版の全文（GraphiumDocument） */
   document: unknown;
   media: SealMediaEntry[];

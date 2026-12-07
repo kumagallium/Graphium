@@ -168,6 +168,8 @@ export interface BuildSealManifestInput {
   sealIndex: number;
   prevSealHash: string | null;
   author: SealAuthor | null;
+  /** 渡したときだけ記録に入れる（渡さない呼び出しは従来と同じ文字列になる） */
+  generator?: { appVersion: string; projectionVersion: number };
   document: GraphiumDocument;
   media: SealMediaEntry[];
 }
@@ -191,6 +193,7 @@ export async function buildSealManifest(
     sealIndex: input.sealIndex,
     prevSealHash: input.prevSealHash,
     author: input.author,
+    ...(input.generator ? { generator: input.generator } : {}),
     document: input.document,
     media: input.media,
   };
