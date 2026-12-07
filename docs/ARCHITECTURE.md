@@ -4110,7 +4110,7 @@ The same `src/` tree is built four different ways.
   any violation (`e2e/mermaid-leak-check.mjs` also opens the built Mermaid frame bundle under this CSP and the
   desktop ones). The Mermaid frame (§6.1) needs no change here: it is an `about:blank` iframe whose own meta CSP is
   stricter, and its bundle is a same-origin script. The desktop app's CSP lives in `tauri.conf.json`
-  (§4.2), with a macOS variant in `tauri.macos.conf.json` (§6.1, YouTube playback).
+  (§4.2), with a macOS variant in `tauri.macos.conf.json` (§6.1, YouTube playback and the MCP Apps sandbox page) and a Windows variant in `tauri.windows.conf.json` (§6.1, the MCP Apps sandbox page only).
 - **No external timestamps.** The PWA has no sidecar, and the public timestamp
   services refuse cross-origin browser requests (CORS), so a sealed snapshot
   can be frozen but cannot get an RFC 3161 / OpenTimestamps proof there
@@ -6425,9 +6425,49 @@ list a `remote` URL.** `frame-src` binds only the direct child, so a hostile
 page in the frame could still nest the app's own `tauri://` page, which is
 same-origin with the window (`frame-ancestors` had no effect there). The
 desktop app therefore refuses to start inside a frame
-(`src/lib/frame-guard.ts`, the first import of `main.tsx`). Windows keeps `frame-src 'none'` and opens the browser
-instead: WebView2 runs initialization scripts inside frames too, so the key is
-readable there, and that has not been tested on a real machine.
+(`src/lib/frame-guard.ts`, the first import of `main.tsx`). On Windows the
+YouTube relay page is still not allowed (`tauri.windows.conf.json` opens
+`frame-src` for the MCP Apps sandbox page only), so YouTube opens in the
+browser there; see "Frames on Windows (WebView2)" below for why a frame cannot
+reach the IPC there either.
+
+**Frames on Windows (WebView2).** WebView2 runs initialization scripts in every
+frame (wry has no main-frame-only option on Windows), so a page inside a
+sandboxed frame sees `__TAURI_INTERNALS__` and can steal the invoke key (for
+example by wrapping `Headers.prototype.set` before calling `invoke`). The key
+is therefore not a barrier there. Commands still do not get through, for three
+independent reasons (Tauri 2.12 / wry 0.57):
+- `chrome.webview.postMessage` from a frame raises the frame's own
+  `CoreWebView2Frame.WebMessageReceived`; wry subscribes only to the top-level
+  `CoreWebView2.WebMessageReceived` and never to `FrameCreated`, so the
+  message is dropped.
+- A fetch to `http://ipc.localhost` is blocked by the sandbox page's
+  `connect-src` (only public `https:`/`wss:` hosts are accepted). If it were
+  sent, the frame's origin is opaque, so the request carries `Origin: null`,
+  which Tauri's IPC protocol refuses before looking at the command.
+- Any request whose source URL is not the app's own (here
+  `http://127.0.0.1:3001/...`) is a remote origin; Tauri checks the ACL for
+  commands from a remote origin, and **no capability lists a `remote`
+  URL**, so they are refused. The one command Tauri lets through without the
+  ACL is its channel fetch (`plugin:__TAURI_CHANNEL__|fetch`), which can only
+  take pending channel data (it can make an in-flight response vanish, not run
+  anything); it is reachable only if one of the first two layers fails as well.
+This is tested, not only read: `src-tauri/examples/iframe_ipc_probe.rs` runs in
+the Windows (and macOS) job of `rust-checks.yml` with the shipped
+capabilities, CSP and Tauri version. It serves the real sandbox page from the
+sidecar and a second frame whose CSP is only `sandbox allow-scripts` (the
+worst case), tries `invoke`, a hand-built fetch and every postMessage channel
+with the invoke key (stolen in the frame, or handed in by the parent when the
+frame cannot read it), and fails if any of them reaches the app. It also fails
+when the test itself is not exercising anything: the same command from the
+parent page, by `invoke` and by a hand-built postMessage, must arrive (the
+controls); each frame must actually have sent on a postMessage channel; and
+the worst-case frame's fetch must get an HTTP answer from Tauri's IPC protocol
+(so the `Origin: null` refusal is what stopped it, not a failed connection).
+On macOS, adding a `remote` capability for `127.0.0.1` makes it fail (frame
+messages reach the app through `messageHandlers.ipc`), which shows it can
+detect a hole. On Windows that capability alone would not open a path, since
+frame messages never reach the handler and the fetch carries `Origin: null`.
 
 **Outbound fetches.** `image-proxy` follows redirects by hand (at most five),
 checks each hop's destination *before* sending (loopback, private, link-local,
@@ -6790,10 +6830,14 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   declares `_meta.ui.permissions.clipboardWrite` as an object (`{}`; `false`, numbers and strings do not count); no other permission
   (camera, microphone, geolocation, ...) is ever granted
   (`iframeAllowFor` in `sandbox.ts`).
-- Desktop: macOS allows exactly `http://127.0.0.1:3001/mcp-app-sandbox` in
-  `frame-src` (`tauri.macos.conf.json`). Windows keeps `frame-src 'none'` and
-  shows a one-line note instead of the panel, because WebView2 puts the app's
-  init scripts into frames too (same reason as the YouTube player). The web
+- Desktop: macOS and Windows allow exactly
+  `http://127.0.0.1:3001/mcp-app-sandbox` in `frame-src`
+  (`tauri.macos.conf.json`, `tauri.windows.conf.json`; a test keeps the rest
+  of each CSP equal to `tauri.conf.json`). Until v0.201 Windows showed a
+  one-line note instead, because WebView2 puts the app's init scripts into
+  frames too; why that does not open the IPC is in "Frames on Windows
+  (WebView2)" above. `canShowAppPanels()` stays as the single switch to turn
+  panels off again on a platform. The web
   build allows `'self'` in `frame-src` for the same-origin page.
 - In a note. A panel can be kept as an `mcpApp` block (§3.1; the "Keep in note"
   button under a panel in the note chat appends it to the end of that note; in
@@ -6803,8 +6847,8 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   not declared). Like a saved chat it may arrive in someone else's note, so its
   props are not trusted: they are parsed and checked with
   `isValidChatAppPanel` before drawing, and a value that fails is shown as a
-  one-line note instead of a panel. Where the panel cannot be shown (Windows
-  desktop, the server not registered or off, no result kept), the block shows
+  one-line note instead of a panel. Where the panel cannot be shown (the server
+  not registered or off, no result kept), the block shows
   its still image if it has one (an image material only), and a one-line reason
   if not. In your own notes the panel loads when the note opens: the app connects
   to a registered, enabled server and reads only the resource that the tool
@@ -6965,8 +7009,8 @@ under the same isolated page, with less: no bridge and no allowed destinations.
   of the frame, and where the browser runs the frame in the same process or thread as the app, the
   app freezes too (a timeout cannot interrupt it). Nothing runs without the press; stopping needs
   closing the tab or the app. This is accepted, as for MCP Apps panels.
-- **Where it cannot run.** The Windows desktop (`canShowAppPanels()` is false) shows one line
-  instead of the button. Where the isolated page cannot be reached (the public Web version, with
+- **Where it cannot run.** Where `canShowAppPanels()` is false (no platform today; Windows
+  desktop until v0.201) one line is shown instead of the button. Where the isolated page cannot be reached (the public Web version, with
   no server) the page never says `ready`; after 5 seconds the frame is replaced by one line.
   There is no separate "is there a sidecar" check to reuse; the missing `ready` is the check.
   HTML over 512 K characters is not run (one line).
@@ -7013,7 +7057,7 @@ and the real-browser check `e2e/mermaid-leak-check.mjs`):
   When mermaid itself fails because an image it needed was refused (`@{ img: "http…" }` ends
   with "The source image cannot be decoded."), the error carries `blocked` too and the error
   line reads "Could not draw this as a diagram: External images are not loaded." Both the Web CSP and the desktop CSPs
-  (`tauri.conf.json`, `tauri.macos.conf.json`) are unchanged: `script-src 'self'` covers the
+  (`tauri.conf.json`, `tauri.macos.conf.json`, `tauri.windows.conf.json`) are unchanged: `script-src 'self'` covers the
   bundle, and an `about:blank` frame is not stopped by `frame-src 'none'`.
 - The parent keeps everything that is decided before and after drawing. `initialize` options
   are built by the parent and sent with each request (the frame calls `initialize` only when

@@ -70,6 +70,13 @@ describe("枠を許す場所", () => {
     });
     expect(directive(base, "frame-src")).toEqual(["'none'"]);
   });
+  it("Windows の CSP は、共通の CSP と frame-src だけが違い、隔離ページ 1 枚だけを許す（YouTube の中継は許さない）", () => {
+    const win = JSON.parse(read("src-tauri/tauri.windows.conf.json"));
+    expect(Object.keys(win).filter((k) => k !== "$schema")).toEqual(["app"]);
+    expect(win.app).toEqual({
+      security: { csp: base.replace("frame-src 'none'", "frame-src http://127.0.0.1:3001/mcp-app-sandbox") },
+    });
+  });
   it("Web 版の CSP が埋め込みを許す", () => {
     expect(directive(buildWebCsp(), "frame-src")).toContain(YOUTUBE_EMBED_BASE);
   });

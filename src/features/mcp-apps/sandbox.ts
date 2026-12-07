@@ -95,9 +95,26 @@ export function sandboxSrc(csp?: { connectDomains?: string[]; resourceDomains?: 
 }
 
 /**
- * この環境でパネルを開けるか。Windows のデスクトップ版は開かない
- * （WebView2 は枠の中にもアプリの初期化スクリプトを入れるため。youtube-player.ts と同じ考え方）。
+ * この環境でパネルを開けるか。Web 版と、デスクトップ版の macOS・Windows で開ける。
+ * デスクトップ版のそれ以外（配布していない Linux の開発ビルド）は CSP の frame-src が 'none' のままなので開かない。
+ *
+ * Windows（WebView2）は枠の中にもアプリの初期化スクリプトを入れるので、枠から Tauri の IPC の
+ * 入口（__TAURI_INTERNALS__・chrome.webview.postMessage）が見える。それでも命令は届かない:
+ *   - 枠からの chrome.webview.postMessage は WebView2 では枠ごとのイベントに届き、wry は
+ *     最上位の文書のイベントしか聞いていない
+ *   - http://ipc.localhost への fetch は、隔離ページの connect-src が通さず、通っても送り元が
+ *     不透明（Origin: null）で Tauri が受け付けない
+ *   - 送り元がアプリの外の URL なら、capabilities に remote が無いので命令は ACL で断られる
+ *     （ACL を通らない例外は Tauri のチャンネルの取り出し 1 つだけ）
+ * 根拠と確かめ方は ARCHITECTURE.md §6.1。Windows の CI で実物の WebView2 を使って確かめる
+ * （src-tauri/examples/iframe_ipc_probe.rs）。崩れたらここを Windows で false に戻す。
  */
 export function canShowAppPanels(): boolean {
-  return !(isTauri() && !isMacLike());
+  if (!isTauri()) return true;
+  return isMacLike() || isWindowsLike();
+}
+
+/** Windows か（navigator.platform が Win32 など） */
+function isWindowsLike(): boolean {
+  return typeof navigator !== "undefined" && /^Win/.test(navigator.platform);
 }

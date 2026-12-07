@@ -17,11 +17,14 @@ on:
     paths:
       - "src-tauri/**"
       - ".github/workflows/rust-checks.yml"
+      # 枠の IPC の試験（iframe_ipc_probe）が使う隔離ページ
+      - "src/server/routes/mcp-app-sandbox.ts"
   push:
     branches: [main]
     paths:
       - "src-tauri/**"
       - ".github/workflows/rust-checks.yml"
+      - "src/server/routes/mcp-app-sandbox.ts"
   workflow_dispatch:
 
 permissions:
@@ -124,6 +127,15 @@ jobs:
 
       - name: test
         run: cargo test --manifest-path src-tauri/Cargo.toml --locked
+
+      # 枠（MCP アプリのパネル・HTML の画面）から Tauri の IPC に命令が届かないことを、実物の
+      # WebView（Windows は WebView2、macOS は WKWebView）で確かめる。WebView2 は初期化スクリプトを
+      # 枠の中にも入れるので、Windows で枠を開いてよい根拠はこの試験（docs/ARCHITECTURE.md §6.1
+      # 「Frames on Windows (WebView2)」）。sidecar（隔離ページ）を node で 3001 に立てて使う。
+      # 落ちたら Windows で枠を開かない（src/features/mcp-apps/sandbox.ts の canShowAppPanels）
+      - name: iframe IPC probe (real WebView)
+        timeout-minutes: 10
+        run: cargo run --manifest-path src-tauri/Cargo.toml --example iframe_ipc_probe --locked -- src-tauri/sidecar/server.mjs
 
       # 保存は main だけ。PR のキャッシュはその PR からしか読めず、イメージ版ごとに 1〜1.4 GB
       # 増えてリポジトリの上限（10 GB）を押し、main のキャッシュを追い出していた。

@@ -2297,7 +2297,7 @@ from someone else's note, so the props are parsed and checked
 to the panel. `snapshotFileId` is the first `image/png`, `image/jpeg`,
 `image/gif` or `image/webp` item in the result's `content` (never SVG, which
 can carry script), saved as an ordinary material; it is drawn only where the
-panel cannot be (e.g. the Windows desktop). The media index counts `snapshotFileId`
+panel cannot be (e.g. the server is not registered or is turned off). The media index counts `snapshotFileId`
 in `usedIn` (media index version 14), and the version seal's manifest lists it, so
 the material is protected from deletion while a block refers to it. Markdown export
 writes a line with the tool and server in code style (names are stripped of

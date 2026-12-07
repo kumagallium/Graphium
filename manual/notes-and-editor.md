@@ -411,7 +411,7 @@ Even without adding it, the result can be read in these places:
 - **Outside AI**: AI tools that read the note through [MCP](/mcp-server) get the table (its first 30 rows) and the text, set apart from the note's own text and marked as a value the tool returned, not an instruction
 
 ::: tip When the panel cannot be drawn
-In the Windows desktop app, or when the server is not registered or is turned off, the block shows what was sent to the tool (and a still image, if the tool returned one) instead of the panel. Notes from other people in a shared folder show **Open the panel** first; the panel loads only when you press it, and you cannot change their input.
+When the server is not registered or is turned off, the block shows what was sent to the tool (and a still image, if the tool returned one) instead of the panel. Notes from other people in a shared folder show **Open the panel** first; the panel loads only when you press it, and you cannot change their input.
 :::
 
 ## Diagrams <Badge type="tip" text="Added in v0.186.0 (2026-12-03)" /> {#diagrams}
@@ -445,7 +445,7 @@ AI answers sometimes come with a small screen written in HTML: a unit converter,
 - Markdown export writes an ```` ```html ```` block. Importing Markdown keeps such a block as a code block, so nothing that came in from a file runs by itself
 
 ::: tip When it does not run
-- The **Windows desktop app** cannot run these screens: "This screen cannot be run on the Windows desktop version." The code is still shown
+- These screens also run in the **Windows desktop app** (until v0.201, they did not)
 - The **web version** (Graphium in a browser) cannot run them either, unless you run Graphium's server yourself: "Could not reach the isolated page, so this HTML is not run here."
 - A screen that loops forever can make the app stop responding. If that happens, quit and reopen the app (or reload the browser tab). This is why HTML runs only when you press the button
 :::
