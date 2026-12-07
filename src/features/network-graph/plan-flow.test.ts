@@ -255,6 +255,21 @@ describe("collectOperationNoteIds", () => {
     const index = makeIndex([]);
     expect(collectOperationNoteIds(index, "missing")).toEqual([]);
   });
+
+  it("表の行から来た線だけを数える（派生元＝親の計画への線は工程にしない）", () => {
+    const index = makeIndex([
+      noteEntry({
+        noteId: "child-plan",
+        derivedFromNoteId: "parent-plan",
+        outgoingLinks: [
+          { targetNoteId: "op-a", layer: "knowledge" },
+          { targetNoteId: "parent-plan", layer: "prov" },
+          { targetNoteId: "elsewhere", targetBlockId: "b9", layer: "prov" },
+        ],
+      }),
+    ]);
+    expect(collectOperationNoteIds(index, "child-plan")).toEqual(["op-a"]);
+  });
 });
 
 describe("findPlanNotesOf", () => {
@@ -650,6 +665,62 @@ describe("buildPlanFlowGraph", () => {
     expect(result.graph.entities).toHaveLength(2);
     const generatesEdges = result.graph.edges.filter((e) => e.kind === "generates");
     expect(generatesEdges.map((e) => e.source).sort()).toEqual(["note:note-mid1", "note:note-mid2"]);
+  });
+
+  it("入れ子の計画は、派生元の線を伝って親へ登らない（隣の行の出力を自分のものにしない）", () => {
+    // plan-1 の工程行 = note-mid（計画。親 plan-1 から派生。工程行 = leaf-a）と note-side（手順あり）。
+    // note-mid の outgoingLinks には親 plan-1 への線（derivedFromNoteId 由来）がある。
+    // これを工程に数えると note-mid → plan-1 → note-side と辿り、note-side の出力が note-mid の下にも出る
+    const rows = linearRows([
+      ["中間工程", "note-mid"],
+      ["隣の工程", "note-side"],
+    ]);
+    const index = makeIndex([
+      noteEntry({
+        noteId: "plan-1",
+        noteContexts: ["計画"],
+        outgoingLinks: [
+          { targetNoteId: "note-mid", layer: "knowledge" },
+          { targetNoteId: "note-side", layer: "knowledge" },
+        ],
+      }),
+      noteEntry({
+        noteId: "note-mid",
+        noteContexts: ["計画"],
+        derivedFromNoteId: "plan-1",
+        outgoingLinks: [
+          { targetNoteId: "leaf-a", layer: "knowledge" },
+          { targetNoteId: "plan-1", layer: "prov" },
+        ],
+      }),
+      noteEntry({ noteId: "leaf-a" }),
+      noteEntry({ noteId: "note-side" }),
+    ]);
+    const processIndex = makeProcessIndex([
+      processEntry({
+        noteId: "leaf-a",
+        graph: { steps: [{ id: "step-a", name: "A", params: [] }], entities: [], edges: [] },
+        crossNoteLinks: [
+          crossLink({ id: "l-side-a", targetNoteId: "note-side", targetBlockId: "step-side", targetEntityId: "row-side" }),
+        ],
+      }),
+      processEntry({
+        noteId: "note-side",
+        graph: {
+          steps: [{ id: "step-side", name: "隣", params: [] }],
+          entities: [{ id: "out-side", label: "粗粉末", kind: "output", rowIdentity: "row-side", attrs: [] }],
+          edges: [{ id: "g-side", kind: "generates", source: "step-side", target: "out-side" }],
+        },
+      }),
+    ]);
+
+    const result = buildPlanFlowGraph({ rows, index, processIndex });
+
+    // 隣の工程の出力は、隣の工程の下にだけ出る
+    expect(result.graph.entities.map((e) => e.id)).toEqual(["note:note-side#out-side"]);
+    expect(result.graph.edges.filter((e) => e.kind === "used").map((e) => `${e.source}->${e.target}`)).toEqual([
+      "note:note-side#out-side->note:note-mid",
+    ]);
   });
 
   it("入れ子の中の受け渡しは、親の図に出さない（行から自分へ戻る線にしない）", () => {
