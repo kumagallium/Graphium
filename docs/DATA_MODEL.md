@@ -825,7 +825,20 @@ step's inputs: text-equal unification then merges the two into a single
 Entity, which is what the flow view draws as a solid edge. Both inline
 output spans and `result_*` outputs (output-labelled paragraphs and table
 rows) take part in that unification, and the output side always survives
-the merge so table-row attributes are preserved.
+the merge so table-row attributes are preserved. On the input side, inline
+material / tool spans and `entity_*` inputs (material- or tool-labelled
+table rows and paragraphs) are matched alike — inputs added from the flow
+view are written as table rows, so they unify too. Names are compared
+after trimming, lower-casing and collapsing whitespace. What only the
+input row carries — column values, dependent attributes, an image — is
+copied onto the surviving output Entity. Following the same "never merge
+away information" rule as the same-name merge below, a table-row or
+paragraph input is left apart when its block holds two inputs of that
+name, when it and the output give different values for the same column,
+or when the row is the receiving side of a cross-note link. A link whose
+endpoint is a block still counts a unified input as one of that block's
+entities, so a one-row table resolves to the merged Entity and a
+several-row table still resolves to the table as a whole.
 
 **Cross-note handoffs.** An `informed_by` link may also point at a step in
 *another* note (`targetNoteId` set). Such a link carries the identity of

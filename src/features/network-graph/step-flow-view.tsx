@@ -14,7 +14,11 @@
 // 接続ドラッグの意味論:
 //   entity(下ポート) → step   その Entity を対象手順の入力にする（本文に同名 span 合成）
 //   step(下ポート) → step     順序のみの依存（informed_by リンク）
-//   → entity への接続は不可（生成関係はドキュメント側で書く）
+//   出力 → 同じ名前の入力     2 つは同じ物、と示す（作った手順と使う手順の間に informed_by。
+//                             generator の unification が 1 ノードにまとめる。entity-merge.ts）
+//   それ以外の → entity は不可（生成関係はドキュメント側で書く）
+//   何もない場所に落とす     その Entity を受け取る新しい手順を作る。ノードの上に落とした
+//                             ときは作らない（つなげない相手に落としても本文は増やさない）
 //
 // すべての操作はコールバックで親（ActivityGraphEditor）へ委ね、
 // ドキュメントを知らない（グラフは blocks+links の投影、を保つ）。
@@ -58,6 +62,7 @@ import { KIND_PALETTE } from "./flow-palette";
 import { useGraphDataKey, useGraphRenderKey, useGraphStructureKey } from "./graph-identity";
 import { GraphSelectionHint, GRAPH_HINT_BOTTOM } from "./GraphSelectionHint";
 import { plannedSourceId } from "./planned-edge-source";
+import { judgeEntityMerge } from "./entity-merge";
 import { fitInside, intersectRects } from "./edge-menu-position";
 import { nextLayoutRequest } from "./step-flow-layout-gate";
 import { seedUnplacedFlowNodes, useGraphLayout } from "./use-graph-layout";
@@ -120,6 +125,11 @@ export type StepFlowViewProps = {
   onRemoveOrderEdge?: (producer: string, consumer: string) => void;
   /** entity → step 接続: その Entity を対象手順の入力にする（entityNodeId は provDoc の @id） */
   onConnectEntityToStep?: (entityNodeId: string, stepBlockId: string) => void;
+  /**
+   * 出力の Entity を同じ名前の入力の Entity に落とした: 2 つは同じ物。使う手順それぞれと
+   * 作った手順の間に informed_by を張る（1 本も張れなかったら拒否理由を返す）
+   */
+  onMergeEntities?: (producer: string, consumers: string[]) => ConnectResult | void;
   /** entity の下ポートを空白へドロップ: その Entity を受け取る新しい手順を作る */
   onCreateStepFromEntity?: (entityNodeId: string) => void;
   /** ツールバーの「+ 手順」。省略時はボタンを出さない */
@@ -363,6 +373,7 @@ function StepFlowCanvas({
   onConnectSteps,
   onRemoveOrderEdge,
   onConnectEntityToStep,
+  onMergeEntities,
   onCreateStepFromEntity,
   onAddActivity,
   addActivityLabel,
@@ -1149,6 +1160,15 @@ function StepFlowCanvas({
       const g = graphRef.current;
       const sourceEntity = g.entities.find((e) => e.id === conn.source);
       const targetStep = g.steps.find((s) => s.id === conn.target);
+      if (!targetStep && onMergeEntities) {
+        // 出力 → 同じ名前の入力: 同じ物としてまとめる
+        const merge = judgeEntityMerge(g, conn.source, conn.target);
+        if (merge.ok) {
+          const res = onMergeEntities(merge.producer, merge.consumers);
+          if (res && res.error) showConnectError(res.error);
+        }
+        return;
+      }
       if (!targetStep || targetStep.externalOrigin) return;
       if (targetStep.noteRef) {
         // 予定の線: connectNoteRefs が有効な工程フローでだけ引ける。
@@ -1174,28 +1194,17 @@ function StepFlowCanvas({
         if (res && res.error) showConnectError(res.error);
       }
     },
-    [onConnectSteps, onConnectEntityToStep, connectNoteRefs, showConnectError],
-  );
-
-  // Entity の下ポートを空白へドロップ → その Entity を入力に持つ新しい手順を作る。
-  // n8n 的な「線を引き出して次を生やす」操作で、+ 手順を追加より発見しやすい。
-  const handleConnectEnd = useCallback(
-    (_event: MouseEvent | TouchEvent, connectionState: { isValid: boolean | null; fromNode?: { id: string } | null }) => {
-      if (connectionState.isValid) return; // 既存ノードへの接続は onConnect が処理済み
-      const fromId = connectionState.fromNode?.id;
-      if (!fromId) return;
-      if (!graphRef.current.entities.some((e) => e.id === fromId)) return;
-      onCreateStepFromEntity?.(fromId);
-    },
-    [onCreateStepFromEntity],
+    [onConnectSteps, onConnectEntityToStep, onMergeEntities, connectNoteRefs, showConnectError],
   );
 
   const isValidConnection: IsValidConnection<FlowRfEdge> = useCallback(
     (conn) => {
       if (!conn.source || !conn.target || conn.source === conn.target) return false;
       const g = graphRef.current;
-      // 受け側は step のみ（entity への接続 = 生成関係はドキュメント側で書く）
+      // 受け側は step。entity が受けるのは「出力 → 同じ名前の入力」だけ
+      // （それ以外の entity への接続 = 生成関係はドキュメント側で書く）
       const targetStep = g.steps.find((s) => s.id === conn.target);
+      if (!targetStep && onMergeEntities) return judgeEntityMerge(g, conn.source, conn.target).ok;
       if (!targetStep || targetStep.externalOrigin) return false;
       const sourceEntity = g.entities.find((e) => e.id === conn.source);
       const sourceIsEntity = !!sourceEntity;
@@ -1214,7 +1223,70 @@ function StepFlowCanvas({
       }
       return !edges.some((e) => e.source === effectiveSource && e.target === conn.target);
     },
-    [edges, connectNoteRefs],
+    [edges, connectNoteRefs, onMergeEntities],
+  );
+
+  // 線を離したとき。ポートに届いて成立した接続は onConnect が処理済みなので、ここで扱うのは
+  //   - ノードの本体に落とした: つなげる相手ならつなぐ（小さなポートを狙わせない）。
+  //     つなげない相手なら何も作らず、物どうしのときだけ理由を知らせる
+  //   - 何もない場所に落とした: その Entity を入力に持つ新しい手順を作る（n8n 的な
+  //     「線を引き出して次を生やす」操作で、+ 手順を追加より発見しやすい）
+  // ノードの上に落としたのに手順が生まれると、本文に意図しない手順が増える（実バグ）
+  const handleConnectEnd = useCallback(
+    (
+      event: MouseEvent | TouchEvent,
+      connectionState: {
+        isValid: boolean | null;
+        fromNode?: { id: string } | null;
+        toNode?: { id: string } | null;
+        fromHandle?: { type?: string } | null;
+      },
+    ) => {
+      if (connectionState.isValid) return;
+      const fromId = connectionState.fromNode?.id;
+      if (!fromId) return;
+      const g = graphRef.current;
+      const isGraphNode = (id: string | null | undefined): id is string =>
+        !!id && (g.steps.some((s) => s.id === id) || g.entities.some((e) => e.id === id));
+      // 帯（group）は手順の入れ物なので「何もない場所」と同じに扱う
+      let droppedOn: string | null = isGraphNode(connectionState.toNode?.id) ? connectionState.toNode!.id : null;
+      if (!droppedOn) {
+        const point = "changedTouches" in event ? event.changedTouches[0] : event;
+        if (point) {
+          let el = document.elementFromPoint(point.clientX, point.clientY)?.closest(".react-flow__node") ?? null;
+          while (el && !isGraphNode(el.getAttribute("data-id"))) {
+            el = el.parentElement?.closest(".react-flow__node") ?? null;
+          }
+          droppedOn = el?.getAttribute("data-id") ?? null;
+        }
+      }
+      if (droppedOn) {
+        if (droppedOn === fromId || connectionState.fromHandle?.type === "target") return;
+        const conn = { source: fromId, target: droppedOn, sourceHandle: null, targetHandle: null };
+        if (isValidConnection(conn)) {
+          handleConnect(conn);
+          return;
+        }
+        if (onMergeEntities) {
+          const merge = judgeEntityMerge(g, fromId, droppedOn);
+          if (!merge.ok && merge.reason !== "not-entities") {
+            showConnectError(
+              t(
+                merge.reason === "name-mismatch"
+                  ? "activityGraph.mergeNameMismatch"
+                  : merge.reason === "attr-conflict"
+                    ? "activityGraph.mergeAttrConflict"
+                    : "activityGraph.mergeNotPossible",
+              ),
+            );
+          }
+        }
+        return;
+      }
+      if (!g.entities.some((e) => e.id === fromId)) return;
+      onCreateStepFromEntity?.(fromId);
+    },
+    [onCreateStepFromEntity, onMergeEntities, isValidConnection, handleConnect, showConnectError],
   );
 
   // 選択中ノードを属性テーブルへ渡す（step / entity のどちらか）
@@ -1288,7 +1360,7 @@ function StepFlowCanvas({
         onNodesChange={handleNodesChange}
         onEdgesChange={onEdgesChange}
         onConnect={handleConnect}
-        onConnectEnd={onCreateStepFromEntity ? (handleConnectEnd as any) : undefined}
+        onConnectEnd={onCreateStepFromEntity || onMergeEntities ? (handleConnectEnd as any) : undefined}
         isValidConnection={isValidConnection}
         onEdgeClick={(e: React.MouseEvent, edge: FlowRfEdge) => {
           const memos = edgeMemosRef.current;

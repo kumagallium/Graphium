@@ -786,7 +786,14 @@ talks to LLM and embedding backends.
   entity onto a step makes it that step's input (and links `informed_by`,
   which fires the generator's entity unification so the output and the new
   input become one node), and dropping an entity's port on empty canvas
-  grows the next step already wired. Each operation is translated into the
+  grows the next step already wired. Dragging an output onto an input
+  entity of the same name says "these are the same thing": no text is
+  rewritten, only `informed_by` is linked from every step that uses the
+  input to the step that made the output, and unification merges the two
+  nodes (`entity-merge.ts`). A drop on a node that cannot take the
+  connection creates nothing — only a drop on empty canvas grows a step —
+  and entities with different names are refused with a notice rather than
+  renamed. Each operation is translated into the
   corresponding block / link mutation
   (`src/features/network-graph/activity-graph-editor.tsx`) and the graph
   re-derives from the document — it is never edited as a data structure of
