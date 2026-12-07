@@ -445,7 +445,7 @@ AI answers sometimes come with a small screen written in HTML: a unit converter,
 - Markdown export writes an ```` ```html ```` block. Importing Markdown keeps such a block as a code block, so nothing that came in from a file runs by itself
 
 ::: tip When it does not run
-- These screens also run in the **Windows desktop app** (until v0.201, they did not)
+- These screens also run in the **Windows desktop app** (through v0.201.x, they did not)
 - The **web version** (Graphium in a browser) cannot run them either, unless you run Graphium's server yourself: "Could not reach the isolated page, so this HTML is not run here."
 - A screen that loops forever can make the app stop responding. If that happens, quit and reopen the app (or reload the browser tab). This is why HTML runs only when you press the button
 :::

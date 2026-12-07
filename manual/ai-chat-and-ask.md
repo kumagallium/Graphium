@@ -128,7 +128,7 @@ To use one, register an MCP server that has panels in Settings → **AI**, under
 - **You can keep a panel in a note** <Badge type="tip" text="Added in v0.182.0 (2026-12-02)" /> — press **Keep panel in note** under it and it becomes a block in a note. See [MCP Apps](/notes-and-editor#tool-panels)
 
 ::: tip When a panel does not show
-- Panels also open in the **Windows desktop app** (until v0.201, a one-line note appeared instead)
+- Panels also open in the **Windows desktop app** (through v0.201.x, a one-line note appeared instead)
 - In the **web version** (Graphium in a browser), panels do not show, because there is no background service to connect to MCP servers
 - If you see "Couldn't load the panel", check in Settings that the server is turned on
 :::

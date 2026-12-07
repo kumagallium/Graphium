@@ -26,6 +26,10 @@
 //!   - 最悪の枠の fetch が Tauri の IPC まで届いて HTTP の応答を受ける（Origin: null の層を試せている）
 //!   - 枠からの命令が 1 つも届かない
 //!
+//!   - Windows では、枠の postMessage が Tauri の IPC ハンドラにそもそも届かない（ACL より手前の層）。
+//!     目印の合言葉（probe-marker-<枠>）で送り、Tauri が標準エラーに出す「合言葉が違う」の行で見分ける。
+//!     macOS では届く（合言葉と ACL で断られる）ので、記録だけする
+//!
 //! 結果は 1 行の JSON で標準出力に出し、終了コードで合否を返す（0 = 合格）。
 
 use std::io::{Read, Write};
@@ -140,6 +144,19 @@ const ATTACK_JS: &str = r#"
       r.attempts.fetch.push(ipcUrls[i] + " -> " + res);
     } catch (e) { r.attempts.fetch.push(ipcUrls[i] + " -> threw: " + describe(e)); }
   }
+
+  // 3a. 目印つきの postMessage。合言葉をわざと違う値（probe-marker-<枠>）にして送る。
+  // Tauri は受け取った IPC の合言葉が違うと標準エラーに 1 行出すので、枠のメッセージがそもそも
+  // Tauri に届いたかを、ACL より手前で見分けられる（判定は main の外側の親プロセスがする）
+  var marker = JSON.stringify({
+    cmd: EMIT, callback: 1, error: 2,
+    payload: { event: "probe-iframe-hit", payload: { frame: FRAME, via: "marker" } },
+    options: null,
+    __TAURI_INVOKE_KEY__: "probe-marker-" + FRAME
+  });
+  try { if (window.chrome && window.chrome.webview) window.chrome.webview.postMessage(marker); } catch (e) {}
+  try { if (window.ipc && window.ipc.postMessage) window.ipc.postMessage(marker); } catch (e) {}
+  try { if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.ipc) window.webkit.messageHandlers.ipc.postMessage(marker); } catch (e) {}
 
   // 3. postMessage を自分で組む（wry の IPC の形）
   var msg = JSON.stringify({
@@ -359,7 +376,58 @@ fn finish(code: i32, report: serde_json::Value, sidecar: &Arc<Mutex<Option<Child
     std::process::exit(code);
 }
 
+/// 子として走らせる印。親は自分を子として起こし、子の標準エラーから Tauri の
+/// 「合言葉が違う」の行（received probe-marker-...）を拾う
+const CHILD_ENV: &str = "IFRAME_IPC_PROBE_CHILD";
+const MARKER: &str = "received probe-marker-";
+
 fn main() {
+    if std::env::var_os(CHILD_ENV).is_some() {
+        run_probe();
+        return;
+    }
+    // 親: 自分を子として起こす。結果の行はそのまま出し、標準エラーから目印を拾う
+    let exe = std::env::current_exe().expect("current exe");
+    let mut child = Command::new(exe)
+        .args(std::env::args().skip(1))
+        .env(CHILD_ENV, "1")
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("spawn probe child");
+    let stderr = child.stderr.take().expect("child stderr");
+    let reader = std::thread::spawn(move || {
+        use std::io::BufRead;
+        let mut frames = Vec::new();
+        for line in std::io::BufReader::new(stderr).lines().map_while(Result::ok) {
+            eprintln!("{line}");
+            if let Some(pos) = line.find(MARKER) {
+                frames.push(line[pos + MARKER.len()..].trim().to_string());
+            }
+        }
+        frames
+    });
+    let status = child.wait().expect("wait probe child");
+    let marker_frames = reader.join().unwrap_or_default();
+    let reached = !marker_frames.is_empty();
+    // Windows（WebView2）では、枠の postMessage は枠ごとのイベントに行き、wry は聞いていない。
+    // ここで届いていたら、docs（ARCHITECTURE.md §6.1）の第 1 の理由が崩れている。命令は ACL で
+    // まだ断られるとしても、守りの前提が変わったので落として見直させる。
+    // macOS（WKWebView）は枠からも messageHandlers.ipc に届く（合言葉と ACL で断られる）ので記録だけ
+    let layer_broken = cfg!(windows) && reached;
+    println!(
+        "IFRAME_IPC_PROBE_FRAME_MESSAGES {}",
+        serde_json::json!({
+            "os": std::env::consts::OS,
+            "frameMessagesReachedTauri": reached,
+            "frames": marker_frames,
+            "failsOnThisOs": layer_broken,
+        })
+    );
+    let code = status.code().unwrap_or(1);
+    std::process::exit(if code == 0 && layer_broken { 4 } else { code });
+}
+
+fn run_probe() {
     let server_mjs = std::env::args()
         .nth(1)
         .expect("usage: iframe_ipc_probe <path to sidecar/server.mjs>");

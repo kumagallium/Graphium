@@ -1,4 +1,4 @@
-// パネル（枠）を開ける環境の判定。Windows のデスクトップ版でも開く（v0.202〜）
+// パネル（枠）を開ける環境の判定。Windows のデスクトップ版でも開く（v0.201.x までは開かなかった）
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const platform = vi.hoisted(() => ({ tauri: false, mac: false }));

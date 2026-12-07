@@ -23,7 +23,7 @@ type Story = StoryObj;
 /** リソースを取っているあいだ */
 export const Loading: Story = { render: () => <McpAppPanelLoading /> };
 
-/** 枠を開けない環境（canShowAppPanels が false。v0.201 までの Windows のデスクトップ版） */
+/** 枠を開けない環境（canShowAppPanels が false。v0.201.x までの Windows のデスクトップ版） */
 export const UnsupportedPlatform: Story = {
   render: () => <McpAppPanelNotice reason="unsupported-platform" server="chart-server" />,
 };

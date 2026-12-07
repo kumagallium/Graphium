@@ -4,8 +4,9 @@
 // （エラー 153）。そこで macOS では https の中継ページ（public/youtube-player.html）を挟む。
 // 枠を許す先は src-tauri/tauri.macos.conf.json の frame-src（中継ページ 1 枚だけ）。
 //
-// Windows のデスクトップ版では枠を開かない。WebView2 は初期化スクリプトを枠の中にも入れる
-// （Tauri の合言葉が枠から読める）。命令は送信元でも断られる作りだが、実機で測るまで開けない。
+// Windows のデスクトップ版では再生枠を開かない（ブラウザで開く）。MCP アプリの枠は Windows でも開くが
+// （根拠は ARCHITECTURE.md §6.1「Frames on Windows (WebView2)」と src-tauri/examples/iframe_ipc_probe.rs）、
+// 中継ページは別の外部ページなので、Windows の CSP（tauri.windows.conf.json）には足していない。
 
 import { isTauri } from "./platform";
 import { isMacLike } from "./shortcut-label";

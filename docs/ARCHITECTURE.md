@@ -6464,6 +6464,13 @@ parent page, by `invoke` and by a hand-built postMessage, must arrive (the
 controls); each frame must actually have sent on a postMessage channel; and
 the worst-case frame's fetch must get an HTTP answer from Tauri's IPC protocol
 (so the `Origin: null` refusal is what stopped it, not a failed connection).
+The first layer is checked directly, not only through the ACL: each frame also
+sends a postMessage whose invoke key is a marker (`probe-marker-<frame>`), and
+Tauri prints a key-mismatch line to stderr for every IPC message it receives,
+so the probe (which runs itself as a child to read that stderr) can tell
+whether frame messages reached Tauri at all. On Windows any marker fails the
+job, even though the ACL would still refuse the command, because the stated
+reason no longer holds; on macOS the markers arrive and are only recorded.
 On macOS, adding a `remote` capability for `127.0.0.1` makes it fail (frame
 messages reach the app through `messageHandlers.ipc`), which shows it can
 detect a hole. On Windows that capability alone would not open a path, since
@@ -6833,7 +6840,7 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
 - Desktop: macOS and Windows allow exactly
   `http://127.0.0.1:3001/mcp-app-sandbox` in `frame-src`
   (`tauri.macos.conf.json`, `tauri.windows.conf.json`; a test keeps the rest
-  of each CSP equal to `tauri.conf.json`). Until v0.201 Windows showed a
+  of each CSP equal to `tauri.conf.json`). Through v0.201.x Windows showed a
   one-line note instead, because WebView2 puts the app's init scripts into
   frames too; why that does not open the IPC is in "Frames on Windows
   (WebView2)" above. `canShowAppPanels()` stays as the single switch to turn
@@ -7009,8 +7016,8 @@ under the same isolated page, with less: no bridge and no allowed destinations.
   of the frame, and where the browser runs the frame in the same process or thread as the app, the
   app freezes too (a timeout cannot interrupt it). Nothing runs without the press; stopping needs
   closing the tab or the app. This is accepted, as for MCP Apps panels.
-- **Where it cannot run.** Where `canShowAppPanels()` is false (no platform today; Windows
-  desktop until v0.201) one line is shown instead of the button. Where the isolated page cannot be reached (the public Web version, with
+- **Where it cannot run.** Where `canShowAppPanels()` is false (the desktop app outside macOS and Windows, i.e. undistributed
+  Linux builds; Windows desktop through v0.201.x) one line is shown instead of the button. Where the isolated page cannot be reached (the public Web version, with
   no server) the page never says `ready`; after 5 seconds the frame is replaced by one line.
   There is no separate "is there a sidecar" check to reuse; the missing `ready` is the check.
   HTML over 512 K characters is not run (one line).
