@@ -50,6 +50,8 @@ export type ModelConfig = {
   apiBase: string | null;
   /** トークン単価（USD / 1M tokens）。未設定ならコスト計算をスキップする。 */
   rate?: TokenRate;
+  /** 画像を読めるか（利用者が決めた値）。未設定なら名前から推し量る（lib/model-vision） */
+  vision?: boolean;
   createdAt: string;
 };
 
@@ -276,6 +278,7 @@ export function addModel(
       modelId: input.modelId,
       apiBase: input.apiBase,
       rate: input.rate,
+      ...(typeof input.vision === "boolean" ? { vision: input.vision } : {}),
       createdAt,
     };
     stored.push(record);
@@ -289,6 +292,7 @@ export function addModel(
       apiKey: input.apiKey,
       apiBase: input.apiBase,
       rate: input.rate,
+      ...(typeof input.vision === "boolean" ? { vision: input.vision } : {}),
       createdAt,
     };
     stored.push(record);
@@ -299,7 +303,10 @@ export function addModel(
 
 export function updateModel(
   id: string,
-  input: Partial<Omit<ModelConfig, "id" | "createdAt">>,
+  input: Partial<Omit<ModelConfig, "id" | "createdAt" | "vision">> & {
+    /** true / false で決める。null で決めていない状態（名前から推し量る）に戻す */
+    vision?: boolean | null;
+  },
 ): ModelConfig | undefined {
   if (serverMode === "vercel") {
     throw new Error("Model persistence is not available in Vercel mode");
@@ -315,6 +322,8 @@ export function updateModel(
   if (input.modelId !== undefined) next.modelId = input.modelId;
   if (input.apiBase !== undefined) next.apiBase = input.apiBase;
   if (input.rate !== undefined) next.rate = input.rate;
+  if (input.vision === null) delete next.vision;
+  else if (typeof input.vision === "boolean") next.vision = input.vision;
 
   // apiKey 更新（空文字なら既存維持）
   let newKey: string | undefined;

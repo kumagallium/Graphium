@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { modelAcceptsImages } from "./model-vision";
+import { inferModelAcceptsImages, modelAcceptsImages, visionToStore } from "./model-vision";
 
 describe("modelAcceptsImages", () => {
   it("Anthropic・Google・Copilot は読める", () => {
@@ -31,5 +31,30 @@ describe("modelAcceptsImages", () => {
   it("不明・未指定は読めない扱い", () => {
     expect(modelAcceptsImages(undefined)).toBe(false);
     expect(modelAcceptsImages({ provider: "something", modelId: "x" })).toBe(false);
+  });
+
+  it("Gemma 4 系列は画像を読める（OpenAI 互換でつないだときも）", () => {
+    expect(modelAcceptsImages({ provider: "openai-compatible", modelId: "preview/gemma-4-31B-it" })).toBe(true);
+    expect(modelAcceptsImages({ provider: "openai", modelId: "gemma4-27b", apiBase: "http://localhost:1234/v1" })).toBe(true);
+  });
+
+  it("利用者が決めた値が名前の判定より優先される", () => {
+    expect(modelAcceptsImages({ provider: "openai-compatible", modelId: "my-private-model", vision: true })).toBe(true);
+    expect(modelAcceptsImages({ provider: "anthropic", modelId: "claude-sonnet-5-5", vision: false })).toBe(false);
+    // 未設定（undefined / null）は名前で推し量る
+    expect(modelAcceptsImages({ provider: "openai-compatible", modelId: "gpt-oss-120b", vision: null })).toBe(false);
+    // 推し量りは決めた値を見ない
+    expect(inferModelAcceptsImages({ provider: "openai-compatible", modelId: "my-private-model", vision: true })).toBe(false);
+  });
+});
+
+describe("visionToStore", () => {
+  it("推し量った値と同じなら保存しない（undefined）、違えば保存する", () => {
+    const compat = { provider: "openai-compatible", modelId: "gpt-oss-120b" };
+    expect(visionToStore(compat, false)).toBeUndefined();
+    expect(visionToStore(compat, true)).toBe(true);
+    const claude = { provider: "anthropic", modelId: "claude-sonnet-5-5" };
+    expect(visionToStore(claude, true)).toBeUndefined();
+    expect(visionToStore(claude, false)).toBe(false);
   });
 });

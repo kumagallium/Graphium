@@ -25,6 +25,8 @@ export function resolveModelConfig(
         apiKey: string;
         apiBase?: string | null;
         name?: string;
+        /** 利用者が決めた「画像を読める」。真偽値のときだけ使う */
+        vision?: unknown;
         rate?: {
           input?: number;
           output?: number;
@@ -54,6 +56,7 @@ export function resolveModelConfig(
         apiKey: parsed.apiKey,
         apiBase: parsed.apiBase ?? null,
         rate,
+        ...(typeof parsed.vision === "boolean" ? { vision: parsed.vision } : {}),
         createdAt: new Date().toISOString(),
       };
     } catch {

@@ -120,7 +120,7 @@ Tick **Hide names and contact details** above the tabs of a voice note block whe
 ![The Clean copy tab of a voice note block with Hide names and contact details ticked, showing name, contact and organization placeholders in the text, and a Possibly unmasked names: Baker line with an Add to always-hide words button.](/screenshots/voice-note-hide-names.png)
 
 ::: warning What hiding cannot do
-- **The model that cleans up and summarizes still reads everything.** Hiding happens in that step, so pick a model you can trust with the raw text in **AI model for clean-up and summaries** — for example, one run by your organization.
+- **The model that cleans up and summarizes still reads everything.** Hiding happens in that step, so pick a model you can trust with the raw text in **AI model for voice records** — for example, one run by your organization.
 - **A model can miss a name.** Read the clean copy before you add it, and put the names that matter in **Always hide these words**. When a word just before an honorific (さん, 様, 先生 and the like, or Mr. / Dr. in English) is left in the hidden text, the tab lists it under **Names that may not be hidden**; **Add to always-hide words** adds them and hides them in the clean copy and the summary without asking the AI again. Common words such as 皆さん or お客様 are not listed.
 - **It hides who, not what.** Unpublished results, compositions, amounts and ideas you have not filed yet stay in the text — hiding them would leave nothing for the topics. For such a meeting, protect the content by the model instead: use a model you trust for **Add to Knowledge** too (the standard work model, or the light work model when that is empty; [Settings](/settings)).
 - **What you already added to the note stays as it is.** Ticking the box does not change paragraphs added earlier.
@@ -193,7 +193,7 @@ When an AI model is connected and the switch is on, each sentence goes in right 
 
 - **Changing records that already exist.** A request such as "Change step 2's temperature to 210 degrees" does not change the note by voice. When an AI model is connected, Graphium sends what you said to the note's chat as it was said, without the address, and shows **Sent to the chat as a request to the AI. If it was meant as a record, say "undo" to put it back in the note**. See [Talking to the AI](#ask-ai-by-voice). Only when there is nowhere to send it does Graphium show **Finished records are not changed by voice. What you said was kept as text (say "undo" to remove it). To change records, start with "AI, …"**, and what you said stays in the note as a sentence.
 - **Undo.** Saying "undo" after a reshaping puts the original paragraphs back, and the words that were taken as a request come back as a sentence. If it really was a request, say "undo" once more to remove that sentence.
-- **What is sent.** What you said, the paragraphs written by voice this time, and the step titles go to the same AI model as clean-up and summaries, along with the words used as hints. What it takes for a question or a request to the AI is also sent to the chat's AI model together with the note text, as described in [the section below](#ask-ai-by-voice). To turn it off, go to [Settings](/settings) → **AI** → **Voice notes** and turn off **When writing by voice, let AI fix mishearings and shape the text as asked**. The switch can't be used until an AI model is connected (**Available once you connect an AI model**).
+- **What is sent.** What you said, the paragraphs written by voice this time, and the step titles go to the same model as clean-up and summaries (**AI model for voice records**), along with the words used as hints. What it takes for a question or a request to the AI is also sent to the chat's AI model together with the note text, as described in [the section below](#ask-ai-by-voice). To turn it off, go to [Settings](/settings) → **AI** → **Voice notes** and turn off **When writing by voice, let AI fix mishearings and shape the text as asked**. The switch can't be used until an AI model is connected (**Available once you connect an AI model**).
 - **If the AI does not answer.** If there is no answer in 20 seconds, the sentence stays as it was heard. If the AI cannot be used because of how it is connected or its key, Graphium does not call it again until you next start writing by voice.
 - **What I measured.** With a script of 24 utterances in synthesized speech, the AI told dictation from a request correctly every time, and the wait was 1.5 to 2.5 seconds at the median. The conditions and limits are in the [record of the measurement](/evaluations/voice-writing-turn).
 
@@ -291,7 +291,7 @@ No time is added to the paragraphs. The note's [edit history](/data-structure#ed
 
 ### The model it uses
 
-The same setting as clean-up and summaries for voice notes. Choose it under **AI model for clean-up and summaries** in [Models and settings](#settings). The transcript of the recording and the titles of the steps are sent to that model. The setting that [hides names and contact details](#hiding) does not apply to this feature.
+The same setting as clean-up and summaries for voice notes. Choose it under **AI model for voice records** in [Models and settings](#settings). The transcript of the recording and the titles of the steps are sent to that model. The setting that [hides names and contact details](#hiding) does not apply to this feature.
 
 ### What I measured
 
@@ -299,7 +299,7 @@ I read a script of 24 utterances for an 8-step bread plan in synthesized speech,
 
 ## Models and settings {#settings}
 
-![Settings → AI → Voice notes: model, language, frequent terms, transcribe while recording, AI model for clean-up and summaries, always-hide words](/screenshots/voice-note-settings.png)
+![Settings → AI → Voice notes: model, language, frequent terms, transcribe while recording, AI model for voice records, always-hide words](/screenshots/voice-note-settings.png)
 
 Open [Settings](/settings) → **AI** → **Voice notes** (desktop app only); click the heading to open it.
 
@@ -310,7 +310,7 @@ Open [Settings](/settings) → **AI** → **Voice notes** (desktop app only); cl
 | **Frequent terms (hints for transcription)** | Comma-separated terms, up to 200 characters — product names, people, jargon. The model hears them more reliably. The note's title is used as a hint too, so name your voice note after the topic. |
 | **Transcribe while recording** | On by default. Off means no lines appear during the meeting; after you stop, run **Transcribe** from the recording's material preview. |
 | **When writing by voice, let AI fix mishearings and shape the text as asked** | On by default. Needs an AI model; until one is connected it shows **Available once you connect an AI model**. See [Fixing mishearings and reshaping with AI](#write-by-voice-ai). |
-| **AI model for clean-up and summaries** | Shown once an AI model is registered. **Same as the advanced work model** by default. Pick a stronger model here if the clean copy leaves mishearings in — transcription itself never uses it. |
+| **AI model for voice records** | Shown once an AI model is registered. **Same as the advanced work model** by default. Used for Clean up, Summarize, Write by voice (when it uses AI), sorting a voice recording, and Let AI also find related memos (when on). Pick a stronger model here if the clean copy leaves mishearings in — transcription itself never uses it. Reading [handwritten notes](/labels-and-provenance#paper-notes) uses the advanced work model, not this one. |
 | **Always hide these words** | Shown with the AI model. Comma-separated words, up to 300 characters — names of people, clients or projects. In a voice note that [hides names and contact details](#hiding), they always become **[redacted]**, even if the model misses them. |
 
 The model is downloaded once and kept on your computer. Graphium starts the download by itself (about 574 MB for the default model) at three moments:

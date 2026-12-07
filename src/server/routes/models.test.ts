@@ -273,3 +273,36 @@ describe("既存の接続先からモデルを足す（source_model_id）", () =
     expect(body.models.find((m) => m.name === "GPT B")?.provider).toBe("chatgpt-plan");
   });
 });
+
+describe("画像を読める（vision）", () => {
+  async function list() {
+    const res = await app.request("/");
+    return ((await res.json()) as { models: Record<string, unknown>[] }).models;
+  }
+
+  it("決めていないモデルは一覧に vision を出さない", async () => {
+    await post(NEW_MODEL);
+    expect((await list())[0]).not.toHaveProperty("vision");
+  });
+
+  it("POST で決めた値を保存し、一覧に出す。真偽値以外は決めていない扱い", async () => {
+    await post({ ...NEW_MODEL, model_name: "A", vision: false });
+    await post({ ...NEW_MODEL, model_name: "B", vision: "yes" });
+    const models = await list();
+    expect(models.find((m) => m.name === "A")?.vision).toBe(false);
+    expect(models.find((m) => m.name === "B")).not.toHaveProperty("vision");
+  });
+
+  it("PUT の true / false で決め、null で決めていない状態に戻す。送らなければ触らない", async () => {
+    const { body } = await post({ ...NEW_MODEL, provider: "openai-compatible", model_id: "my-model", api_base: "http://localhost:1234/v1" });
+    const id = String(body.id);
+    expect((await put(id, { vision: true })).status).toBe(200);
+    expect((await list())[0].vision).toBe(true);
+    expect((await put(id, { model_name: "Renamed" })).status).toBe(200);
+    expect((await list())[0].vision).toBe(true);
+    expect((await put(id, { vision: null })).status).toBe(200);
+    expect((await list())[0]).not.toHaveProperty("vision");
+    expect((await put(id, { vision: 1 })).status).toBe(200);
+    expect((await list())[0]).not.toHaveProperty("vision");
+  });
+});

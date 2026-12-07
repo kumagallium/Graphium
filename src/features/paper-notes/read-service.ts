@@ -5,8 +5,9 @@ import { apiBase } from "../../lib/platform";
 import { aiErrorFromResponse } from "../../lib/ai-error";
 import { t } from "../../i18n";
 import type { GenerationLanguage } from "../../lib/language";
-import { getMeetingAiModelName } from "../settings/store";
-import { cleanupHeaders, CleanupMessageError } from "../meeting-recorder/cleanup-service";
+import { toAsciiJson } from "../../lib/ascii-json";
+import { CleanupMessageError } from "../meeting-recorder/cleanup-service";
+import { choosePaperNotesModel, type PaperModelChoice } from "./vision-model";
 import { badOutputMessage } from "../meeting-recorder/bad-output";
 import { isFillableCell, lastLineOfStep, toServerOutline, withCellPrefix, type PaperPlaceLine } from "./outline";
 import type { PaperRecord, PaperStep } from "./types";
@@ -111,12 +112,19 @@ export async function readPaperNotes(params: {
   flowBoxes?: { title: string }[] | null;
   /** 工程のメモを入れられる画面か。false のときは箱の書き込みでも boxMemo を付けない */
   canBoxMemo?: boolean;
-}): Promise<{ records: PaperRecord[]; model: string }> {
-  const model = getMeetingAiModelName();
+}): Promise<{
+  records: PaperRecord[];
+  model: string;
+  /** 選ばれていたモデルが画像を読めず、別のモデルで読んだとき（どちらも表示名） */
+  fellBack: { from: string; to: string } | null;
+}> {
+  // 高度な処理のモデル。画像を読めなければ、読めるモデルへ回す（vision-model.ts）
+  const choice = await choosePaperNotesModel();
+  const model = choice.name;
   const serverOutline = toServerOutline(params.outline, params.steps.length);
   const res = await fetch(`${apiBase()}/paper-notes/read`, {
     method: "POST",
-    headers: cleanupHeaders(),
+    headers: paperNotesHeaders(choice),
     signal: params.signal,
     body: JSON.stringify({
       language: params.language,
@@ -230,5 +238,28 @@ export async function readPaperNotes(params: {
       box: isBox(e.box) ? e.box : null,
     });
   }
-  return { records, model: typeof json.model === "string" ? json.model : "" };
+  return {
+    records,
+    // サーバーが返す名前（モデル ID）。返らなければ送った表示名
+    model: (typeof json.model === "string" && json.model) || model,
+    fellBack: choice.fellBackFrom && model ? { from: choice.fellBackFrom, to: model } : null,
+  };
+}
+
+/** 送るヘッダー。Web 版は選んだモデルの設定を載せる（ほかのモデルのキーは載せない） */
+function paperNotesHeaders(choice: PaperModelChoice): Record<string, string> {
+  const h: Record<string, string> = { "Content-Type": "application/json" };
+  const m = choice.config;
+  if (m) {
+    h["X-LLM-API-Key"] = toAsciiJson({
+      provider: m.provider,
+      modelId: m.modelId,
+      apiKey: m.apiKey,
+      apiBase: m.apiBase,
+      name: m.name,
+      rate: m.rate,
+      vision: m.vision,
+    });
+  }
+  return h;
 }

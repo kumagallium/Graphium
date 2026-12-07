@@ -10,7 +10,6 @@ import { getActiveProvider } from "../../lib/storage/registry";
 import { readMediaIndex } from "../asset-browser/media-index";
 import { CleanupMessageError } from "../meeting-recorder/cleanup-service";
 import { collectAllSteps } from "../../blocks/step/view";
-import { getMeetingAiModelName } from "../settings/store";
 import { insertPaperNotes, verifyInserted } from "./insert-at-place";
 import { getTableProtection } from "../table-meta/column-protection";
 import { buildPaperOutline, type PaperPlaceLine } from "./outline";
@@ -91,6 +90,7 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
   const [photoUrl, setPhotoUrl] = useState<string | undefined>(undefined);
   const [records, setRecords] = useState<PaperRecord[]>([]);
   const [model, setModel] = useState("");
+  const [fellBack, setFellBack] = useState<{ from: string; to: string } | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
   const abortRef = useRef<AbortController | null>(null);
@@ -145,6 +145,7 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
     setPickMessage("");
     setSource(null);
     setRecords([]);
+    setFellBack(null);
     setSelectedId(null);
     setPhoto(undefined);
     const openSteps = collectAllSteps(getEditor()?.document ?? []).map((s) => ({ blockId: s.blockId, title: s.title }));
@@ -216,7 +217,8 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
         });
         if (ac.signal.aborted) return;
         setRecords(out.records);
-        setModel(out.model || getMeetingAiModelName() || "");
+        setModel(out.model);
+        setFellBack(out.fellBack);
         setSelectedId(out.records.find((r) => r.kind !== "skip")?.id ?? null);
         setStage("review");
       } catch (e) {
@@ -446,6 +448,7 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
       photoName={source?.name}
       photoUrl={photoUrl}
       records={records}
+      fellBack={fellBack}
       outline={outline}
       selectedId={selectedId}
       onSelect={setSelectedId}

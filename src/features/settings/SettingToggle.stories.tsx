@@ -68,3 +68,67 @@ export const WithNestedControl: Story = {
     );
   },
 };
+
+/**
+ * モデルの編集の「画像を読める」。初めは名前から推し量った値（Gemma 4 なら オン）。
+ * 置き先（設定 → AI → モデルの編集カード）に入った姿は InModelEditCard で見る。
+ */
+export const ModelVision: Story = {
+  args: { checked: false, onChange: () => {}, label: "" },
+  render: () => (
+    <VisionHarness initial />
+  ),
+};
+
+function VisionHarness({ initial }: { initial: boolean }) {
+  const [on, setOn] = useState(initial);
+  return (
+    <SettingToggle
+      checked={on}
+      onChange={() => setOn((v) => !v)}
+      label="画像を読める"
+      summary="写真や図を AI に見せる機能（チャットの画像・紙の書き込み）で使います。初めはモデルの名前から推し量った値です"
+    />
+  );
+}
+
+/**
+ * 置き先の画面に入った姿: 設定 → AI のモデルの編集カード（modal.tsx の編集フォームと同じ並び・クラス）。
+ * 単価の下、保存ボタンの上に置く
+ */
+export const InModelEditCard: Story = {
+  args: { checked: false, onChange: () => {}, label: "" },
+  parameters: { layout: "padded" },
+  render: () => (
+    <div className="max-w-xl">
+      <div className="rounded-md border border-primary/30 bg-primary/5 p-3 space-y-2">
+        <div>
+          <label className="text-xs font-medium text-foreground mb-2 block">表示名</label>
+          <input className="w-full rounded-md border border-border bg-background px-3 py-1.5 text-sm" defaultValue="Gemma 4 31B" />
+        </div>
+        <div>
+          <label className="text-xs font-medium text-foreground mb-2 block">API Base URL</label>
+          <input className="w-full rounded-md border border-border bg-background px-3 py-1.5 text-sm" defaultValue="https://api.example.com/v1" />
+        </div>
+        <div>
+          <label className="text-xs font-medium text-foreground mb-2 block">API キー</label>
+          <input type="password" className="w-full rounded-md border border-border bg-background px-3 py-1.5 text-sm" placeholder="変更しない場合は空欄" />
+        </div>
+        <div>
+          <label className="text-xs font-medium text-foreground mb-2 block">
+            単価<span className="text-muted-foreground font-normal ml-1">(USD / 1M tokens, 任意)</span>
+          </label>
+          <div className="grid grid-cols-2 gap-2">
+            <input className="rounded-md border border-border bg-background px-3 py-1.5 text-sm" placeholder="入力" />
+            <input className="rounded-md border border-border bg-background px-3 py-1.5 text-sm" placeholder="出力" />
+          </div>
+        </div>
+        <VisionHarness initial />
+        <div className="flex gap-2 justify-end">
+          <button className="text-xs text-muted-foreground px-2 py-1">キャンセル</button>
+          <button className="rounded-md bg-primary px-3 py-1 text-xs text-primary-foreground">保存</button>
+        </div>
+      </div>
+    </div>
+  ),
+};

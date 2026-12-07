@@ -104,6 +104,7 @@ import {
   getChatGptAuthExpired, setChatGptAuthExpired, subscribeChatGptAuthExpired,
 } from "../../lib/ai-error";
 import { SettingToggle } from "./SettingToggle";
+import { modelAcceptsImages, visionToStore } from "../../lib/model-vision";
 import { useIsDesktop } from "../../hooks/use-media-query";
 // 共有ライブラリの読み直し通知（共有ルート・スイッチを変えたとき）。
 // バレルではなくストア本体を直接読む（Library ビューを設定画面に持ち込まないため）
@@ -512,6 +513,8 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
   const [editRateCurrency, setEditRateCurrency] = useState<"usd" | "jpy">("usd");
   // 既知モデルの参考価格。プロバイダー API では取れないので、内蔵テーブルから引く。
   const [editSuggestedRate, setEditSuggestedRate] = useState<PricingEntry | null>(null);
+  // 画像を読めるか。初期値は保存済みの値、無ければ名前から推し量った値
+  const [editVision, setEditVision] = useState(false);
   const [editSaving, setEditSaving] = useState(false);
   const [editError, setEditError] = useState("");
 
@@ -531,6 +534,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     api_base: m.apiBase ?? "",
     supports_function_calling: true,
     id: m.id,
+    ...(typeof m.vision === "boolean" ? { vision: m.vision } : {}),
     rate: m.rate
       ? {
           input: m.rate.input,
@@ -1462,6 +1466,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     setEditRateOutput(m.rate ? String(m.rate.output) : "");
     setEditRateCurrency(m.rate?.currency === "jpy" ? "jpy" : "usd");
     setEditSuggestedRate(lookupModelPrice(m.provider, m.model_id));
+    setEditVision(modelAcceptsImages({ provider: m.provider, modelId: m.model_id, apiBase: m.api_base || null, vision: m.vision }));
     setEditError("");
   }, []);
 
@@ -1505,6 +1510,10 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
           } else {
             delete allModels[idx].rate;
           }
+          // 推し量った値と同じなら保存しない（決めていない状態のまま）
+          const vision = visionToStore(allModels[idx], editVision);
+          if (vision === undefined) delete allModels[idx].vision;
+          else allModels[idx].vision = vision;
           localStorage.setItem("graphium-llm-models", JSON.stringify(allModels));
           updated = true;
         }
@@ -1519,6 +1528,11 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
             output: rateOutputNum,
             currency: editRateCurrency,
           };
+        }
+        // 推し量った値と同じなら null（決めていない状態に戻す）
+        if (target) {
+          body.vision =
+            visionToStore({ provider: target.provider, modelId: target.model_id, apiBase: editApiBase.trim() || null }, editVision) ?? null;
         }
         const res = await fetch(`${apiBase()}/models/${editingId}`, {
           method: "PUT",
@@ -1553,7 +1567,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     } finally {
       setEditSaving(false);
     }
-  }, [isWebMode, models, editingId, editName, editApiKey, editApiBase, editRateInput, editRateOutput, editRateCurrency, refreshModels, followModelNameChange, t]);
+  }, [isWebMode, models, editingId, editName, editApiKey, editApiBase, editRateInput, editRateOutput, editRateCurrency, editVision, refreshModels, followModelNameChange, t]);
 
   // ── 保存 ──
   const handleSave = useCallback(() => {
@@ -3028,6 +3042,12 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                           </div>
                         )}
                       </div>
+                      <SettingToggle
+                        checked={editVision}
+                        onChange={() => setEditVision((v) => !v)}
+                        label={t("settings.models.vision.label")}
+                        summary={t("settings.models.vision.help")}
+                      />
                       {editError && (
                         <p className="text-xs text-red-500 flex items-center gap-1">
                           <AlertCircle size={12} /> {editError}

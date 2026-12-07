@@ -89,6 +89,7 @@ app.get("/", (c) => {
       api_base: m.apiBase ?? "",
       supports_function_calling: true,
       id: m.id,
+      ...(typeof m.vision === "boolean" ? { vision: m.vision } : {}),
       rate: m.rate
         ? {
             input: m.rate.input,
@@ -313,6 +314,7 @@ app.post("/", async (c) => {
     api_key?: string;
     api_base?: string;
     source_model_id?: string;
+    vision?: unknown;
   }>();
 
   // source_model_id が指定された場合、既存モデルから認証情報を取得
@@ -362,6 +364,8 @@ app.post("/", async (c) => {
     modelId: body.model_id,
     apiKey,
     apiBase: apiBase ?? null,
+    // 真偽値だけ受ける（それ以外は決めていない扱い）
+    ...(typeof body.vision === "boolean" ? { vision: body.vision } : {}),
   });
 
   return c.json({ message: `Model '${model.name}' added`, id: model.id }, 201);
@@ -383,6 +387,8 @@ app.put("/:id", async (c) => {
       cache_write?: number;
       currency?: "usd" | "jpy";
     } | null;
+    /** true / false で決める。null で決めていない状態に戻す。それ以外は触らない */
+    vision?: unknown;
   }>();
 
   // rate: null で明示的にクリア、未指定なら更新しない
@@ -433,6 +439,7 @@ app.put("/:id", async (c) => {
     ...(body.api_key ? { apiKey: body.api_key } : {}),
     ...(body.api_base !== undefined ? { apiBase: body.api_base || null } : {}),
     ...(rateUpdate ? { rate: rateUpdate } : {}),
+    ...(typeof body.vision === "boolean" || body.vision === null ? { vision: body.vision } : {}),
   });
 
   if (!updated) {

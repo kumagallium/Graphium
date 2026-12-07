@@ -104,6 +104,10 @@ export const Reading: Story = { args: { stage: "reading" } };
 export const Review: Story = {
   args: { stage: "review", photoName: "IMG_2041.jpg", photoUrl: photo, records, outline, selectedId: "e6" },
 };
+// 高度な処理のモデルが画像を読めず、画像を読めるモデルへ回して読んだとき。どのモデルで読んだかを上に出す
+export const ReviewFellBack: Story = {
+  args: { ...Review.args, fellBack: { from: "gpt-oss-120b", to: "Gemma 4 31B" } },
+};
 // 矢印（工程の図）の横の書き込み: 入れ先が「矢印のメモ」の行と、本文へ変えたあと戻せる行
 const flowSteps = stepTitles.map((title, i) => ({ blockId: `step-${i + 1}`, title }));
 const flowRecords: PaperRecord[] = [
