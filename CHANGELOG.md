@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.203.1](https://github.com/kumagallium/Graphium/compare/v0.203.0...v0.203.1) - 2026-12-07
+
+- [refactor] Read only the relation sites the note index needs by @kumagallium in https://github.com/kumagallium/Graphium/pull/2179
+
 ## [v0.203.0](https://github.com/kumagallium/Graphium/compare/v0.202.3...v0.203.0) - 2026-12-07
 
 - docs(manual): add the Windows MCP Apps milestone to the roadmap by @kumagallium in https://github.com/kumagallium/Graphium/pull/2175
