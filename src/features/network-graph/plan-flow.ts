@@ -386,12 +386,17 @@ export function wouldCreatePlannedCycle(
 // ── index から取れる工程集合 ──
 
 /**
- * 計画ノートの outgoingLinks から工程ノート id を出現順・dedupe で返す。
+ * 計画ノートの工程ノート id を、index の outgoingLinks から出現順・dedupe で返す。
  *
- * outgoingLinks には表由来（layer "knowledge"）と doc.noteLinks 由来（layer "prov"）が
- * 同じ target で重複して入る（index-file.ts buildIndexEntry。表由来はさらに旧キー・
- * 新キー分の二重書きもありうる）。ここでは layer を区別せず targetNoteId で dedupe する
- * （「どちらの層か」は行の対応関係を持たない index からは分からないため）。
+ * layer "knowledge" の線だけを工程として数える（表の行から来た線はこの層に入る）。
+ * layer "prov" の線は数えない — doc.noteLinks 由来の線は表由来と同じ target の重複で、
+ * derivedFromNoteId の線は「このノートを作った元」（子の計画から見た親の計画）を指す。
+ * 後者を工程に数えると、入れ子の計画が親へ登り、隣の行の工程ノートまで自分の下に
+ * あることになる（隣の行の出力が、自分の出力として図に出る）。
+ *
+ * 残っている限界: 本文の @ や引用（page.knowledgeLinks）も layer "knowledge" に入るので、
+ * 計画ノートの本文から指したノートは、行でなくても工程として数えられる。index は
+ * 「どの線が表の行か」を持たないため、ここでは見分けられない。
  */
 export function collectOperationNoteIds(index: GraphiumIndex, planNoteId: string): string[] {
   const entry = index.notes.find((n) => n.noteId === planNoteId);
@@ -400,6 +405,7 @@ export function collectOperationNoteIds(index: GraphiumIndex, planNoteId: string
   const seen = new Set<string>();
   const result: string[] = [];
   for (const link of entry.outgoingLinks) {
+    if (link.layer !== "knowledge") continue;
     if (seen.has(link.targetNoteId)) continue;
     seen.add(link.targetNoteId);
     result.push(link.targetNoteId);

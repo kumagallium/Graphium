@@ -10,11 +10,7 @@
     "brokenCount": 0,
     "unresolvedPlanned": []
   },
-  "operationNoteIds": [
-    "step-proof",
-    "step-knead",
-    "derived-roll"
-  ],
+  "operationNoteIds": [],
   "planNotesOfThis": [
     "plan-bread"
   ],
