@@ -373,7 +373,7 @@ Type `/` and choose **MCP App**. Then pick a **Server** (one registered in Setti
 - **Draw** calls the tool once and draws the panel. To try other values, press **Change input** above the panel
 - Graphium connects to a server only when you choose it (to list its tools). Values from your note are sent only when you press **Draw**
 
-#### Asking AI to fill in the fields {#ask-ai-to-fill-in}
+#### Asking AI to fill in the fields <Badge type="tip" text="Added in v0.199.2 (2026-12-07)" /> {#ask-ai-to-fill-in}
 
 If an AI model is set up (Settings → **AI**), **Ask AI** appears above the fields once you have chosen a tool. Write what you want in a few words, such as "Draw caffeine", and press **Fill in the fields**. The AI fills in the fields of the tool you chose; fields it filled have an **AI** tag. Nothing is called yet: check the values under "These values will be sent to {server}", change any of them, and press **Draw** as usual.
 

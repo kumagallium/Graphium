@@ -28,6 +28,7 @@ Newest month first. Tinted chips are that month's highlights. Pick an area to se
 
 | Version | Date | Milestone |
 |---|---|---|
+| **v0.199.2** | 2026-12-07 | [Ask AI in an MCP App](/notes-and-editor#ask-ai-to-fill-in). Say what you want in a few words and AI fills in the tool's fields. You check them and draw; the note's text is not sent. |
 | **v0.197.0** | 2026-12-06 | [Box plots](/notes-and-editor#the-time-series-table-and-charts). Compare how repeated measurements spread: one box per condition from a column, side by side by series, with outliers. You can also ask the chat for one. |
 | **v0.195.0** | 2026-12-05 | [Writing on the printed Operations graph](/labels-and-provenance#paper-notes). A plan's printout ends with its Operations graph. Notes by a box or an arrow come back from a photo as memos on that operation's note or that arrow. <!--chip: Notes on the Operations graph--> |
 | **v0.194.0** | 2026-12-05 | [Writing on the printed step diagram](/labels-and-provenance#paper-notes). The printout ends with a diagram of the steps. Notes written by hand beside a box or an arrow come back from a photo as memos on that step or arrow. <!--chip: Notes on the printed diagram--> |
