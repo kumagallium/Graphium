@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GraphiumDocument } from "../../lib/document-types";
 import { beginMaintenanceRun } from "./recorder";
 import { deriveOperationStates, makeCopyKey, makeRunKey, operationKey } from "./run-format";
-import { loadRecentRuns, saveRunMeta, writePageCopy } from "./run-store";
+import { loadPageCopy, loadRecentRuns, saveRunMeta, writePageCopy } from "./run-store";
 import { describeUndoImpact, undoMaintenanceOperation, type UndoExtras } from "./undo";
 import { makeDoc, makeHost, makeOp, makeRun, UUID_A } from "./test-helpers";
 import type { MaintenanceRunHandle } from "./recorder";
@@ -125,11 +125,11 @@ describe("話題の統合の取り消し", () => {
   it("洞察の統合: 本文が同じでも title と wikiMeta が戻る", async () => {
     const h = makeHost();
     const before = makeDoc("旧タイトル", "同じ本文", {
-      wikiMeta: { kind: "atom", note: "旧" } as never,
+      wikiMeta: { kind: "atom", theme: "旧" } as never,
     });
     h.addPage("w1", before);
     h.addPage("w2", makeDoc("吸収", "x"));
-    const next = makeDoc("新タイトル", "同じ本文", { wikiMeta: { kind: "atom", note: "新" } as never });
+    const next = makeDoc("新タイトル", "同じ本文", { wikiMeta: { kind: "atom", theme: "新" } as never });
     const t = await doMerge(h, "w1", ["w2"], next, "merge_atoms");
     expect(h.pages.get("w1")?.title).toBe("新タイトル");
 
@@ -137,7 +137,7 @@ describe("話題の統合の取り消し", () => {
 
     expect(out.status).toBe("done");
     expect(h.pages.get("w1")?.title).toBe("旧タイトル");
-    expect((h.pages.get("w1")?.wikiMeta as unknown as { note: string }).note).toBe("旧");
+    expect((h.pages.get("w1")?.wikiMeta as unknown as { theme: string }).theme).toBe("旧");
   });
 });
 
@@ -183,6 +183,27 @@ describe("一部が戻せないとき", () => {
     if (out.status !== "done") throw new Error("done のはず");
     expect(out.failedPages).toEqual([{ wikiId: "w1", title: "統合先", reason: "newer_version" }]);
     expect(h.pages.get("w1")).toBe(newer);
+  });
+
+  it("控えが新しい版の番号なら、そのページは戻さず失敗にする（関所）", async () => {
+    const h = setupMerge();
+    const t = await doMerge(h, "w1", ["w2"], makeDoc("統合先", "新"));
+    // 控えを、新しい版のアプリが残したものに差し替える
+    const copyKey = (await allRuns(h)).flatMap((r) => r.operations).find((o) => o.id === t.operationId)!.pages[0].copyKey;
+    const copy = (await loadPageCopy(storageOf(h), copyKey))!;
+    await writePageCopy(storageOf(h), copyKey, {
+      ...copy,
+      doc: { ...copy.doc, version: LATEST_DOCUMENT_VERSION + 1 } as unknown as typeof copy.doc,
+    });
+    const before = h.pages.get("w1");
+    vi.mocked(h.host.saveWikiFile).mockClear();
+
+    const out = await undoMaintenanceOperation(h.host, makeExtras(), t);
+
+    if (out.status !== "done") throw new Error("done のはず");
+    expect(out.failedPages).toEqual([{ wikiId: "w1", title: "統合先", reason: "newer_version" }]);
+    expect(h.pages.get("w1")).toBe(before);
+    expect(h.host.saveWikiFile).not.toHaveBeenCalled();
   });
 
   it("人がすでに手で戻していたフラグは触らない（失敗にもしない）", async () => {
