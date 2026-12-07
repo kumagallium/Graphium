@@ -79,7 +79,17 @@ function refFromId(id: string): { ref: RelationRef; prefixed: boolean } {
   }
 }
 
-export function extractNoteRelations(noteId: string, doc: GraphiumDocument): Relation[] {
+/**
+ * opts.blockContents: false にすると、ブロックの中身（site が `block.` で始まるもの）を読まない。
+ * ブロックの関係は出力の末尾に並ぶので、返るのは「既定の出力から、末尾のブロックの分を除いたもの」と同じ
+ * （ほかの関係の中身・順・ordinal は変わらない）。ブロックを見ない読み手（一覧の索引の線など）が、
+ * 大きなノートで全ブロックを歩く費用を払わないためのもの
+ */
+export function extractNoteRelations(
+  noteId: string,
+  doc: GraphiumDocument,
+  opts: { blockContents?: boolean } = {},
+): Relation[] {
   const out: Relation[] = [];
   if (!isRec(doc)) return out;
   const d = doc as unknown as Rec;
@@ -454,6 +464,7 @@ export function extractNoteRelations(noteId: string, doc: GraphiumDocument): Rel
   }
 
   // ── ブロックの中身（全ページのブロックを children まで 1 回歩き、site 順に出す） ──
+  if (opts.blockContents === false) return out;
   const blockBuckets = collectBlockRelations(noteId, asArray(d.pages), self);
   for (const site of BLOCK_SITES) {
     for (const r of blockBuckets.get(site) ?? []) {

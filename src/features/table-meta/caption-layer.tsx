@@ -341,8 +341,25 @@ export function TableCaptionLayer({
       });
       resizeObserver.observe(editorEl);
     }
+    // 本文の高さの変化。外枠はスクロールする箱で、中のブロックが伸び縮みしても箱の大きさは変わらない。
+    // DOM を書き換えずに高さだけ変わるブロック（MCP アプリの枠が高さを申告して style だけ変わる等）で
+    // 表が上下にずれても上の見張りはどれも動かず、名前だけ元の位置に残っていた。本文の要素も見る。
+    // エディタが作り直されると本文の要素が替わるので、DOM の変化のたびに見る先を確かめ直す
+    let observedContent: Element | null = null;
+    const observeContent = () => {
+      if (!editorEl || !resizeObserver) return;
+      const content = editorEl.querySelector(".ProseMirror");
+      if (content === observedContent) return;
+      if (observedContent) resizeObserver.unobserve(observedContent);
+      if (content) resizeObserver.observe(content);
+      observedContent = content;
+    };
+    observeContent();
     if (editorEl) {
-      observer = new MutationObserver(compute);
+      observer = new MutationObserver(() => {
+        observeContent();
+        compute();
+      });
       observer.observe(editorEl, {
         subtree: true,
         childList: true,

@@ -31,13 +31,44 @@ export function sandboxTokenOf(data: unknown): string | null {
 export type FrameWatch = { dispose(): void };
 
 /**
+ * 枠を閉じた理由。画面に出す文言は 1 つだが、どの判定で閉じたかを開発者ツールに残して原因を絞れるようにする
+ * - second-ready: 隔離ページの ready が 2 回来た（枠が隔離ページへ遷移し直した）
+ * - heartbeat: 生きている印が途切れた
+ * - loads: load の回数が普通（2 回）を超えた
+ */
+export type FrameLostReason = "second-ready" | "heartbeat" | "loads";
+
+/** 生きている印が途切れたときの詳しい値 */
+export type FrameLostDetail = {
+  /** 最後の印から閉じるまでの時間（ms） */
+  silentMs: number;
+  timeoutMs: number;
+  /** 印を 1 回でも受けたか（受けていなければ、隔離ページのタイマーが最初から動いていない） */
+  beats: number;
+};
+
+/** 閉じた理由を 1 行残す（画面の文言は変えない） */
+export function logFrameLost(
+  where: string,
+  reason: FrameLostReason,
+  detail: Record<string, unknown> = {},
+): void {
+  console.warn("[mcp-frame] 枠が遷移したとみなして閉じました", {
+    where,
+    reason,
+    visibility: typeof document === "undefined" ? "unknown" : document.visibilityState,
+    ...detail,
+  });
+}
+
+/**
  * HTML を渡した直後に始める。印が途切れたら onLost を 1 回だけ呼ぶ。
  * 枠が見えていない間（別のタブなど）はタイマーが間引かれるので、見えるようになってからやり直して数える。
  */
 export function startFrameWatch(options: {
   frameWindow: Window;
   token: string;
-  onLost: () => void;
+  onLost: (detail: FrameLostDetail) => void;
   timeoutMs?: number;
   now?: () => number;
   /** テスト用: 文書が見えているか */
@@ -48,19 +79,21 @@ export function startFrameWatch(options: {
   const now = options.now ?? Date.now;
   const isVisible = options.isVisible ?? (() => typeof document === "undefined" || document.visibilityState !== "hidden");
   let lastBeat = now();
+  let beats = 0;
   let lost = false;
 
   const lose = () => {
     if (lost) return;
     lost = true;
     dispose();
-    onLost();
+    onLost({ silentMs: now() - lastBeat, timeoutMs, beats });
   };
   const onMessage = (event: MessageEvent) => {
     if (event.source !== frameWindow) return;
     const data = event.data as { type?: unknown; token?: unknown } | null;
     if (!data || data.type !== SANDBOX_ALIVE_TYPE || data.token !== token) return;
     lastBeat = now();
+    beats += 1;
   };
   const onVisibility = () => {
     if (isVisible()) lastBeat = now();

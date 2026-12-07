@@ -474,6 +474,49 @@ async function run() {
     );
     log("topic type change after the save settled: saved edits kept");
 
+    // (3) 保存先が遅いとき。種類の保存の応答が戻る前に、編集して保存する。
+    //     以前は、ほかの保存の最中に届いたエディタの保存を書かずに捨て、やり直しも無かった
+    //     （編集は、次に打つかページを離れるまでファイルに入らない）。いまは先の保存が終わるのを
+    //     待ってから書く。待つ前に組み立てた文書で、直前に書いた種類を巻き戻さない。
+    //     応答だけを遅らせる（サーバーは先にファイルへ書く）ので、遅い実行環境に頼らず必ずこの順になる
+    const SLOW_RESPONSE_MS = 2_500;
+    let slowPuts = 0;
+    const topicPutPattern = `**/api/storage/wiki/${topicId}`;
+    const delayTopicPut = async (route) => {
+      if (route.request().method() !== "PUT" || slowPuts > 0) return route.continue();
+      slowPuts++;
+      const response = await route.fetch();
+      await new Promise((r) => setTimeout(r, SLOW_RESPONSE_MS));
+      await route.fulfill({ response });
+    };
+    await page.route(topicPutPattern, delayTopicPut);
+    await page.waitForTimeout(1_500);
+    // ファイルに種類が入った時点で戻る（応答はまだブラウザに返っていない）
+    await changeTopicTypeAndRead("concept");
+    assert(slowPuts === 1, "the delayed topic save was not the type change");
+    await paragraphT.click();
+    await page.keyboard.press("End");
+    await page.keyboard.type(" Hotel 888");
+    await page.keyboard.press("Control+s");
+    let topicAfterSlow = null;
+    await waitForCondition(() => {
+      const doc = topicOnDisk();
+      if (!JSON.stringify(doc?.pages?.[0] ?? null).includes("Hotel 888")) return false;
+      topicAfterSlow = doc;
+      return true;
+    }, "an edit saved while another knowledge-page save was in flight was not written");
+    await page.unroute(topicPutPattern, delayTopicPut);
+    const slowBody = JSON.stringify(topicAfterSlow.pages[0]);
+    assert(
+      slowBody.includes("Foxtrot 666") && slowBody.includes("Golf 777"),
+      "the save that waited for another save lost earlier edits"
+    );
+    assert(
+      topicAfterSlow.wikiMeta?.topicType === "concept",
+      `the save that waited for another save rolled the topic type back (topicType: ${topicAfterSlow.wikiMeta?.topicType})`
+    );
+    log("edit saved while another knowledge-page save was in flight: written after it, topic type kept");
+
     await context.close();
   } finally {
     await browser.close().catch(() => {});

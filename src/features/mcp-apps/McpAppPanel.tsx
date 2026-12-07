@@ -27,7 +27,14 @@ import {
 } from "./sandbox";
 import { panelToolApproval } from "./call-approval";
 import { knownToolFingerprint } from "../ai-assistant/tool-fingerprints";
-import { FRAME_MAX_LOADS, sandboxTokenOf, startFrameWatch, type FrameWatch } from "./frame-watch";
+import {
+  FRAME_MAX_LOADS,
+  logFrameLost,
+  sandboxTokenOf,
+  startFrameWatch,
+  type FrameLostReason,
+  type FrameWatch,
+} from "./frame-watch";
 import { htmlBlockOutputFrom, type HtmlBlockOutput } from "../custom-blocks/html-block";
 import {
   contextTextFrom,
@@ -149,7 +156,7 @@ export function McpAppPanel({
   // 枠が自分で別のページへ遷移したかの見張り（load の回数。生きている印の途切れは橋の effect が見る）
   const loadsRef = useRef(0);
   const watchRef = useRef<FrameWatch | null>(null);
-  const lostRef = useRef<(() => void) | null>(null);
+  const lostRef = useRef<((reason: FrameLostReason, detail?: Record<string, unknown>) => void) | null>(null);
 
   // 枠を作り直したら、前の枠が知らせた文脈と保留は捨てる
   useEffect(() => {
@@ -324,10 +331,7 @@ export function McpAppPanel({
       const data = event.data as { type?: unknown } | null;
       if (!data || data.type !== SANDBOX_READY_TYPE) return;
       if (gate.next() === "navigated") {
-        closed = true;
-        setPendingLink(null);
-        setPendingCompose(null);
-        setNavigated(true);
+        lost("second-ready");
         return;
       }
       // 枠のオリジンは不透明（"null"）なので targetOrigin は "*"。送るのは枠の window だけ
@@ -336,13 +340,14 @@ export function McpAppPanel({
       const token = sandboxTokenOf(data);
       if (token) {
         watchRef.current?.dispose();
-        watchRef.current = startFrameWatch({ frameWindow, token, onLost: lost });
+        watchRef.current = startFrameWatch({ frameWindow, token, onLost: (detail) => lost("heartbeat", detail) });
       }
     };
-    // 枠が自分で遷移した（生きている印の途切れ・load の回数）。2 回目の ready と同じく、パネルを閉じる
-    const lost = () => {
+    // 枠が自分で遷移した（2 回目の ready・生きている印の途切れ・load の回数）。パネルを閉じ、どの判定かを残す
+    const lost = (reason: FrameLostReason, detail: Record<string, unknown> = {}) => {
       if (closed) return;
       closed = true;
+      logFrameLost("mcp-app", reason, { server: panel.server, ...detail });
       setPendingLink(null);
       setPendingCompose(null);
       setNavigated(true);
@@ -406,7 +411,9 @@ export function McpAppPanel({
         // load は、隔離ページと document.close で 2 回。それを超えたら遷移か書き直しなので閉じる
         onLoad={() => {
           loadsRef.current += 1;
-          if (loadsRef.current > FRAME_MAX_LOADS && iframeEl && htmlGateFor(iframeEl).sent) lostRef.current?.();
+          if (loadsRef.current > FRAME_MAX_LOADS && iframeEl && htmlGateFor(iframeEl).sent) {
+            lostRef.current?.("loads", { loads: loadsRef.current });
+          }
         }}
         className={`block w-full bg-transparent rounded-md ${state.resource.prefers_border ? "border border-border" : "border-0"}`}
         style={{ height }}

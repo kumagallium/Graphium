@@ -1590,6 +1590,11 @@ type NoteEditorProps = {
   ) => Promise<boolean>;
   /** アンマウント時に未保存を書き出してよいか（use-file-manager の shouldFlushEditor） */
   canFlushOnUnmount?: (target: EditorSaveTarget) => boolean;
+  /**
+   * 保存が書かれなかったのが「ほかの保存の最中だったから」なら、空いたら解決する Promise
+   * （use-file-manager の editorSaveRetrySignal）。エディタはそのあと、もう一度保存する
+   */
+  saveRetrySignal?: (target: EditorSaveTarget) => Promise<void> | null;
   onDeriveNote: (title: string, sourceBlockId: string, sourceBodyWidth?: BodyWidth) => void;
   /** `@` メニューの「新規ノートを作成」用。空ノートを作って ID を返す（ナビゲーションしない） */
   onCreateLinkedNote?: (title: string) => Promise<string | null>;
@@ -2269,6 +2274,7 @@ function NoteEditorInner({
   editorSession,
   onSave,
   canFlushOnUnmount,
+  saveRetrySignal,
   onDeriveNote,
   onCreateLinkedNote,
   onAiDeriveNote,
@@ -4836,9 +4842,15 @@ function NoteEditorInner({
     );
   }, [canFlushOnUnmount, captureDocument, finishDocument, onSave, sharedRefState, fileId, isWikiDoc, onPropagateMentionRename, pruneNoteLinksForWrite, newerVersion]);
 
+  // 保存が、ほかの保存の最中で書かれなかったとき、空いたらやり直す（useAutoSave）
+  const retryWhenSaveFrees = useCallback(
+    () => saveRetrySignal?.(saveTargetRef.current!) ?? null,
+    [saveRetrySignal],
+  );
+
   // ── オートセーブ ──
   const { dirty, setDirty, markDirty, saveNow, hasUnsaved, takeUnsaved, restoreUnsaved, trackSave, pendingSaves } =
-    useAutoSave(handleSave, flushPending);
+    useAutoSave(handleSave, flushPending, retryWhenSaveFrees);
   // 共有・提案など自動保存の外の保存も、アンマウント時の書き出しが待つ「書き込み中」に数える
   trackSaveRef.current = trackSave;
 
@@ -20233,6 +20245,7 @@ export function NoteApp() {
             // 保存先（ノート / Wiki / Skill）はエディタが開いた時点で決めて渡す（EditorSaveTarget）
             onSave={fm.saveEditorDoc}
             canFlushOnUnmount={fm.shouldFlushEditor}
+            saveRetrySignal={fm.editorSaveRetrySignal}
             onDeriveNote={fm.handleDeriveNote}
             onCreatePlanNote={preciseUiEnabled ? handleCreatePlanFromChat : undefined}
             onCreateLinkedNote={fm.handleCreateLinkedNote}

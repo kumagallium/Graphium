@@ -507,52 +507,67 @@ jobs:
             "$WORKDIR/repo"
           cd "$WORKDIR/repo"
 
-          # 既存の latest.json と semver 比較。旧バージョン用ワークフローが
-          # 遅れて走った場合、現在公開中のものより小さいなら上書きしない。
-          CURRENT_FILE="public/updater/latest.json"
-          if [ -f "$CURRENT_FILE" ]; then
-            CURRENT_VERSION=$(jq -r '.version' "$CURRENT_FILE" 2>/dev/null || echo "0.0.0")
-          else
-            CURRENT_VERSION="0.0.0"
-          fi
-
-          # NEW < CURRENT（厳密に古い）ときだけスキップする。
-          # 同バージョン（NEW == CURRENT）はスキップしない: リリースを再ビルドして
-          # 欠落プラットフォームを後から補完したケース（v0.16.7 の Windows updater が
-          # まさにこれ）で Pages を更新できるようにするため。内容が同一なら後段の
-          # `git diff --cached --quiet` が no-op として弾くので無駄コミットにはならない。
-          HIGHEST=$(printf "%s\n%s\n" "$CURRENT_VERSION" "$NEW_VERSION" | sort -V | tail -n1)
-          if [ "$CURRENT_VERSION" != "$NEW_VERSION" ] && [ "$HIGHEST" != "$NEW_VERSION" ]; then
-            echo "Skip: current=$CURRENT_VERSION new=$NEW_VERSION — older than current"
-            exit 0
-          fi
-
-          mkdir -p public/updater
-          cp "$GENERATED" "$CURRENT_FILE"
-
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add "$CURRENT_FILE"
+          CURRENT_FILE="public/updater/latest.json"
 
-          if git diff --cached --quiet; then
-            echo "No changes to commit"
-            exit 0
-          fi
+          # 1 回分の試行: 最新の main の上で「版を比べる → 上書き → commit → push」をやり直す。
+          # latest.json はファイル丸ごとの置き換えなのでマージは要らない。続けてのリリースで
+          # 別の版のジョブが先に push しても、rebase せず main を取り直して判定し直せば通る
+          # （v0.201.4 で、競合したまま pull --rebase を 3 回繰り返して失敗した）。
+          # 戻り値: 0 = push した／書く必要が無い、1 = push に失敗（やり直す）
+          publish_once() {
+            git fetch --depth=1 origin main
+            git reset --hard FETCH_HEAD
 
-          git commit -m "[chore] Publish latest.json for ${TAG} to Pages"
+            # 既存の latest.json と semver 比較。旧バージョン用ワークフローが
+            # 遅れて走った場合、現在公開中のものより小さいなら上書きしない。
+            if [ -f "$CURRENT_FILE" ]; then
+              CURRENT_VERSION=$(jq -r '.version' "$CURRENT_FILE" 2>/dev/null || echo "0.0.0")
+            else
+              CURRENT_VERSION="0.0.0"
+            fi
 
-          # tagpr 等が main を更新している可能性があるため pull --rebase してから push
-          for i in 1 2 3; do
-            if git pull --rebase origin main && git push origin main; then
+            # NEW < CURRENT（厳密に古い）ときだけスキップする。
+            # 同バージョン（NEW == CURRENT）はスキップしない: リリースを再ビルドして
+            # 欠落プラットフォームを後から補完したケース（v0.16.7 の Windows updater が
+            # まさにこれ）で Pages を更新できるようにするため。内容が同一なら後段の
+            # `git diff --cached --quiet` が no-op として弾くので無駄コミットにはならない。
+            HIGHEST=$(printf "%s\n%s\n" "$CURRENT_VERSION" "$NEW_VERSION" | sort -V | tail -n1)
+            if [ "$CURRENT_VERSION" != "$NEW_VERSION" ] && [ "$HIGHEST" != "$NEW_VERSION" ]; then
+              echo "Skip: current=$CURRENT_VERSION new=$NEW_VERSION — older than current"
+              return 0
+            fi
+
+            mkdir -p public/updater
+            cp "$GENERATED" "$CURRENT_FILE"
+            git add "$CURRENT_FILE"
+
+            if git diff --cached --quiet; then
+              echo "No changes to commit"
+              return 0
+            fi
+
+            git commit -q -m "[chore] Publish latest.json for ${TAG} to Pages"
+            if git push origin HEAD:main; then
               echo "Published latest.json for ${TAG}"
+              return 0
+            fi
+            return 1
+          }
+
+          # tagpr や別の版の公開ジョブが main を更新している可能性があるので、
+          # 失敗したら少し待って最初からやり直す
+          for i in 1 2 3 4 5; do
+            if publish_once; then
               break
             fi
-            echo "Push attempt $i failed, retrying..."
-            sleep 5
-            if [ "$i" = "3" ]; then
-              echo "ERROR: Failed to push after 3 attempts"
+            echo "Push attempt $i failed, retrying from a fresh main..."
+            if [ "$i" = "5" ]; then
+              echo "ERROR: Failed to push after 5 attempts"
               exit 1
             fi
+            sleep $((i * 5))
           done
 
       # GITHUB_TOKEN 由来の commit は他の workflow を `on: push` で triggers

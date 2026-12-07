@@ -8,51 +8,16 @@
 
 import type { GraphiumDocument } from "../../lib/document-types";
 import type { Relation } from "../../lib/prov-types";
-import type { NoteIndexEntry } from "../navigation/index-file";
 import type { LineageEdge } from "../prov-graph/lineage";
 import type { ProvGraphReader } from "../prov-graph/reader";
 
 const idOf = (r: { to: object }): string => (r.to as unknown as { id: string }).id;
 
-/** 読み手が先頭ページだけを読むための絞り込み（pageIndex を持たない欄は通す） */
-const onFirstPage = (r: Relation) => r.pageIndex === undefined || r.pageIndex === 0;
-
-/** 関係の「元の文字列」。接頭辞つきは rawId、そうでなければノートの ID */
-const rawTarget = (r: Relation): string => (r.attrs?.rawId as string | undefined) ?? (r.to.kind === "note" ? r.to.id : "");
-
 // ── 1. 一覧の索引の outgoingLinks ──
 
-/**
- * buildIndexEntry の outgoingLinks。
- * 読み手の癖: 先頭ページだけ読む／provLinks は targetNoteId のあるものだけ／tableMeta を持つページは
- * tableMeta だけ、無ければ古い indexTables／出す順は provLinks → knowledgeLinks → 表の行 → 派生元 → noteLinks
- * ／重複・自分宛・相手の存在は見ない。
- */
-export function outgoingLinksFromRelations(rels: Relation[], page0HasTableMeta: boolean): NoteIndexEntry["outgoingLinks"] {
-  const out: NoteIndexEntry["outgoingLinks"] = [];
-  const on = (site: string) => rels.filter((r) => r.site === site && onFirstPage(r));
-  for (const r of on("page.provLinks")) {
-    const targetNoteId = r.attrs?.targetNoteId;
-    if (typeof targetNoteId !== "string" || !targetNoteId) continue;
-    out.push({ targetNoteId, targetBlockId: (r.attrs?.targetBlockId as string) || undefined, layer: "prov" });
-  }
-  for (const r of on("page.knowledgeLinks")) {
-    out.push({ targetNoteId: rawTarget(r), targetBlockId: (r.attrs?.targetBlockId as string) || undefined, layer: "knowledge" });
-  }
-  for (const r of on(page0HasTableMeta ? "page.tableMeta.noteLinks" : "page.indexTables")) {
-    out.push({ targetNoteId: idOf(r), layer: "knowledge" });
-  }
-  for (const r of on("doc.derivedFromNoteId")) out.push({ targetNoteId: idOf(r), layer: "prov" });
-  for (const r of on("doc.noteLinks")) {
-    out.push({
-      targetNoteId: idOf(r),
-      targetBlockId: r.from.kind === "block" ? r.from.id : undefined,
-      layer: "prov",
-      via: "noteLink",
-    });
-  }
-  return out;
-}
+// outgoingLinksFromRelations は本番へ移した（navigation/index-links-from-relations.ts）。
+// 既存のテストの import を変えないよう、ここからも出す
+export { outgoingLinksFromRelations } from "../navigation/index-links-from-relations";
 
 // ── 2. 素材の索引（ブロックの中身に由来しない分）──
 

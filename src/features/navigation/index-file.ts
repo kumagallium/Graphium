@@ -23,6 +23,8 @@ import { inlineContentToText } from "../markdown-export/inline-text";
 import { allSettledWithLimit, FILE_LOAD_CONCURRENCY } from "../../lib/async-pool";
 import { normalizeSourceDateKind, normalizeStoredSourceDate } from "../../lib/source-date";
 import { isHumanActivityType } from "../document-provenance/tracker";
+import { extractNoteRelations } from "../relations/extract-note-relations";
+import { hasWellFormedIndexLinkFields, outgoingLinksFromRelations } from "./index-links-from-relations";
 
 // ── 型定義 ──
 
@@ -635,16 +637,96 @@ export function hasRecordedTranscript(blocks: readonly any[]): boolean {
   return false;
 }
 
+/**
+ * 前の読み方の outgoingLinks（保存されたノートを自前で読む）。
+ * provLinks → knowledgeLinks → 表の行（tableMeta があればそれだけ、無ければ indexTables）→ derivedFromNoteId → noteLinks。
+ * 形が整っていない文書の読み方として残す（buildIndexEntry が回す）。テストの比べる相手でもある
+ */
+export function legacyOutgoingLinks(doc: GraphiumDocument): NoteIndexEntry["outgoingLinks"] {
+  const page = doc.pages[0];
+  const outgoingLinks: NoteIndexEntry["outgoingLinks"] = [];
+  if (page) {
+    // provLinks からの出力リンク
+    for (const link of page.provLinks || []) {
+      if (link.targetNoteId) {
+        outgoingLinks.push({
+          targetNoteId: link.targetNoteId,
+          targetBlockId: link.targetBlockId || undefined,
+          layer: "prov",
+        });
+      }
+    }
+
+    // knowledgeLinks からの出力リンク
+    for (const link of page.knowledgeLinks || []) {
+      if (link.targetNoteId) {
+        outgoingLinks.push({
+          targetNoteId: link.targetNoteId,
+          targetBlockId: link.targetBlockId || undefined,
+          layer: "knowledge",
+        });
+      }
+    }
+
+    // テーブルの行 → ノート紐付けからの出力リンク。
+    // tableMeta（新形式）を持つノートはそれだけを見る — 旧 indexTables は読み込み時に
+    // 変換されるので、両方が同時に有効になることはない
+    const rowNoteLinks = page.tableMeta
+      ? Object.values(page.tableMeta).map((meta) => meta.noteLinks ?? {})
+      : Object.values(page.indexTables || {});
+    for (const linkedNotes of rowNoteLinks) {
+      for (const targetNoteId of Object.values(linkedNotes as Record<string, string>)) {
+        outgoingLinks.push({ targetNoteId, layer: "knowledge" });
+      }
+    }
+  }
+
+  // derivedFromNoteId
+  if (doc.derivedFromNoteId) {
+    outgoingLinks.push({ targetNoteId: doc.derivedFromNoteId, layer: "prov" });
+  }
+  // noteLinks
+  if (doc.noteLinks) {
+    for (const link of doc.noteLinks) {
+      outgoingLinks.push({
+        targetNoteId: link.targetNoteId,
+        targetBlockId: link.sourceBlockId || undefined,
+        layer: "prov",
+        via: "noteLink",
+      });
+    }
+  }
+  return outgoingLinks;
+}
+
+/** 本番の outgoingLinks。形が整っていれば関係の抽出から、そうでなければ前の読み方 */
+function outgoingLinksOf(noteId: string, doc: GraphiumDocument): NoteIndexEntry["outgoingLinks"] {
+  if (!hasWellFormedIndexLinkFields(doc)) return legacyOutgoingLinks(doc);
+  return outgoingLinksFromRelations(extractNoteRelations(noteId, doc, { blockContents: false }), !!doc.pages[0]?.tableMeta);
+}
+
 export function buildIndexEntry(
   noteId: string,
   doc: GraphiumDocument,
   file?: GraphiumFile,
 ): NoteIndexEntry {
+  return buildIndexEntryWith(noteId, doc, file, outgoingLinksOf);
+}
+
+/**
+ * buildIndexEntry の本体。outgoingLinks の作り方だけ差し替えられる（新旧の突き合わせテスト用。
+ * 線以外の欄・例外の出方は、どの作り方でも同じ）
+ */
+export function buildIndexEntryWith(
+  noteId: string,
+  doc: GraphiumDocument,
+  file: GraphiumFile | undefined,
+  linksOf: (noteId: string, doc: GraphiumDocument) => NoteIndexEntry["outgoingLinks"],
+): NoteIndexEntry {
   const page = doc.pages[0];
   const headings: NoteIndexEntry["headings"] = [];
   const steps: NonNullable<NoteIndexEntry["steps"]> = [];
   const labels: NoteIndexEntry["labels"] = [];
-  const outgoingLinks: NoteIndexEntry["outgoingLinks"] = [];
   const inlineLabels: NonNullable<NoteIndexEntry["inlineLabels"]> = [];
   const checklist: NonNullable<NoteIndexEntry["checklist"]> = [];
 
@@ -733,57 +815,11 @@ export function buildIndexEntry(
       const preview = extractBlockText(block).slice(0, 80);
       labels.push({ blockId, label: normalizeLabel(label as string), preview });
     }
-
-    // provLinks からの出力リンク
-    for (const link of page.provLinks || []) {
-      if (link.targetNoteId) {
-        outgoingLinks.push({
-          targetNoteId: link.targetNoteId,
-          targetBlockId: link.targetBlockId || undefined,
-          layer: "prov",
-        });
-      }
-    }
-
-    // knowledgeLinks からの出力リンク
-    for (const link of page.knowledgeLinks || []) {
-      if (link.targetNoteId) {
-        outgoingLinks.push({
-          targetNoteId: link.targetNoteId,
-          targetBlockId: link.targetBlockId || undefined,
-          layer: "knowledge",
-        });
-      }
-    }
-
-    // テーブルの行 → ノート紐付けからの出力リンク。
-    // tableMeta（新形式）を持つノートはそれだけを見る — 旧 indexTables は読み込み時に
-    // 変換されるので、両方が同時に有効になることはない
-    const rowNoteLinks = page.tableMeta
-      ? Object.values(page.tableMeta).map((meta) => meta.noteLinks ?? {})
-      : Object.values(page.indexTables || {});
-    for (const linkedNotes of rowNoteLinks) {
-      for (const targetNoteId of Object.values(linkedNotes as Record<string, string>)) {
-        outgoingLinks.push({ targetNoteId, layer: "knowledge" });
-      }
-    }
   }
 
-  // derivedFromNoteId
-  if (doc.derivedFromNoteId) {
-    outgoingLinks.push({ targetNoteId: doc.derivedFromNoteId, layer: "prov" });
-  }
-  // noteLinks
-  if (doc.noteLinks) {
-    for (const link of doc.noteLinks) {
-      outgoingLinks.push({
-        targetNoteId: link.targetNoteId,
-        targetBlockId: link.sourceBlockId || undefined,
-        layer: "prov",
-        via: "noteLink",
-      });
-    }
-  }
+  // 出力リンク。形が整っていれば関係の抽出から、そうでなければ前の読み方（legacyOutgoingLinks）で作る。
+  // 位置は前の読み方と同じ（チェックリスト・見出し・ラベルの収集のあと）。例外の出方・順は変えない
+  const outgoingLinks = linksOf(noteId, doc);
 
   // 作者 / モデルの抽出
   // - 通常ノート (source !== "ai"): generatedBy.user.username と generatedBy.model を使う
