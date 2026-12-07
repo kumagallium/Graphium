@@ -11,10 +11,23 @@
 // - 壊れた形（配列のはずが違う・null など）でも例外を投げない。読めないものは飛ばす
 // - 古い形の欄（page.links・page.indexTables）もあれば読む。migrateToLatest は呼ばない
 //
+// ブロックの中身（site は block.*。全ページの page.blocks を、全ブロック種で children まで 1 回歩く）:
+// - 歩く順は前順（親 → 子）。出力は site 順 → ページ順 → 歩いた順 → ブロックの中の走査順。
+//   新しい block.* の site は、ほかの site の出力のうしろに並ぶ（既存の site の出力は変わらない）
+// - from は {kind:"block", id: block.id}。block.id が空でない文字列でなければ self（ノート）
+// - attrs.blockType（文字列のとき）と attrs.blockPath（page.blocks からの添字の配列。
+//   [2,0,1] = 3 番目のブロックの 1 番目の子の 2 番目の子。飛ばした要素の添字も数える）
+// - 行内要素（block.inlineLink・block.inlineImage）は collectInlineImageFileIdsFromBlocks と同じ辿り方。
+//   attrs.direct: true は、extractMediaFromBlocks が見る位置（block.content 配列の直下・表のセルの直下）だけ。
+//   行内要素の入れ子は 500 段まで（それより深いものは読まない。collectInlineImageFileIdsFromBlocks との違いはここだけ）
+// - attrs.blockType は type が空でない文字列のときだけ付く
+// - props.url・本文のリンクの to は {kind:"url"}（書かれた URL をそのまま持つ。素材の内部 URL・Web・mailto:・#… を見分けない。
+//   素材かどうかは読み手が素材の索引と照合する。Web の出典だと分かっている external とは別）
+// - 取り出す: props.url（画像・動画・音声・PDF・ファイル・bookmark）、本文のインラインリンクと inlineImage、
+//   dataTable の source（と derivation）、meetingTranscript（fileId・議事録・メモのノート）、
+//   チャート（assetSources・asset: の系列）、mcpApp（snapshotFileId）、sharedCitation（sharedId）
+//
 // 取り出していない置き場所（あとの段で足す）:
-// - ブロックの中身: props.url（画像・動画・音声・PDF・ファイル・bookmark）、本文のインラインリンク、
-//   inlineImage（props.fileId）、dataTable、meetingTranscript（fileId・memoNoteIds・minutesNoteId）、
-//   チャート（assetSources・asset: 接頭辞）、mcpApp（snapshotFileId）、sharedCitation（sharedId）
 // - 文字の書式（物の印の entityId・表の行の ID）と page.mediaInlineLabels・page.mediaOcr
 // - wikiMeta の decisionFrame・backing・passageContexts・sourceCheck・procedureContext・asterism・skillsUsed（書くだけで読み手が無い）
 // - チャット（chats[] の添付・読んだもの）
@@ -25,6 +38,8 @@
 import type { GraphiumDocument } from "../../lib/document-types";
 import type { Relation, RelationRef, RelationSite, RelationType } from "../../lib/prov-types";
 import { parseExternalSource } from "../network-graph/external-source";
+import { assetFileIdFromKey, collectChartAssetFileIds, parseChartBlockConfig } from "../../blocks/chart/chart-config";
+import { parseDataTableSource } from "../../blocks/data-table/source";
 
 type Rec = Record<string, unknown>;
 
@@ -342,8 +357,7 @@ export function extractNoteRelations(noteId: string, doc: GraphiumDocument): Rel
         {
           pageIndex,
           attrs: {
-            ...pick(der, ["fromFileName", "createdAt"]),
-            ...(der.kind !== undefined ? { derivationKind: der.kind } : {}),
+            ...pickStrNum(der, [["fromFileName", "fromFileName"], ["createdAt", "createdAt"], ["kind", "derivationKind"]]),
           },
         },
       );
@@ -430,5 +444,266 @@ export function extractNoteRelations(noteId: string, doc: GraphiumDocument): Rel
     }
   }
 
+  // ── ブロックの中身（全ページのブロックを children まで 1 回歩き、site 順に出す） ──
+  const blockBuckets = collectBlockRelations(noteId, asArray(d.pages), self);
+  for (const site of BLOCK_SITES) {
+    for (const r of blockBuckets.get(site) ?? []) {
+      emit(site, r.type, r.from, r.to, { pageIndex: r.pageIndex, crossesBoundary: r.crossesBoundary, attrs: r.attrs });
+    }
+  }
+
   return out;
+}
+
+// ──────────────────────────────────────────────
+// ブロックの中身（page.blocks を children まで歩いて読む）
+// ──────────────────────────────────────────────
+
+/** props.url を読むブロックの種類（extractMediaFromBlocks と同じ） */
+const URL_BLOCK_TYPES = new Set(["image", "video", "audio", "file", "pdf", "bookmark"]);
+
+/** 出す順（RELATION_SITE_VALUES の末尾と同じ並び） */
+const BLOCK_SITES: readonly RelationSite[] = [
+  "block.props.url",
+  "block.inlineLink",
+  "block.inlineImage",
+  "block.dataTable.source",
+  "block.dataTable.source.derivation",
+  "block.meetingTranscript.fileId",
+  "block.meetingTranscript.notes",
+  "block.chart.assetSources",
+  "block.chart.series",
+  "block.mcpApp.snapshotFileId",
+  "block.sharedCitation",
+];
+
+type PendingRelation = {
+  type: RelationType;
+  from: RelationRef;
+  to: RelationRef;
+  pageIndex: number;
+  crossesBoundary?: boolean;
+  attrs: Rec;
+};
+
+/** props.memoNoteIds（JSON 文字列の ID 配列）を読む。壊れていれば空 */
+function parseIdListProp(raw: unknown): string[] {
+  if (typeof raw !== "string" || !raw) return [];
+  try {
+    const v: unknown = JSON.parse(raw);
+    return Array.isArray(v) ? v.filter(isStr) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** 値が文字列か数値の欄だけを写す（オブジェクトをそのまま流さない） */
+function pickStrNum(obj: Rec, keys: [from: string, to: string][]): Rec {
+  const out: Rec = {};
+  for (const [k, as] of keys) {
+    const v = obj[k];
+    if (typeof v === "string" || typeof v === "number") out[as] = v;
+  }
+  return out;
+}
+
+/** 文字列・数値の欄だけを写す（人の情報を含みうる入れ物をそのまま流さない） */
+function pickScalars(obj: Rec, map: [from: string, to: string][]): Rec {
+  const out: Rec = {};
+  for (const [k, as] of map) {
+    const v = obj[k];
+    if (typeof v === "string" || typeof v === "number") out[as] = v;
+  }
+  return out;
+}
+
+/**
+ * 全ページのブロックを前順（親 → 子）に歩き、site ごとの入れ物に貯めて返す。
+ * 呼び出し側が BLOCK_SITES の順に emit する（出力の順は site 順 → ページ順 → 歩いた順）。
+ * children は全ブロック種で辿る。配列でない・オブジェクトでない要素は飛ばす。例外は投げない
+ */
+function collectBlockRelations(
+  noteId: string,
+  pages: unknown[],
+  self: RelationRef,
+): Map<RelationSite, PendingRelation[]> {
+  const buckets = new Map<RelationSite, PendingRelation[]>();
+
+  pages.forEach((page, pageIndex) => {
+    if (!isRec(page) || !Array.isArray(page.blocks)) return;
+    // 前順の歩きを、明示のスタックで行う（深い入れ子でも呼び出しの深さを使わない）
+    const stack: { block: Rec; path: number[] }[] = [];
+    for (let i = page.blocks.length - 1; i >= 0; i--) {
+      const b: unknown = page.blocks[i];
+      if (isRec(b)) stack.push({ block: b, path: [i] });
+    }
+    while (stack.length > 0) {
+      const { block, path } = stack.pop()!;
+      visitBlock(block, path, pageIndex);
+      const children = block.children;
+      if (Array.isArray(children)) {
+        for (let i = children.length - 1; i >= 0; i--) {
+          const c: unknown = children[i];
+          if (isRec(c)) stack.push({ block: c, path: [...path, i] });
+        }
+      }
+    }
+  });
+
+  function visitBlock(block: Rec, path: number[], pageIndex: number): void {
+    const from: RelationRef = isStr(block.id) ? { kind: "block", noteId, id: block.id } : self;
+    const blockType = isStr(block.type) ? block.type : undefined;
+    const props = asRec(block.props);
+
+    const put = (
+      site: RelationSite,
+      type: RelationType,
+      to: RelationRef,
+      extra: Rec = {},
+      crossesBoundary = false,
+    ) => {
+      const attrs: Rec = { ...(blockType !== undefined ? { blockType } : {}), blockPath: [...path], ...extra };
+      let list = buckets.get(site);
+      if (!list) buckets.set(site, (list = []));
+      list.push({ type, from, to, pageIndex, ...(crossesBoundary ? { crossesBoundary } : {}), attrs });
+    };
+
+    // ── props.url（素材のブロック） ──
+    if (blockType !== undefined && URL_BLOCK_TYPES.has(blockType) && isStr(props.url)) {
+      put("block.props.url", "embedsMedia", { kind: "url", url: props.url });
+    }
+
+    // ── 行内要素（本文・表のセル）: link の href と inlineImage の fileId ──
+    // direct: extractMediaFromBlocks が見る位置（block.content 配列の直下・表のセルの直下）だけ true
+    const emitInline = (el: Rec, direct: boolean) => {
+      const extra: Rec = direct ? { direct: true } : {};
+      if (el.type === "link" && isStr(el.href)) {
+        put("block.inlineLink", "linksTo", { kind: "url", url: el.href }, extra);
+      }
+      if (el.type === "inlineImage") {
+        const fileId = asRec(el.props).fileId;
+        if (isStr(fileId)) put("block.inlineImage", "embedsMedia", { kind: "asset", id: fileId }, extra);
+      }
+    };
+    // role: "top" = block.content 自身（表の中身）／"cell" = その直下の表のセル／"other" = それ以外
+    // 辿り方は collectInlineImageFileIdsFromBlocks の visitInline と同じ
+    const visit = (el: unknown, direct: boolean, role: "top" | "cell" | "other", depth: number): void => {
+      if (!el || typeof el !== "object" || depth > 500) return;
+      if (Array.isArray(el)) {
+        for (const x of el) visit(x, false, "other", depth + 1);
+        return;
+      }
+      const o = el as Rec;
+      emitInline(o, direct);
+      if (Array.isArray(o.content)) {
+        for (const x of o.content) visit(x, role === "cell", "other", depth + 1);
+      }
+      if (Array.isArray(o.rows)) {
+        for (const row of o.rows) {
+          const cells = isRec(row) ? row.cells : undefined;
+          if (!Array.isArray(cells)) continue;
+          for (const cell of cells) {
+            if (role === "top") {
+              if (Array.isArray(cell)) for (const x of cell) visit(x, true, "other", depth + 1);
+              else visit(cell, false, "cell", depth + 1);
+            } else {
+              visit(cell, false, "other", depth + 1);
+            }
+          }
+        }
+      }
+    };
+    const content = block.content;
+    if (Array.isArray(content)) {
+      for (const x of content) visit(x, !Array.isArray(x), "other", 1);
+    } else {
+      visit(content, false, "top", 0);
+    }
+
+    // ── dataTable ──
+    if (blockType === "dataTable") {
+      let src: ReturnType<typeof parseDataTableSource> = null;
+      try {
+        src = parseDataTableSource(props.source);
+      } catch {
+        src = null;
+      }
+      if (src) {
+        const s = src as unknown as Rec;
+        if (isStr(s.fileId)) {
+          put("block.dataTable.source", "tableSource", { kind: "asset", id: s.fileId }, {
+            ...pickStrNum(s, [["fileName", "fileName"], ["importedAt", "importedAt"], ["kind", "sourceKind"]]),
+          });
+        }
+        const der = asRec(s.derivation);
+        if (isStr(der.fromFileId)) {
+          put("block.dataTable.source.derivation", "tableSource", { kind: "asset", id: der.fromFileId }, {
+            ...pick(der, ["fromFileName", "createdAt"]),
+            ...(der.kind !== undefined ? { derivationKind: der.kind } : {}),
+          });
+        }
+      }
+    }
+
+    // ── meetingTranscript ──
+    if (blockType === "meetingTranscript") {
+      if (isStr(props.fileId)) put("block.meetingTranscript.fileId", "transcribes", { kind: "asset", id: props.fileId });
+      // 議事録（minutesNoteId・文字列）→ メモ（memoNoteIds・JSON 文字列の配列）の順
+      if (isStr(props.minutesNoteId)) {
+        put("block.meetingTranscript.notes", "recordingNote", { kind: "note", id: props.minutesNoteId }, { role: "minutes" });
+      }
+      for (const id of parseIdListProp(props.memoNoteIds)) {
+        put("block.meetingTranscript.notes", "recordingNote", { kind: "note", id }, { role: "memo" });
+      }
+    }
+
+    // ── chart ──
+    if (blockType === "chart") {
+      let config: ReturnType<typeof parseChartBlockConfig> | null = null;
+      try {
+        config = parseChartBlockConfig(String(props.config ?? ""), String(props.sourceBlockId ?? ""));
+      } catch {
+        config = null;
+      }
+      if (config) {
+        let fileIds: string[] = [];
+        try {
+          fileIds = collectChartAssetFileIds(config);
+        } catch {
+          fileIds = [];
+        }
+        for (const fileId of fileIds) {
+          if (isStr(fileId)) put("block.chart.assetSources", "chartSource", { kind: "asset", id: fileId });
+        }
+        for (const s of Array.isArray(config.series) ? config.series : []) {
+          const key = isRec(s) ? s.sourceBlockId : undefined;
+          if (!isStr(key)) continue;
+          const id = assetFileIdFromKey(key);
+          if (id) put("block.chart.series", "chartSource", { kind: "asset", id }, { rawId: key });
+        }
+      }
+    }
+
+    // ── mcpApp ──
+    if (blockType === "mcpApp" && isStr(props.snapshotFileId)) {
+      put("block.mcpApp.snapshotFileId", "snapshot", { kind: "asset", id: props.snapshotFileId });
+    }
+
+    // ── sharedCitation（相手のハッシュ・日時・種別だけ。作者名などは流さない） ──
+    if (blockType === "sharedCitation" && isStr(props.sharedId)) {
+      put(
+        "block.sharedCitation",
+        "citesShared",
+        { kind: "shared", id: props.sharedId },
+        pickScalars(props, [
+          ["citedHash", "hash"],
+          ["citedAt", "citedAt"],
+          ["entryType", "entryType"],
+        ]),
+        true,
+      );
+    }
+  }
+
+  return buckets;
 }

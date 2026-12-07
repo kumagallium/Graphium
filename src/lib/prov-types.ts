@@ -26,6 +26,12 @@ export type RelationRef =
   | { kind: "shared"; id: string }
   | { kind: "template"; id: string; templateKind: "official" | "user" | "shared" }
   | { kind: "external"; url: string }
+  /**
+   * ブロックに書かれた URL をそのまま持つ。素材の内部 URL（media-server:// など）・Web の URL・
+   * mailto:・ページ内リンク（#…）を見分けない。素材かどうかは保存先と素材の索引しだいなので、
+   * 読み手が照合する。Web の出典だと分かっている `external` とは別
+   */
+  | { kind: "url"; url: string }
   | { kind: "import"; contentHash: string }
   | { kind: "folder"; name: string }
   /** 見分けられない形は捨てずにそのまま持つ */
@@ -59,6 +65,13 @@ export const RELATION_TYPE_VALUES = [
   "reconciledWith",
   "editUsed",
   "editInput",
+  "embedsMedia",
+  "linksTo",
+  "transcribes",
+  "recordingNote",
+  "chartSource",
+  "snapshot",
+  "citesShared",
 ] as const;
 export type RelationType = (typeof RELATION_TYPE_VALUES)[number];
 
@@ -96,6 +109,18 @@ export const RELATION_SITE_VALUES = [
   "documentProvenance.activities.used",
   "documentProvenance.revisions.paperInputs",
   "documentProvenance.revisions.voiceInputs",
+  // ブロックの中身（page.blocks を children まで歩いて読む）
+  "block.props.url",
+  "block.inlineLink",
+  "block.inlineImage",
+  "block.dataTable.source",
+  "block.dataTable.source.derivation",
+  "block.meetingTranscript.fileId",
+  "block.meetingTranscript.notes",
+  "block.chart.assetSources",
+  "block.chart.series",
+  "block.mcpApp.snapshotFileId",
+  "block.sharedCitation",
 ] as const;
 export type RelationSite = (typeof RELATION_SITE_VALUES)[number];
 

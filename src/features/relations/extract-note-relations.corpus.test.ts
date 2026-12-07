@@ -5,14 +5,14 @@
 
 import { describe, expect, it } from "vitest";
 import { appGraphReader } from "../ai-assistant/prov-graph-tools";
-import { collectSourceAssetFileIdsFromDoc } from "../asset-browser/media-index";
+import { collectSourceAssetFileIdsFromDoc, extractMediaFromBlocks } from "../asset-browser/media-index";
 import { buildIndexEntry } from "../navigation/index-file";
 import { buildProvZipFiles, isIriSafeId } from "../prov-export/bulk-export";
 import { noteIriOf } from "../prov-export/note-export";
 import { collectNoteProvExtras } from "../prov-export/note-extras";
 import { upstreamOf } from "../prov-graph/lineage";
 import type { GraphiumDocument } from "../../lib/document-types";
-import type { Relation } from "../../lib/prov-types";
+import { RELATION_SITE_VALUES, type Relation } from "../../lib/prov-types";
 import { parseExternalSource } from "../network-graph/external-source";
 import { appWikiEntities, IDENTITY } from "../../test-support/relation-corpus/golden/app-inputs";
 import { FIXED_NOW, useFixedClock } from "../../test-support/relation-corpus/golden/golden-helpers";
@@ -20,7 +20,8 @@ import { buildCorpus, docsOf, type Route } from "../../test-support/relation-cor
 import { bulkEdgesFromRelations, provExtrasLinesFromRelations } from "../prov-export/relation-lines";
 import { extractNoteRelations } from "./extract-note-relations";
 import {
-  blockDerivedAssetIds,
+  blockAssetIdsFromRelations,
+  mediaMapFromRelations,
   outgoingLinksFromRelations,
   sourceAssetIdsFromRelations,
   upstreamFromRelations,
@@ -86,9 +87,10 @@ for (const route of ROUTES) {
   });
 
   describe(`再現 2: collectSourceAssetFileIdsFromDoc（${route}）`, () => {
-    it("関係から作った集合は読み手の集合の部分集合で、差はすべてブロックの中身に由来する", () => {
+    it("関係（ブロックの中身を含む）から作った集合が、読み手の集合と全文書で一致する（差 0）", () => {
       const unexplained: string[] = [];
-      let withDiff = 0;
+      let nonEmpty = 0;
+      let withBlockIds = 0;
       for (const c of docs) {
         const reader = tryRead(() => collectSourceAssetFileIdsFromDoc(clone(c.doc) as never));
         if (reader.threw !== undefined) {
@@ -96,15 +98,35 @@ for (const route of ROUTES) {
           continue;
         }
         const expected = reader.value!;
-        const fromRels = sourceAssetIdsFromRelations(extractNoteRelations(c.id, c.doc));
-        for (const id of fromRels) if (!expected.has(id)) unexplained.push(`${c.id}: 関係にだけある ${id}`);
-        const blockSide = blockDerivedAssetIds(c.doc);
-        const diff = [...expected].filter((id) => !fromRels.has(id));
-        if (diff.length > 0) withDiff++;
-        for (const id of diff) if (!blockSide.has(id)) unexplained.push(`${c.id}: 読み手にだけあり、ブロック由来でもない ${id}`);
+        const rels = extractNoteRelations(c.id, c.doc);
+        const blockSide = blockAssetIdsFromRelations(rels);
+        const mine = new Set([...sourceAssetIdsFromRelations(rels), ...blockSide]);
+        if (mine.size > 0) nonEmpty++;
+        if (blockSide.size > 0) withBlockIds++;
+        for (const id of mine) if (!expected.has(id)) unexplained.push(`${c.id}: 関係にだけある ${id}`);
+        for (const id of expected) if (!mine.has(id)) unexplained.push(`${c.id}: 読み手にだけある ${id}`);
       }
       expect(unexplained).toEqual([]);
-      expect(withDiff).toBeGreaterThan(0);
+      expect(nonEmpty).toBeGreaterThan(10);
+      expect(withBlockIds).toBeGreaterThan(0);
+    });
+  });
+
+  describe(`再現 6: extractMediaFromBlocks（${route}）`, () => {
+    it("先頭ページの url → blockId の Map が、並び順・blockId まで全文書で一致する", () => {
+      let compared = 0;
+      let nonEmpty = 0;
+      for (const c of docs) {
+        const read = tryRead(() => extractMediaFromBlocks(clone(c.doc.pages?.[0]?.blocks ?? [])));
+        if (read.threw !== undefined) continue;
+        const mine = mediaMapFromRelations(extractNoteRelations(c.id, c.doc));
+        expect([...mine.entries()], c.id).toEqual([...read.value!.entries()]);
+        compared++;
+        if (mine.size > 0) nonEmpty++;
+      }
+      expect(compared).toBe(docs.length);
+      // 束で Map が空でない文書（今は 4 件・11 エントリ）。空振りで通っていないことの確認
+      expect(nonEmpty).toBeGreaterThanOrEqual(4);
     });
   });
 
@@ -327,19 +349,22 @@ const EXTRACTED: { path: RegExp; sites: string[] }[] = [
   { path: /^wikiMeta\.conflictsWith\[\]$/, sites: ["wikiMeta.conflictsWith"] },
   { path: /^wikiMeta\.relatedAtoms\[\]\.atomId$/, sites: ["wikiMeta.relatedAtoms"] },
   { path: /^wikiMeta\.reconciledWith\[\]$/, sites: ["wikiMeta.reconciledWith"] },
+  // ブロックの中身
+  { path: /^pages\[\]\.blocks\[\]\.props\.url$/, sites: ["block.props.url"] },
+  { path: /^pages\[\]\.blocks\[\]\.content\[\]\.href$/, sites: ["block.inlineLink"] },
+  { path: /^pages\[\]\.blocks\[\]\.props\.fileId$/, sites: ["block.meetingTranscript.fileId"] },
+  { path: /^pages\[\]\.blocks\[\]\.props\.(minutesNoteId|memoNoteIds\{json\}\[\])$/, sites: ["block.meetingTranscript.notes"] },
+  { path: /^pages\[\]\.blocks\[\]\.props\.snapshotFileId$/, sites: ["block.mcpApp.snapshotFileId"] },
+  { path: /^pages\[\]\.blocks\[\]\.props\.sharedId$/, sites: ["block.sharedCitation"] },
+  { path: /^pages\[\]\.blocks\[\]\.props\.source\{json\}\.fileId$/, sites: ["block.dataTable.source"] },
+  { path: /^pages\[\]\.blocks\[\]\.props\.source\{json\}\.derivation\.fromFileId$/, sites: ["block.dataTable.source.derivation"] },
+  { path: /^pages\[\]\.blocks\[\]\.props\.config\{json\}\.assetSources\[\]\.fileId$/, sites: ["block.chart.assetSources"] },
+  { path: /^pages\[\]\.blocks\[\]\.props\.config\{json\}\.series\[\]\.sourceBlockId$/, sites: ["block.chart.series"] },
+  { path: /^pages\[\]\.blocks\[\](\.content)?(\.rows\[\]\.cells\[\])?\[\]\.props\.fileId$/, sites: ["block.inlineImage"] },
 ];
 
 /** 今は取り出していない置き場所（extract-note-relations.ts の冒頭コメントと対応。あとの段で足す） */
 const EXCLUDED: { path: RegExp; reason: string; /** 束に例が無い（当たらなくてよい） */ optional?: true }[] = [
-  { path: /^pages\[\]\.blocks\[\]\.props\.url$/, reason: "ブロックの中身: 画像・動画・音声・PDF・ファイル・bookmark の url（次の段）" },
-  { path: /^pages\[\]\.blocks\[\]\.content\[\]\.href$/, reason: "ブロックの中身: 本文のインラインリンク（次の段）", optional: true },
-  { path: /^pages\[\]\.blocks\[\]\.props\.fileId$/, reason: "ブロックの中身: meetingTranscript の fileId（次の段）" },
-  { path: /^pages\[\]\.blocks\[\]\.props\.(minutesNoteId|memoNoteIds\{json\}\[\])$/, reason: "ブロックの中身: meetingTranscript の議事録・メモのノート（次の段）" },
-  { path: /^pages\[\]\.blocks\[\]\.props\.snapshotFileId$/, reason: "ブロックの中身: mcpApp の静止画（次の段）" },
-  { path: /^pages\[\]\.blocks\[\]\.props\.sharedId$/, reason: "ブロックの中身: sharedCitation の共有 ID（次の段）" },
-  { path: /^pages\[\]\.blocks\[\]\.props\.source\{json\}\..*$/, reason: "ブロックの中身: dataTable の source（次の段）" },
-  { path: /^pages\[\]\.blocks\[\]\.props\.config\{json\}\..*$/, reason: "ブロックの中身: チャートの assetSources など（次の段）" },
-  { path: /^pages\[\]\.blocks\[\](\.content)?(\.rows\[\]\.cells\[\])?\[\]\.props\.fileId$/, reason: "ブロックの中身: 本文・表のセルの inlineImage（次の段）" },
   { path: /^chats\[\]\.messages\[\]\.(attachments\[\]\.id|readRefs\[\]|walkedEdges\[\]\.(from|to))$/, reason: "チャット（chats[] の添付・読んだもの・たどった線）" },
   { path: /^wikiMeta\.procedureContext\./, reason: "wikiMeta.procedureContext" },
   { path: /^wikiMeta\.passageContexts\[\]\./, reason: "wikiMeta.passageContexts" },
@@ -369,11 +394,13 @@ type LeakReport = {
   unclassified: string[];
   missing: string[];
   pathTypes: Set<string>;
+  /** 取り出している欄（EXTRACTED の項目）ごとに、関係に出ていた件数 */
+  extractedHits: Map<string, number>;
 };
 
 /** 1 文書分の検査。relsOf を差し替えると（関係を削ると）検出力の確認ができる */
 function checkLeaks(universe: Set<string>, docs: ReturnType<typeof docsOf>, relsOf: (id: string, doc: GraphiumDocument) => Relation[]): LeakReport {
-  const report: LeakReport = { hits: 0, covered: 0, excluded: new Map(), unclassified: [], missing: [], pathTypes: new Set() };
+  const report: LeakReport = { hits: 0, covered: 0, excluded: new Map(), unclassified: [], missing: [], pathTypes: new Set(), extractedHits: new Map() };
   for (const c of docs) {
     const rels = relsOf(c.id, c.doc);
     const out: Hit[] = [];
@@ -394,7 +421,11 @@ function checkLeaks(universe: Set<string>, docs: ReturnType<typeof docsOf>, rels
       }
       const key = parseExternalSource(value)?.key;
       const strings = relationStrings(rels.filter((r) => extracted.sites.includes(r.site)));
-      if (strings.has(value) || (key !== undefined && strings.has(key))) report.covered++;
+      if (strings.has(value) || (key !== undefined && strings.has(key))) {
+        report.covered++;
+        const label = extracted.sites.join("・");
+        report.extractedHits.set(label, (report.extractedHits.get(label) ?? 0) + 1);
+      }
       else report.missing.push(`${c.id}: ${path} = ${value}（${extracted.sites.join("・")} に出ていない）`);
     }
   }
@@ -421,17 +452,34 @@ describe("拾い漏れの検査（raw の全文書）", () => {
     expect(unused).toEqual([]);
   });
 
+  it("ブロックの中身の欄が、束の例に 1 件以上当たっている（欄ごと）", () => {
+    const blockSites = EXTRACTED.flatMap((e) => e.sites).filter((s) => s.startsWith("block."));
+    expect(blockSites.length).toBe(11);
+    const unhit = blockSites.filter((s) => !report.extractedHits.has(s));
+    // 当たらない 2 欄（この検査は「束の中の ID」だけ数える）:
+    //   block.inlineLink … 束のリンクは外部 URL で、束の ID ではない（単体テストと再現 6 で確かめている）
+    //   block.chart.series … 束に asset: の系列が無い（単体テストで確かめている）
+    expect(unhit).toEqual(["block.inlineLink", "block.chart.series"]);
+  });
+
   it("取り出している欄の関係を消すと、検査が落ちる（検出力の確認）", () => {
     const cut = checkLeaks(universe, docs, (id, doc) => extractNoteRelations(id, doc).filter((r) => r.site !== "doc.noteLinks"));
     expect(cut.missing.length).toBeGreaterThan(0);
     const cutKnowledge = checkLeaks(universe, docs, (id, doc) => extractNoteRelations(id, doc).filter((r) => r.site !== "page.knowledgeLinks"));
     expect(cutKnowledge.missing.length).toBeGreaterThan(0);
+    // ブロックの中身の site を 1 つ消しても落ちる
+    const cutUrl = checkLeaks(universe, docs, (id, doc) => extractNoteRelations(id, doc).filter((r) => r.site !== "block.props.url"));
+    expect(cutUrl.missing.length).toBeGreaterThan(0);
+    const cutSnapshot = checkLeaks(universe, docs, (id, doc) => extractNoteRelations(id, doc).filter((r) => r.site !== "block.mcpApp.snapshotFileId"));
+    expect(cutSnapshot.missing.length).toBeGreaterThan(0);
   });
 
   it("除外リストに当たる ID の件数（報告用）", () => {
     const rows = [...report.excluded.entries()].map(([reason, n]) => `${n}\t${reason}`);
     expect(rows.length).toBeGreaterThan(0);
     // 件数は実行ごとに出す（仕様の変化で数が動いたら、除外の理由を読み直す）
+    const hitRows = [...report.extractedHits.entries()].filter(([k]) => k.startsWith("block.")).map(([k, n]) => `${n}\t${k}`);
+    console.info(`拾い漏れの検査（ブロックの中身の欄ごと）\n${hitRows.join("\n")}`);
     console.info(`拾い漏れの検査: 取り出している ${report.covered} 件／除外 ${report.hits - report.covered} 件\n${rows.join("\n")}`);
   });
 });
@@ -442,7 +490,8 @@ describe("拾い漏れの検査（raw の全文書）", () => {
 
 describe("束の全文書で: 例外・決定性・入力の不変・ordinal", () => {
   for (const route of ROUTES) {
-    it(`例外を投げず、同じ結果で、入力を書き換えず、ordinal が連番（${route}）`, () => {
+    it(`例外を投げず、同じ結果で、入力を書き換えず、ordinal が連番、site 順（ブロックの中身の site も）（${route}）`, () => {
+      const blockSitesSeen = new Set<string>();
       for (const c of docsOf(corpus, route)) {
         const before = clone(c.doc);
         let first: Relation[] = [];
@@ -452,7 +501,22 @@ describe("束の全文書で: 例外・決定性・入力の不変・ordinal", (
         expect(extractNoteRelations(c.id, c.doc), c.id).toEqual(first);
         expect(c.doc, c.id).toEqual(before);
         const next = new Map<string, number>();
+        let lastSite = -1;
+        let lastPage = -1;
         for (const r of first) {
+          // 出力の順: site 順 → ページ順（ブロックの中身の site は既存の site のうしろ）
+          const siteIdx = RELATION_SITE_VALUES.indexOf(r.site);
+          expect(siteIdx, `${c.id} ${r.site} は RELATION_SITE_VALUES にある`).toBeGreaterThanOrEqual(0);
+          expect(siteIdx, `${c.id} site 順`).toBeGreaterThanOrEqual(lastSite);
+          if (siteIdx !== lastSite) lastPage = -1;
+          expect(r.pageIndex ?? -1, `${c.id} ページ順`).toBeGreaterThanOrEqual(lastPage);
+          lastSite = siteIdx;
+          lastPage = r.pageIndex ?? -1;
+          if (r.site.startsWith("block.")) {
+            blockSitesSeen.add(r.site);
+            expect(r.attrs?.blockPath, `${c.id} ${r.site}`).toBeInstanceOf(Array);
+            expect(r.pageIndex, `${c.id} ${r.site}`).toBeTypeOf("number");
+          }
           const key = `${r.site}|${r.pageIndex ?? ""}`;
           const want = next.get(key) ?? 0;
           expect(r.ordinal, `${c.id} ${key}`).toBe(want);
@@ -460,6 +524,10 @@ describe("束の全文書で: 例外・決定性・入力の不変・ordinal", (
           if (r.site.startsWith("page.")) expect(r.pageIndex, `${c.id} ${r.site}`).toBeTypeOf("number");
         }
       }
+      // 束に例があるブロックの site（block.chart.series だけ束に asset: の系列が無い）
+      expect([...blockSitesSeen].sort()).toEqual(
+        RELATION_SITE_VALUES.filter((x) => x.startsWith("block.") && x !== "block.chart.series").sort(),
+      );
     });
   }
 
