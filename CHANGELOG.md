@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.201.0](https://github.com/kumagallium/Graphium/compare/v0.200.0...v0.201.0) - 2026-12-07
+
+- [refactor] Pin current outputs of every relation reader on a synthetic corpus by @kumagallium in https://github.com/kumagallium/Graphium/pull/2146
+- [refactor] Add relation types and a single note-relation extractor (not wired yet) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2148
+- [feat] Use an MCP App's result in the note: add it as a table, image or text by @kumagallium in https://github.com/kumagallium/Graphium/pull/2145
+
 ## [v0.200.0](https://github.com/kumagallium/Graphium/compare/v0.199.2...v0.200.0) - 2026-12-07
 
 - [docs] Manual: badges and roadmap row for Ask AI in an MCP App (v0.199.2) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2142
