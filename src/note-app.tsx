@@ -2688,6 +2688,9 @@ function NoteEditorInner({
   const openedEditorBlocksRef = useRef<unknown[] | null | false>(null);
   // 取り直した基準（いまの基準がこれと同じなら、開いてからまだ 1 度も保存していない）
   const settledOpenedFormRef = useRef<string | null>(null);
+  // 基準を取り直している最中か（その間に届く本文の変更通知は、取り直しが揃えた表の行の
+  // identity によるもの。handleContentChange は「未保存」にしない）
+  const settlingOpenedRef = useRef(false);
   const settleOpenedBaseline = () => {
     const editor = editorRef.current;
     if (!editor || !initialDoc || newerVersion) return;
@@ -2697,9 +2700,20 @@ function NoteEditorInner({
     if (lastSavedFormRef.current !== buildSavedForm(opened)) return;
     if (openedEditorBlocksRef.current === false) return;
     try {
-      // 本文の読み取り（captureDocument）と同じく、表の行の identity もここで揃える
-      openedEditorBlocksRef.current ??= syncTableRowIdentitiesToEditor(editor);
-      const form = buildOpenedForm(opened, openedEditorBlocksRef.current);
+      // 本文の読み取り（captureDocument）と同じく、表の行の identity もここで揃える。
+      // 揃える書き換えはその場で変更通知を出す（アプリの外で作られたノートの短い形の表）。
+      // 中身は下で作る基準と同じなので、その通知では「未保存」にしない（settlingOpenedRef）
+      let blocks = openedEditorBlocksRef.current;
+      if (blocks === null) {
+        settlingOpenedRef.current = true;
+        try {
+          blocks = syncTableRowIdentitiesToEditor(editor);
+        } finally {
+          settlingOpenedRef.current = false;
+        }
+        openedEditorBlocksRef.current = blocks;
+      }
+      const form = buildOpenedForm(opened, blocks);
       lastSavedFormRef.current = form;
       settledOpenedFormRef.current = form;
     } catch {
@@ -7934,6 +7948,15 @@ function NoteEditorInner({
 
   // エディタ内容変更時にも再生成をトリガー + ラベル自動設定
   const handleContentChange = useCallback(() => {
+    // 開いたときの基準の取り直し（settleOpenedBaseline）が出した変更通知。中身は基準と同じ
+    // なので「未保存」にしない。外部画像の取り込みと自動 OCR だけは呼ぶ — どちらも最初の
+    // 呼び出しで「開いた時点にあった画像」を記録する。ここで呼ばないと記録が利用者の最初の
+    // 編集にずれ、最初に貼った画像が取り込まれず読み取られない（開いた時点の画像は触らない）
+    if (settlingOpenedRef.current) {
+      remoteImportRef.current?.();
+      autoOcrRef.current?.();
+      return;
+    }
     markDirty();
     labelAutoRef.current?.();
     triggerRegeneration();
