@@ -4,6 +4,7 @@
 import type { RevisionSummary, BlockContentDiff } from "./types";
 import type { GraphiumPage } from "../../lib/document-types";
 import { blockToPlainText } from "../prov-generator/plain-text";
+import { migrateTableMeta } from "../table-meta/migration";
 
 /** contentDiff の text を 1 ブロックあたりこの字数で切る（表・calc は巨大になり得るため） */
 export const CONTENT_DIFF_MAX_CHARS = 2000;
@@ -160,6 +161,67 @@ function collectBlockIds(blocks: any[]): Map<string, any> {
   return map;
 }
 
+
+type TableMetaField = "columns" | "noteLinks" | "edgeLabels" | "source";
+const TABLE_META_FIELDS: TableMetaField[] = ["columns", "noteLinks", "edgeLabels", "source"];
+
+/**
+ * 空を落とす（深く）。undefined / null のキー、空のオブジェクト、空の配列は「無い」と同じ。
+ * 落とした結果その親が空になったら親も落とす（空なら undefined を返す）。
+ * 配列の要素の位置は意味を持つので、要素そのものは落とさず、中身だけ整える
+ */
+function pruneEmpty(value: unknown): unknown {
+  if (value === undefined || value === null) return undefined;
+  if (Array.isArray(value)) return value.length === 0 ? undefined : value.map((v) => pruneEmpty(v) ?? null);
+  if (typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      const pruned = pruneEmpty(v);
+      if (pruned !== undefined) out[k] = pruned;
+    }
+    return Object.keys(out).length === 0 ? undefined : out;
+  }
+  return value;
+}
+
+/** 空を落として比較用の文字列にする（無ければ ""） */
+function nonEmptyKey(value: unknown): string {
+  const pruned = pruneEmpty(value);
+  return pruned === undefined ? "" : stableStringify(pruned);
+}
+
+/**
+ * 列の種類の「並べ替え済みの並び」を多重集合として比べるためのキー。列名は含めない。
+ * pin-note-link-column.ts は、利用者の操作なしに onChange のたびに columns のキー（列名）を
+ * 先頭列の見出しへ付け替えることがある（古い形から変換した "" や、見出しとずれたキー）。
+ * 列名だけが変わった付け替えは変更に数えない。種類の集合が変わったときだけ載せる
+ * （見出しの文字を利用者が変えた場合は、表のブロックの変更として既に版になる）
+ */
+function columnsKey(columns: unknown): string {
+  if (!columns || typeof columns !== "object") return "";
+  const lists: string[] = [];
+  for (const types of Object.values(columns as Record<string, unknown>)) {
+    if (!Array.isArray(types) || types.length === 0) continue;
+    lists.push(stableStringify([...(types as string[])].sort()));
+  }
+  return lists.sort().join("|");
+}
+
+/** 表の注釈 1 欄を比較用の文字列にする（正規化済み。無い・空なら ""） */
+function tableMetaFieldKey(meta: Record<string, any> | undefined, field: TableMetaField): string {
+  const v = meta?.[field];
+  if (v === undefined || v === null) return "";
+  if (field === "columns") return columnsKey(v);
+  // noteLinks・edgeLabels・source: 空の入れ物と undefined / null のキーを深く落として比べる
+  return nonEmptyKey(v);
+}
+
+/** 画像などのラベル 1 件を比較用の文字列にする（無ければ ""） */
+function mediaLabelKey(entry: { label?: unknown; entityId?: unknown } | undefined): string {
+  if (!entry) return "";
+  return stableStringify({ label: entry.label ?? null, entityId: entry.entityId ?? null });
+}
+
 /** 2つのページ状態を比較して RevisionSummary を生成 */
 export function computeRevisionSummary(
   prevPage: GraphiumPage | null,
@@ -262,7 +324,32 @@ export function computeRevisionSummary(
     if (!currentKnowledgeIds.has(id)) knowledgeLinksRemoved++;
   }
 
-  return {
+  // 画像などのラベル・表の注釈の差分。前回・今回の両方にあるブロックだけを比べる
+  // （追加・削除されたブロックはブロックの増減として既に版になる）
+  const mediaLabelsChanged: string[] = [];
+  const prevMediaLabels = prevPage.mediaInlineLabels ?? {};
+  const currentMediaLabels = currentPage.mediaInlineLabels ?? {};
+  for (const id of new Set([...Object.keys(prevMediaLabels), ...Object.keys(currentMediaLabels)])) {
+    if (!prevBlocks.has(id) || !currentBlocks.has(id)) continue;
+    if (mediaLabelKey(prevMediaLabels[id]) !== mediaLabelKey(currentMediaLabels[id])) {
+      mediaLabelsChanged.push(id);
+    }
+  }
+
+  // 古い形（logTables / indexTables）は両側とも tableMeta に変換してから比べる
+  // （migrateTableMeta は引数を書き換えない）
+  const prevTableMeta = migrateTableMeta(prevPage) ?? {};
+  const currentTableMeta = migrateTableMeta(currentPage) ?? {};
+  const tableMetaChanged: NonNullable<RevisionSummary["tableMetaChanged"]> = [];
+  for (const id of new Set([...Object.keys(prevTableMeta), ...Object.keys(currentTableMeta)])) {
+    if (!prevBlocks.has(id) || !currentBlocks.has(id)) continue;
+    const fields = TABLE_META_FIELDS.filter(
+      (f) => tableMetaFieldKey(prevTableMeta[id], f) !== tableMetaFieldKey(currentTableMeta[id], f),
+    );
+    if (fields.length > 0) tableMetaChanged.push({ blockId: id, fields });
+  }
+
+  const summary: RevisionSummary = {
     blocksAdded: addedBlockIds.length,
     blocksRemoved: removedBlockIds.length,
     blocksModified: modifiedBlockIds.length,
@@ -276,6 +363,9 @@ export function computeRevisionSummary(
     knowledgeLinksAdded,
     knowledgeLinksRemoved,
   };
+  if (mediaLabelsChanged.length > 0) summary.mediaLabelsChanged = mediaLabelsChanged;
+  if (tableMetaChanged.length > 0) summary.tableMetaChanged = tableMetaChanged;
+  return summary;
 }
 
 /** ページ全体の SHA-256 ハッシュを計算（改ざん検知用） */
@@ -302,6 +392,8 @@ export function isEmptySummary(summary: RevisionSummary): boolean {
     summary.provLinksAdded === 0 &&
     summary.provLinksRemoved === 0 &&
     summary.knowledgeLinksAdded === 0 &&
-    summary.knowledgeLinksRemoved === 0
+    summary.knowledgeLinksRemoved === 0 &&
+    (summary.mediaLabelsChanged?.length ?? 0) === 0 &&
+    (summary.tableMetaChanged?.length ?? 0) === 0
   );
 }

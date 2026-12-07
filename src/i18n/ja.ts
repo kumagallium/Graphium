@@ -335,6 +335,8 @@ export const ja: Record<string, string> = {
   "history.voiceInputs": "声で {n} 段落",
   "history.voiceInputsTidied": "声で {n} 段落（うち AI が整えた {m}）",
   "history.paperInputs": "紙の写真から {n} 段落",
+  "history.mediaLabels": "画像などのラベル {n} 件",
+  "history.tableMeta": "テーブルの設定 {n} 件",
   "history.type.edit": "編集",
   "history.type.derive": "ノートから作成",
   "history.type.aiGen": "AI 生成",

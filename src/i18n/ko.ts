@@ -340,6 +340,8 @@ export const ko: Record<string, string> = {
   "history.voiceInputs": "음성으로 {n}개 문단",
   "history.voiceInputsTidied": "음성으로 {n}개 문단(AI가 다듬은 {m}개)",
   "history.paperInputs": "종이 사진에서 {n}개 문단",
+  "history.mediaLabels": "이미지 등의 라벨 {n}개",
+  "history.tableMeta": "표 설정 {n}개",
   "history.type.edit": "편집",
   "history.type.derive": "파생",
   "history.type.aiGen": "AI 생성",

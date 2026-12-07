@@ -3,7 +3,7 @@
 // 英語は 1 件のときだけ単数形にする（「1 versions」と出ていた。PR #1412 の図で発覚）
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
 import { LocaleProvider, syncLocale } from "../../i18n";
 import { DocumentProvenancePanel } from "./DocumentProvenancePanel";
 import type { DocumentProvenance, RevisionEntity } from "./types";
@@ -101,5 +101,29 @@ describe("履歴パネルの声で入った段落", () => {
       </LocaleProvider>,
     );
     expect(container.textContent).not.toContain("By voice");
+  });
+});
+
+describe("履歴パネルの注釈だけの版", () => {
+  it("件数の文言が出て、押すと該当ブロックを強調する", () => {
+    const prov = provenance(1);
+    prov.revisions[0].summary = {
+      ...prov.revisions[0].summary,
+      blocksAdded: 0,
+      mediaLabelsChanged: ["img1"],
+      tableMetaChanged: [{ blockId: "tbl1", fields: ["columns"] }],
+    };
+    const highlighted: string[][] = [];
+    const { container } = render(
+      <LocaleProvider>
+        <DocumentProvenancePanel provenance={prov} onHighlightBlocks={(ids) => highlighted.push(ids)} />
+      </LocaleProvider>,
+    );
+    expect(container.textContent).toContain("Image labels: 1");
+    expect(container.textContent).toContain("Table settings: 1");
+    const row = Array.from(container.querySelectorAll("div")).find((d) => d.className.includes("cursor-pointer"));
+    expect(row).toBeTruthy();
+    fireEvent.click(row!);
+    expect(highlighted[0]).toEqual(["img1", "tbl1"]);
   });
 });
