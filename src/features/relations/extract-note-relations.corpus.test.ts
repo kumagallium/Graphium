@@ -17,12 +17,11 @@ import { parseExternalSource } from "../network-graph/external-source";
 import { appWikiEntities, IDENTITY } from "../../test-support/relation-corpus/golden/app-inputs";
 import { FIXED_NOW, useFixedClock } from "../../test-support/relation-corpus/golden/golden-helpers";
 import { buildCorpus, docsOf, type Route } from "../../test-support/relation-corpus/corpus";
+import { bulkEdgesFromRelations, provExtrasLinesFromRelations } from "../prov-export/relation-lines";
 import { extractNoteRelations } from "./extract-note-relations";
 import {
   blockDerivedAssetIds,
-  bulkEdgesFromRelations,
   outgoingLinksFromRelations,
-  provExtrasFromRelations,
   sourceAssetIdsFromRelations,
   upstreamFromRelations,
 } from "./relation-readers.test-helpers";
@@ -196,12 +195,11 @@ for (const route of ROUTES) {
         const e = read.value!;
         for (const k of ["sources", "influences", "references", "folders", "partOfPlanNoteId"] as const) if (e[k]) kinds.add(k);
         const expected = { sources: e.sources, influences: e.influences, references: e.references, partOfPlanNoteId: e.partOfPlanNoteId, folders: e.folders };
-        const mine = provExtrasFromRelations({
+        const mine = provExtrasLinesFromRelations(extractNoteRelations(noteId, c.doc), {
           noteId,
           doc: c.doc,
-          rels: extractNoteRelations(noteId, c.doc),
-          mediaIndex: corpus.mediaIndex.media,
-          noteIndex: corpus.noteIndex,
+          media: new Map(corpus.mediaIndex.media.map((m) => [m.fileId, m])),
+          refIndex: corpus.noteIndex,
           wikiEntities,
         });
         expect(mine, c.id).toEqual(expected);

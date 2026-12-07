@@ -911,6 +911,29 @@ meant. The two share no abstraction in code today. In the PROV-JSON-LD
 export they are written side by side: the edit log is a named `prov:Bundle`
 and the note's `Entity` points to it with `graphium:provenanceBundle`.
 
+#### Relations read from a saved note
+
+A note's links (derivation, template, fork and import sources, primary sources,
+cited materials, plan membership, folders, note links, PROV links, knowledge
+links, table-row links, and the knowledge-page fields) are stored in many
+separate fields of the document. The relation type is in `src/lib/prov-types.ts`.
+Reading them out of a saved note is one function, `extractNoteRelations` in
+`src/features/relations/extract-note-relations.ts`. The PROV export is built
+from its result: the per-note extras (`sources`, `influences`, `references`,
+plan membership and folders) and the lines of the bulk `index.jsonld`
+(derived-from, references, influenced-by) are assembled from the extracted
+relations in `src/features/prov-export/relation-lines.ts`. The extraction does
+not fold or filter: it returns one relation per stored place, in a fixed order,
+and each one records the field it was read from (`site`, plus `pageIndex` and
+`ordinal`). De-duplication, dropping links to the note itself, reading only the
+first page and similar rules belong to the reader. The other readers (the note
+index's outgoing links, the material usage index, lineage and the graphs) still
+read the saved note on their own and are not built on it yet. A document whose
+relation fields are not well formed (a field that is not an array, an ID that
+is not a string, and similar) is still read the way it was before, by
+`src/features/prov-export/relation-lines-legacy.ts`, so the export output does
+not change for it.
+
 #### Labels feeding the world-provenance graph
 
 Labels come in two passes that operate on the same blocks:
@@ -1187,6 +1210,7 @@ server (Node) runs the same code as the app:
 | `prov-export/note-export.ts` | `buildNoteProvJsonLd`: one note (note `Entity`, body, `Location`s, sources, memos, materials, tables, chats) |
 | `prov-export/plan-export.ts` | `buildPlanProvJsonLd`: a plan note with its operation notes |
 | `prov-export/note-extras.ts` | `collectNoteProvExtras`: gathers the facts the builders need from the note JSON, the memo list and the media index (no I/O of its own) |
+| `prov-export/relation-lines.ts` | the note's source, influence and reference lines (for `collectNoteProvExtras`) and the bulk export's index lines, assembled from `extractNoteRelations` |
 | `prov-generator/plain-text.ts` | `blockToPlainText` / `blocksToPlainText`: the text of a block, shared by the step free text, the body `Entity` and the edit-log diff |
 | `mcp/captures.ts` | `readCaptureIndex`: reads `appdata/captures.json` |
 
@@ -7219,7 +7243,7 @@ people most often need to find.
 | Skill (prompt template) documents | `src/features/skill/` |
 | Reference table (related notes) | `src/features/index-table/` |
 | Export (PROV-JSON-LD, bulk export, PDF, Word, DOCX import) | `src/features/prov-export/`, `src/features/export-bundle/`, `src/features/pdf-export/`, `src/features/docx-export/`, `src/features/docx-import/` |
-| PROV-JSON-LD of a note / a plan / the facts they need / block plain text / the memo list | `src/features/prov-export/{note-export,plan-export,note-extras}.ts`, `src/features/prov-generator/plain-text.ts`, `src/mcp/captures.ts` (§3.2) |
+| PROV-JSON-LD of a note / a plan / the facts they need / block plain text / the memo list | `src/features/prov-export/{note-export,plan-export,note-extras,relation-lines}.ts`, `src/features/prov-generator/plain-text.ts`, `src/mcp/captures.ts` (§3.2) |
 | Onboarding flow | `src/features/onboarding/` |
 | URL-to-PROV / PDF-to-PROV ingestion | `src/features/url-to-prov/`, `src/server/services/prov-ingester.ts` |
 | Linked files (materials that point at a file in a registered data place; state check, open / show in folder) | `src/features/linked-files/`, `src/features/settings/DataPlacesSection.tsx`, the `place_*` block in `src-tauri/src/lib.rs` (§4.2; DATA_MODEL.md §6.5) |
