@@ -27,9 +27,12 @@ type FakeEditorEntry = { editor: { document: any[] }; onChange?: () => void; ini
 const editors = vi.hoisted(() => ({
   list: [] as FakeEditorEntry[],
   normalize: null as ((blocks: any[]) => any[]) | null,
+  // updateBlock がその場で変更通知を出す（実物の BlockNote は、表の行の identity を揃える
+  // 書き換えでも onChange を同期的に呼ぶ。実機で確認）
+  updateBlockNotifies: false,
 }));
 vi.mock("../../base/editor", async () => {
-  const { useEffect, useState } = await import("react");
+  const { useEffect, useRef, useState } = await import("react");
   return {
     SandboxEditor: ({
       initialContent,
@@ -42,6 +45,8 @@ vi.mock("../../base/editor", async () => {
     }) => {
       // 実物と同じく、エディタは 1 回の表示につき 1 つ（StrictMode で effect が 2 回走っても
       // 同じものを渡す）
+      const onChangeRef = useRef(onChange);
+      onChangeRef.current = onChange;
       const [editor] = useState(() => {
         const e = {
           document: editors.normalize ? editors.normalize(initialContent ?? []) : (initialContent ?? []),
@@ -49,6 +54,7 @@ vi.mock("../../base/editor", async () => {
           getBlock: (id: string) => e.document.find((b: any) => b.id === id) ?? null,
           updateBlock: (id: string, patch: any) => {
             e.document = e.document.map((b: any) => (b.id === id ? { ...b, ...patch } : b));
+            if (editors.updateBlockNotifies) onChangeRef.current?.();
           },
         };
         return e;
@@ -289,6 +295,7 @@ afterEach(async () => {
   await waitFor(() => expect(pendingPeekSave("n1")).toBeNull());
   editors.list = [];
   editors.normalize = null;
+  editors.updateBlockNotifies = false;
   storage.files.clear();
   storage.saves = [];
 });
@@ -350,6 +357,31 @@ describe("SidePeek: no-write-on-open", () => {
 
     await pressSave(container);
     expect(storage.saves).toEqual([]);
+  });
+
+  it("表の行の identity を揃える書き換えが変更通知を出しても、開いただけでは未保存にならない", async () => {
+    // 実物の BlockNote は、基準を取り直すときの行の identity の書き換えで onChange を同期的に
+    // 呼ぶ。これを編集と取り違えると「未保存」が 3 秒出て消えていた（書き込みはしない）
+    editors.normalize = normalizeTablesLikeBlockNote;
+    editors.updateBlockNotifies = true;
+    const doc = docWithShortFormTable();
+    storage.files.set("n1", doc);
+    const { container } = render(
+      <SidePeek noteId="n1" cachedDoc={doc} onClose={() => {}} onNavigate={() => {}} inline />,
+      { wrapper: Wrap },
+    );
+    await waitFor(() => expect(editors.list.length).toBeGreaterThan(0));
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(container.textContent).not.toContain("Unsaved");
+
+    // 開いたあとの編集は、これまでどおり未保存になり書き込む
+    await typeInPeek("changed");
+    expect(container.textContent).toContain("Unsaved");
+    await pressSave(container);
+    expect(storage.saves).toHaveLength(1);
   });
 
   it("アプリの外で作られた表入りのノートも、本文を変えれば書き込む。表は直した形で入る", async () => {

@@ -50,8 +50,11 @@ describe("no-write-on-open: メインエディタ", () => {
   it("基準の本文は、エディタが読み込んだ直後のものに差し替える（アプリの外で作られた表入りのノートを開いただけで書かない）", () => {
     const body = bodyBetween("const settleOpenedBaseline = () => {", "const settleOpenedBaselineRef");
     // 本文を読むのは最初の 1 回だけ（あとから読むと、保存に渡していない編集が基準に混ざる）
-    expect(body).toContain("openedEditorBlocksRef.current ??= syncTableRowIdentitiesToEditor(editor)");
-    expect(body).toContain("const form = buildOpenedForm(opened, openedEditorBlocksRef.current);");
+    expect(body).toContain("let blocks = openedEditorBlocksRef.current;");
+    expect(body).toContain("if (blocks === null) {");
+    expect(body).toContain("blocks = syncTableRowIdentitiesToEditor(editor);");
+    expect(body).toContain("openedEditorBlocksRef.current = blocks;");
+    expect(body).toContain("const form = buildOpenedForm(opened, blocks);");
     expect(body).toContain("lastSavedFormRef.current = form;");
     // 読めなかったら、あとから読み直さない
     expect(body).toContain("if (openedEditorBlocksRef.current === false) return;");
@@ -64,6 +67,20 @@ describe("no-write-on-open: メインエディタ", () => {
     expect(ready).toContain("settleOpenedBaselineRef.current();");
     const reset = bodyBetween("// 別のノートを開いた（initialDoc が変わった）ときは新しい基準に追従する", "}, [initialDoc]);");
     expect(reset).toContain("settleOpenedBaselineRef.current();");
+  });
+
+  it("基準の取り直しが行の identity を揃える間に届く変更通知では、未保存にしない", () => {
+    // BlockNote は updateBlock で onChange を同期的に呼ぶ。取り直しの最中の通知を編集と
+    // 取り違えると、開いただけで「未保存」が 3 秒出て消えていた
+    const settle = bodyBetween("const settleOpenedBaseline = () => {", "const settleOpenedBaselineRef");
+    const syncAt = settle.indexOf("blocks = syncTableRowIdentitiesToEditor(editor);");
+    expect(settle.lastIndexOf("settlingOpenedRef.current = true;", syncAt)).toBeGreaterThan(-1);
+    // 例外でも旗を下ろす（下ろし忘れると、以後の編集がすべて未保存にならない）
+    expect(settle.indexOf("} finally {", syncAt)).toBeGreaterThan(syncAt);
+    expect(settle.indexOf("settlingOpenedRef.current = false;", syncAt)).toBeGreaterThan(syncAt);
+    const change = bodyBetween("const handleContentChange = useCallback(() => {", "labelAutoRef.current?.();");
+    expect(change.indexOf("if (settlingOpenedRef.current) return;")).toBeGreaterThan(-1);
+    expect(change.indexOf("if (settlingOpenedRef.current) return;")).toBeLessThan(change.indexOf("markDirty();"));
   });
 
   it("handleSave: 保存の直前に buildSavedForm で比べ、同じなら saveDoc を呼ばない", () => {
