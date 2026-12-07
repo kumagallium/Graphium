@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.201.1](https://github.com/kumagallium/Graphium/compare/v0.201.0...v0.201.1) - 2026-12-07
+
+- [docs] Manual: badges and roadmap row for using an MCP App's result in the note (v0.201.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2149
+- [refactor] Build PROV export relation lines from the single note-relation extractor by @kumagallium in https://github.com/kumagallium/Graphium/pull/2150
+
 ## [v0.201.0](https://github.com/kumagallium/Graphium/compare/v0.200.0...v0.201.0) - 2026-12-07
 
 - [refactor] Pin current outputs of every relation reader on a synthetic corpus by @kumagallium in https://github.com/kumagallium/Graphium/pull/2146
