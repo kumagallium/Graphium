@@ -20,7 +20,8 @@ import {
   type SharedEntry,
 } from "../../lib/storage/shared";
 import { isPlaceUrl } from "../linked-files/link-url";
-import { historyForUpdate } from "./share-history";
+import { appendHistory, existingEntryForUpdate } from "./share-history";
+import { carryUnknownEntryFields } from "./entry-unknown-fields";
 
 export type ShareReferenceOptions = {
   /** Settings の shared root */
@@ -93,9 +94,10 @@ export async function shareReference(
       email: options.author.email,
     });
     // 再共有なら旧版の hash を history に積む（上書き前に読む）
-    const history = await historyForUpdate(provider, id, isUpdate);
+    const existingEntry = await existingEntryForUpdate(provider, id, isUpdate);
+    const history = appendHistory(existingEntry);
 
-    const baseSharedEntry: SharedEntry = {
+    const builtEntry: SharedEntry = {
       id,
       type: "reference",
       author: options.author,
@@ -113,6 +115,9 @@ export async function shareReference(
         noteContexts: options.noteContexts ?? [],
       },
     };
+
+    // 共有側の封筒に既にあった、この版が知らない欄（封筒の直下・prov・extra）を保つ
+    const baseSharedEntry = carryUnknownEntryFields(builtEntry, existingEntry);
 
     const hash = await computeSharedEntryHash(baseSharedEntry, body);
     await provider.write(baseSharedEntry, body);

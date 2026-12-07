@@ -34,6 +34,7 @@ import {
 import { stripMemoTraces } from "./strip-memo-traces";
 import { isNewerDocumentVersion, NEWER_VERSION_SHARE_ERROR } from "../../lib/document-version-gate";
 import { buildChecklistMirror } from "./checklist-count";
+import { carrySharedBodyUnknownFields } from "./entry-unknown-fields";
 import { syncReadableCopy, type ReadableCopyContext, type ReadableCopyStatus } from "./readable-copy";
 
 export { canUpdateSharedNote };
@@ -137,8 +138,11 @@ export async function updateSharedNoteFromCopy(
     }
 
     let existingDoc: Partial<GraphiumDocument> = {};
+    // 共有の本文が読めたか（読めたときだけ、共有側の知らない欄を保つ）
+    let existingDocParsed = false;
     try {
       existingDoc = JSON.parse(new TextDecoder().decode(existingBody)) as GraphiumDocument;
+      existingDocParsed = true;
     } catch {
       // 共有の本文が読めなくても更新は通す（題と noteContexts を引き継げないだけ）
     }
@@ -156,7 +160,10 @@ export async function updateSharedNoteFromCopy(
     delete entryDoc.sharedRef;
     if (existingDoc.noteContexts !== undefined) entryDoc.noteContexts = existingDoc.noteContexts;
     else delete entryDoc.noteContexts;
-    const bodyJson = JSON.stringify(entryDoc);
+    // 共有の本文に既にあった知らない欄と 2 ページ目以降を保つ（手元の写しの分は出さない）。
+    // 版が違うときは写さない。何も写さなければ entryDoc のまま
+    const sharedDoc = existingDocParsed ? carrySharedBodyUnknownFields(entryDoc, existingDoc) : entryDoc;
+    const bodyJson = JSON.stringify(sharedDoc);
     const body = new TextEncoder().encode(bodyJson);
 
     // 既存の blob の参照も残す（GC が、まだ本文が指している blob を消さないように）
@@ -190,7 +197,7 @@ export async function updateSharedNoteFromCopy(
         updatedBy: { name: options.author.name, email: options.author.email },
         bodyHash,
         // チェックの件数は今書く本文で数え直す（前の版の件数を引き継がない。無ければキーごと外す）
-        checklist: buildChecklistMirror(entryDoc, bodyHash),
+        checklist: buildChecklistMirror(sharedDoc, bodyHash),
       },
     };
     const hash = await computeSharedEntryHash(entry, body);

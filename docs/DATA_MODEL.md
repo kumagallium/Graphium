@@ -5057,7 +5057,8 @@ Key model choices:
   does not know"). The readable copy and its provenance file (§7.8) are
   built from the same reduced document. Notes that hold only known fields
   on one page — every note a current build writes — share exactly as
-  before.
+  before. What the shared copy itself already holds is a separate matter:
+  see "Fields of a shared entry a build does not know" below.
 - **A `"note"` / `"knowledge"` body is a `GraphiumDocument` JSON, minus
   the private history** — by default `chats` (§2.5) and
   `documentProvenance` (§2.4) are dropped from the shared copy
@@ -5252,8 +5253,9 @@ extra.checklist?: {
   Nothing is added to the local note, the shared body or the note index.
 - Readers use it only when `checklist.bodyHash === extra.bodyHash`. A version
   of the app that does not know the key carries `extra` over when it rewrites
-  the body, so `bodyHash` moves on while the old count stays; the mismatch
-  makes readers ignore it.
+  the body (on an update by someone else; from the release after v0.197.2 also
+  on the author's re-share), so `bodyHash` moves on while the old count stays;
+  the mismatch makes readers ignore it.
 - A device also keeps its own count, taken whenever it reads a shared body
   whose hash checks out (opening the record, for example), with the other
   derived metadata and keyed by the entry's `hash`. When that count exists for
@@ -5274,6 +5276,63 @@ extra.checklist?: {
   records. It is not turned into a percentage, a progress bar, a sort order or
   a warning: items do not weigh the same, and a checklist is not always a list
   of things to do.
+
+#### Fields of a shared entry a build does not know
+
+A shared entry can hold fields the running build has never heard of, in the
+envelope or in the body: a newer build on another device wrote them. The
+provider reads and writes the file as JSON without a schema, so they survive
+reading. From the release after v0.197.2 on they also survive the writes that
+rebuild an entry under the same `id`
+(`src/features/sharing/entry-unknown-fields.ts`):
+
+| Write | Envelope fields the build does not know (top level, `prov`, `extra`) | Body fields the build does not know, and pages after the first |
+|---|---|---|
+| The author's re-share of a note, a Knowledge page or a proposal (`shareGraphiumDocument`) | Kept (`carryUnknownEntryFields`). Builds up to v0.197.2 rebuild the envelope and drop them. | Kept when the stored body and the new body have the same `version` (`carrySharedBodyUnknownFields`). Builds up to v0.197.2 write the new body alone. |
+| An update of an accepting note by someone else (`updateSharedNoteFromCopy`) | Kept, as before (the envelope is spread). | Kept under the same condition. Builds up to v0.197.2 write the new body alone. |
+| The author's re-share of a material or a reference (`shareMedia`, `shareReference`) | Kept. Builds up to v0.197.2 drop them. | Not applicable: a material has an empty body, and a reference's body (`{ url, title, domain, description }`) is rebuilt as before. |
+| Switching *accepting updates*, editing a comment, unsharing | Kept, as before (the envelope is spread; the body is not touched). | Untouched. |
+| Restoring a previous version (`restoreSharedVersion`) | Top level and `prov`: the current entry's are kept. `extra`: replaced by the restored version's `extra`, as before, so an unknown key comes back with the value it had in that version and one that only the current entry holds is dropped. | The restored version's body is written back byte for byte. |
+
+What "kept" means, and its limits:
+
+- Only what the shared entry already holds is kept. A field of the author's
+  local note that the build does not know, and its pages after the first, are
+  still never sent (see the bullet on shared bodies above). When both sides
+  have an unknown field of the same name, the shared value stays.
+- "Known" for the envelope means listed in `KNOWN_ENTRY_KEYS` and
+  `KNOWN_PROV_KEYS`, which the type check ties to `SharedEntry`. `extra` has
+  no type, so the keys each entry type's writers set are listed by hand in
+  `KNOWN_EXTRA_KEYS_BY_TYPE`; a unit test checks the lists against what the
+  writers actually write. Known fields behave exactly as before — a re-share
+  still drops `extra.updatedBy`, for example. A key written only on another
+  entry type counts as unknown here and is kept.
+- Values are copied as they are, never read. A value that mirrors the body
+  goes stale when an older build replaces the body under it, so such a key
+  must record the `bodyHash` it was computed from (as `extra.checklist` does)
+  and readers must ignore it on a mismatch.
+- A kept envelope field is covered by `hash` like every other field: the
+  writing build hashes the envelope it writes.
+- The body is mixed only when both `version` numbers are equal. When the
+  stored body's `version` is higher or lower, or it cannot be parsed, or one
+  of its pages is not an object, nothing is copied from it and the new body is
+  written alone, as before; the envelope's unknown fields are kept all the
+  same.
+- When something is copied into the body, the entries of the stored
+  `extra.blobs` that the written body still refers to are kept in
+  `extra.blobs` too, so that unsharing another entry does not delete a blob a
+  kept page shows. Entries the written body no longer refers to are dropped,
+  as before.
+- The readable copy and its provenance file (§7.8) are built from the body
+  before anything is copied into it, so they are unchanged.
+- The removal a user asks for at share time (*share without* a source, the
+  memo traces, the private history) applies to what this build writes; it does
+  not reach into a kept page or a kept field, whose content the build cannot
+  read.
+
+An entry with nothing unknown in it — every entry a current build writes — is
+written exactly as before, byte for byte; unit tests compare the written file
+with the previous construction.
 
 #### Accepting updates from other people (`extra.acceptsUpdates`, `extra.updatedBy`)
 
@@ -5806,7 +5865,7 @@ Hard rules for changing any schema in this document.
 | `NoteIndexEntry` / `GraphiumIndex` shape | Bump `INDEX_SCHEMA_VERSION` in `src/features/navigation/index-file.ts`. The index will be auto-rebuilt on mismatch — no per-field migration needed. |
 | `StorageProvider` interface | Update all three providers (`local`, `filesystem`, `server-fs`). Prefer optional methods for additive changes. |
 | IndexedDB stores or keys | Bump `DB_VERSION` in `local.ts` and write an `onupgradeneeded` migration. Do not silently change the layout. |
-| `SharedEntry` / `BlobRef` shape | Bump the provider's stored format if needed; `verifyHash` must keep working against existing data. |
+| `SharedEntry` / `BlobRef` shape | Bump the provider's stored format if needed; `verifyHash` must keep working against existing data. A new envelope field must be covered by `hash` (do not add it to `HASH_EXCLUDED_KEYS`): builds that do not know it carry it over and hash it like any other field (§7.1, "Fields of a shared entry a build does not know"). When a writer starts putting a new key into `extra`, add it to that entry type's list in `KNOWN_EXTRA_KEYS_BY_TYPE` (`src/features/sharing/entry-unknown-fields.ts`); a key that mirrors the body must carry the `bodyHash` it was computed from, as `extra.checklist` does, because an older build keeps the key while it replaces the body. |
 | Tauri command signatures | Update the matching TypeScript wrappers in lockstep. |
 | Persisted inline styles (`createStyleSpec`) | Register the style in **every** `BlockNoteSchema.create` site *and* in `KNOWN_STYLE_KEYS` (`src/blocks/registry.ts`). BlockNote **throws** on a style key missing from its schema, so a build that predates the style cannot open notes saved with it. Builds that include the load-time sanitizer strip unknown style keys instead of crashing — which loses that style's data on older builds, so ship the addition with a release note. |
 
@@ -5826,7 +5885,7 @@ v0.189.1 on:
 | An AI rewrite of a Knowledge page's body: new content merged into an existing Claim, a topic revised, the topic that is kept when topics are merged (a topic merged into it is not rewritten: it goes to the trash as it is, with all of its pages), a topic / answer / summary page rebuilt from its sources, the "write both sides" fix for a Contradiction — in the app and through the MCP tools that do the same (`submit_claims` when it adds to a page, `submit_rewrite`, `revise_topic`, `merge_topics`, `submit_topic_page`) | Kept by the spread of the stored page (`...existingDoc`, `...page`). Fields under `wikiMeta` that the build does not know are kept the same way. | Kept from the release after v0.191.0 on. The three functions that rebuild the body (`mergeIntoWikiDocument`, `buildRewrittenPages` and `rebuildSourceBackedWikiDocument` in `src/features/wiki/wiki-service.ts`) replace the first page and pass the others through. Builds up to v0.191.0 write the page back with its first page alone. |
 | Replacing a built-in skill's body with the shipped default (§4.1): *Reset to default*, the Knowledge Schema language switch, the startup auto-update of a skill that was never edited | Kept from the release after v0.194.1 on, along with fields under `skillMeta` that the build does not know. The three functions that build the replaced document (`src/features/skill/system-skill-replace.ts`) end with `carryUnknownFields`; where they rebuild `skillMeta` from the default (Reset, language switch), `carryUnknownSkillMetaFields` copies its unknown fields over. Fields the build knows are replaced or kept exactly as before (§4.1). A first-page field the build does not know stays even though the body under it is replaced, so anything in it that points to a block of the old body now points to nothing. Builds up to v0.194.1 drop them: Reset drops all of these fields, the language switch drops the first-page and `skillMeta` ones, the auto-update drops the first-page ones. | Kept from the release after v0.194.1 on, with the first page's stored `id`. Builds up to v0.194.1 write the skill back with its first page alone. |
 | Regenerating a Knowledge page of kind Claim or Atom (the *Regenerate* action and the bulk rebuild, which share one path) | Kept from the release after v0.196.1 on: unknown fields at the top level, in the first page and under `wikiMeta` (`carryUnknownFields`, `carryUnknownWikiMetaFields`; the document is assembled by `buildRegeneratedWikiDocument` / `buildRegeneratedAtomDocument` in `src/features/wiki/regenerate-document.ts`). The regenerated content (title, first page, `source`, `generatedBy`, the `wikiMeta` fields the generator writes, `modifiedAt`) is new, as before. A first-page or `wikiMeta` field the build does not know stays even though the body under it is replaced, so anything in it that points to a block of the old body now points to nothing. From the same release the fields the build knows but the generator never writes are kept too: the share mark (`sharedRef`), `forkedFrom`, `templateFrom`, `chats`, `noteContexts`, `kind`, `partOfPlanNoteId`, `importSource`, `sourceDate` / `sourceDateKind`, `derivedFromNoteId` / `derivedFromBlockId`, `fullWidth`, `paperSize`, and the `source*` fields that record where a page came from; they are copied from the stored page when it has them and not added when it does not. `documentProvenance` and `createdAt` were already kept. `noteLinks` and `citedAssetFileIds` are not copied: the generators do not write them either, so a regeneration still drops them. Builds up to v0.196.1 drop the unknown fields and the copied fields listed here. (Topic, answer and summary pages are rebuilt through the row above and were never affected.) | Kept from the release after v0.196.1 on; when there are such pages, the first page keeps its stored `id`. Builds up to v0.196.1 write the page back with its first page alone. |
-| Shared copies (§7.1) | Not included. | Not included. |
+| Shared copies (§7.1) | Not taken from the author's file: a shared copy never receives a field of the local note that the build does not know. What the shared copy **already holds** is kept from the release after v0.197.2 on, when the copy is written again (the author's re-share of a note, a Knowledge page or a proposal; an update of an accepting note by someone else): unknown top-level and first-page fields of the stored shared body are copied onto the new body (`carrySharedBodyUnknownFields` in `src/features/sharing/entry-unknown-fields.ts`), only when the stored body and the new body have the same `version`. On a name clash the stored shared value stays; the local one is still not sent. Builds up to v0.197.2 write the new body alone. | Not taken from the author's file. Pages after the first that the shared body already holds are kept from the release after v0.197.2 on, under the same `version` condition, and the first page then keeps the shared body's `id`. Builds up to v0.197.2 write the first page alone. |
 
 "Known" means listed in the two key lists of that file, which the type check
 ties to `GraphiumDocument` and `GraphiumPage`. Two more lists in the same file,
@@ -5885,7 +5944,9 @@ the note is newer than v0.189.1.
 
 The rule covers the two editors, the AI rewrites of a Knowledge page's body, the
 built-in skill replacements and the regeneration of Claim and Atom pages listed
-in the table, and shared copies. The
+in the table, and shared copies (what a re-share or an update keeps on the
+shared side is described in §7.1, "Fields of a shared entry a build does not
+know"). The
 other paths that write a note back (the rest
 of the MCP tools and of the Knowledge pipeline, the operations that edit a note
 that is not open) are not covered by it: one that rebuilds a note or a page from
