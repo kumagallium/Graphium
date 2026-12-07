@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.201.4](https://github.com/kumagallium/Graphium/compare/v0.201.3...v0.201.4) - 2026-12-07
+
+- [fix] Honor cwd when registering a local (stdio) MCP server by @kumagallium in https://github.com/kumagallium/Graphium/pull/2157
+
 ## [v0.201.3](https://github.com/kumagallium/Graphium/compare/v0.201.2...v0.201.3) - 2026-12-07
 
 - [fix] Keep table labels when loading a current-shape note saved with an old version number by @kumagallium in https://github.com/kumagallium/Graphium/pull/2153
