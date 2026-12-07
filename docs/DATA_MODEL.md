@@ -2233,8 +2233,24 @@ type McpAppProps = {
   result: string;          // JSON string of the MCP CallToolResult; "" when none
   resultOmitted: boolean;  // the result was too large to keep (the panel is not drawn)
   snapshotFileId: string;  // fileId of a still image kept as a material; "" when none
+  aiFill?: string;         // JSON string of the "Ask AI" record; "" (default) when the input was not filled by AI
+};
+
+// aiFill, parsed (src/lib/mcp-app-fill.ts)
+type McpAppAiFill = {
+  request: string;                 // the user's request (1–500 characters)
+  model: string;                   // name of the model that filled it in ("" when unknown)
+  args: Record<string, unknown>;   // the arguments the AI filled in (what was sent is `input`)
+  at: string;                      // ISO 8601
 };
 ```
+
+`aiFill` is optional: blocks written before it existed, and blocks drawn without
+"Ask AI" (including a redraw from "Change input"), have `""`. It is parsed with
+`parseAiFill`, which drops a record of the wrong shape, over the length limits or
+nested more than 8 levels deep; the
+record is shown only as one line of text under the panel's header and never changes
+how the panel is drawn.
 
 No HTML is stored; the panel is read from the server each time it is drawn,
 so it shows only while that server is registered and on. The block may come

@@ -183,3 +183,79 @@ describe("McpAppBlockView の設定の状態", () => {
     expect(screen.queryByText(t("mcpApp.changeInput"))).toBeNull();
   });
 });
+
+describe("McpAppBlockView の「AI に頼む」", () => {
+  const askBox = () => screen.getByRole("textbox", { name: t("mcpApp.ask.label") });
+
+  async function pickTool() {
+    await pickServer();
+    fireEvent.change(screen.getAllByRole("combobox")[1], { target: { value: "plot" } });
+    await screen.findByText(t("mcpApp.setup.draw"));
+  }
+
+  it("AI のモデルが無い（fillArgs を渡さない）ときは出さない", async () => {
+    setup();
+    await pickTool();
+    expect(screen.queryByRole("textbox", { name: t("mcpApp.ask.label") })).toBeNull();
+  });
+
+  it("一言で欄を埋めるだけで呼ばない。「描く」で呼び、どの一言・モデル・引数かをブロックに残す", async () => {
+    const fillArgs = vi.fn(async () => ({ args: { title: "温度", xs: [1, 2] }, missing: [], model: "light" }));
+    const { updateBlock, callTool } = setup({ fillArgs, askModel: "light" });
+    await pickTool();
+    fireEvent.change(askBox(), { target: { value: "温度を 1 と 2 で" } });
+    fireEvent.click(screen.getByText(t("mcpApp.ask.fill")));
+    await screen.findByText(t("mcpApp.ask.filled", { model: "light" }));
+    expect(fillArgs).toHaveBeenCalledWith("chem", "plot", "温度を 1 と 2 で");
+    expect(callTool).not.toHaveBeenCalled();
+    expect(JSON.parse(document.querySelector("pre")!.textContent!)).toEqual({ title: "温度", xs: [1, 2] });
+    fireEvent.click(screen.getByText(t("mcpApp.setup.draw")));
+    await waitFor(() => expect(updateBlock).toHaveBeenCalled());
+    expect(callTool).toHaveBeenCalledWith("chem", "plot", { title: "温度", xs: [1, 2] });
+    const props = (updateBlock.mock.calls[0] as [string, { props: Record<string, unknown> }])[1].props;
+    expect(JSON.parse(String(props.aiFill))).toMatchObject({ request: "温度を 1 と 2 で", model: "light", args: { title: "温度", xs: [1, 2] } });
+  });
+
+  it("AI に頼まずに描いたら記録は空にする", async () => {
+    const { updateBlock } = setup({ fillArgs: vi.fn(), askModel: "light" });
+    await pickTool();
+    fireEvent.change(screen.getAllByRole("textbox")[1], { target: { value: "T" } });
+    fireEvent.change(screen.getAllByRole("textbox")[2], { target: { value: "1" } });
+    fireEvent.click(screen.getByText(t("mcpApp.setup.draw")));
+    await waitFor(() => expect(updateBlock).toHaveBeenCalled());
+    expect((updateBlock.mock.calls[0] as [string, { props: Record<string, unknown> }])[1].props.aiFill).toBe("");
+  });
+
+  it("schema に合わない値が返っても欄に入れない", async () => {
+    const fillArgs = vi.fn(async () => ({ args: { title: "T", secret: "x" }, missing: [], model: "light" }));
+    setup({ fillArgs });
+    await pickTool();
+    fireEvent.change(askBox(), { target: { value: "x" } });
+    fireEvent.click(screen.getByText(t("mcpApp.ask.fill")));
+    expect((await screen.findByRole("alert")).textContent).toBe(t("mcpApp.ask.mismatch"));
+    expect((screen.getAllByRole("textbox")[1] as HTMLInputElement).value).toBe("");
+  });
+
+  it("サーバーが FILL_MISMATCH を返したら、その文言を出す。必須の欠けは名前を添える", async () => {
+    const err = Object.assign(new Error("x"), { code: "FILL_MISMATCH" });
+    const fillArgs = vi.fn().mockRejectedValueOnce(err).mockResolvedValueOnce({ args: { title: "T" }, missing: ["xs"], model: "light" });
+    setup({ fillArgs });
+    await pickTool();
+    fireEvent.change(askBox(), { target: { value: "x" } });
+    fireEvent.click(screen.getByText(t("mcpApp.ask.fill")));
+    expect((await screen.findByRole("alert")).textContent).toBe(t("mcpApp.ask.mismatch"));
+    fireEvent.click(screen.getByText(t("mcpApp.ask.fill")));
+    await screen.findByText(t("mcpApp.ask.missing", { names: "xs" }));
+    expect((screen.getByText(t("mcpApp.setup.draw")) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("パネルの見出しの下に、どの一言からどのモデルが埋めたかを 1 行出す（壊れた記録は出さない）", () => {
+    const base = { ...emptyProps, server: "chem", tool: "plot", resourceUri: "ui://chem/plot.html", input: '{"title":"T","xs":[1]}' };
+    const aiFill = JSON.stringify({ request: "温度を描いて", model: "light", args: { title: "T" }, at: "2026-12-07T00:00:00.000Z" });
+    render(<McpAppBlockView props={{ ...base, aiFill }} editor={{ document: [] }} blockId="b1" setupDeps={{ servers: [], loadTools: async () => [], callTool: vi.fn(), getTables: () => [] }} />);
+    expect(screen.getByText(t("mcpApp.aiFillNote", { request: "温度を描いて", model: "light" }))).toBeTruthy();
+    cleanup();
+    render(<McpAppBlockView props={{ ...base, aiFill: '{"request":1}' }} editor={{ document: [] }} blockId="b1" />);
+    expect(document.querySelector('[data-test="mcpAppAiFillNote"]')).toBeNull();
+  });
+});

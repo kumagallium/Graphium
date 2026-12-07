@@ -18,8 +18,10 @@ import { getLatestMediaIndex } from "../../features/asset-browser/media-index";
 import { McpAppPanel, McpAppPanelNotice, type PanelUnavailable } from "../../features/mcp-apps/McpAppPanel";
 // BlockNote のブロック render は React ツリー外でも呼ばれ得るため、Context 不要の t を使う
 import { t, useLocaleSubscription } from "../../i18n";
-import { callMcpAppTool, fetchMcpAppTools } from "../../features/ai-assistant/api";
-import { getEnabledMcpServers } from "../../features/settings/store";
+import { callMcpAppTool, fetchMcpAppTools, fillMcpAppArgs } from "../../features/ai-assistant/api";
+import { getDefaultLLMModel, getEnabledMcpServers, getSelectedModel, isAgentConfigured } from "../../features/settings/store";
+import { isTauri } from "../../lib/platform";
+import { parseAiFill, stringifyAiFill, type McpAppAiFill } from "../../lib/mcp-app-fill";
 import { blockPropsToPanel, buildMcpAppBlockProps, summarizeInput } from "./panel-props";
 import { getMcpAppUploadCallback } from "./callbacks";
 import { McpAppSetup, type McpAppSetupDeps } from "./setup";
@@ -145,14 +147,40 @@ export function McpAppBlockGate({
   );
 }
 
-/** 設定の状態が使う、実アプリの一覧・呼び出し・表の取り出し（有効なサーバーだけ選べる） */
+/**
+ * 設定の状態が使う、実アプリの一覧・呼び出し・表の取り出し（有効なサーバーだけ選べる）。
+ * 「AI に頼む」は AI のモデルが登録されているときだけ（無ければ欄を出さず、今までどおり画面で入れる）。
+ * 送り先は軽い処理の段（設定 → AI のデフォルトモデル）
+ */
 function liveSetupDeps(editor: any): McpAppSetupDeps {
   return {
     servers: getEnabledMcpServers().map((s) => s.name),
     loadTools: fetchMcpAppTools,
     callTool: callMcpAppTool,
     getTables: () => collectNoteTables(editor?.document),
+    ...(isAgentConfigured()
+      ? { fillArgs: fillMcpAppArgs, askModel: getSelectedModel() || (isTauri() ? "" : (getDefaultLLMModel()?.name ?? "")) }
+      : {}),
   };
+}
+
+/** 「AI に頼んで埋めた」記録の 1 行（他人のノートから来うるので文字として出すだけ。長い一言は切る） */
+export function McpAppAiFillNote({ fill }: { fill: McpAppAiFill }) {
+  const request = fill.request.length > 80 ? `${fill.request.slice(0, 80)}…` : fill.request;
+  // 埋めた引数は見出しの上に重ねる説明（title）に短く出すだけ。直列化に失敗しても行は出す
+  const title = useMemo(() => {
+    try {
+      const args = JSON.stringify(fill.args) ?? "";
+      return args.length > 500 ? `${args.slice(0, 500)}…` : args;
+    } catch {
+      return "";
+    }
+  }, [fill.args]);
+  return (
+    <div className="mb-1 text-xs text-muted-foreground" data-test="mcpAppAiFillNote" title={title || undefined}>
+      {t("mcpApp.aiFillNote", { request, model: fill.model || "AI" })}
+    </div>
+  );
 }
 
 /** ブロック本体（見出し + パネル）。ストーリーとテストから直接描けるよう spec と分ける */
@@ -180,6 +208,7 @@ export function McpAppBlockView({
     [props.server, props.tool, props.resourceUri, props.input, props.result, props.resultOmitted],
   );
   const snapshotFileId = typeof props.snapshotFileId === "string" ? props.snapshotFileId : "";
+  const aiFill = useMemo(() => parseAiFill(props.aiFill), [props.aiFill]);
   const serverEmpty = typeof props.server !== "string" || props.server === "";
   // 読み取り専用のエディタ（アーカイブ・ゴミ箱・修復して開いたノートなど）では出さない
   const canSetup = autoLoad && !!editor && !!blockId && editor.isEditable !== false;
@@ -199,11 +228,13 @@ export function McpAppBlockView({
         <McpAppSetup
           deps={setupDeps ?? liveSetupDeps(editor)}
           initial={panel ? { server: panel.server, tool: panel.tool, input: panel.input } : undefined}
-          onDone={async (next) => {
+          onDone={async (next, extra) => {
             // 静止画は素材に保存して id を持つ（保存先を持たないエディタでは静止画なしで残す）
             const blockProps = await buildMcpAppBlockProps(next, getMcpAppUploadCallback(editor));
             if (!editor || !blockId) throw new Error("editor is not ready");
-            editor.updateBlock(blockId, { type: "mcpApp", props: blockProps });
+            // AI に埋めてもらわずに描き直したときは、前の記録を消す（記録は今の入力についてだけ）
+            const aiFill = extra?.aiFill ? stringifyAiFill(extra.aiFill) : "";
+            editor.updateBlock(blockId, { type: "mcpApp", props: { ...blockProps, aiFill } });
             setEditing(false);
           }}
           onCancel={panel && editing ? () => setEditing(false) : undefined}
@@ -235,6 +266,7 @@ export function McpAppBlockView({
           </button>
         )}
       </div>
+      {aiFill && <McpAppAiFillNote fill={aiFill} />}
       <McpAppPanel
         panel={panel}
         renderUnavailable={(reason) => (
@@ -266,6 +298,8 @@ export const McpAppBlock = createReactBlockSpec(
       resultOmitted: { default: false },
       /** 静止画の素材の id（無ければ ""） */
       snapshotFileId: { default: "" },
+      /** 「AI に頼む」で入力を埋めたときの記録（JSON 文字列: 一言・モデル・埋めた引数・時刻。無ければ ""） */
+      aiFill: { default: "" },
     },
     content: "none" as const,
   },

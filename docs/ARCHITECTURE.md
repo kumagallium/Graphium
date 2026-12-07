@@ -116,7 +116,9 @@ talks to LLM and embedding backends.
   An array field can be filled from a column of a table in the same note
   (`table-columns.ts`: a BlockNote `table` read with `readTableData`, or a
   `dataTable` read with `peekDataTableFromBlock` / `loadDataTable`; the header row
-  is left out). "Draw" calls the tool once and, on success, writes the props with
+  is left out). When an AI model is registered, "Ask AI" above the fields takes a
+  short request and fills the fields through `POST /api/mcp-apps/fill-args` (§6.1);
+  it never calls the tool, and fields it filled carry an "AI" tag. "Draw" calls the tool once and, on success, writes the props with
   `editor.updateBlock` (a still image in the result is saved as a material through
   a per-editor upload callback the host registers, as for `dataTable`'s export), then
   the block shows the panel. The panel's header has "Change input", which returns to
@@ -6527,7 +6529,41 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   is kept in the setup state and "Retry writing" writes it without calling the tool
   again; the error says the tool has already run. The setup state and "Change
   input" are not shown in a read-only editor (archive, trash, a note opened by
-  repair), the same as in someone else's note. A tool the AI calls in the chat
+  repair), the same as in someone else's note.
+- `POST /api/mcp-apps/fill-args { server, tool, request, model? }` ("Ask AI" in the
+  setup state) asks a model to fill in the arguments of the one tool the user has
+  already chosen, from a short request (1–500 characters). The tool must be in the
+  same set as `/tools`; any other name is 403 and the model never sees it. The model
+  gets only the request and that tool's name, title, description (2,000 characters) and a
+  reduced `inputSchema` (`schemaForAi`: per property only type, title, description up to 500
+  characters, up to 100 short enum values, a short default, and one level of `items`,
+  `properties` and `anyOf`/`oneOf`; at most 60 properties and 24,000 characters in all, so a
+  huge `default`, `examples`, `pattern` or `x-*` from the server is never sent; no note text,
+  no other tools), runs with no tools at all
+  (`maxSteps: 1`, `temperature: 0`, 60 s), and is told that the tool block is
+  reference data written by an outside server that cannot change its rules; the
+  `<tool>` / `<request>` delimiters inside either are neutralized. The reply is a
+  proposal only: `checkFilledArgs` (`src/lib/mcp-app-fill.ts`) accepts it only if
+  every key is an own property of the schema's `properties` and every value has the
+  declared type (string / enum / number / integer / boolean, arrays of those one level
+  deep, objects — an object that declares `properties` takes only those keys, checked up to
+  three levels; unresolvable shapes such as `anyOf` accept any JSON value); one unknown key or wrong
+  type rejects the whole reply (422 `FILL_MISMATCH`, nothing is filled in). `null`
+  values are dropped and missing required keys come back as `missing`. The client
+  checks again with the same function before filling the fields. Nothing is called:
+  the values go into the fields, the "These values will be sent to {server}" JSON
+  shows them, and the user presses "Draw" (`/call-tool`, unchanged rules). The server
+  and tool are fixed by the user's choice, so a description cannot redirect the call to
+  another tool or server. The request goes only to the light work level's model (the
+  default model; on the web its credentials go in `X-LLM-API-Key` as for other
+  default-model calls, and a named model that is not registered is refused rather than
+  replaced). The box is shown only when a model is registered (`isAgentConfigured`);
+  without one the setup state is unchanged. The block keeps a record in `aiFill`
+  (DATA_MODEL.md §2.8), drawn as one line of text under the panel's header; a record from
+  someone else's note is parsed with limits on length and nesting depth (8), so a crafted
+  value cannot break the block. A 500 from this route has URL queries redacted, as on the
+  other panel routes.
+- A tool the AI calls in the chat
   still goes through the chat's approval.
 - The panel runs in an `<iframe sandbox="allow-scripts">` (never
   `allow-same-origin`) whose page is `GET /mcp-app-sandbox` on the server,
