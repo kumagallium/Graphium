@@ -16,6 +16,13 @@ import {
   parseConversationFileId,
   type ConversationProvider,
 } from "../../lib/conversation/types";
+import type { GraphiumDocument } from "../../lib/document-types";
+import { extractNoteRelations } from "../relations/extract-note-relations";
+import {
+  docRefIdsFromRelations,
+  hasWellFormedAssetUsageFields,
+  mediaMapFromRelations,
+} from "./asset-usage-from-relations";
 
 const DRIVE_API = "https://www.googleapis.com/drive/v3";
 const UPLOAD_API = "https://www.googleapis.com/upload/drive/v3";
@@ -1175,6 +1182,9 @@ export function isReferencedByDocRefs(
 
 /**
  * doc から「素材ライブラリ」全般への document-level 参照（fileId）を集める。
+ *
+ * 前の読み方。文書単位の呼び出しは collectAssetUsage（docRefIds だけ要るときは collectDocAssetRefs）を使う。
+ * これは collectAssetUsage の予備の経路（形が整っていない文書）・新旧の突き合わせのために残している。
  * PDF と Document（.docx 等）を一緒に扱う。
  *
  * 対象:
@@ -1374,6 +1384,54 @@ export function collectChartAssetFileIdsFromBlocks(blocks: any[]): Set<string> {
   return ids;
 }
 
+
+/** collectAssetUsage が読む文書の形（前の読み方の入力と同じ） */
+type AssetUsageDoc = Parameters<typeof collectSourceAssetFileIdsFromDoc>[0];
+
+/**
+ * ノート 1 件の素材の使用先を集める（文書単位の入口。usedIn の元）。
+ * - mediaMap: 先頭ページのブロックが使う URL → blockId（extractMediaFromBlocks と同じ出力）
+ * - docRefIds: 文書単位の素材の参照（collectSourceAssetFileIdsFromDoc と同じ出力。挿入順まで同じ）
+ *
+ * 形が整っている文書（hasWellFormedAssetUsageFields）は、関係の抽出 1 回から両方を組む。
+ * 形が崩れている文書のほか、ブロックの入れ子（200 段超）・行内要素の入れ子（400 段超）が深い文書や、
+ * 行内の配列が巨大（2 万要素超）な文書も前の読み方のまま（前の読み方が例外を投げる形では、同じ例外が出る）。
+ * 呼び出し元の条件分岐（doc.pages[0] が無いとき同期を飛ばす、など）は呼び出し側に残す。
+ */
+export function collectAssetUsage(
+  noteId: string,
+  doc: AssetUsageDoc,
+  opts: {
+    /**
+     * 予備の経路で、blocks が null・undefined のときだけ空として扱う（`blocks ?? []`）。
+     * 既定は偽の値すべてを空として扱う（`blocks || []`）。乗せ替える前の呼び出し元の書き方に合わせて選ぶ
+     * （版の控えの走査は `??` だった。0・false のような壊れた blocks で前と同じ例外を出すため）
+     */
+    nullishBlocksOnly?: boolean;
+  } = {},
+): { mediaMap: Map<string, string>; docRefIds: Set<string> } {
+  if (hasWellFormedAssetUsageFields(doc)) {
+    const rels = extractNoteRelations(noteId, doc as unknown as GraphiumDocument);
+    return { mediaMap: mediaMapFromRelations(rels), docRefIds: docRefIdsFromRelations(rels) };
+  }
+  const page = doc.pages![0];
+  const mediaMap = page
+    ? extractMediaFromBlocks((opts.nullishBlocksOnly ? page.blocks ?? [] : page.blocks || []) as any[])
+    : new Map<string, string>();
+  const docRefIds = collectSourceAssetFileIdsFromDoc(doc);
+  return { mediaMap, docRefIds };
+}
+
+/**
+ * collectAssetUsage の docRefIds だけ要る版（pages が無い文書でも例外を出さない呼び出し元用）。
+ * 形が整っていれば抽出から、そうでなければ collectSourceAssetFileIdsFromDoc のまま。
+ */
+export function collectDocAssetRefs(noteId: string, doc: AssetUsageDoc): Set<string> {
+  if (hasWellFormedAssetUsageFields(doc)) {
+    return docRefIdsFromRelations(extractNoteRelations(noteId, doc as unknown as GraphiumDocument));
+  }
+  return collectSourceAssetFileIdsFromDoc(doc);
+}
 
 /** 特定ノートの usedIn を更新（ノート保存時に呼ぶ） */
 export function syncUsedIn(
@@ -1831,8 +1889,9 @@ export async function ensureMediaIndex(
       else usageByFileId.set(fileId, [usage]);
       addedFileIds.add(fileId);
     };
+    // 1 文書につき 1 回だけ読む（ブロックの URL と、文書単位の参照の両方）
+    const { mediaMap, docRefIds: docAssetRefs } = collectAssetUsage(target.usageNoteId, doc);
     if (page?.blocks) {
-      const mediaMap = extractMediaFromBlocks(page.blocks);
       for (const [url, blockId] of mediaMap) {
         const fileId = urlToFileId.get(url);
         if (fileId !== undefined) {
@@ -1857,7 +1916,6 @@ export async function ensureMediaIndex(
     // Wiki / PROV / Document 素材由来ノートの document-level 参照を usedIn に反映する。
     // PDF や .docx をブロックとして埋め込まない経路でも、ここで補完しないと
     // 素材モーダルの「利用ノート」グラフに表示されない。
-    const docAssetRefs = collectSourceAssetFileIdsFromDoc(doc);
     for (const ref of docAssetRefs) {
       // 同じ URL の素材が複数あっても、保存時（syncUsedIn）と同じく全部に載せる
       const fileIds = [...(scannedFileIds.has(ref) ? [ref] : []), ...(urlRefToFileIds.get(ref) ?? [])];
@@ -2453,7 +2511,13 @@ export function updateBlockNameByUrl(blocks: any[], targetUrl: string, newName: 
   return changed;
 }
 
-/** ノートのブロックからメディア URL → blockId のマップを構築 */
+/**
+ * ノートのブロックからメディア URL → blockId のマップを構築。
+ *
+ * 前の読み方。文書単位（ノート 1 件の保存・走査）の呼び出しは collectAssetUsage を使う。
+ * これはブロックの並びだけを渡す呼び出し元（テンプレート・封印のブロック単位の走査）と、
+ * collectAssetUsage の予備の経路（形が整っていない文書）・新旧の突き合わせのために残している。
+ */
 export function extractMediaFromBlocks(blocks: any[]): Map<string, string> {
   const map = new Map<string, string>();
   for (const block of blocks) {

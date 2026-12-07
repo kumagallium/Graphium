@@ -22,6 +22,7 @@ export {
   remapMediaContexts,
   extractFileIdFromUrl,
   extractMediaFromBlocks,
+  collectAssetUsage,
   collectPdfFileIdsFromDoc,
   collectSourceAssetFileIdsFromDoc,
   isDocumentMime,

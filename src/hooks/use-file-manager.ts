@@ -116,8 +116,7 @@ import {
   previewImageKey,
   renameMediaFile,
   renameMediaEntry,
-  extractMediaFromBlocks,
-  collectSourceAssetFileIdsFromDoc,
+  collectAssetUsage,
   updateBlockNameByUrl,
   mimeToMediaType,
   readMediaIndex,
@@ -1516,10 +1515,9 @@ export function useFileManager(authenticated: boolean) {
       // メディアインデックスの usedIn を同期
       if (mediaIndexRef.current) {
         if (doc.pages[0]) {
-          const mediaMap = extractMediaFromBlocks(doc.pages[0].blocks || []);
           // PROV ノートはトップレベル `sourcePdfFileId` で PDF を参照するので
           // document-level の PDF 参照も渡して usedIn に反映する。
-          const docPdfRefs = collectSourceAssetFileIdsFromDoc(doc);
+          const { mediaMap, docRefIds: docPdfRefs } = collectAssetUsage(savedFileId, doc);
           // mediaIndexRef.current（フックが控えている古いスナップショット）を
           // そのまま土台にすると、投入口後追い OCR のように裏で長時間 latestIndex/
           // ディスクへ直接書き込む処理と競合し、片方の更新を丸ごと消してしまう。
@@ -2491,12 +2489,12 @@ export function useFileManager(authenticated: boolean) {
       // そのノートを保存するまで「使っていない素材」に見え、ノートのフォルダにも出なかった
       // （素材のフォルダは usedIn のノートから導く）。ノート（接頭辞なし）だけを対象にする
       if (rawId === noteId && doc.pages[0] && mediaIndexRef.current) {
-        const blocks = doc.pages[0].blocks || [];
         void (async () => {
           try {
             const latest = (await readMediaIndex()) ?? mediaIndexRef.current;
             if (!latest) return;
-            const updated = syncUsedIn(latest, noteId, doc.title, extractMediaFromBlocks(blocks), collectSourceAssetFileIdsFromDoc(doc));
+            const usage = collectAssetUsage(noteId, doc);
+            const updated = syncUsedIn(latest, noteId, doc.title, usage.mediaMap, usage.docRefIds);
             mediaIndexRef.current = updated;
             setMediaIndex(updated);
             await saveMediaIndex(updated);
@@ -3429,8 +3427,7 @@ export function useFileManager(authenticated: boolean) {
         // document-level (`wikiMeta.derivedFromNotes: ["pdf:..."]`) で参照するため、
         // 保存のたびに反映して PDF アセットモーダルの利用ノートグラフを最新に保つ。
         if (mediaIndexRef.current) {
-          const mediaMap = doc.pages[0] ? extractMediaFromBlocks(doc.pages[0].blocks || []) : new Map<string, string>();
-          const docPdfRefs = collectSourceAssetFileIdsFromDoc(doc);
+          const { mediaMap, docRefIds: docPdfRefs } = collectAssetUsage(`wiki:${wikiId}`, doc);
           const updated = syncUsedIn(mediaIndexRef.current, `wiki:${wikiId}`, doc.title, mediaMap, docPdfRefs);
           mediaIndexRef.current = updated;
           setMediaIndex(updated);
@@ -3605,8 +3602,8 @@ export function useFileManager(authenticated: boolean) {
       if (mediaIndexRef.current) {
         let updated = mediaIndexRef.current;
         for (const [id, doc] of loaded) {
-          const mediaMap = doc.pages[0] ? extractMediaFromBlocks(doc.pages[0].blocks || []) : new Map<string, string>();
-          updated = syncUsedIn(updated, `wiki:${id}`, doc.title, mediaMap, collectSourceAssetFileIdsFromDoc(doc));
+          const { mediaMap, docRefIds } = collectAssetUsage(`wiki:${id}`, doc);
+          updated = syncUsedIn(updated, `wiki:${id}`, doc.title, mediaMap, docRefIds);
         }
         mediaIndexRef.current = updated;
         setMediaIndex(updated);
@@ -3803,8 +3800,7 @@ export function useFileManager(authenticated: boolean) {
       // 作成直後からアセットグラフの「利用ノート」に出るようにする。
       // （handleCreateNoteFromImport と同じ手順。これが無いと最初の再保存まで反映されない）
       if (mediaIndexRef.current && doc.pages[0]) {
-        const mediaMap = extractMediaFromBlocks(doc.pages[0].blocks || []);
-        const docAssetRefs = collectSourceAssetFileIdsFromDoc(doc);
+        const { mediaMap, docRefIds: docAssetRefs } = collectAssetUsage(newFileId, doc);
         const updated = syncUsedIn(mediaIndexRef.current, newFileId, doc.title, mediaMap, docAssetRefs);
         mediaIndexRef.current = updated;
         setMediaIndex(updated);
@@ -3859,8 +3855,7 @@ export function useFileManager(authenticated: boolean) {
       // 画像が画像モーダルのネットワーク表示に出るようにするため、handleSaveFile と
       // 同じ手順で逆引きを更新する。
       if (mediaIndexRef.current && doc.pages[0]) {
-        const mediaMap = extractMediaFromBlocks(doc.pages[0].blocks || []);
-        const docPdfRefs = collectSourceAssetFileIdsFromDoc(doc);
+        const { mediaMap, docRefIds: docPdfRefs } = collectAssetUsage(newFileId, doc);
         const updated = syncUsedIn(mediaIndexRef.current, newFileId, doc.title, mediaMap, docPdfRefs);
         mediaIndexRef.current = updated;
         setMediaIndex(updated);
@@ -3889,8 +3884,7 @@ export function useFileManager(authenticated: boolean) {
       // 取り込み 2 パス目（リンク解決後）でも usedIn を同期しておく。
       // pass 1 と pass 2 で blocks が変わっていても、最新状態に追従させる。
       if (mediaIndexRef.current && doc.pages[0]) {
-        const mediaMap = extractMediaFromBlocks(doc.pages[0].blocks || []);
-        const docPdfRefs = collectSourceAssetFileIdsFromDoc(doc);
+        const { mediaMap, docRefIds: docPdfRefs } = collectAssetUsage(noteId, doc);
         const updated = syncUsedIn(mediaIndexRef.current, noteId, doc.title, mediaMap, docPdfRefs);
         mediaIndexRef.current = updated;
         setMediaIndex(updated);
@@ -3999,8 +3993,7 @@ export function useFileManager(authenticated: boolean) {
       // メディアインデックスの usedIn を同期 — Knowledge 化（pdf-ingest 等）で
       // 新しい Wiki が作られた直後に PDF アセットの利用ノートに反映する。
       if (mediaIndexRef.current) {
-        const mediaMap = doc.pages[0] ? extractMediaFromBlocks(doc.pages[0].blocks || []) : new Map<string, string>();
-        const docPdfRefs = collectSourceAssetFileIdsFromDoc(doc);
+        const { mediaMap, docRefIds: docPdfRefs } = collectAssetUsage(`wiki:${newId}`, doc);
         const updated = syncUsedIn(mediaIndexRef.current, `wiki:${newId}`, doc.title, mediaMap, docPdfRefs);
         mediaIndexRef.current = updated;
         setMediaIndex(updated);

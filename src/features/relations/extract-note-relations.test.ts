@@ -332,6 +332,47 @@ describe("extractNoteRelations: 欄ごとの取り出し", () => {
     expect(rels[1].attrs).toMatchObject({ fromFileName: "oven-all.csv", createdAt: "2026-04-02" });
   });
 
+  it("page.tableMeta[].source: attrs.tableIndex は tableMeta の中の位置（元の素材が無い表も数える）", () => {
+    const opts = { headerRow: 1, endRow: 2 };
+    const rels = extractNoteRelations(
+      NOTE,
+      makeDoc({}, [
+        page({
+          tableMeta: {
+            t0: { source: { kind: "delimited-file", fileName: "a.csv", options: opts } },
+            t1: { source: { kind: "delimited-file", fileName: "b.csv", fileId: "f-b", options: opts } },
+            t2: { source: { kind: "delimited-file", fileName: "c.csv", options: opts, derivation: { kind: "filter", fromFileId: "f-from" } } },
+          },
+        }),
+      ]),
+    );
+    expect(rels.map((r) => [r.site, r.attrs?.tableIndex])).toEqual([
+      ["page.tableMeta.source", 1],
+      ["page.tableMeta.source.derivation", 2],
+    ]);
+  });
+
+  it("documentProvenance.revisions: attrs.revisionIndex は revisions の中の位置（読めない版も数える）", () => {
+    const rels = extractNoteRelations(
+      NOTE,
+      makeDoc({
+        documentProvenance: {
+          activities: [],
+          revisions: [
+            null,
+            { id: "r-1", summary: { voiceInputs: [{ sourceFileId: "aud-1" }] } },
+            { id: "r-2", summary: { paperInputs: [{ sourceFileId: "img-1" }] } },
+          ],
+          agents: [],
+        },
+      }),
+    );
+    expect(rels.map((r) => [r.site, r.attrs?.revisionIndex])).toEqual([
+      ["documentProvenance.revisions.paperInputs", 2],
+      ["documentProvenance.revisions.voiceInputs", 1],
+    ]);
+  });
+
   it("page.memoQuotes", () => {
     const rels = extractNoteRelations(
       NOTE,
@@ -410,8 +451,8 @@ describe("extractNoteRelations: 欄ごとの取り出し", () => {
       ["documentProvenance.activities.used", "editUsed", { kind: "note", id: NOTE }, { kind: "note", id: "n-1" }, { activityId: "act-1" }],
       ["documentProvenance.activities.used", "editUsed", { kind: "note", id: NOTE }, { kind: "shared", id: "s-1" }, { activityId: "act-1", rawId: "shared:s-1" }],
       ["documentProvenance.activities.used", "editUsed", { kind: "note", id: NOTE }, { kind: "memo", id: "m-1" }, { activityId: "act-1", rawId: "memo:m-1" }],
-      ["documentProvenance.revisions.paperInputs", "editInput", { kind: "note", id: NOTE }, { kind: "asset", id: "img-1" }, { revisionId: "rev-1", inputKind: "paper", blockId: "b-1" }],
-      ["documentProvenance.revisions.voiceInputs", "editInput", { kind: "note", id: NOTE }, { kind: "asset", id: "aud-1" }, { revisionId: "rev-1", inputKind: "voice", blockId: "b-3" }],
+      ["documentProvenance.revisions.paperInputs", "editInput", { kind: "note", id: NOTE }, { kind: "asset", id: "img-1" }, { revisionIndex: 0, revisionId: "rev-1", inputKind: "paper", blockId: "b-1" }],
+      ["documentProvenance.revisions.voiceInputs", "editInput", { kind: "note", id: NOTE }, { kind: "asset", id: "aud-1" }, { revisionIndex: 0, revisionId: "rev-1", inputKind: "voice", blockId: "b-3" }],
     ]);
   });
 });

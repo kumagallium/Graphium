@@ -11,6 +11,10 @@
 // - 壊れた形（配列のはずが違う・null など）でも例外を投げない。読めないものは飛ばす
 // - 古い形の欄（page.links・page.indexTables）もあれば読む。migrateToLatest は呼ばない
 //
+// 順を戻すための attrs（素材の使用先の読み手が、前の読み方と同じ挿入順を作るのに使う）:
+// - page.tableMeta.source / .source.derivation: tableIndex（Object.entries(page.tableMeta) の中の位置）
+// - documentProvenance.revisions.paperInputs / voiceInputs: revisionIndex（revisions 配列の中の位置）
+//
 // ブロックの中身（site は block.*。全ページの page.blocks を、全ブロック種で children まで 1 回歩く）:
 // - 歩く順は前順（親 → 子）。出力は site 順 → ページ順 → 歩いた順 → ブロックの中の走査順。
 //   新しい block.* の site は、ほかの site の出力のうしろに並ぶ（既存の site の出力は変わらない）
@@ -332,13 +336,15 @@ export function extractNoteRelations(noteId: string, doc: GraphiumDocument): Rel
   rowNotes("page.indexTables", (p) => asRec(p.indexTables), (m) => asRec(m));
 
   // ── page.tableMeta[blockId].source（と derivation） ──
+  // attrs.tableIndex は Object.entries(page.tableMeta) の中の位置（読み手が表ごとの順を戻すのに使う）
   eachPage((page, pageIndex) => {
-    for (const [blockId, meta] of Object.entries(asRec(page.tableMeta))) {
+    for (const [tableIndex, [blockId, meta]] of Object.entries(asRec(page.tableMeta)).entries()) {
       const src = asRec(asRec(meta).source);
       if (!isStr(src.fileId)) continue;
       emit("page.tableMeta.source", "tableSource", { kind: "block", noteId, id: blockId }, { kind: "asset", id: src.fileId }, {
         pageIndex,
         attrs: {
+          tableIndex,
           ...pick(src, ["fileName", "importedAt"]),
           ...(src.kind !== undefined ? { sourceKind: src.kind } : {}),
         },
@@ -346,7 +352,7 @@ export function extractNoteRelations(noteId: string, doc: GraphiumDocument): Rel
     }
   });
   eachPage((page, pageIndex) => {
-    for (const [blockId, meta] of Object.entries(asRec(page.tableMeta))) {
+    for (const [tableIndex, [blockId, meta]] of Object.entries(asRec(page.tableMeta)).entries()) {
       const der = asRec(asRec(asRec(meta).source).derivation);
       if (!isStr(der.fromFileId)) continue;
       emit(
@@ -357,6 +363,7 @@ export function extractNoteRelations(noteId: string, doc: GraphiumDocument): Rel
         {
           pageIndex,
           attrs: {
+            tableIndex,
             ...pickStrNum(der, [["fromFileName", "fromFileName"], ["createdAt", "createdAt"], ["kind", "derivationKind"]]),
           },
         },
@@ -429,12 +436,14 @@ export function extractNoteRelations(noteId: string, doc: GraphiumDocument): Rel
     ["documentProvenance.revisions.paperInputs", "paperInputs", "paper"],
     ["documentProvenance.revisions.voiceInputs", "voiceInputs", "voice"],
   ] as const) {
-    for (const rev of asArray(prov.revisions)) {
+    // attrs.revisionIndex は prov.revisions の中の位置（読み手が版ごとの順を戻すのに使う）
+    for (const [revisionIndex, rev] of asArray(prov.revisions).entries()) {
       if (!isRec(rev)) continue;
       for (const rec of asArray(asRec(rev.summary)[field])) {
         if (!isRec(rec) || !isStr(rec.sourceFileId)) continue;
         emit(site, "editInput", self, { kind: "asset", id: rec.sourceFileId }, {
           attrs: {
+            revisionIndex,
             ...(rev.id !== undefined ? { revisionId: rev.id } : {}),
             inputKind,
             ...pick(rec, ["blockId"]),

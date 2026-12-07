@@ -10,7 +10,7 @@ import {
   collectInlineImageFileIdsFromBlocks,
   collectMeetingTranscriptFileIdsFromBlocks,
   collectMcpAppSnapshotFileIdsFromBlocks,
-  collectSourceAssetFileIdsFromDoc,
+  collectDocAssetRefs,
 } from "../asset-browser/media-index";
 import {
   SEAL_FORMAT,
@@ -86,7 +86,8 @@ export function collectSealMediaRefs(
   };
   for (const page of doc.pages ?? []) walk(page.blocks ?? []);
 
-  for (const id of collectSourceAssetFileIdsFromDoc(doc as any)) add(id);
+  // 文書単位の参照（ノート ID は出力に関係しないので空）。ブロック単位の走査は上のまま
+  for (const id of collectDocAssetRefs("", doc as any)) add(id);
   return refs;
 }
 

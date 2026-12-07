@@ -944,13 +944,16 @@ The URL of a block or a link is kept as written, in a reference of its own kind
 (`url`): it may be an internal material URL, a web address, `mailto:` or an
 in-page link, and the reader decides which by checking the material index.
 De-duplication, dropping links to the note itself, reading only the
-first page and similar rules belong to the reader. The other readers (the note
-index's outgoing links, the material usage index, lineage and the graphs) still
-read the saved note on their own and are not built on it yet. A document whose
-relation fields are not well formed (a field that is not an array, an ID that
-is not a string, and similar) is still read the way it was before, by
-`src/features/prov-export/relation-lines-legacy.ts`, so the export output does
-not change for it.
+first page and similar rules belong to the reader. The material usage index
+(which material URLs and files a note uses, in `src/features/asset-browser/asset-usage-from-relations.ts`)
+is built from the extracted relations too; a note that is not well formed, or
+is extremely deep or large, is still read the way it was before, so its usage
+entries do not change. The other readers (the note index's outgoing links, lineage and the
+graphs) still read the saved note on their own and are not built on it yet. A
+document whose relation fields are not well formed (a field that is not an
+array, an ID that is not a string, and similar) is still read the way it was
+before, by `src/features/prov-export/relation-lines-legacy.ts`, so the export
+output does not change for it.
 
 #### Labels feeding the world-provenance graph
 
