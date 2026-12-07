@@ -7,6 +7,7 @@
 import { accessSync, constants, existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter as pathDelimiter, dirname, join } from "node:path";
+import { findManagedUvx } from "./uv-location.js";
 
 export type RuntimeLookup = { npx: string | null; uvx: string | null };
 
@@ -17,6 +18,11 @@ export type RuntimeOptions = {
   env?: NodeJS.ProcessEnv;
   /** home の外にある置き場所（macOS / Linux）。省略は Homebrew と /usr/local/bin */
   systemDirs?: string[];
+  /**
+   * Graphium 専用 uv のルート（<dataDir>/tools/uv）。省略は実環境のもの。
+   * home を差し替えている（テスト）ときは、これも明示しない限り専用の uv は探さない
+   */
+  managedUvRoot?: string;
 };
 
 function isDir(p: string): boolean {
@@ -101,12 +107,26 @@ export function findExecutable(names: readonly string[], opts: RuntimeOptions = 
   return null;
 }
 
-/** npx / uvx の絶対パス（無ければ null） */
+/** Graphium 専用の uvx（いまの固定版、無ければ入っている別の版）。無ければ null */
+function findManagedUvxPath(opts: RuntimeOptions): string | null {
+  const platform = opts.platform ?? process.platform;
+  if (opts.managedUvRoot === undefined && opts.home !== undefined) return null;
+  const p = findManagedUvx({ root: opts.managedUvRoot, platform });
+  return p && isExecutable(p, platform) ? p : null;
+}
+
+/**
+ * npx / uvx の絶対パス（無ければ null）。
+ * uvx は PATH とよくある置き場所を先に探し、無いときだけ Graphium 専用のものを返す
+ * （利用者が自分で入れた uv が常に優先）
+ */
 export function findRuntimes(opts: RuntimeOptions = {}): RuntimeLookup {
   const platform = opts.platform ?? process.platform;
   return {
     npx: findExecutable(platform === "win32" ? ["npx.cmd", "npx.exe"] : ["npx"], opts),
-    uvx: findExecutable(platform === "win32" ? ["uvx.exe", "uvx.cmd"] : ["uvx"], opts),
+    uvx:
+      findExecutable(platform === "win32" ? ["uvx.exe", "uvx.cmd"] : ["uvx"], opts) ??
+      findManagedUvxPath(opts),
   };
 }
 

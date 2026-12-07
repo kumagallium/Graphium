@@ -116,3 +116,39 @@ describe("augmentPath / buildStdioEnv", () => {
     expect(env.HOME).toBe("/h");
   });
 });
+
+describe("findRuntimes: Graphium 専用の uv", () => {
+  function putManaged(root: string, version: string) {
+    return putExe(join(root, version), "uvx");
+  }
+
+  it("PATH やよくある置き場所に uvx が無いときだけ、専用のものを返す", () => {
+    const managedUvRoot = join(home, "managed");
+    const managed = putManaged(managedUvRoot, "0.13.13");
+    expect(findRuntimes({ ...opts(), home, managedUvRoot }).uvx).toBe(managed);
+  });
+
+  it("利用者が自分で入れた uv が常に優先", () => {
+    const managedUvRoot = join(home, "managed");
+    putManaged(managedUvRoot, "0.13.13");
+    const own = putExe(join(home, ".local", "bin"), "uvx");
+    expect(findRuntimes({ ...opts(), home, managedUvRoot }).uvx).toBe(own);
+  });
+
+  it("いまの固定版が無ければ入っている別の版を返す", () => {
+    const managedUvRoot = join(home, "managed");
+    const old = putManaged(managedUvRoot, "0.12.0");
+    expect(findRuntimes({ ...opts(), home, managedUvRoot }).uvx).toBe(old);
+  });
+
+  it("augmentPath に専用の dir が入る", () => {
+    const managedUvRoot = join(home, "managed");
+    putManaged(managedUvRoot, "0.13.13");
+    const out = augmentPath("/usr/bin", { ...opts(), home, managedUvRoot });
+    expect(out.split(":")).toContain(join(managedUvRoot, "0.13.13"));
+  });
+
+  it("home を差し替えただけなら専用の置き場所は見に行かない（実環境に依存しない）", () => {
+    expect(findRuntimes({ ...opts(), home }).uvx).toBeNull();
+  });
+});

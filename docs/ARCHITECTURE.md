@@ -6895,6 +6895,39 @@ server can fetch and sign in to it for users who have none
   Sign-in state is the CLI's own (`~/.copilot` / Keychain), shared with a
   terminal-installed Copilot CLI.
 
+### uv download for stdio MCP servers
+
+A stdio MCP server that is a PyPI package runs through `uvx`. When none is
+installed, the connect flow can fetch one for the user
+(`services/uv-manager.ts`, routes under `/api/mcp/runtimes/uv/`):
+
+- `GET /api/mcp/runtimes` returns `{ npx, uvx, uv }`; `uv` is the download
+  state (`managed` path, `installable`, `installing`, `install` progress,
+  `installError`, pinned `version`). `POST uv/install` / `uv/install/cancel`
+  start and abort the download; they take no body.
+- Same method as the Copilot CLI: a **pinned official release** (`astral-sh/uv`
+  GitHub Releases), streamed to a `.part` file, verified against a built-in
+  SHA-256, extracted with the OS `tar`, and checked with `uv --version` before
+  `uv` and `uvx` (plus `uvw.exe` on Windows) are moved, by file name only, to
+  `<dataDir>/tools/uv/<version>/`. The download, checksum and extraction code
+  is shared with the Copilot CLI (`services/verified-download.ts`). The URL,
+  version and hash are constants; no request can change them. Only macOS arm64
+  and Windows x64 are listed; elsewhere the API reports `installable: false`.
+- It is fetched **only when the user presses the button**. Nothing is added to
+  the user's `PATH` or shell settings; the binaries are used only by Graphium.
+- Lookup order for `uvx` (`services/mcp-runtimes.ts`): `PATH` and the usual
+  install folders first, so a uv the user installed always wins; the downloaded
+  one is used only when none is found. A registered server keeps the absolute
+  path it was saved with, so just before launch a command under
+  `<dataDir>/tools/uv/` is rewritten to the same executable in the version that
+  is installed now (`remapManagedUvCommand`); other commands are never touched.
+- After an app update raises the pinned version, a machine that already has the
+  downloaded uv fetches the new version once in the background after the server
+  starts, then removes the older version folders. A machine without it makes no
+  network request. It never goes down a version: when the installed one is the
+  same or newer (an older app sharing the data directory), nothing is fetched
+  and nothing is removed.
+
 ### Sign in with ChatGPT (`chatgpt-plan`)
 
 The `chatgpt-plan` provider calls OpenAI's public Responses API with an OAuth
@@ -6999,6 +7032,7 @@ uses the app icon; the manual selects light or dark logos for its theme.
 | On-device embeddings (desktop) | `fastembed` (Apache-2.0; ONNX Runtime through `ort`, whose prebuilt library is downloaded by the build script, plus HuggingFace `tokenizers` with its `onig` C regex — built with the same C toolchain whisper.cpp already needs). `src-tauri/src/embedding_models.rs` loads a model lazily, keeps it in memory while it is being used and unloads it after 10 minutes without a call (the next call reloads it in a second or two, nothing is skipped); inputs are cut at 512 tokens, outputs are L2-normalised. The models are not shipped: `bge-m3` (587 MB, 1024 dims, CLS pooling, the default) or `multilingual-e5-small` (135 MB, 384 dims, mean pooling with the `query:` / `passage:` prefixes) — the Xenova q8 ONNX exports — are downloaded once from Hugging Face into `appdata/models/embedding/<name>/` through the same `.part` + SHA-256 downloader as the whisper models (`src-tauri/src/model_download.rs`). The vectors carry the model version `local:<name>-q8` so the embedding store keeps them apart from API-made vectors. Inputs go to the model 8 at a time: ONNX Runtime keeps the peak working memory of one run in its arena until the model is unloaded, and the peak grows with the batch (bge-m3 at 512 tokens: 1.4 GB for 8, 3.2 GB for 32, same speed). `fastembed` is pinned to 5.13.0 (`ort` 2.0.0-rc.11 = ONNX Runtime 1.23.2): from ONNX Runtime 1.24 on, Apple Silicon builds stop releasing intermediate tensors inside a run, and one call with 32 sections took the desktop process past 39 GB (microsoft/onnxruntime#29538); the measurement to repeat before bumping it is in the Crucible repository under `experiments/2026-11-05-embedding-memory-regression/` |
 | On-device OCR (desktop) | PP-OCRv6 small (Apache-2.0; text detection + recognition) run on ONNX Runtime from Rust through `ort` (pinned to `=2.0.0-rc.11`, the same ONNX Runtime 1.23.2 as `fastembed`), with `ndarray` for tensors and `anyhow` for errors; no new binary. `src-tauri/src/ocr_engine.rs` does the pre / post-processing and `src-tauri/src/ocr_models.rs` manages the models: one detector + recogniser pair is loaded lazily and unloaded after the same idle time as the embedding models. Images are shrunk to a long side of 1600 px before detection, and decoding has dimension and memory limits. The models are not shipped: `det.onnx` and `rec.onnx` (about 31 MB in total) are downloaded in the background at the first OCR from Hugging Face at commit-pinned URLs, verified with SHA-256 and stored in `appdata/models/ocr/pp-ocrv6-small/` through the same `.part` downloader as the other models (`src-tauri/src/model_download.rs`); the character dictionary is embedded in the binary. On macOS only, the same `ocr_recognize` also asks Apple's Vision framework (`VNRecognizeTextRequest`, accurate level, `ja-JP` / `en-US`) for a second reading through `objc2-vision` (0.3.2, the same `objc2` 0.6 / `objc2-foundation` 0.3 family wry already uses; macOS-only dependency; `src-tauri/src/ocr_vision.rs`), returned as `altText` / `altEngine`. Tauri commands: `ocr_model_status` / `ocr_model_download` / `ocr_model_cancel` / `ocr_model_delete` / `ocr_recognize` (raw image bytes in). Until the models are present, on failure, for unsupported image formats and in the browser build, `src/lib/ocr.ts` reads with the bundled Tesseract.js instead |
 | Copilot CLI (optional, downloaded at first use) | The official `github/copilot-cli` release (pinned version), fetched by the Node server with `fetch` and verified with `node:crypto` SHA-256 before it is unpacked under the data directory; nothing is bundled and no dependency is added. Skipped entirely when a working CLI is already installed |
+| uv (optional, downloaded when the user asks) | The official `astral-sh/uv` release (pinned version), fetched and verified the same way as the Copilot CLI (shared `services/verified-download.ts`) and unpacked under the data directory; nothing is bundled, nothing is added to `PATH`, and no dependency is added. Used for `uvx` only when the user has none of their own; a machine that never pressed the button makes no request |
 | Full-text search | MiniSearch (MIT, zero dependencies) as the BM25 core of `features/lexical-search/`; tokenization by the platform's `Intl.Segmenter` — no dictionary shipped, no WASM |
 | Diagrams | `mermaid` 12.3.0 (MIT, exact version pinned). It is bundled into a separate file, `assets/mermaid-frame/mermaid-frame-entry-*.js` (about 680 KB plus one chunk per diagram type, about 5 MB for the folder, loaded on demand), built by Vite as `?worker&url` (`worker.format: "es"`). It is loaded into a CSP-restricted same-origin frame only when the first figure is drawn, so it is not part of the first load and not in the service worker's precache (the Web version cannot cache it for offline use, because an `about:blank` frame bypasses the service worker, so offline the figure shows its text). Every call goes through `lib/mermaid-render.ts` with the guards in §6.1 |
 | Word export | `docx` (MIT, pinned to 9.15.1). BlockNote's official docx exporter (`@blocknote/xl-docx-exporter`) is GPL-3.0 or commercial only, which cannot coexist with Apache-2.0 distribution, so it is not used: blocks are lowered to standard blocks first and the file is assembled in `features/docx-export/`. Custom blocks are lowered through the same registry as the Markdown export (`src/blocks/markdown.ts`). Images are embedded only when the bytes are already local; external URLs are never fetched. Formulas are written as Word equations (OMML): KaTeX, the renderer the editor already uses, parses the LaTeX and emits MathML, and `features/docx-export/mathml-to-omml.ts` maps that to OMML with our own code (the ready-made `mathml2omml` is LGPL-3.0, so it is not used). The decision is per formula and all-or-nothing: if any element has no mapping (matrices, aligned lines, equation numbers, boxes) or KaTeX cannot parse the source, the whole formula falls back to its LaTeX text, so a file never carries a half-converted equation. The library is not part of the initial bundle — it is loaded (dynamic `import()`) when the user exports |

@@ -14,6 +14,7 @@ import { createApp } from "./app.js";
 import { installProcessLifecycleHandlers } from "./process-lifecycle.js";
 import { startHardParentWatchdog } from "./parent-watchdog-worker.js";
 import { captureDesktopAuthToken, getAuthToken } from "./auth-token.js";
+import { upgradeManagedUvIfStale } from "./services/uv-manager.js";
 
 // 起動段階を stderr に同期書きで残す（Tauri sidecar の Windows 経路で
 // stdout/stderr が無音のまま hang する症状を切り分けるため）。
@@ -211,6 +212,8 @@ try {
     if (staticDir) {
       console.log(`Serving static files from ${staticDir}`);
     }
+    // Graphium 専用の uv が入っていて版が古いときだけ、背後で新しい版を取り直す（失敗しても落ちない）
+    void upgradeManagedUvIfStale().catch(() => {});
   });
 } catch (e) {
   // serve() が同期的に throw した場合（port bind 失敗等）はここで stderr に

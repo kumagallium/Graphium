@@ -8,13 +8,13 @@
 //
 // 検索・接続テスト・登録は設定画面（modal.tsx）の経路を props で受けて使う。
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocale } from "../../../i18n";
 import type { McpServerEntry } from "../store";
 import { confirmStdioCommands } from "../confirm-stdio";
 import { CURATED_SERVERS, checkCuratedKey, curatedText, curatedToOption, type CuratedServer } from "./catalog";
 import { McpKeyView, McpPickView, type McpKeyPhase, type RegistrySearchState } from "./McpConnectView";
-import { McpLocalView, type McpRuntimeState } from "./McpLocalView";
+import { McpLocalView, type McpRuntimeState, type McpUvInstallState } from "./McpLocalView";
 import {
   buildLocalEntry,
   buildRemoteEntry,
@@ -28,6 +28,17 @@ import {
 /** パッケージの初回取得（npx / uvx）を待つ長さ。sidecar 側の上限と同じ 180 秒 */
 export const LOCAL_TEST_TIMEOUT_MS = 180_000;
 
+/** Graphium 専用 uv の取得の状態（サーバーの GET /api/mcp/runtimes の uv） */
+export type McpRuntimeUvStatus = {
+  installable: boolean;
+  installing: boolean;
+  install: { received: number; total: number } | null;
+  installError: string | null;
+};
+
+/** 取得の進み具合を読む間隔（Copilot の取得と同じ） */
+export const UV_POLL_MS = 500;
+
 export type McpConnectFlowProps = {
   existingNames: readonly string[];
   /** 公式レジストリを探す（中身は API の servers 配列のまま返す） */
@@ -38,7 +49,11 @@ export type McpConnectFlowProps = {
     opts?: { timeoutMs?: number },
   ) => Promise<{ ok: true; count: number } | { ok: false; message: string }>;
   /** npx / uvx の場所（見つからなければ null） */
-  getRuntimes: () => Promise<{ npx: string | null; uvx: string | null }>;
+  getRuntimes: () => Promise<{ npx: string | null; uvx: string | null; uv?: McpRuntimeUvStatus }>;
+  /** Graphium 専用の uv の取得を始める（進捗は getRuntimes の uv で読む） */
+  installUv: () => Promise<void>;
+  /** 取得をやめる */
+  cancelUvInstall: () => Promise<void>;
   /** 握手の通った 1 件を登録する */
   onAdded: (entry: McpServerEntry, toolCount: number) => void;
   onAdvanced: () => void;
@@ -60,6 +75,8 @@ export function McpConnectFlow({
   searchRegistry,
   testServer,
   getRuntimes,
+  installUv,
+  cancelUvInstall,
   onAdded,
   onAdvanced,
   onCancel,
@@ -75,18 +92,84 @@ export function McpConnectFlow({
   const [local, setLocal] = useState<LocalOption | null>(null);
   const [runtime, setRuntime] = useState<McpRuntimeState>({ kind: "checking" });
   const [runtimePath, setRuntimePath] = useState<string | null>(null);
+  const [uvInstall, setUvInstall] = useState<McpUvInstallState>({ kind: "unavailable" });
 
   const checkRuntime = async (option: LocalOption) => {
     setRuntime({ kind: "checking" });
     try {
-      const found = (await getRuntimes())[option.runtime];
+      const runtimes = await getRuntimes();
+      const found = runtimes[option.runtime];
       setRuntimePath(found);
       setRuntime(found ? { kind: "found" } : { kind: "missing" });
+      // uv が無く、このパソコン用の配布物があるときだけ「uv を入れる」を出す
+      const uv = runtimes.uv;
+      if (!found && option.runtime === "uvx" && uv?.installable) {
+        setUvInstall(
+          uv.installing
+            ? { kind: "installing", received: uv.install?.received ?? 0, total: uv.install?.total ?? 0 }
+            : { kind: "ready" },
+        );
+      } else {
+        setUvInstall({ kind: "unavailable" });
+      }
     } catch {
       setRuntimePath(null);
       setRuntime({ kind: "missing" });
+      setUvInstall({ kind: "unavailable" });
     }
   };
+
+  const startUvInstall = async () => {
+    setUvInstall({ kind: "installing", received: 0, total: 0 });
+    try {
+      await installUv();
+    } catch (e) {
+      setUvInstall({ kind: "error", message: e instanceof Error ? e.message : String(e) });
+    }
+  };
+
+  const cancelUv = async () => {
+    try {
+      await cancelUvInstall();
+    } catch {
+      /* 次の読み取りで状態が分かる */
+    }
+  };
+
+  // 取得中は 500ms ごとに状態を読む。見つかったら自動で次へ、失敗したらメッセージ、やめたら元の表示
+  const uvInstalling = uvInstall.kind === "installing" && local?.runtime === "uvx";
+  useEffect(() => {
+    if (!uvInstalling) return;
+    let cancelled = false;
+    let inFlight = false;
+    const timer = setInterval(() => {
+      if (inFlight) return;
+      inFlight = true;
+      getRuntimes()
+        .then((runtimes) => {
+          if (cancelled) return;
+          if (runtimes.uvx) {
+            setRuntimePath(runtimes.uvx);
+            setRuntime({ kind: "found" });
+            setUvInstall({ kind: "unavailable" });
+          } else if (runtimes.uv?.installing) {
+            setUvInstall({ kind: "installing", received: runtimes.uv.install?.received ?? 0, total: runtimes.uv.install?.total ?? 0 });
+          } else if (runtimes.uv?.installError) {
+            setUvInstall({ kind: "error", message: runtimes.uv.installError });
+          } else {
+            setUvInstall({ kind: "ready" });
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          inFlight = false;
+        });
+    }, UV_POLL_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [uvInstalling, getRuntimes]);
 
   const pickLocal = (option: LocalOption) => {
     setLocal(option);
@@ -158,6 +241,7 @@ export function McpConnectFlow({
       <McpLocalView
         option={local}
         runtime={runtime}
+        uvInstall={uvInstall}
         values={values}
         phase={phase}
         canConnect={hasRequiredLocalValues(local, values)}
@@ -166,9 +250,14 @@ export function McpConnectFlow({
           if (phase.kind === "error") setPhase({ kind: "idle" });
         }}
         onOpenUrl={openExternal}
-        onBack={() => setLocal(null)}
+        onBack={() => {
+          setLocal(null);
+          setUvInstall({ kind: "unavailable" });
+        }}
         onConnect={() => void connectLocal()}
         onRecheck={() => void checkRuntime(local)}
+        onInstallUv={() => void startUvInstall()}
+        onCancelUvInstall={() => void cancelUv()}
       />
     );
   }

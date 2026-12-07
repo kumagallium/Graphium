@@ -75,7 +75,7 @@ import { getEnabledLocales, LOCALE_DISPLAY_NAMES, useLocale } from "../../i18n";
 import { confirmAction } from "../../ui/confirm-dialog";
 import { toGenerationLanguage } from "../../lib/language";
 import { findReachableAsterism, hasAsterismMcpServer } from "./asterism-mcp-preset";
-import { McpConnectFlow } from "./mcp-connect/McpConnectFlow";
+import { McpConnectFlow, type McpRuntimeUvStatus } from "./mcp-connect/McpConnectFlow";
 import { confirmStdioCommands } from "./confirm-stdio";
 import { maskUrlQuery } from "./mcp-url-display";
 import { needsStdioConfirm } from "./mcp-command-confirm";
@@ -1775,12 +1775,27 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
   );
 
   // 「何をつなぎますか？」の流れ: npx / uvx がこのパソコンのどこにあるか（無ければ null）
-  const getMcpRuntimes = useCallback(async (): Promise<{ npx: string | null; uvx: string | null }> => {
+  const getMcpRuntimes = useCallback(async () => {
     const res = await fetch(`${apiBase()}/mcp/runtimes`);
     if (!res.ok) throw new Error(`runtimes ${res.status}`);
-    const data = (await res.json()) as { npx?: string | null; uvx?: string | null };
-    return { npx: data.npx ?? null, uvx: data.uvx ?? null };
+    const data = (await res.json()) as { npx?: string | null; uvx?: string | null; uv?: McpRuntimeUvStatus };
+    return { npx: data.npx ?? null, uvx: data.uvx ?? null, uv: data.uv };
   }, []);
+
+  // Graphium 専用の uv の取得を始める・やめる（サーバーは application/json だけ受ける）
+  const postMcpUv = useCallback(async (path: "install" | "install/cancel") => {
+    const res = await fetch(`${apiBase()}/mcp/runtimes/uv/${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    if (!res.ok) {
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new Error(data.error ?? `uv ${res.status}`);
+    }
+  }, []);
+  const installMcpUv = useCallback(() => postMcpUv("install"), [postMcpUv]);
+  const cancelMcpUvInstall = useCallback(() => postMcpUv("install/cancel"), [postMcpUv]);
 
   const handleMcpConnected = useCallback(
     (entry: McpServerEntry, toolCount: number) => {
@@ -3842,6 +3857,8 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                     searchRegistry={searchMcpRegistry}
                     testServer={testMcpBeforeAdd}
                     getRuntimes={getMcpRuntimes}
+                    installUv={installMcpUv}
+                    cancelUvInstall={cancelMcpUvInstall}
                     onAdded={handleMcpConnected}
                     onAdvanced={() => setMcpAdvanced(true)}
                     onCancel={resetMcpForm}
