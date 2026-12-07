@@ -16,7 +16,21 @@ describe("collectMcpAppSnapshotFileIdsFromBlocks", () => {
     expect([...collectMcpAppSnapshotFileIdsFromBlocks(blocks as any)].sort()).toEqual(["s-col", "s-top"]);
   });
 
-  it("索引の版は 14 以上（収集の対象を足したので上げた）", () => {
-    expect(CURRENT_MEDIA_INDEX_VERSION).toBeGreaterThanOrEqual(14);
+  it("自作 HTML の htmlFileId も集める（静止画と両方あれば両方、空や別型は無視）", () => {
+    const blocks = [
+      { type: "mcpApp", props: { snapshotFileId: "s-1", htmlFileId: "h-1" } },
+      { type: "mcpApp", props: { htmlFileId: "h-2" } },
+      { type: "mcpApp", props: { htmlFileId: "" } },
+      { type: "paragraph", props: { htmlFileId: "x" } },
+      {
+        type: "columnList",
+        children: [{ type: "column", children: [{ type: "mcpApp", props: { htmlFileId: "h-col" } }] }],
+      },
+    ];
+    expect([...collectMcpAppSnapshotFileIdsFromBlocks(blocks as any)].sort()).toEqual(["h-1", "h-2", "h-col", "s-1"]);
+  });
+
+  it("索引の版は 16 以上（htmlFileId を数えるようにしたので上げた）", () => {
+    expect(CURRENT_MEDIA_INDEX_VERSION).toBeGreaterThanOrEqual(16);
   });
 });

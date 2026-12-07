@@ -30,13 +30,14 @@ import { McpAppSetup, type McpAppSetupDeps } from "./setup";
 import { collectNoteTables } from "./table-columns";
 import { setMcpAppSnapshotUrlResolver } from "./to-markdown";
 import { McpAppAutoLoadContext } from "./auto-load";
+import { HtmlBlockView, HtmlSourcePicker } from "./html-source";
+import { McpAppBlockGate, McpAppExtractButton, snapshotEntry } from "./block-parts";
+
+// ストーリー・既存の呼び出し元向けに、分けた部品もここから出す
+export { McpAppBlockGate, McpAppExtractButton };
 
 // Markdown 書き出しが静止画の URL を引けるよう、素材の索引から解決する
 // （静止画は画像の素材だけ。索引に無い・画像でない素材は出さない）
-function snapshotEntry(fileId: string) {
-  const entry = getLatestMediaIndex()?.media.find((m) => m.fileId === fileId);
-  return entry && entry.type === "image" ? entry : null;
-}
 setMcpAppSnapshotUrlResolver((fileId) => snapshotEntry(fileId)?.url);
 
 /** 静止画（画像の素材）。素材が読めない・画像でないときは何も描かない */
@@ -108,47 +109,6 @@ export function McpAppBlockFallback({
   );
 }
 
-/** 押す前の状態（共有フォルダの他人のノート）: 何のパネルかと入力だけ見せ、「画面を開く」を押したときだけ読み込む */
-export function McpAppBlockGate({
-  server,
-  tool,
-  input,
-  onOpen,
-}: {
-  server: string;
-  tool: string;
-  input?: Record<string, unknown>;
-  onOpen: () => void;
-}) {
-  useLocaleSubscription();
-  const rows = summarizeInput(input);
-  return (
-    <div className="w-full rounded-md border border-border p-2" contentEditable={false}>
-      <div className="mb-1 text-xs text-muted-foreground">
-        {server} · {tool}
-      </div>
-      {rows.length > 0 && (
-        <dl className="mb-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
-          {rows.map(([k, v]) => (
-            <div key={k} className="contents">
-              <dt className="text-muted-foreground font-mono">{k}</dt>
-              <dd className="text-foreground break-all">{v}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-      <div className="text-xs text-muted-foreground">{t("mcpApp.gateNote")}</div>
-      <button
-        type="button"
-        onClick={onOpen}
-        className="mt-1.5 rounded border border-border px-2 py-0.5 text-xs text-foreground hover:bg-muted"
-      >
-        {t("mcpApp.gateOpen")}
-      </button>
-    </div>
-  );
-}
-
 /**
  * 設定の状態が使う、実アプリの一覧・呼び出し・表の取り出し（有効なサーバーだけ選べる）。
  * 「AI に頼む」は AI のモデルが登録されているときだけ（無ければ欄を出さず、今までどおり画面で入れる）。
@@ -185,83 +145,6 @@ export function McpAppAiFillNote({ fill }: { fill: McpAppAiFill }) {
   );
 }
 
-/**
- * 「表をノートに取り出す」など: 道具の結果を、ブロックの下に普通の表・画像・段落として置く。
- * 取り出せるものが無い結果（エラー・音声だけ・結果を残していない等）ではボタンを出さない
- */
-export function McpAppExtractButton({
-  props,
-  tool,
-  editor,
-  blockId,
-  imageOverride,
-}: {
-  props: Record<string, unknown>;
-  tool: string;
-  editor: any;
-  blockId: string;
-  /** ストーリー・テスト用（素材の索引を引かずに静止画を渡す） */
-  imageOverride?: ExtractImage | null;
-}) {
-  const [state, setState] = useState<"idle" | "done" | "failed">("idle");
-  const parts = useMemo(
-    () => resultPartsFromProps(props, { keyValueHeaders: [t("mcpApp.result.key"), t("mcpApp.result.value")] }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [props.result, props.resultOmitted],
-  );
-  const snapshotFileId = typeof props.snapshotFileId === "string" ? props.snapshotFileId : "";
-  // 素材の索引は後から届くことがあるので、控えずに描くたびに引く（1 件の検索で軽い）
-  let image: ExtractImage | null = null;
-  if (imageOverride !== undefined) image = imageOverride;
-  else {
-    const entry = snapshotFileId ? snapshotEntry(snapshotFileId) : null;
-    if (entry?.url) image = { url: entry.url, name: entry.name ?? "" };
-  }
-  const kind = extractKindOf(parts, image);
-  if (!kind) return null;
-  const cut = extractTruncation(parts);
-
-  const onClick = () => {
-    try {
-      const blocks = extractBlocksFor(parts, image);
-      const inserted = editor.insertBlocks(blocks, blockId, "after");
-      // 表には道具の名前を付ける（チャートや計算から名前で指せるように）
-      const first = Array.isArray(inserted) ? inserted[0] : undefined;
-      if (parts.table && first?.type === "table" && first.id) {
-        getMcpAppTableCaptionCallback(editor)?.(first.id, tool);
-      }
-      setState("done");
-    } catch (err) {
-      console.warn("MCP アプリの結果をノートに取り出せませんでした:", err);
-      setState("failed");
-    }
-  };
-
-  return (
-    <>
-      {/* 置いたあとは押せなくする（続けて押して同じ表を二重に入れない）。入力を変えて描き直すと戻る */}
-      <button
-        type="button"
-        onClick={onClick}
-        disabled={state === "done"}
-        title={t("mcpApp.extract.hint")}
-        className="underline hover:text-foreground disabled:no-underline disabled:opacity-60 disabled:hover:text-muted-foreground"
-        data-test="mcpAppExtract"
-      >
-        {t(`mcpApp.extract.${kind}`)}
-      </button>
-      {state === "done" && (
-        <span role="status">
-          {cut
-            ? t("mcpApp.extract.doneTruncated", { rows: String(cut.rows), columns: String(cut.columns) })
-            : t("mcpApp.extract.done")}
-        </span>
-      )}
-      {state === "failed" && <span role="alert">{t("mcpApp.extract.failed")}</span>}
-    </>
-  );
-}
-
 /** ブロック本体（見出し + パネル）。ストーリーとテストから直接描けるよう spec と分ける */
 export function McpAppBlockView({
   props,
@@ -291,6 +174,11 @@ export function McpAppBlockView({
   const serverEmpty = typeof props.server !== "string" || props.server === "";
   // 読み取り専用のエディタ（アーカイブ・ゴミ箱・修復して開いたノートなど）では出さない
   const canSetup = autoLoad && !!editor && !!blockId && editor.isEditable !== false;
+  // 自作の HTML（カスタムブロック）。素材の HTML を MCP アプリと同じ枠で描く（html-source.tsx）
+  const isHtml = props.source === "html" && typeof props.htmlFileId === "string" && props.htmlFileId !== "";
+  if (isHtml) {
+    return <HtmlBlockView props={props} editor={editor} blockId={blockId} canEdit={canSetup} />;
+  }
 
   // 設定の状態（server が空、または「入力を変える」を押したとき）。他人のノートでは出さない
   if (serverEmpty || (editing && canSetup)) {
@@ -303,6 +191,8 @@ export function McpAppBlockView({
     }
     return (
       <div className="w-full rounded-md border border-border p-2" contentEditable={false}>
+        {/* 置いた直後（まだ何も選んでいない）は、自作の HTML も選べる */}
+        {serverEmpty && <HtmlSourcePicker editor={editor} blockId={blockId!} />}
         <div className="mb-1 text-xs text-muted-foreground">{t("mcpApp.setup.title")}</div>
         <McpAppSetup
           deps={setupDeps ?? liveSetupDeps(editor)}
@@ -380,6 +270,12 @@ export const McpAppBlock = createReactBlockSpec(
       snapshotFileId: { default: "" },
       /** 「AI に頼む」で入力を埋めたときの記録（JSON 文字列: 一言・モデル・埋めた引数・時刻。無ければ ""） */
       aiFill: { default: "" },
+      /** 画面の出どころ（"" か "server" は MCP サーバーの道具、"html" は素材として保存した自作の HTML） */
+      source: { default: "" },
+      /** 自作の HTML の素材の id（source が "html" のとき） */
+      htmlFileId: { default: "" },
+      /** 結果を残したときの HTML の中身の SHA-256（素材があとで書き換わったら分かるように） */
+      htmlSha256: { default: "" },
     },
     content: "none" as const,
   },
@@ -390,7 +286,8 @@ export const McpAppBlock = createReactBlockSpec(
     // 書き出し（HTML・クリップボード）には枠を持ち込まない。見出しと静止画の説明だけ
     toExternalHTML: (props) => (
       <p>
-        <strong>{String(props.block.props.tool)}</strong>（{String(props.block.props.server)}）
+        <strong>{String(props.block.props.tool)}</strong>
+        {props.block.props.server ? `（${String(props.block.props.server)}）` : ""}
       </p>
     ),
   },

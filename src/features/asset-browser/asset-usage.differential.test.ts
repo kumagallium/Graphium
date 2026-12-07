@@ -215,7 +215,7 @@ function fullPage(prefix: string): unknown[] {
     blk(`${prefix}dt3`, "dataTable", { source: tableSource("f-d3") }),
     blk(`${prefix}mt`, "meetingTranscript", { fileId: "f-a", minutesNoteId: "n-1", memoNoteIds: JSON.stringify(["n-2"]) }),
     blk(`${prefix}ch`, "chart", { config: chartConfig("f-c1", "f-c2"), sourceBlockId: "" }),
-    blk(`${prefix}mc`, "mcpApp", { snapshotFileId: "f-s" }),
+    blk(`${prefix}mc`, "mcpApp", { snapshotFileId: "f-s", htmlFileId: "f-h" }),
     blk(`${prefix}sc`, "sharedCitation", { sharedId: "sh", citedHash: "h", citedAt: "x", entryType: "note" }),
     blk(`${prefix}bk`, "bookmark", { url: "https://bm.example/", title: "b" }, { content: [lk("https://bm.example/"), lk("https://a.example/")] }),
     blk(`${prefix}cl`, "columnList", {}, {
@@ -345,6 +345,7 @@ describe("突き合わせ (b): 合成した文書", () => {
       mkDoc([[blk("d", "dataTable", { source: JSON.stringify({ kind: "delimited-file", fileName: "a.csv", importedAt: "x", options: OPT, derivation: "x" }) })]]),
       mkDoc([[blk("m", "meetingTranscript", { fileId: 5 })]]),
       mkDoc([[blk("m", "mcpApp", { snapshotFileId: 5 })]]),
+      mkDoc([[blk("m", "mcpApp", { htmlFileId: 5 })]]),
       mkDoc([[blk("c", "chart", { config: 5 })]]),
       mkDoc([[blk("p", "paragraph", {}, { content: [img(5 as never)] })]]),
       // 前の読み方は配列を push(...) で広げるので、巨大な本文では RangeError になりうる
@@ -583,7 +584,10 @@ function genBlock(r: R, depth: number): unknown {
   if (chance(r, 0.8)) props.url = gpick(r, G_URLS);
   if (type === "dataTable") props.source = tableSource(chance(r, 0.7) ? gpick(r, G_FILES) : undefined, chance(r, 0.5) ? gpick(r, G_FILES) : undefined);
   if (type === "meetingTranscript") props.fileId = chance(r, 0.8) ? gpick(r, G_FILES) : undefined;
-  if (type === "mcpApp") props.snapshotFileId = chance(r, 0.8) ? gpick(r, G_FILES) : undefined;
+  if (type === "mcpApp") {
+    props.snapshotFileId = chance(r, 0.8) ? gpick(r, G_FILES) : undefined;
+    props.htmlFileId = chance(r, 0.5) ? gpick(r, G_FILES) : undefined;
+  }
   if (type === "chart") props.config = chartConfig(...Array.from({ length: Math.floor(r() * 3) }, () => gpick(r, G_FILES)));
   const b: Record<string, unknown> = { id: `g${blockSeq++}`, type, props, children: [] };
   const content = genContent(r);
