@@ -19,7 +19,7 @@ import { buildCorpus, docsOf, fileOf, type Route } from "../../test-support/rela
 import { useFixedClock } from "../../test-support/relation-corpus/golden/golden-helpers";
 import { extractNoteRelations } from "../relations/extract-note-relations";
 import { buildIndexEntry, buildIndexEntryWith, legacyOutgoingLinks, type NoteIndexEntry } from "./index-file";
-import { hasWellFormedIndexLinkFields, outgoingLinksFromRelations } from "./index-links-from-relations";
+import { hasWellFormedIndexLinkFields, INDEX_LINK_SITES, outgoingLinksFromRelations } from "./index-links-from-relations";
 
 useFixedClock();
 const corpus = buildCorpus();
@@ -36,7 +36,7 @@ type LinksOf = (noteId: string, doc: GraphiumDocument) => NoteIndexEntry["outgoi
 /** 前の読み方（buildIndexEntry が作っていた線そのもの） */
 const legacyLinks: LinksOf = (_n, d) => legacyOutgoingLinks(d);
 /** 判定を無視して、新しい経路を直接呼ぶ（本番と同じく、ブロックの中身は読まない） */
-const directLinks: LinksOf = (n, d) => outgoingLinksFromRelations(extractNoteRelations(n, d, { blockContents: false }), !!d.pages[0]?.tableMeta);
+const directLinks: LinksOf = (n, d) => outgoingLinksFromRelations(extractNoteRelations(n, d, { blockContents: false, sites: INDEX_LINK_SITES }), !!d.pages[0]?.tableMeta);
 
 const FILE = { id: "x", name: "x.graphium.json", modifiedTime: "2026-01-01T00:00:00.000Z", createdTime: "2026-01-01T00:00:00.000Z" };
 

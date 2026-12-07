@@ -24,7 +24,7 @@ import { allSettledWithLimit, FILE_LOAD_CONCURRENCY } from "../../lib/async-pool
 import { normalizeSourceDateKind, normalizeStoredSourceDate } from "../../lib/source-date";
 import { isHumanActivityType } from "../document-provenance/tracker";
 import { extractNoteRelations } from "../relations/extract-note-relations";
-import { hasWellFormedIndexLinkFields, outgoingLinksFromRelations } from "./index-links-from-relations";
+import { hasWellFormedIndexLinkFields, INDEX_LINK_SITES, outgoingLinksFromRelations } from "./index-links-from-relations";
 
 // ── 型定義 ──
 
@@ -702,7 +702,7 @@ export function legacyOutgoingLinks(doc: GraphiumDocument): NoteIndexEntry["outg
 /** 本番の outgoingLinks。形が整っていれば関係の抽出から、そうでなければ前の読み方 */
 function outgoingLinksOf(noteId: string, doc: GraphiumDocument): NoteIndexEntry["outgoingLinks"] {
   if (!hasWellFormedIndexLinkFields(doc)) return legacyOutgoingLinks(doc);
-  return outgoingLinksFromRelations(extractNoteRelations(noteId, doc, { blockContents: false }), !!doc.pages[0]?.tableMeta);
+  return outgoingLinksFromRelations(extractNoteRelations(noteId, doc, { blockContents: false, sites: INDEX_LINK_SITES }), !!doc.pages[0]?.tableMeta);
 }
 
 export function buildIndexEntry(

@@ -84,14 +84,24 @@ function refFromId(id: string): { ref: RelationRef; prefixed: boolean } {
  * ブロックの関係は出力の末尾に並ぶので、返るのは「既定の出力から、末尾のブロックの分を除いたもの」と同じ
  * （ほかの関係の中身・順・ordinal は変わらない）。ブロックを見ない読み手（一覧の索引の線など）が、
  * 大きなノートで全ブロックを歩く費用を払わないためのもの
+ *
+ * opts.sites を渡すと、その site の関係だけを返す。返るのは「既定の出力を sites.has(r.site) で絞ったもの」と
+ * 完全に同じ（順・ordinal・pageIndex・attrs も変わらない。ordinal は site ごとに数えるため）。
+ * 出力を後で絞るのではなく、指定されていない site の節は欄を読みも歩きもしない
+ * （eachPage の周回・structuredClone・活動や版の周回・wikiMeta や documentProvenance の欄の読み出しも飛ばす）。
+ * 空集合なら何も読まず空配列を返す。blockContents: false との組み合わせは false が勝つ
+ * （sites にブロックの site があっても、blockContents: false ならブロックは歩かない）
  */
 export function extractNoteRelations(
   noteId: string,
   doc: GraphiumDocument,
-  opts: { blockContents?: boolean } = {},
+  opts: { blockContents?: boolean; sites?: ReadonlySet<RelationSite> } = {},
 ): Relation[] {
   const out: Relation[] = [];
   if (!isRec(doc)) return out;
+  const sites = opts.sites;
+  // この site を読むか（sites が無ければ全部読む）
+  const want = (site: RelationSite): boolean => !sites || sites.has(site);
   const d = doc as unknown as Rec;
   const self: RelationRef = { kind: "note", id: noteId };
   const counters = new Map<string, number>();
@@ -127,14 +137,14 @@ export function extractNoteRelations(
   };
 
   // ── doc.derivedFromNoteId ──
-  if (isStr(d.derivedFromNoteId)) {
+  if (want("doc.derivedFromNoteId") && isStr(d.derivedFromNoteId)) {
     emit("doc.derivedFromNoteId", "derivedFrom", self, { kind: "note", id: d.derivedFromNoteId }, {
       attrs: isStr(d.derivedFromBlockId) ? { blockId: d.derivedFromBlockId } : {},
     });
   }
 
   // ── doc.templateFrom（共有 > 個人 > 公式。indexTemplateFrom と同じ選び方） ──
-  if (isRec(d.templateFrom)) {
+  if (want("doc.templateFrom") && isRec(d.templateFrom)) {
     const t = d.templateFrom;
     let to: RelationRef | null = null;
     if (isStr(t.sharedId)) to = { kind: "template", id: t.sharedId, templateKind: "shared" };
@@ -150,7 +160,7 @@ export function extractNoteRelations(
   }
 
   // ── doc.forkedFrom ──
-  if (isRec(d.forkedFrom) && isStr(d.forkedFrom.sharedId)) {
+  if (want("doc.forkedFrom") && isRec(d.forkedFrom) && isStr(d.forkedFrom.sharedId)) {
     emit("doc.forkedFrom", "forkedFrom", self, { kind: "shared", id: d.forkedFrom.sharedId }, {
       crossesBoundary: true,
       // 作者の名前・メールは関係に流さない（受け渡しの照合に要るのは ID・ハッシュ・日時だけ）
@@ -159,7 +169,7 @@ export function extractNoteRelations(
   }
 
   // ── doc.importSource ──
-  if (isRec(d.importSource) && isStr(d.importSource.contentHash)) {
+  if (want("doc.importSource") && isRec(d.importSource) && isStr(d.importSource.contentHash)) {
     emit("doc.importSource", "importedFrom", self, { kind: "import", contentHash: d.importSource.contentHash }, {
       crossesBoundary: true,
       attrs: pick(d.importSource, ["path", "importedAt"]),
@@ -167,17 +177,17 @@ export function extractNoteRelations(
   }
 
   // ── doc.sourceUrl / sourcePdfFileId / sourceDocumentFileId / sourceTextFileId ──
-  if (isStr(d.sourceUrl)) {
+  if (want("doc.sourceUrl") && isStr(d.sourceUrl)) {
     emit("doc.sourceUrl", "primarySource", self, { kind: "external", url: d.sourceUrl }, {
       attrs: pick(d, ["sourceTitle", "sourceFetchedAt"]),
     });
   }
-  if (isStr(d.sourcePdfFileId)) {
+  if (want("doc.sourcePdfFileId") && isStr(d.sourcePdfFileId)) {
     emit("doc.sourcePdfFileId", "primarySource", self, { kind: "asset", id: d.sourcePdfFileId, assetKind: "pdf" }, {
       attrs: pick(d, ["sourcePdfName"]),
     });
   }
-  if (isStr(d.sourceDocumentFileId)) {
+  if (want("doc.sourceDocumentFileId") && isStr(d.sourceDocumentFileId)) {
     emit(
       "doc.sourceDocumentFileId",
       "primarySource",
@@ -186,12 +196,12 @@ export function extractNoteRelations(
       { attrs: pick(d, ["sourceDocumentName"]) },
     );
   }
-  if (isStr(d.sourceTextFileId)) {
+  if (want("doc.sourceTextFileId") && isStr(d.sourceTextFileId)) {
     emit("doc.sourceTextFileId", "primarySource", self, { kind: "asset", id: d.sourceTextFileId, assetKind: "text" });
   }
 
   // ── doc.citedAssetFileIds（"url:<URL>" の形は external） ──
-  for (const v of asArray(d.citedAssetFileIds)) {
+  for (const v of want("doc.citedAssetFileIds") ? asArray(d.citedAssetFileIds) : []) {
     if (!isStr(v)) continue;
     const p = parseExternalSource(v);
     if (p && p.kind === "url" && p.key) {
@@ -202,17 +212,17 @@ export function extractNoteRelations(
   }
 
   // ── doc.partOfPlanNoteId ──
-  if (isStr(d.partOfPlanNoteId)) {
+  if (want("doc.partOfPlanNoteId") && isStr(d.partOfPlanNoteId)) {
     emit("doc.partOfPlanNoteId", "partOfPlan", self, { kind: "note", id: d.partOfPlanNoteId });
   }
 
   // ── doc.noteContexts（フォルダ。trim・重複除去は読み手の仕事） ──
-  for (const v of asArray(d.noteContexts)) {
+  for (const v of want("doc.noteContexts") ? asArray(d.noteContexts) : []) {
     if (isStr(v)) emit("doc.noteContexts", "inFolder", self, { kind: "folder", name: v });
   }
 
   // ── doc.sharedRef ──
-  if (isRec(d.sharedRef) && isStr(d.sharedRef.id)) {
+  if (want("doc.sharedRef") && isRec(d.sharedRef) && isStr(d.sharedRef.id)) {
     const s = d.sharedRef;
     const sharedId = s.id as string;
     emit("doc.sharedRef", "sharedAs", self, { kind: "shared", id: sharedId }, {
@@ -225,7 +235,7 @@ export function extractNoteRelations(
   }
 
   // ── doc.noteLinks ──
-  for (const link of asArray(d.noteLinks)) {
+  for (const link of want("doc.noteLinks") ? asArray(d.noteLinks) : []) {
     if (!isRec(link) || !isStr(link.targetNoteId)) continue;
     const from: RelationRef = isStr(link.sourceBlockId)
       ? { kind: "block", noteId, id: link.sourceBlockId }
@@ -236,7 +246,7 @@ export function extractNoteRelations(
   }
 
   // ── page.provLinks ──
-  eachPage((page, pageIndex) => {
+  if (want("page.provLinks")) eachPage((page, pageIndex) => {
     for (const link of asArray(page.provLinks)) {
       if (!isRec(link)) continue;
       const crossNote = isStr(link.targetNoteId) && link.targetNoteId !== noteId;
@@ -278,7 +288,7 @@ export function extractNoteRelations(
   });
 
   // ── page.knowledgeLinks ──
-  eachPage((page, pageIndex) => {
+  if (want("page.knowledgeLinks")) eachPage((page, pageIndex) => {
     for (const link of asArray(page.knowledgeLinks)) {
       if (!isRec(link) || !isStr(link.targetNoteId)) continue;
       const { ref, prefixed } = refFromId(link.targetNoteId);
@@ -302,7 +312,7 @@ export function extractNoteRelations(
   });
 
   // ── page.links（古い形。version 1） ──
-  eachPage((page, pageIndex) => {
+  if (want("page.links")) eachPage((page, pageIndex) => {
     for (const link of asArray(page.links)) {
       if (!isRec(link)) continue;
       let to: RelationRef | null = null;
@@ -333,6 +343,7 @@ export function extractNoteRelations(
     pick_: (page: Rec) => Rec,
     linksOf: (v: unknown) => Rec,
   ) => {
+    if (!want(site)) return;
     eachPage((page, pageIndex) => {
       for (const [tableBlockId, v] of Object.entries(pick_(page))) {
         for (const [key, target] of Object.entries(linksOf(v))) {
@@ -347,7 +358,7 @@ export function extractNoteRelations(
 
   // ── page.tableMeta[blockId].source（と derivation） ──
   // attrs.tableIndex は Object.entries(page.tableMeta) の中の位置（読み手が表ごとの順を戻すのに使う）
-  eachPage((page, pageIndex) => {
+  if (want("page.tableMeta.source")) eachPage((page, pageIndex) => {
     for (const [tableIndex, [blockId, meta]] of Object.entries(asRec(page.tableMeta)).entries()) {
       const src = asRec(asRec(meta).source);
       if (!isStr(src.fileId)) continue;
@@ -361,7 +372,7 @@ export function extractNoteRelations(
       });
     }
   });
-  eachPage((page, pageIndex) => {
+  if (want("page.tableMeta.source.derivation")) eachPage((page, pageIndex) => {
     for (const [tableIndex, [blockId, meta]] of Object.entries(asRec(page.tableMeta)).entries()) {
       const der = asRec(asRec(asRec(meta).source).derivation);
       if (!isStr(der.fromFileId)) continue;
@@ -382,7 +393,7 @@ export function extractNoteRelations(
   });
 
   // ── page.memoQuotes ──
-  eachPage((page, pageIndex) => {
+  if (want("page.memoQuotes")) eachPage((page, pageIndex) => {
     for (const [blockId, q] of Object.entries(asRec(page.memoQuotes))) {
       const quote = asRec(q);
       if (!isStr(quote.captureId)) continue;
@@ -394,8 +405,21 @@ export function extractNoteRelations(
   });
 
   // ── wikiMeta ──
-  const wm = asRec(d.wikiMeta);
-  for (const v of asArray(wm.derivedFromNotes)) {
+  // wikiMeta の欄は、読む site が 1 つでもあるときだけ読む（getter のある文書でも触らない）
+  const wikiSites: readonly RelationSite[] = [
+    "wikiMeta.derivedFromNotes",
+    "wikiMeta.derivedFromClaims",
+    "wikiMeta.derivedFromChats",
+    "wikiMeta.citedKnowledgeIds",
+    "wikiMeta.topicIds",
+    "wikiMeta.conflictsWith",
+    "wikiMeta.relatedAtoms",
+    "wikiMeta.reconciledWith",
+  ];
+  const wm = wikiSites.some(want) ? asRec(d.wikiMeta) : {};
+  // 各欄は、その site を読むときだけ読む
+  const wmField = (site: RelationSite, key: string): unknown => (want(site) ? wm[key] : undefined);
+  for (const v of asArray(wmField("wikiMeta.derivedFromNotes", "derivedFromNotes"))) {
     if (!isStr(v)) continue;
     const { ref, prefixed } = refFromId(v);
     emit("wikiMeta.derivedFromNotes", "source", self, ref, { attrs: prefixed ? { rawId: v } : {} });
@@ -405,12 +429,12 @@ export function extractNoteRelations(
       if (isStr(v)) emit(site, type, self, { kind: "note", id: v });
     }
   };
-  plainIds("wikiMeta.derivedFromClaims", "abstractedFrom", wm.derivedFromClaims);
-  for (const v of asArray(wm.derivedFromChats)) {
+  plainIds("wikiMeta.derivedFromClaims", "abstractedFrom", wmField("wikiMeta.derivedFromClaims", "derivedFromClaims"));
+  for (const v of asArray(wmField("wikiMeta.derivedFromChats", "derivedFromChats"))) {
     if (isStr(v)) emit("wikiMeta.derivedFromChats", "fromChat", self, { kind: "chat", id: v });
   }
-  plainIds("wikiMeta.citedKnowledgeIds", "citedKnowledge", wm.citedKnowledgeIds);
-  plainIds("wikiMeta.topicIds", "memberOf", wm.topicIds);
+  plainIds("wikiMeta.citedKnowledgeIds", "citedKnowledge", wmField("wikiMeta.citedKnowledgeIds", "citedKnowledgeIds"));
+  plainIds("wikiMeta.topicIds", "memberOf", wmField("wikiMeta.topicIds", "topicIds"));
 
   // 文字列、またはオブジェクト（ID の欄 atomId を型で確かめて読み、残りは attrs）
   const atomRefs = (site: RelationSite, type: RelationType, value: unknown) => {
@@ -423,13 +447,16 @@ export function extractNoteRelations(
       }
     }
   };
-  atomRefs("wikiMeta.conflictsWith", "conflictsWith", wm.conflictsWith);
-  atomRefs("wikiMeta.relatedAtoms", "relatedTo", wm.relatedAtoms);
-  atomRefs("wikiMeta.reconciledWith", "reconciledWith", wm.reconciledWith);
+  atomRefs("wikiMeta.conflictsWith", "conflictsWith", wmField("wikiMeta.conflictsWith", "conflictsWith"));
+  atomRefs("wikiMeta.relatedAtoms", "relatedTo", wmField("wikiMeta.relatedAtoms", "relatedAtoms"));
+  atomRefs("wikiMeta.reconciledWith", "reconciledWith", wmField("wikiMeta.reconciledWith", "reconciledWith"));
 
   // ── documentProvenance ──
-  const prov = asRec(d.documentProvenance);
-  for (const act of asArray(prov.activities)) {
+  const wantUsed = want("documentProvenance.activities.used");
+  const wantPaper = want("documentProvenance.revisions.paperInputs");
+  const wantVoice = want("documentProvenance.revisions.voiceInputs");
+  const prov = wantUsed || wantPaper || wantVoice ? asRec(d.documentProvenance) : {};
+  for (const act of wantUsed ? asArray(prov.activities) : []) {
     if (!isRec(act)) continue;
     for (const v of asArray(act.used)) {
       if (!isStr(v)) continue;
@@ -446,6 +473,7 @@ export function extractNoteRelations(
     ["documentProvenance.revisions.paperInputs", "paperInputs", "paper"],
     ["documentProvenance.revisions.voiceInputs", "voiceInputs", "voice"],
   ] as const) {
+    if (!want(site)) continue;
     // attrs.revisionIndex は prov.revisions の中の位置（読み手が版ごとの順を戻すのに使う）
     for (const [revisionIndex, rev] of asArray(prov.revisions).entries()) {
       if (!isRec(rev)) continue;
@@ -464,9 +492,10 @@ export function extractNoteRelations(
   }
 
   // ── ブロックの中身（全ページのブロックを children まで 1 回歩き、site 順に出す） ──
-  if (opts.blockContents === false) return out;
+  if (opts.blockContents === false || !BLOCK_SITES.some(want)) return out;
   const blockBuckets = collectBlockRelations(noteId, asArray(d.pages), self);
   for (const site of BLOCK_SITES) {
+    if (!want(site)) continue;
     for (const r of blockBuckets.get(site) ?? []) {
       emit(site, r.type, r.from, r.to, { pageIndex: r.pageIndex, crossesBoundary: r.crossesBoundary, attrs: r.attrs });
     }

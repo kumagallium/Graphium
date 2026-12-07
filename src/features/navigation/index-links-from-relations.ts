@@ -8,10 +8,20 @@
 // このファイルは index-file.ts を import しない（型だけ import type）。
 // 形が整っていない文書は、index-file.ts の buildIndexEntry が前の読み方へ回す。
 
-import type { Relation } from "../../lib/prov-types";
+import type { Relation, RelationSite } from "../../lib/prov-types";
 import type { NoteIndexEntry } from "./index-file";
 
 const idOf = (r: { to: object }): string => (r.to as unknown as { id: string }).id;
+
+/** outgoingLinksFromRelations が読む site（抽出の opts.sites に渡す。これ以外の欄は読みも歩きもしない） */
+export const INDEX_LINK_SITES: ReadonlySet<RelationSite> = new Set<RelationSite>([
+  "page.provLinks",
+  "page.knowledgeLinks",
+  "page.tableMeta.noteLinks",
+  "page.indexTables",
+  "doc.derivedFromNoteId",
+  "doc.noteLinks",
+]);
 
 /** 読み手が先頭ページだけを読むための絞り込み（pageIndex を持たない欄は通す） */
 const onFirstPage = (r: Relation) => r.pageIndex === undefined || r.pageIndex === 0;

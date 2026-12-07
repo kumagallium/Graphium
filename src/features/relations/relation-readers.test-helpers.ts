@@ -6,10 +6,7 @@
 // 絞らないので、読み手の側で再現する）。次の段で読み手を関係の上に乗せ替えるとき、
 // この癖の一覧がそのまま移す先の仕様になる。
 
-import type { GraphiumDocument } from "../../lib/document-types";
 import type { Relation } from "../../lib/prov-types";
-import type { LineageEdge } from "../prov-graph/lineage";
-import type { ProvGraphReader } from "../prov-graph/reader";
 
 const idOf = (r: { to: object }): string => (r.to as unknown as { id: string }).id;
 
@@ -85,49 +82,6 @@ export { mediaMapFromRelations } from "../asset-browser/asset-usage-from-relatio
 
 // ── 3. 来歴（lineage.ts）の上流 ──
 
-/**
- * upstreamOf（本体が読めるとき）。
- * 読み手の癖: provLinks は全ページ・targetNoteId があり自分宛でないものだけ・（相手, 元ブロック, 相手ブロック）で畳む／
- * 派生元は自分宛なら出さない／元資料は AI 生成のページ（source === "ai"）では出さない・pdf → document → url の順で
- * 「接頭辞:ID」の形にし、題は reader から引く（テキストの元（sourceTextFileId）は出さない）。
- */
-export function upstreamFromRelations(noteId: string, doc: GraphiumDocument, rels: Relation[], r: ProvGraphReader): LineageEdge[] {
-  const edges: LineageEdge[] = [];
-  const seen = new Set<string>();
-  for (const rel of rels.filter((x) => x.site === "page.provLinks")) {
-    const target = rel.attrs?.targetNoteId as string | undefined;
-    if (!target || target === noteId) continue;
-    const sourceBlockId = rel.from.kind === "block" ? rel.from.id : "";
-    const targetBlockId = rel.attrs?.targetBlockId as string;
-    const key = `${target}:${sourceBlockId}:${targetBlockId}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    edges.push({
-      noteId: target,
-      title: (rel.attrs?.targetNoteTitle as string) ?? "",
-      type: rel.attrs?.linkType as LineageEdge["type"],
-      layer: "prov",
-      sourceBlockId,
-      targetBlockId,
-      stepTitle: rel.attrs?.targetStepTitle as string | undefined,
-      entityLabel: rel.attrs?.targetEntityLabel as string | undefined,
-      createdBy: rel.attrs?.createdBy as string | undefined,
-    });
-  }
-  for (const rel of rels.filter((x) => x.site === "doc.derivedFromNoteId")) {
-    const id = idOf(rel);
-    if (id === noteId) continue;
-    const blockId = (rel.attrs?.blockId as string) ?? "";
-    edges.push({ noteId: id, title: "", type: "derived_from", layer: "prov", sourceBlockId: blockId, targetBlockId: blockId });
-  }
-  if (doc.source !== "ai") {
-    for (const site of ["doc.sourcePdfFileId", "doc.sourceDocumentFileId", "doc.sourceUrl"]) {
-      for (const rel of rels.filter((x) => x.site === site)) {
-        const to = rel.to;
-        const id = to.kind === "external" ? `url:${to.url}` : to.kind === "asset" ? `${to.assetKind}:${to.id}` : "";
-        edges.push({ noteId: id, title: r.sourceTitle(id), type: "used", layer: "prov", sourceBlockId: "", targetBlockId: "" });
-      }
-    }
-  }
-  return edges;
-}
+// upstreamFromRelations は本番へ移した（prov-graph/lineage-from-relations.ts）。
+// 既存のテストの import を変えないよう、ここからも出す
+export { upstreamFromRelations } from "../prov-graph/lineage-from-relations";
