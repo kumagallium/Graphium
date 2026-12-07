@@ -114,46 +114,9 @@ export function blockAssetIdsFromRelations(rels: Relation[]): Set<string> {
   return ids;
 }
 
-type BlockNode = { id: string; urls: string[]; links: string[]; children: Map<number, BlockNode> };
-
-/**
- * extractMediaFromBlocks(先頭ページのブロック) を、関係だけから作り直す（Map の並び順・blockId まで）。
- * 読み手の癖: 先頭ページだけ／ブロックを順に見て、素材ブロックの url は上書きで set／そのブロック直下の
- * リンク（direct）は未登録のときだけ set／そのあと子の結果を全部上書きで set（子の中も同じ規則）。
- * blockPath から木を組み直して同じ手順を踏む。
- */
-export function mediaMapFromRelations(rels: Relation[]): Map<string, string> {
-  const root = new Map<number, BlockNode>();
-  for (const r of rels) {
-    if (r.pageIndex !== 0) continue;
-    const isUrl = r.site === "block.props.url";
-    const isLink = r.site === "block.inlineLink" && r.attrs?.direct === true;
-    if (!isUrl && !isLink) continue;
-    const path = r.attrs?.blockPath as number[];
-    let level = root;
-    let node: BlockNode | undefined;
-    for (const i of path) {
-      node = level.get(i);
-      if (!node) level.set(i, (node = { id: "", urls: [], links: [], children: new Map() }));
-      level = node.children;
-    }
-    node!.id = r.from.kind === "block" ? r.from.id : "";
-    if (r.to.kind !== "url") continue;
-    const url = r.to.url;
-    (isUrl ? node!.urls : node!.links).push(url);
-  }
-  const build = (level: Map<number, BlockNode>): Map<string, string> => {
-    const map = new Map<string, string>();
-    for (const i of [...level.keys()].sort((x, y) => x - y)) {
-      const node = level.get(i)!;
-      for (const url of node.urls) map.set(url, node.id);
-      for (const url of node.links) if (!map.has(url)) map.set(url, node.id);
-      for (const [url, id] of build(node.children)) map.set(url, id);
-    }
-    return map;
-  };
-  return build(root);
-}
+// mediaMapFromRelations（extractMediaFromBlocks の再現）は本番へ移した（asset-browser/asset-usage-from-relations.ts）。
+// 既存のテストの import を変えないよう、ここからも出す
+export { mediaMapFromRelations } from "../asset-browser/asset-usage-from-relations";
 
 // ── 3. 来歴（lineage.ts）の上流 ──
 

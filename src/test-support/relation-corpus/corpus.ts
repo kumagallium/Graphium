@@ -7,7 +7,7 @@
 // migrateToLatest を selfId つきで通したもの）の 2 通りで取り出せる。どちらが読み手に届くかは、
 // 本番の呼び出し元で違う（アプリ: 移行済み / MCP: 生のまま）。
 
-import { collectSourceAssetFileIdsFromDoc, extractMediaFromBlocks, syncUsedIn } from "../../features/asset-browser/media-index";
+import { collectAssetUsage, syncUsedIn } from "../../features/asset-browser/media-index";
 import type { MediaIndex } from "../../features/asset-browser/media-index";
 import type { CaptureIndex } from "../../features/mobile-capture/capture-store";
 import { buildIndexEntry, INDEX_SCHEMA_VERSION } from "../../features/navigation/index-file";
@@ -85,9 +85,9 @@ export function buildCorpus(): Corpus {
   for (const c of migrated) {
     const page = c.doc.pages?.[0];
     if (!page) continue;
-    const mediaMap = extractMediaFromBlocks(page.blocks ?? []);
-    const refs = collectSourceAssetFileIdsFromDoc(c.doc as never);
-    mediaIndex = syncUsedIn(mediaIndex, c.dir === "wiki" ? `wiki:${c.id}` : c.id, c.doc.title, mediaMap, refs);
+    const usageNoteId = c.dir === "wiki" ? `wiki:${c.id}` : c.id;
+    const { mediaMap, docRefIds } = collectAssetUsage(usageNoteId, c.doc, { nullishBlocksOnly: true });
+    mediaIndex = syncUsedIn(mediaIndex, usageNoteId, c.doc.title, mediaMap, docRefIds);
   }
   mediaIndex = { ...mediaIndex, updatedAt: T_FILE };
 

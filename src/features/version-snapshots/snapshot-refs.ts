@@ -8,8 +8,7 @@
 import type { StorageProvider } from "../../lib/storage/types";
 import { listSnapshots, loadSnapshot } from "./snapshot-store";
 import {
-  extractMediaFromBlocks,
-  collectSourceAssetFileIdsFromDoc,
+  collectAssetUsage,
   isReferencedByDocRefs,
   type MediaIndexEntry,
 } from "../asset-browser/media-index";
@@ -40,9 +39,7 @@ export async function findSnapshotsReferencingAsset(
     for (const meta of metas) {
       const doc = await loadSnapshot(provider, meta.id);
       if (!doc) continue;
-      const page = doc.pages[0];
-      const blockUrls = page ? extractMediaFromBlocks(page.blocks ?? []) : new Map<string, string>();
-      const docRefIds = collectSourceAssetFileIdsFromDoc(doc);
+      const { mediaMap: blockUrls, docRefIds } = collectAssetUsage(noteId, doc, { nullishBlocksOnly: true });
       if (blockUrls.has(asset.url) || isReferencedByDocRefs(asset, docRefIds)) {
         refs.push({ noteId, snapshotId: meta.id, version: meta.version, label: meta.label });
       }
