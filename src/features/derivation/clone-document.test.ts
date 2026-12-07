@@ -9,6 +9,7 @@ import {
 } from "./clone-document";
 import type { BlockLink } from "../block-link/link-types";
 import type { GraphiumDocument } from "../../lib/document-types";
+import { migrateToLatest } from "../../lib/document-migration";
 
 function makeLink(
   id: string,
@@ -187,6 +188,7 @@ describe("buildDerivedDocument", () => {
       derivedTitle: "Derived",
       now: "2026-04-24T00:00:00.000Z",
     });
+    // 元（mockDoc）が version 3 なので、派生も 3 を引き継ぐ
     expect(derived.version).toBe(3);
     expect(derived.createdAt).toBe("2026-04-24T00:00:00.000Z");
     expect(derived.modifiedAt).toBe("2026-04-24T00:00:00.000Z");
@@ -362,5 +364,135 @@ describe("appendDerivedNoteLink", () => {
   it("undefined / 空配列でも動く", () => {
     expect(appendDerivedNoteLink(undefined, "new")).toHaveLength(1);
     expect(appendDerivedNoteLink([], "new")).toHaveLength(1);
+  });
+});
+
+// ── 派生した文書の version（中身の形と番号を合わせる） ──
+
+/** 派生の結果から、ID の付け替えに依らない形を取り出す（ブロックの type / 文字 / 子と、ラベルの値の並び） */
+function shapeOf(doc: GraphiumDocument) {
+  const strip = (blocks: any[]): any[] =>
+    blocks.map((b) => ({
+      type: b.type,
+      props: b.props,
+      content: b.content,
+      children: strip(b.children ?? []),
+    }));
+  // inline の書式の値（ent_<blockId>）はブロック ID 由来なので、付け替えの差として均す
+  const norm = (v: unknown) => JSON.parse(JSON.stringify(v).replace(/"ent_[^"]*"/g, '"ent_*"'));
+  return doc.pages.map((p) => ({
+    blocks: norm(strip(p.blocks)),
+    labels: Object.values(p.labels ?? {}).sort(),
+  }));
+}
+
+/** v6 の形のノート: step の中に表（attribute ラベル）、見出しに free.* ラベル */
+function v6Doc(): GraphiumDocument {
+  return {
+    version: 6,
+    title: "V6",
+    pages: [
+      {
+        id: "main",
+        title: "V6",
+        blocks: [
+          { id: "hd", type: "heading", props: { level: 2 }, content: [{ type: "text", text: "メモ", styles: {} }], children: [] },
+          {
+            id: "st",
+            type: "step",
+            props: {},
+            content: [{ type: "text", text: "混ぜる", styles: {} }],
+            children: [
+              {
+                id: "tb",
+                type: "table",
+                props: {},
+                content: {
+                  type: "tableContent",
+                  rows: [{ cells: [[{ type: "text", text: "温度", styles: {} }]] }],
+                },
+                children: [],
+              },
+            ],
+          },
+        ],
+        labels: { tb: "attribute", hd: "free.メモ" },
+        provLinks: [],
+        knowledgeLinks: [],
+      },
+    ],
+    createdAt: "2026-01-01T00:00:00.000Z",
+    modifiedAt: "2026-01-01T00:00:00.000Z",
+  };
+}
+
+describe("buildDerivedDocument の version", () => {
+  it("v6 の元から派生し、保存先から読み直しても、手順の表のラベルが消えない", () => {
+    const derived = buildDerivedDocument({
+      sourceDoc: v6Doc(),
+      sourceNoteId: "src",
+      derivedTitle: "D",
+      now: "2026-04-24T00:00:00.000Z",
+    });
+    const reloaded = migrateToLatest(structuredClone(derived));
+    const tableId = reloaded.pages[0].blocks[1].children![0].id;
+    expect(reloaded.pages[0].labels[tableId]).toBe("attribute");
+    expect(Object.values(reloaded.pages[0].labels)).toContain("free.メモ");
+  });
+
+  it("A: 元が 6 なら派生も 6。読み直してもラベル・ブロックが変わらない", () => {
+    const derived = buildDerivedDocument({
+      sourceDoc: v6Doc(),
+      sourceNoteId: "src",
+      derivedTitle: "D",
+    });
+    expect(derived.version).toBe(6);
+    const reloaded = migrateToLatest(structuredClone(derived));
+    expect(reloaded.pages[0].labels).toEqual(derived.pages[0].labels);
+    expect(reloaded.pages[0].blocks).toEqual(derived.pages[0].blocks);
+  });
+
+  it("B: 元が古い形（version 3）なら派生も 3。読み直した形は、元を読み直した形と同じ", () => {
+    const old = (): GraphiumDocument => ({
+      version: 3,
+      title: "Old",
+      pages: [
+        {
+          id: "main",
+          title: "Old",
+          blocks: [
+            { id: "h", type: "heading", props: { level: 2 }, content: [{ type: "text", text: "工程", styles: {} }], children: [] },
+            { id: "m", type: "paragraph", props: {}, content: [{ type: "text", text: "試料A", styles: {} }], children: [] },
+          ],
+          labels: { h: "procedure", m: "material" },
+          provLinks: [],
+          knowledgeLinks: [],
+        },
+      ],
+      createdAt: "2026-01-01T00:00:00.000Z",
+      modifiedAt: "2026-01-01T00:00:00.000Z",
+    });
+    const derived = buildDerivedDocument({ sourceDoc: old(), sourceNoteId: "src", derivedTitle: "Old" });
+    expect(derived.version).toBe(3);
+    const fromDerived = migrateToLatest(structuredClone(derived));
+    const fromSource = migrateToLatest(old());
+    expect(fromDerived.version).toBe(6);
+    expect(shapeOf(fromDerived)).toEqual(shapeOf(fromSource));
+    // 見出しが step になり、material は文字の書式に移っている
+    expect(fromDerived.pages[0].blocks[0].type).toBe("step");
+    expect(JSON.stringify(fromDerived.pages[0].blocks)).toContain("inlineMaterial");
+  });
+
+  it("元に version が無ければ 1", () => {
+    const src: any = v6Doc();
+    delete src.version;
+    const derived = buildDerivedDocument({ sourceDoc: src, sourceNoteId: "src", derivedTitle: "D" });
+    expect(derived.version).toBe(1);
+  });
+
+  it("元が今の最新より新しい番号なら、下げずにそのまま引き継ぐ", () => {
+    const src: any = { ...v6Doc(), version: 99 };
+    const derived: any = buildDerivedDocument({ sourceDoc: src, sourceNoteId: "src", derivedTitle: "D" });
+    expect(derived.version).toBe(99);
   });
 });

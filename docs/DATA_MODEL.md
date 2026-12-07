@@ -343,6 +343,11 @@ load time.
 | **5** | Inline-type labels (`material`, `tool`, `attribute`, `output`) moved from block-level labels to inline text styles (`inlineMaterial` etc., value = `entityId`). The `page.highlights[]` field was not adopted as the store and is no longer written. `LabelStore` is heading-only (`procedure` / `plan` / `result` / `free.*`), with **table blocks** as the one entity-label exception — see §2.3 (structured tables). |
 | **6** | Procedures become `step` blocks. Each `procedure`-labelled heading is converted into a `step` block that **keeps the heading's id** and takes the heading's scope (following blocks up to the next same-or-higher heading, recursively for nested procedures) as its children — so `activity_<id>`, `informed_by` links and block anchors all survive and the generated graph is unchanged. `plan` / `result` labels are stripped (phase was withdrawn; pre-v6 graphs may contain `_plan` nodes that no longer regenerate). Free-form tags are left as inert data. |
 
+A note created by deriving a whole note (or a saved version) copies the
+source's content as it is, so it also inherits the source's `version` (1 if the
+source has none) instead of a fixed number. The next load then applies exactly
+the migration steps the copied shape needs.
+
 Loaders accept any prior version and migrate forward. Saving always
 writes the latest version, with one exception: a `version` above the
 build's own is kept as it is, so that a newer build does not take the note
