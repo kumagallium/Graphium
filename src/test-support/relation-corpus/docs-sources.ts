@@ -118,7 +118,7 @@ function mediaBlocks(): CorpusDoc {
         }),
         sourceBlockId: "",
       }),
-      mediaBlock("m-mcp", "mcpApp", { server: "viz", tool: "plot", resourceUri: "ui://viz/plot", snapshotFileId: "file-img-4" }),
+      mediaBlock("m-mcp", "mcpApp", { server: "viz", tool: "plot", resourceUri: "ui://viz/plot", snapshotFileId: "file-img-4", htmlFileId: "file-html-1" }),
       mediaBlock("m-cite", "sharedCitation", {
         sharedId: "shared-note-9",
         citedHash: "hash-9",

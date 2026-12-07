@@ -27,7 +27,15 @@ import {
 } from "./sandbox";
 import { panelToolApproval } from "./call-approval";
 import { knownToolFingerprint } from "../ai-assistant/tool-fingerprints";
-import { FRAME_MAX_LOADS, sandboxTokenOf, startFrameWatch, type FrameWatch } from "./frame-watch";
+import {
+  FRAME_MAX_LOADS,
+  logFrameLost,
+  sandboxTokenOf,
+  startFrameWatch,
+  type FrameLostReason,
+  type FrameWatch,
+} from "./frame-watch";
+import { htmlBlockOutputFrom, type HtmlBlockOutput } from "../custom-blocks/html-block";
 import {
   contextTextFrom,
   formatContextNote,
@@ -90,12 +98,24 @@ export function McpAppPanelLoading() {
   );
 }
 
+/**
+ * 自作の HTML（カスタムブロック）を描くときに渡す。サーバーから画面を取らず、この HTML をそのまま枠に渡す。
+ * 道具の呼び出しは無く、画面が ui/update-model-context で { input, result } を知らせたら onOutput に渡す
+ */
+export type McpAppHtmlSource = {
+  html: string;
+  onOutput?: (output: HtmlBlockOutput) => void;
+};
+
 export function McpAppPanel({
   panel,
   onComposeMessage,
   renderUnavailable,
+  htmlSource,
 }: {
   panel: ChatAppPanel;
+  /** 自作の HTML を描く（渡すと panel.server・resourceUri は使わない） */
+  htmlSource?: McpAppHtmlSource;
   /**
    * パネルを出せないとき（理由は McpAppPanelNotice と同じ）に、説明の 1 行の代わりに描くもの。
    * ノートのブロックが静止画を出すために使う。null を返すと既定の説明 1 行になる
@@ -111,6 +131,10 @@ export function McpAppPanel({
   // 橋を作り直さないよう、props と覚えておく値は ref で持つ（橋の effect の依存に入れると枠が開き直る）
   const composeRef = useRef(onComposeMessage);
   composeRef.current = onComposeMessage;
+  const outputRef = useRef(htmlSource?.onOutput);
+  outputRef.current = htmlSource?.onOutput;
+  const htmlText = htmlSource?.html;
+  const isHtml = htmlText !== undefined;
   const canCompose = !!onComposeMessage;
   // パネルが知らせた文脈（最新の 1 件だけ。AI へは自動で渡さず、入力欄に入れるときに見える形で添える）
   const contextRef = useRef("");
@@ -132,7 +156,7 @@ export function McpAppPanel({
   // 枠が自分で別のページへ遷移したかの見張り（load の回数。生きている印の途切れは橋の effect が見る）
   const loadsRef = useRef(0);
   const watchRef = useRef<FrameWatch | null>(null);
-  const lostRef = useRef<(() => void) | null>(null);
+  const lostRef = useRef<((reason: FrameLostReason, detail?: Record<string, unknown>) => void) | null>(null);
 
   // 枠を作り直したら、前の枠が知らせた文脈と保留は捨てる
   useEffect(() => {
@@ -143,6 +167,11 @@ export function McpAppPanel({
   // リソース（HTML）を取る。出せない理由が決まっているときは取りに行かない
   useEffect(() => {
     if (initialReason) return;
+    // 自作の HTML: サーバーへは取りに行かない（道具の一覧も無い）
+    if (htmlText !== undefined) {
+      setState({ status: "ready", resource: { html: htmlText, tools: [] } });
+      return;
+    }
     let cancelled = false;
     setState({ status: "loading" });
     fetchMcpAppResource(panel.server, panel.resourceUri, panel.tool).then(
@@ -159,7 +188,7 @@ export function McpAppPanel({
     return () => {
       cancelled = true;
     };
-  }, [panel.server, panel.resourceUri, panel.tool, initialReason]);
+  }, [panel.server, panel.resourceUri, panel.tool, initialReason, htmlText]);
 
   const resource = state.status === "ready" ? state.resource : null;
 
@@ -182,7 +211,8 @@ export function McpAppPanel({
       { name: "Graphium", version: pkg.version },
       {
         openLinks: {},
-        serverTools: {},
+        // 自作の HTML には呼べる道具が無い
+        ...(isHtml ? {} : { serverTools: {} }),
         logging: {},
         // チャットへの送信は入力欄に入れる先があるときだけ受ける
         ...(canCompose ? { message: {} } : {}),
@@ -214,6 +244,7 @@ export function McpAppPanel({
     bridge.oncalltool = async (params) => {
       type Result = Awaited<ReturnType<NonNullable<AppBridge["oncalltool"]>>>;
       if (closed) throw new Error("The panel is closed");
+      if (isHtml) throw new Error("This block has no tools to call");
       const check = panelToolApproval(
         getEnabledMcpServers(),
         panel.server,
@@ -274,8 +305,14 @@ export function McpAppPanel({
       return {};
     };
     // パネルの状態の知らせ: 最新の 1 件だけ覚える（2,000 文字まで）。ここでは AI へ渡さない
-    bridge.onupdatemodelcontext = async ({ content }) => {
-      contextRef.current = contextTextFrom(content);
+    // 自作の HTML は structuredContent に { input, result } を入れて知らせる（カスタムブロックの決まり）。
+    // ここではブロックへ渡すだけで、保存は利用者が押したときだけ（ブロックの側）
+    bridge.onupdatemodelcontext = async (params) => {
+      contextRef.current = contextTextFrom(params.content);
+      if (isHtml && !closed) {
+        const output = htmlBlockOutputFrom(params);
+        if (output) outputRef.current?.(output);
+      }
       return {};
     };
     // 未対応: リソースの読み出し・一覧。エラーで返す
@@ -294,10 +331,7 @@ export function McpAppPanel({
       const data = event.data as { type?: unknown } | null;
       if (!data || data.type !== SANDBOX_READY_TYPE) return;
       if (gate.next() === "navigated") {
-        closed = true;
-        setPendingLink(null);
-        setPendingCompose(null);
-        setNavigated(true);
+        lost("second-ready");
         return;
       }
       // 枠のオリジンは不透明（"null"）なので targetOrigin は "*"。送るのは枠の window だけ
@@ -306,13 +340,14 @@ export function McpAppPanel({
       const token = sandboxTokenOf(data);
       if (token) {
         watchRef.current?.dispose();
-        watchRef.current = startFrameWatch({ frameWindow, token, onLost: lost });
+        watchRef.current = startFrameWatch({ frameWindow, token, onLost: (detail) => lost("heartbeat", detail) });
       }
     };
-    // 枠が自分で遷移した（生きている印の途切れ・load の回数）。2 回目の ready と同じく、パネルを閉じる
-    const lost = () => {
+    // 枠が自分で遷移した（2 回目の ready・生きている印の途切れ・load の回数）。パネルを閉じ、どの判定かを残す
+    const lost = (reason: FrameLostReason, detail: Record<string, unknown> = {}) => {
       if (closed) return;
       closed = true;
+      logFrameLost("mcp-app", reason, { server: panel.server, ...detail });
       setPendingLink(null);
       setPendingCompose(null);
       setNavigated(true);
@@ -355,7 +390,7 @@ export function McpAppPanel({
         close();
       }
     };
-  }, [iframeEl, resource, navigated, canCompose, panel.server, panel.input, panel.result]);
+  }, [iframeEl, resource, navigated, canCompose, isHtml, panel.server, panel.input, panel.result]);
 
   if (navigated) return <>{renderUnavailable?.("navigated") ?? <McpAppPanelNotice reason="navigated" server={panel.server} />}</>;
   if (state.status === "loading") return <McpAppPanelLoading />;
@@ -376,7 +411,9 @@ export function McpAppPanel({
         // load は、隔離ページと document.close で 2 回。それを超えたら遷移か書き直しなので閉じる
         onLoad={() => {
           loadsRef.current += 1;
-          if (loadsRef.current > FRAME_MAX_LOADS && iframeEl && htmlGateFor(iframeEl).sent) lostRef.current?.();
+          if (loadsRef.current > FRAME_MAX_LOADS && iframeEl && htmlGateFor(iframeEl).sent) {
+            lostRef.current?.("loads", { loads: loadsRef.current });
+          }
         }}
         className={`block w-full bg-transparent rounded-md ${state.resource.prefers_border ? "border border-border" : "border-0"}`}
         style={{ height }}

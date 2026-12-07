@@ -337,3 +337,78 @@ describe("TableCaptionLayer の外枠の寸法変化", () => {
     expect(disconnected).toBeGreaterThan(disconnectedBefore);
   });
 });
+
+// 外枠はスクロールする箱なので、本文のブロックが伸び縮みしても外枠の大きさは変わらない。
+// DOM を書き換えずに高さだけ変わるブロック（MCP アプリの枠が高さを申告して style だけ変わる）の下の表は、
+// 本文の要素（.ProseMirror）の寸法変化で測り直す。エディタが作り直されたら見る先も替える。
+describe("TableCaptionLayer の本文の高さの変化", () => {
+  let dom: ReturnType<typeof mountTableDom> | null = null;
+
+  afterEach(() => {
+    cleanup();
+    dom?.wrapper.remove();
+    dom = null;
+    vi.unstubAllGlobals();
+  });
+
+  it("上のブロックが伸びて表が下がったら、表の名前も付いてくる", async () => {
+    const observed: Element[] = [];
+    const unobserved: Element[] = [];
+    let fire: () => void = () => {};
+    class FakeRO {
+      constructor(cb: () => void) {
+        fire = cb;
+      }
+      observe(el: Element) {
+        observed.push(el);
+      }
+      unobserve(el: Element) {
+        unobserved.push(el);
+      }
+      disconnect() {}
+    }
+    vi.stubGlobal("ResizeObserver", FakeRO);
+
+    dom = mountTableDom({ top: 100, bottom: 400 });
+    // BlockNote の本文の要素で表を包む
+    const content = document.createElement("div");
+    content.className = "ProseMirror";
+    const outer = dom.wrapper.querySelector(`[data-id="${BLOCK_ID}"]`)!;
+    content.appendChild(outer);
+    dom.wrapper.appendChild(content);
+    const table = dom.wrapper.querySelector("table") as HTMLElement;
+    let top = 100;
+    table.getBoundingClientRect = () =>
+      ({ top, bottom: top + 300, left: 0, right: 400, width: 400, height: 300, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+
+    render(
+      <TableMetaStoreProvider>
+        <Seed />
+        <TableCaptionLayer editorRef={makeEditorRef()} />
+      </TableMetaStoreProvider>
+    );
+    await waitFor(() => {
+      expect(dom!.wrapper.querySelector(`[data-table-caption-row="${BLOCK_ID}"]`)).not.toBeNull();
+    });
+    expect(observed).toContain(content);
+    const captionTop = () => {
+      const row = dom!.wrapper.querySelector(`[data-table-caption-row="${BLOCK_ID}"]`) as HTMLElement;
+      return row.parentElement?.style.top || row.style.top;
+    };
+    const topBefore = captionTop();
+
+    // 上のブロック（枠）が 300px 伸びた。外枠の大きさ・DOM・スクロールは変わらない
+    top = 400;
+    act(() => fire());
+    await waitFor(() => expect(captionTop()).not.toBe(topBefore));
+
+    // エディタが作り直されて本文の要素が替わったら、新しい方を見る
+    const next = document.createElement("div");
+    next.className = "ProseMirror";
+    act(() => {
+      content.replaceWith(next);
+    });
+    await waitFor(() => expect(observed).toContain(next));
+    expect(unobserved).toContain(content);
+  });
+});

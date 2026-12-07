@@ -11,7 +11,8 @@
           "file-csv-1",
           "file-csv-0",
           "file-aud-2",
-          "file-img-4"
+          "file-img-4",
+          "file-html-1"
         ]
       },
       "pdfFileIds": {
@@ -77,7 +78,8 @@
       },
       "mcpAppSnapshots": {
         "<Set>": [
-          "file-img-4"
+          "file-img-4",
+          "file-html-1"
         ]
       }
     },

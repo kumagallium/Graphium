@@ -2271,6 +2271,9 @@ type McpAppProps = {
   result: string;          // JSON string of the MCP CallToolResult; "" when none
   resultOmitted: boolean;  // the result was too large to keep (the panel is not drawn)
   snapshotFileId: string;  // fileId of a still image kept as a material; "" when none
+  source?: string;         // "" (default) or "server": an MCP server's tool; "html": your own HTML kept as a material
+  htmlFileId?: string;     // fileId of a self-made HTML kept as a material; "" (default) when none
+  htmlSha256?: string;     // SHA-256 of the HTML when the result was kept; "" (default) when none
   aiFill?: string;         // JSON string of the "Ask AI" record; "" (default) when the input was not filled by AI
 };
 
@@ -2299,7 +2302,9 @@ to the panel. `snapshotFileId` is the first `image/png`, `image/jpeg`,
 can carry script), saved as an ordinary material; it is drawn only where the
 panel cannot be (e.g. the server is not registered or is turned off). The media index counts `snapshotFileId`
 in `usedIn` (media index version 14), and the version seal's manifest lists it, so
-the material is protected from deletion while a block refers to it. Markdown export
+the material is protected from deletion while a block refers to it. `htmlFileId`
+(optional) is counted the same way (media index version 16; relation site
+`block.mcpApp.htmlFileId`). Markdown export
 writes a line with the tool and server in code style (names are stripped of
 line breaks and invisible characters so they cannot become headings or links),
 the input as a JSON code block, the still image when one is kept, and the parts of

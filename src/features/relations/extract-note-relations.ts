@@ -29,7 +29,7 @@
 //   素材かどうかは読み手が素材の索引と照合する。Web の出典だと分かっている external とは別）
 // - 取り出す: props.url（画像・動画・音声・PDF・ファイル・bookmark）、本文のインラインリンクと inlineImage、
 //   dataTable の source（と derivation）、meetingTranscript（fileId・議事録・メモのノート）、
-//   チャート（assetSources・asset: の系列）、mcpApp（snapshotFileId）、sharedCitation（sharedId）
+//   チャート（assetSources・asset: の系列）、mcpApp（snapshotFileId・htmlFileId）、sharedCitation（sharedId）
 //
 // 取り出していない置き場所（あとの段で足す）:
 // - 文字の書式（物の印の entityId・表の行の ID）と page.mediaInlineLabels・page.mediaOcr
@@ -523,6 +523,7 @@ const BLOCK_SITES: readonly RelationSite[] = [
   "block.chart.assetSources",
   "block.chart.series",
   "block.mcpApp.snapshotFileId",
+  "block.mcpApp.htmlFileId",
   "block.sharedCitation",
 ];
 
@@ -736,6 +737,10 @@ function collectBlockRelations(
     // ── mcpApp ──
     if (blockType === "mcpApp" && isStr(props.snapshotFileId)) {
       put("block.mcpApp.snapshotFileId", "snapshot", { kind: "asset", id: props.snapshotFileId });
+    }
+    // 自作の HTML を素材として保存したもの（ブロックが id で参照するだけ。snapshot の次に出す）
+    if (blockType === "mcpApp" && isStr(props.htmlFileId)) {
+      put("block.mcpApp.htmlFileId", "embedsMedia", { kind: "asset", id: props.htmlFileId });
     }
 
     // ── sharedCitation（相手のハッシュ・日時・種別だけ。作者名などは流さない） ──

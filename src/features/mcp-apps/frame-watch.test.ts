@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FRAME_ALIVE_TIMEOUT_MS, SANDBOX_ALIVE_TYPE, sandboxTokenOf, startFrameWatch } from "./frame-watch";
+import { FRAME_ALIVE_TIMEOUT_MS, SANDBOX_ALIVE_TYPE, logFrameLost, sandboxTokenOf, startFrameWatch } from "./frame-watch";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -63,5 +63,35 @@ describe("frame-watch", () => {
     w.dispose();
     vi.advanceTimersByTime(60000);
     expect(onLost).not.toHaveBeenCalled();
+  });
+
+  it("途切れたときに、最後の印からの時間と受けた印の数を onLost に渡す", () => {
+    const onLost = vi.fn();
+    startFrameWatch({ frameWindow: frame, token: "t", onLost });
+    for (let i = 0; i < 3; i++) {
+      beat("t");
+      vi.advanceTimersByTime(1000);
+    }
+    vi.advanceTimersByTime(FRAME_ALIVE_TIMEOUT_MS + 2000);
+    expect(onLost).toHaveBeenCalledTimes(1);
+    const detail = onLost.mock.calls[0][0];
+    expect(detail.beats).toBe(3);
+    expect(detail.timeoutMs).toBe(FRAME_ALIVE_TIMEOUT_MS);
+    expect(detail.silentMs).toBeGreaterThan(FRAME_ALIVE_TIMEOUT_MS);
+  });
+
+  it("印を 1 回も受けずに途切れたら beats は 0", () => {
+    const onLost = vi.fn();
+    startFrameWatch({ frameWindow: frame, token: "t", onLost });
+    vi.advanceTimersByTime(FRAME_ALIVE_TIMEOUT_MS + 2000);
+    expect(onLost.mock.calls[0][0].beats).toBe(0);
+  });
+
+  it("閉じた理由を開発者ツールに 1 行残す", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    logFrameLost("mcp-app", "loads", { loads: 3 });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][1]).toMatchObject({ where: "mcp-app", reason: "loads", loads: 3 });
+    warn.mockRestore();
   });
 });

@@ -11,7 +11,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PANEL_SANDBOX, SANDBOX_HTML_TYPE, SANDBOX_READY_TYPE, htmlGateFor, sandboxSrc } from "../mcp-apps/sandbox";
-import { FRAME_MAX_LOADS, sandboxTokenOf, startFrameWatch, type FrameWatch } from "../mcp-apps/frame-watch";
+import { FRAME_MAX_LOADS, logFrameLost, sandboxTokenOf, startFrameWatch, type FrameWatch } from "../mcp-apps/frame-watch";
 import { useT } from "../../i18n";
 import {
   HTML_PREVIEW_INITIAL_HEIGHT,
@@ -44,6 +44,7 @@ export function HtmlPreviewFrame({ html, onStop, title }: { html: string; onStop
       const data = event.data as { type?: unknown } | null;
       if (!data || data.type !== SANDBOX_READY_TYPE) return;
       if (gate.next() === "navigated") {
+        logFrameLost("html-preview", "second-ready");
         setState("navigated");
         return;
       }
@@ -58,7 +59,14 @@ export function HtmlPreviewFrame({ html, onStop, title }: { html: string; onStop
       setState("running");
       // 隔離ページの生きている印が途切れたら、枠が別のページへ遷移したとみなす
       watchRef.current?.dispose();
-      watchRef.current = startFrameWatch({ frameWindow, token, onLost: () => setState("navigated") });
+      watchRef.current = startFrameWatch({
+        frameWindow,
+        token,
+        onLost: (detail) => {
+          logFrameLost("html-preview", "heartbeat", detail);
+          setState("navigated");
+        },
+      });
     };
     window.addEventListener("message", onMessage);
     return () => {
@@ -113,7 +121,10 @@ export function HtmlPreviewFrame({ html, onStop, title }: { html: string; onStop
           // load は、隔離ページと document.close で 2 回。それを超えたら遷移か書き直しなので閉じる
           onLoad={() => {
             loadsRef.current += 1;
-            if (loadsRef.current > FRAME_MAX_LOADS && stateRef.current === "running") setState("navigated");
+            if (loadsRef.current > FRAME_MAX_LOADS && stateRef.current === "running") {
+              logFrameLost("html-preview", "loads", { loads: loadsRef.current });
+              setState("navigated");
+            }
           }}
           className="block h-full w-full border-0"
         />

@@ -173,6 +173,7 @@ export function docRefIdsFromRelations(rels: Relation[]): Set<string> {
         if (to.kind === "asset") bucket(r).meeting.push(to.id);
         break;
       case "block.mcpApp.snapshotFileId":
+      case "block.mcpApp.htmlFileId":
         if (to.kind === "asset") bucket(r).mcp.push(to.id);
         break;
     }
@@ -333,7 +334,7 @@ function blockOk(b: unknown): boolean {
       if (!strOrAbsent(p.fileId)) return false;
       break;
     case "mcpApp":
-      if (!strOrAbsent(p.snapshotFileId)) return false;
+      if (!strOrAbsent(p.snapshotFileId) || !strOrAbsent(p.htmlFileId)) return false;
       break;
     case "chart":
       if (!strOrAbsent(p.config) || !strOrAbsent(p.sourceBlockId)) return false;
@@ -384,7 +385,7 @@ function blocksOk(blocks: unknown): boolean {
  * - 行内要素の link の href・inlineImage の props.fileId が文字列でない／rows・cells・content の形が崩れている／
  *   入れ子が 400 段を超える（抽出の上限は 500）／行内の配列が 2 万要素を超える
  * - 読む props（素材ブロックの url・dataTable の source とその fileId・derivation.fromFileId・meetingTranscript の
- *   fileId・mcpApp の snapshotFileId・chart の config と sourceBlockId）の値が文字列でない／チャートの設定の読み取りが例外を投げる
+ *   fileId・mcpApp の snapshotFileId・htmlFileId・chart の config と sourceBlockId）の値が文字列でない／チャートの設定の読み取りが例外を投げる
  * - 文書の欄（sourcePdfFileId・sourceDocumentFileId・sourceTextFileId・sourceUrl）が文字列でない／citedAssetFileIds・
  *   wikiMeta.derivedFromNotes が配列でない・要素が文字列でない／wikiMeta・documentProvenance・revisions の各版・summary・
  *   paperInputs・voiceInputs（とその要素の sourceFileId）の形が崩れている

@@ -143,6 +143,22 @@ talks to LLM and embedding backends.
   the button to add the result.
   A build that does not know the type strips it on load, as with any unregistered
   block.
+  **Your own HTML (custom block).** The setup state also offers "Use your own HTML":
+  pick an HTML material, or choose an `.html` file (saved as a material, at most
+  512 KB). The block then has `source: "html"`, `htmlFileId` and `htmlSha256`
+  (`blocks/mcp-app/html-source.tsx`, `features/custom-blocks/html-block.ts`). The
+  HTML is drawn in the same sandboxed frame and spoken to with the same MCP Apps
+  messages, but no server is involved: the bridge declares no `serverTools` and a
+  `tools/call` is refused. The page receives the block's input as
+  `ui/notifications/tool-input` and reports back with `ui/update-model-context`
+  whose `structuredContent` is `{ input, result }`. The host keeps only the latest
+  report and writes it to the block's `input` / `result` (as a `CallToolResult`
+  whose `structuredContent` is the result, so "Add the table to the note" works
+  unchanged) only when the user presses "Keep this result". The SHA-256 of the HTML
+  is kept with the result; if the material later differs, the block says so. The
+  name comes from `<script type="application/json" id="graphium-block">`
+  (`name`, `description`, `inputSchema`), then `<title>`, then the file name. In
+  someone else's note the HTML is not read until "Open" is pressed.
 - `htmlPreview` shows an HTML text as code and runs it **only when the user presses "Run and
   view"** (`blocks/html-preview/`, `features/html-preview/`). It is a `content: "none"` block with
   one prop, `source` (the HTML; DATA_MODEL.md §2.10). It is displayed as code (a box with a maximum
@@ -953,9 +969,11 @@ link columns, backlinks and the global graph read) are built from the
 extracted relations as well, in `src/features/navigation/index-links-from-relations.ts`,
 with the reader's own rules kept as they were (first page only, a page with
 `tableMeta` ignores the old `indexTables`, no de-duplication). The index does
-not need what the blocks point at, so it asks the extraction to skip the block
-walk (`blockContents: false`, which returns the same relations minus the
-trailing block ones) and a large note costs no more than before. A note whose link
+only needs six of the stored places, so it passes them as `sites` and the
+extraction reads nothing else: not the blocks, not the edit log, not the
+knowledge-page fields (`sites` returns exactly the default output filtered to
+those sites, and `blockContents: false` skips the block walk alone). A note
+with a long edit history costs no more than before. A note whose link
 fields are not well formed is read the way it
 was before (`legacyOutgoingLinks` in `index-file.ts`), so its index entry does
 not change. The other readers (lineage and the step
@@ -3973,9 +3991,12 @@ ready (before the user can type), and builds the reference form from the
 opened note with that body in place of the file's
 (`buildOpenedForm`). It never re-reads the body later: a later read could
 fold an unsaved edit into the reference, and that edit would then not be
-written. The editor's form reaches the file with the next real edit. The
-MCP server and the script now write tables in the editor's full form as
-well.
+written. Giving the rows their identity during that read updates the
+blocks, and the editor reports a change synchronously; a change reported
+while the reference is being built is not an edit, so it does not mark the
+note "Unsaved". The editor's form reaches the file with the next real edit.
+The MCP server and the script now write tables in the editor's full form
+as well.
 
 "Everything else" includes fields this build does not know (a newer build
 or another tool wrote them) and pages after the first, which neither

@@ -78,7 +78,7 @@ function genBlock(r: R, i: number): Record<string, unknown> {
     case 4:
       return mk("chart", { config: JSON.stringify({ assetSources: [{ fileId: "f-c", fileName: "c.csv", options: OPT }], series: [{ sourceBlockId: "asset:f-c", yColumn: "y" }] }), sourceBlockId: "" });
     case 5:
-      return mk("mcpApp", { snapshotFileId: pick(r, IDS) });
+      return mk("mcpApp", { snapshotFileId: pick(r, IDS), htmlFileId: pick(r, IDS) });
     case 6:
       return mk("sharedCitation", { sharedId: pick(r, IDS), citedHash: "h", citedAt: "x", entryType: "note" });
     default:
