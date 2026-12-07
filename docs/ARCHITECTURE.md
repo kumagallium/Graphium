@@ -6451,27 +6451,84 @@ sent on every request.
 **Asking before a tool changes something.** `getMCPTools` reads each
 tool's MCP `annotations` (via `listTools()` + `toolsFromDefinitions()`,
 since `client.tools()` drops them) and returns `toolInfo` (server, title,
-`readOnly`). `readOnly` is true only when `readOnlyHint: true` is set; a
-tool without annotations counts as one that may change things, as the MCP
-spec's defaults say. `runAgent` always sends `tool_approval: true`; when
-any such tool is offered and its server isn't marked `skipApproval` (sent
-per server in `X-MCP-Servers`), `/api/agent/run` answers with the NDJSON
-stream and `services/tool-approval.ts` wraps those tools' `execute`: it
-emits `approval_request` (`run_id`, `call_id`, tool name/title, server,
-input) and waits for `POST /api/agent/run/approval { approved }` (5 min
-timeout, released on disconnect). A declined, timed-out, or cancelled call
+`readOnly`, `takesUrl`, `fingerprint`). `readOnly` is true only when
+`readOnlyHint: true` is set; a tool without annotations counts as one that
+may change things, as the MCP spec's defaults say. `runAgent` always sends
+`tool_approval: true`; when any MCP tool is offered, `/api/agent/run`
+answers with the NDJSON stream and `services/tool-approval.ts` wraps every
+MCP tool's `execute`. At call time `approvalReasons` decides, from the tool
+and the actual input, whether to ask and why:
+
+- `writes`: the tool may change things (not `readOnly`) and its server isn't
+  marked `skipApproval` (sent per server in `X-MCP-Servers`) or covered by
+  `approvalFreeTools`.
+- `url`: the tool takes a URL, or the input contains one. `readOnlyHint` is
+  the server's own claim and does not stop a read tool from sending data to
+  a URL it is given, so this applies to every server, including `skipApproval`
+  and curated ones. `takesUrl` is read mechanically from `inputSchema`
+  (`schemaTakesUrl` in `src/lib/mcp-tool-guard.ts`): a `format` of `uri` /
+  `url` / `iri` and their variants or `hostname` / `ipv4` / `ipv6`, a
+  URL-looking `pattern`, a string argument whose description names a URL, or
+  an argument name containing a URL or host word (`url`, `uri`, `link`,
+  `href`, `endpoint`, `webhook`, `callback`, `redirect`, `host`, `hostname`,
+  …, in any case or separator, trailing digits ignored), at any depth (`properties`,
+  `items`, `anyOf` / `oneOf` / `allOf`, local `$ref`, `$defs`). The input is
+  scanned too (`findUrlsInValue`): every string and key, at any depth, for a
+  scheme URL, `//host`, a bare `host/path` or `host?query`, or an IP /
+  `localhost` with a port or path, or a value that is a whole host name
+  (three or more labels, or with a port) or IP address; also after NFKC,
+  dropping zero-width characters, undoing `%xx` (twice) and `\/`, and for
+  loosely written schemes (`https:/host`, `https:\host`). A `host/path`
+  whose last label looks like a file extension (`Node.js/Express`) is not
+  counted. Reaching the 200-URL list cap counts as unread.
+  A schema or input that cannot be read to the end (too deep, too large, a
+  `$ref` outside the document) counts as taking a URL.
+- `changed`: the tool's definition differs from the one the user last
+  confirmed on this device (below).
+
+It emits `approval_request` (`run_id`, `call_id`, tool name/title, server,
+input, `reasons`, the `urls` found, `fingerprint`) and waits for
+`POST /api/agent/run/approval { approved }` (5 min timeout, released on
+disconnect). A call with no reason runs without asking.
+
+**Noticing when a tool changes.** Servers started with `npx` or `uvx`
+usually fetch their latest version, so a tool's description, arguments and
+hints can change without the user doing anything. `toolInfo.fingerprint` is
+the first 16 hex digits of SHA-256 over the tool's title, description,
+`inputSchema`, `outputSchema`, `annotations` and `_meta.ui` (the panel), with
+object keys sorted. The client keeps,
+per device, the fingerprints it last confirmed
+(`features/ai-assistant/tool-fingerprints.ts`, localStorage
+`graphium-mcp-tool-fingerprints`, next to the MCP server settings, which are
+also per device; a synced `appdata/` file would flip between devices that run
+different versions of a server under the same name). `runAgent` sends them as
+`tool_fingerprints`; for a server that has a record, the server marks a tool
+whose fingerprint differs, or a tool that is new, as `changed`, and asks
+before its next call even on a `skipApproval` server. The reply carries the
+current `tool_fingerprints`; `runAgent` records them and returns the changes
+it has not reported before as `tool_changes`, which the chat appends to the
+answer as a short notice. A server with no record yet (first use, or existing
+users after this change) is recorded silently, so nobody gets a wave of
+notices. Approving a call records that tool's current fingerprint; a declined
+or uncalled tool stays "changed" (asked again next time) but is reported once.
+Tools that drop out of the list (disabled in the chat, for example) are kept,
+so turning them back on is not a change. A declined, timed-out, or cancelled call
 is not run; the tool returns an MCP-shaped error telling the model the
 user declined. The client shows one dialog at a time
-(`ToolApprovalHost`, mounted once in `note-app`); "don't ask again" sets
-`skipApproval` on that server, which the server list's **Ask before
-running tools that can change things** checkbox turns back off. Curated
+(`ToolApprovalHost`, mounted once in `note-app`), with one line per reason
+and, for `url`, the URLs found listed above the input. "Don't ask again" is
+offered only when the only reason is `writes`; it sets `skipApproval` on
+that server, which the server list's **Ask before running tools that can
+change things** checkbox turns back off (the list notes that a URL or a
+changed tool is still asked about). Curated
 entries in `catalog.json` list `approvalFreeTools` (Tavily, whose tools
 carry no annotations: only its search tool names); they are saved with that
 list instead of a server-wide `skipApproval` (sent in `X-MCP-Servers` too).
 For such a server a tool outside the list asks even if the server marks it
 `readOnlyHint`, so URL-fetching tools (extract / crawl) are confirmed. Older
 saved entries with `skipApproval` for a curated URL are read as the list on
-load. World grounding is not gated, so it only picks a search tool from an
+load. World grounding is not gated, so it never picks a tool that takes a URL
+(`takesUrl`), and otherwise only picks a search tool from an
 operator-configured Registry server (unless `destructiveHint: true`), or, for
 clients sending `X-MCP-Servers`, one on a curated list or `readOnlyHint` on a
 "don't ask again" server (name-only matches elsewhere are ignored). The app
@@ -6501,7 +6558,8 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   (`disabled_tools` in the body; a disabled server is 404) and reject
   non-string or over-long names; tool names are looked up as own properties
   only. The response also lists that server's tools (`name`, `title`,
-  `readOnly`, `visibility`) for the approval check below. The
+  `readOnly`, `visibility`, `takesUrl`, `fingerprint`) for the approval
+  check below. The
   HTML is returned as a JSON string, never as a document, so the API's own
   rule ("the API never serves attacker content as a document") still holds.
 - `POST /api/mcp-apps/tools { server }` lists the tools a user can draw from a
@@ -6570,10 +6628,15 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   The panel may call tools of **its own server** only, and only those whose
   visibility includes `"app"` (`POST /api/mcp-apps/call-tool`). Panel calls
   go through the same approval rule as chat calls: the client checks the
-  server's setting (`skipApproval` / `approvalFreeTools`) and the tool's
-  `readOnly` (`features/mcp-apps/call-approval.ts`), shows the usual dialog
-  through `requestToolApproval` when needed, and "don't ask again" is saved
-  the same way as in chat; a refusal returns an `isError` result to the panel.
+  server's setting (`skipApproval` / `approvalFreeTools`), the tool's
+  `readOnly` and `takesUrl`, the arguments (`findUrlsInValue`) and the
+  tool's `fingerprint` against the device's record
+  (`features/mcp-apps/call-approval.ts`), shows the usual dialog through
+  `requestToolApproval` when needed, and "don't ask again" is saved the same
+  way as in chat; a refusal returns an `isError` result to the panel. A panel
+  does not record fingerprints (only the chat reports changes), but approving
+  a changed tool there records it as confirmed. A tool with no record at all
+  (panel-only tools never reach the chat's list) is not compared.
   A tool call is never retried after the tool has run (only a failed
   connection is), and a failure on any panel route (call, resource read,
   tool listing) does not close the shared client. A link

@@ -26,7 +26,15 @@ import {
   normalizeClientTools,
   resolveToolResult,
 } from "../services/client-tool-bridge.js";
-import { approvalExemptionsFromServers, resolveToolApproval, toolsNeedingApproval, withToolApproval } from "../services/tool-approval.js";
+import {
+  approvalExemptionsFromServers,
+  changedTools,
+  currentFingerprints,
+  parseKnownFingerprints,
+  resolveToolApproval,
+  toolsToGuard,
+  withToolApproval,
+} from "../services/tool-approval.js";
 import { chatReplyLanguageInstruction, generationLanguageName } from "../../lib/language.js";
 
 const app = new Hono();
@@ -121,6 +129,8 @@ app.post("/run", async (c) => {
     client_tools?: string[];
     /** 画面が「実行前の確認」（approval_request）に答えられる。true なら書き換える MCP の道具は確かめてから呼ぶ */
     tool_approval?: boolean;
+    /** 画面が前回覚えた道具の指紋（サーバー名 → 道具名 → 指紋）。変わった道具は次の 1 回を確かめる */
+    tool_fingerprints?: unknown;
     options?: {
       max_turns?: number;
       model?: string;
@@ -222,10 +232,18 @@ app.post("/run", async (c) => {
   // レスポンスに載せてクライアントに知らせる（黙ってツールが消えるのを避ける）。
   const { tools, toolInfo, errors: mcpErrors } = await getMCPTools(helpMode ? [] : mcpServers);
 
-  // 書き換えるかもしれない道具は、画面が確認に答えられるときだけ確かめてから呼ぶ。
-  // 「今後確認しない」と決めたサーバー（手動登録の skipApproval）は対象外
+  // 画面が確認に答えられるときは、MCP の道具をすべて見張り、呼ぶときの値で確かめるかを決める
+  // （書き換えるかもしれない・URL へ送るかもしれない・前回から中身が変わった。tool-approval.ts）。
+  // 「今後確認しない」と決めたサーバー（手動登録の skipApproval）は、書き換えの確認だけを省く
   const { skipServers, freeTools } = approvalExemptionsFromServers(manualServers);
-  const approvalNames = body.tool_approval === true ? toolsNeedingApproval(tools, toolInfo, skipServers, freeTools) : [];
+  const approvalGuard = {
+    skipServers,
+    freeTools,
+    changed: changedTools(toolInfo, parseKnownFingerprints(body.tool_fingerprints)),
+  };
+  const approvalNames = body.tool_approval === true ? toolsToGuard(tools, toolInfo) : [];
+  // 画面が次の比べに使う、今の道具の指紋
+  const toolFingerprints = currentFingerprints(toolInfo);
 
   // ブラウザ実行ツール（agentic search）・実行前の確認。どちらも無ければ従来どおりの JSON 応答
   const clientToolNames = normalizeClientTools(body.client_tools);
@@ -272,6 +290,7 @@ app.post("/run", async (c) => {
       token_usage: result.tokenUsage,
       model: result.model,
       mcp_errors: mcpErrors,
+      tool_fingerprints: toolFingerprints,
       ...(appPanels.length > 0 ? { app_panels: appPanels } : {}),
     });
   } catch (err) {
@@ -310,6 +329,7 @@ app.post("/run", async (c) => {
         tools,
         toolInfo,
         names: approvalNames,
+        guard: approvalGuard,
         emit: (ev) => void write(ev),
         signal: c.req.raw.signal,
       });
@@ -351,6 +371,7 @@ app.post("/run", async (c) => {
           token_usage: result.tokenUsage,
           model: result.model,
           mcp_errors: mcpErrors,
+          tool_fingerprints: toolFingerprints,
           ...(appPanels.length > 0 ? { app_panels: appPanels } : {}),
         });
       } catch (err) {

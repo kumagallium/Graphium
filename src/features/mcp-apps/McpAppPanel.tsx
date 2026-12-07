@@ -25,7 +25,8 @@ import {
   iframeAllowFor,
   sandboxSrc,
 } from "./sandbox";
-import { panelToolNeedsApproval } from "./call-approval";
+import { panelToolApproval } from "./call-approval";
+import { knownToolFingerprint } from "../ai-assistant/tool-fingerprints";
 import { FRAME_MAX_LOADS, sandboxTokenOf, startFrameWatch, type FrameWatch } from "./frame-watch";
 import {
   contextTextFrom,
@@ -213,7 +214,15 @@ export function McpAppPanel({
     bridge.oncalltool = async (params) => {
       type Result = Awaited<ReturnType<NonNullable<AppBridge["oncalltool"]>>>;
       if (closed) throw new Error("The panel is closed");
-      if (panelToolNeedsApproval(getEnabledMcpServers(), panel.server, params.name, resource.tools)) {
+      const check = panelToolApproval(
+        getEnabledMcpServers(),
+        panel.server,
+        params.name,
+        resource.tools,
+        params.arguments ?? {},
+        knownToolFingerprint,
+      );
+      if (check.reasons.length > 0) {
         const meta = resource.tools?.find((x) => x.name === params.name);
         const approved = await confirmToolWithDialog({
           server: panel.server,
@@ -221,6 +230,9 @@ export function McpAppPanel({
           ...(meta?.title ? { title: meta.title } : {}),
           input: params.arguments ?? {},
           caller: "panel",
+          reasons: check.reasons,
+          ...(check.urls.length > 0 ? { urls: check.urls } : {}),
+          ...(check.fingerprint ? { fingerprint: check.fingerprint } : {}),
         });
         if (!approved) {
           return { isError: true, content: [{ type: "text", text: translate("mcpApp.callDeclined") }] } as Result;

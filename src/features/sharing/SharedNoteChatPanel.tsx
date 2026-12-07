@@ -251,6 +251,8 @@ export function SharedNoteChatPanel({
             `${assistantMessage}\n\n---\n⚠️ ${t("settings.mcp.errorBanner")}` +
             (names ? `\n\n  - ${names}` : "");
         }
+        const { appendToolChanges } = await import("../ai-assistant/citation-normalize");
+        assistantMessage = appendToolChanges(assistantMessage, response.tool_changes, t("toolApproval.changedBanner"));
         const cleanMessage = assistantMessage.replace(
           /\s*<!--\s*wiki_worthy:\s*(?:true|false)\s*-->\s*$/,
           "",

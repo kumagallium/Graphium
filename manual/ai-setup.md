@@ -290,6 +290,19 @@ The AI in chat picks and calls tools on its own. Before it calls a tool that can
 
 Graphium decides from the labels a server puts on its tools. Tools marked read-only (Exa's search, for example) run without asking. Tools without a label are treated as ones that can change things, so they ask too. If a server only reads, tick **Don't ask again for "…"**; each server in the list has an **Ask before running tools that can change things** checkbox to turn asking back on. Tavily from the checked list is added so that only its search runs without asking; its tools that fetch or crawl a URL still ask before they run.
 
+#### Tools that send to a URL, and tools that changed {#url-and-changed-tools}
+
+A read-only label is the server author's own claim. Even a tool that only reads delivers whatever is written into a URL to that address when it opens it. So Graphium asks before these two kinds of call, even when the tool is labelled read-only:
+
+- **Tools that take a URL**: recognised from the names and formats of the values they take (`url`, `link`, `endpoint` and so on). Graphium also asks when a URL appears anywhere in the values being passed. The dialog lists the URLs under **Where it will send**.
+- **Tools that changed since last time**: when a tool's description, the values it takes or its labels differ from when you last approved it, Graphium asks before its next run. Servers started with `npx` or `uvx` can change this way when they update. The change is also noted once at the end of a chat answer.
+
+Both are asked even for servers set to **Don't ask again for "…"**, because that setting only skips the check for tools that can change things. For the same reason, these two checks don't offer the "Don't ask again" checkbox.
+
+- What a tool looked like last time is recorded on this device. A server used for the first time, and servers you used before this check existed, are recorded without a notice.
+- When a changed tool asks, **Run it** records its current contents as approved.
+- Tools used from a panel in the chat follow the same rules.
+
 **Connecting Asterism.** When the Asterism integration is on under **Preview features**, a **Find and connect Asterism** button appears under the server list. It looks for a running Asterism (the desktop app on port 8765, or `asterism-local` on 8080), registers its `/mcp` as **asterism**, and runs the connection test for you. The chat AI can then query your Asterism knowledge graph — which datasets exist, what their rows say, and where each table came from.
 
 Note that this is Graphium as the **client**, reaching out to other tools. Graphium can also run as an MCP **server**, so that an assistant outside Graphium — Claude Desktop, Claude Code, Cursor, and others — reads your notes from the outside. See [Connecting an AI assistant](/mcp-server). The two are independent.

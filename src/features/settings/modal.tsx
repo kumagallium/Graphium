@@ -3838,6 +3838,10 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                             />
                             {t("settings.mcp.confirmBeforeRun")}
                           </label>
+                          {/* オフ（今後確認しない）にしても残る確認。オフの意味を取り違えないよう、オフのときだけ添える */}
+                          {s.skipApproval && (
+                            <p className="mt-0.5 ml-10 text-xs text-muted-foreground">{t("settings.mcp.confirmBeforeRunHelp")}</p>
+                          )}
                         </div>
                       );
                     })}

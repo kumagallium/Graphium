@@ -3,13 +3,17 @@
 // AI が書き換えるかもしれない道具（Slack への投稿など）を呼ぶ前に、何をどこへ
 // 送るのかを見せて、実行するかを利用者に決めてもらう。
 // - 見せるのは、どのサーバーの、どの道具に、どんな値を渡すか（値は 1 行ずつ「名前: 値」）
-// - 「このサーバーは今後確認しない」で、以後そのサーバーの道具は聞かずに実行する（設定から戻せる）
+// - なぜ聞くのか（書き換える・URL へ送る・前回から中身が変わった）を理由ごとに 1 文で出す
+// - URL へ送るかもしれないときは、送る先の URL を値より上に目立たせて並べる
+// - 「このサーバーは今後確認しない」で、以後そのサーバーの書き換える道具は聞かずに実行する（設定から戻せる）。
+//   URL・中身の変化の確認は覚えないので、そのときはチェックを出さない
 // - Esc・外側のクリック・×は「実行しない」
 
 import { useEffect, useState } from "react";
 import { Modal, ModalBody, ModalFooter, ModalHeader } from "@ui/modal";
 import { Button } from "@ui/button";
 import { useT } from "../../i18n";
+import { canRememberApproval } from "./approval-remember";
 import {
   answerToolApproval,
   registerToolApprovalHost,
@@ -65,6 +69,9 @@ export function ToolApprovalDialogView({ request, onAnswer }: ToolApprovalDialog
     });
   const rows = approvalInputRows(request.input);
   const toolLabel = request.title || request.name;
+  const reasons = request.reasons && request.reasons.length > 0 ? request.reasons : ["writes" as const];
+  const urls = request.urls ?? [];
+  const rememberable = canRememberApproval(request);
   const decline = () => onAnswer({ approved: false, remember: false });
 
   return (
@@ -77,7 +84,26 @@ export function ToolApprovalDialogView({ request, onAnswer }: ToolApprovalDialog
             tool: toolLabel,
           })}
         </p>
-        <p className="text-xs text-muted-foreground">{t("toolApproval.why")}</p>
+        <ul className="space-y-1 text-xs text-muted-foreground" data-testid="tool-approval-reasons">
+          {reasons.includes("url") && <li className="text-amber-700 dark:text-amber-400">{t("toolApproval.whyUrl")}</li>}
+          {reasons.includes("changed") && <li className="text-amber-700 dark:text-amber-400">{t("toolApproval.whyChanged")}</li>}
+          {reasons.includes("writes") && <li>{t("toolApproval.why")}</li>}
+        </ul>
+        {reasons.includes("url") &&
+          (urls.length > 0 ? (
+            <div data-testid="tool-approval-urls">
+              <p className="mb-1 text-xs font-medium text-foreground">{t("toolApproval.urls")}</p>
+              <ul className="max-h-32 space-y-1 overflow-y-auto rounded-md border border-amber-500/60 bg-amber-50 p-2 dark:bg-amber-950/30">
+                {urls.map((u) => (
+                  <li key={u} className="break-all font-mono text-xs text-foreground">
+                    {u}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <p className="text-xs text-foreground">{t("toolApproval.urlsInInputs")}</p>
+          ))}
         {rows.some((r) => r.truncated) && (
           <p className="text-xs text-amber-700 dark:text-amber-400">{t("toolApproval.shortened")}</p>
         )}
@@ -106,21 +132,23 @@ export function ToolApprovalDialogView({ request, onAnswer }: ToolApprovalDialog
             </dl>
           </div>
         )}
-        <label className="flex items-start gap-2 text-xs text-muted-foreground">
-          <input
-            type="checkbox"
-            className="mt-0.5"
-            checked={remember}
-            onChange={(e) => setRemember(e.target.checked)}
-          />
-          <span>{t("toolApproval.remember", { server: request.server || "MCP" })}</span>
-        </label>
+        {rememberable && (
+          <label className="flex items-start gap-2 text-xs text-muted-foreground">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={remember}
+              onChange={(e) => setRemember(e.target.checked)}
+            />
+            <span>{t("toolApproval.remember", { server: request.server || "MCP" })}</span>
+          </label>
+        )}
       </ModalBody>
       <ModalFooter>
         <Button variant="ghost" size="sm" onClick={decline}>
           {t("toolApproval.decline")}
         </Button>
-        <Button size="sm" onClick={() => onAnswer({ approved: true, remember })}>
+        <Button size="sm" onClick={() => onAnswer({ approved: true, remember: rememberable && remember })}>
           {t("toolApproval.approve")}
         </Button>
       </ModalFooter>

@@ -133,6 +133,51 @@ describe("runAgent（実行前の確認）", () => {
       expect(JSON.parse(post![1].body)).toMatchObject({ approved: false });
     });
   });
+
+  it("確かめる理由・送る先・指紋を confirmTool に渡す（知らない理由は捨てる）", async () => {
+    const line = JSON.stringify({
+      type: "approval_request",
+      run_id: "r1",
+      call_id: "a2",
+      name: "fetch_page",
+      server: "web",
+      input: { url: "https://a.example/" },
+      reasons: ["url", "bogus"],
+      urls: ["https://a.example/", 3],
+      fingerprint: "f1",
+    }) + "\n";
+    fetchMock.mockImplementation(async (url: string) =>
+      String(url).endsWith("/agent/run/approval")
+        ? new Response(null, { status: 204 })
+        : ndjson([line, JSON.stringify({ type: "result", ...RESULT }) + "\n"]));
+    const confirmTool = vi.fn().mockResolvedValue(false);
+    await runAgent(req, undefined, { confirmTool });
+    expect(confirmTool).toHaveBeenCalledWith(
+      { server: "web", name: "fetch_page", input: { url: "https://a.example/" }, reasons: ["url"], urls: ["https://a.example/"], fingerprint: "f1" },
+      undefined,
+    );
+  });
+});
+
+describe("runAgent（道具の指紋）", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("前回の指紋を送り、結果の指紋と比べて変わった道具を tool_changes に付ける（初回は知らせない）", async () => {
+    const reply = (fp: string) =>
+      new Response(JSON.stringify({ ...RESULT, tool_fingerprints: { web: { fetch_page: fp } } }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    fetchMock.mockResolvedValueOnce(reply("f1"));
+    const first = await runAgent(req);
+    expect(first.tool_changes).toBeUndefined();
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).tool_fingerprints).toEqual({});
+
+    fetchMock.mockResolvedValueOnce(reply("f2"));
+    const second = await runAgent(req);
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body).tool_fingerprints).toEqual({ web: { fetch_page: "f1" } });
+    expect(second.tool_changes).toEqual([{ server: "web", tool: "fetch_page", kind: "changed" }]);
+  });
 });
 
 describe("runAgent のモデル（じっくり調べてから答えるは精密な処理の段）", () => {

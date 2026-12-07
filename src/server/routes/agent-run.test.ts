@@ -1,5 +1,5 @@
 // /api/agent/run が組む system プロンプトに「資料はデータ」の文が入ること、
-// 確認の免除（approvalFreeTools）が toolsNeedingApproval に渡ることの結合試験。
+// 確認の免除（approvalFreeTools）が実行前の確認（withToolApproval の guard）に渡ることの結合試験。
 // LLM・MCP は差し替える（外部へは出ない）。
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -20,10 +20,16 @@ const getMCPTools = vi.fn(async (servers: unknown[]) =>
       },
 );
 vi.mock("../services/mcp.js", () => ({ getMCPTools: (...a: unknown[]) => (getMCPTools as (...x: unknown[]) => unknown)(...a) }));
-const toolsNeedingApproval = vi.fn(() => [] as string[]);
+const withToolApproval = vi.fn();
 vi.mock("../services/tool-approval.js", async (orig) => {
   const mod = await orig<typeof import("../services/tool-approval.js")>();
-  return { ...mod, toolsNeedingApproval: (...a: unknown[]) => (toolsNeedingApproval as (...x: unknown[]) => string[])(...a) };
+  return {
+    ...mod,
+    withToolApproval: (params: Parameters<typeof mod.withToolApproval>[0]) => {
+      withToolApproval(params);
+      return mod.withToolApproval(params);
+    },
+  };
 });
 
 import app, { HELP_GROUNDING_INSTRUCTION, MATERIAL_AS_DATA_GUARD } from "./agent.js";
@@ -40,7 +46,7 @@ describe("POST /run", () => {
   beforeEach(() => {
     runAgentLoop.mockReset();
     runAgentLoop.mockResolvedValue({ message: "ok", toolCalls: [], tokenUsage: {}, model: "m" });
-    toolsNeedingApproval.mockClear();
+    withToolApproval.mockClear();
     getMCPTools.mockClear();
   });
 
@@ -50,14 +56,16 @@ describe("POST /run", () => {
     expect(runAgentLoop.mock.calls[0][0].systemPrompt).toContain(MATERIAL_AS_DATA_GUARD);
   });
 
-  it("X-MCP-Servers の approvalFreeTools が toolsNeedingApproval に渡る", async () => {
+  it("X-MCP-Servers の approvalFreeTools が実行前の確認の guard に渡る", async () => {
     const servers = [
       { id: "t", type: "remote", name: "Tavily", url: "https://mcp.tavily.com/mcp", transport: "streamable-http", approvalFreeTools: ["tavily-search"] },
     ];
-    await post({ "X-MCP-Servers": JSON.stringify(servers) }, { tool_approval: true });
-    expect(toolsNeedingApproval).toHaveBeenCalled();
-    const call = toolsNeedingApproval.mock.calls[0] as unknown as unknown[];
-    const freeTools = call[3] as Map<string, Set<string>> | Record<string, string[]> | undefined;
+    const res = await post({ "X-MCP-Servers": JSON.stringify(servers) }, { tool_approval: true });
+    await res.text();
+    expect(withToolApproval).toHaveBeenCalled();
+    const params = withToolApproval.mock.calls[0][0] as { names: string[]; guard: { freeTools?: Map<string, Set<string>> } };
+    expect(params.names.sort()).toEqual(["tavily-extract", "tavily-search"]);
+    const freeTools = params.guard.freeTools;
     expect(JSON.stringify(freeTools instanceof Map ? [...freeTools.entries()].map(([k, v]) => [k, [...(v as Set<string>)]]) : freeTools)).toContain("tavily-search");
   });
 

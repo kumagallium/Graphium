@@ -43,13 +43,15 @@ const NON_SEARCH_RE = /(?<![a-z])(extract|crawl|map|research|scrape|fetch)(?![a-
  */
 export function isTrustedGroundingTool(
   name: string,
-  toolInfo: Record<string, { server: string; readOnly: boolean; destructive?: boolean }>,
+  toolInfo: Record<string, { server: string; readOnly: boolean; destructive?: boolean; takesUrl?: boolean }>,
   skipServers: ReadonlySet<string>,
   freeTools: ReadonlyMap<string, ReadonlySet<string>>,
   operatorServers: ReadonlySet<string> = new Set(),
 ): boolean {
   const info = toolInfo[name];
   if (!info) return false;
+  // 世界照合は確かめずに呼ぶので、URL を受け取る道具（渡した URL へ中身を送れる）は選ばない
+  if (info.takesUrl) return false;
   if (operatorServers.has(info.server)) return info.destructive !== true;
   if (freeTools.get(info.server)?.has(name)) return true;
   return skipServers.has(info.server) && info.readOnly;

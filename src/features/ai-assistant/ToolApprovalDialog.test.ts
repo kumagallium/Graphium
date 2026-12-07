@@ -21,3 +21,17 @@ describe("approvalInputRows", () => {
     expect(JSON.parse(row.full)).toHaveLength(200);
   });
 });
+
+import { canRememberApproval } from "./approval-remember";
+
+describe("canRememberApproval", () => {
+  it("書き換えの確認だけのときに「今後確認しない」を出す", () => {
+    expect(canRememberApproval({})).toBe(true);
+    expect(canRememberApproval({ reasons: ["writes"] })).toBe(true);
+  });
+  it("URL・中身の変化の確認は覚えない", () => {
+    expect(canRememberApproval({ reasons: ["url"] })).toBe(false);
+    expect(canRememberApproval({ reasons: ["writes", "url"] })).toBe(false);
+    expect(canRememberApproval({ reasons: ["changed"] })).toBe(false);
+  });
+});

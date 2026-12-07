@@ -192,8 +192,14 @@ export function MaterialFullView({
           language: getGenerationLanguage(),
           options: { max_turns: 5, ...(selectedModel ? { model: selectedModel } : {}) },
         });
+        const { appendToolChanges } = await import("../ai-assistant/citation-normalize");
         aiAssistant.addMessage(
-          { role: "assistant", content: response.message, timestamp: new Date().toISOString() },
+          {
+            role: "assistant",
+            // 前回から中身が変わった MCP の道具があれば、そのことを末尾に出す
+            content: appendToolChanges(response.message, response.tool_changes, t("toolApproval.changedBanner")),
+            timestamp: new Date().toISOString(),
+          },
           chatId,
         );
       } catch (err) {
