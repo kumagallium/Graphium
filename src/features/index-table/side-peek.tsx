@@ -1975,7 +1975,13 @@ function SidePeekInner({
     // 後から書き、開き直したピークの編集を上書きしうる
     if (unmountedRef.current || replacingRef.current) return;
     // 開いたときの基準の取り直し（settleOpenedBaseline）が出した変更通知。中身は基準と同じ
-    if (settlingOpenedRef.current) return;
+    // なので「未保存」にしない。外部画像の取り込みだけは呼ぶ — 最初の呼び出しで「開いた時点に
+    // あった画像」を記録する。ここで呼ばないと記録が利用者の最初の編集にずれ、最初に貼った
+    // 画像が取り込まれない（開いた時点の画像は触らない）
+    if (settlingOpenedRef.current) {
+      scanRemoteImages();
+      return;
+    }
     for (const fn of changeListenersRef.current) fn();
     // 取り込みは保存状態の判定より前に呼ぶ。取り込めた分は本文がローカル参照になり、
     // 「外部画像を読み込む」の対象から外れる。

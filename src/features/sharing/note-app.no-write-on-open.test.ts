@@ -79,8 +79,14 @@ describe("no-write-on-open: メインエディタ", () => {
     expect(settle.indexOf("} finally {", syncAt)).toBeGreaterThan(syncAt);
     expect(settle.indexOf("settlingOpenedRef.current = false;", syncAt)).toBeGreaterThan(syncAt);
     const change = bodyBetween("const handleContentChange = useCallback(() => {", "labelAutoRef.current?.();");
-    expect(change.indexOf("if (settlingOpenedRef.current) return;")).toBeGreaterThan(-1);
-    expect(change.indexOf("if (settlingOpenedRef.current) return;")).toBeLessThan(change.indexOf("markDirty();"));
+    const guardAt = change.indexOf("if (settlingOpenedRef.current) {");
+    expect(guardAt).toBeGreaterThan(-1);
+    expect(guardAt).toBeLessThan(change.indexOf("markDirty();"));
+    // 取り込みと自動 OCR は最初の呼び出しで「開いた時点の画像」を記録するので、この通知でも呼ぶ
+    const guard = change.slice(guardAt, change.indexOf("markDirty();"));
+    expect(guard).toContain("remoteImportRef.current?.();");
+    expect(guard).toContain("autoOcrRef.current?.();");
+    expect(guard).toContain("return;");
   });
 
   it("handleSave: 保存の直前に buildSavedForm で比べ、同じなら saveDoc を呼ばない", () => {

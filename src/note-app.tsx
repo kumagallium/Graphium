@@ -7931,7 +7931,14 @@ function NoteEditorInner({
   // エディタ内容変更時にも再生成をトリガー + ラベル自動設定
   const handleContentChange = useCallback(() => {
     // 開いたときの基準の取り直し（settleOpenedBaseline）が出した変更通知。中身は基準と同じ
-    if (settlingOpenedRef.current) return;
+    // なので「未保存」にしない。外部画像の取り込みと自動 OCR だけは呼ぶ — どちらも最初の
+    // 呼び出しで「開いた時点にあった画像」を記録する。ここで呼ばないと記録が利用者の最初の
+    // 編集にずれ、最初に貼った画像が取り込まれず読み取られない（開いた時点の画像は触らない）
+    if (settlingOpenedRef.current) {
+      remoteImportRef.current?.();
+      autoOcrRef.current?.();
+      return;
+    }
     markDirty();
     labelAutoRef.current?.();
     triggerRegeneration();
