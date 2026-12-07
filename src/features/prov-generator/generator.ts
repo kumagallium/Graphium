@@ -1345,8 +1345,8 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
   // 二つの正規化を行う:
   //
   //   (1) **Entity の unification（同一実体の 2 ノード化を回避）**:
-  //       B の material/tool span のテキスト label が A の output span の label と一致したら、
-  //       B 側の inline_material/_tool ノードを A 側の inline_output ノードに **merge** する。
+  //       B の material/tool（span・表の行・段落）の label が A の output の label と一致したら、
+  //       B 側の入力ノードを A 側の出力ノードに **merge** する。
   //       これにより「Step A が生成した X」と「Step B が使う X」が同じ PROV Entity になり、
   //       グラフから重複ノードが消える。derivedFrom を持つ material/tool span が
   //       LLM の意図する「前手順の生成物」であるとき、この unification が自然に成立する。
@@ -1366,13 +1366,30 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
           (n["@id"].startsWith("result_") && !n["@id"].startsWith("result_synthetic_"))) &&
         blockToActivityId.get(n.blockId) === actId,
     );
+  // 入力は span（inline_material_ / inline_tool_）に加えて、ラベル付きの表の行・段落
+  // （entity_*）も対象にする。手順グラフから足した入力は表の行として書かれるので、
+  // span だけを見ていると「同名を書けば繋がる」が表では成り立たなかった。
   const findMatToolEntitiesForActivity = (actId: string) =>
     nodes.filter(
       (n) =>
-        (n["@id"].startsWith("inline_material_") || n["@id"].startsWith("inline_tool_")) &&
+        (n["@id"].startsWith("inline_material_") ||
+          n["@id"].startsWith("inline_tool_") ||
+          n["@id"].startsWith("entity_")) &&
         blockToActivityId.get(n.blockId) === actId,
     );
   const labelForMatch = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
+  // 表の行・段落の入力（entity_*）は「情報を失う統合はしない」を守る（下の同名統合と同じ考え方）:
+  //   - 同じブロックに同名が 2 つ以上ある（同じ表に 2 行書いたのは意図）→ まとめない
+  //   - 出力と属性の値が食い違う（作った 5g に対して使った 2g）→ まとめない
+  //   - 別ノートの出力を指している行（crossNoteLinks の受け側）→ まとめない
+  const crossNoteSourceIds = new Set(crossNoteRaw.map((l) => l.sourceEntityId).filter(Boolean) as string[]);
+  const unifyParamsConflict = (a?: Record<string, string>, b?: Record<string, string>) => {
+    if (!a || !b) return false;
+    return Object.entries(b).some(([k, v]) => a[k] != null && a[k] !== "" && v !== "" && a[k] !== v);
+  };
+  // まとめて消えた入力ノードの「元のブロック → まとめ先」。ブロックを端点にするリンク
+  // （derived_from 等）が、消えた行を数え落として別の行や合成ノードへ解決されないように使う
+  const unifiedIntoByBlock = new Map<string, Set<string>>();
 
   for (const link of validLinks) {
     if (link.type !== "informed_by") continue;
@@ -1389,17 +1406,51 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
     for (const curr of currMatTools) {
       const match = prevOutputs.find((o) => labelForMatch(o.label) === labelForMatch(curr.label));
       if (!match) continue;
+      if (curr["@id"].startsWith("entity_")) {
+        const sameNameInBlock = currMatTools.filter(
+          (o) => o.blockId === curr.blockId && labelForMatch(o.label) === labelForMatch(curr.label),
+        ).length;
+        if (sameNameInBlock > 1) continue;
+        if (unifyParamsConflict(match.params, curr.params)) continue;
+        if (curr.tableRowIdentity && crossNoteSourceIds.has(curr.tableRowIdentity)) continue;
+      }
       // reroute all relations referencing curr to match
       for (const rel of relations as InternalRelation[]) {
         if (rel.from === curr["@id"]) rel.from = match["@id"];
         if (rel.to === curr["@id"]) rel.to = match["@id"];
       }
+      // 入力の側にだけあるもの（表の列の値・従属の属性・画像）は出力の側へ引き継ぐ。
+      // ノードが 1 つになっても、書いてあったものは消さない
+      if (curr.params) {
+        const merged: Record<string, string> = { ...(match.params ?? {}) };
+        for (const [k, v] of Object.entries(curr.params)) {
+          if (v !== "" && (merged[k] == null || merged[k] === "")) merged[k] = v;
+        }
+        if (Object.keys(merged).length > 0) match.params = merged;
+      }
+      if (curr.attributes?.length) match.attributes = [...(match.attributes ?? []), ...curr.attributes];
+      if (!match.mediaUrl && curr.mediaUrl) {
+        match.mediaUrl = curr.mediaUrl;
+        match.mediaType = curr.mediaType;
+        if (!match.caption && curr.caption) match.caption = curr.caption;
+      }
+      if (!unifiedIntoByBlock.has(curr.blockId)) unifiedIntoByBlock.set(curr.blockId, new Set());
+      unifiedIntoByBlock.get(curr.blockId)!.add(match["@id"]);
       unifiedFromIds.add(curr["@id"]);
     }
     if (unifiedFromIds.size > 0) {
       // unified node を nodes 配列から除去
       for (let i = nodes.length - 1; i >= 0; i--) {
         if (unifiedFromIds.has(nodes[i]["@id"])) nodes.splice(i, 1);
+      }
+      // 同名の入力が 2 つ同じ出力へまとまると、同じ used が 2 本になる。1 本にする
+      const seenRel = new Set<string>();
+      for (let i = 0; i < relations.length; i++) {
+        const r = relations[i];
+        if (r.from !== currentActId && r.to !== currentActId) continue;
+        const k = `${r["@type"]} ${r.from} ${r.to}`;
+        if (seenRel.has(k)) relations.splice(i--, 1);
+        else seenRel.add(k);
       }
       // wasInformedBy は (b) の merged Entity を介してすでに表現済み。追加 edge は不要。
       // （例外: 同一表内の段階間 wasInformedBy はここでは扱わない。上の
@@ -1457,14 +1508,21 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
   //   ちょうど1個ならそれ、0個/複数なら block_<blockId> を合成する。
   // - resolveActivityForBlock: ブロック → Activity。見出し/step 自身、もしくは
   //   スコープ帰属（blockToActivityId）。無ければ null。
-  const ownEntityNodesForBlock = (blockId: string) =>
-    nodes.filter(
+  const ownEntityNodesForBlock = (blockId: string) => {
+    const own = nodes.filter(
       (n) =>
         n.blockId === blockId &&
         (n["@id"].startsWith("inline_") ||
           n["@id"].startsWith("entity_") ||
           (n["@id"].startsWith("result_") && !n["@id"].startsWith("result_synthetic_"))),
     );
+    // unification で出力へまとまった入力も、このブロックの Entity として数える
+    for (const id of unifiedIntoByBlock.get(blockId) ?? []) {
+      const merged = nodes.find((n) => n["@id"] === id);
+      if (merged && !own.includes(merged)) own.push(merged);
+    }
+    return own;
+  };
 
   // informed_by の (c) と同じ合成規則。同 ID の synthetic が既にあれば再利用する
   // （informed_by が先に同じ Activity の合成を作っていた場合、二重に作らない）。

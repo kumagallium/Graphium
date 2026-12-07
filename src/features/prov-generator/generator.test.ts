@@ -2791,6 +2791,136 @@ describe("informed_by + inline_output（synthetic placeholder の抑制）", () 
     expect(usedIds).not.toContain("result_tbl-out_batch B");
   });
 
+  // 手順グラフから足した入力は表の行（entity_*）として書かれる。span だけを対象に
+  // していた頃は、同名でも出力と入力が 2 ノードに割れたまま残った
+  const buildTableInputDoc = (inputRows: string[][], outputRows: string[][] = [["batch A", "5g"]]) => {
+    const row = (cells: string[]) => ({ cells: cells.map((c) => [{ type: "text", text: c, styles: {} }]) });
+    const blocks: any[] = [
+      { id: "h-prev", type: "heading", props: { level: 2 }, content: [{ type: "text", text: "Step A" }], children: [] },
+      {
+        id: "tbl-out",
+        type: "table",
+        content: { type: "tableContent", rows: [row(["名前", "質量"]), ...outputRows.map(row)] },
+        children: [],
+      },
+      { id: "h-curr", type: "heading", props: { level: 2 }, content: [{ type: "text", text: "Step B" }], children: [] },
+      {
+        id: "tbl-in",
+        type: "table",
+        content: { type: "tableContent", rows: [row(["名前", "質量", "純度"]), ...inputRows.map(row)] },
+        children: [],
+      },
+    ];
+    const labels = new Map([
+      ["h-prev", "procedure"],
+      ["tbl-out", "output"],
+      ["h-curr", "procedure"],
+      ["tbl-in", "material"],
+    ]);
+    const links = [
+      {
+        id: "link-1",
+        sourceBlockId: "h-curr",
+        targetBlockId: "h-prev",
+        type: "informed_by" as const,
+        layer: "prov" as const,
+        createdBy: "human" as const,
+      },
+    ];
+    return generateProvDocument({ blocks, labels, links });
+  };
+
+  it("表の行として書いた入力も、同名の出力と unification される", () => {
+    const doc = buildTableInputDoc([["Batch  A", "", "99%"], ["溶媒", "", ""]]);
+    // 大文字小文字・空白の揺れは同名として扱う（span の unification と同じ規則）
+    const batchA = doc["@graph"].filter(
+      (n) => n["@type"] === "prov:Entity" && (n["rdfs:label"] ?? "").toLowerCase().replace(/\s+/g, " ") === "batch a",
+    );
+    expect(batchA).toHaveLength(1);
+    expect(batchA[0]["@id"]).toBe("result_tbl-out_batch A");
+    expect(doc["@graph"].filter((n) => n["@id"].startsWith("result_synthetic_"))).toHaveLength(0);
+    const currAct = doc["@graph"].find((n) => n["@id"] === "activity_h-curr") as any;
+    const usedIds = (currAct?.["prov:used"] ?? []).map((u: any) => u["@id"]);
+    expect(usedIds).toContain("result_tbl-out_batch A");
+    // 同じ表のほかの行は入力のまま残る
+    expect(usedIds).toContain("entity_tbl-in_溶媒");
+    // 出力の側に無い属性は、入力の行から引き継ぐ（消さない）。出力の側の値はそのまま
+    expect((batchA[0] as any)["graphium:質量"]).toBe("5g");
+    expect((batchA[0] as any)["graphium:純度"]).toBe("99%");
+  });
+
+  it("属性の値が食い違うときはまとめない（作った 5g と使った 2g を 1 つに潰さない）", () => {
+    const doc = buildTableInputDoc([["batch A", "2g", ""]]);
+    const batchA = doc["@graph"].filter((n) => n["@type"] === "prov:Entity" && n["rdfs:label"] === "batch A");
+    expect(batchA.map((n) => n["@id"]).sort()).toEqual(["entity_tbl-in_batch A", "result_tbl-out_batch A"]);
+    expect((batchA.find((n) => n["@id"].startsWith("entity_")) as any)["graphium:質量"]).toBe("2g");
+  });
+
+  it("同じ表に同名で 2 行書いた入力はまとめない（2 行は意図）", () => {
+    const doc = buildTableInputDoc([["batch A", "", ""], ["batch A", "", ""]]);
+    const ids = doc["@graph"]
+      .filter((n) => n["@type"] === "prov:Entity" && n["rdfs:label"] === "batch A")
+      .map((n) => n["@id"])
+      .sort();
+    expect(ids).toEqual(["entity_tbl-in_batch A", "entity_tbl-in_batch A_2", "result_tbl-out_batch A"]);
+    const currAct = doc["@graph"].find((n) => n["@id"] === "activity_h-curr") as any;
+    const usedIds = (currAct?.["prov:used"] ?? []).map((u: any) => u["@id"]);
+    expect(new Set(usedIds).size).toBe(usedIds.length);
+  });
+
+  it("まとまった行の表を端点にするリンクは、まとめ先の Entity に解決される", () => {
+    const row = (cells: string[]) => ({ cells: cells.map((c) => [{ type: "text", text: c, styles: {} }]) });
+    const build = (inputRows: string[][]) => {
+      const blocks: any[] = [
+        { id: "h-prev", type: "heading", props: { level: 2 }, content: [{ type: "text", text: "Step A" }], children: [] },
+        { id: "tbl-out", type: "table", content: { type: "tableContent", rows: [row(["名前"]), row(["batch A"])] }, children: [] },
+        { id: "h-curr", type: "heading", props: { level: 2 }, content: [{ type: "text", text: "Step B" }], children: [] },
+        { id: "tbl-in", type: "table", content: { type: "tableContent", rows: [row(["名前"]), ...inputRows.map(row)] }, children: [] },
+        { id: "p-x", type: "paragraph", content: [{ type: "text", text: "測定結果", styles: {} }], children: [] },
+      ];
+      const labels = new Map([
+        ["h-prev", "procedure"],
+        ["tbl-out", "output"],
+        ["h-curr", "procedure"],
+        ["tbl-in", "material"],
+        ["p-x", "output"],
+      ]);
+      const base = { layer: "prov" as const, createdBy: "human" as const };
+      const links = [
+        { id: "l1", sourceBlockId: "h-curr", targetBlockId: "h-prev", type: "informed_by" as const, ...base },
+        { id: "l2", sourceBlockId: "p-x", targetBlockId: "tbl-in", type: "derived_from" as const, ...base },
+      ];
+      return generateProvDocument({ blocks, labels, links });
+    };
+    const derivedTargets = (doc: ReturnType<typeof build>) =>
+      doc["@graph"].flatMap((n: any) => (n["prov:wasDerivedFrom"] ?? []).map((d: any) => d["@id"]));
+    // 1 行だけの表: 中身のない合成ノードではなく、まとまった先の実体を指す
+    expect(derivedTargets(build([["batch A"]]))).toEqual(["result_tbl-out_batch A"]);
+    // 2 行の表: 1 行がまとまっても「表全体」のまま。残った行へすり替わらない
+    const two = derivedTargets(build([["batch A"], ["溶媒"]]));
+    expect(two).not.toContain("entity_tbl-in_溶媒");
+    expect(two).toEqual(["block_tbl-in"]);
+  });
+
+  it("informed_by が無ければ、表の行の入力は同名でも別のまま", () => {
+    const row = (cells: string[]) => ({ cells: cells.map((c) => [{ type: "text", text: c, styles: {} }]) });
+    const blocks: any[] = [
+      { id: "h-prev", type: "heading", props: { level: 2 }, content: [{ type: "text", text: "Step A" }], children: [] },
+      { id: "tbl-out", type: "table", content: { type: "tableContent", rows: [row(["名前"]), row(["batch A"])] }, children: [] },
+      { id: "h-curr", type: "heading", props: { level: 2 }, content: [{ type: "text", text: "Step B" }], children: [] },
+      { id: "tbl-in", type: "table", content: { type: "tableContent", rows: [row(["名前"]), row(["batch A"])] }, children: [] },
+    ];
+    const labels = new Map([
+      ["h-prev", "procedure"],
+      ["tbl-out", "output"],
+      ["h-curr", "procedure"],
+      ["tbl-in", "material"],
+    ]);
+    const doc = generateProvDocument({ blocks, labels, links: [] });
+    const batchA = doc["@graph"].filter((n) => n["@type"] === "prov:Entity" && n["rdfs:label"] === "batch A");
+    expect(batchA).toHaveLength(2);
+  });
+
   it("prev の出力が複数でも、同名の入力があれば unification でその出力だけが正確に繋がる", () => {
     const doc = buildMultiOutputDoc(true);
     // batch A は 1 Entity に merge され、synthetic は作られない

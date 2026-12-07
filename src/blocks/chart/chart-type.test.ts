@@ -547,6 +547,60 @@ describe("図の型: 線の描き方・誤差の列・縦横の目盛り", () =>
     });
   });
 
+  describe("applyChartType: group スロットの割り当て（箱ひげ図）", () => {
+    const groupType = (config: Record<string, unknown> = { chartType: "box" }, match: string[] = ["flour", "group"]) =>
+      parseChartType({
+        ...validRaw(),
+        config,
+        slots: [{ role: "group", label: { en: "Group", ja: "グループ" }, match }],
+      })!;
+    const one = (over: Record<string, unknown> = {}) => ({ sourceBlockId: "t1", xColumn: "run", yColumn: "height", ...over });
+    const cols = (list: string[]) => new Map([["t1", list]]);
+
+    it("slots の role に group を書ける", () => {
+      expect(groupType().slots[0].role).toBe("group");
+    });
+
+    it("箱ひげ図の型なら、一致した列を各系列の groupColumn にする（先に書いた語を優先）", () => {
+      const out = applyChartType(
+        base({ series: [one(), one({ yColumn: "weight" })] }),
+        groupType(),
+        cols(["run", "group_id", "flour", "height", "weight"])
+      );
+      expect(out.chartType).toBe("box");
+      expect(out.series.map((s) => s.groupColumn)).toEqual(["flour", "flour"]);
+    });
+
+    it("すでにグループがある系列は変えない。Y の列はグループにしない。一致が無ければ何もしない", () => {
+      const kept = applyChartType(base({ chartType: "box", series: [one({ groupColumn: "oven" })] }), groupType(), cols(["run", "flour", "oven", "height"]));
+      expect(kept.series[0].groupColumn).toBe("oven");
+      const notY = applyChartType(base({ series: [one({ yColumn: "flour" })] }), groupType(), cols(["run", "flour"]));
+      expect(notY.series[0].groupColumn).toBeUndefined();
+      const none = applyChartType(base({ series: [one()] }), groupType(), cols(["run", "height"]));
+      expect(none.series[0].groupColumn).toBeUndefined();
+    });
+
+    it("箱ひげ図にならない型では、group スロットがあっても割り当てない", () => {
+      const out = applyChartType(base({ series: [one()] }), groupType({ chartType: "line" }), cols(["run", "flour", "height"]));
+      expect(out.series[0].groupColumn).toBeUndefined();
+    });
+
+    it("chartTypeFromConfig: 箱ひげ図のグループの列を group スロットに入れ、当て直すと同じ列になる", () => {
+      const type = chartTypeFromConfig(
+        base({ chartType: "box", series: [one({ groupColumn: "flour" })] }),
+        { id: "grouped-box", version: "1", name: "n" }
+      )!;
+      expect(type.slots.find((s) => s.role === "group")!.match).toEqual(["flour"]);
+      const out = applyChartType(base({ series: [one()] }), type, cols(["run", "flour", "height"]));
+      expect(out.series[0].groupColumn).toBe("flour");
+      const line = chartTypeFromConfig(
+        base({ chartType: "line", series: [one({ groupColumn: "flour" })] }),
+        { id: "not-box", version: "1", name: "n" }
+      )!;
+      expect(line.slots.some((s) => s.role === "group")).toBe(false);
+    });
+  });
+
   describe("chartTypeFromConfig", () => {
     it("最初の系列の errorColumn を match にした error スロットを作り、線の描き方を seriesStyle に入れる", () => {
       const type = chartTypeFromConfig(

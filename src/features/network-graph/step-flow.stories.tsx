@@ -380,6 +380,29 @@ function Playground({
           };
         })
       }
+      onMergeEntities={(producer, consumers) => {
+        // 実アプリでは informed_by を張り、generator が同名の入力を出力へまとめる。
+        // ここではその結果（入力ノードが消え、出力から使う手順へ線が付く）を直接作る
+        setGraph((g) => {
+          const outputs = g.edges.filter((e) => e.kind === "generates" && e.source === producer).map((e) => e.target);
+          const key = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
+          const dropped = new Set<string>();
+          const added: typeof g.edges = [];
+          for (const used of g.edges.filter((e) => e.kind === "used" && consumers.includes(e.target))) {
+            const input = g.entities.find((e) => e.id === used.source);
+            const output = g.entities.find((e) => outputs.includes(e.id) && input && key(e.label) === key(input.label));
+            if (!input || !output || input.kind === "output") continue;
+            dropped.add(input.id);
+            added.push({ id: `used-${counter.current++}`, kind: "used", source: output.id, target: used.target });
+          }
+          return {
+            ...g,
+            entities: g.entities.filter((e) => !dropped.has(e.id)),
+            edges: [...g.edges.filter((e) => !dropped.has(e.source) && !dropped.has(e.target)), ...added],
+          };
+        });
+        return { error: null };
+      }}
       onCreateStepFromEntity={(entityNodeId) => {
         const id = `new-step-${counter.current++}`;
         setGraph((g) => {
