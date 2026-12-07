@@ -47,6 +47,11 @@ import { stripMemoTraces, stripUnsharedSources } from "./strip-memo-traces";
 import { collectAdoptedProposals } from "./proposal-apply";
 import { parsePlanRowRef, type PlanRowRef } from "./plan-row-ref";
 import { buildChecklistMirror } from "./checklist-count";
+import {
+  carrySharedBodyUnknownFields,
+  carryUnknownEntryFields,
+  mergeCarriedBlobs,
+} from "./entry-unknown-fields";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { isNewerDocumentVersion, NEWER_VERSION_SHARE_ERROR } from "../../lib/document-version-gate";
 import { invoke } from "@tauri-apps/api/core";
@@ -275,7 +280,8 @@ export async function shareGraphiumDocument(
 
     const prepared = await prepareEntryDoc(doc, options);
     if (!prepared.ok) return prepared;
-    const { entryDoc, blobs } = prepared;
+    const { entryDoc } = prepared;
+    let blobs = prepared.blobs;
 
     const provider = new LocalFolderSharedProvider(options.root, {
       email: options.author.email,
@@ -284,21 +290,35 @@ export async function shareGraphiumDocument(
     const id = doc.sharedRef?.id ?? newSharedId();
     const now = new Date().toISOString();
 
-    // body は shared 側で完全復元できるよう、置換後 doc 全体を JSON 化
-    const bodyJson = JSON.stringify(entryDoc);
-    const body = new TextEncoder().encode(bodyJson);
-
     // 再共有なら旧版の hash を history に積む（上書き前に読む）。
     // hash 計算の対象外なので、履歴が増えても内容が同じなら hash は変わらない。
-    // 読めなかったときは履歴なしで書く（履歴のために共有を失敗させない）
+    // 読めなかったときは履歴なしで書く（履歴のために共有を失敗させない）。
+    // 共有側の本文も一緒に受け取る（この版が知らない欄を、書き直しで消さないため）
     let existingEntry: SharedEntry | undefined;
+    let existingDoc: unknown;
     if (isUpdate) {
       try {
-        existingEntry = (await provider.read(id)).entry;
+        const read = await provider.read(id);
+        existingEntry = read.entry;
+        try {
+          existingDoc = JSON.parse(new TextDecoder().decode(read.body));
+        } catch {
+          existingDoc = undefined; // 本文が読めなければ、無いものとして扱う
+        }
       } catch {
         existingEntry = undefined;
       }
     }
+
+    // 共有側の本文に既にあった知らない欄と 2 ページ目以降を保つ（手元の文書の分は出さない）。
+    // 写したページ・欄が指す blob は封筒にも残す（共有をやめるときの掃除に消させない）。
+    // 版が違うときは写さない（版の違う形の中身を混ぜない）。何も写さなければ entryDoc のまま
+    const sharedDoc = existingEntry ? carrySharedBodyUnknownFields(entryDoc, existingDoc) : entryDoc;
+
+    // body は shared 側で完全復元できるよう、置換後 doc 全体を JSON 化
+    const bodyJson = JSON.stringify(sharedDoc);
+    if (sharedDoc !== entryDoc) blobs = mergeCarriedBlobs(blobs, existingEntry, bodyJson);
+    const body = new TextEncoder().encode(bodyJson);
     const history = isUpdate ? appendHistory(existingEntry) : undefined;
     // 他の人の更新を受け付けている間は、作者の再共有も「読んだ版」を確かめて書く
     // （その間に誰かが更新していたら上書きせず、衝突として返す）。受け付けていないノートは従来どおり
@@ -321,9 +341,9 @@ export async function shareGraphiumDocument(
       !!doc.sharedRef?.bodyHash &&
       existingEntry.extra.bodyHash === doc.sharedRef.bodyHash;
     const expectedHash = sameBody ? existingEntry!.hash : (doc.sharedRef?.hash ?? "");
-    const checklist = entryType === "note" ? buildChecklistMirror(entryDoc, bodyHash) : undefined;
+    const checklist = entryType === "note" ? buildChecklistMirror(sharedDoc, bodyHash) : undefined;
 
-    const baseEntry: SharedEntry = {
+    const builtEntry: SharedEntry = {
       id,
       type: entryType,
       author: options.author,
@@ -349,6 +369,9 @@ export async function shareGraphiumDocument(
         ...(checklist ? { checklist } : {}),
       },
     };
+
+    // 共有側の封筒に既にあった知らない欄（封筒の直下・prov・extra）を保つ
+    const baseEntry = carryUnknownEntryFields(builtEntry, existingEntry);
 
     // hash 値を sharedRef に持たせるためにここで先に計算する
     const hash = await computeSharedEntryHash(baseEntry, body);

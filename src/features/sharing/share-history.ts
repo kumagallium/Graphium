@@ -48,20 +48,30 @@ export function appendHistory(existing: SharedEntry | null | undefined): History
 }
 
 /**
+ * 再共有のときだけ既存エントリを読む。読めなければ undefined（読めなくても共有は通す）。
+ * 履歴（appendHistory）と、封筒の知らない欄の引き継ぎ（entry-unknown-fields.ts）の両方に使う。
+ */
+export async function existingEntryForUpdate(
+  provider: { read(id: string): Promise<{ entry: SharedEntry }> },
+  id: string,
+  isUpdate: boolean,
+): Promise<SharedEntry | undefined> {
+  if (!isUpdate) return undefined;
+  try {
+    return (await provider.read(id)).entry;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * 再共有のときだけ既存エントリを読んで履歴を作る。
- * 共有関数（share-note / share-media / share-reference）の isUpdate 経路から呼ぶ。
+ * 読めなくても共有は通す（履歴は付随情報）。
  */
 export async function historyForUpdate(
   provider: { read(id: string): Promise<{ entry: SharedEntry }> },
   id: string,
   isUpdate: boolean,
 ): Promise<HistoryEntry[] | undefined> {
-  if (!isUpdate) return undefined;
-  try {
-    const { entry } = await provider.read(id);
-    return appendHistory(entry);
-  } catch {
-    // 読めなくても共有は通す（履歴は付随情報）
-    return undefined;
-  }
+  return appendHistory(await existingEntryForUpdate(provider, id, isUpdate));
 }

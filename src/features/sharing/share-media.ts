@@ -23,7 +23,8 @@ import {
   type SharedEntry,
   type BlobRef,
 } from "../../lib/storage/shared";
-import { historyForUpdate } from "./share-history";
+import { appendHistory, existingEntryForUpdate } from "./share-history";
+import { carryUnknownEntryFields } from "./entry-unknown-fields";
 
 export type ShareMediaOptions = {
   /** Settings の shared root（manifest を置く先） */
@@ -100,9 +101,10 @@ export async function shareMedia(
       email: options.author.email,
     });
     // 再共有なら旧版の hash を history に積む（上書き前に読む）
-    const history = await historyForUpdate(provider, id, isUpdate);
+    const existingEntry = await existingEntryForUpdate(provider, id, isUpdate);
+    const history = appendHistory(existingEntry);
 
-    const baseSharedEntry: SharedEntry = {
+    const builtEntry: SharedEntry = {
       id,
       type: "data-manifest",
       author: options.author,
@@ -125,6 +127,9 @@ export async function shareMedia(
         noteContexts: options.noteContexts ?? [],
       },
     };
+
+    // 共有側の封筒に既にあった、この版が知らない欄（封筒の直下・prov・extra）を保つ
+    const baseSharedEntry = carryUnknownEntryFields(builtEntry, existingEntry);
 
     // body は空（メタデータ完結。実体は blob root にある）
     const body = new TextEncoder().encode("");
