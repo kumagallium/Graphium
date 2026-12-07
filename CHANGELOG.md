@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.198.1](https://github.com/kumagallium/Graphium/compare/v0.198.0...v0.198.1) - 2026-12-07
+
+- [fix] Leave hand-overs inside a nested plan out of the parent's operations flow by @kumagallium in https://github.com/kumagallium/Graphium/pull/2118
+
 ## [v0.198.0](https://github.com/kumagallium/Graphium/compare/v0.197.2...v0.198.0) - 2026-12-07
 
 - [feat] Record how handwritten memos were made and filter memos by source by @kumagallium in https://github.com/kumagallium/Graphium/pull/2115
