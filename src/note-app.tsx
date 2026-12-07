@@ -27,6 +27,12 @@ import { setBookmarkPickerCallback, setBookmarkPeekCallback } from "./blocks/boo
 import { buildDiagramNoteDocument, diagramBlockFor, diagramNoteTitle } from "./blocks/diagram";
 import { buildHtmlPreviewNoteDocument, htmlPreviewBlockFor, htmlPreviewNoteTitle } from "./blocks/html-preview";
 import {
+  buildHtmlCustomBlockNoteDocument,
+  buildHtmlCustomBlockProps,
+  htmlCustomBlockFor,
+  isCustomBlockHtml,
+} from "./blocks/mcp-app/html-keep";
+import {
   buildMcpAppBlockProps,
   buildMcpAppNoteDocument,
   mcpAppBlockFor,
@@ -6740,22 +6746,34 @@ function NoteEditorInner({
     [markDirty, sameNoteStillOpen],
   );
 
-  // チャットの回答の ```html を動かして見たあと、このノートの末尾に htmlPreview ブロックとして残す（コードだけ）。
+  // チャットの回答の ```html を動かして見たあと、このノートの末尾に残す。
+  // 名前の書き置きのある HTML はカスタムブロック（素材に保存して mcpApp の source="html"）、
+  // それ以外は htmlPreview ブロック（コードだけ）。
   // handleKeepDiagram と同じく、押した時点のノートを控えて書き込む前に確かめ直す
   const handleKeepHtml = useCallback(
     async (source: string): Promise<void> => {
       const startFileId = openFileIdRef.current;
       if (!sameNoteStillOpen(startFileId)) throw new Error("the note was switched");
+      let block: any;
+      if (isCustomBlockHtml(source)) {
+        // 素材の保存先を持たないエディタ（SidePeek など）では、カスタムブロックにできない
+        if (!uploadAsset) throw new Error("no asset storage");
+        const props = await buildHtmlCustomBlockProps(source, (file) => uploadAsset(file));
+        // 素材の保存を待つ間に別のノートへ移ったら、挿さずに失敗にする
+        if (!sameNoteStillOpen(startFileId)) throw new Error("the note was switched");
+        block = htmlCustomBlockFor(props);
+      } else {
+        block = htmlPreviewBlockFor(source);
+      }
       const editor = liveEditor(liveEditorRef.current) ?? liveEditor(editorRef.current);
       if (!editor) throw new Error("editor is not ready");
-      const block = htmlPreviewBlockFor(source) as any;
       const last = editor.document[editor.document.length - 1];
       // 本文が空で末尾が無いときは、先頭に入れる（何もせず成功を返さない）
       if (last) editor.insertBlocks([block], last, "after");
       else editor.replaceBlocks(editor.document, [block]);
       markDirty();
     },
-    [markDirty, sameNoteStillOpen],
+    [markDirty, sameNoteStillOpen, uploadAsset],
   );
 
   // AI 回答をスコープに反映
@@ -12854,8 +12872,18 @@ export function NoteApp() {
   // 本文は htmlPreview ブロック 1 つ）に残す。作ったら既存のトーストで知らせ、「開く」で開けるようにする
   const handleKeepHtmlAsNote = useCallback(
     async (source: string, heading: string | null): Promise<void> => {
-      const title = htmlPreviewNoteTitle(heading, tStatic("htmlPreview.defaultTitle"));
-      const noteId = await fm.handleCreateNoteFromDocument(buildHtmlPreviewNoteDocument(source, title));
+      // 名前の書き置きのある HTML はカスタムブロックのノートにする（題はブロックの名前）
+      let title: string;
+      let doc;
+      if (isCustomBlockHtml(source)) {
+        const props = await buildHtmlCustomBlockProps(source, fm.handleUploadAsset);
+        title = props.tool;
+        doc = buildHtmlCustomBlockNoteDocument(props);
+      } else {
+        title = htmlPreviewNoteTitle(heading, tStatic("htmlPreview.defaultTitle"));
+        doc = buildHtmlPreviewNoteDocument(source, title);
+      }
+      const noteId = await fm.handleCreateNoteFromDocument(doc);
       setIngestToast((prev) => ({
         items: [
           ...(prev?.items ?? []),

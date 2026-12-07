@@ -189,7 +189,7 @@ Typing `/` shows the standard blocks and Graphium's own items in one list. Every
 | **Columns** | "Place blocks side by side in two columns" — see [Columns](#columns) |
 | **Formula** | "Show a formula on its own line (LaTeX)" |
 | **Inline formula** | "Put a formula inside a sentence (LaTeX)" |
-| **MCP App** <Badge type="tip" text="Added in v0.183.0 (2026-12-02)" /> | "Call a tool on a connected server and place its panel in the note" — see [MCP Apps](#tool-panels) |
+| **Custom block** <Badge type="tip" text="Added in v0.183.0 (2026-12-02)" /> | "Place your own HTML, or a connected tool's panel, in the note" — see [Custom blocks](#tool-panels) |
 | **Diagram (Mermaid)** <Badge type="tip" text="Added in v0.186.0 (2026-12-03)" /> | "Draw a flowchart or sequence diagram from text" — see [Diagrams](#diagrams) |
 | **HTML preview** <Badge type="tip" text="Added in v0.188.0 (2026-12-03)" /> | "Show HTML as code and run it in an isolated frame when you press Run" — see [HTML preview](#html-preview) |
 
@@ -353,20 +353,43 @@ Opening a note that uses columns in an **older version of Graphium** silently re
 - **Bookmark** shows a URL as a card ("🔗 Enter a URL"); inserting one opens a picker so you can reuse an already-registered URL.
 - **PDF** embeds a PDF right in the note ("Drag & drop a PDF file, or insert one from the slash menu").
 
-## MCP Apps <Badge type="tip" text="Added in v0.182.0 (2026-12-02)" /> {#tool-panels}
+## Custom blocks <Badge type="tip" text="Added in v0.182.0 (2026-12-02)" /> {#tool-panels}
 
-Some MCP servers return a tool's result as a panel you can work with — a structure you can turn, a data sheet, a plot. An MCP App block keeps such a panel in the note: the server, the tool, what was sent to it and what came back. When you open the note again, the panel is drawn again from what was kept; the tool is not called again.
+A custom block puts a panel you can work with in the note. The panel comes from one of two places: HTML you made yourself ([Using your own HTML](#your-own-html)), or a connected outside tool (an MCP server).
 
-There are two ways to get one:
+Some MCP servers return a tool's result as a panel you can work with — a structure you can turn, a data sheet, a plot. A custom block keeps such a panel in the note: the server, the tool, what was sent to it and what came back. When you open the note again, the panel is drawn again from what was kept; the tool is not called again.
+
+There are two ways to get a connected tool's panel:
 
 - **From a chat**: under a panel in the chat, press **Keep panel in note**. In a note's chat the block goes to the end of that note; in a chat with no note open, a new note is created for it. See [Panels from connected servers in chat](/ai-chat-and-ask#panels-from-connected-servers)
 - **From the note, without AI** <Badge type="tip" text="Added in v0.183.0 (2026-12-02)" /> — see below
 
+### Using your own HTML <Badge type="tip" text="Added in VSTAGE1" /> {#your-own-html}
+
+For a light calculation such as a conversion table or a set of input fields, you don't need a server: a single HTML file can be the block.
+
+Type `/`, choose **Custom block**, and under **Use your own HTML** pick an HTML material, or press **Choose an HTML file…** and pick an `.html` file (up to 512 KB). The file is saved as a material, so other notes can use the same HTML.
+
+- **The calculation happens inside the panel.** When you change a value, **Keep this result** appears in the block's header. Only when you press it are the input and result kept in the note. When you open the note again, the panel starts from the kept input
+- **A kept result can be used in the note.** **Add the table to the note** places it under the block as an ordinary table (the same as [Using the result in the note](#using-the-result))
+- **You can tell when the HTML has changed.** If the material differs from the HTML used when the result was kept, the block says "This HTML has changed since the result was kept."
+- **It can't reach the network.** The HTML runs in the same isolated frame as a tool's panel: it can't load outside files or send anything out
+- **In someone else's note in a shared folder**, **Open** appears first, and the HTML does not run until you press it. You can't keep a result there
+
+#### Asking AI to make one <Badge type="tip" text="Added in VSTAGE2" /> {#ask-ai-for-a-custom-block}
+
+If you have set up an AI model, you can ask in a note's chat, for example "make a table that gives the weighing from a composition and a total mass". The AI answers with a single HTML file. Check it with **Run and view**, then press **Keep in note as a custom block**: the HTML is saved as a material and becomes the block (in a chat with no note open, **Keep in a new note as a custom block**). The AI never changes the note itself.
+
+- Only HTML that has the name tag (below) can be kept as a custom block. Other HTML is kept as code, as before
+- Check the calculation before you keep it. A formula the AI wrote is not guaranteed to be right
+
+The block's name comes from `name` in `<script type="application/json" id="graphium-block">` inside the HTML (or else `<title>`, or else the file name). How the HTML reports its result is described in the mcpApp section of [ARCHITECTURE.md](https://github.com/kumagallium/Graphium/blob/main/docs/ARCHITECTURE.md).
+
 ### Calling a tool from a note {#calling-a-tool-from-a-note}
 
-Type `/` and choose **MCP App**. Then pick a **Server** (one registered in Settings → **AI** → **Connect external tools (MCP)** and turned on) and a **Tool**; only tools that have a panel are listed. The fields come from what the tool says it takes: text, choices, numbers, a check box, or a list with one value per line. Anything else is written as JSON.
+Type `/`, choose **Custom block**, and under **Use a connected tool** pick a **Server** (one registered in Settings → **AI** → **Connect external tools (MCP)** and turned on) and a **Tool**; only tools that have a panel are listed. The fields come from what the tool says it takes: text, choices, numbers, a check box, or a list with one value per line. Anything else is written as JSON.
 
-![An MCP App being set up under a table: the Molecules field filled from the Solvent column, and the values that will be sent shown as JSON](/screenshots/note-tool-panel-setup.png)
+![A custom block being set up under a table: the Molecules field filled from the Solvent column, and the values that will be sent shown as JSON](/screenshots/note-tool-panel-setup.png)
 
 - **From a table column**: a list field can take a column of a table in the same note. The values go to the tool exactly as they are in the table, so measured values do not have to be retyped or copied by an AI
 - **What leaves your device is shown before you press Draw**: "These values will be sent to {server}" with the values in full. A tool that may change something on the server says so ("This tool may change something on the server")
@@ -377,7 +400,7 @@ Type `/` and choose **MCP App**. Then pick a **Server** (one registered in Setti
 
 If an AI model is set up (Settings → **AI**), **Ask AI** appears above the fields once you have chosen a tool. Write what you want in a few words, such as "Draw caffeine", and press **Fill in the fields**. The AI fills in the fields of the tool you chose; fields it filled have an **AI** tag. Nothing is called yet: check the values under "These values will be sent to {server}", change any of them, and press **Draw** as usual.
 
-![Ask AI in an MCP App block: "Draw caffeine" filled the Name Or Smiles and Label fields, tagged AI, and the values to be sent are shown as JSON above Draw](/screenshots/note-tool-panel-ask.png)
+![Ask AI in a custom block: "Draw caffeine" filled the Name Or Smiles and Label fields, tagged AI, and the values to be sent are shown as JSON above Draw](/screenshots/note-tool-panel-ask.png)
 
 - **Only your request and that tool go to the AI**: the words you typed and the chosen tool's name, description and input shape. The note's text is not sent. They go to the **Light work model** in Settings → **AI**
 - **The AI does not choose the tool or call it.** You choose the server and the tool; the AI only proposes values. If its values do not fit what the tool takes (a field the tool does not have, or a value of the wrong kind), none of them are used and a line says so
@@ -389,7 +412,7 @@ If an AI model is set up (Settings → **AI**), **Ask AI** appears above the fie
 
 A table or figure inside the panel is hard to copy or refer to, so the panel's header has **Add the table to the note**. Press it and the result is placed below the block as an ordinary table. You can edit it like any other table and point to it by name from charts and calculations; it is named after the tool.
 
-![A weighing-calculator MCP App for 10 g of salt (NaCl), and below it the table it returned (element, atomic_mass, value, unit) added to the note and named e4m_get_weigh](/screenshots/note-tool-panel-extract.png)
+![A weighing-calculator custom block for 10 g of salt (NaCl), and below it the table it returned (element, atomic_mass, value, unit) added to the note and named e4m_get_weigh](/screenshots/note-tool-panel-extract.png)
 
 - **What is placed depends on the shape of what the tool returned**
   - a list of rows → a table (the first row is the header)
