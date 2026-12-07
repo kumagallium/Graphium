@@ -1,6 +1,6 @@
 // 来歴の「図」: 段ごとの図の組み立てテスト（パン作りの世界観）
 import { describe, expect, it } from "vitest";
-import { buildLevelFlow, buildProcedureFlow, planHasOperation, withPlanSteps, type LevelFlow } from "./lineage-flow-builder";
+import { buildLevelFlow, buildProcedureFlow, planHasOperation, toggleInlineKey, withPlanSteps, type LevelFlow } from "./lineage-flow-builder";
 import { buildPlanFlowGraph, collectOperationRows } from "./plan-flow";
 import { planFlowScope, procedureFlowScope, provFlowScope } from "./graph-layout";
 import type { LineageStackModel, StackNode } from "./lineage-stack-model";
@@ -727,6 +727,40 @@ describe("buildProcedureFlow: 行が計画（入れ子）のとき", () => {
       source: "series>low::l1",
       target: "series::note:high",
     });
+  });
+
+  it("受け渡しの記録があっても線を引けない（材料も手順も見つからない）組は、予定の線を残す", () => {
+    // 低温の受け取りの記録が、もう無い材料・手順を指している
+    const stale = {
+      ...low(true),
+      crossNoteLinks: [{ ...(low(true).crossNoteLinks ?? [])[0], sourceEntityId: "gone", sourceBlockId: "gone" }],
+    } as ProcessIndexEntry;
+    const f = buildProcedureFlow({
+      planId: "plan",
+      docs: new Map<string, GraphiumDocument>([["plan", topPlan()], ["series", seriesPlan()]]),
+      index: nestedIndex,
+      processIndex: pIndex([dough(), stale, taste(false)]),
+      stack: nestedStack(),
+      focusOperationId: null,
+      currentId: null,
+      opened: new Set(["series>low"]),
+      labels: { derivedBand: "派生したノート", noSteps: "手順はまだありません", here: "現在地" },
+    });
+    expect(f.graph.edges.some((e) => e.kind === "used" && e.source === "dough::o1")).toBe(false);
+    expect(f.graph.edges.find((e) => e.id === "procedure-planned:dough->series")).toBeTruthy();
+  });
+
+  it("手で並べた配置は、開いた工程の組ごとに別の保存先にする（何も開いていなければ今までどおり）", () => {
+    expect(build(false).layoutScope).toBe("procedure:plan");
+    // 開けない鍵は数えない
+    expect(build(false, undefined, ["series>high"]).layoutScope).toBe("procedure:plan");
+    expect(build(false, undefined, ["series>low"]).layoutScope).toBe("procedure:plan|open:series>low");
+  });
+
+  it("畳むと、その中で開いていた工程もまとめて畳む", () => {
+    const opened = toggleInlineKey(new Set(["series>sub", "series>sub>deep", "series>low", "series>subx"]), "series>sub");
+    expect([...opened].sort()).toEqual(["series>low", "series>subx"]);
+    expect([...toggleInlineKey(opened, "series>sub")].sort()).toEqual(["series>low", "series>sub", "series>subx"]);
   });
 
   it("開けない工程・親が閉じている工程の鍵は無視する", () => {

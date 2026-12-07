@@ -8,7 +8,7 @@ import { FileText, Library, Lightbulb, Maximize2, NotebookPen, Workflow, X } fro
 import { DIALOG_LAYER } from "@/ui/z-layers";
 import { useT } from "../../i18n";
 import type { FlowGraphData, FlowNoteRef } from "./activity-graph-adapter";
-import { INLINE_KEY_SEP, type LevelFlow } from "./lineage-flow-builder";
+import { toggleInlineKey, type LevelFlow } from "./lineage-flow-builder";
 import type { LineageStackModel, StackNode, StackNodeKind } from "./lineage-stack-model";
 import { KIND_PALETTE } from "./flow-palette";
 import {
@@ -476,14 +476,7 @@ export function LineageFlowView({
       const key = ref.inline;
       setInlineOpen((prev) => {
         const next = new Map(prev);
-        const keys = new Set(next.get(levelId) ?? []);
-        if (keys.has(key)) {
-          // 畳むときは、その中で開いていた工程もまとめて畳む
-          for (const k of [...keys]) if (k === key || k.startsWith(`${key}${INLINE_KEY_SEP}`)) keys.delete(k);
-        } else {
-          keys.add(key);
-        }
-        next.set(levelId, keys);
+        next.set(levelId, toggleInlineKey(next.get(levelId) ?? new Set(), key));
         return next;
       });
       return;

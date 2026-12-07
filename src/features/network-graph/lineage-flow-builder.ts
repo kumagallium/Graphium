@@ -285,6 +285,20 @@ const pid = (key: string, id: string) => `${key}${PROCEDURE_SEP}${id}`;
 /** 入れ子の工程の鍵の区切り（計画からの行のノート id の並び） */
 export const INLINE_KEY_SEP = ">";
 const KEY_SEP = INLINE_KEY_SEP;
+
+/**
+ * その場で開いた工程の鍵の集合で、key を開く／畳む。畳むときは、その中で開いていた工程
+ * （key の下の鍵）もまとめて畳む（次に開いたとき、前の開き方が残っていないように）
+ */
+export function toggleInlineKey(keys: ReadonlySet<string>, key: string): Set<string> {
+  const next = new Set(keys);
+  if (!next.has(key)) {
+    next.add(key);
+    return next;
+  }
+  for (const k of keys) if (k === key || k.startsWith(`${key}${KEY_SEP}`)) next.delete(k);
+  return next;
+}
 /** 1 枚の図で辿る工程の数の上限（循環・巨大な入れ子で図が組めなくなるのを防ぐ） */
 const PROCEDURE_UNIT_LIMIT = 400;
 
@@ -336,7 +350,6 @@ export function buildProcedureFlow(input: BuildProcedureFlowInput): ProcedureFlo
   const { planId, docs, index, processIndex, stack, focusOperationId, currentId, labels } = input;
   const opened = input.opened ?? new Set<string>();
   const actionCtx: ActionContext = { stack, index, processIndex };
-  const layoutScope = procedureFlowScope(planId);
   const planDoc = docs.get(planId);
   const allRows = planDoc ? collectOperationRows(planDoc, index) : [];
   // 一番上の層の工程 = noteId のある行（表の順）。同じノートが複数行にあれば最初の行だけ
@@ -414,6 +427,12 @@ export function buildProcedureFlow(input: BuildProcedureFlowInput): ProcedureFlo
     return unit;
   };
   const topUnits = rows.map((row, i) => makeUnit(row, null, i, new Set([planId])));
+  // 手で並べた配置は、開いた工程の組ごとに保存する。何も開いていない図は今までの保存先。
+  // 同じ保存先を使うと、開いて増えたノードが「保存に無い新しいノード」として図の下に
+  // 仮置きされ、帯が縦に伸びて隣の帯に重なる。組ごとなら、初めての組は自動で並ぶ
+  const openedKeys = allUnits.filter((u) => u.parent && u.open).map((u) => u.key).sort();
+  const layoutScope =
+    openedKeys.length > 0 ? `${procedureFlowScope(planId)}|open:${openedKeys.join("|")}` : procedureFlowScope(planId);
 
   // ── 2. 描く ──
   const steps: FlowStep[] = [];
@@ -605,21 +624,29 @@ export function buildProcedureFlow(input: BuildProcedureFlowInput): ProcedureFlo
       for (const c of consumers) {
         const cChain = chainOf(c);
         for (const p of producers) {
-          // 同じ計画の工程どうしの組に印を付ける（予定の線を描かないため。見えていない層も含む）
-          for (const a of chainOf(p)) {
-            for (const b of cChain) {
-              if (a !== b && a.parent === b.parent) handedOver.add(`${a.key}->${b.key}`);
+          // 同じ計画の工程どうしの組に印を付ける（予定の線を描かないため。見えていない層も含む）。
+          // 線を引けた受け渡しだけ数える — 古い記録で材料・出力が見つからず線を引けないのに
+          // 予定の線まで消すと、2 つの工程の間に線が 1 本も無くなる
+          const markHandedOver = () => {
+            for (const a of chainOf(p)) {
+              for (const b of cChain) {
+                if (a !== b && a.parent === b.parent) handedOver.add(`${a.key}->${b.key}`);
+              }
             }
-          }
+          };
           const ps = seatOf(p);
           const cs = seatOf(c);
           // 同じ札の中・同じ帯の中の受け渡しは、外から見えない／帯の中の手順の辺が描いている
-          if (ps === cs) continue;
+          if (ps === cs) {
+            markHandedOver();
+            continue;
+          }
           const target = targetNodeOf(cs, link);
           if (!target) continue;
           const source = sourceNodeOf(ps, p, resolved);
           if (!source) continue;
           pushEdge({ id: `procedure-used:${source}->${target}`, kind: "used", source, target });
+          markHandedOver();
         }
       }
     }
