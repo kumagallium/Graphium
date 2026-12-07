@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { GraphiumDocument, GraphiumPage } from "../../lib/document-types";
 import type { Relation } from "../../lib/prov-types";
-import { buildIndexEntry } from "../navigation/index-file";
+import { buildIndexEntry, legacyOutgoingLinks } from "../navigation/index-file";
 import { upstreamOf } from "../prov-graph/lineage";
 import type { ProvGraphReader } from "../prov-graph/reader";
 import { extractNoteRelations } from "./extract-note-relations";
@@ -636,7 +636,8 @@ describe("今の読み手の再現: buildIndexEntry", () => {
       const entry = buildIndexEntry(NOTE, doc);
       if (name !== "欄が少ない") expect(entry.outgoingLinks.length).toBeGreaterThanOrEqual(4);
       const rels = extractNoteRelations(NOTE, doc);
-      expect(outgoingLinksFromRelations(rels, !!doc.pages[0]?.tableMeta)).toEqual(entry.outgoingLinks);
+      // 比べる相手は前の読み方（buildIndexEntry は今は同じ関数を通るので、独立に検証する）
+      expect(outgoingLinksFromRelations(rels, !!doc.pages[0]?.tableMeta)).toEqual(legacyOutgoingLinks(doc));
 
       const first = (site: string) => rels.find((r) => r.site === site);
       expect((first("doc.derivedFromNoteId")?.to as { id: string } | undefined)?.id).toBe(entry.derivedFromNoteId);
