@@ -101,8 +101,18 @@ const absent = (v: unknown) => v === undefined || v === null;
 const idOrAbsent = (v: unknown) => absent(v) || (typeof v === "string" && v !== "");
 /** 無いか、文字列。label に使う控え（書き換え前は truthy なら値をそのまま label にする） */
 const textOrAbsent = (v: unknown) => absent(v) || typeof v === "string";
-/** 無いか、配列で、要素がすべて ok */
-const listOf = (v: unknown, ok: (el: unknown) => boolean) => absent(v) || (Array.isArray(v) && v.every(ok));
+/**
+ * 無いか、配列で、要素がすべて ok。穴のある配列（疎配列）は整っていない扱いにする
+ * （every は穴を飛ばすが、書き換え前の for…of は穴を undefined として読む。JSON からは作れない形）
+ */
+const listOf = (v: unknown, ok: (el: unknown) => boolean) => {
+  if (absent(v)) return true;
+  if (!Array.isArray(v)) return false;
+  for (let i = 0; i < v.length; i++) {
+    if (!(i in v) || !ok(v[i])) return false;
+  }
+  return true;
+};
 /** 無いか、オブジェクトで、中身が ok */
 const objOf = (v: unknown, ok: (o: Rec) => boolean) => absent(v) || (isObj(v) && ok(v));
 

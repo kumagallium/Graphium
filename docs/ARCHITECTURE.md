@@ -899,8 +899,8 @@ and the note's `Entity` points to it with `graphium:provenanceBundle`.
 
 A note's links (derivation, template, fork and import sources, primary sources,
 cited materials, plan membership, folders, note links, PROV links, knowledge
-links, table-row links, and the knowledge-page fields) are stored in about
-sixty places in the document. The relation type is in `src/lib/prov-types.ts`.
+links, table-row links, and the knowledge-page fields) are stored in many
+separate fields of the document. The relation type is in `src/lib/prov-types.ts`.
 Reading them out of a saved note is one function, `extractNoteRelations` in
 `src/features/relations/extract-note-relations.ts`. The PROV export is built
 from its result: the per-note extras (`sources`, `influences`, `references`,

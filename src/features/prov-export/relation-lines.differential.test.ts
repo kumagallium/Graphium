@@ -537,6 +537,48 @@ for (const { mode, title } of MODES) {
   }
 }
 
+// 穴のある配列（JSON からは作れない形）は、整っていない扱いにして書き換え前の読み方に回す
+describe("突き合わせ (c): 穴のある配列", () => {
+  const sparse = <T,>(el: T): T[] => {
+    const a: T[] = [];
+    a[1] = el;
+    return a;
+  };
+  const base = docsOf(corpus, "raw")[0];
+  const cases: [string, (doc: Record<string, unknown>) => void][] = [
+    ["noteLinks", (d) => (d.noteLinks = sparse({ targetNoteId: "note-a", type: "derived_from" }))],
+    ["citedAssetFileIds", (d) => (d.citedAssetFileIds = sparse("file-x"))],
+    ["noteContexts", (d) => (d.noteContexts = sparse("パン"))],
+    ["pages", (d) => (d.pages = sparse({ blocks: [], knowledgeLinks: [{ targetNoteId: "note-a" }] }))],
+    [
+      "knowledgeLinks",
+      (d) => (d.pages = [{ blocks: [], knowledgeLinks: sparse({ targetNoteId: "note-a" }) }]),
+    ],
+    ["provLinks", (d) => (d.pages = [{ blocks: [], provLinks: sparse({ targetNoteId: "note-a", type: "informed_by" }) }])],
+  ];
+  const outcome = (fn: () => unknown) => {
+    try {
+      return { value: fn() };
+    } catch (e) {
+      return { threw: (e as Error).message };
+    }
+  };
+  for (const [name, breakIt] of cases) {
+    it(`${name} に穴があれば、判定は false で、入口は書き換え前と同じ`, () => {
+      const doc = structuredClone(base.doc) as unknown as Record<string, unknown>;
+      breakIt(doc);
+      const d = doc as unknown as GraphiumDocument;
+      expect(hasWellFormedRelationFields(d, base.id)).toBe(false);
+      const parentOf = () => undefined;
+      expect(outcome(() => collectNoteEdges(base.id, d, parentOf))).toEqual(
+        outcome(() => legacyNoteEdges(base.id, d, parentOf, isIriSafeId)),
+      );
+      const linesInput = { doc: d, noteId: base.id, media: new Map<string, MediaIndexEntry>(), refIndex: corpus.noteIndex, wikiEntities: [] };
+      expect(outcome(() => collectProvExtrasLines(linesInput))).toEqual(outcome(() => legacyProvLines(linesInput)));
+    });
+  }
+});
+
 // 全文書・全変種の集計（上のテストのあとに走る）
 describe("突き合わせ (b): 集計", () => {
   it("新しい経路が実際に使われ、判定が差を防いでいる", () => {
