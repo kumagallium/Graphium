@@ -15,6 +15,7 @@
 
 import type { GraphiumDocument, WikiKind, WikiMeta } from "../../lib/document-types";
 import type { BlockLink } from "../../lib/block-link-types";
+import { LATEST_DOCUMENT_VERSION } from "../../lib/document-migration";
 import { t } from "../../i18n";
 
 /** 取り込みボタンで作れる kind。verb 回答は claim（知見）か atom（洞察）に落とす。 */
@@ -156,7 +157,7 @@ export function buildVerbSuggestionDocument(
   };
 
   return {
-    version: 2,
+    version: LATEST_DOCUMENT_VERSION,
     title: input.title,
     pages: [{
       id: "main",

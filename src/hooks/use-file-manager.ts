@@ -6,7 +6,7 @@ import { hasAnyFrame } from "../features/wiki/merge-frame";
 import type { GraphiumFile, GraphiumDocument, WikiKind, WikiMetaSummary } from "../lib/document-types";
 import { getGenerationLanguage } from "../i18n";
 import type { GenerationLanguage } from "../lib/language";
-import { migrateToLatest } from "../lib/document-migration";
+import { LATEST_DOCUMENT_VERSION, migrateToLatest } from "../lib/document-migration";
 import { isNewerDocumentVersion } from "../lib/document-version-gate";
 import { clearAppDataFileCache } from "../lib/storage/app-data-file";
 import { getActiveProvider } from "../lib/storage/registry";
@@ -1678,7 +1678,7 @@ export function useFileManager(authenticated: boolean) {
         // 派生先ノートを作成
         const now = new Date().toISOString();
         let newDoc: GraphiumDocument = {
-          version: 2,
+          version: LATEST_DOCUMENT_VERSION,
           title: `↳ ${derivedTitle}`,
           // 本文の幅は元のノートに従う（設定「新しいノートを A4 の幅で始める」は見ない）
           ...definedBodyWidthFields(sourceBodyWidth),
@@ -1759,7 +1759,7 @@ export function useFileManager(authenticated: boolean) {
             ? rawSource
             : undefined;
         let newDoc: GraphiumDocument = {
-          version: 2,
+          version: LATEST_DOCUMENT_VERSION,
           title: cleanTitle,
           pages: [{ id: "main", title: cleanTitle, blocks: [], labels: {}, provLinks: [], knowledgeLinks: [] }],
           // 派生元を記録（handleDeriveNote と同じ来歴の張り方）。

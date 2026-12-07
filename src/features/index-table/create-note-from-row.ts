@@ -1,6 +1,7 @@
 // インデックステーブルの行からノートを作成するロジック
 
 import type { GraphiumDocument, GraphiumFile } from "../../lib/document-types";
+import { LATEST_DOCUMENT_VERSION } from "../../lib/document-migration";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { t } from "../../i18n";
 import { confirmAction } from "../../ui/confirm-dialog";
@@ -74,7 +75,7 @@ export async function createNoteFromRow(
   // 計画かどうかは kind で決まり、作るノートは普通のノートなので、旧「計画」フォルダを引き継いでも計画にはならない
   const folders = normalizeNoteContexts(parentFolders ?? undefined);
   const newDoc: GraphiumDocument = {
-    version: 2,
+    version: LATEST_DOCUMENT_VERSION,
     title,
     ...(parentNoteId ? { derivedFromNoteId: parentNoteId, derivedFromBlockId: tableBlockId } : {}),
     // 表の行から作るノートは自分で始めるノート。設定「新しいノートを A4 の幅で始める」に従う

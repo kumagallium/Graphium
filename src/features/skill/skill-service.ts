@@ -1,6 +1,7 @@
 // Skill サービス（プロンプトテンプレートの管理）
 
 import type { GraphiumDocument, SkillMeta } from "../../lib/document-types";
+import { LATEST_DOCUMENT_VERSION } from "../../lib/document-migration";
 import { inlineContentToText } from "../markdown-export/inline-text";
 import type { SystemSkillDefinition } from "./system-skills";
 import { getSystemSkillById, KNOWLEDGE_SCHEMA_PROMPTS } from "./system-skills";
@@ -140,7 +141,7 @@ export function buildSkillDocument(
   }
 
   return {
-    version: 2,
+    version: LATEST_DOCUMENT_VERSION,
     title,
     pages: [{
       id: "main",
