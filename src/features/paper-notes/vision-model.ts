@@ -1,9 +1,10 @@
 // 紙の書き込みを読むモデルを選ぶ。
 //
 // 使うのは高度な処理のモデル（未設定なら 標準 → 軽い の順で引き継ぐ、getPreciseModelName と同じ）。
-// そのモデルが画像を読めないときは止めずに、つないでいるモデルのうち画像を読めるものへ回す
-// （順は 高度 → 標準 → 軽い → ほかの登録順）。どれも読めなければ元のモデルのまま送り、
-// サーバーの MODEL_NO_VISION で今の案内を出す。
+// そのモデルが画像を読めないときは止めずに、段に割り当てたモデルのうち画像を読めるものへ回す
+// （順は 高度 → 標準 → 軽い）。段に割り当てていないモデルへは回さない（手元のモデルを選んだ人の
+// 写真が、割り当てていないクラウドのモデルへ送られないように）。どの段も読めなければ元のモデルのまま
+// 送り、サーバーの MODEL_NO_VISION で、段のモデル名を添えた案内を出す。
 // 回したときは、どのモデルで読んだかを確かめる画面に出す（fellBackFrom）。
 
 import { modelAcceptsImages, type VisionModelInfo } from "../../lib/model-vision";
@@ -24,6 +25,8 @@ export type VisionPick<T> = {
   model: T | null;
   /** 選ばれていたモデルが画像を読めず、別のモデルへ回したときの元の名前 */
   fellBackFrom: string | null;
+  /** 段（高度 → 標準 → 軽い）に割り当てたモデルの名前（重複なし・一覧にあるものだけ）。読めないときの案内に使う */
+  tierModels: string[];
 };
 
 /**
@@ -34,14 +37,16 @@ export type VisionPick<T> = {
  */
 export function pickVisionModel<T extends VisionCandidate>(list: T[], tierNames: string[]): VisionPick<T> {
   const names = [...new Set(tierNames.filter((n) => n))];
-  if (list.length === 0) return { model: null, fellBackFrom: null };
+  if (list.length === 0) return { model: null, fellBackFrom: null, tierModels: [] };
   const first = names.length > 0 ? list.find((m) => m.name === names[0]) : list[0];
-  if (!first) return { model: null, fellBackFrom: null };
-  if (modelAcceptsImages(first)) return { model: first, fellBackFrom: null };
-  const byTier = names.map((n) => list.find((m) => m.name === n)).filter((m): m is T => !!m);
-  const ordered = [...byTier, ...list.filter((m) => !byTier.includes(m))];
-  const alt = ordered.find((m) => m !== first && modelAcceptsImages(m));
-  return alt ? { model: alt, fellBackFrom: first.name } : { model: first, fellBackFrom: null };
+  if (!first) return { model: null, fellBackFrom: null, tierModels: [] };
+  const byTier = [first, ...names.map((n) => list.find((m) => m.name === n)).filter((m): m is T => !!m)];
+  const tier = [...new Set(byTier)];
+  const tierModels = tier.map((m) => m.name);
+  if (modelAcceptsImages(first)) return { model: first, fellBackFrom: null, tierModels };
+  // 段に割り当てたモデルだけを見る（ほかの登録モデルへは回さない）
+  const alt = tier.find((m) => m !== first && modelAcceptsImages(m));
+  return alt ? { model: alt, fellBackFrom: first.name, tierModels } : { model: first, fellBackFrom: null, tierModels };
 }
 
 /** 段の名前。軽い（既定）は設定の名前、未設定なら一覧の先頭（serverDefault はデスクトップ版の既定名） */
@@ -55,6 +60,8 @@ export type PaperModelChoice = {
   /** Web 版でヘッダーに載せるモデル（デスクトップ版は undefined） */
   config?: LLMModelConfig;
   fellBackFrom: string | null;
+  /** 段に割り当てたモデルの名前（読めないときの案内用）。分からないときは空 */
+  tierModels: string[];
 };
 
 /** 紙の書き込みを読むモデルを決める（Web 版はブラウザの一覧、デスクトップ版は /models） */
@@ -63,11 +70,11 @@ export async function choosePaperNotesModel(): Promise<PaperModelChoice> {
     const list = getLLMModels();
     const names = tierNames(list[0]?.name);
     // 選ばれている名前が一覧に無いとき、今までどおり名前だけ送る（ヘッダーなし → 未登録の案内）
-    if (names[0] && !list.some((m) => m.name === names[0])) return { name: names[0], fellBackFrom: null };
+    if (names[0] && !list.some((m) => m.name === names[0])) return { name: names[0], fellBackFrom: null, tierModels: [] };
     const pick = pickVisionModel(list, names);
     return pick.model
-      ? { name: pick.model.name, config: pick.model, fellBackFrom: pick.fellBackFrom }
-      : { name: "", fellBackFrom: null };
+      ? { name: pick.model.name, config: pick.model, fellBackFrom: pick.fellBackFrom, tierModels: pick.tierModels }
+      : { name: "", fellBackFrom: null, tierModels: [] };
   }
   const preferred = getPreciseModelName();
   try {
@@ -80,11 +87,11 @@ export async function choosePaperNotesModel(): Promise<PaperModelChoice> {
       vision: m.vision,
     }));
     const names = tierNames(defaultName);
-    if (names[0] && !list.some((m) => m.name === names[0])) return { name: names[0], fellBackFrom: null };
+    if (names[0] && !list.some((m) => m.name === names[0])) return { name: names[0], fellBackFrom: null, tierModels: [] };
     const pick = pickVisionModel(list, names);
-    return { name: pick.model?.name ?? preferred, fellBackFrom: pick.fellBackFrom };
+    return { name: pick.model?.name ?? preferred, fellBackFrom: pick.fellBackFrom, tierModels: pick.tierModels };
   } catch {
     // 一覧が取れないときは、選ばれているモデルのまま送る（サーバーが判定する）
-    return { name: preferred, fellBackFrom: null };
+    return { name: preferred, fellBackFrom: null, tierModels: [] };
   }
 }

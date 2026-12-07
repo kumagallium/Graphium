@@ -296,9 +296,11 @@ talks to LLM and embedding backends.
   and column. Existing text and cell values are never rewritten. The client
   sends the advanced work model (`getPreciseModelName`, then standard, then
   light); if that model cannot read images, it picks the first connected model
-  that can, in the order advanced → standard → light → the rest as registered
-  (`src/features/paper-notes/vision-model.ts`), and the review list names both
-  models. On the web build only the chosen model's settings go in the
+  that can among the models assigned to a work level, in the order
+  advanced → standard → light (`src/features/paper-notes/vision-model.ts`);
+  models not assigned to a level are never used, so a photo does not go to a
+  provider the user did not pick. The review list names both models. If none
+  of the three reads images, the error message names them. On the web build only the chosen model's settings go in the
   `X-LLM-API-Key` header. Whether a model reads images is
   `modelAcceptsImages` (`src/lib/model-vision.ts`): the user's explicit
   `vision` on the model wins, otherwise it is guessed from the provider and

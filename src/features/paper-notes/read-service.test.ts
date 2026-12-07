@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 vi.mock("../../lib/platform", () => ({ apiBase: () => "/api", isTauri: () => true }));
 vi.mock("../settings/store", () => ({ getMeetingAiLLMModel: () => undefined, getMeetingAiModelName: () => "" }));
 // 読むモデルの選び方は vision-model.test.ts で確かめる。ここでは選んだ結果を差し替える
-const choice = vi.hoisted(() => ({ value: { name: "", fellBackFrom: null } as Record<string, unknown> }));
+const choice = vi.hoisted(() => ({ value: { name: "", fellBackFrom: null, tierModels: [] } as Record<string, unknown> }));
 vi.mock("./vision-model", () => ({ choosePaperNotesModel: async () => choice.value }));
 
 import { fitWithin, readPaperNotes } from "./read-service";
@@ -38,7 +38,18 @@ describe("fitWithin", () => {
 describe("readPaperNotes", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
-    choice.value = { name: "", fellBackFrom: null };
+    choice.value = { name: "", fellBackFrom: null, tierModels: [] };
+  });
+
+  it("どの段のモデルも画像を読めないときは、段のモデル名を添えて案内する", async () => {
+    choice.value = { name: "gpt-oss", fellBackFrom: null, tierModels: ["gpt-oss", "llama"] };
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(JSON.stringify({ code: "MODEL_NO_VISION" }), { status: 400 }),
+    );
+    const err = await readPaperNotes({ steps, outline, image, language: "ja" }).catch((e) => e);
+    expect(err).toBeInstanceOf(CleanupMessageError);
+    expect(String(err.message)).toContain("gpt-oss");
+    expect(String(err.message)).toContain("llama");
   });
 
   it("選んだモデルが画像を読めず回したときは、名前を送り、回した元と先を返す", async () => {

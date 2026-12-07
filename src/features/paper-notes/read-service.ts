@@ -150,7 +150,14 @@ export async function readPaperNotes(params: {
       .clone()
       .json()
       .catch(() => null)) as { code?: unknown } | null;
-    if (body?.code === "MODEL_NO_VISION") throw new CleanupMessageError(t("paperNotes.noVision"));
+    if (body?.code === "MODEL_NO_VISION") {
+      // 段のモデル名が分かれば添える（どのモデルの「画像を読める」をオンにすればよいかが分かるように）
+      throw new CleanupMessageError(
+        choice.tierModels.length > 0
+          ? t("paperNotes.noVisionTiers", { models: choice.tierModels.join(t("paperNotes.modelSeparator")) })
+          : t("paperNotes.noVision"),
+      );
+    }
   }
   if (res.status === 502) throw new CleanupMessageError(await badOutputMessage(res, t("paperNotes.badOutput")));
   if (!res.ok) throw await aiErrorFromResponse(res, `Paper notes read failed (${res.status})`);
