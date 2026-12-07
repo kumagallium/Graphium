@@ -7,6 +7,8 @@
 
 import type { GraphiumDocument } from "../../lib/document-types";
 import type { StorageProvider } from "../../lib/storage/types";
+import { migrateToLatest } from "../../lib/document-migration";
+import { hasUnknownParts, overlayUnknownFields } from "../../lib/document-unknown-fields";
 import { computePageHash } from "../document-provenance/diff";
 import type { SnapshotMeta } from "./types";
 
@@ -138,8 +140,34 @@ async function takeSnapshotLocked(
  * 内容（title / pages / 内容系メタ）は版から取り、管理系メタ（作成日時・
  * 編集履歴チェーン・共有参照・スキルの版同期情報）は現在の文書から引き継ぐ。
  * 復元後の recordRevision（snapshot_restore）は呼び出し側で行う。
+ *
+ * 今のファイルにだけある「このアプリが知らない欄」と 2 ページ目以降（版を取ったあとに、新しい版の
+ * アプリやほかの道具が足したもの）は、組んだ文書へ上から重ねて残す（overlayUnknownFields）。
+ * 同じ名前の知らない欄は今のファイルの値が勝つ。今のファイルが知らないものを持たないときは、
+ * 重ねずに従来の組み立てのまま返す。
+ *
+ * 関所（isNewerDocumentVersion）はここでは見ない。今のファイル・版のどちらかが、このアプリより
+ * 新しい版の番号のときは、呼び出し側が先に止める（note-app の「この版に戻す」・保守の取り消し）。
+ * 呼び出しを足すときは、同じように両方を見てから呼ぶ。
  */
 export function buildRestoredDocument(
+  current: GraphiumDocument,
+  snapshot: GraphiumDocument,
+): GraphiumDocument {
+  if (!hasUnknownParts(current)) return assembleRestored(current, snapshot);
+  if ((snapshot.version ?? 1) === (current.version ?? 1)) {
+    return overlayUnknownFields(assembleRestored(current, snapshot), current);
+  }
+  // 版の番号が違うときは、両方を最新の形に移してから組む。移行は番号を見て走るので、古い番号の版の
+  // 本文に今のファイルのページを混ぜて古い番号で書くと、今のファイルのページに移行がもう一度かかる。
+  // 逆に新しい番号で書くと、版の本文に移行がかからない。migrateToLatest は引数を書き換えるので、
+  // 必ず深い写しにかける（元の current・snapshot は書き換えない）。
+  const migratedCurrent = migrateToLatest(structuredClone(current));
+  const migratedSnapshot = migrateToLatest(structuredClone(snapshot));
+  return overlayUnknownFields(assembleRestored(migratedCurrent, migratedSnapshot), migratedCurrent);
+}
+
+function assembleRestored(
   current: GraphiumDocument,
   snapshot: GraphiumDocument,
 ): GraphiumDocument {

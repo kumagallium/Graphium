@@ -527,7 +527,8 @@ async function runUndo(
             return;
           }
           // 新しい版のアプリが保存したページは、戻さない（戻すと番号が控えのものになり、関所をすり抜ける）
-          if (isNewerDocumentVersion(current)) {
+          // 控えの側が新しい版のときも戻さない（控えの形をこの版は知らない）
+          if (isNewerDocumentVersion(current) || isNewerDocumentVersion(copy.doc)) {
             pageResults[i] = { wikiId: page.wikiId, ok: false, reason: "newer_version" };
             return;
           }

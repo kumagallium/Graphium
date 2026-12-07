@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import type { GraphiumDocument } from "../../lib/document-types";
 import type { StorageProvider } from "../../lib/storage/types";
 import {
@@ -9,6 +9,8 @@ import {
   deleteSnapshot,
   buildRestoredDocument,
 } from "./snapshot-store";
+import { LATEST_DOCUMENT_VERSION } from "../../lib/document-migration";
+import { lostFutureFields, withFutureFields } from "../../lib/document-unknown-fields.test-helpers";
 
 /** readAppData / writeAppData だけを in-memory で実装した最小プロバイダ */
 function makeProvider(): StorageProvider {
@@ -197,5 +199,149 @@ describe("buildRestoredDocument", () => {
     expect(restored.skillMeta?.systemSkillVersion).toBe(2);
     expect(restored.skillMeta?.defaultPromptHash).toBe("ja-hash");
     expect(restored.skillMeta?.createdAt).toBe("2026-01-05T00:00:00Z");
+  });
+});
+
+describe("buildRestoredDocument: 知らない欄と 2 ページ目以降", () => {
+  const NOW = "2026-12-07T00:00:00.000Z";
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(NOW));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** 直す前の式（参照実装）。buildRestoredDocument の従来の組み立てをそのまま写したもの */
+  function reference(current: GraphiumDocument, snapshot: GraphiumDocument): GraphiumDocument {
+    return {
+      ...snapshot,
+      createdAt: current.createdAt,
+      documentProvenance: current.documentProvenance,
+      sharedRef: current.sharedRef,
+      sourceDate: current.sourceDate,
+      sourceDateKind: current.sourceDateKind,
+      modifiedAt: new Date().toISOString(),
+      skillMeta: current.skillMeta && snapshot.skillMeta
+        ? current.skillMeta.systemSkillId === "knowledge-schema" &&
+          snapshot.skillMeta.systemSkillId === "knowledge-schema"
+          ? { ...snapshot.skillMeta, createdAt: current.skillMeta.createdAt }
+          : {
+            ...snapshot.skillMeta,
+            createdAt: current.skillMeta.createdAt,
+            systemSkillVersion: current.skillMeta.systemSkillVersion,
+            defaultPromptHash: current.skillMeta.defaultPromptHash,
+          }
+        : (snapshot.skillMeta ?? current.skillMeta),
+    };
+  }
+
+  const wiki = (text: string, version: GraphiumDocument["version"] = LATEST_DOCUMENT_VERSION): GraphiumDocument => ({
+    ...makeDoc(text),
+    version,
+    source: "ai",
+    wikiMeta: { kind: "atom", derivedFromNotes: [], generatedAt: "2026-01-01T00:00:00Z", generatedBy: "x" } as never,
+  });
+  const skill = (text: string, systemSkillId: string, version: GraphiumDocument["version"] = LATEST_DOCUMENT_VERSION): GraphiumDocument => ({
+    ...makeDoc(text),
+    version,
+    source: "skill",
+    skillMeta: {
+      description: text,
+      availableForIngest: true,
+      createdAt: "2026-01-0" + (text.length % 9) + "T00:00:00Z",
+      systemSkillId,
+      systemSkillVersion: text.length,
+      defaultPromptHash: "h-" + text,
+    },
+  });
+
+  it("知らないものが無い current では、直す前の式と同じ結果（ナレッジ・スキル・版の番号違い）", () => {
+    const pairs: [GraphiumDocument, GraphiumDocument][] = [
+      [wiki("今"), wiki("昔")],
+      [wiki("今", 4), wiki("昔", 6)],
+      [skill("今", "default-voice-ja"), skill("昔の本文", "default-voice-ja")],
+      [skill("今", "knowledge-schema"), skill("昔の本文", "knowledge-schema")],
+      [skill("今", "knowledge-schema"), skill("昔の本文", "default-voice-ja")],
+      [skill("今", "default-voice-ja", 5), skill("昔の本文", "default-voice-ja", 6)],
+      [makeDoc("今"), makeDoc("昔")],
+      [{ ...makeDoc("今"), version: 6 }, makeDoc("昔")],
+    ];
+    for (const [current, snapshot] of pairs) {
+      expect(buildRestoredDocument(current, snapshot)).toEqual(reference(current, snapshot));
+    }
+  });
+
+  it("current にだけある知らない欄・2 ページ目以降が結果に残る（文書・先頭ページ・wikiMeta・skillMeta）", () => {
+    for (const [current, snapshot] of [
+      [wiki("今"), wiki("昔")],
+      [skill("今", "default-voice-ja"), skill("昔の本文", "default-voice-ja")],
+    ] as [GraphiumDocument, GraphiumDocument][]) {
+      const seeded = withFutureFields(current, { newerVersion: false });
+      const out = buildRestoredDocument(seeded, snapshot);
+      expect(lostFutureFields(out, seeded)).toEqual([]);
+      // 知っている欄は従来どおり版から
+      expect(out.pages[0].blocks[0].content[0].text).toBe(snapshot.pages[0].blocks[0].content[0].text);
+      expect(out.modifiedAt).toBe(NOW);
+    }
+  });
+
+  it("版と current の両方にある知らない欄は current の値", () => {
+    const current = { ...makeDoc("今"), futureFlag: "cur" } as unknown as GraphiumDocument;
+    current.pages = [{ ...current.pages[0], futurePageField: "cur" } as never];
+    const snapshot = { ...makeDoc("昔"), futureFlag: "snap", futureOnlySnap: 1 } as unknown as GraphiumDocument;
+    snapshot.pages = [{ ...snapshot.pages[0], futurePageField: "snap" } as never];
+    const out = buildRestoredDocument(current, snapshot) as unknown as Record<string, unknown>;
+    expect(out.futureFlag).toBe("cur");
+    expect(out.futureOnlySnap).toBe(1);
+    expect((out.pages as Record<string, unknown>[])[0].futurePageField).toBe("cur");
+  });
+
+  it("版にだけある知らない欄・版の 2 ページ目以降は残る（直す前と同じ）", () => {
+    const current = { ...makeDoc("今"), futureCurrent: 1 } as unknown as GraphiumDocument;
+    const snapshot = withFutureFields(makeDoc("昔"), { newerVersion: false });
+    const out = buildRestoredDocument(current, snapshot);
+    expect(out.pages.map((p) => p.id)).toEqual(snapshot.pages.map((p) => p.id));
+    expect((out as unknown as Record<string, unknown>).futureFlag).toBe(true);
+    expect((out as unknown as Record<string, unknown>).futureCurrent).toBe(1);
+  });
+
+  it("current の 2 ページ目以降は current のものになり、先頭ページの id も current のもの", () => {
+    const current = withFutureFields(makeDoc("今"), { newerVersion: false });
+    const snapshot = {
+      ...makeDoc("昔"),
+      pages: [{ ...makeDoc("昔").pages[0], id: "snap-first" }, { ...makeDoc("昔").pages[0], id: "snap-2" }],
+    } as GraphiumDocument;
+    const out = buildRestoredDocument(current, snapshot);
+    expect(out.pages.map((p) => p.id)).toEqual(current.pages.map((p) => p.id));
+    expect(out.pages[0].blocks[0].content[0].text).toBe("昔");
+  });
+
+  it("版の番号が違い、current に知らないものがあるとき: 両方を移行して最新の番号で書く", () => {
+    const heading = {
+      id: "h1",
+      type: "heading",
+      props: { level: 2 },
+      content: [{ type: "text", text: "1. 前処理", styles: {} }],
+      children: [],
+    };
+    const snapshot = {
+      ...makeDoc("昔"),
+      version: 5,
+      pages: [{ ...makeDoc("昔").pages[0], blocks: [heading], labels: { h1: "procedure" } }],
+    } as unknown as GraphiumDocument;
+    const current = withFutureFields({ ...makeDoc("今"), version: LATEST_DOCUMENT_VERSION }, { newerVersion: false });
+    const snapshotCopy = structuredClone(snapshot);
+    const currentCopy = structuredClone(current);
+
+    const out = buildRestoredDocument(current, snapshot);
+
+    expect(out.version).toBe(LATEST_DOCUMENT_VERSION);
+    expect(out.pages[0].blocks[0].type).toBe("step");
+    expect(out.pages[0].blocks[0].id).toBe("h1");
+    expect(out.pages.slice(1)).toEqual(current.pages.slice(1));
+    expect(lostFutureFields(out, current)).toEqual([]);
+    expect(snapshot).toEqual(snapshotCopy);
+    expect(current).toEqual(currentCopy);
   });
 });

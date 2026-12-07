@@ -20166,6 +20166,11 @@ export function NoteApp() {
                 const provider = getActiveProvider();
                 const snapDoc = await loadSnapshot(provider, snapshotId);
                 if (!snapDoc) return;
+                // 新しい版のアプリが残した版は戻さない（この版は形を知らない）
+                if (isNewerDocumentVersion(snapDoc)) {
+                  alert(tStatic("noteVersionGate.notChanged"));
+                  return;
+                }
                 let restored = buildRestoredDocument(current, snapDoc);
                 const email = await provider.getUserEmail() ?? undefined;
                 const author = loadAuthorIdentity() ?? undefined;
@@ -20195,6 +20200,11 @@ export function NoteApp() {
                 const snapDoc = await loadSnapshot(provider, snapshotId);
                 if (!snapDoc) {
                   pushMaintenanceNotice("error", tStatic("maintenance.restoreFailed"));
+                  return;
+                }
+                // 新しい版のアプリが残した版は戻さない（この版は形を知らない）。保守の記録を始める前に止める
+                if (isNewerDocumentVersion(snapDoc)) {
+                  pushMaintenanceNotice("error", tStatic("noteVersionGate.notChanged"));
                   return;
                 }
                 let restored = buildRestoredDocument(current, snapDoc);

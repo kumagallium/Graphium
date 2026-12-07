@@ -4,6 +4,8 @@ import { describe, it, expect } from "vitest";
 import {
   carryUnknownFields,
   carryUnknownSkillMetaFields,
+  hasUnknownParts,
+  overlayUnknownFields,
   unknownDocumentFields,
   unknownPageFields,
   unknownSkillMetaFields,
@@ -484,5 +486,139 @@ describe("見本（withFutureFields / lostFutureFields。既存の文書を書�
       "(b) 先頭ページの直下: futureRowNotes",
       "(c) 2 ページ目以降",
     ]);
+  });
+});
+
+describe("hasUnknownParts", () => {
+  it("知らないものが無ければ false", () => {
+    expect(hasUnknownParts(built())).toBe(false);
+    expect(hasUnknownParts(null)).toBe(false);
+    expect(hasUnknownParts("x")).toBe(false);
+  });
+
+  it("文書の直下の知らない欄", () => {
+    expect(hasUnknownParts({ ...built(), futureFlag: true })).toBe(true);
+  });
+
+  it("先頭ページの直下の知らない欄", () => {
+    const doc = built();
+    expect(hasUnknownParts({ ...doc, pages: [{ ...doc.pages[0], futureRowNotes: {} }] })).toBe(true);
+  });
+
+  it("2 ページ目以降", () => {
+    const doc = built();
+    expect(hasUnknownParts({ ...doc, pages: [doc.pages[0], { ...doc.pages[0], id: "p2" }] })).toBe(true);
+  });
+
+  it("wikiMeta・skillMeta の直下の知らない欄", () => {
+    expect(hasUnknownParts({ ...built(), wikiMeta: { kind: "atom", futureReview: 1 } })).toBe(true);
+    expect(hasUnknownParts({ ...built(), wikiMeta: { kind: "atom" } })).toBe(false);
+    expect(hasUnknownParts({ ...built(), skillMeta: { description: "d", futureScope: 1 } })).toBe(true);
+    expect(hasUnknownParts({ ...built(), skillMeta: { description: "d" } })).toBe(false);
+  });
+});
+
+describe("overlayUnknownFields", () => {
+  const base = (): GraphiumDocument => built();
+  const clonePage = (id: string) => ({ ...built().pages[0], id });
+
+  it("知らないものが無い current なら base をそのまま返す（同じ参照）", () => {
+    const b = base();
+    expect(overlayUnknownFields(b, built())).toBe(b);
+    expect(overlayUnknownFields(b, null)).toBe(b);
+    expect(overlayUnknownFields(b, "x" as unknown as GraphiumDocument)).toBe(b);
+  });
+
+  it("current の知らない欄が残り、同じ名前なら current の値が勝つ", () => {
+    const b = { ...base(), futureFlag: false, onlyInBase: 1 } as unknown as GraphiumDocument;
+    const current = { ...built(), futureFlag: true, futureX: 2 } as unknown as GraphiumDocument;
+    const out = overlayUnknownFields(b, current) as unknown as Record<string, unknown>;
+    expect(out.futureFlag).toBe(true);
+    expect(out.futureX).toBe(2);
+    expect(out.onlyInBase).toBe(1);
+  });
+
+  it("先頭ページの知らない欄も current が勝ち、base だけのものは残る", () => {
+    const b = base();
+    b.pages = [{ ...b.pages[0], fa: "base", fb: "base-only" } as never];
+    const c = built();
+    c.pages = [{ ...c.pages[0], fa: "cur", fc: "cur-only" } as never];
+    const out = overlayUnknownFields(b, c).pages[0] as unknown as Record<string, unknown>;
+    expect(out.fa).toBe("cur");
+    expect(out.fb).toBe("base-only");
+    expect(out.fc).toBe("cur-only");
+  });
+
+  it("current の 2 ページ目以降を使い、先頭ページの id も current のものにする", () => {
+    const b = base();
+    b.pages = [{ ...b.pages[0], id: "base-first" }, clonePage("base-2")];
+    const c = built();
+    c.pages = [{ ...c.pages[0], id: "cur-first" }, clonePage("cur-2"), clonePage("cur-3")];
+    const out = overlayUnknownFields(b, c);
+    expect(out.pages.map((p) => p.id)).toEqual(["cur-first", "cur-2", "cur-3"]);
+    expect(out.pages[0].blocks).toEqual(b.pages[0].blocks);
+  });
+
+  it("current に 2 ページ目以降が無ければ base のページの並びのまま（id も変えない）", () => {
+    const b = base();
+    b.pages = [{ ...b.pages[0], id: "base-first" }, clonePage("base-2")];
+    const c = { ...built(), futureFlag: true } as unknown as GraphiumDocument;
+    const out = overlayUnknownFields(b, c);
+    expect(out.pages.map((p) => p.id)).toEqual(["base-first", "base-2"]);
+  });
+
+  it("current の先頭ページの id が文字列でなければ base の id のまま", () => {
+    const b = base();
+    const c = built();
+    c.pages = [{ ...c.pages[0], id: 5 as unknown as string }, clonePage("cur-2")];
+    expect(overlayUnknownFields(b, c).pages[0].id).toBe("main");
+  });
+
+  it("base に先頭ページが無ければページは触らない", () => {
+    const b = { ...base(), pages: [] } as GraphiumDocument;
+    const c = { ...built(), futureFlag: true } as unknown as GraphiumDocument;
+    expect(overlayUnknownFields(b, c).pages).toEqual([]);
+  });
+
+  it("wikiMeta・skillMeta は両方にあるときだけ重ねる", () => {
+    const wiki = { kind: "atom", futureReview: "cur" };
+    const skill = { description: "d", futureScope: "cur" };
+    const both = overlayUnknownFields(
+      { ...base(), wikiMeta: { kind: "atom", futureReview: "base", baseOnly: 1 }, skillMeta: { description: "x" } } as unknown as GraphiumDocument,
+      { ...built(), wikiMeta: wiki, skillMeta: skill } as unknown as GraphiumDocument,
+    ) as unknown as Record<string, Record<string, unknown>>;
+    expect(both.wikiMeta.futureReview).toBe("cur");
+    expect(both.wikiMeta.baseOnly).toBe(1);
+    expect(both.skillMeta.futureScope).toBe("cur");
+    expect(both.skillMeta.description).toBe("x");
+
+    // base に無いときは足さない
+    const none = overlayUnknownFields(
+      base(),
+      { ...built(), wikiMeta: wiki, skillMeta: skill } as unknown as GraphiumDocument,
+    ) as unknown as Record<string, unknown>;
+    expect(none.wikiMeta).toBeUndefined();
+    expect(none.skillMeta).toBeUndefined();
+  });
+
+  it("version は触らない", () => {
+    const c = { ...built(), version: FUTURE_VERSION, futureFlag: true } as unknown as GraphiumDocument;
+    expect(overlayUnknownFields(base(), c).version).toBe(LATEST_DOCUMENT_VERSION);
+  });
+
+  it("__proto__ という名前の欄は写さない", () => {
+    const c = JSON.parse('{"title":"t","pages":[],"futureFlag":1,"__proto__":{"polluted":true}}') as GraphiumDocument;
+    const out = overlayUnknownFields(base(), c);
+    expect(Object.getPrototypeOf(out)).toBe(Object.prototype);
+    expect((out as unknown as Record<string, unknown>).polluted).toBeUndefined();
+    expect((out as unknown as Record<string, unknown>).futureFlag).toBe(1);
+  });
+
+  it("current は書き換えない・withFutureFields の見本が丸ごと残る", () => {
+    const seeded = withFutureFields(built(), { newerVersion: false });
+    const copy = JSON.parse(JSON.stringify(seeded));
+    const out = overlayUnknownFields(base(), seeded);
+    expect(seeded).toEqual(copy);
+    expect(lostFutureFields(out, { ...seeded, version: out.version, pages: [{ ...seeded.pages[0], id: "main" }, ...seeded.pages.slice(1)] })).toEqual([]);
   });
 });
