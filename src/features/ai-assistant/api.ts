@@ -508,3 +508,27 @@ export async function fetchMcpAppTools(server: string): Promise<McpAppToolDef[]>
   const res = await postMcpApp<{ tools?: McpAppToolDef[] }>("tools", { server });
   return Array.isArray(res.tools) ? res.tools : [];
 }
+
+/** 「一言で頼む」の戻り: AI が埋めた引数（サーバーが inputSchema で確かめたもの）と、必須で欠けた項目 */
+export type McpAppFillResult = { args: Record<string, unknown>; missing: string[]; model: string };
+
+/**
+ * 選んだ道具 1 つの引数を、一言から AI に埋めさせる（POST /mcp-apps/fill-args）。道具は呼ばない。
+ * 送り先は軽い処理の段のモデル（設定 → AI のデフォルトモデル）。Web 版はそのモデルの認証情報をヘッダーで送る。
+ * 失敗は code 付きの Error（FILL_MISMATCH・FILL_UNREADABLE・NO_MODEL_REGISTERED など）
+ */
+export async function fillMcpAppArgs(server: string, tool: string, request: string): Promise<McpAppFillResult> {
+  const model = getSelectedModel();
+  const res = await fetch(`${apiBase()}/mcp-apps/fill-args`, {
+    method: "POST",
+    headers: apiHeaders("default"),
+    body: JSON.stringify({ server, tool, request, ...(model ? { model } : {}), disabled_tools: getDisabledTools() }),
+  });
+  if (!res.ok) throw await aiErrorFromResponse(res, `MCP Apps fill API error ${res.status}`);
+  const json = (await res.json()) as Partial<McpAppFillResult>;
+  return {
+    args: json.args && typeof json.args === "object" && !Array.isArray(json.args) ? json.args : {},
+    missing: Array.isArray(json.missing) ? json.missing.filter((x): x is string => typeof x === "string") : [],
+    model: typeof json.model === "string" ? json.model : "",
+  };
+}

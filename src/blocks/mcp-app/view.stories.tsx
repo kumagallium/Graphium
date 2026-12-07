@@ -2,9 +2,16 @@
 // 実際の枠は描かない。出せない理由は McpAppPanel と同じ（Windows デスクトップ・サーバー未登録など）。
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { LocaleProvider } from "@/i18n";
-import { McpAppBlockFallback, McpAppBlockGate } from "./view";
-import { McpAppSetup, type McpAppSetupDeps } from "./setup";
+import type { ReactNode } from "react";
+import { LocaleProvider, t, useLocaleSubscription } from "@/i18n";
+import { McpAppAiFillNote, McpAppBlockFallback, McpAppBlockGate, McpAppSnapshot } from "./view";
+import { McpAppAskRow, McpAppSetup, type McpAppSetupDeps } from "./setup";
+
+/** 言語の切り替えに合わせて文言を引き直す（ストーリーで i18n の文言を渡すとき用） */
+function LocaleBound({ children }: { children: (tt: typeof t) => ReactNode }) {
+  useLocaleSubscription();
+  return <>{children(t)}</>;
+}
 
 // ストーリー用の静止画（折れ線の簡単な絵。素材の保存先は使わず data URL を直接渡す）
 const SNAPSHOT =
@@ -126,5 +133,88 @@ export const SetupWithFields: Story = {
       onDone={async () => {}}
       onCancel={() => {}}
     />
+  ),
+};
+
+// ---- AI に頼む（一言で入力を埋める。AI のモデルがあるときだけ出る） ----
+
+const MOLECULE_TOOLS = [
+  {
+    name: "draw_molecule",
+    title: "分子を描く",
+    description: "SMILES から分子の構造を描きます。",
+    readOnly: true,
+    resourceUri: "ui://chem/molecule.html",
+    inputSchema: {
+      type: "object",
+      required: ["smiles"],
+      properties: {
+        smiles: { type: "string", description: "分子の SMILES" },
+        style: { type: "string", enum: ["stick", "ball-and-stick", "space-filling"], default: "stick" },
+        width: { type: "integer", default: 400 },
+        hydrogens: { type: "boolean" },
+      },
+    },
+  },
+];
+
+const askDeps = (over: Partial<McpAppSetupDeps> = {}): McpAppSetupDeps =>
+  storyDeps({
+    servers: ["chem"],
+    loadTools: async () => MOLECULE_TOOLS,
+    askModel: "Claude Haiku",
+    fillArgs: async () => {
+      await new Promise((r) => setTimeout(r, 600));
+      return { args: { smiles: "CN1C=NC2=C1C(=O)N(C(=O)N2C)C", style: "ball-and-stick" }, missing: [], model: "Claude Haiku" };
+    },
+    ...over,
+  });
+
+/** 道具を選んだあと、AI のモデルがあるとき: 入力欄の上に「AI に頼む」が出る（一言を入れて「入力を埋める」） */
+export const AskInSetup: Story = {
+  render: () => (
+    <McpAppSetup deps={askDeps()} initial={{ server: "chem", tool: "draw_molecule", input: {} }} onDone={async () => {}} />
+  ),
+};
+
+/** AI のモデルが無いとき: 今までどおり（「AI に頼む」は出ない） */
+export const AskHiddenWithoutModel: Story = {
+  render: () => (
+    <McpAppSetup
+      deps={askDeps({ fillArgs: undefined, askModel: undefined })}
+      initial={{ server: "chem", tool: "draw_molecule", input: {} }}
+      onDone={async () => {}}
+    />
+  ),
+};
+
+/** 「AI に頼む」の欄だけ: 埋めている間 */
+export const AskRowBusy: Story = {
+  render: () => <McpAppAskRow modelLabel="Claude Haiku" status={{ kind: "busy" }} onAsk={() => {}} />,
+};
+
+/** 「AI に頼む」の欄だけ: 埋めたあと（必須の欄が残ったとき） */
+export const AskRowFilledMissing: Story = {
+  render: () => (
+    <McpAppAskRow modelLabel="Claude Haiku" status={{ kind: "filled", model: "Claude Haiku", missing: ["smiles"], empty: false }} onAsk={() => {}} />
+  ),
+};
+
+/** 「AI に頼む」の欄だけ: AI の値が入力の形に合わず、使わなかったとき */
+export const AskRowMismatch: Story = {
+  render: () => (
+    <LocaleBound>{(tt) => <McpAppAskRow modelLabel="Claude Haiku" status={{ kind: "error", message: tt("mcpApp.ask.mismatch") }} onAsk={() => {}} />}</LocaleBound>
+  ),
+};
+
+/** 描いたあとのブロックの見出しの下: どの一言から・どのモデルが埋めたかの 1 行 */
+export const AiFillNoteInBlock: Story = {
+  render: () => (
+    <>
+      <McpAppAiFillNote
+        fill={{ request: "カフェインを描いて", model: "Claude Haiku", args: { smiles: "CN1C=NC2=C1C(=O)N(C(=O)N2C)C", style: "ball-and-stick" }, at: "2026-12-07T04:00:00.000Z" }}
+      />
+      <McpAppSnapshot fileId="story-snapshot" alt="" urlOverride={SNAPSHOT} />
+    </>
   ),
 };

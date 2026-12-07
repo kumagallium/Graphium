@@ -373,6 +373,18 @@ Type `/` and choose **MCP App**. Then pick a **Server** (one registered in Setti
 - **Draw** calls the tool once and draws the panel. To try other values, press **Change input** above the panel
 - Graphium connects to a server only when you choose it (to list its tools). Values from your note are sent only when you press **Draw**
 
+#### Asking AI to fill in the fields {#ask-ai-to-fill-in}
+
+If an AI model is set up (Settings → **AI**), **Ask AI** appears above the fields once you have chosen a tool. Write what you want in a few words, such as "Draw caffeine", and press **Fill in the fields**. The AI fills in the fields of the tool you chose; fields it filled have an **AI** tag. Nothing is called yet: check the values under "These values will be sent to {server}", change any of them, and press **Draw** as usual.
+
+![Ask AI in an MCP App block: "Draw caffeine" filled the Name Or Smiles and Label fields, tagged AI, and the values to be sent are shown as JSON above Draw](/screenshots/note-tool-panel-ask.png)
+
+- **Only your request and that tool go to the AI**: the words you typed and the chosen tool's name, description and input shape. The note's text is not sent. They go to the **Light work model** in Settings → **AI**
+- **The AI does not choose the tool or call it.** You choose the server and the tool; the AI only proposes values. If its values do not fit what the tool takes (a field the tool does not have, or a value of the wrong kind), none of them are used and a line says so
+- **Fields it could not fill stay empty.** A required field left empty is named, and **Draw** stays off until you fill it in
+- After you draw, a line under the panel's header says which request and which model filled in the input. Drawing again without Ask AI (for example from **Change input**) removes that line
+- Without an AI model, Ask AI does not appear and the block works as before
+
 ::: tip When the panel cannot be drawn
 In the Windows desktop app, or when the server is not registered or is turned off, the block shows what was sent to the tool (and a still image, if the tool returned one) instead of the panel. Notes from other people in a shared folder show **Open the panel** first; the panel loads only when you press it, and you cannot change their input.
 :::

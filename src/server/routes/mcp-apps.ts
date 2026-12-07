@@ -2,11 +2,18 @@
 //   POST /api/mcp-apps/resource   — ui:// の HTML リソースを読む（その道具が宣言したリソースだけ）
 //   POST /api/mcp-apps/tools      — 画面付きで、利用者が直接呼べる道具の一覧（ノートの「道具の画面」の設定用）
 //   POST /api/mcp-apps/call-tool — パネルから道具を直接呼ぶ（visibility に "app" を含む道具だけ）
+//   POST /api/mcp-apps/fill-args — 利用者が選んだ道具 1 つの引数を、一言から AI に埋めさせる（呼ばない）
 // 書き込み系なので、他のサイト・Origin: null からは app.ts の検査で 403 になる。
 
 import { Hono } from "hono";
 import { callMcpTool, listMcpToolDefinitions, listMcpToolInfo, readMcpResource, redactQuery, toolInfoFromDefinition } from "../services/mcp.js";
 import { buildChatMcpServers } from "../services/chat-mcp-servers.js";
+import { createModel } from "../services/llm.js";
+import { resolveModelConfig } from "../services/header-model.js";
+import { runAgentLoop } from "../services/agent-loop.js";
+import { FILL_ARGS_SYSTEM_PROMPT, buildFillArgsUserMessage, parseFillArgsOutput } from "../services/mcp-app-fill.js";
+import { FILL_REQUEST_MAX_CHARS, checkFilledArgs } from "../../lib/mcp-app-fill.js";
+import { errorBody, noModelRegisteredBody, outputTruncatedBody } from "../../lib/ai-error-codes.js";
 
 const app = new Hono();
 
@@ -142,6 +149,39 @@ export function clampInputSchema(schema: unknown): Record<string, unknown> {
   return out;
 }
 
+type PanelToolDef = {
+  name: string;
+  title?: string;
+  description?: string;
+  inputSchema: Record<string, unknown>;
+  readOnly: boolean;
+  resourceUri: string;
+};
+
+/**
+ * そのサーバーの、ノートから直接呼べる道具（ui の resourceUri を持ち、visibility に "app" を含む。省略は両方）。
+ * 画面を描くために呼べる道具で、モデル専用の道具・画面の無い道具は入れない。/tools と /fill-args で同じ範囲を使う
+ */
+async function listPanelTools(server: Parameters<typeof listMcpToolDefinitions>[0]): Promise<PanelToolDef[]> {
+  const defs = await listMcpToolDefinitions(server);
+  const tools: PanelToolDef[] = [];
+  for (const d of defs) {
+    if (typeof d.name !== "string" || !d.name) continue;
+    const info = toolInfoFromDefinition(d as Parameters<typeof toolInfoFromDefinition>[0], server);
+    if (!info.ui) continue;
+    if (info.visibility && !info.visibility.includes("app")) continue;
+    tools.push({
+      name: d.name,
+      ...(info.title ? { title: info.title.slice(0, MAX_TEXT) } : {}),
+      ...(typeof d.description === "string" && d.description ? { description: d.description.slice(0, MAX_TEXT) } : {}),
+      inputSchema: clampInputSchema(d.inputSchema),
+      readOnly: info.readOnly,
+      resourceUri: info.ui.resourceUri,
+    });
+  }
+  return tools;
+}
+
 app.post("/tools", async (c) => {
   const body = await readBody(c);
   const serverName = shortStr(body?.server);
@@ -151,28 +191,78 @@ app.post("/tools", async (c) => {
     const { servers } = await buildChatMcpServers(c, { disabledTools: disabledToolsOf(body) });
     const server = servers.find((s) => s.name === serverName);
     if (!server) return c.json({ error: "server not found" }, 404);
-
-    // ui の resourceUri を持ち、visibility に "app" を含む（省略は両方）道具だけ。
-    // 画面を描くために呼べる道具で、モデル専用の道具・画面の無い道具は出さない
-    const defs = await listMcpToolDefinitions(server);
-    const tools = [];
-    for (const d of defs) {
-      if (typeof d.name !== "string" || !d.name) continue;
-      const info = toolInfoFromDefinition(d as Parameters<typeof toolInfoFromDefinition>[0], server);
-      if (!info.ui) continue;
-      if (info.visibility && !info.visibility.includes("app")) continue;
-      tools.push({
-        name: d.name,
-        ...(info.title ? { title: info.title.slice(0, MAX_TEXT) } : {}),
-        ...(typeof d.description === "string" && d.description ? { description: d.description.slice(0, MAX_TEXT) } : {}),
-        inputSchema: clampInputSchema(d.inputSchema),
-        readOnly: info.readOnly,
-        resourceUri: info.ui.resourceUri,
-      });
-    }
-    return c.json({ tools });
+    return c.json({ tools: await listPanelTools(server) });
   } catch (err) {
     return c.json({ error: errorMessage(err) }, 500);
+  }
+});
+
+// 一言から引数を埋める（ノートの「道具の画面」の「一言で頼む」）。
+// 道具は利用者が選んだもの 1 つだけ。AI には道具を持たせず、返すのは「欄に入れる値」の提案。
+// 呼ぶのは利用者が値を見て「描く」を押したとき（/call-tool）で、ここでは呼ばない。
+const FILL_TIMEOUT_MS = 60_000;
+
+app.post("/fill-args", async (c) => {
+  const body = await readBody(c);
+  const serverName = shortStr(body?.server);
+  const name = shortStr(body?.tool);
+  const request = typeof body?.request === "string" ? body.request.trim() : "";
+  if (!body || !serverName || !name) return c.json({ error: "server and tool are required" }, 400);
+  if (!request || request.length > FILL_REQUEST_MAX_CHARS) {
+    return c.json({ error: `request must be 1 to ${FILL_REQUEST_MAX_CHARS} characters` }, 400);
+  }
+  const modelName = body.model === undefined || body.model === "" ? undefined : shortStr(body.model);
+  if (body.model !== undefined && body.model !== "" && !modelName) return c.json({ error: "model is invalid" }, 400);
+
+  try {
+    const { servers } = await buildChatMcpServers(c, { disabledTools: disabledToolsOf(body) });
+    const server = servers.find((s) => s.name === serverName);
+    if (!server) return c.json({ error: "server not found" }, 404);
+    // /tools と同じ範囲の道具だけ（モデル専用・画面の無い道具は AI に見せない）
+    const tool = (await listPanelTools(server)).find((t) => t.name === name);
+    if (!tool) return c.json({ error: "tool is not callable from apps" }, 403);
+
+    const modelConfig = resolveModelConfig(c, { modelName });
+    if (!modelConfig) return c.json(noModelRegisteredBody(), 400);
+
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), FILL_TIMEOUT_MS);
+    const onClientAbort = () => ctrl.abort();
+    c.req.raw.signal?.addEventListener("abort", onClientAbort);
+    try {
+      const model = await createModel(modelConfig);
+      const result = await runAgentLoop({
+        model,
+        modelId: modelConfig.modelId,
+        systemPrompt: FILL_ARGS_SYSTEM_PROMPT,
+        messages: [{ role: "user" as const, content: buildFillArgsUserMessage(tool, request) }],
+        // 道具は渡さない（AI はここで何も呼べない）
+        maxSteps: 1,
+        feature: "mcpApp.fillArgs",
+        modelConfig,
+        abortSignal: ctrl.signal,
+        temperature: 0,
+      });
+      if (result.finishReason === "length") return c.json(outputTruncatedBody(), 502);
+      const raw = parseFillArgsOutput(result.message ?? "");
+      if (!raw) return c.json({ error: "The AI's reply could not be read.", code: "FILL_UNREADABLE" }, 502);
+      const checked = checkFilledArgs(raw, tool.inputSchema);
+      if (!checked.ok) {
+        // 合わない値は欄にも入れない（呼ばない）。どの項目かは名前だけ返す
+        return c.json(
+          { error: "The AI's values do not match the tool's input.", code: "FILL_MISMATCH", reason: checked.reason, ...(checked.key ? { key: checked.key.slice(0, 120) } : {}) },
+          422,
+        );
+      }
+      return c.json({ args: checked.args, missing: checked.missing, model: result.model ?? modelConfig.name });
+    } finally {
+      clearTimeout(timer);
+      c.req.raw.signal?.removeEventListener("abort", onClientAbort);
+    }
+  } catch (err) {
+    // 接続先の URL のクエリ（API キーを載せる人もいる）は伏せる。AI のエラーの code はそのまま
+    const body = errorBody(err);
+    return c.json({ ...body, error: redactQuery(body.error) }, 500);
   }
 });
 

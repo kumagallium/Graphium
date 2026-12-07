@@ -4,10 +4,12 @@
 // 代わりに「この値を {server} に渡します」と、外へ出る値を欄の下に見せる。
 // 呼び出し・一覧・表の取り出しは deps で受ける（ストーリーとテストで差し替えられるように）。
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChatAppPanel } from "../../lib/document-types";
-import type { McpAppToolDef } from "../../features/ai-assistant/api";
+import type { McpAppFillResult, McpAppToolDef } from "../../features/ai-assistant/api";
 import { t, useLocaleSubscription } from "../../i18n";
+import { localizeAiError } from "../../lib/ai-error";
+import { FILL_REQUEST_MAX_CHARS, checkFilledArgs, type McpAppAiFill } from "../../lib/mcp-app-fill";
 import { argsTooLarge, buildArguments, getValue, initialValues, schemaToFields, type FieldError, type FormField, type FormValues } from "./input-form";
 import { panelFromRun } from "./panel-props";
 import { columnToLines, type NoteTable } from "./table-columns";
@@ -19,6 +21,19 @@ export type McpAppSetupDeps = {
   callTool: (server: string, name: string, args: Record<string, unknown>) => Promise<Record<string, unknown>>;
   /** 同じノートの表（押された時点のもの） */
   getTables: () => NoteTable[];
+  /**
+   * 一言から引数を埋める（AI のモデルがあるときだけ渡す。無ければ「AI に頼む」の欄を出さない）。
+   * 送るのは一言とその道具の説明・inputSchema だけ。道具は呼ばない
+   */
+  fillArgs?: (server: string, tool: string, request: string) => Promise<McpAppFillResult>;
+  /** 一言の送り先のモデルの名前（案内に出す。分からなければ ""） */
+  askModel?: string;
+};
+
+/** 「描く」で書き込むときに添えるもの */
+export type McpAppSetupExtra = {
+  /** AI に埋めてもらったときの記録（どの一言から・どのモデルが・どの引数を埋めたか） */
+  aiFill?: McpAppAiFill;
 };
 
 export type McpAppSetupInitial = { server: string; tool: string; input: Record<string, unknown> };
@@ -229,6 +244,84 @@ function FieldInput({
   }
 }
 
+/** 「AI に頼む」の失敗を 1 文にする（埋めた値が形に合わない・読めないは、この機能の文言で） */
+function askErrorText(err: unknown): string {
+  const code = (err as { code?: unknown } | null)?.code;
+  if (code === "FILL_MISMATCH") return t("mcpApp.ask.mismatch");
+  if (code === "FILL_UNREADABLE") return t("mcpApp.ask.unreadable");
+  return t("mcpApp.ask.failed", { message: localizeAiError(err) });
+}
+
+export type McpAppAskStatus =
+  | { kind: "idle" }
+  | { kind: "busy" }
+  | { kind: "filled"; model: string; missing: string[]; empty: boolean }
+  | { kind: "error"; message: string };
+
+/**
+ * 「AI に頼む」の欄（一言 + 「入力を埋める」）。埋めた値は下の欄に入るだけで、呼ぶのは「描く」を押したとき。
+ * ストーリーから状態ごとに描けるよう、状態は外から受ける
+ */
+export function McpAppAskRow({
+  modelLabel,
+  status,
+  disabled,
+  onAsk,
+}: {
+  modelLabel: string;
+  status: McpAppAskStatus;
+  disabled?: boolean;
+  onAsk: (request: string) => void;
+}) {
+  const [text, setText] = useState("");
+  const busy = status.kind === "busy";
+  const canAsk = !busy && !disabled && text.trim() !== "";
+  const submit = () => {
+    if (canAsk) onAsk(text.trim());
+  };
+  return (
+    <div className="space-y-1 rounded-md bg-muted/50 p-1.5" data-test="mcpAppAsk">
+      <div className="flex items-center gap-2">
+        <span className="shrink-0 text-xs text-muted-foreground">{t("mcpApp.ask.label")}</span>
+        <input
+          type="text"
+          className={`${INPUT_CLASS} min-w-0 flex-1`}
+          value={text}
+          maxLength={FILL_REQUEST_MAX_CHARS}
+          placeholder={t("mcpApp.ask.placeholder")}
+          aria-label={t("mcpApp.ask.label")}
+          disabled={busy || disabled}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            // 変換の確定の Enter では送らない
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              submit();
+            }
+          }}
+        />
+        <button type="button" className={`${BUTTON_CLASS} shrink-0`} disabled={!canAsk} onClick={submit}>
+          {busy ? t("mcpApp.ask.filling") : t("mcpApp.ask.fill")}
+        </button>
+      </div>
+      <div className="text-xs text-muted-foreground">{t("mcpApp.ask.note", { model: modelLabel })}</div>
+      {status.kind === "filled" && (
+        <div className="text-xs text-foreground" role="status">
+          {status.empty ? t("mcpApp.ask.empty") : t("mcpApp.ask.filled", { model: status.model || modelLabel })}
+          {!status.empty && status.missing.length > 0 && (
+            <span className="ml-1 text-muted-foreground">{t("mcpApp.ask.missing", { names: status.missing.join(", ") })}</span>
+          )}
+        </div>
+      )}
+      {status.kind === "error" && (
+        <div className="text-xs text-destructive" role="alert">
+          {status.message}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function McpAppSetup({
   deps,
   initial,
@@ -239,7 +332,7 @@ export function McpAppSetup({
   /** 「入力を変える」から来たときの今の値 */
   initial?: McpAppSetupInitial;
   /** 呼び出しに成功したパネル（ブロックへの書き込みは呼び出し側） */
-  onDone: (panel: ChatAppPanel) => Promise<void>;
+  onDone: (panel: ChatAppPanel, extra?: McpAppSetupExtra) => Promise<void>;
   onCancel?: () => void;
 }) {
   useLocaleSubscription();
@@ -252,6 +345,9 @@ export function McpAppSetup({
   const [message, setMessage] = useState("");
   // 道具は実行できたが、ノートへの書き込みに失敗したときの結果（道具は呼び直さずに書き込みだけやり直す）
   const [pending, setPending] = useState<ChatAppPanel | null>(null);
+  // 「AI に頼む」の状態と、埋めてもらったときの記録（道具・サーバーを変えたら捨てる）
+  const [askStatus, setAskStatus] = useState<McpAppAskStatus>({ kind: "idle" });
+  const [aiFill, setAiFill] = useState<McpAppAiFill | null>(null);
 
   // サーバーが決まったら、そのサーバーの道具を読む
   useEffect(() => {
@@ -282,6 +378,8 @@ export function McpAppSetup({
     const previous = initial && initial.server === server && initial.tool === toolName ? initial.input : null;
     setValues(initialValues(fields, previous));
     setMessage("");
+    setAskStatus({ kind: "idle" });
+    setAiFill(null);
     // initial は開いた時点の値だけ見る
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fields]);
@@ -295,11 +393,41 @@ export function McpAppSetup({
     setPending(null);
   }, [server, toolName, values]);
 
+  // 一言を送っている間に道具を変えたら、戻ってきた値は捨てる（別の道具の欄に入れない）
+  const askSeq = useRef(0);
+  useEffect(() => {
+    askSeq.current += 1;
+  }, [server, toolName]);
+
+  const ask = async (request: string) => {
+    if (!tool || !deps.fillArgs) return;
+    const seq = ++askSeq.current;
+    setAskStatus({ kind: "busy" });
+    let res: McpAppFillResult;
+    try {
+      res = await deps.fillArgs(server, tool.name, request);
+    } catch (err) {
+      if (seq === askSeq.current) setAskStatus({ kind: "error", message: askErrorText(err) });
+      return;
+    }
+    if (seq !== askSeq.current) return;
+    // サーバーでも確かめているが、欄に入れる前にこちらでも同じ schema で確かめる
+    const checked = checkFilledArgs(res.args, tool.inputSchema);
+    if (!checked.ok) {
+      setAskStatus({ kind: "error", message: t("mcpApp.ask.mismatch") });
+      return;
+    }
+    const empty = Object.keys(checked.args).length === 0;
+    setValues(initialValues(fields, checked.args));
+    setAskStatus({ kind: "filled", model: res.model, missing: checked.missing, empty });
+    setAiFill(empty ? null : { request, model: res.model, args: checked.args, at: new Date().toISOString() });
+  };
+
   const write = async (panel: ChatAppPanel) => {
     setBusy(true);
     setMessage("");
     try {
-      await onDone(panel);
+      await onDone(panel, aiFill ? { aiFill } : undefined);
     } catch {
       setPending(panel);
       setMessage(t("mcpApp.setup.applyFailed"));
@@ -374,6 +502,16 @@ export function McpAppSetup({
       {tool?.description && <div className="line-clamp-3 text-xs text-muted-foreground">{tool.description}</div>}
 
       {tool && fields.length === 0 && <div className="text-xs text-muted-foreground">{t("mcpApp.setup.noInput")}</div>}
+      {tool && fields.length > 0 && deps.fillArgs && (
+        <McpAppAskRow
+          // 道具を変えたら一言の欄も空に戻す
+          key={`${server}\u0000${tool.name}`}
+          modelLabel={deps.askModel || t("mcpApp.ask.defaultModel")}
+          status={askStatus}
+          disabled={busy}
+          onAsk={ask}
+        />
+      )}
       {tool &&
         fields.map((f) => {
           const err = !built.ok ? built.errors[f.name] : undefined;
@@ -384,6 +522,9 @@ export function McpAppSetup({
               <span className="text-xs text-foreground">
                 <span className="font-mono">{f.title || f.name}</span>
                 {f.required && <span className="ml-1 text-muted-foreground">（{t("mcpApp.setup.required")}）</span>}
+                {aiFill && Object.prototype.hasOwnProperty.call(aiFill.args, f.name) && (
+                  <span className="ml-1 rounded bg-primary/10 px-1 text-[10px] text-primary">{t("mcpApp.ask.aiTag")}</span>
+                )}
               </span>
               {f.description && <span className="line-clamp-2 text-xs text-muted-foreground">{f.description}</span>}
               <FieldInput field={f} value={value} onChange={(v) => setValues((prev) => ({ ...prev, [f.name]: v }))} getTables={deps.getTables} />
