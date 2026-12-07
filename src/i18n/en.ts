@@ -708,7 +708,7 @@ export const en: Record<string, string> = {
   "htmlPreview.stop": "Stop",
   "htmlPreview.noNetwork": "This screen has none of your data. External loading and most network access are blocked.",
   "htmlPreview.frameTitle": "HTML preview",
-  "htmlPreview.unsupportedPlatform": "This screen cannot be run on the Windows desktop version.",
+  "htmlPreview.unsupportedPlatform": "This screen cannot be run in this version of the app.",
   "htmlPreview.unreachable": "Could not reach the isolated page, so this HTML is not run here.",
   "htmlPreview.navigated": "The page moved its own frame elsewhere or stopped responding, so it was closed.",
   "htmlPreview.tooLarge": "This HTML is too large to run (up to {max} characters).",
@@ -1836,7 +1836,7 @@ export const en: Record<string, string> = {
   // MCP Apps のパネル（外の MCP サーバーの道具が出す画面）
   "mcpApp.loading": "Loading the MCP App...",
   "mcpApp.frameTitle": "Panel from {tool}",
-  "mcpApp.unsupportedPlatform": "This tool has a panel, but it can't be shown in the Windows desktop app. The text answer above is complete.",
+  "mcpApp.unsupportedPlatform": "This tool has a panel, but it can't be shown in this version of the app. The text answer above is complete.",
   "mcpApp.omitted": "This tool has a panel, but its result was too large to show here.",
   "mcpApp.resourceFailed": "Couldn't load the panel from \"{server}\". Check in Settings that this server is turned on.",
   "mcpApp.unreachable": "Couldn't reach Graphium's background service, so the panel can't be shown here.",

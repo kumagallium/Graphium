@@ -1,7 +1,7 @@
 // コードの下に「実行して見る」を付ける部品。押したときだけ枠（HtmlPreviewFrame）を出す
 //
 // 自動では動かさない。止める（枠を消してコードに戻る）と、また押せる。
-// 出せない環境（Windows のデスクトップ）と、大きすぎる HTML は、1 行の説明だけ出す。
+// 出せない環境（canShowAppPanels が false。いまは無い）と、大きすぎる HTML は、1 行の説明だけ出す。
 
 import { useEffect, useState, type ReactNode } from "react";
 import { Play } from "lucide-react";

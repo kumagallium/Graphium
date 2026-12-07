@@ -1,5 +1,5 @@
 // mcpApp ブロックの「パネルを出せないとき」のストーリー（静止画あり・なし）
-// 実際の枠は描かない。出せない理由は McpAppPanel と同じ（Windows デスクトップ・サーバー未登録など）。
+// 実際の枠は描かない。出せない理由は McpAppPanel と同じ（canShowAppPanels が false・サーバー未登録など）。
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ReactNode } from "react";

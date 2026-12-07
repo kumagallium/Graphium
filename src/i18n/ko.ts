@@ -713,7 +713,7 @@ export const ko: Record<string, string> = {
   "htmlPreview.stop": "중지",
   "htmlPreview.noNetwork": "이 화면에는 사용자의 데이터를 전달하지 않았습니다. 외부 불러오기와 대부분의 통신은 차단되어 있습니다",
   "htmlPreview.frameTitle": "HTML 화면",
-  "htmlPreview.unsupportedPlatform": "Windows 데스크톱 버전에서는 이 화면을 실행할 수 없습니다.",
+  "htmlPreview.unsupportedPlatform": "이 앱에서는 이 화면을 실행할 수 없습니다.",
   "htmlPreview.unreachable": "격리 페이지에 닿지 않아 여기서는 HTML을 실행하지 않습니다.",
   "htmlPreview.navigated": "화면이 자신의 프레임을 다른 곳으로 옮겼거나 응답하지 않아 닫았습니다.",
   "htmlPreview.tooLarge": "HTML이 너무 커서 실행할 수 없습니다({max}자까지).",
@@ -1814,7 +1814,7 @@ export const ko: Record<string, string> = {
   // MCP Apps 패널 (외부 MCP 서버의 도구가 내는 화면)
   "mcpApp.loading": "MCP 앱을 불러오는 중...",
   "mcpApp.frameTitle": "{tool} 화면",
-  "mcpApp.unsupportedPlatform": "이 도구에는 화면이 있지만 Windows 데스크톱 앱에서는 표시할 수 없습니다. 위의 텍스트 답변은 그대로 보실 수 있습니다.",
+  "mcpApp.unsupportedPlatform": "이 도구에는 화면이 있지만 이 앱에서는 표시할 수 없습니다. 위의 텍스트 답변은 그대로 보실 수 있습니다.",
   "mcpApp.omitted": "이 도구에는 화면이 있지만 결과가 커서 여기에는 표시하지 않습니다.",
   "mcpApp.resourceFailed": "\"{server}\"의 화면을 불러오지 못했습니다. 설정에서 이 서버가 켜져 있는지 확인해 주세요.",
   "mcpApp.unreachable": "Graphium의 백그라운드 서비스에 연결하지 못해 화면을 표시할 수 없습니다.",
