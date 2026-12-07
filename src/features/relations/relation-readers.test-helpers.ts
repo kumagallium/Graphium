@@ -8,13 +8,6 @@
 
 import type { GraphiumDocument } from "../../lib/document-types";
 import type { Relation } from "../../lib/prov-types";
-import {
-  collectChartAssetFileIdsFromBlocks,
-  collectDataTableAssetFileIdsFromBlocks,
-  collectInlineImageFileIdsFromBlocks,
-  collectMcpAppSnapshotFileIdsFromBlocks,
-  collectMeetingTranscriptFileIdsFromBlocks,
-} from "../asset-browser/media-index";
 import type { NoteIndexEntry } from "../navigation/index-file";
 import type { LineageEdge } from "../prov-graph/lineage";
 import type { ProvGraphReader } from "../prov-graph/reader";
@@ -99,22 +92,67 @@ export function sourceAssetIdsFromRelations(rels: Relation[]): Set<string> {
   return ids;
 }
 
-/** ブロックの中身に由来する素材の fileId（collectSourceAssetFileIdsFromDoc が足す分。全ページ） */
-export function blockDerivedAssetIds(doc: GraphiumDocument): Set<string> {
+/**
+ * ブロックの中身に由来する素材の fileId（collectSourceAssetFileIdsFromDoc がブロックから足す分。全ページ）。
+ * 読み手の癖: チャートは assetSources だけ（block.chart.series は数えない）／inlineImage・dataTable の source と
+ * derivation・meetingTranscript の fileId・mcpApp の snapshot まで。url・リンク・recordingNote・citesShared は数えない。
+ */
+export function blockAssetIdsFromRelations(rels: Relation[]): Set<string> {
   const ids = new Set<string>();
-  for (const page of doc.pages ?? []) {
-    const blocks = page?.blocks ?? [];
-    for (const set of [
-      collectChartAssetFileIdsFromBlocks(blocks),
-      collectInlineImageFileIdsFromBlocks(blocks),
-      collectDataTableAssetFileIdsFromBlocks(blocks),
-      collectMeetingTranscriptFileIdsFromBlocks(blocks),
-      collectMcpAppSnapshotFileIdsFromBlocks(blocks),
-    ]) {
-      for (const id of set) ids.add(id);
+  for (const r of rels) {
+    switch (r.site) {
+      case "block.chart.assetSources":
+      case "block.inlineImage":
+      case "block.dataTable.source":
+      case "block.dataTable.source.derivation":
+      case "block.meetingTranscript.fileId":
+      case "block.mcpApp.snapshotFileId":
+        if (r.to.kind === "asset") ids.add(r.to.id);
+        break;
     }
   }
   return ids;
+}
+
+type BlockNode = { id: string; urls: string[]; links: string[]; children: Map<number, BlockNode> };
+
+/**
+ * extractMediaFromBlocks(先頭ページのブロック) を、関係だけから作り直す（Map の並び順・blockId まで）。
+ * 読み手の癖: 先頭ページだけ／ブロックを順に見て、素材ブロックの url は上書きで set／そのブロック直下の
+ * リンク（direct）は未登録のときだけ set／そのあと子の結果を全部上書きで set（子の中も同じ規則）。
+ * blockPath から木を組み直して同じ手順を踏む。
+ */
+export function mediaMapFromRelations(rels: Relation[]): Map<string, string> {
+  const root = new Map<number, BlockNode>();
+  for (const r of rels) {
+    if (r.pageIndex !== 0) continue;
+    const isUrl = r.site === "block.props.url";
+    const isLink = r.site === "block.inlineLink" && r.attrs?.direct === true;
+    if (!isUrl && !isLink) continue;
+    const path = r.attrs?.blockPath as number[];
+    let level = root;
+    let node: BlockNode | undefined;
+    for (const i of path) {
+      node = level.get(i);
+      if (!node) level.set(i, (node = { id: "", urls: [], links: [], children: new Map() }));
+      level = node.children;
+    }
+    node!.id = r.from.kind === "block" ? r.from.id : "";
+    if (r.to.kind !== "url") continue;
+    const url = r.to.url;
+    (isUrl ? node!.urls : node!.links).push(url);
+  }
+  const build = (level: Map<number, BlockNode>): Map<string, string> => {
+    const map = new Map<string, string>();
+    for (const i of [...level.keys()].sort((x, y) => x - y)) {
+      const node = level.get(i)!;
+      for (const url of node.urls) map.set(url, node.id);
+      for (const url of node.links) if (!map.has(url)) map.set(url, node.id);
+      for (const [url, id] of build(node.children)) map.set(url, id);
+    }
+    return map;
+  };
+  return build(root);
 }
 
 // ── 3. 来歴（lineage.ts）の上流 ──

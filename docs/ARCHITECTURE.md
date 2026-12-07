@@ -915,8 +915,9 @@ and the note's `Entity` points to it with `graphium:provenanceBundle`.
 
 A note's links (derivation, template, fork and import sources, primary sources,
 cited materials, plan membership, folders, note links, PROV links, knowledge
-links, table-row links, and the knowledge-page fields) are stored in many
-separate fields of the document. The relation type is in `src/lib/prov-types.ts`.
+links, table-row links, the knowledge-page fields, and what the blocks
+themselves point at) are stored in many separate fields of the document.
+The relation type is in `src/lib/prov-types.ts`.
 Reading them out of a saved note is one function, `extractNoteRelations` in
 `src/features/relations/extract-note-relations.ts`. The PROV export is built
 from its result: the per-note extras (`sources`, `influences`, `references`,
@@ -925,7 +926,24 @@ plan membership and folders) and the lines of the bulk `index.jsonld`
 relations in `src/features/prov-export/relation-lines.ts`. The extraction does
 not fold or filter: it returns one relation per stored place, in a fixed order,
 and each one records the field it was read from (`site`, plus `pageIndex` and
-`ordinal`). De-duplication, dropping links to the note itself, reading only the
+`ordinal`).
+What the blocks point at is read from every page's `blocks`, walking
+`children` of every block type in document order (parent before child), and
+comes after all the other fields in the output: the URL of an image, video,
+audio, file, PDF or bookmark block; links and inline images inside text and
+table cells; the source (and its derivation) of a data-table block; the
+recording, minutes note and memo notes of a meeting-transcript block; the
+material sources and `asset:` series of a chart; the snapshot of an MCP App
+block; and the shared entry a shared-citation block cites (the hash, date and entry
+type of the citation are kept, the author's name is not). Each of these relations
+carries the block's type (when it has one) and its position in the page (`blockPath`, the
+indexes from `page.blocks` down through `children`); inline links and images
+also record whether they sit directly in the block's own content or in a table
+cell (`direct`), the place the material usage index looks at.
+The URL of a block or a link is kept as written, in a reference of its own kind
+(`url`): it may be an internal material URL, a web address, `mailto:` or an
+in-page link, and the reader decides which by checking the material index.
+De-duplication, dropping links to the note itself, reading only the
 first page and similar rules belong to the reader. The other readers (the note
 index's outgoing links, the material usage index, lineage and the graphs) still
 read the saved note on their own and are not built on it yet. A document whose
