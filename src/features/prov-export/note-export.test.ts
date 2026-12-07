@@ -582,6 +582,33 @@ describe("buildNoteProvJsonLd — メモ（oa:Annotation）", () => {
     expect(spec["oa:hasSelector"]).toBeUndefined();
   });
 
+  it("紙の写真から読んだメモ: 読み取りの Activity（used → 写真）と写真への wasDerivedFrom。写真はターゲットにしない", () => {
+    const { g, node } = memoOf(
+      baseMemo({
+        sourceNote: { fileId: NOTE_ID, blockId: "h-proc" },
+        generatedBy: { activity: "paper-read", sourceFileId: "photo-1", model: "model-x", edited: true },
+      }),
+    );
+    const targets = node!["oa:hasTarget"] as any[];
+    expect(JSON.stringify(targets)).not.toContain("photo-1");
+    const actId = node!["prov:wasGeneratedBy"]["@id"];
+    const act = byId(g, actId)!;
+    expect(act["@type"]).toBe("Activity");
+    expect(act["graphium:activityKind"]).toBe("paper-read");
+    expect(act["graphium:model"]).toBe("model-x");
+    expect(act["graphium:edited"]).toBe(true);
+    const photo = act["prov:used"]["@id"];
+    expect(photo).toContain("photo-1");
+    expect(node!["prov:wasDerivedFrom"]).toEqual({ "@id": photo });
+    expect(byId(g, photo)!["@type"]).toBe("Entity");
+  });
+
+  it("人が書いたメモには読み取りの Activity を付けない", () => {
+    const { node } = memoOf(baseMemo({ sourceNote: { fileId: NOTE_ID } }));
+    expect(node).not.toHaveProperty("prov:wasGeneratedBy");
+    expect(node).not.toHaveProperty("prov:wasDerivedFrom");
+  });
+
   describe("つながり（工程グラフの線）のメモ: 両端は工程の表の行の安定 ID", () => {
     const cell = (t: string, rowId?: string) => [{ type: "text", text: t, styles: rowId ? { tableRowIdentity: rowId } : {} }];
     const planPage = (): GraphiumPage =>

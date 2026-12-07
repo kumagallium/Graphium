@@ -35,6 +35,7 @@ export type {
   TextQuoteAnchor,
   MemoSourceNote,
   MemoSourceEdge,
+  MemoGeneratedBy,
 } from "./capture-store";
 export { resolveMemoBlockLabel } from "./block-label";
 export { formatMemoEdgeLabel } from "./memo-edge";

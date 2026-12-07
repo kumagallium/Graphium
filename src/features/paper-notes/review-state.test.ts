@@ -137,7 +137,8 @@ describe("矢印のメモ（edge）", () => {
       withEdge("c", { text: "   " }),
       rec("d"),
     ]);
-    expect(items).toEqual([{ recordId: "a", text: "10 分置く", edge: { from: 1, to: 2 } }]);
+    // 読みから書き換えた行は edited（メモの作り方に残す）
+    expect(items).toEqual([{ recordId: "a", text: "10 分置く", edge: { from: 1, to: 2 }, edited: true }]);
   });
 
   it("edge の行は place が無くても入れられる。未決の数にも数えない", () => {
@@ -180,7 +181,7 @@ describe("ステップのメモ（stepMemo）", () => {
       withMemo("c", { text: "  " }),
       rec("d"),
     ]);
-    expect(items).toEqual([{ recordId: "a", text: "短く", step: 2 }]);
+    expect(items).toEqual([{ recordId: "a", text: "短く", step: 2, edited: true }]);
   });
 
   it("place が無くても入れられる。未決の数にも数えない", () => {
@@ -216,7 +217,8 @@ describe("工程のメモ（boxMemo）", () => {
       rec("d", { place: 2 }),
     ];
     expect(toInsertItems(rs, outline).map((i) => i.recordId)).toEqual(["d"]);
-    expect(toBoxMemoItems(rs)).toEqual([{ recordId: "a", text: "text-a", box: 1 }]);
+    // 読みのままの行は edited: false
+    expect(toBoxMemoItems(rs)).toEqual([{ recordId: "a", text: "text-a", box: 1, edited: false }]);
   });
 
   it("canApply・unresolvedCount は boxMemo を決まった行として扱う", () => {

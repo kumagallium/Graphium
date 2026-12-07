@@ -27,6 +27,7 @@ import {
   type MemoSourceAsset,
   type MemoSourceNote,
   type MemoSourceEdge,
+  type MemoGeneratedBy,
 } from "../features/mobile-capture";
 
 export function useCapture(authenticated: boolean) {
@@ -87,6 +88,8 @@ export function useCapture(authenticated: boolean) {
     sourceNote?: MemoSourceNote,
     folder?: string,
     sourceEdge?: MemoSourceEdge,
+    // 作り方（紙の写真から AI が読んだメモ）。人が書いたメモでは渡さない
+    generatedBy?: MemoGeneratedBy,
   ): Promise<CaptureEntry | null> => {
     setCapturing(true);
     let addedId: string | null = null;
@@ -101,6 +104,7 @@ export function useCapture(authenticated: boolean) {
         ...(sourceAsset ? { sourceAsset } : {}),
         ...(sourceNote ? { sourceNote } : {}),
         ...(sourceEdge ? { sourceEdge } : {}),
+        ...(generatedBy ? { generatedBy } : {}),
         ...(contexts ? { noteContexts: contexts } : {}),
       };
       const updated = addCapture(current, entry);

@@ -415,12 +415,24 @@ export function collectNoteProvExtras(input: CollectNoteProvExtrasInput): NotePr
             },
           }
         : {}),
+      ...(c.generatedBy
+        ? {
+            generatedBy: {
+              activity: c.generatedBy.activity,
+              ...(c.generatedBy.sourceFileId ? { sourceFileId: c.generatedBy.sourceFileId } : {}),
+              ...(c.generatedBy.model ? { model: c.generatedBy.model } : {}),
+              ...(c.generatedBy.edited ? { edited: true as const } : {}),
+            },
+          }
+        : {}),
       usedInThisNote,
       // 選んだ文（quote）を持つメモは、本文の出典行を消しても引用メモのまま
       isQuote: !!c.sourceAsset && (!!c.sourceAsset.quote?.exact || splitMemoBodyAndSource(c.text).source !== null),
     });
     // 書き出すメモの出典素材も、素材として添える
     if (c.sourceAsset) extraAssets.add(c.sourceAsset.fileId);
+    // 紙の写真から読んだメモは、読んだ写真も添える（メモの wasDerivedFrom の先）
+    if (c.generatedBy?.sourceFileId) extraAssets.add(c.generatedBy.sourceFileId);
   }
   if (memos.length > 0) extras.memos = memos;
 
