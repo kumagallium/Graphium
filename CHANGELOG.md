@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.198.3](https://github.com/kumagallium/Graphium/compare/v0.198.2...v0.198.3) - 2026-12-07
+
+- [fix] Step graph: dropping an output on a same-name input merges them instead of creating a step by @kumagallium in https://github.com/kumagallium/Graphium/pull/2123
+
 ## [v0.198.2](https://github.com/kumagallium/Graphium/compare/v0.198.1...v0.198.2) - 2026-12-07
 
 - [docs] Retake manual screenshots that show the left nav in its new order by @kumagallium in https://github.com/kumagallium/Graphium/pull/2119
