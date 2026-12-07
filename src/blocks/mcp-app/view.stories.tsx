@@ -124,6 +124,24 @@ export const SetupChooseTool: Story = {
   render: () => <McpAppSetup deps={storyDeps()} onDone={async () => {}} />,
 };
 
+/** 道具の一覧が読めなかった: サーバーの言葉（起動の失敗）と「もう一度読み込む」 */
+export const SetupToolsFailedWithReason: Story = {
+  render: () => (
+    <McpAppSetup
+      deps={storyDeps({
+        loadTools: async () =>
+          Promise.reject(
+            Object.assign(new Error("MCP Apps API error 500"), {
+              detail: "Connection closed. The server's last output: /lab-tools/.venv/bin/python: No module named lab_tools",
+            }),
+          ),
+      })}
+      initial={{ server: "lab-tools", tool: "", input: {} }}
+      onDone={async () => {}}
+    />
+  ),
+};
+
 /** 道具を選んだあと: 入力欄（文字・選択・数・チェック・複数行・JSON）と「表の列から」・渡す値の表示 */
 export const SetupWithFields: Story = {
   render: () => (

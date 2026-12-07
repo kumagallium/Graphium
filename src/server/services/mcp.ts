@@ -85,6 +85,45 @@ const UI_CAPABILITIES = {
   extensions: { "io.modelcontextprotocol/ui": { mimeTypes: ["text/html;profile=mcp-app"] } },
 } as NonNullable<Parameters<typeof createMCPClient>[0]["capabilities"]>;
 
+/** 覚えておく stderr の末尾の長さ（起動の失敗の理由に添えるため。全文は sidecar のログに残る） */
+const STDERR_TAIL_CHARS = 4000;
+
+/**
+ * stderr の末尾から、理由として見せる最後の数行を取り出す（空行を除き、長すぎれば先頭を切る）。
+ * 「Connection closed」だけでは、`No module named …` のような起動の失敗に気づけないため
+ */
+export function lastStderrLines(text: string, lines = 3, maxChars = 400): string {
+  const picked = text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .slice(-lines)
+    .join(" / ");
+  return picked.length > maxChars ? `…${picked.slice(-maxChars)}` : picked;
+}
+
+/** 起動に失敗した理由に、サーバーが stderr に最後に出した言葉を添える（無ければ元の誤りのまま） */
+export function withStderrReason(err: unknown, stderrTail: string): Error {
+  const base = err instanceof Error ? err : new Error(String(err));
+  const said = lastStderrLines(stderrTail);
+  if (!said) return base;
+  return new Error(redactQuery(`${base.message}. The server's last output: ${said}`));
+}
+
+/** stderr が閉じるまで（長くても ms）待つ。子が落ちた直後は、最後の出力がまだ届いていないことがある */
+function waitForStreamEnd(stream: NodeJS.EventEmitter | null | undefined, ms: number): Promise<void> {
+  if (!stream) return Promise.resolve();
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    const done = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    stream.once("end", done);
+    stream.once("close", done);
+  });
+}
+
 /** 起動中の接続。client が成立するのを待てて、closeNow でいつでも（成立前でも）止められる */
 type Connection = { client: Promise<MCPClient>; closeNow: () => void };
 
@@ -122,12 +161,30 @@ function startConnection(s: MCPServerInfo): Connection {
           args: s.args,
           env: stdioEnv,
           ...(cwd ? { cwd } : {}),
+          // stderr は受け取って、ログ（sidecar の stderr）へ流しつつ末尾を覚える。起動に失敗したときの理由に添える
+          stderr: "pipe",
         })
       : undefined;
+  let stderrTail = "";
+  const stderrStream = stdioTransport?.stderr;
+  stderrStream?.on("data", (chunk: unknown) => {
+    const text = String(chunk);
+    stderrTail = (stderrTail + text).slice(-STDERR_TAIL_CHARS);
+    try {
+      process.stderr.write(text);
+    } catch {
+      // stderr が壊れている環境（テスト等）は無視
+    }
+  });
   const build = async (): Promise<MCPClient> => {
     if (s.type === "stdio") {
       if (cwdError) throw cwdError;
-      return createMCPClient({ transport: stdioTransport!, capabilities: UI_CAPABILITIES });
+      try {
+        return await createMCPClient({ transport: stdioTransport!, capabilities: UI_CAPABILITIES });
+      } catch (err) {
+        await waitForStreamEnd(stderrStream, 300);
+        throw withStderrReason(err, stderrTail);
+      }
     }
     const merged: Record<string, string> = { ...(s.headers ?? {}) };
     if (s.apiKey) merged.Authorization = `Bearer ${s.apiKey}`;
