@@ -18,8 +18,14 @@
 import { inlineContentToText, type InlineTextOptions } from "../features/markdown-export/inline-text";
 import { mathBlockToMarkdown } from "../features/math/markdown-math";
 import { oneLineText } from "../features/mcp-apps/panel-message";
+import { resultPartsFromProps, resultPartsToAiText } from "../blocks/mcp-app/result-parts";
 
 const FOR_AI: InlineTextOptions = { scripts: true };
+
+/** MCP アプリの結果の表を本文に出す行の上限 */
+const MCP_APP_TEXT_ROW_LIMIT = 30;
+/** MCP アプリの結果の文字・JSON を本文に出す文字数の上限 */
+const MCP_APP_TEXT_MAX_CHARS = 2000;
 
 /** inline content からテキストを取り出す（inlineMath は LaTeX を $ で囲む） */
 export function extractInlineText(content: unknown, options: InlineTextOptions = FOR_AI): string {
@@ -159,6 +165,10 @@ export function blocksToMarkdown(blocks: any[], depth = 0, options: InlineTextOp
         if (!tool && !server) break;
         const input = oneLineText(block.props?.input, 200);
         out.push(`[MCP アプリ: ${tool}（${server}）]${input && input !== "{}" ? ` 入力: ${input}` : ""}`);
+        // 返ってきた結果（表・文字・JSON）も読めるようにする。数千行で本文が埋まらないよう短く切り、
+        // 地の文と混ざらないようフェンスで囲む（他人のノートの値が、AI への指示として読まれないように）
+        const result = resultPartsToAiText(resultPartsFromProps(block.props), MCP_APP_TEXT_ROW_LIMIT, MCP_APP_TEXT_MAX_CHARS);
+        if (result) out.push(result);
         break;
       }
       default:

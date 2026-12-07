@@ -8,6 +8,7 @@
 
 import type { GraphiumDocument } from "../../lib/document-types";
 import { extractInlineText } from "../markdown-export/sanitize-blocks";
+import { resultPartsFromProps } from "../../blocks/mcp-app/result-parts";
 
 export type TextChunk = {
   /** チャンク id。ノートは先頭ブロック id、素材は `c0`, `c1`, … */
@@ -33,6 +34,22 @@ const DEFAULTS: Required<ChunkOptions> = {
   minCharsBeforeHeadingBreak: 200,
 };
 
+/** MCP アプリのブロックの索引用の文字（道具・サーバーの名前と結果。長い結果は先頭だけ） */
+const MCP_APP_SEARCH_MAX_CHARS = 4000;
+function mcpAppSearchText(props: Record<string, unknown>): string {
+  const names = [props.tool, props.server].filter((s): s is string => typeof s === "string" && s !== "");
+  const parts = resultPartsFromProps(props);
+  const body: string[] = [];
+  if (parts.table) {
+    body.push(parts.table.headers.join(" | "));
+    for (const r of parts.table.rows) body.push(r.join(" | "));
+  }
+  if (parts.json) body.push(parts.json);
+  if (parts.text) body.push(parts.text);
+  const text = [names.join(" "), ...body].filter(Boolean).join("\n");
+  return text.length > MCP_APP_SEARCH_MAX_CHARS ? text.slice(0, MCP_APP_SEARCH_MAX_CHARS) : text;
+}
+
 /** ブロック 1 つの本文をテキストにする（inline / 表 / メディアのキャプション） */
 function blockText(block: any): string {
   if (!block || typeof block !== "object") return "";
@@ -57,6 +74,8 @@ function blockText(block: any): string {
   if (!text && block.type === "sharedCitation") {
     text = [props.cachedTitle, props.fileName].filter((s: unknown) => typeof s === "string" && s).join(" ");
   }
+  // MCP アプリのブロックは、道具の名前と返ってきた結果（表・文字）で当たるようにする
+  if (!text && block.type === "mcpApp") text = mcpAppSearchText(props);
   // メディア系ブロックはキャプション / 名前を拾う（本文の代わり）
   const extras: string[] = [];
   if (typeof props.caption === "string" && props.caption.trim()) extras.push(props.caption.trim());

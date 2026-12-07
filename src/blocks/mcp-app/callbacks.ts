@@ -17,3 +17,20 @@ export function setMcpAppUploadCallback(editor: object | null | undefined, cb: U
 export function getMcpAppUploadCallback(editor: object | null | undefined): UploadAsset | undefined {
   return editor ? uploadCallbacks.get(editor) : undefined;
 }
+
+// 結果の表をノートに取り出したとき、表の名前（キャプション）を付ける口。
+// 表の名前は注釈の層（tableMeta）にあり、その持ち主はホストなので、静止画と同じくホストが登録する
+// （登録の無いエディタでは名前なしの表になる。表はそのまま使える）
+export type SetTableCaption = (blockId: string, caption: string) => void;
+
+const captionCallbacks = new WeakMap<object, SetTableCaption>();
+
+export function setMcpAppTableCaptionCallback(editor: object | null | undefined, cb: SetTableCaption | null): void {
+  if (!editor) return;
+  if (cb) captionCallbacks.set(editor, cb);
+  else captionCallbacks.delete(editor);
+}
+
+export function getMcpAppTableCaptionCallback(editor: object | null | undefined): SetTableCaption | undefined {
+  return editor ? captionCallbacks.get(editor) : undefined;
+}

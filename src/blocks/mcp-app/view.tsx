@@ -9,6 +9,7 @@
 // server が空のブロックは「設定の状態」（スラッシュメニューの「MCP アプリ」で置いた直後）。
 // サーバーと道具を選び、入力を決めて「描く」を押すと props が埋まり、パネルの表示に移る。
 // パネルの見出しの「入力を変える」で設定の状態へ戻れる（描き直すと props を上書き）。
+// 「表をノートに取り出す」などで、結果をブロックの下に普通の表・画像・段落として置ける（result-parts.ts）。
 // 設定の状態と「入力を変える」は自分のノートだけ（McpAppAutoLoadContext が false の他人のノートは読むだけ）。
 
 import { createReactBlockSpec } from "@blocknote/react";
@@ -23,7 +24,8 @@ import { getDefaultLLMModel, getEnabledMcpServers, getSelectedModel, isAgentConf
 import { isTauri } from "../../lib/platform";
 import { parseAiFill, stringifyAiFill, type McpAppAiFill } from "../../lib/mcp-app-fill";
 import { blockPropsToPanel, buildMcpAppBlockProps, summarizeInput } from "./panel-props";
-import { getMcpAppUploadCallback } from "./callbacks";
+import { getMcpAppTableCaptionCallback, getMcpAppUploadCallback } from "./callbacks";
+import { extractBlocksFor, extractKindOf, extractTruncation, resultPartsFromProps, type ExtractImage } from "./result-parts";
 import { McpAppSetup, type McpAppSetupDeps } from "./setup";
 import { collectNoteTables } from "./table-columns";
 import { setMcpAppSnapshotUrlResolver } from "./to-markdown";
@@ -183,6 +185,83 @@ export function McpAppAiFillNote({ fill }: { fill: McpAppAiFill }) {
   );
 }
 
+/**
+ * 「表をノートに取り出す」など: 道具の結果を、ブロックの下に普通の表・画像・段落として置く。
+ * 取り出せるものが無い結果（エラー・音声だけ・結果を残していない等）ではボタンを出さない
+ */
+export function McpAppExtractButton({
+  props,
+  tool,
+  editor,
+  blockId,
+  imageOverride,
+}: {
+  props: Record<string, unknown>;
+  tool: string;
+  editor: any;
+  blockId: string;
+  /** ストーリー・テスト用（素材の索引を引かずに静止画を渡す） */
+  imageOverride?: ExtractImage | null;
+}) {
+  const [state, setState] = useState<"idle" | "done" | "failed">("idle");
+  const parts = useMemo(
+    () => resultPartsFromProps(props, { keyValueHeaders: [t("mcpApp.result.key"), t("mcpApp.result.value")] }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [props.result, props.resultOmitted],
+  );
+  const snapshotFileId = typeof props.snapshotFileId === "string" ? props.snapshotFileId : "";
+  // 素材の索引は後から届くことがあるので、控えずに描くたびに引く（1 件の検索で軽い）
+  let image: ExtractImage | null = null;
+  if (imageOverride !== undefined) image = imageOverride;
+  else {
+    const entry = snapshotFileId ? snapshotEntry(snapshotFileId) : null;
+    if (entry?.url) image = { url: entry.url, name: entry.name ?? "" };
+  }
+  const kind = extractKindOf(parts, image);
+  if (!kind) return null;
+  const cut = extractTruncation(parts);
+
+  const onClick = () => {
+    try {
+      const blocks = extractBlocksFor(parts, image);
+      const inserted = editor.insertBlocks(blocks, blockId, "after");
+      // 表には道具の名前を付ける（チャートや計算から名前で指せるように）
+      const first = Array.isArray(inserted) ? inserted[0] : undefined;
+      if (parts.table && first?.type === "table" && first.id) {
+        getMcpAppTableCaptionCallback(editor)?.(first.id, tool);
+      }
+      setState("done");
+    } catch (err) {
+      console.warn("MCP アプリの結果をノートに取り出せませんでした:", err);
+      setState("failed");
+    }
+  };
+
+  return (
+    <>
+      {/* 置いたあとは押せなくする（続けて押して同じ表を二重に入れない）。入力を変えて描き直すと戻る */}
+      <button
+        type="button"
+        onClick={onClick}
+        disabled={state === "done"}
+        title={t("mcpApp.extract.hint")}
+        className="underline hover:text-foreground disabled:no-underline disabled:opacity-60 disabled:hover:text-muted-foreground"
+        data-test="mcpAppExtract"
+      >
+        {t(`mcpApp.extract.${kind}`)}
+      </button>
+      {state === "done" && (
+        <span role="status">
+          {cut
+            ? t("mcpApp.extract.doneTruncated", { rows: String(cut.rows), columns: String(cut.columns) })
+            : t("mcpApp.extract.done")}
+        </span>
+      )}
+      {state === "failed" && <span role="alert">{t("mcpApp.extract.failed")}</span>}
+    </>
+  );
+}
+
 /** ブロック本体（見出し + パネル）。ストーリーとテストから直接描けるよう spec と分ける */
 export function McpAppBlockView({
   props,
@@ -256,7 +335,7 @@ export function McpAppBlockView({
   }
   return (
     <div className="w-full rounded-md border border-border p-2" contentEditable={false}>
-      <div className="mb-1 flex items-center gap-2 text-xs text-muted-foreground">
+      <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
         <span>
           {panel.server} · {panel.tool}
         </span>
@@ -265,6 +344,7 @@ export function McpAppBlockView({
             {t("mcpApp.changeInput")}
           </button>
         )}
+        {canSetup && <McpAppExtractButton props={props} tool={panel.tool} editor={editor} blockId={blockId!} />}
       </div>
       {aiFill && <McpAppAiFillNote fill={aiFill} />}
       <McpAppPanel

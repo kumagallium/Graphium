@@ -4,7 +4,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ReactNode } from "react";
 import { LocaleProvider, t, useLocaleSubscription } from "@/i18n";
-import { McpAppAiFillNote, McpAppBlockFallback, McpAppBlockGate, McpAppSnapshot } from "./view";
+import { McpAppAiFillNote, McpAppBlockFallback, McpAppBlockGate, McpAppExtractButton, McpAppSnapshot } from "./view";
 import { McpAppAskRow, McpAppSetup, type McpAppSetupDeps } from "./setup";
 
 /** 言語の切り替えに合わせて文言を引き直す（ストーリーで i18n の文言を渡すとき用） */
@@ -217,4 +217,58 @@ export const AiFillNoteInBlock: Story = {
       <McpAppSnapshot fileId="story-snapshot" alt="" urlOverride={SNAPSHOT} />
     </>
   ),
+};
+
+// ── 「ノートに取り出す」: 結果の種類でボタンの文言が変わる（取り出せるものが無ければ出さない） ──
+
+const WEIGH_RESULT = JSON.stringify({
+  content: [],
+  structuredContent: {
+    result: [
+      { element: "Bi", atomic_mass: 208.98, value: 2.6097731057764073, unit: "gram" },
+      { element: "Te", atomic_mass: 127.6, value: 2.3902268942235936, unit: "gram" },
+    ],
+  },
+});
+const TEXT_RESULT = JSON.stringify({ content: [{ type: "text", text: "Bi2Te3 を 5 g 秤量します。" }] });
+const storyEditor = { insertBlocks: (blocks: unknown[]) => blocks.map((b, i) => ({ ...(b as object), id: `s${i}` })) };
+
+/** 見出しの行に並ぶボタン（表の結果） */
+function ExtractRow({ result, image }: { result: string; image?: { url: string; name: string } | null }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+      <span>e4m-materials · e4m_get_weigh</span>
+      <button type="button" className="underline hover:text-foreground">
+        <LocaleBound>{(tt) => tt("mcpApp.changeInput")}</LocaleBound>
+      </button>
+      <McpAppExtractButton
+        props={{ result }}
+        tool="e4m_get_weigh"
+        editor={storyEditor}
+        blockId="b1"
+        imageOverride={image ?? null}
+      />
+    </div>
+  );
+}
+
+/** 表の結果: 「表をノートに取り出す」 */
+export const ExtractTable: Story = { render: () => <ExtractRow result={WEIGH_RESULT} /> };
+
+/** 画像だけ（静止画）: 「画像をノートに取り出す」 */
+export const ExtractImage: Story = {
+  render: () => <ExtractRow result={JSON.stringify({ content: [] })} image={{ url: SNAPSHOT, name: "chart.png" }} />,
+};
+
+/** 文字の結果: 「文字をノートに取り出す」 */
+export const ExtractText: Story = { render: () => <ExtractRow result={TEXT_RESULT} /> };
+
+/** 表と静止画の両方: 「結果をノートに取り出す」 */
+export const ExtractAll: Story = {
+  render: () => <ExtractRow result={WEIGH_RESULT} image={{ url: SNAPSHOT, name: "chart.png" }} />,
+};
+
+/** 取り出せるものが無い（音声だけ・エラーなど）: ボタンを出さない */
+export const ExtractNothing: Story = {
+  render: () => <ExtractRow result={JSON.stringify({ content: [{ type: "audio", mimeType: "audio/wav", data: "AAAA" }] })} />,
 };
