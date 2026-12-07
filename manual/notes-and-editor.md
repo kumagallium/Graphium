@@ -638,6 +638,7 @@ Applying a type changes the chart like this.
 - <Badge type="tip" text="Added in v0.187.0 (2026-12-03)" /> A type can also give series different settings, in the order of the series: put the second series on the right Y axis, draw it as a line over bars, or stack the bars. Saving the current settings as a type keeps these differences.
 - No series is removed, and series names and colors stay as they are.
 - If the column-name hints in the type match the columns of the chart's table, the X column may switch, and when no series from that table uses a column matching the Y hints yet, series for the matching columns may be added (up to 8 series in all). If nothing matches, the columns stay.
+- <Badge type="tip" text="Added in v0.198.2 (2026-12-07)" /> A type saved from a [box plot](#the-time-series-table-and-charts) split by a **Group** column keeps that column's name as a hint too. When such a type is applied and a column of the table matches, series that have no group yet are split by that column. A series' own Y column is never chosen, and a series that already has a group keeps it. Versions before v0.198.2 cannot read a type that carries this hint.
 
 Some things are not part of a type: the data itself, what a series refers to (table or asset), and the caption.
 
