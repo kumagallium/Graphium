@@ -155,6 +155,105 @@ describe("migrateToLatest", () => {
     expect(doc.pages[0].labels).toEqual({});
   });
 
+  describe("v4 → v5: 手順のあるページの表のラベル（古い番号で保存された今の形の文書）", () => {
+    const tableContent = () => ({ type: "tableContent", rows: [{ cells: [txt("a")] }] });
+    const stepDoc = (version: number) =>
+      baseDoc(version, {
+        id: "p1",
+        title: "p1",
+        blocks: [
+          {
+            id: "s1",
+            type: "step",
+            props: { variant: "step" },
+            content: txt("Step"),
+            children: [
+              { id: "t-attr", type: "table", content: tableContent(), children: [] },
+              { id: "para", type: "paragraph", content: txt("salt"), children: [] },
+              {
+                id: "s2",
+                type: "step",
+                props: { variant: "step" },
+                content: txt("Nested"),
+                children: [{ id: "t-mat", type: "table", content: tableContent(), children: [] }],
+              },
+            ],
+          },
+          { id: "t-out", type: "table", content: tableContent(), children: [] },
+          {
+            id: "cl",
+            type: "columnList",
+            children: [
+              { id: "c1", type: "column", children: [{ id: "t-col", type: "table", content: tableContent(), children: [] }] },
+            ],
+          },
+        ],
+        labels: { "t-attr": "attribute", "t-mat": "material", "t-out": "output", "t-col": "tool", para: "material" },
+        provLinks: [],
+        knowledgeLinks: [],
+      });
+
+    it("version 3 でも、表のラベルは残る（手順の中・入れ子の手順・手順の外・カラムの中）", () => {
+      const doc = stepDoc(3);
+      migrateToLatest(doc);
+      expect(doc.version).toBe(LATEST_DOCUMENT_VERSION);
+      expect(doc.pages[0].labels).toEqual({
+        "t-attr": "attribute",
+        "t-mat": "material",
+        "t-out": "output",
+        "t-col": "tool",
+      });
+    });
+
+    it("段落のラベルの変換は今までどおりで、表の中身には触らない", () => {
+      const doc = stepDoc(4);
+      migrateToLatest(doc);
+      expect(doc.pages[0].labels.para).toBeUndefined();
+      const para = (doc.pages[0].blocks[0] as any).children[1];
+      expect(para.content[0].styles.inlineMaterial).toBe("ent_para");
+      // 表の中身には触らない
+      expect((doc.pages[0].blocks[0] as any).children[0].content).toEqual(tableContent());
+    });
+
+    it("手順のブロックが無い古い文書では、表のラベルは今までどおり消える", () => {
+      const doc = baseDoc(4, {
+        id: "p1",
+        title: "p1",
+        blocks: [
+          { id: "h", type: "heading", props: { level: 2 }, content: txt("Proc"), children: [] },
+          { id: "t1", type: "table", content: tableContent(), children: [] },
+        ],
+        labels: { h: "procedure", t1: "material" },
+        provLinks: [],
+        knowledgeLinks: [],
+      });
+      migrateToLatest(doc);
+      expect(doc.pages[0].labels).toEqual({});
+      expect(doc.pages[0].blocks[0].type).toBe("step");
+    });
+
+    it("手順のあるページだけが対象（手順の無い別のページの表のラベルは消える）", () => {
+      const doc = stepDoc(3);
+      doc.pages.push({
+        id: "p2",
+        title: "p2",
+        blocks: [{ id: "t-p2", type: "table", content: tableContent(), children: [] }],
+        labels: { "t-p2": "material" },
+        provLinks: [],
+        knowledgeLinks: [],
+      } as any);
+      migrateToLatest(doc);
+      expect(doc.pages[1].labels).toEqual({});
+    });
+
+    it("version 6 の文書は何も変わらない", () => {
+      const doc = stepDoc(6);
+      const before = JSON.stringify(doc.pages[0]);
+      migrateToLatest(doc);
+      expect(JSON.stringify(doc.pages[0])).toBe(before);
+    });
+  });
+
   it("v4 → v5: link inline 内の text にも style が適用される", () => {
     const doc = baseDoc(4, {
       id: "p1",

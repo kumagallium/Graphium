@@ -388,6 +388,8 @@ function migrateInlineLabelsToHighlightsV5(doc: GraphiumDocument): void {
   for (const page of doc.pages ?? []) {
     if (!page.labels) continue;
     const blockIndex = buildBlockIndex(page.blocks ?? []);
+    // step ブロックは v6 で初めてできた。ページに 1 つでもあれば、中身は今の形
+    const pageHasStep = [...blockIndex.values()].some((b) => b?.type === "step");
     const remainingLabels: Record<string, string> = {};
 
     for (const [blockId, rawLabel] of Object.entries(page.labels)) {
@@ -395,6 +397,16 @@ function migrateInlineLabelsToHighlightsV5(doc: GraphiumDocument): void {
 
       if (!INLINE_TYPE_LABELS.has(rawLabel)) {
         // heading 用ラベル / free ラベルはそのまま残す
+        remainingLabels[blockId] = rawLabel;
+        continue;
+      }
+
+      // 手順（step）のあるページの表に付いたラベルは、今の形の印なので残す。
+      // 本当に v4 以前の文書に step は無いので、ここに当たることは無い。
+      // 当たるのは「中身は今の形なのに、古い番号で保存された文書」だけ
+      // （v0.199.1 までのノートの丸ごと派生は version: 3 で保存していた）。
+      // 消すと、表が材料・道具・属性・結果の表として扱われなくなる
+      if (pageHasStep && blockIndex.get(blockId)?.type === "table") {
         remainingLabels[blockId] = rawLabel;
         continue;
       }
