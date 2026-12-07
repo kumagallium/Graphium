@@ -53,7 +53,12 @@ import {
   mergeCarriedBlobs,
 } from "./entry-unknown-fields";
 import { getActiveProvider } from "../../lib/storage/registry";
-import { isNewerDocumentVersion, NEWER_VERSION_SHARE_ERROR } from "../../lib/document-version-gate";
+import {
+  isNewerDocumentVersion,
+  isNewerSharedBody,
+  NEWER_SHARED_COPY_ERROR,
+  NEWER_VERSION_SHARE_ERROR,
+} from "../../lib/document-version-gate";
 import { invoke } from "@tauri-apps/api/core";
 import {
   syncReadableCopy,
@@ -243,6 +248,21 @@ export async function prepareEntryDoc(
 }
 
 /**
+ * 共有フォルダ（root）にあるその id の本文が、新しい版のアプリの書いたものか。
+ * 読めない・無い・本文が JSON でないときは false（止めない）。
+ * 別の共有フォルダへ移す操作が使う: 移した先には封筒がまだ無いので、shareGraphiumDocument の
+ * 関所は元のフォルダの本文を見ない。移すと元の本文は消えるので、先にここで確かめる。
+ */
+export async function isSharedCopyNewer(sharedId: string, root: string): Promise<boolean> {
+  try {
+    const { body } = await new LocalFolderSharedProvider(root).read(sharedId);
+    return isNewerSharedBody(JSON.parse(new TextDecoder().decode(body)));
+  } catch {
+    return false;
+  }
+}
+
+/**
  * ノート / Knowledge / 提案 共通の Share コア。GraphiumDocument を JSON 化して
  * shared に書き出すフローは entry type と extra フィールド以外同一。
  * share-knowledge.ts / share-proposal.ts からも使う（features/sharing 内部専用）。
@@ -278,27 +298,20 @@ export async function shareGraphiumDocument(
     const adoptedProposals =
       entryType === "proposal" ? [] : collectAdoptedProposals(doc);
 
-    const prepared = await prepareEntryDoc(doc, options);
-    if (!prepared.ok) return prepared;
-    const { entryDoc } = prepared;
-    let blobs = prepared.blobs;
-
     const provider = new LocalFolderSharedProvider(options.root, {
       email: options.author.email,
     });
     const isUpdate = !!doc.sharedRef;
-    const id = doc.sharedRef?.id ?? newSharedId();
-    const now = new Date().toISOString();
 
-    // 再共有なら旧版の hash を history に積む（上書き前に読む）。
-    // hash 計算の対象外なので、履歴が増えても内容が同じなら hash は変わらない。
-    // 読めなかったときは履歴なしで書く（履歴のために共有を失敗させない）。
+    // 再共有なら、上書きの前に共有側の今の版を読む（blob を置く前に読む。下の関所のため）。
+    // 旧版の hash を history に積むのに使う。hash 計算の対象外なので、履歴が増えても内容が同じなら
+    // hash は変わらない。読めなかったときは履歴なしで書く（履歴のために共有を失敗させない）。
     // 共有側の本文も一緒に受け取る（この版が知らない欄を、書き直しで消さないため）
     let existingEntry: SharedEntry | undefined;
     let existingDoc: unknown;
-    if (isUpdate) {
+    if (doc.sharedRef) {
       try {
-        const read = await provider.read(id);
+        const read = await provider.read(doc.sharedRef.id);
         existingEntry = read.entry;
         try {
           existingDoc = JSON.parse(new TextDecoder().decode(read.body));
@@ -309,6 +322,20 @@ export async function shareGraphiumDocument(
         existingEntry = undefined;
       }
     }
+    // 関所: 共有側の本文が、新しい版のアプリの書いたものなら上書きしない（何も書かない・blob も置かない）。
+    // この版はその形を知らないので、自分の形の本文で置き換えると、新しい版が足したものを壊す。
+    // 手元の文書の版（上の関所）とは別に見る: 手元が古い番号でも、共有側だけ新しいことがある
+    if (existingEntry && isNewerSharedBody(existingDoc)) {
+      return { ok: false, error: NEWER_SHARED_COPY_ERROR };
+    }
+
+    const prepared = await prepareEntryDoc(doc, options);
+    if (!prepared.ok) return prepared;
+    const { entryDoc } = prepared;
+    let blobs = prepared.blobs;
+
+    const id = doc.sharedRef?.id ?? newSharedId();
+    const now = new Date().toISOString();
 
     // 共有側の本文に既にあった知らない欄と 2 ページ目以降を保つ（手元の文書の分は出さない）。
     // 写したページ・欄が指す blob は封筒にも残す（共有をやめるときの掃除に消させない）。

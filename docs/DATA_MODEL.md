@@ -5352,10 +5352,42 @@ What "kept" means, and its limits:
 - A kept envelope field is covered by `hash` like every other field: the
   writing build hashes the envelope it writes.
 - The body is mixed only when both `version` numbers are equal. When the
-  stored body's `version` is higher or lower, or it cannot be parsed, or one
+  stored body's `version` is lower, or it cannot be parsed, or one
   of its pages is not an object, nothing is copied from it and the new body is
   written alone, as before; the envelope's unknown fields are kept all the
   same.
+- **A stored body with a higher `version` is not overwritten at all**, from
+  the release after v0.198.2 on. When the body stored in the shared folder has
+  a `version` above the build's own `LATEST_DOCUMENT_VERSION`, the author's
+  re-share (note, Knowledge page, proposal) and an update of an accepting note
+  by someone else stop before uploading any media blob or writing anything
+  (a proposal's base-version blob, which is content-addressed and put before
+  the share starts, may already be there), and
+  return `NEWER_SHARED_COPY_ERROR` (`isNewerSharedBody` in
+  `src/lib/document-version-gate.ts`); the app shows it where it shows any
+  other share failure. The build does not know that shape, so replacing the
+  body with one in its own shape would remove what the newer build added. The
+  check reads `version` as a number (a string of digits counts, as it does in
+  the check on the local document): a body without one, with one that is not a
+  number, or one that cannot be parsed, is written over as before. On an update the order is: not
+  accepting → the usual refusal; the entry changed since it was read → the
+  usual conflict; then this check. On the author's re-share this check comes
+  before the conflict check, so a note a contributor updated from a newer
+  build reports this instead of a conflict. Restoring a previous version is
+  not stopped: it writes the stored bytes back and builds no body of its own.
+  Materials and references have no document body and are not checked.
+  *Move to another shared folder* is stopped the same way when the body in the
+  folder it moves from is newer (`isSharedCopyNewer`, checked in the app before
+  it builds anything): a move writes a new entry from the local note into the
+  other folder and then removes the old one, so it would replace the newer
+  body too. Unsharing, switching *accepting updates* and comments do not build
+  a body and are not stopped. Builds
+  up to v0.198.2 overwrite a newer body (for an accepting note, the previous
+  version is kept among the five).
+- A move to another shared folder does not carry the old entry's unknown
+  fields to the new one: the entry in the other folder is written as a first
+  share (its history also starts again), and the old entry becomes a
+  tombstone. Only the stop for a newer body applies to it.
 - When something is copied into the body, the entries of the stored
   `extra.blobs` that the written body still refers to are kept in
   `extra.blobs` too, so that unsharing another entry does not delete a blob a
@@ -6025,6 +6057,7 @@ Where it is enforced (`src/lib/document-version-gate.ts`):
 | Main editor and side peek | Opened with `editable` off; the save and the unmount flush return without writing and without marking the note unsaved |
 | Paths that rebuild the note and so write the build's own `version` (regenerate, reset or language switch of a bundled skill, the startup update of a bundled skill, restore a version, undo a maintenance operation, change a topic type) | Check the `version` of the note as loaded and do nothing, because the provider check cannot see it. The startup update skips silently; a user action shows a short notice |
 | Sharing and re-sharing, updating a shared copy | Refused at the entry (`shareGraphiumDocument`, `updateSharedNoteFromCopy`), because a shared copy drops fields the build does not know |
+| Re-sharing over, or updating, a shared entry whose **stored body** is newer (from the release after v0.198.2) | Refused before anything is written or uploaded, with `NEWER_SHARED_COPY_ERROR`: the author's re-share of a note, a Knowledge page or a proposal, an update of an accepting note by someone else, and a move to another shared folder. This looks at the `version` in the body stored in the shared folder, separately from the local document's `version` (the row above) — the local copy can carry a lower number while the shared body is newer (a copy whose number a build up to v0.189.1 rewrote on open; a contributor on a newer build updated the note). Builds up to v0.198.2 overwrite such a body with one in their own shape. Details in §7.1, "Fields of a shared entry a build does not know" |
 | MCP (`saveWikiFileToVault`, `set_source_date`) | Read the `version` of the file on disk and refuse before writing |
 | Delete a note for good, merge atoms, derive a note, append to a note, withdraw a proposal | A parent or child note that is newer is skipped (the delete still goes ahead, leaving a dangling link on the skipped note); the other operations stop before they write or create anything |
 

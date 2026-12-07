@@ -1,4 +1,4 @@
-export { shareNote, type ShareNoteResult, type ShareNoteOptions } from "./share-note";
+export { shareNote, isSharedCopyNewer, type ShareNoteResult, type ShareNoteOptions } from "./share-note";
 export {
   planSharedIdsOf,
   resolvePlanRowForNote,
