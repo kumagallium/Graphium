@@ -13,7 +13,7 @@ vi.mock("../../lib/storage/registry", () => ({ getActiveProvider: () => ({}) }))
 
 import { t } from "../../i18n";
 import { McpAppBlockView } from "./view";
-import type { McpAppSetupDeps } from "./setup";
+import { mcpAppCwdProblem, type McpAppSetupDeps } from "./setup";
 
 const emptyProps = { server: "", tool: "", resourceUri: "", input: "{}", result: "", resultOmitted: false, snapshotFileId: "" };
 
@@ -257,5 +257,30 @@ describe("McpAppBlockView の「AI に頼む」", () => {
     cleanup();
     render(<McpAppBlockView props={{ ...base, aiFill: '{"request":1}' }} editor={{ document: [] }} blockId="b1" />);
     expect(document.querySelector('[data-test="mcpAppAiFillNote"]')).toBeNull();
+  });
+});
+
+describe("道具の一覧が作業フォルダ（cwd）で失敗したとき", () => {
+  it("cwd が原因なら、その旨とサーバーの理由を出す（一般の「読み込めませんでした」は出さない）", async () => {
+    const detail = 'The working folder (cwd) was not found: "/path/to/e4m-mcp/e4m-materials"';
+    setup({ loadTools: async () => Promise.reject(Object.assign(new Error("MCP Apps API error 500"), { detail })) });
+    fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: "chem" } });
+    const box = await screen.findByText(t("mcpApp.setup.toolsFailedCwd", { server: "chem" }));
+    expect(box).toBeTruthy();
+    expect(screen.getByText(detail)).toBeTruthy();
+    expect(screen.queryByText(t("mcpApp.setup.toolsFailed", { server: "chem" }))).toBeNull();
+  });
+
+  it("ほかの理由なら、これまでどおりの 1 行", async () => {
+    setup({ loadTools: async () => Promise.reject(Object.assign(new Error("x"), { detail: "Connection closed" })) });
+    fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: "chem" } });
+    expect(await screen.findByText(t("mcpApp.setup.toolsFailed", { server: "chem" }))).toBeTruthy();
+  });
+
+  it("mcpAppCwdProblem は detail が cwd の文のときだけ返す", () => {
+    expect(mcpAppCwdProblem({ detail: "The working folder (cwd) is not a folder: \"/a\"" })).toContain("cwd");
+    expect(mcpAppCwdProblem({ detail: "Connection closed" })).toBeNull();
+    expect(mcpAppCwdProblem(new Error("The working folder (cwd) was not found"))).toBeNull();
+    expect(mcpAppCwdProblem(null)).toBeNull();
   });
 });

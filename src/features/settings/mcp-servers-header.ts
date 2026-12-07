@@ -8,7 +8,7 @@ import type { McpServerEntry } from "./store";
 export function chatMcpServerPayload(s: McpServerEntry): Record<string, unknown> {
   return {
     ...(s.type === "stdio"
-      ? { id: s.id, type: "stdio", name: s.name, command: s.command, args: s.args, ...(s.env ? { env: s.env } : {}) }
+      ? { id: s.id, type: "stdio", name: s.name, command: s.command, args: s.args, ...(s.env ? { env: s.env } : {}), ...(s.cwd ? { cwd: s.cwd } : {}) }
       : remoteMcpServerPayload(s)),
     ...(s.skipApproval ? { skipApproval: true } : {}),
     ...(s.approvalFreeTools?.length ? { approvalFreeTools: s.approvalFreeTools } : {}),

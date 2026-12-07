@@ -2,7 +2,7 @@
 // README からコピペされる標準 mcpServers 形式 JSON を正しく取り込めるかを検証
 
 import { describe, it, expect } from "vitest";
-import { inheritApprovalFields, uniqueMcpName, parseMcpServersJson, toMcpServersJson, type McpServerEntry } from "./store";
+import { inheritApprovalFields, keepFormlessStdioFields, uniqueMcpName, parseMcpServersJson, toMcpServersJson, type McpServerEntry } from "./store";
 
 describe("parseMcpServersJson", () => {
   it("完全形 { mcpServers: {...} } から stdio サーバーを取り込む", () => {
@@ -219,5 +219,43 @@ describe("厳選一覧のサーバーを編集したとき・同名の扱い", (
   it("uniqueMcpName は他と重なる名前だけ連番を付ける", () => {
     expect(uniqueMcpName([{ name: "foo" }], "bar")).toBe("bar");
     expect(uniqueMcpName([{ name: "foo" }, { name: "foo (2)" }], "foo")).toBe("foo (3)");
+  });
+});
+
+describe("作業フォルダ（cwd）", () => {
+  const readmeJson = JSON.stringify({
+    mcpServers: {
+      "e4m-materials": { command: "uv", args: ["run", "python", "-m", "e4m_materials"], cwd: "  /Users/me/e4m-materials  " },
+    },
+  });
+
+  it("README の cwd を取り込み、JSON に戻しても残る", () => {
+    const [s] = parseMcpServersJson(readmeJson).servers;
+    expect(s).toMatchObject({ type: "stdio", command: "uv", cwd: "/Users/me/e4m-materials" });
+    const back = parseMcpServersJson(toMcpServersJson(s)).servers[0];
+    expect(back).toMatchObject({ type: "stdio", cwd: "/Users/me/e4m-materials" });
+  });
+
+  it("空・文字列でない cwd は持たない", () => {
+    const [a] = parseMcpServersJson(JSON.stringify({ x: { command: "uv", cwd: "  " } })).servers;
+    const [b] = parseMcpServersJson(JSON.stringify({ x: { command: "uv", cwd: 3 } })).servers;
+    expect(a).not.toHaveProperty("cwd");
+    expect(b).not.toHaveProperty("cwd");
+    expect(toMcpServersJson(a)).not.toContain("cwd");
+  });
+
+  it("作業フォルダが変わると「今後確認しない」を引き継がない", () => {
+    const old: McpServerEntry = { type: "stdio", id: "1", name: "e4m", command: "uv", args: ["run"], cwd: "/a", enabled: true, skipApproval: true };
+    expect(inheritApprovalFields(old, { ...old, skipApproval: undefined, cwd: "/b" })).toEqual({});
+    expect(inheritApprovalFields(old, { ...old, skipApproval: undefined, cwd: undefined })).toEqual({});
+    expect(inheritApprovalFields(old, { ...old, skipApproval: undefined, name: "e4m2" })).toEqual({ skipApproval: true });
+  });
+
+  it("フォームの編集では、欄の無い cwd を前の値から引き継ぐ", () => {
+    const old: McpServerEntry = { type: "stdio", id: "1", name: "e4m", command: "uv", args: ["run"], cwd: "/a", enabled: true };
+    const formBuilt: McpServerEntry = { type: "stdio", id: "1", name: "e4m 改", command: "uv", args: ["run"], enabled: true };
+    expect(keepFormlessStdioFields(old, formBuilt)).toMatchObject({ name: "e4m 改", cwd: "/a" });
+    // 前に無ければそのまま
+    expect(keepFormlessStdioFields(undefined, formBuilt)).toBe(formBuilt);
   });
 });

@@ -27,7 +27,7 @@ import { ChevronLeft,
 import { Modal, ModalHeader, ModalBody, ModalFooter } from "@ui/modal";
 import { Button } from "@ui/button";
 import { Input } from "@ui/form-field";
-import { loadSettings, saveSettings, saveMcpServers, type Settings, type CustomLabels, type ExperimentalSettings, type FeatureFlags, getLLMModels, addLLMModel, removeLLMModel, type LLMModelConfig, type LatinFont, type JpFont, type ColorMode, LATIN_FONTS, JP_FONTS, COLOR_MODES, ATOMIZE_INGEST_BUDGET_MAX, applyFontMode, applyColorMode, type McpServerEntry, type McpStdioServer, type McpTransport, type SavedRegistry, type AsterismSettings, ASTERISM_RECOMMENDED, fillAsterismRecommendedIfEmpty, detectMcpTransport, parseMcpServersJson, inheritApprovalFields, uniqueMcpName, toMcpServersJson, getEmbeddingModel, followModelRename, followModelDeletion, mapModelNameSettings, isMissingModelName, isUnsupportedEmbeddingModelName, DUPLICATE_MODEL_NAME_ERROR } from "./store";
+import { loadSettings, saveSettings, saveMcpServers, type Settings, type CustomLabels, type ExperimentalSettings, type FeatureFlags, getLLMModels, addLLMModel, removeLLMModel, type LLMModelConfig, type LatinFont, type JpFont, type ColorMode, LATIN_FONTS, JP_FONTS, COLOR_MODES, ATOMIZE_INGEST_BUDGET_MAX, applyFontMode, applyColorMode, type McpServerEntry, type McpStdioServer, type McpTransport, type SavedRegistry, type AsterismSettings, ASTERISM_RECOMMENDED, fillAsterismRecommendedIfEmpty, detectMcpTransport, parseMcpServersJson, inheritApprovalFields, keepFormlessStdioFields, uniqueMcpName, toMcpServersJson, getEmbeddingModel, followModelRename, followModelDeletion, mapModelNameSettings, isMissingModelName, isUnsupportedEmbeddingModelName, DUPLICATE_MODEL_NAME_ERROR } from "./store";
 import { isDuplicateModelName } from "../../lib/model-name-rules";
 import { embeddingStore } from "../../lib/embedding-store";
 import {
@@ -1885,15 +1885,18 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
       true,
     );
     const oldEntry = mcpEditingId ? mcpServers.find((s) => s.id === mcpEditingId) : undefined;
-    if (preview && needsStdioConfirm(oldEntry, preview)) {
-      if (!(await confirmStdioCommands([preview]))) return;
+    const previewWithCwd = preview ? keepFormlessStdioFields(oldEntry, preview) : null;
+    if (previewWithCwd && needsStdioConfirm(oldEntry, previewWithCwd)) {
+      if (!(await confirmStdioCommands([previewWithCwd]))) return;
     }
     if (mcpEditingId) {
       // 編集: 既存の enabled を引き継いで同 id を置き換える
       setMcpServers((prev) => {
         const old = prev.find((s) => s.id === mcpEditingId);
-        const built = buildMcpEntryFromForm(mcpEditingId, old ? old.enabled : true);
-        if (!built) return prev;
+        const formBuilt = buildMcpEntryFromForm(mcpEditingId, old ? old.enabled : true);
+        if (!formBuilt) return prev;
+        // フォームに欄の無い作業フォルダ（cwd）は前の値を引き継ぐ
+        const built = keepFormlessStdioFields(old, formBuilt);
         // フォームに欄の無いもの（追加のヘッダー・「今後確認しない」）は前の値を引き継ぐ
         const entry: McpServerEntry = {
           ...built,

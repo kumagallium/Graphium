@@ -58,6 +58,15 @@ describe("POST /api/mcp/test の入力検証", () => {
     const { body } = await post({ type: "stdio", name: "x", command: "" });
     expect(String(body.error)).toContain("command");
   });
+
+  it("stdio の cwd を起動まで渡す（無いフォルダなら起動せず、その理由を返す）", async () => {
+    // README の見本の文字のまま貼った形。以前は cwd を捨てて起動し「Connection closed」で終わっていた
+    const { body } = await post({
+      server: { type: "stdio", name: "x", command: process.execPath, args: ["-e", ""], cwd: "/path/to/e4m-mcp/e4m-materials" },
+    });
+    expect(body.ok).toBe(false);
+    expect(String(body.error)).toContain("working folder (cwd) was not found");
+  });
 });
 
 describe("GET /api/mcp/registry（公式レジストリの中継）", () => {

@@ -1854,6 +1854,7 @@ export const ko: Record<string, string> = {
   "mcpApp.setup.choose": "선택해 주세요",
   "mcpApp.setup.toolsLoading": "도구를 불러오는 중...",
   "mcpApp.setup.toolsFailed": "\"{server}\"의 도구를 불러오지 못했습니다. 설정에서 이 서버가 켜져 있는지 확인해 주세요.",
+  "mcpApp.setup.toolsFailedCwd": "\"{server}\"의 작업 폴더(cwd)를 사용할 수 없습니다. 설정에서 이 서버의 JSON을 열고 cwd를 이 컴퓨터의 실제 폴더로 고쳐 주세요.",
   "mcpApp.setup.noTools": "이 서버에는 화면이 있는 도구가 없습니다.",
   "mcpApp.setup.noInput": "이 도구에는 입력이 없습니다.",
   "mcpApp.setup.required": "필수",

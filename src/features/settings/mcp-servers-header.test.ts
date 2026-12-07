@@ -82,3 +82,11 @@ describe("buildChatMcpHeaderValue（チャット用・従来どおり）", () =>
     expect(parsed[1].skipApproval).toBe(true);
   });
 });
+
+describe("buildChatMcpHeaderValue: 作業フォルダ（cwd）", () => {
+  it("cwd があれば送る。無ければ項目ごと付けない", () => {
+    const parsed = JSON.parse(buildChatMcpHeaderValue([stdio({ cwd: "/Users/me/e4m" }), stdio({ id: "2", name: "b" })])!);
+    expect(parsed[0].cwd).toBe("/Users/me/e4m");
+    expect(parsed[1]).not.toHaveProperty("cwd");
+  });
+});

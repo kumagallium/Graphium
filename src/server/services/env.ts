@@ -2,6 +2,7 @@
 // リクエストヘッダー → 環境変数の優先順で値を取得する
 
 import type { Context } from "hono";
+import { normalizeStdioCwd } from "./stdio-cwd.js";
 
 /**
  * Crucible Registry URL を取得する
@@ -31,6 +32,8 @@ export type ManualMcpServer = (
       command: string;
       args: string[];
       env?: Record<string, string>;
+      /** 子プロセスの作業フォルダ（mcpServers 形式の cwd） */
+      cwd?: string;
     }
   | {
       id: string;
@@ -92,7 +95,8 @@ export function getManualMcpServers(c: Context): ManualMcpServer[] {
                 ),
               ) as Record<string, string>)
             : undefined;
-        out.push({ id, type: "stdio", name, command: s.command, args, env, ...(s.skipApproval === true ? { skipApproval: true } : {}), ...freeTools });
+        const cwd = normalizeStdioCwd(s.cwd);
+        out.push({ id, type: "stdio", name, command: s.command, args, env, ...(cwd ? { cwd } : {}), ...(s.skipApproval === true ? { skipApproval: true } : {}), ...freeTools });
         continue;
       }
 

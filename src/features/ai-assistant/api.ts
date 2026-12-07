@@ -517,11 +517,20 @@ export type McpAppResource = {
 
 /** MCP Apps の API の失敗。status が無いときは通信できなかった（sidecar に届かない） */
 export class McpAppApiError extends Error {
-  constructor(message: string, readonly status?: number) {
+  constructor(
+    message: string,
+    readonly status?: number,
+    /** サーバーが返した理由（短く切ったもの。画面にはテキストとしてだけ出す） */
+    readonly detail?: string,
+  ) {
     super(message);
     this.name = "McpAppApiError";
   }
 }
+
+/** MCP Apps の API が返した理由の文の上限 */
+const MCP_APP_ERROR_DETAIL_MAX_CHARS = 500;
+
 
 async function postMcpApp<T>(path: string, body: unknown): Promise<T> {
   let res: Response;
@@ -535,7 +544,16 @@ async function postMcpApp<T>(path: string, body: unknown): Promise<T> {
   } catch (err) {
     throw new McpAppApiError(err instanceof Error ? err.message : String(err));
   }
-  if (!res.ok) throw new McpAppApiError(`MCP Apps API error ${res.status}`, res.status);
+  if (!res.ok) {
+    let detail: string | undefined;
+    try {
+      const body = (await res.json()) as { error?: unknown };
+      if (typeof body?.error === "string" && body.error) detail = body.error.slice(0, MCP_APP_ERROR_DETAIL_MAX_CHARS);
+    } catch {
+      // 本文が JSON でなければ理由なし
+    }
+    throw new McpAppApiError(`MCP Apps API error ${res.status}`, res.status, detail);
+  }
   return res.json() as Promise<T>;
 }
 
