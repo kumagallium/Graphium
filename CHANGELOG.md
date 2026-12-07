@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.198.4](https://github.com/kumagallium/Graphium/compare/v0.198.3...v0.198.4) - 2026-12-07
+
+- [docs] Retake the paper-notes screenshots with the new left nav by @kumagallium in https://github.com/kumagallium/Graphium/pull/2125
+- [fix] Do not overwrite a shared copy whose stored body was saved by a newer build by @kumagallium in https://github.com/kumagallium/Graphium/pull/2124
+- [docs] Manual: figure types keep a box plot's Group column (v0.198.2) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2129
+
 ## [v0.198.3](https://github.com/kumagallium/Graphium/compare/v0.198.2...v0.198.3) - 2026-12-07
 
 - [fix] Step graph: dropping an output on a same-name input merges them instead of creating a step by @kumagallium in https://github.com/kumagallium/Graphium/pull/2123
