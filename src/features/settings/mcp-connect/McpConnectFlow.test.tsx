@@ -1,0 +1,195 @@
+// @vitest-environment jsdom
+// uv が無いパソコンで「uv を入れる」を押す → 進捗 → 見つかる、の流れ。
+// 検索で PyPI のパッケージを選び、McpLocalView が出るところから始める。
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { LocaleProvider } from "../../../i18n";
+import { McpConnectFlow, type McpConnectFlowProps, type McpRuntimeUvStatus } from "./McpConnectFlow";
+import { McpLocalView, type McpLocalViewProps } from "./McpLocalView";
+import type { LocalOption } from "./registry";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+if (!window.matchMedia) {
+  Object.defineProperty(window, "matchMedia", {
+    writable: true,
+    value: (query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    }),
+  });
+}
+
+afterEach(() => cleanup());
+
+const INSTALL = /Install uv|uv を入れる/;
+const CANCEL = /^(Cancel|やめる)$/;
+const RETRY = /Try again|もう一度試す/;
+
+const pypiResult = {
+  server: {
+    name: "io.github.example/chempane",
+    title: "Chempane",
+    description: "Chemistry tools",
+    packages: [{ registryType: "pypi", identifier: "chempane", version: "0.12.0", transport: { type: "stdio" } }],
+  },
+};
+
+const idleUv: McpRuntimeUvStatus = { installable: true, installing: false, install: null, installError: null };
+
+function renderFlow(over: Partial<McpConnectFlowProps> = {}) {
+  const props: McpConnectFlowProps = {
+    existingNames: [],
+    searchRegistry: vi.fn(async () => [pypiResult]),
+    testServer: vi.fn(async () => ({ ok: true as const, count: 1 })),
+    getRuntimes: vi.fn(async () => ({ npx: null, uvx: null, uv: idleUv })),
+    installUv: vi.fn(async () => {}),
+    cancelUvInstall: vi.fn(async () => {}),
+    onAdded: vi.fn(),
+    onAdvanced: vi.fn(),
+    onCancel: vi.fn(),
+    openExternal: vi.fn(),
+    ...over,
+  };
+  render(
+    <LocaleProvider>
+      <McpConnectFlow {...props} />
+    </LocaleProvider>,
+  );
+  return props;
+}
+
+async function pickPypi() {
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: "chempane" } });
+  fireEvent.submit(screen.getByRole("textbox").closest("form")!);
+  // 定番の接続先にも同じ名前のボタンがあるので、検索結果の Chempane の行の中から選ぶ
+  const row = (await screen.findByText("Chempane")).closest("li")!;
+  fireEvent.click(within(row).getByRole("button", { name: /^(Set up|設定する)$/ }));
+}
+
+describe("McpConnectFlow: uv を入れる", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("入れる → 進捗 → 見つかる → 環境変数・つなぐの段へ進む", async () => {
+    const statuses: Array<{ npx: string | null; uvx: string | null; uv: McpRuntimeUvStatus }> = [
+      { npx: null, uvx: null, uv: idleUv }, // 最初の確認
+      { npx: null, uvx: null, uv: { ...idleUv, installing: true, install: { received: 7_000_000, total: 14_000_000 } } },
+      { npx: null, uvx: "/data/tools/uv/0.13.13/uvx", uv: idleUv },
+    ];
+    const getRuntimes = vi.fn(async () => statuses[Math.min(getRuntimes.mock.calls.length - 1, statuses.length - 1)]);
+    const props = renderFlow({ getRuntimes });
+    await pickPypi();
+
+    const install = await screen.findByRole("button", { name: INSTALL });
+    fireEvent.click(install);
+    expect(props.installUv).toHaveBeenCalledTimes(1);
+
+    // 進捗（7 / 14 MB）と「やめる」
+    expect(await screen.findByText(/7 \/ 14/, undefined, { timeout: 3000 })).toBeTruthy();
+    expect(screen.getByRole("button", { name: CANCEL })).toBeTruthy();
+
+    // 見つかったら自動で次へ（「つないで確かめる」が出る）
+    await waitFor(() => expect(screen.queryByRole("button", { name: INSTALL })).toBeNull(), { timeout: 3000 });
+    expect(await screen.findByRole("button", { name: /Connect|つないで確かめる/ }, { timeout: 3000 })).toBeTruthy();
+  });
+
+  it("やめるを押すと取得をやめ、元の「uv を入れる」に戻る", async () => {
+    let installing = false;
+    const getRuntimes = vi.fn(async () => ({
+      npx: null,
+      uvx: null,
+      uv: installing ? { ...idleUv, installing: true, install: { received: 1_000_000, total: 14_000_000 } } : idleUv,
+    }));
+    const cancelUvInstall = vi.fn(async () => {
+      installing = false;
+    });
+    // 押すと取得が始まる（サーバー側の installing が true になる）
+    const installUv = vi.fn(async () => {
+      installing = true;
+    });
+    renderFlow({ getRuntimes, cancelUvInstall, installUv });
+    await pickPypi();
+    fireEvent.click(await screen.findByRole("button", { name: INSTALL }));
+    fireEvent.click(await screen.findByRole("button", { name: CANCEL }));
+    expect(cancelUvInstall).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole("button", { name: INSTALL }, { timeout: 3000 })).toBeTruthy();
+  });
+
+  it("取得に失敗したらメッセージと再試行を出す", async () => {
+    const uv: McpRuntimeUvStatus = { ...idleUv, installError: "Download failed (HTTP 503)" };
+    let calls = 0;
+    const getRuntimes = vi.fn(async () => ({ npx: null, uvx: null, uv: ++calls === 1 ? idleUv : uv }));
+    renderFlow({ getRuntimes });
+    await pickPypi();
+    fireEvent.click(await screen.findByRole("button", { name: INSTALL }));
+    expect(await screen.findByText(/HTTP 503/, undefined, { timeout: 3000 })).toBeTruthy();
+    expect(screen.getByRole("button", { name: RETRY })).toBeTruthy();
+  });
+
+  it("取得できない環境（installable でない）では今までの案内だけ", async () => {
+    renderFlow({ getRuntimes: vi.fn(async () => ({ npx: null, uvx: null, uv: { ...idleUv, installable: false } })) });
+    await pickPypi();
+    expect(await screen.findByRole("button", { name: /uv|Open the uv page/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: INSTALL })).toBeNull();
+  });
+});
+
+describe("McpLocalView: 見た目だけ", () => {
+  const option: LocalOption = {
+    id: "x",
+    title: "Chempane",
+    description: "",
+    publisher: "example",
+    serverName: "chempane",
+    runtime: "uvx",
+    registryType: "pypi",
+    args: ["chempane==0.12.0"],
+    envFields: [],
+  };
+  const base: McpLocalViewProps = {
+    option,
+    runtime: { kind: "missing" },
+    uvInstall: { kind: "ready" },
+    values: {},
+    phase: { kind: "idle" },
+    canConnect: true,
+    onValueChange: () => {},
+    onOpenUrl: () => {},
+    onBack: () => {},
+    onConnect: () => {},
+    onRecheck: () => {},
+    onInstallUv: () => {},
+    onCancelUvInstall: () => {},
+  };
+  const view = (p: Partial<McpLocalViewProps>) =>
+    render(
+      <LocaleProvider>
+        <McpLocalView {...base} {...p} />
+      </LocaleProvider>,
+    );
+
+  it("入れられるときは主ボタン + 15 MB の説明 + 副のリンク（ページを開く）", () => {
+    const onInstallUv = vi.fn();
+    view({ onInstallUv });
+    fireEvent.click(screen.getByRole("button", { name: INSTALL }));
+    expect(onInstallUv).toHaveBeenCalled();
+    expect(screen.getByText(/15 MB/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Open the uv page|uv のページを開く/ })).toBeTruthy();
+  });
+
+  it("取得中は進捗の帯と「やめる」", () => {
+    const onCancelUvInstall = vi.fn();
+    view({ uvInstall: { kind: "installing", received: 3_000_000, total: 15_000_000 }, onCancelUvInstall });
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("20");
+    fireEvent.click(screen.getByRole("button", { name: CANCEL }));
+    expect(onCancelUvInstall).toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: INSTALL })).toBeNull();
+  });
+});

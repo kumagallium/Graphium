@@ -6,17 +6,15 @@
 // 状態（取得の進捗・ログインの進行）はこのモジュール内に持つ。
 
 import { spawn, execFile } from "node:child_process";
-import { createHash } from "node:crypto";
 import {
   chmodSync,
-  createWriteStream,
   mkdirSync,
   mkdtempSync,
-  readdirSync,
   renameSync,
   rmSync,
 } from "node:fs";
 import { join } from "node:path";
+import { downloadVerified, extractTar, findBinary } from "./verified-download.js";
 import type { CopilotCliErrorCode } from "../../lib/ai-error-codes.js";
 import {
   buildCopilotEnv,
@@ -113,37 +111,6 @@ function defaultRunVersion(bin: string): Promise<string> {
   });
 }
 
-function extractTar(platform: NodeJS.Platform, archive: string, destDir: string): Promise<void> {
-  // macOS は /usr/bin/tar、Windows は同梱の tar.exe（zip も展開できる）
-  // Windows は Git for Windows の GNU tar が PATH で先に当たると失敗するので System32 を絶対指定する
-  const cmd =
-    platform === "win32"
-      ? `${process.env.SystemRoot ?? "C:\\Windows"}\\System32\\tar.exe`
-      : platform === "darwin"
-        ? "/usr/bin/tar"
-        : "tar";
-  const args = platform === "win32" ? ["-xf", archive, "-C", destDir] : ["-xzf", archive, "-C", destDir];
-  return new Promise((resolve, reject) => {
-    execFile(cmd, args, { timeout: 5 * 60_000, windowsHide: true }, (err, _o, stderr) => {
-      if (err) reject(new Error(`Failed to extract the archive: ${String(stderr || err.message).trim()}`));
-      else resolve();
-    });
-  });
-}
-
-/** 展開先から実行ファイルを探す（直下に無ければ配下を再帰的に） */
-function findBinary(dir: string, name: string): string | undefined {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const p = join(dir, entry.name);
-    if (entry.isFile() && entry.name === name) return p;
-    if (entry.isDirectory()) {
-      const hit = findBinary(p, name);
-      if (hit) return hit;
-    }
-  }
-  return undefined;
-}
-
 /** 出力 1 行から承認コード・URL を拾う（テスト用に export） */
 export function parseLoginLine(
   line: string,
@@ -200,50 +167,16 @@ export function createCopilotCliManager(overrides: Partial<CopilotCliManagerDeps
     const tmpDir = mkdtempSync(join(root, ".extract-"));
     try {
       const url = `${deps.baseUrl}/v${deps.version}/${asset.asset}`;
-      const res = await deps.fetch(url, { redirect: "follow", signal });
-      if (!res.ok || !res.body) {
-        throw new Error(`Download failed (HTTP ${res.status})`);
-      }
-      installProgress = { received: 0, total: Number(res.headers.get("content-length")) || 0 };
-      const hash = createHash("sha256");
-      const out = createWriteStream(archive);
-      // 書き込み失敗（ENOSPC / EACCES 等）を拾う。リスナーが無いと uncaughtException でサーバーが落ちる
-      let writeError: Error | null = null;
-      let onWriteError: (() => void) | null = null;
-      out.on("error", (e) => {
-        writeError = e;
-        onWriteError?.();
+      await downloadVerified({
+        fetch: deps.fetch,
+        url,
+        sha256: asset.sha256,
+        dest: archive,
+        signal,
+        onProgress: (received, total) => {
+          installProgress = { received, total };
+        },
       });
-      const reader = res.body.getReader();
-      try {
-        for (;;) {
-          if (writeError) throw writeError;
-          const { done, value } = await reader.read();
-          if (done) break;
-          hash.update(value);
-          installProgress.received += value.byteLength;
-          if (!out.write(value)) {
-            // drain か error のどちらか早い方で抜ける
-            await new Promise<void>((r) => {
-              onWriteError = r;
-              out.once("drain", () => r());
-            });
-            onWriteError = null;
-          }
-        }
-        if (writeError) throw writeError;
-      } catch (e) {
-        void reader.cancel().catch(() => {});
-        throw e;
-      } finally {
-        await new Promise<void>((r) => {
-          out.once("error", () => r());
-          out.end(() => r());
-        });
-      }
-      if (hash.digest("hex") !== asset.sha256) {
-        throw new Error("The downloaded file did not match the expected checksum");
-      }
       signal.throwIfAborted();
       await extractTar(deps.platform, archive, tmpDir);
       rmSync(archive, { force: true });

@@ -24,7 +24,7 @@ beforeEach(() => testMCPServer.mockClear());
 describe("GET /api/mcp/runtimes", () => {
   it("npx / uvx の絶対パス（無ければ null）を返す", async () => {
     const res = await app.request("/runtimes");
-    expect(await res.json()).toEqual({ npx: "/x/npx", uvx: null });
+    expect(await res.json()).toMatchObject({ npx: "/x/npx", uvx: null, uv: { installable: expect.any(Boolean) } });
   });
 });
 

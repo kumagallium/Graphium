@@ -138,6 +138,7 @@ const localWithEnv: LocalOption = {
 };
 const localArgs = {
   runtime: { kind: "found" as const },
+  uvInstall: { kind: "unavailable" as const },
   values: {},
   phase: { kind: "idle" as const },
   canConnect: true,
@@ -146,6 +147,8 @@ const localArgs = {
   onBack: noop,
   onConnect: noop,
   onRecheck: noop,
+  onInstallUv: noop,
+  onCancelUvInstall: noop,
 };
 function Local(props: Partial<McpLocalViewProps> & Pick<McpLocalViewProps, "option">) {
   return <McpLocalView {...localArgs} {...props} />;
@@ -164,6 +167,25 @@ export const LocalMissingNode: StoryObj = { render: () => <Local option={localNp
 
 /** パッケージ型: uv が無いとき */
 export const LocalMissingUv: StoryObj = { render: () => <Local option={localPypi} runtime={{ kind: "missing" }} /> };
+
+/** パッケージ型: uv が無く、Graphium 専用の uv を入れられるとき（主ボタン「uv を入れる」） */
+export const LocalMissingUvInstallable: StoryObj = {
+  render: () => <Local option={localPypi} runtime={{ kind: "missing" }} uvInstall={{ kind: "ready" }} />,
+};
+
+/** パッケージ型: uv を取得している途中（進捗とやめる） */
+export const LocalUvInstalling: StoryObj = {
+  render: () => (
+    <Local option={localPypi} runtime={{ kind: "missing" }} uvInstall={{ kind: "installing", received: 6_200_000, total: 14_775_736 }} />
+  ),
+};
+
+/** パッケージ型: uv の取得に失敗（理由と再試行） */
+export const LocalUvInstallFailed: StoryObj = {
+  render: () => (
+    <Local option={localPypi} runtime={{ kind: "missing" }} uvInstall={{ kind: "error", message: "Download failed (HTTP 503)" }} />
+  ),
+};
 
 /** パッケージ型: 確かめている途中（初回は 1〜2 分かかる案内つき） */
 export const LocalTesting: StoryObj = {

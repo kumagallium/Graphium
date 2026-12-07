@@ -28,9 +28,22 @@ export const RUNTIME_INSTALL_URLS = {
 
 export type McpRuntimeState = { kind: "checking" } | { kind: "found" } | { kind: "missing" };
 
+/**
+ * Graphium 専用の uv を取ってこられるか（uv が無いときだけ使う）。
+ * unavailable は取得できない（npx の側・Docker の Linux サーバーなど）で、今までの案内だけを出す
+ */
+export type McpUvInstallState =
+  | { kind: "unavailable" }
+  | { kind: "ready" }
+  | { kind: "installing"; received: number; total: number }
+  | { kind: "error"; message: string };
+
+const MB = 1_000_000;
+
 export type McpLocalViewProps = {
   option: LocalOption;
   runtime: McpRuntimeState;
+  uvInstall: McpUvInstallState;
   values: Record<string, string>;
   phase: McpKeyPhase;
   canConnect: boolean;
@@ -40,15 +53,55 @@ export type McpLocalViewProps = {
   onConnect: () => void;
   /** 入れたあとに、もう一度探す */
   onRecheck: () => void;
+  /** Graphium 専用の uv を取ってくる */
+  onInstallUv: () => void;
+  /** 取得をやめる */
+  onCancelUvInstall: () => void;
 };
 
 function fieldLabel(f: LocalEnvField, t: ReturnType<typeof useT>): string {
   return `${f.name}${f.required ? "" : t("settings.mcp.connect.optional")}`;
 }
 
+/** 取得の進み具合（Copilot の取得と同じ見た目: 文言 + やめる + 細い進捗バー） */
+function UvProgress({ received, total, onCancel }: { received: number; total: number; onCancel: () => void }) {
+  const t = useT();
+  const percent = total > 0 ? Math.min(100, Math.round((received / total) * 100)) : null;
+  return (
+    <div className="space-y-1" role="status">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs text-muted-foreground">
+          {percent === null
+            ? t("settings.mcp.connect.local.uvInstallingUnknown")
+            : t("settings.mcp.connect.local.uvInstalling", {
+                received: String(Math.round(received / MB)),
+                total: String(Math.round(total / MB)),
+              })}
+        </span>
+        <button type="button" className={linkButton} onClick={onCancel}>
+          {t("settings.mcp.connect.local.uvCancel")}
+        </button>
+      </div>
+      <div
+        className="h-1.5 overflow-hidden rounded-full bg-muted"
+        role="progressbar"
+        aria-valuenow={percent ?? undefined}
+        aria-valuemin={0}
+        aria-valuemax={100}
+      >
+        <div
+          className={`h-full rounded-full bg-primary transition-[width] duration-300 ${percent === null ? "animate-pulse" : ""}`}
+          style={{ width: `${percent ?? 100}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
 export function McpLocalView({
   option,
   runtime,
+  uvInstall,
   values,
   phase,
   canConnect,
@@ -57,6 +110,8 @@ export function McpLocalView({
   onBack,
   onConnect,
   onRecheck,
+  onInstallUv,
+  onCancelUvInstall,
 }: McpLocalViewProps) {
   const t = useT();
   const needNode = option.runtime === "npx";
@@ -92,7 +147,7 @@ export function McpLocalView({
         </p>
       )}
 
-      {runtime.kind === "missing" && (
+      {runtime.kind === "missing" && uvInstall.kind === "unavailable" && (
         <div className="space-y-2">
           <p className="flex items-start gap-1 text-xs text-foreground">
             <AlertCircle size={12} className="mt-0.5 shrink-0 text-red-500" />{" "}
@@ -106,6 +161,39 @@ export function McpLocalView({
               {t("settings.mcp.connect.local.recheck")}
             </button>
           </div>
+        </div>
+      )}
+
+      {runtime.kind === "missing" && uvInstall.kind !== "unavailable" && (
+        <div className="space-y-2">
+          {/* 取ってきている最中は「要ります」を出さない（もう入れている途中なので） */}
+          {uvInstall.kind !== "installing" && (
+            <p className="flex items-start gap-1 text-xs text-foreground">
+              <AlertCircle size={12} className="mt-0.5 shrink-0 text-red-500" /> {t(`settings.mcp.connect.local.needUvAuto${sfx}`)}
+            </p>
+          )}
+
+          {uvInstall.kind === "installing" ? (
+            <UvProgress received={uvInstall.received} total={uvInstall.total} onCancel={onCancelUvInstall} />
+          ) : (
+            <>
+              {uvInstall.kind === "error" && (
+                <p className="text-xs text-destructive">{t("settings.mcp.connect.local.uvFailed", { reason: sanitizeForDisplay(uvInstall.message, 200) })}</p>
+              )}
+              <button type="button" className={`${primaryButton} w-full py-2`} onClick={onInstallUv}>
+                {t(uvInstall.kind === "error" ? "settings.mcp.connect.local.uvRetry" : "settings.mcp.connect.local.uvInstall")}
+              </button>
+              <p className="text-xs text-muted-foreground">{t(`settings.mcp.connect.local.uvInstallNote${sfx}`)}</p>
+              <div className="flex items-center justify-between gap-2">
+                <button type="button" className={linkButton} onClick={() => onOpenUrl(installUrl)}>
+                  <ExternalLink size={11} /> {t("settings.mcp.connect.local.openUv")}
+                </button>
+                <button type="button" className={linkButton} onClick={onRecheck}>
+                  {t("settings.mcp.connect.local.recheck")}
+                </button>
+              </div>
+            </>
+          )}
         </div>
       )}
 

@@ -269,6 +269,7 @@ Node.js のほかに、名前を挙げて聞かれることの多い部品は次
 | OpenSSL（暗号の部品） | Node.js の中に入っています。別には入れていません | Node.js と一緒に、Graphium の更新で |
 | 画面を描く部品（Windows: Microsoft Edge WebView2） | 入っていません。Windows 側のものを使います。無いときは、インストーラが Microsoft から取得します | Microsoft の更新のしくみで（組織が管理している場合があります） |
 | 画面を描く部品（macOS: WebKit） | 入っていません。macOS 側のものを使います | macOS の更新で |
+| uv（Python のツール。外部ツールを動かすときに使います） | 入っていません。設定の「uv を入れる」を押したときだけ、公式の配布物を取得して Graphium のデータフォルダに置きます（バージョンを固定し、中身を照合します） | Graphium の更新で固定のバージョンが上がると、次の起動のあとに入れ替えます。自分で入れた uv は、Graphium は更新しません |
 | そのほかのライブラリ | アプリに組み込んであります | Graphium の更新で。弱点を直したバージョンは[セキュリティの修正を含む更新](#security-updates)の表にあります |
 
 画面を描く部品の弱点（Chromium や WebKit の修正）は、Graphium の更新ではなく、Windows や macOS の側の更新で直ります。

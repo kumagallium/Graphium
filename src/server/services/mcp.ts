@@ -10,6 +10,7 @@
 import { createMCPClient } from "@ai-sdk/mcp";
 import { StdioClientTransport, getDefaultEnvironment } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { buildStdioEnv } from "./mcp-runtimes.js";
+import { remapManagedUvCommand } from "./uv-location.js";
 
 /** プールのキーになる接続情報。id で同一サーバーを識別する */
 export type MCPServerInfo =
@@ -97,7 +98,8 @@ function startConnection(s: MCPServerInfo): Connection {
   const stdioTransport =
     s.type === "stdio"
       ? new StdioClientTransport({
-          command: s.command,
+          // 登録内容に残った古い版の uv の絶対パスを、いま入っている版へ読み替える
+          command: remapManagedUvCommand(s.command),
           args: s.args,
           env: buildStdioEnv(getDefaultEnvironment(), s.env),
         })
