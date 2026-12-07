@@ -948,7 +948,17 @@ first page and similar rules belong to the reader. The material usage index
 (which material URLs and files a note uses, in `src/features/asset-browser/asset-usage-from-relations.ts`)
 is built from the extracted relations too; a note that is not well formed, or
 is extremely deep or large, is still read the way it was before, so its usage
-entries do not change. The other readers (the note index's outgoing links, lineage and the
+entries do not change. The note index's `outgoingLinks` (what the note list's
+link columns, backlinks and the global graph read) are built from the
+extracted relations as well, in `src/features/navigation/index-links-from-relations.ts`,
+with the reader's own rules kept as they were (first page only, a page with
+`tableMeta` ignores the old `indexTables`, no de-duplication). The index does
+not need what the blocks point at, so it asks the extraction to skip the block
+walk (`blockContents: false`, which returns the same relations minus the
+trailing block ones) and a large note costs no more than before. A note whose link
+fields are not well formed is read the way it
+was before (`legacyOutgoingLinks` in `index-file.ts`), so its index entry does
+not change. The other readers (lineage and the step
 graphs) still read the saved note on their own and are not built on it yet. A
 document whose relation fields are not well formed (a field that is not an
 array, an ID that is not a string, and similar) is still read the way it was
