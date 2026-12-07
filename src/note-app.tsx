@@ -616,6 +616,7 @@ import { useTemplatePicker, buildDocumentFromTemplate, deserializeTemplate, Save
 import {
   CitePickerModal,
   setCitePickerCallback,
+  citeKindsToShow,
   type CitePickerKind,
 } from "./features/cite-picker";
 import { SharedCitePickerModal } from "./features/sharing/SharedCitePickerModal";
@@ -3826,7 +3827,16 @@ function NoteEditorInner({
   // スラッシュメニューアイテム。一覧は blocks/slash-items にまとめてあり、SidePeek も
   // 同じ common を使う。新しい項目はそちらに足す（メインにしか出ない漏れを防ぐため）
   const mainOnlySlashItems = useMemo(() => getMainEditorOnlySlashMenuItems(), []);
-  const commonSlashItems = useMemo(() => getCommonSlashMenuItems({ includeCite: true }), []);
+  // 知見・洞察の引用は、AI が使えるか引用できる既存ページがあるときだけ出す（citeKindsToShow）。
+  // noteIndex が変わるたびに一覧を作り直さないよう、種類の組み合わせ（文字列）で memo する
+  const citeKindsKey = citeKindsToShow(noteIndex, !!aiAvailable && !!agentConfigured).join(",");
+  const commonSlashItems = useMemo(
+    () => getCommonSlashMenuItems({
+      includeCite: true,
+      citeKinds: citeKindsKey ? (citeKindsKey.split(",") as CitePickerKind[]) : [],
+    }),
+    [citeKindsKey],
+  );
   // noteLinks（グラフ・来歴に出す派生関係）の書き込み口。@ メニュー（表の外・表の行）と
   // 「新しいノート」が共通で使う。何を足すか（同じノートへの線は 1 本）は
   // block-link/mention-insert.ts が SidePeek と共通で決め、ここは noteLinksRef を置き換えるだけ
@@ -18483,6 +18493,16 @@ export function NoteApp() {
     return <StartupInitFailureScreen failure={initFailure} />;
   }
 
+  // 左ナビのチャット（タブ・行）を出すか。AI 未登録の最初の状態では出さない（送っても答えられない）。
+  // ナレッジのタブと同じ考え方で、デスクトップ版の起動確認中（null）は場所を確保して出しておき、
+  // 既存の会話が残っている人（モデルを消しただけ）には読み返せるよう出し続ける。
+  // 見本モード（?demo=）はナレッジと同じく出したままにする
+  const chatEntryAvailable =
+    isDemoMode() ||
+    (aiAvailable === null && isTauri()) ||
+    aiUiEnabled ||
+    standaloneChatSummaries.length > 0;
+
   const sidebarProps = {
     activeFileId: fm.activeFileId,
     // ヘッダーの検索ボタン。⌘K と同じコマンドパレット（Composer）を開く。
@@ -18654,11 +18674,13 @@ export function NoteApp() {
     skillActive: showSkillList,
     onShowTemplateList: () => { closeAllViews(); setShowTemplateList(true); setSidebarOpen(false); },
     templateActive: showTemplateList,
-    onShowChatList: () => { closeAllViews(); setShowChatList(true); setSidebarOpen(false); router.navigate({ view: "chats" }); },
+    onShowChatList: chatEntryAvailable
+      ? () => { closeAllViews(); setShowChatList(true); setSidebarOpen(false); router.navigate({ view: "chats" }); }
+      : undefined,
     chatActive: showChatList,
     // チャット画面のあいだ、タブの中身の代わりに会話一覧を出す（会話の欄とグラフの幅を空ける）。
     // モバイルの Sheet では出さない（狭い画面は会話画面の中の一覧を使う）
-    chatNav: isDesktop ? (
+    chatNav: isDesktop && chatEntryAvailable ? (
       <StandaloneChatNav
         chats={standaloneChatSummaries}
         activeChatId={activeStandaloneChatId}

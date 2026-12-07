@@ -185,8 +185,11 @@ import type { GraphiumIndex, NoteIndexEntry } from "@features/navigation";
 import {
   CitePickerModal,
   setCitePickerCallback,
+  citeKindsToShow,
   type CitePickerKind,
 } from "@features/cite-picker";
+import { useOptionalAiAvailable } from "@features/ai-assistant/store";
+import { isAgentConfigured } from "@features/settings/store";
 import { SharedCitePickerModal } from "@features/sharing/SharedCitePickerModal";
 import {
   setSharedCitePickerCallback,
@@ -494,6 +497,8 @@ function SidePeekInner({
   reopenWithDoc, forceOpenDoc,
 }: SidePeekProps & SidePeekReopen) {
   const t = useT();
+  // スラッシュの知見・洞察の引用を出すか（メインと同じ判定。AI 未登録で引用先が無ければ隠す）
+  const aiUiEnabled = useOptionalAiAvailable(isAgentConfigured);
   // ドラッグリサイズ（デスクトップのみ）。素材ピークと幅設定を共有する。
   // inline（エディタ画面）/ overlay（一覧ビュー等）のどちらもデスクトップなら対象。
   const peekResize = useSidePeekWidth();
@@ -2866,7 +2871,7 @@ function SidePeekInner({
                 // 挿入される。メインに固定の受け口で動く項目（getMainEditorOnlySlashMenuItems・いまは無い）は
                 // ピークで押すとメイン側に書き込むので出さない（blocks/slash-items）。
                 // 先頭の「新しいノート」はメインと同じ組み立てで、記録先がこのピーク
-                extraSlashMenuItems={[...(newNoteSlashItem ? [newNoteSlashItem] : []), ...getCommonSlashMenuItems({ includeCite: !!noteIndex })]}
+                extraSlashMenuItems={[...(newNoteSlashItem ? [newNoteSlashItem] : []), ...getCommonSlashMenuItems({ includeCite: !!noteIndex, citeKinds: citeKindsToShow(noteIndex, aiUiEnabled) })]}
                 excludeDefaultSlashKeys={DEFAULT_MEDIA_SLASH_KEYS}
                 slashMenuGroupOrder={getSlashMenuGroupOrder}
                 onEditorReady={handleEditorReady}
