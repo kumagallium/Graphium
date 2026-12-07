@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.201.3](https://github.com/kumagallium/Graphium/compare/v0.201.2...v0.201.3) - 2026-12-07
+
+- [fix] Keep table labels when loading a current-shape note saved with an old version number by @kumagallium in https://github.com/kumagallium/Graphium/pull/2153
+- [fix] Hide the Chat tab and claim/insight citations until an AI model is registered by @kumagallium in https://github.com/kumagallium/Graphium/pull/2154
+
 ## [v0.201.2](https://github.com/kumagallium/Graphium/compare/v0.201.1...v0.201.2) - 2026-12-07
 
 - fix: a nested plan no longer counts its sibling rows' notes in the plan flow by @kumagallium in https://github.com/kumagallium/Graphium/pull/2152
