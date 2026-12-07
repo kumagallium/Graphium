@@ -716,6 +716,8 @@ describe("buildPlanFlowGraph", () => {
 
     const result = buildPlanFlowGraph({ rows, index, processIndex });
 
+    expect(result.ownersByNote.get("note-side")).toEqual(new Set(["note-side"]));
+    expect(result.ownersByNote.get("leaf-a")).toEqual(new Set(["note-mid"]));
     // 隣の工程の出力は、隣の工程の下にだけ出る
     expect(result.graph.entities.map((e) => e.id)).toEqual(["note:note-side#out-side"]);
     expect(result.graph.edges.filter((e) => e.kind === "used").map((e) => `${e.source}->${e.target}`)).toEqual([

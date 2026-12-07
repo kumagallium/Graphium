@@ -455,6 +455,12 @@ export type PlanFlowResult = {
   brokenCount: number;
   /** 入力元セルに書かれたが行名として解決できなかった名前（存在しない行名など） */
   unresolvedPlanned: { rowName: string; name: string }[];
+  /**
+   * 手順を持つ工程ノート（入れ子の計画の奥も含む）→ それを含む行のノート id。
+   * 行そのものが手順を持つ工程ノートなら自分自身。1 つのノートが複数の行の下にあれば複数。
+   * 行をまたぐ受け渡しを、この図の外（系譜の「手順を表示」の帯）でつなぐために使う
+   */
+  ownersByNote: Map<string, Set<string>>;
 };
 
 /** 行の FlowStep id（steps 配列の id と同じ規則。行が未作成なら表の位置で仮の id にする） */
@@ -812,5 +818,6 @@ export function buildPlanFlowGraph(input: {
     truncated,
     brokenCount,
     unresolvedPlanned,
+    ownersByNote: ownersByDeepNote,
   };
 }

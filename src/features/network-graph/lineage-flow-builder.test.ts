@@ -489,6 +489,221 @@ describe("buildProcedureFlow（手順の全体）", () => {
   });
 });
 
+describe("buildProcedureFlow: 行が計画（入れ子）のとき", () => {
+  // 計画: 生地 → 焼き比べ（子の計画: 低温 → 高温 → 未作成の条件）→ 試食
+  function topPlan(): GraphiumDocument {
+    const d = doc("焼き温度の比較", {}, [
+      table("t1", [
+        ["工程", "入力元"],
+        ["生地", ""],
+        ["焼き比べ", "生地"],
+        ["試食", "焼き比べ"],
+      ]),
+    ]);
+    (d.pages[0] as unknown as { tableMeta: unknown }).tableMeta = {
+      t1: {
+        noteLinks: { 生地: "dough", 焼き比べ: "series", 試食: "taste" },
+        columns: { 工程: ["note-link"], 入力元: ["planned-input"] },
+      },
+    };
+    return d;
+  }
+
+  function seriesPlan(): GraphiumDocument {
+    const d = doc("焼き比べ", {}, [
+      table("t2", [
+        ["条件", "入力元"],
+        ["低温", ""],
+        ["高温", "低温"],
+        ["未作成の条件", "高温"],
+      ]),
+    ]);
+    (d.pages[0] as unknown as { tableMeta: unknown }).tableMeta = {
+      t2: {
+        noteLinks: { 低温: "low", 高温: "high" },
+        columns: { 条件: ["note-link"], 入力元: ["planned-input"] },
+      },
+    };
+    return d;
+  }
+
+  const nestedIndex: GraphiumIndex = {
+    version: 32,
+    updatedAt: "2026-09-01T00:00:00.000Z",
+    notes: ["plan", "dough", "series", "low", "high", "taste"].map((noteId) => ({
+      noteId,
+      noteContexts: noteId === "plan" || noteId === "series" ? ["計画"] : undefined,
+      title: noteId,
+      modifiedAt: "2026-09-01T00:00:00.000Z",
+      createdAt: "2026-09-01T00:00:00.000Z",
+      headings: [],
+      labels: [],
+      outgoingLinks: [],
+    })),
+  } as unknown as GraphiumIndex;
+
+  const entry = (
+    noteId: string,
+    stepId: string,
+    out: { id: string; row: string } | null,
+    recv?: { id: string; row: string; from: { noteId: string; stepId: string; row: string } },
+  ): ProcessIndexEntry =>
+    ({
+      ...procEntry(noteId, []),
+      graph: {
+        steps: [{ id: stepId, name: `手順 ${stepId}`, params: [] }],
+        entities: [
+          ...(recv ? [{ id: recv.id, label: "受け取り", kind: "material", attrs: [], rowIdentity: recv.row }] : []),
+          ...(out ? [{ id: out.id, label: `${noteId} の出力`, kind: "output", attrs: [], rowIdentity: out.row }] : []),
+        ],
+        edges: [
+          ...(recv ? [{ id: `u-${noteId}`, kind: "used", source: recv.id, target: stepId }] : []),
+          ...(out ? [{ id: `g-${noteId}`, kind: "generates", source: stepId, target: out.id }] : []),
+        ],
+      },
+      ...(recv
+        ? {
+            crossNoteLinks: [
+              {
+                type: "informed_by",
+                sourceBlockId: stepId,
+                sourceEntityId: recv.row,
+                targetNoteId: recv.from.noteId,
+                targetBlockId: recv.from.stepId,
+                targetEntityId: recv.from.row,
+                targetEntityStable: true,
+              },
+            ],
+          }
+        : {}),
+    }) as unknown as ProcessIndexEntry;
+
+  const dough = () => entry("dough", "d1", { id: "o1", row: "row-dough" });
+  /** 低温: 生地を受け取る（linked のとき） */
+  const low = (linked: boolean) =>
+    entry("low", "l1", { id: "lo1", row: "row-low" }, linked ? { id: "lm", row: "row-lrecv", from: { noteId: "dough", stepId: "d1", row: "row-dough" } } : undefined);
+  /** 試食: 低温のパンを受け取る（linked のとき） */
+  const taste = (linked: boolean) =>
+    entry("taste", "t1", null, linked ? { id: "tm", row: "row-trecv", from: { noteId: "low", stepId: "l1", row: "row-low" } } : undefined);
+
+  /** 高温: 低温のパンを受け取る（linked のとき。子の計画の中の受け渡し） */
+  const high = (linked: boolean) =>
+    entry("high", "h1", null, linked ? { id: "hm", row: "row-hrecv", from: { noteId: "low", stepId: "l1", row: "row-low" } } : undefined);
+
+  const nestedStack = () =>
+    stack([
+      node("plan", { kind: "plan", groups: [{ key: "n", label: "ノート", children: ["dough", "series", "taste"] }] }),
+      node("dough", { kind: "proc" }),
+      node("series", { kind: "plan", groups: [{ key: "n", label: "ノート", children: ["low", "high"] }] }),
+      node("low", { kind: "proc" }),
+      node("high"),
+      node("taste", { kind: "proc" }),
+    ]);
+
+  function build(linked: boolean, docsOver?: Map<string, GraphiumDocument>) {
+    return buildProcedureFlow({
+      planId: "plan",
+      docs: docsOver ?? new Map<string, GraphiumDocument>([["plan", topPlan()], ["series", seriesPlan()]]),
+      index: nestedIndex,
+      processIndex: pIndex([dough(), low(linked), ...(linked ? [high(true)] : []), taste(linked)]),
+      stack: nestedStack(),
+      focusOperationId: null,
+      currentId: null,
+      labels: { derivedBand: "派生したノート", noSteps: "手順はまだありません", here: "現在地" },
+    });
+  }
+
+  it("「手順はまだありません」ではなく、帯の中に子の計画の工程の札と予定の線を描く", () => {
+    const f = build(false);
+    const inBand = f.graph.steps.filter((s) => s.group?.id === "series");
+    expect(inBand.map((s) => s.name)).toEqual(["低温", "高温", "未作成の条件"]);
+    expect(inBand.some((s) => s.params.some((p) => p.label === "手順はまだありません"))).toBe(false);
+    // 帯は親の行の帯（子の表の帯ではない）
+    expect(inBand[0].group).toMatchObject({ id: "series", label: "焼き比べ", index: 1 });
+    // 子の計画の予定の線（低温 → 高温）も帯の中に入る
+    const planned = f.graph.edges.find((e) => e.kind === "planned" && e.source === "series::note:low");
+    expect(planned).toMatchObject({ target: "series::note:high" });
+    expect(planned?.pair).toBeUndefined();
+  });
+
+  it("札は下の層を開く口になる: 経路に子の計画を挟み、未作成の行にはボタンを出さない", () => {
+    const f = build(false);
+    const ref = (name: string) => f.graph.steps.find((s) => s.group?.id === "series" && s.name === name)?.noteRef;
+    // 手順のある工程ノートは「下に展開」
+    expect(ref("低温")).toMatchObject({ noteId: "low", action: "expand", via: "series" });
+    // 手順も子も無い工程ノートは「ノートを開く」
+    expect(ref("高温")).toMatchObject({ noteId: "high", action: "open", via: "series" });
+    expect(ref("高温")?.readOnly).toBeUndefined();
+    expect(ref("未作成の条件")).toMatchObject({ noteId: null, readOnly: true });
+    // 子の工程は、派生ノートとしてもう一度は並べない
+    expect(f.graph.steps.filter((s) => s.noteRef?.noteId === "low")).toHaveLength(1);
+  });
+
+  it("葉の帯から入れ子の帯への実際の受け渡しは、受け取るノートを含む工程の札へつなぎ、予定の線は出さない", () => {
+    const f = build(true);
+    expect(f.graph.edges.find((e) => e.id === "procedure-used:dough::o1->series::note:low")).toMatchObject({
+      kind: "used",
+      source: "dough::o1",
+      target: "series::note:low",
+    });
+    expect(f.graph.edges.some((e) => e.id === "procedure-planned:dough->series")).toBe(false);
+  });
+
+  it("入れ子の帯から葉の帯への実際の受け渡しは、工程の札にぶら下げた出力から出る", () => {
+    const f = build(true);
+    const out = f.graph.entities.find((e) => e.id === "series::note:low#lo1");
+    expect(out).toMatchObject({ kind: "output", label: "low の出力" });
+    expect(out?.group?.id).toBe("series");
+    expect(f.graph.edges.find((e) => e.kind === "generates" && e.target === "series::note:low#lo1")?.source).toBe("series::note:low");
+    expect(f.graph.edges.find((e) => e.id === "procedure-used:series::note:low#lo1->taste::tm")).toMatchObject({ kind: "used" });
+    expect(f.graph.edges.some((e) => e.id === "procedure-planned:series->taste")).toBe(false);
+    // 同じ出力は、子の計画の中の受け渡し（低温 → 高温）が既に出している。2 つ目は作らない
+    expect(f.graph.edges.find((e) => e.kind === "used" && e.source === "series::note:low#lo1" && e.target === "series::note:high")).toBeTruthy();
+    expect(f.graph.entities.filter((e) => e.id === "series::note:low#lo1")).toHaveLength(1);
+    expect(f.graph.edges.filter((e) => e.kind === "generates" && e.target === "series::note:low#lo1")).toHaveLength(1);
+  });
+
+  it("ゴミ箱の計画の行は中を辿らず、ノート自身の札 1 つのまま", () => {
+    const trashed = {
+      ...nestedIndex,
+      notes: nestedIndex.notes.map((n) => (n.noteId === "series" ? { ...n, deletedAt: "2026-09-02T00:00:00.000Z" } : n)),
+    } as GraphiumIndex;
+    const f = buildProcedureFlow({
+      planId: "plan",
+      docs: new Map<string, GraphiumDocument>([["plan", topPlan()], ["series", seriesPlan()]]),
+      index: trashed,
+      processIndex: pIndex([dough(), low(false), taste(false)]),
+      stack: nestedStack(),
+      focusOperationId: null,
+      currentId: null,
+      labels: { derivedBand: "派生したノート", noSteps: "手順はまだありません", here: "現在地" },
+    });
+    expect(f.graph.steps.some((s) => s.id === "series::note:low" && !s.noteRef?.via)).toBe(false);
+    expect(f.graph.steps.filter((s) => s.id === "series::note:series")).toHaveLength(1);
+  });
+
+  it("受け渡しが無ければ、帯どうしの予定の線は子の最初／最後の工程の札につなぐ", () => {
+    const f = build(false);
+    expect(f.graph.edges.find((e) => e.id === "procedure-planned:dough->series")).toMatchObject({
+      source: "dough::d1",
+      target: "series::note:low",
+    });
+    // 最後の工程は、予定の線の終点になっている「未作成の条件」
+    const last = f.graph.steps.find((s) => s.group?.id === "series" && s.name === "未作成の条件")!;
+    expect(f.graph.edges.find((e) => e.id === "procedure-planned:series->taste")).toMatchObject({
+      source: last.id,
+      target: "taste::t1",
+    });
+  });
+
+  it("子の計画の本文を読めていなければ、今までどおりノート自身の札 1 つ", () => {
+    const f = build(false, new Map<string, GraphiumDocument>([["plan", topPlan()]]));
+    const inBand = f.graph.steps.filter((s) => s.group?.id === "series" && !s.noteRef?.via);
+    expect(inBand).toHaveLength(1);
+    expect(inBand[0].noteRef).toMatchObject({ noteId: "series", action: "open" });
+  });
+});
+
 describe("noteRef の action（系譜のボタン）", () => {
   it("計画の工程は open。工程の派生ノートは工程グラフ（手順を表示オフ）には足さない", () => {
     const d = planDoc();
