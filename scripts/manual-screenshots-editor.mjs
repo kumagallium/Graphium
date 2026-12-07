@@ -225,6 +225,9 @@ figures["math-editor"] = async () => {
   const { ctx, page } = await openApp();
   await makeEditorTour(page);
   await save(page);
+  // 入力したあとは数式の入力欄が開いたまま（.katex がまだ無い）。段落を押して閉じ、描画させる
+  await page.locator(".bn-editor p, .bn-editor [data-content-type='paragraph']").first().click();
+  await page.waitForTimeout(500);
   // 描画済みの数式をクリックして編集モードに入る（内容は変えないので Saved のまま）
   await page.locator(".katex").first().click();
   await page.waitForTimeout(700);
@@ -255,6 +258,9 @@ figures["drag-handle-menu"] = async () => {
   const { ctx, page } = await openApp();
   await makeEditorTour(page);
   await save(page);
+  // 数式の入力欄を閉じる（開いたままだと青い枠が写る）
+  await page.locator(".bn-editor p, .bn-editor [data-content-type='paragraph']").first().click();
+  await page.waitForTimeout(500);
   const para = page.locator(".bn-block-content", { hasText: "Hydration is the ratio" }).first();
   // ハンドルは hover 後に出る。出るまで繰り返す
   const handle = page.locator(".bn-side-menu button").nth(1);
@@ -370,8 +376,14 @@ figures["history"] = async () => {
   await page.waitForTimeout(800);
   await page.getByRole("button", { name: "Save version", exact: true }).click();
   await page.waitForTimeout(1000);
-  // 名前を付ける（鉛筆）
-  await page.getByRole("button", { name: "Rename", exact: true }).first().click();
+  // 名前を付ける（鉛筆）。左ナビのフォルダの行にも「Rename」があり、先に当たるとフォルダ名が
+  // 書き換わる。「Save version」と同じ入れ物（履歴パネル）の中のものだけを押す
+  const historyPanel = page
+    .locator("div")
+    .filter({ has: page.getByRole("button", { name: "Save version", exact: true }) })
+    .filter({ has: page.getByRole("button", { name: "Rename", exact: true }) })
+    .last();
+  await historyPanel.getByRole("button", { name: "Rename", exact: true }).first().click();
   await page.keyboard.type("First 75% attempt");
   await page.keyboard.press("Enter");
   await page.waitForTimeout(800);
@@ -449,7 +461,8 @@ async function ensureFolders() {
         const has = await page.locator("button", { hasText: new RegExp(`^${folder}$`) }).count();
         if (has) continue;
       }
-      await page.getByRole("button", { name: /Folder/ }).first().click();
+      // ノートの題の下の「＋ Folder」（全角の＋）。/Folder/ だと左ナビの「Folders」見出しを先につかむので、末尾まで合わせる
+      await page.getByRole("button", { name: /^[+＋]?\s*Folder$/ }).first().click();
       await page.waitForTimeout(500);
       await page.keyboard.type(folder);
       await page.waitForTimeout(500);
@@ -495,7 +508,7 @@ figures["folder-rename-inline"] = async () => {
   await page.mouse.move(150, box.y + box.height / 2);
   await page.waitForTimeout(250);
   // 見出しの行から下を切り出す（並びが変わっても位置がずれないよう、行の位置から決める）
-  await shoot(page, "folder-rename-inline", { x: 0, y: Math.max(0, Math.round(box.y) - 40), width: 256, height: 140 });
+  await shoot(page, "folder-rename-inline", { x: 0, y: Math.max(0, Math.round(box.y) - 40), width: 256, height: 126 });
   await ctx.close();
 };
 
