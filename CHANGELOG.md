@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.203.2](https://github.com/kumagallium/Graphium/compare/v0.203.1...v0.203.2) - 2026-12-07
+
+- fix(mcp-app): show why a server's tools couldn't load, and let the block load them again by @kumagallium in https://github.com/kumagallium/Graphium/pull/2183
+
 ## [v0.203.1](https://github.com/kumagallium/Graphium/compare/v0.203.0...v0.203.1) - 2026-12-07
 
 - [refactor] Read only the relation sites the note index needs by @kumagallium in https://github.com/kumagallium/Graphium/pull/2179
