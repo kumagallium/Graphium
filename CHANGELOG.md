@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.201.2](https://github.com/kumagallium/Graphium/compare/v0.201.1...v0.201.2) - 2026-12-07
+
+- fix: a nested plan no longer counts its sibling rows' notes in the plan flow by @kumagallium in https://github.com/kumagallium/Graphium/pull/2152
+
 ## [v0.201.1](https://github.com/kumagallium/Graphium/compare/v0.201.0...v0.201.1) - 2026-12-07
 
 - [docs] Manual: badges and roadmap row for using an MCP App's result in the note (v0.201.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2149
