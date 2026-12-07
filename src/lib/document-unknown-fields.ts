@@ -25,6 +25,10 @@
 // エディタのほかにも、既存のファイルを作り直して書く経路がある。同梱のスキルを既定の本文で
 // 置き換える経路（features/skill/system-skill-replace.ts）は、同じ部品で知らない欄を残す。
 // skillMeta は既定から作り直すので、その直下の知らない欄は carryUnknownSkillMetaFields で写す。
+//
+// 「この版に戻す」と保守の「取り消す」も、版（控え）から文書を組み直して書く。このとき今のファイルに
+// だけある知らない欄と 2 ページ目以降は、overlayUnknownFields で版から組んだ文書へ上から重ねて残す
+// （同じ名前の欄は今のファイルの値が勝つ。呼び出しは version-snapshots/snapshot-store.ts）。
 // ──────────────────────────────────────────────
 
 import type { GraphiumDocument, GraphiumPage, SkillMeta, WikiMeta } from "./document-types";
@@ -330,6 +334,62 @@ export function withoutUnknownFields(doc: GraphiumDocument): GraphiumDocument {
       first = copy;
     }
     next.pages = [first];
+  }
+  return next as unknown as GraphiumDocument;
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
+/**
+ * doc が「この版のアプリが知らないもの」を持っているか。次のどれかがあれば true:
+ * 文書の直下の知らない欄／先頭ページの直下の知らない欄／2 ページ目以降／
+ * wikiMeta の直下の知らない欄／skillMeta の直下の知らない欄。
+ */
+export function hasUnknownParts(doc: unknown): boolean {
+  if (!isRecord(doc)) return false;
+  if (unknownKeys(doc, KNOWN_DOCUMENT_KEYS).length > 0) return true;
+  const pages: unknown[] = Array.isArray(doc.pages) ? doc.pages : [];
+  if (pages.length > 1) return true;
+  if (unknownKeys(pages[0], KNOWN_PAGE_KEYS).length > 0) return true;
+  if (unknownKeys(doc.wikiMeta, KNOWN_WIKI_META_KEYS).length > 0) return true;
+  return unknownKeys(doc.skillMeta, KNOWN_SKILL_META_KEYS).length > 0;
+}
+
+/**
+ * 版から組んだ文書（base）に、今のファイル（current）の知らないものを上から重ねて返す。
+ * carryUnknownFields と違い、同じ名前の知らない欄は current の値が勝つ（今のファイルのものを変えない）。
+ * base にだけある知らない欄・base の 2 ページ目以降は、そのまま残す。
+ *
+ * - current に 2 ページ目以降があれば、それを使う（base のものは使わない）。先頭ページの ID も
+ *   current のものにする（ほかのページが先頭ページを ID で指していることがある。文字列のときだけ）
+ * - wikiMeta・skillMeta は、base と current の両方にあるときだけ重ねる
+ * - version は触らない（呼び出し側が決める）
+ * - 重ねるものが無ければ（current が知らないものを持たない・形が違う）、base をそのまま返す（同じ参照）
+ */
+export function overlayUnknownFields(base: GraphiumDocument, current: GraphiumDocument | null | undefined): GraphiumDocument {
+  if (!isRecord(current) || !hasUnknownParts(current)) return base;
+
+  const next: Record<string, unknown> = { ...(base as unknown as Record<string, unknown>), ...unknownDocumentFields(current) };
+
+  const basePages: unknown[] = Array.isArray(base.pages) ? base.pages : [];
+  const currentPages: unknown[] = Array.isArray(current.pages) ? current.pages : [];
+  if (isRecord(basePages[0])) {
+    const first: Record<string, unknown> = { ...basePages[0], ...unknownPageFields(currentPages[0]) };
+    const currentRest = currentPages.slice(1);
+    if (currentRest.length > 0) {
+      const currentFirstId = (currentPages[0] as { id?: unknown } | null | undefined)?.id;
+      if (typeof currentFirstId === "string") first.id = currentFirstId;
+      next.pages = [first, ...currentRest];
+    } else {
+      next.pages = [first, ...basePages.slice(1)];
+    }
+  }
+
+  if (isRecord(base.wikiMeta) && isRecord(current.wikiMeta)) {
+    next.wikiMeta = { ...base.wikiMeta, ...unknownWikiMetaFields(current.wikiMeta) };
+  }
+  if (isRecord(base.skillMeta) && isRecord(current.skillMeta)) {
+    next.skillMeta = { ...base.skillMeta, ...unknownSkillMetaFields(current.skillMeta) };
   }
   return next as unknown as GraphiumDocument;
 }

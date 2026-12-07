@@ -619,7 +619,7 @@ import {
 } from "./blocks/shared-citation";
 import { tryConvertSharedCitationPaste } from "./blocks/shared-citation/paste";
 import { collectNewSharedCitationSources } from "./blocks/shared-citation/collect";
-import type { CaptureEntry, MemoSourceAsset, MemoSourceEdge, MemoSourceNote } from "./features/mobile-capture";
+import type { CaptureEntry, MemoGeneratedBy, MemoSourceAsset, MemoSourceEdge, MemoSourceNote } from "./features/mobile-capture";
 import {
   AssetGalleryView,
   LabelGalleryView,
@@ -1661,6 +1661,8 @@ type NoteEditorProps = {
     // asset: 素材ブロック（画像・動画・PDF）に付けるとき。sourceAsset も一緒に保存する
     block?: { blockId: string; blockText: string; asset?: { fileId: string; type: import("./features/asset-browser").MediaType } },
     folder?: string,
+    // 作り方（紙の写真から AI が読んだメモ）。人が書くメモでは渡さない
+    generatedBy?: import("./features/mobile-capture").MemoGeneratedBy,
   ) => void | Promise<void>;
   /**
    * ノートに貼った素材（画像・動画・PDF）のメモの印の小窓からメモを書く。
@@ -1684,12 +1686,17 @@ type NoteEditorProps = {
   onCreateEdgeMemo?: (
     text: string,
     edge: import("./features/mobile-capture").MemoSourceEdge,
+    generatedBy?: import("./features/mobile-capture").MemoGeneratedBy,
   ) => void | Promise<void>;
   /**
    * 別のノート（計画ノートの工程グラフの箱が指す工程ノートなど）に付くメモを書く。sourceNote を
    * そのノートにして保存する。保存に失敗したら reject する。無ければ書けない（読むだけ）
    */
-  onCreateMemoOnNote?: (text: string, note: { fileId: string; title?: string }) => Promise<void>;
+  onCreateMemoOnNote?: (
+    text: string,
+    note: { fileId: string; title?: string },
+    generatedBy?: import("./features/mobile-capture").MemoGeneratedBy,
+  ) => Promise<void>;
   /** 右パネル「Memos」タブからメモを削除する */
   onDeleteNoteMemo?: (memoId: string) => void;
   /** エディタ参照を親に伝播するコールバック */
@@ -9036,7 +9043,7 @@ function NoteEditorInner({
             onCreateBoxMemo={
               archived || trashed || !fileId
                 ? undefined
-                : (text, target) => {
+                : (text, target, generatedBy) => {
                     // 工程ノートへ書くのは、索引にある普通のノート（ゴミ箱・アーカイブ・ナレッジ・スキルでない）のときだけ。
                     // それ以外（共有された計画ノートの noteLinks が見知らぬ id を指すなど）は、計画ノートの表のメモにする
                     const entry =
@@ -9044,22 +9051,27 @@ function NoteEditorInner({
                         ? rawNoteIndex?.notes.find((n) => n.noteId === target.noteId && !n.deletedAt && !n.archivedAt)
                         : undefined;
                     if (target.kind === "note" && entry && onCreateMemoOnNote) {
-                      return onCreateMemoOnNote(text, { fileId: entry.noteId, title: entry.title || target.title });
+                      return onCreateMemoOnNote(text, { fileId: entry.noteId, title: entry.title || target.title }, generatedBy);
                     }
                     return onCreateNoteMemo
-                      ? onCreateNoteMemo(text, { blockId: target.tableBlockId, blockText: toMemoExcerpt(target.rowName) })
+                      ? onCreateNoteMemo(text, { blockId: target.tableBlockId, blockText: toMemoExcerpt(target.rowName) }, undefined, generatedBy)
                       : Promise.reject(new Error("no memo target"));
                   }
             }
             onCreateStepMemo={
               readOnlyPage || !fileId || !onCreateNoteMemo
                 ? undefined
-                : (text, step) =>
-                    onCreateNoteMemo(text, {
-                      blockId: step.blockId,
-                      // 題の無いステップは、collectAllSteps が id の頭を題の代わりに返す。メモの抜粋には出さない
-                      blockText: toMemoExcerpt(step.title === step.blockId.slice(0, 8) ? "" : step.title),
-                    })
+                : (text, step, generatedBy) =>
+                    onCreateNoteMemo(
+                      text,
+                      {
+                        blockId: step.blockId,
+                        // 題の無いステップは、collectAllSteps が id の頭を題の代わりに返す。メモの抜粋には出さない
+                        blockText: toMemoExcerpt(step.title === step.blockId.slice(0, 8) ? "" : step.title),
+                      },
+                      undefined,
+                      generatedBy,
+                    )
             }
           />
         )}
@@ -10685,9 +10697,9 @@ export function NoteApp() {
       sourceAsset?: MemoSourceAsset,
       sourceNote?: MemoSourceNote,
       folder?: string,
-      opts?: { toastOnSuccess?: boolean; sourceEdge?: MemoSourceEdge; reactions?: readonly ReactionValue[] },
+      opts?: { toastOnSuccess?: boolean; sourceEdge?: MemoSourceEdge; reactions?: readonly ReactionValue[]; generatedBy?: MemoGeneratedBy },
     ): Promise<boolean> => {
-      const entry = await capture.handleCreateCaptureEntry(text, sourceAsset, sourceNote, folder, opts?.sourceEdge);
+      const entry = await capture.handleCreateCaptureEntry(text, sourceAsset, sourceNote, folder, opts?.sourceEdge, opts?.generatedBy);
       if (!entry) {
         pushMemoToast("failed");
         return false;
@@ -20166,6 +20178,11 @@ export function NoteApp() {
                 const provider = getActiveProvider();
                 const snapDoc = await loadSnapshot(provider, snapshotId);
                 if (!snapDoc) return;
+                // 新しい版のアプリが残した版は戻さない（この版は形を知らない）
+                if (isNewerDocumentVersion(snapDoc)) {
+                  alert(tStatic("noteVersionGate.notChanged"));
+                  return;
+                }
                 let restored = buildRestoredDocument(current, snapDoc);
                 const email = await provider.getUserEmail() ?? undefined;
                 const author = loadAuthorIdentity() ?? undefined;
@@ -20195,6 +20212,11 @@ export function NoteApp() {
                 const snapDoc = await loadSnapshot(provider, snapshotId);
                 if (!snapDoc) {
                   pushMaintenanceNotice("error", tStatic("maintenance.restoreFailed"));
+                  return;
+                }
+                // 新しい版のアプリが残した版は戻さない（この版は形を知らない）。保守の記録を始める前に止める
+                if (isNewerDocumentVersion(snapDoc)) {
+                  pushMaintenanceNotice("error", tStatic("noteVersionGate.notChanged"));
                   return;
                 }
                 let restored = buildRestoredDocument(current, snapDoc);
@@ -20343,7 +20365,7 @@ export function NoteApp() {
               setPendingMemoInsert(null);
             }}
             captureIndex={capture.captureIndex}
-            onCreateNoteMemo={async (text, block, folder) => {
+            onCreateNoteMemo={async (text, block, folder, generatedBy) => {
               // 右パネル「Memos」タブ / ブロックメニュー「メモ」/ 書式ツールバーの「メモ」からの新規メモ。
               // sourceNote にノートの fileId とタイトルスナップショットを付与する。
               // block があればブロック紐付け（blockId + テキスト抜粋）も記録する。
@@ -20356,7 +20378,7 @@ export function NoteApp() {
                 ...(block
                   ? { blockId: block.blockId, blockText: block.blockText }
                   : {}),
-              }, folder, { toastOnSuccess: Boolean(block) });
+              }, folder, { toastOnSuccess: Boolean(block), generatedBy });
               if (!ok) throw new Error("memo save failed");
             }}
             onSaveSelectionMemo={saveSelectionMemo}
@@ -20376,7 +20398,7 @@ export function NoteApp() {
                   : undefined,
               );
             }}
-            onCreateEdgeMemo={async (text, edge) => {
+            onCreateEdgeMemo={async (text, edge, generatedBy) => {
               // 作業手順・工程グラフの線（つながり）の小窓から。線を含むノートの出典（sourceNote）と
               // 線の両端（sourceEdge）を付けて保存する。保存に失敗したら reject する（書く欄が文を残す）
               if (!fm.activeFileId) return;
@@ -20386,15 +20408,15 @@ export function NoteApp() {
                 title: fm.activeDoc?.title,
                 edge,
               });
-              const ok = await saveMemo(text, undefined, sourceNote, undefined, { sourceEdge });
+              const ok = await saveMemo(text, undefined, sourceNote, undefined, { sourceEdge, generatedBy });
               if (!ok) throw new Error("memo save failed");
             }}
-            onCreateMemoOnNote={async (text, note) => {
+            onCreateMemoOnNote={async (text, note, generatedBy) => {
               // 工程グラフの箱（工程ノート）へのメモ。付け先はそのノート（接頭辞は外す）。保存に失敗したら reject
               const ok = await saveMemo(text, undefined, {
                 fileId: stripDocKeyPrefix(note.fileId),
                 ...(note.title ? { title: note.title } : {}),
-              });
+              }, undefined, { generatedBy });
               if (!ok) throw new Error("memo save failed");
             }}
             memoContextRef={noteMemoContextRef}

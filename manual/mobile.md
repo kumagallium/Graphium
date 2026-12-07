@@ -95,6 +95,8 @@ Click a single memo to open its detail: edit the text (an **Edit history** is ke
 
 <Badge type="tip" text="Added in v0.176.1 (2026-11-30)" /> A memo attached to a material, a note, a paragraph, or a link between steps shows what it is attached to: at the bottom of the card in **Gallery** view, and in the **Attached to** column in **List** view. Memos taken from a PDF also show the page. In the detail you can click it to go there: a material opens at the side, and a note opens full screen. A memo that stands on its own shows nothing.
 
+To look at one kind of memo at a time, use the link button in the toolbar (**Filter by source**). **No target** keeps the memos that stand on their own, **Notes** the ones attached to a note (a paragraph, a step or an arrow included), **Materials** the ones attached to a material, and **Handwritten notes** the ones the AI read from a [photo of paper](/labels-and-provenance#paper-notes). A memo on an image or PDF block in a note counts as both a note memo and a material memo. A handwritten memo counts only as handwritten, even though it is also attached to a step or an arrow. Only kinds you have memos of are listed. The filter works together with the folder and reaction filters.
+
 Each note also has a **Memos** tab in its right panel, showing the memos attached to that note. Memos the note quotes in its body (from a web clip, a material, or another note) are listed below them under **Memos quoted in this note**, even when they are attached elsewhere. Click one to show the quote in the note. <Badge type="tip" text="Added in v0.179.0 (2026-12-02)" />
 
 ### Reactions on memos <Badge type="tip" text="Added in v0.175.0 (2026-11-30)" /> {#memo-reactions}

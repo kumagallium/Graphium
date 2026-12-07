@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.197.2](https://github.com/kumagallium/Graphium/compare/v0.197.1...v0.197.2) - 2026-12-07
+
+- fix(deps): pin glob to 14.0.6+ (GHSA-c6wh-w8c3-cv3g) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2108
+- [docs] Manual: box plots (v0.197.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2113
+- [fix] Restore and undo keep fields and pages only the current file holds by @kumagallium in https://github.com/kumagallium/Graphium/pull/2114
+
 ## [v0.197.1](https://github.com/kumagallium/Graphium/compare/v0.197.0...v0.197.1) - 2026-12-06
 
 - [fix] Do not write a note made outside the app just because it was opened by @kumagallium in https://github.com/kumagallium/Graphium/pull/2109

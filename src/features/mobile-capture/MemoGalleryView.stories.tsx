@@ -107,6 +107,14 @@ const SOURCE_MEMOS: CaptureEntry[] = [
   { id: "s2", text: "べたつくので水回しを 2 回に分ける", createdAt: daysAgo(2), sourceNote: { fileId: "n1", title: "カンパーニュの試作", blockId: "b1", blockText: "生地を仕込む" } },
   { id: "s3", text: "冷ましてから次へ渡す", createdAt: daysAgo(3), sourceNote: { fileId: "n1", title: "カンパーニュの試作" }, sourceEdge: { graph: "steps", from: "x", to: "y", fromLabel: "混合", toLabel: "焼成" } },
   { id: "s4", text: "塩は後入れも試したい", createdAt: daysAgo(4) },
+  // 紙の写真から AI が読んだメモ（出どころの絞り込みでは「紙の書き込み」だけに入る）
+  {
+    id: "s5",
+    text: "室温 24℃、湿度高め",
+    createdAt: daysAgo(5),
+    sourceNote: { fileId: "n1", title: "カンパーニュの試作", blockId: "b1", blockText: "生地を仕込む" },
+    generatedBy: { activity: "paper-read", sourceFileId: "photo1", model: "sample-model" },
+  },
 ];
 const sourceArgs = {
   captureIndex: index(SOURCE_MEMOS),

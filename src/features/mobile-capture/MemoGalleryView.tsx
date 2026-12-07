@@ -4,7 +4,7 @@
 import { DIALOG_LAYER } from "@/ui/z-layers";
 import type { DropdownPosition } from "@/ui/dropdown";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
-import { StickyNote, Trash2, Archive, BookOpen, ClipboardCopy, Network, History, Plus, LayoutGrid, List as ListIcon , Folder, Bot, SmilePlus, Spline } from "lucide-react";
+import { StickyNote, Trash2, Archive, BookOpen, ClipboardCopy, Network, History, Plus, LayoutGrid, List as ListIcon , Folder, Bot, SmilePlus, Spline, Link2 } from "lucide-react";
 import { BulkActionBar, type BulkAction } from "@/ui/bulk-action-bar";
 import { CaptureDialog } from "./CaptureDialog";
 import { ExpandableMemoText } from "./ExpandableMemoText";
@@ -31,6 +31,7 @@ import {
 import { ContextTagPicker } from "../note-context/ContextTagPicker";
 import { ContextBadge } from "../note-context/ContextBadge";
 import { FilterPopup, type FilterOption } from "@/ui/filter-popup";
+import { MEMO_ORIGINS, countMemoOrigins, filterByMemoOrigin } from "./memo-origin";
 import { LinkCountBadge } from "../navigation/LinkCountBadge";
 import { formatDate, formatDateTime } from "../../lib/format-datetime";
 import { useT } from "../../i18n";
@@ -799,6 +800,11 @@ export function MemoGalleryView({
   const [folderFilterOpen, setFolderFilterOpen] = useState(false);
   const [folderFilterPos, setFolderFilterPos] = useState<DropdownPosition>({ top: 0, left: 0 });
   const folderFilterBtnRef = useRef<HTMLButtonElement>(null);
+  // 出どころで絞る（付け先なし / ノート / 素材 / 紙の書き込み。複数選択は OR）。フォルダの絞り込みと同じ FilterPopup
+  const [originFilter, setOriginFilter] = useState<string[]>([]);
+  const [originFilterOpen, setOriginFilterOpen] = useState(false);
+  const [originFilterPos, setOriginFilterPos] = useState<DropdownPosition>({ top: 0, left: 0 });
+  const originFilterBtnRef = useRef<HTMLButtonElement>(null);
   // リアクションで絞る（ワクワク / 納得。複数選択は OR）。フォルダの絞り込みと同じ FilterPopup
   const [reactionFilter, setReactionFilter] = useState<string[]>([]);
   const [reactionFilterOpen, setReactionFilterOpen] = useState(false);
@@ -877,9 +883,19 @@ export function MemoGalleryView({
         return folders.some((v) => wanted.has(v.trim().toLowerCase()));
       });
     }
-    // リアクションの絞り込み（フォルダの絞り込みと AND）
+    // 出どころ・リアクションの絞り込み（フォルダの絞り込みと AND）
+    result = filterByMemoOrigin(result, originFilter);
     return filterByReactions(result, (c) => reactionTargetForMemo(c.id), reactionsForFilter, reactionFilter);
-  }, [allCaptures, folderFilter, reactionsForFilter, reactionFilter]);
+  }, [allCaptures, folderFilter, originFilter, reactionsForFilter, reactionFilter]);
+  // 出どころの選択肢。0 件の分類は出さない（紙の書き込みを使っていない人に「紙の書き込み」を見せない）
+  const originFilterOptions = useMemo<FilterOption[]>(() => {
+    const counts = countMemoOrigins(allCaptures);
+    return MEMO_ORIGINS.filter((o) => (counts.get(o) ?? 0) > 0 || originFilter.includes(o)).map((o) => ({
+      value: o,
+      label: t(`memo.origin.${o}`),
+      count: counts.get(o) ?? 0,
+    }));
+  }, [allCaptures, originFilter, t]);
   // 絞り込みの選択肢は、絞る前の全件から数える（絞った後だと自分以外が消える）
   const folderFilterOptions = useMemo<FilterOption[]>(() => {
     const options: FilterOption[] = aggregateNoteContexts(allCaptures).map(({ value, count }) => ({
@@ -1049,6 +1065,25 @@ export function MemoGalleryView({
           >
             <Folder size={12} />
             {folderFilter.length > 0 && <span>{folderFilter.length}</span>}
+          </button>
+          {/* 出どころで絞る（付け先なし・ノート・素材・紙の書き込み） */}
+          <button
+            ref={originFilterBtnRef}
+            onClick={() => {
+              const rect = originFilterBtnRef.current?.getBoundingClientRect();
+              if (rect) setOriginFilterPos({ top: rect.bottom + 4, left: rect.left, anchorRect: rect });
+              setOriginFilterOpen((v) => !v);
+            }}
+            className={`inline-flex items-center gap-1 px-2 py-1 text-xs rounded border transition-colors ${
+              originFilter.length > 0
+                ? "border-primary/40 text-primary bg-primary/10"
+                : "border-border text-muted-foreground hover:text-foreground"
+            }`}
+            data-tooltip={t("memo.filterOrigin")}
+            aria-label={t("memo.filterOrigin")}
+          >
+            <Link2 size={12} />
+            {originFilter.length > 0 && <span>{originFilter.length}</span>}
           </button>
           {/* 印で絞る。印を付けられない保存先では出さない */}
           {showReactions && (
@@ -1450,6 +1485,18 @@ export function MemoGalleryView({
           selected={folderFilter}
           onChange={setFolderFilter}
           searchPlaceholder={t("common.search")}
+          clearLabel={t("nav.clearFilter")}
+        />
+      )}
+      {originFilterOpen && (
+        <FilterPopup
+          position={originFilterPos}
+          onClose={() => setOriginFilterOpen(false)}
+          title={t("memo.filterOrigin")}
+          options={originFilterOptions}
+          selected={originFilter}
+          onChange={setOriginFilter}
+          searchable={false}
           clearLabel={t("nav.clearFilter")}
         />
       )}
