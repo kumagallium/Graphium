@@ -43,4 +43,17 @@ describe("withStderrReason", () => {
     const e = withStderrReason(new Error("Connection closed"), "fetch https://x.example/a?key=secret failed");
     expect(e.message).not.toContain("secret");
   });
+  it("長い行の末尾の URL でも、切り詰めの前に伏せる", () => {
+    const e = withStderrReason(new Error("Connection closed"), `${"x".repeat(600)} https://api.example/v1?key=SECRET1`);
+    expect(e.message).not.toContain("SECRET1");
+  });
+  it("Bearer・key=・URL の合言葉・sk- の形も伏せる", () => {
+    const tail = [
+      "Authorization: Bearer abcdef123456 api_key=AAA111 token: BBB222 password='CCC333'",
+      "connect postgres://me:DDD444@db.example/x",
+      "using sk-EEE555eee555eee",
+    ].join("\n");
+    const e = withStderrReason(new Error("Connection closed"), tail);
+    for (const s of ["abcdef123456", "AAA111", "BBB222", "CCC333", "DDD444", "EEE555"]) expect(e.message).not.toContain(s);
+  });
 });

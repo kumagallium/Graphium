@@ -93,13 +93,28 @@ const STDERR_TAIL_CHARS = 4000;
  * 「Connection closed」だけでは、`No module named …` のような起動の失敗に気づけないため
  */
 export function lastStderrLines(text: string, lines = 3, maxChars = 400): string {
-  const picked = text
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean)
-    .slice(-lines)
-    .join(" / ");
+  // 伏せ字は切り詰めの前に掛ける（先に切ると URL の頭が欠けて、伏せ字の形に合わなくなる）
+  const picked = redactSecrets(
+    text
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .slice(-lines)
+      .join(" / "),
+  );
   return picked.length > maxChars ? `…${picked.slice(-maxChars)}` : picked;
+}
+
+/**
+ * 画面へ返す文から、秘密らしいものを伏せる（URL のクエリ・Bearer・key=… の形・URL の利用者:合言葉）。
+ * stderr の全文はこれまでどおり sidecar のログにだけ残る
+ */
+export function redactSecrets(text: string): string {
+  return redactQuery(text)
+    .replace(/\b(Bearer\s+)[^\s"',;]+/gi, "$1…")
+    .replace(/\b((?:api[_-]?key|access[_-]?token|token|secret|password|passwd)\s*[=:]\s*["']?)[^\s"',;&]+/gi, "$1…")
+    .replace(/(\b[a-z][a-z0-9+.-]*:\/\/)[^\s/@:]+:[^\s/@]+@/gi, "$1…@")
+    .replace(/\bsk-[A-Za-z0-9_-]{8,}/g, "sk-…");
 }
 
 /** 起動に失敗した理由に、サーバーが stderr に最後に出した言葉を添える（無ければ元の誤りのまま） */
@@ -107,12 +122,15 @@ export function withStderrReason(err: unknown, stderrTail: string): Error {
   const base = err instanceof Error ? err : new Error(String(err));
   const said = lastStderrLines(stderrTail);
   if (!said) return base;
-  return new Error(redactQuery(`${base.message}. The server's last output: ${said}`));
+  return new Error(`${redactQuery(base.message)}. The server's last output: ${said}`);
 }
 
 /** stderr が閉じるまで（長くても ms）待つ。子が落ちた直後は、最後の出力がまだ届いていないことがある */
 function waitForStreamEnd(stream: NodeJS.EventEmitter | null | undefined, ms: number): Promise<void> {
   if (!stream) return Promise.resolve();
+  // すでに閉じていれば待たない
+  const s = stream as { readableEnded?: boolean; destroyed?: boolean };
+  if (s.readableEnded || s.destroyed) return Promise.resolve();
   return new Promise((resolve) => {
     const timer = setTimeout(resolve, ms);
     const done = () => {
@@ -167,14 +185,10 @@ function startConnection(s: MCPServerInfo): Connection {
       : undefined;
   let stderrTail = "";
   const stderrStream = stdioTransport?.stderr;
+  // ログへは pipe で流す（受け手が遅ければ子の側で待たせる。write を重ねてメモリを溜めない）
+  (stderrStream as NodeJS.ReadableStream | null | undefined)?.pipe(process.stderr, { end: false });
   stderrStream?.on("data", (chunk: unknown) => {
-    const text = String(chunk);
-    stderrTail = (stderrTail + text).slice(-STDERR_TAIL_CHARS);
-    try {
-      process.stderr.write(text);
-    } catch {
-      // stderr が壊れている環境（テスト等）は無視
-    }
+    stderrTail = (stderrTail + String(chunk)).slice(-STDERR_TAIL_CHARS);
   });
   const build = async (): Promise<MCPClient> => {
     if (s.type === "stdio") {
