@@ -9,6 +9,8 @@ import { generateProvDocument, type ProvJsonLd } from "../prov-generator/generat
 import type { GraphiumDocument, GraphiumPage } from "../../lib/document-types";
 import type { GraphiumIndex } from "../navigation/index-file";
 import type { W3CProvNode } from "./export-jsonld";
+import pkg from "../../../package.json";
+import { PROCESS_INDEX_VERSION } from "../network-graph/process-index-version";
 
 // ── ブロックの fixture ──
 
@@ -1356,5 +1358,25 @@ describe("buildPlanProvJsonLd — 編集履歴 Bundle", () => {
     expect(byId(g, bundleIri("bake"))).toBeTruthy();
     expect(byId(g, "graphium:note/bake")!["graphium:provenanceBundle"]).toEqual({ "@id": bundleIri("bake") });
     expect(danglingRefs(g)).toEqual([]);
+  });
+});
+
+describe("生成元のノード（graphium:generator）", () => {
+  const isGenerator = (n: W3CProvNode) => n["@id"] === "graphium:generator";
+
+  it("ノートの数に関わらずちょうど 1 つ入り、版は package.json と PROCESS_INDEX_VERSION から取る", () => {
+    const g = graphOf(baseInput());
+    const nodes = g.filter(isGenerator);
+    expect(nodes).toHaveLength(1);
+    expect(nodes[0]["graphium:appVersion"]).toBe(pkg.version);
+    expect(nodes[0]["graphium:projectionVersion"]).toBe(PROCESS_INDEX_VERSION);
+    expect(typesOf(nodes[0])).toEqual(["prov:SoftwareAgent"]);
+  });
+
+  it("includeGenerator: false なら入らず、ほかの @graph は同じ", () => {
+    const withGen = graphOf(baseInput());
+    const without = graphOf(baseInput({ options: { includeGenerator: false } }));
+    expect(without.some(isGenerator)).toBe(false);
+    expect(withGen.filter((n) => !isGenerator(n))).toEqual(without);
   });
 });

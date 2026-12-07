@@ -28,6 +28,7 @@ import {
   type W3CProvNode,
   type WikiEntityInfo,
 } from "./export-jsonld";
+import { getGeneratorInfo } from "./generator-info";
 
 const enc = encodeURIComponent;
 
@@ -132,7 +133,13 @@ export type NoteProvExportInput = {
   wikiEntities?: WikiEntityInfo[];
   crossNoteLinks?: BlockLink[];
   extras?: NoteProvExtras;
-  options?: { includeBody?: boolean; includeMemos?: boolean; includeChats?: boolean };
+  options?: {
+    includeBody?: boolean;
+    includeMemos?: boolean;
+    includeChats?: boolean;
+    /** 生成元（どの版のコードが組んだか）のノードを入れるか。既定 true。共有の読める写しは false */
+    includeGenerator?: boolean;
+  };
 };
 
 // ── @context ──
@@ -148,6 +155,24 @@ export const PROV_EXPORT_CONTEXT_ADDED: Record<string, string> = {
 /** ノート書き出し・計画書き出しの @context（既存 inline context + 追加語彙 + リモート context） */
 export function buildProvExportContext(): [Record<string, any>, string] {
   return [{ ...PROV_EXPORT_CONTEXT_BASE, ...PROV_EXPORT_CONTEXT_ADDED }, OPENPROVENANCE_CONTEXT_URL];
+}
+
+/** 生成元ノードの @id（文書に 1 つだけ入る） */
+export const GENERATOR_NODE_IRI = "graphium:generator";
+
+/**
+ * 「どの版のコードがこの書き出しを組んだか」を表す SoftwareAgent ノード。
+ * 文書の最上位には何も足さない（@graph と並ぶプロパティは名前付きグラフになり意味が変わるため）。
+ */
+export function buildGeneratorNode(): W3CProvNode {
+  const info = getGeneratorInfo();
+  return {
+    "@type": "prov:SoftwareAgent",
+    "@id": GENERATOR_NODE_IRI,
+    label: toW3CLabel("Graphium"),
+    "graphium:appVersion": info.appVersion,
+    "graphium:projectionVersion": info.projectionVersion,
+  };
 }
 
 // ── 純 JS のハッシュ（sha1 / sha256）──
@@ -1103,8 +1128,11 @@ export function buildNoteProvGraph(input: NoteProvExportInput): W3CProvNode[] {
  * 手順グラフ・ノート Entity・本文・フォルダ・出典・素材・表 Collection・メモ（・チャット）を含む。
  */
 export function buildNoteProvJsonLd(input: NoteProvExportInput): W3CProvDocument {
+  const graph = dedupeStubs(buildNoteProvGraph(input));
+  // 生成元は文書の入口で 1 つだけ足す（buildNoteProvGraph は計画の書き出しがノートごとに呼ぶため、中には足さない）
+  if (input.options?.includeGenerator ?? true) graph.push(buildGeneratorNode());
   return {
     "@context": buildProvExportContext(),
-    "@graph": dedupeStubs(buildNoteProvGraph(input)),
+    "@graph": graph,
   };
 }

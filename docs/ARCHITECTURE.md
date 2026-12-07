@@ -1204,6 +1204,35 @@ its JSON-LD context, so it does not satisfy the Web Annotation Data Model
 Annotation context. The RDF triples are the same, which a JSON-LD processor
 can check by expanding both forms to N-Quads.
 
+##### The generator node
+
+The graph is rebuilt from the saved note every time, so the same note can
+produce different graphs under different versions of the generating code. A
+note or plan export therefore ends its `@graph` with one node that says which
+version built it (`buildGeneratorNode` in `prov-export/note-export.ts`,
+added by `buildNoteProvJsonLd` and `buildPlanProvJsonLd` once per document,
+not per note):
+
+```json
+{ "@id": "graphium:generator", "@type": "prov:SoftwareAgent",
+  "label": [{ "@value": "Graphium" }],
+  "graphium:appVersion": "<package.json version>",
+  "graphium:projectionVersion": <PROCESS_INDEX_VERSION> }
+```
+
+Nothing is added at the top level next to `@graph` (a sibling property would
+turn the contents into a named graph). The option `includeGenerator` (default
+`true`) leaves the node out; the shared folder's readable copy passes
+`false`, so it does not publish anything new. Exports made from the release
+after v0.199.1 on carry the node; earlier exports do not. The seal file records
+the same two values (DATA_MODEL §2.4).
+
+`graphium:appVersion` is what identifies the code that built the file.
+`graphium:projectionVersion` is the step-graph projection version
+(`PROCESS_INDEX_VERSION`, DATA_MODEL §5.3); it moves only when that projection
+changes shape, not when the export's own conversion changes. The node is not
+linked to any other node: it describes the file, not an activity in the note.
+
 Plans follow the **P-Plan ontology v1.3**, taking its N3 file as the
 reference where the HTML specification and the N3 differ. The one visible
 case is the property spelled `p-plan:isPreceededBy` (two *e*s) in the N3,

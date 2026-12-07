@@ -1279,6 +1279,7 @@ The **seal file** (`format: "graphium-seal/1"`) is the source of truth, not
 | `snapshotSavedAt` / `sealedAt` | device clock (reference; the receipt's time is the authority) |
 | `sealIndex` / `prevSealHash` | chain (below); `prevSealHash` is `null` for the first seal |
 | `author` | self-declared identity (reference only) |
+| `generator?` | `{ appVersion, projectionVersion }`: the app version and the projection-logic version (`PROCESS_INDEX_VERSION`) that sealed it. Only seals made from the release after v0.199.1 on have it; older seal files do not. `format` stays `graphium-seal/1`, and verification does not read this field |
 | `document` | the full `GraphiumDocument` of the snapshot |
 | `media[]` | `{ fileId, blockIds[], name?, mimeType?, size?, sha256?, unhashedReason? }` |
 
@@ -4465,6 +4466,9 @@ fields to either or write anything back.
 Bump it whenever the shape of `graph` or `summary` changes, or when the
 projection itself starts producing different output. A mismatch triggers
 a full re-projection, with `forkedFrom` carried over from the old entries.
+The constant lives in `network-graph/process-index-version.ts`; the same value
+is written as `projectionVersion` into PROV exports and seal files
+(ARCHITECTURE §3.2, "The generator node"), so a bump shows up there too.
 
 ### 5.4 Saved graph arrangements: `GraphLayoutFile`
 

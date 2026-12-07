@@ -103,7 +103,7 @@ export async function syncReadableCopy(
       noteIndex: context.noteIndex ?? null,
       mediaIndex: context.mediaIndex ?? null,
       identity: { name: input.author.name },
-      options: { includeChats: false, includeMemos: false },
+      options: { includeChats: false, includeMemos: false, includeGenerator: false },
       // 素材に指定した元データは本文で引用したものではないので、共有先には出さない
       includeSourceData: false,
     });

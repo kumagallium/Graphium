@@ -69,6 +69,8 @@ export interface SealSnapshotOptions {
   noteId: string;
   snapshotId: string;
   author: SealAuthor | null;
+  /** 生成の版（渡したときだけ記録に入る） */
+  generator?: { appVersion: string; projectionVersion: number };
   /** 素材の名前・MIME を引く（素材インデックス）。無ければ名前なしで入れる */
   lookupMedia?: MediaInfoLookup;
   /** テスト用 */
@@ -139,6 +141,7 @@ export async function sealSnapshot(
     sealIndex,
     prevSealHash: prev?.seal?.sealHash ?? null,
     author: opts.author,
+    generator: opts.generator,
     document: doc,
     media,
   });

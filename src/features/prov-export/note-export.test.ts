@@ -19,6 +19,8 @@ import { computePageHash } from "../document-provenance/diff";
 import type { GraphiumPage } from "../../lib/document-types";
 import type { BlockLink } from "../block-link/link-types";
 import type { WikiEntityInfo, W3CProvNode } from "./export-jsonld";
+import pkg from "../../../package.json";
+import { PROCESS_INDEX_VERSION } from "../network-graph/process-index-version";
 
 // ── fixture ──
 
@@ -1375,5 +1377,33 @@ describe("buildNoteProvJsonLd — レビュー指摘の回帰", () => {
     // fileId が無ければ wasDerivedFrom は出ない
     const g3 = graphOf(makeInput({ extras: { tableMeta: tm() } }));
     expect(byId(g3, `${P}import/t-mat`)!["prov:wasDerivedFrom"]).toBeUndefined();
+  });
+});
+
+describe("生成元のノード（graphium:generator）", () => {
+  const isGenerator = (n: W3CProvNode) => n["@id"] === "graphium:generator";
+
+  it("ちょうど 1 つ入り、版は package.json と PROCESS_INDEX_VERSION から取る", () => {
+    const g = graphOf(makeInput());
+    const nodes = g.filter(isGenerator);
+    expect(nodes).toHaveLength(1);
+    expect(nodes[0]).toEqual({
+      "@type": "prov:SoftwareAgent",
+      "@id": "graphium:generator",
+      label: [{ "@value": "Graphium" }],
+      "graphium:appVersion": pkg.version,
+      "graphium:projectionVersion": PROCESS_INDEX_VERSION,
+    });
+  });
+
+  it("最上位には @context と @graph 以外を足さない", () => {
+    expect(Object.keys(buildNoteProvJsonLd(makeInput())).sort()).toEqual(["@context", "@graph"]);
+  });
+
+  it("includeGenerator: false なら入らず、ほかの @graph は同じ", () => {
+    const withGen = graphOf(makeInput());
+    const without = graphOf(makeInput({ options: { includeGenerator: false } }));
+    expect(without.some(isGenerator)).toBe(false);
+    expect(withGen.filter((n) => !isGenerator(n))).toEqual(without);
   });
 });

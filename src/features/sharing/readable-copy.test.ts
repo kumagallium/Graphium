@@ -82,6 +82,14 @@ describe("syncReadableCopy", () => {
     expect(JSON.parse(args.prov)["@context"]).toBeDefined();
   });
 
+  it("prov に生成元のノード（graphium:generator）は入れない", async () => {
+    enable(true);
+    await syncReadableCopy(makeInput());
+    const args = invokeMock.mock.calls[0][1];
+    expect(args.prov).not.toContain("graphium:generator");
+    expect(args.prov).not.toContain("graphium:appVersion");
+  });
+
   it("切だと markdown: null で呼ぶ（古い写しを消すため）", async () => {
     enable(false);
     const r = await syncReadableCopy(makeInput());

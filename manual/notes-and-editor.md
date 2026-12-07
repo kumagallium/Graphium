@@ -833,7 +833,7 @@ The immediate timestamp comes from [FreeTSA](https://freetsa.org/), and the one 
 
 | File | Content |
 |---|---|
-| `seal-manifest.json` | The sealed content itself (the full note and the media hashes) |
+| `seal-manifest.json` | The sealed content itself (the full note and the media hashes). Seals made from the release after v0.199.1 on also record the Graphium version under `generator` |
 | `media/` | The media, named by hash |
 | `rfc3161/<n>.tsr`, `rfc3161/<n>-ca.pem` | The immediate timestamp and that authority's root certificate |
 | `ots/<n>.ots` | The timestamp that confirms in a few hours (OpenTimestamps) |
