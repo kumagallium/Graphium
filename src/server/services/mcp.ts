@@ -12,6 +12,7 @@ import { createMCPClient } from "@ai-sdk/mcp";
 import { StdioClientTransport, getDefaultEnvironment } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { buildStdioEnv } from "./mcp-runtimes.js";
 import { remapManagedUvCommand } from "./uv-location.js";
+import { pinCommandForCwd, resolveStdioCwd } from "./stdio-cwd.js";
 import { schemaTakesUrl, stableStringify } from "../../lib/mcp-tool-guard.js";
 
 /** プールのキーになる接続情報。id で同一サーバーを識別する */
@@ -34,6 +35,8 @@ export type MCPServerInfo =
       command: string;
       args: string[];
       env?: Record<string, string>;
+      /** 子プロセスの作業フォルダ（mcpServers 形式の cwd。未指定なら Graphium の作業フォルダ） */
+      cwd?: string;
     };
 
 type MCPClient = Awaited<ReturnType<typeof createMCPClient>>;
@@ -97,17 +100,33 @@ type Connection = { client: Promise<MCPClient>; closeNow: () => void };
  * 止められるのは起動した子だけ。子が自分で生んだプロセス（孫）は残ることがある（npx は合図を孫へ伝える）。
  */
 function startConnection(s: MCPServerInfo): Connection {
+  // 作業フォルダが使えないときは子プロセスを起動せず、その理由で失敗させる（「Connection closed」で終わらせない）
+  let cwdError: Error | undefined;
+  let cwd: string | undefined;
+  let command = "";
+  const stdioEnv = s.type === "stdio" ? buildStdioEnv(getDefaultEnvironment(), s.env) : {};
+  if (s.type === "stdio") {
+    try {
+      cwd = resolveStdioCwd(s.cwd);
+      // 登録内容に残った古い版の uv の絶対パスを、いま入っている版へ読み替える。
+      // Windows で作業フォルダがあるときは、名前だけのコマンドを PATH 上の絶対パスに固定する（フォルダの中の同名を動かさない）
+      command = pinCommandForCwd(remapManagedUvCommand(s.command), cwd, stdioEnv);
+    } catch (e) {
+      cwdError = e instanceof Error ? e : new Error(String(e));
+    }
+  }
   const stdioTransport =
-    s.type === "stdio"
+    s.type === "stdio" && !cwdError
       ? new StdioClientTransport({
-          // 登録内容に残った古い版の uv の絶対パスを、いま入っている版へ読み替える
-          command: remapManagedUvCommand(s.command),
+          command,
           args: s.args,
-          env: buildStdioEnv(getDefaultEnvironment(), s.env),
+          env: stdioEnv,
+          ...(cwd ? { cwd } : {}),
         })
       : undefined;
   const build = async (): Promise<MCPClient> => {
     if (s.type === "stdio") {
+      if (cwdError) throw cwdError;
       return createMCPClient({ transport: stdioTransport!, capabilities: UI_CAPABILITIES });
     }
     const merged: Record<string, string> = { ...(s.headers ?? {}) };

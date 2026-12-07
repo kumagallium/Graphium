@@ -81,6 +81,11 @@ export type McpStdioServer = McpServerBase & {
   args: string[];
   /** 子プロセスに渡す追加の環境変数（任意） */
   env?: Record<string, string>;
+  /**
+   * 子プロセスの作業フォルダ（任意。mcpServers 形式の `cwd`）。
+   * `uv run` のように、プロジェクトのフォルダで動かす前提の登録例で使う
+   */
+  cwd?: string;
 };
 
 /**
@@ -177,7 +182,7 @@ function toStringRecord(raw: unknown): Record<string, string> | undefined {
 
 /**
  * 編集で置き換えるとき、旧エントリの「今後確認しない」（skipApproval / approvalFreeTools）を引き継ぐ。
- * 接続先（stdio なら command と args、remote なら url）が変わるときは引き継がない
+ * 接続先（stdio なら command・args・作業フォルダ、remote なら url）が変わるときは引き継がない
  * （別のコマンド・別のサーバーに、前のサーバーへの信頼が残らないように）。名前や env だけの編集では残す
  */
 export function inheritApprovalFields(
@@ -192,13 +197,24 @@ export function inheritApprovalFields(
   if (!old || old.type !== next.type) return curatedFallback();
   const sameTarget =
     old.type === "stdio" && next.type === "stdio"
-      ? old.command === next.command && JSON.stringify(old.args) === JSON.stringify(next.args)
+      ? old.command === next.command &&
+        JSON.stringify(old.args) === JSON.stringify(next.args) &&
+        (old.cwd ?? "") === (next.cwd ?? "")
       : old.type === "remote" && next.type === "remote" && old.url === next.url;
   if (!sameTarget) return curatedFallback();
   return {
     ...(old.skipApproval ? { skipApproval: true as const } : {}),
     ...(old.approvalFreeTools ? { approvalFreeTools: old.approvalFreeTools } : {}),
   };
+}
+
+/**
+ * 手入力のフォームで編集したとき、フォームに欄の無い stdio の値（作業フォルダ）を前のエントリから引き継ぐ。
+ * 引き継がないと、フォームで名前や引数を直しただけで cwd が消え、起動できなくなる
+ */
+export function keepFormlessStdioFields(old: McpServerEntry | undefined, next: McpServerEntry): McpServerEntry {
+  if (next.type !== "stdio" || old?.type !== "stdio" || !old.cwd || next.cwd) return next;
+  return { ...next, cwd: old.cwd };
 }
 
 /**
@@ -265,6 +281,7 @@ export function parseMcpServersJson(text: string): McpJsonParseResult {
         ? cfg.args.filter((a): a is string => typeof a === "string")
         : [];
       const env = toStringRecord(cfg.env);
+      const cwd = typeof cfg.cwd === "string" && cfg.cwd.trim() ? cfg.cwd.trim() : undefined;
       // 名前: キー名 → command の basename
       const fallback = command.split("/").pop() || command;
       servers.push({
@@ -274,6 +291,7 @@ export function parseMcpServersJson(text: string): McpJsonParseResult {
         command,
         args,
         env,
+        ...(cwd ? { cwd } : {}),
         enabled: true,
       });
       continue;
@@ -329,6 +347,7 @@ export function toMcpServersJson(entry: McpServerEntry): string {
           command: entry.command,
           args: entry.args,
           ...(entry.env && Object.keys(entry.env).length > 0 ? { env: entry.env } : {}),
+          ...(entry.cwd ? { cwd: entry.cwd } : {}),
         }
       : {
           url: entry.url,
@@ -745,6 +764,7 @@ function normalizeMcpServers(raw: unknown): McpServerEntry[] {
         command: s.command,
         args,
         env: env && Object.keys(env).length > 0 ? env : undefined,
+        ...(typeof s.cwd === "string" && s.cwd.trim() ? { cwd: s.cwd.trim() } : {}),
         enabled,
         ...(s.skipApproval === true ? { skipApproval: true } : {}),
       });

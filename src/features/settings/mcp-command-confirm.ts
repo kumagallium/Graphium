@@ -1,7 +1,7 @@
 // stdio の MCP サーバーを足す前に見せる「実行されるコマンド」の表示文を作る純粋関数群。
 //
 // stdio のサーバーは、登録前の接続テストやチャットでこのパソコン上でそのまま実行される。
-// README の JSON を中身を読まずに貼ると任意のコマンドが動くので、足す前に command・args・env の
+// README の JSON を中身を読まずに貼ると任意のコマンドが動くので、足す前に command・args・作業フォルダ・env の
 // 名前を見せて確認する（env の値は秘密を含み得るので出さない）。
 // 表示用の文字列は、制御文字・改行・双方向制御文字で見た目をごまかせないよう \uXXXX に置き換える。
 
@@ -74,9 +74,15 @@ export function formatEnvLine(entry: McpStdioServer, visibleEnv: readonly string
     .join(", ")}`;
 }
 
+/** 作業フォルダがあれば "cwd: パス"。無ければ null（どのフォルダのプログラムが動くかが変わるので見せる） */
+export function formatCwdLine(entry: McpStdioServer): string | null {
+  return entry.cwd ? `cwd: ${quoteArg(entry.cwd)}` : null;
+}
+
 function formatOne(entry: McpStdioServer, visibleEnv?: readonly string[]): string {
-  const env = formatEnvLine(entry, visibleEnv);
-  return env ? `${formatCommandLine(entry)}\n${env}` : formatCommandLine(entry);
+  return [formatCommandLine(entry), formatCwdLine(entry), formatEnvLine(entry, visibleEnv)]
+    .filter((line): line is string => line !== null)
+    .join("\n");
 }
 
 /**
@@ -99,7 +105,7 @@ function sameEnv(a?: Record<string, string>, b?: Record<string, string>): boolea
   return ka.every((k) => b !== undefined && k in b && (a as Record<string, string>)[k] === b[k]);
 }
 
-/** 新しく入る stdio か、既存の command・args・env が変わるなら true（remote は常に false） */
+/** 新しく入る stdio か、既存の command・args・env・作業フォルダが変わるなら true（remote は常に false） */
 export function needsStdioConfirm(old: McpServerEntry | undefined, next: McpServerEntry): next is McpStdioServer {
   if (next.type !== "stdio") return false;
   if (!old || old.type !== "stdio") return true;
@@ -107,6 +113,7 @@ export function needsStdioConfirm(old: McpServerEntry | undefined, next: McpServ
     old.command !== next.command ||
     old.args.length !== next.args.length ||
     old.args.some((a, i) => a !== next.args[i]) ||
-    !sameEnv(old.env, next.env)
+    !sameEnv(old.env, next.env) ||
+    (old.cwd ?? "") !== (next.cwd ?? "")
   );
 }

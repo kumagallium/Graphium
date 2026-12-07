@@ -52,7 +52,7 @@ export async function discoverAllMcpTools(
   // (2) ユーザーが直接登録した MCP サーバー（stdio / remote）。
   const manualEndpoints: MCPServerInfo[] = manualServers.map((s): MCPServerInfo =>
     s.type === "stdio"
-      ? { id: s.id, type: "stdio", name: s.name, command: s.command, args: s.args, env: s.env }
+      ? { id: s.id, type: "stdio", name: s.name, command: s.command, args: s.args, env: s.env, ...(s.cwd ? { cwd: s.cwd } : {}) }
       : { id: s.id, type: "remote", name: s.name, url: s.url, transport: s.transport, apiKey: s.apiKey, headers: s.headers },
   );
 

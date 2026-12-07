@@ -1876,6 +1876,7 @@ export const en: Record<string, string> = {
   "mcpApp.setup.choose": "Choose one",
   "mcpApp.setup.toolsLoading": "Loading tools...",
   "mcpApp.setup.toolsFailed": "Couldn't load the tools of \"{server}\". Check that this server is enabled in Settings.",
+  "mcpApp.setup.toolsFailedCwd": "The working folder (cwd) of \"{server}\" can't be used. Open this server's JSON in Settings and set cwd to a real folder on this computer.",
   "mcpApp.setup.noTools": "This server has no tools with a panel.",
   "mcpApp.setup.noInput": "This tool takes no input.",
   "mcpApp.setup.required": "required",

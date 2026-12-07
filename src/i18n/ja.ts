@@ -1876,6 +1876,7 @@ export const ja: Record<string, string> = {
   "mcpApp.setup.choose": "選んでください",
   "mcpApp.setup.toolsLoading": "ツールを読み込んでいます...",
   "mcpApp.setup.toolsFailed": "「{server}」のツールを読み込めませんでした。設定でこのサーバーが有効か確認してください。",
+  "mcpApp.setup.toolsFailedCwd": "「{server}」の作業フォルダ（cwd）が使えません。設定でこのサーバーの JSON を開き、cwd をこのパソコンの実際のフォルダに直してください。",
   "mcpApp.setup.noTools": "このサーバーには、画面のあるツールがありません。",
   "mcpApp.setup.noInput": "このツールに入力はありません。",
   "mcpApp.setup.required": "必須",

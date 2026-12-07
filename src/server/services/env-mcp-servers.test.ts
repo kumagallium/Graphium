@@ -20,3 +20,18 @@ describe("getManualMcpServers", () => {
     expect(s.approvalFreeTools).toBeUndefined();
   });
 });
+
+describe("getManualMcpServers: 作業フォルダ（cwd）", () => {
+  it("stdio の cwd を読む（前後の空白は除く）。空・文字列でないものは捨てる", () => {
+    const servers = getManualMcpServers(
+      ctxWith([
+        { id: "a", type: "stdio", name: "a", command: "uv", args: ["run"], cwd: " /Users/me/e4m " },
+        { id: "b", type: "stdio", name: "b", command: "uv", args: [], cwd: "" },
+        { id: "c", type: "stdio", name: "c", command: "uv", args: [], cwd: ["/x"] },
+      ]),
+    );
+    expect(servers[0]).toMatchObject({ type: "stdio", cwd: "/Users/me/e4m" });
+    expect(servers[1]).not.toHaveProperty("cwd");
+    expect(servers[2]).not.toHaveProperty("cwd");
+  });
+});

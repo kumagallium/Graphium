@@ -53,7 +53,7 @@ export async function buildChatMcpServers(
     .filter((s) => passesFilter(s.name))
     .map((s): MCPServerInfo =>
       s.type === "stdio"
-        ? { id: s.id, type: "stdio", name: s.name, command: s.command, args: s.args, env: s.env }
+        ? { id: s.id, type: "stdio", name: s.name, command: s.command, args: s.args, env: s.env, ...(s.cwd ? { cwd: s.cwd } : {}) }
         : { id: s.id, type: "remote", name: s.name, url: s.url, transport: s.transport, apiKey: s.apiKey, headers: s.headers },
     );
 
