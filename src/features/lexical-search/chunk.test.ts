@@ -90,6 +90,17 @@ describe("chunkNoteDocument", () => {
     expect(chunkNoteDocument(doc([]))).toEqual([]);
     expect(chunkNoteDocument({ title: "t", pages: [] } as unknown as GraphiumDocument)).toEqual([]);
   });
+
+  it("MCP アプリのブロックは、道具の名前と結果の表で当たる", () => {
+    const result = { content: [], structuredContent: { result: [{ element: "Bi", value: 2.61 }] } };
+    const chunks = chunkNoteDocument(
+      doc([{ id: "m1", type: "mcpApp", props: { tool: "e4m_get_weigh", server: "e4m-materials", result: JSON.stringify(result) } }]),
+    );
+    expect(chunks).toHaveLength(1);
+    expect(chunks[0].chunkId).toBe("m1");
+    expect(chunks[0].text).toContain("e4m_get_weigh");
+    expect(chunks[0].text).toContain("Bi | 2.61");
+  });
 });
 
 describe("splitLongText", () => {

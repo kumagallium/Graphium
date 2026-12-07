@@ -34,5 +34,5 @@ export const mcpAppSlashItem = {
 };
 
 export { McpAppAutoLoadContext } from "./auto-load";
-export { setMcpAppUploadCallback } from "./callbacks";
+export { setMcpAppTableCaptionCallback, setMcpAppUploadCallback } from "./callbacks";
 export { buildMcpAppBlockProps, buildMcpAppNoteDocument, mcpAppBlockFor, mcpAppNoteTitle } from "./panel-props";
