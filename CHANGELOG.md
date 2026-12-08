@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.205.0](https://github.com/kumagallium/Graphium/compare/v0.204.1...v0.205.0) - 2026-12-08
+
+- [feat] Align names in chat answers with your library before they go into a note by @kumagallium in https://github.com/kumagallium/Graphium/pull/2192
+
 ## [v0.204.1](https://github.com/kumagallium/Graphium/compare/v0.204.0...v0.204.1) - 2026-12-08
 
 - [fix] Retry a note save dropped while another save was in flight, and keep its revision by @kumagallium in https://github.com/kumagallium/Graphium/pull/2189
