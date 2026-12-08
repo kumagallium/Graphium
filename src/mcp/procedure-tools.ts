@@ -10,8 +10,11 @@
 //
 // アプリの再試行（見出しの言語違い・並列条件の畳み込み・組成シリーズの複製）は、
 // 提出に同じ判定をかけ、引っかかったら 1 回だけ直しを頼む形にする（2 回目は通す。アプリと同じく最大 1 回）。
-// 名寄せはアプリの段 1（表記ゆれ・決定的）だけを当てる。段 2（同じ概念・AI）は既存の名前の一覧を
-// プロンプトに載せているので、外の AI が書く時点で寄せてもらう。
+// 名寄せはアプリと同じ 2 段。段 1（表記ゆれ・決定的）はここで当てる。段 2（同じ概念）はアプリでは
+// Graphium が AI を呼ぶが、MCP では外の AI に頼む: 段 1 で揃わない新しい名前と既存の名前があれば、
+// アプリと同じ名寄せの指示（LABEL_ALIGNER_SYSTEM_PROMPT）を 1 回だけ返し（NEEDS_NAME_ALIGNMENT）、
+// 答えの対応表をアプリと同じ検査（parseLabelAlignerOutput: 一覧に実在する名前だけ・限定語を落とさない・
+// 見出しの文字種をまたがない）に通してから当てる。答えが来なければ段 1 だけで保存する。
 //
 // 書き込みは新しいノートを 1 件足すだけ（create_note と同じ）。既存のノートは変えないので、
 // アプリが起動中でも使える。作ったノートは「AI が資料から派生させたもの」として版の記録に残る。
@@ -32,7 +35,14 @@ import { normalizeFolderScope } from "../features/note-context/folder-scope";
 import { parseExternalSource } from "../features/network-graph/external-source";
 import { buildProvNoteDocument, type ProvIngesterBlock } from "../features/url-to-prov/prov-note-builder";
 import { collectLabelInventory, collectLabelVocabulary } from "../features/url-to-prov/label-vocabulary";
-import { alignBySpelling, applyLabelMapping, collectBlockLabels } from "../features/url-to-prov/label-alignment";
+import { alignBySpelling, applyLabelMapping, collectBlockLabels, mergeMappings } from "../features/url-to-prov/label-alignment";
+import {
+  LABEL_ALIGNER_SYSTEM_PROMPT,
+  buildLabelAlignerUserMessage,
+  hasAlignWork,
+  parseLabelAlignerOutput,
+  type AlignRequest,
+} from "../server/services/label-aligner";
 import {
   type ProvIngesterBlock as ParsedProvBlock,
   buildProvIngesterSystemPrompt,
@@ -105,6 +115,10 @@ export type ProcedureTaskData = {
   folder?: string;
   /** 直しの頼みを 1 回出したか（2 回目の提出は判定にかけずに通す） */
   nudged?: boolean;
+  /** 名寄せ（同じ概念）を 1 回頼んだか。頼んだあとの提出は、対応表が無くても段 1 だけで保存する */
+  alignAsked?: boolean;
+  /** 名寄せを頼んだときの答えの JSON。対応表だけの出し直しでも、これを使って保存する */
+  pendingOutput?: string;
 };
 
 // ── start_procedure_task ───────────────────────────────────
@@ -220,7 +234,15 @@ export async function startProcedureTask(
 
 // ── submit_procedure ───────────────────────────────────────
 
-export type SubmitProcedureInput = { taskId: string; output: string; model?: string; sessionId?: string };
+export type SubmitProcedureInput = {
+  taskId: string;
+  /** 課題への答えの JSON。名寄せの出し直しでは省いてよい（前回の答えを使う） */
+  output?: string;
+  /** NEEDS_NAME_ALIGNMENT への答え（新しい名前 → 既存の名前の対応表の JSON） */
+  nameMapping?: string;
+  model?: string;
+  sessionId?: string;
+};
 
 const TASK_MESSAGES: Record<"TASK_NOT_FOUND" | "TASK_EXPIRED" | "TASK_DONE", string> = {
   TASK_NOT_FOUND: "TASK_NOT_FOUND: その taskId の課題はありません。start_procedure_task からやり直してください。",
@@ -306,10 +328,12 @@ export async function submitProcedure(
   if (task.kind !== "procedure" || !p) {
     return { message: "WRONG_TASK_KIND: これは手順の課題ではありません（知見の課題は submit_claims に渡してください）。" };
   }
-  if (!input.output?.trim()) return { message: "INVALID_OUTPUT: output が空です。課題の JSON を渡してください。" };
+  // 名寄せの出し直しは対応表だけでよい（答えの JSON は頼んだときに控えてある）
+  const rawOutput = input.output?.trim() ? input.output : p.alignAsked ? p.pendingOutput : undefined;
+  if (!rawOutput?.trim()) return { message: "INVALID_OUTPUT: output が空です。課題の JSON を渡してください。" };
 
   // アプリと同じパーサー（JSON の修復・旧形式の吸収・見出しのパラメータ落としを含む）
-  const parsed = parseProvIngesterOutput(input.output);
+  const parsed = parseProvIngesterOutput(rawOutput);
   if (parsed.blocks.length === 0) {
     return {
       message:
@@ -342,7 +366,22 @@ export async function submitProcedure(
   // サーバーのパーサーの型と組み立て側の型は同じ形（role の型の幅だけが違う）
   const blocks = parsed.blocks as unknown as ProvIngesterBlock[];
   const spelling = alignBySpelling(collectBlockLabels(blocks), inventory);
-  const aligned = applyLabelMapping(blocks, spelling.mapping);
+
+  // 名寄せの段 2（同じ概念）。揃わない新しい名前と比べる既存の名前があれば、1 回だけ外の AI に頼む
+  const alignReq: AlignRequest = { labels: spelling.unmatched, candidates: inventory };
+  let conceptMapping: ReturnType<typeof parseLabelAlignerOutput> = {};
+  if (input.nameMapping?.trim()) {
+    conceptMapping = parseLabelAlignerOutput(input.nameMapping, alignReq);
+  } else if (!p.alignAsked && hasAlignWork(alignReq)) {
+    const upd = await updateTask(root, task.taskId, (t) => ({
+      ...t,
+      procedure: { ...t.procedure!, alignAsked: true, pendingOutput: rawOutput },
+    }));
+    if (!upd.ok) return { message: "message" in upd ? upd.message : TASK_MESSAGES[upd.code] };
+    return { message: nameAlignmentRequest(task.taskId, alignReq) };
+  }
+  const conceptChanges = Object.values(conceptMapping).reduce((n, m) => n + Object.keys(m ?? {}).length, 0);
+  const aligned = applyLabelMapping(blocks, mergeMappings(spelling.mapping, conceptMapping));
 
   const model = input.model?.trim() || null;
   const now = new Date().toISOString();
@@ -402,7 +441,7 @@ export async function submitProcedure(
   await markTaskDone(root, task.taskId);
 
   const c = countRoles(aligned);
-  const changes = spelling.changes.length;
+  const changes = spelling.changes.length + conceptChanges;
   return {
     noteId,
     doc,
@@ -418,6 +457,26 @@ export async function submitProcedure(
       "Graphium を再読み込みすると一覧に表示されます。手順のつながりは get_note_steps や show_note で確かめられます。",
     ].join("\n"),
   };
+}
+
+/** 名寄せ（同じ概念）の頼み。アプリが自分のモデルに渡すのと同じ指示と、同じ形の一覧を返す */
+function nameAlignmentRequest(taskId: string, req: AlignRequest): string {
+  return [
+    "NEEDS_NAME_ALIGNMENT: 手順の中に、書庫でまだ使われていない名前があります。ノートはまだ作っていません（課題はまだ使えます）。",
+    "同じものを書庫ですでに別の名前で呼んでいれば、その名前に揃えます（グラフで過去のノートと同じ点になります）。",
+    "下の SYSTEM PROMPT に従って、新しい名前 → 既存の名前の対応表を **JSON だけ** で作り、同じ taskId で出し直してください。",
+    "同じものが無ければ {} を渡してください。output は省いてかまいません（前回の答えを使います）。",
+    `  submit_procedure({ taskId: "${taskId}", nameMapping: <JSON 文字列> })`,
+    "（名寄せの頼みは 1 回だけです。対応表を渡さずに出し直すと、表記ゆれだけ揃えて保存します。）",
+    "",
+    "=== SYSTEM PROMPT ===",
+    LABEL_ALIGNER_SYSTEM_PROMPT,
+    "=== END SYSTEM PROMPT ===",
+    "",
+    "=== USER MESSAGE ===",
+    buildLabelAlignerUserMessage(req),
+    "=== END USER MESSAGE ===",
+  ].join("\n");
 }
 
 // ── 登録 ────────────────────────────────────────────────────
@@ -470,10 +529,18 @@ export function registerProcedureTools(server: McpServer, ctx: ToolContext = {})
         "start_procedure_task で受け取った課題への答え（JSON）を提出する。Graphium がアプリと同じ検査" +
         "（形式の修復・見出しの言語・並列条件の畳み込み・組成シリーズの複製）を通し、名前を書庫の表記にそろえて、" +
         "手順ノートを新しく作る。直しが要るときは NEEDS_REVISION と直し方が返る（1 回だけ）ので、書き直して同じ taskId で出し直す。" +
+        "書庫に無い名前があると NEEDS_NAME_ALIGNMENT と名寄せの指示が返る（1 回だけ）ので、対応表を nameMapping に入れて同じ taskId で出し直す（output は省ける）。" +
         "作ったノートは会話の中にプレビューとして描かれる（対応しているクライアントのみ）。",
       inputSchema: {
         taskId: z.string().describe("start_procedure_task が返した taskId"),
-        output: z.string().describe("課題への答えの JSON（文字列のまま）"),
+        output: z
+          .string()
+          .optional()
+          .describe("課題への答えの JSON（文字列のまま）。NEEDS_NAME_ALIGNMENT のあとの出し直しでは省いてよい"),
+        nameMapping: z
+          .string()
+          .optional()
+          .describe("NEEDS_NAME_ALIGNMENT への答え: 新しい名前 → 既存の名前の対応表の JSON（文字列のまま。同じものが無ければ \"{}\"）"),
         model: z.string().optional().describe("手順を書いた LLM のモデル ID（例: claude-opus-5）。来歴に記録される"),
         sessionId: z.string().optional().describe("呼び出し側のセッション識別子"),
       },

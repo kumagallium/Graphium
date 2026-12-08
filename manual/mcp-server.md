@@ -432,7 +432,7 @@ You only ask — *"turn this paper into a procedure note"* — and the assistant
 What stays with Graphium:
 
 - **The app's checks.** If step headings are not in the language you asked for, if parallel conditions were folded into one step, or if the same chain of steps was copied once per sample, Graphium asks the assistant to fix it once, as the app retries once. The next answer is saved as it is.
-- **Your names.** A name that differs from one you already use only in spelling — case, hyphens, plurals — is changed to yours.
+- **Your names.** A name that differs from one you already use only in spelling — case, hyphens, plurals — is changed to yours. If new names are still left, Graphium asks the assistant once for the same name alignment the app asks its own model for (`calcining` and `Calcination` are the same operation, say), and names the assistant matches take the name you already use. Graphium only accepts names from the list of existing names, and refuses a match that drops a qualifier to reach a broader name — the same checks as [Aligning extracted names with your library](/materials-and-citations#aligning-extracted-names).
 - **Where it came from.** The note links to its source and is recorded as derived from it. It goes into the procedure folder, and into the material's folders.
 
 Things to know:
