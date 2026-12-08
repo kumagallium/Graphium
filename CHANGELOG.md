@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.210.4](https://github.com/kumagallium/Graphium/compare/v0.210.3...v0.210.4) - 2026-12-08
+
+- [fix] Carry custom block HTML and tool snapshots when sharing a note by @kumagallium in https://github.com/kumagallium/Graphium/pull/2227
+- [docs] Manual: figures, badges and roadmap rows for chart previews (v0.208.0) and charts from your assistant (v0.209.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2226
+- [feat] Add a shelf for custom blocks, and offer newer versions in blocks by @kumagallium in https://github.com/kumagallium/Graphium/pull/2229
+
 ## [v0.210.3](https://github.com/kumagallium/Graphium/compare/v0.210.2...v0.210.3) - 2026-12-08
 
 - [fix] Bring AI-written custom block HTML back to the block as a draft, and fold the code in chat by @kumagallium in https://github.com/kumagallium/Graphium/pull/2224
