@@ -121,8 +121,9 @@ function tableInfoOf(block: any, names: Map<string, string>): TableInfo | null {
 }
 
 /** 文書の中の、チャートの参照先にできる表の一覧（ブロック ID → 名前と列名） */
-function plottableTables(blocks: any[]): Map<string, TableInfo> {
-  const names = computeTableDisplayNames(blocks, () => "");
+function plottableTables(blocks: any[], captions: Record<string, string> = {}): Map<string, TableInfo> {
+  // 名前は計算ブロックが col("名前", …) で引く名前と同じ規則（キャプションが先）
+  const names = computeTableDisplayNames(blocks, (id) => captions[id] ?? "");
   const out = new Map<string, TableInfo>();
   const walk = (list: any[]) => {
     for (const b of list ?? []) {
@@ -139,11 +140,15 @@ function plottableTables(blocks: any[]): Map<string, TableInfo> {
  * read_for_edit に出す、表の「チャートにできる」の要約（ブロック ID → 1 行）。
  * 列名だけを出す（値は出さない）
  */
-export function describeTablesForAi(blocks: any[]): Map<string, string> {
+export function describeTablesForAi(blocks: any[], captions: Record<string, string> = {}): Map<string, string> {
   const out = new Map<string, string>();
   // 文書を 1 回だけ走査する（ブロックごとに呼ぶと、ブロック数 × 文書全体になる）
-  for (const [id, info] of plottableTables(blocks)) {
-    out.set(id, `table ${info.name ? q(info.name) : "(unnamed)"}, columns: [${columnList(info.columns)}] — to draw a chart from it, use propose_new_chart`);
+  for (const [id, info] of plottableTables(blocks, captions)) {
+    out.set(
+      id,
+      `table ${info.name ? q(info.name) : "(unnamed)"}, columns: [${columnList(info.columns)}] — to draw a chart from it, use propose_new_chart; ` +
+        "to calculate from it, use propose_calc",
+    );
   }
   return out;
 }

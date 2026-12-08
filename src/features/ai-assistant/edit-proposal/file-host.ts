@@ -121,6 +121,17 @@ export function createEditFileHost(deps: EditFileHostDeps): EditFileHost {
       return Array.isArray(blocks) ? blocks : null;
     },
 
+    async readCaptions(target) {
+      if (target.kind !== "note") return {};
+      const doc = await deps.loadNote(target.id);
+      const meta = doc?.pages?.[0]?.tableMeta ?? {};
+      const out: Record<string, string> = {};
+      for (const [id, m] of Object.entries(meta)) {
+        if (typeof m?.caption === "string" && m.caption.trim() !== "") out[id] = m.caption;
+      }
+      return out;
+    },
+
     async writeFile(target, blocks) {
       // ピーク・別ウィンドウの未保存を先に書き出させる。書き出せないまま残るなら書かない（後勝ちで巻き戻るため）
       if (target.kind === "note" && !(await deps.settleOpenEditors(target.id))) return "busy";

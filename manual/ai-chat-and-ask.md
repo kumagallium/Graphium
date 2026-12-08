@@ -346,6 +346,7 @@ What can be edited:
 | Other people's notes in a shared folder | No |
 | Blocks with links, @ mentions, math, and the like; tables and images | Can't be rewritten or deleted; you can add after them |
 | Charts | Their look and the columns each series plots can be changed (see "Asking for a chart look" below); they can't be rewritten or deleted as text |
+| Calculations | Their formulas can be rewritten (see "Asking for a calculation" below); they can't be rewritten or deleted as text |
 
 ### Asking for a chart look <Badge type="tip" text="Added in v0.185.0 (2026-12-03)" /> {#asking-for-a-chart-look}
 
@@ -387,6 +388,20 @@ If a note has a table, you can ask the chat for a figure even when there is no c
 What the AI receives is the tables' names and column names. In the chat beside a note, the note's text (tables included) is sent as before.
 
 The AI can't add a series to a chart that already exists. If you ask for more data, it suggests a new chart.
+
+### Asking for a calculation {#asking-for-a-calculation}
+
+If a note has tables, you can ask the chat to work numbers out from them ("convert the thermal diffusivity to thermal conductivity, fit it against temperature and bring it onto the ZEM temperatures, then calculate ZT"). The AI suggests a [Calculation](/notes-and-editor#calculations) block that reads the tables by name.
+
+- A **New calculation** card appears under the answer. It shows where the block goes, its name and the formulas as written
+- Before suggesting, the AI calculates the formulas once with the note's current tables. If a line can't be calculated (a misspelled column name, units that don't match), the AI fixes it first
+- Press **Apply** and the Calculation block is added to the note and shows its results right away. Change a value in a table and the results follow. **Undo** removes it
+- You can also ask for new formulas in a Calculation block that is already in the note ("make the fit cubic"). The card shows the old and the new formulas. If you changed the formulas after the suggestion was made, it is not applied
+- The AI is asked to put values you didn't give (a density, a heat capacity) on named lines with a placeholder and to say so in the answer. Replace those lines in the block after you apply
+
+What the AI receives is the tables' names and column names. In the chat beside a note, the note's text (tables included) is sent as before.
+
+If you run the same calculation again and again, keep the tables and the Calculation block as a [template](/notes-and-editor#reusing-a-calculation-table).
 
 ## The Composer (⌘K / Ctrl+K) {#the-composer-k}
 

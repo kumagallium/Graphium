@@ -1607,13 +1607,19 @@ type ScopeChat = {
         // (`propose_chart_style`): before / after are its `props.config`
         // JSON, and applying replaces only that prop. block = add a
         // non-text block after blockId: `after` is `{ type, props }` JSON for
-        // a registered kind (today only `chart`, from `propose_new_chart`),
-        // re-validated against the note when applied (its tables and
-        // columns must still exist; nothing but allow-listed settings)
-        op: "replace" | "insert" | "delete" | "chart" | "block";
+        // a registered kind (`chart` from `propose_new_chart`, `calc` from
+        // `propose_calc`), re-validated against the note when applied (a
+        // chart's tables and columns must still exist; nothing but
+        // allow-listed settings; a calc block keeps only `source` and `name`).
+        // calc = new formulas for an existing calc block (`propose_calc` with
+        // `block`): before is the formulas when suggested, after is
+        // `{ source, name? }` JSON; applying replaces `source` (and `name`),
+        // clears the `results` snapshot, and is refused as stale when the
+        // block's formulas changed since
+        op: "replace" | "insert" | "delete" | "chart" | "block" | "calc";
         blockId: string;
         before: string;
-        after?: string;                      // Markdown; replace / insert (chart: config JSON; block: { type, props } JSON)
+        after?: string;                      // Markdown; replace / insert (chart: config JSON; block: { type, props } JSON; calc: { source, name? } JSON)
       }[];
     }[];
     // Assistant messages only: panels of outside MCP servers (MCP Apps)

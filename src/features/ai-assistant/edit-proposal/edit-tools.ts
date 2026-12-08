@@ -3,20 +3,33 @@
 //   propose_edit:  変更を修正案として出す。その場では書き換えない（回答の下のカードで利用者が反映する）
 //   propose_chart_style: チャートの見た目（図の型の形）と、系列の列の選び直しを修正案として出す（同じカードに並ぶ）
 //   propose_new_chart: ノートの中の表から、新しいチャートを足す案を出す（同じカードに並ぶ）
+//   propose_calc: 計算ブロックを足す・既存の計算ブロックの式を書き直す案を出す（その場で一度評価し、エラーは AI に返す）
 // 番号は read_for_edit で読んだ時点のブロックに振る。propose_edit はその時点の本文を before に控え、
 // 反映するときに今の本文と照らす（edit-ops.ts）。
 
 import type { ChatEditChange, ChatEditProposal } from "../../../lib/document-types";
-import { getEditFileHost, readTargetBlocks, type EditTarget } from "./controller";
+import { getEditFileHost, readTargetBlocks, readTargetCaptions, type EditTarget } from "./controller";
 import { CHART_BLOCK_TYPE, buildChartStyleChange, buildNewChart, chartRawConfig, findBlockById, sameChartConfig } from "./chart-style";
 import { serializeNewBlock } from "./new-block";
+import {
+  CALC_BLOCK_TYPE,
+  calcReadTableIds,
+  calcTableNames,
+  checkCalcSource,
+  cleanCalcName,
+  describeCalcTrial,
+  normalizeCalcSource,
+  serializeCalcRewrite,
+  trialEvaluateCalc,
+} from "./calc-proposal";
 import { formatBlocksForAi, listBlocksForEdit, markdownToNewBlocks, type BlockForEdit } from "./edit-ops";
 
 export const READ_FOR_EDIT_TOOL = "read_for_edit";
 export const PROPOSE_EDIT_TOOL = "propose_edit";
 export const PROPOSE_CHART_STYLE_TOOL = "propose_chart_style";
 export const PROPOSE_NEW_CHART_TOOL = "propose_new_chart";
-export const EDIT_TOOL_NAMES = [READ_FOR_EDIT_TOOL, PROPOSE_EDIT_TOOL, PROPOSE_CHART_STYLE_TOOL, PROPOSE_NEW_CHART_TOOL] as const;
+export const PROPOSE_CALC_TOOL = "propose_calc";
+export const EDIT_TOOL_NAMES = [READ_FOR_EDIT_TOOL, PROPOSE_EDIT_TOOL, PROPOSE_CHART_STYLE_TOOL, PROPOSE_NEW_CHART_TOOL, PROPOSE_CALC_TOOL] as const;
 
 /** 1 回の提案で出せる変更の上限（カードが読み切れる量に抑える） */
 const MAX_CHANGES = 20;
@@ -63,7 +76,7 @@ export function createEditToolSession(opts: {
     // スキルの先頭の区切りの見出し（Prompt Template）は本文ではないので出さない
     const skip = new Set<string>();
     if (target.kind === "skill" && blocks[0]?.type === "heading") skip.add(blocks[0].id);
-    const list = listBlocksForEdit(blocks, skip);
+    const list = listBlocksForEdit(blocks, skip, target.kind === "note" ? await readTargetCaptions(target) : {});
     reads.set(keyOf(target), { target, blocks: new Map(list.map((b) => [b.handle, b])) });
     const kind = target.kind === "skill" ? "Skill" : "Note";
     const body = list.length > 0 ? formatBlocksForAi(list) : "(no blocks)";
@@ -227,6 +240,107 @@ export function createEditToolSession(opts: {
     );
   };
 
+  const proposeCalc = async (input: Record<string, unknown>): Promise<string> => {
+    const target = resolve(input.target);
+    if (typeof target === "string") return target;
+    if (target.kind !== "note") return "Error: a calculation can only be added to a note.";
+    const state = reads.get(keyOf(target));
+    if (!state) return `Error: call ${READ_FOR_EDIT_TOOL} for "${target.title}" first.`;
+    const clean = (v: unknown) => (typeof v === "string" ? v.trim().replace(/^\[|\]$/g, "") : "");
+    const source = normalizeCalcSource(typeof input.source === "string" ? input.source : "");
+    const bad = checkCalcSource(source);
+    if (bad) return `Error: ${bad}`;
+    const name = cleanCalcName(input.name);
+
+    // 書き直す計算ブロック（block）か、置く場所（after）
+    const blockHandle = clean(input.block);
+    const existing = blockHandle ? state.blocks.get(blockHandle) : undefined;
+    if (blockHandle && !existing) return `Error: unknown block "${safeHandle(blockHandle)}".`;
+    if (existing && existing.calcSource === undefined) return `Error: ${safeHandle(blockHandle)} is not a calc block.`;
+
+    const blocks = await readTargetBlocks(target);
+    if (!blocks) return `Error: could not read "${target.title}".`;
+    const captions = await readTargetCaptions(target);
+    if (existing) {
+      const live = findBlockById(blocks, existing.id);
+      if (!live || live.type !== CALC_BLOCK_TYPE) return `Error: ${safeHandle(blockHandle)} is gone. Call ${READ_FOR_EDIT_TOOL} again.`;
+      if (normalizeCalcSource(String(live.props?.source ?? "")) !== existing.calcSource) {
+        return `Error: the calc block changed after you read it. Call ${READ_FOR_EDIT_TOOL} again.`;
+      }
+    }
+
+    // 今の表で一度評価する。エラーの行があれば案は出さず、直させる
+    const trial = await trialEvaluateCalc(source, blocks, captions);
+    const results = describeCalcTrial(source, trial);
+    if (trial.errors.length > 0) {
+      const names = [...new Set(calcTableNames(blocks, captions).values())].slice(0, 20).map((n) => JSON.stringify(n)).join(", ");
+      return (
+        `Error: the formulas did not evaluate, so nothing was proposed. Fix these lines and call ${PROPOSE_CALC_TOOL} again:\n` +
+        trial.errors.map((e) => `  line ${e.line}: ${e.text}  → ${e.reason}`).join("\n") +
+        `\nTables you can read: ${names || "(none)"}. Use the table and column names exactly as ${READ_FOR_EDIT_TOOL} shows them.` +
+        (results ? `\nAll lines:\n${results}` : "")
+      );
+    }
+
+    const prevCount = (proposals.get(keyOf(target))?.changes ?? []).length;
+    if (prevCount >= MAX_CHANGES) return `Error: at most ${MAX_CHANGES} changes per answer.`;
+    const reason = typeof input.reason === "string" ? input.reason.trim().slice(0, 300) : "";
+    const prev = proposals.get(keyOf(target));
+
+    let change: ChatEditChange;
+    if (existing) {
+      if (existing.calcSource === source && (input.name === undefined || name === "")) {
+        return "Error: the formulas are the same as the current ones.";
+      }
+      change = {
+        id: crypto.randomUUID(),
+        op: "calc",
+        blockId: existing.id,
+        before: existing.calcSource ?? "",
+        after: serializeCalcRewrite(source, typeof input.name === "string" ? name : undefined),
+      };
+    } else {
+      // 置く場所: 指定が無ければ、式が読む最初の表のすぐ後ろ。表を読まない式なら after が要る
+      const tableIds = calcReadTableIds(source, calcTableNames(blocks, captions));
+      const afterHandle = clean(input.after);
+      let anchor: BlockForEdit | undefined;
+      if (afterHandle) {
+        anchor = state.blocks.get(afterHandle);
+        if (!anchor) return `Error: unknown block "${safeHandle(afterHandle)}" for after.`;
+      } else {
+        anchor = [...state.blocks.values()].find((b) => b.id === tableIds[0]);
+        if (!anchor) return "Error: after is required when the formulas read no table of the note.";
+      }
+      // 置けるのは、式が読む表の直後か、本文のあるブロックの直後（カードに場所を出せる所だけ）
+      if (!tableIds.includes(anchor.id) && anchor.markdown.trim() === "") {
+        return "Error: after must be one of the tables the formulas read, or a block with text.";
+      }
+      if (!findBlockById(blocks, anchor.id)) return `Error: the note changed after you read it. Call ${READ_FOR_EDIT_TOOL} again.`;
+      change = {
+        id: crypto.randomUUID(),
+        op: "block",
+        blockId: anchor.id,
+        before: anchor.markdown,
+        after: serializeNewBlock({ type: CALC_BLOCK_TYPE, props: { source, ...(name ? { name } : {}), tables: tableIds } }),
+      };
+    }
+    // 同じブロック（書き直し）・同じ場所（新規）への計算の案を出し直したときは、前の案を置き換える
+    const kept = (prev?.changes ?? []).filter(
+      (c) => !(c.blockId === change.blockId && (c.op === "calc" || (c.op === "block" && change.op === "block" && (c.after ?? "").includes(`"type":"${CALC_BLOCK_TYPE}"`)))),
+    );
+    proposals.set(keyOf(target), {
+      id: prev?.id ?? crypto.randomUUID(),
+      target,
+      ...(reason || prev?.reason ? { reason: reason || prev?.reason } : {}),
+      changes: [...kept, change],
+    });
+    return (
+      `Proposed ${existing ? "new formulas for the calc block" : "a new calc block"} in "${target.title}". Nothing has been changed yet: ` +
+      "the user sees the formulas as a card under your answer and chooses whether to apply them. " +
+      `Results with the note's current tables:\n${results || "  (no values)"}`
+    );
+  };
+
   return {
     toolNames: [...EDIT_TOOL_NAMES],
     async execute(name, input) {
@@ -235,6 +349,7 @@ export function createEditToolSession(opts: {
         if (name === PROPOSE_EDIT_TOOL) return await proposeEdit(input);
         if (name === PROPOSE_CHART_STYLE_TOOL) return await proposeChartStyle(input);
         if (name === PROPOSE_NEW_CHART_TOOL) return await proposeNewChart(input);
+        if (name === PROPOSE_CALC_TOOL) return await proposeCalc(input);
         return `Error: unknown tool ${name}.`;
       } catch (err) {
         return `Error: ${err instanceof Error ? err.message : String(err)}`;

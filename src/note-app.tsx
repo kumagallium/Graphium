@@ -7368,6 +7368,14 @@ function NoteEditorInner({
     const current = () => liveEditor(liveEditorRef.current) ?? liveEditor(editorRef.current);
     return registerLiveEditor(key, {
       read: () => structuredClone(current()?.document ?? []),
+      // 計算ブロックの案が表を引く名前を、ノートの中の計算ブロックと揃える（キャプションは注釈のストアにある）
+      captions: () => {
+        const out: Record<string, string> = {};
+        for (const [id, meta] of tableMetaStoreRef.current.metas) {
+          if (meta?.caption) out[id] = meta.caption;
+        }
+        return out;
+      },
       write: (blocks) => {
         const editor = current();
         if (!editor) throw new Error("editor is not available");

@@ -3202,6 +3202,24 @@ Notes:
   current note exactly as the model's `after` is. With only these tools the request keeps the chat's
   model (the agentic model override applies only when search tools are
   present).
+- **Calculations from the chat (`propose_calc`).** When the user asks for
+  numbers worked out from the note's tables (a derived property, a unit
+  conversion, a polynomial fit that brings two measurements onto the same
+  temperatures), the chat proposes a calc block instead of writing an HTML
+  calculator: the custom-block prompt sends table calculations here. The
+  tool (`edit-proposal/calc-proposal.ts`) evaluates the formulas once with
+  the calc engine against the note's current tables before proposing; if a
+  line fails, nothing is proposed and the failing lines, their errors and
+  the readable table names go back to the model to fix. Table names follow
+  the calc block's own rule (caption from `pages[0].tableMeta`, then the
+  data table's name, then the automatic `Table N`), so `read_for_edit` now
+  reads captions too (`readTargetCaptions`: the open editor's table-meta
+  store, or the saved note) and shows the same names. A new block is an
+  ordinary `op: "block"` of kind `calc` that keeps only `source` and
+  `name` (results are recomputed by the block once it is in the note); new
+  formulas for an existing calc block are `op: "calc"` and are refused as
+  stale when the block's formulas changed after the model read them. The
+  card shows the formulas as text.
 - **Agentic search in AI chat (experimental, off by default).** The
   retrieval above runs once, before the model starts. With
   `experimental.agenticSearch` on, Internal / External chats and the
