@@ -245,6 +245,12 @@ export type FileSidebarProps = {
    * プロセス → ラベル → すべてのノート（見出し兼フォルダの開閉）。比較ストーリー用に残す
    */
   notesOrder?: "tools-first" | "notes-first";
+  /**
+   * ラベルの節を左ナビに出さず、ステップの画面のチップに畳む（提案・2026-12-08）。
+   * 中身はステップとその中身（インプット・ツール・パラメータ・アウトプット）だけで、
+   * 「ステップ」が 2 か所に出ていたため。notes-first のときだけ効く
+   */
+  labelsInSteps?: boolean;
   /** 初期タブ。保存値より優先する（ストーリー・テスト用） */
   defaultTab?: SidebarTab;
 };
@@ -429,6 +435,7 @@ export function FileSidebar({
   onOpenSearch,
   layout = "tabs",
   notesOrder = "notes-first",
+  labelsInSteps = false,
   defaultTab,
 }: FileSidebarProps) {
   const meeting = useMeetingRecorder();
@@ -1810,7 +1817,7 @@ export function FileSidebar({
             // フォルダは最上位 8 件で止まる）。行（押すと画面）が先、開閉する見出しが後
             <>
               {notesFirstTopBlock}
-              {labelsBlock}
+              {!labelsInSteps && labelsBlock}
               {foldersOnlyBlock}
             </>
           ) : activeTab === "notes" ? (

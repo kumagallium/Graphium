@@ -2084,6 +2084,8 @@ export const ja: Record<string, string> = {
   "stepParams.origin.tool": "装置",
   "stepParams.origin.output": "生成物",
   "process.title": "ステップ",
+  "process.flows": "流れ",
+  "process.viewKinds": "ステップの見方",
   "process.search": "ステップ名で検索",
   "process.count": "{n} 件",
   "process.stepCount": "{n} ステップ",

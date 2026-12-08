@@ -39,6 +39,11 @@ export type ProcessGalleryViewProps = {
    * 差し替えられるようにする。未指定なら従来どおり process.fork。
    */
   forkLabel?: string;
+  /**
+   * 見出しの文言。ステップの画面の中で「流れ」として出すときに差し替える。
+   * 未指定なら従来どおり process.title。
+   */
+  title?: string;
 };
 
 type SortKey = "stepCount" | "modifiedAt" | "title";
@@ -59,6 +64,7 @@ export function ProcessGalleryView({
   onForkProcess,
   hideBack = false,
   forkLabel,
+  title,
 }: ProcessGalleryViewProps) {
   const t = useT();
   const [searchQuery, setSearchQuery] = useState("");
@@ -160,7 +166,7 @@ export function ProcessGalleryView({
                 {t("common.back")}
               </button>
             )}
-            <span className="text-sm font-semibold text-foreground">{t("process.title")}</span>
+            <span className="text-sm font-semibold text-foreground">{title ?? t("process.title")}</span>
             <span className="text-xs text-muted-foreground">
               {t("process.count", { n: String(filtered.length) })}
             </span>

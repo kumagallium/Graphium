@@ -2083,6 +2083,8 @@ export const en: Record<string, string> = {
   "stepParams.origin.tool": "tool",
   "stepParams.origin.output": "output",
   "process.title": "Steps",
+  "process.flows": "Flows",
+  "process.viewKinds": "Ways to view steps",
   "process.search": "Search by step name",
   "process.count": "{n}",
   "process.stepCount": "{n} steps",
