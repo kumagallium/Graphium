@@ -160,6 +160,12 @@ function renderPanel(
   );
 }
 
+// 偽タイマーに差し替わる前の実物。settle() が実 I/O（モジュールの読み込み）を待つのに使う
+const realSetTimeout = globalThis.setTimeout;
+/** settle() が 1 周で待つ実時間と、あきらめるまでの周回数（合わせて約 5 秒） */
+const SETTLE_TURN_MS = 5;
+const SETTLE_MAX_TURNS = 1000;
+
 /** debounce（600ms）と、その中で走る保存 Promise を消化する */
 async function advance(ms: number) {
   await act(async () => {
@@ -167,12 +173,41 @@ async function advance(ms: number) {
   });
 }
 
-/** クリック → 送信の Promise チェーンを流し切る */
+/** クリックして、同期の部分と microtask で進むところまで流す（送信の完了は待たない） */
 async function click(testId: string) {
   await act(async () => {
     screen.getByTestId(testId).click();
     await vi.advanceTimersByTimeAsync(0);
   });
+}
+
+/**
+ * 送信が終わる（loading が落ちる）まで待つ。
+ *
+ * 送信の経路は応答の後処理で citation-normalize を動的 import する。モジュールの
+ * 読み込みは実 I/O で、偽タイマーを進めても microtask を流しても終わるとは限らない
+ * （ファイルで最初の送信は未読み込みなので、負荷が高いと click の act を抜けたあとに
+ * 応答が積まれる）。「0 ms 進めれば終わっている」と仮定せず、終わったことを見て進む。
+ *
+ * 待つ間は act を開いたままイベントループを実時間で 1 周ずつ回す。読み込みの完了は
+ * その周回の中で届くので、続きの state 更新は必ず act の中で起きる（act の外で
+ * 見張ると、更新が act の外に落ちる）。画面は act を抜けたときに反映されるので、
+ * 1 周ごとに抜けて確かめる。
+ */
+async function settle() {
+  const isLoading = () => screen.getByTestId("loading").textContent !== "0";
+  for (let i = 0; i < SETTLE_MAX_TURNS && isLoading(); i++) {
+    await act(async () => {
+      await new Promise<void>((resolve) => realSetTimeout(resolve, SETTLE_TURN_MS));
+    });
+  }
+  expect(screen.getByTestId("loading").textContent).toBe("0");
+}
+
+/** クリックして、その送信の応答が積まれるまで待つ */
+async function send(testId: string) {
+  await click(testId);
+  await settle();
 }
 
 beforeEach(() => {
@@ -191,7 +226,7 @@ describe("共有エントリのチャット送信", () => {
     const p = makeProvider();
     const h = makeDeps(p.provider);
     renderPanel(h.deps);
-    await click("send");
+    await send("send");
 
     expect(h.calls).toHaveLength(1);
     const sent = h.calls[0].req.message;
@@ -208,8 +243,8 @@ describe("共有エントリのチャット送信", () => {
     const p = makeProvider();
     const h = makeDeps(p.provider);
     renderPanel(h.deps);
-    await click("send");
-    await click("send");
+    await send("send");
+    await send("send");
 
     expect(h.calls).toHaveLength(2);
     // 1 通目は session_id を持たない（サーバーが発行する）
@@ -228,7 +263,7 @@ describe("共有エントリのチャット送信", () => {
     const p = makeProvider();
     const h = makeDeps(p.provider);
     renderPanel(h.deps);
-    await click("send");
+    await send("send");
 
     expect(h.retrievals).toHaveLength(0);
     expect(h.calls[0].req.wiki_context).toBeUndefined();
@@ -239,7 +274,7 @@ describe("共有エントリのチャット送信", () => {
     const p = makeProvider();
     const h = makeDeps(p.provider);
     renderPanel(h.deps);
-    await click("send-internal");
+    await send("send-internal");
 
     expect(h.retrievals).toHaveLength(1);
     expect([...(h.retrievals[0].excludeIds ?? [])]).toEqual(["note-1"]);
@@ -252,7 +287,7 @@ describe("共有エントリのチャット送信", () => {
     const p = makeProvider();
     const h = makeDeps(p.provider);
     renderPanel(h.deps);
-    await click("send");
+    await send("send");
 
     expect(screen.getByTestId("msg-0").textContent).toBe("user:昇温速度は？");
     expect(screen.getByTestId("msg-1").textContent).toContain("assistant:5 ℃/min");
@@ -281,6 +316,7 @@ describe("共有エントリのチャット送信", () => {
       finishMarkdown(BODY_MARKDOWN);
       await vi.advanceTimersByTimeAsync(0);
     });
+    await settle();
     expect(h.calls).toHaveLength(1);
     expect(h.calls[0].req.message).toContain(BODY_MARKDOWN);
     expect(screen.getByTestId("loading").textContent).toBe("0");
@@ -317,7 +353,7 @@ describe("共有エントリのチャットの保存先", () => {
     const p = makeProvider();
     const h = makeDeps(p.provider);
     renderPanel(h.deps);
-    await click("send");
+    await send("send");
     await advance(600);
 
     const saved = p.store.get(sharedChatsKey("note-1")) as { messages: unknown[] }[];
@@ -332,7 +368,7 @@ describe("共有エントリのチャットの保存先", () => {
     const p = makeProvider();
     const h = makeDeps(p.provider);
     const first = renderPanel(h.deps);
-    await click("send");
+    await send("send");
     await advance(600);
     first.unmount();
 
