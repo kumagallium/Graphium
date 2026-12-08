@@ -21,7 +21,7 @@
 // - 配色は design.md のトークン（--color-*）のみを使う
 
 import { createReactBlockSpec } from "@blocknote/react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ArrowRightToLine, Calculator, Check, ChevronRight, ExternalLink, HelpCircle } from "lucide-react";
 import { AnchoredPortal } from "../../ui/anchored-portal";
 import {
@@ -52,6 +52,11 @@ import { computeTableDisplayNames } from "../../features/table-meta/auto-name";
 import { useTableMetaStoreOptional } from "../../features/table-meta/store";
 // BlockNote の render は React ツリー外でも呼ばれ得るため Context 不要の t を使う
 import { getLocale, t, useLocaleSubscription } from "../../i18n";
+import { setCalcTranslator } from "./engine";
+import { displayResult } from "./result-display";
+
+// エンジンの結果の文言（エラー・外挿の警告）を、利用者の言語で出す
+setCalcTranslator(t);
 
 /** 「?」の一覧から開くマニュアルの計算の節（言語ごと） */
 function calcManualUrl(): string {
@@ -89,6 +94,13 @@ export const CalcBlock = createReactBlockSpec(
       const [draft, setDraft] = useState(source);
       const [results, setResults] = useState<CalcLineResult[]>(() => parseCalcResults(savedResults));
       const [copiedLine, setCopiedLine] = useState<number | null>(null);
+      // 式と結果を目で結ぶ: 触れている行を左右まとめて薄く塗る
+      const [hoveredLine, setHoveredLine] = useState<number | null>(null);
+      // キーボードで表へ送るボタンに来た行（ボタンを見せる）
+      const [focusedLine, setFocusedLine] = useState<number | null>(null);
+      // 式の欄で右に続きがあるときだけ、右端をぼかす（結果の欄は行ごとに「…」で切る）
+      const resultsScrollRef = useRef<HTMLDivElement>(null);
+      const [sourceFade, setSourceFade] = useState(false);
       // 表参照の入力補完（table[ / col( の途中で表名・列名の候補を出す）
       const [suggest, setSuggest] = useState<CalcSuggestion | null>(null);
       const [suggestIndex, setSuggestIndex] = useState(0);
@@ -99,6 +111,7 @@ export const CalcBlock = createReactBlockSpec(
       // 書き戻し先ピッカー（⇥ で開く。表 → 列の 2 段選択）
       const [picker, setPicker] = useState<{ varName: string; tableName: string | null } | null>(null);
       const textareaRef = useRef<HTMLTextAreaElement>(null);
+      const sourceReadonlyRef = useRef<HTMLDivElement>(null);
       // 評価の順序が入れ替わっても古い結果で上書きしないための世代カウンタ
       const evalGen = useRef(0);
 
@@ -280,6 +293,27 @@ export const CalcBlock = createReactBlockSpec(
           if (id === blockId) return name;
         }
         return undefined;
+      };
+
+      const hasMoreRight = (el: HTMLElement | null) => !!el && el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+      const measureFades = () => {
+        setSourceFade(hasMoreRight(textareaRef.current ?? sourceReadonlyRef.current));
+      };
+      useLayoutEffect(measureFades);
+      useEffect(() => {
+        const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => measureFades());
+        if (resultsScrollRef.current) ro?.observe(resultsScrollRef.current);
+        if (textareaRef.current) ro?.observe(textareaRef.current);
+        return () => ro?.disconnect();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, []);
+      /** 式の欄の上の位置から行番号を出す（textarea は行ごとの要素を持たないため） */
+      const lineAtPointer = (el: HTMLElement, clientY: number) => {
+        const cs = getComputedStyle(el);
+        const lh = parseFloat(cs.lineHeight) || 22;
+        const y = clientY - el.getBoundingClientRect().top - (parseFloat(cs.paddingTop) || 0) + el.scrollTop;
+        const i = Math.floor(y / lh);
+        return i >= 0 && i < lines.length ? i : null;
       };
 
       // 入力から少し置いて評価。結果はスナップショットとして props にも保存する
@@ -503,8 +537,18 @@ export const CalcBlock = createReactBlockSpec(
                     }
                   }}
                   onBlur={() => setSuggest(null)}
-                  style={styles.textarea}
+                  onScroll={measureFades}
+                  onMouseMove={(e) => setHoveredLine(lineAtPointer(e.currentTarget, e.clientY))}
+                  onMouseLeave={() => setHoveredLine(null)}
+                  style={{ ...styles.textarea, ...(sourceFade ? styles.fadeRight : {}) }}
                 />
+                {/* 触れている行の帯（textarea の下に敷く） */}
+                {hoveredLine !== null && (
+                  <div
+                    aria-hidden
+                    style={{ ...styles.sourceHoverBand, top: `calc(6px + ${hoveredLine * LINE_HEIGHT}em)` }}
+                  />
+                )}
                 {suggest && suggest.items.length > 0 && (
                   <AnchoredPortal
                     anchor={sourceWrapRef.current}
@@ -564,52 +608,90 @@ export const CalcBlock = createReactBlockSpec(
                 )}
               </div>
             ) : (
-              <div data-calc-source style={styles.sourceReadonly}>
+              <div
+                data-calc-source
+                ref={sourceReadonlyRef}
+                onScroll={measureFades}
+                style={{ ...styles.sourceReadonly, ...(sourceFade ? styles.fadeRight : {}) }}
+              >
                 {lines.map((line, i) => (
-                  <div key={i} style={isCommentLine(line) ? styles.commentLine : styles.sourceLine}>
+                  <div
+                    key={i}
+                    onMouseEnter={() => setHoveredLine(i)}
+                    onMouseLeave={() => setHoveredLine(null)}
+                    style={{ ...(isCommentLine(line) ? styles.commentLine : styles.sourceLine), ...(hoveredLine === i ? styles.lineHover : {}) }}
+                  >
                     {line || " "}
                   </div>
                 ))}
               </div>
             )}
 
-            {/* 右: 行ごとの評価結果。クリックでコピーできる */}
+            {/* 右: 行ごとの評価結果（クリックでコピー）と、表へ送るボタンの列。
+                ボタンの列は横送りの外に置く（値がはみ出してもボタンが見えなくならない） */}
             {!empty && (
-              <div data-calc-results ref={pickerAnchorRef} style={styles.resultsColWrap}>
-              <div style={styles.resultsCol} aria-hidden={false}>
+              <div ref={pickerAnchorRef} style={styles.resultsColWrap}>
+              <div
+                data-calc-results
+                ref={resultsScrollRef}
+                style={styles.resultsCol}
+              >
                 {lines.map((line, i) => {
                   const r = results[i];
+                  const rowStyle = { ...styles.resultLine, ...(hoveredLine === i ? styles.lineHover : {}) };
+                  const hover = { onMouseEnter: () => setHoveredLine(i), onMouseLeave: () => setHoveredLine(null) };
                   if (!r || r.kind === "empty" || r.kind === "comment") {
-                    return <div key={i} style={styles.resultLine}>{" "}</div>;
+                    return <div key={i} style={rowStyle} {...hover}>{"\u00a0"}</div>;
                   }
                   if (r.kind === "error") {
                     return (
-                      <div key={i} style={{ ...styles.resultLine, ...styles.resultError }} data-tooltip={r.text}>
+                      <div key={i} style={{ ...rowStyle, ...styles.resultError }} data-tooltip={r.text} {...hover}>
                         {t("calc.errorMark")}
                       </div>
                     );
                   }
-                  const varName = editable ? assignedVariableOf(line) : null;
-                  const target = varName ? targets[varName] : undefined;
-                  const targetLabel = target
-                    ? `${tableNameOfId(target.tableBlockId) ?? "?"}.${target.column}`
-                    : undefined;
+                  // 長い配列は先頭と末尾だけ・桁も詰めて見せ、個数を添える（コピーは元の全体）
+                  const shown = displayResult(r.text ?? "");
                   return (
-                    <div key={i} style={{ ...styles.resultLine, ...styles.resultRow }}>
+                    <div key={i} style={{ ...rowStyle, ...styles.resultRow }} {...hover}>
                       <span
                         style={styles.resultValue}
-                        data-tooltip={r.detail ?? t("calc.clickToCopy")}
+                        // 欄に収まらず「…」で切れたときも読めるよう、縮めた値はツールチップにも出す
+                        data-tooltip={r.detail ?? (shown.count !== undefined ? `${shown.text}\n${t("calc.clickToCopy")}` : t("calc.clickToCopy"))}
                         onClick={() => copyResult(i, r.text ?? "")}
                       >
-                        {copiedLine === i ? t("calc.copied") : r.text || " "}
+                        {copiedLine === i ? t("calc.copied") : shown.text || "\u00a0"}
                       </span>
+                      {shown.count !== undefined && copiedLine !== i && (
+                        <span style={styles.resultCount}>{t("calc.resultCount", { n: shown.count.toLocaleString() })}</span>
+                      )}
                       {/* 値は出せたが鵜呑みにできない行（フィット範囲外の外挿など） */}
                       {r.warn && (
                         <span style={styles.resultWarn} data-tooltip={r.warn} role="img" aria-label={t("calc.warnMark")}>
                           <AlertTriangle size={12} strokeWidth={2} />
                         </span>
                       )}
-                      {editable && (
+                    </div>
+                  );
+                })}
+              </div>
+              {editable && (
+                <div style={styles.gutter}>
+                  {lines.map((line, i) => {
+                    const r = results[i];
+                    const hover = { onMouseEnter: () => setHoveredLine(i), onMouseLeave: () => setHoveredLine(null) };
+                    if (!r || r.kind !== "value") {
+                      return <div key={i} style={{ ...styles.gutterLine, ...(hoveredLine === i ? styles.lineHover : {}) }} {...hover} />;
+                    }
+                    const varName = assignedVariableOf(line);
+                    const target = varName ? targets[varName] : undefined;
+                    const targetLabel = target
+                      ? `${tableNameOfId(target.tableBlockId) ?? "?"}.${target.column}`
+                      : undefined;
+                    // 表へ送っている行は常に、ほかの行はその行に触れているとき・フォーカスのあるときだけ見せる
+                    const visible = !!target || hoveredLine === i || focusedLine === i || (!!varName && picker?.varName === varName);
+                    return (
+                      <div key={i} style={{ ...styles.gutterLine, ...(hoveredLine === i ? styles.lineHover : {}) }} {...hover}>
                         <button
                           type="button"
                           data-test="calc-writeback-btn"
@@ -618,6 +700,8 @@ export const CalcBlock = createReactBlockSpec(
                             targetLabel ??
                             (varName ? t("calc.writeToTable") : t("calc.writeToTableAutoName"))
                           }
+                          onFocus={() => setFocusedLine(i)}
+                          onBlur={() => setFocusedLine(null)}
                           onClick={() => {
                             if (varName) {
                               setPicker((cur) =>
@@ -638,18 +722,16 @@ export const CalcBlock = createReactBlockSpec(
                           style={{
                             ...styles.writebackBtn,
                             ...(target ? styles.writebackBtnActive : {}),
+                            opacity: visible ? 1 : 0,
                           }}
                         >
                           <ArrowRightToLine size={12} strokeWidth={2} />
-                          {target && targetLabel && (
-                            <span style={styles.writebackBtnText}>{targetLabel}</span>
-                          )}
                         </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
               {picker && (
                 <AnchoredPortal
                   anchor={pickerAnchorRef.current}
@@ -841,9 +923,13 @@ const styles: Record<string, React.CSSProperties> = {
     whiteSpace: "nowrap",
   },
   body: {
+    // 式と結果を 1 つの白い枠にまとめ、間は細い仕切りだけにする（枠の入れ子にしない）
     display: "flex",
-    gap: 12,
     alignItems: "stretch",
+    border: "1px solid var(--color-border)",
+    borderRadius: 6,
+    background: "var(--color-card)",
+    overflow: "hidden",
   },
   sourceWrap: {
     flex: 1,
@@ -854,11 +940,13 @@ const styles: Record<string, React.CSSProperties> = {
   textarea: {
     flex: 1,
     minWidth: 0,
+    position: "relative",
+    zIndex: 1,
     resize: "none",
-    padding: "6px 8px",
-    borderRadius: 6,
-    border: "1px solid var(--color-input)",
-    background: "var(--color-card)",
+    padding: "6px 10px",
+    border: "none",
+    borderRadius: 0,
+    background: "transparent",
     color: "var(--color-foreground)",
     fontFamily: mono,
     fontSize: 13,
@@ -870,9 +958,7 @@ const styles: Record<string, React.CSSProperties> = {
   sourceReadonly: {
     flex: 1,
     minWidth: 0,
-    padding: "6px 8px",
-    borderRadius: 6,
-    border: "1px solid transparent",
+    padding: "6px 10px",
     fontFamily: mono,
     fontSize: 13,
     lineHeight: LINE_HEIGHT,
@@ -891,35 +977,79 @@ const styles: Record<string, React.CSSProperties> = {
     maxWidth: "45%",
     position: "relative",
     display: "flex",
+    // 結果の側だけ、紙の色でごく薄く塗って式と分ける
+    borderLeft: "1px solid var(--color-border-subtle)",
+    background: "var(--paper-2)",
   },
   resultsCol: {
     flex: 1,
     minWidth: 0,
-    padding: "6px 8px",
-    borderRadius: 6,
-    background: "var(--color-card)",
-    border: "1px solid var(--color-border)",
+    padding: "6px 4px 6px 10px",
     fontFamily: mono,
     fontSize: 13,
     lineHeight: LINE_HEIGHT,
     textAlign: "right",
-    overflowX: "auto",
+    // 横には送らない。収まらない値は行ごとに「…」で切り、個数と警告の印は必ず見せる
+    overflow: "hidden",
   },
   resultLine: {
     whiteSpace: "pre",
     minHeight: `${LINE_HEIGHT}em`,
   },
   resultRow: {
+    // 右寄せは justify-content ではなく、先頭の値の margin-left: auto で行う。
+    // justify-content: flex-end だと、はみ出た分が左へ出て横スクロールでも届かない
     display: "flex",
     alignItems: "center",
-    justifyContent: "flex-end",
     gap: 4,
   },
   resultValue: {
+    marginLeft: "auto",
+    minWidth: 0,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
     color: "var(--color-primary)",
     cursor: "pointer",
   },
+  // 表へ送るボタンの列。横送りの外に固定する
+  gutter: {
+    flexShrink: 0,
+    width: 24,
+    padding: "6px 2px 6px 0",
+    fontSize: 13,
+    lineHeight: LINE_HEIGHT,
+  },
+  gutterLine: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    minHeight: `${LINE_HEIGHT}em`,
+  },
+  // 触れている行の帯（式の側・結果の側・ボタンの列で同じ色）
+  lineHover: {
+    background: "color-mix(in oklab, var(--color-primary) 7%, transparent)",
+  },
+  sourceHoverBand: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    fontSize: 13,
+    height: `${LINE_HEIGHT}em`,
+    background: "color-mix(in oklab, var(--color-primary) 7%, transparent)",
+    pointerEvents: "none",
+  },
+  // 右に続きがあるときの、右端のぼかし
+  fadeRight: {
+    maskImage: "linear-gradient(to right, #000 calc(100% - 28px), transparent)",
+    WebkitMaskImage: "linear-gradient(to right, #000 calc(100% - 28px), transparent)",
+  },
+  resultCount: {
+    flexShrink: 0,
+    fontSize: 11,
+    color: "var(--color-text-tertiary)",
+  },
   resultWarn: {
+    flexShrink: 0,
     display: "inline-flex",
     alignItems: "center",
     color: "var(--color-warning)",

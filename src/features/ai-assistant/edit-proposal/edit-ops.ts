@@ -13,6 +13,7 @@
 import { blockToMarkdown, parseMarkdownToBlocks } from "../../skill/skill-service";
 import { CHART_BLOCK_TYPE, applyChartChange, chartRawConfig, describeChartForAi, describeTablesForAi } from "./chart-style";
 import { buildNewBlock, newBlockRefs } from "./new-block";
+import { CALC_BLOCK_TYPE, cleanCalcName, normalizeCalcSource, parseCalcRewrite } from "./calc-proposal";
 
 /** 文字のブロックとして書き換えを許す種別 */
 const TEXT_BLOCK_TYPES = new Set(["paragraph", "heading", "bulletListItem", "numberedListItem", "quote"]);
@@ -22,7 +23,8 @@ const SAFE_STYLES = new Set(["bold", "code"]);
 
 // chart = チャートの見た目の変更（propose_chart_style）。before / after はブロックの props.config（JSON 文字列）
 // block = 文字以外のブロックを後ろに足す（new-block.ts に登録した種類だけ）。after は { type, props } の JSON 文字列
-export type EditOp = "replace" | "insert" | "delete" | "chart" | "block";
+// calc = 計算ブロックの式の書き直し（propose_calc）。before は読んだ時点の式、after は { source, name? } の JSON 文字列
+export type EditOp = "replace" | "insert" | "delete" | "chart" | "block" | "calc";
 
 export type BlockForEdit = {
   /** AI に見せる短い番号（b1 から文書順） */
@@ -42,6 +44,10 @@ export type BlockForEdit = {
   table?: string;
   /** チャートのブロックだけ: 読んだ時点の props.config（提案の時に、読んだ後に変わっていないかを見る） */
   chartConfig?: string;
+  /** 計算ブロックだけ: AI に見せる一言（名前と、書き直しの道具） */
+  calc?: string;
+  /** 計算ブロックだけ: 読んだ時点の式（書き直しの案の before。反映の前に今の式と比べる） */
+  calcSource?: string;
 };
 
 export type EditChangeInput = {
@@ -90,9 +96,14 @@ export function isRewritable(block: any): boolean {
  * AI に見せるブロックの一覧。文書順に b1, b2 … を振る。
  * skip に入れた ID（スキルの区切りの見出しなど）は一覧に出さない。
  */
-export function listBlocksForEdit(blocks: any[], skip: ReadonlySet<string> = new Set()): BlockForEdit[] {
+export function listBlocksForEdit(
+  blocks: any[],
+  skip: ReadonlySet<string> = new Set(),
+  /** 表のキャプション（ブロック ID → 名前）。計算ブロックが引く名前と揃えるために使う */
+  captions: Record<string, string> = {},
+): BlockForEdit[] {
   const out: BlockForEdit[] = [];
-  const tables = describeTablesForAi(blocks);
+  const tables = describeTablesForAi(blocks, captions);
   const walk = (list: any[], depth: number) => {
     for (const b of list ?? []) {
       if (!b || typeof b !== "object") continue;
@@ -107,6 +118,7 @@ export function listBlocksForEdit(blocks: any[], skip: ReadonlySet<string> = new
           depth,
           ...(b.type === CHART_BLOCK_TYPE ? { chart: describeChartForAi(b, blocks), chartConfig: chartRawConfig(b) } : {}),
           ...(tables.has(b.id) ? { table: tables.get(b.id) } : {}),
+          ...(b.type === CALC_BLOCK_TYPE ? describeCalcForAi(b) : {}),
         });
       }
       if (Array.isArray(b.children) && b.children.length > 0) walk(b.children, depth + 1);
@@ -116,16 +128,26 @@ export function listBlocksForEdit(blocks: any[], skip: ReadonlySet<string> = new
   return out;
 }
 
+/** 計算ブロックの、AI に見せる一言と読んだ時点の式 */
+function describeCalcForAi(b: any): Pick<BlockForEdit, "calc" | "calcSource"> {
+  const name = cleanCalcName(b?.props?.name);
+  return {
+    calc: `calc block${name ? ` ${JSON.stringify(name)}` : ""} — to change its formulas, use propose_calc with block set to this handle`,
+    calcSource: normalizeCalcSource(String(b?.props?.source ?? "")),
+  };
+}
+
 /** AI に渡す一覧の文字列（1 ブロック 1 行。子は字下げ） */
 export function formatBlocksForAi(list: BlockForEdit[]): string {
   return list
     .map((b) => {
       const indent = "  ".repeat(b.depth);
       // チャートは本文としては書き換えられないが、propose_chart_style で見た目を提案できる（read-only とは出さない）
-      const flags = [b.type, ...(b.rewritable || b.chart !== undefined ? [] : ["read-only"]), ...(b.hasChildren ? ["has children"] : [])];
+      // 計算ブロックも同じく、propose_calc で式を書き直せる
+      const flags = [b.type, ...(b.rewritable || b.chart !== undefined || b.calc !== undefined ? [] : ["read-only"]), ...(b.hasChildren ? ["has children"] : [])];
       const text = b.markdown ? b.markdown.replace(/\n/g, " ⏎ ") : "(empty)";
       const head = `${indent}[${b.handle} | ${flags.join(", ")}] ${text}`;
-      const extra = b.chart ?? b.table;
+      const extra = b.chart ?? b.table ?? b.calc;
       if (extra === undefined) return head;
       const detail = extra.split("\n").map((l) => `${indent}    ${l}`);
       return [head, ...detail].join("\n");
@@ -164,13 +186,32 @@ export function applyEditChange(blocks: any[], change: EditChangeInput): ApplyRe
     const r = applyChartChange(target, change, next);
     return r.ok ? { ok: true, blocks: next } : r;
   }
+  if (change.op === "calc") {
+    // 計算ブロックの式だけを置き換える。読んだ時点の式と今の式が違えば当てない（人の書き換えを消さない）
+    if (target.type !== CALC_BLOCK_TYPE) return { ok: false, reason: "not_rewritable" };
+    const rewrite = parseCalcRewrite(change.after);
+    if (!rewrite) return { ok: false, reason: "empty" };
+    // 保存された案は信頼しない（before が文字列でなければ古い案として扱う）
+    if (typeof change.before !== "string" || normalizeCalcSource(String(target.props?.source ?? "")) !== normalizeCalcSource(change.before)) {
+      return { ok: false, reason: "stale" };
+    }
+    // 結果のスナップショットは空にする（ブロックが今の表で計算し直して入れる）
+    const props = {
+      ...(target.props ?? {}),
+      source: rewrite.source,
+      results: "",
+      ...(rewrite.name !== undefined ? { name: rewrite.name } : {}),
+    };
+    hit.parent[hit.index] = { ...target, props };
+    return { ok: true, blocks: next };
+  }
   if (change.op === "block") {
     // 文字以外のブロックを後ろに足す。中身は種類ごとの検証（今の文書と照らす）を通ったものだけ。
     // 置く場所は、カードに出せる所だけ: 足すブロックが参照するブロック（チャートなら参照先の表）の直後か、
     // 本文のあるブロックの直後（案を出したときの本文と今の本文が同じこと。追加の案と同じ照合）
     const block = buildNewBlock(change.after, next);
     if (!block) return { ok: false, reason: "not_rewritable" };
-    if (!newBlockRefs(change.after).includes(change.blockId)) {
+    if (!newBlockRefs(change.after, next).includes(change.blockId)) {
       const own = normalizeForCompare(blockOwnMarkdown(target));
       if (own === "" || own !== normalizeForCompare(change.before)) return { ok: false, reason: "stale" };
     }

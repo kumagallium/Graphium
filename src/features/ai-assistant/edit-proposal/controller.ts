@@ -25,6 +25,8 @@ export type EditFileHost = {
   listSkills(): { id: string; title: string }[];
   /** 本文のブロック（pages[0].blocks）。読めなければ null */
   readFile(target: EditTarget): Promise<any[] | null>;
+  /** 表のキャプション（pages[0].tableMeta の caption。ブロック ID → 名前）。計算ブロックが引く表の名前を揃えるのに使う */
+  readCaptions?(target: EditTarget): Promise<Record<string, string>>;
   /**
    * 本文のブロックを差し替えて保存する（来歴に AI の編集として残す）。
    * サイドピーク・別ウィンドウの未保存の編集を書き出せない（書くと後勝ちで巻き戻る）ときは書かずに "busy"
@@ -39,6 +41,8 @@ export type EditFileHost = {
 /** 開いているエディタの口（NoteEditorInner が登録する） */
 export type LiveEditorWriter = {
   read(): any[];
+  /** 表のキャプション（ブロック ID → 名前）。開いているノートでは注釈のストアが正 */
+  captions?(): Record<string, string>;
   write(blocks: any[]): void;
 };
 
@@ -73,6 +77,17 @@ export async function readTargetBlocks(target: EditTarget): Promise<any[] | null
   const live = liveEditors.get(docKeyOf(target));
   if (live) return live.read();
   return fileHost ? fileHost.readFile(target) : null;
+}
+
+/** 対象の表のキャプション（ブロック ID → 名前）。読めなければ空 */
+export async function readTargetCaptions(target: EditTarget): Promise<Record<string, string>> {
+  const live = liveEditors.get(docKeyOf(target));
+  if (live) return live.captions?.() ?? {};
+  try {
+    return (await fileHost?.readCaptions?.(target)) ?? {};
+  } catch {
+    return {};
+  }
 }
 
 async function writeTargetBlocks(target: EditTarget, blocks: any[]): Promise<boolean | "busy"> {

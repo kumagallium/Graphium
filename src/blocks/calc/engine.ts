@@ -9,15 +9,37 @@
 // - `*` `/` `^` は列（1 次元の配列）に対して行ごとの演算にする（行列演算にはしない）
 
 import { loadMathJs } from "./mathjs-loader";
+import { CalcSizeError } from "./size-guard";
 import { createFitFunctions, formatBound, formatFit, isPolyFit } from "./fit";
 import type { UnitAdapter } from "./fit";
 import type { MathNode } from "mathjs";
-import { t } from "../../i18n";
+import { en } from "../../i18n/en";
 import type {
   TableColumnData,
   TableColumnsIndex,
   TableRowNamesIndex,
 } from "../../features/table-meta/types";
+
+// ── 文言 ─────────────────────────────────────────────
+// エンジンは i18n の本体（React・設定のモジュールにつながる）を読まない。Web Worker の中
+// （チャットの計算の案の試し評価）でも動かすため。画面側は計算ブロックの view が
+// setCalcTranslator で i18n の t を渡し、渡されるまで・Worker の中は英語の辞書で出す
+
+type Translate = (key: string, params?: Record<string, string>) => string;
+
+const englishTranslate: Translate = (key, params) => {
+  const text = (en as Record<string, string>)[key] ?? key;
+  return params ? text.replace(/\{(\w+)\}/g, (m, name: string) => params[name] ?? m) : text;
+};
+
+let translate: Translate = englishTranslate;
+
+/** 文言の引き方を差し替える（画面側の i18n の t を渡す） */
+export function setCalcTranslator(fn: Translate): void {
+  translate = fn;
+}
+
+const t: Translate = (key, params) => translate(key, params);
 
 export type CalcLineResult = {
   /** 元の行テキスト（表示は view 側が持つのでここでは判定材料のみ） */
@@ -141,21 +163,47 @@ function skipBlanksIn(math: Awaited<ReturnType<typeof loadMathJs>>, name: (typeo
  * 計算」を期待する（実際に col("表","投入量")/col("表","MW") と書いて ? になった）。
  * スカラーと単位付き数量では結果は変わらない（実測）。`.*` `./` `.^` と明示した式も
  * そのまま通る
+ *
+ * mathjs の transform は、置き換えたノードの中へは降りない。置き換えるときは引数も
+ * 自分で差し替える（`S * S * T` の内側の `S * S` が行列積＝内積のまま残り、
+ * 黙って違う値になっていた）
  */
 function toElementwise(math: Awaited<ReturnType<typeof loadMathJs>>, node: MathNode): MathNode {
   return node.transform((n) => {
     if (!math.isOperatorNode(n)) return n;
-    switch (n.fn) {
-      case "multiply":
-        return new math.OperatorNode(".*", "dotMultiply", n.args, n.implicit);
-      case "divide":
-        return new math.OperatorNode("./", "dotDivide", n.args, n.implicit);
-      case "pow":
-        return new math.OperatorNode(".^", "dotPow", n.args, n.implicit);
-      default:
-        return n;
-    }
+    const op = n.fn === "multiply" ? [".*", "dotMultiply"] : n.fn === "divide" ? ["./", "dotDivide"] : n.fn === "pow" ? [".^", "dotPow"] : null;
+    if (!op) return n;
+    const args = n.args.map((a) => toElementwise(math, a));
+    return new math.OperatorNode(op[0] as any, op[1] as any, args, n.implicit);
   });
+}
+
+/**
+ * 式から使わせない mathjs の関数。mathjs のインスタンスはアプリで 1 つを共有するので、
+ * 単位の定義（createUnit）や設定（config）を書き換えると、ほかの計算ブロックの値が
+ * 黙って変わる。文字列を式として評価する関数（evaluate / parse …）は、ほかの守りを
+ * くぐる入口になる。ノートは共有・取り込みされ、AI も式を書くので、式の側では塞ぐ
+ * （エンジン自身は JavaScript から math.parse を呼ぶので、インスタンスからは消さない）
+ */
+const DENIED_FUNCTIONS = new Set([
+  "import", "createUnit", "config", "evaluate", "parse", "compile", "parser", "chain", "typed",
+  "simplify", "simplifyConstant", "simplifyCore", "derivative", "rationalize", "resolve",
+  "leafCount", "symbolicEqual", "help", "reviver", "replacer",
+]);
+
+/** 式の中の使わせない名前（上の関数と、Unit・Parser などのクラス）。無ければ null */
+function deniedSymbolIn(math: Awaited<ReturnType<typeof loadMathJs>>, node: MathNode): string | null {
+  let found: string | null = null;
+  node.traverse((n) => {
+    if (found || !math.isSymbolNode(n)) return;
+    const name = n.name;
+    const isClass =
+      /^[A-Z]/.test(name) &&
+      Object.prototype.hasOwnProperty.call(math, name) &&
+      typeof (math as unknown as Record<string, unknown>)[name] === "function";
+    if (DENIED_FUNCTIONS.has(name) || isClass) found = name;
+  });
+  return found;
 }
 
 /**
@@ -188,6 +236,7 @@ function explainColumnAssignment(line: string): string | null {
  * 左辺に書けるのが変数名だけだと言えないと自力で抜けられない
  */
 function explainError(e: unknown): string {
+  if (e instanceof CalcSizeError) return t("calc.tooManyValues", { name: e.fn, max: e.max.toLocaleString("en-US") });
   const message = e instanceof Error ? e.message : String(e);
   if (/Invalid left hand side of assignment/.test(message)) return t("calc.errorAssignLeftSide");
   return message;
@@ -396,7 +445,10 @@ export async function evaluateSource(
     if (columnAssignment) return { kind: "error", text: columnAssignment };
     fit.resetExtrapolation();
     try {
-      const value = toElementwise(math, math.parse(trimmed)).compile().evaluate(scope);
+      const parsed = math.parse(trimmed);
+      const denied = deniedSymbolIn(math, parsed);
+      if (denied) return { kind: "error", text: t("calc.deniedFunction", { name: denied }) };
+      const value = toElementwise(math, parsed).compile().evaluate(scope);
       const result: CalcLineResult = { kind: "value", text: formatValue(math, value) };
       // 行に収まらない適用範囲は hover に逃がす（結果カラムは左が切れるため）
       if (isPolyFit(value)) result.detail = formatFit(value, t).detail;

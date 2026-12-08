@@ -9,6 +9,7 @@
 // 前提なら、機能の欠けによる「単位が計算できない」事故の方が高くつく。
 
 import type { MathJsInstance } from "mathjs";
+import { installSizeGuards } from "./size-guard";
 
 let mathPromise: Promise<MathJsInstance> | null = null;
 
@@ -20,6 +21,10 @@ export function loadMathJs(): Promise<MathJsInstance> {
         // BigNumber は単位計算との相性・表示の複雑さが増すだけなので number で運用
         number: "number",
       });
+      // 配列を作る関数に大きさの上限を付ける（ones(1e9) などでタブごと落ちないように。size-guard.ts）。
+      // math.import を使うので、import を塞ぐより先に入れる
+      // 状態を書き換える関数（createUnit・config など）は、式の側でエンジンが止める（engine.ts）
+      installSizeGuards(math as unknown as Parameters<typeof installSizeGuards>[0]);
       // ノート JSON 経由で式が共有され得るため、実行環境に触れる機能は塞ぐ
       // （mathjs 公式のセキュリティ推奨に従う。evaluate/parse は使うので残す）
       math.import(

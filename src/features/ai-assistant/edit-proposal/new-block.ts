@@ -9,6 +9,7 @@
 // 文字のブロック（段落・見出し・箇条書き・引用）は Markdown の追加（op: "insert"）で足すので、ここには登録しない。
 
 import { CHART_BLOCK_TYPE, newChartSourceIds, summarizeNewChart, validateNewChart, type NewChartSummary } from "./chart-style";
+import { CALC_BLOCK_TYPE, buildCalcProps, calcPayloadRefs } from "./calc-proposal";
 
 type T = (key: string, params?: Record<string, string>) => string;
 
@@ -16,13 +17,15 @@ type T = (key: string, params?: Record<string, string>) => string;
 export type NewBlockPayload = { type: string; props: Record<string, unknown> };
 
 /** カードに出す中身。種類が増えたら、この合併型に足す */
-export type NewBlockSummary = { kind: "chart"; chart: NewChartSummary };
+export type NewBlockSummary =
+  | { kind: "chart"; chart: NewChartSummary }
+  | { kind: "calc"; source: string; name: string };
 
 type NewBlockKind = {
   /** 検証して、足すブロックの props を返す。通らなければ null */
   build(props: Record<string, unknown>, blocks: any[]): Record<string, unknown> | null;
-  /** このブロックが参照するブロックの ID（その直後には、本文を照らさずに置ける） */
-  refs(props: Record<string, unknown>): string[];
+  /** このブロックが参照するブロックの ID（その直後には、本文を照らさずに置ける）。blocks があれば今の文書で確かめる */
+  refs(props: Record<string, unknown>, blocks?: any[]): string[];
   /** カードの題（翻訳キー） */
   labelKey: string;
   summarize(props: Record<string, unknown>, t: T): NewBlockSummary | null;
@@ -40,6 +43,20 @@ const KINDS: Record<string, NewBlockKind> = {
     labelKey: "editProposal.opNewChart",
     summarize(props, t) {
       return typeof props.config === "string" ? { kind: "chart", chart: summarizeNewChart(props.config, t) } : null;
+    },
+  },
+  // 計算ブロック（propose_calc）。式（source）と名前だけを持ち込み、結果は置いた時点の表で計算し直す
+  [CALC_BLOCK_TYPE]: {
+    build(props) {
+      return buildCalcProps(props);
+    },
+    refs(props, blocks) {
+      return calcPayloadRefs(props, blocks);
+    },
+    labelKey: "editProposal.opNewCalc",
+    summarize(props) {
+      const built = buildCalcProps(props);
+      return built ? { kind: "calc", source: built.source, name: built.name ?? "" } : null;
     },
   },
 };
@@ -75,9 +92,9 @@ export function buildNewBlock(after: string | undefined, blocks: any[]): any | n
 }
 
 /** 足すブロックが参照するブロックの ID（読めない案は空） */
-export function newBlockRefs(after: string | undefined): string[] {
+export function newBlockRefs(after: string | undefined, blocks?: any[]): string[] {
   const payload = parseNewBlock(after);
-  return payload ? KINDS[payload.type].refs(payload.props) : [];
+  return payload ? KINDS[payload.type].refs(payload.props, blocks) : [];
 }
 
 /** カードの題（翻訳キー）。読めない案は null */

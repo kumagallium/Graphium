@@ -639,6 +639,9 @@ export const ko: Record<string, string> = {
   "calc.fnGroup.math": "수학",
   "calc.fnGroup.fit": "근사",
   "calc.fnGroup.syntax": "문법",
+  "calc.tooManyValues": "{name}(으)로 만드는 값이 너무 많습니다({max}개까지)",
+  "calc.resultCount": "{n}개",
+  "calc.deniedFunction": "{name}은(는) 계산에서 사용할 수 없습니다",
   "calc.fn.col.sig": "col(\"table\", \"column\")",  // 영어 유지
   "calc.fn.col.desc": "이름을 붙인 표의 열 하나 읽기",
   "calc.fn.cell.sig": "cell(\"table\", \"row\", \"column\")",  // 영어 유지

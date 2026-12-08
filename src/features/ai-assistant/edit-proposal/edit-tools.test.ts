@@ -160,7 +160,7 @@ describe("書き換えの道具", () => {
   it("combineClientTools は名前で振り分ける", async () => {
     const other = { toolNames: ["search_my_knowledge"], execute: async () => "searched" };
     const c = combineClientTools(other, null, createEditToolSession({}));
-    expect(c.names).toEqual(["search_my_knowledge", "read_for_edit", "propose_edit", "propose_chart_style", "propose_new_chart"]);
+    expect(c.names).toEqual(["search_my_knowledge", "read_for_edit", "propose_edit", "propose_chart_style", "propose_new_chart", "propose_calc"]);
     expect(await c.execute("search_my_knowledge", {})).toBe("searched");
     expect(await c.execute("nope", {})).toMatch(/unknown tool/);
   });
@@ -378,7 +378,7 @@ describe("チャートの見た目の提案（propose_chart_style）", () => {
   });
 
   it("道具の名前に propose_chart_style が入る", () => {
-    expect(createEditToolSession({}).toolNames).toEqual(["read_for_edit", "propose_edit", "propose_chart_style", "propose_new_chart"]);
+    expect(createEditToolSession({}).toolNames).toEqual(["read_for_edit", "propose_edit", "propose_chart_style", "propose_new_chart", "propose_calc"]);
   });
 });
 
@@ -465,5 +465,137 @@ describe("新しいチャートの提案（propose_new_chart）", () => {
     expect(noisy).not.toContain("\n");
     expect(noisy).not.toContain('"IGNORE');
     expect(s.proposals()).toEqual([]);
+  });
+});
+
+describe("計算ブロックの提案（propose_calc）", () => {
+  const cell = (text: string) => [{ type: "text", text, styles: {} }];
+  const tableBlock = (id: string, rows: string[][]) => ({
+    id,
+    type: "table",
+    props: {},
+    content: { type: "tableContent", rows: rows.map((r) => ({ cells: r.map(cell) })) },
+    children: [],
+  });
+  // 熱拡散率の表（名前はキャプション＝注釈の層にある）と、電気特性の表（温度点が違う）
+  const thermal = tableBlock("t1", [
+    ["Temperature/C", "Diffusivity/(mm^2/s)"],
+    ["50", "6.9"],
+    ["200", "6.1"],
+    ["400", "5.4"],
+    ["600", "4.7"],
+  ]);
+  const electric = tableBlock("t2", [
+    ["T/C", "Seebeck(V/K)", "Resistivity(Ohm m)"],
+    ["100", "-2.0e-5", "3.6e-6"],
+    ["300", "-1.0e-5", "5.6e-6"],
+    ["500", "2.7e-5", "7.4e-6"],
+  ]);
+  const start = async (blocks: any[] = [para("a", "本文"), thermal, electric]) => {
+    files.set(
+      "n1",
+      makeDoc("熱電の記録", [], {}),
+    );
+    const doc = files.get("n1")!;
+    doc.pages[0] = { ...doc.pages[0], blocks, tableMeta: { t1: { caption: "熱拡散率" } } as any };
+    const s = createEditToolSession({ currentNoteId: "n1" });
+    const read = await s.execute("read_for_edit", { target: "this note" });
+    return { s, read };
+  };
+  const zt = [
+    "# 熱伝導率 κ = α ρ Cp",
+    "a = col(\"熱拡散率\", \"Diffusivity/(mm^2/s)\") * 1 mm^2/s",
+    "rho = 6.0 g/cm^3",
+    "cp = 0.45 J/(g K)",
+    "kappa = (a * rho * cp) to W/(m K)",
+    "# 電気特性の温度に揃える",
+    "f = polyfit(col(\"熱拡散率\", \"Temperature/C\"), kappa / (1 W/(m K)), 2)",
+    "kE = polyval(f, col(\"Table 1\", \"T/C\")) * 1 W/(m K)",
+    "S = col(\"Table 1\", \"Seebeck(V/K)\") * 1 V/K",
+    "r = col(\"Table 1\", \"Resistivity(Ohm m)\") * 1 ohm m",
+    "T = (col(\"Table 1\", \"T/C\") + 273.15) * 1 K",
+    "ZT = S .^ 2 .* T ./ (r .* kE)",
+  ].join("\n");
+
+  it("表の名前はキャプションを使い、計算の道具の案内が出る", async () => {
+    const { read } = await start();
+    expect(read).toContain('table "熱拡散率"');
+    expect(read).toContain('table "Table 1"');
+    expect(read).toContain("propose_calc");
+  });
+
+  it("熱拡散率 → 熱伝導率 → 多項式で揃えて ZT まで評価でき、反映すると表の後ろに計算ブロックが入る", async () => {
+    const { s } = await start();
+    const out = await s.execute("propose_calc", { target: "this note", source: zt, name: "ZT の計算" });
+    expect(out).toMatch(/^Proposed a new calc block/);
+    expect(out).toContain("line 12:");
+    expect(out).toMatch(/line 5: .*W \/ \(m K\)/);
+    const [p] = s.proposals();
+    expect(p.changes[0]).toMatchObject({ op: "block", blockId: "t1" });
+
+    let live = structuredClone(files.get("n1")!.pages[0].blocks);
+    registerLiveEditor("n1", {
+      read: () => structuredClone(live),
+      write: (b) => (live = structuredClone(b)),
+      captions: () => ({ t1: "熱拡散率" }),
+    });
+    await applyProposal(p, [p.changes[0].id]);
+    expect(live.map((b: any) => b.type)).toEqual(["paragraph", "table", "calc", "table"]);
+    expect(live[2].props).toEqual({ source: zt, results: "", name: "ZT の計算" });
+  });
+
+  it("評価できない行があれば案を出さず、行と読める表を返す", async () => {
+    const { s } = await start();
+    const out = await s.execute("propose_calc", { target: "this note", source: "x = col(\"熱拡散率\", \"無い列\")\ny = 1 g + 1 m" });
+    expect(out).toMatch(/^Error: the formulas did not evaluate/);
+    expect(out).toContain("line 1:");
+    expect(out).toContain("line 2:");
+    expect(out).toContain('"熱拡散率"');
+    expect(s.proposals()).toEqual([]);
+  });
+
+  it("既存の計算ブロックの式を書き直せる。読んだ後に式が変わっていれば当てない", async () => {
+    const calc = { id: "c1", type: "calc", props: { source: "x = 1 + 1", results: "", name: "" }, children: [] };
+    const { s, read } = await start([para("a", "本文"), thermal, calc]);
+    expect(read).toMatch(/\[b3 \| calc\]/);
+    const out = await s.execute("propose_calc", { target: "this note", block: "b3", source: "x = 2 + 2" });
+    expect(out).toMatch(/^Proposed new formulas/);
+    const [p] = s.proposals();
+    expect(p.changes[0]).toMatchObject({ op: "calc", blockId: "c1", before: "x = 1 + 1" });
+
+    let live = structuredClone(files.get("n1")!.pages[0].blocks);
+    registerLiveEditor("n1", { read: () => structuredClone(live), write: (b) => (live = structuredClone(b)) });
+    await applyProposal(p, [p.changes[0].id]);
+    expect(live[2].props).toMatchObject({ source: "x = 2 + 2", results: "" });
+
+    // 人が書き換えた後の古い案は当てない
+    const { s: s2 } = await start([para("a", "本文"), thermal, { ...calc }]);
+    await s2.execute("propose_calc", { target: "this note", block: "b3", source: "x = 3 + 3" });
+    const [p2] = s2.proposals();
+    live = structuredClone(files.get("n1")!.pages[0].blocks);
+    live[2].props.source = "x = 5";
+    await applyProposal(p2, [p2.changes[0].id]);
+    expect(live[2].props.source).toBe("x = 5");
+  });
+
+  it("計算ブロックでない番号・表を読まない式で after 無し・空の式・スキルは断る", async () => {
+    const { s } = await start();
+    expect(await s.execute("propose_calc", { target: "this note", block: "b2", source: "x = 1" })).toMatch(/not a calc block/);
+    expect(await s.execute("propose_calc", { target: "this note", source: "x = 1" })).toMatch(/after is required/);
+    expect(await s.execute("propose_calc", { target: "this note", source: "x = 1", after: "b1" })).toMatch(/^Proposed/);
+    expect(await s.execute("propose_calc", { target: "this note", source: "   " })).toMatch(/empty/);
+    expect(await s.execute("propose_calc", { target: "skill: 記録の書き方", source: "x = 1" })).toMatch(/only be added to a note/);
+  });
+});
+
+describe("計算の案の出し直し", () => {
+  it("計算ブロックの後ろに新しい計算を足しても、そのブロックの書き直しの案は消えない", async () => {
+    const calc = { id: "c1", type: "calc", props: { source: "x = 1", results: "" }, children: [] };
+    files.set("n1", makeDoc("計算", [para("a", "本文"), calc]));
+    const s = createEditToolSession({ currentNoteId: "n1" });
+    await s.execute("read_for_edit", { target: "this note" });
+    await s.execute("propose_calc", { target: "this note", block: "b2", source: "x = 2" });
+    expect(await s.execute("propose_calc", { target: "this note", source: "y = 3", after: "b1" })).toMatch(/^Proposed/);
+    expect(s.proposals()[0].changes.map((c) => c.op)).toEqual(["calc", "block"]);
   });
 });

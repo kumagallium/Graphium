@@ -5,6 +5,7 @@
 // - 1 枚 = 1 つの対象（ノート・スキル）。中に変更（置き換え・追加・削除）を並べる
 // - チャートの見た目の提案（op: "chart"）は、前後の本文ではなく「変わる点」の箇条を出す。
 //   列の割り当てが変わるものは別枠で目立たせる（値はすべてテキストとして描く）
+// - 計算ブロックの案（新しい計算ブロック・既存の式の書き直し、op: "block" / "calc"）は、式をそのまま等幅で出す
 // - 状態: 未決 → 反映済み / やめた / 古い（案を出した後に本文が変わった）/ 失敗
 // - 「すべて反映」は未決の変更だけをまとめて反映する
 // - チャートの案（新しいチャート・見た目の変更）は、表のデータが渡されていれば実物の図を出し、
@@ -18,7 +19,8 @@ import type { ChatEditChange, ChatEditProposal } from "../../../lib/document-typ
 import { parseChartBlockConfig, serializeChartBlockConfig, type ChartBlockConfig } from "../../../blocks/chart/chart-config";
 import { ChartPreview } from "../../../blocks/chart/preview";
 import { newChartConfigOf, newChartSourceIds, summarizeChartChange, withNewChartConfig, type ChartCardTable } from "./chart-style";
-import { newBlockLabelKey, summarizeNewBlock } from "./new-block";
+import { newBlockLabelKey, newBlockRefs, summarizeNewBlock } from "./new-block";
+import { parseCalcRewrite } from "./calc-proposal";
 
 /** busy = サイドピーク・別ウィンドウの未保存の編集を書き出せず、書かなかった。もう一度押せる */
 export type EditProposalStatus = "pending" | "applied" | "declined" | "stale" | "failed" | "busy";
@@ -175,6 +177,8 @@ function ChangeRow({
         ? "editProposal.opInsert"
         : change.op === "chart"
           ? "editProposal.opChart"
+          : change.op === "calc"
+            ? "editProposal.opCalc"
           : change.op === "block"
             ? (newBlockLabelKey(change.after) ?? "editProposal.opInsert")
             : "editProposal.opDelete",
@@ -208,10 +212,11 @@ function ChangeRow({
       )}
       {withPreview && <ChartCardPreview configRaw={chartRaw!} tables={chartTables!} onChange={editChart} />}
       {change.op === "chart" && <ChartChangeBody before={change.before} after={change.after ?? ""} />}
+      {change.op === "calc" && <CalcChangeBody before={change.before} after={change.after} />}
       {change.op === "block" && (
         <NewBlockBody after={change.after} blockId={change.blockId} before={change.before} withPreview={withPreview} />
       )}
-      {change.op !== "insert" && change.op !== "chart" && change.op !== "block" && change.before !== undefined && (
+      {change.op !== "insert" && change.op !== "chart" && change.op !== "block" && change.op !== "calc" && change.before !== undefined && (
         <Block tone="before" label={t("editProposal.before")} text={change.before} strike={change.op === "delete"} />
       )}
       {change.op === "insert" && change.before !== undefined && (
@@ -219,7 +224,7 @@ function ChangeRow({
           {t("editProposal.insertAfter", { text: oneLine(change.before) })}
         </p>
       )}
-      {change.op !== "delete" && change.op !== "chart" && change.op !== "block" && change.after !== undefined && (
+      {change.op !== "delete" && change.op !== "chart" && change.op !== "block" && change.op !== "calc" && change.after !== undefined && (
         <Block tone="after" label={t("editProposal.after")} text={change.after} />
       )}
     </div>
@@ -269,6 +274,9 @@ function NewBlockBody({
   const t = useT();
   const summary = summarizeNewBlock(after, t);
   if (!summary) return <p className="px-2 pb-1 text-xs text-muted-foreground">{t("editProposal.statusFailed")}</p>;
+  if (summary.kind === "calc") {
+    return <NewCalcBody source={summary.source} name={summary.name} blockId={blockId} before={before} after={after} />;
+  }
   const { series, settings } = summary.chart;
   // 置く場所: 使う表の直後か、本文のあるブロックの直後（反映もこの 2 つしか通さない）
   const at = series.findIndex((s) => s.sourceBlockId === blockId);
@@ -303,6 +311,50 @@ function NewBlockBody({
         </div>
       )}
     </>
+  );
+}
+
+/** 新しい計算ブロックの案: 置く場所・名前・式 */
+function NewCalcBody({ source, name, blockId, before, after }: { source: string; name: string; blockId: string; before?: string; after?: string }) {
+  const t = useT();
+  // 置く場所: 式が読む表の直後か、本文のあるブロックの直後（反映もこの 2 つしか通さない）
+  const readsAnchor = newBlockRefs(after).includes(blockId);
+  const place = readsAnchor ? t("editProposal.newCalcAfterTable") : t("editProposal.insertAfter", { text: oneLine(before ?? "") });
+  return (
+    <div className="bg-emerald-50 px-2 py-1.5 dark:bg-emerald-950/30">
+      <p className="truncate pb-1 text-xs text-muted-foreground" title={place}>{place}</p>
+      {name && <p className="break-words pb-1 text-xs font-medium text-foreground">{name}</p>}
+      <CalcSource text={source} />
+    </div>
+  );
+}
+
+/** 既存の計算ブロックの式の書き直し: 前の式と後の式 */
+function CalcChangeBody({ before, after }: { before: string; after?: string }) {
+  const t = useT();
+  const next = parseCalcRewrite(after);
+  if (!next) return <p className="px-2 pb-1 text-xs text-muted-foreground">{t("editProposal.statusFailed")}</p>;
+  return (
+    <>
+      <div className="flex gap-2 bg-red-50 px-2 py-1.5 dark:bg-red-950/30">
+        <span className="w-6 shrink-0 pt-px text-[11px] text-muted-foreground">{t("editProposal.before")}</span>
+        <CalcSource text={before} />
+      </div>
+      <div className="flex gap-2 bg-emerald-50 px-2 py-1.5 dark:bg-emerald-950/30">
+        <span className="w-6 shrink-0 pt-px text-[11px] text-muted-foreground">{t("editProposal.after")}</span>
+        <div className="min-w-0 flex-1">
+          {next.name && <p className="break-words pb-1 text-xs font-medium text-foreground">{next.name}</p>}
+          <CalcSource text={next.source} />
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** 式は等幅でそのまま（値はテキストとして描く） */
+function CalcSource({ text }: { text: string }) {
+  return (
+    <pre className="min-w-0 flex-1 overflow-x-auto whitespace-pre font-mono text-[11px] leading-snug text-foreground">{text}</pre>
   );
 }
 

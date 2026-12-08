@@ -96,6 +96,30 @@ export const Weighing: StoryObj = {
   ),
 };
 
+// 列のような長い結果。先頭 2 個・…・末尾 1 個と個数で見せ、はみ出しても横に送れる
+const LONG_RESULTS_SOURCE = [
+  "# 温度の列（℃）と、そこから出す値",
+  "T = 50:50:800",
+  "TK = T + 273.15",
+  "a = (7.2 - T / 200) * 1 mm^2/s",
+  "kappa = (a * 3.7 g/cm^3 * 0.62 J/(g K)) to W/(m K)",
+  "count(T)",
+].join("\n");
+
+export const LongResults: StoryObj = {
+  name: "長い結果（列の計算）",
+  render: () => (
+    <EditorProviders>
+      <div style={{ maxWidth: 800, border: "1px solid #e5e7eb", borderRadius: 12 }}>
+        <SandboxEditor
+          blocks={[calcBlock]}
+          initialContent={[{ type: "calc", props: { source: LONG_RESULTS_SOURCE, results: "" } }]}
+        />
+      </div>
+    </EditorProviders>
+  ),
+};
+
 export const Empty: StoryObj = {
   name: "空の状態",
   render: () => (

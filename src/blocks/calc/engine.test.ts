@@ -281,6 +281,22 @@ describe("多項式フィットで測定温度をそろえる", () => {
     expect(lines[2].text).toBe("[32400, 10000]");
   });
 
+  it("3 つ以上つないだ * / ^ も、内側まで同じ行の値どうしで計算する", async () => {
+    // ZT = S^2 T / (ρ κ) のような式。内側の S * S が内積のスカラー（行列積）のまま残り、
+    // 黙って違う値になっていた（外側の演算子だけが行ごとに置き換わっていた）
+    const tables = {
+      t: { S: { values: [2, 3] }, T: { values: [10, 100] }, r: { values: [4, 5] } },
+    };
+    const source = [
+      'col("t","S") * col("t","S") * col("t","T")',
+      'col("t","T") / (col("t","r") * col("t","S"))',
+      '(col("t","S") * col("t","r")) ^ 2',
+      'col("t","S") ^ 2 * col("t","T") / col("t","r")',
+    ].join("\n");
+    const { lines } = await evaluateSource(source, tables);
+    expect(lines.map((r) => r.text)).toEqual(["[40, 900]", "[1.25, 6.6666667]", "[64, 225]", "[10, 180]"]);
+  });
+
   it("単位の揃った列どうしの割り算は、単位も行ごとに付く", async () => {
     const tables = {
       "表 1": {
@@ -525,5 +541,74 @@ describe("書き戻しで飛ばす基準行の検算", () => {
       ref,
     );
     expect(referenceMismatches).toEqual([]);
+  });
+});
+
+describe("式から使わせない関数", () => {
+  it("単位の定義・設定の書き換え・文字列の評価・クラスは使えず、ほかの計算は変わらない", async () => {
+    const source = [
+      'createUnit("kg", "1 g", {override: true})',
+      'config({number: "BigNumber"})',
+      'evaluate("createUnit(\\"abc\\")")',
+      'f = createUnit',
+      'Unit',
+      "1 kg to g",
+      "0.1 + 0.2",
+    ].join("\n");
+    const { lines } = await evaluateSource(source);
+    expect(lines.slice(0, 5).map((l) => l.kind)).toEqual(["error", "error", "error", "error", "error"]);
+    expect(lines[5].text).toBe("1000 g");
+    expect(lines[6].text).toBe("0.3");
+  });
+});
+
+describe("配列を作る関数の大きさの上限", () => {
+  it("大きすぎる配列は作る前に止め、ほかの行は計算を続ける", { timeout: 20_000 }, async () => {
+    const source = [
+      "sum(ones(1e9))",
+      "x = 1:1e9",
+      "zeros(1e5, 1e5)",
+      "identity(1e4)",
+      "size(random([1e5, 1e5]))",
+      // 上限の手前の配列は作れるが、つなげて上限を超えるところで止まる
+      "count(concat(ones(3e6), ones(3e6)))",
+      "count(ones(3e6))",
+      "1 + 1",
+    ].join("\n");
+    const { lines } = await evaluateSource(source);
+    expect(lines.slice(0, 5).map((l) => l.kind)).toEqual(["error", "error", "error", "error", "error"]);
+    expect(lines[0].text).toMatch(/ones/);
+    expect(lines[5]).toMatchObject({ kind: "error" });
+    expect(lines[5].text).toMatch(/concat/);
+    expect(lines[6].text).toBe("3e+6");
+    expect(lines[7].text).toBe("2");
+  });
+
+  it("ふだんの範囲・添字・行列は、包む前と同じ結果になる", async () => {
+    const source = [
+      "1:5",
+      "2:2:9",
+      "x = [1, 2, 3]",
+      "x[2:3]",
+      "mean(1:4)",
+      "concat([[1], [2]], [[3], [4]], 2)",
+      "identity(2)",
+      "resize([1, 2], [4], 9)",
+      "diag([1, 2])",
+      "size(zeros(2, 3))",
+    ].join("\n");
+    const { lines } = await evaluateSource(source);
+    expect(lines.filter((l) => l.kind !== "empty").map((l) => l.text)).toEqual([
+      "[1, 2, 3, 4, 5]",
+      "[2, 4, 6, 8]",
+      "[1, 2, 3]",
+      "[2, 3]",
+      "2.5",
+      "[[1, 3], [2, 4]]",
+      "[[1, 0], [0, 1]]",
+      "[1, 2, 9, 9]",
+      "[[1, 0], [0, 2]]",
+      "[2, 3]",
+    ]);
   });
 });

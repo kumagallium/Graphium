@@ -228,6 +228,7 @@ describe("カードの中身", () => {
     const after = change(okConfig([{ ...s1, errorColumn: "gamma" }, s2], { config: { xAxisDetail: { inverse: true } } })).after;
     expect(newBlockLabelKey(after)).toBe("editProposal.opNewChart");
     const summary = summarizeNewBlock(after, t)!;
+    if (summary.kind !== "chart") throw new Error("chart summary expected");
     expect(summary.chart.series).toEqual([
       { label: t("editProposal.chartSeries", { n: "1" }), sourceBlockId: "t1", x: "alpha", y: "beta", error: "gamma" },
       { label: t("editProposal.chartSeries", { n: "2" }), sourceBlockId: "t2", x: "delta", y: "epsilon" },

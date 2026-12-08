@@ -169,6 +169,19 @@ describe("書き換えの道具", () => {
     expect(clientToolsPrompt(names.slice(0, 3))).not.toContain("propose_new_chart");
   });
 
+  it("計算の道具は許可され、表の計算は HTML ではなく計算ブロックへ向ける", () => {
+    const names = ["read_for_edit", "propose_edit", "propose_calc"];
+    expect(normalizeClientTools(names)).toEqual(names);
+    const prompt = clientToolsPrompt(names);
+    expect(prompt).toMatch(/call propose_calc/);
+    expect(prompt).toMatch(/prefer it over an HTML calculator/);
+    // カスタムブロック（HTML）の節も、表の計算には使わないと書く
+    expect(prompt).toMatch(/do not use it for calculations from the note's tables/);
+    expect(CLIENT_TOOL_DEFS.propose_calc.inputSchema.required).toEqual(["target", "source"]);
+    expect(CLIENT_TOOL_DEFS.propose_calc.description).toMatch(/polyfit/);
+    expect(clientToolsPrompt(["read_for_edit", "propose_edit"])).not.toContain("call propose_calc");
+  });
+
   it("検索の道具と一緒なら両方の節を足す", () => {
     const prompt = clientToolsPrompt(["search_my_knowledge", "read_my_page", "read_for_edit", "propose_edit"]);
     expect(prompt).toContain("## Searching the user's Graphium");

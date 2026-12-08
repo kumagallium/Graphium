@@ -223,6 +223,7 @@ The versions that have included a security fix so far, newest first:
 
 | Version | Date | Applies to | What changed |
 |---|---|---|---|
+| v0.211.0 | 2026-12-08 | All | Formulas in Calculation blocks can no longer change the unit definitions or settings that all Calculation blocks share, or build arrays large enough to crash the app |
 | v0.200.0 | 2026-12-07 | All | When the chat AI uses an external tool (MCP), tools that send to a URL and tools that changed since last time are now confirmed before they run, even when declared read-only |
 | v0.183.1 | 2026-12-02 | All | Exporting notes as Markdown (one note, many notes, copying or quoting to AI) no longer loads the images written in them from the web |
 | v0.177.5 | 2026-12-01 | Windows | Updated the component that starts external tools (cross-spawn) to a version with a vulnerability fixed |

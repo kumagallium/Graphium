@@ -278,10 +278,47 @@ export const CLIENT_TOOL_DEFS: Record<string, { description: string; inputSchema
       additionalProperties: false,
     },
   },
+  propose_calc: {
+    description:
+      "Suggest a calc block (Graphium's calculation block) for a note you read with read_for_edit, or new formulas for a calc block " +
+      "that is already in the note (set `block` to its handle). Use it whenever the user wants numbers calculated, especially from " +
+      "the note's tables (unit conversions, derived quantities, fits, figures of merit). This does NOT change anything: the tool " +
+      "evaluates the formulas once with the note's current tables; if a line fails, nothing is proposed and you get the errors to fix. " +
+      "Otherwise the user sees the formulas as a card under your answer and adds or skips them. " +
+      "Formula syntax (mathjs): one expression per line, `name = expression` to keep a value; lines starting with # or // are comments. " +
+      "Units: write them after numbers (`5 g`, `298 K`, `6.9 mm^2/s`), convert with `to` (`kappa to W/(m K)`, also works on columns); " +
+      "convert a derived quantity to its usual unit with `to` so the result reads well (`kappa = (a * rho * cp) to W/(m K)`). " +
+      "Read a table column with col(\"table name\", \"column name\") — names exactly as read_for_edit shows them (\"table …, columns: […]\"); " +
+      "a column is a vector, and vectors combine row by row with + - * / ^ (.* ./ .^ mean the same). " +
+      "Table cells usually have no units: attach them by multiplying (`a = col(\"t\", \"Diffusivity\") * 1 mm^2/s`), and divide by a unit to get plain numbers. " +
+      "Degrees Celsius: convert to kelvin with `T = col(\"t\", \"Temp\") + 273.15` (plain numbers) before using T in a formula. " +
+      "Read one cell with cell(\"table\", \"row name in the first column\", \"column\"). Aggregates: sum, mean, median, min, max, std, count. " +
+      "Math: sqrt, abs, exp, log, log10, round. Fits: f = polyfit(x, y, degree) fits a polynomial (it keeps x and y units); " +
+      "polyval(f, x2) evaluates it at other x values (for example to bring two measurements taken at different temperatures onto the same " +
+      "temperatures); r2(f) is R²; coeffs(f) lists coefficients; linspace(start, end, n) makes evenly spaced values. " +
+      "Keep intermediate quantities as their own named lines so the user can check each step, and add a short # comment above each group. " +
+      "Do not write HTML, JavaScript or a custom block for a calculation that these formulas can express. " +
+      "The block is placed right after the first table the formulas read, unless `after` names another block. " +
+      "In your reply, explain the calculation in the user's words and mention any assumption (densities, units, fit degree); " +
+      "do not mention block handles or tool names.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        target: { type: "string", minLength: 1, maxLength: 300, description: "Same target string you passed to read_for_edit" },
+        source: { type: "string", minLength: 1, maxLength: 6000, description: "The formulas, one per line (at most 60 lines)" },
+        name: { type: "string", maxLength: 80, description: "Optional short name shown on the block, in the user's language" },
+        block: { type: "string", description: "Handle of an existing calc block to rewrite (from read_for_edit). Omit to add a new one" },
+        after: { type: "string", description: "Optional handle of the block to place a new calc block after" },
+        reason: { type: "string", maxLength: 300, description: "One or two sentences on why, in the user's language" },
+      },
+      required: ["target", "source"],
+      additionalProperties: false,
+    },
+  },
 };
 
 /** 書き換えの道具（検索の節とは別の節で使い方を書く） */
-const EDIT_TOOLS = ["read_for_edit", "propose_edit", "propose_chart_style", "propose_new_chart"];
+const EDIT_TOOLS = ["read_for_edit", "propose_edit", "propose_chart_style", "propose_new_chart", "propose_calc"];
 
 /** 既知の道具名だけを残す（重複も除く） */
 export function normalizeClientTools(names: unknown): string[] {
@@ -301,6 +338,7 @@ export function clientToolsPrompt(names: string[]): string {
     const parts = [EDIT_TOOLS_PROMPT];
     if (names.includes("propose_chart_style")) parts.push(CHART_STYLE_PROMPT);
     if (names.includes("propose_new_chart")) parts.push(NEW_CHART_PROMPT);
+    if (names.includes("propose_calc")) parts.push(CALC_PROMPT);
     sections.push(parts.join("\n"));
     sections.push(CUSTOM_BLOCK_HTML_PROMPT);
   }
@@ -338,6 +376,15 @@ export const NEW_CHART_PROMPT =
   "- When the user asks for a usual figure of some kind of data, pick the columns and the look yourself from the column names " +
   "and propose it; do not ask them to choose settings first.";
 
+/** 計算ブロックの提案の使い方（propose_calc があるときだけ書き換えの節に足す） */
+export const CALC_PROMPT =
+  "- When the user wants to calculate something — from the note's tables or from numbers they give (derived properties, unit " +
+  "conversions, fits, a reusable calculation for a template) — read the note, then call propose_calc. A calc block reads the tables by " +
+  "name, recalculates when they change, and keeps its formulas in the note's history, so prefer it over an HTML calculator. " +
+  "If the user did not give a value the calculation needs (a density, a heat capacity), write it as a named line with a clear " +
+  "placeholder value and a # comment saying to replace it, and say so in your answer.\n" +
+  "- To change a calculation that is already in the note, call propose_calc with block set to that calc block.";
+
 /**
  * カスタムブロック（自作の HTML）の書き方。ノートの書き換えの道具があるチャットに足す。
  * 利用者は回答の ```html を「実行して見る」で確かめ、「カスタムブロックとしてノートに残す」で残す
@@ -345,8 +392,9 @@ export const NEW_CHART_PROMPT =
  */
 export const CUSTOM_BLOCK_HTML_PROMPT = [
   "## Custom blocks (small tools inside a note)",
-  "When the user asks for a small calculator, converter or input form to keep in a note, answer with ONE self-contained " +
-    "```html code block. The user runs it, then keeps it as a custom block. Do not use this for ordinary charts or diagrams.",
+  "When the user asks for a small interactive tool, converter or input form to keep in a note, answer with ONE self-contained " +
+    "```html code block. The user runs it, then keeps it as a custom block. Do not use this for ordinary charts or diagrams, " +
+    "and do not use it for calculations from the note's tables or for formulas propose_calc can express: use propose_calc for those.",
   "- No external files, CDNs, fonts or network requests (they are blocked). Inline all CSS and JS. Keep it under 500 KB.",
   "- Put this in <head>: <script type=\"application/json\" id=\"graphium-block\">{\"name\":\"<short name>\",\"description\":\"<one line>\"}</script>",
   "- It must work on its own. To save results to the note, talk to the host with JSON-RPC 2.0 over postMessage:",
