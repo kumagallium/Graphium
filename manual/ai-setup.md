@@ -2,6 +2,41 @@
 
 AI in Graphium is optional — the app is a complete note editor without it. Until you register at least one model, every AI control (chat, the Composer, Knowledge generation, AI actions on materials) stays hidden, so nothing nags you to configure anything. This page takes you from zero to a working model: where AI runs, how to add a model, where your API keys live, what each model assignment does, and how to track what AI costs you.
 
+## What works without AI {#what-works-without-ai}
+
+Everything in the first column works with no model registered. Everything in the second column needs one: its controls stay hidden until you add a model.
+
+| Works without AI | Needs AI |
+|---|---|
+| [Writing and editing notes](/notes-and-editor) | [Chat and the Composer](/ai-chat-and-ask) |
+| [Steps and labels](/labels-and-provenance#step-blocks) (Input, Tool, Parameter, Output) | [Knowledge pages](/knowledge-layer) (**Add to Knowledge**) |
+| [The step list](/labels-and-provenance#process-list) and [plan export](/labels-and-provenance#plan-prov-export) | [Adding handwritten notes from a photo of paper](/labels-and-provenance#paper-notes) (the **Add from a photo of paper** button at the top right of a note; the AI reads the photo) |
+| [Calculations](/notes-and-editor#calculations) | [Extract steps into a note](/materials-and-citations#turning-materials-into-notes-and-knowledge-ai) from a material |
+| [Tables and protected columns](/notes-and-editor#protecting-columns) | [Clean copy and summary of a voice note](/voice-notes#summary) |
+| [Reading text from images (OCR)](/materials-and-citations#reading-text-from-images-ocr) | [**Add from a recording…** in write by voice](/voice-notes#route-to-steps) |
+| [Recording and transcribing a voice note](/voice-notes#recording) | [Asking the chat to edit a note or skill](/ai-chat-and-ask#asking-the-chat-to-edit) (the fix proposals) |
+| [Write by voice](/voice-notes#write-by-voice) (AI only fixes mishearings) | |
+| [Search with `⌘K`](/how-search-works) | |
+| [Bringing in files and folders](/materials-and-citations#bring-in-what-you-already-have) | |
+| [Web clip](/web-clip) | |
+| [Shared folders](/storage-and-sync#sharing-notes-with-your-team) | |
+| [Exports](/storage-and-sync#exports) (Markdown, Word, PROV-JSON-LD, print / PDF) | |
+| [MCP App blocks](/notes-and-editor#tool-panels) (they need a connected external tool, not AI) | |
+| [Graphium MCP](/mcp-server) (your AI assistant uses it; Graphium itself needs no model) | |
+
+Graphium decides this from the model list: with no model registered, or without the backend (the browser version), the second column's buttons are not shown.
+
+## Models downloaded on first use {#models-downloaded-on-first-use}
+
+Two on-device features use models that are not inside the app. They are downloaded once, automatically, from their official Hugging Face repositories.
+
+| Feature | Model | Size | When it is fetched |
+|---|---|---|---|
+| Reading text from images | Tesseract is bundled. PP-OCRv6 small is more accurate | about 31 MB | The first time an image is read ([details](/materials-and-citations#reading-text-from-images-ocr)). Until it arrives, Tesseract reads |
+| Voice notes and write by voice | whisper large-v3-turbo (small 488 MB and base 148 MB are options) | 574 MB | The first time a transcription is needed ([details](/voice-notes#settings)) |
+
+On a computer with no internet access, connect it once beforehand so the models can be downloaded. After that, both run on your computer without the network.
+
 ## Where AI runs
 
 AI features need a small local backend that talks to your model provider, and that backend ships inside the [desktop app](/desktop-app) — it starts automatically, with nothing to install separately. The browser version is an editor preview with no backend, so its AI controls stay hidden and the AI tab shows an upgrade notice with a **Get the desktop app** button instead.
@@ -278,7 +313,7 @@ MCP (Model Context Protocol) is an open standard that lets the AI chat call exte
 | **Manual** | Fill the form yourself. **Local** servers take a **Command**, **Arguments (one per line)**, and **Environment (KEY=value, one per line)**; **Remote** servers take an **Endpoint URL**, a **Transport** (**SSE** or **Streamable HTTP**), and an optional **API key** |
 | **From registry** | Enter a **Registry URL** for a [Crucible Registry](https://github.com/kumagallium/Crucible), click **Fetch servers**, and add candidates from the list |
 
-**Local** servers are launched and managed by Graphium over stdio, the same way Claude Desktop does — you never start or stop a process yourself. This requires the desktop app, since a browser can't launch local processes. **Remote** connects to an already-running server by URL. Because a local server runs a command on your computer, Graphium shows that command (and the names of any environment variables, never their values) and asks you to confirm before adding a new local server or changing its command, arguments, working folder or environment. Add it only if you trust where it came from. If the README's JSON has a `cwd` (the folder the command runs in, as in `"cwd": "/path/to/repo"` with `uv run`), Graphium uses it too — replace the sample path with the real folder on your computer. If the folder doesn't exist, the MCP App block in your note tells you the working folder can't be used.
+**Local** servers are launched and managed by Graphium over stdio, the same way Claude Desktop does — you never start or stop a process yourself. This requires the desktop app, since a browser can't launch local processes. **Remote** connects to an already-running server by URL. Because a local server runs a command on your computer, Graphium shows that command (and the names of any environment variables, never their values) and asks you to confirm before adding a new local server or changing its command, arguments, working folder or environment. Add it only if you trust where it came from. If the README's JSON has a `cwd` (the folder the command runs in, as in `"cwd": "/path/to/repo"` with `uv run`), Graphium uses it too — replace the sample path with the real folder on your computer. If the folder doesn't exist, the custom block in your note tells you the working folder can't be used.
 
 Every server in the list can be toggled on and off, edited, or removed. Editing always uses the advanced form. One practical tip from the app itself: adding a web-search server (e.g. Tavily) lets External grounding search the live web on any model.
 

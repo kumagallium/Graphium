@@ -10,6 +10,41 @@ Graphium の AI は任意の機能です。AI がなくても、アプリはノ�
 - モデルの割り当てが、それぞれ何に効くか
 - AI にかかる費用の確かめ方
 
+## AI なしで使えるもの {#what-works-without-ai}
+
+左の列は、モデルを 1 つも登録していなくても使えます。右の列は AI が要ります。モデルを追加するまで、その操作は隠れています。
+
+| AI なしで使える | AI が要る |
+|---|---|
+| [ノートの編集](/ja/notes-and-editor) | [チャットと Composer](/ja/ai-chat-and-ask) |
+| [ステップとラベル](/ja/labels-and-provenance#step-blocks)（Input・Tool・Parameter・Output） | [ナレッジ](/ja/knowledge-layer)（**ナレッジに追加**） |
+| [ステップの一覧](/ja/labels-and-provenance#process-list)と[計画の書き出し](/ja/labels-and-provenance#計画の-prov-を書き出す) | [紙の書き込みの取り込み](/ja/labels-and-provenance#paper-notes)（ノート右上の **紙の写真から入れる**。写真は AI が読みます） |
+| [計算](/ja/notes-and-editor#calculations) | 素材からの[ステップの抽出とノート化](/ja/materials-and-citations)（素材のメニュー） |
+| [表と列の保護](/ja/notes-and-editor#protecting-columns) | [音声ノートの清書と要約](/ja/voice-notes) |
+| [画像の文字読み取り（OCR）](/ja/materials-and-citations) | 声で書くの[録音から入れる…](/ja/voice-notes#route-to-steps) |
+| [音声ノートの録音と文字起こし](/ja/voice-notes#recording) | [チャットに頼むノートやスキルの修正案](/ja/ai-chat-and-ask) |
+| [声で書く](/ja/voice-notes#write-by-voice)（AI は聞き間違いの直しだけ） | |
+| [検索（`⌘K`）](/ja/how-search-works) | |
+| [素材の取り込み（ファイル・フォルダ）](/ja/materials-and-citations) | |
+| [Web クリップ](/ja/web-clip) | |
+| [共有フォルダ](/ja/storage-and-sync#sharing-notes-with-your-team) | |
+| [書き出し](/ja/storage-and-sync)（Markdown・Word・PROV-JSON-LD・印刷 / PDF） | |
+| [MCP アプリのブロック](/ja/notes-and-editor#tool-panels)（要るのは外部ツールの接続で、AI ではありません） | |
+| [Graphium MCP](/ja/mcp-server)（使うのは AI アシスタント側で、Graphium にモデルは要りません） | |
+
+モデルが未登録のとき、またはバックエンドが無いとき（ブラウザ版）は、右の列の操作は表示されません。
+
+## 初回にダウンロードするモデル {#models-downloaded-on-first-use}
+
+端末内で動く 2 つの機能は、アプリに入っていないモデルを使います。初回に 1 度だけ、公式の Hugging Face のリポジトリから自動でダウンロードされます。
+
+| 機能 | モデル | サイズ | 取得のタイミング |
+|---|---|---|---|
+| 画像の文字読み取り | Tesseract は同梱。PP-OCRv6 small のほうが高精度 | 約 31 MB | 初めて画像を読むとき（[詳しく](/ja/materials-and-citations)）。届くまでは Tesseract で読みます |
+| 音声ノート・声で書く | whisper large-v3-turbo（small 488 MB・base 148 MB も選べます） | 574 MB | 初めて文字起こしが要るとき（[詳しく](/ja/voice-notes)） |
+
+インターネットに出られない環境では、事前に一度つないで、モデルをダウンロードしておいてください。そのあとは、どちらもネットワークなしで動きます。
+
 ## AI が動く場所
 
 AI 機能には、モデルのプロバイダーと通信する小さなローカルバックエンドが必要です。このバックエンドは[デスクトップアプリ](/ja/desktop-app)に同梱されていて、自動で起動します。別にインストールするものはありません。
@@ -345,7 +380,7 @@ MCP（Model Context Protocol）は、AI チャットが外部のツールを呼�
 | **手動入力** | フォームを自分で埋める。**ローカル** サーバーには **コマンド**、**引数（1 行に 1 つ）**、**環境変数（KEY=value、1 行に 1 つ）** を指定する。**リモート** サーバーには **エンドポイント URL**、**トランスポート**（**SSE** か **Streamable HTTP**）、**API キー（任意）** を指定する |
 | **レジストリから** | [Crucible Registry](https://github.com/kumagallium/Crucible) の **レジストリ URL** を入力し、**サーバーを取得** を押して、一覧から候補を追加する |
 
-**ローカル** サーバーは、Claude Desktop と同じように、Graphium が stdio 経由で起動・管理します。プロセスを自分で起動したり止めたりする必要はありません。ブラウザはローカルプロセスを起動できないため、ローカルサーバーにはデスクトップアプリが必要です。**リモート** は、すでに動いているサーバーに URL で接続します。ローカルサーバーはこのパソコンでコマンドを実行するため、新しく追加するとき、またはコマンド・引数・作業フォルダ・環境変数を変えるときは、実行されるコマンド（環境変数は名前だけで、値は出しません）を見せて確認します。配布元を信頼できるときだけ追加してください。README の JSON に `cwd`（コマンドを動かすフォルダ。`uv run` と組で `"cwd": "/path/to/repo"` のように書かれます）があれば、Graphium もそれを使います。見本のパスは、自分のパソコンの実際のフォルダに書き換えてください。フォルダが無いときは、ノートの MCP アプリのブロックで、作業フォルダが使えないことを知らせます。
+**ローカル** サーバーは、Claude Desktop と同じように、Graphium が stdio 経由で起動・管理します。プロセスを自分で起動したり止めたりする必要はありません。ブラウザはローカルプロセスを起動できないため、ローカルサーバーにはデスクトップアプリが必要です。**リモート** は、すでに動いているサーバーに URL で接続します。ローカルサーバーはこのパソコンでコマンドを実行するため、新しく追加するとき、またはコマンド・引数・作業フォルダ・環境変数を変えるときは、実行されるコマンド（環境変数は名前だけで、値は出しません）を見せて確認します。配布元を信頼できるときだけ追加してください。README の JSON に `cwd`（コマンドを動かすフォルダ。`uv run` と組で `"cwd": "/path/to/repo"` のように書かれます）があれば、Graphium もそれを使います。見本のパスは、自分のパソコンの実際のフォルダに書き換えてください。フォルダが無いときは、ノートのカスタムブロックで、作業フォルダが使えないことを知らせます。
 
 一覧の各サーバーは、有効・無効の切り替え、編集、削除ができます。編集は、いつも詳しい設定のフォームで行います。
 

@@ -302,6 +302,7 @@ export function clientToolsPrompt(names: string[]): string {
     if (names.includes("propose_chart_style")) parts.push(CHART_STYLE_PROMPT);
     if (names.includes("propose_new_chart")) parts.push(NEW_CHART_PROMPT);
     sections.push(parts.join("\n"));
+    sections.push(CUSTOM_BLOCK_HTML_PROMPT);
   }
   return sections.join("\n\n");
 }
@@ -336,6 +337,28 @@ export const NEW_CHART_PROMPT =
   "A chart can only read tables that are in the note; if the note has no table, say so briefly.\n" +
   "- When the user asks for a usual figure of some kind of data, pick the columns and the look yourself from the column names " +
   "and propose it; do not ask them to choose settings first.";
+
+/**
+ * カスタムブロック（自作の HTML）の書き方。ノートの書き換えの道具があるチャットに足す。
+ * 利用者は回答の ```html を「実行して見る」で確かめ、「カスタムブロックとしてノートに残す」で残す
+ * （名前の書き置きがある HTML だけがカスタムブロックになる。src/blocks/mcp-app/html-keep.ts）
+ */
+export const CUSTOM_BLOCK_HTML_PROMPT = [
+  "## Custom blocks (small tools inside a note)",
+  "When the user asks for a small calculator, converter or input form to keep in a note, answer with ONE self-contained " +
+    "```html code block. The user runs it, then keeps it as a custom block. Do not use this for ordinary charts or diagrams.",
+  "- No external files, CDNs, fonts or network requests (they are blocked). Inline all CSS and JS. Keep it under 500 KB.",
+  "- Put this in <head>: <script type=\"application/json\" id=\"graphium-block\">{\"name\":\"<short name>\",\"description\":\"<one line>\"}</script>",
+  "- It must work on its own. To save results to the note, talk to the host with JSON-RPC 2.0 over postMessage:",
+  "  1) send {jsonrpc:'2.0', id:1, method:'ui/initialize', params:{protocolVersion:'2026-01-26', appInfo:{name, version:'1'}, " +
+    "appCapabilities:{availableDisplayModes:['inline']}}} to window.parent with targetOrigin '*'; when its reply (same id) arrives, " +
+    "send the notification {jsonrpc:'2.0', method:'ui/notifications/initialized', params:{}}.",
+  "  2) on 'ui/notifications/tool-input', fill the form from params.arguments (the input kept last time).",
+  "  3) after each successful calculation, send a request 'ui/update-model-context' with params {content:[{type:'text', " +
+    "text:<one-line summary>}], structuredContent:{input:<object of the form values>, result:<array of flat row objects, or one flat object>}}.",
+  "  4) answer 'ui/resource-teardown' and 'ping' requests with an empty result; report height with 'ui/notifications/size-changed' {height}.",
+  "- Only accept messages whose event.source is window.parent. Tell the user in one sentence to run it with the button under the code, then keep it in the note.",
+].join("\n");
 
 function searchToolsPrompt(names: string[]): string {
   const has = (n: string) => names.includes(n);

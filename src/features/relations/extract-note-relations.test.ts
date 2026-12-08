@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { GraphiumDocument, GraphiumPage } from "../../lib/document-types";
 import type { Relation } from "../../lib/prov-types";
 import { buildIndexEntry, legacyOutgoingLinks } from "../navigation/index-file";
-import { upstreamOf } from "../prov-graph/lineage";
+import { legacyReaders, upstreamOfWith } from "../prov-graph/lineage";
 import type { ProvGraphReader } from "../prov-graph/reader";
 import { extractNoteRelations } from "./extract-note-relations";
 import { collectSourceAssetFileIdsFromDoc, extractMediaFromBlocks } from "../asset-browser/media-index";
@@ -750,12 +750,12 @@ describe("今の読み手の再現: upstreamOf", () => {
   for (const [name, doc] of Object.entries(cases)) {
     it(`並び順まで一致する（${name}）`, () => {
       const reader = memoryReader({ [NOTE]: doc });
-      expect(upstreamFromRelations(NOTE, doc, extractNoteRelations(NOTE, doc), reader)).toEqual(upstreamOf(NOTE, reader));
+      expect(upstreamFromRelations(NOTE, doc, extractNoteRelations(NOTE, doc), reader)).toEqual(upstreamOfWith(NOTE, reader, legacyReaders));
     });
   }
   it("一致の比較が空振りしていない（最初の例は 6 本以上の線を持つ）", () => {
     const doc = cases["PROV の線・派生元・元資料"];
-    expect(upstreamOf(NOTE, memoryReader({ [NOTE]: doc })).length).toBeGreaterThanOrEqual(6);
+    expect(upstreamOfWith(NOTE, memoryReader({ [NOTE]: doc }), legacyReaders).length).toBeGreaterThanOrEqual(6);
   });
 });
 
