@@ -354,7 +354,7 @@ Ask the chat something like "use the err column for error bars and reverse the x
 - A **Chart style** card appears under the answer. It draws the chart as it will look after **Apply**, and lists what changes, such as "X axis Reverse direction: Off → On"
   ![A Chart style card under an answer: the chart drawn with its new axis names and wide aspect, the chart type buttons and the X and Y columns below it, then the list of axis name, aspect ratio and connect-by changes, and under "Which columns are plotted changes" the error column becoming height_sd_mm, with Skip and Apply buttons](/screenshots/chat-chart-style-card.png)
 
-- Before you apply, you can switch the chart type (**Line**, **Scatter**, **Bar**, **Histogram**, **Box plot**) and the X and Y columns of each series below the chart; it redraws at once and **Apply** uses your choice. Finer changes — axes, legend, colors — are made in the note's chart after you apply it
+- <Badge type="tip" text="Added in v0.208.0 (2026-12-08)" /> Before you apply, you can switch the chart type (**Line**, **Scatter**, **Bar**, **Histogram**, **Box plot**) and the X and Y columns of each series below the chart; it redraws at once and **Apply** uses your choice. Finer changes — axes, legend, colors — are made in the note's chart after you apply it
 
 - When the columns a series plots (X, Y or error) change, they are listed separately under "Which columns are plotted changes", because that changes what the figure means
 - **Apply**, **Skip** and **Undo** work as for text edits, and a suggestion is not applied if the chart changed after it was made
@@ -374,7 +374,7 @@ If you ask for a figure Graphium can't draw yet (a heatmap, or points colored or
 
 If a note has a table, you can ask the chat for a figure even when there is no chart yet ("draw a figure of this measurement"). The AI suggests adding a chart that reads the tables in the note.
 
-- A **New chart** card appears under the answer. It draws the chart as it will look in the note, and shows where it goes and what differs from the default look. As on the Chart style card, you can switch the chart type and the X and Y columns of each series below the chart before you apply
+- A **New chart** card appears under the answer. It draws the chart as it will look in the note, and shows where it goes and what differs from the default look. <Badge type="tip" text="Added in v0.208.0 (2026-12-08)" /> As on the Chart style card, you can switch the chart type and the X and Y columns of each series below the chart before you apply
   ![A New chart card under an answer: the chart itself (oven temperature as a curve in the upper panel, steam as thin vertical lines in the lower panel), the chart type buttons and the X and Y columns of each table below it, the place (right after the table of series 1), then the settings that differ from the default, with Skip and Apply buttons](/screenshots/chat-new-chart-card.png)
 
 - Press **Apply** and the chart is added to the note, right after one of the tables it reads or after the paragraph named on the card. **Undo** removes it

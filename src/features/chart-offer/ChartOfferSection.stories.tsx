@@ -21,7 +21,7 @@ const table = (id: string, rows: string[][]) => ({
 const initialBlocks = () => [
   { id: "p1", type: "paragraph", props: {}, content: [{ type: "text", text: "Second bake.", styles: {} }], children: [] },
   table("tbl1", [
-    ["time_min", "height_mm", "oven_temp_C"],
+    ["Time (min)", "Height (mm)", "Oven (°C)"],
     ["0", "42", "250"],
     ["5", "55", "246"],
     ["10", "71", "238"],
@@ -36,7 +36,7 @@ const offer = (id: string, config: object, client = "Claude"): ChartOffer => ({
   version: 1,
   id,
   noteId: "note-bake",
-  noteTitle: "Bake log",
+  noteTitle: "Whole wheat loaf, second bake",
   tableBlockId: "tbl1",
   config: JSON.stringify(config),
   client,
@@ -97,14 +97,14 @@ const meta: Meta = {
 export default meta;
 type Story = StoryObj;
 
-/** Claude から届いた 1 件（散布図・Y は窯の温度）。選び直して反映すると、見本のノートにチャートが入る */
+/** Claude から届いた 1 件（散布図・Y はオーブンの温度）。マニュアルの図（scripts/manual-screenshots-chart-offer.mjs）もここから撮る。選び直して反映すると、見本のノートにチャートが入る */
 export const OneOffer: Story = {
   render: () => (
     <Harness
       initialOffers={[
         offer(`story-${Date.now()}`, {
           chartType: "scatter",
-          series: [{ sourceBlockId: "tbl1", xColumn: "time_min", yColumn: "oven_temp_C" }],
+          series: [{ sourceBlockId: "tbl1", xColumn: "Time (min)", yColumn: "Oven (°C)" }],
         }),
       ]}
     />
