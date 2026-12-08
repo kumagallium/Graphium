@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.204.0](https://github.com/kumagallium/Graphium/compare/v0.203.2...v0.204.0) - 2026-12-08
+
+- [feat] Call it a custom block, and keep AI-written HTML as one by @kumagallium in https://github.com/kumagallium/Graphium/pull/2180
+- docs: list what works without AI and the models downloaded on first use by @kumagallium in https://github.com/kumagallium/Graphium/pull/2158
+- fix: call the step list "Steps" everywhere instead of "Processes" by @kumagallium in https://github.com/kumagallium/Graphium/pull/2159
+- [fix] Wait for the send to finish in the shared-entry chat test by @kumagallium in https://github.com/kumagallium/Graphium/pull/2186
+- [docs] Add the missing v0.203.2 changelog line for #2182 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2188
+
 ## [v0.203.2](https://github.com/kumagallium/Graphium/compare/v0.203.1...v0.203.2) - 2026-12-07
 
 - fix(mcp-app): show why a server's tools couldn't load, and let the block load them again by @kumagallium in https://github.com/kumagallium/Graphium/pull/2183
