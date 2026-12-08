@@ -2,6 +2,7 @@
 // target が null のあいだは何も出さない。
 
 import { getActiveProvider } from "../../lib/storage/registry";
+import { isTauri } from "../../lib/platform";
 import { ExportDialog } from "./ExportDialog";
 import { estimateMaterialCount, exportBundle, type ExportTarget } from "./download";
 
@@ -12,6 +13,7 @@ export function ExportBundleHost({ target, onClose }: { target: ExportTarget | n
       onClose={onClose}
       count={target === null || target === "all" ? "all" : target.length}
       estimateMaterials={() => (target === null ? Promise.resolve(0) : estimateMaterialCount(target))}
+      canWriteFolder={isTauri()}
       onExport={(options, onProgress) => exportBundle(getActiveProvider(), target ?? [], options, onProgress)}
     />
   );
