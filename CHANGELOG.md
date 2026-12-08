@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.207.0](https://github.com/kumagallium/Graphium/compare/v0.206.0...v0.207.0) - 2026-12-08
+
+- fix(mcp-app): don't say "Loading tools" before a server is chosen, and use a hint that fits any tool by @kumagallium in https://github.com/kumagallium/Graphium/pull/2198
+- [feat] Put the Knowledge pages into the bulk export by @kumagallium in https://github.com/kumagallium/Graphium/pull/2197
+
 ## [v0.206.0](https://github.com/kumagallium/Graphium/compare/v0.205.0...v0.206.0) - 2026-12-08
 
 - [feat] Back up the whole data folder to a folder (desktop) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2193
