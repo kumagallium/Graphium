@@ -4869,7 +4869,8 @@ function NoteEditorInner({
         // 列の結果を読む人（同じノートを開く側）へは、保存先にある形を渡す
         // （features/note-save/skipped-flush-result.ts）
         return skippedFlushResult({
-          captured,
+          // 予備の側（最後に書いた文書を返さないとき）でも、古い来歴のまま渡さない
+          captured: withSavedProvenance(captured),
           sharedRef,
           lastWritten: lastWrittenDocRef.current,
           lastSavedForm: lastSavedFormRef.current,

@@ -126,6 +126,8 @@ describe("no-write-on-open: メインエディタ", () => {
     expect(resultAt).toBeGreaterThan(skipAt);
     expect(resultAt).toBeLessThan(flush.indexOf("finishDocument("));
     const resultArgs = flush.slice(resultAt, flush.indexOf("});", resultAt));
+    // 取り置いた文書は、書けた保存の来歴へ差し替えてから渡す（古い来歴のまま列に載せない）
+    expect(resultArgs).toContain("captured: withSavedProvenance(captured),");
     expect(resultArgs).toContain("sharedRef,");
     expect(resultArgs).toContain("lastWritten: lastWrittenDocRef.current,");
     expect(resultArgs).toContain("lastSavedForm: lastSavedFormRef.current,");
