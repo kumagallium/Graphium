@@ -125,7 +125,7 @@ To use one, register an MCP server that has panels in Settings → **AI**, under
 - **When a panel wants to open a link, you only see the URL.** It opens in your browser when you press **Open**
 - **When a panel wants to write in the chat, a box appears under it.** "This panel wants to write this in the chat" shows the full text; check it and press **Put in input**. It only goes into the input box — sending is up to you. If the panel has something selected (a pinned group, for example), that is added as a visible "(Panel state: …)" line
 - **Copying works only in panels whose server says they copy**
-- **You can keep a panel in a note** <Badge type="tip" text="Added in v0.182.0 (2026-12-02)" /> — press **Keep panel in note** under it and it becomes a block in a note. See [MCP Apps](/notes-and-editor#tool-panels)
+- **You can keep a panel in a note** <Badge type="tip" text="Added in v0.182.0 (2026-12-02)" /> — press **Keep panel in note** under it and it becomes a block in a note. See [Custom blocks](/notes-and-editor#tool-panels)
 
 ::: tip When a panel does not show
 - Panels also open in the **Windows desktop app** (through v0.201.x, a one-line note appeared instead)

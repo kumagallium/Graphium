@@ -67,6 +67,18 @@ describe("ChatBubble の HTML の実行", () => {
     expect(getByText("Keep in a new note")).toBeTruthy();
   });
 
+  it("名前の書き置きのある HTML は「カスタムブロックとして」残す", () => {
+    const block =
+      '```html\n<script type="application/json" id="graphium-block">{"name":"換算表"}</script><p>x</p>\n```';
+    const { getByText } = bubble("assistant", block, { onKeepHtml: async () => {} });
+    fireEvent.click(getByText("Run and view"));
+    expect(getByText("Keep in note as a custom block")).toBeTruthy();
+    cleanup();
+    const other = bubble("assistant", block, { onKeepHtml: async () => {}, keepHtmlKind: "newNote" });
+    fireEvent.click(other.getByText("Run and view"));
+    expect(other.getByText("Keep in a new note as a custom block")).toBeTruthy();
+  });
+
   it("残すための関数が無い画面では、残すボタンを出さない", () => {
     const { getByText, queryByText } = bubble("assistant", ANSWER);
     fireEvent.click(getByText("Run and view"));

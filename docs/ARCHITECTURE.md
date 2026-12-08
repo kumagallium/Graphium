@@ -159,6 +159,14 @@ talks to LLM and embedding backends.
   name comes from `<script type="application/json" id="graphium-block">`
   (`name`, `description`, `inputSchema`), then `<title>`, then the file name. In
   someone else's note the HTML is not read until "Open" is pressed.
+  A chat answer's ```html that carries the `graphium-block` script is kept as a
+  custom block instead of an `htmlPreview` block: "Keep in note as a custom block"
+  saves it as a material and inserts the `mcpApp` block (or creates a note with it
+  from a chat with no note open; `blocks/mcp-app/html-keep.ts`). Chats that have the
+  note-editing tools get a short section in the system prompt
+  (`CUSTOM_BLOCK_HTML_PROMPT` in `client-tool-bridge.ts`) describing the name tag
+  and the messages above, so the AI can write such a page when asked for a small
+  calculator or form. The AI never inserts it; the user runs it and keeps it.
 - `htmlPreview` shows an HTML text as code and runs it **only when the user presses "Run and
   view"** (`blocks/html-preview/`, `features/html-preview/`). It is a `content: "none"` block with
   one prop, `source` (the HTML; DATA_MODEL.md §2.10). It is displayed as code (a box with a maximum
