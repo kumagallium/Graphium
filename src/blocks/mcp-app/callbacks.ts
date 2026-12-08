@@ -35,10 +35,14 @@ export function getMcpAppTableCaptionCallback(editor: object | null | undefined)
   return editor ? captionCallbacks.get(editor) : undefined;
 }
 
-// 置いた直後の空のカスタムブロックから「AI に作ってもらう」を始める口。
-// ノートの横のチャットを開き、入力欄に書き出しの文を入れて、このブロックを置き換え先として覚えるのはホストの仕事
-// （ブロックは blockId を渡すだけ。登録の無いエディタ = SidePeek・読み取り専用では段ごと出さない）
-export type AskAiForBlock = (blockId: string) => void;
+// カスタムブロックから AI に頼む口（2 通り）。
+//   - 置いた直後の空のブロックの「AI に作ってもらう」: blockId だけ渡す。
+//     ノートの横のチャットを開き、入力欄に書き出しの文を入れて、このブロックを置き換え先として覚えるのはホストの仕事
+//   - 自作の HTML のブロックの「AI に直してもらう」: fix に HTML の素材の id と名前を渡す。
+//     ホストはチャットを開き、その HTML をチャットに添付して、直す依頼の書き出しを入れる
+// （ブロックは渡すだけ。登録の無いエディタ = SidePeek・読み取り専用ではボタンごと出さない）
+export type AskAiFixTarget = { htmlFileId: string; name: string };
+export type AskAiForBlock = (blockId: string, fix?: AskAiFixTarget) => void;
 
 const askAiCallbacks = new WeakMap<object, AskAiForBlock>();
 

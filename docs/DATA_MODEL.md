@@ -1513,12 +1513,16 @@ type ScopeChat = {
     // expansion to be reproduced when the message is edited & resent or
     // the response is regenerated. For `kind: "asset"`, `id` is the material's
     // fileId and `assetType` is its MediaType ("pdf" / "url").
+    // `htmlSource` is set only on the HTML material attached by a custom
+    // block's "Ask AI to change it": the material's full HTML is sent with
+    // that message. Without it, an HTML material contributes its notes only.
     attachments?: {
       id: string;
       title: string;
       isWiki?: boolean;
       kind?: "asset";
       assetType?: string;
+      htmlSource?: boolean;
     }[];
     // User messages only: images pasted, dropped or picked in the chat input.
     // Each image is shrunk on the device (long edge 1568px, JPEG, EXIF dropped)

@@ -42,6 +42,8 @@ function setup(over: Partial<McpAppSetupDeps> = {}) {
     ...over,
   };
   render(<McpAppBlockView props={emptyProps} editor={editor} blockId="b1" setupDeps={deps} />);
+  // 置いた直後は作り方を選ぶタイル。「つないだツール」を開くと設定の欄が出る
+  fireEvent.click(document.querySelector('[data-test="customBlockTileTool"]')!);
   return { updateBlock, callTool };
 }
 
@@ -121,7 +123,7 @@ describe("McpAppBlockView の設定の状態", () => {
     cleanup();
     const props = { ...emptyProps, server: "chem", tool: "plot", resourceUri: "ui://chem/plot.html", input: "{}" };
     render(<McpAppBlockView props={props} editor={{ document: [], isEditable: false }} blockId="b1" setupDeps={deps} />);
-    expect(screen.queryByText(t("mcpApp.changeInput"))).toBeNull();
+    expect(screen.queryByLabelText(t("mcpApp.changeInput"))).toBeNull();
   });
 
   it("必須が空の間は「描く」を押せない。埋めて押すと呼んで、ブロックの props を書く", async () => {
@@ -180,7 +182,7 @@ describe("McpAppBlockView の設定の状態", () => {
     const props = { ...emptyProps, server: "chem", tool: "plot", resourceUri: "ui://chem/plot.html", input: '{"title":"T","xs":[1]}' };
     const deps: McpAppSetupDeps = { servers: ["chem"], loadTools: async () => TOOLS, callTool: vi.fn(), getTables: () => [] };
     render(<McpAppBlockView props={props} editor={{ document: [], updateBlock: vi.fn() }} blockId="b1" setupDeps={deps} />);
-    fireEvent.click(screen.getByText(t("mcpApp.changeInput")));
+    fireEvent.click(screen.getByLabelText(t("mcpApp.changeInput")));
     await waitFor(() => expect((screen.getAllByRole("textbox")[0] as HTMLInputElement).value).toBe("T"));
     cleanup();
     const { McpAppAutoLoadContext } = await import("./auto-load");
@@ -189,7 +191,7 @@ describe("McpAppBlockView の設定の状態", () => {
         <McpAppBlockView props={props} editor={{ document: [] }} blockId="b1" />
       </McpAppAutoLoadContext.Provider>,
     );
-    expect(screen.queryByText(t("mcpApp.changeInput"))).toBeNull();
+    expect(screen.queryByLabelText(t("mcpApp.changeInput"))).toBeNull();
   });
 });
 

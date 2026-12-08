@@ -52,6 +52,9 @@ describe("CUSTOM_BLOCK_HTML_PROMPT", () => {
   it("書き置きの id と結果を返すメッセージの名前が、ホストの読み方と合っている", () => {
     expect(CUSTOM_BLOCK_HTML_PROMPT).toContain('id=\\"graphium-block\\"'.replace(/\\/g, ""));
     expect(CUSTOM_BLOCK_HTML_PROMPT).toContain("ui/update-model-context");
+    // 直すときは修正案の道具を使わせない（HTML はノートの本文ではないので、修正案では差し替えられない）
+    expect(CUSTOM_BLOCK_HTML_PROMPT).toContain("do NOT use read_for_edit or propose_edit");
+    expect(CUSTOM_BLOCK_HTML_PROMPT).toContain("replace button under the code");
     expect(CUSTOM_BLOCK_HTML_PROMPT).toContain("structuredContent:{input:");
   });
 });

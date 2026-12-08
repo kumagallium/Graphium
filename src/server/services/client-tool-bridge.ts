@@ -358,6 +358,9 @@ export const CUSTOM_BLOCK_HTML_PROMPT = [
     "text:<one-line summary>}], structuredContent:{input:<object of the form values>, result:<array of flat row objects, or one flat object>}}.",
   "  4) answer 'ui/resource-teardown' and 'ping' requests with an empty result; report height with 'ui/notifications/size-changed' {height}.",
   "- Only accept messages whose event.source is window.parent. Tell the user in one sentence to run it with the button under the code, then keep it in the note.",
+  "- To change an existing custom block (its HTML is usually attached to the message): the HTML is a saved file, not text in the note, " +
+    "so do NOT use read_for_edit or propose_edit for it. Answer with the full revised HTML in ONE ```html code block, keep the same " +
+    "\"name\" in graphium-block and change only what was asked. Tell the user to run it, then use the replace button under the code to swap the block (name the button in the user's language).",
 ].join("\n");
 
 function searchToolsPrompt(names: string[]): string {

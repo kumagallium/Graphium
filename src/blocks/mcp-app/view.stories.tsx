@@ -4,7 +4,17 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ReactNode } from "react";
 import { LocaleProvider, t, useLocaleSubscription } from "@/i18n";
-import { McpAppAiFillNote, McpAppBlockFallback, McpAppBlockGate, McpAppBlockView, McpAppExtractButton, McpAppSnapshot } from "./view";
+import { McpAppAiFillNote, McpAppBlockFallback, McpAppBlockGate, McpAppExtractButton, McpAppSnapshot } from "./view";
+import {
+  CAPTION_ICON_BUTTON,
+  CAPTION_KEEP_BUTTON,
+  CUSTOM_BLOCK_FRAME,
+  CustomBlockCaption,
+  CustomBlockFixButton,
+} from "./block-parts";
+import { CustomBlockSetupTiles } from "./setup-tiles";
+import type { HtmlMaterialItem } from "./html-source";
+import { Save, SlidersHorizontal } from "lucide-react";
 import { setMcpAppAskAiCallback } from "./callbacks";
 import { McpAppAskRow, McpAppSetup, type McpAppSetupDeps } from "./setup";
 
@@ -24,16 +34,24 @@ const SNAPSHOT =
     </svg>`,
   );
 
+// 既定は「見出し（名前の行）＋枠」で包んで描く（枠の中だけを見せるストーリー用）。
+// 見出しや準備画面そのものを見せるストーリーは parameters: { bare: true } で包みを外す（二重にならないように）
 const meta: Meta = {
   title: "Blocks/McpApp",
   decorators: [
-    (Story) => (
+    (Story, ctx) => (
       <LocaleProvider>
         <div style={{ padding: 24, width: 520, background: "var(--paper)" }}>
-          <div className="w-full rounded-md border border-border p-2">
-            <div className="mb-1 text-xs text-muted-foreground">chart-server · show_chart</div>
+          {ctx.parameters.bare ? (
             <Story />
-          </div>
+          ) : (
+            <div className="w-full">
+              <CustomBlockCaption kind="tool" name="show_chart" label="chart-server" />
+              <div className={CUSTOM_BLOCK_FRAME}>
+                <Story />
+              </div>
+            </div>
+          )}
         </div>
       </LocaleProvider>
     ),
@@ -76,6 +94,7 @@ export const ResourceFailedWithSnapshot: Story = {
 
 /** 共有フォルダの他人のノート: 「画面を開く」を押すまでパネルを読み込まない（押す前の状態） */
 export const SharedBeforeOpen: Story = {
+  parameters: { bare: true },
   render: () => (
     <McpAppBlockGate server="chart-server" tool="show_chart" input={{ query: "heat map", rows: 12 }} onOpen={() => {}} />
   ),
@@ -252,58 +271,153 @@ const WEIGH_RESULT = JSON.stringify({
 const TEXT_RESULT = JSON.stringify({ content: [{ type: "text", text: "Bi2Te3 を 5 g 秤量します。" }] });
 const storyEditor = { insertBlocks: (blocks: unknown[]) => blocks.map((b, i) => ({ ...(b as object), id: `s${i}` })) };
 
-/** 見出しの行に並ぶボタン（表の結果） */
+/** 見出しの行に並ぶ丸いアイコンのボタン（取り出すものの種類でアイコンと説明が変わる） */
 function ExtractRow({ result, image }: { result: string; image?: { url: string; name: string } | null }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-      <span>e4m-materials · e4m_get_weigh</span>
-      <button type="button" className="underline hover:text-foreground">
-        <LocaleBound>{(tt) => tt("mcpApp.changeInput")}</LocaleBound>
-      </button>
-      <McpAppExtractButton
-        props={{ result }}
-        tool="e4m_get_weigh"
-        editor={storyEditor}
-        blockId="b1"
-        imageOverride={image ?? null}
-      />
-    </div>
+    <LocaleBound>
+      {(tt) => (
+        <CustomBlockCaption kind="tool" name="e4m_get_weigh" label="e4m-materials">
+          <McpAppExtractButton props={{ result }} tool="e4m_get_weigh" editor={storyEditor} blockId="b1" imageOverride={image ?? null} />
+          <button type="button" className={CAPTION_ICON_BUTTON} aria-label={tt("mcpApp.changeInput")} data-tooltip={tt("mcpApp.changeInput")}>
+            <SlidersHorizontal size={11} strokeWidth={2} />
+          </button>
+        </CustomBlockCaption>
+      )}
+    </LocaleBound>
   );
 }
 
 /** 表の結果: 「表をノートに取り出す」 */
-export const ExtractTable: Story = { render: () => <ExtractRow result={WEIGH_RESULT} /> };
+export const ExtractTable: Story = { parameters: { bare: true }, render: () => <ExtractRow result={WEIGH_RESULT} /> };
 
 /** 画像だけ（静止画）: 「画像をノートに取り出す」 */
 export const ExtractImage: Story = {
+  parameters: { bare: true },
   render: () => <ExtractRow result={JSON.stringify({ content: [] })} image={{ url: SNAPSHOT, name: "chart.png" }} />,
 };
 
 /** 文字の結果: 「文字をノートに取り出す」 */
-export const ExtractText: Story = { render: () => <ExtractRow result={TEXT_RESULT} /> };
+export const ExtractText: Story = { parameters: { bare: true }, render: () => <ExtractRow result={TEXT_RESULT} /> };
 
 /** 表と静止画の両方: 「結果をノートに取り出す」 */
 export const ExtractAll: Story = {
+  parameters: { bare: true },
   render: () => <ExtractRow result={WEIGH_RESULT} image={{ url: SNAPSHOT, name: "chart.png" }} />,
 };
 
 /** 取り出せるものが無い（音声だけ・エラーなど）: ボタンを出さない */
 export const ExtractNothing: Story = {
+  parameters: { bare: true },
   render: () => <ExtractRow result={JSON.stringify({ content: [{ type: "audio", mimeType: "audio/wav", data: "AAAA" }] })} />,
 };
 
-// 置いた直後の準備画面（3 段そろい）の編集役。ホストの受け口を登録して、「AI に作ってもらう」の段が出るようにする
+// ---- 置いた直後の準備画面（作り方を選ぶタイル） ----
+
+// ホストの受け口を登録した編集役（登録が無いエディタ = SidePeek ではタイルが 2 つになる）
 const askAiStoryEditor = { isEditable: true, updateBlock: () => {} };
 setMcpAppAskAiCallback(askAiStoryEditor, () => {});
+const plainStoryEditor = { isEditable: true, updateBlock: () => {} };
 
-/** 置いた直後の準備画面: 「AI に作ってもらう」「自作の HTML を使う」「つないだツールを使う」の 3 段 */
-export const SetupThreeSteps: Story = {
+const storyMaterials = (n: number): HtmlMaterialItem[] =>
+  Array.from({ length: n }, (_, i) => ({
+    fileId: `story-html-${i}`,
+    name: ["リン酸バッファー秤量", "希釈の計算", "反応時間の見積もり", "モル濃度の換算", "pH の補正", "培地の調製", "Dilution Calc", "試薬の在庫"][i % 8],
+    at: new Date(2026, 11, 8, 11, 52 - i * 7).toISOString(),
+  }));
+
+/** AI が使える: タイルが 3 つ（どれも開いていない） */
+export const SetupTilesWithAi: Story = {
+  parameters: { bare: true },
   render: () => (
-    <McpAppBlockView
-      props={{ server: "", tool: "", resourceUri: "", input: "{}", result: "", resultOmitted: false, snapshotFileId: "" }}
-      editor={askAiStoryEditor}
-      blockId="story-block"
-      setupDeps={storyDeps()}
-    />
+    <CustomBlockSetupTiles editor={askAiStoryEditor} blockId="story-block" aiAvailable toolSetup={<McpAppSetup deps={storyDeps()} onDone={async () => {}} />} materials={storyMaterials(3)} />
   ),
 };
+
+/** AI が使えない（設定が無い・受け口が無い）: タイルが 2 つ */
+export const SetupTilesWithoutAi: Story = {
+  parameters: { bare: true },
+  render: () => (
+    <CustomBlockSetupTiles editor={plainStoryEditor} blockId="story-block" aiAvailable={false} toolSetup={<McpAppSetup deps={storyDeps()} onDone={async () => {}} />} materials={storyMaterials(3)} />
+  ),
+};
+
+/** 「自作の HTML」を開いた: 前に使った HTML が 3 件（検索欄は出ない）。タイルを押して開く */
+export const SetupTilesHtmlThree: Story = {
+  parameters: { bare: true },
+  render: () => (
+    <CustomBlockSetupTiles editor={askAiStoryEditor} blockId="story-block" aiAvailable toolSetup={null} materials={storyMaterials(3)} />
+  ),
+  play: async ({ canvasElement }) => {
+    canvasElement.querySelector<HTMLElement>('[data-test="customBlockTileHtml"]')?.click();
+  },
+};
+
+/** 「自作の HTML」を開いた: 8 件（検索欄と件数が出る。一覧は 6 行ぶんで止まって中でスクロール） */
+export const SetupTilesHtmlEight: Story = {
+  parameters: { bare: true },
+  render: () => (
+    <CustomBlockSetupTiles editor={askAiStoryEditor} blockId="story-block" aiAvailable toolSetup={null} materials={storyMaterials(8)} />
+  ),
+  play: async ({ canvasElement }) => {
+    canvasElement.querySelector<HTMLElement>('[data-test="customBlockTileHtml"]')?.click();
+  },
+};
+
+/** 「自作の HTML」を開いた: 素材がまだ無い */
+export const SetupTilesHtmlNone: Story = {
+  parameters: { bare: true },
+  render: () => (
+    <CustomBlockSetupTiles editor={askAiStoryEditor} blockId="story-block" aiAvailable toolSetup={null} materials={[]} />
+  ),
+  play: async ({ canvasElement }) => {
+    canvasElement.querySelector<HTMLElement>('[data-test="customBlockTileHtml"]')?.click();
+  },
+};
+
+/** 「つないだツール」を開いた: 下に設定の欄（サーバーが無いときは案内） */
+export const SetupTilesToolOpen: Story = {
+  parameters: { bare: true },
+  render: () => (
+    <CustomBlockSetupTiles editor={askAiStoryEditor} blockId="story-block" aiAvailable toolSetup={<McpAppSetup deps={storyDeps({ servers: [] })} onDone={async () => {}} />} materials={storyMaterials(3)} />
+  ),
+  play: async ({ canvasElement }) => {
+    canvasElement.querySelector<HTMLElement>('[data-test="customBlockTileTool"]')?.click();
+  },
+};
+
+// ---- 動いているブロックの見出し（隔離枠は Storybook で動かないので、中は絵で置く） ----
+
+type HeaderState = "kept" | "pending" | "changed";
+
+function HeaderStory({ state }: { state: HeaderState }) {
+  return (
+    <LocaleBound>
+      {(tt) => (
+        <div className="w-full">
+          <CustomBlockCaption kind="html" name="希釈の計算" label={tt("customBlock.html.label")} changed={state === "changed"}>
+            {state === "pending" && (
+              <button type="button" className={CAPTION_KEEP_BUTTON} title={tt("customBlock.html.keepHint")}>
+                <Save size={10} strokeWidth={2} />
+                {tt("customBlock.html.keep")}
+              </button>
+            )}
+            <McpAppExtractButton props={{ result: WEIGH_RESULT }} tool="希釈の計算" editor={storyEditor} blockId="b1" imageOverride={null} />
+            <CustomBlockFixButton editor={askAiStoryEditor} blockId="b1" htmlFileId="f1" name="希釈の計算" aiAvailable />
+          </CustomBlockCaption>
+          <div className={CUSTOM_BLOCK_FRAME}>
+            <div className="px-1 py-6 text-center text-xs text-muted-foreground">（ここに隔離した枠で HTML の画面が出ます）</div>
+          </div>
+        </div>
+      )}
+    </LocaleBound>
+  );
+}
+
+/** 見出し 1: 結果を残してある（ふだんの姿）。操作は丸いアイコンだけ */
+export const HeaderKept: Story = { parameters: { bare: true }, render: () => <HeaderStory state="kept" /> };
+
+/** 見出し 2: 入力を変えた（まだ残していない）。「この結果を残す」が文字つきで出る */
+export const HeaderPending: Story = { parameters: { bare: true }, render: () => <HeaderStory state="pending" /> };
+
+/** 見出し 3: 結果を残したあとで HTML が変わった。名前の行に琥珀色のラベルが出る */
+export const HeaderChanged: Story = { parameters: { bare: true }, render: () => <HeaderStory state="changed" /> };

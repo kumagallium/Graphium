@@ -347,7 +347,7 @@ import {
 import { needsReadConfirm, recordLinkedImport } from "./features/linked-files/linked-import-ledger";
 import { readErrorMessageKey } from "./features/linked-files/places";
 import { displayTypeOf, resolvePickerDisplayMode } from "./features/linked-files/display-type";
-import { assembleCitedAssetContext, gatherDerivedKnowledge, resolveAttachedNoteContents, type GroundingScope } from "./features/ai-assistant/cited-document-context";
+import { assembleCitedAssetContext, gatherDerivedKnowledge, resolveAttachedNoteContents, unreadableHtmlContext, type GroundingScope } from "./features/ai-assistant/cited-document-context";
 import { DEFAULT_GROUNDING_SCOPE, includesCrossSearch, isHelpScope } from "./lib/grounding-scope";
 import { SettingsModal, isAgentConfigured, setAiModelsAvailable, getLLMModels, getSelectedModel, getDisabledTools, getChatSynthesisModelName, getStandardModelName, getPreciseModelName, loadSettings, isAtomLayerEnabled, isClaimsEnabled, isStandardTierEnabled, isPreciseTierEnabled, isSourceSummariesEnabled, isAutoFullCheckEnabled, isAgenticSearchEnabled, isNewNotesOnA4, isSynthesisEnabled, getAtomizeIngestBudget, type ExperimentalSettings, type FeatureFlags } from "./features/settings";
 import { useStorage, type StorageInitFailure } from "./lib/storage/use-storage";
@@ -2790,6 +2790,9 @@ function NoteEditorInner({
   // チャットの入力欄に入れる書き出しの文（入れたら null に戻す）
   const [chatDraft, setChatDraft] = useState<string | null>(null);
   const clearChatDraft = useCallback(() => setChatDraft(null), []);
+  // チャットへ外から差し込む添付（自作の HTML のブロックの「AI に直してもらう」）
+  const [chatAttachment, setChatAttachment] = useState<AttachedNote | null>(null);
+  const clearChatAttachment = useCallback(() => setChatAttachment(null), []);
   const [rightTab, setRightTab] = useState<"graph" | "prov" | "chat" | "history" | "source" | "memos" | "mobile" | "comments" | "proposals" | "planRecords" | null>(null);
   // ブロックメニュー「メモ」から開くブロック紐付きメモ入力（null = 閉）
   const [blockMemoTarget, setBlockMemoTarget] = useState<{ blockId: string; blockText: string } | null>(null);
@@ -5832,6 +5835,7 @@ function NoteEditorInner({
         title: n.title,
         ...(n.isWiki ? { isWiki: true } : {}),
         ...(n.kind === "asset" ? { kind: "asset" as const, assetType: n.assetType } : {}),
+        ...(n.kind === "asset" && n.htmlSource ? { htmlSource: true } : {}),
       }));
       const displayContent = attachmentRefs && attachmentRefs.length > 0
         ? `${question}${buildAttachmentSuffix(attachmentRefs)}`
@@ -5938,6 +5942,10 @@ function NoteEditorInner({
         const attachedAssetIds = (attachedNotes ?? [])
           .filter((n) => n.kind === "asset")
           .map((n) => n.id);
+        // 自作の HTML を中身ごと渡すのは、「AI に直してもらう」の添付だけ（@ 引用・素材の「AI に質問」は今までどおり）
+        const htmlSourceIds = new Set(
+          (attachedNotes ?? []).filter((n) => n.kind === "asset" && n.htmlSource).map((n) => n.id),
+        );
         const citedAssetIds = [...new Set([...citedAssetFileIdsRef.current, ...attachedAssetIds])];
         if (citedAssetIds.length > 0) {
           const assetContents: string[] = [];
@@ -5951,6 +5959,8 @@ function NoteEditorInner({
                   fileId: entry.fileId,
                   name: entry.name,
                   type: entry.type,
+                  mimeType: entry.mimeType,
+                  ...(htmlSourceIds.has(assetFileId) ? { includeHtmlSource: true } : {}),
                   sourceUrl: entry.type === "url" ? entry.url : undefined,
                   excerpt: entry.urlMeta?.excerpt,
                   placeName: entry.urlMeta?.domain,
@@ -5958,7 +5968,14 @@ function NoteEditorInner({
               : assetFileId.startsWith("url:")
                 ? { fileId: assetFileId, name: assetFileId.slice(4), type: "url", sourceUrl: assetFileId.slice(4) }
                 : null;
-            if (!citedAsset) continue;
+            if (!citedAsset) {
+              // 直す依頼の HTML が索引に無いとき、黙って飛ばすと AI が HTML を見ないまま作り直す。渡せていないことを伝える
+              if (htmlSourceIds.has(assetFileId)) {
+                const title = attachedNotes?.find((n) => n.id === assetFileId)?.title ?? assetFileId;
+                assetContents.push(unreadableHtmlContext(title));
+              }
+              continue;
+            }
             try {
               const md = await assembleCitedAssetContext(citedAsset, {
                 captureIndex: captureIndexProp ?? null,
@@ -6995,11 +7012,24 @@ function NoteEditorInner({
 
   // 置いた直後のカスタムブロックの「チャットで頼む」: 右パネルをチャットにし、書き出しの文を入力欄に入れる（送信はしない）。
   // この空のブロックを「置き換え先」として覚え、チャットから残すとき handleKeepHtml が使う
-  const handleAskAiForBlock = useCallback((blockId: string) => {
-    askAiTargetRef.current = { blockId, fileId: openFileIdRef.current };
-    setRightTab("chat");
-    setChatDraft(tStatic("customBlock.askAi.draft"));
-  }, []);
+  // 自作の HTML のブロックの「AI に直してもらう」（fix つき）: 置き換え先は覚えない（直した HTML は
+  // 「名前を置き換える」＝ handleReplaceNamedHtml が名前で決める）。直す依頼の書き出しを入れ、
+  // そのブロックの HTML の素材をチャットに添付して AI が中身を読めるようにする（assembleCitedAssetContext が HTML を本文として渡す）。
+  // 添付しないまま頼むと AI が作り直してしまうので、素材の種類は索引で確かめ、見つからなければ種類なしで添付する
+  const handleAskAiForBlock = useCallback(
+    (blockId: string, fix?: { htmlFileId: string; name: string }) => {
+      setRightTab("chat");
+      if (fix) {
+        const entry = mediaIndex?.media.find((m) => m.fileId === fix.htmlFileId);
+        setChatAttachment({ id: fix.htmlFileId, title: entry?.name || fix.name, kind: "asset", assetType: entry?.type, htmlSource: true });
+        setChatDraft(tStatic("customBlock.askAi.fixDraft", { name: fix.name }));
+        return;
+      }
+      askAiTargetRef.current = { blockId, fileId: openFileIdRef.current };
+      setChatDraft(tStatic("customBlock.askAi.draft"));
+    },
+    [mediaIndex],
+  );
   useEffect(() => {
     if (!mainEditor || readOnlyPage) return;
     setMcpAppAskAiCallback(mainEditor, handleAskAiForBlock);
@@ -9732,6 +9762,8 @@ function NoteEditorInner({
                     htmlReplace={htmlReplace}
                     pendingDraft={chatDraft}
                     onPendingDraftConsumed={clearChatDraft}
+                    pendingAttachment={chatAttachment}
+                    onPendingAttachmentConsumed={clearChatAttachment}
                     onReplaceBlocks={handleReplaceBlocksAligned}
                     onDeriveNote={handleAiDeriveFromChat}
                     onCreatePlanNote={onCreatePlanNote}

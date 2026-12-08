@@ -59,6 +59,8 @@ export type AttachedNote = {
   kind?: "asset";
   /** 素材の MediaType（kind==="asset" のとき）。チップのアイコン表示と本文解決に使う。 */
   assetType?: string;
+  /** 自作の HTML の素材を、中身ごと AI に渡す添付（「AI に直してもらう」だけが立てる） */
+  htmlSource?: boolean;
 };
 
 type AiAssistantPanelProps = {
