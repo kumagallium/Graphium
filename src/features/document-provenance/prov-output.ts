@@ -20,6 +20,11 @@ export type DocumentProvenanceBundle = {
 export function buildDocumentProvenanceBundle(
   provenance: DocumentProvenance,
 ): DocumentProvenanceBundle | undefined {
+  // 版・活動・作者の配列が欠けた来歴（外で作られた形）は、版が無いのと同じく束を作らない。
+  // ここはノートを開いたときの手順の図の生成でも呼ばれるので、投げない
+  if (!Array.isArray(provenance.revisions) || !Array.isArray(provenance.activities) || !Array.isArray(provenance.agents)) {
+    return undefined;
+  }
   if (provenance.revisions.length === 0) return undefined;
 
   const graph: ProvBundleNode[] = [];

@@ -4898,8 +4898,9 @@ function NoteEditorInner({
     }
     // 保存後に Drive Revision ID を非同期で取得・紐付け
     if (fileId && doc.documentProvenance) {
+      // 版の配列が無い来歴（外で作られた形で、この保存で版を足さなかったとき）は、何もしない
       const revisions = doc.documentProvenance.revisions;
-      const lastRev = revisions[revisions.length - 1];
+      const lastRev = Array.isArray(revisions) ? revisions[revisions.length - 1] : undefined;
       if (lastRev && !lastRev.driveRevisionId) {
         getActiveProvider().getRevisionId?.(fileId).then((driveRevId) => {
           if (driveRevId) lastRev.driveRevisionId = driveRevId;
