@@ -958,6 +958,11 @@ describe("extractNoteRelations: ブロックの中身", () => {
     expect(rels.map((r) => r.site)).toEqual(["block.mcpApp.snapshotFileId", "block.mcpApp.htmlFileId"]);
   });
 
+  it("block.mcpApp: shared-blob: は手元の素材ではないので、つながりに数えない", () => {
+    const rels = extractNoteRelations(NOTE, docOf([blk("a", "mcpApp", { source: "html", snapshotFileId: "shared-blob:sha256:aa", htmlFileId: "shared-blob:sha256:bb" })]));
+    expect(rels).toEqual([]);
+  });
+
   it("block.sharedCitation: 境界をまたぐ。ハッシュ・日時・種別だけ attrs に。作者名・題は流さない", () => {
     const rels = extractNoteRelations(
       NOTE,

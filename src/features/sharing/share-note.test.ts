@@ -273,6 +273,45 @@ describe("shareNote — Phase 2c-1 自動 blob 化", () => {
     if (!r.ok) expect(r.error).toMatch(/Blob root/i);
   });
 
+  describe("カスタムブロック（mcpApp）の HTML・静止画は置き場があれば使う", () => {
+    const mcpBlock = { id: "m1", type: "mcpApp", props: { source: "html", htmlFileId: "H", snapshotFileId: "" }, children: [] };
+    const docWith = (blocks: any[]): GraphiumDocument =>
+      makeDoc({
+        pages: [{ id: "p1", title: "Test note", blocks, labels: {}, provLinks: [], knowledgeLinks: [] }],
+      });
+    const bytes = async (id: string): Promise<Uint8Array> => new Uint8Array(id === "A" ? [1] : [9, 9]);
+    const bodyBlocks = () => {
+      const stored = JSON.parse([...fs.entries.values()][0]);
+      return { stored, blocks: JSON.parse(atob(stored.body_base64)).pages[0].blocks };
+    };
+
+    it("置き場なし＋mcpApp だけ → 共有は通り、参照はそのまま・blobs は無い", async () => {
+      const r = await shareNote(docWith([mcpBlock]), { root: "/tmp/shared", author, __test: { extractFileId, fetchBytes: bytes } });
+      expect(r.ok).toBe(true);
+      const { stored, blocks } = bodyBlocks();
+      expect(blocks[0].props.htmlFileId).toBe("H");
+      expect(stored.entry.extra.blobs).toBeUndefined();
+    });
+
+    it("置き場あり → HTML が blob 化され、写しの htmlFileId が shared-blob: になる", async () => {
+      const r = await shareNote(docWith([mcpBlock]), { root: "/tmp/shared", author, blobRoot: "/tmp/blob", __test: { extractFileId, fetchBytes: bytes } });
+      expect(r.ok).toBe(true);
+      const { stored, blocks } = bodyBlocks();
+      expect(blocks[0].props.htmlFileId).toMatch(/^shared-blob:sha256:[0-9a-f]{64}$/);
+      expect(stored.entry.extra.blobs).toHaveLength(1);
+    });
+
+    it("画像あり＋置き場なし → 今までどおりのエラー（mcpApp があっても同じ）", async () => {
+      const r = await shareNote(docWith([{ id: "i", type: "image", props: { url: "file-media://A" } }, mcpBlock]), {
+        root: "/tmp/shared",
+        author,
+        __test: { extractFileId, fetchBytes: bytes },
+      });
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.error).toMatch(/Blob root/i);
+    });
+  });
+
   it("テキストのみのノートは blobRoot 未設定でも ok=true、extra.blobs は無い", async () => {
     const r = await shareNote(makeDoc(), {
       root: "/tmp/shared",

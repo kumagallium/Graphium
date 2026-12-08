@@ -2320,7 +2320,15 @@ panel cannot be (e.g. the server is not registered or is turned off). The media 
 in `usedIn` (media index version 14), and the version seal's manifest lists it, so
 the material is protected from deletion while a block refers to it. `htmlFileId`
 (optional) is counted the same way (media index version 16; relation site
-`block.mcpApp.htmlFileId`). Markdown export
+`block.mcpApp.htmlFileId`). In the *shared copy* of a note
+(§7.1), `htmlFileId` (only when `source` is `"html"`) and `snapshotFileId` can hold
+`shared-blob:<hash>` instead of a local fileId, the same reference form media blocks
+use (§7.2; the BlobRef is in the entry's `extra.blobs`). `htmlSha256` is copied as it
+is. An HTML over the 512 KB limit, or a material that cannot be read when sharing, is
+not put in a blob and keeps its local fileId (the receiver sees it as not included). A
+`shared-blob:` value is not a local material id, so the media index and the relation
+extractor do not count it. On Fork it is restored as a material of the receiver's own
+(the HTML as a `.html` file) and the prop becomes that material's fileId. Markdown export
 writes a line with the tool and server in code style (names are stripped of
 line breaks and invisible characters so they cannot become headings or links),
 the input as a JSON code block, the still image when one is kept, and the parts of
@@ -5667,6 +5675,11 @@ type BlobRef = {
 
 A single shared note can reference blobs from multiple providers (e.g.,
 embedded media on a NAS, dataset on Zenodo).
+
+In a shared note, a blob is referenced as `shared-blob:<hash>` (`hash` as above,
+`sha256:<hex>`) from the `url` of an `image` / `video` / `audio` / `file` / `pdf` block, and from
+the `htmlFileId` and `snapshotFileId` props of an `mcpApp` block (§2.8). A reader checks that
+the bytes it read hash to the `<hash>` in the reference before it uses them.
 
 ### 7.3 Provider interfaces
 
