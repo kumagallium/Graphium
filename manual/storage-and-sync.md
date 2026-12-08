@@ -413,10 +413,11 @@ The Word file carries headings, paragraphs, bullet, numbered and check lists, qu
 
 ### Export everything <Badge type="tip" text="Added in v0.16.10 (2026-07-03)" />
 
-**Settings** → **Storage** → **Export and backup** has two buttons:
+**Settings** → **Storage** → **Export and backup** has these buttons:
 
 - **Export all notes…** — opens the export window for every note, archived and trashed ones included. You choose what goes in, as described in [Choose what goes in](#bulk-prov-export).
 - **Download backup (JSON)** — a ZIP of the raw data (`.graphium.json`) for every note, Knowledge page, and skill document, including archived and trashed ones. This is the lossless option. Media files (images, PDFs) are not in this ZIP — back those up separately as described below, or tick **Material files** in the export window.
+- **Back up everything to a folder…** (desktop app) — copies all your data, material files, memos and chats included, to a place you choose. See [Back up everything to a folder](#folder-backup).
 
 ### Export selected notes <Badge type="tip" text="Added in v0.101.3 (2026-10-28)" />
 
@@ -472,6 +473,29 @@ When some could not be put in, the number is shown when the export finishes. The
 - **Desktop app**: your data is plain files in the Graphium folder (`~/Documents/Graphium/` unless you moved it). Any backup tool that copies that folder — including its `media` subfolder — captures everything. Pointing the save location at a synced folder gives you continuous off-machine copies for free.
 
 A periodic **Download backup (JSON)** is cheap insurance on every platform — it captures notes, Knowledge, and skills in one file, independent of where the live data sits.
+
+### Back up everything to a folder {#folder-backup}
+
+In the desktop app, **Settings** → **Storage** → **Export and backup** → **Back up everything to a folder…** makes a backup of all your data in one step. Pick a folder, and Graphium creates a `Graphium-backup-<date and time>` folder inside it and copies the data there as plain files. Nothing is zipped, so it works however many gigabytes of materials you have.
+
+| Copied | What it is |
+|---|---|
+| `notes` `wiki` `skills` | Notes, Knowledge pages and skills |
+| `media` | Material files and the transcripts of recordings |
+| `appdata` | Memos, reactions, AI chats, saved versions, the list of materials, folder definitions and the like |
+| `manifest.json` | How many files were copied, and the files that could not be. It is written last, so a backup that has it is complete |
+
+Some things are not copied:
+
+- AI models (for transcription, reading images and search). They are downloaded again when needed.
+- Thumbnails and half-written temporary files.
+- AI connection settings and API keys. They live outside the data folder and are not in the backup; set them up again where you restore.
+- [Linked materials](/materials-and-citations#linked-files). They stay in their own folder outside Graphium, so they are not in the backup.
+- Symbolic links inside the data folder.
+
+While it copies, it shows how far it has got, and **Cancel** stops it. A cancelled backup leaves the partly copied folder in place. If a file cannot be read, the rest are still copied. When some files could not be copied or were skipped (symbolic links and the like), the number is shown at the end and the list is written to `manifest.json`. You cannot pick a place inside the data folder.
+
+To restore from a backup, set the copied folder as your [save folder](#changing-the-storage-folder). Your notes, Knowledge, materials and memos open as they were when you copied them. The backup reads what is saved; an edit made a moment ago in an open note is included once it has been saved.
 
 ## What goes over the network {#what-goes-over-the-network}
 
