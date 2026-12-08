@@ -1925,6 +1925,21 @@ Three rules keep the emitted labels usable as graph nodes:
   up with. If the model call fails, the note is saved with the spelling
   pass only. Mapped names replace the span text and step headings;
   attribute spans keep their value and only the key is replaced.
+- **Chat answers go through the same alignment.** A chat answer marks
+  its steps and entities with `[[label:procedure]]` headings and
+  `[[m]] / [[t]] / [[a]] / [[o]]` spans
+  (`src/features/ai-assistant/label-markers.ts`), but the chat model
+  is not given the name inventory. When the answer is inserted into a
+  note, replaces blocks, or becomes a derived note, the client first
+  aligns the names inside the markers (`alignAnswerMarkdown`,
+  `src/features/url-to-prov/markdown-label-alignment.ts`) through the
+  same queue and both passes; fenced code is left alone and only a
+  marker whose whole text matches is rewritten. Answers without markers
+  skip it, the model is called only when a new name has existing names
+  of the same kind to compare with, and the insertion does not wait
+  longer than 20 seconds (it then goes in unaligned). The chat prompt
+  also asks the model to reuse the names in the user's own past
+  procedures when they appear in the context or tool results.
 
 One source becomes **one note**. The prompt asks for a single connected
 DAG per document, so a paper that describes several synthesis routes
