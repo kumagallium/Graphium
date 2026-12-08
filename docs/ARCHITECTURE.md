@@ -1714,6 +1714,34 @@ file lives outside the data folder), `not-read` (over 100 MB, or unreadable
 the 300 MB total was reached). The ZIP is built in memory and the desktop
 app hands it to Rust in one call, hence the limits.
 
+##### The folder backup (desktop)
+
+The ZIP exports above are built in memory, so they cannot hold a data folder
+with gigabytes of materials. On the desktop app, Settings → Storage →
+**Back up everything to a folder…** copies the data folder as plain files
+instead (`src-tauri/src/backup_folder.rs`, command `backup_to_folder`; the
+screen side is `features/backup-folder/`). The result is a
+`Graphium-backup-<YYYYMMDD-HHMMSS>` folder under the folder the user picks,
+with the same layout as the data folder, so setting it as the data folder
+(`set_graphium_root`) opens it as it is. There is no import step.
+
+| Rule | Detail |
+|---|---|
+| Top level is an allow-list | Only `notes`, `wiki`, `skills`, `media`, `appdata` are copied. Anything else directly under the data folder is left out — including the legacy `server-data` (the sidecar's old data directory, which the migration to `app_config_dir` leaves in place and which can hold a plain-text API key on Windows) |
+| Inside those, everything except a deny-list | `appdata/models` (re-downloadable), `appdata/transcribe-input`, `media/.thumbs`, `appdata/app-heartbeat.json`, `appdata/mcp-write-lock.json` (a copy would look running or locked), `.DS_Store`, and the app's own half-written files (`*.tmp`, `*.tmp-<pid>-<seq>`). `appdata` is copied whole rather than key by key because many keys are primary records (memos, reactions, chats, version snapshots and seals, folder definitions, and `media-index`, which is the only place a material's name, bookmark metadata and OCR text live) |
+| Links and special files are not followed | Symbolic links (files or folders, at any level) and FIFOs, sockets and devices are counted as `skipped`, never opened. Each file is checked again (`symlink_metadata`) right before it is copied, because the walk and the copy can be minutes apart |
+| Failures do not stop the run | A file or folder that cannot be read or written is counted as `failed`; folders nested deeper than 64 levels count as failed too |
+| `manifest.json` is written last | `format: "graphium-backup-folder"`, `version`, `appVersion`, `createdAt`, per-folder `counts`, `files`, `bytes`, `failed` / `failedPaths`, `skipped` / `skippedPaths` (first 50 each) and the `excluded` list. A backup without it was cancelled or did not finish |
+
+Progress goes out as `backup-progress` events (throttled to one per 200 ms);
+`cancel_backup` sets a flag that is checked between files, and a cancelled
+run leaves the partly copied folder in place. Only one run at a time
+(`BACKUP_ALREADY_RUNNING`). The screen shows a run with `failed` or `skipped`
+above zero as incomplete, not as done. Linked materials (files in a
+registered place outside the data folder) and the AI connection settings are
+not in the backup. Files are copied with `fs::copy`, which clones on APFS
+when the destination is on the same volume.
+
 ##### Diagrams
 
 The procedure graph of one note (what `provDocToFlowGraph` draws, in PROV
@@ -1962,6 +1990,21 @@ Three rules keep the emitted labels usable as graph nodes:
   up with. If the model call fails, the note is saved with the spelling
   pass only. Mapped names replace the span text and step headings;
   attribute spans keep their value and only the key is replaced.
+- **Chat answers go through the same alignment.** A chat answer marks
+  its steps and entities with `[[label:procedure]]` headings and
+  `[[m]] / [[t]] / [[a]] / [[o]]` spans
+  (`src/features/ai-assistant/label-markers.ts`), but the chat model
+  is not given the name inventory. When the answer is inserted into a
+  note, replaces blocks, or becomes a derived note, the client first
+  aligns the names inside the markers (`alignAnswerMarkdown`,
+  `src/features/url-to-prov/markdown-label-alignment.ts`) through the
+  same queue and both passes; fenced code is left alone and only a
+  marker whose whole text matches is rewritten. Answers without markers
+  skip it, the model is called only when a new name has existing names
+  of the same kind to compare with, and the insertion does not wait
+  longer than 20 seconds (it then goes in unaligned). The chat prompt
+  also asks the model to reuse the names in the user's own past
+  procedures when they appear in the context or tool results.
 
 One source becomes **one note**. The prompt asks for a single connected
 DAG per document, so a paper that describes several synthesis routes
@@ -4908,7 +4951,18 @@ The same `src/` tree is built four different ways.
   filesystem path. With a `remember_key` (lowercase letters only; Word
   export passes `word`), Rust opens the dialog in the folder last saved to
   for that key and records the folder in `save-dirs.json` under
-  `app_config_dir`; the path is never returned to JavaScript. **Open in app** on a document material goes through
+  `app_config_dir`; the path is never returned to JavaScript.
+  The folder backup follows the same rule: `backup_to_folder` takes no path,
+  opens the folder picker in Rust, answers the main window only, creates a
+  new folder (never writes into an existing one) and refuses a destination
+  inside the data folder. What it reads is bounded by the allow-list above,
+  so pointing the data folder somewhere else first (`set_graphium_root`)
+  does not turn it into a way to copy an arbitrary folder; it never follows a
+  symbolic link out of the data folder. It assumes the data folder holds no
+  secrets — API keys and tokens stay in the keychain, `app_config_dir` or
+  localStorage — so a new store that keeps a secret under `appdata` must be
+  added to the backup's deny-list.
+  **Open in app** on a document material goes through
   `open_media_in_app`, which takes only a material id and its display
   name: Rust resolves the file under `media/`, writes an **editable copy**
   to `appdata/opened/<fileId>/<display name>` (path separators and
@@ -5694,8 +5748,13 @@ the same order (`hasHeadingLanguageMismatch`, `findMergedParallelSteps`,
 same nudge text once (`NEEDS_REVISION`); the next submission is saved as is, so there
 is at most one extra round, like the route's single retry. Names are aligned to the
 vault's spelling (`alignBySpelling` + `applyLabelMapping`, stage 1 of
-`alignExtractedBlocks`); the AI stage 2 is not run, since the prompt already carries
-the existing names. The note is built by `buildProvNoteDocument` (sources: `sourceUrl`
+`alignExtractedBlocks`). Stage 2 runs on the client's model: when names are still new
+and existing names of the same kind exist (`hasAlignWork`), nothing is saved yet and the
+client gets `NEEDS_NAME_ALIGNMENT` with the app's `LABEL_ALIGNER_SYSTEM_PROMPT` and
+NEW / EXISTING lists once; the answer is stored on the task (`pendingOutput`), and the
+client resubmits only `nameMapping`, which goes through `parseLabelAlignerOutput` (listed
+names only, no qualifier dropping, no cross-script step mapping) before it is merged
+with the stage-1 mapping. A resubmission without `nameMapping` saves with stage 1 only. The note is built by `buildProvNoteDocument` (sources: `sourceUrl`
 / `sourcePdfFileId` / `sourceDocumentFileId`; a note source gets a leading `Source:`
 paragraph with an `@` link instead), filed by `buildGeneratedNoteFolders` (the
 procedure folder, the material's own folders and the optional `folder`), stamped with

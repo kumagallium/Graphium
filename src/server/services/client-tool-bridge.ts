@@ -374,6 +374,8 @@ function searchToolsPrompt(names: string[]): string {
       "- Prefer the structural tools for questions about procedures, conditions, which runs used something, or where a result came from. " +
         "Prefer the text search for ideas, wording, or anything that is not labeled.",
       "- A typical chain: find_notes_using (or search_my_knowledge) → get_note_steps on the hits → compare; trace_lineage when the question is about origin or dependents.",
+      "- When the user asks you to write or plan a procedure, first look at how they recorded similar work (find_notes_using / get_note_steps), " +
+        "reuse their step, material and tool names for the same things, and say where your proposal differs from what they did before.",
     );
   }
   lines.push(

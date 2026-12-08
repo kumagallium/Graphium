@@ -273,6 +273,7 @@ PROV グラフは Activity と Entity が edge で繋がった連結 DAG とし�
 5. **工程連結**: 前工程の成果物 \`[[o]]X[[/o]]\` を次工程で消費する場合は、**同じ語彙** \`[[m]]X[[/m]]\` で書く（読者がチェーンを追いやすくなる）。
 6. **中間生成物の命名**: 過去分詞 + "サンプル/粉末/溶液…" など物理形態を含む語で一貫させる（例: "粉砕済みサンプル"、"焼結体"、"切った玉ねぎ"、"下味済み鶏肉"）。
 7. 1 つの span は 1 ブロック内で完結させる（ブロック跨ぎ禁止）。
+8. **利用者の記録の名前に合わせる**: 渡された文脈や道具の結果に、利用者自身の過去の手順（ノート）があり、同じ操作・同じ物・同じ装置を指すなら、その名前をそのまま使う（表記・言語もそろえる）。違うものを既存の名前に無理に寄せない。過去のやり方と違う提案をするときは、どこが違うかを本文で一言添える。
 
 ### 出力前のセルフチェック
 出力直前に必ず確認してください：
@@ -356,6 +357,7 @@ The PROV graph is read as a connected DAG of Activities and Entities. To prevent
 5. **Chain steps via shared text.** When step N's output is consumed by step N+1, write it as \`[[o]]X[[/o]]\` in step N and \`[[m]]X[[/m]]\` in step N+1 with the **same wording**.
 6. **Name intermediate products** with a past-participle + form (e.g. "crushed sample", "sealed sample", "calcined powder", "sliced onion", "marinated chicken").
 7. Each span stays within one block (no cross-block spans).
+8. **Match the user's own names**: when the provided context or tool results include the user's own past procedures (notes) and they name the same operation, substance or instrument, reuse that name verbatim (same spelling and language). Never bend a different thing into an existing name. When you propose something that differs from how they did it before, say briefly what differs.
 
 ### Self-check before finalizing
 For every \`[[m]] / [[t]] / [[a]] / [[o]]\` you write, mentally walk up to the enclosing H2 heading. If that H2 does **not** carry \`[[label:procedure]]\`, **remove the marker** (or move the content under a procedure). This prevents isolated nodes.

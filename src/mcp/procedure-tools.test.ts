@@ -177,6 +177,87 @@ describe("submit_procedure", () => {
     expect(second.noteId).toBeTruthy();
   });
 
+  describe("名寄せ（同じ概念）", () => {
+    /** 書庫に「混捏」「オーブンレンジ」「強力粉」を使った過去のノートがある */
+    function seedLibrary() {
+      writeJson(p("appdata", "note-index.json"), {
+        version: INDEX_SCHEMA_VERSION,
+        updatedAt: "2026-09-01T00:00:00.000Z",
+        notes: [
+          {
+            noteId: "old",
+            title: "前のパン",
+            modifiedAt: "2026-08-01T00:00:00.000Z",
+            steps: [{ blockId: "s1", text: "混捏" }],
+            inlineLabels: [
+              { blockId: "s1", label: "material", text: "強力粉" },
+              { blockId: "s1", label: "tool", text: "オーブンレンジ" },
+            ],
+          },
+        ],
+      });
+      resetSearchIndex();
+    }
+
+    it("書庫に無い名前があれば 1 回だけ名寄せを頼み、対応表だけの出し直しで寄せて保存する", async () => {
+      seedLibrary();
+      const taskId = await start();
+      const first = await submitProcedure({ taskId, output: procedureOutput() }, ctx, root);
+      expect(first.message).toMatch(/^NEEDS_NAME_ALIGNMENT/);
+      expect(first.noteId).toBeUndefined();
+      // アプリと同じ指示と、種類ごとの新しい名前・既存の名前
+      expect(first.message).toContain("You reconcile names");
+      expect(first.message).toContain('NEW: ["こねる","焼く"]');
+      expect(first.message).toContain('EXISTING: ["混捏"]');
+      // 表記ゆれだけで揃う「強力粉」は頼まない
+      expect(first.message).not.toMatch(/NEW: \[[^\]]*"強力粉"/);
+
+      const second = await submitProcedure(
+        {
+          taskId,
+          // 一覧に無い寄せ先（発明）と、新しい名前でないもの（強力粉）は通さない
+          nameMapping: JSON.stringify({
+            step: { こねる: "混捏", 焼く: "焼成" },
+            tool: { オーブン: "オーブンレンジ" },
+            material: { 強力粉: "小麦粉" },
+          }),
+        },
+        ctx,
+        root,
+      );
+      expect(second.noteId).toBeTruthy();
+      expect(second.message).toContain("名寄せ: 2 件");
+      const page = readJson(p("notes", `${second.noteId}.json`)).pages[0];
+      const json = JSON.stringify(page.blocks);
+      expect(json).toContain("混捏");
+      expect(json).toContain("オーブンレンジ");
+      expect(json).toContain("焼く");
+      expect(json).not.toContain("焼成");
+      expect(json).not.toContain("小麦粉");
+    });
+
+    it("頼んだあと対応表なしで出し直せば、表記ゆれだけで保存する", async () => {
+      seedLibrary();
+      const taskId = await start();
+      expect((await submitProcedure({ taskId, output: procedureOutput() }, ctx, root)).message).toMatch(/^NEEDS_NAME_ALIGNMENT/);
+      const second = await submitProcedure({ taskId, output: procedureOutput() }, ctx, root);
+      expect(second.noteId).toBeTruthy();
+      expect(JSON.stringify(readJson(p("notes", `${second.noteId}.json`)).pages[0].blocks)).toContain("こねる");
+    });
+
+    it("書庫に名前が無ければ名寄せを頼まない", async () => {
+      const taskId = await start();
+      const r = await submitProcedure({ taskId, output: procedureOutput() }, ctx, root);
+      expect(r.noteId).toBeTruthy();
+    });
+
+    it("頼む前に output を省くと断る", async () => {
+      const taskId = await start();
+      const r = await submitProcedure({ taskId, nameMapping: "{}" }, ctx, root);
+      expect(r.message).toMatch(/^INVALID_OUTPUT/);
+    });
+  });
+
   it("知らない taskId は断る", async () => {
     expect((await submitProcedure({ taskId: "missing", output: procedureOutput() }, ctx, root)).message).toMatch(/^TASK_NOT_FOUND/);
   });
