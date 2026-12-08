@@ -1752,6 +1752,34 @@ file lives outside the data folder), `not-read` (over 100 MB, or unreadable
 the 300 MB total was reached). The ZIP is built in memory and the desktop
 app hands it to Rust in one call, hence the limits.
 
+**Writing to a folder (desktop).** The export window on the desktop app has a
+**Save as** choice: ZIP file (the default, unchanged) or Folder. Folder writes
+the same layout — `index.jsonld`, `notes/`, `plans/`, `knowledge/`,
+`materials/` — as plain files, and material files have no size limit, because
+nothing is held in memory: Rust copies each material straight from `media/`.
+
+The screen never names a filesystem path. Rust keeps one export session at a
+time (`src-tauri/src/export_folder.rs`):
+
+| Command | What it does |
+|---|---|
+| `export_folder_begin` | Opens the folder picker in Rust (a second call while it is open is refused), refuses a place inside the data folder, creates `Graphium-export-<YYYYMMDD-HHMMSS>` and its four subfolders (never reuses an existing folder), and returns a token and the folder's name. A new `begin` replaces a session left open |
+| `export_folder_write_texts` | Writes text files by relative path, at most 200 files and 64 MB per call. A path is `index.jsonld` or one file directly under `notes`, `plans`, `knowledge` or `materials`; the extension must be `.md` / `.jsonld` (`notes`, `knowledge`), `.jsonld` (`plans`) or `.txt` (`materials`). Files are created with `create_new`, so nothing is overwritten and an existing link is not followed. Windows device names (`NUL.md`, `con.jsonld`) are refused on every OS; name length is left to the filesystem |
+| `export_folder_copy_media` | Takes a material id and a name stem. Rust finds the file under `media/` (`find_media_data_file`), opens it without following a link (`O_NOFOLLOW`, `O_NONBLOCK`), and copies the bytes into `materials/<stem>.<the source file's extension>`. An extension that **Open in app** refuses (`BLOCKED_OPEN_EXTS`: scripts, shortcuts, app bundles) gets `.bin` appended, because the copy carries no quarantine mark and a Windows shortcut is resolved as soon as its folder is opened. The copy is a new file with default permissions; the source's mode is not carried over |
+| `export_folder_end` | Closes the session and returns the counts |
+
+All four answer the main window only and need the session's token. The screen
+side is `features/export-bundle/folder-output.ts`: it opens the session first
+(so cancelling the picker does nothing), builds the entries with
+`buildProvZipFiles` — the same function as the ZIP — passing a
+`MaterialReader.place` that calls `export_folder_copy_media`, then writes the
+text files in batches with `index.jsonld` last, and always closes the session.
+With `place`, `collectMaterialFiles` skips the 100 MB / 300 MB limits and puts
+nothing in `binaries`. `assignZipNames` treats titles that differ only in case
+or Unicode normalization as the same name (they are one file on the default
+macOS and Windows filesystems, in a folder and in an extracted ZIP alike). A text file that could not be written is counted in the
+result's failures. Linked materials are still left out.
+
 ##### The folder backup (desktop)
 
 The ZIP exports above are built in memory, so they cannot hold a data folder
@@ -3090,7 +3118,19 @@ Notes:
   proposal (`op: "chart"`, `before` / `after` being the block's
   `props.config`), shown as a list of what changes with column
   reassignments set apart, and applied, refused as stale, or undone
-  through the same flow. With only these tools the request keeps the chat's
+  through the same flow. Chart proposals (`op: "chart"` and a new chart's
+  `op: "block"`) also draw the chart itself on the card:
+  `chartCardTables` reads the tables the series point to from the target
+  note (in-note tables and data tables; asset CSVs are left out), and
+  `ChartPreview` (`src/blocks/chart/preview.tsx`) draws them with the
+  chart block's own `useChartData` / `ChartCanvas`, so the card looks like
+  the note's chart. While a proposal is pending, the user can switch the
+  chart type and each series' X / Y column there. The edited `after` is
+  stored by the controller next to the statuses (`edit-proposal-after` in
+  app data, chart changes only) and `applyProposal` swaps it in
+  (`withEditedAfters`), so the card button, applying by voice and a
+  reloaded card all use the same content; it is validated against the
+  current note exactly as the model's `after` is. With only these tools the request keeps the chat's
   model (the agentic model override applies only when search tools are
   present).
 - **Agentic search in AI chat (experimental, off by default).** The
@@ -4990,6 +5030,13 @@ The same `src/` tree is built four different ways.
   export passes `word`), Rust opens the dialog in the folder last saved to
   for that key and records the folder in `save-dirs.json` under
   `app_config_dir`; the path is never returned to JavaScript.
+  The export to a folder follows the same rule with a session: the picker
+  runs in Rust, and JavaScript can then only name `index.jsonld` or a file
+  directly under one of four fixed subfolders with a `.md`, `.jsonld` or
+  `.txt` extension, and a material by id. It cannot choose where the folder
+  is, write outside it, overwrite a file, or put a script there under a name
+  of its choosing; a material keeps the extension it was stored with, except
+  that a runnable one gets `.bin` appended.
   The folder backup follows the same rule: `backup_to_folder` takes no path,
   opens the folder picker in Rust, answers the main window only, creates a
   new folder (never writes into an existing one) and refuses a destination
@@ -6078,9 +6125,9 @@ Key pieces:
   re-materialized into the personal copy
 
 The Library mirrors the personal side's left navigation: alongside
-Notes / Knowledge / Assets it has **Labels** and **Processes** tabs
-that reuse the personal `LabelGalleryView` / `ProcessGalleryView`
-components as-is. Since a shared entry is a manifest, not a body,
+Notes / Knowledge / Assets it has a **Steps** tab that reuses the
+personal `StepsHubView` as-is — the per-note flows (`ProcessGalleryView`)
+and, as tabs inside it, the labels by kind (`LabelGalleryView`). Since a shared entry is a manifest, not a body,
 these tabs are backed by a small local-only cache
 (`src/features/sharing/shared-projection.ts`, DATA_MODEL.md §7.6) built
 by riding the existing body-read path (the lexical sync lane) instead

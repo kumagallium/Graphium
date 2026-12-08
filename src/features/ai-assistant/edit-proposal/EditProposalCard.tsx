@@ -7,11 +7,17 @@
 //   列の割り当てが変わるものは別枠で目立たせる（値はすべてテキストとして描く）
 // - 状態: 未決 → 反映済み / やめた / 古い（案を出した後に本文が変わった）/ 失敗
 // - 「すべて反映」は未決の変更だけをまとめて反映する
+// - チャートの案（新しいチャート・見た目の変更）は、表のデータが渡されていれば実物の図を出し、
+//   未決のあいだは図の型と X・Y の列をその場で選び直せる（細かな調整は反映したあとノートで）。
+//   選び直した内容は呼び出し側が持ち、反映のときに案の after として渡す（反映の検証はそのまま通る）
 
 import { Check, FileText, Sparkles, Undo2, X } from "lucide-react";
+import { useMemo } from "react";
 import { useT } from "../../../i18n";
 import type { ChatEditChange, ChatEditProposal } from "../../../lib/document-types";
-import { summarizeChartChange } from "./chart-style";
+import { parseChartBlockConfig, serializeChartBlockConfig, type ChartBlockConfig } from "../../../blocks/chart/chart-config";
+import { ChartPreview } from "../../../blocks/chart/preview";
+import { newChartConfigOf, newChartSourceIds, summarizeChartChange, withNewChartConfig, type ChartCardTable } from "./chart-style";
 import { newBlockLabelKey, summarizeNewBlock } from "./new-block";
 
 /** busy = サイドピーク・別ウィンドウの未保存の編集を書き出せず、書かなかった。もう一度押せる */
@@ -32,13 +38,32 @@ export type EditProposalCardProps = {
   onOpenTarget?: () => void;
   /** 反映中（ボタンを止める） */
   busy?: boolean;
+  /** チャートの案を実物の図で描くための表（対象の文書から集めたもの）。無ければ文字の要約だけ */
+  chartTables?: ChartCardTable[];
+  /** 利用者が選び直した after（変更 ID → after）。無い変更は案のまま */
+  afterOverrides?: Readonly<Record<string, string>>;
+  /** チャートの案で図の型・列を選び直したとき。渡さなければ選び直せない */
+  onEditAfter?: (changeId: string, after: string) => void;
 };
 
-export function EditProposalCard({ proposal: stored, statuses, onApply, onDecline, onUndo, onOpenTarget, busy }: EditProposalCardProps) {
+export function EditProposalCard({
+  proposal: stored,
+  statuses,
+  onApply,
+  onDecline,
+  onUndo,
+  onOpenTarget,
+  busy,
+  chartTables,
+  afterOverrides,
+  onEditAfter,
+}: EditProposalCardProps) {
   const t = useT();
   const proposal = {
     ...stored,
-    changes: stored.changes.map((c): EditProposalChange => ({ ...c, status: statuses[c.id] ?? "pending" })),
+    changes: stored.changes.map(
+      (c): EditProposalChange => ({ ...c, after: afterOverrides?.[c.id] ?? c.after, status: statuses[c.id] ?? "pending" }),
+    ),
   };
   const pendingIds = proposal.changes.filter((c) => c.status === "pending" || c.status === "busy").map((c) => c.id);
   const appliedIds = proposal.changes.filter((c) => c.status === "applied").map((c) => c.id);
@@ -76,7 +101,14 @@ export function EditProposalCard({ proposal: stored, statuses, onApply, onDeclin
       <ol className="space-y-2 px-3 py-2">
         {proposal.changes.map((c) => (
           <li key={c.id}>
-            <ChangeRow change={c} busy={busy} onApply={() => onApply([c.id])} onDecline={() => onDecline([c.id])} />
+            <ChangeRow
+              change={c}
+              busy={busy}
+              onApply={() => onApply([c.id])}
+              onDecline={() => onDecline([c.id])}
+              chartTables={chartTables}
+              onEditAfter={onEditAfter ? (after) => onEditAfter(c.id, after) : undefined}
+            />
           </li>
         ))}
       </ol>
@@ -125,11 +157,15 @@ function ChangeRow({
   busy,
   onApply,
   onDecline,
+  chartTables,
+  onEditAfter,
 }: {
   change: EditProposalChange;
   busy?: boolean;
   onApply: () => void;
   onDecline: () => void;
+  chartTables?: ChartCardTable[];
+  onEditAfter?: (after: string) => void;
 }) {
   const t = useT();
   const opLabel = t(
@@ -144,6 +180,20 @@ function ChangeRow({
             : "editProposal.opDelete",
   );
   const settled = change.status !== "pending" && change.status !== "busy";
+  // チャートの案の図: 新しいチャートは after の中の設定、見た目の変更は after そのもの
+  const chartRaw =
+    change.op === "block" ? newChartConfigOf(change.after) : change.op === "chart" ? (change.after ?? null) : null;
+  const editChart =
+    onEditAfter && !settled && !busy && chartRaw !== null
+      ? (next: ChartBlockConfig) => {
+          const raw = serializeChartBlockConfig(next);
+          onEditAfter(change.op === "block" ? withNewChartConfig(change.after ?? "", raw) : raw);
+        }
+      : undefined;
+  // 図を出すのは、この案の系列が参照する表がすべて手元にあるときだけ（欠けたら文字の要約に戻る）
+  const chartIds = chartRaw !== null ? newChartSourceIds(chartRaw) : [];
+  const withPreview =
+    chartIds.length > 0 && !!chartTables && chartIds.every((id) => chartTables.some((tb) => tb.id === id));
 
   return (
     <div className={`rounded-md border border-border ${settled ? "opacity-70" : ""}`}>
@@ -156,8 +206,11 @@ function ChangeRow({
       {change.status === "busy" && (
         <p className="px-2 pb-1 text-xs text-amber-700 dark:text-amber-400">{t("editProposal.statusBusy")}</p>
       )}
+      {withPreview && <ChartCardPreview configRaw={chartRaw!} tables={chartTables!} onChange={editChart} />}
       {change.op === "chart" && <ChartChangeBody before={change.before} after={change.after ?? ""} />}
-      {change.op === "block" && <NewBlockBody after={change.after} blockId={change.blockId} before={change.before} />}
+      {change.op === "block" && (
+        <NewBlockBody after={change.after} blockId={change.blockId} before={change.before} withPreview={withPreview} />
+      )}
       {change.op !== "insert" && change.op !== "chart" && change.op !== "block" && change.before !== undefined && (
         <Block tone="before" label={t("editProposal.before")} text={change.before} strike={change.op === "delete"} />
       )}
@@ -173,8 +226,46 @@ function ChangeRow({
   );
 }
 
+/** チャートの案の実物の図。onChange があれば図の型と列を選び直せる */
+function ChartCardPreview({
+  configRaw,
+  tables,
+  onChange,
+}: {
+  configRaw: string;
+  tables: ChartCardTable[];
+  onChange?: (next: ChartBlockConfig) => void;
+}) {
+  const t = useT();
+  const config = useMemo(() => {
+    try {
+      return parseChartBlockConfig(configRaw);
+    } catch {
+      return null;
+    }
+  }, [configRaw]);
+  if (!config) return null;
+  return (
+    <div className="px-2 py-1.5">
+      <ChartPreview config={config} tables={tables} onChange={onChange} />
+      {onChange && <p className="pt-1 text-[11px] text-muted-foreground">{t("editProposal.chartFineTuneHint")}</p>}
+    </div>
+  );
+}
+
 /** 足すブロックの中身。種類ごとの要約を出す（今はチャート: 使う列と、既定から変える見た目） */
-function NewBlockBody({ after, blockId, before }: { after?: string; blockId: string; before?: string }) {
+function NewBlockBody({
+  after,
+  blockId,
+  before,
+  withPreview,
+}: {
+  after?: string;
+  blockId: string;
+  before?: string;
+  /** 実物の図を出しているとき。使う列は図の下の欄に出ているので、箇条は省く */
+  withPreview?: boolean;
+}) {
   const t = useT();
   const summary = summarizeNewBlock(after, t);
   if (!summary) return <p className="px-2 pb-1 text-xs text-muted-foreground">{t("editProposal.statusFailed")}</p>;
@@ -187,16 +278,20 @@ function NewBlockBody({ after, blockId, before }: { after?: string; blockId: str
     <>
       <div className="bg-emerald-50 px-2 py-1.5 dark:bg-emerald-950/30">
         <p className="truncate pb-1 text-xs text-muted-foreground" title={place}>{place}</p>
-        <p className="pb-0.5 text-[11px] font-medium text-emerald-800 dark:text-emerald-300">{t("editProposal.newChartData")}</p>
-        <ul className="list-disc space-y-0.5 pl-4 text-xs text-foreground">
-          {series.map((s, i) => (
-            <li key={i} className="break-words">
-              {s.label}: {t("editProposal.chartColX")} {s.x} / {t("editProposal.chartColY")} {s.y}
-              {s.error !== undefined && <> / {t("chart.errorColumn")} {s.error}</>}
-              {s.group !== undefined && <> / {t("chart.boxGroup")} {s.group}</>}
-            </li>
-          ))}
-        </ul>
+        {!withPreview && (
+          <>
+            <p className="pb-0.5 text-[11px] font-medium text-emerald-800 dark:text-emerald-300">{t("editProposal.newChartData")}</p>
+            <ul className="list-disc space-y-0.5 pl-4 text-xs text-foreground">
+              {series.map((s, i) => (
+                <li key={i} className="break-words">
+                  {s.label}: {t("editProposal.chartColX")} {s.x} / {t("editProposal.chartColY")} {s.y}
+                  {s.error !== undefined && <> / {t("chart.errorColumn")} {s.error}</>}
+                  {s.group !== undefined && <> / {t("chart.boxGroup")} {s.group}</>}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
       </div>
       {settings.length > 0 && (
         <div className="px-2 py-1.5">

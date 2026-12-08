@@ -15,6 +15,7 @@ use tauri::{Emitter, Manager};
 
 // UI の拡大縮小（WebView 本来のページズーム。倍率・記憶・コマンドは ui_zoom.rs）
 mod backup_folder;
+mod export_folder;
 mod meeting_audio;
 mod meeting_transcribe;
 mod model_download;
@@ -1672,7 +1673,7 @@ const BLOCKED_OPEN_ERR_PREFIX: &str = "blocked-executable-type";
 
 /// 開こうとするファイルの拡張子が BLOCKED_OPEN_EXTS に当たるか（大文字小文字を区別しない）。
 /// Windows は名前の末尾の `.` と空白を無視して開くので、落としてから見る。
-fn blocked_open_ext(path: &Path) -> Option<String> {
+pub(crate) fn blocked_open_ext(path: &Path) -> Option<String> {
     let name = path.file_name()?.to_str()?;
     let name = name.trim_end_matches(['.', ' ']);
     let ext = Path::new(name).extension()?.to_str()?.to_ascii_lowercase();
@@ -4997,6 +4998,97 @@ fn cancel_backup() {
     backup_folder::CANCEL.store(true, std::sync::atomic::Ordering::SeqCst);
 }
 
+// --- まとめて書き出すをフォルダへ（素材の大きさに上限が無い） ---
+// 画面はパスを渡せず・受け取らない。場（セッション）と token は export_folder.rs が持つ。
+
+/// 書き出し先を選ばせ、新しいフォルダを作って場を開く。やめたら `Ok(None)`
+#[tauri::command]
+async fn export_folder_begin(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+) -> Result<Option<export_folder::ExportFolderStart>, String> {
+    use tauri_plugin_dialog::DialogExt;
+
+    require_main_window(&window)?;
+    // 選択中の 2 回目は断る（この関数を抜けるまで持つ）
+    let _picking = export_folder::PickGuard::acquire()?;
+    let (tx, rx) = std::sync::mpsc::channel();
+    // 題は固定（画面から渡させない）
+    app.dialog()
+        .file()
+        .set_title("Choose where to put the Graphium export")
+        .pick_folder(move |path| {
+            let _ = tx.send(path);
+        });
+    let selected = rx
+        .recv()
+        .map_err(|e| format!("フォルダ選択ダイアログの結果取得に失敗: {e}"))?;
+    let Some(picked) = selected else {
+        return Ok(None);
+    };
+    let picked = picked
+        .into_path()
+        .map_err(|e| format!("保存先パスの解決に失敗: {e}"))?;
+    let root = graphium_root()?;
+    let name = export_folder::export_folder_name();
+    let (dir, folder_name) = export_folder::create_export_dir(&root, &picked, &name)?;
+    Ok(Some(export_folder::open_session(dir, folder_name)))
+}
+
+/// 文字のファイルを書く。書けた件数を返す（1 件の失敗では止めない）
+#[tauri::command]
+async fn export_folder_write_texts(
+    window: tauri::WebviewWindow,
+    token: String,
+    files: Vec<export_folder::TextFile>,
+) -> Result<u32, String> {
+    require_main_window(&window)?;
+    let dir = export_folder::session_dir(&token)?;
+    export_folder::check_batch(&files)?;
+    let (written, bytes) =
+        tauri::async_runtime::spawn_blocking(move || export_folder::write_text_files(&dir, &files))
+            .await
+            .map_err(|e| format!("書き出しタスク失敗: {e}"))?;
+    export_folder::add_counts(&token, written as u64, 0, bytes);
+    Ok(written)
+}
+
+/// 素材の実体を書き出し先へ写す。写し先の名前は Rust が決める。写せなければ `Ok(None)`
+#[tauri::command]
+async fn export_folder_copy_media(
+    window: tauri::WebviewWindow,
+    token: String,
+    file_id: String,
+    base: String,
+) -> Result<Option<export_folder::CopiedMedia>, String> {
+    require_main_window(&window)?;
+    let dir = export_folder::session_dir(&token)?;
+    export_folder::check_media_args(&file_id, &base)?;
+    let media = media_dir()?;
+    let copied = tauri::async_runtime::spawn_blocking(move || {
+        let Some(src) = find_media_data_file(&media, &file_id) else {
+            return Ok(None);
+        };
+        export_folder::copy_media_into(&dir, &src, &base)
+    })
+    .await
+    .map_err(|e| format!("素材の書き出しタスク失敗: {e}"))??;
+    if let Some(c) = &copied {
+        export_folder::add_counts(&token, 0, 1, c.bytes);
+    }
+    Ok(copied)
+}
+
+/// 場を閉じて数を返す。token が合わなければ `Ok(None)`
+#[tauri::command]
+fn export_folder_end(
+    window: tauri::WebviewWindow,
+    token: String,
+) -> Result<Option<export_folder::ExportFolderSummary>, String> {
+    require_main_window(&window)?;
+    Ok(export_folder::close_session(&token))
+}
+
 // --- データの置き場（リンクした素材） ---
 //
 // 利用者が登録した置き場（組織の同期フォルダなど）の中のファイルを、写さず・中身も読まずに
@@ -6513,6 +6605,10 @@ pub fn run() {
             save_bytes_with_dialog,
             backup_to_folder,
             cancel_backup,
+            export_folder_begin,
+            export_folder_write_texts,
+            export_folder_copy_media,
+            export_folder_end,
             place_list,
             place_register,
             place_rename,

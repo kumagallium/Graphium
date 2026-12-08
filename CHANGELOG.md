@@ -1,5 +1,21 @@
 # Changelog
 
+## [v0.208.1](https://github.com/kumagallium/Graphium/compare/v0.208.0...v0.208.1) - 2026-12-08
+
+- [fix] Record a revision when saving from the side peek by @kumagallium in https://github.com/kumagallium/Graphium/pull/2210
+
+## [v0.208.0](https://github.com/kumagallium/Graphium/compare/v0.207.1...v0.208.0) - 2026-12-08
+
+- [feat] Write the bulk export to a folder, with no size limit on materials (desktop) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2204
+- [docs] Manual: badge the Labels-in-Steps change (v0.207.1) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2205
+- [docs] Manual: badges and roadmap rows for the folder backup (v0.206.0) and Knowledge pages in the export (v0.207.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2207
+- [feat] Show the real chart on the chat's chart proposals and let you adjust type and columns by @kumagallium in https://github.com/kumagallium/Graphium/pull/2208
+
+## [v0.207.1](https://github.com/kumagallium/Graphium/compare/v0.207.0...v0.207.1) - 2026-12-08
+
+- [docs] Retake the step-list screenshots and badge the AI-made custom block section by @kumagallium in https://github.com/kumagallium/Graphium/pull/2200
+- Fold the Labels section into the Steps view by @kumagallium in https://github.com/kumagallium/Graphium/pull/2201
+
 ## [v0.207.0](https://github.com/kumagallium/Graphium/compare/v0.206.0...v0.207.0) - 2026-12-08
 
 - fix(mcp-app): don't say "Loading tools" before a server is chosen, and use a hint that fits any tool by @kumagallium in https://github.com/kumagallium/Graphium/pull/2198

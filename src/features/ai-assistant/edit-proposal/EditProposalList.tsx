@@ -1,10 +1,59 @@
 // 回答の下に修正案のカードを並べる（ChatBubble から使う。ノートの横のチャット・単独のチャット共通）
 // 状態は controller の appData から読み、反映・やめる・元に戻すも controller に任せる。
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ChatEditProposal } from "../../../lib/document-types";
-import { applyProposal, canUndo, declineProposal, openEditTarget, undoProposal, useEditProposalStatuses } from "./controller";
+import { chartCardTables, newChartConfigOf, type ChartCardTable } from "./chart-style";
+import {
+  applyProposal,
+  canUndo,
+  declineProposal,
+  openEditTarget,
+  readTargetBlocks,
+  setEditedAfter,
+  undoProposal,
+  useEditedAfters,
+  useEditProposalStatuses,
+} from "./controller";
 import { EditProposalCard } from "./EditProposalCard";
+
+/** 案の中のチャートの設定（新しいチャート・見た目の変更）。図を描く表を集めるのに使う */
+function chartConfigsOf(p: ChatEditProposal): string[] {
+  const out: string[] = [];
+  for (const c of p.changes) {
+    if (c.op === "chart" && typeof c.after === "string") out.push(c.after);
+    if (c.op === "block") {
+      const raw = newChartConfigOf(c.after);
+      if (raw !== null) out.push(raw);
+    }
+  }
+  return out;
+}
+
+/**
+ * チャートの案を実物の図で描くための表を、対象の文書から読む（チャートの案が無ければ読まない）。
+ * 読めなかったときは空（カードは文字の要約だけになる）
+ */
+function useChartCardTables(proposal: ChatEditProposal): ChartCardTable[] {
+  const configs = chartConfigsOf(proposal);
+  const key = configs.length > 0 ? `${proposal.target.kind}:${proposal.target.id}:${configs.join("\n")}` : "";
+  const [tables, setTables] = useState<ChartCardTable[]>([]);
+  useEffect(() => {
+    if (!key) return;
+    let alive = true;
+    readTargetBlocks(proposal.target)
+      .then((blocks) => {
+        if (alive && blocks) setTables(chartCardTables(blocks, configs));
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+    // key に対象と設定が入っている
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return tables;
+}
 
 export function EditProposalList({
   proposals,
@@ -16,6 +65,8 @@ export function EditProposalList({
 }) {
   const statuses = useEditProposalStatuses();
   const [busy, setBusy] = useState<string | null>(null);
+  // チャートの案で利用者が選び直した after（変更 ID → after）。controller が appData に残し、反映もこれを使う
+  const overrides = useEditedAfters();
 
   const run = async (proposalId: string, fn: () => Promise<unknown>) => {
     setBusy(proposalId);
@@ -33,11 +84,13 @@ export function EditProposalList({
       {proposals.map((p) => {
         const appliedIds = p.changes.filter((c) => statuses[c.id] === "applied").map((c) => c.id);
         return (
-          <EditProposalCard
+          <ProposalWithChart
             key={p.id}
             proposal={p}
             statuses={statuses}
             busy={busy === p.id}
+            afterOverrides={overrides}
+            onEditAfter={setEditedAfter}
             onApply={(ids) => void run(p.id, () => applyProposal(p, ids))}
             onDecline={(ids) => declineProposal(ids)}
             onUndo={appliedIds.length > 0 && canUndo(appliedIds) ? (ids) => void run(p.id, () => undoProposal(ids)) : undefined}
@@ -49,4 +102,10 @@ export function EditProposalList({
       })}
     </div>
   );
+}
+
+/** 案 1 枚。チャートの案があれば、図を描く表を読んでカードに渡す */
+function ProposalWithChart(props: Omit<React.ComponentProps<typeof EditProposalCard>, "chartTables">) {
+  const chartTables = useChartCardTables(props.proposal);
+  return <EditProposalCard {...props} chartTables={chartTables} />;
 }

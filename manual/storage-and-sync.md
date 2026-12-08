@@ -156,8 +156,8 @@ Each share of a page as a template creates a brand-new entry rather than updatin
 <Badge type="tip" text="Added in v0.193.0 (2026-12-05)" /> Once a shared folder is configured, a **Mine** / **Shared** switch appears above the left nav's tabs. The app starts on **Mine** each time you reopen it.
 
 - **Choose Shared** and the shared folder screen opens on the right, while the **Notes**, **Knowledge** and **Materials** tabs on the left switch to the shared ones. The **Chat** tab stays and lists the same conversations as on **Mine**; pressing it does not change the screen on the right. Chat looks through your own records and the shared folder alike (see [Shared entries in search and AI chat](#shared-entries-in-search-and-ai-chat)), so it is in the same place on both sides.
-- The **Notes** tab lists **Notes** and **Proposals**, then **Steps**, **Templates** and **Labels**, each with a count, in the same order as your own side <Badge type="tip" text="Changed in v0.197.1 (2026-12-06)" />; pressing one switches the screen on the right to that type. **Knowledge** and **Materials** are one row each.
-- The type tabs on the right screen (Notes, Knowledge, Materials, Labels, Steps, Templates, Proposals) are hidden while the left nav is open. When the sidebar is closed, and on mobile, they are shown inside the screen.
+- The **Notes** tab lists **Notes** and **Proposals**, then **Steps** and **Templates**, each with a count, in the same order as your own side <Badge type="tip" text="Changed in v0.197.1 (2026-12-06)" /> <Badge type="tip" text="Changed in v0.207.1 (2026-12-08)" />; pressing one switches the screen on the right to that type. **Knowledge** and **Materials** are one row each.
+- The type tabs on the right screen (Notes, Knowledge, Materials, Steps, Templates, Proposals) are hidden while the left nav is open. When the sidebar is closed, and on mobile, they are shown inside the screen.
 - A new note is always created on your own side, even while **Shared** is selected.
 
 It lists what everyone on the team has shared — notes, knowledge pages, references, and data files — on a tab each. Entries from others are read-only — press **Fork to my notes** to copy one into your own storage, where you can edit it freely. Any media it carries is materialized into your local library automatically, and the fork records where it came from.
@@ -178,9 +178,9 @@ On the **Shared** side, the **Notes** tab also lists the folders the shared note
 
 The **Assets** tab also has a Folder column, and lists every image or file embedded in a shared note alongside items shared directly as a material. A note's images and files are not entries you can fork or verify on their own — you can **open the parent note** or **add the file to your own materials**, and if the same file appears in several shared notes it is shown once with a count of how many notes carry it. <Badge type="tip" text="Added in v0.54.0 (2026-09-04)" />
 
-Two more tabs mirror your own left-hand navigation: **Labels** and **Steps**. They show labels and PROV-DM procedures found in shared notes, extracted the same way your own note list and step list are. This piggybacks on the background read that also powers shared search and AI chat (see below), so a shared note whose content Graphium has not read yet will not contribute to these tabs until it does. Forking steps into your own notes works the same way it does for your own procedures. There is no separate action to share a label or steps — sharing the note that contains them is enough, and both tabs explain this with a link back to your own note list. <Badge type="tip" text="Added in v0.54.0 (2026-09-04)" />
+One more tab mirrors your own left-hand navigation: **Steps**. It shows the PROV-DM procedures found in shared notes and, in the tabs under it, the labels by kind — the same as your own [step list](/labels-and-provenance#process-list) <Badge type="tip" text="Changed in v0.207.1 (2026-12-08)" />. Both are extracted the same way your own note list and step list are. This piggybacks on the background read that also powers shared search and AI chat (see below), so a shared note whose content Graphium has not read yet will not contribute to this tab until it does. Forking steps into your own notes works the same way it does for your own procedures. There is no separate action to share a label or steps — sharing the note that contains them is enough, and the tab explains this with a link back to your own note list. <Badge type="tip" text="Added in v0.54.0 (2026-09-04)" />
 
-![Labels in the shared folder, listing the inputs collected from shared notes](/screenshots/shared-library-labels.png)
+![The Steps tab of the shared folder with the Input tab open, listing the inputs collected from shared notes](/screenshots/shared-library-labels.png)
 
 ![Steps in the shared folder, with a shared procedure and its flow](/screenshots/shared-library-process.png)
 
@@ -425,7 +425,9 @@ To take out only some notes, open **All Notes**, tick the ones you want, open **
 
 ### Choose what goes in: Markdown, provenance and materials <Badge type="tip" text="Added in v0.180.0 (2026-12-02)" /> {#bulk-prov-export}
 
-The export window lets you tick what to take out, and puts it all in one ZIP. Use it to read your notes elsewhere, or to hand a set of notes to another tool (an AI your organization runs, a provenance viewer, a script).
+The export window lets you tick what to take out, and puts it all in one ZIP (on the desktop app it can also [write to a folder](#bulk-export-folder)). Use it to read your notes elsewhere, or to hand a set of notes to another tool (an AI your organization runs, a provenance viewer, a script).
+
+![The export window. Ticks for Markdown, provenance, Knowledge pages and material files, and below them Save as, with Folder chosen](/screenshots/export-dialog.png)
 
 | Tick | What goes in |
 |---|---|
@@ -449,7 +451,19 @@ Each note in `index.jsonld` uses the same id (`graphium:note/<id>`) as in its ow
 
 This reads the notes as they are saved; an edit made a moment ago in an open note is included once it has been saved. If a note cannot be read or exported, the rest are still exported and the number that failed is shown when it finishes. AI chats are not included.
 
-#### Knowledge pages {#bulk-export-knowledge}
+#### Write to a folder {#bulk-export-folder}
+
+On the desktop app, **Save as** in the export window offers **Folder** as well as **ZIP file**. With Folder, a window opens to pick a place, and Graphium creates a `Graphium-export-<date and time>` folder there. It has the same layout as the ZIP (`index.jsonld`, `notes/`, `plans/`, `knowledge/`, `materials/`).
+
+A folder has **no size limit on material files**. However many gigabytes of materials you have, every material the notes and Knowledge pages use goes in. It suits putting the whole folder somewhere another AI can read it.
+
+- Nothing is written into an existing folder. A new folder is created each time.
+- You cannot pick a place inside the data folder.
+- [Linked materials](/materials-and-citations#linked-files) are left out of a folder too.
+- If some files could not be written, the number is shown when it finishes.
+- A material in a form that can run when opened, such as a script or a shortcut, is copied with `.bin` added to its file name.
+
+#### Knowledge pages <Badge type="tip" text="Added in v0.207.0 (2026-12-08)" /> {#bulk-export-knowledge}
 
 With **Knowledge pages** ticked, the pages the AI put together (findings, topics, Insights and the like) go into the ZIP too. It is there so that, when you hand a set of notes to another AI, it can follow the knowledge made from the notes back to the sources. It works when Markdown or provenance is ticked.
 
@@ -482,8 +496,8 @@ Some materials are listed without a file, with the reason in `graphium:notInclud
 
 - `url`: a web bookmark has no file. The address is in the entry.
 - `linked`: a [linked material](/materials-and-citations#linked-files) stays in its own folder outside Graphium.
-- `not-read`: larger than 100 MB, or could not be read.
-- `too-large`: the materials already in the ZIP reached 300 MB.
+- `not-read`: larger than 100 MB, or could not be read (when [writing to a folder](#bulk-export-folder), only when it could not be read).
+- `too-large`: the materials already in the ZIP reached 300 MB (does not happen when writing to a folder).
 - `not-selected`: exported without **Material files** ticked (a material a Knowledge page came from).
 
 When some could not be put in, the number is shown when the export finishes. The text read from an image is the one shown under the image; the extra reading the macOS app keeps only for search is not included.
@@ -495,7 +509,7 @@ When some could not be put in, the number is shown when the export finishes. The
 
 A periodic **Download backup (JSON)** is cheap insurance on every platform — it captures notes, Knowledge, and skills in one file, independent of where the live data sits.
 
-### Back up everything to a folder {#folder-backup}
+### Back up everything to a folder <Badge type="tip" text="Added in v0.206.0 (2026-12-08)" /> {#folder-backup}
 
 In the desktop app, **Settings** → **Storage** → **Export and backup** → **Back up everything to a folder…** makes a backup of all your data in one step. Pick a folder, and Graphium creates a `Graphium-backup-<date and time>` folder inside it and copies the data there as plain files. Nothing is zipped, so it works however many gigabytes of materials you have.
 

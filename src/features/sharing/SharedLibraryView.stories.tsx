@@ -584,41 +584,35 @@ const emptyProjectionDecorators = [
 ];
 
 export const ProposedLabels: Story = {
-  name: "提案（ラベルタブ）",
-  args: { ...baseArgs, initialTab: "labels" },
+  name: "ステップタブ（インプットの見方）",
+  args: { ...baseArgs, initialTab: "process", initialStepsKind: "material" },
   decorators: projectionDecorators,
   parameters: {
     docs: {
       description: {
         story:
-          "上部の説明バーは「ラベルは共有ノートから自動で集まる（専用の共有操作は無い）」ことを伝える。共有ノートから投影したラベル。チップで種別を選び、一覧は個人側の LabelGalleryView をそのまま使う（戻るボタンだけ隠す）。件数は本文を読めたノートの分だけ増える。",
+          "ラベルはステップのタブの見方に畳んだ（2026-12-08。個人側と同じ形）。上部の説明バーは「共有ノートから自動で集まる（専用の共有操作は無い）」ことを伝える。見方のタブで種類を選び、一覧は個人側の LabelGalleryView をそのまま使う。件数は本文を読めたノートの分だけ増える。",
       },
     },
   },
 };
 
 export const ProposedProcess: Story = {
-  name: "提案（プロセスタブ）",
+  name: "ステップタブ（流れ）",
   args: { ...baseArgs, initialTab: "process" },
   decorators: projectionDecorators,
   parameters: {
     docs: {
       description: {
         story:
-          "上部の説明バーはラベルタブと同じ（手順も共有ノートから自動で集まる）。共有ノートから投影した手順。個人側の ProcessGalleryView をそのまま使い、fork の文言だけ「自分のノートに派生」に差し替える。",
+          "共有ノートから投影した手順。個人側のステップの画面（StepsHubView）をそのまま使い、題と戻るボタンは出さず、fork の文言だけ「自分のノートに派生」に差し替える。",
       },
     },
   },
 };
 
-export const ProposedLabelsEmpty: Story = {
-  name: "ラベルタブ（投影前）",
-  args: { ...baseArgs, initialTab: "labels" },
-  decorators: emptyProjectionDecorators,
-};
-
 export const ProposedProcessEmpty: Story = {
-  name: "プロセスタブ（投影前）",
+  name: "ステップタブ（投影前）",
   args: { ...baseArgs, initialTab: "process" },
   decorators: emptyProjectionDecorators,
 };
@@ -1113,7 +1107,8 @@ const manualArgs = {
 
 export const ManualEnglishLabels: Story = {
   name: "Manual (English, bread world) — labels",
-  args: { ...manualArgs, initialTab: "labels" },
+  // ラベルはステップのタブの見方（インプット）として撮る
+  args: { ...manualArgs, initialTab: "process", initialStepsKind: "material" },
   decorators: manualProjectionDecorators,
 };
 

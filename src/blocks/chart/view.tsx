@@ -310,7 +310,7 @@ function sameChartInputs(
  * 数値化の結果は全点のまま返す（規格化・積み上げ・軸の範囲は全点から決まるため）。
  * 間引きは ECharts に渡す直前（buildChart）で行う。ここでは知らせを出すかだけを決める。
  */
-function useChartData(
+export function useChartData(
   config: ChartBlockConfig,
   resolveTable: (key: string) => TableData | null
 ): { specs: ChartSpec[]; result: ChartDataResult; decimated: boolean; errorBarsOmitted: boolean } {
@@ -2574,7 +2574,7 @@ function useStableByJson<T>(value: T): T {
   return ref.current.value;
 }
 
-function ChartCanvas({
+export function ChartCanvas({
   result,
   config,
   tables = EMPTY_TABLES,

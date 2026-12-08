@@ -28,6 +28,8 @@ Newest month first. Tinted chips are that month's highlights. Pick an area to se
 
 | Version | Date | Milestone |
 |---|---|---|
+| **v0.207.0** | 2026-12-08 | [Knowledge pages in the export](/storage-and-sync#bulk-export-knowledge). Exporting notes also takes the pages the AI put together and the lines to their sources, so another AI can follow them. |
+| **v0.206.0** | 2026-12-08 | [Back up everything to a folder](/storage-and-sync#folder-backup). On the desktop app, copy all your data, materials and memos included, in one step. Set the copy as the save folder to open it. |
 | **v0.205.0** | 2026-12-08 | [Chat answers use your names](/materials-and-citations#aligning-extracted-names). When you put an answer into a note, its steps, materials and tools take the names already in your notes, so they meet your past records in the graph. |
 | **v0.202.0** | 2026-12-07 | [MCP Apps and HTML previews on Windows](/ai-chat-and-ask#panels-from-connected-servers). The Windows desktop app now opens panels from connected servers and HTML previews, in the same isolated frame as on macOS. |
 | **v0.201.0** | 2026-12-07 | [Use an MCP App's result in the note](/notes-and-editor#using-the-result). One button adds the result as a plain table, image or text below the block. Exports, search and AI read it too. |

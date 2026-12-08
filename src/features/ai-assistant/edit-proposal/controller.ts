@@ -88,6 +88,12 @@ async function writeTargetBlocks(target: EditTarget, blocks: any[]): Promise<boo
 
 const STATUS_KEY = "edit-proposal-status";
 let statuses: Record<string, EditProposalStatus> = {};
+/**
+ * カードで利用者が選び直したチャートの案の after（変更 ID → after）。反映（ボタン・声とも）はこれを使い、
+ * 反映済みのカードもこれで描く（ノートに入った内容と同じ図を出す）。チャートの案だけが持つ
+ */
+const AFTER_KEY = "edit-proposal-after";
+let editedAfters: Record<string, string> = {};
 let loaded: Promise<void> | null = null;
 const listeners = new Set<() => void>();
 
@@ -98,6 +104,12 @@ function ensureLoaded(): Promise<void> {
         const raw = await getActiveProvider().readAppData?.(STATUS_KEY);
         if (raw && typeof raw === "object" && !Array.isArray(raw)) {
           statuses = { ...(raw as Record<string, EditProposalStatus>), ...statuses };
+        }
+        const afters = await getActiveProvider().readAppData?.(AFTER_KEY);
+        if (afters && typeof afters === "object" && !Array.isArray(afters)) {
+          const kept: Record<string, string> = {};
+          for (const [id, v] of Object.entries(afters as Record<string, unknown>)) if (typeof v === "string") kept[id] = v;
+          editedAfters = { ...kept, ...editedAfters };
         }
       } catch {
         // 読めなくても未決として出す（反映の前に本文と照らすので二重には当たらない）
@@ -119,6 +131,41 @@ function setStatuses(ids: string[], status: EditProposalStatus): void {
   void getActiveProvider()
     .writeAppData?.(STATUS_KEY, statuses)
     ?.catch((err: unknown) => console.warn("修正案の状態を保存できませんでした:", err));
+}
+
+/** チャートの案の after を、カードで選び直したものに置き換える（未決の変更だけ受け付ける） */
+export function setEditedAfter(changeId: string, after: string): void {
+  if ((statuses[changeId] ?? "pending") !== "pending") return;
+  editedAfters = { ...editedAfters, [changeId]: after };
+  for (const l of listeners) l();
+  void getActiveProvider()
+    .writeAppData?.(AFTER_KEY, editedAfters)
+    ?.catch((err: unknown) => console.warn("選び直した案を保存できませんでした:", err));
+}
+
+/** 案に、選び直した after を当てる（チャートの案だけ。ほかの変更は案のまま） */
+export function withEditedAfters(proposal: ChatEditProposal): ChatEditProposal {
+  if (!proposal.changes.some((c) => editedAfters[c.id] !== undefined)) return proposal;
+  return {
+    ...proposal,
+    changes: proposal.changes.map((c) =>
+      (c.op === "chart" || c.op === "block") && editedAfters[c.id] !== undefined ? { ...c, after: editedAfters[c.id] } : c,
+    ),
+  };
+}
+
+/** 変更 ID → 選び直した after（読み込み前は空） */
+export function useEditedAfters(): Readonly<Record<string, string>> {
+  const [snapshot, setSnapshot] = useState(editedAfters);
+  useEffect(() => {
+    const update = () => setSnapshot(editedAfters);
+    listeners.add(update);
+    void ensureLoaded().then(update);
+    return () => {
+      listeners.delete(update);
+    };
+  }, []);
+  return snapshot;
 }
 
 /** 変更 1 つの今の状態（画面の外から読む。声での返事が使う）。読み込みを待ってから返す */
@@ -169,8 +216,10 @@ export function canUndo(changeIds: string[]): boolean {
 // ── 操作 ──────────────────────────────────────────
 
 /** 選んだ変更を順に当てて 1 回で保存する。当てられなかった変更は stale / failed にする */
-export async function applyProposal(proposal: ChatEditProposal, changeIds: string[]): Promise<void> {
+export async function applyProposal(stored: ChatEditProposal, changeIds: string[]): Promise<void> {
   await ensureLoaded();
+  // カードで選び直したチャートの案は、その内容で反映する（声での反映も同じ。検証は案のときと同じく今の文書と照らす）
+  const proposal = withEditedAfters(stored);
   // 保存された案（共有・取り込んだチャットも含む）が、書き換えてはいけないものを指していないかを反映の前に確かめる
   const problem = fileHost ? fileHost.checkTarget(proposal.target) : "editing is not available";
   if (problem) {

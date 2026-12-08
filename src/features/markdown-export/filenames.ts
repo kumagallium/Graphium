@@ -47,7 +47,12 @@ export function assignZipNames(
   items: { id: string; title: string }[],
   ext: string,
 ): Map<string, string> {
-  const used = new Set<string>();
+  // 重複は、大文字小文字と文字の正規化（NFC / NFD）を無視して見る。macOS・Windows の既定の
+  // ファイルシステムでは `Note.md` と `note.md` が同じファイルになり、ZIP を展開したときや
+  // フォルダへ書き出したときに片方が失われ、索引が別のノートの中身を指してしまう
+  const keyOf = (name: string) => name.normalize("NFC").toLowerCase();
+  const usedKeys = new Set<string>();
+  const used = { has: (n: string) => usedKeys.has(keyOf(n)), add: (n: string) => usedKeys.add(keyOf(n)) };
   const result = new Map<string, string>();
   for (const item of items) {
     const base = sanitizeFilename(item.title);

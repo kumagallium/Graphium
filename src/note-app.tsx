@@ -276,7 +276,8 @@ import {
 import {
   GraphLinksPanel,
   GlobalGraphView,
-  ProcessGalleryView,
+  StepsHubView,
+  FLOWS_KIND,
   buildGlobalGraph,
   parseExternalSource,
 } from "./features/network-graph";
@@ -644,7 +645,6 @@ import { collectNewSharedCitationSources } from "./blocks/shared-citation/collec
 import type { CaptureEntry, MemoGeneratedBy, MemoSourceAsset, MemoSourceEdge, MemoSourceNote } from "./features/mobile-capture";
 import {
   AssetGalleryView,
-  LabelGalleryView,
   MediaPickerModal,
   NoteMemosSection,
   MemoBlockLayer,
@@ -19714,23 +19714,33 @@ export function NoteApp() {
               </AiAssistantProvider>
             )}
           />
-        ) : fm.showProcessGallery ? (
-          <ProcessGalleryView
+        ) : fm.showProcessGallery || fm.activeLabel ? (
+          // ステップの画面: 流れ（ノートごとの手順）と、ラベルの種類（ステップ・インプット…）をタブで切り替える。
+          // 左ナビのラベルの節はここへ畳んだ（2026-12-08）。#labels/<種類> の URL はこの画面のタブとして開く
+          <StepsHubView
             processIndex={fm.processIndex}
-            onBack={() => fm.setShowProcessGallery(false)}
+            noteIndex={fm.noteIndex}
+            kind={fm.activeLabel ?? FLOWS_KIND}
+            onChangeKind={(next) => {
+              if (next === FLOWS_KIND) {
+                fm.setActiveLabel(null);
+                fm.setShowProcessGallery(true);
+              } else {
+                fm.setShowProcessGallery(false);
+                fm.setActiveLabel(next);
+                router.navigate({ view: "labels", label: next });
+              }
+            }}
+            onBack={() => {
+              fm.setShowProcessGallery(false);
+              fm.setActiveLabel(null);
+            }}
             onNavigateNote={(noteId) => navigateToNote(noteId)}
             onForkProcess={async (noteId) => {
               const newNoteId = await fm.handleForkProcess(noteId);
               if (newNoteId) navigateToNote(newNoteId);
               return newNoteId;
             }}
-          />
-        ) : fm.activeLabel ? (
-          <LabelGalleryView
-            noteIndex={fm.noteIndex}
-            label={fm.activeLabel}
-            onBack={() => fm.setActiveLabel(null)}
-            onNavigateNote={(noteId) => navigateToNote(noteId)}
           />
         ) : fm.showNoteList ? (
           <NoteListView
