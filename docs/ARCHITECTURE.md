@@ -350,9 +350,14 @@ talks to LLM and embedding backends.
   a record with no step, so none is dropped silently. The result is only a
   proposal: the user checks it in a list (each row can be re-aimed, edited or
   left out, and a row with no step blocks "Add to note") and only then is each
-  record appended to the end of its step's body as a paragraph.
+  record appended to the end of its step's body as a paragraph. A row can
+  also be aimed at the end of the note (outside every step); the model never
+  picks that target, only the user does. In a note with no steps the client
+  does not call the model at all: every utterance is listed as heard, aimed
+  at the end of the note, for the user to keep or leave out.
   A photo of the printed plan with handwriting on it can likewise be read into
-  the steps: `POST /api/paper-notes/read` takes the step titles, one photo
+  the steps: `POST /api/paper-notes/read` takes the step titles (the list
+  may be empty: a note with no steps is placed by `after` alone), one photo
   (base64 only, JPEG / PNG / WebP; the server never fetches a URL) and,
   optionally, an `outline` of the body (numbered lines: each step's heading,
   the blocks directly inside it and its end, plus the top-level blocks

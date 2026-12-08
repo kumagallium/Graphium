@@ -1,4 +1,4 @@
-// 振り分けた記録を、ノートの step ブロックの本文の末尾へ段落として入れる
+// 振り分けた記録を、ノートの step ブロックの本文の末尾（またはノートの本文の最後）へ段落として入れる
 
 import { en } from "../../i18n/en";
 import { ja } from "../../i18n/ja";
@@ -92,29 +92,70 @@ export function appendParagraphToStep(
   return { id, replacedEmpty: false };
 }
 
+/** 文字が無く、文字以外の要素（リンク・メンションなど）も子も無い段落か */
+const isBlankParagraph = (b: any): boolean =>
+  b?.type === "paragraph" &&
+  !(b.children ?? []).length &&
+  !(b.content ?? []).some((c: any) => (c?.type === "text" ? typeof c.text === "string" && c.text.trim() !== "" : true));
+
+/**
+ * 本文の最後（ステップの外・いちばん上の階層）に plain な paragraph を足す。
+ * - afterId があればその後ろに続ける（続けて足すとき）
+ * - 最後のブロックが空の段落ならそれを置き換える（BlockNote が末尾に置く空行を残さない）
+ * - 文書が空なら null
+ */
+export function appendParagraphToEnd(
+  editor: any,
+  text: string,
+  afterId?: string,
+): { id: string; replacedEmpty: boolean } | null {
+  const content = [{ type: "text", text, styles: {} }];
+  if (afterId) {
+    const id = newBlockId();
+    editor.insertBlocks([{ id, type: "paragraph", content }], afterId, "after");
+    return { id, replacedEmpty: false };
+  }
+  const doc: any[] = editor.document ?? [];
+  const last = doc[doc.length - 1];
+  if (!last) return null;
+  if (isBlankParagraph(last)) {
+    editor.updateBlock(last.id, { content });
+    return { id: last.id, replacedEmpty: true };
+  }
+  const id = newBlockId();
+  editor.insertBlocks([{ id, type: "paragraph", content }], last.id, "after");
+  return { id, replacedEmpty: false };
+}
+
 /**
  * ステップごとに、渡された順で本文の末尾へ plain な paragraph を足す（本文の頭に時刻は付けない。話した時刻は編集履歴に残す）（appendEntitySpanToStep と同じ足し方）。
  * - 子が空の段落 1 つだけならそれを置き換え、子があれば最後の子の後ろ、無ければ children を作る
  * - 同じステップに続けて足すときは、直前に足したブロックの後ろに続ける
+ * - stepBlockId が null のものは本文の最後（ステップの外）へ足す（appendParagraphToEnd）
  * - step が見つからない・step 型でないものは missing に数えて飛ばす
  * - editor に transact があれば全体を 1 回の取り消しにまとめる
  */
 export function insertRecordsIntoSteps(
   editor: any,
-  items: { stepBlockId: string; text: string; startMs?: number }[],
+  items: { stepBlockId: string | null; text: string; startMs?: number }[],
 ): { inserted: number; missing: number; insertedBlocks: { id: string; startMs?: number }[] } {
   let inserted = 0;
   let missing = 0;
   /** 入れた段落の id（編集履歴に「声で入った段落」として残すため）と、録音の中の位置 */
   const insertedBlocks: { id: string; startMs?: number }[] = [];
   if (!editor) return { inserted, missing: items.length, insertedBlocks };
-  // ステップごとの「直前に足したブロック」。取り消しのまとまり中は document が追随しない場合があるので自分で持つ
-  const lastAdded = new Map<string, string>();
+  // ステップごとの「直前に足したブロック」。取り消しのまとまり中は document が追随しない場合があるので自分で持つ。
+  // 本文の最後への分は null をキーにする
+  const lastAdded = new Map<string | null, string>();
 
   const run = () => {
     for (const item of items) {
       try {
-        const r = appendParagraphToStep(editor, item.stepBlockId, item.text, lastAdded.get(item.stepBlockId));
+        const after = lastAdded.get(item.stepBlockId);
+        const r =
+          item.stepBlockId === null
+            ? appendParagraphToEnd(editor, item.text, after)
+            : appendParagraphToStep(editor, item.stepBlockId, item.text, after);
         if (!r) {
           missing += 1;
           continue;
