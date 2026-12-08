@@ -68,11 +68,13 @@ The basics above are the whole obligation. Behind them are three optional doors 
 
 When a note describes something you *did*, steps turn prose into a traceable record:
 
-1. Type `/` and choose **Step** (under **Advanced**). A step block is a container for text, tables, and images; name it `Mix` and move the ingredient line inside.
+1. Type `/` and choose **Step** (under **Advanced**). A step block is a container for text, tables, and images; split steps by one piece of work you would repeat to reproduce the result (weigh, mix, bake). Name it `Mix` and move the ingredient line inside. An empty step shows a one-line hint on how to write.
 2. In the step's header, click **Next step** → **Create new** for `Ferment`, then `Bake`. Graphium links the order for you (the **Prev step** chip rewires it; branches are fine, only cycles are blocked).
 3. Optionally, select details inside a step and label them from the toolbar's second row: **Input** (`⌘⇧I`), **Tool** (`⌘⇧E`), **Parameter** (`⌘⇧P`), **Output** (`⌘⇧O`).
 
 ![A step block with its title and prev/next step links](/screenshots/step-block.png)
+
+You can write anything inside a step, including the purpose or what you noticed. Only what you label (what you used, amounts, conditions, results) goes into the graph; plain sentences stay as reading. To keep an observation apart from the body, you can attach a memo to the step ([block-anchored memos](/materials-and-citations#block-anchored-memos)).
 
 There is no generate button — the **Steps** panel opens when your first step appears and redraws as you edit. Steps become nodes, labels hang off them, and shared items flow between linked steps. You wrote a recipe; you got a traceable record of the run, exportable as standard **PROV-JSON-LD**.
 

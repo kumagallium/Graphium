@@ -68,7 +68,7 @@ import {
 import { sideMenuPlacementMiddleware } from "./side-menu-placement";
 import { createGraphiumHighlighter } from "./shiki-bundle";
 import { suggestionMenuImeKeyAction } from "../lib/ime-enter";
-import { Component, FC, MutableRefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Component, FC, type CSSProperties, MutableRefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { isInitialContentError, repairBlocksForSchema } from "./repair-initial-content";
 import type { CustomBlockEntry } from "./schema";
 import type { SlashMenuItem } from "./slash-menu-types";
@@ -1406,6 +1406,9 @@ function SandboxEditorInner({
       editor={editor as any}
       theme="light"
       editable={editable}
+      // 空のステップの案内文（app.css の --gph-step-hint を使う規則）。表示専用で文書には入らない。
+      // 言語切り替えは useLocaleSubscription の再描画で追従する
+      style={{ "--gph-step-hint": JSON.stringify(t("step.emptyHint")) } as CSSProperties}
       // 引用の番号表示の切り替え（app.css の [data-numbered-citations] .gm-cite-num）
       data-numbered-citations={numberedCitations ? "" : undefined}
       // 同梱の shadcn Button は React 19 前提で ref を受け取れず、
