@@ -9,6 +9,7 @@ import type { MediaIndex } from "../asset-browser/media-index";
 import { parseExternalSource, isExternalSourceId } from "./external-source";
 import { noteLinkKind } from "../../lib/note-link-kind";
 import { summarizeWikiGrowth, type WikiGrowthSummary } from "./growth-summary";
+import { docLinkViewOf, type DocLinkViewOf } from "./doc-link-view";
 
 export type LineageNodeKind = "note" | "wiki" | "pdf" | "url" | "document" | "conversation" | "chat" | "memo";
 
@@ -54,7 +55,10 @@ type ParentRef = { parentId: string; relation: LineageRelation };
 function buildReverseParentIndex(
   docs: Map<string, GraphiumDocument>,
   fileIds: Set<string>,
+  viewOf: DocLinkViewOf,
 ): Map<string, ParentRef[]> {
+  // 関係の欄の読み取り用の姿を、文書ごとに 1 回だけ作る
+  const views = new Map(Array.from(docs, ([id, doc]) => [id, viewOf(id, doc)] as const));
   const index = new Map<string, ParentRef[]>();
   const add = (childId: string, parentId: string, relation: LineageRelation) => {
     if (!fileIds.has(childId)) return;
@@ -68,20 +72,21 @@ function buildReverseParentIndex(
   };
 
   for (const [docId, doc] of docs) {
-    if (doc.derivedFromNoteId) {
-      add(docId, doc.derivedFromNoteId, "derivedFrom");
+    const view = views.get(docId)!;
+    if (view.derivedFromNoteId) {
+      add(docId, view.derivedFromNoteId, "derivedFrom");
     }
     // noteLinks は派生の線（相手の派生元がこのノート）だけを親子にする。本文の @ で
     // つないだだけの線は向きが無いので系譜に入れない（lib/note-link-kind.ts）
-    if (doc.noteLinks) {
-      for (const link of doc.noteLinks) {
-        if (noteLinkKind(docId, docs.get(link.targetNoteId)?.derivedFromNoteId) === "derivation") {
+    if (view.noteLinks) {
+      for (const link of view.noteLinks) {
+        if (noteLinkKind(docId, views.get(link.targetNoteId)?.derivedFromNoteId) === "derivation") {
           add(link.targetNoteId, docId, "noteLink");
         }
       }
     }
-    if (doc.source === "ai" && doc.wikiMeta?.derivedFromNotes) {
-      for (const sourceId of doc.wikiMeta.derivedFromNotes) {
+    if (doc.source === "ai" && view.wikiMeta?.derivedFromNotes) {
+      for (const sourceId of view.wikiMeta.derivedFromNotes) {
         // pdf:/url:/document:/conversation:/chat: は外部ソースとして扱う（fileIds チェックをスキップ）
         if (isExternalSourceId(sourceId)) {
           add(docId, sourceId, "external");
@@ -91,19 +96,19 @@ function buildReverseParentIndex(
       }
     }
     // 通常ノートの top-level sourceUrl（url-to-prov 由来）→ 外部 URL 親
-    if (doc.source !== "ai" && doc.sourceUrl) {
-      add(docId, `url:${doc.sourceUrl}`, "external");
+    if (doc.source !== "ai" && view.sourceUrl) {
+      add(docId, `url:${view.sourceUrl}`, "external");
     }
     // 通常ノートの top-level sourcePdfFileId（pdf-to-prov 由来）→ PDF 親
-    if (doc.source !== "ai" && doc.sourcePdfFileId) {
-      add(docId, `pdf:${doc.sourcePdfFileId}`, "external");
+    if (doc.source !== "ai" && view.sourcePdfFileId) {
+      add(docId, `pdf:${view.sourcePdfFileId}`, "external");
     }
     if (
       doc.source === "ai" &&
       (doc.wikiMeta?.kind === "atom" || doc.wikiMeta?.kind === "topic") &&
-      doc.wikiMeta?.derivedFromClaims
+      view.wikiMeta?.derivedFromClaims
     ) {
-      for (const conceptId of doc.wikiMeta.derivedFromClaims) {
+      for (const conceptId of view.wikiMeta.derivedFromClaims) {
         add(docId, conceptId, "wikiConcept");
       }
     }
@@ -117,6 +122,17 @@ export function buildLineageTree(
   docs: Map<string, GraphiumDocument>,
   mediaIndex: MediaIndex | null = null,
 ): LineageNode | null {
+  return buildLineageTreeWith(currentNoteId, files, docs, mediaIndex, docLinkViewOf);
+}
+
+/** 関係の欄の読み取り用の姿の作り方を差し替えられる版（突き合わせテスト用。本番は buildLineageTree） */
+export function buildLineageTreeWith(
+  currentNoteId: string | null,
+  files: GraphiumFile[],
+  docs: Map<string, GraphiumDocument>,
+  mediaIndex: MediaIndex | null,
+  viewOf: DocLinkViewOf,
+): LineageNode | null {
   if (!currentNoteId) return null;
   const currentDoc = docs.get(currentNoteId);
   if (!currentDoc) return null;
@@ -126,7 +142,7 @@ export function buildLineageTree(
   for (const f of files) {
     fileNameMap.set(f.id, f.name.replace(/\.(graphium|provnote)\.json$/, ""));
   }
-  const parentIndex = buildReverseParentIndex(docs, fileIds);
+  const parentIndex = buildReverseParentIndex(docs, fileIds, viewOf);
 
   const mediaByFileId = new Map<string, { name: string; url: string; type: string }>();
   const mediaByUrl = new Map<string, { name: string; url: string }>();
