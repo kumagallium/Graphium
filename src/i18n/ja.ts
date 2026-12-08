@@ -1591,6 +1591,7 @@ export const ja: Record<string, string> = {
   "editProposal.opChart": "チャートの見た目",
   "editProposal.opNewChart": "チャートを足す",
   "editProposal.newChartAfterTable": "系列 {n} の表のすぐ後ろに",
+  "editProposal.chartFineTuneHint": "細かな調整は、反映したあとノートのチャートで",
   "editProposal.newChartData": "使うデータ",
   "editProposal.chartOf": "{a}・{b}",
   "editProposal.chartOn": "オン",
