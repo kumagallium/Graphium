@@ -6754,8 +6754,11 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   only the resource that `tool`'s own definition declares in
   `_meta.ui.resourceUri`: a saved chat (which may come from someone else's
   note) cannot make the app read an arbitrary `ui://` resource (403 when it
-  differs). Both panel routes honor the chat's disabled servers
-  (`disabled_tools` in the body; a disabled server is 404) and reject
+  differs). Both panel routes use the same server list as the chat: a server
+  that is switched off in Settings, or not registered, is 404.
+  `disabled_tools` in the body only hides Registry servers; it is left over
+  from the removed Registry tool switches, so it never hides a server
+  registered by hand under the same name. Both routes also reject
   non-string or over-long names; tool names are looked up as own properties
   only. The response also lists that server's tools (`name`, `title`,
   `readOnly`, `visibility`, `takesUrl`, `fingerprint`) for the approval
