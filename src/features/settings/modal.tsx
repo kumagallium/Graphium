@@ -82,6 +82,8 @@ import { needsStdioConfirm } from "./mcp-command-confirm";
 import { formatShortcut } from "../../lib/shortcut-label";
 import { LexicalIndexCard } from "../lexical-search/LexicalIndexCard";
 import { SettingSection } from "./SettingSection";
+import { useFolderBackup } from "../backup-folder/use-folder-backup";
+import { backupOutcomeText, backupProgressText } from "../backup-folder/backup-result";
 import { ModelFitHint, ModelFitSource } from "./ModelFitHint";
 import { AssignmentOneModelView } from "./AssignmentOneModelView";
 import { singleModelForAssignment } from "./assignment-collapse";
@@ -426,6 +428,8 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
   const [exportAllOpen, setExportAllOpen] = useState(false);
   const [exportResult, setExportResult] = useState<BulkExportResult | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
+  // フォルダへの丸ごとの控え（デスクトップ版のみ）
+  const folderBackup = useFolderBackup();
 
   // サーバーストレージ機能（Docker / セルフホスト Web）
   const [serverCaps, setServerCaps] = useState<{ serverStorage: boolean; requiresAuth: boolean } | null>(null);
@@ -2509,7 +2513,42 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                     t("settings.export.backupZip")
                   )}
                 </Button>
+                {isTauri() && (
+                  <Button
+                    size="sm"
+                    onClick={() => void folderBackup.start()}
+                    disabled={exportBusy !== null || folderBackup.busy}
+                  >
+                    {t("settings.export.folderBackup.button")}
+                  </Button>
+                )}
               </div>
+              {isTauri() && folderBackup.busy && (
+                <div className="text-xs text-muted-foreground mt-2 flex items-center gap-2 flex-wrap">
+                  <Loader2 size={12} className="animate-spin" />
+                  {folderBackup.progress && <span>{backupProgressText(folderBackup.progress, t)}</span>}
+                  <Button size="sm" variant="ghost" onClick={() => void folderBackup.cancel()}>
+                    {t("settings.export.folderBackup.cancel")}
+                  </Button>
+                </div>
+              )}
+              {isTauri() && folderBackup.outcome && (
+                folderBackup.outcome.kind === "error" || folderBackup.outcome.kind === "insideRoot" || folderBackup.outcome.kind === "running" ? (
+                  <p className="text-xs text-red-500 mt-2 flex items-center gap-1">
+                    <AlertCircle size={12} /> {backupOutcomeText(folderBackup.outcome, t)}
+                  </p>
+                ) : (
+                  <div className="text-xs text-muted-foreground mt-2">
+                    <p className="flex items-center gap-1">
+                      <CheckCircle size={12} className="text-green-600" />
+                      {backupOutcomeText(folderBackup.outcome, t)}
+                    </p>
+                    {folderBackup.outcome.kind !== "cancelled" && (
+                      <p className="mt-1">{t("settings.export.folderBackup.doneHint")}</p>
+                    )}
+                  </div>
+                )
+              )}
               {exportResult && (
                 <p className="text-xs text-muted-foreground mt-2 flex items-center gap-1">
                   <CheckCircle size={12} className="text-green-600" />
