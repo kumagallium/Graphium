@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { NoteLink } from "../../lib/document-types";
-import { withRowNoteLinks, type RowNoteLinkSource } from "./row-note-links";
+import { initialNoteLinks, withRowNoteLinks, type RowNoteLinkSource } from "./row-note-links";
 
 const nl = (targetNoteId: string, sourceBlockId = "b0"): NoteLink => ({ targetNoteId, sourceBlockId, type: "derived_from" });
 const never = () => false;
@@ -79,5 +79,46 @@ describe("withRowNoteLinks: 表の行に紐付いたノートを noteLinks へ�
       expect(withRowNoteLinks(existing, tables, isK).noteLinks).toEqual(legacy(existing, tables, isK));
       expect(JSON.stringify(existing)).toBe(snapshot);
     }
+  });
+});
+
+describe("initialNoteLinks: エディタが持つ noteLinks の初期値", () => {
+  it("配列は写しを返す（別の配列・同じ中身・要素は同じオブジェクト）", () => {
+    const links = [nl("a"), nl("b", "h1")];
+    const got = initialNoteLinks(links);
+    expect(got).not.toBe(links);
+    expect(got).toEqual(links);
+    expect(got[0]).toBe(links[0]);
+    got.push(nl("c"));
+    expect(links.length).toBe(2);
+  });
+
+  it("空配列も写し（空のまま。元の配列を伸ばさない）", () => {
+    const empty: NoteLink[] = [];
+    const got = initialNoteLinks(empty);
+    expect(got).not.toBe(empty);
+    expect(got).toEqual([]);
+  });
+
+  it("無い（undefined・null）は空の配列", () => {
+    expect(initialNoteLinks(undefined)).toEqual([]);
+    expect(initialNoteLinks(null)).toEqual([]);
+  });
+
+  it("配列でない値（壊れた文書）は、前の書き方（value ?? []）と同じ値をそのまま返し、投げない", () => {
+    for (const bad of [5, 0, true, false, "abc", "", {}, { length: 2 }]) {
+      const legacy = (bad as unknown) ?? [];
+      expect(() => initialNoteLinks(bad)).not.toThrow();
+      expect(initialNoteLinks(bad)).toBe(legacy);
+    }
+  });
+
+  it("写しに対して復元で足しても、開いた文書の配列は変わらない（共有していたときは伸びていた）", () => {
+    const docLinks = [nl("a")];
+    const held = initialNoteLinks(docLinks);
+    const restored = withRowNoteLinks(held, [["t1", { noteLinks: { A: "a", B: "b" } }]], never);
+    expect(restored.noteLinks.map((l) => l.targetNoteId)).toEqual(["a", "b"]);
+    expect(docLinks).toEqual([nl("a")]);
+    expect(held).toEqual([nl("a")]);
   });
 });

@@ -34,3 +34,16 @@ export function withRowNoteLinks(
   }
   return next ? { noteLinks: next, added: true } : { noteLinks, added: false };
 }
+
+/**
+ * エディタが持つ noteLinks の初期値。開いた文書の noteLinks の**写し**を返す。
+ * 開いた文書は読み込み済みの文書（doc キャッシュ）と同じオブジェクトなので、配列をそのまま持たない。
+ * - 配列 → 写し（要素のオブジェクトは同じもの）
+ * - 無い（undefined・null）→ 空の配列
+ * - 配列でない値（壊れた文書）→ 受け取った値そのまま。前の書き方（`doc.noteLinks ?? []`）と同じ結果にする。
+ *   ここで写そうとすると、エディタの描画のたびに投げる（数や {} は反復できない）
+ */
+export function initialNoteLinks(value: unknown): NoteLink[] {
+  if (Array.isArray(value)) return [...(value as NoteLink[])];
+  return (value ?? []) as NoteLink[];
+}
