@@ -7,7 +7,7 @@
 import { BlockNoteEditor, BlockNoteSchema, defaultBlockSpecs, defaultStyleSpecs } from "@blocknote/core";
 import { scriptStyleSpecs } from "../../base/script-styles";
 import type { GraphiumDocument } from "../../lib/document-types";
-import { LATEST_DOCUMENT_VERSION } from "../../lib/document-migration";
+import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "../../lib/document-version";
 import type { BlockLink } from "../block-link/link-types";
 import { parseMarkdownToBlocksWithMath } from "../math/markdown-math";
 
@@ -116,8 +116,8 @@ export async function importMarkdownToGraphiumDoc(
 
   const now = new Date().toISOString();
   return {
-    doc: {
-      version: LATEST_DOCUMENT_VERSION,
+    doc: stampDocumentVersion({
+      version: BASE_DOCUMENT_VERSION,
       title: baseTitle,
       pages: [{
         id: crypto.randomUUID(),
@@ -130,7 +130,7 @@ export async function importMarkdownToGraphiumDoc(
       createdAt: now,
       modifiedAt: now,
       source: "human",
-    },
+    }),
     wikilinks,
   };
 }

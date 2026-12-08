@@ -9,7 +9,8 @@
 
 import { describe, expect, it } from "vitest";
 import type { DecisionFrame, GraphiumDocument, WikiMeta } from "../../lib/document-types";
-import { LATEST_DOCUMENT_VERSION, migrateToLatest } from "../../lib/document-migration";
+import { migrateToLatest } from "../../lib/document-migration";
+import { BASE_DOCUMENT_VERSION, MAX_DOCUMENT_VERSION } from "../../lib/document-version";
 import { FUTURE_VERSION, lostFutureFields, withFutureFields } from "../../lib/document-unknown-fields.test-helpers";
 import type { AsterismSettings } from "../settings/store";
 import { applyAsterismDefaults } from "./asterism-link";
@@ -87,7 +88,7 @@ function previousDoc(kind: "atom" | "claim", opts: { managed?: boolean } = {}): 
     ...(kind === "claim" ? { decisionFrame } : {}),
   } as WikiMeta;
   return {
-    version: LATEST_DOCUMENT_VERSION,
+    version: BASE_DOCUMENT_VERSION,
     title: "元の題",
     pages: [
       {
@@ -109,10 +110,10 @@ function previousDoc(kind: "atom" | "claim", opts: { managed?: boolean } = {}): 
   } as GraphiumDocument;
 }
 
-/** 生成器が返す新しい文書の形（buildAtomDocument / buildWikiDocument と同じ欄だけ。版は 2） */
+/** 生成器が返す新しい文書の形（buildAtomDocument / buildWikiDocument と同じ欄だけ。版はふつうの番号 6） */
 function freshDoc(kind: "atom" | "claim"): GraphiumDocument {
   return {
-    version: 2,
+    version: BASE_DOCUMENT_VERSION,
     title: "新しい題",
     pages: [
       {
@@ -233,8 +234,8 @@ describe("ナレッジの再生成で書く文書", () => {
         const next = b.build(previous);
         expect(next).toStrictEqual(b.legacy(previous));
         expect(JSON.stringify(next)).toBe(JSON.stringify(b.legacy(previous)));
-        // 版は生成器の番号のまま（元は移行済みで最新）
-        expect(next.version).toBe(2);
+        // 版は生成器の番号（ふつうの番号 6）のまま
+        expect(next.version).toBe(BASE_DOCUMENT_VERSION);
       });
 
       it("知らない欄・2 ページ目以降が残る（文書・先頭ページ・wikiMeta）", () => {
@@ -270,21 +271,22 @@ describe("ナレッジの再生成で書く文書", () => {
       });
 
       it("知らない欄が元に無い文書では、版の番号を元の番号に書き換えない", () => {
-        const previous = { ...previousDoc(b.kind), version: 6 } as GraphiumDocument;
-        expect(b.build(previous).version).toBe(2);
+        // 元が上限（7）でも、知らないものが無ければ、元の番号を持ち越さない（書くときに本文から付け直す）
+        const previous = { ...previousDoc(b.kind), version: MAX_DOCUMENT_VERSION } as unknown as GraphiumDocument;
+        expect(b.build(previous).version).toBe(BASE_DOCUMENT_VERSION);
       });
 
       it("知らないものを持つ文書では、元の番号のほうが大きければその番号で書く", () => {
         const seeded = withFutureFields(previousDoc(b.kind), { newerVersion: false });
-        expect(b.build(seeded).version).toBe(LATEST_DOCUMENT_VERSION);
+        expect(b.build(seeded).version).toBe(BASE_DOCUMENT_VERSION);
         const newer = withFutureFields(previousDoc(b.kind));
         expect(newer.version).toBe(FUTURE_VERSION);
         expect(b.build(newer).version).toBe(FUTURE_VERSION);
       });
 
-      it("元より新しい生成器の番号は下げない（元が小さければ生成器の番号）", () => {
+      it("元が小さければ生成器の番号で書く", () => {
         const seeded = withFutureFields({ ...previousDoc(b.kind), version: 1 } as GraphiumDocument, { newerVersion: false });
-        expect(b.build({ ...seeded, version: 1 } as GraphiumDocument).version).toBe(2);
+        expect(b.build({ ...seeded, version: 1 } as GraphiumDocument).version).toBe(BASE_DOCUMENT_VERSION);
       });
 
       it("入力を書き換えない", () => {
@@ -334,7 +336,7 @@ describe("生成器の実物は、移行をかけても版の番号のほかは�
       "self-id",
     );
     const migrated = migrateToLatest(clone(fresh), "self-id");
-    expect(migrated.version).toBe(LATEST_DOCUMENT_VERSION);
+    expect(migrated.version).toBe(BASE_DOCUMENT_VERSION);
     expect(withoutVersion(migrated)).toStrictEqual(withoutVersion(fresh));
   });
 
@@ -360,7 +362,7 @@ describe("生成器の実物は、移行をかけても版の番号のほかは�
       [{ id: "document:d1", title: "資料" }],
     )!;
     const migrated = migrateToLatest(clone(fresh), "self-id");
-    expect(migrated.version).toBe(LATEST_DOCUMENT_VERSION);
+    expect(migrated.version).toBe(BASE_DOCUMENT_VERSION);
     expect(withoutVersion(migrated)).toStrictEqual(withoutVersion(fresh));
   });
 });

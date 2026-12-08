@@ -25,7 +25,7 @@ import { normalizeLabel, classifyLabel } from "../features/context-label/labels"
 import { resolveNoteKind } from "../features/note-context/reserved-folders";
 import { repairRawTitleCitations } from "../features/wiki/repair-raw-citations";
 
-// 移行が揃える番号は BASE_DOCUMENT_VERSION（lib/document-version.ts）。もとの LATEST_DOCUMENT_VERSION は
+// 移行が揃える番号は BASE_DOCUMENT_VERSION（lib/document-version.ts）。もとの「最新の番号」の 1 つの定数は
 // 「書く番号」と「読み書きできる上限」に分けた（D-12）
 
 const INLINE_TYPE_LABELS = new Set(["material", "tool", "attribute", "output"]);

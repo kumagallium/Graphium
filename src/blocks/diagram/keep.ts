@@ -4,7 +4,7 @@
 // ノートの横のチャットは末尾に diagram ブロックを足し、単独のチャットは新しいノートを作る。
 
 import type { GraphiumDocument } from "../../lib/document-types";
-import { LATEST_DOCUMENT_VERSION } from "../../lib/document-migration";
+import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "../../lib/document-version";
 import { DIAGRAM_KIND_MERMAID } from "./diagram-source";
 
 /** 「ノートに残す」で足す diagram ブロック 1 個（BlockNote の挿入にも、保存文書の blocks にもそのまま使える形） */
@@ -29,8 +29,8 @@ export function buildDiagramNoteDocument(
   title: string,
   now: string = new Date().toISOString(),
 ): GraphiumDocument {
-  return {
-    version: LATEST_DOCUMENT_VERSION,
+  return stampDocumentVersion({
+    version: BASE_DOCUMENT_VERSION,
     title,
     pages: [
       {
@@ -45,5 +45,5 @@ export function buildDiagramNoteDocument(
     source: "human",
     createdAt: now,
     modifiedAt: now,
-  };
+  });
 }

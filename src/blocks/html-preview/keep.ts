@@ -4,7 +4,7 @@
 // 残すのはコード（props.source）だけ。開いても自動では動かさない。
 
 import type { GraphiumDocument } from "../../lib/document-types";
-import { LATEST_DOCUMENT_VERSION } from "../../lib/document-migration";
+import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "../../lib/document-version";
 
 /** 「ノートに残す」で足す htmlPreview ブロック 1 個（BlockNote の挿入にも、保存文書の blocks にもそのまま使える形） */
 export function htmlPreviewBlockFor(source: string, id: string = crypto.randomUUID()) {
@@ -28,8 +28,8 @@ export function buildHtmlPreviewNoteDocument(
   title: string,
   now: string = new Date().toISOString(),
 ): GraphiumDocument {
-  return {
-    version: LATEST_DOCUMENT_VERSION,
+  return stampDocumentVersion({
+    version: BASE_DOCUMENT_VERSION,
     title,
     pages: [
       {
@@ -44,5 +44,5 @@ export function buildHtmlPreviewNoteDocument(
     source: "human",
     createdAt: now,
     modifiedAt: now,
-  };
+  });
 }

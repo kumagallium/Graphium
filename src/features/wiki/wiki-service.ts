@@ -15,7 +15,7 @@ import { getEmbeddingModel, getDefaultLLMModel, getEmbeddingLLMModel, getSelecte
 import { applyAsterismDefaults } from "./asterism-link";
 import { apiBase, isTauri } from "../../lib/platform";
 import { toAsciiJson } from "../../lib/ascii-json";
-import { LATEST_DOCUMENT_VERSION } from "../../lib/document-migration";
+import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "../../lib/document-version";
 import { TOPIC_TYPER_BATCH_SIZE } from "../../server/services/wiki-topic-writer";
 import type { ClaimLinkClaimRef, ClaimLinkTopicRef, ClaimTopicLinkAnswer } from "../../server/services/wiki-claim-topic-linker";
 import { aiErrorFromResponse, notifyEmbeddingFailure } from "../../lib/ai-error";
@@ -444,8 +444,8 @@ export function buildWikiDocument(
   // Asterism の型を設定から自動で付ける（設定が空なら何も書かない）
   const wikiMetaWithAsterism = applyAsterismDefaults(wikiMeta, asterismSettings, loadSettings().features?.asterism === true);
 
-  return {
-    version: LATEST_DOCUMENT_VERSION,
+  return stampDocumentVersion({
+    version: BASE_DOCUMENT_VERSION,
     title: ingesterOutput.title,
     pages: [{
       id: "main",
@@ -467,7 +467,7 @@ export function buildWikiDocument(
     },
     createdAt: now,
     modifiedAt: now,
-  };
+  });
 }
 
 /**
@@ -2787,8 +2787,8 @@ export function buildAtomDocument(
     // PR-B4.5: procedureContext は Atom に持たない（context-stripped）
   };
 
-  return {
-    version: LATEST_DOCUMENT_VERSION,
+  return stampDocumentVersion({
+    version: BASE_DOCUMENT_VERSION,
     title: candidate.title,
     pages: [{
       id: "main",
@@ -2807,7 +2807,7 @@ export function buildAtomDocument(
     },
     createdAt: now,
     modifiedAt: now,
-  };
+  });
 }
 
 /**
@@ -3399,8 +3399,8 @@ export function buildSourceBackedWikiDocument(
     language: language ?? undefined,
   };
 
-  return {
-    version: LATEST_DOCUMENT_VERSION,
+  return stampDocumentVersion({
+    version: BASE_DOCUMENT_VERSION,
     title,
     pages: [{
       id: "main",
@@ -3419,7 +3419,7 @@ export function buildSourceBackedWikiDocument(
     },
     createdAt: now,
     modifiedAt: now,
-  };
+  });
 }
 
 /** 互換のためのトピック専用ラッパー（既定 kind: "topic"）。呼び出しは新規には増やさない。 */

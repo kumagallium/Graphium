@@ -8,10 +8,8 @@
 // （LLM が依存判定をサボっても最低限手順が繋がる保険）
 
 import type { GraphiumDocument } from "../../lib/document-types";
-import {
-  LATEST_DOCUMENT_VERSION,
-  convertProcedureHeadingsToSteps,
-} from "../../lib/document-migration";
+import { convertProcedureHeadingsToSteps } from "../../lib/document-migration";
+import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "../../lib/document-version";
 import { normalizeLabel, CORE_LABELS, type CoreLabel } from "../context-label/labels";
 import { PARENT_ACTIVITY_MARKER } from "../inline-label/attribute-binding";
 
@@ -130,8 +128,8 @@ export function buildProvNoteDocument(params: BuildProvNoteParams): GraphiumDocu
   // そのまま step 間のリンクとして機能する。
   const steppedBlocks = convertProcedureHeadingsToSteps(noteBlocks, labels);
 
-  return {
-    version: LATEST_DOCUMENT_VERSION,
+  return stampDocumentVersion({
+    version: BASE_DOCUMENT_VERSION,
     title: params.title,
     pages: [
       {
@@ -160,7 +158,7 @@ export function buildProvNoteDocument(params: BuildProvNoteParams): GraphiumDocu
     },
     createdAt: now,
     modifiedAt: now,
-  };
+  });
 }
 
 // ── 内部実装 ──

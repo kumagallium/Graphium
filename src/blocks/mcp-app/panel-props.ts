@@ -5,7 +5,7 @@
 // isValidChatAppPanel を通らないものはパネルにしない。
 
 import type { ChatAppPanel, GraphiumDocument } from "../../lib/document-types";
-import { LATEST_DOCUMENT_VERSION } from "../../lib/document-migration";
+import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "../../lib/document-version";
 import { isValidChatAppPanel } from "../../features/mcp-apps/valid-panel";
 import { stripControlChars } from "../../features/mcp-apps/panel-message";
 
@@ -177,8 +177,8 @@ export function buildMcpAppNoteDocument(
   now: string = new Date().toISOString(),
 ): GraphiumDocument {
   const title = mcpAppNoteTitle(panel);
-  return {
-    version: LATEST_DOCUMENT_VERSION,
+  return stampDocumentVersion({
+    version: BASE_DOCUMENT_VERSION,
     title,
     pages: [
       {
@@ -193,7 +193,7 @@ export function buildMcpAppNoteDocument(
     source: "human",
     createdAt: now,
     modifiedAt: now,
-  };
+  });
 }
 
 /**

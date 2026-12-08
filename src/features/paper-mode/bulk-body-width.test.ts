@@ -5,7 +5,7 @@
 // - 書くのは幅の 2 項目だけ。modifiedAt・版の履歴・ほかの項目は 1 つも変わらない
 // - 幅いっぱい・すでに A4 は飛ばす。止められる。1 件の失敗で続ける。戻せる
 
-import { LATEST_DOCUMENT_VERSION } from "../../lib/document-migration";
+import { BASE_DOCUMENT_VERSION, MAX_DOCUMENT_VERSION } from "../../lib/document-version";
 import { describe, expect, it, vi } from "vitest";
 import type { GraphiumDocument } from "../../lib/document-types";
 import type { NoteIndexEntry } from "../navigation/index-file";
@@ -57,7 +57,7 @@ describe("bulkWidthCandidates（対象の選び方）", () => {
 
 describe("planBulkWidth — 関所", () => {
   it("版が新しいページは、どちらの向きでも触らない（失敗ではなく飛ばす）", () => {
-    const doc = { ...makeDoc("n"), version: LATEST_DOCUMENT_VERSION + 1 } as unknown as GraphiumDocument;
+    const doc = { ...makeDoc("n"), version: MAX_DOCUMENT_VERSION + 1 } as unknown as GraphiumDocument;
     expect(planBulkWidth(doc, "a4")).toEqual({ kind: "skip", reason: "newerVersion" });
     expect(planBulkWidth({ ...doc, paperSize: "a4" } as GraphiumDocument, "standard")).toEqual({ kind: "skip", reason: "newerVersion" });
   });

@@ -57,7 +57,7 @@ describe("buildDocument が保存で落としてはいけないもの", () => {
   // 読み込んだノートから写す（lib/document-unknown-fields）。写さないと、開いただけで
   // 「保存された形と違う」と判定され、自動保存がそれらを消して書き込む
   it("組み立てた doc は、知らない欄と 2 ページ目以降を initialDoc から写してから返す", () => {
-    expect(body).toContain("return carryUnknownFields(doc, initialDoc);");
+    expect(body).toContain("return stampDocumentVersion(carryUnknownFields(doc, initialDoc));");
     // 写さずに返す出口を作らない
     expect(body).not.toMatch(/return doc;/);
   });
@@ -75,6 +75,6 @@ describe("SidePeek の組み立て（captureCurrentDoc）", () => {
     // ノートとページの直下の知らない欄は、読み込んだノートを広げて残す
     expect(peekBody).toContain("...base,");
     expect(peekBody).toContain("...base.pages[0],");
-    expect(peekBody).toContain("return carryUnknownFields(captured, base);");
+    expect(peekBody).toContain("return stampDocumentVersion(carryUnknownFields(captured, base));");
   });
 });

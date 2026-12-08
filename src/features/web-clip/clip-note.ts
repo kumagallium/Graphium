@@ -6,7 +6,7 @@
 // 設計: docs/internal/web-clip-design.md
 
 import type { GraphiumDocument } from "../../lib/document-types";
-import { LATEST_DOCUMENT_VERSION } from "../../lib/document-migration";
+import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "../../lib/document-version";
 import type { MediaIndex, MediaIndexEntry } from "../asset-browser/media-index";
 import { isPlaceUrl } from "../linked-files/link-url";
 import { buildMemoInsertBlock } from "../mobile-capture/memo-insert";
@@ -134,8 +134,8 @@ export function buildClipNoteDocument(args: {
       memoQuotes[blockId] = buildMemoQuoteRef(args.memo, now);
     }
   }
-  return {
-    version: LATEST_DOCUMENT_VERSION,
+  return stampDocumentVersion({
+    version: BASE_DOCUMENT_VERSION,
     title,
     pages: [{
       id: crypto.randomUUID(),
@@ -150,7 +150,7 @@ export function buildClipNoteDocument(args: {
     modifiedAt: now,
     source: "human",
     noteContexts: [args.folder],
-  } as GraphiumDocument;
+  } as GraphiumDocument);
 }
 
 /**

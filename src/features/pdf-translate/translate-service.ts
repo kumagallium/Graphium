@@ -34,7 +34,7 @@ import { saveRemoteImageAsMedia } from "../asset-browser/remote-image";
 import { imageBlock, imageOrder, insertImagesAtCaptions } from "./figure-placement";
 import { t } from "../../i18n";
 import type { GraphiumDocument } from "../../lib/document-types";
-import { LATEST_DOCUMENT_VERSION } from "../../lib/document-migration";
+import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "../../lib/document-version";
 import { chunkTextByParagraph, isSameLanguage } from "./url-chunk";
 import { parseMarkdownToBlocksWithMath } from "../math/markdown-math";
 
@@ -330,8 +330,8 @@ export async function translatePdfToNote(
   const title = firstHeading(combinedMarkdown) || fallbackTitle;
 
   const now = new Date().toISOString();
-  const doc: GraphiumDocument = {
-    version: LATEST_DOCUMENT_VERSION,
+  const doc: GraphiumDocument = stampDocumentVersion({
+    version: BASE_DOCUMENT_VERSION,
     title,
     pages: [
       {
@@ -359,7 +359,7 @@ export async function translatePdfToNote(
     },
     createdAt: now,
     modifiedAt: now,
-  };
+  });
 
   return {
     doc,
@@ -517,8 +517,8 @@ export async function translateUrlToNote(
 
   const title = firstHeading(combinedMarkdown) || fallbackTitle;
   const now = new Date().toISOString();
-  const doc: GraphiumDocument = {
-    version: LATEST_DOCUMENT_VERSION,
+  const doc: GraphiumDocument = stampDocumentVersion({
+    version: BASE_DOCUMENT_VERSION,
     title,
     pages: [
       {
@@ -546,7 +546,7 @@ export async function translateUrlToNote(
     },
     createdAt: now,
     modifiedAt: now,
-  };
+  });
 
   return {
     doc,

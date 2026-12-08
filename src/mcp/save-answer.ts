@@ -20,6 +20,7 @@ import { recordRevision } from "../features/document-provenance/tracker";
 import { buildNoteIndex, buildSourceBackedWikiDocument, type TopicSourceRef } from "../features/wiki/wiki-service";
 import { readNote, readNoteIndex, resolveGraphiumRoot, wikiDir } from "./vault";
 import { resolveAuthor } from "./upkeep/actor";
+import { stampDocumentVersion } from "../lib/document-version";
 
 /** 回答が引いた Graphium 内のノート・ページの参照。create_note の CitationInput と同じ形 */
 export type AnswerCitationInput = {
@@ -176,7 +177,8 @@ export async function saveAnswer(
 
   const noteId = randomUUID();
   const filePath = join(dir, `${noteId}.json`);
-  writeFileSync(filePath, JSON.stringify(doc, null, 2), "utf8");
+  // 書く番号を本文から付け直す（6 つの形を含むときだけ 7）
+  writeFileSync(filePath, JSON.stringify(stampDocumentVersion(doc), null, 2), "utf8");
 
   // 本文に [[source:<id>]] が 1 つも無い回答ページは、出典照合が文ごとに照らす対象を持たない。
   // 呼び出し側（外部チャット）に気づいてもらうため件数を返す（ツール側が注意文を添える）。

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { GraphiumDocument, WikiMeta } from "../../lib/document-types";
-import { LATEST_DOCUMENT_VERSION } from "../../lib/document-migration";
+import { BASE_DOCUMENT_VERSION, MAX_DOCUMENT_VERSION } from "../../lib/document-version";
 import {
   emptyClaimTopicLinkCheckpoint,
   linkClaimsToTopicsForSource,
@@ -238,7 +238,7 @@ describe("saveWikiWithRetry", () => {
 
   it("新しい版のページは、待たずにすぐ失敗で返し、書かない（関所）", async () => {
     const save = vi.fn(async () => false);
-    const newer = { ...doc, version: LATEST_DOCUMENT_VERSION + 1 } as unknown as GraphiumDocument;
+    const newer = { ...doc, version: MAX_DOCUMENT_VERSION + 1 } as unknown as GraphiumDocument;
     expect(await saveWikiWithRetry(save, "c1", () => newer, 10_000)).toBe("failed");
     expect(save).not.toHaveBeenCalled();
   });

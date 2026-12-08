@@ -9,6 +9,10 @@
 //
 // 更新の操作は、デスクトップ版だけ「更新を確かめる」を出す（押すと、いつもの更新の知らせが出る）。
 // Web 版は、配信しているサーバーの版が上がれば再読み込みで新しくなるので「再読み込み」を出す。
+//
+// variant="unknownBlocks": ページの版は新しくないが、このアプリが知らない種類のブロック（外の道具や
+// 新しい版が足したもの）を含むとき。書き換えるとそのブロックが消えるので、読むだけで開く。
+// 同じ見た目で説明だけ替え、「このまま編集する」を足す（押すと確認のあと、開いている間だけ編集できる）。
 
 import { Lock, RefreshCw } from "lucide-react";
 import { useT } from "../../i18n";
@@ -20,10 +24,27 @@ type Props = {
   onUpdate: () => void;
   /** 更新を確かめている最中（ボタンを押せなくする） */
   checking?: boolean;
+  /** 帯の種類。newerVersion（既定）＝ページの版が新しい、unknownBlocks＝知らない種類のブロックを含む */
+  variant?: "newerVersion" | "unknownBlocks";
+  /** variant="unknownBlocks" のとき、知らない種類の名前 */
+  unknownTypes?: string[];
+  /** variant="unknownBlocks" のとき、「このまま編集する」を押したとき（確認は呼び出し側） */
+  onEditAnyway?: () => void;
 };
 
-export function NewerVersionBanner({ updateAction, onUpdate, checking = false }: Props) {
+export function NewerVersionBanner({
+  updateAction,
+  onUpdate,
+  checking = false,
+  variant = "newerVersion",
+  unknownTypes = [],
+  onEditAnyway,
+}: Props) {
   const t = useT();
+  const hint =
+    variant === "unknownBlocks"
+      ? t("noteVersionGate.unknownBlocksHint", { types: unknownTypes.join(", ") })
+      : t("noteVersionGate.hint");
   return (
     <div
       data-testid="newer-version-banner"
@@ -32,10 +53,20 @@ export function NewerVersionBanner({ updateAction, onUpdate, checking = false }:
     >
       <Lock size={12} className="shrink-0 text-muted-foreground" aria-hidden="true" />
       <span className="font-medium shrink-0 text-foreground">{t("noteVersionGate.badge")}</span>
-      <span className="min-w-0 truncate text-muted-foreground" title={t("noteVersionGate.hint")}>
-        {t("noteVersionGate.hint")}
+      <span className="min-w-0 truncate text-muted-foreground" title={hint}>
+        {hint}
       </span>
       <div className="flex-1" />
+      {variant === "unknownBlocks" && onEditAnyway && (
+        <button
+          type="button"
+          onClick={onEditAnyway}
+          data-testid="newer-version-edit-anyway"
+          className="flex shrink-0 items-center gap-1 rounded border border-border bg-background px-2 py-1 font-medium text-foreground hover:bg-muted transition-colors"
+        >
+          {t("noteVersionGate.editAnyway")}
+        </button>
+      )}
       <button
         type="button"
         onClick={onUpdate}

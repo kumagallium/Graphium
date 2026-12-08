@@ -3,7 +3,7 @@
 // ノートは作らず、行ごとに段落ブロック化して ingest に流す。
 
 import type { GraphiumDocument } from "../../lib/document-types";
-import { LATEST_DOCUMENT_VERSION } from "../../lib/document-migration";
+import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "../../lib/document-version";
 
 export function buildMemoNoteDoc(text: string, fallbackTitle: string): GraphiumDocument {
   const baseProps = { textColor: "default", backgroundColor: "default", textAlignment: "left" };
@@ -22,8 +22,8 @@ export function buildMemoNoteDoc(text: string, fallbackTitle: string): GraphiumD
   const firstLine = text.split("\n").map((l) => l.trim()).find((l) => l.length > 0) ?? "";
   const title = (firstLine || fallbackTitle).slice(0, 40);
   const now = new Date().toISOString();
-  return {
-    version: LATEST_DOCUMENT_VERSION,
+  return stampDocumentVersion({
+    version: BASE_DOCUMENT_VERSION,
     title,
     pages: [{
       id: crypto.randomUUID(),
@@ -36,5 +36,5 @@ export function buildMemoNoteDoc(text: string, fallbackTitle: string): GraphiumD
     createdAt: now,
     modifiedAt: now,
     source: "human",
-  };
+  });
 }

@@ -1,7 +1,7 @@
 // インデックステーブルの行からノートを作成するロジック
 
 import type { GraphiumDocument, GraphiumFile } from "../../lib/document-types";
-import { LATEST_DOCUMENT_VERSION } from "../../lib/document-migration";
+import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "../../lib/document-version";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { t } from "../../i18n";
 import { confirmAction } from "../../ui/confirm-dialog";
@@ -74,8 +74,8 @@ export async function createNoteFromRow(
   // 親のフォルダを引き継ぐ。プロジェクトのフォルダにある計画から作った工程も、同じフォルダから辿れる。
   // 計画かどうかは kind で決まり、作るノートは普通のノートなので、旧「計画」フォルダを引き継いでも計画にはならない
   const folders = normalizeNoteContexts(parentFolders ?? undefined);
-  const newDoc: GraphiumDocument = {
-    version: LATEST_DOCUMENT_VERSION,
+  const newDoc: GraphiumDocument = stampDocumentVersion({
+    version: BASE_DOCUMENT_VERSION,
     title,
     ...(parentNoteId ? { derivedFromNoteId: parentNoteId, derivedFromBlockId: tableBlockId } : {}),
     // 表の行から作るノートは自分で始めるノート。設定「新しいノートを A4 の幅で始める」に従う
@@ -100,7 +100,7 @@ export async function createNoteFromRow(
     ],
     createdAt: now,
     modifiedAt: now,
-  };
+  });
 
   // Google Drive に作成
   const fileId = await getActiveProvider().createFile(title, stampNewNoteKind(newDoc));

@@ -25,8 +25,13 @@ describe("note-app.tsx の関所", () => {
   it("新しい版かを initialDoc から判定し、読むだけの判定に入れる", () => {
     expect(source).toContain("const newerVersion = isNewerDocumentVersion(initialDoc);");
     // テンプレートの閲覧（読むだけ）も同じ「書かない」判定に入る
-    expect(source).toContain("const noWrite = newerVersion || templateViewOnly;");
+    expect(source).toContain("const noWrite = newerVersion || unknownBlocksLocked || templateViewOnly;");
     expect(source).toContain("const readOnlyPage = archived || trashed || noWrite;");
+  });
+
+  it("知らない種類のブロックは、掃除の前の initialDoc から数え、番号が新しいノートには付けない", () => {
+    expect(source).toContain("unknownBlockTypesOf(initialDoc)");
+    expect(source).toContain(`!newerVersion && unknownBlockTypes.length > 0 && unlockedUnknownFor !== (fileId ?? "")`);
   });
 
   it("SandboxEditor と SourceDateLine の editable は readOnlyPage を使う", () => {

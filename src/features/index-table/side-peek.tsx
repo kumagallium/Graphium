@@ -8,6 +8,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { createPortal } from "react-dom";
 import { Archive, ArchiveRestore, Trash2, TrendingUp, Pin, PictureInPicture2 } from "lucide-react";
 import { isNewerDocumentVersion } from "../../lib/document-version-gate";
+import { unknownBlockTypesOf } from "../../blocks/unknown-block-types";
+import { confirmAction } from "../../ui/confirm-dialog";
 import { isTauri } from "../../lib/platform";
 import { NewerVersionBanner } from "../note-version-gate/NewerVersionBanner";
 import { runNewerVersionUpdate } from "../note-version-gate/update-action";
@@ -48,6 +50,7 @@ import {
 } from "./standalone-panel-tab";
 import { pendingPeekSave, queuePeekSave, registerLivePeek } from "../../lib/peek-save-queue";
 import { carryUnknownFields } from "../../lib/document-unknown-fields";
+import { stampDocumentVersion } from "../../lib/document-version";
 import { drainExternalChanges } from "../../lib/external-changes";
 import { copyBodyWidthFields } from "../paper-mode/bulk-body-width";
 import { isIncomingDocNewer } from "../../hooks/doc-recency";
@@ -536,11 +539,22 @@ function SidePeekInner({
   // ファイルでなくこの画面に入るように。ファイルに書くと自動保存で上書きされる）
   const linkStoreForOpenRef = useRef(linkStore);
   linkStoreForOpenRef.current = linkStore;
+  // 「このまま編集する」を確認して押したノートの id（開いているあいだだけ有効。保存先には何も書かない）。
+  // state は帯・エディタの表示用、ref は保存などの guard 用（どちらも同じ値）
+  const [unlockedUnknownFor, setUnlockedUnknownFor] = useState<string | null>(null);
+  const unlockedUnknownRef = useRef<string | null>(null);
+  unlockedUnknownRef.current = unlockedUnknownFor;
+  // 書かずに読むだけにする文書か: 番号が新しい（関所）、または、このアプリが知らない種類のブロックを
+  // 含む（読み込みの掃除が落とすので、保存すると消える。「このまま編集する」で解く）。
+  // doc は読み込んだままの文書（掃除の前）を渡す。ふつうのノートは false
+  const isGateLockedDoc = (d: GraphiumDocument | null | undefined): boolean =>
+    isNewerDocumentVersion(d) ||
+    (!!d && unlockedUnknownRef.current !== noteId && unknownBlockTypesOf(d).length > 0);
   useEffect(
     () =>
       registerOpenNoteEditor(noteId, {
         getEditor: () => editorRef.current,
-        isReadOnly: () => isNewerDocumentVersion(docRef.current),
+        isReadOnly: () => isGateLockedDoc(docRef.current),
         addLink: (link) => linkStoreForOpenRef.current.addLink(link),
       }),
     [noteId],
@@ -707,7 +721,7 @@ function SidePeekInner({
     const opened = openedDocRef.current;
     if (!editor || !opened) return;
     // 保存しないページ（版のスナップショット・新しい版のページ）は基準を使わない
-    if (isReadOnlyPeekId(noteId) || isNewerDocumentVersion(opened)) return;
+    if (isReadOnlyPeekId(noteId) || isGateLockedDoc(opened)) return;
     // エディタが別の本文から作られている・基準がもう進んでいる（保存した）ときは触らない
     const source = opened.pages?.[0]?.blocks ?? null;
     if (editorMountBlocksRef.current !== source) return;
@@ -1692,7 +1706,26 @@ function SidePeekInner({
   }
   // 新しい版のアプリが保存したページ（関所）。読むだけで開き、保存しない。版 6 以下では false
   const newerVersion = isNewerDocumentVersion(effectiveDoc);
+  // このアプリが知らない種類のブロックを含むページ。effectiveDoc は掃除の前の文書なので種類を数えられる。
+  // 番号が新しいページには付けない（番号の帯が先）。読むだけで開き、帯の「このまま編集する」で解く
+  const unknownBlockTypes = useMemo(() => unknownBlockTypesOf(effectiveDoc), [effectiveDoc]);
+  const unknownBlocksLocked = !newerVersion && unknownBlockTypes.length > 0 && unlockedUnknownFor !== noteId;
+  // エディタを読むだけにするか（番号が新しい、または知らない種類のブロック）
+  const readOnlyGate = newerVersion || unknownBlocksLocked;
   const [checkingNewerUpdate, setCheckingNewerUpdate] = useState(false);
+  const handleEditAnyway = async () => {
+    const ok = await confirmAction(
+      t("noteVersionGate.editAnywayConfirm", { types: unknownBlockTypes.join(", ") }),
+      { destructive: true },
+    );
+    if (ok) setUnlockedUnknownFor(noteId);
+  };
+  // 解いた直後に、「最後に保存先にあった形」をエディタが読み込んだ本文（知らないブロックが落ちた形）に
+  // 取り直す。取り直さないと、何も編集しなくても閉じるときに書いてしまう
+  const unlockedHere = unlockedUnknownFor === noteId;
+  useEffect(() => {
+    if (unlockedHere) settleOpenedBaseline();
+  }, [unlockedHere, settleOpenedBaseline]);
   // 本文下の文脈欄（WikiContextDrawer）に渡す doc。照合・判定の消去は note-app 側が
   // doc キャッシュ経由で保存するため、キャッシュを優先して開いたままでも結果を反映する
   // （ピーク自身の保存も onSaved → reindexNoteFromDoc でキャッシュに載る）。
@@ -1807,7 +1840,8 @@ function SidePeekInner({
     // ピークが組み立てるのも先頭ページだけ。2 ページ目以降は、あればそのまま残す（メインエディタの
     // captureDocument と同じ決まり）。ノートとページの直下の、この版のアプリが知らない欄は、
     // 上の base の spread で残っている。1 ページのノート（いまのノートすべて）では captured をそのまま返す
-    return carryUnknownFields(captured, base);
+    // そのあと、番号を本文から付け直す（6 つの形を含むノートだけ 7。lastSavedFormRef と書く番号を揃える）
+    return stampDocumentVersion(carryUnknownFields(captured, base));
   }, [noteId]);
 
   // 保存処理（ref 経由で最新の store を参照し、依存を noteId のみに安定化）。
@@ -1820,7 +1854,7 @@ function SidePeekInner({
     // しているが、保存経路にも多重ガードを置く（誤って書き戻すと版が壊れるため）。
     if (isReadOnlyPeekId(noteId)) return null;
     // 新しい版のページは書かない（保存経路の多重ガード。未保存を残さず、繰り返さない）
-    if (isNewerDocumentVersion(docRef.current)) {
+    if (isGateLockedDoc(docRef.current)) {
       unsavedRef.current = false;
       setSaveStatus("saved");
       return null;
@@ -2161,7 +2195,7 @@ function SidePeekInner({
   const applyPeekContexts = useCallback(
     async (next: string[]) => {
       // 新しい版のページは、フォルダも変えない（書かないので、変えると見た目と中身がずれる）
-      if (isNewerDocumentVersion(docRef.current)) return;
+      if (isGateLockedDoc(docRef.current)) return;
       const normalized = normalizeNoteContexts(next);
       setPeekContexts(normalized ?? []);
       if (docRef.current) {
@@ -2660,7 +2694,7 @@ function SidePeekInner({
             <IndexTableIconLayer
               editorRef={editorRef}
               wrapperEl={wrapperEl}
-              readOnly={archived || trashed || newerVersion || isReadOnlyPeekId(noteId)}
+              readOnly={archived || trashed || readOnlyGate || isReadOnlyPeekId(noteId)}
             />
             {/* 表の名前・取り込み元バッジ・長い表の折りたたみ。メインと同じ層を
                 ピークの外枠に閉じて使う（wrapperEl 無しだとメイン側の表を測る） */}
@@ -2734,6 +2768,20 @@ function SidePeekInner({
                     void runNewerVersionUpdate().finally(() => setCheckingNewerUpdate(false));
                   }}
                   checking={checkingNewerUpdate}
+                />
+              )}
+              {/* このアプリが知らない種類のブロックを含むページ。読むだけで開き、確認つきで「このまま編集する」 */}
+              {unknownBlocksLocked && (
+                <NewerVersionBanner
+                  variant="unknownBlocks"
+                  unknownTypes={unknownBlockTypes}
+                  updateAction={isTauri() ? "desktop" : "web"}
+                  onUpdate={() => {
+                    setCheckingNewerUpdate(true);
+                    void runNewerVersionUpdate().finally(() => setCheckingNewerUpdate(false));
+                  }}
+                  checking={checkingNewerUpdate}
+                  onEditAnyway={() => void handleEditAnyway()}
                 />
               )}
               {/* アーカイブ済みノートの状態表示 + 復元導線。エディタは read-only
@@ -2825,10 +2873,10 @@ function SidePeekInner({
               <RemoteContentBar scope={remoteScope} variant="inline" />
               <textarea
                 value={effectiveDoc?.title ?? ""}
-                readOnly={newerVersion}
+                readOnly={readOnlyGate}
                 onChange={(e) => {
                   // 新しい版のページは題も変えない（メインの handleTitleChange と同じ）
-                  if (newerVersion) return;
+                  if (readOnlyGate) return;
                   const newTitle = e.target.value.replace(/\r?\n/g, "");
                   if (docRef.current) {
                     docRef.current = { ...docRef.current, title: newTitle };
@@ -2872,21 +2920,21 @@ function SidePeekInner({
                 !noteId.startsWith("skill:") &&
                 // テンプレートはノートではないので、フォルダを持たない
                 !noteId.startsWith(TEMPLATE_PEEK_PREFIX) &&
-                (peekContexts.length > 0 || !(archived || newerVersion)) && (
+                (peekContexts.length > 0 || !(archived || readOnlyGate)) && (
                   <div className="px-[54px] -mt-2 mb-4 flex flex-wrap items-center gap-1.5">
                     {peekContexts.map((c) => (
                       <ContextBadge
                         key={c}
                         value={c}
                         onRemove={
-                          archived || newerVersion
+                          archived || readOnlyGate
                             ? undefined
                             : () => applyPeekContexts(removeNoteContext(peekContexts, c) ?? [])
                         }
                         removeLabel={t("nav.removeContext")}
                       />
                     ))}
-                    {!archived && !newerVersion && (
+                    {!archived && !readOnlyGate && (
                       <button
                         type="button"
                         onClick={(e) => {
@@ -2946,7 +2994,7 @@ function SidePeekInner({
               <RemoteImportToast state={remoteImportToast} />
               <SandboxEditor
                 key={noteId}
-                editable={!archived && !trashed && !newerVersion && !isReadOnlyPeekId(noteId)}
+                editable={!archived && !trashed && !readOnlyGate && !isReadOnlyPeekId(noteId)}
                 // 外部メディアの読み込み同意の単位（メインエディタと同じ考え方）
                 remoteContentScope={remoteScope}
                 // ナレッジページは本文の引用を References の番号で見せる

@@ -5,7 +5,7 @@
 // 書き置きの無い HTML は今までどおり htmlPreview（コードだけ）で残す（呼び出し側が分ける）。
 
 import type { GraphiumDocument } from "../../lib/document-types";
-import { LATEST_DOCUMENT_VERSION } from "../../lib/document-migration";
+import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "../../lib/document-version";
 import {
   HTML_BLOCK_MAX_BYTES,
   htmlBlockName,
@@ -78,8 +78,8 @@ export function buildHtmlCustomBlockNoteDocument(
   now: string = new Date().toISOString(),
 ): GraphiumDocument {
   const title = props.tool;
-  return {
-    version: LATEST_DOCUMENT_VERSION,
+  return stampDocumentVersion({
+    version: BASE_DOCUMENT_VERSION,
     title,
     pages: [
       {
@@ -94,7 +94,7 @@ export function buildHtmlCustomBlockNoteDocument(
     source: "human",
     createdAt: now,
     modifiedAt: now,
-  };
+  });
 }
 
 // ---- ノートの中のカスタムブロックを探す（置き換え先の判定。純関数） ----

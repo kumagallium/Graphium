@@ -28,7 +28,7 @@ import {
   hashSkillPrompt,
   resolveSystemSkillDefinition,
 } from "../features/skill/skill-service";
-import { LATEST_DOCUMENT_VERSION } from "../lib/document-migration";
+import { MAX_DOCUMENT_VERSION } from "../lib/document-version";
 import { lostFutureFields, withFutureFields } from "../lib/document-unknown-fields.test-helpers";
 import { SYSTEM_SKILLS } from "../features/skill/system-skills";
 import { recordRevision } from "../features/document-provenance/tracker";
@@ -998,7 +998,7 @@ describe("useFileManager: Skill一覧失敗時はsystem Skillを上書きしな�
 
     it("版が新しい Schema は、起動時の自動更新・既定に戻す・言語の切り替えのどれでも書かない", async () => {
       const mock = setupProvider();
-      const skillStorage = enableSkillStorage(mock, { "knowledge-schema": await outdatedSchema(7) });
+      const skillStorage = enableSkillStorage(mock, { "knowledge-schema": await outdatedSchema(MAX_DOCUMENT_VERSION + 1) });
       const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
       const hook = await renderFileManager();
       await waitFor(() => {
@@ -2255,7 +2255,7 @@ describe("useFileManager: 完全削除と、新しい版の親・子（関所）
   });
 
   it("新しい版の親・子は書き換えず、削除は進む", async () => {
-    const NEWER = (LATEST_DOCUMENT_VERSION + 1) as number;
+    const NEWER = (MAX_DOCUMENT_VERSION + 1) as number;
     const { mock, result } = await setup(NEWER, 6);
     await act(async () => {
       await result.current.handlePermanentDelete("child");
@@ -2265,7 +2265,7 @@ describe("useFileManager: 完全削除と、新しい版の親・子（関所）
   });
 
   it("新しい版の子（派生先）は書き換えず、削除は進む", async () => {
-    const NEWER = (LATEST_DOCUMENT_VERSION + 1) as number;
+    const NEWER = (MAX_DOCUMENT_VERSION + 1) as number;
     const mock = setupProvider({
       base: mockDoc("元", { version: 6, noteLinks: [link("kid")] }),
       kid: mockDoc("派生先", { version: NEWER as GraphiumDocument["version"], derivedFromNoteId: "base" }),
@@ -2280,7 +2280,7 @@ describe("useFileManager: 完全削除と、新しい版の親・子（関所）
 });
 
 describe("useFileManager: 新しい版のノートからは派生しない（関所）", () => {
-  const NEWER = (LATEST_DOCUMENT_VERSION + 1) as GraphiumDocument["version"];
+  const NEWER = (MAX_DOCUMENT_VERSION + 1) as GraphiumDocument["version"];
 
   it("ノート全体の派生・ブロックからの派生は、作る前に止めて知らせる。対照: 版 6 は作る", async () => {
     const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});

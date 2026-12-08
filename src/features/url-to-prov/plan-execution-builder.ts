@@ -24,7 +24,7 @@
 // この helper は (1) (2) 用のドキュメント組み立てだけを担う。
 
 import type { GraphiumDocument } from "../../lib/document-types";
-import { LATEST_DOCUMENT_VERSION } from "../../lib/document-migration";
+import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "../../lib/document-version";
 import type { ProvIngesterOutput } from "../../server/services/prov-ingester";
 import { buildProvNoteDocument } from "./prov-note-builder";
 
@@ -164,8 +164,8 @@ function buildPlanNote(
     });
   }
 
-  return {
-    version: LATEST_DOCUMENT_VERSION,
+  return stampDocumentVersion({
+    version: BASE_DOCUMENT_VERSION,
     title: planTitle,
     pages: [
       {
@@ -192,7 +192,7 @@ function buildPlanNote(
     },
     createdAt: now,
     modifiedAt: now,
-  };
+  });
 }
 
 function buildSourceHeader(meta: PlanExecutionSourceMeta): any {

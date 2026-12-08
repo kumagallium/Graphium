@@ -12,7 +12,7 @@
 // React にも I/O にも依存しない（テストしやすさのため）。
 
 import type { GraphiumDocument } from "../../lib/document-types";
-import { LATEST_DOCUMENT_VERSION } from "../../lib/document-migration";
+import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "../../lib/document-version";
 // 直接 save.ts から取る（features/template の index はピッカーのモーダルまで引き込むため）
 import { deserializeTemplate } from "../template/save";
 import type { PageTemplate } from "../template/types";
@@ -24,8 +24,8 @@ import type { PageTemplate } from "../template/types";
  * GraphiumDocument の必須フィールドなので空にできない）。
  */
 export function templateToPseudoDocument(template: PageTemplate): GraphiumDocument {
-  return {
-    version: LATEST_DOCUMENT_VERSION,
+  return stampDocumentVersion({
+    version: BASE_DOCUMENT_VERSION,
     title: template.name,
     createdAt: template.savedAt,
     modifiedAt: template.savedAt,
@@ -43,7 +43,7 @@ export function templateToPseudoDocument(template: PageTemplate): GraphiumDocume
           : {}),
       },
     ],
-  };
+  });
 }
 
 /**

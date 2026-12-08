@@ -15,6 +15,16 @@ export const Desktop: Story = { name: "デスクトップ版" };
 export const Web: Story = { name: "Web 版", args: { updateAction: "web" } };
 export const Checking: Story = { name: "更新を確かめている最中", args: { checking: true } };
 
+/** 知らない種類のブロックを含むページ（版は新しくない。「このまま編集する」を出す） */
+export const UnknownBlocksOne: Story = {
+  name: "知らない種類のブロック（1 つ）",
+  args: { variant: "unknownBlocks", unknownTypes: ["gantt"], onEditAnyway: () => {} },
+};
+export const UnknownBlocksThree: Story = {
+  name: "知らない種類のブロック（3 つ）",
+  args: { variant: "unknownBlocks", unknownTypes: ["gantt", "kanban", "timeline"], onEditAnyway: () => {} },
+};
+
 /** ページの上に出した姿 */
 export const InPage: Story = {
   name: "ページの上",

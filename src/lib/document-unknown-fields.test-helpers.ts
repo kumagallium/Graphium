@@ -12,10 +12,10 @@
 //   (d)  この版より新しい版の番号
 
 import type { GraphiumDocument } from "./document-types";
-import { LATEST_DOCUMENT_VERSION } from "./document-migration";
+import { BASE_DOCUMENT_VERSION, MAX_DOCUMENT_VERSION } from "./document-version";
 
 /** (d) この版より新しい版の番号 */
-export const FUTURE_VERSION = LATEST_DOCUMENT_VERSION + 1;
+export const FUTURE_VERSION = MAX_DOCUMENT_VERSION + 1;
 
 /** (a) 文書の直下の、知らない欄 */
 const FUTURE_DOC_FIELDS: Record<string, unknown> = {

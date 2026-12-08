@@ -7,7 +7,7 @@ import {
   NEWER_SHARED_COPY_ERROR,
   NEWER_VERSION_SHARE_ERROR,
 } from "./document-version-gate";
-import { LATEST_DOCUMENT_VERSION } from "./document-migration";
+import { MAX_DOCUMENT_VERSION } from "./document-version";
 
 describe("document-version-gate", () => {
   it("境目: undefined・1・最新は新しくない、最新+1 は新しい", () => {
@@ -15,15 +15,15 @@ describe("document-version-gate", () => {
     expect(isNewerDocumentVersion(null)).toBe(false);
     expect(isNewerDocumentVersion({})).toBe(false);
     expect(isNewerDocumentVersion({ version: 1 })).toBe(false);
-    expect(isNewerDocumentVersion({ version: LATEST_DOCUMENT_VERSION })).toBe(false);
-    expect(isNewerDocumentVersion({ version: LATEST_DOCUMENT_VERSION + 1 })).toBe(true);
-    expect(isNewerDocumentVersion({ version: LATEST_DOCUMENT_VERSION + 1 })).toBe(true);
+    expect(isNewerDocumentVersion({ version: MAX_DOCUMENT_VERSION })).toBe(false);
+    expect(isNewerDocumentVersion({ version: MAX_DOCUMENT_VERSION + 1 })).toBe(true);
+    expect(isNewerDocumentVersion({ version: MAX_DOCUMENT_VERSION + 1 })).toBe(true);
   });
 
   it("assert: 新しい版だけ投げる", () => {
     expect(() => assertWritableDocumentVersion({ version: 6 })).not.toThrow();
     expect(() => assertWritableDocumentVersion({})).not.toThrow();
-    expect(() => assertWritableDocumentVersion({ version: LATEST_DOCUMENT_VERSION + 1, title: "t" })).toThrow(NewerDocumentVersionError);
+    expect(() => assertWritableDocumentVersion({ version: MAX_DOCUMENT_VERSION + 1, title: "t" })).toThrow(NewerDocumentVersionError);
   });
 
   it("エラーは名前と題を持つ", () => {
@@ -39,13 +39,13 @@ describe("document-version-gate", () => {
 
 describe("isNewerSharedBody（共有フォルダ側の本文が新しい版か）", () => {
   it("知っている版より大きい数値だけ true（Infinity も数値なので true）", () => {
-    expect(isNewerSharedBody({ version: LATEST_DOCUMENT_VERSION + 1 })).toBe(true);
+    expect(isNewerSharedBody({ version: MAX_DOCUMENT_VERSION + 1 })).toBe(true);
     expect(isNewerSharedBody({ version: 99 })).toBe(true);
     expect(isNewerSharedBody({ version: Infinity })).toBe(true);
   });
 
   it("等しい・小さい・版が無い・数値でない版は false", () => {
-    expect(isNewerSharedBody({ version: LATEST_DOCUMENT_VERSION })).toBe(false);
+    expect(isNewerSharedBody({ version: MAX_DOCUMENT_VERSION })).toBe(false);
     expect(isNewerSharedBody({ version: 1 })).toBe(false);
     expect(isNewerSharedBody({ version: 0 })).toBe(false);
     expect(isNewerSharedBody({ version: -Infinity })).toBe(false);
@@ -55,15 +55,15 @@ describe("isNewerSharedBody（共有フォルダ側の本文が新しい版か�
   });
 
   it("数字だけの文字列は数として読む（手元の関所と揃える）", () => {
-    expect(isNewerSharedBody({ version: String(LATEST_DOCUMENT_VERSION + 1) })).toBe(true);
+    expect(isNewerSharedBody({ version: String(MAX_DOCUMENT_VERSION + 1) })).toBe(true);
     expect(isNewerSharedBody({ version: "99" })).toBe(true);
-    expect(isNewerSharedBody({ version: ` ${LATEST_DOCUMENT_VERSION + 1} ` })).toBe(true);
-    expect(isNewerSharedBody({ version: String(LATEST_DOCUMENT_VERSION) })).toBe(false);
+    expect(isNewerSharedBody({ version: ` ${MAX_DOCUMENT_VERSION + 1} ` })).toBe(true);
+    expect(isNewerSharedBody({ version: String(MAX_DOCUMENT_VERSION) })).toBe(false);
     expect(isNewerSharedBody({ version: "1" })).toBe(false);
   });
 
   it("空・空白・数として読めない文字列、数でも文字列でもない版は false", () => {
-    for (const version of ["", " ", "abc", `${LATEST_DOCUMENT_VERSION + 1}abc`, "NaN", true, false, {}, [], [99], () => 99]) {
+    for (const version of ["", " ", "abc", `${MAX_DOCUMENT_VERSION + 1}abc`, "NaN", true, false, {}, [], [99], () => 99]) {
       expect(isNewerSharedBody({ version }), String(version)).toBe(false);
     }
     // Infinity は数として読めて、知っている版より大きいので true（文字列でも同じ）

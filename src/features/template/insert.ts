@@ -10,7 +10,7 @@
 import { t as tStatic } from "../../i18n";
 import { confirmAction } from "../../ui/confirm-dialog";
 import type { ColumnType, GraphiumDocument } from "../../lib/document-types";
-import { LATEST_DOCUMENT_VERSION } from "../../lib/document-migration";
+import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "../../lib/document-version";
 import {
   getBlobRoot,
   LocalFolderBlobProvider,
@@ -262,8 +262,8 @@ export async function loadSharedTemplate(
   if (Array.isArray(extraBlobs) && extraBlobs.length > 0 && blobRoot && uploadFile) {
     const blobProvider = new LocalFolderBlobProvider(blobRoot);
     const now = new Date().toISOString();
-    const pseudoDoc: GraphiumDocument = {
-      version: LATEST_DOCUMENT_VERSION,
+    const pseudoDoc: GraphiumDocument = stampDocumentVersion({
+      version: BASE_DOCUMENT_VERSION,
       title: template.name,
       pages: [
         {
@@ -277,7 +277,7 @@ export async function loadSharedTemplate(
       ],
       createdAt: now,
       modifiedAt: now,
-    };
+    });
     const materialized = await materializeSharedBlobs(pseudoDoc, {
       blobs: extraBlobs,
       fetchBytes: (ref) => blobProvider.get(ref),

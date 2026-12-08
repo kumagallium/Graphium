@@ -16,7 +16,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GraphiumDocument, WikiKind } from "../../lib/document-types";
-import { LATEST_DOCUMENT_VERSION } from "../../lib/document-migration";
+import { BASE_DOCUMENT_VERSION } from "../../lib/document-version";
 import { lostFutureFields, withFutureFields } from "../../lib/document-unknown-fields.test-helpers";
 import type { IngesterOutput } from "../../server/services/wiki-ingester";
 import {
@@ -46,7 +46,7 @@ const paragraph = (id: string, text: string) => ({
 /** 1 ページの知見（今の版が作る形） */
 function claimDoc(): GraphiumDocument {
   return {
-    version: LATEST_DOCUMENT_VERSION,
+    version: BASE_DOCUMENT_VERSION,
     title: "知見",
     pages: [
       {

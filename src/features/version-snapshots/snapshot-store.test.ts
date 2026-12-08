@@ -9,7 +9,7 @@ import {
   deleteSnapshot,
   buildRestoredDocument,
 } from "./snapshot-store";
-import { LATEST_DOCUMENT_VERSION } from "../../lib/document-migration";
+import { BASE_DOCUMENT_VERSION } from "../../lib/document-version";
 import { lostFutureFields, withFutureFields } from "../../lib/document-unknown-fields.test-helpers";
 
 /** readAppData / writeAppData だけを in-memory で実装した最小プロバイダ */
@@ -236,13 +236,13 @@ describe("buildRestoredDocument: 知らない欄と 2 ページ目以降", () =>
     };
   }
 
-  const wiki = (text: string, version: GraphiumDocument["version"] = LATEST_DOCUMENT_VERSION): GraphiumDocument => ({
+  const wiki = (text: string, version: GraphiumDocument["version"] = BASE_DOCUMENT_VERSION): GraphiumDocument => ({
     ...makeDoc(text),
     version,
     source: "ai",
     wikiMeta: { kind: "atom", derivedFromNotes: [], generatedAt: "2026-01-01T00:00:00Z", generatedBy: "x" } as never,
   });
-  const skill = (text: string, systemSkillId: string, version: GraphiumDocument["version"] = LATEST_DOCUMENT_VERSION): GraphiumDocument => ({
+  const skill = (text: string, systemSkillId: string, version: GraphiumDocument["version"] = BASE_DOCUMENT_VERSION): GraphiumDocument => ({
     ...makeDoc(text),
     version,
     source: "skill",
@@ -330,13 +330,13 @@ describe("buildRestoredDocument: 知らない欄と 2 ページ目以降", () =>
       version: 5,
       pages: [{ ...makeDoc("昔").pages[0], blocks: [heading], labels: { h1: "procedure" } }],
     } as unknown as GraphiumDocument;
-    const current = withFutureFields({ ...makeDoc("今"), version: LATEST_DOCUMENT_VERSION }, { newerVersion: false });
+    const current = withFutureFields({ ...makeDoc("今"), version: BASE_DOCUMENT_VERSION }, { newerVersion: false });
     const snapshotCopy = structuredClone(snapshot);
     const currentCopy = structuredClone(current);
 
     const out = buildRestoredDocument(current, snapshot);
 
-    expect(out.version).toBe(LATEST_DOCUMENT_VERSION);
+    expect(out.version).toBe(BASE_DOCUMENT_VERSION);
     expect(out.pages[0].blocks[0].type).toBe("step");
     expect(out.pages[0].blocks[0].id).toBe("h1");
     expect(out.pages.slice(1)).toEqual(current.pages.slice(1));

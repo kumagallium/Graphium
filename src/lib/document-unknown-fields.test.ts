@@ -12,13 +12,13 @@ import {
   withoutUnknownFields,
 } from "./document-unknown-fields";
 import type { GraphiumDocument, SkillMeta } from "./document-types";
-import { LATEST_DOCUMENT_VERSION } from "./document-migration";
+import { BASE_DOCUMENT_VERSION, MAX_DOCUMENT_VERSION } from "./document-version";
 import { FUTURE_VERSION, lostFutureFields, withFutureFields } from "./document-unknown-fields.test-helpers";
 
 /** エディタが組み立てる形（知っている欄だけ。値の無い欄は undefined で持つ） */
 function built(over?: Record<string, unknown>): GraphiumDocument {
   return {
-    version: LATEST_DOCUMENT_VERSION,
+    version: BASE_DOCUMENT_VERSION,
     title: "ノート",
     pages: [
       {
@@ -41,7 +41,7 @@ function built(over?: Record<string, unknown>): GraphiumDocument {
 /** 保存先から読み込んだ形。over でノートの直下、page でページの直下に欄を足す */
 function loaded(over?: Record<string, unknown>, page?: Record<string, unknown>, restPages: unknown[] = []): GraphiumDocument {
   return {
-    version: LATEST_DOCUMENT_VERSION,
+    version: BASE_DOCUMENT_VERSION,
     title: "ノート",
     pages: [
       {
@@ -250,17 +250,29 @@ describe("carryUnknownFields", () => {
 
   it("版の番号がこの版より新しいノートは、番号を下げない", () => {
     const b = built();
-    const out = carryUnknownFields(b, loaded({ version: LATEST_DOCUMENT_VERSION + 1 }));
-    expect(out.version).toBe(LATEST_DOCUMENT_VERSION + 1);
+    const out = carryUnknownFields(b, loaded({ version: MAX_DOCUMENT_VERSION + 1 }));
+    expect(out.version).toBe(MAX_DOCUMENT_VERSION + 1);
     // ほかは組み立てた値のまま
     expect(out.title).toBe(b.title);
     expect(out.modifiedAt).toBe(b.modifiedAt);
     expect(out.pages[0]).toBe(b.pages[0]);
-    expect(b.version).toBe(LATEST_DOCUMENT_VERSION);
+    expect(b.version).toBe(BASE_DOCUMENT_VERSION);
+  });
+
+  it("読み込んだ番号が 7（上限）で、組んだ番号が 6 なら 6（持ち越さない。番号は書くときに本文から付け直す）", () => {
+    const b = built();
+    const out = carryUnknownFields(b, loaded({ version: MAX_DOCUMENT_VERSION }));
+    expect(out).toBe(b);
+    expect(out.version).toBe(BASE_DOCUMENT_VERSION);
+  });
+
+  it("読み込んだ番号が 8（上限より新しい）なら 8 を持ち越す", () => {
+    const out = carryUnknownFields(built(), loaded({ version: MAX_DOCUMENT_VERSION + 1 }));
+    expect(out.version).toBe(MAX_DOCUMENT_VERSION + 1);
   });
 
   it("版の番号が同じ・古い・数でないときは、組み立てた番号のまま（同じ参照を返す）", () => {
-    for (const version of [LATEST_DOCUMENT_VERSION, 5, 2, 1, undefined, null, "7", NaN, Infinity, { n: 7 }]) {
+    for (const version of [BASE_DOCUMENT_VERSION, MAX_DOCUMENT_VERSION, 5, 2, 1, undefined, null, "7", NaN, Infinity, { n: 7 }]) {
       const b = built();
       expect(carryUnknownFields(b, loaded({ version }))).toBe(b);
     }
@@ -379,9 +391,9 @@ describe("withoutUnknownFields（手元の外へ出す写し）", () => {
   });
 
   it("版の番号には触れない（この版より新しい番号でも、そのまま）", () => {
-    const doc = loaded({ version: LATEST_DOCUMENT_VERSION + 1, future: 1 });
+    const doc = loaded({ version: MAX_DOCUMENT_VERSION + 1, future: 1 });
     const out = withoutUnknownFields(doc);
-    expect(out.version).toBe(LATEST_DOCUMENT_VERSION + 1);
+    expect(out.version).toBe(MAX_DOCUMENT_VERSION + 1);
     expect(out).not.toHaveProperty("future");
   });
 
@@ -421,7 +433,7 @@ describe("見本（withFutureFields / lostFutureFields。既存の文書を書�
       "(b) 先頭ページの直下: futureRowNotes",
     ]);
     expect(lostFutureFields({ ...seeded, pages: [seeded.pages[0]] }, seeded)).toEqual(["(c) 2 ページ目以降"]);
-    expect(lostFutureFields({ ...seeded, version: LATEST_DOCUMENT_VERSION }, seeded)).toEqual(["(d) 新しい版の番号"]);
+    expect(lostFutureFields({ ...seeded, version: BASE_DOCUMENT_VERSION }, seeded)).toEqual(["(d) 新しい版の番号"]);
   });
 
   it("2 ページ目以降は、順番や中身が変わっても欠けと見なす", () => {
@@ -603,7 +615,7 @@ describe("overlayUnknownFields", () => {
 
   it("version は触らない", () => {
     const c = { ...built(), version: FUTURE_VERSION, futureFlag: true } as unknown as GraphiumDocument;
-    expect(overlayUnknownFields(base(), c).version).toBe(LATEST_DOCUMENT_VERSION);
+    expect(overlayUnknownFields(base(), c).version).toBe(BASE_DOCUMENT_VERSION);
   });
 
   it("__proto__ という名前の欄は写さない", () => {

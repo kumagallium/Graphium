@@ -5,6 +5,7 @@ import type { StorageProvider, AuthState, MediaUploadResult } from "../types";
 import type { GraphiumDocument, GraphiumFile } from "../../document-types";
 import { migrateToLatest } from "../../document-migration";
 import { assertWritableDocumentVersion } from "../../document-version-gate";
+import { stampDocumentVersion } from "../../document-version";
 import { newId } from "../../id";
 import { assertValidAppDataKey, isValidAppDataKey } from "../app-data-key";
 
@@ -160,6 +161,8 @@ export class LocalStorageProvider implements StorageProvider {
   }
 
   async createFile(title: string, content: GraphiumDocument): Promise<string> {
+    // 新しく作る文書にも、書く番号を本文から付ける（外から渡る文書が 6 つの形を含むことがある）
+    content = stampDocumentVersion(content);
     const id = newId();
     const now = new Date().toISOString();
     const name = `${title}.graphium.json`;
@@ -171,6 +174,8 @@ export class LocalStorageProvider implements StorageProvider {
 
   async saveFile(fileId: string, content: GraphiumDocument): Promise<void> {
     assertWritableDocumentVersion(content);
+    // 書く番号を本文から付け直す（6 つの形を含むときだけ 7。ふつうの文書は同じ参照のまま）
+    content = stampDocumentVersion(content);
     const existing = await withStore<any>(STORE_FILES, "readonly", (store) =>
       store.get(fileId)
     );
@@ -374,6 +379,8 @@ export class LocalStorageProvider implements StorageProvider {
   }
 
   async createWikiFile(title: string, content: GraphiumDocument): Promise<string> {
+    // 新しく作る文書にも、書く番号を本文から付ける（外から渡る文書が 6 つの形を含むことがある）
+    content = stampDocumentVersion(content);
     const id = newId();
     const now = new Date().toISOString();
     const name = `${title}.graphium.json`;
@@ -385,6 +392,8 @@ export class LocalStorageProvider implements StorageProvider {
 
   async saveWikiFile(fileId: string, content: GraphiumDocument): Promise<void> {
     assertWritableDocumentVersion(content);
+    // 書く番号を本文から付け直す（6 つの形を含むときだけ 7。ふつうの文書は同じ参照のまま）
+    content = stampDocumentVersion(content);
     const key = `__wiki__${fileId}`;
     const existing = await withStore<any>(STORE_FILES, "readonly", (store) =>
       store.get(key)
@@ -432,6 +441,8 @@ export class LocalStorageProvider implements StorageProvider {
   }
 
   async createSkillFile(title: string, content: GraphiumDocument): Promise<string> {
+    // 新しく作る文書にも、書く番号を本文から付ける（外から渡る文書が 6 つの形を含むことがある）
+    content = stampDocumentVersion(content);
     const id = newId();
     const now = new Date().toISOString();
     const name = `${title}.skill.graphium.json`;
@@ -443,6 +454,8 @@ export class LocalStorageProvider implements StorageProvider {
 
   async saveSkillFile(fileId: string, content: GraphiumDocument): Promise<void> {
     assertWritableDocumentVersion(content);
+    // 書く番号を本文から付け直す（6 つの形を含むときだけ 7。ふつうの文書は同じ参照のまま）
+    content = stampDocumentVersion(content);
     const key = `__skill__${fileId}`;
     const existing = await withStore<any>(STORE_FILES, "readonly", (store) =>
       store.get(key)

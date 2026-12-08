@@ -13,6 +13,7 @@ import type { WikiSaveOptions } from "../../hooks/use-file-manager";
 import type { GraphiumDocument } from "../../lib/document-types";
 import { recordRevision } from "../../features/document-provenance/tracker";
 import { assertWritableDocumentVersion } from "../../lib/document-version-gate";
+import { stampDocumentVersion } from "../../lib/document-version";
 import { resetSearchIndex } from "../search";
 import { readNote, wikiDir } from "../vault";
 import { writeFileAtomic } from "./atomic-write";
@@ -52,6 +53,8 @@ export async function saveWikiFileToVault(
       sources: options.sources,
     });
   }
+  // 書く番号を本文から付け直す（6 つの形を含むときだけ 7）
+  toWrite = stampDocumentVersion(toWrite);
   await writeFileAtomic(join(wikiDir(root), `${wikiId}.json`), JSON.stringify(toWrite, null, 2));
   await upsertEntry(root, wikiId, toWrite);
   resetSearchIndex();

@@ -8,6 +8,7 @@ import { Component, useCallback, useEffect, useLayoutEffect, useMemo, useRef, us
 import { Save, FileDown, Share2, MoreHorizontal, Network, GitBranch, ListChecks, Bot, History, FileText, FileType, PanelLeftOpen, BookPlus, BookOpen, Trash2, Archive, ArchiveRestore, StickyNote, Link2, Check, Pin, MoveHorizontal, RectangleVertical, ClipboardList, LayoutTemplate, GitPullRequestArrow, Sparkles, FolderInput, UploadCloud, Smartphone } from "lucide-react";
 import { apiBase, isTauri, tauriDetectionDetail } from "./lib/platform";
 import { isNewerDocumentVersion, NEWER_SHARED_COPY_ERROR } from "./lib/document-version-gate";
+import { unknownBlockTypesOf } from "./blocks/unknown-block-types";
 import { runNewerVersionUpdate } from "./features/note-version-gate/update-action";
 import { NewerVersionBanner } from "./features/note-version-gate/NewerVersionBanner";
 import { isUnknownModelTopic, runUnknownModelBackfill, type UsageEventLite } from "./features/wiki/unknown-model-backfill";
@@ -398,7 +399,7 @@ import { bodyWidthToDocFields, newNoteBodyWidth,resolveBodyWidth, type BodyWidth
 import { PaperFrame } from "./features/paper-mode/PaperFrame";
 import { PageGuides } from "./features/paper-mode/PageGuides";
 import { findPaperSheetWidth, shouldAutoOpenProvPanel } from "./features/paper-mode/paper-layout";
-import { LATEST_DOCUMENT_VERSION } from "./lib/document-migration";
+import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "./lib/document-version";
 import { carryUnknownFields } from "./lib/document-unknown-fields";
 import { recordRevision, detectActivityType, type RecordRevisionOptions } from "./features/document-provenance/tracker";
 import type { EditActivityType } from "./features/document-provenance/types";
@@ -2410,9 +2411,32 @@ function NoteEditorInner({
   // テンプレートの閲覧（公式・共有のテンプレートを中身だけ見る）。新しい版のページと同じく、
   // 読むだけで開いて何も書かない
   const templateViewOnly = !!templateEditing?.viewOnly;
-  const noWrite = newerVersion || templateViewOnly;
+  // このアプリが知らない種類のブロックを含むノート（外の道具・新しい版が足したもの）。読み込みの掃除
+  // （sanitizeBlocks）がそのブロックを落とすので、保存すると消える。initialDoc は掃除の前の文書なので、
+  // ここで種類を数えられる。番号が新しいノートと同じ扱いで、読むだけで開く（帯の「このまま編集する」で解く）。
+  // 番号が新しいノートには付けない（番号の帯が先）。ふつうのノートは空の列で、何も変わらない
+  const unknownBlockTypes = useMemo(() => unknownBlockTypesOf(initialDoc), [initialDoc]);
+  // 「このまま編集する」を確認して押したノートの id。開いているあいだだけ有効（保存先には何も書かない）
+  const [unlockedUnknownFor, setUnlockedUnknownFor] = useState<string | null>(null);
+  const unknownBlocksLocked =
+    !newerVersion && unknownBlockTypes.length > 0 && unlockedUnknownFor !== (fileId ?? "");
+  const noWrite = newerVersion || unknownBlocksLocked || templateViewOnly;
   const readOnlyPage = archived || trashed || noWrite;
   const [checkingNewerUpdate, setCheckingNewerUpdate] = useState(false);
+  // 「このまま編集する」: 確認のあと、このノートを開いているあいだだけ編集できるようにする
+  const handleEditAnyway = useCallback(async () => {
+    const ok = await confirmAction(
+      tStatic("noteVersionGate.editAnywayConfirm", { types: unknownBlockTypes.join(", ") }),
+      { destructive: true },
+    );
+    if (ok) setUnlockedUnknownFor(fileId ?? "");
+  }, [unknownBlockTypes, fileId]);
+  // 解いた直後に、「最後に保存先にあった形」を、エディタが読み込んだ本文（知らないブロックが
+  // 落ちた形）に取り直す。取り直さないと、何も編集しなくても閉じるときに書いてしまう
+  const unlockedHere = unlockedUnknownFor !== null && unlockedUnknownFor === (fileId ?? "");
+  useEffect(() => {
+    if (unlockedHere) settleOpenedBaselineRef.current();
+  }, [unlockedHere]);
   const handleNewerUpdate = useCallback(async () => {
     setCheckingNewerUpdate(true);
     try {
@@ -4585,7 +4609,7 @@ function NoteEditorInner({
     // 保存に出すフォルダの組を覚える（外からのフォルダの変更と、自分の保存の戻りを見分ける）
     lastSentContextsKeyRef.current = noteContextsKey(noteContextsRef.current);
     const doc: GraphiumDocument = {
-      version: LATEST_DOCUMENT_VERSION,
+      version: BASE_DOCUMENT_VERSION,
       title,
       pages: [
         {
@@ -4655,7 +4679,8 @@ function NoteEditorInner({
     // 上の組み立てに無い欄（この版のアプリが知らない欄。新しい版のアプリやほかの道具が足したもの）と
     // 2 ページ目以降は、読み込んだノートから写す。写さないと、開いて保存しただけで黙って消える。
     // 知らない欄が無いノート（いまのノートすべて）では、doc をそのまま返す
-    return carryUnknownFields(doc, initialDoc);
+    // そのあと、番号を本文から付け直す（6 つの形を含むノートだけ 7。lastSavedFormRef と書く番号を揃える）
+    return stampDocumentVersion(carryUnknownFields(doc, initialDoc));
   }, [title, labelStore, linkStore, tableMetaStore, mediaInlineLabelStore, mediaOcrStore, blockAlignmentStore, memoQuoteStore, aiAssistant, initialDoc, currentProvenance]);
 
   // 直近の保存のために取り出した声の記録（保存に失敗したら溜め直す）
@@ -5207,6 +5232,11 @@ function NoteEditorInner({
       window.alert(t("noteVersionGate.notShared"));
       return;
     }
+    // 表示できないブロックがあるページも共有しない（共有の写しは、エディタが読み込んだ本文から作るので、そのブロックが欠ける）
+    if (unknownBlocksLocked) {
+      window.alert(t("noteVersionGate.unknownBlocksNotShared"));
+      return;
+    }
     if (!chosenRoot && needsSharedFolderChoice(!!sharedRefState)) {
       setShareFolderDialogOpen(true);
       return;
@@ -5298,7 +5328,7 @@ function NoteEditorInner({
     } finally {
       setShareBusy(false);
     }
-  }, [sharedRoot, sharedAuthor, buildDocument, saveDocTracked, t, sharedRefState, isWikiDoc, fileId, readableCopyContext, onForkSharedNote, askHiddenSources, resolvePlanRow, newerVersion]);
+  }, [sharedRoot, sharedAuthor, buildDocument, saveDocTracked, t, sharedRefState, isWikiDoc, fileId, readableCopyContext, onForkSharedNote, askHiddenSources, resolvePlanRow, newerVersion, unknownBlocksLocked]);
 
   // ── 別の共有フォルダへ移す（§26 PR4）──
   // 新しいフォルダへ同じ id で書いてから、元のフォルダで共有解除する（この順なら途中で失敗しても
@@ -5544,6 +5574,10 @@ function NoteEditorInner({
       window.alert(t("noteVersionGate.notChanged"));
       return;
     }
+    if (unknownBlocksLocked) {
+      window.alert(t("noteVersionGate.unknownBlocksNotChanged"));
+      return;
+    }
     if (!(await confirmAction(t("share.propose.withdrawConfirm"), { destructive: true }))) return;
     // 取り下げる提案は、出した先（元のノートがある共有フォルダ）にある
     const proposalRoot = getSharedEntryRoot(sharedRefState.id) ?? sharedRoot;
@@ -5569,7 +5603,7 @@ function NoteEditorInner({
     } finally {
       setShareBusy(false);
     }
-  }, [sharedRoot, sharedAuthor, sharedRefState, buildDocument, saveDocTracked, fileId, t, newerVersion]);
+  }, [sharedRoot, sharedAuthor, sharedRefState, buildDocument, saveDocTracked, fileId, t, newerVersion, unknownBlocksLocked]);
 
   // ── PROV 生成 ──
   const { provDoc, triggerRegeneration } = useProvGeneration(
@@ -6638,8 +6672,8 @@ function NoteEditorInner({
       });
       // Split View: 現在のドキュメントを派生元として保存
       const currentBlocks = editorRef.current.document;
-      onSourceDocChange({
-        version: LATEST_DOCUMENT_VERSION,
+      onSourceDocChange(stampDocumentVersion({
+        version: BASE_DOCUMENT_VERSION,
         title,
         pages: [{
           id: "main",
@@ -6651,7 +6685,7 @@ function NoteEditorInner({
         }],
         createdAt: initialDoc?.createdAt || new Date().toISOString(),
         modifiedAt: new Date().toISOString(),
-      });
+      }));
       await onAiDeriveNote(doc);
     },
     [fileId, title, aiAssistant, labelStore, initialDoc, onAiDeriveNote, onSourceDocChange, alignChatAnswer, sameNoteStillOpen, uploadAsset],
@@ -9012,7 +9046,7 @@ function NoteEditorInner({
           />
         )}
         {/* 声で書く（デスクトップ版の普通のノートだけ。AI は要らない）。▾ の「録音から入れる…」だけ AI が要る */}
-        {fileId && canUseVoiceWriting({ tauri: isTauri(), isWikiDoc: !!isWikiDoc, isSkillDoc: !!isSkillDoc, archived: !!archived || newerVersion, trashed: !!trashed }) && (
+        {fileId && canUseVoiceWriting({ tauri: isTauri(), isWikiDoc: !!isWikiDoc, isSkillDoc: !!isSkillDoc, archived: !!archived || newerVersion || unknownBlocksLocked, trashed: !!trashed }) && (
           <VoiceWritingButton
             noteId={fileId}
             getEditor={() => editorRef.current}
@@ -9148,6 +9182,17 @@ function NoteEditorInner({
           updateAction={isTauri() ? "desktop" : "web"}
           onUpdate={() => void handleNewerUpdate()}
           checking={checkingNewerUpdate}
+        />
+      )}
+      {/* このアプリが知らない種類のブロックを含むページ。読むだけで開き、確認つきで「このまま編集する」 */}
+      {unknownBlocksLocked && (
+        <NewerVersionBanner
+          variant="unknownBlocks"
+          unknownTypes={unknownBlockTypes}
+          updateAction={isTauri() ? "desktop" : "web"}
+          onUpdate={() => void handleNewerUpdate()}
+          checking={checkingNewerUpdate}
+          onEditAnyway={() => void handleEditAnyway()}
         />
       )}
 
@@ -12859,8 +12904,8 @@ export function NoteApp() {
       const pad = (n: number) => String(n).padStart(2, "0");
       const title = `${tStatic("meeting.noteTitlePrefix")} ${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} ${pad(at.getHours())}:${pad(at.getMinutes())}`;
       const now = new Date().toISOString();
-      const doc: GraphiumDocument = {
-        version: LATEST_DOCUMENT_VERSION,
+      const doc: GraphiumDocument = stampDocumentVersion({
+        version: BASE_DOCUMENT_VERSION,
         title,
         pages: [
           {
@@ -12876,7 +12921,7 @@ export function NoteApp() {
         noteContexts: generatedNoteFolders("voice"),
         createdAt: now,
         modifiedAt: now,
-      };
+      });
       const newId = await fm.handleCreateNoteFromImport(doc);
       navigateToNote(newId);
     },

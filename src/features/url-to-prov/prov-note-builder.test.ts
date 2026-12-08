@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { buildProvNoteDocument } from "./prov-note-builder";
-import { LATEST_DOCUMENT_VERSION } from "../../lib/document-migration";
+import { BASE_DOCUMENT_VERSION } from "../../lib/document-version";
 
 // 変換後はブロックが step の children に入るため、テキストで再帰検索する
 const findByText = (blocks: any[], text: string): any => {
@@ -33,7 +33,7 @@ describe("buildProvNoteDocument", () => {
 
   it("version は LATEST、pages は 1 ページ", () => {
     const doc = buildProvNoteDocument({ ...baseParams, blocks: [] });
-    expect(doc.version).toBe(LATEST_DOCUMENT_VERSION);
+    expect(doc.version).toBe(BASE_DOCUMENT_VERSION);
     expect(doc.pages).toHaveLength(1);
     expect(doc.pages[0].id).toBe("main");
   });
