@@ -1,0 +1,83 @@
+// 文書を読むのに要る段（試作。D-12 の案 a の下ごしらえ・まだ保存の経路にはつないでいない）
+//
+// 版の関所（lib/document-version-gate.ts）は、文書の version が自分の知っている番号より大きい
+// ノートを読むだけにする。関所は v0.195.0 から入っている。それより後に足した「保存される形」を
+// 含むノートを、足す前の版のアプリで編集して保存すると、その形は黙って消える
+// （エディタの部品が、知らない props・知らない値を読み込みで落とすため）。
+//
+// ここでは、ノートの本文から「このノートを安全に書き換えるのに要る段」を計算する。
+//   - 段 6: v0.195.0 の時点の形だけでできているノート（ほとんどのノート）
+//   - 段 7: v0.195.0 より後に足した形を含むノート
+// 足した形は、値が既定値と違うときだけ数える（エディタは既定値も書くので、そうしないと
+// その種類のブロックを持つだけで段が上がり、版の違う 2 台で使う人のノートが必要以上に読むだけになる）。
+//
+// このファイルは React もエディタの部品も import しない（MCP・サーバーからも使えるように）。
+
+/** v0.195.0 の時点の形（関所が入った版） */
+export const BASE_DOCUMENT_LEVEL = 6;
+/** v0.195.0 より後・この版までに足した形 */
+export const LEVEL_AFTER_GATE = 7;
+
+type Rec = Record<string, unknown>;
+const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
+const nonEmpty = (v: unknown): boolean => typeof v === "string" && v !== "";
+
+/** 段 7 の形（足した版・何が消えるか）。PR と DATA_MODEL の表の元 */
+export const LEVEL_7_FEATURES = [
+  { id: "mcpApp.source=html", since: "v0.203.0", loss: "自作の HTML のブロックが空の枠になる" },
+  { id: "mcpApp.htmlFileId", since: "v0.203.0", loss: "HTML の実体への参照が失われる" },
+  { id: "mcpApp.htmlSha256", since: "v0.203.0", loss: "素材の書き換えの検知ができなくなる" },
+  { id: "mcpApp.aiFill", since: "v0.199.2", loss: "「AI に頼む」で入力を埋めた記録が消える" },
+  { id: "chart.chartType=box", since: "v0.197.0", loss: "箱ひげ図が折れ線に読み替えられ、保存で種類が消える" },
+  { id: "chart.series.groupColumn", since: "v0.198.2", loss: "箱を分ける列の指定が消える" },
+] as const;
+export type Level7FeatureId = (typeof LEVEL_7_FEATURES)[number]["id"];
+
+/** ブロック 1 つが含む段 7 の形（子は見ない） */
+export function level7FeaturesOfBlock(block: unknown): Level7FeatureId[] {
+  if (!isRec(block)) return [];
+  const props = isRec(block.props) ? block.props : {};
+  const out: Level7FeatureId[] = [];
+  if (block.type === "mcpApp") {
+    if (props.source === "html") out.push("mcpApp.source=html");
+    if (nonEmpty(props.htmlFileId)) out.push("mcpApp.htmlFileId");
+    if (nonEmpty(props.htmlSha256)) out.push("mcpApp.htmlSha256");
+    if (nonEmpty(props.aiFill)) out.push("mcpApp.aiFill");
+  } else if (block.type === "chart" && typeof props.config === "string" && props.config !== "") {
+    // 設定は JSON の文字列。読めない設定は、古い版でも読めないまま持ち越されるので数えない
+    let config: unknown;
+    try {
+      config = JSON.parse(props.config);
+    } catch {
+      config = null;
+    }
+    if (isRec(config)) {
+      if (config.chartType === "box") out.push("chart.chartType=box");
+      const series = Array.isArray(config.series) ? config.series : [];
+      if (series.some((s) => isRec(s) && typeof s.groupColumn === "string" && s.groupColumn.trim() !== "")) {
+        out.push("chart.series.groupColumn");
+      }
+    }
+  }
+  return out;
+}
+
+/** 文書が含む段 7 の形（全ページ・子のブロックも歩く。重複は 1 つにまとめる） */
+export function level7FeaturesOf(doc: unknown): Level7FeatureId[] {
+  const found = new Set<Level7FeatureId>();
+  const walk = (blocks: unknown) => {
+    if (!Array.isArray(blocks)) return;
+    for (const b of blocks) {
+      for (const f of level7FeaturesOfBlock(b)) found.add(f);
+      if (isRec(b)) walk(b.children);
+    }
+  };
+  const pages = isRec(doc) && Array.isArray(doc.pages) ? doc.pages : [];
+  for (const page of pages) if (isRec(page)) walk(page.blocks);
+  return LEVEL_7_FEATURES.map((f) => f.id).filter((id) => found.has(id));
+}
+
+/** この文書を安全に書き換えるのに要る段（毎回、本文から計算する。形を消せば 6 に戻る） */
+export function requiredDocumentLevel(doc: unknown): number {
+  return level7FeaturesOf(doc).length > 0 ? LEVEL_AFTER_GATE : BASE_DOCUMENT_LEVEL;
+}
