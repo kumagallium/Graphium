@@ -242,15 +242,17 @@ Write one expression per line on the left. Results appear in the column on the r
 | `target = 5 g` | `5 g` |
 | `BaCO3 = 197.34 g/mol` | `197.34 g / mol` |
 | `BaTiO3 = 233.19 g/mol` | `233.19 g / mol` |
-| `mol = target / BaTiO3` | `21.441743 mmol` |
+| `mol = target / BaTiO3` | `21.442 mmol` |
 | `mol * BaCO3 to g` | `4.2313135 g` |
 
 What the block understands:
 
 - **Variables.** `target = 5 g` names a value that later lines can use. The names are yours; nothing is predefined.
-- **Units.** Values carry their units through the arithmetic, so `5 g / 233.19 g/mol` gives you an amount of substance rather than a naked number — shown with whichever prefix reads best (`21.441743 mmol`, not `0.021441743 mol`). Convert explicitly with `to`: `mol * BaCO3 to g`, `1 atm to kPa`.
+- **Units.** Values carry their units through the arithmetic, so `5 g / 233.19 g/mol` gives you an amount of substance rather than a naked number — shown with whichever prefix reads best (`21.442 mmol`, not `0.021441743 mol`). Convert explicitly with `to`: `mol * BaCO3 to g`, `1 atm to kPa`.
 - **Comments.** Blank lines pass through, and a line starting with `#` or `//` is a note to yourself.
 - **Click a result to copy it.** The line says **Click to copy**, then **Copied**.
+- **How results are shown.** Results are shown to about 5 significant digits. A result with many values, like a table column, is shown as its first two values, its last value and how many there are: `[16.03, 15.693, …, 10.022] 9 values`. When the values share a unit, the unit is written once at the end. A value too long for the column ends in **…**. Clicking always copies every value with every digit
+- **Matching lines.** Hover over a formula or a result and that line is tinted on both sides
 
 Variables live inside the block. A second Calculation block starts from nothing, so two calculations in one note cannot quietly contaminate each other. A line that doesn't parse is marked **?**, and the lines around it keep evaluating.
 
@@ -810,7 +812,7 @@ Turning a table into a data table never removes anything from your library. The 
 To add a column to a data table, write the formula in a **Calculation** block and send its result to the table:
 
 1. Write a line that reads the table, for example `temp_f = table["Oven log"]["temp_c"] * 9 / 5 + 32`. The name is optional — a bare expression gets one (`v1 = …`) the moment you press the arrow.
-2. Press the **⇥** button next to the line's result and pick the data table. Its own columns cannot be overwritten; type a name for the new column — it starts as the variable name — and press **Add column**.
+2. Hover over the line and press the **⇥** button that appears to the right of its result, then pick the data table (a line that already sends to a table always shows its **⇥**). Its own columns cannot be overwritten; type a name for the new column — it starts as the variable name — and press **Add column**.
 
 The column appears at the right of the data table with a calculator badge; hover it to see which calculation produced it. Nothing is written to the asset or to the note's rows: the formula lives in the calculation block, and clearing the target removes the column. Charts and other calculation blocks read the new column like any other, so a converted unit or a normalized intensity is one line away.
 

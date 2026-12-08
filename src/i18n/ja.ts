@@ -635,6 +635,7 @@ export const ja: Record<string, string> = {
   "calc.fnGroup.fit": "近似",
   "calc.fnGroup.syntax": "書き方",
   "calc.tooManyValues": "{name} で作る値が多すぎます（{max} 個まで）",
+  "calc.resultCount": "{n} 個",
   "calc.deniedFunction": "{name} は計算では使えません",
   "calc.fn.col.sig": "col(\"表\", \"列\")",
   "calc.fn.col.desc": "名前を付けた表の 1 列を読む",
