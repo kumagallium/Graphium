@@ -5502,7 +5502,9 @@ editing the notes themselves.
 - Reading, searching and adding notes (`create_note` / `save_answer`) need no
   running Graphium: the app can be closed, or not installed at all. The tools
   that rewrite knowledge pages — and `set_source_date`, the one tool that edits
-  an existing note — refuse while the app runs (see "Running app" below)
+  an existing note — refuse while the app runs (see "Running app" below).
+  `propose_note_revision` works either way because it does not edit the note:
+  it leaves an offer that the running app shows
 
 This target deliberately does **not** reuse the Node server (§6). The server
 exists to hold API keys and talk to LLMs; the MCP server holds neither, because
@@ -5513,7 +5515,7 @@ Tools:
 | Tool | What it answers |
 |---|---|
 | `search_notes` | full-text search over titles, bodies, step names and labels; `kind` filters by `note`/`topic`/`answer`/`claim`/`insight`/`wiki`; `folder` keeps only notes in that folder (or its child folders) and the knowledge derived from them (`collectFolderScopeIds`, the same set the standalone chat's folder chip uses, §3.3) |
-| `get_note` | one note as Markdown, plus its steps, labels, links, and — for a wiki doc — its knowledge-layer fields (topic membership, source claims, sources by name, conflicts). Memos attached to the note (`appdata/captures.json`, `sourceNote.fileId` = this note; archived and trashed ones left out) are listed before the body with what each is attached to: a step, a block inside a step, a connection between two steps or two operations (`sourceEdge`), or the note as a whole (`mcp/note-memos.ts`; the newest 100 memos in the order written, 1,000 characters each, never the author's address; malformed entries in `captures.json` are skipped so a broken memo never fails the read). Opening a page (here or with `get_topic`) is recorded as an AI use in `appdata/ai-usage-*` (DATA_MODEL.md §2.4 "AI usage records") |
+| `get_note` | one note as Markdown, plus its steps, labels, links, and — for a wiki doc — its knowledge-layer fields (topic membership, source claims, sources by name, conflicts). Memos attached to the note (`appdata/captures.json`, `sourceNote.fileId` = this note; archived and trashed ones left out) are listed before the body with what each is attached to: a step, a block inside a step, a connection between two steps or two operations (`sourceEdge`), or the note as a whole (`mcp/note-memos.ts`; the newest 100 memos in the order written, 1,000 characters each, never the author's address; malformed entries in `captures.json` are skipped so a broken memo never fails the read). Opening a page (here or with `get_topic`) is recorded as an AI use in `appdata/ai-usage-*` (DATA_MODEL.md §2.4 "AI usage records"). With `blockIds: true` every block that prints anything is preceded by a `<!-- block:<id> -->` line, so `propose_note_revision` can point at blocks |
 | `get_note_steps` | the procedure in order, with the materials, tools and conditions of each step. Memos attached to a step (or a block inside it) follow that step, and memos attached to a connection between two steps come after the list as `from → to: text` — endpoint names are the current step titles, falling back to the names saved with the memo when a step is gone (`mcp/note-memos.ts`, shared with `get_note`). Memos outside the steps are only counted here. `format: "mermaid"` returns it as a Mermaid flowchart instead: `provDocToFlowGraph(generateProvDocument(pageToGeneratorInput(page)))` (the same projection StepFlow draws), at most 60 steps, links to other notes as separate nodes |
 | `find_notes_using` | which notes used this material / tool / condition / output |
 | `list_entities` | what is labelled across the whole vault, most-shared first |
@@ -5554,6 +5556,7 @@ Tools:
 | `get_media_file` | one material by id, resolved in `media/` directly (not through the index, so an id returned by `add_material` or an archived material works): `{ id, name, mimeType, size, bytes_base64? }`, the bytes only with `inline: true` and at most 32 MiB. The id is validated first (no `/` `\\` `..` NUL or leading dot) |
 | `add_material` | put a file into `media/` from `bytes_base64` + `name` (+ `mimeType`); no `path` (never reads the caller's disk), no `folder` yet, 32 MiB cap. Duplicate check by SHA-256 (`computeBlobHash`, the app's key) against the index's `contentHash` (not archived, data file present) and the MCP's own ledger `appdata/mcp-added-media.json` (a ledger hit merges only while the file still exists and is not archived in the index). New files are written as `<uuid>.<ext>.tmp` then renamed (the app's listing skips `.tmp`), the `.meta.json` sidecar atomically after, under `mcp-write-lock.json`. The media index is not written (v1): the app's `ensureMediaIndex` picks the file up on its next rebuild, so the result is `{ id, duplicate: false, indexed: false }`, or `{ id, duplicate: true }` |
 | `offer_material` | ask for a local file to become a material, by absolute `path` (+ `name`, + `note_id`). The MCP does **not** add it: it copies the file into `appdata/` as a pending offer (`material-offer-<id>.json` description, `material-offer-bytes-<id>.json` base64 body, mode 0600; `src/features/material-offer/offer-file.ts`) and the desktop app shows it until the person brings it in (normal material upload with the duplicate check, optionally a block at the end of `note_id`) or declines it. **Allowlist, not denylist:** only the OS temp folder (`os.tmpdir()`, `/tmp`) and `~/{Desktop,Documents,Downloads,Pictures}` are accepted, minus hidden path segments and the vault itself; the check runs on the literal path before any fs call (so a UNC path never triggers an SMB connection) and again after `realpath`. The file is opened once with `O_NOFOLLOW | O_NONBLOCK` and `fstat`ed: it must be a regular file, the same `dev`/`ino` as the checked path, and `nlink === 1` (a hard link cannot dress a file from elsewhere as an allowed one). Also refused: symlinks, empty files, more than 32 MiB, blocked extensions (`src/lib/blocked-material-exts.ts`), names starting with a dot; control and format characters are stripped from the name. At most 50 pending offers, each kept 14 days. Returns `{ status: offered | already_offered | already_material, id?, materialId?, message }` |
+| `propose_note_revision` | propose edits to an existing human note (`notes/` only; not Knowledge pages, AI pages, skills or notes in the Trash) without editing it (`src/mcp/note-revision-offer.ts`). `edits` are applied in order to page 1: `replace` a block by id with Markdown (only text-like blocks — paragraph, heading, list items, quote, code, table, math, diagram; the id, children and other props are kept, and `level` / `language` / `checked` / `latex` / `source` come from the new Markdown), `insert` Markdown `after` / `before` a block or at the end, `delete` a block. Blocks not named stay byte for byte. A block can be named once per call; ids must exist in the current note. The result goes to `appdata/note-revision-offer-<id>.json` (mode 0600, at most 50 pending, 14 days) and the desktop app shows it in the note's "AI revisions" panel as a three-way diff (as proposed / this note now / the offer), reusing the shared-proposal diff and apply (`proposal-diff`, `proposal-apply`). Only the changes the person checks are applied, after a version of the note is kept, and the revision is recorded as `ai_revision_adopt`. Block-level edits rather than a whole Markdown body because a Markdown round trip of `get_note` left 369 of 507 real notes with a non-empty diff (images, steps, transcripts, split paragraphs; measured 2026-12-08). Returns `{ id, noteId, title, summary, message }` |
 | `show_note` | draw one note inside the conversation as a read-only preview (MCP Apps, see below). The text result is only a one-line summary; `structuredContent.graphiumNote` carries the note id the preview fetches with `note_preview`. Opening it is recorded as an AI use, like `get_note` |
 | `note_preview` | app-only: the note preview passes it the `noteId` from a `show_note` / `create_note` / `submit_procedure` result and gets the `NotePreview` and its images back, read from the vault |
 | `show_steps` | draw one note's step flow (inputs and tools → steps → outputs) inside the conversation (MCP Apps), in the process graph's colours. Same projection as `get_note_steps` with `format: "mermaid"` (`generateProvDocument` → `provDocToFlowGraph`), at most 80 steps |
@@ -7105,6 +7108,22 @@ the body against the description (size and SHA-256) and the extension, because
 *before* approval, so it reaches wherever the vault goes (a synced folder, a
 NAS); that is why the readable places are an allowlist of folders where people
 keep attachments and documents, not a list of places to avoid.
+
+`propose_note_revision` is the one MCP tool that targets an existing human
+note's body, and it never writes the note. The premise is the same as
+`offer_material`: **a person approves every change**. An assistant steered by
+injected text can propose edits nobody asked for, so the MCP only leaves an
+offer in `appdata/`, and the app shows it as a diff in the note's own panel;
+the note changes only when the person checks changes and presses adopt, after a
+version of the note is kept. Because `appdata/` can be written by other
+programs, the app re-checks every offer (`parseNoteRevisionOffer`: shape,
+lengths, a date not in the future, every block carrying a string id, control
+and format characters stripped from the shown client / model / reason) and
+only shows offers whose `noteId` is the open note. The blocks go into the
+editor through the same path as an adopted shared proposal, which is already
+fed content written by other people. The offer carries the note's own page 1
+(`base`), so it travels wherever the vault goes, like the note itself; it holds
+nothing from other notes or files.
 
 Clients are kept in a per-`id` connection pool and reused across
 requests; editing a server's config re-signs the entry and transparently
