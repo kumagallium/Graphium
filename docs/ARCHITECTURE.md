@@ -1782,9 +1782,17 @@ result's failures. Linked materials are still left out.
 
 ##### The folder backup (desktop)
 
+The Export and backup section shows two buttons, one per purpose: **Export all
+notes…** (a form for people, another AI or another tool to read) and one
+backup (the raw data Graphium reads back). The backup is this folder copy on
+the desktop app and **Download backup (JSON)** (`exportBackupZip`: notes,
+Knowledge and skills, no materials) in the browser, where data lives in
+IndexedDB and a ZIP is the only way out. The desktop app does not show the
+JSON backup: the folder copy holds a superset of it.
+
 The ZIP exports above are built in memory, so they cannot hold a data folder
 with gigabytes of materials. On the desktop app, Settings → Storage →
-**Back up everything to a folder…** copies the data folder as plain files
+**Back up to a folder…** copies the data folder as plain files
 instead (`src-tauri/src/backup_folder.rs`, command `backup_to_folder`; the
 screen side is `features/backup-folder/`). The result is a
 `Graphium-backup-<YYYYMMDD-HHMMSS>` folder under the folder the user picks,

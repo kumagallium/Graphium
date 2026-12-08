@@ -2492,36 +2492,51 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
               summary={t("settings.export.summary")}
               details={<p>{t("settings.export.help")}</p>}
             >
-              <div className="flex items-center gap-2 flex-wrap">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setExportAllOpen(true)}
-                  disabled={exportBusy !== null}
-                >
-                  {t("settings.export.allNotes")}
-                </Button>
-                <ExportBundleHost target={exportAllOpen ? "all" : null} onClose={() => setExportAllOpen(false)} />
-                <Button
-                  size="sm"
-                  onClick={() => handleBulkExport("backup")}
-                  disabled={exportBusy !== null}
-                >
-                  {exportBusy === "backup" ? (
-                    <Loader2 size={12} className="animate-spin" />
-                  ) : (
-                    t("settings.export.backupZip")
-                  )}
-                </Button>
-                {isTauri() && (
+              {/* 目的は 2 つだけ: 人や AI に渡す（書き出し）と、自分用に残す（バックアップ）。
+                  バックアップは環境ごとに 1 つ。デスクトップ版はフォルダへ全データを写す（素材・メモ・会話も入る）。
+                  ブラウザ版は生データの zip（IndexedDB から取り出せる唯一の形）。デスクトップ版で zip も並べると、
+                  同じ目的のボタンが 2 つになり、どれを使えばよいか分からなくなる */}
+              <div className="space-y-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <Button
                     size="sm"
-                    onClick={() => void folderBackup.start()}
+                    variant="outline"
+                    onClick={() => setExportAllOpen(true)}
                     disabled={exportBusy !== null || folderBackup.busy}
                   >
-                    {t("settings.export.folderBackup.button")}
+                    {t("settings.export.allNotes")}
                   </Button>
-                )}
+                  <span className="text-xs text-muted-foreground">{t("settings.export.allNotesHint")}</span>
+                  <ExportBundleHost target={exportAllOpen ? "all" : null} onClose={() => setExportAllOpen(false)} />
+                </div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  {isTauri() ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void folderBackup.start()}
+                      disabled={exportBusy !== null || folderBackup.busy}
+                    >
+                      {t("settings.export.folderBackup.button")}
+                    </Button>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => handleBulkExport("backup")}
+                      disabled={exportBusy !== null}
+                    >
+                      {exportBusy === "backup" ? (
+                        <Loader2 size={12} className="animate-spin" />
+                      ) : (
+                        t("settings.export.backupZip")
+                      )}
+                    </Button>
+                  )}
+                  <span className="text-xs text-muted-foreground">
+                    {t(isTauri() ? "settings.export.folderBackup.hint" : "settings.export.backupZipHint")}
+                  </span>
+                </div>
               </div>
               {isTauri() && folderBackup.busy && (
                 <div className="text-xs text-muted-foreground mt-2 flex items-center gap-2 flex-wrap">
