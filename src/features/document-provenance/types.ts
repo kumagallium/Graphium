@@ -141,7 +141,12 @@ export type EditActivityType =
   /** 資料の日付（doc.sourceDate）だけの付け替え。MCP の set_source_date が記録する。
    *  本文は変えないので差分は空になる。外の AI が書いたので ai agent に紐づく
    *  （アプリで題の下のチップから付けたときは通常の保存。フォルダの付け替えと同じく、本文が変わらなければ版は増えない）。 */
-  | "source_date_set";
+  | "source_date_set"
+  /** 外の AI が MCP（propose_note_revision）で出した改訂の案を、利用者がアプリで差分を見て取り込んだ。
+   *  本文を書いたのは外の AI なので ai agent に紐づく（agentLabel は「アプリ名 / モデル」）。
+   *  案は利用者が「取り込む」を押したときだけ当たるので、この種類の版があること自体が人の承認を表す。
+   *  used に `ai-revision:<案の id>` が入る。 */
+  | "ai_revision_adopt";
 
 /** prov:Activity — 編集操作 */
 export type EditActivity = {

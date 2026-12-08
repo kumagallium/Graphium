@@ -85,6 +85,8 @@ const EXPECTED_TOOLS = [
   "list_media", "get_media_file", "add_material",
   // 手元のファイルを素材にしてほしいと申し出る（Graphium の画面で承認されるまで素材にならない）
   "offer_material",
+  // 既存のノートを直す案を出す（Graphium の画面で取り込まれるまでノートは変わらない）
+  "propose_note_revision",
   // 会話の中に画面を描く（MCP Apps）
   "show_note", "note_preview",
   // グラフ（手順の流れ・来歴・全体グラフ）と、全体グラフの画面だけが呼ぶ道具

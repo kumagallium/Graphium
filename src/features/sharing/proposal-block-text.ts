@@ -29,5 +29,28 @@ export function blockToReadableText(block: unknown): string {
   }
   // 上付き・下付きは差分エンジンの署名（平文）が比べないので、表示にもタグを出さない
   // （比べないものを表示だけするとノイズになる — 媒体の url と同じ扱い）
-  return blocksToMarkdown([solo], 0, { scripts: false }).trim();
+  const text = blocksToMarkdown([solo], 0, { scripts: false }).trim();
+  // リンクは中身の文字しか出ないので、行き先を後ろに添える。文字だけ見せると、
+  // 「公式資料」の行き先が別のサイトに変わっていても見分けられない（取り込む人が確かめられるように）
+  const hrefs = collectLinkHrefs(b.content);
+  return hrefs.length > 0 ? `${text}\n${hrefs.map((h) => `→ ${h}`).join("\n")}` : text;
+}
+
+/** インラインの中のリンクの行き先（表のセルの中も見る）。並びは文書順、重複は 1 つに */
+function collectLinkHrefs(content: unknown): string[] {
+  const out: string[] = [];
+  const walk = (node: unknown, depth: number) => {
+    if (depth > 20 || !node || typeof node !== "object") return;
+    if (Array.isArray(node)) {
+      for (const n of node) walk(n, depth + 1);
+      return;
+    }
+    const n = node as Record<string, unknown>;
+    if (n.type === "link" && typeof n.href === "string" && !out.includes(n.href)) out.push(n.href);
+    if (n.content !== undefined) walk(n.content, depth + 1);
+    if (n.rows !== undefined) walk(n.rows, depth + 1);
+    if (n.cells !== undefined) walk(n.cells, depth + 1);
+  };
+  walk(content, 0);
+  return out;
 }

@@ -381,7 +381,16 @@ import { PageGuides } from "./features/paper-mode/PageGuides";
 import { findPaperSheetWidth, shouldAutoOpenProvPanel } from "./features/paper-mode/paper-layout";
 import { LATEST_DOCUMENT_VERSION } from "./lib/document-migration";
 import { carryUnknownFields } from "./lib/document-unknown-fields";
-import { recordRevision, detectActivityType } from "./features/document-provenance/tracker";
+import { recordRevision, detectActivityType, type RecordRevisionOptions } from "./features/document-provenance/tracker";
+import type { EditActivityType } from "./features/document-provenance/types";
+import type { ProposalDiff } from "./features/sharing/proposal-diff";
+import { useNoteRevisionOffers } from "./features/note-revision-offer/use-note-revision-offers";
+import {
+  NoteRevisionOffersBadge,
+  NoteRevisionOffersPanel,
+  type AdoptRevisionOfferRequest,
+} from "./features/note-revision-offer/NoteRevisionOffersPanel";
+import { revisionOfferAgentLabel } from "./features/note-revision-offer/offer-file";
 import { loadAuthorIdentity } from "./features/identity";
 import {
   getSharedRoot,
@@ -2777,7 +2786,14 @@ function NoteEditorInner({
       styleEl.id = styleId;
       document.head.appendChild(styleEl);
     }
-    const selectors = highlightBlockIds
+    // id は差分（他人の提案・AI の改訂案のファイル）からも来るので、そのまま CSS に入れない。
+    // BlockNote の id（uuid）の形だけを通す（引用符や波括弧で規則を差し込まれないように）
+    const safeIds = highlightBlockIds.filter((id) => /^[A-Za-z0-9_-]{1,100}$/.test(id));
+    if (safeIds.length === 0) {
+      styleEl.remove();
+      return;
+    }
+    const selectors = safeIds
       .map((id) => `[data-id="${id}"][data-node-type="blockOuter"]`)
       .join(",\n");
     styleEl.textContent = `${selectors} {
@@ -2796,12 +2812,12 @@ function NoteEditorInner({
   // チャットへ外から差し込む添付（自作の HTML のブロックの「AI に直してもらう」）
   const [chatAttachment, setChatAttachment] = useState<AttachedNote | null>(null);
   const clearChatAttachment = useCallback(() => setChatAttachment(null), []);
-  const [rightTab, setRightTab] = useState<"graph" | "prov" | "chat" | "history" | "source" | "memos" | "mobile" | "comments" | "proposals" | "planRecords" | null>(null);
+  const [rightTab, setRightTab] = useState<"graph" | "prov" | "chat" | "history" | "source" | "memos" | "mobile" | "comments" | "proposals" | "planRecords" | "aiRevisions" | null>(null);
   // ブロックメニュー「メモ」から開くブロック紐付きメモ入力（null = 閉）
   const [blockMemoTarget, setBlockMemoTarget] = useState<{ blockId: string; blockText: string } | null>(null);
   const [blockMemoSubmitting, setBlockMemoSubmitting] = useState(false);
   // アイコンレールのトグル: 同じタブクリックで閉じる
-  const toggleRightTab = useCallback((tab: "graph" | "prov" | "chat" | "history" | "source" | "memos" | "mobile" | "comments" | "proposals" | "planRecords") => {
+  const toggleRightTab = useCallback((tab: "graph" | "prov" | "chat" | "history" | "source" | "memos" | "mobile" | "comments" | "proposals" | "planRecords" | "aiRevisions") => {
     setRightTab((prev) => prev === tab ? null : tab);
     if (tab !== "history") setHighlightBlockIds([]);
   }, []);
@@ -7963,8 +7979,17 @@ function NoteEditorInner({
   // 提案パネルが選んだ項目を、いまのノートへ適用する唯一の入口。
   // 順序に意味がある: 版を残す → 適用 → エディタ反映 → 注釈の反映 → 来歴 → 保存。
   // 版を先に残すのは、取り込みが気に入らなかったときに戻る場所を作るため。
-  const handleAdoptProposal = useCallback(
-    async (request: AdoptProposalRequest) => {
+  // 選んだ変更をいまのノートへ当てる共通の手順（共有の「変更の提案」と「AI の改訂案」が使う）。
+  // 来歴の種類・ソース・トーストだけを呼び出し側が決める。
+  const adoptSelectedChanges = useCallback(
+    async (
+      request: { mine: GraphiumDocument; theirs: GraphiumDocument; diff: ProposalDiff; selected: Set<string> },
+      record: {
+        activityType: EditActivityType;
+        options: () => Promise<RecordRevisionOptions>;
+        doneToast: (count: number) => string;
+      },
+    ) => {
       const editor = editorRef.current;
       if (!editor) return { applied: 0, skipped: [] };
       // 1) 取り込む前の版を自動で 1 つ残す（版が作れない種類のノートでは no-op）
@@ -7991,45 +8016,81 @@ function NoteEditorInner({
       // 5) 題名（提案側の題名を選んでいたときだけ変わる）
       if (result.doc.title && result.doc.title !== title) setTitle(result.doc.title);
 
-      // 6) 来歴に proposal_adopt を 1 行。差分が空でも残す（force）
+      // 6) 来歴に 1 行。差分が空でも残す（force）
       try {
-        const email = (await getActiveProvider().getUserEmail()) ?? undefined;
         const recorded = await recordRevision(
           { ...result.doc, documentProvenance: currentProvenance },
           prevPageRef.current,
-          "proposal_adopt",
-          {
-            force: true,
-            email,
-            author: sharedAuthor ?? undefined,
-            sources: [`shared:${request.proposalId}`],
-          },
+          record.activityType,
+          { force: true, ...(await record.options()) },
         );
         if (recorded.documentProvenance) setCurrentProvenance(recorded.documentProvenance);
         // 次の保存が取り込みぶんをもう一度数えないよう、基準を取り込み後に進める
         prevPageRef.current = structuredClone(recorded.pages[0] ?? page);
       } catch (e) {
-        console.error("提案の取り込みを来歴に記録できませんでした:", e);
+        console.error("取り込みを来歴に記録できませんでした:", e);
       }
 
-      // 7) 保存（オートセーブに乗せる。共有コピーは「更新」を押すまで変わらない）
+      // 7) 保存（オートセーブに乗せる）
       markDirty();
-      showVersionToast(
-        t("proposal.adopt.doneToast", { count: String(result.applied) }),
-      );
+      showVersionToast(record.doneToast(result.applied));
       return { applied: result.applied, skipped: result.skipped };
     },
-    [
-      handleTakeSnapshot,
-      labelStore,
-      linkStore,
-      title,
-      currentProvenance,
-      sharedAuthor,
-      markDirty,
-      showVersionToast,
-      t,
-    ],
+    [handleTakeSnapshot, labelStore, linkStore, title, currentProvenance, markDirty, showVersionToast, t],
+  );
+
+  const handleAdoptProposal = useCallback(
+    (request: AdoptProposalRequest) =>
+      adoptSelectedChanges(request, {
+        activityType: "proposal_adopt",
+        options: async () => ({
+          email: (await getActiveProvider().getUserEmail()) ?? undefined,
+          author: sharedAuthor ?? undefined,
+          sources: [`shared:${request.proposalId}`],
+        }),
+        // 共有コピーは「更新」を押すまで変わらない
+        doneToast: (count) => t("proposal.adopt.doneToast", { count: String(count) }),
+      }),
+    [adoptSelectedChanges, sharedAuthor, t],
+  );
+
+  // ── 外の AI が MCP（propose_note_revision）で出した改訂の案 ──
+  // 案は appdata に置かれ、ここで見張る。ノートが変わるのは「取り込む」を押したときだけ。
+  // 人のノートだけ（ナレッジ・AI のページ・スキル・読むだけのノートには出さない）
+  const revisionOffersEnabled =
+    !isWikiDoc && initialDoc?.source !== "ai" && initialDoc?.source !== "skill" && !readOnlyPage;
+  const { offers: revisionOffers, remove: removeRevisionOffer } = useNoteRevisionOffers({
+    noteId: fileId,
+    enabled: revisionOffersEnabled,
+  });
+  const revisionOfferCount = revisionOffersEnabled ? revisionOffers.length : 0;
+  // 案が無くなったら（取り込んだ・見送った・期限切れ）パネルも閉じる
+  useEffect(() => {
+    if (revisionOfferCount === 0) setRightTab((tab) => (tab === "aiRevisions" ? null : tab));
+  }, [revisionOfferCount]);
+  const handleAdoptRevisionOffer = useCallback(
+    async (request: AdoptRevisionOfferRequest) => {
+      const outcome = await adoptSelectedChanges(request, {
+        // 本文を書いたのは外の AI。取り込んだのが人であることは、この種類そのものが表す
+        activityType: "ai_revision_adopt",
+        options: async () => ({
+          agentLabel: revisionOfferAgentLabel(request.offer),
+          sources: [`ai-revision:${request.offer.id}`],
+        }),
+        doneToast: (count) => t("aiRevision.doneToast", { count: String(count) }),
+      });
+      // 取り込んだ案は受け取り待ちから消す（残りを取り込みたければ、AI にもう一度出してもらう）
+      if (outcome.applied > 0) await removeRevisionOffer(request.offer.id);
+      return outcome;
+    },
+    [adoptSelectedChanges, removeRevisionOffer, t],
+  );
+  const handleDismissRevisionOffer = useCallback(
+    async (offerId: string) => {
+      await removeRevisionOffer(offerId);
+      showVersionToast(t("aiRevision.dismissedToast"));
+    },
+    [removeRevisionOffer, showVersionToast, t],
   );
 
   // ⌘⇧S / ⌘⌥S: 版を残す。NoteEditorInner マウント中のみ購読（編集面があるときだけ効く）。
@@ -8775,6 +8836,10 @@ function NoteEditorInner({
             // 取り込まれた提案の基準版の控えは、もう使い道が無いので片付ける（§25b C-3）
             onAdopted={fileId ? () => void clearForkBase(fileId) : undefined}
           />
+        )}
+        {/* 外の AI が出した改訂の案。押すと右パネルの「AI の改訂案」が開く */}
+        {revisionOfferCount > 0 && (
+          <NoteRevisionOffersBadge count={revisionOfferCount} onClick={() => setRightTab("aiRevisions")} />
         )}
         {/* 共有済みバッジの横に「提案 N」。押すと右パネルの提案タブが開く */}
         {isShared && !isProposalShared && isTauri() && sharedRoot && sharedRefState && (
@@ -9672,6 +9737,7 @@ function NoteEditorInner({
                     : rightTab === "mobile" ? t("mobile.title")
                     : rightTab === "comments" ? t("panel.comments")
                     : rightTab === "proposals" ? t("panel.proposals")
+                    : rightTab === "aiRevisions" ? t("panel.aiRevisions")
                     : rightTab === "planRecords" ? t("panel.planRecords")
                     : t("panel.source")}
                 </span>
@@ -9887,6 +9953,16 @@ function NoteEditorInner({
                     }}
                   />
                 )}
+                {rightTab === "aiRevisions" && revisionOfferCount > 0 && (
+                  <NoteRevisionOffersPanel
+                    offers={revisionOffers}
+                    // 比べる相手は、いま開いているノートの最新本文（提案と同じ）
+                    resolveMine={resolveProposalSource}
+                    onAdopt={handleAdoptRevisionOffer}
+                    onDismiss={handleDismissRevisionOffer}
+                    onHighlightBlock={(blockId) => setHighlightBlockIds(blockId ? [blockId] : [])}
+                  />
+                )}
                 {rightTab === "proposals" && sharedRoot && sharedRefState && (
                   <NoteProposalsPanel
                     targetId={sharedRefState.id}
@@ -9964,6 +10040,12 @@ function NoteEditorInner({
             // Proposals: 自分が共有したノートに来ている「変更の提案」を取り込む場所。
             // コメントと違い、1 件も来ていないうちは出さない（提案が無いノートに
             // 「提案」タブがあっても、そこで何ができるのかが伝わらない）
+            {
+              tab: "aiRevisions" as const,
+              icon: <Sparkles size={18} />,
+              label: t("panel.aiRevisions"),
+              show: revisionOfferCount > 0,
+            },
             {
               tab: "proposals" as const,
               icon: <NoteProposalsRailIcon targetId={sharedRefState?.id} />,

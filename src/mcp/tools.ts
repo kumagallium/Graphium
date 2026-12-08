@@ -256,13 +256,18 @@ export function registerTools(server: McpServer, ctx: ToolContext = {}): void {
         "ノート ID を指定して本文を Markdown で取得する。手順・PROV ラベル・他ノートへのリンクも併せて返す。" +
         "このノートの手順・ブロック・手順のつながり・ノート全体に付いたメモ（注意・観察・問い）も、付け先と一緒に返す。" +
         "対象がトピック・知見・洞察（ナレッジ層）の場合は、所属トピックや出どころ・矛盾も併せて返す。" +
-        "search_notes で当たりを付けてから読むのが基本。",
+        "search_notes で当たりを付けてから読むのが基本。" +
+        "ノートを直す案を出すとき（propose_note_revision）は blockIds: true で読み、本文の各ブロックの前に付く <!-- block:ID --> で直す場所を指す。",
       inputSchema: {
         noteId: z.string().describe("ノート ID（search_notes の結果に含まれる）"),
+        blockIds: z
+          .boolean()
+          .optional()
+          .describe("true なら、本文の各ブロックの前の行に <!-- block:ID --> を付ける（propose_note_revision で直す場所を指すため）"),
       },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    async ({ noteId }) => {
+    async ({ noteId, blockIds }) => {
       if (!vaultExists()) return vaultMissing();
       const doc = readNote(noteId);
       if (!doc) return text(`ノートが見つかりません: ${noteId}`);
@@ -370,7 +375,7 @@ export function registerTools(server: McpServer, ctx: ToolContext = {}): void {
         parts.push(`\n## ナレッジ層\n` + knowledgeLines.map((l) => `- ${l}`).join("\n"));
       }
 
-      parts.push(`\n## 本文\n\n${noteToMarkdown(doc)}`);
+      parts.push(`\n## 本文\n\n${noteToMarkdown(doc, undefined, blockIds === true)}`);
       return textWithGuard(parts.join("\n"));
     },
   );

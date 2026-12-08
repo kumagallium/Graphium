@@ -1,0 +1,237 @@
+// propose_note_revision（note-revision-offer.ts）の回帰テスト。一時 vault で回す。
+// 置いた案をアプリと同じ差分・取り込み（proposal-diff / proposal-apply）に通し、
+// 指したブロックだけが変わることまで確かめる。
+
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import {
+  applyRevisionEdits,
+  proposeNoteRevision,
+  revisionMessage,
+  RevisionError,
+} from "./note-revision-offer";
+import { blocksToMarkdown } from "./note-text";
+import {
+  REVISION_OFFER_MAX_PER_NOTE,
+  REVISION_OFFER_MAX_PENDING,
+  parseNoteRevisionOffer,
+  revisionOfferKey,
+  type NoteRevisionOffer,
+} from "../features/note-revision-offer/offer-file";
+import { computeProposalDiff } from "../features/sharing/proposal-diff";
+import { applyProposalChanges } from "../features/sharing/proposal-apply";
+import { defaultProposalSelection } from "../features/sharing/proposal-selection";
+
+function para(id: string, text: string) {
+  return { id, type: "paragraph", props: { textColor: "default" }, content: [{ type: "text", text, styles: {} }], children: [] };
+}
+
+function sampleNote() {
+  return {
+    version: 4,
+    title: "企画書",
+    source: "human",
+    createdAt: "2026-12-01T00:00:00.000Z",
+    modifiedAt: "2026-12-01T00:00:00.000Z",
+    pages: [
+      {
+        id: "p1",
+        title: "企画書",
+        blocks: [
+          { id: "h1", type: "heading", props: { level: 2, textColor: "red" }, content: [{ type: "text", text: "目的", styles: {} }], children: [] },
+          para("b1", "第 1 版の目的。"),
+          { id: "img", type: "image", props: { name: "figure.png", url: "graphium-media://x" }, children: [] },
+          para("b2", "残す段落。"),
+          { id: "s1", type: "step", props: {}, content: [{ type: "text", text: "測る", styles: {} }], children: [para("s1c", "手順の中身。")] },
+        ],
+        labels: {},
+        provLinks: [],
+        knowledgeLinks: [],
+      },
+    ],
+  };
+}
+
+describe("propose_note_revision", () => {
+  let root: string;
+  const appdata = () => join(root, "appdata");
+  const offerFiles = () => readdirSync(appdata()).filter((f) => f.startsWith("note-revision-offer-"));
+  const readOffer = (id: string): NoteRevisionOffer =>
+    parseNoteRevisionOffer(JSON.parse(readFileSync(join(appdata(), `${revisionOfferKey(id)}.json`), "utf8")))!;
+
+  beforeEach(() => {
+    root = realpathSync(mkdtempSync(join(tmpdir(), "graphium-revise-vault-")));
+    mkdirSync(join(root, "notes"), { recursive: true });
+    mkdirSync(join(root, "wiki"), { recursive: true });
+    mkdirSync(join(root, "appdata"), { recursive: true });
+    writeFileSync(join(root, "notes", "n1.json"), JSON.stringify(sampleNote()));
+  });
+
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it("ノートには触らず、案を受け取り待ちに置く", async () => {
+    const before = readFileSync(join(root, "notes", "n1.json"), "utf8");
+    const r = await proposeNoteRevision(
+      { noteId: "n1", edits: [{ op: "replace", blockId: "b1", markdown: "第 2 版の目的。" }], reason: "目的を絞った", model: "claude-opus-5-5" },
+      { root, clientName: "claude-ai" },
+    );
+    expect(readFileSync(join(root, "notes", "n1.json"), "utf8")).toBe(before);
+    expect(offerFiles()).toHaveLength(1);
+    const offer = readOffer(r.id);
+    expect(offer).toMatchObject({ noteId: "n1", client: "Claude", model: "claude-opus-5-5", reason: "目的を絞った" });
+    expect(offer.summary).toEqual({ replaced: 1, inserted: 0, deleted: 0, titleChanged: false });
+    expect(offer.base.blocks).toEqual(sampleNote().pages[0].blocks);
+    // 本人だけが読める
+    if (process.platform !== "win32") expect(statSync(join(appdata(), `${revisionOfferKey(r.id)}.json`)).mode & 0o777).toBe(0o600);
+    expect(revisionMessage(r)).toContain("まだノートは変わっていません");
+  });
+
+  it("置き換えは id・子・元の props を残し、中身と見出しの段だけ変える", () => {
+    const blocks = sampleNote().pages[0].blocks as any[];
+    const { blocks: out } = applyRevisionEdits(blocks, [{ op: "replace", blockId: "h1", markdown: "### 目的と背景" }]);
+    expect(out[0]).toMatchObject({ id: "h1", type: "heading", props: { level: 3, textColor: "red" } });
+    expect((out[0] as any).content[0].text).toBe("目的と背景");
+    // 元の列は変えない
+    expect(blocks[0].props.level).toBe(2);
+  });
+
+  it("挿入は前後・末尾に入り、複数ブロックの置き換えは後ろに足す", () => {
+    const { blocks: out, summary } = applyRevisionEdits(sampleNote().pages[0].blocks as any[], [
+      { op: "insert", before: "h1", markdown: "前書き。" },
+      { op: "insert", after: "b2", markdown: "- 項目 1\n- 項目 2" },
+      { op: "insert", markdown: "結び。" },
+      { op: "replace", blockId: "b1", markdown: "一つ目。\n\n二つ目。" },
+    ]);
+    expect(summary).toEqual({ replaced: 1, inserted: 5, deleted: 0 });
+    const texts = out.map((b: any) => b.content?.[0]?.text ?? `[${b.type}]`);
+    expect(texts).toEqual(["前書き。", "目的", "一つ目。", "二つ目。", "[image]", "残す段落。", "項目 1", "項目 2", "測る", "結び。"]);
+    expect(out[2].id).toBe("b1");
+  });
+
+  it("手順の中の段落も指せる。手順そのもの・画像は置き換えられない", () => {
+    const { blocks: out } = applyRevisionEdits(sampleNote().pages[0].blocks as any[], [
+      { op: "replace", blockId: "s1c", markdown: "手順の中身を直した。" },
+    ]);
+    expect((out[4] as any).children[0]).toMatchObject({ id: "s1c" });
+    expect((out[4] as any).children[0].content[0].text).toBe("手順の中身を直した。");
+    expect(() => applyRevisionEdits(sampleNote().pages[0].blocks as any[], [{ op: "replace", blockId: "img", markdown: "x" }])).toThrow(/置き換えられません/);
+    expect(() => applyRevisionEdits(sampleNote().pages[0].blocks as any[], [{ op: "replace", blockId: "s1", markdown: "x" }])).toThrow(/置き換えられません/);
+  });
+
+  it("無いブロック・同じブロックの二重の直し・空の Markdown は断る", () => {
+    const blocks = sampleNote().pages[0].blocks as any[];
+    expect(() => applyRevisionEdits(blocks, [{ op: "delete", blockId: "nope" }])).toThrow(RevisionError);
+    expect(() =>
+      applyRevisionEdits(blocks, [
+        { op: "delete", blockId: "b1" },
+        { op: "replace", blockId: "b1", markdown: "x" },
+      ]),
+    ).toThrow(/2 回以上/);
+    expect(() => applyRevisionEdits(blocks, [{ op: "replace", blockId: "b1", markdown: "  " }])).toThrow(/空/);
+    expect(() => applyRevisionEdits(blocks, [{ op: "insert", after: "b1", before: "b2", markdown: "x" }])).toThrow(/片方/);
+  });
+
+  it("目印を書き写してきても、文としては入れない", () => {
+    const { blocks: out } = applyRevisionEdits(sampleNote().pages[0].blocks as any[], [
+      { op: "replace", blockId: "b1", markdown: "<!-- block:b1 -->\n直した。" },
+    ]);
+    expect((out[1] as any).content.map((c: any) => c.text).join("")).toBe("直した。");
+  });
+
+  it("AI の書いたリンクは http / https / mailto だけ残し、ほかは文字に戻す", () => {
+    const { blocks: out } = applyRevisionEdits(sampleNote().pages[0].blocks as any[], [
+      { op: "replace", blockId: "b1", markdown: "[資料](https://example.org/a) と [押す](javascript:alert(1)) と [書く](mailto:a@example.org)" },
+    ]);
+    const content = (out[1] as any).content;
+    const links = content.filter((c: any) => c.type === "link").map((c: any) => c.href);
+    expect(links).toEqual(["https://example.org/a", "mailto:a@example.org"]);
+    expect(content.map((c: any) => c.text ?? c.content?.map((x: any) => x.text).join("")).join("")).toContain("押す");
+  });
+
+  it("1 つのノートに待てる案の数を超えたら断る（ほかのノートには出せる）", async () => {
+    writeFileSync(join(root, "notes", "n2.json"), JSON.stringify(sampleNote()));
+    for (let i = 0; i < REVISION_OFFER_MAX_PER_NOTE; i++) await proposeNoteRevision({ noteId: "n1", title: `題 ${i}` }, { root });
+    await expect(proposeNoteRevision({ noteId: "n1", title: "もう 1 つ" }, { root })).rejects.toThrow(/このノートには/);
+    await expect(proposeNoteRevision({ noteId: "n2", title: "別のノート" }, { root })).resolves.toBeTruthy();
+  });
+
+  it("アーカイブしたノートは断る", async () => {
+    writeFileSync(join(root, "appdata", "note-index.json"), JSON.stringify({ version: 1, notes: [{ noteId: "n1", archivedAt: "2026-12-02T00:00:00Z" }] }));
+    await expect(proposeNoteRevision({ noteId: "n1", title: "x" }, { root })).rejects.toThrow(/アーカイブ/);
+  });
+
+  it("ナレッジのページ・AI のページ・ゴミ箱のノート・あやしい id は断る", async () => {
+    writeFileSync(join(root, "wiki", "w1.json"), JSON.stringify({ ...sampleNote(), source: "ai" }));
+    await expect(proposeNoteRevision({ noteId: "w1", title: "x" }, { root })).rejects.toThrow(/見つかりません/);
+    writeFileSync(join(root, "notes", "ai1.json"), JSON.stringify({ ...sampleNote(), source: "ai" }));
+    await expect(proposeNoteRevision({ noteId: "ai1", title: "x" }, { root })).rejects.toThrow(/AI が書いた/);
+    writeFileSync(join(root, "appdata", "note-index.json"), JSON.stringify({ version: 1, notes: [{ noteId: "n1", deletedAt: "2026-12-02T00:00:00Z" }] }));
+    await expect(proposeNoteRevision({ noteId: "n1", title: "x" }, { root })).rejects.toThrow(/ゴミ箱/);
+    await expect(proposeNoteRevision({ noteId: "../notes/n1", title: "x" }, { root })).rejects.toThrow(/正しくありません/);
+    expect(offerFiles()).toHaveLength(0);
+  });
+
+  it("直しも題の変更も無ければ断る。題だけの変更は通す", async () => {
+    await expect(proposeNoteRevision({ noteId: "n1" }, { root })).rejects.toThrow(/直しがありません/);
+    await expect(proposeNoteRevision({ noteId: "n1", title: "企画書" }, { root })).rejects.toThrow(/直しがありません/);
+    const r = await proposeNoteRevision({ noteId: "n1", title: "企画書（第 2 版）" }, { root });
+    expect(r.summary.titleChanged).toBe(true);
+  });
+
+  it("待っている案が上限に達したら断り、期限切れは片付ける", async () => {
+    const now = Date.parse("2026-12-08T00:00:00Z");
+    for (let i = 0; i < REVISION_OFFER_MAX_PENDING; i++) {
+      const id = `m${Math.floor(i / REVISION_OFFER_MAX_PER_NOTE)}`;
+      writeFileSync(join(root, "notes", `${id}.json`), JSON.stringify(sampleNote()));
+      await proposeNoteRevision({ noteId: id, title: `題 ${i}` }, { root, now });
+    }
+    await expect(proposeNoteRevision({ noteId: "n1", title: "もう 1 つ" }, { root, now })).rejects.toThrow(/取り込みを待っている案/);
+    // 15 日後には全部期限切れなので、片付けてから置ける
+    const r = await proposeNoteRevision({ noteId: "n1", title: "あとで" }, { root, now: now + 15 * 86400_000 });
+    expect(offerFiles()).toHaveLength(1);
+    expect(r.otherPendingForNote).toBe(0);
+  });
+
+  it("アプリの差分に通すと、指したところだけが取り込みの候補になり、その後の手元の書き足しは消えない", async () => {
+    const r = await proposeNoteRevision(
+      {
+        noteId: "n1",
+        edits: [
+          { op: "replace", blockId: "b1", markdown: "第 2 版の目的。" },
+          { op: "delete", blockId: "b2" },
+          { op: "insert", after: "img", markdown: "図の説明を足した。" },
+        ],
+        title: "企画書（第 2 版）",
+      },
+      { root },
+    );
+    const offer = readOffer(r.id);
+    const note = sampleNote() as any;
+    const asDoc = (page: { title: string; blocks: unknown[] }) => ({ ...note, title: page.title, pages: [{ ...note.pages[0], blocks: page.blocks }] });
+    // 案を置いた後に、利用者が末尾に 1 段落書き足した
+    const mine = structuredClone(note);
+    mine.pages[0].blocks.push(para("mine1", "あとから書いた。"));
+    const diff = computeProposalDiff({ base: asDoc(offer.base), mine, theirs: asDoc(offer.proposed) });
+    const theirs = diff.blocks.filter((c) => c.by === "theirs").map((c) => `${c.kind}:${c.blockType}`).sort();
+    expect(theirs).toEqual(["added:paragraph", "modified:paragraph", "removed:paragraph"]);
+    expect(diff.title?.by).toBe("theirs");
+    // 手元だけの書き足しは「手元の変更」で、取り込みの候補にならない
+    expect(diff.blocks.find((c) => c.mineBlockId === "mine1" || c.blockId === "mine1")?.by).toBe("mine");
+
+    const result = applyProposalChanges({ mine, theirs: asDoc(offer.proposed), diff, selected: defaultProposalSelection(diff) });
+    expect(result.applied).toBe(4);
+    expect(result.doc.title).toBe("企画書（第 2 版）");
+    const md = blocksToMarkdown(result.doc.pages[0].blocks);
+    expect(md).toContain("第 2 版の目的。");
+    expect(md).not.toContain("残す段落。");
+    expect(md).toContain("図の説明を足した。");
+    expect(md).toContain("あとから書いた。");
+    expect(md).toContain("[image: figure.png]");
+    expect(md).toContain("手順の中身。");
+  });
+});

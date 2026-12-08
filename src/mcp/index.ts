@@ -20,6 +20,7 @@ import { registerClaimTools } from "./claim-tools";
 import { registerInsightTools } from "./insight-tools";
 import { registerMediaTools } from "./media-tools";
 import { registerMaterialOfferTool } from "./material-offer";
+import { registerNoteRevisionOfferTool } from "./note-revision-offer";
 import { registerChartOfferTools } from "./chart-offer";
 import { registerProcedureTools } from "./procedure-tools";
 import { registerTopicTools } from "./topic-tools";
@@ -82,6 +83,7 @@ async function main(): Promise<void> {
   registerTopicTools(server, ctx);
   registerMediaTools(server);
   registerMaterialOfferTool(server, ctx);
+  registerNoteRevisionOfferTool(server, ctx);
   // 会話の中に画面を描く道具（MCP Apps）。対応していないクライアントには文字の結果だけが届く
   registerAppTools(server, ctx);
   // ノートの表からチャートの案を出し、画面で調整して Graphium の受け取り待ちへ送る（ノートは書き換えない）

@@ -19,6 +19,7 @@
 //   `by: "mine"`（元の作者だけが変えた）の項目をその向きのまま出すと、元の作者が
 //   足した行が「削除」と読めてしまう。作者側の項目だけ、作者から見た動詞に直す。
 
+import { createContext, useContext } from "react";
 import { useT } from "../../i18n";
 import { cn } from "../../lib/utils";
 import { isChangeSelectable } from "./proposal-selection";
@@ -29,6 +30,21 @@ import type {
   ProposalDiffSummary,
   TableCellChange,
 } from "./proposal-diff";
+
+/**
+ * 文言の差し替え（i18n のキー → 出す文）。同じ差分の部品を「AI の改訂案」でも使うため。
+ * 共有の提案は「提案者」「作者」「複製した時点」と言うが、AI の改訂案では「AI」「このノート」
+ * 「案を出した時点」と言う。差し替えたいキーだけを渡す
+ */
+export const ProposalDiffTextContext = createContext<Readonly<Record<string, string>> | null>(null);
+
+/** 差し替えがあればそれを、無ければ i18n の文を返す t */
+function useDiffT(): (key: string, params?: Record<string, string>) => string {
+  const t = useT();
+  const overrides = useContext(ProposalDiffTextContext);
+  if (!overrides) return t;
+  return (key, params) => overrides[key] ?? t(key, params);
+}
 
 /** 「誰が変えたか」の色。基準版が無い（unknown）ときは色を付けない */
 const BY_CLASS: Record<ProposalChangeBy, string> = {
@@ -80,7 +96,7 @@ export function ProposalDiffPanel({
   onToggleSelect,
   hasAdoptEntry,
 }: ProposalDiffPanelProps) {
-  const t = useT();
+  const t = useDiffT();
 
   if (targetMissing) {
     return (
@@ -190,7 +206,7 @@ function KindBadge({ label }: { label: string }) {
 }
 
 function ByBadge({ by, hasBase }: { by: ProposalChangeBy; hasBase: boolean }) {
-  const t = useT();
+  const t = useDiffT();
   // 基準版が無いときは「誰が」を出さない（分けられないものを分かったように見せない）
   if (!hasBase || by === "unknown") return null;
   return (
@@ -263,7 +279,7 @@ function BlockChangeCard({
   selected?: ReadonlySet<string>;
   onToggleSelect?: (id: string) => void;
 }) {
-  const t = useT();
+  const t = useDiffT();
   const jumpId = change.kind === "removed" ? change.mineBlockId ?? change.blockId : change.blockId;
   const hasCells = !!change.cells && change.cells.length > 0;
   const clickable = !!onJumpToBlock && change.kind !== "removed";
@@ -352,7 +368,7 @@ function TableCellRow({
   disabled?: boolean;
   onToggleSelect?: (id: string) => void;
 }) {
-  const t = useT();
+  const t = useDiffT();
   const row =
     "rowLabel" in cell
       ? cell.rowLabel || t("proposal.diff.rowIndex", { n: String(cell.rowIndex + 1) })
@@ -404,7 +420,7 @@ function TextPair({
   before?: string;
   after?: string;
 }) {
-  const t = useT();
+  const t = useDiffT();
   return (
     <div className="space-y-0.5">
       {base !== undefined && <TextLine label={t("proposal.diff.base")} value={base} muted />}

@@ -50,37 +50,55 @@ describe("提案タブの配線", () => {
 });
 
 describe("取り込みの手順", () => {
-  const body = (() => {
-    const start = source.indexOf("const handleAdoptProposal = useCallback(");
+  // 手順そのものは「変更の提案」と「AI の改訂案」が共有する adoptSelectedChanges にある
+  const sliceFrom = (marker: string, length: number) => {
+    const start = source.indexOf(marker);
     expect(start).toBeGreaterThan(-1);
-    return source.slice(start, start + 3200);
-  })();
+    return source.slice(start, start + length);
+  };
+  const steps = sliceFrom("const adoptSelectedChanges = useCallback(", 3200);
+  const proposal = sliceFrom("const handleAdoptProposal = useCallback(", 800);
+  const aiRevision = sliceFrom("const handleAdoptRevisionOffer = useCallback(", 1200);
 
   it("まず版を残してから適用する（戻る場所を作る）", () => {
-    const snapshotAt = body.indexOf("await handleTakeSnapshot()");
-    const applyAt = body.indexOf("applyProposalChanges(");
+    const snapshotAt = steps.indexOf("await handleTakeSnapshot()");
+    const applyAt = steps.indexOf("applyProposalChanges(");
     expect(snapshotAt).toBeGreaterThan(-1);
     expect(applyAt).toBeGreaterThan(snapshotAt);
   });
 
   it("本文は document 全体の replaceBlocks で入れる（undo 1 回で戻る）", () => {
-    expect(body).toContain("editor.replaceBlocks(editor.document,");
+    expect(steps).toContain("editor.replaceBlocks(editor.document,");
   });
 
   it("ラベルと PROV リンクをストアへ反映する（次の保存で巻き戻さない）", () => {
-    expect(body).toContain("applyAdoptedPageAnnotations({ labelStore, linkStore, page })");
+    expect(steps).toContain("applyAdoptedPageAnnotations({ labelStore, linkStore, page })");
   });
 
-  it("来歴に proposal_adopt を force で 1 行残し、提案 id を sources に入れる", () => {
-    expect(body).toContain('"proposal_adopt"');
-    expect(body).toContain("force: true");
-    expect(body).toContain("sources: [`shared:${request.proposalId}`]");
+  it("来歴を force で 1 行残し、最後に保存を予約する", () => {
+    const recordAt = steps.indexOf("record.activityType");
+    expect(recordAt).toBeGreaterThan(-1);
+    expect(steps).toContain("force: true");
+    expect(steps.indexOf("markDirty();")).toBeGreaterThan(recordAt);
   });
 
-  it("最後に保存を予約する", () => {
-    const recordAt = body.indexOf('"proposal_adopt"');
-    const dirtyAt = body.indexOf("markDirty();");
-    expect(dirtyAt).toBeGreaterThan(recordAt);
+  it("提案は proposal_adopt で、提案 id を sources に入れる", () => {
+    expect(proposal).toContain("adoptSelectedChanges(request,");
+    expect(proposal).toContain('activityType: "proposal_adopt"');
+    expect(proposal).toContain("sources: [`shared:${request.proposalId}`]");
+  });
+
+  it("AI の改訂案は ai_revision_adopt で、案の id を sources に入れ、取り込んだら案を消す", () => {
+    expect(aiRevision).toContain('activityType: "ai_revision_adopt"');
+    expect(aiRevision).toContain("agentLabel: revisionOfferAgentLabel(request.offer)");
+    expect(aiRevision).toContain("sources: [`ai-revision:${request.offer.id}`]");
+    expect(aiRevision).toContain("if (outcome.applied > 0) await removeRevisionOffer(request.offer.id);");
+  });
+
+  it("AI の改訂案は人のノートだけに出す（ナレッジ・AI のページ・スキル・読むだけのノートには出さない）", () => {
+    expect(source).toContain(
+      '!isWikiDoc && initialDoc?.source !== "ai" && initialDoc?.source !== "skill" && !readOnlyPage',
+    );
   });
 });
 
