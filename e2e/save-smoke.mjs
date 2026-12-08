@@ -517,6 +517,114 @@ async function run() {
     );
     log("edit saved while another knowledge-page save was in flight: written after it, topic type kept");
 
+    // (4) 通常のノートも同じ。ナレッジのページの保存（エディタの外の保存）が続いているあいだに
+    //     ノートを保存すると、以前は書かずに捨て、やり直しも無かった。いまは先の保存が終わったら書く。
+    //     種類の保存の応答を長く遅らせ、そのあいだにノート B へ移って編集し、保存する
+    const SLOW_OUTER_MS = 15_000;
+    let slowOuterPuts = 0;
+    let outerReleasedAt = 0;
+    const delayOuterPut = async (route) => {
+      if (route.request().method() !== "PUT" || slowOuterPuts > 0) return route.continue();
+      slowOuterPuts++;
+      const response = await route.fetch();
+      await new Promise((r) => setTimeout(r, SLOW_OUTER_MS));
+      outerReleasedAt = Date.now();
+      await route.fulfill({ response });
+    };
+    await page.route(topicPutPattern, delayOuterPut);
+    const revisionsBeforeOuter = JSON.parse(readFileSync(fileB, "utf-8")).documentProvenance?.revisions?.length ?? 0;
+    await page.waitForTimeout(1_500);
+    await changeTopicTypeAndRead("method");
+    assert(slowOuterPuts === 1, "the delayed topic save was not the type change");
+    await page.evaluate((id) => {
+      window.location.hash = `#note/${id}`;
+    }, noteB.file.replace(/\.json$/, ""));
+    await page.waitForFunction(
+      () => document.querySelector('[placeholder="Note title"]')?.value === "Note B",
+      { timeout: 30_000 }
+    );
+    const paragraphB4 = page.locator(".bn-editor .bn-inline-content", { hasText: "Bravo content 222" }).first();
+    await paragraphB4.waitFor({ timeout: 15_000 });
+    await paragraphB4.click();
+    await page.keyboard.press("End");
+    await page.keyboard.type(" India 999");
+    await page.keyboard.press("Control+s");
+    assert(outerReleasedAt === 0, "the knowledge-page save finished before the note was saved (the stage did not run in order)");
+    await waitForCondition(
+      () => readFileSync(fileB, "utf-8").includes("India 999"),
+      "a note saved while a knowledge-page save was in flight was not written"
+    );
+    assert(outerReleasedAt > 0, "the note was written before the knowledge-page save finished");
+    await page.unroute(topicPutPattern, delayOuterPut);
+    const noteAfterOuter = JSON.parse(readFileSync(fileB, "utf-8"));
+    assert(
+      JSON.stringify(noteAfterOuter).includes("Delta content 444") && noteAfterOuter.relations?.length === 1,
+      "the retried note save lost fields the note already had"
+    );
+    // 書かずに戻した保存のあとのやり直しも、版の記録を刻む（以前は「変わっていない」と見て刻まなかった）
+    const revisionsAfterOuter = noteAfterOuter.documentProvenance?.revisions?.length ?? 0;
+    assert(
+      revisionsAfterOuter === revisionsBeforeOuter + 1,
+      `the retried note save did not record exactly one revision (${revisionsBeforeOuter} -> ${revisionsAfterOuter})`
+    );
+    assert(
+      topicOnDisk()?.wikiMeta?.topicType === "method",
+      "the knowledge-page save that was in flight was lost"
+    );
+    log("note saved while a knowledge-page save was in flight: written after it");
+
+    // (5) 保存の応答が戻る前にノートを離れる。保存は書けているので、離れるときの書き出しは
+    //     何も書かない（取り置いた古い文書で書き直すと、いま刻んだ版の記録を消す）
+    const SLOW_NOTE_MS = 8_000;
+    let slowNotePuts = 0;
+    let noteReleasedAt = 0;
+    const notePutPattern = `**/api/storage/notes/${noteB.file.replace(/\.json$/, "")}`;
+    const delayNotePut = async (route) => {
+      if (route.request().method() !== "PUT" || slowNotePuts > 0) return route.continue();
+      slowNotePuts++;
+      const response = await route.fetch();
+      await new Promise((r) => setTimeout(r, SLOW_NOTE_MS));
+      noteReleasedAt = Date.now();
+      await route.fulfill({ response });
+    };
+    let notePutsSeen = 0;
+    const countNotePut = (request) => {
+      if (request.method() === "PUT" && request.url().includes(`/api/storage/notes/${noteB.file.replace(/\.json$/, "")}`)) notePutsSeen++;
+    };
+    await page.waitForTimeout(1_500);
+    await page.route(notePutPattern, delayNotePut);
+    page.on("request", countNotePut);
+    await paragraphB4.click();
+    await page.keyboard.press("End");
+    await page.keyboard.type(" Juliet 000");
+    await page.keyboard.press("Control+s");
+    let noteWhileSaving = null;
+    await waitForCondition(() => {
+      const raw = readFileSync(fileB, "utf-8");
+      if (!raw.includes("Juliet 000")) return false;
+      noteWhileSaving = raw;
+      return true;
+    }, "the note edit was not saved");
+    // 応答はまだ戻っていない。ここでノート A へ移る
+    await page.evaluate((id) => {
+      window.location.hash = `#note/${id}`;
+    }, noteA.file.replace(/\.json$/, ""));
+    await page.waitForFunction(
+      () => document.querySelector('[placeholder="Note title"]')?.value === "Note A",
+      { timeout: 30_000 }
+    );
+    assert(noteReleasedAt === 0, "the note save finished before the note was left (the stage did not run in order)");
+    await page.waitForTimeout(SLOW_NOTE_MS + 4_000);
+    page.off("request", countNotePut);
+    await page.unroute(notePutPattern, delayNotePut);
+    assert(slowNotePuts === 1, "the delayed note save did not happen");
+    assert(notePutsSeen === 1, `leaving a note while its save was in flight wrote it again (${notePutsSeen} writes)`);
+    assert(
+      readFileSync(fileB, "utf-8") === noteWhileSaving,
+      "leaving a note while its save was in flight rewrote the note"
+    );
+    log("leaving a note while its save was in flight: not written again, revision kept");
+
     await context.close();
   } finally {
     await browser.close().catch(() => {});

@@ -4,6 +4,7 @@ import {
   applyLiveExternalDoc,
   applyLiveExternalDocDetailed,
   applyLiveMentionRename,
+  flushAllEditorSaves,
   flushPeekSaves,
   hasPendingPeekEdits,
   pendingPeekSave,
@@ -519,5 +520,56 @@ describe("applyLiveExternalDocDetailed（断った数も返す）", () => {
     un1();
     un2();
     un3();
+  });
+});
+
+describe("書けたかどうか分からない保存（hasUndecided）の書き出し", () => {
+  /** 未保存は無いが、保存に渡した編集の行方がまだ分からないピーク */
+  function undecidedPeek(undecided: (() => boolean) | undefined) {
+    const peek = {
+      flushes: 0,
+      hasUnsaved: () => false,
+      hasUndecided: undecided,
+      flush: () => {
+        peek.flushes += 1;
+      },
+    };
+    return peek;
+  }
+
+  it("hasUnsaved が false でも hasUndecided が true なら、flushPeekSaves・flushAllEditorSaves は flush を呼ぶ", () => {
+    const a = undecidedPeek(() => true);
+    const unregisterA = registerLivePeek("n-undecided-a", a);
+    flushPeekSaves("n-undecided-a");
+    expect(a.flushes).toBe(1);
+    unregisterA();
+
+    const b = undecidedPeek(() => true);
+    const unregisterB = registerLivePeek("n-undecided-b", b);
+    flushAllEditorSaves();
+    flushAllEditorSaves({ once: true });
+    expect(b.flushes).toBeGreaterThanOrEqual(1);
+    unregisterB();
+  });
+
+  it("hasUndecided を持たない・false のピークには、これまでどおり flush を呼ばない", () => {
+    const none = undecidedPeek(undefined);
+    const off = undecidedPeek(() => false);
+    const u1 = registerLivePeek("n-undecided-none", none);
+    const u2 = registerLivePeek("n-undecided-off", off);
+    flushPeekSaves("n-undecided-none");
+    flushPeekSaves("n-undecided-off");
+    flushAllEditorSaves();
+    expect(none.flushes).toBe(0);
+    expect(off.flushes).toBe(0);
+    u1();
+    u2();
+  });
+
+  it("hasPendingPeekEdits は hasUndecided だけでは true にならない", () => {
+    const peek = undecidedPeek(() => true);
+    const unregister = registerLivePeek("n-undecided-pending", peek);
+    expect(hasPendingPeekEdits("n-undecided-pending")).toBe(false);
+    unregister();
   });
 });
