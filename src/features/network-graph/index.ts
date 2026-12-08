@@ -8,6 +8,7 @@ export { LineagePanel } from "./lineage-panel";
 export type { LineageSources } from "./lineage-panel-base";
 export { parseExternalSource, isExternalSourceId, type ExternalSourceKind } from "./external-source";
 export { ProcessGalleryView } from "./ProcessGalleryView";
+export { StepsHubView, FLOWS_KIND, countLabelKinds } from "./StepsHubView";
 export { StepHistoryPicker } from "./StepHistoryPicker";
 export {
   addForkedProcess,

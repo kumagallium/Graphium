@@ -16,7 +16,7 @@
 // 別に書くと同じものが 2 つの見た目を持つことになる。
 // ──────────────────────────────────────────────
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { getDisplayLabelName, useT } from "../../i18n";
 import type { GraphiumIndex } from "../navigation/index-file";
 import { LabelGalleryView } from "../asset-browser/LabelGalleryView";
@@ -73,9 +73,24 @@ export function countLabelKinds(noteIndex: GraphiumIndex | null): Map<string, nu
 export type StepsHubViewProps = {
   processIndex: ProcessIndex | null;
   noteIndex: GraphiumIndex | null;
-  /** 最初に開く種類。未指定なら流れ */
+  /** 最初に開く種類（kind を渡さないときだけ効く）。未指定なら流れ */
   initialKind?: string;
-  onBack: () => void;
+  /**
+   * 開いている種類。渡すと呼び出し側が持つ（URL・左ナビの選択と揃えるため）。
+   * 渡さなければこの画面の中で持つ
+   */
+  kind?: string;
+  onChangeKind?: (kind: string) => void;
+  /** 戻る。渡さなければ戻るボタンを出さない（共有ライブラリのように、上に別の切り替えがあるとき） */
+  onBack?: () => void;
+  /** 「ステップ」の題を出さない（共有ライブラリのタブがすでに題を示すとき） */
+  hideTitle?: boolean;
+  /** タブの上に出すもの（共有ライブラリの説明バーなど） */
+  topSlot?: ReactNode;
+  /** 流れが 1 件も無いときに、空の一覧の代わりに出すもの */
+  flowsEmpty?: ReactNode;
+  /** 複製ボタンの文言（共有ライブラリでは「自分のノートに派生」） */
+  forkLabel?: string;
   onNavigateNote: (noteId: string) => void;
   onForkProcess: (noteId: string) => Promise<string | null>;
 };
@@ -84,12 +99,23 @@ export function StepsHubView({
   processIndex,
   noteIndex,
   initialKind = FLOWS_KIND,
+  kind,
+  onChangeKind,
   onBack,
+  hideTitle = false,
+  topSlot,
+  flowsEmpty,
+  forkLabel,
   onNavigateNote,
   onForkProcess,
 }: StepsHubViewProps) {
   const t = useT();
-  const [picked, setPicked] = useState(initialKind);
+  const [ownPicked, setOwnPicked] = useState(initialKind);
+  const picked = kind ?? ownPicked;
+  const pick = (next: string) => {
+    if (kind === undefined) setOwnPicked(next);
+    onChangeKind?.(next);
+  };
 
   const labelCounts = useMemo(() => countLabelKinds(noteIndex), [noteIndex]);
   const chips = useMemo(() => {
@@ -109,31 +135,41 @@ export function StepsHubView({
 
   // 選んだ種類が無くなったら（ラベルを外したなど）流れに戻す。空白の一覧を出さない
   const active = chips.some((c) => c.kind === picked) ? picked : FLOWS_KIND;
+  const showHeading = !!onBack || !hideTitle;
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden bg-background">
+      {topSlot}
       {/* 見出し（戻る・題）と、その下の見方のタブ。「1 つの画面の別の見方」の定番の形
           （GitHub のリポジトリ画面・Notion のビューと同じ）。種類の名前と件数はタブが示すので、
           下の一覧の見出しの行は出さない */}
-      <div className="px-6 pt-4 border-b border-border shrink-0">
-        <div className="flex items-center gap-3">
-          <button
-            onClick={onBack}
-            className="text-sm text-muted-foreground hover:text-foreground transition-colors shrink-0"
-          >
-            {t("common.back")}
-          </button>
-          <h1 className="m-0 text-base font-semibold text-foreground">{t("process.title")}</h1>
-        </div>
-        <div role="tablist" aria-label={t("process.viewKinds")} className="mt-2 flex items-end gap-5 overflow-x-auto">
-          {chips.map(({ kind, name, count, color }) => {
-            const isActive = kind === active;
+      <div className={`px-6 ${showHeading ? "pt-4" : "pt-2"} border-b border-border shrink-0`}>
+        {showHeading && (
+          <div className="flex items-center gap-3">
+            {onBack && (
+              <button
+                onClick={onBack}
+                className="text-sm text-muted-foreground hover:text-foreground transition-colors shrink-0"
+              >
+                {t("common.back")}
+              </button>
+            )}
+            {!hideTitle && <h1 className="m-0 text-base font-semibold text-foreground">{t("process.title")}</h1>}
+          </div>
+        )}
+        <div
+          role="tablist"
+          aria-label={t("process.viewKinds")}
+          className={`${showHeading ? "mt-2" : ""} flex items-end gap-5 overflow-x-auto`}
+        >
+          {chips.map(({ kind: chipKind, name, count, color }) => {
+            const isActive = chipKind === active;
             return (
               <button
-                key={kind}
+                key={chipKind}
                 role="tab"
                 aria-selected={isActive}
-                onClick={() => setPicked(kind)}
+                onClick={() => pick(chipKind)}
                 className={`-mb-px inline-flex items-center gap-1.5 pb-2 text-sm whitespace-nowrap border-b-2 transition-colors ${
                   isActive
                     ? "border-primary text-foreground font-semibold"
@@ -152,15 +188,20 @@ export function StepsHubView({
 
       {/* 種類を変えたら検索語・並び替えを持ち越さないよう作り直す。戻る導線は上の行が担う */}
       {active === FLOWS_KIND ? (
-        <ProcessGalleryView
-          key={FLOWS_KIND}
-          processIndex={processIndex}
-          hideHeader
-          hideBack
-          onBack={onBack}
-          onNavigateNote={onNavigateNote}
-          onForkProcess={onForkProcess}
-        />
+        flowsEmpty && (processIndex?.processes.length ?? 0) === 0 ? (
+          flowsEmpty
+        ) : (
+          <ProcessGalleryView
+            key={FLOWS_KIND}
+            processIndex={processIndex}
+            hideHeader
+            hideBack
+            forkLabel={forkLabel}
+            onBack={() => onBack?.()}
+            onNavigateNote={onNavigateNote}
+            onForkProcess={onForkProcess}
+          />
+        )
       ) : (
         <LabelGalleryView
           key={active}
@@ -168,7 +209,7 @@ export function StepsHubView({
           label={active}
           hideHeader
           hideBack
-          onBack={onBack}
+          onBack={() => onBack?.()}
           onNavigateNote={onNavigateNote}
         />
       )}
