@@ -413,11 +413,11 @@ The Word file carries headings, paragraphs, bullet, numbered and check lists, qu
 
 ### Export everything <Badge type="tip" text="Added in v0.16.10 (2026-07-03)" />
 
-**Settings** → **Storage** → **Export and backup** has these buttons:
+**Settings** → **Storage** → **Export and backup** has two buttons with different purposes. To hand notes to people or another AI, use **Export all notes…**. To keep a copy for yourself, use the backup:
 
 - **Export all notes…** — opens the export window for every note, archived and trashed ones included. You choose what goes in, as described in [Choose what goes in](#bulk-prov-export).
-- **Download backup (JSON)** — a ZIP of the raw data (`.graphium.json`) for every note, Knowledge page, and skill document, including archived and trashed ones. This is the lossless option. Media files (images, PDFs) are not in this ZIP — back those up separately as described below, or tick **Material files** in the export window.
-- **Back up everything to a folder…** (desktop app) — copies all your data, material files, memos and chats included, to a place you choose. See [Back up everything to a folder](#folder-backup).
+- **Download backup (JSON)** (browser version) — a ZIP of the raw data (`.graphium.json`) for every note, Knowledge page, and skill document, including archived and trashed ones. Material files (images, PDFs) are not in this ZIP; to take those out too, tick **Material files** in the export window.
+- **Back up to a folder…** (desktop app) — copies all your data, material files, memos and chats included, as it is, to a folder you choose. See [Back up to a folder](#folder-backup). This is the form Graphium reads back.
 
 ### Export selected notes <Badge type="tip" text="Added in v0.101.3 (2026-10-28)" />
 
@@ -505,13 +505,13 @@ When some could not be put in, the number is shown when the export finishes. The
 ## Backing up
 
 - **Browser version**: press **Download backup (JSON)** regularly. It is your only safety net against cleared site data, and re-download it after any big writing session.
-- **Desktop app**: your data is plain files in the Graphium folder (`~/Documents/Graphium/` unless you moved it). Any backup tool that copies that folder — including its `media` subfolder — captures everything. Pointing the save location at a synced folder gives you continuous off-machine copies for free.
+- **Desktop app**: **Back up to a folder…** copies all your data to a folder of your choice (see [Back up to a folder](#folder-backup) below). Your data is also plain files in the Graphium folder (`~/Documents/Graphium/` unless you moved it). Any backup tool that copies that folder — including its `media` subfolder — captures everything. Pointing the save location at a synced folder gives you continuous off-machine copies for free.
 
-A periodic **Download backup (JSON)** is cheap insurance on every platform — it captures notes, Knowledge, and skills in one file, independent of where the live data sits.
+The desktop app has one backup, **Back up to a folder…**. It takes in materials, memos and chats too, so **Download backup (JSON)** is not shown there.
 
-### Back up everything to a folder <Badge type="tip" text="Added in v0.206.0 (2026-12-08)" /> {#folder-backup}
+### Back up to a folder (desktop app) <Badge type="tip" text="Added in v0.206.0 (2026-12-08)" /> {#folder-backup}
 
-In the desktop app, **Settings** → **Storage** → **Export and backup** → **Back up everything to a folder…** makes a backup of all your data in one step. Pick a folder, and Graphium creates a `Graphium-backup-<date and time>` folder inside it and copies the data there as plain files. Nothing is zipped, so it works however many gigabytes of materials you have.
+In the desktop app, **Settings** → **Storage** → **Export and backup** → **Back up to a folder…** makes a backup of all your data in one step. Pick a folder, and Graphium creates a `Graphium-backup-<date and time>` folder inside it and copies the data there as plain files. Nothing is zipped, so it works however many gigabytes of materials you have.
 
 | Copied | What it is |
 |---|---|
