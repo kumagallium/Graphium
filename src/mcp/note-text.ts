@@ -72,11 +72,22 @@ function collectBlockIds(blocks: any[], out: string[]): void {
   }
 }
 
+/** blockIds を付けるときの、ブロックの前の目印（propose_note_revision が直す場所を指すのに使う） */
+export function blockIdTag(id: string): string {
+  return `<!-- block:${id} -->`;
+}
+
 /**
  * ブロック列を Markdown 文字列にする。
  * step は「### n. タイトル」として出し、中身をインデントせず続けて並べる。
+ * withIds が true なら、何かを出したブロックの前の行に `<!-- block:<id> -->` を付ける。
  */
-export function blocksToMarkdown(blocks: any[], depth = 0, options: InlineTextOptions = FOR_AI): string {
+export function blocksToMarkdown(
+  blocks: any[],
+  depth = 0,
+  options: InlineTextOptions = FOR_AI,
+  withIds = false,
+): string {
   const out: string[] = [];
   let stepNo = 0;
 
@@ -86,17 +97,21 @@ export function blocksToMarkdown(blocks: any[], depth = 0, options: InlineTextOp
 
     // レイアウト用ラッパーは透過（中身だけ出す）
     if (type === "columnList" || type === "column") {
-      if (block.children?.length) out.push(blocksToMarkdown(block.children, depth, options));
+      if (block.children?.length) out.push(blocksToMarkdown(block.children, depth, options, withIds));
       continue;
     }
 
     if (type === "step") {
       stepNo += 1;
       const title = extractInlineText(block.content, options) || `(step ${stepNo})`;
-      out.push(`### ${stepNo}. ${title}`);
-      if (block.children?.length) out.push(blocksToMarkdown(block.children, depth, options));
+      const tag = withIds && typeof block.id === "string" ? `${blockIdTag(block.id)}\n` : "";
+      out.push(`${tag}### ${stepNo}. ${title}`);
+      if (block.children?.length) out.push(blocksToMarkdown(block.children, depth, options, withIds));
       continue;
     }
+
+    // このブロックが出した分の先頭に目印を付ける（何も出さなかったブロックには付けない）
+    const startAt = out.length;
 
     const text = extractInlineText(block.content, options);
 
@@ -176,9 +191,13 @@ export function blocksToMarkdown(blocks: any[], depth = 0, options: InlineTextOp
         break;
     }
 
+    if (withIds && typeof block.id === "string" && out.length > startAt && out[startAt].trim()) {
+      out[startAt] = `${blockIdTag(block.id)}\n${out[startAt]}`;
+    }
+
     // リストの入れ子は深さを足して辿る（step 以外の子）
     if (block.children?.length && type !== "step") {
-      out.push(blocksToMarkdown(block.children, depth + 1, options));
+      out.push(blocksToMarkdown(block.children, depth + 1, options, withIds));
     }
   }
 
@@ -189,10 +208,11 @@ export function blocksToMarkdown(blocks: any[], depth = 0, options: InlineTextOp
 export function noteToMarkdown(
   doc: { pages?: { blocks?: any[] }[] },
   options: InlineTextOptions = FOR_AI,
+  withIds = false,
 ): string {
   const pages = doc?.pages ?? [];
   return pages
-    .map((p) => blocksToMarkdown(p?.blocks ?? [], 0, options))
+    .map((p) => blocksToMarkdown(p?.blocks ?? [], 0, options, withIds))
     .filter((s) => s.trim())
     .join("\n\n---\n\n");
 }

@@ -10,6 +10,8 @@ describe("SERVER_INSTRUCTIONS", () => {
     expect(SERVER_INSTRUCTIONS.trim().length).toBeGreaterThan(0);
     expect(SERVER_INSTRUCTIONS).toContain("create_note");
     expect(SERVER_INSTRUCTIONS).toContain("save_answer");
+    // 既存ノートの改訂で別ノートを作らせない（2026-12-08）
+    expect(SERVER_INSTRUCTIONS).toContain("propose_note_revision");
   });
 
   it("黙って保存しない・1 回まで・利用者の言語の決まりを含む", () => {
