@@ -587,3 +587,15 @@ describe("計算ブロックの提案（propose_calc）", () => {
     expect(await s.execute("propose_calc", { target: "skill: 記録の書き方", source: "x = 1" })).toMatch(/only be added to a note/);
   });
 });
+
+describe("計算の案の出し直し", () => {
+  it("計算ブロックの後ろに新しい計算を足しても、そのブロックの書き直しの案は消えない", async () => {
+    const calc = { id: "c1", type: "calc", props: { source: "x = 1", results: "" }, children: [] };
+    files.set("n1", makeDoc("計算", [para("a", "本文"), calc]));
+    const s = createEditToolSession({ currentNoteId: "n1" });
+    await s.execute("read_for_edit", { target: "this note" });
+    await s.execute("propose_calc", { target: "this note", block: "b2", source: "x = 2" });
+    expect(await s.execute("propose_calc", { target: "this note", source: "y = 3", after: "b1" })).toMatch(/^Proposed/);
+    expect(s.proposals()[0].changes.map((c) => c.op)).toEqual(["calc", "block"]);
+  });
+});

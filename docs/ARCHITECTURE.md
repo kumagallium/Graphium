@@ -508,7 +508,28 @@ talks to LLM and embedding backends.
   tree is rewritten so that `*`, `/` and `^` are element-wise (`dotMultiply` /
   `dotDivide` / `dotPow`): the block only ever produces one-dimensional columns,
   and `col("a") / col("b")` is expected to pair rows, not to invert a matrix.
-  The explicit `.*` `./` `.^` spellings keep working.
+  The explicit `.*` `./` `.^` spellings keep working. The rewrite replaces
+  the arguments of each rewritten operator too (mathjs's `transform` does
+  not descend into a replaced node), so `S * S * T` pairs rows all the way in.
+- Formulas come from shared notes, imports and the chat's AI, and the mathjs
+  instance is shared by every calc block in the app, so two guards sit on
+  top of mathjs's own (`import` disabled, unsafe properties refused). The
+  engine refuses a line whose parse tree names a function that changes the
+  instance or evaluates strings (`createUnit`, `config`, `evaluate`,
+  `parse`, `compile`, `simplify`, `derivative`, … and mathjs classes such
+  as `Unit`); the engine itself still calls `math.parse` from JavaScript.
+  And `src/blocks/calc/size-guard.ts` wraps the functions that build new
+  arrays (`ones`, `zeros`, `identity`, `random`, `randomInt`, `range` and
+  `a:b`, `resize`, `concat`, `kron`, `diag`, `matrixFromFunction`) to
+  estimate the element count from their arguments and refuse more than
+  5,000,000 before allocating — an out-of-memory array takes down the whole
+  renderer, a Web Worker included. The wrappers also wrap the
+  expression-only versions in `math.expression.transform` (dropping them
+  makes `1:5` exclusive). Known gap: broadcasting an n×1 by a 1×n matrix is
+  not estimated, since no building function is called. The engine does
+  not import the i18n module (it pulls in React and settings, which a
+  Worker cannot load); the calc view hands it `t` through
+  `setCalcTranslator`, and it falls back to the English dictionary.
 - Tables in the same note are read by their display name
   (`src/blocks/calc/table-scope.ts`; the host republishes them to the
   table-meta store on every edit). A column is one entry per data row: a cell
@@ -3219,7 +3240,13 @@ Notes:
   `name` (results are recomputed by the block once it is in the note); new
   formulas for an existing calc block are `op: "calc"` and are refused as
   stale when the block's formulas changed after the model read them. The
-  card shows the formulas as text.
+  card shows the formulas as text. The trial evaluation runs before the
+  user approves anything, so it runs in a Web Worker
+  (`calc-trial.worker.ts`, its own mathjs instance) and is terminated after
+  8 seconds; the model is told the calculation did not finish. On apply,
+  a new block's claimed source tables are checked against the current note
+  (only table and data table blocks count), so a saved proposal cannot use
+  them to skip the placement check.
 - **Agentic search in AI chat (experimental, off by default).** The
   retrieval above runs once, before the model starts. With
   `experimental.agenticSearch` on, Internal / External chats and the

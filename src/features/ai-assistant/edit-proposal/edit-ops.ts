@@ -13,7 +13,7 @@
 import { blockToMarkdown, parseMarkdownToBlocks } from "../../skill/skill-service";
 import { CHART_BLOCK_TYPE, applyChartChange, chartRawConfig, describeChartForAi, describeTablesForAi } from "./chart-style";
 import { buildNewBlock, newBlockRefs } from "./new-block";
-import { CALC_BLOCK_TYPE, normalizeCalcSource, parseCalcRewrite } from "./calc-proposal";
+import { CALC_BLOCK_TYPE, cleanCalcName, normalizeCalcSource, parseCalcRewrite } from "./calc-proposal";
 
 /** 文字のブロックとして書き換えを許す種別 */
 const TEXT_BLOCK_TYPES = new Set(["paragraph", "heading", "bulletListItem", "numberedListItem", "quote"]);
@@ -130,7 +130,7 @@ export function listBlocksForEdit(
 
 /** 計算ブロックの、AI に見せる一言と読んだ時点の式 */
 function describeCalcForAi(b: any): Pick<BlockForEdit, "calc" | "calcSource"> {
-  const name = typeof b?.props?.name === "string" ? b.props.name.trim().slice(0, 80) : "";
+  const name = cleanCalcName(b?.props?.name);
   return {
     calc: `calc block${name ? ` ${JSON.stringify(name)}` : ""} — to change its formulas, use propose_calc with block set to this handle`,
     calcSource: normalizeCalcSource(String(b?.props?.source ?? "")),
@@ -191,7 +191,8 @@ export function applyEditChange(blocks: any[], change: EditChangeInput): ApplyRe
     if (target.type !== CALC_BLOCK_TYPE) return { ok: false, reason: "not_rewritable" };
     const rewrite = parseCalcRewrite(change.after);
     if (!rewrite) return { ok: false, reason: "empty" };
-    if (normalizeCalcSource(String(target.props?.source ?? "")) !== normalizeCalcSource(change.before)) {
+    // 保存された案は信頼しない（before が文字列でなければ古い案として扱う）
+    if (typeof change.before !== "string" || normalizeCalcSource(String(target.props?.source ?? "")) !== normalizeCalcSource(change.before)) {
       return { ok: false, reason: "stale" };
     }
     // 結果のスナップショットは空にする（ブロックが今の表で計算し直して入れる）
@@ -210,7 +211,7 @@ export function applyEditChange(blocks: any[], change: EditChangeInput): ApplyRe
     // 本文のあるブロックの直後（案を出したときの本文と今の本文が同じこと。追加の案と同じ照合）
     const block = buildNewBlock(change.after, next);
     if (!block) return { ok: false, reason: "not_rewritable" };
-    if (!newBlockRefs(change.after).includes(change.blockId)) {
+    if (!newBlockRefs(change.after, next).includes(change.blockId)) {
       const own = normalizeForCompare(blockOwnMarkdown(target));
       if (own === "" || own !== normalizeForCompare(change.before)) return { ok: false, reason: "stale" };
     }

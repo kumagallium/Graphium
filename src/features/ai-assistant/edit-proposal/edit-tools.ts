@@ -10,13 +10,14 @@
 import type { ChatEditChange, ChatEditProposal } from "../../../lib/document-types";
 import { getEditFileHost, readTargetBlocks, readTargetCaptions, type EditTarget } from "./controller";
 import { CHART_BLOCK_TYPE, buildChartStyleChange, buildNewChart, chartRawConfig, findBlockById, sameChartConfig } from "./chart-style";
-import { serializeNewBlock } from "./new-block";
+import { parseNewBlock, serializeNewBlock } from "./new-block";
 import {
   CALC_BLOCK_TYPE,
   calcReadTableIds,
   calcTableNames,
   checkCalcSource,
   cleanCalcName,
+  textForAi,
   describeCalcTrial,
   normalizeCalcSource,
   serializeCalcRewrite,
@@ -273,10 +274,10 @@ export function createEditToolSession(opts: {
     const trial = await trialEvaluateCalc(source, blocks, captions);
     const results = describeCalcTrial(source, trial);
     if (trial.errors.length > 0) {
-      const names = [...new Set(calcTableNames(blocks, captions).values())].slice(0, 20).map((n) => JSON.stringify(n)).join(", ");
+      const names = [...new Set(calcTableNames(blocks, captions).values())].slice(0, 20).map((n) => JSON.stringify(textForAi(n, 80))).join(", ");
       return (
         `Error: the formulas did not evaluate, so nothing was proposed. Fix these lines and call ${PROPOSE_CALC_TOOL} again:\n` +
-        trial.errors.map((e) => `  line ${e.line}: ${e.text}  → ${e.reason}`).join("\n") +
+        trial.errors.map((e) => (e.line > 0 ? `  line ${e.line}: ${e.text}  → ${e.reason}` : `  ${e.reason}`)).join("\n") +
         `\nTables you can read: ${names || "(none)"}. Use the table and column names exactly as ${READ_FOR_EDIT_TOOL} shows them.` +
         (results ? `\nAll lines:\n${results}` : "")
       );
@@ -325,9 +326,11 @@ export function createEditToolSession(opts: {
       };
     }
     // 同じブロック（書き直し）・同じ場所（新規）への計算の案を出し直したときは、前の案を置き換える
-    const kept = (prev?.changes ?? []).filter(
-      (c) => !(c.blockId === change.blockId && (c.op === "calc" || (c.op === "block" && change.op === "block" && (c.after ?? "").includes(`"type":"${CALC_BLOCK_TYPE}"`)))),
-    );
+    // 書き直しは同じブロックへの書き直しだけを、新規は同じ場所への新しい計算ブロックだけを置き換える
+    const kept = (prev?.changes ?? []).filter((c) => {
+      if (c.blockId !== change.blockId || c.op !== change.op) return true;
+      return change.op === "block" ? parseNewBlock(c.after)?.type !== CALC_BLOCK_TYPE : false;
+    });
     proposals.set(keyOf(target), {
       id: prev?.id ?? crypto.randomUUID(),
       target,

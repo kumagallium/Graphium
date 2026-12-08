@@ -123,6 +123,8 @@ export function createEditFileHost(deps: EditFileHostDeps): EditFileHost {
 
     async readCaptions(target) {
       if (target.kind !== "note") return {};
+      // 本文（readFile）と同じく、ピーク・別ウィンドウの未保存の編集を先に書き出させる
+      await deps.settleOpenEditors(target.id);
       const doc = await deps.loadNote(target.id);
       const meta = doc?.pages?.[0]?.tableMeta ?? {};
       const out: Record<string, string> = {};

@@ -24,8 +24,8 @@ export type NewBlockSummary =
 type NewBlockKind = {
   /** 検証して、足すブロックの props を返す。通らなければ null */
   build(props: Record<string, unknown>, blocks: any[]): Record<string, unknown> | null;
-  /** このブロックが参照するブロックの ID（その直後には、本文を照らさずに置ける） */
-  refs(props: Record<string, unknown>): string[];
+  /** このブロックが参照するブロックの ID（その直後には、本文を照らさずに置ける）。blocks があれば今の文書で確かめる */
+  refs(props: Record<string, unknown>, blocks?: any[]): string[];
   /** カードの題（翻訳キー） */
   labelKey: string;
   summarize(props: Record<string, unknown>, t: T): NewBlockSummary | null;
@@ -50,8 +50,8 @@ const KINDS: Record<string, NewBlockKind> = {
     build(props) {
       return buildCalcProps(props);
     },
-    refs(props) {
-      return calcPayloadRefs(props);
+    refs(props, blocks) {
+      return calcPayloadRefs(props, blocks);
     },
     labelKey: "editProposal.opNewCalc",
     summarize(props) {
@@ -92,9 +92,9 @@ export function buildNewBlock(after: string | undefined, blocks: any[]): any | n
 }
 
 /** 足すブロックが参照するブロックの ID（読めない案は空） */
-export function newBlockRefs(after: string | undefined): string[] {
+export function newBlockRefs(after: string | undefined, blocks?: any[]): string[] {
   const payload = parseNewBlock(after);
-  return payload ? KINDS[payload.type].refs(payload.props) : [];
+  return payload ? KINDS[payload.type].refs(payload.props, blocks) : [];
 }
 
 /** カードの題（翻訳キー）。読めない案は null */
