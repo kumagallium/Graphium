@@ -45,3 +45,17 @@ describe("routeVoiceRecord", () => {
     await expect(routeVoiceRecord({ steps, segments: [seg(0)], language: "ja" })).rejects.toBeInstanceOf(CleanupMessageError);
   });
 });
+
+describe("routeVoiceRecord（ステップの無いノート）", () => {
+  beforeEach(() => vi.restoreAllMocks());
+
+  it("AI を呼ばず、聞き取ったままの文を本文の最後へ入れる形で並べる", async () => {
+    const f = vi.spyOn(globalThis, "fetch");
+    const r = await routeVoiceRecord({ steps: [], segments: [seg(0, " 一つ目 "), seg(1, "  "), seg(2, "二つ目")], language: "ja" });
+    expect(f).not.toHaveBeenCalled();
+    expect(r.records.map((x) => [x.step, x.memo, x.kind])).toEqual([
+      [0, "一つ目", "memo"],
+      [0, "二つ目", "memo"],
+    ]);
+  });
+});

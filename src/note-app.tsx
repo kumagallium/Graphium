@@ -697,7 +697,6 @@ import { ensureAgentConfigured, localizeAiError, AI_NOT_CONFIGURED_EVENT, EMBEDD
 import { isAbortError } from "./lib/abort-error";
 import { isBlankText, visibleTextLength } from "./lib/blank-text";
 import { printNote, PrintToast } from "./features/pdf-export";
-import { isPrintableFlow } from "./features/pdf-export/print-flow";
 import { VoiceRoutingDialog } from "./features/voice-routing/VoiceRoutingDialog";
 import { PaperNotesDialog } from "./features/paper-notes/PaperNotesDialog";
 import { provDocToFlowGraph, type FlowGraphData } from "./features/network-graph/activity-graph-adapter";
@@ -8858,17 +8857,8 @@ function NoteEditorInner({
         {/* 紙の写真から入れる（AI が要る。普通のノートだけ。デスクトップ版に限らない）。マイクの左隣 */}
         {fileId && aiAvailable && agentConfigured && !isWikiDoc && !isSkillDoc && !readOnlyPage && (
           <PaperNotesButton
-            onClick={() => {
-              // 計画ノートは、本文にステップが無くても、工程が 1 つ以上あれば開ける（工程グラフの書き込みを読む）
-              // 工程グラフが印刷される計画ノートなら、本文にステップが無くても開ける（印刷と同じ判定）
-              const planGraph = getPaperPlanFlowGraph?.();
-              const hasOperations = !!planGraph && isPrintableFlow(planGraph) && planGraph.steps.some((st) => !!st.noteRef);
-              if (collectAllSteps(editorRef.current?.document ?? []).length === 0 && !hasOperations) {
-                showAiTitleToast({ kind: "error", message: t("paperNotes.needsSteps") });
-                return;
-              }
-              setPaperNotesOpen(true);
-            }}
+            // ステップの無いノートでも開ける（入れる場所は本文の行で決める）
+            onClick={() => setPaperNotesOpen(true)}
           />
         )}
         {/* 声で書く（デスクトップ版の普通のノートだけ。AI は要らない）。▾ の「録音から入れる…」だけ AI が要る */}
@@ -8879,7 +8869,6 @@ function NoteEditorInner({
             onImport={aiAvailable && agentConfigured ? () => setVoiceRoutingOpen(true) : undefined}
             aiEnabled={!!aiAvailable && !!agentConfigured}
             onAsk={handleVoiceAsk}
-            canImport={() => collectAllSteps(editorRef.current?.document ?? []).length > 0}
           />
         )}
         <NoteHeaderMenu

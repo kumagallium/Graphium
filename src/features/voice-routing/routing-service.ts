@@ -11,7 +11,7 @@ import { chunkUtterances, cleanupHeaders, CleanupMessageError } from "../meeting
 import { badOutputMessage } from "../meeting-recorder/bad-output";
 import type { SummaryUtterance } from "../meeting-recorder/summary-service";
 import type { TranscriptSegment } from "../meeting-recorder/transcript-format";
-import type { RoutedRecord, RoutingStep } from "./types";
+import { END_OF_NOTE, type RoutedRecord, type RoutingStep } from "./types";
 
 type ServerEntry = { id: string; kind: "memo" | "skip"; step: number | null; memo: string };
 
@@ -56,6 +56,22 @@ export async function routeVoiceRecord(params: {
   const utterances: SummaryUtterance[] = params.segments
     .map((s, i) => ({ id: `u${i}`, track: s.track, startMs: s.startMs, text: s.text }))
     .filter((u) => u.text.trim().length > 0);
+  // ステップの無いノート: 振り分ける先が無いので AI は呼ばない。聞き取ったままの文を本文の最後へ入れる形で並べ、
+  // 確かめる一覧で「入れない」を選んでもらう（置き場所を AI に決めさせない線はそのまま）
+  if (params.steps.length === 0) {
+    params.onProgress?.(1, 1);
+    return {
+      records: utterances.map((u) => ({
+        utteranceId: u.id,
+        startMs: u.startMs,
+        heard: u.text.trim(),
+        kind: "memo" as const,
+        step: END_OF_NOTE,
+        memo: u.text.trim(),
+      })),
+      model: "",
+    };
+  }
   const byId = new Map(utterances.map((u) => [u.id, u] as const));
   const chunks = chunkUtterances(utterances);
   const records: RoutedRecord[] = [];
@@ -72,7 +88,8 @@ export async function routeVoiceRecord(params: {
         startMs: u.startMs,
         heard: u.text.trim(),
         kind: e.kind === "skip" ? "skip" : "memo",
-        step: typeof e.step === "number" ? e.step : null,
+        // AI の答えは 1..ステップ数 だけ（本文の最後 = 0 は利用者が選ぶもの）
+        step: typeof e.step === "number" && e.step >= 1 ? e.step : null,
         memo: typeof e.memo === "string" ? e.memo : "",
       });
     }

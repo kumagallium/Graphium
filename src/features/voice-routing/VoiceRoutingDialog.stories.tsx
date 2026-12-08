@@ -2,7 +2,7 @@
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { VoiceRoutingDialogView } from "./VoiceRoutingDialogView";
-import type { RoutedRecord, RoutingStep } from "./types";
+import { END_OF_NOTE, type RoutedRecord, type RoutingStep } from "./types";
 
 const meta: Meta<typeof VoiceRoutingDialogView> = {
   title: "Molecules/VoiceRoutingDialog",
@@ -45,4 +45,15 @@ export const ReviewAllDecided: Story = {
 };
 export const ErrorState: Story = {
   args: { stage: "error", errorMessage: "録音が長すぎて一度に振り分けられません" },
+};
+
+/** ステップの無いノート: AI は振り分けず、聞き取ったままの文が「本文の最後（ステップの外）」に並ぶ */
+export const ReviewWithoutSteps: Story = {
+  args: {
+    stage: "review",
+    recordingName: "パン作りの記録.m4a",
+    recordingStart: null,
+    records: decided.map((r) => ({ ...r, kind: "memo", step: END_OF_NOTE, memo: r.heard })),
+    steps: [],
+  },
 };

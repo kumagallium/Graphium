@@ -1,6 +1,6 @@
 // 確かめる画面の行の状態を書き換える純関数（画面の外に出してテストできるようにする）
 
-import type { RoutedRecord, RoutingStep } from "./types";
+import { END_OF_NOTE, type RoutedRecord, type RoutingStep } from "./types";
 
 const update = (
   records: RoutedRecord[],
@@ -41,20 +41,23 @@ export function canApply(records: RoutedRecord[]): boolean {
   return memos.length > 0 && memos.every((r) => r.step !== null);
 }
 
-/** 入れる行を時刻順にして、ノートへ入れる形にする。文が空白だけの行・付け先が範囲外の行は入れない */
+/**
+ * 入れる行を時刻順にして、ノートへ入れる形にする。文が空白だけの行・付け先が範囲外の行は入れない。
+ * stepBlockId が null の行は本文の最後（ステップの外）へ入れる
+ */
 export function toInsertItems(
   records: RoutedRecord[],
   steps: RoutingStep[],
-): { stepBlockId: string; text: string; startMs: number; tidied: boolean }[] {
-  const items: { stepBlockId: string; text: string; startMs: number; tidied: boolean }[] = [];
+): { stepBlockId: string | null; text: string; startMs: number; tidied: boolean }[] {
+  const items: { stepBlockId: string | null; text: string; startMs: number; tidied: boolean }[] = [];
   for (const r of sortByTime(records)) {
     if (r.kind !== "memo" || r.step === null) continue;
-    const step = steps[r.step - 1];
+    const stepBlockId = r.step === END_OF_NOTE ? null : steps[r.step - 1]?.blockId;
     const memo = r.memo.trim();
-    if (!step || !memo) continue;
+    if (stepBlockId === undefined || !memo) continue;
     // 聞き取ったままの文と違えば、AI（か利用者）が整えた文。編集履歴に「AI が整えた」と残す目安にする
     const squash = (x: string) => x.normalize("NFKC").replace(/[\s。、.,]+/g, "");
-    items.push({ stepBlockId: step.blockId, text: memo, startMs: r.startMs, tidied: squash(memo) !== squash(r.heard) });
+    items.push({ stepBlockId, text: memo, startMs: r.startMs, tidied: squash(memo) !== squash(r.heard) });
   }
   return items;
 }

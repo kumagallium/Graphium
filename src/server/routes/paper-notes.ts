@@ -36,9 +36,9 @@ app.post("/read", async (c) => {
     return c.json({ error: `language must be one of: ${GENERATION_LANGUAGES.join(", ")}.` }, 400);
   }
   const language = body.language;
-  // 計画ノートの工程の図（flow.boxes が 1 個以上）のときだけ、本文のステップが 0 件でも受ける
   const boxes = body.flow === undefined ? undefined : sanitizePaperFlowBoxes(body.flow);
-  const emptySteps = Array.isArray(body.steps) && body.steps.length === 0 && !!boxes && boxes.length > 0;
+  // 本文のステップは 0 件でも受ける（入れる場所は本文の並びの行で決めるので、ステップの無いノートでも使える）
+  const emptySteps = Array.isArray(body.steps) && body.steps.length === 0;
   const steps = emptySteps ? [] : sanitizeVoiceRoutingSteps(body.steps);
   if (!steps) return c.json({ error: "steps is invalid." }, 400);
   // 本文の並びは任意。渡されたら、書かれた場所に近い行も答えさせる

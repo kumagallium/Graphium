@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import type { RoutedRecord, RoutingStep } from "./types";
+import { END_OF_NOTE, type RoutedRecord, type RoutingStep } from "./types";
 import { setMemo, setStep, exclude, restore, canApply, toInsertItems, unresolvedCount } from "./review-state";
 
 const rec = (id: string, over: Partial<RoutedRecord> = {}): RoutedRecord => ({
@@ -64,5 +64,21 @@ describe("review-state", () => {
       rec("fixed", { startMs: 2_000, step: 1, heard: "小生の温度", memo: "焼成の温度" }),
     ];
     expect(toInsertItems(rs, steps).map((i) => i.tidied)).toEqual([false, true]);
+  });
+});
+
+describe("付け先「本文の最後」（END_OF_NOTE）", () => {
+  it("toInsertItems: 本文の最後は stepBlockId が null。未決ではないので入れられる", () => {
+    const rs = [rec("a", { startMs: 2_000, step: END_OF_NOTE, memo: "外" }), rec("b", { startMs: 1_000, step: 1, memo: "内" })];
+    expect(canApply(rs)).toBe(true);
+    expect(unresolvedCount(rs)).toBe(0);
+    expect(toInsertItems(rs, steps).map((i) => [i.stepBlockId, i.text])).toEqual([
+      ["s1", "内"],
+      [null, "外"],
+    ]);
+  });
+
+  it("ステップの無いノートでも、本文の最後なら入れる", () => {
+    expect(toInsertItems([rec("a", { step: END_OF_NOTE, memo: "x" })], []).map((i) => i.stepBlockId)).toEqual([null]);
   });
 });
