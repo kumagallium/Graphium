@@ -735,11 +735,12 @@ function collectBlockRelations(
     }
 
     // ── mcpApp ──
-    if (blockType === "mcpApp" && isStr(props.snapshotFileId)) {
+    // shared-blob: は共有の置き場の参照で、手元の素材の id ではない（フォークで取り込めなかった残り）。つながりに数えない
+    if (blockType === "mcpApp" && isStr(props.snapshotFileId) && !props.snapshotFileId.startsWith("shared-blob:")) {
       put("block.mcpApp.snapshotFileId", "snapshot", { kind: "asset", id: props.snapshotFileId });
     }
     // 自作の HTML を素材として保存したもの（ブロックが id で参照するだけ。snapshot の次に出す）
-    if (blockType === "mcpApp" && isStr(props.htmlFileId)) {
+    if (blockType === "mcpApp" && isStr(props.htmlFileId) && !(props.source === "html" && props.htmlFileId.startsWith("shared-blob:"))) {
       put("block.mcpApp.htmlFileId", "embedsMedia", { kind: "asset", id: props.htmlFileId });
     }
 

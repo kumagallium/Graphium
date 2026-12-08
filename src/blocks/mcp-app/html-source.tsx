@@ -27,8 +27,10 @@ import {
   type HtmlBlockOutput,
 } from "../../features/custom-blocks/html-block";
 import { groupShelf, newerVersionFor } from "../../features/custom-blocks/shelf";
+import { isSharedBlobRef } from "../../lib/storage/shared/blob-view-registry";
 import { getMcpAppUploadCallback } from "./callbacks";
 import { setMcpAppVersionDraft } from "./draft";
+import { loadSharedHtml } from "./shared-html";
 import { McpAppAutoLoadContext } from "./auto-load";
 import {
   CAPTION_KEEP_BUTTON,
@@ -45,6 +47,8 @@ import {
  * 大きさは文字にする前に確かめる（動画などの大きな素材を文字にしない）
  */
 export async function loadHtmlMaterial(fileId: string): Promise<string> {
+  // 共有ノートの HTML（shared-blob:<hash>）。素材の索引には無いので、中身の hash を確かめて読む
+  if (isSharedBlobRef(fileId)) return loadSharedHtml(fileId);
   const entry = getLatestMediaIndex()?.media.find((m) => m.fileId === fileId);
   if (!entry || !isHtmlMaterial(entry)) throw new Error("not an HTML material");
   const url = await getActiveProvider().getMediaBlobUrl(fileId, "text/html");

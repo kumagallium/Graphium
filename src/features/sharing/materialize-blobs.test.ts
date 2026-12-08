@@ -186,3 +186,92 @@ describe("materializeSharedBlobs", () => {
     expect(result.missing).toEqual([]);
   });
 });
+
+// ── カスタムブロック（mcpApp）の取り込み ──
+
+import { collectMcpAppSharedRefs, rewriteMcpAppSharedRefs } from "./materialize-blobs";
+
+describe("collectMcpAppSharedRefs / rewriteMcpAppSharedRefs", () => {
+  const mcp = (props: Record<string, unknown>, children: any[] = []) => ({ id: "m", type: "mcpApp", props, children });
+
+  it("shared-blob: の htmlFileId・snapshotFileId を集める（入れ子も・手元の fileId は対象外）", () => {
+    const d = doc([
+      mcp({ source: "html", htmlFileId: "shared-blob:sha256:h1", snapshotFileId: "local-1", tool: "秤量" }),
+      { id: "c", type: "column", props: {}, children: [mcp({ snapshotFileId: "shared-blob:sha256:s1" })] },
+    ]);
+    expect(collectMcpAppSharedRefs(d)).toEqual([
+      { prop: "htmlFileId", hash: "sha256:h1", name: "秤量" },
+      { prop: "snapshotFileId", hash: "sha256:s1", name: "" },
+    ]);
+  });
+
+  it("書き換えは写しだけ変わり、元の doc は変わらない", () => {
+    const d = doc([mcp({ source: "html", htmlFileId: "shared-blob:sha256:h1" })]);
+    const out = rewriteMcpAppSharedRefs(d, new Map([["htmlFileId|sha256:h1", "F-new"]]));
+    expect(out.pages[0].blocks[0].props.htmlFileId).toBe("F-new");
+    expect(d.pages[0].blocks[0].props.htmlFileId).toBe("shared-blob:sha256:h1");
+  });
+});
+
+describe("materializeSharedBlobs（mcpApp）", () => {
+  const HTML_BYTES = new TextEncoder().encode("<html></html>");
+  const ref = (hash: string, filename?: string): BlobRef => ({ provider: "local-folder", uri: `local-folder://${hash}`, hash, size: 8, filename });
+  const block = (props: Record<string, unknown>) => ({ id: "m", type: "mcpApp", props, children: [] });
+  const extractFileId = (url: string) => url.replace("file-media://", "");
+
+  it("HTML を .html の素材として保存し直し、htmlFileId を手元の fileId にする（htmlSha256 はそのまま）", async () => {
+    const d = doc([block({ source: "html", htmlFileId: "shared-blob:sha256:h1", htmlSha256: "abc", tool: "秤量/表" })]);
+    const uploaded: { name: string; type: string }[] = [];
+    const r = await materializeSharedBlobs(d, {
+      blobs: [ref("sha256:h1", "orig-file-id")],
+      fetchBytes: async () => HTML_BYTES,
+      uploadMedia: async (file) => {
+        uploaded.push({ name: file.name, type: file.type });
+        return { url: "file-media://NEW-HTML" };
+      },
+      extractFileId,
+    });
+    expect(uploaded).toEqual([{ name: "秤量_表.html", type: "text/html" }]);
+    const p = r.doc.pages[0].blocks[0].props;
+    expect(p.htmlFileId).toBe("NEW-HTML");
+    expect(p.htmlSha256).toBe("abc");
+    expect(r.missing).toEqual([]);
+    expect(d.pages[0].blocks[0].props.htmlFileId).toBe("shared-blob:sha256:h1");
+  });
+
+  it("静止画は画像として保存し、snapshotFileId を手元の fileId にする", async () => {
+    const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const d = doc([block({ server: "viz", snapshotFileId: "shared-blob:sha256:s1" })]);
+    let type = "";
+    const r = await materializeSharedBlobs(d, {
+      blobs: [ref("sha256:s1")],
+      fetchBytes: async () => PNG,
+      uploadMedia: async (file) => {
+        type = file.type;
+        return { url: "file-media://NEW-IMG" };
+      },
+      extractFileId,
+    });
+    expect(type).toBe("image/png");
+    expect(r.doc.pages[0].blocks[0].props.snapshotFileId).toBe("NEW-IMG");
+  });
+
+  it("BlobRef が無い・読めない・上限超えの HTML は missing に積み、shared-blob: のまま残す", async () => {
+    const d = doc([
+      block({ source: "html", htmlFileId: "shared-blob:sha256:none" }),
+      block({ source: "html", htmlFileId: "shared-blob:sha256:bad" }),
+      block({ source: "html", htmlFileId: "shared-blob:sha256:big" }),
+    ]);
+    const r = await materializeSharedBlobs(d, {
+      blobs: [ref("sha256:bad"), ref("sha256:big")],
+      fetchBytes: async (b) => {
+        if (b.hash === "sha256:bad") throw new Error("io");
+        return new Uint8Array(512 * 1024 + 1);
+      },
+      uploadMedia: async () => ({ url: "file-media://X" }),
+      extractFileId,
+    });
+    expect(r.missing.sort()).toEqual(["sha256:bad", "sha256:big", "sha256:none"]);
+    for (const b of r.doc.pages[0].blocks) expect(String(b.props.htmlFileId)).toMatch(/^shared-blob:/);
+  });
+});

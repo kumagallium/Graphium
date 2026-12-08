@@ -6197,7 +6197,16 @@ Key pieces:
   `local-folder.ts`)
 - **Blob materialization** — when sharing a note that embeds media, the
   media is uploaded as `shared-blob:` references; on Fork, those blobs are
-  re-materialized into the personal copy
+  re-materialized into the personal copy. The same auto-blob step
+  (`src/features/sharing/auto-blob.ts`) also covers the materials an `mcpApp`
+  (custom) block points to by fileId: `htmlFileId` of a self-made HTML (up to
+  512 KB) and `snapshotFileId`. Only the shared copy is rewritten. The reader
+  cannot swap a URL in the body for these, so `SharedNotePreview` registers a view
+  URL per blob hash (`src/lib/storage/shared/blob-view-registry.ts`) and the block
+  reads it (`loadHtmlMaterial` → `src/blocks/mcp-app/shared-html.ts`), re-checking the
+  content hash. If the blob of an HTML cannot be read, a one-line "not included" note
+  takes the place of the block; a still image that cannot be read is simply not shown. On Fork, the HTML is saved again as a `.html` material
+  of the receiver's own and the fileId is replaced.
 
 The Library mirrors the personal side's left navigation: alongside
 Notes / Knowledge / Assets it has a **Steps** tab that reuses the

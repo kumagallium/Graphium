@@ -16,6 +16,7 @@ import { createReactBlockSpec } from "@blocknote/react";
 import { useContext, useEffect, useMemo, useState } from "react";
 import { SlidersHorizontal } from "lucide-react";
 import { getActiveProvider } from "../../lib/storage/registry";
+import { getSharedBlobUrl, sharedBlobHashOf } from "../../lib/storage/shared/blob-view-registry";
 import { getLatestMediaIndex } from "../../features/asset-browser/media-index";
 import { McpAppPanel, McpAppPanelNotice, type PanelUnavailable } from "../../features/mcp-apps/McpAppPanel";
 // BlockNote のブロック render は React ツリー外でも呼ばれ得るため、Context 不要の t を使う
@@ -50,6 +51,12 @@ export function McpAppSnapshot({ fileId, alt, urlOverride }: { fileId: string; a
   useEffect(() => {
     if (urlOverride) {
       setUrl(urlOverride);
+      return;
+    }
+    // 共有ノートの静止画は、共有の置き場から読んだ blob の見る用 URL（共有ノートを見る画面が登録する）
+    const sharedHash = sharedBlobHashOf(fileId);
+    if (sharedHash) {
+      setUrl(getSharedBlobUrl(sharedHash));
       return;
     }
     if (!snapshotEntry(fileId)) {

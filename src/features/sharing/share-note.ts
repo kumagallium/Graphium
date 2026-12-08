@@ -39,6 +39,7 @@ import {
 } from "../../lib/storage/shared";
 import {
   autoUploadMediaBlobs,
+  collectMcpAppFileRefs,
   collectMediaRefs,
   type FetchMediaBytes,
 } from "./auto-blob";
@@ -205,8 +206,11 @@ export async function prepareEntryDoc(
   const extractFileId =
     options.__test?.extractFileId ??
     ((url: string) => getActiveProvider().extractFileId(url));
-  const refs = collectMediaRefs(doc, extractFileId);
-  if (refs.length > 0 && !options.blobRoot) {
+  // 置き場が「要る」のは画像などのメディアがあるときだけ。カスタムブロック（mcpApp）の HTML・静止画は
+  // 「置き場があれば使う」（置き場が無いときは blob 化せず、今までどおり参照のまま共有を通す）
+  const mediaRefCount = collectMediaRefs(doc, extractFileId).length;
+  const refCount = mediaRefCount + collectMcpAppFileRefs(doc).length;
+  if (mediaRefCount > 0 && !options.blobRoot) {
     return {
       ok: false,
       error:
@@ -216,7 +220,7 @@ export async function prepareEntryDoc(
 
   let entryDoc: GraphiumDocument = doc;
   let blobs: BlobRef[] = [];
-  if (refs.length > 0 && options.blobRoot) {
+  if (refCount > 0 && options.blobRoot) {
     const blobProvider = new LocalFolderBlobProvider(options.blobRoot);
     const fetchBytes = options.__test?.fetchBytes ?? defaultFetchBytes;
     const result = await autoUploadMediaBlobs(doc, {

@@ -260,7 +260,10 @@ export default defineConfig({
           // runtimeCaching でも覚えられない（Web 版のオフラインでは図はソース表示に落ちる）
           "assets/mermaid-frame/**",
         ],
-        maximumFileSizeToCacheInBytes: 10 * 1024 * 1024, // 10MB（BlockNote 等のバンドルが大きいため）
+        // 本体の束（app-*.js）が 10 MB の上限ちょうどまで育ち、数 KB の変更でビルドが落ちるようになったため
+        // 16 MB に広げる（2026-12-08、本体は約 10.49 MB）。超えるとオフライン用のキャッシュから外れるので、
+        // 上限を上げるより先に、本体を分ける（遅延読み込み）見直しが要る
+        maximumFileSizeToCacheInBytes: 16 * 1024 * 1024,
         // Google API や Drive API はキャッシュしない
         navigateFallback: null,
         runtimeCaching: [

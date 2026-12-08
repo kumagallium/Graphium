@@ -8,6 +8,7 @@
 
 import type { GraphiumDocument } from "../../lib/document-types";
 import type { BlobRef, BlobStorageProvider } from "../../lib/storage/shared";
+import { HTML_BLOCK_MAX_BYTES } from "../custom-blocks/html-block";
 
 const MEDIA_TYPES = new Set(["image", "video", "audio", "file", "pdf"]);
 
@@ -93,6 +94,83 @@ export function rewriteMediaUrls(
   };
 }
 
+/** カスタムブロック（mcpApp）が素材を fileId で参照する props の名前 */
+export type McpAppFileProp = "htmlFileId" | "snapshotFileId";
+
+export type McpAppFileRef = {
+  prop: McpAppFileProp;
+  /** 素材の fileId（手元の素材の識別子） */
+  fileId: string;
+};
+
+/**
+ * doc を走査して mcpApp ブロック（カスタムブロック・MCP アプリ）が fileId で参照する素材を集める。
+ * - htmlFileId … source が "html" のブロックだけ（自作の HTML の実体）
+ * - snapshotFileId … 道具の画面の静止画（画像の素材）
+ * 同じ (prop, fileId) は dedup。既に `shared-blob:` のもの（fork 元から引き継いだ参照）は対象外。
+ * 入れ子（columns・step などの children）も拾う。
+ */
+export function collectMcpAppFileRefs(doc: GraphiumDocument): McpAppFileRef[] {
+  const seen = new Set<string>();
+  const refs: McpAppFileRef[] = [];
+  const add = (prop: McpAppFileProp, v: unknown): void => {
+    if (typeof v !== "string" || v === "" || v.startsWith("shared-blob:")) return;
+    const key = `${prop}|${v}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    refs.push({ prop, fileId: v });
+  };
+  const walk = (blocks: any[] | undefined): void => {
+    if (!blocks) return;
+    for (const b of blocks) {
+      if (b?.type === "mcpApp" && b.props) {
+        if (b.props.source === "html") add("htmlFileId", b.props.htmlFileId);
+        add("snapshotFileId", b.props.snapshotFileId);
+      }
+      if (b?.children?.length) walk(b.children);
+    }
+  };
+  for (const page of doc.pages ?? []) walk(page.blocks);
+  return refs;
+}
+
+/**
+ * mcpApp ブロックの htmlFileId / snapshotFileId を mapping（fileId → `shared-blob:<hash>`）に従って
+ * 置換した新しい doc を返す。mapping に無いものはそのまま。doc は immutable に扱う。
+ * htmlFileId は source が "html" のブロックだけ置換する（collectMcpAppFileRefs と同じ範囲）。
+ */
+export function rewriteMcpAppFileIds(
+  doc: GraphiumDocument,
+  mapping: Map<string, string>,
+): GraphiumDocument {
+  if (mapping.size === 0) return doc;
+  const remap = (blocks: any[]): any[] =>
+    blocks.map((b) => {
+      let next = b;
+      if (b?.type === "mcpApp" && b.props) {
+        const props = { ...b.props };
+        let changed = false;
+        if (b.props.source === "html" && typeof props.htmlFileId === "string" && mapping.has(props.htmlFileId)) {
+          props.htmlFileId = mapping.get(props.htmlFileId)!;
+          changed = true;
+        }
+        if (typeof props.snapshotFileId === "string" && mapping.has(props.snapshotFileId)) {
+          props.snapshotFileId = mapping.get(props.snapshotFileId)!;
+          changed = true;
+        }
+        if (changed) next = { ...b, props };
+      }
+      if (next?.children?.length) {
+        next = { ...next, children: remap(next.children) };
+      }
+      return next;
+    });
+  return {
+    ...doc,
+    pages: doc.pages.map((p) => ({ ...p, blocks: remap(p.blocks) })),
+  };
+}
+
 export type FetchMediaBytes = (fileId: string) => Promise<Uint8Array>;
 
 export type AutoBlobResult = {
@@ -117,7 +195,8 @@ export async function autoUploadMediaBlobs(
   },
 ): Promise<AutoBlobResult> {
   const refs = collectMediaRefs(doc, opts.extractFileId);
-  if (refs.length === 0) return { doc, blobs: [] };
+  const mcpRefs = collectMcpAppFileRefs(doc);
+  if (refs.length === 0 && mcpRefs.length === 0) return { doc, blobs: [] };
 
   const mapping = new Map<string, string>();
   const byHash = new Map<string, BlobRef>();
@@ -127,8 +206,33 @@ export async function autoUploadMediaBlobs(
     mapping.set(ref.url, makeSharedBlobUrl(blobRef.hash));
     if (!byHash.has(blobRef.hash)) byHash.set(blobRef.hash, blobRef);
   }
+
+  // カスタムブロック（mcpApp）の HTML・静止画。読めない素材・大きすぎる HTML は参照をそのまま残す
+  // （共有全体は止めない。受け取る側は「共有に含まれていません」と出す）
+  const mcpMapping = new Map<string, string>();
+  for (const ref of mcpRefs) {
+    if (mcpMapping.has(ref.fileId)) continue;
+    let bytes: Uint8Array;
+    try {
+      bytes = await opts.fetchBytes(ref.fileId);
+    } catch {
+      continue;
+    }
+    // 受け取る側が読む上限と同じ。超えるものを置いても読まれないので置かない
+    if (ref.prop === "htmlFileId" && bytes.length > HTML_BLOCK_MAX_BYTES) continue;
+    let blobRef: BlobRef;
+    try {
+      blobRef = await opts.blobProvider.put(bytes, { filename: ref.fileId });
+    } catch {
+      // 置き場に書けないときも、この参照だけ残して共有は続ける（画像の put 失敗は従来どおりエラー）
+      continue;
+    }
+    mcpMapping.set(ref.fileId, makeSharedBlobUrl(blobRef.hash));
+    if (!byHash.has(blobRef.hash)) byHash.set(blobRef.hash, blobRef);
+  }
+
   return {
-    doc: rewriteMediaUrls(doc, mapping),
+    doc: rewriteMcpAppFileIds(rewriteMediaUrls(doc, mapping), mcpMapping),
     blobs: [...byHash.values()],
   };
 }

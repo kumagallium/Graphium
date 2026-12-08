@@ -18,9 +18,15 @@ import {
   type SharedEntry,
 } from "../../lib/storage/shared";
 import {
+  registerSharedBlobUrl,
+  unregisterSharedBlobUrl,
+} from "../../lib/storage/shared/blob-view-registry";
+import {
+  collectMcpAppSharedRefs,
   collectSharedBlobHashes,
   rewriteSharedBlobUrls,
 } from "./materialize-blobs";
+import { parseSharedBlobUrl } from "./auto-blob";
 import { t } from "../../i18n";
 import { SandboxEditor } from "../../base/editor";
 import { customBlockEntries, sanitizeBlocksForLoad } from "../../blocks/registry";
@@ -216,6 +222,38 @@ function replaceUnresolvableMedia(blocks: any[]): any[] {
   });
 }
 
+/**
+ * 共有の blob を解決できなかった自作の HTML（mcpApp の source="html"）を、案内の 1 行に置き換える。
+ * 画像と同じ扱い（replaceUnresolvableMedia）。HTML の中身が無いまま「HTML を読めませんでした」と
+ * 出すより、共有に含まれていないことを先に伝える。resolved は解決できた hash
+ */
+export function replaceUnresolvableHtmlBlocks(blocks: any[], resolved: Set<string>): any[] {
+  return blocks.map((b) => {
+    if (b?.type === "mcpApp" && b.props?.source === "html" && typeof b.props.htmlFileId === "string") {
+      const hash = parseSharedBlobUrl(b.props.htmlFileId);
+      if (hash !== null && !resolved.has(hash)) {
+        const name = typeof b.props.tool === "string" && b.props.tool ? b.props.tool : "HTML";
+        return {
+          type: "paragraph",
+          props: {},
+          content: [
+            {
+              type: "text",
+              text: `📎 ${name} — ${t("share.preview.mediaNotIncluded")}`,
+              styles: { italic: true },
+            },
+          ],
+          children: b.children ?? [],
+        };
+      }
+    }
+    if (b?.children?.length) {
+      return { ...b, children: replaceUnresolvableHtmlBlocks(b.children, resolved) };
+    }
+    return b;
+  });
+}
+
 export function SharedNotePreview({
   body,
   onEditorReady,
@@ -240,6 +278,8 @@ export function SharedNotePreview({
   useEffect(() => {
     let cancelled = false;
     const createdUrls: string[] = [];
+    // カスタムブロック（mcpApp）が読むために登録した blob の見る用 URL（片付けで外す）
+    const registered: Array<[string, string]> = [];
     (async () => {
       let doc: GraphiumDocument;
       try {
@@ -266,6 +306,28 @@ export function SharedNotePreview({
           }
         }
       }
+      // カスタムブロック（mcpApp）の HTML・静止画。ブロックは fileId で参照するので、url の差し替えではなく
+      // 見る用の URL を hash で登録しておく（ブロックが shared-blob: から引く。読むときに中身の hash を確かめ直す）
+      const mcpResolved = new Set<string>();
+      if (blobRoot) {
+        const provider = new LocalFolderBlobProvider(blobRoot);
+        for (const hash of new Set(collectMcpAppSharedRefs(doc).map((r) => r.hash))) {
+          try {
+            const u = await provider.url({ provider: "local-folder", uri: "", hash, size: 0 });
+            if (cancelled) {
+              // 片付けが済んだあとに作れた URL は、その場で解放する
+              if (u.startsWith("blob:")) URL.revokeObjectURL(u);
+              break;
+            }
+            createdUrls.push(u);
+            registerSharedBlobUrl(hash, u);
+            registered.push([hash, u]);
+            mcpResolved.add(hash);
+          } catch {
+            // 未解決・hash 不一致の blob は登録しない（ブロックの側は案内に置き換わる）
+          }
+        }
+      }
       if (cancelled) return;
       const resolved = rewriteSharedBlobUrls(doc, mapping);
       // 全ページを「ページタイトル見出し + 本文」で連結（2 ページ目以降のみ見出しを挟む）
@@ -280,7 +342,10 @@ export function SharedNotePreview({
           });
         }
         blocks.push(
-          ...replaceUnresolvableMedia(sanitizeBlocksForLoad(page.blocks ?? [])),
+          ...replaceUnresolvableHtmlBlocks(
+            replaceUnresolvableMedia(sanitizeBlocksForLoad(page.blocks ?? [])),
+            mcpResolved,
+          ),
         );
       });
       setState({ phase: "ready", blocks });
@@ -288,6 +353,7 @@ export function SharedNotePreview({
     })();
     return () => {
       cancelled = true;
+      for (const [hash, u] of registered) unregisterSharedBlobUrl(hash, u);
       for (const u of createdUrls) {
         if (u.startsWith("blob:")) URL.revokeObjectURL(u);
       }
