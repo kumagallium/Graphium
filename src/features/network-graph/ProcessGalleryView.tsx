@@ -40,10 +40,10 @@ export type ProcessGalleryViewProps = {
    */
   forkLabel?: string;
   /**
-   * 見出しの文言。ステップの画面の中で「流れ」として出すときに差し替える。
-   * 未指定なら従来どおり process.title。
+   * 見出しの行（戻る・題・件数）ごと出さない。ステップの画面のタブの下に置くとき、
+   * 題と件数はタブが示すので、同じ名前を 2 度出さないために使う。
    */
-  title?: string;
+  hideHeader?: boolean;
 };
 
 type SortKey = "stepCount" | "modifiedAt" | "title";
@@ -64,7 +64,7 @@ export function ProcessGalleryView({
   onForkProcess,
   hideBack = false,
   forkLabel,
-  title,
+  hideHeader = false,
 }: ProcessGalleryViewProps) {
   const t = useT();
   const [searchQuery, setSearchQuery] = useState("");
@@ -157,6 +157,7 @@ export function ProcessGalleryView({
       <div className="flex-1 flex overflow-hidden">
         {/* 左: 一覧 */}
         <div className="flex flex-col overflow-hidden shrink-0" style={{ width: "44%", minWidth: 340 }}>
+          {!hideHeader && (
           <div className="flex items-center gap-3 px-6 py-4 border-b border-border">
             {!hideBack && (
               <button
@@ -166,11 +167,12 @@ export function ProcessGalleryView({
                 {t("common.back")}
               </button>
             )}
-            <span className="text-sm font-semibold text-foreground">{title ?? t("process.title")}</span>
+            <span className="text-sm font-semibold text-foreground">{t("process.title")}</span>
             <span className="text-xs text-muted-foreground">
               {t("process.count", { n: String(filtered.length) })}
             </span>
           </div>
+          )}
 
           <div className="px-6 py-2 border-b border-border flex items-center gap-3">
             <input

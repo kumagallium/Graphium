@@ -112,32 +112,38 @@ export function StepsHubView({
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden bg-background">
-      <div className="px-6 py-2 border-b border-border flex items-center gap-3 shrink-0">
-        <button
-          onClick={onBack}
-          className="text-sm text-muted-foreground hover:text-foreground transition-colors shrink-0"
-        >
-          {t("common.back")}
-        </button>
-        <div role="group" aria-label={t("process.viewKinds")} className="flex items-center gap-1.5 flex-wrap">
+      {/* 見出し（戻る・題）と、その下の見方のタブ。「1 つの画面の別の見方」の定番の形
+          （GitHub のリポジトリ画面・Notion のビューと同じ）。種類の名前と件数はタブが示すので、
+          下の一覧の見出しの行は出さない */}
+      <div className="px-6 pt-4 border-b border-border shrink-0">
+        <div className="flex items-center gap-3">
+          <button
+            onClick={onBack}
+            className="text-sm text-muted-foreground hover:text-foreground transition-colors shrink-0"
+          >
+            {t("common.back")}
+          </button>
+          <h1 className="m-0 text-base font-semibold text-foreground">{t("process.title")}</h1>
+        </div>
+        <div role="tablist" aria-label={t("process.viewKinds")} className="mt-2 flex items-end gap-5 overflow-x-auto">
           {chips.map(({ kind, name, count, color }) => {
             const isActive = kind === active;
             return (
               <button
                 key={kind}
+                role="tab"
+                aria-selected={isActive}
                 onClick={() => setPicked(kind)}
-                aria-pressed={isActive}
-                className="inline-flex items-center gap-1.5 text-xs rounded-full px-2.5 py-0.5 transition-colors"
-                style={{
-                  backgroundColor: isActive ? color + "18" : "transparent",
-                  color: isActive ? color : undefined,
-                  border: `1px solid ${isActive ? color + "38" : "transparent"}`,
-                  fontWeight: isActive ? 600 : undefined,
-                }}
+                className={`-mb-px inline-flex items-center gap-1.5 pb-2 text-sm whitespace-nowrap border-b-2 transition-colors ${
+                  isActive
+                    ? "border-primary text-foreground font-semibold"
+                    : "border-transparent text-muted-foreground hover:text-foreground"
+                }`}
               >
+                {/* ラベルの色は点だけに残す（ノートの中の印の色と結びつける） */}
                 <span className="inline-block w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: color }} />
-                <span className={isActive ? "" : "text-muted-foreground"}>{name}</span>
-                <span className="text-[10px] opacity-70 tabular-nums">{count}</span>
+                {name}
+                <span className="text-xs text-muted-foreground font-normal tabular-nums">{count}</span>
               </button>
             );
           })}
@@ -149,7 +155,7 @@ export function StepsHubView({
         <ProcessGalleryView
           key={FLOWS_KIND}
           processIndex={processIndex}
-          title={t("process.flows")}
+          hideHeader
           hideBack
           onBack={onBack}
           onNavigateNote={onNavigateNote}
@@ -160,6 +166,7 @@ export function StepsHubView({
           key={active}
           noteIndex={noteIndex}
           label={active}
+          hideHeader
           hideBack
           onBack={onBack}
           onNavigateNote={onNavigateNote}
