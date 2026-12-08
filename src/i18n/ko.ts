@@ -4908,6 +4908,7 @@ export const ko: Record<string, string> = {
   "aiRevision.summary.deleted": "삭제 {count}",
   "aiRevision.summary.title": "제목 변경",
   "aiRevision.selectHint": "체크한 변경만 이 노트에 반영합니다. 반영 전 상태는 버전으로 남습니다. 반영하면 이 수정안은 목록에서 사라집니다.",
+  "aiRevision.refreshedHint": "검토하는 동안 노트가 바뀌어 차이를 다시 만들었습니다. 확인한 뒤 다시 눌러 주세요.",
   "aiRevision.dismiss": "보류(이 수정안 삭제)",
   "aiRevision.doneToast": "{count}건을 반영했습니다. 반영 전 상태는 버전으로 남아 있습니다.",
   "aiRevision.dismissedToast": "수정안을 보류했습니다.",

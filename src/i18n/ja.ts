@@ -5027,6 +5027,7 @@ export const ja: Record<string, string> = {
   "aiRevision.summary.deleted": "削除 {count}",
   "aiRevision.summary.title": "題の変更",
   "aiRevision.selectHint": "チェックした変更だけをこのノートに取り込みます。取り込む前の状態は版に残ります。取り込むと、この案は一覧から消えます。",
+  "aiRevision.refreshedHint": "差分を見ている間にノートが書き換わったので、差分を作り直しました。確かめてから、もう一度押してください。",
   "aiRevision.dismiss": "見送る（この案を消す）",
   "aiRevision.doneToast": "{count} 件を取り込みました。取り込む前の状態は版に残っています。",
   "aiRevision.dismissedToast": "改訂案を見送りました。",

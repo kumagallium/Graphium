@@ -2778,7 +2778,14 @@ function NoteEditorInner({
       styleEl.id = styleId;
       document.head.appendChild(styleEl);
     }
-    const selectors = highlightBlockIds
+    // id は差分（他人の提案・AI の改訂案のファイル）からも来るので、そのまま CSS に入れない。
+    // BlockNote の id（uuid）の形だけを通す（引用符や波括弧で規則を差し込まれないように）
+    const safeIds = highlightBlockIds.filter((id) => /^[A-Za-z0-9_-]{1,100}$/.test(id));
+    if (safeIds.length === 0) {
+      styleEl.remove();
+      return;
+    }
+    const selectors = safeIds
       .map((id) => `[data-id="${id}"][data-node-type="blockOuter"]`)
       .join(",\n");
     styleEl.textContent = `${selectors} {

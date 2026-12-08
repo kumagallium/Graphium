@@ -89,6 +89,27 @@ describe("NoteRevisionOffersPanel", () => {
     expect(req.selected.has(mineChange!.id)).toBe(false);
   });
 
+  it("差分を見ている間にノートが変わったら、取り込まずに差分を作り直す", async () => {
+    let current = doc(BASE);
+    const onAdopt = vi.fn(async (_req: AdoptRevisionOfferRequest) => ({ applied: 1, skipped: [] }));
+    render(
+      <LocaleProvider>
+        <NoteRevisionOffersPanel offers={[offer()]} resolveMine={async () => current} onAdopt={onAdopt} onDismiss={vi.fn()} />
+      </LocaleProvider>,
+    );
+    const adopt = await screen.findByTestId("note-ai-revision-adopt");
+    await waitFor(() => expect((adopt as HTMLButtonElement).disabled).toBe(false));
+    current = doc([...BASE, para("late", "押す直前に書いた。")]);
+    fireEvent.click(adopt);
+    expect(await screen.findByTestId("note-ai-revision-refreshed")).toBeTruthy();
+    expect(onAdopt).not.toHaveBeenCalled();
+    // 作り直した差分で、もう一度押せば取り込む（書き足した段落は「このノート」の変更のまま）
+    await waitFor(() => expect((screen.getByTestId("note-ai-revision-adopt") as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByTestId("note-ai-revision-adopt"));
+    await waitFor(() => expect(onAdopt).toHaveBeenCalledTimes(1));
+    expect(onAdopt.mock.calls[0][0].mine.pages[0].blocks.map((b: any) => b.id)).toContain("late");
+  });
+
   it("見送るは案の id を渡す", async () => {
     const { onDismiss } = renderPanel();
     fireEvent.click(await screen.findByTestId("note-ai-revision-dismiss"));
@@ -109,6 +130,14 @@ describe("parseNoteRevisionOffer", () => {
   it("正しい形を読み、表示する文から書式文字を落とす", () => {
     const parsed = parseNoteRevisionOffer({ ...offer(), reason: "直した\u202e理由" }, now);
     expect(parsed?.reason).toBe("直した理由");
+  });
+
+  it("CSS に入れられない形の id・深すぎる入れ子の案は読まない", () => {
+    const evil = { ...para("a", "x"), id: 'x"]{background:url(https://attacker.example/)}[a="' };
+    expect(parseNoteRevisionOffer({ ...offer(), proposed: { title: "x", blocks: [evil] } }, now)).toBeNull();
+    let deep: any = para("d0", "x");
+    for (let i = 1; i < 60; i++) deep = { ...para(`d${i}`, "x"), children: [deep] };
+    expect(parseNoteRevisionOffer({ ...offer(), proposed: { title: "x", blocks: [deep] } }, now)).toBeNull();
   });
 
   it("形の違う・先の日時の・id の無いブロックの案は読まない", () => {

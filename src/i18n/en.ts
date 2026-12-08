@@ -5024,6 +5024,7 @@ export const en: Record<string, string> = {
   "aiRevision.summary.deleted": "{count} removed",
   "aiRevision.summary.title": "New title",
   "aiRevision.selectHint": "Only the checked changes go into this note. The state before adopting is kept as a version. Once you adopt, this revision leaves the list.",
+  "aiRevision.refreshedHint": "The note changed while you were reviewing, so the diff was rebuilt. Check it and press again.",
   "aiRevision.dismiss": "Dismiss (delete this revision)",
   "aiRevision.doneToast": "Adopted {count} changes. The state before adopting is kept as a version.",
   "aiRevision.dismissedToast": "Dismissed the AI revision.",

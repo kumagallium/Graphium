@@ -28,6 +28,7 @@ import { join } from "node:path";
 import {
   REVISION_OFFER_MAX_CHARS,
   REVISION_OFFER_MAX_PENDING,
+  REVISION_OFFER_MAX_PER_NOTE,
   REVISION_OFFER_PREFIX,
   isRevisionOfferExpired,
   parseNoteRevisionOffer,
@@ -90,6 +91,41 @@ function findBlock(blocks: Block[], id: string): Located | null {
   return null;
 }
 
+/** リンクとして残してよい行き先（アプリで開ける形と同じ。ほかは文字だけ残す） */
+const SAFE_HREF = /^(https?:|mailto:)/i;
+
+/** インラインの中の、http / https / mailto 以外のリンクを、中身の文字に戻す */
+function unwrapUnsafeLinks(content: unknown): unknown {
+  if (!Array.isArray(content)) return content;
+  const out: unknown[] = [];
+  for (const item of content) {
+    const it = item as Record<string, any>;
+    if (it?.type === "link") {
+      if (typeof it.href === "string" && SAFE_HREF.test(it.href.trim())) out.push(it);
+      else out.push(...(Array.isArray(it.content) ? it.content : []));
+      continue;
+    }
+    out.push(item);
+  }
+  return out;
+}
+
+function sanitizeBlockLinks(block: Block): Block {
+  const b = block as Record<string, any>;
+  if (Array.isArray(b.content)) b.content = unwrapUnsafeLinks(b.content);
+  // 表のセル
+  if (b.content && Array.isArray(b.content.rows)) {
+    for (const row of b.content.rows) {
+      if (!Array.isArray(row?.cells)) continue;
+      row.cells = row.cells.map((cell: any) =>
+        Array.isArray(cell) ? unwrapUnsafeLinks(cell) : cell && Array.isArray(cell.content) ? { ...cell, content: unwrapUnsafeLinks(cell.content) } : cell,
+      );
+    }
+  }
+  if (Array.isArray(b.children)) b.children = b.children.map(sanitizeBlockLinks);
+  return block;
+}
+
 function parseMarkdown(markdown: string, where: string): Block[] {
   if (typeof markdown !== "string" || !markdown.trim()) {
     throw new RevisionError(`${where}: markdown が空です（消すなら op: "delete" を使う）`);
@@ -97,7 +133,8 @@ function parseMarkdown(markdown: string, where: string): Block[] {
   if (markdown.length > MAX_EDIT_MARKDOWN) throw new RevisionError(`${where}: markdown が長すぎます（${MAX_EDIT_MARKDOWN} 文字まで）`);
   // 目印をそのまま書き写してきたときは、文として入れない
   const cleaned = markdown.replace(/^[ \t]*<!--\s*block:[^>]*-->[ \t]*$/gm, "");
-  const blocks = markdownToBlocks(cleaned);
+  // AI の書いたリンクは http / https / mailto だけ残す（アプリで開けない形を持ち込まない）
+  const blocks = markdownToBlocks(cleaned).map(sanitizeBlockLinks);
   if (blocks.length === 0) throw new RevisionError(`${where}: markdown からブロックを作れませんでした`);
   return blocks;
 }
@@ -267,6 +304,8 @@ export async function proposeNoteRevision(
   }
   const entry = readNoteIndex(root)?.notes.find((n) => n.noteId === noteId);
   if (entry?.deletedAt) throw new RevisionError("ゴミ箱にあるノートは直せません");
+  // アーカイブしたノートはアプリが読むだけで開くので、案を出しても取り込めない
+  if ((entry as { archivedAt?: unknown } | undefined)?.archivedAt) throw new RevisionError("アーカイブしたノートは直せません（戻してから出してください）");
   const page = doc?.pages?.[0];
   if (!page || !Array.isArray(page.blocks)) throw new RevisionError("ノートの本文を読めませんでした");
 
@@ -282,6 +321,11 @@ export async function proposeNoteRevision(
 
   const dir = appDataDir(root);
   const pending = await readPendingOffers(dir, now);
+  if (pending.filter((o) => o.noteId === noteId).length >= REVISION_OFFER_MAX_PER_NOTE) {
+    throw new RevisionError(
+      `このノートには、取り込みを待っている案が ${REVISION_OFFER_MAX_PER_NOTE} 件あります。利用者に Graphium で取り込むか見送ってもらってから、もう一度出してください`,
+    );
+  }
   if (pending.length >= REVISION_OFFER_MAX_PENDING) {
     throw new RevisionError(
       `Graphium で取り込みを待っている案が ${REVISION_OFFER_MAX_PENDING} 件あります。利用者に Graphium で取り込むか見送ってもらってから、もう一度出してください`,

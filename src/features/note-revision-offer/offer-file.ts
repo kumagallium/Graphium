@@ -23,8 +23,15 @@ export const REVISION_OFFER_PREFIX = "note-revision-offer-";
 export const REVISION_OFFER_EXPIRE_DAYS = 14;
 /** 待っていられる案の数（溜まり続けないように。超えたら MCP が断る） */
 export const REVISION_OFFER_MAX_PENDING = 50;
+/** 1 つのノートに待っていられる案の数（1 つのノートへの案で全体の枠を埋めさせない） */
+export const REVISION_OFFER_MAX_PER_NOTE = 5;
 /** 1 つの案のファイルの大きさの上限（文字数）。ノート 2 枚ぶんを持つので、ふつうのノートの数倍まで */
-export const REVISION_OFFER_MAX_CHARS = 4 * 1024 * 1024;
+export const REVISION_OFFER_MAX_CHARS = 2 * 1024 * 1024;
+/** ブロックの入れ子の深さと数の上限（読むときの再帰で固まらないように） */
+const MAX_BLOCK_DEPTH = 40;
+const MAX_BLOCKS = 20_000;
+/** ブロックの id の形（BlockNote の uuid）。CSS のセレクタや検索に入るので、この形だけを通す */
+export const BLOCK_ID_PATTERN = /^[A-Za-z0-9_-]{1,100}$/;
 
 export type RevisionOfferPage = {
   title: string;
@@ -77,14 +84,48 @@ export function isRevisionOfferExpired(offer: Pick<NoteRevisionOffer, "offeredAt
 /** 画面に出す文から、制御文字と書式文字（RTL の上書き・ゼロ幅など）を落とす。素材の案内と同じ規則 */
 export const sanitizeRevisionText = sanitizeOfferText;
 
+/**
+ * ブロックの木が読める形か。ブロックはオブジェクトで、uuid の形の id を持つものだけ
+ * （差分と取り込みが id で対応付け、id は CSS のセレクタにも入るため）。深さと数にも上限を置く
+ */
+function blocksAreSafe(blocks: unknown[]): boolean {
+  let count = 0;
+  const walk = (list: unknown[], depth: number): boolean => {
+    if (depth > MAX_BLOCK_DEPTH) return false;
+    for (const b of list) {
+      count += 1;
+      if (count > MAX_BLOCKS) return false;
+      if (!b || typeof b !== "object" || Array.isArray(b)) return false;
+      const block = b as { id?: unknown; children?: unknown };
+      if (typeof block.id !== "string" || !BLOCK_ID_PATTERN.test(block.id)) return false;
+      if (block.children !== undefined) {
+        if (!Array.isArray(block.children)) return false;
+        if (!walk(block.children, depth + 1)) return false;
+      }
+    }
+    return true;
+  };
+  return walk(blocks, 0);
+}
+
 function readPage(raw: unknown): RevisionOfferPage | null {
   if (!raw || typeof raw !== "object") return null;
   const p = raw as Record<string, unknown>;
   if (typeof p.title !== "string" || p.title.length > 500) return null;
-  if (!Array.isArray(p.blocks)) return null;
-  // ブロックはオブジェクトで、文字列の id を持つものだけ（差分と取り込みが id で対応付けるため）
-  if (!p.blocks.every((b) => !!b && typeof b === "object" && typeof (b as { id?: unknown }).id === "string")) return null;
+  if (!Array.isArray(p.blocks) || !blocksAreSafe(p.blocks)) return null;
   return { title: p.title, blocks: p.blocks };
+}
+
+/** 読んだ JSON が、このアプリより新しい形の案か（古いアプリは消さずに残す） */
+export function isNewerRevisionOffer(raw: unknown): boolean {
+  const v = (raw as { version?: unknown } | null)?.version;
+  return typeof v === "number" && v > 1;
+}
+
+/** 案の宛先のノート id だけを読む（ほかのノート宛ての案を、中身を持たずに覚えるため） */
+export function revisionOfferNoteId(raw: unknown): string | null {
+  const n = (raw as { noteId?: unknown } | null)?.noteId;
+  return typeof n === "string" && n.length > 0 && n.length <= 200 ? n : null;
 }
 
 function readCount(v: unknown): number | null {

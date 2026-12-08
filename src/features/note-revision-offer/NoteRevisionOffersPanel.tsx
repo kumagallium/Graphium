@@ -61,6 +61,7 @@ function formatDate(iso: string): string {
 }
 
 function scrollToBlock(blockId: string): void {
+  if (!/^[A-Za-z0-9_-]{1,100}$/.test(blockId)) return;
   const el = document.querySelector(`[data-id="${blockId}"][data-node-type="blockOuter"]`) as HTMLElement | null;
   el?.scrollIntoView({ behavior: "smooth", block: "center" });
 }
@@ -220,10 +221,21 @@ function OfferDetail({
 
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<AdoptProposalOutcome | null>(null);
+  /** 差分を見ている間にノートが書き換わったので、差分を作り直した */
+  const [refreshed, setRefreshed] = useState(false);
   const handleAdopt = useCallback(async () => {
     if (!diff || !mine || !docs || selectedCount === 0) return;
     setBusy(true);
     try {
+      // 取り込みは本文を丸ごと差し替えるので、差分を作ったあとにノートで書いた分を消さないよう、
+      // 押した時点のノートを読み直す。変わっていたら差分を作り直して、もう一度確かめてもらう
+      const latest = await resolveMineRef.current();
+      if (JSON.stringify(latest.pages?.[0]?.blocks ?? []) !== JSON.stringify(mine.pages?.[0]?.blocks ?? []) || latest.title !== mine.title) {
+        setMine(latest);
+        setRefreshed(true);
+        return;
+      }
+      setRefreshed(false);
       const result = await onAdopt({ offer, mine, theirs: docs.theirs, diff, selected: new Set(selected) });
       setOutcome(result);
     } finally {
@@ -291,6 +303,11 @@ function OfferDetail({
       </ProposalDiffTextContext.Provider>
 
       <div className="px-3 py-2 border-t border-border shrink-0 space-y-1.5">
+        {refreshed && (
+          <p className="text-[10px] text-amber-700 dark:text-amber-400" data-testid="note-ai-revision-refreshed">
+            {t("aiRevision.refreshedHint")}
+          </p>
+        )}
         {outcome && outcome.skipped.length > 0 && (
           <p className="text-[10px] text-amber-700 dark:text-amber-400">
             {t("proposal.adopt.skipped", { count: String(outcome.skipped.length) })}

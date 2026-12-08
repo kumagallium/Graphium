@@ -15,6 +15,7 @@ import {
 } from "./note-revision-offer";
 import { blocksToMarkdown } from "./note-text";
 import {
+  REVISION_OFFER_MAX_PER_NOTE,
   REVISION_OFFER_MAX_PENDING,
   parseNoteRevisionOffer,
   revisionOfferKey,
@@ -142,6 +143,28 @@ describe("propose_note_revision", () => {
     expect((out[1] as any).content.map((c: any) => c.text).join("")).toBe("直した。");
   });
 
+  it("AI の書いたリンクは http / https / mailto だけ残し、ほかは文字に戻す", () => {
+    const { blocks: out } = applyRevisionEdits(sampleNote().pages[0].blocks as any[], [
+      { op: "replace", blockId: "b1", markdown: "[資料](https://example.org/a) と [押す](javascript:alert(1)) と [書く](mailto:a@example.org)" },
+    ]);
+    const content = (out[1] as any).content;
+    const links = content.filter((c: any) => c.type === "link").map((c: any) => c.href);
+    expect(links).toEqual(["https://example.org/a", "mailto:a@example.org"]);
+    expect(content.map((c: any) => c.text ?? c.content?.map((x: any) => x.text).join("")).join("")).toContain("押す");
+  });
+
+  it("1 つのノートに待てる案の数を超えたら断る（ほかのノートには出せる）", async () => {
+    writeFileSync(join(root, "notes", "n2.json"), JSON.stringify(sampleNote()));
+    for (let i = 0; i < REVISION_OFFER_MAX_PER_NOTE; i++) await proposeNoteRevision({ noteId: "n1", title: `題 ${i}` }, { root });
+    await expect(proposeNoteRevision({ noteId: "n1", title: "もう 1 つ" }, { root })).rejects.toThrow(/このノートには/);
+    await expect(proposeNoteRevision({ noteId: "n2", title: "別のノート" }, { root })).resolves.toBeTruthy();
+  });
+
+  it("アーカイブしたノートは断る", async () => {
+    writeFileSync(join(root, "appdata", "note-index.json"), JSON.stringify({ version: 1, notes: [{ noteId: "n1", archivedAt: "2026-12-02T00:00:00Z" }] }));
+    await expect(proposeNoteRevision({ noteId: "n1", title: "x" }, { root })).rejects.toThrow(/アーカイブ/);
+  });
+
   it("ナレッジのページ・AI のページ・ゴミ箱のノート・あやしい id は断る", async () => {
     writeFileSync(join(root, "wiki", "w1.json"), JSON.stringify({ ...sampleNote(), source: "ai" }));
     await expect(proposeNoteRevision({ noteId: "w1", title: "x" }, { root })).rejects.toThrow(/見つかりません/);
@@ -163,7 +186,9 @@ describe("propose_note_revision", () => {
   it("待っている案が上限に達したら断り、期限切れは片付ける", async () => {
     const now = Date.parse("2026-12-08T00:00:00Z");
     for (let i = 0; i < REVISION_OFFER_MAX_PENDING; i++) {
-      await proposeNoteRevision({ noteId: "n1", title: `題 ${i}` }, { root, now });
+      const id = `m${Math.floor(i / REVISION_OFFER_MAX_PER_NOTE)}`;
+      writeFileSync(join(root, "notes", `${id}.json`), JSON.stringify(sampleNote()));
+      await proposeNoteRevision({ noteId: id, title: `題 ${i}` }, { root, now });
     }
     await expect(proposeNoteRevision({ noteId: "n1", title: "もう 1 つ" }, { root, now })).rejects.toThrow(/取り込みを待っている案/);
     // 15 日後には全部期限切れなので、片付けてから置ける

@@ -12,8 +12,10 @@ import { getActiveProvider } from "../../lib/storage/registry";
 import type { StorageProvider } from "../../lib/storage/types";
 import {
   REVISION_OFFER_PREFIX,
+  isNewerRevisionOffer,
   isRevisionOfferExpired,
   parseNoteRevisionOffer,
+  revisionOfferNoteId,
   revisionOfferIdsFromKeys,
   revisionOfferKey,
   type NoteRevisionOffer,
@@ -31,6 +33,12 @@ function getStore(): OfferStore | null {
   return p as unknown as OfferStore;
 }
 
+/**
+ * 案の id → 宛先のノート id（このセッションのあいだ覚える。ノートを開くたびに、ほかのノート宛ての
+ * 案まで読み直さないように。中身は覚えない）。null は読まないと決めた案（このアプリより新しい形など）
+ */
+const offerNoteIds = new Map<string, string | null>();
+
 /** 新しい案を上に並べる */
 export function sortOffers(offers: NoteRevisionOffer[]): NoteRevisionOffer[] {
   return [...offers].sort((a, b) => b.offeredAt.localeCompare(a.offeredAt));
@@ -38,8 +46,8 @@ export function sortOffers(offers: NoteRevisionOffer[]): NoteRevisionOffer[] {
 
 export function useNoteRevisionOffers({ noteId, enabled }: { noteId: string | null | undefined; enabled: boolean }) {
   const [offers, setOffers] = useState<NoteRevisionOffer[]>([]);
-  /** 読んだ案（id → 案。ほかのノート宛ては null）。同じ案を毎回読み直さない */
-  const cacheRef = useRef(new Map<string, NoteRevisionOffer | null>());
+  /** このノート宛ての読んだ案（id → 案）。同じ案を毎回読み直さない */
+  const cacheRef = useRef(new Map<string, NoteRevisionOffer>());
   /** 取り込んだ・見送った id（消すまでの間に見張りが拾い直して出し直さないように） */
   const settledRef = useRef(new Set<string>());
 
@@ -51,19 +59,34 @@ export function useNoteRevisionOffers({ noteId, enabled }: { noteId: string | nu
     const now = Date.now();
     for (const id of ids) {
       if (settledRef.current.has(id)) continue;
+      const known = offerNoteIds.get(id);
+      if (known === null || (known !== undefined && known !== noteId)) continue;
       let offer = cacheRef.current.get(id);
-      if (offer === undefined) {
-        const parsed = parseNoteRevisionOffer(await store.readAppData(revisionOfferKey(id)), now);
+      if (!offer) {
+        const raw = await store.readAppData(revisionOfferKey(id));
+        // 読めなかった（同期の途中・まだ届いていない）ものは消さずに、次の見張りで読み直す
+        if (raw === null) continue;
+        // このアプリより新しい形の案は、読まずに残す（新しいアプリで取り込める）
+        if (isNewerRevisionOffer(raw)) {
+          offerNoteIds.set(id, null);
+          continue;
+        }
+        const target = revisionOfferNoteId(raw);
+        if (target && target !== noteId) {
+          // ほかのノート宛て。中身は持たず、宛先だけ覚える
+          offerNoteIds.set(id, target);
+          continue;
+        }
+        const parsed = parseNoteRevisionOffer(raw, now);
         if (!parsed || parsed.id !== id) {
           // 壊れた案は片付ける（MCP は一時ファイルに書いて置き換えるので、書きかけは見えない）
           await store.deleteAppData(revisionOfferKey(id)).catch(() => undefined);
           continue;
         }
-        // ほかのノート宛ての案は中身を持たない（大きいので、id だけ覚えておく）
-        offer = parsed.noteId === noteId ? parsed : null;
+        offerNoteIds.set(id, parsed.noteId);
+        offer = parsed;
         cacheRef.current.set(id, offer);
       }
-      if (!offer) continue;
       if (isRevisionOfferExpired(offer, now)) {
         await store.deleteAppData(revisionOfferKey(id)).catch(() => undefined);
         cacheRef.current.delete(id);
@@ -78,7 +101,7 @@ export function useNoteRevisionOffers({ noteId, enabled }: { noteId: string | nu
   }, [noteId]);
 
   useEffect(() => {
-    // ノートが変わったら読み直す（ほかのノート宛てとして null で覚えた案を、このノートで読み落とさない）
+    // ノートが変わったら、このノート宛ての中身を持ち直す（ほかのノート宛ての宛先はモジュールで覚えている）
     cacheRef.current = new Map();
     setOffers([]);
     if (!enabled || !noteId || !getStore()) return;
