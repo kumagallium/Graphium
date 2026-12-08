@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.211.1](https://github.com/kumagallium/Graphium/compare/v0.211.0...v0.211.1) - 2026-12-08
+
+- [fix] Show how to use a step: a hint inside an empty step and a clearer slash description by @kumagallium in https://github.com/kumagallium/Graphium/pull/2234
+- [docs] Manual: version badges and a roadmap row for custom blocks, and retake the setup screenshot by @kumagallium in https://github.com/kumagallium/Graphium/pull/2233
+
 ## [v0.211.0](https://github.com/kumagallium/Graphium/compare/v0.210.5...v0.211.0) - 2026-12-08
 
 - Chat suggests calc blocks from the note's tables; calc block safety and a cleaner look by @kumagallium in https://github.com/kumagallium/Graphium/pull/2232
