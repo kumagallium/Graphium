@@ -1591,6 +1591,7 @@ export const en: Record<string, string> = {
   "editProposal.opChart": "Chart style",
   "editProposal.opNewChart": "New chart",
   "editProposal.newChartAfterTable": "Right after the table of series {n}",
+  "editProposal.chartFineTuneHint": "Fine-tune it in the note's chart after you apply it",
   "editProposal.newChartData": "Data it draws",
   "editProposal.chartOf": "{a} {b}",
   "editProposal.chartOn": "On",

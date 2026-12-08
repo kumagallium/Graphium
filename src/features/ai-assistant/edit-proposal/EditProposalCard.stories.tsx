@@ -9,6 +9,7 @@ import { useState } from "react";
 import { LocaleProvider } from "@/i18n";
 import type { ChatEditProposal } from "../../../lib/document-types";
 import { EditProposalCard, type EditProposalStatus } from "./EditProposalCard";
+import type { ChartCardTable } from "./chart-style";
 
 const NOTE: ChatEditProposal = {
   id: "p1",
@@ -152,8 +153,49 @@ const NEW_CHART_BREAD: ChatEditProposal = {
   ],
 };
 
-function Interactive({ initial, initialStatuses = {} }: { initial: ChatEditProposal; initialStatuses?: Record<string, EditProposalStatus> }) {
+// 実物の図で描くための表（パン作りの見本）。t1 = 焼成の記録、t2 = スチームの記録
+const BREAD_TABLES: ChartCardTable[] = [
+  {
+    id: "t1",
+    label: "Bake log",
+    data: {
+      headers: ["time_min", "oven_temp_C", "height_mean_mm", "height_sd_mm"],
+      rows: [
+        ["0", "250", "42", "1.2"],
+        ["5", "246", "55", "1.8"],
+        ["10", "238", "71", "2.1"],
+        ["15", "231", "83", "2.4"],
+        ["20", "226", "88", "2.0"],
+        ["25", "223", "89", "1.7"],
+        ["30", "221", "89", "1.6"],
+      ],
+    },
+  },
+  {
+    id: "t2",
+    label: "Steam log",
+    data: {
+      headers: ["time_min", "steam_ml"],
+      rows: [
+        ["0", "30"],
+        ["2", "20"],
+        ["8", "15"],
+      ],
+    },
+  },
+];
+
+function Interactive({
+  initial,
+  initialStatuses = {},
+  chartTables,
+}: {
+  initial: ChatEditProposal;
+  initialStatuses?: Record<string, EditProposalStatus>;
+  chartTables?: ChartCardTable[];
+}) {
   const [statuses, setStatuses] = useState(initialStatuses);
+  const [overrides, setOverrides] = useState<Record<string, string>>({});
   const set = (ids: string[], status: EditProposalStatus) =>
     setStatuses((prev) => ({ ...prev, ...Object.fromEntries(ids.map((id) => [id, status])) }));
   return (
@@ -164,6 +206,9 @@ function Interactive({ initial, initialStatuses = {} }: { initial: ChatEditPropo
       onDecline={(ids) => set(ids, "declined")}
       onUndo={(ids) => set(ids, "pending")}
       onOpenTarget={() => {}}
+      chartTables={chartTables}
+      afterOverrides={overrides}
+      onEditAfter={chartTables ? (id, after) => setOverrides((prev) => ({ ...prev, [id]: after })) : undefined}
     />
   );
 }
@@ -198,16 +243,31 @@ export const ChartStyle: Story = { render: () => <Interactive initial={CHART} />
 
 export const ChartStyleManual: Story = {
   name: "Manual (English, bread world)",
-  render: () => <Interactive initial={CHART_BREAD} />,
+  render: () => <Interactive initial={CHART_BREAD} chartTables={BREAD_TABLES} />,
 };
 
 export const NewChart: Story = { render: () => <Interactive initial={NEW_CHART} /> };
 
 export const NewChartManual: Story = {
   name: "Manual new chart (English, bread world)",
-  render: () => <Interactive initial={NEW_CHART_BREAD} />,
+  render: () => <Interactive initial={NEW_CHART_BREAD} chartTables={BREAD_TABLES} />,
 };
 
 export const ChartStyleApplied: Story = {
   render: () => <Interactive initial={CHART} initialStatuses={{ c1: "applied" }} />,
+};
+
+/** 新しいチャートの案を、実物の図で（図の型・列をその場で選び直せる） */
+export const NewChartWithPreview: Story = {
+  render: () => <Interactive initial={NEW_CHART_BREAD} chartTables={BREAD_TABLES} />,
+};
+
+/** 見た目の変更の案を、変わった後の実物の図で（変わる点の箇条はその下に残る） */
+export const ChartStyleWithPreview: Story = {
+  render: () => <Interactive initial={CHART_BREAD} chartTables={BREAD_TABLES} />,
+};
+
+/** 反映済みの案は、図だけ（選び直しの欄は出ない） */
+export const NewChartAppliedWithPreview: Story = {
+  render: () => <Interactive initial={NEW_CHART_BREAD} chartTables={BREAD_TABLES} initialStatuses={{ c1: "applied" }} />,
 };

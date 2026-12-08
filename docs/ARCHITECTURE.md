@@ -3096,7 +3096,19 @@ Notes:
   proposal (`op: "chart"`, `before` / `after` being the block's
   `props.config`), shown as a list of what changes with column
   reassignments set apart, and applied, refused as stale, or undone
-  through the same flow. With only these tools the request keeps the chat's
+  through the same flow. Chart proposals (`op: "chart"` and a new chart's
+  `op: "block"`) also draw the chart itself on the card:
+  `chartCardTables` reads the tables the series point to from the target
+  note (in-note tables and data tables; asset CSVs are left out), and
+  `ChartPreview` (`src/blocks/chart/preview.tsx`) draws them with the
+  chart block's own `useChartData` / `ChartCanvas`, so the card looks like
+  the note's chart. While a proposal is pending, the user can switch the
+  chart type and each series' X / Y column there. The edited `after` is
+  stored by the controller next to the statuses (`edit-proposal-after` in
+  app data, chart changes only) and `applyProposal` swaps it in
+  (`withEditedAfters`), so the card button, applying by voice and a
+  reloaded card all use the same content; it is validated against the
+  current note exactly as the model's `after` is. With only these tools the request keeps the chat's
   model (the agentic model override applies only when search tools are
   present).
 - **Agentic search in AI chat (experimental, off by default).** The
