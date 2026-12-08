@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.207.1](https://github.com/kumagallium/Graphium/compare/v0.207.0...v0.207.1) - 2026-12-08
+
+- [docs] Retake the step-list screenshots and badge the AI-made custom block section by @kumagallium in https://github.com/kumagallium/Graphium/pull/2200
+- Fold the Labels section into the Steps view by @kumagallium in https://github.com/kumagallium/Graphium/pull/2201
+
 ## [v0.207.0](https://github.com/kumagallium/Graphium/compare/v0.206.0...v0.207.0) - 2026-12-08
 
 - fix(mcp-app): don't say "Loading tools" before a server is chosen, and use a hint that fits any tool by @kumagallium in https://github.com/kumagallium/Graphium/pull/2198
