@@ -2644,7 +2644,10 @@ function NoteEditorInner({
   >(null);
   // 初期値は写し。initialDoc は読み込み済みの文書（doc キャッシュ）と同じオブジェクトなので、その配列を
   // そのまま持つと、ここへの書き込みが保存していない文書を変えてしまう（features/block-link/row-note-links.ts）
-  const noteLinksRef = useRef<NoteLink[]>([...(initialDoc?.noteLinks ?? [])]);
+  // （配列でない値が入った壊れた文書は、前と同じくそのまま持つ。ここで写そうとすると描画で落ちる）
+  const noteLinksRef = useRef<NoteLink[]>(
+    Array.isArray(initialDoc?.noteLinks) ? [...initialDoc.noteLinks] : (initialDoc?.noteLinks ?? []),
+  );
   // 保存のときに外したつながりの線（取り消しで本文に @ が戻ったら、次の保存で戻す）
   const removedNoteLinksRef = useRef<NoteLink[]>([]);
   // @ で引用したドキュメント素材（PDF/docx）の fileId 配列。保存時に doc へ書き出す。
@@ -7475,7 +7478,7 @@ function NoteEditorInner({
         isKnowledgeTargetRef.current(noteId),
       );
       if (restoredRowLinks.added) {
-        noteLinksRef.current = [...restoredRowLinks.noteLinks];
+        noteLinksRef.current = restoredRowLinks.noteLinks as NoteLink[];
       }
     }
     if (initialDoc.chats && initialDoc.chats.length > 0) {
