@@ -28,6 +28,7 @@ Newest month first. Tinted chips are that month's highlights. Pick an area to se
 
 | Version | Date | Milestone |
 |---|---|---|
+| **v0.210.4** | 2026-12-08 | [Custom blocks](/notes-and-editor#tool-panels). Place your own HTML or an AI-made tool as a block. AI answers return as drafts; versions sit on the left shelf. |
 | **v0.210.0** | 2026-12-08 | [Your AI proposes edits to a note](/mcp-server#revise-a-note-from-your-assistant). Ask an assistant to revise a note and a revision arrives, not a second note. Adopt the changes you pick from the diff as a new version of the same note. |
 | **v0.209.0** | 2026-12-08 | [Charts from your assistant](/mcp-server#charts-from-your-assistant). Ask Claude for a chart of a note's table: it appears in the conversation, you adjust and send it, and it goes into the note when you apply it in Graphium. |
 | **v0.208.0** | 2026-12-08 | [See the chart before you apply it](/ai-chat-and-ask#asking-for-a-new-chart). The chat's chart suggestions draw the real chart, and you can switch its type and columns before applying. |
