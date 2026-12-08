@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.211.2](https://github.com/kumagallium/Graphium/compare/v0.211.1...v0.211.2) - 2026-12-08
+
+- [fix] Save a note whose page has no labels field by @kumagallium in https://github.com/kumagallium/Graphium/pull/2237
+
 ## [v0.211.1](https://github.com/kumagallium/Graphium/compare/v0.211.0...v0.211.1) - 2026-12-08
 
 - [fix] Show how to use a step: a hint inside an empty step and a clearer slash description by @kumagallium in https://github.com/kumagallium/Graphium/pull/2234
