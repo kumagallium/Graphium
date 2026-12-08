@@ -1003,6 +1003,11 @@ fields are well formed the view is assembled from the extraction (eight sites
 for the note graph, six for the two lineage builders, which do not read
 `knowledgeLinks` or `topicIds`), and for any other note the view is the
 document itself, so the panel shows the same nodes and lines as before. The
+view is kept per document object (a `WeakMap`), together with a stamp of the
+fields it read (string fields by value, arrays by reference and length), so a
+note switch or a save rebuilds only the notes that were replaced or changed
+in place; a loaded note's link arrays must not be edited element by element
+in place, which the stamp cannot see. The
 step graphs still read the saved note on their own, by design: a step graph
 is the structure inside one note (built by the PROV generator), the process
 index keeps each cross-note link whole, and a plan's operation rows are table
