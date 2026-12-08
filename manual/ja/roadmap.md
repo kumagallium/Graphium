@@ -28,6 +28,7 @@ Graphium は 2026 年 3 月から小さなリリースを重ねてきました�
 
 | バージョン | 日付 | 節目 |
 |---|---|---|
+| **v0.205.0** | 2026-12-08 | [チャットの回答も名前を揃える](/ja/materials-and-citations#aligning-extracted-names)。回答をノートに入れると、手順・材料・道具の名前が自分のノートの名前に揃い、グラフで過去の記録とつながる。 |
 | **v0.202.0** | 2026-12-07 | [Windows でも MCP アプリと HTML の画面](/ja/ai-chat-and-ask#panels-from-connected-servers)。Windows のデスクトップ版でも、つないだサーバーの画面と HTML の画面が開く。macOS と同じ隔離した枠で動く。 |
 | **v0.201.0** | 2026-12-07 | [MCP アプリの結果をノートで使う](/ja/notes-and-editor#using-the-result)。ボタン 1 つで、結果を普通の表・画像・段落としてブロックの下に置ける。書き出し・検索・AI も中身を読む。 |
 | **v0.199.2** | 2026-12-07 | [MCP アプリで AI に頼む](/ja/notes-and-editor#ask-ai-to-fill-in)。一言で書くと、ツールの入力欄を AI が埋める。値を確かめてから描く。ノートの本文は送らない。 |

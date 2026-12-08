@@ -5672,8 +5672,13 @@ the same order (`hasHeadingLanguageMismatch`, `findMergedParallelSteps`,
 same nudge text once (`NEEDS_REVISION`); the next submission is saved as is, so there
 is at most one extra round, like the route's single retry. Names are aligned to the
 vault's spelling (`alignBySpelling` + `applyLabelMapping`, stage 1 of
-`alignExtractedBlocks`); the AI stage 2 is not run, since the prompt already carries
-the existing names. The note is built by `buildProvNoteDocument` (sources: `sourceUrl`
+`alignExtractedBlocks`). Stage 2 runs on the client's model: when names are still new
+and existing names of the same kind exist (`hasAlignWork`), nothing is saved yet and the
+client gets `NEEDS_NAME_ALIGNMENT` with the app's `LABEL_ALIGNER_SYSTEM_PROMPT` and
+NEW / EXISTING lists once; the answer is stored on the task (`pendingOutput`), and the
+client resubmits only `nameMapping`, which goes through `parseLabelAlignerOutput` (listed
+names only, no qualifier dropping, no cross-script step mapping) before it is merged
+with the stage-1 mapping. A resubmission without `nameMapping` saves with stage 1 only. The note is built by `buildProvNoteDocument` (sources: `sourceUrl`
 / `sourcePdfFileId` / `sourceDocumentFileId`; a note source gets a leading `Source:`
 paragraph with an `@` link instead), filed by `buildGeneratedNoteFolders` (the
 procedure folder, the material's own folders and the optional `folder`), stamped with
