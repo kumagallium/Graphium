@@ -438,7 +438,7 @@ In the Steps view, grabbing the middle of a card moves it; the small ports at th
 
 **Steps** in the sidebar lists the flow each note describes, side by side.
 
-Tabs under the **Steps** title switch how you look at the steps: **Flows** (the list below, open at first), then one tab per kind of label — **Step**, **Input**, **Tool**, **Parameter**, **Output** — each with its count. A label tab lists what you labeled across all notes, one row per name, with how many notes use it; press a row to see those notes. The tabs follow the order you read a step in, not their counts, so they stay where they are as notes are added. A kind no note uses yet has no tab. These lists used to be a **Labels** section in the left nav; they live here now because they are the same steps seen another way.
+<Badge type="tip" text="Changed in v0.207.1 (2026-12-08)" /> Tabs under the **Steps** title switch how you look at the steps: **Flows** (the list below, open at first), then one tab per kind of label — **Step**, **Input**, **Tool**, **Parameter**, **Output** — each with its count. A label tab lists what you labeled across all notes, one row per name, with how many notes use it; press a row to see those notes. The tabs follow the order you read a step in, not their counts, so they stay where they are as notes are added. A kind no note uses yet has no tab. These lists used to be a **Labels** section in the left nav; they live here now because they are the same steps seen another way.
 
 ![The step list, with the steps of the selected note drawn beside it](/screenshots/process-list.png)
 
