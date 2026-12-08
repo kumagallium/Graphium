@@ -302,6 +302,7 @@ import {
 import { upsertChat } from "./features/ai-assistant/store";
 import { saveNoteDoc } from "./features/note-save";
 import { withSavedProvenance as applySavedProvenance, type SavedProvenance } from "./features/note-save/saved-provenance";
+import { skippedFlushResult } from "./features/note-save/skipped-flush-result";
 import { applyLiveExternalDocDetailed, flushPeekSaves, hasPendingPeekEdits, pendingPeekSave, queuePeekSave, registerLivePeek } from "./lib/peek-save-queue";
 import {
   isMaintenanceRecordFailed,
@@ -4652,6 +4653,11 @@ function NoteEditorInner({
     (captured: GraphiumDocument): GraphiumDocument => applySavedProvenance(captured, savedProvenanceRef.current),
     [],
   );
+  // このエディタが最後に保存先へ書けた文書（sharedRef を足し、つながりの線を片付けたあとの、
+  // 書いたそのままの形）。書き出しが「書かない」と決まったとき、列の結果にはこれを載せる —
+  // 取り置いた素の文書（sharedRef も片付けも無い・時刻は新しい）を「保存済み」として渡すと、
+  // 同じノートを開く側がそれを採り、次の保存で保存先から sharedRef を落としうる
+  const lastWrittenDocRef = useRef<GraphiumDocument | null>(null);
   const noteSavedProvenance = useCallback(
     (base: GraphiumDocument["documentProvenance"], saved: GraphiumDocument["documentProvenance"]) => {
       // 版の記録を足さなかった保存（来歴が土台のまま）では、控えを進めない
@@ -4707,6 +4713,7 @@ function NoteEditorInner({
   const saveDocTracked = useCallback(
     (doc: GraphiumDocument) => {
       const save = saveDoc(doc).then((ok) => {
+        if (ok) lastWrittenDocRef.current = doc;
         // 書けたら「最後に保存先にあった形」を進める（no-write-on-open）。共有・
         // 提案・取り下げはここを経由してディスクへ直接書くので、handleSave/
         // flushPending と同じく、書き込みが成功した直後に基準を進めておかないと
@@ -4794,6 +4801,7 @@ function NoteEditorInner({
       return false;
     }
     noteSavedProvenance(provenanceBase, doc.documentProvenance);
+    lastWrittenDocRef.current = doc;
     lastTakenVoiceRef.current = null;
     lastTakenPaperRef.current = null;
     lastSavedFormRef.current = form;
@@ -4858,8 +4866,14 @@ function NoteEditorInner({
     return queuePeekSave(target.key ?? rawId ?? `new:${target.session}`, captured, async () => {
       if (!(await ready)) {
         skipped = true;
-        // 列の結果を読む人（同じノートを開く側）へ、古い来歴のまま渡さない
-        return withSavedProvenance(captured);
+        // 列の結果を読む人（同じノートを開く側）へは、保存先にある形を渡す
+        // （features/note-save/skipped-flush-result.ts）
+        return skippedFlushResult({
+          captured,
+          sharedRef,
+          lastWritten: lastWrittenDocRef.current,
+          lastSavedForm: lastSavedFormRef.current,
+        });
       }
       const prevPageBefore = prevPageRef.current;
       const aiInsertBefore = lastAiInsertRef.current;
@@ -4890,6 +4904,7 @@ function NoteEditorInner({
         throw new Error("アンマウント時の書き出しに失敗");
       }
       noteSavedProvenance(captured.documentProvenance, doc.documentProvenance);
+      lastWrittenDocRef.current = doc;
       lastTakenVoiceRef.current = null;
       lastTakenPaperRef.current = null;
       lastSavedFormRef.current = form;
