@@ -1582,13 +1582,14 @@ export function useFileManager(authenticated: boolean) {
   const resolveEditorTargetKey = (target: EditorSaveTarget): string | null =>
     target.key ?? createdIdBySessionRef.current.get(target.session) ?? null;
 
-  // ナレッジのページのエディタの保存を、ほかの保存の最中だったので書かずに戻した記録
-  // （エディタの回ごと）。metas は、戻した時点で最後に保存されていた wikiMeta（続けて戻したら足す）。
+  // メインエディタの保存を、ほかの保存の最中だったので書かずに戻した記録（エディタの回ごと）。
+  // ナレッジのページなら wikiId と metas を持つ。metas は、戻した時点で最後に保存されていた
+  // wikiMeta（続けて戻したら足す）。通常のノートは wikiId が null で、metas は空。
   // - editorSaveRetrySignal: 記録があれば、順番待ちが空いたときにエディタへやり直させる
   // - 次の保存: エディタがまだそのどれかを持ったまま（画面の更新が追いつく前）なら、待つあいだに
   //   外の保存が書いた新しい wikiMeta を採る（withWikiMetaSavedMeanwhile）
   const busyDroppedWikiSaveRef = useRef(
-    new Map<number, { wikiId: string; metas: NonNullable<GraphiumDocument["wikiMeta"]>[]; signaled: boolean }>(),
+    new Map<number, { wikiId: string | null; metas: NonNullable<GraphiumDocument["wikiMeta"]>[]; signaled: boolean }>(),
   );
 
   /**
@@ -1651,8 +1652,15 @@ export function useFileManager(authenticated: boolean) {
         return rawKey ? handleSaveSkillFile(rawKey, doc) : false;
       }
       if (!force) {
-        // 保存中なら二重実行しない（handleSave と同じ）。捨てた分はエディタが未保存のまま持つ
-        if (savingRef.current) return false;
+        // 保存中なら二重実行しない（handleSave と同じ）。捨てた分はエディタが未保存のまま持つ。
+        // ナレッジのページと同じく、戻したことを控えて、順番待ちが空いたらエディタにやり直させる
+        // （取り込みなど、ナレッジの外の保存が長く続くあいだに保存したノートが、次に打つか
+        // 離れるまで保存先に入らなかった）
+        if (savingRef.current) {
+          busyDroppedWikiSaveRef.current.set(target.session, { wikiId: null, metas: [], signaled: false });
+          return false;
+        }
+        busyDroppedWikiSaveRef.current.delete(target.session);
         savingRef.current = true;
         setSaving(true);
       }

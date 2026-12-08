@@ -1166,7 +1166,8 @@ would appear in every source note's bundle. The one multi-note form is the
 links to (nested plans too), written into one file. Exporting many notes
 at once is a separate action that puts each note's own file side by side
 in a ZIP (see [the bulk export](#the-bulk-export) below); it does not merge
-the notes into one graph, and it does not add the Wiki entities.
+the notes into one graph. It lists the Knowledge pages in its index instead of
+embedding them in each note's file (see **Knowledge pages** under the bulk export).
 
 Each in-scope Wiki entity is added as an `Entity` node with a
 `prov:wasAttributedTo` edge to the generating AI agent, plus a
@@ -1601,7 +1602,7 @@ of its own for these. Use the data:
 The note list's selection bar (**More** → **Export…**) and Settings →
 Storage (**Export all notes…**) open one export window
 (`features/export-bundle/ExportDialog.tsx`) where the user ticks Markdown,
-provenance (PROV-JSON-LD) and material files; the choice is remembered per
+provenance (PROV-JSON-LD), Knowledge pages and material files; the choice is remembered per
 device. `features/prov-export/bulk-export.ts` builds the files without
 touching storage; `features/export-bundle/download.ts` reads the saved data,
 zips and downloads (one note with one kind of file downloads as that file).
@@ -1612,6 +1613,7 @@ It composes the existing builders and adds no new PROV mapping:
 | `notes/<title>.md` | `graphiumDocToMarkdown` + `buildMarkdownFileContent`. When material files are in the ZIP, their URLs (`media-server://` / `file-media://` / `local-media://`) are rewritten to relative links (`../materials/<file>`, URL-encoded) |
 | `notes/<title>.jsonld` | `buildNoteProvJsonLdText` — the saved-document form of the per-note export (also used by MCP `export_prov` and the shared folder's readable copies). AI chats are off and no Wiki entities are passed |
 | `plans/<title>.plan.jsonld` | `buildPlanProvJsonLd`, for every exported note that is a plan note (index `kind`, falling back to the document) |
+| `knowledge/<title>.md` | With **Knowledge pages** ticked (and Markdown ticked): each Knowledge page through the same Markdown conversion as a note (`features/prov-export/bulk-knowledge.ts`) |
 | `index.jsonld` | An index of the export, below |
 
 A note's `.md`, `.jsonld` and `.plan.jsonld` share one base name. With
@@ -1663,6 +1665,41 @@ detached document (`withDetachedDocument` in
 `markdown-export/inert-media-elements.ts`), so an image URL written in a note
 is never requested by an export, a copy or an AI quote.
 
+**Knowledge pages.** With Knowledge pages ticked (on by default; it needs
+Markdown or provenance to be ticked), the export adds the Knowledge pages
+(`features/prov-export/bulk-knowledge.ts`). Exporting all notes takes every
+page (`provider.listWikiFiles()`); exporting selected notes takes the pages
+whose `derivedFromNotes` names one of them, read from the note index so the
+other pages are not loaded.
+
+`index.jsonld` gets one `Entity` per page, after the notes and before the
+materials. Its `@id` is `graphium:note/<id>` — the IRI a note's
+`knowledgeLinks` line (`dcterms:references`) already points at, in both the
+note's file and the index — so those lines resolve inside the ZIP. Titles are
+not unique, which is why the per-note export's `graphium:wiki/<title>` is not
+used here. The entity carries `graphium:wikiKind`, `graphium:wikiStatus`,
+`graphium:generatedAt` / `graphium:generatedBy`, the semantic fields the
+per-note export uses (`graphium:claimLevel`, `claimRole`, `atomType`,
+`synthesisMode`, `hypothesisStatus`, `confidence`, `topicType`, `theme`),
+`graphium:markdownFile`, `dcterms:created` / `dcterms:modified`, and
+`prov:wasDerivedFrom` for its sources: `derivedFromNotes`,
+`citedKnowledgeIds`, `derivedFromClaims` and `derivedFromChats`, de-duplicated.
+A source that is a material in the media index is written with the material
+row's `@id` (`assetIriOf`, using the index's type): the prefix in a source id
+names the intake route (`document:<fileId>`) and does not always match the
+material's type (`pdf`), so the raw prefix would not join to anything. Other
+sources go through `resolveSourceEntity`. `procedureContext`, rationale,
+Asterism links and the page's edit-history bundle are not exported here.
+
+The export `Collection` keeps `prov:hadMember` for notes only and lists the
+pages in `graphium:knowledgePages`. A page that could not be read or converted
+is listed in `graphium:failed` with `graphium:failedFile: "knowledge"`.
+Without material files, the materials the pages derive from still get a row
+(name and type, no file) with `graphium:notIncluded: "not-selected"`; a note's
+materials are declared in the note's own file, but a page has only the index.
+With material files, those materials are collected like the notes' own, and
+`graphium:usedInNote` names the pages too.
+
 **With materials.** With material files ticked, the export also puts the
 materials the exported notes use into the ZIP (`features/prov-export/bulk-materials.ts`).
 The materials of a note are `collectNoteProvExtras(...).assets` — the same
@@ -1687,6 +1724,62 @@ file lives outside the data folder), `not-read` (over 100 MB, or unreadable
 — `readMediaBytes` returns `undefined` for both), or `too-large` (read after
 the 300 MB total was reached). The ZIP is built in memory and the desktop
 app hands it to Rust in one call, hence the limits.
+
+**Writing to a folder (desktop).** The export window on the desktop app has a
+**Save as** choice: ZIP file (the default, unchanged) or Folder. Folder writes
+the same layout — `index.jsonld`, `notes/`, `plans/`, `knowledge/`,
+`materials/` — as plain files, and material files have no size limit, because
+nothing is held in memory: Rust copies each material straight from `media/`.
+
+The screen never names a filesystem path. Rust keeps one export session at a
+time (`src-tauri/src/export_folder.rs`):
+
+| Command | What it does |
+|---|---|
+| `export_folder_begin` | Opens the folder picker in Rust (a second call while it is open is refused), refuses a place inside the data folder, creates `Graphium-export-<YYYYMMDD-HHMMSS>` and its four subfolders (never reuses an existing folder), and returns a token and the folder's name. A new `begin` replaces a session left open |
+| `export_folder_write_texts` | Writes text files by relative path, at most 200 files and 64 MB per call. A path is `index.jsonld` or one file directly under `notes`, `plans`, `knowledge` or `materials`; the extension must be `.md` / `.jsonld` (`notes`, `knowledge`), `.jsonld` (`plans`) or `.txt` (`materials`). Files are created with `create_new`, so nothing is overwritten and an existing link is not followed. Windows device names (`NUL.md`, `con.jsonld`) are refused on every OS; name length is left to the filesystem |
+| `export_folder_copy_media` | Takes a material id and a name stem. Rust finds the file under `media/` (`find_media_data_file`), opens it without following a link (`O_NOFOLLOW`, `O_NONBLOCK`), and copies the bytes into `materials/<stem>.<the source file's extension>`. An extension that **Open in app** refuses (`BLOCKED_OPEN_EXTS`: scripts, shortcuts, app bundles) gets `.bin` appended, because the copy carries no quarantine mark and a Windows shortcut is resolved as soon as its folder is opened. The copy is a new file with default permissions; the source's mode is not carried over |
+| `export_folder_end` | Closes the session and returns the counts |
+
+All four answer the main window only and need the session's token. The screen
+side is `features/export-bundle/folder-output.ts`: it opens the session first
+(so cancelling the picker does nothing), builds the entries with
+`buildProvZipFiles` — the same function as the ZIP — passing a
+`MaterialReader.place` that calls `export_folder_copy_media`, then writes the
+text files in batches with `index.jsonld` last, and always closes the session.
+With `place`, `collectMaterialFiles` skips the 100 MB / 300 MB limits and puts
+nothing in `binaries`. `assignZipNames` treats titles that differ only in case
+or Unicode normalization as the same name (they are one file on the default
+macOS and Windows filesystems, in a folder and in an extracted ZIP alike). A text file that could not be written is counted in the
+result's failures. Linked materials are still left out.
+
+##### The folder backup (desktop)
+
+The ZIP exports above are built in memory, so they cannot hold a data folder
+with gigabytes of materials. On the desktop app, Settings → Storage →
+**Back up everything to a folder…** copies the data folder as plain files
+instead (`src-tauri/src/backup_folder.rs`, command `backup_to_folder`; the
+screen side is `features/backup-folder/`). The result is a
+`Graphium-backup-<YYYYMMDD-HHMMSS>` folder under the folder the user picks,
+with the same layout as the data folder, so setting it as the data folder
+(`set_graphium_root`) opens it as it is. There is no import step.
+
+| Rule | Detail |
+|---|---|
+| Top level is an allow-list | Only `notes`, `wiki`, `skills`, `media`, `appdata` are copied. Anything else directly under the data folder is left out — including the legacy `server-data` (the sidecar's old data directory, which the migration to `app_config_dir` leaves in place and which can hold a plain-text API key on Windows) |
+| Inside those, everything except a deny-list | `appdata/models` (re-downloadable), `appdata/transcribe-input`, `media/.thumbs`, `appdata/app-heartbeat.json`, `appdata/mcp-write-lock.json` (a copy would look running or locked), `.DS_Store`, and the app's own half-written files (`*.tmp`, `*.tmp-<pid>-<seq>`). `appdata` is copied whole rather than key by key because many keys are primary records (memos, reactions, chats, version snapshots and seals, folder definitions, and `media-index`, which is the only place a material's name, bookmark metadata and OCR text live) |
+| Links and special files are not followed | Symbolic links (files or folders, at any level) and FIFOs, sockets and devices are counted as `skipped`, never opened. Each file is checked again (`symlink_metadata`) right before it is copied, because the walk and the copy can be minutes apart |
+| Failures do not stop the run | A file or folder that cannot be read or written is counted as `failed`; folders nested deeper than 64 levels count as failed too |
+| `manifest.json` is written last | `format: "graphium-backup-folder"`, `version`, `appVersion`, `createdAt`, per-folder `counts`, `files`, `bytes`, `failed` / `failedPaths`, `skipped` / `skippedPaths` (first 50 each) and the `excluded` list. A backup without it was cancelled or did not finish |
+
+Progress goes out as `backup-progress` events (throttled to one per 200 ms);
+`cancel_backup` sets a flag that is checked between files, and a cancelled
+run leaves the partly copied folder in place. Only one run at a time
+(`BACKUP_ALREADY_RUNNING`). The screen shows a run with `failed` or `skipped`
+above zero as incomplete, not as done. Linked materials (files in a
+registered place outside the data folder) and the AI connection settings are
+not in the backup. Files are copied with `fs::copy`, which clones on APFS
+when the destination is on the same volume.
 
 ##### Diagrams
 
@@ -1936,6 +2029,21 @@ Three rules keep the emitted labels usable as graph nodes:
   up with. If the model call fails, the note is saved with the spelling
   pass only. Mapped names replace the span text and step headings;
   attribute spans keep their value and only the key is replaced.
+- **Chat answers go through the same alignment.** A chat answer marks
+  its steps and entities with `[[label:procedure]]` headings and
+  `[[m]] / [[t]] / [[a]] / [[o]]` spans
+  (`src/features/ai-assistant/label-markers.ts`), but the chat model
+  is not given the name inventory. When the answer is inserted into a
+  note, replaces blocks, or becomes a derived note, the client first
+  aligns the names inside the markers (`alignAnswerMarkdown`,
+  `src/features/url-to-prov/markdown-label-alignment.ts`) through the
+  same queue and both passes; fenced code is left alone and only a
+  marker whose whole text matches is rewritten. Answers without markers
+  skip it, the model is called only when a new name has existing names
+  of the same kind to compare with, and the insertion does not wait
+  longer than 20 seconds (it then goes in unaligned). The chat prompt
+  also asks the model to reuse the names in the user's own past
+  procedures when they appear in the context or tool results.
 
 One source becomes **one note**. The prompt asks for a single connected
 DAG per document, so a paper that describes several synthesis routes
@@ -4882,7 +4990,25 @@ The same `src/` tree is built four different ways.
   filesystem path. With a `remember_key` (lowercase letters only; Word
   export passes `word`), Rust opens the dialog in the folder last saved to
   for that key and records the folder in `save-dirs.json` under
-  `app_config_dir`; the path is never returned to JavaScript. **Open in app** on a document material goes through
+  `app_config_dir`; the path is never returned to JavaScript.
+  The export to a folder follows the same rule with a session: the picker
+  runs in Rust, and JavaScript can then only name `index.jsonld` or a file
+  directly under one of four fixed subfolders with a `.md`, `.jsonld` or
+  `.txt` extension, and a material by id. It cannot choose where the folder
+  is, write outside it, overwrite a file, or put a script there under a name
+  of its choosing; a material keeps the extension it was stored with, except
+  that a runnable one gets `.bin` appended.
+  The folder backup follows the same rule: `backup_to_folder` takes no path,
+  opens the folder picker in Rust, answers the main window only, creates a
+  new folder (never writes into an existing one) and refuses a destination
+  inside the data folder. What it reads is bounded by the allow-list above,
+  so pointing the data folder somewhere else first (`set_graphium_root`)
+  does not turn it into a way to copy an arbitrary folder; it never follows a
+  symbolic link out of the data folder. It assumes the data folder holds no
+  secrets — API keys and tokens stay in the keychain, `app_config_dir` or
+  localStorage — so a new store that keeps a secret under `appdata` must be
+  added to the backup's deny-list.
+  **Open in app** on a document material goes through
   `open_media_in_app`, which takes only a material id and its display
   name: Rust resolves the file under `media/`, writes an **editable copy**
   to `appdata/opened/<fileId>/<display name>` (path separators and
@@ -5668,8 +5794,13 @@ the same order (`hasHeadingLanguageMismatch`, `findMergedParallelSteps`,
 same nudge text once (`NEEDS_REVISION`); the next submission is saved as is, so there
 is at most one extra round, like the route's single retry. Names are aligned to the
 vault's spelling (`alignBySpelling` + `applyLabelMapping`, stage 1 of
-`alignExtractedBlocks`); the AI stage 2 is not run, since the prompt already carries
-the existing names. The note is built by `buildProvNoteDocument` (sources: `sourceUrl`
+`alignExtractedBlocks`). Stage 2 runs on the client's model: when names are still new
+and existing names of the same kind exist (`hasAlignWork`), nothing is saved yet and the
+client gets `NEEDS_NAME_ALIGNMENT` with the app's `LABEL_ALIGNER_SYSTEM_PROMPT` and
+NEW / EXISTING lists once; the answer is stored on the task (`pendingOutput`), and the
+client resubmits only `nameMapping`, which goes through `parseLabelAlignerOutput` (listed
+names only, no qualifier dropping, no cross-script step mapping) before it is merged
+with the stage-1 mapping. A resubmission without `nameMapping` saves with stage 1 only. The note is built by `buildProvNoteDocument` (sources: `sourceUrl`
 / `sourcePdfFileId` / `sourceDocumentFileId`; a note source gets a leading `Source:`
 paragraph with an `@` link instead), filed by `buildGeneratedNoteFolders` (the
 procedure folder, the material's own folders and the optional `folder`), stamped with
@@ -5955,9 +6086,9 @@ Key pieces:
   re-materialized into the personal copy
 
 The Library mirrors the personal side's left navigation: alongside
-Notes / Knowledge / Assets it has **Labels** and **Processes** tabs
-that reuse the personal `LabelGalleryView` / `ProcessGalleryView`
-components as-is. Since a shared entry is a manifest, not a body,
+Notes / Knowledge / Assets it has a **Steps** tab that reuses the
+personal `StepsHubView` as-is — the per-note flows (`ProcessGalleryView`)
+and, as tabs inside it, the labels by kind (`LabelGalleryView`). Since a shared entry is a manifest, not a body,
 these tabs are backed by a small local-only cache
 (`src/features/sharing/shared-projection.ts`, DATA_MODEL.md §7.6) built
 by riding the existing body-read path (the lexical sync lane) instead
@@ -6765,8 +6896,11 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   only the resource that `tool`'s own definition declares in
   `_meta.ui.resourceUri`: a saved chat (which may come from someone else's
   note) cannot make the app read an arbitrary `ui://` resource (403 when it
-  differs). Both panel routes honor the chat's disabled servers
-  (`disabled_tools` in the body; a disabled server is 404) and reject
+  differs). Both panel routes use the same server list as the chat: a server
+  that is switched off in Settings, or not registered, is 404.
+  `disabled_tools` in the body only hides Registry servers; it is left over
+  from the removed Registry tool switches, so it never hides a server
+  registered by hand under the same name. Both routes also reject
   non-string or over-long names; tool names are looked up as own properties
   only. The response also lists that server's tools (`name`, `title`,
   `readOnly`, `visibility`, `takesUrl`, `fingerprint`) for the approval

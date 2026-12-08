@@ -114,6 +114,50 @@ describe("no-write-on-open: メインエディタ", () => {
     expect(updateAt).toBeGreaterThan(saveAt);
   });
 
+  it("flushPending: 書かないと決まった枝は、最後に書けた文書（sharedRef・片付け済み）を列の結果にする", () => {
+    // 取り置いた素の文書（captureDocument の結果。sharedRef も noteLinks の片付けも無く、時刻は
+    // 新しい）を「保存済み」として列に載せると、同じノートを開く側がそれを採り、次の保存で
+    // 保存先から sharedRef を落としうる
+    const flush = bodyBetween("const flushPending = useCallback", "// ── オートセーブ ──");
+    // 何を載せるかは skippedFlushResult が決める（挙動のテストは skipped-flush-result.test.ts）
+    const skipAt = flush.indexOf("if (!(await ready)) {");
+    const resultAt = flush.indexOf("return skippedFlushResult({", skipAt);
+    expect(skipAt).toBeGreaterThan(-1);
+    expect(resultAt).toBeGreaterThan(skipAt);
+    expect(resultAt).toBeLessThan(flush.indexOf("finishDocument("));
+    const resultArgs = flush.slice(resultAt, flush.indexOf("});", resultAt));
+    // 取り置いた文書は、書けた保存の来歴へ差し替えてから渡す（古い来歴のまま列に載せない）
+    expect(resultArgs).toContain("captured: withSavedProvenance(captured),");
+    expect(resultArgs).toContain("sharedRef,");
+    expect(resultArgs).toContain("lastWritten: lastWrittenDocRef.current,");
+    expect(resultArgs).toContain("lastSavedForm: lastSavedFormRef.current,");
+    expect(flush).not.toContain("return captured;");
+    expect(flush).not.toContain("return withSavedProvenance(captured);");
+    // handleSave が控えるのは、sharedRef を足して片付けたあとの、書いたそのままの doc
+    const save = bodyBetween("const handleSave = useCallback", "const flushPending = useCallback");
+    const pruneAt = save.indexOf("const doc = pruneNoteLinksForWrite(unprunedDoc);");
+    const writeAt = save.indexOf("if (!(await saveDoc(doc)))");
+    const keepAt = save.indexOf("lastWrittenDocRef.current = doc;");
+    // 書けなかった枝（return false）より後ろ、「最後に保存先にあった形」を進めるのと同じ枝で控える
+    const failReturnAt = save.indexOf("return false;", writeAt);
+    expect(failReturnAt).toBeGreaterThan(writeAt);
+    expect(keepAt).toBeGreaterThan(failReturnAt);
+    expect(keepAt).toBeLessThan(save.indexOf("lastSavedFormRef.current = form;"));
+    expect(save).toContain("? { ...baseDoc, sharedRef: sharedRefState }");
+    expect(pruneAt).toBeGreaterThan(-1);
+    expect(writeAt).toBeGreaterThan(pruneAt);
+    expect(keepAt).toBeGreaterThan(writeAt);
+    // 書き出しが書けたときも同じく控える
+    const flushWriteAt = flush.indexOf("onSave(target, doc, { unmounting: true })");
+    // 書けなかった枝（throw）より後ろ
+    const flushFailAt = flush.indexOf('throw new Error("アンマウント時の書き出しに失敗");', flushWriteAt);
+    expect(flushFailAt).toBeGreaterThan(flushWriteAt);
+    expect(flush.indexOf("lastWrittenDocRef.current = doc;")).toBeGreaterThan(flushFailAt);
+    // 共有・提案の保存（saveDocTracked）も、書けたときだけ控える
+    const tracked = bodyBetween("const saveDocTracked = useCallback", "const pruneNoteLinksForWrite = useCallback");
+    expect(tracked).toContain("if (ok) lastWrittenDocRef.current = doc;");
+  });
+
   it("flushPending: 開いたまま・アンマウント時の書き出しでも、同じなら onSave を呼ばない", () => {
     const body = bodyBetween("const flushPending = useCallback", "// ── オートセーブ ──");
     const compareAt = body.indexOf("if (buildSavedForm(unprunedDoc) === lastSavedFormRef.current) return unprunedDoc;");

@@ -406,6 +406,8 @@ It aligns in two passes.
 
 When you select several materials and extract them together, alignment still runs one paper at a time, so a later paper uses the names an earlier one ended up with. If the AI call in the second pass fails, extraction does not stop; the note is saved with the first pass only. A Japanese heading is never mapped to an English name (headings stay in the note's language).
 
+Answers from the AI chat go through the same alignment. When you press **Insert into note**, **Replace in note** or **Derive as note**, the steps, materials, tools, outputs and parameters the answer labels take the names already in your notes, the same way **Make an experiment plan** does. The button shows a spinner while this runs. An answer with no labels goes in as it is, and if the AI takes longer than 20 seconds the answer goes in without the second pass.
+
 How much this aligns is in the [evaluation record](/evaluations/papers-to-procedures).
 
 ## Reading text from images (OCR) <Badge type="tip" text="Added in v0.21.0 (2026-07-26)" />

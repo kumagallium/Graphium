@@ -72,6 +72,22 @@ describe("assignZipNames", () => {
     expect(names.get("id-2")).toBe("Note B.md");
   });
 
+  it("大文字小文字・正規化だけが違う題も衝突として扱う（展開先で同じファイルになるため）", () => {
+    const names = assignZipNames(
+      [
+        { id: "id-1", title: "Note" },
+        { id: "id-2", title: "note" },
+        { id: "id-3", title: "が" },
+        { id: "id-4", title: "か\u3099" },
+      ],
+      ".md",
+    );
+    expect(names.get("id-1")).toBe("Note.md");
+    expect(names.get("id-2")).toBe("note-id-2.md");
+    expect(names.get("id-3")).toBe("が.md");
+    expect(names.get("id-4")).toBe("か\u3099-id-4.md");
+  });
+
   it("同名衝突時は 2 件目以降に id サフィックスを付ける", () => {
     const names = assignZipNames(
       [

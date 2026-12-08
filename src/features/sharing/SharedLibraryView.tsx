@@ -44,14 +44,14 @@ import { buildSharedCitationLink } from "./citation-link";
 import {
   buildReverseLinks,
   buildSharedProcessIndex,
-  countProjectedLabelNotes,
+  buildSharedPseudoIndex,
   countProjectedProcessNotes,
   useSharedProjection,
   type SharedReverseLinks,
 } from "./shared-projection";
 import { SharedEntryComments } from "./SharedEntryComments";
-import { SharedLabelsTab, SharedProjectionHint } from "./SharedLabelsTab";
-import { ProcessGalleryView } from "../network-graph/ProcessGalleryView";
+import { SharedProjectionHint } from "./SharedProjectionHint";
+import { StepsHubView, FLOWS_KIND } from "../network-graph/StepsHubView";
 import { readSeenStore } from "./shared-seen";
 import { useT } from "../../i18n";
 import { confirmAction } from "../../ui/confirm-dialog";
@@ -122,8 +122,10 @@ type Props = {
   readEntryBody?: (
     entry: SharedEntry,
   ) => Promise<{ body: Uint8Array; verified: boolean }>;
-  /** 初期表示タブ（既定 "note"） */
+  /** 初期表示タブ（既定 "note"）。"labels" はステップのタブに読み替える */
   initialTab?: SharedLibraryTab;
+  /** ステップのタブで最初に開く見方（流れ / ラベルの種類 "material" など。既定は流れ） */
+  initialStepsKind?: string;
   /**
    * 開くタブの依頼。画面を開いたまま左ナビの別タブの共有フォルダ行を押しても切り替わるよう、
    * initialTab（初期値にしか効かない）とは別に持つ。同じタブをもう一度押しても効くよう、
@@ -172,10 +174,10 @@ const TAB_ORDER: { tab: SharedLibraryTab; labelKey: string; types: SharedEntryTy
   { tab: "note", labelKey: "library.tab.note", types: ["note"] },
   { tab: "knowledge", labelKey: "library.tab.knowledge", types: ["knowledge"] },
   { tab: "asset", labelKey: "library.tab.asset", types: ["reference", "data-manifest"] },
-  // ラベル / プロセスは共有ノートの投影から描くタブ。エントリ種別を持たないので
+  // ステップは共有ノートの投影から描くタブ。エントリ種別を持たないので
   // types は空にする（entriesByTab / activeErrors の対象外になる）。
-  // 並びは個人側の左ナビ（素材 → ラベル → プロセス）の鏡にする。
-  { tab: "labels", labelKey: "library.tab.labels", types: [] },
+  // ラベルは個人側と同じく、このタブの中の見方（インプット・ツール…）に畳んだ（2026-12-08）。
+  // "labels" の依頼（古い保存値・左ナビの以前の行）はこのタブに読み替える
   { tab: "process", labelKey: "library.tab.process", types: [] },
   // テンプレートは「記録」ではなく雛形なので、記録系（ノート〜プロセス）の後ろに置く
   { tab: "template", labelKey: "library.tab.template", types: ["template"] },
@@ -213,6 +215,7 @@ export function SharedLibraryView({
   diagnose,
   readEntryBody,
   initialTab = "note",
+  initialStepsKind,
   tabRequest,
   hideTabs = false,
   scopeRequest,
@@ -221,7 +224,15 @@ export function SharedLibraryView({
   onOpenNoteList,
 }: Props) {
   const uiT = useT();
-  const [activeTab, setActiveTab] = useState<SharedLibraryTab>(initialTab);
+  const [activeTab, setActiveTabRaw] = useState<SharedLibraryTab>(
+    initialTab === "labels" ? "process" : initialTab,
+  );
+  // ラベルのタブは無くした。来た依頼はステップのタブに読み替える
+  const setActiveTab = useCallback((tab: SharedLibraryTab) => {
+    setActiveTabRaw(tab === "labels" ? "process" : tab);
+  }, []);
+  // ステップのタブの中の見方（流れ / ラベルの種類）。タブを行き来しても覚えておく
+  const [stepsKind, setStepsKind] = useState<string>(initialStepsKind ?? FLOWS_KIND);
   // 反映済みの依頼の nonce。マウント時の依頼もここで反映する
   const appliedTabNonceRef = useRef<number | null>(null);
   useEffect(() => {
@@ -350,6 +361,11 @@ export function SharedLibraryView({
   // プロセスタブに渡す ProcessIndex。毎レンダーで作り直すと ProcessGalleryView 内の
   // フローが作り直されて重いので、投影が変わったときだけ組み立てる
   const sharedProcessIndex = useMemo(() => buildSharedProcessIndex(projection), [projection]);
+  // ステップのタブの見方（ラベルの種類）に渡す擬似 index。共有 id をノート id として使う
+  const sharedPseudoIndex = useMemo(
+    () => buildSharedPseudoIndex(projection, entriesByTab.note),
+    [projection, entriesByTab],
+  );
 
   // 「更新あり」「新着コメント N」の判定に使う控え。localStorage 読み出しなので
   // 行ごとではなくここで 1 回だけ取り、記録されたら取り直す
@@ -412,9 +428,9 @@ export function SharedLibraryView({
     for (const { tab } of TAB_ORDER) {
       out[tab] = entriesByTab[tab].length;
     }
-    // 件数の意味が他タブと違う: ラベルを持つ共有ノート数 / 手順を持つ共有ノート数。
+    // 件数の意味が他タブと違う: 手順を持つ共有ノート数。
     // まだ本文を読めていないノートは 0 に見える（読めた分だけ増えていく）
-    out.labels = countProjectedLabelNotes(projection, sharedNoteIds);
+    out.labels = 0;
     out.process = countProjectedProcessNotes(projection, sharedNoteIds);
     return out;
   }, [entriesByTab, projection, sharedNoteIds]);
@@ -693,44 +709,34 @@ export function SharedLibraryView({
           </div>
         )}
 
-        {activeTab === "labels" ? (
-          <div
-            className="flex-1 min-h-0 flex flex-col overflow-hidden"
-            data-testid="shared-library-tab-labels"
-          >
-            <SharedLabelsTab
-              projection={projection}
-              entries={entriesByTab.note}
-              onNavigateNote={openSharedNote}
-              onOpenNoteList={onOpenNoteList}
-            />
-          </div>
-        ) : activeTab === "process" ? (
+        {activeTab === "process" ? (
           <div
             className="flex-1 min-h-0 flex flex-col overflow-hidden"
             data-testid="shared-library-tab-process"
           >
-            {/* ラベルタブと同じ説明バー（共有操作が無いことの説明はここでも同じ） */}
-            <SharedProjectionHint
-              text={uiT("library.processHint")}
-              onOpenNoteList={onOpenNoteList}
+            {/* 個人側と同じステップの画面（流れ ＋ ラベルの種類のタブ）。題はライブラリのタブが示し、
+                戻る導線もライブラリのタブが担うので出さない */}
+            <StepsHubView
+              processIndex={sharedProcessIndex}
+              noteIndex={sharedPseudoIndex}
+              kind={stepsKind}
+              onChangeKind={setStepsKind}
+              hideTitle
+              forkLabel={uiT("library.forkToNotes")}
+              topSlot={
+                // 共有操作が無いことの説明（ノートを共有すれば出る、という仕組みを伝える）
+                <SharedProjectionHint text={uiT("library.processHint")} onOpenNoteList={onOpenNoteList} />
+              }
+              flowsEmpty={
+                // 本文をまだ読めていない間もここに来る（読めた分から増えていく）ので、
+                // 個人側の process.empty ではなく共有側の言い方にする
+                <div className="flex-1 overflow-auto px-6 py-10 text-center text-xs text-muted-foreground">
+                  {uiT("library.empty.process")}
+                </div>
+              }
+              onNavigateNote={openSharedNote}
+              onForkProcess={forkProcessNote}
             />
-            {sharedProcessIndex.processes.length === 0 ? (
-              // 本文をまだ読めていない間もここに来る（読めた分から増えていく）ので、
-              // 個人側の process.empty ではなく共有側の言い方にする
-              <div className="flex-1 overflow-auto px-6 py-10 text-center text-xs text-muted-foreground">
-                {uiT("library.empty.process")}
-              </div>
-            ) : (
-              <ProcessGalleryView
-                processIndex={sharedProcessIndex}
-                hideBack
-                onBack={onBack}
-                forkLabel={uiT("library.forkToNotes")}
-                onNavigateNote={openSharedNote}
-                onForkProcess={forkProcessNote}
-              />
-            )}
           </div>
         ) : (
           <SharedLibraryTable

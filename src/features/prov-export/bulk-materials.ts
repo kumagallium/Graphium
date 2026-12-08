@@ -35,9 +35,15 @@ export type MaterialReader = {
   readBytes(entry: MediaIndexEntry, maxBytes: number): Promise<Uint8Array | undefined>;
   /** OCR 以外の読み取った文字（音声の文字起こし・会話の本文）。無ければ null / undefined */
   readText?(entry: MediaIndexEntry): Promise<string | null | undefined>;
+  /**
+   * 実体を書き出し先へ直接置き、置いたパスと大きさを返す（フォルダへの書き出し用）。置けなければ undefined。
+   * あるときは上限を見ず、readBytes の代わりにこれを呼ぶ（実体をメモリに載せない）
+   */
+  place?(entry: MediaIndexEntry, base: string): Promise<{ file: string; bytes: number } | undefined>;
 };
 
-export type MaterialNotIncluded = "url" | "linked" | "too-large" | "not-read";
+/** "not-selected": 素材のファイルを選ばずに書き出した（ナレッジが元にした素材の名前と種類だけ載せる） */
+export type MaterialNotIncluded = "url" | "linked" | "too-large" | "not-read" | "not-selected";
 
 export type MaterialRow = {
   entry: MediaIndexEntry;
@@ -55,6 +61,9 @@ export type MaterialFiles = {
   texts: Map<string, string>;
   /** 入れられなかった素材の数（URL のブックマークは数えない。もともと実体が無い） */
   skipped: number;
+  /** reader.place で置いた素材の数と合計バイト数（place が無いときは 0） */
+  placed: number;
+  placedBytes: number;
 };
 
 const MIME_EXT: Record<string, string> = {
@@ -106,6 +115,8 @@ export async function collectMaterialFiles(
   const usedNames = new Set<string>();
   let total = 0;
   let skipped = 0;
+  let placed = 0;
+  let placedBytes = 0;
 
   const uniqueBase = (fileId: string) => {
     const base = materialBase(fileId);
@@ -156,6 +167,24 @@ export async function collectMaterialFiles(
       }
       continue;
     }
+    // 書き出し先へ直接置くとき: 大きさの上限は無い（メモリに載せないため）
+    if (reader.place) {
+      let out: { file: string; bytes: number } | undefined;
+      try {
+        out = await reader.place(entry, base);
+      } catch {
+        out = undefined;
+      }
+      if (!out) {
+        row.notIncluded = "not-read";
+        skipped++;
+        continue;
+      }
+      row.file = out.file;
+      placed++;
+      placedBytes += out.bytes;
+      continue;
+    }
     const budget = Math.min(MATERIAL_MAX_BYTES, MATERIALS_TOTAL_MAX_BYTES - total);
     if (budget <= 0) {
       row.notIncluded = "too-large";
@@ -179,7 +208,7 @@ export async function collectMaterialFiles(
     total += bytes.length;
   }
   onProgress?.(count, count);
-  return { rows, binaries, texts, skipped };
+  return { rows, binaries, texts, skipped, placed, placedBytes };
 }
 
 /** index.jsonld に足す素材の行（各ノートの .jsonld の素材 Entity と同じ @id） */

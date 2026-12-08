@@ -20,6 +20,8 @@ export type ExportDialogProps = {
   estimateMaterials: () => Promise<number>;
   /** 書き出す */
   onExport: (options: BundleOptions, onProgress: (p: BundleProgress) => void) => Promise<BundleResult>;
+  /** フォルダへ書き出せるか（デスクトップ版だけ）。true のとき「保存の形」を選べる */
+  canWriteFolder?: boolean;
 };
 
 /** バイト数を読みやすく */
@@ -30,7 +32,14 @@ function formatBytes(n: number): string {
   return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`;
 }
 
-export function ExportDialog({ open, onClose, count, estimateMaterials, onExport }: ExportDialogProps) {
+const PROGRESS_KEYS = {
+  notes: "exportBundle.progressNotes",
+  knowledge: "exportBundle.progressKnowledge",
+  materials: "exportBundle.progressMaterials",
+  writing: "exportBundle.progressWriting",
+} as const;
+
+export function ExportDialog({ open, onClose, count, estimateMaterials, onExport, canWriteFolder = false }: ExportDialogProps) {
   const t = useT();
   const [options, setOptions] = useState<BundleOptions>(() => loadExportOptions());
   const [materialCount, setMaterialCount] = useState<number | null>(null);
@@ -58,17 +67,23 @@ export function ExportDialog({ open, onClose, count, estimateMaterials, onExport
     };
   }, [open]);
 
+  // フォルダを選べない環境では、覚えていた選択に関わらず ZIP
+  const folder = canWriteFolder && options.output === "folder";
   const nothing = !options.markdown && !options.prov && !options.materials;
 
   const run = async () => {
     setBusy(true);
     setResult(null);
     setError(null);
-    saveExportOptions(options);
+    const effective: BundleOptions = { ...options, output: folder ? "folder" : "zip" };
+    saveExportOptions(effective);
     try {
-      setResult(await onExport(options, setProgress));
+      const r = await onExport(effective, setProgress);
+      // フォルダ選択をやめたときは何も出さない
+      if (!r.cancelled) setResult(r);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      const message = e instanceof Error ? e.message : String(e);
+      setError(message.includes("EXPORT_DEST_INSIDE_ROOT") ? t("exportBundle.errorInsideRoot") : message);
     } finally {
       setBusy(false);
       setProgress(null);
@@ -79,19 +94,20 @@ export function ExportDialog({ open, onClose, count, estimateMaterials, onExport
     if (!busy) onClose();
   };
 
-  const toggle = (key: keyof BundleOptions) => (e: React.ChangeEvent<HTMLInputElement>) =>
+  const toggle = (key: "markdown" | "prov" | "knowledge" | "materials") => (e: React.ChangeEvent<HTMLInputElement>) =>
     setOptions((o) => ({ ...o, [key]: e.target.checked }));
 
-  const rows: { key: keyof BundleOptions; label: string; hint: string }[] = [
+  const rows: { key: "markdown" | "prov" | "knowledge" | "materials"; label: string; hint: string }[] = [
     { key: "markdown", label: t("exportBundle.markdown"), hint: t("exportBundle.markdownHint") },
     { key: "prov", label: t("exportBundle.prov"), hint: t("exportBundle.provHint") },
+    { key: "knowledge", label: t("exportBundle.knowledge"), hint: t("exportBundle.knowledgeHint") },
     {
       key: "materials",
       label:
         materialCount == null
           ? t("exportBundle.materials")
           : t("exportBundle.materialsCount", { count: String(materialCount) }),
-      hint: t("exportBundle.materialsHint"),
+      hint: t(folder ? "exportBundle.materialsHintFolder" : "exportBundle.materialsHint"),
     },
   ];
 
@@ -119,12 +135,32 @@ export function ExportDialog({ open, onClose, count, estimateMaterials, onExport
             </label>
           ))}
         </div>
-        <p className="text-xs text-muted-foreground">{t("exportBundle.indexNote")}</p>
+        {canWriteFolder && (
+          <fieldset className="space-y-1" disabled={busy}>
+            <legend className="text-xs text-muted-foreground mb-1">{t("exportBundle.outputLabel")}</legend>
+            {(["zip", "folder"] as const).map((v) => (
+              <label key={v} className="flex items-start gap-2 cursor-pointer">
+                <input
+                  type="radio"
+                  name="export-output"
+                  checked={(folder ? "folder" : "zip") === v}
+                  onChange={() => setOptions((o) => ({ ...o, output: v }))}
+                  className="mt-0.5 accent-primary"
+                />
+                <span className="text-sm text-foreground">
+                  <span className="block">{t(v === "zip" ? "exportBundle.outputZip" : "exportBundle.outputFolder")}</span>
+                  {v === "folder" && <span className="block text-xs text-muted-foreground">{t("exportBundle.outputFolderHint")}</span>}
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        )}
+        <p className="text-xs text-muted-foreground">{t(folder ? "exportBundle.indexNoteFolder" : "exportBundle.indexNote")}</p>
         {busy && (
           <p role="status" className="text-xs text-muted-foreground flex items-center gap-1">
             <Loader2 size={12} className="animate-spin" />
             {progress
-              ? t(progress.phase === "notes" ? "exportBundle.progressNotes" : "exportBundle.progressMaterials", {
+              ? t(PROGRESS_KEYS[progress.phase], {
                   done: String(progress.done),
                   total: String(progress.total),
                 })
@@ -135,7 +171,10 @@ export function ExportDialog({ open, onClose, count, estimateMaterials, onExport
           <p role="status" className="text-xs text-muted-foreground flex items-start gap-1">
             <CheckCircle size={12} className="mt-0.5 shrink-0 text-green-600" />
             <span>
-              {t("exportBundle.done", { count: String(result.notes) })}
+              {result.folderName && t("exportBundle.doneFolder", { folder: result.folderName }) + " "}
+              {result.knowledge > 0
+                ? t("exportBundle.doneWithKnowledge", { count: String(result.notes), knowledge: String(result.knowledge) })
+                : t("exportBundle.done", { count: String(result.notes) })}
               {result.materials > 0 &&
                 " " + t("exportBundle.doneMaterials", { count: String(result.materials), size: formatBytes(result.materialBytes) })}
               {result.skippedMaterials > 0 && " " + t("exportBundle.doneSkipped", { count: String(result.skippedMaterials) })}

@@ -18,8 +18,8 @@ export type ChatMcpServers = {
 };
 
 /**
- * server_names（許可リスト）/ disabled_tools（除外リスト）は Registry 由来・手動登録の
- * 両方に同じ規約で適用する。パネル用ルートでは省く。
+ * server_names（許可リスト）は Registry 由来・手動登録の両方に適用する。
+ * disabled_tools（除外リスト）は Registry 由来にだけ適用する（手動登録は設定のスイッチで決まる）。
  */
 export async function buildChatMcpServers(
   c: Context,
@@ -49,8 +49,12 @@ export async function buildChatMcpServers(
     }));
 
   // (2) ユーザーが直接登録した MCP サーバー（stdio / remote）。
+  // disabled_tools は効かせない。あれは「レジストリのツール」のオン/オフの名残で、切り替えの画面は
+  // #417 で無くなった。同名の手動登録まで隠すと、設定ではオンでつながるのにチャットやノートの
+  // ブロックで「server not found」になり、利用者には直す手段が無い。手動登録の有効・無効は設定のスイッチで決まる
+  const passesManualFilter = (name: string): boolean => !filter.none && (!allowedNames || allowedNames.has(name));
   const manualEndpoints: MCPServerInfo[] = manualServers
-    .filter((s) => passesFilter(s.name))
+    .filter((s) => passesManualFilter(s.name))
     .map((s): MCPServerInfo =>
       s.type === "stdio"
         ? { id: s.id, type: "stdio", name: s.name, command: s.command, args: s.args, env: s.env, ...(s.cwd ? { cwd: s.cwd } : {}) }

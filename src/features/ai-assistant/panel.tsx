@@ -75,12 +75,12 @@ type AiAssistantPanelProps = {
   onStop?: () => void;
   /** 指定メッセージまで（含む）を引き継いだ新チャットに分岐する */
   onForkChat?: (index: number) => void;
-  /** AI 回答をスコープ内にブロックとして挿入する */
-  onInsertToScope?: (markdown: string) => void;
-  /** AI 回答で対象ブロックを置換する */
-  onReplaceBlocks?: (markdown: string) => void;
+  /** AI 回答をスコープ内にブロックとして挿入する（名前を書庫に寄せる間は Promise が待つ） */
+  onInsertToScope?: (markdown: string) => void | Promise<void>;
+  /** AI 回答で対象ブロックを置換する（同上） */
+  onReplaceBlocks?: (markdown: string) => void | Promise<void>;
   /** 別ノートとして派生する（従来の buildAiDerivedDocument 動作） */
-  onDeriveNote?: (question: string, answer: string) => void;
+  onDeriveNote?: (question: string, answer: string) => void | Promise<void>;
   /** 回答の提案から計画ノート（振る条件の表）と行ごとの工程ノートを作る */
   onCreatePlanNote?: (question: string, answer: string) => void;
   /**
@@ -593,7 +593,7 @@ export function AiAssistantPanel({
                     ? () => {
                         const userMsg = messages[i - 1];
                         if (userMsg?.role === "user") {
-                          onDeriveNote(userMsg.content, msg.content);
+                          return onDeriveNote(userMsg.content, msg.content);
                         }
                       }
                     : undefined
@@ -856,15 +856,15 @@ export function ChatBubble({
   onKeepAppPanel?: (panel: ChatAppPanel) => Promise<void>;
   /** AI 実行中（編集・再実行・分岐を無効化する） */
   busy?: boolean;
-  onInsert?: (markdown: string) => void;
-  onReplace?: (markdown: string) => void;
+  onInsert?: (markdown: string) => void | Promise<void>;
+  onReplace?: (markdown: string) => void | Promise<void>;
   /** user メッセージを編集して再実行する（それ以降の会話は破棄される） */
   onEditResend?: (newText: string) => void;
   /** この回答を破棄して同じ質問で生成し直す */
   onRegenerate?: () => void;
   /** このメッセージまでを引き継いだ新チャットに分岐する */
   onFork?: () => void;
-  onDerive?: () => void;
+  onDerive?: () => void | Promise<void>;
   /** この回答の提案から計画ノート＋工程ノートを作る */
   onMakePlan?: () => void;
   /** この回答をナレッジ層の「回答」ページとして保存する。成功したら新規ページ id を返す */
@@ -896,6 +896,16 @@ export function ChatBubble({
   );
   const isUser = message.role === "user";
   const hasMakeKnowledge = !!onGenerateKnowledgeCandidates;
+  // 「置き換え」「ノートに挿入」を押してから入るまで（名前を書庫に寄せている間）。二度押しを止める
+  const [applying, setApplying] = useState<null | "insert" | "replace" | "derive">(null);
+  const runApply = (kind: "insert" | "replace" | "derive", fn: () => void | Promise<void>) => {
+    if (applying) return;
+    setApplying(kind);
+    Promise.resolve()
+      .then(fn)
+      .catch((err) => console.warn("[chat] 回答をノートに入れられなかった", err))
+      .finally(() => setApplying(null));
+  };
   // user メッセージの編集状態（編集&再実行）
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
@@ -1125,28 +1135,34 @@ export function ChatBubble({
           <div className="flex gap-1 flex-wrap">
             {onReplace && (
               <button
-                onClick={() => onReplace(message.content)}
-                className="flex items-center gap-1 px-1.5 py-0.5 text-xs text-blue-600 hover:text-blue-700 rounded hover:bg-blue-50 transition-colors font-medium"
+                onClick={() => runApply("replace", () => onReplace(message.content))}
+                disabled={applying !== null}
+                aria-busy={applying === "replace"}
+                className="flex items-center gap-1 px-1.5 py-0.5 text-xs text-blue-600 hover:text-blue-700 rounded hover:bg-blue-50 transition-colors font-medium disabled:opacity-60 disabled:cursor-default"
               >
-                <Replace size={10} />
+                {applying === "replace" ? <Loader2 size={10} className="animate-spin" /> : <Replace size={10} />}
                 {t("aiChat.replaceInNote")}
               </button>
             )}
             {onInsert && (
               <button
-                onClick={() => onInsert(message.content)}
-                className="flex items-center gap-1 px-1.5 py-0.5 text-xs text-muted-foreground hover:text-foreground rounded hover:bg-muted transition-colors"
+                onClick={() => runApply("insert", () => onInsert(message.content))}
+                disabled={applying !== null}
+                aria-busy={applying === "insert"}
+                className="flex items-center gap-1 px-1.5 py-0.5 text-xs text-muted-foreground hover:text-foreground rounded hover:bg-muted transition-colors disabled:opacity-60 disabled:cursor-default"
               >
-                <FileDown size={10} />
+                {applying === "insert" ? <Loader2 size={10} className="animate-spin" /> : <FileDown size={10} />}
                 {t("aiChat.insertToNote")}
               </button>
             )}
             {onDerive && (
               <button
-                onClick={onDerive}
-                className="flex items-center gap-1 px-1.5 py-0.5 text-xs text-muted-foreground hover:text-foreground rounded hover:bg-muted transition-colors"
+                onClick={() => runApply("derive", onDerive)}
+                disabled={applying !== null}
+                aria-busy={applying === "derive"}
+                className="flex items-center gap-1 px-1.5 py-0.5 text-xs text-muted-foreground hover:text-foreground rounded hover:bg-muted transition-colors disabled:opacity-60 disabled:cursor-default"
               >
-                <FilePlus size={10} />
+                {applying === "derive" ? <Loader2 size={10} className="animate-spin" /> : <FilePlus size={10} />}
                 {t("aiChat.deriveAsNote")}
               </button>
             )}

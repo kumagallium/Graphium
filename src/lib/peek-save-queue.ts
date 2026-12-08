@@ -103,6 +103,13 @@ export function pendingPeekSave(noteId: string): Promise<PeekSaveOutcome> | null
 export type LivePeek = {
   /** 保存にまだ渡していない編集があるか */
   hasUnsaved: () => boolean;
+  /**
+   * 保存に渡したが、書けたかどうかがまだ分からない編集があるか（メインエディタのふだんの自動保存が
+   * 書き込み中）。その保存が「書かなかった」で戻ると編集が残るので、書き出させる側はこれがある
+   * ときも flush を呼ぶ（書けていたなら flush は何も書かない）。未保存があるかの答え
+   * （hasPendingPeekEdits）には入れない
+   */
+  hasUndecided?: () => boolean;
   /** 未保存の編集を今すぐ保存の列に渡す（自動保存のタイマーは止める） */
   flush: () => void;
   /**
@@ -378,7 +385,7 @@ export function applyLiveExternalDocDetailed(
 
 function flushLivePeeks(noteId: string): Promise<PeekSaveOutcome> | null {
   for (const peek of livePeeks.get(noteId) ?? []) {
-    if (peek.hasUnsaved()) peek.flush();
+    if (peek.hasUnsaved() || peek.hasUndecided?.()) peek.flush();
   }
   return pendingPeekSave(noteId);
 }

@@ -218,7 +218,7 @@ describe("外部 URL への要求", () => {
     const sensor = installSrcSensor();
     const recorder = recordCreatedTags();
     cleanups.push(sensor.restore, recorder.restore);
-    const result = await exportBundle(provider, "all", { markdown: true, prov: true, materials: true });
+    const result = await exportBundle(provider, "all", { markdown: true, prov: true, knowledge: false, materials: true });
     recorder.restore();
     sensor.restore();
 

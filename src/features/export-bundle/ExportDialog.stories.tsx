@@ -14,6 +14,12 @@ async function fakeExport(options: BundleOptions, onProgress: (p: BundleProgress
     onProgress({ phase: "notes", done: i, total: 12 });
     await wait(120);
   }
+  if (options.knowledge) {
+    for (let i = 0; i <= 7; i++) {
+      onProgress({ phase: "knowledge", done: i, total: 7 });
+      await wait(120);
+    }
+  }
   if (options.materials) {
     for (let i = 0; i <= 5; i++) {
       onProgress({ phase: "materials", done: i, total: 5 });
@@ -21,7 +27,9 @@ async function fakeExport(options: BundleOptions, onProgress: (p: BundleProgress
     }
   }
   return {
+    ...(options.output === "folder" ? { folderName: "Graphium-export-20261208-101500" } : {}),
     notes: 12,
+    knowledge: options.knowledge ? 7 : 0,
     failed: 1,
     materials: options.materials ? 4 : 0,
     materialBytes: options.materials ? 8_400_000 : 0,
@@ -49,3 +57,8 @@ export const Selected: Story = { args: { count: 12 } };
 
 /** 設定 → ストレージ →「全ノートを書き出す…」から開いたとき */
 export const AllNotes: Story = { args: { count: "all", estimateMaterials: async () => 86 } };
+
+/** デスクトップ版: 保存の形（ZIP ファイル／フォルダ）を選べる */
+export const CanWriteFolder: Story = {
+  args: { count: 12, canWriteFolder: true },
+};

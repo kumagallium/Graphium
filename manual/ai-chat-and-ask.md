@@ -274,6 +274,8 @@ Every AI reply has action buttons underneath:
 | **Keep as knowledge** | Saves the whole answer as-is, as a Q&A page in the Knowledge layer (below) |
 | Clipboard icon (**Make an experiment plan**) | At the end of the row, after regenerate and fork. Turns the next experiment the answer proposes into a plan note with a table of conditions, and one operation note per row (below) |
 
+**Insert into note**, **Replace in note** and **Derive as note** first align the names the answer labels (steps, materials, tools, outputs, parameters) with the names already in your notes, so they meet the same nodes in the provenance graph. See [Aligning extracted names with your library](/materials-and-citations#aligning-extracted-names).
+
 ![The note's right-hand Chat panel showing one green user question with its edit pencil and one AI answer about 70% versus 75% hydration, followed by a "From your notes" list of three linked sources and the buttons Insert into note, Derive as note, Keep as knowledge and Make Knowledge, then the regenerate, fork and make-an-experiment-plan icons, beside the note body.](/screenshots/chat-answer.png)
 
 ### Extracting knowledge from a chat <Badge type="tip" text="Added in v0.16.8 (2026-07-02)" />

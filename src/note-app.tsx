@@ -271,7 +271,8 @@ import {
 import {
   GraphLinksPanel,
   GlobalGraphView,
-  ProcessGalleryView,
+  StepsHubView,
+  FLOWS_KIND,
   buildGlobalGraph,
   parseExternalSource,
 } from "./features/network-graph";
@@ -301,6 +302,8 @@ import {
 } from "./features/ai-assistant/chat-run-manager";
 import { upsertChat } from "./features/ai-assistant/store";
 import { saveNoteDoc } from "./features/note-save";
+import { withSavedProvenance as applySavedProvenance, type SavedProvenance } from "./features/note-save/saved-provenance";
+import { skippedFlushResult } from "./features/note-save/skipped-flush-result";
 import { applyLiveExternalDocDetailed, flushPeekSaves, hasPendingPeekEdits, pendingPeekSave, queuePeekSave, registerLivePeek } from "./lib/peek-save-queue";
 import {
   isMaintenanceRecordFailed,
@@ -591,7 +594,7 @@ import { useLexicalIndexSync } from "./features/lexical-search";
 import { KnowledgeStatusChip } from "./features/wiki/KnowledgeStatusChip";
 import { checkValidity } from "./features/world-grounding";
 import { saveWorldValidity } from "./features/world-grounding/save";
-import { ingestUrlToProv, ingestPdfToProv, ingestDocxToProv, buildProvNoteDocument, collectLabelVocabulary, collectLabelInventory, alignExtractedBlocks, type ProvIngesterBlock } from "./features/url-to-prov";
+import { ingestUrlToProv, ingestPdfToProv, ingestDocxToProv, buildProvNoteDocument, collectLabelVocabulary, collectLabelInventory, alignExtractedBlocks, alignAnswerMarkdown, type ProvIngesterBlock } from "./features/url-to-prov";
 import { planFromAnswer } from "./features/url-to-prov/plan-from-answer-api";
 import { appendPlanCheckSection, buildPlanDocument, buildRunBlocks, linkRunsInPlan, procedureStepNames, resolveAnswerReferences } from "./features/url-to-prov/plan-note-builder";
 import { checkPlan } from "./features/url-to-prov/plan-check-api";
@@ -637,7 +640,6 @@ import { collectNewSharedCitationSources } from "./blocks/shared-citation/collec
 import type { CaptureEntry, MemoGeneratedBy, MemoSourceAsset, MemoSourceEdge, MemoSourceNote } from "./features/mobile-capture";
 import {
   AssetGalleryView,
-  LabelGalleryView,
   MediaPickerModal,
   NoteMemosSection,
   MemoBlockLayer,
@@ -791,6 +793,9 @@ import { loadUrlText } from "./features/ai-assistant/url-text-loader";
  * 取り込み完了トーストの独立行に出す「破棄した frame 項目」の注記（0 件なら undefined）。
  * 結果行に連結すると truncate で隠れるため、IngestToastItem.notice に入れる。
  */
+/** チャットの答えを入れる前の名寄せを待つ上限。越えたら寄せる前の答えで進める */
+const CHAT_ALIGN_TIMEOUT_MS = 20_000;
+
 /** ノートのフォルダの組を比べるための鍵（正規化して順に並べる。空は ""） */
 function noteContextsKey(contexts: readonly string[] | undefined): string {
   return (normalizeNoteContexts(contexts ? [...contexts] : undefined) ?? []).join("\u0000");
@@ -4643,9 +4648,30 @@ function NoteEditorInner({
     return doc;
   }, [fileId]);
 
+  // 最後に書けた保存の来歴と、その保存が土台にした来歴（state から読んだもの）。
+  // 続けて走る保存・先に本文を取り置いた書き出しが、古い来歴を土台にして直前の版の記録を
+  // 消さないように（features/note-save/saved-provenance.ts）
+  const savedProvenanceRef = useRef<SavedProvenance | null>(null);
+  const withSavedProvenance = useCallback(
+    (captured: GraphiumDocument): GraphiumDocument => applySavedProvenance(captured, savedProvenanceRef.current),
+    [],
+  );
+  // このエディタが最後に保存先へ書けた文書（sharedRef を足し、つながりの線を片付けたあとの、
+  // 書いたそのままの形）。書き出しが「書かない」と決まったとき、列の結果にはこれを載せる —
+  // 取り置いた素の文書（sharedRef も片付けも無い・時刻は新しい）を「保存済み」として渡すと、
+  // 同じノートを開く側がそれを採り、次の保存で保存先から sharedRef を落としうる
+  const lastWrittenDocRef = useRef<GraphiumDocument | null>(null);
+  const noteSavedProvenance = useCallback(
+    (base: GraphiumDocument["documentProvenance"], saved: GraphiumDocument["documentProvenance"]) => {
+      // 版の記録を足さなかった保存（来歴が土台のまま）では、控えを進めない
+      if (saved && saved !== base) savedProvenanceRef.current = { base, saved };
+    },
+    [],
+  );
+
   const buildDocument = useCallback(
-    async (): Promise<GraphiumDocument> => finishDocument(captureDocument()),
-    [captureDocument, finishDocument],
+    async (): Promise<GraphiumDocument> => finishDocument(withSavedProvenance(captureDocument())),
+    [captureDocument, finishDocument, withSavedProvenance],
   );
 
   // sharedRef は initialDoc から初期化し、Share 成功時に即時更新する。
@@ -4690,6 +4716,7 @@ function NoteEditorInner({
   const saveDocTracked = useCallback(
     (doc: GraphiumDocument) => {
       const save = saveDoc(doc).then((ok) => {
+        if (ok) lastWrittenDocRef.current = doc;
         // 書けたら「最後に保存先にあった形」を進める（no-write-on-open）。共有・
         // 提案・取り下げはここを経由してディスクへ直接書くので、handleSave/
         // flushPending と同じく、書き込みが成功した直後に基準を進めておかないと
@@ -4729,7 +4756,21 @@ function NoteEditorInner({
   const handleSave = useCallback(async (): Promise<boolean> => {
     // 新しい版のページは書かない。成功扱いで返し、「未保存」も出さない・失敗を繰り返さない
     if (newerVersion) return true;
-    const baseDoc = await buildDocument();
+    // 書けなかったときに戻すため、来歴の基準（前に保存した本文・AI が入れた直後の印）を控える。
+    // buildDocument はこの 2 つを「書けた」前提で進めるので、書けなかった保存のあとにそのままだと、
+    // やり直しの保存が「前の保存から変わっていない」と見て版の記録を刻まない
+    const prevPageBefore = prevPageRef.current;
+    const aiInsertBefore = lastAiInsertRef.current;
+    const capturedDoc = captureDocument();
+    const provenanceBase = capturedDoc.documentProvenance;
+    const baseDoc = await finishDocument(withSavedProvenance(capturedDoc));
+    const prevPageAfter = prevPageRef.current;
+    const restoreRevisionBase = () => {
+      // 待つあいだにほかの保存が基準を進めていたら、そちらを採る
+      if (prevPageRef.current !== prevPageAfter) return;
+      prevPageRef.current = prevPageBefore;
+      if (aiInsertBefore) lastAiInsertRef.current = true;
+    };
     // 通常保存時にも sharedRef を持たせる（buildDocument が落とすため）。
     // これがないと auto-save ごとに sharedRef がディスクから消え、再共有時に
     // 既存 entry を見つけられず author check が発動しない、という連鎖バグになる。
@@ -4758,8 +4799,12 @@ function NoteEditorInner({
       const takenPaper = lastTakenPaperRef.current;
       if (takenPaper) restorePaperInputs(takenPaper.noteId, takenPaper.recs);
       lastTakenPaperRef.current = null;
+      // 来歴の基準も戻す
+      restoreRevisionBase();
       return false;
     }
+    noteSavedProvenance(provenanceBase, doc.documentProvenance);
+    lastWrittenDocRef.current = doc;
     lastTakenVoiceRef.current = null;
     lastTakenPaperRef.current = null;
     lastSavedFormRef.current = form;
@@ -4797,7 +4842,7 @@ function NoteEditorInner({
       }
     }
     return true;
-  }, [saveDoc, buildDocument, fileId, sharedRefState, sidePeekNoteId, isWikiDoc, onPropagateMentionRename, pruneNoteLinksForWrite, newerVersion]);
+  }, [saveDoc, captureDocument, finishDocument, withSavedProvenance, noteSavedProvenance, fileId, sharedRefState, sidePeekNoteId, isWikiDoc, onPropagateMentionRename, pruneNoteLinksForWrite, newerVersion]);
 
   // 未保存の編集の書き出し。2 つの入口から呼ぶ:
   // - アンマウント時（ノートを切り替えた・一覧や素材ギャラリーへ移った瞬間に残っていた、直前
@@ -4819,9 +4864,26 @@ function NoteEditorInner({
     const sharedRef = sharedRefState;
     const prevTitle = lastSavedTitleRef.current;
     const rawId = fileId;
+    // 書かないと決まった（試しのアンマウント・書けたか分からなかった保存が書けていた）か
+    let skipped = false;
     return queuePeekSave(target.key ?? rawId ?? `new:${target.session}`, captured, async () => {
-      if (!(await ready)) return captured;
-      const finished = await finishDocument(captured);
+      if (!(await ready)) {
+        skipped = true;
+        // 列の結果を読む人（同じノートを開く側）へは、保存先にある形を渡す
+        // （features/note-save/skipped-flush-result.ts）
+        return skippedFlushResult({
+          // 予備の側（最後に書いた文書を返さないとき）でも、古い来歴のまま渡さない
+          captured: withSavedProvenance(captured),
+          sharedRef,
+          lastWritten: lastWrittenDocRef.current,
+          lastSavedForm: lastSavedFormRef.current,
+        });
+      }
+      const prevPageBefore = prevPageRef.current;
+      const aiInsertBefore = lastAiInsertRef.current;
+      // 本文を取り置いたあとに書けた保存があれば、その来歴を土台にする
+      const finished = await finishDocument(withSavedProvenance(captured));
+      const prevPageAfter = prevPageRef.current;
       const unprunedDoc: GraphiumDocument = sharedRef ? { ...finished, sharedRef } : finished;
       // 変わっていなければ書き込まない（no-write-on-open）。開いたまま・アンマウント時の
       // 書き出しでも、内容が最後に保存先にあった形と同じなら、ファイルへは触れない
@@ -4831,8 +4893,24 @@ function NoteEditorInner({
       const doc = pruneNoteLinksForWrite(unprunedDoc);
       const form = buildSavedForm(doc);
       if (!(await onSave(target, doc, { unmounting: true }))) {
+        // 開いたままの書き出しなら、編集は未保存に戻る。来歴の基準も戻す（handleSave と同じ）
+        if (prevPageRef.current === prevPageAfter) {
+          prevPageRef.current = prevPageBefore;
+          if (aiInsertBefore) lastAiInsertRef.current = true;
+        }
+        // 取り出した声・紙の記録も溜め直す（handleSave と同じ）
+        const taken = lastTakenVoiceRef.current;
+        if (taken) restoreVoiceInputs(taken.noteId, taken.recs);
+        lastTakenVoiceRef.current = null;
+        const takenPaper = lastTakenPaperRef.current;
+        if (takenPaper) restorePaperInputs(takenPaper.noteId, takenPaper.recs);
+        lastTakenPaperRef.current = null;
         throw new Error("アンマウント時の書き出しに失敗");
       }
+      noteSavedProvenance(captured.documentProvenance, doc.documentProvenance);
+      lastWrittenDocRef.current = doc;
+      lastTakenVoiceRef.current = null;
+      lastTakenPaperRef.current = null;
       lastSavedFormRef.current = form;
       // タイトルを変えてすぐ移った場合も、@メンションのラベルを参照元へ伝播する
       // （このエディタ自身に付随するピークはもう閉じているのでここでは直さないが、
@@ -4848,13 +4926,15 @@ function NoteEditorInner({
       lastSavedTitleRef.current = doc.title ?? "";
       return doc;
     }).then(
-      (written) => onWritten?.(written ?? captured),
+      (written) => {
+        if (!skipped) onWritten?.(written ?? captured);
+      },
       () => {
         // 失敗は fm が知らせている（保存失敗のアラート）
         onFailed?.();
       },
     );
-  }, [canFlushOnUnmount, captureDocument, finishDocument, onSave, sharedRefState, fileId, isWikiDoc, onPropagateMentionRename, pruneNoteLinksForWrite, newerVersion]);
+  }, [canFlushOnUnmount, captureDocument, finishDocument, withSavedProvenance, noteSavedProvenance, onSave, sharedRefState, fileId, isWikiDoc, onPropagateMentionRename, pruneNoteLinksForWrite, newerVersion]);
 
   // 保存が、ほかの保存の最中で書かれなかったとき、空いたらやり直す（useAutoSave）
   const retryWhenSaveFrees = useCallback(
@@ -4863,7 +4943,7 @@ function NoteEditorInner({
   );
 
   // ── オートセーブ ──
-  const { dirty, setDirty, markDirty, saveNow, hasUnsaved, takeUnsaved, restoreUnsaved, trackSave, pendingSaves } =
+  const { dirty, setDirty, markDirty, saveNow, hasUnsaved, hasUndecided, takeUnsaved, restoreUnsaved, trackSave, pendingSaves } =
     useAutoSave(handleSave, flushPending, retryWhenSaveFrees);
   // 共有・提案など自動保存の外の保存も、アンマウント時の書き出しが待つ「書き込み中」に数える
   trackSaveRef.current = trackSave;
@@ -4919,6 +4999,7 @@ function NoteEditorInner({
     return registerLivePeek(key, {
       pendingSaves,
       hasUnsaved: () => hasUnsaved() && !!canFlushRef.current?.(saveTargetRef.current!),
+      hasUndecided: () => hasUndecided() && !!canFlushRef.current?.(saveTargetRef.current!),
       flush: () => {
         if (!canFlushRef.current?.(saveTargetRef.current!)) return;
         const ready = takeUnsaved();
@@ -4959,7 +5040,7 @@ function NoteEditorInner({
         );
       },
     });
-  }, [hasUnsaved, takeUnsaved, restoreUnsaved, pendingSaves, setDirty, trackSave]);
+  }, [hasUnsaved, hasUndecided, takeUnsaved, restoreUnsaved, pendingSaves, setDirty, trackSave]);
   markDirtyRef.current = markDirty;
   saveNowRef.current = saveNow;
   // サイドピークが保存できなかった編集を持ち込んで開いた。その編集はどこにも保存されて
@@ -6399,9 +6480,49 @@ function NoteEditorInner({
   }, [insertMeetingBlockRef]);
 
   // AI 回答から別ノートとして派生
+  // チャットの答え（ラベルの印付き Markdown）の名前を、書庫で使われている名前へ寄せる。
+  // 論文からの手順化と同じ名寄せ（表記ゆれ＋同じ概念）を通すので、チャットから入れた手順・材料・
+  // 道具も、論文のノートや過去のノートと同じ点としてグラフにつながる。印が無ければ何もしない。
+  // AI の名寄せが遅いときは待ち続けず、寄せる前の答えで進める（挿入を止めない）
+  // ノートを切り替えるとこのエディタは作り直される（key が変わる）。古い側の openFileIdRef は
+  // 変わらないので、名寄せを待つ間に切り替わったかは、この印で見る
+  const editorAliveRef = useRef(true);
+  useEffect(() => {
+    editorAliveRef.current = true;
+    return () => {
+      editorAliveRef.current = false;
+    };
+  }, []);
+  const alignChatAnswer = useCallback(
+    async (markdown: string): Promise<string> => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const aligned = alignAnswerMarkdown(markdown, collectLabelInventory(noteIndex?.notes), {
+        useAi: isPreciseTierEnabled(),
+      })
+        .then((r) => r.markdown)
+        .catch((err) => {
+          console.warn("[chat] 名寄せに失敗。寄せる前の答えを入れる", err);
+          return markdown;
+        });
+      const timeout = new Promise<string>((resolve) => {
+        timer = setTimeout(() => resolve(markdown), CHAT_ALIGN_TIMEOUT_MS);
+      });
+      try {
+        return await Promise.race([aligned, timeout]);
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+    [noteIndex],
+  );
+
   const handleAiDeriveFromChat = useCallback(
     async (question: string, answer: string) => {
       if (!fileId || !editorRef.current) return;
+      const startFileId = openFileIdRef.current;
+      const alignedAnswer = await alignChatAnswer(answer);
+      // 名寄せを待つ間に別のノートへ移ったら、派生させない（見ていないノートへ飛ばさない）
+      if (!editorAliveRef.current || !sameNoteStillOpen(startFileId) || !editorRef.current) return;
       // 派生タイトルはユーザーの質問を要約する（AI 応答を渡すと回答内の主張が拾われ、
       // トピック中心の探しやすいタイトルにならない）。
       // 引用テキストがある場合は質問と一緒に渡す（「単語の意味を教えて」だけでは何の単語か
@@ -6416,7 +6537,7 @@ function NoteEditorInner({
         question,
         agentResponse: {
           session_id: "",
-          message: answer,
+          message: alignedAnswer,
           tool_calls: [],
           provenance_id: null,
           token_usage: { input_tokens: 0, output_tokens: 0, total_tokens: 0 },
@@ -6446,7 +6567,7 @@ function NoteEditorInner({
       });
       await onAiDeriveNote(doc);
     },
-    [fileId, title, aiAssistant, labelStore, initialDoc, onAiDeriveNote, onSourceDocChange],
+    [fileId, title, aiAssistant, labelStore, initialDoc, onAiDeriveNote, onSourceDocChange, alignChatAnswer, sameNoteStillOpen],
   );
 
   // AI 回答をナレッジ層の「回答」ページ（answer）として書き戻す（カーパシー LLM Wiki の
@@ -6941,6 +7062,27 @@ function NoteEditorInner({
       markDirty();
     },
     [markDirty, aiAssistant, removeBlockMetadata, applyExtractedLabels, applySourceRefs, wikiTitleToNoteId, addSourceRefLinks],
+  );
+
+  // チャットの「ノートに挿入」「置き換え」は、名前を書庫の名前へ寄せてから入れる。
+  // 寄せている間に別のノートへ移ったら入れない（押したノートと違うノートを書き換えない）
+  const handleInsertToScopeAligned = useCallback(
+    async (markdown: string) => {
+      const startFileId = openFileIdRef.current;
+      const aligned = await alignChatAnswer(markdown);
+      if (!editorAliveRef.current || !sameNoteStillOpen(startFileId)) return;
+      handleInsertToScope(aligned);
+    },
+    [alignChatAnswer, handleInsertToScope, sameNoteStillOpen],
+  );
+  const handleReplaceBlocksAligned = useCallback(
+    async (markdown: string) => {
+      const startFileId = openFileIdRef.current;
+      const aligned = await alignChatAnswer(markdown);
+      if (!editorAliveRef.current || !sameNoteStillOpen(startFileId)) return;
+      handleReplaceBlocks(aligned);
+    },
+    [alignChatAnswer, handleReplaceBlocks, sameNoteStillOpen],
   );
 
   // チャットの修正案を、このエディタで開いているノート・スキルに当てる口（edit-proposal/controller.ts）。
@@ -9498,11 +9640,11 @@ function NoteEditorInner({
                     onSubmit={handleAiChatSubmit}
                     onStop={handleAiChatStop}
                     onForkChat={handleAiChatFork}
-                    onInsertToScope={handleInsertToScope}
+                    onInsertToScope={handleInsertToScopeAligned}
                     onKeepAppPanel={readOnlyPage ? undefined : handleKeepAppPanel}
                     onKeepDiagram={readOnlyPage ? undefined : (source) => handleKeepDiagram(source)}
                     onKeepHtml={readOnlyPage ? undefined : (source) => handleKeepHtml(source)}
-                    onReplaceBlocks={handleReplaceBlocks}
+                    onReplaceBlocks={handleReplaceBlocksAligned}
                     onDeriveNote={handleAiDeriveFromChat}
                     onCreatePlanNote={onCreatePlanNote}
                     onSaveAsAnswer={isStandardTierEnabled() ? handleSaveChatAsAnswer : undefined}
@@ -19452,23 +19594,33 @@ export function NoteApp() {
               </AiAssistantProvider>
             )}
           />
-        ) : fm.showProcessGallery ? (
-          <ProcessGalleryView
+        ) : fm.showProcessGallery || fm.activeLabel ? (
+          // ステップの画面: 流れ（ノートごとの手順）と、ラベルの種類（ステップ・インプット…）をタブで切り替える。
+          // 左ナビのラベルの節はここへ畳んだ（2026-12-08）。#labels/<種類> の URL はこの画面のタブとして開く
+          <StepsHubView
             processIndex={fm.processIndex}
-            onBack={() => fm.setShowProcessGallery(false)}
+            noteIndex={fm.noteIndex}
+            kind={fm.activeLabel ?? FLOWS_KIND}
+            onChangeKind={(next) => {
+              if (next === FLOWS_KIND) {
+                fm.setActiveLabel(null);
+                fm.setShowProcessGallery(true);
+              } else {
+                fm.setShowProcessGallery(false);
+                fm.setActiveLabel(next);
+                router.navigate({ view: "labels", label: next });
+              }
+            }}
+            onBack={() => {
+              fm.setShowProcessGallery(false);
+              fm.setActiveLabel(null);
+            }}
             onNavigateNote={(noteId) => navigateToNote(noteId)}
             onForkProcess={async (noteId) => {
               const newNoteId = await fm.handleForkProcess(noteId);
               if (newNoteId) navigateToNote(newNoteId);
               return newNoteId;
             }}
-          />
-        ) : fm.activeLabel ? (
-          <LabelGalleryView
-            noteIndex={fm.noteIndex}
-            label={fm.activeLabel}
-            onBack={() => fm.setActiveLabel(null)}
-            onNavigateNote={(noteId) => navigateToNote(noteId)}
           />
         ) : fm.showNoteList ? (
           <NoteListView

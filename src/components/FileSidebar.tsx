@@ -245,6 +245,12 @@ export type FileSidebarProps = {
    * プロセス → ラベル → すべてのノート（見出し兼フォルダの開閉）。比較ストーリー用に残す
    */
   notesOrder?: "tools-first" | "notes-first";
+  /**
+   * ラベルの節を左ナビに出さず、ステップの画面のタブに畳む（採用・2026-12-08）。
+   * 中身はステップとその中身（インプット・ツール・パラメータ・アウトプット）だけで、
+   * 「ステップ」が 2 か所に出ていたため。notes-first のときだけ効く。false は比較ストーリー用
+   */
+  labelsInSteps?: boolean;
   /** 初期タブ。保存値より優先する（ストーリー・テスト用） */
   defaultTab?: SidebarTab;
 };
@@ -429,6 +435,7 @@ export function FileSidebar({
   onOpenSearch,
   layout = "tabs",
   notesOrder = "notes-first",
+  labelsInSteps = true,
   defaultTab,
 }: FileSidebarProps) {
   const meeting = useMeetingRecorder();
@@ -585,7 +592,8 @@ export function FileSidebar({
               { tab: "proposal", icon: <MessageSquare size={14} /> },
               { tab: "process", icon: <ListOrdered size={14} />, lineBefore: true },
               { tab: "template", icon: <LayoutTemplate size={14} /> },
-              { tab: "labels", icon: <Tag size={14} /> },
+              // ラベルはステップの画面のタブに畳んだ（共有ライブラリも同じ形）
+              ...(labelsInSteps ? [] : [{ tab: "labels" as const, icon: <Tag size={14} /> }]),
             ]
           : // 以前の順（比較用。テンプレート → プロセス → ラベル → ノート）。提案は共有にしか無いので最後
             [
@@ -1348,7 +1356,13 @@ export function FileSidebar({
         ? "bg-primary/10 text-primary font-semibold"
         : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground"
     }`;
-  const showProcessRow = !!onShowProcessGallery && processCount > 0;
+  // ラベルをステップの画面に畳んだので、手順が無くてもラベルがあれば入口を出す
+  // （ラベルだけ付けたノートの一覧に辿り着けなくならないように）
+  const labelsFolded = notesFirst && labelsInSteps;
+  const showProcessRow =
+    !!onShowProcessGallery && (processCount > 0 || (labelsFolded && labelCounts.size > 0));
+  // ステップの画面はラベルの種類（#labels/<種類>）を開いているときも同じ行を選択中に見せる
+  const stepsActive = !!processGalleryActive || (labelsFolded && activeLabel != null);
   // 共有フォルダの行（ボタン）。押したタブと同じ種類の共有分を開く。
   // 配置のルール: 共有フォルダは「長くなる一覧（フォルダ・ラベル）より上」に置く。
   // ノートのタブは下にフォルダとラベルが伸びて押し出されて見えなくなるので、テンプレート・
@@ -1411,7 +1425,7 @@ export function FileSidebar({
         <div className="!my-1.5 border-t border-sidebar-border/50" aria-hidden />
       )}
       {showProcessRow && (
-        <button onClick={onShowProcessGallery} className={noteRowClass(!!processGalleryActive)}>
+        <button onClick={onShowProcessGallery} className={noteRowClass(stepsActive)}>
           <span className="text-muted-foreground shrink-0"><ListOrdered size={14} /></span>
           <span className="flex-1 text-left">{t("process.title")}</span>
           <span className="text-xs text-muted-foreground">{processCount}</span>
@@ -1810,7 +1824,7 @@ export function FileSidebar({
             // フォルダは最上位 8 件で止まる）。行（押すと画面）が先、開閉する見出しが後
             <>
               {notesFirstTopBlock}
-              {labelsBlock}
+              {!labelsInSteps && labelsBlock}
               {foldersOnlyBlock}
             </>
           ) : activeTab === "notes" ? (
