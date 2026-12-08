@@ -1045,6 +1045,22 @@ body[data-prov-labels-off="true"] [data-inline-label] {
   margin-bottom: 4px;
 }
 
+/* 空のステップの案内（表示だけ。文書・書き出し・索引・AI の本文には入らない）。
+   ステップの子が「空の段落 1 つだけ」のときだけ、その段落に薄い 1 行を出す。
+   文言は editor.tsx が --gph-step-hint に i18n（step.emptyHint）を入れて渡す
+   （言語の切り替えに追従する）。編集可能なエディタだけ（読み取り専用では出さない）。
+   BlockNote 既定のプレースホルダーと同じ ::after を使うので、より詳しいセレクタで
+   content を上書きし、フォーカス時も二重に出ない。 */
+.bn-editor[contenteditable="true"]
+  .bn-block:has(> .react-renderer.node-step)
+  > .bn-block-group
+  > .bn-block-outer:only-child
+  > .bn-block:not(:has(> .bn-block-group))
+  > .bn-block-content[data-content-type="paragraph"]:has(.ProseMirror-trailingBreak:only-child)::after {
+  content: var(--gph-step-hint, "");
+  color: var(--color-muted-foreground);
+}
+
 /* OCR 画像ブロックの進捗スピナー */
 @keyframes provnote-ocr-spin {
   to {

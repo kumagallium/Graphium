@@ -9,7 +9,9 @@ The philosophy fits in two lines:
 
 ## Step blocks <Badge type="tip" text="Added in v0.23.0 (2026-07-28)" />
 
-A step block is the editor's only container: it holds the text, tables, and images that belong to one action, and each step becomes an *Activity* in the graph. Insert one from the slash menu (**Step**, in the **Advanced** group). New steps are titled **Step 1**, **Step 2**, … automatically, and the title is the activity's name.
+A step block is the editor's only container: it holds the text, tables, and images that belong to one action, and each step becomes an *Activity* in the graph. Split steps by one piece of work you would repeat to reproduce the result (weigh, mix, bake). Inside a step you can write anything, including the purpose or what you noticed. Only what you label (what you used, amounts, conditions, results) goes into the graph; plain sentences stay in the note as reading. To keep an observation apart from the body, you can also attach a [memo](/materials-and-citations#block-anchored-memos) to the step. An empty step shows a faint one-line hint on how to write; it disappears once you start typing.
+
+Insert one from the slash menu (**Step**, in the **Advanced** group). New steps are titled **Step 1**, **Step 2**, … automatically, and the title is the activity's name.
 
 ![Two linked step blocks: the first has a Prev step chip and a chip naming the next step (Ferment →); the second shows ← Mix and Bake →](/screenshots/step-block.png)
 
