@@ -270,7 +270,7 @@ async function shootStepHistory() {
   await page.goto(BASE, { waitUntil: "domcontentloaded" });
   await dismissWelcome(page);
   await page.waitForTimeout(2000);
-  await page.getByText("Processes", { exact: true }).first().click();
+  await page.getByText("Steps", { exact: true }).first().click();
   await page.waitForTimeout(3000);
   await openNote(page, ID.blankStep);
   await waitSaved(page);
@@ -303,7 +303,7 @@ async function shootProcessList() {
   await page.goto(BASE, { waitUntil: "domcontentloaded" });
   await dismissWelcome(page);
   await page.waitForTimeout(2500);
-  await page.getByText("Processes", { exact: true }).first().click();
+  await page.getByText("Steps", { exact: true }).first().click();
   await page.waitForTimeout(2500);
   // 1 件目を選んで右にフローを出す
   // 5 工程ある Trial 3 を選んで、右にフローを出す

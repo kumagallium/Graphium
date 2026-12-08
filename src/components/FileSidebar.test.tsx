@@ -412,20 +412,20 @@ describe("FileSidebar のタブ", () => {
       .getAllByRole("button")
       .map((b) => b.textContent ?? "");
 
-  it("共有の側のノートのタブは自分の側と同じ順（ノート・提案・プロセス・テンプレート・ラベル）で並ぶ", () => {
+  it("共有の側のノートのタブは自分の側と同じ順（ノート・提案・ステップ・テンプレート・ラベル）で並ぶ", () => {
     renderSidebar({ onShowSharedLibrary: () => {} });
     fireEvent.click(screen.getByRole("radio", { name: /^(共有|Shared)$/ }));
     const names = sharedRowNames();
     expect(names).toHaveLength(5);
-    const order = [/^(ノート|Notes)$/, /提案|Proposals/, /プロセス|Processes/, /テンプレート|Templates/, /ラベル|Labels/];
+    const order = [/^(ノート|Notes)$/, /提案|Proposals/, /^(ステップ|Steps)/, /テンプレート|Templates/, /ラベル|Labels/];
     order.forEach((re, i) => expect(names[i]).toMatch(re));
   });
 
-  it("notesOrder=tools-first では共有の側も以前の順（テンプレート・プロセス・ラベル・ノート・提案）", () => {
+  it("notesOrder=tools-first では共有の側も以前の順（テンプレート・ステップ・ラベル・ノート・提案）", () => {
     renderSidebar({ onShowSharedLibrary: () => {}, notesOrder: "tools-first" });
     fireEvent.click(screen.getByRole("radio", { name: /^(共有|Shared)$/ }));
     const names = sharedRowNames();
-    const order = [/テンプレート|Templates/, /プロセス|Processes/, /ラベル|Labels/, /^(ノート|Notes)$/, /提案|Proposals/];
+    const order = [/テンプレート|Templates/, /^(ステップ|Steps)/, /ラベル|Labels/, /^(ノート|Notes)$/, /提案|Proposals/];
     order.forEach((re, i) => expect(names[i]).toMatch(re));
   });
 
@@ -652,7 +652,7 @@ describe("FileSidebar のタブ", () => {
     const order = [
       allNotes,
       panel.getByRole("button", { name: /^(メモ|Memos)/ }),
-      panel.getByRole("button", { name: /プロセス|Processes/ }),
+      panel.getByRole("button", { name: /^(ステップ|Steps)/ }),
       panel.getByRole("button", { name: /テンプレート|Templates/ }),
       panel.getByText(/^ラベル$|^Labels$/),
       panel.getByText(/^フォルダ$|^Folders$/),
