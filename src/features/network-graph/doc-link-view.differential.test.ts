@@ -705,6 +705,132 @@ function normalized(v: DocLinkView): unknown {
   };
 }
 
+describe("突き合わせ (g): 姿の控え（文書ごと）", () => {
+  it("同じ置き場で続けて呼ぶ・1 件を新しい文書に差し替えて呼ぶ・起点を変えて呼ぶ: どれも前の読み方と同じ", () => {
+    const stats = newStats();
+    const diffs: Diff[] = [];
+    let replaced = 0;
+    for (let i = 0; i < 600; i++) {
+      const r = rng(3_700_000 + i);
+      const entries = VAULT_IDS.map((id, k) => [id, genDoc(r, id, k === 4 || k === 5)] as [string, GraphiumDocument]);
+      let v: Vault = vaultOf(entries);
+      // 1 回目（控えは空）と 2 回目（控えから引く）
+      for (const pass of [1, 2]) compareStart(stats, diffs, `kept seed=${i} pass=${pass}`, VAULT_IDS[i % VAULT_IDS.length], v, null);
+      // 別の起点（同じ文書・同じ控え）
+      compareStart(stats, diffs, `kept seed=${i} other-start`, VAULT_IDS[(i + 3) % VAULT_IDS.length], v, null);
+      // 保存の形: 1〜2 件が新しい文書に差し替わる（ほかは同じオブジェクトのまま。Map も作り直す）
+      for (let step = 0; step < 3; step++) {
+        const next = new Map(v.docs);
+        const k = Math.floor(r() * VAULT_IDS.length);
+        next.set(VAULT_IDS[k], genDoc(r, VAULT_IDS[k], k === 4 || k === 5));
+        replaced++;
+        v = { docs: next, files: v.files };
+        compareStart(stats, diffs, `kept seed=${i} replace=${step}`, VAULT_IDS[(i + step) % VAULT_IDS.length], v, null);
+      }
+      if (diffs.length > 0) break;
+    }
+    expect(diffs).toEqual([]);
+    expect(stats.diffs).toBe(0);
+    expect(stats.calls).toBe(600 * 6 * 3);
+    expect(replaced).toBe(1_800);
+    expect(stats.nonEmpty.tree + stats.nonEmpty.graph + stats.nonEmpty.stack).toBeGreaterThan(3_000);
+  });
+
+  it("同じ文書は同じ姿を返し、差し替えた文書は組み直す。8 つの欄用と 6 つの欄用は別の控え", () => {
+    const doc = mkDoc([mkPage(0, { knowledgeLinks: [kl("a")] })], { derivedFromNoteId: "a", noteLinks: [nl("b")] });
+    const g1 = docLinkViewOf("n", doc);
+    expect(docLinkViewOf("n", doc)).toBe(g1);
+    const l1 = docLineageViewOf("n", doc);
+    expect(docLineageViewOf("n", doc)).toBe(l1);
+    expect(l1).not.toBe(g1);
+    expect(g1.pages[0].knowledgeLinks?.length).toBe(1);
+    expect(l1.pages).toEqual([]);
+    const saved = { ...(doc as unknown as Record<string, unknown>), derivedFromNoteId: "c" } as unknown as GraphiumDocument;
+    expect(docLinkViewOf("n", saved)).not.toBe(g1);
+    expect(docLinkViewOf("n", saved).derivedFromNoteId).toBe("c");
+    expect(docLinkViewOf("n", doc).derivedFromNoteId).toBe("a");
+    // 形の怪しい文書は、控えを通しても文書そのもの
+    const bad = mkDoc([mkPage(0)], { derivedFromNoteId: 5 });
+    expect(docLinkViewOf("n", bad)).toBe(bad);
+    expect(docLinkViewOf("n", bad)).toBe(bad);
+  });
+
+  it("表の注釈の復元の形: 開いたノートの noteLinks の配列へ、表の行のノートが push される（読み込み済みの文書と同じ配列）", () => {
+    // エディタは noteLinksRef の初期値に文書の noteLinks の配列そのものを使い、表の行に紐づくノートで
+    // noteLinks に無いものを push する（note-app.tsx）。控えを作ったあとに伸びても、古い姿を返さない
+    const entries: [string, GraphiumDocument][] = [
+      ["plan", mkDoc([mkPage(0)], { noteLinks: [nl("run-1", "h0")] })],
+      ["run-1", mkDoc([mkPage(0)], { derivedFromNoteId: "plan", derivedFromBlockId: "h0" })],
+      ["run-2", mkDoc([mkPage(0)], { derivedFromNoteId: "plan", derivedFromBlockId: "h0" })],
+    ];
+    const v = vaultOf(entries);
+    const stats = newStats();
+    const diffs: Diff[] = [];
+    for (const [id] of entries) compareStart(stats, diffs, `restore before:${id}`, id, v, null);
+    const edgesBefore = buildNoteGraphWith("plan", v.files, v.docs, null, docLinkViewOf).edges.map((e) => `${e.source}>${e.target}:${e.relation}`);
+    expect(edgesBefore).toEqual(["plan>run-1:derived", "plan>run-2:derived"]);
+    const stackBefore = JSON.stringify(buildLineageStackWith({ currentId: "plan", tree: stubTree("plan"), files: v.files, docs: v.docs, mediaIndex: null, processIndex: null, labels: LABELS }, docLineageViewOf));
+    // 復元: 同じ配列へ push（文書のオブジェクトも配列の参照も変わらない）
+    const shared = (v.docs.get("plan") as unknown as { noteLinks: unknown[] }).noteLinks;
+    shared.push({ targetNoteId: "run-2", sourceBlockId: "b0", type: "derived_from" });
+    for (const [id] of entries) compareStart(stats, diffs, `restore after:${id}`, id, v, null);
+    expect(diffs).toEqual([]);
+    expect(stats.calls).toBe(18);
+    // 空振り防止: push のあと、段組みの結果が実際に変わっている（run-2 の箱が、派生元の見出しから noteLinks の元ブロックの側にも出る）
+    const stackAfter = JSON.stringify(buildLineageStackWith({ currentId: "plan", tree: stubTree("plan"), files: v.files, docs: v.docs, mediaIndex: null, processIndex: null, labels: LABELS }, docLineageViewOf));
+    const legacyAfter = JSON.stringify(buildLineageStackWith({ currentId: "plan", tree: stubTree("plan"), files: v.files, docs: v.docs, mediaIndex: null, processIndex: null, labels: LABELS }, legacyDocLinkView));
+    expect(stackAfter).toBe(legacyAfter);
+    expect(docLineageViewOf("plan", v.docs.get("plan")!).noteLinks?.length).toBe(2);
+    void stackBefore;
+  });
+
+  it("読み込み済みの文書の欄・配列をその場で差し替えた／伸び縮みさせたときは、古い姿を返さず組み直す（前の読み方と同じ）", () => {
+    type Mut = [string, (d: Record<string, any>) => void];
+    const muts: Mut[] = [
+      ["derivedFromNoteId を代入", (d) => { d.derivedFromNoteId = "m-c"; }],
+      ["derivedFromNoteId を消す", (d) => { delete d.derivedFromNoteId; }],
+      ["derivedFromBlockId を代入", (d) => { d.derivedFromBlockId = "b0"; }],
+      ["noteLinks を別の配列に", (d) => { d.noteLinks = [nl("m-c", "h0")]; }],
+      ["noteLinks に push", (d) => { d.noteLinks.push(nl("m-c", "h0")); }],
+      ["noteLinks から pop", (d) => { d.noteLinks.pop(); }],
+      ["noteLinks を壊れた形に", (d) => { d.noteLinks = [null]; }],
+      ["sourceUrl を代入", (d) => { d.sourceUrl = "https://example.com/x"; }],
+      ["sourcePdfFileId を代入", (d) => { d.sourcePdfFileId = "f-9"; }],
+      ["wikiMeta を別のオブジェクトに", (d) => { d.source = "ai"; d.wikiMeta = { kind: "topic", derivedFromClaims: ["m-c"], derivedFromNotes: ["m-b", "pdf:f-1"] }; }],
+      ["wikiMeta.derivedFromNotes に push", (d) => { d.source = "ai"; d.wikiMeta.derivedFromNotes.push("m-c"); }],
+      ["wikiMeta.derivedFromClaims を別の配列に", (d) => { d.source = "ai"; d.wikiMeta.kind = "topic"; d.wikiMeta.derivedFromClaims = ["m-c"]; }],
+      ["wikiMeta.topicIds に push", (d) => { d.source = "ai"; d.wikiMeta.kind = "claim"; d.wikiMeta.topicIds.push("m-c"); }],
+      ["pages を別の配列に", (d) => { d.pages = [mkPage(0, { knowledgeLinks: [kl("m-c")] })]; }],
+      ["ページを足す", (d) => { d.pages.push(mkPage(1, { knowledgeLinks: [kl("m-c")] })); }],
+      ["ページを差し替える", (d) => { d.pages[0] = mkPage(0, { knowledgeLinks: [kl("m-c")] }); }],
+      ["knowledgeLinks を別の配列に", (d) => { d.pages[0].knowledgeLinks = [kl("m-c")]; }],
+      ["knowledgeLinks に push", (d) => { d.pages[0].knowledgeLinks.push(kl("m-c")); }],
+      ["knowledgeLinks を空に", (d) => { d.pages[0].knowledgeLinks.length = 0; }],
+    ];
+    const diffs: Diff[] = [];
+    const stats = newStats();
+    let changedResults = 0;
+    for (const [name, mutate] of muts) {
+      const entries: [string, GraphiumDocument][] = [
+        ["m-a", mkDoc([mkPage(0, { knowledgeLinks: [kl("m-b")] })], { derivedFromNoteId: "m-b", derivedFromBlockId: "h0", noteLinks: [nl("m-b"), nl("m-c")], wikiMeta: { kind: "claim", derivedFromNotes: ["m-b"], derivedFromClaims: [], topicIds: [] } })],
+        ["m-b", mkDoc([mkPage(0)], { noteLinks: [nl("m-a", "h0")] })],
+        ["m-c", mkDoc([mkPage(0)], { derivedFromNoteId: "m-a", derivedFromBlockId: "h0" })],
+      ];
+      const v = vaultOf(entries);
+      // 先に控えを作る
+      for (const [id] of entries) compareStart(stats, diffs, `mut ${name} before:${id}`, id, v, null);
+      const before = JSON.stringify(callAll("m-a", v, "production", stubTree("m-a"), null));
+      mutate(v.docs.get("m-a") as unknown as Record<string, any>);
+      for (const [id] of entries) compareStart(stats, diffs, `mut ${name} after:${id}`, id, v, null);
+      if (JSON.stringify(callAll("m-a", v, "production", stubTree("m-a"), null)) !== before) changedResults++;
+    }
+    expect(diffs).toEqual([]);
+    expect(stats.calls).toBe(muts.length * 2 * 3 * 3);
+    // 空振り防止: 書き換えで結果が実際に変わる形が大半（古い姿を返していたら差になる）
+    expect(changedResults).toBeGreaterThanOrEqual(12);
+  });
+});
+
 describe("姿の単体 (f)", () => {
   it("整った文書では、抽出から組んだ姿が、文書の欄と（ビルダーが読む範囲で）同じ値・同じ順になる（束・手書き・乱数）", () => {
     const docs: [string, GraphiumDocument][] = [

@@ -212,9 +212,112 @@ export function hasWellFormedDocLinkFields(doc: unknown, opts: { lineageOnly?: b
   }
 }
 
-/** 本番の入口（buildNoteGraph）: 整っていれば抽出から組み、そうでなければ文書そのもの（前の読み方） */
-export function docLinkViewOf(noteId: string, doc: GraphiumDocument): DocLinkView {
+// ──────────────────────────────────────────────
+// 控え（文書ごと）
+// ──────────────────────────────────────────────
+//
+// 3 つのビルダーは、ノートを切り替えるたび・一覧が変わるたび（保存のあとも）に、読み込み済みの全文書の姿を作る。
+// 文書は保存のたびに新しいオブジェクトへ差し替わるので、姿を文書のオブジェクトごとに控えておけば、
+// 差し替わった文書だけ組み直し、ほかは引くだけで済む。
+// 控えには、組んだときに読んだ欄の「印」を一緒に持ち、引くたびに今の文書と突き合わせる。印は:
+//   - 文字列の欄（derivedFromNoteId・derivedFromBlockId・sourceUrl・sourcePdfFileId）は値そのもの
+//   - 配列の欄（noteLinks・wikiMeta の 3 つ・各ページの knowledgeLinks・pages）は、配列の参照と長さ
+//   - wikiMeta と各ページは、オブジェクトの参照
+// 欄がその場で代入された・配列が差し替えられた・伸び縮みした文書は、印が合わないので組み直す（古い線を出さない）。
+// 実際にある形: エディタは開いたノートの noteLinks の配列を読み込み済みの文書と共有していて、表の注釈を復元するときに
+// その配列へ push することがある（note-app.tsx）。長さが変わるので組み直しになる。
+//
+// 前提（印では分からない形）: 配列の長さを変えずに、要素の中身だけをその場で書き換える
+// （link.targetNoteId = … や、同じ長さでの要素の入れ替え）。アプリにこの書き方は見つかっていない
+// （保存は新しい文書を作って差し替える）。もし起きると、保存される中身は変わらないが、
+// グラフのパネルの表示は、その文書が次に差し替わる（保存・読み直し）まで古い線のままになる。
+// 読み込み済みの文書の関係の欄を、要素単位でその場で書き換えるコードを足さないこと。
+
+type Stamp = unknown[];
+type Kept = { view: DocLinkView; stamp: Stamp };
+
+const lenOf = (v: unknown): number => (Array.isArray(v) ? v.length : -1);
+
+/** 姿が読む欄の参照と長さを、決まった順に並べる（lineageOnly は 6 つの欄の分だけ） */
+function stampOf(doc: unknown, lineageOnly: boolean): Stamp {
+  if (!isObj(doc)) return [doc];
+  const d = doc;
+  const meta = d.wikiMeta;
+  const m: Rec = isObj(meta) ? meta : {};
+  const stamp: Stamp = [
+    d.derivedFromNoteId,
+    d.derivedFromBlockId,
+    d.sourceUrl,
+    d.sourcePdfFileId,
+    d.noteLinks,
+    lenOf(d.noteLinks),
+    meta,
+    m.derivedFromNotes,
+    lenOf(m.derivedFromNotes),
+    m.derivedFromClaims,
+    lenOf(m.derivedFromClaims),
+  ];
+  if (lineageOnly) return stamp;
+  stamp.push(m.topicIds, lenOf(m.topicIds), d.pages, lenOf(d.pages));
+  if (Array.isArray(d.pages)) {
+    for (const page of d.pages) {
+      const links = isObj(page) ? page.knowledgeLinks : undefined;
+      stamp.push(page, links, lenOf(links));
+    }
+  }
+  return stamp;
+}
+
+const sameStamp = (a: Stamp, b: Stamp): boolean => {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (!Object.is(a[i], b[i])) return false;
+  return true;
+};
+
+const keptGraphViews = new WeakMap<object, Kept>();
+const keptLineageViews = new WeakMap<object, Kept>();
+
+function keptViewOf(
+  kept: WeakMap<object, Kept>,
+  noteId: string,
+  doc: GraphiumDocument,
+  lineageOnly: boolean,
+  build: () => DocLinkView,
+): DocLinkView {
+  // 文書がオブジェクトでなければ控えない（WeakMap の鍵にできない）
+  if (typeof doc !== "object" || doc === null) return build();
+  let stamp: Stamp;
+  try {
+    stamp = stampOf(doc, lineageOnly);
+  } catch {
+    // 印が取れない文書（読むと投げる欄）は控えない。組み立ての側が前と同じに扱う
+    return build();
+  }
+  const hit = kept.get(doc);
+  if (hit && sameStamp(hit.stamp, stamp)) return hit.view;
+  const view = build();
+  kept.set(doc, { view, stamp });
+  return view;
+}
+
+/** 控えなしで組む（buildNoteGraph 用の 8 つの欄）。突き合わせと測定用 */
+export function buildDocLinkView(noteId: string, doc: GraphiumDocument): DocLinkView {
   return hasWellFormedDocLinkFields(doc) ? docLinkViewFromRelations(noteId, doc) : legacyDocLinkView(noteId, doc);
+}
+
+/** 控えなしで組む（来歴の 2 つ用の 6 つの欄）。突き合わせと測定用 */
+export function buildDocLineageView(noteId: string, doc: GraphiumDocument): DocLinkView {
+  return hasWellFormedDocLinkFields(doc, { lineageOnly: true })
+    ? docLinkViewFromRelations(noteId, doc, DOC_LINEAGE_VIEW_SITES)
+    : legacyDocLinkView(noteId, doc);
+}
+
+/**
+ * 本番の入口（buildNoteGraph）: 整っていれば抽出から組み、そうでなければ文書そのもの（前の読み方）。
+ * 文書のオブジェクトごとに控える（姿はノートの ID に依らない: 抽出の to・attrs だけを使う）
+ */
+export function docLinkViewOf(noteId: string, doc: GraphiumDocument): DocLinkView {
+  return keptViewOf(keptGraphViews, noteId, doc, false, () => buildDocLinkView(noteId, doc));
 }
 
 /**
@@ -222,7 +325,5 @@ export function docLinkViewOf(noteId: string, doc: GraphiumDocument): DocLinkVie
  * knowledgeLinks・topicIds・pages は読まないので、形も見ないし抽出でも歩かない（姿の pages は空）
  */
 export function docLineageViewOf(noteId: string, doc: GraphiumDocument): DocLinkView {
-  return hasWellFormedDocLinkFields(doc, { lineageOnly: true })
-    ? docLinkViewFromRelations(noteId, doc, DOC_LINEAGE_VIEW_SITES)
-    : legacyDocLinkView(noteId, doc);
+  return keptViewOf(keptLineageViews, noteId, doc, true, () => buildDocLineageView(noteId, doc));
 }
