@@ -124,7 +124,7 @@ await shot("slash-typed");
 await page.locator(".bn-suggestion-menu").first().waitFor({ state: "visible", timeout: 10000 });
 await page.waitForTimeout(400);
 await page.keyboard.press("Enter");
-await page.getByText("Custom block", { exact: true }).waitFor({ timeout: 10000 });
+await page.locator('[data-test="customBlockSetup"]').first().waitFor({ timeout: 10000 });
 await shot("block-placed");
 
 // サーバー・道具を選ぶ（chempane の道具一覧の取得は初回に時間がかかる）
