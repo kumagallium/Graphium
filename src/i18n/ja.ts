@@ -1937,7 +1937,7 @@ export const ja: Record<string, string> = {
   "mcpApp.setup.tooLarge": "入力が大きすぎます。",
   "mcpApp.setup.mayWrite": "このツールは、サーバー側のデータを書き換える可能性があります。",
   "mcpApp.ask.label": "AI に頼む",
-  "mcpApp.ask.placeholder": "例: カフェインを描いて",
+  "mcpApp.ask.placeholder": "このツールでしたいことを一言で",
   "mcpApp.ask.fill": "入力を埋める",
   "mcpApp.ask.filling": "埋めています...",
   "mcpApp.ask.note": "一言と、このツールの説明・入力の形だけを {model} に送ります。ノートの本文は送りません。",

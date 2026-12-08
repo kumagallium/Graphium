@@ -527,7 +527,7 @@ export function McpAppSetup({
           </select>
         </label>
       </div>
-      {tools === null && !toolsFailed && <div className="text-xs text-muted-foreground">{t("mcpApp.setup.toolsLoading")}</div>}
+      {server && tools === null && !toolsFailed && <div className="text-xs text-muted-foreground">{t("mcpApp.setup.toolsLoading")}</div>}
       {toolsFailed && (
         <div className="text-xs text-destructive" data-test={cwdProblem ? "mcpAppCwdProblem" : "mcpAppToolsFailed"}>
           <div>
