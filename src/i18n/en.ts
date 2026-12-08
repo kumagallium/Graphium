@@ -634,6 +634,8 @@ export const en: Record<string, string> = {
   "calc.fnGroup.math": "Math",
   "calc.fnGroup.fit": "Fitting",
   "calc.fnGroup.syntax": "Syntax",
+  "calc.tooManyValues": "{name} would make too many values (more than {max})",
+  "calc.deniedFunction": "{name} can't be used in a calculation",
   "calc.fn.col.sig": "col(\"table\", \"column\")",
   "calc.fn.col.desc": "Read one column of a named table",
   "calc.fn.cell.sig": "cell(\"table\", \"row\", \"column\")",

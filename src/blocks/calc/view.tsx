@@ -52,6 +52,10 @@ import { computeTableDisplayNames } from "../../features/table-meta/auto-name";
 import { useTableMetaStoreOptional } from "../../features/table-meta/store";
 // BlockNote の render は React ツリー外でも呼ばれ得るため Context 不要の t を使う
 import { getLocale, t, useLocaleSubscription } from "../../i18n";
+import { setCalcTranslator } from "./engine";
+
+// エンジンの結果の文言（エラー・外挿の警告）を、利用者の言語で出す
+setCalcTranslator(t);
 
 /** 「?」の一覧から開くマニュアルの計算の節（言語ごと） */
 function calcManualUrl(): string {
