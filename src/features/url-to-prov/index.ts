@@ -11,6 +11,6 @@ export type {
   PlanExecutionSourceMeta,
 } from "./plan-execution-builder";
 export { collectLabelVocabulary, collectLabelInventory, isVocabularyEmpty } from "./label-vocabulary";
-export { alignExtractedBlocks } from "./label-alignment-api";
+export { alignExtractedBlocks, alignAnswerMarkdown } from "./label-alignment-api";
 export type { AlignmentChange } from "./label-alignment";
 export type { ProvVocabulary } from "./label-vocabulary";
