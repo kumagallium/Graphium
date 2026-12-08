@@ -5,6 +5,8 @@ import { describe, expect, it } from "vitest";
 import type { GraphiumDocument, GraphiumPage } from "../../lib/document-types";
 import { computeRevisionSummary } from "./diff";
 import { recordRevision } from "./tracker";
+import { buildDocumentProvenanceBundle } from "./prov-output";
+import type { DocumentProvenance } from "./types";
 
 const T = (text: string) => ({ type: "text", text, styles: {} });
 const para = (id: string, text: string) => ({ id, type: "paragraph", props: {}, content: [T(text)], children: [] });
@@ -117,5 +119,25 @@ describe("recordRevision: 欄が欠けた形でも版を記録して返す（保
     const doc = docOf({ documentProvenance: {} });
     const out = await recordRevision(doc, fullPage([para("b1", "本文x")]), "human_edit");
     expect(out).toBe(doc);
+  });
+});
+
+describe("buildDocumentProvenanceBundle: 来歴の配列が欠けている", () => {
+  it("版・活動・作者のどれかが配列でなければ、投げずに束を作らない（版が無いのと同じ）", () => {
+    for (const broken of [{}, { revisions: null, activities: [], agents: [] }, { revisions: [], activities: "x", agents: [] }, { revisions: [{ id: "rev_001" }], activities: [], agents: 5 }]) {
+      expect(buildDocumentProvenanceBundle(broken as unknown as DocumentProvenance)).toBeUndefined();
+    }
+  });
+
+  it("アプリが書く形の来歴では、今までどおり束を作る", () => {
+    const provenance = {
+      revisions: [{ id: "rev_001", savedAt: "2026-01-01T00:00:00.000Z", summary: { blocksAdded: 1, blocksRemoved: 0, blocksModified: 0, labelsChanged: [], provLinksAdded: 0, provLinksRemoved: 0, knowledgeLinksAdded: 0, knowledgeLinksRemoved: 0 }, contentHash: "h", wasGeneratedBy: "edit_001" }],
+      activities: [{ id: "edit_001", type: "human_edit", startedAt: "2026-01-01T00:00:00.000Z", endedAt: "2026-01-01T00:00:00.000Z", wasAssociatedWith: "agent_human" }],
+      agents: [{ id: "agent_human", type: "human", label: "user" }],
+    } as unknown as DocumentProvenance;
+    const bundle = buildDocumentProvenanceBundle(provenance);
+    expect(bundle?.["@type"]).toBe("prov:Bundle");
+    expect(bundle?.["@graph"].length).toBeGreaterThanOrEqual(3);
+    expect(buildDocumentProvenanceBundle({ revisions: [], activities: [], agents: [] })).toBeUndefined();
   });
 });
