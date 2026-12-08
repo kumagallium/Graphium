@@ -425,7 +425,9 @@ To take out only some notes, open **All Notes**, tick the ones you want, open **
 
 ### Choose what goes in: Markdown, provenance and materials <Badge type="tip" text="Added in v0.180.0 (2026-12-02)" /> {#bulk-prov-export}
 
-The export window lets you tick what to take out, and puts it all in one ZIP. Use it to read your notes elsewhere, or to hand a set of notes to another tool (an AI your organization runs, a provenance viewer, a script).
+The export window lets you tick what to take out, and puts it all in one ZIP (on the desktop app it can also [write to a folder](#bulk-export-folder)). Use it to read your notes elsewhere, or to hand a set of notes to another tool (an AI your organization runs, a provenance viewer, a script).
+
+![The export window. Ticks for Markdown, provenance, Knowledge pages and material files, and below them Save as, with Folder chosen](/screenshots/export-dialog.png)
 
 | Tick | What goes in |
 |---|---|
@@ -461,7 +463,7 @@ A folder has **no size limit on material files**. However many gigabytes of mate
 - If some files could not be written, the number is shown when it finishes.
 - A material in a form that can run when opened, such as a script or a shortcut, is copied with `.bin` added to its file name.
 
-#### Knowledge pages {#bulk-export-knowledge}
+#### Knowledge pages <Badge type="tip" text="Added in v0.207.0 (2026-12-08)" /> {#bulk-export-knowledge}
 
 With **Knowledge pages** ticked, the pages the AI put together (findings, topics, Insights and the like) go into the ZIP too. It is there so that, when you hand a set of notes to another AI, it can follow the knowledge made from the notes back to the sources. It works when Markdown or provenance is ticked.
 
@@ -507,7 +509,7 @@ When some could not be put in, the number is shown when the export finishes. The
 
 A periodic **Download backup (JSON)** is cheap insurance on every platform — it captures notes, Knowledge, and skills in one file, independent of where the live data sits.
 
-### Back up everything to a folder {#folder-backup}
+### Back up everything to a folder <Badge type="tip" text="Added in v0.206.0 (2026-12-08)" /> {#folder-backup}
 
 In the desktop app, **Settings** → **Storage** → **Export and backup** → **Back up everything to a folder…** makes a backup of all your data in one step. Pick a folder, and Graphium creates a `Graphium-backup-<date and time>` folder inside it and copies the data there as plain files. Nothing is zipped, so it works however many gigabytes of materials you have.
 
