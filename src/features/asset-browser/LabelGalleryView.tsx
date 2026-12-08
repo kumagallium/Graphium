@@ -64,6 +64,11 @@ export type LabelGalleryViewProps = {
    * （共有ライブラリのラベルタブ）に使う。既定は従来どおり表示する。
    */
   hideBack?: boolean;
+  /**
+   * 見出しの行（戻る・種類・件数）ごと出さない。ステップの画面のタブの下に置くとき、
+   * 種類と件数はタブが示すので、同じ名前を 2 度出さないために使う。
+   */
+  hideHeader?: boolean;
 };
 
 // ── ネットワークモーダル ──
@@ -289,6 +294,7 @@ export function LabelGalleryView({
   onBack,
   onNavigateNote,
   hideBack = false,
+  hideHeader = false,
 }: LabelGalleryViewProps) {
   const t = useT();
   const [searchQuery, setSearchQuery] = useState("");
@@ -420,6 +426,7 @@ export function LabelGalleryView({
   return (
     <div className="flex-1 flex flex-col overflow-hidden bg-background">
       {/* ヘッダー */}
+      {!hideHeader && (
       <div className="flex items-center gap-3 px-6 py-4 border-b border-border">
         {!hideBack && (
           <button
@@ -443,6 +450,7 @@ export function LabelGalleryView({
           {t("asset.count", { count: String(filtered.length) })}
         </span>
       </div>
+      )}
 
       {/* 検索 + ソート */}
       <div className="px-6 py-2 border-b border-border flex items-center gap-3">

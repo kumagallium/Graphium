@@ -6040,9 +6040,9 @@ Key pieces:
   re-materialized into the personal copy
 
 The Library mirrors the personal side's left navigation: alongside
-Notes / Knowledge / Assets it has **Labels** and **Processes** tabs
-that reuse the personal `LabelGalleryView` / `ProcessGalleryView`
-components as-is. Since a shared entry is a manifest, not a body,
+Notes / Knowledge / Assets it has a **Steps** tab that reuses the
+personal `StepsHubView` as-is — the per-note flows (`ProcessGalleryView`)
+and, as tabs inside it, the labels by kind (`LabelGalleryView`). Since a shared entry is a manifest, not a body,
 these tabs are backed by a small local-only cache
 (`src/features/sharing/shared-projection.ts`, DATA_MODEL.md §7.6) built
 by riding the existing body-read path (the lexical sync lane) instead
