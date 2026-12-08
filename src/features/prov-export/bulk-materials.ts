@@ -37,7 +37,8 @@ export type MaterialReader = {
   readText?(entry: MediaIndexEntry): Promise<string | null | undefined>;
 };
 
-export type MaterialNotIncluded = "url" | "linked" | "too-large" | "not-read";
+/** "not-selected": 素材のファイルを選ばずに書き出した（ナレッジが元にした素材の名前と種類だけ載せる） */
+export type MaterialNotIncluded = "url" | "linked" | "too-large" | "not-read" | "not-selected";
 
 export type MaterialRow = {
   entry: MediaIndexEntry;

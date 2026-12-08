@@ -1155,7 +1155,8 @@ would appear in every source note's bundle. The one multi-note form is the
 links to (nested plans too), written into one file. Exporting many notes
 at once is a separate action that puts each note's own file side by side
 in a ZIP (see [the bulk export](#the-bulk-export) below); it does not merge
-the notes into one graph, and it does not add the Wiki entities.
+the notes into one graph. It lists the Knowledge pages in its index instead of
+embedding them in each note's file (see **Knowledge pages** under the bulk export).
 
 Each in-scope Wiki entity is added as an `Entity` node with a
 `prov:wasAttributedTo` edge to the generating AI agent, plus a
@@ -1590,7 +1591,7 @@ of its own for these. Use the data:
 The note list's selection bar (**More** → **Export…**) and Settings →
 Storage (**Export all notes…**) open one export window
 (`features/export-bundle/ExportDialog.tsx`) where the user ticks Markdown,
-provenance (PROV-JSON-LD) and material files; the choice is remembered per
+provenance (PROV-JSON-LD), Knowledge pages and material files; the choice is remembered per
 device. `features/prov-export/bulk-export.ts` builds the files without
 touching storage; `features/export-bundle/download.ts` reads the saved data,
 zips and downloads (one note with one kind of file downloads as that file).
@@ -1601,6 +1602,7 @@ It composes the existing builders and adds no new PROV mapping:
 | `notes/<title>.md` | `graphiumDocToMarkdown` + `buildMarkdownFileContent`. When material files are in the ZIP, their URLs (`media-server://` / `file-media://` / `local-media://`) are rewritten to relative links (`../materials/<file>`, URL-encoded) |
 | `notes/<title>.jsonld` | `buildNoteProvJsonLdText` — the saved-document form of the per-note export (also used by MCP `export_prov` and the shared folder's readable copies). AI chats are off and no Wiki entities are passed |
 | `plans/<title>.plan.jsonld` | `buildPlanProvJsonLd`, for every exported note that is a plan note (index `kind`, falling back to the document) |
+| `knowledge/<title>.md` | With **Knowledge pages** ticked (and Markdown ticked): each Knowledge page through the same Markdown conversion as a note (`features/prov-export/bulk-knowledge.ts`) |
 | `index.jsonld` | An index of the export, below |
 
 A note's `.md`, `.jsonld` and `.plan.jsonld` share one base name. With
@@ -1651,6 +1653,41 @@ the HTML namespace, and the whole conversion creates its elements in a
 detached document (`withDetachedDocument` in
 `markdown-export/inert-media-elements.ts`), so an image URL written in a note
 is never requested by an export, a copy or an AI quote.
+
+**Knowledge pages.** With Knowledge pages ticked (on by default; it needs
+Markdown or provenance to be ticked), the export adds the Knowledge pages
+(`features/prov-export/bulk-knowledge.ts`). Exporting all notes takes every
+page (`provider.listWikiFiles()`); exporting selected notes takes the pages
+whose `derivedFromNotes` names one of them, read from the note index so the
+other pages are not loaded.
+
+`index.jsonld` gets one `Entity` per page, after the notes and before the
+materials. Its `@id` is `graphium:note/<id>` — the IRI a note's
+`knowledgeLinks` line (`dcterms:references`) already points at, in both the
+note's file and the index — so those lines resolve inside the ZIP. Titles are
+not unique, which is why the per-note export's `graphium:wiki/<title>` is not
+used here. The entity carries `graphium:wikiKind`, `graphium:wikiStatus`,
+`graphium:generatedAt` / `graphium:generatedBy`, the semantic fields the
+per-note export uses (`graphium:claimLevel`, `claimRole`, `atomType`,
+`synthesisMode`, `hypothesisStatus`, `confidence`, `topicType`, `theme`),
+`graphium:markdownFile`, `dcterms:created` / `dcterms:modified`, and
+`prov:wasDerivedFrom` for its sources: `derivedFromNotes`,
+`citedKnowledgeIds`, `derivedFromClaims` and `derivedFromChats`, de-duplicated.
+A source that is a material in the media index is written with the material
+row's `@id` (`assetIriOf`, using the index's type): the prefix in a source id
+names the intake route (`document:<fileId>`) and does not always match the
+material's type (`pdf`), so the raw prefix would not join to anything. Other
+sources go through `resolveSourceEntity`. `procedureContext`, rationale,
+Asterism links and the page's edit-history bundle are not exported here.
+
+The export `Collection` keeps `prov:hadMember` for notes only and lists the
+pages in `graphium:knowledgePages`. A page that could not be read or converted
+is listed in `graphium:failed` with `graphium:failedFile: "knowledge"`.
+Without material files, the materials the pages derive from still get a row
+(name and type, no file) with `graphium:notIncluded: "not-selected"`; a note's
+materials are declared in the note's own file, but a page has only the index.
+With material files, those materials are collected like the notes' own, and
+`graphium:usedInNote` names the pages too.
 
 **With materials.** With material files ticked, the export also puts the
 materials the exported notes use into the ZIP (`features/prov-export/bulk-materials.ts`).

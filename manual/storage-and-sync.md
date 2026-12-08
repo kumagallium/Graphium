@@ -430,6 +430,7 @@ The export window lets you tick what to take out, and puts it all in one ZIP. Us
 |---|---|
 | **Markdown (.md)** | Each note as text, for reading. On at first |
 | **Provenance (PROV-JSON-LD)** | Each note's record of who wrote what, when and with what. A plan note also gets the plan's provenance, which includes its operation notes even if you did not select them. On at first |
+| **Knowledge pages** | The pages the AI put together (findings, topics and the like), with lines to the sources they came from (see [Knowledge pages](#bulk-export-knowledge)). On at first |
 | **Material files** | The images, PDFs, recordings and data files the notes use, with the text read from them (see [Material files](#bulk-prov-export-materials)). Off at first, because recordings and videos can be large |
 
 The window remembers what you ticked last time, and shows how far it has got while it reads the notes and the materials. One note with one kind of file (only Markdown, or only provenance) downloads as that file alone. Anything more downloads as a ZIP:
@@ -438,17 +439,36 @@ The window remembers what you ticked last time, and shows how far it has got whi
 |---|---|
 | `index.jsonld` | The list of notes in the ZIP: each note's id, title, file names, plan or note, created and modified times, and whether it is archived or in the trash. It also lists the lines between notes: the note it was derived from, the notes it points at with `@` or a link, and the notes whose output its steps use. A note that could not be exported is listed here as well |
 | `notes/<title>.md` | One Markdown file per note. With material files ticked, a link to an image or other material points at its file inside the ZIP, so it opens there |
-| `notes/<title>.jsonld` | One provenance file per note, in the same form as **Provenance (PROV-JSON-LD)** in the note menu (without the Knowledge pages, see below). A note's `.md` and `.jsonld` share the same name |
+| `notes/<title>.jsonld` | One provenance file per note, in the same form as **Provenance (PROV-JSON-LD)** in the note menu (the Knowledge pages are listed in `index.jsonld` instead of in this file, see below). A note's `.md` and `.jsonld` share the same name |
 | `plans/<title>.plan.jsonld` | For each plan note, the same file as **Export plan provenance**: the plan with its steps and the operation notes' provenance |
+| `knowledge/<title>.md` | With Knowledge pages ticked (below): one Markdown file per page |
 | `materials/` | With material files ticked (below) |
 
 Each note in `index.jsonld` uses the same id (`graphium:note/<id>`) as in its own file, so the whole graph can be rebuilt from the ZIP alone. A line may point at a note that is not in the ZIP; such a note has no file name. The connections are also written inside each note's own file.
 
-This reads the notes as they are saved; an edit made a moment ago in an open note is included once it has been saved. If a note cannot be read or exported, the rest are still exported and the number that failed is shown when it finishes. AI chats are not included, and neither are the Knowledge pages derived from each note, which the note menu export adds.
+This reads the notes as they are saved; an edit made a moment ago in an open note is included once it has been saved. If a note cannot be read or exported, the rest are still exported and the number that failed is shown when it finishes. AI chats are not included.
+
+#### Knowledge pages {#bulk-export-knowledge}
+
+With **Knowledge pages** ticked, the pages the AI put together (findings, topics, Insights and the like) go into the ZIP too. It is there so that, when you hand a set of notes to another AI, it can follow the knowledge made from the notes back to the sources. It works when Markdown or provenance is ticked.
+
+- Exporting all notes takes every page.
+- Exporting selected notes takes only the pages made from those notes.
+
+| What goes in | What it is |
+|---|---|
+| `knowledge/<title>.md` | The page's text, when Markdown is ticked. Pages with the same title get file names that tell them apart |
+| Entries in `index.jsonld` | One per page: its kind (finding, topic and so on), status, when and with which model it was made, and lines to the notes and sources it came from (`prov:wasDerivedFrom`) |
+
+A page uses the same form of id as a note (`graphium:note/<id>`). A line from a note to a Knowledge page already points at this id, in the note's file and in `index.jsonld`; with the page's entry in, the other end of that line is found inside the ZIP.
+
+A source that is a material is named with the same id as the material's entry. Even without **Material files** ticked, the materials the pages came from are listed in `index.jsonld` with their name and type only (`graphium:notIncluded` is `not-selected`). With it ticked, those files go into `materials/` as well.
+
+If a page cannot be read, the rest are still exported and the number that failed is shown when it finishes. A page's edit history is not included here.
 
 #### Material files <Badge type="tip" text="Added in v0.182.0 (2026-12-02)" /> {#bulk-prov-export-materials}
 
-With **Material files** ticked, the ZIP also has a `materials/` folder with the materials the exported notes use:
+With **Material files** ticked, the ZIP also has a `materials/` folder with the materials the exported notes use and the ones the exported Knowledge pages came from:
 
 | In `materials/` | What it is |
 |---|---|
@@ -463,6 +483,7 @@ Some materials are listed without a file, with the reason in `graphium:notInclud
 - `linked`: a [linked material](/materials-and-citations#linked-files) stays in its own folder outside Graphium.
 - `not-read`: larger than 100 MB, or could not be read.
 - `too-large`: the materials already in the ZIP reached 300 MB.
+- `not-selected`: exported without **Material files** ticked (a material a Knowledge page came from).
 
 When some could not be put in, the number is shown when the export finishes. The text read from an image is the one shown under the image; the extra reading the macOS app keeps only for search is not included.
 

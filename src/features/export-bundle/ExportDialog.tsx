@@ -30,6 +30,12 @@ function formatBytes(n: number): string {
   return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`;
 }
 
+const PROGRESS_KEYS = {
+  notes: "exportBundle.progressNotes",
+  knowledge: "exportBundle.progressKnowledge",
+  materials: "exportBundle.progressMaterials",
+} as const;
+
 export function ExportDialog({ open, onClose, count, estimateMaterials, onExport }: ExportDialogProps) {
   const t = useT();
   const [options, setOptions] = useState<BundleOptions>(() => loadExportOptions());
@@ -85,6 +91,7 @@ export function ExportDialog({ open, onClose, count, estimateMaterials, onExport
   const rows: { key: keyof BundleOptions; label: string; hint: string }[] = [
     { key: "markdown", label: t("exportBundle.markdown"), hint: t("exportBundle.markdownHint") },
     { key: "prov", label: t("exportBundle.prov"), hint: t("exportBundle.provHint") },
+    { key: "knowledge", label: t("exportBundle.knowledge"), hint: t("exportBundle.knowledgeHint") },
     {
       key: "materials",
       label:
@@ -124,7 +131,7 @@ export function ExportDialog({ open, onClose, count, estimateMaterials, onExport
           <p role="status" className="text-xs text-muted-foreground flex items-center gap-1">
             <Loader2 size={12} className="animate-spin" />
             {progress
-              ? t(progress.phase === "notes" ? "exportBundle.progressNotes" : "exportBundle.progressMaterials", {
+              ? t(PROGRESS_KEYS[progress.phase], {
                   done: String(progress.done),
                   total: String(progress.total),
                 })
@@ -135,7 +142,9 @@ export function ExportDialog({ open, onClose, count, estimateMaterials, onExport
           <p role="status" className="text-xs text-muted-foreground flex items-start gap-1">
             <CheckCircle size={12} className="mt-0.5 shrink-0 text-green-600" />
             <span>
-              {t("exportBundle.done", { count: String(result.notes) })}
+              {result.knowledge > 0
+                ? t("exportBundle.doneWithKnowledge", { count: String(result.notes), knowledge: String(result.knowledge) })
+                : t("exportBundle.done", { count: String(result.notes) })}
               {result.materials > 0 &&
                 " " + t("exportBundle.doneMaterials", { count: String(result.materials), size: formatBytes(result.materialBytes) })}
               {result.skippedMaterials > 0 && " " + t("exportBundle.doneSkipped", { count: String(result.skippedMaterials) })}

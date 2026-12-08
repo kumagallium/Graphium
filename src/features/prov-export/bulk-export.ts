@@ -11,6 +11,8 @@
 //   notes/<題>.jsonld       … 来歴を選んだとき。1 ノート 1 ファイル（ノートの ⋯ →「来歴データ（PROV-JSON-LD）」と同じ形）
 //   notes/<題>.md           … Markdown を選んだとき。素材も入れたら、素材の URL は ZIP の中のファイルへの相対リンクにする
 //   plans/<題>.plan.jsonld  … 来歴を選んだとき、計画ノートだけ。計画と工程ノート（入れ子も。選んでいなくても）をまとめた計画の PROV
+//   knowledge/<題>.md       … ナレッジのページ（AI がまとめたページ）を選び、Markdown も選んだとき。index.jsonld にはページごとの
+//                             Entity（@id は graphium:note/<id>。ノートからの線の相手がそのまま解決する。bulk-knowledge.ts）
 //   materials/…             … 素材つきのときだけ。ノートが使う素材の実体と読み取った文字（bulk-materials.ts）。
 //                             index.jsonld に素材の行（各ノートの .jsonld の素材 Entity と同じ @id）を足す
 // ノートを notes/ に分けるのは、題が「index」のノートと索引のファイル名がぶつからないようにするため。
@@ -42,6 +44,12 @@ import { buildPlanProvJsonLd, type PlanProvExportInput } from "./plan-export";
 import { buildProvExportContext, noteIriOf } from "./note-export";
 import { toW3CLabel } from "./export-jsonld";
 import { buildMaterialIndexNodes, collectMaterialFiles, type MaterialReader } from "./bulk-materials";
+import {
+  buildKnowledgeNode,
+  knowledgeMaterialIds,
+  type KnowledgePage,
+  type KnowledgeSource,
+} from "./bulk-knowledge";
 
 /** 書き出しに使う、ノート以外の保存済みデータ（呼び出し側が読んで渡す） */
 export type BulkProvContext = {
@@ -52,7 +60,7 @@ export type BulkProvContext = {
   identity?: { name?: string; email?: string };
 };
 
-export type BulkProgress = { phase: "notes" | "materials"; done: number; total: number };
+export type BulkProgress = { phase: "notes" | "knowledge" | "materials"; done: number; total: number };
 
 export type BulkProvOptions = {
   /** 渡すと、ノートが使っている素材の実体と読み取った文字も materials/ に入れる（bulk-materials.ts） */
@@ -61,7 +69,9 @@ export type BulkProvOptions = {
   prov?: boolean;
   /** 渡すと、各ノートを Markdown（notes/<題>.md）にも書き出す。ノートを Markdown ファイルの中身にする関数 */
   markdown?: (doc: GraphiumDocument, title: string) => Promise<string>;
-  /** 進み具合（ノートを読む段・素材を集める段） */
+  /** 渡すと、ナレッジのページ（knowledge/<題>.md と index.jsonld の行）も入れる。来歴か Markdown のどちらかが選ばれているときだけ働く */
+  knowledge?: KnowledgeSource;
+  /** 進み具合（ノートを読む段・ナレッジを読む段・素材を集める段） */
   onProgress?: (p: BulkProgress) => void;
 };
 
@@ -80,6 +90,8 @@ export type BulkProvEntries = {
   failed: number;
   /** 計画の PROV を書き出せた数 */
   plans: number;
+  /** 書き出せたナレッジのページの数 */
+  knowledge: number;
 };
 
 /** index.jsonld のパス */
@@ -224,7 +236,7 @@ type IndexItem = {
   edges: NoteEdges;
 };
 
-type Failure = { noteId: string; title?: string; file: "note" | "markdown" | "plan" };
+type Failure = { noteId: string; title?: string; file: "note" | "markdown" | "plan" | "knowledge" };
 
 /** index.jsonld の中身を組む */
 function buildIndexJsonLd(
@@ -232,6 +244,7 @@ function buildIndexJsonLd(
   failures: Failure[],
   exportedAt: string,
   materialNodes: Record<string, unknown>[] = [],
+  knowledgeNodes: Record<string, unknown>[] = [],
 ) {
   const graph: Record<string, unknown>[] = [];
   for (const item of items) {
@@ -262,6 +275,8 @@ function buildIndexJsonLd(
     "prov:generatedAtTime": exportedAt,
     "prov:hadMember": items.map((i) => ref(noteIriOf(i.noteId))),
   };
+  // ナレッジのページは束のメンバーには足さない（既存の利用者のためにノートだけのまま）
+  if (knowledgeNodes.length > 0) exportNode["graphium:knowledgePages"] = knowledgeNodes.map((n) => ref(n["@id"] as string));
   if (failures.length > 0) {
     exportNode["graphium:failed"] = failures.map((f) => ({
       "graphium:noteId": f.noteId,
@@ -269,7 +284,7 @@ function buildIndexJsonLd(
       "graphium:failedFile": f.file,
     }));
   }
-  return { "@context": buildProvExportContext(), "@graph": [exportNode, ...graph, ...materialNodes] };
+  return { "@context": buildProvExportContext(), "@graph": [exportNode, ...graph, ...knowledgeNodes, ...materialNodes] };
 }
 
 /**
@@ -357,6 +372,43 @@ export async function buildProvZipFiles(
   }
   options.onProgress?.({ phase: "notes", done: ids.length, total: ids.length });
 
+  // ナレッジのページ（来歴か Markdown のどちらかが選ばれているときだけ）
+  const knowledgePages: { page: KnowledgePage; markdown?: string }[] = [];
+  if (options.knowledge && (withProv || options.markdown)) {
+    const kIds = [...new Set(options.knowledge.ids)];
+    for (let i = 0; i < kIds.length; i++) {
+      const id = kIds[i];
+      if ((i + 1) % YIELD_EVERY === 0) await yieldToUi();
+      options.onProgress?.({ phase: "knowledge", done: i, total: kIds.length });
+      let doc: GraphiumDocument | null = null;
+      try {
+        doc = await options.knowledge.load(id);
+      } catch {
+        doc = null;
+      }
+      // IRI にできない id のページは載せない（索引の組み立てごと止まらないように）
+      if (!doc || !isIriSafeId(id)) {
+        console.warn(`[prov-export] failed to load the knowledge page ${id}`);
+        failures.push({ noteId: id, file: "knowledge" });
+        continue;
+      }
+      const title = displayTitle(doc, id);
+      let markdown: string | undefined;
+      if (options.markdown) {
+        try {
+          markdown = await options.markdown(doc, title);
+        } catch (e) {
+          console.warn(`[prov-export] failed to convert the knowledge page ${id} to Markdown:`, e);
+          failures.push({ noteId: id, title, file: "knowledge" });
+          // Markdown だけを選んでいて作れなかったページは載せない
+          if (!withProv) continue;
+        }
+      }
+      knowledgePages.push({ page: { id, title, doc }, markdown });
+    }
+    options.onProgress?.({ phase: "knowledge", done: kIds.length, total: kIds.length });
+  }
+
   // .jsonld / .md / .plan.jsonld は同じ名前にそろえる
   const baseNames = assignZipNames(built.map((b) => ({ id: b.noteId, title: b.title })), "");
   const files = new Map<string, string>();
@@ -395,6 +447,19 @@ export async function buildProvZipFiles(
       edges: collectNoteEdges(b.noteId, b.doc, parentOf),
     });
   }
+  // ナレッジ: knowledge/<題>.md（ノートとはフォルダが違うので名前は衝突しない。ナレッジどうしの重複だけ解く）
+  const knowledgeNames = assignZipNames(knowledgePages.map((k) => ({ id: k.page.id, title: k.page.title })), "");
+  for (const k of knowledgePages) {
+    if (k.markdown === undefined) continue;
+    k.page.markdownFile = `knowledge/${knowledgeNames.get(k.page.id)!}.md`;
+    markdownFiles.push({ path: k.page.markdownFile, markdown: k.markdown });
+  }
+  // 素材の索引（fileId と、Web のブックマークは URL でも引けるように）
+  const mediaById = new Map((ctx.mediaIndex ?? []).map((m) => [m.fileId, m]));
+  const mediaByKey = new Map(mediaById);
+  for (const m of ctx.mediaIndex ?? []) if (m.type === "url" && m.url && !mediaByKey.has(m.url)) mediaByKey.set(m.url, m);
+  const knowledgeNodes = knowledgePages.map((k) => buildKnowledgeNode(k.page, mediaByKey));
+
   // 素材（素材つきのとき）: 各ノートの .jsonld と同じ決め方で、書き出したノートが使う素材を集める
   let binaries = new Map<string, Uint8Array>();
   const materialPathOf = new Map<string, string>();
@@ -402,7 +467,6 @@ export async function buildProvZipFiles(
   let skippedMaterials = 0;
   if (options.materials) {
     const usedBy = new Map<string, { entry: MediaIndexEntry; noteIds: Set<string> }>();
-    const mediaById = new Map((ctx.mediaIndex ?? []).map((m) => [m.fileId, m]));
     for (const b of built) {
       let assets: { fileId: string }[] = [];
       try {
@@ -425,6 +489,16 @@ export async function buildProvZipFiles(
         usedBy.set(a.fileId, row);
       }
     }
+    // ナレッジの派生元のうち素材の索引にあるもの（pdf:<fileId> など）も、ノートが使う素材と同じ集め方に足す
+    for (const k of knowledgePages) {
+      for (const fileId of knowledgeMaterialIds(k.page.doc, mediaByKey)) {
+        const entry = mediaById.get(fileId);
+        if (!entry || !isIriSafeId(fileId)) continue;
+        const row = usedBy.get(fileId) ?? { entry, noteIds: new Set<string>() };
+        row.noteIds.add(k.page.id);
+        usedBy.set(fileId, row);
+      }
+    }
     const collected = await collectMaterialFiles(usedBy, options.materials, (done, total) =>
       options.onProgress?.({ phase: "materials", done, total }),
     );
@@ -433,6 +507,27 @@ export async function buildProvZipFiles(
     materialNodes = buildMaterialIndexNodes(collected.rows);
     skippedMaterials = collected.skipped;
     for (const row of collected.rows) if (row.file) materialPathOf.set(row.entry.fileId, row.file);
+  } else if (knowledgePages.length > 0) {
+    // 素材のファイルを選んでいなくても、ナレッジが元にした素材は名前と種類だけ載せる。
+    // ノートは自分の .jsonld に素材の Entity を持つが、ナレッジの行は index.jsonld にしか無いので、
+    // ここで載せないと「元にした資料」の線の相手が ID だけになり、何の資料か分からない
+    const usedBy = new Map<string, { entry: MediaIndexEntry; noteIds: Set<string> }>();
+    for (const k of knowledgePages) {
+      for (const fileId of knowledgeMaterialIds(k.page.doc, mediaByKey)) {
+        const entry = mediaById.get(fileId);
+        if (!entry || !isIriSafeId(fileId)) continue;
+        const row = usedBy.get(fileId) ?? { entry, noteIds: new Set<string>() };
+        row.noteIds.add(k.page.id);
+        usedBy.set(fileId, row);
+      }
+    }
+    materialNodes = buildMaterialIndexNodes(
+      [...usedBy.values()].map((u) => ({
+        entry: u.entry,
+        usedBy: [...u.noteIds],
+        notIncluded: u.entry.type === "url" ? ("url" as const) : ("not-selected" as const),
+      })),
+    );
   }
 
   // Markdown: ZIP に入れた素材の URL を、ZIP の中のファイルへの相対リンクにする
@@ -440,7 +535,7 @@ export async function buildProvZipFiles(
 
   files.set(
     PROV_ZIP_INDEX,
-    JSON.stringify(buildIndexJsonLd(items, failures, now.toISOString(), materialNodes), null, 2),
+    JSON.stringify(buildIndexJsonLd(items, failures, now.toISOString(), materialNodes, knowledgeNodes), null, 2),
   );
   return {
     files,
@@ -450,6 +545,7 @@ export async function buildProvZipFiles(
     exported: built.length,
     failed: failures.length,
     plans,
+    knowledge: knowledgePages.length,
   };
 }
 
