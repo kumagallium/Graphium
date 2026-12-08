@@ -756,8 +756,9 @@ describe("突き合わせ (g): 姿の控え（文書ごと）", () => {
   });
 
   it("表の注釈の復元の形: 開いたノートの noteLinks の配列へ、表の行のノートが push される（読み込み済みの文書と同じ配列）", () => {
-    // エディタは noteLinksRef の初期値に文書の noteLinks の配列そのものを使い、表の行に紐づくノートで
-    // noteLinks に無いものを push する（note-app.tsx）。控えを作ったあとに伸びても、古い姿を返さない
+    // 以前、エディタは noteLinksRef の初期値に文書の noteLinks の配列そのものを使い、表の行に紐づくノートで
+    // noteLinks に無いものを push していた（今は写しを持つ。block-link/row-note-links.ts）。同じ書き方がまた入っても、
+    // 控えを作ったあとに伸びた配列に対して古い姿を返さない
     const entries: [string, GraphiumDocument][] = [
       ["plan", mkDoc([mkPage(0)], { noteLinks: [nl("run-1", "h0")] })],
       ["run-1", mkDoc([mkPage(0)], { derivedFromNoteId: "plan", derivedFromBlockId: "h0" })],

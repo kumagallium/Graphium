@@ -224,8 +224,9 @@ export function hasWellFormedDocLinkFields(doc: unknown, opts: { lineageOnly?: b
 //   - 配列の欄（noteLinks・wikiMeta の 3 つ・各ページの knowledgeLinks・pages）は、配列の参照と長さ
 //   - wikiMeta と各ページは、オブジェクトの参照
 // 欄がその場で代入された・配列が差し替えられた・伸び縮みした文書は、印が合わないので組み直す（古い線を出さない）。
-// 実際にある形: エディタは開いたノートの noteLinks の配列を読み込み済みの文書と共有していて、表の注釈を復元するときに
-// その配列へ push することがある（note-app.tsx）。長さが変わるので組み直しになる。
+// 以前あった形: エディタが開いたノートの noteLinks の配列を読み込み済みの文書と共有していて、表の注釈を復元するときに
+// その配列へ push していた（今は写しを持ち、共有していない。features/block-link/row-note-links.ts）。
+// 同じ書き方がまた入っても、長さが変わるので組み直しになる。
 //
 // 前提（印では分からない形）: 配列の長さを変えずに、要素の中身だけをその場で書き換える
 // （link.targetNoteId = … や、同じ長さでの要素の入れ替え）。アプリにこの書き方は見つかっていない
