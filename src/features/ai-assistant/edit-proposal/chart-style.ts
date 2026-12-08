@@ -837,3 +837,57 @@ export function summarizeChartChange(beforeRaw: string, afterRaw: string, t: T):
   }
   return lines;
 }
+
+// ── カードの実物の図（ChartPreview に渡す表） ─────────────────────
+
+/** 図を描く表 1 つ（blocks/chart/preview.tsx の ChartPreviewTable と同じ形） */
+export type ChartCardTable = { id: string; label: string; data: { headers: string[]; rows: string[][] } };
+
+/**
+ * カードで案の図を描くための表を、今の文書から集める（系列が参照するものだけ）。
+ * 素材の CSV（asset:）は手元に読み込み済みとは限らないので含めない（含まれない系列は描かれない）。
+ * 表の名前はチャートの設定パネルと同じ（表示名 → データ表の名前）
+ */
+export function chartCardTables(blocks: any[], configRaws: string[]): ChartCardTable[] {
+  const ids = new Set<string>();
+  for (const raw of configRaws) {
+    try {
+      for (const s of parseChartBlockConfig(raw).series) if (assetFileIdFromKey(s.sourceBlockId) === null) ids.add(s.sourceBlockId);
+    } catch {
+      // 読めない案は図を描かない（カードは文字の要約に戻る）
+    }
+  }
+  if (ids.size === 0) return [];
+  const names = computeTableDisplayNames(blocks, () => "");
+  const out: ChartCardTable[] = [];
+  for (const id of ids) {
+    const block = findBlock(blocks, id);
+    if (!block) continue;
+    let data: { headers: string[]; rows: string[][] } | null = null;
+    try {
+      data = readTableData(block) ?? peekDataTableFromBlock(block);
+    } catch {
+      data = null;
+    }
+    if (!data) continue;
+    out.push({ id, label: names.get(id) || dataTableDisplayNameOf(block) || "", data });
+  }
+  return out;
+}
+
+/** 新しいチャートの案（op: "block"）の after から、チャートの設定の文字列を取り出す。チャートでなければ null */
+export function newChartConfigOf(after: string | undefined): string | null {
+  if (typeof after !== "string") return null;
+  try {
+    const raw = JSON.parse(after) as { type?: unknown; props?: { config?: unknown } };
+    return raw?.type === CHART_BLOCK_TYPE && typeof raw.props?.config === "string" ? raw.props.config : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 新しいチャートの案の after を、選び直した設定で作り直す */
+export function withNewChartConfig(after: string, configRaw: string): string {
+  const raw = JSON.parse(after) as { type: string; props: Record<string, unknown> };
+  return JSON.stringify({ ...raw, props: { ...raw.props, config: configRaw } });
+}

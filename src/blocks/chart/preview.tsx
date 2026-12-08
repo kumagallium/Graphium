@@ -39,10 +39,18 @@ export function usesXColumn(type: ChartType): boolean {
   return type !== "histogram" && type !== "box";
 }
 
-/** 図の型を変える。系列ごとの型の上書きは外す（図の型に従わせる） */
+/**
+ * 図の型を変える。折れ線・散布図・縦棒の間では、系列ごとの種類の上書き（棒を細い線で描く・
+ * 線と棒の複合）を残す。ヒストグラム・箱ひげ図は系列ごとの種類を持てないので外す
+ */
 export function withChartType(config: ChartBlockConfig, type: ChartType): ChartBlockConfig {
   if (config.chartType === type) return config;
-  return { ...config, chartType: type, series: config.series.map(({ type: _own, ...s }) => s) };
+  const keepSeriesType = type === "line" || type === "scatter" || type === "bar";
+  return {
+    ...config,
+    chartType: type,
+    series: keepSeriesType ? config.series : config.series.map(({ type: _own, ...s }) => s),
+  };
 }
 
 /** 系列 i の X・Y の列を選び直す */
