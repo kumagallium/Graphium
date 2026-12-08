@@ -499,7 +499,7 @@ The modal is searchable and lists each template's **Source** (**Official** or **
 
 <Badge type="tip" text="Added in v0.88.0 (2026-10-09)" /> To keep a page as your own template, open the note's **⋯** menu and choose **Save as template**, then give it a name and an optional description. It is stored in your current storage, so no shared folder is needed. Your templates appear in the same table, after the built-in ones and before the team's, marked **Mine** in the Source column; selecting one inserts it into the current note. Hover a row to show **Rename** and **Delete** at its right edge: rename in place (Enter to confirm, Esc to cancel), and delete asks for confirmation first.
 
-<Badge type="tip" text="Added in v0.100.0 (2026-10-28)" /> To change what one of your templates contains, hover its row and choose **Edit contents**. The template opens in the main area in the same editor as a note, under a bar that reads **Editing template**, so steps, labels, tables and images are edited the way you edit a note. Changes are saved automatically, and no note is created. Choose **Done** to go back to where you were, or **Revert changes** to return the template to what it contained when you opened it. Notes you already made from the template stay as they are; the change applies the next time you use it.
+<Badge type="tip" text="Added in v0.100.0 (2026-10-28)" /> To change what one of your templates contains, hover its row and choose **Edit contents**. The template opens in the main area in the same editor as a note, under a bar that reads **Editing template**, so steps, labels, tables and images are edited the way you edit a note. Changes are saved automatically, and no note is created. Choose **Done** to go back to where you were (the template list, if you opened it from there), or **Revert changes** to return the template to what it contained when you opened it. Notes you already made from the template stay as they are; the change applies the next time you use it.
 
 ![A personal template open for editing, with the Editing template bar, Revert changes and Done](/screenshots/template-edit.png)
 
@@ -512,6 +512,14 @@ If your team has a shared folder set up, pages your teammates have shared as tem
 **Templates** at the top of the left nav's **Notes** tab lists every template in one table: built-in, your own and the ones in shared folders. Each row shows its type, where it lives, the note it was made from, how many notes you have made from it, and when it was last updated. Sort by a column, search by name, or narrow the list to one type. A row's **⋯** menu starts a new note from it, opens the source note or the notes made from it, and, for your own templates, edits, renames, shares or deletes it. For a template someone else shared, only the title of its source note is shown, because that note lives on their computer. A template remembers its source note from the time you save or share it, so older templates show "Not recorded".
 
 ![The template list: one table with built-in, your own and shared templates. Columns show the type, where each one lives (this computer, a shared folder named bakery-share, or Graphium), the note it came from, how many notes used it, and when it was last updated; Import from file sits at the top right.](/screenshots/template-list.png)
+
+Click a row (or its name) to look inside the template. It opens read-only in a side peek, the way a note opens from the notes list, so you see its steps, labels and tables as a new note would get them while the list stays in view. ↑ and ↓ move the peek to the previous or next template. Above the contents:
+
+- **Edit** (your own templates) opens the template in the editor described above. **Done** brings you back to the list.
+- **Duplicate and edit** (built-in and shared templates) copies it into your own templates, with its images and PDFs, and opens the copy for editing. The original stays as it was.
+- **New note from this template** starts a note from it.
+
+The expand button at the top of the peek opens a built-in or shared template full-screen, with the same actions, or one of your own in the editor.
 
 To hand a template to someone who cannot read your shared folder, choose **Export to file** in the row's **⋯** menu. It writes one `.graphium-template` file, with the images and PDFs inside it (up to 25 MB in total), that you can attach to an email. The other person chooses **Import from file** at the top of the list; it is saved as one of their own templates, and a name that already exists gets "（2）" added. The file does not include the title of the note the template was made from. When you share a template with your team, a checkbox in the dialog (on by default) lets you leave that title out.
 

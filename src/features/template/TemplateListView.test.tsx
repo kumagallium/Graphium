@@ -17,6 +17,7 @@ import {
   type UserTemplateProvider,
 } from "./user-template-store";
 import type { GraphiumPage } from "../../lib/document-types";
+import { setUserTemplateEditHandler } from "./template-edit";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -249,6 +250,89 @@ describe("TemplateListView", () => {
     const official = container.querySelector('[data-testid="template-row"][data-kind="official"]') as HTMLElement;
     await clickMenuItem(official, t("templateList.menu.newNote"));
     expect(props.onCreateFromOfficial).toHaveBeenCalledTimes(1);
+  });
+
+  describe("行を押して開く", () => {
+    it("ピークの受け口があれば、どの種類もピークで開く。行の中のボタンは自分の操作だけ", async () => {
+      const edit = vi.fn();
+      const off = setUserTemplateEditHandler(edit);
+      try {
+        const onPeekTemplate = vi.fn();
+        const { container } = await setup({
+          entries: [entry("s1", OTHER, { title: "Shared log" })],
+          props: { onPeekTemplate },
+          seed: async (p) => {
+            await saveUserTemplate({ title: "My log", page: page(), provider: p });
+          },
+        });
+        // 公式: 行（題名以外の場所）を押す
+        const official = container.querySelector('[data-testid="template-row"][data-kind="official"]') as HTMLElement;
+        fireEvent.click(official.querySelectorAll("td")[1]);
+        expect(onPeekTemplate).toHaveBeenCalledTimes(1);
+        expect(onPeekTemplate.mock.calls[0][0].kind).toBe("official");
+        // 共有: 題名のボタンを押す（キーボードでも届く入口）
+        fireEvent.click(within(rowOf(container, "Shared log")).getByTestId("template-row-open"));
+        expect(onPeekTemplate).toHaveBeenLastCalledWith({ kind: "shared", entry: expect.objectContaining({ id: "s1" }) });
+        // 自分: これもピーク（編集画面へは直接行かない）
+        const mine = rowOf(container, "My log");
+        fireEvent.click(within(mine).getByTestId("template-row-open"));
+        expect(onPeekTemplate.mock.calls[2][0]).toMatchObject({ kind: "user", record: expect.objectContaining({ title: "My log" }) });
+        expect(edit).not.toHaveBeenCalled();
+        // ⋯ と件数のボタンは行を開かない
+        fireEvent.click(within(mine).getByTestId("template-row-menu"));
+        fireEvent.click(within(mine).getByTestId("template-used-toggle"));
+        expect(onPeekTemplate).toHaveBeenCalledTimes(3);
+      } finally {
+        off();
+      }
+    });
+
+    it("ピークを開いている行は選んだ見た目になり、↑↓ で前後の行へ送る（入力欄の中では送らない）", async () => {
+      const onPeekTemplate = vi.fn();
+      const { container, rerender, props } = await setup({ props: { onPeekTemplate } });
+      const rows = Array.from(container.querySelectorAll('[data-testid="template-row"]')) as HTMLElement[];
+      expect(rows.length).toBeGreaterThanOrEqual(2);
+      // 1 行目を開いている状態にする（鍵は行の key と同じ形）
+      const firstTitle = rows[0].querySelector('[data-testid="template-row-open"]')!.textContent!;
+      fireEvent.click(rows[0].querySelector('[data-testid="template-row-open"]')!);
+      const firstKey = `official:${(onPeekTemplate.mock.calls[0][0] as { def: { id: string } }).def.id}`;
+      rerender(
+        <LocaleProvider>
+          <TemplateListView {...props} peekKey={firstKey} />
+        </LocaleProvider>,
+      );
+      expect(rowOf(container, firstTitle).hasAttribute("data-peek")).toBe(true);
+      fireEvent.keyDown(window, { key: "ArrowDown" });
+      expect(onPeekTemplate).toHaveBeenCalledTimes(2);
+      expect(onPeekTemplate.mock.calls[1][0].def.id).not.toBe(onPeekTemplate.mock.calls[0][0].def.id);
+      // 1 行目から ↑ は先が無いので送らない
+      fireEvent.keyDown(window, { key: "ArrowUp" });
+      expect(onPeekTemplate).toHaveBeenCalledTimes(2);
+      // 検索欄の中の ↓ は奪わない
+      const search = container.querySelector("input") as HTMLInputElement;
+      fireEvent.keyDown(search, { key: "ArrowDown" });
+      expect(onPeekTemplate).toHaveBeenCalledTimes(2);
+    });
+
+    it("ピークの受け口が無ければ、自分のテンプレートは編集画面へ。公式・共有の行は押せない", async () => {
+      const edit = vi.fn();
+      const off = setUserTemplateEditHandler(edit);
+      try {
+        const { container } = await setup({
+          entries: [entry("s1", OTHER, { title: "Shared log" })],
+          seed: async (p) => {
+            await saveUserTemplate({ title: "My log", page: page(), provider: p });
+          },
+        });
+        fireEvent.click(within(rowOf(container, "My log")).getByTestId("template-row-open"));
+        expect(edit).toHaveBeenCalledTimes(1);
+        const official = container.querySelector('[data-testid="template-row"][data-kind="official"]') as HTMLElement;
+        expect(within(official).queryByTestId("template-row-open")).toBeNull();
+        expect(within(rowOf(container, "Shared log")).queryByTestId("template-row-open")).toBeNull();
+      } finally {
+        off();
+      }
+    });
   });
 
   it("削除は確認を経る（断れば残り、了承すれば消える）", async () => {

@@ -24,7 +24,9 @@ function head(marker: string, size = 600): string {
 describe("note-app.tsx の関所", () => {
   it("新しい版かを initialDoc から判定し、読むだけの判定に入れる", () => {
     expect(source).toContain("const newerVersion = isNewerDocumentVersion(initialDoc);");
-    expect(source).toContain("const readOnlyPage = archived || trashed || newerVersion;");
+    // テンプレートの閲覧（読むだけ）も同じ「書かない」判定に入る
+    expect(source).toContain("const noWrite = newerVersion || templateViewOnly;");
+    expect(source).toContain("const readOnlyPage = archived || trashed || noWrite;");
   });
 
   it("SandboxEditor と SourceDateLine の editable は readOnlyPage を使う", () => {
@@ -32,8 +34,8 @@ describe("note-app.tsx の関所", () => {
   });
 
   it("handleSave と flushPending は、新しい版なら書かずに返す", () => {
-    expect(head("const handleSave = useCallback(async (): Promise<boolean> => {")).toContain("if (newerVersion) return true;");
-    expect(head("const flushPending = useCallback((ready: Promise<boolean>")).toContain("if (newerVersion) return;");
+    expect(head("const handleSave = useCallback(async (): Promise<boolean> => {")).toContain("if (noWrite) return true;");
+    expect(head("const flushPending = useCallback((ready: Promise<boolean>")).toContain("if (noWrite) return;");
   });
 
   it("帯を出し、共有を止める", () => {
@@ -42,7 +44,7 @@ describe("note-app.tsx の関所", () => {
   });
 
   it("題の入力・メモ・音声・選択の保存は、読むだけの判定に入っている", () => {
-    expect(head("const handleTitleChange = useCallback(", 400)).toContain("if (newerVersion) return;");
+    expect(head("const handleTitleChange = useCallback(", 400)).toContain("if (noWrite) return;");
     expect(source).toMatch(/const canWriteNoteMemo = [^;]*!readOnlyPage;/);
     expect(source).toMatch(/const canSaveSelection = [^;]*!readOnlyPage[^;]*;/);
     expect(source).toContain("archived: !!archived || newerVersion");

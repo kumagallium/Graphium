@@ -64,6 +64,11 @@ export type TemplateEditing = {
   initialAttributes: [string, StepAttributes][];
   attributesRef: { current: (() => [string, StepAttributes][]) | null };
   discarded: boolean;
+  /**
+   * 閲覧だけ（公式・共有のテンプレートの中身を見る）。エディタは読み取り専用で開き、
+   * 何も書かない。自分のテンプレートの編集では付けない
+   */
+  viewOnly?: boolean;
 };
 
 /** レコードから編集の 1 回分を作る */
@@ -73,6 +78,20 @@ export function startTemplateEditing(record: UserTemplateRecord): TemplateEditin
     initialAttributes: userTemplateAttributes(record),
     attributesRef: { current: null },
     discarded: false,
+  };
+}
+
+/**
+ * 閲覧の 1 回分を作る。書き出しは起きないが、念のため discarded も立てておく
+ * （保存の経路に届いても書かずに捨てる）
+ */
+export function startTemplateViewing(attributes: [string, StepAttributes][]): TemplateEditing {
+  return {
+    initialTitle: "",
+    initialAttributes: structuredClone(attributes),
+    attributesRef: { current: null },
+    discarded: true,
+    viewOnly: true,
   };
 }
 
