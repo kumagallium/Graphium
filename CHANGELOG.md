@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.210.5](https://github.com/kumagallium/Graphium/compare/v0.210.4...v0.210.5) - 2026-12-08
+
+- [fix] Stop changing a loaded note in place when a table's row links are restored by @kumagallium in https://github.com/kumagallium/Graphium/pull/2230
+
 ## [v0.210.4](https://github.com/kumagallium/Graphium/compare/v0.210.3...v0.210.4) - 2026-12-08
 
 - [fix] Carry custom block HTML and tool snapshots when sharing a note by @kumagallium in https://github.com/kumagallium/Graphium/pull/2227
