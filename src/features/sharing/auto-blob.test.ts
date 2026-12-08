@@ -167,3 +167,134 @@ describe("autoUploadMediaBlobs", () => {
     expect(result.doc).toBe(d);
   });
 });
+
+// ── カスタムブロック（mcpApp）の HTML・静止画 ──
+
+import { collectMcpAppFileRefs, rewriteMcpAppFileIds } from "./auto-blob";
+import { HTML_BLOCK_MAX_BYTES } from "../custom-blocks/html-block";
+
+const mcp = (props: Record<string, unknown>, children: any[] = []) => ({ id: "m", type: "mcpApp", props, children });
+
+describe("collectMcpAppFileRefs", () => {
+  it("source=html の htmlFileId と snapshotFileId を拾い、同じものは dedup する", () => {
+    const d = doc([
+      mcp({ source: "html", htmlFileId: "H1", snapshotFileId: "" }),
+      mcp({ source: "html", htmlFileId: "H1" }),
+      mcp({ server: "viz", tool: "plot", snapshotFileId: "S1" }),
+    ]);
+    expect(collectMcpAppFileRefs(d)).toEqual([
+      { prop: "htmlFileId", fileId: "H1" },
+      { prop: "snapshotFileId", fileId: "S1" },
+    ]);
+  });
+
+  it("入れ子（columns・step の children）も拾う", () => {
+    const d = doc([
+      { id: "c", type: "column", props: {}, children: [mcp({ source: "html", htmlFileId: "H2" }, [mcp({ snapshotFileId: "S2" })])] },
+    ]);
+    expect(collectMcpAppFileRefs(d).map((r) => r.fileId).sort()).toEqual(["H2", "S2"]);
+  });
+
+  it("source が html でないブロックの htmlFileId・既に shared-blob: のもの・空は拾わない", () => {
+    const d = doc([
+      mcp({ source: "mcp", htmlFileId: "X" }),
+      mcp({ source: "html", htmlFileId: "shared-blob:sha256:aaa", snapshotFileId: "shared-blob:sha256:bbb" }),
+      mcp({ source: "html", htmlFileId: "" }),
+    ]);
+    expect(collectMcpAppFileRefs(d)).toEqual([]);
+  });
+});
+
+describe("autoUploadMediaBlobs（mcpApp）", () => {
+  const fakeBlob = (): BlobStorageProvider => ({
+    kind: "fake",
+    put: async (bytes) => ({ provider: "fake", uri: `fake://h-${bytes[0]}`, hash: `sha256:h-${bytes[0]}`, size: bytes.length }) satisfies BlobRef,
+    get: async () => new Uint8Array(),
+    url: async () => "",
+    verifyHash: async () => true,
+  });
+
+  it("htmlFileId・snapshotFileId を blob にして共有の写しだけ書き換える（元の doc は変えない）", async () => {
+    const d = doc([mcp({ source: "html", htmlFileId: "H", htmlSha256: "abc", snapshotFileId: "S", tool: "秤量" })]);
+    const bytes: Record<string, Uint8Array> = { H: new Uint8Array([1]), S: new Uint8Array([2]) };
+    const r = await autoUploadMediaBlobs(d, { extractFileId: fakeExtract, fetchBytes: async (id) => bytes[id], blobProvider: fakeBlob() });
+    const p = r.doc.pages[0].blocks[0].props;
+    expect(p.htmlFileId).toBe("shared-blob:sha256:h-1");
+    expect(p.snapshotFileId).toBe("shared-blob:sha256:h-2");
+    expect(p.htmlSha256).toBe("abc");
+    expect(r.blobs.map((b) => b.hash).sort()).toEqual(["sha256:h-1", "sha256:h-2"]);
+    // 元の doc は変わらない
+    expect(d.pages[0].blocks[0].props.htmlFileId).toBe("H");
+    expect(d.pages[0].blocks[0].props.snapshotFileId).toBe("S");
+  });
+
+  it("上限を超える HTML は blob にせず参照をそのまま残す（静止画は上限なし）", async () => {
+    const d = doc([mcp({ source: "html", htmlFileId: "BIG" })]);
+    const big = new Uint8Array(HTML_BLOCK_MAX_BYTES + 1);
+    big[0] = 9;
+    let puts = 0;
+    const blobProvider = { ...fakeBlob(), put: async (b: Uint8Array) => { puts++; return { provider: "fake", uri: "u", hash: "sha256:x", size: b.length } as BlobRef; } };
+    const r = await autoUploadMediaBlobs(d, { extractFileId: fakeExtract, fetchBytes: async () => big, blobProvider });
+    expect(puts).toBe(0);
+    expect(r.doc.pages[0].blocks[0].props.htmlFileId).toBe("BIG");
+    expect(r.blobs).toEqual([]);
+  });
+
+  it("素材が読めないときは、その参照をそのまま残し、ほかは blob にして共有は失敗させない", async () => {
+    const d = doc([mcp({ source: "html", htmlFileId: "GONE" }), mcp({ source: "html", htmlFileId: "OK" })]);
+    const r = await autoUploadMediaBlobs(d, {
+      extractFileId: fakeExtract,
+      fetchBytes: async (id) => {
+        if (id === "GONE") throw new Error("not found");
+        return new Uint8Array([7]);
+      },
+      blobProvider: fakeBlob(),
+    });
+    expect(r.doc.pages[0].blocks[0].props.htmlFileId).toBe("GONE");
+    expect(r.doc.pages[0].blocks[1].props.htmlFileId).toBe("shared-blob:sha256:h-7");
+  });
+
+  it("画像と mcpApp が同じ doc にあっても両方 blob になる", async () => {
+    const d = doc([{ id: "i", type: "image", props: { url: "file-media://A" } }, mcp({ source: "html", htmlFileId: "H" })]);
+    const r = await autoUploadMediaBlobs(d, {
+      extractFileId: fakeExtract,
+      fetchBytes: async (id) => new Uint8Array([id === "A" ? 1 : 2]),
+      blobProvider: fakeBlob(),
+    });
+    expect(r.doc.pages[0].blocks[0].props.url).toBe("shared-blob:sha256:h-1");
+    expect(r.doc.pages[0].blocks[1].props.htmlFileId).toBe("shared-blob:sha256:h-2");
+  });
+});
+
+describe("autoUploadMediaBlobs（put が失敗）", () => {
+  const failing: BlobStorageProvider = {
+    kind: "fake",
+    put: async () => {
+      throw new Error("read-only");
+    },
+    get: async () => new Uint8Array(),
+    url: async () => "",
+    verifyHash: async () => true,
+  };
+
+  it("mcpApp だけなら、その参照を残して共有を続ける", async () => {
+    const d = doc([mcp({ source: "html", htmlFileId: "H" })]);
+    const r = await autoUploadMediaBlobs(d, { extractFileId: fakeExtract, fetchBytes: async () => new Uint8Array([1]), blobProvider: failing });
+    expect(r.doc.pages[0].blocks[0].props.htmlFileId).toBe("H");
+    expect(r.blobs).toEqual([]);
+  });
+
+  it("画像の put 失敗は従来どおりエラー", async () => {
+    const d = doc([{ id: "i", type: "image", props: { url: "file-media://A" } }]);
+    await expect(
+      autoUploadMediaBlobs(d, { extractFileId: fakeExtract, fetchBytes: async () => new Uint8Array([1]), blobProvider: failing }),
+    ).rejects.toThrow("read-only");
+  });
+});
+
+describe("rewriteMcpAppFileIds", () => {
+  it("mapping が空なら同一参照", () => {
+    const d = doc([mcp({ source: "html", htmlFileId: "H" })]);
+    expect(rewriteMcpAppFileIds(d, new Map())).toBe(d);
+  });
+});

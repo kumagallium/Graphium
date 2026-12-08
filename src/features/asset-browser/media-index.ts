@@ -2576,7 +2576,10 @@ export function collectMcpAppSnapshotFileIdsFromBlocks(blocks: any[]): Set<strin
       if (!b || typeof b !== "object") continue;
       if (b.type === "mcpApp") {
         const fileId = b.props?.[key];
-        if (typeof fileId === "string" && fileId) ids.add(fileId);
+        // shared-blob: は共有の置き場の参照で、手元の素材の id ではない。数えない
+        // （共有の blob 化と同じ条件: htmlFileId は source が "html" のときだけ。それ以外は従来どおり数える）
+        const isShared = typeof fileId === "string" && fileId.startsWith("shared-blob:") && (key === "snapshotFileId" || b.props?.source === "html");
+        if (typeof fileId === "string" && fileId && !isShared) ids.add(fileId);
       }
       if (Array.isArray(b.children)) visit(b.children, key);
     }

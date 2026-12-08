@@ -16,6 +16,11 @@ describe("collectMcpAppSnapshotFileIdsFromBlocks", () => {
     expect([...collectMcpAppSnapshotFileIdsFromBlocks(blocks as any)].sort()).toEqual(["s-col", "s-top"]);
   });
 
+  it("shared-blob: の参照（共有の置き場の blob）は手元の素材ではないので数えない", () => {
+    const blocks = [{ type: "mcpApp", props: { source: "html", snapshotFileId: "shared-blob:sha256:aa", htmlFileId: "shared-blob:sha256:bb" } }];
+    expect([...collectMcpAppSnapshotFileIdsFromBlocks(blocks as any)]).toEqual([]);
+  });
+
   it("自作 HTML の htmlFileId も集める（静止画と両方あれば両方、空や別型は無視）", () => {
     const blocks = [
       { type: "mcpApp", props: { snapshotFileId: "s-1", htmlFileId: "h-1" } },

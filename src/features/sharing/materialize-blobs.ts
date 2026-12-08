@@ -9,6 +9,8 @@
 
 import type { GraphiumDocument } from "../../lib/document-types";
 import type { BlobRef } from "../../lib/storage/shared";
+import { getActiveProvider } from "../../lib/storage/registry";
+import { HTML_BLOCK_MAX_BYTES } from "../custom-blocks/html-block";
 import { parseSharedBlobUrl } from "./auto-blob";
 
 const MEDIA_TYPES = new Set(["image", "video", "audio", "file", "pdf"]);
@@ -63,6 +65,96 @@ export function rewriteSharedBlobUrls(
     ...doc,
     pages: doc.pages.map((p) => ({ ...p, blocks: remap(p.blocks) })),
   };
+}
+
+/** mcpApp ブロックが共有の blob を指す props（HTML の実体 / 静止画） */
+export type McpAppSharedRef = {
+  prop: "htmlFileId" | "snapshotFileId";
+  /** "sha256:<hex>" */
+  hash: string;
+  /** ブロックの名前（props.tool）。HTML を素材に戻すときのファイル名に使う */
+  name: string;
+};
+
+/**
+ * doc を走査して、mcpApp ブロックの htmlFileId / snapshotFileId のうち `shared-blob:<hash>` のものを集める。
+ * 同じ (prop, hash) は dedup。htmlFileId は source が "html" のブロックだけ。入れ子も拾う。
+ */
+export function collectMcpAppSharedRefs(doc: GraphiumDocument): McpAppSharedRef[] {
+  const seen = new Set<string>();
+  const refs: McpAppSharedRef[] = [];
+  const add = (prop: McpAppSharedRef["prop"], v: unknown, name: unknown): void => {
+    if (typeof v !== "string") return;
+    const hash = parseSharedBlobUrl(v);
+    if (!hash || seen.has(`${prop}|${hash}`)) return;
+    seen.add(`${prop}|${hash}`);
+    refs.push({ prop, hash, name: typeof name === "string" ? name : "" });
+  };
+  const walk = (blocks: any[] | undefined): void => {
+    if (!blocks) return;
+    for (const b of blocks) {
+      if (b?.type === "mcpApp" && b.props) {
+        if (b.props.source === "html") add("htmlFileId", b.props.htmlFileId, b.props.tool);
+        add("snapshotFileId", b.props.snapshotFileId, b.props.tool);
+      }
+      if (b?.children?.length) walk(b.children);
+    }
+  };
+  for (const page of doc.pages ?? []) walk(page.blocks);
+  return refs;
+}
+
+/**
+ * mcpApp ブロックの `shared-blob:<hash>` を、手元の素材の fileId に置換した新しい doc を返す。
+ * mapping は "<prop>|<hash>" → 手元の fileId。immutable。
+ */
+export function rewriteMcpAppSharedRefs(
+  doc: GraphiumDocument,
+  mapping: Map<string, string>,
+): GraphiumDocument {
+  if (mapping.size === 0) return doc;
+  const pick = (prop: McpAppSharedRef["prop"], v: unknown): string | undefined => {
+    if (typeof v !== "string") return undefined;
+    const hash = parseSharedBlobUrl(v);
+    return hash ? mapping.get(`${prop}|${hash}`) : undefined;
+  };
+  const remap = (blocks: any[]): any[] =>
+    blocks.map((b) => {
+      let next = b;
+      if (b?.type === "mcpApp" && b.props) {
+        const props = { ...b.props };
+        let changed = false;
+        const html = b.props.source === "html" ? pick("htmlFileId", props.htmlFileId) : undefined;
+        if (html !== undefined) {
+          props.htmlFileId = html;
+          changed = true;
+        }
+        const snap = pick("snapshotFileId", props.snapshotFileId);
+        if (snap !== undefined) {
+          props.snapshotFileId = snap;
+          changed = true;
+        }
+        if (changed) next = { ...b, props };
+      }
+      if (next?.children?.length) {
+        next = { ...next, children: remap(next.children) };
+      }
+      return next;
+    });
+  return {
+    ...doc,
+    pages: doc.pages.map((p) => ({ ...p, blocks: remap(p.blocks) })),
+  };
+}
+
+/** HTML を素材に戻すときのファイル名（名前から作る。ファイル名に使えない文字は `_` に） */
+function htmlMaterialFilename(name: string): string {
+  const base = name
+    .replace(/[\\/:*?"<>|\u0000-\u001f\u007f]/g, "_")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 80);
+  return `${base || "custom-block"}.html`;
 }
 
 /**
@@ -173,6 +265,11 @@ export type MaterializeOptions = {
   fetchBytes: FetchBlobBytes;
   /** バイト列を自分の MediaProvider に登録して新 url を返す（典型: handleUploadMedia） */
   uploadMedia: UploadMediaFile;
+  /**
+   * uploadMedia が返した url から、手元の素材の fileId を引く（mcpApp ブロックは fileId で参照するため）。
+   * 未指定なら今の保存先の extractFileId
+   */
+  extractFileId?: (url: string) => string | null;
 };
 
 export type MaterializeResult = {
@@ -199,7 +296,8 @@ export async function materializeSharedBlobs(
   opts: MaterializeOptions,
 ): Promise<MaterializeResult> {
   const hashes = collectSharedBlobHashes(doc);
-  if (hashes.length === 0) {
+  const mcpRefs = collectMcpAppSharedRefs(doc);
+  if (hashes.length === 0 && mcpRefs.length === 0) {
     return { doc, mapping: new Map(), missing: [] };
   }
   const blobByHash = new Map<string, BlobRef & { mime?: string }>();
@@ -229,8 +327,39 @@ export async function materializeSharedBlobs(
       missing.push(hash);
     }
   }
+
+  // カスタムブロック（mcpApp）の HTML・静止画。HTML は素材（.html）として保存し直して fileId を差し替える。
+  // 読めない・大きすぎる・素材にできなかったものは missing に積み、shared-blob: のまま残す
+  const mcpMapping = new Map<string, string>();
+  const extractFileId = opts.extractFileId ?? ((url: string) => getActiveProvider().extractFileId(url));
+  for (const ref of mcpRefs) {
+    const blob = blobByHash.get(ref.hash);
+    if (!blob) {
+      if (!missing.includes(ref.hash)) missing.push(ref.hash);
+      continue;
+    }
+    try {
+      const bytes = await opts.fetchBytes(blob);
+      let file: File;
+      if (ref.prop === "htmlFileId") {
+        if (bytes.length > HTML_BLOCK_MAX_BYTES) throw new Error("too large");
+        file = new File([bytes as BlobPart], htmlMaterialFilename(ref.name), { type: "text/html" });
+      } else {
+        const sniffed = sniffMimeType(bytes);
+        const filename = blob.filename || `restored-${ref.hash.replace(/[^a-z0-9]/gi, "").slice(0, 12)}.${extensionForMime(sniffed)}`;
+        file = new File([bytes as BlobPart], filename, { type: blob.mime || sniffed });
+      }
+      const { url } = await opts.uploadMedia(file);
+      const fileId = extractFileId(url);
+      if (!fileId) throw new Error("no fileId");
+      mcpMapping.set(`${ref.prop}|${ref.hash}`, fileId);
+    } catch {
+      if (!missing.includes(ref.hash)) missing.push(ref.hash);
+    }
+  }
+
   return {
-    doc: rewriteSharedBlobUrls(doc, mapping),
+    doc: rewriteMcpAppSharedRefs(rewriteSharedBlobUrls(doc, mapping), mcpMapping),
     mapping,
     missing,
   };
