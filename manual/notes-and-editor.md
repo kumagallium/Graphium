@@ -513,7 +513,13 @@ If your team has a shared folder set up, pages your teammates have shared as tem
 
 ![The template list: one table with built-in, your own and shared templates. Columns show the type, where each one lives (this computer, a shared folder named bakery-share, or Graphium), the note it came from, how many notes used it, and when it was last updated; Import from file sits at the top right.](/screenshots/template-list.png)
 
-Click a row (or its name) to open the template. One of your own opens in the editor described above, ready to change. A built-in or shared template opens read-only in the same editor, so you see its steps, labels and tables exactly as a new note would get them, under a bar that reads **Viewing built-in template** or **Viewing shared template**. From there, **New note from this template** starts a note from it, and **Duplicate and edit** copies it into your own templates (with its images and PDFs) and opens the copy for editing; the original stays as it was. The **×** at the right end of the bar goes back to the list.
+Click a row (or its name) to look inside the template. It opens read-only in a side peek, the way a note opens from the notes list, so you see its steps, labels and tables as a new note would get them while the list stays in view. ↑ and ↓ move the peek to the previous or next template. Above the contents:
+
+- **Edit** (your own templates) opens the template in the editor described above. **Done** brings you back to the list.
+- **Duplicate and edit** (built-in and shared templates) copies it into your own templates, with its images and PDFs, and opens the copy for editing. The original stays as it was.
+- **New note from this template** starts a note from it.
+
+The expand button at the top of the peek opens a built-in or shared template full-screen, with the same actions, or one of your own in the editor.
 
 To hand a template to someone who cannot read your shared folder, choose **Export to file** in the row's **⋯** menu. It writes one `.graphium-template` file, with the images and PDFs inside it (up to 25 MB in total), that you can attach to an email. The other person chooses **Import from file** at the top of the list; it is saved as one of their own templates, and a name that already exists gets "（2）" added. The file does not include the title of the note the template was made from. When you share a template with your team, a checkbox in the dialog (on by default) lets you leave that title out.
 

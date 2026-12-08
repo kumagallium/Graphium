@@ -253,14 +253,14 @@ describe("TemplateListView", () => {
   });
 
   describe("行を押して開く", () => {
-    it("公式・共有は中身を見る画面へ、自分は編集画面へ。行の中のボタンは自分の操作だけ", async () => {
+    it("ピークの受け口があれば、どの種類もピークで開く。行の中のボタンは自分の操作だけ", async () => {
       const edit = vi.fn();
       const off = setUserTemplateEditHandler(edit);
       try {
-        const onViewTemplate = vi.fn();
+        const onPeekTemplate = vi.fn();
         const { container } = await setup({
           entries: [entry("s1", OTHER, { title: "Shared log" })],
-          props: { onViewTemplate },
+          props: { onPeekTemplate },
           seed: async (p) => {
             await saveUserTemplate({ title: "My log", page: page(), provider: p });
           },
@@ -268,30 +268,70 @@ describe("TemplateListView", () => {
         // 公式: 行（題名以外の場所）を押す
         const official = container.querySelector('[data-testid="template-row"][data-kind="official"]') as HTMLElement;
         fireEvent.click(official.querySelectorAll("td")[1]);
-        expect(onViewTemplate).toHaveBeenCalledTimes(1);
-        expect(onViewTemplate.mock.calls[0][0].kind).toBe("official");
+        expect(onPeekTemplate).toHaveBeenCalledTimes(1);
+        expect(onPeekTemplate.mock.calls[0][0].kind).toBe("official");
         // 共有: 題名のボタンを押す（キーボードでも届く入口）
         fireEvent.click(within(rowOf(container, "Shared log")).getByTestId("template-row-open"));
-        expect(onViewTemplate).toHaveBeenLastCalledWith({ kind: "shared", entry: expect.objectContaining({ id: "s1" }) });
-        // 自分: 編集画面の受け口に届き、閲覧には行かない
+        expect(onPeekTemplate).toHaveBeenLastCalledWith({ kind: "shared", entry: expect.objectContaining({ id: "s1" }) });
+        // 自分: これもピーク（編集画面へは直接行かない）
         const mine = rowOf(container, "My log");
         fireEvent.click(within(mine).getByTestId("template-row-open"));
-        expect(edit).toHaveBeenCalledTimes(1);
-        expect(onViewTemplate).toHaveBeenCalledTimes(2);
+        expect(onPeekTemplate.mock.calls[2][0]).toMatchObject({ kind: "user", record: expect.objectContaining({ title: "My log" }) });
+        expect(edit).not.toHaveBeenCalled();
         // ⋯ と件数のボタンは行を開かない
         fireEvent.click(within(mine).getByTestId("template-row-menu"));
         fireEvent.click(within(mine).getByTestId("template-used-toggle"));
-        expect(edit).toHaveBeenCalledTimes(1);
+        expect(onPeekTemplate).toHaveBeenCalledTimes(3);
       } finally {
         off();
       }
     });
 
-    it("閲覧の受け口が無いときは、公式・共有の行は押せない（題名もボタンにしない）", async () => {
-      const { container } = await setup({ entries: [entry("s1", OTHER, { title: "Shared log" })] });
-      const official = container.querySelector('[data-testid="template-row"][data-kind="official"]') as HTMLElement;
-      expect(within(official).queryByTestId("template-row-open")).toBeNull();
-      expect(within(rowOf(container, "Shared log")).queryByTestId("template-row-open")).toBeNull();
+    it("ピークを開いている行は選んだ見た目になり、↑↓ で前後の行へ送る（入力欄の中では送らない）", async () => {
+      const onPeekTemplate = vi.fn();
+      const { container, rerender, props } = await setup({ props: { onPeekTemplate } });
+      const rows = Array.from(container.querySelectorAll('[data-testid="template-row"]')) as HTMLElement[];
+      expect(rows.length).toBeGreaterThanOrEqual(2);
+      // 1 行目を開いている状態にする（鍵は行の key と同じ形）
+      const firstTitle = rows[0].querySelector('[data-testid="template-row-open"]')!.textContent!;
+      fireEvent.click(rows[0].querySelector('[data-testid="template-row-open"]')!);
+      const firstKey = `official:${(onPeekTemplate.mock.calls[0][0] as { def: { id: string } }).def.id}`;
+      rerender(
+        <LocaleProvider>
+          <TemplateListView {...props} peekKey={firstKey} />
+        </LocaleProvider>,
+      );
+      expect(rowOf(container, firstTitle).hasAttribute("data-peek")).toBe(true);
+      fireEvent.keyDown(window, { key: "ArrowDown" });
+      expect(onPeekTemplate).toHaveBeenCalledTimes(2);
+      expect(onPeekTemplate.mock.calls[1][0].def.id).not.toBe(onPeekTemplate.mock.calls[0][0].def.id);
+      // 1 行目から ↑ は先が無いので送らない
+      fireEvent.keyDown(window, { key: "ArrowUp" });
+      expect(onPeekTemplate).toHaveBeenCalledTimes(2);
+      // 検索欄の中の ↓ は奪わない
+      const search = container.querySelector("input") as HTMLInputElement;
+      fireEvent.keyDown(search, { key: "ArrowDown" });
+      expect(onPeekTemplate).toHaveBeenCalledTimes(2);
+    });
+
+    it("ピークの受け口が無ければ、自分のテンプレートは編集画面へ。公式・共有の行は押せない", async () => {
+      const edit = vi.fn();
+      const off = setUserTemplateEditHandler(edit);
+      try {
+        const { container } = await setup({
+          entries: [entry("s1", OTHER, { title: "Shared log" })],
+          seed: async (p) => {
+            await saveUserTemplate({ title: "My log", page: page(), provider: p });
+          },
+        });
+        fireEvent.click(within(rowOf(container, "My log")).getByTestId("template-row-open"));
+        expect(edit).toHaveBeenCalledTimes(1);
+        const official = container.querySelector('[data-testid="template-row"][data-kind="official"]') as HTMLElement;
+        expect(within(official).queryByTestId("template-row-open")).toBeNull();
+        expect(within(rowOf(container, "Shared log")).queryByTestId("template-row-open")).toBeNull();
+      } finally {
+        off();
+      }
     });
   });
 

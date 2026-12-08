@@ -1,4 +1,5 @@
-// 公式・共有のテンプレートを「中身だけ見る」ための下回り（一覧で行を押したとき）。
+// テンプレートを「中身だけ見る」ための下回り。一覧で行を押すと右のピークに読み取り専用で開き
+// （どの種類も）、ピークの拡大で公式・共有は全画面の閲覧画面に開く。
 //
 // 設計判断:
 // - 見せ方は自分のテンプレートの編集画面と同じエディタ（NoteEditor）を、読み取り専用で使う。
@@ -15,11 +16,26 @@ import type { StepAttributes } from "../context-label/label-attributes";
 import { templateToPseudoDocument } from "../sharing/shared-template-doc";
 import { collectSharedBlobHashes, rewriteSharedBlobUrls, sniffMimeType } from "../sharing/materialize-blobs";
 import { resolveTemplateSource, type ExportSource } from "./template-file-io";
+import { TEMPLATE_PEEK_PREFIX } from "../../lib/peek-ids";
 
 /** 見ている間の blob: URL に付けてよい型 */
 const SAFE_MEDIA_MIME = /^(image|video|audio)\/|^application\/pdf$/;
 
 export type TemplateViewSource = Exclude<ExportSource, { kind: "user" }>;
+/** ピークで見るもの（自分のテンプレートも含む） */
+export type TemplatePeekSource = ExportSource;
+
+/** 一覧の行と同じ単位の鍵（種類 + id）。一覧の行の key と同じ形 */
+export function templateSourceKey(src: ExportSource): string {
+  if (src.kind === "official") return `official:${src.def.id}`;
+  if (src.kind === "user") return `user:${src.record.id}`;
+  return `shared:${src.entry.id}`;
+}
+
+/** ピークの id（ノートの id と重ならない。読み取り専用のピークとして扱われる） */
+export function templatePeekId(src: ExportSource): string {
+  return `${TEMPLATE_PEEK_PREFIX}${templateSourceKey(src)}`;
+}
 
 export type LoadedTemplateView = {
   title: string;
@@ -36,7 +52,7 @@ export function templateViewDocKey(src: TemplateViewSource): string {
 }
 
 /** テンプレートの中身を、閲覧画面に渡せる形で読む。断られた（共有の中身が記録と合わない）ら null */
-export async function loadTemplateForView(src: TemplateViewSource): Promise<LoadedTemplateView | null> {
+export async function loadTemplateForView(src: TemplatePeekSource): Promise<LoadedTemplateView | null> {
   const resolved = await resolveTemplateSource(src);
   if (!resolved) return null;
   let doc = templateToPseudoDocument(resolved.template);
