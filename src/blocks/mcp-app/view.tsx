@@ -31,7 +31,7 @@ import { collectNoteTables } from "./table-columns";
 import { setMcpAppSnapshotUrlResolver } from "./to-markdown";
 import { McpAppAutoLoadContext } from "./auto-load";
 import { HtmlBlockView, HtmlSourcePicker } from "./html-source";
-import { McpAppBlockGate, McpAppExtractButton, snapshotEntry } from "./block-parts";
+import { CustomBlockAskAi, McpAppBlockGate, McpAppExtractButton, snapshotEntry } from "./block-parts";
 
 // ストーリー・既存の呼び出し元向けに、分けた部品もここから出す
 export { McpAppBlockGate, McpAppExtractButton };
@@ -191,7 +191,8 @@ export function McpAppBlockView({
     }
     return (
       <div className="w-full rounded-md border border-border p-2" contentEditable={false}>
-        {/* 置いた直後（まだ何も選んでいない）は、自作の HTML も選べる */}
+        {/* 置いた直後（まだ何も選んでいない）は、AI に作ってもらう・自作の HTML も選べる */}
+        {serverEmpty && <CustomBlockAskAi editor={editor} blockId={blockId!} aiAvailable={isAgentConfigured()} />}
         {serverEmpty && <HtmlSourcePicker editor={editor} blockId={blockId!} />}
         <div className="mb-1 text-xs text-muted-foreground">{t("mcpApp.setup.title")}</div>
         <McpAppSetup

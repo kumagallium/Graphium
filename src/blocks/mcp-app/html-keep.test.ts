@@ -1,5 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
-import { buildHtmlCustomBlockNoteDocument, buildHtmlCustomBlockProps, htmlCustomBlockFor, isCustomBlockHtml } from "./html-keep";
+import {
+  buildHtmlCustomBlockNoteDocument,
+  buildHtmlCustomBlockProps,
+  emptyCustomBlockTarget,
+  findNamedCustomBlocks,
+  htmlCustomBlockFor,
+  isCustomBlockHtml,
+  replacedHtmlProps,
+  sameNameCustomBlockTarget,
+} from "./html-keep";
 import { HTML_BLOCK_MAX_BYTES, sha256Hex } from "../../features/custom-blocks/html-block";
 import { CUSTOM_BLOCK_HTML_PROMPT } from "../../server/services/client-tool-bridge";
 
@@ -44,5 +53,59 @@ describe("CUSTOM_BLOCK_HTML_PROMPT", () => {
     expect(CUSTOM_BLOCK_HTML_PROMPT).toContain('id=\\"graphium-block\\"'.replace(/\\/g, ""));
     expect(CUSTOM_BLOCK_HTML_PROMPT).toContain("ui/update-model-context");
     expect(CUSTOM_BLOCK_HTML_PROMPT).toContain("structuredContent:{input:");
+  });
+});
+
+const mcp = (id: string, props: Record<string, unknown>, children: unknown[] = []) => ({ id, type: "mcpApp", props, children });
+const htmlBlock = (id: string, tool: string, extra: Record<string, unknown> = {}) =>
+  mcp(id, { server: "", source: "html", tool, htmlFileId: "f1", htmlSha256: "old", ...extra });
+
+describe("emptyCustomBlockTarget（チャットから残すときの置き換え先）", () => {
+  it("置いたままの空の準備状態のブロックなら、そのブロックを返す（入れ子の中も）", () => {
+    const doc = [{ id: "p", type: "paragraph", props: {}, children: [] }, mcp("a", { server: "", source: "" }, [])];
+    expect(emptyCustomBlockTarget(doc, "a")?.id).toBe("a");
+    const nested = [{ id: "col", type: "paragraph", props: {}, children: [mcp("b", { server: "" })] }];
+    expect(emptyCustomBlockTarget(nested, "b")?.id).toBe("b");
+  });
+
+  it("覚えが無い・ブロックが消えた・別の種類になった・HTML や道具を選んだあとは null", () => {
+    expect(emptyCustomBlockTarget([mcp("a", { server: "" })], null)).toBeNull();
+    expect(emptyCustomBlockTarget([mcp("a", { server: "" })], "zzz")).toBeNull();
+    expect(emptyCustomBlockTarget([{ id: "a", type: "paragraph", props: {}, children: [] }], "a")).toBeNull();
+    expect(emptyCustomBlockTarget([htmlBlock("a", "x")], "a")).toBeNull();
+    expect(emptyCustomBlockTarget([mcp("a", { server: "chart", source: "" })], "a")).toBeNull();
+  });
+});
+
+describe("sameNameCustomBlockTarget（同じ名前のカスタムブロックの置き換え先）", () => {
+  it("名前が前後の空白を除いて完全一致する source=html のブロックがちょうど 1 つなら、それを返す", () => {
+    const doc = [htmlBlock("a", " 換算表/v1 "), htmlBlock("b", "別の表")];
+    expect(sameNameCustomBlockTarget(doc, "換算表/v1")?.id).toBe("a");
+    expect(sameNameCustomBlockTarget(doc, "換算表/v1 ")?.id).toBe("a");
+  });
+
+  it("入れ子の中（step・columns の子）も探す", () => {
+    const doc = [{ id: "s", type: "step", props: {}, children: [{ id: "c", type: "column", props: {}, children: [htmlBlock("a", "換算表")] }] }];
+    expect(sameNameCustomBlockTarget(doc, "換算表")?.id).toBe("a");
+  });
+
+  it("0 個・2 つ以上・部分一致・MCP の道具のブロックは対象にしない", () => {
+    expect(sameNameCustomBlockTarget([htmlBlock("a", "換算表")], "換算")).toBeNull();
+    expect(sameNameCustomBlockTarget([], "換算表")).toBeNull();
+    const two = [htmlBlock("a", "換算表"), [htmlBlock("b", "換算表")]].flat();
+    expect(findNamedCustomBlocks(two, "換算表")).toHaveLength(2);
+    expect(sameNameCustomBlockTarget(two, "換算表")).toBeNull();
+    expect(sameNameCustomBlockTarget([mcp("a", { server: "chart", tool: "換算表" })], "換算表")).toBeNull();
+    expect(sameNameCustomBlockTarget([htmlBlock("a", "換算表")], "  ")).toBeNull();
+  });
+});
+
+describe("replacedHtmlProps", () => {
+  const next = { htmlFileId: "f2", htmlSha256: "new", tool: "換算表" };
+  it("結果を残してあるブロックは、ハッシュを今のまま残す（「書き換わっています」の注意が出る）", () => {
+    expect(replacedHtmlProps({ result: "{}", htmlSha256: "old" }, next)).toEqual({ htmlFileId: "f2", htmlSha256: "old", tool: "換算表" });
+  });
+  it("結果が無いブロックは、新しいハッシュにそろえる", () => {
+    expect(replacedHtmlProps({ result: "", htmlSha256: "old" }, next).htmlSha256).toBe("new");
   });
 });

@@ -85,3 +85,39 @@ describe("ChatBubble の HTML の実行", () => {
     expect(queryByText("Keep in note")).toBeNull();
   });
 });
+
+describe("ChatBubble の「置き換える」", () => {
+  const block = '```html\n<script type="application/json" id="graphium-block">{"name":"換算表"}</script><p>x</p>\n```';
+  const open = (replace: unknown) => {
+    const r = bubble("assistant", block, { onKeepHtml: async () => {}, htmlReplace: replace });
+    fireEvent.click(r.getByText("Run and view"));
+    return r;
+  };
+
+  it("置き換え先がちょうど 1 つなら、「残す」の隣に出る。押すと source を渡し、「Replaced」になる", async () => {
+    const run = vi.fn(async () => {});
+    const { getByText } = open({ nameFor: () => "換算表", run });
+    expect(getByText("Keep in note as a custom block")).toBeTruthy();
+    fireEvent.click(getByText("Replace “換算表”"));
+    await waitFor(() => expect(getByText("Replaced")).toBeTruthy());
+    expect(run).toHaveBeenCalledWith(expect.stringContaining("graphium-block"));
+  });
+
+  it("置き換え先が無い（nameFor が null）・口を渡さないときは出ない", () => {
+    expect(open({ nameFor: () => null, run: async () => {} }).queryByText(/^Replace /)).toBeNull();
+    cleanup();
+    expect(open(undefined).queryByText(/^Replace /)).toBeNull();
+  });
+
+  it("置き換えに失敗したら「Couldn't replace the block.」を出す", async () => {
+    const { getByText } = open({
+      nameFor: () => "換算表",
+      run: async () => {
+        throw new Error("x");
+      },
+    });
+    fireEvent.click(getByText("Replace “換算表”"));
+    await waitFor(() => expect(getByText("Couldn't replace the block.")).toBeTruthy());
+  });
+});
+

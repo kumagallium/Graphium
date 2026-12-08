@@ -4,7 +4,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ReactNode } from "react";
 import { LocaleProvider, t, useLocaleSubscription } from "@/i18n";
-import { McpAppAiFillNote, McpAppBlockFallback, McpAppBlockGate, McpAppExtractButton, McpAppSnapshot } from "./view";
+import { McpAppAiFillNote, McpAppBlockFallback, McpAppBlockGate, McpAppBlockView, McpAppExtractButton, McpAppSnapshot } from "./view";
+import { setMcpAppAskAiCallback } from "./callbacks";
 import { McpAppAskRow, McpAppSetup, type McpAppSetupDeps } from "./setup";
 
 /** 言語の切り替えに合わせて文言を引き直す（ストーリーで i18n の文言を渡すとき用） */
@@ -289,4 +290,20 @@ export const ExtractAll: Story = {
 /** 取り出せるものが無い（音声だけ・エラーなど）: ボタンを出さない */
 export const ExtractNothing: Story = {
   render: () => <ExtractRow result={JSON.stringify({ content: [{ type: "audio", mimeType: "audio/wav", data: "AAAA" }] })} />,
+};
+
+// 置いた直後の準備画面（3 段そろい）の編集役。ホストの受け口を登録して、「AI に作ってもらう」の段が出るようにする
+const askAiStoryEditor = { isEditable: true, updateBlock: () => {} };
+setMcpAppAskAiCallback(askAiStoryEditor, () => {});
+
+/** 置いた直後の準備画面: 「AI に作ってもらう」「自作の HTML を使う」「つないだツールを使う」の 3 段 */
+export const SetupThreeSteps: Story = {
+  render: () => (
+    <McpAppBlockView
+      props={{ server: "", tool: "", resourceUri: "", input: "{}", result: "", resultOmitted: false, snapshotFileId: "" }}
+      editor={askAiStoryEditor}
+      blockId="story-block"
+      setupDeps={storyDeps()}
+    />
+  ),
 };

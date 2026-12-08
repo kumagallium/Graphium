@@ -3,11 +3,11 @@
 // view.tsx（MCP サーバーの道具）と html-source.tsx（自作の HTML）の両方が使う。
 // 両方から import するので、循環しないよう view.tsx から分けた。
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { getLatestMediaIndex } from "../../features/asset-browser/media-index";
 import { t, useLocaleSubscription } from "../../i18n";
 import { summarizeInput } from "./panel-props";
-import { getMcpAppTableCaptionCallback } from "./callbacks";
+import { getMcpAppAskAiCallback, getMcpAppTableCaptionCallback, subscribeMcpAppAskAi } from "./callbacks";
 import { extractBlocksFor, extractKindOf, extractTruncation, resultPartsFromProps, type ExtractImage } from "./result-parts";
 
 /** 静止画の素材（画像のものだけ）。索引に無い・画像でないときは null */
@@ -138,3 +138,42 @@ export function McpAppExtractButton({
   );
 }
 
+
+/**
+ * 置いた直後の準備画面の「AI に作ってもらう」の段。押すと、ホストがノートの横のチャットを開き、
+ * 書き出しの文を入力欄に入れる（送信はしない）。
+ * 出すのは、AI が使えて、このエディタにホストの受け口が登録されているときだけ（どちらか欠ければ何も描かない）。
+ * aiAvailable は呼び出し側が isAgentConfigured() で決める（この部品は設定の保存先を知らない）
+ */
+export function CustomBlockAskAi({
+  editor,
+  blockId,
+  aiAvailable,
+}: {
+  editor: any;
+  blockId: string;
+  aiAvailable: boolean;
+}) {
+  useLocaleSubscription();
+  // 受け口はノートを開いたあとで登録されるので、登録を待って描き直す
+  const ask = useSyncExternalStore(
+    subscribeMcpAppAskAi,
+    () => getMcpAppAskAiCallback(editor),
+    () => undefined,
+  );
+  if (!aiAvailable || !ask) return null;
+  return (
+    <div className="mb-2 border-b border-border pb-2 text-xs" data-test="customBlockAskAi">
+      <div className="mb-1 text-muted-foreground">{t("customBlock.askAi.title")}</div>
+      <button
+        type="button"
+        onClick={() => ask(blockId)}
+        className="rounded border border-border px-2 py-0.5 text-foreground hover:bg-muted"
+        data-test="customBlockAskAiButton"
+      >
+        {t("customBlock.askAi.button")}
+      </button>
+      <div className="mt-1 text-muted-foreground">{t("customBlock.askAi.note")}</div>
+    </div>
+  );
+}

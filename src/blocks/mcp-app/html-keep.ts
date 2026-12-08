@@ -83,3 +83,74 @@ export function buildHtmlCustomBlockNoteDocument(
     modifiedAt: now,
   };
 }
+
+// ---- ノートの中のカスタムブロックを探す（置き換え先の判定。純関数） ----
+
+/** 文書のブロック（入れ子の children も含む）を順にたどる */
+function* walkBlocks(blocks: unknown): Generator<any> {
+  if (!Array.isArray(blocks)) return;
+  for (const b of blocks) {
+    if (!b || typeof b !== "object") continue;
+    yield b;
+    yield* walkBlocks((b as any).children);
+  }
+}
+
+/**
+ * 「AI に作ってもらう」で覚えた空のブロックが、置き換え先として今も使えるか。
+ * ノートにまだあり、mcpApp で、server が空かつ source が "html" でない（置いたままの準備状態）なら、そのブロック。
+ * 別のものに変わっていたら（HTML を選んだ・ツールを選んだ・消した）null で、呼び出し側は末尾に足す
+ */
+export function emptyCustomBlockTarget(document: unknown, blockId: string | null | undefined): any | null {
+  if (!blockId) return null;
+  for (const b of walkBlocks(document)) {
+    if (b.id !== blockId) continue;
+    if (b.type !== "mcpApp") return null;
+    const p = b.props ?? {};
+    const serverEmpty = typeof p.server !== "string" || p.server === "";
+    return serverEmpty && p.source !== "html" ? b : null;
+  }
+  return null;
+}
+
+/** 名前の比べ方（前後の空白を落として完全一致） */
+function sameName(a: unknown, b: string): boolean {
+  return typeof a === "string" && a.trim() === b.trim();
+}
+
+/** その名前（ブロックの props.tool。書き置きの name）を持つ自作の HTML のカスタムブロック。入れ子の中も探す */
+export function findNamedCustomBlocks(document: unknown, name: string): any[] {
+  if (!name.trim()) return [];
+  const found: any[] = [];
+  for (const b of walkBlocks(document)) {
+    if (b.type !== "mcpApp") continue;
+    const p = b.props ?? {};
+    if (p.source === "html" && sameName(p.tool, name)) found.push(b);
+  }
+  return found;
+}
+
+/** 同じ名前のカスタムブロックがちょうど 1 つあるときだけ、そのブロック（0 個・2 つ以上は null） */
+export function sameNameCustomBlockTarget(document: unknown, name: string): any | null {
+  const found = findNamedCustomBlocks(document, name);
+  return found.length === 1 ? found[0] : null;
+}
+
+/**
+ * 置き換えで書き換える props（残してある結果・入力は触らない）。
+ * htmlSha256 は「結果を残したときの HTML のハッシュ」なので、結果を残してあるブロックでは今の値のままにする
+ * （新しい HTML のハッシュと食い違い、html-source.tsx の「結果を残したときから書き換わっています」の注意が出る）。
+ * 結果がまだ無いブロックは注意の対象がないので、新しいハッシュにそろえる
+ */
+export function replacedHtmlProps(
+  current: Record<string, unknown>,
+  next: Pick<HtmlCustomBlockProps, "htmlFileId" | "htmlSha256" | "tool">,
+): { htmlFileId: string; htmlSha256: string; tool: string } {
+  const hasResult = typeof current.result === "string" && current.result !== "";
+  const keepSha = hasResult && typeof current.htmlSha256 === "string" && current.htmlSha256 !== "";
+  return {
+    htmlFileId: next.htmlFileId,
+    htmlSha256: keepSha ? (current.htmlSha256 as string) : next.htmlSha256,
+    tool: next.tool,
+  };
+}

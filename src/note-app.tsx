@@ -29,14 +29,19 @@ import { buildHtmlPreviewNoteDocument, htmlPreviewBlockFor, htmlPreviewNoteTitle
 import {
   buildHtmlCustomBlockNoteDocument,
   buildHtmlCustomBlockProps,
+  emptyCustomBlockTarget,
   htmlCustomBlockFor,
   isCustomBlockHtml,
+  replacedHtmlProps,
+  sameNameCustomBlockTarget,
 } from "./blocks/mcp-app/html-keep";
+import { htmlBlockName } from "./features/custom-blocks/html-block";
 import {
   buildMcpAppBlockProps,
   buildMcpAppNoteDocument,
   mcpAppBlockFor,
   mcpAppNoteTitle,
+  setMcpAppAskAiCallback,
   setMcpAppTableCaptionCallback,
   setMcpAppUploadCallback,
 } from "./blocks/mcp-app";
@@ -2780,6 +2785,11 @@ function NoteEditorInner({
     return () => { styleEl?.remove(); };
   }, [highlightBlockIds]);
   // 右パネル: null = 閉じた状態（アイコンレールのみ表示）
+  // 「チャットで頼む」で置き換え先として覚えた空のカスタムブロック（ノートを切り替えたら使わず捨てる）
+  const askAiTargetRef = useRef<{ blockId: string; fileId: string | null } | null>(null);
+  // チャットの入力欄に入れる書き出しの文（入れたら null に戻す）
+  const [chatDraft, setChatDraft] = useState<string | null>(null);
+  const clearChatDraft = useCallback(() => setChatDraft(null), []);
   const [rightTab, setRightTab] = useState<"graph" | "prov" | "chat" | "history" | "source" | "memos" | "mobile" | "comments" | "proposals" | "planRecords" | null>(null);
   // ブロックメニュー「メモ」から開くブロック紐付きメモ入力（null = 閉）
   const [blockMemoTarget, setBlockMemoTarget] = useState<{ blockId: string; blockText: string } | null>(null);
@@ -6902,6 +6912,7 @@ function NoteEditorInner({
       const startFileId = openFileIdRef.current;
       if (!sameNoteStillOpen(startFileId)) throw new Error("the note was switched");
       let block: any;
+      let customBlock = false;
       if (isCustomBlockHtml(source)) {
         // 素材の保存先を持たないエディタ（SidePeek など）では、カスタムブロックにできない
         if (!uploadAsset) throw new Error("no asset storage");
@@ -6909,11 +6920,25 @@ function NoteEditorInner({
         // 素材の保存を待つ間に別のノートへ移ったら、挿さずに失敗にする
         if (!sameNoteStillOpen(startFileId)) throw new Error("the note was switched");
         block = htmlCustomBlockFor(props);
+        customBlock = true;
       } else {
         block = htmlPreviewBlockFor(source);
       }
       const editor = liveEditor(liveEditorRef.current) ?? liveEditor(editorRef.current);
       if (!editor) throw new Error("editor is not ready");
+      // 「チャットで頼む」で覚えた空のブロックが、置いたままの準備状態で残っていれば、末尾に足さずそれを置き換える。
+      // 別のノートへ移っていた・ブロックが変わっていた・消えていたときは、覚えを捨てて今までどおり末尾に足す
+      if (customBlock) {
+        const asked = askAiTargetRef.current;
+        const target = asked && sameNoteStillOpen(asked.fileId) ? emptyCustomBlockTarget(editor.document, asked.blockId) : null;
+        if (target) {
+          editor.replaceBlocks([target], [block]);
+          askAiTargetRef.current = null;
+          markDirty();
+          return;
+        }
+        askAiTargetRef.current = null;
+      }
       const last = editor.document[editor.document.length - 1];
       // 本文が空で末尾が無いときは、先頭に入れる（何もせず成功を返さない）
       if (last) editor.insertBlocks([block], last, "after");
@@ -6922,6 +6947,66 @@ function NoteEditorInner({
     },
     [markDirty, sameNoteStillOpen, uploadAsset],
   );
+
+  // チャットの回答のカスタムブロック（名前の書き置きのある HTML）で、ノートの同じ名前のブロックを差し替える（微調整用）。
+  // 置き換え先は押した時点の文書から決め直す（ちょうど 1 つのときだけ）。残してある結果・入力は消さない。
+  // handleKeepHtml と同じく、押した時点のノートを控えて書き込む前に確かめ直す
+  const handleReplaceNamedHtml = useCallback(
+    async (source: string): Promise<void> => {
+      const startFileId = openFileIdRef.current;
+      if (!sameNoteStillOpen(startFileId)) throw new Error("the note was switched");
+      if (!isCustomBlockHtml(source)) throw new Error("not a custom block HTML");
+      if (!uploadAsset) throw new Error("no asset storage");
+      // 置き換え先が決まらないなら、素材を保存する前にやめる（使われない素材を残さない）
+      const before = liveEditor(liveEditorRef.current) ?? liveEditor(editorRef.current);
+      if (!before) throw new Error("editor is not ready");
+      if (!sameNameCustomBlockTarget(before.document, htmlBlockName(source))) throw new Error("no unique block to replace");
+      const props = await buildHtmlCustomBlockProps(source, (file) => uploadAsset(file));
+      // 素材の保存を待つ間に別のノートへ移ったら、書き換えずに失敗にする
+      if (!sameNoteStillOpen(startFileId)) throw new Error("the note was switched");
+      const editor = liveEditor(liveEditorRef.current) ?? liveEditor(editorRef.current);
+      if (!editor) throw new Error("editor is not ready");
+      // 押した時点の文書で決め直す（保存を待つ間にブロックが増減しうる）
+      const target = sameNameCustomBlockTarget(editor.document, props.tool);
+      if (!target) throw new Error("no unique block to replace");
+      editor.updateBlock(target.id, { type: "mcpApp", props: replacedHtmlProps(target.props ?? {}, props) });
+      markDirty();
+    },
+    [markDirty, sameNoteStillOpen, uploadAsset],
+  );
+
+  // ChatHtmlPreview に渡す置き換えの口。nameFor は表示の判定だけ（描画時の文書で数える）
+  const htmlReplace = useMemo(
+    () =>
+      readOnlyPage || !uploadAsset
+        ? undefined
+        : {
+            nameFor: (source: string): string | null => {
+              if (!isCustomBlockHtml(source)) return null;
+              const editor = liveEditor(liveEditorRef.current) ?? liveEditor(editorRef.current);
+              if (!editor) return null;
+              const name = htmlBlockName(source);
+              return sameNameCustomBlockTarget(editor.document, name) ? name.trim() : null;
+            },
+            run: handleReplaceNamedHtml,
+          },
+    [readOnlyPage, uploadAsset, handleReplaceNamedHtml],
+  );
+
+  // 置いた直後のカスタムブロックの「チャットで頼む」: 右パネルをチャットにし、書き出しの文を入力欄に入れる（送信はしない）。
+  // この空のブロックを「置き換え先」として覚え、チャットから残すとき handleKeepHtml が使う
+  const handleAskAiForBlock = useCallback((blockId: string) => {
+    askAiTargetRef.current = { blockId, fileId: openFileIdRef.current };
+    setRightTab("chat");
+    setChatDraft(tStatic("customBlock.askAi.draft"));
+  }, []);
+  useEffect(() => {
+    if (!mainEditor || readOnlyPage) return;
+    setMcpAppAskAiCallback(mainEditor, handleAskAiForBlock);
+    return () => {
+      setMcpAppAskAiCallback(mainEditor, null);
+    };
+  }, [mainEditor, readOnlyPage, handleAskAiForBlock]);
 
   // AI 回答をスコープに反映
   const handleInsertToScope = useCallback(
@@ -9644,6 +9729,9 @@ function NoteEditorInner({
                     onKeepAppPanel={readOnlyPage ? undefined : handleKeepAppPanel}
                     onKeepDiagram={readOnlyPage ? undefined : (source) => handleKeepDiagram(source)}
                     onKeepHtml={readOnlyPage ? undefined : (source) => handleKeepHtml(source)}
+                    htmlReplace={htmlReplace}
+                    pendingDraft={chatDraft}
+                    onPendingDraftConsumed={clearChatDraft}
                     onReplaceBlocks={handleReplaceBlocksAligned}
                     onDeriveNote={handleAiDeriveFromChat}
                     onCreatePlanNote={onCreatePlanNote}

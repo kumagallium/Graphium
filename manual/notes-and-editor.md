@@ -380,6 +380,8 @@ Type `/`, choose **Custom block**, and under **Use your own HTML** pick an HTML 
 
 If you have set up an AI model, you can ask in a note's chat, for example "make a table that gives the weighing from a composition and a total mass". The AI answers with a single HTML file. Check it with **Run and view**, then press **Keep in note as a custom block**: the HTML is saved as a material and becomes the block (in a chat with no note open, **Keep in a new note as a custom block**). The AI never changes the note itself.
 
+- You can also start from the block itself: right after you place a custom block, press **Ask in chat** under **Ask AI to make one**. The chat beside the note opens with the start of a request in the input box (nothing is sent until you press Send). When you keep the answer as a custom block, it replaces that empty block instead of being added at the end
+- To adjust a block, ask the AI to change it in the same chat. If the note has exactly one custom block with the same name, **Replace "name"** appears next to the keep button and swaps the block's HTML. The input and result you kept stay, and the block tells you the HTML has changed since the result was kept
 - Only HTML that has the name tag (below) can be kept as a custom block. Other HTML is kept as code, as before
 - Check the calculation before you keep it. A formula the AI wrote is not guaranteed to be right
 
