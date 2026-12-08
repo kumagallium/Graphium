@@ -94,7 +94,7 @@ describe("propose_note_revision", () => {
     const blocks = sampleNote().pages[0].blocks as any[];
     const { blocks: out } = applyRevisionEdits(blocks, [{ op: "replace", blockId: "h1", markdown: "### 目的と背景" }]);
     expect(out[0]).toMatchObject({ id: "h1", type: "heading", props: { level: 3, textColor: "red" } });
-    expect(out[0].content[0].text).toBe("目的と背景");
+    expect((out[0] as any).content[0].text).toBe("目的と背景");
     // 元の列は変えない
     expect(blocks[0].props.level).toBe(2);
   });
@@ -139,7 +139,7 @@ describe("propose_note_revision", () => {
     const { blocks: out } = applyRevisionEdits(sampleNote().pages[0].blocks as any[], [
       { op: "replace", blockId: "b1", markdown: "<!-- block:b1 -->\n直した。" },
     ]);
-    expect(out[1].content.map((c: any) => c.text).join("")).toBe("直した。");
+    expect((out[1] as any).content.map((c: any) => c.text).join("")).toBe("直した。");
   });
 
   it("ナレッジのページ・AI のページ・ゴミ箱のノート・あやしい id は断る", async () => {
