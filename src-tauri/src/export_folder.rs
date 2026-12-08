@@ -563,3 +563,44 @@ mod tests {
         assert!(close_session(&second.token).is_none());
     }
 }
+
+/// 実データでの通し確認（手動）。普段は走らない。素材の実体を全部、書き出し先へ写す。
+/// `GRAPHIUM_EXPORT_MEDIA=<データフォルダ>/media GRAPHIUM_EXPORT_DEST=<空の親フォルダ> cargo test export_real_media -- --ignored --nocapture`
+#[cfg(test)]
+mod real_data {
+    use super::*;
+
+    #[test]
+    #[ignore]
+    fn export_real_media() {
+        let (Ok(media), Ok(dest)) = (std::env::var("GRAPHIUM_EXPORT_MEDIA"), std::env::var("GRAPHIUM_EXPORT_DEST")) else {
+            return;
+        };
+        let root = tempfile::tempdir().unwrap();
+        let (dir, _) = create_export_dir(root.path(), Path::new(&dest), "Graphium-export-smoke").unwrap();
+        let started = std::time::Instant::now();
+        let (mut copied, mut bytes, mut skipped) = (0u64, 0u64, 0u64);
+        let mut ids = std::collections::BTreeSet::new();
+        for e in fs::read_dir(&media).unwrap().flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            if let Some(id) = name.strip_suffix(".meta.json") {
+                ids.insert(id.to_string());
+            }
+        }
+        for (i, id) in ids.iter().enumerate() {
+            let Some(src) = crate::find_media_data_file(Path::new(&media), id) else {
+                skipped += 1;
+                continue;
+            };
+            match copy_media_into(&dir, &src, &format!("m{i}")).unwrap() {
+                Some(c) => {
+                    copied += 1;
+                    bytes += c.bytes;
+                }
+                None => skipped += 1,
+            }
+        }
+        println!("ids={} copied={copied} bytes={bytes} skipped={skipped} in {:?}", ids.len(), started.elapsed());
+        assert!(copied > 0);
+    }
+}
