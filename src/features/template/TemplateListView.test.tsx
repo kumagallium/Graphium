@@ -17,6 +17,7 @@ import {
   type UserTemplateProvider,
 } from "./user-template-store";
 import type { GraphiumPage } from "../../lib/document-types";
+import { setUserTemplateEditHandler } from "./template-edit";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -249,6 +250,49 @@ describe("TemplateListView", () => {
     const official = container.querySelector('[data-testid="template-row"][data-kind="official"]') as HTMLElement;
     await clickMenuItem(official, t("templateList.menu.newNote"));
     expect(props.onCreateFromOfficial).toHaveBeenCalledTimes(1);
+  });
+
+  describe("行を押して開く", () => {
+    it("公式・共有は中身を見る画面へ、自分は編集画面へ。行の中のボタンは自分の操作だけ", async () => {
+      const edit = vi.fn();
+      const off = setUserTemplateEditHandler(edit);
+      try {
+        const onViewTemplate = vi.fn();
+        const { container } = await setup({
+          entries: [entry("s1", OTHER, { title: "Shared log" })],
+          props: { onViewTemplate },
+          seed: async (p) => {
+            await saveUserTemplate({ title: "My log", page: page(), provider: p });
+          },
+        });
+        // 公式: 行（題名以外の場所）を押す
+        const official = container.querySelector('[data-testid="template-row"][data-kind="official"]') as HTMLElement;
+        fireEvent.click(official.querySelectorAll("td")[1]);
+        expect(onViewTemplate).toHaveBeenCalledTimes(1);
+        expect(onViewTemplate.mock.calls[0][0].kind).toBe("official");
+        // 共有: 題名のボタンを押す（キーボードでも届く入口）
+        fireEvent.click(within(rowOf(container, "Shared log")).getByTestId("template-row-open"));
+        expect(onViewTemplate).toHaveBeenLastCalledWith({ kind: "shared", entry: expect.objectContaining({ id: "s1" }) });
+        // 自分: 編集画面の受け口に届き、閲覧には行かない
+        const mine = rowOf(container, "My log");
+        fireEvent.click(within(mine).getByTestId("template-row-open"));
+        expect(edit).toHaveBeenCalledTimes(1);
+        expect(onViewTemplate).toHaveBeenCalledTimes(2);
+        // ⋯ と件数のボタンは行を開かない
+        fireEvent.click(within(mine).getByTestId("template-row-menu"));
+        fireEvent.click(within(mine).getByTestId("template-used-toggle"));
+        expect(edit).toHaveBeenCalledTimes(1);
+      } finally {
+        off();
+      }
+    });
+
+    it("閲覧の受け口が無いときは、公式・共有の行は押せない（題名もボタンにしない）", async () => {
+      const { container } = await setup({ entries: [entry("s1", OTHER, { title: "Shared log" })] });
+      const official = container.querySelector('[data-testid="template-row"][data-kind="official"]') as HTMLElement;
+      expect(within(official).queryByTestId("template-row-open")).toBeNull();
+      expect(within(rowOf(container, "Shared log")).queryByTestId("template-row-open")).toBeNull();
+    });
   });
 
   it("削除は確認を経る（断れば残り、了承すれば消える）", async () => {

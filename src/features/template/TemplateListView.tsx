@@ -38,6 +38,7 @@ import {
 } from "../sharing/shared-library-store";
 import { getAllTemplates } from "./templates";
 import { exportTemplateToFile, importTemplateFromFile } from "./template-file-io";
+import type { TemplateViewSource } from "./template-view";
 import {
   getUserTemplateEditHandler,
   userTemplateAttributes,
@@ -71,6 +72,11 @@ export type TemplateListViewProps = {
   onUploadMedia: (file: File) => Promise<string>;
   /** 自分の端末の作者メール。共有テンプレートが自分のものかの判定（省くと設定の作者情報） */
   currentEmail?: string | null;
+  /**
+   * 公式・共有のテンプレートの中身を見る（行を押したとき）。省くと公式・共有の行は押せない。
+   * 自分のテンプレートは編集画面を開く（getUserTemplateEditHandler の受け口）
+   */
+  onViewTemplate?: (src: TemplateViewSource) => void;
 };
 
 type Kind = "official" | "user" | "shared";
@@ -170,6 +176,7 @@ export function TemplateListView({
   onUnshare,
   onUploadMedia,
   currentEmail,
+  onViewTemplate,
 }: TemplateListViewProps) {
   const t = useT();
   const sharedLibrary = useSharedLibrary();
@@ -400,6 +407,21 @@ export function TemplateListView({
   const noShareFolder = getSharedFolders().length === 0;
   const editHandler = getUserTemplateEditHandler();
 
+  /**
+   * 行を押したときの開き方。自分のテンプレートは編集画面、公式・共有は中身を見る画面。
+   * 開けない（受け口が無い・公式の定義が見つからない）ときは null で、行は押せない見た目にする
+   */
+  const openRowAction = (row: Row): (() => void) | null => {
+    if (row.kind === "user") return editHandler ? () => editHandler(row.id) : null;
+    if (!onViewTemplate) return null;
+    if (row.kind === "shared") {
+      const entry = row.entry;
+      return entry ? () => onViewTemplate({ kind: "shared", entry }) : null;
+    }
+    const def = getAllTemplates().find((d) => d.id === row.id);
+    return def ? () => onViewTemplate({ kind: "official", def }) : null;
+  };
+
   const sortMark = (key: SortKey) =>
     sortKey === key ? (
       sortDir === "desc" ? <ArrowDown size={11} className="inline ml-0.5" /> : <ArrowUp size={11} className="inline ml-0.5" />
@@ -556,6 +578,7 @@ export function TemplateListView({
               {filtered.map((row) => {
                 const renaming = renamingId === row.id && row.kind === "user";
                 const expanded = expandedKey === row.key;
+                const open = openRowAction(row);
                 return (
                   <TemplateRows
                     key={row.key}
@@ -569,7 +592,13 @@ export function TemplateListView({
                     <tr
                       data-testid="template-row"
                       data-kind={row.kind}
-                      className="border-b border-border/50 hover:bg-muted/50 transition-colors group"
+                      className={`border-b border-border/50 hover:bg-muted/50 transition-colors group ${open ? "cursor-pointer" : ""}`}
+                      onClick={(e) => {
+                        // 行の中のボタン・入力欄・リンクを押したときは、それぞれの操作だけにする
+                        if (!open || renaming) return;
+                        if ((e.target as HTMLElement).closest("button, input, a")) return;
+                        open();
+                      }}
                     >
                       <td className="py-2 px-3 align-top">
                         {renaming ? (
@@ -592,6 +621,17 @@ export function TemplateListView({
                             onBlur={() => setRenamingId(null)}
                             className="w-full text-xs px-2 py-1 rounded border border-border bg-background text-foreground outline-none focus:border-primary"
                           />
+                        ) : open ? (
+                          // キーボードでも開けるよう、題名はボタンにする（行全体のクリックと同じ動き）
+                          <button
+                            type="button"
+                            data-testid="template-row-open"
+                            data-tooltip={t("templateList.openHint")}
+                            onClick={open}
+                            className="block max-w-full font-medium text-foreground truncate text-left hover:underline"
+                          >
+                            {row.title}
+                          </button>
                         ) : (
                           <div className="font-medium text-foreground truncate">{row.title}</div>
                         )}
