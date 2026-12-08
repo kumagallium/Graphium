@@ -38,6 +38,19 @@ export const DOC_LINK_VIEW_SITES: ReadonlySet<RelationSite> = new Set<RelationSi
   "page.knowledgeLinks",
 ]);
 
+/**
+ * 来歴の 2 つ（buildLineageTree・buildLineageStack）が読む 6 つ。
+ * この 2 つは knowledgeLinks と topicIds を読まないので、抽出でも歩かない（knowledgeLinks の多いノートで効く）
+ */
+export const DOC_LINEAGE_VIEW_SITES: ReadonlySet<RelationSite> = new Set<RelationSite>([
+  "doc.derivedFromNoteId",
+  "doc.noteLinks",
+  "doc.sourceUrl",
+  "doc.sourcePdfFileId",
+  "wikiMeta.derivedFromNotes",
+  "wikiMeta.derivedFromClaims",
+]);
+
 // ──────────────────────────────────────────────
 // 前の読み方（文書そのもの）
 // ──────────────────────────────────────────────
@@ -67,10 +80,15 @@ const blockIdOf = (rel: Relation): string => (rel.from.kind === "block" ? rel.fr
  * - 関係が 1 件も無い欄は組まない（undefined）。ビルダーの結果は、無い欄と空配列で変わらない
  * - pages は元の doc.pages と同じ長さ（knowledgeLinks を pageIndex で振り分ける）
  */
-export function docLinkViewFromRelations(noteId: string, doc: GraphiumDocument): DocLinkView {
-  const rels = extractNoteRelations(noteId, doc, { blockContents: false, sites: DOC_LINK_VIEW_SITES });
+export function docLinkViewFromRelations(
+  noteId: string,
+  doc: GraphiumDocument,
+  sites: ReadonlySet<RelationSite> = DOC_LINK_VIEW_SITES,
+): DocLinkView {
+  const rels = extractNoteRelations(noteId, doc, { blockContents: false, sites });
   const d = doc as unknown as Record<string, unknown>;
-  const pageCount = Array.isArray(d.pages) ? d.pages.length : 0;
+  // ページごとの線を読まない読み手（来歴の 2 つ）には、pages を組まない
+  const pageCount = sites.has("page.knowledgeLinks") && Array.isArray(d.pages) ? d.pages.length : 0;
   const pages: DocLinkView["pages"] = Array.from({ length: pageCount }, () => ({}));
   const view: DocLinkView = { pages };
   const meta: NonNullable<DocLinkView["wikiMeta"]> = {};
@@ -140,8 +158,11 @@ const listOf = (v: unknown, ok: (el: unknown) => boolean) => absent(v) || (dense
  *
  * ビルダーは truthy の判定・for…of・?.・?? で読み、抽出は空でない文字列・レコードだけ拾う。この差が出ない形だけ true にする:
  * - 文書がレコードでない → false
- * - derivedFromNoteId・derivedFromBlockId・sourceUrl・sourcePdfFileId が、無い・null・文字列以外 → false
+ * - derivedFromBlockId・sourceUrl・sourcePdfFileId が、無い・null・文字列以外 → false
  *   （ビルダーは truthy なら数や配列もそのまま ID として使い、抽出は捨てる。空文字は両方とも「無い」と同じ扱い）
+ * - derivedFromNoteId が、無い・null・空でない文字列以外 → false
+ *   （空文字は抽出が捨てて姿では undefined になる。ビルダーは相手の派生元を noteLinkKind で自分の ID と === で比べるので、
+ *   ノートの ID が空文字のときだけ "" と undefined で結果が分かれる。空文字は前の読み方へ回す）
  * - noteLinks が、無い・null 以外で穴のない配列でない／要素がレコードでない／targetNoteId が空でない文字列でない
  *   （ビルダーは空文字・欠けた値もそのまま相手の ID にし、抽出は線にしない）／sourceBlockId が文字列でない（抽出は "" にそろえる）→ false
  * - wikiMeta が、無い・null 以外でレコードでない → false（ビルダーは文字列・配列も truthy として読む）
@@ -153,12 +174,15 @@ const listOf = (v: unknown, ok: (el: unknown) => boolean) => absent(v) || (dense
  *   targetNoteId が空でない文字列なのに sourceBlockId が文字列でない → false
  *   （targetNoteId が無いか空の線は、ビルダーも抽出も線にしないので sourceBlockId は見ない）
  * ブロックの中身は見ない（抽出も blockContents: false で呼ぶ）
+ *
+ * opts.lineageOnly: 来歴の 2 つ（knowledgeLinks・topicIds・pages を読まない）向け。その 3 つの形は見ない
  */
-export function hasWellFormedDocLinkFields(doc: unknown): boolean {
+export function hasWellFormedDocLinkFields(doc: unknown, opts: { lineageOnly?: boolean } = {}): boolean {
   try {
     if (!isObj(doc)) return false;
     const d = doc;
-    if (!strOrAbsent(d.derivedFromNoteId) || !strOrAbsent(d.derivedFromBlockId)) return false;
+    const lineageOnly = opts.lineageOnly === true;
+    if (!(absent(d.derivedFromNoteId) || nonEmptyStr(d.derivedFromNoteId)) || !strOrAbsent(d.derivedFromBlockId)) return false;
     if (!strOrAbsent(d.sourceUrl) || !strOrAbsent(d.sourcePdfFileId)) return false;
     const noteLinkOk = (l: unknown) => isObj(l) && nonEmptyStr(l.targetNoteId) && isStr(l.sourceBlockId);
     if (!listOf(d.noteLinks, noteLinkOk)) return false;
@@ -167,8 +191,9 @@ export function hasWellFormedDocLinkFields(doc: unknown): boolean {
       if (!isObj(meta)) return false;
       if (!listOf(meta.derivedFromNotes, nonEmptyStr)) return false;
       if (!listOf(meta.derivedFromClaims, nonEmptyStr)) return false;
-      if (!listOf(meta.topicIds, nonEmptyStr)) return false;
+      if (!lineageOnly && !listOf(meta.topicIds, nonEmptyStr)) return false;
     }
+    if (lineageOnly) return true;
     if (!dense(d.pages)) return false;
     const knowledgeLinkOk = (l: unknown) => {
       if (!isObj(l)) return false;
@@ -187,7 +212,17 @@ export function hasWellFormedDocLinkFields(doc: unknown): boolean {
   }
 }
 
-/** 本番の入口: 整っていれば抽出から組み、そうでなければ文書そのもの（前の読み方） */
+/** 本番の入口（buildNoteGraph）: 整っていれば抽出から組み、そうでなければ文書そのもの（前の読み方） */
 export function docLinkViewOf(noteId: string, doc: GraphiumDocument): DocLinkView {
   return hasWellFormedDocLinkFields(doc) ? docLinkViewFromRelations(noteId, doc) : legacyDocLinkView(noteId, doc);
+}
+
+/**
+ * 本番の入口（buildLineageTree・buildLineageStack）: 来歴が読む 6 つの欄だけの姿。
+ * knowledgeLinks・topicIds・pages は読まないので、形も見ないし抽出でも歩かない（姿の pages は空）
+ */
+export function docLineageViewOf(noteId: string, doc: GraphiumDocument): DocLinkView {
+  return hasWellFormedDocLinkFields(doc, { lineageOnly: true })
+    ? docLinkViewFromRelations(noteId, doc, DOC_LINEAGE_VIEW_SITES)
+    : legacyDocLinkView(noteId, doc);
 }

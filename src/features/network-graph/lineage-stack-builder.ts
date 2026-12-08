@@ -6,7 +6,7 @@ import type { GraphiumDocument, GraphiumFile } from "../../lib/document-types";
 import type { MediaIndex } from "../asset-browser/media-index";
 import { parseExternalSource } from "./external-source";
 import { noteLinkKind } from "../../lib/note-link-kind";
-import { docLinkViewOf, type DocLinkViewOf } from "./doc-link-view";
+import { docLineageViewOf, type DocLinkViewOf } from "./doc-link-view";
 import type { LineageNode } from "./lineage-builder";
 import { createCrossNoteOutputResolver, type ProcessIndex, type ProcessIndexEntry } from "./process-index";
 import type {
@@ -134,7 +134,7 @@ type ChildEntry = { childId: string; box: BoxSpec };
 const stripFileExt = (name: string) => name.replace(/\.(graphium|provnote)\.json$/, "");
 
 export function buildLineageStack(input: BuildLineageStackInput): LineageStackModel | null {
-  return buildLineageStackWith(input, docLinkViewOf);
+  return buildLineageStackWith(input, docLineageViewOf);
 }
 
 /** 関係の欄の読み取り用の姿の作り方を差し替えられる版（突き合わせテスト用。本番は buildLineageStack） */

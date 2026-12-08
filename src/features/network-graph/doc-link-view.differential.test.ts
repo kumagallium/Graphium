@@ -24,6 +24,7 @@ import {
   DOC_LINK_VIEW_SITES,
   docLinkViewFromRelations,
   docLinkViewOf,
+  docLineageViewOf,
   hasWellFormedDocLinkFields,
   legacyDocLinkView,
   type DocLinkView,
@@ -114,10 +115,13 @@ const newStats = (): Stats => ({ calls: 0, diffs: 0, legacyThrew: 0, nonEmpty: {
 type Diff = { label: string; key: string; legacy: Outcome; got: Outcome };
 
 /** 起点 1 つについて、3 つのビルダーの結果を返す。積み重ねの木は前の読み方の木で固定する（積み重ねの読み方だけを見る） */
-function callAll(startId: string, v: Vault, viewOf: DocLinkViewOf, stackTree: LineageNode | null, media: typeof corpus.mediaIndex | null): Record<string, Outcome> {
+function callAll(startId: string, v: Vault, viewOfAll: DocLinkViewOf | "production", stackTree: LineageNode | null, media: typeof corpus.mediaIndex | null): Record<string, Outcome> {
+  // 本番は、来歴の 2 つが 6 つの欄だけの姿（docLineageViewOf）、近接グラフが 8 つの姿（docLinkViewOf）
+  const viewOf = viewOfAll === "production" ? docLineageViewOf : viewOfAll;
+  const graphViewOf = viewOfAll === "production" ? docLinkViewOf : viewOfAll;
   return {
     tree: run(() => buildLineageTreeWith(startId, v.files, v.docs, media, viewOf)),
-    graph: run(() => buildNoteGraphWith(startId, v.files, v.docs, media, viewOf)),
+    graph: run(() => buildNoteGraphWith(startId, v.files, v.docs, media, graphViewOf)),
     stack: run(() =>
       buildLineageStackWith({ currentId: startId, tree: stackTree, files: v.files, docs: v.docs, mediaIndex: null, processIndex: null, labels: LABELS }, viewOf),
     ),
@@ -141,7 +145,7 @@ function compareStart(
   startId: string,
   v: Vault,
   media: typeof corpus.mediaIndex | null,
-  got: DocLinkViewOf = docLinkViewOf,
+  got: DocLinkViewOf | "production" = "production",
 ): boolean {
   const legacyTree = run(() => buildLineageTreeWith(startId, v.files, v.docs, media, legacyDocLinkView));
   const stackTree = "value" in legacyTree && legacyTree.value ? (legacyTree.value as LineageNode) : stubTree(startId);
@@ -326,7 +330,9 @@ describe("突き合わせ (b): 手書きの形", () => {
     const wf = entries.filter(([, d]) => hasWellFormedDocLinkFields(d)).map(([id]) => id);
     expect(wf.length).toBeGreaterThanOrEqual(15);
     for (const [id, d] of entries) if (id.startsWith("x-")) expect(hasWellFormedDocLinkFields(d), id).toBe(false);
-    for (const id of ["s-self", "s-dup", "s-prefixed", "w-topic", "w-claim", "s-empty", "s-null", "s-nopages"]) expect(wf, id).toContain(id);
+    for (const id of ["s-self", "s-dup", "s-prefixed", "w-topic", "w-claim", "s-null", "s-nopages"]) expect(wf, id).toContain(id);
+    // 派生元が空文字のノートは前の読み方へ（ノートの ID が空文字のとき、"" と undefined で結果が分かれるため）
+    expect(wf).not.toContain("s-empty");
   });
 
   it("線の形（空振りしていない）: 派生・つながり・2 ページ目・AI のページ・元資料が、結果に出ている", () => {
@@ -598,6 +604,29 @@ function genDoc(r: R, selfId: string, ai: boolean): GraphiumDocument {
   return doc as unknown as GraphiumDocument;
 }
 
+describe("突き合わせ: ノートの ID が空文字", () => {
+  it("相手の派生元が空文字で、自分の ID も空文字のとき（noteLinkKind が派生と読む形）も、前の読み方と同じ", () => {
+    const entries: [string, GraphiumDocument][] = [
+      ["", mkDoc([mkPage(0)], { noteLinks: [nl("a", "")] })],
+      ["a", mkDoc([mkPage(0)], { derivedFromNoteId: "" })],
+      ["b", mkDoc([mkPage(0)], { derivedFromNoteId: "", noteLinks: [nl("", "h0")] })],
+    ];
+    const v = vaultOf(entries);
+    const stats = newStats();
+    const diffs: Diff[] = [];
+    for (const [id] of entries) compareStart(stats, diffs, `empty-id:${id}`, id, v, null);
+    expect(diffs).toEqual([]);
+    expect(stats.calls).toBe(9);
+    // 前の読み方で、空文字のノートが a の親として出ている（空振り防止）
+    const tree = buildLineageTreeWith("a", v.files, v.docs, null, legacyDocLinkView);
+    expect(tree?.parents.map((p) => p.id)).toContain("");
+    // 判定を外すと差が出る（派生元の空文字を前の読み方へ回す判定が効いている）
+    const control: Diff[] = [];
+    compareStart(newStats(), control, "control", "a", v, null, docLinkViewFromRelations);
+    expect(control.length).toBeGreaterThan(0);
+  });
+});
+
 describe("突き合わせ (e): 整った形の乱数", () => {
   it(
     `${GENERATED_VAULTS} 保管庫（各 ${VAULT_IDS.length} 文書）: 全部、前の読み方へ落ちずに新しい道を通り、一致する`,
@@ -606,6 +635,7 @@ describe("突き合わせ (e): 整った形の乱数", () => {
       const diffs: Diff[] = [];
       let docsN = 0;
       let wf = 0;
+      let emptyDerived = 0;
       let selfDerived = 0;
       let derivationLinks = 0;
       let claimTopic = 0;
@@ -620,6 +650,7 @@ describe("突き合わせ (e): 整った形の乱数", () => {
           docsN++;
           if (hasWellFormedDocLinkFields(doc)) wf++;
           const dd = doc as unknown as Record<string, unknown>;
+          if (dd.derivedFromNoteId === "") emptyDerived++;
           if (dd.derivedFromNoteId === id) selfDerived++;
           const meta = dd.wikiMeta as { kind?: string; topicIds?: unknown[] } | null | undefined;
           if (meta?.kind === "claim" && (meta.topicIds?.length ?? 0) > 0 && dd.source === "ai") claimTopic++;
@@ -636,8 +667,9 @@ describe("突き合わせ (e): 整った形の乱数", () => {
       expect(diffs).toEqual([]);
       expect(stats.diffs).toBe(0);
       expect(docsN).toBe(GENERATED_VAULTS * VAULT_IDS.length);
-      // 空振り防止: 全部の文書で判定が true（前の読み方へ落ちない）。派生・つながり・自分宛・AI の話題・接頭辞つき・2 ページ目だけの線が十分に出ている
-      expect(wf).toBe(docsN);
+      // 空振り防止: 派生元が空文字の文書（前の読み方へ回す）を除く全部で判定が true。派生・つながり・自分宛・AI の話題・接頭辞つき・2 ページ目だけの線が十分に出ている
+      expect(wf).toBe(docsN - emptyDerived);
+      expect(emptyDerived).toBeLessThan(docsN * 0.06);
       expect(selfDerived).toBeGreaterThan(docsN * 0.01);
       expect(derivationLinks).toBeGreaterThan(1_000);
       expect(claimTopic).toBeGreaterThan(500);
@@ -750,6 +782,9 @@ describe("姿の単体 (f)", () => {
     // true
     expect(ok({})).toBe(true);
     expect(ok({ derivedFromNoteId: "a", derivedFromBlockId: "", sourceUrl: null, sourcePdfFileId: "" })).toBe(true);
+    // derivedFromNoteId の空文字は前の読み方へ（ノートの ID が空文字のとき、相手の派生元の "" と undefined で結果が分かれる）
+    expect(ok({ derivedFromNoteId: "" })).toBe(false);
+    expect(ok({ derivedFromNoteId: null })).toBe(true);
     expect(ok({ noteLinks: [nl("a", "")], wikiMeta: { derivedFromNotes: ["pdf:"], derivedFromClaims: [], topicIds: null } })).toBe(true);
     expect(ok({ wikiMeta: null })).toBe(true);
     expect(ok({}, [mkPage(0, { knowledgeLinks: [{ targetNoteId: "" }, { targetNoteId: null }, {}, kl("a")] })])).toBe(true);

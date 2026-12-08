@@ -9,7 +9,7 @@ import type { MediaIndex } from "../asset-browser/media-index";
 import { parseExternalSource, isExternalSourceId } from "./external-source";
 import { noteLinkKind } from "../../lib/note-link-kind";
 import { summarizeWikiGrowth, type WikiGrowthSummary } from "./growth-summary";
-import { docLinkViewOf, type DocLinkViewOf } from "./doc-link-view";
+import { docLineageViewOf, type DocLinkViewOf } from "./doc-link-view";
 
 export type LineageNodeKind = "note" | "wiki" | "pdf" | "url" | "document" | "conversation" | "chat" | "memo";
 
@@ -122,7 +122,7 @@ export function buildLineageTree(
   docs: Map<string, GraphiumDocument>,
   mediaIndex: MediaIndex | null = null,
 ): LineageNode | null {
-  return buildLineageTreeWith(currentNoteId, files, docs, mediaIndex, docLinkViewOf);
+  return buildLineageTreeWith(currentNoteId, files, docs, mediaIndex, docLineageViewOf);
 }
 
 /** 関係の欄の読み取り用の姿の作り方を差し替えられる版（突き合わせテスト用。本番は buildLineageTree） */
