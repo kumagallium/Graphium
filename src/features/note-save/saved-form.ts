@@ -55,14 +55,24 @@ function canonicalize(value: unknown): unknown {
  */
 export function buildSavedForm(doc: GraphiumDocument): string {
   const { modifiedAt: _modifiedAt, ...rest } = doc;
+  // 来歴の版の配列が無い・配列でない（外で作られた形）ときは、そのまま比べる。
+  // ここはノートを開いた時点と保存のたびに呼ばれるので、投げると開けない・保存できない。
+  // 版の要素がオブジェクトでないときも、その要素はそのまま比べる
+  const provenance = rest.documentProvenance as unknown;
+  const revisions =
+    provenance && typeof provenance === "object" && !Array.isArray(provenance)
+      ? (provenance as { revisions?: unknown }).revisions
+      : undefined;
   const withoutMechanicalFields = {
     ...rest,
-    documentProvenance: rest.documentProvenance
+    documentProvenance: Array.isArray(revisions)
       ? {
           ...rest.documentProvenance,
-          revisions: rest.documentProvenance.revisions.map(
-            ({ driveRevisionId: _driveRevisionId, ...revision }) => revision,
-          ),
+          revisions: revisions.map((revision: unknown) => {
+            if (!revision || typeof revision !== "object" || Array.isArray(revision)) return revision;
+            const { driveRevisionId: _driveRevisionId, ...restOfRevision } = revision as Record<string, unknown>;
+            return restOfRevision;
+          }),
         }
       : rest.documentProvenance,
   };

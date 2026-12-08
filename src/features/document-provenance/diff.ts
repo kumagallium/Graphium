@@ -150,7 +150,10 @@ function blockContentKey(block: any): string {
 /** フラット化されたブロック ID セットを取得 */
 function collectBlockIds(blocks: any[]): Map<string, any> {
   const map = new Map<string, any>();
+  // blocks が配列でない・要素がブロックでない（外で作られた形）は、無いものとして読む
+  if (!Array.isArray(blocks)) return map;
   for (const block of blocks) {
+    if (!block || typeof block !== "object") continue;
     map.set(block.id, block);
     if (block.children && Array.isArray(block.children)) {
       for (const [id, child] of collectBlockIds(block.children)) {
@@ -222,6 +225,23 @@ function mediaLabelKey(entry: { label?: unknown; entityId?: unknown } | undefine
   return stableStringify({ label: entry.label ?? null, entityId: entry.entityId ?? null });
 }
 
+// ── 欄が欠けたページの読み方 ──
+// 差分は保存のたびに呼ばれる（recordRevision）。ここで投げると、その保存が毎回失敗して、
+// 利用者が打った内容がいつまでも書かれない。アプリが書くページは labels・provLinks・knowledgeLinks を
+// 必ず持つが、外で作られたノートには無いことがある。無い・null の欄は「空」として読む
+// （ファイルに欄を書き足すわけではない。比べ方だけ）。
+
+/** ラベルの欄。無い・null は空 */
+function labelsOf(page: GraphiumPage): Record<string, string> {
+  return (page.labels as Record<string, string> | null | undefined) ?? {};
+}
+
+/** リンクの欄。配列でなければ空。要素がオブジェクトでなければ飛ばす */
+function linksOf(links: unknown): { id: string }[] {
+  if (!Array.isArray(links)) return [];
+  return links.filter((l): l is { id: string } => !!l && typeof l === "object");
+}
+
 /** 2つのページ状態を比較して RevisionSummary を生成 */
 export function computeRevisionSummary(
   prevPage: GraphiumPage | null,
@@ -244,10 +264,10 @@ export function computeRevisionSummary(
       removedBlockIds: [],
       modifiedBlockIds: [],
       contentDiff: contentDiff.length > 0 ? contentDiff : undefined,
-      labelsChanged: Object.keys(currentPage.labels),
-      provLinksAdded: currentPage.provLinks.length,
+      labelsChanged: Object.keys(labelsOf(currentPage)),
+      provLinksAdded: linksOf(currentPage.provLinks).length,
       provLinksRemoved: 0,
-      knowledgeLinksAdded: currentPage.knowledgeLinks.length,
+      knowledgeLinksAdded: linksOf(currentPage.knowledgeLinks).length,
       knowledgeLinksRemoved: 0,
     };
   }
@@ -288,8 +308,8 @@ export function computeRevisionSummary(
 
   // ラベル差分
   const labelsChanged: string[] = [];
-  const prevLabels = prevPage.labels;
-  const currentLabels = currentPage.labels;
+  const prevLabels = labelsOf(prevPage);
+  const currentLabels = labelsOf(currentPage);
   const allLabelBlockIds = new Set([
     ...Object.keys(prevLabels),
     ...Object.keys(currentLabels),
@@ -301,10 +321,10 @@ export function computeRevisionSummary(
   }
 
   // リンク差分
-  const prevProvIds = new Set(prevPage.provLinks.map((l) => l.id));
-  const currentProvIds = new Set(currentPage.provLinks.map((l) => l.id));
-  const prevKnowledgeIds = new Set(prevPage.knowledgeLinks.map((l) => l.id));
-  const currentKnowledgeIds = new Set(currentPage.knowledgeLinks.map((l) => l.id));
+  const prevProvIds = new Set(linksOf(prevPage.provLinks).map((l) => l.id));
+  const currentProvIds = new Set(linksOf(currentPage.provLinks).map((l) => l.id));
+  const prevKnowledgeIds = new Set(linksOf(prevPage.knowledgeLinks).map((l) => l.id));
+  const currentKnowledgeIds = new Set(linksOf(currentPage.knowledgeLinks).map((l) => l.id));
 
   let provLinksAdded = 0;
   let provLinksRemoved = 0;

@@ -54,6 +54,8 @@ export function hasHumanEditHistory(provenance: DocumentProvenance | undefined):
 function nextId(prefix: string, existing: { id: string }[]): string {
   let max = 0;
   for (const item of existing) {
+    // id が文字列でない要素（外で作られた形）は数えない
+    if (typeof item?.id !== "string") continue;
     const match = item.id.match(new RegExp(`^${prefix}_(\\d+)$`));
     if (match) {
       max = Math.max(max, parseInt(match[1], 10));
@@ -71,7 +73,7 @@ function ensureAgent(
   author?: AuthorIdentity,
 ): string {
   const existing = provenance.agents.find(
-    (a) => a.type === type && a.label === label,
+    (a) => a?.type === type && a?.label === label,
   );
   if (existing) {
     // email が新たに判明した場合は更新
@@ -83,7 +85,7 @@ function ensureAgent(
 
   const id = type === "human" ? HUMAN_AGENT_ID : `agent_ai_${label.replace(/[^a-z0-9]/gi, "_")}`;
   // 同じ ID が既にあれば既存を返す
-  const byId = provenance.agents.find((a) => a.id === id);
+  const byId = provenance.agents.find((a) => a?.id === id);
   if (byId) {
     if (email && !byId.email) byId.email = email;
     if (author) byId.author = author;
@@ -146,6 +148,11 @@ export async function recordRevision(
   const provenance = doc.documentProvenance
     ? structuredClone(doc.documentProvenance)
     : createEmptyProvenance();
+  // 欄が欠けた来歴（外で作られた形）でも保存を止めない。配列でない欄は、空として続きを足す。
+  // ここは写し（structuredClone）なので、版を記録しないとき（下の早い return）は元のまま書かれる
+  if (!Array.isArray(provenance.revisions)) provenance.revisions = [];
+  if (!Array.isArray(provenance.activities)) provenance.activities = [];
+  if (!Array.isArray(provenance.agents)) provenance.agents = [];
 
   const currentPage = doc.pages[0];
   if (!currentPage) return doc;
