@@ -5,11 +5,13 @@
 // 名前の書き置き（graphium-block）のある HTML は、カスタムブロックとして残す（文言も変える）。
 // ストリーミング中は呼び出し側がこの部品を使わず、ふつうのコードブロックのままにする。
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Check, Loader2, NotebookPen } from "lucide-react";
 import { useT } from "../../i18n";
 import { HtmlPreviewRunner } from "./HtmlPreviewRunner";
 import { parseBlockManifest } from "../custom-blocks/html-block";
+import { styledCustomBlockHtml } from "../custom-blocks/base-style";
+import { isCustomBlockHtml } from "../../blocks/mcp-app/html-keep";
 
 export type KeepHtmlKind = "note" | "newNote";
 
@@ -38,10 +40,13 @@ export function ChatHtmlPreview({
 }) {
   // 表示の判定だけ。書き置きの無い HTML・置き換え先が 1 つでないときは null
   const replaceName = onKeep && replace ? replace.nameFor(source) : null;
+  // 名前の書き置きのある HTML だけ、既定の見た目を差し込んで動かす（残す前と残した後で同じ見た目。普通の HTML は今までどおり）
+  const frameHtml = useMemo(() => (isCustomBlockHtml(source) ? styledCustomBlockHtml(source) : undefined), [source]);
   return (
     <div className="my-1.5" data-test="chat-html-preview">
       <HtmlPreviewRunner
         html={source}
+        frameHtml={frameHtml}
         extra={
           onKeep ? (
             <>

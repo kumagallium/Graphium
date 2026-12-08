@@ -160,6 +160,24 @@ talks to LLM and embedding backends.
   name comes from `<script type="application/json" id="graphium-block">`
   (`name`, `description`, `inputSchema`), then `<title>`, then the file name. In
   someone else's note the HTML is not read until "Open" is pressed.
+  Default styles (`features/custom-blocks/base-style.ts`) are injected as a
+  `<style data-graphium-base>` only when the frame is drawn (the block, and the chat's
+  "Run and view" for HTML with the name tag); the saved HTML and `htmlSha256` are never
+  changed, and size limits are checked before the injection. The position is found by a
+  linear scan, not by looking for `<head>`: after the BOM, whitespace, comments and XML
+  declarations, right after the doctype's `>` (or, with no doctype, where the scan stopped),
+  so it comes before the author's own `<style>`. Every rule uses `:where(...)` (specificity
+  0), so the author's CSS always wins. The defaults are scoped: text-like inputs, `select`,
+  `textarea` and buttons (not checkbox, radio, range, color, file); `width: 100%` only for
+  fields directly inside `.gb-row` and for `textarea`; table borders only inside
+  `.gb-result` and for `table.gb-table`. The host fills `--gb-fg`, `--gb-muted`,
+  `--gb-faint`, `--gb-border`, `--gb-surface`, `--gb-bg`, `--gb-accent`, `--gb-accent-soft`,
+  `--gb-accent-ink`, `--gb-warn`, `--gb-danger`, `--gb-radius`, `--gb-font` from the theme as
+  it is when the block is drawn (unsafe values fall back to defaults; switching the color
+  mode while a block is open does not change it, reopening does). Classes: `.gb-row`,
+  `.gb-result`, `.gb-note`, `.gb-table`, `button.gb-primary`. Connected tools' panels get
+  the same colors through the standard `hostContext.styles.variables`
+  (`--color-*-primary`, `--font-sans`, `--border-radius-md`).
   A chat answer's ```html that carries the `graphium-block` script is kept as a
   custom block instead of an `htmlPreview` block: "Keep in note as a custom block"
   saves it as a material and inserts the `mcpApp` block (or creates a note with it

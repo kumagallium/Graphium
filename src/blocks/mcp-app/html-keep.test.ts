@@ -11,6 +11,7 @@ import {
 } from "./html-keep";
 import { HTML_BLOCK_MAX_BYTES, sha256Hex } from "../../features/custom-blocks/html-block";
 import { CUSTOM_BLOCK_HTML_PROMPT } from "../../server/services/client-tool-bridge";
+import { customBlockBaseCss } from "../../features/custom-blocks/base-style";
 
 const BLOCK = '<html><head><script type="application/json" id="graphium-block">{"name":"換算表/v1"}</script></head></html>';
 
@@ -56,6 +57,24 @@ describe("CUSTOM_BLOCK_HTML_PROMPT", () => {
     expect(CUSTOM_BLOCK_HTML_PROMPT).toContain("do NOT use read_for_edit or propose_edit");
     expect(CUSTOM_BLOCK_HTML_PROMPT).toContain("replace button under the code");
     expect(CUSTOM_BLOCK_HTML_PROMPT).toContain("structuredContent:{input:");
+  });
+
+  it("既定の見た目の項目（色・書体を書かせない・使えるクラスと変数）がある", () => {
+    expect(CUSTOM_BLOCK_HTML_PROMPT).toContain("injects default styles");
+    expect(CUSTOM_BLOCK_HTML_PROMPT).toContain("Do NOT set the color, font or background");
+    for (const c of [".gb-row", ".gb-result", ".gb-note", "button.gb-primary", "gb-table", "var(--gb-fg)", "var(--gb-muted)", "var(--gb-border)", "var(--gb-surface)", "var(--gb-accent)", "var(--gb-warn)", "var(--gb-danger)"]) {
+      expect(CUSTOM_BLOCK_HTML_PROMPT).toContain(c);
+    }
+    expect(CUSTOM_BLOCK_HTML_PROMPT).toContain("<table> inside .gb-result");
+  });
+
+  it("説明に書いたクラス名・変数名が、実際の既定の CSS にある", () => {
+    const css = customBlockBaseCss();
+    const classes = new Set([...CUSTOM_BLOCK_HTML_PROMPT.matchAll(/(?<![-\w])gb-[a-z]+(?![a-z-])/g)].map((m) => m[0]));
+    const vars = new Set([...CUSTOM_BLOCK_HTML_PROMPT.matchAll(/var\((--gb-[a-z-]+)\)/g)].map((m) => m[1]));
+    expect([...classes].sort()).toEqual(["gb-note", "gb-primary", "gb-result", "gb-row", "gb-table"]);
+    for (const c of classes) expect(css, c).toContain(`.${c}`);
+    for (const v of vars) expect(css, v).toContain(`${v}:`);
   });
 });
 

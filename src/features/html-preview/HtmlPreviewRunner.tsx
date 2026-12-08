@@ -12,12 +12,15 @@ import { HTML_PREVIEW_MAX_CHARS, isRunnableHtmlSize } from "./html-preview";
 
 export function HtmlPreviewRunner({
   html,
+  frameHtml,
   children,
   onRunningChange,
   extra,
   buttonClassName = "text-muted-foreground hover:text-foreground hover:bg-muted",
 }: {
   html: string;
+  /** 枠に渡す HTML（既定の見た目を差し込んだもの）。無ければ html。大きさの判定は html（差し込み前）で行う */
+  frameHtml?: string;
   /** 枠の上に出すコード（実行中も出したままにする） */
   children?: ReactNode;
   onRunningChange?: (running: boolean) => void;
@@ -51,7 +54,7 @@ export function HtmlPreviewRunner({
         </div>
       ) : running ? (
         <>
-          <HtmlPreviewFrame html={html} onStop={() => setRunning(false)} />
+          <HtmlPreviewFrame html={frameHtml ?? html} onStop={() => setRunning(false)} />
           {extra}
         </>
       ) : (

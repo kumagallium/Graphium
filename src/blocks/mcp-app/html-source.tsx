@@ -221,7 +221,7 @@ export function HtmlBlockView({
             {t("customBlock.html.loadFailed")}
           </div>
         )}
-        {panel && htmlSource && <McpAppPanel panel={panel} htmlSource={htmlSource} />}
+        {panel && htmlSource && <McpAppPanel panel={panel} htmlSource={htmlSource} fill />}
       </div>
     </div>
   );

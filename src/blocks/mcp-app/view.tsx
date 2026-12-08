@@ -252,6 +252,7 @@ export function McpAppBlockView({
       <div className={CUSTOM_BLOCK_FRAME}>
         {aiFill && <McpAppAiFillNote fill={aiFill} />}
         <McpAppPanel
+          fill
           panel={panel}
           renderUnavailable={(reason) => (
             // 静止画が無くても入力は添える（サーバーが無くても、何を描いたブロックかが読める）
