@@ -141,20 +141,18 @@ function skipBlanksIn(math: Awaited<ReturnType<typeof loadMathJs>>, name: (typeo
  * 計算」を期待する（実際に col("表","投入量")/col("表","MW") と書いて ? になった）。
  * スカラーと単位付き数量では結果は変わらない（実測）。`.*` `./` `.^` と明示した式も
  * そのまま通る
+ *
+ * mathjs の transform は、置き換えたノードの中へは降りない。置き換えるときは引数も
+ * 自分で差し替える（`S * S * T` の内側の `S * S` が行列積＝内積のまま残り、
+ * 黙って違う値になっていた）
  */
 function toElementwise(math: Awaited<ReturnType<typeof loadMathJs>>, node: MathNode): MathNode {
   return node.transform((n) => {
     if (!math.isOperatorNode(n)) return n;
-    switch (n.fn) {
-      case "multiply":
-        return new math.OperatorNode(".*", "dotMultiply", n.args, n.implicit);
-      case "divide":
-        return new math.OperatorNode("./", "dotDivide", n.args, n.implicit);
-      case "pow":
-        return new math.OperatorNode(".^", "dotPow", n.args, n.implicit);
-      default:
-        return n;
-    }
+    const op = n.fn === "multiply" ? [".*", "dotMultiply"] : n.fn === "divide" ? ["./", "dotDivide"] : n.fn === "pow" ? [".^", "dotPow"] : null;
+    if (!op) return n;
+    const args = n.args.map((a) => toElementwise(math, a));
+    return new math.OperatorNode(op[0] as any, op[1] as any, args, n.implicit);
   });
 }
 

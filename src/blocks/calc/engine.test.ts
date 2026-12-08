@@ -281,6 +281,22 @@ describe("多項式フィットで測定温度をそろえる", () => {
     expect(lines[2].text).toBe("[32400, 10000]");
   });
 
+  it("3 つ以上つないだ * / ^ も、内側まで同じ行の値どうしで計算する", async () => {
+    // ZT = S^2 T / (ρ κ) のような式。内側の S * S が内積のスカラー（行列積）のまま残り、
+    // 黙って違う値になっていた（外側の演算子だけが行ごとに置き換わっていた）
+    const tables = {
+      t: { S: { values: [2, 3] }, T: { values: [10, 100] }, r: { values: [4, 5] } },
+    };
+    const source = [
+      'col("t","S") * col("t","S") * col("t","T")',
+      'col("t","T") / (col("t","r") * col("t","S"))',
+      '(col("t","S") * col("t","r")) ^ 2',
+      'col("t","S") ^ 2 * col("t","T") / col("t","r")',
+    ].join("\n");
+    const { lines } = await evaluateSource(source, tables);
+    expect(lines.map((r) => r.text)).toEqual(["[40, 900]", "[1.25, 6.6666667]", "[64, 225]", "[10, 180]"]);
+  });
+
   it("単位の揃った列どうしの割り算は、単位も行ごとに付く", async () => {
     const tables = {
       "表 1": {
