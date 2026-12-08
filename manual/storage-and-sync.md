@@ -449,6 +449,18 @@ Each note in `index.jsonld` uses the same id (`graphium:note/<id>`) as in its ow
 
 This reads the notes as they are saved; an edit made a moment ago in an open note is included once it has been saved. If a note cannot be read or exported, the rest are still exported and the number that failed is shown when it finishes. AI chats are not included.
 
+#### Write to a folder {#bulk-export-folder}
+
+On the desktop app, **Save as** in the export window offers **Folder** as well as **ZIP file**. With Folder, a window opens to pick a place, and Graphium creates a `Graphium-export-<date and time>` folder there. It has the same layout as the ZIP (`index.jsonld`, `notes/`, `plans/`, `knowledge/`, `materials/`).
+
+A folder has **no size limit on material files**. However many gigabytes of materials you have, every material the notes and Knowledge pages use goes in. It suits putting the whole folder somewhere another AI can read it.
+
+- Nothing is written into an existing folder. A new folder is created each time.
+- You cannot pick a place inside the data folder.
+- [Linked materials](/materials-and-citations#linked-files) are left out of a folder too.
+- If some files could not be written, the number is shown when it finishes.
+- A material in a form that can run when opened, such as a script or a shortcut, is copied with `.bin` added to its file name.
+
 #### Knowledge pages {#bulk-export-knowledge}
 
 With **Knowledge pages** ticked, the pages the AI put together (findings, topics, Insights and the like) go into the ZIP too. It is there so that, when you hand a set of notes to another AI, it can follow the knowledge made from the notes back to the sources. It works when Markdown or provenance is ticked.
@@ -482,8 +494,8 @@ Some materials are listed without a file, with the reason in `graphium:notInclud
 
 - `url`: a web bookmark has no file. The address is in the entry.
 - `linked`: a [linked material](/materials-and-citations#linked-files) stays in its own folder outside Graphium.
-- `not-read`: larger than 100 MB, or could not be read.
-- `too-large`: the materials already in the ZIP reached 300 MB.
+- `not-read`: larger than 100 MB, or could not be read (when [writing to a folder](#bulk-export-folder), only when it could not be read).
+- `too-large`: the materials already in the ZIP reached 300 MB (does not happen when writing to a folder).
 - `not-selected`: exported without **Material files** ticked (a material a Knowledge page came from).
 
 When some could not be put in, the number is shown when the export finishes. The text read from an image is the one shown under the image; the extra reading the macOS app keeps only for search is not included.

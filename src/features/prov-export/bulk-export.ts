@@ -60,7 +60,7 @@ export type BulkProvContext = {
   identity?: { name?: string; email?: string };
 };
 
-export type BulkProgress = { phase: "notes" | "knowledge" | "materials"; done: number; total: number };
+export type BulkProgress = { phase: "notes" | "knowledge" | "materials" | "writing"; done: number; total: number };
 
 export type BulkProvOptions = {
   /** 渡すと、ノートが使っている素材の実体と読み取った文字も materials/ に入れる（bulk-materials.ts） */
@@ -80,8 +80,10 @@ export type BulkProvEntries = {
   files: Map<string, string>;
   /** ZIP のパス → 素材の実体（素材つきのときだけ） */
   binaries: Map<string, Uint8Array>;
-  /** 入れた素材の実体の数（素材つきのときだけ 1 以上になりうる） */
+  /** 入れた素材の実体の数（素材つきのときだけ 1 以上になりうる。reader.place で置いた分も含む） */
   materials: number;
+  /** reader.place で置いた素材の合計バイト数（置かなければ 0。binaries の分は含まない） */
+  placedBytes: number;
   /** 入れられなかった素材の数（URL のブックマークは数えない） */
   skippedMaterials: number;
   /** 書き出せたノートの数（計画の PROV は数えない） */
@@ -465,6 +467,8 @@ export async function buildProvZipFiles(
   const materialPathOf = new Map<string, string>();
   let materialNodes: Record<string, unknown>[] = [];
   let skippedMaterials = 0;
+  let placedMaterials = 0;
+  let placedBytes = 0;
   if (options.materials) {
     const usedBy = new Map<string, { entry: MediaIndexEntry; noteIds: Set<string> }>();
     for (const b of built) {
@@ -506,6 +510,8 @@ export async function buildProvZipFiles(
     for (const [path, text] of collected.texts) files.set(path, text);
     materialNodes = buildMaterialIndexNodes(collected.rows);
     skippedMaterials = collected.skipped;
+    placedMaterials = collected.placed;
+    placedBytes = collected.placedBytes;
     for (const row of collected.rows) if (row.file) materialPathOf.set(row.entry.fileId, row.file);
   } else if (knowledgePages.length > 0) {
     // 素材のファイルを選んでいなくても、ナレッジが元にした素材は名前と種類だけ載せる。
@@ -540,7 +546,8 @@ export async function buildProvZipFiles(
   return {
     files,
     binaries,
-    materials: binaries.size,
+    materials: binaries.size + placedMaterials,
+    placedBytes,
     skippedMaterials,
     exported: built.length,
     failed: failures.length,
