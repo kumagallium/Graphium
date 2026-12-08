@@ -1,7 +1,7 @@
 // ファイル一覧サイドバー
 
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { Image, FileText, Table, Video, Volume2, Link, StickyNote, Bot, History, Scissors, Wrench, PanelLeftClose, RefreshCw, Sparkles, Trash2, Settings as SettingsIcon, CircleHelp, Library, FilePlus, ArrowRight, Waypoints, FolderInput, Plus, LayoutTemplate, Search, Smartphone, MessageSquare, ListOrdered, House, MessagesSquare, Spline, Tag, Folder } from "lucide-react";
+import { AppWindow, Image, FileText, Table, Video, Volume2, Link, StickyNote, Bot, History, Scissors, Wrench, PanelLeftClose, RefreshCw, Sparkles, Trash2, Settings as SettingsIcon, CircleHelp, Library, FilePlus, ArrowRight, Waypoints, FolderInput, Plus, LayoutTemplate, Search, Smartphone, MessageSquare, ListOrdered, House, MessagesSquare, Spline, Tag, Folder } from "lucide-react";
 import { MeetingRecorderSidebar } from "../features/meeting-recorder/MeetingRecorderSidebar";
 import { VoiceWritingSidebar } from "../features/voice-writing/VoiceWritingSidebar";
 import { isVoiceWritingActive, useVoiceWriting } from "../features/voice-writing/store";
@@ -197,6 +197,12 @@ export type FileSidebarProps = {
   onShowTemplateList?: () => void;
   /** テンプレート一覧がアクティブか */
   templateActive?: boolean;
+  /** カスタムブロックの棚を開く（ノートのタブでテンプレートの下の行） */
+  onShowCustomBlockShelf?: () => void;
+  /** 棚がアクティブか */
+  customBlockShelfActive?: boolean;
+  /** 棚のまとまりの数（0 のときは件数を出さない） */
+  customBlockCount?: number;
   /**
    * デスクトップでサイドバーを折り畳むハンドラ。
    * 渡されると右上に折り畳みボタンが表示される。モバイル Sheet では undefined のまま。
@@ -421,6 +427,9 @@ export function FileSidebar({
   skillActive = false,
   onShowTemplateList,
   templateActive = false,
+  onShowCustomBlockShelf,
+  customBlockShelfActive = false,
+  customBlockCount = 0,
   onCollapse,
   onShowTrash,
   trashActive = false,
@@ -717,7 +726,7 @@ export function FileSidebar({
       ? "knowledge"
       : activeAssetType != null
         ? "materials"
-        : noteListActive || templateActive || processGalleryActive || activeLabel != null || memosActive || memoConnectionsActive
+        : noteListActive || templateActive || customBlockShelfActive || processGalleryActive || activeLabel != null || memosActive || memoConnectionsActive
           ? "notes"
           : null;
   const screenSignature = [
@@ -729,6 +738,7 @@ export function FileSidebar({
     memoConnectionsActive,
     noteListActive,
     templateActive,
+    customBlockShelfActive,
     !!processGalleryActive,
     activeLabel ?? "",
   ].join("|");
@@ -1379,8 +1389,20 @@ export function FileSidebar({
         <span className="flex-1 text-left">{t("sidebar.shared")}</span>
       </button>
     ) : null;
+  // カスタムブロックの棚の行（テンプレートの行の下。まとまりが 0 件でも行は出し、件数だけ出さない）
+  const customBlockRow = onShowCustomBlockShelf ? (
+    <button
+      onClick={onShowCustomBlockShelf}
+      data-tooltip={t("sidebar.customBlocksHint")}
+      className={noteRowClass(customBlockShelfActive)}
+    >
+      <span className="text-muted-foreground shrink-0"><AppWindow size={14} /></span>
+      <span className="flex-1 text-left">{t("sidebar.customBlocks")}</span>
+      {customBlockCount > 0 && <span className="text-xs text-muted-foreground">{customBlockCount}</span>}
+    </button>
+  ) : null;
   const noteLinksBlock =
-    onShowTemplateList || showProcessRow || onShowSharedLibrary ? (
+    onShowTemplateList || onShowCustomBlockShelf || showProcessRow || onShowSharedLibrary ? (
       <CollapsibleSection storageKey="note-links" title="" bare>
         {onShowTemplateList && (
           <button
@@ -1392,6 +1414,7 @@ export function FileSidebar({
             <span className="flex-1 text-left">{t("sidebar.templates")}</span>
           </button>
         )}
+        {customBlockRow}
         {showProcessRow && (
           <button onClick={onShowProcessGallery} className={noteRowClass(!!processGalleryActive)}>
             <span className="text-muted-foreground shrink-0"><ListOrdered size={14} /></span>
@@ -1421,7 +1444,7 @@ export function FileSidebar({
       {memoRows}
       {/* 線の上は書いたもの、下はノートの見方（プロセス）と型（テンプレート）。どれも押すと画面が開く行。
           下段へ移す案は、下段が混み合うので取り下げた（下段は全部のタブをまたぐものだけ） */}
-      {(showProcessRow || onShowTemplateList || (!scopeAvailable && onShowSharedLibrary)) && (
+      {(showProcessRow || onShowTemplateList || onShowCustomBlockShelf || (!scopeAvailable && onShowSharedLibrary)) && (
         <div className="!my-1.5 border-t border-sidebar-border/50" aria-hidden />
       )}
       {showProcessRow && (
@@ -1441,6 +1464,7 @@ export function FileSidebar({
           <span className="flex-1 text-left">{t("sidebar.templates")}</span>
         </button>
       )}
+      {customBlockRow}
       {!scopeAvailable && sharedButton("note")}
     </CollapsibleSection>
   );

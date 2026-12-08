@@ -20,8 +20,8 @@ export function isCustomBlockHtml(source: string): boolean {
   return parseBlockManifest(source) !== null && utf8Bytes(source) <= HTML_BLOCK_MAX_BYTES;
 }
 
-/** ファイル名に使える形（書き置きの名前から。使えない文字を除く） */
-function fileNameFor(name: string): string {
+/** ファイル名に使える形（書き置きの名前から。使えない文字を除く。棚が名前でまとめるときの逆引きにも使う） */
+export function fileNameFor(name: string): string {
   const safe = name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_").trim().slice(0, 60) || "block";
   return `${safe}.html`;
 }
@@ -39,6 +39,19 @@ export async function buildHtmlCustomBlockProps(source: string, uploadAsset: Upl
   const name = htmlBlockName(source);
   const file = new File([source], fileNameFor(name), { type: "text/html" });
   const { fileId } = await uploadAsset(file);
+  return htmlCustomBlockPropsForMaterial(source, fileId);
+}
+
+/**
+ * すでに素材にある HTML（fileId）から、カスタムブロックの props を作る（再アップロードしない）。
+ * 棚の「新しいノートに置く」と、ブロックの「新しい版があります」からの下書きの確定が使う
+ */
+export async function htmlCustomBlockPropsForMaterial(
+  source: string,
+  fileId: string,
+  fileName?: string,
+): Promise<HtmlCustomBlockProps> {
+  const name = htmlBlockName(source, fileName);
   return {
     server: "",
     tool: name,
