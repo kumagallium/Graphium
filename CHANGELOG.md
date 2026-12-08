@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.210.2](https://github.com/kumagallium/Graphium/compare/v0.210.1...v0.210.2) - 2026-12-08
+
+- Open templates from the template list in a read-only side peek by @kumagallium in https://github.com/kumagallium/Graphium/pull/2221
+
 ## [v0.210.1](https://github.com/kumagallium/Graphium/compare/v0.210.0...v0.210.1) - 2026-12-08
 
 - [docs] Manual: AI revision offers from MCP (v0.210.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2219
