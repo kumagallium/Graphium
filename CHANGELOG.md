@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.208.1](https://github.com/kumagallium/Graphium/compare/v0.208.0...v0.208.1) - 2026-12-08
+
+- [fix] Record a revision when saving from the side peek by @kumagallium in https://github.com/kumagallium/Graphium/pull/2210
+
 ## [v0.208.0](https://github.com/kumagallium/Graphium/compare/v0.207.1...v0.208.0) - 2026-12-08
 
 - [feat] Write the bulk export to a folder, with no size limit on materials (desktop) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2204
