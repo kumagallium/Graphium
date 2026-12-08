@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.210.0](https://github.com/kumagallium/Graphium/compare/v0.209.0...v0.210.0) - 2026-12-08
+
+- [fix] Show two buttons under Export and backup, one per purpose by @kumagallium in https://github.com/kumagallium/Graphium/pull/2217
+- [feat] Let an outside AI propose edits to an existing note through MCP, adopted as a new version by @kumagallium in https://github.com/kumagallium/Graphium/pull/2216
+- [refactor] Read the graph panel's link fields through the relation extraction by @kumagallium in https://github.com/kumagallium/Graphium/pull/2209
+
 ## [v0.209.0](https://github.com/kumagallium/Graphium/compare/v0.208.1...v0.209.0) - 2026-12-08
 
 - [docs] Manual: badge and roadmap row for writing the export to a folder (v0.208.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2212
