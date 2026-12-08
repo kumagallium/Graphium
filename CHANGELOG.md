@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.211.3](https://github.com/kumagallium/Graphium/compare/v0.211.2...v0.211.3) - 2026-12-08
+
+- [fix] Keep chat edit-proposal cards within the chat column by @kumagallium in https://github.com/kumagallium/Graphium/pull/2239
+
 ## [v0.211.2](https://github.com/kumagallium/Graphium/compare/v0.211.1...v0.211.2) - 2026-12-08
 
 - [fix] Save a note whose page has no labels field by @kumagallium in https://github.com/kumagallium/Graphium/pull/2237
