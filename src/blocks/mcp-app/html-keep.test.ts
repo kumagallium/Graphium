@@ -55,7 +55,9 @@ describe("CUSTOM_BLOCK_HTML_PROMPT", () => {
     expect(CUSTOM_BLOCK_HTML_PROMPT).toContain("ui/update-model-context");
     // 直すときは修正案の道具を使わせない（HTML はノートの本文ではないので、修正案では差し替えられない）
     expect(CUSTOM_BLOCK_HTML_PROMPT).toContain("do NOT use read_for_edit or propose_edit");
-    expect(CUSTOM_BLOCK_HTML_PROMPT).toContain("replace button under the code");
+    // どのボタンを押すかは言わせない（ブロックに下書きで戻るか、コードの下で動くかは場面で変わる）
+    expect(CUSTOM_BLOCK_HTML_PROMPT).toContain("do not say which button to press");
+    expect(CUSTOM_BLOCK_HTML_PROMPT).not.toContain("button under the code,");
     expect(CUSTOM_BLOCK_HTML_PROMPT).toContain("structuredContent:{input:");
   });
 

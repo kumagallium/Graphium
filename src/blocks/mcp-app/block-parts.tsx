@@ -25,6 +25,10 @@ export const CAPTION_ICON_BUTTON =
 export const CAPTION_KEEP_BUTTON =
   "flex h-[22px] items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2 text-[11px] text-primary transition-colors hover:bg-primary/15";
 
+/** 見出しの「やめる」（枠だけの控えめな文字つきボタン。「これにする」と並べる） */
+export const CAPTION_QUIET_BUTTON =
+  "flex h-[22px] items-center gap-1 rounded-full border border-border px-2 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-60";
+
 /** 動いているブロックの枠（隔離枠・読み込み中の表示を入れる白地の箱） */
 export const CUSTOM_BLOCK_FRAME = "rounded-lg border border-border bg-card p-2";
 
@@ -38,6 +42,7 @@ export function CustomBlockCaption({
   name,
   label,
   changed,
+  labelTone,
   children,
 }: {
   /** html は自作の HTML、tool はつないだツール */
@@ -46,6 +51,8 @@ export function CustomBlockCaption({
   label: string;
   /** 結果を残したあとで HTML が書き換わった */
   changed?: boolean;
+  /** primary は「AI の下書き」のラベル（琥珀色の注意と見分けがつく薄い primary） */
+  labelTone?: "primary";
   children?: ReactNode;
 }) {
   useLocaleSubscription();
@@ -54,7 +61,11 @@ export function CustomBlockCaption({
     <div className="mb-1 flex min-h-[22px] flex-wrap items-center gap-1.5" data-test="customBlockCaption">
       <Icon size={13} strokeWidth={2} className="shrink-0 text-muted-foreground" />
       <span className="min-w-0 max-w-full truncate text-sm font-medium text-foreground">{name}</span>
-      <span className="max-w-[40%] shrink-0 truncate rounded-full border border-border px-1.5 text-[11px] leading-[18px] text-muted-foreground">
+      <span
+        className={`max-w-[40%] shrink-0 truncate rounded-full border px-1.5 text-[11px] leading-[18px] ${
+          labelTone === "primary" ? "border-primary/40 bg-primary/10 text-primary" : "border-border text-muted-foreground"
+        }`}
+      >
         {label}
       </span>
       {changed && (

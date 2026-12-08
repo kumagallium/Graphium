@@ -205,13 +205,40 @@ talks to LLM and embedding backends.
   the material is missing from the index, the context says the HTML could not be passed
   (`unreadableHtmlContext`) instead of silently skipping it. The icon is shown only once the HTML
   has loaded.
+  **Drafts.** Both entry points ("Ask AI to make one" and "Ask AI to change it") make the host remember the
+  block as the entry (`askAiTargetRef`, forgotten on switching notes, or when the block is gone or is no longer an
+  empty setup state or a `source: "html"` block). When a run of the note's chat finishes and is applied live
+  (`applyResult` in the `chatRunApplyRef` handle, so reopening a note or an old conversation never delivers),
+  the last **closed** ```html fence of the answer that passes `isCustomBlockHtml` is put in the entry block as a
+  **draft** (`blocks/mcp-app/draft.ts`; an unclosed fence from a cut-off answer is never used). `resolveDraftDelivery`
+  decides: the entry also holds the chat it is bound to (`chatId`, null until the first message sent in the note,
+  then only that chat's answers are delivered); for an `html` entry the answer's name must equal the block's `tool`
+  (trimmed), for an empty entry any name goes; a read-only note never receives one; a gone or changed block makes
+  the host forget the entry. Completions applied more than 60 s after they finished (read from the assistant
+  message's timestamp) are neither delivered nor marked. Drafts live only in a per-editor in-memory store, `blockId -> { html, name }`, read
+  with `useSyncExternalStore`; they are never written to the note file. A block with a draft (editable notes only)
+  draws it in the same sandboxed frame instead of its normal content (`draft-view.tsx`), with an "AI draft" label,
+  "Use this" and "Discard"; nothing the draft's page reports is saved. "Use this" saves the HTML as a material
+  and writes the props with `editor.updateBlock`: the full `buildHtmlCustomBlockProps` set for an empty block,
+  or `replacedHtmlProps` (`htmlFileId`, `tool`, and `htmlSha256` only when no result is kept) for an HTML block,
+  then drops the draft; on failure the draft stays. The entry is kept after that, so the next request lands in
+  the same block. Without an entry (asked directly in the chat), the just-finished answer's last custom-block
+  HTML is marked in `features/html-preview/fresh-html.ts` and the chat card runs it once on its own. In the
+  chat the HTML is folded into a one-line card ("View code" opens it; "Writing the HTML…" while streaming; "Shown
+  as a draft in the block" with "Show the block" when a draft holds the same HTML). "Insert into note" and
+  "Replace" and "Derive as note" convert the answer's closed ```html blocks (`answer-html-blocks.ts`) right after the
+  Markdown is parsed, before source links are applied: a custom block when the name tag is present (saved as a
+  material only once the route is known to insert blocks; on failure the code stays), otherwise an `htmlPreview`
+  block. "Insert into note" converts only when it inserts blocks (`answerInsertRoute`: whole page, under a heading or
+  inside a step); text appended to a paragraph or list item is not converted.
 - `htmlPreview` shows an HTML text as code and runs it **only when the user presses "Run and
   view"** (`blocks/html-preview/`, `features/html-preview/`). It is a `content: "none"` block with
   one prop, `source` (the HTML; DATA_MODEL.md §2.10). It is displayed as code (a box with a maximum
   height that scrolls) plus the button; opening a note never runs anything. An editor that can edit
   has "Edit" (a textarea, as for `diagram`); a read-only editor only shows and runs. The same
   "Run and view" appears under a fenced block whose language is `html` or `htm` in an assistant
-  answer in the chat (never while the answer is still being written, never for a user's own
+  answer in the chat (the block is a one-line card with the code folded; while the answer is
+  still being written the card only says so and offers no run; never for a user's own
   message), with "Keep in note" (the chat beside a note appends an `htmlPreview` block, written
   synchronously, not offered for an archived or trashed note) or "Keep in a new note" (the
   standalone chat; the note's title is the answer's first heading, or "HTML screen") after it

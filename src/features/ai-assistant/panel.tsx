@@ -16,8 +16,9 @@ import { EditProposalList } from "./edit-proposal/EditProposalList";
 import { McpAppPanel } from "../mcp-apps/McpAppPanel";
 import { KeepPanelButton } from "../mcp-apps/KeepPanelButton";
 import { ChatMermaid } from "../diagram/ChatMermaid";
-import { ChatHtmlPreview, type HtmlReplaceHandlers, type KeepHtmlKind } from "../html-preview/ChatHtmlPreview";
+import { ChatHtmlPreview, type HtmlDraftHandlers, type HtmlReplaceHandlers, type KeepHtmlKind } from "../html-preview/ChatHtmlPreview";
 import { htmlSourceFromPreChildren } from "../html-preview/html-preview";
+import { htmlFencesOf } from "../../blocks/mcp-app/draft";
 import { firstHeadingOf, mermaidSourceFromPreChildren } from "../diagram/chat-mermaid";
 import { composeIntoInput } from "../mcp-apps/panel-message";
 import { validChatAppPanels } from "../mcp-apps/valid-panel";
@@ -125,6 +126,8 @@ type AiAssistantPanelProps = {
   onPendingAttachmentConsumed?: () => void;
   /** ノートの同じ名前のカスタムブロックを、回答の HTML で置き換える（ノートの横のチャットだけが渡す） */
   htmlReplace?: HtmlReplaceHandlers;
+  /** ブロックへ届けた下書きの口（ノートの横のチャットだけが渡す） */
+  htmlDraft?: HtmlDraftHandlers;
   /**
    * 外部（カスタムブロックの「チャットで頼む」）から入力欄に書き出しの文を入れる。送信はしない。
    * 入力欄に文字があれば上書きせず、空のときだけ入れる。入れたら onPendingDraftConsumed で親に消費を通知する
@@ -155,6 +158,7 @@ export function AiAssistantPanel({
   pendingAttachment,
   onPendingAttachmentConsumed,
   htmlReplace,
+  htmlDraft,
   pendingDraft,
   onPendingDraftConsumed,
 }: AiAssistantPanelProps) {
@@ -592,6 +596,7 @@ export function AiAssistantPanel({
                 onKeepDiagram={onKeepDiagram}
                 onKeepHtml={onKeepHtml}
                 htmlReplace={htmlReplace}
+                htmlDraft={htmlDraft}
                 streaming={loading && i === messages.length - 1}
                 onReplace={canReplace ? onReplaceBlocks : undefined}
                 onEditResend={
@@ -869,6 +874,7 @@ export function ChatBubble({
   onKeepHtml,
   keepHtmlKind,
   htmlReplace,
+  htmlDraft,
   streaming,
 }: {
   message: ChatMessage;
@@ -880,6 +886,8 @@ export function ChatBubble({
   keepHtmlKind?: KeepHtmlKind;
   /** 同じ名前のカスタムブロックの置き換え（ノートの横のチャットだけ。渡さなければ出さない） */
   htmlReplace?: HtmlReplaceHandlers;
+  /** ブロックへ届けた下書きの口（ノートの横のチャットだけ。渡さなければ出さない） */
+  htmlDraft?: HtmlDraftHandlers;
   /** この回答がまだ書き終わっていない（Mermaid はコードのまま出し、書き終わってから図にする） */
   streaming?: boolean;
   /** MCP Apps のパネルから来たメッセージを、この画面の入力欄に入れる（無い画面ではパネルへエラーを返す） */
@@ -914,18 +922,23 @@ export function ChatBubble({
   // sourceLinks が変わるときだけ作り直す
   // Mermaid の図は、書き終わった回答のコードブロックだけ。ノートに残すときの題は回答の最初の見出し
   const keepTitle = useMemo(() => firstHeadingOf(message.content), [message.content]);
+  const closedHtml = useMemo(() => new Set(htmlFencesOf(message.content)), [message.content]);
   const markdownComponents = useMemo(
     () =>
       buildMarkdownComponents(sourceLinks, {
         diagrams: !streaming && message.role === "assistant",
         onKeepDiagram: onKeepDiagram ? (source) => onKeepDiagram(source, keepTitle) : undefined,
-        // ```html は、書き終わった回答だけ「実行して見る」を付ける（ストリーミング中はふつうのコードブロック）
-        htmlPreviews: !streaming && message.role === "assistant",
+        // ```html は 1 行のカードにする。書いている途中は「HTML を書いています…」だけ（実行・残すは書き終わってから）
+        htmlPreviews: message.role === "assistant",
+        // 「書いています…」は、書いている途中の回答の、まだ閉じていない囲みだけ
+        // （loading はほかの run にも引きずられるので、閉じた囲みの完了済みの回答は書いている途中にしない）
+        isHtmlStreaming: (source: string) => !!streaming && !closedHtml.has(source),
         onKeepHtml: onKeepHtml ? (source) => onKeepHtml(source, keepTitle) : undefined,
         keepHtmlKind,
         htmlReplace,
+        htmlDraft,
       }),
-    [sourceLinks, streaming, message.role, onKeepDiagram, onKeepHtml, keepHtmlKind, htmlReplace, keepTitle],
+    [sourceLinks, streaming, message.role, onKeepDiagram, onKeepHtml, keepHtmlKind, htmlReplace, htmlDraft, keepTitle, closedHtml],
   );
   const isUser = message.role === "user";
   const hasMakeKnowledge = !!onGenerateKnowledgeCandidates;
@@ -1598,13 +1611,17 @@ export function buildMarkdownComponents(
     diagrams?: boolean;
     /** 図をノートに残す。渡さなければボタンを出さない */
     onKeepDiagram?: (source: string) => Promise<void>;
-    /** language が html / htm のコードブロックに「実行して見る」を付ける（回答が書き終わってから。既定は付けない） */
+    /** language が html / htm のコードブロックを 1 行のカードにして「実行して見る」を付ける（既定は付けない） */
     htmlPreviews?: boolean;
     /** 動かした HTML をノートに残す。渡さなければボタンを出さない */
     onKeepHtml?: (source: string) => Promise<void>;
     keepHtmlKind?: KeepHtmlKind;
     /** 同じ名前のカスタムブロックの置き換え。渡さなければ出さない */
     htmlReplace?: HtmlReplaceHandlers;
+    /** ブロックへ届けた下書きの口。渡さなければ「届けた」表示は出ない */
+    htmlDraft?: HtmlDraftHandlers;
+    /** この HTML がまだ書いている途中か（HTML のカードは「書いています…」だけ出す） */
+    isHtmlStreaming?: (source: string) => boolean;
   } = {},
 ): Components {
   const proc = (children: ReactNode) => processChildren(children, handlers);
@@ -1640,7 +1657,7 @@ export function buildMarkdownComponents(
       const mermaid = options.diagrams ? mermaidSourceFromPreChildren(children) : null;
       if (mermaid !== null) return <ChatMermaid source={mermaid} onKeep={options.onKeepDiagram} />;
       const html = options.htmlPreviews ? htmlSourceFromPreChildren(children) : null;
-      if (html !== null) return <ChatHtmlPreview source={html} onKeep={options.onKeepHtml} keepKind={options.keepHtmlKind} replace={options.htmlReplace} />;
+      if (html !== null) return <ChatHtmlPreview source={html} onKeep={options.onKeepHtml} keepKind={options.keepHtmlKind} replace={options.htmlReplace} draft={options.htmlDraft} streaming={options.isHtmlStreaming?.(html) ?? false} />;
       return <pre className="my-1.5 p-2 rounded bg-background/60 text-xs font-mono overflow-x-auto">{children}</pre>;
     },
     a: ({ children, href }) => (

@@ -37,6 +37,22 @@ import {
 } from "./blocks/mcp-app/html-keep";
 import { htmlBlockName } from "./features/custom-blocks/html-block";
 import {
+  clearMcpAppDraft,
+  findBlock as findDocBlock,
+  draftTargetKind,
+  findMcpAppDraftBlock,
+  isStaleCompletion,
+  lastCustomBlockHtml,
+  pruneMcpAppDrafts,
+  resolveDraftDelivery,
+  setMcpAppDraft,
+  subscribeMcpAppDraft,
+  type DraftEntry,
+} from "./blocks/mcp-app/draft";
+import { answerInsertRoute, prepareAnswerHtmlBlocks, swapHtmlCodeBlocks } from "./blocks/mcp-app/answer-html-blocks";
+import { markFreshHtml } from "./features/html-preview/fresh-html";
+import type { HtmlDraftHandlers } from "./features/html-preview/ChatHtmlPreview";
+import {
   buildMcpAppBlockProps,
   buildMcpAppNoteDocument,
   mcpAppBlockFor,
@@ -2804,8 +2820,9 @@ function NoteEditorInner({
     return () => { styleEl?.remove(); };
   }, [highlightBlockIds]);
   // 右パネル: null = 閉じた状態（アイコンレールのみ表示）
-  // 「チャットで頼む」で置き換え先として覚えた空のカスタムブロック（ノートを切り替えたら使わず捨てる）
-  const askAiTargetRef = useRef<{ blockId: string; fileId: string | null } | null>(null);
+  // 「チャットで頼む」の入口として覚えたカスタムブロック（作るときの空のブロック・直すときの自作の HTML のブロック。
+  // 書き終えた回答の HTML を下書きで届ける先。ノートを切り替えたら使わず捨てる）
+  const askAiTargetRef = useRef<DraftEntry | null>(null);
   // チャットの入力欄に入れる書き出しの文（入れたら null に戻す）
   const [chatDraft, setChatDraft] = useState<string | null>(null);
   const clearChatDraft = useCallback(() => setChatDraft(null), []);
@@ -6107,6 +6124,10 @@ function NoteEditorInner({
         // i18n 文言は送信時に確定してクロージャに固定する
         const fromNotesHeading = t("chat.sources.fromNotes");
         const webHeading = t("chat.sources.fromWeb");
+        // 入口の待ち受け（会話が未定）は、このノートで最初に送ったメッセージの会話に結びつける。以後はその会話の回答だけ届ける
+        if (askAiTargetRef.current && askAiTargetRef.current.chatId === null) {
+          askAiTargetRef.current = { ...askAiTargetRef.current, chatId };
+        }
         const runId = crypto.randomUUID();
         if (!chatStorageId) pendingNoteIdRunsRef.current.push(runId);
         // 実行はアプリレベル（chat-run-manager）に渡す。応答の store 反映・保存は
@@ -6569,6 +6590,9 @@ function NoteEditorInner({
       const alignedAnswer = await alignChatAnswer(answer);
       // 名寄せを待つ間に別のノートへ移ったら、派生させない（見ていないノートへ飛ばさない）
       if (!editorAliveRef.current || !sameNoteStillOpen(startFileId) || !editorRef.current) return;
+      // 回答の ```html は、素材に保存してブロックにする（派生すると決まってから。保存できなかったものはコードのまま）
+      const preparedHtml = await prepareAnswerHtmlBlocks(alignedAnswer, uploadAsset ? (file) => uploadAsset(file) : undefined);
+      if (!editorAliveRef.current || !sameNoteStillOpen(startFileId) || !editorRef.current) return;
       // 派生タイトルはユーザーの質問を要約する（AI 応答を渡すと回答内の主張が拾われ、
       // トピック中心の探しやすいタイトルにならない）。
       // 引用テキストがある場合は質問と一緒に渡す（「単語の意味を教えて」だけでは何の単語か
@@ -6591,7 +6615,7 @@ function NoteEditorInner({
         },
         sourceNoteId: fileId,
         sourceBlockIds: aiAssistant.sourceBlockIds,
-        parseMarkdown: (md) => parseMarkdownToBlocksWithMath(editorRef.current, md),
+        parseMarkdown: (md) => swapHtmlCodeBlocks(parseMarkdownToBlocksWithMath(editorRef.current, md), preparedHtml),
         // 派生先の幅は元のノートに従う
         sourceBodyWidth: { fullWidth: fullWidthRef.current, paperSize: paperSizeRef.current },
       });
@@ -6613,7 +6637,7 @@ function NoteEditorInner({
       });
       await onAiDeriveNote(doc);
     },
-    [fileId, title, aiAssistant, labelStore, initialDoc, onAiDeriveNote, onSourceDocChange, alignChatAnswer, sameNoteStillOpen],
+    [fileId, title, aiAssistant, labelStore, initialDoc, onAiDeriveNote, onSourceDocChange, alignChatAnswer, sameNoteStillOpen, uploadAsset],
   );
 
   // AI 回答をナレッジ層の「回答」ページ（answer）として書き戻す（カーパシー LLM Wiki の
@@ -6969,11 +6993,17 @@ function NoteEditorInner({
         const target = asked && sameNoteStillOpen(asked.fileId) ? emptyCustomBlockTarget(editor.document, asked.blockId) : null;
         if (target) {
           editor.replaceBlocks([target], [block]);
-          askAiTargetRef.current = null;
+          // 置き換えた空のブロックの下書きは残さない
+          clearMcpAppDraft(mainEditor, target.id);
+          // 置き換えたブロック（今は自作の HTML のブロック）を入口として覚え直す。次の「もう少し直して」も同じブロックへ下書きで戻る
+          askAiTargetRef.current = { blockId: block.id, fileId: asked!.fileId, chatId: asked!.chatId };
           markDirty();
           return;
         }
-        askAiTargetRef.current = null;
+        // 入口が自作の HTML のブロック（直す・確定後の調整）のままなら、入口は保つ。消えた・別の種類・別のノートなら忘れる
+        if (!(asked && sameNoteStillOpen(asked.fileId) && draftTargetKind(editor.document, asked.blockId))) {
+          askAiTargetRef.current = null;
+        }
       }
       const last = editor.document[editor.document.length - 1];
       // 本文が空で末尾が無いときは、先頭に入れる（何もせず成功を返さない）
@@ -6981,7 +7011,7 @@ function NoteEditorInner({
       else editor.replaceBlocks(editor.document, [block]);
       markDirty();
     },
-    [markDirty, sameNoteStillOpen, uploadAsset],
+    [markDirty, sameNoteStillOpen, uploadAsset, mainEditor],
   );
 
   // チャットの回答のカスタムブロック（名前の書き置きのある HTML）で、ノートの同じ名前のブロックを差し替える（微調整用）。
@@ -7011,6 +7041,17 @@ function NoteEditorInner({
     [markDirty, sameNoteStillOpen, uploadAsset],
   );
 
+  // チャットのカードに渡す口は、親の再描画で作り直さない（作り直すと回答の Markdown の部品が変わり、カードが再マウントされて枠が閉じる）。
+  // 中身は ref 越しに最新の関数を呼ぶ
+  const handleReplaceNamedHtmlRef = useRef(handleReplaceNamedHtml);
+  handleReplaceNamedHtmlRef.current = handleReplaceNamedHtml;
+  const handleKeepHtmlRef = useRef(handleKeepHtml);
+  handleKeepHtmlRef.current = handleKeepHtml;
+  const handleKeepDiagramRef = useRef(handleKeepDiagram);
+  handleKeepDiagramRef.current = handleKeepDiagram;
+  const stableKeepHtml = useCallback((source: string) => handleKeepHtmlRef.current(source), []);
+  const stableKeepDiagram = useCallback((source: string) => handleKeepDiagramRef.current(source), []);
+
   // ChatHtmlPreview に渡す置き換えの口。nameFor は表示の判定だけ（描画時の文書で数える）
   const htmlReplace = useMemo(
     () =>
@@ -7024,27 +7065,28 @@ function NoteEditorInner({
               const name = htmlBlockName(source);
               return sameNameCustomBlockTarget(editor.document, name) ? name.trim() : null;
             },
-            run: handleReplaceNamedHtml,
+            run: (source: string) => handleReplaceNamedHtmlRef.current(source),
           },
-    [readOnlyPage, uploadAsset, handleReplaceNamedHtml],
+    [readOnlyPage, uploadAsset],
   );
 
   // 置いた直後のカスタムブロックの「チャットで頼む」: 右パネルをチャットにし、書き出しの文を入力欄に入れる（送信はしない）。
   // この空のブロックを「置き換え先」として覚え、チャットから残すとき handleKeepHtml が使う
-  // 自作の HTML のブロックの「AI に直してもらう」（fix つき）: 置き換え先は覚えない（直した HTML は
-  // 「名前を置き換える」＝ handleReplaceNamedHtml が名前で決める）。直す依頼の書き出しを入れ、
+  // 自作の HTML のブロックの「AI に直してもらう」（fix つき）: そのブロックも入口として覚える
+  // （直した HTML は、そのブロックへ下書きで戻る）。直す依頼の書き出しを入れ、
   // そのブロックの HTML の素材をチャットに添付して AI が中身を読めるようにする（assembleCitedAssetContext が HTML を本文として渡す）。
   // 添付しないまま頼むと AI が作り直してしまうので、素材の種類は索引で確かめ、見つからなければ種類なしで添付する
   const handleAskAiForBlock = useCallback(
     (blockId: string, fix?: { htmlFileId: string; name: string }) => {
       setRightTab("chat");
+      // 入口を覚える（作るときの空のブロックも、直すときの自作の HTML のブロックも）
+      askAiTargetRef.current = { blockId, fileId: openFileIdRef.current, chatId: null };
       if (fix) {
         const entry = mediaIndex?.media.find((m) => m.fileId === fix.htmlFileId);
         setChatAttachment({ id: fix.htmlFileId, title: entry?.name || fix.name, kind: "asset", assetType: entry?.type, htmlSource: true });
         setChatDraft(tStatic("customBlock.askAi.fixDraft", { name: fix.name }));
         return;
       }
-      askAiTargetRef.current = { blockId, fileId: openFileIdRef.current };
       setChatDraft(tStatic("customBlock.askAi.draft"));
     },
     [mediaIndex],
@@ -7057,16 +7099,87 @@ function NoteEditorInner({
     };
   }, [mainEditor, readOnlyPage, handleAskAiForBlock]);
 
-  // AI 回答をスコープに反映
+  // ブロックが見えるようにスクロールする（下書きを届けたとき・チャットの「ブロックを見る」）
+  const scrollToBlock = useCallback((blockId: string) => {
+    const safe = blockId.replace(/["\\]/g, "");
+    requestAnimationFrame(() => {
+      document
+        .querySelector(`[data-id="${safe}"][data-node-type="blockOuter"]`)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+  }, []);
+
+  // 書き終えた回答の HTML を、入口のブロックへ下書きとして届ける（保存しない置き場に置くだけ。確定はブロックの「これにする」）。
+  // 呼ぶのは、ノートの横のチャットの run が完了してライブ store に反映される 1 か所（chatRunApplyRef の applyResult）だけ。
+  // 過去の会話・ノートを開き直したときは通らない。届けられなかったとき（入口が無い・消えた・別の種類・別のノート・読み取り専用）は、
+  // チャットの中で動かして見せる目印（markFreshHtml）を付ける。
+  // 描画のたびに最新の閉包を入れる（effect から ref 越しに呼ぶ）
+  // 判定は resolveDraftDelivery（会話の一致・名前の一致・ブロックの種類）。遅れて適用された完了（60 秒超）は届けず目印も付けない
+  const deliverAnswerDraftRef = useRef<(content: string, chatId: string | null, completedAt?: string) => void>(() => {});
+  deliverAnswerDraftRef.current = (content: string, chatId: string | null, completedAt?: string) => {
+    const html = lastCustomBlockHtml(content);
+    if (!html || isStaleCompletion(completedAt)) return;
+    const editor = mainEditor;
+    let delivered = false;
+    if (editor && askAiTargetRef.current) {
+      const asked = askAiTargetRef.current;
+      if (!sameNoteStillOpen(asked.fileId)) {
+        // 別のノートへ移った: 入口は忘れる
+        askAiTargetRef.current = null;
+      } else {
+        const res = resolveDraftDelivery({
+          entry: asked,
+          runChatId: chatId,
+          readOnly: readOnlyPage || editor.isEditable === false,
+          html,
+          document: editor.document,
+        });
+        askAiTargetRef.current = res.entry;
+        if (res.deliver) {
+          // ブロックの無くなった下書きを先に捨ててから置く
+          pruneMcpAppDrafts(editor, (id) => !!findDocBlock(editor.document, id));
+          delivered = setMcpAppDraft(editor, res.entry.blockId, html);
+          if (delivered) scrollToBlock(res.entry.blockId);
+        }
+      }
+    }
+    if (!delivered) markFreshHtml(html);
+  };
+
+  // チャットのカードに渡す、下書きの口（この HTML が下書きとして出ているブロックの判定・購読・スクロール）
+  const htmlDraft = useMemo<HtmlDraftHandlers | undefined>(
+    () =>
+      readOnlyPage || !mainEditor
+        ? undefined
+        : {
+            subscribe: subscribeMcpAppDraft,
+            blockFor: (source: string) => {
+              const id = findMcpAppDraftBlock(mainEditor, source);
+              if (!id) return null;
+              // ブロックが無くなっていたら、下書きを捨てて「届けていない」扱いにする（「ブロックを見る」が空振りしないように）
+              if (!findDocBlock(mainEditor.document, id)) {
+                queueMicrotask(() => clearMcpAppDraft(mainEditor, id));
+                return null;
+              }
+              return id;
+            },
+            show: scrollToBlock,
+          },
+    [readOnlyPage, mainEditor, scrollToBlock],
+  );
+
+  // AI 回答をスコープに反映。blockSwap は、回答の中の ```html をブロックにする変換（handleInsertToScopeAligned が用意する）
   const handleInsertToScope = useCallback(
-    (markdown: string) => {
+    (markdown: string, blockSwap?: (blocks: any[]) => any[]) => {
       if (!editorRef.current) return;
       const editor = editorRef.current;
 
       const targetBlockId = aiAssistant.sourceBlockIds[0];
       if (!targetBlockId) {
         // ページ全体チャット: ドキュメント末尾に挿入
-        const parsed = parseMarkdownToBlocksWithMath(editor, markdown);
+        // 回答の ```html をブロックにする変換は、出典のリンク化より前（本文が書き換わって一致しなくなるのを避ける）。1 対 1 の置き換えなので位置はずれない
+        const parsedRaw = parseMarkdownToBlocksWithMath(editor, markdown);
+        const parsed = blockSwap ? blockSwap(parsedRaw) : parsedRaw;
         if (parsed.length === 0) return;
         const extractedRes = extractLabelMarkersFromBlocks(parsed);
         // AI が旧語彙で出した procedure 見出しは挿入前に step へ変換する
@@ -7091,7 +7204,8 @@ function NoteEditorInner({
       // 見出し・step は「まとまり」なので、その配下の末尾に挿入する
       // （step の場合は最後の子の後ろ＝step の中に入る）
       if (targetBlock.type === "heading" || targetBlock.type === "step") {
-        const parsed = parseMarkdownToBlocksWithMath(editor, markdown);
+        const parsedRaw = parseMarkdownToBlocksWithMath(editor, markdown);
+        const parsed = blockSwap ? blockSwap(parsedRaw) : parsedRaw;
         if (parsed.length === 0) return;
         const extractedRes = extractLabelMarkersFromBlocks(parsed);
         // AI が旧語彙で出した procedure 見出しは挿入前に step へ変換する
@@ -7126,13 +7240,15 @@ function NoteEditorInner({
 
   // AI 回答で対象ブロックを置換
   const handleReplaceBlocks = useCallback(
-    (markdown: string) => {
+    (markdown: string, blockSwap?: (blocks: any[]) => any[]) => {
       if (!editorRef.current) return;
       const editor = editorRef.current;
       const blockIds = aiAssistant.sourceBlockIds;
       if (blockIds.length === 0) return;
 
-      const parsedBlocks = parseMarkdownToBlocksWithMath(editor, markdown);
+      const parsedRawBlocks = parseMarkdownToBlocksWithMath(editor, markdown);
+      // 回答の ```html をブロックにする変換（出典のリンク化より前）
+      const parsedBlocks = blockSwap ? blockSwap(parsedRawBlocks) : parsedRawBlocks;
       if (parsedBlocks.length === 0) return;
       const extractedRaw = extractLabelMarkersFromBlocks(parsedBlocks);
       // AI が旧語彙で出した procedure 見出しは挿入前に step へ変換する
@@ -7204,19 +7320,29 @@ function NoteEditorInner({
     async (markdown: string) => {
       const startFileId = openFileIdRef.current;
       const aligned = await alignChatAnswer(markdown);
+      // 入れ方が「ブロックとして入れる」経路に決まったときだけ、回答の ```html を素材に保存してブロックにする
+      // （文字を追記する経路・入れずに終わる経路では保存しない。保存できなかったものはコードのまま入れる）
+      const editor = editorRef.current;
+      const targetId = aiAssistant.sourceBlockIds[0];
+      const route = answerInsertRoute(targetId, targetId ? (editor?.getBlock(targetId)?.type ?? null) : null);
+      const prepared = route === "blocks" ? await prepareAnswerHtmlBlocks(aligned, uploadAsset ? (file) => uploadAsset(file) : undefined) : null;
       if (!editorAliveRef.current || !sameNoteStillOpen(startFileId)) return;
-      handleInsertToScope(aligned);
+      handleInsertToScope(aligned, prepared ? (blocks) => swapHtmlCodeBlocks(blocks, prepared) : undefined);
     },
-    [alignChatAnswer, handleInsertToScope, sameNoteStillOpen],
+    [alignChatAnswer, handleInsertToScope, sameNoteStillOpen, uploadAsset, aiAssistant.sourceBlockIds],
   );
   const handleReplaceBlocksAligned = useCallback(
     async (markdown: string) => {
       const startFileId = openFileIdRef.current;
       const aligned = await alignChatAnswer(markdown);
+      // 置き換え先のブロックが決まっているときだけ、回答の ```html を素材に保存してブロックにする
+      const firstId = aiAssistant.sourceBlockIds[0];
+      const canReplace = !!firstId && !!editorRef.current?.getBlock(firstId);
+      const prepared = canReplace ? await prepareAnswerHtmlBlocks(aligned, uploadAsset ? (file) => uploadAsset(file) : undefined) : null;
       if (!editorAliveRef.current || !sameNoteStillOpen(startFileId)) return;
-      handleReplaceBlocks(aligned);
+      handleReplaceBlocks(aligned, prepared ? (blocks) => swapHtmlCodeBlocks(blocks, prepared) : undefined);
     },
-    [alignChatAnswer, handleReplaceBlocks, sameNoteStillOpen],
+    [alignChatAnswer, handleReplaceBlocks, sameNoteStillOpen, uploadAsset, aiAssistant.sourceBlockIds],
   );
 
   // チャットの修正案を、このエディタで開いているノート・スキルに当てる口（edit-proposal/controller.ts）。
@@ -7410,6 +7536,13 @@ function NoteEditorInner({
         const h = chatRunHandlersRef.current;
         const existing = h.aiAssistant.chats.find((c) => c.id === run.chatId) ?? null;
         const chat = buildRunScopeChat(run, existing);
+        // 回答が書き終わったここで、書き置きのある HTML を入口のブロックへ下書きで届ける
+        // （会話に回答が出る前に置く。チャットのカードが「届けた」表示・自動実行の目印を同じ描画で読めるように）
+        deliverAnswerDraftRef.current(
+          run.result?.assistantMessage?.content ?? "",
+          run.chatId,
+          run.result?.assistantMessage?.timestamp,
+        );
         h.aiAssistant.applyChatRunResult(chat, run.result?.sessionId ?? null, {
           keepLoading: hasOtherRunningRun(run),
         });
@@ -9826,9 +9959,10 @@ function NoteEditorInner({
                     onForkChat={handleAiChatFork}
                     onInsertToScope={handleInsertToScopeAligned}
                     onKeepAppPanel={readOnlyPage ? undefined : handleKeepAppPanel}
-                    onKeepDiagram={readOnlyPage ? undefined : (source) => handleKeepDiagram(source)}
-                    onKeepHtml={readOnlyPage ? undefined : (source) => handleKeepHtml(source)}
+                    onKeepDiagram={readOnlyPage ? undefined : stableKeepDiagram}
+                    onKeepHtml={readOnlyPage ? undefined : stableKeepHtml}
                     htmlReplace={htmlReplace}
+                    htmlDraft={htmlDraft}
                     pendingDraft={chatDraft}
                     onPendingDraftConsumed={clearChatDraft}
                     pendingAttachment={chatAttachment}
@@ -11501,6 +11635,11 @@ export function NoteApp() {
           response.tool_changes,
           tStatic("toolApproval.changedBanner"),
         );
+        // ノートなしのチャットは下書きの届け先が無い。いま見ている会話の回答なら、名前の書き置きのある最後の HTML を自動で動かす目印を付ける
+        if (isStillActive()) {
+          const freshHtml = lastCustomBlockHtml(cleanMessage);
+          if (freshHtml) markFreshHtml(freshHtml);
+        }
         const assistantAt = new Date().toISOString();
         const finalChat: StandaloneChat = {
           ...chatAfterUser,
