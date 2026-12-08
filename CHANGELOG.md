@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.211.0](https://github.com/kumagallium/Graphium/compare/v0.210.5...v0.211.0) - 2026-12-08
+
+- Chat suggests calc blocks from the note's tables; calc block safety and a cleaner look by @kumagallium in https://github.com/kumagallium/Graphium/pull/2232
+
 ## [v0.210.5](https://github.com/kumagallium/Graphium/compare/v0.210.4...v0.210.5) - 2026-12-08
 
 - [fix] Stop changing a loaded note in place when a table's row links are restored by @kumagallium in https://github.com/kumagallium/Graphium/pull/2230
