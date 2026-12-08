@@ -8,10 +8,12 @@
 // 設計は docs/internal/custom-block-design-2026-12.md。
 
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { FileCode2, Save, Search, Upload } from "lucide-react";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { getLatestMediaIndex } from "../../features/asset-browser/media-index";
 import { McpAppPanel } from "../../features/mcp-apps/McpAppPanel";
 import { t, useLocaleSubscription } from "../../i18n";
+import { isAgentConfigured } from "../../features/settings/store";
 import type { ChatAppPanel } from "../../lib/document-types";
 import {
   HTML_BLOCK_MAX_BYTES,
@@ -26,7 +28,14 @@ import {
 } from "../../features/custom-blocks/html-block";
 import { getMcpAppUploadCallback } from "./callbacks";
 import { McpAppAutoLoadContext } from "./auto-load";
-import { McpAppBlockGate, McpAppExtractButton } from "./block-parts";
+import {
+  CAPTION_KEEP_BUTTON,
+  CUSTOM_BLOCK_FRAME,
+  CustomBlockCaption,
+  CustomBlockFixButton,
+  McpAppBlockGate,
+  McpAppExtractButton,
+} from "./block-parts";
 
 /**
  * 素材の HTML を文字として読む。読めない・HTML の素材でない・大きすぎるときは例外。
@@ -146,6 +155,7 @@ export function HtmlBlockView({
         tool={name}
         input={savedInput ?? undefined}
         note={t("customBlock.html.gateNote")}
+        kind="html"
         onOpen={() => setOpened(true)}
       />
     );
@@ -175,19 +185,17 @@ export function HtmlBlockView({
   const changed = loaded.status === "ready" && savedSha !== "" && savedSha !== loaded.sha;
 
   return (
-    <div className="w-full rounded-md border border-border p-2" contentEditable={false} data-test="customBlockHtml">
-      <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-        <span>
-          {name} · {label}
-        </span>
+    <div className="w-full" contentEditable={false} data-test="customBlockHtml">
+      <CustomBlockCaption kind="html" name={name} label={label} changed={changed}>
         {canEdit && pendingDiffers && (
           <button
             type="button"
             onClick={onKeep}
             title={t("customBlock.html.keepHint")}
-            className="underline hover:text-foreground"
+            className={CAPTION_KEEP_BUTTON}
             data-test="customBlockKeep"
           >
+            <Save size={10} strokeWidth={2} />
             {t("customBlock.html.keep")}
           </button>
         )}
@@ -196,36 +204,64 @@ export function HtmlBlockView({
         {canEdit && editor && blockId && (
           <McpAppExtractButton props={props} tool={name} editor={editor} blockId={blockId} imageOverride={null} />
         )}
+        {canEdit && editor && blockId && fileId && loaded.status === "ready" && (
+          <CustomBlockFixButton
+            editor={editor}
+            blockId={blockId}
+            htmlFileId={fileId}
+            name={name}
+            aiAvailable={isAgentConfigured()}
+          />
+        )}
+      </CustomBlockCaption>
+      <div className={CUSTOM_BLOCK_FRAME}>
+        {loaded.status === "loading" && <div className="text-xs text-muted-foreground">{t("customBlock.html.loading")}</div>}
+        {loaded.status === "failed" && (
+          <div className="text-xs text-muted-foreground" role="note">
+            {t("customBlock.html.loadFailed")}
+          </div>
+        )}
+        {panel && htmlSource && <McpAppPanel panel={panel} htmlSource={htmlSource} fill />}
       </div>
-      {changed && (
-        <div className="mb-1 text-xs text-muted-foreground" role="note">
-          {t("customBlock.html.changed")}
-        </div>
-      )}
-      {loaded.status === "loading" && <div className="text-xs text-muted-foreground">{t("customBlock.html.loading")}</div>}
-      {loaded.status === "failed" && (
-        <div className="text-xs text-muted-foreground" role="note">
-          {t("customBlock.html.loadFailed")}
-        </div>
-      )}
-      {panel && htmlSource && <McpAppPanel panel={panel} htmlSource={htmlSource} />}
     </div>
   );
 }
 
-/** 素材の索引から、自作の HTML として使える素材（新しい順） */
-function htmlMaterials(): { fileId: string; name: string }[] {
+/** 一覧の 1 件（at は素材を置いた日時。索引に無ければ空） */
+export type HtmlMaterialItem = { fileId: string; name: string; at?: string };
+
+/** 検索欄と件数を出す件数（これ未満は、見渡せるので出さない） */
+export const HTML_PICKER_SEARCH_MIN = 6;
+/** 絞り込んだあとに描く行数の上限（素材が多くても描画を重くしない） */
+const HTML_PICKER_MAX_ROWS = 200;
+
+/** 素材の索引から、自作の HTML として使える素材（新しい順。索引の置いた日時が同じ・無いものは索引の後ろにあるほうを新しいとみなす） */
+function htmlMaterials(): HtmlMaterialItem[] {
   const media = getLatestMediaIndex()?.media ?? [];
   return media
-    .filter((m) => isHtmlMaterial(m))
-    .map((m) => ({ fileId: m.fileId, name: m.name || m.fileId }))
-    .reverse()
-    .slice(0, 50);
+    .map((m, idx) => ({ m, idx }))
+    .filter(({ m }) => isHtmlMaterial(m))
+    .map(({ m, idx }) => {
+      const time = Date.parse(m.uploadedAt);
+      return { idx, time: Number.isFinite(time) ? time : 0, item: { fileId: m.fileId, name: m.name || m.fileId, at: m.uploadedAt } };
+    })
+    .sort((a, b) => b.time - a.time || b.idx - a.idx)
+    .map((x) => x.item);
+}
+
+/** 一覧の右端の日時（「12/08 11:52」）。読めない日時は出さない */
+function formatMaterialAt(iso: string | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${two(d.getMonth() + 1)}/${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
 }
 
 /**
- * 設定の状態に出す「自作の HTML を使う」。素材の HTML を選ぶか、HTML ファイルを選んで素材に保存する。
- * 選んだら、ブロックを source="html" にする（名前とハッシュも入れる）
+ * 準備画面の「自作の HTML」の中身。素材の HTML を選ぶか、HTML ファイルを選んで素材に保存する。
+ * 選んだら、ブロックを source="html" にする（名前とハッシュも入れる）。
+ * 素材が多いときだけ（6 件以上）、名前で探す欄と件数を出し、一覧は中でスクロールする
  */
 export function HtmlSourcePicker({
   editor,
@@ -237,13 +273,19 @@ export function HtmlSourcePicker({
   blockId: string;
   loadHtml?: (fileId: string) => Promise<string>;
   /** ストーリー・テスト用の差し替え */
-  materials?: { fileId: string; name: string }[];
+  materials?: HtmlMaterialItem[];
 }) {
   useLocaleSubscription();
   const [state, setState] = useState<"idle" | "busy" | "failed" | "tooLarge">("idle");
+  const [query, setQuery] = useState("");
   const list = useMemo(() => materials ?? htmlMaterials(), [materials]);
   const upload = getMcpAppUploadCallback(editor);
   const fileRef = useRef<HTMLInputElement>(null);
+  const showSearch = list.length >= HTML_PICKER_SEARCH_MIN;
+  const shown = useMemo(() => {
+    const q = showSearch ? query.trim().toLowerCase() : "";
+    return q ? list.filter((m) => m.name.toLowerCase().includes(q)) : list;
+  }, [list, query, showSearch]);
 
   const use = async (fileId: string, html: string, fileName?: string) => {
     const sha = await sha256Hex(html);
@@ -294,58 +336,92 @@ export function HtmlSourcePicker({
   };
 
   return (
-    <div className="mb-2 border-b border-border pb-2 text-xs" data-test="customBlockHtmlPicker">
-      <div className="mb-1 text-muted-foreground">{t("customBlock.picker.title")}</div>
-      {list.length > 0 ? (
-        <ul className="mb-1 flex flex-wrap gap-1">
-          {list.map((m) => (
-            <li key={m.fileId}>
-              <button
-                type="button"
-                disabled={state === "busy"}
-                onClick={() => void pickMaterial(m.fileId, m.name)}
-                className="rounded border border-border px-2 py-0.5 text-foreground hover:bg-muted disabled:opacity-60"
-              >
-                {m.name}
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <div className="mb-1 text-muted-foreground">{t("customBlock.picker.none")}</div>
-      )}
-      {upload && (
-        <>
-          <input
-            ref={fileRef}
-            type="file"
-            accept=".html,.htm,text/html"
-            className="hidden"
-            onChange={(e) => {
-              void pickFile(e.target.files?.[0]);
-              e.target.value = "";
-            }}
-          />
-          <button
-            type="button"
-            disabled={state === "busy"}
-            onClick={() => fileRef.current?.click()}
-            className="rounded border border-border px-2 py-0.5 text-foreground hover:bg-muted disabled:opacity-60"
-          >
-            {t("customBlock.picker.upload")}
-          </button>
-        </>
-      )}
-      {state === "busy" && <span className="ml-2 text-muted-foreground">{t("customBlock.picker.busy")}</span>}
+    <div className="mt-2 border-t border-border px-1 pt-2 text-xs" data-test="customBlockHtmlPicker">
+      <div className="flex items-center gap-2">
+        <span className="text-muted-foreground">{t("customBlock.picker.title")}</span>
+        {upload && (
+          <>
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".html,.htm,text/html"
+              className="hidden"
+              onChange={(e) => {
+                void pickFile(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+            <button
+              type="button"
+              disabled={state === "busy"}
+              onClick={() => fileRef.current?.click()}
+              className="ml-auto flex items-center gap-1 rounded-lg border border-border px-2 py-1 text-xs text-foreground transition-colors hover:bg-muted disabled:opacity-60"
+            >
+              <Upload size={12} strokeWidth={2} />
+              {t("customBlock.picker.upload")}
+            </button>
+          </>
+        )}
+      </div>
+      {state === "busy" && <div className="mt-1 text-muted-foreground">{t("customBlock.picker.busy")}</div>}
       {state === "failed" && (
-        <span className="ml-2" role="alert">
+        <div className="mt-1" role="alert">
           {t("customBlock.picker.failed")}
-        </span>
+        </div>
       )}
       {state === "tooLarge" && (
-        <span className="ml-2" role="alert">
+        <div className="mt-1" role="alert">
           {t("customBlock.picker.tooLarge")}
-        </span>
+        </div>
+      )}
+      {list.length === 0 ? (
+        <div className="mt-2 text-muted-foreground">{t("customBlock.picker.none")}</div>
+      ) : (
+        <>
+          {showSearch && (
+            <div className="mt-2 flex items-center gap-2">
+              <div className="relative min-w-0 flex-1">
+                <Search size={12} strokeWidth={2} className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                <input
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder={t("customBlock.picker.search")}
+                  aria-label={t("customBlock.picker.search")}
+                  className="w-full rounded-md border border-border bg-background py-1 pl-7 pr-2 text-xs text-foreground"
+                  data-test="customBlockHtmlSearch"
+                />
+              </div>
+              <span className="shrink-0 text-[11px] text-muted-foreground" data-test="customBlockHtmlCount">
+                {t("customBlock.picker.count", { n: String(shown.length) })}
+              </span>
+            </div>
+          )}
+          <div className="mt-2 max-h-44 space-y-0.5 overflow-y-auto" data-test="customBlockHtmlList">
+            {shown.length === 0 ? (
+              <div className="px-2 py-1 text-muted-foreground">{t("customBlock.picker.noMatch")}</div>
+            ) : (
+              shown.slice(0, HTML_PICKER_MAX_ROWS).map((m) => (
+                <button
+                  key={m.fileId}
+                  type="button"
+                  disabled={state === "busy"}
+                  onClick={() => void pickMaterial(m.fileId, m.name)}
+                  className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-[13px] text-foreground hover:bg-muted disabled:opacity-60"
+                >
+                  <FileCode2 size={13} strokeWidth={2} className="shrink-0 text-muted-foreground" />
+                  <span className="min-w-0 truncate">{m.name}</span>
+                  <span className="ml-auto shrink-0 text-[11px] text-muted-foreground">{formatMaterialAt(m.at)}</span>
+                </button>
+              ))
+            )}
+            {shown.length > HTML_PICKER_MAX_ROWS && (
+              <div className="px-2 py-1 text-muted-foreground" data-test="customBlockHtmlMore">
+                {t("customBlock.picker.more", { n: String(shown.length - HTML_PICKER_MAX_ROWS) })}
+              </div>
+            )}
+          </div>
+        </>
       )}
     </div>
   );

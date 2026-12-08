@@ -45,3 +45,22 @@ export function getKnowledgeGraphHtml(): Promise<string> {
   }
   return cachedKnowledge;
 }
+
+declare const __GRAPHIUM_CHART_APP_HTML__: string | undefined;
+
+let cachedChart: Promise<string> | null = null;
+
+/** チャートの案の画面（apps/chart-app/main.tsx を Vite で組んだもの）。作りは getKnowledgeGraphHtml と同じ */
+export function getChartAppHtml(): Promise<string> {
+  if (typeof __GRAPHIUM_CHART_APP_HTML__ === "string") {
+    return Promise.resolve(__GRAPHIUM_CHART_APP_HTML__);
+  }
+  if (!cachedChart) {
+    const builder = new URL("../../../scripts/build-mcp-app-html.mjs", import.meta.url).href;
+    cachedChart = import(/* @vite-ignore */ builder).then((m: { buildChartAppHtml: () => Promise<string> }) => m.buildChartAppHtml());
+    cachedChart.catch(() => {
+      cachedChart = null;
+    });
+  }
+  return cachedChart;
+}

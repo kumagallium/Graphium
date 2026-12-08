@@ -13,7 +13,7 @@
 // pdfjs は自分の package.json の場所から cMap・標準フォントを引くので、パッケージの形のまま置く。
 
 import { build } from "esbuild";
-import { buildGraphViewHtml, buildKnowledgeGraphHtml, buildNotePreviewHtml } from "./build-mcp-app-html.mjs";
+import { buildChartAppHtml, buildGraphViewHtml, buildKnowledgeGraphHtml, buildNotePreviewHtml } from "./build-mcp-app-html.mjs";
 import { cpSync, readFileSync, mkdirSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -66,6 +66,7 @@ const stubBrowserPdf = {
 const notePreviewHtml = await buildNotePreviewHtml();
 const graphViewHtml = await buildGraphViewHtml();
 const knowledgeGraphHtml = await buildKnowledgeGraphHtml();
+const chartAppHtml = await buildChartAppHtml();
 
 await build({
   entryPoints: [join(repoRoot, "src/mcp/index.ts")],
@@ -83,6 +84,7 @@ await build({
     __GRAPHIUM_NOTE_PREVIEW_HTML__: JSON.stringify(notePreviewHtml),
     __GRAPHIUM_GRAPH_VIEW_HTML__: JSON.stringify(graphViewHtml),
     __GRAPHIUM_KNOWLEDGE_GRAPH_HTML__: JSON.stringify(knowledgeGraphHtml),
+    __GRAPHIUM_CHART_APP_HTML__: JSON.stringify(chartAppHtml),
     // Vite の import.meta.env を参照するコード（prov-generator のデバッグ出力など）を Node で動かす
     "import.meta.env.DEV": "false",
     "import.meta.env.BASE_URL": '"/"',

@@ -6,7 +6,7 @@
 // 下のハンドラで受けたものだけ叶え、未対応のものはエラーで返す（黙って成功にしない）。
 
 import { useLayoutEffect, useEffect, useRef, useState, type ReactNode } from "react";
-import { AppBridge, PostMessageTransport } from "@modelcontextprotocol/ext-apps/app-bridge";
+import { AppBridge, PostMessageTransport, type McpUiStyles } from "@modelcontextprotocol/ext-apps/app-bridge";
 import { Loader2 } from "lucide-react";
 import pkg from "../../../package.json";
 import { callMcpAppTool, confirmToolWithDialog, fetchMcpAppResource, McpAppApiError, type McpAppResource } from "../ai-assistant/api";
@@ -35,6 +35,7 @@ import {
   type FrameLostReason,
   type FrameWatch,
 } from "./frame-watch";
+import { hostContextStyles, panelHtmlFor } from "../custom-blocks/base-style";
 import { htmlBlockOutputFrom, type HtmlBlockOutput } from "../custom-blocks/html-block";
 import {
   contextTextFrom,
@@ -112,8 +113,11 @@ export function McpAppPanel({
   onComposeMessage,
   renderUnavailable,
   htmlSource,
+  fill = false,
 }: {
   panel: ChatAppPanel;
+  /** 置き場所の幅いっぱいに描く（ノートのブロック用。既定はチャットの吹き出しに合わせた 95%） */
+  fill?: boolean;
   /** 自作の HTML を描く（渡すと panel.server・resourceUri は使わない） */
   htmlSource?: McpAppHtmlSource;
   /**
@@ -169,7 +173,8 @@ export function McpAppPanel({
     if (initialReason) return;
     // 自作の HTML: サーバーへは取りに行かない（道具の一覧も無い）
     if (htmlText !== undefined) {
-      setState({ status: "ready", resource: { html: htmlText, tools: [] } });
+      // 既定の見た目は描くときにだけ差し込む（保存した HTML・そのハッシュは変えない。大きさの判定は差し込み前に済んでいる）
+      setState({ status: "ready", resource: { html: panelHtmlFor(htmlText) ?? htmlText, tools: [] } });
       return;
     }
     let cancelled = false;
@@ -224,6 +229,8 @@ export function McpAppPanel({
           displayMode: "inline",
           availableDisplayModes: ["inline"],
           locale: getLocale(),
+          // 標準のスタイル変数（McpUiHostStyles.variables）。対応する Graphium の値があるものだけ
+          styles: { variables: hostContextStyles().variables as McpUiStyles },
           containerDimensions: { height: viewportFitHeight(iframeEl), maxWidth: iframeEl.clientWidth },
         },
       },
@@ -399,7 +406,7 @@ export function McpAppPanel({
   }
 
   return (
-    <div className="mt-1 w-full max-w-[95%]">
+    <div className={fill ? "w-full" : "mt-1 w-full max-w-[95%]"}>
       <iframe
         key={frameKey}
         ref={setIframeEl}

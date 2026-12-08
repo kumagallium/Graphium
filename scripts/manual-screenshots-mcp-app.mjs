@@ -3,7 +3,7 @@
  *
  * manual/public/screenshots/note-tool-panel-setup.png の 1 枚。隔離データで起動した
  * 開発サーバーに英語 UI で入り、ノートに表（Solvent / Boiling point / Note）を作り、
- * その下に `/` → 「MCP App」でブロックを置く。サーバー chempane・道具
+ * その下に `/` → 「Custom block」でブロックを置く。サーバー chempane・道具
  * 「Draw several structures」を選び、Molecules を「From a table column」で
  * Solvent 列から埋めて、表とブロックだけを局所クリップで撮る。
  *
@@ -118,17 +118,19 @@ const lastBlock = page.locator(".bn-editor .bn-block-outer").last();
 await lastBlock.click();
 await page.waitForTimeout(400);
 await shot("after-table");
-await page.keyboard.type("/MCP App");
+await page.keyboard.type("/Custom block");
 await page.waitForTimeout(600);
 await shot("slash-typed");
 await page.locator(".bn-suggestion-menu").first().waitFor({ state: "visible", timeout: 10000 });
 await page.waitForTimeout(400);
 await page.keyboard.press("Enter");
-await page.getByText("Place an MCP App", { exact: true }).waitFor({ timeout: 10000 });
+await page.getByText("Custom block", { exact: true }).waitFor({ timeout: 10000 });
 await shot("block-placed");
 
 // サーバー・道具を選ぶ（chempane の道具一覧の取得は初回に時間がかかる）
-const block = page.locator(".bn-block-content", { hasText: "Place an MCP App" }).first();
+const block = page.locator(".bn-block-content", { hasText: "Custom block" }).first();
+// 置いた直後は作り方を選ぶタイル。「A connected tool」を押すと設定の欄（select）が開く
+await block.getByRole("button", { name: /A connected tool/ }).click();
 const selects = block.locator("select");
 await selects.nth(0).selectOption({ label: "chempane" });
 await page.getByText("Draw several structures").first().waitFor({ state: "attached", timeout: 180000 });

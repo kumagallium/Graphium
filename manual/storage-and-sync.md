@@ -451,7 +451,7 @@ Each note in `index.jsonld` uses the same id (`graphium:note/<id>`) as in its ow
 
 This reads the notes as they are saved; an edit made a moment ago in an open note is included once it has been saved. If a note cannot be read or exported, the rest are still exported and the number that failed is shown when it finishes. AI chats are not included.
 
-#### Write to a folder {#bulk-export-folder}
+#### Write to a folder <Badge type="tip" text="Added in v0.208.0 (2026-12-08)" /> {#bulk-export-folder}
 
 On the desktop app, **Save as** in the export window offers **Folder** as well as **ZIP file**. With Folder, a window opens to pick a place, and Graphium creates a `Graphium-export-<date and time>` folder there. It has the same layout as the ZIP (`index.jsonld`, `notes/`, `plans/`, `knowledge/`, `materials/`).
 

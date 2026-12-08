@@ -1053,6 +1053,17 @@ It records the *edit history of the note itself* — who edited what,
 when, with which agent (`human` / `ai`). Defined in
 `src/features/document-provenance/types.ts`.
 
+A save from either editor records a revision: the main editor and the
+side peek both call `recordRevision` before writing, with the same rules
+for the activity type (`detectActivityType`), the author and the e-mail
+address. Only the main editor also passes what it alone tracks: an AI
+insertion just before the save (`ai_generation`), newly cited `shared://`
+sources (`used`), and voice and paper inputs. A save that
+writes nothing (the content matches what is already stored) records none,
+and neither does a save whose page diff is empty. Before this, a side-peek
+save wrote the note without a revision, so its edit was missing from the
+history and from the index's `editedAt` (§5).
+
 The two are separate models in code (different types, different
 generators) and are not merged into one graph. The graph describes *the
 world the note talks about*; the edit log describes *the note as an
@@ -1514,12 +1525,16 @@ type ScopeChat = {
     // expansion to be reproduced when the message is edited & resent or
     // the response is regenerated. For `kind: "asset"`, `id` is the material's
     // fileId and `assetType` is its MediaType ("pdf" / "url").
+    // `htmlSource` is set only on the HTML material attached by a custom
+    // block's "Ask AI to change it": the material's full HTML is sent with
+    // that message. Without it, an HTML material contributes its notes only.
     attachments?: {
       id: string;
       title: string;
       isWiki?: boolean;
       kind?: "asset";
       assetType?: string;
+      htmlSource?: boolean;
     }[];
     // User messages only: images pasted, dropped or picked in the chat input.
     // Each image is shrunk on the device (long edge 1568px, JPEG, EXIF dropped)

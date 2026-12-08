@@ -29,14 +29,19 @@ import { buildHtmlPreviewNoteDocument, htmlPreviewBlockFor, htmlPreviewNoteTitle
 import {
   buildHtmlCustomBlockNoteDocument,
   buildHtmlCustomBlockProps,
+  emptyCustomBlockTarget,
   htmlCustomBlockFor,
   isCustomBlockHtml,
+  replacedHtmlProps,
+  sameNameCustomBlockTarget,
 } from "./blocks/mcp-app/html-keep";
+import { htmlBlockName } from "./features/custom-blocks/html-block";
 import {
   buildMcpAppBlockProps,
   buildMcpAppNoteDocument,
   mcpAppBlockFor,
   mcpAppNoteTitle,
+  setMcpAppAskAiCallback,
   setMcpAppTableCaptionCallback,
   setMcpAppUploadCallback,
 } from "./blocks/mcp-app";
@@ -343,7 +348,7 @@ import {
 import { needsReadConfirm, recordLinkedImport } from "./features/linked-files/linked-import-ledger";
 import { readErrorMessageKey } from "./features/linked-files/places";
 import { displayTypeOf, resolvePickerDisplayMode } from "./features/linked-files/display-type";
-import { assembleCitedAssetContext, gatherDerivedKnowledge, resolveAttachedNoteContents, type GroundingScope } from "./features/ai-assistant/cited-document-context";
+import { assembleCitedAssetContext, gatherDerivedKnowledge, resolveAttachedNoteContents, unreadableHtmlContext, type GroundingScope } from "./features/ai-assistant/cited-document-context";
 import { DEFAULT_GROUNDING_SCOPE, includesCrossSearch, isHelpScope } from "./lib/grounding-scope";
 import { SettingsModal, isAgentConfigured, setAiModelsAvailable, getLLMModels, getSelectedModel, getDisabledTools, getChatSynthesisModelName, getStandardModelName, getPreciseModelName, loadSettings, isAtomLayerEnabled, isClaimsEnabled, isStandardTierEnabled, isPreciseTierEnabled, isSourceSummariesEnabled, isAutoFullCheckEnabled, isAgenticSearchEnabled, isNewNotesOnA4, isSynthesisEnabled, getAtomizeIngestBudget, type ExperimentalSettings, type FeatureFlags } from "./features/settings";
 import { useStorage, type StorageInitFailure } from "./lib/storage/use-storage";
@@ -519,6 +524,9 @@ import {
   appendBlockToDoc,
   OFFER_EXPIRE_DAYS,
 } from "./features/material-offer";
+import { ChartOfferSection } from "./features/chart-offer/ChartOfferSection";
+import { useChartOffers } from "./features/chart-offer/use-chart-offers";
+import { CHART_OFFER_EXPIRE_DAYS } from "./features/chart-offer/offer-file";
 import {
   planAutoTidy, leftoverReport, topicConsolidationIssues,
   type AutoTidyDone,
@@ -2796,6 +2804,14 @@ function NoteEditorInner({
     return () => { styleEl?.remove(); };
   }, [highlightBlockIds]);
   // 右パネル: null = 閉じた状態（アイコンレールのみ表示）
+  // 「チャットで頼む」で置き換え先として覚えた空のカスタムブロック（ノートを切り替えたら使わず捨てる）
+  const askAiTargetRef = useRef<{ blockId: string; fileId: string | null } | null>(null);
+  // チャットの入力欄に入れる書き出しの文（入れたら null に戻す）
+  const [chatDraft, setChatDraft] = useState<string | null>(null);
+  const clearChatDraft = useCallback(() => setChatDraft(null), []);
+  // チャットへ外から差し込む添付（自作の HTML のブロックの「AI に直してもらう」）
+  const [chatAttachment, setChatAttachment] = useState<AttachedNote | null>(null);
+  const clearChatAttachment = useCallback(() => setChatAttachment(null), []);
   const [rightTab, setRightTab] = useState<"graph" | "prov" | "chat" | "history" | "source" | "memos" | "mobile" | "comments" | "proposals" | "planRecords" | "aiRevisions" | null>(null);
   // ブロックメニュー「メモ」から開くブロック紐付きメモ入力（null = 閉）
   const [blockMemoTarget, setBlockMemoTarget] = useState<{ blockId: string; blockText: string } | null>(null);
@@ -5838,6 +5854,7 @@ function NoteEditorInner({
         title: n.title,
         ...(n.isWiki ? { isWiki: true } : {}),
         ...(n.kind === "asset" ? { kind: "asset" as const, assetType: n.assetType } : {}),
+        ...(n.kind === "asset" && n.htmlSource ? { htmlSource: true } : {}),
       }));
       const displayContent = attachmentRefs && attachmentRefs.length > 0
         ? `${question}${buildAttachmentSuffix(attachmentRefs)}`
@@ -5944,6 +5961,10 @@ function NoteEditorInner({
         const attachedAssetIds = (attachedNotes ?? [])
           .filter((n) => n.kind === "asset")
           .map((n) => n.id);
+        // 自作の HTML を中身ごと渡すのは、「AI に直してもらう」の添付だけ（@ 引用・素材の「AI に質問」は今までどおり）
+        const htmlSourceIds = new Set(
+          (attachedNotes ?? []).filter((n) => n.kind === "asset" && n.htmlSource).map((n) => n.id),
+        );
         const citedAssetIds = [...new Set([...citedAssetFileIdsRef.current, ...attachedAssetIds])];
         if (citedAssetIds.length > 0) {
           const assetContents: string[] = [];
@@ -5957,6 +5978,8 @@ function NoteEditorInner({
                   fileId: entry.fileId,
                   name: entry.name,
                   type: entry.type,
+                  mimeType: entry.mimeType,
+                  ...(htmlSourceIds.has(assetFileId) ? { includeHtmlSource: true } : {}),
                   sourceUrl: entry.type === "url" ? entry.url : undefined,
                   excerpt: entry.urlMeta?.excerpt,
                   placeName: entry.urlMeta?.domain,
@@ -5964,7 +5987,14 @@ function NoteEditorInner({
               : assetFileId.startsWith("url:")
                 ? { fileId: assetFileId, name: assetFileId.slice(4), type: "url", sourceUrl: assetFileId.slice(4) }
                 : null;
-            if (!citedAsset) continue;
+            if (!citedAsset) {
+              // 直す依頼の HTML が索引に無いとき、黙って飛ばすと AI が HTML を見ないまま作り直す。渡せていないことを伝える
+              if (htmlSourceIds.has(assetFileId)) {
+                const title = attachedNotes?.find((n) => n.id === assetFileId)?.title ?? assetFileId;
+                assetContents.push(unreadableHtmlContext(title));
+              }
+              continue;
+            }
             try {
               const md = await assembleCitedAssetContext(citedAsset, {
                 captureIndex: captureIndexProp ?? null,
@@ -6918,6 +6948,7 @@ function NoteEditorInner({
       const startFileId = openFileIdRef.current;
       if (!sameNoteStillOpen(startFileId)) throw new Error("the note was switched");
       let block: any;
+      let customBlock = false;
       if (isCustomBlockHtml(source)) {
         // 素材の保存先を持たないエディタ（SidePeek など）では、カスタムブロックにできない
         if (!uploadAsset) throw new Error("no asset storage");
@@ -6925,11 +6956,25 @@ function NoteEditorInner({
         // 素材の保存を待つ間に別のノートへ移ったら、挿さずに失敗にする
         if (!sameNoteStillOpen(startFileId)) throw new Error("the note was switched");
         block = htmlCustomBlockFor(props);
+        customBlock = true;
       } else {
         block = htmlPreviewBlockFor(source);
       }
       const editor = liveEditor(liveEditorRef.current) ?? liveEditor(editorRef.current);
       if (!editor) throw new Error("editor is not ready");
+      // 「チャットで頼む」で覚えた空のブロックが、置いたままの準備状態で残っていれば、末尾に足さずそれを置き換える。
+      // 別のノートへ移っていた・ブロックが変わっていた・消えていたときは、覚えを捨てて今までどおり末尾に足す
+      if (customBlock) {
+        const asked = askAiTargetRef.current;
+        const target = asked && sameNoteStillOpen(asked.fileId) ? emptyCustomBlockTarget(editor.document, asked.blockId) : null;
+        if (target) {
+          editor.replaceBlocks([target], [block]);
+          askAiTargetRef.current = null;
+          markDirty();
+          return;
+        }
+        askAiTargetRef.current = null;
+      }
       const last = editor.document[editor.document.length - 1];
       // 本文が空で末尾が無いときは、先頭に入れる（何もせず成功を返さない）
       if (last) editor.insertBlocks([block], last, "after");
@@ -6938,6 +6983,79 @@ function NoteEditorInner({
     },
     [markDirty, sameNoteStillOpen, uploadAsset],
   );
+
+  // チャットの回答のカスタムブロック（名前の書き置きのある HTML）で、ノートの同じ名前のブロックを差し替える（微調整用）。
+  // 置き換え先は押した時点の文書から決め直す（ちょうど 1 つのときだけ）。残してある結果・入力は消さない。
+  // handleKeepHtml と同じく、押した時点のノートを控えて書き込む前に確かめ直す
+  const handleReplaceNamedHtml = useCallback(
+    async (source: string): Promise<void> => {
+      const startFileId = openFileIdRef.current;
+      if (!sameNoteStillOpen(startFileId)) throw new Error("the note was switched");
+      if (!isCustomBlockHtml(source)) throw new Error("not a custom block HTML");
+      if (!uploadAsset) throw new Error("no asset storage");
+      // 置き換え先が決まらないなら、素材を保存する前にやめる（使われない素材を残さない）
+      const before = liveEditor(liveEditorRef.current) ?? liveEditor(editorRef.current);
+      if (!before) throw new Error("editor is not ready");
+      if (!sameNameCustomBlockTarget(before.document, htmlBlockName(source))) throw new Error("no unique block to replace");
+      const props = await buildHtmlCustomBlockProps(source, (file) => uploadAsset(file));
+      // 素材の保存を待つ間に別のノートへ移ったら、書き換えずに失敗にする
+      if (!sameNoteStillOpen(startFileId)) throw new Error("the note was switched");
+      const editor = liveEditor(liveEditorRef.current) ?? liveEditor(editorRef.current);
+      if (!editor) throw new Error("editor is not ready");
+      // 押した時点の文書で決め直す（保存を待つ間にブロックが増減しうる）
+      const target = sameNameCustomBlockTarget(editor.document, props.tool);
+      if (!target) throw new Error("no unique block to replace");
+      editor.updateBlock(target.id, { type: "mcpApp", props: replacedHtmlProps(target.props ?? {}, props) });
+      markDirty();
+    },
+    [markDirty, sameNoteStillOpen, uploadAsset],
+  );
+
+  // ChatHtmlPreview に渡す置き換えの口。nameFor は表示の判定だけ（描画時の文書で数える）
+  const htmlReplace = useMemo(
+    () =>
+      readOnlyPage || !uploadAsset
+        ? undefined
+        : {
+            nameFor: (source: string): string | null => {
+              if (!isCustomBlockHtml(source)) return null;
+              const editor = liveEditor(liveEditorRef.current) ?? liveEditor(editorRef.current);
+              if (!editor) return null;
+              const name = htmlBlockName(source);
+              return sameNameCustomBlockTarget(editor.document, name) ? name.trim() : null;
+            },
+            run: handleReplaceNamedHtml,
+          },
+    [readOnlyPage, uploadAsset, handleReplaceNamedHtml],
+  );
+
+  // 置いた直後のカスタムブロックの「チャットで頼む」: 右パネルをチャットにし、書き出しの文を入力欄に入れる（送信はしない）。
+  // この空のブロックを「置き換え先」として覚え、チャットから残すとき handleKeepHtml が使う
+  // 自作の HTML のブロックの「AI に直してもらう」（fix つき）: 置き換え先は覚えない（直した HTML は
+  // 「名前を置き換える」＝ handleReplaceNamedHtml が名前で決める）。直す依頼の書き出しを入れ、
+  // そのブロックの HTML の素材をチャットに添付して AI が中身を読めるようにする（assembleCitedAssetContext が HTML を本文として渡す）。
+  // 添付しないまま頼むと AI が作り直してしまうので、素材の種類は索引で確かめ、見つからなければ種類なしで添付する
+  const handleAskAiForBlock = useCallback(
+    (blockId: string, fix?: { htmlFileId: string; name: string }) => {
+      setRightTab("chat");
+      if (fix) {
+        const entry = mediaIndex?.media.find((m) => m.fileId === fix.htmlFileId);
+        setChatAttachment({ id: fix.htmlFileId, title: entry?.name || fix.name, kind: "asset", assetType: entry?.type, htmlSource: true });
+        setChatDraft(tStatic("customBlock.askAi.fixDraft", { name: fix.name }));
+        return;
+      }
+      askAiTargetRef.current = { blockId, fileId: openFileIdRef.current };
+      setChatDraft(tStatic("customBlock.askAi.draft"));
+    },
+    [mediaIndex],
+  );
+  useEffect(() => {
+    if (!mainEditor || readOnlyPage) return;
+    setMcpAppAskAiCallback(mainEditor, handleAskAiForBlock);
+    return () => {
+      setMcpAppAskAiCallback(mainEditor, null);
+    };
+  }, [mainEditor, readOnlyPage, handleAskAiForBlock]);
 
   // AI 回答をスコープに反映
   const handleInsertToScope = useCallback(
@@ -9710,6 +9828,11 @@ function NoteEditorInner({
                     onKeepAppPanel={readOnlyPage ? undefined : handleKeepAppPanel}
                     onKeepDiagram={readOnlyPage ? undefined : (source) => handleKeepDiagram(source)}
                     onKeepHtml={readOnlyPage ? undefined : (source) => handleKeepHtml(source)}
+                    htmlReplace={htmlReplace}
+                    pendingDraft={chatDraft}
+                    onPendingDraftConsumed={clearChatDraft}
+                    pendingAttachment={chatAttachment}
+                    onPendingAttachmentConsumed={clearChatAttachment}
                     onReplaceBlocks={handleReplaceBlocksAligned}
                     onDeriveNote={handleAiDeriveFromChat}
                     onCreatePlanNote={onCreatePlanNote}
@@ -16554,6 +16677,9 @@ export function NoteApp() {
       console.error("[web-clip] 振り分けに失敗:", clip.url, error);
     },
   });
+  // ── 外の AI から届いたチャートの案の受け取り待ち（MCP の chart_offer_submit → appdata → 利用者の反映 → ノート） ──
+  // 反映はチャットのチャートの案と同じ道（edit-proposal）。ノートの索引が読み込まれてから見張る
+  const chartOffers = useChartOffers({ enabled: !!fm.rawNoteIndex });
   // ── 外の AI から届いた素材の受け取り待ち（MCP の offer_material → appdata → 利用者の承認 → 素材） ──
   // 設計: docs/internal/design_chatgpt_attachment_offer.md。素材とノートの索引が読み込まれてから見張る
   const materialOffers = useMaterialOffers({
@@ -18897,7 +19023,7 @@ export function NoteApp() {
     // 受信箱は Tauri 専用（web では FS を覗けず何も表示できない）— web では
     // onShowMobile を渡さない＝サイドバーの「モバイル」見出し自体が出ない。
     mobileCount: inboxPendingCount,
-    intakePendingCount: materialOffers.offers.length,
+    intakePendingCount: materialOffers.offers.length + chartOffers.offers.length,
     onShowMobile: isTauri()
       ? () => { closeAllViews(); setShowMobile(true); setSidebarOpen(false); router.navigate({ view: "mobile" }); }
       : undefined,
@@ -21055,17 +21181,30 @@ export function NoteApp() {
         onClose={handleIntakeClose}
         onFilesSelected={(files, _source, extra) => void intake.run(files, extra)}
         offers={
-          materialOffers.offers.length > 0 ? (
-            <MaterialOfferSection
-              offers={materialOffers.offers}
-              pasteToNote={materialOffers.pasteToNote}
-              onPasteToNoteChange={materialOffers.setPasteToNote}
-              busy={materialOffers.busy}
-              onAccept={materialOffers.accept}
-              onDecline={materialOffers.decline}
-              onAcceptAll={materialOffers.acceptAll}
-              expireDays={OFFER_EXPIRE_DAYS}
-            />
+          materialOffers.offers.length > 0 || chartOffers.offers.length > 0 ? (
+            <>
+              {materialOffers.offers.length > 0 && (
+                <MaterialOfferSection
+                  offers={materialOffers.offers}
+                  pasteToNote={materialOffers.pasteToNote}
+                  onPasteToNoteChange={materialOffers.setPasteToNote}
+                  busy={materialOffers.busy}
+                  onAccept={materialOffers.accept}
+                  onDecline={materialOffers.decline}
+                  onAcceptAll={materialOffers.acceptAll}
+                  expireDays={OFFER_EXPIRE_DAYS}
+                />
+              )}
+              <ChartOfferSection
+                offers={chartOffers.offers}
+                onSettled={(id) => void chartOffers.remove(id)}
+                onOpenNote={(noteId) => {
+                  intake.closeIntake();
+                  navigateToNote(noteId);
+                }}
+                expireDays={CHART_OFFER_EXPIRE_DAYS}
+              />
+            </>
           ) : undefined
         }
         conversation={{

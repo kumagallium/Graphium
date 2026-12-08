@@ -34,3 +34,36 @@ export function setMcpAppTableCaptionCallback(editor: object | null | undefined,
 export function getMcpAppTableCaptionCallback(editor: object | null | undefined): SetTableCaption | undefined {
   return editor ? captionCallbacks.get(editor) : undefined;
 }
+
+// カスタムブロックから AI に頼む口（2 通り）。
+//   - 置いた直後の空のブロックの「AI に作ってもらう」: blockId だけ渡す。
+//     ノートの横のチャットを開き、入力欄に書き出しの文を入れて、このブロックを置き換え先として覚えるのはホストの仕事
+//   - 自作の HTML のブロックの「AI に直してもらう」: fix に HTML の素材の id と名前を渡す。
+//     ホストはチャットを開き、その HTML をチャットに添付して、直す依頼の書き出しを入れる
+// （ブロックは渡すだけ。登録の無いエディタ = SidePeek・読み取り専用ではボタンごと出さない）
+export type AskAiFixTarget = { htmlFileId: string; name: string };
+export type AskAiForBlock = (blockId: string, fix?: AskAiFixTarget) => void;
+
+const askAiCallbacks = new WeakMap<object, AskAiForBlock>();
+
+// 登録はホストの effect で行うので、ノートを開いた直後はブロックのほうが先に描かれる。
+// 登録・解除を知らせて、段が後から出る（消える）ようにする
+const askAiListeners = new Set<() => void>();
+
+export function subscribeMcpAppAskAi(listener: () => void): () => void {
+  askAiListeners.add(listener);
+  return () => {
+    askAiListeners.delete(listener);
+  };
+}
+
+export function setMcpAppAskAiCallback(editor: object | null | undefined, cb: AskAiForBlock | null): void {
+  if (!editor) return;
+  if (cb) askAiCallbacks.set(editor, cb);
+  else askAiCallbacks.delete(editor);
+  for (const listener of [...askAiListeners]) listener();
+}
+
+export function getMcpAppAskAiCallback(editor: object | null | undefined): AskAiForBlock | undefined {
+  return editor ? askAiCallbacks.get(editor) : undefined;
+}
