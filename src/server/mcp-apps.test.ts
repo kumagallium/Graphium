@@ -184,7 +184,6 @@ describe("/api/mcp-apps", () => {
     expect((await post("/tools", {})).status).toBe(400);
     expect((await post("/tools", { server: 1 })).status).toBe(400);
     expect((await post("/tools", { server: "nope" })).status).toBe(404);
-    expect((await post("/tools", { server: "chem", disabled_tools: ["chem"] })).status).toBe(404);
   });
   it("/resource: ui:// 以外は 400・tool 無しや壊れた入力は 400", async () => {
     expect((await post("/resource", { server: "chem", uri: "https://x", tool: "gen" })).status).toBe(400);
@@ -204,11 +203,10 @@ describe("/api/mcp-apps", () => {
     expect((await post("/call-tool", { server: "chem", name: { x: 1 } })).status).toBe(400);
     expect((await post("/call-tool", { server: "x".repeat(300), name: "save" })).status).toBe(400);
   });
-  it("チャットで無効にしたサーバーは /resource・/call-tool でも使えない（404）", async () => {
+  it("disabled_tools（レジストリのツールの名残）は、同名の手動登録のサーバーを隠さない", async () => {
     const dis = { disabled_tools: ["chem"] };
-    expect((await post("/call-tool", { server: "chem", name: "save", ...dis })).status).toBe(404);
-    expect((await post("/resource", { server: "chem", tool: "gen", uri: "ui://chem/index.html", ...dis })).status).toBe(404);
-    expect(calls.callTool).not.toHaveBeenCalled();
+    expect((await post("/tools", { server: "chem", ...dis })).status).toBe(200);
+    expect((await post("/call-tool", { server: "chem", name: "save", ...dis })).status).toBe(200);
   });
   it("道具名が __proto__ / constructor でも prototype を拾わない", async () => {
     for (const name of ["__proto__", "constructor", "toString", "hasOwnProperty"]) {
