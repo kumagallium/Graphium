@@ -376,7 +376,7 @@ Type `/`, choose **Custom block**, and under **Use your own HTML** pick an HTML 
 - **It can't reach the network.** The HTML runs in the same isolated frame as a tool's panel: it can't load outside files or send anything out
 - **In someone else's note in a shared folder**, **Open** appears first, and the HTML does not run until you press it. You can't keep a result there
 
-#### Asking AI to make one {#ask-ai-for-a-custom-block}
+#### Asking AI to make one <Badge type="tip" text="Added in v0.204.0 (2026-12-08)" /> {#ask-ai-for-a-custom-block}
 
 If you have set up an AI model, you can ask in a note's chat, for example "make a table that gives the weighing from a composition and a total mass". The AI answers with a single HTML file. Check it with **Run and view**, then press **Keep in note as a custom block**: the HTML is saved as a material and becomes the block (in a chat with no note open, **Keep in a new note as a custom block**). The AI never changes the note itself.
 
