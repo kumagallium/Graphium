@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.210.3](https://github.com/kumagallium/Graphium/compare/v0.210.2...v0.210.3) - 2026-12-08
+
+- [fix] Bring AI-written custom block HTML back to the block as a draft, and fold the code in chat by @kumagallium in https://github.com/kumagallium/Graphium/pull/2224
+
 ## [v0.210.2](https://github.com/kumagallium/Graphium/compare/v0.210.1...v0.210.2) - 2026-12-08
 
 - Open templates from the template list in a read-only side peek by @kumagallium in https://github.com/kumagallium/Graphium/pull/2221
