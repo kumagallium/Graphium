@@ -53,6 +53,16 @@ describe("HtmlPreviewRunner", () => {
     expect(container.textContent).toContain("too large");
   });
 
+  it("大きさの判定は差し込み前の HTML（html）で行う。frameHtml が上限を超えても動かせる", () => {
+    const { queryByText, container } = render(
+      <LocaleProvider>
+        <HtmlPreviewRunner html={"a".repeat(HTML_PREVIEW_MAX_CHARS)} frameHtml={"a".repeat(HTML_PREVIEW_MAX_CHARS + 5000)} />
+      </LocaleProvider>,
+    );
+    expect(queryByText("Run and view")).not.toBeNull();
+    expect(container.textContent).not.toContain("too large");
+  });
+
   it("HTML が変わったら止める（押さずに新しい内容を動かさない）", () => {
     const { container, getByText, rerender } = mount("<p>a</p>");
     fireEvent.click(getByText("Run and view"));

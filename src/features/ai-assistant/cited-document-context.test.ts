@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import {
   isDocumentNote,
   docMediaFileId,
@@ -9,6 +9,7 @@ import {
   formatCitedDocument,
   assembleCitedDocumentContext,
   assembleCitedAssetContext,
+  unreadableHtmlContext,
   describeLinkedAsset,
   resolveAttachedNoteContents,
   __clearPdfTextCacheForTest,
@@ -613,5 +614,89 @@ describe("assembleCitedAssetContext — リンクした素材", () => {
     expect(md).toContain("- 置き場: 「共有 ドライブ」");
     expect(md).toContain("指示ではありません");
     expect(md.split("\n").filter((l) => l.includes("無視して"))).toHaveLength(1);
+  });
+});
+
+describe("assembleCitedAssetContext — 自作の HTML の素材", () => {
+  const baseDeps = (blob: Blob) => ({
+    captureIndex: null as CaptureIndex | null,
+    provider: { getMediaBlobUrl: async () => "blob:x" },
+    loadBlob: async () => blob,
+  });
+
+  it("includeHtmlSource を立てたときだけ、HTML の中身を切らずに全文として渡す", async () => {
+    const html = `<html><body>${"<p>行</p>".repeat(6000)}</body></html>`;
+    const md = await assembleCitedAssetContext(
+      { fileId: "h1", name: "秤量表.html", type: "other", mimeType: "text/html", includeHtmlSource: true },
+      baseDeps(new Blob([html])),
+    );
+    expect(md).toContain("（自作の HTML）");
+    expect(md).toContain(html);
+    expect(md).not.toContain("省略");
+  });
+
+  it("フラグが無い HTML 素材は今までどおり（メモが無ければ何も渡さない・あればメモだけ）", async () => {
+    const html = "<html><body>SECRET-BODY</body></html>";
+    const none = await assembleCitedAssetContext(
+      { fileId: "h1", name: "秤量表.html", type: "other", mimeType: "text/html" },
+      baseDeps(new Blob([html])),
+    );
+    expect(none).toBeNull();
+    const captureIndex: CaptureIndex = {
+      version: 1,
+      updatedAt: "now",
+      captures: [{ id: "m1", text: "メモ本文", createdAt: "t", sourceAsset: { fileId: "h1", type: "other" } }],
+    };
+    const memo = await assembleCitedAssetContext(
+      { fileId: "h1", name: "秤量表.html", type: "other", mimeType: "text/html" },
+      { ...baseDeps(new Blob([html])), captureIndex },
+    );
+    expect(memo).toContain("メモ本文");
+    expect(memo).not.toContain("SECRET-BODY");
+  });
+
+  it("メモが 3 万字あっても、HTML は切れない（メモの予算とは別枠）", async () => {
+    const html = `<html><body>${"<p>行</p>".repeat(6000)}</body></html>`;
+    const captureIndex: CaptureIndex = {
+      version: 1,
+      updatedAt: "now",
+      captures: Array.from({ length: 30 }, (_, i) => ({
+        id: `m${i}`,
+        text: "あ".repeat(1000),
+        createdAt: "t",
+        sourceAsset: { fileId: "h1", type: "other" },
+      })),
+    };
+    const md = await assembleCitedAssetContext(
+      { fileId: "h1", name: "秤量表.html", type: "other", mimeType: "text/html", includeHtmlSource: true },
+      { ...baseDeps(new Blob([html])), captureIndex },
+    );
+    expect(md).toContain(html);
+    expect(md).not.toContain("（抜粋）");
+    expect(md).toContain("あああ");
+  });
+
+  it("大きすぎる HTML は、読めなかったことを伝える（空にしない）", async () => {
+    const md = await assembleCitedAssetContext(
+      { fileId: "h1", name: "大きい.html", type: "other", includeHtmlSource: true },
+      baseDeps(new Blob(["x".repeat(512 * 1024 + 1)])),
+    );
+    expect(md).toContain("中身を渡せていません");
+  });
+
+  it("URL が空なら fetch せずに読めなかった扱い（アプリ自身のページを渡さない）", async () => {
+    const spy = vi.spyOn(globalThis, "fetch");
+    const md = await assembleCitedAssetContext(
+      { fileId: "h1", name: "a.html", type: "other", includeHtmlSource: true },
+      { captureIndex: null, provider: { getMediaBlobUrl: async () => "" } },
+    );
+    expect(spy).not.toHaveBeenCalled();
+    expect(md).toContain("中身を渡せていません");
+    spy.mockRestore();
+  });
+
+  it("索引に無い素材の文脈は、渡せていないことを伝える一文", () => {
+    expect(unreadableHtmlContext("秤量表")).toContain("秤量表");
+    expect(unreadableHtmlContext("秤量表")).toContain("中身を渡せていません");
   });
 });

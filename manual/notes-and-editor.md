@@ -368,18 +368,21 @@ There are two ways to get a connected tool's panel:
 
 For a light calculation such as a conversion table or a set of input fields, you don't need a server: a single HTML file can be the block.
 
-Type `/`, choose **Custom block**, and under **Use your own HTML** pick an HTML material, or press **Choose an HTML file…** and pick an `.html` file (up to 512 KB). The file is saved as a material, so other notes can use the same HTML.
+Type `/` and choose **Custom block**. Right after you place it, you choose how to make it: **Ask AI to make one**, **Your own HTML** or **A connected tool**. Press **Your own HTML**, and under **HTML used before** pick an HTML material (newest first; with six or more, a **Search by name** box appears), or press **Choose a file** and pick an `.html` file (up to 512 KB). The file is saved as a material, so other notes can use the same HTML.
 
-- **The calculation happens inside the panel.** When you change a value, **Keep this result** appears in the block's header. Only when you press it are the input and result kept in the note. When you open the note again, the panel starts from the kept input
-- **A kept result can be used in the note.** **Add the table to the note** places it under the block as an ordinary table (the same as [Using the result in the note](#using-the-result))
-- **You can tell when the HTML has changed.** If the material differs from the HTML used when the result was kept, the block says "This HTML has changed since the result was kept."
+- **The calculation happens inside the panel.** When you change a value, **Keep this result** appears in the block's header (the row with the block's name above the panel). Only when you press it are the input and result kept in the note. When you open the note again, the panel starts from the kept input
+- **A kept result can be used in the note.** The round icon in the header (**Add the table to the note**) places it under the block as an ordinary table (the same as [Using the result in the note](#using-the-result))
+- **You can tell when the HTML has changed.** If the material differs from the HTML used when the result was kept, a small amber label in the header says "The HTML has changed since the result was kept"
 - **It can't reach the network.** The HTML runs in the same isolated frame as a tool's panel: it can't load outside files or send anything out
+- **It takes on Graphium's look.** Text inputs, selects, buttons and headings you have not styled are shown in Graphium's colors and fonts. Tables get the look only inside `gb-result` or with `class="gb-table"`. Styles you write yourself win. The classes you can use are `gb-row` (a row of label, input and unit), `gb-result` (a box for the result), `gb-note` (a small note), `gb-table` (a table) and `gb-primary` (the main button; put it on a `button`). For colors use `var(--gb-fg)`, `var(--gb-muted)`, `var(--gb-border)`, `var(--gb-surface)` or `var(--gb-accent)`, and `var(--gb-warn)` or `var(--gb-danger)` for a warning or an error. The HTML itself is not changed: the look is added only when the block is drawn, using the theme at that moment (after you switch the color mode, reopen the block)
 - **In someone else's note in a shared folder**, **Open** appears first, and the HTML does not run until you press it. You can't keep a result there
 
 #### Asking AI to make one <Badge type="tip" text="Added in v0.204.0 (2026-12-08)" /> {#ask-ai-for-a-custom-block}
 
 If you have set up an AI model, you can ask in a note's chat, for example "make a table that gives the weighing from a composition and a total mass". The AI answers with a single HTML file. Check it with **Run and view**, then press **Keep in note as a custom block**: the HTML is saved as a material and becomes the block (in a chat with no note open, **Keep in a new note as a custom block**). The AI never changes the note itself.
 
+- You can also start from the block itself: right after you place a custom block, press the **Ask AI to make one** tile. The chat beside the note opens with the start of a request in the input box (nothing is sent until you press Send). When you keep the answer as a custom block, it replaces that empty block instead of being added at the end
+- To adjust a block, press the sparkle icon (**Ask AI to change it**) in the block's header. The chat beside the note opens with "Change the custom block “name”:" in the input box and the block's HTML attached, so the AI changes the HTML you have instead of making a new one (nothing is sent until you press Send). When you press Send, the HTML and the note's text are sent to the AI. You can also ask in the same chat as before. If the note has exactly one custom block with the same name, **Replace "name"** appears next to the keep button and swaps the block's HTML. The input and result you kept stay, and the block tells you the HTML has changed since the result was kept
 - Only HTML that has the name tag (below) can be kept as a custom block. Other HTML is kept as code, as before
 - Check the calculation before you keep it. A formula the AI wrote is not guaranteed to be right
 
@@ -387,13 +390,13 @@ The block's name comes from `name` in `<script type="application/json" id="graph
 
 ### Calling a tool from a note {#calling-a-tool-from-a-note}
 
-Type `/`, choose **Custom block**, and under **Use a connected tool** pick a **Server** (one registered in Settings → **AI** → **Connect external tools (MCP)** and turned on) and a **Tool**; only tools that have a panel are listed. The fields come from what the tool says it takes: text, choices, numbers, a check box, or a list with one value per line. Anything else is written as JSON.
+Type `/`, choose **Custom block**, and press the **A connected tool** tile, then pick a **Server** (one registered in Settings → **AI** → **Connect external tools (MCP)** and turned on) and a **Tool**; only tools that have a panel are listed. The fields come from what the tool says it takes: text, choices, numbers, a check box, or a list with one value per line. Anything else is written as JSON.
 
 ![A custom block being set up under a table: the Molecules field filled from the Solvent column, and the values that will be sent shown as JSON](/screenshots/note-tool-panel-setup.png)
 
 - **From a table column**: a list field can take a column of a table in the same note. The values go to the tool exactly as they are in the table, so measured values do not have to be retyped or copied by an AI
 - **What leaves your device is shown before you press Draw**: "These values will be sent to {server}" with the values in full. A tool that may change something on the server says so ("This tool may change something on the server")
-- **Draw** calls the tool once and draws the panel. To try other values, press **Change input** above the panel
+- **Draw** calls the tool once and draws the panel. To try other values, press the slider icon (**Change input**) in the header above the panel
 - Graphium connects to a server only when you choose it (to list its tools). Values from your note are sent only when you press **Draw**
 
 #### Asking AI to fill in the fields <Badge type="tip" text="Added in v0.199.2 (2026-12-07)" /> {#ask-ai-to-fill-in}
@@ -405,12 +408,12 @@ If an AI model is set up (Settings → **AI**), **Ask AI** appears above the fie
 - **Only your request and that tool go to the AI**: the words you typed and the chosen tool's name, description and input shape. The note's text is not sent. They go to the **Light work model** in Settings → **AI**
 - **The AI does not choose the tool or call it.** You choose the server and the tool; the AI only proposes values. If its values do not fit what the tool takes (a field the tool does not have, or a value of the wrong kind), none of them are used and a line says so
 - **Fields it could not fill stay empty.** A required field left empty is named, and **Draw** stays off until you fill it in
-- After you draw, a line under the panel's header says which request and which model filled in the input. Drawing again without Ask AI (for example from **Change input**) removes that line
+- After you draw, a line under the panel's header says which request and which model filled in the input. Drawing again without Ask AI (for example from the **Change input** icon) removes that line
 - Without an AI model, Ask AI does not appear and the block works as before
 
 ### Using the result in the note <Badge type="tip" text="Added in v0.201.0 (2026-12-07)" /> {#using-the-result}
 
-A table or figure inside the panel is hard to copy or refer to, so the panel's header has **Add the table to the note**. Press it and the result is placed below the block as an ordinary table. You can edit it like any other table and point to it by name from charts and calculations; it is named after the tool.
+A table or figure inside the panel is hard to copy or refer to, so the panel's header has a round icon, **Add the table to the note** (the wording changes with what is placed). Press it and the result is placed below the block as an ordinary table. You can edit it like any other table and point to it by name from charts and calculations; it is named after the tool.
 
 ![A weighing-calculator custom block for 10 g of salt (NaCl), and below it the table it returned (element, atomic_mass, value, unit) added to the note and named e4m_get_weigh](/screenshots/note-tool-panel-extract.png)
 

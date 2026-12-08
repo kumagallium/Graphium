@@ -79,7 +79,7 @@ describe("McpAppBlockView の「ノートに取り出す」", () => {
     const setCaption = vi.fn();
     setMcpAppTableCaptionCallback(editor, setCaption);
     render(<McpAppBlockView props={{ ...props, result: JSON.stringify(weigh) }} editor={editor} blockId="b1" />);
-    fireEvent.click(screen.getByText(t("mcpApp.extract.table")));
+    fireEvent.click(screen.getByLabelText(t("mcpApp.extract.table")));
     expect(editor.insertBlocks).toHaveBeenCalledTimes(1);
     const [blocks, anchor, where] = editor.insertBlocks.mock.calls[0];
     expect(anchor).toBe("b1");
@@ -88,9 +88,32 @@ describe("McpAppBlockView の「ノートに取り出す」", () => {
     expect(setCaption).toHaveBeenCalledWith("new0", "show_chart");
     expect(screen.getByText(t("mcpApp.extract.done"))).toBeTruthy();
     // 置いたあとは押せない（二重に入れない）
-    fireEvent.click(screen.getByText(t("mcpApp.extract.table")));
+    fireEvent.click(screen.getByLabelText(t("mcpApp.extract.table")));
     expect(editor.insertBlocks).toHaveBeenCalledTimes(1);
     setMcpAppTableCaptionCallback(editor, null);
+  });
+
+  it("見出しに名前・サーバー名のラベル・丸いアイコンの操作が並ぶ（入力を変えるも同じ形）", () => {
+    const editor = fakeEditor();
+    render(<McpAppBlockView props={{ ...props, result: JSON.stringify(weigh) }} editor={editor} blockId="b1" />);
+    const caption = document.querySelector('[data-test="customBlockCaption"]')!;
+    expect(caption.textContent).toContain("show_chart");
+    expect(caption.textContent).toContain("chart-server");
+    const change = screen.getByLabelText(t("mcpApp.changeInput"));
+    expect(change.getAttribute("data-tooltip")).toBe(t("mcpApp.changeInput"));
+    expect(screen.getByLabelText(t("mcpApp.extract.table")).getAttribute("data-tooltip")).toBe(t("mcpApp.extract.table"));
+  });
+
+  it("読み取り専用のエディタでは、見出しの操作を出さない", () => {
+    render(
+      <McpAppBlockView
+        props={{ ...props, result: JSON.stringify(weigh) }}
+        editor={{ ...fakeEditor(), isEditable: false }}
+        blockId="b1"
+      />,
+    );
+    expect(screen.queryByLabelText(t("mcpApp.changeInput"))).toBeNull();
+    expect(screen.queryByLabelText(t("mcpApp.extract.table"))).toBeNull();
   });
 
   it("取り出せるものが無い結果（未保存・エラー）ではボタンを出さない", () => {

@@ -1044,7 +1044,7 @@ export type ChatMessage = {
    * kind==="asset" のとき id は素材の fileId、assetType は MediaType（"pdf" / "url" 等）。
    * optional な plain JSON なので旧ビルドの読み込みを壊さない（フィールド追加のみ）。
    */
-  attachments?: { id: string; title: string; isWiki?: boolean; kind?: "asset"; assetType?: string }[];
+  attachments?: { id: string; title: string; isWiki?: boolean; kind?: "asset"; assetType?: string; htmlSource?: boolean }[];
   /**
    * チャットの入力欄に貼った画像（user メッセージのみ）。実体は縮小した data URL として
    * media-text チャネル（素材ギャラリーには並ばない置き場）に保存し、ここには参照

@@ -143,8 +143,9 @@ talks to LLM and embedding backends.
   the button to add the result.
   A build that does not know the type strips it on load, as with any unregistered
   block.
-  **Your own HTML (custom block).** The setup state also offers "Use your own HTML":
-  pick an HTML material, or choose an `.html` file (saved as a material, at most
+  **Your own HTML (custom block).** The setup state is a row of tiles ("Ask AI to make one",
+  "Your own HTML", "A connected tool"; `blocks/mcp-app/setup-tiles.tsx`). "Your own HTML" opens
+  a list: pick an HTML material, or choose an `.html` file (saved as a material, at most
   512 KB). The block then has `source: "html"`, `htmlFileId` and `htmlSha256`
   (`blocks/mcp-app/html-source.tsx`, `features/custom-blocks/html-block.ts`). The
   HTML is drawn in the same sandboxed frame and spoken to with the same MCP Apps
@@ -159,6 +160,24 @@ talks to LLM and embedding backends.
   name comes from `<script type="application/json" id="graphium-block">`
   (`name`, `description`, `inputSchema`), then `<title>`, then the file name. In
   someone else's note the HTML is not read until "Open" is pressed.
+  Default styles (`features/custom-blocks/base-style.ts`) are injected as a
+  `<style data-graphium-base>` only when the frame is drawn (the block, and the chat's
+  "Run and view" for HTML with the name tag); the saved HTML and `htmlSha256` are never
+  changed, and size limits are checked before the injection. The position is found by a
+  linear scan, not by looking for `<head>`: after the BOM, whitespace, comments and XML
+  declarations, right after the doctype's `>` (or, with no doctype, where the scan stopped),
+  so it comes before the author's own `<style>`. Every rule uses `:where(...)` (specificity
+  0), so the author's CSS always wins. The defaults are scoped: text-like inputs, `select`,
+  `textarea` and buttons (not checkbox, radio, range, color, file); `width: 100%` only for
+  fields directly inside `.gb-row` and for `textarea`; table borders only inside
+  `.gb-result` and for `table.gb-table`. The host fills `--gb-fg`, `--gb-muted`,
+  `--gb-faint`, `--gb-border`, `--gb-surface`, `--gb-bg`, `--gb-accent`, `--gb-accent-soft`,
+  `--gb-accent-ink`, `--gb-warn`, `--gb-danger`, `--gb-radius`, `--gb-font` from the theme as
+  it is when the block is drawn (unsafe values fall back to defaults; switching the color
+  mode while a block is open does not change it, reopening does). Classes: `.gb-row`,
+  `.gb-result`, `.gb-note`, `.gb-table`, `button.gb-primary`. Connected tools' panels get
+  the same colors through the standard `hostContext.styles.variables`
+  (`--color-*-primary`, `--font-sans`, `--border-radius-md`).
   A chat answer's ```html that carries the `graphium-block` script is kept as a
   custom block instead of an `htmlPreview` block: "Keep in note as a custom block"
   saves it as a material and inserts the `mcpApp` block (or creates a note with it
@@ -167,6 +186,25 @@ talks to LLM and embedding backends.
   (`CUSTOM_BLOCK_HTML_PROMPT` in `client-tool-bridge.ts`) describing the name tag
   and the messages above, so the AI can write such a page when asked for a small
   calculator or form. The AI never inserts it; the user runs it and keeps it.
+  The empty setup state of a freshly placed block can start that flow itself (the "Ask AI to make
+  one" tile): the host registers a per-editor callback (`blocks/mcp-app/callbacks.ts`,
+  absent in SidePeek and read-only notes, in which case the section is hidden), opens
+  the note's chat with a draft in the input (never sent) and remembers that block; keeping
+  the answer then replaces the still-empty block instead of appending
+  (`emptyCustomBlockTarget`). When exactly one `source: "html"` block in the open note
+  (nested ones included) has the same name, the chat also offers "Replace “name”",
+  which swaps that block's material and name but keeps its saved input and result
+  (`sameNameCustomBlockTarget`, `replacedHtmlProps`).
+  A block that already shows its HTML has an "Ask AI to change it" icon in its header: it calls
+  the same per-editor callback with the HTML material's id, and the host opens the chat, puts a
+  draft in the input and attaches that material as an asset chip (`pendingAttachment`).
+  Only that attachment (`AttachedNote.htmlSource`, which becomes `includeHtmlSource` on the
+  `CitedAsset`) makes `assembleCitedAssetContext` pass the HTML material's text, whole and outside
+  the memo budget, so the AI edits the HTML it was given instead of writing a new one. An HTML
+  material that is `@`-cited or attached from the material panel still contributes memos only. If
+  the material is missing from the index, the context says the HTML could not be passed
+  (`unreadableHtmlContext`) instead of silently skipping it. The icon is shown only once the HTML
+  has loaded.
 - `htmlPreview` shows an HTML text as code and runs it **only when the user presses "Run and
   view"** (`blocks/html-preview/`, `features/html-preview/`). It is a `content: "none"` block with
   one prop, `source` (the HTML; DATA_MODEL.md §2.10). It is displayed as code (a box with a maximum

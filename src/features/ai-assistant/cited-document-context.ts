@@ -19,6 +19,7 @@
 
 import type { GraphiumDocument } from "../../lib/document-types";
 import { DEFAULT_GROUNDING_SCOPE, includesCrossSearch, type GroundingScope } from "../../lib/grounding-scope";
+import { HTML_BLOCK_MAX_BYTES, isHtmlMaterial } from "../custom-blocks/html-block";
 import { plainLabel } from "../linked-files/link-safe";
 import { isPlaceUrl, parsePlaceUrl } from "../linked-files/link-url";
 import type { GraphiumIndex, NoteIndexEntry } from "../navigation/index-file";
@@ -263,6 +264,41 @@ async function loadDataFullText(
 }
 
 /**
+ * 自作の HTML の素材を文字として読む。カスタムブロックの上限（512 KB）を超える・読めないときは、
+ * 読めなかったことを AI に伝える一文を返す（空にすると、AI が HTML を見ないまま作り直してしまう）
+ */
+async function loadHtmlFullText(
+  fileId: string,
+  deps: Pick<CitedAssetDeps, "provider" | "loadBlob">,
+): Promise<string> {
+  try {
+    let blob: Blob;
+    if (deps.loadBlob) {
+      blob = await deps.loadBlob(fileId);
+    } else {
+      const url = await deps.provider.getMediaBlobUrl(fileId);
+      // URL が空のまま fetch すると、アプリ自身のページを「利用者の HTML」として渡してしまう
+      if (!url) return HTML_UNREADABLE;
+      blob = await fetch(url).then((r) => r.blob());
+    }
+    if (blob.size > HTML_BLOCK_MAX_BYTES) return HTML_UNREADABLE;
+    return await blob.text();
+  } catch {
+    return HTML_UNREADABLE;
+  }
+}
+
+const HTML_UNREADABLE = "（この HTML は大きすぎる、または読めなかったため、中身を渡せていません。中身が分からないまま作り直さず、そのことを利用者に伝えてください）";
+
+/**
+ * 「AI に直してもらう」の添付の素材が、素材の索引に無いなど、HTML を読みに行けなかったときの文脈。
+ * 黙って飛ばすと、AI が HTML を見ないまま作り直してしまうので、渡せていないことを伝える
+ */
+export function unreadableHtmlContext(name: string): string {
+  return `## 引用文書: ${plainLabel(name)}（自作の HTML）\n${HTML_UNREADABLE}`;
+}
+
+/**
  * 引用文書ノートを AI コンテキスト用の Markdown に組み立てる。
  * 文書ノートでなければ null（呼び出し側は従来の本文抽出にフォールバックする）。
  */
@@ -337,6 +373,13 @@ export type CitedAsset = {
   name: string;
   /** MediaType（"pdf" | "url" | "document" 等） */
   type: string;
+  /**
+   * 自作の HTML の素材の中身を、切らずに全文で渡す（「AI に直してもらう」の添付だけが立てる）。
+   * 立てなければ、HTML は他の素材と同じくメモだけ（@ 引用や素材の右パネルの「AI に質問」で毎回全文が載らないように）
+   */
+  includeHtmlSource?: boolean;
+  /** 素材の MIME タイプ。自作の HTML（text/html）かどうかの判定に使う（無ければ名前の拡張子で見る） */
+  mimeType?: string;
   /** URL 素材（type==="url"）の元 URL。Reader 経由で本文を取得するために使う。 */
   sourceUrl?: string;
   /** URL 素材の抽出済み本文抜粋（urlMeta.excerpt）。loadUrlText が取れないときのフォールバック。 */
@@ -394,6 +437,20 @@ export async function assembleCitedAssetContext(
   // （長すぎる分は budgetChars で切られる）。
   // docx 等は素材本体からの本文抽出経路が無いためメモのみ（本文は取り込んでノート化して初めて入る）。
   let fullText: string | undefined;
+  // 自作の HTML の素材（カスタムブロックの本体）は、呼び出し側が求めたときだけ、AI が直せるよう中身をそのまま渡す。
+  // 途中で切ると HTML が壊れるので、メモの予算とは別枠で全部載せる（大きすぎる HTML は、読めなかったと伝える）
+  if (asset.includeHtmlSource && isHtmlMaterial({ type: asset.type, mimeType: asset.mimeType, name: asset.name })) {
+    const html = await loadHtmlFullText(asset.fileId, deps);
+    const head =
+      memos.length > 0
+        ? formatCitedDocument(
+            { title: asset.name, mediumLabel: "自作の HTML", memos, knowledge: [], fullText: undefined },
+            deps.budgetChars ?? DEFAULT_BUDGET_CHARS,
+            deps.scope ?? DEFAULT_GROUNDING_SCOPE,
+          )
+        : `## 引用文書: ${asset.name}（自作の HTML）`;
+    return `${head}\n\n### HTML の全文（切らずに渡しています）\n~~~~~html\n${html}\n~~~~~`;
+  }
   if (asset.type === "pdf") {
     fullText = await loadPdfFullText(asset.fileId, {
       provider: deps.provider,

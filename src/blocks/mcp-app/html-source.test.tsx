@@ -94,4 +94,36 @@ describe("HtmlBlockView", () => {
     await waitFor(() => expect(screen.getByText(t("customBlock.html.loadFailed"))).toBeTruthy());
     expect(screen.queryByTestId("panel")).toBeNull();
   });
+
+  it("見出し: アイコン・名前・「自作の HTML」のラベル。残していない結果があれば「この結果を残す」が文字つきで出る", async () => {
+    render(<HtmlBlockView props={base} canEdit editor={{ updateBlock: vi.fn() }} blockId="b1" loadHtml={async () => HTML} />);
+    await screen.findByTestId("panel");
+    const caption = document.querySelector('[data-test="customBlockCaption"]')!;
+    expect(caption.textContent).toContain("秤量表");
+    expect(caption.textContent).toContain(t("customBlock.html.label"));
+    act(() => panelSpy.onOutput?.({ input: { a: 1 }, result: [{ x: 1 }] }));
+    const keep = screen.getByText(t("customBlock.html.keep")).closest("button")!;
+    expect(keep.getAttribute("title")).toBe(t("customBlock.html.keepHint"));
+    fireEvent.click(keep);
+    expect(screen.getByRole("status").textContent).toBe(t("customBlock.html.kept"));
+  });
+
+  it("結果を残してあれば「表をノートに取り出す」が丸いアイコンで出る。書き換えられないと出ない", async () => {
+    const result = JSON.stringify({ content: [], structuredContent: { rows: [{ x: 1 }] } });
+    render(<HtmlBlockView props={{ ...base, result }} canEdit editor={{ insertBlocks: vi.fn() }} blockId="b1" loadHtml={async () => HTML} />);
+    await screen.findByTestId("panel");
+    const btn = screen.getByLabelText(t("mcpApp.extract.table"));
+    expect(btn.getAttribute("data-tooltip")).toBe(t("mcpApp.extract.table"));
+    cleanup();
+    render(<HtmlBlockView props={{ ...base, result }} canEdit={false} loadHtml={async () => HTML} />);
+    await screen.findByTestId("panel");
+    expect(screen.queryByLabelText(t("mcpApp.extract.table"))).toBeNull();
+  });
+
+  it("HTML が変わった注意は、見出しの行の中の小さなラベル（role=note）", async () => {
+    render(<HtmlBlockView props={{ ...base, htmlSha256: "0".repeat(64) }} canEdit loadHtml={async () => HTML} />);
+    const note = await screen.findByRole("note");
+    expect(note.textContent).toBe(t("customBlock.html.changed"));
+    expect(document.querySelector('[data-test="customBlockCaption"]')!.contains(note)).toBe(true);
+  });
 });

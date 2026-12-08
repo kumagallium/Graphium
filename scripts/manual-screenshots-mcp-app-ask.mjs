@@ -2,7 +2,7 @@
  * マニュアル用スクリーンショット撮影（MCP App ブロックの「Ask AI」）
  *
  * manual/public/screenshots/note-tool-panel-ask.png の 1 枚。隔離データで起動した開発サーバーに入り、
- * `/` → 「MCP App」でブロックを置いて、サーバー chempane・道具「Draw a structure」を選ぶ。
+ * `/` → 「Custom block」でブロックを置いて、サーバー chempane・道具「Draw a structure」を選ぶ。
  * 「Ask AI」に一言を入れて「Fill in the fields」を押し、埋まった欄と送る値をブロックごと局所クリップで撮る。
  * --after を付けると、そのあと「Draw」を押して、描いたブロック（見出しの下の「どの一言から埋めたか」の 1 行）も撮る。
  *
@@ -41,8 +41,8 @@ const model = opt("--model", "");
 const locale = opt("--locale", "en") === "ja" ? "ja" : "en";
 const L =
   locale === "ja"
-    ? { open: "Graphium を開始", title: "ノートのタイトル", place: "MCP アプリを置く", tool: "Draw a structure", ask: "AI に頼む", fill: "入力を埋める", filled: "が埋めました", draw: "描く", request: "カフェインを描いて", note: "カフェイン" }
-    : { open: "Open Graphium", title: "Note title", place: "Place an MCP App", tool: "Draw a structure", ask: "Ask AI", fill: "Fill in the fields", filled: "filled in the input", draw: "Draw", request: "Draw caffeine", note: "Caffeine" };
+    ? { open: "Graphium を開始", title: "ノートのタイトル", place: "カスタムブロック", tile: "つないだツール", tool: "Draw a structure", ask: "AI に頼む", fill: "入力を埋める", filled: "が埋めました", draw: "描く", request: "カフェインを描いて", note: "カフェイン" }
+    : { open: "Open Graphium", title: "Note title", place: "Custom block", tile: "A connected tool", tool: "Draw a structure", ask: "Ask AI", fill: "Fill in the fields", filled: "filled in the input", draw: "Draw", request: "Draw caffeine", note: "Caffeine" };
 const request = opt("--request", L.request);
 const out = resolve(opt("--out", resolve(OUTPUT_DIR, "note-tool-panel-ask.png")));
 const after = opt("--after", "");
@@ -76,13 +76,15 @@ if (await welcome.count()) {
 await page.locator(`textarea[placeholder="${L.title}"]`).first().fill(L.note);
 const editor = page.locator(".bn-editor").first();
 await editor.click();
-await page.keyboard.type("/MCP");
+await page.keyboard.type(locale === "ja" ? "/カスタム" : "/Custom");
 await page.locator(".bn-suggestion-menu").first().waitFor({ state: "visible", timeout: 10000 });
 await page.waitForTimeout(400);
 await page.keyboard.press("Enter");
 await page.getByText(L.place, { exact: true }).waitFor({ timeout: 10000 });
 
 const block = page.locator(".bn-block-content", { hasText: L.place }).first();
+// 置いた直後は作り方を選ぶタイル。「つないだツール」を押すと設定の欄（select）が開く
+await block.getByRole("button", { name: new RegExp(L.tile) }).click();
 await block.locator("select").nth(0).selectOption({ label: "chempane" });
 await page.getByText(L.tool).first().waitFor({ state: "attached", timeout: 180000 });
 await block.locator("select").nth(1).selectOption({ label: L.tool });
