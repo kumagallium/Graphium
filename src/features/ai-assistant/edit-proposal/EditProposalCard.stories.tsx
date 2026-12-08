@@ -3,12 +3,14 @@
 // - 反映済み・やめた・古い が混ざった状態（反映済みがあれば「元に戻す」）
 // - スキルへの 1 件の書き換え（「すべて反映」は出ない）
 // - 追加と削除
+// - 計算式の書き直し案をチャットの列に置いた姿（長い行で列がはみ出さない）
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { LocaleProvider } from "@/i18n";
 import type { ChatEditProposal } from "../../../lib/document-types";
 import { EditProposalCard, type EditProposalStatus } from "./EditProposalCard";
+import { EditProposalList } from "./EditProposalList";
 import type { ChartCardTable } from "./chart-style";
 
 const NOTE: ChatEditProposal = {
@@ -270,4 +272,47 @@ export const ChartStyleWithPreview: Story = {
 /** 反映済みの案は、図だけ（選び直しの欄は出ない） */
 export const NewChartAppliedWithPreview: Story = {
   render: () => <Interactive initial={NEW_CHART_BREAD} chartTables={BREAD_TABLES} initialStatuses={{ c1: "applied" }} />,
+};
+
+/** 計算ブロックの式の書き直し（長い行を含む）。チャートと同じ測定のデモ（パン作りの世界観） */
+const CALC_REWRITE: ChatEditProposal = {
+  id: "p-calc",
+  target: { kind: "note", id: "n1", title: "全粒粉 30% の食パン（2 回目）" },
+  reason: "焼成温度ごとの膨らみを、生地の水分量でそろえて比べられるようにします。",
+  changes: [
+    {
+      id: "c1",
+      op: "calc",
+      blockId: "calc-1",
+      before: [
+        "# 膨らみの比",
+        "h0 = col(\"Bake log second round with whole wheat\", \"#Height before baking/(cm)\") * 1 cm",
+        "h1 = col(\"Bake log second round with whole wheat\", \"#Height after baking/(cm)\") * 1 cm",
+        "rise = h1 / h0",
+      ].join("\n"),
+      after: JSON.stringify({
+        name: "水分量でそろえた膨らみの比",
+        source: [
+          "# 生地の水分量でそろえる。水分量は仮の値です。手元の生地に合わせて置き換えてください（この計算では温度によらず一定としています）",
+          "water = 0.72",
+          "h0 = col(\"Bake log second round with whole wheat\", \"#Height before baking/(cm)\") * 1 cm",
+          "h1 = col(\"Bake log second round with whole wheat\", \"#Height after baking/(cm)\") * 1 cm",
+          "rise_per_water = (h1 / h0) / water",
+        ].join("\n"),
+      }),
+    },
+  ],
+};
+
+/**
+ * チャットの回答の下に置いたときの姿。メッセージ列（items-start の flex 列・狭い幅）に、
+ * 実物の EditProposalList で置く。長い式の行で列が横にはみ出さないことを見る
+ */
+export const CalcRewriteInChatColumn: Story = {
+  render: () => (
+    <div data-testid="chat-column" className="flex flex-col items-start overflow-x-auto" style={{ width: 360 }}>
+      <div className="max-w-[90%] rounded-lg bg-muted px-3 py-2 text-sm">式を書き直す案です。下のカードから適用できます。</div>
+      <EditProposalList proposals={[CALC_REWRITE]} />
+    </div>
+  ),
 };
