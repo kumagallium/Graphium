@@ -204,7 +204,7 @@ These tools are available. You do not call them by name — you ask in plain lan
 | `get_media_file` <Badge type="tip" text="Added in v0.95.0" /> | Another app fetches one material's file (name, MIME type, size and, on request, the bytes) |
 | `add_material` <Badge type="tip" text="Added in v0.95.0" /> | Another app puts a file into your materials. The same content is never added twice; it gets the existing material's id back |
 | `offer_material` | "Add the photo I just attached to my materials" — the file waits in Graphium until you bring it in (see [below](#files-you-attach-in-a-chat)) |
-| `propose_chart` | "Make a chart of the bake log table" — the chart appears in the conversation; you adjust it and send it, and it waits in Graphium until you apply it (see [below](#charts-from-your-assistant)) |
+| `propose_chart` <Badge type="tip" text="Added in v0.209.0 (2026-12-08)" /> | "Make a chart of the bake log table" — the chart appears in the conversation; you adjust it and send it, and it waits in Graphium until you apply it (see [below](#charts-from-your-assistant)) |
 | `propose_note_revision` <Badge type="tip" text="Added in v0.210.0 (2026-12-08)" /> | "Fix the second paragraph of that note" — instead of a second note, a revision of that note arrives in Graphium; adopting it from the diff makes a new version of the same note (see [below](#revise-a-note-from-your-assistant)). The assistant reads the note with `get_note` and `blockIds: true` first |
 
 Search covers titles, body text, step names and labels, and works in Japanese without spaces between words — the same segmentation the app itself uses, so a query that finds something in Graphium finds it here too.
@@ -235,13 +235,16 @@ Graphium then shows the file in the lower-right corner: its name, size, which as
 - **Bring in all** appears only in **Bring in**, where every waiting file is listed; the corner shows at most two files and sends you there for the rest.
 - This works in the desktop version of Graphium. A file with the same content as an existing material is not added again.
 
-### Charts from your assistant {#charts-from-your-assistant}
+### Charts from your assistant <Badge type="tip" text="Added in v0.209.0 (2026-12-08)" /> {#charts-from-your-assistant}
 
 In clients that support MCP Apps, such as Claude Desktop, you can ask the assistant for a chart of a table in one of your notes ("plot height against time from the bake log"). The assistant calls `propose_chart`, and the chart appears right in the conversation, drawn the same way as charts in your notes.
+
+![A chart suggestion inside the conversation: "Chart for Whole wheat loaf, second bake", a line chart of Height (mm) against Time (min), the chart type buttons (Line selected), the X and Y column choices of Table 1, and a Send to Graphium button](/screenshots/chat-chart-offer-view.png)
 
 - Below the chart you can switch the type (**Line**, **Scatter**, **Bar**, **Histogram**, **Box plot**) and the X and Y columns, as on the chat's chart cards in Graphium.
 - Press **Send to Graphium** when it looks right. Nothing is added to the note yet: the chart waits under **Chart suggestions** in **Bring in**, and the count next to **Bring in** in the sidebar goes up.
 - There it shows as the same card as the chat's [New chart](/ai-chat-and-ask#asking-for-a-new-chart) suggestions, with the chart drawn. You can still adjust the type and columns, then **Apply** it (it goes right after the table it reads) or **Skip** it. Finer changes — axes, legend, colors — are made in the note's chart afterwards.
+  ![Chart suggestions (1) in Bring in: a New chart card for the note Whole wheat loaf, second bake, marked "Chart suggested from Claude", with the scatter chart of Oven (°C) against Time (min), the chart type and column choices, and Skip and Apply buttons](/screenshots/chat-chart-offer-inbox.png)
 
 A few things to know:
 
