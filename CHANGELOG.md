@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.209.0](https://github.com/kumagallium/Graphium/compare/v0.208.1...v0.209.0) - 2026-12-08
+
+- [docs] Manual: badge and roadmap row for writing the export to a folder (v0.208.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2212
+- [feat] Refine the custom block: caption row, tile chooser, default look, and asking AI from the block by @kumagallium in https://github.com/kumagallium/Graphium/pull/2215
+- [feat] Let an assistant suggest a chart over MCP, shown in the conversation and applied in Graphium by @kumagallium in https://github.com/kumagallium/Graphium/pull/2213
+
 ## [v0.208.1](https://github.com/kumagallium/Graphium/compare/v0.208.0...v0.208.1) - 2026-12-08
 
 - [fix] Record a revision when saving from the side peek by @kumagallium in https://github.com/kumagallium/Graphium/pull/2210

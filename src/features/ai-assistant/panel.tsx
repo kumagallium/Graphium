@@ -16,7 +16,7 @@ import { EditProposalList } from "./edit-proposal/EditProposalList";
 import { McpAppPanel } from "../mcp-apps/McpAppPanel";
 import { KeepPanelButton } from "../mcp-apps/KeepPanelButton";
 import { ChatMermaid } from "../diagram/ChatMermaid";
-import { ChatHtmlPreview, type KeepHtmlKind } from "../html-preview/ChatHtmlPreview";
+import { ChatHtmlPreview, type HtmlReplaceHandlers, type KeepHtmlKind } from "../html-preview/ChatHtmlPreview";
 import { htmlSourceFromPreChildren } from "../html-preview/html-preview";
 import { firstHeadingOf, mermaidSourceFromPreChildren } from "../diagram/chat-mermaid";
 import { composeIntoInput } from "../mcp-apps/panel-message";
@@ -59,6 +59,8 @@ export type AttachedNote = {
   kind?: "asset";
   /** 素材の MediaType（kind==="asset" のとき）。チップのアイコン表示と本文解決に使う。 */
   assetType?: string;
+  /** 自作の HTML の素材を、中身ごと AI に渡す添付（「AI に直してもらう」だけが立てる） */
+  htmlSource?: boolean;
 };
 
 type AiAssistantPanelProps = {
@@ -121,6 +123,14 @@ type AiAssistantPanelProps = {
    */
   pendingAttachment?: AttachedNote | null;
   onPendingAttachmentConsumed?: () => void;
+  /** ノートの同じ名前のカスタムブロックを、回答の HTML で置き換える（ノートの横のチャットだけが渡す） */
+  htmlReplace?: HtmlReplaceHandlers;
+  /**
+   * 外部（カスタムブロックの「チャットで頼む」）から入力欄に書き出しの文を入れる。送信はしない。
+   * 入力欄に文字があれば上書きせず、空のときだけ入れる。入れたら onPendingDraftConsumed で親に消費を通知する
+   */
+  pendingDraft?: string | null;
+  onPendingDraftConsumed?: () => void;
 };
 
 export function AiAssistantPanel({
@@ -144,6 +154,9 @@ export function AiAssistantPanel({
   onKeepHtml,
   pendingAttachment,
   onPendingAttachmentConsumed,
+  htmlReplace,
+  pendingDraft,
+  onPendingDraftConsumed,
 }: AiAssistantPanelProps) {
   const {
     messages, loading, error, parkChat,
@@ -293,6 +306,21 @@ export function AiAssistantPanel({
     );
     onPendingAttachmentConsumed?.();
   }, [pendingAttachment, onPendingAttachmentConsumed]);
+
+  // カスタムブロックの「チャットで頼む」からの書き出しの文。空のときだけ入れて、送らずに入力欄へフォーカスする
+  useEffect(() => {
+    if (!pendingDraft) return;
+    setInput((cur) => (cur.trim() === "" ? pendingDraft : cur));
+    // チャット一覧を見ているときは入力欄が無いので、一覧を閉じて今のチャットの入力欄を出す
+    setShowChatList(false);
+    requestAnimationFrame(() => {
+      const el = textareaRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+    });
+    onPendingDraftConsumed?.();
+  }, [pendingDraft, onPendingDraftConsumed]);
 
   const openAiSettings = useCallback(() => {
     window.dispatchEvent(new CustomEvent("graphium-open-settings", { detail: { tab: "ai" } }));
@@ -563,6 +591,7 @@ export function AiAssistantPanel({
                 onKeepAppPanel={onKeepAppPanel}
                 onKeepDiagram={onKeepDiagram}
                 onKeepHtml={onKeepHtml}
+                htmlReplace={htmlReplace}
                 streaming={loading && i === messages.length - 1}
                 onReplace={canReplace ? onReplaceBlocks : undefined}
                 onEditResend={
@@ -839,6 +868,7 @@ export function ChatBubble({
   onKeepDiagram,
   onKeepHtml,
   keepHtmlKind,
+  htmlReplace,
   streaming,
 }: {
   message: ChatMessage;
@@ -848,6 +878,8 @@ export function ChatBubble({
   onKeepHtml?: (source: string, title: string | null) => Promise<void>;
   /** 残す先の言い方: "note"（ノートに残す。既定）／"newNote"（新しいノートに。ノートなしのチャット） */
   keepHtmlKind?: KeepHtmlKind;
+  /** 同じ名前のカスタムブロックの置き換え（ノートの横のチャットだけ。渡さなければ出さない） */
+  htmlReplace?: HtmlReplaceHandlers;
   /** この回答がまだ書き終わっていない（Mermaid はコードのまま出し、書き終わってから図にする） */
   streaming?: boolean;
   /** MCP Apps のパネルから来たメッセージを、この画面の入力欄に入れる（無い画面ではパネルへエラーを返す） */
@@ -891,8 +923,9 @@ export function ChatBubble({
         htmlPreviews: !streaming && message.role === "assistant",
         onKeepHtml: onKeepHtml ? (source) => onKeepHtml(source, keepTitle) : undefined,
         keepHtmlKind,
+        htmlReplace,
       }),
-    [sourceLinks, streaming, message.role, onKeepDiagram, onKeepHtml, keepHtmlKind, keepTitle],
+    [sourceLinks, streaming, message.role, onKeepDiagram, onKeepHtml, keepHtmlKind, htmlReplace, keepTitle],
   );
   const isUser = message.role === "user";
   const hasMakeKnowledge = !!onGenerateKnowledgeCandidates;
@@ -1570,6 +1603,8 @@ export function buildMarkdownComponents(
     /** 動かした HTML をノートに残す。渡さなければボタンを出さない */
     onKeepHtml?: (source: string) => Promise<void>;
     keepHtmlKind?: KeepHtmlKind;
+    /** 同じ名前のカスタムブロックの置き換え。渡さなければ出さない */
+    htmlReplace?: HtmlReplaceHandlers;
   } = {},
 ): Components {
   const proc = (children: ReactNode) => processChildren(children, handlers);
@@ -1605,7 +1640,7 @@ export function buildMarkdownComponents(
       const mermaid = options.diagrams ? mermaidSourceFromPreChildren(children) : null;
       if (mermaid !== null) return <ChatMermaid source={mermaid} onKeep={options.onKeepDiagram} />;
       const html = options.htmlPreviews ? htmlSourceFromPreChildren(children) : null;
-      if (html !== null) return <ChatHtmlPreview source={html} onKeep={options.onKeepHtml} keepKind={options.keepHtmlKind} />;
+      if (html !== null) return <ChatHtmlPreview source={html} onKeep={options.onKeepHtml} keepKind={options.keepHtmlKind} replace={options.htmlReplace} />;
       return <pre className="my-1.5 p-2 rounded bg-background/60 text-xs font-mono overflow-x-auto">{children}</pre>;
     },
     a: ({ children, href }) => (

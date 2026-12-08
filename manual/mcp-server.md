@@ -204,6 +204,7 @@ These tools are available. You do not call them by name — you ask in plain lan
 | `get_media_file` <Badge type="tip" text="Added in v0.95.0" /> | Another app fetches one material's file (name, MIME type, size and, on request, the bytes) |
 | `add_material` <Badge type="tip" text="Added in v0.95.0" /> | Another app puts a file into your materials. The same content is never added twice; it gets the existing material's id back |
 | `offer_material` | "Add the photo I just attached to my materials" — the file waits in Graphium until you bring it in (see [below](#files-you-attach-in-a-chat)) |
+| `propose_chart` | "Make a chart of the bake log table" — the chart appears in the conversation; you adjust it and send it, and it waits in Graphium until you apply it (see [below](#charts-from-your-assistant)) |
 
 Search covers titles, body text, step names and labels, and works in Japanese without spaces between words — the same segmentation the app itself uses, so a query that finds something in Graphium finds it here too.
 
@@ -232,6 +233,22 @@ Graphium then shows the file in the lower-right corner: its name, size, which as
 - Graphium copies the file when it is offered, so a temporary file (such as a screenshot) can still be brought in after the original is gone. The copy is kept in your Graphium folder (`appdata`) until you choose, and removed after 14 days if you don't. If your Graphium folder is in a synced folder (iCloud Drive, OneDrive, a NAS), the waiting copy is synced too.
 - **Bring in all** appears only in **Bring in**, where every waiting file is listed; the corner shows at most two files and sends you there for the rest.
 - This works in the desktop version of Graphium. A file with the same content as an existing material is not added again.
+
+### Charts from your assistant {#charts-from-your-assistant}
+
+In clients that support MCP Apps, such as Claude Desktop, you can ask the assistant for a chart of a table in one of your notes ("plot height against time from the bake log"). The assistant calls `propose_chart`, and the chart appears right in the conversation, drawn the same way as charts in your notes.
+
+- Below the chart you can switch the type (**Line**, **Scatter**, **Bar**, **Histogram**, **Box plot**) and the X and Y columns, as on the chat's chart cards in Graphium.
+- Press **Send to Graphium** when it looks right. Nothing is added to the note yet: the chart waits under **Chart suggestions** in **Bring in**, and the count next to **Bring in** in the sidebar goes up.
+- There it shows as the same card as the chat's [New chart](/ai-chat-and-ask#asking-for-a-new-chart) suggestions, with the chart drawn. You can still adjust the type and columns, then **Apply** it (it goes right after the table it reads) or **Skip** it. Finer changes — axes, legend, colors — are made in the note's chart afterwards.
+
+A few things to know:
+
+- The assistant can only use tables written in the note (table blocks). Data tables that read a CSV material, and tables in other notes, are not available this way.
+- The assistant picks the table by its number in the note and the columns by their exact headings. If it gets one wrong, Graphium answers with the note's tables and columns so it can try again.
+- What is sent is only which table and columns to plot and the chart type. Titles, colors and other settings are not taken from the assistant.
+- A suggestion you don't choose is removed after 14 days. This works in the desktop version of Graphium.
+- Clients without MCP Apps support (Claude Code, Codex and others) can't show the chart. Ask for the chart in Graphium's own chat instead.
 
 ### `create_note`: formulas, superscript and subscript
 

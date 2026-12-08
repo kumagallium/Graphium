@@ -89,6 +89,8 @@ const EXPECTED_TOOLS = [
   "show_note", "note_preview",
   // グラフ（手順の流れ・来歴・全体グラフ）と、全体グラフの画面だけが呼ぶ道具
   "show_steps", "show_lineage", "show_knowledge_graph", "graph_activity", "graph_payload",
+  // ノートの表からチャートの案を出し、画面で調整して Graphium の受け取り待ちへ送る（ノートは書き換えない）
+  "propose_chart", "chart_preview", "chart_offer_submit",
 ];
 
 // --app-bundle: デスクトップ版に同梱する形（bundle-mcp.mjs --app）を、リポジトリの外に写して起動する。

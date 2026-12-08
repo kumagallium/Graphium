@@ -14,6 +14,7 @@
 
 import { createReactBlockSpec } from "@blocknote/react";
 import { useContext, useEffect, useMemo, useState } from "react";
+import { SlidersHorizontal } from "lucide-react";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { getLatestMediaIndex } from "../../features/asset-browser/media-index";
 import { McpAppPanel, McpAppPanelNotice, type PanelUnavailable } from "../../features/mcp-apps/McpAppPanel";
@@ -30,8 +31,9 @@ import { McpAppSetup, type McpAppSetupDeps } from "./setup";
 import { collectNoteTables } from "./table-columns";
 import { setMcpAppSnapshotUrlResolver } from "./to-markdown";
 import { McpAppAutoLoadContext } from "./auto-load";
-import { HtmlBlockView, HtmlSourcePicker } from "./html-source";
-import { McpAppBlockGate, McpAppExtractButton, snapshotEntry } from "./block-parts";
+import { HtmlBlockView } from "./html-source";
+import { CAPTION_ICON_BUTTON, CUSTOM_BLOCK_FRAME, CustomBlockCaption, McpAppBlockGate, McpAppExtractButton, snapshotEntry } from "./block-parts";
+import { CustomBlockSetupTiles } from "./setup-tiles";
 
 // ストーリー・既存の呼び出し元向けに、分けた部品もここから出す
 export { McpAppBlockGate, McpAppExtractButton };
@@ -189,25 +191,31 @@ export function McpAppBlockView({
         </div>
       );
     }
+    const setup = (
+      <McpAppSetup
+        deps={setupDeps ?? liveSetupDeps(editor)}
+        initial={panel ? { server: panel.server, tool: panel.tool, input: panel.input } : undefined}
+        onDone={async (next, extra) => {
+          // 静止画は素材に保存して id を持つ（保存先を持たないエディタでは静止画なしで残す）
+          const blockProps = await buildMcpAppBlockProps(next, getMcpAppUploadCallback(editor));
+          if (!editor || !blockId) throw new Error("editor is not ready");
+          // AI に埋めてもらわずに描き直したときは、前の記録を消す（記録は今の入力についてだけ）
+          const aiFill = extra?.aiFill ? stringifyAiFill(extra.aiFill) : "";
+          editor.updateBlock(blockId, { type: "mcpApp", props: { ...blockProps, aiFill } });
+          setEditing(false);
+        }}
+        onCancel={panel && editing ? () => setEditing(false) : undefined}
+      />
+    );
+    // 置いた直後（まだ何も選んでいない）は、作り方を選ぶタイル（AI に作ってもらう・自作の HTML・つないだツール）
+    if (serverEmpty) {
+      return <CustomBlockSetupTiles editor={editor} blockId={blockId!} toolSetup={setup} />;
+    }
+    // 入力を変えるとき（サーバーが入っている）は、タイルを出さず設定の欄を直接出す
     return (
-      <div className="w-full rounded-md border border-border p-2" contentEditable={false}>
-        {/* 置いた直後（まだ何も選んでいない）は、自作の HTML も選べる */}
-        {serverEmpty && <HtmlSourcePicker editor={editor} blockId={blockId!} />}
-        <div className="mb-1 text-xs text-muted-foreground">{t("mcpApp.setup.title")}</div>
-        <McpAppSetup
-          deps={setupDeps ?? liveSetupDeps(editor)}
-          initial={panel ? { server: panel.server, tool: panel.tool, input: panel.input } : undefined}
-          onDone={async (next, extra) => {
-            // 静止画は素材に保存して id を持つ（保存先を持たないエディタでは静止画なしで残す）
-            const blockProps = await buildMcpAppBlockProps(next, getMcpAppUploadCallback(editor));
-            if (!editor || !blockId) throw new Error("editor is not ready");
-            // AI に埋めてもらわずに描き直したときは、前の記録を消す（記録は今の入力についてだけ）
-            const aiFill = extra?.aiFill ? stringifyAiFill(extra.aiFill) : "";
-            editor.updateBlock(blockId, { type: "mcpApp", props: { ...blockProps, aiFill } });
-            setEditing(false);
-          }}
-          onCancel={panel && editing ? () => setEditing(false) : undefined}
-        />
+      <div className="w-full" contentEditable={false}>
+        {panel && <CustomBlockCaption kind="tool" name={panel.tool} label={panel.server} />}
+        <div className={CUSTOM_BLOCK_FRAME}>{setup}</div>
       </div>
     );
   }
@@ -223,33 +231,41 @@ export function McpAppBlockView({
   if (!autoLoad && !opened) {
     return <McpAppBlockGate server={panel.server} tool={panel.tool} input={panel.input} onOpen={() => setOpened(true)} />;
   }
+  const changeLabel = t("mcpApp.changeInput");
   return (
-    <div className="w-full rounded-md border border-border p-2" contentEditable={false}>
-      <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-        <span>
-          {panel.server} · {panel.tool}
-        </span>
+    <div className="w-full" contentEditable={false}>
+      <CustomBlockCaption kind="tool" name={panel.tool} label={panel.server}>
+        {canSetup && <McpAppExtractButton props={props} tool={panel.tool} editor={editor} blockId={blockId!} />}
         {canSetup && (
-          <button type="button" onClick={() => setEditing(true)} className="underline hover:text-foreground">
-            {t("mcpApp.changeInput")}
+          <button
+            type="button"
+            onClick={() => setEditing(true)}
+            aria-label={changeLabel}
+            data-tooltip={changeLabel}
+            className={CAPTION_ICON_BUTTON}
+            data-test="mcpAppChangeInput"
+          >
+            <SlidersHorizontal size={11} strokeWidth={2} />
           </button>
         )}
-        {canSetup && <McpAppExtractButton props={props} tool={panel.tool} editor={editor} blockId={blockId!} />}
+      </CustomBlockCaption>
+      <div className={CUSTOM_BLOCK_FRAME}>
+        {aiFill && <McpAppAiFillNote fill={aiFill} />}
+        <McpAppPanel
+          fill
+          panel={panel}
+          renderUnavailable={(reason) => (
+            // 静止画が無くても入力は添える（サーバーが無くても、何を描いたブロックかが読める）
+            <McpAppBlockFallback
+              server={panel.server}
+              tool={panel.tool}
+              reason={reason}
+              input={panel.input}
+              snapshotFileId={snapshotFileId || undefined}
+            />
+          )}
+        />
       </div>
-      {aiFill && <McpAppAiFillNote fill={aiFill} />}
-      <McpAppPanel
-        panel={panel}
-        renderUnavailable={(reason) => (
-          // 静止画が無くても入力は添える（サーバーが無くても、何を描いたブロックかが読める）
-          <McpAppBlockFallback
-            server={panel.server}
-            tool={panel.tool}
-            reason={reason}
-            input={panel.input}
-            snapshotFileId={snapshotFileId || undefined}
-          />
-        )}
-      />
     </div>
   );
 }
