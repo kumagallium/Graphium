@@ -16,6 +16,8 @@ import { BrandLockup } from "../ui/brand-lockup";
 import { StandaloneChatNav } from "../features/standalone-chat/StandaloneChatNav";
 import { FolderTree } from "../features/note-context/FolderTree";
 import { CollapsibleSection } from "./CollapsibleSection";
+import { StepsHubView } from "../features/network-graph/StepsHubView";
+import { NOTE_INDEX as STEPS_NOTE_INDEX, PROCESS_INDEX as STEPS_PROCESS_INDEX } from "../features/network-graph/StepsHubView.fixtures";
 import { type RecentNote } from "../features/navigation";
 import type { GraphiumIndex } from "../features/navigation/index-file";
 import type { MediaIndex, MediaType } from "../features/asset-browser";
@@ -1601,4 +1603,77 @@ export const NotesFirstLowHeight: Story = {
   parameters: { viewport: { options: LOW_HEIGHT_VIEWPORTS } },
   globals: { viewport: { value: "win150", isRotated: false } },
   render: () => notesFirstColumns("calc(100vh - 80px)"),
+};
+
+// ── ラベルをステップに畳む（提案・2026-12-08） ──
+//
+// 指摘: ラベルの中身は測定方法や材料など一般化した名詞で、ノートのタブに独立した節として
+// 置くと違和感がある。使う頻度のわりに開くと場所を取る。
+// 確かめたこと: ラベルの節に並ぶのはステップとその中身（インプット・ツール・パラメータ・
+// アウトプット）だけ。「ステップ」は流れの入口とラベルの中の行の 2 か所に出ていた。
+// 案: 左ナビからラベルの節を外し、ステップの画面の上のチップ（流れ | ステップ | インプット …）に畳む。
+// 素材へは移さない（素材は取り込んだ出どころで、ラベルの値はノートのステップに書いたこと）。
+export const LabelsInStepsComparison: Story = {
+  name: "ラベルをステップに畳む（今 vs 案）",
+  render: () => (
+    <WithFoldersOnlyOpen>
+      <div className="flex gap-6 p-4 overflow-x-auto" style={{ fontFamily: "'Inter', system-ui, sans-serif" }}>
+        {([
+          { label: "今: ラベルの節がノートのタブにある（開いた姿）", inSteps: false },
+          { label: "案: ラベルの節を外す。入口はステップの 1 つ", inSteps: true },
+        ] as const).map(({ label, inSteps }, i) => (
+          <div key={i} className="shrink-0" style={{ width: 256 }}>
+            <div className="text-xs text-muted-foreground mb-1" style={{ minHeight: 40 }}>{label}</div>
+            <div className="border border-sidebar-border rounded-lg overflow-hidden flex" style={{ width: 256, height: 780 }}>
+              <WithLabelsOpen open={!inSteps}>
+                <FileSidebar
+                  {...NOTES_FIRST_PROPS}
+                  labelsInSteps={inSteps}
+                  chatNav={<StandaloneChatNav chats={TABS_CHAT_SUMMARIES} activeChatId="c1" onSelect={() => {}} onNew={() => {}} />}
+                />
+              </WithLabelsOpen>
+            </div>
+          </div>
+        ))}
+      </div>
+    </WithFoldersOnlyOpen>
+  ),
+};
+
+/** ラベルの節の開閉の保存値を、描画前に入れておく（比較で「開いた姿」を見せるため） */
+function WithLabelsOpen({ open, children }: { open: boolean; children: ReactNode }) {
+  try {
+    // 案の列ではラベルの節を出さないので、保存値は触らない
+    if (open) localStorage.setItem("graphium-sidebar-section:labels", "1");
+  } catch {
+    /* ignore */
+  }
+  return <>{children}</>;
+}
+
+// 画面全体に入った姿: 左ナビ（案）でステップを押した後
+export const LabelsInStepsFullScreen: Story = {
+  name: "ラベルをステップに畳む: 画面全体（インプットを開いた姿）",
+  render: () => (
+    <WithFoldersOnlyOpen>
+      <div className="flex" style={{ height: 720, width: 1440, fontFamily: "'Inter', system-ui, sans-serif" }}>
+        <div className="flex border-r border-sidebar-border" style={{ width: 256 }}>
+          <FileSidebar
+            {...NOTES_FIRST_PROPS}
+            labelsInSteps
+            processGalleryActive
+            chatNav={<StandaloneChatNav chats={TABS_CHAT_SUMMARIES} activeChatId="c1" onSelect={() => {}} onNew={() => {}} />}
+          />
+        </div>
+        <StepsHubView
+          processIndex={STEPS_PROCESS_INDEX}
+          noteIndex={STEPS_NOTE_INDEX}
+          initialKind="material"
+          onBack={() => {}}
+          onNavigateNote={() => {}}
+          onForkProcess={async () => "forked"}
+        />
+      </div>
+    </WithFoldersOnlyOpen>
+  ),
 };

@@ -171,16 +171,40 @@ describe("FileSidebar のタブ", () => {
     expect(screen.getByRole("tab", { name: /ノート|Notes/ }).getAttribute("aria-selected")).toBe("true");
   });
 
-  it("ラベルの節は最初は畳まれていて、保存された開閉があればそれに従う", () => {
+  it("ラベルの節は左ナビに出さない（ステップの画面のタブに畳んだ）", () => {
     const noteIndex = {
       notes: [{ noteId: "n1", title: "Baguette", labels: [{ label: "material", preview: "flour" }] }],
     } as unknown as FileSidebarProps["noteIndex"];
-    const { unmount } = renderSidebar({ noteIndex, onSelectFolder: () => {} });
+    renderSidebar({ noteIndex, onSelectFolder: () => {}, onShowProcessGallery: () => {} });
+    expect(screen.queryByText(/^ラベル$|^Labels$/)).toBeNull();
+  });
+
+  it("手順が無くてもラベルがあればステップの行を出す（ラベルの一覧に辿り着けるように）", () => {
+    const noteIndex = {
+      notes: [{ noteId: "n1", title: "Baguette", labels: [{ label: "material", preview: "flour" }] }],
+    } as unknown as FileSidebarProps["noteIndex"];
+    const onShowProcessGallery = vi.fn();
+    renderSidebar({ noteIndex, onShowProcessGallery, processCount: 0 });
+    fireEvent.click(within(screen.getByRole("tabpanel")).getByRole("button", { name: /^(ステップ|Steps)/ }));
+    expect(onShowProcessGallery).toHaveBeenCalledTimes(1);
+  });
+
+  it("ラベルの種類を開いているあいだも、ステップの行を選択中に見せる", () => {
+    renderSidebar({ onShowProcessGallery: () => {}, processCount: 2, activeLabel: "material" });
+    const row = within(screen.getByRole("tabpanel")).getByRole("button", { name: /^(ステップ|Steps)/ });
+    expect(row.className).toContain("font-semibold");
+  });
+
+  it("labelsInSteps=false（比較用）ではラベルの節を出し、最初は畳まれている", () => {
+    const noteIndex = {
+      notes: [{ noteId: "n1", title: "Baguette", labels: [{ label: "material", preview: "flour" }] }],
+    } as unknown as FileSidebarProps["noteIndex"];
+    const { unmount } = renderSidebar({ noteIndex, onSelectFolder: () => {}, labelsInSteps: false });
     const header = () => screen.getByText(/^ラベル$|^Labels$/).closest("button")!;
     expect(header().getAttribute("aria-expanded")).toBe("false");
     unmount();
     localStorage.setItem("graphium-sidebar-section:labels", "1");
-    renderSidebar({ noteIndex, onSelectFolder: () => {} });
+    renderSidebar({ noteIndex, onSelectFolder: () => {}, labelsInSteps: false });
     expect(header().getAttribute("aria-expanded")).toBe("true");
   });
 
@@ -412,12 +436,13 @@ describe("FileSidebar のタブ", () => {
       .getAllByRole("button")
       .map((b) => b.textContent ?? "");
 
-  it("共有の側のノートのタブは自分の側と同じ順（ノート・提案・ステップ・テンプレート・ラベル）で並ぶ", () => {
+  it("共有の側のノートのタブは自分の側と同じ順（ノート・提案・ステップ・テンプレート）で並ぶ", () => {
+    // ラベルはステップの画面のタブに畳んだので、共有の側にも行を出さない
     renderSidebar({ onShowSharedLibrary: () => {} });
     fireEvent.click(screen.getByRole("radio", { name: /^(共有|Shared)$/ }));
     const names = sharedRowNames();
-    expect(names).toHaveLength(5);
-    const order = [/^(ノート|Notes)$/, /提案|Proposals/, /^(ステップ|Steps)/, /テンプレート|Templates/, /ラベル|Labels/];
+    expect(names).toHaveLength(4);
+    const order = [/^(ノート|Notes)$/, /提案|Proposals/, /^(ステップ|Steps)/, /テンプレート|Templates/];
     order.forEach((re, i) => expect(names[i]).toMatch(re));
   });
 
@@ -468,12 +493,12 @@ describe("FileSidebar のタブ", () => {
     const rows = within(screen.getByRole("tabpanel")).getAllByRole("button");
     const noteRow = rows.find((b) => /^(ノート|Notes)\d*$/.test(b.textContent ?? ""))!;
     const templateRow = rows.find((b) => /テンプレート|Templates/.test(b.textContent ?? ""))!;
-    const labelsRow = rows.find((b) => /ラベル|Labels/.test(b.textContent ?? ""))!;
+    const processRow = rows.find((b) => /^(ステップ|Steps)/.test(b.textContent ?? ""))!;
     expect(noteRow.className).toContain("font-semibold");
     expect(templateRow.className).not.toContain("font-semibold");
     expect(noteRow.textContent).toContain("3");
     expect(templateRow.textContent).toContain("5");
-    expect(labelsRow.textContent).not.toMatch(/\d/);
+    expect(processRow.textContent).not.toMatch(/\d/);
   });
 
   it("共有フォルダが 2 件以上のときだけ「共有フォルダ」の節に「すべて」と各フォルダの行が出て、押すと共有先つきで呼ばれる", () => {
@@ -636,9 +661,9 @@ describe("FileSidebar のタブ", () => {
   const follows = (a: Element, b: Element) =>
     !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 
-  it("ノートのタブは「すべてのノート」の行が先頭で、行（メモ・プロセス・テンプレート）→ ラベル → フォルダの順に並ぶ", () => {
-    // 主役が先頭。押すと画面が開く行が先、開閉する見出しが後。ラベルは数行で長さが決まっているので、
-    // 伸びるフォルダの一覧より前（フォルダの下に置くと押し出されて見えなくなる）
+  it("ノートのタブは「すべてのノート」の行が先頭で、行（メモ・ステップ・テンプレート）→ フォルダの順に並ぶ", () => {
+    // 主役が先頭。押すと画面が開く行が先、開閉する見出し（フォルダ）が後。
+    // ラベルはステップの画面のタブに畳んだので、左ナビには出ない
     renderSidebar({
       noteIndex: LABELED_INDEX,
       onSelectFolder: () => {},
@@ -654,7 +679,6 @@ describe("FileSidebar のタブ", () => {
       panel.getByRole("button", { name: /^(メモ|Memos)/ }),
       panel.getByRole("button", { name: /^(ステップ|Steps)/ }),
       panel.getByRole("button", { name: /テンプレート|Templates/ }),
-      panel.getByText(/^ラベル$|^Labels$/),
       panel.getByText(/^フォルダ$|^Folders$/),
     ];
     for (let i = 0; i < order.length - 1; i++) expect(follows(order[i], order[i + 1])).toBe(true);

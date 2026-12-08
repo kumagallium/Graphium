@@ -235,3 +235,85 @@ describe("rewriteMaterialLinks", () => {
     );
   });
 });
+
+// ── place（書き出し先へ直接置く。フォルダへの書き出し用）──
+
+describe("collectMaterialFiles with place", () => {
+  const pdfs = Array.from({ length: 5 }, (_, i) => media(`m${i}`, { name: `m${i}.pdf`, type: "pdf" }));
+  const docsPlace: Record<string, GraphiumDocument> = { n: note("置く", pdfs.map((m) => m.fileId)) };
+  const run = (materials: MaterialReader) =>
+    buildProvZipFiles(["n"], async (id) => docsPlace[id], { noteIndex: null, mediaIndex: pdfs }, new Date(), { materials });
+
+  it("上限を超える合計でも全部置き、binaries は空で、row.file は place が返した名前になる", async () => {
+    let readBytesCalls = 0;
+    const out = await run({
+      async readBytes() {
+        readBytesCalls++;
+        return undefined;
+      },
+      // 1 件 200 MB（これまでの 1 件の上限 100 MB を超える）
+      async place(entry, base) {
+        return { file: `materials/${base}.placed`, bytes: 200 * 1024 * 1024 + entry.fileId.length };
+      },
+    });
+    expect(readBytesCalls).toBe(0);
+    expect(out.binaries.size).toBe(0);
+    expect(out.materials).toBe(5);
+    expect(out.skippedMaterials).toBe(0);
+    expect(out.placedBytes).toBe(5 * (200 * 1024 * 1024 + 2));
+    const index = JSON.parse(out.files.get(PROV_ZIP_INDEX)!);
+    const files = index["@graph"].map((n: Record<string, unknown>) => n["graphium:file"]).filter((f: string) => f?.startsWith("materials/")).sort();
+    expect(files).toEqual(["m0", "m1", "m2", "m3", "m4"].map((b) => `materials/${b}.placed`));
+  });
+
+  it("置けなかった素材は not-read で、入れた数に数えない", async () => {
+    const out = await run({
+      async readBytes() {
+        return undefined;
+      },
+      async place(entry, base) {
+        return entry.fileId === "m2" ? undefined : { file: `materials/${base}.pdf`, bytes: 1 };
+      },
+    });
+    expect(out.materials).toBe(4);
+    expect(out.skippedMaterials).toBe(1);
+    const index = JSON.parse(out.files.get(PROV_ZIP_INDEX)!);
+    const m2 = index["@graph"].find((n: Record<string, unknown>) => n["graphium:fileId"] === "m2");
+    expect(m2["graphium:notIncluded"]).toBe("not-read");
+  });
+
+  it("place が例外を投げても not-read にして続ける", async () => {
+    const out = await run({
+      async readBytes() {
+        return undefined;
+      },
+      async place() {
+        throw new Error("boom");
+      },
+    });
+    expect(out.materials).toBe(0);
+    expect(out.skippedMaterials).toBe(5);
+  });
+
+  it("Markdown の素材リンクは place が返した名前を指す", async () => {
+    const out = await buildProvZipFiles(["n"], async (id) => docsPlace[id], { noteIndex: null, mediaIndex: pdfs }, new Date(), {
+      materials: {
+        async readBytes() {
+          return undefined;
+        },
+        async place(_e, base) {
+          return { file: `materials/${base}.pdf`, bytes: 1 };
+        },
+      },
+      markdown: async () => "![x](file-media://m0)",
+    });
+    expect([...out.files.values()].some((v) => v.includes("../materials/m0.pdf"))).toBe(true);
+  });
+
+  it("place が無いときは今までどおり（binaries に入り、placedBytes は 0）", async () => {
+    const out = await run(reader());
+    expect(out.placedBytes).toBe(0);
+    expect(out.binaries.size).toBe(5);
+    expect(out.materials).toBe(5);
+  });
+});

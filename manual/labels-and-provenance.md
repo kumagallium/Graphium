@@ -419,7 +419,7 @@ Labels and links also feed graphs that span your whole workspace:
 
   ![The Global Graph in Islands layout: topics sized by reach, claims and insights gathered around them, related topics grouped into islands](/screenshots/global-graph-islands_en.png)
 - **Activity graph editor** — the **Steps (only)** view described [above](#the-provenance-graph-panel), where the step order itself can be rewired by dragging.
-- **Step list** — in the sidebar under **Steps**: the flow each note describes, listed side by side (see [Step list](#process-list) below).
+- **Step list** — in the sidebar under **Steps**: the flow each note describes, listed side by side, and the labeled items by kind (see [Step list](#process-list) below).
 
 ## Arranging graphs by hand <Badge type="tip" text="Added in v0.43.0 (2026-08-25)" /> {#arranging-graphs-by-hand}
 
@@ -437,6 +437,8 @@ In the Steps view, grabbing the middle of a card moves it; the small ports at th
 ## Step list <Badge type="tip" text="Added in v0.40.0 (2026-08-20)" /> {#process-list}
 
 **Steps** in the sidebar lists the flow each note describes, side by side.
+
+<Badge type="tip" text="Changed in v0.207.1 (2026-12-08)" /> Tabs under the **Steps** title switch how you look at the steps: **Flows** (the list below, open at first), then one tab per kind of label — **Step**, **Input**, **Tool**, **Parameter**, **Output** — each with its count. A label tab lists what you labeled across all notes, one row per name, with how many notes use it; press a row to see those notes. The tabs follow the order you read a step in, not their counts, so they stay where they are as notes are added. A kind no note uses yet has no tab. These lists used to be a **Labels** section in the left nav; they live here now because they are the same steps seen another way.
 
 ![The step list, with the steps of the selected note drawn beside it](/screenshots/process-list.png)
 

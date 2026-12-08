@@ -23,6 +23,7 @@ import {
   type BulkProvContext,
   type BulkProvEntries,
 } from "../prov-export/bulk-export";
+import { runFolderExport } from "./folder-output";
 import type { MaterialReader } from "../prov-export/bulk-materials";
 import type { KnowledgeSource } from "../prov-export/bulk-knowledge";
 import type { GraphiumDocument } from "../../lib/document-types";
@@ -40,6 +41,8 @@ export type BundleOptions = {
   /** ナレッジのページ（AI がまとめたページ）。Markdown か来歴のどちらかが選ばれているときだけ意味を持つ */
   knowledge: boolean;
   materials: boolean;
+  /** 保存の形。"folder" はデスクトップ版だけ（素材の大きさに上限が無い）。無ければ "zip" */
+  output?: "zip" | "folder";
 };
 
 export type BundleProgress = BulkProgress;
@@ -57,6 +60,10 @@ export type BundleResult = {
   materialBytes: number;
   /** 入れられなかった素材の数（リンクした素材・大きすぎる・読めない。Web のブックマークは数えない） */
   skippedMaterials: number;
+  /** フォルダ選択をやめたので何もしなかった（画面は何も表示しない） */
+  cancelled?: boolean;
+  /** フォルダへ書き出したときの、作ったフォルダの名前（場所は返さない） */
+  folderName?: string;
 };
 
 /** yyyymmdd 形式の日付（zip ファイル名用） */
@@ -215,15 +222,40 @@ export async function exportBundle(
   // ナレッジは Markdown か来歴のどちらかが選ばれているときだけ意味を持つ
   const knowledge =
     options.knowledge && (options.markdown || options.prov) ? await knowledgeSourceFor(provider, target, ctx.noteIndex, onProgress) : undefined;
-  const result = await buildProvZipFiles(noteIds, (id) => provider.loadFile(id), ctx, new Date(), {
-    prov: options.prov,
-    ...(knowledge ? { knowledge } : {}),
-    ...(options.markdown
-      ? { markdown: async (doc, title) => buildMarkdownFileContent(title, await graphiumDocToMarkdown(doc)) }
-      : {}),
-    ...(options.materials ? { materials: materialReaderFor(provider) } : {}),
-    onProgress,
-  });
+  const build = (materials?: MaterialReader) =>
+    buildProvZipFiles(noteIds, (id) => provider.loadFile(id), ctx, new Date(), {
+      prov: options.prov,
+      ...(knowledge ? { knowledge } : {}),
+      ...(options.markdown
+        ? { markdown: async (doc, title) => buildMarkdownFileContent(title, await graphiumDocToMarkdown(doc)) }
+        : {}),
+      ...(materials ? { materials } : {}),
+      onProgress,
+    });
+
+  // フォルダへ書き出す（デスクトップ版だけ）。素材は実体を書き出し先へ直接写す
+  if (options.output === "folder" && isTauri()) {
+    const run = await runFolderExport({
+      fileIdOf: (entry) => provider.extractFileId(entry.url) ?? entry.fileId,
+      build: (place) => build(options.materials ? { ...materialReaderFor(provider), place } : undefined),
+      onProgress,
+    });
+    if (run.cancelled) {
+      return { notes: 0, failed: 0, knowledge: 0, materials: 0, materialBytes: 0, skippedMaterials: 0, cancelled: true };
+    }
+    const r = run.entries;
+    return {
+      notes: r.exported,
+      knowledge: r.knowledge,
+      failed: r.failed + run.writeFailed,
+      materials: r.materials,
+      materialBytes: r.placedBytes,
+      skippedMaterials: r.skippedMaterials,
+      folderName: run.folderName,
+    };
+  }
+
+  const result = await build(options.materials ? materialReaderFor(provider) : undefined);
   let materialBytes = 0;
   for (const bytes of result.binaries.values()) materialBytes += bytes.length;
   const summary: BundleResult = {
