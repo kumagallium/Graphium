@@ -5,6 +5,7 @@ import type { GraphiumDocument, GraphiumFile, WikiKind } from "../../lib/documen
 import type { MediaIndex, MediaType } from "../asset-browser/media-index";
 import type { GraphiumIndex } from "../navigation/index-file";
 import { noteLinkKind } from "../../lib/note-link-kind";
+import { docLinkViewOf, type DocLinkViewOf } from "./doc-link-view";
 import { parseExternalSource, type ExternalSourceKind } from "./external-source";
 import { summarizeWikiGrowth, type WikiGrowthSummary } from "./growth-summary";
 import { normalizeNoteContexts } from "../note-context/context-tags";
@@ -147,6 +148,17 @@ export function buildNoteGraph(
   docs: Map<string, GraphiumDocument>,
   mediaIndex: MediaIndex | null = null,
 ): NoteGraphData {
+  return buildNoteGraphWith(currentNoteId, files, docs, mediaIndex, docLinkViewOf);
+}
+
+/** 関係の欄の読み取り用の姿の作り方を差し替えられる版（突き合わせテスト用。本番は buildNoteGraph） */
+export function buildNoteGraphWith(
+  currentNoteId: string | null,
+  files: GraphiumFile[],
+  docs: Map<string, GraphiumDocument>,
+  mediaIndex: MediaIndex | null,
+  viewOf: DocLinkViewOf,
+): NoteGraphData {
   if (!currentNoteId) return { nodes: [], edges: [] };
 
   // 全エッジを収集（派生元 → 派生先の方向）
@@ -180,35 +192,38 @@ export function buildNoteGraph(
   // 存在するファイル ID のセット（孤児リンクを除外）
   const fileIds = new Set(files.map((f) => f.id));
 
+  // 関係の欄の読み取り用の姿を、文書ごとに 1 回だけ作る
+  const views = new Map(Array.from(docs, ([id, doc]) => [id, viewOf(id, doc)] as const));
   for (const [fileId, doc] of docs) {
+    const view = views.get(fileId)!;
     // derivedFromNoteId: このノートの親（存在チェック）
-    if (doc.derivedFromNoteId && fileIds.has(doc.derivedFromNoteId)) {
+    if (view.derivedFromNoteId && fileIds.has(view.derivedFromNoteId)) {
       // 派生元ブロックのテキストを取得
       const blockLabel = extractBlockText(
-        docs.get(doc.derivedFromNoteId),
-        doc.derivedFromBlockId,
+        docs.get(view.derivedFromNoteId),
+        view.derivedFromBlockId,
       );
-      addEdge(doc.derivedFromNoteId, fileId, "derived", blockLabel);
+      addEdge(view.derivedFromNoteId, fileId, "derived", blockLabel);
     }
     // noteLinks: このノートの子（相手の派生元がこのノート）か、本文の @ でつないだだけの
     // 向きの無いつながり（参照として描く。lib/note-link-kind.ts）。存在チェックつき
     // 同じ (from,to) ペアが複数経路で来ても 1 本だけ採用するための dedup セット
     const edgeSeen = new Set<string>();
-    if (doc.noteLinks) {
-      for (const link of doc.noteLinks) {
+    if (view.noteLinks) {
+      for (const link of view.noteLinks) {
         if (fileIds.has(link.targetNoteId)) {
           const key = `${fileId}->${link.targetNoteId}`;
           if (edgeSeen.has(key)) continue;
           edgeSeen.add(key);
           const blockLabel = extractBlockText(doc, link.sourceBlockId);
-          const kind = noteLinkKind(fileId, docs.get(link.targetNoteId)?.derivedFromNoteId);
+          const kind = noteLinkKind(fileId, views.get(link.targetNoteId)?.derivedFromNoteId);
           addEdge(fileId, link.targetNoteId, kind === "derivation" ? "derived" : "reference", blockLabel);
         }
       }
     }
     // knowledgeLinks(reference) もネットワークグラフではエッジとして表示する。
     // 来歴ビューは noteLinks のみ参照するため循環は起きない（PROV と知識参照を分離している）。
-    for (const page of doc.pages) {
+    for (const page of view.pages) {
       const knowledgeLinks = page.knowledgeLinks ?? [];
       for (const link of knowledgeLinks) {
         if (!link.targetNoteId || !fileIds.has(link.targetNoteId)) continue;
@@ -221,8 +236,8 @@ export function buildNoteGraph(
     }
     // Wiki の derivedFromNotes: Wiki → 派生元ノートのエッジ
     // pdf:/url:/document:/chat: 外部ソースは仮想ノードとして追加
-    if (doc.source === "ai" && doc.wikiMeta?.derivedFromNotes) {
-      for (const sourceId of doc.wikiMeta.derivedFromNotes) {
+    if (doc.source === "ai" && view.wikiMeta?.derivedFromNotes) {
+      for (const sourceId of view.wikiMeta.derivedFromNotes) {
         const ext = parseExternalSource(sourceId);
         if (ext) {
           // 外部ソースはエッジ追加（fileIds チェック不要）。素材利用は "used"。
@@ -236,9 +251,9 @@ export function buildNoteGraph(
     if (
       doc.source === "ai" &&
       (doc.wikiMeta?.kind === "atom" || doc.wikiMeta?.kind === "topic") &&
-      doc.wikiMeta?.derivedFromClaims
+      view.wikiMeta?.derivedFromClaims
     ) {
-      for (const conceptId of doc.wikiMeta.derivedFromClaims) {
+      for (const conceptId of view.wikiMeta.derivedFromClaims) {
         if (fileIds.has(conceptId)) {
           addEdge(conceptId, fileId, "derived");
         }
@@ -247,18 +262,18 @@ export function buildNoteGraph(
     // 知見の topicIds: 知見 → トピックの「参照」。AI が「この知見は主にこのトピックの話」と
     // 結んだもので、トピックの材料（derivedFromClaims）ではないので派生にはしない
     // （DATA_MODEL §3.1b）。同じ組に旧形式の派生があれば、重複除去で派生が残る
-    if (doc.source === "ai" && doc.wikiMeta?.kind === "claim" && doc.wikiMeta.topicIds) {
-      for (const topicId of doc.wikiMeta.topicIds) {
+    if (doc.source === "ai" && doc.wikiMeta?.kind === "claim" && view.wikiMeta?.topicIds) {
+      for (const topicId of view.wikiMeta.topicIds) {
         if (fileIds.has(topicId)) addEdge(fileId, topicId, "reference");
       }
     }
     // 通常ノートの top-level sourceUrl（url-to-prov 由来）→ 外部 URL ノードへのエッジ
-    if (doc.source !== "ai" && doc.sourceUrl) {
-      addEdge(`url:${doc.sourceUrl}`, fileId, "used");
+    if (doc.source !== "ai" && view.sourceUrl) {
+      addEdge(`url:${view.sourceUrl}`, fileId, "used");
     }
     // 通常ノートの top-level sourcePdfFileId（pdf-to-prov 由来）→ PDF ノードへのエッジ
-    if (doc.source !== "ai" && doc.sourcePdfFileId) {
-      addEdge(`pdf:${doc.sourcePdfFileId}`, fileId, "used");
+    if (doc.source !== "ai" && view.sourcePdfFileId) {
+      addEdge(`pdf:${view.sourcePdfFileId}`, fileId, "used");
     }
   }
 

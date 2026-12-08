@@ -6,6 +6,7 @@ import type { GraphiumDocument, GraphiumFile } from "../../lib/document-types";
 import type { MediaIndex } from "../asset-browser/media-index";
 import { parseExternalSource } from "./external-source";
 import { noteLinkKind } from "../../lib/note-link-kind";
+import { docLineageViewOf, type DocLinkViewOf } from "./doc-link-view";
 import type { LineageNode } from "./lineage-builder";
 import { createCrossNoteOutputResolver, type ProcessIndex, type ProcessIndexEntry } from "./process-index";
 import type {
@@ -133,6 +134,11 @@ type ChildEntry = { childId: string; box: BoxSpec };
 const stripFileExt = (name: string) => name.replace(/\.(graphium|provnote)\.json$/, "");
 
 export function buildLineageStack(input: BuildLineageStackInput): LineageStackModel | null {
+  return buildLineageStackWith(input, docLineageViewOf);
+}
+
+/** 関係の欄の読み取り用の姿の作り方を差し替えられる版（突き合わせテスト用。本番は buildLineageStack） */
+export function buildLineageStackWith(input: BuildLineageStackInput, viewOf: DocLinkViewOf): LineageStackModel | null {
   const { tree, files, docs, mediaIndex, processIndex, labels } = input;
   if (!tree) return null;
   const currentId = input.currentId ?? tree.id;
@@ -227,28 +233,31 @@ export function buildLineageStack(input: BuildLineageStackInput): LineageStackMo
     return { type: "heading", key: h.key, text: h.text, order: h.order };
   };
 
+  // 関係の欄の読み取り用の姿を、文書ごとに 1 回だけ作る
+  const views = new Map(Array.from(docs, ([id, doc]) => [id, viewOf(id, doc)] as const));
   for (const [docId, doc] of docs) {
-    if (doc.derivedFromNoteId) {
-      pushEntry(doc.derivedFromNoteId, docId, boxOfBlock(doc.derivedFromNoteId, doc.derivedFromBlockId));
+    const view = views.get(docId)!;
+    if (view.derivedFromNoteId) {
+      pushEntry(view.derivedFromNoteId, docId, boxOfBlock(view.derivedFromNoteId, view.derivedFromBlockId));
     }
     // noteLinks は派生の線（相手の派生元がこのノート）だけ。本文の @ でつないだだけの線は
     // 向きが無いので系譜に入れない（lib/note-link-kind.ts）
-    for (const link of doc.noteLinks ?? []) {
-      if (noteLinkKind(docId, docs.get(link.targetNoteId)?.derivedFromNoteId) === "derivation") {
+    for (const link of view.noteLinks ?? []) {
+      if (noteLinkKind(docId, views.get(link.targetNoteId)?.derivedFromNoteId) === "derivation") {
         pushEntry(docId, link.targetNoteId, boxOfBlock(docId, link.sourceBlockId));
       }
     }
     if (doc.source === "ai") {
-      for (const src of doc.wikiMeta?.derivedFromNotes ?? []) {
+      for (const src of view.wikiMeta?.derivedFromNotes ?? []) {
         pushEntry(src, docId, { type: "claims" });
       }
       const kind = doc.wikiMeta?.kind;
       if (kind === "atom" || kind === "topic") {
-        for (const c of doc.wikiMeta?.derivedFromClaims ?? []) pushEntry(c, docId, { type: "topics" });
+        for (const c of view.wikiMeta?.derivedFromClaims ?? []) pushEntry(c, docId, { type: "topics" });
       }
     } else {
-      if (doc.sourceUrl) pushEntry(`url:${doc.sourceUrl}`, docId, { type: "notes" });
-      if (doc.sourcePdfFileId) pushEntry(`pdf:${doc.sourcePdfFileId}`, docId, { type: "notes" });
+      if (view.sourceUrl) pushEntry(`url:${view.sourceUrl}`, docId, { type: "notes" });
+      if (view.sourcePdfFileId) pushEntry(`pdf:${view.sourcePdfFileId}`, docId, { type: "notes" });
     }
   }
 
@@ -374,8 +383,10 @@ export function buildLineageStack(input: BuildLineageStackInput): LineageStackMo
     return { steps, outputs };
   };
 
-  const sourcesOf = (doc: GraphiumDocument): string[] => {
-    const ids = [...(doc.wikiMeta?.derivedFromNotes ?? []), ...(doc.wikiMeta?.derivedFromClaims ?? [])];
+  const sourcesOf = (docId: string): string[] => {
+    // 関係の欄は読み取り用の姿から（上のループと同じ口）
+    const wikiMeta = views.get(docId)?.wikiMeta;
+    const ids = [...(wikiMeta?.derivedFromNotes ?? []), ...(wikiMeta?.derivedFromClaims ?? [])];
     const names: string[] = [];
     for (const id of ids) {
       const name = titleOf(id);
@@ -393,7 +404,7 @@ export function buildLineageStack(input: BuildLineageStackInput): LineageStackMo
     if (doc?.source === "ai") {
       const body = doc.wikiMeta?.evidenceSpan?.trim() || bodyPreview(doc);
       const node: StackNode = { ...base, kind: "knowledge", body: truncate(body, BODY_MAX, false) };
-      const sources = sourcesOf(doc);
+      const sources = sourcesOf(id);
       if (sources.length > 0) node.sources = sources;
       return node;
     }
