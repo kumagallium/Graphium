@@ -207,6 +207,27 @@ export async function buildGraphViewHtml() {
  * Inter だけは data URL で足す（無ければ OS の書体で描かれる）
  */
 export async function buildKnowledgeGraphHtml() {
+  return buildReactAppHtml({
+    entry: join(repoRoot, "src", "mcp", "apps", "graph-app", "main.tsx"),
+    name: "GraphiumKnowledgeGraph",
+    title: "Graphium knowledge graph",
+  });
+}
+
+/**
+ * チャートの案の画面（src/mcp/apps/chart-app/main.tsx）を組み立てる。アプリのチャートの部品（ChartPreview）を
+ * そのまま描くので、全体グラフの画面と同じ作り（Vite・React・Tailwind を 1 つの HTML に埋め込む）
+ */
+export async function buildChartAppHtml() {
+  return buildReactAppHtml({
+    entry: join(repoRoot, "src", "mcp", "apps", "chart-app", "main.tsx"),
+    name: "GraphiumChart",
+    title: "Graphium chart",
+  });
+}
+
+/** アプリの React 部品を描く画面を、外から何も読まない 1 つの HTML に組む（全体グラフ・チャートの案で共有） */
+async function buildReactAppHtml({ entry, name, title }) {
   const [{ build: viteBuild }, { default: react }, { default: tailwindcss }] = await Promise.all([
     import("vite"),
     import("@vitejs/plugin-react"),
@@ -225,10 +246,10 @@ export async function buildKnowledgeGraphHtml() {
       assetsInlineLimit: 100_000_000,
       minify: true,
       lib: {
-        entry: join(repoRoot, "src", "mcp", "apps", "graph-app", "main.tsx"),
+        entry,
         formats: ["iife"],
-        name: "GraphiumKnowledgeGraph",
-        fileName: () => "knowledge-graph.js",
+        name,
+        fileName: () => `${name}.js`,
       },
       rollupOptions: { output: { inlineDynamicImports: true } },
     },
@@ -243,7 +264,7 @@ export async function buildKnowledgeGraphHtml() {
     "<head>",
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
-    "<title>Graphium knowledge graph</title>",
+    `<title>${title}</title>`,
     `<style>${css}\n@font-face { font-family: 'Inter'; font-style: normal; font-weight: 400 700; src: url(data:font/woff2;base64,${inter}) format('woff2'); }\nhtml, body { margin: 0; }</style>`,
     "</head>",
     "<body>",

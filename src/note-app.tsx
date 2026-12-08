@@ -515,6 +515,9 @@ import {
   appendBlockToDoc,
   OFFER_EXPIRE_DAYS,
 } from "./features/material-offer";
+import { ChartOfferSection } from "./features/chart-offer/ChartOfferSection";
+import { useChartOffers } from "./features/chart-offer/use-chart-offers";
+import { CHART_OFFER_EXPIRE_DAYS } from "./features/chart-offer/offer-file";
 import {
   planAutoTidy, leftoverReport, topicConsolidationIssues,
   type AutoTidyDone,
@@ -16592,6 +16595,9 @@ export function NoteApp() {
       console.error("[web-clip] 振り分けに失敗:", clip.url, error);
     },
   });
+  // ── 外の AI から届いたチャートの案の受け取り待ち（MCP の chart_offer_submit → appdata → 利用者の反映 → ノート） ──
+  // 反映はチャットのチャートの案と同じ道（edit-proposal）。ノートの索引が読み込まれてから見張る
+  const chartOffers = useChartOffers({ enabled: !!fm.rawNoteIndex });
   // ── 外の AI から届いた素材の受け取り待ち（MCP の offer_material → appdata → 利用者の承認 → 素材） ──
   // 設計: docs/internal/design_chatgpt_attachment_offer.md。素材とノートの索引が読み込まれてから見張る
   const materialOffers = useMaterialOffers({
@@ -18935,7 +18941,7 @@ export function NoteApp() {
     // 受信箱は Tauri 専用（web では FS を覗けず何も表示できない）— web では
     // onShowMobile を渡さない＝サイドバーの「モバイル」見出し自体が出ない。
     mobileCount: inboxPendingCount,
-    intakePendingCount: materialOffers.offers.length,
+    intakePendingCount: materialOffers.offers.length + chartOffers.offers.length,
     onShowMobile: isTauri()
       ? () => { closeAllViews(); setShowMobile(true); setSidebarOpen(false); router.navigate({ view: "mobile" }); }
       : undefined,
@@ -21093,17 +21099,30 @@ export function NoteApp() {
         onClose={handleIntakeClose}
         onFilesSelected={(files, _source, extra) => void intake.run(files, extra)}
         offers={
-          materialOffers.offers.length > 0 ? (
-            <MaterialOfferSection
-              offers={materialOffers.offers}
-              pasteToNote={materialOffers.pasteToNote}
-              onPasteToNoteChange={materialOffers.setPasteToNote}
-              busy={materialOffers.busy}
-              onAccept={materialOffers.accept}
-              onDecline={materialOffers.decline}
-              onAcceptAll={materialOffers.acceptAll}
-              expireDays={OFFER_EXPIRE_DAYS}
-            />
+          materialOffers.offers.length > 0 || chartOffers.offers.length > 0 ? (
+            <>
+              {materialOffers.offers.length > 0 && (
+                <MaterialOfferSection
+                  offers={materialOffers.offers}
+                  pasteToNote={materialOffers.pasteToNote}
+                  onPasteToNoteChange={materialOffers.setPasteToNote}
+                  busy={materialOffers.busy}
+                  onAccept={materialOffers.accept}
+                  onDecline={materialOffers.decline}
+                  onAcceptAll={materialOffers.acceptAll}
+                  expireDays={OFFER_EXPIRE_DAYS}
+                />
+              )}
+              <ChartOfferSection
+                offers={chartOffers.offers}
+                onSettled={(id) => void chartOffers.remove(id)}
+                onOpenNote={(noteId) => {
+                  intake.closeIntake();
+                  navigateToNote(noteId);
+                }}
+                expireDays={CHART_OFFER_EXPIRE_DAYS}
+              />
+            </>
           ) : undefined
         }
         conversation={{
