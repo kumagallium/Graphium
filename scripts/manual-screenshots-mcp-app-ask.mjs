@@ -80,7 +80,8 @@ await page.keyboard.type(locale === "ja" ? "/カスタム" : "/Custom");
 await page.locator(".bn-suggestion-menu").first().waitFor({ state: "visible", timeout: 10000 });
 await page.waitForTimeout(400);
 await page.keyboard.press("Enter");
-await page.getByText(L.place, { exact: true }).waitFor({ timeout: 10000 });
+// 日本語では左ナビの「カスタムブロック」の行（棚）にも同じ文字があるので、ブロックの中に絞る
+await page.locator(".bn-block-content").getByText(L.place, { exact: true }).first().waitFor({ timeout: 10000 });
 
 const block = page.locator(".bn-block-content", { hasText: L.place }).first();
 // 置いた直後は作り方を選ぶタイル。「つないだツール」を押すと設定の欄（select）が開く

@@ -13,7 +13,9 @@ import { t, useLocaleSubscription } from "../../i18n";
 import type { ChatAppPanel } from "../../lib/document-types";
 import { getMcpAppUploadCallback } from "./callbacks";
 import { clearMcpAppDraft, type CustomBlockDraft } from "./draft";
-import { buildHtmlCustomBlockProps, replacedHtmlProps, type HtmlCustomBlockProps } from "./html-keep";
+import { formatShelfDate } from "../../features/custom-blocks/shelf";
+import { parseHtmlBlockInput } from "../../features/custom-blocks/html-block";
+import { buildHtmlCustomBlockProps, htmlCustomBlockPropsForMaterial, replacedHtmlProps, type HtmlCustomBlockProps } from "./html-keep";
 import { CAPTION_KEEP_BUTTON, CAPTION_QUIET_BUTTON, CUSTOM_BLOCK_FRAME, CustomBlockCaption } from "./block-parts";
 
 /** 下書きの中身が変わったら枠ごと作り直す印（長い HTML をそのまま key にしない軽いハッシュ） */
@@ -37,9 +39,16 @@ export function CustomBlockDraftView({
 }) {
   useLocaleSubscription();
   const [state, setState] = useState<"idle" | "busy" | "failed">("idle");
+  // 新しい版の下書きは、そのブロックに残してある入力で動かす（今の版と同じ値で見比べられるように）。AI の下書きは空の入力
+  const savedInput = typeof props.input === "string" ? props.input : undefined;
   const panel = useMemo<ChatAppPanel>(
-    () => ({ server: "", tool: draft.name, resourceUri: "", input: {} }),
-    [draft.name],
+    () => ({
+      server: "",
+      tool: draft.name,
+      resourceUri: "",
+      input: draft.kind === "version" ? (parseHtmlBlockInput(savedInput ?? "{}") ?? {}) : {},
+    }),
+    [draft.name, draft.kind, savedInput],
   );
   // 画面の中の入力は、確定するまでどこにも書かない
   const htmlSource = useMemo(() => ({ html: draft.html, onOutput: () => {} }), [draft.html]);
@@ -56,12 +65,17 @@ export function CustomBlockDraftView({
     if (state === "busy") return;
     setState("busy");
     try {
-      const upload = getMcpAppUploadCallback(editor);
-      if (!upload) throw new Error("no asset storage");
       // 素材を保存する前に、ブロックがあるかを確かめる（無いブロックのために素材だけ残さない）
       if (currentBlock()?.type !== "mcpApp") throw new Error("the block is gone");
       if (builtRef.current?.html !== draft.html) {
-        builtRef.current = { html: draft.html, props: await buildHtmlCustomBlockProps(draft.html, upload) };
+        if (draft.fileId) {
+          // すでに素材にある HTML（棚の新しい版）は、再アップロードせずその素材の id を使う
+          builtRef.current = { html: draft.html, props: await htmlCustomBlockPropsForMaterial(draft.html, draft.fileId, draft.fileName) };
+        } else {
+          const upload = getMcpAppUploadCallback(editor);
+          if (!upload) throw new Error("no asset storage");
+          builtRef.current = { html: draft.html, props: await buildHtmlCustomBlockProps(draft.html, upload) };
+        }
       }
       const built = builtRef.current.props;
       // 保存を待つ間にブロックが消えた・別の物になったときは書かない
@@ -79,7 +93,9 @@ export function CustomBlockDraftView({
 
   return (
     <div className="w-full" contentEditable={false} data-test="customBlockDraft">
-      <CustomBlockCaption kind="html" name={draft.name} label={t("customBlock.draft.label")} labelTone="primary">
+      <CustomBlockCaption kind="html" name={draft.name} label={draft.kind === "version" ? t("customBlock.draft.versionLabel", { date: formatShelfDate(draft.at) }) : t("customBlock.draft.label")}
+        labelTone="primary"
+      >
         {state === "failed" && <span role="alert">{t("customBlock.draft.useFailed")}</span>}
         <button
           type="button"

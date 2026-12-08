@@ -396,6 +396,21 @@ If you ask in the chat directly, without starting from a block, the answer has n
 
 The block's name comes from `name` in `<script type="application/json" id="graphium-block">` inside the HTML (or else `<title>`, or else the file name). How the HTML reports its result is described in the mcpApp section of [ARCHITECTURE.md](https://github.com/kumagallium/Graphium/blob/main/docs/ARCHITECTURE.md).
 
+#### The shelf {#custom-block-shelf}
+
+The HTML materials you have gather by name under **Custom blocks** in the left sidebar, on the **Notes** tab, below **Templates** (the row is there even when you have none yet; the count is the number of names; any HTML can become a block).
+
+- **It is a list by name.** HTML files with the same name are grouped as **versions**. The table shows the name (with its description underneath), the number of versions, the number of notes that use it, and when it was updated. Sort with the column headings and narrow the list with **Search by name**
+- **Press a row to open its details on the right.** The selected version of the HTML runs right there (anything you type there is not saved). Press a version in the list (its date, **Latest**, and how many notes use it) to run that one instead. Press a note title under **Used in** to open that note
+- **Put in a new note**: creates a new note with one block of that version and opens it. The HTML is used as it is, so no copy is added
+- **Export HTML**: saves that version's HTML as a file
+- **Archive**: archives every version of that name. Blocks in notes keep working
+- **Import HTML**: adds an `.html` file to the shelf (up to 512 KB). A block manifest is not required: the name comes from the manifest, else `<title>`, else the file name. One with the same name becomes a new version. If a material with the same content already exists, no new version is made; you see "A version with the same content already exists" and that version opens
+
+When the shelf has a newer version of the material the block uses (same name), the block's header shows **A newer version is available**. Press it to see that version as a draft labeled **Newer version (date)**. It runs with the input saved in the block, so you can compare it with the current version on the same values. **Use this** switches the block (no new material is added) and **Discard** leaves it as it was. The note never switches on its own.
+
+Under **HTML used before** when you place a block, the latest version of each name is one row. For names with two or more versions, press **{n} versions** to open the older ones by date and pick any of them.
+
 ### Calling a tool from a note {#calling-a-tool-from-a-note}
 
 Type `/`, choose **Custom block**, and press the **A connected tool** tile, then pick a **Server** (one registered in Settings → **AI** → **Connect external tools (MCP)** and turned on) and a **Tool**; only tools that have a panel are listed. The fields come from what the tool says it takes: text, choices, numbers, a check box, or a list with one value per line. Anything else is written as JSON.

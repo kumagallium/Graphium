@@ -23,7 +23,7 @@ describe("下書きの置き場", () => {
     const spy = vi.fn();
     const off = subscribeMcpAppDraft(spy);
     expect(setMcpAppDraft(a, "b1", BLOCK("換算表"))).toBe(true);
-    expect(getMcpAppDraft(a, "b1")).toEqual({ html: BLOCK("換算表"), name: "換算表" });
+    expect(getMcpAppDraft(a, "b1")).toEqual({ html: BLOCK("換算表"), name: "換算表", kind: "ai" });
     expect(getMcpAppDraft(b, "b1")).toBeUndefined();
     expect(findMcpAppDraftBlock(a, BLOCK("換算表"))).toBe("b1");
     expect(findMcpAppDraftBlock(a, "x")).toBeNull();

@@ -10,7 +10,7 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { FileCode2, Save, Search, Upload } from "lucide-react";
 import { getActiveProvider } from "../../lib/storage/registry";
-import { getLatestMediaIndex } from "../../features/asset-browser/media-index";
+import { getLatestMediaIndex, type MediaIndexEntry } from "../../features/asset-browser/media-index";
 import { McpAppPanel } from "../../features/mcp-apps/McpAppPanel";
 import { t, useLocaleSubscription } from "../../i18n";
 import { isAgentConfigured } from "../../features/settings/store";
@@ -26,8 +26,10 @@ import {
   utf8Bytes,
   type HtmlBlockOutput,
 } from "../../features/custom-blocks/html-block";
+import { groupShelf, newerVersionFor } from "../../features/custom-blocks/shelf";
 import { isSharedBlobRef } from "../../lib/storage/shared/blob-view-registry";
 import { getMcpAppUploadCallback } from "./callbacks";
+import { setMcpAppVersionDraft } from "./draft";
 import { loadSharedHtml } from "./shared-html";
 import { McpAppAutoLoadContext } from "./auto-load";
 import {
@@ -89,7 +91,15 @@ export function HtmlBlockView({
   const [loaded, setLoaded] = useState<Loaded>({ status: "loading" });
   const [pending, setPending] = useState<HtmlBlockOutput | null>(null);
   const [keepState, setKeepState] = useState<"idle" | "done" | "failed">("idle");
+  const [newerState, setNewerState] = useState<"idle" | "busy" | "failed">("idle");
   const active = autoLoad || opened;
+  // 棚に同じ名前の新しい版があるか（編集できるときだけ。勝手には切り替えず、押したときだけ下書きとして出す）。
+  // 索引は更新のたびに新しい配列になるので、配列が変わったときだけ引き直す
+  const indexMedia = getLatestMediaIndex()?.media;
+  const newerEntry = useMemo<MediaIndexEntry | null>(
+    () => (canEdit && indexMedia && fileId ? newerVersionFor(indexMedia, { htmlFileId: fileId }) : null),
+    [canEdit, indexMedia, fileId],
+  );
 
   useEffect(() => {
     if (!active || !fileId) return;
@@ -188,9 +198,37 @@ export function HtmlBlockView({
 
   const changed = loaded.status === "ready" && savedSha !== "" && savedSha !== loaded.sha;
 
+  // 新しい版を読み、このブロックの下書きとして出す（「これにする」までノートには何も書かない）
+  const onShowNewer = async () => {
+    if (!newerEntry || !editor || !blockId || newerState === "busy") return;
+    setNewerState("busy");
+    try {
+      const html = await loadHtml(newerEntry.fileId);
+      // 新しい版の下書きは、名前の書き置きを要らない（どの HTML でもブロックにできる）
+      if (!setMcpAppVersionDraft(editor, blockId, html, { fileId: newerEntry.fileId, at: newerEntry.uploadedAt, fileName: newerEntry.name })) {
+        throw new Error("could not make a draft");
+      }
+      setNewerState("idle");
+    } catch (err) {
+      console.warn("新しい版を下書きにできませんでした:", err);
+      setNewerState("failed");
+    }
+  };
+
   return (
     <div className="w-full" contentEditable={false} data-test="customBlockHtml">
-      <CustomBlockCaption kind="html" name={name} label={label} changed={changed}>
+      <CustomBlockCaption
+        kind="html"
+        name={name}
+        label={label}
+        changed={changed}
+        newer={
+          newerEntry && editor && blockId
+            ? { label: t("customBlock.newer.label"), onClick: () => void onShowNewer(), disabled: newerState === "busy" }
+            : undefined
+        }
+      >
+        {newerState === "failed" && <span role="alert">{t("customBlock.newer.failed")}</span>}
         {canEdit && pendingDiffers && (
           <button
             type="button"
@@ -231,26 +269,33 @@ export function HtmlBlockView({
   );
 }
 
-/** 一覧の 1 件（at は素材を置いた日時。索引に無ければ空） */
-export type HtmlMaterialItem = { fileId: string; name: string; at?: string };
+/** 一覧の 1 件（名前ごとの最新の版。at は素材を置いた日時で、索引に無ければ空。versions は版の数） */
+export type HtmlMaterialItem = {
+  fileId: string;
+  name: string;
+  at?: string;
+  versions?: number;
+  /** 古い版（新しい順。「{n} 版」を押すと行の下に開く） */
+  older?: { fileId: string; at?: string }[];
+};
 
 /** 検索欄と件数を出す件数（これ未満は、見渡せるので出さない） */
 export const HTML_PICKER_SEARCH_MIN = 6;
 /** 絞り込んだあとに描く行数の上限（素材が多くても描画を重くしない） */
 const HTML_PICKER_MAX_ROWS = 200;
 
-/** 素材の索引から、自作の HTML として使える素材（新しい順。索引の置いた日時が同じ・無いものは索引の後ろにあるほうを新しいとみなす） */
+/**
+ * 素材の索引から、自作の HTML として使える素材を、名前ごとに最新の版だけ（新しい順。
+ * 置いた日時が同じ・無いものは索引の後ろにあるほうを新しいとみなす。しまった素材は出さない）
+ */
 function htmlMaterials(): HtmlMaterialItem[] {
-  const media = getLatestMediaIndex()?.media ?? [];
-  return media
-    .map((m, idx) => ({ m, idx }))
-    .filter(({ m }) => isHtmlMaterial(m))
-    .map(({ m, idx }) => {
-      const time = Date.parse(m.uploadedAt);
-      return { idx, time: Number.isFinite(time) ? time : 0, item: { fileId: m.fileId, name: m.name || m.fileId, at: m.uploadedAt } };
-    })
-    .sort((a, b) => b.time - a.time || b.idx - a.idx)
-    .map((x) => x.item);
+  return groupShelf(getLatestMediaIndex()?.media ?? []).map((g) => ({
+    fileId: g.latest.fileId,
+    name: g.name,
+    at: g.latest.uploadedAt,
+    versions: g.versions.length,
+    older: g.versions.slice(1).map((v) => ({ fileId: v.fileId, at: v.uploadedAt })),
+  }));
 }
 
 /** 一覧の右端の日時（「12/08 11:52」）。読めない日時は出さない */
@@ -282,6 +327,8 @@ export function HtmlSourcePicker({
   useLocaleSubscription();
   const [state, setState] = useState<"idle" | "busy" | "failed" | "tooLarge">("idle");
   const [query, setQuery] = useState("");
+  // 古い版を開いている行（名前）
+  const [expanded, setExpanded] = useState<string | null>(null);
   const list = useMemo(() => materials ?? htmlMaterials(), [materials]);
   const upload = getMcpAppUploadCallback(editor);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -406,17 +453,44 @@ export function HtmlSourcePicker({
               <div className="px-2 py-1 text-muted-foreground">{t("customBlock.picker.noMatch")}</div>
             ) : (
               shown.slice(0, HTML_PICKER_MAX_ROWS).map((m) => (
-                <button
-                  key={m.fileId}
-                  type="button"
-                  disabled={state === "busy"}
-                  onClick={() => void pickMaterial(m.fileId, m.name)}
-                  className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-[13px] text-foreground hover:bg-muted disabled:opacity-60"
-                >
-                  <FileCode2 size={13} strokeWidth={2} className="shrink-0 text-muted-foreground" />
-                  <span className="min-w-0 truncate">{m.name}</span>
-                  <span className="ml-auto shrink-0 text-[11px] text-muted-foreground">{formatMaterialAt(m.at)}</span>
-                </button>
+                <div key={m.fileId}>
+                  <div className="flex items-center rounded-md hover:bg-muted">
+                    <button
+                      type="button"
+                      disabled={state === "busy"}
+                      onClick={() => void pickMaterial(m.fileId, m.name)}
+                      className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1 text-left text-[13px] text-foreground disabled:opacity-60"
+                    >
+                      <FileCode2 size={13} strokeWidth={2} className="shrink-0 text-muted-foreground" />
+                      <span className="min-w-0 truncate">{m.name}</span>
+                      <span className="ml-auto shrink-0 text-[11px] text-muted-foreground">{formatMaterialAt(m.at)}</span>
+                    </button>
+                    {(m.versions ?? 1) >= 2 && (m.older?.length ?? 0) > 0 && (
+                      <button
+                        type="button"
+                        aria-expanded={expanded === m.name}
+                        onClick={() => setExpanded(expanded === m.name ? null : m.name)}
+                        className="mr-1 shrink-0 rounded px-1 text-[11px] text-muted-foreground hover:text-foreground"
+                        data-test="customBlockHtmlVersions"
+                      >
+                        {t("customBlock.picker.versions", { n: String(m.versions) })}
+                      </button>
+                    )}
+                  </div>
+                  {expanded === m.name &&
+                    m.older?.map((o) => (
+                      <button
+                        key={o.fileId}
+                        type="button"
+                        disabled={state === "busy"}
+                        onClick={() => void pickMaterial(o.fileId, m.name)}
+                        className="flex w-full items-center gap-2 rounded-md py-1 pl-7 pr-2 text-left text-[12px] text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-60"
+                        data-test="customBlockHtmlOlder"
+                      >
+                        {formatMaterialAt(o.at) || o.fileId}
+                      </button>
+                    ))}
+                </div>
               ))
             )}
             {shown.length > HTML_PICKER_MAX_ROWS && (

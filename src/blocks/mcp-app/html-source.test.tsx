@@ -14,12 +14,17 @@ vi.mock("../../features/mcp-apps/McpAppPanel", () => ({
   },
   McpAppPanelNotice: () => null,
 }));
-vi.mock("../../features/asset-browser/media-index", () => ({ getLatestMediaIndex: () => null }));
-vi.mock("../../lib/storage/registry", () => ({ getActiveProvider: () => ({}) }));
+// 素材の索引（テストごとに media を差し替える。無ければ索引なし）
+const indexSpy = vi.hoisted(() => ({ media: null as unknown[] | null }));
+vi.mock("../../features/asset-browser/media-index", () => ({
+  getLatestMediaIndex: () => (indexSpy.media ? { media: indexSpy.media } : null),
+}));
+vi.mock("../../lib/storage/registry", () => ({ getActiveProvider: () => ({ getMediaBlobUrl: async () => "blob:x" }) }));
 
 import { t } from "../../i18n";
 import { McpAppAutoLoadContext } from "./auto-load";
-import { HtmlBlockView } from "./html-source";
+import { HtmlBlockView, HtmlSourcePicker, loadHtmlMaterial } from "./html-source";
+import { getMcpAppDraft } from "./draft";
 import { sha256Hex } from "../../features/custom-blocks/html-block";
 
 const HTML = '<html><script type="application/json" id="graphium-block">{"name":"秤量表"}</script></html>';
@@ -28,7 +33,20 @@ const base = { source: "html", htmlFileId: "f1", htmlSha256: "", tool: "", input
 afterEach(() => {
   cleanup();
   panelSpy.onOutput = null;
+  indexSpy.media = null;
 });
+
+/** 素材の索引のエントリ（HTML） */
+const mat = (fileId: string, name: string, uploadedAt: string, extra: Record<string, unknown> = {}) => ({
+  fileId,
+  name,
+  type: "other",
+  mimeType: "text/html",
+  uploadedAt,
+  usedIn: [],
+  ...extra,
+});
+const NEWER_HTML = '<html><script type="application/json" id="graphium-block">{"name":"秤量表","description":"新"}</script>v2</html>';
 
 describe("HtmlBlockView", () => {
   it("素材の HTML を読み、書き置きの名前を見出しに出して枠に渡す", async () => {
@@ -125,5 +143,132 @@ describe("HtmlBlockView", () => {
     const note = await screen.findByRole("note");
     expect(note.textContent).toBe(t("customBlock.html.changed"));
     expect(document.querySelector('[data-test="customBlockCaption"]')!.contains(note)).toBe(true);
+  });
+});
+
+describe("「新しい版があります」", () => {
+  const media = () => [mat("f1", "秤量表.html", "2026-12-08T01:00:00Z"), mat("f2", "秤量表.html", "2026-12-08T02:00:00Z")];
+  const props = { ...base, tool: "秤量表", input: '{"a":1}', result: '{"content":[]}' };
+  const label = () => screen.queryByLabelText(t("customBlock.newer.label"));
+
+  it("同じ名前の新しい版が棚にあれば、見出しにラベルを出す（勝手には切り替えない）", async () => {
+    indexSpy.media = media();
+    const editor = { isEditable: true, updateBlock: vi.fn() };
+    render(<HtmlBlockView props={props} canEdit editor={editor} blockId="b1" loadHtml={async () => HTML} />);
+    await screen.findByTestId("panel");
+    expect(label()).toBeTruthy();
+    expect(document.querySelector('[data-test="customBlockCaption"]')!.contains(label())).toBe(true);
+    expect(editor.updateBlock).not.toHaveBeenCalled();
+  });
+
+  it("すでに最新・編集できない・名前が違うときは出さない", async () => {
+    indexSpy.media = media();
+    render(<HtmlBlockView props={{ ...props, htmlFileId: "f2" }} canEdit editor={{ updateBlock: vi.fn() }} blockId="b1" loadHtml={async () => HTML} />);
+    await screen.findByTestId("panel");
+    expect(label()).toBeNull();
+    cleanup();
+    render(<HtmlBlockView props={props} canEdit={false} loadHtml={async () => HTML} />);
+    await screen.findByTestId("panel");
+    expect(label()).toBeNull();
+  });
+
+  it("ブロックの tool ではなく、自分の素材の名前のまとまりで比べる（別名の素材を使うブロックには出ない）", async () => {
+    indexSpy.media = [mat("d1", "dashboard.html", "2026-12-08T01:00:00Z"), mat("s1", "秤量表.html", "2026-12-08T09:00:00Z")];
+    render(<HtmlBlockView props={{ ...props, htmlFileId: "d1" }} canEdit editor={{ updateBlock: vi.fn() }} blockId="b1" loadHtml={async () => HTML} />);
+    await screen.findByTestId("panel");
+    expect(label()).toBeNull();
+  });
+
+  it("押すと、その新しい版を読んで下書きとして出す（素材の id つき。ノートには何も書かない）", async () => {
+    indexSpy.media = media();
+    const editor = { isEditable: true, updateBlock: vi.fn() };
+    const loadHtml = vi.fn(async (id: string) => (id === "f2" ? NEWER_HTML : HTML));
+    render(<HtmlBlockView props={props} canEdit editor={editor} blockId="b1" loadHtml={loadHtml} />);
+    await screen.findByTestId("panel");
+    fireEvent.click(label()!);
+    await waitFor(() => expect(getMcpAppDraft(editor, "b1")).toBeTruthy());
+    expect(getMcpAppDraft(editor, "b1")).toMatchObject({ html: NEWER_HTML, name: "秤量表", fileId: "f2", kind: "version", at: "2026-12-08T02:00:00Z" });
+    expect(loadHtml).toHaveBeenCalledWith("f2");
+    expect(editor.updateBlock).not.toHaveBeenCalled();
+  });
+
+  it("名前の書き置きの無い新しい版でも下書きにできる", async () => {
+    indexSpy.media = media();
+    const editor = { isEditable: true, updateBlock: vi.fn() };
+    render(<HtmlBlockView props={props} canEdit editor={editor} blockId="b2" loadHtml={async (id) => (id === "f2" ? "<html>plain</html>" : HTML)} />);
+    await screen.findByTestId("panel");
+    fireEvent.click(label()!);
+    await waitFor(() => expect(getMcpAppDraft(editor, "b2")).toBeTruthy());
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("新しい版を読めなければ知らせる", async () => {
+    indexSpy.media = media();
+    const editor = { isEditable: true, updateBlock: vi.fn() };
+    const loadHtml = async (id: string) => {
+      if (id === "f2") throw new Error("x");
+      return HTML;
+    };
+    render(<HtmlBlockView props={props} canEdit editor={editor} blockId="b9" loadHtml={loadHtml} />);
+    await screen.findByTestId("panel");
+    fireEvent.click(label()!);
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe(t("customBlock.newer.failed")));
+    expect(getMcpAppDraft(editor, "b9")).toBeUndefined();
+  });
+});
+
+describe("置くときの一覧（名前ごとに最新の版だけ）", () => {
+  it("同じ名前の版は 1 行にまとめ、2 版以上なら「{n} 版」を出す。選ぶと最新の版を使う", async () => {
+    indexSpy.media = [
+      mat("a1", "A.html", "2026-12-08T01:00:00Z"),
+      mat("a2", "A.html", "2026-12-08T03:00:00Z"),
+      mat("b1", "B.html", "2026-12-08T02:00:00Z"),
+      mat("old", "C.html", "2026-12-08T00:00:00Z", { archivedAt: "2026-12-09T00:00:00Z" }),
+    ];
+    const updateBlock = vi.fn();
+    const loadHtml = vi.fn(async () => HTML);
+    render(<HtmlSourcePicker editor={{ updateBlock }} blockId="b1" loadHtml={loadHtml} />);
+    const names = () => Array.from(document.querySelectorAll('[data-test="customBlockHtmlList"] span.truncate')).map((s) => s.textContent);
+    expect(names()).toEqual(["A", "B"]);
+    const toggles = document.querySelectorAll('[data-test="customBlockHtmlVersions"]');
+    expect(toggles).toHaveLength(1);
+    expect(toggles[0].textContent).toBe(t("customBlock.picker.versions", { n: "2" }));
+    fireEvent.click(document.querySelector('[data-test="customBlockHtmlList"] span.truncate')!.closest("button")!);
+    await waitFor(() => expect(updateBlock).toHaveBeenCalled());
+    expect(loadHtml).toHaveBeenCalledWith("a2");
+    expect(updateBlock.mock.calls[0][1].props.htmlFileId).toBe("a2");
+  });
+
+  it("「{n} 版」を押すと古い版が開いて、どれでも選べる（同じ名前の別の中身が 2 つ）", async () => {
+    indexSpy.media = [mat("a1", "A.html", "2026-12-08T01:00:00Z"), mat("a2", "A.html", "2026-12-08T03:00:00Z")];
+    const updateBlock = vi.fn();
+    const loadHtml = vi.fn(async (id: string) => (id === "a1" ? HTML : NEWER_HTML));
+    render(<HtmlSourcePicker editor={{ updateBlock }} blockId="b1" loadHtml={loadHtml} />);
+    expect(document.querySelectorAll('[data-test="customBlockHtmlOlder"]')).toHaveLength(0);
+    fireEvent.click(document.querySelector('[data-test="customBlockHtmlVersions"]')!);
+    const older = document.querySelectorAll('[data-test="customBlockHtmlOlder"]');
+    expect(older).toHaveLength(1);
+    fireEvent.click(older[0]);
+    await waitFor(() => expect(updateBlock).toHaveBeenCalledTimes(1));
+    expect(updateBlock.mock.calls[0][1].props.htmlFileId).toBe("a1");
+    // 最新の版も、まだ選べる
+    fireEvent.click(document.querySelector('[data-test="customBlockHtmlList"] span.truncate')!.closest("button")!);
+    await waitFor(() => expect(updateBlock).toHaveBeenCalledTimes(2));
+    expect(updateBlock.mock.calls[1][1].props.htmlFileId).toBe("a2");
+  });
+});
+
+describe("loadHtmlMaterial", () => {
+  it("しまった（アーカイブした）素材も、fileId で読める＝ブロックはそのまま動く", async () => {
+    indexSpy.media = [mat("f1", "A.html", "2026-12-08T01:00:00Z", { archivedAt: "2026-12-09T00:00:00Z" })];
+    // 保存先の読み出し口（getMediaBlobUrl）も、読む前の索引の確認も、archivedAt を見ない
+    vi.stubGlobal("fetch", async () => ({ ok: true, blob: async () => new Blob([HTML]) }));
+    try {
+      expect(await loadHtmlMaterial("f1")).toBe(HTML);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    indexSpy.media = [];
+    await expect(loadHtmlMaterial("f1")).rejects.toThrow("not an HTML material");
   });
 });

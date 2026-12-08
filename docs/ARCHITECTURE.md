@@ -101,6 +101,19 @@ talks to LLM and embedding backends.
   `NoteEditor`). It is not rebuilt when a new note gets its ID on first save,
   so edits typed while that save is in flight are not lost; the editor itself
   is recreated only on a language change.
+- Custom blocks made from your own HTML (`source: "html"`) have a **shelf**
+  (`features/custom-blocks/CustomBlockShelfView.tsx`, opened from the sidebar's Notes
+  tab). Nothing new is stored: `shelf.ts` reads the media index, takes every
+  non-archived HTML material (`isHtmlMaterial`; any HTML can be a block) and groups
+  them by **name** (the material's file name without `.html`/`.htm`, NFC-normalized;
+  `fileNameFor` names the file when the shelf or a block saves one). Materials with the same name are the **versions**, newest upload first. A block
+  keeps pointing at its own `htmlFileId`, so a newer version never changes a note by
+  itself; `newerVersionFor` looks in the group of the block's own material (not by the
+  block's `tool`) and lets the block offer the latest version as a `kind: "version"`
+  draft (`draft.ts` carries the existing material's id and date, needs no manifest, and
+  runs with the block's saved input, so adopting it does not upload again). "Put in a new note"
+  builds the block with `htmlCustomBlockPropsForMaterial` from an existing material.
+  The note format, block props and media index fields are unchanged.
 - `mcpApp` keeps a chat's MCP Apps panel (§6.1) in a note. It is a
   `content: "none"` block whose props are plain strings and a flag (server,
   tool, `ui://` resource, the input and `CallToolResult` as JSON strings, and

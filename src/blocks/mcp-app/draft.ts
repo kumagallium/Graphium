@@ -8,8 +8,20 @@ import { useSyncExternalStore } from "react";
 import { htmlBlockName } from "../../features/custom-blocks/html-block";
 import { emptyCustomBlockTarget, isCustomBlockHtml } from "./html-keep";
 
-/** 下書き 1 件（html は名前の書き置きがあり、大きさが上限の内側のもの） */
-export type CustomBlockDraft = { html: string; name: string };
+/**
+ * 下書き 1 件。保存形式ではない（メモリの置き場だけ）。
+ * - kind "ai": AI が書いた HTML（名前の書き置きがあり、大きさが上限の内側のもの）
+ * - kind "version": 棚にある新しい版（書き置きは要らない）。fileId はその素材の id（「これにする」で再アップロードしない）、
+ *   at はその版を置いた日時、fileName は素材のファイル名（名前の補いに使う）
+ */
+export type CustomBlockDraft = {
+  html: string;
+  name: string;
+  kind: "ai" | "version";
+  fileId?: string;
+  at?: string;
+  fileName?: string;
+};
 
 const drafts = new WeakMap<object, Map<string, CustomBlockDraft>>();
 const listeners = new Set<() => void>();
@@ -33,7 +45,32 @@ export function setMcpAppDraft(editor: object | null | undefined, blockId: strin
     map = new Map();
     drafts.set(editor, map);
   }
-  map.set(blockId, { html, name: htmlBlockName(html) });
+  map.set(blockId, { html, name: htmlBlockName(html), kind: "ai" });
+  notify();
+  return true;
+}
+
+/** 棚の新しい版を下書きに置く（名前の書き置きは要らない。素材の id つきなので、確定しても再アップロードしない） */
+export function setMcpAppVersionDraft(
+  editor: object | null | undefined,
+  blockId: string,
+  html: string,
+  version: { fileId: string; at?: string; fileName?: string },
+): boolean {
+  if (!editor || !blockId || !version.fileId || !html) return false;
+  let map = drafts.get(editor);
+  if (!map) {
+    map = new Map();
+    drafts.set(editor, map);
+  }
+  map.set(blockId, {
+    html,
+    name: htmlBlockName(html, version.fileName),
+    kind: "version",
+    fileId: version.fileId,
+    ...(version.at ? { at: version.at } : {}),
+    ...(version.fileName ? { fileName: version.fileName } : {}),
+  });
   notify();
   return true;
 }

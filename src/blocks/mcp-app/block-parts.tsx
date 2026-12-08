@@ -43,6 +43,7 @@ export function CustomBlockCaption({
   label,
   changed,
   labelTone,
+  newer,
   children,
 }: {
   /** html は自作の HTML、tool はつないだツール */
@@ -53,6 +54,8 @@ export function CustomBlockCaption({
   changed?: boolean;
   /** primary は「AI の下書き」のラベル（琥珀色の注意と見分けがつく薄い primary） */
   labelTone?: "primary";
+  /** 「新しい版があります」の押せるラベル（棚に同じ名前の新しい版があるとき。押すと下書きとして出る） */
+  newer?: { label: string; onClick: () => void; disabled?: boolean };
   children?: ReactNode;
 }) {
   useLocaleSubscription();
@@ -68,6 +71,18 @@ export function CustomBlockCaption({
       >
         {label}
       </span>
+      {newer && (
+        <button
+          type="button"
+          onClick={newer.onClick}
+          disabled={newer.disabled}
+          aria-label={newer.label}
+          className="max-w-[40%] shrink-0 truncate rounded-full border border-primary/40 bg-primary/10 px-1.5 text-[11px] leading-[18px] text-primary transition-colors hover:bg-primary/15 disabled:opacity-60"
+          data-test="customBlockNewerVersion"
+        >
+          {newer.label}
+        </button>
+      )}
       {changed && (
         <span
           className="flex items-center gap-1 rounded-full bg-amber-50 px-1.5 text-[11px] leading-[18px] text-amber-700"

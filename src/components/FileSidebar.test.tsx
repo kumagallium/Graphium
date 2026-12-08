@@ -684,6 +684,28 @@ describe("FileSidebar のタブ", () => {
     for (let i = 0; i < order.length - 1; i++) expect(follows(order[i], order[i + 1])).toBe(true);
   });
 
+  it("ノートのタブのテンプレートの行の下に「カスタムブロック」の行。件数はまとまりの数で、0 件でも行は出す（件数は出さない）", () => {
+    const onShowCustomBlockShelf = vi.fn();
+    renderSidebar({
+      noteIndex: LABELED_INDEX,
+      onSelectFolder: () => {},
+      onShowTemplateList: () => {},
+      onShowCustomBlockShelf,
+      customBlockCount: 5,
+    });
+    const panel = within(screen.getByRole("tabpanel"));
+    const template = panel.getByRole("button", { name: /テンプレート|Templates/ });
+    const shelf = panel.getByRole("button", { name: /カスタムブロック|Custom blocks/ });
+    expect(follows(template, shelf)).toBe(true);
+    expect(shelf.textContent).toContain("5");
+    fireEvent.click(shelf);
+    expect(onShowCustomBlockShelf).toHaveBeenCalledTimes(1);
+    cleanup();
+    renderSidebar({ noteIndex: LABELED_INDEX, onSelectFolder: () => {}, onShowTemplateList: () => {}, onShowCustomBlockShelf, customBlockCount: 0 });
+    const zero = within(screen.getByRole("tabpanel")).getByRole("button", { name: /カスタムブロック|Custom blocks/ });
+    expect(zero.textContent).not.toMatch(/\d/);
+  });
+
   it("「すべてのノート」の行は押すと一覧を開くだけで、フォルダの開閉は「フォルダ」の見出しが持つ", () => {
     const onShowNoteList = vi.fn();
     renderSidebar({ noteIndex: LABELED_INDEX, onSelectFolder: () => {}, onShowNoteList });

@@ -4,9 +4,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
-const panelSpy = vi.hoisted(() => ({ onOutput: null as null | ((o: unknown) => void), html: "" }));
+const panelSpy = vi.hoisted(() => ({ onOutput: null as null | ((o: unknown) => void), html: "", onPanel: null as null | ((p: unknown) => void) }));
 vi.mock("../../features/mcp-apps/McpAppPanel", () => ({
-  McpAppPanel: ({ htmlSource }: { htmlSource?: { html: string; onOutput?: (o: unknown) => void } }) => {
+  McpAppPanel: ({ htmlSource, panel }: { htmlSource?: { html: string; onOutput?: (o: unknown) => void }; panel?: unknown }) => {
+    panelSpy.onPanel?.(panel);
     panelSpy.onOutput = htmlSource?.onOutput ?? null;
     panelSpy.html = htmlSource?.html ?? "";
     return <div data-testid="panel" />;
@@ -19,7 +20,7 @@ vi.mock("../../lib/storage/registry", () => ({ getActiveProvider: () => ({}) }))
 import { t } from "../../i18n";
 import { McpAppBlockView } from "./view";
 import { setMcpAppUploadCallback } from "./callbacks";
-import { getMcpAppDraft, setMcpAppDraft } from "./draft";
+import { getMcpAppDraft, setMcpAppDraft, setMcpAppVersionDraft } from "./draft";
 
 const HTML = '<html><script type="application/json" id="graphium-block">{"name":"秤量表"}</script></html>';
 const EMPTY = { server: "", tool: "", source: "", htmlFileId: "", input: "{}", result: "" };
@@ -109,6 +110,53 @@ describe("AI の下書きの表示", () => {
     const props = editor.updateBlock.mock.calls[0][1].props;
     expect(props).toEqual({ htmlFileId: "new2", htmlSha256: "oldsha", tool: "秤量表" });
     expect(getMcpAppDraft(editor, "b1")).toBeUndefined();
+  });
+
+  it("素材の id つきの下書き（棚の新しい版）の「これにする」: 再アップロードせず、その id で書く。入力と結果は残す", async () => {
+    const editor = makeEditor(HTML_BLOCK);
+    const upload = vi.fn(async () => ({ fileId: "dup" }));
+    setMcpAppUploadCallback(editor, upload as any);
+    setMcpAppVersionDraft(editor, "b1", HTML, { fileId: "shelf-f2", at: "2026-12-08T11:52:00" });
+    expect(getMcpAppDraft(editor, "b1")).toMatchObject({ kind: "version", fileId: "shelf-f2" });
+    render(<McpAppBlockView props={HTML_BLOCK} editor={editor} blockId="b1" />);
+    fireEvent.click(screen.getByText(t("customBlock.draft.use")));
+    await waitFor(() => expect(editor.updateBlock).toHaveBeenCalledTimes(1));
+    expect(upload).not.toHaveBeenCalled();
+    expect(editor.updateBlock.mock.calls[0][1].props).toEqual({ htmlFileId: "shelf-f2", htmlSha256: "oldsha", tool: "秤量表" });
+    expect(getMcpAppDraft(editor, "b1")).toBeUndefined();
+  });
+
+  it("素材の id つきの下書きは、保存の口が無いエディタでも確定できる", async () => {
+    const editor = makeEditor(HTML_BLOCK);
+    setMcpAppVersionDraft(editor, "b1", HTML, { fileId: "shelf-f3" });
+    render(<McpAppBlockView props={HTML_BLOCK} editor={editor} blockId="b1" />);
+    fireEvent.click(screen.getByText(t("customBlock.draft.use")));
+    await waitFor(() => expect(editor.updateBlock).toHaveBeenCalledTimes(1));
+    expect(editor.updateBlock.mock.calls[0][1].props.htmlFileId).toBe("shelf-f3");
+  });
+
+  it("版の下書きは見出しのラベルが「新しい版（日時）」で、そのブロックに残してある入力で動かす。AI の下書きは入力なし", () => {
+    const editor = makeEditor(HTML_BLOCK);
+    const seen: unknown[] = [];
+    panelSpy.onPanel = (p) => seen.push(p);
+    setMcpAppVersionDraft(editor, "b1", HTML, { fileId: "v2", at: "2026-12-08T11:52:00" });
+    render(<McpAppBlockView props={HTML_BLOCK} editor={editor} blockId="b1" />);
+    expect(screen.getByText(t("customBlock.draft.versionLabel", { date: "12/08 11:52" }))).toBeTruthy();
+    expect(screen.queryByText(t("customBlock.draft.label"))).toBeNull();
+    expect((seen[seen.length - 1] as any).input).toEqual({ a: 1 });
+    cleanup();
+    const editor2 = makeEditor(HTML_BLOCK);
+    setMcpAppDraft(editor2, "b1", HTML);
+    render(<McpAppBlockView props={HTML_BLOCK} editor={editor2} blockId="b1" />);
+    expect((seen[seen.length - 1] as any).input).toEqual({});
+    expect(screen.getByText(t("customBlock.draft.label"))).toBeTruthy();
+  });
+
+  it("名前の書き置きの無い HTML でも、版の下書きにできる（AI の下書きにはできない）", () => {
+    const editor = makeEditor(HTML_BLOCK);
+    expect(setMcpAppDraft(editor, "b1", "<html>plain</html>")).toBe(false);
+    expect(setMcpAppVersionDraft(editor, "b1", "<html>plain</html>", { fileId: "v9", fileName: "計算.html" })).toBe(true);
+    expect(getMcpAppDraft(editor, "b1")?.name).toBe("計算");
   });
 
   it("保存に失敗したら「ブロックにできませんでした。」を出し、下書きは残す。二重には押せない", async () => {

@@ -36,6 +36,8 @@ import {
   sameNameCustomBlockTarget,
 } from "./blocks/mcp-app/html-keep";
 import { htmlBlockName } from "./features/custom-blocks/html-block";
+import { CustomBlockShelfView } from "./features/custom-blocks/CustomBlockShelfView";
+import { groupShelf } from "./features/custom-blocks/shelf";
 import {
   clearMcpAppDraft,
   findBlock as findDocBlock,
@@ -10938,6 +10940,8 @@ export function NoteApp() {
   const [showSkillList, setShowSkillList] = useState(false);
   // テンプレート一覧の表示状態
   const [showTemplateList, setShowTemplateList] = useState(false);
+  // カスタムブロックの棚の表示状態（左ナビのノートのタブ、テンプレートの下の行から開く）
+  const [showCustomBlockShelf, setShowCustomBlockShelf] = useState(false);
   // ノートに紐づかないチャット表示状態。画面（showChatList = 子ナビ + 会話）と
   // 選択中の会話（id）を分けて持つ。id が null なら「新しいチャット」（入力欄が中央）。
   const [showChatList, setShowChatList] = useState(false);
@@ -11106,6 +11110,13 @@ export function NoteApp() {
   // テンプレート一覧に渡すノート（生きているものだけ。使ったノートの数と元のノートの在りかの判定用）
   const templateListNotes = useMemo(
     () => getActiveNotes(fm.noteIndex).map((n) => ({ noteId: n.noteId, title: n.title, templateFrom: n.templateFrom })),
+    [fm.noteIndex],
+  );
+
+  // カスタムブロックの棚（名前ごとのまとまりの数は左ナビの件数。生きているノートは題の引き当てに使う）
+  const customBlockShelfCount = useMemo(() => groupShelf(fm.mediaIndex?.media ?? []).length, [fm.mediaIndex]);
+  const customBlockShelfNotes = useMemo(
+    () => getActiveNotes(fm.noteIndex).map((n) => ({ noteId: n.noteId, title: n.title })),
     [fm.noteIndex],
   );
 
@@ -12027,6 +12038,7 @@ export function NoteApp() {
     setShowGlobalGraph(false);
     setShowSkillList(false);
     setShowTemplateList(false);
+    setShowCustomBlockShelf(false);
     setShowChatList(false);
     standaloneChatActiveIdRef.current = null;
     setActiveStandaloneChatId(null);
@@ -19414,6 +19426,9 @@ export function NoteApp() {
     skillActive: showSkillList,
     onShowTemplateList: () => { closeAllViews(); setShowTemplateList(true); setSidebarOpen(false); },
     templateActive: showTemplateList,
+    onShowCustomBlockShelf: () => { closeAllViews(); setShowCustomBlockShelf(true); setSidebarOpen(false); },
+    customBlockShelfActive: showCustomBlockShelf,
+    customBlockCount: customBlockShelfCount,
     onShowChatList: chatEntryAvailable
       ? () => { closeAllViews(); setShowChatList(true); setSidebarOpen(false); router.navigate({ view: "chats" }); }
       : undefined,
@@ -20580,6 +20595,20 @@ export function NoteApp() {
             onUploadMedia={fm.handleUploadMedia}
             onPeekTemplate={(src) => void openTemplatePeek(src)}
             peekKey={templatePeek?.key ?? null}
+          />
+        ) : showCustomBlockShelf ? (
+          <CustomBlockShelfView
+            onBack={() => setShowCustomBlockShelf(false)}
+            media={fm.mediaIndex?.media ?? []}
+            notes={customBlockShelfNotes}
+            onOpenNote={(noteId) => { setShowCustomBlockShelf(false); navigateToNote(noteId); }}
+            onUploadHtml={fm.handleUploadAsset}
+            onArchive={(entries) => { for (const entry of entries) fm.handleArchiveMedia(entry); }}
+            onCreateNote={async (doc) => {
+              const noteId = await fm.handleCreateNoteFromImport(doc);
+              setShowCustomBlockShelf(false);
+              navigateToNote(noteId);
+            }}
           />
         ) : showSkillList ? (
           <SkillListView
