@@ -4,11 +4,11 @@
 // 新しい版が足した欄や形を壊す。版 6 以下の文書には何も起きない（判定は false）。
 
 import type { GraphiumDocument } from "./document-types";
-import { LATEST_DOCUMENT_VERSION } from "./document-migration";
+import { MAX_DOCUMENT_VERSION } from "./document-version";
 
 /** 文書の版が、このアプリの知っている版より新しいか（version 無しは 1 として扱う） */
 export function isNewerDocumentVersion(doc: { version?: number } | null | undefined): boolean {
-  return (doc?.version ?? 1) > LATEST_DOCUMENT_VERSION;
+  return (doc?.version ?? 1) > MAX_DOCUMENT_VERSION;
 }
 
 /** 新しい版のページを書こうとしたときに投げる */
@@ -43,7 +43,7 @@ export function isNewerSharedBody(body: unknown): boolean {
   if (!body || typeof body !== "object" || Array.isArray(body)) return false;
   const raw = (body as { version?: unknown }).version;
   const version = typeof raw === "number" ? raw : typeof raw === "string" && raw.trim() !== "" ? Number(raw) : NaN;
-  return version > LATEST_DOCUMENT_VERSION;
+  return version > MAX_DOCUMENT_VERSION;
 }
 
 /**

@@ -1,0 +1,42 @@
+// 文書の版の番号（D-12 の案 a。2026-12-09）
+//
+// 番号は 2 つの意味に分ける。取り違えないよう、名前も 2 つにして、もとの 1 つの定数は無くした。
+//   - BASE_DOCUMENT_VERSION（6）: 読み込みの移行が揃える番号。ふつうのノートは、この番号で書く
+//   - MAX_DOCUMENT_VERSION（7）: このアプリが読み書きできる、いちばん新しい番号。これより大きい
+//     番号のノートは、新しい版のアプリが保存したものとして読むだけにする（document-version-gate.ts）
+//
+// 7 は「v0.195.0（関所が入った版）より後に足した保存の形」を含むノートの番号
+// （document-required-level.ts の LEVEL_7_FEATURES）。そういうノートにだけ 7 を書く。
+// 関所のある古い版（v0.195.0〜）は 7 のノートを読むだけで開くので、足した形を黙って消さない。
+// v0.194 以前の版には関所が無いので、今までどおり消える（直せない）。
+//
+// 番号は保存のたびに本文から計算する（stampDocumentVersion）。足した形を消せば 6 に戻る。
+// 新しく保存の形を足すときは、document-required-level.ts の表に足し、必要なら番号を 1 つ上げる。
+
+import type { GraphiumDocument } from "./document-types";
+import { BASE_DOCUMENT_LEVEL, LEVEL_AFTER_GATE, requiredDocumentLevel } from "./document-required-level";
+
+export type DocumentVersion = GraphiumDocument["version"];
+
+/** 読み込みの移行が揃える番号。ふつうのノートの番号 */
+export const BASE_DOCUMENT_VERSION = BASE_DOCUMENT_LEVEL as 6;
+/** このアプリが読み書きできる、いちばん新しい番号 */
+export const MAX_DOCUMENT_VERSION = LEVEL_AFTER_GATE as 7;
+
+/** 本文から計算した、この文書に書く番号（6 か 7） */
+export function documentVersionFor(doc: unknown): DocumentVersion {
+  return requiredDocumentLevel(doc) === MAX_DOCUMENT_VERSION ? MAX_DOCUMENT_VERSION : BASE_DOCUMENT_VERSION;
+}
+
+/**
+ * 書く文書に、本文から計算した番号を付けて返す（書き込みはこの関数を通す）。
+ * - 番号が 6 か 7 のときだけ付け直す。番号が同じなら、受け取った文書そのものを返す（書き換えない）
+ * - 6 より小さい番号は触らない（読み込みの移行がまだかかっていない本文。番号だけ上げると移行が飛ぶ）
+ * - 7 より大きい番号は触らない（新しい版の文書。書く前に関所が止める）
+ */
+export function stampDocumentVersion<T extends GraphiumDocument>(doc: T): T {
+  const v = (doc as { version?: unknown })?.version;
+  if (v !== BASE_DOCUMENT_VERSION && v !== MAX_DOCUMENT_VERSION) return doc;
+  const next = documentVersionFor(doc);
+  return next === v ? doc : ({ ...doc, version: next } as T);
+}

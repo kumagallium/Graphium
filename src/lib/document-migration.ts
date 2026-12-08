@@ -25,7 +25,8 @@ import { normalizeLabel, classifyLabel } from "../features/context-label/labels"
 import { resolveNoteKind } from "../features/note-context/reserved-folders";
 import { repairRawTitleCitations } from "../features/wiki/repair-raw-citations";
 
-export const LATEST_DOCUMENT_VERSION = 6;
+// 移行が揃える番号は BASE_DOCUMENT_VERSION（lib/document-version.ts）。もとの LATEST_DOCUMENT_VERSION は
+// 「書く番号」と「読み書きできる上限」に分けた（D-12）
 
 const INLINE_TYPE_LABELS = new Set(["material", "tool", "attribute", "output"]);
 
@@ -187,7 +188,7 @@ function stripUnknownInlineStyles(doc: GraphiumDocument): void {
  * 保存済みの URL で `<img>` が描かれて配信元（多くは CDN・計測ドメイン）へ GET が
  * 飛ぶ。素材インデックス側の第三者 favicon と同じく、読み込み時にここで潰す。
  *
- * `LATEST_DOCUMENT_VERSION` は上げない。上げると全ユーザーのノートが次回起動で
+ * 文書の版の番号（`BASE_DOCUMENT_VERSION`）は上げない。上げると全ユーザーのノートが次回起動で
  * フルマイグレーション扱いになるが、ここでやることは version に依存しない。
  *
  * 画像そのものは、URL 素材として登録されていればローカルにキャッシュした
