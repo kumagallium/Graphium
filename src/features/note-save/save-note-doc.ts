@@ -22,10 +22,9 @@
 //      プレフィックスに応じた saveFile / saveWikiFile / saveSkillFile の
 //      振り分けもここに集約する。
 //
-// 注意（歴史的経緯）: SidePeek の保存は syncUsedIn（メディアの usedIn 同期）
-// と recordRevision（ドキュメント来歴）を意図的に迂回している。これはバグでは
-// なく現行仕様であり、saveNoteDoc はその迂回をそのまま保持する（syncUsedIn /
-// recordRevision を内部で呼ばない）。統合するとしても別 PR で行う。
+// saveNoteDoc は syncUsedIn（メディアの usedIn 同期）も recordRevision（ドキュメント来歴）も
+// 内部で呼ばない。版は呼び出し側が刻んでから渡す（SidePeek も doSave で刻む）。
+// usedIn は保存後の reindexNoteFromDoc が同期する。
 
 import type { GraphiumDocument } from "../../lib/document-types";
 import type { BlockLink } from "../../lib/block-link-types";

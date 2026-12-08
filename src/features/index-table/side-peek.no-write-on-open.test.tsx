@@ -509,3 +509,54 @@ describe("SidePeek: no-write-on-open", () => {
     expect(storage.saves).toHaveLength(1);
   });
 });
+
+// ピークの保存もメインエディタと同じく版（リビジョン）を刻む。編集の履歴と、ホームの「更新」
+// （人が書き換えた日。索引の editedAt は版から作る）にピークでの編集も載せるため
+describe("SidePeek: ピークの保存も版を刻む", () => {
+  it("本文を変えて保存すると人の編集の版が 1 件付く。続けて変えて保存すると前の版を消さずに 2 件目が付く", async () => {
+    const doc = docWithoutAnnotations();
+    storage.files.set("n1", doc);
+    const { container } = render(
+      <SidePeek noteId="n1" cachedDoc={doc} onClose={() => {}} onNavigate={() => {}} inline />,
+      { wrapper: Wrap },
+    );
+    await waitFor(() => expect(editors.list.length).toBeGreaterThan(0));
+
+    await typeInPeek("1 回目");
+    await pressSave(container);
+    await waitFor(() => expect(storage.saves).toHaveLength(1));
+    const first = storage.saves[0].documentProvenance;
+    expect(first.revisions).toHaveLength(1);
+    const firstActivity = first.activities.find((a: any) => a.id === first.revisions[0].wasGeneratedBy);
+    expect(firstActivity.type).toBe("human_edit");
+
+    await typeInPeek("2 回目");
+    await pressSave(container);
+    await waitFor(() => expect(storage.saves).toHaveLength(2));
+    const second = storage.saves[1].documentProvenance;
+    expect(second.revisions).toHaveLength(2);
+    expect(second.revisions[1].wasDerivedFrom).toBe(second.revisions[0].id);
+    expect(second.revisions[0].id).toBe(first.revisions[0].id);
+  });
+
+  it("版を刻んで保存したあと、何もしないで保存を呼んでも書かない（刻んだ版で基準がずれない）", async () => {
+    const doc = docWithoutAnnotations();
+    storage.files.set("n1", doc);
+    const { container } = render(
+      <SidePeek noteId="n1" cachedDoc={doc} onClose={() => {}} onNavigate={() => {}} inline />,
+      { wrapper: Wrap },
+    );
+    await waitFor(() => expect(editors.list.length).toBeGreaterThan(0));
+    await typeInPeek("変えた");
+    await pressSave(container);
+    await waitFor(() => expect(storage.saves).toHaveLength(1));
+    expect(storage.saves[0].documentProvenance.revisions).toHaveLength(1);
+
+    await pressSave(container);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(storage.saves).toHaveLength(1);
+    expect(container.textContent).not.toContain("Unsaved");
+  });
+});
