@@ -1053,6 +1053,14 @@ It records the *edit history of the note itself* — who edited what,
 when, with which agent (`human` / `ai`). Defined in
 `src/features/document-provenance/types.ts`.
 
+A save from either editor records a revision: the main editor and the
+side peek both call `recordRevision` before writing, with the same rules
+for the activity type, the author and the e-mail address. A save that
+writes nothing (the content matches what is already stored) records none,
+and neither does a save whose page diff is empty. Before this, a side-peek
+save wrote the note without a revision, so its edit was missing from the
+history and from the index's `editedAt` (§5).
+
 The two are separate models in code (different types, different
 generators) and are not merged into one graph. The graph describes *the
 world the note talks about*; the edit log describes *the note as an
