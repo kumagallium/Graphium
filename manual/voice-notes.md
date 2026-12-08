@@ -247,7 +247,7 @@ With an AI model connected, a question or request to the AI is not written into 
 When your hands are busy, you can record by voice instead of writing. Afterwards, an AI decides which step each utterance belongs to. Once you have checked the result, the records go in as paragraphs at the end of each step's body.
 
 ::: info Desktop app only
-This needs the [desktop app](/desktop-app) and a connected AI model. You open it from the ▾ next to the microphone, to the left of the "…" at the top right of the note: choose **Add from a recording…**. The ▾ appears only when an AI model is connected, and the item works only when the note has at least one step (a step block). It does not appear for knowledge pages, skills, or notes you have moved to the archive or Trash. It is not available in the browser or on a phone alone.
+This needs the [desktop app](/desktop-app) and a connected AI model. You open it from the ▾ next to the microphone, to the left of the "…" at the top right of the note: choose **Add from a recording…**. The ▾ appears only when an AI model is connected. It also works in a note with no steps (a step block); see [Notes without steps](#route-no-steps). It does not appear for knowledge pages, skills, or notes you have moved to the archive or Trash. It is not available in the browser or on a phone alone.
 :::
 
 ### How it goes
@@ -282,12 +282,18 @@ The AI's sorting is a proposal. Nothing reaches the body until you have checked 
 - **A time button.** Press it to play from that utterance (**Play from here**)
 - **The text to add.** You can edit it
 - **The text as heard.** It appears under it as **Heard: ...**
-- **The step to add to.** You can change it
+- **Where to add.** A step, or **End of the note**
 - **Leave out**
 
-A row the AI could not decide changes colour. **Add to note** stays disabled until you choose a step for it or leave it out. What the AI left out, such as cues and self-talk, is gathered at the bottom (**n cues and self-talk will be left out**). Press **Add** to put one back as a record. A row put back keeps the text as heard, and you choose its step yourself.
+A row the AI could not decide changes colour. **Add to note** stays disabled until you choose where it goes or leave it out. What the AI left out, such as cues and self-talk, is gathered at the bottom (**n cues and self-talk will be left out**). Press **Add** to put one back as a record. A row put back keeps the text as heard, and you choose where it goes yourself.
 
 No time is added to the paragraphs. The note's [edit history](/data-structure#edit-history) records them as written from a recording, with the material and the position in the recording. For a recording made as a voice note in the app, it also records the actual time you spoke, worked out from the start time in the material's name. For a recording whose start time is unknown, such as phone audio, or one whose material you have renamed, only the position in the recording is kept.
+
+### Notes without steps {#route-no-steps}
+
+In a note with no steps, the AI does not sort anything. The utterances are listed in time order, exactly as heard, and every one is set to **End of the note**. Leave out the rows you do not want, then press **Add to note**: the rest go in as paragraphs at the end of the note.
+
+In a note with steps, you can also choose **End of the note** for any row. The AI never picks it.
 
 ### The model it uses
 

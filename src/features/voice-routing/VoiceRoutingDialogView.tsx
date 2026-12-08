@@ -7,7 +7,7 @@ import { DIALOG_LAYER } from "@/ui/z-layers";
 import { useT } from "../../i18n";
 import { formatDateTime } from "../../lib/format-datetime";
 import { mmss } from "../meeting-recorder/transcript-format";
-import type { RoutedRecord, RoutingStep } from "./types";
+import { END_OF_NOTE, type RoutedRecord, type RoutingStep } from "./types";
 import { canApply, sortByTime, unresolvedCount } from "./review-state";
 
 export type VoiceRoutingStage = "pick" | "routing" | "review" | "error";
@@ -258,6 +258,8 @@ function ReviewStage({
                         {t("voiceRouting.stepOption", { n: String(i + 1), title: s.title })}
                       </option>
                     ))}
+                    {/* ステップの外（本文の最後）。ステップの無いノートでは、これが唯一の入れ先 */}
+                    <option value={String(END_OF_NOTE)}>{t("voiceRouting.endOfNote")}</option>
                   </select>
                   <button
                     type="button"

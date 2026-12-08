@@ -268,7 +268,13 @@ export function buildPaperNotesSystemPrompt(
   const hasFlow = flow != null;
   // 箱の一覧があるとき、図の箱は本文のステップではなく計画の工程（工程グラフ）
   const hasBoxes = hasFlow && !!boxes && boxes.length > 0;
-  const list = steps.length === 0 && hasBoxes ? "(no steps in the body)" : steps.map((s) => `${s.n}. ${s.title || "(untitled)"}`).join("\n");
+  // ステップの無いノート: 工程の図があればその旨、無ければ "step" を常に null にさせる（ステップのあるノートの指示文は変えない）
+  const list =
+    steps.length > 0
+      ? steps.map((s) => `${s.n}. ${s.title || "(untitled)"}`).join("\n")
+      : hasBoxes
+        ? "(no steps in the body)"
+        : '(this note has no steps; "step" is always null)';
   const hasOutline = !!outline && outline.length > 0;
   const outlineInput = hasOutline
     ? `

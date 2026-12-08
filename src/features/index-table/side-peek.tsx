@@ -17,6 +17,7 @@ import {
   pasteMultilineIntoEmptyListItem,
 } from "../block-lifecycle/multiline-list-paste";
 import { loadSnapshot } from "../version-snapshots/snapshot-store";
+import { isReadOnlyPeekId, TEMPLATE_PEEK_PREFIX } from "../../lib/peek-ids";
 import { summarizeWikiGrowth } from "../network-graph/growth-summary";
 import { activityTypeLabelKey } from "../document-provenance/activity-label";
 import {
@@ -374,7 +375,13 @@ type SidePeekProps = {
   }[];
   /** 保存の状態が変わるたびに呼ぶ（別ウィンドウが、未保存の有無をメインへ知らせるのに使う） */
   onSaveStatusChange?: (status: "saving" | "saved" | "dirty") => void;
+  /**
+   * 本文の上に出す知らせ（読み取り専用で開くもの向け。テンプレートのピークの帯と操作）。
+   * 未指定なら出さない
+   */
+  readOnlyNotice?: ReactNode;
 };
+
 
 /** standalonePanels の render に渡す引数 */
 export type PeekStandalonePanelArgs = {
@@ -496,7 +503,7 @@ function SidePeekInner({
   onNoteContextsChange, onSaved, applyMentionRenameRef,
   onCreateLinkedNote, onOpenNoteInPeek, onOpenMaterialPeek, onOpenMemoSource, getCachedDoc,
   renderWikiContext, files, onRefreshFiles, standalone = false, onSaveStatusChange, standalonePanels,
-  reopenWithDoc, forceOpenDoc,
+  reopenWithDoc, forceOpenDoc, readOnlyNotice,
 }: SidePeekProps & SidePeekReopen) {
   const t = useT();
   // スラッシュの知見・洞察の引用を出すか（メインと同じ判定。AI 未登録で引用先が無ければ隠す）
@@ -700,7 +707,7 @@ function SidePeekInner({
     const opened = openedDocRef.current;
     if (!editor || !opened) return;
     // 保存しないページ（版のスナップショット・新しい版のページ）は基準を使わない
-    if (noteId.startsWith("snapshot:") || isNewerDocumentVersion(opened)) return;
+    if (isReadOnlyPeekId(noteId) || isNewerDocumentVersion(opened)) return;
     // エディタが別の本文から作られている・基準がもう進んでいる（保存した）ときは触らない
     const source = opened.pages?.[0]?.blocks ?? null;
     if (editorMountBlocksRef.current !== source) return;
@@ -1811,7 +1818,7 @@ function SidePeekInner({
   const doSave = useCallback(async (opts?: { unmounting?: boolean }): Promise<GraphiumDocument | null> => {
     // 版スナップショット（snapshot:）は不変・読み取り専用。エディタも editable=false に
     // しているが、保存経路にも多重ガードを置く（誤って書き戻すと版が壊れるため）。
-    if (noteId.startsWith("snapshot:")) return null;
+    if (isReadOnlyPeekId(noteId)) return null;
     // 新しい版のページは書かない（保存経路の多重ガード。未保存を残さず、繰り返さない）
     if (isNewerDocumentVersion(docRef.current)) {
       unsavedRef.current = false;
@@ -1986,7 +1993,7 @@ function SidePeekInner({
         applyExternalDoc: (newDoc) => {
           if (unmountedRef.current || loadingRef.current) return false;
           if (unsavedRef.current || pendingPeekSave(noteId) !== null) return false;
-          if (noteId.startsWith("snapshot:")) return false;
+          if (isReadOnlyPeekId(noteId)) return false;
           if (replacingRef.current) return false;
           replacingRef.current = true;
           if (autoSaveTimerRef.current) {
@@ -2042,7 +2049,7 @@ function SidePeekInner({
     scanRemoteImages();
     // 版スナップショット（snapshot:）は読み取り専用。エディタ初期化時の change でも
     // 「未保存」表示や自動保存タイマーを起こさない（doSave 側にも多重ガードあり）。
-    if (noteId.startsWith("snapshot:")) return;
+    if (isReadOnlyPeekId(noteId)) return;
     unsavedRef.current = true;
     setSaveStatus("dirty");
     labelAutoRef.current?.();
@@ -2517,7 +2524,7 @@ function SidePeekInner({
 
         {/* 別ウィンドウで開く（2 枚目の画面に出して、見ながら書く）。ウィンドウを並べられる
             デスクトップ幅のときだけ出す */}
-        {isDesktop && !standalone && (
+        {isDesktop && !standalone && !noteId.startsWith(TEMPLATE_PEEK_PREFIX) && (
           <button
             onClick={handlePopOut}
             data-tooltip={t("sidePeek.popOut")}
@@ -2575,25 +2582,31 @@ function SidePeekInner({
           <PeekReactionButtons target={reactionTargetForWiki(noteId.slice("wiki:".length))} />
         )}
 
-        <span
-          style={{
-            fontSize: 10,
-            color: statusColor,
-            flexShrink: 0,
-            fontWeight: 500,
-          }}
-        >
-          {statusText}
-        </span>
+        {/* テンプレートのピークは何も書かず、ノートのリンク・書き出しも持たないので、
+            保存の状態と ⋯ を出さない（テンプレートの操作は本文の上の知らせに置く） */}
+        {!noteId.startsWith(TEMPLATE_PEEK_PREFIX) && (
+          <>
+            <span
+              style={{
+                fontSize: 10,
+                color: statusColor,
+                flexShrink: 0,
+                fontWeight: 500,
+              }}
+            >
+              {statusText}
+            </span>
 
-        {/* 右端の ⋯（素材のピークと同じ位置。項目は peek-note-menu.tsx） */}
-        <PeekNoteMenu
-          link={peekNoteLink(noteId, effectiveDoc?.wikiMeta?.kind)}
-          onExportMarkdown={sidePeekEditor && effectiveDoc ? handleExportMarkdown : undefined}
-          onExportDocx={sidePeekEditor && effectiveDoc ? handleExportDocx : undefined}
-          onArchive={handleArchiveNote}
-          onTrash={handleTrashNote}
-        />
+            {/* 右端の ⋯（素材のピークと同じ位置。項目は peek-note-menu.tsx） */}
+            <PeekNoteMenu
+              link={peekNoteLink(noteId, effectiveDoc?.wikiMeta?.kind)}
+              onExportMarkdown={sidePeekEditor && effectiveDoc ? handleExportMarkdown : undefined}
+              onExportDocx={sidePeekEditor && effectiveDoc ? handleExportDocx : undefined}
+              onArchive={handleArchiveNote}
+              onTrash={handleTrashNote}
+            />
+          </>
+        )}
       </div>
 
       {/* コンテンツ */}
@@ -2647,7 +2660,7 @@ function SidePeekInner({
             <IndexTableIconLayer
               editorRef={editorRef}
               wrapperEl={wrapperEl}
-              readOnly={archived || trashed || newerVersion || noteId.startsWith("snapshot:")}
+              readOnly={archived || trashed || newerVersion || isReadOnlyPeekId(noteId)}
             />
             {/* 表の名前・取り込み元バッジ・長い表の折りたたみ。メインと同じ層を
                 ピークの外枠に閉じて使う（wrapperEl 無しだとメイン側の表を測る） */}
@@ -2690,6 +2703,8 @@ function SidePeekInner({
                 ...(standalone ? { maxWidth: 860, marginInline: "auto" } : null),
               }}
             >
+              {/* 呼び出し側が渡す読み取り専用の知らせ（テンプレートのピークの帯と操作） */}
+              {readOnlyNotice}
               {/* 手動で残した版（snapshot:）の状態表示。エディタは read-only。 */}
               {noteId.startsWith("snapshot:") && (
                 <div
@@ -2855,6 +2870,8 @@ function SidePeekInner({
                 effectiveDoc.source !== "skill" &&
                 !noteId.startsWith("wiki:") &&
                 !noteId.startsWith("skill:") &&
+                // テンプレートはノートではないので、フォルダを持たない
+                !noteId.startsWith(TEMPLATE_PEEK_PREFIX) &&
                 (peekContexts.length > 0 || !(archived || newerVersion)) && (
                   <div className="px-[54px] -mt-2 mb-4 flex flex-wrap items-center gap-1.5">
                     {peekContexts.map((c) => (
@@ -2929,7 +2946,7 @@ function SidePeekInner({
               <RemoteImportToast state={remoteImportToast} />
               <SandboxEditor
                 key={noteId}
-                editable={!archived && !trashed && !newerVersion && !noteId.startsWith("snapshot:")}
+                editable={!archived && !trashed && !newerVersion && !isReadOnlyPeekId(noteId)}
                 // 外部メディアの読み込み同意の単位（メインエディタと同じ考え方）
                 remoteContentScope={remoteScope}
                 // ナレッジページは本文の引用を References の番号で見せる

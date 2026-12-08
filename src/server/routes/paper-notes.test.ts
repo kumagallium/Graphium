@@ -86,8 +86,18 @@ describe("POST /api/paper-notes/read", () => {
   });
 
   it("steps 不正は 400", async () => {
-    expect((await post({ language: "ja", steps: [], image: okImage })).status).toBe(400);
     expect((await post({ language: "ja", steps: [{ n: 2, title: "x" }], image: okImage })).status).toBe(400);
+    expect((await post({ language: "ja", steps: "x", image: okImage })).status).toBe(400);
+    expect((await post({ language: "ja", image: okImage })).status).toBe(400);
+  });
+
+  it("ステップの無いノート（steps が空）も読む。指示文は step を常に null にさせる", async () => {
+    const outline = [{ kind: "block", step: null, text: "生地をこねる" }];
+    const res = await post({ language: "ja", steps: [], outline, image: okImage });
+    expect(res.status).toBe(200);
+    const call = vi.mocked(runAgentLoop).mock.calls[0][0];
+    expect(call.systemPrompt).toContain('(this note has no steps; "step" is always null)');
+    expect(call.systemPrompt).toContain("生地をこねる");
   });
 
   it("image が URL・data: 接頭辞・形式違いなら 400（取りに行かない）", async () => {
@@ -201,10 +211,8 @@ describe("POST /api/paper-notes/read（工程の図 flow.boxes）", () => {
     expect(p).toContain("1 -> 2");
   });
 
-  it("steps が空で boxes が無い・空・不正なら 400", async () => {
-    for (const flow of [undefined, { edges: [] }, { edges: [], boxes: [] }, { edges: [], boxes: [{ n: 2, title: "x" }] }]) {
-      expect((await post({ language: "ja", steps: [], flow, image: okImage })).status).toBe(400);
-    }
+  it("steps が空でも、boxes が不正なら 400", async () => {
+    expect((await post({ language: "ja", steps: [], flow: { edges: [], boxes: [{ n: 2, title: "x" }] }, image: okImage })).status).toBe(400);
     expect(runAgentLoop).not.toHaveBeenCalled();
   });
 

@@ -37,7 +37,7 @@ import {
   useSharedLibrary,
 } from "../sharing/shared-library-store";
 import { getAllTemplates } from "./templates";
-import { exportTemplateToFile, importTemplateFromFile } from "./template-file-io";
+import { exportTemplateToFile, importTemplateFromFile, type ExportSource } from "./template-file-io";
 import {
   getUserTemplateEditHandler,
   userTemplateAttributes,
@@ -71,6 +71,14 @@ export type TemplateListViewProps = {
   onUploadMedia: (file: File) => Promise<string>;
   /** 自分の端末の作者メール。共有テンプレートが自分のものかの判定（省くと設定の作者情報） */
   currentEmail?: string | null;
+  /**
+   * 行を押したとき、右のピークで中身を見る（どの種類も）。null でピークを閉じる。
+   * 省くと、自分のテンプレートは編集画面を開き（getUserTemplateEditHandler の受け口）、
+   * 公式・共有の行は押せない
+   */
+  onPeekTemplate?: (src: ExportSource | null) => void;
+  /** いまピークで開いている行の鍵（templateSourceKey と同じ形）。その行を選んだ見た目にする */
+  peekKey?: string | null;
 };
 
 type Kind = "official" | "user" | "shared";
@@ -170,6 +178,8 @@ export function TemplateListView({
   onUnshare,
   onUploadMedia,
   currentEmail,
+  onPeekTemplate,
+  peekKey = null,
 }: TemplateListViewProps) {
   const t = useT();
   const sharedLibrary = useSharedLibrary();
@@ -400,6 +410,51 @@ export function TemplateListView({
   const noShareFolder = getSharedFolders().length === 0;
   const editHandler = getUserTemplateEditHandler();
 
+  /** 行が指すテンプレート（公式の定義が見つからない・共有のエントリが無いときは null） */
+  const rowSource = (row: Row): ExportSource | null => {
+    if (row.kind === "user") return row.record ? { kind: "user", record: row.record } : null;
+    if (row.kind === "shared") return row.entry ? { kind: "shared", entry: row.entry } : null;
+    const def = getAllTemplates().find((d) => d.id === row.id);
+    return def ? { kind: "official", def } : null;
+  };
+
+  /**
+   * 行を押したときの開き方。ピークの受け口があれば、どの種類もピークで中身を見る。
+   * 無ければ自分のテンプレートだけ編集画面を開く。開けないときは null で、行は押せない見た目にする
+   */
+  const openRowAction = (row: Row): (() => void) | null => {
+    const src = rowSource(row);
+    if (onPeekTemplate) return src ? () => onPeekTemplate(src) : null;
+    if (row.kind === "user") return editHandler ? () => editHandler(row.id) : null;
+    return null;
+  };
+
+  // ピークを開いている間は、↑↓ で前後の行へ送る（ノート一覧と同じ）。
+  // 入力欄・本文の編集中は奪わない
+  const filteredRef = useRef(filtered);
+  filteredRef.current = filtered;
+  const rowSourceRef = useRef(rowSource);
+  rowSourceRef.current = rowSource;
+  useEffect(() => {
+    if (!onPeekTemplate || !peekKey) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      if (e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      const el = e.target;
+      if (el instanceof Element && el.closest("input, textarea, select, [contenteditable='true']")) return;
+      const list = filteredRef.current;
+      const at = list.findIndex((r) => r.key === peekKey);
+      if (at < 0) return;
+      const next = list[at + (e.key === "ArrowDown" ? 1 : -1)];
+      const src = next ? rowSourceRef.current(next) : null;
+      if (!src) return;
+      e.preventDefault();
+      onPeekTemplate(src);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onPeekTemplate, peekKey]);
+
   const sortMark = (key: SortKey) =>
     sortKey === key ? (
       sortDir === "desc" ? <ArrowDown size={11} className="inline ml-0.5" /> : <ArrowUp size={11} className="inline ml-0.5" />
@@ -556,6 +611,7 @@ export function TemplateListView({
               {filtered.map((row) => {
                 const renaming = renamingId === row.id && row.kind === "user";
                 const expanded = expandedKey === row.key;
+                const open = openRowAction(row);
                 return (
                   <TemplateRows
                     key={row.key}
@@ -569,7 +625,17 @@ export function TemplateListView({
                     <tr
                       data-testid="template-row"
                       data-kind={row.kind}
-                      className="border-b border-border/50 hover:bg-muted/50 transition-colors group"
+                      data-peek={peekKey === row.key ? "" : undefined}
+                      aria-selected={onPeekTemplate ? peekKey === row.key : undefined}
+                      className={`border-b border-border/50 transition-colors group ${
+                        peekKey === row.key ? "bg-muted" : "hover:bg-muted/50"
+                      } ${open ? "cursor-pointer" : ""}`}
+                      onClick={(e) => {
+                        // 行の中のボタン・入力欄・リンクを押したときは、それぞれの操作だけにする
+                        if (!open || renaming) return;
+                        if ((e.target as HTMLElement).closest("button, input, a")) return;
+                        open();
+                      }}
                     >
                       <td className="py-2 px-3 align-top">
                         {renaming ? (
@@ -592,6 +658,17 @@ export function TemplateListView({
                             onBlur={() => setRenamingId(null)}
                             className="w-full text-xs px-2 py-1 rounded border border-border bg-background text-foreground outline-none focus:border-primary"
                           />
+                        ) : open ? (
+                          // キーボードでも開けるよう、題名はボタンにする（行全体のクリックと同じ動き）
+                          <button
+                            type="button"
+                            data-testid="template-row-open"
+                            data-tooltip={t("templateList.openHint")}
+                            onClick={open}
+                            className="block max-w-full font-medium text-foreground truncate text-left hover:underline"
+                          >
+                            {row.title}
+                          </button>
                         ) : (
                           <div className="font-medium text-foreground truncate">{row.title}</div>
                         )}

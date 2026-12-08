@@ -69,3 +69,26 @@ describe("insertRecordsIntoSteps（実エディタ）", () => {
     expect(editor.document).toHaveLength(1);
   });
 });
+
+describe("insertRecordsIntoSteps（本文の最後へ）", () => {
+  it("stepBlockId が null なら、ステップの外・本文の最後へ渡した順に足す", () => {
+    const editor = makeEditor([step("s1", "計量", [para("強力粉 250 g")]), para("まとめ")]);
+    const r = insertRecordsIntoSteps(editor, [
+      { stepBlockId: null, text: "外 1" },
+      { stepBlockId: "s1", text: "内" },
+      { stepBlockId: null, text: "外 2" },
+    ]);
+    expect(r).toMatchObject({ inserted: 3, missing: 0 });
+    const top = editor.document.map((b: any) => (b.content ?? []).map((x: any) => x.text ?? "").join(""));
+    // 末尾の空行は BlockNote が足すことがあるので、文字のある行だけを見る
+    expect(top.filter((x: string) => x)).toEqual(["計量", "まとめ", "外 1", "外 2"]);
+    expect(texts(editor.document[0])).toEqual(["強力粉 250 g", "内"]);
+  });
+
+  it("ステップの無いノート: 末尾の空の段落は置き換える", () => {
+    const editor = makeEditor([para("メモ"), { type: "paragraph", content: [] }]);
+    insertRecordsIntoSteps(editor, [{ stepBlockId: null, text: "声" }]);
+    const top = editor.document.map((b: any) => (b.content ?? []).map((x: any) => x.text ?? "").join(""));
+    expect(top).toEqual(["メモ", "声"]);
+  });
+});

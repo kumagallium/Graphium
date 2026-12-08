@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.210.1](https://github.com/kumagallium/Graphium/compare/v0.210.0...v0.210.1) - 2026-12-08
+
+- [docs] Manual: AI revision offers from MCP (v0.210.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2219
+- Let voice recordings and paper photos go into notes without steps by @kumagallium in https://github.com/kumagallium/Graphium/pull/2222
+
 ## [v0.210.0](https://github.com/kumagallium/Graphium/compare/v0.209.0...v0.210.0) - 2026-12-08
 
 - [fix] Show two buttons under Export and backup, one per purpose by @kumagallium in https://github.com/kumagallium/Graphium/pull/2217

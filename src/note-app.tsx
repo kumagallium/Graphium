@@ -654,6 +654,13 @@ import { lowestEpistemicStatus } from "./lib/document-types";
 import { MobileCaptureView, MemoGalleryView, MemoPickerModal, setMemoPickerCallback, CaptureDialog, getTrashedCaptures, getArchivedCaptures, resolveMemoBlockLabel, isCaptureStoreEmpty, MEMO_TARGET_NONE, memoTargetToSources, toMemoExcerpt, resolveNoteViewContext, resolveQuickMemoTarget } from "./features/mobile-capture";
 import type { MemoTarget, NoteViewMemoContext } from "./features/mobile-capture";
 import { TemplateListView } from "./features/template/TemplateListView";
+import { TemplateViewBanner } from "./features/template/TemplateViewBanner";
+import { loadTemplateForView, templateViewDocKey, templatePeekId, templateSourceKey, type LoadedTemplateView, type TemplateViewSource, type TemplatePeekSource } from "./features/template/template-view";
+import { duplicateTemplateToUser } from "./features/template/template-file-io";
+import { TemplatePeekNotice } from "./features/template/TemplatePeekNotice";
+import { startTemplateViewing } from "./features/template/template-edit";
+import { McpAppAutoLoadContext } from "./blocks/mcp-app/auto-load";
+import { DiagramAutoLoadContext } from "./blocks/diagram/auto-load";
 import { useTemplatePicker, buildDocumentFromTemplate, deserializeTemplate, SaveTemplateDialog, TemplatePickerModal, createNoteFromOfficialTemplate, createNoteFromUserTemplate, isUserTemplateSupported, TemplateEditBanner, templateEditDocKey, userTemplateToEditDocument, startTemplateEditing, setUserTemplateEditHandler, getUserTemplate, updateUserTemplate, updateUserTemplateAttributes, revertUserTemplate, type TemplateEditing, type UserTemplateRecord } from "./features/template";
 import {
   CitePickerModal,
@@ -713,7 +720,6 @@ import { ensureAgentConfigured, localizeAiError, AI_NOT_CONFIGURED_EVENT, EMBEDD
 import { isAbortError } from "./lib/abort-error";
 import { isBlankText, visibleTextLength } from "./lib/blank-text";
 import { printNote, PrintToast } from "./features/pdf-export";
-import { isPrintableFlow } from "./features/pdf-export/print-flow";
 import { VoiceRoutingDialog } from "./features/voice-routing/VoiceRoutingDialog";
 import { PaperNotesDialog } from "./features/paper-notes/PaperNotesDialog";
 import { provDocToFlowGraph, type FlowGraphData } from "./features/network-graph/activity-graph-adapter";
@@ -2398,7 +2404,11 @@ function NoteEditorInner({
   // 新しい版のアプリが保存したページ（関所）。読むだけで開き、保存しない。
   // initialDoc が無い（新規）・版 6 以下のときは false で、既存の動きは変わらない
   const newerVersion = isNewerDocumentVersion(initialDoc);
-  const readOnlyPage = archived || trashed || newerVersion;
+  // テンプレートの閲覧（公式・共有のテンプレートを中身だけ見る）。新しい版のページと同じく、
+  // 読むだけで開いて何も書かない
+  const templateViewOnly = !!templateEditing?.viewOnly;
+  const noWrite = newerVersion || templateViewOnly;
+  const readOnlyPage = archived || trashed || noWrite;
   const [checkingNewerUpdate, setCheckingNewerUpdate] = useState(false);
   const handleNewerUpdate = useCallback(async () => {
     setCheckingNewerUpdate(true);
@@ -2731,7 +2741,7 @@ function NoteEditorInner({
   const settlingOpenedRef = useRef(false);
   const settleOpenedBaseline = () => {
     const editor = editorRef.current;
-    if (!editor || !initialDoc || newerVersion) return;
+    if (!editor || !initialDoc || noWrite) return;
     // エディタが別の本文から作られている・基準がもう進んでいる（保存した）ときは触らない
     if (editorMountBlocksRef.current !== (initialDoc.pages?.[0]?.blocks ?? null)) return;
     const opened = withNormalizedBodyWidth(initialDoc);
@@ -4804,7 +4814,7 @@ function NoteEditorInner({
 
   const handleSave = useCallback(async (): Promise<boolean> => {
     // 新しい版のページは書かない。成功扱いで返し、「未保存」も出さない・失敗を繰り返さない
-    if (newerVersion) return true;
+    if (noWrite) return true;
     // 書けなかったときに戻すため、来歴の基準（前に保存した本文・AI が入れた直後の印）を控える。
     // buildDocument はこの 2 つを「書けた」前提で進めるので、書けなかった保存のあとにそのままだと、
     // やり直しの保存が「前の保存から変わっていない」と見て版の記録を刻まない
@@ -4891,7 +4901,7 @@ function NoteEditorInner({
       }
     }
     return true;
-  }, [saveDoc, captureDocument, finishDocument, withSavedProvenance, noteSavedProvenance, fileId, sharedRefState, sidePeekNoteId, isWikiDoc, onPropagateMentionRename, pruneNoteLinksForWrite, newerVersion]);
+  }, [saveDoc, captureDocument, finishDocument, withSavedProvenance, noteSavedProvenance, fileId, sharedRefState, sidePeekNoteId, isWikiDoc, onPropagateMentionRename, pruneNoteLinksForWrite, noWrite]);
 
   // 未保存の編集の書き出し。2 つの入口から呼ぶ:
   // - アンマウント時（ノートを切り替えた・一覧や素材ギャラリーへ移った瞬間に残っていた、直前
@@ -4904,8 +4914,8 @@ function NoteEditorInner({
   // onWritten: 書けたとき（開いたままなら「未保存」の表示を下ろす）
   // 戻り値は書き込みが終わったら解決する Promise（失敗でも reject しない）
   const flushPending = useCallback((ready: Promise<boolean>, onFailed?: () => void, onWritten?: (doc: GraphiumDocument) => void) => {
-    // 新しい版のページは書かない
-    if (newerVersion) return;
+    // 新しい版のページ・テンプレートの閲覧は書かない
+    if (noWrite) return;
     const target = saveTargetRef.current!;
     // 削除した・保存先が切り替わった・同じノートを外の更新で作り直した、なら書かない（fm）
     if (!canFlushOnUnmount?.(target)) return;
@@ -4983,7 +4993,7 @@ function NoteEditorInner({
         onFailed?.();
       },
     );
-  }, [canFlushOnUnmount, captureDocument, finishDocument, withSavedProvenance, noteSavedProvenance, onSave, sharedRefState, fileId, isWikiDoc, onPropagateMentionRename, pruneNoteLinksForWrite, newerVersion]);
+  }, [canFlushOnUnmount, captureDocument, finishDocument, withSavedProvenance, noteSavedProvenance, onSave, sharedRefState, fileId, isWikiDoc, onPropagateMentionRename, pruneNoteLinksForWrite, noWrite]);
 
   // 保存が、ほかの保存の最中で書かれなかったとき、空いたらやり直す（useAutoSave）
   const retryWhenSaveFrees = useCallback(
@@ -7937,12 +7947,12 @@ function NoteEditorInner({
   const handleTitleChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
       // 新しい版のページは題も変えない（書かないので、変えると見た目と中身がずれる）
-      if (newerVersion) return;
+      if (noWrite) return;
       // 改行は単一行扱い（textarea で複数行入力されても 1 行に正規化）
       setTitle(e.target.value.replace(/\r?\n/g, ""));
       markDirty();
     },
-    [markDirty, newerVersion]
+    [markDirty, noWrite]
   );
 
   // ── AI でタイトルを付ける（⋯ メニュー）──
@@ -8931,9 +8941,12 @@ function NoteEditorInner({
             disabled={!fileId || saving}
           />
         )}
-        <span className="text-[10px] text-muted-foreground shrink-0">
-          {saving ? t("common.saving") : dirty ? t("common.unsaved") : t("common.saved")}
-        </span>
+        {/* テンプレートの閲覧は何も書かないので、保存の状態を出さない */}
+        {!templateViewOnly && (
+          <span className="text-[10px] text-muted-foreground shrink-0">
+            {saving ? t("common.saving") : dirty ? t("common.unsaved") : t("common.saved")}
+          </span>
+        )}
         {/* 派生元（§25b F）。提案中は状態バッジと並べる（派生元 → 提案の状態の順）。
             クリックで元の共有エントリを全画面で開く */}
         {forkedFrom?.sharedId && isTauri() && sharedRoot && (
@@ -8991,17 +9004,8 @@ function NoteEditorInner({
         {/* 紙の写真から入れる（AI が要る。普通のノートだけ。デスクトップ版に限らない）。マイクの左隣 */}
         {fileId && aiAvailable && agentConfigured && !isWikiDoc && !isSkillDoc && !readOnlyPage && (
           <PaperNotesButton
-            onClick={() => {
-              // 計画ノートは、本文にステップが無くても、工程が 1 つ以上あれば開ける（工程グラフの書き込みを読む）
-              // 工程グラフが印刷される計画ノートなら、本文にステップが無くても開ける（印刷と同じ判定）
-              const planGraph = getPaperPlanFlowGraph?.();
-              const hasOperations = !!planGraph && isPrintableFlow(planGraph) && planGraph.steps.some((st) => !!st.noteRef);
-              if (collectAllSteps(editorRef.current?.document ?? []).length === 0 && !hasOperations) {
-                showAiTitleToast({ kind: "error", message: t("paperNotes.needsSteps") });
-                return;
-              }
-              setPaperNotesOpen(true);
-            }}
+            // ステップの無いノートでも開ける（入れる場所は本文の行で決める）
+            onClick={() => setPaperNotesOpen(true)}
           />
         )}
         {/* 声で書く（デスクトップ版の普通のノートだけ。AI は要らない）。▾ の「録音から入れる…」だけ AI が要る */}
@@ -9012,7 +9016,6 @@ function NoteEditorInner({
             onImport={aiAvailable && agentConfigured ? () => setVoiceRoutingOpen(true) : undefined}
             aiEnabled={!!aiAvailable && !!agentConfigured}
             onAsk={handleVoiceAsk}
-            canImport={() => collectAllSteps(editorRef.current?.document ?? []).length > 0}
           />
         )}
         <NoteHeaderMenu
@@ -10624,8 +10627,25 @@ export function NoteApp() {
     session: number;
     /** 開いたときのエディタの回（fm.editorKey）。ノートを開き直したら編集画面を閉じる */
     editorKeyAtOpen: number;
+    /** テンプレート一覧（またはその閲覧画面）から開いた。「完了」で一覧へ戻る */
+    returnToList?: boolean;
   } | null>(null);
   const [templateEditBusy, setTemplateEditBusy] = useState(false);
+  // 公式・共有のテンプレートの閲覧画面（一覧で行を押したとき）。読み取り専用で、何も書かない
+  const [templateView, setTemplateView] = useState<{
+    src: TemplateViewSource;
+    loaded: LoadedTemplateView;
+    editing: TemplateEditing;
+    session: number;
+    editorKeyAtOpen: number;
+  } | null>(null);
+  const [templateViewBusy, setTemplateViewBusy] = useState(false);
+  // テンプレート一覧の右のピーク（行を押したとき。どの種類も読み取り専用で見る）
+  const [templatePeek, setTemplatePeek] = useState<{
+    key: string;
+    src: TemplatePeekSource;
+    loaded: LoadedTemplateView;
+  } | null>(null);
   // 一括チーム共有の対象（null 以外で BulkShareModal を表示）
   const [bulkShareTargets, setBulkShareTargets] = useState<BulkShareTarget[] | null>(null);
   // 全ノードグラフ（全画面オーバーレイ）。開いている間だけ index からグラフを構築する。
@@ -12003,6 +12023,7 @@ export function NoteApp() {
     setSharedEntryViewId(null);
     // テンプレートの編集画面も同じ排他グループ（閉じるとエディタが外れ、未保存分を書き出す）
     setTemplateEdit(null);
+    setTemplateView(null);
     setShowGlobalGraph(false);
     setShowSkillList(false);
     setShowTemplateList(false);
@@ -13627,6 +13648,8 @@ export function NoteApp() {
     async (id: string) => {
       // 同じテンプレートを開き直しても作り直さない（書きかけが消え、戻り先も変わってしまう）
       if (templateEditRef.current?.original.id === id) return;
+      // 一覧（またはその閲覧画面）から開いたら、「完了」で一覧へ戻す
+      const returnToList = showTemplateListRef.current || !!templateViewRef.current;
       // 開く前に、このテンプレートの書きかけ・書き込み中を終わらせてから読む
       await settleTemplateWrites(id);
       const record = await getUserTemplate(id);
@@ -13645,11 +13668,169 @@ export function NoteApp() {
         editing: startTemplateEditing(record),
         session: Date.now(),
         editorKeyAtOpen: fm.editorKey,
+        returnToList,
       });
       setSidebarOpen(false);
     },
     [closeAllViews, fm.editorKey, settleTemplateWrites],
   );
+
+  // ─── 公式・共有のテンプレートの閲覧画面 ───
+  const showTemplateListRef = useRef(showTemplateList);
+  showTemplateListRef.current = showTemplateList;
+  const templateViewRef = useRef(templateView);
+  templateViewRef.current = templateView;
+  // ノートを作る関数はこの後で宣言されるので、宣言のところで ref に入れる
+  const handleNewNoteFromOfficialTemplateRef = useRef<(id: string) => Promise<void>>(async () => {});
+  const handleSharedCreateNoteFromTemplateRef = useRef<(id: string) => Promise<boolean>>(async () => false);
+  const handleNewNoteFromUserTemplateRef = useRef<(id: string) => Promise<void>>(async () => {});
+  /** 読み込みの順番。続けて押したとき、先に押した分が後から届いて上書きしないように */
+  const templateViewSeqRef = useRef(0);
+  const openTemplateView = useCallback(
+    async (src: TemplateViewSource) => {
+      const seq = ++templateViewSeqRef.current;
+      let loaded: LoadedTemplateView | null;
+      try {
+        loaded = await loadTemplateForView(src);
+      } catch (e) {
+        window.alert(tStatic("template.view.loadFailed", { error: e instanceof Error ? e.message : String(e) }));
+        return;
+      }
+      if (!loaded) return; // 共有の中身が記録と合わず、見るのをやめた
+      if (seq !== templateViewSeqRef.current) {
+        loaded.release();
+        return;
+      }
+      closeAllViews();
+      setListSidePeekNoteId(null);
+      setAssetSidePeekNoteId(null);
+      setListMaterialPeekEntry(null);
+      setTemplateView({
+        src,
+        loaded,
+        editing: startTemplateViewing(loaded.attributes),
+        session: Date.now(),
+        editorKeyAtOpen: fm.editorKey,
+      });
+      setSidebarOpen(false);
+    },
+    [closeAllViews, fm.editorKey],
+  );
+  // 閲覧画面を閉じた・別のテンプレートに移ったら、見ている間だけ作った blob: URL を手放す
+  useEffect(() => {
+    if (!templateView) return;
+    const { loaded } = templateView;
+    return () => loaded.release();
+  }, [templateView]);
+  // 閲覧中に別のノートを開いた（closeAllViews を通らない経路）。編集画面と同じく閉じる
+  useEffect(() => {
+    if (templateView && fm.editorKey !== templateView.editorKeyAtOpen) setTemplateView(null);
+    // 回が変わったときだけ見る
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fm.editorKey]);
+  // ─── テンプレート一覧のピーク ───
+  const templatePeekSeqRef = useRef(0);
+  const openTemplatePeek = useCallback(async (src: TemplatePeekSource | null) => {
+    const seq = ++templatePeekSeqRef.current;
+    if (!src) {
+      setTemplatePeek(null);
+      return;
+    }
+    let loaded: LoadedTemplateView | null;
+    try {
+      loaded = await loadTemplateForView(src);
+    } catch (e) {
+      window.alert(tStatic("template.view.loadFailed", { error: e instanceof Error ? e.message : String(e) }));
+      return;
+    }
+    if (!loaded) return; // 共有の中身が記録と合わず、見るのをやめた
+    // ↑↓ で続けて送ったとき、先に押した分が後から届いて上書きしないように
+    if (seq !== templatePeekSeqRef.current) {
+      loaded.release();
+      return;
+    }
+    setTemplatePeek({ key: templateSourceKey(src), src, loaded });
+  }, []);
+  // ピークを閉じた・別のテンプレートに移ったら、見ている間だけ作った blob: URL を手放す
+  useEffect(() => {
+    if (!templatePeek) return;
+    const { loaded } = templatePeek;
+    return () => loaded.release();
+  }, [templatePeek]);
+  // 一覧を離れたらピークも閉じる（ピークは一覧の上にだけ出す）
+  useEffect(() => {
+    if (!showTemplateList) {
+      templatePeekSeqRef.current++;
+      setTemplatePeek(null);
+    }
+  }, [showTemplateList]);
+  /** ピークの拡大・「編集」: 自分のテンプレートは編集画面、公式・共有は全画面の閲覧画面 */
+  const expandTemplatePeek = useCallback((src: TemplatePeekSource) => {
+    if (src.kind === "user") void openUserTemplateEditorRef.current(src.record.id);
+    else void openTemplateView(src);
+  }, [openTemplateView]);
+
+  /** 閲覧画面から一覧へ戻る */
+  const closeTemplateView = useCallback(() => {
+    closeAllViews();
+    setShowTemplateList(true);
+  }, [closeAllViews]);
+  /**
+   * 閲覧画面・ピークの「このテンプレートでノートを作る」。作れたら true
+   * （開いている画面は、作ったノートへ移るときに閉じる）
+   */
+  const createNoteFromTemplateSource = useCallback(async (src: TemplatePeekSource): Promise<boolean> => {
+    if (src.kind === "official") {
+      setTemplateView(null);
+      setShowTemplateList(false);
+      await handleNewNoteFromOfficialTemplateRef.current(src.def.id);
+      return true;
+    }
+    if (src.kind === "user") {
+      setShowTemplateList(false);
+      await handleNewNoteFromUserTemplateRef.current(src.record.id);
+      return true;
+    }
+    setTemplateViewBusy(true);
+    try {
+      // 失敗の通知は handleSharedCreateNoteFromTemplate が出すので、ここでは握る
+      if (await handleSharedCreateNoteFromTemplateRef.current(src.entry.id)) {
+        setTemplateView(null);
+        setShowTemplateList(false);
+        return true;
+      }
+    } catch {
+      /* 通知済み */
+    } finally {
+      setTemplateViewBusy(false);
+    }
+    return false;
+  }, []);
+  const createNoteFromTemplateView = useCallback(async () => {
+    const current = templateViewRef.current;
+    if (current) await createNoteFromTemplateSource(current.src);
+  }, [createNoteFromTemplateSource]);
+  /** 「複製して編集」: 自分のテンプレートに写し、その編集画面を開く（閲覧画面・ピーク共通） */
+  const duplicateTemplateSource = useCallback(async (src: TemplateViewSource) => {
+    setTemplateViewBusy(true);
+    try {
+      const out = await duplicateTemplateToUser(src, { uploadMedia: fm.handleUploadMedia });
+      if (out.status === "duplicated") {
+        if (out.missing > 0) window.alert(tStatic("template.view.duplicateMediaMissing", { count: String(out.missing) }));
+        await openUserTemplateEditorRef.current(out.record.id);
+      } else if (out.status === "tooLarge") {
+        window.alert(tStatic("template.view.duplicateTooLarge", { size: String(out.totalMb), limit: String(out.limitMb) }));
+      } else if (out.status === "failed") {
+        window.alert(tStatic("template.view.duplicateFailed", { error: out.error }));
+      }
+    } finally {
+      setTemplateViewBusy(false);
+    }
+  }, [fm.handleUploadMedia]);
+  const duplicateFromTemplateView = useCallback(async () => {
+    const current = templateViewRef.current;
+    if (current) await duplicateTemplateSource(current.src);
+  }, [duplicateTemplateSource]);
   const openUserTemplateEditorRef = useRef(openUserTemplateEditor);
   openUserTemplateEditorRef.current = openUserTemplateEditor;
   useEffect(
@@ -13731,7 +13912,10 @@ export function NoteApp() {
       setTemplateEditBusy(false);
     }
     // 待つ間に別のテンプレートへ移っていたら、そちらは閉じない
-    setTemplateEdit((prev) => (prev?.editing === current.editing ? null : prev));
+    if (templateEditRef.current?.editing !== current.editing) return;
+    setTemplateEdit(null);
+    // 一覧から開いたなら一覧へ戻す（直した結果を一覧で続けて見られるように）
+    if (current.returnToList) setShowTemplateList(true);
   }, [settleTemplateWrites]);
 
   /** 「編集前に戻す」: 開いた時点の中身を書き戻し、エディタを作り直す */
@@ -14069,6 +14253,9 @@ export function NoteApp() {
       alert(tStatic("library.createFromTemplateFailed", { error: e instanceof Error ? e.message : String(e) }));
     }
   }, [newNoteFromTemplateDeps]);
+  // テンプレートの閲覧画面（上で宣言）から呼ぶため、最新の関数を ref で渡す
+  handleNewNoteFromOfficialTemplateRef.current = handleNewNoteFromOfficialTemplate;
+  handleSharedCreateNoteFromTemplateRef.current = handleSharedCreateNoteFromTemplate;
   const handleNewNoteFromUserTemplate = useCallback(async (id: string) => {
     try {
       const noteId = await createNoteFromUserTemplate(id, newNoteFromTemplateDeps);
@@ -14077,6 +14264,7 @@ export function NoteApp() {
       alert(tStatic("library.createFromTemplateFailed", { error: e instanceof Error ? e.message : String(e) }));
     }
   }, [newNoteFromTemplateDeps]);
+  handleNewNoteFromUserTemplateRef.current = handleNewNoteFromUserTemplate;
 
   const handleSharedUnshare = useCallback(async (entry: SharedEntry) => {
     const author = loadAuthorIdentity();
@@ -20390,6 +20578,8 @@ export function NoteApp() {
             }}
             onUnshare={handleSharedUnshare}
             onUploadMedia={fm.handleUploadMedia}
+            onPeekTemplate={(src) => void openTemplatePeek(src)}
+            peekKey={templatePeek?.key ?? null}
           />
         ) : showSkillList ? (
           <SkillListView
@@ -20527,6 +20717,55 @@ export function NoteApp() {
               aiAvailable={false}
               agentConfigured={false}
             />
+          </>
+        ) : templateView ? (
+          // 公式・共有のテンプレートの閲覧画面。編集画面と同じエディタを読み取り専用で開く
+          // （templateEditing.viewOnly）。保存は届いても書かない
+          <>
+            <TemplateViewBanner
+              kind={templateView.src.kind}
+              onCreateNote={() => void createNoteFromTemplateView()}
+              onDuplicate={
+                isUserTemplateSupported(getActiveProvider()) ? () => void duplicateFromTemplateView() : undefined
+              }
+              onClose={closeTemplateView}
+              busy={templateViewBusy}
+            />
+            {/* 共有テンプレートはほかの人の中身。共有ライブラリのプレビューと同じく、
+                道具の画面と図は押すまで読み込まない（公式は同梱物なので既定のまま） */}
+            <McpAppAutoLoadContext.Provider value={templateView.src.kind !== "shared"}>
+            <DiagramAutoLoadContext.Provider value={templateView.src.kind !== "shared"}>
+            <NoteEditor
+              key={`${templateViewDocKey(templateView.src)}:${templateView.session}`}
+              provLabelsEnabled={provLabelsEnabled}
+              templateEditing={templateView.editing}
+              fileId={null}
+              docKey={templateViewDocKey(templateView.src)}
+              editorSession={templateView.session}
+              initialDoc={templateView.loaded.doc}
+              onSave={async () => true}
+              canFlushOnUnmount={() => false}
+              getKnowledgeSchemaPrompt={async () => ""}
+              onDeriveNote={() => {}}
+              onAiDeriveNote={async () => ""}
+              onNavigateNote={navigateToNote}
+              onRefreshFiles={() => {}}
+              saving={false}
+              files={fm.files}
+              noteGraphData={EMPTY_NOTE_GRAPH}
+              lineageTree={null}
+              lineageSources={null}
+              sourceDoc={null}
+              onSourceDocChange={() => {}}
+              noteIndex={fm.noteIndex}
+              rawNoteIndex={fm.rawNoteIndex}
+              mediaIndex={fm.mediaIndex}
+              isWikiDoc={false}
+              aiAvailable={false}
+              agentConfigured={false}
+            />
+            </DiagramAutoLoadContext.Provider>
+            </McpAppAutoLoadContext.Provider>
           </>
         ) : !isDesktop && !fm.activeFileId ? (
           /* モバイル: ノート未選択時はクイックキャプチャビューを表示 */
@@ -21144,6 +21383,41 @@ export function NoteApp() {
         )}
       </main>
       {!graphLineageSideBySide && renderListSidePeek({ inline: false, floating: false })}
+      {/* テンプレート一覧のピーク（読み取り専用）。ノートではないので、保存・別ウィンドウ・
+          ⋯ の操作は出さない。拡大は、自分のものは編集画面・公式と共有は全画面の閲覧画面へ */}
+      {showTemplateList && templatePeek && (
+        <ListSidePeekBoundary onClose={() => void openTemplatePeek(null)}>
+          {/* 共有テンプレートはほかの人の中身。道具の画面と図は押すまで読み込まない */}
+          <McpAppAutoLoadContext.Provider value={templatePeek.src.kind !== "shared"}>
+          <DiagramAutoLoadContext.Provider value={templatePeek.src.kind !== "shared"}>
+          <AiAssistantProvider aiAvailable={false}>
+            <SidePeek
+              key={templatePeekId(templatePeek.src)}
+              noteId={templatePeekId(templatePeek.src)}
+              cachedDoc={templatePeek.loaded.doc}
+              onClose={() => void openTemplatePeek(null)}
+              onNavigate={() => expandTemplatePeek(templatePeek.src)}
+              mediaIndex={fm.mediaIndex ?? null}
+              noteIndex={fm.noteIndex ?? null}
+              readOnlyNotice={
+                <TemplatePeekNotice
+                  kind={templatePeek.src.kind}
+                  busy={templateViewBusy}
+                  onCreateNote={() => void createNoteFromTemplateSource(templatePeek.src)}
+                  onEdit={templatePeek.src.kind === "user" ? () => expandTemplatePeek(templatePeek.src) : undefined}
+                  onDuplicate={
+                    templatePeek.src.kind !== "user" && isUserTemplateSupported(getActiveProvider())
+                      ? () => void duplicateTemplateSource(templatePeek.src as TemplateViewSource)
+                      : undefined
+                  }
+                />
+              }
+            />
+          </AiAssistantProvider>
+          </DiagramAutoLoadContext.Provider>
+          </McpAppAutoLoadContext.Provider>
+        </ListSidePeekBoundary>
+      )}
       {/* 一覧・全体グラフ用の素材サイドピーク（NoteEditorInner 外で表示） */}
       {/* フォルダの右クリックメニュー（名前の変更・削除）。
           実体はタグなので、どちらも全ノートの noteContexts の書き換えに落ちる。 */}
