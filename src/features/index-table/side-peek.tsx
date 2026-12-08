@@ -865,9 +865,13 @@ function SidePeekInner({
       // 「最後に保存先にあった形」の基準（no-write-on-open）。unsaved で開くとき
       // （直前のピークの書き出し失敗を引き継ぐ）は d がまだディスクに無いので基準にしない
       lastSavedFormRef.current = unsaved ? null : buildSavedForm(d);
-      // 次の版の差分の相手。unsaved で開くときも、ディスクにある最後の版は d と同じ来歴を持つので
-      // d の先頭ページでよい（書けなかった編集は、次の版にまとめて刻まれる）
-      prevPageRef.current = d.pages?.[0] ?? null;
+      // 次の版の差分の相手は、保存先にいまあるページ。unsaved で開くとき（直前のピークの書き出しが
+      // 失敗した）の d は書けなかった編集を含むので、相手にすると次の保存の差分が空になり、その編集が
+      // 版なしで書かれる。そのときは親のキャッシュ（保存できた doc）のページを相手にする
+      // （無ければ null — 版は本文全体を足した差分で刻まれる）
+      prevPageRef.current = unsaved
+        ? (getCachedDocRef.current?.(noteId)?.pages?.[0] ?? null)
+        : (d.pages?.[0] ?? null);
       // エディタが先に用意できていれば、基準の本文をエディタのものに差し替える
       // （まだなら handleEditorReady が行う）
       openedDocRef.current = unsaved ? null : d;
@@ -1768,8 +1772,8 @@ function SidePeekInner({
     // 本文に実在する quote ブロックのものだけを書く（消したブロックの項目は quotedText にメモの全文を持つ）
     const memoQuotesSnapshot = pruneMemoQuotes(memoQuoteStoreRef.current.getSnapshot(), currentBlocks);
 
-    // SidePeek は歴史的に recordRevision を迂回する（=メタデータは docRef.current の
-    // spread で温存する）。共有モジュール（saveNoteDoc）も来歴は記録しない。
+    // 来歴（documentProvenance）は docRef.current の spread で温存し、版は doSave が
+    // 保存の列の中で刻む（recordPeekRevision）。共有モジュール（saveNoteDoc）は来歴を記録しない。
     // 素材の usedIn は、保存後に呼ばれる reindexNoteFromDoc（use-file-manager）がメインの保存と
     // 同じ syncUsedIn で同期する（以前はピークの保存では同期せず、メインで保存するまで
     // ピークで入れた素材がノートのフォルダに出なかった）。
@@ -1860,6 +1864,10 @@ function SidePeekInner({
           noteId,
           doc: written,
           onSaved: (savedId, savedDoc) => {
+            // ファイルには書けた。版の差分の相手と「最後に保存先にあった形」を先に進める
+            // （この後の一覧の更新などが投げて保存が失敗扱いになっても、同じ差分の版を重ねて刻まない）
+            prevPageRef.current = written.pages[0] ?? null;
+            lastSavedFormRef.current = buildSavedForm(written);
             // 保存した doc で置き換えず、この保存の持ち分（本文・更新時刻など）だけを重ねる。
             // 書き込みを待つ間に入ったタイトル・文脈ラベル・引用素材・noteLinks の書き換えを
             // 消さず、次の保存に乗せるため（peek-save-merge.ts）
@@ -1885,12 +1893,8 @@ function SidePeekInner({
             onSavedRef.current?.(savedId, savedDoc);
           },
         });
-        // 次の版の差分は、いま書いたページから取る
-        prevPageRef.current = written.pages[0] ?? null;
         return written;
       });
-      // 「最後に保存先にあった形」は刻んだ版を含む、実際に書いた形
-      lastSavedFormRef.current = buildSavedForm(written);
       return written;
     } catch (err) {
       console.error("サイドピーク保存に失敗:", err);

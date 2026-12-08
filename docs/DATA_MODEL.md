@@ -1055,7 +1055,10 @@ when, with which agent (`human` / `ai`). Defined in
 
 A save from either editor records a revision: the main editor and the
 side peek both call `recordRevision` before writing, with the same rules
-for the activity type, the author and the e-mail address. A save that
+for the activity type (`detectActivityType`), the author and the e-mail
+address. Only the main editor also passes what it alone tracks: an AI
+insertion just before the save (`ai_generation`), newly cited `shared://`
+sources (`used`), and voice and paper inputs. A save that
 writes nothing (the content matches what is already stored) records none,
 and neither does a save whose page diff is empty. Before this, a side-peek
 save wrote the note without a revision, so its edit was missing from the
