@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.204.1](https://github.com/kumagallium/Graphium/compare/v0.204.0...v0.204.1) - 2026-12-08
+
+- [fix] Retry a note save dropped while another save was in flight, and keep its revision by @kumagallium in https://github.com/kumagallium/Graphium/pull/2189
+- fix(mcp): stop the old Registry tool list from hiding servers registered by hand by @kumagallium in https://github.com/kumagallium/Graphium/pull/2190
+
 ## [v0.204.0](https://github.com/kumagallium/Graphium/compare/v0.203.2...v0.204.0) - 2026-12-08
 
 - [feat] Call it a custom block, and keep AI-written HTML as one by @kumagallium in https://github.com/kumagallium/Graphium/pull/2180
