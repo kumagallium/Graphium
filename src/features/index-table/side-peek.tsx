@@ -32,7 +32,9 @@ import {
   AlignmentStyleLayer,
 } from "../block-alignment";
 import { MemoQuoteProvider, useMemoQuoteStore, insertMemoQuote, pruneMemoQuotes, registerMemoQuote } from "../memo-quote";
-import type { GraphiumDocument, GraphiumFile, NoteLink, WikiMeta } from "../../lib/document-types";
+import type { GraphiumDocument, GraphiumFile, GraphiumPage, NoteLink, WikiMeta } from "../../lib/document-types";
+import { detectActivityType, recordRevision } from "../document-provenance/tracker";
+import { loadAuthorIdentity } from "../identity";
 import type { BlockLink } from "../../lib/block-link-types";
 import { useSourceCheckStale } from "../source-check/use-source-check";
 import { applySavedToPeekDoc, pickPeekExternalFields } from "./peek-save-merge";
@@ -690,6 +692,9 @@ function SidePeekInner({
   // 基準を取り直している最中か（その間に届く本文の変更通知は、取り直しが揃えた表の行の
   // identity によるもの。handleChange は「未保存」にしない）
   const settlingOpenedRef = useRef(false);
+  // 前回保存したページ（次の版の差分を取る相手。メインエディタの prevPageRef と同じ役）。
+  // 開いたときに開いた doc の先頭ページにし、書けた保存のたびに書いたページへ進める
+  const prevPageRef = useRef<GraphiumPage | null>(null);
   const settleOpenedBaseline = useCallback(() => {
     const editor = editorRef.current;
     const opened = openedDocRef.current;
@@ -719,6 +724,12 @@ function SidePeekInner({
       const form = buildOpenedForm(opened, blocks);
       lastSavedFormRef.current = form;
       settledOpenedFormRef.current = form;
+      // 版の差分の相手も、エディタが直した形の本文にする（短い形の表を直しただけの差を、
+      // 最初の版の変更に数えないため）
+      const openedPage = opened.pages?.[0];
+      if (openedPage && prevPageRef.current === openedPage) {
+        prevPageRef.current = { ...openedPage, blocks: blocks as typeof openedPage.blocks };
+      }
     } catch {
       // 取り直せなければファイルの形の基準のまま（これまでどおり）
     }
@@ -854,6 +865,13 @@ function SidePeekInner({
       // 「最後に保存先にあった形」の基準（no-write-on-open）。unsaved で開くとき
       // （直前のピークの書き出し失敗を引き継ぐ）は d がまだディスクに無いので基準にしない
       lastSavedFormRef.current = unsaved ? null : buildSavedForm(d);
+      // 次の版の差分の相手は、保存先にいまあるページ。unsaved で開くとき（直前のピークの書き出しが
+      // 失敗した）の d は書けなかった編集を含むので、相手にすると次の保存の差分が空になり、その編集が
+      // 版なしで書かれる。そのときは親のキャッシュ（保存できた doc）のページを相手にする
+      // （無ければ null — 版は本文全体を足した差分で刻まれる）
+      prevPageRef.current = unsaved
+        ? (getCachedDocRef.current?.(noteId)?.pages?.[0] ?? null)
+        : (d.pages?.[0] ?? null);
       // エディタが先に用意できていれば、基準の本文をエディタのものに差し替える
       // （まだなら handleEditorReady が行う）
       openedDocRef.current = unsaved ? null : d;
@@ -1694,6 +1712,33 @@ function SidePeekInner({
   // 由来のみ — 既に正規化済みの表なら no-op）。保存はしない。doSave 本体（実際に書く）と、
   // ストアの変化を見る 4 つの effect（比較だけして書かない）の両方から呼ぶ
   // （ref 経由で最新の store を参照し、依存を noteId のみに安定化。doSave と同じ流儀）
+  // 書く doc に版（リビジョン）を刻む。来歴は provenance（列の順番が来た時点の docRef のもの）を
+  // 土台にする。人の編集かどうか・名前・メールの決め方はメインエディタ（note-app.tsx finishDocument）と同じ。
+  // 中身が前回保存から変わっていなければ recordRevision は版を足さない
+  const recordPeekRevision = useCallback(
+    async (
+      doc: GraphiumDocument,
+      provenance: GraphiumDocument["documentProvenance"],
+    ): Promise<GraphiumDocument> => {
+      const withProvenance = { ...doc, documentProvenance: provenance ?? doc.documentProvenance };
+      const { type, agentLabel } = detectActivityType(withProvenance);
+      // メールが取れなくても保存は止めない（版は名前だけで刻む）
+      let email: string | undefined;
+      try {
+        email = (await getActiveProvider().getUserEmail?.()) ?? undefined;
+      } catch {
+        email = undefined;
+      }
+      const author = loadAuthorIdentity() ?? undefined;
+      return recordRevision(withProvenance, prevPageRef.current, type, {
+        agentLabel,
+        email,
+        author,
+      });
+    },
+    [],
+  );
+
   const captureCurrentDoc = useCallback((opts?: { unmounting?: boolean }): GraphiumDocument | null => {
     const editor = editorRef.current;
     const base = docRef.current;
@@ -1727,8 +1772,8 @@ function SidePeekInner({
     // 本文に実在する quote ブロックのものだけを書く（消したブロックの項目は quotedText にメモの全文を持つ）
     const memoQuotesSnapshot = pruneMemoQuotes(memoQuoteStoreRef.current.getSnapshot(), currentBlocks);
 
-    // SidePeek は歴史的に recordRevision を迂回する（=メタデータは docRef.current の
-    // spread で温存する）。共有モジュール（saveNoteDoc）も来歴は記録しない。
+    // 来歴（documentProvenance）は docRef.current の spread で温存し、版は doSave が
+    // 保存の列の中で刻む（recordPeekRevision）。共有モジュール（saveNoteDoc）は来歴を記録しない。
     // 素材の usedIn は、保存後に呼ばれる reindexNoteFromDoc（use-file-manager）がメインの保存と
     // 同じ syncUsedIn で同期する（以前はピークの保存では同期せず、メインで保存するまで
     // ピークで入れた素材がノートのフォルダに出なかった）。
@@ -1802,18 +1847,27 @@ function SidePeekInner({
           targetInfo: (id) => noteLinkTargetInfoRef.current(id),
         });
     const updatedDoc = pruned.doc;
-    const form = buildSavedForm(updatedDoc);
 
     setSaveStatus("saving");
     try {
       // 同じノートの先の保存（閉じた・作り直した直前のピークの分を含む）が終わってから書く。
       // saveNoteDoc が provider への保存と wiki:/skill: の振り分けを担い、
       // 保存成功時のみ onSaved を発火する（#514: 保存後 reindex 漏れ防止の順序を強制）。
-      await queuePeekSave(noteId, updatedDoc, () =>
-        saveNoteDoc({
+      let written: GraphiumDocument = updatedDoc;
+      await queuePeekSave(noteId, updatedDoc, async () => {
+        // 版（リビジョン）を刻んでから書く。メインエディタの保存と同じく、編集の履歴と
+        // ホームの「更新」（人が書き換えた日）にピークでの編集も載せるため。
+        // 来歴の土台は列の順番が来た時点の docRef のもの — 先に並んだ保存が刻んだ版は
+        // onSaved が docRef へ写しているので、続けて保存しても前の版を消さない
+        written = await recordPeekRevision(updatedDoc, docRef.current?.documentProvenance);
+        await saveNoteDoc({
           noteId,
-          doc: updatedDoc,
+          doc: written,
           onSaved: (savedId, savedDoc) => {
+            // ファイルには書けた。版の差分の相手と「最後に保存先にあった形」を先に進める
+            // （この後の一覧の更新などが投げて保存が失敗扱いになっても、同じ差分の版を重ねて刻まない）
+            prevPageRef.current = written.pages[0] ?? null;
+            lastSavedFormRef.current = buildSavedForm(written);
             // 保存した doc で置き換えず、この保存の持ち分（本文・更新時刻など）だけを重ねる。
             // 書き込みを待つ間に入ったタイトル・文脈ラベル・引用素材・noteLinks の書き換えを
             // 消さず、次の保存に乗せるため（peek-save-merge.ts）
@@ -1838,10 +1892,10 @@ function SidePeekInner({
             // 旧内容がディスクへ書き戻される。
             onSavedRef.current?.(savedId, savedDoc);
           },
-        }),
-      );
-      lastSavedFormRef.current = form;
-      return updatedDoc;
+        });
+        return written;
+      });
+      return written;
     } catch (err) {
       console.error("サイドピーク保存に失敗:", err);
       // 書けなかった分は未保存に戻す（離れるとき・アンマウントのときにもう一度書き出す）
@@ -1849,7 +1903,7 @@ function SidePeekInner({
       setSaveStatus("dirty");
       return null;
     }
-  }, [noteId, captureCurrentDoc]);
+  }, [noteId, captureCurrentDoc, recordPeekRevision]);
 
   const doSaveRef = useRef(doSave);
   useEffect(() => {

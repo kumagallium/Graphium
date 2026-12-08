@@ -58,6 +58,8 @@ const storage = vi.hoisted(() => ({
   saves: [] as Array<{ id: string; text: string }>,
   /** saveFile を遅らせるミリ秒（書き込み中に作り直す状況を作る） */
   saveDelayMs: 0,
+  /** 次の saveFile を失敗させる回数（書き出しの失敗を作る） */
+  failSaves: 0,
 }));
 vi.mock("../../lib/storage/registry", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../lib/storage/registry")>();
@@ -70,6 +72,10 @@ vi.mock("../../lib/storage/registry", async (importOriginal) => {
         return structuredClone(d);
       },
       saveFile: async (id: string, doc: any) => {
+        if (storage.failSaves > 0) {
+          storage.failSaves -= 1;
+          throw new Error("save failed");
+        }
         if (storage.saveDelayMs) await new Promise((r) => setTimeout(r, storage.saveDelayMs));
         storage.saves.push({ id, text: firstText(doc) });
         storage.files.set(id, structuredClone(doc));
@@ -157,7 +163,7 @@ async function waitForQueueToDrain(noteId: string) {
   await waitFor(() => expect(pendingPeekSave(noteId)).toBeNull());
 }
 
-const NOTE_IDS = ["n1", "n2", "n3", "n4", "n5", "snapshot:s1"];
+const NOTE_IDS = ["n1", "n2", "n3", "n4", "n5", "n6", "snapshot:s1"];
 
 afterEach(async () => {
   // 後片付けのアンマウントでも書き出すので、その保存が次のテストの記録に紛れないよう待つ
@@ -167,6 +173,7 @@ afterEach(async () => {
   storage.files.clear();
   storage.saves = [];
   storage.saveDelayMs = 0;
+  storage.failSaves = 0;
 });
 
 describe("SidePeek: ピークの外の操作で消えるときの保存", () => {
@@ -285,5 +292,39 @@ describe("SidePeek: ピークの外の操作で消えるときの保存", () => 
     await new Promise((r) => setTimeout(r, 0));
 
     expect(storage.saves.filter((s) => s.id === "n4")).toEqual([]);
+  });
+});
+
+describe("SidePeek: 書き出しに失敗したピークを開き直したときの版", () => {
+  it("書けなかった編集を引き継いで開き、何もせず保存しても、その編集は版の差分に入る", async () => {
+    const v1 = makeDoc("v1");
+    storage.files.set("n6", v1);
+    const cache = makeCache([["n6", v1]]);
+    storage.failSaves = 1;
+    const peek = (generation: number) => (
+      <div key={generation}>
+        <SidePeek noteId="n6" cachedDoc={v1} getCachedDoc={cache.get} onSaved={cache.onSaved} onClose={() => {}} onNavigate={() => {}} inline />
+      </div>
+    );
+    const { rerender } = render(peek(1), { wrapper: Wrap });
+    await waitFor(() => expect(editors.list.length).toBeGreaterThan(0));
+    await typeInPeek("v2");
+    const editorsBefore = editors.list.length;
+
+    // 作り直す。前のピークの書き出しは失敗し、新しいピークは書けなかった v2 を未保存のまま開く
+    rerender(peek(2));
+    await waitFor(() => expect(editors.list.length).toBeGreaterThan(editorsBefore));
+    expect(storage.saves).toEqual([]);
+
+    // 何も打たずに閉じる（未保存なので書き出す）
+    cleanup();
+    await waitForQueueToDrain("n6");
+    const saved = storage.files.get("n6");
+    expect(firstText(saved)).toBe("v2");
+    const revisions = saved.documentProvenance?.revisions ?? [];
+    expect(revisions).toHaveLength(1);
+    expect(revisions[0].summary.contentDiff).toEqual([
+      expect.objectContaining({ type: "modify", before: "v1", after: "v2" }),
+    ]);
   });
 });
