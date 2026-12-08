@@ -101,14 +101,14 @@ describe("POST /api/mcp-apps/fill-args", () => {
     expect(runAgentLoop).not.toHaveBeenCalled();
   });
 
-  it("他サイト・Origin: null は 403、入力の不正は 400、無効にしたサーバーは 404", async () => {
+  it("他サイト・Origin: null は 403、入力の不正は 400、未登録のサーバーは 404", async () => {
     expect((await post({ server: "chem", tool: "draw", request: "x" }, { Origin: "https://evil.example" })).status).toBe(403);
     expect((await post({ server: "chem", tool: "draw", request: "x" }, { Origin: "null" })).status).toBe(403);
     expect((await post({ server: "chem", tool: "draw" })).status).toBe(400);
     expect((await post({ server: "chem", tool: "draw", request: "   " })).status).toBe(400);
     expect((await post({ server: "chem", tool: "draw", request: "x".repeat(501) })).status).toBe(400);
     expect((await post({ server: "chem", tool: "draw", request: "x", model: 3 })).status).toBe(400);
-    expect((await post({ server: "chem", tool: "draw", request: "x", disabled_tools: ["chem"] })).status).toBe(404);
+    expect((await post({ server: "nope", tool: "draw", request: "x" })).status).toBe(404);
     expect(runAgentLoop).not.toHaveBeenCalled();
   });
 

@@ -24,6 +24,11 @@ import {
   type BulkProvEntries,
 } from "../prov-export/bulk-export";
 import type { MaterialReader } from "../prov-export/bulk-materials";
+import type { KnowledgeSource } from "../prov-export/bulk-knowledge";
+import type { GraphiumDocument } from "../../lib/document-types";
+
+/** 一覧が固まらないよう、この件数ごとに描画へ手番を返す */
+const YIELD_EVERY = 10;
 
 /** 書き出す対象。"all" は全ノート */
 export type ExportTarget = string[] | "all";
@@ -32,6 +37,8 @@ export type ExportTarget = string[] | "all";
 export type BundleOptions = {
   markdown: boolean;
   prov: boolean;
+  /** ナレッジのページ（AI がまとめたページ）。Markdown か来歴のどちらかが選ばれているときだけ意味を持つ */
+  knowledge: boolean;
   materials: boolean;
 };
 
@@ -43,6 +50,8 @@ export type BundleResult = {
   notes: number;
   /** 書き出せなかったファイルの数（ノートの来歴・Markdown・計画の PROV） */
   failed: number;
+  /** 書き出せたナレッジのページの数 */
+  knowledge: number;
   /** 入れた素材の数と合計バイト数 */
   materials: number;
   materialBytes: number;
@@ -127,10 +136,71 @@ export async function estimateMaterialCount(target: ExportTarget): Promise<numbe
  */
 function singleFileOf(result: BulkProvEntries, options: BundleOptions): { path: string; mime: string } | null {
   const kinds = (options.markdown ? 1 : 0) + (options.prov ? 1 : 0);
-  if (kinds !== 1 || options.materials || result.exported !== 1 || result.plans > 0) return null;
+  if (kinds !== 1 || options.materials || result.exported !== 1 || result.plans > 0 || result.knowledge > 0) return null;
   const path = [...result.files.keys()].find((p) => p.startsWith("notes/"));
   if (!path) return null;
   return { path, mime: path.endsWith(".md") ? "text/markdown;charset=utf-8" : "application/ld+json" };
+}
+
+/**
+ * 書き出すナレッジのページを絞る（1 ノートの書き出しと同じ範囲の考え方）。
+ * "all" は全ページ。選んだノートなら、wikiMeta.derivedFromNotes に選んだノートの id を 1 つでも含むページだけ。
+ */
+export function selectKnowledgeIds(
+  target: ExportTarget,
+  pages: { id: string; derivedFromNotes?: string[] }[],
+): string[] {
+  if (target === "all") return pages.map((p) => p.id);
+  const picked = new Set(target);
+  return pages.filter((p) => (p.derivedFromNotes ?? []).some((n) => picked.has(n))).map((p) => p.id);
+}
+
+/**
+ * 保存先からナレッジのページを読む口を作る。ページの一覧か読み口が無いプロバイダでは undefined（何もしない）。
+ * 選んだノートの書き出しでは、まずノートの索引（ナレッジの行に derivedFromNotes が入っている）で絞る。
+ * 全ページを読まずに済む（数千ページあると、ノート 1 件の書き出しでも全部を読むことになるため。Drive では通信の数になる）。
+ * 索引が無いときだけ、全ページを一度読んで絞り、読んだ中身を使い回す。
+ * その絞り込みで読めなかったページは、id を残して buildProvZipFiles 側で失敗に数える。
+ */
+async function knowledgeSourceFor(
+  provider: StorageProvider,
+  target: ExportTarget,
+  noteIndex: BulkProvContext["noteIndex"],
+  onProgress?: (p: BundleProgress) => void,
+): Promise<KnowledgeSource | undefined> {
+  if (!provider.listWikiFiles || !provider.loadWikiFile) return undefined;
+  const loadWiki = provider.loadWikiFile.bind(provider);
+  let files: { id: string }[];
+  try {
+    files = await provider.listWikiFiles();
+  } catch (e) {
+    console.warn("[export] failed to list knowledge pages:", e);
+    return undefined;
+  }
+  if (target === "all") return { ids: files.map((f) => f.id), load: loadWiki };
+  if (noteIndex) {
+    const existing = new Set(files.map((f) => f.id));
+    const ids = selectKnowledgeIds(target, noteIndex.notes.map((n) => ({ id: n.noteId, derivedFromNotes: n.derivedFromNotes })));
+    return { ids: ids.filter((id) => existing.has(id)), load: loadWiki };
+  }
+  const cache = new Map<string, GraphiumDocument>();
+  const unreadable: string[] = [];
+  const metas: { id: string; derivedFromNotes?: string[] }[] = [];
+  for (let i = 0; i < files.length; i++) {
+    if ((i + 1) % YIELD_EVERY === 0) await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    onProgress?.({ phase: "knowledge", done: i, total: files.length });
+    const id = files[i].id;
+    try {
+      const doc = await loadWiki(id);
+      cache.set(id, doc);
+      metas.push({ id, derivedFromNotes: doc.wikiMeta?.derivedFromNotes });
+    } catch {
+      // どのノートから派生したか分からないので、絞り込めない。失敗に数える
+      unreadable.push(id);
+    }
+  }
+  const ids = [...selectKnowledgeIds(target, metas), ...unreadable];
+  return { ids, load: async (id) => cache.get(id) ?? loadWiki(id) };
 }
 
 /** 書き出しを実行してダウンロードする */
@@ -142,8 +212,12 @@ export async function exportBundle(
 ): Promise<BundleResult> {
   const noteIds = target === "all" ? (await provider.listFiles()).map((f) => f.id) : target;
   const ctx = await readContext();
+  // ナレッジは Markdown か来歴のどちらかが選ばれているときだけ意味を持つ
+  const knowledge =
+    options.knowledge && (options.markdown || options.prov) ? await knowledgeSourceFor(provider, target, ctx.noteIndex, onProgress) : undefined;
   const result = await buildProvZipFiles(noteIds, (id) => provider.loadFile(id), ctx, new Date(), {
     prov: options.prov,
+    ...(knowledge ? { knowledge } : {}),
     ...(options.markdown
       ? { markdown: async (doc, title) => buildMarkdownFileContent(title, await graphiumDocToMarkdown(doc)) }
       : {}),
@@ -154,13 +228,14 @@ export async function exportBundle(
   for (const bytes of result.binaries.values()) materialBytes += bytes.length;
   const summary: BundleResult = {
     notes: result.exported,
+    knowledge: result.knowledge,
     failed: result.failed,
     materials: result.materials,
     materialBytes,
     skippedMaterials: result.skippedMaterials,
   };
   // 1 件も書き出せなければ何も落とさない（失敗の件数は画面に出る）
-  if (result.exported === 0) return summary;
+  if (result.exported === 0 && result.knowledge === 0) return summary;
 
   const single = singleFileOf(result, options);
   if (single) {

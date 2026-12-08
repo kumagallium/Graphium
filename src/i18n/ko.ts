@@ -1906,7 +1906,7 @@ export const ko: Record<string, string> = {
   "mcpApp.setup.tooLarge": "입력이 너무 큽니다.",
   "mcpApp.setup.mayWrite": "이 도구는 서버에서 무언가를 바꿀 수 있습니다.",
   "mcpApp.ask.label": "AI에게 부탁",
-  "mcpApp.ask.placeholder": "예: 카페인을 그려 줘",
+  "mcpApp.ask.placeholder": "이 도구로 하고 싶은 일을 한마디로",
   "mcpApp.ask.fill": "입력 채우기",
   "mcpApp.ask.filling": "채우는 중...",
   "mcpApp.ask.note": "한마디와 이 도구의 설명·입력 형식만 {model}에 보냅니다. 노트 본문은 보내지 않습니다.",

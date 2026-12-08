@@ -47,6 +47,15 @@ function setup(over: Partial<McpAppSetupDeps> = {}) {
 
 afterEach(() => cleanup());
 
+describe("サーバーを選ぶ前", () => {
+  it("「ツールを読み込んでいます」は出さない（まだ何も読んでいない）", () => {
+    const loadTools = vi.fn(async () => TOOLS);
+    setup({ loadTools });
+    expect(screen.queryByText(t("mcpApp.setup.toolsLoading"))).toBeNull();
+    expect(loadTools).not.toHaveBeenCalled();
+  });
+});
+
 /** サーバーを選ぶ（選ぶまで道具の一覧は読まない） */
 async function pickServer() {
   fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: "chem" } });

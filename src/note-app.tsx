@@ -594,7 +594,7 @@ import { useLexicalIndexSync } from "./features/lexical-search";
 import { KnowledgeStatusChip } from "./features/wiki/KnowledgeStatusChip";
 import { checkValidity } from "./features/world-grounding";
 import { saveWorldValidity } from "./features/world-grounding/save";
-import { ingestUrlToProv, ingestPdfToProv, ingestDocxToProv, buildProvNoteDocument, collectLabelVocabulary, collectLabelInventory, alignExtractedBlocks, type ProvIngesterBlock } from "./features/url-to-prov";
+import { ingestUrlToProv, ingestPdfToProv, ingestDocxToProv, buildProvNoteDocument, collectLabelVocabulary, collectLabelInventory, alignExtractedBlocks, alignAnswerMarkdown, type ProvIngesterBlock } from "./features/url-to-prov";
 import { planFromAnswer } from "./features/url-to-prov/plan-from-answer-api";
 import { appendPlanCheckSection, buildPlanDocument, buildRunBlocks, linkRunsInPlan, procedureStepNames, resolveAnswerReferences } from "./features/url-to-prov/plan-note-builder";
 import { checkPlan } from "./features/url-to-prov/plan-check-api";
@@ -793,6 +793,9 @@ import { loadUrlText } from "./features/ai-assistant/url-text-loader";
  * 取り込み完了トーストの独立行に出す「破棄した frame 項目」の注記（0 件なら undefined）。
  * 結果行に連結すると truncate で隠れるため、IngestToastItem.notice に入れる。
  */
+/** チャットの答えを入れる前の名寄せを待つ上限。越えたら寄せる前の答えで進める */
+const CHAT_ALIGN_TIMEOUT_MS = 20_000;
+
 /** ノートのフォルダの組を比べるための鍵（正規化して順に並べる。空は ""） */
 function noteContextsKey(contexts: readonly string[] | undefined): string {
   return (normalizeNoteContexts(contexts ? [...contexts] : undefined) ?? []).join("\u0000");
@@ -6477,9 +6480,49 @@ function NoteEditorInner({
   }, [insertMeetingBlockRef]);
 
   // AI 回答から別ノートとして派生
+  // チャットの答え（ラベルの印付き Markdown）の名前を、書庫で使われている名前へ寄せる。
+  // 論文からの手順化と同じ名寄せ（表記ゆれ＋同じ概念）を通すので、チャットから入れた手順・材料・
+  // 道具も、論文のノートや過去のノートと同じ点としてグラフにつながる。印が無ければ何もしない。
+  // AI の名寄せが遅いときは待ち続けず、寄せる前の答えで進める（挿入を止めない）
+  // ノートを切り替えるとこのエディタは作り直される（key が変わる）。古い側の openFileIdRef は
+  // 変わらないので、名寄せを待つ間に切り替わったかは、この印で見る
+  const editorAliveRef = useRef(true);
+  useEffect(() => {
+    editorAliveRef.current = true;
+    return () => {
+      editorAliveRef.current = false;
+    };
+  }, []);
+  const alignChatAnswer = useCallback(
+    async (markdown: string): Promise<string> => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const aligned = alignAnswerMarkdown(markdown, collectLabelInventory(noteIndex?.notes), {
+        useAi: isPreciseTierEnabled(),
+      })
+        .then((r) => r.markdown)
+        .catch((err) => {
+          console.warn("[chat] 名寄せに失敗。寄せる前の答えを入れる", err);
+          return markdown;
+        });
+      const timeout = new Promise<string>((resolve) => {
+        timer = setTimeout(() => resolve(markdown), CHAT_ALIGN_TIMEOUT_MS);
+      });
+      try {
+        return await Promise.race([aligned, timeout]);
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+    [noteIndex],
+  );
+
   const handleAiDeriveFromChat = useCallback(
     async (question: string, answer: string) => {
       if (!fileId || !editorRef.current) return;
+      const startFileId = openFileIdRef.current;
+      const alignedAnswer = await alignChatAnswer(answer);
+      // 名寄せを待つ間に別のノートへ移ったら、派生させない（見ていないノートへ飛ばさない）
+      if (!editorAliveRef.current || !sameNoteStillOpen(startFileId) || !editorRef.current) return;
       // 派生タイトルはユーザーの質問を要約する（AI 応答を渡すと回答内の主張が拾われ、
       // トピック中心の探しやすいタイトルにならない）。
       // 引用テキストがある場合は質問と一緒に渡す（「単語の意味を教えて」だけでは何の単語か
@@ -6494,7 +6537,7 @@ function NoteEditorInner({
         question,
         agentResponse: {
           session_id: "",
-          message: answer,
+          message: alignedAnswer,
           tool_calls: [],
           provenance_id: null,
           token_usage: { input_tokens: 0, output_tokens: 0, total_tokens: 0 },
@@ -6524,7 +6567,7 @@ function NoteEditorInner({
       });
       await onAiDeriveNote(doc);
     },
-    [fileId, title, aiAssistant, labelStore, initialDoc, onAiDeriveNote, onSourceDocChange],
+    [fileId, title, aiAssistant, labelStore, initialDoc, onAiDeriveNote, onSourceDocChange, alignChatAnswer, sameNoteStillOpen],
   );
 
   // AI 回答をナレッジ層の「回答」ページ（answer）として書き戻す（カーパシー LLM Wiki の
@@ -7019,6 +7062,27 @@ function NoteEditorInner({
       markDirty();
     },
     [markDirty, aiAssistant, removeBlockMetadata, applyExtractedLabels, applySourceRefs, wikiTitleToNoteId, addSourceRefLinks],
+  );
+
+  // チャットの「ノートに挿入」「置き換え」は、名前を書庫の名前へ寄せてから入れる。
+  // 寄せている間に別のノートへ移ったら入れない（押したノートと違うノートを書き換えない）
+  const handleInsertToScopeAligned = useCallback(
+    async (markdown: string) => {
+      const startFileId = openFileIdRef.current;
+      const aligned = await alignChatAnswer(markdown);
+      if (!editorAliveRef.current || !sameNoteStillOpen(startFileId)) return;
+      handleInsertToScope(aligned);
+    },
+    [alignChatAnswer, handleInsertToScope, sameNoteStillOpen],
+  );
+  const handleReplaceBlocksAligned = useCallback(
+    async (markdown: string) => {
+      const startFileId = openFileIdRef.current;
+      const aligned = await alignChatAnswer(markdown);
+      if (!editorAliveRef.current || !sameNoteStillOpen(startFileId)) return;
+      handleReplaceBlocks(aligned);
+    },
+    [alignChatAnswer, handleReplaceBlocks, sameNoteStillOpen],
   );
 
   // チャットの修正案を、このエディタで開いているノート・スキルに当てる口（edit-proposal/controller.ts）。
@@ -9576,11 +9640,11 @@ function NoteEditorInner({
                     onSubmit={handleAiChatSubmit}
                     onStop={handleAiChatStop}
                     onForkChat={handleAiChatFork}
-                    onInsertToScope={handleInsertToScope}
+                    onInsertToScope={handleInsertToScopeAligned}
                     onKeepAppPanel={readOnlyPage ? undefined : handleKeepAppPanel}
                     onKeepDiagram={readOnlyPage ? undefined : (source) => handleKeepDiagram(source)}
                     onKeepHtml={readOnlyPage ? undefined : (source) => handleKeepHtml(source)}
-                    onReplaceBlocks={handleReplaceBlocks}
+                    onReplaceBlocks={handleReplaceBlocksAligned}
                     onDeriveNote={handleAiDeriveFromChat}
                     onCreatePlanNote={onCreatePlanNote}
                     onSaveAsAnswer={isStandardTierEnabled() ? handleSaveChatAsAnswer : undefined}

@@ -14,6 +14,7 @@ use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
 use tauri::{Emitter, Manager};
 
 // UI の拡大縮小（WebView 本来のページズーム。倍率・記憶・コマンドは ui_zoom.rs）
+mod backup_folder;
 mod meeting_audio;
 mod meeting_transcribe;
 mod model_download;
@@ -4929,6 +4930,73 @@ async fn save_bytes_with_dialog(
     Ok(true)
 }
 
+// --- データフォルダの丸ごとの控え（フォルダへそのまま写す） ---
+
+/// データフォルダを、利用者が選んだフォルダの下の `Graphium-backup-<日時>` へ丸ごと写す。
+/// 保存先は Rust 側のダイアログで決める（画面からパスを受け取らない）。
+/// キャンセルなら `Ok(None)`。進み具合は `backup-progress` イベントで送る。
+#[tauri::command]
+async fn backup_to_folder(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+) -> Result<Option<backup_folder::BackupSummary>, String> {
+    use tauri_plugin_dialog::DialogExt;
+
+    // 全データを外へ写すので、メインウィンドウからだけ受ける（viewer は外から来た内容を含む）
+    require_main_window(&window)?;
+
+    // 二重起動を先に断る（ダイアログを開く前）
+    let guard = backup_folder::RunGuard::acquire()?;
+
+    // pick_folder はコールバック式。save_bytes_with_dialog と同じく mpsc で受ける
+    let (tx, rx) = std::sync::mpsc::channel();
+    // 何を選ばせているのかをダイアログに出す。題は固定（画面から渡させない）
+    app.dialog()
+        .file()
+        .set_title("Choose where to put the Graphium backup")
+        .pick_folder(move |path| {
+            let _ = tx.send(path);
+        });
+    let selected = rx
+        .recv()
+        .map_err(|e| format!("フォルダ選択ダイアログの結果取得に失敗: {e}"))?;
+    let Some(picked) = selected else {
+        return Ok(None);
+    };
+    // ダイアログを開いている間に届いた取り消しは、これから始める分には効かせない
+    backup_folder::CANCEL.store(false, std::sync::atomic::Ordering::SeqCst);
+    let dest_parent = picked
+        .into_path()
+        .map_err(|e| format!("保存先パスの解決に失敗: {e}"))?;
+    let root = graphium_root()?;
+    let app_version = app.package_info().version.to_string();
+
+    let summary = tauri::async_runtime::spawn_blocking(move || {
+        // 走行中フラグはこのタスクが終わるまで持つ
+        let _guard = guard;
+        let name = backup_folder::backup_folder_name();
+        backup_folder::run_backup(
+            &root,
+            &dest_parent,
+            &name,
+            &app_version,
+            &backup_folder::CANCEL,
+            &mut |p| {
+                let _ = app.emit("backup-progress", p);
+            },
+        )
+    })
+    .await
+    .map_err(|e| format!("控えの作成タスク失敗: {e}"))??;
+    Ok(Some(summary))
+}
+
+/// 実行中の控えの作成を取り消す（ファイル 1 件ごとに確認して止まる）
+#[tauri::command]
+fn cancel_backup() {
+    backup_folder::CANCEL.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
 // --- データの置き場（リンクした素材） ---
 //
 // 利用者が登録した置き場（組織の同期フォルダなど）の中のファイルを、写さず・中身も読まずに
@@ -6443,6 +6511,8 @@ pub fn run() {
             kill_pid,
             get_api_token,
             save_bytes_with_dialog,
+            backup_to_folder,
+            cancel_backup,
             place_list,
             place_register,
             place_rename,
