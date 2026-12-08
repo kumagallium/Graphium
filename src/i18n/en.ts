@@ -1937,7 +1937,7 @@ export const en: Record<string, string> = {
   "mcpApp.setup.tooLarge": "The input is too large.",
   "mcpApp.setup.mayWrite": "This tool may change something on the server.",
   "mcpApp.ask.label": "Ask AI",
-  "mcpApp.ask.placeholder": "e.g. Draw caffeine",
+  "mcpApp.ask.placeholder": "Say what you want this tool to do",
   "mcpApp.ask.fill": "Fill in the fields",
   "mcpApp.ask.filling": "Filling in...",
   "mcpApp.ask.note": "Only your request and this tool's description and input shape go to {model}. The note's text is not sent.",
