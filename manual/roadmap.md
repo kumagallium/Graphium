@@ -28,6 +28,7 @@ Newest month first. Tinted chips are that month's highlights. Pick an area to se
 
 | Version | Date | Milestone |
 |---|---|---|
+| **v0.210.0** | 2026-12-08 | [Your AI proposes edits to a note](/mcp-server#revise-a-note-from-your-assistant). Ask an assistant to revise a note and a revision arrives, not a second note. Adopt the changes you pick from the diff as a new version of the same note. |
 | **v0.208.0** | 2026-12-08 | [Write the export to a folder](/storage-and-sync#bulk-export-folder). On the desktop app, the export can go to a folder instead of a ZIP, with no size limit on materials, ready to put where another AI can read it. |
 | **v0.207.0** | 2026-12-08 | [Knowledge pages in the export](/storage-and-sync#bulk-export-knowledge). Exporting notes also takes the pages the AI put together and the lines to their sources, so another AI can follow them. |
 | **v0.206.0** | 2026-12-08 | [Back up all your data to a folder](/storage-and-sync#folder-backup). On the desktop app, copy all your data, materials and memos included, in one step. Set the copy as the save folder to open it. |

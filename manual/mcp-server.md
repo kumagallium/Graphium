@@ -205,6 +205,7 @@ These tools are available. You do not call them by name — you ask in plain lan
 | `add_material` <Badge type="tip" text="Added in v0.95.0" /> | Another app puts a file into your materials. The same content is never added twice; it gets the existing material's id back |
 | `offer_material` | "Add the photo I just attached to my materials" — the file waits in Graphium until you bring it in (see [below](#files-you-attach-in-a-chat)) |
 | `propose_chart` | "Make a chart of the bake log table" — the chart appears in the conversation; you adjust it and send it, and it waits in Graphium until you apply it (see [below](#charts-from-your-assistant)) |
+| `propose_note_revision` <Badge type="tip" text="Added in v0.210.0 (2026-12-08)" /> | "Fix the second paragraph of that note" — instead of a second note, a revision of that note arrives in Graphium; adopting it from the diff makes a new version of the same note (see [below](#revise-a-note-from-your-assistant)). The assistant reads the note with `get_note` and `blockIds: true` first |
 
 Search covers titles, body text, step names and labels, and works in Japanese without spaces between words — the same segmentation the app itself uses, so a query that finds something in Graphium finds it here too.
 
@@ -249,6 +250,20 @@ A few things to know:
 - What is sent is only which table and columns to plot and the chart type. Titles, colors and other settings are not taken from the assistant.
 - A suggestion you don't choose is removed after 14 days. This works in the desktop version of Graphium.
 - Clients without MCP Apps support (Claude Code, Codex and others) can't show the chart. Ask for the chart in Graphium's own chat instead.
+
+### Having your assistant revise a note <Badge type="tip" text="Added in v0.210.0 (2026-12-08)" /> {#revise-a-note-from-your-assistant}
+
+Ask "Fix the second paragraph of the note I just saved" or "Add a baking paragraph to this note", and the assistant does not make a second note. It proposes a **revision** of that note (`propose_note_revision`). At this point the note does not change.
+
+Open the note in Graphium and **AI revisions 1** appears at the top. Click it and the right panel lists each change: the title, rewritten paragraphs, paragraphs to add, paragraphs to remove. Only the changes you check go in with **Adopt selected changes**, as a **new version of the same note**. The state before adopting is kept as a version, so you can go back. If you don't want it, **Dismiss (delete this revision)** deletes it.
+
+- Three things are compared: the note when the revision was made, the note now, and the revision. Whatever you wrote after the revision was made is not offered for adoption, so it is never overwritten.
+- The assistant can rewrite text blocks (paragraphs, headings, list items, quotes, code, tables, math, diagrams). Images, files, steps and the like are never rewritten; they can only be removed, or have text added before or after them. Blocks the assistant doesn't point at stay exactly as they are.
+- The diff shows where links go, so a link whose text stayed the same but whose target changed is visible before you adopt it. Only `https`, `http` and `mailto` links written by the assistant are kept.
+- A revision waits in Graphium's storage folder (`appdata`) until you adopt or dismiss it, and is deleted after 14 days. Up to 5 revisions can wait for one note.
+- Only page 1 of your own notes can be revised. Knowledge pages, archived notes and notes in the Trash cannot.
+- Revisions don't show in a note opened beside the list (the side peek); open the note itself. This works in the desktop app.
+- You always decide. Hidden text in a page or note can make an assistant propose changes you didn't ask for.
 
 ### `create_note`: formulas, superscript and subscript
 
@@ -607,7 +622,7 @@ Combined with [Asterism](https://github.com/kumagallium/asterism) (a knowledge g
 
 ## What it deliberately does not do
 
-**It never edits the content of your existing notes.** `create_note` only adds new ones. `save_answer` only adds new Q&A pages — it does not touch your notes either, though the Q&A page it creates *will* be revised later by Graphium's own knowledge-layer maintenance, unlike a note. Nothing an assistant does through MCP can overwrite the body, title or folders of a **note** you wrote. The one thing it can set on an existing note is its [source date](#source-date-from-your-assistant) (`set_source_date`), only while Graphium is closed, and each change is recorded in the note's History panel.
+**It never edits the content of your existing notes.** `create_note` only adds new ones. `save_answer` only adds new Q&A pages — it does not touch your notes either, though the Q&A page it creates *will* be revised later by Graphium's own knowledge-layer maintenance, unlike a note. Nothing an assistant does through MCP can overwrite the body, title or folders of a **note** you wrote. The one thing it can set on an existing note is its [source date](#source-date-from-your-assistant) (`set_source_date`), only while Graphium is closed, and each change is recorded in the note's History panel. To revise a note, the assistant can only leave a [revision](#revise-a-note-from-your-assistant); the note changes only when you review the diff in Graphium and adopt it.
 
 **Knowledge pages can be maintained, and every change is recorded and undoable.** Topics and Q&A pages can be rewritten, merged and archived (see [above](#maintaining-knowledge-pages-from-your-assistant)). Each of these is written to the Upkeep history with the client name, and you can undo it from Graphium. This is refused while Graphium is running, and no History-panel version is made — you go back through the Upkeep history. [Claims the assistant makes](#having-your-assistant-make-claims) are recorded and undone the same way.
 
