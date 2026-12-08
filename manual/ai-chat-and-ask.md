@@ -149,9 +149,11 @@ When an answer contains a diagram written in Mermaid (AIs often write steps and 
 
 ### HTML screens <Badge type="tip" text="Added in v0.188.0 (2026-12-03)" /> {#html-in-answers}
 
-When an answer contains an ```` ```html ```` block, it is shown as code with a **Run and view** button under it. Nothing runs until you press the button; then the screen works inside the answer.
+When an answer contains an ```` ```html ```` block, it is folded into a one-line card (the name, and **View code** to open the code). While the answer is still being written, the card says "Writing the HTML…". Under the card is a **Run and view** button. Nothing runs until you press the button; then the screen works inside the answer.
 
 - After running it, **Keep in note** puts it at the end of the note (in a note's chat), and **Keep in a new note** creates a note for it (in a chat with no note open). It becomes an [HTML preview block](/notes-and-editor#html-preview), and runs again only when you press **Run and view** there
+- HTML with a name tag is a custom block. If you asked from a custom block, it comes back into that block as a draft ([Asking AI to make one](/notes-and-editor#ask-ai-for-a-custom-block)). If you asked in the chat directly, the one just written runs on its own, and you keep it as a custom block. Reopening an old conversation does not run anything by itself
+- **Insert into note** (when it goes in as blocks, not as text added to a paragraph), **Replace** and **Derive as note** turn a complete HTML block in the answer into a block instead of leaving it as code
 - The screen gets none of your data and cannot load from outside. Ask for a screen that works on its own, with what it needs written into the page
 - Not available in the web version unless you run Graphium's server yourself (see [HTML preview](/notes-and-editor#html-preview))
 

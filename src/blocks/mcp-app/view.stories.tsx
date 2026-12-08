@@ -8,6 +8,7 @@ import { McpAppAiFillNote, McpAppBlockFallback, McpAppBlockGate, McpAppExtractBu
 import {
   CAPTION_ICON_BUTTON,
   CAPTION_KEEP_BUTTON,
+  CAPTION_QUIET_BUTTON,
   CUSTOM_BLOCK_FRAME,
   CustomBlockCaption,
   CustomBlockFixButton,
@@ -421,3 +422,40 @@ export const HeaderPending: Story = { parameters: { bare: true }, render: () => 
 
 /** 見出し 3: 結果を残したあとで HTML が変わった。名前の行に琥珀色のラベルが出る */
 export const HeaderChanged: Story = { parameters: { bare: true }, render: () => <HeaderStory state="changed" /> };
+
+// ---- AI の下書き（隔離枠は Storybook で動かないので、中は絵で置く。見出しは実物と同じ部品） ----
+
+function DraftStory({ kind }: { kind: "empty" | "html" }) {
+  return (
+    <LocaleBound>
+      {(tt) => (
+        <div className="w-full">
+          <CustomBlockCaption
+            kind="html"
+            name={kind === "empty" ? "希釈の計算" : "希釈の計算（改）"}
+            label={tt("customBlock.draft.label")}
+            labelTone="primary"
+          >
+            <button type="button" className={CAPTION_KEEP_BUTTON}>
+              {tt("customBlock.draft.use")}
+            </button>
+            <button type="button" className={CAPTION_QUIET_BUTTON}>
+              {tt("customBlock.draft.discard")}
+            </button>
+          </CustomBlockCaption>
+          <div className={CUSTOM_BLOCK_FRAME}>
+            <div className="px-1 py-6 text-center text-xs text-muted-foreground">
+              {kind === "empty" ? "（置いたままの空のブロックに、AI の下書きが出ます）" : "（自作の HTML のブロックの代わりに、AI の下書きが出ます）"}
+            </div>
+          </div>
+        </div>
+      )}
+    </LocaleBound>
+  );
+}
+
+/** 下書き 1: 空のブロックに AI の下書き。丸いラベルは primary、右に「これにする」「やめる」 */
+export const DraftInEmptyBlock: Story = { parameters: { bare: true }, render: () => <DraftStory kind="empty" /> };
+
+/** 下書き 2: 自作の HTML のブロックに AI の下書き（直した版）。取り出す・直す・結果を残すは出ない */
+export const DraftInHtmlBlock: Story = { parameters: { bare: true }, render: () => <DraftStory kind="html" /> };

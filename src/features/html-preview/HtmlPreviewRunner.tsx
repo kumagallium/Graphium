@@ -16,6 +16,7 @@ export function HtmlPreviewRunner({
   children,
   onRunningChange,
   extra,
+  autoRun,
   buttonClassName = "text-muted-foreground hover:text-foreground hover:bg-muted",
 }: {
   html: string;
@@ -26,6 +27,8 @@ export function HtmlPreviewRunner({
   onRunningChange?: (running: boolean) => void;
   /** 動かしたあとだけ出すもの（「ノートに残す」など） */
   extra?: ReactNode;
+  /** true になったら、押さなくても動かして見せる（「実行して見る」を押したのと同じ状態にする） */
+  autoRun?: boolean;
   buttonClassName?: string;
 }) {
   const t = useT();
@@ -37,6 +40,10 @@ export function HtmlPreviewRunner({
   useEffect(() => {
     setRunning(false);
   }, [html]);
+  // 自動で動かす（HTML が変わったときの「止める」より後に置く。同じ回で両方走っても動かすほうが勝つ）
+  useEffect(() => {
+    if (autoRun && supported && runnable) setRunning(true);
+  }, [autoRun, html, supported, runnable]);
   useEffect(() => {
     onRunningChange?.(running);
   }, [running, onRunningChange]);

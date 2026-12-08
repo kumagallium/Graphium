@@ -379,12 +379,20 @@ Type `/` and choose **Custom block**. Right after you place it, you choose how t
 
 #### Asking AI to make one <Badge type="tip" text="Added in v0.204.0 (2026-12-08)" /> {#ask-ai-for-a-custom-block}
 
-If you have set up an AI model, you can ask in a note's chat, for example "make a table that gives the weighing from a composition and a total mass". The AI answers with a single HTML file. Check it with **Run and view**, then press **Keep in note as a custom block**: the HTML is saved as a material and becomes the block (in a chat with no note open, **Keep in a new note as a custom block**). The AI never changes the note itself.
+If you have set up an AI model, you can ask AI to make a custom block, or to change one. Start from the block: right after you place it, press the **Ask AI to make one** tile (or, on a block you already have, the sparkle icon **Ask AI to change it** in its header). The chat beside the note opens with the start of a request in the input box (nothing is sent until you press Send). When you press Send for a change, the block's HTML and the note's text are sent to the AI.
 
-- You can also start from the block itself: right after you place a custom block, press the **Ask AI to make one** tile. The chat beside the note opens with the start of a request in the input box (nothing is sent until you press Send). When you keep the answer as a custom block, it replaces that empty block instead of being added at the end
-- To adjust a block, press the sparkle icon (**Ask AI to change it**) in the block's header. The chat beside the note opens with "Change the custom block “name”:" in the input box and the block's HTML attached, so the AI changes the HTML you have instead of making a new one (nothing is sent until you press Send). When you press Send, the HTML and the note's text are sent to the AI. You can also ask in the same chat as before. If the note has exactly one custom block with the same name, **Replace "name"** appears next to the keep button and swaps the block's HTML. The input and result you kept stay, and the block tells you the HTML has changed since the result was kept
-- Only HTML that has the name tag (below) can be kept as a custom block. Other HTML is kept as code, as before
-- Check the calculation before you keep it. A formula the AI wrote is not guaranteed to be right
+When the AI has finished writing, the HTML comes back **into that block as a draft**. The block runs the draft in place of what it showed (the tiles, or the current version), with a small **AI draft** label and two buttons:
+
+- **Use this**: saves the HTML as a material and makes it the block. On a block that already had an HTML, only the HTML is swapped; the input and result you kept stay, and the block tells you the HTML has changed since the result was kept
+- **Discard**: throws the draft away. The block stays as it was
+- Until you choose, **the note does not change**. A draft is not saved: if you reopen the note, it is gone. Anything you enter on the draft's screen is not written to the note either
+- To adjust, ask again in the same chat ("make the font larger"). The new answer replaces the draft, and the block you started from stays the place it comes back to, also after you press **Use this**. Only answers in the chat you asked from come back, and, for a block that already has an HTML, only when the answer's name is the block's name; an answer with another name runs in the chat instead The chat's answer shows "Shown as a draft in the block" with **Show the block**, which scrolls to it
+
+If you ask in the chat directly, without starting from a block, the answer has nowhere to come back to. A custom block in the answer runs right there in the chat, and **Keep in note as a custom block** puts it in the note (in a chat with no note open, **Keep in a new note as a custom block**). **Insert into note** and **Derive as note** also turn a complete ```` ```html ```` in the answer into a block: a custom block when it has the name tag, an [HTML preview block](#html-preview) when it does not. This applies when the answer goes in as blocks (the whole page, under a heading or inside a step, and **Replace**); an answer added as text to a paragraph or list item stays as code. If the HTML cannot be saved as a material, it goes in as code. If the note has exactly one custom block with the same name, **Replace "name"** appears next to the keep button and swaps that block's HTML.
+
+- In a chat the HTML in an answer is folded into a one-line card; **View code** opens it
+- Only HTML that has the name tag (below) can come back as a draft or be kept as a custom block. Other HTML is kept as code, as before
+- Check the calculation before you use it. A formula the AI wrote is not guaranteed to be right
 
 The block's name comes from `name` in `<script type="application/json" id="graphium-block">` inside the HTML (or else `<title>`, or else the file name). How the HTML reports its result is described in the mcpApp section of [ARCHITECTURE.md](https://github.com/kumagallium/Graphium/blob/main/docs/ARCHITECTURE.md).
 

@@ -34,6 +34,8 @@ import { McpAppAutoLoadContext } from "./auto-load";
 import { HtmlBlockView } from "./html-source";
 import { CAPTION_ICON_BUTTON, CUSTOM_BLOCK_FRAME, CustomBlockCaption, McpAppBlockGate, McpAppExtractButton, snapshotEntry } from "./block-parts";
 import { CustomBlockSetupTiles } from "./setup-tiles";
+import { useMcpAppDraft } from "./draft";
+import { CustomBlockDraftView } from "./draft-view";
 
 // ストーリー・既存の呼び出し元向けに、分けた部品もここから出す
 export { McpAppBlockGate, McpAppExtractButton };
@@ -176,6 +178,11 @@ export function McpAppBlockView({
   const serverEmpty = typeof props.server !== "string" || props.server === "";
   // 読み取り専用のエディタ（アーカイブ・ゴミ箱・修復して開いたノートなど）では出さない
   const canSetup = autoLoad && !!editor && !!blockId && editor.isEditable !== false;
+  // AI の下書き（保存しない。ある間は今の中身の代わりに下書きを出す。編集できないときは出さない）
+  const draft = useMcpAppDraft(editor, blockId);
+  if (draft && canSetup) {
+    return <CustomBlockDraftView editor={editor} blockId={blockId!} props={props} draft={draft} />;
+  }
   // 自作の HTML（カスタムブロック）。素材の HTML を MCP アプリと同じ枠で描く（html-source.tsx）
   const isHtml = props.source === "html" && typeof props.htmlFileId === "string" && props.htmlFileId !== "";
   if (isHtml) {
