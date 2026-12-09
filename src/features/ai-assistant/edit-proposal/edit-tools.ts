@@ -11,6 +11,7 @@ import type { ChatEditChange, ChatEditProposal } from "../../../lib/document-typ
 import { getEditFileHost, readTargetBlocks, readTargetCaptions, type EditTarget } from "./controller";
 import { CHART_BLOCK_TYPE, buildChartStyleChange, buildNewChart, chartRawConfig, findBlockById, sameChartConfig } from "./chart-style";
 import { parseNewBlock, serializeNewBlock } from "./new-block";
+import { buildTableIndex, collectTableColumns } from "../../../blocks/calc/table-scope";
 import {
   CALC_BLOCK_TYPE,
   calcReadTableIds,
@@ -18,6 +19,7 @@ import {
   checkCalcSource,
   cleanCalcName,
   calcReadsColumn,
+  isUncomputableOnly,
   compareCalcColumns,
   describeMismatches,
   textForAi,
@@ -291,6 +293,14 @@ export function createEditToolSession(opts: {
       const table = tableNames.get(info.id);
       const column = typeof c.column === "string" ? c.column : "";
       if (!live || !table || !column) return `Error: columns #${i + 1}: table or column is missing.`;
+      // columns は「すでに値の入っている列」と照らすためのもの。新しい列を作る指定ではない（弱いモデルがよく取り違える）
+      if (!trialColumnNames(blocks, captions, table).includes(column)) {
+        return (
+          `Error: columns #${i + 1}: ${JSON.stringify(textForAi(table, 80))} has no column ${JSON.stringify(textForAi(column, 80))}. ` +
+          "columns is only for columns that already hold the values a variable should reproduce (for example a note made from an Excel file). " +
+          `It does not create columns. To just add a calculation, call ${PROPOSE_CALC_TOOL} again without columns.`
+        );
+      }
       // 式が読んでいる列へは書き戻さない（読んだ値を書き換え、次の計算でまた読む循環になる）
       const reads = calcReadsColumn(source, table, column);
       if (reads) return `Error: columns #${i + 1}: the formulas read ${JSON.stringify(textForAi(column, 80))} of ${JSON.stringify(textForAi(table, 80))}, so they cannot also compute it. Compute it from the input columns instead.`;
@@ -314,6 +324,10 @@ export function createEditToolSession(opts: {
         `Error: the formulas did not evaluate, so nothing was proposed. Fix these lines and call ${PROPOSE_CALC_TOOL} again:\n` +
         trial.errors.map((e) => (e.line > 0 ? `  line ${e.line}: ${e.text}  → ${e.reason}` : `  ${e.reason}`)).join("\n") +
         `\nTables you can read: ${names || "(none)"}. Use the table and column names exactly as ${READ_FOR_EDIT_TOOL} shows them.` +
+        // 別の計算ブロックの変数を col() で読もうとした（変数はブロックをまたがない）
+        (trial.errors.some((e) => /table not found/i.test(e.reason))
+          ? " Variables do not carry over between calc blocks and cannot be read with col(): write every step of the calculation in this one block."
+          : "") +
         (results ? `\nAll lines:\n${results}` : "")
       );
     }
@@ -322,16 +336,27 @@ export function createEditToolSession(opts: {
     // 元のデータのせい（打ち間違いのセルなど）で合わない行は、mismatchNote に理由を書けば通す（カードに出す）
     const { matched, mismatches } = compareCalcColumns(trial, checks);
     const mismatchNote = typeof input.mismatchNote === "string" ? textForAi(input.mismatchNote, 300) : "";
-    if (mismatches.length > 0 && !mismatchNote) {
+    // 式では計算できない行（入力が空なのに表に値がある）だけで合わない列は、案を止めない（書き戻しもしない）
+    const uncomputable = mismatches.filter(isUncomputableOnly);
+    const blocking = mismatches.filter((m) => !isUncomputableOnly(m));
+    if (blocking.length > 0 && !mismatchNote) {
       return (
-        `Error: ${mismatches.length} of ${checks.length} columns do not match the values in the table, so nothing was proposed:\n` +
-        describeMismatches(mismatches) +
+        `Error: ${blocking.length} of ${checks.length} columns do not match the values in the table, so nothing was proposed:\n` +
+        describeMismatches(blocking) +
         `\nFix the formulas so they reproduce those values (check which input column each step reads, and the units). ` +
         `If a row differs only because of the data itself (for example a mistyped cell), call ${PROPOSE_CALC_TOOL} again with mismatchNote explaining it.` +
         (results ? `\nAll lines:\n${results}` : "")
       );
     }
-    const check = checks.length > 0 ? { matched: matched.length, total: checks.length, ...(mismatchNote && mismatches.length > 0 ? { note: mismatchNote } : {}) } : null;
+    const check =
+      checks.length > 0
+        ? {
+            matched: matched.length,
+            total: checks.length,
+            ...(uncomputable.length > 0 ? { uncomputable: uncomputable.length } : {}),
+            ...(mismatchNote && blocking.length > 0 ? { note: mismatchNote } : {}),
+          }
+        : null;
     // 書き戻すのは、合った列のうち、ふつうの表の列だけ（データ表の素材の列は書き換えない）
     const matchedKeys = new Set(matched.map((m) => `${m.variable}\u0000${m.table}\u0000${m.column}`));
     const writeTo: CalcWriteTo[] = checks
@@ -400,7 +425,10 @@ export function createEditToolSession(opts: {
       "the user sees the formulas as a card under your answer and chooses whether to apply them. " +
       (check
         ? `Checked against the table: ${check.matched} of ${check.total} columns match` +
-          (writeTo.length > 0 && !existing ? `; on apply, the block writes ${writeTo.length} of them back to their columns. ` : ". ")
+          (writeTo.length > 0 && !existing ? `; on apply, the block writes ${writeTo.length} of them back to their columns. ` : ". ") +
+          (check.uncomputable
+            ? `${check.uncomputable} column(s) have rows where the table has a value but the formulas cannot compute one (empty inputs, probably typed in); those columns are not written back. `
+            : "")
         : "") +
       `Results with the note's current tables:\n${results || "  (no values)"}`
     );
@@ -424,6 +452,12 @@ export function createEditToolSession(opts: {
       return [...proposals.values()].map((p) => ({ ...p, changes: [...p.changes] }));
     },
   };
+}
+
+/** 表（計算ブロックが引く名前）の列名の一覧 */
+function trialColumnNames(blocks: any[], captions: Record<string, string>, table: string): string[] {
+  const index = buildTableIndex(collectTableColumns(blocks, calcTableNames(blocks, captions)));
+  return Object.keys(index[table] ?? {});
 }
 
 /** 複数の道具のまとまりを 1 つにする（名前で振り分ける） */

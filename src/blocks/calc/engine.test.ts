@@ -644,3 +644,14 @@ describe("行ごとの平均・合計（rowmean / rowsum）", () => {
     expect(lines[1].kind).toBe("error");
   });
 });
+
+describe("単位の書き間違いの案内", () => {
+  it("大文字・小文字だけ違う単位や Ω は、正しい単位名を案内する", async () => {
+    const { lines } = await evaluateSource("r = 3 Ohm\nr2 = 3 Omega\nx = foo + 1\nr3 = 3 ohm");
+    expect(lines[0]).toMatchObject({ kind: "error" });
+    expect(lines[0].text).toContain("ohm");
+    expect(lines[1].text).toContain("ohm");
+    expect(lines[2].text).toBe("Undefined symbol foo");
+    expect(lines[3].text).toBe("3 ohm");
+  });
+});

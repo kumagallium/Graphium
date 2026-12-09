@@ -358,6 +358,9 @@ function NewCalcBody({
           {t("editProposal.calcCheck", { matched: String(check.matched), total: String(check.total) })}
         </p>
       )}
+      {!!check?.uncomputable && (
+        <p className="break-words text-xs text-amber-700 dark:text-amber-400">{t("editProposal.calcUncomputable", { n: String(check.uncomputable) })}</p>
+      )}
       {check?.note && <p className="break-words text-xs text-amber-700 dark:text-amber-400">{check.note}</p>}
       {writeTo.length > 0 && (
         <>

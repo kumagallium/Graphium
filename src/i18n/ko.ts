@@ -650,6 +650,7 @@ export const ko: Record<string, string> = {
   "excelCalc.running": "수식을 읽는 중…",
   "excelCalc.noFormulas": "이 파일에는 계산으로 만들 수식이 없습니다.",
   "excelCalc.failed": "이 파일의 수식을 읽지 못했습니다.",
+  "calc.errorUnitName": "{name}은(는) 정의되어 있지 않습니다. 단위라면 {unit}(으)로 씁니다",
   "calc.deniedFunction": "{name}은(는) 계산에서 사용할 수 없습니다",
   "calc.fn.col.sig": "col(\"table\", \"column\")",  // 영어 유지
   "calc.fn.col.desc": "이름을 붙인 표의 열 하나 읽기",
@@ -1624,6 +1625,7 @@ export const ko: Record<string, string> = {
   "editProposal.opCalc": "계산 수식",
   "editProposal.newCalcAfterTable": "읽는 표 바로 뒤에",
   "editProposal.calcCheck": "표의 값과 일치: {total}열 중 {matched}열",
+  "editProposal.calcUncomputable": "{n}개 열에 입력이 비어 있는데 값이 들어간 행이 있습니다(직접 입력한 값일 수 있습니다). 그 열에는 다시 쓰지 않습니다.",
   "editProposal.calcWriteTo": "다시 쓸 열",
   "settings.mcp.connect.title": "무엇을 연결하시겠습니까?",
   "settings.mcp.connect.pick": "설정",

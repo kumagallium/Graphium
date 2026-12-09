@@ -286,7 +286,7 @@ export const CLIENT_TOOL_DEFS: Record<string, { description: string; inputSchema
       "evaluates the formulas once with the note's current tables; if a line fails, nothing is proposed and you get the errors to fix. " +
       "Otherwise the user sees the formulas as a card under your answer and adds or skips them. " +
       "Formula syntax (mathjs): one expression per line, `name = expression` to keep a value; lines starting with # or // are comments. " +
-      "Units: write them after numbers (`5 g`, `298 K`, `6.9 mm^2/s`), convert with `to` (`kappa to W/(m K)`, also works on columns); " +
+      "Units: write them after numbers (`5 g`, `298 K`, `6.9 mm^2/s`); unit names are case-sensitive: ohm (not Ohm or Ω), V, A, W, J, K, degC, S (siemens), Pa, mol; convert with `to` (`kappa to W/(m K)`, also works on columns); " +
       "convert a derived quantity to its usual unit with `to` so the result reads well (`kappa = (a * rho * cp) to W/(m K)`). " +
       "Read a table column with col(\"table name\", \"column name\") — names exactly as read_for_edit shows them (\"table …, columns: […]\"); " +
       "a column is a vector, and vectors combine row by row with + - * / ^ (.* ./ .^ mean the same). " +
@@ -299,8 +299,9 @@ export const CLIENT_TOOL_DEFS: Record<string, { description: string; inputSchema
       "temperatures); r2(f) is R²; coeffs(f) lists coefficients; linspace(start, end, n) makes evenly spaced values. " +
       "Keep intermediate quantities as their own named lines so the user can check each step, and add a short # comment above each group. " +
       "Do not write HTML, JavaScript or a custom block for a calculation that these formulas can express. " +
+      "Variables live inside one calc block: put every step of one calculation in the same block (col() reads tables, not other blocks). " +
       "When a table already holds the values a variable should produce (for example a note made from an Excel file, whose tables keep the values Excel calculated), " +
-      "list them in `columns` as { variable, table (handle), column }: the tool compares the variable with that column row by row before proposing, " +
+      "list them in `columns` as { variable, table (handle), column } — only existing columns, it never creates one; leave `columns` out otherwise: the tool compares the variable with that column row by row before proposing, " +
       "and on apply the block writes the variable back to that column, so the table keeps working as a template. Give each variable in the column's own unit. " +
       "If they do not match, nothing is proposed and you get the differing rows: fix the formulas. Only when a row differs because of the data itself " +
       "(a mistyped cell, an empty input), call again with `mismatchNote` saying so; it is shown to the user. Never compute a column from itself. " +

@@ -188,7 +188,22 @@ export function describeCalcTrial(source: string, trial: CalcTrial): string {
 export type CalcWriteTo = { variable: string; tableBlockId: string; column: string; /** カードに出す表の名前（表示だけ） */ tableName?: string };
 
 /** 照合の結果（カードに出す） */
-export type CalcCheckSummary = { matched: number; total: number; note?: string };
+export type CalcCheckSummary = {
+  matched: number;
+  total: number;
+  /** 合わない行が「式では計算できない（入力が空）のに表には値がある」行だけだった列の数（書き戻さない） */
+  uncomputable?: number;
+  note?: string;
+};
+
+/**
+ * 合わない行がすべて「式では計算できない（入力が空）のに、表には値がある」行の列か。
+ * 手で書き込んだ値や、式を値で上書きした行で起きる。訳の誤りの証拠ではないので案は止めないが、
+ * 書き戻すとその値が消えるので、この列は書き戻さない
+ */
+export function isUncomputableOnly(m: CalcColumnMismatch): boolean {
+  return !m.reason && m.rows.length > 0 && m.rows.every((r) => r.calc === null && r.table !== null);
+}
 
 const VARIABLE = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 
@@ -216,7 +231,13 @@ export function readCalcCheck(props: Record<string, unknown>): CalcCheckSummary 
   const c = props.check as Record<string, unknown> | undefined;
   if (!c || typeof c.matched !== "number" || typeof c.total !== "number") return null;
   const note = typeof c.note === "string" ? textForAi(c.note, 300) : "";
-  return { matched: Math.max(0, Math.floor(c.matched)), total: Math.max(0, Math.floor(c.total)), ...(note ? { note } : {}) };
+  const uncomputable = typeof c.uncomputable === "number" ? Math.max(0, Math.floor(c.uncomputable)) : 0;
+  return {
+    matched: Math.max(0, Math.floor(c.matched)),
+    total: Math.max(0, Math.floor(c.total)),
+    ...(uncomputable ? { uncomputable } : {}),
+    ...(note ? { note } : {}),
+  };
 }
 
 function tableBlockIdsOf(blocks: any[], types: string[]): Set<string> {

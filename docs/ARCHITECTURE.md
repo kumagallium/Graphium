@@ -3264,6 +3264,16 @@ Notes:
     columns of plain tables become the block's `targets` on apply, so the
     block writes them back (data-table columns are checked but never
     overwritten); a variable may not write a column the formulas read.
+    A column whose only differing rows are rows the formulas cannot
+    compute (empty inputs) while the table holds a value — values typed in
+    by hand, or typed over an Excel formula — does not block the proposal,
+    but it is never written back (writing would blank those values); the
+    card counts such columns separately. Error messages carry the fix a
+    weaker model needs: a unit name off only by case (`Ohm` → `ohm`, `Ω`),
+    `columns` naming a column that does not exist ("columns never creates
+    columns"), and `col()` aimed at another calc block ("variables do not
+    carry over between blocks"). A title shared by several notes resolves
+    to the chat's own note when it is one of them.
     The card shows "N of M columns match" and the write-back list. A column
     with no comparable rows never counts as a match, one column takes one
     variable, and two tables with the same display name are refused (the

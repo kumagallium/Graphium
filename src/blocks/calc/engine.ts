@@ -267,11 +267,27 @@ function explainColumnAssignment(line: string): string | null {
  * `3 = x` のような左辺は "Invalid left hand side of assignment" で落ちる。
  * 左辺に書けるのが変数名だけだと言えないと自力で抜けられない
  */
-function explainError(e: unknown): string {
+function explainError(e: unknown, math?: Awaited<ReturnType<typeof loadMathJs>>): string {
   if (e instanceof CalcSizeError) return t("calc.tooManyValues", { name: e.fn, max: e.max.toLocaleString("en-US") });
   const message = e instanceof Error ? e.message : String(e);
   if (/Invalid left hand side of assignment/.test(message)) return t("calc.errorAssignLeftSide");
+  // 知らない名前が、大文字・小文字だけ違う単位（Ohm → ohm）や記号（Ω）なら、その単位を案内する。
+  // 書いた人も AI も「Undefined symbol Ohm」だけでは直し方が分からない
+  const undefinedName = message.match(/^Undefined symbol (\S+)$/)?.[1];
+  const unit = undefinedName && math ? unitNameFor(math, undefinedName) : null;
+  if (unit) return t("calc.errorUnitName", { name: undefinedName!, unit });
   return message;
+}
+
+/** 単位の書き間違いらしい名前から、mathjs の単位名を探す（見つからなければ null） */
+const UNIT_ALIASES: Record<string, string> = { "Ω": "ohm", omega: "ohm", ohms: "ohm", "℃": "degC", celsius: "degC", siemens: "S" };
+function unitNameFor(math: Awaited<ReturnType<typeof loadMathJs>>, name: string): string | null {
+  const alias = UNIT_ALIASES[name] ?? UNIT_ALIASES[name.toLowerCase()];
+  if (alias) return alias;
+  const units = (math as unknown as { Unit?: { UNITS?: Record<string, unknown> } }).Unit?.UNITS ?? {};
+  const lower = name.toLowerCase();
+  const hits = Object.keys(units).filter((u) => u.toLowerCase() === lower && u !== name);
+  return hits.length === 1 ? hits[0] : null;
 }
 
 /**
@@ -500,7 +516,7 @@ export async function evaluateSource(
       }
       return result;
     } catch (e) {
-      return { kind: "error", text: explainError(e) };
+      return { kind: "error", text: explainError(e, math) };
     }
   });
 
