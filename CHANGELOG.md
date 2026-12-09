@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.212.2](https://github.com/kumagallium/Graphium/compare/v0.212.1...v0.212.2) - 2026-12-09
+
+- [fix] Match A4 page-break guides to the macOS desktop print (WebKit) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2255
+
 ## [v0.212.1](https://github.com/kumagallium/Graphium/compare/v0.212.0...v0.212.1) - 2026-12-09
 
 - [fix] Stop two flaky tests: peek no-write-on-open and the remote-content gate by @kumagallium in https://github.com/kumagallium/Graphium/pull/2250
