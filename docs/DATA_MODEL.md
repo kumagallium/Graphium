@@ -6246,7 +6246,7 @@ not enough on its own.
 | v0.199.2 | an `mcpApp` block with a non-empty `aiFill` | the record that AI filled in the input |
 | v0.212.1 | an `mcpApp` block with a non-empty `htmlTables` | which of the note's tables are passed to the HTML |
 | v0.213.0 | a `python` block (any) | the whole block (an older build does not know the type) |
-| v0.215.0 | a `pageBreak` block (any) | the page break (an older build does not know the type) |
+| v0.214.2 | a `pageBreak` block (any) | the page break (an older build does not know the type) |
 | v0.197.0 | a `chart` block whose `config` has `chartType: "box"` | the box plot is read as a line chart and saved as one |
 | v0.198.2 | a `chart` block whose `config.series[]` has a non-empty `groupColumn` | the column the boxes are grouped by |
 

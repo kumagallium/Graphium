@@ -30,7 +30,7 @@ export const LEVEL_7_FEATURES = [
   { id: "mcpApp.aiFill", since: "v0.199.2", loss: "「AI に頼む」で入力を埋めた記録が消える" },
   { id: "mcpApp.htmlTables", since: "v0.212.1", loss: "自作の HTML に渡す表の選びが消える" },
   { id: "block.python", since: "v0.213.0", loss: "Python のブロックが丸ごと消える（古い版は種類を知らない）" },
-  { id: "block.pageBreak", since: "v0.215.0", loss: "改ページが消える（古い版は種類を知らない）" },
+  { id: "block.pageBreak", since: "v0.214.2", loss: "改ページが消える（古い版は種類を知らない）" },
   { id: "chart.chartType=box", since: "v0.197.0", loss: "箱ひげ図が折れ線に読み替えられ、保存で種類が消える" },
   { id: "chart.series.groupColumn", since: "v0.198.2", loss: "箱を分ける列の指定が消える" },
 ] as const;
