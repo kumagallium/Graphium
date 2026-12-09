@@ -8,7 +8,7 @@ import { Component, useCallback, useEffect, useLayoutEffect, useMemo, useRef, us
 import { Save, FileDown, Share2, MoreHorizontal, Network, GitBranch, ListChecks, Bot, History, FileText, FileType, PanelLeftOpen, BookPlus, BookOpen, Trash2, Archive, ArchiveRestore, StickyNote, Link2, Check, Pin, MoveHorizontal, RectangleVertical, ClipboardList, LayoutTemplate, GitPullRequestArrow, Sparkles, FolderInput, UploadCloud, Smartphone } from "lucide-react";
 import { apiBase, isTauri, tauriDetectionDetail } from "./lib/platform";
 import { isNewerDocumentVersion, NEWER_SHARED_COPY_ERROR } from "./lib/document-version-gate";
-import { unknownBlockTypesOf } from "./blocks/unknown-block-types";
+import { displayBlockTypeNames, unknownBlockTypesOf } from "./blocks/unknown-block-types";
 import { runNewerVersionUpdate } from "./features/note-version-gate/update-action";
 import { NewerVersionBanner } from "./features/note-version-gate/NewerVersionBanner";
 import { isUnknownModelTopic, runUnknownModelBackfill, type UsageEventLite } from "./features/wiki/unknown-model-backfill";
@@ -2440,7 +2440,7 @@ function NoteEditorInner({
   // 「このまま編集する」: 確認のあと、このノートを開いているあいだだけ編集できるようにする
   const handleEditAnyway = useCallback(async () => {
     const ok = await confirmAction(
-      tStatic("noteVersionGate.editAnywayConfirm", { types: unknownBlockTypes.join(", ") }),
+      tStatic("noteVersionGate.editAnywayConfirm", { types: displayBlockTypeNames(unknownBlockTypes) }),
       { destructive: true },
     );
     if (ok) setUnlockedUnknownFor(fileId ?? "");

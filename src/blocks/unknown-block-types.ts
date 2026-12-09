@@ -28,13 +28,18 @@ export function unknownBlockTypesIn(blocks: unknown, known: ReadonlySet<string> 
   return found;
 }
 
-/** 文書の全ページにある、知らない種類の名前 */
+/**
+ * 文書の 1 ページ目にある、知らない種類の名前。
+ * エディタが読み込んで掃除するのは 1 ページ目だけで、2 ページ目以降は保存のときに読み込んだまま持ち越す
+ * （lib/document-unknown-fields.ts の carryUnknownFields）ので、そこにある知らないブロックは消えない
+ */
 export function unknownBlockTypesOf(doc: unknown, known: ReadonlySet<string> = KNOWN_BLOCK_TYPES): string[] {
   const pages = isRec(doc) && Array.isArray(doc.pages) ? doc.pages : [];
-  const found: string[] = [];
-  for (const page of pages) {
-    if (!isRec(page)) continue;
-    for (const t of unknownBlockTypesIn(page.blocks, known)) if (!found.includes(t)) found.push(t);
-  }
-  return found;
+  const first = pages[0];
+  return isRec(first) ? unknownBlockTypesIn(first.blocks, known) : [];
+}
+
+/** 帯と確認に出す種類の名前（名前が空・空白だけのものも読めるように、引用符で囲んで出す） */
+export function displayBlockTypeNames(types: readonly string[]): string {
+  return types.map((t) => (t.trim() === "" ? JSON.stringify(t) : t)).join(", ");
 }

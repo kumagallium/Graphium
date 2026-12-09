@@ -6221,16 +6221,37 @@ before this change) does not write it: the comparison that decides whether
 the note changed (`buildSavedForm`) uses the number worked out from the
 content. The note is written as 7 the next time it is edited and saved.
 
+Limits:
+
+- Notes that already contain one of these things and were written as 6 (made
+  with v0.197–v0.211, including shared copies already in a shared folder) stay
+  6 until they are edited and saved with this build. Opening them does not
+  raise the number, because opening a note never writes it.
+- Templates are stored in their own record format, which has no document
+  `version`, so this does not protect them: editing a template in an older
+  build and saving it still drops what that build does not know.
+- Chat history in a note (`chats`) is kept as the objects it was loaded as, so
+  fields added to chat messages later (`attachments[].htmlSource` from
+  v0.209.0, the `"calc"` edit operation from v0.211.0) survive a save in an
+  older build and are not counted here.
+- Exports (Markdown, Word) leave out blocks the build does not know, and
+  inline content of a type the build does not know is dropped when the note is
+  loaded into the editor; neither makes a note read-only.
+
 When something new is added to what a note can store, add it to the table in
 `src/lib/document-required-level.ts` (and, after the next gate-aware release,
 raise the number again). `src/blocks/unknown-block-types.test.ts` fails when a
-block type is added, as a reminder.
+block type is added, and `src/blocks/block-props.snapshot.test.ts` fails when a
+block's props (names, defaults, allowed values) or the chart types change, as a
+reminder. Going to 8 also needs `stampDocumentVersion`, which now chooses only
+between 6 and 7, to be reworked.
 
 ### Blocks a build does not know
 
 A note can also contain a block type the build does not know at all (a note
-made by another tool, or by a newer build before it raised the number). The
-editor would drop such a block on load and remove it on save, so the main
+made by another tool, or by a newer build before it raised the number). Only
+the first page counts: the editor loads only the first page, and later pages
+are written back as they were loaded. The editor would drop such a block on load and remove it on save, so the main
 editor and the side peek open the note read-only, with a banner that names
 the block types and offers "Edit anyway". After a confirmation that says the
 blocks will be removed when the note is saved, the note can be edited for as

@@ -8,7 +8,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { createPortal } from "react-dom";
 import { Archive, ArchiveRestore, Trash2, TrendingUp, Pin, PictureInPicture2 } from "lucide-react";
 import { isNewerDocumentVersion } from "../../lib/document-version-gate";
-import { unknownBlockTypesOf } from "../../blocks/unknown-block-types";
+import { displayBlockTypeNames, unknownBlockTypesOf } from "../../blocks/unknown-block-types";
 import { confirmAction } from "../../ui/confirm-dialog";
 import { isTauri } from "../../lib/platform";
 import { NewerVersionBanner } from "../note-version-gate/NewerVersionBanner";
@@ -1715,7 +1715,7 @@ function SidePeekInner({
   const [checkingNewerUpdate, setCheckingNewerUpdate] = useState(false);
   const handleEditAnyway = async () => {
     const ok = await confirmAction(
-      t("noteVersionGate.editAnywayConfirm", { types: unknownBlockTypes.join(", ") }),
+      t("noteVersionGate.editAnywayConfirm", { types: displayBlockTypeNames(unknownBlockTypes) }),
       { destructive: true },
     );
     if (ok) setUnlockedUnknownFor(noteId);

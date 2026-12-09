@@ -14,6 +14,7 @@
 // 新しい版が足したもの）を含むとき。書き換えるとそのブロックが消えるので、読むだけで開く。
 // 同じ見た目で説明だけ替え、「このまま編集する」を足す（押すと確認のあと、開いている間だけ編集できる）。
 
+import { displayBlockTypeNames } from "../../blocks/unknown-block-types";
 import { Lock, RefreshCw } from "lucide-react";
 import { useT } from "../../i18n";
 
@@ -43,7 +44,7 @@ export function NewerVersionBanner({
   const t = useT();
   const hint =
     variant === "unknownBlocks"
-      ? t("noteVersionGate.unknownBlocksHint", { types: unknownTypes.join(", ") })
+      ? t("noteVersionGate.unknownBlocksHint", { types: displayBlockTypeNames(unknownTypes) })
       : t("noteVersionGate.hint");
   return (
     <div

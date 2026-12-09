@@ -12,6 +12,10 @@
 //
 // 番号は保存のたびに本文から計算する（stampDocumentVersion）。足した形を消せば 6 に戻る。
 // 新しく保存の形を足すときは、document-required-level.ts の表に足し、必要なら番号を 1 つ上げる。
+// 番号を 8 に上げるときは、ここの作りを直す: stampDocumentVersion と documentVersionFor は 6 と 7 の 2 つだけを
+// 決め打ちしている（requiredDocumentLevel も 6 か 7 を返す）。段を表に持たせ、「その文書が含む形のうち、いちばん
+// 新しい段」を返す形にし、関所の上限（MAX_DOCUMENT_VERSION）も上げる。共有の写しの持ち越し
+// （features/sharing/entry-unknown-fields.ts）は 6〜上限を同じ形として扱っている。
 
 import type { GraphiumDocument } from "./document-types";
 import { BASE_DOCUMENT_LEVEL, LEVEL_AFTER_GATE, requiredDocumentLevel } from "./document-required-level";

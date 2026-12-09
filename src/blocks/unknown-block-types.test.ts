@@ -13,7 +13,7 @@ vi.mock("../lib/pdfjs-config", () => ({}));
 import { defaultBlockSpecs } from "@blocknote/core";
 import { buildCorpus, docsOf } from "../test-support/relation-corpus/corpus";
 import { CUSTOM_BLOCK_TYPES, KNOWN_BLOCK_TYPES, customBlockEntries, sanitizeBlocksForLoad } from "./registry";
-import { unknownBlockTypesIn, unknownBlockTypesOf } from "./unknown-block-types";
+import { displayBlockTypeNames, unknownBlockTypesIn, unknownBlockTypesOf } from "./unknown-block-types";
 
 const para = (id: string, children: unknown[] = []) => ({ id, type: "paragraph", props: {}, content: [], children });
 
@@ -21,7 +21,9 @@ describe("unknownBlockTypesIn / unknownBlockTypesOf", () => {
   it("知らない種類の名前を、出てきた順・重複なしで返す（子・全ページを歩く）", () => {
     const blocks = [para("a"), { id: "f1", type: "futureBlock", props: {}, children: [{ id: "f2", type: "futureWidget" }, para("b")] }, { id: "f3", type: "futureBlock" }];
     expect(unknownBlockTypesIn(blocks)).toEqual(["futureBlock", "futureWidget"]);
-    expect(unknownBlockTypesOf({ pages: [{ blocks: [para("a")] }, { blocks: [{ id: "x", type: "later" }] }] })).toEqual(["later"]);
+    // 1 ページ目だけを見る（2 ページ目以降はエディタが読まず、保存で読み込んだまま持ち越すので消えない）
+    expect(unknownBlockTypesOf({ pages: [{ blocks: [para("a")] }, { blocks: [{ id: "x", type: "later" }] }] })).toEqual([]);
+    expect(unknownBlockTypesOf({ pages: [{ blocks: [{ id: "y", type: "first" }] }, { blocks: [{ id: "x", type: "later" }] }] })).toEqual(["first"]);
   });
 
   it("ブロックの形をしていない要素（null・数・type の無いオブジェクト・type が文字列でない）は数えない", () => {
@@ -36,6 +38,14 @@ describe("unknownBlockTypesIn / unknownBlockTypesOf", () => {
     collect(sanitizeBlocksForLoad(blocks));
     expect([...kept].sort()).toEqual(["a", "d", "kept"]);
     expect(unknownBlockTypesIn(blocks)).toEqual(["futureBlock", "another"]);
+  });
+});
+
+describe("displayBlockTypeNames", () => {
+  it("名前が空・空白だけの種類も読めるように、引用符で囲んで出す", () => {
+    expect(unknownBlockTypesIn([{ id: "e", type: "" }, { id: "f", type: "future" }])).toEqual(["", "future"]);
+    expect(displayBlockTypeNames(["", "future", " "])).toBe('"", future, " "');
+    expect(displayBlockTypeNames(["a", "b"])).toBe("a, b");
   });
 });
 
