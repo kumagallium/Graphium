@@ -19,12 +19,23 @@ export type TextAnnotation = Base & {
   box?: TextBox;
 };
 
+/** 線の太さ。省略は標準 */
+export type StrokeWeight = "thin" | "bold";
+/** 線の種類。省略は実線 */
+export type StrokeDash = "dashed";
+/** 矢印の頭。省略は片向き（先端だけ）。both は両端、none は頭なしの線 */
+export type ArrowHead = "both" | "none";
+
 export type ArrowAnnotation = Base & {
   kind: "arrow";
   x1: number;
   y1: number;
   x2: number;
   y2: number;
+  /** 省略は片向き（保存は既定以外のときだけ書く） */
+  head?: ArrowHead;
+  weight?: StrokeWeight;
+  dash?: StrokeDash;
 };
 
 /**
@@ -41,6 +52,9 @@ export type ShapeAnnotation = Base & {
   h: number;
   /** 省略は枠だけ（保存は塗るときだけ書く） */
   fill?: ShapeFill;
+  /** 省略は標準の太さ・実線（保存は既定以外のときだけ書く） */
+  weight?: StrokeWeight;
+  dash?: StrokeDash;
 };
 
 export type ImageAnnotation = TextAnnotation | ArrowAnnotation | ShapeAnnotation;

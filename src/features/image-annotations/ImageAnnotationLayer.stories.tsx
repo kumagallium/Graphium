@@ -150,3 +150,37 @@ export const OnDarkImage: Story = {
 export const EditingWithSelection: Story = {
   render: () => <Controlled initial={SAMPLE} src={BREAD} defaultSelectedId="s3" />,
 };
+
+/** スタイル: 文字の大きさ・線の太さ・矢印の形・線の種類を並べて見る（見るだけ） */
+export const Styles: Story = {
+  render: () => {
+    const c = "vermillion" as const;
+    const items: ImageAnnotation[] = [
+      // 文字の小・中・大
+      { id: "ts", kind: "text", color: "black", x: 0.03, y: 0.04, text: "小", size: "s" },
+      { id: "tm", kind: "text", color: "black", x: 0.12, y: 0.04, text: "中", size: "m" },
+      { id: "tl", kind: "text", color: "black", x: 0.22, y: 0.04, text: "大", size: "l" },
+      // 線の細・標準・太（矢印）
+      { id: "wt", kind: "arrow", color: c, x1: 0.04, y1: 0.24, x2: 0.3, y2: 0.24, weight: "thin" },
+      { id: "wn", kind: "arrow", color: c, x1: 0.04, y1: 0.32, x2: 0.3, y2: 0.32 },
+      { id: "wb", kind: "arrow", color: c, x1: 0.04, y1: 0.4, x2: 0.3, y2: 0.4, weight: "bold" },
+      // 矢印の片向き・両向き・線だけ
+      { id: "hn", kind: "arrow", color: "blue", x1: 0.4, y1: 0.24, x2: 0.7, y2: 0.24 },
+      { id: "hb", kind: "arrow", color: "blue", x1: 0.4, y1: 0.32, x2: 0.7, y2: 0.32, head: "both" },
+      { id: "hx", kind: "arrow", color: "blue", x1: 0.4, y1: 0.4, x2: 0.7, y2: 0.4, head: "none" },
+      // 破線の矢印・四角・円と、実線の四角・円
+      { id: "da", kind: "arrow", color: "green", x1: 0.78, y1: 0.24, x2: 0.96, y2: 0.24, dash: "dashed", weight: "bold", head: "both" },
+      { id: "rs", kind: "rect", color: c, x: 0.04, y: 0.55, w: 0.2, h: 0.3 },
+      { id: "rd", kind: "rect", color: c, x: 0.28, y: 0.55, w: 0.2, h: 0.3, dash: "dashed" },
+      { id: "es", kind: "ellipse", color: "blue", x: 0.54, y: 0.55, w: 0.2, h: 0.3, weight: "bold" },
+      { id: "ed", kind: "ellipse", color: "blue", x: 0.78, y: 0.55, w: 0.18, h: 0.3, weight: "bold", dash: "dashed" },
+    ];
+    return (
+      <div style={{ width: 640, maxWidth: "100%" }}>
+        <ImageAnnotationLayer items={items} editing={false}>
+          <Img src={toDataUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400"><rect width="640" height="400" fill="#f4f1ea"/></svg>`)} />
+        </ImageAnnotationLayer>
+      </div>
+    );
+  },
+};

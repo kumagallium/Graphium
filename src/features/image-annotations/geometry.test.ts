@@ -11,6 +11,7 @@ import {
   isTooSmall,
   textFontPx,
   strokePx,
+  dashArray,
   pickTopmost,
 } from "./geometry";
 import type { ArrowAnnotation, ShapeAnnotation, TextAnnotation } from "./types";
@@ -228,5 +229,52 @@ describe("小さすぎる判定・寸法", () => {
     expect(textFontPx("s", 100)).toBe(11);
     expect(strokePx(100)).toBe(1.25);
     expect(strokePx(1000)).toBeCloseTo(2.5);
+  });
+});
+
+describe("線の太さ・破線", () => {
+  it("細は 0.6 倍（最小 1px）・標準はそのまま・太は 1.8 倍（最小 2px）", () => {
+    expect(strokePx(1000)).toBeCloseTo(2.5);
+    expect(strokePx(1000, "thin")).toBeCloseTo(1.5);
+    expect(strokePx(1000, "bold")).toBeCloseTo(4.5);
+    expect(strokePx(100, "thin")).toBe(1);
+    expect(strokePx(100, "bold")).toBe(2.25);
+    expect(strokePx(10, "bold")).toBe(2.25);
+    expect(strokePx(100, undefined)).toBe(1.25);
+  });
+  it("破線は太さに比例する", () => {
+    expect(dashArray("dashed", 2)).toBe("8 6");
+    expect(dashArray(undefined, 2)).toBeUndefined();
+  });
+  it("太い線は縁の当たり判定が広い", () => {
+    const thin: ShapeAnnotation = { id: "a", color: "vermillion", kind: "rect", x: 0.2, y: 0.2, w: 0.5, h: 0.5 };
+    const bold: ShapeAnnotation = { ...thin, weight: "bold" };
+    // 縁から外へ 12px（幅 2000 → 標準 tol 10、太 tol 18）
+    const px = 0.2 - 12 / 2000;
+    expect(hitTest(thin, px, 0.4, 2000, 1000)).toBe(false);
+    expect(hitTest(bold, px, 0.4, 2000, 1000)).toBe(true);
+  });
+});
+
+describe("太さ・矢印の形・破線の消毒", () => {
+  it("知っている値だけ残し、知らない値は項目ごと落とす", () => {
+    const [arrow, rect, ell] = sanitizeAnnotations([
+      { id: "a", kind: "arrow", color: "blue", x1: 0, y1: 0, x2: 1, y2: 1, head: "both", weight: "bold", dash: "dashed" },
+      { id: "b", kind: "rect", color: "blue", x: 0, y: 0, w: 0.5, h: 0.5, weight: "thin", dash: "dotted" },
+      { id: "c", kind: "ellipse", color: "blue", x: 0, y: 0, w: 0.5, h: 0.5, weight: "huge", dash: 3 },
+    ]);
+    expect(arrow).toMatchObject({ head: "both", weight: "bold", dash: "dashed" });
+    expect(rect).toMatchObject({ weight: "thin" });
+    expect("dash" in rect).toBe(false);
+    expect("weight" in ell).toBe(false);
+    expect("dash" in ell).toBe(false);
+  });
+  it("既定のとき項目を書かない", () => {
+    const [arrow] = sanitizeAnnotations([
+      { id: "a", kind: "arrow", color: "blue", x1: 0, y1: 0, x2: 1, y2: 1, head: "one", weight: "normal", dash: "solid" },
+    ]);
+    expect("head" in arrow).toBe(false);
+    expect("weight" in arrow).toBe(false);
+    expect("dash" in arrow).toBe(false);
   });
 });

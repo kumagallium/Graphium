@@ -4,9 +4,12 @@
 import type {
   AnnotationColor,
   ArrowAnnotation,
+  ArrowHead,
   ImageAnnotation,
   ShapeAnnotation,
   ShapeFill,
+  StrokeDash,
+  StrokeWeight,
   TextAnnotation,
   TextBox,
 } from "./types";
@@ -34,9 +37,25 @@ export function textFontPx(size: TextAnnotation["size"], width: number): number 
   return Math.max(MIN_TEXT_PX, TEXT_SIZE_RATIO[size] * width);
 }
 
-/** 線の太さ px（幅に比例・最小 1.5px） */
-export function strokePx(width: number): number {
-  return Math.max(MIN_LINE_PX, LINE_RATIO * width);
+/** 線の太さ px（幅に比例）。標準は最小 1.25px、細は標準の 0.6 倍（最小 1px）、太は 1.8 倍（最小 2px） */
+export function strokePx(width: number, weight?: StrokeWeight): number {
+  const base = Math.max(MIN_LINE_PX, LINE_RATIO * width);
+  if (weight === "thin") return Math.max(1, base * 0.6);
+  if (weight === "bold") return Math.max(2, base * 1.8);
+  return base;
+}
+
+/** 破線の strokeDasharray（線の太さ sw に比例）。実線は undefined */
+export function dashArray(dash: StrokeDash | undefined, sw: number): string | undefined {
+  return dash === "dashed" ? `${sw * 4} ${sw * 3}` : undefined;
+}
+
+/** 消毒: 知らない値は項目ごと落とす（省略＝既定）。保存は既定以外のときだけ書く */
+function strokeProps(r: Record<string, unknown>): { weight?: StrokeWeight; dash?: StrokeDash } {
+  return {
+    ...(r.weight === "thin" || r.weight === "bold" ? { weight: r.weight } : {}),
+    ...(r.dash === "dashed" ? { dash: "dashed" as const } : {}),
+  };
 }
 
 export function clamp01(v: number): number {
@@ -112,6 +131,8 @@ export function sanitizeAnnotations(input: unknown): ImageAnnotation[] {
           y1: clamp01(y1),
           x2: clamp01(x2),
           y2: clamp01(y2),
+          ...(r.head === "both" || r.head === "none" ? { head: r.head as ArrowHead } : {}),
+          ...strokeProps(r),
         });
       } else if (r.kind === "rect" || r.kind === "ellipse") {
         const x = num(r.x);
@@ -138,6 +159,7 @@ export function sanitizeAnnotations(input: unknown): ImageAnnotation[] {
           h: y1 - y0,
           // 知らない値は枠だけ。塗るときだけ持つ（保存の形を変えない）
           ...(r.fill === "tint" || r.fill === "solid" ? { fill: r.fill } : {}),
+          ...strokeProps(r),
         });
       } else {
         continue;
@@ -293,7 +315,8 @@ export function textBoxPx(
  * 四角・円は縁の近くで当たる（塗りなしのため）。
  */
 export function hitTest(a: ImageAnnotation, px: number, py: number, width: number, height: number): boolean {
-  const tol = Math.max(8, strokePx(width) * 2);
+  // 太い線でも縁で選べるよう、許容幅は線の太さに合わせる
+  const tol = Math.max(8, strokePx(width, a.kind === "text" ? undefined : a.weight) * 2);
   const X = px * width;
   const Y = py * height;
   if (a.kind === "text") {

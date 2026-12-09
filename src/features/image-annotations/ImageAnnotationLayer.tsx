@@ -15,13 +15,14 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
-import { ArrowUpRight, Check, Circle, MousePointer2, Square, Trash2, Type } from "lucide-react";
+import { ArrowUpRight, Check, Circle, MousePointer2, SlidersHorizontal, Square, Trash2, Type, Undo2 } from "lucide-react";
 import { useT } from "../../i18n";
 import {
   ANNOTATION_COLORS,
   DEFAULT_ANNOTATION_COLOR,
   MAX_ANNOTATIONS,
   clamp01,
+  dashArray,
   isTooSmall,
   moveAnnotation,
   moveArrowEnd,
@@ -44,9 +45,12 @@ import type {
   AnnotationColor,
   AnnotationTool,
   ArrowAnnotation,
+  ArrowHead,
   ImageAnnotation,
   ShapeAnnotation,
   ShapeFill,
+  StrokeDash,
+  StrokeWeight,
   TextAnnotation,
   TextBox,
 } from "./types";
@@ -67,6 +71,8 @@ export const PALETTE: Record<AnnotationColor, { fill: string }> = {
 };
 
 const HANDLE_HIT_PX = 12;
+/** 元に戻す履歴の上限 */
+const MAX_UNDO = 100;
 
 export type ImageAnnotationLayerProps = {
   items: ImageAnnotation[];
@@ -125,11 +131,25 @@ export function ImageAnnotationLayer({
   // 次に作る四角・円の塗りと、次に置く文字の背景（色と同じく、選択中の要素にも効く）
   const [shapeFill, setShapeFill] = useState<ShapeFill>("none");
   const [textBox, setTextBox] = useState<TextBox | undefined>(undefined);
+  // 次に作る要素の文字の大きさ・線の太さ・矢印の形・線の種類（スタイル欄。選択中の要素にも効く）
+  const [textSize, setTextSize] = useState<TextAnnotation["size"]>("m");
+  const [weight, setWeight] = useState<StrokeWeight | undefined>(undefined);
+  const [head, setHead] = useState<ArrowHead | undefined>(undefined);
+  const [dash, setDash] = useState<StrokeDash | undefined>(undefined);
+  const [styleOpen, setStyleOpen] = useState(false);
+  const styleBtnRef = useRef<HTMLButtonElement>(null);
+  const stylePanelRef = useRef<HTMLDivElement>(null);
   const [selectedId, setSelectedId] = useState<string | null>(defaultSelectedId ?? null);
   const [draft, setDraft] = useState<ImageAnnotation | null>(null);
   const [textEdit, setTextEditState] = useState<TextEdit | null>(null);
   const textEditRef = useRef<TextEdit | null>(null);
   const dragRef = useRef<Drag | null>(null);
+  // 編集中だけの履歴（部品の中。items は外から来るので、emit の直前の items を積む）
+  const undoRef = useRef<ImageAnnotation[][]>([]);
+  const redoRef = useRef<ImageAnnotation[][]>([]);
+  const [undoCount, setUndoCount] = useState(0);
+  // ドラッグ 1 回で 1 つ戻るよう、ドラッグ開始時の items を 1 回だけ積んだか
+  const dragPushedRef = useRef(false);
 
   const setTextEdit = useCallback((v: TextEdit | null) => {
     textEditRef.current = v;
@@ -158,9 +178,26 @@ export function ImageAnnotationLayer({
       setDraft(null);
       setTextEdit(null);
       setTool("select");
+      setStyleOpen(false);
       dragRef.current = null;
+      dragPushedRef.current = false;
+      undoRef.current = [];
+      redoRef.current = [];
+      setUndoCount(0);
     }
   }, [editing, setTextEdit]);
+
+  // スタイル欄: 欄とボタンの外を押したら閉じる
+  useEffect(() => {
+    if (!styleOpen) return;
+    const onDown = (e: PointerEvent) => {
+      const n = e.target as Node | null;
+      if (n && (stylePanelRef.current?.contains(n) || styleBtnRef.current?.contains(n))) return;
+      setStyleOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown, true);
+    return () => document.removeEventListener("pointerdown", onDown, true);
+  }, [styleOpen]);
 
   // 重ね描きで編集に入ったら、Esc・Delete が効くよう部品にフォーカスを置く
   useEffect(() => {
@@ -176,7 +213,40 @@ export function ImageAnnotationLayer({
     return { x: clamp01((e.clientX - r.left) / r.width), y: clamp01((e.clientY - r.top) / r.height) };
   };
 
-  const emit = (next: ImageAnnotation[]) => onChange?.(next);
+  const pushUndo = (prev: ImageAnnotation[]) => {
+    undoRef.current.push(prev);
+    if (undoRef.current.length > MAX_UNDO) undoRef.current.shift();
+    redoRef.current = [];
+    setUndoCount(undoRef.current.length);
+  };
+  const emit = (next: ImageAnnotation[]) => {
+    if (dragRef.current && dragRef.current.mode !== "create") {
+      // ドラッグ中は何度 emit しても、開始時の items を 1 回だけ積む
+      if (!dragPushedRef.current) {
+        dragPushedRef.current = true;
+        pushUndo(items);
+      }
+    } else {
+      pushUndo(items);
+    }
+    onChange?.(next);
+  };
+  const undo = () => {
+    const prev = undoRef.current.pop();
+    if (!prev) return;
+    redoRef.current.push(items);
+    setUndoCount(undoRef.current.length);
+    onChange?.(prev);
+    if (selectedId && !prev.some((a) => a.id === selectedId)) setSelectedId(null);
+  };
+  const redo = () => {
+    const next = redoRef.current.pop();
+    if (!next) return;
+    undoRef.current.push(items);
+    setUndoCount(undoRef.current.length);
+    onChange?.(next);
+    if (selectedId && !next.some((a) => a.id === selectedId)) setSelectedId(null);
+  };
   const replaceItem = (next: ImageAnnotation) => emit(items.map((a) => (a.id === next.id ? next : a)));
 
   // ── 文字の確定・取り消し ──
@@ -239,7 +309,7 @@ export function ImageAnnotationLayer({
     if (tool === "text") {
       e.preventDefault();
       setSelectedId(null);
-      setTextEdit({ id: null, x: p.x, y: p.y, value: "", color, size: "m", box: textBox });
+      setTextEdit({ id: null, x: p.x, y: p.y, value: "", color, size: textSize, box: textBox });
       return;
     }
     if (tool === "arrow" || tool === "rect" || tool === "ellipse") {
@@ -250,8 +320,30 @@ export function ImageAnnotationLayer({
       setSelectedId(null);
       setDraft(
         tool === "arrow"
-          ? { id, color, kind: "arrow", x1: p.x, y1: p.y, x2: p.x, y2: p.y }
-          : { id, color, kind: tool, x: p.x, y: p.y, w: 0, h: 0, ...(shapeFill !== "none" ? { fill: shapeFill } : {}) },
+          ? {
+              id,
+              color,
+              kind: "arrow",
+              x1: p.x,
+              y1: p.y,
+              x2: p.x,
+              y2: p.y,
+              ...(head ? { head } : {}),
+              ...(weight ? { weight } : {}),
+              ...(dash ? { dash } : {}),
+            }
+          : {
+              id,
+              color,
+              kind: tool,
+              x: p.x,
+              y: p.y,
+              w: 0,
+              h: 0,
+              ...(shapeFill !== "none" ? { fill: shapeFill } : {}),
+              ...(weight ? { weight } : {}),
+              ...(dash ? { dash } : {}),
+            },
       );
       return;
     }
@@ -260,6 +352,7 @@ export function ImageAnnotationLayer({
     const handle = hitHandle(p.x, p.y);
     if (handle) {
       e.currentTarget.setPointerCapture(e.pointerId);
+      dragPushedRef.current = false;
       dragRef.current = handle;
       return;
     }
@@ -267,6 +360,7 @@ export function ImageAnnotationLayer({
     setSelectedId(hit?.id ?? null);
     if (hit) {
       e.currentTarget.setPointerCapture(e.pointerId);
+      dragPushedRef.current = false;
       dragRef.current = { mode: "move", orig: hit, sx: p.x, sy: p.y };
     }
   };
@@ -296,6 +390,7 @@ export function ImageAnnotationLayer({
   const endDrag = (e: ReactPointerEvent<SVGSVGElement>) => {
     const d = dragRef.current;
     dragRef.current = null;
+    dragPushedRef.current = false;
     if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
@@ -324,6 +419,24 @@ export function ImageAnnotationLayer({
     if (!editing) return;
     const target = e.target as HTMLElement;
     if (target.tagName === "INPUT" || target.tagName === "TEXTAREA") return;
+    // スタイル欄が開いていれば、Esc は欄を閉じるだけ（Esc 2 回で終える動きより先に効く）
+    if (e.key === "Escape" && styleOpen) {
+      e.preventDefault();
+      e.stopPropagation();
+      setStyleOpen(false);
+      return;
+    }
+    // 元に戻す・やり直す（BlockNote の取り消しに漏らさない）
+    if ((e.metaKey || e.ctrlKey) && !e.altKey) {
+      const k = e.key.toLowerCase();
+      if (k === "z" || (k === "y" && e.ctrlKey && !e.metaKey)) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (k === "y" || e.shiftKey) redo();
+        else undo();
+        return;
+      }
+    }
     if ((e.key === "Delete" || e.key === "Backspace") && selected) {
       e.preventDefault();
       emit(items.filter((a) => a.id !== selected.id));
@@ -380,6 +493,38 @@ export function ImageAnnotationLayer({
       : t(`imageAnnotations.fill.${activeFill}`);
   const fillPressed = fillTarget === "text" ? activeBox !== undefined : activeFill !== "none";
 
+  // ── スタイル欄: 色・塗りと同じく、選択中の要素を変え、次に作る要素の既定にもなる ──
+  // 当てはまる行だけ押せる（何も選んでいなければ全行）
+  const textRowOn = !selected || selected.kind === "text";
+  const strokeRowOn = !selected || selected.kind !== "text";
+  const headRowOn = !selected || selected.kind === "arrow";
+  const activeTextSize: TextAnnotation["size"] = selectedText ? selectedText.size : textSize;
+  const selectedStroke = selected && selected.kind !== "text" ? selected : null;
+  const activeWeight = selectedStroke ? selectedStroke.weight : weight;
+  const activeDash = selectedStroke ? selectedStroke.dash : dash;
+  const activeHead = selected?.kind === "arrow" ? selected.head : head;
+  // 値が既定（undefined）のときは項目を消して保存の形を変えない
+  const setProp = <K extends "weight" | "dash" | "head">(item: ImageAnnotation, key: K, value: unknown): ImageAnnotation => {
+    const { [key]: _old, ...rest } = item as ImageAnnotation & Record<string, unknown>;
+    return (value === undefined ? rest : { ...rest, [key]: value }) as ImageAnnotation;
+  };
+  const pickTextSize = (v: TextAnnotation["size"]) => {
+    setTextSize(v);
+    if (selectedText) replaceItem({ ...selectedText, size: v });
+  };
+  const pickWeight = (v: StrokeWeight | undefined) => {
+    setWeight(v);
+    if (selectedStroke) replaceItem(setProp(selectedStroke, "weight", v));
+  };
+  const pickDash = (v: StrokeDash | undefined) => {
+    setDash(v);
+    if (selectedStroke) replaceItem(setProp(selectedStroke, "dash", v));
+  };
+  const pickHead = (v: ArrowHead | undefined) => {
+    setHead(v);
+    if (selected?.kind === "arrow") replaceItem(setProp(selected, "head", v));
+  };
+
   const deleteSelected = () => {
     if (!selected) return;
     emit(items.filter((a) => a.id !== selected.id));
@@ -412,7 +557,7 @@ export function ImageAnnotationLayer({
           role="toolbar"
           aria-label={t("imageAnnotations.toolbar")}
           className={`inline-flex flex-wrap items-center gap-0.5 rounded-lg border border-border bg-card p-1 shadow-sm ${
-            overlay ? "absolute left-0 z-10" : "mb-1.5"
+            overlay ? "absolute left-0 z-10" : "relative mb-1.5"
           }`}
           style={
             overlay
@@ -486,7 +631,34 @@ export function ImageAnnotationLayer({
               <FillSwatch color={activeColor} fill={activeFill} />
             )}
           </button>
+          <button
+            ref={styleBtnRef}
+            type="button"
+            aria-label={t("imageAnnotations.style")}
+            title={t("imageAnnotations.style")}
+            aria-pressed={styleOpen}
+            aria-expanded={styleOpen}
+            onClick={() => {
+              if (textEditRef.current) commitText();
+              setStyleOpen((v) => !v);
+            }}
+            className={`inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors hover:bg-surface-hover ${
+              styleOpen ? "bg-accent" : "text-muted-foreground"
+            }`}
+          >
+            <SlidersHorizontal size={16} />
+          </button>
           <span className="mx-1 h-5 w-px bg-border" aria-hidden />
+          <button
+            type="button"
+            aria-label={t("imageAnnotations.undo")}
+            title={t("imageAnnotations.undo")}
+            disabled={undoCount === 0}
+            onClick={undo}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-surface-hover disabled:opacity-40 disabled:hover:bg-transparent"
+          >
+            <Undo2 size={16} />
+          </button>
           <button
             type="button"
             aria-label={t("imageAnnotations.delete")}
@@ -509,6 +681,100 @@ export function ImageAnnotationLayer({
           >
             <Check size={16} />
           </button>
+          {styleOpen && (
+            <div
+              ref={stylePanelRef}
+              role="group"
+              aria-label={t("imageAnnotations.style")}
+              className="absolute left-0 top-full z-20 mt-1 flex flex-col gap-1 rounded-lg border border-border bg-card p-2 shadow-sm"
+            >
+              <StyleRow label={t("imageAnnotations.style.textSize")}>
+                {(["s", "m", "l"] as const).map((v) => (
+                  <StyleToggle
+                    key={v}
+                    label={t(`imageAnnotations.style.${v}`)}
+                    pressed={activeTextSize === v}
+                    disabled={!textRowOn}
+                    onClick={() => pickTextSize(v)}
+                  >
+                    <span className="text-xs">{t(`imageAnnotations.style.${v}`)}</span>
+                  </StyleToggle>
+                ))}
+              </StyleRow>
+              <StyleRow label={t("imageAnnotations.style.weight")}>
+                {(
+                  [
+                    ["thin", "thin", 1],
+                    ["normal", undefined, 2],
+                    ["bold", "bold", 4],
+                  ] as const
+                ).map(([key, v, lw]) => (
+                  <StyleToggle
+                    key={key}
+                    label={t(`imageAnnotations.style.${key}`)}
+                    pressed={activeWeight === v}
+                    disabled={!strokeRowOn}
+                    onClick={() => pickWeight(v)}
+                  >
+                    <svg width="22" height="12" viewBox="0 0 22 12" aria-hidden>
+                      <line x1="2" y1="6" x2="20" y2="6" stroke="currentColor" strokeWidth={lw} />
+                    </svg>
+                  </StyleToggle>
+                ))}
+              </StyleRow>
+              <StyleRow label={t("imageAnnotations.style.head")}>
+                {(
+                  [
+                    ["end", undefined],
+                    ["both", "both"],
+                    ["none", "none"],
+                  ] as const
+                ).map(([key, v]) => (
+                  <StyleToggle
+                    key={key}
+                    label={t(`imageAnnotations.style.${key}`)}
+                    pressed={activeHead === v}
+                    disabled={!headRowOn}
+                    onClick={() => pickHead(v)}
+                  >
+                    <svg width="22" height="12" viewBox="0 0 22 12" aria-hidden>
+                      <line x1={key === "both" ? 6 : 2} y1="6" x2={key === "none" ? 20 : 15} y2="6" stroke="currentColor" strokeWidth="1.5" />
+                      {key !== "none" && <polygon points="21,6 14,3 15.5,6 14,9" fill="currentColor" />}
+                      {key === "both" && <polygon points="1,6 8,3 6.5,6 8,9" fill="currentColor" />}
+                    </svg>
+                  </StyleToggle>
+                ))}
+              </StyleRow>
+              <StyleRow label={t("imageAnnotations.style.dash")}>
+                {(
+                  [
+                    ["solid", undefined],
+                    ["dashed", "dashed"],
+                  ] as const
+                ).map(([key, v]) => (
+                  <StyleToggle
+                    key={key}
+                    label={t(`imageAnnotations.style.${key}`)}
+                    pressed={activeDash === v}
+                    disabled={!strokeRowOn}
+                    onClick={() => pickDash(v)}
+                  >
+                    <svg width="22" height="12" viewBox="0 0 22 12" aria-hidden>
+                      <line
+                        x1="2"
+                        y1="6"
+                        x2="20"
+                        y2="6"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeDasharray={key === "dashed" ? "4 3" : undefined}
+                      />
+                    </svg>
+                  </StyleToggle>
+                ))}
+              </StyleRow>
+            </div>
+          )}
         </div>
       )}
 
@@ -556,6 +822,47 @@ export function ImageAnnotationLayer({
         )}
       </div>
     </div>
+  );
+}
+
+// ── スタイル欄の部品 ──
+
+function StyleRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex items-center gap-2">
+      <span className="w-24 shrink-0 text-xs text-muted-foreground">{label}</span>
+      <div className="flex items-center gap-0.5">{children}</div>
+    </div>
+  );
+}
+
+function StyleToggle({
+  label,
+  pressed,
+  disabled,
+  onClick,
+  children,
+}: {
+  label: string;
+  pressed: boolean;
+  disabled: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      aria-pressed={pressed}
+      disabled={disabled}
+      onClick={onClick}
+      className={`inline-flex h-7 min-w-8 items-center justify-center rounded-md px-1.5 transition-colors hover:bg-surface-hover disabled:opacity-40 disabled:hover:bg-transparent ${
+        pressed ? "bg-accent text-foreground" : "text-muted-foreground"
+      }`}
+    >
+      {children}
+    </button>
   );
 }
 
@@ -644,8 +951,9 @@ function TextBoxSwatch({ color, box }: { color: AnnotationColor; box: TextBox | 
 
 function AnnotationShape({ a, w, h }: { a: ImageAnnotation; w: number; h: number }) {
   const { fill } = PALETTE[a.color];
-  const sw = strokePx(w);
   if (a.kind === "text") return <TextShape a={a} w={w} h={h} />;
+  const sw = strokePx(w, a.weight);
+  const dashes = dashArray(a.dash, sw);
   if (a.kind === "arrow") {
     const x1 = a.x1 * w;
     const y1 = a.y1 * h;
@@ -655,18 +963,31 @@ function AnnotationShape({ a, w, h }: { a: ImageAnnotation; w: number; h: number
     if (len === 0) return null;
     const ux = (x2 - x1) / len;
     const uy = (y2 - y1) / len;
-    // 頭は細身（開き約 34°）で、根元を少しへこませる。線は頭の根元のへこみで止める
-    const headLen = Math.min(len, Math.max(10, sw * 6));
+    const both = a.head === "both";
+    const noHead = a.head === "none";
+    // 頭は細身（開き約 34°）で、根元を少しへこませる。線は頭の根元のへこみで止める。頭は太さに比例
+    const headLen = Math.min(both ? len / 2 : len, Math.max(10, sw * 6));
     const headHalf = headLen * 0.3;
-    const bx = x2 - ux * headLen;
-    const by = y2 - uy * headLen;
-    const nx = x2 - ux * headLen * 0.75;
-    const ny = y2 - uy * headLen * 0.75;
-    const points = `${x2},${y2} ${bx - uy * headHalf},${by + ux * headHalf} ${nx},${ny} ${bx + uy * headHalf},${by - ux * headHalf}`;
+    // 先端 (tx,ty) から向き (dx,dy) の頭の三角形と、線が止まるへこみの点
+    const head = (tx: number, ty: number, dx: number, dy: number) => {
+      const bx = tx - dx * headLen;
+      const by = ty - dy * headLen;
+      return {
+        notch: { x: tx - dx * headLen * 0.75, y: ty - dy * headLen * 0.75 },
+        points: `${tx},${ty} ${bx - dy * headHalf},${by + dx * headHalf} ${tx - dx * headLen * 0.75},${ty - dy * headLen * 0.75} ${bx + dy * headHalf},${by - dx * headHalf}`,
+      };
+    };
+    const endHead = noHead ? null : head(x2, y2, ux, uy);
+    const startHead = both ? head(x1, y1, -ux, -uy) : null;
+    const lx1 = startHead ? startHead.notch.x : x1;
+    const ly1 = startHead ? startHead.notch.y : y1;
+    const lx2 = endHead ? endHead.notch.x : x2;
+    const ly2 = endHead ? endHead.notch.y : y2;
     return (
       <g strokeLinecap="butt" strokeLinejoin="miter">
-        <line x1={x1} y1={y1} x2={nx} y2={ny} stroke={fill} strokeWidth={sw} />
-        <polygon points={points} fill={fill} />
+        <line x1={lx1} y1={ly1} x2={lx2} y2={ly2} stroke={fill} strokeWidth={sw} strokeDasharray={dashes} />
+        {endHead && <polygon points={endHead.points} fill={fill} />}
+        {startHead && <polygon points={startHead.points} fill={fill} />}
       </g>
     );
   }
@@ -683,11 +1004,20 @@ function AnnotationShape({ a, w, h }: { a: ImageAnnotation; w: number; h: number
         : { fill: "none" as const };
   return a.kind === "rect" ? (
     <g>
-      <rect x={x} y={y} width={rw} height={rh} {...common} stroke={fill} strokeWidth={sw} />
+      <rect x={x} y={y} width={rw} height={rh} {...common} stroke={fill} strokeWidth={sw} strokeDasharray={dashes} />
     </g>
   ) : (
     <g>
-      <ellipse cx={x + rw / 2} cy={y + rh / 2} rx={rw / 2} ry={rh / 2} {...common} stroke={fill} strokeWidth={sw} />
+      <ellipse
+        cx={x + rw / 2}
+        cy={y + rh / 2}
+        rx={rw / 2}
+        ry={rh / 2}
+        {...common}
+        stroke={fill}
+        strokeWidth={sw}
+        strokeDasharray={dashes}
+      />
     </g>
   );
 }
