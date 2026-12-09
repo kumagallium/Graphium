@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.214.1](https://github.com/kumagallium/Graphium/compare/v0.214.0...v0.214.1) - 2026-12-09
+
+- [docs] Manual: version badge and a roadmap row for passing tables to a custom block by @kumagallium in https://github.com/kumagallium/Graphium/pull/2262
+- [fix] Chat HTML screen: Close instead of Stop, one row for actions, and point to Insert into note by @kumagallium in https://github.com/kumagallium/Graphium/pull/2263
+
 ## [v0.214.0](https://github.com/kumagallium/Graphium/compare/v0.213.1...v0.214.0) - 2026-12-09
 
 - [feat] Keep blocks added after v0.195.0 from being dropped by older builds (note version 7) and open notes with unknown block types read-only by @kumagallium in https://github.com/kumagallium/Graphium/pull/2247
