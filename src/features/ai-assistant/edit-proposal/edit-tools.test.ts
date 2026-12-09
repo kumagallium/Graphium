@@ -599,3 +599,194 @@ describe("計算の案の出し直し", () => {
     expect(s.proposals()[0].changes.map((c) => c.op)).toEqual(["calc", "block"]);
   });
 });
+
+describe("計算の案を表の値と照らす（columns）", () => {
+  const cell = (text: string) => [{ type: "text", text, styles: {} }];
+  const table = (id: string, rows: string[][]) => ({
+    id,
+    type: "table",
+    props: {},
+    content: { type: "tableContent", rows: rows.map((r) => ({ cells: r.map(cell) })) },
+    children: [],
+  });
+  // Excel から作ったノートの形: 入力の列と、Excel が計算して保存した値の列
+  const start = async () => {
+    files.set("n1", makeDoc("密度", []));
+    const doc = files.get("n1")!;
+    doc.pages[0] = {
+      ...doc.pages[0],
+      blocks: [para("a", "本文"), table("t1", [["重さ", "体積", "密度"], ["2.5", "2", "1.25"], ["3", "2", "1.5"], ["1", "", ""]])],
+      tableMeta: { t1: { caption: "密度表" } } as any,
+    };
+    const s = createEditToolSession({ currentNoteId: "n1" });
+    await s.execute("read_for_edit", { target: "this note" });
+    return s;
+  };
+  const source = 'rho = col("密度表", "重さ") / col("密度表", "体積")';
+
+  it("合えば案を出し、反映すると計算ブロックがその列へ書き戻す先を持つ", async () => {
+    const s = await start();
+    const out = await s.execute("propose_calc", { target: "this note", source, columns: [{ variable: "rho", table: "b2", column: "密度" }] });
+    expect(out).toMatch(/1 of 1 columns match/);
+    const [p] = s.proposals();
+    let live = structuredClone(files.get("n1")!.pages[0].blocks);
+    registerLiveEditor("n1", { read: () => structuredClone(live), write: (b) => (live = structuredClone(b)), captions: () => ({ t1: "密度表" }) });
+    await applyProposal(p, [p.changes[0].id]);
+    const calc = live.find((b: any) => b.type === "calc");
+    expect(JSON.parse(calc.props.targets)).toEqual({ rho: { tableBlockId: "t1", column: "密度" } });
+  });
+
+  it("合わなければ案を出さず、違う行を返す。理由を書けば通し、カードに出す", async () => {
+    const s = await start();
+    const wrong = 'rho = col("密度表", "重さ") * col("密度表", "体積")';
+    const out = await s.execute("propose_calc", { target: "this note", source: wrong, columns: [{ variable: "rho", table: "b2", column: "密度" }] });
+    expect(out).toMatch(/^Error: 1 of 1 columns do not match/);
+    expect(out).toContain("row 1: table 1.25, calc 5");
+    expect(s.proposals()).toEqual([]);
+    const ok = await s.execute("propose_calc", {
+      target: "this note",
+      source: wrong,
+      columns: [{ variable: "rho", table: "b2", column: "密度" }],
+      mismatchNote: "体積の列が別の単位",
+    });
+    expect(ok).toMatch(/0 of 1 columns match/);
+    const after = JSON.parse(s.proposals()[0].changes[0].after!);
+    expect(after.props.check).toEqual({ matched: 0, total: 1, note: "体積の列が別の単位" });
+    // 合わなかった列には書き戻さない
+    expect(after.props.writeTo).toBeUndefined();
+  });
+
+  it("式が読んでいる列は、計算する列にできない", async () => {
+    const s = await start();
+    const out = await s.execute("propose_calc", {
+      target: "this note",
+      source: 'rho = col("密度表", "密度") * 1',
+      columns: [{ variable: "rho", table: "b2", column: "密度" }],
+    });
+    expect(out).toMatch(/cannot also compute it/);
+  });
+});
+
+describe("照合の穴をふさぐ", () => {
+  const cell = (text: string) => [{ type: "text", text, styles: {} }];
+  const table = (id: string, rows: string[][]) => ({
+    id,
+    type: "table",
+    props: {},
+    content: { type: "tableContent", rows: rows.map((r) => ({ cells: r.map(cell) })) },
+    children: [],
+  });
+  const start = async (tableMeta: Record<string, { caption: string }>, blocks: any[]) => {
+    files.set("n1", makeDoc("密度", []));
+    const doc = files.get("n1")!;
+    doc.pages[0] = { ...doc.pages[0], blocks: [para("a", "本文"), ...blocks], tableMeta: tableMeta as any };
+    const s = createEditToolSession({ currentNoteId: "n1" });
+    await s.execute("read_for_edit", { target: "this note" });
+    return s;
+  };
+
+  it("比べられる行が無い列は一致にしない。同じ列に 2 つの変数は向けられない", async () => {
+    const s = await start({ t1: { caption: "表" } }, [table("t1", [["x", "y"], ["1", ""], ["2", ""]])]);
+    const empty = await s.execute("propose_calc", { target: "this note", source: 'v = col("表", "x") * 9', columns: [{ variable: "v", table: "b2", column: "y" }] });
+    expect(empty).toMatch(/no values to compare with/);
+    const dup = await s.execute("propose_calc", {
+      target: "this note",
+      source: 'v = col("表", "x")\nw = col("表", "x")',
+      columns: [{ variable: "v", table: "b2", column: "y" }, { variable: "w", table: "b2", column: "y" }],
+    });
+    expect(dup).toMatch(/already given to another variable/);
+  });
+
+  it("同じ名前の表が 2 つあると照らさない。単引用符で読んだ列にも書き戻させない", async () => {
+    const s = await start({ t1: { caption: "表" }, t2: { caption: "表" } }, [
+      table("t1", [["x", "y"], ["1", "1"]]),
+      table("t2", [["x", "y"], ["1", "1"]]),
+    ]);
+    expect(await s.execute("propose_calc", { target: "this note", source: 'v = col("表", "x")', columns: [{ variable: "v", table: "b3", column: "y" }] })).toMatch(/two tables are named/);
+    const s2 = await start({ t1: { caption: "表" } }, [table("t1", [["x", "y"], ["1", "1"]])]);
+    expect(await s2.execute("propose_calc", { target: "this note", source: "v = col('表', 'y') * 1", columns: [{ variable: "v", table: "b2", column: "y" }] })).toMatch(/cannot also compute it/);
+  });
+});
+
+describe("弱いモデルが取り違えやすいところの案内", () => {
+  const cell = (text: string) => [{ type: "text", text, styles: {} }];
+  const table = (id: string, rows: string[][]) => ({
+    id,
+    type: "table",
+    props: {},
+    content: { type: "tableContent", rows: rows.map((r) => ({ cells: r.map(cell) })) },
+    children: [],
+  });
+  const start = async () => {
+    files.set("n1", makeDoc("t", []));
+    const doc = files.get("n1")!;
+    doc.pages[0] = { ...doc.pages[0], blocks: [para("a", "本文"), table("t1", [["x"], ["1"], ["2"]])], tableMeta: { t1: { caption: "表" } } as any };
+    const s = createEditToolSession({ currentNoteId: "n1" });
+    await s.execute("read_for_edit", { target: "this note" });
+    return s;
+  };
+
+  it("無い列を columns に書くと、columns は列を作らないと案内する", async () => {
+    const s = await start();
+    const out = await s.execute("propose_calc", { target: "this note", source: 'k = col("表", "x") * 2', columns: [{ variable: "k", table: "b2", column: "熱伝導率" }] });
+    expect(out).toMatch(/has no column/);
+    expect(out).toMatch(/does not create columns/);
+  });
+
+  it("別の計算ブロックの変数を col() で読もうとすると、1 つのブロックに書くよう案内する", async () => {
+    const s = await start();
+    const out = await s.execute("propose_calc", { target: "this note", source: 'k = col("熱伝導率の計算", "kappa")' });
+    expect(out).toMatch(/do not carry over between calc blocks/);
+  });
+});
+
+describe("同じ題のノートが複数あるとき", () => {
+  it("その 1 つがチャットのノートなら、それを対象にする（ほかのノートからは選べない）", () => {
+    const host = createEditFileHost({
+      notes: () => [
+        { noteId: "x1", title: "試料" },
+        { noteId: "x2", title: "試料" },
+      ],
+      skills: () => [],
+      loadNote: async () => null,
+      loadSkill: async () => null,
+      saveNote: async () => true,
+      saveSkill: async () => true,
+      openNote: () => {},
+      openSkill: () => {},
+      settleOpenEditors: async () => true,
+      agentLabel: () => "test",
+    } as never);
+    expect(host.resolveTarget("試料", { currentNoteId: "x2" })).toMatchObject({ kind: "note", id: "x2" });
+    expect(host.resolveTarget("試料", { currentNoteId: "other" })).toMatchObject({ error: expect.stringMatching(/several notes/) });
+  });
+});
+
+describe("式では計算できない行（手で書き込んだ値）", () => {
+  const cell = (text: string) => [{ type: "text", text, styles: {} }];
+  const table = (id: string, rows: string[][]) => ({
+    id,
+    type: "table",
+    props: {},
+    content: { type: "tableContent", rows: rows.map((r) => ({ cells: r.map(cell) })) },
+    children: [],
+  });
+  it("入力が空なのに値がある行だけで合わない列は、案を止めず、書き戻しからも外す", async () => {
+    files.set("n1", makeDoc("t", []));
+    const doc = files.get("n1")!;
+    // 2 行目は重さ・体積が空なのに、密度に手で値が書いてある
+    doc.pages[0] = { ...doc.pages[0], blocks: [para("a", "本文"), table("t1", [["重さ", "体積", "密度", "倍"], ["2.5", "2", "1.25", "5"], ["", "", "9.9", ""]])], tableMeta: { t1: { caption: "表" } } as any };
+    const s = createEditToolSession({ currentNoteId: "n1" });
+    await s.execute("read_for_edit", { target: "this note" });
+    const out = await s.execute("propose_calc", {
+      target: "this note",
+      source: 'rho = col("表", "重さ") / col("表", "体積")\nk = col("表", "重さ") * 2',
+      columns: [{ variable: "rho", table: "b2", column: "密度" }, { variable: "k", table: "b2", column: "倍" }],
+    });
+    expect(out).toMatch(/1 of 2 columns match/);
+    expect(out).toMatch(/not written back/);
+    const after = JSON.parse(s.proposals()[0].changes[0].after!);
+    expect(after.props.check).toEqual({ matched: 1, total: 2, uncomputable: 1 });
+    expect(after.props.writeTo.map((w: any) => w.column)).toEqual(["倍"]);
+  });
+});

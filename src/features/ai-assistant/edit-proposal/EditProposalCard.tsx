@@ -20,7 +20,7 @@ import { parseChartBlockConfig, serializeChartBlockConfig, type ChartBlockConfig
 import { ChartPreview } from "../../../blocks/chart/preview";
 import { newChartConfigOf, newChartSourceIds, summarizeChartChange, withNewChartConfig, type ChartCardTable } from "./chart-style";
 import { newBlockLabelKey, newBlockRefs, summarizeNewBlock } from "./new-block";
-import { parseCalcRewrite } from "./calc-proposal";
+import { cleanCalcName, parseCalcRewrite, type CalcCheckSummary, type CalcWriteTo } from "./calc-proposal";
 
 /** busy = サイドピーク・別ウィンドウの未保存の編集を書き出せず、書かなかった。もう一度押せる */
 export type EditProposalStatus = "pending" | "applied" | "declined" | "stale" | "failed" | "busy";
@@ -73,7 +73,8 @@ export function EditProposalCard({
 
   return (
     <section
-      className="rounded-xl border border-border bg-card text-sm shadow-sm"
+      // min-w-0: 中の長い行（計算の式など）で、カードがチャットの欄より広がらないように
+      className="min-w-0 max-w-full rounded-xl border border-border bg-card text-sm shadow-sm"
       aria-label={t("editProposal.aria", { title: proposal.target.title })}
     >
       <header className="flex items-center gap-2 border-b border-border px-3 py-2">
@@ -200,7 +201,7 @@ function ChangeRow({
     chartIds.length > 0 && !!chartTables && chartIds.every((id) => chartTables.some((tb) => tb.id === id));
 
   return (
-    <div className={`rounded-md border border-border ${settled ? "opacity-70" : ""}`}>
+    <div className={`min-w-0 rounded-md border border-border ${settled ? "opacity-70" : ""}`}>
       <div className="flex items-center gap-2 px-2 py-1">
         <span className="text-xs font-medium text-muted-foreground">{opLabel}</span>
         <span className="ml-auto">
@@ -275,7 +276,17 @@ function NewBlockBody({
   const summary = summarizeNewBlock(after, t);
   if (!summary) return <p className="px-2 pb-1 text-xs text-muted-foreground">{t("editProposal.statusFailed")}</p>;
   if (summary.kind === "calc") {
-    return <NewCalcBody source={summary.source} name={summary.name} blockId={blockId} before={before} after={after} />;
+    return (
+      <NewCalcBody
+        source={summary.source}
+        name={summary.name}
+        writeTo={summary.writeTo}
+        check={summary.check}
+        blockId={blockId}
+        before={before}
+        after={after}
+      />
+    );
   }
   const { series, settings } = summary.chart;
   // 置く場所: 使う表の直後か、本文のあるブロックの直後（反映もこの 2 つしか通さない）
@@ -315,16 +326,54 @@ function NewBlockBody({
 }
 
 /** 新しい計算ブロックの案: 置く場所・名前・式 */
-function NewCalcBody({ source, name, blockId, before, after }: { source: string; name: string; blockId: string; before?: string; after?: string }) {
+function NewCalcBody({
+  source,
+  name,
+  writeTo,
+  check,
+  blockId,
+  before,
+  after,
+}: {
+  source: string;
+  name: string;
+  writeTo: CalcWriteTo[];
+  check: CalcCheckSummary | null;
+  blockId: string;
+  before?: string;
+  after?: string;
+}) {
   const t = useT();
   // 置く場所: 式が読む表の直後か、本文のあるブロックの直後（反映もこの 2 つしか通さない）
   const readsAnchor = newBlockRefs(after).includes(blockId);
   const place = readsAnchor ? t("editProposal.newCalcAfterTable") : t("editProposal.insertAfter", { text: oneLine(before ?? "") });
   return (
-    <div className="bg-emerald-50 px-2 py-1.5 dark:bg-emerald-950/30">
+    <div className="min-w-0 bg-emerald-50 px-2 py-1.5 dark:bg-emerald-950/30">
       <p className="truncate pb-1 text-xs text-muted-foreground" title={place}>{place}</p>
       {name && <p className="break-words pb-1 text-xs font-medium text-foreground">{name}</p>}
       <CalcSource text={source} />
+      {/* 表の値（Excel が保存した値など）との照合と、反映で書き戻す列 */}
+      {check && (
+        <p className="pt-1.5 text-xs text-foreground">
+          {t("editProposal.calcCheck", { matched: String(check.matched), total: String(check.total) })}
+        </p>
+      )}
+      {!!check?.uncomputable && (
+        <p className="break-words text-xs text-amber-700 dark:text-amber-400">{t("editProposal.calcUncomputable", { n: String(check.uncomputable) })}</p>
+      )}
+      {check?.note && <p className="break-words text-xs text-amber-700 dark:text-amber-400">{check.note}</p>}
+      {writeTo.length > 0 && (
+        <>
+          <p className="pt-1.5 text-[11px] font-medium text-emerald-800 dark:text-emerald-300">{t("editProposal.calcWriteTo")}</p>
+          <ul className="list-disc space-y-0.5 pl-4 text-xs text-foreground">
+            {writeTo.map((w) => (
+              <li key={`${w.variable}-${w.tableBlockId}-${w.column}`} className="break-words">
+                {w.tableName ? `${w.tableName} / ` : ""}{cleanCalcName(w.column)} ← <code className="font-mono text-[11px]">{w.variable}</code>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </div>
   );
 }

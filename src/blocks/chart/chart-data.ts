@@ -141,6 +141,9 @@ export function parseNumeric(raw: string): number | null {
   if (!s) return null;
   const m = matchNumericPrefix(s);
   if (m === null) return null;
+  // 数の直後に「小数点＋数字」が続くもの（3.9383.933・2012.9.10・1.2.3）は数として読まない。
+  // 2 つの値を 1 セルに書いた打ち間違いや日付・版番号で、先頭だけ読むと黙って違う値になる
+  if (/^\.\d/.test(s.slice(m.length))) return null;
   const n = Number(m);
   return Number.isFinite(n) ? n : null;
 }

@@ -25,6 +25,10 @@ export function loadMathJs(): Promise<MathJsInstance> {
       // math.import を使うので、import を塞ぐより先に入れる
       // 状態を書き換える関数（createUnit・config など）は、式の側でエンジンが止める（engine.ts）
       installSizeGuards(math as unknown as Parameters<typeof installSizeGuards>[0]);
+      // よく書かれる単位の別名を受け入れる（Ohm・kOhm。mathjs の正式名は小文字の ohm）。
+      // AI も人も Ohm と書きがちで、エラーで止めるより受け入れるほうが確か。記号（Ω・℃）は
+      // 単位名にできないので、エンジンが評価の前に式の文字を置き換える（engine.ts）
+      math.createUnit({ Ohm: { definition: "1 ohm", prefixes: "short" } }, { override: false });
       // ノート JSON 経由で式が共有され得るため、実行環境に触れる機能は塞ぐ
       // （mathjs 公式のセキュリティ推奨に従う。evaluate/parse は使うので残す）
       math.import(

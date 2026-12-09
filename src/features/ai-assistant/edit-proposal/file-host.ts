@@ -92,6 +92,9 @@ export function createEditFileHost(deps: EditFileHostDeps): EditFileHost {
       const notes = deps.notes().filter((n) => n.title === text);
       const own = notes.filter((n) => !n.wikiKind && n.source !== "ai");
       if (own.length === 1) return noteById(own[0].noteId, ctx.onlyIds);
+      // 同じ題のノートが複数あっても、その 1 つがこのチャットのノートなら、それを指していると読む
+      // （同じ Excel を 2 回取り込むと同じ題になる。AI は「this note」でなく題で指すことがある）
+      if (own.length > 1 && ctx.currentNoteId && own.some((n) => n.noteId === ctx.currentNoteId)) return noteById(ctx.currentNoteId, ctx.onlyIds);
       if (own.length > 1) return { error: `several notes are titled "${text}". Ask the user which one, or open it and use "this note".` };
       if (notes.length > 0) return { error: errors.wiki };
       // 題が合うスキルがあれば、それを指していると読む
