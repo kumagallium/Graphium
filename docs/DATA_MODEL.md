@@ -2410,6 +2410,22 @@ an ordinary code block. The block is added by the slash entry "HTML preview" or 
 "Keep in a new note" under a run chat answer. Like `diagram`, a build that does not know `htmlPreview`
 removes the block on load.
 
+### 2.11 Python block (`python`)
+
+A custom block (`content: "none"`) that holds Python code and runs it only when the user presses "Run"
+(ARCHITECTURE.md §6.1, "Python block (Pyodide) protections"):
+
+```ts
+type PythonProps = {
+  code: string;  // the Python code; "" when empty
+};
+```
+
+`code` is plain text, cut at 200 K characters on load; nothing run is stored (output is not saved).
+Opening a note, including one from a shared folder, never runs it. Markdown export and the MCP `get_note`
+write a ```` ```python ```` code fence (an empty `code` writes nothing); PROV plain text and the knowledge extraction
+include `code` as code. A build that does not know `python` removes the block on load.
+
 ## 3. Knowledge layer documents
 
 A Wiki document is a regular `GraphiumDocument` with `source: "ai"` and
