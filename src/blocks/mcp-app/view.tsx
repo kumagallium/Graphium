@@ -306,6 +306,8 @@ export const McpAppBlock = createReactBlockSpec(
       htmlFileId: { default: "" },
       /** 結果を残したときの HTML の中身の SHA-256（素材があとで書き換わったら分かるように） */
       htmlSha256: { default: "" },
+      /** 自作の HTML に渡す、同じノートの表の選び（JSON 文字列: {"v":1,"noteId","sha","ids"}、ids は 3 つまで。このノート × この HTML のときだけ有効。無ければ ""。表の中身は保存しない） */
+      htmlTables: { default: "" },
     },
     content: "none" as const,
   },

@@ -61,6 +61,13 @@ describe("CUSTOM_BLOCK_HTML_PROMPT", () => {
     expect(CUSTOM_BLOCK_HTML_PROMPT).toContain("structuredContent:{input:");
   });
 
+  it("表が渡されるときの項目（graphiumTables の届き方・読むだけ・input に入れない）がある", () => {
+    expect(CUSTOM_BLOCK_HTML_PROMPT).toContain("params.arguments.graphiumTables");
+    expect(CUSTOM_BLOCK_HTML_PROMPT).toContain("[{name, columns, rows}]");
+    expect(CUSTOM_BLOCK_HTML_PROMPT).toContain("never put them in structuredContent.input");
+    expect(CUSTOM_BLOCK_HTML_PROMPT).toContain("when there are no tables");
+  });
+
   it("既定の見た目の項目（色・書体を書かせない・使えるクラスと変数）がある", () => {
     expect(CUSTOM_BLOCK_HTML_PROMPT).toContain("injects default styles");
     expect(CUSTOM_BLOCK_HTML_PROMPT).toContain("Do NOT set the color, font or background");

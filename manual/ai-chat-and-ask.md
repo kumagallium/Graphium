@@ -389,7 +389,7 @@ What the AI receives is the tables' names and column names. In the chat beside a
 
 The AI can't add a series to a chart that already exists. If you ask for more data, it suggests a new chart.
 
-### Asking for a calculation {#asking-for-a-calculation}
+### Asking for a calculation <Badge type="tip" text="Added in v0.211.0 (2026-12-08)" /> {#asking-for-a-calculation}
 
 If a note has tables, you can ask the chat to work numbers out from them ("convert the thermal diffusivity to thermal conductivity, fit it against temperature and bring it onto the ZEM temperatures, then calculate ZT"). The AI suggests a [Calculation](/notes-and-editor#calculations) block that reads the tables by name.
 

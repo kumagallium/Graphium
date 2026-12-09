@@ -106,7 +106,7 @@ Word files get extra care: the built-in preview converts formats browsers cannot
 
 PowerPoint and Excel files brought in through the intake sheet (below) get their own treatment too: a `.pptx` keeps its slide text searchable and pulls its embedded pictures out as image materials, and a `.xlsx` turns each sheet into its own CSV data material (named `<workbook> / <sheet>.csv`) so it flows through the same table import as any other delimited data. <Badge type="tip" text="Added in v0.65.0 (2026-09-08)" /> A `.pptx` or `.xlsx` already sitting in your library that hasn't been expanded yet can still be expanded later from the material menu (**Extract slides and images** / **Turn sheets into tables**). <Badge type="tip" text="Added in v0.66.0 (2026-09-08)" />
 
-### Turning an Excel file's calculations into a note {#excel-calculations-to-a-note}
+### Turning an Excel file's calculations into a note <Badge type="tip" text="Added in v0.212.0 (2026-12-09)" /> {#excel-calculations-to-a-note}
 
 An `.xlsx` that calculates with formulas — like the template a lab has passed down for years — can become a note, calculations included. Choose **Turn the calculations into a note** from the Excel material's menu.
 

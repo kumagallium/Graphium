@@ -147,6 +147,29 @@ export function rewriteMcpAppSharedRefs(
   };
 }
 
+/**
+ * カスタムブロック（mcpApp）の「渡す表」の選び（htmlTables）を外した新しい doc を返す（変えるものが無ければ同じ doc）。
+ * 共有から自分のノートにしたとき、受け取った人が自分で選び直すまで、何も渡らないようにする
+ */
+export function clearMcpAppHtmlTables(doc: GraphiumDocument): GraphiumDocument {
+  let changed = false;
+  const clear = (blocks: any[]): any[] =>
+    blocks.map((b) => {
+      let next = b;
+      if (b?.type === "mcpApp" && b.props && b.props.htmlTables) {
+        next = { ...b, props: { ...b.props, htmlTables: "" } };
+        changed = true;
+      }
+      if (next?.children?.length) {
+        const children = clear(next.children);
+        if (children !== next.children) next = { ...next, children };
+      }
+      return next;
+    });
+  const pages = doc.pages.map((p) => ({ ...p, blocks: clear(p.blocks) }));
+  return changed ? { ...doc, pages } : doc;
+}
+
 /** HTML を素材に戻すときのファイル名（名前から作る。ファイル名に使えない文字は `_` に） */
 function htmlMaterialFilename(name: string): string {
   const base = name
@@ -298,7 +321,7 @@ export async function materializeSharedBlobs(
   const hashes = collectSharedBlobHashes(doc);
   const mcpRefs = collectMcpAppSharedRefs(doc);
   if (hashes.length === 0 && mcpRefs.length === 0) {
-    return { doc, mapping: new Map(), missing: [] };
+    return { doc: clearMcpAppHtmlTables(doc), mapping: new Map(), missing: [] };
   }
   const blobByHash = new Map<string, BlobRef & { mime?: string }>();
   for (const b of opts.blobs) {
@@ -359,7 +382,7 @@ export async function materializeSharedBlobs(
   }
 
   return {
-    doc: rewriteMcpAppSharedRefs(rewriteSharedBlobUrls(doc, mapping), mcpMapping),
+    doc: clearMcpAppHtmlTables(rewriteMcpAppSharedRefs(rewriteSharedBlobUrls(doc, mapping), mcpMapping)),
     mapping,
     missing,
   };
