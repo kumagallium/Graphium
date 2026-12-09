@@ -20,6 +20,9 @@ import { useT } from "../../i18n";
 import {
   ANNOTATION_COLORS,
   DEFAULT_ANNOTATION_COLOR,
+  PALETTE,
+  TINT_OPACITY,
+  arrowParts,
   MAX_ANNOTATIONS,
   clamp01,
   dashArray,
@@ -55,20 +58,8 @@ import type {
   TextBox,
 } from "./types";
 
-// 注釈の色。論文の図にそのまま使えるよう、色覚の多様性に配慮した Okabe–Ito の配色から選ぶ
-// （Okabe & Ito, "Color Universal Design", 2008。学術誌の図で広く使われる）。
-// 縁取りは付けない（論文の図の作法。暗い写真には白を選ぶ）。縁を付けると二重線に見え、図が騒がしくなる。
-/** 四角・円の薄い塗りの不透明度 */
-export const TINT_OPACITY = 0.2;
-
-export const PALETTE: Record<AnnotationColor, { fill: string }> = {
-  vermillion: { fill: "#D55E00" },
-  orange: { fill: "#E69F00" },
-  blue: { fill: "#0072B2" },
-  green: { fill: "#009E73" },
-  black: { fill: "#000000" },
-  white: { fill: "#FFFFFF" },
-};
+// 色・塗りの不透明度は geometry.ts が正（チャートの注釈と共有）。従来の import 先のため再エクスポートする
+export { PALETTE, TINT_OPACITY };
 
 const HANDLE_HIT_PX = 12;
 /** 元に戻す履歴の上限 */
@@ -91,6 +82,14 @@ export type ImageAnnotationLayerProps = {
    * （画像がスクロール領域の最上部にあって上に出せないとき）。children があるときは無視。
    */
   toolbarPlacement?: "above" | "inside";
+  /**
+   * ツールバーを重ね描きの箱の左上からずらした位置に、折り返さず 1 行で置く（px）。
+   * チャートのように、描く範囲（描画枠）より広い入れ物の上端に出したいときに使う。
+   * 指定すると toolbarPlacement より優先する
+   */
+  toolbarOffset?: { left: number; top: number };
+  /** ツールバーの左端に足す部品（チャートの「枠 1 / 枠 2」の切り替え）。省略は何も足さない */
+  toolbarLead?: ReactNode;
 };
 
 type Drag =
@@ -118,6 +117,8 @@ export function ImageAnnotationLayer({
   defaultSelectedId,
   children,
   toolbarPlacement = "above",
+  toolbarOffset,
+  toolbarLead,
 }: ImageAnnotationLayerProps) {
   // children が無いときは、親の箱に重なる層として使う（画像は別の所にある）
   const overlay = children === undefined;
@@ -556,17 +557,25 @@ export function ImageAnnotationLayer({
         <div
           role="toolbar"
           aria-label={t("imageAnnotations.toolbar")}
-          className={`inline-flex flex-wrap items-center gap-0.5 rounded-lg border border-border bg-card p-1 shadow-sm ${
+          className={`inline-flex ${toolbarOffset ? "flex-nowrap whitespace-nowrap" : "flex-wrap"} items-center gap-0.5 rounded-lg border border-border bg-card p-1 shadow-sm ${
             overlay ? "absolute left-0 z-10" : "relative mb-1.5"
           }`}
           style={
-            overlay
+            overlay && toolbarOffset
+              ? { left: toolbarOffset.left, top: toolbarOffset.top }
+              : overlay
               ? toolbarPlacement === "inside"
                 ? { top: 6, left: 6 }
                 : { bottom: "100%", marginBottom: 6 }
               : undefined
           }
         >
+          {toolbarLead && (
+            <>
+              {toolbarLead}
+              <span className="mx-1 h-5 w-px bg-border" aria-hidden />
+            </>
+          )}
           {toolButtons.map((b) => (
             <button
               key={b.id}
@@ -955,39 +964,14 @@ function AnnotationShape({ a, w, h }: { a: ImageAnnotation; w: number; h: number
   const sw = strokePx(w, a.weight);
   const dashes = dashArray(a.dash, sw);
   if (a.kind === "arrow") {
-    const x1 = a.x1 * w;
-    const y1 = a.y1 * h;
-    const x2 = a.x2 * w;
-    const y2 = a.y2 * h;
-    const len = Math.hypot(x2 - x1, y2 - y1);
-    if (len === 0) return null;
-    const ux = (x2 - x1) / len;
-    const uy = (y2 - y1) / len;
-    const both = a.head === "both";
-    const noHead = a.head === "none";
-    // 頭は細身（開き約 34°）で、根元を少しへこませる。線は頭の根元のへこみで止める。頭は太さに比例
-    const headLen = Math.min(both ? len / 2 : len, Math.max(10, sw * 6));
-    const headHalf = headLen * 0.3;
-    // 先端 (tx,ty) から向き (dx,dy) の頭の三角形と、線が止まるへこみの点
-    const head = (tx: number, ty: number, dx: number, dy: number) => {
-      const bx = tx - dx * headLen;
-      const by = ty - dy * headLen;
-      return {
-        notch: { x: tx - dx * headLen * 0.75, y: ty - dy * headLen * 0.75 },
-        points: `${tx},${ty} ${bx - dy * headHalf},${by + dx * headHalf} ${tx - dx * headLen * 0.75},${ty - dy * headLen * 0.75} ${bx + dy * headHalf},${by - dx * headHalf}`,
-      };
-    };
-    const endHead = noHead ? null : head(x2, y2, ux, uy);
-    const startHead = both ? head(x1, y1, -ux, -uy) : null;
-    const lx1 = startHead ? startHead.notch.x : x1;
-    const ly1 = startHead ? startHead.notch.y : y1;
-    const lx2 = endHead ? endHead.notch.x : x2;
-    const ly2 = endHead ? endHead.notch.y : y2;
+    const parts = arrowParts(a.x1 * w, a.y1 * h, a.x2 * w, a.y2 * h, sw, a.head);
+    if (!parts) return null;
+    const pts = (ps: Array<[number, number]>) => ps.map(([px, py]) => `${px},${py}`).join(" ");
     return (
       <g strokeLinecap="butt" strokeLinejoin="miter">
-        <line x1={lx1} y1={ly1} x2={lx2} y2={ly2} stroke={fill} strokeWidth={sw} strokeDasharray={dashes} />
-        {endHead && <polygon points={endHead.points} fill={fill} />}
-        {startHead && <polygon points={startHead.points} fill={fill} />}
+        <line x1={parts.line.x1} y1={parts.line.y1} x2={parts.line.x2} y2={parts.line.y2} stroke={fill} strokeWidth={sw} strokeDasharray={dashes} />
+        {parts.endHead && <polygon points={pts(parts.endHead)} fill={fill} />}
+        {parts.startHead && <polygon points={pts(parts.startHead)} fill={fill} />}
       </g>
     );
   }

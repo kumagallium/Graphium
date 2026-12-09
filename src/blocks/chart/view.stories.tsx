@@ -1910,3 +1910,82 @@ export const FitLineOnLogAxis: StoryObj = {
     </ErrorBoundary>
   ),
 };
+
+/** パン作り: 焼成時間と中心温度（注釈のストーリー用） */
+function bakeTable(id: string) {
+  const rows: Array<[number, number]> = [[0, 22], [5, 35], [10, 52], [15, 68], [20, 82], [25, 91], [30, 96], [35, 94], [40, 88], [45, 80]];
+  return {
+    id,
+    type: "table",
+    content: {
+      type: "tableContent",
+      rows: [
+        { cells: [cell("time_min"), cell("core_temp_c")] },
+        ...rows.map(([x, y]) => ({ cells: [cell(String(x)), cell(String(y))] })),
+      ],
+    },
+  };
+}
+
+/** パン作り: 粉の種類ごとの膨らみ（項目の軸の棒グラフ用） */
+function flourTable(id: string) {
+  const rows: Array<[string, number]> = [["Bread flour", 11.2], ["Whole wheat", 9.4], ["Rye", 7.8], ["Spelt", 8.6]];
+  return {
+    id,
+    type: "table",
+    content: {
+      type: "tableContent",
+      rows: [
+        { cells: [cell("flour"), cell("height_cm")] },
+        ...rows.map(([x, y]) => ({ cells: [cell(x), cell(String(y))] })),
+      ],
+    },
+  };
+}
+
+export const Annotations: StoryObj = {
+  name: "注釈（ピークへの矢印・白い箱の文字・薄い帯・破線の円）",
+  render: () => (
+    <ErrorBoundary>
+      <ChartDemo
+        baseTables={[bakeTable("bake-table")]}
+        config={{
+          chartType: "line",
+          xAxisName: "Baking time (min)",
+          yAxisName: "Core temperature (°C)",
+          series: series([{ sourceBlockId: "bake-table", xColumn: "time_min", yColumn: "core_temp_c" }]),
+          annotations: [
+            { id: "band", kind: "rect", color: "blue", fill: "tint", from: { x: 0, y: 20 }, to: { x: 10, y: 100 } },
+            { id: "band-label", kind: "text", color: "blue", at: { x: 1, y: 97 }, text: "Preheat", size: "s" },
+            { id: "ring", kind: "ellipse", color: "green", dash: "dashed", from: { x: 26, y: 99 }, to: { x: 34, y: 92 } },
+            { id: "arrow", kind: "arrow", color: "vermillion", from: { x: 36, y: 74 }, to: { x: 30.6, y: 95 } },
+            { id: "peak", kind: "text", color: "black", box: "white", at: { x: 31, y: 66 }, text: "Peak 96 °C", size: "m" },
+          ],
+        }}
+      />
+    </ErrorBoundary>
+  ),
+};
+
+export const AnnotationsOnCategoryAxis: StoryObj = {
+  name: "注釈（項目の軸の棒グラフ。項目名と帯の中の位置で指す）",
+  render: () => (
+    <ErrorBoundary>
+      <ChartDemo
+        baseTables={[flourTable("flour-table")]}
+        config={{
+          chartType: "bar",
+          xAxisName: "Flour",
+          yAxisName: "Loaf height (cm)",
+          series: series([{ sourceBlockId: "flour-table", xColumn: "flour", yColumn: "height_cm" }]),
+          annotations: [
+            { id: "dense", kind: "rect", color: "orange", fill: "tint", from: { x: { cat: "Rye", off: -0.5 }, y: 0 }, to: { x: { cat: "Rye", off: 0.5 }, y: 13 } },
+            { id: "dense-label", kind: "text", color: "black", at: { x: { cat: "Rye", off: -0.42 }, y: 12.6 }, text: "Dense crumb", size: "s" },
+            { id: "arrow", kind: "arrow", color: "vermillion", weight: "bold", from: { x: { cat: "Whole wheat", off: -0.1 }, y: 12 }, to: { x: { cat: "Bread flour", off: 0.05 }, y: 11.4 } },
+            { id: "tallest", kind: "text", color: "white", box: "black", at: { x: { cat: "Whole wheat", off: -0.18 }, y: 12.7 }, text: "Tallest", size: "m" },
+          ],
+        }}
+      />
+    </ErrorBoundary>
+  ),
+};
