@@ -57,7 +57,7 @@ Graphium handles research notes and, when AI features are used, third-party LLM 
   AI output cannot execute. `img-src`/`connect-src` allow `https:` because the
   app renders arbitrary bookmark/OG images and fetches user-pasted URLs for
   link previews. `frame-src` is `'none'`, except on macOS, where it allows
-  one static page that plays YouTube videos (`src-tauri/tauri.macos.conf.json`).
+  one static page that plays YouTube videos (`src-tauri/tauri.macos.conf.json`). On macOS and Windows it also allows the two isolated pages on the local sidecar, `/mcp-app-sandbox` and `/python-sandbox` (`tauri.macos.conf.json`, `tauri.windows.conf.json`).
 - **Loopback-only local API** — the desktop sidecar and the local server bind
   to `127.0.0.1` (v0.16.10+; override with `GRAPHIUM_BIND_HOST`), so the local
   API is not reachable from other machines.

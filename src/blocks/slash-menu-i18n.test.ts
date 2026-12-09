@@ -30,6 +30,7 @@ import { chartSlashItem } from "./chart";
 import { mathSlashItem } from "./math";
 import { diagramSlashItem } from "./diagram";
 import { htmlPreviewSlashItem } from "./html-preview";
+import { pythonSlashItem } from "./python";
 import { columnsSlashItem } from "./multi-column";
 import { pdfSlashItem } from "./pdf-viewer";
 import { sharedCitationSlashItem } from "./shared-citation";
@@ -129,6 +130,7 @@ const slashItems: Record<string, unknown> = {
   mathSlashItem,
   diagramSlashItem,
   htmlPreviewSlashItem,
+  pythonSlashItem,
   columnsSlashItem,
   pdfSlashItem,
   sharedCitationSlashItem,

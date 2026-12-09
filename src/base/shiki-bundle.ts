@@ -8,6 +8,7 @@
 import { createBundledHighlighter } from "@shikijs/core";
 import { createJavaScriptRegexEngine } from "@shikijs/engine-javascript";
 import type { HighlighterGeneric } from "@shikijs/types";
+import { loadFixedPython } from "./shiki-python-fix";
 
 export const SHIKI_LANGS = {
   c: () => import("@shikijs/langs-precompiled/c"),
@@ -36,8 +37,9 @@ export const SHIKI_LANGS = {
   postcss: () => import("@shikijs/langs-precompiled/postcss"),
   pug: () => import("@shikijs/langs-precompiled/pug"),
   jade: () => import("@shikijs/langs-precompiled/pug"),
-  python: () => import("@shikijs/langs-precompiled/python"),
-  py: () => import("@shikijs/langs-precompiled/python"),
+  // docstring が閉じない不具合を直して読む（shiki-python-fix.ts）
+  python: loadFixedPython,
+  py: loadFixedPython,
   r: () => import("@shikijs/langs-precompiled/r"),
   regexp: () => import("@shikijs/langs-precompiled/regexp"),
   regex: () => import("@shikijs/langs-precompiled/regexp"),

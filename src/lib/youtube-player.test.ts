@@ -66,15 +66,15 @@ describe("枠を許す場所", () => {
   it("macOS の CSP は、共通の CSP と frame-src だけが違う", () => {
     expect(Object.keys(mac).filter((k) => k !== "$schema")).toEqual(["app"]);
     expect(mac.app).toEqual({
-      security: { csp: base.replace("frame-src 'none'", `frame-src ${YOUTUBE_RELAY_URL} http://127.0.0.1:3001/mcp-app-sandbox`) },
+      security: { csp: base.replace("frame-src 'none'", `frame-src ${YOUTUBE_RELAY_URL} http://127.0.0.1:3001/mcp-app-sandbox http://127.0.0.1:3001/python-sandbox`) },
     });
     expect(directive(base, "frame-src")).toEqual(["'none'"]);
   });
-  it("Windows の CSP は、共通の CSP と frame-src だけが違い、隔離ページ 1 枚だけを許す（YouTube の中継は許さない）", () => {
+  it("Windows の CSP は、共通の CSP と frame-src だけが違い、隔離ページ（MCP Apps と Python の 2 枚）だけを許す（YouTube の中継は許さない）", () => {
     const win = JSON.parse(read("src-tauri/tauri.windows.conf.json"));
     expect(Object.keys(win).filter((k) => k !== "$schema")).toEqual(["app"]);
     expect(win.app).toEqual({
-      security: { csp: base.replace("frame-src 'none'", "frame-src http://127.0.0.1:3001/mcp-app-sandbox") },
+      security: { csp: base.replace("frame-src 'none'", "frame-src http://127.0.0.1:3001/mcp-app-sandbox http://127.0.0.1:3001/python-sandbox") },
     });
   });
   it("Web 版の CSP が埋め込みを許す", () => {

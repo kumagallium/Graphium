@@ -30,6 +30,9 @@ import sealRoutes from "./routes/seal.js";
 import conversationsRoutes from "./routes/conversations.js";
 import mcpAppsRoutes from "./routes/mcp-apps.js";
 import mcpAppSandboxRoutes from "./routes/mcp-app-sandbox.js";
+import pythonRuntimeApiRoutes from "./routes/python-runtime-api.js";
+import pythonRuntimeFileRoutes from "./routes/python-runtime-files.js";
+import pythonSandboxRoutes from "./routes/python-sandbox.js";
 
 export type AppMode = "node" | "vercel";
 
@@ -304,6 +307,8 @@ export function createApp(options: CreateAppOptions = { mode: "node" }): Hono {
   app.route("/api/usage", usageRoutes);
   app.route("/api/clip", clipRoutes);
   app.route("/api/assistant-connect", assistantConnectRoutes);
+  // Python ブロックの実行環境の導入（押したときだけ取得する。Origin の関所・合言葉は /api 共通）
+  if (mode !== "vercel") app.route("/api/python-runtime", pythonRuntimeApiRoutes);
   // 封印の時刻証明は外部の局へ送るので、手元の sidecar / セルフホストだけで出す
   // （Vercel の公開 API を局への中継にしない）
   if (mode !== "vercel") app.route("/api/seal", sealRoutes);
@@ -312,6 +317,11 @@ export function createApp(options: CreateAppOptions = { mode: "node" }): Hono {
 
   // MCP Apps の隔離ページ（/api の外。CSP の sandbox で不透明オリジンにして描く）
   if (mode !== "vercel") app.route("/mcp-app-sandbox", mcpAppSandboxRoutes);
+  // Python ブロックの隔離ページと、そこが読む Pyodide の配信（/api の外。どちらも /api の関所の外なので、取得は導入済みのときだけ）
+  if (mode !== "vercel") {
+    app.route("/python-sandbox", pythonSandboxRoutes);
+    app.route("/python-runtime", pythonRuntimeFileRoutes);
+  }
 
   return app;
 }
