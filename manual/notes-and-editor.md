@@ -545,11 +545,13 @@ You can draw text, arrows, rectangles and ellipses on top of an image — to poi
 3. Click anything you have drawn to select it. Drag to move it, drag a corner handle to resize it, and press Delete to remove it.
 4. Press **Done** (the check icon), or Esc twice, to finish.
 
-![The annotation toolbar (select, text, arrow, rectangle, ellipse, six colors, delete, Done) above a photo of a bread crumb. A vermillion arrow labelled "Large air pocket" points at the biggest air pocket, an orange ellipse circles another one, and a white rectangle labelled "Crust" marks the thick crust.](/screenshots/image-annotations.png)
+![The annotation toolbar (select, text, arrow, rectangle, ellipse, six colors, light fill, delete, Done) above a photo of a bread crumb. A vermillion arrow labelled "Large air pocket" points at the biggest air pocket, a lightly filled orange ellipse circles another one, and a white rectangle labelled "Crust" marks the thick crust.](/screenshots/image-annotations.png)
 
-Lines are thin and drawn without outlines, so the result can go straight into a paper figure. The six colors — vermillion, orange, blue, bluish green, black and white — come from the Okabe–Ito palette, which stays distinguishable for readers with color vision deficiencies. Use white on dark images.
+Lines are thin and drawn without outlines, so the result can go straight into a paper figure. The six colors — vermillion, orange, blue, bluish green, black and white — come from the Okabe–Ito palette, which stays distinguishable for readers with color vision deficiencies. Use white on dark images. For rectangles and ellipses, **Light fill** adds a light fill in the outline color; the image stays visible through it, so marking a region does not hide what is in it.
 
 The image itself is not changed: the annotations are saved in the note, separately from the image. Their positions are kept as fractions of the image's size, so they stay in place when you resize the image. To change them later, select the image again and press **Edit annotations**.
+
+Annotations belong to the image block in this note. Pasting the same image into another note does not carry them over, so each note can annotate it differently. They are not shown on the material itself, in the full view you open by double-clicking the image, or in the material side peek.
 
 For now, annotations are not included when you print the note or export it to PDF, Word or other formats, and note search does not look at them.
 

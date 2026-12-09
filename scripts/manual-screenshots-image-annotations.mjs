@@ -126,7 +126,7 @@ const deselect = async () => {
   await page.waitForTimeout(300);
 };
 
-// 赤い矢印: 一番大きな気泡（0.375, 0.458）を指し、根元に文字
+// 朱の矢印: 一番大きな気泡（0.375, 0.458）を指し、根元に文字
 await btn("Vermillion").click();
 await btn("Arrow").click();
 await drag(at(0.17, 0.12), at(0.335, 0.4));
@@ -134,11 +134,14 @@ await btn("Text").click();
 await typeAt(at(0.04, 0.05), "Large air pocket");
 await deselect();
 
-// 黄色の円: 別の気泡（0.625, 0.395）を囲む
+// 橙の薄く塗った円: 別の気泡（0.625, 0.395）を囲む
 await btn("Orange").click();
 await btn("Ellipse").click();
+await btn("Light fill").click();
 await drag(at(0.58, 0.31), at(0.67, 0.48));
 await deselect();
+// 塗りは次に作る図形にも効くので、選択を外してから戻す
+await btn("Light fill").click();
 
 // 白の四角: 皮の厚い所（左端）を囲み、近くに文字
 await btn("White").click();

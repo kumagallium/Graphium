@@ -454,7 +454,9 @@ type GraphiumPage = {
                                      // resized. Each item is one of
                                      //   { kind: "text", x, y, text, size: "s"|"m"|"l" }
                                      //   { kind: "arrow", x1, y1, x2, y2 }
-                                     //   { kind: "rect" | "ellipse", x, y, w, h }
+                                     //   { kind: "rect" | "ellipse", x, y, w, h,
+                                     //     fill?: "tint" }  (a light fill in the
+                                     //     outline color; omitted = outline only)
                                      // plus `id` and `color` ("vermillion" | "orange"
                                      // | "blue" | "green" | "black" | "white" — the
                                      // Okabe–Ito colorblind-safe palette; unknown values
