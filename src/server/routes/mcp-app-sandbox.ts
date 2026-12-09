@@ -60,7 +60,7 @@ export function sanitizeDomains(raw: string | undefined, allowWss: boolean): str
 }
 
 const PAGE = `<!doctype html>
-<html><head><meta charset="utf-8"><title>MCP App</title></head>
+<html><head><meta charset="utf-8"><meta http-equiv="x-dns-prefetch-control" content="off"><title>MCP App</title></head>
 <body>
 <script>
 (function () {
@@ -132,6 +132,8 @@ app.get("/", (c) => {
       "Content-Security-Policy": csp,
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "no-referrer",
+      // DNS の先読みを止める強化（これで外への道が止まると主張するものではない）
+      "X-DNS-Prefetch-Control": "off",
       "Cache-Control": "no-store",
     },
   });

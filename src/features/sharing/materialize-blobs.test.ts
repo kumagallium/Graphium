@@ -7,6 +7,7 @@ import {
   sniffMimeType,
   extensionForMime,
   materializeSharedBlobs,
+  clearMcpAppHtmlTables,
 } from "./materialize-blobs";
 import type { GraphiumDocument } from "../../lib/document-types";
 import type { BlobRef } from "../../lib/storage/shared";
@@ -273,5 +274,31 @@ describe("materializeSharedBlobs（mcpApp）", () => {
     });
     expect(r.missing.sort()).toEqual(["sha256:bad", "sha256:big", "sha256:none"]);
     for (const b of r.doc.pages[0].blocks) expect(String(b.props.htmlFileId)).toMatch(/^shared-blob:/);
+  });
+});
+
+describe("clearMcpAppHtmlTables（フォークで表の選びを外す）", () => {
+  it("mcpApp の htmlTables を空にする（入れ子の中も）。ほかの props は変えない", () => {
+    const sel = JSON.stringify([{ blockId: "t1" }]);
+    const d = doc([
+      { id: "b1", type: "mcpApp", props: { source: "html", htmlFileId: "f1", htmlTables: sel } },
+      { id: "b2", type: "paragraph", props: {}, children: [{ id: "b3", type: "mcpApp", props: { htmlTables: sel, tool: "x" } }] },
+    ]);
+    const out = clearMcpAppHtmlTables(d);
+    expect(out.pages[0].blocks[0].props).toEqual({ source: "html", htmlFileId: "f1", htmlTables: "" });
+    expect(out.pages[0].blocks[1].children[0].props).toEqual({ htmlTables: "", tool: "x" });
+    // 元の doc は変えない
+    expect(d.pages[0].blocks[0].props.htmlTables).toBe(sel);
+  });
+
+  it("選びが無ければ同じ doc を返す", () => {
+    const d = doc([{ id: "b1", type: "mcpApp", props: { htmlTables: "" } }]);
+    expect(clearMcpAppHtmlTables(d)).toBe(d);
+  });
+
+  it("materializeSharedBlobs（共有の素材が無い doc でも）を通すと外れる", async () => {
+    const d = doc([{ id: "b1", type: "mcpApp", props: { source: "html", htmlFileId: "f1", htmlTables: '[{"blockId":"t1"}]' } }]);
+    const r = await materializeSharedBlobs(d, { blobs: [], fetchBytes: async () => new Uint8Array(), uploadMedia: async () => ({ url: "" }) });
+    expect(r.doc.pages[0].blocks[0].props.htmlTables).toBe("");
   });
 });

@@ -37,6 +37,7 @@ import {
 } from "./frame-watch";
 import { hostContextStyles, panelHtmlFor } from "../custom-blocks/base-style";
 import { htmlBlockOutputFrom, type HtmlBlockOutput } from "../custom-blocks/html-block";
+import { decideOpenLink, shouldRebuildFrame, withGraphiumTables, type GraphiumTable } from "../custom-blocks/html-tables";
 import {
   contextTextFrom,
   formatContextNote,
@@ -106,6 +107,13 @@ export function McpAppPanelLoading() {
 export type McpAppHtmlSource = {
   html: string;
   onOutput?: (output: HtmlBlockOutput) => void;
+  /**
+   * 渡す表（利用者が選んだ、同じノートの表）。undefined は何も渡さない。
+   * tool-input の arguments.graphiumTables に入れて渡し、変わったら tool-input をもう一度送る
+   */
+  tables?: GraphiumTable[];
+  /** 表を渡しているブロック。画面からのリンクを開かせない（tables がまだ読めていなくても、選んだ時点で true） */
+  blockLinks?: boolean;
 };
 
 export function McpAppPanel({
@@ -137,6 +145,18 @@ export function McpAppPanel({
   composeRef.current = onComposeMessage;
   const outputRef = useRef(htmlSource?.onOutput);
   outputRef.current = htmlSource?.onOutput;
+  // 渡す表・リンクの扱いも、橋を作り直さないよう ref で持つ
+  const tablesRef = useRef(htmlSource?.tables);
+  tablesRef.current = htmlSource?.tables;
+  const blockLinksRef = useRef(!!htmlSource?.blockLinks);
+  // render 中ではなく、描いたあとに書く
+  const blockLinksNow = !!htmlSource?.blockLinks;
+  useLayoutEffect(() => {
+    blockLinksRef.current = blockLinksNow;
+  }, [blockLinksNow]);
+  const bridgeRef = useRef<AppBridge | null>(null);
+  const readyRef = useRef(false);
+  const conflictWarnedRef = useRef(false);
   const htmlText = htmlSource?.html;
   const isHtml = htmlText !== undefined;
   const canCompose = !!onComposeMessage;
@@ -153,6 +173,8 @@ export function McpAppPanel({
   const [height, setHeight] = useState(PANEL_INITIAL_HEIGHT);
   // パネルが開こうとしたリンク（利用者が押したときだけ開く。保留は最新の 1 件）
   const [pendingLink, setPendingLink] = useState<string | null>(null);
+  // 表を渡しているので、リンクを開かなかった（閉じるか数秒で消える）
+  const [linkBlocked, setLinkBlocked] = useState(false);
   // パネルが自分の枠を別のページへ遷移させたので閉じた
   const [navigated, setNavigated] = useState(false);
   // 枠を作り直す印（すでに HTML を渡した枠とは、橋を作り直しても接続し直せないので、枠ごと開き直す）
@@ -166,6 +188,7 @@ export function McpAppPanel({
   useEffect(() => {
     contextRef.current = "";
     setPendingCompose(null);
+    setPendingLink(null);
   }, [frameKey]);
 
   // リソース（HTML）を取る。出せない理由が決まっているときは取りに行かない
@@ -211,6 +234,16 @@ export function McpAppPanel({
     }
     loadsRef.current = 0;
 
+    // 枠に渡す入力: 残した入力に、渡す表を予約キーで足す。作者が同じ名前の入力を使っていたら上書きしない
+    const toolInputArgs = () => {
+      const { args, conflict } = withGraphiumTables(panel.input, tablesRef.current);
+      if (conflict && !conflictWarnedRef.current) {
+        conflictWarnedRef.current = true;
+        console.warn("graphiumTables は表を渡すための予約名です。この HTML の入力に同じ名前があるので、表は渡しません。");
+      }
+      return args;
+    };
+
     const bridge = new AppBridge(
       null,
       { name: "Graphium", version: pkg.version },
@@ -237,11 +270,14 @@ export function McpAppPanel({
     );
     let initialized = false;
     let closed = false;
+    bridgeRef.current = bridge;
+    readyRef.current = false;
 
     bridge.oninitialized = () => {
       initialized = true;
+      readyRef.current = true;
       if (closed) return;
-      void bridge.sendToolInput({ arguments: panel.input }).catch(() => {});
+      void bridge.sendToolInput({ arguments: toolInputArgs() }).catch(() => {});
       if (panel.result !== undefined) {
         void bridge.sendToolResult(panel.result as Parameters<AppBridge["sendToolResult"]>[0]).catch(() => {});
       }
@@ -279,16 +315,18 @@ export function McpAppPanel({
       return (await callMcpAppTool(panel.server, params.name, params.arguments)) as Result;
     };
     // リンクを開く要求は http/https だけ。すぐには開かず、パネルの下に出して利用者が押したときだけ開く。
-    // 開いたかどうかはパネルへ返さない（押されるまで待たせない）
+    // 開いたかどうかはパネルへ返さない（押されるまで待たせない）。
+    // 表を渡しているブロックは、開かずに断る（表の中身が URL に混ざって外へ出ないように）
     bridge.onopenlink = async ({ url }) => {
-      try {
-        const u = new URL(url);
-        if (u.protocol !== "http:" && u.protocol !== "https:") return { isError: true };
-        setPendingLink(u.toString());
-        return {};
-      } catch {
+      // 作り直す前の古い枠からの要求は通さない（この橋は枠を作り直すと閉じる）
+      if (closed) return { isError: true };
+      const decision = decideOpenLink(url, blockLinksRef.current);
+      if (!decision.ok) {
+        if (decision.reason === "tables") setLinkBlocked(true);
         return { isError: true };
       }
+      setPendingLink(decision.url);
+      return {};
     };
     // 大きさの変化は高さだけ反映（幅は親に合わせる）
     bridge.onsizechange = ({ height: h }) => {
@@ -381,6 +419,8 @@ export function McpAppPanel({
 
     return () => {
       closed = true;
+      readyRef.current = false;
+      if (bridgeRef.current === bridge) bridgeRef.current = null;
       clearTimeout(resizeTimer);
       window.removeEventListener("resize", onResize);
       window.removeEventListener("message", onReady);
@@ -398,6 +438,44 @@ export function McpAppPanel({
       }
     };
   }, [iframeEl, resource, navigated, canCompose, isHtml, panel.server, panel.input, panel.result]);
+
+  // 渡す表の中身が変わったら、初期化済みの枠へ tool-input をもう一度送る（枠は開き直さない）
+  const tablesKey = htmlSource?.tables;
+  const firstTablesRef = useRef(true);
+  useEffect(() => {
+    if (firstTablesRef.current) {
+      firstTablesRef.current = false;
+      return;
+    }
+    const bridge = bridgeRef.current;
+    if (!bridge || !readyRef.current) return;
+    const { args } = withGraphiumTables(panel.input, tablesRef.current);
+    void bridge.sendToolInput({ arguments: args }).catch(() => {});
+    // 入力そのものの変化では送り直さない（表が変わったときだけ）
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tablesKey]);
+
+  // 表を渡さなくなったら、断った知らせを下げる。渡し始めたら、保留のリンクを捨てる。知らせは数秒で消す
+  // 一度でも表を渡した枠は、渡さなくなったら作り直す（表を覚えたままの画面で、リンクが開ける状態にしない）
+  const passingRef = useRef(false);
+  useEffect(() => {
+    const passing = !!htmlSource?.blockLinks;
+    if (shouldRebuildFrame(passingRef.current, passing)) {
+      setPendingLink(null);
+      setFrameKey((k) => k + 1);
+    }
+    passingRef.current = passing;
+    if (!passing) {
+      setLinkBlocked(false);
+      return;
+    }
+    setPendingLink(null);
+  }, [htmlSource?.blockLinks]);
+  useEffect(() => {
+    if (!linkBlocked) return;
+    const timer = setTimeout(() => setLinkBlocked(false), 6000);
+    return () => clearTimeout(timer);
+  }, [linkBlocked]);
 
   if (navigated) return <>{renderUnavailable?.("navigated") ?? <McpAppPanelNotice reason="navigated" server={panel.server} />}</>;
   if (state.status === "loading") return <McpAppPanelLoading />;
@@ -451,6 +529,18 @@ export function McpAppPanel({
               {t("mcpApp.composeDismiss")}
             </button>
           </div>
+        </div>
+      )}
+      {linkBlocked && (
+        <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground" role="note" data-test="customBlockLinkBlocked">
+          <span className="min-w-0">{t("customBlock.tables.linkBlocked")}</span>
+          <button
+            type="button"
+            className="shrink-0 rounded border border-border px-2 py-0.5 hover:bg-muted"
+            onClick={() => setLinkBlocked(false)}
+          >
+            {t("mcpApp.composeDismiss")}
+          </button>
         </div>
       )}
       {pendingLink && (

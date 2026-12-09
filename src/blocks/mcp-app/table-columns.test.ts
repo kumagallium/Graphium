@@ -28,6 +28,12 @@ describe("collectNoteTables", () => {
     expect(typeof tables[0].load).toBe("function");
   });
 
+  it("only を渡すと、その id の表だけ一覧する（番号は全体の順のまま）", () => {
+    const blocks = [tableBlock("t1", [["x"], ["1"]]), tableBlock("t2", [["a"], ["z"]])];
+    const tables = collectNoteTables(blocks, new Set(["t2"]));
+    expect(tables.map((t) => [t.id, t.ordinal])).toEqual([["t2", 2]]);
+  });
+
   it("空・壊れた入力でも落ちない", () => {
     expect(collectNoteTables(undefined)).toEqual([]);
     expect(collectNoteTables([null, { type: "table", content: { rows: [] } }, { type: "dataTable", props: {} }])).toEqual([]);

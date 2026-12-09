@@ -274,7 +274,11 @@ describe("/mcp-app-sandbox", () => {
     expect(csp).toContain("frame-src 'none'");
     expect(csp).toContain("connect-src 'none'");
     expect(res.headers.get("cache-control")).toBe("no-store");
-    expect(await res.text()).toContain("graphium:mcp-sandbox-ready");
+    // DNS の先読みを止める強化（ヘッダと meta の両方）
+    expect(res.headers.get("x-dns-prefetch-control")).toBe("off");
+    const body = await res.text();
+    expect(body).toContain('http-equiv="x-dns-prefetch-control" content="off"');
+    expect(body).toContain("graphium:mcp-sandbox-ready");
   });
   it("WebRTC を止める（CSP の webrtc 'block' と、HTML を書く前の書き換え不可の上書き）", async () => {
     const res = await get();
