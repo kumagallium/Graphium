@@ -160,6 +160,8 @@ export const en: Record<string, string> = {
   "sidebar.globalGraphHint": "See how all your notes, sources and knowledge connect, in one view",
   "sidebar.askHowTo": "Ask how to",
   "sidebar.askHowToHint": "Ask Graphium whether it can do something. Answers come from the manual",
+  "sidebar.sendFeedback": "Send feedback",
+  "sidebar.sendFeedbackHint": "Opens a Google Form in your browser with only your version and OS filled in. Your notes are never sent",
   "sidebar.knowledgeHint": "AI-built knowledge layer extracted from your notes (topics, claims, insights, Q&A)",
   // Log / Health buttons inside Knowledge
   "sidebar.wikiLog": "Log",
@@ -3149,6 +3151,9 @@ export const en: Record<string, string> = {
   "settings.about.unsupported": "Update checks are not available in this environment",
 
   // ── Remote media in note bodies (what goes out when you open a note) ──
+  "settings.about.feedback": "Send feedback",
+  "settings.about.feedbackHelp": "Tell us what gets in your way, what you'd like to have, or what you enjoy — a single line is fine. This opens a Google Form in your browser with only your Graphium version and OS filled in. The contents of your notes are never sent, and you decide on the form whether to submit.",
+  "settings.about.feedbackButton": "Open the form",
   "settings.about.privacy": "Privacy",
   "settings.about.remoteContentToggle": "Always load remote media in notes",
   "settings.about.remoteContentToggleHelp": "Controls whether remote images and other media in a note load automatically when you open it, such as notes you received from someone else. Loading them lets the server hosting that media record your IP address and when you opened the note. When off (the default), nothing loads until you press \"Load remote images\" for that note. Images you paste yourself are stored on your device, so they always show.",

@@ -160,6 +160,8 @@ export const ja: Record<string, string> = {
   "sidebar.globalGraphHint": "すべてのノート・素材・ナレッジのつながりを 1 枚で見ます",
   "sidebar.askHowTo": "使い方を聞く",
   "sidebar.askHowToHint": "「こういうことはできる？」を Graphium に聞きます。マニュアルをもとに答えます",
+  "sidebar.sendFeedback": "ご意見を送る",
+  "sidebar.sendFeedbackHint": "ブラウザで Google フォームが開きます。版と OS だけが入り、ノートの中身は送りません",
   "sidebar.knowledgeHint": "AI がノートから抽出したナレッジ層（トピック・問答（Q&A）・知見・洞察）",
   // ナレッジ内の Log / 点検 ボタン
   "sidebar.wikiLog": "ログ",
@@ -3148,6 +3150,9 @@ export const ja: Record<string, string> = {
   "settings.about.unsupported": "この環境では更新の確認は利用できません",
 
   // ── 本文の外部メディア（ノートを開いた時点で外へ出るものの設定） ──
+  "settings.about.feedback": "ご意見を送る",
+  "settings.about.feedbackHelp": "不便なこと・欲しい機能・うれしかったことを、ひと言から送れます。ブラウザで Google フォームを開き、Graphium の版と OS だけを入れておきます。ノートの中身は送りません。送るかどうかは、フォームの画面で決められます。",
+  "settings.about.feedbackButton": "フォームを開く",
   "settings.about.privacy": "プライバシー",
   "settings.about.remoteContentToggle": "ノート本文の外部メディアを常に読み込む",
   "settings.about.remoteContentToggleHelp": "他人から受け取ったノートを開いたとき、そこに入っている外部の画像などを自動で読み込むかどうかの設定です。読み込むと、その画像を置いているサーバーに、あなたの IP アドレスと開いた時刻が記録されます。オフ（既定）のときは、ノートごとに「外部画像を読み込む」を押すまで読み込みません。自分で貼った画像は端末内に取り込まれているので、この設定に関わらず表示されます。",

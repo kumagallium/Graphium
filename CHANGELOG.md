@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.211.5](https://github.com/kumagallium/Graphium/compare/v0.211.4...v0.211.5) - 2026-12-09
+
+- [fix] Tint hovered and chat-scope blocks beneath their content by @kumagallium in https://github.com/kumagallium/Graphium/pull/2244
+
 ## [v0.211.4](https://github.com/kumagallium/Graphium/compare/v0.211.3...v0.211.4) - 2026-12-09
 
 - [fix] Open the steps panel for every note with steps, remember when it is closed, and badge the icon by @kumagallium in https://github.com/kumagallium/Graphium/pull/2241
