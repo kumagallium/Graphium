@@ -779,6 +779,24 @@ function LinkRow({
   );
 }
 
+/**
+ * ブロックの見えている範囲。横に広い表は本文カラムの右へ張り出す
+ * （.tableWrapper の max-width に --gph-table-bleed を足している）ので、
+ * ブロック自身の箱だけで囲むと、枠の線が表の上を横切る。
+ * 張り出した表（の見えている幅）も含めて囲む。
+ */
+export function blockVisualRect(el: HTMLElement): DOMRect {
+  const base = el.getBoundingClientRect();
+  let { left, right } = base;
+  el.querySelectorAll<HTMLElement>(".tableWrapper").forEach((w) => {
+    const r = w.getBoundingClientRect();
+    if (r.width === 0) return;
+    left = Math.min(left, r.left);
+    right = Math.max(right, r.right);
+  });
+  return new DOMRect(left, base.top, right - left, base.height);
+}
+
 // ──────────────────────────────────
 // ScopeHighlight
 // Chat タブがアクティブなとき、対象スコープのブロック群をハイライトする。
@@ -805,7 +823,7 @@ export function ScopeHighlight({ blockIds }: { blockIds: string[] }) {
           `[data-id="${id}"][data-node-type="blockOuter"]`
         ) as HTMLElement | null;
         if (!el) continue;
-        const r = el.getBoundingClientRect();
+        const r = blockVisualRect(el);
         top = Math.min(top, r.top);
         bottom = Math.max(bottom, r.bottom);
         left = Math.min(left, r.left);
@@ -838,8 +856,9 @@ export function ScopeHighlight({ blockIds }: { blockIds: string[] }) {
         left: rect.left - 6,
         width: rect.width + 12,
         height: rect.height + 8,
-        background: "rgba(139, 92, 246, 0.08)",
-        border: "1.5px solid rgba(139, 92, 246, 0.2)",
+        // 塗らずに枠だけ。この層は本文の上に重なる（fixed）ので、塗ると字も入力欄の白も
+        // 一緒に濁り、チャット中ずっと対象の中身が読みにくくなる。塗りが無い分、枠を少し濃く
+        border: "1.5px solid rgba(139, 92, 246, 0.4)",
       }}
     />,
     document.body
@@ -904,7 +923,7 @@ export function BlockHoverHighlight({ wrapperEl, zIndex = 9 }: { wrapperEl?: HTM
         return;
       }
       const content = outer.querySelector(".bn-block-content") as HTMLElement | null;
-      setRect((content || outer).getBoundingClientRect());
+      setRect(blockVisualRect(content || outer));
     };
     update();
     window.addEventListener("scroll", update, true);
@@ -926,8 +945,9 @@ export function BlockHoverHighlight({ wrapperEl, zIndex = 9 }: { wrapperEl?: HTM
         left: rect.left - 4,
         width: rect.width + 8,
         height: rect.height + 4,
-        background: "rgba(75, 122, 82, 0.05)",
-        border: "1.5px solid rgba(75, 122, 82, 0.15)",
+        // 塗らずに枠だけ。本文の上に重なる層なので、塗るとマウスを載せただけで中身が濁る。
+        // ホバーは「どのブロックか」が分かれば足りるので、細く淡い枠に留める
+        border: "1px solid rgba(75, 122, 82, 0.25)",
       }}
     />,
     document.body
