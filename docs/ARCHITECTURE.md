@@ -173,6 +173,33 @@ talks to LLM and embedding backends.
   name comes from `<script type="application/json" id="graphium-block">`
   (`name`, `description`, `inputSchema`), then `<title>`, then the file name. In
   someone else's note the HTML is not read until "Open" is pressed.
+  **Passing tables.** The header's "Pass tables" button (`blocks/mcp-app/html-tables-ui.tsx`)
+  lists the note's tables (`collectNoteTables`) and lets the user pick up to 3; only their block ids are
+  stored in `htmlTables`, as `{"v":1,"noteId","sha","ids"}`. The choice is valid only for *this note* (the
+  `LinkStore`'s note id; none in a template preview or the shared view) and *this HTML* (the SHA-256 of the text
+  loaded into the frame, computed on load, not the `htmlSha256` prop). A copy of a shared note, an inserted
+  template, another shelf version, an adopted AI draft or a rewritten material therefore passes nothing until the
+  user chooses again. Only the picked tables are read (`collectNoteTables(doc, only)`), by the latest of the
+  overlapping reads (a sequence number; an exception means "pass nothing"). The contents
+  (`features/custom-blocks/html-tables.ts`) go to the page in
+  `ui/notifications/tool-input` as `arguments.graphiumTables`: `[{ name, columns, rows, truncated? }]`,
+  every cell a string, cut at 2,000 rows, 50 columns and 1,000 characters per cell and 1,000,000 characters in
+  all (`truncated: true` when cut). A table that is gone from the note is not passed (the header says so). When
+  the picked tables change (found through `editor.onChange`, 600 ms after the last change, compared by
+  content), the same notification is sent again to the open frame without reopening it. If the kept input
+  already has a `graphiumTables` key it is not overwritten, and a warning goes to the console. The key is
+  dropped from a reported `input` before "Keep this result", so the tables are never stored twice. Guards:
+  (a) only the tables the user picked are passed; (b) while a block passes tables, `ui/open-link` is refused
+  (`decideOpenLink`) and the block says so in one line; (c) the choice does not survive a copy: it is bound to
+  the note id and HTML, `clearMcpAppHtmlTables` (`materialize-blobs.ts`) resets it when a shared note is made
+  one's own, and adopting a change proposal keeps the local value (`proposal-apply.ts`); (d) a frame that
+  passed tables is rebuilt when it stops passing them, so a page that kept the tables cannot be left in a block
+  that may open links. In someone else's note (the shared view) no table is passed at all.
+  **What these guards do not stop.** The frame's CSP (`connect-src 'none'`) and the refused links do not close
+  every route out: a malicious HTML can still send what it holds a little at a time through DNS prefetch,
+  WebRTC or a nested `srcdoc` frame. The sandbox page sets `x-dns-prefetch-control: off` (a meta tag and an HTTP header) as hardening only; it
+  is not claimed to stop anything. So tables must be passed only to an HTML the user has checked, and the picker
+  says so. The usual routes (fetch, images, forms) are closed but the closure is not claimed to be complete; what holds is that a block that passes no tables has no data of the user's to send.
   Default styles (`features/custom-blocks/base-style.ts`) are injected as a
   `<style data-graphium-base>` only when the frame is drawn (the block, and the chat's
   "Run and view" for HTML with the name tag); the saved HTML and `htmlSha256` are never

@@ -1,15 +1,26 @@
 // @vitest-environment jsdom
 // カスタムブロック（自作の HTML）: 読み込み・結果を残す・共有の門・HTML の書き換わり
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 type Out = { input: Record<string, unknown>; result: unknown };
-const panelSpy = vi.hoisted(() => ({ onOutput: null as null | ((o: Out) => void), html: "" }));
+const panelSpy = vi.hoisted(() => ({
+  onOutput: null as null | ((o: Out) => void),
+  html: "",
+  tables: undefined as undefined | { name: string; columns: string[]; rows: string[][] }[],
+  blockLinks: false,
+}));
 vi.mock("../../features/mcp-apps/McpAppPanel", () => ({
-  McpAppPanel: ({ htmlSource }: { htmlSource?: { html: string; onOutput?: (o: Out) => void } }) => {
+  McpAppPanel: ({
+    htmlSource,
+  }: {
+    htmlSource?: { html: string; onOutput?: (o: Out) => void; tables?: { name: string; columns: string[]; rows: string[][] }[]; blockLinks?: boolean };
+  }) => {
     panelSpy.onOutput = htmlSource?.onOutput ?? null;
     panelSpy.html = htmlSource?.html ?? "";
+    panelSpy.tables = htmlSource?.tables;
+    panelSpy.blockLinks = !!htmlSource?.blockLinks;
     return <div data-testid="panel" />;
   },
   McpAppPanelNotice: () => null,
@@ -23,6 +34,8 @@ vi.mock("../../lib/storage/registry", () => ({ getActiveProvider: () => ({ getMe
 
 import { t } from "../../i18n";
 import { McpAppAutoLoadContext } from "./auto-load";
+import { LinkStoreProvider } from "../../features/block-link/store";
+import { stringifyHtmlTables } from "../../features/custom-blocks/html-tables";
 import { HtmlBlockView, HtmlSourcePicker, loadHtmlMaterial } from "./html-source";
 import { getMcpAppDraft } from "./draft";
 import { sha256Hex } from "../../features/custom-blocks/html-block";
@@ -33,8 +46,34 @@ const base = { source: "html", htmlFileId: "f1", htmlSha256: "", tool: "", input
 afterEach(() => {
   cleanup();
   panelSpy.onOutput = null;
+  panelSpy.tables = undefined;
+  panelSpy.blockLinks = false;
   indexSpy.media = null;
 });
+
+/** data-test 属性で引く（見出しの部品は data-test を使う） */
+const byTest = (name: string) => document.querySelector<HTMLElement>(`[data-test="${name}"]`);
+const cell = (text: string) => [{ type: "text", text, styles: {} }];
+const tableBlock = (id: string, rows: string[][]) => ({
+  id,
+  type: "table",
+  content: { type: "tableContent", rows: rows.map((r) => ({ cells: r.map(cell) })) },
+  children: [],
+});
+/** ノートの文書を持つだけのエディタ（変化の通知は onChange で取れる） */
+function fakeEditor(blocks: unknown[]) {
+  const listeners: (() => void)[] = [];
+  const ed = {
+    document: blocks,
+    updateBlock: vi.fn(),
+    onChange: (cb: () => void) => {
+      listeners.push(cb);
+      return () => listeners.splice(listeners.indexOf(cb), 1);
+    },
+    fire: () => listeners.forEach((l) => l()),
+  };
+  return ed;
+}
 
 /** 素材の索引のエントリ（HTML） */
 const mat = (fileId: string, name: string, uploadedAt: string, extra: Record<string, unknown> = {}) => ({
@@ -270,5 +309,166 @@ describe("loadHtmlMaterial", () => {
     }
     indexSpy.media = [];
     await expect(loadHtmlMaterial("f1")).rejects.toThrow("not an HTML material");
+  });
+});
+
+describe("HtmlBlockView の「表を渡す」", () => {
+  let sel = "";
+  let selOtherNote = "";
+  let selOtherHtml = "";
+  beforeAll(async () => {
+    const sha = await sha256Hex(HTML);
+    sel = stringifyHtmlTables(["t1"], { noteId: "n1", sha });
+    selOtherNote = stringifyHtmlTables(["t1"], { noteId: "n2", sha });
+    selOtherHtml = stringifyHtmlTables(["t1"], { noteId: "n1", sha: "0".repeat(64) });
+  });
+  /** ノート n1 の中に描く */
+  const view = (props: Record<string, unknown>, ed: unknown, canEdit = true, noteId: string | null = "n1") =>
+    render(
+      <LinkStoreProvider noteId={noteId}>
+        <HtmlBlockView props={props} canEdit={canEdit} editor={ed} blockId="b1" loadHtml={async () => HTML} />
+      </LinkStoreProvider>,
+    );
+
+  it("「この結果を残す」で保存する input から graphiumTables が落ちる", async () => {
+    const updateBlock = vi.fn();
+    view(base, { updateBlock });
+    await screen.findByTestId("panel");
+    act(() => panelSpy.onOutput?.({ input: { a: 1, graphiumTables: [{ name: "x", columns: [], rows: [] }] }, result: [{ x: 1 }] }));
+    fireEvent.click(screen.getByText(t("customBlock.html.keep")));
+    expect(JSON.parse(updateBlock.mock.calls[0][1].props.input)).toEqual({ a: 1 });
+  });
+
+  it("編集できるときだけ「表を渡す」ボタンを出す", async () => {
+    const ed = fakeEditor([]);
+    const { unmount } = view(base, ed);
+    await screen.findByTestId("panel");
+    expect(screen.getByLabelText(t("customBlock.tables.pass"))).toBeTruthy();
+    unmount();
+    view(base, ed, false);
+    await screen.findByTestId("panel");
+    expect(screen.queryByLabelText(t("customBlock.tables.pass"))).toBeNull();
+  });
+
+  it("ノート id が取れない画面（テンプレートの閲覧など）では、ボタンを出さず表も渡さない", async () => {
+    const ed = fakeEditor([tableBlock("t1", [["x"], ["1"]])]);
+    view({ ...base, htmlTables: sel }, ed, true, null);
+    await screen.findByTestId("panel");
+    expect(screen.queryByLabelText(t("customBlock.tables.pass"))).toBeNull();
+    expect(panelSpy.tables).toBeUndefined();
+    expect(panelSpy.blockLinks).toBe(false);
+  });
+
+  it("ボタンでパネルを開き、表を選ぶと、このノートとこの HTML に結んだ htmlTables を保存する。注意の 1 行も出る", async () => {
+    const ed = fakeEditor([tableBlock("t1", [["x", "y"], ["1", "2"]])]);
+    view(base, ed);
+    await screen.findByTestId("panel");
+    fireEvent.click(screen.getByLabelText(t("customBlock.tables.pass")));
+    expect(byTest("customBlockTablesWarning")?.textContent).toBe(t("customBlock.tables.trustNote"));
+    fireEvent.click(byTest("customBlockTablesOption")!);
+    expect(ed.updateBlock).toHaveBeenCalledWith("b1", { type: "mcpApp", props: { htmlTables: sel } });
+  });
+
+  it("選んだ表を HTML に渡し、リンクを断る印を付ける。ラベルを出す", async () => {
+    const ed = fakeEditor([tableBlock("t1", [["x", "y"], ["1", "2"]])]);
+    view({ ...base, htmlTables: sel }, ed);
+    await waitFor(() => expect(panelSpy.tables).toEqual([{ name: t("mcpApp.setup.tableN", { n: "1" }), columns: ["x", "y"], rows: [["1", "2"]] }]));
+    expect(panelSpy.blockLinks).toBe(true);
+    expect(byTest("customBlockTablesLabel")!.textContent).toBe(
+      t("customBlock.tables.passingOne", { name: t("mcpApp.setup.tableN", { n: "1" }) }),
+    );
+  });
+
+  it("別のノートで選んだ（複製・テンプレート）値は、渡さない", async () => {
+    const ed = fakeEditor([tableBlock("t1", [["x"], ["1"]])]);
+    view({ ...base, htmlTables: selOtherNote }, ed);
+    await screen.findByTestId("panel");
+    expect(panelSpy.tables).toBeUndefined();
+    expect(panelSpy.blockLinks).toBe(false);
+    expect(byTest("customBlockTablesLabel")).toBeNull();
+  });
+
+  it("別の HTML で選んだ（素材の書き換え・版の切り替え）値は、渡さない", async () => {
+    const ed = fakeEditor([tableBlock("t1", [["x"], ["1"]])]);
+    view({ ...base, htmlTables: selOtherHtml }, ed);
+    await screen.findByTestId("panel");
+    expect(panelSpy.tables).toBeUndefined();
+    expect(panelSpy.blockLinks).toBe(false);
+  });
+
+  it("旧形式（配列だけ）の値は、渡さない", async () => {
+    const ed = fakeEditor([tableBlock("t1", [["x"], ["1"]])]);
+    view({ ...base, htmlTables: JSON.stringify([{ blockId: "t1" }]) }, ed);
+    await screen.findByTestId("panel");
+    expect(panelSpy.tables).toBeUndefined();
+    expect(panelSpy.blockLinks).toBe(false);
+  });
+
+  it("選んでいなければ何も渡さず、リンクも断らない", async () => {
+    const ed = fakeEditor([tableBlock("t1", [["x"], ["1"]])]);
+    view(base, ed);
+    await screen.findByTestId("panel");
+    expect(panelSpy.tables).toBeUndefined();
+    expect(panelSpy.blockLinks).toBe(false);
+    expect(byTest("customBlockTablesLabel")).toBeNull();
+  });
+
+  it("ノートから消えた表は渡さず、ラベルで知らせる", async () => {
+    const ed = fakeEditor([]);
+    view({ ...base, htmlTables: sel }, ed);
+    await waitFor(() => expect(byTest("customBlockTablesLabel")?.textContent).toBe(t("customBlock.tables.missing")));
+    expect(panelSpy.tables).toEqual([]);
+  });
+
+  it("表の中身が変わったら、間を置いて渡し直す。同じ中身なら同じ値のまま", async () => {
+    const ed = fakeEditor([tableBlock("t1", [["x"], ["1"]])]);
+    view({ ...base, htmlTables: sel }, ed);
+    await waitFor(() => expect(panelSpy.tables?.[0].rows).toEqual([["1"]]));
+    const first = panelSpy.tables;
+    ed.fire();
+    await new Promise((r) => setTimeout(r, 800));
+    expect(panelSpy.tables).toBe(first);
+    ed.document = [tableBlock("t1", [["x"], ["9"]])];
+    ed.fire();
+    await waitFor(() => expect(panelSpy.tables?.[0].rows).toEqual([["9"]]));
+  });
+
+  it("読み直しが入れ違っても、最新の読み取りだけを採る", async () => {
+    const ed = fakeEditor([tableBlock("t1", [["x"], ["1"]])]);
+    view({ ...base, htmlTables: sel }, ed);
+    await waitFor(() => expect(panelSpy.tables?.[0].rows).toEqual([["1"]]));
+    // 2 回続けて変える（読み取りは連番で、最後のものが残る）
+    ed.document = [tableBlock("t1", [["x"], ["2"]])];
+    ed.fire();
+    ed.document = [tableBlock("t1", [["x"], ["3"]])];
+    ed.fire();
+    await waitFor(() => expect(panelSpy.tables?.[0].rows).toEqual([["3"]]));
+    await new Promise((r) => setTimeout(r, 800));
+    expect(panelSpy.tables?.[0].rows).toEqual([["3"]]);
+  });
+
+  it("読み取りで例外が出ても、未処理にせず、表を渡さない側に倒す", async () => {
+    const ed = fakeEditor([tableBlock("t1", [["x"], ["1"]])]);
+    view({ ...base, htmlTables: sel }, ed);
+    await waitFor(() => expect(panelSpy.tables).toBeDefined());
+    Object.defineProperty(ed, "document", { get: () => { throw new Error("boom"); } });
+    ed.fire();
+    await waitFor(() => expect(panelSpy.tables).toBeUndefined());
+    expect(panelSpy.blockLinks).toBe(true);
+  });
+
+  it("他人のノート（共有の画面）では、選んであっても表を渡さず、リンクも今までどおり", async () => {
+    const ed = fakeEditor([tableBlock("t1", [["x"], ["1"]])]);
+    render(
+      <LinkStoreProvider noteId="n1">
+        <McpAppAutoLoadContext.Provider value={false}>
+          <HtmlBlockView props={{ ...base, htmlTables: sel }} canEdit={false} editor={ed} blockId="b1" loadHtml={async () => HTML} />
+        </McpAppAutoLoadContext.Provider>
+      </LinkStoreProvider>,
+    );
+    fireEvent.click(screen.getByText(t("mcpApp.gateOpen")));
+    await screen.findByTestId("panel");
+    expect(panelSpy.tables).toBeUndefined();
+    expect(panelSpy.blockLinks).toBe(false);
   });
 });

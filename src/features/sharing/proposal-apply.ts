@@ -365,6 +365,33 @@ function mineIdOf(change: BlockChange): string {
 }
 
 /**
+ * カスタムブロック（mcpApp）の htmlTables（同じノートの表を HTML に渡す選び）を、取り込み後の blocks で手元の値に戻す。
+ * 提案の側が同じノート id・同じ HTML の選びを持ち込んでも、利用者が選んでいない表は渡さない。
+ * blocks はその場で書き換える（applyProposalChanges が複製した配列）
+ */
+function keepLocalHtmlTables(mineBlocks: any[], blocks: any[]): void {
+  const local = new Map<string, string>();
+  const collect = (list: any[]): void => {
+    for (const b of list ?? []) {
+      if (b?.type === "mcpApp" && typeof b.id === "string" && typeof b.props?.htmlTables === "string") {
+        local.set(b.id, b.props.htmlTables);
+      }
+      if (b?.children?.length) collect(b.children);
+    }
+  };
+  collect(mineBlocks);
+  const apply = (list: any[]): void => {
+    for (const b of list ?? []) {
+      if (b?.type === "mcpApp" && b.props && b.props.htmlTables !== (local.get(b.id) ?? "")) {
+        b.props = { ...b.props, htmlTables: local.get(b.id) ?? "" };
+      }
+      if (b?.children?.length) apply(b.children);
+    }
+  };
+  apply(blocks);
+}
+
+/**
  * 選んだ項目だけを手元の本文へ取り込む。純関数で、mine は変更しない。
  */
 export function applyProposalChanges(
@@ -546,6 +573,9 @@ export function applyProposalChanges(
     title = diff.title.after ?? "";
     applied += 1;
   }
+
+  // 「表を渡す」の選び（htmlTables）は、提案の側の値を取り込まない。手元の値を保ち、提案で新しく入ったブロックは空にする
+  keepLocalHtmlTables(minePage.blocks ?? [], blocks);
 
   const pages = [...(mine.pages ?? [])];
   pages[0] = { ...minePage, blocks, labels, provLinks: [...provById.values()], knowledgeLinks };

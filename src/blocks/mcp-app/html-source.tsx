@@ -27,11 +27,14 @@ import {
   type HtmlBlockOutput,
 } from "../../features/custom-blocks/html-block";
 import { groupShelf, newerVersionFor } from "../../features/custom-blocks/shelf";
+import { stringifyHtmlTables, stripGraphiumTables } from "../../features/custom-blocks/html-tables";
 import { isSharedBlobRef } from "../../lib/storage/shared/blob-view-registry";
 import { getMcpAppUploadCallback } from "./callbacks";
 import { setMcpAppVersionDraft } from "./draft";
 import { loadSharedHtml } from "./shared-html";
 import { McpAppAutoLoadContext } from "./auto-load";
+import { useHtmlTables, useOptionalNoteId } from "./use-html-tables";
+import { HtmlTablesButton, HtmlTablesLabel, HtmlTablesPicker, htmlTablesLabelText } from "./html-tables-ui";
 import {
   CAPTION_KEEP_BUTTON,
   CUSTOM_BLOCK_FRAME,
@@ -89,9 +92,18 @@ export function HtmlBlockView({
   // 他人のノートから来うる値。形と大きさを確かめ、描くたびに読み直さない
   const savedInput = useMemo(() => parseHtmlBlockInput(props.input), [props.input]);
   const [loaded, setLoaded] = useState<Loaded>({ status: "loading" });
+  const noteId = useOptionalNoteId();
+  // 選びは、このノート × 枠へ読み込んだ HTML 本文の sha256（素材の htmlSha256 prop ではなく、読み込んだ文字列から計算した値）に結ぶ
+  const tablesBinding = useMemo(
+    () => ({ noteId, sha: loaded.status === "ready" ? loaded.sha : null }),
+    [noteId, loaded],
+  );
+  const ht = useHtmlTables(props.htmlTables, editor, autoLoad && !!editor && !!blockId, tablesBinding);
   const [pending, setPending] = useState<HtmlBlockOutput | null>(null);
   const [keepState, setKeepState] = useState<"idle" | "done" | "failed">("idle");
   const [newerState, setNewerState] = useState<"idle" | "busy" | "failed">("idle");
+  const [tablesOpen, setTablesOpen] = useState(false);
+  // 渡す表は、自分のノート（autoLoad）で利用者が選んだものだけ。他人のノートでは選んであっても渡さない
   const active = autoLoad || opened;
   // 棚に同じ名前の新しい版があるか（編集できるときだけ。勝手には切り替えず、押したときだけ下書きとして出す）。
   // 索引は更新のたびに新しい配列になるので、配列が変わったときだけ引き直す
@@ -137,12 +149,15 @@ export function HtmlBlockView({
         ? {
             html: loaded.html,
             onOutput: (output: HtmlBlockOutput) => {
-              setPending(output);
+              // 渡した表の中身を、画面が input に混ぜて返してきても残さない（表をブロックに重複して保存しない）
+              setPending({ ...output, input: stripGraphiumTables(output.input) });
               setKeepState("idle");
             },
+            tables: ht.tables,
+            blockLinks: ht.ids.length > 0,
           }
         : undefined,
-    [loaded],
+    [loaded, ht.tables, ht.ids.length],
   );
 
   // 画面が知らせた中身が、残してあるものと同じなら「この結果を残す」は出さない（開き直した直後など）
@@ -181,7 +196,7 @@ export function HtmlBlockView({
       editor.updateBlock(blockId, {
         type: "mcpApp",
         props: {
-          input: JSON.stringify(pending.input),
+          input: JSON.stringify(stripGraphiumTables(pending.input)),
           result: JSON.stringify(toCallToolResult(pending.result)),
           resultOmitted: false,
           htmlSha256: loaded.sha,
@@ -228,6 +243,13 @@ export function HtmlBlockView({
             : undefined
         }
       >
+        {ht.tables && ht.ids.length > 0 && (
+          <HtmlTablesLabel
+            text={htmlTablesLabelText({ names: ht.tables.map((x) => x.name), missing: ht.missing })}
+            onClick={canEdit && editor && blockId ? () => setTablesOpen((o) => !o) : undefined}
+          />
+        )}
+        {canEdit && editor && blockId && noteId && loaded.status === "ready" && <HtmlTablesButton open={tablesOpen} onClick={() => setTablesOpen((o) => !o)} />}
         {newerState === "failed" && <span role="alert">{t("customBlock.newer.failed")}</span>}
         {canEdit && pendingDiffers && (
           <button
@@ -256,6 +278,20 @@ export function HtmlBlockView({
           />
         )}
       </CustomBlockCaption>
+      {tablesOpen && canEdit && editor && blockId && noteId && loaded.status === "ready" && (
+        <HtmlTablesPicker
+          editor={editor}
+          selected={ht.ids}
+          onChange={(ids) => {
+            try {
+              editor.updateBlock(blockId, { type: "mcpApp", props: { htmlTables: stringifyHtmlTables(ids, tablesBinding) } });
+            } catch (err) {
+              console.warn("渡す表を選べませんでした:", err);
+            }
+          }}
+          onClose={() => setTablesOpen(false)}
+        />
+      )}
       <div className={CUSTOM_BLOCK_FRAME}>
         {loaded.status === "loading" && <div className="text-xs text-muted-foreground">{t("customBlock.html.loading")}</div>}
         {loaded.status === "failed" && (

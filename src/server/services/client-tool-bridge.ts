@@ -405,6 +405,9 @@ export const CUSTOM_BLOCK_HTML_PROMPT = [
   "  3) after each successful calculation, send a request 'ui/update-model-context' with params {content:[{type:'text', " +
     "text:<one-line summary>}], structuredContent:{input:<object of the form values>, result:<array of flat row objects, or one flat object>}}.",
   "  4) answer 'ui/resource-teardown' and 'ping' requests with an empty result; report height with 'ui/notifications/size-changed' {height}.",
+  "- If the user passes tables from the note to the block, they arrive in 'ui/notifications/tool-input' as params.arguments.graphiumTables: [{name, columns, rows}] " +
+    "(cells are strings; truncated:true means it was cut). It can arrive more than once, so redraw from the latest. Tables are read-only: " +
+    "never put them in structuredContent.input. Also draw something sensible when there are no tables.",
   "- The host injects default styles (Graphium's colors and fonts) for body, headings, label, text inputs, select, textarea, buttons and small. " +
     "Write layout CSS only. Do NOT set the color, font or background of the page, text, inputs or buttons, and do not wrap everything in a card or border: the block already has a frame. " +
     "For a warning or error text use var(--gb-warn) or var(--gb-danger). Colors inside charts or figures (SVG, canvas) are up to you.",
