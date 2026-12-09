@@ -137,17 +137,23 @@ await deselect();
 // 橙の薄く塗った円: 別の気泡（0.625, 0.395）を囲む
 await btn("Orange").click();
 await btn("Ellipse").click();
-await btn("Light fill").click();
+await btn("Fill: outline only").click();
 await drag(at(0.58, 0.31), at(0.67, 0.48));
 await deselect();
-// 塗りは次に作る図形にも効くので、選択を外してから戻す
-await btn("Light fill").click();
+// 塗りは次に作る図形にも効くので、選択を外してから戻す（薄く → 塗りつぶし → 枠だけ）
+await btn("Fill: light").click();
+await btn("Fill: solid").click();
 
 // 白の四角: 皮の厚い所（左端）を囲み、近くに文字
 await btn("White").click();
 await btn("Rectangle").click();
 await drag(at(0.06, 0.4), at(0.15, 0.65));
+// ラベルは白い箱に黒い文字（顕微鏡像の元素名ラベルと同じ形）。
+// 直前の四角が選ばれたままだと黒に変わるので、先に選択を外す
+await deselect();
+await btn("Black").click();
 await btn("Text").click();
+await btn("Text background: none").click();
 await typeAt(at(0.04, 0.72), "Crust");
 await deselect();
 

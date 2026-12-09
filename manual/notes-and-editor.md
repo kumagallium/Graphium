@@ -545,9 +545,12 @@ You can draw text, arrows, rectangles and ellipses on top of an image — to poi
 3. Click anything you have drawn to select it. Drag to move it, drag a corner handle to resize it, and press Delete to remove it.
 4. Press **Done** (the check icon), or Esc twice, to finish.
 
-![The annotation toolbar (select, text, arrow, rectangle, ellipse, six colors, light fill, delete, Done) above a photo of a bread crumb. A vermillion arrow labelled "Large air pocket" points at the biggest air pocket, a lightly filled orange ellipse circles another one, and a white rectangle labelled "Crust" marks the thick crust.](/screenshots/image-annotations.png)
+![The annotation toolbar (select, text, arrow, rectangle, ellipse, six colors, fill, delete, Done) above a photo of a bread crumb. A vermillion arrow labelled "Large air pocket" points at the biggest air pocket, a lightly filled orange ellipse circles another one, and a white rectangle marks the thick crust, with "Crust" in black on a white box below it.](/screenshots/image-annotations.png)
 
-Lines are thin and drawn without outlines, so the result can go straight into a paper figure. The six colors — vermillion, orange, blue, bluish green, black and white — come from the Okabe–Ito palette, which stays distinguishable for readers with color vision deficiencies. Use white on dark images. For rectangles and ellipses, **Light fill** adds a light fill in the outline color; the image stays visible through it, so marking a region does not hide what is in it.
+Lines are thin and drawn without outlines, so the result can go straight into a paper figure. The six colors — vermillion, orange, blue, bluish green, black and white — come from the Okabe–Ito palette, which stays distinguishable for readers with color vision deficiencies. Use white on dark images. The **Fill** button next to the colors cycles each time you press it:
+
+- Rectangles and ellipses: outline only → light fill → solid fill. A light fill lets the image show through, so marking a region does not hide what is in it. A solid fill can cover text burned into the image, or draw the bar of a scale bar.
+- Text: no background → white box → black box, for labels such as element names on elemental maps or panel letters like "(a)". Text the same color as its box is switched to the opposite color automatically.
 
 The image itself is not changed: the annotations are saved in the note, separately from the image. Their positions are kept as fractions of the image's size, so they stay in place when you resize the image. To change them later, select the image again and press **Edit annotations**.
 

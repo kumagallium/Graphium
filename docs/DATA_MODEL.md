@@ -452,11 +452,14 @@ type GraphiumPage = {
                                      // fraction (0–1) of the displayed image box, so
                                      // annotations keep their place when the image is
                                      // resized. Each item is one of
-                                     //   { kind: "text", x, y, text, size: "s"|"m"|"l" }
+                                     //   { kind: "text", x, y, text, size: "s"|"m"|"l",
+                                     //     box?: "white" | "black" }  (a solid box
+                                     //     behind the text, as in figure labels)
                                      //   { kind: "arrow", x1, y1, x2, y2 }
                                      //   { kind: "rect" | "ellipse", x, y, w, h,
-                                     //     fill?: "tint" }  (a light fill in the
-                                     //     outline color; omitted = outline only)
+                                     //     fill?: "tint" | "solid" }  (a light or
+                                     //     solid fill in the outline color;
+                                     //     omitted = outline only)
                                      // plus `id` and `color` ("vermillion" | "orange"
                                      // | "blue" | "green" | "black" | "white" — the
                                      // Okabe–Ito colorblind-safe palette; unknown values
