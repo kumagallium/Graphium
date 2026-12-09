@@ -145,6 +145,12 @@ export function ChatHtmlPreview({
               <>
                 <KeepHtmlButton onKeep={() => onKeep(source)} kind={keepKind} asBlock={parseBlockManifest(source) !== null} />
                 {replace && replaceName && <ReplaceHtmlButton name={replaceName} onReplace={() => replace.run(source)} />}
+                {/* 回答全体を入れるボタンは回答のいちばん下にある（長い回答では見えないので、ここで場所を知らせる） */}
+                {keepKind === "note" && (
+                  <span className="text-[11px] text-muted-foreground/80" data-test="chat-html-insert-hint">
+                    {t("htmlPreview.answerInsertHint")}
+                  </span>
+                )}
               </>
             ) : undefined
           }

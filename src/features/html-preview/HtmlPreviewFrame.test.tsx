@@ -90,10 +90,12 @@ describe("HtmlPreviewFrame", () => {
     expect(container.querySelector("iframe")).not.toBeNull();
   });
 
-  it("下に 1 行の説明と「止める」。止めると onStop", () => {
+  it("下の行に「データは渡していません」の印（全文はツールチップ）と「閉じる」。閉じると onStop", () => {
     const { container, getByText, onStop } = mount();
-    expect(container.textContent).toContain("External loading and most network access are blocked.");
-    fireEvent.click(getByText("Stop"));
+    const note = container.querySelector('[data-test="html-preview-no-network"]') as HTMLElement;
+    expect(note.textContent).toContain("None of your data is passed");
+    expect(note.getAttribute("data-tooltip-usage")).toContain("External loading and most network access are blocked.");
+    fireEvent.click(getByText("Close"));
     expect(onStop).toHaveBeenCalledTimes(1);
   });
 

@@ -27,7 +27,7 @@ const mount = (html: string) =>
   );
 
 describe("HtmlPreviewRunner", () => {
-  it("自動では動かさない（枠なし・ボタンだけ）。押したときだけ枠を出し、止めるとコードに戻る", () => {
+  it("自動では動かさない（枠なし・ボタンだけ）。押したときだけ枠を出し、閉じるとコードに戻る", () => {
     const { container, getByText } = mount("<p>x</p>");
     expect(container.querySelector("iframe")).toBeNull();
     expect(container.textContent).toContain("code");
@@ -35,7 +35,7 @@ describe("HtmlPreviewRunner", () => {
     expect(container.querySelector("iframe")).not.toBeNull();
     // コードは出したまま
     expect(container.textContent).toContain("code");
-    fireEvent.click(getByText("Stop"));
+    fireEvent.click(getByText("Close"));
     expect(container.querySelector("iframe")).toBeNull();
     expect(getByText("Run and view")).toBeTruthy();
   });

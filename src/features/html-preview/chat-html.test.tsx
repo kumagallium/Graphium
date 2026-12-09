@@ -184,7 +184,7 @@ describe("ChatBubble のカードの名前・自動実行・下書きの表示",
   it("「止める」を押すと目印が消え、作り直されても動き直さない", () => {
     markFreshHtml(NAMED);
     const first = bubble("assistant", named);
-    fireEvent.click(first.getByText(t("htmlPreview.stop")));
+    fireEvent.click(first.getByText(t("htmlPreview.closeFrame")));
     expect(first.container.querySelector("iframe")).toBeNull();
     expect(isFreshHtml(NAMED)).toBe(false);
     cleanup();
