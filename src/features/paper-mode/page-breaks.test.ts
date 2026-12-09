@@ -327,3 +327,39 @@ describe("computePageBreaks: 小さい表の判定は table 要素の高さ", ()
     expect(computePageBreaks(blocks, 1000)).toEqual([{ blockId: "t" }]);
   });
 });
+
+// WebKit（macOS のデスクトップ版の印刷）の決まり。2026-12-09 に WKWebView で A4 に印刷して実測した形
+describe("computePageBreaks: WebKit の決まり", () => {
+  const WEBKIT = { keepHeadingWithNext: false, scrollBoxesAreUnits: true };
+
+  it("見出しは次と一緒に送らない（見出しだけがページの末尾に残る）", () => {
+    const blocks = [text("a", 0, 48), text("h", 960, 2, "heading"), text("p", 1000, 5)];
+    expect(computePageBreaks(blocks, H, WEBKIT)).toEqual([{ blockId: "p" }]);
+  });
+
+  it("1 ページに収まるスクロールする箱の表は、ページの半分より大きくても行で分けず丸ごと次へ", () => {
+    // 表 700px（半分 500 より大きい）が 600〜1300 にある。Chromium なら行の間で分ける
+    const t: PageBlock = { ...table("t", 600, 7, 100), scrollBox: true };
+    expect(computePageBreaks([text("a", 0, 30), t], H)).toEqual([{ blockId: "t", row: 4 }]);
+    expect(computePageBreaks([text("a", 0, 30), t], H, WEBKIT)).toEqual([{ blockId: "t" }]);
+  });
+
+  it("1 ページより高いスクロールする箱の表は、その場から始まって行の間で分かれる", () => {
+    const t: PageBlock = { ...table("t", 600, 15, 100), scrollBox: true };
+    expect(computePageBreaks([text("a", 0, 30), t], H, WEBKIT)).toEqual([
+      { blockId: "t", row: 4 },
+      { blockId: "t", row: 14 },
+    ]);
+  });
+
+  it("スクロールする箱のコード（文字のブロック）も丸ごと次へ", () => {
+    const code: PageBlock = { ...text("c", 900, 10), scrollBox: true };
+    expect(computePageBreaks([text("a", 0, 45), code], H, WEBKIT)).toEqual([{ blockId: "c" }]);
+  });
+
+  it("小さい表・図の判定は印刷の判定の高さ（avoidLimit）で行い、ページの高さとは分ける", () => {
+    // ページ 1050、印刷の判定は 1000 の半分 = 500。table 本体 520 は判定を超える → 行で分ける（Chromium の扱い）
+    const t: PageBlock = { ...table("t", 800, 5, 104), tableHeight: 520 };
+    expect(computePageBreaks([t], 1050, { avoidLimit: 1000 })).toEqual([{ blockId: "t", row: 2 }]);
+  });
+});

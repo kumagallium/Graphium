@@ -19,6 +19,7 @@ import {
 } from "../pdf-export/print-note";
 import { PRINT_PAGE_CONTENT_HEIGHT_PX } from "./paper-layout";
 import { computePageBreaks, type PageBlock, type PageBreak, type RowSpan, type Span } from "./page-breaks";
+import { detectPrintEngine, printPageContentHeight, type PrintEngine } from "./print-engine";
 
 /** 画像の読み込みを待つ上限（ms）。読み込めないものを待ち続けて目安が出なくならないようにする */
 const IMAGE_WAIT_MS = 1500;
@@ -114,6 +115,18 @@ function collectRows(content: Element, originTop: number): RowSpan[] {
   return rows;
 }
 
+/** スクロールする箱になりうる要素（表の包み・コード） */
+const SCROLL_BOX_SELECTOR = ".tableWrapper, pre";
+
+/** スクロールする箱（overflow が visible でない）を含むか。WebKit の印刷はこれを分けない */
+function hasScrollBox(content: Element): boolean {
+  for (const el of content.querySelectorAll(SCROLL_BOX_SELECTOR)) {
+    const cs = getComputedStyle(el);
+    if (cs.overflowX !== "visible" || cs.overflowY !== "visible") return true;
+  }
+  return false;
+}
+
 /** 図の類か（行内の画像は文字の行の一部なので図にしない） */
 function isFigureContent(content: Element): boolean {
   for (const el of content.querySelectorAll(AVOID_BREAK_SELECTOR)) {
@@ -171,6 +184,7 @@ export function collectPageBlocks(editorEl: Element, originTop: number): PageBlo
             ...span,
             rows: collectRows(content, originTop),
             tableHeight: table ? table.getBoundingClientRect().height : undefined,
+            ...(hasScrollBox(content) ? { scrollBox: true } : {}),
           });
         } else if (isFigureContent(content)) {
           blocks.push({ id, kind: "figure", ...span, mediaBottom: mediaBottomOf(content, originTop) });
@@ -182,6 +196,7 @@ export function collectPageBlocks(editorEl: Element, originTop: number): PageBlo
             kind: isHeading ? "heading" : "text",
             ...span,
             lines: collectLines(content, span, originTop),
+            ...(hasScrollBox(content) ? { scrollBox: true } : {}),
           });
         }
       }
@@ -245,15 +260,24 @@ export async function measurePageBreaks(options: {
       new Promise<void>((resolve) => setTimeout(resolve, IMAGE_WAIT_MS)),
     ]);
     shrinkCalcBlocksToFit(root);
-    return pageBreaksOfTree(root, clone);
+    return pageBreaksOfTree(root, clone, detectPrintEngine());
   } finally {
     root.remove();
   }
 }
 
-/** 組んだ木（root）から、ページの始まりを決める（テストから直接叩く） */
-export function pageBreaksOfTree(root: HTMLElement, editorClone: Element): PageBreak[] {
-  const originTop = root.getBoundingClientRect().top;
-  const blocks = collectPageBlocks(editorClone, originTop);
-  return computePageBreaks(blocks, PRINT_PAGE_CONTENT_HEIGHT_PX);
+/**
+ * 組んだ木（root）から、ページの始まりを決める（テストから直接叩く）。
+ * engine は印刷を組むエンジン（print-engine.ts）。WebKit はページの高さと見出しの扱いが違う
+ */
+export function pageBreaksOfTree(root: HTMLElement, editorClone: Element, engine: PrintEngine = "chromium"): PageBreak[] {
+  const rect = root.getBoundingClientRect();
+  const blocks = collectPageBlocks(editorClone, rect.top);
+  // WebKit は文書の幅（はみ出す表などがあればその幅）を印字の幅に合わせて拡大・縮小する
+  const layoutWidth = Math.max(rect.width, root.scrollWidth);
+  return computePageBreaks(blocks, printPageContentHeight(engine, layoutWidth), {
+    keepHeadingWithNext: engine !== "webkit",
+    scrollBoxesAreUnits: engine === "webkit",
+    avoidLimit: PRINT_PAGE_CONTENT_HEIGHT_PX,
+  });
 }
