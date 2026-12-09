@@ -5,7 +5,7 @@ import { BASE_DOCUMENT_LEVEL, LEVEL_AFTER_GATE, LEVEL_7_FEATURES, level7Features
 
 const para = (id: string) => ({ id, type: "paragraph", props: {}, content: [], children: [] });
 const docOf = (...blocks: unknown[]) => ({ version: 6, title: "t", pages: [{ id: "main", title: "t", blocks, labels: {}, provLinks: [], knowledgeLinks: [] }] });
-const mcp = (props: Record<string, unknown>) => ({ id: "m", type: "mcpApp", props: { server: "", tool: "", input: "", result: "", source: "", htmlFileId: "", htmlSha256: "", aiFill: "", ...props }, children: [] });
+const mcp = (props: Record<string, unknown>) => ({ id: "m", type: "mcpApp", props: { server: "", tool: "", input: "", result: "", source: "", htmlFileId: "", htmlSha256: "", aiFill: "", htmlTables: "", ...props }, children: [] });
 const chart = (config: unknown) => ({ id: "c", type: "chart", props: { config: typeof config === "string" ? config : JSON.stringify(config) }, children: [] });
 
 describe("requiredDocumentLevel: v0.195.0 より後に足した形を含むノートだけ段 7", () => {
@@ -25,6 +25,7 @@ describe("requiredDocumentLevel: v0.195.0 より後に足した形を含むノ�
       ["mcpApp.htmlFileId", mcp({ htmlFileId: "file-1" })],
       ["mcpApp.htmlSha256", mcp({ htmlSha256: "abc" })],
       ["mcpApp.aiFill", mcp({ aiFill: "{\"ask\":\"x\"}" })],
+      ["mcpApp.htmlTables", mcp({ htmlTables: "{\"v\":1,\"noteId\":\"n\",\"sha\":\"s\",\"ids\":[\"t1\"]}" })],
       ["chart.chartType=box", chart({ chartType: "box", series: [] })],
       ["chart.series.groupColumn", chart({ chartType: "line", series: [{ sourceBlockId: "t1", yColumn: "y", groupColumn: "g" }] })],
     ];

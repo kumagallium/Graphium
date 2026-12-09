@@ -437,7 +437,7 @@ export async function submitProcedure(
   const dir = notesDir(root);
   mkdirSync(dir, { recursive: true });
   const noteId = randomUUID();
-  // 書く番号を本文から付け直す（6 つの形を含むときだけ 7）
+  // 書く番号を本文から付け直す（版 7 の形を含むときだけ 7）
   writeFileSync(join(dir, `${noteId}.json`), JSON.stringify(stampDocumentVersion(doc), null, 2), "utf8");
   addCreatedNoteToIndex(noteId, doc);
   await markTaskDone(root, task.taskId);

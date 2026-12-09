@@ -53,7 +53,7 @@ export async function saveWikiFileToVault(
       sources: options.sources,
     });
   }
-  // 書く番号を本文から付け直す（6 つの形を含むときだけ 7）
+  // 書く番号を本文から付け直す（版 7 の形を含むときだけ 7）
   toWrite = stampDocumentVersion(toWrite);
   await writeFileAtomic(join(wikiDir(root), `${wikiId}.json`), JSON.stringify(toWrite, null, 2));
   await upsertEntry(root, wikiId, toWrite);

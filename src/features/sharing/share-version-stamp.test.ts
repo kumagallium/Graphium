@@ -18,7 +18,7 @@ const docOf = (version: number, blocks: unknown[]): GraphiumDocument =>
 const options = { root: "/shared", author: { name: "A", email: "a@example.com" } } as never;
 
 describe("prepareEntryDoc: 共有の写しの番号", () => {
-  it("6 つの形を含む文書の写しは 7（番号 6 のまま渡されても）", async () => {
+  it("版 7 の形を含む文書の写しは 7（番号 6 のまま渡されても）", async () => {
     const r = await prepareEntryDoc(docOf(BASE_DOCUMENT_VERSION, [para, box]), options);
     if (!r.ok) throw new Error(r.error);
     expect(r.entryDoc.version).toBe(MAX_DOCUMENT_VERSION);

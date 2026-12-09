@@ -56,7 +56,7 @@ function canonicalize(value: unknown): unknown {
  */
 export function buildSavedForm(doc: GraphiumDocument): string {
   // 書くときは番号を本文から付け直す（stampDocumentVersion）ので、比べる形も同じ番号にそろえる。
-  // ファイルが 6 のまま 6 つの形（document-required-level.ts）を含むノートを、開いただけで書かないため。
+  // ファイルが 6 のまま 版 7 の形（document-required-level.ts）を含むノートを、開いただけで書かないため。
   // ふつうのノートは同じ文書がそのまま返るので、文字列は変わらない
   const { modifiedAt: _modifiedAt, ...rest } = stampDocumentVersion(doc);
   // 来歴の版の配列が無い・配列でない（外で作られた形）ときは、そのまま比べる。

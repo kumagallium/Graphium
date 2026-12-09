@@ -1,5 +1,5 @@
 // 保存の最後の関所: 書く番号を本文から付け直す（D-12 の案 a）。3 つの保存先とも、
-// 6 つの形（document-required-level.ts）を含む文書は 7 で書き、含まない文書は受け取ったものと同じ中身で書く。
+// 版 7 の形（document-required-level.ts）を含む文書は 7 で書き、含まない文書は受け取ったものと同じ中身で書く。
 // 7 の文書から形を消して保存すると 6 で書く。8 の文書は今までどおり投げる。
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
@@ -86,7 +86,7 @@ writers.push(["local saveWikiFile", localWriter("saveWikiFile")]);
 writers.push(["local saveSkillFile", localWriter("saveSkillFile")]);
 
 describe.each(writers)("書く番号の付け直し: %s", (_name, write) => {
-  it("6 つの形を含む文書は 7 で書く（受け取った文書は書き換えない）", async () => {
+  it("版 7 の形を含む文書は 7 で書く（受け取った文書は書き換えない）", async () => {
     const d = docOf(BASE_DOCUMENT_VERSION, [para, box]);
     const written = JSON.parse(await write(d)) as GraphiumDocument;
     expect(written.version).toBe(MAX_DOCUMENT_VERSION);

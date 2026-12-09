@@ -4723,7 +4723,7 @@ function NoteEditorInner({
     // 上の組み立てに無い欄（この版のアプリが知らない欄。新しい版のアプリやほかの道具が足したもの）と
     // 2 ページ目以降は、読み込んだノートから写す。写さないと、開いて保存しただけで黙って消える。
     // 知らない欄が無いノート（いまのノートすべて）では、doc をそのまま返す
-    // そのあと、番号を本文から付け直す（6 つの形を含むノートだけ 7。lastSavedFormRef と書く番号を揃える）
+    // そのあと、番号を本文から付け直す（版 7 の形を含むノートだけ 7。lastSavedFormRef と書く番号を揃える）
     return stampDocumentVersion(carryUnknownFields(doc, initialDoc));
   }, [title, labelStore, linkStore, tableMetaStore, mediaInlineLabelStore, mediaOcrStore, blockAlignmentStore, memoQuoteStore, aiAssistant, initialDoc, currentProvenance]);
 

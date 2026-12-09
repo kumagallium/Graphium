@@ -178,7 +178,7 @@ describe("buildSavedForm と、書く番号の付け直し", () => {
   const withBox = (version: number) =>
     baseDoc({ version, pages: [{ ...baseDoc().pages[0], blocks: [boxChart] }] } as unknown as Partial<GraphiumDocument>);
 
-  it("ファイルが 6 のまま 6 つの形を含む文書と、それを 7 に付け直した文書は、同じ形になる", () => {
+  it("ファイルが 6 のまま 版 7 の形を含む文書と、それを 7 に付け直した文書は、同じ形になる", () => {
     const onDisk = withBox(6);
     const stamped = stampDocumentVersion(onDisk);
     expect(stamped.version).toBe(7);

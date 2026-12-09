@@ -177,7 +177,7 @@ export async function setSourceDate(input: SetSourceDateInput, ctx: ToolContext,
           last?.type === "source_date_set"
             ? next
             : await recordRevision(next, p.doc.pages[0] ?? null, "source_date_set", { agentLabel, force: true });
-        // 書く番号を本文から付け直す（6 つの形を含むときだけ 7）
+        // 書く番号を本文から付け直す（版 7 の形を含むときだけ 7）
         await writeFileAtomic(join(notesDir(root), `${p.id}.json`), JSON.stringify(stampDocumentVersion(recorded), null, 2));
         await upsertEntry(root, p.id, recorded);
         await lock.refresh();

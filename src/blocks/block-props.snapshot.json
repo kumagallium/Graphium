@@ -177,6 +177,11 @@
      "values": null,
      "type": null
     },
+    "htmlTables": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
     "input": {
      "default": "{}",
      "values": null,

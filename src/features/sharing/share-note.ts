@@ -249,7 +249,7 @@ export async function prepareEntryDoc(
     entryDoc = stripUnsharedSources(entryDoc, options.hideSourceIds);
   }
 
-  // 共有の写しにも、書く番号を本文から付ける（6 つの形を含めば 7。受け取った古い版で読むだけになる）
+  // 共有の写しにも、書く番号を本文から付ける（版 7 の形を含めば 7。受け取った古い版で読むだけになる）
   return { ok: true, entryDoc: stampDocumentVersion(entryDoc), blobs };
 }
 

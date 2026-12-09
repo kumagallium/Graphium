@@ -177,7 +177,7 @@ export async function saveAnswer(
 
   const noteId = randomUUID();
   const filePath = join(dir, `${noteId}.json`);
-  // 書く番号を本文から付け直す（6 つの形を含むときだけ 7）
+  // 書く番号を本文から付け直す（版 7 の形を含むときだけ 7）
   writeFileSync(filePath, JSON.stringify(stampDocumentVersion(doc), null, 2), "utf8");
 
   // 本文に [[source:<id>]] が 1 つも無い回答ページは、出典照合が文ごとに照らす対象を持たない。

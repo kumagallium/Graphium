@@ -1840,7 +1840,7 @@ function SidePeekInner({
     // ピークが組み立てるのも先頭ページだけ。2 ページ目以降は、あればそのまま残す（メインエディタの
     // captureDocument と同じ決まり）。ノートとページの直下の、この版のアプリが知らない欄は、
     // 上の base の spread で残っている。1 ページのノート（いまのノートすべて）では captured をそのまま返す
-    // そのあと、番号を本文から付け直す（6 つの形を含むノートだけ 7。lastSavedFormRef と書く番号を揃える）
+    // そのあと、番号を本文から付け直す（版 7 の形を含むノートだけ 7。lastSavedFormRef と書く番号を揃える）
     return stampDocumentVersion(carryUnknownFields(captured, base));
   }, [noteId]);
 
