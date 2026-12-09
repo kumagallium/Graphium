@@ -10,6 +10,7 @@ import { createReactBlockSpec } from "@blocknote/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Play, Square, Terminal } from "lucide-react";
 import { PythonRunFrame, type PythonFrameProblem } from "../../features/python-block/PythonRunFrame";
+import { HighlightedCodeEditor, HighlightedCodeView } from "../../features/python-block/HighlightedCode";
 import { usePythonRuntime } from "../../features/python-block/runtime-client";
 import {
   PYTHON_EXAMPLE,
@@ -122,23 +123,19 @@ export const PythonBlock = createReactBlockSpec(
           </div>
 
           {editable ? (
-            <textarea
+            <HighlightedCodeEditor
               value={draft}
-              aria-label={t("python.codeLabel")}
+              ariaLabel={t("python.codeLabel")}
               placeholder={t("python.codePlaceholder")}
-              spellCheck={false}
               maxLength={PYTHON_MAX_CODE_CHARS}
-              onChange={(e) => {
-                setDraft(e.target.value);
+              onChange={(value) => {
+                setDraft(value);
                 // 入力のたびに永続化する（保存漏れを作らない）
-                commit(e.target.value);
+                commit(value);
               }}
-              // BlockNote 側にキーを渡すとブロック削除・改行挿入と競合するため止める
-              onKeyDown={(e) => e.stopPropagation()}
-              style={styles.textarea}
             />
           ) : (
-            <pre style={styles.code}>{code}</pre>
+            <HighlightedCodeView code={code} style={styles.code} />
           )}
 
           {!supported ? (
@@ -265,20 +262,6 @@ const styles: Record<string, React.CSSProperties> = {
     cursor: "pointer",
   },
   disabled: { opacity: 0.5, cursor: "not-allowed" },
-  textarea: {
-    width: "100%",
-    minHeight: 120,
-    resize: "vertical",
-    padding: "8px 10px",
-    borderRadius: 6,
-    border: "1px solid var(--color-input)",
-    background: "var(--color-card)",
-    color: "var(--color-foreground)",
-    fontFamily: MONO,
-    fontSize: 13,
-    lineHeight: 1.5,
-    outline: "none",
-  },
   code: {
     margin: 0,
     padding: "8px 10px",
