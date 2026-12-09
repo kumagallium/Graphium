@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.213.0](https://github.com/kumagallium/Graphium/compare/v0.212.2...v0.213.0) - 2026-12-09
+
+- [feat] Python block: run Python in an isolated frame with Pyodide (trial) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2251
+- [feat] Python block: AI drafts code, the user applies and runs it (trial) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2256
+
 ## [v0.212.2](https://github.com/kumagallium/Graphium/compare/v0.212.1...v0.212.2) - 2026-12-09
 
 - [fix] Match A4 page-break guides to the macOS desktop print (WebKit) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2255
