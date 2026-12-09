@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.214.0](https://github.com/kumagallium/Graphium/compare/v0.213.1...v0.214.0) - 2026-12-09
+
+- [feat] Keep blocks added after v0.195.0 from being dropped by older builds (note version 7) and open notes with unknown block types read-only by @kumagallium in https://github.com/kumagallium/Graphium/pull/2247
+
 ## [v0.213.1](https://github.com/kumagallium/Graphium/compare/v0.213.0...v0.213.1) - 2026-12-09
 
 - [docs] Badge the macOS print rules for A4 page-break guides (v0.212.2) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2259
