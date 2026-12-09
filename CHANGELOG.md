@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.212.0](https://github.com/kumagallium/Graphium/compare/v0.211.5...v0.212.0) - 2026-12-09
+
+- [feat] Add a feedback entry that opens a form with only the version and OS by @kumagallium in https://github.com/kumagallium/Graphium/pull/2245
+- [feat] Turn an Excel file's calculations into a note with calc blocks checked against Excel's values by @kumagallium in https://github.com/kumagallium/Graphium/pull/2248
+
 ## [v0.211.5](https://github.com/kumagallium/Graphium/compare/v0.211.4...v0.211.5) - 2026-12-09
 
 - [fix] Tint hovered and chat-scope blocks beneath their content by @kumagallium in https://github.com/kumagallium/Graphium/pull/2244
