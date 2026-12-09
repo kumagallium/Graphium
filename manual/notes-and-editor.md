@@ -514,7 +514,7 @@ AI answers sometimes come with a small screen written in HTML: a unit converter,
 ![An HTML preview block after Run and view: the HTML code on top, and below it a working baker's percentage calculator that turns 500 g of flour into water, salt and yeast amounts, with the line about blocked access and a Stop button](/screenshots/note-html-preview-block.png)
 
 - Type `/` and choose **HTML preview**, or keep one from a chat answer (see [Diagrams and HTML in answers](/ai-chat-and-ask#diagrams-and-html-in-answers)). A new block opens with a box to write or paste the HTML in (or **Insert an example**). After **Close**, the block shows the HTML as code; **Edit** opens it again
-- **Nothing runs until you press Run and view.** Opening the note, including someone else's note in a shared folder, only shows the code. **Stop** closes the running screen
+- **Nothing runs until you press Run and view.** Opening the note, including someone else's note in a shared folder, only shows the code. **Close** closes the running screen and goes back to the code (you can run it again)
 - The running screen gets none of your data, and loading from outside and most network access are blocked (the line under the screen says so). A screen that tries to move itself to another page is closed ("The page moved its own frame elsewhere or stopped responding, so it was closed.")
 - HTML up to 524,288 (512 × 1,024) characters can be run
 - Markdown export writes an ```` ```html ```` block. Importing Markdown keeps such a block as a code block, so nothing that came in from a file runs by itself
