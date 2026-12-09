@@ -70,6 +70,7 @@ export function StandaloneChatWorkspace({
   onKeepAppPanel,
   onKeepDiagram,
   onKeepHtml,
+  onKeepPython,
   onResend,
   onFork,
   onOpenWiki,
@@ -115,6 +116,7 @@ export function StandaloneChatWorkspace({
   onKeepDiagram?: (source: string, title: string | null) => Promise<void>;
   /** 回答の中の ```html を動かして見たあと、新しいノートに残す（渡さなければボタンを出さない） */
   onKeepHtml?: (source: string, title: string | null) => Promise<void>;
+  onKeepPython?: (code: string) => Promise<void>;
   onResend?: (text: string, rewindIndex: number) => void;
   onFork?: (index: number) => void;
   onOpenWiki?: (wikiId: string) => void;
@@ -251,6 +253,7 @@ export function StandaloneChatWorkspace({
               onKeepAppPanel={onKeepAppPanel}
               onKeepDiagram={onKeepDiagram}
               onKeepHtml={onKeepHtml}
+              onKeepPython={onKeepPython}
               onResend={onResend}
               onFork={onFork}
               onOpenWiki={onOpenWiki}

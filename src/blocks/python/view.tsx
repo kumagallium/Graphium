@@ -7,8 +7,8 @@
 // 配色は design.md のトークン（--color-*）のみを使う。
 
 import { createReactBlockSpec } from "@blocknote/react";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Play, Square, Terminal } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Play, Sparkles, Square, Terminal } from "lucide-react";
 import { PythonRunFrame, type PythonFrameProblem } from "../../features/python-block/PythonRunFrame";
 import { HighlightedCodeEditor, HighlightedCodeView } from "../../features/python-block/HighlightedCode";
 import { usePythonRuntime } from "../../features/python-block/runtime-client";
@@ -22,6 +22,10 @@ import {
 } from "../../features/python-block/python";
 import { canShowAppPanels } from "../../features/mcp-apps/sandbox";
 import { t, useLocaleSubscription } from "../../i18n";
+import { isAgentConfigured } from "../../features/settings/store";
+import { getPythonAskAiCallback, subscribePythonAskAi } from "./callbacks";
+import { clearPythonDraft, usePythonDraft } from "./draft";
+import { PythonDraftView } from "./draft-view";
 
 type RunState =
   | { kind: "idle" }
@@ -52,6 +56,13 @@ export const PythonBlock = createReactBlockSpec(
       const committedRef = useRef(code);
       const supported = canShowAppPanels();
       const runtime = usePythonRuntime(supported);
+      // 「AI に頼む」の受け口（ノートを開いたあとに登録されるので、登録を待って描き直す）と、AI の下書き
+      const askAi = useSyncExternalStore(
+        subscribePythonAskAi,
+        () => getPythonAskAiCallback(props.editor),
+        () => undefined,
+      );
+      const aiDraft = usePythonDraft(props.editor, props.block.id);
 
       // 外部（取り込み・undo 等）で文が変わったら下書きも追従させる
       useEffect(() => {
@@ -64,6 +75,18 @@ export const PythonBlock = createReactBlockSpec(
       const commit = (value: string) => {
         committedRef.current = value;
         (props.editor as any).updateBlock(props.block, { props: { code: value } });
+      };
+
+      // 下書きを「これにする」: props.code だけを変える。実行はしない（出ていた結果・枠は古いコードのものなので外す）
+      const useDraft = () => {
+        if (!aiDraft || !editable) return;
+        const ed = props.editor as any;
+        if (typeof ed.getBlock === "function" && !ed.getBlock(props.block.id)) return;
+        const next = aiDraft.code.slice(0, PYTHON_MAX_CODE_CHARS);
+        setDraft(next);
+        commit(next);
+        setRun({ kind: "idle" });
+        clearPythonDraft(ed, props.block.id, aiDraft);
       };
 
       const stop = useCallback(() => setRun({ kind: "idle" }), []);
@@ -92,6 +115,19 @@ export const PythonBlock = createReactBlockSpec(
               Python
             </span>
             <span style={styles.buttons}>
+              {editable && askAi && isAgentConfigured() && (
+                <button
+                  type="button"
+                  onClick={() => askAi(props.block.id, code)}
+                  aria-label={t("python.askAi.label")}
+                  data-tooltip={t("python.askAi.label")}
+                  data-tooltip-usage={t("python.askAi.hint")}
+                  style={styles.smallButton}
+                  data-test="python-ask-ai"
+                >
+                  <Sparkles size={11} strokeWidth={2} /> {t("python.askAi.label")}
+                </button>
+              )}
               {editable && !draft.trim() && (
                 <button
                   type="button"
@@ -121,6 +157,15 @@ export const PythonBlock = createReactBlockSpec(
               )}
             </span>
           </div>
+
+          {editable && aiDraft && (
+            <PythonDraftView
+              currentCode={code}
+              draft={aiDraft}
+              onUse={useDraft}
+              onDiscard={() => clearPythonDraft(props.editor, props.block.id)}
+            />
+          )}
 
           {editable ? (
             <HighlightedCodeEditor
