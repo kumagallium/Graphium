@@ -6235,9 +6235,14 @@ editor and the side peek open the note read-only, with a banner that names
 the block types and offers "Edit anyway". After a confirmation that says the
 blocks will be removed when the note is saved, the note can be edited for as
 long as it stays open; nothing is written until it is edited and saved.
-Opening it again starts read-only again. Sharing it and withdrawing a
-proposal for it are refused while it is read-only, because the shared copy is
-made from what the editor loaded. A note whose `version` is above the newest
+Opening it again starts read-only again. While it is read-only, sharing it,
+moving its shared copy, proposing or sending an update from it, and
+withdrawing a proposal are not offered or are refused, and edits from the
+chat or from a proposal are not applied: each of them would make a copy from
+what the editor loaded, or write the editor's content back to the note. A
+shared copy also gets its `version` worked out from its content, so a copy
+that contains one of the things above is version 7 even when the note on disk
+is still 6. A note whose `version` is above the newest
 the build can write gets only the "newer version" banner, without "Edit
 anyway". Paths that do not go through the editor (the MCP server, writes to a
 note that is not open) do not drop blocks and are not affected.

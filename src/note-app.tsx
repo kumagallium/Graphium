@@ -2421,6 +2421,11 @@ function NoteEditorInner({
   const unknownBlocksLocked =
     !newerVersion && unknownBlockTypes.length > 0 && unlockedUnknownFor !== (fileId ?? "");
   const noWrite = newerVersion || unknownBlocksLocked || templateViewOnly;
+  // 描画の外（ライブエディタの書き込み口・修正案の採用）から読む用
+  const noWriteRef = useRef(noWrite);
+  noWriteRef.current = noWrite;
+  const newerVersionRef = useRef(newerVersion);
+  newerVersionRef.current = newerVersion;
   const readOnlyPage = archived || trashed || noWrite;
   const [checkingNewerUpdate, setCheckingNewerUpdate] = useState(false);
   // 「このまま編集する」: 確認のあと、このノートを開いているあいだだけ編集できるようにする
@@ -5356,6 +5361,11 @@ function NoteEditorInner({
   }, [sharedRefState, t, moveBlockedByAccepting]);
   const handleMoveShared = useCallback(async (toRoot: string) => {
     if (!sharedRefState || !sharedAuthor || !moveFromRoot || toRoot === moveFromRoot) return;
+    if (unknownBlocksLocked) {
+      setMoveFolderDialogOpen(false);
+      window.alert(t("noteVersionGate.unknownBlocksNotChanged"));
+      return;
+    }
     if (moveBlockedByAccepting) {
       setMoveFolderDialogOpen(false);
       window.alert(t("share.move.blockedAccepting"));
@@ -5415,7 +5425,7 @@ function NoteEditorInner({
     } finally {
       setShareBusy(false);
     }
-  }, [sharedRefState, sharedAuthor, moveFromRoot, buildDocument, isWikiDoc, saveDocTracked, t, readableCopyContext, moveBlockedByAccepting, askHiddenSources, resolvePlanRow]);
+  }, [sharedRefState, sharedAuthor, moveFromRoot, buildDocument, isWikiDoc, saveDocTracked, t, readableCopyContext, moveBlockedByAccepting, askHiddenSources, resolvePlanRow, unknownBlocksLocked]);
 
   // ── テンプレートとして共有（PR 3）──
   // ノート共有（記録のコピー）とは別に、いま開いているページを雛形として配る。
@@ -5492,7 +5502,9 @@ function NoteEditorInner({
     !!forkedFrom?.sharedId &&
     // 派生元の作者が自分でも出す。1 人で流れを確かめるときや、別の端末から自分の
     // ノートへ提案するときに使えるため（取り込みは自分のノートで行うので害は無い）
-    (!sharedRefState || isProposalShared);
+    (!sharedRefState || isProposalShared) &&
+    // 表示できないブロックがあって読むだけのあいだは出さない（提案の写しと、手元への書き戻しから、そのブロックが欠けるため）
+    !unknownBlocksLocked;
 
   // ── 共有に反映（順番に更新）──
   // 派生元のノートを作者が「他の人の更新を受け付ける」にしているときだけ出す。
@@ -7418,6 +7430,9 @@ function NoteEditorInner({
       write: (blocks) => {
         const editor = current();
         if (!editor) throw new Error("editor is not available");
+        // 読むだけで開いたノート（新しい版・表示できないブロック）には書き込まない。エディタに当てても
+        // 保存されず、解いたあとの基準の取り直しで「保存済み」に紛れるため
+        if (noWriteRef.current) throw new Error("this note is open read-only");
         const ops = diffBlocksToOps(editor.document, blocks);
         for (const op of ops) {
           if (op.kind === "remove") {
@@ -8172,6 +8187,11 @@ function NoteEditorInner({
     ) => {
       const editor = editorRef.current;
       if (!editor) return { applied: 0, skipped: [] };
+      // 読むだけで開いたノート（新しい版・表示できないブロック）には取り込まない（保存されないため）
+      if (noWriteRef.current) {
+        window.alert(t(newerVersionRef.current ? "noteVersionGate.notChanged" : "noteVersionGate.unknownBlocksNotChanged"));
+        return { applied: 0, skipped: [] };
+      }
       // 1) 取り込む前の版を自動で 1 つ残す（版が作れない種類のノートでは no-op）
       await handleTakeSnapshot();
 
@@ -9118,7 +9138,8 @@ function NoteEditorInner({
           }
           onMoveShared={
             // 自分の共有コピーがあり、移す先がある（共有フォルダが 2 件以上）ときだけ
-            !templateEditing && !isSkillDoc && !isProposalShared && sharedRefState && getSharedFolders().length > 1
+            // 表示できないブロックがあって読むだけのあいだは出さない（移すと手元の本文を書き戻すため）
+            !templateEditing && !isSkillDoc && !isProposalShared && !unknownBlocksLocked && sharedRefState && getSharedFolders().length > 1
               ? () => void openMoveShared()
               : undefined
           }

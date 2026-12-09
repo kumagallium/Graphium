@@ -54,7 +54,9 @@ export function level7FeaturesOfBlock(block: unknown): Level7FeatureId[] {
     if (isRec(config)) {
       if (config.chartType === "box") out.push("chart.chartType=box");
       const series = Array.isArray(config.series) ? config.series : [];
-      if (series.some((s) => isRec(s) && typeof s.groupColumn === "string" && s.groupColumn.trim() !== "")) {
+      // アプリが読む系列（sourceBlockId と yColumn が文字列）のものだけ数える（chart-config.ts の parseSeries と同じ）
+      const readable = (s: unknown): s is Rec => isRec(s) && typeof s.sourceBlockId === "string" && typeof s.yColumn === "string";
+      if (series.some((s) => readable(s) && typeof s.groupColumn === "string" && s.groupColumn.trim() !== "")) {
         out.push("chart.series.groupColumn");
       }
     }

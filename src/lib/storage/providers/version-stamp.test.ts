@@ -114,3 +114,31 @@ describe.each(writers)("書く番号の付け直し: %s", (_name, write) => {
     await expect(write(docOf(MAX_DOCUMENT_VERSION + 1, [para, box]))).rejects.toBeInstanceOf(NewerDocumentVersionError);
   });
 });
+
+// 新しく作る口（createFile・createWikiFile・createSkillFile）も同じく付け直す
+describe("新しく作る口も、書く番号を本文から付ける", () => {
+  const creators: Array<[string, (doc: GraphiumDocument) => Promise<string>]> = [];
+  for (const [method, command] of [["createFile", "write_note_file"], ["createWikiFile", "write_wiki_file"], ["createSkillFile", "write_skill_file"]] as const) {
+    creators.push([`filesystem ${method}`, async (doc) => {
+      vi.mocked(invoke).mockClear();
+      await new LocalFilesystemProvider()[method]("t", doc);
+      const call = vi.mocked(invoke).mock.calls.find(([c]) => c === command);
+      expect(call, command).toBeTruthy();
+      return (call![1] as { content: string }).content;
+    }]);
+    creators.push([`server-fs ${method}`, async (doc) => {
+      const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
+      vi.stubGlobal("fetch", fetchMock);
+      await new ServerFilesystemProvider()[method]("t", doc);
+      return (fetchMock.mock.calls[0] as unknown as [string, { body: string }])[1].body;
+    }]);
+  }
+  for (const [name, create] of creators) {
+    it(`${name}: 形を含めば 7、含まなければ受け取ったものと同じ中身`, async () => {
+      const withBox = docOf(BASE_DOCUMENT_VERSION, [para, box]);
+      expect((JSON.parse(await create(withBox)) as GraphiumDocument).version).toBe(MAX_DOCUMENT_VERSION);
+      const plain = docOf(BASE_DOCUMENT_VERSION, [para]);
+      expect(await create(plain)).toBe(JSON.stringify(plain));
+    });
+  }
+});

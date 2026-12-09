@@ -26,7 +26,7 @@ describe("requiredDocumentLevel: v0.195.0 より後に足した形を含むノ�
       ["mcpApp.htmlSha256", mcp({ htmlSha256: "abc" })],
       ["mcpApp.aiFill", mcp({ aiFill: "{\"ask\":\"x\"}" })],
       ["chart.chartType=box", chart({ chartType: "box", series: [] })],
-      ["chart.series.groupColumn", chart({ chartType: "line", series: [{ yColumn: "y", groupColumn: "g" }] })],
+      ["chart.series.groupColumn", chart({ chartType: "line", series: [{ sourceBlockId: "t1", yColumn: "y", groupColumn: "g" }] })],
     ];
     expect(cases.map(([id]) => id)).toEqual(LEVEL_7_FEATURES.map((f) => f.id));
     for (const [id, block] of cases) {
@@ -41,6 +41,12 @@ describe("requiredDocumentLevel: v0.195.0 より後に足した形を含むノ�
     const twoPages = { version: 6, title: "t", pages: [{ id: "main", blocks: [para("a")] }, { id: "p2", blocks: [chart({ chartType: "box" })] }] };
     expect(requiredDocumentLevel(twoPages)).toBe(LEVEL_AFTER_GATE);
     expect(requiredDocumentLevel({ ...twoPages, pages: [twoPages.pages[0]] })).toBe(BASE_DOCUMENT_LEVEL);
+  });
+
+  it("アプリが読まない系列（sourceBlockId か yColumn が文字列でない）の groupColumn は数えない（数えすぎで、ふつうのノートを 7 にしない）", () => {
+    for (const s of [{ yColumn: "y", groupColumn: "g" }, { sourceBlockId: "t1", groupColumn: "g" }, { sourceBlockId: 5, yColumn: "y", groupColumn: "g" }]) {
+      expect(requiredDocumentLevel(docOf(chart({ chartType: "line", series: [s] })))).toBe(BASE_DOCUMENT_LEVEL);
+    }
   });
 
   it("文書の形をしていない値・欠けた欄でも投げず、段 6", () => {
