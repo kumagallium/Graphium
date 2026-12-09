@@ -18,6 +18,9 @@ describe("mathBlockText（図・HTML の画面）", () => {
 
   it("空・文字列でない source は空文字。math は従来どおり", () => {
     expect(mathBlockText({ type: "htmlPreview", props: { source: "  " } })).toBe("");
+    // Python ブロックは ```python のコードとして出す
+    expect(mathBlockText({ type: "python", props: { code: "print(1)" } })).toBe("```python\nprint(1)\n```");
+    expect(mathBlockText({ type: "python", props: { code: "  " } })).toBe("");
     expect(mathBlockText({ type: "diagram", props: { source: 3 } })).toBe("");
     expect(mathBlockText({ type: "math", props: { latex: "x^2" } })).toContain("x^2");
     expect(mathBlockText({ type: "paragraph" })).toBe("");

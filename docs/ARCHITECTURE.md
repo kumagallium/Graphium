@@ -4560,7 +4560,7 @@ The same `src/` tree is built four different ways.
   sign-in (`accounts.google.com/gsi/…` in `script-src` / `style-src` /
   `frame-src`), the YouTube player frame
   (`https://www.youtube-nocookie.com/embed/` in `frame-src`), `'self'` in
-  `frame-src` for the MCP Apps panel page `/mcp-app-sandbox` (§6.1), and a `sha256-…` hash for each inline `<script>` left in the
+  `frame-src` for the MCP Apps panel page `/mcp-app-sandbox` and the Python block page `/python-sandbox` (§6.1), and a `sha256-…` hash for each inline `<script>` left in the
   HTML (the returning-visitor redirect in `index.html`). `object-src` and
   `frame-src` also allow `blob:` so the shared library's PDF preview
   (`<embed>` of a blob URL) works: Chrome's PDF viewer checks the embed
@@ -7341,7 +7341,7 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   (camera, microphone, geolocation, ...) is ever granted
   (`iframeAllowFor` in `sandbox.ts`).
 - Desktop: macOS and Windows allow exactly
-  `http://127.0.0.1:3001/mcp-app-sandbox` in `frame-src`
+  `http://127.0.0.1:3001/mcp-app-sandbox` and `http://127.0.0.1:3001/python-sandbox` in `frame-src`
   (`tauri.macos.conf.json`, `tauri.windows.conf.json`; a test keeps the rest
   of each CSP equal to `tauri.conf.json`). Through v0.201.x Windows showed a
   one-line note instead, because WebView2 puts the app's init scripts into
@@ -7735,6 +7735,40 @@ from OpenAI's published documentation (`services/chatgpt-plan/`, routes under
   `CHATGPT_PLAN_UNAVAILABLE`. A reached limit is reported as-is, with a
   pointer to ChatGPT's usage settings; Graphium does not guess what is left
   and does not switch to another billing path.
+
+#### Python block (Pyodide) protections
+
+The Python block (`python`, DATA_MODEL.md §2.11) runs user-written Python with Pyodide. What keeps it contained:
+
+- **Opaque-origin frame plus a Worker.** The frame is `GET /python-sandbox` with `sandbox="allow-scripts"`
+  (no `allow-same-origin`), so the page cannot reach the app's DOM, cookies or IndexedDB. The Python runs inside a
+  classic Worker created from a blob, so it also has no access to the frame's DOM. The page is fixed: it receives
+  `{type:"graphium:python-run", code}` once (a second run is ignored; a re-run builds a new frame) and
+  reports with `graphium:python-status` / `graphium:python-result`. The parent checks `event.source` and the
+  per-frame token, and watches the heartbeat like the other isolated pages. A frame is removed on "Stop" or after 60 s.
+- **CSP names only the versioned runtime path.** `connect-src` and the runtime part of `script-src` are
+  `<response origin>/python-runtime/<version>/` (a path, never `'self'`); there are no query parameters, and
+  `default-src 'none'`, `frame-src 'none'`, `webrtc 'block'` apply. Scripts use a per-response nonce. The origin comes from
+  the request URL, or from the rightmost `X-Forwarded-Host` / `X-Forwarded-Proto` value when its shape is valid.
+  `frame-ancestors` allows only that origin and `tauri://localhost`, `http://tauri.localhost`,
+  `https://tauri.localhost`, so other sites cannot embed the page.
+  `micropip` / PyPI is not available (CSP blocks it); only packages in the lock file load.
+- **Pinned, verified runtime.** `GET /python-runtime/<version>/:file` serves only the six core files of the pinned
+  Pyodide version (fixed SHA256) and the `file_name` entries of the verified `pyodide-lock.json` (fetched from the fixed
+  CDN, checked against the lock's `sha256`, discarded on mismatch). Any other name, a path separator, `..`
+  or a different version is 404. Nothing is fetched until the user has pressed "Enable Python"; before that
+  every request is 404. Package fetches are limited to 4 at once, 60 s each, and a failed name is remembered for
+  5 minutes (502). The route sets `Access-Control-Allow-Origin: *` (static public files only; the frame's origin is
+  opaque), `Cross-Origin-Resource-Policy: cross-origin`, `nosniff` and a long `Cache-Control` (the URL contains the version).
+- **Installation goes through the write guard.** `POST /api/python-runtime/install` is under `/api`, so it passes the
+  cross-site Origin check (`isAllowedWriteOrigin`) and the self-host passphrase like every other write route,
+  and accepts only `application/json` with no body fields.
+- **Runs only on the user's action.** Opening a note or receiving a shared note never runs the code; only "Run"
+  does, with the code as it was when the button was pressed.
+- **Output is validated.** The parent accepts a result only from its own frame with the right token, caps text at
+  200 KB in total, shows at most 8 figures, and draws a figure only if it is base64 PNG (signature and IHDR read,
+  width and height each ≤ 4096 and ≤ 16M pixels, ≤ 2 MB). Text is rendered as React text, never as HTML.
+  Output is not saved in the note.
 
 ### 6.2 Seal routes (`/api/seal/*`)
 

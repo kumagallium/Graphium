@@ -164,6 +164,15 @@ export function blocksToMarkdown(
         out.push(`${fence}html\n${source}\n${fence}`);
         break;
       }
+      case "python": {
+        // Python ブロックのコードは props.code にある（content は無い）。動かさず、コードとして出す
+        const code = typeof block.props?.code === "string" ? block.props.code : "";
+        if (!code.trim()) break;
+        const longest = Math.max(0, ...(code.match(/`+/g) ?? []).map((run: string) => run.length));
+        const fence = "`".repeat(Math.max(3, longest + 1));
+        out.push(`${fence}python\n${code}\n${fence}`);
+        break;
+      }
       case "image":
       case "video":
       case "audio":

@@ -372,5 +372,8 @@ describe("blocksToMarkdown（HTML の画面ブロック）", () => {
     const md = blocksToMarkdown([{ type: "htmlPreview", props: { source: "<pre>```x```</pre>" }, children: [] }]);
     expect(md.startsWith("````html\n")).toBe(true);
     expect(blocksToMarkdown([{ type: "htmlPreview", props: { source: "" }, children: [] }])).toBe("");
+    // Python ブロックもコードとして出る（空は出ない）
+    expect(blocksToMarkdown([{ type: "python", props: { code: "print(1)" }, children: [] }])).toBe("```python\nprint(1)\n```");
+    expect(blocksToMarkdown([{ type: "python", props: { code: "" }, children: [] }])).toBe("");
   });
 });

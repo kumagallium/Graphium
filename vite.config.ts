@@ -368,6 +368,18 @@ export default defineConfig({
         target: `http://127.0.0.1:${process.env.PORT ?? 3001}`,
         changeOrigin: true,
       },
+      // Python ブロックの隔離ページと実行環境の配信（/api の外）。画面のオリジンを X-Forwarded-* で渡し、
+      // サーバーが CSP の許可先を画面のオリジンで組めるようにする
+      "/python-sandbox": {
+        target: `http://127.0.0.1:${process.env.PORT ?? 3001}`,
+        changeOrigin: true,
+        xfwd: true,
+      },
+      "/python-runtime": {
+        target: `http://127.0.0.1:${process.env.PORT ?? 3001}`,
+        changeOrigin: true,
+        xfwd: true,
+      },
     },
   },
   // Tauri 環境ではホスト情報をクリアテキストで渡さない
