@@ -399,6 +399,13 @@ import { bodyWidthToDocFields, newNoteBodyWidth,resolveBodyWidth, type BodyWidth
 import { PaperFrame } from "./features/paper-mode/PaperFrame";
 import { PageGuides } from "./features/paper-mode/PageGuides";
 import { findPaperSheetWidth, shouldAutoOpenProvPanel } from "./features/paper-mode/paper-layout";
+import {
+  decideStepPanelAutoOpen,
+  formatStepBadge,
+  isUserCloseOfAutoOpenedStepPanel,
+  stepRailBadgeCount,
+} from "./features/paper-mode/step-panel-auto-open";
+import { isAutoOpenStepPanelEnabled, setAutoOpenStepPanelEnabled } from "./features/settings/store";
 import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "./lib/document-version";
 import { carryUnknownFields } from "./lib/document-unknown-fields";
 import { recordRevision, detectActivityType, type RecordRevisionOptions } from "./features/document-provenance/tracker";
@@ -2879,7 +2886,37 @@ function NoteEditorInner({
   const [blockMemoTarget, setBlockMemoTarget] = useState<{ blockId: string; blockText: string } | null>(null);
   const [blockMemoSubmitting, setBlockMemoSubmitting] = useState(false);
   // アイコンレールのトグル: 同じタブクリックで閉じる
+  // 自動で開いたステップのパネルを利用者が閉じたら、その選択を設定に覚える（次からは自動で開かない）。
+  // 閉じる操作は toggleRightTab（同じアイコンをもう一度押す・モバイルの ✕）だけ。
+  // 別のタブへの切り替えは「閉じた」に数えない
+  const rightTabRef = useRef(rightTab);
+  rightTabRef.current = rightTab;
+  const stepPanelAutoOpenedRef = useRef(false);
+  const stepPanelPrevTabRef = useRef<typeof rightTab>(null);
+  useEffect(() => {
+    // ステップのパネルから離れたら、自動で開いたものではなくなる
+    if (rightTab !== "prov" && stepPanelPrevTabRef.current === "prov") stepPanelAutoOpenedRef.current = false;
+    stepPanelPrevTabRef.current = rightTab;
+  }, [rightTab]);
+  const [stepPanelNotice, setStepPanelNotice] = useState(false);
+  const stepPanelNoticeTimerRef = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (stepPanelNoticeTimerRef.current) window.clearTimeout(stepPanelNoticeTimerRef.current);
+  }, []);
   const toggleRightTab = useCallback((tab: "graph" | "prov" | "chat" | "history" | "source" | "memos" | "mobile" | "comments" | "proposals" | "planRecords" | "aiRevisions") => {
+    if (
+      isUserCloseOfAutoOpenedStepPanel({
+        prevTab: rightTabRef.current,
+        toggledTab: tab,
+        autoOpened: stepPanelAutoOpenedRef.current,
+      })
+    ) {
+      stepPanelAutoOpenedRef.current = false;
+      setAutoOpenStepPanelEnabled(false);
+      setStepPanelNotice(true);
+      if (stepPanelNoticeTimerRef.current) window.clearTimeout(stepPanelNoticeTimerRef.current);
+      stepPanelNoticeTimerRef.current = window.setTimeout(() => setStepPanelNotice(false), 6000);
+    }
     setRightTab((prev) => prev === tab ? null : tab);
     if (tab !== "history") setHighlightBlockIds([]);
   }, []);
@@ -5626,24 +5663,45 @@ function NoteEditorInner({
     mediaInlineLabelStore.labels,
   );
 
-  // ノート切り替え時に自動オープンフラグをリセット（次のノートで再度 1 度だけ発火する）
+  // ステップの数（自動オープンの判定と右端のアイコンのバッジで同じ数え方 = システムでない Activity）
+  const stepCount = useMemo(
+    () => provDoc?.["@graph"].filter((n) => n["@type"] === "prov:Activity" && !isSystemActivity(n)).length ?? 0,
+    [provDoc],
+  );
+  // 右端のステップのアイコンに出す件数（ステップを開いていないときだけ）
+  const stepBadge = stepRailBadgeCount({ stepCount, rightTab });
+
+  // ノート切り替え時に自動オープンフラグをリセット（次のノートで再度判定する。
+  // NoteEditor はノートごとに作り直されるが、fileId が変わる場合に備えて明示的に戻す）
   useEffect(() => {
     provAutoOpenedRef.current = false;
+    stepPanelAutoOpenedRef.current = false;
   }, [fileId]);
 
   // PROV パネル自動オープン（Phase D-3-α 続き）
-  // procedure 見出しが付いて Activity が生成されたタイミングで右パネルを 1 度だけ開く。
+  // ステップのあるノートを開くたびに（ノートごとに 1 回）右パネルのステップを開く。
   // - 骨格 (Activity) が無い間は開かない（漂遊 Entity だけのグラフは無意味なので）
-  // - ユーザーが手動で閉じた後は再オープンしない（押し付けがましくならないように）
+  // - 同じノートで閉じた後は再オープンしない（押し付けがましくならないように）
+  // - 利用者が閉じたら設定 autoOpenStepPanel をオフにして覚える（toggleRightTab）
   // - block ラベル / インラインラベル / メディアラベルどの経路でも procedure 経由で
   //   Activity が立ち上がれば同じ条件で発火する
   useEffect(() => {
-    if (!provLabelsEnabled) return;
-    if (provAutoOpenedRef.current) return;
-    if (rightTab !== null) return;
-    const hasActivity =
-      provDoc?.["@graph"].some((n) => n["@type"] === "prov:Activity" && !isSystemActivity(n)) ?? false;
-    if (hasActivity) {
+    // 設定・ステップの有無・別のタブが開いているかを先に見る（幅の実測は開く見込みのときだけ）
+    const base = {
+      settingOn: isAutoOpenStepPanelEnabled(),
+      labelsEnabled: provLabelsEnabled,
+      stepCount,
+      rightTab,
+      decidedForNote: provAutoOpenedRef.current,
+    };
+    const pre = decideStepPanelAutoOpen({ ...base, fitsWidth: true });
+    if (!pre.consume) return;
+    if (!pre.open) {
+      // 別のタブが開いている。このノートでは判定済みにする
+      provAutoOpenedRef.current = true;
+      return;
+    }
+    {
       // 開いたあとに本文が 360px 以上残るときだけ自動で開く。狭い画面では、利用者が
       // 何もしないうちに本文が潰れるため。開かなかった場合も「1 回考えた」ことにして、
       // 後から画面を広げたあとの編集中に突然開かないようにする（手動ではいつでも開ける）。
@@ -5667,19 +5725,20 @@ function NoteEditorInner({
       // 今まさに A4 の用紙が出ているときは、開いたあとの枠が用紙 + 机を割るなら開かない
       // （自動で開いて用紙を流れる本文に戻さない。手で開くのはいつでもできる）。
       // 幅は計算で推定せず、PaperFrame が用紙かどうかを決めるのと同じ本文枠の実寸で見る。
-      if (
-        shouldAutoOpenProvPanel({
-          isDesktop,
-          fitsByWidth: shouldAutoOpenRightPanel(containerWidth, panelWidth, peekWidth),
-          paperFrameWidth: findPaperSheetWidth(row),
-          panelWidth,
-        })
-      ) {
+      const fitsWidth = shouldAutoOpenProvPanel({
+        isDesktop,
+        fitsByWidth: shouldAutoOpenRightPanel(containerWidth, panelWidth, peekWidth),
+        paperFrameWidth: findPaperSheetWidth(row),
+        panelWidth,
+      });
+      if (decideStepPanelAutoOpen({ ...base, fitsWidth }).open) {
+        // 自動で開いた印。この状態で利用者が閉じたら設定に覚える
+        stepPanelAutoOpenedRef.current = true;
         setRightTab("prov");
       }
       provAutoOpenedRef.current = true;
     }
-  }, [provDoc, rightTab, provLabelsEnabled, isDesktop, rightPanelResize.width]);
+  }, [stepCount, rightTab, provLabelsEnabled, isDesktop, rightPanelResize.width]);
 
   // 来歴ラベル機能がオフになったら、開いている PROV グラフパネルを閉じる（一貫性のため）。
   // タブ自体は非表示になるが、既に "prov" を開いた状態で設定を切り替えた場合に空パネルが
@@ -9630,6 +9689,15 @@ function NoteEditorInner({
 
         {/* 版を残した結果のトースト（成功 / 変更なし / 失敗）。ショートカット発火でも
             見えるよう画面右下に固定表示し、2.6 秒で自動消滅する。 */}
+        {stepPanelNotice && (
+          <div
+            role="status"
+            data-test="stepPanelNotice"
+            className={`pointer-events-none fixed right-6 z-[300] flex max-w-[min(420px,calc(100vw-48px))] items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground shadow-md ${versionToast || aiTitleToast ? "bottom-32" : "bottom-6"}`}
+          >
+            {t("panel.provAutoOpenOffNotice")}
+          </div>
+        )}
         {versionToast && (
           <div className="pointer-events-none fixed bottom-6 right-6 z-[300] flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground shadow-md">
             <Pin size={14} className="shrink-0 text-primary" aria-hidden />
@@ -10271,10 +10339,10 @@ function NoteEditorInner({
             <button
               key={item.tab}
               onClick={() => toggleRightTab(item.tab)}
-              aria-label={item.label}
+              aria-label={item.tab === "prov" && stepBadge !== null ? t("panel.provWithCount", { count: String(stepCount) }) : item.label}
               data-tooltip={item.label}
               className={cn(
-                "flex items-center justify-center rounded-md transition-colors",
+                "relative flex items-center justify-center rounded-md transition-colors",
                 isDesktop ? "w-8 h-8" : "w-11 h-11",
                 rightTab === item.tab
                   ? "bg-background text-foreground shadow-sm"
@@ -10282,6 +10350,16 @@ function NoteEditorInner({
               )}
             >
               {item.icon}
+              {/* 狭い画面で開かなかったとき・閉じたときに、ステップがあることを件数で知らせる */}
+              {item.tab === "prov" && stepBadge !== null && (
+                <span
+                  data-test="stepRailBadge"
+                  aria-hidden
+                  className="pointer-events-none absolute -top-1 -right-1 min-w-[14px] h-[14px] px-[3px] rounded-full bg-muted border border-border text-[9px] leading-[12px] text-center text-muted-foreground"
+                >
+                  {formatStepBadge(stepBadge)}
+                </span>
+              )}
             </button>
           ))}
         </div>

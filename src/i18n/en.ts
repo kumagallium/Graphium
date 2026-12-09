@@ -255,6 +255,11 @@ export const en: Record<string, string> = {
 
   // ── 右パネルタブ ──
   "panel.prov": "Steps",
+  "panel.provWithCount": "Steps ({count})",
+  "panel.provAutoOpenOffNotice": "It won't open by itself next time. You can turn this back on in Settings.",
+  "settings.autoOpenStepPanel.title": "Show steps in the side panel when a note has steps",
+  "settings.autoOpenStepPanel.summary": "Opens the Steps panel on the right when you open a note that has steps",
+  "settings.autoOpenStepPanel.help": "If you close the panel that opened by itself, this turns off and the panel stays closed from then on. It also stays closed when the window is too narrow, and the Steps icon on the right shows how many steps there are. You can still open it by hand any time.",
   // Sub-tabs shown only on plan notes (the reserved "Plan" folder). Steps = this note's step blocks, Operations = the operation notes listed in the index table
   "panel.prov.workSteps": "Steps",
   "panel.prov.operations": "Operations",
