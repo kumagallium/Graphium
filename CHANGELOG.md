@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.211.4](https://github.com/kumagallium/Graphium/compare/v0.211.3...v0.211.4) - 2026-12-09
+
+- [fix] Open the steps panel for every note with steps, remember when it is closed, and badge the icon by @kumagallium in https://github.com/kumagallium/Graphium/pull/2241
+- [fix] Outline hovered and chat-scope blocks instead of filling them by @kumagallium in https://github.com/kumagallium/Graphium/pull/2243
+- fix(deps): bump serde_json to 1.0.157 (RUSTSEC-2026-0649/0650) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2203
+
 ## [v0.211.3](https://github.com/kumagallium/Graphium/compare/v0.211.2...v0.211.3) - 2026-12-08
 
 - [fix] Keep chat edit-proposal cards within the chat column by @kumagallium in https://github.com/kumagallium/Graphium/pull/2239
