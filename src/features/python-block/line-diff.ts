@@ -3,14 +3,24 @@
 // 共通の先頭・末尾の行を先に落としてから、残りを LCS で比べる。残りが大きすぎるときは
 // 「消えた行 → 増えた行」の塊にして返す（計算量を抑える。AI の下書きは信頼しない入力）。
 
+/** 差分を計算する行数の上限（どちらかがこれを超えたら、塊のまとめ表示にする） */
+export const MAX_DIFF_LINES = 2000;
+/** 表示する行数の上限（超えた分は「ほか N 行」） */
+export const MAX_SHOWN_LINES = 400;
+
+/** 行の分け方: \r\n・\r・\n（実行する Python と同じ数え方） */
+export function splitLines(text: string): string[] {
+  return text === "" ? [] : text.split(/\r\n|\r|\n/);
+}
+
 export type DiffLine = { kind: "same" | "add" | "del"; text: string };
 
 /** LCS で比べる行数の積の上限（これを超えたら塊で返す） */
 const MAX_LCS_CELLS = 2_000_000;
 
 export function diffLines(before: string, after: string): DiffLine[] {
-  const a = before === "" ? [] : before.split("\n");
-  const b = after === "" ? [] : after.split("\n");
+  const a = splitLines(before);
+  const b = splitLines(after);
   let head = 0;
   while (head < a.length && head < b.length && a[head] === b[head]) head++;
   let tail = 0;
@@ -18,7 +28,7 @@ export function diffLines(before: string, after: string): DiffLine[] {
   const midA = a.slice(head, a.length - tail);
   const midB = b.slice(head, b.length - tail);
   const out: DiffLine[] = a.slice(0, head).map((text) => ({ kind: "same", text }));
-  if (midA.length * midB.length > MAX_LCS_CELLS) {
+  if (midA.length > MAX_DIFF_LINES || midB.length > MAX_DIFF_LINES || midA.length * midB.length > MAX_LCS_CELLS) {
     for (const text of midA) out.push({ kind: "del", text });
     for (const text of midB) out.push({ kind: "add", text });
   } else {
@@ -71,4 +81,36 @@ export function foldDiff(lines: DiffLine[], context = 2): (DiffLine | null)[] {
     else if (out[out.length - 1] !== null) out.push(null);
   });
   return out;
+}
+
+/** 見えない文字（双方向制御・ゼロ幅）。表示のずれ（Trojan Source 型）を避けるため、差分の表示では印に置き換える */
+const HIDDEN_CHARS = /[\u202A-\u202E\u2066-\u2069\u200B-\u200F\uFEFF]/g;
+
+export function hasHiddenChars(text: string): boolean {
+  HIDDEN_CHARS.lastIndex = 0;
+  return HIDDEN_CHARS.test(text);
+}
+
+/** 見えない文字を ⟨U+202E⟩ のような目に見える印にした表示用の文字列（元のコードは変えない） */
+export function visibleHiddenChars(text: string): string {
+  return text.replace(HIDDEN_CHARS, (c) => `⟨U+${c.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")}⟩`);
+}
+
+/** 折りたたんだ差分を、表示の上限で打ち切る。shown = 表示する行、omitted = 打ち切った（省略の印を除く）行数 */
+export function capShown(folded: (DiffLine | null)[], max = MAX_SHOWN_LINES): { shown: (DiffLine | null)[]; omitted: number } {
+  let count = 0;
+  const shown: (DiffLine | null)[] = [];
+  let omitted = 0;
+  for (const l of folded) {
+    if (l === null) {
+      if (count < max) shown.push(l);
+      continue;
+    }
+    if (count < max) {
+      shown.push(l);
+      count++;
+    } else omitted++;
+  }
+  while (shown.length > 0 && shown[shown.length - 1] === null) shown.pop();
+  return { shown, omitted };
 }

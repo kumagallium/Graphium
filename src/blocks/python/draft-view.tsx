@@ -6,7 +6,7 @@
 
 import { Check } from "lucide-react";
 import { useMemo } from "react";
-import { foldDiff, diffLines } from "../../features/python-block/line-diff";
+import { capShown, diffLines, foldDiff, hasHiddenChars, visibleHiddenChars } from "../../features/python-block/line-diff";
 import { t, useLocaleSubscription } from "../../i18n";
 import { clearPythonDraft, type PythonDraft } from "./draft";
 
@@ -23,7 +23,8 @@ export function PythonDraftView({
   onDiscard: () => void;
 }) {
   useLocaleSubscription();
-  const folded = useMemo(() => foldDiff(diffLines(currentCode, draft.code)), [currentCode, draft.code]);
+  const { shown, omitted } = useMemo(() => capShown(foldDiff(diffLines(currentCode, draft.code))), [currentCode, draft.code]);
+  const hidden = useMemo(() => hasHiddenChars(draft.code), [draft.code]);
   return (
     <div style={styles.box} data-test="python-draft">
       <div style={styles.head}>
@@ -37,20 +38,24 @@ export function PythonDraftView({
           </button>
         </span>
       </div>
-      {folded.length === 0 ? (
+      {hidden && (
+        <div style={styles.warn} role="note" data-test="python-draft-hidden">{t("python.draft.hidden")}</div>
+      )}
+      {shown.length === 0 ? (
         <div style={styles.note}>{t("python.draft.same")}</div>
       ) : (
         <pre style={styles.diff} data-test="python-draft-diff">
-          {folded.map((l, i) =>
+          {shown.map((l, i) =>
             l === null ? (
               <div key={i} style={styles.skip}>…</div>
             ) : (
               <div key={i} style={l.kind === "add" ? styles.add : l.kind === "del" ? styles.del : undefined} data-diff={l.kind}>
                 {l.kind === "add" ? "+ " : l.kind === "del" ? "- " : "  "}
-                {l.text}
+                {visibleHiddenChars(l.text.length > MAX_LINE_CHARS ? l.text.slice(0, MAX_LINE_CHARS) + "…" : l.text)}
               </div>
             ),
           )}
+          {omitted > 0 && <div style={styles.skip} data-test="python-draft-more">{t("python.draft.more", { n: String(omitted) })}</div>}
         </pre>
       )}
       <div style={styles.note}>{t("python.draft.notRun")}</div>
@@ -59,6 +64,9 @@ export function PythonDraftView({
 }
 
 export { clearPythonDraft };
+
+/** 1 行の表示の上限（文字数。長い 1 行で枠が重くならないように） */
+const MAX_LINE_CHARS = 1000;
 
 const MONO = "ui-monospace, SFMono-Regular, Menlo, monospace";
 
@@ -110,4 +118,5 @@ const styles: Record<string, React.CSSProperties> = {
   del: { background: "rgba(239, 68, 68, 0.14)", color: "var(--color-muted-foreground)" },
   skip: { color: "var(--color-muted-foreground)" },
   note: { fontSize: 12, color: "var(--color-muted-foreground)" },
+  warn: { fontSize: 12, color: "var(--color-error)" },
 };

@@ -112,6 +112,15 @@ describe("AI の下書き", () => {
     expect(editor.getBlock("py1").props.code).toBe("b = 2");
   });
 
+  it("見えない文字を含む下書きは、印で見せて 1 行知らせる。長い下書きは打ち切って「ほか N 行」を出す", async () => {
+    const { container, editor } = await mount("a = 1");
+    act(() => void setPythonDraft(editor, "py1", "x = 1\u202E\n" + Array.from({ length: 600 }, (_, i) => `l${i}`).join("\n")));
+    expect(q(container, "python-draft-hidden")?.textContent).toContain(t("python.draft.hidden"));
+    expect(q(container, "python-draft-diff")?.textContent).toContain("⟨U+202E⟩");
+    expect(q(container, "python-draft-more")?.textContent).toContain(t("python.draft.more", { n: "202" }));
+    expect(q(container, "python-draft-diff")!.querySelectorAll("[data-diff]").length).toBeLessThanOrEqual(400 + 1);
+  });
+
   it("「やめる」で下書きだけ消え、コードはそのまま", async () => {
     const { container, editor } = await mount("a = 1");
     act(() => void setPythonDraft(editor, "py1", "b = 2"));

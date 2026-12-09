@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diffLines, foldDiff } from "./line-diff";
+import { capShown, diffLines, foldDiff, hasHiddenChars, MAX_DIFF_LINES, visibleHiddenChars } from "./line-diff";
 
 describe("diffLines", () => {
   it("同じなら全部 same", () => {
@@ -35,5 +35,33 @@ describe("foldDiff", () => {
   });
   it("変更なしは空", () => {
     expect(foldDiff(diffLines("a", "a"))).toEqual([]);
+  });
+});
+
+describe("行の分け方・上限・見えない文字", () => {
+  it("\\r\\n・\\r・\\n は同じ行区切りとして比べる", () => {
+    expect(diffLines("a\r\nb\rc", "a\nb\nc").every((l) => l.kind === "same")).toBe(true);
+    expect(diffLines("a\rb", "a\nX").map((l) => l.kind)).toEqual(["same", "del", "add"]);
+  });
+  it("どちらかが計算の上限を超えたら、共通の頭と尻を除いた中身を塊で返す", () => {
+    const many = Array.from({ length: MAX_DIFF_LINES + 1 }, (_, i) => `l${i}`).join("\n");
+    const out = diffLines(many, "x");
+    expect(out.filter((l) => l.kind === "del")).toHaveLength(MAX_DIFF_LINES + 1);
+    expect(out.filter((l) => l.kind === "add")).toHaveLength(1);
+  });
+  it("表示の上限で打ち切り、省いた行数を数える", () => {
+    const folded = diffLines("", Array.from({ length: 1000 }, (_, i) => `n${i}`).join("\n"));
+    const { shown, omitted } = capShown(foldDiff(folded), 400);
+    expect(shown).toHaveLength(400);
+    expect(omitted).toBe(600);
+    expect(capShown(foldDiff(diffLines("a", "b"))).omitted).toBe(0);
+  });
+  it("双方向制御・ゼロ幅文字は見える印にする（元の文字列は変えない）", () => {
+    const code = "x = 1\u202E # \u200B";
+    expect(hasHiddenChars(code)).toBe(true);
+    expect(hasHiddenChars("x = 1")).toBe(false);
+    expect(visibleHiddenChars(code)).toBe("x = 1⟨U+202E⟩ # ⟨U+200B⟩");
+    expect(visibleHiddenChars("\uFEFFa\u2066")).toBe("⟨U+FEFF⟩a⟨U+2066⟩");
+    expect(code).toContain("\u202E");
   });
 });

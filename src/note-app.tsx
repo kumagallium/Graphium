@@ -53,7 +53,18 @@ import {
 } from "./blocks/mcp-app/draft";
 import { answerInsertRoute, prepareAnswerHtmlBlocks, swapHtmlCodeBlocks } from "./blocks/mcp-app/answer-html-blocks";
 import { setPythonAskAiCallback } from "./blocks/python/callbacks";
-import { buildPythonAskDraft, lastPythonCode, prunePythonDrafts, resolvePythonDelivery, setPythonDraft } from "./blocks/python/draft";
+import {
+  bindPythonEntryOnSend,
+  buildPythonAskDraft,
+  isStalePythonCompletion,
+  lastPythonCode,
+  newPythonEntry,
+  prunePythonDrafts,
+  releasePythonEntry,
+  resolvePythonDelivery,
+  setPythonDraft,
+  type PythonEntry,
+} from "./blocks/python/draft";
 import { buildPythonNoteDocument, pythonBlockFor } from "./blocks/python/keep";
 import { markFreshHtml } from "./features/html-preview/fresh-html";
 import type { HtmlDraftHandlers } from "./features/html-preview/ChatHtmlPreview";
@@ -2852,7 +2863,7 @@ function NoteEditorInner({
   // 書き終えた回答の HTML を下書きで届ける先。ノートを切り替えたら使わず捨てる）
   const askAiTargetRef = useRef<DraftEntry | null>(null);
   // Python ブロックの「AI に頼む」の入口（書き終えたコードを下書きで届ける先。カスタムブロックの入口とは別に覚える）
-  const askAiPythonTargetRef = useRef<DraftEntry | null>(null);
+  const askAiPythonTargetRef = useRef<PythonEntry | null>(null);
   // チャットの入力欄に入れる書き出しの文（入れたら null に戻す）
   const [chatDraft, setChatDraft] = useState<string | null>(null);
   const clearChatDraft = useCallback(() => setChatDraft(null), []);
@@ -6212,6 +6223,8 @@ function NoteEditorInner({
           askAiTargetRef.current = { ...askAiTargetRef.current, chatId };
         }
         const runId = crypto.randomUUID();
+        // Python ブロックの入口も同じく、いま送る run に結びつける（結びつく前に完了した回答・ほかの run の回答は届けない）
+        askAiPythonTargetRef.current = bindPythonEntryOnSend(askAiPythonTargetRef.current, chatId, runId);
         if (!chatStorageId) pendingNoteIdRunsRef.current.push(runId);
         // 実行はアプリレベル（chat-run-manager）に渡す。応答の store 反映・保存は
         // NoteApp のディスパッチャが行う: このノートが開かれていれば chatRunApplyRef
@@ -7114,17 +7127,18 @@ function NoteEditorInner({
   // チャットの回答の ```python を、このノートの末尾に Python ブロックとして入れる。入れても動かさない（実行は利用者が押す）
   const handleKeepPython = useCallback(
     async (code: string): Promise<void> => {
+      // 押した時点のノートを控え、挿す直前の今のノートと同じときだけ入れる（別のノートへ移っていたら入れない）
       const startFileId = openFileIdRef.current;
-      if (!sameNoteStillOpen(startFileId)) throw new Error("the note was switched");
       const editor = liveEditor(liveEditorRef.current) ?? liveEditor(editorRef.current);
       if (!editor) throw new Error("editor is not ready");
+      if (openFileIdRef.current !== startFileId) throw new Error("the note was switched");
       const block = pythonBlockFor(code) as any;
       const last = editor.document[editor.document.length - 1];
       if (last) editor.insertBlocks([block], last, "after");
       else editor.replaceBlocks(editor.document, [block]);
       markDirty();
     },
-    [markDirty, sameNoteStillOpen],
+    [markDirty],
   );
   const handleKeepPythonRef = useRef(handleKeepPython);
   handleKeepPythonRef.current = handleKeepPython;
@@ -7220,7 +7234,7 @@ function NoteEditorInner({
   // 書き終えたコードは、そのブロックへ下書きで戻る
   const handleAskAiForPython = useCallback((blockId: string, code: string) => {
     setRightTab("chat");
-    askAiPythonTargetRef.current = { blockId, fileId: openFileIdRef.current, chatId: null };
+    askAiPythonTargetRef.current = newPythonEntry(blockId, openFileIdRef.current);
     askAiTargetRef.current = null;
     setChatDraft(
       buildPythonAskDraft(
@@ -7228,6 +7242,7 @@ function NoteEditorInner({
           intro: tStatic("python.askAi.intro"),
           rules: tStatic("python.askAi.rules"),
           current: tStatic("python.askAi.current"),
+          dataNote: tStatic("python.askAi.dataNote"),
           request: tStatic("python.askAi.request"),
         },
         code,
@@ -7258,25 +7273,27 @@ function NoteEditorInner({
   // チャットの中で動かして見せる目印（markFreshHtml）を付ける。
   // 描画のたびに最新の閉包を入れる（effect から ref 越しに呼ぶ）
   // 判定は resolveDraftDelivery（会話の一致・名前の一致・ブロックの種類）。遅れて適用された完了（60 秒超）は届けず目印も付けない
-  const deliverAnswerDraftRef = useRef<(content: string, chatId: string | null, completedAt?: string) => void>(() => {});
-  deliverAnswerDraftRef.current = (content: string, chatId: string | null, completedAt?: string) => {
+  const deliverAnswerDraftRef = useRef<(content: string, chatId: string | null, completedAt?: string, runId?: string) => void>(() => {});
+  deliverAnswerDraftRef.current = (content: string, chatId: string | null, completedAt?: string, runId?: string) => {
     // Python ブロックから頼んだ回答は、閉じた ```python のコードを、そのブロックへ下書きで届ける（実行はしない）
-    const pyCode = lastPythonCode(content);
-    if (pyCode && !isStaleCompletion(completedAt) && mainEditor && askAiPythonTargetRef.current) {
+    // 判定は resolvePythonDelivery（結びついた run の完了だけ・会話の一致・ブロックの種類・期限）。入口は 1 回で使い終わる
+    if (mainEditor && askAiPythonTargetRef.current) {
       const asked = askAiPythonTargetRef.current;
       if (!sameNoteStillOpen(asked.fileId)) {
         askAiPythonTargetRef.current = null;
       } else {
         const res = resolvePythonDelivery({
           entry: asked,
+          runId: runId ?? null,
           runChatId: chatId,
           readOnly: readOnlyPage || mainEditor.isEditable === false,
           document: mainEditor.document,
         });
         askAiPythonTargetRef.current = res.entry;
-        if (res.deliver) {
+        const pyCode = lastPythonCode(content);
+        if (res.deliver && pyCode && !isStalePythonCompletion(completedAt)) {
           prunePythonDrafts(mainEditor, (id) => !!findDocBlock(mainEditor.document, id));
-          if (setPythonDraft(mainEditor, res.entry.blockId, pyCode)) scrollToBlock(res.entry.blockId);
+          if (setPythonDraft(mainEditor, asked.blockId, pyCode)) scrollToBlock(asked.blockId);
         }
       }
     }
@@ -7701,6 +7718,7 @@ function NoteEditorInner({
           run.result?.assistantMessage?.content ?? "",
           run.chatId,
           run.result?.assistantMessage?.timestamp,
+          run.runId,
         );
         h.aiAssistant.applyChatRunResult(chat, run.result?.sessionId ?? null, {
           keepLoading: hasOtherRunningRun(run),
@@ -7710,6 +7728,7 @@ function NoteEditorInner({
         h.markDirty();
       },
       applyError: (run) => {
+        askAiPythonTargetRef.current = releasePythonEntry(askAiPythonTargetRef.current, run.runId);
         chatRunHandlersRef.current.aiAssistant.applyChatRunError(
           run.chatId,
           run.errorMessage ?? "",
@@ -7721,6 +7740,7 @@ function NoteEditorInner({
         // buildRunScopeChat は status !== "done" のとき user メッセージまでを返すので、
         // applyChatRunResult に通せば「質問だけ」の会話になる。sessionId は送信時のものを
         // 維持し（result が無いので run.sessionId）、markDirty で保存に乗せる。
+        askAiPythonTargetRef.current = releasePythonEntry(askAiPythonTargetRef.current, run.runId);
         const h = chatRunHandlersRef.current;
         const existing = h.aiAssistant.chats.find((c) => c.id === run.chatId) ?? null;
         const chat = buildRunScopeChat(run, existing);
