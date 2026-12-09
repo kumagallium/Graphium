@@ -61,8 +61,7 @@ export function HtmlPreviewRunner({
         </div>
       ) : running ? (
         <>
-          <HtmlPreviewFrame html={frameHtml ?? html} onStop={() => setRunning(false)} />
-          {extra}
+          <HtmlPreviewFrame html={frameHtml ?? html} onStop={() => setRunning(false)} actions={extra} />
         </>
       ) : (
         <button

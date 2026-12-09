@@ -9,7 +9,8 @@
 //  - 隔離ページに届かない環境（公開 Web 版など）は ready が来ないので、5 秒で 1 行の説明にする
 //  - 高さは自動で合わせない。初期 360px、利用者が縦に伸縮できる（CSS resize: vertical・120〜2400px）
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { ShieldCheck, X } from "lucide-react";
 import { PANEL_SANDBOX, SANDBOX_HTML_TYPE, SANDBOX_READY_TYPE, htmlGateFor, sandboxSrc } from "../mcp-apps/sandbox";
 import { FRAME_MAX_LOADS, logFrameLost, sandboxTokenOf, startFrameWatch, type FrameWatch } from "../mcp-apps/frame-watch";
 import { useT } from "../../i18n";
@@ -22,7 +23,18 @@ import {
 
 type FrameState = "waiting" | "running" | "unreachable" | "navigated";
 
-export function HtmlPreviewFrame({ html, onStop, title }: { html: string; onStop: () => void; title?: string }) {
+export function HtmlPreviewFrame({
+  html,
+  onStop,
+  title,
+  actions,
+}: {
+  html: string;
+  onStop: () => void;
+  title?: string;
+  /** 枠の下の行の左に並べる操作（残す・置き換えるなど） */
+  actions?: ReactNode;
+}) {
   const t = useT();
   const [iframeEl, setIframeEl] = useState<HTMLIFrameElement | null>(null);
   const [state, setState] = useState<FrameState>("waiting");
@@ -94,7 +106,7 @@ export function HtmlPreviewFrame({ html, onStop, title }: { html: string; onStop
           onClick={onStop}
           className="ml-2 rounded border border-border px-2 py-0.5 text-foreground hover:bg-muted"
         >
-          {t("htmlPreview.stop")}
+          {t("htmlPreview.closeFrame")}
         </button>
       </div>
     );
@@ -129,14 +141,31 @@ export function HtmlPreviewFrame({ html, onStop, title }: { html: string; onStop
           className="block h-full w-full border-0"
         />
       </div>
-      <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
-        <span className="min-w-0">{t("htmlPreview.noNetwork")}</span>
+      {/* 枠の下の 1 行: 左に操作、右に「データは渡していない」の小さな印と「閉じる」 */}
+      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+        {actions}
+        <span
+          className="ml-auto inline-flex min-w-0 items-center gap-1"
+          data-tooltip={t("htmlPreview.noNetworkShort")}
+          data-tooltip-usage={t("htmlPreview.noNetwork")}
+          tabIndex={0}
+          aria-label={t("htmlPreview.noNetwork")}
+          data-test="html-preview-no-network"
+        >
+          <ShieldCheck size={12} aria-hidden="true" />
+          <span className="truncate">{t("htmlPreview.noNetworkShort")}</span>
+        </span>
         <button
           type="button"
           onClick={onStop}
-          className="shrink-0 rounded border border-border px-2 py-0.5 text-foreground hover:bg-muted"
+          aria-label={t("htmlPreview.closeFrame")}
+          data-tooltip={t("htmlPreview.closeFrame")}
+          data-tooltip-usage={t("htmlPreview.closeFrameHint")}
+          className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+          data-test="html-preview-close"
         >
-          {t("htmlPreview.stop")}
+          <X size={11} aria-hidden="true" />
+          {t("htmlPreview.closeFrame")}
         </button>
       </div>
     </div>
