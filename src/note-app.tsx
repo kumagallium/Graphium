@@ -6422,7 +6422,9 @@ function NoteEditorInner({
     if (!question || !isAgentConfigured()) return;
     const h = composerHandlersRef.current;
     h.setRightTab("chat");
-    void h.handleAiChatSubmit(question, undefined, undefined, undefined, { freshChat: true });
+    // つないだ道具（MCP）は渡さない。ノートの本文は取り込んだファイルの中身で、利用者がまだ読んでいない。
+    // 中に書かれた指示で、外へ送る・書き換える道具が動かないように（案を出す道具だけを使わせる）
+    void h.handleAiChatSubmit(question, undefined, undefined, undefined, { freshChat: true, noMcp: true });
   }, [mainEditor, docKey, fileId]);
 
   useEffect(() => {

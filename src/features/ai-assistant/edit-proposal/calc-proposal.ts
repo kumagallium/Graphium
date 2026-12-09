@@ -90,8 +90,9 @@ export function calcReadTableIds(source: string, names: Map<string, string>): st
 
 /** 式が、その表のその列を col("表", "列") / table["表"]["列"] で読んでいるか */
 export function calcReadsColumn(source: string, table: string, column: string): boolean {
-  for (const m of source.matchAll(/table\[\s*"([^"]+)"\s*\]\s*\[\s*"([^"]+)"\s*\]/g)) if (m[1] === table && m[2] === column) return true;
-  for (const m of source.matchAll(/\bcol(?:umn)?\(\s*"([^"]+)"\s*,\s*"([^"]+)"/g)) if (m[1] === table && m[2] === column) return true;
+  // 文字列は "…" と '…' のどちらでも書ける（mathjs）
+  for (const m of source.matchAll(/table\[\s*(["'])(.+?)\1\s*\]\s*\[\s*(["'])(.+?)\3\s*\]/g)) if (m[2] === table && m[4] === column) return true;
+  for (const m of source.matchAll(/\bcol(?:umn)?\(\s*(["'])(.+?)\1\s*,\s*(["'])(.+?)\3/g)) if (m[2] === table && m[4] === column) return true;
   return false;
 }
 
@@ -325,13 +326,17 @@ export function compareCalcColumns(trial: Pick<CalcTrial, "exports" | "tables">,
       continue;
     }
     const rows: CalcColumnMismatch["rows"] = [];
+    let compared = 0;
     column.values.forEach((want, i) => {
       // 表が空（Excel でも空・エラー）の行は比べない
       if (want === null || want === undefined || Number.isNaN(want)) return;
+      compared++;
       const got = values[i] === "" ? null : parseNumeric(values[i]);
       if (got === null || !sameNumber(want, got)) rows.push({ row: i + 1, table: want, calc: got });
     });
-    if (rows.length === 0) matched.push(c);
+    // 比べられた行が 1 つも無い列は「合った」にしない（どんな値でも通ってしまう）
+    if (compared === 0) mismatches.push({ ...c, rows: [], reason: "the column has no values to compare with" });
+    else if (rows.length === 0) matched.push(c);
     else mismatches.push({ ...c, rows });
   }
   return { matched, mismatches };

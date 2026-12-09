@@ -20,7 +20,7 @@ import { parseChartBlockConfig, serializeChartBlockConfig, type ChartBlockConfig
 import { ChartPreview } from "../../../blocks/chart/preview";
 import { newChartConfigOf, newChartSourceIds, summarizeChartChange, withNewChartConfig, type ChartCardTable } from "./chart-style";
 import { newBlockLabelKey, newBlockRefs, summarizeNewBlock } from "./new-block";
-import { parseCalcRewrite, type CalcCheckSummary, type CalcWriteTo } from "./calc-proposal";
+import { cleanCalcName, parseCalcRewrite, type CalcCheckSummary, type CalcWriteTo } from "./calc-proposal";
 
 /** busy = サイドピーク・別ウィンドウの未保存の編集を書き出せず、書かなかった。もう一度押せる */
 export type EditProposalStatus = "pending" | "applied" | "declined" | "stale" | "failed" | "busy";
@@ -365,7 +365,7 @@ function NewCalcBody({
           <ul className="list-disc space-y-0.5 pl-4 text-xs text-foreground">
             {writeTo.map((w) => (
               <li key={`${w.variable}-${w.tableBlockId}-${w.column}`} className="break-words">
-                {w.tableName ? `${w.tableName} / ` : ""}{w.column} ← <code className="font-mono text-[11px]">{w.variable}</code>
+                {w.tableName ? `${w.tableName} / ` : ""}{cleanCalcName(w.column)} ← <code className="font-mono text-[11px]">{w.variable}</code>
               </li>
             ))}
           </ul>

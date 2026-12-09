@@ -80,3 +80,25 @@ describe("Excel の計画", () => {
     expect(s.readsSheets).toEqual(["密度"]);
   });
 });
+
+describe("細工したシートでも大きくならない", () => {
+  it("見出しだけが横に長く並ぶ疎なシートは、列とセルの上限で切る", () => {
+    const header: Record<number, string> = {};
+    for (let c = 1; c <= 5000; c++) header[c] = `h${c}`;
+    const rows: Record<number, Record<number, string>> = { 1: header };
+    for (let r = 2; r <= 2001; r++) rows[r] = { 1: `s${r}`, 2: "=A1|0" };
+    const t0 = Date.now();
+    const [p] = planWorkbook([sheet("big", rows)]);
+    expect(Date.now() - t0).toBeLessThan(3000);
+    expect(p.columns.length).toBeLessThanOrEqual(200);
+    expect(p.columns.length * p.cells.length).toBeLessThanOrEqual(200_000);
+    expect(p.truncated).toBe(true);
+  });
+
+  it("見えない文字を列名と値から除く", () => {
+    const [p] = planWorkbook([sheet("s‮1", { 1: { 1: "名​前", 2: "値" }, 2: { 1: "A\u{E0041}", 2: "=1|1" } })]);
+    expect(p.name).toBe("s 1");
+    expect(p.columns[0].name).toBe("名 前");
+    expect(p.cells[0][0]).toBe("A");
+  });
+});

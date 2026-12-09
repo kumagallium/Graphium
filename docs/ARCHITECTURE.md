@@ -3264,7 +3264,14 @@ Notes:
     columns of plain tables become the block's `targets` on apply, so the
     block writes them back (data-table columns are checked but never
     overwritten); a variable may not write a column the formulas read.
-    The card shows "N of M columns match" and the write-back list.
+    The card shows "N of M columns match" and the write-back list. A column
+    with no comparable rows never counts as a match, one column takes one
+    variable, and two tables with the same display name are refused (the
+    check would read one and write the other). The card's table names and
+    the "N of M" figure come from the saved proposal and are not checked
+    again on apply; what apply does enforce is that a block writes only
+    values computed by the formulas shown, into existing columns of plain
+    tables in the same note.
 - **Excel formulas into a note (`src/features/excel-calc/`).** The
   material menu's "Turn the calculations into a note" reads the `.xlsx`
   again with formulas (`workbook.ts`: cached values and formulas per cell,
@@ -3288,6 +3295,17 @@ Notes:
   editor is ready, asking the chat to turn the rules into calc blocks with
   `columns`. The CSV expansion of `.xlsx` is unchanged; it also stops
   reading furigana (`<rPh>`) into shared strings.
+  The workbook is untrusted input: only the workbook, its relationships,
+  shared strings and worksheet XML are unzipped (64 MB each at most); a
+  shared formula's master is cut to 4,000 characters before it is shifted
+  into each cell; the sheet-name part of the reference pattern is capped at
+  64 characters (unbounded, a long run of non-reference characters took
+  quadratic time); a table keeps at most 200 columns and 200,000 cells;
+  names, cells and the rules text are length-capped and stripped of
+  invisible characters (control, zero-width, bidi, tag characters) because
+  the note's text is what the chat reads. The question sent on open goes
+  without the user's MCP tools (`noMcp`), so instructions written in the
+  workbook can only lead to proposals the user applies.
 - **Agentic search in AI chat (experimental, off by default).** The
   retrieval above runs once, before the model starts. With
   `experimental.agenticSearch` on, Internal / External chats and the

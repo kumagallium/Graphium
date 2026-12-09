@@ -666,3 +666,44 @@ describe("計算の案を表の値と照らす（columns）", () => {
     expect(out).toMatch(/cannot also compute it/);
   });
 });
+
+describe("照合の穴をふさぐ", () => {
+  const cell = (text: string) => [{ type: "text", text, styles: {} }];
+  const table = (id: string, rows: string[][]) => ({
+    id,
+    type: "table",
+    props: {},
+    content: { type: "tableContent", rows: rows.map((r) => ({ cells: r.map(cell) })) },
+    children: [],
+  });
+  const start = async (tableMeta: Record<string, { caption: string }>, blocks: any[]) => {
+    files.set("n1", makeDoc("密度", []));
+    const doc = files.get("n1")!;
+    doc.pages[0] = { ...doc.pages[0], blocks: [para("a", "本文"), ...blocks], tableMeta: tableMeta as any };
+    const s = createEditToolSession({ currentNoteId: "n1" });
+    await s.execute("read_for_edit", { target: "this note" });
+    return s;
+  };
+
+  it("比べられる行が無い列は一致にしない。同じ列に 2 つの変数は向けられない", async () => {
+    const s = await start({ t1: { caption: "表" } }, [table("t1", [["x", "y"], ["1", ""], ["2", ""]])]);
+    const empty = await s.execute("propose_calc", { target: "this note", source: 'v = col("表", "x") * 9', columns: [{ variable: "v", table: "b2", column: "y" }] });
+    expect(empty).toMatch(/no values to compare with/);
+    const dup = await s.execute("propose_calc", {
+      target: "this note",
+      source: 'v = col("表", "x")\nw = col("表", "x")',
+      columns: [{ variable: "v", table: "b2", column: "y" }, { variable: "w", table: "b2", column: "y" }],
+    });
+    expect(dup).toMatch(/already given to another variable/);
+  });
+
+  it("同じ名前の表が 2 つあると照らさない。単引用符で読んだ列にも書き戻させない", async () => {
+    const s = await start({ t1: { caption: "表" }, t2: { caption: "表" } }, [
+      table("t1", [["x", "y"], ["1", "1"]]),
+      table("t2", [["x", "y"], ["1", "1"]]),
+    ]);
+    expect(await s.execute("propose_calc", { target: "this note", source: 'v = col("表", "x")', columns: [{ variable: "v", table: "b3", column: "y" }] })).toMatch(/two tables are named/);
+    const s2 = await start({ t1: { caption: "表" } }, [table("t1", [["x", "y"], ["1", "1"]])]);
+    expect(await s2.execute("propose_calc", { target: "this note", source: "v = col('表', 'y') * 1", columns: [{ variable: "v", table: "b2", column: "y" }] })).toMatch(/cannot also compute it/);
+  });
+});

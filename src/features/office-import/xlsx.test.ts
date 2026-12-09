@@ -421,3 +421,4 @@ describe("共有文字列のふりがな", () => {
     expect(parseSharedStrings(xml, new DOMParser())).toEqual(["試料名", "測定厚さ"]);
   });
 });
+

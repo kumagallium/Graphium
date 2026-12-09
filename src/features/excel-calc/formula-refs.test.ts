@@ -29,3 +29,12 @@ describe("式のセル参照", () => {
     expect([1, 26, 27, 28].map(indexToLetters)).toEqual(["A", "Z", "AA", "AB"]);
   });
 });
+
+describe("長い式でも時間が延びない", () => {
+  it("参照にならない文字が長く続く式も、すぐに終わる", () => {
+    const long = "あ".repeat(20_000) + "+A1";
+    const t0 = Date.now();
+    expect(toRowRelative(long, 1).endsWith("+A{r}")).toBe(true);
+    expect(Date.now() - t0).toBeLessThan(1000);
+  });
+});

@@ -18,6 +18,13 @@ import type { WorkbookCell, WorkbookSheet } from "./workbook";
 /** 1 つの表に入れる行の上限（研究室のテンプレートは小さい。大きな表はデータ表の取り込みで扱う） */
 export const MAX_PLAN_ROWS = 2_000;
 const MAX_HEADER_ROWS = 3;
+/** 1 つの表の列数・セル数の上限（細工した疎なシートで、巨大な表を作らせない） */
+export const MAX_PLAN_COLUMNS = 200;
+export const MAX_PLAN_CELLS = 200_000;
+/** 列名・セルの文字・AI に渡す規則の文の長さの上限 */
+const MAX_NAME_CHARS = 120;
+const MAX_CELL_CHARS = 2_000;
+const MAX_RULES_CHARS = 40_000;
 
 export type PlanColumn = {
   /** Excel の列の文字（A, B, …） */
@@ -54,18 +61,36 @@ export type PlanSheet = {
 
 const isUnitPart = (s: string) => /^[([（［].*[)\]）］]$/.test(s) || s === "-";
 const stripBrackets = (s: string) => s.replace(/^[([（［]\s*|\s*[)\]）］]$/g, "");
-const clean = (s: string) => s.replace(/[\r\n\t]+/g, " ").replace(/\s+/g, " ").trim();
+// 見えない文字（制御・ゼロ幅・双方向の制御・タグ文字）は除く。Excel の中身はノートの本文になり、
+// AI も読むので、見えない指示を紛れ込ませない
+const INVISIBLE = /[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]|[\u{E0000}-\u{E007F}]/gu;
+const clean = (s: string, max = MAX_CELL_CHARS) => s.slice(0, max * 4).replace(INVISIBLE, " ").replace(/\s+/g, " ").trim().slice(0, max);
 
 function cellAt(sheet: WorkbookSheet, row: number, col: number): WorkbookCell | undefined {
   return sheet.cells.get(row)?.get(col);
 }
 
+/**
+ * 見出しの段の、結合セルの索引（"行:列" → 結合の左上）。見出しの段に掛かる結合だけを、
+ * 列の上限の範囲で広げる（セルごとに全部の結合を探すと、結合と列の数の積の時間がかかる）
+ */
+function headerMergeIndex(sheet: WorkbookSheet, headerRows: number): Map<string, { row: number; col: number }> {
+  const index = new Map<string, { row: number; col: number }>();
+  for (const m of sheet.merges) {
+    if (m.r1 > headerRows) continue;
+    for (let r = m.r1; r <= Math.min(m.r2, headerRows); r++) {
+      for (let c = m.c1; c <= Math.min(m.c2, m.c1 + MAX_PLAN_COLUMNS * 4); c++) index.set(`${r}:${c}`, { row: m.r1, col: m.c1 });
+    }
+  }
+  return index;
+}
+
 /** 見出しのセルの文字。結合セルの中なら左上の文字 */
-function headerText(sheet: WorkbookSheet, row: number, col: number): string {
-  const merge = sheet.merges.find((m) => row >= m.r1 && row <= m.r2 && col >= m.c1 && col <= m.c2);
-  const cell = merge ? cellAt(sheet, merge.r1, merge.c1) : cellAt(sheet, row, col);
+function headerText(sheet: WorkbookSheet, merges: Map<string, { row: number; col: number }>, row: number, col: number): string {
+  const top = merges.get(`${row}:${col}`);
+  const cell = top ? cellAt(sheet, top.row, top.col) : cellAt(sheet, row, col);
   // 縦に結合した見出し（A1:A2 の「試料名」）は、2 段目でも同じ文字を返す。呼び出し側で重ねない
-  return clean(cell?.value ?? "");
+  return clean(cell?.value ?? "", MAX_NAME_CHARS);
 }
 
 /** 見出しの行数: 式が最初に現れる行より上。式が無ければ 1 行目と、その下の単位だけの行 */
@@ -138,26 +163,39 @@ export function planWorkbook(sheets: WorkbookSheet[]): PlanSheet[] {
 
 export function planSheet(sheet: WorkbookSheet, rows: number[] = candidateRows(sheet)): PlanSheet {
   const headerRows = headerRowCount(sheet);
-  const truncated = rows.length > MAX_PLAN_ROWS;
-  const excelRows = rows.slice(0, MAX_PLAN_ROWS);
+  let truncated = rows.length > MAX_PLAN_ROWS;
+  let excelRows = rows.slice(0, MAX_PLAN_ROWS);
+  const merges = headerMergeIndex(sheet, headerRows);
+  // データの行に中身のある列（列ごとに全部の行を見ると、列と行の数の積の時間がかかる）
+  const usedCols = new Set<number>();
+  for (const r of excelRows) {
+    for (const [c, cell] of sheet.cells.get(r) ?? []) if (cell.formula || cell.value.trim() !== "") usedCols.add(c);
+  }
 
   // 列: 見出しか、データの行に中身のある列だけ
   const raw: { col: number; name: string; unit: string }[] = [];
   for (let c = 1; c <= sheet.maxCol; c++) {
     const parts: string[] = [];
     let unit = "";
+    if (raw.length >= MAX_PLAN_COLUMNS) {
+      truncated = true;
+      break;
+    }
     for (let r = 1; r <= headerRows; r++) {
-      const text = headerText(sheet, r, c);
+      const text = headerText(sheet, merges, r, c);
       if (!text || parts.includes(text)) continue;
       if (isUnitPart(text)) unit = stripBrackets(text);
       else parts.push(text);
     }
-    const used = excelRows.some((r) => {
-      const cell = cellAt(sheet, r, c);
-      return !!cell && (!!cell.formula || cell.value.trim() !== "");
-    });
+    const used = usedCols.has(c);
     if (parts.length === 0 && !unit && !used) continue;
-    raw.push({ col: c, name: parts.join(" ") || indexToLetters(c), unit });
+    raw.push({ col: c, name: clean(parts.join(" "), MAX_NAME_CHARS) || indexToLetters(c), unit: clean(unit, MAX_NAME_CHARS) });
+  }
+  // 表のセル数の上限: 列が多ければ行を減らす
+  const maxRows = Math.max(1, Math.floor(MAX_PLAN_CELLS / Math.max(1, raw.length)));
+  if (excelRows.length > maxRows) {
+    excelRows = excelRows.slice(0, maxRows);
+    truncated = true;
   }
   // 同じ名前の列を分ける: 単位が違えば単位で、同じなら番号で
   const count = new Map<string, number>();
@@ -188,7 +226,9 @@ export function planSheet(sheet: WorkbookSheet, rows: number[] = candidateRows(s
       if (!f) return;
       for (const s of referencedSheets(f)) if (s !== sheet.name) reads.add(s);
       const shape = toRowRelative(f, er);
-      shapes.set(shape, [...(shapes.get(shape) ?? []), i + 1]);
+      const list = shapes.get(shape);
+      if (list) list.push(i + 1);
+      else shapes.set(shape, [i + 1]);
     });
     const col: PlanColumn = { letter: indexToLetters(r.col), name: r.name, unit: r.unit };
     if (shapes.size > 0) {
@@ -207,7 +247,7 @@ export function planSheet(sheet: WorkbookSheet, rows: number[] = candidateRows(s
     const cell = cellAt(sheet, er, r.col);
     return cell && !cell.error ? displayValue(cell.value) : "";
   }));
-  return { name: sheet.name, columns, excelRows, cells, readsSheets: [...reads], ...(truncated || sheet.truncated ? { truncated: true } : {}) };
+  return { name: clean(sheet.name, MAX_NAME_CHARS) || "Sheet", columns, excelRows, cells, readsSheets: [...reads], ...(truncated || sheet.truncated ? { truncated: true } : {}) };
 }
 
 /**
@@ -252,5 +292,6 @@ export function describePlanForAi(sheets: PlanSheet[]): string {
       }
     }
   }
-  return out.join("\n");
+  const text = out.join("\n");
+  return text.length > MAX_RULES_CHARS ? `${text.slice(0, MAX_RULES_CHARS)}\n…` : text;
 }

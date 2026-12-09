@@ -294,6 +294,14 @@ export function createEditToolSession(opts: {
       // 式が読んでいる列へは書き戻さない（読んだ値を書き換え、次の計算でまた読む循環になる）
       const reads = calcReadsColumn(source, table, column);
       if (reads) return `Error: columns #${i + 1}: the formulas read ${JSON.stringify(textForAi(column, 80))} of ${JSON.stringify(textForAi(table, 80))}, so they cannot also compute it. Compute it from the input columns instead.`;
+      // 同じ名前の表が 2 つあると、照らす相手（文書順で先の表）と書き戻す先がずれる
+      if ([...tableNames.values()].filter((n) => n === table).length > 1) {
+        return `Error: columns #${i + 1}: two tables are named ${JSON.stringify(textForAi(table, 80))}. Ask the user to rename one of them first.`;
+      }
+      // 1 つの列には 1 つの変数だけ（2 つが交互に書き換え続けないように）
+      if (checks.some((x) => x.tableBlockId === info.id && x.column === column)) {
+        return `Error: columns #${i + 1}: ${JSON.stringify(textForAi(column, 80))} is already given to another variable.`;
+      }
       checks.push({ variable, table, column, tableBlockId: info.id, writable: live.type === "table" });
     }
 

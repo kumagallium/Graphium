@@ -43,6 +43,8 @@ export type WorkbookSheet = {
 const MAX_SHEETS = 32;
 const MAX_CELLS_PER_SHEET = 200_000;
 const MAX_FORMULA_CHARS = 4_000;
+/** 展開する 1 つの XML の大きさの上限 */
+const MAX_ENTRY_BYTES = 64 * 1024 * 1024;
 
 function readSheet(name: string, xml: string, parser: DOMParser, sharedStrings: string[]): WorkbookSheet {
   const doc = parser.parseFromString(xml, "application/xml");
@@ -82,7 +84,8 @@ function readSheet(name: string, xml: string, parser: DOMParser, sharedStrings: 
         const text = (fEl.textContent ?? "").trim();
         const si = fEl.getAttribute("si");
         if (fEl.getAttribute("t") === "shared" && si !== null) {
-          if (text) masters.set(si, { row: pos.row, col: pos.col, text });
+          // 元の式も、保存の時点で長さを切る（子のセルごとに全文を走査するため）
+          if (text) masters.set(si, { row: pos.row, col: pos.col, text: text.slice(0, MAX_FORMULA_CHARS) });
           else pending.push({ row: pos.row, col: pos.col, si });
         }
         if (text) cell.formula = text.slice(0, MAX_FORMULA_CHARS);
@@ -114,7 +117,12 @@ function readSheet(name: string, xml: string, parser: DOMParser, sharedStrings: 
 
 /** .xlsx を読み、シートごとに値と式を返す */
 export function readWorkbookWithFormulas(bytes: Uint8Array): { sheets: WorkbookSheet[]; truncated?: boolean } {
-  const entries = unzipSync(bytes);
+  // 要る XML だけを展開する（画像・埋め込みは読まない）。1 つが大きすぎるものは展開しない（zip 爆弾）
+  const entries = unzipSync(bytes, {
+    filter: (f) =>
+      f.originalSize <= MAX_ENTRY_BYTES &&
+      (f.name === "xl/workbook.xml" || f.name === "xl/_rels/workbook.xml.rels" || f.name === "xl/sharedStrings.xml" || /^xl\/worksheets\/[^/]+\.xml$/.test(f.name)),
+  });
   const parser = new DOMParser();
   const workbookXml = textOf(entries, "xl/workbook.xml");
   const relsXml = textOf(entries, "xl/_rels/workbook.xml.rels");

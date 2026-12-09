@@ -84,7 +84,8 @@ export function parseSharedStrings(xml: string, parser: DOMParser): string[] {
     // <si><t>text</t></si>（単純）と <si><r><t>run1</t></r><r><t>run2</t></r></si>（リッチテキスト）の両方を拾う。
     // ふりがな（<rPh><t>シリョウメイ</t></rPh>）は本文ではないので除く。日本語の Excel は見出しによく付いていて、
     // 拾うと「試料名シリョウメイ」のような列名になる
-    const texts = Array.from(si.getElementsByTagName("t")).filter((t) => t.parentElement?.tagName !== "rPh");
+    // 名前空間の接頭辞（x:rPh）が付いたファイルもあるので、localName で見る
+    const texts = Array.from(si.getElementsByTagName("t")).filter((t) => t.parentElement?.localName !== "rPh");
     return texts.map((t) => t.textContent ?? "").join("");
   });
 }
