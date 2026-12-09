@@ -443,6 +443,32 @@ type GraphiumPage = {
                                      // block, are ignored by every reader and are not
                                      // written on save.
 
+  // ── image annotations ───────────────────────────────
+  imageAnnotations?: Record<string, ImageAnnotation[]>;
+                                     // blockId → text, arrows, rectangles and ellipses
+                                     // drawn over a standard `image` block. The image
+                                     // itself is never changed. Same annotation-layer
+                                     // approach as mediaOcr. Every coordinate is a
+                                     // fraction (0–1) of the displayed image box, so
+                                     // annotations keep their place when the image is
+                                     // resized. Each item is one of
+                                     //   { kind: "text", x, y, text, size: "s"|"m"|"l" }
+                                     //   { kind: "arrow", x1, y1, x2, y2 }
+                                     //   { kind: "rect" | "ellipse", x, y, w, h }
+                                     // plus `id` and `color` ("vermillion" | "orange"
+                                     // | "blue" | "green" | "black" | "white" — the
+                                     // Okabe–Ito colorblind-safe palette; unknown values
+                                     // read as "vermillion"). Readers pass the value
+                                     // through `sanitizeAnnotations` (shared notes come
+                                     // from other people): malformed items are dropped,
+                                     // coordinates clamped to 0–1, text cut at 500
+                                     // characters and 20 lines, at most 200 items per
+                                     // image and 2000 per note. Entries
+                                     // whose block no longer exists or is no longer an
+                                     // `image` block are not written on save. Not yet
+                                     // included in print / PDF / Word / Markdown export
+                                     // or in search.
+
   // ── lineage ─────────────────────────────────────────
   derivedFromPageId?: string;
   derivedFromBlockId?: string;

@@ -536,6 +536,23 @@ AI answers sometimes come with a small screen written in HTML: a unit converter,
 
 <Badge type="tip" text="Added in v0.84.0 (2026-09-30)" /> A newly inserted image is kept to about half the window height, keeping its proportions, so a single tall or square picture never pushes the text around it off screen. A tall image therefore appears narrower than the text column. Hover an image and drag the handle on its left or right edge to resize it: once you have set a size yourself, the height limit no longer applies and you can enlarge the image up to the full width of the text. When a note is printed or saved as PDF, images are limited to a fixed height that fits the page instead.
 
+### Annotating an image {#annotating-an-image}
+
+You can draw text, arrows, rectangles and ellipses on top of an image — to point at a particular grain in a photo or a particular peak in a figure.
+
+1. Select the image and press **Annotate** (the pencil icon) in the toolbar.
+2. Pick a tool and a color in the small toolbar above the image, then drag over the image. For text, click where it should go, type, and press Enter.
+3. Click anything you have drawn to select it. Drag to move it, drag a corner handle to resize it, and press Delete to remove it.
+4. Press **Done** (the check icon), or Esc twice, to finish.
+
+![The annotation toolbar (select, text, arrow, rectangle, ellipse, six colors, delete, Done) above a photo of a bread crumb. A vermillion arrow labelled "Large air pocket" points at the biggest air pocket, an orange ellipse circles another one, and a white rectangle labelled "Crust" marks the thick crust.](/screenshots/image-annotations.png)
+
+Lines are thin and drawn without outlines, so the result can go straight into a paper figure. The six colors — vermillion, orange, blue, bluish green, black and white — come from the Okabe–Ito palette, which stays distinguishable for readers with color vision deficiencies. Use white on dark images.
+
+The image itself is not changed: the annotations are saved in the note, separately from the image. Their positions are kept as fractions of the image's size, so they stay in place when you resize the image. To change them later, select the image again and press **Edit annotations**.
+
+For now, annotations are not included when you print the note or export it to PDF, Word or other formats, and note search does not look at them.
+
 ## Templates
 
 **Template** opens the **Insert Template** modal with two built-in layouts:
