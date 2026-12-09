@@ -10,7 +10,7 @@
 //  3. 保存されるスキーマが標準と同一。ここが変わると、このビルドで書いたノートが
 //     古いビルドで開けなくなる（またはその逆）。
 
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vitest";
 import {
   BlockNoteEditor,
   BlockNoteSchema,
@@ -507,6 +507,20 @@ describe("登録（base/editor.tsx の schema に注ぐ）", () => {
   // （SandboxEditor）を実際にマウントして、渡していないのにゲートが効いていることを見る。
   // editor.tsx から `...gatedMediaSpecs` を外すと、標準の image spec が描画に戻って
   // 1 つ目が赤くなる。
+
+  // 実物のエディタ（BlockNote 一式）の初回 import は重い。テスト本体の 5 秒の枠に乗せると、
+  // マシンが混んでいるときに最初のテストだけ打ち切られるので、準備として先に読み込んでおく
+  // （モジュールはキャッシュされ、mountSandbox の import はすぐ返る）
+  beforeAll(async () => {
+    await Promise.all([
+      import("@testing-library/react"),
+      import("../../i18n"),
+      import("../../base/editor"),
+      import("../../features/ai-assistant/store"),
+      import("../../features/context-label/store"),
+      import("../../features/block-link/store"),
+    ]);
+  }, 60_000);
 
   // この describe だけ実物のエディタを React ごとマウントするので、その後片付け。
   // 言語も戻す（モジュールスコープの値なのでファイル内の他のテストに残る）。
