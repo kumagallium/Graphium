@@ -106,6 +106,17 @@ Word files get extra care: the built-in preview converts formats browsers cannot
 
 PowerPoint and Excel files brought in through the intake sheet (below) get their own treatment too: a `.pptx` keeps its slide text searchable and pulls its embedded pictures out as image materials, and a `.xlsx` turns each sheet into its own CSV data material (named `<workbook> / <sheet>.csv`) so it flows through the same table import as any other delimited data. <Badge type="tip" text="Added in v0.65.0 (2026-09-08)" /> A `.pptx` or `.xlsx` already sitting in your library that hasn't been expanded yet can still be expanded later from the material menu (**Extract slides and images** / **Turn sheets into tables**). <Badge type="tip" text="Added in v0.66.0 (2026-09-08)" />
 
+### Turning an Excel file's calculations into a note {#excel-calculations-to-a-note}
+
+An `.xlsx` that calculates with formulas — like the template a lab has passed down for years — can become a note, calculations included. Choose **Turn the calculations into a note** from the Excel material's menu.
+
+- Each sheet becomes a table named after the sheet. Two header rows (Thickness with 1–5 underneath, and units such as "(mm)") become column names like "Thickness 1" and a unit
+- Sheets that read each other by row keep their tables' rows lined up
+- At the end of the note, **Excel formulas (as imported)** keeps each column's formula (formulas copied down a column are shown once; rows with a different formula are listed)
+- If AI is set up, the chat goes on to suggest calculation blocks for those formulas (see [Asking for a calculation](/ai-chat-and-ask#asking-for-a-calculation)). Each suggestion is checked against the values Excel saved, and for the columns that match, the block writes its results back to that column when you apply it. Add a row to a table and it is calculated too
+
+For an `.xlsx` without formulas, the menu says there is nothing to turn into calculations.
+
 ## Bring in what you already have <Badge type="tip" text="Added in v0.63.0 (2026-09-08)" />
 
 There are four ways in: **Bring in** in the sidebar, the **Bring in files** chip at the top of an empty note, the empty-state receptacle in the note list and material gallery, or dropping a folder or files anywhere in the window (a banner appears while you drag). The intake screen has two tabs, **Files** and **AI conversations**; this section is about **Files**, and the other tab is described in [Bring in AI conversations](#bring-in-ai-conversations).

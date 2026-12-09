@@ -80,7 +80,7 @@ export function EditProposalList({
   };
 
   return (
-    <div className="mt-2 space-y-2">
+    <div className="mt-2 w-full min-w-0 max-w-full space-y-2">
       {proposals.map((p) => {
         const appliedIds = p.changes.filter((c) => statuses[c.id] === "applied").map((c) => c.id);
         return (

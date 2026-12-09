@@ -132,6 +132,38 @@ function isBlankValue(v: unknown): boolean {
 }
 
 /**
+ * 行ごとに、いくつかの列（またはスカラー）をまとめる関数。`rowmean(col(…,"1回目"), col(…,"2回目"), …)`。
+ * 測定を数回くり返して横に並べた表（Excel なら =AVERAGE(C3:G3) を下へコピーする形）のため。
+ * 空欄（NaN）は飛ばす。Excel の AVERAGE と同じく、5 回中 2 回しか測っていない行は 2 回の平均になる。
+ * 全部が空欄の行は NaN（空欄）のまま。長さの違う列は、短い列の足りない行を空欄として扱う
+ */
+function rowwiseOf(math: Awaited<ReturnType<typeof loadMathJs>>, kind: "mean" | "sum") {
+  return (...cols: unknown[]): unknown[] => {
+    if (cols.length === 0) throw new Error(`row${kind}: give one or more columns`);
+    const arrays = cols.map((c) => {
+      const plain = math.isMatrix(c) ? (c as { toArray: () => unknown[] }).toArray() : c;
+      if (Array.isArray(plain) && plain.some(Array.isArray)) throw new Error(`row${kind}: columns must be one-dimensional`);
+      return Array.isArray(plain) ? plain : null;
+    });
+    const length = Math.max(0, ...arrays.map((a) => a?.length ?? 0));
+    const out: unknown[] = [];
+    for (let i = 0; i < length; i++) {
+      const values = cols
+        .map((c, k) => (arrays[k] ? arrays[k]![i] : c))
+        .filter((v) => v !== undefined && !isBlankValue(v));
+      if (values.length === 0) {
+        out.push(NaN);
+        continue;
+      }
+      // 先頭の値から足し始める（0 から始めると、単位付きの値に素の 0 を足せない）
+      const sum = values.slice(1).reduce((acc: unknown, v) => math.add(acc as never, v as never), values[0] as unknown);
+      out.push(kind === "sum" ? sum : math.divide(sum as never, values.length));
+    }
+    return out;
+  };
+}
+
+/**
  * 空欄を飛ばして集計する関数。列の空欄は NaN で行の位置を保っているので、
  * そのままでは `sum` が NaN になる。表計算ソフトの SUM と同じく空欄は無いものとして扱う。
  * 一覧に無い関数（cumsum など）は NaN がそのまま伝わる — 黙って詰めると行がずれるので、
@@ -428,6 +460,9 @@ export async function evaluateSource(
   }
   // スコープに置いた名前は mathjs の同名関数より先に引かれる
   for (const name of AGGREGATES) scope.set(name, skipBlanksIn(math, name));
+  // 行ごとの平均・合計（Excel の AVERAGE(C3:G3) / SUM(C3:G3) にあたる）。空欄は飛ばす
+  scope.set("rowmean", rowwiseOf(math, "mean"));
+  scope.set("rowsum", rowwiseOf(math, "sum"));
   // 測定点の違う物性値を揃えるための多項式フィット。mathjs には無いので自前で足す
   // （詳細と設計の決め事は fit.ts）。表があってもなくても使えるようスコープ外に置く
   const fit = createFitFunctions(unitAdapterFor(math));

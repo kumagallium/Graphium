@@ -641,6 +641,15 @@ export const ko: Record<string, string> = {
   "calc.fnGroup.syntax": "문법",
   "calc.tooManyValues": "{name}(으)로 만드는 값이 너무 많습니다({max}개까지)",
   "calc.resultCount": "{n}개",
+  "excelCalc.intro": "Excel \"{name}\"에서 가져왔습니다. 시트별 표와 Excel에서 쓰던 수식이 있습니다.",
+  "excelCalc.truncated": "앞의 {n}행만 가져왔습니다.",
+  "excelCalc.formulasHeading": "Excel 수식(가져올 때)",
+  "excelCalc.formulasNote": "A, B … 는 Excel의 열이며, 이 노트의 열 이름과 나란히 적었습니다. {r}은 같은 행을 뜻합니다.",
+  "excelCalc.chatPrompt": "이 노트는 Excel에서 만들었습니다. \"Excel 수식(가져올 때)\"에 있는 수식을 이 노트의 표를 읽는 계산 블록으로 만들어 주세요. Excel이 계산하던 열은 propose_calc의 columns로 그 열을 계산하는 변수를 지정해 주세요(Excel이 저장한 값과 대조하고, 맞으면 그 열에 다시 씁니다).",
+  "excelCalc.menu": "계산을 노트로 만들기",
+  "excelCalc.running": "수식을 읽는 중…",
+  "excelCalc.noFormulas": "이 파일에는 계산으로 만들 수식이 없습니다.",
+  "excelCalc.failed": "이 파일의 수식을 읽지 못했습니다.",
   "calc.deniedFunction": "{name}은(는) 계산에서 사용할 수 없습니다",
   "calc.fn.col.sig": "col(\"table\", \"column\")",  // 영어 유지
   "calc.fn.col.desc": "이름을 붙인 표의 열 하나 읽기",
@@ -660,6 +669,10 @@ export const ko: Record<string, string> = {
   "calc.fn.std.desc": "표준편차(표본)",
   "calc.fn.count.sig": "count(column)",  // 영어 유지
   "calc.fn.count.desc": "값의 개수",
+  "calc.fn.rowmean.sig": "rowmean(column, column, …)",  // 영어 유지
+  "calc.fn.rowmean.desc": "행별 평균(빈칸은 건너뜀)",
+  "calc.fn.rowsum.sig": "rowsum(column, column, …)",  // 영어 유지
+  "calc.fn.rowsum.desc": "행별 합계(빈칸은 건너뜀)",
   "calc.fn.round.sig": "round(x, digits)",  // 영어 유지
   "calc.fn.round.desc": "지정한 소수 자릿수로 반올림",
   "calc.fn.sqrt.sig": "sqrt(x)",  // 영어 유지
@@ -1607,6 +1620,11 @@ export const ko: Record<string, string> = {
   "editProposal.statusStale": "제안 뒤에 본문이 바뀌어 반영할 수 없습니다",
   "editProposal.statusFailed": "반영하지 못했습니다",
   "editProposal.statusBusy": "열려 있는 사이드 피크나 다른 창의 편집이 아직 저장되지 않았습니다. 저장된 뒤 다시 눌러 주세요",
+  "editProposal.opNewCalc": "계산 추가",
+  "editProposal.opCalc": "계산 수식",
+  "editProposal.newCalcAfterTable": "읽는 표 바로 뒤에",
+  "editProposal.calcCheck": "표의 값과 일치: {total}열 중 {matched}열",
+  "editProposal.calcWriteTo": "다시 쓸 열",
   "settings.mcp.connect.title": "무엇을 연결하시겠습니까?",
   "settings.mcp.connect.pick": "설정",
   "settings.mcp.connect.searchTitle": "공식 목록에서 찾기",

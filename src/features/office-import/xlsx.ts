@@ -28,7 +28,7 @@ export type XlsxReadResult = {
   truncated?: boolean;
 };
 
-function textOf(entries: Record<string, Uint8Array>, path: string): string | null {
+export function textOf(entries: Record<string, Uint8Array>, path: string): string | null {
   const raw = entries[path];
   if (!raw) return null;
   return new TextDecoder().decode(raw);
@@ -49,7 +49,7 @@ const MAX_SHEETS = 64;
 const MAX_BOOK_PADDING = 2_000_000;
 
 /** 列文字（A, B, ..., Z, AA, ...）を 1 始まりの列番号に変換する */
-function columnLettersToIndex(letters: string): number {
+export function columnLettersToIndex(letters: string): number {
   let index = 0;
   for (let i = 0; i < letters.length; i++) {
     index = index * 26 + (letters.charCodeAt(i) - 64);
@@ -58,7 +58,7 @@ function columnLettersToIndex(letters: string): number {
 }
 
 /** セル参照（例: "AB12"）を { col, row } に分解する */
-function parseCellRef(ref: string): { col: number; row: number } | null {
+export function parseCellRef(ref: string): { col: number; row: number } | null {
   // 列文字は 3 桁（XFD）まで。長い列文字で桁あふれさせる細工を弾く
   const m = ref.match(/^([A-Za-z]{1,3})(\d{1,7})$/);
   if (!m) return null;
@@ -77,18 +77,20 @@ function escapeCsvField(value: string): string {
 }
 
 /** xl/sharedStrings.xml の <si> ごとにテキストを連結した配列を作る（インデックス = si の出現順） */
-function parseSharedStrings(xml: string, parser: DOMParser): string[] {
+export function parseSharedStrings(xml: string, parser: DOMParser): string[] {
   const doc = parser.parseFromString(xml, "application/xml");
   const sis = Array.from(doc.getElementsByTagName("si"));
   return sis.map((si) => {
-    // <si><t>text</t></si>（単純）と <si><r><t>run1</t></r><r><t>run2</t></r></si>（リッチテキスト）の両方を拾う
-    const texts = Array.from(si.getElementsByTagName("t"));
+    // <si><t>text</t></si>（単純）と <si><r><t>run1</t></r><r><t>run2</t></r></si>（リッチテキスト）の両方を拾う。
+    // ふりがな（<rPh><t>シリョウメイ</t></rPh>）は本文ではないので除く。日本語の Excel は見出しによく付いていて、
+    // 拾うと「試料名シリョウメイ」のような列名になる
+    const texts = Array.from(si.getElementsByTagName("t")).filter((t) => t.parentElement?.tagName !== "rPh");
     return texts.map((t) => t.textContent ?? "").join("");
   });
 }
 
 /** workbook.xml のシート順（name, r:id）を読む */
-function parseWorkbookSheets(xml: string, parser: DOMParser): { name: string; rId: string }[] {
+export function parseWorkbookSheets(xml: string, parser: DOMParser): { name: string; rId: string }[] {
   const doc = parser.parseFromString(xml, "application/xml");
   const sheetEls = Array.from(doc.getElementsByTagName("sheet"));
   return sheetEls.map((el) => {
@@ -106,7 +108,7 @@ function parseWorkbookSheets(xml: string, parser: DOMParser): { name: string; rI
 }
 
 /** workbook.xml.rels の rId → ターゲットパス（"worksheets/sheetN.xml"） */
-function parseWorkbookRels(xml: string, parser: DOMParser): Map<string, string> {
+export function parseWorkbookRels(xml: string, parser: DOMParser): Map<string, string> {
   const doc = parser.parseFromString(xml, "application/xml");
   const map = new Map<string, string>();
   for (const rel of Array.from(doc.getElementsByTagName("Relationship"))) {

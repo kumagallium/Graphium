@@ -17,7 +17,12 @@ import {
   calcTableNames,
   checkCalcSource,
   cleanCalcName,
+  calcReadsColumn,
+  compareCalcColumns,
+  describeMismatches,
   textForAi,
+  type CalcColumnCheck,
+  type CalcWriteTo,
   describeCalcTrial,
   normalizeCalcSource,
   serializeCalcRewrite,
@@ -270,8 +275,30 @@ export function createEditToolSession(opts: {
       }
     }
 
+    // 照らす列（columns）: 変数と、同じ値を持つはずの表の列。ふつうの表なら反映でその列へ書き戻す
+    const tableNames = calcTableNames(blocks, captions);
+    const checks: (CalcColumnCheck & { tableBlockId: string; writable: boolean })[] = [];
+    const rawColumns = Array.isArray(input.columns) ? input.columns : [];
+    if (rawColumns.length > 60) return "Error: at most 60 columns.";
+    for (const [i, item] of rawColumns.entries()) {
+      const c = (item ?? {}) as Record<string, unknown>;
+      const variable = typeof c.variable === "string" ? c.variable.trim() : "";
+      if (!/^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(variable)) return `Error: columns #${i + 1}: variable must be a variable name assigned in the formulas.`;
+      const handle = clean(c.table);
+      const info = state.blocks.get(handle);
+      if (!info || info.table === undefined) return `Error: columns #${i + 1}: "${safeHandle(handle)}" is not a table from ${READ_FOR_EDIT_TOOL}.`;
+      const live = findBlockById(blocks, info.id);
+      const table = tableNames.get(info.id);
+      const column = typeof c.column === "string" ? c.column : "";
+      if (!live || !table || !column) return `Error: columns #${i + 1}: table or column is missing.`;
+      // 式が読んでいる列へは書き戻さない（読んだ値を書き換え、次の計算でまた読む循環になる）
+      const reads = calcReadsColumn(source, table, column);
+      if (reads) return `Error: columns #${i + 1}: the formulas read ${JSON.stringify(textForAi(column, 80))} of ${JSON.stringify(textForAi(table, 80))}, so they cannot also compute it. Compute it from the input columns instead.`;
+      checks.push({ variable, table, column, tableBlockId: info.id, writable: live.type === "table" });
+    }
+
     // 今の表で一度評価する。エラーの行があれば案は出さず、直させる
-    const trial = await trialEvaluateCalc(source, blocks, captions);
+    const trial = await trialEvaluateCalc(source, blocks, captions, undefined, undefined, checks.map((c) => c.variable));
     const results = describeCalcTrial(source, trial);
     if (trial.errors.length > 0) {
       const names = [...new Set(calcTableNames(blocks, captions).values())].slice(0, 20).map((n) => JSON.stringify(textForAi(n, 80))).join(", ");
@@ -282,6 +309,26 @@ export function createEditToolSession(opts: {
         (results ? `\nAll lines:\n${results}` : "")
       );
     }
+
+    // 表の値（Excel が計算して保存した値）と照らす。合わなければ、訳を直させる。
+    // 元のデータのせい（打ち間違いのセルなど）で合わない行は、mismatchNote に理由を書けば通す（カードに出す）
+    const { matched, mismatches } = compareCalcColumns(trial, checks);
+    const mismatchNote = typeof input.mismatchNote === "string" ? textForAi(input.mismatchNote, 300) : "";
+    if (mismatches.length > 0 && !mismatchNote) {
+      return (
+        `Error: ${mismatches.length} of ${checks.length} columns do not match the values in the table, so nothing was proposed:\n` +
+        describeMismatches(mismatches) +
+        `\nFix the formulas so they reproduce those values (check which input column each step reads, and the units). ` +
+        `If a row differs only because of the data itself (for example a mistyped cell), call ${PROPOSE_CALC_TOOL} again with mismatchNote explaining it.` +
+        (results ? `\nAll lines:\n${results}` : "")
+      );
+    }
+    const check = checks.length > 0 ? { matched: matched.length, total: checks.length, ...(mismatchNote && mismatches.length > 0 ? { note: mismatchNote } : {}) } : null;
+    // 書き戻すのは、合った列のうち、ふつうの表の列だけ（データ表の素材の列は書き換えない）
+    const matchedKeys = new Set(matched.map((m) => `${m.variable}\u0000${m.table}\u0000${m.column}`));
+    const writeTo: CalcWriteTo[] = checks
+      .filter((c) => c.writable && matchedKeys.has(`${c.variable}\u0000${c.table}\u0000${c.column}`))
+      .map((c) => ({ variable: c.variable, tableBlockId: c.tableBlockId, column: c.column, tableName: c.table }));
 
     const prevCount = (proposals.get(keyOf(target))?.changes ?? []).length;
     if (prevCount >= MAX_CHANGES) return `Error: at most ${MAX_CHANGES} changes per answer.`;
@@ -322,7 +369,10 @@ export function createEditToolSession(opts: {
         op: "block",
         blockId: anchor.id,
         before: anchor.markdown,
-        after: serializeNewBlock({ type: CALC_BLOCK_TYPE, props: { source, ...(name ? { name } : {}), tables: tableIds } }),
+        after: serializeNewBlock({
+          type: CALC_BLOCK_TYPE,
+          props: { source, ...(name ? { name } : {}), tables: tableIds, ...(writeTo.length > 0 ? { writeTo } : {}), ...(check ? { check } : {}) },
+        }),
       };
     }
     // 同じブロック（書き直し）・同じ場所（新規）への計算の案を出し直したときは、前の案を置き換える
@@ -340,6 +390,10 @@ export function createEditToolSession(opts: {
     return (
       `Proposed ${existing ? "new formulas for the calc block" : "a new calc block"} in "${target.title}". Nothing has been changed yet: ` +
       "the user sees the formulas as a card under your answer and chooses whether to apply them. " +
+      (check
+        ? `Checked against the table: ${check.matched} of ${check.total} columns match` +
+          (writeTo.length > 0 && !existing ? `; on apply, the block writes ${writeTo.length} of them back to their columns. ` : ". ")
+        : "") +
       `Results with the note's current tables:\n${results || "  (no values)"}`
     );
   };

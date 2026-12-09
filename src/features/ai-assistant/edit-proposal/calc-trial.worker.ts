@@ -5,14 +5,16 @@
 import { evaluateSource, type CalcLineResult } from "../../../blocks/calc/engine";
 import type { TableColumnsIndex, TableRowNamesIndex } from "../../table-meta/types";
 
-export type CalcTrialRequest = { source: string; tables: TableColumnsIndex; rowNames: TableRowNamesIndex };
+export type CalcTrialRequest = { source: string; tables: TableColumnsIndex; rowNames: TableRowNamesIndex; exportNames: string[] };
+export type CalcTrialResponse = { lines: CalcLineResult[]; exports: Record<string, string[]> } | null;
 
 self.onmessage = async (ev: MessageEvent<CalcTrialRequest>) => {
-  let lines: CalcLineResult[] | null = null;
+  let out: CalcTrialResponse = null;
   try {
-    lines = (await evaluateSource(ev.data.source, ev.data.tables, undefined, ev.data.rowNames)).lines;
+    const r = await evaluateSource(ev.data.source, ev.data.tables, ev.data.exportNames, ev.data.rowNames);
+    out = { lines: r.lines, exports: r.exports };
   } catch {
-    lines = null;
+    out = null;
   }
-  (self as unknown as Worker).postMessage(lines);
+  (self as unknown as Worker).postMessage(out);
 };

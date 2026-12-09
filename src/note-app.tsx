@@ -719,6 +719,8 @@ import { setImagePeekCallback } from "./blocks/image-peek";
 import { useT, t as tStatic, getLocale, getGenerationLanguage } from "./i18n";
 import { toGenerationLanguage } from "./lib/language";
 import { readAppDataFile, writeAppDataFile } from "./lib/storage/app-data-file";
+import { queueNoteChat, takeNoteChat } from "./features/excel-calc/pending-chat";
+import type { ExcelToCalcResult } from "./features/excel-calc/types";
 import { ensureAgentConfigured, localizeAiError, AI_NOT_CONFIGURED_EVENT, EMBEDDING_FAILED_EVENT, COPILOT_AUTH_EXPIRED_EVENT, CHATGPT_AUTH_EXPIRED_EVENT, CHATGPT_LIMIT_REACHED_EVENT } from "./lib/ai-error";
 import { isAbortError } from "./lib/abort-error";
 import { isBlankText, visibleTextLength } from "./lib/blank-text";
@@ -6410,6 +6412,18 @@ function NoteEditorInner({
         .catch(() => resolve(null));
     });
   }, []);
+
+  // 素材の画面で作ったノート（「計算をノートにする」）が、開いたら一度だけチャットに送る質問。
+  // エディタの準備ができてから送る（本文がエディタに入る前に送ると、AI に表が渡らない）
+  useEffect(() => {
+    const noteId = docKey ?? fileId;
+    if (!mainEditor || !noteId) return;
+    const question = takeNoteChat(noteId);
+    if (!question || !isAgentConfigured()) return;
+    const h = composerHandlersRef.current;
+    h.setRightTab("chat");
+    void h.handleAiChatSubmit(question, undefined, undefined, undefined, { freshChat: true });
+  }, [mainEditor, docKey, fileId]);
 
   useEffect(() => {
     if (!composerSubmitRef) return;
@@ -13177,6 +13191,37 @@ export function NoteApp() {
     [expandOfficeBytes],
   );
 
+  // 「計算をノートにする」: Excel 素材の式を読み、シートごとの表と式の規則のノートを作って開く。
+  // AI が使えれば、そのノートのチャットに「式を計算ブロックにして」を一度だけ送る（pending-chat）。
+  // 計算ブロックは Excel の計算済みの値と照らしてから表へ書き戻す（propose_calc の columns）
+  const handleExcelToCalcNote = useCallback(
+    async (entry: MediaIndexEntry): Promise<ExcelToCalcResult> => {
+      try {
+        const provider = getActiveProvider();
+        const fileId = provider.extractFileId(entry.url) ?? entry.fileId;
+        const blobUrl = await provider.getMediaBlobUrl(fileId);
+        const bytes = new Uint8Array(await (await fetch(blobUrl)).arrayBuffer());
+        const [{ readWorkbookWithFormulas }, { planWorkbook, hasFormulas }, { buildCalcNoteDocument }] = await Promise.all([
+          import("./features/excel-calc/workbook"),
+          import("./features/excel-calc/plan"),
+          import("./features/excel-calc/note"),
+        ]);
+        const plans = planWorkbook(readWorkbookWithFormulas(bytes).sheets);
+        if (!hasFormulas(plans)) return { ok: false, reason: "noFormulas" };
+        const title = entry.name.replace(/\.xlsx$/i, "");
+        const doc = buildCalcNoteDocument(plans, { title, sourceFileId: entry.fileId, sourceName: entry.name, t: tStatic });
+        const newId = await fm.handleCreateNoteFromImport(doc);
+        if (isAgentConfigured()) queueNoteChat(newId, tStatic("excelCalc.chatPrompt"));
+        navigateToNote(newId);
+        return { ok: true };
+      } catch (err) {
+        console.warn("[note-app] Excel の式を読めませんでした:", err);
+        return { ok: false, reason: "failed" };
+      }
+    },
+    [fm, navigateToNote],
+  );
+
   // 投入口（既存資料の一括持ち込み）: サイドバー・空ノートのチップ・一覧と
   // 素材の空状態・どこでもドロップの 4 面すべてがこの 1 つの state を開閉する。
   const intake = useIntake({
@@ -19779,6 +19824,7 @@ export function NoteApp() {
             onIntakeFiles={(files, _source, extra) => void intake.run(files, extra)}
             onExtractDocxImages={handleExtractDocxImages}
             onExpandOffice={handleExpandOfficeEntry}
+            onExcelToCalcNote={handleExcelToCalcNote}
             resolveKnowledgeWikiId={(entry) => {
               if (entry.type === "url" && entry.url) {
                 return appKnowledgeMap.get(`url:${entry.url}`)?.[0]?.noteId;
@@ -21473,6 +21519,13 @@ export function NoteApp() {
           focus={listMaterialPeekFocus?.fileId === listMaterialPeekEntry.fileId ? listMaterialPeekFocus.focus : undefined}
           onClose={() => setListMaterialPeekEntry(null)}
           mediaIndex={fm.mediaIndex ?? null}
+          onExpandOffice={handleExpandOfficeEntry}
+          onExcelToCalcNote={async (entry) => {
+            const res = await handleExcelToCalcNote(entry);
+            // 作ったノートへ移るので、素材のピークは閉じる
+            if (res.ok) setListMaterialPeekEntry(null);
+            return res;
+          }}
           captureIndex={capture.captureIndex}
           onCreateMemo={(entry, text) => createAssetMemo({ fileId: entry.fileId, type: entry.type }, text)}
           onOpenMemo={handleOpenMemoSource}
