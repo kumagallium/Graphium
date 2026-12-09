@@ -4,6 +4,7 @@
 import type { DocumentProvenance } from "../features/document-provenance/types";
 import type { BlockLink } from "./block-link-types";
 import type { GenerationLanguage } from "./language";
+import type { ImageAnnotation } from "../features/image-annotations/types";
 
 /** 本文の用紙サイズ。今は A4 だけ（Letter 判・余白の調整・改ページは作らない） */
 export type PaperSize = "a4";
@@ -1479,6 +1480,14 @@ export type GraphiumPage = {
    * optional なので、未設定の既存ノートはマイグレーション不要で読み込める。
    */
   memoQuotes?: Record<string, MemoQuoteRef>;
+  /**
+   * 画像ブロックの上に描いた注釈（文字・矢印・四角・円。blockId → 値）。
+   *
+   * mediaOcr / memoQuotes と同じ「独立アノテーション層」方式（blockId → 値）。座標は画像の
+   * 表示枠に対する 0〜1 の比率。旧版で開いて保存すると、この項目は黙って消える（画像は残る）。
+   * optional なので、未設定の既存ノートはマイグレーション不要で読み込める。
+   */
+  imageAnnotations?: Record<string, ImageAnnotation[]>;
   derivedFromPageId?: string;
   derivedFromBlockId?: string;
 };

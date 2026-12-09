@@ -1,0 +1,363 @@
+// 画像注釈の純ロジック（DOM に触れない）。
+// 比率座標（0〜1）の丸め・移動・リサイズ・当たり判定・読み込みの関所をまとめる。
+
+import type {
+  AnnotationColor,
+  ArrowAnnotation,
+  ArrowHead,
+  ImageAnnotation,
+  ShapeAnnotation,
+  ShapeFill,
+  StrokeDash,
+  StrokeWeight,
+  TextAnnotation,
+  TextBox,
+} from "./types";
+
+export const ANNOTATION_COLORS: AnnotationColor[] = ["vermillion", "orange", "blue", "green", "black", "white"];
+/** 未知の色・新しく描くときの既定の色 */
+export const DEFAULT_ANNOTATION_COLOR: AnnotationColor = "vermillion";
+export const MAX_ANNOTATIONS = 200;
+/** 1 つのノートの注釈の合計の上限（読み込み時。画像を並べた他人のノートで描画を膨らませない） */
+export const MAX_ANNOTATIONS_PER_NOTE = 2000;
+export const MAX_TEXT_LENGTH = 500;
+/** 1 つの文字注釈の行数の上限（行ごとに描画の要素を作るので、改行だらけの値で膨らませない） */
+export const MAX_TEXT_LINES = 20;
+/** これより小さい図形（比率）はドラッグが短いとみなして作らない */
+export const MIN_SHAPE_SIZE = 0.01;
+
+/** 文字サイズ → 表示幅に対する比率 */
+export const TEXT_SIZE_RATIO = { s: 0.022, m: 0.03, l: 0.04 } as const;
+export const MIN_TEXT_PX = 11;
+export const LINE_RATIO = 0.0025;
+export const MIN_LINE_PX = 1.25;
+
+/** 文字の px サイズ（幅に比例・最小 11px） */
+export function textFontPx(size: TextAnnotation["size"], width: number): number {
+  return Math.max(MIN_TEXT_PX, TEXT_SIZE_RATIO[size] * width);
+}
+
+/** 線の太さ px（幅に比例）。標準は最小 1.25px、細は標準の 0.6 倍（最小 1px）、太は 1.8 倍（最小 2px） */
+export function strokePx(width: number, weight?: StrokeWeight): number {
+  const base = Math.max(MIN_LINE_PX, LINE_RATIO * width);
+  if (weight === "thin") return Math.max(1, base * 0.6);
+  if (weight === "bold") return Math.max(2, base * 1.8);
+  return base;
+}
+
+/** 破線の strokeDasharray（線の太さ sw に比例）。実線は undefined */
+export function dashArray(dash: StrokeDash | undefined, sw: number): string | undefined {
+  return dash === "dashed" ? `${sw * 4} ${sw * 3}` : undefined;
+}
+
+/** 消毒: 知らない値は項目ごと落とす（省略＝既定）。保存は既定以外のときだけ書く */
+function strokeProps(r: Record<string, unknown>): { weight?: StrokeWeight; dash?: StrokeDash } {
+  return {
+    ...(r.weight === "thin" || r.weight === "bold" ? { weight: r.weight } : {}),
+    ...(r.dash === "dashed" ? { dash: "dashed" as const } : {}),
+  };
+}
+
+export function clamp01(v: number): number {
+  if (!Number.isFinite(v)) return 0;
+  return Math.min(1, Math.max(0, v));
+}
+
+/** 図形の端（x + w）を丸める。足し算で溢れた ±Infinity は端に寄せる（0 にすると幅が負になる） */
+function clampEdge(v: number): number {
+  if (v === Infinity) return 1;
+  return clamp01(v);
+}
+
+function num(v: unknown): number | null {
+  return typeof v === "number" && Number.isFinite(v) ? v : null;
+}
+
+let idSeq = 0;
+export function newAnnotationId(): string {
+  idSeq += 1;
+  return `ann-${Date.now().toString(36)}-${idSeq.toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+/**
+ * 保存データ・共有ノートの他人のデータを読む関所。
+ * 形の違う要素は捨て、座標は 0〜1 に丸め、未知の色は既定の色（朱）にする。例外は投げない。
+ */
+export function sanitizeAnnotations(input: unknown): ImageAnnotation[] {
+  if (!Array.isArray(input)) return [];
+  const out: ImageAnnotation[] = [];
+  const seen = new Set<string>();
+  // id が無い・重なる要素に振る id。乱数にすると、開くたびに保存の形が変わり
+  // 「開いただけで書き換わる」になるので、並び順から決まる値にする
+  const fallbackId = (index: number): string => {
+    let candidate = `ann-r${index}`;
+    let n = 0;
+    while (seen.has(candidate)) candidate = `ann-r${index}-${++n}`;
+    return candidate;
+  };
+  let index = -1;
+  for (const raw of input) {
+    index += 1;
+    if (out.length >= MAX_ANNOTATIONS) break;
+    try {
+      if (!raw || typeof raw !== "object") continue;
+      const r = raw as Record<string, unknown>;
+      let id = typeof r.id === "string" && r.id.length > 0 && r.id.length <= 100 ? r.id : "";
+      if (!id || seen.has(id)) id = fallbackId(index);
+      const color: AnnotationColor = ANNOTATION_COLORS.includes(r.color as AnnotationColor)
+        ? (r.color as AnnotationColor)
+        : DEFAULT_ANNOTATION_COLOR;
+      if (r.kind === "text") {
+        const x = num(r.x);
+        const y = num(r.y);
+        if (x === null || y === null || typeof r.text !== "string") continue;
+        const text = r.text.slice(0, MAX_TEXT_LENGTH).split("\n").slice(0, MAX_TEXT_LINES).join("\n");
+        // 空白・改行だけの文字は見えないので捨てる
+        if (text.trim().length === 0) continue;
+        const size = r.size === "s" || r.size === "l" ? r.size : "m";
+        const box = r.box === "white" || r.box === "black" ? r.box : undefined;
+        out.push({ id, color, kind: "text", x: clamp01(x), y: clamp01(y), text, size, ...(box ? { box } : {}) });
+      } else if (r.kind === "arrow") {
+        const x1 = num(r.x1);
+        const y1 = num(r.y1);
+        const x2 = num(r.x2);
+        const y2 = num(r.y2);
+        if (x1 === null || y1 === null || x2 === null || y2 === null) continue;
+        out.push({
+          id,
+          color,
+          kind: "arrow",
+          x1: clamp01(x1),
+          y1: clamp01(y1),
+          x2: clamp01(x2),
+          y2: clamp01(y2),
+          ...(r.head === "both" || r.head === "none" ? { head: r.head as ArrowHead } : {}),
+          ...strokeProps(r),
+        });
+      } else if (r.kind === "rect" || r.kind === "ellipse") {
+        const x = num(r.x);
+        const y = num(r.y);
+        const w = num(r.w);
+        const h = num(r.h);
+        if (x === null || y === null || w === null || h === null) continue;
+        // 負の幅・高さは左上基点に正規化してから 0〜1 に収める
+        const xa = clamp01(x);
+        const xb = clampEdge(x + w);
+        const ya = clamp01(y);
+        const yb = clampEdge(y + h);
+        const x0 = Math.min(xa, xb);
+        const x1 = Math.max(xa, xb);
+        const y0 = Math.min(ya, yb);
+        const y1 = Math.max(ya, yb);
+        out.push({
+          id,
+          color,
+          kind: r.kind,
+          x: x0,
+          y: y0,
+          w: x1 - x0,
+          h: y1 - y0,
+          // 知らない値は枠だけ。塗るときだけ持つ（保存の形を変えない）
+          ...(r.fill === "tint" || r.fill === "solid" ? { fill: r.fill } : {}),
+          ...strokeProps(r),
+        });
+      } else {
+        continue;
+      }
+      seen.add(id);
+    } catch {
+      // 想定外の形は捨てる
+    }
+  }
+  return out;
+}
+
+/** 塗った図形か（内側も当たりにする） */
+export function isFilled(a: ShapeAnnotation): boolean {
+  return a.fill === "tint" || a.fill === "solid";
+}
+
+/** 塗りボタンを押したときの次の塗り: 枠だけ → 薄く → 塗りつぶし → 枠だけ */
+export function nextShapeFill(f: ShapeFill | undefined): ShapeFill {
+  return f === "tint" ? "solid" : f === "solid" ? "none" : "tint";
+}
+
+/** 文字の背景ボタンを押したときの次の背景: なし → 白 → 黒 → なし */
+export function nextTextBox(b: TextBox | undefined): TextBox | undefined {
+  return b === undefined ? "white" : b === "white" ? "black" : undefined;
+}
+
+/**
+ * 箱の上で実際に使う文字の色。箱と同じ色の文字は見えないので、反対の色にする
+ * （白い箱に白い文字 → 黒、黒い箱に黒い文字 → 白）。
+ */
+export function textColorOnBox(color: AnnotationColor, box: TextBox | undefined): AnnotationColor {
+  if (box === "white" && color === "white") return "black";
+  if (box === "black" && color === "black") return "white";
+  return color;
+}
+
+/** 文字の背景の箱の余白（文字の大きさに対する比率） */
+export const TEXT_BOX_PAD_X = 0.3;
+export const TEXT_BOX_PAD_Y = 0.12;
+
+/** 図形が小さすぎる（ドラッグが短い）か */
+export function isTooSmall(a: ImageAnnotation, minSize = MIN_SHAPE_SIZE): boolean {
+  if (a.kind === "text") return false;
+  if (a.kind === "arrow") return Math.hypot(a.x2 - a.x1, a.y2 - a.y1) < minSize;
+  return a.w < minSize && a.h < minSize;
+}
+
+/** ドラッグ始点・終点から四角・円の外接矩形を作る（向きは問わない） */
+export function rectFromPoints(
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+): { x: number; y: number; w: number; h: number } {
+  const x0 = clamp01(Math.min(ax, bx));
+  const x1 = clamp01(Math.max(ax, bx));
+  const y0 = clamp01(Math.min(ay, by));
+  const y1 = clamp01(Math.max(ay, by));
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+
+/** 要素を (dx,dy) 動かす。枠からはみ出さないよう、動かせる量を丸める */
+export function moveAnnotation(a: ImageAnnotation, dx: number, dy: number): ImageAnnotation {
+  if (a.kind === "text") {
+    return { ...a, x: clamp01(a.x + dx), y: clamp01(a.y + dy) };
+  }
+  if (a.kind === "arrow") {
+    const minX = Math.min(a.x1, a.x2);
+    const maxX = Math.max(a.x1, a.x2);
+    const minY = Math.min(a.y1, a.y2);
+    const maxY = Math.max(a.y1, a.y2);
+    const ddx = Math.min(1 - maxX, Math.max(-minX, dx));
+    const ddy = Math.min(1 - maxY, Math.max(-minY, dy));
+    return { ...a, x1: a.x1 + ddx, y1: a.y1 + ddy, x2: a.x2 + ddx, y2: a.y2 + ddy };
+  }
+  const ddx = Math.min(1 - (a.x + a.w), Math.max(-a.x, dx));
+  const ddy = Math.min(1 - (a.y + a.h), Math.max(-a.y, dy));
+  return { ...a, x: a.x + ddx, y: a.y + ddy };
+}
+
+/** 矢印の端点（1 = 始点, 2 = 先端）を (x,y) へ動かす */
+export function moveArrowEnd(a: ArrowAnnotation, end: 1 | 2, x: number, y: number): ArrowAnnotation {
+  return end === 1
+    ? { ...a, x1: clamp01(x), y1: clamp01(y) }
+    : { ...a, x2: clamp01(x), y2: clamp01(y) };
+}
+
+export type Corner = "nw" | "ne" | "sw" | "se";
+
+/** 四角・円の四隅の座標 */
+export function shapeCorners(a: ShapeAnnotation): Record<Corner, { x: number; y: number }> {
+  return {
+    nw: { x: a.x, y: a.y },
+    ne: { x: a.x + a.w, y: a.y },
+    sw: { x: a.x, y: a.y + a.h },
+    se: { x: a.x + a.w, y: a.y + a.h },
+  };
+}
+
+/** 四角・円を、角 corner を (x,y) へ動かして大きさ変更する（反対の角が固定・反転にも対応） */
+export function resizeShape(a: ShapeAnnotation, corner: Corner, x: number, y: number): ShapeAnnotation {
+  const c = shapeCorners(a);
+  const opposite = { nw: c.se, ne: c.sw, sw: c.ne, se: c.nw }[corner];
+  const r = rectFromPoints(opposite.x, opposite.y, x, y);
+  return { ...a, ...r };
+}
+
+/** 点 (px,py) と線分の距離 */
+export function distanceToSegment(
+  px: number,
+  py: number,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+): number {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len2 = dx * dx + dy * dy;
+  if (len2 === 0) return Math.hypot(px - x1, py - y1);
+  const t = Math.min(1, Math.max(0, ((px - x1) * dx + (py - y1) * dy) / len2));
+  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+}
+
+/**
+ * 文字のおおよその箱（px）。x,y は文字の左上。
+ * 幅は全角を 1em・半角を 0.55em で概算し、改行は行として数える。
+ */
+export function textBoxPx(
+  a: TextAnnotation,
+  width: number,
+  height: number,
+): { x: number; y: number; w: number; h: number } {
+  const fs = textFontPx(a.size, width);
+  const lines = a.text.split("\n");
+  let maxEm = 0;
+  for (const line of lines) {
+    let em = 0;
+    for (const ch of line) em += ch.charCodeAt(0) < 0x80 ? 0.55 : 1;
+    maxEm = Math.max(maxEm, em);
+  }
+  return {
+    x: a.x * width,
+    y: a.y * height,
+    w: Math.max(fs, maxEm * fs),
+    h: lines.length * fs * 1.25,
+  };
+}
+
+/**
+ * 点（比率座標）が要素の上か。width/height は表示枠の px（px 単位の許容幅の換算に使う）。
+ * 四角・円は縁の近くで当たる（塗りなしのため）。
+ */
+export function hitTest(a: ImageAnnotation, px: number, py: number, width: number, height: number): boolean {
+  // 太い線でも縁で選べるよう、許容幅は線の太さに合わせる
+  const tol = Math.max(8, strokePx(width, a.kind === "text" ? undefined : a.weight) * 2);
+  const X = px * width;
+  const Y = py * height;
+  if (a.kind === "text") {
+    const b = textBoxPx(a, width, height);
+    return X >= b.x - 4 && X <= b.x + b.w + 4 && Y >= b.y - 4 && Y <= b.y + b.h + 4;
+  }
+  if (a.kind === "arrow") {
+    return distanceToSegment(X, Y, a.x1 * width, a.y1 * height, a.x2 * width, a.y2 * height) <= tol;
+  }
+  const x = a.x * width;
+  const y = a.y * height;
+  const w = a.w * width;
+  const h = a.h * height;
+  if (a.kind === "rect") {
+    const inOuter = X >= x - tol && X <= x + w + tol && Y >= y - tol && Y <= y + h + tol;
+    const inInner = X > x + tol && X < x + w - tol && Y > y + tol && Y < y + h - tol;
+    // 塗った四角は内側も当たり（見えている面を押して選べる）
+    return isFilled(a) ? inOuter : inOuter && !inInner;
+  }
+  // 楕円: 正規化した半径が 1 の近傍かで縁を判定
+  const rx = w / 2;
+  const ry = h / 2;
+  if (rx <= 0 || ry <= 0) return Math.hypot(X - (x + rx), Y - (y + ry)) <= tol;
+  const nx = (X - (x + rx)) / rx;
+  const ny = (Y - (y + ry)) / ry;
+  const d = Math.hypot(nx, ny);
+  const edgeTol = tol / Math.min(rx, ry);
+  if (isFilled(a)) return d <= 1 + edgeTol;
+  return Math.abs(d - 1) <= edgeTol;
+}
+
+/** 手前（配列の後ろ）の要素から順に探して、最初に当たったもの */
+export function pickTopmost(
+  items: ImageAnnotation[],
+  px: number,
+  py: number,
+  width: number,
+  height: number,
+): ImageAnnotation | null {
+  for (let i = items.length - 1; i >= 0; i--) {
+    if (hitTest(items[i], px, py, width, height)) return items[i];
+  }
+  return null;
+}

@@ -35,7 +35,8 @@ describe("note-app.tsx の関所", () => {
   });
 
   it("SandboxEditor と SourceDateLine の editable は readOnlyPage を使う", () => {
-    expect(source.match(/editable=\{!readOnlyPage\}/g)?.length).toBe(3);
+    // 層（メモの引用・画像の注釈）と SandboxEditor・SourceDateLine の 4 か所
+    expect(source.match(/editable=\{!readOnlyPage\}/g)?.length).toBe(4);
   });
 
   it("handleSave と flushPending は、新しい版なら書かずに返す", () => {

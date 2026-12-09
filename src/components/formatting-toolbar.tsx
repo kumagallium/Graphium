@@ -27,6 +27,8 @@ import {
   type MediaInlineLabelType,
 } from "../features/inline-label/media-store";
 import { useMediaOcrStoreOptional, ImageOcrToolbarButton } from "../features/media-ocr";
+import { useImageAnnotationStoreOptional } from "../features/image-annotations/store";
+import { ImageAnnotationToolbarButton } from "../features/image-annotations/ImageAnnotationToolbarButton";
 import { ImageOpenPeekButton } from "../features/asset-browser/ImageOpenPeekButton";
 import { MemoToolbarButton } from "../features/asset-browser/MemoToolbarButton";
 import {
@@ -146,6 +148,7 @@ export function NoteFormattingToolbar(props: FormattingToolbarProps) {
   const aiAssistant = useAiAssistant();
   const mediaStore = useMediaInlineLabelStoreOptional();
   const ocrStore = useMediaOcrStoreOptional();
+  const annotationStore = useImageAnnotationStoreOptional();
   const provLabelsEnabled = useProvLabelsEnabled();
   const t = useT();
   // ツールバーは開いたまま選択だけが変わっても再レンダーされないことがある
@@ -251,6 +254,17 @@ export function NoteFormattingToolbar(props: FormattingToolbarProps) {
             imageUrl={selectedImageUrl}
           />
         )}
+        {/* 画像に文字・矢印・四角・円を描く。ストアがある編集できるノートだけ（共有表示・読むだけでは出さない） */}
+        {annotationStore &&
+          (editor as any).isEditable !== false &&
+          mediaSel?.blockType === "image" &&
+          selectedImageUrl && (
+            <ImageAnnotationToolbarButton
+              key={`annotate-${mediaSel.blockId}`}
+              blockId={mediaSel.blockId}
+              editor={editor}
+            />
+          )}
         {/* 横のパネル（素材のサイドピーク）で大きく見る。全画面表示や素材の情報もそこから */}
         {mediaSel?.blockType === "image" && imagePeekFileId && (
           <ImageOpenPeekButton
