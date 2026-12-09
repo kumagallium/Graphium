@@ -412,6 +412,7 @@ import { applyNewNoteWidth } from "./features/paper-mode/new-note-draft";
 import { bodyWidthToDocFields, newNoteBodyWidth,resolveBodyWidth, type BodyWidth, toggleA4Choice, toggleFullWidthChoice, effectivePaperMode, withNormalizedBodyWidth } from "./features/paper-mode/body-width";
 import { PaperFrame } from "./features/paper-mode/PaperFrame";
 import { PageGuides } from "./features/paper-mode/PageGuides";
+import { applyKeptHeadingBreaks } from "./features/paper-mode/measure-print-layout";
 import { findPaperSheetWidth, shouldAutoOpenProvPanel } from "./features/paper-mode/paper-layout";
 import {
   decideStepPanelAutoOpen,
@@ -5820,6 +5821,8 @@ function NoteEditorInner({
         labels: labelStore.labels,
         paperSize,
         onReady: dismissToast,
+        // macOS（WebKit）でも見出しだけがページの末尾に残らないように、目安と同じ所で送る
+        beforePrint: (root, editorClone) => void applyKeptHeadingBreaks(root, editorClone),
       });
     } finally {
       dismissToast();

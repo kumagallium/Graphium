@@ -20,7 +20,12 @@ export type Span = { top: number; bottom: number };
  * 表の行。lines は一番行数の多いセルの文字の行（行の途中で分かれる位置の候補。1 行なら無しでよい）。
  * hidden は画面で畳まれていて見えない行（長い取り込み表の「あと N 行」）。上下は畳み目（直前の見える行の下端）に置く
  */
-export type RowSpan = Span & { lines?: Span[]; hidden?: boolean };
+export type RowSpan = Span & {
+  lines?: Span[];
+  hidden?: boolean;
+  /** セルの余白（padding-top）の内側の上端。WebKit は行を送るとき、ここを次のページの頭にする（上の枠と余白は前のページに残る） */
+  innerTop?: number;
+};
 
 export type PageBlockKind = "text" | "heading" | "figure" | "table";
 
@@ -62,6 +67,11 @@ export type PageBreak = {
   offset?: number;
   /** 図のキャプションの頭から（画面では画像の高さが印刷と違うので、offset でなく画像の下端に合わせる） */
   afterMedia?: boolean;
+  /**
+   * 見出し（blockId）を、直後で改ページにならないように次のページへ送った（break-after: avoid）。
+   * WebKit はこれをしないので、印刷の木のこの見出しに break-before: page を付けて同じにする（applyKeptHeadingBreaks）
+   */
+  keptWithNext?: boolean;
 };
 
 /** 孤立行・寡婦行の最小の行数（Chromium の既定） */
@@ -81,10 +91,15 @@ export type PageBreakOptions = {
    */
   avoidLimit?: number;
   /**
-   * スクロールする箱を含むブロック（PageBlock.scrollBox）で 1 ページに収まるものを、分けない塊として扱う。
-   * 1 ページより高いものは、その場から始まってふつうに（表は行の間で）分かれる。WebKit。既定 false
+   * スクロールする箱を含むブロック（PageBlock.scrollBox）で 1 ページに収まるものを、分けない塊として扱う
+   * （丸ごと次のページへ）。1 ページより高いものは、その場から始まってふつうに分かれる。WebKit。既定 false
    */
   scrollBoxesAreUnits?: boolean;
+  /**
+   * 表を行で分けるときの WebKit の決まり。行を送るときはセルの余白の内側（RowSpan.innerTop）を次のページの頭にし、
+   * セルの中の文字の行は 1 行ずつでも分ける（孤立行・寡婦行が効かない）。既定 false（Chromium: 行の上端・2 行）
+   */
+  webkitTableRows?: boolean;
 };
 
 /**
@@ -101,6 +116,9 @@ export function computePageBreaks(
   const keepHeadingWithNext = options.keepHeadingWithNext ?? true;
   const avoidLimit = options.avoidLimit ?? pageHeight;
   const scrollBoxesAreUnits = options.scrollBoxesAreUnits ?? false;
+  const webkitTableRows = options.webkitTableRows ?? false;
+  const cellMin = webkitTableRows ? 1 : ORPHANS;
+  const rowAnchor = (row: RowSpan) => (webkitTableRows ? (row.innerTop ?? row.top) : row.top);
   const breaks: PageBreak[] = [];
   // これまでの繰り下げで本文が下がった量。ブロックの y にこれを足すと、印刷での y になる
   let shift = 0;
@@ -133,7 +151,7 @@ export function computePageBreaks(
     // 見出しは上の余白（直前のブロックとの間の隙間）をページの頭に持ち越す
     const prev = first > 0 ? blocks[first - 1] : undefined;
     const topGap = target.kind === "heading" && prev && !prev.hidden ? Math.max(0, target.top - prev.bottom) : 0;
-    startNextPage({ blockId: target.id }, target.top, topGap);
+    startNextPage(first < index ? { blockId: target.id, keptWithNext: true } : { blockId: target.id }, target.top, topGap);
   };
 
   blocks.forEach((block, index) => {
@@ -228,7 +246,7 @@ export function computePageBreaks(
         }
         if (seg > 0) break; // 続きの断片は動かせない（行の頭へは戻らない）
         if (j === 0) breakBeforeBlock(index);
-        else startNextPage({ blockId: block.id, row: j }, row.top);
+        else startNextPage({ blockId: block.id, row: j }, rowAnchor(row));
         break;
       }
     }
@@ -247,10 +265,10 @@ export function computePageBreaks(
    * （実測: 3 行の塊は 2+1 行で分かれ、4 行以上は 2+2 行などになる）。
    * 前のページに残る行が孤立行未満なら、ブロックごと次へ（seg）。
    */
-  function adjustSplit(n: number, seg: number, j: number): number {
+  function adjustSplit(n: number, seg: number, j: number, orphans = ORPHANS, widows = WIDOWS): number {
     let k = j;
-    if (n - k < WIDOWS && n - WIDOWS - seg >= ORPHANS) k = n - WIDOWS;
-    if (k - seg < ORPHANS) k = seg;
+    if (n - k < widows && n - widows - seg >= orphans) k = n - widows;
+    if (k - seg < orphans) k = seg;
     return k;
   }
 
@@ -269,7 +287,7 @@ export function computePageBreaks(
       k++;
     }
     if (k >= lines.length) return null;
-    k = adjustSplit(lines.length, seg, k);
+    k = adjustSplit(lines.length, seg, k, cellMin, cellMin);
     return k > seg ? k : null;
   }
 

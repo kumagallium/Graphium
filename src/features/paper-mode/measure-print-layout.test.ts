@@ -67,8 +67,9 @@ describe("collectPageBlocks", () => {
     ]);
     expect(blocks[3]).toMatchObject({ top: 130, bottom: 330 });
     expect(blocks[4].rows).toEqual([
-      { top: 330, bottom: 390 },
-      { top: 390, bottom: 450 },
+      // innerTop はセルの余白（jsdom の既定 1px）の内側の上端
+      { top: 330, bottom: 390, innerTop: 331 },
+      { top: 390, bottom: 450, innerTop: 391 },
     ]);
   });
 
@@ -100,5 +101,40 @@ describe("collectPageBlocks", () => {
       </div>
     </div>`);
     expect(collectPageBlocks(ed, 0)[0]).toMatchObject({ id: "x", hidden: true });
+  });
+});
+
+describe("applyKeptHeadingBreaks", () => {
+  // 見出し h が WebKit の 1 ページ（約 1052px）の末尾に入り、直後の段落 p は入らない
+  const build = () => {
+    const root = document.createElement("div");
+    root.setAttribute("data-top", "0");
+    root.setAttribute("data-bottom", "2000");
+    const ed = editorOf(`<div class="bn-block-group" data-node-type="blockGroup">
+      ${outer("a", 0, 1000, `<div class="bn-block-content" data-content-type="paragraph"><p class="bn-inline-content">a</p></div>`)}
+      ${outer("h", 1000, 1040, `<div class="bn-block-content" data-content-type="heading"><h2 class="bn-inline-content">見出し</h2></div>`)}
+      ${outer("p", 1040, 1100, `<div class="bn-block-content" data-content-type="paragraph"><p class="bn-inline-content">p</p></div>`)}
+    </div>`);
+    root.appendChild(ed);
+    document.body.appendChild(root);
+    return { root, ed };
+  };
+
+  it("WebKit: 末尾に残る見出しに break-before: page を付ける", async () => {
+    const { applyKeptHeadingBreaks } = await import("./measure-print-layout");
+    const { root, ed } = build();
+    expect(applyKeptHeadingBreaks(root, ed, "webkit")).toBe(1);
+    const h = ed.querySelector<HTMLElement>('[data-node-type="blockOuter"][data-id="h"]')!;
+    expect(h.style.breakBefore).toBe("page");
+    // 送らない段落には付けない
+    const p = ed.querySelector<HTMLElement>('[data-node-type="blockOuter"][data-id="p"]')!;
+    expect(p.style.breakBefore).toBe("");
+  });
+
+  it("Chromium は自分で送るので何もしない", async () => {
+    const { applyKeptHeadingBreaks } = await import("./measure-print-layout");
+    const { root, ed } = build();
+    expect(applyKeptHeadingBreaks(root, ed, "chromium")).toBe(0);
+    expect(ed.querySelector<HTMLElement>('[data-id="h"]')!.style.breakBefore).toBe("");
   });
 });

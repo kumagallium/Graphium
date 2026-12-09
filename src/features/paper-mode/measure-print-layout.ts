@@ -100,6 +100,7 @@ function collectRows(content: Element, originTop: number): RowSpan[] {
     const s = spanOf(tr, originTop);
     if (s.bottom <= s.top) return;
     let best: Span[] = [];
+    let innerTop: number | undefined;
     tr.querySelectorAll(":scope > td, :scope > th").forEach((cell) => {
       // 行の上下は、セルの余白（padding）を除いた内側に敷き詰める。余白は分けられないので、
       // 文字の行が全部収まるのに余白だけ溢れるときは、行ごと次のページへ送る（印刷の実測）
@@ -107,10 +108,13 @@ function collectRows(content: Element, originTop: number): RowSpan[] {
       const padTop = Number.parseFloat(cs.paddingTop) || 0;
       const padBottom = Number.parseFloat(cs.paddingBottom) || 0;
       const inner = { top: s.top + padTop, bottom: s.bottom - padBottom };
+      if (innerTop === undefined) innerTop = inner.top;
       const lines = collectLines(cell, inner.bottom > inner.top ? inner : s, originTop);
       if (lines.length > best.length) best = lines;
     });
-    rows.push(best.length >= 2 ? { ...s, lines: best } : s);
+    const row: RowSpan = best.length >= 2 ? { ...s, lines: best } : { ...s };
+    if (innerTop !== undefined && innerTop > s.top) row.innerTop = innerTop;
+    rows.push(row);
   });
   return rows;
 }
@@ -267,6 +271,30 @@ export async function measurePageBreaks(options: {
 }
 
 /**
+ * 印刷の木で、見出しだけがページの末尾に残る所に break-before: page を付ける（WebKit のときだけ）。
+ * Chromium は見出しの break-after: avoid で自分で送るが、WebKit はこれを無視する（print-engine.ts）。
+ * 目安の線と同じ計算（keepHeadingWithNext）で送る見出しを決めるので、線と印刷が揃う。
+ * printNote が組んだ木（画像を待ち、図に break-inside を付けたあと）に対して呼ぶ。付けた数を返す
+ */
+export function applyKeptHeadingBreaks(
+  root: HTMLElement,
+  editorClone: Element,
+  engine: PrintEngine = detectPrintEngine(),
+): number {
+  if (engine !== "webkit") return 0;
+  const kept = new Set(pageBreaksOfTree(root, editorClone, engine).filter((br) => br.keptWithNext).map((br) => br.blockId));
+  if (kept.size === 0) return 0;
+  let count = 0;
+  for (const outer of editorClone.querySelectorAll<HTMLElement>('[data-node-type="blockOuter"]')) {
+    if (!kept.has(outer.getAttribute("data-id") ?? "")) continue;
+    outer.style.breakBefore = "page";
+    outer.style.pageBreakBefore = "always";
+    count++;
+  }
+  return count;
+}
+
+/**
  * 組んだ木（root）から、ページの始まりを決める（テストから直接叩く）。
  * engine は印刷を組むエンジン（print-engine.ts）。WebKit はページの高さと見出しの扱いが違う
  */
@@ -276,8 +304,10 @@ export function pageBreaksOfTree(root: HTMLElement, editorClone: Element, engine
   // WebKit は文書の幅（はみ出す表などがあればその幅）を印字の幅に合わせて拡大・縮小する
   const layoutWidth = Math.max(rect.width, root.scrollWidth);
   return computePageBreaks(blocks, printPageContentHeight(engine, layoutWidth), {
-    keepHeadingWithNext: engine !== "webkit",
+    // WebKit は見出しを送らないが、印刷の木に break-before: page を付けて同じにする（applyKeptHeadingBreaks）
+    keepHeadingWithNext: true,
     scrollBoxesAreUnits: engine === "webkit",
+    webkitTableRows: engine === "webkit",
     avoidLimit: PRINT_PAGE_CONTENT_HEIGHT_PX,
   });
 }
