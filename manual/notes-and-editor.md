@@ -536,7 +536,7 @@ AI answers sometimes come with a small screen written in HTML: a unit converter,
 
 <Badge type="tip" text="Added in v0.84.0 (2026-09-30)" /> A newly inserted image is kept to about half the window height, keeping its proportions, so a single tall or square picture never pushes the text around it off screen. A tall image therefore appears narrower than the text column. Hover an image and drag the handle on its left or right edge to resize it: once you have set a size yourself, the height limit no longer applies and you can enlarge the image up to the full width of the text. When a note is printed or saved as PDF, images are limited to a fixed height that fits the page instead.
 
-### Annotating an image {#annotating-an-image}
+### Annotating an image <Badge type="tip" text="Added in v0.215.0 (2026-12-09)" /> {#annotating-an-image}
 
 You can draw text, arrows, rectangles and ellipses on top of an image — to point at a particular grain in a photo or a particular peak in a figure.
 
@@ -572,6 +572,8 @@ The image itself is not changed: the annotations are saved in the note, separate
 Annotations belong to the image block in this note. Pasting the same image into another note does not carry them over, so each note can annotate it differently. They are not shown on the material itself, in the full view you open by double-clicking the image, or in the material side peek.
 
 For now, annotations are not included when you print the note or export it to PDF, Word or other formats, and note search does not look at them.
+
+Charts take annotations too, with the same toolbar; on a chart they stay with the data and are included in exports. See [Charts](#the-log-table-and-charts).
 
 ## Templates
 
@@ -756,6 +758,9 @@ Insert it, pick a table, and open **Settings** in the top-right corner. The pane
   - **Reverse direction** and **Log scale** <Badge type="tip" text="Added in v0.184.0 (2026-12-02)" /> — also in each axis's Advanced section. Reverse direction flips the axis; Log scale makes it logarithmic. Log scale works only on numeric axes: it stays linear on time and category axes, with Offset, on stacked bars, and when an end of the range is 0 or below.
   - **Equal scale on both axes** <Badge type="tip" text="Added in v0.184.0 (2026-12-02)" /> — makes one unit the same length on the X and Y axes by widening the axis with the narrower range around its center. It never shrinks an axis, so no data is cut off. It works on line and scatter charts when both X and Y are numeric axes, and has no effect with Offset, a log axis, or joined panels. An axis whose min or max you set yourself is not moved, and if you set a range on both axes nothing changes.
   - **Marks** <Badge type="tip" text="Added in v0.191.0 (2026-12-04)" /> — at the end of the Axes tab (not shown for a histogram). Lay reference lines and shaded ranges over the data: an upper limit, a target range, or the time something started. **Add mark** adds one; each has a **Kind** (**Horizontal line**, **Vertical line**, **Horizontal band**, **Vertical band**), a **Value** (a band has a start and an end), and an optional label drawn beside it. In a split figure, choose a panel or **All panels**; while the right Y axis is in use, a horizontal mark can belong to it. A chart holds up to 20 marks. On a numeric or time axis, the range grows to include a mark's value, so a limit outside the data still shows (a range you set yourself is kept; on a category axis a vertical mark is placed by the category name); on a log axis a mark at 0 or below is skipped. With Offset, horizontal marks are not drawn, since the rows' heights are positions for comparison; vertical marks are. Marks do not appear in the legend or the tooltip.
+  - **Annotations** — press **Annotate** (the pencil icon) at the top right of the chart to draw text, arrows, rectangles and ellipses with the same toolbar as [image annotations](#annotating-an-image), including colors, fill, style and undo. Annotations stay with the data: change the axis range or the data and an arrow on a peak still points at the peak. Release an arrow's tip near a data point and it snaps to that point. Annotations are drawn inside the plot area; anything beyond the axis range is hidden. In a split figure, pick the panel at the left of the toolbar; positions are read against the left Y axis. Annotations are part of the drawn figure, so print, PDF and Word export include them; they do not appear in the legend or the tooltip. For a reference line or a shaded range you can also use **Marks** above; marks widen the axis range, annotations do not.
+
+    ![A line chart of the loaf's core temperature against baking time, with a vermillion arrow pointing at the peak at 30 minutes (96 °C), the label "Peak 96 °C" on a white box, and a dashed bluish-green ellipse around the peak; a light blue band marks 0 to 10 minutes as Preheat](/screenshots/chart-annotations.png)
 
     ![A scatter chart of dough height against proof time with a dashed fitted line and its equation y = 0.054x + 3.11 (R² = 0.999), a horizontal dashed line labeled Ready to bake, a grey vertical band labeled Fold from 40 to 50 min, and a vertical dashed line labeled Oven on at 70 min](/screenshots/chart-fit-and-marks.png)
     ![The Marks list in the Axes tab: a horizontal line at 7.5 labeled Ready to bake, a vertical band from 40 to 50 labeled Fold, a vertical line at 70 labeled Oven on, and an Add mark button](/screenshots/chart-marks-settings.png)
