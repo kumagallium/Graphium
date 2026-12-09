@@ -8,7 +8,7 @@
 // Excel の値と照らしてから書き戻しを決める）。式はノートに残るので、出どころを見返せる。
 
 import type { GraphiumDocument } from "../../lib/document-types";
-import { LATEST_DOCUMENT_VERSION } from "../../lib/document-migration";
+import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "../../lib/document-version";
 import { describePlanForAi, type PlanSheet } from "./plan";
 
 type T = (key: string, params?: Record<string, string>) => string;
@@ -82,13 +82,13 @@ export function buildCalcNoteDocument(
     children: [],
   });
   blocks.push(paragraph(""));
-  return {
-    version: LATEST_DOCUMENT_VERSION,
+  return stampDocumentVersion({
+    version: BASE_DOCUMENT_VERSION,
     title: opts.title,
     pages: [{ id: "main", title: opts.title, blocks, labels: {}, provLinks: [], knowledgeLinks: [], tableMeta }],
     sourceDocumentFileId: opts.sourceFileId,
     sourceDocumentName: opts.sourceName,
     createdAt: now,
     modifiedAt: now,
-  } as GraphiumDocument;
+  } as GraphiumDocument);
 }
