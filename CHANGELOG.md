@@ -1,5 +1,20 @@
 # Changelog
 
+## [v0.212.1](https://github.com/kumagallium/Graphium/compare/v0.212.0...v0.212.1) - 2026-12-09
+
+- [fix] Stop two flaky tests: peek no-write-on-open and the remote-content gate by @kumagallium in https://github.com/kumagallium/Graphium/pull/2250
+- [docs] Add version badges and roadmap rows for calc suggestions and Excel calculations by @kumagallium in https://github.com/kumagallium/Graphium/pull/2253
+- [feat] Pass tables from the same note to a custom HTML block by @kumagallium in https://github.com/kumagallium/Graphium/pull/2254
+
+## [v0.212.0](https://github.com/kumagallium/Graphium/compare/v0.211.5...v0.212.0) - 2026-12-09
+
+- [feat] Add a feedback entry that opens a form with only the version and OS by @kumagallium in https://github.com/kumagallium/Graphium/pull/2245
+- [feat] Turn an Excel file's calculations into a note with calc blocks checked against Excel's values by @kumagallium in https://github.com/kumagallium/Graphium/pull/2248
+
+## [v0.211.5](https://github.com/kumagallium/Graphium/compare/v0.211.4...v0.211.5) - 2026-12-09
+
+- [fix] Tint hovered and chat-scope blocks beneath their content by @kumagallium in https://github.com/kumagallium/Graphium/pull/2244
+
 ## [v0.211.4](https://github.com/kumagallium/Graphium/compare/v0.211.3...v0.211.4) - 2026-12-09
 
 - [fix] Open the steps panel for every note with steps, remember when it is closed, and badge the icon by @kumagallium in https://github.com/kumagallium/Graphium/pull/2241

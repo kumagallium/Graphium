@@ -9,7 +9,7 @@
 // 文字のブロック（段落・見出し・箇条書き・引用）は Markdown の追加（op: "insert"）で足すので、ここには登録しない。
 
 import { CHART_BLOCK_TYPE, newChartSourceIds, summarizeNewChart, validateNewChart, type NewChartSummary } from "./chart-style";
-import { CALC_BLOCK_TYPE, buildCalcProps, calcPayloadRefs } from "./calc-proposal";
+import { CALC_BLOCK_TYPE, buildCalcProps, calcPayloadRefs, readCalcCheck, readCalcWriteTo, type CalcCheckSummary, type CalcWriteTo } from "./calc-proposal";
 
 type T = (key: string, params?: Record<string, string>) => string;
 
@@ -19,7 +19,7 @@ export type NewBlockPayload = { type: string; props: Record<string, unknown> };
 /** カードに出す中身。種類が増えたら、この合併型に足す */
 export type NewBlockSummary =
   | { kind: "chart"; chart: NewChartSummary }
-  | { kind: "calc"; source: string; name: string };
+  | { kind: "calc"; source: string; name: string; writeTo: CalcWriteTo[]; check: CalcCheckSummary | null };
 
 type NewBlockKind = {
   /** 検証して、足すブロックの props を返す。通らなければ null */
@@ -47,8 +47,8 @@ const KINDS: Record<string, NewBlockKind> = {
   },
   // 計算ブロック（propose_calc）。式（source）と名前だけを持ち込み、結果は置いた時点の表で計算し直す
   [CALC_BLOCK_TYPE]: {
-    build(props) {
-      return buildCalcProps(props);
+    build(props, blocks) {
+      return buildCalcProps(props, blocks);
     },
     refs(props, blocks) {
       return calcPayloadRefs(props, blocks);
@@ -56,7 +56,9 @@ const KINDS: Record<string, NewBlockKind> = {
     labelKey: "editProposal.opNewCalc",
     summarize(props) {
       const built = buildCalcProps(props);
-      return built ? { kind: "calc", source: built.source, name: built.name ?? "" } : null;
+      return built
+        ? { kind: "calc", source: built.source, name: built.name ?? "", writeTo: readCalcWriteTo(props), check: readCalcCheck(props) }
+        : null;
     },
   },
 };

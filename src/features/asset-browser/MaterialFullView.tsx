@@ -40,6 +40,7 @@ import { getActiveProvider } from "../../lib/storage/registry";
 import { getGenerationLanguage } from "../../i18n";
 import { localizeAiError } from "../../lib/ai-error";
 import { DEFAULT_GROUNDING_SCOPE } from "../../lib/grounding-scope";
+import type { ExcelToCalcResult } from "../excel-calc/types";
 
 type RightTab = "graph" | "metadata" | "memos" | "chat" | null;
 
@@ -75,6 +76,8 @@ export type MaterialFullViewProps = {
     onProgress: (done: number, total: number) => void,
   ) => Promise<{ extracted: number }>;
   /** PowerPoint (.pptx) / Excel (.xlsx) 素材を展開する（未展開のときだけメニューに出す） */
+  /** Excel 素材の式を読み、表と計算の規則のノートを作る（「計算をノートにする」） */
+  onExcelToCalcNote?: (entry: MediaIndexEntry) => Promise<ExcelToCalcResult>;
   onExpandOffice?: (
     entry: MediaIndexEntry,
     onProgress?: (done: number, total: number) => void,
@@ -118,6 +121,7 @@ export function MaterialFullView({
   onExtractPdfPages,
   onExtractDocxImages,
   onExpandOffice,
+  onExcelToCalcNote,
   onSharedRefUpdated,
   knowledgeWikiNoteId,
   mediaIndex,
@@ -280,6 +284,7 @@ export function MaterialFullView({
         onExtractPdfPages={onExtractPdfPages}
         onExtractDocxImages={onExtractDocxImages}
         onExpandOffice={onExpandOffice}
+        onExcelToCalcNote={onExcelToCalcNote}
         mediaIndex={mediaIndex}
         onSharedRefUpdated={onSharedRefUpdated}
         onNavigateNote={onNavigateNote}

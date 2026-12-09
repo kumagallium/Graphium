@@ -64,6 +64,7 @@ import type {
 import { SharedBadge } from "./share-media-dialog";
 import { MaterialActionsMenu } from "./material-actions-menu";
 import { MEMO_QUOTE_COLOR } from "../memo-quote/memo-quote";
+import type { ExcelToCalcResult } from "../excel-calc/types";
 
 const TYPE_HEX: Record<MediaType, string> = {
   image: "#5b8fb9",
@@ -130,6 +131,8 @@ export type MaterialDetailHeaderProps = {
     onProgress: (done: number, total: number) => void,
   ) => Promise<{ extracted: number }>;
   /** PowerPoint (.pptx) / Excel (.xlsx) 素材を展開する（未展開のときだけメニューに出す） */
+  /** Excel 素材の式を読み、表と計算の規則のノートを作る（「計算をノートにする」） */
+  onExcelToCalcNote?: (entry: MediaIndexEntry) => Promise<ExcelToCalcResult>;
   onExpandOffice?: (
     entry: MediaIndexEntry,
     onProgress?: (done: number, total: number) => void,
@@ -170,6 +173,7 @@ export function MaterialDetailHeader({
   onExtractPdfPages,
   onExtractDocxImages,
   onExpandOffice,
+  onExcelToCalcNote,
   mediaIndex,
   onSharedRefUpdated,
   onNavigateNote,
@@ -401,6 +405,7 @@ export function MaterialDetailHeader({
       onExtractPdfPages={onExtractPdfPages}
       onExtractDocxImages={onExtractDocxImages}
       onExpandOffice={onExpandOffice}
+      onExcelToCalcNote={onExcelToCalcNote}
       mediaIndex={mediaIndex}
       onSharedRefUpdated={onSharedRefUpdated}
       onNavigateNote={onNavigateNote}

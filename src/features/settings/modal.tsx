@@ -5365,6 +5365,23 @@ function AboutTab() {
         </div>
       </div>
 
+      {/* ご意見を送るパネル。Web 版でも使えるので tauri の分岐の外に置く。
+          アプリは何も送らず、押したときにブラウザでフォームを開くだけ（版と OS を入れて開く） */}
+      <div className="space-y-3">
+        <SettingsBlockTitle>{t("settings.about.feedback")}</SettingsBlockTitle>
+        <div className={`space-y-3 ${SETTINGS_BLOCK_BODY_CLASS}`}>
+          <p className="text-xs text-muted-foreground">{t("settings.about.feedbackHelp")}</p>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => void import("../app-help/feedback-url").then((m) => m.openFeedbackForm())}
+          >
+            {t("settings.about.feedbackButton")}
+            <ExternalLink size={12} aria-hidden="true" className="ml-1" />
+          </Button>
+        </div>
+      </div>
+
       {/* プライバシーパネル。更新チェックと同じ「何が勝手に外へ出るか」の設定だが、
           こちらは Web 版でも効くので tauri の分岐の外に置く。 */}
       <div className="space-y-3">

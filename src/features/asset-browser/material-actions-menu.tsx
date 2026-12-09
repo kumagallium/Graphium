@@ -19,6 +19,7 @@ import {
   Check,
   ExternalLink,
   Info,
+  Calculator,
 } from "lucide-react";
 import { useT } from "../../i18n";
 import { isTauri } from "../../lib/platform";
@@ -36,6 +37,7 @@ import { canOpenInApp, openInApp, openInAppFailureKey } from "./open-in-app";
 import { buildAssetLink } from "../block-link/graphium-link";
 import { MENTIONABLE_ASSET_TYPES } from "../block-link/mention-menu";
 import type { MediaIndex, MediaIndexEntry, MediaSharedRef } from "./media-index";
+import type { ExcelToCalcResult } from "../excel-calc/types";
 
 /** lookup 未指定時の空表。毎回新しい Map を作らないよう共有する */
 const EMPTY_NOTE_FOLDER_LOOKUP: NoteFolderLookup = new Map();
@@ -69,6 +71,8 @@ export type MaterialActionsMenuProps = {
    * まだ展開していないときだけメニューに出す（`hasExpandedOffice` 判定に
    * `mediaIndex` が要るため、渡されていないと出さない）。
    */
+  /** Excel 素材の式を読み、表と計算の規則のノートを作る（「計算をノートにする」） */
+  onExcelToCalcNote?: (entry: MediaIndexEntry) => Promise<ExcelToCalcResult>;
   onExpandOffice?: (
     entry: MediaIndexEntry,
     onProgress?: (done: number, total: number) => void,
@@ -96,6 +100,7 @@ export function MaterialActionsMenu({
   onExtractPdfPages,
   onExtractDocxImages,
   onExpandOffice,
+  onExcelToCalcNote,
   mediaIndex,
   onSharedRefUpdated,
   onNavigateNote,
@@ -191,6 +196,23 @@ export function MaterialActionsMenu({
     }
   }, [entry, expandingOffice, onExpandOffice, t]);
 
+  // Excel の計算をノートにする（式を読んで表と規則のノートを作り、チャットに計算ブロックを頼む）
+  const [excelCalcRunning, setExcelCalcRunning] = useState(false);
+  const handleExcelToCalc = useCallback(async () => {
+    if (excelCalcRunning || !onExcelToCalcNote) return;
+    setExcelCalcRunning(true);
+    setExpandOfficeError(null);
+    setNotice(null);
+    try {
+      const res = await onExcelToCalcNote(entry);
+      if (!res.ok) setNotice(t(res.reason === "noFormulas" ? "excelCalc.noFormulas" : "excelCalc.failed"));
+    } catch (err) {
+      setExpandOfficeError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setExcelCalcRunning(false);
+    }
+  }, [entry, excelCalcRunning, onExcelToCalcNote, t]);
+
   // 共有関連
   const sharedRoot = getSharedRoot();
   // どれか 1 つの共有フォルダに置き場があれば押せる（書くフォルダの置き場は押したあとに確かめる）
@@ -270,6 +292,8 @@ export function MaterialActionsMenu({
   const canExpand =
     !!onExpandOffice && !!mediaIndex && canExpandOffice(entry) && !hasExpandedOffice(entry, mediaIndex);
   const expandLabelKey = isPptxEntry(entry) ? "asset.expandPptx" : "asset.expandXlsx";
+  // Excel の計算をノートにする: Excel の素材だけ（展開したかどうかに関わらず出す）
+  const canExcelCalc = !!onExcelToCalcNote && canExpandOffice(entry) && !isPptxEntry(entry);
   const canTitleRename = !!onRequestRename && canExtractTitle(entry);
   // 原本ダウンロード: URL ブックマーク以外（バイト実体があるもの）が対象
   // 実体のファイルを持たない素材（URL ブックマーク・AI との会話）はダウンロードできない
@@ -431,9 +455,22 @@ export function MaterialActionsMenu({
               </button>
             </>
           )}
+          {canExcelCalc && (
+            <>
+              {(hasAiActions || canExtract) && !canExpand && <div className="my-1 border-t border-border" />}
+              <button
+                className={itemClass}
+                disabled={excelCalcRunning}
+                onClick={() => { void handleExcelToCalc(); setOpen(false); }}
+              >
+                {excelCalcRunning ? <Loader2 size={14} className="animate-spin" /> : <Calculator size={14} />}
+                {excelCalcRunning ? t("excelCalc.running") : t("excelCalc.menu")}
+              </button>
+            </>
+          )}
           {canTitleRename && (
             <>
-              {(hasAiActions || canExtract || canExpand) && <div className="my-1 border-t border-border" />}
+              {(hasAiActions || canExtract || canExpand || canExcelCalc) && <div className="my-1 border-t border-border" />}
               <button
                 className={itemClass}
                 disabled={readingTitle}

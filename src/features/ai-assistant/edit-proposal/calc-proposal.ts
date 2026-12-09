@@ -19,6 +19,7 @@ import { evaluateSource, type CalcLineResult } from "../../../blocks/calc/engine
 import type { TableColumnsIndex, TableRowNamesIndex } from "../../table-meta/types";
 import { buildTableIndex, collectTableColumns, collectTableRowNames } from "../../../blocks/calc/table-scope";
 import { computeTableDisplayNames } from "../../table-meta/auto-name";
+import { parseNumeric } from "../../../blocks/chart/chart-data";
 
 export const CALC_BLOCK_TYPE = "calc";
 
@@ -87,8 +88,20 @@ export function calcReadTableIds(source: string, names: Map<string, string>): st
   return out;
 }
 
+/** 式が、その表のその列を col("表", "列") / table["表"]["列"] で読んでいるか */
+export function calcReadsColumn(source: string, table: string, column: string): boolean {
+  // 文字列は "…" と '…' のどちらでも書ける（mathjs）
+  for (const m of source.matchAll(/table\[\s*(["'])(.+?)\1\s*\]\s*\[\s*(["'])(.+?)\3\s*\]/g)) if (m[2] === table && m[4] === column) return true;
+  for (const m of source.matchAll(/\bcol(?:umn)?\(\s*(["'])(.+?)\1\s*,\s*(["'])(.+?)\3/g)) if (m[2] === table && m[4] === column) return true;
+  return false;
+}
+
 export type CalcTrial = {
   lines: CalcLineResult[];
+  /** 頼んだ変数の、行ごとの値（表のセルに書ける文字）。照合に使う */
+  exports: Record<string, string[]>;
+  /** 評価に使った表の列（照合の相手。Excel の計算済みの値） */
+  tables: TableColumnsIndex;
   /** エラーの行（1 始まりの行番号と、その行の式・理由） */
   errors: { line: number; text: string; reason: string }[];
 };
@@ -102,24 +115,26 @@ export type CalcTrialEvaluator = (
   tables: TableColumnsIndex,
   rowNames: TableRowNamesIndex,
   timeoutMs: number,
-) => Promise<CalcLineResult[] | null>;
+  exportNames?: string[],
+) => Promise<{ lines: CalcLineResult[]; exports: Record<string, string[]> } | null>;
 
 /** 本番: Web Worker で評価し、時間切れなら terminate する。Worker の無い環境（テスト）はその場で評価する */
-export const workerCalcEvaluator: CalcTrialEvaluator = (source, tables, rowNames, timeoutMs) => {
+export const workerCalcEvaluator: CalcTrialEvaluator = (source, tables, rowNames, timeoutMs, exportNames = []) => {
   if (typeof Worker === "undefined") {
-    return evaluateSource(source, tables, undefined, rowNames).then((r) => r.lines, () => null);
+    return evaluateSource(source, tables, exportNames, rowNames).then((r) => ({ lines: r.lines, exports: r.exports }), () => null);
   }
   return new Promise((resolve) => {
     const worker = new Worker(new URL("./calc-trial.worker.ts", import.meta.url), { type: "module" });
-    const done = (v: CalcLineResult[] | null) => {
+    type Res = { lines: CalcLineResult[]; exports: Record<string, string[]> } | null;
+    const done = (v: Res) => {
       clearTimeout(timer);
       worker.terminate();
       resolve(v);
     };
     const timer = setTimeout(() => done(null), timeoutMs);
-    worker.onmessage = (ev: MessageEvent<CalcLineResult[] | null>) => done(Array.isArray(ev.data) ? ev.data : null);
+    worker.onmessage = (ev: MessageEvent<Res>) => done(ev.data && Array.isArray(ev.data.lines) ? ev.data : null);
     worker.onerror = () => done(null);
-    worker.postMessage({ source, tables, rowNames });
+    worker.postMessage({ source, tables, rowNames, exportNames });
   });
 };
 
@@ -130,14 +145,18 @@ export async function trialEvaluateCalc(
   captions: Record<string, string>,
   evaluate: CalcTrialEvaluator = workerCalcEvaluator,
   timeoutMs: number = CALC_TRIAL_TIMEOUT_MS,
+  exportNames: string[] = [],
 ): Promise<CalcTrial> {
   const names = calcTableNames(blocks, captions);
   const tables = buildTableIndex(collectTableColumns(blocks, names));
   const rowNames = collectTableRowNames(blocks, names);
-  const lines = await evaluate(source, tables, rowNames, timeoutMs);
+  const result = await evaluate(source, tables, rowNames, timeoutMs, exportNames);
+  const lines = result?.lines;
   if (!lines) {
     return {
       lines: [],
+      exports: {},
+      tables,
       errors: [{ line: 0, text: "", reason: `the calculation did not finish within ${timeoutMs / 1000} seconds; avoid building very large arrays or matrices` }],
     };
   }
@@ -146,7 +165,7 @@ export async function trialEvaluateCalc(
     .map((r, i) => ({ r, i }))
     .filter(({ r }) => r.kind === "error")
     .map(({ r, i }) => ({ line: i + 1, text: textForAi(srcLines[i] ?? "", 200), reason: textForAi(r.text ?? "error", 300) }));
-  return { lines, errors };
+  return { lines, exports: result?.exports ?? {}, tables, errors };
 }
 
 /** AI に返す評価の要約（行ごとの結果を短く。長い配列は先頭だけ） */
@@ -165,12 +184,87 @@ export function describeCalcTrial(source: string, trial: CalcTrial): string {
 }
 
 /** 案の props を検証して、ブロックに入れる props にする。通らなければ null */
-export function buildCalcProps(props: Record<string, unknown>): { source: string; results: string; name?: string } | null {
+/** 書き戻し先（変数 → 表のブロック ID と列）。案の props に持たせ、反映で計算ブロックの targets にする */
+export type CalcWriteTo = { variable: string; tableBlockId: string; column: string; /** カードに出す表の名前（表示だけ） */ tableName?: string };
+
+/** 照合の結果（カードに出す） */
+export type CalcCheckSummary = {
+  matched: number;
+  total: number;
+  /** 合わない行が「式では計算できない（入力が空）のに表には値がある」行だけだった列の数（書き戻さない） */
+  uncomputable?: number;
+  note?: string;
+};
+
+/**
+ * 合わない行がすべて「式では計算できない（入力が空）のに、表には値がある」行の列か。
+ * 手で書き込んだ値や、式を値で上書きした行で起きる。訳の誤りの証拠ではないので案は止めないが、
+ * 書き戻すとその値が消えるので、この列は書き戻さない
+ */
+export function isUncomputableOnly(m: CalcColumnMismatch): boolean {
+  return !m.reason && m.rows.length > 0 && m.rows.every((r) => r.calc === null && r.table !== null);
+}
+
+const VARIABLE = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+
+/** 案の writeTo を読む（信頼しない入力。blocks を渡すと、今の文書のふつうの表だけに絞る） */
+export function readCalcWriteTo(props: Record<string, unknown>, blocks?: any[]): CalcWriteTo[] {
+  if (!Array.isArray(props.writeTo)) return [];
+  const tableIds = blocks ? tableBlockIdsOf(blocks, ["table"]) : null;
+  const out: CalcWriteTo[] = [];
+  const seen = new Set<string>();
+  for (const raw of props.writeTo.slice(0, 60)) {
+    const w = (raw ?? {}) as Record<string, unknown>;
+    if (typeof w.variable !== "string" || !VARIABLE.test(w.variable)) continue;
+    if (typeof w.tableBlockId !== "string" || typeof w.column !== "string" || w.column.length > 200) continue;
+    if (tableIds && !tableIds.has(w.tableBlockId)) continue;
+    // 1 つの変数は 1 つの列にだけ書く（計算ブロックの targets が変数ごとに 1 つのため）
+    if (seen.has(w.variable)) continue;
+    seen.add(w.variable);
+    const tableName = typeof w.tableName === "string" ? cleanCalcName(w.tableName) : "";
+    out.push({ variable: w.variable, tableBlockId: w.tableBlockId, column: w.column, ...(tableName ? { tableName } : {}) });
+  }
+  return out;
+}
+
+export function readCalcCheck(props: Record<string, unknown>): CalcCheckSummary | null {
+  const c = props.check as Record<string, unknown> | undefined;
+  if (!c || typeof c.matched !== "number" || typeof c.total !== "number") return null;
+  const note = typeof c.note === "string" ? textForAi(c.note, 300) : "";
+  const uncomputable = typeof c.uncomputable === "number" ? Math.max(0, Math.floor(c.uncomputable)) : 0;
+  return {
+    matched: Math.max(0, Math.floor(c.matched)),
+    total: Math.max(0, Math.floor(c.total)),
+    ...(uncomputable ? { uncomputable } : {}),
+    ...(note ? { note } : {}),
+  };
+}
+
+function tableBlockIdsOf(blocks: any[], types: string[]): Set<string> {
+  const ids = new Set<string>();
+  const walk = (list: any[]) => {
+    for (const b of list ?? []) {
+      if (types.includes(b?.type) && typeof b.id === "string") ids.add(b.id);
+      if (Array.isArray(b?.children)) walk(b.children);
+    }
+  };
+  walk(blocks);
+  return ids;
+}
+
+export function buildCalcProps(
+  props: Record<string, unknown>,
+  blocks?: any[],
+): { source: string; results: string; name?: string; targets?: string } | null {
   if (typeof props.source !== "string") return null;
   const source = normalizeCalcSource(props.source);
   if (checkCalcSource(source) !== null) return null;
   const name = cleanCalcName(props.name);
-  return { source, results: "", ...(name ? { name } : {}) };
+  // 書き戻し先は、式で代入している変数だけ
+  const assigned = new Set(source.split("\n").map((l) => l.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=(?!=)/)?.[1]).filter(Boolean) as string[]);
+  const writeTo = readCalcWriteTo(props, blocks).filter((w) => assigned.has(w.variable));
+  const targets = Object.fromEntries(writeTo.map((w) => [w.variable, { tableBlockId: w.tableBlockId, column: w.column }]));
+  return { source, results: "", ...(name ? { name } : {}), ...(writeTo.length > 0 ? { targets: JSON.stringify(targets) } : {}) };
 }
 
 /**
@@ -211,4 +305,74 @@ export function parseCalcRewrite(after: string | undefined): { source: string; n
   const source = normalizeCalcSource(r.source);
   if (checkCalcSource(source) !== null) return null;
   return { source, ...(typeof r.name === "string" ? { name: cleanCalcName(r.name) } : {}) };
+}
+
+// ── Excel の値との照合（propose_calc の columns） ─────────────────
+// Excel から作ったノートの表には、Excel が計算して保存した値が入っている。AI が書いた式の
+// 変数を、その列と行ごとに照らす。合えば、反映のときにその列へ書き戻す（計算ブロックの targets）。
+// 弱いモデルは、もっともらしい訳し間違い（列の取り違え）をする。実物の照合でだけ見つかる
+
+/** 照らす組: 変数と、同じ値を持つはずの表の列（表は計算ブロックが引く名前） */
+export type CalcColumnCheck = { variable: string; table: string; column: string };
+
+export type CalcColumnMismatch = CalcColumnCheck & {
+  /** 合わなかった行（1 始まり）と、表の値・計算の値（読めなければ null） */
+  rows: { row: number; table: number | null; calc: number | null }[];
+  /** 行ごとに比べられなかった理由（変数が無い・長さが違う） */
+  reason?: string;
+};
+
+/** 相対 1e-6 まで同じとみなす（表は 12 桁、計算の書き出しは 8 桁で丸めている） */
+function sameNumber(a: number, b: number): boolean {
+  if (a === b) return true;
+  return Math.abs(a - b) <= 1e-6 * Math.max(Math.abs(a), Math.abs(b));
+}
+
+export function compareCalcColumns(trial: Pick<CalcTrial, "exports" | "tables">, checks: CalcColumnCheck[]): { matched: CalcColumnCheck[]; mismatches: CalcColumnMismatch[] } {
+  const matched: CalcColumnCheck[] = [];
+  const mismatches: CalcColumnMismatch[] = [];
+  for (const c of checks) {
+    const column = trial.tables[c.table]?.[c.column];
+    const values = trial.exports[c.variable];
+    if (!column) {
+      mismatches.push({ ...c, rows: [], reason: "no such column" });
+      continue;
+    }
+    if (!values) {
+      mismatches.push({ ...c, rows: [], reason: "the variable has no values that can go in a table (not assigned, or not numbers)" });
+      continue;
+    }
+    if (values.length !== column.values.length) {
+      mismatches.push({ ...c, rows: [], reason: `the variable has ${values.length} values but the column has ${column.values.length} rows` });
+      continue;
+    }
+    const rows: CalcColumnMismatch["rows"] = [];
+    let compared = 0;
+    column.values.forEach((want, i) => {
+      // 表が空（Excel でも空・エラー）の行は比べない
+      if (want === null || want === undefined || Number.isNaN(want)) return;
+      compared++;
+      const got = values[i] === "" ? null : parseNumeric(values[i]);
+      if (got === null || !sameNumber(want, got)) rows.push({ row: i + 1, table: want, calc: got });
+    });
+    // 比べられた行が 1 つも無い列は「合った」にしない（どんな値でも通ってしまう）
+    if (compared === 0) mismatches.push({ ...c, rows: [], reason: "the column has no values to compare with" });
+    else if (rows.length === 0) matched.push(c);
+    else mismatches.push({ ...c, rows });
+  }
+  return { matched, mismatches };
+}
+
+/** AI に返す、合わなかった列の説明 */
+export function describeMismatches(mismatches: CalcColumnMismatch[]): string {
+  const fmt = (n: number | null) => (n === null ? "(none)" : String(Number(n.toPrecision(8))));
+  return mismatches
+    .slice(0, 20)
+    .map((m) => {
+      const head = `  ${m.variable} → ${JSON.stringify(textForAi(m.table, 80))} / ${JSON.stringify(textForAi(m.column, 80))}`;
+      if (m.reason) return `${head}: ${m.reason}`;
+      const rows = m.rows.slice(0, 5).map((r) => `row ${r.row}: table ${fmt(r.table)}, calc ${fmt(r.calc)}`).join("; ");
+      return `${head}: ${m.rows.length} row(s) differ — ${rows}${m.rows.length > 5 ? "; …" : ""}`;
+    })
+    .join("\n");
 }

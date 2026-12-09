@@ -286,18 +286,27 @@ export const CLIENT_TOOL_DEFS: Record<string, { description: string; inputSchema
       "evaluates the formulas once with the note's current tables; if a line fails, nothing is proposed and you get the errors to fix. " +
       "Otherwise the user sees the formulas as a card under your answer and adds or skips them. " +
       "Formula syntax (mathjs): one expression per line, `name = expression` to keep a value; lines starting with # or // are comments. " +
-      "Units: write them after numbers (`5 g`, `298 K`, `6.9 mm^2/s`), convert with `to` (`kappa to W/(m K)`, also works on columns); " +
+      "Units: write them after numbers (`5 g`, `298 K`, `6.9 mm^2/s`); unit names are case-sensitive: ohm (not Ohm or Ω), V, A, W, J, K, degC, S (siemens), Pa, mol; convert with `to` (`kappa to W/(m K)`, also works on columns); " +
       "convert a derived quantity to its usual unit with `to` so the result reads well (`kappa = (a * rho * cp) to W/(m K)`). " +
       "Read a table column with col(\"table name\", \"column name\") — names exactly as read_for_edit shows them (\"table …, columns: […]\"); " +
       "a column is a vector, and vectors combine row by row with + - * / ^ (.* ./ .^ mean the same). " +
       "Table cells usually have no units: attach them by multiplying (`a = col(\"t\", \"Diffusivity\") * 1 mm^2/s`), and divide by a unit to get plain numbers. " +
       "Degrees Celsius: convert to kelvin with `T = col(\"t\", \"Temp\") + 273.15` (plain numbers) before using T in a formula. " +
+      "Row by row across several columns (like Excel's AVERAGE(C3:G3) or SUM(C3:G3)), use rowmean(col1, col2, ...) or rowsum(...): they skip blank cells as Excel does. " +
       "Read one cell with cell(\"table\", \"row name in the first column\", \"column\"). Aggregates: sum, mean, median, min, max, std, count. " +
       "Math: sqrt, abs, exp, log, log10, round. Fits: f = polyfit(x, y, degree) fits a polynomial (it keeps x and y units); " +
       "polyval(f, x2) evaluates it at other x values (for example to bring two measurements taken at different temperatures onto the same " +
       "temperatures); r2(f) is R²; coeffs(f) lists coefficients; linspace(start, end, n) makes evenly spaced values. " +
       "Keep intermediate quantities as their own named lines so the user can check each step, and add a short # comment above each group. " +
       "Do not write HTML, JavaScript or a custom block for a calculation that these formulas can express. " +
+      "Variables live inside one calc block: put every step of one calculation in the same block (col() reads tables, not other blocks). " +
+      "When a table already holds the values a variable should produce (for example a note made from an Excel file, whose tables keep the values Excel calculated), " +
+      "list them in `columns` as { variable, table (handle), column } — only existing columns, it never creates one; leave `columns` out otherwise: the tool compares the variable with that column row by row before proposing, " +
+      "and on apply the block writes the variable back to that column, so the table keeps working as a template. Give each variable in the column's own unit. " +
+      "If they do not match, nothing is proposed and you get the differing rows: fix the formulas. Only when a row differs because of the data itself " +
+      "(a mistyped cell, an empty input), call again with `mismatchNote` saying so; it is shown to the user. Never compute a column from itself. " +
+      "Translate Excel formulas column by column: AVERAGE(C{r}:G{r}) → rowmean of those columns, PI() → pi, other-sheet references read the table named after that sheet at the same row position. " +
+      "If some rows use a different formula than the rest, keep the main formula and tell the user which rows differ. " +
       "The block is placed right after the first table the formulas read, unless `after` names another block. " +
       "In your reply, explain the calculation in the user's words and mention any assumption (densities, units, fit degree); " +
       "do not mention block handles or tool names.",
@@ -309,6 +318,22 @@ export const CLIENT_TOOL_DEFS: Record<string, { description: string; inputSchema
         name: { type: "string", maxLength: 80, description: "Optional short name shown on the block, in the user's language" },
         block: { type: "string", description: "Handle of an existing calc block to rewrite (from read_for_edit). Omit to add a new one" },
         after: { type: "string", description: "Optional handle of the block to place a new calc block after" },
+        columns: {
+          type: "array",
+          maxItems: 60,
+          description: "Optional: table columns that already hold the values a variable should produce. Checked row by row, then written back on apply",
+          items: {
+            type: "object",
+            properties: {
+              variable: { type: "string", description: "A variable assigned in the formulas" },
+              table: { type: "string", description: "Handle of the table block from read_for_edit, e.g. b3" },
+              column: { type: "string", description: "Column name exactly as read_for_edit shows it" },
+            },
+            required: ["variable", "table", "column"],
+            additionalProperties: false,
+          },
+        },
+        mismatchNote: { type: "string", maxLength: 300, description: "Only when some rows cannot match because of the data itself: why, in the user's language" },
         reason: { type: "string", maxLength: 300, description: "One or two sentences on why, in the user's language" },
       },
       required: ["target", "source"],
@@ -405,6 +430,9 @@ export const CUSTOM_BLOCK_HTML_PROMPT = [
   "  3) after each successful calculation, send a request 'ui/update-model-context' with params {content:[{type:'text', " +
     "text:<one-line summary>}], structuredContent:{input:<object of the form values>, result:<array of flat row objects, or one flat object>}}.",
   "  4) answer 'ui/resource-teardown' and 'ping' requests with an empty result; report height with 'ui/notifications/size-changed' {height}.",
+  "- If the user passes tables from the note to the block, they arrive in 'ui/notifications/tool-input' as params.arguments.graphiumTables: [{name, columns, rows}] " +
+    "(cells are strings; truncated:true means it was cut). It can arrive more than once, so redraw from the latest. Tables are read-only: " +
+    "never put them in structuredContent.input. Also draw something sensible when there are no tables.",
   "- The host injects default styles (Graphium's colors and fonts) for body, headings, label, text inputs, select, textarea, buttons and small. " +
     "Write layout CSS only. Do NOT set the color, font or background of the page, text, inputs or buttons, and do not wrap everything in a card or border: the block already has a frame. " +
     "For a warning or error text use var(--gb-warn) or var(--gb-danger). Colors inside charts or figures (SVG, canvas) are up to you.",

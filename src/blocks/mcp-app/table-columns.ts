@@ -25,20 +25,24 @@ export type NoteTable = {
   load?: () => Promise<TableData>;
 };
 
-/** ブロックの木から、表を出てくる順に一覧する */
-export function collectNoteTables(blocks: any[] | null | undefined): NoteTable[] {
+/** ブロックの木から、表を出てくる順に一覧する。only を渡すと、その id の表だけ中身を読む（ほかは一覧に入れない） */
+export function collectNoteTables(blocks: any[] | null | undefined, only?: ReadonlySet<string>): NoteTable[] {
   const out: NoteTable[] = [];
   let tableNo = 0;
   const walk = (list: any[] | null | undefined) => {
     for (const b of list ?? []) {
       if (!b || typeof b !== "object") continue;
       if (b.type === "table") {
-        const data = readTableData(b);
         tableNo += 1;
+        if (only && !only.has(String(b.id ?? ""))) {
+          walk(b.children);
+          continue;
+        }
+        const data = readTableData(b);
         if (data && data.headers.length > 0) {
           out.push({ id: String(b.id ?? ""), kind: "table", label: "", ordinal: tableNo, data });
         }
-      } else if (b.type === "dataTable") {
+      } else if (b.type === "dataTable" && (!only || only.has(String(b.id ?? "")))) {
         const source = parseDataTableSource(b.props?.source);
         if (source) {
           const caption = String(b.props?.caption ?? "").trim() || defaultCaption(source.fileName);

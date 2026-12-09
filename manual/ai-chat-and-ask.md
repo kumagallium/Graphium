@@ -389,7 +389,7 @@ What the AI receives is the tables' names and column names. In the chat beside a
 
 The AI can't add a series to a chart that already exists. If you ask for more data, it suggests a new chart.
 
-### Asking for a calculation {#asking-for-a-calculation}
+### Asking for a calculation <Badge type="tip" text="Added in v0.211.0 (2026-12-08)" /> {#asking-for-a-calculation}
 
 If a note has tables, you can ask the chat to work numbers out from them ("convert the thermal diffusivity to thermal conductivity, fit it against temperature and bring it onto the ZEM temperatures, then calculate ZT"). The AI suggests a [Calculation](/notes-and-editor#calculations) block that reads the tables by name.
 
@@ -397,6 +397,7 @@ If a note has tables, you can ask the chat to work numbers out from them ("conve
 - Before suggesting, the AI calculates the formulas once with the note's current tables. If a line can't be calculated (a misspelled column name, units that don't match), the AI fixes it first
 - Press **Apply** and the Calculation block is added to the note and shows its results right away. Change a value in a table and the results follow. **Undo** removes it
 - You can also ask for new formulas in a Calculation block that is already in the note ("make the fit cubic"). The card shows the old and the new formulas. If you changed the formulas after the suggestion was made, it is not applied
+- When a table already holds the values the calculation should produce (such as a [note made from an Excel file](/materials-and-citations#excel-calculations-to-a-note)), the AI checks them row by row before suggesting. The card says **Matches the values in the table: 8 of 8 columns**, the matching columns are listed under **Writes back to**, and the block writes them back when you apply it. If some rows cannot match because of the data itself (a value typed over a formula, for example), the reason is shown on the card. A column with rows that hold a value although their inputs are empty is not written back (writing would erase those values)
 - The AI is asked to put values you didn't give (a density, a heat capacity) on named lines with a placeholder and to say so in the answer. Replace those lines in the block after you apply
 
 What the AI receives is the tables' names and column names. In the chat beside a note, the note's text (tables included) is sent as before.
