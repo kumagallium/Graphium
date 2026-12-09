@@ -52,6 +52,9 @@ import {
   type DraftEntry,
 } from "./blocks/mcp-app/draft";
 import { answerInsertRoute, prepareAnswerHtmlBlocks, swapHtmlCodeBlocks } from "./blocks/mcp-app/answer-html-blocks";
+import { setPythonAskAiCallback } from "./blocks/python/callbacks";
+import { buildPythonAskDraft, lastPythonCode, prunePythonDrafts, resolvePythonDelivery, setPythonDraft } from "./blocks/python/draft";
+import { buildPythonNoteDocument, pythonBlockFor } from "./blocks/python/keep";
 import { markFreshHtml } from "./features/html-preview/fresh-html";
 import type { HtmlDraftHandlers } from "./features/html-preview/ChatHtmlPreview";
 import {
@@ -2846,6 +2849,8 @@ function NoteEditorInner({
   // 「チャットで頼む」の入口として覚えたカスタムブロック（作るときの空のブロック・直すときの自作の HTML のブロック。
   // 書き終えた回答の HTML を下書きで届ける先。ノートを切り替えたら使わず捨てる）
   const askAiTargetRef = useRef<DraftEntry | null>(null);
+  // Python ブロックの「AI に頼む」の入口（書き終えたコードを下書きで届ける先。カスタムブロックの入口とは別に覚える）
+  const askAiPythonTargetRef = useRef<DraftEntry | null>(null);
   // チャットの入力欄に入れる書き出しの文（入れたら null に戻す）
   const [chatDraft, setChatDraft] = useState<string | null>(null);
   const clearChatDraft = useCallback(() => setChatDraft(null), []);
@@ -7090,6 +7095,25 @@ function NoteEditorInner({
     [markDirty, sameNoteStillOpen, uploadAsset, mainEditor],
   );
 
+  // チャットの回答の ```python を、このノートの末尾に Python ブロックとして入れる。入れても動かさない（実行は利用者が押す）
+  const handleKeepPython = useCallback(
+    async (code: string): Promise<void> => {
+      const startFileId = openFileIdRef.current;
+      if (!sameNoteStillOpen(startFileId)) throw new Error("the note was switched");
+      const editor = liveEditor(liveEditorRef.current) ?? liveEditor(editorRef.current);
+      if (!editor) throw new Error("editor is not ready");
+      const block = pythonBlockFor(code) as any;
+      const last = editor.document[editor.document.length - 1];
+      if (last) editor.insertBlocks([block], last, "after");
+      else editor.replaceBlocks(editor.document, [block]);
+      markDirty();
+    },
+    [markDirty, sameNoteStillOpen],
+  );
+  const handleKeepPythonRef = useRef(handleKeepPython);
+  handleKeepPythonRef.current = handleKeepPython;
+  const stableKeepPython = useCallback((code: string) => handleKeepPythonRef.current(code), []);
+
   // チャットの回答のカスタムブロック（名前の書き置きのある HTML）で、ノートの同じ名前のブロックを差し替える（微調整用）。
   // 置き換え先は押した時点の文書から決め直す（ちょうど 1 つのときだけ）。残してある結果・入力は消さない。
   // handleKeepHtml と同じく、押した時点のノートを控えて書き込む前に確かめ直す
@@ -7157,6 +7181,7 @@ function NoteEditorInner({
       setRightTab("chat");
       // 入口を覚える（作るときの空のブロックも、直すときの自作の HTML のブロックも）
       askAiTargetRef.current = { blockId, fileId: openFileIdRef.current, chatId: null };
+      askAiPythonTargetRef.current = null;
       if (fix) {
         const entry = mediaIndex?.media.find((m) => m.fileId === fix.htmlFileId);
         setChatAttachment({ id: fix.htmlFileId, title: entry?.name || fix.name, kind: "asset", assetType: entry?.type, htmlSource: true });
@@ -7174,6 +7199,32 @@ function NoteEditorInner({
       setMcpAppAskAiCallback(mainEditor, null);
     };
   }, [mainEditor, readOnlyPage, handleAskAiForBlock]);
+
+  // Python ブロックの「AI に頼む」: 入口として覚え、条件と今のコードを添えた書き出しを入力欄に入れる（送信はしない）。
+  // 書き終えたコードは、そのブロックへ下書きで戻る
+  const handleAskAiForPython = useCallback((blockId: string, code: string) => {
+    setRightTab("chat");
+    askAiPythonTargetRef.current = { blockId, fileId: openFileIdRef.current, chatId: null };
+    askAiTargetRef.current = null;
+    setChatDraft(
+      buildPythonAskDraft(
+        {
+          intro: tStatic("python.askAi.intro"),
+          rules: tStatic("python.askAi.rules"),
+          current: tStatic("python.askAi.current"),
+          request: tStatic("python.askAi.request"),
+        },
+        code,
+      ),
+    );
+  }, []);
+  useEffect(() => {
+    if (!mainEditor || readOnlyPage) return;
+    setPythonAskAiCallback(mainEditor, handleAskAiForPython);
+    return () => {
+      setPythonAskAiCallback(mainEditor, null);
+    };
+  }, [mainEditor, readOnlyPage, handleAskAiForPython]);
 
   // ブロックが見えるようにスクロールする（下書きを届けたとき・チャットの「ブロックを見る」）
   const scrollToBlock = useCallback((blockId: string) => {
@@ -7193,6 +7244,26 @@ function NoteEditorInner({
   // 判定は resolveDraftDelivery（会話の一致・名前の一致・ブロックの種類）。遅れて適用された完了（60 秒超）は届けず目印も付けない
   const deliverAnswerDraftRef = useRef<(content: string, chatId: string | null, completedAt?: string) => void>(() => {});
   deliverAnswerDraftRef.current = (content: string, chatId: string | null, completedAt?: string) => {
+    // Python ブロックから頼んだ回答は、閉じた ```python のコードを、そのブロックへ下書きで届ける（実行はしない）
+    const pyCode = lastPythonCode(content);
+    if (pyCode && !isStaleCompletion(completedAt) && mainEditor && askAiPythonTargetRef.current) {
+      const asked = askAiPythonTargetRef.current;
+      if (!sameNoteStillOpen(asked.fileId)) {
+        askAiPythonTargetRef.current = null;
+      } else {
+        const res = resolvePythonDelivery({
+          entry: asked,
+          runChatId: chatId,
+          readOnly: readOnlyPage || mainEditor.isEditable === false,
+          document: mainEditor.document,
+        });
+        askAiPythonTargetRef.current = res.entry;
+        if (res.deliver) {
+          prunePythonDrafts(mainEditor, (id) => !!findDocBlock(mainEditor.document, id));
+          if (setPythonDraft(mainEditor, res.entry.blockId, pyCode)) scrollToBlock(res.entry.blockId);
+        }
+      }
+    }
     const html = lastCustomBlockHtml(content);
     if (!html || isStaleCompletion(completedAt)) return;
     const editor = mainEditor;
@@ -10035,6 +10106,7 @@ function NoteEditorInner({
                     onKeepAppPanel={readOnlyPage ? undefined : handleKeepAppPanel}
                     onKeepDiagram={readOnlyPage ? undefined : stableKeepDiagram}
                     onKeepHtml={readOnlyPage ? undefined : stableKeepHtml}
+                    onKeepPython={readOnlyPage ? undefined : stableKeepPython}
                     htmlReplace={htmlReplace}
                     htmlDraft={htmlDraft}
                     pendingDraft={chatDraft}
@@ -13525,6 +13597,26 @@ export function NoteApp() {
             status: "success" as const,
             noteTitle: title,
             result: tStatic("htmlPreview.keptToast"),
+            action: { label: tStatic("mcpApp.keptToastOpen"), onClick: () => navigateToNote(noteId) },
+          },
+        ],
+      }));
+    },
+    [fm, navigateToNote],
+  );
+  // ノートなしのチャットの回答の ```python を、新しいノート（本文は Python ブロック 1 つ）に入れる。動かさない
+  const handleKeepPythonAsNote = useCallback(
+    async (code: string): Promise<void> => {
+      const title = tStatic("python.defaultTitle");
+      const noteId = await fm.handleCreateNoteFromDocument(buildPythonNoteDocument(code, title));
+      setIngestToast((prev) => ({
+        items: [
+          ...(prev?.items ?? []),
+          {
+            id: `python-keep:${noteId}`,
+            status: "success" as const,
+            noteTitle: title,
+            result: tStatic("python.keptToast"),
             action: { label: tStatic("mcpApp.keptToastOpen"), onClick: () => navigateToNote(noteId) },
           },
         ],
@@ -20741,6 +20833,7 @@ export function NoteApp() {
             onKeepAppPanel={handleKeepAppPanelAsNote}
             onKeepDiagram={handleKeepDiagramAsNote}
             onKeepHtml={handleKeepHtmlAsNote}
+            onKeepPython={handleKeepPythonAsNote}
             onOpenWiki={handleStandaloneChatOpenWiki}
             onResend={handleStandaloneChatResend}
             onFork={handleForkStandaloneChat}

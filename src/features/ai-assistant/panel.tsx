@@ -18,6 +18,8 @@ import { KeepPanelButton } from "../mcp-apps/KeepPanelButton";
 import { ChatMermaid } from "../diagram/ChatMermaid";
 import { ChatHtmlPreview, type HtmlDraftHandlers, type HtmlReplaceHandlers, type KeepHtmlKind } from "../html-preview/ChatHtmlPreview";
 import { htmlSourceFromPreChildren } from "../html-preview/html-preview";
+import { ChatPythonKeep, pythonSourceFromPreChildren, type KeepPythonKind } from "../python-block/ChatPythonKeep";
+import { pythonFencesOf } from "../../blocks/python/draft";
 import { htmlFencesOf } from "../../blocks/mcp-app/draft";
 import { firstHeadingOf, mermaidSourceFromPreChildren } from "../diagram/chat-mermaid";
 import { composeIntoInput } from "../mcp-apps/panel-message";
@@ -118,6 +120,8 @@ type AiAssistantPanelProps = {
   onKeepDiagram?: (source: string, title: string | null) => Promise<void>;
   /** 回答の中の ```html を動かして見たあと、このノートの末尾にブロックとして残す（渡さない画面では「ノートに残す」を出さない） */
   onKeepHtml?: (source: string, title: string | null) => Promise<void>;
+  /** 回答の中の ```python を、Python ブロックとしてノートに入れる（入れても動かさない。渡さない画面では出さない） */
+  onKeepPython?: (code: string) => Promise<void>;
   /**
    * 外部（素材の右パネル「AI に質問」）から添付を注入する。値が変わるたびに
    * attachedNotes へ取り込み、onPendingAttachmentConsumed で親に消費を通知する。
@@ -155,6 +159,7 @@ export function AiAssistantPanel({
   onKeepAppPanel,
   onKeepDiagram,
   onKeepHtml,
+  onKeepPython,
   pendingAttachment,
   onPendingAttachmentConsumed,
   htmlReplace,
@@ -595,6 +600,7 @@ export function AiAssistantPanel({
                 onKeepAppPanel={onKeepAppPanel}
                 onKeepDiagram={onKeepDiagram}
                 onKeepHtml={onKeepHtml}
+                onKeepPython={onKeepPython}
                 htmlReplace={htmlReplace}
                 htmlDraft={htmlDraft}
                 streaming={loading && i === messages.length - 1}
@@ -872,6 +878,7 @@ export function ChatBubble({
   onKeepAppPanel,
   onKeepDiagram,
   onKeepHtml,
+  onKeepPython,
   keepHtmlKind,
   htmlReplace,
   htmlDraft,
@@ -884,6 +891,8 @@ export function ChatBubble({
   onKeepHtml?: (source: string, title: string | null) => Promise<void>;
   /** 残す先の言い方: "note"（ノートに残す。既定）／"newNote"（新しいノートに。ノートなしのチャット） */
   keepHtmlKind?: KeepHtmlKind;
+  /** 回答の中の ```python を Python ブロックとしてノートに入れる（渡さなければボタンを出さない。keepHtmlKind と同じ言い方になる） */
+  onKeepPython?: (code: string) => Promise<void>;
   /** 同じ名前のカスタムブロックの置き換え（ノートの横のチャットだけ。渡さなければ出さない） */
   htmlReplace?: HtmlReplaceHandlers;
   /** ブロックへ届けた下書きの口（ノートの横のチャットだけ。渡さなければ出さない） */
@@ -923,6 +932,8 @@ export function ChatBubble({
   // Mermaid の図は、書き終わった回答のコードブロックだけ。ノートに残すときの題は回答の最初の見出し
   const keepTitle = useMemo(() => firstHeadingOf(message.content), [message.content]);
   const closedHtml = useMemo(() => new Set(htmlFencesOf(message.content)), [message.content]);
+  // 閉じた囲みのある Python のコード（書いている途中の断片には「入れる」を出さない）
+  const closedPython = useMemo(() => new Set(pythonFencesOf(message.content)), [message.content]);
   const markdownComponents = useMemo(
     () =>
       buildMarkdownComponents(sourceLinks, {
@@ -937,8 +948,11 @@ export function ChatBubble({
         keepHtmlKind,
         htmlReplace,
         htmlDraft,
+        onKeepPython: message.role === "assistant" ? onKeepPython : undefined,
+        keepPythonKind: keepHtmlKind === "newNote" ? "newNote" : "note",
+        isPythonClosed: (source: string) => closedPython.has(source),
       }),
-    [sourceLinks, streaming, message.role, onKeepDiagram, onKeepHtml, keepHtmlKind, htmlReplace, htmlDraft, keepTitle, closedHtml],
+    [sourceLinks, streaming, message.role, onKeepDiagram, onKeepHtml, onKeepPython, keepHtmlKind, htmlReplace, htmlDraft, keepTitle, closedHtml, closedPython],
   );
   const isUser = message.role === "user";
   const hasMakeKnowledge = !!onGenerateKnowledgeCandidates;
@@ -1620,6 +1634,11 @@ export function buildMarkdownComponents(
     htmlReplace?: HtmlReplaceHandlers;
     /** ブロックへ届けた下書きの口。渡さなければ「届けた」表示は出ない */
     htmlDraft?: HtmlDraftHandlers;
+    /** ```python を Python ブロックとしてノートに入れる。渡さなければボタンを出さない */
+    onKeepPython?: (code: string) => Promise<void>;
+    keepPythonKind?: KeepPythonKind;
+    /** この Python のコードは閉じた囲みか（途中で切れた断片には出さない） */
+    isPythonClosed?: (source: string) => boolean;
     /** この HTML がまだ書いている途中か（HTML のカードは「書いています…」だけ出す） */
     isHtmlStreaming?: (source: string) => boolean;
   } = {},
@@ -1658,7 +1677,16 @@ export function buildMarkdownComponents(
       if (mermaid !== null) return <ChatMermaid source={mermaid} onKeep={options.onKeepDiagram} />;
       const html = options.htmlPreviews ? htmlSourceFromPreChildren(children) : null;
       if (html !== null) return <ChatHtmlPreview source={html} onKeep={options.onKeepHtml} keepKind={options.keepHtmlKind} replace={options.htmlReplace} draft={options.htmlDraft} streaming={options.isHtmlStreaming?.(html) ?? false} />;
-      return <pre className="my-1.5 p-2 rounded bg-background/60 text-xs font-mono overflow-x-auto">{children}</pre>;
+      const pre = <pre className="my-1.5 p-2 rounded bg-background/60 text-xs font-mono overflow-x-auto">{children}</pre>;
+      const py = options.onKeepPython ? pythonSourceFromPreChildren(children) : null;
+      if (py !== null) {
+        return (
+          <ChatPythonKeep source={py} onKeep={options.onKeepPython} kind={options.keepPythonKind} streaming={!(options.isPythonClosed?.(py) ?? false)}>
+            {pre}
+          </ChatPythonKeep>
+        );
+      }
+      return pre;
     },
     a: ({ children, href }) => (
       <a href={href} target="_blank" rel="noopener noreferrer" className="text-blue-600 underline hover:text-blue-800">
