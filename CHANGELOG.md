@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.214.3](https://github.com/kumagallium/Graphium/compare/v0.214.2...v0.214.3) - 2026-12-09
+
+- [docs] Badge the page break block and macOS heading keep (v0.214.2) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2268
+
 ## [v0.214.2](https://github.com/kumagallium/Graphium/compare/v0.214.1...v0.214.2) - 2026-12-09
 
 - [fix] Keep headings with what follows when printing from the macOS app, and match long-table breaks by @kumagallium in https://github.com/kumagallium/Graphium/pull/2265
