@@ -26,6 +26,7 @@ import {
   makeMediaEntityId,
 } from "../inline-label/media-store";
 import { useMemoQuoteStoreOptional } from "../memo-quote/store";
+import { useImageAnnotationStoreOptional } from "../image-annotations/store";
 import {
   cleanupBlockMetadata,
   copyLabelsByIdMap,
@@ -51,6 +52,7 @@ export function useBlockLifecycle(): BlockLifecycle {
   const linkStore = useLinkStore();
   const mediaInlineLabelStore = useMediaInlineLabelStoreOptional();
   const memoQuoteStore = useMemoQuoteStoreOptional();
+  const imageAnnotationStore = useImageAnnotationStoreOptional();
 
   const removeBlockMetadata = useCallback(
     (blockIds: readonly string[]) => {
@@ -97,8 +99,15 @@ export function useBlockLifecycle(): BlockLifecycle {
           if (ref) memoQuoteStore.setQuote(newId, ref);
         }
       }
+      // 画像の注釈。複製した画像にも同じ注釈を付ける（注釈は画像ごとに独立して直せる）
+      if (imageAnnotationStore) {
+        for (const [oldId, newId] of idMap) {
+          const items = imageAnnotationStore.getAnnotations(oldId);
+          if (items) imageAnnotationStore.setAnnotations(newId, items);
+        }
+      }
     },
-    [labelStore, linkStore, mediaInlineLabelStore, memoQuoteStore],
+    [labelStore, linkStore, mediaInlineLabelStore, memoQuoteStore, imageAnnotationStore],
   );
 
   return { removeBlockMetadata, copyBlocksMetadata };

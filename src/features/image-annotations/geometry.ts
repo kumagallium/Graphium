@@ -9,17 +9,23 @@ import type {
   TextAnnotation,
 } from "./types";
 
-export const ANNOTATION_COLORS: AnnotationColor[] = ["red", "yellow", "white", "black", "green"];
+export const ANNOTATION_COLORS: AnnotationColor[] = ["vermillion", "orange", "blue", "green", "black", "white"];
+/** 未知の色・新しく描くときの既定の色 */
+export const DEFAULT_ANNOTATION_COLOR: AnnotationColor = "vermillion";
 export const MAX_ANNOTATIONS = 200;
+/** 1 つのノートの注釈の合計の上限（読み込み時。画像を並べた他人のノートで描画を膨らませない） */
+export const MAX_ANNOTATIONS_PER_NOTE = 2000;
 export const MAX_TEXT_LENGTH = 500;
+/** 1 つの文字注釈の行数の上限（行ごとに描画の要素を作るので、改行だらけの値で膨らませない） */
+export const MAX_TEXT_LINES = 20;
 /** これより小さい図形（比率）はドラッグが短いとみなして作らない */
 export const MIN_SHAPE_SIZE = 0.01;
 
 /** 文字サイズ → 表示幅に対する比率 */
-export const TEXT_SIZE_RATIO = { s: 0.028, m: 0.04, l: 0.056 } as const;
+export const TEXT_SIZE_RATIO = { s: 0.022, m: 0.03, l: 0.04 } as const;
 export const MIN_TEXT_PX = 11;
-export const LINE_RATIO = 0.004;
-export const MIN_LINE_PX = 1.5;
+export const LINE_RATIO = 0.0025;
+export const MIN_LINE_PX = 1.25;
 
 /** 文字の px サイズ（幅に比例・最小 11px） */
 export function textFontPx(size: TextAnnotation["size"], width: number): number {
@@ -36,6 +42,12 @@ export function clamp01(v: number): number {
   return Math.min(1, Math.max(0, v));
 }
 
+/** 図形の端（x + w）を丸める。足し算で溢れた ±Infinity は端に寄せる（0 にすると幅が負になる） */
+function clampEdge(v: number): number {
+  if (v === Infinity) return 1;
+  return clamp01(v);
+}
+
 function num(v: unknown): number | null {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
@@ -48,28 +60,39 @@ export function newAnnotationId(): string {
 
 /**
  * 保存データ・共有ノートの他人のデータを読む関所。
- * 形の違う要素は捨て、座標は 0〜1 に丸め、未知の色は red にする。例外は投げない。
+ * 形の違う要素は捨て、座標は 0〜1 に丸め、未知の色は既定の色（朱）にする。例外は投げない。
  */
 export function sanitizeAnnotations(input: unknown): ImageAnnotation[] {
   if (!Array.isArray(input)) return [];
   const out: ImageAnnotation[] = [];
   const seen = new Set<string>();
+  // id が無い・重なる要素に振る id。乱数にすると、開くたびに保存の形が変わり
+  // 「開いただけで書き換わる」になるので、並び順から決まる値にする
+  const fallbackId = (index: number): string => {
+    let candidate = `ann-r${index}`;
+    let n = 0;
+    while (seen.has(candidate)) candidate = `ann-r${index}-${++n}`;
+    return candidate;
+  };
+  let index = -1;
   for (const raw of input) {
+    index += 1;
     if (out.length >= MAX_ANNOTATIONS) break;
     try {
       if (!raw || typeof raw !== "object") continue;
       const r = raw as Record<string, unknown>;
       let id = typeof r.id === "string" && r.id.length > 0 && r.id.length <= 100 ? r.id : "";
-      if (!id || seen.has(id)) id = newAnnotationId();
+      if (!id || seen.has(id)) id = fallbackId(index);
       const color: AnnotationColor = ANNOTATION_COLORS.includes(r.color as AnnotationColor)
         ? (r.color as AnnotationColor)
-        : "red";
+        : DEFAULT_ANNOTATION_COLOR;
       if (r.kind === "text") {
         const x = num(r.x);
         const y = num(r.y);
         if (x === null || y === null || typeof r.text !== "string") continue;
-        const text = r.text.slice(0, MAX_TEXT_LENGTH);
-        if (text.length === 0) continue;
+        const text = r.text.slice(0, MAX_TEXT_LENGTH).split("\n").slice(0, MAX_TEXT_LINES).join("\n");
+        // 空白・改行だけの文字は見えないので捨てる
+        if (text.trim().length === 0) continue;
         const size = r.size === "s" || r.size === "l" ? r.size : "m";
         out.push({ id, color, kind: "text", x: clamp01(x), y: clamp01(y), text, size });
       } else if (r.kind === "arrow") {
@@ -94,10 +117,14 @@ export function sanitizeAnnotations(input: unknown): ImageAnnotation[] {
         const h = num(r.h);
         if (x === null || y === null || w === null || h === null) continue;
         // 負の幅・高さは左上基点に正規化してから 0〜1 に収める
-        const x0 = clamp01(Math.min(x, x + w));
-        const x1 = clamp01(Math.max(x, x + w));
-        const y0 = clamp01(Math.min(y, y + h));
-        const y1 = clamp01(Math.max(y, y + h));
+        const xa = clamp01(x);
+        const xb = clampEdge(x + w);
+        const ya = clamp01(y);
+        const yb = clampEdge(y + h);
+        const x0 = Math.min(xa, xb);
+        const x1 = Math.max(xa, xb);
+        const y0 = Math.min(ya, yb);
+        const y1 = Math.max(ya, yb);
         out.push({ id, color, kind: r.kind, x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
       } else {
         continue;

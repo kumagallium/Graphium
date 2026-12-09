@@ -128,6 +128,12 @@ import {
   usePendingMemoQuoteInsert,
   useQuoteBlockIds,
 } from "./features/memo-quote";
+import {
+  ImageAnnotationProvider,
+  useImageAnnotationStore,
+  pruneImageAnnotations,
+} from "./features/image-annotations/store";
+import { ImageAnnotationBlockLayer } from "./features/image-annotations/ImageAnnotationBlockLayer";
 import { regenInlineEntitiesInBlocks } from "./features/inline-label/regen-on-paste";
 import {
   ProvIndicatorLayer,
@@ -1966,11 +1972,13 @@ function NoteEditor(props: NoteEditorProps) {
         <MediaOcrProvider>
         <BlockAlignmentProvider>
         <MemoQuoteProvider>
+        <ImageAnnotationProvider>
         {/* モデル未登録（agentConfigured=false）ならエディタ内 AI ボタン群
             （フォーマッティングツールバー / ドラッグメニュー / 選択ツールバーの Bot）も隠す */}
         <AiAssistantProvider aiAvailable={(props.aiAvailable ?? true) && (props.agentConfigured ?? true)}>
           <NoteEditorInner {...props} initialDoc={settled.doc} startUnsaved={settled.startUnsaved} />
         </AiAssistantProvider>
+        </ImageAnnotationProvider>
         </MemoQuoteProvider>
         </BlockAlignmentProvider>
         </MediaOcrProvider>
@@ -2500,6 +2508,8 @@ function NoteEditorInner({
   const blockAlignmentStore = useBlockAlignmentStore();
   // 引用したメモ（quote ブロック）と元のメモの紐づけ（blockId → 値）。ページの memoQuotes に保存する
   const memoQuoteStore = useMemoQuoteStore();
+  // 画像の上に描いた注釈（blockId → 注釈の並び）。ページの imageAnnotations に保存する
+  const imageAnnotationStore = useImageAnnotationStore();
   // 貼られた画像の自動 OCR。handleContentChange から呼ぶが、その useCallback は
   // hook より前に定義されるため ref 経由で最新の scan を渡す。
   const autoOcrRef = useRef<(() => void) | null>(null);
@@ -4667,6 +4677,14 @@ function NoteEditorInner({
     const memoQuotesAll = memoQuoteStore.getSnapshot();
     const memoQuotesSnapshot = editor ? pruneMemoQuotes(memoQuotesAll, blocks) : memoQuotesAll;
     const hasMemoQuotes = !!memoQuotesSnapshot && Object.keys(memoQuotesSnapshot).length > 0;
+    // 画像の注釈。本文に実在する image ブロックのものだけを書く（消した画像の注釈をファイルに残さない）。
+    // エディタが無いとき（blocks が空）は絞らない。空なら項目ごと省く
+    const imageAnnotationsAll = imageAnnotationStore.getSnapshot();
+    const imageAnnotationsSnapshot = editor
+      ? pruneImageAnnotations(imageAnnotationsAll, blocks)
+      : Object.keys(imageAnnotationsAll).length > 0
+        ? imageAnnotationsAll
+        : undefined;
     // 保存に出すフォルダの組を覚える（外からのフォルダの変更と、自分の保存の戻りを見分ける）
     lastSentContextsKeyRef.current = noteContextsKey(noteContextsRef.current);
     const doc: GraphiumDocument = {
@@ -4686,6 +4704,7 @@ function NoteEditorInner({
             : undefined,
           mediaOcr: hasMediaOcr ? mediaOcrSnapshot : undefined,
           memoQuotes: hasMemoQuotes ? memoQuotesSnapshot : undefined,
+          imageAnnotations: imageAnnotationsSnapshot,
           blockAlignments,
         },
       ],
@@ -4742,7 +4761,7 @@ function NoteEditorInner({
     // 知らない欄が無いノート（いまのノートすべて）では、doc をそのまま返す
     // そのあと、番号を本文から付け直す（版 7 の形を含むノートだけ 7。lastSavedFormRef と書く番号を揃える）
     return stampDocumentVersion(carryUnknownFields(doc, initialDoc));
-  }, [title, labelStore, linkStore, tableMetaStore, mediaInlineLabelStore, mediaOcrStore, blockAlignmentStore, memoQuoteStore, aiAssistant, initialDoc, currentProvenance]);
+  }, [title, labelStore, linkStore, tableMetaStore, mediaInlineLabelStore, mediaOcrStore, blockAlignmentStore, memoQuoteStore, imageAnnotationStore, aiAssistant, initialDoc, currentProvenance]);
 
   // 直近の保存のために取り出した声の記録（保存に失敗したら溜め直す）
   const lastTakenVoiceRef = useRef<{ noteId: string; recs: VoiceInputRecord[] } | null>(null);
@@ -5927,6 +5946,7 @@ function NoteEditorInner({
   const prevAlignmentsRef = useRef(blockAlignmentStore.alignments);
   const prevMediaOcrRef = useRef(mediaOcrStore.entries);
   const prevMemoQuotesRef = useRef(memoQuoteStore.quotes);
+  const prevImageAnnotationsRef = useRef(imageAnnotationStore.annotations);
   useEffect(() => {
     if (
       prevLabelsRef.current !== labelStore.labels ||
@@ -5935,7 +5955,8 @@ function NoteEditorInner({
       prevMediaLabelsRef.current !== mediaInlineLabelStore.labels ||
       prevAlignmentsRef.current !== blockAlignmentStore.alignments ||
       prevMediaOcrRef.current !== mediaOcrStore.entries ||
-      prevMemoQuotesRef.current !== memoQuoteStore.quotes
+      prevMemoQuotesRef.current !== memoQuoteStore.quotes ||
+      prevImageAnnotationsRef.current !== imageAnnotationStore.annotations
     ) {
       prevLabelsRef.current = labelStore.labels;
       prevLinksRef.current = linkStore.links;
@@ -5944,6 +5965,7 @@ function NoteEditorInner({
       prevAlignmentsRef.current = blockAlignmentStore.alignments;
       prevMediaOcrRef.current = mediaOcrStore.entries;
       prevMemoQuotesRef.current = memoQuoteStore.quotes;
+      prevImageAnnotationsRef.current = imageAnnotationStore.annotations;
       // 開いたときの復元（4909 行の effect）でストアの参照が変わっただけなら、内容は
       // 「最後に保存先にあった形」と変わっていない。開いただけで「未保存」を出さないよう、
       // 比べてから markDirty する（no-write-on-open 案B）。参照比較には戻さない —
@@ -5958,7 +5980,7 @@ function NoteEditorInner({
         markDirty();
       }
     }
-  }, [labelStore.labels, linkStore.links, tableMetaStore.metas, mediaInlineLabelStore.labels, blockAlignmentStore.alignments, mediaOcrStore.entries, memoQuoteStore.quotes, markDirty, captureDocument, sharedRefState]);
+  }, [labelStore.labels, linkStore.links, tableMetaStore.metas, mediaInlineLabelStore.labels, blockAlignmentStore.alignments, mediaOcrStore.entries, memoQuoteStore.quotes, imageAnnotationStore.annotations, markDirty, captureDocument, sharedRefState]);
 
   // AI チャットパネル用ハンドラー（継続対話）
   const handleAiChatSubmit = useCallback(
@@ -7673,6 +7695,9 @@ function NoteEditorInner({
       mediaOcrStore.restoreSnapshot(page.mediaOcr);
       blockAlignmentStore.restoreSnapshot(page.blockAlignments);
       memoQuoteStore.restoreSnapshot(page.memoQuotes);
+      imageAnnotationStore.restoreSnapshot(page.imageAnnotations);
+      // ノートを切り替えたら、前のノートで開いていた注釈の編集は終える
+      imageAnnotationStore.setEditingBlockId(null);
       // テーブル注釈（undefined ならクリア）。旧 logTables / indexTables はここで
       // 変換され、以降は tableMeta だけがふるまいの真実になる
       const tableMeta = migrateTableMeta(page);
@@ -7714,6 +7739,7 @@ function NoteEditorInner({
       mentionRenameQueueRef.current.flushPending((r) => applyQueuedMentionRenameRef.current(r, restoredLinksForRename));
     }
   }, [initialDoc, labelStore, linkStore, tableMetaStore, aiAssistant]);
+  // ↑ imageAnnotationStore は依存に入れない（memoQuoteStore と同じ。入れると注釈の編集のたびに復元が走る）
 
   // ── メモ挿入（メモギャラリーから） ──
   // ※ 上の「初期データの復元」effect より後ろに置くこと。メモ一覧の「挿入」はエディタを作り直すので、
@@ -8892,6 +8918,16 @@ function NoteEditorInner({
           editable={!readOnlyPage}
           onOpenMemo={onOpenMemoSource}
           resolveOpenSource={resolveQuoteSourceOpener}
+          hidden={!isDesktop && rightTab !== null}
+        />
+      )}
+      {/* 画像の注釈（文字・矢印・四角・円）。画像の DOM は読むだけで、外枠へポータルで重ねる。
+          テンプレート編集中は置かない（MemoBlockLayer と同じ） */}
+      {!templateEditing && (
+        <ImageAnnotationBlockLayer
+          editor={mainEditor}
+          wrapperEl={editorPaneEl}
+          editable={!readOnlyPage}
           hidden={!isDesktop && rightTab !== null}
         />
       )}

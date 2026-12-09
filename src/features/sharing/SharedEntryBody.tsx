@@ -41,6 +41,8 @@ import { LinkStoreProvider } from "../block-link/store";
 import { TableMetaStoreProvider } from "../table-meta/store";
 import { MediaInlineLabelProvider } from "../inline-label/media-store";
 import { BlockAlignmentProvider } from "../block-alignment/store";
+import { ImageAnnotationProvider, useImageAnnotationStore } from "../image-annotations/store";
+import { ImageAnnotationBlockLayer } from "../image-annotations/ImageAnnotationBlockLayer";
 import { AiAssistantProvider } from "../ai-assistant/store";
 import type { GraphiumDocument } from "../../lib/document-types";
 import { parseSharedTemplateBody } from "./shared-template-doc";
@@ -174,8 +176,29 @@ export function SharedEntryBody({
 
 type NotePreviewState =
   | { phase: "loading" }
-  | { phase: "ready"; blocks: unknown[] }
+  | { phase: "ready"; blocks: unknown[]; imageAnnotations: Record<string, unknown> }
   | { phase: "error" };
+
+/**
+ * 共有ノートの画像の注釈を、見るだけで画像に重ねる（編集には入れない）。
+ * 注釈は本文の一部なので共有にも載る。値は他人のものなので、復元は消毒を通る。
+ */
+function SharedImageAnnotationOverlay({
+  editor,
+  wrapperEl,
+  annotations,
+}: {
+  editor: any | null;
+  wrapperEl: HTMLElement | null;
+  annotations: Record<string, unknown>;
+}) {
+  const store = useImageAnnotationStore();
+  const { restoreSnapshot } = store;
+  useEffect(() => {
+    restoreSnapshot(annotations);
+  }, [restoreSnapshot, annotations]);
+  return <ImageAnnotationBlockLayer editor={editor} wrapperEl={wrapperEl} editable={false} />;
+}
 
 // 共有側では解決できないメディア参照。
 // - shared-blob: … blob root 未設定 / blob 欠落で解決できなかったもの
@@ -274,6 +297,16 @@ export function SharedNotePreview({
   // プレースホルダの「読み込む」が何も起こさない（allowRemoteContentFor("") は
   // 早期 return する）。押しても無反応のボタンを出さないため、ここで scope を採る。
   const remoteScope = useRemoteContentScope();
+  // 画像の注釈の層を重ねる先の枠とエディタ
+  const [overlayWrapperEl, setOverlayWrapperEl] = useState<HTMLDivElement | null>(null);
+  const [overlayEditor, setOverlayEditor] = useState<any>(null);
+  const handleEditorReady = useCallback(
+    (editor: any) => {
+      setOverlayEditor(editor);
+      onEditorReady?.(editor);
+    },
+    [onEditorReady],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -332,7 +365,16 @@ export function SharedNotePreview({
       const resolved = rewriteSharedBlobUrls(doc, mapping);
       // 全ページを「ページタイトル見出し + 本文」で連結（2 ページ目以降のみ見出しを挟む）
       const blocks: unknown[] = [];
+      // 画像の注釈（blockId → 値）。ページをまたいで 1 つにまとめる（blockId は文書内で一意）
+      const imageAnnotations: Record<string, unknown> = {};
       resolved.pages.forEach((page, i) => {
+        if (page.imageAnnotations && typeof page.imageAnnotations === "object") {
+          // 他人のノートの値。Object.assign は __proto__ キーで受け皿の prototype を差し替えるので、
+          // 自前のキーを 1 つずつ写す（中身の消毒はストアの restoreSnapshot が行う）
+          for (const [k, v] of Object.entries(page.imageAnnotations)) {
+            if (k !== "__proto__") imageAnnotations[k] = v;
+          }
+        }
         if (i > 0) {
           blocks.push({
             type: "heading",
@@ -348,7 +390,7 @@ export function SharedNotePreview({
           ),
         );
       });
-      setState({ phase: "ready", blocks });
+      setState({ phase: "ready", blocks, imageAnnotations });
       setRenderSeq((n) => n + 1);
     })();
     return () => {
@@ -377,7 +419,7 @@ export function SharedNotePreview({
     );
   }
   return (
-    <div className="shared-note-preview -mx-2 text-sm">
+    <div ref={setOverlayWrapperEl} className="shared-note-preview relative -mx-2 text-sm">
       {/* SandboxEditor は SelectionToolbar / InlineAnchorController が常時
           mount するため note-app と同じ Context 群を要求する（step ストーリーと
           同じスタック）。Library パネルは Provider ツリーの外なのでここで
@@ -388,6 +430,7 @@ export function SharedNotePreview({
             <TableMetaStoreProvider>
               <MediaInlineLabelProvider>
                 <BlockAlignmentProvider>
+                  <ImageAnnotationProvider>
                   <AiAssistantProvider aiAvailable={false}>
                     {/* 他人のノートにある道具の画面は、押すまで読み込まない */}
                     <McpAppAutoLoadContext.Provider value={false}>
@@ -399,11 +442,17 @@ export function SharedNotePreview({
                       initialContent={state.blocks as any[]}
                       editable={false}
                       remoteContentScope={remoteScope}
-                      onEditorReady={onEditorReady}
+                      onEditorReady={handleEditorReady}
+                    />
+                    <SharedImageAnnotationOverlay
+                      editor={overlayEditor}
+                      wrapperEl={overlayWrapperEl}
+                      annotations={state.imageAnnotations}
                     />
                     </DiagramAutoLoadContext.Provider>
                     </McpAppAutoLoadContext.Provider>
                   </AiAssistantProvider>
+                  </ImageAnnotationProvider>
                 </BlockAlignmentProvider>
               </MediaInlineLabelProvider>
             </TableMetaStoreProvider>

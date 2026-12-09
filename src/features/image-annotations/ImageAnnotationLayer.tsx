@@ -19,6 +19,8 @@ import { ArrowUpRight, Check, Circle, MousePointer2, Square, Trash2, Type } from
 import { useT } from "../../i18n";
 import {
   ANNOTATION_COLORS,
+  DEFAULT_ANNOTATION_COLOR,
+  MAX_ANNOTATIONS,
   clamp01,
   isTooSmall,
   moveAnnotation,
@@ -42,13 +44,16 @@ import type {
   TextAnnotation,
 } from "./types";
 
-// 注釈そのものの色は、明るい写真・暗い写真のどちらでも見える固定パレット
-const PALETTE: Record<AnnotationColor, { fill: string; halo: string }> = {
-  red: { fill: "#ef2d2d", halo: "#ffffff" },
-  yellow: { fill: "#ffd60a", halo: "#1a1a1a" },
-  white: { fill: "#ffffff", halo: "#1a1a1a" },
-  black: { fill: "#111111", halo: "#ffffff" },
-  green: { fill: "#1fb356", halo: "#ffffff" },
+// 注釈の色。論文の図にそのまま使えるよう、色覚の多様性に配慮した Okabe–Ito の配色から選ぶ
+// （Okabe & Ito, "Color Universal Design", 2008。学術誌の図で広く使われる）。
+// 縁取りは付けない（論文の図の作法。暗い写真には白を選ぶ）。縁を付けると二重線に見え、図が騒がしくなる。
+export const PALETTE: Record<AnnotationColor, { fill: string }> = {
+  vermillion: { fill: "#D55E00" },
+  orange: { fill: "#E69F00" },
+  blue: { fill: "#0072B2" },
+  green: { fill: "#009E73" },
+  black: { fill: "#000000" },
+  white: { fill: "#FFFFFF" },
 };
 
 const HANDLE_HIT_PX = 12;
@@ -60,8 +65,16 @@ export type ImageAnnotationLayerProps = {
   onExitEditing?: () => void;
   /** 最初から選んでおく要素の id（Storybook・初期表示用。以降は内部の選択が正） */
   defaultSelectedId?: string;
-  /** 画像そのもの */
-  children: ReactNode;
+  /**
+   * 画像そのもの。省略すると「重ね描きだけ」の使い方になり、親の箱いっぱいに
+   * 絶対配置で重なる（親は position を持つ箱。ノート本文の画像の上に層として置くとき）。
+   */
+  children?: ReactNode;
+  /**
+   * 重ね描きの使い方のときのツールバーの置き場。above は箱の上の外、inside は箱の中の左上
+   * （画像がスクロール領域の最上部にあって上に出せないとき）。children があるときは無視。
+   */
+  toolbarPlacement?: "above" | "inside";
 };
 
 type Drag =
@@ -87,14 +100,17 @@ export function ImageAnnotationLayer({
   onExitEditing,
   defaultSelectedId,
   children,
+  toolbarPlacement = "above",
 }: ImageAnnotationLayerProps) {
+  // children が無いときは、親の箱に重なる層として使う（画像は別の所にある）
+  const overlay = children === undefined;
   const t = useT();
   const rootRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [tool, setTool] = useState<AnnotationTool>("select");
-  const [color, setColor] = useState<AnnotationColor>("red");
+  const [color, setColor] = useState<AnnotationColor>(DEFAULT_ANNOTATION_COLOR);
   const [selectedId, setSelectedId] = useState<string | null>(defaultSelectedId ?? null);
   const [draft, setDraft] = useState<ImageAnnotation | null>(null);
   const [textEdit, setTextEditState] = useState<TextEdit | null>(null);
@@ -132,6 +148,11 @@ export function ImageAnnotationLayer({
     }
   }, [editing, setTextEdit]);
 
+  // 重ね描きで編集に入ったら、Esc・Delete が効くよう部品にフォーカスを置く
+  useEffect(() => {
+    if (overlay && editing) rootRef.current?.focus({ preventScroll: true });
+  }, [overlay, editing]);
+
   const selected = items.find((a) => a.id === selectedId) ?? null;
 
   // ── 座標 ──
@@ -157,7 +178,8 @@ export function ImageAnnotationLayer({
       } else {
         emit(items.map((a) => (a.id === te.id && a.kind === "text" ? { ...a, text: value } : a)));
       }
-    } else if (value.trim() !== "") {
+    } else if (value.trim() !== "" && items.length < MAX_ANNOTATIONS) {
+      // 上限は読み込みの関所（sanitizeAnnotations）と同じ。超えて作ると次に開いたときに黙って消える
       const id = newAnnotationId();
       emit([...items, { id, kind: "text", x: te.x, y: te.y, text: value, size: te.size, color: te.color }]);
       setSelectedId(id);
@@ -262,7 +284,7 @@ export function ImageAnnotationLayer({
     }
     if (d?.mode === "create" && draft) {
       setDraft(null);
-      if (!isTooSmall(draft)) {
+      if (!isTooSmall(draft) && items.length < MAX_ANNOTATIONS) {
         emit([...items, draft]);
         setSelectedId(draft.id);
         setTool("select");
@@ -325,13 +347,24 @@ export function ImageAnnotationLayer({
       ref={rootRef}
       tabIndex={editing ? -1 : undefined}
       onKeyDown={onKeyDown}
-      className="outline-none"
+      className={overlay ? "absolute inset-0 outline-none" : "outline-none"}
+      // 重ね描きは見るだけの間、下の画像のクリック・選択・ドラッグを邪魔しない
+      style={overlay ? { pointerEvents: editing ? "auto" : "none" } : undefined}
     >
       {editing && (
         <div
           role="toolbar"
           aria-label={t("imageAnnotations.toolbar")}
-          className="mb-1.5 inline-flex flex-wrap items-center gap-0.5 rounded-lg border border-border bg-card p-1 shadow-sm"
+          className={`inline-flex flex-wrap items-center gap-0.5 rounded-lg border border-border bg-card p-1 shadow-sm ${
+            overlay ? "absolute left-0 z-10" : "mb-1.5"
+          }`}
+          style={
+            overlay
+              ? toolbarPlacement === "inside"
+                ? { top: 6, left: 6 }
+                : { bottom: "100%", marginBottom: 6 }
+              : undefined
+          }
         >
           {toolButtons.map((b) => (
             <button
@@ -404,7 +437,7 @@ export function ImageAnnotationLayer({
         </div>
       )}
 
-      <div ref={boxRef} className="relative">
+      <div ref={boxRef} className={overlay ? "absolute inset-0" : "relative"}>
         {children}
         {size.w > 0 && size.h > 0 && (
           <svg
@@ -454,7 +487,7 @@ export function ImageAnnotationLayer({
 // ── 描画 ──
 
 function AnnotationShape({ a, w, h }: { a: ImageAnnotation; w: number; h: number }) {
-  const { fill, halo } = PALETTE[a.color];
+  const { fill } = PALETTE[a.color];
   const sw = strokePx(w);
   if (a.kind === "text") {
     const fs = textFontPx(a.size, w);
@@ -464,13 +497,10 @@ function AnnotationShape({ a, w, h }: { a: ImageAnnotation; w: number; h: number
         x={a.x * w}
         y={a.y * h}
         fontSize={fs}
-        fontWeight={600}
+        fontWeight={500}
         fill={fill}
-        stroke={halo}
-        strokeWidth={Math.max(2, fs * 0.2)}
-        strokeLinejoin="round"
         dominantBaseline="text-before-edge"
-        style={{ paintOrder: "stroke", fontFamily: "inherit" }}
+        style={{ fontFamily: "inherit" }}
       >
         {lines.map((line, i) => (
           <tspan key={i} x={a.x * w} dy={i === 0 ? 0 : fs * 1.25}>
@@ -489,22 +519,18 @@ function AnnotationShape({ a, w, h }: { a: ImageAnnotation; w: number; h: number
     if (len === 0) return null;
     const ux = (x2 - x1) / len;
     const uy = (y2 - y1) / len;
-    const headLen = Math.min(len, Math.max(10, sw * 5));
-    const headHalf = headLen * 0.45;
+    // 頭は細身（開き約 34°）で、根元を少しへこませる。線は頭の根元のへこみで止める
+    const headLen = Math.min(len, Math.max(10, sw * 6));
+    const headHalf = headLen * 0.3;
     const bx = x2 - ux * headLen;
     const by = y2 - uy * headLen;
-    const points = `${x2},${y2} ${bx - uy * headHalf},${by + ux * headHalf} ${bx + uy * headHalf},${by - ux * headHalf}`;
+    const nx = x2 - ux * headLen * 0.75;
+    const ny = y2 - uy * headLen * 0.75;
+    const points = `${x2},${y2} ${bx - uy * headHalf},${by + ux * headHalf} ${nx},${ny} ${bx + uy * headHalf},${by - ux * headHalf}`;
     return (
-      <g strokeLinecap="round" strokeLinejoin="round">
-        <line x1={x1} y1={y1} x2={bx} y2={by} stroke={halo} strokeWidth={sw + 3} />
-        <line x1={x1} y1={y1} x2={bx} y2={by} stroke={fill} strokeWidth={sw} />
-        <polygon
-          points={points}
-          fill={fill}
-          stroke={halo}
-          strokeWidth={3}
-          style={{ paintOrder: "stroke" }}
-        />
+      <g strokeLinecap="butt" strokeLinejoin="miter">
+        <line x1={x1} y1={y1} x2={nx} y2={ny} stroke={fill} strokeWidth={sw} />
+        <polygon points={points} fill={fill} />
       </g>
     );
   }
@@ -515,12 +541,10 @@ function AnnotationShape({ a, w, h }: { a: ImageAnnotation; w: number; h: number
   const common = { fill: "none" as const };
   return a.kind === "rect" ? (
     <g>
-      <rect x={x} y={y} width={rw} height={rh} {...common} stroke={halo} strokeWidth={sw + 3} />
       <rect x={x} y={y} width={rw} height={rh} {...common} stroke={fill} strokeWidth={sw} />
     </g>
   ) : (
     <g>
-      <ellipse cx={x + rw / 2} cy={y + rh / 2} rx={rw / 2} ry={rh / 2} {...common} stroke={halo} strokeWidth={sw + 3} />
       <ellipse cx={x + rw / 2} cy={y + rh / 2} rx={rw / 2} ry={rh / 2} {...common} stroke={fill} strokeWidth={sw} />
     </g>
   );
@@ -592,9 +616,10 @@ function TextInput({
     ref.current?.focus();
     ref.current?.select();
   }, []);
-  const { fill, halo } = PALETTE[edit.color];
+  const { fill } = PALETTE[edit.color];
   const fs = textFontPx(edit.size, w);
-  const haloBg = halo === "#ffffff" ? "rgba(255,255,255,0.8)" : "rgba(0,0,0,0.6)";
+  // 白い文字だけは暗い下地、ほかは明るい下地で、入力中の文字を読めるようにする
+  const haloBg = edit.color === "white" ? "rgba(0,0,0,0.55)" : "rgba(255,255,255,0.85)";
   return (
     <input
       ref={ref}
@@ -625,7 +650,7 @@ function TextInput({
         width: `${Math.max(6, edit.value.length * 1.1 + 1)}em`,
         maxWidth: `${(1 - edit.x) * 100}%`,
         fontSize: fs,
-        fontWeight: 600,
+        fontWeight: 500,
         lineHeight: 1.25,
         color: fill,
         background: haloBg,

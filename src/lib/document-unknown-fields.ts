@@ -99,6 +99,7 @@ const KNOWN_PAGE_KEYS: Record<keyof GraphiumPage, true> = {
   blockAlignments: true,
   mediaOcr: true,
   memoQuotes: true,
+  imageAnnotations: true,
   derivedFromPageId: true,
   derivedFromBlockId: true,
 };

@@ -25,18 +25,18 @@ describe("sanitizeAnnotations", () => {
       { kind: "star", x: 0, y: 0 },
       { kind: "arrow", x1: 0, y1: 0 },
       { kind: "text", x: "a", y: 0, text: "t" },
-      { kind: "rect", x: 0.1, y: 0.1, w: 0.2, h: 0.2, id: "a", color: "red" },
+      { kind: "rect", x: 0.1, y: 0.1, w: 0.2, h: 0.2, id: "a", color: "vermillion" },
     ]);
     expect(r).toHaveLength(1);
     expect(r[0].kind).toBe("rect");
   });
-  it("座標を 0〜1 に丸め、未知の色は red、id を振る", () => {
+  it("座標を 0〜1 に丸め、未知の色は朱（vermillion）、id を振る", () => {
     const [a] = sanitizeAnnotations([{ kind: "arrow", x1: -1, y1: 2, x2: 0.5, y2: NaN, color: "pink" }]);
     expect(a).toBeUndefined(); // NaN は数値として不正なので捨てる
     const [b] = sanitizeAnnotations([{ kind: "arrow", x1: -1, y1: 2, x2: 0.5, y2: 0.5, color: "pink" }]) as ArrowAnnotation[];
     expect(b.x1).toBe(0);
     expect(b.y1).toBe(1);
-    expect(b.color).toBe("red");
+    expect(b.color).toBe("vermillion");
     expect(b.id.length).toBeGreaterThan(0);
   });
   it("文字は 500 字で切り、空は捨てる", () => {
@@ -48,6 +48,38 @@ describe("sanitizeAnnotations", () => {
   it("要素は最大 200 個", () => {
     const many = Array.from({ length: 300 }, () => ({ kind: "arrow", x1: 0, y1: 0, x2: 1, y2: 1 }));
     expect(sanitizeAnnotations(many)).toHaveLength(200);
+  });
+  it("文字は 20 行までで切り、空白・改行だけの文字は捨てる", () => {
+    const r = sanitizeAnnotations([
+      { kind: "text", x: 0, y: 0, text: "\n".repeat(499) + "a" },
+      { kind: "text", x: 0, y: 0, text: "   \n\t " },
+      { kind: "text", x: 0, y: 0, text: Array.from({ length: 30 }, (_, i) => `l${i}`).join("\n") },
+    ]) as TextAnnotation[];
+    // 1 つ目は 20 行に切ると改行だけになるので捨てる。2 つ目も空白だけなので捨てる
+    expect(r).toHaveLength(1);
+    expect(r[0].text.split("\n")).toHaveLength(20);
+  });
+  it("足し算で溢れる大きさでも幅・高さは負にならない", () => {
+    const r = sanitizeAnnotations([
+      { kind: "rect", x: 1e308, y: 1e308, w: 1e308, h: 1e308 },
+      { kind: "ellipse", x: 0.5, y: 0.5, w: -1e308, h: -1e308 },
+    ]) as ShapeAnnotation[];
+    for (const a of r) {
+      expect(a.w).toBeGreaterThanOrEqual(0);
+      expect(a.h).toBeGreaterThanOrEqual(0);
+      expect(a.x + a.w).toBeLessThanOrEqual(1);
+      expect(a.y + a.h).toBeLessThanOrEqual(1);
+    }
+    expect(r[1]).toMatchObject({ x: 0, y: 0, w: 0.5, h: 0.5 });
+  });
+  it("振り直す id は並び順から決まる（開くたびに変わらない）", () => {
+    const input = [
+      { kind: "arrow", x1: 0, y1: 0, x2: 1, y2: 1 },
+      { kind: "arrow", x1: 0, y1: 0, x2: 1, y2: 1, id: "dup" },
+      { kind: "arrow", x1: 0, y1: 0, x2: 1, y2: 1, id: "dup" },
+    ];
+    expect(sanitizeAnnotations(input).map((a) => a.id)).toEqual(sanitizeAnnotations(input).map((a) => a.id));
+    expect(new Set(sanitizeAnnotations(input).map((a) => a.id)).size).toBe(3);
   });
   it("w/h が負なら正規化し、id の重複は振り直す", () => {
     const r = sanitizeAnnotations([
@@ -63,7 +95,7 @@ describe("sanitizeAnnotations", () => {
 });
 
 describe("移動・リサイズ", () => {
-  const rect: ShapeAnnotation = { id: "r", color: "red", kind: "rect", x: 0.2, y: 0.2, w: 0.3, h: 0.3 };
+  const rect: ShapeAnnotation = { id: "r", color: "vermillion", kind: "rect", x: 0.2, y: 0.2, w: 0.3, h: 0.3 };
   it("範囲外にはみ出さない", () => {
     const m = moveAnnotation(rect, 2, -2) as ShapeAnnotation;
     expect(m.x + m.w).toBeCloseTo(1);
@@ -71,13 +103,13 @@ describe("移動・リサイズ", () => {
     expect(m.w).toBeCloseTo(0.3);
   });
   it("矢印は形を保って動く", () => {
-    const a: ArrowAnnotation = { id: "a", color: "red", kind: "arrow", x1: 0.1, y1: 0.1, x2: 0.5, y2: 0.3 };
+    const a: ArrowAnnotation = { id: "a", color: "vermillion", kind: "arrow", x1: 0.1, y1: 0.1, x2: 0.5, y2: 0.3 };
     const m = moveAnnotation(a, -1, 0) as ArrowAnnotation;
     expect(m.x1).toBeCloseTo(0);
     expect(m.x2).toBeCloseTo(0.4);
   });
   it("矢印の端点を動かす", () => {
-    const a: ArrowAnnotation = { id: "a", color: "red", kind: "arrow", x1: 0.1, y1: 0.1, x2: 0.5, y2: 0.3 };
+    const a: ArrowAnnotation = { id: "a", color: "vermillion", kind: "arrow", x1: 0.1, y1: 0.1, x2: 0.5, y2: 0.3 };
     const m = moveArrowEnd(a, 2, 1.5, 0.9);
     expect(m.x2).toBe(1);
     expect(m.y2).toBe(0.9);
@@ -97,28 +129,28 @@ describe("当たり判定", () => {
   const W = 400;
   const H = 300;
   it("矢印は線分との距離", () => {
-    const a: ArrowAnnotation = { id: "a", color: "red", kind: "arrow", x1: 0.1, y1: 0.5, x2: 0.9, y2: 0.5 };
+    const a: ArrowAnnotation = { id: "a", color: "vermillion", kind: "arrow", x1: 0.1, y1: 0.5, x2: 0.9, y2: 0.5 };
     expect(hitTest(a, 0.5, 0.5, W, H)).toBe(true);
     expect(hitTest(a, 0.5, 0.52, W, H)).toBe(true);
     expect(hitTest(a, 0.5, 0.9, W, H)).toBe(false);
   });
   it("四角は縁で当たり、中央の空きでは当たらない", () => {
-    const s: ShapeAnnotation = { id: "s", color: "red", kind: "rect", x: 0.2, y: 0.2, w: 0.6, h: 0.6 };
+    const s: ShapeAnnotation = { id: "s", color: "vermillion", kind: "rect", x: 0.2, y: 0.2, w: 0.6, h: 0.6 };
     expect(hitTest(s, 0.2, 0.5, W, H)).toBe(true);
     expect(hitTest(s, 0.5, 0.5, W, H)).toBe(false);
   });
   it("円は縁で当たる", () => {
-    const s: ShapeAnnotation = { id: "s", color: "red", kind: "ellipse", x: 0.2, y: 0.2, w: 0.6, h: 0.6 };
+    const s: ShapeAnnotation = { id: "s", color: "vermillion", kind: "ellipse", x: 0.2, y: 0.2, w: 0.6, h: 0.6 };
     expect(hitTest(s, 0.5, 0.2, W, H)).toBe(true);
     expect(hitTest(s, 0.5, 0.5, W, H)).toBe(false);
   });
   it("文字はおおよその箱", () => {
-    const t: TextAnnotation = { id: "t", color: "red", kind: "text", x: 0.1, y: 0.1, text: "気泡", size: "m" };
+    const t: TextAnnotation = { id: "t", color: "vermillion", kind: "text", x: 0.1, y: 0.1, text: "気泡", size: "m" };
     expect(hitTest(t, 0.12, 0.12, W, H)).toBe(true);
     expect(hitTest(t, 0.9, 0.9, W, H)).toBe(false);
   });
   it("手前の要素が優先される", () => {
-    const a: ShapeAnnotation = { id: "a", color: "red", kind: "rect", x: 0.2, y: 0.2, w: 0.4, h: 0.4 };
+    const a: ShapeAnnotation = { id: "a", color: "vermillion", kind: "rect", x: 0.2, y: 0.2, w: 0.4, h: 0.4 };
     const b: ShapeAnnotation = { ...a, id: "b" };
     expect(pickTopmost([a, b], 0.2, 0.4, W, H)?.id).toBe("b");
     expect(pickTopmost([a, b], 0.9, 0.9, W, H)).toBeNull();
@@ -127,14 +159,14 @@ describe("当たり判定", () => {
 
 describe("小さすぎる判定・寸法", () => {
   it("短いドラッグは作らない", () => {
-    expect(isTooSmall({ id: "a", color: "red", kind: "arrow", x1: 0.5, y1: 0.5, x2: 0.505, y2: 0.5 })).toBe(true);
-    expect(isTooSmall({ id: "a", color: "red", kind: "rect", x: 0, y: 0, w: 0.005, h: 0.005 })).toBe(true);
-    expect(isTooSmall({ id: "a", color: "red", kind: "rect", x: 0, y: 0, w: 0.2, h: 0.005 })).toBe(false);
+    expect(isTooSmall({ id: "a", color: "vermillion", kind: "arrow", x1: 0.5, y1: 0.5, x2: 0.505, y2: 0.5 })).toBe(true);
+    expect(isTooSmall({ id: "a", color: "vermillion", kind: "rect", x: 0, y: 0, w: 0.005, h: 0.005 })).toBe(true);
+    expect(isTooSmall({ id: "a", color: "vermillion", kind: "rect", x: 0, y: 0, w: 0.2, h: 0.005 })).toBe(false);
   });
   it("文字・線は幅に比例し、最小値がある", () => {
-    expect(textFontPx("m", 1000)).toBeCloseTo(40);
+    expect(textFontPx("m", 1000)).toBeCloseTo(30);
     expect(textFontPx("s", 100)).toBe(11);
-    expect(strokePx(100)).toBe(1.5);
-    expect(strokePx(1000)).toBeCloseTo(4);
+    expect(strokePx(100)).toBe(1.25);
+    expect(strokePx(1000)).toBeCloseTo(2.5);
   });
 });

@@ -2,7 +2,7 @@
 // 座標はすべて「画像の表示枠に対する 0〜1 の比率」（左上が 0,0）。
 // 表示幅が変わっても位置がずれないよう、px は保存しない。
 
-export type AnnotationColor = "red" | "yellow" | "white" | "black" | "green";
+export type AnnotationColor = "vermillion" | "orange" | "blue" | "green" | "black" | "white";
 
 type Base = { id: string; color: AnnotationColor };
 

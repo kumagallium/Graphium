@@ -43,9 +43,9 @@ function Img({ src }: { src: string }) {
 
 // ── 見本の注釈 ──
 const SAMPLE: ImageAnnotation[] = [
-  { id: "s1", kind: "text", color: "red", x: 0.56, y: 0.12, text: "大きな気泡", size: "m" },
-  { id: "s2", kind: "arrow", color: "red", x1: 0.6, y1: 0.24, x2: 0.55, y2: 0.4 },
-  { id: "s3", kind: "ellipse", color: "yellow", x: 0.24, y: 0.34, w: 0.12, h: 0.2 },
+  { id: "s1", kind: "text", color: "vermillion", x: 0.56, y: 0.12, text: "大きな気泡", size: "m" },
+  { id: "s2", kind: "arrow", color: "vermillion", x1: 0.6, y1: 0.24, x2: 0.55, y2: 0.4 },
+  { id: "s3", kind: "ellipse", color: "orange", x: 0.24, y: 0.34, w: 0.12, h: 0.2 },
   { id: "s4", kind: "rect", color: "white", x: 0.05, y: 0.58, w: 0.14, h: 0.2 },
   { id: "s5", kind: "text", color: "white", x: 0.05, y: 0.8, text: "皮の厚さ", size: "s" },
 ];
@@ -129,7 +129,7 @@ export const SameAnnotationsTwoWidths: Story = {
 /** 暗い画像の上で 5 色が読めるか（縁取りの反対色が効く） */
 export const OnDarkImage: Story = {
   render: () => {
-    const colors = ["red", "yellow", "white", "black", "green"] as const;
+    const colors = ["vermillion", "orange", "blue", "green", "black", "white"] as const;
     const items: ImageAnnotation[] = colors.flatMap((c, i): ImageAnnotation[] => [
       { id: `t${i}`, kind: "text", color: c, x: 0.05, y: 0.08 + i * 0.16, text: `${c} の文字`, size: "m" },
       { id: `a${i}`, kind: "arrow", color: c, x1: 0.32, y1: 0.12 + i * 0.16, x2: 0.5, y2: 0.12 + i * 0.16 },
