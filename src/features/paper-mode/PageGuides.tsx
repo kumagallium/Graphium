@@ -270,6 +270,25 @@ export function PageGuides({ title, labels }: PageGuidesProps) {
       attributeOldValue: true,
     });
 
+    // 本文の外（題名・その下のタグ・フォルダ・日付の行）の高さが変わると、本文ごと上下に動くのに
+    // 線は前の位置に残る。上の観察は本文の中しか見ないので、用紙の大きさが変わるたびに
+    // 本文の頭の位置（目印からの距離）を見て、動いていたら測り直す
+    let editorOffset: number | null = null;
+    const editorTop = () => {
+      const editor = sheet.querySelector<HTMLElement>(".bn-editor");
+      return editor ? editor.getBoundingClientRect().top - anchor.getBoundingClientRect().top : null;
+    };
+    const ro =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(() => {
+            const now = editorTop();
+            if (now === null) return;
+            if (editorOffset !== null && Math.abs(now - editorOffset) >= 0.5) schedule(REMEASURE_DELAY_MS);
+            editorOffset = now;
+          });
+    ro?.observe(sheet);
+
     // 画像・フォントの読み込みが終わると行の高さが変わる（load は伝わらないので捕捉で拾う）
     const onLoad = () => schedule(REMEASURE_DELAY_MS);
     sheet.addEventListener("load", onLoad, true);
@@ -286,6 +305,7 @@ export function PageGuides({ title, labels }: PageGuidesProps) {
       scheduleRef.current = null;
       if (timer !== null) window.clearTimeout(timer);
       mo.disconnect();
+      ro?.disconnect();
       sheet.removeEventListener("load", onLoad, true);
       sheet.removeEventListener("error", onLoad, true);
       fonts?.removeEventListener?.("loadingdone", onLoad);
