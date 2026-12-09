@@ -7,7 +7,7 @@ import type { GraphiumFile, GraphiumDocument, WikiKind, WikiMetaSummary } from "
 import { getGenerationLanguage } from "../i18n";
 import type { GenerationLanguage } from "../lib/language";
 import { migrateToLatest } from "../lib/document-migration";
-import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "../lib/document-version";
+import { BASE_DOCUMENT_VERSION, migrateAndStampDocumentVersion, stampDocumentVersion } from "../lib/document-version";
 import { isNewerDocumentVersion } from "../lib/document-version-gate";
 import { clearAppDataFileCache } from "../lib/storage/app-data-file";
 import { getActiveProvider } from "../lib/storage/registry";
@@ -2096,6 +2096,8 @@ export function useFileManager(authenticated: boolean) {
         const model = doc.generatedBy?.model ?? doc.generatedBy?.agent;
         doc = await recordRevision(doc, null, "ai_derivation", { agentLabel: model });
         doc = normalizeTableRowIdentities(doc);
+        // 版 2 の形で組んだ文書に、読み込みと同じ移行をかけてから書く（番号は本文から 6 か 7。D-12）
+        doc = migrateAndStampDocumentVersion(doc);
         const newFileId = await createFile(doc.title, doc);
         const now = new Date().toISOString();
 

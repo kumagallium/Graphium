@@ -15,6 +15,7 @@
 
 import type { GraphiumDocument } from "./document-types";
 import { BASE_DOCUMENT_LEVEL, LEVEL_AFTER_GATE, requiredDocumentLevel } from "./document-required-level";
+import { migrateToLatest } from "./document-migration";
 
 export type DocumentVersion = GraphiumDocument["version"];
 
@@ -39,4 +40,18 @@ export function stampDocumentVersion<T extends GraphiumDocument>(doc: T): T {
   if (v !== BASE_DOCUMENT_VERSION && v !== MAX_DOCUMENT_VERSION) return doc;
   const next = documentVersionFor(doc);
   return next === v ? doc : ({ ...doc, version: next } as T);
+}
+
+/**
+ * 古い番号の形で組んだ文書を、書く前に今の形にして番号を付ける（渡した文書は書き換えない）。
+ * 読み込みの移行（migrateToLatest）を書く前にかけるので、できあがる中身は「古い番号のまま書いて、
+ * 開いたときに読み込みの移行が作る中身」と同じになる（移行は 2 回かけても同じ）。
+ *
+ * 使う所: AI の答えから作る派生ノート（features/ai-assistant/note-builder.ts は版 2 の形で組む）。
+ * stampDocumentVersion は 6 未満の番号を触らないので、版 2 のまま書くと、答えの HTML から入れた
+ * 自作の HTML のブロック（版 7 の形）を含むノートが、最初に編集されるまで版 2 のまま残り、
+ * 関所のある古い版でも関所に当たらず、編集して保存すると消える（D-12）。
+ */
+export function migrateAndStampDocumentVersion(doc: GraphiumDocument): GraphiumDocument {
+  return stampDocumentVersion(migrateToLatest(structuredClone(doc)));
 }
