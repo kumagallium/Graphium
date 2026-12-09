@@ -289,7 +289,7 @@ water / flour * 100
 
 `col("table", "column")[2]` also reads one value — the second data row — but the number points at a position, which changes when rows move.
 
-### Averaging repeated measurements row by row {#averaging-repeated-measurements}
+### Averaging repeated measurements row by row <Badge type="tip" text="Added in v0.212.0 (2026-12-09)" /> {#averaging-repeated-measurements}
 
 When you measure the same sample five times and keep the readings side by side (columns Reading 1 to Reading 5), `rowmean` averages each row — the same as copying Excel's `=AVERAGE(C3:G3)` down the column.
 
