@@ -9,7 +9,7 @@
 // クリックで統合パネル（ラベル変更 + リンク一覧 + リンク追加）を開く。
 // ──────────────────────────────────────────────
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLabelStore, useProvLabelsEnabled } from "./store";
 import { deriveActivityName } from "./activity-name";
@@ -779,81 +779,54 @@ function LinkRow({
   );
 }
 
+/** BlockNote のブロック id（uuid）の形。id は差分や共有の提案からも来るので、CSS に入れる前に形を確かめる */
+const SAFE_BLOCK_ID = /^[A-Za-z0-9_-]{1,100}$/;
+
+/**
+ * 指定したブロックの下に淡い塗りを敷く。
+ * 以前は本文の上に fixed の層を重ねていたので、塗ると字も入力欄の白も濁り、
+ * 枠線にすると線が増えて表の罫線や題（「表 2」）に被った。ここではブロック自身の
+ * 背景として塗るので、塗りは中身の下に入る（字・表のセル・計算ブロックの白い欄はそのまま）。
+ * 外側への広がりは box-shadow で付け、レイアウトは動かさない。
+ */
+function useBlockUnderlay(blockIds: string[], color: string) {
+  useEffect(() => {
+    const safeIds = blockIds.filter((id) => SAFE_BLOCK_ID.test(id));
+    if (safeIds.length === 0) return;
+    const selectors = safeIds
+      .map((id) => `[data-id="${id}"][data-node-type="blockOuter"] > .bn-block > .bn-block-content`)
+      .join(",\n");
+    const styleEl = document.createElement("style");
+    styleEl.textContent = `${selectors} {
+  background-color: ${color};
+  box-shadow: 0 0 0 4px ${color};
+  border-radius: 6px;
+}`;
+    document.head.appendChild(styleEl);
+    return () => styleEl.remove();
+  }, [blockIds, color]);
+}
+
 // ──────────────────────────────────
 // ScopeHighlight
-// Chat タブがアクティブなとき、対象スコープのブロック群をハイライトする。
-// blockIds に含まれるブロックの最小〜最大範囲を囲む。
+// Chat タブがアクティブなとき、対象スコープのブロック群の下に淡い紫を敷く。
 // ──────────────────────────────────
+const SCOPE_UNDERLAY = "rgba(139, 92, 246, 0.07)";
+
 export function ScopeHighlight({ blockIds }: { blockIds: string[] }) {
-  const [rect, setRect] = useState<DOMRect | null>(null);
-
-  useEffect(() => {
-    if (blockIds.length === 0) {
-      setRect(null);
-      return;
-    }
-
-    const update = () => {
-      let top = Infinity;
-      let bottom = -Infinity;
-      let left = Infinity;
-      let right = -Infinity;
-      let found = false;
-
-      for (const id of blockIds) {
-        const el = document.querySelector(
-          `[data-id="${id}"][data-node-type="blockOuter"]`
-        ) as HTMLElement | null;
-        if (!el) continue;
-        const r = el.getBoundingClientRect();
-        top = Math.min(top, r.top);
-        bottom = Math.max(bottom, r.bottom);
-        left = Math.min(left, r.left);
-        right = Math.max(right, r.right);
-        found = true;
-      }
-
-      setRect(found ? new DOMRect(left, top, right - left, bottom - top) : null);
-    };
-
-    update();
-    const wrapper = document.querySelector("[data-label-wrapper]");
-    wrapper?.addEventListener("scroll", update);
-    window.addEventListener("resize", update);
-    const interval = setInterval(update, 500);
-    return () => {
-      wrapper?.removeEventListener("scroll", update);
-      window.removeEventListener("resize", update);
-      clearInterval(interval);
-    };
-  }, [blockIds]);
-
-  if (!rect) return null;
-
-  return createPortal(
-    <div
-      className="fixed rounded-lg pointer-events-none z-[9]"
-      style={{
-        top: rect.top - 4,
-        left: rect.left - 6,
-        width: rect.width + 12,
-        height: rect.height + 8,
-        background: "rgba(139, 92, 246, 0.08)",
-        border: "1.5px solid rgba(139, 92, 246, 0.2)",
-      }}
-    />,
-    document.body
-  );
+  useBlockUnderlay(blockIds, SCOPE_UNDERLAY);
+  return null;
 }
 
 // ──────────────────────────────────
 // BlockHoverHighlight
-// エディタ内の全ブロックにホバーハイライトを表示する独立コンポーネント。
-// ラベルの有無に関係なく動作する。
+// エディタ内の全ブロックにホバーの塗りを敷く独立コンポーネント。
+// ラベルの有無に関係なく動作する。BlockNote に慣れていない人に「いまどのブロックの上か」を見せる。
 // ──────────────────────────────────
-export function BlockHoverHighlight({ wrapperEl, zIndex = 9 }: { wrapperEl?: HTMLElement | null; zIndex?: number } = {}) {
+const HOVER_UNDERLAY = "rgba(75, 122, 82, 0.07)";
+
+export function BlockHoverHighlight({ wrapperEl }: { wrapperEl?: HTMLElement | null } = {}) {
   const [hoveredBlockId, setHoveredBlockId] = useState<string | null>(null);
-  const [rect, setRect] = useState<DOMRect | null>(null);
 
   useEffect(() => {
     const wrapper = wrapperEl || document.querySelector("[data-label-wrapper]");
@@ -887,49 +860,7 @@ export function BlockHoverHighlight({ wrapperEl, zIndex = 9 }: { wrapperEl?: HTM
     };
   }, [wrapperEl]);
 
-  // ホバー対象ブロックの座標を計算する。position:fixed のオーバーレイは
-  // スクロールしても再描画されないため、scroll（capture）/resize を購読して
-  // 実ブロックと同じ位置に描き直す。購読しないとスクロール中に背景がズレる。
-  useEffect(() => {
-    if (!hoveredBlockId) {
-      setRect(null);
-      return;
-    }
-    const update = () => {
-      const outer = document.querySelector(
-        `[data-id="${hoveredBlockId}"][data-node-type="blockOuter"]`
-      ) as HTMLElement | null;
-      if (!outer) {
-        setRect(null);
-        return;
-      }
-      const content = outer.querySelector(".bn-block-content") as HTMLElement | null;
-      setRect((content || outer).getBoundingClientRect());
-    };
-    update();
-    window.addEventListener("scroll", update, true);
-    window.addEventListener("resize", update);
-    return () => {
-      window.removeEventListener("scroll", update, true);
-      window.removeEventListener("resize", update);
-    };
-  }, [hoveredBlockId]);
-
-  if (!rect) return null;
-
-  return createPortal(
-    <div
-      className="fixed rounded-lg pointer-events-none"
-      style={{
-        zIndex,
-        top: rect.top - 2,
-        left: rect.left - 4,
-        width: rect.width + 8,
-        height: rect.height + 4,
-        background: "rgba(75, 122, 82, 0.05)",
-        border: "1.5px solid rgba(75, 122, 82, 0.15)",
-      }}
-    />,
-    document.body
-  );
+  const ids = useMemo(() => (hoveredBlockId ? [hoveredBlockId] : []), [hoveredBlockId]);
+  useBlockUnderlay(ids, HOVER_UNDERLAY);
+  return null;
 }

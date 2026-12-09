@@ -260,6 +260,11 @@ export const ko: Record<string, string> = {
 
   // ── 右パネルタブ ──
   "panel.prov": "스텝",
+  "panel.provWithCount": "스텝 ({count}개)",
+  "panel.provAutoOpenOffNotice": "다음부터는 자동으로 열리지 않습니다. 설정에서 되돌릴 수 있습니다",
+  "settings.autoOpenStepPanel.title": "스텝이 있는 노트를 열면 오른쪽 패널에 스텝 표시",
+  "settings.autoOpenStepPanel.summary": "스텝이 있는 노트를 열면 오른쪽에 스텝 패널이 열립니다",
+  "settings.autoOpenStepPanel.help": "자동으로 열린 패널을 닫으면 이 설정이 꺼지고 다음부터는 열리지 않습니다. 화면이 좁을 때도 열리지 않으며, 오른쪽 스텝 아이콘에 개수가 표시됩니다. 직접 여는 것은 언제든 가능합니다.",
   // Sub-tabs shown only on plan notes (the reserved "Plan" folder). Steps = this note's step blocks, Operations = the operation notes listed in the index table
   "panel.prov.workSteps": "작업 스텝",
   "panel.prov.operations": "작업",

@@ -255,6 +255,11 @@ export const ja: Record<string, string> = {
 
   // ── 右パネルタブ ──
   "panel.prov": "ステップ",
+  "panel.provWithCount": "ステップ（{count} 件）",
+  "panel.provAutoOpenOffNotice": "次からは自動で開きません。設定で戻せます",
+  "settings.autoOpenStepPanel.title": "ステップのあるノートを開いたら、右パネルにステップを出す",
+  "settings.autoOpenStepPanel.summary": "ステップのあるノートを開くと、右にステップのパネルが開きます",
+  "settings.autoOpenStepPanel.help": "自動で開いたパネルを閉じると、この設定がオフになり、次からは開きません。画面が狭いときも開かず、右のステップのアイコンに件数が出ます。手で開くのはいつでもできます。",
   // 計画ノート（「計画」フォルダ）だけに出るサブタブ。作業手順 = このノートの step、工程 = 表の行の工程ノート
   "panel.prov.workSteps": "作業手順",
   "panel.prov.operations": "工程",

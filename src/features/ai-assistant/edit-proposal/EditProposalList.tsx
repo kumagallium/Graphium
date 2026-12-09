@@ -80,7 +80,9 @@ export function EditProposalList({
   };
 
   return (
-    <div className="mt-2 w-full min-w-0 max-w-full space-y-2">
+    // チャットのメッセージ列は items-start の flex 列。幅を指定しないと中身なり（長い式の 1 行）に広がり、
+    // チャット全体が横にはみ出す。列の幅に収める
+    <div className="mt-2 w-full min-w-0 space-y-2">
       {proposals.map((p) => {
         const appliedIds = p.changes.filter((c) => statuses[c.id] === "applied").map((c) => c.id);
         return (

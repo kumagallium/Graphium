@@ -400,11 +400,10 @@ function CalcChangeBody({ before, after }: { before: string; after?: string }) {
   );
 }
 
-/** 式は等幅でそのまま（値はテキストとして描く） */
+/** 式は等幅でそのまま（値はテキストとして描く）。狭いチャットでも横に流れないよう、長い行は折り返す */
 function CalcSource({ text }: { text: string }) {
   return (
-    // 式は折り返さない（行が意味の単位）。長い行は、この中だけで横に送る
-    <pre className="min-w-0 max-w-full flex-1 overflow-x-auto whitespace-pre font-mono text-[11px] leading-snug text-foreground">{text}</pre>
+    <pre className="min-w-0 flex-1 whitespace-pre-wrap [overflow-wrap:anywhere] font-mono text-[11px] leading-snug text-foreground">{text}</pre>
   );
 }
 
