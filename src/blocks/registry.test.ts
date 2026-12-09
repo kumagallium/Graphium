@@ -78,6 +78,16 @@ describe("block registry", () => {
     expect(kept[0].props.source).toBe("<p>x</p>");
   });
 
+  it("python（Python ブロック）が登録され、Markdown 変換もある", () => {
+    // 登録漏れは、Python ブロック入りノートを開いた瞬間にブロックが除去され自動保存で恒久消失する
+    expect(CUSTOM_BLOCK_TYPES.has("python")).toBe(true);
+    expect(KNOWN_BLOCK_TYPES.has("python")).toBe(true);
+    expect(blockMarkdownConverters.python).toBeTypeOf("function");
+    const kept = sanitizeBlocksForLoad([{ id: "p", type: "python", props: { code: "print(1)" }, children: [] }]);
+    expect(kept).toHaveLength(1);
+    expect(kept[0].props.code).toBe("print(1)");
+  });
+
   it("step コンテナが登録されている", () => {
     // step は children を持つため、除去されると子孫ごとデータが失われる
     expect(CUSTOM_BLOCK_TYPES.has("step")).toBe(true);

@@ -24,6 +24,7 @@ import { meetingTranscriptBlock } from "./meeting-transcript";
 import { mcpAppBlock } from "./mcp-app";
 import { diagramBlock } from "./diagram";
 import { htmlPreviewBlock } from "./html-preview";
+import { pythonBlock } from "./python";
 import { normalizeCodeLanguage } from "../lib/code-language";
 
 // この配列に載せるのは「BlockNote が知らないブロック型」だけ。
@@ -49,6 +50,7 @@ export const customBlockEntries: CustomBlockEntry[] = [
   mcpAppBlock,
   diagramBlock,
   htmlPreviewBlock,
+  pythonBlock,
 ];
 
 export const CUSTOM_BLOCK_TYPES: ReadonlySet<string> = new Set(

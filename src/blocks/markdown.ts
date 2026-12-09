@@ -32,6 +32,7 @@ import { meetingTranscriptToMarkdown } from "./meeting-transcript/to-markdown";
 import { mcpAppToMarkdown } from "./mcp-app/to-markdown";
 import { diagramToMarkdown } from "./diagram/to-markdown";
 import { htmlPreviewToMarkdown } from "./html-preview/to-markdown";
+import { pythonToMarkdown } from "./python/to-markdown";
 
 /** ブロック type → Markdown 落とし込み。キーは registry.ts の CUSTOM_BLOCK_TYPES と一致させる */
 export const blockMarkdownConverters: Record<string, BlockToMarkdown> = {
@@ -50,6 +51,7 @@ export const blockMarkdownConverters: Record<string, BlockToMarkdown> = {
   mcpApp: mcpAppToMarkdown,
   diagram: diagramToMarkdown,
   htmlPreview: htmlPreviewToMarkdown,
+  python: pythonToMarkdown,
 };
 
 export type { BlockToMarkdown, MarkdownBlock, MarkdownBlockContext } from "./markdown-block";

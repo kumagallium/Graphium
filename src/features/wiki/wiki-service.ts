@@ -1656,6 +1656,11 @@ export function mathBlockText(block: any): string {
     const source = typeof block.props?.source === "string" ? block.props.source : "";
     return fencedCode(block.type === "diagram" ? "mermaid" : "html", source);
   }
+  // Python ブロックも、コードが props.code にあり content が無いので同じ扱い
+  if (block?.type === "python") {
+    const code = typeof block.props?.code === "string" ? block.props.code : "";
+    return fencedCode("python", code);
+  }
   if (block?.type !== "math") return "";
   return mathBlockToMarkdown(String(block.props?.latex ?? ""));
 }

@@ -133,5 +133,8 @@ describe("htmlPreview ブロックの平文", () => {
   it("元の HTML を含める（props.source。content は無い）", () => {
     expect(blockToPlainText({ type: "htmlPreview", props: { source: "<p>x</p>" } })).toBe("<p>x</p>");
     expect(blockToPlainText({ type: "htmlPreview", props: { source: 3 } })).toBe("");
+    // Python ブロックのコードも含める
+    expect(blockToPlainText({ type: "python", props: { code: "print(1)" } })).toBe("print(1)");
+    expect(blockToPlainText({ type: "python", props: { code: 3 } })).toBe("");
   });
 });
