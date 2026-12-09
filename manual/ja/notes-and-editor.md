@@ -355,7 +355,7 @@ water / flour * 100
 
 `col("表", "列")[2]` でも、1 つの値（上から 2 行目）を読めます。ただし、この番号は行の位置を指します。行が動くと、別の値を読むことになります。
 
-### くり返した測定を行ごとに平均する {#averaging-repeated-measurements}
+### くり返した測定を行ごとに平均する <Badge type="tip" text="v0.212.0 (2026-12-09) で追加" /> {#averaging-repeated-measurements}
 
 同じ試料を 5 回測って横に並べた表（測定 1〜測定 5 の列）は、`rowmean` で行ごとに平均できます。Excel の `=AVERAGE(C3:G3)` を下へコピーしたのと同じです。
 
