@@ -33,8 +33,9 @@ import { getMcpAppUploadCallback } from "./callbacks";
 import { setMcpAppVersionDraft } from "./draft";
 import { loadSharedHtml } from "./shared-html";
 import { McpAppAutoLoadContext } from "./auto-load";
-import { useHtmlTables, useOptionalNoteId } from "./use-html-tables";
-import { HtmlTablesButton, HtmlTablesLabel, HtmlTablesPicker, htmlTablesLabelText } from "./html-tables-ui";
+import { tableOptionsOf, useHtmlTables, useOptionalNoteId } from "./use-html-tables";
+import { HtmlTablesButton, HtmlTablesChipRow, HtmlTablesPopover } from "./html-tables-ui";
+import { GRAPHIUM_TABLES_KEY } from "../../features/custom-blocks/html-tables";
 import {
   CAPTION_KEEP_BUTTON,
   CUSTOM_BLOCK_FRAME,
@@ -190,6 +191,26 @@ export function HtmlBlockView({
     );
   }
 
+  // 選べるのは、編集できて、ノート id と読み込んだ HTML が分かるとき（選びはこの 2 つに結ぶ）
+  const canChooseTables = canEdit && !!editor && !!blockId && !!noteId && loaded.status === "ready";
+  // 見出しのアイコンは、HTML が graphiumTables を使うときだけ（表を使わない HTML には出さない）。
+  // 渡している表があるあいだは、行の「＋ 表」から選ぶ
+  const showTablesButton =
+    canChooseTables && ht.ids.length === 0 && loaded.status === "ready" && loaded.html.includes(GRAPHIUM_TABLES_KEY);
+  const saveTables = (ids: string[]) => {
+    if (!editor || !blockId) return;
+    try {
+      editor.updateBlock(blockId, { type: "mcpApp", props: { htmlTables: stringifyHtmlTables(ids, tablesBinding) } });
+    } catch (err) {
+      console.warn("渡す表を選べませんでした:", err);
+    }
+  };
+  // 小窓は、押したもの（アイコンか「＋ 表」）に付けて開く。開いたときだけ、このノートの表を集める
+  const tablesPopover = (align: "left" | "right") =>
+    tablesOpen && canChooseTables ? (
+      <HtmlTablesPopover options={tableOptionsOf(editor.document)} selected={ht.ids} onChange={saveTables} align={align} />
+    ) : null;
+
   const onKeep = () => {
     if (!pending || !editor || !blockId || loaded.status !== "ready") return;
     try {
@@ -243,13 +264,14 @@ export function HtmlBlockView({
             : undefined
         }
       >
-        {ht.tables && ht.ids.length > 0 && (
-          <HtmlTablesLabel
-            text={htmlTablesLabelText({ names: ht.tables.map((x) => x.name), missing: ht.missing })}
-            onClick={canEdit && editor && blockId ? () => setTablesOpen((o) => !o) : undefined}
+        {showTablesButton && (
+          <HtmlTablesButton
+            open={tablesOpen}
+            onClick={() => setTablesOpen((o) => !o)}
+            onClose={() => setTablesOpen(false)}
+            popover={tablesPopover("right")}
           />
         )}
-        {canEdit && editor && blockId && noteId && loaded.status === "ready" && <HtmlTablesButton open={tablesOpen} onClick={() => setTablesOpen((o) => !o)} />}
         {newerState === "failed" && <span role="alert">{t("customBlock.newer.failed")}</span>}
         {canEdit && pendingDiffers && (
           <button
@@ -278,20 +300,15 @@ export function HtmlBlockView({
           />
         )}
       </CustomBlockCaption>
-      {tablesOpen && canEdit && editor && blockId && noteId && loaded.status === "ready" && (
-        <HtmlTablesPicker
-          editor={editor}
-          selected={ht.ids}
-          onChange={(ids) => {
-            try {
-              editor.updateBlock(blockId, { type: "mcpApp", props: { htmlTables: stringifyHtmlTables(ids, tablesBinding) } });
-            } catch (err) {
-              console.warn("渡す表を選べませんでした:", err);
-            }
-          }}
-          onClose={() => setTablesOpen(false)}
-        />
-      )}
+      <HtmlTablesChipRow
+        items={ht.items}
+        canEdit={canChooseTables}
+        open={tablesOpen}
+        onAdd={() => setTablesOpen((o) => !o)}
+        onClose={() => setTablesOpen(false)}
+        onRemove={(id) => saveTables(ht.ids.filter((x) => x !== id))}
+        popover={tablesPopover("left")}
+      />
       <div className={CUSTOM_BLOCK_FRAME}>
         {loaded.status === "loading" && <div className="text-xs text-muted-foreground">{t("customBlock.html.loading")}</div>}
         {loaded.status === "failed" && (

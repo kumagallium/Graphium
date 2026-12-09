@@ -15,6 +15,7 @@ import {
   type TableSource,
 } from "../../features/custom-blocks/html-tables";
 import { collectNoteTables, type NoteTable } from "./table-columns";
+import type { TableChipItem, TableOption } from "./html-tables-ui";
 
 /** 文書の変化から、読み直すまでの間（打鍵のたびに読まない） */
 export const HTML_TABLES_REFRESH_MS = 600;
@@ -37,7 +38,7 @@ export function useOptionalNoteId(): string | null {
 export async function readSelectedTables(
   doc: any[] | null | undefined,
   ids: string[],
-): Promise<{ tables: GraphiumTable[]; missing: number }> {
+): Promise<{ tables: GraphiumTable[]; missing: number; items: TableChipItem[] }> {
   const found = collectNoteTables(doc, new Set(ids));
   const sources: TableSource[] = await Promise.all(
     ids.map(async (id) => {
@@ -54,7 +55,20 @@ export async function readSelectedTables(
       return { id, name: noteTableName(nt), data };
     }),
   );
-  return buildGraphiumTables(ids, sources);
+  return {
+    ...buildGraphiumTables(ids, sources),
+    // チップの列に出す（ノートから消えた・読めなかった表は found: false）
+    items: sources.map((s) => ({ id: s.id, name: s.name, found: !!s.data })),
+  };
+}
+
+/** 小窓の一覧に出す、このノートの表（名前・列数・行数。データ表で素材がまだ読めていないものは大きさなし） */
+export function tableOptionsOf(doc: any[] | null | undefined): TableOption[] {
+  return collectNoteTables(doc).map((nt) => ({
+    id: nt.id,
+    name: noteTableName(nt),
+    ...(nt.data ? { size: { columns: nt.data.headers.length, rows: nt.data.rows.length } } : {}),
+  }));
 }
 
 export type HtmlTablesState = {
@@ -64,6 +78,8 @@ export type HtmlTablesState = {
   tables: GraphiumTable[] | undefined;
   /** 見つからなかった表の数 */
   missing: number;
+  /** チップの列に出す表（選んだ順。まだ読めていないときは空） */
+  items: TableChipItem[];
 };
 
 /**
@@ -80,7 +96,7 @@ export function useHtmlTables(rawProp: unknown, editor: any, enabled: boolean, b
   // 読み直しの連番（遅れて終わった古い読み取りを採らない）
   const seq = useRef(0);
   // key は読み取り時の選び（ids）。選びが替わった直後に、前の選びの表を渡さないために持つ
-  const [read, setRead] = useState<{ key: string; tables: GraphiumTable[]; missing: number } | null>(null);
+  const [read, setRead] = useState<{ key: string; tables: GraphiumTable[]; missing: number; items: TableChipItem[] } | null>(null);
   const idsKey = ids.join("\u0000");
 
   useEffect(() => {
@@ -93,7 +109,7 @@ export function useHtmlTables(rawProp: unknown, editor: any, enabled: boolean, b
     let lastKey = "";
     const run = async () => {
       const mine = ++seq.current;
-      let next: { tables: GraphiumTable[]; missing: number };
+      let next: { tables: GraphiumTable[]; missing: number; items: TableChipItem[] };
       try {
         next = await readSelectedTables(editor.document, ids);
       } catch {
@@ -126,5 +142,5 @@ export function useHtmlTables(rawProp: unknown, editor: any, enabled: boolean, b
 
   const active = enabled && ids.length > 0;
   const fresh = active && read?.key === idsKey ? read : null;
-  return { ids: active ? ids : [], tables: fresh?.tables, missing: fresh?.missing ?? 0 };
+  return { ids: active ? ids : [], tables: fresh?.tables, missing: fresh?.missing ?? 0, items: fresh?.items ?? [] };
 }

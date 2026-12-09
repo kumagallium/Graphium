@@ -313,20 +313,22 @@ describe("loadHtmlMaterial", () => {
 });
 
 describe("HtmlBlockView の「表を渡す」", () => {
+  // 表を使う HTML（本文に graphiumTables がある）
+  const THTML = HTML.replace("</html>", "<script>window.addEventListener('message', (e) => e.data?.params?.arguments?.graphiumTables)</script></html>");
   let sel = "";
   let selOtherNote = "";
   let selOtherHtml = "";
   beforeAll(async () => {
-    const sha = await sha256Hex(HTML);
+    const sha = await sha256Hex(THTML);
     sel = stringifyHtmlTables(["t1"], { noteId: "n1", sha });
     selOtherNote = stringifyHtmlTables(["t1"], { noteId: "n2", sha });
     selOtherHtml = stringifyHtmlTables(["t1"], { noteId: "n1", sha: "0".repeat(64) });
   });
   /** ノート n1 の中に描く */
-  const view = (props: Record<string, unknown>, ed: unknown, canEdit = true, noteId: string | null = "n1") =>
+  const view = (props: Record<string, unknown>, ed: unknown, canEdit = true, noteId: string | null = "n1", html = THTML) =>
     render(
       <LinkStoreProvider noteId={noteId}>
-        <HtmlBlockView props={props} canEdit={canEdit} editor={ed} blockId="b1" loadHtml={async () => HTML} />
+        <HtmlBlockView props={props} canEdit={canEdit} editor={ed} blockId="b1" loadHtml={async () => html} />
       </LinkStoreProvider>,
     );
 
@@ -339,7 +341,13 @@ describe("HtmlBlockView の「表を渡す」", () => {
     expect(JSON.parse(updateBlock.mock.calls[0][1].props.input)).toEqual({ a: 1 });
   });
 
-  it("編集できるときだけ「表を渡す」ボタンを出す", async () => {
+  it("HTML が graphiumTables を使わないときは、「表を渡す」ボタンを出さない", async () => {
+    view(base, fakeEditor([]), true, "n1", HTML);
+    await screen.findByTestId("panel");
+    expect(screen.queryByLabelText(t("customBlock.tables.pass"))).toBeNull();
+  });
+
+  it("編集できるときだけ「表を渡す」ボタンを出す（HTML が graphiumTables を使うとき）", async () => {
     const ed = fakeEditor([]);
     const { unmount } = view(base, ed);
     await screen.findByTestId("panel");
@@ -374,9 +382,53 @@ describe("HtmlBlockView の「表を渡す」", () => {
     view({ ...base, htmlTables: sel }, ed);
     await waitFor(() => expect(panelSpy.tables).toEqual([{ name: t("mcpApp.setup.tableN", { n: "1" }), columns: ["x", "y"], rows: [["1", "2"]] }]));
     expect(panelSpy.blockLinks).toBe(true);
-    expect(byTest("customBlockTablesLabel")!.textContent).toBe(
-      t("customBlock.tables.passingOne", { name: t("mcpApp.setup.tableN", { n: "1" }) }),
-    );
+    await waitFor(() => expect(byTest("customBlockTablesChip")?.textContent).toContain(t("mcpApp.setup.tableN", { n: "1" })));
+    // 渡している間は、見出しのアイコンは出さず、行の「＋ 表」から選ぶ
+    expect(byTest("customBlockTablesButton")).toBeNull();
+    expect(byTest("customBlockTablesAdd")).toBeTruthy();
+  });
+
+  it("チップの × で、その表だけ外れる", async () => {
+    const two = stringifyHtmlTables(["t1", "t2"], { noteId: "n1", sha: await sha256Hex(THTML) });
+    const ed = fakeEditor([tableBlock("t1", [["x"], ["1"]]), tableBlock("t2", [["y"], ["2"]])]);
+    view({ ...base, htmlTables: two }, ed);
+    await waitFor(() => expect(document.querySelectorAll('[data-test="customBlockTablesChip"]').length).toBe(2));
+    fireEvent.click(document.querySelectorAll('[data-test="customBlockTablesRemove"]')[0]);
+    expect(ed.updateBlock).toHaveBeenCalledWith("b1", {
+      type: "mcpApp",
+      props: { htmlTables: stringifyHtmlTables(["t2"], { noteId: "n1", sha: await sha256Hex(THTML) }) },
+    });
+  });
+
+  it("3 つ渡していると「＋ 表」は出ない。2 つなら出る", async () => {
+    const ids3 = stringifyHtmlTables(["t1", "t2", "t3"], { noteId: "n1", sha: await sha256Hex(THTML) });
+    const blocks = ["t1", "t2", "t3"].map((id) => tableBlock(id, [["x"], ["1"]]));
+    const { unmount } = view({ ...base, htmlTables: ids3 }, fakeEditor(blocks));
+    await waitFor(() => expect(document.querySelectorAll('[data-test="customBlockTablesChip"]').length).toBe(3));
+    expect(byTest("customBlockTablesAdd")).toBeNull();
+    unmount();
+    const ids2 = stringifyHtmlTables(["t1", "t2"], { noteId: "n1", sha: await sha256Hex(THTML) });
+    view({ ...base, htmlTables: ids2 }, fakeEditor(blocks));
+    await waitFor(() => expect(document.querySelectorAll('[data-test="customBlockTablesChip"]').length).toBe(2));
+    expect(byTest("customBlockTablesAdd")).toBeTruthy();
+  });
+
+  it("読み取り専用のときは、チップだけで × と「＋ 表」は出ない", async () => {
+    const ed = fakeEditor([tableBlock("t1", [["x"], ["1"]])]);
+    view({ ...base, htmlTables: sel }, ed, false);
+    await waitFor(() => expect(byTest("customBlockTablesChip")).toBeTruthy());
+    expect(byTest("customBlockTablesRemove")).toBeNull();
+    expect(byTest("customBlockTablesAdd")).toBeNull();
+  });
+
+  it("Esc で小窓が閉じる", async () => {
+    const ed = fakeEditor([tableBlock("t1", [["x"], ["1"]])]);
+    view(base, ed);
+    await screen.findByTestId("panel");
+    fireEvent.click(screen.getByLabelText(t("customBlock.tables.pass")));
+    expect(byTest("customBlockTablesPicker")).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(byTest("customBlockTablesPicker")).toBeNull();
   });
 
   it("別のノートで選んだ（複製・テンプレート）値は、渡さない", async () => {
@@ -385,7 +437,7 @@ describe("HtmlBlockView の「表を渡す」", () => {
     await screen.findByTestId("panel");
     expect(panelSpy.tables).toBeUndefined();
     expect(panelSpy.blockLinks).toBe(false);
-    expect(byTest("customBlockTablesLabel")).toBeNull();
+    expect(byTest("customBlockTablesChip")).toBeNull();
   });
 
   it("別の HTML で選んだ（素材の書き換え・版の切り替え）値は、渡さない", async () => {
@@ -410,13 +462,13 @@ describe("HtmlBlockView の「表を渡す」", () => {
     await screen.findByTestId("panel");
     expect(panelSpy.tables).toBeUndefined();
     expect(panelSpy.blockLinks).toBe(false);
-    expect(byTest("customBlockTablesLabel")).toBeNull();
+    expect(byTest("customBlockTablesChip")).toBeNull();
   });
 
   it("ノートから消えた表は渡さず、ラベルで知らせる", async () => {
     const ed = fakeEditor([]);
     view({ ...base, htmlTables: sel }, ed);
-    await waitFor(() => expect(byTest("customBlockTablesLabel")?.textContent).toBe(t("customBlock.tables.missing")));
+    await waitFor(() => expect(byTest("customBlockTablesChip")?.textContent).toContain(t("customBlock.tables.missingChip")));
     expect(panelSpy.tables).toEqual([]);
   });
 
@@ -462,7 +514,7 @@ describe("HtmlBlockView の「表を渡す」", () => {
     render(
       <LinkStoreProvider noteId="n1">
         <McpAppAutoLoadContext.Provider value={false}>
-          <HtmlBlockView props={{ ...base, htmlTables: sel }} canEdit={false} editor={ed} blockId="b1" loadHtml={async () => HTML} />
+          <HtmlBlockView props={{ ...base, htmlTables: sel }} canEdit={false} editor={ed} blockId="b1" loadHtml={async () => THTML} />
         </McpAppAutoLoadContext.Provider>
       </LinkStoreProvider>,
     );
