@@ -19,6 +19,7 @@ vi.mock("../lib/pdfjs-config", () => ({}));
 
 import { defaultBlockSpecs } from "@blocknote/core";
 import { customBlockEntries } from "./registry";
+import { extraCoreBlockSpecs } from "./core-extra";
 import { CHART_TYPES } from "./chart/chart-config";
 
 const FIXTURE = join(__dirname, "block-props.snapshot.json");
@@ -37,7 +38,7 @@ function currentSchema() {
     const spec = typeof e.spec === "function" ? e.spec() : e.spec;
     blocks[e.type] = { content: spec?.config?.content ?? null, props: serialize(spec?.config?.propSchema) };
   }
-  for (const [k, s] of Object.entries(defaultBlockSpecs) as [string, { config?: { content?: unknown; propSchema?: Record<string, PropDef> } }][]) {
+  for (const [k, s] of Object.entries({ ...defaultBlockSpecs, ...extraCoreBlockSpecs }) as [string, { config?: { content?: unknown; propSchema?: Record<string, PropDef> } }][]) {
     blocks[`std:${k}`] = { content: s.config?.content ?? null, props: serialize(s.config?.propSchema) };
   }
   const sorted = Object.fromEntries(Object.entries(blocks).sort(([a], [b]) => a.localeCompare(b)));

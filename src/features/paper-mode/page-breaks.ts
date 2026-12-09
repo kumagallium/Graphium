@@ -27,7 +27,8 @@ export type RowSpan = Span & {
   innerTop?: number;
 };
 
-export type PageBlockKind = "text" | "heading" | "figure" | "table";
+/** break は改ページのブロック（その次のブロックから必ず次のページ） */
+export type PageBlockKind = "text" | "heading" | "figure" | "table" | "break";
 
 /**
  * 測ったブロック 1 つ。本文の並び順（入れ子の子は親の次）で並べる。
@@ -154,7 +155,23 @@ export function computePageBreaks(
     startNextPage(first < index ? { blockId: target.id, keptWithNext: true } : { blockId: target.id }, target.top, topGap);
   };
 
+  // 改ページのブロックのあと: 次に見えるブロックから次のページ（印刷は break-after: page）。
+  // 強制した改ページのあとは、次のブロックの上の余白が捨てられずにページの頭に残る（実測）
+  let forcedBy: PageBlock | null = null;
+
   blocks.forEach((block, index) => {
+    if (forcedBy && !block.hidden) {
+      const by = forcedBy;
+      forcedBy = null;
+      // すでにページの頭なら、もう 1 ページは送らない
+      if (block.top + shift > pageStart + EPS) {
+        startNextPage({ blockId: block.id }, block.top, Math.max(0, block.top - by.bottom));
+      }
+    }
+    if (block.kind === "break") {
+      forcedBy = block;
+      return;
+    }
     // WebKit: 1 ページに収まるスクロールする箱は分けない（丸ごと次のページへ）
     if (scrollBoxesAreUnits && block.scrollBox && !block.hidden && block.bottom - block.top <= pageHeight) {
       placeUnit(block, index, pageHeight);

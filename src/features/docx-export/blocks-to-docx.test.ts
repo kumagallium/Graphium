@@ -484,3 +484,16 @@ describe("壊れた入力", () => {
     expect((xml.match(/<w:gridSpan w:val="2"\/>/g) ?? []).length).toBe(4);
   });
 });
+
+describe("改ページ", () => {
+  it("Word でも改ページになる", async () => {
+    const blob = await buildNoteDocxBlob({
+      title: "t",
+      blocks: [para("前"), { type: "pageBreak", props: {}, children: [] }, para("後")],
+    } as any);
+    const xml = strFromU8(unzipSync(new Uint8Array(await blob.arrayBuffer()))["word/document.xml"]);
+    expect(xml).toContain('<w:br w:type="page"/>');
+    expect(xml.indexOf("前")).toBeLessThan(xml.indexOf('w:type="page"'));
+    expect(xml.indexOf('w:type="page"')).toBeLessThan(xml.indexOf("後"));
+  });
+});

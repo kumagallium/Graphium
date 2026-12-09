@@ -621,3 +621,17 @@ describe("インライン画像の素材名エスケープ（監査 #84）", () 
     expect(text.match(/(?<!\\)\]\(/g)).toHaveLength(1);
   });
 });
+
+describe("改ページ", () => {
+  it("Markdown には出さない（空の段落も残さない）", () => {
+    const out = sanitizeBlocksForMarkdown(
+      [
+        { type: "paragraph", props: {}, content: [{ type: "text", text: "前", styles: {} }], children: [] },
+        { type: "pageBreak", props: {}, children: [] },
+        { type: "paragraph", props: {}, content: [{ type: "text", text: "後", styles: {} }], children: [] },
+      ],
+      { knownBlockTypes: new Set(["paragraph"]), knownStyles: new Set() },
+    );
+    expect(out.map((b) => b.type)).toEqual(["paragraph", "paragraph"]);
+  });
+});

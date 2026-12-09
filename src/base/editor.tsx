@@ -10,12 +10,14 @@ import {
   FormattingToolbarController,
   TableHandlesController,
   getDefaultReactSlashMenuItems,
+  getPageBreakReactSlashMenuItems,
   useBlockNoteEditor,
 } from "@blocknote/react";
 import { BlockNoteView } from "@blocknote/shadcn";
 import { blockNoteShadCNComponents } from "./blocknote-shadcn-overrides";
 import { SortableTableHandle } from "@features/table-meta/sort-handle";
 import { BlockNoteSchema, createCodeBlockSpec, createHeadingBlockSpec, defaultBlockSpecs, defaultStyleSpecs, defaultInlineContentSpecs } from "@blocknote/core";
+import { extraCoreBlockSpecs } from "../blocks/core-extra";
 import { codeBlockOptions } from "@blocknote/code-block";
 
 /**
@@ -830,6 +832,8 @@ function SandboxEditorInner({
       ...defaultBlockSpecs,
       codeBlock: lightCodeBlock,
       heading: plainHeading,
+      // core にあるが標準に入っていないブロック（改ページ）。登録簿の KNOWN_BLOCK_TYPES と同じ所から取る
+      ...extraCoreBlockSpecs,
       ...customSpecs,
       // 外部メディアゲートは customSpecs の後に置く。ここが本文を描画する唯一の入口
       // （note-app / SidePeek / SharedLibraryView / stories はいずれも SandboxEditor を
@@ -1238,7 +1242,8 @@ function SandboxEditorInner({
   );
   // デフォルトアイテムを1回だけ取得（毎回呼ぶと蓄積する問題を防ぐ）
   const defaultSlashItems = useMemo(() => {
-    let items = getDefaultReactSlashMenuItems(editor as any);
+    // 改ページは既定の項目に含まれない（スキーマに足したときだけ使える別の関数）
+    let items = [...getDefaultReactSlashMenuItems(editor as any), ...getPageBreakReactSlashMenuItems(editor as any)];
     if (excludeSet.size > 0) {
       // 既定アイテムは辞書キー（"image" 等）を持つ。タイトルは言語で変わるので
       // キーで除外する

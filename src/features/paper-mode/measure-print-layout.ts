@@ -179,7 +179,9 @@ export function collectPageBlocks(editorEl: Element, originTop: number): PageBlo
         const span = hidden ? { top: 0, bottom: 0 } : spanOf(content, originTop);
         const type = content.getAttribute("data-content-type");
         if (hidden) {
-          blocks.push({ id, kind: "text", ...span, hidden: true });
+          blocks.push({ id, kind: type === "pageBreak" ? "break" : "text", ...span, hidden: true });
+        } else if (type === "pageBreak") {
+          blocks.push({ id, kind: "break", ...span });
         } else if (type === "table") {
           const table = content.querySelector("table");
           blocks.push({

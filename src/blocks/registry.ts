@@ -10,6 +10,7 @@ import { defaultBlockSpecs, defaultStyleSpecs } from "@blocknote/core";
 import { inlineLabelStyleSpecs } from "../features/inline-label/styles";
 import { scriptStyleSpecs } from "../base/script-styles";
 import type { CustomBlockEntry } from "../base/schema";
+import { extraCoreBlockSpecs } from "./core-extra";
 import { pdfViewerBlock } from "./pdf-viewer";
 import { bookmarkBlock } from "./bookmark";
 import { calloutBlock } from "./callout";
@@ -66,6 +67,9 @@ const DEFAULT_BLOCK_TYPES: ReadonlySet<string> = new Set(
   Object.keys(defaultBlockSpecs),
 );
 
+// core にあるが標準に入っていない型（改ページ）。エディタのスキーマにも同じ所から足している
+const EXTRA_CORE_BLOCK_TYPES: ReadonlySet<string> = new Set(Object.keys(extraCoreBlockSpecs));
+
 // 保存済みノートを読み込むときに「知っているブロック型」の集合。
 // note-app.tsx / side-peek.tsx の sanitizeBlocks が、これに無いブロックを
 // 除去して自動保存するため、カスタムブロックの登録漏れは即データ損失になる。
@@ -73,6 +77,7 @@ const DEFAULT_BLOCK_TYPES: ReadonlySet<string> = new Set(
 // 発生した）、ここ 1 箇所に集約する。
 export const KNOWN_BLOCK_TYPES: ReadonlySet<string> = new Set([
   ...DEFAULT_BLOCK_TYPES,
+  ...EXTRA_CORE_BLOCK_TYPES,
   ...CUSTOM_BLOCK_TYPES,
 ]);
 

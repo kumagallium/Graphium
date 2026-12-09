@@ -1504,6 +1504,22 @@ body.gph-col-resizing * {
   display: none;
 }
 
+/* 改ページのブロック（BlockNote core の pageBreak）。画面では点線、紙には何も刷らず、ここから次のページ。
+   線と上下の余白を消すのは測る木も同じ（高さを印刷と揃える）。改ページは block の外側に付ける
+   （BlockNote 既定の page-break-after は中の div にあり、入れ子の奥では効かないエンジンがある）。
+   目安（paper-mode/page-breaks.ts）は kind "break" の次のブロックからページを変える */
+#graphium-print-root .bn-block-content[data-content-type="pageBreak"] > div,
+.graphium-print-measure .bn-block-content[data-content-type="pageBreak"] > div {
+  border-top: none;
+  margin-block: 0;
+}
+@media print {
+  #graphium-print-root .bn-block-outer:has(> .bn-block > .bn-block-content[data-content-type="pageBreak"]) {
+    break-after: page;
+    page-break-after: always;
+  }
+}
+
 /* 設定パネルの入力欄のフォーカス。
    パネルはインラインスタイルで組んでいて :focus を書けないので、ここだけ CSS に置く。
    outline を消したままなのは、角丸からはみ出さずに済むため。代わりに枠線と淡い環で

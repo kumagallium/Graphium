@@ -27,6 +27,7 @@ describe("requiredDocumentLevel: v0.195.0 より後に足した形を含むノ�
       ["mcpApp.aiFill", mcp({ aiFill: "{\"ask\":\"x\"}" })],
       ["mcpApp.htmlTables", mcp({ htmlTables: "{\"v\":1,\"noteId\":\"n\",\"sha\":\"s\",\"ids\":[\"t1\"]}" })],
       ["block.python", { id: "py", type: "python", props: {}, content: [], children: [] }],
+      ["block.pageBreak", { id: "pb", type: "pageBreak", props: {}, children: [] }],
       ["chart.chartType=box", chart({ chartType: "box", series: [] })],
       ["chart.series.groupColumn", chart({ chartType: "line", series: [{ sourceBlockId: "t1", yColumn: "y", groupColumn: "g" }] })],
     ];

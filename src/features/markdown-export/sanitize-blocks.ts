@@ -174,6 +174,12 @@ export function sanitizeBlocksForMarkdown(
       continue;
     }
 
+    // 改ページは紙の上の区切りだけなので、Markdown には出さない（子があれば残す）
+    if (b.type === "pageBreak") {
+      out.push(...children);
+      continue;
+    }
+
     if (typeof b.type !== "string" || !knownBlockTypes.has(b.type)) {
       // 未知ブロック（将来のカスタムブロック等）→ プレーンテキストで残す
       const text = extractInlineText(b.content);
