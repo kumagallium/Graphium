@@ -5921,6 +5921,7 @@ export const ja: Record<string, string> = {
   "imageAnnotations.color.green": "青緑",
   "imageAnnotations.color.black": "黒",
   "imageAnnotations.color.white": "白",
+  "imageAnnotations.tint": "薄く塗る",
   "imageAnnotations.delete": "選んだ注釈を消す",
   "imageAnnotations.done": "完了",
   "imageAnnotations.textPlaceholder": "文字を入力",

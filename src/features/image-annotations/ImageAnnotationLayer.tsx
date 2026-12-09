@@ -47,6 +47,9 @@ import type {
 // 注釈の色。論文の図にそのまま使えるよう、色覚の多様性に配慮した Okabe–Ito の配色から選ぶ
 // （Okabe & Ito, "Color Universal Design", 2008。学術誌の図で広く使われる）。
 // 縁取りは付けない（論文の図の作法。暗い写真には白を選ぶ）。縁を付けると二重線に見え、図が騒がしくなる。
+/** 四角・円の薄い塗りの不透明度 */
+export const TINT_OPACITY = 0.2;
+
 export const PALETTE: Record<AnnotationColor, { fill: string }> = {
   vermillion: { fill: "#D55E00" },
   orange: { fill: "#E69F00" },
@@ -111,6 +114,8 @@ export function ImageAnnotationLayer({
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [tool, setTool] = useState<AnnotationTool>("select");
   const [color, setColor] = useState<AnnotationColor>(DEFAULT_ANNOTATION_COLOR);
+  // 次に作る四角・円を薄く塗るか（色と同じく、選択中の図形にも効く）
+  const [tint, setTint] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(defaultSelectedId ?? null);
   const [draft, setDraft] = useState<ImageAnnotation | null>(null);
   const [textEdit, setTextEditState] = useState<TextEdit | null>(null);
@@ -234,7 +239,7 @@ export function ImageAnnotationLayer({
       setDraft(
         tool === "arrow"
           ? { id, color, kind: "arrow", x1: p.x, y1: p.y, x2: p.x, y2: p.y }
-          : { id, color, kind: tool, x: p.x, y: p.y, w: 0, h: 0 },
+          : { id, color, kind: tool, x: p.x, y: p.y, w: 0, h: 0, ...(tint ? { fill: "tint" as const } : {}) },
       );
       return;
     }
@@ -324,6 +329,18 @@ export function ImageAnnotationLayer({
     if (selected) replaceItem({ ...selected, color: c });
   };
 
+  // 塗りボタン: 選択中の四角・円の塗りを切り替え、次に作る四角・円にも効く
+  const selectedShape = selected && (selected.kind === "rect" || selected.kind === "ellipse") ? selected : null;
+  const activeTint = selectedShape ? selectedShape.fill === "tint" : tint;
+  const toggleTint = () => {
+    const next = !activeTint;
+    setTint(next);
+    if (selectedShape) {
+      const { fill: _fill, ...rest } = selectedShape;
+      replaceItem(next ? { ...rest, fill: "tint" } : rest);
+    }
+  };
+
   const deleteSelected = () => {
     if (!selected) return;
     emit(items.filter((a) => a.id !== selected.id));
@@ -411,6 +428,32 @@ export function ImageAnnotationLayer({
               </button>
             );
           })}
+          <button
+            type="button"
+            aria-label={t("imageAnnotations.tint")}
+            title={t("imageAnnotations.tint")}
+            aria-pressed={activeTint}
+            // 文字・矢印を選んでいる間は塗りが無いので押せない
+            disabled={!!selected && !selectedShape}
+            onClick={toggleTint}
+            className={`inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors hover:bg-surface-hover disabled:opacity-40 disabled:hover:bg-transparent ${
+              activeTint ? "bg-accent" : ""
+            }`}
+          >
+            {/* 今の色の枠と薄い塗りで、押すとどうなるかをそのまま見せる */}
+            <span
+              className="block h-4 w-4 rounded-[3px] border-[1.5px]"
+              style={
+                // 白はツールバーの地と同じで見えないので、灰色の枠と影の色で見せる
+                activeColor === "white"
+                  ? { borderColor: "rgba(0,0,0,0.45)", background: "rgba(0,0,0,0.12)" }
+                  : {
+                      borderColor: PALETTE[activeColor].fill,
+                      background: `color-mix(in srgb, ${PALETTE[activeColor].fill} ${Math.round(TINT_OPACITY * 100)}%, transparent)`,
+                    }
+              }
+            />
+          </button>
           <span className="mx-1 h-5 w-px bg-border" aria-hidden />
           <button
             type="button"
@@ -538,7 +581,11 @@ function AnnotationShape({ a, w, h }: { a: ImageAnnotation; w: number; h: number
   const y = a.y * h;
   const rw = a.w * w;
   const rh = a.h * h;
-  const common = { fill: "none" as const };
+  // 薄い塗りは枠と同じ色。下の画像が透けるので、データを隠さない
+  const common =
+    a.fill === "tint"
+      ? { fill, fillOpacity: TINT_OPACITY }
+      : { fill: "none" as const };
   return a.kind === "rect" ? (
     <g>
       <rect x={x} y={y} width={rw} height={rh} {...common} stroke={fill} strokeWidth={sw} />

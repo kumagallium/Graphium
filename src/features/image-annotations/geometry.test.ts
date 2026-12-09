@@ -81,6 +81,16 @@ describe("sanitizeAnnotations", () => {
     expect(sanitizeAnnotations(input).map((a) => a.id)).toEqual(sanitizeAnnotations(input).map((a) => a.id));
     expect(new Set(sanitizeAnnotations(input).map((a) => a.id)).size).toBe(3);
   });
+  it("塗りは tint だけを残し、知らない値は枠だけ", () => {
+    const r = sanitizeAnnotations([
+      { kind: "rect", x: 0, y: 0, w: 0.2, h: 0.2, fill: "tint" },
+      { kind: "ellipse", x: 0, y: 0, w: 0.2, h: 0.2, fill: "url(#x)" },
+      { kind: "arrow", x1: 0, y1: 0, x2: 1, y2: 1, fill: "tint" },
+    ]);
+    expect(r[0]).toMatchObject({ fill: "tint" });
+    expect("fill" in r[1]).toBe(false);
+    expect("fill" in r[2]).toBe(false);
+  });
   it("w/h が負なら正規化し、id の重複は振り直す", () => {
     const r = sanitizeAnnotations([
       { kind: "ellipse", x: 0.5, y: 0.5, w: -0.2, h: -0.1, id: "same" },
@@ -143,6 +153,14 @@ describe("当たり判定", () => {
     const s: ShapeAnnotation = { id: "s", color: "vermillion", kind: "ellipse", x: 0.2, y: 0.2, w: 0.6, h: 0.6 };
     expect(hitTest(s, 0.5, 0.2, W, H)).toBe(true);
     expect(hitTest(s, 0.5, 0.5, W, H)).toBe(false);
+  });
+  it("薄く塗った四角・円は内側でも当たり、外では当たらない", () => {
+    const r: ShapeAnnotation = { id: "r", color: "blue", kind: "rect", x: 0.2, y: 0.2, w: 0.6, h: 0.6, fill: "tint" };
+    const e: ShapeAnnotation = { ...r, id: "e", kind: "ellipse" };
+    expect(hitTest(r, 0.5, 0.5, W, H)).toBe(true);
+    expect(hitTest(e, 0.5, 0.5, W, H)).toBe(true);
+    expect(hitTest(r, 0.05, 0.05, W, H)).toBe(false);
+    expect(hitTest(e, 0.22, 0.22, W, H)).toBe(false);
   });
   it("文字はおおよその箱", () => {
     const t: TextAnnotation = { id: "t", color: "vermillion", kind: "text", x: 0.1, y: 0.1, text: "気泡", size: "m" };

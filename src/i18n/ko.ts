@@ -5747,6 +5747,7 @@ export const ko: Record<string, string> = {
   "imageAnnotations.color.green": "청록",
   "imageAnnotations.color.black": "검정",
   "imageAnnotations.color.white": "흰색",
+  "imageAnnotations.tint": "옅게 칠하기",
   "imageAnnotations.delete": "선택한 주석 삭제",
   "imageAnnotations.done": "완료",
   "imageAnnotations.textPlaceholder": "글자 입력",

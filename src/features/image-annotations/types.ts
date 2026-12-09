@@ -22,12 +22,17 @@ export type ArrowAnnotation = Base & {
   y2: number;
 };
 
+/** 四角・円の塗り。"tint" は枠と同じ色の薄い塗り（下の画像が透ける）。無い・"none" は枠だけ */
+export type ShapeFill = "none" | "tint";
+
 export type ShapeAnnotation = Base & {
   kind: "rect" | "ellipse";
   x: number;
   y: number;
   w: number;
   h: number;
+  /** 省略は枠だけ（保存は "tint" のときだけ書く） */
+  fill?: ShapeFill;
 };
 
 export type ImageAnnotation = TextAnnotation | ArrowAnnotation | ShapeAnnotation;

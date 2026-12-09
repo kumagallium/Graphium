@@ -5918,6 +5918,7 @@ export const en: Record<string, string> = {
   "imageAnnotations.color.green": "Bluish green",
   "imageAnnotations.color.black": "Black",
   "imageAnnotations.color.white": "White",
+  "imageAnnotations.tint": "Light fill",
   "imageAnnotations.delete": "Delete the selected annotation",
   "imageAnnotations.done": "Done",
   "imageAnnotations.textPlaceholder": "Type text",

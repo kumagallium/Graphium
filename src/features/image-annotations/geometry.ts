@@ -125,7 +125,17 @@ export function sanitizeAnnotations(input: unknown): ImageAnnotation[] {
         const x1 = Math.max(xa, xb);
         const y0 = Math.min(ya, yb);
         const y1 = Math.max(ya, yb);
-        out.push({ id, color, kind: r.kind, x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
+        out.push({
+          id,
+          color,
+          kind: r.kind,
+          x: x0,
+          y: y0,
+          w: x1 - x0,
+          h: y1 - y0,
+          // 知らない値は枠だけ。"tint" のときだけ持つ（保存の形を変えない）
+          ...(r.fill === "tint" ? { fill: "tint" as const } : {}),
+        });
       } else {
         continue;
       }
@@ -268,7 +278,8 @@ export function hitTest(a: ImageAnnotation, px: number, py: number, width: numbe
   if (a.kind === "rect") {
     const inOuter = X >= x - tol && X <= x + w + tol && Y >= y - tol && Y <= y + h + tol;
     const inInner = X > x + tol && X < x + w - tol && Y > y + tol && Y < y + h - tol;
-    return inOuter && !inInner;
+    // 塗った四角は内側も当たり（見えている面を押して選べる）
+    return a.fill === "tint" ? inOuter : inOuter && !inInner;
   }
   // 楕円: 正規化した半径が 1 の近傍かで縁を判定
   const rx = w / 2;
@@ -278,6 +289,7 @@ export function hitTest(a: ImageAnnotation, px: number, py: number, width: numbe
   const ny = (Y - (y + ry)) / ry;
   const d = Math.hypot(nx, ny);
   const edgeTol = tol / Math.min(rx, ry);
+  if (a.fill === "tint") return d <= 1 + edgeTol;
   return Math.abs(d - 1) <= edgeTol;
 }
 
