@@ -2653,7 +2653,7 @@ function SidePeekInner({
         {!loading && !error && effectiveDoc && (
           <>
             <ProvIndicatorLayer wrapperEl={wrapperEl} />
-            <BlockHoverHighlight wrapperEl={wrapperEl} zIndex={101} />
+            <BlockHoverHighlight wrapperEl={wrapperEl} />
             {/* インデックステーブルの行アイコン（行からノートを作る・つながった行を開く）。
                 メインと同じ層をピークの外枠に閉じて使い、受け口はこのピークのエディタに
                 登録したものを引く。読み取り専用のノートでは作る入口を出さない */}
