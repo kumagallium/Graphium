@@ -14,6 +14,7 @@ import { defaultBlockSpecs } from "@blocknote/core";
 import { buildCorpus, docsOf } from "../test-support/relation-corpus/corpus";
 import { CUSTOM_BLOCK_TYPES, KNOWN_BLOCK_TYPES, customBlockEntries, sanitizeBlocksForLoad } from "./registry";
 import { displayBlockTypeNames, unknownBlockTypesIn, unknownBlockTypesOf } from "./unknown-block-types";
+import { LEVEL_7_BLOCK_TYPES } from "../lib/document-required-level";
 
 const para = (id: string, children: unknown[] = []) => ({ id, type: "paragraph", props: {}, content: [], children });
 
@@ -64,8 +65,11 @@ describe("今の版のノートを、誤って「知らない種類がある」�
       "numberedListItem", "paragraph", "pdf", "quote", "sharedCitation", "step", "table", "toggleListItem", "video",
     ];
     for (const t of AT_V0_195_0) expect(KNOWN_BLOCK_TYPES.has(t), t).toBe(true);
-    // 種類を足したら、ここが落ちる（足した種類を「要る段」の表に入れるのを忘れないための関所）
-    expect([...KNOWN_BLOCK_TYPES].sort()).toEqual([...AT_V0_195_0].sort());
+    // 種類を足したら、ここが落ちる（足した種類を lib/document-required-level.ts の LEVEL_7_BLOCK_TYPES と
+    // LEVEL_7_FEATURES に入れるのを忘れないための関所。古い版はその種類をブロックごと落とす）
+    expect([...KNOWN_BLOCK_TYPES].sort(), "足したブロックの種類を LEVEL_7_BLOCK_TYPES に入れること").toEqual(
+      [...AT_V0_195_0, ...LEVEL_7_BLOCK_TYPES.keys()].sort(),
+    );
   });
 
   it("見本の束（保存されたまま・読み込みを通したもの）に、知らない種類は 0 件", () => {

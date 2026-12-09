@@ -6237,6 +6237,7 @@ not enough on its own.
 | v0.203.0 | an `mcpApp` block with a non-empty `htmlSha256` | the check that the HTML file was not changed |
 | v0.199.2 | an `mcpApp` block with a non-empty `aiFill` | the record that AI filled in the input |
 | v0.212.1 | an `mcpApp` block with a non-empty `htmlTables` | which of the note's tables are passed to the HTML |
+| the release after v0.212.2 | a `python` block (any) | the whole block (an older build does not know the type) |
 | v0.197.0 | a `chart` block whose `config` has `chartType: "box"` | the box plot is read as a line chart and saved as one |
 | v0.198.2 | a `chart` block whose `config.series[]` has a non-empty `groupColumn` | the column the boxes are grouped by |
 

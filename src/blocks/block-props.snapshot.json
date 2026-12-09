@@ -314,6 +314,16 @@
     }
    }
   },
+  "python": {
+   "content": "none",
+   "props": {
+    "code": {
+     "default": "",
+     "values": null,
+     "type": null
+    }
+   }
+  },
   "sharedCitation": {
    "content": "none",
    "props": {
