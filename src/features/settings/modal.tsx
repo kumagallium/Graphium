@@ -106,6 +106,7 @@ import {
   getChatGptAuthExpired, setChatGptAuthExpired, subscribeChatGptAuthExpired,
 } from "../../lib/ai-error";
 import { SettingToggle } from "./SettingToggle";
+import { StepPanelAutoOpenSetting } from "./StepPanelAutoOpenSetting";
 import { modelAcceptsImages, visionToStore } from "../../lib/model-vision";
 import { useIsDesktop } from "../../hooks/use-media-query";
 // 共有ライブラリの読み直し通知（共有ルート・スイッチを変えたとき）。
@@ -2136,6 +2137,10 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
             {/* 画面の大きさ（拡大縮小）— デスクトップは選んだ時点で反映・記憶する。
                 ここの「保存」「キャンセル」とは無関係（Settings に入れない） */}
             <ZoomSettingSection />
+
+            {/* ステップのあるノートを開いたら右パネルにステップを出すか — 選んだ時点で保存する
+                （自動で開いたパネルを閉じたときにも、この設定がオフになる） */}
+            <StepPanelAutoOpenSetting />
 
             {/* 新しいノートを A4 の幅で始める — 自分で始めるノート全般に効く（保存で確定）。
                 すぐ下に、これまでのノートの幅をまとめて変える 2 つのボタン（押すと確認 → 1 件ずつ実行。
