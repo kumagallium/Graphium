@@ -391,7 +391,7 @@ Type `/` and choose **Custom block**. Right after you place it, you choose how t
 - **It takes on Graphium's look.** <Badge type="tip" text="Added in v0.209.0 (2026-12-08)" /> Text inputs, selects, buttons and headings you have not styled are shown in Graphium's colors and fonts. Tables get the look only inside `gb-result` or with `class="gb-table"`. Styles you write yourself win. The classes you can use are `gb-row` (a row of label, input and unit), `gb-result` (a box for the result), `gb-note` (a small note), `gb-table` (a table) and `gb-primary` (the main button; put it on a `button`). For colors use `var(--gb-fg)`, `var(--gb-muted)`, `var(--gb-border)`, `var(--gb-surface)` or `var(--gb-accent)`, and `var(--gb-warn)` or `var(--gb-danger)` for a warning or an error. The HTML itself is not changed: the look is added only when the block is drawn, using the theme at that moment (after you switch the color mode, reopen the block)
 - **In someone else's note in a shared folder**, **Open** appears first, and the HTML does not run until you press it. You can't keep a result there
 
-#### Passing tables to the HTML {#pass-tables}
+#### Passing tables to the HTML <Badge type="tip" text="Added in v0.212.1 (2026-12-09)" /> {#pass-tables}
 
 You can hand the tables in the same note to your own HTML, for example to plot or total a table you already have.
 
