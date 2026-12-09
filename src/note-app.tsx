@@ -12208,6 +12208,11 @@ export function NoteApp() {
   // デスクトップ版の Help メニュー（使い方を聞く・マニュアルを開く）
   useEffect(() => onMenuAction("ask-how-to", handleAskHowTo), [handleAskHowTo]);
   useEffect(() => onMenuAction("open-manual", () => void openExternalUrl(manualHomeUrl(getLocale()))), []);
+  // Help → Send Feedback: 押したときだけ、版と OS を入れたフォームをブラウザで開く（アプリは何も送らない）
+  useEffect(
+    () => onMenuAction("send-feedback", () => void import("./features/app-help/feedback-url").then((m) => m.openFeedbackForm())),
+    [],
+  );
 
   // チャット画面の入力欄からの送信。会話を開いていればそこへ、「新しいチャット」
   // （選択なし）なら会話を作ってから送る。渡す範囲は画面側のチップの値。

@@ -165,6 +165,8 @@ export const ko: Record<string, string> = {
   "sidebar.globalGraphHint": "모든 노트, 자료, 지식 베이스가 어떻게 이어지는지 한눈에 봅니다",
   "sidebar.askHowTo": "사용법 묻기",
   "sidebar.askHowToHint": "Graphium으로 할 수 있는지 물어봅니다. 매뉴얼을 바탕으로 답합니다",
+  "sidebar.sendFeedback": "의견 보내기",
+  "sidebar.sendFeedbackHint": "브라우저에서 Google 양식이 열립니다. 버전과 OS만 입력되며 노트 내용은 보내지 않습니다",
   "sidebar.knowledgeHint": "AI가 노트에서 뽑아 만든 지식 베이스(토픽, 지견, 인사이트, 문답(Q&A))",
   // Log / Health buttons inside Knowledge
   "sidebar.wikiLog": "로그",
@@ -3062,6 +3064,9 @@ export const ko: Record<string, string> = {
   "settings.about.unsupported": "이 환경에서는 업데이트를 확인할 수 없습니다",
 
   // ── Remote media in note bodies (what goes out when you open a note) ──
+  "settings.about.feedback": "의견 보내기",
+  "settings.about.feedbackHelp": "불편한 점, 원하는 기능, 좋았던 점을 한 줄로도 보낼 수 있습니다. 브라우저에서 Google 양식을 열고 Graphium 버전과 OS만 미리 입력해 둡니다. 노트 내용은 보내지 않습니다. 보낼지 여부는 양식 화면에서 정할 수 있습니다.",
+  "settings.about.feedbackButton": "양식 열기",
   "settings.about.privacy": "개인정보 보호",
   "settings.about.remoteContentToggle": "노트의 외부 미디어 항상 불러오기",
   "settings.about.remoteContentToggleHelp": "다른 사람에게 받은 노트 등을 열 때, 그 안의 외부 이미지와 미디어를 자동으로 불러올지 정합니다. 불러오면 그 미디어를 둔 서버에 내 IP 주소와 노트를 연 시각이 기록될 수 있습니다. 끄면(기본값) 노트마다 '외부 이미지 불러오기'를 누를 때까지 불러오지 않습니다. 직접 붙여 넣은 이미지는 기기에 저장되어 있으므로 이 설정과 관계없이 항상 표시됩니다.",

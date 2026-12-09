@@ -3,7 +3,7 @@
 
 import { isTauri } from "./platform";
 
-type MenuAction = "new-note" | "new-memo" | "new-memo-hotkey" | "voice-writing" | "export-pdf" | "export-prov" | "toggle-graph" | "toggle-chat" | "about" | "release-notes" | "restart-backend" | "ask-how-to" | "open-manual";
+type MenuAction = "new-note" | "new-memo" | "new-memo-hotkey" | "voice-writing" | "export-pdf" | "export-prov" | "toggle-graph" | "toggle-chat" | "about" | "release-notes" | "restart-backend" | "ask-how-to" | "open-manual" | "send-feedback";
 
 // コールバック登録用レジストリ
 const handlers = new Map<MenuAction, () => void>();
