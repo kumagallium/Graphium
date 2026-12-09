@@ -5,7 +5,7 @@
  * 対象: first-note / editor-plain / at-mention / find-in-note / history / math-editor /
  *       memo-picker / drag-handle-menu / template-picker / notes-list /
  *       folder-rename-inline / quick-memo / memo-gallery
- * 追加分: note-more-menu / note-a4-width / folder-picker / claims-picker /
+ * 追加分: note-more-menu / note-a4-width / note-page-break / folder-picker / claims-picker /
  *         memo-gallery-selection / trash-archive / chat-answer
  *         （1 枚ずつ: --only note-a4-width。trash-archive は撮影用ノートを作ってゴミ箱へ送る。
  *          chat-answer は Trial 3 の chats を一時的に書き、撮影後に元の JSON へ戻す。AI は呼ばない）
@@ -667,6 +667,33 @@ figures["note-a4-width"] = async () => {
   await settle(page, 600, 1420, 1380);
   // 左サイドバーを除き、机・紙・点線・Page 2 が主役になる範囲で切り抜く
   await shoot(page, "note-a4-width", { x: 256, y: 0, width: 1184, height: 1400 });
+  await ctx.close();
+};
+
+// ------------------------------------------------------------------ note-page-break
+// 改ページのブロック（紙の上の点線）と、そこで始まる 2 ページ目の線（机の "Page 2"）。1440×900
+CREATED.push("Sourdough hydration summary");
+figures["note-page-break"] = async () => {
+  const T = "Sourdough hydration summary";
+  const blocks = [
+    blk("heading", "Summary", { level: 2 }),
+    blk("paragraph", "Four hydration levels were baked with the same starter, flour lot and oven profile. The crumb opened as hydration rose, while shaping became harder above 70%."),
+    blk("paragraph", "The recommended level for sandwich loaves is 70%: an open, even crumb that still holds its shape in a basket."),
+    { id: crypto.randomUUID(), type: "pageBreak", props: {}, children: [] },
+    blk("heading", "Appendix: bake log", { level: 2 }),
+    blk("paragraph", "Each bake is listed with the dough temperature, bulk time and final proof, so the series can be repeated."),
+  ];
+  const id = await createNoteDoc(T, blocks, { paperSize: "a4" });
+  const { ctx, page } = await openApp(`#note/${id}`, { viewport: { width: 1440, height: 900 } });
+  await page.waitForTimeout(2500);
+  await hideHandles(page);
+  await page.getByText("Page 2", { exact: true }).first().waitFor({ state: "attached", timeout: 10000 });
+  await page.waitForTimeout(600);
+  await hideUnsaved(page);
+  await settle(page, 600, 1420, 880);
+  // 点線（改ページのブロック）を中心に、上の本文・下の見出しと、机の線と "Page 2" が入る範囲
+  const pb = await page.locator('.bn-block-content[data-content-type="pageBreak"]').first().boundingBox();
+  await shoot(page, "note-page-break", { x: 256, y: Math.max(0, pb.y - 230), width: 1184, height: 420 });
   await ctx.close();
 };
 

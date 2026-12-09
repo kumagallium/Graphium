@@ -30,7 +30,8 @@ export type NormalizedBlock = Record<string, any>;
 type InlineItem = Record<string, any>;
 
 /** default スキーマが知っているブロック type（実行時に導出。BlockNote の更新に追従する） */
-export const STANDARD_BLOCK_TYPES: ReadonlySet<string> = new Set(Object.keys(defaultBlockSpecs));
+// 改ページ（core にあるが標準に入っていない。blocks/core-extra.ts）も、そのまま描画側へ渡す
+export const STANDARD_BLOCK_TYPES: ReadonlySet<string> = new Set([...Object.keys(defaultBlockSpecs), "pageBreak"]);
 
 /** Word に持ち込む style。ほかは捨てる */
 const KEPT_STYLES = [

@@ -2444,6 +2444,14 @@ Opening a note, including one from a shared folder, never runs it. Markdown expo
 write a ```` ```python ```` code fence (an empty `code` writes nothing); PROV plain text and the knowledge extraction
 include `code` as code. A build that does not know `python` removes the block on load.
 
+### 2.12 Page break block (`pageBreak`)
+
+BlockNote core's page break (`createPageBreakBlockSpec`, MPL-2.0; `content: "none"`, no props), registered in
+`src/blocks/core-extra.ts` for both the editor schema and `KNOWN_BLOCK_TYPES`. It is a dotted line on screen and is
+not printed: printing (and the A4 page-break guides) start a new page right after it (`break-after: page` on the
+block). Word export writes a page break; Markdown export, the MCP `get_note` and PROV plain text leave it out.
+A build that does not know `pageBreak` removes the block on load (a version 7 note, see §8).
+
 ## 3. Knowledge layer documents
 
 A Wiki document is a regular `GraphiumDocument` with `source: "ai"` and
@@ -6238,6 +6246,7 @@ not enough on its own.
 | v0.199.2 | an `mcpApp` block with a non-empty `aiFill` | the record that AI filled in the input |
 | v0.212.1 | an `mcpApp` block with a non-empty `htmlTables` | which of the note's tables are passed to the HTML |
 | v0.213.0 | a `python` block (any) | the whole block (an older build does not know the type) |
+| v0.215.0 | a `pageBreak` block (any) | the page break (an older build does not know the type) |
 | v0.197.0 | a `chart` block whose `config` has `chartType: "box"` | the box plot is read as a line chart and saved as one |
 | v0.198.2 | a `chart` block whose `config.series[]` has a non-empty `groupColumn` | the column the boxes are grouped by |
 

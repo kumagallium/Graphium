@@ -14,6 +14,7 @@ import {
   LevelFormat,
   LineRuleType,
   NextAttributeComponent,
+  PageBreak,
   Paragraph,
   ShadingType,
   Tab,
@@ -79,7 +80,7 @@ const CELL_MARGINS = { top: 60, bottom: 60, left: 110, right: 110 };
 /** この描画側が明示的に扱う標準ブロックの type（BlockNote が型を足したらテストが落ちる） */
 export const RENDERED_BLOCK_TYPES: ReadonlySet<string> = new Set([
   "paragraph", "heading", "bulletListItem", "numberedListItem", "checkListItem",
-  "toggleListItem", "quote", "codeBlock", "divider", "image", "video", "audio", "file", "table",
+  "toggleListItem", "quote", "codeBlock", "divider", "image", "video", "audio", "file", "table", "pageBreak",
 ]);
 
 /** BlockNote の色名 → 16 進（@blocknote/core の defaultColors.ts COLORS_DEFAULT のライトテーマ） */
@@ -574,6 +575,11 @@ async function renderBlock(
           children: [],
         }),
       );
+      break;
+    }
+    case "pageBreak": {
+      // 改ページ: Word でもここから次のページ
+      out.push(new Paragraph({ children: [new PageBreak()] }));
       break;
     }
     case "image": {

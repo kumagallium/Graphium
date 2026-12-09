@@ -395,3 +395,33 @@ describe("computePageBreaks: WebKit の決まり", () => {
     expect(computePageBreaks([t], 1050, { avoidLimit: 1000 })).toEqual([{ blockId: "t", row: 2 }]);
   });
 });
+
+describe("computePageBreaks: 改ページのブロック", () => {
+  const pb = (id: string, top: number): PageBlock => ({ id, kind: "break", top, bottom: top });
+  it("改ページの次のブロックから次のページ", () => {
+    expect(computePageBreaks([text("a", 0, 5), pb("x", 100), text("b", 100, 5)], H)).toEqual([{ blockId: "b" }]);
+  });
+  it("改ページのあとは、次のブロックの上の余白がページの頭に残る", () => {
+    // 改ページ 100、見出し 124〜164（余白 24）。2 ページ目は 1000 + 24 から見出し。その下の段落 p の 40 行目
+    // （164 + 40 × 20 = 964 → 印刷で 1000 + 24 + 800 + … ）でページの終わり 2000 を超える
+    const blocks = [text("a", 0, 5), pb("x", 100), text("h", 124, 2, "heading"), text("p", 164, 50)];
+    // 余白を捨てる計算なら p は 44 行目まで 2 ページ目に入る（1000 + 40 + 44 × 20 = 1920…）。残すので 24 ぶん早い
+    const br = computePageBreaks(blocks, H);
+    expect(br[0]).toEqual({ blockId: "h" });
+    // 2 ページ目: 見出しの頭 = 1024、p の頭 = 1064。p の k 行目の下端 = 1064 + 20 (k+1) <= 2000 → k <= 45.8 → 46 行目から 3 ページ目
+    expect(br[1]).toEqual({ blockId: "p", line: 46 });
+  });
+  it("改ページが最後なら何もしない", () => {
+    expect(computePageBreaks([text("a", 0, 5), pb("x", 100)], H)).toEqual([]);
+  });
+  it("次のブロックがすでにページの頭なら、もう 1 ページは送らない", () => {
+    expect(computePageBreaks([pb("x", 0), text("b", 0, 5)], H)).toEqual([]);
+  });
+  it("改ページのあとの位置から数え直す（次の改ページの位置がずれる）", () => {
+    // b は 100 から次のページ（1000）へ。b の 45 行目（100 + 900 = 1000 → 印刷で 1900）までは 2 ページ目、46 行目から 3 ページ目
+    expect(computePageBreaks([text("a", 0, 5), pb("x", 100), text("b", 100, 60)], H)).toEqual([
+      { blockId: "b" },
+      { blockId: "b", line: 50 },
+    ]);
+  });
+});

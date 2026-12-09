@@ -620,6 +620,10 @@
     }
    }
   },
+  "std:pageBreak": {
+   "content": "none",
+   "props": {}
+  },
   "std:paragraph": {
    "content": "inline",
    "props": {
