@@ -70,7 +70,8 @@ import { LocaleProvider } from "../../i18n";
 import { SidePeek } from "./side-peek";
 import { pendingPeekSave } from "../../lib/peek-save-queue";
 import type { GraphiumDocument } from "../../lib/document-types";
-import { LATEST_DOCUMENT_VERSION } from "../../lib/document-migration";
+import { BASE_DOCUMENT_VERSION, MAX_DOCUMENT_VERSION } from "../../lib/document-version";
+import { __setConfirmResponderForTest } from "../../ui/confirm-dialog";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -97,7 +98,7 @@ function paragraph(text: string) {
   return { id: "b1", type: "paragraph", props: {}, content: [{ type: "text", text, styles: {} }], children: [] };
 }
 
-const NEWER_VERSION = LATEST_DOCUMENT_VERSION + 1;
+const NEWER_VERSION = MAX_DOCUMENT_VERSION + 1;
 
 function docOfVersion(version: number): GraphiumDocument {
   return {
@@ -178,6 +179,90 @@ describe("SidePeek: 新しい版のページ（関所）", () => {
     await typeInPeek("変えた");
     await pressSave(container);
     await waitFor(() => expect(storage.saves).toHaveLength(1));
+  });
+});
+
+/** このアプリが知らない種類のブロックを 1 つ持つ文書 */
+function docWithUnknownBlock(version: number): GraphiumDocument {
+  const d = docOfVersion(version);
+  d.pages[0].blocks = [paragraph("本文"), { id: "u1", type: "futureWidget", props: {}, content: [], children: [] }] as never;
+  return d;
+}
+
+describe("SidePeek: 知らない種類のブロックを含むページ（関所）", () => {
+  afterEach(() => __setConfirmResponderForTest(null));
+
+  it("版は新しくなくても、読むだけで開く。帯に「このまま編集する」が出て、本文を変えても ⌘S でも書かない", async () => {
+    const doc = docWithUnknownBlock(BASE_DOCUMENT_VERSION);
+    storage.files.set("n1", doc);
+    const { container, getByTestId } = render(
+      <SidePeek noteId="n1" cachedDoc={doc} onClose={() => {}} onNavigate={() => {}} inline />,
+      { wrapper: Wrap },
+    );
+    await waitFor(() => expect(editors.list.length).toBeGreaterThan(0));
+    expect(getByTestId("newer-version-banner").textContent).toContain("futureWidget");
+    expect(getByTestId("newer-version-edit-anyway")).toBeTruthy();
+    expect(editors.list[editors.list.length - 1].editable).toBe(false);
+
+    await typeInPeek("変えた");
+    await pressSave(container);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(storage.saves).toEqual([]);
+    expect(container.textContent).not.toContain("Unsaved");
+  });
+
+  it("確認で「いいえ」なら読むだけのまま。「はい」なら、開いているあいだだけ編集でき、保存すると書く", async () => {
+    const doc = docWithUnknownBlock(BASE_DOCUMENT_VERSION);
+    storage.files.set("n1", doc);
+    const { container, getByTestId, queryByTestId } = render(
+      <SidePeek noteId="n1" cachedDoc={doc} onClose={() => {}} onNavigate={() => {}} inline />,
+      { wrapper: Wrap },
+    );
+    await waitFor(() => expect(editors.list.length).toBeGreaterThan(0));
+
+    const messages: string[] = [];
+    __setConfirmResponderForTest((m) => {
+      messages.push(m);
+      return false;
+    });
+    await act(async () => {
+      fireEvent.click(getByTestId("newer-version-edit-anyway"));
+      await Promise.resolve();
+    });
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toContain("futureWidget");
+    expect(queryByTestId("newer-version-edit-anyway")).not.toBeNull();
+    expect(storage.saves).toEqual([]);
+
+    __setConfirmResponderForTest(() => true);
+    await act(async () => {
+      fireEvent.click(getByTestId("newer-version-edit-anyway"));
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(queryByTestId("newer-version-banner")).toBeNull());
+    // 解いただけでは、何も書かない
+    expect(storage.saves).toEqual([]);
+    // 題の欄も書ける（見本のエディタは最初の editable しか控えないので、題の欄で確かめる）
+    expect((container.querySelector("textarea") as HTMLTextAreaElement).readOnly).toBe(false);
+
+    await typeInPeek("変えた");
+    await pressSave(container);
+    await waitFor(() => expect(storage.saves).toHaveLength(1));
+  });
+
+  it("番号が新しいページには「このまま編集する」を出さない（番号の帯のまま）", async () => {
+    const doc = docWithUnknownBlock(NEWER_VERSION);
+    storage.files.set("n1", doc);
+    const { getByTestId, queryByTestId } = render(
+      <SidePeek noteId="n1" cachedDoc={doc} onClose={() => {}} onNavigate={() => {}} inline />,
+      { wrapper: Wrap },
+    );
+    await waitFor(() => expect(editors.list.length).toBeGreaterThan(0));
+    expect(getByTestId("newer-version-banner").textContent).not.toContain("futureWidget");
+    expect(queryByTestId("newer-version-edit-anyway")).toBeNull();
+    expect(editors.list[editors.list.length - 1].editable).toBe(false);
   });
 });
 

@@ -36,6 +36,7 @@ import { agentLabelFor } from "./actor";
 import { writeFileAtomic } from "./atomic-write";
 import { upsertEntry } from "./index-store";
 import { errMsg, stoppedIfRunning, withWriteGuard } from "./tools";
+import { stampDocumentVersion } from "../../lib/document-version";
 
 /** 1 回で付けられる件数の上限（取り込んだ資料をまとめて付けられる程度・応答が長くなりすぎない程度） */
 export const SET_SOURCE_DATE_MAX_ITEMS = 500;
@@ -176,7 +177,8 @@ export async function setSourceDate(input: SetSourceDateInput, ctx: ToolContext,
           last?.type === "source_date_set"
             ? next
             : await recordRevision(next, p.doc.pages[0] ?? null, "source_date_set", { agentLabel, force: true });
-        await writeFileAtomic(join(notesDir(root), `${p.id}.json`), JSON.stringify(recorded, null, 2));
+        // 書く番号を本文から付け直す（版 7 の形を含むときだけ 7）
+        await writeFileAtomic(join(notesDir(root), `${p.id}.json`), JSON.stringify(stampDocumentVersion(recorded), null, 2));
         await upsertEntry(root, p.id, recorded);
         await lock.refresh();
         done.push(p);

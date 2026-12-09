@@ -3,7 +3,7 @@
 // Tauri invoke を、Rust（shared_write）の判定を真似たフェイクに差し替える。
 // Rust 側の判定そのものは lib.rs のテストで確かめている。
 
-import { LATEST_DOCUMENT_VERSION } from "../../lib/document-migration";
+import { BASE_DOCUMENT_VERSION, MAX_DOCUMENT_VERSION } from "../../lib/document-version";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 
 const invokeMock = vi.hoisted(() => vi.fn());
@@ -187,7 +187,7 @@ describe("updateSharedNoteFromCopy", () => {
     const { id } = await ownerShares(true);
     const doc = await bobForks(id, "v2");
     const writes = fs.writes.length;
-    const r = await updateSharedNoteFromCopy({ ...doc, version: (LATEST_DOCUMENT_VERSION + 1) as unknown as GraphiumDocument["version"] }, { root: ROOT, author: bob });
+    const r = await updateSharedNoteFromCopy({ ...doc, version: (MAX_DOCUMENT_VERSION + 1) as unknown as GraphiumDocument["version"] }, { root: ROOT, author: bob });
     expect(r.ok).toBe(false);
     expect(fs.writes.length).toBe(writes);
   });

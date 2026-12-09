@@ -31,6 +31,7 @@
 // （同じ名前の欄は今のファイルの値が勝つ。呼び出しは version-snapshots/snapshot-store.ts）。
 // ──────────────────────────────────────────────
 
+import { MAX_DOCUMENT_VERSION } from "./document-version";
 import type { GraphiumDocument, GraphiumPage, SkillMeta, WikiMeta } from "./document-types";
 
 /**
@@ -241,9 +242,16 @@ export function carryUnknownWikiMetaFields(built: WikiMeta, loaded: WikiMeta | n
   return Object.keys(extra).length > 0 ? ({ ...built, ...extra } as WikiMeta) : built;
 }
 
-/** loaded の版の番号が built より新しければ、その番号。そうでなければ null */
+/**
+ * loaded の版の番号が、このアプリの読み書きできる上限より新しく、built より新しければ、その番号。そうでなければ null。
+ * 上限以下の番号（6 と 7）は本文から計算する番号なので、読み込んだ番号を持ち越さない（足した形を消せば 6 に戻る）
+ */
 function newerVersion(loaded: unknown, built: unknown): number | null {
-  return typeof loaded === "number" && Number.isFinite(loaded) && typeof built === "number" && loaded > built
+  return typeof loaded === "number" &&
+    Number.isFinite(loaded) &&
+    loaded > MAX_DOCUMENT_VERSION &&
+    typeof built === "number" &&
+    loaded > built
     ? loaded
     : null;
 }

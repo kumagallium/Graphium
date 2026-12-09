@@ -1,4 +1,4 @@
-import { LATEST_DOCUMENT_VERSION } from "../../lib/document-migration";
+import { BASE_DOCUMENT_VERSION, MAX_DOCUMENT_VERSION } from "../../lib/document-version";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GraphiumDocument } from "../../lib/document-types";
 import { beginMaintenanceRun } from "./recorder";
@@ -175,7 +175,7 @@ describe("一部が戻せないとき", () => {
   it("現在のページが新しい版の番号なら、そのページは戻さず失敗にする（関所）", async () => {
     const h = setupMerge();
     const t = await doMerge(h, "w1", ["w2"], makeDoc("統合先", "新"));
-    const newer = { ...h.pages.get("w1")!, version: LATEST_DOCUMENT_VERSION + 1 } as unknown as GraphiumDocument;
+    const newer = { ...h.pages.get("w1")!, version: MAX_DOCUMENT_VERSION + 1 } as unknown as GraphiumDocument;
     h.pages.set("w1", newer);
 
     const out = await undoMaintenanceOperation(h.host, makeExtras(), t);
@@ -193,7 +193,7 @@ describe("一部が戻せないとき", () => {
     const copy = (await loadPageCopy(storageOf(h), copyKey))!;
     await writePageCopy(storageOf(h), copyKey, {
       ...copy,
-      doc: { ...copy.doc, version: LATEST_DOCUMENT_VERSION + 1 } as unknown as typeof copy.doc,
+      doc: { ...copy.doc, version: MAX_DOCUMENT_VERSION + 1 } as unknown as typeof copy.doc,
     });
     const before = h.pages.get("w1");
     vi.mocked(h.host.saveWikiFile).mockClear();

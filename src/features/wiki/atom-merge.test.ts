@@ -4,7 +4,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { mergeAtomsExplicit, type MergeAtomsDeps } from "./atom-merge";
 import type { GraphiumDocument, WikiMeta } from "../../lib/document-types";
-import { LATEST_DOCUMENT_VERSION } from "../../lib/document-migration";
+import { BASE_DOCUMENT_VERSION, MAX_DOCUMENT_VERSION } from "../../lib/document-version";
 
 function makeAtomDoc(
   title: string,
@@ -50,7 +50,7 @@ function makeDeps(
 describe("mergeAtomsExplicit", () => {
   it("残す側が新しい版のアプリで保存されていたら、書かず、吸収側もアーカイブしない（関所）", async () => {
     const docs = new Map<string, GraphiumDocument>();
-    docs.set("wiki:atom-keep", { ...makeAtomDoc("Keep"), version: (LATEST_DOCUMENT_VERSION + 1) as GraphiumDocument["version"] });
+    docs.set("wiki:atom-keep", { ...makeAtomDoc("Keep"), version: (MAX_DOCUMENT_VERSION + 1) as GraphiumDocument["version"] });
     docs.set("wiki:atom-absorb", makeAtomDoc("Absorb"));
     const deps = makeDeps(docs);
     const result = await mergeAtomsExplicit("atom-keep", ["atom-absorb"], deps);

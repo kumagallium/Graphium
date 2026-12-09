@@ -8,6 +8,7 @@ import type { StorageProvider, AuthState, MediaUploadResult } from "../types";
 import type { GraphiumDocument, GraphiumFile } from "../../document-types";
 import { migrateToLatest } from "../../document-migration";
 import { assertWritableDocumentVersion } from "../../document-version-gate";
+import { stampDocumentVersion } from "../../document-version";
 import { assertValidAppDataKey } from "../app-data-key";
 
 const TOKEN_KEY = "graphium_server_token";
@@ -154,6 +155,8 @@ export class ServerFilesystemProvider implements StorageProvider {
   }
 
   async createFile(_title: string, content: GraphiumDocument): Promise<string> {
+    // 新しく作る文書にも、書く番号を本文から付ける（外から渡る文書が 版 7 の形を含むことがある）
+    content = stampDocumentVersion(content);
     const id = crypto.randomUUID();
     await authedFetchInternal(`/api/storage/notes/${encodeURIComponent(id)}`, {
       method: "PUT",
@@ -165,6 +168,8 @@ export class ServerFilesystemProvider implements StorageProvider {
 
   async saveFile(fileId: string, content: GraphiumDocument): Promise<void> {
     assertWritableDocumentVersion(content);
+    // 書く番号を本文から付け直す（版 7 の形を含むときだけ 7。ふつうの文書は同じ参照のまま）
+    content = stampDocumentVersion(content);
     await authedFetchInternal(`/api/storage/notes/${encodeURIComponent(fileId)}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
@@ -367,6 +372,8 @@ export class ServerFilesystemProvider implements StorageProvider {
   }
 
   async createWikiFile(_title: string, content: GraphiumDocument): Promise<string> {
+    // 新しく作る文書にも、書く番号を本文から付ける（外から渡る文書が 版 7 の形を含むことがある）
+    content = stampDocumentVersion(content);
     const id = crypto.randomUUID();
     await authedFetchInternal(`/api/storage/wiki/${encodeURIComponent(id)}`, {
       method: "PUT",
@@ -378,6 +385,8 @@ export class ServerFilesystemProvider implements StorageProvider {
 
   async saveWikiFile(fileId: string, content: GraphiumDocument): Promise<void> {
     assertWritableDocumentVersion(content);
+    // 書く番号を本文から付け直す（版 7 の形を含むときだけ 7。ふつうの文書は同じ参照のまま）
+    content = stampDocumentVersion(content);
     await authedFetchInternal(`/api/storage/wiki/${encodeURIComponent(fileId)}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
@@ -404,6 +413,8 @@ export class ServerFilesystemProvider implements StorageProvider {
   }
 
   async createSkillFile(_title: string, content: GraphiumDocument): Promise<string> {
+    // 新しく作る文書にも、書く番号を本文から付ける（外から渡る文書が 版 7 の形を含むことがある）
+    content = stampDocumentVersion(content);
     const id = crypto.randomUUID();
     await authedFetchInternal(`/api/storage/skills/${encodeURIComponent(id)}`, {
       method: "PUT",
@@ -415,6 +426,8 @@ export class ServerFilesystemProvider implements StorageProvider {
 
   async saveSkillFile(fileId: string, content: GraphiumDocument): Promise<void> {
     assertWritableDocumentVersion(content);
+    // 書く番号を本文から付け直す（版 7 の形を含むときだけ 7。ふつうの文書は同じ参照のまま）
+    content = stampDocumentVersion(content);
     await authedFetchInternal(`/api/storage/skills/${encodeURIComponent(fileId)}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },

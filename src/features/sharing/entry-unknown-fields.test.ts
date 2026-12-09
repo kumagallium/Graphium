@@ -174,6 +174,28 @@ describe("carrySharedBodyUnknownFields", () => {
     expect(carrySharedBodyUnknownFields(built, { ...shared(), version: "5" })).toBe(built);
   });
 
+  it("6 と 7 は同じ形として写し、番号は写したあとの本文から付ける（6→7・7→6 とも知らない欄が残る）", () => {
+    const box = { id: "c", type: "chart", props: { config: JSON.stringify({ chartType: "box", series: [] }) }, children: [] };
+    const plain6 = doc({ version: 6 } as Partial<GraphiumDocument>);
+    const withBox = (d: GraphiumDocument) => ({ ...d, pages: [{ ...d.pages[0], blocks: [...(d.pages[0].blocks as unknown[]), box] }] }) as unknown as GraphiumDocument;
+    // 「(d) 新しい版の番号」は番号を持ち越したかの項目。6・7 は本文から付け直すので、ここでは見ない
+    const lost = (out: GraphiumDocument, from: GraphiumDocument) => lostFutureFields(out, from).filter((x) => !x.startsWith("(d)"));
+    // 共有側が 6（知らない欄あり）、手元で箱ひげ図を足して 7 になった写しを再共有
+    const shared6 = { ...withFutureFields(plain6, { newerVersion: false }), version: 6 } as GraphiumDocument;
+    const built7 = { ...withBox(plain6), version: 7 } as GraphiumDocument;
+    const out67 = carrySharedBodyUnknownFields(built7, shared6);
+    expect(lost(out67, shared6)).toEqual([]);
+    expect(out67.version).toBe(7);
+    // 共有側が 7（知らない欄あり）、手元で箱ひげ図を消して 6 になった写しを再共有
+    const shared7 = { ...withFutureFields(withBox(plain6), { newerVersion: false }), version: 7 } as GraphiumDocument;
+    const built6 = { ...plain6, version: 6 } as GraphiumDocument;
+    const out76 = carrySharedBodyUnknownFields(built6, shared7);
+    expect(lost(out76, shared7)).toEqual([]);
+    expect(out76.version).toBe(6);
+    // 7 より新しい番号は今までどおり写さない
+    expect(carrySharedBodyUnknownFields(built6, { ...shared7, version: 8 })).toBe(built6);
+  });
+
   it("手元の本文に版が無いときも写さない", () => {
     const { version: _v, ...noVersion } = doc();
     void _v;

@@ -3,7 +3,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { createNoteFromRow, getFirstCellText } from "./create-note-from-row";
 import type { GraphiumDocument } from "../../lib/document-types";
-import { LATEST_DOCUMENT_VERSION, migrateToLatest } from "../../lib/document-migration";
+import { migrateToLatest } from "../../lib/document-migration";
+import { BASE_DOCUMENT_VERSION } from "../../lib/document-version";
 
 // createNoteFromRow が使う保存先と設定を差し替える
 const createFile = vi.fn(async (_title: string, _doc: unknown) => "new-id");
@@ -211,7 +212,7 @@ describe("createNoteFromRow が書く文書の版の番号", () => {
     };
     await createNoteFromRow(editor, "tbl", 0, [], { setNoteLink: () => {} });
     const doc = createFile.mock.calls[0][1] as GraphiumDocument;
-    expect(doc.version).toBe(LATEST_DOCUMENT_VERSION);
+    expect(doc.version).toBe(BASE_DOCUMENT_VERSION);
     expect(doc.pages[0].labels).toEqual({});
     expect(migrateToLatest(structuredClone(doc))).toStrictEqual(doc);
     const old = structuredClone(doc);

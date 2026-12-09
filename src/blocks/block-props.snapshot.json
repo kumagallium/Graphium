@@ -1,0 +1,771 @@
+{
+ "blocks": {
+  "bookmark": {
+   "content": "none",
+   "props": {
+    "description": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "display": {
+     "default": null,
+     "values": null,
+     "type": "string"
+    },
+    "domain": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "ogImage": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "title": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "url": {
+     "default": "",
+     "values": null,
+     "type": null
+    }
+   }
+  },
+  "calc": {
+   "content": "none",
+   "props": {
+    "name": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "results": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "source": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "targets": {
+     "default": "",
+     "values": null,
+     "type": null
+    }
+   }
+  },
+  "callout": {
+   "content": "inline",
+   "props": {
+    "textAlignment": {
+     "default": "left",
+     "values": [
+      "left",
+      "center",
+      "right",
+      "justify"
+     ],
+     "type": null
+    },
+    "variant": {
+     "default": "note",
+     "values": null,
+     "type": null
+    }
+   }
+  },
+  "chart": {
+   "content": "none",
+   "props": {
+    "config": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "sourceBlockId": {
+     "default": "",
+     "values": null,
+     "type": null
+    }
+   }
+  },
+  "column": {
+   "content": "none",
+   "props": {
+    "width": {
+     "default": 1,
+     "values": null,
+     "type": null
+    }
+   }
+  },
+  "columnList": {
+   "content": "none",
+   "props": {}
+  },
+  "dataTable": {
+   "content": "none",
+   "props": {
+    "caption": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "source": {
+     "default": "",
+     "values": null,
+     "type": null
+    }
+   }
+  },
+  "diagram": {
+   "content": "none",
+   "props": {
+    "kind": {
+     "default": "mermaid",
+     "values": null,
+     "type": null
+    },
+    "source": {
+     "default": "",
+     "values": null,
+     "type": null
+    }
+   }
+  },
+  "htmlPreview": {
+   "content": "none",
+   "props": {
+    "source": {
+     "default": "",
+     "values": null,
+     "type": null
+    }
+   }
+  },
+  "math": {
+   "content": "none",
+   "props": {
+    "latex": {
+     "default": "",
+     "values": null,
+     "type": null
+    }
+   }
+  },
+  "mcpApp": {
+   "content": "none",
+   "props": {
+    "aiFill": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "htmlFileId": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "htmlSha256": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "htmlTables": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "input": {
+     "default": "{}",
+     "values": null,
+     "type": null
+    },
+    "resourceUri": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "result": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "resultOmitted": {
+     "default": false,
+     "values": null,
+     "type": null
+    },
+    "server": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "snapshotFileId": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "source": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "tool": {
+     "default": "",
+     "values": null,
+     "type": null
+    }
+   }
+  },
+  "meetingTranscript": {
+   "content": "none",
+   "props": {
+    "collapsed": {
+     "default": false,
+     "values": null,
+     "type": null
+    },
+    "durationMs": {
+     "default": 0,
+     "values": null,
+     "type": null
+    },
+    "expanded": {
+     "default": false,
+     "values": null,
+     "type": null
+    },
+    "expandedBlockIds": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "fileId": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "maskSensitive": {
+     "default": false,
+     "values": null,
+     "type": null
+    },
+    "memoNoteIds": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "minutesNoteId": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "recordingId": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "showAll": {
+     "default": false,
+     "values": null,
+     "type": null
+    },
+    "startedAt": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "summaryBlockIds": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "summaryHash": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "writtenBlockIds": {
+     "default": "",
+     "values": null,
+     "type": null
+    }
+   }
+  },
+  "pdf": {
+   "content": "none",
+   "props": {
+    "name": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "url": {
+     "default": "",
+     "values": null,
+     "type": null
+    }
+   }
+  },
+  "python": {
+   "content": "none",
+   "props": {
+    "code": {
+     "default": "",
+     "values": null,
+     "type": null
+    }
+   }
+  },
+  "sharedCitation": {
+   "content": "none",
+   "props": {
+    "cachedAuthor": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "cachedTitle": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "cachedUpdatedAt": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "citedAt": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "citedHash": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "citedVersion": {
+     "default": 1,
+     "values": null,
+     "type": null
+    },
+    "entryType": {
+     "default": "note",
+     "values": null,
+     "type": null
+    },
+    "fileName": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "fileSizeLabel": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "sharedId": {
+     "default": "",
+     "values": null,
+     "type": null
+    }
+   }
+  },
+  "std:audio": {
+   "content": "none",
+   "props": {
+    "backgroundColor": {
+     "default": "default",
+     "values": null,
+     "type": null
+    },
+    "caption": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "name": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "showPreview": {
+     "default": true,
+     "values": null,
+     "type": null
+    },
+    "url": {
+     "default": "",
+     "values": null,
+     "type": null
+    }
+   }
+  },
+  "std:bulletListItem": {
+   "content": "inline",
+   "props": {
+    "backgroundColor": {
+     "default": "default",
+     "values": null,
+     "type": null
+    },
+    "textAlignment": {
+     "default": "left",
+     "values": [
+      "left",
+      "center",
+      "right",
+      "justify"
+     ],
+     "type": null
+    },
+    "textColor": {
+     "default": "default",
+     "values": null,
+     "type": null
+    }
+   }
+  },
+  "std:checkListItem": {
+   "content": "inline",
+   "props": {
+    "backgroundColor": {
+     "default": "default",
+     "values": null,
+     "type": null
+    },
+    "checked": {
+     "default": false,
+     "values": null,
+     "type": "boolean"
+    },
+    "textAlignment": {
+     "default": "left",
+     "values": [
+      "left",
+      "center",
+      "right",
+      "justify"
+     ],
+     "type": null
+    },
+    "textColor": {
+     "default": "default",
+     "values": null,
+     "type": null
+    }
+   }
+  },
+  "std:codeBlock": {
+   "content": "plain",
+   "props": {
+    "language": {
+     "default": "text",
+     "values": null,
+     "type": null
+    }
+   }
+  },
+  "std:divider": {
+   "content": "none",
+   "props": {}
+  },
+  "std:file": {
+   "content": "none",
+   "props": {
+    "backgroundColor": {
+     "default": "default",
+     "values": null,
+     "type": null
+    },
+    "caption": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "name": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "url": {
+     "default": "",
+     "values": null,
+     "type": null
+    }
+   }
+  },
+  "std:heading": {
+   "content": "inline",
+   "props": {
+    "backgroundColor": {
+     "default": "default",
+     "values": null,
+     "type": null
+    },
+    "isToggleable": {
+     "default": false,
+     "values": null,
+     "type": null
+    },
+    "level": {
+     "default": 1,
+     "values": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "type": null
+    },
+    "textAlignment": {
+     "default": "left",
+     "values": [
+      "left",
+      "center",
+      "right",
+      "justify"
+     ],
+     "type": null
+    },
+    "textColor": {
+     "default": "default",
+     "values": null,
+     "type": null
+    }
+   }
+  },
+  "std:image": {
+   "content": "none",
+   "props": {
+    "backgroundColor": {
+     "default": "default",
+     "values": null,
+     "type": null
+    },
+    "caption": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "name": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "previewWidth": {
+     "default": null,
+     "values": null,
+     "type": "number"
+    },
+    "showPreview": {
+     "default": true,
+     "values": null,
+     "type": null
+    },
+    "textAlignment": {
+     "default": "left",
+     "values": [
+      "left",
+      "center",
+      "right",
+      "justify"
+     ],
+     "type": null
+    },
+    "url": {
+     "default": "",
+     "values": null,
+     "type": null
+    }
+   }
+  },
+  "std:numberedListItem": {
+   "content": "inline",
+   "props": {
+    "backgroundColor": {
+     "default": "default",
+     "values": null,
+     "type": null
+    },
+    "start": {
+     "default": null,
+     "values": null,
+     "type": "number"
+    },
+    "textAlignment": {
+     "default": "left",
+     "values": [
+      "left",
+      "center",
+      "right",
+      "justify"
+     ],
+     "type": null
+    },
+    "textColor": {
+     "default": "default",
+     "values": null,
+     "type": null
+    }
+   }
+  },
+  "std:paragraph": {
+   "content": "inline",
+   "props": {
+    "backgroundColor": {
+     "default": "default",
+     "values": null,
+     "type": null
+    },
+    "textAlignment": {
+     "default": "left",
+     "values": [
+      "left",
+      "center",
+      "right",
+      "justify"
+     ],
+     "type": null
+    },
+    "textColor": {
+     "default": "default",
+     "values": null,
+     "type": null
+    }
+   }
+  },
+  "std:quote": {
+   "content": "inline",
+   "props": {
+    "backgroundColor": {
+     "default": "default",
+     "values": null,
+     "type": null
+    },
+    "textColor": {
+     "default": "default",
+     "values": null,
+     "type": null
+    }
+   }
+  },
+  "std:table": {
+   "content": "table",
+   "props": {
+    "textColor": {
+     "default": "default",
+     "values": null,
+     "type": null
+    }
+   }
+  },
+  "std:toggleListItem": {
+   "content": "inline",
+   "props": {
+    "backgroundColor": {
+     "default": "default",
+     "values": null,
+     "type": null
+    },
+    "textAlignment": {
+     "default": "left",
+     "values": [
+      "left",
+      "center",
+      "right",
+      "justify"
+     ],
+     "type": null
+    },
+    "textColor": {
+     "default": "default",
+     "values": null,
+     "type": null
+    }
+   }
+  },
+  "std:video": {
+   "content": "none",
+   "props": {
+    "backgroundColor": {
+     "default": "default",
+     "values": null,
+     "type": null
+    },
+    "caption": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "name": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "previewWidth": {
+     "default": null,
+     "values": null,
+     "type": "number"
+    },
+    "showPreview": {
+     "default": true,
+     "values": null,
+     "type": null
+    },
+    "textAlignment": {
+     "default": "left",
+     "values": [
+      "left",
+      "center",
+      "right",
+      "justify"
+     ],
+     "type": null
+    },
+    "url": {
+     "default": "",
+     "values": null,
+     "type": null
+    }
+   }
+  },
+  "step": {
+   "content": "inline",
+   "props": {
+    "textAlignment": {
+     "default": "left",
+     "values": [
+      "left",
+      "center",
+      "right",
+      "justify"
+     ],
+     "type": null
+    },
+    "variant": {
+     "default": "step",
+     "values": null,
+     "type": null
+    }
+   }
+  }
+ },
+ "chartTypes": [
+  "line",
+  "bar",
+  "scatter",
+  "histogram",
+  "box"
+ ]
+}

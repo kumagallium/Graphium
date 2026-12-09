@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// 新しい文書を作る作り手が、最新の版の番号（LATEST_DOCUMENT_VERSION）で書くことの固定。
+// 新しい文書を作る作り手が、最新の版の番号（BASE_DOCUMENT_VERSION）で書くことの固定。
 //
 // 作り手は pages[].labels が常に {} で、step・procedure 見出しを作らないので、読み込み時の移行
 // （migrateToLatest）はこの文書に何もしない。番号だけを最新にそろえても、読み込んだあとの文書は
@@ -13,7 +13,8 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { GraphiumDocument } from "./document-types";
-import { LATEST_DOCUMENT_VERSION, migrateToLatest } from "./document-migration";
+import { migrateToLatest } from "./document-migration";
+import { BASE_DOCUMENT_VERSION } from "./document-version";
 import { buildSkillDocument } from "../features/skill/skill-service";
 import { buildVerbSuggestionDocument } from "../features/composer/verb-suggestion-doc";
 import { buildMemoNoteDoc } from "../features/wiki/memo-note-doc";
@@ -39,7 +40,7 @@ function withoutNoteKindFill(migrated: GraphiumDocument, original: GraphiumDocum
 
 /** 版の番号が最新で、移行が何もしない。直す前の番号で書いても、移行後は同じ文書になる */
 function expectVersionSafe(doc: GraphiumDocument, oldVersion: 2 | 5): void {
-  expect(doc.version).toBe(LATEST_DOCUMENT_VERSION);
+  expect(doc.version).toBe(BASE_DOCUMENT_VERSION);
   expect(withoutNoteKindFill(migrateToLatest(clone(doc)), doc)).toStrictEqual(doc);
   const old = clone(doc);
   old.version = oldVersion;
@@ -183,10 +184,10 @@ describe("新しい文書の版の番号は最新", () => {
     }
   });
 
-  it("save.mjs（単体スクリプト）の version は LATEST_DOCUMENT_VERSION と同じ値", () => {
+  it("save.mjs（単体スクリプト）の version は BASE_DOCUMENT_VERSION と同じ値", () => {
     const src = readFileSync(join(__dirname, "../../scripts/claude-code-skill/save-to-graphium/save.mjs"), "utf8");
     const m = src.match(/^\s*version:\s*(\d+),\s*$/m);
     expect(m).not.toBeNull();
-    expect(Number(m![1])).toBe(LATEST_DOCUMENT_VERSION);
+    expect(Number(m![1])).toBe(BASE_DOCUMENT_VERSION);
   });
 });

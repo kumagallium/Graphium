@@ -23,6 +23,7 @@
 //     「変わった」と誤判定し、書かなくていい保存が走ってしまう
 
 import type { GraphiumDocument } from "../../lib/document-types";
+import { stampDocumentVersion } from "../../lib/document-version";
 
 /**
  * キー順序・undefined キーの有無に依らない正規化を行う。
@@ -54,7 +55,10 @@ function canonicalize(value: unknown): unknown {
  * `===` で突き合わせる。
  */
 export function buildSavedForm(doc: GraphiumDocument): string {
-  const { modifiedAt: _modifiedAt, ...rest } = doc;
+  // 書くときは番号を本文から付け直す（stampDocumentVersion）ので、比べる形も同じ番号にそろえる。
+  // ファイルが 6 のまま 版 7 の形（document-required-level.ts）を含むノートを、開いただけで書かないため。
+  // ふつうのノートは同じ文書がそのまま返るので、文字列は変わらない
+  const { modifiedAt: _modifiedAt, ...rest } = stampDocumentVersion(doc);
   // 来歴の版の配列が無い・配列でない（外で作られた形）ときは、そのまま比べる。
   // ここはノートを開いた時点と保存のたびに呼ばれるので、投げると開けない・保存できない。
   // 版の要素がオブジェクトでないときも、その要素はそのまま比べる
@@ -92,6 +96,7 @@ export function buildSavedForm(doc: GraphiumDocument): string {
  * 次に書き換えたときの保存で一緒に書かれる。
  */
 export function buildOpenedForm(doc: GraphiumDocument, editorBlocks: unknown[]): string {
+  // 番号の付け直しは buildSavedForm の中で行う（本文を差し替えたあとの形で計算される）
   const [first, ...rest] = doc.pages ?? [];
   if (!first) return buildSavedForm(doc);
   return buildSavedForm({

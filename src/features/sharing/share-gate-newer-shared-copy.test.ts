@@ -5,7 +5,7 @@
 // Tauri invoke は、書き込み内容（shared_write の content 文字列）を取り出せるフェイクに差し替える。
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { LATEST_DOCUMENT_VERSION } from "../../lib/document-migration";
+import { MAX_DOCUMENT_VERSION } from "../../lib/document-version";
 import { NEWER_SHARED_COPY_ERROR, NEWER_VERSION_SHARE_ERROR } from "../../lib/document-version-gate";
 
 const invokeMock = vi.hoisted(() => vi.fn());
@@ -330,7 +330,7 @@ async function bobForks(id: string, t = "v2", blocks?: unknown[]): Promise<Graph
 
 // ───────────────────────────────────────────────
 
-const NEWER = LATEST_DOCUMENT_VERSION + 1;
+const NEWER = MAX_DOCUMENT_VERSION + 1;
 const WRITE_CMDS = ["shared_write", "shared_blob_write", "shared_readable_sync"];
 
 const clearCalls = () => {
@@ -463,7 +463,7 @@ describe("関所: 他人の写しへの更新", () => {
 
 describe("新しい版でないときは、今までと変わらない（書く JSON も、invoke の種類と回数も）", () => {
   const variants: [string, (id: string) => void][] = [
-    ["同じ版", (id) => setSharedVersion(id, LATEST_DOCUMENT_VERSION)],
+    ["同じ版", (id) => setSharedVersion(id, MAX_DOCUMENT_VERSION)],
     ["古い版", (id) => setSharedVersion(id, 3)],
     ["version 無し", (id) => setSharedVersion(id, undefined)],
     ["JSON として読めない", (id) => fs.seedRawBody(id, "not json {")],
@@ -640,7 +640,7 @@ describe("isSharedCopyNewer（共有フォルダの本文が新しい版か。�
 
   it("同じ版・古い版・版なし・数として読めない版は false", async () => {
     const id = await shared();
-    for (const v of [LATEST_DOCUMENT_VERSION, 1, undefined]) {
+    for (const v of [MAX_DOCUMENT_VERSION, 1, undefined]) {
       setSharedVersion(id, v);
       expect(await isSharedCopyNewer(id, ROOT), String(v)).toBe(false);
     }

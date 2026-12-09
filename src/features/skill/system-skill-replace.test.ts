@@ -6,7 +6,8 @@
 
 import { describe, it, expect } from "vitest";
 import type { GraphiumDocument, GraphiumPage } from "../../lib/document-types";
-import { LATEST_DOCUMENT_VERSION, migrateToLatest } from "../../lib/document-migration";
+import { migrateToLatest } from "../../lib/document-migration";
+import { BASE_DOCUMENT_VERSION, MAX_DOCUMENT_VERSION } from "../../lib/document-version";
 import { FUTURE_VERSION, lostFutureFields, withFutureFields } from "../../lib/document-unknown-fields.test-helpers";
 import {
   buildSyncedSystemSkillMeta,
@@ -166,22 +167,24 @@ describe("既定に戻す（buildResetSystemSkillDocument）", () => {
       const fresh = await buildSystemSkillDocument(def);
       const previous = await storedSkill(def);
       const next = buildResetSystemSkillDocument(fresh, previous);
-      expect(next).toEqual({ ...legacyReset(fresh, previous), version: LATEST_DOCUMENT_VERSION });
+      expect(next).toEqual({ ...legacyReset(fresh, previous), version: BASE_DOCUMENT_VERSION });
     }
   });
 
-  it("版の番号は、置き換える前の文書より下げない。置き換える前のほうが古ければ、既定の文書の番号", async () => {
+  it("版の番号は、置き換える前の文書が上限より新しいときだけ下げない。上限以下（6・7）は本文から計算するので持ち越さない", async () => {
     const def = definition("default-voice-ja");
-    // 既定の文書は最新の番号で書かれるようになった。「置き換える前より古い番号の既定の文書」を
-    // 見るために、番号だけを古い値（直す前の 2）にした見本を使う（中身は同じ）
-    const fresh: GraphiumDocument = { ...(await buildSystemSkillDocument(def)), version: 2 };
+    // 既定の文書は、ふつうの番号（6）で書かれる
+    const fresh = await buildSystemSkillDocument(def);
     const stored = await storedSkill(def);
-    expect(fresh.version).toBeLessThan(LATEST_DOCUMENT_VERSION);
+    expect(fresh.version).toBe(BASE_DOCUMENT_VERSION);
 
-    expect(buildResetSystemSkillDocument(fresh, stored).version).toBe(LATEST_DOCUMENT_VERSION);
+    expect(buildResetSystemSkillDocument(fresh, stored).version).toBe(BASE_DOCUMENT_VERSION);
     expect(buildResetSystemSkillDocument(fresh, { ...stored, version: FUTURE_VERSION } as unknown as GraphiumDocument).version).toBe(
       FUTURE_VERSION,
     );
+    // 置き換える前が 7（上限）なら、持ち越さない。書く番号は書くときに本文から付け直す
+    const atMax = { ...stored, version: MAX_DOCUMENT_VERSION } as unknown as GraphiumDocument;
+    expect(buildResetSystemSkillDocument(fresh, atMax).version).toBe(BASE_DOCUMENT_VERSION);
     // 置き換える前が、既定の文書と同じ番号・それより古い番号・番号なし
     const sameAsFresh = { ...stored, version: fresh.version };
     expect(buildResetSystemSkillDocument(fresh, sameAsFresh)).toEqual(legacyReset(fresh, sameAsFresh));
@@ -193,8 +196,7 @@ describe("既定に戻す（buildResetSystemSkillDocument）", () => {
 
   it("今の版の文書が持つ 2 ページ目以降は、読み込み直しても変わらない（番号を下げると、移行がもう一度かかる）", async () => {
     const def = definition("default-voice-ja");
-    // 番号だけを古い値（直す前の 2）にした既定の文書の見本（理由は上のテストと同じ）
-    const fresh: GraphiumDocument = { ...(await buildSystemSkillDocument(def)), version: 2 };
+    const fresh = await buildSystemSkillDocument(def);
     // 今の版の「result」は、見出しの段階のラベル。版 3 までの「result」とは意味が違い、
     // 版 4 への移行は「result」を「output」へ書き換える
     const secondPage = {
@@ -209,13 +211,13 @@ describe("既定に戻す（buildResetSystemSkillDocument）", () => {
     const previous: GraphiumDocument = { ...stored, pages: [stored.pages[0], secondPage] };
 
     const next = buildResetSystemSkillDocument(fresh, previous);
-    expect(next.version).toBe(LATEST_DOCUMENT_VERSION);
+    expect(next.version).toBe(BASE_DOCUMENT_VERSION);
     expect(next.pages).toHaveLength(2);
     const reloaded = migrateToLatest(JSON.parse(JSON.stringify(next)) as GraphiumDocument);
     expect(reloaded.pages[1]).toEqual(secondPage);
 
-    // この見本が、番号を下げると壊れる形であること（直す前の Reset は、既定の文書の番号で書いていた）
-    const lowered = migrateToLatest(JSON.parse(JSON.stringify({ ...next, version: fresh.version })) as GraphiumDocument);
+    // この見本が、番号を古い値（2）に下げると壊れる形であること（直す前の Reset は、古い既定の文書の番号で書いていた）
+    const lowered = migrateToLatest(JSON.parse(JSON.stringify({ ...next, version: 2 })) as GraphiumDocument);
     expect(lowered.pages[1]).not.toEqual(secondPage);
   });
 
@@ -395,7 +397,7 @@ describe("既定の文書は、移行をかけても変わらない（置き換�
   it.each(ALL_DEFINITIONS)("%s", async (_name, def) => {
     const fresh = await buildSystemSkillDocument(def);
     const migrated = migrateToLatest(clone(fresh));
-    expect(migrated).toEqual({ ...fresh, version: LATEST_DOCUMENT_VERSION });
+    expect(migrated).toEqual({ ...fresh, version: BASE_DOCUMENT_VERSION });
   });
 });
 

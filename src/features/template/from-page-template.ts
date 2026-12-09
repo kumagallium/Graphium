@@ -17,7 +17,7 @@ import type {
   MediaInlineLabel,
   TableMeta,
 } from "../../lib/document-types";
-import { LATEST_DOCUMENT_VERSION } from "../../lib/document-migration";
+import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "../../lib/document-version";
 import { remapCalcTargetsInBlocks } from "../../blocks/calc/remap-targets";
 import { readCellText, readFirstColumnName } from "../table-meta/table-cells";
 import { t as tStatic } from "../../i18n";
@@ -177,8 +177,8 @@ export function buildDocumentFromTemplate(
   }
 
   const now = new Date().toISOString();
-  return {
-    version: LATEST_DOCUMENT_VERSION,
+  return stampDocumentVersion({
+    version: BASE_DOCUMENT_VERSION,
     title: meta.title,
     pages: [
       {
@@ -195,7 +195,7 @@ export function buildDocumentFromTemplate(
     templateFrom: meta.templateFrom,
     createdAt: now,
     modifiedAt: now,
-  };
+  });
 }
 
 /** path（ルートからのインデックス配列）でブロックを引く */
@@ -277,8 +277,8 @@ export function buildDocumentFromTemplateDef(
   }
 
   const now = new Date().toISOString();
-  return {
-    version: LATEST_DOCUMENT_VERSION,
+  return stampDocumentVersion({
+    version: BASE_DOCUMENT_VERSION,
     title: meta.title,
     pages: [
       {
@@ -295,5 +295,5 @@ export function buildDocumentFromTemplateDef(
     kind: def.kind ?? "note",
     createdAt: now,
     modifiedAt: now,
-  };
+  });
 }

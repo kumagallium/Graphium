@@ -30,7 +30,7 @@ import {
   unknownPageFields,
   unknownWikiMetaFields,
 } from "../../lib/document-unknown-fields";
-import { LATEST_DOCUMENT_VERSION } from "../../lib/document-migration";
+import { BASE_DOCUMENT_VERSION, MAX_DOCUMENT_VERSION } from "../../lib/document-version";
 import type { AsterismSettings } from "../settings/store";
 import { applyAsterismDefaults } from "./asterism-link";
 import { mergeFrame } from "./merge-frame";
@@ -112,7 +112,7 @@ function finish(
   const withManaged = carryManagedFields({ ...built }, previous);
   const carried = carryUnknownFields(withManaged, previous);
   // 知らないものが無いのに、元の番号（読み込みで最新に移行済み）へ書き換えない
-  const newerThanApp = typeof previous.version === "number" && previous.version > LATEST_DOCUMENT_VERSION;
+  const newerThanApp = typeof previous.version === "number" && previous.version > MAX_DOCUMENT_VERSION;
   if (!hasUnknownThings(previous) && !newerThanApp && carried.version !== generatedVersion) {
     return { ...carried, version: generatedVersion };
   }
@@ -151,7 +151,7 @@ export function buildRegeneratedAtomDocument(input: {
     modifiedAt,
     wikiMeta,
   };
-  return finish(built, previous, newDoc.version);
+  return finish(built, previous, BASE_DOCUMENT_VERSION);
 }
 
 /**
@@ -191,5 +191,5 @@ export function buildRegeneratedWikiDocument(input: {
     modifiedAt,
     wikiMeta,
   };
-  return finish(built, previous, newDoc.version);
+  return finish(built, previous, BASE_DOCUMENT_VERSION);
 }

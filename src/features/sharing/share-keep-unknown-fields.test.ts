@@ -425,6 +425,34 @@ describe("共有側にあった知らない欄は、再共有・更新のあと�
     if (r.ok) expect(r.entry).toEqual(fs.entry(id));
   });
 
+  it("ノートの再共有: 共有側が版 6・手元が版 7（箱ひげ図を足した）、その逆でも、本文の知らない欄が残る（D-12）", async () => {
+    const box = { id: "c1", type: "chart", props: { config: JSON.stringify({ chartType: "box", series: [] }) }, children: [] };
+    const first = await shareNote(makeDoc({ version: 6 } as Partial<GraphiumDocument>), { root: ROOT, author: owner });
+    if (!first.ok) throw new Error("share failed");
+    const id = first.doc.sharedRef!.id;
+    expect(fs.body(id).version).toBe(6);
+    // 共有側（版 6）に、新しい版が足した知らない欄と 2 ページ目
+    const seeded6 = withFutureFields(fs.body(id), { newerVersion: false });
+    fs.seed(id, seedEnvelope, seeded6);
+    advance();
+    // 6 → 7: 手元で箱ひげ図を足して再共有
+    const with7 = { ...first.doc, pages: [{ ...first.doc.pages[0], blocks: [...(first.doc.pages[0].blocks as unknown[]), box] }] } as GraphiumDocument;
+    const r7 = await shareNote(with7, { root: ROOT, author: owner });
+    expect(r7.ok).toBe(true);
+    expect(fs.body(id).version).toBe(7);
+    // 「(d) 新しい版の番号」は番号を持ち越したかの項目。6・7 は本文から付け直すので見ない
+    expect(lostFutureFields(fs.body(id), seeded6).filter((l) => !l.startsWith("(d)"))).toEqual([]);
+    // 7 → 6: 共有側（版 7）に知らない欄を入れ直し、手元で箱ひげ図を消して再共有
+    if (!r7.ok) return;
+    const seeded7 = withFutureFields({ ...fs.body(id), pages: [fs.body(id).pages[0]] } as GraphiumDocument, { newerVersion: false });
+    fs.seed(id, seedEnvelope, seeded7);
+    const back6 = { ...r7.doc, pages: [{ ...r7.doc.pages[0], blocks: (r7.doc.pages[0].blocks as any[]).filter((b) => b.id !== "c1") }] } as GraphiumDocument;
+    const r6 = await shareNote(back6, { root: ROOT, author: owner });
+    expect(r6.ok).toBe(true);
+    expect(fs.body(id).version).toBe(6);
+    expect(lostFutureFields(fs.body(id), seeded7).filter((l) => !l.startsWith("(d)"))).toEqual([]);
+  });
+
   it("ナレッジの再共有（wikiMeta の中の知らない欄は対象外）", async () => {
     const first = await shareKnowledge(makeDoc({ wikiMeta: { kind: "summary" } as any }), { root: ROOT, author: owner });
     if (!first.ok) throw new Error("share failed");

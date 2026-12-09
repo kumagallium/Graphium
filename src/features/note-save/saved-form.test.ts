@@ -7,6 +7,7 @@
 import { describe, it, expect } from "vitest";
 import { buildSavedForm, buildOpenedForm } from "./saved-form";
 import type { GraphiumDocument } from "../../lib/document-types";
+import { MAX_DOCUMENT_VERSION, stampDocumentVersion } from "../../lib/document-version";
 
 function baseDoc(overrides: Partial<GraphiumDocument> = {}): GraphiumDocument {
   return {
@@ -152,9 +153,9 @@ describe("buildSavedForm と、知らない欄の持ち越し（carryUnknownFiel
 
   it("版の番号がこの版より新しいノートも、持ち越すと読み込んだ形と一致する（開いただけで番号を下げない）", async () => {
     const { carryUnknownFields } = await import("../../lib/document-unknown-fields");
-    const loaded = { ...baseDoc(), version: 7 } as unknown as GraphiumDocument;
+    const loaded = { ...baseDoc(), version: MAX_DOCUMENT_VERSION + 1 } as unknown as GraphiumDocument;
     const rebuilt = baseDoc({ modifiedAt: "2026-12-03T09:00:00.000Z" });
-    expect(rebuilt.version).not.toBe(7);
+    expect(rebuilt.version).not.toBe(MAX_DOCUMENT_VERSION + 1);
     expect(buildSavedForm(rebuilt)).not.toBe(buildSavedForm(loaded));
     expect(buildSavedForm(carryUnknownFields(rebuilt, loaded))).toBe(buildSavedForm(loaded));
   });
@@ -163,6 +164,42 @@ describe("buildSavedForm と、知らない欄の持ち越し（carryUnknownFiel
     const { carryUnknownFields } = await import("../../lib/document-unknown-fields");
     const rebuilt = baseDoc({ modifiedAt: "2026-12-03T09:00:00.000Z" });
     expect(carryUnknownFields(rebuilt, baseDoc())).toBe(rebuilt);
+  });
+});
+
+// 保存の最後で番号を本文から付け直す（stampDocumentVersion）ので、比べる形も同じ番号にそろえる
+describe("buildSavedForm と、書く番号の付け直し", () => {
+  const boxChart = {
+    id: "c1",
+    type: "chart",
+    props: { config: JSON.stringify({ chartType: "box", series: [] }) },
+    children: [],
+  };
+  const withBox = (version: number) =>
+    baseDoc({ version, pages: [{ ...baseDoc().pages[0], blocks: [boxChart] }] } as unknown as Partial<GraphiumDocument>);
+
+  it("ファイルが 6 のまま 版 7 の形を含む文書と、それを 7 に付け直した文書は、同じ形になる", () => {
+    const onDisk = withBox(6);
+    const stamped = stampDocumentVersion(onDisk);
+    expect(stamped.version).toBe(7);
+    expect(buildSavedForm(onDisk)).toBe(buildSavedForm(stamped));
+    // 7 のまま読み込んだ文書とも同じ形（開いただけで書かない）
+    expect(buildSavedForm(withBox(7))).toBe(buildSavedForm(stamped));
+  });
+
+  it("buildOpenedForm も同じ（本文をエディタのものに差し替えても、番号は付け直した形で比べる）", () => {
+    const blocks = [boxChart];
+    expect(buildOpenedForm(withBox(6), blocks)).toBe(buildOpenedForm(withBox(7), blocks));
+  });
+
+  it("形を消した 7 の文書は、6 の文書と同じ形になる（番号は本文から計算する）", () => {
+    expect(buildSavedForm(baseDoc({ version: 7 } as Partial<GraphiumDocument>))).toBe(buildSavedForm(baseDoc()));
+  });
+
+  it("ふつうのノートは前と同じ文字列（番号は 6 のまま）", () => {
+    const form = buildSavedForm(baseDoc());
+    expect(form).toContain("\"version\":6");
+    expect(form).toBe(buildSavedForm(JSON.parse(JSON.stringify(baseDoc())) as GraphiumDocument));
   });
 });
 

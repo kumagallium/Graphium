@@ -342,15 +342,18 @@ load time.
 | **4** | Internal key `result` (Output Entity) renamed to `output`. Phase labels `plan` / `result` introduced. |
 | **5** | Inline-type labels (`material`, `tool`, `attribute`, `output`) moved from block-level labels to inline text styles (`inlineMaterial` etc., value = `entityId`). The `page.highlights[]` field was not adopted as the store and is no longer written. `LabelStore` is heading-only (`procedure` / `plan` / `result` / `free.*`), with **table blocks** as the one entity-label exception — see §2.3 (structured tables). |
 | **6** | Procedures become `step` blocks. Each `procedure`-labelled heading is converted into a `step` block that **keeps the heading's id** and takes the heading's scope (following blocks up to the next same-or-higher heading, recursively for nested procedures) as its children — so `activity_<id>`, `informed_by` links and block anchors all survive and the generated graph is unchanged. `plan` / `result` labels are stripped (phase was withdrawn; pre-v6 graphs may contain `_plan` nodes that no longer regenerate). Free-form tags are left as inert data. |
+| **7** | Same shape as 6; no migration. Written only for a note that contains something added after v0.195.0 (the release that brought the version gate), so that builds from v0.195.0 on open it read-only instead of dropping it. See §8, "Version 7". |
 
 A note created by deriving a whole note (or a saved version) copies the
 source's content as it is, so it also inherits the source's `version` (1 if the
 source has none) instead of a fixed number. The next load then applies exactly
 the migration steps the copied shape needs.
 
-Loaders accept any prior version and migrate forward. Saving always
-writes the latest version, with one exception: a `version` above the
-build's own is kept as it is, so that a newer build does not take the note
+Loaders accept any prior version and migrate forward. Saving writes 6, or 7
+when the note contains one of the things listed in §8, "Version 7"; the number
+is worked out from the content on every save, so removing those things takes
+the note back to 6. The one exception: a `version` above the newest the
+build can write (`MAX_DOCUMENT_VERSION`) is kept as it is, so that a newer build does not take the note
 for an older shape and migrate it again. From the release after v0.194.1 such a note is loaded read-only and never
 written back (§8, "Notes saved by a newer build"), and the fields it does not
 know are kept (§8, "Fields a build does not know").
@@ -5494,7 +5497,7 @@ What "kept" means, and its limits:
   same.
 - **A stored body with a higher `version` is not overwritten at all**, from
   the release after v0.198.3 on. When the body stored in the shared folder has
-  a `version` above the build's own `LATEST_DOCUMENT_VERSION`, the author's
+  a `version` above the build's own `MAX_DOCUMENT_VERSION`, the author's
   re-share (note, Knowledge page, proposal) and an update of an accepting note
   by someone else stop before uploading any media blob or writing anything
   (a proposal's base-version blob, which is content-addressed and put before
@@ -6182,7 +6185,8 @@ case of its own.
 ### Notes saved by a newer build
 
 From the release after v0.194.1, a page whose `version` is higher than the
-build's own `LATEST_DOCUMENT_VERSION` (`src/lib/document-migration.ts`) is opened
+newest version the build can write (`MAX_DOCUMENT_VERSION`, `src/lib/document-version.ts`;
+it was `LATEST_DOCUMENT_VERSION` before version 7) is opened
 read-only: the build does not save it, rebuild it, share it or write it through
 the MCP server. The point is that a build which does not know what the newer
 build added would write the page back in its own shape and remove it. A banner
@@ -6207,6 +6211,95 @@ What the gate looks at, and what it cannot guarantee:
 - The app checks the `version` of the note **as it loaded it**; the MCP server checks the `version` of the file **on disk** when it writes. If a newer build changes a file on disk after this build has opened it, the open editor and the paths that write back the cached copy are not protected (the storage providers check the document they are given, not the file).
 - `set_source_date` checks every note in the call first and writes none if any one of them is newer.
 - Retries are not attempted for a newer page: the topic-link and rationale writers return failure at once instead of waiting through their retry delays. The notice shown for those is the generic one.
+
+### Version 7
+
+A build drops what it does not know from a block when it loads the note into
+the editor: block props it does not know, values of a prop it does not know
+(it reads them as its own default), and block types it does not know. Saving
+afterwards removes them from the file. The version gate above only helps if
+the number goes up, and from version 6 (v0.23.0) to v0.211 it did not, even
+though blocks and props were added.
+
+So a note that contains anything added after v0.195.0 is written with
+`version: 7` (`src/lib/document-required-level.ts`, `stampDocumentVersion` in
+`src/lib/document-version.ts`). Every other note keeps `version: 6`, byte for
+byte. The number is worked out from the content each time the note is
+written (the storage providers, the MCP server, the editors), so removing the
+last of those things takes the note back to 6. A prop counts only when its
+value differs from the default the editor writes, so having such a block is
+not enough on its own.
+
+| Added in | What makes a note version 7 | What an older build would lose |
+|---|---|---|
+| v0.203.0 | an `mcpApp` block with `source: "html"` | the block shows an empty frame instead of the HTML |
+| v0.203.0 | an `mcpApp` block with a non-empty `htmlFileId` | the link to the HTML file |
+| v0.203.0 | an `mcpApp` block with a non-empty `htmlSha256` | the check that the HTML file was not changed |
+| v0.199.2 | an `mcpApp` block with a non-empty `aiFill` | the record that AI filled in the input |
+| v0.212.1 | an `mcpApp` block with a non-empty `htmlTables` | which of the note's tables are passed to the HTML |
+| v0.213.0 | a `python` block (any) | the whole block (an older build does not know the type) |
+| v0.197.0 | a `chart` block whose `config` has `chartType: "box"` | the box plot is read as a line chart and saved as one |
+| v0.198.2 | a `chart` block whose `config.series[]` has a non-empty `groupColumn` | the column the boxes are grouped by |
+
+What other builds do with a version 7 note:
+
+- From v0.195.0 up to the build before this change: opened read-only, with the
+  "saved by a newer version" banner. This includes a shared copy: someone on
+  one of those builds who opens a version 7 note you shared sees it read-only.
+- v0.194 and earlier: no gate, so editing and saving still removes the things
+  above. This cannot be fixed from a newer build.
+
+Opening a version 6 note that already contains one of these things (written
+before this change) does not write it: the comparison that decides whether
+the note changed (`buildSavedForm`) uses the number worked out from the
+content. The note is written as 7 the next time it is edited and saved.
+
+Limits:
+
+- Notes that already contain one of these things and were written as 6 (made
+  with v0.197–v0.211, including shared copies already in a shared folder) stay
+  6 until they are edited and saved with this build. Opening them does not
+  raise the number, because opening a note never writes it.
+- Templates are stored in their own record format, which has no document
+  `version`, so this does not protect them: editing a template in an older
+  build and saving it still drops what that build does not know.
+- Chat history in a note (`chats`) is kept as the objects it was loaded as, so
+  fields added to chat messages later (`attachments[].htmlSource` from
+  v0.209.0, the `"calc"` edit operation from v0.211.0) survive a save in an
+  older build and are not counted here.
+- Exports (Markdown, Word) leave out blocks the build does not know, and
+  inline content of a type the build does not know is dropped when the note is
+  loaded into the editor; neither makes a note read-only.
+
+When something new is added to what a note can store, add it to the table in
+`src/lib/document-required-level.ts` (and, after the next gate-aware release,
+raise the number again). `src/blocks/unknown-block-types.test.ts` fails when a
+block type is added, and `src/blocks/block-props.snapshot.test.ts` fails when a
+block's props (names, defaults, allowed values) or the chart types change, as a
+reminder. Going to 8 also needs `stampDocumentVersion`, which now chooses only
+between 6 and 7, to be reworked.
+
+### Blocks a build does not know
+
+A note can also contain a block type the build does not know at all (a note
+made by another tool, or by a newer build before it raised the number). Only
+the first page counts: the editor loads only the first page, and later pages
+are written back as they were loaded. The editor would drop such a block on load and remove it on save, so the main
+editor and the side peek open the note read-only, with a banner that names
+the block types and offers "Edit anyway". After a confirmation that says the
+blocks will be removed when the note is saved, the note can be edited for as
+long as it stays open; nothing is written until it is edited and saved.
+Opening it again starts read-only again. While it is read-only, sharing it,
+moving its shared copy, proposing or sending an update from it, and
+withdrawing a proposal are not offered or are refused, and edits from the
+chat or from a proposal are not applied: each of them would make a copy from
+what the editor loaded, or write the editor's content back to the note. A
+shared copy also gets its `version` worked out from its content, so a copy
+that contains one of the things above is version 7 even when the note on disk
+is still 6. A note whose `version` is above the newest
+the build can write gets only the "newer version" banner, without "Edit
+anyway". Paths that do not go through the editor (the MCP server, writes to a
+note that is not open) do not drop blocks and are not affected.
 
 ### Side stores and older builds
 

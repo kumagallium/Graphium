@@ -15,7 +15,7 @@
 
 import type { GraphiumDocument, NoteLink } from "../../lib/document-types";
 import type { BlockLink } from "../../lib/block-link-types";
-import { LATEST_DOCUMENT_VERSION } from "../../lib/document-migration";
+import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "../../lib/document-version";
 import type { ProvIngesterBlock } from "./prov-note-builder";
 
 export type PlanVariable = { key: string; label: string; unit?: string };
@@ -246,8 +246,8 @@ export function buildPlanDocument(params: {
   blocks.push(paragraph([text(plan.expectedOutcome)]));
 
   const now = new Date().toISOString();
-  const doc: GraphiumDocument = {
-    version: LATEST_DOCUMENT_VERSION,
+  const doc: GraphiumDocument = stampDocumentVersion({
+    version: BASE_DOCUMENT_VERSION,
     title: plan.title,
     pages: [
       {
@@ -267,7 +267,7 @@ export function buildPlanDocument(params: {
     ...(params.model ? { generatedBy: { agent: "graphium-plan", sessionId: "", model: params.model } } : {}),
     createdAt: now,
     modifiedAt: now,
-  };
+  });
   return { doc, tableBlockId: table.id };
 }
 

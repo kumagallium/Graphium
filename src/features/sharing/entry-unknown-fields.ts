@@ -11,6 +11,7 @@
 // 知っている欄の扱いは変えない（再共有で extra.updatedBy が落ちる等は今のまま）。
 // ──────────────────────────────────────────────
 
+import { BASE_DOCUMENT_VERSION, MAX_DOCUMENT_VERSION, stampDocumentVersion } from "../../lib/document-version";
 import type { GraphiumDocument } from "../../lib/document-types";
 import { carryUnknownFields } from "../../lib/document-unknown-fields";
 import type { BlobRef, SharedEntry, SharedEntryType } from "../../lib/storage/shared";
@@ -180,8 +181,10 @@ export function carryUnknownEntryFields(built: SharedEntry, existing: SharedEntr
 
 /**
  * 共有側に既にあった本文（パース済み）から、知らない欄と 2 ページ目以降を entryDoc へ写して返す。
- * 写すのは、共有側の本文の版と entryDoc の版が、どちらも数値で等しいときだけ。
- * 違うとき（共有側が新しい・古い・版が無い）は entryDoc をそのまま返す
+ * 写すのは、共有側の本文の版と entryDoc の版が、どちらも数値で等しいとき。
+ * ただし 6 と 7 は同じ形（7 は「v0.195.0 より後に足した形を含む」印で、形は 6 と同じ。lib/document-version.ts）
+ * なので、どちらも 6〜7 なら等しいとみなして写し、番号は写したあとの本文から付け直す。
+ * それ以外で違うとき（共有側が新しい・古い・版が無い）は entryDoc をそのまま返す
  * （版の違う形の中身を混ぜない。新しい版の番号を古い形の本文に付けない）。
  * 写すものが無ければ同じ参照。パースできなかったときは、呼び出し側が undefined などを渡す
  */
@@ -190,13 +193,21 @@ export function carrySharedBodyUnknownFields(entryDoc: GraphiumDocument, existin
   const existingVersion = existingDoc.version;
   const builtVersion = (entryDoc as { version?: unknown }).version;
   if (typeof existingVersion !== "number" || typeof builtVersion !== "number") return entryDoc;
-  if (existingVersion !== builtVersion) return entryDoc;
+  const sameShape =
+    existingVersion === builtVersion || (isWritableShapeVersion(existingVersion) && isWritableShapeVersion(builtVersion));
+  if (!sameShape) return entryDoc;
   // 形の崩れた文書は混ぜない（直す前と同じく、手元の文書だけで書く）:
   // 手元の文書にページの配列が無い／共有側のページに、オブジェクトでないものが混ざっている
   if (!Array.isArray((entryDoc as { pages?: unknown }).pages)) return entryDoc;
   const existingPages = existingDoc.pages;
   if (existingPages !== undefined && !(Array.isArray(existingPages) && existingPages.every(isRecord))) return entryDoc;
-  return carryUnknownFields(entryDoc, existingDoc as unknown as GraphiumDocument);
+  // 写したあとの本文から番号を付け直す（2 ページ目以降を写すと、そこに 7 の形があることもある）
+  return stampDocumentVersion(carryUnknownFields(entryDoc, existingDoc as unknown as GraphiumDocument));
+}
+
+/** 6 か 7（同じ形。番号は本文から付ける） */
+function isWritableShapeVersion(v: number): boolean {
+  return v >= BASE_DOCUMENT_VERSION && v <= MAX_DOCUMENT_VERSION;
 }
 
 /**

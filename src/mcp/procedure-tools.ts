@@ -75,6 +75,7 @@ import type { ToolContext } from "./tools";
 import { agentLabelFor, resolveAuthor } from "./upkeep/actor";
 import { getFlags } from "./upkeep/index-store";
 import { notesDir, readNote, readNoteIndex, resolveGraphiumRoot, vaultExists } from "./vault";
+import { stampDocumentVersion } from "../lib/document-version";
 
 /** これより短い本文は手順を取り出せない（アプリの /ingest-url・/ingest-pdf と同じ 50 字） */
 export const MIN_PROCEDURE_TEXT_CHARS = 50;
@@ -436,7 +437,8 @@ export async function submitProcedure(
   const dir = notesDir(root);
   mkdirSync(dir, { recursive: true });
   const noteId = randomUUID();
-  writeFileSync(join(dir, `${noteId}.json`), JSON.stringify(doc, null, 2), "utf8");
+  // 書く番号を本文から付け直す（版 7 の形を含むときだけ 7）
+  writeFileSync(join(dir, `${noteId}.json`), JSON.stringify(stampDocumentVersion(doc), null, 2), "utf8");
   addCreatedNoteToIndex(noteId, doc);
   await markTaskDone(root, task.taskId);
 

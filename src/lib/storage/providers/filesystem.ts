@@ -7,6 +7,7 @@ import type { StorageProvider, AuthState, MediaUploadResult } from "../types";
 import type { GraphiumDocument, GraphiumFile } from "../../document-types";
 import { migrateToLatest } from "../../document-migration";
 import { assertWritableDocumentVersion } from "../../document-version-gate";
+import { stampDocumentVersion } from "../../document-version";
 import { bytesToBase64 } from "@/lib/base64";
 import { assertValidAppDataKey } from "../app-data-key";
 import { isSafeStorageId } from "../safe-id";
@@ -122,6 +123,8 @@ export class LocalFilesystemProvider implements StorageProvider {
   }
 
   async createFile(title: string, content: GraphiumDocument): Promise<string> {
+    // 新しく作る文書にも、書く番号を本文から付ける（外から渡る文書が 版 7 の形を含むことがある）
+    content = stampDocumentVersion(content);
     const id = crypto.randomUUID();
     const json = JSON.stringify(content);
     await invoke("write_note_file", { fileId: id, content: json });
@@ -130,6 +133,8 @@ export class LocalFilesystemProvider implements StorageProvider {
 
   async saveFile(fileId: string, content: GraphiumDocument): Promise<void> {
     assertWritableDocumentVersion(content);
+    // 書く番号を本文から付け直す（版 7 の形を含むときだけ 7。ふつうの文書は同じ参照のまま）
+    content = stampDocumentVersion(content);
     const json = JSON.stringify(content);
     await invoke("write_note_file", { fileId, content: json });
   }
@@ -347,6 +352,8 @@ export class LocalFilesystemProvider implements StorageProvider {
   }
 
   async createWikiFile(title: string, content: GraphiumDocument): Promise<string> {
+    // 新しく作る文書にも、書く番号を本文から付ける（外から渡る文書が 版 7 の形を含むことがある）
+    content = stampDocumentVersion(content);
     const id = crypto.randomUUID();
     const json = JSON.stringify(content);
     await invoke("write_wiki_file", { fileId: id, content: json });
@@ -355,6 +362,8 @@ export class LocalFilesystemProvider implements StorageProvider {
 
   async saveWikiFile(fileId: string, content: GraphiumDocument): Promise<void> {
     assertWritableDocumentVersion(content);
+    // 書く番号を本文から付け直す（版 7 の形を含むときだけ 7。ふつうの文書は同じ参照のまま）
+    content = stampDocumentVersion(content);
     const json = JSON.stringify(content);
     await invoke("write_wiki_file", { fileId, content: json });
   }
@@ -381,6 +390,8 @@ export class LocalFilesystemProvider implements StorageProvider {
   }
 
   async createSkillFile(title: string, content: GraphiumDocument): Promise<string> {
+    // 新しく作る文書にも、書く番号を本文から付ける（外から渡る文書が 版 7 の形を含むことがある）
+    content = stampDocumentVersion(content);
     const id = crypto.randomUUID();
     const json = JSON.stringify(content);
     await invoke("write_skill_file", { fileId: id, content: json });
@@ -389,6 +400,8 @@ export class LocalFilesystemProvider implements StorageProvider {
 
   async saveSkillFile(fileId: string, content: GraphiumDocument): Promise<void> {
     assertWritableDocumentVersion(content);
+    // 書く番号を本文から付け直す（版 7 の形を含むときだけ 7。ふつうの文書は同じ参照のまま）
+    content = stampDocumentVersion(content);
     const json = JSON.stringify(content);
     await invoke("write_skill_file", { fileId, content: json });
   }

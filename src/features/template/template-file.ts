@@ -13,7 +13,7 @@
 // - 実行環境に依存する処理（素材のバイト列の取得・手元への登録）は呼び出し側から差し込む。
 
 import type { GraphiumDocument } from "../../lib/document-types";
-import { LATEST_DOCUMENT_VERSION } from "../../lib/document-migration";
+import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "../../lib/document-version";
 import type { BlobRef } from "../../lib/storage/shared";
 import { computeBlobHash } from "../../lib/storage/shared/hash";
 import { base64ToBytes, bytesToBase64 } from "../../lib/base64";
@@ -74,8 +74,8 @@ export function uniqueTemplateTitle(title: string, existing: Iterable<string>): 
 /** blocks だけを持つ最小の文書（auto-blob / materialize が文書を受け取るため） */
 function blocksDoc(template: PageTemplate): GraphiumDocument {
   const now = new Date().toISOString();
-  return {
-    version: LATEST_DOCUMENT_VERSION,
+  return stampDocumentVersion({
+    version: BASE_DOCUMENT_VERSION,
     title: template.name,
     pages: [
       {
@@ -89,7 +89,7 @@ function blocksDoc(template: PageTemplate): GraphiumDocument {
     ],
     createdAt: now,
     modifiedAt: now,
-  };
+  });
 }
 
 // ── 書き出し ──

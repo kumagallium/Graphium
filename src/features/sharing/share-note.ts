@@ -24,6 +24,7 @@
 //
 // 設計: docs/internal/team-shared-storage-design.md §3 / §12 Phase 2c / §24
 
+import { stampDocumentVersion } from "../../lib/document-version";
 import type { GraphiumDocument } from "../../lib/document-types";
 import { withoutUnknownFields } from "../../lib/document-unknown-fields";
 import type { AuthorIdentity } from "../document-provenance/types";
@@ -248,7 +249,8 @@ export async function prepareEntryDoc(
     entryDoc = stripUnsharedSources(entryDoc, options.hideSourceIds);
   }
 
-  return { ok: true, entryDoc, blobs };
+  // 共有の写しにも、書く番号を本文から付ける（版 7 の形を含めば 7。受け取った古い版で読むだけになる）
+  return { ok: true, entryDoc: stampDocumentVersion(entryDoc), blobs };
 }
 
 /**

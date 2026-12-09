@@ -15,7 +15,7 @@
 
 import type { GraphiumDocument, WikiKind, WikiMeta } from "../../lib/document-types";
 import type { BlockLink } from "../../lib/block-link-types";
-import { LATEST_DOCUMENT_VERSION } from "../../lib/document-migration";
+import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "../../lib/document-version";
 import { t } from "../../i18n";
 
 /** 取り込みボタンで作れる kind。verb 回答は claim（知見）か atom（洞察）に落とす。 */
@@ -156,8 +156,8 @@ export function buildVerbSuggestionDocument(
     status: input.kind === "claim" ? "candidate" : undefined,
   };
 
-  return {
-    version: LATEST_DOCUMENT_VERSION,
+  return stampDocumentVersion({
+    version: BASE_DOCUMENT_VERSION,
     title: input.title,
     pages: [{
       id: "main",
@@ -176,7 +176,7 @@ export function buildVerbSuggestionDocument(
     },
     createdAt: now,
     modifiedAt: now,
-  };
+  });
 }
 
 /**

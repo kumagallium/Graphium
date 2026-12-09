@@ -18,7 +18,7 @@ import { randomUUID } from "node:crypto";
 
 import type { BlockLink } from "../lib/block-link-types";
 import type { GraphiumDocument } from "../lib/document-types";
-import { LATEST_DOCUMENT_VERSION } from "../lib/document-migration";
+import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "../lib/document-version";
 import { makeProps, markdownToBlocks, parseInlineContent, type Block } from "./markdown-to-blocks";
 import { normalizeFolderScope } from "../features/note-context/folder-scope";
 import { normalizeSourceDateKind, parseSourceDate, type SourceDateKind } from "../lib/source-date";
@@ -152,8 +152,8 @@ export function buildNoteDocument(input: CreateNoteInput, root = resolveGraphium
 
   const refs = buildCitationReferenceBlocks(input.citations ?? [], root);
 
-  const doc: GraphiumDocument = {
-    version: LATEST_DOCUMENT_VERSION,
+  const doc: GraphiumDocument = stampDocumentVersion({
+    version: BASE_DOCUMENT_VERSION,
     title: input.title,
     pages: [
       {
@@ -169,7 +169,7 @@ export function buildNoteDocument(input: CreateNoteInput, root = resolveGraphium
     source: "human",
     createdAt: now,
     modifiedAt: now,
-  };
+  });
   const folder = normalizeFolderScope(input.folder);
   if (folder) doc.noteContexts = [folder];
   if (input.sourceDate !== undefined && input.sourceDate.trim() !== "") {
@@ -202,7 +202,8 @@ export function createNote(
   const noteId = randomUUID();
   const filePath = join(dir, `${noteId}.json`);
   const doc = buildNoteDocument(input, root);
-  writeFileSync(filePath, JSON.stringify(doc, null, 2), "utf8");
+  // 書く番号を本文から付け直す（版 7 の形を含むときだけ 7）
+  writeFileSync(filePath, JSON.stringify(stampDocumentVersion(doc), null, 2), "utf8");
 
   return {
     noteId,

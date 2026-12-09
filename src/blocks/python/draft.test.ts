@@ -154,6 +154,8 @@ describe("書き出しと入れるブロック", () => {
     expect(Object.keys(b.props)).toEqual(["code"]);
     expect(b.props.code.length).toBe(PYTHON_MAX_CODE_CHARS);
     expect(buildPythonNoteDocument("print(1)", "T").pages[0].blocks[0]).toMatchObject({ type: "python", props: { code: "print(1)" } });
+    // Python ブロックを含むので版 7（古い版では読むだけ）
+    expect(buildPythonNoteDocument("print(1)", "T").version).toBe(7);
   });
 });
 

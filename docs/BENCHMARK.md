@@ -170,7 +170,7 @@ production migration code and asserts the pre-declared invariants
 tree, `title` / `createdAt` and every block id and text run preserved).
 In CI this job runs with `BENCH_MIGRATION_STRICT=true` — any failure
 fails the job and blocks the merge. When you raise
-`LATEST_DOCUMENT_VERSION`, bump `version` in the document fixtures'
+`BASE_DOCUMENT_VERSION`, bump `version` in the document fixtures'
 `*.expect.json` and add a fixture whose input is the previous version,
 so the new migration step is replayed too. New schema-bump Phases
 (η / γ / δ / ε / ζ) add their pre-bump fixture to this directory.

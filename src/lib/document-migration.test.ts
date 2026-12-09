@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { migrateToLatest, LATEST_DOCUMENT_VERSION } from "./document-migration";
+import { migrateToLatest } from "./document-migration";
+import { BASE_DOCUMENT_VERSION } from "./document-version";
 import type { GraphiumDocument } from "./document-types";
 
 const baseDoc = (version: number, page: any): GraphiumDocument => ({
@@ -16,7 +17,7 @@ describe("migrateToLatest", () => {
   it("最終バージョンに到達する", () => {
     const doc = baseDoc(1, { id: "p1", title: "p1", blocks: [], labels: {}, provLinks: [], knowledgeLinks: [] });
     migrateToLatest(doc);
-    expect(doc.version).toBe(LATEST_DOCUMENT_VERSION);
+    expect(doc.version).toBe(BASE_DOCUMENT_VERSION);
   });
 
   it("v3 → v4 → v5: result → output → BlockNote inline style 適用", () => {
@@ -196,7 +197,7 @@ describe("migrateToLatest", () => {
     it("version 3 でも、表のラベルは残る（手順の中・入れ子の手順・手順の外・カラムの中）", () => {
       const doc = stepDoc(3);
       migrateToLatest(doc);
-      expect(doc.version).toBe(LATEST_DOCUMENT_VERSION);
+      expect(doc.version).toBe(BASE_DOCUMENT_VERSION);
       expect(doc.pages[0].labels).toEqual({
         "t-attr": "attribute",
         "t-mat": "material",
@@ -699,7 +700,7 @@ describe("migrateProcedureHeadingsToSteps (v5→v6)", () => {
 
 describe("migrateToLatest - 自己参照リンクのサニタイズ", () => {
   const linkDoc = (knowledgeLinks: any[], provLinks: any[] = []): GraphiumDocument =>
-    baseDoc(LATEST_DOCUMENT_VERSION, {
+    baseDoc(BASE_DOCUMENT_VERSION, {
       id: "p1",
       title: "p1",
       blocks: [],
@@ -740,7 +741,7 @@ describe("migrateToLatest - 自己参照リンクのサニタイズ", () => {
       ({ id, sourceBlockId, targetBlockId: "", targetNoteId, type: "reference", layer: "knowledge", createdBy: "ai" });
     const mention = (title: string) => ({ type: "text", text: `@${title}`, styles: { textColor: "blue" } });
     const wikiDoc = (content: any[], knowledgeLinks: any[]): GraphiumDocument => {
-      const doc = baseDoc(LATEST_DOCUMENT_VERSION, {
+      const doc = baseDoc(BASE_DOCUMENT_VERSION, {
         id: "p1",
         title: "p1",
         blocks: [{ id: "b1", type: "paragraph", props: {}, content, children: [] }],
@@ -807,7 +808,7 @@ describe("migrateToLatest: bookmark ブロックの og:image を落とす", () =
   });
 
   it("保存済みの remote な og:image を空にする（既存ノートを開いただけで配信元へ出さない）", () => {
-    const doc = baseDoc(LATEST_DOCUMENT_VERSION, {
+    const doc = baseDoc(BASE_DOCUMENT_VERSION, {
       id: "p1",
       title: "p1",
       blocks: [bookmark("b1", "https://cdn.example.net/og.png")],
@@ -823,7 +824,7 @@ describe("migrateToLatest: bookmark ブロックの og:image を落とす", () =
   });
 
   it("入れ子のブロックも辿る", () => {
-    const doc = baseDoc(LATEST_DOCUMENT_VERSION, {
+    const doc = baseDoc(BASE_DOCUMENT_VERSION, {
       id: "p1",
       title: "p1",
       blocks: [
@@ -846,7 +847,7 @@ describe("migrateToLatest: bookmark ブロックの og:image を落とす", () =
   });
 
   it("version は動かさない（全ユーザーのフルマイグレーションを誘発しない）", () => {
-    const doc = baseDoc(LATEST_DOCUMENT_VERSION, {
+    const doc = baseDoc(BASE_DOCUMENT_VERSION, {
       id: "p1",
       title: "p1",
       blocks: [bookmark("b1", "https://cdn.example.net/og.png")],
@@ -855,11 +856,11 @@ describe("migrateToLatest: bookmark ブロックの og:image を落とす", () =
       knowledgeLinks: [],
     });
     migrateToLatest(doc);
-    expect(doc.version).toBe(LATEST_DOCUMENT_VERSION);
+    expect(doc.version).toBe(BASE_DOCUMENT_VERSION);
   });
 
   it("idempotent（2 回通しても結果が変わらない）", () => {
-    const doc = baseDoc(LATEST_DOCUMENT_VERSION, {
+    const doc = baseDoc(BASE_DOCUMENT_VERSION, {
       id: "p1",
       title: "p1",
       blocks: [bookmark("b1", "https://cdn.example.net/og.png"), bookmark("b3", "")],

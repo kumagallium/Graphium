@@ -6,7 +6,8 @@ import { hasAnyFrame } from "../features/wiki/merge-frame";
 import type { GraphiumFile, GraphiumDocument, WikiKind, WikiMetaSummary } from "../lib/document-types";
 import { getGenerationLanguage } from "../i18n";
 import type { GenerationLanguage } from "../lib/language";
-import { LATEST_DOCUMENT_VERSION, migrateToLatest } from "../lib/document-migration";
+import { migrateToLatest } from "../lib/document-migration";
+import { BASE_DOCUMENT_VERSION, migrateAndStampDocumentVersion, stampDocumentVersion } from "../lib/document-version";
 import { isNewerDocumentVersion } from "../lib/document-version-gate";
 import { clearAppDataFileCache } from "../lib/storage/app-data-file";
 import { getActiveProvider } from "../lib/storage/registry";
@@ -1738,8 +1739,8 @@ export function useFileManager(authenticated: boolean) {
         }
         // 派生先ノートを作成
         const now = new Date().toISOString();
-        let newDoc: GraphiumDocument = {
-          version: LATEST_DOCUMENT_VERSION,
+        let newDoc: GraphiumDocument = stampDocumentVersion({
+          version: BASE_DOCUMENT_VERSION,
           title: `↳ ${derivedTitle}`,
           // 本文の幅は元のノートに従う（設定「新しいノートを A4 の幅で始める」は見ない）
           ...definedBodyWidthFields(sourceBodyWidth),
@@ -1748,7 +1749,7 @@ export function useFileManager(authenticated: boolean) {
           derivedFromBlockId: sourceBlockId,
           createdAt: now,
           modifiedAt: now,
-        };
+        });
         // ドキュメント来歴: 手動派生ノート作成を記録（派生元は EditActivity.used に残す）
         newDoc = await recordRevision(newDoc, null, "human_derivation", {
           sources: newDoc.derivedFromNoteId ? [newDoc.derivedFromNoteId] : undefined,
@@ -1819,8 +1820,8 @@ export function useFileManager(authenticated: boolean) {
           rawSource && !rawSource.startsWith("wiki:") && !rawSource.startsWith("skill:")
             ? rawSource
             : undefined;
-        let newDoc: GraphiumDocument = {
-          version: LATEST_DOCUMENT_VERSION,
+        let newDoc: GraphiumDocument = stampDocumentVersion({
+          version: BASE_DOCUMENT_VERSION,
           title: cleanTitle,
           pages: [{ id: "main", title: cleanTitle, blocks: [], labels: {}, provLinks: [], knowledgeLinks: [] }],
           // 派生元を記録（handleDeriveNote と同じ来歴の張り方）。
@@ -1830,7 +1831,7 @@ export function useFileManager(authenticated: boolean) {
           ...newNoteWidthDocFields(isNewNotesOnA4()),
           createdAt: now,
           modifiedAt: now,
-        };
+        });
         // 派生元ノート ID を EditActivity.used に残す（何から派生したかの Usage）
         newDoc = await recordRevision(newDoc, null, "human_derivation", {
           sources: derivedFromNoteId ? [derivedFromNoteId] : undefined,
@@ -2095,6 +2096,8 @@ export function useFileManager(authenticated: boolean) {
         const model = doc.generatedBy?.model ?? doc.generatedBy?.agent;
         doc = await recordRevision(doc, null, "ai_derivation", { agentLabel: model });
         doc = normalizeTableRowIdentities(doc);
+        // 版 2 の形で組んだ文書に、読み込みと同じ移行をかけてから書く（番号は本文から 6 か 7。D-12）
+        doc = migrateAndStampDocumentVersion(doc);
         const newFileId = await createFile(doc.title, doc);
         const now = new Date().toISOString();
 

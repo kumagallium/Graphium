@@ -7896,12 +7896,16 @@ treated as load-bearing.
   (`local`, `filesystem`, `server-fs`). Optional methods are preferred
   for additive changes.
 - **Pages saved by a newer build.** A page whose `version` is above
-  `LATEST_DOCUMENT_VERSION` is opened read-only and never written back
+  `MAX_DOCUMENT_VERSION` (`src/lib/document-version.ts`) is opened read-only and never written back
   (the providers, the editors, the rebuild paths, sharing and the MCP server
   all check it; `src/lib/document-version-gate.ts`). The app checks the version
   of the note as loaded and the MCP server checks the file on disk; a file
   that a newer build changes after this build opened it is not protected. See
-  DATA_MODEL §8, "Notes saved by a newer build".
+  DATA_MODEL §8, "Notes saved by a newer build". A note is written with
+  `version: 7` only when it contains something added after v0.195.0, worked
+  out from the content on every write (`stampDocumentVersion`); a note with a
+  block type the build does not know opens read-only with "Edit anyway"
+  (DATA_MODEL §8, "Version 7" and "Blocks a build does not know").
 - **IndexedDB stores.** Schema changes require bumping the DB version
   and writing a `onupgradeneeded` migration in `local.ts`.
 - **Tauri commands.** Commands added or renamed in `src-tauri/src/lib.rs`

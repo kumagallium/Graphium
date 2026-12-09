@@ -19,7 +19,7 @@
 //
 // `pnpm test:migration` で全 fixture を順次 migrate し、不変量違反があれば fail。
 // document migration は v1〜v5 の各段（→ 最新 v6）に fixture がある。
-// LATEST_DOCUMENT_VERSION を上げたら、expect の version を上げ、新しい段の
+// BASE_DOCUMENT_VERSION を上げたら、expect の version を上げ、新しい段の
 // fixture（入力 = 1 つ前の version）を足す。上げ忘れると CI の migration ジョブが落ちる。
 // Phase η 以降が INDEX bump fixture を追加していく前提。
 
@@ -27,7 +27,8 @@ import { readFileSync, readdirSync, existsSync, writeFileSync } from "node:fs";
 import { join, dirname, basename } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { migrateToLatest, LATEST_DOCUMENT_VERSION } from "../src/lib/document-migration.ts";
+import { migrateToLatest } from "../src/lib/document-migration.ts";
+import { BASE_DOCUMENT_VERSION } from "../src/lib/document-version.ts";
 import type { GraphiumDocument } from "../src/lib/document-types.ts";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -115,24 +116,24 @@ function evaluateDocument(
     const ok = after.version === expect.version;
     // 最新 version に上がったのに期待値が古いだけなら、移行ではなく fixture の更新漏れ
     const staleExpect =
-      !ok && after.version === LATEST_DOCUMENT_VERSION && expect.version < LATEST_DOCUMENT_VERSION;
+      !ok && after.version === BASE_DOCUMENT_VERSION && expect.version < BASE_DOCUMENT_VERSION;
     checks.push({
       name: "version",
       passed: ok,
       reason: ok ? `version === ${expect.version}` : `expected ${expect.version}, got ${after.version}`,
       hint: staleExpect
-        ? `LATEST_DOCUMENT_VERSION is now ${LATEST_DOCUMENT_VERSION} but some expect files still say ` +
+        ? `BASE_DOCUMENT_VERSION is now ${BASE_DOCUMENT_VERSION} but some expect files still say ` +
           `${expect.version}. Bump "version" in bench/migration/fixtures/document/*.expect.json and add a ` +
-          `fixture whose input is version ${LATEST_DOCUMENT_VERSION - 1} for the new migration step.`
+          `fixture whose input is version ${BASE_DOCUMENT_VERSION - 1} for the new migration step.`
         : undefined,
     });
   } else {
-    // 既定: LATEST_DOCUMENT_VERSION に揃っていること
-    const ok = after.version === LATEST_DOCUMENT_VERSION;
+    // 既定: BASE_DOCUMENT_VERSION に揃っていること
+    const ok = after.version === BASE_DOCUMENT_VERSION;
     checks.push({
       name: "version-latest",
       passed: ok,
-      reason: ok ? `version === ${LATEST_DOCUMENT_VERSION}` : `expected ${LATEST_DOCUMENT_VERSION}, got ${after.version}`,
+      reason: ok ? `version === ${BASE_DOCUMENT_VERSION}` : `expected ${BASE_DOCUMENT_VERSION}, got ${after.version}`,
     });
   }
 

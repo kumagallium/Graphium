@@ -13,7 +13,7 @@
 //   受け口を 1 つだけ持つ（setTemplatePickerCallback と同じ形）。
 
 import type { GraphiumDocument } from "../../lib/document-types";
-import { LATEST_DOCUMENT_VERSION } from "../../lib/document-migration";
+import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "../../lib/document-version";
 import type { StepAttributes } from "../context-label/label-attributes";
 import type { UserTemplateRecord } from "./user-template-store";
 
@@ -25,8 +25,8 @@ export function templateEditDocKey(id: string): string {
 /** 個人テンプレートを、編集画面のエディタに渡す文書に包む（純関数・元のレコードは変えない） */
 export function userTemplateToEditDocument(record: UserTemplateRecord): GraphiumDocument {
   const tpl = record.template;
-  return {
-    version: LATEST_DOCUMENT_VERSION,
+  return stampDocumentVersion({
+    version: BASE_DOCUMENT_VERSION,
     title: record.title,
     pages: [
       {
@@ -42,7 +42,7 @@ export function userTemplateToEditDocument(record: UserTemplateRecord): Graphium
     ],
     createdAt: record.createdAt,
     modifiedAt: record.updatedAt,
-  };
+  });
 }
 
 /** 連動属性（ページに保存されないので、レコードから別に渡してエディタのストアへ戻す） */
