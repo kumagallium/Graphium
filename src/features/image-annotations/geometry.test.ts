@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
 import {
+  nextShapeFill,
+  nextTextBox,
+  textColorOnBox,
   sanitizeAnnotations,
   moveAnnotation,
   moveArrowEnd,
@@ -81,15 +84,29 @@ describe("sanitizeAnnotations", () => {
     expect(sanitizeAnnotations(input).map((a) => a.id)).toEqual(sanitizeAnnotations(input).map((a) => a.id));
     expect(new Set(sanitizeAnnotations(input).map((a) => a.id)).size).toBe(3);
   });
-  it("塗りは tint だけを残し、知らない値は枠だけ", () => {
+  it("塗りは tint / solid だけを残し、知らない値は枠だけ", () => {
     const r = sanitizeAnnotations([
       { kind: "rect", x: 0, y: 0, w: 0.2, h: 0.2, fill: "tint" },
       { kind: "ellipse", x: 0, y: 0, w: 0.2, h: 0.2, fill: "url(#x)" },
       { kind: "arrow", x1: 0, y1: 0, x2: 1, y2: 1, fill: "tint" },
+      { kind: "rect", x: 0, y: 0, w: 0.2, h: 0.2, fill: "solid" },
     ]);
     expect(r[0]).toMatchObject({ fill: "tint" });
     expect("fill" in r[1]).toBe(false);
     expect("fill" in r[2]).toBe(false);
+    expect(r[3]).toMatchObject({ fill: "solid" });
+  });
+  it("文字の背景は white / black だけを残す", () => {
+    const r = sanitizeAnnotations([
+      { kind: "text", x: 0, y: 0, text: "Al K", box: "white" },
+      { kind: "text", x: 0, y: 0, text: "Ti L", box: "black" },
+      { kind: "text", x: 0, y: 0, text: "x", box: "red" },
+      { kind: "rect", x: 0, y: 0, w: 0.2, h: 0.2, box: "white" },
+    ]);
+    expect(r[0]).toMatchObject({ box: "white" });
+    expect(r[1]).toMatchObject({ box: "black" });
+    expect("box" in r[2]).toBe(false);
+    expect("box" in r[3]).toBe(false);
   });
   it("w/h が負なら正規化し、id の重複は振り直す", () => {
     const r = sanitizeAnnotations([
@@ -101,6 +118,31 @@ describe("sanitizeAnnotations", () => {
     expect(r[0].w).toBeCloseTo(0.2);
     expect(r[0].h).toBeCloseTo(0.1);
     expect(r[0].id).not.toBe(r[1].id);
+  });
+});
+
+describe("塗り・文字の背景の切り替え", () => {
+  it("塗りは 枠だけ → 薄く → 塗りつぶし → 枠だけ", () => {
+    expect(nextShapeFill(undefined)).toBe("tint");
+    expect(nextShapeFill("none")).toBe("tint");
+    expect(nextShapeFill("tint")).toBe("solid");
+    expect(nextShapeFill("solid")).toBe("none");
+  });
+  it("文字の背景は なし → 白 → 黒 → なし", () => {
+    expect(nextTextBox(undefined)).toBe("white");
+    expect(nextTextBox("white")).toBe("black");
+    expect(nextTextBox("black")).toBeUndefined();
+  });
+  it("箱と同じ色の文字は反対の色にし、ほかはそのまま", () => {
+    expect(textColorOnBox("white", "white")).toBe("black");
+    expect(textColorOnBox("black", "black")).toBe("white");
+    expect(textColorOnBox("black", "white")).toBe("black");
+    expect(textColorOnBox("vermillion", "black")).toBe("vermillion");
+    expect(textColorOnBox("white", undefined)).toBe("white");
+  });
+  it("塗りつぶした図形も内側で当たる", () => {
+    const r: ShapeAnnotation = { id: "r", color: "black", kind: "rect", x: 0.2, y: 0.2, w: 0.6, h: 0.6, fill: "solid" };
+    expect(hitTest(r, 0.5, 0.5, 1000, 600)).toBe(true);
   });
 });
 

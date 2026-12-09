@@ -26,6 +26,11 @@ import {
   moveAnnotation,
   moveArrowEnd,
   newAnnotationId,
+  nextShapeFill,
+  nextTextBox,
+  textColorOnBox,
+  TEXT_BOX_PAD_X,
+  TEXT_BOX_PAD_Y,
   pickTopmost,
   rectFromPoints,
   resizeShape,
@@ -41,7 +46,9 @@ import type {
   ArrowAnnotation,
   ImageAnnotation,
   ShapeAnnotation,
+  ShapeFill,
   TextAnnotation,
+  TextBox,
 } from "./types";
 
 // 注釈の色。論文の図にそのまま使えるよう、色覚の多様性に配慮した Okabe–Ito の配色から選ぶ
@@ -94,6 +101,7 @@ type TextEdit = {
   value: string;
   color: AnnotationColor;
   size: TextAnnotation["size"];
+  box?: TextBox;
 };
 
 export function ImageAnnotationLayer({
@@ -114,8 +122,9 @@ export function ImageAnnotationLayer({
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [tool, setTool] = useState<AnnotationTool>("select");
   const [color, setColor] = useState<AnnotationColor>(DEFAULT_ANNOTATION_COLOR);
-  // 次に作る四角・円を薄く塗るか（色と同じく、選択中の図形にも効く）
-  const [tint, setTint] = useState(false);
+  // 次に作る四角・円の塗りと、次に置く文字の背景（色と同じく、選択中の要素にも効く）
+  const [shapeFill, setShapeFill] = useState<ShapeFill>("none");
+  const [textBox, setTextBox] = useState<TextBox | undefined>(undefined);
   const [selectedId, setSelectedId] = useState<string | null>(defaultSelectedId ?? null);
   const [draft, setDraft] = useState<ImageAnnotation | null>(null);
   const [textEdit, setTextEditState] = useState<TextEdit | null>(null);
@@ -186,7 +195,10 @@ export function ImageAnnotationLayer({
     } else if (value.trim() !== "" && items.length < MAX_ANNOTATIONS) {
       // 上限は読み込みの関所（sanitizeAnnotations）と同じ。超えて作ると次に開いたときに黙って消える
       const id = newAnnotationId();
-      emit([...items, { id, kind: "text", x: te.x, y: te.y, text: value, size: te.size, color: te.color }]);
+      emit([
+        ...items,
+        { id, kind: "text", x: te.x, y: te.y, text: value, size: te.size, color: te.color, ...(te.box ? { box: te.box } : {}) },
+      ]);
       setSelectedId(id);
     }
     setTool("select");
@@ -227,7 +239,7 @@ export function ImageAnnotationLayer({
     if (tool === "text") {
       e.preventDefault();
       setSelectedId(null);
-      setTextEdit({ id: null, x: p.x, y: p.y, value: "", color, size: "m" });
+      setTextEdit({ id: null, x: p.x, y: p.y, value: "", color, size: "m", box: textBox });
       return;
     }
     if (tool === "arrow" || tool === "rect" || tool === "ellipse") {
@@ -239,7 +251,7 @@ export function ImageAnnotationLayer({
       setDraft(
         tool === "arrow"
           ? { id, color, kind: "arrow", x1: p.x, y1: p.y, x2: p.x, y2: p.y }
-          : { id, color, kind: tool, x: p.x, y: p.y, w: 0, h: 0, ...(tint ? { fill: "tint" as const } : {}) },
+          : { id, color, kind: tool, x: p.x, y: p.y, w: 0, h: 0, ...(shapeFill !== "none" ? { fill: shapeFill } : {}) },
       );
       return;
     }
@@ -303,7 +315,7 @@ export function ImageAnnotationLayer({
     const hit = pickTopmost(items, p.x, p.y, size.w, size.h);
     if (hit?.kind === "text") {
       setSelectedId(hit.id);
-      setTextEdit({ id: hit.id, x: hit.x, y: hit.y, value: hit.text, color: hit.color, size: hit.size });
+      setTextEdit({ id: hit.id, x: hit.x, y: hit.y, value: hit.text, color: hit.color, size: hit.size, box: hit.box });
     }
   };
 
@@ -329,17 +341,44 @@ export function ImageAnnotationLayer({
     if (selected) replaceItem({ ...selected, color: c });
   };
 
-  // 塗りボタン: 選択中の四角・円の塗りを切り替え、次に作る四角・円にも効く
+  // 塗りボタン。四角・円には塗り（枠だけ → 薄く → 塗りつぶし）、文字には背景の箱（なし → 白 → 黒）。
+  // 選択中の要素があればそれを切り替え、次に作る要素にも効く（色ボタンと同じ）。
+  // どちらに効くかは、選択中の要素 → 持っている道具の順で決める
   const selectedShape = selected && (selected.kind === "rect" || selected.kind === "ellipse") ? selected : null;
-  const activeTint = selectedShape ? selectedShape.fill === "tint" : tint;
-  const toggleTint = () => {
-    const next = !activeTint;
-    setTint(next);
-    if (selectedShape) {
-      const { fill: _fill, ...rest } = selectedShape;
-      replaceItem(next ? { ...rest, fill: "tint" } : rest);
+  const selectedText = selected && selected.kind === "text" ? selected : null;
+  const fillTarget: "shape" | "text" | null = selected
+    ? selectedShape
+      ? "shape"
+      : selectedText
+        ? "text"
+        : null
+    : tool === "text"
+      ? "text"
+      : "shape";
+  const activeFill: ShapeFill = selectedShape ? (selectedShape.fill ?? "none") : shapeFill;
+  const activeBox: TextBox | undefined = selectedText ? selectedText.box : textBox;
+  const cycleFill = () => {
+    if (fillTarget === "shape") {
+      const next = nextShapeFill(activeFill);
+      setShapeFill(next);
+      if (selectedShape) {
+        const { fill: _fill, ...rest } = selectedShape;
+        replaceItem(next === "none" ? rest : { ...rest, fill: next });
+      }
+    } else if (fillTarget === "text") {
+      const next = nextTextBox(activeBox);
+      setTextBox(next);
+      if (selectedText) {
+        const { box: _box, ...rest } = selectedText;
+        replaceItem(next ? { ...rest, box: next } : rest);
+      }
     }
   };
+  const fillLabel =
+    fillTarget === "text"
+      ? t(`imageAnnotations.textBox.${activeBox ?? "none"}`)
+      : t(`imageAnnotations.fill.${activeFill}`);
+  const fillPressed = fillTarget === "text" ? activeBox !== undefined : activeFill !== "none";
 
   const deleteSelected = () => {
     if (!selected) return;
@@ -430,29 +469,22 @@ export function ImageAnnotationLayer({
           })}
           <button
             type="button"
-            aria-label={t("imageAnnotations.tint")}
-            title={t("imageAnnotations.tint")}
-            aria-pressed={activeTint}
-            // 文字・矢印を選んでいる間は塗りが無いので押せない
-            disabled={!!selected && !selectedShape}
-            onClick={toggleTint}
+            aria-label={fillLabel}
+            title={fillLabel}
+            aria-pressed={fillPressed}
+            // 矢印には塗りも背景も無いので押せない
+            disabled={fillTarget === null}
+            onClick={cycleFill}
             className={`inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors hover:bg-surface-hover disabled:opacity-40 disabled:hover:bg-transparent ${
-              activeTint ? "bg-accent" : ""
+              fillPressed ? "bg-accent" : ""
             }`}
           >
-            {/* 今の色の枠と薄い塗りで、押すとどうなるかをそのまま見せる */}
-            <span
-              className="block h-4 w-4 rounded-[3px] border-[1.5px]"
-              style={
-                // 白はツールバーの地と同じで見えないので、灰色の枠と影の色で見せる
-                activeColor === "white"
-                  ? { borderColor: "rgba(0,0,0,0.45)", background: "rgba(0,0,0,0.12)" }
-                  : {
-                      borderColor: PALETTE[activeColor].fill,
-                      background: `color-mix(in srgb, ${PALETTE[activeColor].fill} ${Math.round(TINT_OPACITY * 100)}%, transparent)`,
-                    }
-              }
-            />
+            {/* 今の状態をそのまま見せる（図形: 今の色の枠と塗り／文字: 箱と文字） */}
+            {fillTarget === "text" ? (
+              <TextBoxSwatch color={activeColor} box={activeBox} />
+            ) : (
+              <FillSwatch color={activeColor} fill={activeFill} />
+            )}
           </button>
           <span className="mx-1 h-5 w-px bg-border" aria-hidden />
           <button
@@ -529,30 +561,91 @@ export function ImageAnnotationLayer({
 
 // ── 描画 ──
 
-function AnnotationShape({ a, w, h }: { a: ImageAnnotation; w: number; h: number }) {
-  const { fill } = PALETTE[a.color];
-  const sw = strokePx(w);
-  if (a.kind === "text") {
-    const fs = textFontPx(a.size, w);
-    const lines = a.text.split("\n");
-    return (
+/** 文字。背景の箱があるときは、描いた文字の実寸（getBBox）に合わせて箱を敷く */
+function TextShape({ a, w, h }: { a: TextAnnotation; w: number; h: number }) {
+  const ref = useRef<SVGTextElement>(null);
+  const [measured, setMeasured] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const fs = textFontPx(a.size, w);
+  const lines = a.text.split("\n");
+  useLayoutEffect(() => {
+    if (!a.box) return;
+    try {
+      const b = ref.current?.getBBox();
+      if (!b) return;
+      setMeasured((prev) =>
+        prev && prev.x === b.x && prev.y === b.y && prev.w === b.width && prev.h === b.height
+          ? prev
+          : { x: b.x, y: b.y, w: b.width, h: b.height },
+      );
+    } catch {
+      // getBBox が無い環境（テスト等）では概算の箱を使う
+    }
+  }, [a.box, a.text, a.size, a.x, a.y, w, h]);
+  const color = PALETTE[textColorOnBox(a.color, a.box)].fill;
+  let boxRect: { x: number; y: number; w: number; h: number } | null = null;
+  if (a.box) {
+    const b = measured ?? textBoxPx(a, w, h);
+    const px = fs * TEXT_BOX_PAD_X;
+    const py = fs * TEXT_BOX_PAD_Y;
+    boxRect = { x: b.x - px, y: b.y - py, w: b.w + px * 2, h: b.h + py * 2 };
+  }
+  return (
+    <g>
+      {boxRect && a.box && (
+        <rect x={boxRect.x} y={boxRect.y} width={boxRect.w} height={boxRect.h} fill={PALETTE[a.box].fill} />
+      )}
       <text
+        ref={ref}
         x={a.x * w}
         y={a.y * h}
         fontSize={fs}
         fontWeight={500}
-        fill={fill}
+        fill={color}
         dominantBaseline="text-before-edge"
         style={{ fontFamily: "inherit" }}
       >
         {lines.map((line, i) => (
           <tspan key={i} x={a.x * w} dy={i === 0 ? 0 : fs * 1.25}>
-            {line === "" ? "​" : line}
+            {line === "" ? "\u200b" : line}
           </tspan>
         ))}
       </text>
-    );
-  }
+    </g>
+  );
+}
+
+/** 塗りボタンの見本（図形）。白はツールバーの地と同じなので灰色で見せる */
+function FillSwatch({ color, fill }: { color: AnnotationColor; fill: ShapeFill }) {
+  const c = color === "white" ? "rgba(0,0,0,0.45)" : PALETTE[color].fill;
+  const background =
+    fill === "solid"
+      ? c
+      : fill === "tint"
+        ? color === "white"
+          ? "rgba(0,0,0,0.12)"
+          : `color-mix(in srgb, ${c} ${Math.round(TINT_OPACITY * 100)}%, transparent)`
+        : "transparent";
+  return <span className="block h-4 w-4 rounded-[3px] border-[1.5px]" style={{ borderColor: c, background }} />;
+}
+
+/** 塗りボタンの見本（文字）。箱の色と、その上の文字の色で見せる */
+function TextBoxSwatch({ color, box }: { color: AnnotationColor; box: TextBox | undefined }) {
+  const text = PALETTE[textColorOnBox(color, box)].fill;
+  return (
+    <span
+      className="flex h-4 w-5 items-center justify-center border border-black/30 text-[11px] font-medium leading-none"
+      style={{ background: box ? PALETTE[box].fill : "transparent", color: !box && color === "white" ? "rgba(0,0,0,0.55)" : text }}
+      aria-hidden
+    >
+      A
+    </span>
+  );
+}
+
+function AnnotationShape({ a, w, h }: { a: ImageAnnotation; w: number; h: number }) {
+  const { fill } = PALETTE[a.color];
+  const sw = strokePx(w);
+  if (a.kind === "text") return <TextShape a={a} w={w} h={h} />;
   if (a.kind === "arrow") {
     const x1 = a.x1 * w;
     const y1 = a.y1 * h;
@@ -581,11 +674,13 @@ function AnnotationShape({ a, w, h }: { a: ImageAnnotation; w: number; h: number
   const y = a.y * h;
   const rw = a.w * w;
   const rh = a.h * h;
-  // 薄い塗りは枠と同じ色。下の画像が透けるので、データを隠さない
+  // 塗りは枠と同じ色。薄い塗りは下の画像が透けるので、データを隠さない
   const common =
     a.fill === "tint"
       ? { fill, fillOpacity: TINT_OPACITY }
-      : { fill: "none" as const };
+      : a.fill === "solid"
+        ? { fill }
+        : { fill: "none" as const };
   return a.kind === "rect" ? (
     <g>
       <rect x={x} y={y} width={rw} height={rh} {...common} stroke={fill} strokeWidth={sw} />
@@ -663,10 +758,14 @@ function TextInput({
     ref.current?.focus();
     ref.current?.select();
   }, []);
-  const { fill } = PALETTE[edit.color];
+  const { fill } = PALETTE[textColorOnBox(edit.color, edit.box)];
   const fs = textFontPx(edit.size, w);
-  // 白い文字だけは暗い下地、ほかは明るい下地で、入力中の文字を読めるようにする
-  const haloBg = edit.color === "white" ? "rgba(0,0,0,0.55)" : "rgba(255,255,255,0.85)";
+  // 箱があればその色、無ければ白い文字だけ暗い下地・ほかは明るい下地で、入力中の文字を読めるようにする
+  const haloBg = edit.box
+    ? PALETTE[edit.box].fill
+    : edit.color === "white"
+      ? "rgba(0,0,0,0.55)"
+      : "rgba(255,255,255,0.85)";
   return (
     <input
       ref={ref}

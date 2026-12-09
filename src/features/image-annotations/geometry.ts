@@ -6,7 +6,9 @@ import type {
   ArrowAnnotation,
   ImageAnnotation,
   ShapeAnnotation,
+  ShapeFill,
   TextAnnotation,
+  TextBox,
 } from "./types";
 
 export const ANNOTATION_COLORS: AnnotationColor[] = ["vermillion", "orange", "blue", "green", "black", "white"];
@@ -94,7 +96,8 @@ export function sanitizeAnnotations(input: unknown): ImageAnnotation[] {
         // 空白・改行だけの文字は見えないので捨てる
         if (text.trim().length === 0) continue;
         const size = r.size === "s" || r.size === "l" ? r.size : "m";
-        out.push({ id, color, kind: "text", x: clamp01(x), y: clamp01(y), text, size });
+        const box = r.box === "white" || r.box === "black" ? r.box : undefined;
+        out.push({ id, color, kind: "text", x: clamp01(x), y: clamp01(y), text, size, ...(box ? { box } : {}) });
       } else if (r.kind === "arrow") {
         const x1 = num(r.x1);
         const y1 = num(r.y1);
@@ -133,8 +136,8 @@ export function sanitizeAnnotations(input: unknown): ImageAnnotation[] {
           y: y0,
           w: x1 - x0,
           h: y1 - y0,
-          // 知らない値は枠だけ。"tint" のときだけ持つ（保存の形を変えない）
-          ...(r.fill === "tint" ? { fill: "tint" as const } : {}),
+          // 知らない値は枠だけ。塗るときだけ持つ（保存の形を変えない）
+          ...(r.fill === "tint" || r.fill === "solid" ? { fill: r.fill } : {}),
         });
       } else {
         continue;
@@ -146,6 +149,35 @@ export function sanitizeAnnotations(input: unknown): ImageAnnotation[] {
   }
   return out;
 }
+
+/** 塗った図形か（内側も当たりにする） */
+export function isFilled(a: ShapeAnnotation): boolean {
+  return a.fill === "tint" || a.fill === "solid";
+}
+
+/** 塗りボタンを押したときの次の塗り: 枠だけ → 薄く → 塗りつぶし → 枠だけ */
+export function nextShapeFill(f: ShapeFill | undefined): ShapeFill {
+  return f === "tint" ? "solid" : f === "solid" ? "none" : "tint";
+}
+
+/** 文字の背景ボタンを押したときの次の背景: なし → 白 → 黒 → なし */
+export function nextTextBox(b: TextBox | undefined): TextBox | undefined {
+  return b === undefined ? "white" : b === "white" ? "black" : undefined;
+}
+
+/**
+ * 箱の上で実際に使う文字の色。箱と同じ色の文字は見えないので、反対の色にする
+ * （白い箱に白い文字 → 黒、黒い箱に黒い文字 → 白）。
+ */
+export function textColorOnBox(color: AnnotationColor, box: TextBox | undefined): AnnotationColor {
+  if (box === "white" && color === "white") return "black";
+  if (box === "black" && color === "black") return "white";
+  return color;
+}
+
+/** 文字の背景の箱の余白（文字の大きさに対する比率） */
+export const TEXT_BOX_PAD_X = 0.3;
+export const TEXT_BOX_PAD_Y = 0.12;
 
 /** 図形が小さすぎる（ドラッグが短い）か */
 export function isTooSmall(a: ImageAnnotation, minSize = MIN_SHAPE_SIZE): boolean {
@@ -279,7 +311,7 @@ export function hitTest(a: ImageAnnotation, px: number, py: number, width: numbe
     const inOuter = X >= x - tol && X <= x + w + tol && Y >= y - tol && Y <= y + h + tol;
     const inInner = X > x + tol && X < x + w - tol && Y > y + tol && Y < y + h - tol;
     // 塗った四角は内側も当たり（見えている面を押して選べる）
-    return a.fill === "tint" ? inOuter : inOuter && !inInner;
+    return isFilled(a) ? inOuter : inOuter && !inInner;
   }
   // 楕円: 正規化した半径が 1 の近傍かで縁を判定
   const rx = w / 2;
@@ -289,7 +321,7 @@ export function hitTest(a: ImageAnnotation, px: number, py: number, width: numbe
   const ny = (Y - (y + ry)) / ry;
   const d = Math.hypot(nx, ny);
   const edgeTol = tol / Math.min(rx, ry);
-  if (a.fill === "tint") return d <= 1 + edgeTol;
+  if (isFilled(a)) return d <= 1 + edgeTol;
   return Math.abs(d - 1) <= edgeTol;
 }
 
