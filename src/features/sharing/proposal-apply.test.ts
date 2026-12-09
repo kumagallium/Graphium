@@ -656,3 +656,35 @@ describe("collectAdoptedProposals", () => {
     expect(collectAdoptedProposals(null)).toEqual([]);
   });
 });
+
+// ──────────────────────────────────────────────
+// カスタムブロックの「表を渡す」の選び（htmlTables）
+// ──────────────────────────────────────────────
+
+describe("applyProposalChanges — htmlTables", () => {
+  const mcp = (id: string, htmlTables: string, extra: Record<string, any> = {}): any => ({
+    id,
+    type: "mcpApp",
+    props: { source: "html", htmlFileId: "f1", htmlTables, ...extra },
+    children: [],
+  });
+
+  it("提案の側が持ち込んだ選びは取り込まず、手元の値を保つ", () => {
+    const mine = makeDoc("n", [mcp("m1", "", { tool: "古" })]);
+    const theirs = makeDoc("n", [mcp("m1", '{"v":1,"noteId":"n1","sha":"s","ids":["t1"]}', { tool: "新" })]);
+    const diff = diffOf(mine, theirs);
+    const result = applyProposalChanges({ mine, theirs, diff, selected: new Set([idOf(diff, "m1")]) });
+    const block = result.doc.pages[0].blocks.find((b: any) => b.id === "m1") as any;
+    expect(block.props.tool).toBe("新");
+    expect(block.props.htmlTables).toBe("");
+  });
+
+  it("提案で新しく入ったブロックの選びは空にする", () => {
+    const mine = makeDoc("n", [para("a", "x")]);
+    const theirs = makeDoc("n", [para("a", "x"), mcp("m2", '{"v":1,"noteId":"n1","sha":"s","ids":["t1"]}')]);
+    const diff = diffOf(mine, theirs);
+    const result = applyProposalChanges({ mine, theirs, diff, selected: new Set([idOf(diff, "m2")]) });
+    const block = result.doc.pages[0].blocks.find((b: any) => b.id === "m2") as any;
+    expect(block.props.htmlTables).toBe("");
+  });
+});

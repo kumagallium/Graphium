@@ -6,7 +6,7 @@
 
 import { describe, it, expect } from "vitest";
 import { zipSync, strToU8 } from "fflate";
-import { readXlsx } from "./xlsx";
+import { parseSharedStrings, readXlsx } from "./xlsx";
 
 const NS_MAIN = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"';
 const NS_R = 'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
@@ -410,3 +410,15 @@ describe("readXlsx", () => {
     expect(sheet.cells[0]).toEqual(["1", "2", "3", "9"]);
   }, 30_000);
 });
+
+describe("共有文字列のふりがな", () => {
+  it("ふりがな（rPh）は本文に混ぜない（日本語の見出しが「試料名シリョウメイ」にならない）", () => {
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<sst ${NS_MAIN} count="2" uniqueCount="2">
+  <si><t>試料名</t><rPh sb="0" eb="3"><t>シリョウメイ</t></rPh><phoneticPr fontId="1"/></si>
+  <si><r><t>測定</t></r><r><t>厚さ</t></r><rPh sb="0" eb="2"><t>ソクテイ</t></rPh></si>
+</sst>`;
+    expect(parseSharedStrings(xml, new DOMParser())).toEqual(["試料名", "測定厚さ"]);
+  });
+});
+

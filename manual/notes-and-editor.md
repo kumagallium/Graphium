@@ -289,6 +289,18 @@ water / flour * 100
 
 `col("table", "column")[2]` also reads one value — the second data row — but the number points at a position, which changes when rows move.
 
+### Averaging repeated measurements row by row <Badge type="tip" text="Added in v0.212.0 (2026-12-09)" /> {#averaging-repeated-measurements}
+
+When you measure the same sample five times and keep the readings side by side (columns Reading 1 to Reading 5), `rowmean` averages each row — the same as copying Excel's `=AVERAGE(C3:G3)` down the column.
+
+```
+thickness = rowmean(col("Density", "Thickness 1"), col("Density", "Thickness 2"), col("Density", "Thickness 3"))
+```
+
+- Blank cells are skipped: a row with two readings out of five is the mean of those two
+- `rowsum` gives the sum of each row
+- A cell holding two numbers run together, such as `3.9383.933`, is not read as a number (reading just the first part would calculate with the wrong value)
+
 ### Lining up measurements taken at different points <Badge type="tip" text="Added in v0.72.0 (2026-09-11)" /> {#fitting-a-curve}
 
 Two instruments rarely sample a specimen at the same points. In thermoelectrics, thermal conductivity comes from a laser flash rig and the Seebeck coefficient and electrical conductivity from another, so their temperatures do not line up — and *ZT* needs all three at the same temperature. The usual answer is to fit one quantity as a polynomial and read it back at the other's temperatures.
@@ -375,9 +387,21 @@ Type `/` and choose **Custom block**. Right after you place it, you choose how t
 - **The calculation happens inside the panel.** When you change a value, **Keep this result** appears in the block's header (the row with the block's name above the panel <Badge type="tip" text="Added in v0.209.0 (2026-12-08)" />). Only when you press it are the input and result kept in the note. When you open the note again, the panel starts from the kept input
 - **A kept result can be used in the note.** The round icon in the header (**Add the table to the note**) places it under the block as an ordinary table (the same as [Using the result in the note](#using-the-result))
 - **You can tell when the HTML has changed.** If the material differs from the HTML used when the result was kept, a small amber label in the header says "The HTML has changed since the result was kept"
-- **It can't reach the network.** The HTML runs in the same isolated frame as a tool's panel: it can't load outside files or send anything out
+- **Outside connections are blocked.** The HTML runs in the same isolated frame as a tool's panel, and the usual routes out (loading files, images, forms, requests) are closed. This cannot be made complete, so none of your data is passed to it unless you pass tables (below)
 - **It takes on Graphium's look.** <Badge type="tip" text="Added in v0.209.0 (2026-12-08)" /> Text inputs, selects, buttons and headings you have not styled are shown in Graphium's colors and fonts. Tables get the look only inside `gb-result` or with `class="gb-table"`. Styles you write yourself win. The classes you can use are `gb-row` (a row of label, input and unit), `gb-result` (a box for the result), `gb-note` (a small note), `gb-table` (a table) and `gb-primary` (the main button; put it on a `button`). For colors use `var(--gb-fg)`, `var(--gb-muted)`, `var(--gb-border)`, `var(--gb-surface)` or `var(--gb-accent)`, and `var(--gb-warn)` or `var(--gb-danger)` for a warning or an error. The HTML itself is not changed: the look is added only when the block is drawn, using the theme at that moment (after you switch the color mode, reopen the block)
 - **In someone else's note in a shared folder**, **Open** appears first, and the HTML does not run until you press it. You can't keep a result there
+
+#### Passing tables to the HTML {#pass-tables}
+
+You can hand the tables in the same note to your own HTML, for example to plot or total a table you already have.
+
+- **How to choose**: if the HTML takes tables, the block's header has a round **Pass tables** icon (it does not appear for an HTML that does not use tables). Press it and tick up to 3 tables of this note in the small window; only the tables you tick are passed. The tables passed are shown as chips in a row under the block's name, with **x** to take one off and a dotted **+ Table** to add one (it disappears at 3). If a ticked table is gone from the note, an amber **Table not found** chip is shown. In a note you can't edit, the chips are shown without **x** and **+**. Close the small window with Esc or by clicking outside it
+- **Pass tables only to an HTML you have checked.** A malicious HTML can send the contents of a table out of the block a little at a time, by routes that Graphium cannot close. If you pass no tables, there is no data of yours for it to send; passing tables is the exception to what is described above
+- **The HTML only reads them.** When you change a table, the HTML receives the new contents a moment later. Nothing is written back to the note, and **Keep this result** does not save the tables themselves (`graphiumTables`). Values the HTML writes into its result are kept
+- **Limits**: up to 2,000 rows, 50 columns and 1,000 characters per cell for each table. A table that is cut is marked as such for the HTML
+- **While tables are passed, the screen can't open links.** The block says "While tables are passed, this screen can't open links." This only closes the link route; it does not make passing tables safe for an HTML you have not checked
+- **The choice belongs to this note and this HTML.** Copying a shared note, using a template, switching to another version of the HTML, adopting an AI draft or rewriting the material all clear it: nothing is passed until you choose again. In someone else's note, no table is passed. If you take away the last table, the screen is opened again from scratch
+- **Writing the HTML**: the tables arrive in `params.arguments.graphiumTables` of `ui/notifications/tool-input` as `[{ name, columns, rows }]` (every cell is a string). The notification can arrive more than once, so draw from the latest, and show something sensible when there are no tables. An AI asked to make the block knows this
 
 #### Asking AI to make one <Badge type="tip" text="Added in v0.204.0 (2026-12-08)" /> {#ask-ai-for-a-custom-block}
 

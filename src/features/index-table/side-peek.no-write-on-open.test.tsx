@@ -381,7 +381,10 @@ describe("SidePeek: no-write-on-open", () => {
     await typeInPeek("changed");
     expect(container.textContent).toContain("Unsaved");
     await pressSave(container);
-    expect(storage.saves).toHaveLength(1);
+    // 書き込みは版を刻む（crypto.subtle.digest で本文のハッシュを取る）のを待ってから行う。
+    // digest はマイクロタスクでなく本物の非同期なので、負荷しだいで pressSave の待ちより遅れる。
+    // 書き込みが来るまで待つ（他のテストと同じ）
+    await waitFor(() => expect(storage.saves).toHaveLength(1));
   });
 
   it("アプリの外で作られた表入りのノートも、本文を変えれば書き込む。表は直した形で入る", async () => {

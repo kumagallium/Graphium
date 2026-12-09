@@ -2296,6 +2296,7 @@ type McpAppProps = {
   source?: string;         // "" (default) or "server": an MCP server's tool; "html": your own HTML kept as a material
   htmlFileId?: string;     // fileId of a self-made HTML kept as a material; "" (default) when none
   htmlSha256?: string;     // SHA-256 of the HTML when the result was kept; "" (default) when none
+  htmlTables?: string;     // JSON string {"v":1,"noteId","sha","ids":[blockId,…]}: the tables of the same note passed to the HTML, at most 3; "" (default) passes nothing
   aiFill?: string;         // JSON string of the "Ask AI" record; "" (default) when the input was not filled by AI
 };
 
@@ -2314,6 +2315,20 @@ type McpAppAiFill = {
 nested more than 8 levels deep; the
 record is shown only as one line of text under the panel's header and never changes
 how the panel is drawn.
+
+`htmlTables` (optional) holds only the ids of the table blocks (`table` / `dataTable`) the user picked
+in the block's header, never their contents; the contents are read from the note each time and handed
+to the HTML (ARCHITECTURE.md §3.1). The choice is bound to *this note and this HTML*: `noteId` must equal
+the id of the note that is open, and `sha` must equal the SHA-256 computed from the HTML text actually
+loaded into the frame (not the `htmlSha256` prop). Otherwise — an old-style bare array, a broken value, a
+different note (a copy from a shared note, a template inserted, a duplicate), or a different HTML (another
+shelf version, an AI draft adopted, the material rewritten) — it counts as "nothing chosen" and nothing is
+passed; the user chooses again and the new `noteId` / `sha` are saved. A duplicate, or a fourth id, is
+dropped on reading; an id that is no longer in the note passes nothing. Copying a shared note and adopting
+a change proposal also reset or keep the local value of `htmlTables` (it is never taken from the other side).
+Where no note id is available (a template preview, the shared view) the choice is never valid. A block
+that is given tables can still leak them through channels the sandbox's CSP does not stop (see
+ARCHITECTURE.md §3.1), so tables should be passed only to an HTML the user has checked.
 
 No HTML is stored; the panel is read from the server each time it is drawn,
 so it shows only while that server is registered and on. The block may come

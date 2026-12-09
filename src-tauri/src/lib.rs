@@ -6809,6 +6809,7 @@ pub fn run() {
             let help_menu = SubmenuBuilder::new(app, "Help")
                 .text("ask-how-to", "Ask How to Use Graphium")
                 .text("open-manual", "User Manual")
+                .text("send-feedback", "Send Feedback…")
                 .separator()
                 .text("about", "About Graphium")
                 .text("release-notes", "Release Notes")
@@ -6831,7 +6832,7 @@ pub fn run() {
                 match id {
                     "new-note" | "new-memo" | "voice-writing" | "export-pdf" | "export-prov" | "toggle-graph"
                     | "toggle-chat" | "about" | "release-notes" | "restart-backend" | "ask-how-to"
-                    | "open-manual" => {
+                    | "open-manual" | "send-feedback" => {
                         // フロントエンドにイベントを送信
                         let _ = window.emit("menu-action", id);
                     }
