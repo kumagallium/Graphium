@@ -529,3 +529,17 @@ describe("parseNumeric（素の数値の近道と一般経路が同じ結果）"
     expect(parseNumeric("1e999")).toBeNull();
   });
 });
+
+describe("parseNumeric: 数の直後に小数点＋数字が続くセル", () => {
+  it("2 つの値を 1 セルに書いた・日付・版番号は数として読まない（先頭だけ読まない）", () => {
+    expect(parseNumeric("3.9383.933")).toBeNull();
+    expect(parseNumeric("2012.9.10")).toBeNull();
+    expect(parseNumeric("1.2.3")).toBeNull();
+  });
+  it("単位付き・分数のような書き方は今までどおり先頭の数を読む", () => {
+    expect(parseNumeric("36.5℃")).toBe(36.5);
+    expect(parseNumeric("6/10")).toBe(6);
+    expect(parseNumeric("5 g")).toBe(5);
+    expect(parseNumeric("3.")).toBe(3);
+  });
+});

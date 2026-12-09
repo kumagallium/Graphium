@@ -541,6 +541,16 @@ talks to LLM and embedding backends.
   that one cell, with its own unit when the column's units are mixed. Unlike
   `col(...)[n]`, it keeps pointing at the same cell when rows are added or
   reordered.
+- `rowmean(col1, col2, …)` / `rowsum(…)` combine several columns row by
+  row, skipping blank cells (Excel's `AVERAGE(C3:G3)` copied down a
+  column). Cells are read as numbers by the shared `parseNumeric`, which
+  refuses a number followed by a decimal point and a digit (`3.9383.933`,
+  `2012.9.10`): reading only the leading part silently gave a wrong value.
+- Common unit spellings are accepted rather than refused: `Ohm` (with SI
+  prefixes, `kOhm`) is registered as an alias of mathjs's `ohm`, and before
+  parsing, each line's `Ω`, `℃` / `°C` and `µ` / `μ` before a letter become
+  `ohm`, `degC` and `u` outside string literals (table and column names are
+  left alone). These symbols cannot be mathjs unit names.
 - On top of mathjs, `src/blocks/calc/fit.ts` adds `polyfit` / `polyval` /
   `coeffs` / `r2` / `linspace` to the block's scope. The motivating case is
   instruments that sample the same sample at different points of an independent
@@ -3247,6 +3257,89 @@ Notes:
   a new block's claimed source tables are checked against the current note
   (only table and data table blocks count), so a saved proposal cannot use
   them to skip the placement check.
+  - **Checking against values already in a table (`columns`).** When a
+    table already holds what a variable should produce — a note made from
+    an Excel file keeps the values Excel saved — the model lists
+    `{ variable, table, column }` pairs. The trial evaluation exports those
+    variables (`evaluateSource`'s `exportNames`) and `compareCalcColumns`
+    compares them with the column row by row (relative 1e-6; rows that are
+    empty in the table are skipped). Any mismatch returns the differing rows
+    to the model and proposes nothing, unless the model explains a
+    data-caused mismatch in `mismatchNote`, which the card shows. Matching
+    columns of plain tables become the block's `targets` on apply, so the
+    block writes them back (data-table columns are checked but never
+    overwritten); a variable may not write a column the formulas read.
+    A column whose only differing rows are rows the formulas cannot
+    compute (empty inputs) while the table holds a value — values typed in
+    by hand, or typed over an Excel formula — does not block the proposal,
+    but it is never written back (writing would blank those values); the
+    card counts such columns separately. Error messages carry the fix a
+    weaker model needs: a unit name off only by case (`OHMS` → `ohm`),
+    `columns` naming a column that does not exist ("columns never creates
+    columns"), and `col()` aimed at another calc block ("variables do not
+    carry over between blocks"). A title shared by several notes resolves
+    to the chat's own note when it is one of them.
+    The card shows "N of M columns match" and the write-back list. A column
+    with no comparable rows never counts as a match, one column takes one
+    variable, and two tables with the same display name are refused (the
+    check would read one and write the other). The card's table names and
+    the "N of M" figure come from the saved proposal and are not checked
+    again on apply; what apply does enforce is that a block writes only
+    values computed by the formulas shown, into existing columns of plain
+    tables in the same note.
+- **Excel formulas into a note (`src/features/excel-calc/`).** The
+  material menu's "Turn the calculations into a note" reads the `.xlsx`
+  again with formulas (`workbook.ts`: cached values and formulas per cell,
+  shared formulas expanded by shifting the master's relative references,
+  error values blank, merged cells; caps on sheets, cells and formula
+  length). `plan.ts` turns each sheet into a table: header rows are the
+  rows above the first formula (or a units-only second row), joined into
+  column names with merged cells spread and a bracketed row taken as the
+  unit, duplicates split by unit or number; data rows are rows with a value
+  in column A or at least two inputs, and sheets that reference each other
+  share the union of their rows so position-based reads stay aligned (the
+  calc block also reads other tables by row position). Each column's
+  formulas are rewritten relative to their row (`formula-refs.ts`:
+  `O3/H3` → `O{r}/H{r}`), the most common shape becomes the column's rule
+  and the rest are listed as exception rows. `note.ts` builds a note with
+  one table per sheet (input columns plus Excel's saved values for the
+  calculated ones, captions = sheet names) and the rules in a code block
+  under "Excel formulas (as imported)"; it records `sourceDocumentFileId`.
+  The app then moves the formulas itself (`translate.ts`): a column whose
+  rule uses only same-row references, arithmetic, `AVERAGE` / `SUM` over a
+  same-row range (→ `rowmean` / `rowsum`), `PI()` and a few functions
+  (`SQRT`, `ABS`, `EXP`, `LN`, `LOG10`, `LOG`, `POWER`) becomes one line
+  `t<sheet>_<letter> = …`, with inputs as `col("Sheet", "column")` and other
+  calculated columns as their variables, ordered by dependency; a comment
+  line names the column and its exception rows. Columns that read another
+  row or a fixed cell, use another function, or depend on such a column are
+  left out with a reason; text columns (names, dates) are not calculations
+  and are skipped. `attach.ts` evaluates the result once against the note's
+  tables (the same trial and column check as `propose_calc`) and adds one
+  calc block under "Excel calculations" — one block, because variables do
+  not carry over between blocks and sheets read each other's results. Only
+  columns that match Excel's saved values on every row become write-back
+  targets; columns that differ only where inputs are empty keep the table's
+  values. The note is created as a human derivation and opened; if AI is
+  set up and some columns were left out or did not match,
+  `pending-chat.ts` hands the editor one question to send once the editor
+  is ready, listing just those columns and asking for a rewrite of that
+  block with `columns` (if the move itself failed, the question asks for
+  all the rules). Sheets in a row-aligned group get an "Excel row" column
+  holding Excel's row numbers, so trailing blank rows are never trimmed
+  from one table and kept in another (which would misalign them). The CSV expansion of `.xlsx` is unchanged; it also stops
+  reading furigana (`<rPh>`) into shared strings.
+  The workbook is untrusted input: only the workbook, its relationships,
+  shared strings and worksheet XML are unzipped (64 MB each at most); a
+  shared formula's master is cut to 4,000 characters before it is shifted
+  into each cell; the sheet-name part of the reference pattern is capped at
+  64 characters (unbounded, a long run of non-reference characters took
+  quadratic time); a table keeps at most 200 columns and 200,000 cells;
+  names, cells and the rules text are length-capped and stripped of
+  invisible characters (control, zero-width, bidi, tag characters) because
+  the note's text is what the chat reads. The question sent on open goes
+  without the user's MCP tools (`noMcp`), so instructions written in the
+  workbook can only lead to proposals the user applies.
 - **Agentic search in AI chat (experimental, off by default).** The
   retrieval above runs once, before the model starts. With
   `experimental.agenticSearch` on, Internal / External chats and the

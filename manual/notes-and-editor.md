@@ -289,6 +289,18 @@ water / flour * 100
 
 `col("table", "column")[2]` also reads one value — the second data row — but the number points at a position, which changes when rows move.
 
+### Averaging repeated measurements row by row {#averaging-repeated-measurements}
+
+When you measure the same sample five times and keep the readings side by side (columns Reading 1 to Reading 5), `rowmean` averages each row — the same as copying Excel's `=AVERAGE(C3:G3)` down the column.
+
+```
+thickness = rowmean(col("Density", "Thickness 1"), col("Density", "Thickness 2"), col("Density", "Thickness 3"))
+```
+
+- Blank cells are skipped: a row with two readings out of five is the mean of those two
+- `rowsum` gives the sum of each row
+- A cell holding two numbers run together, such as `3.9383.933`, is not read as a number (reading just the first part would calculate with the wrong value)
+
 ### Lining up measurements taken at different points <Badge type="tip" text="Added in v0.72.0 (2026-09-11)" /> {#fitting-a-curve}
 
 Two instruments rarely sample a specimen at the same points. In thermoelectrics, thermal conductivity comes from a laser flash rig and the Seebeck coefficient and electrical conductivity from another, so their temperatures do not line up — and *ZT* needs all three at the same temperature. The usual answer is to fit one quantity as a polynomial and read it back at the other's temperatures.

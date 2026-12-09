@@ -1,7 +1,7 @@
 // ファイル一覧サイドバー
 
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { AppWindow, Image, FileText, Table, Video, Volume2, Link, StickyNote, Bot, History, Scissors, Wrench, PanelLeftClose, RefreshCw, Sparkles, Trash2, Settings as SettingsIcon, CircleHelp, Library, FilePlus, ArrowRight, Waypoints, FolderInput, Plus, LayoutTemplate, Search, Smartphone, MessageSquare, ListOrdered, House, MessagesSquare, Spline, Tag, Folder } from "lucide-react";
+import { AppWindow, Image, FileText, Table, Video, Volume2, Link, StickyNote, Bot, History, Scissors, Wrench, PanelLeftClose, RefreshCw, Sparkles, Trash2, Settings as SettingsIcon, CircleHelp, MessageSquareHeart, Library, FilePlus, ArrowRight, Waypoints, FolderInput, Plus, LayoutTemplate, Search, Smartphone, MessageSquare, ListOrdered, House, MessagesSquare, Spline, Tag, Folder } from "lucide-react";
 import { MeetingRecorderSidebar } from "../features/meeting-recorder/MeetingRecorderSidebar";
 import { VoiceWritingSidebar } from "../features/voice-writing/VoiceWritingSidebar";
 import { isVoiceWritingActive, useVoiceWriting } from "../features/voice-writing/store";
@@ -1992,6 +1992,17 @@ export function FileSidebar({
               <CircleHelp size={14} />
             </button>
           )}
+          {/* ご意見を送る。「困ったら聞く」の隣に置き、いつでも見える場所から気軽に送れるようにする。
+              アプリは何も送らず、版と OS を入れたフォームをブラウザで開くだけ */}
+          <button
+            onClick={() => void import("../features/app-help/feedback-url").then((m) => m.openFeedbackForm())}
+            aria-label={t("sidebar.sendFeedback")}
+            data-tooltip={t("sidebar.sendFeedback")}
+            data-tooltip-usage={t("sidebar.sendFeedbackHint")}
+            className={footerIconClass(false)}
+          >
+            <MessageSquareHeart size={14} />
+          </button>
           <button
             onClick={onShowReleaseNotes}
             aria-label={t("sidebar.releaseNotes")}

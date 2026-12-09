@@ -612,3 +612,62 @@ describe("配列を作る関数の大きさの上限", () => {
     ]);
   });
 });
+
+describe("行ごとの平均・合計（rowmean / rowsum）", () => {
+  const tables = {
+    t: {
+      d1: { values: [2.79, 12.41, 10.28] },
+      d2: { values: [2.81, 12.42, null] },
+      d3: { values: [null, 12.42, 10.3] },
+      w: { values: [1, 2, 3], unit: "g" },
+    },
+  };
+  it("空欄を飛ばして行ごとにまとめる（Excel の AVERAGE(C3:G3) と同じ）", async () => {
+    const source = [
+      'rowmean(col("t","d1"), col("t","d2"), col("t","d3"))',
+      'rowsum(col("t","d1"), col("t","d2"))',
+      'rowmean(col("t","w"), col("t","w"))',
+      'rowmean(col("t","d1"), 1)',
+    ].join("\n");
+    const { lines } = await evaluateSource(source, tables as never);
+    expect(lines.map((l) => l.text)).toEqual([
+      "[2.8, 12.416667, 10.29]",
+      "[5.6, 24.83, 10.28]",
+      "[1 g, 2 g, 3 g]",
+      "[1.895, 6.705, 5.64]",
+    ]);
+  });
+
+  it("全部が空欄の行は空欄のまま。入れ子の配列はエラー", async () => {
+    const { lines } = await evaluateSource('rowmean([NaN, 1], [NaN, 3])\nrowmean([[1, 2]])', {} as never);
+    expect(lines[0].text).toBe("[NaN, 2]");
+    expect(lines[1].kind).toBe("error");
+  });
+});
+
+describe("単位の書き間違いの案内", () => {
+  it("大文字・小文字だけ違う単位の名前は、正しい単位名を案内する", async () => {
+    const { lines } = await evaluateSource("r = 3 OHMS\nr2 = 3 Omega\nx = foo + 1\nr3 = 3 ohm");
+    expect(lines[0]).toMatchObject({ kind: "error" });
+    expect(lines[0].text).toContain("ohm");
+    expect(lines[1].text).toContain("ohm");
+    expect(lines[2].text).toBe("Undefined symbol foo");
+    expect(lines[3].text).toBe("3 ohm");
+  });
+});
+
+describe("単位の別名と記号", () => {
+  it("Ohm・kOhm・Ω・℃・°C・μs を受け入れ、文字列の中は変えない", async () => {
+    const source = [
+      "a = 2 Ohm",
+      "b = 3 kOhm to ohm",
+      "c = 4 Ω",
+      "d = 25 ℃ to K",
+      "e = 25 °C to K",
+      "f = 3 μs to s",
+      'g = count(["Ω", "℃"])',
+    ].join("\n");
+    const { lines } = await evaluateSource(source);
+    expect(lines.map((l) => l.text)).toEqual(["2 Ohm", "3000 ohm", "4 ohm", "298.15 K", "298.15 K", "3e-6 s", "2"]);
+  });
+});

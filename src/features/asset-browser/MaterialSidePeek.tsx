@@ -28,6 +28,7 @@ import {
 import { MaterialDetailHeader } from "./material-detail-header";
 import { AssetMemoButton } from "./AssetMemoPopover";
 import type { CaptureIndex } from "../mobile-capture";
+import type { ExcelToCalcResult } from "../excel-calc/types";
 
 // SidePeek 用の Asset graph 折り畳みセクション。
 // 親 SidePeek の縦スタックの一段として収まる想定（高さ固定 + 内部 grid）。
@@ -136,6 +137,8 @@ export type MaterialSidePeekProps = {
     onProgress: (done: number, total: number) => void,
   ) => Promise<{ extracted: number }>;
   /** PowerPoint (.pptx) / Excel (.xlsx) 素材を展開する（未展開のときだけメニューに出す） */
+  /** Excel 素材の式を読み、表と計算の規則のノートを作る（「計算をノートにする」） */
+  onExcelToCalcNote?: (entry: MediaIndexEntry) => Promise<ExcelToCalcResult>;
   onExpandOffice?: (
     entry: MediaIndexEntry,
     onProgress?: (done: number, total: number) => void,
@@ -217,6 +220,7 @@ export function MaterialSidePeek({
   onExtractPdfPages,
   onExtractDocxImages,
   onExpandOffice,
+  onExcelToCalcNote,
   onSharedRefUpdated,
   knowledgeWikiNoteId,
   mediaIndex,
@@ -319,6 +323,7 @@ export function MaterialSidePeek({
         onExtractPdfPages={isMemoEntry ? undefined : onExtractPdfPages}
         onExtractDocxImages={isMemoEntry ? undefined : onExtractDocxImages}
         onExpandOffice={isMemoEntry ? undefined : onExpandOffice}
+        onExcelToCalcNote={isMemoEntry ? undefined : onExcelToCalcNote}
         mediaIndex={mediaIndex}
         onSharedRefUpdated={isMemoEntry ? undefined : onSharedRefUpdated}
         onNavigateNote={onNavigateNote}

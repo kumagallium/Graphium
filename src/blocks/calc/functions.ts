@@ -36,6 +36,8 @@ export const CALC_FUNCTIONS: CalcFunctionEntry[] = [
   { name: "max", group: "aggregate", kind: "function" },
   { name: "std", group: "aggregate", kind: "function" },
   { name: "count", group: "aggregate", kind: "function" },
+  { name: "rowmean", group: "aggregate", kind: "function" },
+  { name: "rowsum", group: "aggregate", kind: "function" },
   { name: "round", group: "math", kind: "function" },
   { name: "sqrt", group: "math", kind: "function" },
   { name: "abs", group: "math", kind: "function" },

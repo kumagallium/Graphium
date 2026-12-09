@@ -60,6 +60,7 @@ import { useIsDesktop } from "../../hooks/use-media-query";
 import { IntakeReceptacle, toIntakeFiles, type IntakeFile, type IntakeSelectionExtra, type IntakeSource } from "../intake";
 import { listSearchInputProps } from "@/hooks/use-list-search-hotkey";
 import { runFullExit } from "./asset-back";
+import type { ExcelToCalcResult } from "../excel-calc/types";
 
 type SortKey = "uploadedAt" | "sourceDate" | "name" | "usedIn" | "pageCount";
 
@@ -737,6 +738,8 @@ export type AssetGalleryViewProps = {
    * PowerPoint (.pptx) / Excel (.xlsx) 素材を展開する（投入口の展開と同じ中身）。
    * まだ展開していない（`hasExpandedOffice` が false の）ときだけ素材の詳細に出す。
    */
+  /** Excel 素材の式を読み、表と計算の規則のノートを作る（「計算をノートにする」） */
+  onExcelToCalcNote?: (entry: MediaIndexEntry) => Promise<ExcelToCalcResult>;
   onExpandOffice?: (
     entry: MediaIndexEntry,
     onProgress?: (done: number, total: number) => void,
@@ -891,6 +894,7 @@ export function AssetGalleryView({
   onExtractPdfPages,
   onExtractDocxImages,
   onExpandOffice,
+  onExcelToCalcNote,
   getKnowledgeKind,
   focusFileId,
   focusFullMode,
@@ -1743,6 +1747,7 @@ export function AssetGalleryView({
         onExtractPdfPages={onExtractPdfPages}
         onExtractDocxImages={onExtractDocxImages}
         onExpandOffice={onExpandOffice}
+        onExcelToCalcNote={onExcelToCalcNote}
         mediaIndex={mediaIndex}
         getKnowledgeKind={getKnowledgeKind}
         onSwitchAsset={(nextEntry) => {
@@ -2598,6 +2603,7 @@ export function AssetGalleryView({
           onExtractPdfPages={onExtractPdfPages}
           onExtractDocxImages={onExtractDocxImages}
           onExpandOffice={onExpandOffice}
+          onExcelToCalcNote={onExcelToCalcNote}
           mediaIndex={mediaIndex}
           getKnowledgeKind={getKnowledgeKind}
           onSwitchAsset={(nextEntry) => setDetailEntry(nextEntry)}
