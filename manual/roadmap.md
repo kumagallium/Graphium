@@ -28,6 +28,7 @@ Newest month first. Tinted chips are that month's highlights. Pick an area to se
 
 | Version | Date | Milestone |
 |---|---|---|
+| **v0.212.1** | 2026-12-09 | [Pass tables to a custom block](/notes-and-editor#pass-tables). Pick up to 3 tables in the same note and the HTML plots or calculates from them. Only picked tables go; copying the note or changing the HTML clears the pick. |
 | **v0.212.0** | 2026-12-09 | [Excel calculations into a note](/materials-and-citations#excel-calculations-to-a-note). An Excel file that calculates with formulas becomes tables plus a calc block. Only columns matching the values Excel saved switch to calculations. |
 | **v0.211.0** | 2026-12-08 | [Asking for a calculation](/ai-chat-and-ask#asking-for-a-calculation). Ask the chat and it suggests a calc block that reads the note's tables, tried once first so a suggestion never arrives with errors. |
 | **v0.210.4** | 2026-12-08 | [Custom blocks](/notes-and-editor#tool-panels). Place your own HTML or an AI-made tool as a block. AI answers return as drafts; versions sit on the left shelf. |
