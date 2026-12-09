@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.213.1](https://github.com/kumagallium/Graphium/compare/v0.213.0...v0.213.1) - 2026-12-09
+
+- [docs] Badge the macOS print rules for A4 page-break guides (v0.212.2) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2259
+
 ## [v0.213.0](https://github.com/kumagallium/Graphium/compare/v0.212.2...v0.213.0) - 2026-12-09
 
 - [feat] Python block: run Python in an isolated frame with Pyodide (trial) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2251
