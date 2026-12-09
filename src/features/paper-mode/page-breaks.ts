@@ -40,6 +40,11 @@ export type PageBlock = {
   tableHeight?: number;
   /** 図の「またがせない部分」（img など）の下端。それより下（キャプション）は別に流れる。無ければ全体 */
   mediaBottom?: number;
+  /**
+   * スクロールする箱（overflow が visible でない。表の .tableWrapper・コードの pre）を含む。
+   * WebKit はこの箱が 1 ページに収まるなら途中で分けず、丸ごと次のページへ送る（PageBreakOptions.scrollBoxesAreUnits）
+   */
+  scrollBox?: boolean;
   hidden?: boolean;
 };
 
@@ -65,13 +70,37 @@ const WIDOWS = 2;
 /** 寸法の誤差（Chromium は 1/64px 単位）。境目にぴったり収まる行を溢れ扱いにしない */
 const EPS = 0.5;
 
+/** 印刷エンジンによって違う決まり（print-engine.ts） */
+export type PageBreakOptions = {
+  /** 見出し（h1〜h3）の直後で改ページになるなら見出しごと次へ送る（break-after: avoid）。WebKit は効かない。既定 true */
+  keepHeadingWithNext?: boolean;
+  /**
+   * 印刷（fitContentToPage）が「ページに収まる図・ページの半分以下の表」を決めるときの 1 ページの高さ。
+   * 印刷は CSS px の決まった値で判定するので、エンジンでページの高さ（pageHeight）が変わっても、
+   * またがせない塊かどうかはこの値で決まる。既定は pageHeight
+   */
+  avoidLimit?: number;
+  /**
+   * スクロールする箱を含むブロック（PageBlock.scrollBox）で 1 ページに収まるものを、分けない塊として扱う。
+   * 1 ページより高いものは、その場から始まってふつうに（表は行の間で）分かれる。WebKit。既定 false
+   */
+  scrollBoxesAreUnits?: boolean;
+};
+
 /**
  * ブロックの並びから、各ページの始まり（2 ページ目以降）を決める。
  * pageHeight は 1 ページの本文の高さ（297mm - 余白 15mm × 2 = 267mm の px）。
  * 1 ページ目は測る木の上端（題名・日時・ラベル・罫線の見出し部分）から始まるので、
  * ブロックの位置にその高さが含まれていること。
  */
-export function computePageBreaks(blocks: PageBlock[], pageHeight: number): PageBreak[] {
+export function computePageBreaks(
+  blocks: PageBlock[],
+  pageHeight: number,
+  options: PageBreakOptions = {},
+): PageBreak[] {
+  const keepHeadingWithNext = options.keepHeadingWithNext ?? true;
+  const avoidLimit = options.avoidLimit ?? pageHeight;
+  const scrollBoxesAreUnits = options.scrollBoxesAreUnits ?? false;
   const breaks: PageBreak[] = [];
   // これまでの繰り下げで本文が下がった量。ブロックの y にこれを足すと、印刷での y になる
   let shift = 0;
@@ -89,10 +118,11 @@ export function computePageBreaks(blocks: PageBlock[], pageHeight: number): Page
   };
 
   // ブロックの頭で改ページする。直前に見出しが続いていて、それが今のページの頭でないなら、
-  // 見出しごと次のページへ送る（break-after: avoid）
+  // 見出しごと次のページへ送る（break-after: avoid。keepHeadingWithNext のときだけ）
   const breakBeforeBlock = (index: number) => {
     let first = index;
     while (
+      keepHeadingWithNext &&
       first > 0 &&
       blocks[first - 1].kind === "heading" &&
       blocks[first - 1].top + shift > pageStart + EPS
@@ -107,6 +137,11 @@ export function computePageBreaks(blocks: PageBlock[], pageHeight: number): Page
   };
 
   blocks.forEach((block, index) => {
+    // WebKit: 1 ページに収まるスクロールする箱は分けない（丸ごと次のページへ）
+    if (scrollBoxesAreUnits && block.scrollBox && !block.hidden && block.bottom - block.top <= pageHeight) {
+      placeUnit(block, index, pageHeight);
+      return;
+    }
     switch (block.kind) {
       case "figure":
         placeUnit(block, index);
@@ -115,7 +150,7 @@ export function computePageBreaks(blocks: PageBlock[], pageHeight: number): Page
         const rows = block.rows ?? [];
         // ページの半分以下の表は、図と同じく丸ごと（またがせない）
         const height = block.tableHeight ?? block.bottom - block.top;
-        if (rows.length === 0 || height <= pageHeight / 2) placeUnit(block, index, pageHeight / 2);
+        if (rows.length === 0 || height <= avoidLimit / 2) placeUnit(block, index, avoidLimit / 2);
         else placeRows(block, index, rows);
         break;
       }
@@ -131,7 +166,7 @@ export function computePageBreaks(blocks: PageBlock[], pageHeight: number): Page
    * 画像のキャプションのように、またがせない部分（mediaBottom まで）のあとに続く部分は、
    * 収まらなければ単独で次のページの頭へ載る（印刷は img にだけ break-inside: avoid を付ける）。
    */
-  function placeUnit(block: PageBlock, index: number, maxHeight = pageHeight) {
+  function placeUnit(block: PageBlock, index: number, maxHeight = avoidLimit) {
     const unitBottom = block.mediaBottom ?? block.bottom;
     placeUnitBody(block, index, unitBottom, maxHeight);
     if (
