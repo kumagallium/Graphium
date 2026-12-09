@@ -545,12 +545,27 @@ You can draw text, arrows, rectangles and ellipses on top of an image — to poi
 3. Click anything you have drawn to select it. Drag to move it, drag a corner handle to resize it, and press Delete to remove it.
 4. Press **Done** (the check icon), or Esc twice, to finish.
 
-![The annotation toolbar (select, text, arrow, rectangle, ellipse, six colors, fill, delete, Done) above a photo of a bread crumb. A vermillion arrow labelled "Large air pocket" points at the biggest air pocket, a lightly filled orange ellipse circles another one, and a white rectangle marks the thick crust, with "Crust" in black on a white box below it.](/screenshots/image-annotations.png)
+![The annotation toolbar (select, text, arrow, rectangle, ellipse, six colors, fill, style, undo, delete, Done) above a photo of a bread crumb. A vermillion arrow labelled "Large air pocket" points at the biggest air pocket, a lightly filled orange ellipse circles another one, and a white rectangle marks the thick crust, with "Crust" in black on a white box below it.](/screenshots/image-annotations.png)
 
 Lines are thin and drawn without outlines, so the result can go straight into a paper figure. The six colors — vermillion, orange, blue, bluish green, black and white — come from the Okabe–Ito palette, which stays distinguishable for readers with color vision deficiencies. Use white on dark images. The **Fill** button next to the colors cycles each time you press it:
 
 - Rectangles and ellipses: outline only → light fill → solid fill. A light fill lets the image show through, so marking a region does not hide what is in it. A solid fill can cover text burned into the image, or draw the bar of a scale bar.
 - Text: no background → white box → black box, for labels such as element names on elemental maps or panel letters like "(a)". Text the same color as its box is switched to the opposite color automatically.
+
+**Style** opens a small panel. Each row is a choice of two or three steps, so sizes and weights stay consistent within one figure.
+
+| Row | Choices | Applies to |
+|---|---|---|
+| Text size | S, M, L | Text |
+| Line weight | Thin, normal, bold | Arrows, rectangles, ellipses |
+| Arrow | One-way, two-way, line only | Arrows (two-way works for dimensions such as "→ 20 nm ←") |
+| Line | Solid, dashed | Arrows, rectangles, ellipses |
+
+Color, fill and style change the selected annotation, if any, and also apply to the next one you draw. With nothing selected, they apply only to the next one.
+
+![The style panel open below the annotation toolbar, with four rows: Text size (S, M, L), Line weight (thin, normal, bold), Arrow (one-way, two-way, line only) and Line (solid, dashed).](/screenshots/image-annotations-style.png)
+
+To take back a mistake, press **Undo** (the curved arrow in the toolbar) or ⌘Z (Ctrl+Z on Windows); ⌘⇧Z redoes it. Undo covers what you did while annotating.
 
 The image itself is not changed: the annotations are saved in the note, separately from the image. Their positions are kept as fractions of the image's size, so they stay in place when you resize the image. To change them later, select the image again and press **Edit annotations**.
 

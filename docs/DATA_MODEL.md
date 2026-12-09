@@ -455,11 +455,20 @@ type GraphiumPage = {
                                      //   { kind: "text", x, y, text, size: "s"|"m"|"l",
                                      //     box?: "white" | "black" }  (a solid box
                                      //     behind the text, as in figure labels)
-                                     //   { kind: "arrow", x1, y1, x2, y2 }
+                                     //   { kind: "arrow", x1, y1, x2, y2,
+                                     //     head?: "both" | "none",
+                                     //     weight?: "thin" | "bold",
+                                     //     dash?: "dashed" }
                                      //   { kind: "rect" | "ellipse", x, y, w, h,
-                                     //     fill?: "tint" | "solid" }  (a light or
+                                     //     fill?: "tint" | "solid",
+                                     //     weight?: "thin" | "bold",
+                                     //     dash?: "dashed" }  (a light or
                                      //     solid fill in the outline color;
                                      //     omitted = outline only)
+                                     // Omitted optional fields mean the default
+                                     // (one-way arrow, normal weight, solid line,
+                                     // outline only, no text box); only
+                                     // non-default values are written.
                                      // plus `id` and `color` ("vermillion" | "orange"
                                      // | "blue" | "green" | "black" | "white" — the
                                      // Okabe–Ito colorblind-safe palette; unknown values

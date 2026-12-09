@@ -170,7 +170,22 @@ const out = resolve(OUTPUT_DIR, "image-annotations.png");
 await page.screenshot({ path: out, clip: { x: x0, y: y0, width: x1 - x0, height: y1 - y0 } });
 console.log(`  ✓ ${out}`);
 
-// 6. Done
+// 6. スタイル欄を開いた状態（ツールバーと欄だけ）を撮る
+await btn("Style").click();
+await page.waitForTimeout(400);
+const panel = page.getByText("Line weight", { exact: true }).locator("xpath=ancestor::div[contains(@class,'shadow-sm')][1]");
+const pb = await panel.boundingBox();
+const tb2 = await toolbar.boundingBox();
+const sx0 = Math.max(0, Math.min(tb2.x, pb.x) - PAD);
+const sy0 = Math.max(0, tb2.y + 1);
+const sx1 = Math.max(tb2.x + tb2.width, pb.x + pb.width) + PAD;
+const sy1 = pb.y + pb.height + PAD;
+const out2 = resolve(OUTPUT_DIR, "image-annotations-style.png");
+await page.screenshot({ path: out2, clip: { x: sx0, y: sy0, width: sx1 - sx0, height: sy1 - sy0 } });
+console.log(`  ✓ ${out2}`);
+await btn("Style").click();
+
+// 7. Done
 await btn("Done").click();
 await page.waitForTimeout(300);
 
