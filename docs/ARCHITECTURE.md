@@ -546,6 +546,11 @@ talks to LLM and embedding backends.
   column). Cells are read as numbers by the shared `parseNumeric`, which
   refuses a number followed by a decimal point and a digit (`3.9383.933`,
   `2012.9.10`): reading only the leading part silently gave a wrong value.
+- Common unit spellings are accepted rather than refused: `Ohm` (with SI
+  prefixes, `kOhm`) is registered as an alias of mathjs's `ohm`, and before
+  parsing, each line's `Ω`, `℃` / `°C` and `µ` / `μ` before a letter become
+  `ohm`, `degC` and `u` outside string literals (table and column names are
+  left alone). These symbols cannot be mathjs unit names.
 - On top of mathjs, `src/blocks/calc/fit.ts` adds `polyfit` / `polyval` /
   `coeffs` / `r2` / `linspace` to the block's scope. The motivating case is
   instruments that sample the same sample at different points of an independent
@@ -3269,7 +3274,7 @@ Notes:
     by hand, or typed over an Excel formula — does not block the proposal,
     but it is never written back (writing would blank those values); the
     card counts such columns separately. Error messages carry the fix a
-    weaker model needs: a unit name off only by case (`Ohm` → `ohm`, `Ω`),
+    weaker model needs: a unit name off only by case (`OHMS` → `ohm`),
     `columns` naming a column that does not exist ("columns never creates
     columns"), and `col()` aimed at another calc block ("variables do not
     carry over between blocks"). A title shared by several notes resolves
@@ -3300,10 +3305,29 @@ Notes:
   one table per sheet (input columns plus Excel's saved values for the
   calculated ones, captions = sheet names) and the rules in a code block
   under "Excel formulas (as imported)"; it records `sourceDocumentFileId`.
-  The note is created as a human derivation, opened, and — if AI is set
-  up — `pending-chat.ts` hands the editor one question to send once the
-  editor is ready, asking the chat to turn the rules into calc blocks with
-  `columns`. The CSV expansion of `.xlsx` is unchanged; it also stops
+  The app then moves the formulas itself (`translate.ts`): a column whose
+  rule uses only same-row references, arithmetic, `AVERAGE` / `SUM` over a
+  same-row range (→ `rowmean` / `rowsum`), `PI()` and a few functions
+  (`SQRT`, `ABS`, `EXP`, `LN`, `LOG10`, `LOG`, `POWER`) becomes one line
+  `t<sheet>_<letter> = …`, with inputs as `col("Sheet", "column")` and other
+  calculated columns as their variables, ordered by dependency; a comment
+  line names the column and its exception rows. Columns that read another
+  row or a fixed cell, use another function, or depend on such a column are
+  left out with a reason; text columns (names, dates) are not calculations
+  and are skipped. `attach.ts` evaluates the result once against the note's
+  tables (the same trial and column check as `propose_calc`) and adds one
+  calc block under "Excel calculations" — one block, because variables do
+  not carry over between blocks and sheets read each other's results. Only
+  columns that match Excel's saved values on every row become write-back
+  targets; columns that differ only where inputs are empty keep the table's
+  values. The note is created as a human derivation and opened; if AI is
+  set up and some columns were left out or did not match,
+  `pending-chat.ts` hands the editor one question to send once the editor
+  is ready, listing just those columns and asking for a rewrite of that
+  block with `columns` (if the move itself failed, the question asks for
+  all the rules). Sheets in a row-aligned group get an "Excel row" column
+  holding Excel's row numbers, so trailing blank rows are never trimmed
+  from one table and kept in another (which would misalign them). The CSV expansion of `.xlsx` is unchanged; it also stops
   reading furigana (`<rPh>`) into shared strings.
   The workbook is untrusted input: only the workbook, its relationships,
   shared strings and worksheet XML are unzipped (64 MB each at most); a

@@ -13203,17 +13203,28 @@ export function NoteApp() {
         const fileId = provider.extractFileId(entry.url) ?? entry.fileId;
         const blobUrl = await provider.getMediaBlobUrl(fileId);
         const bytes = new Uint8Array(await (await fetch(blobUrl)).arrayBuffer());
-        const [{ readWorkbookWithFormulas }, { planWorkbook, hasFormulas }, { buildCalcNoteDocument }] = await Promise.all([
-          import("./features/excel-calc/workbook"),
-          import("./features/excel-calc/plan"),
-          import("./features/excel-calc/note"),
-        ]);
-        const plans = planWorkbook(readWorkbookWithFormulas(bytes).sheets);
+        const [{ readWorkbookWithFormulas }, { planWorkbook, hasFormulas }, { buildCalcNoteDocument }, { attachTranslatedCalc, promptForLeftColumns }] =
+          await Promise.all([
+            import("./features/excel-calc/workbook"),
+            import("./features/excel-calc/plan"),
+            import("./features/excel-calc/note"),
+            import("./features/excel-calc/attach"),
+          ]);
+        const plans = planWorkbook(readWorkbookWithFormulas(bytes).sheets, { rowColumnName: tStatic("excelCalc.rowColumn") });
         if (!hasFormulas(plans)) return { ok: false, reason: "noFormulas" };
         const title = entry.name.replace(/\.xlsx$/i, "");
         const doc = buildCalcNoteDocument(plans, { title, sourceFileId: entry.fileId, sourceName: entry.name, t: tStatic });
+        // 式はまずアプリが機械的に計算ブロックへ移す（Excel の値と照らし、合った列だけ書き戻す）。
+        // 移せなかった・合わなかった列だけをチャットに頼む。移す処理が失敗したら、全部をチャットに頼む
+        let chatPrompt: string | null = tStatic("excelCalc.chatPrompt");
+        try {
+          const outcome = await attachTranslatedCalc(doc, plans, { t: tStatic, formulasHeading: tStatic("excelCalc.formulasHeading") });
+          if (outcome.added) chatPrompt = promptForLeftColumns(outcome.left, tStatic);
+        } catch (err) {
+          console.warn("[note-app] Excel の式を計算ブロックに移せませんでした:", err);
+        }
         const newId = await fm.handleCreateNoteFromImport(doc);
-        if (isAgentConfigured()) queueNoteChat(newId, tStatic("excelCalc.chatPrompt"));
+        if (chatPrompt && isAgentConfigured()) queueNoteChat(newId, chatPrompt);
         navigateToNote(newId);
         return { ok: true };
       } catch (err) {

@@ -279,6 +279,38 @@ function explainError(e: unknown, math?: Awaited<ReturnType<typeof loadMathJs>>)
   return message;
 }
 
+/**
+ * 単位の記号を mathjs の単位名に置き換える（Ω → ohm、℃・°C → degC、µs・μs → us）。
+ * 文字列（"…"・'…'。表名・列名）の中は変えない
+ */
+export function normalizeUnitSymbols(line: string): string {
+  let out = "";
+  let quote: string | null = null;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (quote) {
+      out += ch;
+      if (ch === "\\") {
+        out += line[++i] ?? "";
+      } else if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      out += ch;
+      continue;
+    }
+    if (ch === "Ω") out += "ohm";
+    else if (ch === "℃") out += "degC";
+    else if (ch === "°" && line[i + 1] === "C") {
+      out += "degC";
+      i++;
+    } else if ((ch === "µ" || ch === "μ") && /[A-Za-z]/.test(line[i + 1] ?? "")) out += "u";
+    else out += ch;
+  }
+  return out;
+}
+
 /** 単位の書き間違いらしい名前から、mathjs の単位名を探す（見つからなければ null） */
 const UNIT_ALIASES: Record<string, string> = { "Ω": "ohm", omega: "ohm", ohms: "ohm", "℃": "degC", celsius: "degC", siemens: "S" };
 function unitNameFor(math: Awaited<ReturnType<typeof loadMathJs>>, name: string): string | null {
@@ -496,7 +528,7 @@ export async function evaluateSource(
     if (columnAssignment) return { kind: "error", text: columnAssignment };
     fit.resetExtrapolation();
     try {
-      const parsed = math.parse(trimmed);
+      const parsed = math.parse(normalizeUnitSymbols(trimmed));
       const denied = deniedSymbolIn(math, parsed);
       if (denied) return { kind: "error", text: t("calc.deniedFunction", { name: denied }) };
       const value = toElementwise(math, parsed).compile().evaluate(scope);

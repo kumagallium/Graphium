@@ -113,7 +113,8 @@ An `.xlsx` that calculates with formulas — like the template a lab has passed 
 - Each sheet becomes a table named after the sheet. Two header rows (Thickness with 1–5 underneath, and units such as "(mm)") become column names like "Thickness 1" and a unit
 - Sheets that read each other by row keep their tables' rows lined up
 - At the end of the note, **Excel formulas (as imported)** keeps each column's formula (formulas copied down a column are shown once; rows with a different formula are listed)
-- If AI is set up, the chat goes on to suggest calculation blocks for those formulas (see [Asking for a calculation](/ai-chat-and-ask#asking-for-a-calculation)). Each suggestion is checked against the values Excel saved, and for the columns that match, the block writes its results back to that column when you apply it. Add a row to a table and it is calculated too
+- The formulas are moved into a calculation block named **Excel calculations** (arithmetic, references to the same row — on the same sheet or another — `AVERAGE`, `SUM`, `PI` and a few more). The results are checked against the values Excel saved, and only the columns that match on every row are written back to the tables by the block. A column with rows that hold a value but have empty inputs (values typed in by hand, for example) is not written back and keeps the table's values. Add a row to a table and it is calculated too
+- Formulas that read another row, `IF` and the like are not moved. If AI is set up, the chat suggests adding just the columns that were not moved or did not match to the block (see [Asking for a calculation](/ai-chat-and-ask#asking-for-a-calculation)); its suggestions are checked against Excel's values the same way
 
 For an `.xlsx` without formulas, the menu says there is nothing to turn into calculations.
 

@@ -43,11 +43,13 @@ const sound = sheet("音速", {
 });
 
 describe("Excel の計画", () => {
-  const plans = planWorkbook([density, sound]);
+  const plans = planWorkbook([density, sound], { rowColumnName: "Excel の行" });
   const [d, s] = plans;
+  // 先頭の「Excel の行」の列（読み合うシートだけに足す）を除いた列
+  const cols = (p: typeof d) => p.columns.filter((c) => c.letter);
 
   it("見出しの段をつないで列名と単位にする（結合セルは範囲に広げる）", () => {
-    expect(d.columns.map((c) => [c.letter, c.name, c.unit])).toEqual([
+    expect(cols(d).map((c) => [c.letter, c.name, c.unit])).toEqual([
       ["A", "試料名", ""],
       ["B", "厚さ 1", ""],
       ["C", "厚さ 2", ""],
@@ -59,13 +61,13 @@ describe("Excel の計画", () => {
   });
 
   it("同じ名前の列は番号で分ける（単位も同じとき）", () => {
-    expect(s.columns.map((c) => c.name)).toEqual(["試料名", "格子定数 1", "格子定数 2", "時間"]);
+    expect(cols(s).map((c) => c.name)).toEqual(["試料名", "格子定数 1", "格子定数 2", "時間"]);
   });
 
   it("下へコピーした式を列の規則にまとめ、形の違う行を例外にする", () => {
-    expect(d.columns[4].rule).toEqual({ formula: "AVERAGE(B{r}:D{r})", rows: 2, exceptions: [] });
-    expect(d.columns[6].rule?.formula).toBe("F{r}/E{r}");
-    expect(d.columns[6].rule?.exceptions).toEqual([{ row: 2, formula: "F{r}/E{r}*1" }]);
+    expect(cols(d)[4].rule).toEqual({ formula: "AVERAGE(B{r}:D{r})", rows: 2, exceptions: [] });
+    expect(cols(d)[6].rule?.formula).toBe("F{r}/E{r}");
+    expect(cols(d)[6].rule?.exceptions).toEqual([{ row: 2, formula: "F{r}/E{r}*1" }]);
     expect(describePlanForAi(plans)).toContain('G "密度" (g/cm^3) = F{r}/E{r}');
     expect(describePlanForAi(plans)).toContain("but row 2: F{r}/E{r}*1");
     expect(hasFormulas(plans)).toBe(true);
@@ -75,8 +77,11 @@ describe("Excel の計画", () => {
     // 密度は 3・4 行目、音速は 3・4・9 行目（9 行目は名前なしの測定）。どちらも 3 行の表になる
     expect(d.excelRows).toEqual([3, 4, 9]);
     expect(s.excelRows).toEqual([3, 4, 9]);
-    expect(d.cells[2].every((v) => v === "")).toBe(true);
-    expect(s.cells[2]).toEqual(["", "0.5", "", "0.7"]);
+    // 先頭の列は Excel の行番号（データがほかのシートにしか無い行も、表の行の数がそろう）
+    expect(d.columns[0].name).toBe("Excel の行");
+    expect(d.cells.map((r) => r[0])).toEqual(["3", "4", "9"]);
+    expect(d.cells[2].slice(1).every((v) => v === "")).toBe(true);
+    expect(s.cells[2]).toEqual(["9", "", "0.5", "", "0.7"]);
     expect(s.readsSheets).toEqual(["密度"]);
   });
 });

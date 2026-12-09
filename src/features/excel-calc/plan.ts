@@ -141,7 +141,7 @@ function sheetsReadBy(sheet: WorkbookSheet): Set<string> {
  * データの行を同じ Excel の行番号の集まり（和集合）にそろえる。Graphium の表も行の位置で
  * 読むので、シートごとに行を選ぶと、表どうしの行がずれて違う試料の値を読んでしまう
  */
-export function planWorkbook(sheets: WorkbookSheet[]): PlanSheet[] {
+export function planWorkbook(sheets: WorkbookSheet[], opts: { rowColumnName?: string } = {}): PlanSheet[] {
   const names = new Set(sheets.map((s) => s.name));
   const parent = new Map(sheets.map((s) => [s.name, s.name]));
   const find = (x: string): string => {
@@ -158,7 +158,20 @@ export function planWorkbook(sheets: WorkbookSheet[]): PlanSheet[] {
     for (const r of candidates.get(s.name)!) set.add(r);
     groupRows.set(g, set);
   }
-  return sheets.map((s) => planSheet(s, [...groupRows.get(find(s.name))!].sort((a, b) => a - b)));
+  const groupSize = new Map<string, number>();
+  for (const s of sheets) groupSize.set(find(s.name), (groupSize.get(find(s.name)) ?? 0) + 1);
+  return sheets.map((s) => {
+    const plan = planSheet(s, [...groupRows.get(find(s.name))!].sort((a, b) => a - b));
+    // 読み合うシートの表には、先頭に「Excel の行」の列を足す。表は末尾の空の行を「記入待ち」として
+    // 読まないので、データがほかのシートにしか無い行が続くと、表ごとに行の数がずれて、列どうしの
+    // 計算ができなくなる。行番号の列は空にならないので行の数がそろい、どの行から来たかも見える
+    if ((groupSize.get(find(s.name)) ?? 0) > 1 && plan.excelRows.length > 0) {
+      const name = opts.rowColumnName ?? "Excel row";
+      plan.columns.unshift({ letter: "", name: plan.columns.some((c) => c.name === name) ? `${name} #` : name, unit: "" });
+      plan.cells = plan.cells.map((row, i) => [String(plan.excelRows[i]), ...row]);
+    }
+    return plan;
+  });
 }
 
 export function planSheet(sheet: WorkbookSheet, rows: number[] = candidateRows(sheet)): PlanSheet {
@@ -277,6 +290,7 @@ export function describePlanForAi(sheets: PlanSheet[]): string {
     if (s.columns.length === 0) continue;
     out.push(`[${s.name}]${s.readsSheets.length > 0 ? ` (reads ${s.readsSheets.map((x) => `"${x}"`).join(", ")} by row position)` : ""}`);
     for (const c of s.columns) {
+      if (!c.letter) continue;
       const label = `${c.letter} "${c.name}"${c.unit ? ` (${c.unit})` : ""}`;
       if (!c.rule) {
         out.push(`  ${label}: input`);

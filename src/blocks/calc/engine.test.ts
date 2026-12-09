@@ -646,12 +646,28 @@ describe("行ごとの平均・合計（rowmean / rowsum）", () => {
 });
 
 describe("単位の書き間違いの案内", () => {
-  it("大文字・小文字だけ違う単位や Ω は、正しい単位名を案内する", async () => {
-    const { lines } = await evaluateSource("r = 3 Ohm\nr2 = 3 Omega\nx = foo + 1\nr3 = 3 ohm");
+  it("大文字・小文字だけ違う単位の名前は、正しい単位名を案内する", async () => {
+    const { lines } = await evaluateSource("r = 3 OHMS\nr2 = 3 Omega\nx = foo + 1\nr3 = 3 ohm");
     expect(lines[0]).toMatchObject({ kind: "error" });
     expect(lines[0].text).toContain("ohm");
     expect(lines[1].text).toContain("ohm");
     expect(lines[2].text).toBe("Undefined symbol foo");
     expect(lines[3].text).toBe("3 ohm");
+  });
+});
+
+describe("単位の別名と記号", () => {
+  it("Ohm・kOhm・Ω・℃・°C・μs を受け入れ、文字列の中は変えない", async () => {
+    const source = [
+      "a = 2 Ohm",
+      "b = 3 kOhm to ohm",
+      "c = 4 Ω",
+      "d = 25 ℃ to K",
+      "e = 25 °C to K",
+      "f = 3 μs to s",
+      'g = count(["Ω", "℃"])',
+    ].join("\n");
+    const { lines } = await evaluateSource(source);
+    expect(lines.map((l) => l.text)).toEqual(["2 Ohm", "3000 ohm", "4 ohm", "298.15 K", "298.15 K", "3e-6 s", "2"]);
   });
 });
