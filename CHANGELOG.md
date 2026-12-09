@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.215.0](https://github.com/kumagallium/Graphium/compare/v0.214.3...v0.215.0) - 2026-12-09
+
+- Draw text, arrows and shapes over images by @kumagallium in https://github.com/kumagallium/Graphium/pull/2270
+
 ## [v0.214.3](https://github.com/kumagallium/Graphium/compare/v0.214.2...v0.214.3) - 2026-12-09
 
 - [docs] Badge the page break block and macOS heading keep (v0.214.2) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2268
