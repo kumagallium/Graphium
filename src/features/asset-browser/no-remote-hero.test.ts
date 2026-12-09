@@ -379,10 +379,13 @@ describe("og:image を描画に使う経路が復活していない", () => {
     );
     expect(appended).toEqual([
       "buildHeader(title, labels)",
-      "cloneEditorContent(editorElement)",
+      "editorClone",
       "section",
       "section",
     ]);
+    // editorClone は画面 DOM のクローンそのもの（改ページの目安と同じ送り方を付けるため変数に置く。
+    // beforePrint は style を付けるだけで、要素は足さない）
+    expect(source).toContain("const editorClone = cloneEditorContent(editorElement);");
 
     // ステップの図は、箱・線・文字だけの SVG。取得先になる要素・属性を作らず、ラベル（ノートの中の
     // 文字）はマークアップとして入れない

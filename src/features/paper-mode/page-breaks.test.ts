@@ -76,7 +76,7 @@ describe("computePageBreaks", () => {
   it("見出しの直後で改ページになるなら、見出しごと次のページへ", () => {
     // 見出しが 960〜1000 に収まり、直後の段落が 1000 から。見出しだけが前のページに残らない
     const blocks = [text("a", 0, 48), text("h", 960, 2, "heading"), text("p", 1000, 5)];
-    expect(computePageBreaks(blocks, H)).toEqual([{ blockId: "h" }]);
+    expect(computePageBreaks(blocks, H)).toEqual([{ blockId: "h", keptWithNext: true }]);
   });
 
   it("見出しが続いていれば、続きの見出しもまとめて次のページへ", () => {
@@ -96,7 +96,7 @@ describe("computePageBreaks", () => {
       text("h2", 900, 5, "heading"),
       text("p", 1000, 5),
     ];
-    expect(computePageBreaks(blocks2, H)).toEqual([{ blockId: "h1" }]);
+    expect(computePageBreaks(blocks2, H)).toEqual([{ blockId: "h1", keptWithNext: true }]);
   });
 
   it("ページの頭にある見出しは、さらに前へ戻さない", () => {
@@ -349,6 +349,38 @@ describe("computePageBreaks: WebKit の決まり", () => {
     expect(computePageBreaks([text("a", 0, 30), t], H, WEBKIT)).toEqual([
       { blockId: "t", row: 4 },
       { blockId: "t", row: 14 },
+    ]);
+  });
+
+  it("WebKit の表: 送った行はセルの内側から次のページが始まり、セルの中は 1 行ずつでも分ける", () => {
+    // 行 1 は 980〜1060（余白 5 の内側 985〜1055 に文字が 2 行）。1 行目（985〜1020）だけ前のページに入る
+    const row0 = { top: 0, bottom: 980 };
+    const lines = [{ top: 985, bottom: 1000 }, { top: 1000, bottom: 1055 }];
+    const row1 = { top: 980, bottom: 1060, innerTop: 985, lines };
+    const t: PageBlock = { id: "t", kind: "table", top: 0, bottom: 1100, rows: [row0, row1, { top: 1060, bottom: 1100, innerTop: 1065 }], tableHeight: 1100 };
+    // Chromium: 孤立行 2 行なので行 1 ごと次へ
+    expect(computePageBreaks([t], H)).toEqual([{ blockId: "t", row: 1 }]);
+    // WebKit: セルの中の 1 行目のあとで分ける
+    expect(computePageBreaks([t], H, { webkitTableRows: true })).toEqual([{ blockId: "t", row: 1, line: 1 }]);
+    // 行ごと送るとき、次のページはセルの内側から（上の余白 5 は前のページ）。2 ページ目の終わりが 5 下がる
+    const big = (inner: boolean): PageBlock => ({
+      id: "u",
+      kind: "table",
+      top: 0,
+      bottom: 2100,
+      tableHeight: 2100,
+      rows: [
+        { top: 0, bottom: 990 },
+        { top: 990, bottom: 1030, ...(inner ? { innerTop: 995 } : {}) },
+        { top: 1030, bottom: 1990 },
+        { top: 1990, bottom: 2030, ...(inner ? { innerTop: 1995 } : {}) },
+        { top: 2030, bottom: 2100 },
+      ],
+    });
+    // 行 3 は 1990〜2030。2 ページ目が 990 からなら 1990 で終わって行 3 は 3 ページ目。995 からなら 1995 まで入る……が行の下端 2030 は入らないので同じく送る
+    expect(computePageBreaks([big(true)], H, { webkitTableRows: true })).toEqual([
+      { blockId: "u", row: 1 },
+      { blockId: "u", row: 3 },
     ]);
   });
 

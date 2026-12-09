@@ -2,17 +2,20 @@
 //
 // 印刷はアプリが動いているブラウザのエンジンが組む。デスクトップ版の macOS は WKWebView（WebKit）、
 // Windows は WebView2（Chromium）、Web 版はそのブラウザ。目安の決まり（page-breaks.ts）は
-// Chromium の実測から作ってあり、WebKit では次の 3 点が違う（2026-12-09、デスクトップ版と同じ
+// Chromium の実測から作ってあり、WebKit では次の 4 点が違う（2026-12-09、デスクトップ版と同じ
 // WKWebView の printOperation で A4 に印刷して実測）:
 //   - 1 ページに入る高さ: WebKit は紙の大きさの 1.25 倍（最小の縮小率）の CSS px でページを組み、
 //     それを縮めて刷る。@page の余白は @media print の中にあるので、組む大きさを決める時点では効かず、
 //     紙の全体（A4 595 × 842pt）が基準になる。1 ページは 842 × 1.25 ≒ 1052px（Chromium は約 1009px）。
 //     本文が組む幅（595 × 1.25 ≒ 744px）より広いときは、さらに縮めて刷るのでページも同じ比で高くなる
-//   - 見出しの break-after: avoid が効かない（見出しだけがページの末尾に残る）
+//   - 見出しの break-after: avoid が効かない（見出しだけがページの末尾に残る）。印刷の木のその見出しに
+//     break-before: page を付けて、Chromium と同じに送る（measure-print-layout.ts の applyKeptHeadingBreaks）
 //   - スクロールする箱（overflow-x: auto の表の包み .tableWrapper・コードの pre）は、1 ページに収まるなら
 //     途中で分けない。ページの半分より大きい表も、行の間で分かれずに丸ごと次のページへ送られる。
-//     1 ページより高い箱は、その場から始まって（表は行の間で）分かれる
-// 孤立行・寡婦行（2 行）、図・小さい表の break-inside: avoid は同じ。
+//     1 ページより高い箱は、その場から始まって行の間で分かれる
+//   - 表を行で分けるとき、送った行はセルの余白の内側から次のページが始まる（上の枠と余白 5px は前のページに残る）。
+//     セルの中の文字の行は、孤立行・寡婦行が効かず 1 行ずつでも分かれる（段落では 2 行で同じ）
+// 図・小さい表の break-inside: avoid は同じ。
 
 import { PRINT_PAGE_CONTENT_HEIGHT_PX } from "./paper-layout";
 

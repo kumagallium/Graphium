@@ -256,8 +256,13 @@ export async function printNote(options: {
   paperSize?: PaperSize;
   /** 印刷パネルを開く直前に呼ぶ。準備中の表示を畳むためのフック。 */
   onReady?: () => void;
+  /**
+   * 組んだ印刷の木を、紙面の調整（fitContentToPage）のあとで手直しする（印刷パネルを開く前）。
+   * editorClone は木の中の本文。改ページの目安と同じ送り方を付けるのに使う（paper-mode の applyKeptHeadingBreaks）
+   */
+  beforePrint?: (root: HTMLElement, editorClone: HTMLElement) => void;
 }): Promise<void> {
-  const { title, editorElement, provDoc, planFlowGraph, labels, paperSize, onReady } = options;
+  const { title, editorElement, provDoc, planFlowGraph, labels, paperSize, onReady, beforePrint } = options;
 
   // 前回の残骸が居たら消す（印刷が中断された場合など）
   document.getElementById(PRINT_ROOT_ID)?.remove();
@@ -266,7 +271,8 @@ export async function printNote(options: {
   root.id = PRINT_ROOT_ID;
   if (paperSize === "a4") root.dataset.paper = "a4";
   root.appendChild(buildHeader(title, labels));
-  root.appendChild(cloneEditorContent(editorElement));
+  const editorClone = cloneEditorContent(editorElement);
+  root.appendChild(editorClone);
 
   // ステップのあるノートは、画面の「ステップ」パネルと同じ構造の工程の図（SVG）を
   // 独立した 1 ページに出す。計画ノートは右パネルの「工程」と同じ工程グラフを優先する。
@@ -321,6 +327,7 @@ export async function printNote(options: {
     // 空枠のまま紙に乗る。
     await waitForImages(root);
     fitContentToPage(root);
+    beforePrint?.(root, editorClone);
     // ブラウザに印刷レイアウトを組ませてからダイアログを出す
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     onReady?.();
