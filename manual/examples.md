@@ -1,6 +1,6 @@
 # Example notes
 
-Seven notes that show what you can make in Graphium. Each button opens a small sample in your browser, and you can click around in it. It lives in its own storage, so it never mixes with your own notes. The images and numbers are made up for the samples.
+Eight notes that show what you can make in Graphium. For seven of them, a button opens a small sample in your browser, and you can click around in it. It lives in its own storage, so it never mixes with your own notes. The images and numbers are made up for the samples.
 
 Press **Go to my notes** at the top to leave a sample. **Start over** puts it back as it was.
 
@@ -15,6 +15,7 @@ Press **Go to my notes** at the top to leave a sample. **Start over** puts it ba
 | Analyze data with code | [Analysis note](#python) |
 | Write equations and draw figures | [Equations and diagrams](#math-diagram) |
 | Keep notes on a paper you read | [Paper reading notes](#reading) |
+| Add a view specific to your field | [Crystal structure and theoretical density (custom block)](#custom-block) |
 
 ## Find one by the block you want to see
 
@@ -34,6 +35,7 @@ Press **Go to my notes** at the top to leave a sample. **Start over** puts it ba
 | Quote and callout | [Paper reading notes](#reading) | [Callout, bookmark, and PDF](/notes-and-editor#callout-bookmark-and-pdf) |
 | Check list | [Paper reading notes](#reading) | [Slash menu reference](/notes-and-editor#slash-menu-reference) |
 | Collapsing headings | [Paper reading notes](#reading) | [Collapsing headings](/notes-and-editor#collapsing-headings) |
+| Custom block | [Crystal structure](#custom-block) | [Using your own HTML](/notes-and-editor#your-own-html) |
 
 ## The examples
 
@@ -99,5 +101,14 @@ Notes on one paper. Quotes, callouts for what to remember, a check list of thing
 
 - Uses: [Callout, bookmark, and PDF](/notes-and-editor#callout-bookmark-and-pdf), [Collapsing headings](/notes-and-editor#collapsing-headings), [Slash menu reference](/notes-and-editor#slash-menu-reference)
 - [Open the example](https://kumagallium.github.io/Graphium/app/?demo=examples-en#note/a1d9f0b0-2926-4e70-926a-d71da917d21a)
+
+### Crystal structure and theoretical density (custom block) {#custom-block}
+
+![A custom block in a note: an antifluorite unit cell with Mg and Si / Sn atoms on the left (drag to turn), and the lattice constant 6.349 Å and Sn substitution 0.02 on the right, with the cell volume 255.93 Å³, formula mass 78.507 g/mol and theoretical density 2.038 g/cm³](/screenshots/example-custom-block.png)
+
+A screen for turning the antifluorite unit cell by dragging, while getting the theoretical density from the lattice constant. It is a custom block made from a single HTML file: a way to add views specific to your field to a note. The lattice constant is the one found in the analysis note.
+
+- Uses: [Custom blocks (your own HTML)](/notes-and-editor#your-own-html)
+- This one has no button: it cannot be opened in the browser sample, because the page that draws a custom block's frame is served by the desktop app. In the desktop app, a custom block made from an HTML file works as shown
 
 To look at a whole running study instead, see the sample notebooks in [Getting started](/getting-started).
