@@ -1,6 +1,6 @@
 // 個人テンプレートの記録の版（1 / 2）のテスト。
 // 新しい形（document-required-level.ts の表）を含むときだけ 2。ふつうのテンプレートは 1 のまま、
-// 記録の形も変えない。古い版（v0.214.0 まで）は版 1 しか読まないので、2 の記録はそこで一覧に出ず、
+// 記録の形も変えない。古い版（v0.217.0 まで）は版 1 しか読まないので、2 の記録はそこで一覧に出ず、
 // 改名・上書きも書く前の読み直しで止まる（＝古い版の編集で新しい形が消えない）。
 import { describe, it, expect, beforeEach } from "vitest";
 import {
@@ -51,7 +51,7 @@ const boxChart = {
   children: [],
 };
 
-/** v0.214.0 までの読み方（版 1 以外は読まない）。古い版の一覧・改名・上書きの入口と同じ判定 */
+/** v0.217.0 までの読み方（版 1 以外は読まない）。古い版の一覧・改名・上書きの入口と同じ判定 */
 const oldReaderSees = (raw: unknown) =>
   typeof raw === "object" && raw !== null && (raw as { version?: unknown }).version === 1;
 

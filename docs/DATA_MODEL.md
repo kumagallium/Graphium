@@ -6323,6 +6323,9 @@ Limits:
   number above 2 are not read. A template saved as version 1 before this change
   that already contains one of these things is written as 2 the next time it is
   changed.
+  Because those builds do not list a version 2 template, deleting a material
+  there does not count it among the templates that use the material, so the
+  template can be left pointing at a deleted file (the record itself is kept).
 - A `.graphium-template` file is written with `version: 2` under the same
   rule, and `version: 1` (byte for byte as before) otherwise. Builds up to
   v0.217.0 refuse a version 2 file ("This file uses a newer format … Update
