@@ -310,7 +310,7 @@ describe("ファイルの版（新しい形を含むときだけ 2）", () => {
     const built = await buildTemplateFile({ title: "T", template: template([python]) });
     if (!built.ok) throw new Error("build");
     const raw = JSON.parse(serializeTemplateFile(built.file)) as { version: number };
-    // v0.195.0〜v0.217.0 の parseTemplateFile は raw.version > 1 を unsupportedVersion にする
+    // v0.195.0〜v0.217.1 の parseTemplateFile は raw.version > 1 を unsupportedVersion にする
     expect(raw.version > 1).toBe(true);
   });
 });

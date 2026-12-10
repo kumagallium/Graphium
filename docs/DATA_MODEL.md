@@ -6314,7 +6314,7 @@ Limits:
 - Personal templates are stored in their own record (`user-template-<id>`)
   with its own `version`, so they follow the same rule there: a record whose
   template contains anything in the table above is written with `version: 2`,
-  every other record keeps `version: 1` (byte for byte). Builds up to v0.217.0
+  every other record keeps `version: 1` (byte for byte). Builds up to v0.217.1
   read only version 1 records, so they do not list a version 2 template and
   cannot rename, edit or overwrite it (they read the record again before
   writing and stop). Editing the contents works the number out again, so
@@ -6328,7 +6328,7 @@ Limits:
   template can be left pointing at a deleted file (the record itself is kept).
 - A `.graphium-template` file is written with `version: 2` under the same
   rule, and `version: 1` (byte for byte as before) otherwise. Builds up to
-  v0.217.0 refuse a version 2 file ("This file uses a newer format … Update
+  v0.217.1 refuse a version 2 file ("This file uses a newer format … Update
   Graphium and try again"),
   instead of importing it and dropping what they do not know when it is edited.
 - Templates shared through a shared folder carry no version, so an older build

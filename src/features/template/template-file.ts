@@ -36,7 +36,7 @@ import { templateVersionFor, type TemplateVersion } from "./template-version";
 export const TEMPLATE_FILE_FORMAT = "graphium-template";
 /**
  * このアプリが読めるファイルの版の上限。書き出しは本文で決める（templateVersionFor）:
- * ふつうは 1、v0.195.0 より後に足した形を含むときだけ 2。古い版（v0.217.0 まで）は 2 を
+ * ふつうは 1、v0.195.0 より後に足した形を含むときだけ 2。古い版（v0.217.1 まで）は 2 を
  * 「新しい形式」として断るので、読み込んで編集し、知らない形を黙って消すことがない
  */
 export const TEMPLATE_FILE_VERSION = 2;
