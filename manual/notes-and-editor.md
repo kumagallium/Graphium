@@ -573,7 +573,7 @@ Annotations belong to the image block in this note. Pasting the same image into 
 
 For now, annotations are not included when you print the note or export it to PDF, Word or other formats, and note search does not look at them.
 
-Charts take annotations too, with the same toolbar; on a chart they stay with the data and are included in exports. See [Charts](#the-log-table-and-charts).
+Charts take annotations too, with the same toolbar; on a chart they stay with the data and are included in exports. See [Charts](#the-time-series-table-and-charts).
 
 ## Templates
 
