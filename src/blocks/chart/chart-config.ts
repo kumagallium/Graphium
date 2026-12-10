@@ -15,6 +15,7 @@
 import { isNumericColumn, type ChartType, type TableData, type XAxisKind } from "./chart-data";
 import { CHART_ASPECT_RATIOS, type ChartAspect } from "./chart-theme";
 import type { DelimitedImportOptions } from "../../features/data-import/types";
+import { parseChartAnnotations, type ChartAnnotation } from "./chart-annotations";
 
 /** X 軸の目盛りの種類。auto は列の値から推定する */
 export type XAxisKindSetting = "auto" | XAxisKind;
@@ -580,6 +581,11 @@ export type ChartBlockConfig = {
   figureType?: FigureTypeRecord;
   /** 図に重ねる目印（基準線・帯・注記）。旧ノートには無い（キーごと持たない） */
   marks?: ChartMark[];
+  /**
+   * 図に重ねる注釈（データ座標の文字・矢印・四角・円。画像の注釈と同じ見た目と操作）。
+   * 旧ノートには無い（キーごと持たない）。Y は左の軸で読む
+   */
+  annotations?: ChartAnnotation[];
 };
 
 /** 当てた図の型の記録 */
@@ -933,6 +939,7 @@ export function parseChartBlockConfig(raw: string, legacySourceBlockId = ""): Ch
     : migrateLegacyConfig(parsed, legacySourceBlockId);
   const figureType = parseFigureType(parsed.figureType);
   const marks = parseChartMarks(parsed.marks);
+  const annotations = parseChartAnnotations(parsed.annotations);
   return {
     chartType: CHART_TYPES.includes(parsed.chartType) ? parsed.chartType : DEFAULT_CHART_CONFIG.chartType,
     series,
@@ -982,6 +989,7 @@ export function parseChartBlockConfig(raw: string, legacySourceBlockId = ""): Ch
     assetSources: parseAssetSources(parsed.assetSources),
     ...(figureType ? { figureType } : {}),
     ...(marks.length > 0 ? { marks } : {}),
+    ...(annotations.length > 0 ? { annotations } : {}),
   };
 }
 

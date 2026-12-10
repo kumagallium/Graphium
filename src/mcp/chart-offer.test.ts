@@ -92,6 +92,17 @@ describe("チャートの設定を作る", () => {
     expect(r.config).not.toContain("#ff0000");
     expect(JSON.parse(r.config).chartType).toBe("bar");
   });
+  it("画面から届いた設定の組み直しは新しいチャートの案なので、注釈（既存のチャートのもの）は持ち込まない・落ちない", () => {
+    const raw = JSON.stringify({
+      chartType: "line",
+      series: [{ sourceBlockId: "tbl-bake", xColumn: "time_min", yColumn: "height_mm" }],
+      annotations: [{ id: "a1", kind: "arrow", color: "blue", from: { x: 1, y: 2 }, to: { x: 3, y: 4 } }],
+    });
+    const r = normalizeOfferedConfig(tables, raw);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.config).not.toContain("annotations");
+  });
 });
 
 describe("受け取り待ちに送る", () => {

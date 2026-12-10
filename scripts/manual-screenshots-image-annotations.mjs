@@ -94,7 +94,7 @@ await page.waitForTimeout(1500);
 await img.click();
 await page.waitForTimeout(500);
 await page.getByRole("button", { name: "Annotate", exact: true }).click();
-const toolbar = page.getByRole("toolbar", { name: "Image annotations" });
+const toolbar = page.getByRole("toolbar", { name: "Annotations" });
 await toolbar.waitFor({ state: "visible", timeout: 5000 });
 await page.waitForTimeout(400);
 
