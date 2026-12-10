@@ -1,0 +1,103 @@
+# Example notes
+
+Seven notes that show what you can make in Graphium. Each button opens a small sample in your browser, and you can click around in it. It lives in its own storage, so it never mixes with your own notes. The images and numbers are made up for the samples.
+
+Press **Go to my notes** at the top to leave a sample. **Start over** puts it back as it was.
+
+## Find one by what you want to do
+
+| What you want to do | Example |
+|---|---|
+| Report an observation with images | [SEM / EDS observation report](#sem-eds) |
+| Show measurement data as a chart | [Scan measurement (XRD) report](#xrd-scan) |
+| Record how an experiment was done | [Procedure and provenance](#procedure) |
+| Calculate inside a note | [Calculation note](#calc) |
+| Analyze data with code | [Analysis note](#python) |
+| Write equations and draw figures | [Equations and diagrams](#math-diagram) |
+| Keep notes on a paper you read | [Paper reading notes](#reading) |
+
+## Find one by the block you want to see
+
+| Block or feature | Where it appears | Manual |
+|---|---|---|
+| Image and annotations | [SEM / EDS](#sem-eds) | [Annotating an image](/notes-and-editor#annotating-an-image) |
+| Table | [SEM / EDS](#sem-eds), [Calculation](#calc), [Analysis](#python) | [Working with tables](/notes-and-editor#tables) |
+| Chart, annotations and marks | [XRD scan](#xrd-scan) | [Date/time columns and charts](/notes-and-editor#the-time-series-table-and-charts) |
+| Step block | [Procedure](#procedure) | [Step blocks](/labels-and-provenance#step-blocks) |
+| Inline labels | [Procedure](#procedure) | [Inline labels](/labels-and-provenance#inline-labels) |
+| Provenance graph | [Procedure](#procedure) | [The provenance graph panel](/labels-and-provenance#the-provenance-graph-panel) |
+| Calculation | [Calculation](#calc) | [Calculations](/notes-and-editor#calculations) |
+| Python | [Analysis](#python) | Not in the manual yet |
+| Math | [Equations and diagrams](#math-diagram) | [Math](/notes-and-editor#math) |
+| Diagram | [Equations and diagrams](#math-diagram) | [Diagrams](/notes-and-editor#diagrams) |
+| Columns | [Equations and diagrams](#math-diagram) | [Columns](/notes-and-editor#columns) |
+| Quote and callout | [Paper reading notes](#reading) | [Callout, bookmark, and PDF](/notes-and-editor#callout-bookmark-and-pdf) |
+| Check list | [Paper reading notes](#reading) | [Slash menu reference](/notes-and-editor#slash-menu-reference) |
+| Collapsing headings | [Paper reading notes](#reading) | [Collapsing headings](/notes-and-editor#collapsing-headings) |
+
+## The examples
+
+### SEM / EDS observation report {#sem-eds}
+
+![An SEM image in the sample note, with arrows and white-box labels on particles B and C, and a scale bar with 500 nm at the bottom left](/screenshots/example-sem-eds.png)
+
+A report on a sample seen under an electron microscope. Arrows and labels are drawn right on the images, and the composition sits in a table beside them.
+
+- Uses: [Annotating an image](/notes-and-editor#annotating-an-image), [tables](/notes-and-editor#tables)
+- [Open the example](https://kumagallium.github.io/Graphium/app/?demo=examples-en#note/776fb5ce-a415-45c0-adf5-470adf652280)
+
+### Scan measurement (XRD) report {#xrd-scan}
+
+![The XRD chart in the sample note, with arrows and white-box labels on the peaks ((111), (220), (311), MgO) and a shaded range from 38 to 50°](/screenshots/example-xrd-scan.png)
+
+Diffraction data drawn as a chart. It reads a table brought in from the instrument's CSV, points at the peaks with arrows, and shades the range to compare.
+
+- Uses: [Charts](/notes-and-editor#the-time-series-table-and-charts) with annotations and marks, a [table](/notes-and-editor#tables) brought in from a file
+- [Open the example](https://kumagallium.github.io/Graphium/app/?demo=examples-en#note/16c6d62f-8ccf-415a-ace1-b66e0093eada)
+
+### Procedure and provenance {#procedure}
+
+![Steps in the sample note: step cards with materials, tools and results marked in color, and the process graph on the right](/screenshots/example-procedure.png)
+
+An experiment written as steps. Marking the inputs, tools and outputs turns the note into a provenance graph.
+
+- Uses: [Step blocks](/labels-and-provenance#step-blocks), [inline labels](/labels-and-provenance#inline-labels), [the provenance graph panel](/labels-and-provenance#the-provenance-graph-panel)
+- [Open the example](https://kumagallium.github.io/Graphium/app/?demo=examples-en#note/472087fa-46bc-4231-8826-c2c70c6a9fb2)
+
+### Calculation note {#calc}
+
+![The calculation block in the sample note, reading table columns and writing each material's mass back to the table](/screenshots/example-calc.png)
+
+Values in a table and the calculations that use them, in one place. Change a number and the result follows.
+
+- Uses: [Calculations](/notes-and-editor#calculations), [tables](/notes-and-editor#tables)
+- [Open the example](https://kumagallium.github.io/Graphium/app/?demo=examples-en#note/6d12d5fd-14aa-44b0-9e52-1493afa88b3d)
+
+### Analysis note {#python}
+
+![The Python block in the sample note, finding the lattice constant from the peak positions](/screenshots/example-python.png)
+
+A short Python analysis written in the note, next to the table it reads. It runs in your browser.
+
+- Uses: the Python block, [tables](/notes-and-editor#tables)
+- [Open the example](https://kumagallium.github.io/Graphium/app/?demo=examples-en#note/3de56495-837e-43c0-b29d-6da350d04fe6)
+
+### Equations and diagrams {#math-diagram}
+
+![Formulas in the sample note: the figure of merit ZT, and two columns with the symbols and related formulas](/screenshots/example-math-diagram.png)
+
+Equations in the text and in their own lines, a drawn figure, and two columns that put them side by side.
+
+- Uses: [Math](/notes-and-editor#math), [Diagrams](/notes-and-editor#diagrams), [Columns](/notes-and-editor#columns)
+- [Open the example](https://kumagallium.github.io/Graphium/app/?demo=examples-en#note/4bfd65b5-6093-40a1-8f1e-4bff0b65d438)
+
+### Paper reading notes {#reading}
+
+![The reading note sample: a quote, bullet points, a callout and a checklist](/screenshots/example-reading.png)
+
+Notes on one paper. Quotes, callouts for what to remember, a check list of things to follow up, and headings you can fold away.
+
+- Uses: [Callout, bookmark, and PDF](/notes-and-editor#callout-bookmark-and-pdf), [Collapsing headings](/notes-and-editor#collapsing-headings), [Slash menu reference](/notes-and-editor#slash-menu-reference)
+- [Open the example](https://kumagallium.github.io/Graphium/app/?demo=examples-en#note/a1d9f0b0-2926-4e70-926a-d71da917d21a)
+
+To look at a whole running study instead, see the sample notebooks in [Getting started](/getting-started).

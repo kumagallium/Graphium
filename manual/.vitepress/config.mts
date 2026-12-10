@@ -24,6 +24,7 @@ const enSidebar = [
     items: [
       { text: 'What is Graphium?', link: '/' },
       { text: 'Getting started', link: '/getting-started' },
+      { text: 'Example notes', link: '/examples' },
       { text: 'Security', link: '/security' },
     ],
   },
@@ -167,6 +168,7 @@ const jaSidebar = [
     items: [
       { text: 'Graphium とは', link: '/ja/' },
       { text: 'はじめる', link: '/ja/getting-started' },
+      { text: '見本集', link: '/ja/examples' },
       { text: 'セキュリティのしくみ', link: '/ja/security' },
     ],
   },
