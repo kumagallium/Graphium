@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.217.0](https://github.com/kumagallium/Graphium/compare/v0.216.0...v0.217.0) - 2026-12-10
+
+- Add an example gallery: seven sample notes you can open in the browser by @kumagallium in https://github.com/kumagallium/Graphium/pull/2277
+
 ## [v0.216.0](https://github.com/kumagallium/Graphium/compare/v0.215.0...v0.216.0) - 2026-12-10
 
 - Annotate charts with the same toolbar as images by @kumagallium in https://github.com/kumagallium/Graphium/pull/2273
