@@ -18,6 +18,7 @@
 
 - **ブラウザで試す**: [kumagallium.github.io/Graphium/app](https://kumagallium.github.io/Graphium/app/) を開きます。ノートはこのブラウザの保存領域に入ります。まず触ってみるための入口と考えてください。
 - **デスクトップアプリ**: ファイルがディスクに残り、AI 機能も使えます。[デスクトップアプリ](/ja/desktop-app)と[保存と同期](/ja/storage-and-sync)を参照してください。
+- **作れるノートの例を見る**: [見本集](/ja/examples)から、Graphium で作れるノートを 1 本ずつ開けます。
 - **見本のノートを眺める**: [kumagallium.github.io/Graphium/app/?demo=curry-ja](https://kumagallium.github.io/Graphium/app/?demo=curry-ja) を開きます。最初から、次のものが入っています。
   - カレー作りの記録 12 本
   - その記録から AI が実際に作ったトピック・知見・洞察

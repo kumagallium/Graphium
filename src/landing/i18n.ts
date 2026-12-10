@@ -107,6 +107,10 @@ export const en = {
   "start.sample.body":
     "A made-up thermoelectric materials study: solid-state synthesis, XRD and Seebeck measurements, with the topics an AI built from them. Opens in your browser without connecting any AI, and nothing you add there mixes with your own notes.",
   "start.sample.cta": "Open the sample",
+  "start.examples.title": "Example notes",
+  "start.examples.body":
+    "Seven notes you can make in Graphium: image annotations, charts with marks, procedures with provenance, calculations, Python analysis, equations and diagrams, and reading notes. Open each one in your browser; nothing you add mixes with your own notes.",
+  "start.examples.cta": "See the examples",
 
   // FAQ
   "faq.heading": "FAQ",
@@ -270,6 +274,10 @@ export const ja: Record<keyof typeof en, string> = {
   "start.sample.body":
     "架空の熱電材料の研究です。固相合成、XRD、ゼーベック係数の測定の記録と、そこから AI が作ったトピックが入っています。AI をつながずにブラウザで開けて、書き足しても自分のノートには混ざりません。",
   "start.sample.cta": "見本を開く",
+  "start.examples.title": "作れるノートの例",
+  "start.examples.body":
+    "画像への注釈、目印つきのチャート、来歴つきの手順、計算、Python の解析、式と図、論文の読書メモ。Graphium で作れるノートを 7 本、ブラウザで 1 本ずつ開けます。書き足しても自分のノートには混ざりません。",
+  "start.examples.cta": "見本集を見る",
 
   "faq.heading": "よくある質問",
   "faq.ai.q": "AI は必須ですか?",

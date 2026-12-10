@@ -80,3 +80,6 @@ manual/.vitepress/cache/
 dist-mcp/
 src-tauri/mcp/
 dist-extension/
+
+# 見本集の合成画像の作業用の書き出し（束には埋め込み済み）
+scripts/demo-bundle/examples/out/
