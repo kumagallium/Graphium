@@ -31,9 +31,15 @@ import {
   sniffMimeType,
 } from "../sharing/materialize-blobs";
 import type { PageTemplate } from "./types";
+import { templateVersionFor, type TemplateVersion } from "./template-version";
 
 export const TEMPLATE_FILE_FORMAT = "graphium-template";
-export const TEMPLATE_FILE_VERSION = 1;
+/**
+ * このアプリが読めるファイルの版の上限。書き出しは本文で決める（templateVersionFor）:
+ * ふつうは 1、v0.195.0 より後に足した形を含むときだけ 2。古い版（v0.217.1 まで）は 2 を
+ * 「新しい形式」として断るので、読み込んで編集し、知らない形を黙って消すことがない
+ */
+export const TEMPLATE_FILE_VERSION = 2;
 export const TEMPLATE_FILE_EXT = ".graphium-template";
 /** 同梱する素材の合計（バイト）の上限。メールに添付できる大きさを超えるものは書き出さない */
 export const TEMPLATE_FILE_MAX_MEDIA_BYTES = 25 * 1024 * 1024;
@@ -48,7 +54,7 @@ export type TemplateFileMedia = {
 
 export type TemplateFile = {
   format: typeof TEMPLATE_FILE_FORMAT;
-  version: typeof TEMPLATE_FILE_VERSION;
+  version: TemplateVersion;
   exportedAt: string;
   title: string;
   description?: string;
@@ -176,13 +182,14 @@ export async function buildTemplateFile(
   }
 
   const description = params.description?.trim();
+  const blocks = doc.pages[0].blocks;
   const file: TemplateFile = {
     format: TEMPLATE_FILE_FORMAT,
-    version: TEMPLATE_FILE_VERSION,
+    version: templateVersionFor({ blocks }),
     exportedAt: (params.now ?? new Date()).toISOString(),
     title: params.title,
     ...(description ? { description } : {}),
-    template: { ...template, blocks: doc.pages[0].blocks },
+    template: { ...template, blocks },
     ...(media.size > 0
       ? {
           media: [...media.entries()].map(([hash, m]) => ({
@@ -333,7 +340,7 @@ export function parseTemplateFile(text: string): ParseTemplateFileResult {
     ok: true,
     file: {
       format: TEMPLATE_FILE_FORMAT,
-      version: TEMPLATE_FILE_VERSION,
+      version: raw.version as TemplateVersion,
       exportedAt: typeof raw.exportedAt === "string" ? raw.exportedAt : "",
       title,
       ...(description ? { description } : {}),
