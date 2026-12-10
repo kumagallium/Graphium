@@ -8,6 +8,6 @@
     { "fixedIn": "0.183.1", "note": "Exports no longer load images from the web" },
     { "fixedIn": "0.200.0", "note": "Chat asks before MCP tools that send to a URL or changed since last approval" },
     { "fixedIn": "0.211.0", "note": "Calculations can no longer change shared units or settings, or build arrays large enough to crash the app" },
-    { "fixedIn": "0.217.1", "note": "Bundled Node.js 22.24.0" }
+    { "fixedIn": "0.217.2", "note": "Bundled Node.js 22.24.0" }
   ]
 }
