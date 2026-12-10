@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.217.1](https://github.com/kumagallium/Graphium/compare/v0.217.0...v0.217.1) - 2026-12-10
+
+- [docs] Add a screenshot-only custom block example to the example gallery by @kumagallium in https://github.com/kumagallium/Graphium/pull/2278
+
 ## [v0.217.0](https://github.com/kumagallium/Graphium/compare/v0.216.0...v0.217.0) - 2026-12-10
 
 - Add an example gallery: seven sample notes you can open in the browser by @kumagallium in https://github.com/kumagallium/Graphium/pull/2277
