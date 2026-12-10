@@ -26,7 +26,7 @@ const SELF_PATH = fileURLToPath(import.meta.url);
 // Node 22 LTS (Jod) — maintenance LTS until 2027-04。
 // 同梱する node は配布物の一部なので、Node.js のセキュリティリリースが出たらここを上げる
 // （2026-10-21 のリリース: Brotli の OOB write・TLS のホスト名検査・dns の NUL 切り詰めなど 10 件）
-const NODE_VERSION = "v22.23.5";
+const NODE_VERSION = "v22.24.0";
 
 // NODE_VERSION に対応する SHA256 の固定表（アーカイブのファイル名 → ハッシュ）。
 // nodejs.org の SHASUMS256.txt は同じ配布元から来るため、配布元が差し替えられると
@@ -35,12 +35,12 @@ const NODE_VERSION = "v22.23.5";
 // 差分（値が nodejs.org の公式リリース告知と合うか）を人が確かめてからコミットする。
 // <node-sha256:begin>
 const NODE_SHA256 = {
-  "node-v22.23.5-darwin-arm64.tar.gz": "e7131995759b61a0170b646010d2ad35a5d37b4cb0d471f3e8317eac6f742f3d",
-  "node-v22.23.5-darwin-x64.tar.gz": "c53383238206b9ae4db23c5d8a63645e2e753bec8ab51a49cc81939aa64e9422",
-  "node-v22.23.5-linux-arm64.tar.gz": "8bd3dc69eee8f3f226315a80d7d1d4faccf217a4c8fae500168ac2e38f3bdba3",
-  "node-v22.23.5-linux-x64.tar.gz": "c54118104acc524633b5abe106bbf44a53126ec8b4e5fa105cb92b5d7de8a1a1",
-  "node-v22.23.5-win-arm64.zip": "c1856817f611738c77534efbff8a5a17990593eab24046bc8d2c23a77a160d13",
-  "node-v22.23.5-win-x64.zip": "4a191082e9706866830379d577d2cc8a50c776fcd9436a8d061b063ed0d9a0e3",
+  "node-v22.24.0-darwin-arm64.tar.gz": "3c50870c74752340f1413be9b5005f1b1d71dbbe8e1a890a9425568614a75b5b",
+  "node-v22.24.0-darwin-x64.tar.gz": "c31d8e8e0312aa534472f9bbc08745cc00df11ec32038a29a52c34a486478741",
+  "node-v22.24.0-linux-arm64.tar.gz": "c43161714546e5d65752727747aa2cec49248b03429bc26d406a8c1b097cee85",
+  "node-v22.24.0-linux-x64.tar.gz": "041b90ba23e6cdf953295aa9eb437e4eba1e161eb492d52b63c1860ae428a463",
+  "node-v22.24.0-win-arm64.zip": "05f458a6f16a9f035b1ee8e007416892b081fc3e3ce89f8f60feba99a8efae61",
+  "node-v22.24.0-win-x64.zip": "4263b6f719b291ceec663d4416100e745429f3981e76eb97d362409e635e3366",
 };
 // <node-sha256:end>
 

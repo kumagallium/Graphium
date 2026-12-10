@@ -223,6 +223,7 @@ The versions that have included a security fix so far, newest first:
 
 | Version | Date | Applies to | What changed |
 |---|---|---|---|
+| v0.217.3 | 2026-12-10 | All | Updated the bundled runtime (Node.js) to 22.24.0, which fixes vulnerabilities in secure connections (TLS) and HTTP/2 |
 | v0.211.0 | 2026-12-08 | All | Formulas in Calculation blocks can no longer change the unit definitions or settings that all Calculation blocks share, or build arrays large enough to crash the app |
 | v0.200.0 | 2026-12-07 | All | When the chat AI uses an external tool (MCP), tools that send to a URL and tools that changed since last time are now confirmed before they run, even when declared read-only |
 | v0.183.1 | 2026-12-02 | All | Exporting notes as Markdown (one note, many notes, copying or quoting to AI) no longer loads the images written in them from the web |
@@ -260,9 +261,9 @@ The desktop app carries its own copy of Node.js (the runtime that runs the local
 
 | | Now |
 |---|---|
-| Bundled version | **Node.js 22.23.5** |
+| Bundled version | **Node.js 22.24.0** |
 | Release line | Node.js 22 (LTS). The Node.js project supports it until 2027-04-30 |
-| OpenSSL inside Node.js | OpenSSL 3.5.9 |
+| OpenSSL inside Node.js | OpenSSL 3.5.10 |
 
 Besides Node.js, these are the components people most often ask about by name:
 
@@ -280,7 +281,8 @@ The table below is a record of what has been done so far. It is not a promise ab
 
 | Node.js security release | Node.js version | Graphium version that carries it | Graphium release date |
 |---|---|---|---|
-| 2026-11-11 | 22.23.5 | v0.134.0 and later | 2026-11-14 |
+| 2026-12-07 | 22.24.0 | v0.217.3 and later | 2026-12-10 |
+| 2026-11-11 | 22.23.5 | v0.134.0 to v0.217.2 | 2026-11-14 |
 | 2026-10-21 | 22.23.4 | v0.101.11 to v0.133.0 | 2026-10-28 |
 
 v0.101.10 and earlier carry Node.js 22.12.0.
