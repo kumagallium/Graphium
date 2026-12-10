@@ -6,6 +6,7 @@
 import type { getLocale } from "../../i18n";
 import { escapeHtml } from "../../lib/escape-html";
 import { unstackValue, type ChartSeriesData, type XAxisKind } from "./chart-data";
+import { ANNOTATION_SERIES_ID_PREFIX } from "./chart-annotations";
 import { ERROR_SERIES_ID_PREFIX } from "./error-bars";
 import { FIT_SERIES_ID_PREFIX, MARK_SERIES_ID_PREFIX } from "./chart-fit";
 import { formatFullDateTime } from "./time-axis-format";
@@ -36,8 +37,8 @@ function markerHtml(color: unknown): string {
   return `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${safeMarkerColor(color)};margin-right:4px"></span>`;
 }
 
-/** 飾りの系列（誤差のひげ・当てはめ線・目印）はツールチップの行にしない */
-const DECORATION_PREFIXES = [ERROR_SERIES_ID_PREFIX, FIT_SERIES_ID_PREFIX, MARK_SERIES_ID_PREFIX];
+/** 飾りの系列（誤差のひげ・当てはめ線・目印・注釈）はツールチップの行にしない */
+const DECORATION_PREFIXES = [ERROR_SERIES_ID_PREFIX, FIT_SERIES_ID_PREFIX, MARK_SERIES_ID_PREFIX, ANNOTATION_SERIES_ID_PREFIX];
 function isErrorBarParam(p: any): boolean {
   return typeof p?.seriesId === "string" && DECORATION_PREFIXES.some((x) => p.seriesId.startsWith(x));
 }

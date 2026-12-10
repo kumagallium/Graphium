@@ -1,0 +1,103 @@
+# 見本集
+
+Graphium で作れるノートを 7 本、見本にしました。ボタンを押すと、ブラウザの中だけの見本が開きます。触って確かめられます。見本は専用の保存領域にあるので、自分のノートには混ざりません。画像と数値は、見本用に作ったものです。
+
+見本から出るときは、上の帯の **自分のノートへ** を押します。**最初から** を押すと、見本が元の姿に戻ります。
+
+## 用途から探す
+
+| やりたいこと | 見本 |
+|---|---|
+| 画像つきで観察を報告する | [SEM / EDS の観察報告](#sem-eds) |
+| 測定データをグラフで見せる | [走査測定（XRD）の報告](#xrd-scan) |
+| 実験のやり方を記録する | [実験手順と来歴](#procedure) |
+| ノートの中で計算する | [計算ノート](#calc) |
+| コードでデータを解析する | [解析ノート](#python) |
+| 式を書き、図を描く | [式と図](#math-diagram) |
+| 読んだ論文のメモを残す | [論文の読書メモ](#reading) |
+
+## ブロックから探す
+
+| ブロック・機能 | 使っている見本 | マニュアル |
+|---|---|---|
+| 画像と注釈 | [SEM / EDS](#sem-eds) | [画像に注釈を描く](/ja/notes-and-editor#annotating-an-image) |
+| 表 | [SEM / EDS](#sem-eds)、[計算](#calc)、[解析](#python) | [表を扱う](/ja/notes-and-editor#tables) |
+| チャート・注釈・目印 | [XRD](#xrd-scan) | [日時の列とチャート](/ja/notes-and-editor#the-log-table-and-charts) |
+| ステップ | [手順と来歴](#procedure) | [ステップブロック](/ja/labels-and-provenance#step-blocks) |
+| インラインラベル | [手順と来歴](#procedure) | [インラインラベル](/ja/labels-and-provenance#インラインラベル) |
+| 来歴グラフ | [手順と来歴](#procedure) | [来歴グラフパネル](/ja/labels-and-provenance#来歴グラフパネル) |
+| 計算 | [計算](#calc) | [計算](/ja/notes-and-editor#calculations) |
+| Python | [解析](#python) | マニュアルはまだありません |
+| 数式 | [式と図](#math-diagram) | [数式](/ja/notes-and-editor#数式) |
+| 図 | [式と図](#math-diagram) | [図](/ja/notes-and-editor#diagrams) |
+| カラム | [式と図](#math-diagram) | [カラム](/ja/notes-and-editor#columns) |
+| 引用・コールアウト | [読書メモ](#reading) | [コールアウト・ブックマーク・PDF](/ja/notes-and-editor#コールアウト・ブックマーク・pdf) |
+| チェックリスト | [読書メモ](#reading) | [スラッシュメニュー リファレンス](/ja/notes-and-editor#スラッシュメニュー-リファレンス) |
+| 見出しの折りたたみ | [読書メモ](#reading) | [見出しを折りたたむ](/ja/notes-and-editor#collapsing-headings) |
+
+## 見本
+
+### SEM / EDS の観察報告 {#sem-eds}
+
+![見本ノートの SEM 像。粒子に矢印と白い箱のラベル（粒子 B・粒子 C）、左下にスケールバーと 500 nm の文字](/screenshots/example-sem-eds.png)
+
+電子顕微鏡で見た試料の報告です。矢印やラベルを画像の上に直接描き、組成は隣の表に置いています。
+
+- 使っている機能: [画像に注釈を描く](/ja/notes-and-editor#annotating-an-image)、[表](/ja/notes-and-editor#tables)
+- [見本で開く](https://kumagallium.github.io/Graphium/app/?demo=examples-ja#note/776fb5ce-a415-45c0-adf5-470adf652280)
+
+### 走査測定（XRD）の報告 {#xrd-scan}
+
+![見本ノートの XRD のチャート。ピークに矢印と白い箱のラベル（(111)・(220)・(311)・MgO）、38〜50° に範囲の帯](/screenshots/example-xrd-scan.png)
+
+回折データをチャートにした報告です。装置の CSV から取り込んだ表を読んで描き、ピークを矢印で指して、比べる範囲を帯で示しています。
+
+- 使っている機能: 注釈と目印つきの[チャート](/ja/notes-and-editor#the-log-table-and-charts)、ファイルから取り込んだ[表](/ja/notes-and-editor#tables)
+- [見本で開く](https://kumagallium.github.io/Graphium/app/?demo=examples-ja#note/16c6d62f-8ccf-415a-ace1-b66e0093eada)
+
+### 実験手順と来歴 {#procedure}
+
+![見本ノートの手順。材料・道具・結果に色の印が付いた手順のカードと、右に工程グラフ](/screenshots/example-procedure.png)
+
+実験をステップで書いた記録です。入力・道具・出力に印を付けると、ノートが来歴の図になります。
+
+- 使っている機能: [ステップブロック](/ja/labels-and-provenance#step-blocks)、[インラインラベル](/ja/labels-and-provenance#インラインラベル)、[来歴グラフパネル](/ja/labels-and-provenance#来歴グラフパネル)
+- [見本で開く](https://kumagallium.github.io/Graphium/app/?demo=examples-ja#note/472087fa-46bc-4231-8826-c2c70c6a9fb2)
+
+### 計算ノート {#calc}
+
+![見本ノートの計算ブロック。表の列を読み、原料ごとの質量を求めて表に書き戻す](/screenshots/example-calc.png)
+
+表の値と、それを使う計算を 1 か所にまとめたノートです。数値を変えると、結果もついてきます。
+
+- 使っている機能: [計算](/ja/notes-and-editor#calculations)、[表](/ja/notes-and-editor#tables)
+- [見本で開く](https://kumagallium.github.io/Graphium/app/?demo=examples-ja#note/6d12d5fd-14aa-44b0-9e52-1493afa88b3d)
+
+### 解析ノート {#python}
+
+![見本ノートの Python ブロック。ピーク位置から格子定数を求めるコード](/screenshots/example-python.png)
+
+ノートの中に短い Python の解析を書き、読み込む表の隣に置いています。ブラウザの中で動きます。
+
+- 使っている機能: Python ブロック、[表](/ja/notes-and-editor#tables)
+- [見本で開く](https://kumagallium.github.io/Graphium/app/?demo=examples-ja#note/3de56495-837e-43c0-b29d-6da350d04fe6)
+
+### 式と図 {#math-diagram}
+
+![見本ノートの数式。性能指数 ZT の式と、2 段組の記号の一覧・関連する式](/screenshots/example-math-diagram.png)
+
+文中の式と独立した式、描いた図、それを並べる 2 つのカラムです。
+
+- 使っている機能: [数式](/ja/notes-and-editor#数式)、[図](/ja/notes-and-editor#diagrams)、[カラム](/ja/notes-and-editor#columns)
+- [見本で開く](https://kumagallium.github.io/Graphium/app/?demo=examples-ja#note/4bfd65b5-6093-40a1-8f1e-4bff0b65d438)
+
+### 論文の読書メモ {#reading}
+
+![見本ノートの読書メモ。引用、箇条書き、コールアウト、チェックリスト](/screenshots/example-reading.png)
+
+1 本の論文のメモです。引用、覚えておくことのコールアウト、あとで確かめることのチェックリスト、たためる見出しを使っています。
+
+- 使っている機能: [コールアウト・ブックマーク・PDF](/ja/notes-and-editor#コールアウト・ブックマーク・pdf)、[見出しを折りたたむ](/ja/notes-and-editor#collapsing-headings)、[スラッシュメニュー リファレンス](/ja/notes-and-editor#スラッシュメニュー-リファレンス)
+- [見本で開く](https://kumagallium.github.io/Graphium/app/?demo=examples-ja#note/a1d9f0b0-2926-4e70-926a-d71da917d21a)
+
+1 本の研究を通して見たいときは、[はじめる](/ja/getting-started)にある見本のノートを開いてください。

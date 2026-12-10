@@ -1,5 +1,5 @@
 import { useI18n } from "../i18n";
-import { DESKTOP_DOWNLOAD_URL, labSampleHref } from "../links";
+import { DESKTOP_DOWNLOAD_URL, examplesHref, labSampleHref } from "../links";
 
 export function GetStarted() {
   const { t, locale } = useI18n();
@@ -20,6 +20,13 @@ export function GetStarted() {
       external: false,
     },
     {
+      title: t("start.examples.title"),
+      body: t("start.examples.body"),
+      cta: t("start.examples.cta"),
+      href: examplesHref(locale),
+      external: false,
+    },
+    {
       title: t("start.online.title"),
       body: t("start.online.body"),
       cta: t("start.online.cta"),
@@ -35,7 +42,7 @@ export function GetStarted() {
         {t("start.heading")}
       </h2>
 
-      <div className="lp-grid-3">
+      <div className="lp-grid-3 lp-grid-start">
         {cards.map((card) => (
           <a
             key={card.title}

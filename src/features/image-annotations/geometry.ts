@@ -26,6 +26,22 @@ export const MAX_TEXT_LINES = 20;
 /** これより小さい図形（比率）はドラッグが短いとみなして作らない */
 export const MIN_SHAPE_SIZE = 0.01;
 
+/** 四角・円の薄い塗りの不透明度 */
+export const TINT_OPACITY = 0.2;
+
+// 注釈の色。論文の図にそのまま使えるよう、色覚の多様性に配慮した Okabe–Ito の配色から選ぶ
+// （Okabe & Ito, "Color Universal Design", 2008。学術誌の図で広く使われる）。
+// 縁取りは付けない（論文の図の作法。暗い写真には白を選ぶ）。縁を付けると二重線に見え、図が騒がしくなる。
+// 画像の重ね描きとチャートの注釈（custom series）で共有する
+export const PALETTE: Record<AnnotationColor, { fill: string }> = {
+  vermillion: { fill: "#D55E00" },
+  orange: { fill: "#E69F00" },
+  blue: { fill: "#0072B2" },
+  green: { fill: "#009E73" },
+  black: { fill: "#000000" },
+  white: { fill: "#FFFFFF" },
+};
+
 /** 文字サイズ → 表示幅に対する比率 */
 export const TEXT_SIZE_RATIO = { s: 0.022, m: 0.03, l: 0.04 } as const;
 export const MIN_TEXT_PX = 11;
@@ -50,8 +66,64 @@ export function dashArray(dash: StrokeDash | undefined, sw: number): string | un
   return dash === "dashed" ? `${sw * 4} ${sw * 3}` : undefined;
 }
 
+export type ArrowParts = {
+  /** 線（頭のへこみで止める）の両端 */
+  line: { x1: number; y1: number; x2: number; y2: number };
+  /** 先端の頭・始点の頭（両向きのとき）の三角形の頂点。無ければ null */
+  endHead: Array<[number, number]> | null;
+  startHead: Array<[number, number]> | null;
+};
+
+/**
+ * 矢印の形（px）。頭は細身（開き約 34°）で、根元を少しへこませ、線は頭の根元のへこみで止める。
+ * 頭は線の太さに比例。長さ 0 の矢印は null。画像の重ね描きとチャートの注釈で共有する
+ */
+export function arrowParts(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  sw: number,
+  headKind: ArrowHead | undefined,
+): ArrowParts | null {
+  const len = Math.hypot(x2 - x1, y2 - y1);
+  if (len === 0 || !Number.isFinite(len)) return null;
+  const ux = (x2 - x1) / len;
+  const uy = (y2 - y1) / len;
+  const both = headKind === "both";
+  const noHead = headKind === "none";
+  const headLen = Math.min(both ? len / 2 : len, Math.max(10, sw * 6));
+  const headHalf = headLen * 0.3;
+  // 先端 (tx,ty) から向き (dx,dy) の頭の三角形と、線が止まるへこみの点
+  const head = (tx: number, ty: number, dx: number, dy: number) => {
+    const bx = tx - dx * headLen;
+    const by = ty - dy * headLen;
+    return {
+      notch: { x: tx - dx * headLen * 0.75, y: ty - dy * headLen * 0.75 },
+      points: [
+        [tx, ty],
+        [bx - dy * headHalf, by + dx * headHalf],
+        [tx - dx * headLen * 0.75, ty - dy * headLen * 0.75],
+        [bx + dy * headHalf, by - dx * headHalf],
+      ] as Array<[number, number]>,
+    };
+  };
+  const endHead = noHead ? null : head(x2, y2, ux, uy);
+  const startHead = both ? head(x1, y1, -ux, -uy) : null;
+  return {
+    line: {
+      x1: startHead ? startHead.notch.x : x1,
+      y1: startHead ? startHead.notch.y : y1,
+      x2: endHead ? endHead.notch.x : x2,
+      y2: endHead ? endHead.notch.y : y2,
+    },
+    endHead: endHead ? endHead.points : null,
+    startHead: startHead ? startHead.points : null,
+  };
+}
+
 /** 消毒: 知らない値は項目ごと落とす（省略＝既定）。保存は既定以外のときだけ書く */
-function strokeProps(r: Record<string, unknown>): { weight?: StrokeWeight; dash?: StrokeDash } {
+export function strokeProps(r: Record<string, unknown>): { weight?: StrokeWeight; dash?: StrokeDash } {
   return {
     ...(r.weight === "thin" || r.weight === "bold" ? { weight: r.weight } : {}),
     ...(r.dash === "dashed" ? { dash: "dashed" as const } : {}),

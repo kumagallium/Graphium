@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from "react";
 import { useT } from "../../i18n";
-import { demoDbName, demoExitUrl, getDemoId } from "../../lib/demo/demo-mode";
+import { demoDbName, demoExitUrl, getDemoId, isExamplesDemoId } from "../../lib/demo/demo-mode";
 import { DEMO_LOAD_EVENT, getDemoLoadState, resetDemo, type DemoLoadState } from "../../lib/demo/load";
 
 export function DemoBanner() {
@@ -22,6 +22,7 @@ export function DemoBanner() {
   const message =
     state.status === "loading" ? t("demo.loading")
     : state.status === "error" ? t("demo.loadFailed")
+    : isExamplesDemoId(id) ? t("demo.bannerExamples")
     : state.status === "ready" && state.bundle.generatedBy
       ? t("demo.bannerWithModel", { model: state.bundle.generatedBy })
     : t("demo.banner");

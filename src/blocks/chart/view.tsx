@@ -20,7 +20,7 @@
 
 import { createReactBlockSpec } from "@blocknote/react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
-import { ChartSpline, Database, SlidersHorizontal } from "lucide-react";
+import { ChartSpline, Database, PenLine, SlidersHorizontal } from "lucide-react";
 // BlockNote の render は React ツリー外でも呼ばれ得るため Context 不要の t を使う
 import { getLocale, t, useLocaleSubscription } from "../../i18n";
 import { AnchoredPortal } from "../../ui/anchored-portal";
@@ -136,6 +136,13 @@ import {
 import { buildErrorBarData, ERROR_SERIES_ID_PREFIX, errorBarSeries } from "./error-bars";
 import { boxPlotSeries, boxTooltipFormatter, buildBoxData } from "./box-plot";
 import { equalAspectRanges } from "./equal-aspect";
+import {
+  ANNOTATION_SERIES_ID_PREFIX,
+  annotationSeries,
+  type AnnotationPanel,
+  type ChartAnnotation,
+} from "./chart-annotations";
+import { ChartAnnotationEditor } from "./chart-annotation-editor";
 import { FIT_SERIES_ID_PREFIX, fitEquationText, fitLinear, MARK_SERIES_ID_PREFIX } from "./chart-fit";
 // 記録テーブルの名前（キャプション）を参照表示に使う。Provider が無い場所でも
 // 動くよう optional 版で読む
@@ -414,6 +421,8 @@ function ChartBlockView({ block, editor }: { block: any; editor: any }) {
   );
 
   const [showSettings, setShowSettings] = useState(false);
+  // 注釈を重ね描きで編集している枠の番号（null = 編集していない）
+  const [annotating, setAnnotating] = useState<number | null>(null);
   // パネルの置き場所: 画面に余白があればチャートの右外（図が隠れない）、
   // 無ければ従来どおり右上に重ねる（すりガラスで下を透かす）
   const [panelPlacement, setPanelPlacement] = useState<"outside" | "overlay">("overlay");
@@ -515,6 +524,13 @@ function ChartBlockView({ block, editor }: { block: any; editor: any }) {
       },
     });
   };
+
+  // 注釈の保存は、まとめた後の遅延で呼ばれるので、そのとき最新の設定に書く
+  const updateConfigRef = useRef(updateConfig);
+  updateConfigRef.current = updateConfig;
+  const saveAnnotations = useCallback((annotations: ChartAnnotation[]) => {
+    updateConfigRef.current({ annotations: annotations.length > 0 ? annotations : undefined });
+  }, []);
 
   const startWithTable = (id: string) => {
     const data = resolveTable(id);
@@ -740,8 +756,26 @@ function ChartBlockView({ block, editor }: { block: any; editor: any }) {
           // パネルを開いている間は z を引き上げる。後続のチャートブロックの
           // 設定ボタン（同 z のスタッキングコンテキスト）が DOM 順でパネルの
           // 上に描かれてしまうのを防ぐ
-          style={{ ...styles.settingsAnchor, zIndex: showSettings ? 120 : 20 }}
+          // 注釈を描いている間は隠す（注釈のツールバーと重なるうえ、終えるのはツールバーの「完了」）
+          style={{
+            ...styles.settingsAnchor,
+            zIndex: showSettings ? 120 : 20,
+            ...(annotating !== null ? { visibility: "hidden" as const } : {}),
+          }}
         >
+          {result.kind === "ok" && (
+            <button
+              type="button"
+              onClick={() => setAnnotating((v) => (v === null ? 0 : null))}
+              style={{ ...styles.settingsButton, ...(annotating !== null ? styles.settingsButtonOn : {}) }}
+              aria-label={(config.annotations?.length ?? 0) > 0 ? t("imageAnnotations.edit") : t("imageAnnotations.draw")}
+              aria-pressed={annotating !== null}
+              data-tooltip={(config.annotations?.length ?? 0) > 0 ? t("imageAnnotations.edit") : t("imageAnnotations.draw")}
+              data-test="chart-annotate"
+            >
+              <PenLine size={13} strokeWidth={2} />
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -791,6 +825,9 @@ function ChartBlockView({ block, editor }: { block: any; editor: any }) {
             tables={tables}
             settingsAnchorRef={editable ? settingsAnchorRef : undefined}
             onButtonAboveChange={setButtonAbove}
+            annotating={editable ? annotating : null}
+            onAnnotatingChange={setAnnotating}
+            onAnnotationsChange={editable ? saveAnnotations : undefined}
           />
         </ChartResizeFrame>
         {/* 点が多い系列は描画用に間引く。元のデータは変わらないので、そのことだけ控えめに知らせる */}
@@ -954,6 +991,8 @@ export type ChartArea = {
    * 無い・図の外にある）。凡例をボタンの下に潜らせないために使う
    */
   coverTopRight?: number;
+  /** 注釈を重ね描きで編集している枠。その枠の注釈は図の側では描かない（二重にならないように） */
+  editingAnnotationPanel?: number | null;
 };
 
 /** 図 1 枚ぶんの描画結果 */
@@ -967,6 +1006,8 @@ export type ChartFigure = {
    * 凡例も枠もボタンの下に来る）と、枠の上・右端揃えの凡例が覆われるとき
    */
   buttonAbove: boolean;
+  /** 注釈を描く枠ごとの情報（軸の番号・プロット枠の px・項目名）。編集の重ね描きと座標変換が使う */
+  annotationPanels: AnnotationPanel[];
 };
 
 /**
@@ -1777,6 +1818,14 @@ export function buildChart(
 
   // 枠ごとに置いた当てはめ線の式の数（2 本目以降の式を 1 行ずつ下げる）
   const fitRowOfPanel = new Map<number, number>();
+  // 注釈を描く枠の情報（枠の番号順）。1 枠の図のプロット枠は外周の余白から出す
+  const annotationPanels: AnnotationPanel[] = [];
+  const plotAreaRect = {
+    left: gridLeft,
+    top: gridTop,
+    width: layoutWidth - gridLeft - gridRight,
+    height: layoutHeight - gridTop - gridBottom,
+  };
   panels.forEach((panel, p) => {
     const col = split ? p % config.panels.cols : 0;
     const row = split ? Math.floor(p / config.panels.cols) : 0;
@@ -2370,6 +2419,38 @@ export function buildChart(
         tooltipSeries.push(null);
       }
     }
+
+    // 注釈（データ座標の文字・矢印・四角・円）: この枠のものを custom series 1 本で描く。
+    // Y は左の軸で読む。編集の重ね描きが使う枠の情報は、注釈が無くても残す
+    const annXAxisIndex = split ? p : 0;
+    const annPanel: AnnotationPanel = {
+      xAxisIndex: annXAxisIndex,
+      yAxisIndex: yAxisBase,
+      grid: layout?.grids[p]
+        ? { left: layout.grids[p].left, top: layout.grids[p].top, width: layout.grids[p].width, height: layout.grids[p].height }
+        : plotAreaRect,
+      categories: result.xAxis === "category" ? result.categories : null,
+      xLog,
+      yLog,
+    };
+    annotationPanels.push(annPanel);
+    const panelAnnotations =
+      area.editingAnnotationPanel === p ? [] : (config.annotations ?? []).filter((a) => (a.panelIndex ?? 0) === p);
+    if (panelAnnotations.length > 0) {
+      optionSeries.push(
+        annotationSeries({
+          panelIndex: p,
+          annotations: panelAnnotations,
+          xAxisIndex: annPanel.xAxisIndex,
+          yAxisIndex: annPanel.yAxisIndex,
+          categories: annPanel.categories,
+          xLog,
+          yLog,
+          fontFamily,
+        })
+      );
+      tooltipSeries.push(null);
+    }
   });
 
   // パネル記号 (a)(b)(c)(d)。枠の左上の内側に置く。外に出すと、つなげたときに
@@ -2504,7 +2585,7 @@ export function buildChart(
               // （既定の軸のツールチップは、見えない系列も行に出す）
               tooltipSeries.some((ts) => ts?.errors) ||
                 optionSeries.some(
-                  (s) => typeof s.id === "string" && (s.id.startsWith(FIT_SERIES_ID_PREFIX) || s.id.startsWith(MARK_SERIES_ID_PREFIX))
+                  (s) => typeof s.id === "string" && (s.id.startsWith(FIT_SERIES_ID_PREFIX) || s.id.startsWith(MARK_SERIES_ID_PREFIX) || s.id.startsWith(ANNOTATION_SERIES_ID_PREFIX))
                 )
               ? { formatter: errorTooltipFormatter(tooltipSeries) }
               : {}),
@@ -2556,7 +2637,7 @@ export function buildChart(
     yAxis: split ? yAxes : panels[0]?.useRight ? yAxes : yAxes[0],
     series: optionSeries,
   };
-  return { option, height: layoutHeight, buttonAbove };
+  return { option, height: layoutHeight, buttonAbove, annotationPanels };
 }
 
 // 枠内に置く凡例は、データ点と重なっても読めるよう薄い白地を敷く
@@ -2580,6 +2661,9 @@ export function ChartCanvas({
   tables = EMPTY_TABLES,
   settingsAnchorRef,
   onButtonAboveChange,
+  annotating = null,
+  onAnnotatingChange,
+  onAnnotationsChange,
 }: {
   result: Extract<ChartDataResult, { kind: "ok" }>;
   config: ChartBlockConfig;
@@ -2589,6 +2673,11 @@ export function ChartCanvas({
   settingsAnchorRef?: React.RefObject<HTMLDivElement | null>;
   /** 設定ボタンを図の上の行へ逃がすべきかが変わったとき */
   onButtonAboveChange?: (above: boolean) => void;
+  /** 注釈を重ね描きで編集している枠の番号。null は編集していない */
+  annotating?: number | null;
+  onAnnotatingChange?: (panel: number | null) => void;
+  /** 編集した注釈の保存。無ければ（編集できないとき）重ね描きは出さない */
+  onAnnotationsChange?: (annotations: ChartAnnotation[]) => void;
 }) {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const chartElRef = useRef<HTMLDivElement>(null);
@@ -2678,9 +2767,9 @@ export function ChartCanvas({
   // 本文の編集で図の組み立てと ECharts の描き直しが走らないようにする
   const stableTables = useStableByJson(tables);
   const figure = useMemo(
-    () => buildChart(result, config, stableTables, { width, coverTopRight }),
+    () => buildChart(result, config, stableTables, { width, coverTopRight, editingAnnotationPanel: annotating }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [result, config, stableTables, width, coverTopRight, fontEpoch]
+    [result, config, stableTables, width, coverTopRight, fontEpoch, annotating]
   );
 
   // ボタンの置き場所はブロック側（ChartBlockView）が持つ。描画前に知らせて、
@@ -2691,10 +2780,20 @@ export function ChartCanvas({
   // 図が消えたら（データが空になった等）ボタンは元の位置に戻す
   useEffect(() => () => onButtonAboveChange?.(false), [onButtonAboveChange]);
 
+  // ECharts に反映し終えた図。編集の重ね描きは、反映済みの図の枠の位置でだけ座標を変換する
+  // （option を渡す前の図で convertToPixel を呼ぶと、前の図の位置で変換してしまう）
+  const [appliedFigure, setAppliedFigure] = useState<ChartFigure | null>(null);
+  // 編集中に保存した最新の注釈。枠を切り替えて編集を開き直すとき、保存が設定に反映される前でも
+  // 直前の編集を失わないよう、設定より先にこれを読む。編集を終えたら捨てる
+  const savedAnnotationsRef = useRef<ChartAnnotation[] | null>(null);
+  useEffect(() => {
+    if (annotating === null) savedAnnotationsRef.current = null;
+  }, [annotating]);
   useEffect(() => {
     if (!chart) return;
     chart.setOption(figure.option, true);
     chart.resize();
+    setAppliedFigure(figure);
   }, [chart, figure]);
 
   if (failed) {
@@ -2703,10 +2802,34 @@ export function ChartCanvas({
   return (
     // 学術図は本文幅を超えて育てない: eureco の実寸（~716px）に合わせて
     // 最大幅 720px・中央寄せ。狭い場所（SidePeek 等）では幅なりに縮む
-    <div ref={wrapperRef} style={{ position: "relative", width: "100%", maxWidth: 720, margin: "0 auto" }}>
+    <div
+      ref={wrapperRef}
+      data-chart-canvas
+      style={{ position: "relative", width: "100%", maxWidth: 720, margin: "0 auto" }}
+    >
       {!chart && <div style={styles.loading}>{t("chart.loading")}</div>}
       {/* data-chart-plot: Word 書き出しが図の svg を取るための目印（docx-export/capture-chart.ts） */}
       <div ref={chartElRef} data-chart-plot style={{ width: "100%", height: figure.height }} />
+      {/* 編集の重ね描きは、最後に描き終えた図（appliedFigure）の枠に合わせる。
+          「図が最新か（appliedFigure === figure）」で出し入れすると、注釈を保存するたびに
+          設定が変わって図が作り直され、その一瞬だけ重ね描きが外れて付け直される
+          （元に戻すの履歴・選択・押しかけたボタンが失われる） */}
+      {chart && appliedFigure && annotating !== null && onAnnotationsChange && (
+        <ChartAnnotationEditor
+          key={annotating}
+          chart={chart}
+          panels={appliedFigure.annotationPanels}
+          panelIndex={Math.min(annotating, appliedFigure.annotationPanels.length - 1)}
+          annotations={savedAnnotationsRef.current ?? config.annotations ?? []}
+          series={appliedFigure.option.series ?? []}
+          onSave={(next) => {
+            savedAnnotationsRef.current = next;
+            onAnnotationsChange(next);
+          }}
+          onPanelChange={(p) => onAnnotatingChange?.(p)}
+          onExit={() => onAnnotatingChange?.(null)}
+        />
+      )}
     </div>
   );
 }
@@ -2760,6 +2883,9 @@ const styles: Record<string, React.CSSProperties> = {
     top: 8,
     right: 4,
     zIndex: 20,
+    display: "flex",
+    alignItems: "center",
+    gap: 4,
   },
   // 設定ボタンの高さぶんの行（ボタンは 26px。shell の gap 4 で図と離れる）
   settingsRow: {
@@ -2778,6 +2904,12 @@ const styles: Record<string, React.CSSProperties> = {
     color: "var(--color-text-secondary)",
     cursor: "pointer",
     boxShadow: "var(--shadow-1)",
+  },
+  // 押している間のボタン（注釈の編集中）
+  settingsButtonOn: {
+    background: "var(--color-primary)",
+    color: "var(--color-primary-foreground, #fff)",
+    border: "1px solid var(--color-primary)",
   },
   caption: {
     textAlign: "center",

@@ -462,6 +462,28 @@ describe("当てはめ線と目印の提案", () => {
     expect(applied.ok).toBe(true);
   });
 
+  it("図の型の提案を当てても、今の注釈は消えない（AI は注釈を作らず、既存のものも触らない）", () => {
+    const annotations = [
+      { id: "a1", kind: "arrow", color: "blue", from: { x: 1, y: 2 }, to: { x: 3, y: 4 } },
+      { id: "t1", kind: "text", color: "black", at: { x: 1, y: 2 }, text: "Peak 96 °C", size: "m", box: "white" },
+    ];
+    const blocks = doc({ ...baseConfig, annotations });
+    const r = build({ config: { yAxisName: "level", marks: [{ kind: "y-line", value: "5" }] }, seriesStyle: { fit: "linear" } }, undefined, blocks);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(parseChartBlockConfig(r.after).annotations).toEqual(annotations);
+    // 要約の行にも、反映後の設定にも、注釈が残る
+    const applied = applyEditChange(blocks, { op: "chart", blockId: "c1", before: r.before, after: r.after });
+    expect(applied.ok).toBe(true);
+    if (!applied.ok) return;
+    const after = (applied.blocks as any[]).find((b) => b.id === "c1");
+    expect(parseChartBlockConfig(after.props.config).annotations).toEqual(annotations);
+    // 注釈を足した・消した提案は、許可された項目の外なので当てない
+    const forged = parseChartBlockConfig(r.after);
+    delete forged.annotations;
+    expect(applyEditChange(blocks, { op: "chart", blockId: "c1", before: r.before, after: JSON.stringify(forged) })).toEqual({ ok: false, reason: "not_rewritable" });
+  });
+
   it("目印の右の軸・枠だけを変える提案も、要約に出る", () => {
     const blocks = doc({ ...baseConfig, marks: [{ kind: "y-line", value: "5", label: "limit" }] });
     for (const extra of [{ axis: "right" }, { panelIndex: 1 }]) {
