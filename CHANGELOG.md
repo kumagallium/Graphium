@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.217.2](https://github.com/kumagallium/Graphium/compare/v0.217.1...v0.217.2) - 2026-12-10
+
+- [fix] Keep templates with blocks added after v0.195.0 out of older builds' editors (template record and file version 2) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2280
+
 ## [v0.217.1](https://github.com/kumagallium/Graphium/compare/v0.217.0...v0.217.1) - 2026-12-10
 
 - [docs] Add a screenshot-only custom block example to the example gallery by @kumagallium in https://github.com/kumagallium/Graphium/pull/2278
