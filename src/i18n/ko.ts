@@ -5358,6 +5358,7 @@ export const ko: Record<string, string> = {
   "demo.label": "샘플",
   "demo.banner": "샘플 노트와, AI가 그 노트로 만든 지식 베이스입니다. 여기에 추가한 내용은 내 노트에 남지 않습니다.",
   "demo.bannerWithModel": "샘플 노트와, AI({model})가 그 노트로 만든 지식 베이스입니다. 여기에 추가한 내용은 내 노트에 남지 않습니다.",
+  "demo.bannerExamples": "노트 예시입니다. 이미지와 수치는 예시용으로 만든 것이며, 여기에 추가한 내용은 내 노트에 남지 않습니다.",
   "demo.loading": "샘플을 불러오는 중…",
   "demo.loadFailed": "샘플을 불러오지 못했습니다. 페이지를 다시 열어 주세요.",
   "demo.reset": "처음부터",

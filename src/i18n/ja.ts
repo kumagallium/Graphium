@@ -5491,6 +5491,7 @@ export const ja: Record<string, string> = {
   "demo.label": "見本",
   "demo.banner": "見本の記録と、そこから AI が作ったナレッジです。書き足しても、あなたのノートには残りません",
   "demo.bannerWithModel": "見本の記録と、そこから AI（{model}）が作ったナレッジです。書き足しても、あなたのノートには残りません",
+  "demo.bannerExamples": "ノートの見本です。画像と数値は見本用に作ったもので、書き足しても、あなたのノートには残りません",
   "demo.loading": "見本を読み込んでいます…",
   "demo.loadFailed": "見本を読み込めませんでした。ページを開き直してください",
   "demo.reset": "最初から",

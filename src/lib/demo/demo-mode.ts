@@ -6,11 +6,16 @@
 // - DOM / localStorage に依存しない純関数だけをここに置く（テストと設定ストアから共有する）
 
 /** 用意している見本の id。URL の値はこの一覧に無ければ見本モードにしない（任意の文字列で DB を作らない） */
-export const DEMO_IDS = ["curry-ja", "bread-en", "thermo-ja", "thermo-en"] as const;
+export const DEMO_IDS = ["curry-ja", "bread-en", "thermo-ja", "thermo-en", "examples-ja", "examples-en"] as const;
 export type DemoId = (typeof DEMO_IDS)[number];
 
 export function isDemoId(v: string | null | undefined): v is DemoId {
   return typeof v === "string" && (DEMO_IDS as readonly string[]).includes(v);
+}
+
+/** 見本集（ノートの見本を 1 本ずつ開く用途）か。1 本の流れの見本と帯の文言を分けるのに使う */
+export function isExamplesDemoId(id: DemoId | null): boolean {
+  return id === "examples-ja" || id === "examples-en";
 }
 
 /** `location.search` から見本の id を取り出す。無い・一覧に無いときは null */

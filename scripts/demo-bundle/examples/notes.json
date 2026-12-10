@@ -1,0 +1,12 @@
+{
+  "_comment": "見本集（examples-ja / examples-en）のノートの一覧。id は固定（見本集のページのリンクが使う）。ja と en は別の保存場所に入るので同じ id を使う。",
+  "notes": [
+    { "key": "sem-eds", "id": "776fb5ce-a415-45c0-adf5-470adf652280", "useCase": "観察・画像の報告", "blocks": ["image", "image-annotations", "table", "heading", "paragraph"] },
+    { "key": "xrd-scan", "id": "16c6d62f-8ccf-415a-ace1-b66e0093eada", "useCase": "測定データとグラフ", "blocks": ["dataTable-or-table", "chart", "chart-annotations", "chart-marks"] },
+    { "key": "procedure", "id": "472087fa-46bc-4231-8826-c2c70c6a9fb2", "useCase": "実験手順と来歴", "blocks": ["step", "inline-labels", "prov-links"] },
+    { "key": "calc", "id": "6d12d5fd-14aa-44b0-9e52-1493afa88b3d", "useCase": "計算", "blocks": ["table", "calc"] },
+    { "key": "python", "id": "3de56495-837e-43c0-b29d-6da350d04fe6", "useCase": "解析", "blocks": ["python", "table"] },
+    { "key": "math-diagram", "id": "4bfd65b5-6093-40a1-8f1e-4bff0b65d438", "useCase": "式と図", "blocks": ["math", "inline-math", "diagram", "columns"] },
+    { "key": "reading", "id": "a1d9f0b0-2926-4e70-926a-d71da917d21a", "useCase": "論文の読書メモ", "blocks": ["quote", "callout", "bulletList", "checkList", "collapsible-heading"] }
+  ]
+}
