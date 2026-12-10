@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.216.0](https://github.com/kumagallium/Graphium/compare/v0.215.0...v0.216.0) - 2026-12-10
+
+- Annotate charts with the same toolbar as images by @kumagallium in https://github.com/kumagallium/Graphium/pull/2273
+
 ## [v0.215.0](https://github.com/kumagallium/Graphium/compare/v0.214.3...v0.215.0) - 2026-12-09
 
 - Draw text, arrows and shapes over images by @kumagallium in https://github.com/kumagallium/Graphium/pull/2270
