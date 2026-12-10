@@ -260,9 +260,9 @@ The desktop app carries its own copy of Node.js (the runtime that runs the local
 
 | | Now |
 |---|---|
-| Bundled version | **Node.js 22.23.5** |
+| Bundled version | **Node.js 22.24.0** |
 | Release line | Node.js 22 (LTS). The Node.js project supports it until 2027-04-30 |
-| OpenSSL inside Node.js | OpenSSL 3.5.9 |
+| OpenSSL inside Node.js | OpenSSL 3.5.10 |
 
 Besides Node.js, these are the components people most often ask about by name:
 
@@ -280,7 +280,8 @@ The table below is a record of what has been done so far. It is not a promise ab
 
 | Node.js security release | Node.js version | Graphium version that carries it | Graphium release date |
 |---|---|---|---|
-| 2026-11-11 | 22.23.5 | v0.134.0 and later | 2026-11-14 |
+| 2026-12-07 | 22.24.0 | The first version after v0.215.0, and later | (filled in at release) |
+| 2026-11-11 | 22.23.5 | v0.134.0 to v0.215.0 | 2026-11-14 |
 | 2026-10-21 | 22.23.4 | v0.101.11 to v0.133.0 | 2026-10-28 |
 
 v0.101.10 and earlier carry Node.js 22.12.0.
