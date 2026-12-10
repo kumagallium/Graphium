@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.217.3](https://github.com/kumagallium/Graphium/compare/v0.217.2...v0.217.3) - 2026-12-10
+
+- fix(deps): bundle Node.js v22.24.0 (security) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2274
+
 ## [v0.217.2](https://github.com/kumagallium/Graphium/compare/v0.217.1...v0.217.2) - 2026-12-10
 
 - [fix] Keep templates with blocks added after v0.195.0 out of older builds' editors (template record and file version 2) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2280
