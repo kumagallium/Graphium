@@ -5375,7 +5375,7 @@ folder (`src/features/template/template-file.ts`):
 ```ts
 type TemplateFile = {
   format: "graphium-template";
-  version: 1;               // a reader rejects any higher version
+  version: 1 | 2;           // 2 only when the template contains something added after v0.195.0; a reader rejects any version it does not know
   exportedAt: string;
   title: string;
   description?: string;
@@ -6323,10 +6323,14 @@ Limits:
   number above 2 are not read. A template saved as version 1 before this change
   that already contains one of these things is written as 2 the next time it is
   changed.
-- Templates shared through a shared folder and `.graphium-template` files
-  carry no document version, so an older build still reads them: inserting one
-  there drops what that build does not know from the new note (the shared
-  template itself is not written back).
+- A `.graphium-template` file is written with `version: 2` under the same
+  rule, and `version: 1` (byte for byte as before) otherwise. Builds up to
+  v0.217.0 refuse a version 2 file ("This file uses a newer format … Update
+  Graphium and try again"),
+  instead of importing it and dropping what they do not know when it is edited.
+- Templates shared through a shared folder carry no version, so an older build
+  still reads them: inserting one there drops what that build does not know
+  from the new note (the shared template itself is not written back).
 - Chat history in a note (`chats`) is kept as the objects it was loaded as, so
   fields added to chat messages later (`attachments[].htmlSource` from
   v0.209.0, the `"calc"` edit operation from v0.211.0) survive a save in an

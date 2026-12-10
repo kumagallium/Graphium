@@ -18,24 +18,20 @@ import type { StepAttributes } from "../context-label/label-attributes";
 import { extractMediaFromBlocks } from "../asset-browser/media-index";
 import { createTemplate } from "./save";
 import type { PageTemplate } from "./types";
-import { level7FeaturesOf } from "../../lib/document-required-level";
+import { templateVersionFor, type TemplateVersion } from "./template-version";
 
 export const USER_TEMPLATE_KEY_PREFIX = "user-template-";
 
 /**
- * 記録の版。ふつうは 1。v0.195.0 より後に足した形（document-required-level.ts の表）を
- * 本文に含むときだけ 2 にする。
- * なぜ: 古い版（v0.214.0 まで）は版 1 の記録しか読まない。読めない記録は一覧に出ず、
+ * 記録の版（template-version.ts）。ふつうは 1、新しい形を含むときだけ 2。
+ * 古い版（v0.217.0 まで）は版 1 の記録しか読まない。読めない記録は一覧に出ず、
  * 改名・上書きも書く前の読み直しで止まる。版 1 のままだと、古い版の編集画面で開いて
- * 保存したときに、その版が知らない形が黙って消える。
- * 本文から毎回計算するので、形を消せば 1 に戻る（ふつうのテンプレートの記録は 1 バイトも変えない）
+ * 保存したときに、その版が知らない形が黙って消える
  */
-export type UserTemplateRecordVersion = 1 | 2;
+export type UserTemplateRecordVersion = TemplateVersion;
 
 /** この本文を書くのに要る記録の版（新しい形を含めば 2・それ以外は 1） */
-export function userTemplateRecordVersionFor(template: Pick<PageTemplate, "blocks">): UserTemplateRecordVersion {
-  return level7FeaturesOf({ pages: [{ blocks: template.blocks }] }).length > 0 ? 2 : 1;
-}
+export const userTemplateRecordVersionFor = templateVersionFor;
 
 /**
  * 本文を作り直さずに書き戻すとき（改名・連動属性・戻す）の版。読んだ版より下げない。

@@ -268,7 +268,7 @@ describe("parseTemplateFile の検証", () => {
     expect(parseTemplateFile("not json")).toMatchObject({ ok: false, reason: "notJson" });
     expect(parseTemplateFile(JSON.stringify({ ...ok, format: "other" }))).toMatchObject({ ok: false, reason: "wrongFormat" });
     expect(parseTemplateFile("[]")).toMatchObject({ ok: false, reason: "wrongFormat" });
-    expect(parseTemplateFile(JSON.stringify({ ...ok, version: 2 }))).toMatchObject({ ok: false, reason: "unsupportedVersion" });
+    expect(parseTemplateFile(JSON.stringify({ ...ok, version: 3 }))).toMatchObject({ ok: false, reason: "unsupportedVersion" });
     expect(parseTemplateFile(JSON.stringify({ ...ok, version: "1" }))).toMatchObject({ ok: false, reason: "invalid" });
     expect(parseTemplateFile(JSON.stringify({ ...ok, title: " " }))).toMatchObject({ ok: false, reason: "invalid", detail: "title" });
     expect(parseTemplateFile(JSON.stringify({ ...ok, template: {} }))).toMatchObject({ ok: false, reason: "invalid", detail: "template" });
@@ -282,5 +282,35 @@ describe("parseTemplateFile の検証", () => {
       expect(r.file.template.attributes).toEqual([]);
       expect(r.file.template.name).toBe("T");
     }
+  });
+});
+
+describe("ファイルの版（新しい形を含むときだけ 2）", () => {
+  const python = { id: "py", type: "python", props: { code: "print(1)" }, content: [], children: [] };
+
+  it("ふつうのテンプレートは 1、python ブロック（入れ子でも）を含めば 2", async () => {
+    const plain = await buildTemplateFile({ title: "T", template: template([{ id: "b1", type: "paragraph" }]) });
+    expect(plain.ok && plain.file.version).toBe(1);
+    const withPy = await buildTemplateFile({ title: "T", template: template([{ id: "b1", type: "paragraph", children: [python] }]) });
+    expect(withPy.ok && withPy.file.version).toBe(2);
+  });
+
+  it("新しい版は 1 と 2 を読み、読んだ版を保つ。3 以上は新しい形式として断る", async () => {
+    const built = await buildTemplateFile({ title: "T", template: template([python]) });
+    if (!built.ok) throw new Error("build");
+    const text = serializeTemplateFile(built.file);
+    const parsed = parseTemplateFile(text);
+    expect(parsed.ok && parsed.file.version).toBe(2);
+    expect(parsed.ok && parsed.file.template.blocks).toEqual([python]);
+    const v3 = parseTemplateFile(text.replace('"version": 2', '"version": 3').replace('"version":2', '"version":3'));
+    expect(v3).toEqual({ ok: false, reason: "unsupportedVersion", detail: "3" });
+  });
+
+  it("古い版（ファイルの版 1 まで）の読み方では、版 2 のファイルは新しい形式として断られる", async () => {
+    const built = await buildTemplateFile({ title: "T", template: template([python]) });
+    if (!built.ok) throw new Error("build");
+    const raw = JSON.parse(serializeTemplateFile(built.file)) as { version: number };
+    // v0.195.0〜v0.217.0 の parseTemplateFile は raw.version > 1 を unsupportedVersion にする
+    expect(raw.version > 1).toBe(true);
   });
 });
