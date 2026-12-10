@@ -4740,7 +4740,9 @@ Defined in `src/lib/storage/types.ts`. The methods cluster into:
   (`shared-chats:<sharedId>`, both see §2.5), standalone chats not
   attached to any note (`standalone-chat-index` and
   `standalone-chat:<chatId>`, see §2.5), personal templates
-  (`user-template-<id>`; a PageTemplate snapshot plus an optional
+  (`user-template-<id>`; `version` (1, or 2 when the template contains
+  something added after v0.195.0 — see "Version 7" below), a PageTemplate
+  snapshot plus an optional
   `sourceNote: { id?, title }` — the note it was saved from; absent on
   older records, and `id` is absent on templates imported from a file —
   listed with
@@ -6309,9 +6311,22 @@ Limits:
   with v0.197–v0.211, including shared copies already in a shared folder) stay
   6 until they are edited and saved with this build. Opening them does not
   raise the number, because opening a note never writes it.
-- Templates are stored in their own record format, which has no document
-  `version`, so this does not protect them: editing a template in an older
-  build and saving it still drops what that build does not know.
+- Personal templates are stored in their own record (`user-template-<id>`)
+  with its own `version`, so they follow the same rule there: a record whose
+  template contains anything in the table above is written with `version: 2`,
+  every other record keeps `version: 1` (byte for byte). Builds up to v0.217.0
+  read only version 1 records, so they do not list a version 2 template and
+  cannot rename, edit or overwrite it (they read the record again before
+  writing and stop). Editing the contents works the number out again, so
+  removing the last of those things takes the record back to 1; renaming,
+  changing the step attributes and reverting never lower it. Records with a
+  number above 2 are not read. A template saved as version 1 before this change
+  that already contains one of these things is written as 2 the next time it is
+  changed.
+- Templates shared through a shared folder and `.graphium-template` files
+  carry no document version, so an older build still reads them: inserting one
+  there drops what that build does not know from the new note (the shared
+  template itself is not written back).
 - Chat history in a note (`chats`) is kept as the objects it was loaded as, so
   fields added to chat messages later (`attachments[].htmlSource` from
   v0.209.0, the `"calc"` edit operation from v0.211.0) survive a save in an

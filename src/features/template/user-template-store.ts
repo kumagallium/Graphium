@@ -18,11 +18,35 @@ import type { StepAttributes } from "../context-label/label-attributes";
 import { extractMediaFromBlocks } from "../asset-browser/media-index";
 import { createTemplate } from "./save";
 import type { PageTemplate } from "./types";
+import { level7FeaturesOf } from "../../lib/document-required-level";
 
 export const USER_TEMPLATE_KEY_PREFIX = "user-template-";
 
+/**
+ * 記録の版。ふつうは 1。v0.195.0 より後に足した形（document-required-level.ts の表）を
+ * 本文に含むときだけ 2 にする。
+ * なぜ: 古い版（v0.214.0 まで）は版 1 の記録しか読まない。読めない記録は一覧に出ず、
+ * 改名・上書きも書く前の読み直しで止まる。版 1 のままだと、古い版の編集画面で開いて
+ * 保存したときに、その版が知らない形が黙って消える。
+ * 本文から毎回計算するので、形を消せば 1 に戻る（ふつうのテンプレートの記録は 1 バイトも変えない）
+ */
+export type UserTemplateRecordVersion = 1 | 2;
+
+/** この本文を書くのに要る記録の版（新しい形を含めば 2・それ以外は 1） */
+export function userTemplateRecordVersionFor(template: Pick<PageTemplate, "blocks">): UserTemplateRecordVersion {
+  return level7FeaturesOf({ pages: [{ blocks: template.blocks }] }).length > 0 ? 2 : 1;
+}
+
+/**
+ * 本文を作り直さずに書き戻すとき（改名・連動属性・戻す）の版。読んだ版より下げない。
+ * この版の表に無い形（後の版が足したもの）で 2 になった記録を、1 に戻さないため
+ */
+function keepRecordVersion(read: UserTemplateRecordVersion, template: Pick<PageTemplate, "blocks">): UserTemplateRecordVersion {
+  return read === 2 ? 2 : userTemplateRecordVersionFor(template);
+}
+
 export type UserTemplateRecord = {
-  version: 1;
+  version: UserTemplateRecordVersion;
   id: string;
   title: string;
   description?: string;
@@ -83,14 +107,15 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
 
 /** 壊れたレコード・形の違うレコードは null（一覧から静かに外す） */
 function parseRecord(raw: unknown, key: string): UserTemplateRecord | null {
-  if (!isObject(raw) || raw.version !== 1) return null;
+  // 知らない版（3 以上）は読まない（書き戻しで落とさないため）
+  if (!isObject(raw) || (raw.version !== 1 && raw.version !== 2)) return null;
   if (typeof raw.id !== "string" || `${USER_TEMPLATE_KEY_PREFIX}${raw.id}` !== key) return null;
   if (typeof raw.title !== "string") return null;
   if (typeof raw.createdAt !== "string" || typeof raw.updatedAt !== "string") return null;
   const tpl = raw.template;
   if (!isObject(tpl) || !Array.isArray(tpl.blocks)) return null;
   return {
-    version: 1,
+    version: raw.version,
     id: raw.id,
     title: raw.title,
     ...(typeof raw.description === "string" && raw.description ? { description: raw.description } : {}),
@@ -186,7 +211,7 @@ export async function saveUserTemplate(params: SaveUserTemplateParams): Promise<
   const id = crypto.randomUUID();
   const description = params.description?.trim();
   const record: UserTemplateRecord = {
-    version: 1,
+    version: userTemplateRecordVersionFor(template),
     id,
     title,
     ...(description ? { description } : {}),
@@ -217,7 +242,7 @@ export async function saveImportedUserTemplate(params: {
   const id = crypto.randomUUID();
   const description = params.description?.trim();
   const record: UserTemplateRecord = {
-    version: 1,
+    version: userTemplateRecordVersionFor(params.template),
     id,
     title: params.title.trim() || params.template.name || "Untitled",
     ...(description ? { description } : {}),
@@ -243,9 +268,10 @@ export async function renameUserTemplate(
   if (!current) return false;
   await provider.writeAppData!(`${USER_TEMPLATE_KEY_PREFIX}${id}`, {
     ...current,
+    version: keepRecordVersion(current.version, current.template),
     title: next,
     updatedAt: new Date().toISOString(),
-  });
+  } satisfies UserTemplateRecord);
   await refreshUserTemplates(provider);
   return true;
 }
@@ -273,11 +299,14 @@ export async function updateUserTemplate(
   const current = await getUserTemplate(id, provider);
   if (!current) return false;
   const title = params.title.trim() || current.title;
+  const template = pageToTemplate(title, params.page, params.attributes);
+  // 本文を作り直すので、版も本文から決め直す（形を消せば 1 に戻る）
   await provider.writeAppData!(`${USER_TEMPLATE_KEY_PREFIX}${id}`, {
     ...current,
+    version: userTemplateRecordVersionFor(template),
     title,
     updatedAt: new Date().toISOString(),
-    template: pageToTemplate(title, params.page, params.attributes),
+    template,
   } satisfies UserTemplateRecord);
   await refreshUserTemplates(provider);
   return true;
@@ -302,6 +331,7 @@ export async function updateUserTemplateAttributes(
   if (JSON.stringify(next) === JSON.stringify(current.template.attributes ?? [])) return true;
   await provider.writeAppData!(`${USER_TEMPLATE_KEY_PREFIX}${id}`, {
     ...current,
+    version: keepRecordVersion(current.version, current.template),
     updatedAt: new Date().toISOString(),
     template: { ...current.template, attributes: structuredClone(next) },
   } satisfies UserTemplateRecord);
@@ -323,6 +353,7 @@ export async function revertUserTemplate(
   if (!current) return false;
   await provider.writeAppData!(`${USER_TEMPLATE_KEY_PREFIX}${original.id}`, {
     ...current,
+    version: keepRecordVersion(original.version, original.template),
     title: original.title,
     template: original.template,
     updatedAt: new Date().toISOString(),
