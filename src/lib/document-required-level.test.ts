@@ -27,13 +27,15 @@ describe("requiredDocumentLevel: v0.195.0 より後に足した形を含むノ�
       ["mcpApp.aiFill", mcp({ aiFill: "{\"ask\":\"x\"}" })],
       ["mcpApp.htmlTables", mcp({ htmlTables: "{\"v\":1,\"noteId\":\"n\",\"sha\":\"s\",\"ids\":[\"t1\"]}" })],
       ["block.python", { id: "py", type: "python", props: {}, content: [], children: [] }],
+      ["python.output", { id: "py2", type: "python", props: { output: "{}" }, content: [], children: [] }],
       ["block.pageBreak", { id: "pb", type: "pageBreak", props: {}, children: [] }],
       ["chart.chartType=box", chart({ chartType: "box", series: [] })],
       ["chart.series.groupColumn", chart({ chartType: "line", series: [{ sourceBlockId: "t1", yColumn: "y", groupColumn: "g" }] })],
     ];
     expect(cases.map(([id]) => id)).toEqual(LEVEL_7_FEATURES.map((f) => f.id));
     for (const [id, block] of cases) {
-      expect(level7FeaturesOfBlock(block), id).toEqual([id]);
+      // python.output は python ブロックの中の形なので、ブロックの種類（block.python）も数える
+      expect(level7FeaturesOfBlock(block), id).toEqual(id === "python.output" ? ["block.python", id] : [id]);
       expect(requiredDocumentLevel(docOf(para("a"), block)), id).toBe(LEVEL_AFTER_GATE);
     }
   });

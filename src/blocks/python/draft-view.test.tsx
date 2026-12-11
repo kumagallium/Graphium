@@ -18,6 +18,7 @@ import { LinkStoreProvider } from "../../features/block-link/store";
 import { pythonBlock } from "./index";
 import { setPythonAskAiCallback } from "./callbacks";
 import { getPythonDraft, setPythonDraft } from "./draft";
+import { setAiDraftAdoptHandler } from "../../features/document-provenance/ai-draft-adopt";
 
 beforeEach(() => {
   aiConfigured.value = true;
@@ -138,5 +139,29 @@ describe("AI の下書き", () => {
     const ro = await mount("a = 1", false);
     act(() => void setPythonDraft(ro.editor, "py1", "b"));
     expect(q(ro.container, "python-draft")).toBeNull();
+  });
+});
+
+describe("AI の下書きの確定を来歴へ知らせる", () => {
+  it("「これにする」で、書いたチャットのモデル名・会話 id つきで 1 回だけ知らせる。「やめる」では知らせない", async () => {
+    const { container, editor } = await mount("a = 1");
+    const handler = vi.fn();
+    setAiDraftAdoptHandler(editor, handler);
+    act(() => void setPythonDraft(editor, "py1", "b = 2", { model: "gpt-oss-120b", chatId: "chat-9" }));
+    fireEvent.click(q(container, "python-draft-discard")!);
+    expect(handler).not.toHaveBeenCalled();
+    act(() => void setPythonDraft(editor, "py1", "b = 2", { model: "gpt-oss-120b", chatId: "chat-9" }));
+    fireEvent.click(q(container, "python-draft-use")!);
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(handler).toHaveBeenCalledWith({ blockId: "py1", kind: "python", model: "gpt-oss-120b", chatId: "chat-9" });
+  });
+
+  it("モデル名・会話 id が分からない下書きでも知らせる（来歴の側で「AI」になる）", async () => {
+    const { container, editor } = await mount("a = 1");
+    const handler = vi.fn();
+    setAiDraftAdoptHandler(editor, handler);
+    act(() => void setPythonDraft(editor, "py1", "b = 2"));
+    fireEvent.click(q(container, "python-draft-use")!);
+    expect(handler).toHaveBeenCalledWith({ blockId: "py1", kind: "python", model: undefined, chatId: undefined });
   });
 });

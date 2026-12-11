@@ -13,6 +13,7 @@ import { t, useLocaleSubscription } from "../../i18n";
 import type { ChatAppPanel } from "../../lib/document-types";
 import { getMcpAppUploadCallback } from "./callbacks";
 import { clearMcpAppDraft, type CustomBlockDraft } from "./draft";
+import { reportAiDraftAdopt } from "../../features/document-provenance/ai-draft-adopt";
 import { formatShelfDate } from "../../features/custom-blocks/shelf";
 import { parseHtmlBlockInput } from "../../features/custom-blocks/html-block";
 import { buildHtmlCustomBlockProps, htmlCustomBlockPropsForMaterial, replacedHtmlProps, type HtmlCustomBlockProps } from "./html-keep";
@@ -85,6 +86,8 @@ export function CustomBlockDraftView({
       const next = cur.source === "html" ? replacedHtmlProps(cur, built) : built;
       editor.updateBlock(blockId, { type: "mcpApp", props: next });
       clearMcpAppDraft(editor, blockId, draft);
+      // AI が書いた下書きを確定したら、来歴に「AI の下書きを確定」を 1 つ残す（棚の新しい版は AI の下書きではないので残さない）
+      if (draft.kind === "ai") reportAiDraftAdopt(editor, { blockId, kind: "customBlock", model: draft.model, chatId: draft.chatId });
     } catch (err) {
       console.warn("AI の下書きをブロックにできませんでした:", err);
       setState("failed");

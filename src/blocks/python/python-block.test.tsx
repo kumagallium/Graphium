@@ -117,3 +117,25 @@ describe("python の Markdown・スラッシュ", () => {
     for (const a of ["python", "py", "パイソン", "計算"]) expect(pythonSlashItem.aliases).toContain(a);
   });
 });
+
+describe("python の Markdown: 残した結果", () => {
+  const ctx = { children: [] } as never;
+  const out = (o: unknown) => pythonToMarkdown({ type: "python", props: { code: "print(1)", output: JSON.stringify(o) } } as never, ctx);
+  const good = {
+    v: 1, ranAt: "2026-12-11T03:04:05.000Z", codeSha256: "a".repeat(64), runtime: "pyodide 314.0.8",
+    packages: [], stdout: "10\n", stderr: "warn", repr: "42", error: "", images: [],
+  };
+
+  it("コードの直後に、標準出力と最後の式の値を ```text で足す（標準エラーは足さない）", () => {
+    const r = out(good);
+    expect(r).toHaveLength(2);
+    expect(r[1]).toMatchObject({ type: "codeBlock", props: { language: "text" }, content: [{ text: "10\n→ 42" }] });
+  });
+
+  it("例外は別の ```text に足す。出力が空なら足さない。壊れた output は足さない", () => {
+    expect(out({ ...good, stdout: "", repr: "", error: "ZeroDivisionError" })[1]).toMatchObject({ content: [{ text: "ZeroDivisionError" }] });
+    expect(out({ ...good, stdout: "", repr: "" })).toHaveLength(1);
+    expect(out({ ...good, v: 3 })).toHaveLength(1);
+    expect(pythonToMarkdown({ type: "python", props: { code: "x", output: "{" } } as never, ctx)).toHaveLength(1);
+  });
+});

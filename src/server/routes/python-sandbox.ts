@@ -55,7 +55,7 @@ self.onmessage = async (ev) => {
     textBytes += size;
     list.push(line);
   };
-  const result = { kind: "result", stdout: "", stderr: "", images: [] };
+  const result = { kind: "result", stdout: "", stderr: "", images: [], packages: [], imported: [] };
   try {
     post({ kind: "status", phase: "loading-runtime" });
     // classic worker: importScripts は CORS を要らず、CSP の script-src（RT）だけで通る
@@ -75,6 +75,9 @@ self.onmessage = async (ev) => {
     pyodide.runPython(\`
 import sys, io, base64, warnings
 from pyodide.code import eval_code_async
+
+# plt.show() は図を自動で出すので不要。非対話バックエンドの「表示できない」警告だけ出さない（利用者のほかの警告は通常どおり出す）
+warnings.filterwarnings("ignore", message=".*FigureCanvasAgg is non-interactive.*", category=UserWarning)
 
 async def __graphium_run(code):
     ns = {"__name__": "__main__"}
@@ -98,6 +101,38 @@ def __graphium_figs(max_count, max_bytes):
     plt.close("all")
     return imgs
 \`);
+    // 利用者のコードを動かす前に、通信の口を塞ぐ（二重の守り）。CSP で止まっても、WKWebView では fetch が例外にならず
+    // 60 秒の時間切れまで固まるので、実行環境（RT）宛て以外は、その場で TypeError にする。パッケージの読み込み（RT 宛て）は通す。
+    // 差し替えは書き換え・削除できない形にして、利用者のコードから戻せないようにする
+    (function () {
+      const allowed = (u) => {
+        try {
+          const raw = u && typeof u === "object" && "url" in u ? u.url : u;
+          return new URL(String(raw), self.location.href).href.indexOf(rt) === 0;
+        } catch (e) {
+          return false;
+        }
+      };
+      const deny = () => new TypeError("Network access is not available in the Python block");
+      const origFetch = self.fetch.bind(self);
+      const guardedFetch = function fetch(input, init) {
+        return allowed(input) ? origFetch(input, init) : Promise.reject(deny());
+      };
+      Object.defineProperty(self, "fetch", { value: guardedFetch, writable: false, configurable: false });
+      if (typeof XMLHttpRequest !== "undefined") {
+        const origOpen = XMLHttpRequest.prototype.open;
+        const guardedOpen = function open(method, url) {
+          if (!allowed(url)) throw deny();
+          return origOpen.apply(this, arguments);
+        };
+        Object.defineProperty(XMLHttpRequest.prototype, "open", { value: guardedOpen, writable: false, configurable: false });
+      }
+      for (const name of ["WebSocket", "EventSource"]) {
+        try {
+          Object.defineProperty(self, name, { value: undefined, writable: false, configurable: false });
+        } catch (e) {}
+      }
+    })();
     post({ kind: "status", phase: "running" });
     try {
       const r = await pyodide.globals.get("__graphium_run")(code);
@@ -112,6 +147,35 @@ def __graphium_figs(max_count, max_bytes):
       figs.destroy();
     } catch (e) {
       err.push("[figure export failed] " + String(e && e.message ? e.message : e).slice(0, 500));
+    }
+    // この実行で読み込んだパッケージ（名前と版。版は Pyodide の lock から）。取れなければ空
+    try {
+      const lockPkgs = (pyodide._api && pyodide._api.lockfile_packages) || {};
+      result.packages = Object.keys(pyodide.loadedPackages || {}).slice(0, 100).map((n) => {
+        const e = lockPkgs[n];
+        return { name: n, version: e && typeof e.version === "string" ? e.version : "" };
+      });
+    } catch (e) {
+      result.packages = [];
+    }
+    // コードが直接 import したパッケージ（find_imports の import 名を lock の imports でパッケージ名に引き当て、読み込めたものだけ）。依存は含めない
+    try {
+      const lockPkgs = (pyodide._api && pyodide._api.lockfile_packages) || {};
+      const byImport = {};
+      for (const n of Object.keys(lockPkgs)) {
+        const im = lockPkgs[n] && lockPkgs[n].imports;
+        if (Array.isArray(im)) for (const i of im) if (!(i in byImport)) byImport[i] = n;
+      }
+      const loaded = pyodide.loadedPackages || {};
+      const found = pyodide.pyodide_py.code.find_imports(code).toJs();
+      const names = [];
+      for (const i of found) {
+        const n = byImport[i];
+        if (n && n in loaded && names.indexOf(n) < 0) names.push(n);
+      }
+      result.imported = names.slice(0, 100);
+    } catch (e) {
+      result.imported = [];
     }
   } catch (e) {
     result.error = String(e && e.message ? e.message : e).slice(0, 20000);
@@ -171,7 +235,7 @@ function buildPage(rt: string, nonce: string): string {
       if (m.kind === "status") {
         parent.postMessage({ type: "graphium:python-status", token: token, phase: m.phase }, "*");
       } else if (m.kind === "result") {
-        parent.postMessage({ type: "graphium:python-result", token: token, stdout: m.stdout, stderr: m.stderr, images: m.images, error: m.error, repr: m.repr }, "*");
+        parent.postMessage({ type: "graphium:python-result", token: token, stdout: m.stdout, stderr: m.stderr, images: m.images, packages: m.packages, imported: m.imported, error: m.error, repr: m.repr }, "*");
       }
     };
     worker.onerror = function (ev) {

@@ -21,6 +21,7 @@ import { t } from "../../i18n";
 import { McpAppBlockView } from "./view";
 import { setMcpAppUploadCallback } from "./callbacks";
 import { getMcpAppDraft, setMcpAppDraft, setMcpAppVersionDraft } from "./draft";
+import { setAiDraftAdoptHandler } from "../../features/document-provenance/ai-draft-adopt";
 
 const HTML = '<html><script type="application/json" id="graphium-block">{"name":"秤量表"}</script></html>';
 const EMPTY = { server: "", tool: "", source: "", htmlFileId: "", input: "{}", result: "" };
@@ -227,5 +228,40 @@ describe("AI の下書きの表示", () => {
     await waitFor(() => expect(editor.updateBlock).toHaveBeenCalledTimes(1));
     expect(upload).toHaveBeenCalledTimes(1);
     expect(editor.updateBlock.mock.calls[0][1].props.htmlFileId).toBe("once");
+  });
+});
+
+describe("AI の下書きの確定を来歴へ知らせる", () => {
+  it("AI の下書き（kind ai）の「これにする」で、モデル名・会話 id つきで知らせる", async () => {
+    const editor = makeEditor(EMPTY);
+    const handler = vi.fn();
+    setAiDraftAdoptHandler(editor, handler);
+    setMcpAppUploadCallback(editor, (async () => ({ fileId: "new1" })) as any);
+    setMcpAppDraft(editor, "b1", HTML, { model: "claude-x", chatId: "chat-1" });
+    render(<McpAppBlockView props={EMPTY} editor={editor} blockId="b1" />);
+    fireEvent.click(screen.getByText(t("customBlock.draft.use")));
+    await waitFor(() => expect(editor.updateBlock).toHaveBeenCalledTimes(1));
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(handler).toHaveBeenCalledWith({ blockId: "b1", kind: "customBlock", model: "claude-x", chatId: "chat-1" });
+  });
+
+  it("棚の新しい版（kind version）の確定では知らせない。失敗したときも知らせない", async () => {
+    const editor = makeEditor(HTML_BLOCK);
+    const handler = vi.fn();
+    setAiDraftAdoptHandler(editor, handler);
+    setMcpAppVersionDraft(editor, "b1", HTML, { fileId: "shelf-f2" });
+    render(<McpAppBlockView props={HTML_BLOCK} editor={editor} blockId="b1" />);
+    fireEvent.click(screen.getByText(t("customBlock.draft.use")));
+    await waitFor(() => expect(editor.updateBlock).toHaveBeenCalledTimes(1));
+    expect(handler).not.toHaveBeenCalled();
+    cleanup();
+    const editor2 = makeEditor(EMPTY);
+    const handler2 = vi.fn();
+    setAiDraftAdoptHandler(editor2, handler2);
+    setMcpAppDraft(editor2, "b1", HTML);
+    render(<McpAppBlockView props={EMPTY} editor={editor2} blockId="b1" />);
+    fireEvent.click(screen.getByText(t("customBlock.draft.use")));
+    await screen.findByRole("alert");
+    expect(handler2).not.toHaveBeenCalled();
   });
 });

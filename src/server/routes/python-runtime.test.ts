@@ -410,5 +410,15 @@ describe("/python-sandbox", () => {
     expect(page).toContain("event.source !== parent");
     for (const n of ["RTCPeerConnection", "RTCDataChannel"]) expect(page).toContain(`"${n}"`);
     expect(page).toContain("importScripts(rt + ");
+    // plt.show() の「表示できない」警告だけを抑える（利用者のほかの警告は抑えない）
+    expect(page).toContain("FigureCanvasAgg is non-interactive");
+    expect(page).toContain("category=UserWarning");
+    // 利用者のコードの前に通信の口を塞ぐ（RT 宛て以外の fetch / XHR は即 TypeError。差し替えは書き換え不可）
+    expect(page).toContain("Network access is not available in the Python block");
+    expect(page).toContain("indexOf(rt) === 0");
+    expect(page).toContain("XMLHttpRequest.prototype");
+    expect(page).toContain("configurable: false");
+    expect(page.indexOf("Network access is not available")).toBeLessThan(page.indexOf("globals.get(\\\"__graphium_run\\\")(code)"));
+    for (const n of ["WebSocket", "EventSource"]) expect(page).toContain(`\\"${n}\\"`);
   });
 });

@@ -175,3 +175,20 @@ describe("コードを囲んで入力欄に入れる", () => {
     expect(closes).toHaveLength(1);
   });
 });
+
+describe("「AI に頼む」の条件の文", () => {
+  it("plt.show() は不要（図は自動で出る）と日英とも伝える", async () => {
+    const { default: ja } = await import("../../i18n/ja").then((m) => ({ default: (m as any).ja ?? (m as any).default }));
+    const { default: en } = await import("../../i18n/en").then((m) => ({ default: (m as any).en ?? (m as any).default }));
+    expect(String(ja["python.askAi.rules"])).toContain("plt.show()");
+    expect(String(en["python.askAi.rules"])).toContain("plt.show()");
+  });
+
+  it("下書きに持ち回るモデル名・会話 id は空でないものだけ", () => {
+    const editor = {};
+    setPythonDraft(editor, "b", "x = 1", { model: " m ", chatId: "" });
+    expect(getPythonDraft(editor, "b")).toEqual({ code: "x = 1", model: "m" });
+    setPythonDraft(editor, "b", "x = 1");
+    expect(getPythonDraft(editor, "b")).toEqual({ code: "x = 1" });
+  });
+});

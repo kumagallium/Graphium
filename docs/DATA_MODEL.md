@@ -1155,6 +1155,7 @@ merge is distinguishable from a regeneration in the provenance record:
 | `proposal_adopt` | the author of a shared note takes selected changes from a **proposal** (§7.1.2) into their own note. `used` carries `shared:<proposal id>`, and that is where `extra.adoptedProposals` is rebuilt from on the next share. Recorded with `force`, so the activity survives even when the applied change produced an empty diff summary. Counts as a `human` agent — a person chose what to take in |
 | `source_date_set` | only the note's source date (`sourceDate` / `sourceDateKind`) was set, changed or removed through MCP (`set_source_date`). The body does not change, so the revision is recorded with `force` and an empty diff. When the latest activity is already `source_date_set`, no new one is added, so repeated re-dating does not grow the log (the current value is on the note). Counts as an `ai` agent whose `agentLabel` is `graphium-mcp (<client>)`. Setting the date from the date line in the app is an ordinary save: like changing folders, it adds no revision when the body is unchanged |
 | `ai_revision_adopt` | the person adopted selected changes from an **AI revision offer**: an outside assistant proposed edits to the note through MCP (`propose_note_revision`), and the person reviewed the diff in the app and pressed adopt. The note never changes without that click, so the presence of this activity is itself the approval. Counts as an `ai` agent whose `agentLabel` is `<client> / <model>` (the assistant wrote the text); `used` carries `ai-revision:<offer id>`. Recorded with `force`, after the app keeps a version of the note as it was before adopting |
+| `ai_draft_adopt` | the person adopted a **block draft written by the app's AI chat** — a Python block's code or a custom block's HTML — after reviewing the diff and pressing "Use this" (the draft never enters the note without that click, so the presence of this activity is itself the approval; a new version of a custom block taken from the shelf is not an AI draft and is not recorded). Counts as an `ai` agent whose `agentLabel` is the display name of the model used in that chat (`AI` when unknown); `used` carries `chat:<chat id>` when known. Recorded with `force`, carrying the block diff of the adoption. An older build shows the unknown type as-is |
 | `maintenance_undo` | a person undid a maintenance operation (see "Maintenance run records" below) and the page's content was put back to its pre-operation copy. Recorded with `force`. Counts as a `human` agent (`isHumanActivityType` is true), but is **deliberately excluded from `hasHumanEditHistory`**: an undo only restores content that was there before, so a page whose only human activity is an undo has no human-authored content to protect and does not start receiving `ai_rewrite` snapshots. An undo done through MCP (`undo_operation`) is also `maintenance_undo`, counted as human (the person asked for it); its `agentLabel` is `graphium-mcp (<client>)`, which keeps the route |
 
 `hasHumanEditHistory` counts the activity types for which
@@ -2497,14 +2498,43 @@ A custom block (`content: "none"`) that holds Python code and runs it only when 
 
 ```ts
 type PythonProps = {
-  code: string;  // the Python code; "" when empty
+  code: string;    // the Python code; "" when empty
+  output: string;  // the last run result as a JSON string (shape and limits below); "" when none
 };
 ```
 
-`code` is plain text, cut at 200 K characters on load; nothing run is stored (output is not saved).
-Opening a note, including one from a shared folder, never runs it. Markdown export and the MCP `get_note`
-write a ```` ```python ```` code fence (an empty `code` writes nothing); PROV plain text and the knowledge extraction
-include `code` as code. A build that does not know `python` removes the block on load.
+`code` is plain text, cut at 200 K characters on load. Opening a note, including one from a shared folder, never
+runs it. Markdown export writes a ```` ```python ```` code fence (an empty `code` writes nothing) and, when a valid
+`output` is kept, a ```` ```text ```` fence after it with the standard output and the value of the last expression, and
+another one for an exception (standard error, figures and packages are not written). The MCP `get_note`, PROV plain
+text and the knowledge extraction use `code` only (as with `calc`, kept results are not included). A build that does
+not know `python` removes the block on load.
+
+`output` is the last run result, a JSON string (`""` when none). It is written only when a run the user started
+ends (success or a Python exception), never on Stop, timeout or an unreachable frame (the previous result stays):
+
+```ts
+type PythonOutput = {
+  v: 1;
+  ranAt: string;            // ISO 8601
+  codeSha256: string;       // SHA-256 (lowercase hex) of the code that was run
+  runtime: string;          // "pyodide <version>"
+  packages: { name: string; version: string }[];  // loaded in that run, at most 100; version may be ""
+  imported?: string[];  // optional: names (from `packages`) of the packages the code imports directly, at most 100; dependencies are not listed. Absent in older results
+  stdout: string; stderr: string;  // 200 K characters in total
+  repr: string;             // value of the last expression, at most 4000 characters
+  error: string;            // Python exception text, at most 20000 characters
+  images: { fileId: string; width: number; height: number }[];  // at most 8; sides 1..4096
+};
+```
+
+Figures are not embedded: each PNG is saved as a media asset through the same upload as pasted images (it is
+deduplicated by content and listed among the materials) and `images[].fileId` points to it. The value is untrusted
+(it can come from another person's note): anything outside the shape, a limit above (the JSON as a whole is limited to
+512 K characters) or an unknown `v` makes the whole value unreadable, and nothing is shown. The block shows the
+kept result when no run is in progress, with a line "Last run <time> · Pyodide <version> · numpy <version> …" (the packages the code imports directly, from `imported`; dependencies are not shown), and adds
+"The code has changed" when the SHA-256 of the current code differs from `codeSha256`. A build that does not
+know `output` drops it on load (see §8).
 
 ### 2.12 Page break block (`pageBreak`)
 
@@ -6320,6 +6350,7 @@ not enough on its own.
 | v0.199.2 | an `mcpApp` block with a non-empty `aiFill` | the record that AI filled in the input |
 | v0.212.1 | an `mcpApp` block with a non-empty `htmlTables` | which of the note's tables are passed to the HTML |
 | v0.213.0 | a `python` block (any) | the whole block (an older build does not know the type) |
+| the release after v0.218.0 | a `python` block with a non-empty `output` | the kept run result (text and the references to its figures) |
 | v0.214.2 | a `pageBreak` block (any) | the page break (an older build does not know the type) |
 | v0.197.0 | a `chart` block whose `config` has `chartType: "box"` | the box plot is read as a line chart and saved as one |
 | v0.198.2 | a `chart` block whose `config.series[]` has a non-empty `groupColumn` | the column the boxes are grouped by |
