@@ -366,6 +366,8 @@ export type AnnotationPanel = {
   categories: string[] | null;
   xLog: boolean;
   yLog: boolean;
+  /** X が時間の軸（目印を置くときの値の書き方に使う）。省略は時間でない */
+  xTime?: boolean;
 };
 
 /** データ座標 ↔ チャート要素上の px。軸（対数・反転・範囲）の実装は ECharts の向こう側 */

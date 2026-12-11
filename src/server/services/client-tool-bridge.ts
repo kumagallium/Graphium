@@ -206,6 +206,7 @@ export const CLIENT_TOOL_DEFS: Record<string, { description: string; inputSchema
       "positions with heights (a peak list, events) as thin vertical lines → that series' perSeries item { type: \"bar\", barWidth: \"line\" }; split into panels stacked vertically (or side by side) → config.panels.rows / cols (series go into the panels in order), join panels to share the axis → config.panels.joinVertical / joinHorizontal; error bars → series [{ index, errorColumn }]; " +
       "a straight-line fit with its equation and R² (calibration line, trend line) → seriesStyle.fit = \"linear\" (or that series' perSeries item); " +
       "a threshold, limit or event line → config.marks [{ kind: \"y-line\" or \"x-line\", value, label }]; a shaded range → config.marks [{ kind: \"y-band\" or \"x-band\", value, to, label }] " +
+      "(each mark may also set color: vermillion, orange, blue, green, black or white; weight: thin or bold; dash: solid or dashed — omitted means the default gray dashed line); " +
       "(values are axis values as strings; marks replace the chart's current marks, so keep the ones the user did not ask to remove; [] removes all); " +
       "labels, arrows, boxes or circles pointing at data (a peak, a region, an outlier) → `annotations`, which replace the chart's current annotations " +
       "(read_for_edit lists them; send the full list including the ones to keep; [] removes all). " + CHART_ANNOTATIONS_GUIDE +

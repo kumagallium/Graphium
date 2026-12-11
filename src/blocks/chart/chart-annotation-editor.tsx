@@ -22,6 +22,10 @@ import {
   type ConvertChart,
 } from "./chart-annotations";
 import type { ImageAnnotation } from "../../features/image-annotations/types";
+import { TINT_OPACITY } from "../../features/image-annotations/geometry";
+import type { ChartMark, ChartMarkKind } from "./chart-config";
+import { ChartMarksPopover } from "./chart-marks-popover";
+import { placedMark } from "./chart-mark-place";
 
 /** 連続した変更をまとめて保存するまでの待ち(ms)。ポインタを離したときはすぐ保存する */
 const SAVE_DELAY_MS = 300;
@@ -37,6 +41,9 @@ export function ChartAnnotationEditor({
   onSave,
   onPanelChange,
   onExit,
+  marks,
+  rightAxisInUse = false,
+  onMarksChange,
 }: {
   chart: ConvertChart;
   /** buildChart が組んだ枠ごとの情報（図に反映済みのもの） */
@@ -50,6 +57,11 @@ export function ChartAnnotationEditor({
   onSave: (next: ChartAnnotation[]) => void;
   onPanelChange: (p: number) => void;
   onExit: () => void;
+  /** このチャートの目印。渡さなければ「目印」ボタンは出さない */
+  marks?: ChartMark[];
+  rightAxisInUse?: boolean;
+  /** 目印の保存（欄の中で即保存。注釈の「元に戻す」には乗らない） */
+  onMarksChange?: (marks: ChartMark[]) => void;
 }) {
   const panel = panels[panelIndex];
   const proj = useMemo(() => (panel ? createProjection(chart, panel) : null), [chart, panel]);
@@ -129,6 +141,21 @@ export function ChartAnnotationEditor({
   // 終えるとき・枠を切り替えるときに、待っている保存を済ませる
   useEffect(() => () => flushRef.current(), []);
 
+  // 「クリックで置く」: 置く種類（null は置いていない）と、ドラッグ中の範囲（枠の左上からの px）
+  const [placing, setPlacing] = useState<ChartMarkKind | null>(null);
+  const [drag, setDrag] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+  useEffect(() => {
+    if (placing === null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      setPlacing(null);
+      setDrag(null);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [placing]);
+
   // 図の外を押したら終える（設定ボタンの並び = data-chart-ui は、ボタン自身が切り替えるので除く）
   const rootRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -169,6 +196,44 @@ export function ChartAnnotationEditor({
       </div>
     ) : undefined;
 
+  const isBand = placing?.endsWith("-band") ?? false;
+  const isX = placing?.startsWith("x-") ?? false;
+  // 置く位置（枠の左上からの px）を、データの値から目印にして保存する
+  const place = (d: { x0: number; y0: number; x1: number; y1: number }) => {
+    if (!placing || !proj || !marks || !onMarksChange) return;
+    const a = proj.fromPx(d.x0 + grid.left, d.y0 + grid.top);
+    const b = isBand ? proj.fromPx(d.x1 + grid.left, d.y1 + grid.top) : null;
+    if (!a || (isBand && !b)) return;
+    const mark = placedMark(
+      placing,
+      a,
+      b,
+      { categories: panel.categories, time: panel.xTime === true },
+      panels.length > 1 ? panelIndex : undefined
+    );
+    // 帯は短いドラッグ（同じ値）では作らない。そのまま置き直せる
+    if (!mark) return;
+    onMarksChange([...marks, mark]);
+    setPlacing(null);
+  };
+  const lead = (
+    <>
+      {marks && onMarksChange && (
+        <ChartMarksPopover
+          marks={marks}
+          panelCount={panels.length}
+          rightAxisInUse={rightAxisInUse}
+          onChange={onMarksChange}
+          onPlace={(k) => {
+            flushRef.current();
+            setPlacing(k);
+          }}
+        />
+      )}
+      {switcher}
+    </>
+  );
+
   return (
     <div
       ref={rootRef}
@@ -187,11 +252,84 @@ export function ChartAnnotationEditor({
           // ツールバーはチャート全体の左上の、さらに上に 1 行で出す（画像の注釈と同じく、図の上に浮かせる）。
           // 描画枠の幅に合わせると狭い図で 2 行に折り返し、凡例やチャートのボタンに重なるため
           toolbarOffset={{ left: -grid.left, top: -grid.top - TOOLBAR_ROOM_PX - 6 }}
-          toolbarLead={switcher}
+          toolbarLead={marks && onMarksChange ? lead : switcher}
           // スケールバーは画像の注釈だけの種類（チャートの注釈には変換できない）
           allowScalebar={false}
         />
       </LocaleProvider>
+      {placing !== null && (
+        <div
+          data-chart-mark-place
+          style={{ position: "absolute", inset: 0, zIndex: 20, cursor: "crosshair", touchAction: "none" }}
+          onPointerDown={(e) => {
+            if ((e.target as Element).closest("button")) return;
+            const r = e.currentTarget.getBoundingClientRect();
+            const x = e.clientX - r.left;
+            const y = e.clientY - r.top;
+            e.currentTarget.setPointerCapture?.(e.pointerId);
+            setDrag({ x0: x, y0: y, x1: x, y1: y });
+          }}
+          onPointerMove={(e) => {
+            if (!drag) return;
+            const r = e.currentTarget.getBoundingClientRect();
+            setDrag({ ...drag, x1: e.clientX - r.left, y1: e.clientY - r.top });
+          }}
+          onPointerUp={(e) => {
+            if (!drag) return;
+            const r = e.currentTarget.getBoundingClientRect();
+            const d = { ...drag, x1: e.clientX - r.left, y1: e.clientY - r.top };
+            setDrag(null);
+            place(d);
+          }}
+        >
+          {/* 置く前の見え方（線は押した位置、帯はドラッグの範囲） */}
+          {drag && (
+            <div
+              style={{
+                position: "absolute",
+                pointerEvents: "none",
+                ...(isBand
+                  ? isX
+                    ? { left: Math.min(drag.x0, drag.x1), width: Math.abs(drag.x1 - drag.x0), top: 0, bottom: 0 }
+                    : { top: Math.min(drag.y0, drag.y1), height: Math.abs(drag.y1 - drag.y0), left: 0, right: 0 }
+                  : isX
+                    ? { left: drag.x1, width: 0, top: 0, bottom: 0, borderLeft: "1px dashed var(--color-foreground)" }
+                    : { top: drag.y1, height: 0, left: 0, right: 0, borderTop: "1px dashed var(--color-foreground)" }),
+                ...(isBand ? { background: `color-mix(in srgb, var(--color-foreground) ${Math.round(TINT_OPACITY * 100)}%, transparent)` } : {}),
+              }}
+            />
+          )}
+          <div
+            style={{
+              position: "absolute",
+              left: "50%",
+              top: 6,
+              transform: "translateX(-50%)",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+              padding: "3px 8px",
+              borderRadius: 6,
+              border: "1px solid var(--color-border)",
+              background: "var(--color-card)",
+              fontSize: 12,
+              whiteSpace: "nowrap",
+            }}
+          >
+            {t("chart.markPlaceHint")}
+            <button
+              type="button"
+              onClick={() => {
+                setPlacing(null);
+                setDrag(null);
+              }}
+              style={{ fontSize: 12, textDecoration: "underline", background: "transparent", border: "none", cursor: "pointer" }}
+            >
+              {t("chart.markPlaceCancel")}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
