@@ -479,9 +479,16 @@ type GraphiumPage = {
                                      // characters and 20 lines, at most 200 items per
                                      // image and 2000 per note. Entries
                                      // whose block no longer exists or is no longer an
-                                     // `image` block are not written on save. Not yet
-                                     // included in print / PDF / Word / Markdown export
-                                     // or in search.
+                                     // `image` block are not written on save.
+                                     // Print / PDF draw them over the image (the same
+                                     // shapes as on screen, as an SVG laid over the
+                                     // copied image); Word gets the image with the
+                                     // annotations burned into a PNG (the original
+                                     // image if that fails). Markdown export is
+                                     // text-only and leaves them out. The text of
+                                     // text annotations is mirrored into
+                                     // `NoteIndexEntry.annotationText` (§5) for the
+                                     // note search.
 
   // ── lineage ─────────────────────────────────────────
   derivedFromPageId?: string;
@@ -4414,6 +4421,15 @@ type NoteIndexEntry = {
   //   "another reading" box, never as body text. Absent → undefined.
   //   v36. Legacy notes keep `ocrAltText: undefined`.
   ocrAltText?: string;
+
+  // Text of the annotations drawn on the note's images (`page.imageAnnotations`,
+  //   text items) and on its charts (`config.annotations` of `chart` blocks,
+  //   text items), newline-joined, in that order. Used by the note list's
+  //   search only; never shown as body text and not written to copies or
+  //   exports. Arrows, rectangles and ellipses carry no text and add nothing.
+  //   Read through the annotation sanitizers, capped at 100,000 characters.
+  //   Absent → undefined. v41. Legacy notes keep `annotationText: undefined`.
+  annotationText?: string;
 };
 ```
 
@@ -4460,6 +4476,7 @@ Bumping rules:
 | **38** | Added `sourceDate` and `sourceDateKind` on `NoteIndexEntry`, mirrored from `GraphiumDocument.sourceDate` (the date of the source the note records, kept apart from `createdAt`) when it is in the stored form `YYYY` / `YYYY-MM` / `YYYY-MM-DD`. Feeds the note list's "Source date" column and sort. Note JSON is not rewritten; a v37 index is rebuilt on launch and picks the field up. |
 | **39** | Added `sharedEntryId` on `NoteIndexEntry`, mirrored from `GraphiumDocument.sharedRef.id` while a note or knowledge page is shared to a shared folder (not for a note shared as a proposal). Feeds the shared mark in the note and knowledge lists and the shared count on sidebar folders. Note JSON is not rewritten; a v38 index is rebuilt on launch and picks the field up. |
 | **40** | Added `editedAt` on `NoteIndexEntry` — for each local calendar day a person changed the note, the last save time that day, oldest first. Collected in `buildIndexEntry` from `documentProvenance`: only revisions whose activity is a human one (`isHumanActivityType`) count, so AI additions, default syncs and source-date changes do not add a day. Day boundaries follow the time zone of the device that built the entry. Knowledge pages (`source: "ai"`) and notes with no human revision do not carry it. Home uses it to show an Updated row on each day a person changed the note's content, instead of only on `modifiedAt`'s day; when a note carries `editedAt`, Home does not add `modifiedAt`'s day (it also moves on saves that are not human revisions, such as a source-date change from MCP, and a row from it would vanish on the next edit), and falls back to `modifiedAt` only when `editedAt` is absent. A title-only rename or a folder move records no revision, so it adds no day. Days follow the time zone of the device that built the entry; a device in another time zone reads the same instants, so a day can split or merge there. Note JSON is not rewritten; a v39 index is rebuilt on launch and picks the field up. |
+| **41** | Added `annotationText` on `NoteIndexEntry` — the newline-joined text of the text annotations on the note's images (`page.imageAnnotations`) and charts (`config.annotations` of `chart` blocks), collected in `buildIndexEntry` (`collectAnnotationText`, through the same sanitizers the readers use) and included in the note list's search, the same way `ocrText` is. A row found only through an annotation shows a small "annotation" badge. Not shown as body text and not in copies, exports or AI input. Note JSON is not rewritten; a v40 index is rebuilt on launch and picks the field up. |
 
 `INDEX_SCHEMA_VERSION` does NOT bump for the retirement of `summary`
 generation (PR3, 2026-09). Unlike the meta-atom withdrawal at v19, this
