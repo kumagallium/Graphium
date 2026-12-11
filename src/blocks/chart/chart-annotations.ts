@@ -422,7 +422,7 @@ export function annotationToItem(a: ChartAnnotation, proj: ChartProjection, grid
 /** 枠の外に完全に出ているか（部品の枠は 0〜1 なので、出ているものは触れない = 別に保っておく） */
 function isOutside(item: ImageAnnotation): boolean {
   const [x0, y0, x1, y1] =
-    item.kind === "text"
+    item.kind === "text" || item.kind === "scalebar"
       ? [item.x, item.y, item.x, item.y]
       : item.kind === "arrow"
         ? [Math.min(item.x1, item.x2), Math.min(item.y1, item.y2), Math.max(item.x1, item.x2), Math.max(item.y1, item.y2)]
@@ -478,6 +478,8 @@ export function itemToAnnotation(item: ImageAnnotation, p: number, proj: ChartPr
       ...panel,
     };
   }
+  // スケールバーはチャートに置けない（画像の注釈だけの種類）
+  if (item.kind === "scalebar") return null;
   const from = fromRatio(proj, grid, item.x, item.y);
   const to = fromRatio(proj, grid, item.x + item.w, item.y + item.h);
   if (!from || !to) return null;

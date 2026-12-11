@@ -188,6 +188,8 @@ export function ChartAnnotationEditor({
           // 描画枠の幅に合わせると狭い図で 2 行に折り返し、凡例やチャートのボタンに重なるため
           toolbarOffset={{ left: -grid.left, top: -grid.top - TOOLBAR_ROOM_PX - 6 }}
           toolbarLead={switcher}
+          // スケールバーは画像の注釈だけの種類（チャートの注釈には変換できない）
+          allowScalebar={false}
         />
       </LocaleProvider>
     </div>

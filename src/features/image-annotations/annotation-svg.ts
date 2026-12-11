@@ -12,12 +12,13 @@ import {
   TINT_OPACITY,
   arrowParts,
   dashArray,
+  scalebarLayout,
   strokePx,
   textBoxPx,
   textColorOnBox,
   textFontPx,
 } from "./geometry";
-import type { ImageAnnotation, TextAnnotation } from "./types";
+import type { ImageAnnotation, ScalebarAnnotation, TextAnnotation } from "./types";
 
 export const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -71,8 +72,35 @@ function textNode(doc: Document, a: TextAnnotation, w: number, h: number, fontFa
   return g;
 }
 
+/** スケールバー: 塗りつぶした細い棒と、その上に中央揃えの文字（「500 nm」）。形は geometry.ts の scalebarLayout が正 */
+function scalebarNode(doc: Document, a: ScalebarAnnotation, w: number, h: number, fontFamily: string): SVGElement | null {
+  const L = scalebarLayout(a, w, h);
+  if (L.bar.w <= 0) return null;
+  const g = el(doc, "g", {});
+  if (a.box) {
+    const r = L.backdrop;
+    g.appendChild(el(doc, "rect", { x: r.x, y: r.y, width: r.w, height: r.h, fill: PALETTE[a.box].fill }));
+  }
+  g.appendChild(el(doc, "rect", { x: L.bar.x, y: L.bar.y, width: L.bar.w, height: L.bar.h, fill: PALETTE[a.color].fill }));
+  const text = el(doc, "text", {
+    x: L.label.cx,
+    y: L.label.y,
+    "font-size": L.label.fs,
+    "font-weight": 500,
+    fill: PALETTE[textColorOnBox(a.color, a.box)].fill,
+    "text-anchor": "middle",
+    "dominant-baseline": "text-before-edge",
+    "font-family": fontFamily,
+  });
+  // 文字は textContent だけで入れる（マークアップとして解釈させない）
+  text.textContent = L.label.text;
+  g.appendChild(text);
+  return g;
+}
+
 function shapeNode(doc: Document, a: ImageAnnotation, w: number, h: number, fontFamily: string): SVGElement | null {
   if (a.kind === "text") return textNode(doc, a, w, h, fontFamily);
+  if (a.kind === "scalebar") return scalebarNode(doc, a, w, h, fontFamily);
   const { fill } = PALETTE[a.color];
   const sw = strokePx(w, a.weight);
   const dashes = dashArray(a.dash, sw);

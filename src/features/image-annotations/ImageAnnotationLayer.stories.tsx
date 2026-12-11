@@ -48,6 +48,8 @@ const SAMPLE: ImageAnnotation[] = [
   { id: "s3", kind: "ellipse", color: "orange", x: 0.24, y: 0.34, w: 0.12, h: 0.2 },
   { id: "s4", kind: "rect", color: "white", x: 0.05, y: 0.58, w: 0.14, h: 0.2 },
   { id: "s5", kind: "text", color: "white", x: 0.05, y: 0.8, text: "皮の厚さ", size: "s" },
+  // スケールバー: 画像の幅 2.5 µm に対して棒 500 nm（棒の長さ = 画像の幅の 20%）
+  { id: "s6", kind: "scalebar", color: "white", x: 0.7, y: 0.92, value: 500, unit: "nm", fieldWidth: 2500, box: "black" },
 ];
 
 /** state を持って onChange を反映する枠（部品は制御されているため） */
