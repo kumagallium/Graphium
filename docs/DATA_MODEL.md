@@ -445,7 +445,7 @@ type GraphiumPage = {
 
   // ── image annotations ───────────────────────────────
   imageAnnotations?: Record<string, ImageAnnotation[]>;
-                                     // blockId → text, arrows, rectangles and ellipses
+                                     // blockId → text, arrows, rectangles, ellipses and scale bars
                                      // drawn over a standard `image` block. The image
                                      // itself is never changed. Same annotation-layer
                                      // approach as mediaOcr. Every coordinate is a
@@ -465,6 +465,21 @@ type GraphiumPage = {
                                      //     dash?: "dashed" }  (a light or
                                      //     solid fill in the outline color;
                                      //     omitted = outline only)
+                                     //   { kind: "scalebar", x, y, value, unit,
+                                     //     fieldWidth, box?: "white" | "black" }
+                                     //     x, y = left end and bottom of the bar
+                                     //     (fractions); value = bar length;
+                                     //     fieldWidth = real width of the WHOLE
+                                     //     image in the same unit; unit is one of
+                                     //     "nm" | "µm" | "mm" | "cm" | "m" | "Å"
+                                     //     ("um" reads as "µm"). The bar is drawn
+                                     //     value / fieldWidth of the image width,
+                                     //     with "<value> <unit>" centered above it.
+                                     //     Dropped when value or fieldWidth is not
+                                     //     a positive finite number (max 1e9), when
+                                     //     value > fieldWidth, or the unit is
+                                     //     unknown; x is rounded so the bar stays
+                                     //     inside the image. Not indexed for search.
                                      // Omitted optional fields mean the default
                                      // (one-way arrow, normal weight, solid line,
                                      // outline only, no text box); only

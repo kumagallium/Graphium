@@ -15,7 +15,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
-import { ArrowUpRight, Check, Circle, MousePointer2, SlidersHorizontal, Square, Trash2, Type, Undo2 } from "lucide-react";
+import { ArrowUpRight, Check, Circle, MousePointer2, Ruler, SlidersHorizontal, Square, Trash2, Type, Undo2 } from "lucide-react";
 import { useT } from "../../i18n";
 import {
   ANNOTATION_COLORS,
@@ -26,12 +26,17 @@ import {
   MAX_ANNOTATIONS,
   clamp01,
   dashArray,
+  formatScalebarNumber,
   isTooSmall,
+  isValidScalebarNumber,
   moveAnnotation,
   moveArrowEnd,
   newAnnotationId,
   nextShapeFill,
   nextTextBox,
+  niceScaleLength,
+  SCALEBAR_UNITS,
+  scalebarLayout,
   textColorOnBox,
   pickTopmost,
   rectFromPoints,
@@ -49,6 +54,8 @@ import type {
   ArrowAnnotation,
   ArrowHead,
   ImageAnnotation,
+  ScalebarAnnotation,
+  ScalebarUnit,
   ShapeAnnotation,
   ShapeFill,
   StrokeDash,
@@ -89,6 +96,8 @@ export type ImageAnnotationLayerProps = {
   toolbarOffset?: { left: number; top: number };
   /** ツールバーの左端に足す部品（チャートの「枠 1 / 枠 2」の切り替え）。省略は何も足さない */
   toolbarLead?: ReactNode;
+  /** スケールバーの道具を出すか。省略は出す（チャートの注釈には置けないので、チャートは false） */
+  allowScalebar?: boolean;
 };
 
 type Drag =
@@ -108,6 +117,27 @@ type TextEdit = {
   box?: TextBox;
 };
 
+/** スケールバーの入力欄の状態。数値は入力中の文字のまま持つ（確定のときに読む） */
+type ScalebarEdit = {
+  /** 既存のスケールバーを直すときの id。新規は null */
+  id: string | null;
+  x: number;
+  y: number;
+  fieldWidth: string;
+  unit: ScalebarUnit;
+  value: string;
+  /** 棒の長さを自分で打ったか（打つまでは、画像の幅に合わせて提案し直す） */
+  valueTouched: boolean;
+  color: AnnotationColor;
+  box?: TextBox;
+};
+
+/** 入力中の文字を数に直す（カンマの小数点も受ける）。読めなければ null */
+function parseScalebarNumber(s: string): number | null {
+  const n = Number(s.trim().replace(",", "."));
+  return s.trim() !== "" && isValidScalebarNumber(n) ? n : null;
+}
+
 export function ImageAnnotationLayer({
   items,
   editing,
@@ -118,6 +148,7 @@ export function ImageAnnotationLayer({
   toolbarPlacement = "above",
   toolbarOffset,
   toolbarLead,
+  allowScalebar = true,
 }: ImageAnnotationLayerProps) {
   // children が無いときは、親の箱に重なる層として使う（画像は別の所にある）
   const overlay = children === undefined;
@@ -143,6 +174,8 @@ export function ImageAnnotationLayer({
   const [draft, setDraft] = useState<ImageAnnotation | null>(null);
   const [textEdit, setTextEditState] = useState<TextEdit | null>(null);
   const textEditRef = useRef<TextEdit | null>(null);
+  const [scalebarEdit, setScalebarEditState] = useState<ScalebarEdit | null>(null);
+  const scalebarEditRef = useRef<ScalebarEdit | null>(null);
   const dragRef = useRef<Drag | null>(null);
   // 編集中だけの履歴（部品の中。items は外から来るので、emit の直前の items を積む）
   const undoRef = useRef<ImageAnnotation[][]>([]);
@@ -154,6 +187,11 @@ export function ImageAnnotationLayer({
   const setTextEdit = useCallback((v: TextEdit | null) => {
     textEditRef.current = v;
     setTextEditState(v);
+  }, []);
+
+  const setScalebarEdit = useCallback((v: ScalebarEdit | null) => {
+    scalebarEditRef.current = v;
+    setScalebarEditState(v);
   }, []);
 
   // 表示枠の大きさを測る（ResizeObserver）
@@ -177,6 +215,7 @@ export function ImageAnnotationLayer({
       setSelectedId(null);
       setDraft(null);
       setTextEdit(null);
+      setScalebarEdit(null);
       setTool("select");
       setStyleOpen(false);
       dragRef.current = null;
@@ -185,7 +224,7 @@ export function ImageAnnotationLayer({
       redoRef.current = [];
       setUndoCount(0);
     }
-  }, [editing, setTextEdit]);
+  }, [editing, setTextEdit, setScalebarEdit]);
 
   // スタイル欄: 欄とボタンの外を押したら閉じる
   useEffect(() => {
@@ -278,6 +317,89 @@ export function ImageAnnotationLayer({
     setTool("select");
   };
 
+  // ── スケールバーの確定・取り消し ──
+  /** 入力中の値が使えるか（画像の幅・棒の長さが正の数で、棒は幅以内）。使えれば数に直して返す */
+  const readScalebar = (se: ScalebarEdit) => {
+    const fieldWidth = parseScalebarNumber(se.fieldWidth);
+    const value = parseScalebarNumber(se.value);
+    return fieldWidth !== null && value !== null && value <= fieldWidth ? { fieldWidth, value } : null;
+  };
+  /** 確定する。値が使えなければ何もせず false（入力欄は開いたまま） */
+  const commitScalebar = (): boolean => {
+    const se = scalebarEditRef.current;
+    if (!se) return true;
+    const ok = readScalebar(se);
+    if (!ok) return false;
+    setScalebarEdit(null);
+    // 棒の右端が枠に収まるよう、左端を丸める
+    const x = Math.min(clamp01(se.x), 1 - ok.value / ok.fieldWidth);
+    if (se.id) {
+      emit(
+        items.map((a) =>
+          a.id === se.id && a.kind === "scalebar" ? { ...a, x, value: ok.value, unit: se.unit, fieldWidth: ok.fieldWidth } : a,
+        ),
+      );
+    } else if (items.length < MAX_ANNOTATIONS) {
+      const id = newAnnotationId();
+      emit([
+        ...items,
+        {
+          id,
+          kind: "scalebar",
+          color: se.color,
+          x,
+          y: se.y,
+          value: ok.value,
+          unit: se.unit,
+          fieldWidth: ok.fieldWidth,
+          ...(se.box ? { box: se.box } : {}),
+        },
+      ]);
+      setSelectedId(id);
+    }
+    setTool("select");
+    rootRef.current?.focus({ preventScroll: true });
+    return true;
+  };
+  const cancelScalebar = () => {
+    setScalebarEdit(null);
+    setTool("select");
+    rootRef.current?.focus({ preventScroll: true });
+  };
+  /** 外を押したとき: 使える値なら確定、そうでなければ取り消す */
+  const settleScalebar = () => {
+    if (!commitScalebar()) cancelScalebar();
+  };
+  const openScalebar = (x: number, y: number, existing: ScalebarAnnotation | null) => {
+    if (existing) {
+      setScalebarEdit({
+        id: existing.id,
+        x: existing.x,
+        y: existing.y,
+        fieldWidth: formatScalebarNumber(existing.fieldWidth),
+        unit: existing.unit,
+        value: formatScalebarNumber(existing.value),
+        valueTouched: true,
+        color: existing.color,
+        box: existing.box,
+      });
+      return;
+    }
+    // 同じ画像に既にスケールバーがあれば、その画像の幅と単位から始める（2 本目以降は入れ直さない）
+    const prev = [...items].reverse().find((a): a is ScalebarAnnotation => a.kind === "scalebar");
+    setScalebarEdit({
+      id: null,
+      x,
+      y,
+      fieldWidth: prev ? formatScalebarNumber(prev.fieldWidth) : "",
+      unit: prev?.unit ?? "\u00b5m",
+      value: prev ? formatScalebarNumber(niceScaleLength(prev.fieldWidth)) : "",
+      valueTouched: false,
+      color,
+      box: textBox,
+    });
+  };
+
   // ── 持ち手の判定（選択中のみ・px 距離） ──
   const hitHandle = (x: number, y: number): Drag | null => {
     if (!selected) return null;
@@ -305,7 +427,18 @@ export function ImageAnnotationLayer({
       commitText();
       return;
     }
+    if (scalebarEditRef.current) {
+      e.preventDefault();
+      settleScalebar();
+      return;
+    }
     const p = toRatio(e);
+    if (tool === "scalebar") {
+      e.preventDefault();
+      setSelectedId(null);
+      openScalebar(p.x, p.y, null);
+      return;
+    }
     if (tool === "text") {
       e.preventDefault();
       setSelectedId(null);
@@ -405,12 +538,15 @@ export function ImageAnnotationLayer({
   };
 
   const onDoubleClick = (e: React.MouseEvent<SVGSVGElement>) => {
-    if (!editing || tool !== "select" || textEditRef.current) return;
+    if (!editing || tool !== "select" || textEditRef.current || scalebarEditRef.current) return;
     const p = toRatio(e);
     const hit = pickTopmost(items, p.x, p.y, size.w, size.h);
     if (hit?.kind === "text") {
       setSelectedId(hit.id);
       setTextEdit({ id: hit.id, x: hit.x, y: hit.y, value: hit.text, color: hit.color, size: hit.size, box: hit.box });
+    } else if (hit?.kind === "scalebar") {
+      setSelectedId(hit.id);
+      openScalebar(hit.x, hit.y, hit);
     }
   };
 
@@ -418,7 +554,7 @@ export function ImageAnnotationLayer({
   const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     if (!editing) return;
     const target = e.target as HTMLElement;
-    if (target.tagName === "INPUT" || target.tagName === "TEXTAREA") return;
+    if (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT") return;
     // スタイル欄が開いていれば、Esc は欄を閉じるだけ（Esc 2 回で終える動きより先に効く）
     if (e.key === "Escape" && styleOpen) {
       e.preventDefault();
@@ -459,17 +595,18 @@ export function ImageAnnotationLayer({
   // どちらに効くかは、選択中の要素 → 持っている道具の順で決める
   const selectedShape = selected && (selected.kind === "rect" || selected.kind === "ellipse") ? selected : null;
   const selectedText = selected && selected.kind === "text" ? selected : null;
+  const selectedScalebar = selected && selected.kind === "scalebar" ? selected : null;
   const fillTarget: "shape" | "text" | null = selected
     ? selectedShape
       ? "shape"
-      : selectedText
+      : selectedText || selectedScalebar
         ? "text"
         : null
-    : tool === "text"
+    : tool === "text" || tool === "scalebar"
       ? "text"
       : "shape";
   const activeFill: ShapeFill = selectedShape ? (selectedShape.fill ?? "none") : shapeFill;
-  const activeBox: TextBox | undefined = selectedText ? selectedText.box : textBox;
+  const activeBox: TextBox | undefined = selectedText ? selectedText.box : selectedScalebar ? selectedScalebar.box : textBox;
   const cycleFill = () => {
     if (fillTarget === "shape") {
       const next = nextShapeFill(activeFill);
@@ -481,9 +618,11 @@ export function ImageAnnotationLayer({
     } else if (fillTarget === "text") {
       const next = nextTextBox(activeBox);
       setTextBox(next);
-      if (selectedText) {
-        const { box: _box, ...rest } = selectedText;
-        replaceItem(next ? { ...rest, box: next } : rest);
+      // 文字・スケールバーの背景の箱（どちらも box を持つ）
+      const boxed = selectedText ?? selectedScalebar;
+      if (boxed) {
+        const { box: _box, ...rest } = boxed;
+        replaceItem((next ? { ...rest, box: next } : rest) as ImageAnnotation);
       }
     }
   };
@@ -496,10 +635,10 @@ export function ImageAnnotationLayer({
   // ── スタイル欄: 色・塗りと同じく、選択中の要素を変え、次に作る要素の既定にもなる ──
   // 当てはまる行だけ押せる（何も選んでいなければ全行）
   const textRowOn = !selected || selected.kind === "text";
-  const strokeRowOn = !selected || selected.kind !== "text";
+  const strokeRowOn = !selected || (selected.kind !== "text" && selected.kind !== "scalebar");
   const headRowOn = !selected || selected.kind === "arrow";
   const activeTextSize: TextAnnotation["size"] = selectedText ? selectedText.size : textSize;
-  const selectedStroke = selected && selected.kind !== "text" ? selected : null;
+  const selectedStroke = selected && selected.kind !== "text" && selected.kind !== "scalebar" ? selected : null;
   const activeWeight = selectedStroke ? selectedStroke.weight : weight;
   const activeDash = selectedStroke ? selectedStroke.dash : dash;
   const activeHead = selected?.kind === "arrow" ? selected.head : head;
@@ -537,6 +676,9 @@ export function ImageAnnotationLayer({
     { id: "arrow", icon: <ArrowUpRight size={16} />, label: t("imageAnnotations.tool.arrow") },
     { id: "rect", icon: <Square size={16} />, label: t("imageAnnotations.tool.rect") },
     { id: "ellipse", icon: <Circle size={16} />, label: t("imageAnnotations.tool.ellipse") },
+    ...(allowScalebar
+      ? [{ id: "scalebar" as const, icon: <Ruler size={16} />, label: t("imageAnnotations.tool.scalebar") }]
+      : []),
   ];
 
   const activeColor = selected?.color ?? color;
@@ -584,6 +726,7 @@ export function ImageAnnotationLayer({
               aria-pressed={tool === b.id}
               onClick={() => {
                 if (textEditRef.current) commitText();
+                if (scalebarEditRef.current) settleScalebar();
                 // 作る道具に持ち替えたら選択を外す。外さないと、次に作る色を選んだつもりが
                 // 直前に作った要素の色まで変えてしまう。
                 if (b.id !== "select") setSelectedId(null);
@@ -648,6 +791,7 @@ export function ImageAnnotationLayer({
             aria-expanded={styleOpen}
             onClick={() => {
               if (textEditRef.current) commitText();
+              if (scalebarEditRef.current) settleScalebar();
               setStyleOpen((v) => !v);
             }}
             className={`inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors hover:bg-surface-hover ${
@@ -683,6 +827,7 @@ export function ImageAnnotationLayer({
             title={t("imageAnnotations.done")}
             onClick={() => {
               if (textEditRef.current) commitText();
+              if (scalebarEditRef.current) settleScalebar();
               onExitEditing?.();
             }}
             className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-primary text-primary-foreground transition-opacity hover:opacity-90"
@@ -828,6 +973,25 @@ export function ImageAnnotationLayer({
             onCancel={cancelText}
           />
         )}
+        {editing && scalebarEdit && size.w > 0 && (
+          <ScalebarInput
+            edit={scalebarEdit}
+            valid={readScalebar(scalebarEdit) !== null}
+            onChange={(patch) => {
+              const next = { ...scalebarEdit, ...patch };
+              // 棒の長さをまだ打っていなければ、画像の幅に合わせて提案し直す
+              if ("fieldWidth" in patch && !next.valueTouched) {
+                const fw = parseScalebarNumber(next.fieldWidth);
+                next.value = fw === null ? "" : formatScalebarNumber(niceScaleLength(fw));
+              }
+              setScalebarEdit(next);
+            }}
+            onCommit={() => {
+              commitScalebar();
+            }}
+            onCancel={cancelScalebar}
+          />
+        )}
       </div>
     </div>
   );
@@ -924,6 +1088,30 @@ function TextShape({ a, w, h }: { a: TextAnnotation; w: number; h: number }) {
   );
 }
 
+/** スケールバー: 塗りつぶした細い棒と、その上に中央揃えの文字。形は geometry.ts の scalebarLayout が正（書き出しと共通） */
+function ScalebarShape({ a, w, h }: { a: ScalebarAnnotation; w: number; h: number }) {
+  const L = scalebarLayout(a, w, h);
+  if (L.bar.w <= 0) return null;
+  return (
+    <g>
+      {a.box && <rect x={L.backdrop.x} y={L.backdrop.y} width={L.backdrop.w} height={L.backdrop.h} fill={PALETTE[a.box].fill} />}
+      <rect x={L.bar.x} y={L.bar.y} width={L.bar.w} height={L.bar.h} fill={PALETTE[a.color].fill} />
+      <text
+        x={L.label.cx}
+        y={L.label.y}
+        fontSize={L.label.fs}
+        fontWeight={500}
+        fill={PALETTE[textColorOnBox(a.color, a.box)].fill}
+        textAnchor="middle"
+        dominantBaseline="text-before-edge"
+        style={{ fontFamily: "inherit" }}
+      >
+        {L.label.text}
+      </text>
+    </g>
+  );
+}
+
 /** 塗りボタンの見本（図形）。白はツールバーの地と同じなので灰色で見せる */
 function FillSwatch({ color, fill }: { color: AnnotationColor; fill: ShapeFill }) {
   const c = color === "white" ? "rgba(0,0,0,0.45)" : PALETTE[color].fill;
@@ -955,6 +1143,7 @@ function TextBoxSwatch({ color, box }: { color: AnnotationColor; box: TextBox | 
 function AnnotationShape({ a, w, h }: { a: ImageAnnotation; w: number; h: number }) {
   const { fill } = PALETTE[a.color];
   if (a.kind === "text") return <TextShape a={a} w={w} h={h} />;
+  if (a.kind === "scalebar") return <ScalebarShape a={a} w={w} h={h} />;
   const sw = strokePx(w, a.weight);
   const dashes = dashArray(a.dash, sw);
   if (a.kind === "arrow") {
@@ -1015,6 +1204,23 @@ function SelectionMarks({ a, w, h }: { a: ImageAnnotation; w: number; h: number 
   );
   if (a.kind === "text") {
     const b = textBoxPx(a, w, h);
+    return (
+      <rect
+        x={b.x - 4}
+        y={b.y - 4}
+        width={b.w + 8}
+        height={b.h + 8}
+        fill="none"
+        strokeWidth={1.5}
+        strokeDasharray="4 3"
+        rx={3}
+        style={{ stroke: "var(--color-primary, #2d6a4f)" }}
+      />
+    );
+  }
+  if (a.kind === "scalebar") {
+    // 棒と文字の箱をまとめて囲む点線の枠（角の持ち手は無し）
+    const b = scalebarLayout(a, w, h).bounds;
     return (
       <rect
         x={b.x - 4}
@@ -1115,5 +1321,105 @@ function TextInput({
         outline: "none",
       }}
     />
+  );
+}
+
+/** スケールバーの入力欄（画像の幅＋単位・棒の長さ）。クリックした所の近くに、表示枠の上へ絶対配置する */
+function ScalebarInput({
+  edit,
+  valid,
+  onChange,
+  onCommit,
+  onCancel,
+}: {
+  edit: ScalebarEdit;
+  valid: boolean;
+  onChange: (patch: Partial<ScalebarEdit>) => void;
+  onCommit: () => void;
+  onCancel: () => void;
+}) {
+  const t = useT();
+  const widthRef = useRef<HTMLInputElement>(null);
+  const lengthRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    // 画像の幅が空ならそこから、入っていれば棒の長さから打てるようにする
+    (edit.fieldWidth === "" ? widthRef : lengthRef).current?.focus();
+    // 開いたときだけ
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLElement>) => {
+    // IME 変換の確定 Enter では閉じない
+    if (e.nativeEvent.isComposing) return;
+    if (e.key === "Enter") {
+      e.preventDefault();
+      e.stopPropagation();
+      onCommit();
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      onCancel();
+    }
+  };
+  const field = "h-7 w-20 rounded-md border border-border bg-background px-1.5 text-xs text-foreground outline-none focus:border-primary";
+  return (
+    <div
+      role="group"
+      aria-label={t("imageAnnotations.tool.scalebar")}
+      onKeyDown={onKeyDown}
+      className="absolute z-10 flex flex-col gap-1.5 rounded-lg border border-border bg-card p-2 shadow-sm"
+      style={{
+        // 枠の右半分・下半分では、はみ出さないよう反対側へ寄せる
+        ...(edit.x > 0.5 ? { right: (1 - edit.x) * 100 + "%" } : { left: edit.x * 100 + "%" }),
+        ...(edit.y > 0.6 ? { bottom: (1 - edit.y) * 100 + "%" } : { top: edit.y * 100 + "%" }),
+      }}
+    >
+      <label className="flex items-center gap-2 text-xs text-muted-foreground" title={t("imageAnnotations.scalebar.fieldWidthHint")}>
+        <span className="w-16 shrink-0">{t("imageAnnotations.scalebar.fieldWidth")}</span>
+        <input
+          ref={widthRef}
+          type="text"
+          inputMode="decimal"
+          value={edit.fieldWidth}
+          maxLength={20}
+          onChange={(e) => onChange({ fieldWidth: e.target.value })}
+          className={field}
+        />
+        <select
+          value={edit.unit}
+          aria-label={t("imageAnnotations.scalebar.unit")}
+          onChange={(e) => onChange({ unit: e.target.value as ScalebarUnit })}
+          className="h-7 rounded-md border border-border bg-background px-1 text-xs text-foreground outline-none focus:border-primary"
+        >
+          {SCALEBAR_UNITS.map((u) => (
+            <option key={u} value={u}>
+              {u}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="flex items-center gap-2 text-xs text-muted-foreground">
+        <span className="w-16 shrink-0">{t("imageAnnotations.scalebar.length")}</span>
+        <input
+          ref={lengthRef}
+          type="text"
+          inputMode="decimal"
+          value={edit.value}
+          maxLength={20}
+          onChange={(e) => onChange({ value: e.target.value, valueTouched: true })}
+          className={field}
+        />
+        <span className="w-8">{edit.unit}</span>
+        <button
+          type="button"
+          aria-label={t("imageAnnotations.scalebar.confirm")}
+          title={t("imageAnnotations.scalebar.confirm")}
+          disabled={!valid}
+          onClick={onCommit}
+          className="ml-auto inline-flex h-7 w-7 items-center justify-center rounded-md bg-primary text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
+        >
+          <Check size={14} />
+        </button>
+      </label>
+    </div>
   );
 }

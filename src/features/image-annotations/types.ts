@@ -57,6 +57,25 @@ export type ShapeAnnotation = Base & {
   dash?: StrokeDash;
 };
 
-export type ImageAnnotation = TextAnnotation | ArrowAnnotation | ShapeAnnotation;
+/** スケールバーの単位（許可リスト）。"um" は読み込みで "µm" として読む */
+export type ScalebarUnit = "nm" | "µm" | "mm" | "cm" | "m" | "Å";
 
-export type AnnotationTool = "select" | "text" | "arrow" | "rect" | "ellipse";
+/**
+ * スケールバー。x, y は棒の左端・下端（画像の枠に対する 0〜1）。
+ * value は棒の長さ（物理量）、fieldWidth は画像の横幅全体の物理量（同じ単位）。
+ * 棒の長さ（枠の幅に対する比率）は value / fieldWidth。
+ */
+export type ScalebarAnnotation = Base & {
+  kind: "scalebar";
+  x: number;
+  y: number;
+  value: number;
+  unit: ScalebarUnit;
+  fieldWidth: number;
+  /** 文字の背景の箱。省略は背景なし */
+  box?: TextBox;
+};
+
+export type ImageAnnotation = TextAnnotation | ArrowAnnotation | ShapeAnnotation | ScalebarAnnotation;
+
+export type AnnotationTool = "select" | "text" | "arrow" | "rect" | "ellipse" | "scalebar";

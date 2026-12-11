@@ -6,6 +6,8 @@ import type {
   ArrowAnnotation,
   ArrowHead,
   ImageAnnotation,
+  ScalebarAnnotation,
+  ScalebarUnit,
   ShapeAnnotation,
   ShapeFill,
   StrokeDash,
@@ -221,6 +223,33 @@ export function sanitizeAnnotations(input: unknown): ImageAnnotation[] {
         const size = r.size === "s" || r.size === "l" ? r.size : "m";
         const box = r.box === "white" || r.box === "black" ? r.box : undefined;
         out.push({ id, color, kind: "text", x: clamp01(x), y: clamp01(y), text, size, ...(box ? { box } : {}) });
+      } else if (r.kind === "scalebar") {
+        const x = num(r.x);
+        const y = num(r.y);
+        const unit = normalizeScalebarUnit(r.unit);
+        // 値・幅・単位が正しくないスケールバーは、棒の長さが決まらないので捨てる
+        if (x === null || y === null || unit === null) continue;
+        if (
+          !isValidScalebarNumber(r.value) ||
+          !isValidScalebarNumber(r.fieldWidth) ||
+          r.value > r.fieldWidth ||
+          r.value / r.fieldWidth < MIN_SCALEBAR_RATIO
+        )
+          continue;
+        const box = r.box === "white" || r.box === "black" ? r.box : undefined;
+        const ratio = r.value / r.fieldWidth;
+        out.push({
+          id,
+          color,
+          kind: "scalebar",
+          // 棒の右端が枠に収まるよう、左端を丸める
+          x: Math.min(clamp01(x), 1 - ratio),
+          y: clamp01(y),
+          value: r.value,
+          unit,
+          fieldWidth: r.fieldWidth,
+          ...(box ? { box } : {}),
+        });
       } else if (r.kind === "arrow") {
         const x1 = num(r.x1);
         const y1 = num(r.y1);
@@ -307,7 +336,7 @@ export const TEXT_BOX_PAD_Y = 0.12;
 
 /** 図形が小さすぎる（ドラッグが短い）か */
 export function isTooSmall(a: ImageAnnotation, minSize = MIN_SHAPE_SIZE): boolean {
-  if (a.kind === "text") return false;
+  if (a.kind === "text" || a.kind === "scalebar") return false;
   if (a.kind === "arrow") return Math.hypot(a.x2 - a.x1, a.y2 - a.y1) < minSize;
   return a.w < minSize && a.h < minSize;
 }
@@ -330,6 +359,10 @@ export function rectFromPoints(
 export function moveAnnotation(a: ImageAnnotation, dx: number, dy: number): ImageAnnotation {
   if (a.kind === "text") {
     return { ...a, x: clamp01(a.x + dx), y: clamp01(a.y + dy) };
+  }
+  if (a.kind === "scalebar") {
+    // 棒の右端が枠からはみ出さないようにする
+    return { ...a, x: Math.min(clamp01(a.x + dx), 1 - scalebarRatio(a)), y: clamp01(a.y + dy) };
   }
   if (a.kind === "arrow") {
     const minX = Math.min(a.x1, a.x2);
@@ -427,17 +460,143 @@ export function textBoxPx(
   };
 }
 
+
+// ── スケールバー ──
+
+/** 単位の許可リスト（µ は U+00B5、Å は U+00C5） */
+export const SCALEBAR_UNITS: ScalebarUnit[] = ["nm", "µm", "mm", "cm", "m", "Å"];
+/** value・fieldWidth の上限 */
+export const MAX_SCALEBAR_VALUE = 1e9;
+/**
+ * 画像の幅・棒の長さの下限。どの単位でも実用上これより小さい値は無い。
+ * 極小の値（5e-324 など）は比率や対数の計算で 0・-Infinity に落ち、計算が終わらない・見えない棒になるので弾く
+ */
+export const MIN_SCALEBAR_VALUE = 1e-6;
+/** 棒の長さが画像の幅に占める比率の下限（これより短い棒は見えない） */
+export const MIN_SCALEBAR_RATIO = 1e-4;
+
+/** 単位の読み替え: "um"・ギリシャ文字の μ・オングストローム記号は許可リストの形へ。許可外は null */
+export function normalizeScalebarUnit(u: unknown): ScalebarUnit | null {
+  if (typeof u !== "string") return null;
+  const s = u === "um" || u === "μm" ? "µm" : u === "Å" ? "Å" : u;
+  return (SCALEBAR_UNITS as string[]).includes(s) ? (s as ScalebarUnit) : null;
+}
+
+/** 棒の長さ・画像の幅として正しい値か（有限の正の数・上限以内） */
+export function isValidScalebarNumber(v: unknown): v is number {
+  return typeof v === "number" && Number.isFinite(v) && v >= MIN_SCALEBAR_VALUE && v <= MAX_SCALEBAR_VALUE;
+}
+
+/** 棒の長さ（枠の幅に対する比率）= value / fieldWidth。不正な値は 0 */
+export function scalebarRatio(a: { value: number; fieldWidth: number }): number {
+  if (!isValidScalebarNumber(a.value) || !isValidScalebarNumber(a.fieldWidth)) return 0;
+  return Math.min(1, a.value / a.fieldWidth);
+}
+
+/** 数値を指数表記にせず短く書く（500 → "500"、0.5 → "0.5"） */
+export function formatScalebarNumber(v: number): string {
+  const s = String(Number(v.toPrecision(10)));
+  if (!s.includes("e")) return s;
+  return v.toFixed(12).replace(/\.?0+$/, "");
+}
+
+/** 棒の上に書く文字（「500 nm」） */
+/** 長さの単位の、1 つ下の単位と倍率（文字を 1 以上の数で書くため）。Å は換算しない */
+const SMALLER_UNIT: Partial<Record<ScalebarUnit, { unit: ScalebarUnit; factor: number }>> = {
+  m: { unit: "cm", factor: 100 },
+  cm: { unit: "mm", factor: 10 },
+  mm: { unit: "µm", factor: 1000 },
+  "µm": { unit: "nm", factor: 1000 },
+};
+
+/**
+ * スケールバーの文字。1 より小さい値は、1 つ下の単位に直して書く（0.5 µm → 500 nm）。
+ * 論文の図ではこの書き方が普通。保存する値と単位は変えない（文字だけ）
+ */
+export function scalebarLabel(a: { value: number; unit: ScalebarUnit }): string {
+  let value = a.value;
+  let unit = a.unit;
+  for (let i = 0; i < 4 && value < 1; i++) {
+    const next = SMALLER_UNIT[unit];
+    if (!next) break;
+    value *= next.factor;
+    unit = next.unit;
+  }
+  // 換算で出る 499.99999… のような誤差を丸める
+  value = Math.round(value * 1e6) / 1e6;
+  return `${formatScalebarNumber(value)} ${unit}`;
+}
+
+/**
+ * 画像の幅 fieldWidth に対して、棒の長さの初期値を提案する。
+ * 幅の 15〜25% に入るキリのよい値（1・2・5 × 10 の累乗）で、20% に近いもの。入るものが無ければ 20% に近い値。
+ * 不正な幅は 1。
+ */
+export function niceScaleLength(fieldWidth: number): number {
+  if (!isValidScalebarNumber(fieldWidth)) return 1;
+  const target = fieldWidth * 0.2;
+  const e0 = Math.floor(Math.log10(target));
+  // 下限で弾いているが、念のため: 指数が有限でなければループが終わらないので打ち切る
+  if (!Number.isFinite(e0)) return 1;
+  const cands: number[] = [];
+  for (let k = e0 - 2; k <= e0 + 2; k++) {
+    for (const m of [1, 2, 5]) cands.push(Number((m * 10 ** k).toPrecision(12)));
+  }
+  const dist = (c: number) => Math.abs(Math.log(c / target));
+  const inWindow = cands.filter((c) => c >= fieldWidth * 0.15 - 1e-12 * fieldWidth && c <= fieldWidth * 0.25 + 1e-12 * fieldWidth);
+  const pool = inWindow.length > 0 ? inWindow : cands;
+  return pool.reduce((best, c) => (dist(c) < dist(best) ? c : best));
+}
+
+export type ScalebarLayout = {
+  /** 棒（px） */
+  bar: { x: number; y: number; w: number; h: number };
+  /** 文字: 中央の x・上端の y・大きさ・内容 */
+  label: { cx: number; y: number; fs: number; text: string };
+  /** 文字の背景の箱の矩形（px） */
+  backdrop: { x: number; y: number; w: number; h: number };
+  /** 当たり判定・選択枠に使う、棒と文字の箱を合わせた外接矩形（px） */
+  bounds: { x: number; y: number; w: number; h: number };
+};
+
+/** スケールバーの形（px）。画面と書き出しで共有する。太さ・文字の大きさは表示幅に比例 */
+export function scalebarLayout(a: ScalebarAnnotation, width: number, height: number): ScalebarLayout {
+  const fs = textFontPx("m", width);
+  const barH = Math.max(3, width * 0.008);
+  const barW = scalebarRatio(a) * width;
+  const bar = { x: a.x * width, y: a.y * height - barH, w: barW, h: barH };
+  const text = scalebarLabel(a);
+  let em = 0;
+  for (const ch of text) em += charEm(ch);
+  const lw = Math.max(fs, em * fs);
+  const lh = fs * 1.25;
+  const cx = bar.x + barW / 2;
+  const ly = bar.y - fs * 0.25 - lh;
+  const px = fs * TEXT_BOX_PAD_X;
+  const py = fs * TEXT_BOX_PAD_Y;
+  const backdrop = { x: cx - lw / 2 - px, y: ly - py, w: lw + px * 2, h: lh + py * 2 };
+  const x0 = Math.min(bar.x, backdrop.x);
+  const y0 = Math.min(bar.y, backdrop.y);
+  const x1 = Math.max(bar.x + bar.w, backdrop.x + backdrop.w);
+  const y1 = bar.y + bar.h;
+  return { bar, label: { cx, y: ly, fs, text }, backdrop, bounds: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } };
+}
 /**
  * 点（比率座標）が要素の上か。width/height は表示枠の px（px 単位の許容幅の換算に使う）。
  * 四角・円は縁の近くで当たる（塗りなしのため）。
  */
 export function hitTest(a: ImageAnnotation, px: number, py: number, width: number, height: number): boolean {
   // 太い線でも縁で選べるよう、許容幅は線の太さに合わせる
-  const tol = Math.max(8, strokePx(width, a.kind === "text" ? undefined : a.weight) * 2);
+  const tol = Math.max(8, strokePx(width, a.kind === "text" || a.kind === "scalebar" ? undefined : a.weight) * 2);
   const X = px * width;
   const Y = py * height;
   if (a.kind === "text") {
     const b = textBoxPx(a, width, height);
+    return X >= b.x - 4 && X <= b.x + b.w + 4 && Y >= b.y - 4 && Y <= b.y + b.h + 4;
+  }
+  if (a.kind === "scalebar") {
+    // 棒と文字の箱（外接矩形）。細い棒だけでも掴めるよう、少し余白を足す
+    const b = scalebarLayout(a, width, height).bounds;
     return X >= b.x - 4 && X <= b.x + b.w + 4 && Y >= b.y - 4 && Y <= b.y + b.h + 4;
   }
   if (a.kind === "arrow") {
