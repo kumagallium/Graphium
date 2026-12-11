@@ -83,14 +83,11 @@ function ensureAgent(
     return existing.id;
   }
 
-  const id = type === "human" ? HUMAN_AGENT_ID : `agent_ai_${label.replace(/[^a-z0-9]/gi, "_")}`;
-  // 同じ ID が既にあれば既存を返す
-  const byId = provenance.agents.find((a) => a?.id === id);
-  if (byId) {
-    if (email && !byId.email) byId.email = email;
-    if (author) byId.author = author;
-    return byId.id;
-  }
+  const baseId = type === "human" ? HUMAN_AGENT_ID : `agent_ai_${label.replace(/[^a-z0-9]/gi, "_")}`;
+  // 同じ ID の別の agent（記号・非 ASCII だけ違うモデル名、外で仕込まれた type 違いなど）には結びつけない。
+  // その agent に email / author を書き込まないよう、衝突しない ID（末尾に _2, _3…）で新しく作る。既にある agent の ID は変えない
+  let id = baseId;
+  for (let n = 2; provenance.agents.some((a) => a?.id === id); n++) id = `${baseId}_${n}`;
 
   provenance.agents.push({ id, type, label, email, author });
   return id;
