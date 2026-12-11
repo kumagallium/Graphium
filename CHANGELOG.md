@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.219.1](https://github.com/kumagallium/Graphium/compare/v0.219.0...v0.219.1) - 2026-12-11
+
+- [docs] Python block in the manual, and archive figures a re-run leaves unused by @kumagallium in https://github.com/kumagallium/Graphium/pull/2291
+- fix(deps): bump linkedom to 0.18.15 to pull css-what 8.1.0 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2287
+
 ## [v0.219.0](https://github.com/kumagallium/Graphium/compare/v0.218.0...v0.219.0) - 2026-12-11
 
 - [feat] Python block: keep results in the note, and record adopted AI drafts in history by @kumagallium in https://github.com/kumagallium/Graphium/pull/2290
