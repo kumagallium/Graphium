@@ -432,6 +432,7 @@ import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "./lib/document-vers
 import { carryUnknownFields } from "./lib/document-unknown-fields";
 import { recordRevision, detectActivityType, type RecordRevisionOptions } from "./features/document-provenance/tracker";
 import type { EditActivityType } from "./features/document-provenance/types";
+import { recordAiDraftAdopts, setAiDraftAdoptHandler, type AiDraftAdoptRecord } from "./features/document-provenance/ai-draft-adopt";
 import type { ProposalDiff } from "./features/sharing/proposal-diff";
 import { useNoteRevisionOffers } from "./features/note-revision-offer/use-note-revision-offers";
 import {
@@ -2905,6 +2906,8 @@ function NoteEditorInner({
   const askAiTargetRef = useRef<DraftEntry | null>(null);
   // Python ブロックの「AI に頼む」の入口（書き終えたコードを下書きで届ける先。カスタムブロックの入口とは別に覚える）
   const askAiPythonTargetRef = useRef<PythonEntry | null>(null);
+  // 送った run が使ったチャットのモデル名（run の id → 名前）。下書きを届けるとき、確定の来歴に持ち回る
+  const runModelRef = useRef(new Map<string, string>());
   // チャットの入力欄に入れる書き出しの文（入れたら null に戻す）
   const [chatDraft, setChatDraft] = useState<string | null>(null);
   const clearChatDraft = useCallback(() => setChatDraft(null), []);
@@ -4767,6 +4770,27 @@ function NoteEditorInner({
   // 直近の保存のために取り出した声の記録（保存に失敗したら溜め直す）
   const lastTakenVoiceRef = useRef<{ noteId: string; recs: VoiceInputRecord[] } | null>(null);
   const lastTakenPaperRef = useRef<{ noteId: string; recs: PaperInputRecord[] } | null>(null);
+  // AI の下書き（Python ブロック・カスタムブロック）を「これにする」で確定した記録。次の保存で来歴の版にする。
+  // 保存に失敗したら溜め直す（lastTakenAdoptsRef）
+  const pendingAiDraftAdoptsRef = useRef<AiDraftAdoptRecord[]>([]);
+  const lastTakenAdoptsRef = useRef<AiDraftAdoptRecord[]>([]);
+  const restoreAiDraftAdopts = useCallback(() => {
+    if (lastTakenAdoptsRef.current.length > 0) {
+      pendingAiDraftAdoptsRef.current = [...lastTakenAdoptsRef.current, ...pendingAiDraftAdoptsRef.current];
+    }
+    lastTakenAdoptsRef.current = [];
+  }, []);
+  useEffect(() => {
+    if (!mainEditor || readOnlyPage) return;
+    setAiDraftAdoptHandler(mainEditor, (rec) => {
+      pendingAiDraftAdoptsRef.current.push(rec);
+      // ブロックの書き込みで自動保存は動くが、確定は待たずにその場で保存する（来歴を取りこぼさない）
+      saveNowRef.current?.();
+    });
+    return () => {
+      setAiDraftAdoptHandler(mainEditor, null);
+    };
+  }, [mainEditor, readOnlyPage]);
   // 組んだ doc に来歴（リビジョン）を刻む。前回保存状態（prevPageRef）もここで進める
   const finishDocument = useCallback(async (captured: GraphiumDocument): Promise<GraphiumDocument> => {
     let doc = captured;
@@ -4805,7 +4829,19 @@ function NoteEditorInner({
       ? takePaperInputs(fileId, collectBlockIds(doc.pages[0]?.blocks))
       : [];
     lastTakenPaperRef.current = paperInputs.length > 0 && fileId ? { noteId: fileId, recs: paperInputs } : null;
-    doc = await recordRevision(doc, prevPageRef.current, actType, {
+    // AI の下書きの確定: 本文の差分はこの版が持つ（AI が書いたものを人が確定した版）。通常の記録はそのあとの土台から数える。
+    // AI が本文に入れた直後の保存（ai_generation）と重なるときは、そちらを先に記録する
+    let basePage = prevPageRef.current;
+    const adoptIds = collectBlockIds(doc.pages[0]?.blocks);
+    const adopts = pendingAiDraftAdoptsRef.current.filter((a) => adoptIds.has(a.blockId));
+    pendingAiDraftAdoptsRef.current = [];
+    lastTakenAdoptsRef.current = adopts;
+    if (adopts.length > 0 && actType === "human_edit") {
+      const r = await recordAiDraftAdopts(doc, basePage, adopts);
+      doc = r.doc;
+      basePage = r.prevPage;
+    }
+    doc = await recordRevision(doc, basePage, actType, {
       agentLabel: actLabel,
       email,
       author,
@@ -4813,6 +4849,10 @@ function NoteEditorInner({
       voiceInputs: voiceInputs.length > 0 ? voiceInputs : undefined,
       paperInputs: paperInputs.length > 0 ? paperInputs : undefined,
     });
+    // 人の編集でなかったため先に回した確定の記録は、ここで足す（差分なしの版）
+    if (adopts.length > 0 && actType !== "human_edit") {
+      doc = (await recordAiDraftAdopts(doc, doc.pages[0] ?? null, adopts)).doc;
+    }
     // 前回保存状態を更新
     prevPageRef.current = structuredClone(doc.pages[0]);
 
@@ -4970,6 +5010,7 @@ function NoteEditorInner({
       const takenPaper = lastTakenPaperRef.current;
       if (takenPaper) restorePaperInputs(takenPaper.noteId, takenPaper.recs);
       lastTakenPaperRef.current = null;
+      restoreAiDraftAdopts();
       // 来歴の基準も戻す
       restoreRevisionBase();
       return false;
@@ -4979,6 +5020,7 @@ function NoteEditorInner({
     lastTakenVoiceRef.current = null;
     lastTakenPaperRef.current = null;
     lastSavedFormRef.current = form;
+    lastTakenAdoptsRef.current = [];
     // タイトルが変わった保存なら、@メンションのラベルを参照元ノートへ伝播する。
     // ピークで開いているノートはファイル直書きすると、ピークの次のオートセーブが
     // 旧内容で上書きして伝播が巻き戻るため対象から外し、代わりにピークのエディタを
@@ -5077,6 +5119,7 @@ function NoteEditorInner({
         const takenPaper = lastTakenPaperRef.current;
         if (takenPaper) restorePaperInputs(takenPaper.noteId, takenPaper.recs);
         lastTakenPaperRef.current = null;
+        restoreAiDraftAdopts();
         throw new Error("アンマウント時の書き出しに失敗");
       }
       noteSavedProvenance(captured.documentProvenance, doc.documentProvenance);
@@ -5084,6 +5127,7 @@ function NoteEditorInner({
       lastTakenVoiceRef.current = null;
       lastTakenPaperRef.current = null;
       lastSavedFormRef.current = form;
+      lastTakenAdoptsRef.current = [];
       // タイトルを変えてすぐ移った場合も、@メンションのラベルを参照元へ伝播する
       // （このエディタ自身に付随するピークはもう閉じているのでここでは直さないが、
       // ほかのノートを参照元として開いているエディタは下の registerLivePeek 経由で
@@ -6299,6 +6343,7 @@ function NoteEditorInner({
         const runId = crypto.randomUUID();
         // Python ブロックの入口も同じく、いま送る run に結びつける（結びつく前に完了した回答・ほかの run の回答は届けない）
         askAiPythonTargetRef.current = bindPythonEntryOnSend(askAiPythonTargetRef.current, chatId, runId);
+        if (selectedModel) runModelRef.current.set(runId, selectedModel);
         if (!chatStorageId) pendingNoteIdRunsRef.current.push(runId);
         // 実行はアプリレベル（chat-run-manager）に渡す。応答の store 反映・保存は
         // NoteApp のディスパッチャが行う: このノートが開かれていれば chatRunApplyRef
@@ -7349,6 +7394,9 @@ function NoteEditorInner({
   // 判定は resolveDraftDelivery（会話の一致・名前の一致・ブロックの種類）。遅れて適用された完了（60 秒超）は届けず目印も付けない
   const deliverAnswerDraftRef = useRef<(content: string, chatId: string | null, completedAt?: string, runId?: string) => void>(() => {});
   deliverAnswerDraftRef.current = (content: string, chatId: string | null, completedAt?: string, runId?: string) => {
+    // この回答を書いたチャットのモデル名（確定の来歴に持ち回る。分からなければ無し）
+    const draftModel = runId ? runModelRef.current.get(runId) : undefined;
+    if (runId) runModelRef.current.delete(runId);
     // Python ブロックから頼んだ回答は、閉じた ```python のコードを、そのブロックへ下書きで届ける（実行はしない）
     // 判定は resolvePythonDelivery（結びついた run の完了だけ・会話の一致・ブロックの種類・期限）。入口は 1 回で使い終わる
     if (mainEditor && askAiPythonTargetRef.current) {
@@ -7367,7 +7415,7 @@ function NoteEditorInner({
         const pyCode = lastPythonCode(content);
         if (res.deliver && pyCode && !isStalePythonCompletion(completedAt)) {
           prunePythonDrafts(mainEditor, (id) => !!findDocBlock(mainEditor.document, id));
-          if (setPythonDraft(mainEditor, asked.blockId, pyCode)) scrollToBlock(asked.blockId);
+          if (setPythonDraft(mainEditor, asked.blockId, pyCode, { model: draftModel, chatId: chatId ?? undefined })) scrollToBlock(asked.blockId);
         }
       }
     }
@@ -7392,7 +7440,7 @@ function NoteEditorInner({
         if (res.deliver) {
           // ブロックの無くなった下書きを先に捨ててから置く
           pruneMcpAppDrafts(editor, (id) => !!findDocBlock(editor.document, id));
-          delivered = setMcpAppDraft(editor, res.entry.blockId, html);
+          delivered = setMcpAppDraft(editor, res.entry.blockId, html, { model: draftModel, chatId: chatId ?? undefined });
           if (delivered) scrollToBlock(res.entry.blockId);
         }
       }

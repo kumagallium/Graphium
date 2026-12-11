@@ -79,6 +79,8 @@ function genBlock(r: R, i: number): Record<string, unknown> {
       return mk("chart", { config: JSON.stringify({ assetSources: [{ fileId: "f-c", fileName: "c.csv", options: OPT }], series: [{ sourceBlockId: "asset:f-c", yColumn: "y" }] }), sourceBlockId: "" });
     case 5:
       return mk("mcpApp", { snapshotFileId: pick(r, IDS), htmlFileId: pick(r, IDS) });
+    case 7:
+      return mk("python", { code: "x", output: JSON.stringify({ v: 1, ranAt: "2026-12-11T00:00:00.000Z", codeSha256: "a".repeat(64), runtime: "pyodide 314.0.8", packages: [], stdout: "", stderr: "", repr: "", error: "", images: [{ fileId: pick(r, ["f-1", "f-2", "gen"]), width: 10, height: 10 }] }) });
     case 6:
       return mk("sharedCitation", { sharedId: pick(r, IDS), citedHash: "h", citedAt: "x", entryType: "note" });
     default:

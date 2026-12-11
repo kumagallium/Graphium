@@ -146,7 +146,13 @@ export type EditActivityType =
    *  本文を書いたのは外の AI なので ai agent に紐づく（agentLabel は「アプリ名 / モデル」）。
    *  案は利用者が「取り込む」を押したときだけ当たるので、この種類の版があること自体が人の承認を表す。
    *  used に `ai-revision:<案の id>` が入る。 */
-  | "ai_revision_adopt";
+  | "ai_revision_adopt"
+  /** アプリの AI チャットが書いたブロックの下書き（Python ブロック・カスタムブロック）を、利用者が差分を見て
+   *  「これにする」で確定した。本文を書いたのは AI なので ai agent に紐づく（agentLabel はそのチャットで
+   *  使ったモデルの表示名。分からなければ「AI」）。下書きは確定するまでノートに入らないので、この種類の版が
+   *  あること自体が人の承認を表す。used に `chat:<チャットの id>` が入る（分かるとき）。
+   *  旧版のアプリは未知の種類をラベル無変換で表示するだけなので互換性は壊れない（上の注記のとおり）。 */
+  | "ai_draft_adopt";
 
 /** prov:Activity — 編集操作 */
 export type EditActivity = {

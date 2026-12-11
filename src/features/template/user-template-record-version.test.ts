@@ -80,6 +80,7 @@ describe("個人テンプレートの記録の版", () => {
       "mcpApp.aiFill": { type: "mcpApp", props: { aiFill: "{}" } },
       "mcpApp.htmlTables": { type: "mcpApp", props: { htmlTables: "[]" } },
       "block.python": { type: "python", props: {} },
+      "python.output": { type: "python", props: { output: "{}" } },
       "block.pageBreak": { type: "pageBreak", props: {} },
       "chart.chartType=box": boxChart,
       "chart.series.groupColumn": {

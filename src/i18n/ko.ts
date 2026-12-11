@@ -373,6 +373,7 @@ export const ko: Record<string, string> = {
   "history.type.maintenanceUndo": "유지관리 작업 되돌리기",
   "history.type.sourceDateSet": "자료 날짜 설정",
   "history.type.aiRevisionAdopt": "AI 수정안 반영",
+  "history.type.aiDraftAdopt": "AI 초안 확정",
   "history.type.proposalAdopt": "제안 채택",
   "history.sources": "원본 자료",
   "version.take": "버전 저장",

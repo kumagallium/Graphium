@@ -121,6 +121,7 @@ export const RELATION_SITE_VALUES = [
   "block.chart.series",
   "block.mcpApp.snapshotFileId",
   "block.mcpApp.htmlFileId",
+  "block.python.output.image",
   "block.sharedCitation",
 ] as const;
 export type RelationSite = (typeof RELATION_SITE_VALUES)[number];

@@ -44,6 +44,7 @@ import type { Relation, RelationRef, RelationSite, RelationType } from "../../li
 import { parseExternalSource } from "../network-graph/external-source";
 import { assetFileIdFromKey, collectChartAssetFileIds, parseChartBlockConfig } from "../../blocks/chart/chart-config";
 import { parseDataTableSource } from "../../blocks/data-table/source";
+import { pythonOutputImageIds } from "../python-block/python";
 
 type Rec = Record<string, unknown>;
 
@@ -524,6 +525,7 @@ const BLOCK_SITES: readonly RelationSite[] = [
   "block.chart.series",
   "block.mcpApp.snapshotFileId",
   "block.mcpApp.htmlFileId",
+  "block.python.output.image",
   "block.sharedCitation",
 ];
 
@@ -742,6 +744,12 @@ function collectBlockRelations(
     // 自作の HTML を素材として保存したもの（ブロックが id で参照するだけ。snapshot の次に出す）
     if (blockType === "mcpApp" && isStr(props.htmlFileId) && !(props.source === "html" && props.htmlFileId.startsWith("shared-blob:"))) {
       put("block.mcpApp.htmlFileId", "embedsMedia", { kind: "asset", id: props.htmlFileId });
+    }
+    // Python ブロックの残した結果（props.output）が指す図。検証に通る output だけ（共有の置き場の参照 shared-blob: は数えない）
+    if (blockType === "python") {
+      for (const id of pythonOutputImageIds(props.output)) {
+        if (!id.startsWith("shared-blob:")) put("block.python.output.image", "embedsMedia", { kind: "asset", id });
+      }
     }
 
     // ── sharedCitation（相手のハッシュ・日時・種別だけ。作者名などは流さない） ──

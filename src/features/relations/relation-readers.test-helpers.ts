@@ -70,6 +70,7 @@ export function blockAssetIdsFromRelations(rels: Relation[]): Set<string> {
       case "block.meetingTranscript.fileId":
       case "block.mcpApp.snapshotFileId":
       case "block.mcpApp.htmlFileId":
+      case "block.python.output.image":
         if (r.to.kind === "asset") ids.add(r.to.id);
         break;
     }

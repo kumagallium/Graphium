@@ -39,3 +39,18 @@ describe("collectMcpAppSnapshotFileIdsFromBlocks", () => {
     expect(CURRENT_MEDIA_INDEX_VERSION).toBeGreaterThanOrEqual(16);
   });
 });
+
+describe("Python ブロックの結果の図（素材の使用先）", () => {
+  const out = (...ids: string[]) => JSON.stringify({ v: 1, ranAt: "2026-12-11T00:00:00.000Z", codeSha256: "a".repeat(64), runtime: "pyodide 314.0.8", packages: [], stdout: "", stderr: "", repr: "", error: "", images: ids.map((fileId) => ({ fileId, width: 10, height: 10 })) });
+
+  it("python ブロックの output が指す図の fileId を集める（子ブロック・カラム内も。shared-blob: と壊れた output は数えない）", () => {
+    const blocks = [
+      { type: "python", props: { code: "x", output: out("fig-1", "fig-2") } },
+      { type: "python", props: { output: out("shared-blob:sha256:aa") } },
+      { type: "python", props: { output: "{" } },
+      { type: "python", props: {} },
+      { type: "columnList", children: [{ type: "column", children: [{ type: "python", props: { output: out("fig-col") } }] }] },
+    ];
+    expect([...collectMcpAppSnapshotFileIdsFromBlocks(blocks as any)].sort()).toEqual(["fig-1", "fig-2", "fig-col"]);
+  });
+});

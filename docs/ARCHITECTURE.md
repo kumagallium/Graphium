@@ -7756,6 +7756,7 @@ The Python block (`python`, DATA_MODEL.md §2.11) runs user-written Python with 
   `{type:"graphium:python-run", code}` once (a second run is ignored; a re-run builds a new frame) and
   reports with `graphium:python-status` / `graphium:python-result`. The parent checks `event.source` and the
   per-frame token, and watches the heartbeat like the other isolated pages. A frame is removed on "Stop" or after 60 s.
+- **Network calls fail fast inside the Worker.** After the packages are loaded and before the user code runs, the Worker wraps `fetch` and `XMLHttpRequest.open` so any URL not under the versioned runtime path throws `TypeError("Network access is not available in the Python block")` at once (a desktop WebView may leave a CSP-blocked `fetch` pending until the 60 s timeout), and sets `WebSocket` / `EventSource` to `undefined`. The replacements are non-writable and non-configurable. This is a second layer; the CSP stays the boundary.
 - **CSP names only the versioned runtime path.** `connect-src` and the runtime part of `script-src` are
   `<response origin>/python-runtime/<version>/` (a path, never `'self'`); there are no query parameters, and
   `default-src 'none'`, `frame-src 'none'`, `webrtc 'block'` apply. Scripts use a per-response nonce. The origin comes from
@@ -7778,7 +7779,19 @@ The Python block (`python`, DATA_MODEL.md §2.11) runs user-written Python with 
 - **Output is validated.** The parent accepts a result only from its own frame with the right token, caps text at
   200 KB in total, shows at most 8 figures, and draws a figure only if it is base64 PNG (signature and IHDR read,
   width and height each ≤ 4096 and ≤ 16M pixels, ≤ 2 MB). Text is rendered as React text, never as HTML.
-  Output is not saved in the note.
+  The last result is kept in `props.output` only when a run the user started ends (success or a Python exception);
+  Stop, the 60 s timeout and an unreachable frame keep the previous result. Figures are stored as media assets
+  (the same store as pasted images, so they show in the materials list) and `output` carries only their `fileId`s.
+- **A kept result is validated again on read.** `props.output` can come from someone else's note, so it is parsed with
+  a strict shape check (known `v`, ISO `ranAt`, 64-hex `codeSha256`, `pyodide <version>` runtime, package names and
+  versions by character class and at most 100, text 200 KB in total, at most 8 figures with `fileId` by character
+  class and sides ≤ 4096, whole JSON ≤ 512 K characters) and is not shown at all if any of it is off. A figure is
+  resolved to a URL only through the existing media path from its `fileId`; no URL is ever taken from the value.
+  A shared or read-only note shows the kept result and still never runs the code.
+- **A kept result is a record, not a proof.** `output` is written by the app on the author's device with no signature
+  and no verification (like the note body, whoever can edit the note or the shared copy can change it). `ranAt`,
+  `codeSha256` and `runtime` are made by the parent, but `packages`, `imported`, the output text and the figures are
+  reported by the code in the frame, which can report anything. The UI treats it as what the run reported.
 
 ### 6.2 Seal routes (`/api/seal/*`)
 

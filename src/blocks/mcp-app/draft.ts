@@ -6,6 +6,7 @@
 
 import { useSyncExternalStore } from "react";
 import { htmlBlockName } from "../../features/custom-blocks/html-block";
+import { originFields, type AiDraftOrigin } from "../../features/document-provenance/ai-draft-adopt";
 import { emptyCustomBlockTarget, isCustomBlockHtml } from "./html-keep";
 
 /**
@@ -21,6 +22,9 @@ export type CustomBlockDraft = {
   fileId?: string;
   at?: string;
   fileName?: string;
+  /** kind "ai" の下書きを書いたチャットの情報（確定の来歴に使う。分からなければ無し） */
+  model?: string;
+  chatId?: string;
 };
 
 const drafts = new WeakMap<object, Map<string, CustomBlockDraft>>();
@@ -38,14 +42,14 @@ export function subscribeMcpAppDraft(listener: () => void): () => void {
 }
 
 /** 下書きを置く（同じブロックにあれば上書き）。下書きにできない HTML（書き置きなし・大きすぎ）は置かず false */
-export function setMcpAppDraft(editor: object | null | undefined, blockId: string, html: string): boolean {
+export function setMcpAppDraft(editor: object | null | undefined, blockId: string, html: string, origin?: AiDraftOrigin): boolean {
   if (!editor || !blockId || !isCustomBlockHtml(html)) return false;
   let map = drafts.get(editor);
   if (!map) {
     map = new Map();
     drafts.set(editor, map);
   }
-  map.set(blockId, { html, name: htmlBlockName(html), kind: "ai" });
+  map.set(blockId, { html, name: htmlBlockName(html), kind: "ai", ...originFields(origin) });
   notify();
   return true;
 }

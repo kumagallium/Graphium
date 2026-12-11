@@ -50,7 +50,7 @@ describe("parsePythonResult", () => {
 
   it("正しい結果を取り出す（型が違う値は空にする）", () => {
     const r = parsePythonResult(msg({ stdout: "10", stderr: 5, error: "boom", repr: "42", images: "no" }), TOKEN);
-    expect(r).toEqual({ stdout: "10", stderr: "", images: [], error: "boom", repr: "42" });
+    expect(r).toEqual({ stdout: "10", stderr: "", images: [], packages: [], imported: [], error: "boom", repr: "42" });
   });
 
   it("不正な base64 の画像は捨て、正しいものだけ残す", () => {

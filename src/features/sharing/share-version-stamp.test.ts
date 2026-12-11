@@ -3,6 +3,8 @@
 import { describe, expect, it } from "vitest";
 import type { GraphiumDocument } from "../../lib/document-types";
 import { BASE_DOCUMENT_VERSION, MAX_DOCUMENT_VERSION } from "../../lib/document-version";
+/** 段 7 の形（箱ひげ図など）を含む文書に付く番号 */
+const LEVEL_7_FORM = 7;
 import { prepareEntryDoc } from "./share-note";
 
 const para = { id: "p", type: "paragraph", props: {}, content: [{ type: "text", text: "本文", styles: {} }], children: [] };
@@ -21,7 +23,7 @@ describe("prepareEntryDoc: 共有の写しの番号", () => {
   it("版 7 の形を含む文書の写しは 7（番号 6 のまま渡されても）", async () => {
     const r = await prepareEntryDoc(docOf(BASE_DOCUMENT_VERSION, [para, box]), options);
     if (!r.ok) throw new Error(r.error);
-    expect(r.entryDoc.version).toBe(MAX_DOCUMENT_VERSION);
+    expect(r.entryDoc.version).toBe(LEVEL_7_FORM);
   });
 
   it("ふつうの文書の写しは 6 のまま", async () => {

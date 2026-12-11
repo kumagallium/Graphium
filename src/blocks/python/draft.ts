@@ -8,8 +8,10 @@
 import { useSyncExternalStore } from "react";
 import { PYTHON_MAX_CODE_CHARS } from "../../features/python-block/python";
 import { findBlock } from "../mcp-app/draft";
+import { originFields, type AiDraftOrigin } from "../../features/document-provenance/ai-draft-adopt";
 
-export type PythonDraft = { code: string };
+/** 下書き 1 件。model・chatId は、その下書きを書いたチャットの情報（確定の来歴に使う。分からなければ無し） */
+export type PythonDraft = { code: string } & AiDraftOrigin;
 
 const drafts = new WeakMap<object, Map<string, PythonDraft>>();
 const listeners = new Set<() => void>();
@@ -26,14 +28,14 @@ export function subscribePythonDraft(listener: () => void): () => void {
 }
 
 /** 下書きを置く（同じブロックにあれば上書き）。文字列でない・空（空白だけ）は置かず false。大きすぎれば上限で切る */
-export function setPythonDraft(editor: object | null | undefined, blockId: string, code: unknown): boolean {
+export function setPythonDraft(editor: object | null | undefined, blockId: string, code: unknown, origin?: AiDraftOrigin): boolean {
   if (!editor || !blockId || typeof code !== "string" || !code.trim()) return false;
   let map = drafts.get(editor);
   if (!map) {
     map = new Map();
     drafts.set(editor, map);
   }
-  map.set(blockId, { code: code.slice(0, PYTHON_MAX_CODE_CHARS) });
+  map.set(blockId, { code: code.slice(0, PYTHON_MAX_CODE_CHARS), ...originFields(origin) });
   notify();
   return true;
 }

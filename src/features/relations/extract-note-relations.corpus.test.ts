@@ -526,9 +526,10 @@ describe("束の全文書で: 例外・決定性・入力の不変・ordinal", (
           if (r.site.startsWith("page.")) expect(r.pageIndex, `${c.id} ${r.site}`).toBeTypeOf("number");
         }
       }
-      // 束に例があるブロックの site（block.chart.series だけ束に asset: の系列が無い）
+      // 束に例があるブロックの site（block.chart.series は束に asset: の系列が無い。block.python.output.image は束に Python の結果が無い。
+      // 後者は extract-note-relations.test.ts と sites.test.ts の合成文書で見る）
       expect([...blockSitesSeen].sort()).toEqual(
-        RELATION_SITE_VALUES.filter((x) => x.startsWith("block.") && x !== "block.chart.series").sort(),
+        RELATION_SITE_VALUES.filter((x) => x.startsWith("block.") && x !== "block.chart.series" && x !== "block.python.output.image").sort(),
       );
     });
   }

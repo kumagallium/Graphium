@@ -18,6 +18,7 @@ import {
 } from "../../lib/conversation/types";
 import type { GraphiumDocument } from "../../lib/document-types";
 import { extractNoteRelations } from "../relations/extract-note-relations";
+import { pythonOutputImageIds } from "../python-block/python";
 import {
   docRefIdsFromRelations,
   hasWellFormedAssetUsageFields,
@@ -2566,7 +2567,7 @@ export function extractMediaFromBlocks(blocks: any[]): Map<string, string> {
   return map;
 }
 
-/** ブロック木（子ブロック・カラム内も含む）から mcpApp ブロックの静止画（snapshotFileId）と自作 HTML（htmlFileId）の素材 fileId を集める */
+/** ブロック木（子ブロック・カラム内も含む）から mcpApp ブロックの静止画（snapshotFileId）と自作 HTML（htmlFileId）、Python ブロックの結果の図の素材 fileId を集める */
 export function collectMcpAppSnapshotFileIdsFromBlocks(blocks: any[]): Set<string> {
   const ids = new Set<string>();
   // 関係の抽出は site 順（全ブロックの snapshotFileId → 全ブロックの htmlFileId）に出すので、
@@ -2586,5 +2587,17 @@ export function collectMcpAppSnapshotFileIdsFromBlocks(blocks: any[]): Set<strin
   };
   visit(blocks, "snapshotFileId");
   visit(blocks, "htmlFileId");
+  // Python ブロックの残した結果（props.output）が指す図。素材を id で参照するだけなので、ここで数えないと未使用扱いになる
+  // （shared-blob: は共有の置き場の参照で、手元の素材の id ではない）
+  const visitPython = (list: any[]) => {
+    for (const b of list ?? []) {
+      if (!b || typeof b !== "object") continue;
+      if (b.type === "python") {
+        for (const id of pythonOutputImageIds(b.props?.output)) if (!id.startsWith("shared-blob:")) ids.add(id);
+      }
+      if (Array.isArray(b.children)) visitPython(b.children);
+    }
+  };
+  visitPython(blocks);
   return ids;
 }

@@ -5,6 +5,7 @@
 //  - 親がするのは「この枠の window からの ready を受け、code を 1 回渡す」だけ。ほかの送信元は受けない
 //  - 枠からの結果・進行は、event.source がこの枠の window で、token が ready の token と一致するものだけ受ける
 //  - 生きている印が途切れたら枠を外す（mcp-apps/frame-watch.ts）。隔離ページに届かなければ 5 秒で説明
+//  - 結果は 1 つの枠につき 1 回だけ受ける（2 回目以降は捨てる）
 //  - 枠は見せない（出力は親が描く）。止める・時間切れは、親が枠を外す（Worker が止まる）
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -36,6 +37,8 @@ export function PythonRunFrame({
   const [iframeEl, setIframeEl] = useState<HTMLIFrameElement | null>(null);
   const watchRef = useRef<FrameWatch | null>(null);
   const readyRef = useRef(false);
+  // 1 つの枠で結果を受けるのは 1 回だけ（枠の中のコードが結果を何度も送っても、2 回目以降は捨てる）
+  const gotResultRef = useRef(false);
   // コールバックは最新を使う（effect を張り直さない）
   const cbRef = useRef({ onPhase, onResult, onProblem });
   cbRef.current = { onPhase, onResult, onProblem };
@@ -87,6 +90,8 @@ export function PythonRunFrame({
       }
       const result = parsePythonResult(data, token);
       if (result) {
+        if (gotResultRef.current) return;
+        gotResultRef.current = true;
         // 結果が来たら見張りは要らない
         watchRef.current?.dispose();
         watchRef.current = null;

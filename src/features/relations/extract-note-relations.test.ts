@@ -958,6 +958,21 @@ describe("extractNoteRelations: ブロックの中身", () => {
     expect(rels.map((r) => r.site)).toEqual(["block.mcpApp.snapshotFileId", "block.mcpApp.htmlFileId"]);
   });
 
+  it("block.python.output.image: 残した結果が指す図（検証に通る output だけ。shared-blob: は数えない）", () => {
+    const out = (images: unknown[]) => JSON.stringify({ v: 1, ranAt: "2026-12-11T00:00:00.000Z", codeSha256: "a".repeat(64), runtime: "pyodide 314.0.8", packages: [], stdout: "", stderr: "", repr: "", error: "", images });
+    const img = (fileId: string) => ({ fileId, width: 10, height: 10 });
+    const rels = extractNoteRelations(NOTE, docOf([
+      blk("a", "python", { code: "x", output: out([img("f-fig1"), img("f-fig2"), img("shared-blob:sha256:aa")]) }),
+      blk("b", "python", { code: "x", output: "{" }),
+      blk("c", "python", { code: "x", output: out([{ fileId: "bad id", width: 1, height: 1 }]) }),
+      blk("d", "python", { code: "x" }),
+    ]));
+    expect(bySite(rels, "block.python.output.image")).toMatchObject([
+      { type: "embedsMedia", to: { kind: "asset", id: "f-fig1" }, from: { id: "a" } },
+      { type: "embedsMedia", to: { kind: "asset", id: "f-fig2" }, from: { id: "a" } },
+    ]);
+  });
+
   it("block.mcpApp: shared-blob: は手元の素材ではないので、つながりに数えない", () => {
     const rels = extractNoteRelations(NOTE, docOf([blk("a", "mcpApp", { source: "html", snapshotFileId: "shared-blob:sha256:aa", htmlFileId: "shared-blob:sha256:bb" })]));
     expect(rels).toEqual([]);

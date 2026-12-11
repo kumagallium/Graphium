@@ -321,6 +321,11 @@
      "default": "",
      "values": null,
      "type": null
+    },
+    "output": {
+     "default": "",
+     "values": null,
+     "type": null
     }
    }
   },

@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import type { GraphiumDocument } from "../../lib/document-types";
 import { migrateToLatest } from "../../lib/document-migration";
-import { BASE_DOCUMENT_VERSION, MAX_DOCUMENT_VERSION, migrateAndStampDocumentVersion } from "../../lib/document-version";
+import { BASE_DOCUMENT_VERSION, migrateAndStampDocumentVersion } from "../../lib/document-version";
 import { buildSavedForm } from "../note-save/saved-form";
 import { buildAiDerivedDocument } from "./note-builder";
 
@@ -57,8 +57,8 @@ describe("migrateAndStampDocumentVersion（AI の派生ノート）", () => {
   for (const [name, blocks, expected] of [
     ["ふつうの答え", [{ id: "p", type: "paragraph", props: {}, content: [T("本文")], children: [] }], BASE_DOCUMENT_VERSION],
     ["ラベル・表・手順を含む答え", labeled, BASE_DOCUMENT_VERSION],
-    ["自作の HTML のブロックを含む答え", [{ id: "p", type: "paragraph", props: {}, content: [T("本文")], children: [] }, htmlBlock], MAX_DOCUMENT_VERSION],
-    ["ラベルと自作の HTML の両方", [...labeled, htmlBlock], MAX_DOCUMENT_VERSION],
+    ["自作の HTML のブロックを含む答え", [{ id: "p", type: "paragraph", props: {}, content: [T("本文")], children: [] }, htmlBlock], 7],
+    ["ラベルと自作の HTML の両方", [...labeled, htmlBlock], 7],
   ] as const) {
     it(`${name}: 番号は ${expected}。中身は今までの「版 2 で書いて開いたとき」と同じ。渡した文書は書き換えない`, () => {
       const x = build(blocks as unknown[]);

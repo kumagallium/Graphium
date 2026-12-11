@@ -9,6 +9,7 @@
 import type { GraphiumDocument } from "../../lib/document-types";
 import type { BlobRef, BlobStorageProvider } from "../../lib/storage/shared";
 import { HTML_BLOCK_MAX_BYTES } from "../custom-blocks/html-block";
+import { mapPythonOutputImageIds, pythonOutputImageIds } from "../python-block/python";
 
 const MEDIA_TYPES = new Set(["image", "video", "audio", "file", "pdf"]);
 
@@ -95,7 +96,7 @@ export function rewriteMediaUrls(
 }
 
 /** カスタムブロック（mcpApp）が素材を fileId で参照する props の名前 */
-export type McpAppFileProp = "htmlFileId" | "snapshotFileId";
+export type McpAppFileProp = "htmlFileId" | "snapshotFileId" | "pythonImage";
 
 export type McpAppFileRef = {
   prop: McpAppFileProp;
@@ -107,6 +108,7 @@ export type McpAppFileRef = {
  * doc を走査して mcpApp ブロック（カスタムブロック・MCP アプリ）が fileId で参照する素材を集める。
  * - htmlFileId … source が "html" のブロックだけ（自作の HTML の実体）
  * - snapshotFileId … 道具の画面の静止画（画像の素材）
+ * - pythonImage … Python ブロックの残した結果（props.output）が指す図（画像の素材）
  * 同じ (prop, fileId) は dedup。既に `shared-blob:` のもの（fork 元から引き継いだ参照）は対象外。
  * 入れ子（columns・step などの children）も拾う。
  */
@@ -126,6 +128,9 @@ export function collectMcpAppFileRefs(doc: GraphiumDocument): McpAppFileRef[] {
       if (b?.type === "mcpApp" && b.props) {
         if (b.props.source === "html") add("htmlFileId", b.props.htmlFileId);
         add("snapshotFileId", b.props.snapshotFileId);
+      }
+      if (b?.type === "python" && b.props) {
+        for (const id of pythonOutputImageIds(b.props.output)) add("pythonImage", id);
       }
       if (b?.children?.length) walk(b.children);
     }
@@ -159,6 +164,10 @@ export function rewriteMcpAppFileIds(
           changed = true;
         }
         if (changed) next = { ...b, props };
+      }
+      if (b?.type === "python" && b.props && typeof b.props.output === "string") {
+        const out = mapPythonOutputImageIds(b.props.output, (id) => mapping.get(id));
+        if (out !== b.props.output) next = { ...b, props: { ...b.props, output: out } };
       }
       if (next?.children?.length) {
         next = { ...next, children: remap(next.children) };

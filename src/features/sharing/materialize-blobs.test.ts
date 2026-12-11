@@ -302,3 +302,36 @@ describe("clearMcpAppHtmlTables（フォークで表の選びを外す）", () =
     expect(r.doc.pages[0].blocks[0].props.htmlTables).toBe("");
   });
 });
+
+describe("materializeSharedBlobs（Python ブロックの結果の図）", () => {
+  const pyOut = (...ids: string[]) => JSON.stringify({ v: 1, ranAt: "2026-12-11T00:00:00.000Z", codeSha256: "a".repeat(64), runtime: "pyodide 314.0.8", packages: [], stdout: "", stderr: "", repr: "", error: "", images: ids.map((fileId) => ({ fileId, width: 10, height: 10 })) });
+  const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const ref = (hash: string): BlobRef => ({ provider: "local-folder", uri: `local-folder://${hash}`, hash, size: 8 });
+  const py = (output: string) => ({ id: "py", type: "python", props: { code: "x", output }, children: [] });
+
+  it("shared-blob: の図を画像の素材として保存し直し、output の fileId を手元の fileId にする。受け手に図が出る", async () => {
+    const d = doc([py(pyOut("shared-blob:sha256:p1"))]);
+    const refs = collectMcpAppSharedRefs(d);
+    expect(refs).toMatchObject([{ prop: "pythonImage", hash: "sha256:p1" }]);
+    let type = "";
+    const r = await materializeSharedBlobs(d, {
+      blobs: [ref("sha256:p1")],
+      fetchBytes: async () => PNG,
+      uploadMedia: async (file) => {
+        type = file.type;
+        return { url: "file-media://NEW-FIG" };
+      },
+      extractFileId: (url: string) => url.replace("file-media://", ""),
+    });
+    expect(type).toBe("image/png");
+    expect(JSON.parse(r.doc.pages[0].blocks[0].props.output).images[0].fileId).toBe("NEW-FIG");
+    expect(r.missing).toEqual([]);
+  });
+
+  it("BlobRef が無ければ missing に積み、shared-blob: のまま残す", async () => {
+    const d = doc([py(pyOut("shared-blob:sha256:none"))]);
+    const r = await materializeSharedBlobs(d, { blobs: [], fetchBytes: async () => PNG, uploadMedia: async () => ({ url: "x" }), extractFileId: () => "x" });
+    expect(r.missing).toEqual(["sha256:none"]);
+    expect(JSON.parse(r.doc.pages[0].blocks[0].props.output).images[0].fileId).toBe("shared-blob:sha256:none");
+  });
+});
