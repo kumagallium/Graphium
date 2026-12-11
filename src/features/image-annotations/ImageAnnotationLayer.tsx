@@ -33,8 +33,6 @@ import {
   nextShapeFill,
   nextTextBox,
   textColorOnBox,
-  TEXT_BOX_PAD_X,
-  TEXT_BOX_PAD_Y,
   pickTopmost,
   rectFromPoints,
   resizeShape,
@@ -44,6 +42,7 @@ import {
   textFontPx,
   type Corner,
 } from "./geometry";
+import { textBackdropRect } from "./annotation-svg";
 import type {
   AnnotationColor,
   AnnotationTool,
@@ -898,13 +897,8 @@ function TextShape({ a, w, h }: { a: TextAnnotation; w: number; h: number }) {
     }
   }, [a.box, a.text, a.size, a.x, a.y, w, h]);
   const color = PALETTE[textColorOnBox(a.color, a.box)].fill;
-  let boxRect: { x: number; y: number; w: number; h: number } | null = null;
-  if (a.box) {
-    const b = measured ?? textBoxPx(a, w, h);
-    const px = fs * TEXT_BOX_PAD_X;
-    const py = fs * TEXT_BOX_PAD_Y;
-    boxRect = { x: b.x - px, y: b.y - py, w: b.w + px * 2, h: b.h + py * 2 };
-  }
+  // 箱の矩形の計算は書き出し（annotation-svg.ts）と共有する
+  const boxRect = a.box ? textBackdropRect(a, w, h, measured) : null;
   return (
     <g>
       {boxRect && a.box && (

@@ -31,6 +31,8 @@ export type NoteListEntry = {
   ocrText?: string;
   /** 検索用の別の読み（macOS の Vision）。一覧の検索にだけ使い、表示しない */
   ocrAltText?: string;
+  /** 画像・チャートの注釈の文字。一覧の検索にだけ使い、表示しない */
+  annotationText?: string;
   /** 共有フォルダに共有しているノートか（索引の sharedEntryId から）。題の横に印を出す */
   shared?: true;
   /** 計画のノートか（isPlanNote。種類が無い旧ノートは旧「計画」フォルダで読む）。題の横に印を出す */
@@ -85,6 +87,7 @@ export class IndexFileNoteListSource implements NoteListSource {
         primaryKnowledgeWikiId: wikiEntries[0]?.noteId,
         ocrText: sanitizeOcrText(n.ocrText),
         ocrAltText: sanitizeAltText(n.ocrAltText),
+        annotationText: sanitizeOcrText(n.annotationText),
         ...(n.sharedEntryId ? { shared: true as const } : {}),
         ...(isPlanNote(n) ? { plan: true as const } : {}),
       };
@@ -109,7 +112,9 @@ export class IndexFileNoteListSource implements NoteListSource {
         ) ||
         (sanitizeOcrText(n.ocrText)?.toLowerCase().includes(q) ?? false) ||
         // 別の読み（検索用だけ。表示はしない）
-        (sanitizeAltText(n.ocrAltText)?.toLowerCase().includes(q) ?? false)
+        (sanitizeAltText(n.ocrAltText)?.toLowerCase().includes(q) ?? false) ||
+        // 画像・チャートの注釈の文字（検索用だけ。表示はしない）
+        (sanitizeOcrText(n.annotationText)?.toLowerCase().includes(q) ?? false)
     );
   }
 }

@@ -332,6 +332,8 @@ export function NoteListView({
           (sanitizeOcrText(e.ocrText)?.toLowerCase().includes(q) ?? false) ||
           // 別の読み（検索用だけ。表示はしない）
           (sanitizeAltText(e.ocrAltText)?.toLowerCase().includes(q) ?? false) ||
+          // 画像・チャートの注釈の文字（検索用だけ。表示はしない）
+          (sanitizeOcrText(e.annotationText)?.toLowerCase().includes(q) ?? false) ||
           bodyHits.has(e.noteId)
       );
     }
@@ -552,6 +554,19 @@ export function NoteListView({
     return matched;
   }, [entries, searchQuery]);
 
+  // 画像・チャートの注釈の文字だけで当たった行にも、なぜ出たかの印（「注釈」）を出す
+  const annotationMatchedIds = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const matched = new Set<string>();
+    if (!q) return matched;
+    for (const e of entries) {
+      if (e.title.toLowerCase().includes(q)) continue;
+      if (sanitizeOcrText(e.ocrText)?.toLowerCase().includes(q) || sanitizeAltText(e.ocrAltText)?.toLowerCase().includes(q)) continue;
+      if (sanitizeOcrText(e.annotationText)?.toLowerCase().includes(q)) matched.add(e.noteId);
+    }
+    return matched;
+  }, [entries, searchQuery]);
+
   // 同じ理由で、タイトルにも画像テキストにも無く本文だけで当たった行には「本文」の印を出す
   // （title 属性に当たった箇所の抜粋）
   const bodyOnlyMatched = useMemo(() => {
@@ -561,6 +576,7 @@ export function NoteListView({
     for (const e of entries) {
       if (e.title.toLowerCase().includes(q)) continue;
       if (sanitizeOcrText(e.ocrText)?.toLowerCase().includes(q) || sanitizeAltText(e.ocrAltText)?.toLowerCase().includes(q)) continue;
+      if (sanitizeOcrText(e.annotationText)?.toLowerCase().includes(q)) continue;
       const hit = bodyHits.get(e.noteId);
       if (hit) matched.set(e.noteId, hit.snippet.text);
     }
@@ -1079,6 +1095,12 @@ export function NoteListView({
                       >
                         <ImageIcon size={10} />
                         {t("ocr.matchBadge")}
+                      </span>
+                    )}
+                    {annotationMatchedIds.has(entry.noteId) && (
+                      <span className="ml-2 inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground align-middle">
+                        <ImageIcon size={10} />
+                        {t("annotation.matchBadge")}
                       </span>
                     )}
                     {bodyOnlyMatched.has(entry.noteId) && (

@@ -134,6 +134,7 @@ import {
   pruneImageAnnotations,
 } from "./features/image-annotations/store";
 import { ImageAnnotationBlockLayer } from "./features/image-annotations/ImageAnnotationBlockLayer";
+import { sanitizeAnnotationMap } from "./features/image-annotations/geometry";
 import { regenInlineEntitiesInBlocks } from "./features/inline-label/regen-on-paste";
 import {
   ProvIndicatorLayer,
@@ -5839,6 +5840,8 @@ function NoteEditorInner({
         planFlowGraph,
         labels: labelStore.labels,
         paperSize,
+        // 画面では本文の外の層が描いている画像の注釈を、印刷の複製に重ねる
+        imageAnnotations: sanitizeAnnotationMap(imageAnnotationStore.getSnapshot()),
         onReady: dismissToast,
         // macOS（WebKit）でも見出しだけがページの末尾に残らないように、目安と同じ所で送る
         beforePrint: (root, editorClone) => void applyKeptHeadingBreaks(root, editorClone),
@@ -5848,7 +5851,7 @@ function NoteEditorInner({
       pdfExportingRef.current = false;
       setPdfExporting(false);
     }
-  }, [title, provDoc, labelStore.labels, paperSize, hasNoteKind, noteKind, rawNoteIndex]);
+  }, [title, provDoc, labelStore.labels, paperSize, hasNoteKind, noteKind, rawNoteIndex, imageAnnotationStore]);
 
   // デスクトップ（Tauri）のネイティブメニュー File → Print / PDF からも同じ処理を呼ぶ。
   // 登録をエディタのマウント中に限るのは、handleExportPdf がエディタの DOM から本文を
@@ -8274,6 +8277,8 @@ function NoteEditorInner({
         title,
         blocks: editor.document,
         tableMeta: tableMetaStoreRef.current.getSnapshot(),
+        // 注釈のある画像は、注釈を焼き込んだ画像で書き出す
+        imageAnnotations: sanitizeAnnotationMap(imageAnnotationStore.getSnapshot()),
         captureBlockImage: async (blockId) => {
           const root = document.querySelector("[data-label-wrapper] .bn-editor");
           return root ? captureChartImage(root, blockId) : null;
@@ -8285,7 +8290,7 @@ function NoteEditorInner({
     } finally {
       docxExportingRef.current = false;
     }
-  }, [title, showAiTitleToast, t]);
+  }, [title, showAiTitleToast, t, imageAnnotationStore]);
   const undoAiTitle = useCallback(() => {
     if (aiTitleToast?.kind !== "done") return;
     // 付けたあとに手で直していたら、その直しを消さない

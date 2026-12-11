@@ -226,6 +226,7 @@ import { subscribeDataTableData } from "../../blocks/data-table/data";
 import { applyCalcWritebacks, type CalcWritebackRequest } from "../../blocks/calc/writeback";
 import { hasCalcTargetWithin, remapCalcTargetsInEditor } from "../../blocks/calc/remap-targets";
 import { resolvePickerDisplayMode } from "../linked-files/display-type";
+import { sanitizeAnnotationMap } from "../image-annotations/geometry";
 
 type SidePeekProps = {
   noteId: string;
@@ -2367,6 +2368,8 @@ function SidePeekInner({
         title: docRef.current?.title ?? "",
         blocks: sidePeekEditor.document,
         tableMeta: tableMetaStoreRef.current.getSnapshot(),
+        // 注釈のある画像は、注釈を焼き込んだ画像で書き出す（ページに保存されている注釈）
+        imageAnnotations: sanitizeAnnotationMap(docRef.current?.pages?.[0]?.imageAnnotations),
         captureBlockImage: async (blockId) => {
           const root = wrapperEl?.querySelector(".bn-editor");
           return root ? captureChartImage(root, blockId) : null;
