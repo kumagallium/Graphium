@@ -28,7 +28,7 @@ Press **Go to my notes** at the top to leave a sample. **Start over** puts it ba
 | Inline labels | [Procedure](#procedure) | [Inline labels](/labels-and-provenance#inline-labels) |
 | Provenance graph | [Procedure](#procedure) | [The provenance graph panel](/labels-and-provenance#the-provenance-graph-panel) |
 | Calculation | [Calculation](#calc) | [Calculations](/notes-and-editor#calculations) |
-| Python | [Analysis](#python) | Not in the manual yet |
+| Python | [Analysis](#python) | [Python](/notes-and-editor#python) |
 | Math | [Equations and diagrams](#math-diagram) | [Math](/notes-and-editor#math) |
 | Diagram | [Equations and diagrams](#math-diagram) | [Diagrams](/notes-and-editor#diagrams) |
 | Columns | [Equations and diagrams](#math-diagram) | [Columns](/notes-and-editor#columns) |
@@ -79,7 +79,7 @@ Values in a table and the calculations that use them, in one place. Change a num
 
 ![The Python block in the sample note, finding the lattice constant from the peak positions](/screenshots/example-python.png)
 
-A short Python analysis written in the note, next to the table it reads. It runs in your browser.
+A short Python analysis placed next to a table in the same note (the values are written in the code, because a Python block does not read tables). It runs in an isolated frame, away from your files and the network — see [Python](/notes-and-editor#python). This example opens in the public web demo, which cannot run Python (it shows that it could not reach the isolated page); open it in the desktop app or a server you run yourself to run it.
 
 - Uses: the Python block, [tables](/notes-and-editor#tables)
 - [Open the example](https://kumagallium.github.io/Graphium/app/?demo=examples-en#note/3de56495-837e-43c0-b29d-6da350d04fe6)

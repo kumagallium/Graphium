@@ -273,6 +273,7 @@ Besides Node.js, these are the components people most often ask about by name:
 | The component that draws the window (Windows: Microsoft Edge WebView2) | No. The app uses the one on Windows. If it is missing, the installer gets it from Microsoft | Through Microsoft's own updates (your organization may manage these) |
 | The component that draws the window (macOS: WebKit) | No. The app uses the one in macOS | With macOS updates |
 | uv (a Python tool, used to run external tools) | Not included. Only when you press **Install uv** in Settings, Graphium downloads the official release into its own data folder (the version is pinned and the file is checked against a known hash) | When a Graphium update raises the pinned version, it is replaced after the next start. Graphium does not update a uv you installed yourself |
+| Pyodide (the Python the Python block runs on) | Not included. Only when you press **Enable Python** in a Python block, Graphium downloads about 13 MB into its own data folder (the version is pinned and the files are checked against known hashes). Libraries are downloaded the first time code uses them | When a Graphium update raises the pinned version, it is downloaded again |
 | Other libraries | Built into the app | When you update Graphium. Versions that fixed a vulnerability are listed under [Updates that include a security fix](#security-updates) |
 
 Vulnerabilities in the component that draws the window (fixes to Chromium or WebKit) are fixed by updating Windows or macOS, not by updating Graphium.

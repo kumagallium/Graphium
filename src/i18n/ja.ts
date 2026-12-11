@@ -609,7 +609,7 @@ export const ja: Record<string, string> = {
   "slash.columns": "カラム",
   "slash.columnsSub": "ブロックを 2 列に横並びで配置",
   "slash.calc": "計算",
-  "slash.calcSub": "変数と単位が使えるライブ計算",
+  "slash.calcSub": "単位つきの数行の計算。表と連動して更新",
   "calc.label": "計算",
   "calc.placeholder": "例: target = 5 g",
   "calc.clickToCopy": "クリックでコピー",
@@ -5892,7 +5892,7 @@ export const ja: Record<string, string> = {
 
   // ── Python ブロック ──
   "slash.python": "Python",
-  "slash.pythonSub": "Python を書いて、押したときだけ隔離した枠で動かす",
+  "slash.pythonSub": "手順のある処理・ライブラリ・図。押したときだけ隔離した枠で動く",
   "python.run": "実行",
   "python.stop": "止める",
   "python.insertExample": "例を入れる",

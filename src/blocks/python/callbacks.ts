@@ -25,3 +25,20 @@ export function setPythonAskAiCallback(editor: object | null | undefined, cb: Py
 export function getPythonAskAiCallback(editor: object | null | undefined): PythonAskAi | undefined {
   return editor ? callbacks.get(editor) : undefined;
 }
+
+// 再実行で使われなくなった図の素材を、一覧から隠す口（ホストが登録する。素材の索引はホストが持つ）。
+// 渡すのは「前の結果にあって新しい結果に無い」fileId。ホストは、ほかのどこからも使われていないものだけをアーカイブする。
+// 登録の無いエディタ（SidePeek など）では何もしない
+export type PythonArchiveUnused = (fileIds: string[]) => Promise<void>;
+
+const archiveCallbacks = new WeakMap<object, PythonArchiveUnused>();
+
+export function setPythonArchiveUnusedCallback(editor: object | null | undefined, cb: PythonArchiveUnused | null): void {
+  if (!editor) return;
+  if (cb) archiveCallbacks.set(editor, cb);
+  else archiveCallbacks.delete(editor);
+}
+
+export function getPythonArchiveUnusedCallback(editor: object | null | undefined): PythonArchiveUnused | undefined {
+  return editor ? archiveCallbacks.get(editor) : undefined;
+}

@@ -28,7 +28,7 @@ Graphium で作れるノートを 8 本、見本にしました。うち 7 本�
 | インラインラベル | [手順と来歴](#procedure) | [インラインラベル](/ja/labels-and-provenance#インラインラベル) |
 | 来歴グラフ | [手順と来歴](#procedure) | [来歴グラフパネル](/ja/labels-and-provenance#来歴グラフパネル) |
 | 計算 | [計算](#calc) | [計算](/ja/notes-and-editor#calculations) |
-| Python | [解析](#python) | マニュアルはまだありません |
+| Python | [解析](#python) | [Python](/ja/notes-and-editor#python) |
 | 数式 | [式と図](#math-diagram) | [数式](/ja/notes-and-editor#数式) |
 | 図 | [式と図](#math-diagram) | [図](/ja/notes-and-editor#diagrams) |
 | カラム | [式と図](#math-diagram) | [カラム](/ja/notes-and-editor#columns) |
@@ -79,7 +79,7 @@ Graphium で作れるノートを 8 本、見本にしました。うち 7 本�
 
 ![見本ノートの Python ブロック。ピーク位置から格子定数を求めるコード](/screenshots/example-python.png)
 
-ノートの中に短い Python の解析を書き、読み込む表の隣に置いています。ブラウザの中で動きます。
+ノートの中に、表の隣に置いた短い Python の解析です（Python のブロックは表を読めないので、値はコードに書いてあります）。隔離した枠で動き、パソコンのファイルや外のネットワークには届きません（[Python](/ja/notes-and-editor#python)）。この見本は公開 Web のデモで開くため、Python は動かせず、届かない旨の表示になります。動かすには、デスクトップ版か自分で動かしているサーバーで開いてください。
 
 - 使っている機能: Python ブロック、[表](/ja/notes-and-editor#tables)
 - [見本で開く](https://kumagallium.github.io/Graphium/app/?demo=examples-ja#note/3de56495-837e-43c0-b29d-6da350d04fe6)

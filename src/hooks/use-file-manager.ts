@@ -139,6 +139,7 @@ import {
   recleanFileAuthors,
 } from "../features/asset-browser/document-info";
 import { embeddedDateKind } from "../lib/embedded-created-date";
+import { archiveUnusedFigures } from "../features/python-block/archive-unused";
 import { documentKindOf, isFilelessMediaEntry, type SourceInfo } from "../features/asset-browser/media-index";
 import { parseConversationFileId } from "../lib/conversation/types";
 import { extractPdfSourceInfo } from "../features/asset-browser/source-info";
@@ -3143,6 +3144,19 @@ export function useFileManager(authenticated: boolean) {
     saveMediaIndex(updated).catch((err) => console.warn("メディアインデックス保存失敗:", err));
   }, []);
 
+  // Python ブロックの再実行で使われなくなった図のうち、使用先が無いものだけをアーカイブする。
+  // 索引はノートの保存のあとに更新されるので、使用先が空になるのを待つ（features/python-block/archive-unused.ts）
+  const archiveUnusedMedia = useCallback(async (fileIds: string[]) => {
+    await archiveUnusedFigures(fileIds, {
+      readIndex: async () => (await readMediaIndex()) ?? mediaIndexRef.current,
+      commit: async (updated) => {
+        mediaIndexRef.current = updated;
+        setMediaIndex(updated);
+        await saveMediaIndex(updated);
+      },
+    });
+  }, []);
+
   // アーカイブ済みメディアを一覧へ復元
   const handleRestoreMedia = useCallback((entry: MediaIndexEntry) => {
     const current = mediaIndexRef.current ?? createEmptyIndex();
@@ -4454,6 +4468,7 @@ export function useFileManager(authenticated: boolean) {
     handleUploadAsset,
     handleDeleteMedia,
     handleArchiveMedia,
+    archiveUnusedMedia,
     handleRestoreMedia,
     countSnapshotRefsForAsset,
     patchMediaEntry,
