@@ -205,6 +205,82 @@ export function parseChartAnnotations(input: unknown): ChartAnnotation[] {
   return out;
 }
 
+// ── AI の提案から受ける（消毒して、落ちたものを報告する） ──────────────────
+
+/** AI の提案 1 回で受ける注釈の件数の上限（チャットの道具・MCP とも。受け取り待ちのファイルの大きさにも収まる数） */
+export const OFFERED_ANNOTATIONS_MAX = 50;
+
+/** AI に返す「落ちたもの」の報告の上限（長い提案で応答を膨らませない） */
+const SANITIZE_NOTES_MAX = 10;
+
+/** AI が書いた項目名を、AI に返す文に入れても崩れない短い形にする */
+const safeKey = (k: string): string => k.replace(/[^A-Za-z0-9_.-]/g, "?").slice(0, 40);
+
+/**
+ * 提案の注釈（AI の出力。信頼しない入力）を読む。文字列の JSON も受ける。
+ * 読み込みの関所（parseChartAnnotations）と同じ規則で消毒し、「落ちたもの」を報告として一緒に返す:
+ * - 読めない要素（種類・座標・文字が不正）は要素ごと落ちる
+ * - 読めた要素でも、許可リスト外の項目・未知の色・範囲外の枠の番号は落ちる（黙って別の値にしない）
+ * - 読めた要素が MAX_ANNOTATIONS 件に達したら、それより後ろは採らない（採る範囲と報告を揃える）
+ * 配列でないもの・渡された件数が OFFERED_ANNOTATIONS_MAX を超えるものはエラー（黙って切らない）。
+ * 空配列は「全部消す」の意味で通す
+ */
+export function sanitizeOfferedAnnotations(
+  input: unknown,
+): { ok: true; annotations: ChartAnnotation[]; notes: string[] } | { ok: false; error: string } {
+  let raw: unknown = input;
+  if (typeof raw === "string") {
+    try {
+      raw = JSON.parse(raw);
+    } catch {
+      return { ok: false, error: "annotations is not valid JSON." };
+    }
+  }
+  if (!Array.isArray(raw)) return { ok: false, error: "annotations must be an array (an empty array removes all annotations)." };
+  if (raw.length > OFFERED_ANNOTATIONS_MAX) {
+    return { ok: false, error: `annotations: at most ${OFFERED_ANNOTATIONS_MAX} items per suggestion (got ${raw.length}). Keep the ones that matter most.` };
+  }
+  const notes: string[] = [];
+  const note = (s: string) => {
+    if (notes.length < SANITIZE_NOTES_MAX) notes.push(s);
+  };
+  let keptCount = 0;
+  let leftOut = 0;
+  raw.forEach((item, i) => {
+    // 読めた要素が上限に達したら、後ろは採らない（parseChartAnnotations と同じ数え方）
+    if (keptCount >= MAX_ANNOTATIONS) {
+      leftOut += 1;
+      return;
+    }
+    const one = parseChartAnnotations([item]);
+    if (one.length === 0) {
+      note(`annotations[${i}] was dropped (needs kind text/arrow/rect/ellipse, finite coordinates, and non-empty text for text)`);
+      return;
+    }
+    keptCount += 1;
+    const kept = one[0] as unknown as Record<string, unknown>;
+    const src = item as Record<string, unknown>;
+    const lost: string[] = [];
+    for (const key of Object.keys(src)) {
+      const v = src[key];
+      if (key === "id" || v === undefined) continue;
+      if (key === "color") {
+        if (!ANNOTATION_COLORS.includes(v as AnnotationColor)) lost.push("color");
+      } else if (key === "panelIndex") {
+        // 0 番の枠は省略が正（保存の形）なので、0 は落ちたことにしない
+        if (!Object.prototype.hasOwnProperty.call(kept, key) && v !== 0) lost.push("panelIndex");
+      } else if (key === "size") {
+        if (kept.kind === "text" && kept.size !== v) lost.push("size");
+      } else if (!Object.prototype.hasOwnProperty.call(kept, key)) {
+        lost.push(safeKey(key));
+      }
+    }
+    if (lost.length > 0) note(`annotations[${i}]: ${lost.join(", ")} not supported or invalid, so it was left out`);
+  });
+  if (leftOut > 0) note(`annotations: only the first ${MAX_ANNOTATIONS} readable items are kept (${leftOut} later items left out)`);
+  return { ok: true, annotations: parseChartAnnotations(raw), notes };
+}
+
 // ── 軸上の位置 ───────────────────────────────────────────────────
 
 /** 項目名の並びから index を引く。無ければ -1 */
