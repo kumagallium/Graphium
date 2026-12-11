@@ -166,6 +166,16 @@ describe("書き換えの道具", () => {
     expect(prompt).toMatch(/Do not say you cannot add a chart/);
     expect(prompt).not.toContain("search_my_knowledge");
     expect(CLIENT_TOOL_DEFS.propose_new_chart.inputSchema.required).toEqual(["target", "series"]);
+    // 注釈（データ座標）も頼める。形・色・例・表の値を読んでから座標を決めることが説明にある
+    for (const name of ["propose_chart_style", "propose_new_chart"]) {
+      const def = CLIENT_TOOL_DEFS[name];
+      expect((def.inputSchema.properties as Record<string, unknown>).annotations).toBeTruthy();
+      expect(def.description).toMatch(/annotations/);
+      expect(def.description).toMatch(/vermillion/);
+      expect(def.description).toMatch(/\{ cat:/);
+      expect(def.description).toMatch(/Read the table's values first/);
+      expect(def.description).toMatch(/peak/);
+    }
     expect(clientToolsPrompt(names.slice(0, 3))).not.toContain("propose_new_chart");
   });
 

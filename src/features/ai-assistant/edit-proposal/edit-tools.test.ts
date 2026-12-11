@@ -335,6 +335,18 @@ describe("チャートの見た目の提案（propose_chart_style）", () => {
     expect(add.out).toMatch(/^Error: .*adding series/);
   });
 
+  it("注釈を渡すと提案に入り、落とした要素は AI に返る。注釈を渡さない提案は今の注釈に触れない", async () => {
+    const { out, p } = await propose({
+      figureType: {},
+      annotations: [{ kind: "text", at: { x: 1, y: 2 }, text: "(111)" }, { kind: "star" }],
+    });
+    expect(out).toContain("Nothing has been changed yet");
+    expect(out).toContain("annotations[1] was dropped");
+    expect(cfgOf([0, 0, { props: { config: p.changes[0].after } }]).annotations).toHaveLength(1);
+    const plain = await propose({ figureType: { config: { aspect: "wide" } } });
+    expect("annotations" in cfgOf([0, 0, { props: { config: plain.p.changes[0].after } }])).toBe(false);
+  });
+
   it("同じチャートへの出し直しは前の案を置き換える", async () => {
     const { s } = await propose();
     await s.execute("propose_chart_style", { target: "this note", block: "b3", figureType: { config: { aspect: "wide" } } });

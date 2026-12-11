@@ -153,6 +153,10 @@ export function createEditToolSession(opts: {
     );
   };
 
+  /** 注釈の消毒で落ちたものを、AI に返す文の末尾に足す（黙って落とさない） */
+  const noteTail = (notes: string[] | undefined): string =>
+    notes && notes.length > 0 ? ` Some annotation items were left out: ${notes.join("; ")}. Tell the user, or propose again with them fixed.` : "";
+
   const proposeChartStyle = async (input: Record<string, unknown>): Promise<string> => {
     const target = resolve(input.target);
     if (typeof target === "string") return target;
@@ -169,7 +173,7 @@ export function createEditToolSession(opts: {
     if (!sameChartConfig(chartRawConfig(block), info.chartConfig)) {
       return `Error: the chart changed after you read it. Call ${READ_FOR_EDIT_TOOL} again.`;
     }
-    const built = buildChartStyleChange({ block, blocks, figureType: input.figureType, series: input.series });
+    const built = buildChartStyleChange({ block, blocks, figureType: input.figureType, series: input.series, annotations: input.annotations });
     if (!built.ok) return `Error: ${built.error}`;
 
     const reason = typeof input.reason === "string" ? input.reason.trim().slice(0, 300) : "";
@@ -184,7 +188,8 @@ export function createEditToolSession(opts: {
     });
     return (
       `Proposed a style change to the chart ${handle} in "${target.title}". Nothing has been changed yet: ` +
-      "the user sees what would change as a card under your answer and chooses whether to apply it."
+      "the user sees what would change as a card under your answer and chooses whether to apply it." +
+      noteTail(built.notes)
     );
   };
 
@@ -220,7 +225,7 @@ export function createEditToolSession(opts: {
     if (prevCount >= MAX_CHANGES) return `Error: at most ${MAX_CHANGES} changes per answer.`;
     const blocks = await readTargetBlocks(target);
     if (!blocks || !findBlockById(blocks, anchor.id)) return `Error: the note changed after you read it. Call ${READ_FOR_EDIT_TOOL} again.`;
-    const built = buildNewChart({ blocks, series, figureType: input.figureType });
+    const built = buildNewChart({ blocks, series, figureType: input.figureType, annotations: input.annotations });
     if (!built.ok) return `Error: ${built.error}`;
 
     const reason = typeof input.reason === "string" ? input.reason.trim().slice(0, 300) : "";
@@ -244,7 +249,8 @@ export function createEditToolSession(opts: {
     });
     return (
       `Proposed a new chart in "${target.title}". Nothing has been added yet: ` +
-      "the user sees it as a card under your answer and chooses whether to add it."
+      "the user sees it as a card under your answer and chooses whether to add it." +
+      noteTail(built.notes)
     );
   };
 

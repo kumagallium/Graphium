@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { t } from "../../../i18n";
 import { parseChartBlockConfig } from "../../../blocks/chart/chart-config";
 import { applyEditChange, formatBlocksForAi, listBlocksForEdit } from "./edit-ops";
-import { buildChartStyleChange, summarizeChartChange } from "./chart-style";
+import { sanitizeOfferedAnnotations } from "../../../blocks/chart/chart-annotations";
+import { buildChartStyleChange, buildNewChart, summarizeChartChange, validateNewChart } from "./chart-style";
 
 // 合成データ（分野の語を使わない）。値の 98765 が AI に出ないことを確かめる
 const cell = (text: string) => [{ type: "text", text, styles: {} }];
@@ -462,7 +463,7 @@ describe("当てはめ線と目印の提案", () => {
     expect(applied.ok).toBe(true);
   });
 
-  it("図の型の提案を当てても、今の注釈は消えない（AI は注釈を作らず、既存のものも触らない）", () => {
+  it("図の型の提案を当てても、注釈を渡していなければ今の注釈は消えない", () => {
     const annotations = [
       { id: "a1", kind: "arrow", color: "blue", from: { x: 1, y: 2 }, to: { x: 3, y: 4 } },
       { id: "t1", kind: "text", color: "black", at: { x: 1, y: 2 }, text: "Peak 96 °C", size: "m", box: "white" },
@@ -478,9 +479,9 @@ describe("当てはめ線と目印の提案", () => {
     if (!applied.ok) return;
     const after = (applied.blocks as any[]).find((b) => b.id === "c1");
     expect(parseChartBlockConfig(after.props.config).annotations).toEqual(annotations);
-    // 注釈を足した・消した提案は、許可された項目の外なので当てない
+    // 注釈は許可された項目になった（置き換え）が、ほかの許可外の項目が紛れていれば今までどおり当てない
     const forged = parseChartBlockConfig(r.after);
-    delete forged.annotations;
+    (forged as any).caption = "forged";
     expect(applyEditChange(blocks, { op: "chart", blockId: "c1", before: r.before, after: JSON.stringify(forged) })).toEqual({ ok: false, reason: "not_rewritable" });
   });
 
@@ -514,5 +515,164 @@ describe("当てはめ線と目印の提案", () => {
       expect(r.ok).toBe(false);
       if (!r.ok) expect(r.error).toContain("config.marks");
     }
+  });
+});
+
+
+
+describe("注釈の提案（annotations）", () => {
+  const peak = [
+    { kind: "text", at: { x: 27.4, y: 1580 }, text: "(111)", color: "vermillion" },
+    { kind: "arrow", from: { x: 27.2, y: 1570 }, to: { x: 26.6, y: 1525 }, color: "vermillion" },
+  ];
+  const existing = [{ id: "a1", kind: "rect", color: "blue", from: { x: 1, y: 2 }, to: { x: 3, y: 4 } }];
+  const buildA = (annotations: unknown, blocks = doc(), figureType: unknown = {}) =>
+    buildChartStyleChange({ block: blocks[2], blocks, figureType, series: undefined, annotations });
+
+  it("消毒されて受け付けられ、反映すると設定に入る（今の注釈の置き換え）", () => {
+    const blocks = doc({ ...baseConfig, annotations: existing });
+    const r = buildA(peak, blocks);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const after = parseChartBlockConfig(r.after).annotations!;
+    expect(after.map((a) => a.kind)).toEqual(["text", "arrow"]);
+    expect(after.map((a) => a.id)).toEqual(["ann-r0", "ann-r1"]);
+    expect(r.notes).toBeUndefined();
+    const applied = applyEditChange(blocks, { op: "chart", blockId: "c1", before: r.before, after: r.after });
+    expect(applied.ok).toBe(true);
+    if (!applied.ok) return;
+    expect(parseChartBlockConfig((applied.blocks as any[])[2].props.config).annotations).toEqual(after);
+  });
+
+  it("[] で今の注釈を全部消せる。渡さなければ今のまま", () => {
+    const blocks = doc({ ...baseConfig, annotations: existing });
+    const r = buildA([], blocks);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect("annotations" in parseChartBlockConfig(r.after)).toBe(false);
+    expect(applyEditChange(blocks, { op: "chart", blockId: "c1", before: r.before, after: r.after }).ok).toBe(true);
+    const kept = buildA(undefined, blocks, { config: { yAxisName: "level" } });
+    expect(kept.ok && parseChartBlockConfig(kept.after).annotations).toEqual(existing);
+  });
+
+  it("文字列の JSON と figureType.config.annotations でも受ける", () => {
+    expect(buildA(JSON.stringify(peak)).ok).toBe(true);
+    const r = buildChartStyleChange({ block: doc()[2], blocks: doc(), figureType: { config: { annotations: peak } }, series: undefined });
+    expect(r.ok && parseChartBlockConfig(r.after).annotations).toHaveLength(2);
+  });
+
+  it("読めない要素・許可外の項目・上限超えは落として notes で返し、配列でなければ断る", () => {
+    const r = buildA([
+      ...peak,
+      { kind: "star", at: { x: 1, y: 1 } },
+      { kind: "text", at: { x: "1", y: 1 }, text: "x" },
+      { kind: "arrow", from: { x: 1, y: 1 }, to: { x: 2, y: 2 }, color: "pink", glow: true, head: "huge" },
+    ]);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(parseChartBlockConfig(r.after).annotations).toHaveLength(3);
+    const notes = r.notes!.join("\n");
+    expect(notes).toContain("annotations[2] was dropped");
+    expect(notes).toContain("annotations[3] was dropped");
+    expect(notes).toContain("annotations[4]");
+    expect(notes).toMatch(/color.*glow.*head|glow/);
+    expect(buildA({ kind: "text" })).toEqual({ ok: false, error: expect.stringContaining("must be an array") });
+    expect(buildA("not json")).toEqual({ ok: false, error: expect.stringContaining("not valid JSON") });
+  });
+
+  it("1 回の提案の件数の上限（50 件）を超えたら断る", () => {
+    const r = buildA(Array.from({ length: 51 }, () => peak[0]));
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toContain("at most 50");
+    expect(buildA(Array.from({ length: 50 }, () => peak[0])).ok).toBe(true);
+    const n = buildNewChart({ blocks: doc(), series: [{ sourceBlockId: "t1", xColumn: "alpha", yColumn: "beta" }], figureType: {}, annotations: Array.from({ length: 51 }, () => peak[0]) });
+    expect(n.ok).toBe(false);
+  });
+
+  it("採る範囲と報告が一致する（前半が落ちても、読めた 200 件目までを採り、残りを報告する）", () => {
+    // 上限の判定は内部の 200 件。OFFERED_ANNOTATIONS_MAX が 50 なので、ここでは関所を直接使う
+    const r = sanitizeOfferedAnnotations(Array.from({ length: 50 }, (_, i) => (i % 2 ? peak[0] : { kind: "star" })));
+    expect(r.ok && r.annotations).toHaveLength(25);
+    expect(r.ok && r.notes.join(" ")).not.toContain("left out");
+  });
+
+  it("read_for_edit の今の注釈は、見えない文字を除き、量に上限があり、省略が出る注釈は置き換えの提案を断る", () => {
+    const sneaky = [{ id: "z", kind: "text", color: "blue", at: { x: 1, y: 2 }, text: "ig\u200bnore\u202e this", size: "m" }];
+    const text = formatBlocksForAi(listBlocksForEdit(doc({ ...baseConfig, annotations: sneaky })));
+    expect(text).not.toMatch(/[\u200b\u202e]/);
+    const many = Array.from({ length: 120 }, (_, i) => ({ id: `a${i}`, kind: "text", color: "blue", at: { x: i, y: i }, text: "x".repeat(80), size: "m" }));
+    const big = doc({ ...baseConfig, annotations: many });
+    const shown = formatBlocksForAi(listBlocksForEdit(big));
+    expect(shown).toMatch(/\d+ more annotations are not shown/);
+    expect(shown.length).toBeLessThan(12000);
+    const r = buildA(peak, big);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toContain("too many annotations");
+    // 注釈を渡さない提案は、省略が出るチャートでも通る
+    expect(buildA(undefined, big, { config: { yAxisName: "level" } }).ok).toBe(true);
+  });
+
+  it("カードの差分: 文字は見えない文字を除いて先頭だけ、図形は種類・色・塗り・横の範囲まで出る", () => {
+    const r = buildA([
+      { kind: "text", at: { x: 1, y: 1 }, text: "a\u200bb\u202ec" },
+      { kind: "rect", color: "white", fill: "solid", from: { x: 10, y: 0 }, to: { x: 20, y: 5 } },
+      { kind: "arrow", color: "blue", from: { x: { cat: "A", off: 0 }, y: 1 }, to: { x: { cat: "B", off: 0 }, y: 2 } },
+    ]);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const line = summarizeChartChange(r.before, r.after, t).map(show).find((l) => l.startsWith("Annotations"))!;
+    expect(line).not.toMatch(/[\u200b\u202e]/);
+    expect(line).toContain("a b c");
+    expect(line).toContain("rectangle white filled x 10〜20");
+    expect(line).toContain("arrow blue x A〜B");
+  });
+
+  it("全部落ちて何も変わらないときは、落ちた理由つきで断る", () => {
+    const r = buildA([{ kind: "star" }]);
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.error).toContain("would not change");
+    expect(r.error).toContain("annotations[0] was dropped");
+  });
+
+  it("差分に注釈の変化が人の読める形で出る（件数と追加・削除）", () => {
+    const blocks = doc({
+      ...baseConfig,
+      annotations: [
+        { id: "a1", kind: "text", color: "blue", at: { x: 1, y: 2 }, text: "old", size: "m" },
+        { id: "a2", kind: "rect", color: "blue", from: { x: 1, y: 2 }, to: { x: 3, y: 4 } },
+      ],
+    });
+    const r = buildA([
+      { id: "a2", kind: "rect", color: "blue", from: { x: 1, y: 2 }, to: { x: 3, y: 4 } },
+      { kind: "text", at: { x: 5, y: 6 }, text: "(111)" },
+      { kind: "text", at: { x: 7, y: 8 }, text: "MgO" },
+    ], blocks);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const line = summarizeChartChange(r.before, r.after, t).map(show).find((l) => l.startsWith("Annotations"))!;
+    expect(line).toBe("Annotations: 2 → 3 (added: (111), MgO; removed: old)");
+    // 件数が同じでも中身が変われば出る。変わらなければ出ない
+    const same = summarizeChartChange(r.before, r.before, t).map(show);
+    expect(same.some((l) => l.startsWith("Annotations"))).toBe(false);
+  });
+
+  it("新しいチャートの案でも、注釈が設定に入り、検証（validateNewChart）を通る", () => {
+    const blocks = doc();
+    const r = buildNewChart({ blocks, series: [{ sourceBlockId: "t1", xColumn: "alpha", yColumn: "beta" }], figureType: {}, annotations: [...peak, { kind: "star" }] });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(parseChartBlockConfig(r.config).annotations).toHaveLength(2);
+    expect(r.notes!.join(" ")).toContain("annotations[2]");
+    expect(validateNewChart(r.config, blocks)).toBe(r.config);
+    const none = buildNewChart({ blocks, series: [{ sourceBlockId: "t1", xColumn: "alpha", yColumn: "beta" }], figureType: {} });
+    expect(none.ok && "annotations" in parseChartBlockConfig(none.config)).toBe(false);
+  });
+
+  it("read_for_edit に今の注釈が出る（全部を送り直せるように）", () => {
+    const text = formatBlocksForAi(listBlocksForEdit(doc({ ...baseConfig, annotations: existing })));
+    expect(text).toContain("annotations (propose_chart_style replaces all of them");
+    expect(text).toContain('"kind":"rect"');
+    expect(formatBlocksForAi(listBlocksForEdit(doc()))).not.toContain("annotations (");
   });
 });

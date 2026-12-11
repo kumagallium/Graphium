@@ -26,6 +26,7 @@ import {
   type ChartMark,
   type ChartSeriesConfig,
 } from "../../../blocks/chart/chart-config";
+import { sanitizeOfferedAnnotations, type ChartAnnotation, type ChartCoord } from "../../../blocks/chart/chart-annotations";
 import { readTableData } from "../../../blocks/chart/chart-data";
 import {
   CHART_TYPE_FORMAT,
@@ -39,6 +40,7 @@ import {
 import { peekDataTableFromBlock, peekDelimitedAsset } from "../../../blocks/data-table/data";
 import { dataTableDisplayNameOf } from "../../../blocks/data-table/source";
 import { computeTableDisplayNames } from "../../table-meta/auto-name";
+import { stripInvisible } from "./calc-proposal";
 
 export const CHART_BLOCK_TYPE = "chart";
 
@@ -53,6 +55,26 @@ type TableInfo = { name: string; columns: string[] };
 function safeText(s: string): string {
   const clean = stripControlChars(s).replace(/\s+/g, " ").trim();
   return clean.length > MAX_NAME_CHARS ? `${clean.slice(0, MAX_NAME_CHARS)}…` : clean;
+}
+
+/** AI に見せる今の注釈の JSON の上限（文字数）。他人のノートの注釈で、プロンプトを膨らませない */
+const ANNOTATIONS_AI_BUDGET = 8000;
+
+/**
+ * 今の注釈を、上限までの先頭から AI に見せる。入りきらないときは省略の数を返す。
+ * 置き換えの提案は「見せた分だけを送り直す」ことになり、省略した注釈が黙って消える。
+ * それを避けるため、省略が起きるチャートでは注釈の置き換えの提案そのものを断る（buildChartStyleChange）
+ */
+function annotationsForAi(list: readonly ChartAnnotation[]): { items: ChartAnnotation[]; omitted: number } {
+  const items: ChartAnnotation[] = [];
+  let used = 2;
+  for (const a of list) {
+    const len = JSON.stringify(a).length + 1;
+    if (used + len > ANNOTATIONS_AI_BUDGET) break;
+    items.push(a);
+    used += len;
+  }
+  return { items, omitted: list.length - items.length };
 }
 
 /** ブロックの設定を読む。旧形式（props.sourceBlockId ＋ xColumn / yColumns）は view.tsx と同じ移行で系列にする */
@@ -194,7 +216,16 @@ export function describeChartForAi(block: any, blocks: any[]): string {
   const lines: string[] = [];
   if (type) {
     const style = { config: type.config, seriesStyle: type.seriesStyle, ...(type.perSeries ? { perSeries: type.perSeries } : {}) };
-    lines.push(`style: ${JSON.stringify(style)}`);
+    // 目印の文字などは利用者・他人のノート由来。見えない文字を除いて AI に渡す
+    lines.push(stripInvisible(`style: ${JSON.stringify(style)}`));
+  }
+  // 注釈は図の型の外（データ座標なので型には入れない）。提案では「全部の置き換え」なので、今のものを見せる
+  if (config.annotations && config.annotations.length > 0) {
+    const shown = annotationsForAi(config.annotations);
+    lines.push(
+      `annotations (propose_chart_style replaces all of them: send the full list, including the ones to keep): ${stripInvisible(JSON.stringify(shown.items))}` +
+        (shown.omitted > 0 ? ` — ${shown.omitted} more annotations are not shown here, so annotations cannot be replaced by a suggestion` : "")
+    );
   }
   config.series.forEach((s, i) => lines.push(describeSeries(s, i)));
   const tables = resolveTables(blocks, config);
@@ -334,7 +365,32 @@ type ColumnEdit = { xColumn?: string; yColumn?: string; errorColumn?: string | n
 /** 目印の要素で書ける項目 */
 const MARK_KEYS = new Set(["kind", "value", "to", "label", "axis", "panelIndex"]);
 
-export type ChartStyleResult = { ok: true; before: string; after: string } | { ok: false; error: string };
+/** notes = 注釈の消毒で落ちたもの（提案は作るが、AI に伝える） */
+export type ChartStyleResult = { ok: true; before: string; after: string; notes?: string[] } | { ok: false; error: string };
+
+/**
+ * 提案の注釈を読む。注釈は図の型（見た目の型）には入れない（データ座標で、型は別のチャートへ当てられるため）ので、
+ * 入力の `annotations` で受ける。弱いモデルが figureType.config.annotations に書いたときも拾う
+ */
+function takeAnnotationsInput(
+  annotations: unknown,
+  figureType: unknown
+): { figureType: unknown; annotations: unknown } {
+  if (annotations !== undefined && annotations !== null) return { figureType, annotations };
+  let figure = figureType;
+  if (typeof figure === "string") {
+    try {
+      figure = JSON.parse(figure);
+    } catch {
+      return { figureType, annotations: undefined };
+    }
+  }
+  if (isPlainObject(figure) && isPlainObject(figure.config) && figure.config.annotations !== undefined) {
+    const { annotations: moved, ...config } = figure.config;
+    return { figureType: { ...figure, config }, annotations: moved };
+  }
+  return { figureType, annotations: undefined };
+}
 
 /**
  * AI の入力から、反映後のチャートの設定を作る。
@@ -345,12 +401,25 @@ export function buildChartStyleChange(opts: {
   blocks: any[];
   figureType: unknown;
   series: unknown;
+  /** 注釈（データ座標の文字・矢印・四角・円）。省略は「今のまま」。目印（marks）と同じく、渡せば今の注釈の全部の置き換え（[] で全部消す） */
+  annotations?: unknown;
 }): ChartStyleResult {
   const current = readChartConfig(opts.block);
   const before = serializeChartBlockConfig(current);
 
-  const read = readFigureInput(opts.figureType, current.series.length);
+  const taken = takeAnnotationsInput(opts.annotations, opts.figureType);
+  const read = readFigureInput(taken.figureType, current.series.length);
   if (!read.ok) return read;
+  let offered: { annotations: ChartAnnotation[]; notes: string[] } | null = null;
+  if (taken.annotations !== undefined && taken.annotations !== null) {
+    const r = sanitizeOfferedAnnotations(taken.annotations);
+    if (!r.ok) return r;
+    // 今の注釈が AI に見せきれない量なら、置き換えは断る（見せなかった注釈が黙って消えるのを防ぐ）
+    if (annotationsForAi(current.annotations ?? []).omitted > 0) {
+      return { ok: false, error: "this chart has too many annotations to replace them in a suggestion. Tell the user to edit them in the chart." };
+    }
+    offered = r;
+  }
   const type = read.type;
   // 系列の列: 今参照している表の列名にあるものだけ。系列の追加・削除・参照先の変更はできない
   const columnEdits = new Map<number, ColumnEdit>();
@@ -400,6 +469,13 @@ export function buildChartStyleChange(opts: {
   const applied = applyChartType(current, type, new Map(), "en");
   const { figureType: _stamp, ...rest } = applied;
   const base: ChartBlockConfig = { ...rest, ...(current.figureType ? { figureType: current.figureType } : {}) };
+  // 注釈は目印と同じく置き換え（足すだけにしない）: 足すだけだと、AI が消したい・直したい注釈に手が届かない。
+  // 置き換えで今の注釈を消してしまう事故は、read_for_edit に今の注釈を出して「全部を送る」よう道具の説明で伝えて防ぎ、
+  // カードの差分（追加・削除）で利用者が確かめる
+  if (offered) {
+    if (offered.annotations.length > 0) base.annotations = offered.annotations;
+    else delete base.annotations;
+  }
   const series = base.series.map((s, i): ChartSeriesConfig => {
     const edit = columnEdits.get(i);
     if (!edit) return s;
@@ -414,22 +490,28 @@ export function buildChartStyleChange(opts: {
     return next;
   });
   const after = serializeChartBlockConfig(parseChartBlockConfig(JSON.stringify({ ...base, series })));
-  if (after === serializeChartBlockConfig(current)) return { ok: false, error: "this would not change the chart; it already looks like that." };
-  return { ok: true, before, after };
+  const notes = offered?.notes ?? [];
+  if (after === serializeChartBlockConfig(current)) {
+    return {
+      ok: false,
+      error: `this would not change the chart; it already looks like that.${notes.length > 0 ? ` (${notes.join("; ")})` : ""}`,
+    };
+  }
+  return { ok: true, before, after, ...(notes.length > 0 ? { notes } : {}) };
 }
 
 // ── 新しいチャートを足す提案 ─────────────────────────────
 
 const NEW_SERIES_KEYS = new Set(["sourceBlockId", "xColumn", "yColumn", "errorColumn", "groupColumn"]);
 
-export type NewChartResult = { ok: true; config: string } | { ok: false; error: string };
+export type NewChartResult = { ok: true; config: string; notes?: string[] } | { ok: false; error: string };
 
 /**
  * AI の入力から、新しいチャートの設定を作る。
  * series は「文書の中の表（ブロック ID）と、その表の列」。図の型は見た目だけ（列の自動割り当ては使わない）。
  * 作れるのは、ノートの中の表・データ表を参照するチャートだけ（素材を直接読む系列・名前・色・キャプションは作らない）
  */
-export function buildNewChart(opts: { blocks: any[]; series: unknown; figureType: unknown }): NewChartResult {
+export function buildNewChart(opts: { blocks: any[]; series: unknown; figureType: unknown; annotations?: unknown }): NewChartResult {
   if (!Array.isArray(opts.series) || opts.series.length === 0) return { ok: false, error: "series is required (at least one)." };
   if (opts.series.length > NEW_SOURCE_MAX_SERIES) return { ok: false, error: `at most ${NEW_SOURCE_MAX_SERIES} series.` };
   const tables = plottableTables(opts.blocks);
@@ -456,14 +538,24 @@ export function buildNewChart(opts: { blocks: any[]; series: unknown; figureType
     }
     series.push(next);
   }
-  const read = readFigureInput(opts.figureType, series.length);
+  const taken = takeAnnotationsInput(opts.annotations, opts.figureType);
+  const read = readFigureInput(taken.figureType, series.length);
   if (!read.ok) return read;
+  let offered: { annotations: ChartAnnotation[]; notes: string[] } | null = null;
+  if (taken.annotations !== undefined && taken.annotations !== null) {
+    const r = sanitizeOfferedAnnotations(taken.annotations);
+    if (!r.ok) return r;
+    offered = r;
+  }
   const base = parseChartBlockConfig(JSON.stringify({ ...DEFAULT_CHART_CONFIG, series }));
   const { figureType: _stamp, ...applied } = applyChartType(base, read.type, new Map(), "en");
-  const config = serializeChartBlockConfig(parseChartBlockConfig(JSON.stringify(applied)));
+  // 注釈は系列を組み直したあとに足す（新しいチャートには今の注釈が無いので、置き換えと足すは同じ）
+  const withAnnotations = offered && offered.annotations.length > 0 ? { ...applied, annotations: offered.annotations } : applied;
+  const config = serializeChartBlockConfig(parseChartBlockConfig(JSON.stringify(withAnnotations)));
   // 作った設定が、反映時の検証（validateNewChart）を通る形か確かめる
   if (validateNewChart(config, opts.blocks) === null) return { ok: false, error: "the chart could not be built from these items." };
-  return { ok: true, config };
+  const notes = offered?.notes ?? [];
+  return { ok: true, config, ...(notes.length > 0 ? { notes } : {}) };
 }
 
 /** 既定の設定に、系列の参照先と X・Y の列だけを入れた土台（新しいチャートの「何も変えていない形」） */
@@ -581,6 +673,9 @@ function projectAllowed(current: ChartBlockConfig, after: ChartBlockConfig): Cha
     return next as ChartSeriesConfig;
   });
   const base: ChartBlockConfig = { ...rest, ...(current.figureType ? { figureType: current.figureType } : {}) };
+  // 注釈: after の値（読み込みの関所を通った形）をそのまま許す。無ければ消す提案（目印と同じ置き換え）
+  if (after.annotations && after.annotations.length > 0) base.annotations = after.annotations;
+  else delete base.annotations;
   return parseChartBlockConfig(JSON.stringify({ ...base, series }));
 }
 
@@ -693,6 +788,60 @@ const SYMBOL_KEYS: Record<string, string> = {
   emptyDiamond: "chart.symbolEmptyDiamond",
 };
 
+/** 注釈 1 件の短い呼び名（文字はその文字、図形は種類）。差分の行に出す */
+function annotationBrief(a: ChartAnnotation, t: T): string {
+  if (a.kind === "text") {
+    // 見えない文字を除いてから見せる（カードの見た目と中身をずらさせない）
+    const one = stripInvisible(a.text).replace(/\s+/g, " ").trim();
+    return one.length > 20 ? `${one.slice(0, 20)}…` : one;
+  }
+  // 図形は、データを覆う提案（白・黒の塗りつぶしなど）に気づけるよう、種類・色・塗り・横の範囲まで出す
+  const coord = (c: ChartCoord): string => (typeof c === "number" ? String(Number(c.toPrecision(4))) : stripInvisible(c.cat).slice(0, 15));
+  const kind = t(a.kind === "arrow" ? "editProposal.chartAnnArrow" : a.kind === "rect" ? "editProposal.chartAnnRect" : "editProposal.chartAnnEllipse");
+  const fill = a.kind !== "arrow" && a.fill ? ` ${t(a.fill === "solid" ? "editProposal.chartAnnSolid" : "editProposal.chartAnnTint")}` : "";
+  return `${kind} ${a.color}${fill} x ${coord(a.from.x)}〜${coord(a.to.x)}`;
+}
+
+/**
+ * 注釈の変化を 1 行にする（例「注釈: 3 件 → 5 件（追加: (111), MgO）」）。
+ * 中身（id を除く）で突き合わせる。直した注釈は「削除」と「追加」の両方に出る。文字は AI・利用者由来なので
+ * 翻訳テンプレートには差し込まず、値の側に並べる
+ */
+function annotationLines(
+  before: readonly ChartAnnotation[],
+  after: readonly ChartAnnotation[],
+  t: T,
+  push: (label: string, from: string, to: string) => void
+): void {
+  const key = (a: ChartAnnotation) => JSON.stringify({ ...a, id: undefined });
+  if (JSON.stringify(before.map(key)) === JSON.stringify(after.map(key))) return;
+  const diff = (xs: readonly ChartAnnotation[], ys: readonly ChartAnnotation[]) => {
+    const pool = new Map<string, number>();
+    for (const y of ys) pool.set(key(y), (pool.get(key(y)) ?? 0) + 1);
+    return xs.filter((x) => {
+      const n = pool.get(key(x)) ?? 0;
+      if (n > 0) pool.set(key(x), n - 1);
+      return n === 0;
+    });
+  };
+  const SHOWN = 5;
+  const list = (xs: ChartAnnotation[]) => {
+    const names = xs.slice(0, SHOWN).map((a) => annotationBrief(a, t));
+    return xs.length > SHOWN ? [...names, `…+${xs.length - SHOWN}`].join(t("editProposal.chartAnnSep")) : names.join(t("editProposal.chartAnnSep"));
+  };
+  const parts: string[] = [];
+  const added = diff(after, before);
+  const removed = diff(before, after);
+  if (added.length > 0) parts.push(`${t("editProposal.chartAnnAdded")}: ${list(added)}`);
+  if (removed.length > 0) parts.push(`${t("editProposal.chartAnnRemoved")}: ${list(removed)}`);
+  const count = (n: number) => t("editProposal.chartAnnCount", { n: String(n) });
+  push(
+    t("editProposal.chartAnnotations"),
+    count(before.length),
+    `${count(after.length)}${parts.length > 0 ? ` (${parts.join("; ")})` : ""}`
+  );
+}
+
 /** 変わる点の行を作る（値は文字列として返す。描く側は必ずテキストとして描く） */
 export function summarizeChartChange(beforeRaw: string, afterRaw: string, t: T): ChartChangeLine[] {
   const before = parseChartBlockConfig(beforeRaw);
@@ -778,6 +927,7 @@ export function summarizeChartChange(beforeRaw: string, afterRaw: string, t: T):
   };
   const marksOf = (c: ChartBlockConfig) => (c.marks ?? []).map(markText).join(" / ") || t("chart.marksNone");
   push(t("chart.marks"), marksOf(before), marksOf(after));
+  annotationLines(before.annotations ?? [], after.annotations ?? [], t, push);
 
   // 系列ごとの見た目: 同じ変更が全系列に入るときは 1 行にまとめる
   type StyleField = {
