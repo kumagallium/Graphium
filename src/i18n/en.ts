@@ -4907,6 +4907,7 @@ export const en: Record<string, string> = {
   "ocr.runningCount": "Reading text… {count} left",
   "ocr.copy": "Copy",
   "ocr.matchBadge": "image text",
+  "annotation.matchBadge": "annotation",
   "ocr.altReading": "Another reading (macOS, used for search)",
   "search.bodyMatchBadge": "in body",
 

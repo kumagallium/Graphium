@@ -19,6 +19,7 @@ import { normalizeLabel } from "../context-label/labels";
 import { normalizeNoteContexts } from "../note-context/context-tags";
 import { resolveNoteKind } from "../note-context/reserved-folders";
 import { collectOcrAltText, collectOcrText } from "../media-ocr/collect";
+import { collectAnnotationText } from "../image-annotations/collect-text";
 import { inlineContentToText } from "../markdown-export/inline-text";
 import { allSettledWithLimit, FILE_LOAD_CONCURRENCY } from "../../lib/async-pool";
 import { normalizeSourceDateKind, normalizeStoredSourceDate } from "../../lib/source-date";
@@ -221,7 +222,14 @@ import { hasWellFormedIndexLinkFields, INDEX_LINK_SITES, outgoingLinksFromRelati
 //      保存されたノートは書き換えない。v39 以前の索引（項目が無い）は、起動時の全件作り直しで埋まる。
 //      bump を必ず実地確認する: Graphium 起動時に v39 インデックスが v40 として
 //      再構築される（ensureIndex 内の version mismatch full rebuild 経路）。
-export const INDEX_SCHEMA_VERSION = 40;
+// v41: annotationText フィールド追加（画像・チャートの注釈の文字）。
+//      page.imageAnnotations の文字の注釈と、chart ブロックの config.annotations の文字の注釈を
+//      改行区切りで集約し、ノート一覧の検索（searchNotes）の対象に含める（OCR の ocrText と同じ扱い）。
+//      画像・チャートの注釈が印刷・Word に載るようになったのと同時に、注釈の文字でノートを引けるようにした。
+//      既存エントリは annotationText=undefined のまま読める（後方互換）。保存されたノートは書き換えない。
+//      bump を必ず実地確認する: Graphium 起動時に v40 インデックスが v41 として
+//      再構築される（ensureIndex 内の version mismatch full rebuild 経路）。
+export const INDEX_SCHEMA_VERSION = 41;
 
 export type GraphiumIndex = {
   version: number;
@@ -462,6 +470,12 @@ export type NoteIndexEntry = {
    * ノート一覧の検索にだけ使い、表示・AI への本文・書き出しには出さない。optional（既存は undefined）
    */
   ocrAltText?: string;
+  /**
+   * 画像・チャートの注釈の文字（page.imageAnnotations と chart ブロックの config.annotations の文字の注釈を
+   * 改行区切りで集約）。ノート一覧の検索にだけ使い、表示・AI への本文・書き出しには出さない。
+   * optional（既存は undefined）
+   */
+  annotationText?: string;
 };
 
 // ── Drive API ──
@@ -897,6 +911,8 @@ export function buildIndexEntryWith(
     ocrText: collectOcrText(page?.mediaOcr),
     // 検索用の別の読み（探す経路だけで使う）
     ocrAltText: collectOcrAltText(page?.mediaOcr),
+    // 画像・チャートの注釈の文字（探す経路だけで使う）
+    annotationText: collectAnnotationText(page),
   };
 }
 

@@ -571,7 +571,9 @@ The image itself is not changed: the annotations are saved in the note, separate
 
 Annotations belong to the image block in this note. Pasting the same image into another note does not carry them over, so each note can annotate it differently. They are not shown on the material itself, in the full view you open by double-clicking the image, or in the material side peek.
 
-For now, annotations are not included when you print the note or export it to PDF, Word or other formats, and note search does not look at them.
+When you print the note or export it to PDF or Word, the annotations are drawn over the image. In Word the image is placed with the annotations burned in. Markdown is a text-only format, so annotations are not included there.
+
+The note list search also looks at the text of annotations, including the text annotations on charts. A row found only through an annotation shows a small "annotation" badge.
 
 Charts take annotations too, with the same toolbar; on a chart they stay with the data and are included in exports. See [Charts](#the-time-series-table-and-charts).
 

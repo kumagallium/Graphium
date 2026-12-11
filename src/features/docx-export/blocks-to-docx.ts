@@ -46,6 +46,8 @@ export type DocxRenderContext = {
   captureBlockImage?: (blockId: string) => Promise<DocxImage | null>;
   loadMedia?: (url: string) => Promise<DocxImage | null>;
   loadInlineImage?: (fileId: string) => Promise<DocxImage | null>;
+  /** 画像ブロックの注釈を焼き込んだ画像を返す。null（注釈が無い・失敗）なら元の画像のまま */
+  annotateImage?: (blockId: string, img: DocxImage) => Promise<DocxImage | null>;
 };
 
 // 用紙は A4 縦・余白 1 インチ。本文の幅 = 11906 - 1440 * 2 = 9026 twips（96dpi で約 601px）
@@ -584,7 +586,14 @@ async function renderBlock(
     }
     case "image": {
       const url = typeof props.url === "string" ? props.url : "";
-      const img = url ? await safeImage(state.ctx.loadMedia ? () => state.ctx.loadMedia!(url) : undefined) : null;
+      let img = url ? await safeImage(state.ctx.loadMedia ? () => state.ctx.loadMedia!(url) : undefined) : null;
+      // 注釈のある画像は、注釈を焼き込んだ画像に差し替える（失敗したら元の画像のまま）
+      const blockId = typeof block.id === "string" ? block.id : "";
+      if (img && blockId && state.ctx.annotateImage) {
+        const base = img;
+        const annotated = await safeImage(() => state.ctx.annotateImage!(blockId, base));
+        if (annotated) img = annotated;
+      }
       out.push(...(await renderImageBlock(block, img, state, level)));
       break;
     }

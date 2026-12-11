@@ -15,7 +15,7 @@ import {
   useMemo,
   useState,
 } from "react";
-import { MAX_ANNOTATIONS_PER_NOTE, sanitizeAnnotations } from "./geometry";
+import { sanitizeAnnotationMap } from "./geometry";
 import type { ImageAnnotation } from "./types";
 
 export type ImageAnnotationStore = {
@@ -59,22 +59,8 @@ export function ImageAnnotationProvider({ children }: { children: ReactNode }) {
   }, [annotations]);
 
   const restoreSnapshot = useCallback((snapshot: unknown) => {
-    const m = new Map<string, ImageAnnotation[]>();
-    // 他人の共有ノートからも来るので、各値を必ず消毒する
-    if (snapshot && typeof snapshot === "object" && !Array.isArray(snapshot)) {
-      let total = 0;
-      for (const [k, v] of Object.entries(snapshot as Record<string, unknown>)) {
-        // __proto__ は保存（getSnapshot の obj[k] = v）で書けないキー。ブロック id にはならない
-        if (k === "__proto__") continue;
-        // ノート全体の上限。画像ごとの上限（200）だけだと、画像を並べた他人のノートで描画が膨らむ
-        if (total >= MAX_ANNOTATIONS_PER_NOTE) break;
-        const items = sanitizeAnnotations(v).slice(0, MAX_ANNOTATIONS_PER_NOTE - total);
-        if (items.length > 0) {
-          m.set(k, items);
-          total += items.length;
-        }
-      }
-    }
+    // 他人の共有ノートからも来るので、各値を必ず消毒する（上限・__proto__ も共通の関数で）
+    const m = new Map<string, ImageAnnotation[]>(Object.entries(sanitizeAnnotationMap(snapshot)));
     setAnnotationsState(m);
   }, []);
 

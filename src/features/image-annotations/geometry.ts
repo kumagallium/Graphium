@@ -151,6 +151,38 @@ export function newAnnotationId(): string {
   return `ann-${Date.now().toString(36)}-${idSeq.toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
+/** XML 1.0 で使えない文字（制御文字・U+FFFE/FFFF・対の無いサロゲート）。改行とタブは含めない */
+const XML_INVALID_CHARS =
+  /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+
+/** 注釈の文字から XML で使えない文字を取り除く（SVG にして画像化するとき、整形式でなくなるのを防ぐ） */
+export function stripXmlInvalidChars(s: string): string {
+  return s.replace(XML_INVALID_CHARS, "");
+}
+
+/**
+ * ノート全体の注釈（blockId → 注釈の並び）を消毒する。各値は sanitizeAnnotations を通し、
+ * ノート全体の上限（MAX_ANNOTATIONS_PER_NOTE）と __proto__ キーの除外をかける。
+ * ストアの復元と、書き出し（印刷・Word）の入口で共有する。オブジェクト以外は空。
+ */
+export function sanitizeAnnotationMap(snapshot: unknown): Record<string, ImageAnnotation[]> {
+  const out: Record<string, ImageAnnotation[]> = {};
+  if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot)) return out;
+  let total = 0;
+  for (const [k, v] of Object.entries(snapshot as Record<string, unknown>)) {
+    // __proto__ は保存（obj[k] = v）で書けないキー。ブロック id にはならない
+    if (k === "__proto__") continue;
+    // ノート全体の上限。画像ごとの上限（200）だけだと、画像を並べた他人のノートで描画が膨らむ
+    if (total >= MAX_ANNOTATIONS_PER_NOTE) break;
+    const items = sanitizeAnnotations(v).slice(0, MAX_ANNOTATIONS_PER_NOTE - total);
+    if (items.length > 0) {
+      out[k] = items;
+      total += items.length;
+    }
+  }
+  return out;
+}
+
 /**
  * 保存データ・共有ノートの他人のデータを読む関所。
  * 形の違う要素は捨て、座標は 0〜1 に丸め、未知の色は既定の色（朱）にする。例外は投げない。
@@ -183,7 +215,7 @@ export function sanitizeAnnotations(input: unknown): ImageAnnotation[] {
         const x = num(r.x);
         const y = num(r.y);
         if (x === null || y === null || typeof r.text !== "string") continue;
-        const text = r.text.slice(0, MAX_TEXT_LENGTH).split("\n").slice(0, MAX_TEXT_LINES).join("\n");
+        const text = stripXmlInvalidChars(r.text).slice(0, MAX_TEXT_LENGTH).split("\n").slice(0, MAX_TEXT_LINES).join("\n");
         // 空白・改行だけの文字は見えないので捨てる
         if (text.trim().length === 0) continue;
         const size = r.size === "s" || r.size === "l" ? r.size : "m";
@@ -358,8 +390,21 @@ export function distanceToSegment(
 }
 
 /**
+ * 1 文字の幅（em）の概算。全角は 1em。半角は M・W を 0.9em、ほかの大文字を 0.7em、
+ * 細い文字（i・l・句読点・空白）を 0.3em、それ以外（小文字・数字）を 0.56em とする
+ */
+export function charEm(ch: string): number {
+  if (ch.charCodeAt(0) >= 0x80) return 1;
+  if (ch === "M" || ch === "W") return 0.9;
+  if (ch >= "A" && ch <= "Z") return 0.7;
+  if ("il.,:;!|'` ".includes(ch)) return 0.3;
+  return 0.56;
+}
+
+/**
  * 文字のおおよその箱（px）。x,y は文字の左上。
- * 幅は全角を 1em・半角を 0.55em で概算し、改行は行として数える。
+ * 幅は全角を 1em、半角は文字の形で概算する（charEm）。改行は行として数える。書き出し（印刷・Word）の
+ * 文字の箱はこの概算で作るので、狭く見積もると文字が箱からはみ出す。少し広めに倒す。
  */
 export function textBoxPx(
   a: TextAnnotation,
@@ -371,7 +416,7 @@ export function textBoxPx(
   let maxEm = 0;
   for (const line of lines) {
     let em = 0;
-    for (const ch of line) em += ch.charCodeAt(0) < 0x80 ? 0.55 : 1;
+    for (const ch of line) em += charEm(ch);
     maxEm = Math.max(maxEm, em);
   }
   return {

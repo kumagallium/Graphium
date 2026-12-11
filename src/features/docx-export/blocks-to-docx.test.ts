@@ -497,3 +497,68 @@ describe("改ページ", () => {
     expect(xml.indexOf('w:type="page"')).toBeLessThan(xml.indexOf("後"));
   });
 });
+
+describe("画像の注釈（annotateImage）", () => {
+  const imageBlock = (id: string) => ({ id, type: "image", props: { url: "u", name: "a.png" }, children: [] });
+  const annotated = (): DocxImage => ({ ...pngImage(400, 200), data: Uint8Array.from([...pngImage().data]) });
+
+  it("注釈のあるブロックの画像は、合成された画像に差し替わる", async () => {
+    const called: string[] = [];
+    const { xml } = await build([imageBlock("img1")], {
+      loadMedia: async () => pngImage(2000, 1000),
+      imageAnnotations: { img1: [{ id: "t", kind: "text", color: "black", x: 0.1, y: 0.1, text: "注", size: "m" }] },
+      composeAnnotatedImage: async (img, items) => {
+        called.push(`${img.width}x${img.height}:${items.length}`);
+        return annotated();
+      },
+    });
+    expect(called).toEqual(["2000x1000:1"]);
+    // 合成後の画像（400 幅）の大きさで貼られる
+    expect(xml).toContain(`cx="${400 * 9525}"`);
+  });
+
+  it("注釈の無いブロックは合成を呼ばず、元の画像のまま", async () => {
+    let called = 0;
+    const { xml } = await build([imageBlock("img2")], {
+      loadMedia: async () => pngImage(2000, 1000),
+      imageAnnotations: { img1: [{ id: "t", kind: "text", color: "black", x: 0.1, y: 0.1, text: "注", size: "m" }] },
+      composeAnnotatedImage: async () => {
+        called += 1;
+        return annotated();
+      },
+    });
+    expect(called).toBe(0);
+    expect(xml).toContain(`cx="${601 * 9525}"`);
+  });
+
+  it("合成が null や例外でも、注釈なしの元の画像で書き出す", async () => {
+    const opts = (compose: NonNullable<Opts["composeAnnotatedImage"]>): Partial<Opts> => ({
+      loadMedia: async () => pngImage(2000, 1000),
+      imageAnnotations: { img1: [{ id: "t", kind: "text", color: "black", x: 0.1, y: 0.1, text: "注", size: "m" }] },
+      composeAnnotatedImage: compose,
+    });
+    for (const compose of [
+      async () => null,
+      async () => {
+        throw new Error("x");
+      },
+    ]) {
+      const { files, xml } = await build([imageBlock("img1")], opts(compose));
+      expect(Object.keys(files).some((k) => k.startsWith("word/media/"))).toBe(true);
+      expect(xml).toContain(`cx="${601 * 9525}"`);
+    }
+  });
+
+  it("壊れた注釈（他人のノート）は消毒の結果が空なら合成しない", async () => {
+    let called = 0;
+    await build([imageBlock("img1")], {
+      loadMedia: async () => pngImage(),
+      imageAnnotations: { img1: "壊れている" },
+      composeAnnotatedImage: async () => {
+        called += 1;
+        return annotated();
+      },
+    });
+    expect(called).toBe(0);
+  });
+});

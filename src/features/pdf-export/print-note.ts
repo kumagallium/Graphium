@@ -27,6 +27,7 @@ import { PRINT_PAGE_CONTENT_HEIGHT_PX } from "../paper-mode/paper-layout";
 import { provDocToFlowGraph } from "../network-graph/activity-graph-adapter";
 import type { FlowGraphData } from "../network-graph/activity-graph-adapter";
 import { buildPrintFlowSvg, choosePrintFlow, type PrintFlowKind } from "./print-flow";
+import { overlayImageAnnotations } from "./overlay-annotations";
 
 /** 印刷用ルートの id（app.css の印刷セクションと対になる） */
 const PRINT_ROOT_ID = "graphium-print-root";
@@ -254,6 +255,8 @@ export async function printNote(options: {
   labels?: Map<string, string>;
   /** ノートの紙の種類。"a4" のときは本文を 170mm にする（app.css の data-paper="a4"）。標準は 180mm */
   paperSize?: PaperSize;
+  /** 画像の注釈（blockId → 注釈）。複製の画像ブロックに同じ大きさで重ねる。読み込みは必ず消毒する */
+  imageAnnotations?: Record<string, unknown>;
   /** 印刷パネルを開く直前に呼ぶ。準備中の表示を畳むためのフック。 */
   onReady?: () => void;
   /**
@@ -262,7 +265,7 @@ export async function printNote(options: {
    */
   beforePrint?: (root: HTMLElement, editorClone: HTMLElement) => void;
 }): Promise<void> {
-  const { title, editorElement, provDoc, planFlowGraph, labels, paperSize, onReady, beforePrint } = options;
+  const { title, editorElement, provDoc, planFlowGraph, labels, paperSize, imageAnnotations, onReady, beforePrint } = options;
 
   // 前回の残骸が居たら消す（印刷が中断された場合など）
   document.getElementById(PRINT_ROOT_ID)?.remove();
@@ -272,6 +275,8 @@ export async function printNote(options: {
   if (paperSize === "a4") root.dataset.paper = "a4";
   root.appendChild(buildHeader(title, labels));
   const editorClone = cloneEditorContent(editorElement);
+  // 画面では本文の外の層が描いている画像の注釈を、複製の画像に重ねる
+  overlayImageAnnotations(editorElement, editorClone, imageAnnotations);
   root.appendChild(editorClone);
 
   // ステップのあるノートは、画面の「ステップ」パネルと同じ構造の工程の図（SVG）を
