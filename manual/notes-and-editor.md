@@ -549,8 +549,10 @@ You can draw text, arrows, rectangles and ellipses on top of an image — to poi
 
 Lines are thin and drawn without outlines, so the result can go straight into a paper figure. The six colors — vermillion, orange, blue, bluish green, black and white — come from the Okabe–Ito palette, which stays distinguishable for readers with color vision deficiencies. Use white on dark images. The **Fill** button next to the colors cycles each time you press it:
 
-- Rectangles and ellipses: outline only → light fill → solid fill. A light fill lets the image show through, so marking a region does not hide what is in it. A solid fill can cover text burned into the image, or draw the bar of a scale bar.
+- Rectangles and ellipses: outline only → light fill → solid fill. A light fill lets the image show through, so marking a region does not hide what is in it. A solid fill can cover text burned into the image.
 - Text: no background → white box → black box, for labels such as element names on elemental maps or panel letters like "(a)". Text the same color as its box is switched to the opposite color automatically.
+
+The **Scale bar** tool (the ruler icon) adds a bar with its length written above it, such as "500 nm". Click where the bar's left end should go, then enter the **Image width** (the real width of the whole image, with its unit) and the **Bar length**; the bar length is suggested for you, and a second bar on the same image reuses the width you already entered. Press Enter to place it, or Esc to cancel. The width is needed because the bar is drawn as a share of the image width, so it stays correct when the image is resized. Drag a scale bar to move it, double-click it to change the numbers, and use the Fill button to put a white or black box behind its text.
 
 **Style** opens a small panel. Each row is a choice of two or three steps, so sizes and weights stay consistent within one figure.
 

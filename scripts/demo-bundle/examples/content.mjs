@@ -117,6 +117,7 @@ function makeDoc(noteKey, title, blocks, extra = {}, pageExtra = {}, createdAt, 
 // 画像の注釈の部品（座標は 0〜1）
 const aText = (id, x, y, text, o = {}) => ({ id, color: o.color ?? "black", kind: "text", x, y, text, size: o.size ?? "m", ...(o.box ? { box: o.box } : {}) });
 const aArrow = (id, x1, y1, x2, y2, color = "vermillion", o = {}) => ({ id, color, kind: "arrow", x1, y1, x2, y2, ...o });
+const aScalebar = (id, x, y, value, unit, fieldWidth, o = {}) => ({ id, color: o.color ?? "white", kind: "scalebar", x, y, value, unit, fieldWidth, ...(o.box ? { box: o.box } : {}) });
 const aShape = (id, kind, x, y, w, h, color, o = {}) => ({ id, color, kind, x, y, w, h, ...o });
 
 // 注釈で指す粒子の位置（synth-images.mjs の FEATURES と同じ。視野に対する比率）
@@ -156,8 +157,8 @@ function semEds(L, ctx) {
   ];
   const imageAnnotations = {
     [semId]: [
-      aShape("sem-bar", "rect", 0.05, 0.9, 0.2, 0.014, "white", { fill: "solid" }),
-      aText("sem-bar-label", 0.05, 0.84, "500 nm", { color: "white", box: "black", size: "s" }),
+      // スケールバー: 画像の幅 2.5 µm に対して棒 500 nm
+      aScalebar("sem-bar", 0.05, 0.94, 500, "nm", 2500, { color: "white", box: "black" }),
       aText("sem-b", 0.04, 0.08, L("粒子 B（酸化）", "Particle B (oxidized)"), { color: "black", box: "white", size: "m" }),
       aArrow("sem-b-arrow", 0.11, 0.16, OXIDE.x - 0.045, OXIDE.y - 0.062, "vermillion"),
       aText("sem-c", 0.58, 0.07, L("粒子 C（Sn 偏析）", "Particle C (Sn-rich)"), { color: "black", box: "white", size: "m" }),
