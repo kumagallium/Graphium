@@ -20,6 +20,7 @@ import {
   isOutputStale,
   importedPackageLabels,
   parsePythonOutput,
+  pythonOutputImageIds,
   pngFileOfBase64,
   pngSizeOfBase64,
   pythonCodeOf,
@@ -36,7 +37,7 @@ import { McpAppSnapshot } from "../mcp-app/view";
 import { canShowAppPanels } from "../../features/mcp-apps/sandbox";
 import { t, useLocaleSubscription } from "../../i18n";
 import { isAgentConfigured } from "../../features/settings/store";
-import { getPythonAskAiCallback, subscribePythonAskAi } from "./callbacks";
+import { getPythonArchiveUnusedCallback, getPythonAskAiCallback, subscribePythonAskAi } from "./callbacks";
 import { clearPythonDraft, usePythonDraft } from "./draft";
 import { PythonDraftView } from "./draft-view";
 
@@ -180,8 +181,17 @@ export const PythonBlock = createReactBlockSpec(
             codeSha256: sha,
             runtimeVersion: runtime.state?.version || "unknown",
           });
+          // 置き換える前の結果の図（新しい結果にも出るもの = 内容の重複排除で同じ素材になった図は除く）
+          const prevIds = pythonOutputImageIds((ed.getBlock?.(props.block.id)?.props as { output?: unknown } | undefined)?.output);
+          const nextIds = new Set(images.map((i) => i.fileId));
+          const dropped = [...new Set(prevIds)].filter((id) => !nextIds.has(id) && !id.startsWith("shared-blob:"));
           ed.updateBlock(props.block.id, { props: { output: stringifyPythonOutput(output) } });
           setRun((cur) => (cur.kind === "done" && cur.runId === runId ? { kind: "idle" } : cur));
+          // 使われなくなった図を一覧から隠す（消さない）。失敗しても結果の保存は成り立っている
+          const archive = getPythonArchiveUnusedCallback(props.editor);
+          if (archive && dropped.length > 0) {
+            void archive(dropped).catch((err) => console.warn("使われなくなった図をアーカイブできませんでした:", err));
+          }
         } catch (err) {
           console.warn("Python の実行結果をノートに残せませんでした:", err);
           setRun((cur) => (cur.kind === "done" && cur.runId === runId ? { ...cur, saveFailed: true } : cur));

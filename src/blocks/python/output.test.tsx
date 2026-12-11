@@ -11,6 +11,7 @@ import { LabelStoreProvider } from "../../features/context-label/store";
 import { LinkStoreProvider } from "../../features/block-link/store";
 import { pythonBlock } from "./index";
 import { setMcpAppUploadCallback } from "../mcp-app/callbacks";
+import { setPythonArchiveUnusedCallback } from "./callbacks";
 import { parsePythonOutput, sha256Hex, stringifyPythonOutput, type PythonOutput } from "../../features/python-block/python";
 
 beforeEach(() => {
@@ -200,6 +201,51 @@ function base(): PythonOutput {
     images: [],
   };
 }
+
+describe("再実行で使われなくなった図", () => {
+  const withFigures = async (ids: string[]) =>
+    stringifyPythonOutput({
+      ...base(),
+      codeSha256: await sha256Hex("plot()"),
+      images: ids.map((fileId) => ({ fileId, width: 10, height: 10 })),
+    });
+
+  it("前の結果にあって新しい結果に無い図だけを、アーカイブの口へ渡す（同じ fileId の図は渡さない）", async () => {
+    const { container, editor } = await mount({ code: "plot()", output: await withFigures(["old-1", "same"]) });
+    // 内容の重複排除で、1 枚目は前の結果の "same" と同じ素材になる
+    setMcpAppUploadCallback(editor, (async () => ({ fileId: "same" })) as never);
+    const archive = vi.fn(async (_ids: string[]) => {});
+    setPythonArchiveUnusedCallback(editor, archive);
+    await runAndSend(container, { images: [makePng(10, 10)] });
+    await waitFor(() => expect(archive).toHaveBeenCalledTimes(1));
+    expect(archive.mock.calls[0][0]).toEqual(["old-1"]);
+    expect(outputOf(editor)!.images.map((i) => i.fileId)).toEqual(["same"]);
+  });
+
+  it("外れる図が無ければ口を呼ばない", async () => {
+    const { container, editor } = await mount({ code: "plot()", output: await withFigures(["same"]) });
+    setMcpAppUploadCallback(editor, (async () => ({ fileId: "same" })) as never);
+    const archive = vi.fn(async (_ids: string[]) => {});
+    setPythonArchiveUnusedCallback(editor, archive);
+    await runAndSend(container, { images: [makePng(10, 10)] });
+    await waitFor(() => expect(outputOf(editor)!.images.length).toBe(1));
+    expect(archive).not.toHaveBeenCalled();
+  });
+
+  it("アーカイブに失敗しても、結果の保存は成り立つ（「残せませんでした」は出ない）", async () => {
+    const { container, editor } = await mount({ code: "plot()", output: await withFigures(["old-1"]) });
+    setMcpAppUploadCallback(editor, (async () => ({ fileId: "new-1" })) as never);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    setPythonArchiveUnusedCallback(editor, async () => {
+      throw new Error("index broken");
+    });
+    await runAndSend(container, { stdout: "ok", images: [makePng(10, 10)] });
+    await waitFor(() => expect(outputOf(editor)?.images.map((i) => i.fileId)).toEqual(["new-1"]));
+    await waitFor(() => expect(warn).toHaveBeenCalled());
+    expect(q(container, "python-save-failed")).toBeNull();
+    warn.mockRestore();
+  });
+});
 
 describe("残した結果の表示", () => {
   it("今のコードのハッシュが違えば「コードが変わっています」を添える。同じコードに戻せば消える", async () => {

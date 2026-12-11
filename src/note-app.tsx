@@ -53,7 +53,7 @@ import {
   type DraftEntry,
 } from "./blocks/mcp-app/draft";
 import { answerInsertRoute, prepareAnswerHtmlBlocks, swapHtmlCodeBlocks } from "./blocks/mcp-app/answer-html-blocks";
-import { setPythonAskAiCallback } from "./blocks/python/callbacks";
+import { setPythonArchiveUnusedCallback, setPythonAskAiCallback } from "./blocks/python/callbacks";
 import {
   bindPythonEntryOnSend,
   buildPythonAskDraft,
@@ -1738,6 +1738,11 @@ type NoteEditorProps = {
     file: File,
     options?: { derivedFromAssets?: string[] },
   ) => Promise<{ url: string; fileId: string; entry: MediaIndexEntry }>;
+  /**
+   * Python ブロックの再実行で使われなくなった図の素材のうち、ほかのどこからも使われていないものを
+   * 一覧から隠す（アーカイブ。消さない）。素材の索引の更新を待ってから判定する
+   */
+  archiveUnusedMedia?: (fileIds: string[]) => Promise<void>;
   /** メディアインデックス（メディアピッカー用） */
   mediaIndex?: import("./features/asset-browser").MediaIndex | null;
   /** URL ブックマーク登録コールバック */
@@ -2382,6 +2387,7 @@ function NoteEditorInner({
   rawNoteIndex,
   uploadFile,
   uploadAsset,
+  archiveUnusedMedia,
   mediaIndex,
   onAddUrlBookmark,
   pendingMemoInsert,
@@ -3150,6 +3156,15 @@ function NoteEditorInner({
       setMcpAppUploadCallback(mainEditor, null);
     };
   }, [mainEditor, uploadAsset]);
+
+  // Python ブロックの再実行で使われなくなった図を一覧から隠す口（素材の索引はホストが持つ）
+  useEffect(() => {
+    if (!mainEditor || !archiveUnusedMedia) return;
+    setPythonArchiveUnusedCallback(mainEditor, archiveUnusedMedia);
+    return () => {
+      setPythonArchiveUnusedCallback(mainEditor, null);
+    };
+  }, [mainEditor, archiveUnusedMedia]);
 
   // 道具の結果をノートに取り出した表に、名前（キャプション）を付ける口。表の注釈はホストが持つ。
   // 人が付け直した名前は上書きしない
@@ -21645,6 +21660,7 @@ export function NoteApp() {
             rawNoteIndex={fm.rawNoteIndex}
             uploadFile={fm.handleUploadMedia}
             uploadAsset={fm.handleUploadAsset}
+            archiveUnusedMedia={fm.archiveUnusedMedia}
             mediaIndex={fm.mediaIndex}
             onAddUrlBookmark={fm.handleAddUrlBookmark}
             pendingMemoInsert={pendingMemoInsert}
