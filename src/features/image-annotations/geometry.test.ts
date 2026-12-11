@@ -278,3 +278,28 @@ describe("太さ・矢印の形・破線の消毒", () => {
     expect("dash" in arrow).toBe(false);
   });
 });
+
+describe("XML で使えない文字と、ノート全体の消毒", () => {
+  it("文字の注釈から制御文字・U+FFFE/FFFF・対の無いサロゲートを取り除く（改行とタブは残す）", async () => {
+    const { sanitizeAnnotations, stripXmlInvalidChars } = await import("./geometry");
+    const dirty = "A\u0000B\u0008C\u000BD\u000CE\u001FF￾G￿H\uD800I\uDC00J\tK\nL😀";
+    expect(stripXmlInvalidChars(dirty)).toBe("ABCDEFGHIJ\tK\nL😀");
+    const [a] = sanitizeAnnotations([{ id: "t", kind: "text", color: "black", x: 0.1, y: 0.1, text: dirty, size: "m" }]);
+    expect(a.kind === "text" && a.text).toBe("ABCDEFGHIJ\tK\nL😀");
+    // 制御文字だけの文字は、取り除いたあとに空になるので捨てる
+    expect(sanitizeAnnotations([{ id: "t", kind: "text", color: "black", x: 0, y: 0, text: "\u0000\u0001", size: "m" }])).toEqual([]);
+  });
+
+  it("sanitizeAnnotationMap は __proto__ を除き、ノート全体の上限で切る", async () => {
+    const { sanitizeAnnotationMap, MAX_ANNOTATIONS_PER_NOTE } = await import("./geometry");
+    const item = (i: number) => ({ id: `a${i}`, kind: "arrow", color: "blue", x1: 0, y1: 0, x2: 1, y2: 1 });
+    const many = Array.from({ length: 200 }, (_, i) => item(i));
+    const snap: Record<string, unknown> = JSON.parse('{"__proto__": [{"kind":"arrow","x1":0,"y1":0,"x2":1,"y2":1}]}');
+    for (let b = 0; b < 15; b++) snap[`b${b}`] = many;
+    const out = sanitizeAnnotationMap(snap);
+    expect(Object.keys(out)).not.toContain("__proto__");
+    expect(Object.values(out).reduce((n, v) => n + v.length, 0)).toBe(MAX_ANNOTATIONS_PER_NOTE);
+    expect(sanitizeAnnotationMap("x")).toEqual({});
+    expect(sanitizeAnnotationMap([many])).toEqual({});
+  });
+});

@@ -17,6 +17,7 @@ import {
   renderBlocksToDocx,
   type DocxImage,
 } from "./blocks-to-docx";
+import { annotationsForBlock, composeAnnotatedImage } from "./annotate-image";
 import { readImageInfo } from "./image-info";
 import { normalizeBlocksForDocx } from "./normalize-blocks";
 
@@ -30,6 +31,10 @@ export type DocxExportOptions = {
   captureBlockImage?: (blockId: string) => Promise<DocxImage | null>;
   loadMedia?: (url: string) => Promise<DocxImage | null>;
   loadInlineImage?: (fileId: string) => Promise<DocxImage | null>;
+  /** 画像の注釈（blockId → 注釈。未消毒でよい）。あるブロックの画像は、注釈を焼き込んだ PNG で書き出す */
+  imageAnnotations?: Record<string, unknown>;
+  /** 注釈を焼き込む処理の差し替え（テスト用）。既定は canvas で合成する */
+  composeAnnotatedImage?: typeof composeAnnotatedImage;
 };
 
 export const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
@@ -165,6 +170,12 @@ export async function buildNoteDocxBlob(options: DocxExportOptions): Promise<Blo
     captureBlockImage: options.captureBlockImage,
     loadMedia: options.loadMedia ?? defaultLoadMedia,
     loadInlineImage: options.loadInlineImage ?? defaultLoadInlineImage,
+    annotateImage: options.imageAnnotations
+      ? async (blockId, img) => {
+          const items = annotationsForBlock(options.imageAnnotations, blockId);
+          return items.length > 0 ? (options.composeAnnotatedImage ?? composeAnnotatedImage)(img, items) : null;
+        }
+      : undefined,
   });
 
   const cleanTitle = cleanXmlText(title ?? "").replace(/\s+/g, " ").trim();
