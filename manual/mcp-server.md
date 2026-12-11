@@ -250,7 +250,7 @@ A few things to know:
 
 - The assistant can only use tables written in the note (table blocks). Data tables that read a CSV material, and tables in other notes, are not available this way.
 - The assistant picks the table by its number in the note and the columns by their exact headings. If it gets one wrong, Graphium answers with the note's tables and columns so it can try again.
-- What is sent is only which table and columns to plot and the chart type. Titles, colors and other settings are not taken from the assistant.
+- What is sent is which table and columns to plot, the chart type, and, if you ask, [annotations](/notes-and-editor#the-time-series-table-and-charts) (a label or arrow on a peak, a box around a region), whose positions the assistant reads from the table's values. Titles, colors and other settings are not taken from the assistant.
 - A suggestion you don't choose is removed after 14 days. This works in the desktop version of Graphium.
 - Clients without MCP Apps support (Claude Code, Codex and others) can't show the chart. Ask for the chart in Graphium's own chat instead.
 
