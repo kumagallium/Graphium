@@ -95,6 +95,7 @@ import {
   type DisplayLabel,
   type SeriesType,
 } from "./chart-config";
+import { categoryForMarkValue } from "./chart-mark-place";
 import {
   approxTextWidth,
   axisSplitNumber,
@@ -2309,7 +2310,9 @@ export function buildChart(
     // 値は軸の範囲の入力欄と同じ読み方。読めない値・対数の軸で 0 以下は描かない
     if (panelMarks.length > 0) {
       const readX = (raw: string): number | string | null => {
-        if (result.xAxis === "category") return raw;
+        // 項目の軸: 目印の値は読み込みで制御文字・前後の空白を落とし、40 字（CHART_MARK_VALUE_MAX）で切られる。
+        // 同じ形に整えた項目名と照らし、実際の項目名で ECharts に渡す（長い項目名・空白付きでも目印が出るように）
+        if (result.xAxis === "category") return categoryForMarkValue(raw, result.categories ?? []) ?? raw;
         const v = parseX(raw);
         return v === null || (xLog && v <= 0) ? null : v;
       };

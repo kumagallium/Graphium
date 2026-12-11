@@ -5,7 +5,18 @@
 
 import { formatDateTime } from "../../lib/format-datetime";
 import type { ChartCoord, ChartPoint } from "./chart-annotations";
-import { CHART_MARK_VALUE_MAX, type ChartMark, type ChartMarkKind } from "./chart-config";
+import { CHART_MARK_VALUE_MAX, stripControlChars, type ChartMark, type ChartMarkKind } from "./chart-config";
+
+/** 項目名を、目印の値として保存・照合するときの形に整える（parseChartMarks の文字の扱いと同じ） */
+export function normalizeMarkCategory(name: string): string {
+  return stripControlChars(name).trim().slice(0, CHART_MARK_VALUE_MAX);
+}
+
+/** 目印の値（整えた項目名）に当たる、実際の項目名。無ければ null */
+export function categoryForMarkValue(value: string, categories: readonly string[]): string | null {
+  if (categories.includes(value)) return value;
+  return categories.find((c) => normalizeMarkCategory(c) === value) ?? null;
+}
 
 /** 軸の種類（目印の値を文字にするために要る分だけ） */
 export type MarkAxisInfo = {
@@ -23,7 +34,11 @@ export function formatMarkNumber(n: number): string | null {
 
 /** X のデータ座標を目印の値の文字にする。作れなければ null */
 export function markValueFromX(x: ChartCoord, axis: MarkAxisInfo): string | null {
-  if (typeof x === "object") return x.cat === "" ? null : x.cat.slice(0, CHART_MARK_VALUE_MAX);
+  if (typeof x === "object") {
+    // 読み込みの関所（parseChartMarks）と同じ形に整えて保存する（開き直しても同じ値になるように）
+    const v = normalizeMarkCategory(x.cat);
+    return v === "" ? null : v;
+  }
   if (axis.time) {
     const s = formatDateTime(x);
     return s === "" ? null : s;

@@ -40,3 +40,16 @@ describe("目印を置く位置から値を作る", () => {
     });
   });
 });
+
+describe("長い項目名・空白付きの項目名", () => {
+  it("保存は読み込みと同じ形に整え、描画は実際の項目名に戻す", async () => {
+    const { normalizeMarkCategory, categoryForMarkValue } = await import("./chart-mark-place");
+    const long = "x".repeat(60);
+    const cats = ["  spaced  ", long, "short"];
+    expect(normalizeMarkCategory("  spaced  ")).toBe("spaced");
+    expect(categoryForMarkValue("spaced", cats)).toBe("  spaced  ");
+    expect(categoryForMarkValue(normalizeMarkCategory(long), cats)).toBe(long);
+    expect(categoryForMarkValue("short", cats)).toBe("short");
+    expect(categoryForMarkValue("none", cats)).toBeNull();
+  });
+});
