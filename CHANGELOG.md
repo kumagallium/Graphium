@@ -1,5 +1,12 @@
 # Changelog
 
+## [v0.218.0](https://github.com/kumagallium/Graphium/compare/v0.217.3...v0.218.0) - 2026-12-11
+
+- Let AI propose chart annotations by @kumagallium in https://github.com/kumagallium/Graphium/pull/2283
+- Include image annotations in print, PDF, Word and note search by @kumagallium in https://github.com/kumagallium/Graphium/pull/2284
+- Style chart marks like annotations and add them from the annotation toolbar by @kumagallium in https://github.com/kumagallium/Graphium/pull/2285
+- Add a scale bar to image annotations by @kumagallium in https://github.com/kumagallium/Graphium/pull/2286
+
 ## [v0.217.3](https://github.com/kumagallium/Graphium/compare/v0.217.2...v0.217.3) - 2026-12-10
 
 - fix(deps): bundle Node.js v22.24.0 (security) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2274
