@@ -3241,7 +3241,17 @@ Notes:
   panels (`config.panels`); the only series property it may change besides
   columns and style is the panel assignment that the split itself produces
   (series fill the panels in order), and any other `panelIndex` change is
-  refused. The change is an ordinary
+  refused. Annotations (`config.annotations`, data-coordinate text /
+  arrows / rectangles / ellipses) are not part of the figure type; the
+  model passes them as a separate `annotations` input on
+  `propose_chart_style` and `propose_new_chart`
+  (`sanitizeOfferedAnnotations`: the same gate as loading,
+  `parseChartAnnotations`, plus a report of dropped items that is
+  returned to the model). Like marks they replace the chart's current
+  annotations (`read_for_edit` lists the current ones; `[]` clears), and
+  `projectAllowed` accepts them, so apply and the new-chart check allow
+  only that. The card shows a count line with added / removed items.
+  The change is an ordinary
   proposal (`op: "chart"`, `before` / `after` being the block's
   `props.config`), shown as a list of what changes with column
   reassignments set apart, and applied, refused as stale, or undone
@@ -5836,7 +5846,7 @@ Tools:
 | `show_knowledge_graph` | draw the global graph with the app's own component: a third UI resource, `ui://graphium/knowledge-graph.html` (`src/mcp/apps/graph-app/main.tsx`, built with the app's Vite + React + Tailwind and inlined), renders `GlobalGraphView` in the compact mode the chat-beside graph uses, so the islands, island names, hover labels, marks and pulse are the app's. `graph_payload` returns `buildGlobalGraph` as is (`KnowledgeAppPayload`: all nodes, `scopeIds` from `collectFolderScopeIds` for `folder`, `insightsEnabled` from the feature-flags copy). Content islands need the app's embeddings (in the WebView's IndexedDB), so islands here are grouped by connection |
 | `graph_payload` | app-only: the graph view passes it the reference from a `show_*` result (`structuredContent.graphiumGraph` — the tool name and its arguments) and gets the graph data back, rebuilt from the vault (`buildGraphFromRef`) |
 | `graph_activity` | app-only (`_meta.ui.visibility: ["app"]`, never shown to the model): the graph view polls it for the activity events after a byte cursor, from 30 minutes before it opened (`notBefore`) |
-| `propose_chart` | suggest a chart for a note's tables (MCP Apps, `ui://graphium/chart.html`, `src/mcp/chart-offer.ts`). Takes `noteId`, `chartType` (line / scatter / bar / histogram / box) and `series` (`table` by its number in the note, columns by exact header; `groupColumn` for box). Only in-note table blocks; a wrong table or column returns the note's tables and columns so the model can retry. Writes nothing (`readOnlyHint: true`); `structuredContent.graphiumChart` carries `{ noteId, config }` for the view |
+| `propose_chart` | suggest a chart for a note's tables (MCP Apps, `ui://graphium/chart.html`, `src/mcp/chart-offer.ts`). Takes `noteId`, `chartType` (line / scatter / bar / histogram / box), optional `annotations` (data-coordinate text / arrows / rectangles / ellipses, up to 50, sanitized by the same gate as loading; dropped items are reported in the result and kept through the view's round trip) and `series` (`table` by its number in the note, columns by exact header; `groupColumn` for box). Only in-note table blocks; a wrong table or column returns the note's tables and columns so the model can retry. Writes nothing (`readOnlyHint: true`); `structuredContent.graphiumChart` carries `{ noteId, config }` for the view |
 | `chart_preview` | app-only: the chart view passes it that reference and gets the note's tables (headers and up to 5,000 rows each) and the normalised config. The view is `src/mcp/apps/chart-app/main.tsx`, built like the knowledge graph (Vite, inlined), and draws with the app's `ChartPreview`, so it looks like the note's chart; the user can switch the chart type and X / Y columns there |
 | `chart_offer_submit` | app-only: when the user presses **Send to Graphium** in the view, puts the chart in the inbox as `appdata/chart-offer-<id>.json` (`src/features/chart-offer/offer-file.ts`). The config is rebuilt from series references, columns and chart type only, checked against the note again, de-duplicated, and capped at 30 pending (14 days). It never touches the note: the desktop app lists offers in the Intake dialog (`useChartOffers`, polled like material offers) and applies one only when the user presses **Apply** on its card, which is the chat's new-chart proposal (`proposalFromChartOffer` → `EditProposalList` → `applyProposal`, validated by `validateNewChart`). `visibility: ["app"]` only hides it from the model in clients that honour MCP Apps; a client that lists it as an ordinary tool can let a steered model call it, so the gate is the user's **Apply**, as for `offer_material`. Writes are queued per process and the app lists at most 30 offers, since several MCP processes can write at once |
 

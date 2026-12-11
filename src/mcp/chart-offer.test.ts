@@ -92,7 +92,7 @@ describe("チャートの設定を作る", () => {
     expect(r.config).not.toContain("#ff0000");
     expect(JSON.parse(r.config).chartType).toBe("bar");
   });
-  it("画面から届いた設定の組み直しは新しいチャートの案なので、注釈（既存のチャートのもの）は持ち込まない・落ちない", () => {
+  it("画面から届いた設定の組み直しでも、消毒済みの注釈は落ちない", () => {
     const raw = JSON.stringify({
       chartType: "line",
       series: [{ sourceBlockId: "tbl-bake", xColumn: "time_min", yColumn: "height_mm" }],
@@ -101,7 +101,55 @@ describe("チャートの設定を作る", () => {
     const r = normalizeOfferedConfig(tables, raw);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.config).not.toContain("annotations");
+    expect(JSON.parse(r.config).annotations).toEqual([{ id: "a1", kind: "arrow", color: "blue", from: { x: 1, y: 2 }, to: { x: 3, y: 4 } }]);
+  });
+});
+
+describe("チャートの案の注釈（annotations）", () => {
+  const tables = noteTables(blocks);
+  const series = [{ table: 1, xColumn: "time_min", yColumn: "height_mm" }];
+  const peak = [
+    { kind: "text", at: { x: 10, y: 75 }, text: "peak" },
+    { kind: "arrow", from: { x: 9, y: 74 }, to: { x: 10, y: 71 } },
+  ];
+
+  it("注釈を消毒して、系列を組み直したあとの設定に入れる", () => {
+    const r = buildChartConfig(tables, { series, annotations: peak });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const c = JSON.parse(r.config);
+    expect(c.series).toHaveLength(1);
+    expect(c.annotations.map((a: { kind: string }) => a.kind)).toEqual(["text", "arrow"]);
+    expect(r.notes).toBeUndefined();
+    // 画面の往復（chart_preview・chart_offer_submit が通す組み直し）でも残る
+    const again = normalizeOfferedConfig(tables, r.config);
+    expect(again.ok && JSON.parse(again.config).annotations).toHaveLength(2);
+  });
+
+  it("読めない要素・未知の項目は落として notes で返す。配列でなければ断る。注釈なしは従来どおり", () => {
+    const r = buildChartConfig(tables, { series, annotations: [...peak, { kind: "star" }, { kind: "text", at: { x: 1, y: 1 }, text: "t", glow: 1 }] });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(JSON.parse(r.config).annotations).toHaveLength(3);
+    expect(r.notes!.join(" ")).toContain("annotations[2] was dropped");
+    expect(r.notes!.join(" ")).toContain("glow");
+    expect(buildChartConfig(tables, { series, annotations: "oops" }).ok).toBe(false);
+    const none = buildChartConfig(tables, { series });
+    expect(none.ok && "annotations" in JSON.parse(none.config)).toBe(false);
+    expect(none.ok && none.notes).toBeUndefined();
+  });
+
+  it("上限（50 件）を超える案は断る", () => {
+    const many = Array.from({ length: 51 }, () => peak[0]);
+    const r = buildChartConfig(tables, { series, annotations: many });
+    expect(r.ok).toBe(false);
+  });
+
+  it("受け取り待ちの大きさの上限を超える設定は送れる前に断る", () => {
+    const longText = "あ".repeat(500);
+    const many = Array.from({ length: 50 }, () => ({ kind: "text", at: { x: { cat: "c".repeat(200), off: 0 }, y: 1 }, text: longText }));
+    const r = buildChartConfig(tables, { series, annotations: many });
+    expect(r.ok).toBe(false);
   });
 });
 

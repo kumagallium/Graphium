@@ -5,6 +5,49 @@
 
 import { tool, jsonSchema } from "ai";
 
+/**
+ * チャートの注釈（データ座標の文字・矢印・四角・円）の説明。propose_chart_style と propose_new_chart で共通。
+ * 形の規則は src/blocks/chart/chart-annotations.ts（読み込みの関所）と揃える
+ */
+const CHART_ANNOTATIONS_GUIDE =
+  "Annotations (text, arrows, rectangles, ellipses written on the chart at data positions): pass `annotations`, an array of up to 50 items. " +
+  "Read the table's values first (read_for_edit on the table) and take coordinates from them (for example the X and Y of a peak); never guess positions. " +
+  "Coordinates are DATA values, not pixels: a point is { x, y }; y is read on the left Y axis. On a number or time axis x is a number (a time axis uses milliseconds since 1970); " +
+  "on a category axis x is { cat: \"the category name exactly as in the table\", off } where off is -0.5 to 0.5 (0 = center of that category's slot). " +
+  "Items: { kind: \"text\", at: point, text, size?: s|m|l, box?: white|black }; { kind: \"arrow\", from: point, to: point (the tip), head?: both|none, weight?: thin|bold, dash?: dashed }; " +
+  "{ kind: \"rect\" or \"ellipse\", from: point, to: point (opposite corners), fill?: tint|solid, weight?, dash? }. " +
+  "Common to all: color? (vermillion (default), orange, blue, green, black, white), panelIndex? (0-based panel, omit for the first), id? (optional). " +
+  "Keep text short (a label, a few words; at most 500 characters). Items that cannot be read are dropped and reported back to you. " +
+  "Example, label a peak at x=26.6, y=1520 with an arrow: [{ kind: \"text\", at: { x: 27.4, y: 1580 }, text: \"(111)\", color: \"vermillion\" }, " +
+  "{ kind: \"arrow\", from: { x: 27.2, y: 1570 }, to: { x: 26.6, y: 1525 }, color: \"vermillion\" }]. ";
+
+/** 注釈の入力の JSON スキーマ（形は説明文に書く。読めない項目は道具の中で落として AI に返す） */
+const CHART_ANNOTATIONS_SCHEMA = {
+  type: "array",
+  maxItems: 50,
+  description: "Annotations at data positions; see the tool description for the shape. Replaces all current annotations when given",
+  items: {
+    type: "object",
+    properties: {
+      kind: { type: "string", enum: ["text", "arrow", "rect", "ellipse"] },
+      id: { type: "string", maxLength: 100 },
+      color: { type: "string", enum: ["vermillion", "orange", "blue", "green", "black", "white"] },
+      panelIndex: { type: "integer", minimum: 0, maximum: 15 },
+      at: { type: "object", description: "text: { x, y } in data values; x is { cat, off } on a category axis" },
+      from: { type: "object", description: "arrow / rect / ellipse: start or first corner { x, y }" },
+      to: { type: "object", description: "arrow / rect / ellipse: tip or opposite corner { x, y }" },
+      text: { type: "string", maxLength: 500 },
+      size: { type: "string", enum: ["s", "m", "l"] },
+      box: { type: "string", enum: ["white", "black"] },
+      fill: { type: "string", enum: ["tint", "solid"] },
+      weight: { type: "string", enum: ["thin", "bold"] },
+      dash: { type: "string", enum: ["dashed"] },
+      head: { type: "string", enum: ["both", "none"] },
+    },
+    required: ["kind"],
+  },
+} as const;
+
 /** クライアントが実行できる道具の固定定義（名前で opt-in。未知の名前は無視） */
 export const CLIENT_TOOL_DEFS: Record<string, { description: string; inputSchema: Record<string, unknown> }> = {
   search_my_knowledge: {
@@ -164,6 +207,8 @@ export const CLIENT_TOOL_DEFS: Record<string, { description: string; inputSchema
       "a straight-line fit with its equation and R² (calibration line, trend line) → seriesStyle.fit = \"linear\" (or that series' perSeries item); " +
       "a threshold, limit or event line → config.marks [{ kind: \"y-line\" or \"x-line\", value, label }]; a shaded range → config.marks [{ kind: \"y-band\" or \"x-band\", value, to, label }] " +
       "(values are axis values as strings; marks replace the chart's current marks, so keep the ones the user did not ask to remove; [] removes all); " +
+      "labels, arrows, boxes or circles pointing at data (a peak, a region, an outlier) → `annotations`, which replace the chart's current annotations " +
+      "(read_for_edit lists them; send the full list including the ones to keep; [] removes all). " + CHART_ANNOTATIONS_GUIDE +
       "a box plot (spread of values, median and quartiles, one box per series) → config.chartType = \"box\"; one box per value of another column (per condition, per sample) → series [{ index, groupColumn }] (an empty groupColumn removes it; X is not used by box plots); " +
       "use another column for X or Y → series [{ index, xColumn or yColumn }]. Never tell the user to reorder or edit the table to get these. " +
       "Express the look as a chart figure type: `config` can set chartType " +
@@ -198,6 +243,7 @@ export const CLIENT_TOOL_DEFS: Record<string, { description: string; inputSchema
             perSeries: { type: "array", maxItems: 8, items: { type: "object" } },
           },
         },
+        annotations: CHART_ANNOTATIONS_SCHEMA,
         series: {
           type: "array",
           maxItems: 12,
@@ -235,6 +281,7 @@ export const CLIENT_TOOL_DEFS: Record<string, { description: string; inputSchema
       "a second Y axis → perSeries item { axis: \"right\" }; a fitted straight line → seriesStyle.fit = \"linear\"; " +
       "a box plot → config.chartType = \"box\" (yColumn holds the values; add groupColumn for one box per condition, xColumn is not used but still required); " +
       "threshold lines and shaded ranges → config.marks, as in propose_chart_style. " +
+      "To label or point at data on the new chart, pass `annotations`. " + CHART_ANNOTATIONS_GUIDE +
       "When series have very different Y scales (counts in the thousands and relative values up to 100), never draw them on one Y axis: " +
       "use panels, or put one on the right axis. " +
       "The chart is placed right after the first series' table unless `after` names another block. " +
@@ -271,6 +318,7 @@ export const CLIENT_TOOL_DEFS: Record<string, { description: string; inputSchema
             perSeries: { type: "array", maxItems: 8, items: { type: "object" } },
           },
         },
+        annotations: CHART_ANNOTATIONS_SCHEMA,
         after: { type: "string", description: "Optional handle of the block to place the chart after" },
         reason: { type: "string", maxLength: 300, description: "One or two sentences on why, in the user's language" },
       },

@@ -26,10 +26,12 @@ import {
   registerAppTool,
 } from "@modelcontextprotocol/ext-apps/server";
 
+import { OFFERED_ANNOTATIONS_MAX, sanitizeOfferedAnnotations } from "../blocks/chart/chart-annotations";
 import { DEFAULT_CHART_CONFIG, parseChartBlockConfig, serializeChartBlockConfig } from "../blocks/chart/chart-config";
 import type { ChartSeriesConfig } from "../blocks/chart/chart-config";
 import { readTableData, type ChartType, type TableData } from "../blocks/chart/chart-data";
 import {
+  CHART_OFFER_MAX_CONFIG_CHARS,
   CHART_OFFER_MAX_PENDING,
   CHART_OFFER_PREFIX,
   chartOfferKey,
@@ -57,6 +59,8 @@ export const CHART_REF_KEY = "graphiumChart";
 const CHART_TYPES = ["line", "scatter", "bar", "histogram", "box"] as const satisfies readonly ChartType[];
 /** 1 つの案の系列の上限（チャットの新しいチャートの案と同じ） */
 const MAX_SERIES = 8;
+/** 1 つの案の注釈の上限（受け取り待ちのファイルの大きさの上限 CHART_OFFER_MAX_CONFIG_CHARS に収まる数） */
+const MAX_ANNOTATIONS = OFFERED_ANNOTATIONS_MAX;
 /** 画面に渡す表 1 つの行の上限（図は描くときに間引くので、これで足りる） */
 const PREVIEW_MAX_ROWS = 5000;
 /** 画面に渡す表の数・列の数・セルの文字数の上限（応答を大きくしすぎない） */
@@ -113,8 +117,8 @@ export type ChartSeriesInput = { table: string | number; xColumn?: string; yColu
  */
 export function buildChartConfig(
   tables: NoteTable[],
-  input: { chartType?: string; series: ChartSeriesInput[] },
-): { ok: true; config: string; tableBlockId: string } | { ok: false; error: string } {
+  input: { chartType?: string; series: ChartSeriesInput[]; annotations?: unknown },
+): { ok: true; config: string; tableBlockId: string; notes?: string[] } | { ok: false; error: string } {
   const chartType = (input.chartType ?? "line") as ChartType;
   if (!(CHART_TYPES as readonly string[]).includes(chartType)) {
     return { ok: false, error: `chartType は ${CHART_TYPES.join(" / ")} のどれかです。` };
@@ -146,10 +150,22 @@ export function buildChartConfig(
       ...(chartType === "box" && s.groupColumn ? { groupColumn: s.groupColumn } : {}),
     });
   }
+  // 注釈（任意）は系列を組み直したあとで足す。信頼しない入力なので消毒し、落ちたものは notes で返す
+  let annotations: unknown[] = [];
+  let notes: string[] = [];
+  if (input.annotations !== undefined && input.annotations !== null) {
+    const r = sanitizeOfferedAnnotations(input.annotations);
+    if (!r.ok) return { ok: false, error: r.error };
+    if (r.annotations.length > MAX_ANNOTATIONS) return { ok: false, error: `annotations は ${MAX_ANNOTATIONS} 件までです。` };
+    annotations = r.annotations;
+    notes = r.notes;
+  }
   const config = serializeChartBlockConfig(
-    parseChartBlockConfig(JSON.stringify({ ...DEFAULT_CHART_CONFIG, chartType, series })),
+    parseChartBlockConfig(JSON.stringify({ ...DEFAULT_CHART_CONFIG, chartType, series, ...(annotations.length > 0 ? { annotations } : {}) })),
   );
-  return { ok: true, config, tableBlockId: series[0].sourceBlockId };
+  // 受け取り待ちのファイルに収まらない大きさは、送れないので先に断る
+  if (config.length > CHART_OFFER_MAX_CONFIG_CHARS) return { ok: false, error: "annotations が大きすぎます。件数か文字を減らしてください。" };
+  return { ok: true, config, tableBlockId: series[0].sourceBlockId, ...(notes.length > 0 ? { notes } : {}) };
 }
 
 /**
@@ -174,6 +190,8 @@ export function normalizeOfferedConfig(
       yColumn: s.yColumn,
       ...(s.groupColumn ? { groupColumn: s.groupColumn } : {}),
     })),
+    // 注釈は消毒済みの形（読み込みの関所を通った値）のまま通す。画面は図の型と列だけを選び直すので、注釈には触れない
+    ...(parsed.annotations && parsed.annotations.length > 0 ? { annotations: parsed.annotations } : {}),
   });
 }
 
@@ -287,6 +305,19 @@ function guarded(body: string, isError = false): CallToolResult {
   };
 }
 
+/** annotations の説明（形の規則は blocks/chart/chart-annotations.ts の読み込みの関所と揃える） */
+const ANNOTATIONS_DESCRIPTION =
+  "任意。データの位置に付ける注釈（文字・矢印・四角・円）。最大 " + MAX_ANNOTATIONS + " 件。" +
+  "座標はピクセルではなくデータの値。先に get_note で表の値を読み、ピークなどの座標をそこから決める（推測しない）。" +
+  "点は { x, y }（y は左の Y 軸の値）。数値・時間の軸では x は数値（時間はミリ秒）、項目の軸では x は { cat: 項目名（表のとおり）, off: -0.5〜0.5（0 が項目の帯の中央） }。" +
+  "形: { kind: 'text', at: 点, text: 短い文字（数語。500 字まで）, size?: s|m|l, box?: white|black } / " +
+  "{ kind: 'arrow', from: 点, to: 点（矢の先）, head?: both|none, weight?: thin|bold, dash?: 'dashed' } / " +
+  "{ kind: 'rect' か 'ellipse', from: 点, to: 点（対角）, fill?: tint|solid, weight?, dash? }。" +
+  "共通: color?（vermillion（既定）, orange, blue, green, black, white の 6 色の名前）, panelIndex?（0 起点の枠。省略は最初の枠）。" +
+  "読めない要素・未知の項目は落とされ、結果にそのことが返る。" +
+  "例（x=26.6, y=1520 のピークにラベルと矢印）: " +
+  "[{kind:'text',at:{x:27.4,y:1580},text:'(111)'},{kind:'arrow',from:{x:27.2,y:1570},to:{x:26.6,y:1525}}]";
+
 export function registerChartOfferTools(server: McpServer, ctx: ToolContext = {}): void {
   const root = () => resolveGraphiumRoot();
 
@@ -319,7 +350,8 @@ export function registerChartOfferTools(server: McpServer, ctx: ToolContext = {}
         "利用者が Graphium で確かめて反映したときだけノートに入る。" +
         "表は table に番号（get_note で上から何番目の表か。1 から）で指定し、列は表の見出しをそのまま書く。" +
         "表や列が違うときは、ノートの表と列の一覧が返るので選び直す。描けるのはノートの中の表だけ（データ表・ほかのノートは不可）。" +
-        "見た目の細かな設定（軸名・色・凡例）は指定しない。利用者が反映したあとノートで整える。",
+        "見た目の細かな設定（軸名・色・凡例）は指定しない。利用者が反映したあとノートで整える。" +
+        "ピークや外れ値などを指すラベル・矢印・四角・円は annotations で足せる（座標は表の値から決める）。",
       inputSchema: {
         noteId: z.string().describe("チャートを足すノートの ID（search_notes の結果に含まれる）"),
         chartType: z
@@ -338,6 +370,7 @@ export function registerChartOfferTools(server: McpServer, ctx: ToolContext = {}
           .min(1)
           .max(MAX_SERIES)
           .describe("描く系列（表と列）。別の表から取ってもよい"),
+        annotations: z.array(z.record(z.string(), z.unknown())).max(MAX_ANNOTATIONS).optional().describe(ANNOTATIONS_DESCRIPTION),
       },
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       _meta: CHART_VIEW_TOOL_META,
@@ -355,7 +388,10 @@ export function registerChartOfferTools(server: McpServer, ctx: ToolContext = {}
         ...guarded(
           `ノート「${note.title}」のチャートの案を画面に出しました。まだノートには入っていません。` +
             "利用者が画面で確かめて「Graphium に送る」を押し、Graphium の「取り込み」で反映したときにノートに入ります。" +
-            "画面が出ないクライアントでは、利用者に Graphium のチャットで頼んでもらってください。",
+            "画面が出ないクライアントでは、利用者に Graphium のチャットで頼んでもらってください。" +
+            (built.notes && built.notes.length > 0
+              ? ` 注釈のうち落とした要素があります（直して出し直せます）: ${built.notes.join("; ")}`
+              : ""),
         ),
         structuredContent: { [CHART_REF_KEY]: { noteId: input.noteId, config: built.config } },
       };
