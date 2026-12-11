@@ -609,7 +609,7 @@ export const en: Record<string, string> = {
   "slash.columns": "Columns",
   "slash.columnsSub": "Place blocks side by side in two columns",
   "slash.calc": "Calculation",
-  "slash.calcSub": "Live calculations with variables and units",
+  "slash.calcSub": "A few lines of live math with units, tied to tables",
   "calc.label": "Calculation",
   "calc.placeholder": "e.g. target = 5 g",
   "calc.clickToCopy": "Click to copy",
@@ -5889,7 +5889,7 @@ export const en: Record<string, string> = {
 
   // ── Python block ──
   "slash.python": "Python",
-  "slash.pythonSub": "Write Python and run it in an isolated frame when you press Run",
+  "slash.pythonSub": "Scripts, libraries and charts. Runs in an isolated frame when you press Run",
   "python.run": "Run",
   "python.stop": "Stop",
   "python.insertExample": "Insert an example",

@@ -184,7 +184,7 @@ Typing `/` shows the standard blocks and Graphium's own items in one list. Every
 
 | Item | Description |
 |---|---|
-| **Calculation** <Badge type="tip" text="Added in v0.35.0 (2026-08-13)" /> | "Live calculations with variables and units" — see [Calculations](#calculations) |
+| **Calculation** <Badge type="tip" text="Added in v0.35.0 (2026-08-13)" /> | "A few lines of live math with units, tied to tables" — see [Calculations](#calculations) |
 | **Chart** | "Visualize a table in this note" — see [Date/time columns and charts](#the-time-series-table-and-charts) |
 | **Template** | "Insert an official, personal or team template" |
 | **Callout** | "Insert a note box with an icon" |
@@ -195,6 +195,7 @@ Typing `/` shows the standard blocks and Graphium's own items in one list. Every
 | **Custom block** <Badge type="tip" text="Added in v0.183.0 (2026-12-02)" /> | "Place your own HTML, or a connected tool's panel, in the note" — see [Custom blocks](#tool-panels) |
 | **Diagram (Mermaid)** <Badge type="tip" text="Added in v0.186.0 (2026-12-03)" /> | "Draw a flowchart or sequence diagram from text" — see [Diagrams](#diagrams) |
 | **HTML preview** <Badge type="tip" text="Added in v0.188.0 (2026-12-03)" /> | "Show HTML as code and run it in an isolated frame when you press Run" — see [HTML preview](#html-preview) |
+| **Python** <Badge type="tip" text="Added in v0.213.0 (2026-12-09)" /> | "Scripts, libraries and charts. Runs in an isolated frame when you press Run" — see [Python](#python) |
 
 ### Media
 
@@ -264,6 +265,8 @@ The note stores both the expressions and the values they produced. That matters 
 ![A calculation block: expressions on the left, live results on the right](/screenshots/calc-block.png)
 
 A result can also become a column of a data table — see [adding a computed column](#adding-a-computed-column).
+
+For steps, loops, curve fitting, libraries or a figure, use a [Python block](#python) instead; the table at the end of that section compares the two.
 
 ### Finding a function <Badge type="tip" text="Added in v0.88.6 (2026-10-14)" /> {#finding-a-function}
 
@@ -527,6 +530,70 @@ AI answers sometimes come with a small screen written in HTML: a unit converter,
 - The **web version** (Graphium in a browser) cannot run them either, unless you run Graphium's server yourself: "Could not reach the isolated page, so this HTML is not run here."
 - A screen that loops forever can make the app stop responding. If that happens, quit and reopen the app (or reload the browser tab). This is why HTML runs only when you press the button
 :::
+
+## Python <Badge type="tip" text="Added in v0.213.0 (2026-12-09)" /> {#python}
+
+A Python block keeps a piece of Python in the note and runs it when you press **Run**: averaging measurements, fitting a curve, drawing a figure. It is for work that needs steps or a library; a few lines of arithmetic with units are quicker in a [Calculation](#calculations) block (see [Python or Calculation](#python-or-calculation)).
+
+![A Python block: code that averages dough heights from three bowls with numpy, the printed result, and a matplotlib line of height against proofing time](/screenshots/note-python-block.png)
+
+### Writing and running
+
+- Type `/` and choose **Python**. The new block opens with a box for the code (**Insert an example** puts in a sample to start from). Code up to 204,800 (200 × 1,024) characters can be run
+- **The first time, press Enable Python** (it downloads about 13 MB). Until then **Run** is not available. Python is ready after that. When a Graphium update raises the version of Python it uses, it is downloaded again
+- **Nothing runs until you press Run.** Opening the note, including someone else's note in a shared folder, only shows the code and, if there is one, the last result; the code does not run. The code that runs is the code at the moment you pressed the button; editing while it runs does not change that run
+- **Stop** ends a run. A run that does not finish in 60 seconds, loading included, is stopped for you ("Stopped because it did not finish within 60 seconds.")
+- The output shows what the code printed, the value of the last line if it is an expression, and an error message if Python raised one. A figure drawn with matplotlib appears below the text, and `plt.show()` is not needed. Up to 8 figures are shown, and a figure larger than 2 MB, wider or taller than 4,096 px, or over 16 million pixels is not shown; text output is cut at about 200 KB
+- Every run starts Python afresh in a new frame, so variables do not carry over to the next run or to another block. A library is downloaded from the internet the first time a block uses it and kept in your data folder; after that it is read from there, with no download. A line in the block says what it is doing ("Loading Python…", "Loading libraries…", "Running…")
+
+### Which libraries you can use
+
+- Python itself and the packages that ship with Pyodide (the Python Graphium runs): for example numpy, pandas, scipy, matplotlib and scikit-learn. They load when the code imports them. A library is downloaded the first time code uses it (that first run needs an internet connection) and is kept after that
+- Packages from PyPI cannot be installed (`pip` and `micropip` do not work)
+- The code has no network and no files: it cannot read your folders, and it cannot read your notes or tables unless you paste the numbers into the code
+- Python blocks run in the **desktop app** (macOS and Windows) and in a **Graphium server you run yourself**. The public web version (Graphium in a browser, with no server of your own) cannot run them: "Could not reach the isolated page, so Python is not run here."
+
+### The result stays in the note <Badge type="tip" text="Added in v0.219.0 (2026-12-11)" /> {#python-kept-result}
+
+When a run ends, its result is kept in the note: the text, the figures and the date. Open the note later and the last result is still there, without running anything.
+
+![The kept result under a Python block: the line "Last run" with the date, Pyodide's version and the libraries the code imports, then "The code has changed (this result is from the previous code)", the printed text and the figure](/screenshots/note-python-kept-result.png)
+
+- A line above the result says when it ran, which version of Pyodide ran it and which libraries the code imported
+- **If you change the code, the result stays** and a line says "The code has changed (this result is from the previous code)". Change it back and the line goes away. Press **Run** again to replace the result
+- A run that ends in a Python error is kept too, with the error. A run you **Stop**, one that times out, and one that could not start do not replace the earlier result
+- **People you share the note with can read the result without Python.** Opening a shared note never runs the code; they see the kept result, and can run it themselves if their app can run Python (that result is not kept in their note)
+- In a note opened read-only (one received by sharing, or one saved by a newer version), the code can be run but the result is not kept; it is only shown on the spot
+- If a figure cannot be saved, the block says "Could not keep the result in the note". The result is shown, but it is not kept
+- The figures are saved as materials, like pasted images, so they appear in the materials list. When a re-run replaces the result, the figures of the earlier result that nothing else uses any more are hidden from the materials list (archived, not deleted). A figure used in another note or elsewhere in this one stays where it is. If you undo (⌘Z, Ctrl+Z on Windows) back to the earlier result, its figures still show
+- In an older version of the app, a note with a kept result opens read-only with the "saved by a newer version" banner (versions v0.195.0 to v0.218.x; see [Data structure](/data-structure)). Update to edit it. Versions before v0.195.0 do not have that guard, and remove the Python block if you edit and save the note there
+
+### Asking AI to write the code
+
+If you have set up an AI model ([AI setup](/ai-setup)), a **Ask AI** button appears in the block's header.
+
+1. Press **Ask AI**. The chat beside the note opens with a request already started: the conditions Python runs under and the block's current code. Nothing is sent until you press Send
+2. When the answer comes back, the code goes **into that block as a draft** with a small **AI draft** label. It shows the lines that differ from your current code
+3. Press **Use this** to take it, or **Discard** to throw it away. Until you choose, the note does not change, and a draft is not saved
+4. **Using a draft does not run it.** Press **Run** yourself when you have read it
+
+Taking a draft is recorded in the note's history as **Adopted AI draft**, with the name of the model that wrote it (from v0.219.0).
+
+You can also ask in the chat directly. A ```` ```python ```` block in an answer has a button, **Add to the note as a Python block** (in a chat with no note open, **Make a note with a Python block**). It is not run either.
+
+### How it is kept safe {#python-safety}
+
+The code runs in a frame that is kept apart from the rest of the app, inside Pyodide. It cannot reach your files, your notes or the app's data, and it cannot reach anything on the network. It runs only when you press **Run**. Python and its libraries are downloaded by Graphium itself from the official Pyodide distribution, checked against known hashes, and only after you press **Enable Python** (a library, the first time code uses it). For the protections in detail, see the Python block section of [ARCHITECTURE.md](https://github.com/kumagallium/Graphium/blob/main/docs/ARCHITECTURE.md), and [Security](/security) for the overall picture.
+
+### Python or Calculation {#python-or-calculation}
+
+| | [Calculation](#calculations) | Python |
+|---|---|---|
+| Good for | A few lines of arithmetic with units — a weighing, a dilution, a yield | Steps, loops, fitting, a library, a figure |
+| Updates | Live, as you type | When you press **Run** |
+| Units | Carried through the arithmetic (`5 g / 233.19 g/mol`) | Not built in: a number is a number |
+| Tables | Reads a table's column or cell and updates when it changes | Does not read the note: paste the numbers into the code |
+| Result | Values kept in the block | Text and figures kept in the note |
 
 ## Inserting media
 
