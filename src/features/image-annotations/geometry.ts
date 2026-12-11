@@ -229,7 +229,13 @@ export function sanitizeAnnotations(input: unknown): ImageAnnotation[] {
         const unit = normalizeScalebarUnit(r.unit);
         // 値・幅・単位が正しくないスケールバーは、棒の長さが決まらないので捨てる
         if (x === null || y === null || unit === null) continue;
-        if (!isValidScalebarNumber(r.value) || !isValidScalebarNumber(r.fieldWidth) || r.value > r.fieldWidth) continue;
+        if (
+          !isValidScalebarNumber(r.value) ||
+          !isValidScalebarNumber(r.fieldWidth) ||
+          r.value > r.fieldWidth ||
+          r.value / r.fieldWidth < MIN_SCALEBAR_RATIO
+        )
+          continue;
         const box = r.box === "white" || r.box === "black" ? r.box : undefined;
         const ratio = r.value / r.fieldWidth;
         out.push({
@@ -461,6 +467,13 @@ export function textBoxPx(
 export const SCALEBAR_UNITS: ScalebarUnit[] = ["nm", "µm", "mm", "cm", "m", "Å"];
 /** value・fieldWidth の上限 */
 export const MAX_SCALEBAR_VALUE = 1e9;
+/**
+ * 画像の幅・棒の長さの下限。どの単位でも実用上これより小さい値は無い。
+ * 極小の値（5e-324 など）は比率や対数の計算で 0・-Infinity に落ち、計算が終わらない・見えない棒になるので弾く
+ */
+export const MIN_SCALEBAR_VALUE = 1e-6;
+/** 棒の長さが画像の幅に占める比率の下限（これより短い棒は見えない） */
+export const MIN_SCALEBAR_RATIO = 1e-4;
 
 /** 単位の読み替え: "um"・ギリシャ文字の μ・オングストローム記号は許可リストの形へ。許可外は null */
 export function normalizeScalebarUnit(u: unknown): ScalebarUnit | null {
@@ -471,7 +484,7 @@ export function normalizeScalebarUnit(u: unknown): ScalebarUnit | null {
 
 /** 棒の長さ・画像の幅として正しい値か（有限の正の数・上限以内） */
 export function isValidScalebarNumber(v: unknown): v is number {
-  return typeof v === "number" && Number.isFinite(v) && v > 0 && v <= MAX_SCALEBAR_VALUE;
+  return typeof v === "number" && Number.isFinite(v) && v >= MIN_SCALEBAR_VALUE && v <= MAX_SCALEBAR_VALUE;
 }
 
 /** 棒の長さ（枠の幅に対する比率）= value / fieldWidth。不正な値は 0 */
@@ -520,9 +533,11 @@ export function scalebarLabel(a: { value: number; unit: ScalebarUnit }): string 
  * 不正な幅は 1。
  */
 export function niceScaleLength(fieldWidth: number): number {
-  if (!Number.isFinite(fieldWidth) || fieldWidth <= 0) return 1;
+  if (!isValidScalebarNumber(fieldWidth)) return 1;
   const target = fieldWidth * 0.2;
   const e0 = Math.floor(Math.log10(target));
+  // 下限で弾いているが、念のため: 指数が有限でなければループが終わらないので打ち切る
+  if (!Number.isFinite(e0)) return 1;
   const cands: number[] = [];
   for (let k = e0 - 2; k <= e0 + 2; k++) {
     for (const m of [1, 2, 5]) cands.push(Number((m * 10 ** k).toPrecision(12)));

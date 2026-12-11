@@ -176,3 +176,18 @@ describe("検索の索引", () => {
     expect(collectAnnotationText({ imageAnnotations: { b: [bar()] } })).toBeUndefined();
   });
 });
+
+describe("点検で直したところ（極小の値）", () => {
+  it("極小の画像の幅・棒は読み込みで捨て、提案の計算も終わる", async () => {
+    const { sanitizeAnnotations, niceScaleLength } = await import("./geometry");
+    const tiny = sanitizeAnnotations([
+      { kind: "scalebar", x: 0.1, y: 0.9, value: 5e-324, unit: "nm", fieldWidth: 5e-324, color: "black" },
+      { kind: "scalebar", x: 0.1, y: 0.9, value: 1e-300, unit: "nm", fieldWidth: 1e9, color: "black" },
+      { kind: "scalebar", x: 0.1, y: 0.9, value: 0.01, unit: "nm", fieldWidth: 1e3, color: "black" },
+    ]);
+    expect(tiny).toEqual([]);
+    expect(niceScaleLength(5e-324)).toBe(1);
+    expect(niceScaleLength(1e-323)).toBe(1);
+    expect(niceScaleLength(2.5)).toBeCloseTo(0.5);
+  });
+});
