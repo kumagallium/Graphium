@@ -81,6 +81,8 @@ export const PythonBlock = createReactBlockSpec(
       const aiDraft = usePythonDraft(props.editor, props.block.id);
       // 実行中の runId（止める・時間切れ・新しい実行で 0 / 別の値になる。古い実行の結果を書かないための印）
       const activeRunRef = useRef(0);
+      // 結果を受け取った（残す処理に入った）runId。同じ run の結果で 2 回は残さない
+      const finishedRunRef = useRef(0);
       // 残した結果（他人のノートから来うるので、検証に通ったものだけ）
       const rawOutput = (props.block.props as { output?: unknown }).output;
       const savedOutput = useMemo(() => parsePythonOutput(rawOutput), [rawOutput]);
@@ -309,7 +311,8 @@ export const PythonBlock = createReactBlockSpec(
                 }
                 onResult={(result) => {
                   // 実行中のこの枠の結果だけ受ける（止めた・時間切れ・別の実行の結果は捨てる）
-                  if (activeRunRef.current !== run.runId) return;
+                  if (activeRunRef.current !== run.runId || finishedRunRef.current === run.runId) return;
+                  finishedRunRef.current = run.runId;
                   void finishRun(run.runId, run.code, result);
                 }}
                 onProblem={(problem) => {

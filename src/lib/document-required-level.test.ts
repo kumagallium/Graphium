@@ -1,7 +1,7 @@
 // 要る段の計算（試作）。D-12 の案 a の下ごしらえ
 import { describe, expect, it } from "vitest";
 import { buildCorpus, docsOf } from "../test-support/relation-corpus/corpus";
-import { BASE_DOCUMENT_LEVEL, LEVEL_AFTER_GATE, LEVEL_7_FEATURES, level7FeaturesOf, level7FeaturesOfBlock, requiredDocumentLevel } from "./document-required-level";
+import { BASE_DOCUMENT_LEVEL, LEVEL_AFTER_GATE, LEVEL_8, LEVEL_7_FEATURES, level7FeaturesOf, level7FeaturesOfBlock, requiredDocumentLevel } from "./document-required-level";
 
 const para = (id: string) => ({ id, type: "paragraph", props: {}, content: [], children: [] });
 const docOf = (...blocks: unknown[]) => ({ version: 6, title: "t", pages: [{ id: "main", title: "t", blocks, labels: {}, provLinks: [], knowledgeLinks: [] }] });
@@ -36,8 +36,16 @@ describe("requiredDocumentLevel: v0.195.0 より後に足した形を含むノ�
     for (const [id, block] of cases) {
       // python.output は python ブロックの中の形なので、ブロックの種類（block.python）も数える
       expect(level7FeaturesOfBlock(block), id).toEqual(id === "python.output" ? ["block.python", id] : [id]);
-      expect(requiredDocumentLevel(docOf(para("a"), block)), id).toBe(LEVEL_AFTER_GATE);
+      // python.output だけが段 8（v0.214.0〜v0.218.x は output を知らないので、段 7 のままにしない）
+      expect(requiredDocumentLevel(docOf(para("a"), block)), id).toBe(id === "python.output" ? LEVEL_8 : LEVEL_AFTER_GATE);
     }
+  });
+
+  it("段は含む形のうち最も新しいもの。python ブロックだけなら 7、output があれば 8、output を消せば 7 に戻る", () => {
+    const py = (props: Record<string, unknown>) => ({ id: "py", type: "python", props, content: [], children: [] });
+    expect(requiredDocumentLevel(docOf(para("a"), py({ code: "x" })))).toBe(7);
+    expect(requiredDocumentLevel(docOf(py({ code: "x", output: "{}" }), chart({ chartType: "box" })))).toBe(8);
+    expect(requiredDocumentLevel(docOf(py({ code: "x", output: "" })))).toBe(7);
   });
 
   it("子のブロック・2 ページ目も歩く。形を消せば 6 に戻る（毎回、本文から計算）", () => {

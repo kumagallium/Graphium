@@ -337,3 +337,31 @@ export function importedPackageLabels(output: Pick<PythonOutput, "packages" | "i
     return v ? `${n} ${v}` : n;
   });
 }
+
+// ---- 残した結果が指す図の素材（共有・使用先の追跡で使う） ----
+
+/**
+ * props.output が指す図の素材の fileId（検証に通る output だけ。壊れた・知らない形は空）。
+ * 共有の blob 化・受け取りの素材化・素材一覧の使用先が、mcpApp の snapshotFileId と同じ扱いで使う
+ */
+export function pythonOutputImageIds(output: unknown): string[] {
+  const o = parsePythonOutput(output);
+  return o ? o.images.map((i) => i.fileId) : [];
+}
+
+/**
+ * props.output の図の fileId を map で置き換えた JSON 文字列を返す（共有で `shared-blob:<hash>` に、受け取りで手元の fileId に）。
+ * 検証に通らない output・置き換える図が無いときは、受け取った値をそのまま返す
+ */
+export function mapPythonOutputImageIds(output: unknown, map: (fileId: string) => string | undefined): unknown {
+  const o = parsePythonOutput(output);
+  if (!o) return output;
+  let changed = false;
+  const images = o.images.map((i) => {
+    const next = map(i.fileId);
+    if (next === undefined || next === i.fileId) return i;
+    changed = true;
+    return { ...i, fileId: next };
+  });
+  return changed ? stringifyPythonOutput({ ...o, images }) : output;
+}

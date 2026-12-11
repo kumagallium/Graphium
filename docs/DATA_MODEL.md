@@ -343,14 +343,15 @@ load time.
 | **5** | Inline-type labels (`material`, `tool`, `attribute`, `output`) moved from block-level labels to inline text styles (`inlineMaterial` etc., value = `entityId`). The `page.highlights[]` field was not adopted as the store and is no longer written. `LabelStore` is heading-only (`procedure` / `plan` / `result` / `free.*`), with **table blocks** as the one entity-label exception — see §2.3 (structured tables). |
 | **6** | Procedures become `step` blocks. Each `procedure`-labelled heading is converted into a `step` block that **keeps the heading's id** and takes the heading's scope (following blocks up to the next same-or-higher heading, recursively for nested procedures) as its children — so `activity_<id>`, `informed_by` links and block anchors all survive and the generated graph is unchanged. `plan` / `result` labels are stripped (phase was withdrawn; pre-v6 graphs may contain `_plan` nodes that no longer regenerate). Free-form tags are left as inert data. |
 | **7** | Same shape as 6; no migration. Written only for a note that contains something added after v0.195.0 (the release that brought the version gate), so that builds from v0.195.0 on open it read-only instead of dropping it. See §8, "Version 7". |
+| **8** | Same shape as 7; no migration. Written only for a note that contains something added in v0.219.0 (the `output` of a `python` block). Builds from v0.214.0 to v0.218.x know version 7 but not this, so they open a version 8 note read-only. See §8, "Version 8". |
 
 A note created by deriving a whole note (or a saved version) copies the
 source's content as it is, so it also inherits the source's `version` (1 if the
 source has none) instead of a fixed number. The next load then applies exactly
 the migration steps the copied shape needs.
 
-Loaders accept any prior version and migrate forward. Saving writes 6, or 7
-when the note contains one of the things listed in §8, "Version 7"; the number
+Loaders accept any prior version and migrate forward. Saving writes 6, 7 or 8
+when the note contains one of the things listed in §8, "Version 7" or "Version 8" (the highest one found); the number
 is worked out from the content on every save, so removing those things takes
 the note back to 6. The one exception: a `version` above the newest the
 build can write (`MAX_DOCUMENT_VERSION`) is kept as it is, so that a newer build does not take the note
@@ -2534,7 +2535,19 @@ deduplicated by content and listed among the materials) and `images[].fileId` po
 512 K characters) or an unknown `v` makes the whole value unreadable, and nothing is shown. The block shows the
 kept result when no run is in progress, with a line "Last run <time> · Pyodide <version> · numpy <version> …" (the packages the code imports directly, from `imported`; dependencies are not shown), and adds
 "The code has changed" when the SHA-256 of the current code differs from `codeSha256`. A build that does not
-know `output` drops it on load (see §8).
+know `output` drops it on load; a note that has one is version 8 (see §8, "Version 8").
+
+Trust: `output` is a record the app wrote on the author's device. It carries no signature and is not verified, so
+it can be edited like the note body (anyone who can edit the note, or who made the shared copy, can write any
+`output`), and a reader cannot tell it from a result of a real run. Within it, `ranAt`, `codeSha256` and `runtime` are
+made by the parent (the app), but `packages`, `imported` and the output text (`stdout`, `stderr`, `repr`, `error`)
+and the figures are reported by the code running in the isolated frame, so that code can write anything there
+(for example a package version that was not loaded). Show it as "what the author's run reported", never as proof.
+
+In a shared copy (§7.1) the `fileId`s inside `output.images` become `shared-blob:<hash>` like `snapshotFileId` of an
+`mcpApp` block (the figures travel as blobs and are saved again as materials on the receiver's side). The media index counts
+the local `fileId`s in `usedIn` (it reads `output` through the same validation), and the relation extractor
+reports them as site `block.python.output.image` (type `embedsMedia`); a `shared-blob:` value is not counted.
 
 ### 2.12 Page break block (`pageBreak`)
 
@@ -6350,7 +6363,6 @@ not enough on its own.
 | v0.199.2 | an `mcpApp` block with a non-empty `aiFill` | the record that AI filled in the input |
 | v0.212.1 | an `mcpApp` block with a non-empty `htmlTables` | which of the note's tables are passed to the HTML |
 | v0.213.0 | a `python` block (any) | the whole block (an older build does not know the type) |
-| the release after v0.218.0 | a `python` block with a non-empty `output` | the kept run result (text and the references to its figures) |
 | v0.214.2 | a `pageBreak` block (any) | the page break (an older build does not know the type) |
 | v0.197.0 | a `chart` block whose `config` has `chartType: "box"` | the box plot is read as a line chart and saved as one |
 | v0.198.2 | a `chart` block whose `config.series[]` has a non-empty `groupColumn` | the column the boxes are grouped by |
@@ -6410,8 +6422,21 @@ When something new is added to what a note can store, add it to the table in
 raise the number again). `src/blocks/unknown-block-types.test.ts` fails when a
 block type is added, and `src/blocks/block-props.snapshot.test.ts` fails when a
 block's props (names, defaults, allowed values) or the chart types change, as a
-reminder. Going to 8 also needs `stampDocumentVersion`, which now chooses only
-between 6 and 7, to be reworked.
+reminder. Each entry of that table carries its `level`; the note's number is the highest level of what it contains.
+
+### Version 8
+
+Version 8 is the same idea one step later. Builds from v0.214.0 to v0.218.x know
+the `python` block and version 7, so a note with a kept run result written as 7 would open for editing
+there and lose the result on save. A note that contains the following is therefore written as 8
+(`level: 8` in `src/lib/document-required-level.ts`; `MAX_DOCUMENT_VERSION` is 8) and those builds open it read-only:
+
+| Added in | What makes a note version 8 | What an older build would lose |
+|---|---|---|
+| v0.219.0 | a `python` block with a non-empty `output` | the kept run result (text and the references to its figures) |
+
+Removing the last of these takes the note back to 7 (if it still has a `python` block or another version 7 form) or 6.
+The rest of the rules in "Version 7" apply unchanged (personal templates use record version 2 for both).
 
 ### Blocks a build does not know
 

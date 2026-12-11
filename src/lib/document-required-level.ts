@@ -15,25 +15,29 @@
 
 /** v0.195.0 の時点の形（関所が入った版） */
 export const BASE_DOCUMENT_LEVEL = 6;
-/** v0.195.0 より後・この版までに足した形 */
+/** v0.195.0 より後・段 8 より前に足した形 */
 export const LEVEL_AFTER_GATE = 7;
+/** v0.219.0 で足した形（python.output）。v0.214.0〜v0.218.x は段 7 を知っているが、これは知らないので別の段にする */
+export const LEVEL_8 = 8;
+/** このアプリが書く、いちばん新しい段（MAX_DOCUMENT_VERSION の元） */
+export const LATEST_DOCUMENT_LEVEL = LEVEL_8;
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
 const nonEmpty = (v: unknown): boolean => typeof v === "string" && v !== "";
 
-/** 段 7 の形（足した版・何が消えるか）。PR と DATA_MODEL の表の元 */
+/** 段 7・段 8 の形（足した版・段・何が消えるか）。PR と DATA_MODEL の表の元。名前は段 7 のときのまま */
 export const LEVEL_7_FEATURES = [
-  { id: "mcpApp.source=html", since: "v0.203.0", loss: "自作の HTML のブロックが空の枠になる" },
-  { id: "mcpApp.htmlFileId", since: "v0.203.0", loss: "HTML の実体への参照が失われる" },
-  { id: "mcpApp.htmlSha256", since: "v0.203.0", loss: "素材の書き換えの検知ができなくなる" },
-  { id: "mcpApp.aiFill", since: "v0.199.2", loss: "「AI に頼む」で入力を埋めた記録が消える" },
-  { id: "mcpApp.htmlTables", since: "v0.212.1", loss: "自作の HTML に渡す表の選びが消える" },
-  { id: "block.python", since: "v0.213.0", loss: "Python のブロックが丸ごと消える（古い版は種類を知らない）" },
-  { id: "python.output", since: "v0.218.0 の次", loss: "Python ブロックに残した実行結果（出力・図の参照）が消える" },
-  { id: "block.pageBreak", since: "v0.214.2", loss: "改ページが消える（古い版は種類を知らない）" },
-  { id: "chart.chartType=box", since: "v0.197.0", loss: "箱ひげ図が折れ線に読み替えられ、保存で種類が消える" },
-  { id: "chart.series.groupColumn", since: "v0.198.2", loss: "箱を分ける列の指定が消える" },
+  { id: "mcpApp.source=html", since: "v0.203.0", level: 7, loss: "自作の HTML のブロックが空の枠になる" },
+  { id: "mcpApp.htmlFileId", since: "v0.203.0", level: 7, loss: "HTML の実体への参照が失われる" },
+  { id: "mcpApp.htmlSha256", since: "v0.203.0", level: 7, loss: "素材の書き換えの検知ができなくなる" },
+  { id: "mcpApp.aiFill", since: "v0.199.2", level: 7, loss: "「AI に頼む」で入力を埋めた記録が消える" },
+  { id: "mcpApp.htmlTables", since: "v0.212.1", level: 7, loss: "自作の HTML に渡す表の選びが消える" },
+  { id: "block.python", since: "v0.213.0", level: 7, loss: "Python のブロックが丸ごと消える（古い版は種類を知らない）" },
+  { id: "python.output", since: "v0.219.0", level: 8, loss: "Python ブロックに残した実行結果（出力・図の参照）が消える" },
+  { id: "block.pageBreak", since: "v0.214.2", level: 7, loss: "改ページが消える（古い版は種類を知らない）" },
+  { id: "chart.chartType=box", since: "v0.197.0", level: 7, loss: "箱ひげ図が折れ線に読み替えられ、保存で種類が消える" },
+  { id: "chart.series.groupColumn", since: "v0.198.2", level: 7, loss: "箱を分ける列の指定が消える" },
 ] as const;
 export type Level7FeatureId = (typeof LEVEL_7_FEATURES)[number]["id"];
 
@@ -100,5 +104,7 @@ export function level7FeaturesOf(doc: unknown): Level7FeatureId[] {
 
 /** この文書を安全に書き換えるのに要る段（毎回、本文から計算する。形を消せば 6 に戻る） */
 export function requiredDocumentLevel(doc: unknown): number {
-  return level7FeaturesOf(doc).length > 0 ? LEVEL_AFTER_GATE : BASE_DOCUMENT_LEVEL;
+  // 含む形のうち、いちばん新しい段（段 7 の形だけなら 7、段 8 の形があれば 8）
+  const levels = level7FeaturesOf(doc).map((id) => LEVEL_7_FEATURES.find((f) => f.id === id)?.level ?? LEVEL_AFTER_GATE);
+  return levels.length > 0 ? Math.max(...levels) : BASE_DOCUMENT_LEVEL;
 }

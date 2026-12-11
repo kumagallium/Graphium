@@ -298,3 +298,42 @@ describe("rewriteMcpAppFileIds", () => {
     expect(rewriteMcpAppFileIds(d, new Map())).toBe(d);
   });
 });
+
+describe("autoUploadMediaBlobs（Python ブロックの結果の図）", () => {
+  const pyOut = (...ids: string[]) => JSON.stringify({ v: 1, ranAt: "2026-12-11T00:00:00.000Z", codeSha256: "a".repeat(64), runtime: "pyodide 314.0.8", packages: [], stdout: "", stderr: "", repr: "", error: "", images: ids.map((fileId) => ({ fileId, width: 10, height: 10 })) });
+  const py = (output: string) => ({ id: "py", type: "python", props: { code: "x", output }, children: [] });
+  const fakeBlob = (): BlobStorageProvider => ({
+    kind: "fake",
+    put: async (bytes) => ({ provider: "fake", uri: `fake://h-${bytes[0]}`, hash: `sha256:h-${bytes[0]}`, size: bytes.length }) satisfies BlobRef,
+    get: async () => new Uint8Array(),
+    url: async () => "",
+    verifyHash: async () => true,
+  });
+
+  it("output が指す図を blob にして、共有の写しの output の fileId だけを shared-blob: に書き換える（元の doc は変えない）", async () => {
+    const d = doc([py(pyOut("F1", "F2"))]);
+    const bytes: Record<string, Uint8Array> = { F1: new Uint8Array([1]), F2: new Uint8Array([2]) };
+    const r = await autoUploadMediaBlobs(d, { extractFileId: fakeExtract, fetchBytes: async (id) => bytes[id], blobProvider: fakeBlob() });
+    const out = JSON.parse(r.doc.pages[0].blocks[0].props.output);
+    expect(out.images.map((i: any) => i.fileId)).toEqual(["shared-blob:sha256:h-1", "shared-blob:sha256:h-2"]);
+    expect(out.stdout).toBe("");
+    expect(r.blobs.map((b) => b.hash).sort()).toEqual(["sha256:h-1", "sha256:h-2"]);
+    expect(JSON.parse(d.pages[0].blocks[0].props.output).images[0].fileId).toBe("F1");
+  });
+
+  it("読めない図はその参照を残す。壊れた output・図の無い output は触らない（blob も作らない）", async () => {
+    const d = doc([py(pyOut("GONE", "OK")), py("{"), py(pyOut())]);
+    const r = await autoUploadMediaBlobs(d, {
+      extractFileId: fakeExtract,
+      fetchBytes: async (id) => {
+        if (id === "GONE") throw new Error("x");
+        return new Uint8Array([5]);
+      },
+      blobProvider: fakeBlob(),
+    });
+    expect(JSON.parse(r.doc.pages[0].blocks[0].props.output).images.map((i: any) => i.fileId)).toEqual(["GONE", "shared-blob:sha256:h-5"]);
+    expect(r.doc.pages[0].blocks[1].props.output).toBe("{");
+    expect(r.doc.pages[0].blocks[2].props.output).toBe(d.pages[0].blocks[2].props.output);
+    expect(r.blobs).toHaveLength(1);
+  });
+});

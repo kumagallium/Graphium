@@ -1192,8 +1192,10 @@ export type ScopeChat = {
 //   6: procedure の見出しとその範囲を step ブロックに変換（plan / result のラベルは外す）。
 //   7: 形は 6 と同じ。v0.195.0 より後に足した保存の形（lib/document-required-level.ts）を含むノートにだけ付ける
 //      （関所のある古い版で読むだけにするための印。lib/document-version.ts）。移行はかけない。
+//   8: 形は 7 と同じ。v0.219.0 で足した形（python.output）を含むノートにだけ付ける。v0.214.0〜v0.218.x は 7 を知っているが
+//      output は知らないので、7 のままでは編集できて保存で落ちる。
 export type GraphiumDocument = {
-  version: 1 | 2 | 3 | 4 | 5 | 6 | 7;
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
   title: string;
   pages: GraphiumPage[];
   /** ノート間リンク（派生させたノート、または本文の @ などでつないだノートへの線） */

@@ -192,8 +192,8 @@ describe("carrySharedBodyUnknownFields", () => {
     const out76 = carrySharedBodyUnknownFields(built6, shared7);
     expect(lost(out76, shared7)).toEqual([]);
     expect(out76.version).toBe(6);
-    // 7 より新しい番号は今までどおり写さない
-    expect(carrySharedBodyUnknownFields(built6, { ...shared7, version: 8 })).toBe(built6);
+    // 8（このアプリが書く上限）より新しい番号は今までどおり写さない
+    expect(carrySharedBodyUnknownFields(built6, { ...shared7, version: 9 })).toBe(built6);
   });
 
   it("手元の本文に版が無いときも写さない", () => {

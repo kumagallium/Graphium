@@ -7788,6 +7788,10 @@ The Python block (`python`, DATA_MODEL.md §2.11) runs user-written Python with 
   class and sides ≤ 4096, whole JSON ≤ 512 K characters) and is not shown at all if any of it is off. A figure is
   resolved to a URL only through the existing media path from its `fileId`; no URL is ever taken from the value.
   A shared or read-only note shows the kept result and still never runs the code.
+- **A kept result is a record, not a proof.** `output` is written by the app on the author's device with no signature
+  and no verification (like the note body, whoever can edit the note or the shared copy can change it). `ranAt`,
+  `codeSha256` and `runtime` are made by the parent, but `packages`, `imported`, the output text and the figures are
+  reported by the code in the frame, which can report anything. The UI treats it as what the run reported.
 
 ### 6.2 Seal routes (`/api/seal/*`)
 

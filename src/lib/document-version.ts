@@ -2,23 +2,23 @@
 //
 // 番号は 2 つの意味に分ける。取り違えないよう、名前も 2 つにして、もとの 1 つの定数は無くした。
 //   - BASE_DOCUMENT_VERSION（6）: 読み込みの移行が揃える番号。ふつうのノートは、この番号で書く
-//   - MAX_DOCUMENT_VERSION（7）: このアプリが読み書きできる、いちばん新しい番号。これより大きい
+//   - MAX_DOCUMENT_VERSION（8）: このアプリが読み書きできる、いちばん新しい番号。これより大きい
 //     番号のノートは、新しい版のアプリが保存したものとして読むだけにする（document-version-gate.ts）
 //
-// 7 は「v0.195.0（関所が入った版）より後に足した保存の形」を含むノートの番号
+// 7 と 8 は「v0.195.0（関所が入った版）より後に足した保存の形」を含むノートの番号
 // （document-required-level.ts の LEVEL_7_FEATURES）。そういうノートにだけ 7 を書く。
 // 関所のある古い版（v0.195.0〜）は 7 のノートを読むだけで開くので、足した形を黙って消さない。
 // v0.194 以前の版には関所が無いので、今までどおり消える（直せない）。
 //
 // 番号は保存のたびに本文から計算する（stampDocumentVersion）。足した形を消せば 6 に戻る。
 // 新しく保存の形を足すときは、document-required-level.ts の表に足し、必要なら番号を 1 つ上げる。
-// 番号を 8 に上げるときは、ここの作りを直す: stampDocumentVersion と documentVersionFor は 6 と 7 の 2 つだけを
-// 決め打ちしている（requiredDocumentLevel も 6 か 7 を返す）。段を表に持たせ、「その文書が含む形のうち、いちばん
-// 新しい段」を返す形にし、関所の上限（MAX_DOCUMENT_VERSION）も上げる。共有の写しの持ち越し
+// 段は表（LEVEL_7_FEATURES）の level に持たせ、requiredDocumentLevel は「その文書が含む形のうち、いちばん
+// 新しい段」を返す。8 は v0.219.0 の python.output（v0.214.0〜v0.218.x は 7 までしか知らないので別の段にした）。
+// 9 に上げるときは、LATEST_DOCUMENT_LEVEL と DocumentVersion の型を上げる。共有の写しの持ち越し
 // （features/sharing/entry-unknown-fields.ts）は 6〜上限を同じ形として扱っている。
 
 import type { GraphiumDocument } from "./document-types";
-import { BASE_DOCUMENT_LEVEL, LEVEL_AFTER_GATE, requiredDocumentLevel } from "./document-required-level";
+import { BASE_DOCUMENT_LEVEL, LATEST_DOCUMENT_LEVEL, requiredDocumentLevel } from "./document-required-level";
 import { migrateToLatest } from "./document-migration";
 
 export type DocumentVersion = GraphiumDocument["version"];
@@ -26,22 +26,22 @@ export type DocumentVersion = GraphiumDocument["version"];
 /** 読み込みの移行が揃える番号。ふつうのノートの番号 */
 export const BASE_DOCUMENT_VERSION = BASE_DOCUMENT_LEVEL as 6;
 /** このアプリが読み書きできる、いちばん新しい番号 */
-export const MAX_DOCUMENT_VERSION = LEVEL_AFTER_GATE as 7;
+export const MAX_DOCUMENT_VERSION = LATEST_DOCUMENT_LEVEL as 8;
 
-/** 本文から計算した、この文書に書く番号（6 か 7） */
+/** 本文から計算した、この文書に書く番号（6・7・8） */
 export function documentVersionFor(doc: unknown): DocumentVersion {
-  return requiredDocumentLevel(doc) === MAX_DOCUMENT_VERSION ? MAX_DOCUMENT_VERSION : BASE_DOCUMENT_VERSION;
+  return requiredDocumentLevel(doc) as DocumentVersion;
 }
 
 /**
  * 書く文書に、本文から計算した番号を付けて返す（書き込みはこの関数を通す）。
- * - 番号が 6 か 7 のときだけ付け直す。番号が同じなら、受け取った文書そのものを返す（書き換えない）
+ * - 番号が 6・7・8 のときだけ付け直す。番号が同じなら、受け取った文書そのものを返す（書き換えない）
  * - 6 より小さい番号は触らない（読み込みの移行がまだかかっていない本文。番号だけ上げると移行が飛ぶ）
- * - 7 より大きい番号は触らない（新しい版の文書。書く前に関所が止める）
+ * - 8 より大きい番号は触らない（新しい版の文書。書く前に関所が止める）
  */
 export function stampDocumentVersion<T extends GraphiumDocument>(doc: T): T {
   const v = (doc as { version?: unknown })?.version;
-  if (v !== BASE_DOCUMENT_VERSION && v !== MAX_DOCUMENT_VERSION) return doc;
+  if (typeof v !== "number" || !Number.isInteger(v) || v < BASE_DOCUMENT_VERSION || v > MAX_DOCUMENT_VERSION) return doc;
   const next = documentVersionFor(doc);
   return next === v ? doc : ({ ...doc, version: next } as T);
 }

@@ -92,6 +92,15 @@ describe("実行結果を残す", () => {
     expect(q(container, "python-output-stale")).toBeNull();
   });
 
+  it("同じ run の結果が 2 回届いても、残すのは最初の 1 回だけ", async () => {
+    const { container, editor } = await mount({ code: "print(1)" });
+    const { send } = await runAndSend(container, { stdout: "first" });
+    await waitFor(() => expect(outputOf(editor)?.stdout).toBe("first"));
+    send({ type: "graphium:python-result", token: "tok", stdout: "second", stderr: "", images: [] });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(outputOf(editor)?.stdout).toBe("first");
+  });
+
   it("Python の例外で終わったときも残す", async () => {
     const { container, editor } = await mount({ code: "1/0" });
     await runAndSend(container, { error: "ZeroDivisionError: division by zero" });

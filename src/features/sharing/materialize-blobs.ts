@@ -12,6 +12,7 @@ import type { BlobRef } from "../../lib/storage/shared";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { HTML_BLOCK_MAX_BYTES } from "../custom-blocks/html-block";
 import { parseSharedBlobUrl } from "./auto-blob";
+import { mapPythonOutputImageIds, pythonOutputImageIds } from "../python-block/python";
 
 const MEDIA_TYPES = new Set(["image", "video", "audio", "file", "pdf"]);
 
@@ -69,7 +70,7 @@ export function rewriteSharedBlobUrls(
 
 /** mcpApp ブロックが共有の blob を指す props（HTML の実体 / 静止画） */
 export type McpAppSharedRef = {
-  prop: "htmlFileId" | "snapshotFileId";
+  prop: "htmlFileId" | "snapshotFileId" | "pythonImage";
   /** "sha256:<hex>" */
   hash: string;
   /** ブロックの名前（props.tool）。HTML を素材に戻すときのファイル名に使う */
@@ -96,6 +97,9 @@ export function collectMcpAppSharedRefs(doc: GraphiumDocument): McpAppSharedRef[
       if (b?.type === "mcpApp" && b.props) {
         if (b.props.source === "html") add("htmlFileId", b.props.htmlFileId, b.props.tool);
         add("snapshotFileId", b.props.snapshotFileId, b.props.tool);
+      }
+      if (b?.type === "python" && b.props) {
+        for (const id of pythonOutputImageIds(b.props.output)) add("pythonImage", id, "");
       }
       if (b?.children?.length) walk(b.children);
     }
@@ -135,6 +139,10 @@ export function rewriteMcpAppSharedRefs(
           changed = true;
         }
         if (changed) next = { ...b, props };
+      }
+      if (b?.type === "python" && b.props && typeof b.props.output === "string") {
+        const out = mapPythonOutputImageIds(b.props.output, (id) => pick("pythonImage", id));
+        if (out !== b.props.output) next = { ...b, props: { ...b.props, output: out } };
       }
       if (next?.children?.length) {
         next = { ...next, children: remap(next.children) };

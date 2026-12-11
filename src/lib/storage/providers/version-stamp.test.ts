@@ -7,6 +7,8 @@ import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
 import { invoke } from "@tauri-apps/api/core";
 import type { GraphiumDocument } from "../../document-types";
 import { BASE_DOCUMENT_VERSION, MAX_DOCUMENT_VERSION } from "../../document-version";
+/** 段 7 の形（箱ひげ図など）を含む文書に付く番号 */
+const LEVEL_7_FORM = 7;
 import { NewerDocumentVersionError } from "../../document-version-gate";
 import { LocalStorageProvider } from "./local";
 import { LocalFilesystemProvider } from "./filesystem";
@@ -89,7 +91,7 @@ describe.each(writers)("書く番号の付け直し: %s", (_name, write) => {
   it("版 7 の形を含む文書は 7 で書く（受け取った文書は書き換えない）", async () => {
     const d = docOf(BASE_DOCUMENT_VERSION, [para, box]);
     const written = JSON.parse(await write(d)) as GraphiumDocument;
-    expect(written.version).toBe(MAX_DOCUMENT_VERSION);
+    expect(written.version).toBe(LEVEL_7_FORM);
     expect(d.version).toBe(BASE_DOCUMENT_VERSION);
     expect(written.pages).toEqual(d.pages);
   });
@@ -100,13 +102,13 @@ describe.each(writers)("書く番号の付け直し: %s", (_name, write) => {
   });
 
   it("7 の文書から形を消して保存すると 6 で書く", async () => {
-    const d = docOf(MAX_DOCUMENT_VERSION, [para]);
+    const d = docOf(LEVEL_7_FORM, [para]);
     const written = JSON.parse(await write(d)) as GraphiumDocument;
     expect(written.version).toBe(BASE_DOCUMENT_VERSION);
   });
 
   it("7 の文書に形が残っていれば 7 のまま書く", async () => {
-    const d = docOf(MAX_DOCUMENT_VERSION, [box]);
+    const d = docOf(LEVEL_7_FORM, [box]);
     expect(await write(d)).toBe(JSON.stringify(d));
   });
 
@@ -136,7 +138,7 @@ describe("新しく作る口も、書く番号を本文から付ける", () => {
   for (const [name, create] of creators) {
     it(`${name}: 形を含めば 7、含まなければ受け取ったものと同じ中身`, async () => {
       const withBox = docOf(BASE_DOCUMENT_VERSION, [para, box]);
-      expect((JSON.parse(await create(withBox)) as GraphiumDocument).version).toBe(MAX_DOCUMENT_VERSION);
+      expect((JSON.parse(await create(withBox)) as GraphiumDocument).version).toBe(LEVEL_7_FORM);
       const plain = docOf(BASE_DOCUMENT_VERSION, [para]);
       expect(await create(plain)).toBe(JSON.stringify(plain));
     });

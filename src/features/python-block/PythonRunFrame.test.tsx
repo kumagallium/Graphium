@@ -46,6 +46,15 @@ describe("PythonRunFrame", () => {
     expect(post).toHaveBeenCalledWith({ type: PYTHON_RUN_TYPE, code: "print(1)" }, "*");
   });
 
+  it("結果は 1 つの枠につき 1 回だけ受ける（2 回目以降は捨てる）", () => {
+    const { iframe, onResult } = mount();
+    sendFrom(iframe.contentWindow, { type: SANDBOX_READY_TYPE, token: TOKEN });
+    sendFrom(iframe.contentWindow, { type: PYTHON_RESULT_TYPE, token: TOKEN, stdout: "first", stderr: "", images: [] });
+    sendFrom(iframe.contentWindow, { type: PYTHON_RESULT_TYPE, token: TOKEN, stdout: "second", stderr: "", images: [] });
+    expect(onResult).toHaveBeenCalledTimes(1);
+    expect(onResult.mock.calls[0][0].stdout).toBe("first");
+  });
+
   it("2 回目の ready は code を渡さず navigated にする", () => {
     const { iframe, post, onProblem } = mount();
     sendFrom(iframe.contentWindow, { type: SANDBOX_READY_TYPE, token: TOKEN });
