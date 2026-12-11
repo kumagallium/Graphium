@@ -496,8 +496,23 @@ describe("当てはめ線と目印の提案", () => {
     }
   });
 
+  it("目印の見た目（色・太さ・実線）は落とさず受け付け、差分に出る", () => {
+    const blocks = doc({ ...baseConfig, marks: [{ kind: "y-line", value: "5" }] });
+    const r = build({ config: { marks: [{ kind: "y-line", value: "5", color: "blue", weight: "bold", dash: "solid" }] } }, undefined, blocks);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(parseChartBlockConfig(r.after).marks).toEqual([
+      { kind: "y-line", value: "5", color: "blue", weight: "bold", dash: "solid" },
+    ]);
+    const lines = summarizeChartChange(r.before, r.after, t).map(show);
+    const line = lines.find((l) => l.startsWith(`${t("chart.marks")}:`)) ?? "";
+    expect(line).toContain(t("imageAnnotations.color.blue"));
+    expect(line).toContain(t("imageAnnotations.style.bold"));
+    expect(line).toContain(t("imageAnnotations.style.solid"));
+  });
+
   it("目印の項目の値が不正なら、黙って捨てずに断る", () => {
-    for (const extra of [{ panelIndex: 99 }, { panelIndex: -1 }, { axis: "left" }, { label: 5 }]) {
+    for (const extra of [{ panelIndex: 99 }, { panelIndex: -1 }, { axis: "left" }, { label: 5 }, { color: "pink" }, { weight: "huge" }, { dash: "dotted" }]) {
       const r = build({ config: { marks: [{ kind: "y-line", value: "1", ...extra }] } });
       expect(r.ok).toBe(false);
       if (!r.ok) expect(r.error).toContain(`config.marks[0].${Object.keys(extra)[0]}`);

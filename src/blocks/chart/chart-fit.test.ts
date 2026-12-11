@@ -68,6 +68,20 @@ describe("目印の読み込み", () => {
     ]);
   });
 
+  it("見た目の項目（色・太さ・線の種類）は許可リストのものだけ残す", () => {
+    expect(
+      parseChartMarks([
+        { kind: "y-line", value: "1", color: "blue", weight: "bold", dash: "solid" },
+        { kind: "y-line", value: "2", color: "pink", weight: "huge", dash: "dotted" },
+        { kind: "y-line", value: "3", dash: "dashed", weight: "thin" },
+      ])
+    ).toEqual([
+      { kind: "y-line", value: "1", color: "blue", weight: "bold", dash: "solid" },
+      { kind: "y-line", value: "2" },
+      { kind: "y-line", value: "3", weight: "thin", dash: "dashed" },
+    ]);
+  });
+
   it("上限の 20 個で切り、配列でなければ空", () => {
     expect(parseChartMarks(Array.from({ length: 30 }, () => ({ kind: "y-line", value: "1" })))).toHaveLength(20);
     expect(parseChartMarks({ kind: "y-line", value: "1" })).toEqual([]);
@@ -206,6 +220,29 @@ describe("当てはめ線と目印の描画", () => {
     expect(host.markLine.data[0].label.formatter()).toBe("limit");
     expect(host.markArea.data).toEqual([[expect.objectContaining({ xAxis: 1 }), { xAxis: 2 }]]);
     expect(host.lineStyle.opacity).toBe(0);
+  });
+
+  it("見た目の無い目印は今までの灰色の破線のまま、あるものは線ごとに色・太さ・実線を持つ", () => {
+    const { option } = buildChart(
+      data,
+      config({
+        marks: [
+          { kind: "y-line", value: "6" },
+          { kind: "y-line", value: "7", color: "blue", weight: "bold", dash: "solid" },
+          { kind: "x-band", value: "1", to: "2", color: "green" },
+          { kind: "x-band", value: "3", to: "4" },
+        ],
+      }),
+      [],
+      { width: 560 }
+    );
+    const host = option.series.find((s: any) => String(s.id).startsWith(MARK_SERIES_ID_PREFIX));
+    expect(host.markLine.lineStyle).toMatchObject({ type: "dashed", opacity: 0.7, width: 1 });
+    expect(host.markLine.data[0].lineStyle).toBeUndefined();
+    expect(host.markLine.data[1].lineStyle).toMatchObject({ color: "#0072B2", type: "solid", opacity: 1 });
+    expect(host.markLine.data[1].lineStyle.width).toBeGreaterThan(1);
+    expect(host.markArea.data[0][0].itemStyle).toEqual({ color: "#009E73", opacity: 0.2 });
+    expect(host.markArea.data[1][0].itemStyle).toBeUndefined();
   });
 
   it("データの外の目印も見えるように、軸の範囲に含める（ECharts の実際の範囲で確かめる）", () => {

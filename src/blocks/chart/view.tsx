@@ -85,9 +85,11 @@ import {
   seriesPanelIndex,
   stackConfigForPanel,
   stackSeriesDisplayLabel,
+  usesRightAxis,
   suggestSeries,
   type ChartAssetSource,
   type ChartBlockConfig,
+  type ChartMark,
   type ChartSeriesConfig,
   type ChartSourceOption,
   type DisplayLabel,
@@ -142,6 +144,7 @@ import {
   type AnnotationPanel,
   type ChartAnnotation,
 } from "./chart-annotations";
+import { PALETTE, TINT_OPACITY, strokePx } from "../../features/image-annotations/geometry";
 import { ChartAnnotationEditor } from "./chart-annotation-editor";
 import { FIT_SERIES_ID_PREFIX, fitEquationText, fitLinear, MARK_SERIES_ID_PREFIX } from "./chart-fit";
 // 記録テーブルの名前（キャプション）を参照表示に使う。Provider が無い場所でも
@@ -528,6 +531,9 @@ function ChartBlockView({ block, editor }: { block: any; editor: any }) {
   // 注釈の保存は、まとめた後の遅延で呼ばれるので、そのとき最新の設定に書く
   const updateConfigRef = useRef(updateConfig);
   updateConfigRef.current = updateConfig;
+  const saveMarks = useCallback((marks: ChartMark[]) => {
+    updateConfigRef.current({ marks });
+  }, []);
   const saveAnnotations = useCallback((annotations: ChartAnnotation[]) => {
     updateConfigRef.current({ annotations: annotations.length > 0 ? annotations : undefined });
   }, []);
@@ -828,6 +834,7 @@ function ChartBlockView({ block, editor }: { block: any; editor: any }) {
             annotating={editable ? annotating : null}
             onAnnotatingChange={setAnnotating}
             onAnnotationsChange={editable ? saveAnnotations : undefined}
+            onMarksChange={editable ? saveMarks : undefined}
           />
         </ChartResizeFrame>
         {/* 点が多い系列は描画用に間引く。元のデータは変わらないので、そのことだけ控えめに知らせる */}
@@ -2343,6 +2350,7 @@ export function buildChart(
               isX && typeof a === "number" && panel.xExtent !== null && a > (panel.xExtent.min + panel.xExtent.max) / 2;
             lines.push({
               [key]: a,
+              ...(markLineStyle(m, layoutWidth) ? { lineStyle: markLineStyle(m, layoutWidth) } : {}),
               label: isX
                 ? {
                     ...label,
@@ -2359,7 +2367,14 @@ export function buildChart(
           } else {
             const b = read(m.to ?? "");
             if (b === null) continue;
-            areas.push([{ [key]: a, label: { ...label, position: isX ? "insideTop" : "insideTopLeft" } }, { [key]: b }]);
+            areas.push([
+              {
+                [key]: a,
+                ...(m.color ? { itemStyle: { color: PALETTE[m.color].fill, opacity: TINT_OPACITY } } : {}),
+                label: { ...label, position: isX ? "insideTop" : "insideTopLeft" },
+              },
+              { [key]: b },
+            ]);
             for (const v of [a, b]) if (typeof v === "number") (isX ? extentX : extentY).push(v);
           }
         }
@@ -2432,6 +2447,7 @@ export function buildChart(
       categories: result.xAxis === "category" ? result.categories : null,
       xLog,
       yLog,
+      xTime: result.xAxis === "time",
     };
     annotationPanels.push(annPanel);
     const panelAnnotations =
@@ -2664,6 +2680,7 @@ export function ChartCanvas({
   annotating = null,
   onAnnotatingChange,
   onAnnotationsChange,
+  onMarksChange,
 }: {
   result: Extract<ChartDataResult, { kind: "ok" }>;
   config: ChartBlockConfig;
@@ -2678,6 +2695,8 @@ export function ChartCanvas({
   onAnnotatingChange?: (panel: number | null) => void;
   /** 編集した注釈の保存。無ければ（編集できないとき）重ね描きは出さない */
   onAnnotationsChange?: (annotations: ChartAnnotation[]) => void;
+  /** 目印の保存（注釈のツールバーの「目印」から）。無ければ「目印」ボタンは出さない */
+  onMarksChange?: (marks: ChartMark[]) => void;
 }) {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const chartElRef = useRef<HTMLDivElement>(null);
@@ -2828,10 +2847,31 @@ export function ChartCanvas({
           }}
           onPanelChange={(p) => onAnnotatingChange?.(p)}
           onExit={() => onAnnotatingChange?.(null)}
+          marks={onMarksChange && config.chartType !== "histogram" ? (config.marks ?? []) : undefined}
+          rightAxisInUse={usesRightAxis(config) && config.chartType !== "box"}
+          onMarksChange={onMarksChange}
         />
       )}
     </div>
   );
+}
+
+/**
+ * 目印の線ごとの見た目。色・太さ・線の種類のどれも無ければ undefined（既定の灰色の破線のまま）。
+ * 太さは注釈の線の太さ（strokePx）の標準に対する比率を、既定の 1px に掛ける
+ */
+function markLineStyle(
+  m: ChartMark,
+  width: number
+): { color?: string; width: number; type: "solid" | "dashed"; opacity: number } | undefined {
+  if (!m.color && !m.weight && !m.dash) return undefined;
+  const ratio = strokePx(width, m.weight) / strokePx(width);
+  return {
+    ...(m.color ? { color: PALETTE[m.color].fill } : {}),
+    width: ratio,
+    type: m.dash === "solid" ? "solid" : "dashed",
+    opacity: m.color ? 1 : 0.7,
+  };
 }
 
 /** 最初の描画でフォントを待つ上限(ms)。読み込みが長引いても図は出す */

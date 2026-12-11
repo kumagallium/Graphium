@@ -16,6 +16,8 @@ import { isNumericColumn, type ChartType, type TableData, type XAxisKind } from 
 import { CHART_ASPECT_RATIOS, type ChartAspect } from "./chart-theme";
 import type { DelimitedImportOptions } from "../../features/data-import/types";
 import { parseChartAnnotations, type ChartAnnotation } from "./chart-annotations";
+import { ANNOTATION_COLORS } from "../../features/image-annotations/geometry";
+import type { AnnotationColor, StrokeWeight } from "../../features/image-annotations/types";
 
 /** X 軸の目盛りの種類。auto は列の値から推定する */
 export type XAxisKindSetting = "auto" | XAxisKind;
@@ -135,6 +137,12 @@ export type ChartMark = {
   axis?: "right";
   /** どの枠に描くか（行優先の 0 起点）。未指定はすべての枠 */
   panelIndex?: number;
+  /** 色（注釈の 6 色）。省略は灰色（今までの見た目） */
+  color?: AnnotationColor;
+  /** 線の太さ。省略は標準 */
+  weight?: StrokeWeight;
+  /** 線の種類。省略は破線（今までの見た目） */
+  dash?: "solid" | "dashed";
 };
 
 /** 目印の上限（図 1 つあたり）と、文字の長さの上限 */
@@ -174,6 +182,13 @@ export function parseChartMarks(raw: unknown): ChartMark[] {
     if ((kind === "y-line" || kind === "y-band") && v.axis === "right") mark.axis = "right";
     const pi = v.panelIndex;
     if (typeof pi === "number" && Number.isFinite(pi) && pi >= 0 && pi < 16) mark.panelIndex = Math.floor(pi);
+    // 見た目（許可リスト以外は項目ごと落とす）
+    const color = Object.prototype.hasOwnProperty.call(v, "color") ? v.color : undefined;
+    if (ANNOTATION_COLORS.includes(color as AnnotationColor)) mark.color = color as AnnotationColor;
+    const weight = Object.prototype.hasOwnProperty.call(v, "weight") ? v.weight : undefined;
+    if (weight === "thin" || weight === "bold") mark.weight = weight;
+    const dash = Object.prototype.hasOwnProperty.call(v, "dash") ? v.dash : undefined;
+    if (dash === "solid" || dash === "dashed") mark.dash = dash;
     out.push(mark);
   }
   return out;

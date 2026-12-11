@@ -332,7 +332,7 @@ function readFigureInput(
       rawMarks.slice(0, CHART_MARKS_MAX).forEach((item, i) => {
         if (!isPlainObject(item)) return;
         const kept = parseChartMarks([item])[0] as Record<string, unknown> | undefined;
-        for (const k of ["to", "label", "axis", "panelIndex"]) {
+        for (const k of ["to", "label", "axis", "panelIndex", "color", "weight", "dash"]) {
           if (!Object.prototype.hasOwnProperty.call(item, k) || item[k] === undefined) continue;
           // 空の文字（文字なし）と、線に付けた帯の終わりは意味を持たないだけなので通す
           if (k === "label" && item[k] === "") continue;
@@ -363,7 +363,7 @@ type OptionalColumnKey = (typeof OPTIONAL_COLUMN_KEYS)[number];
 const isOptionalColumnKey = (k: string): k is OptionalColumnKey => (OPTIONAL_COLUMN_KEYS as readonly string[]).includes(k);
 type ColumnEdit = { xColumn?: string; yColumn?: string; errorColumn?: string | null; groupColumn?: string | null };
 /** 目印の要素で書ける項目 */
-const MARK_KEYS = new Set(["kind", "value", "to", "label", "axis", "panelIndex"]);
+const MARK_KEYS = new Set(["kind", "value", "to", "label", "axis", "panelIndex", "color", "weight", "dash"]);
 
 /** notes = 注釈の消毒で落ちたもの（提案は作るが、AI に伝える） */
 export type ChartStyleResult = { ok: true; before: string; after: string; notes?: string[] } | { ok: false; error: string };
@@ -922,6 +922,10 @@ export function summarizeChartChange(beforeRaw: string, afterRaw: string, t: T):
     const where = [
       ...(m.axis === "right" ? [t("chart.axisRight")] : []),
       ...(m.panelIndex !== undefined ? [t("chart.panelName", { n: String(m.panelIndex + 1) })] : []),
+      // 見た目（色・太さ・実線）。差分に出ないまま変わらないよう文字にする
+      ...(m.color ? [t(`imageAnnotations.color.${m.color}` as any)] : []),
+      ...(m.weight ? [t(m.weight === "thin" ? "imageAnnotations.style.thin" : "imageAnnotations.style.bold")] : []),
+      ...(m.dash === "solid" ? [t("imageAnnotations.style.solid")] : []),
     ];
     return `${t(MARK_KIND_KEYS[m.kind])} ${range}${where.length > 0 ? ` (${where.join(", ")})` : ""}${m.label ? `: ${m.label}` : ""}`;
   };
