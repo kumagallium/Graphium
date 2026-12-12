@@ -20,6 +20,8 @@ export type ToolApprovalRequest = {
   input: unknown;
   /** 誰が呼ぼうとしているか。"panel" はチャットに描いた道具の画面（MCP Apps）。省略は AI */
   caller?: "panel";
+  /** 画面専用の道具か（visibility が "app" だけ）。「開いている間は聞かない」を出す条件の 1 つ */
+  panelOnly?: boolean;
   /** 確かめる理由。省略は書き換え（writes）だけ */
   reasons?: ApprovalReason[];
   /** 渡す値の中に見つかった URL（送る先） */
@@ -32,6 +34,8 @@ export type ToolApprovalAnswer = {
   approved: boolean;
   /** 「このサーバーは今後確認しない」 */
   remember: boolean;
+  /** 「この画面を開いている間は、この道具を聞かない」（画面からの呼び出しのときだけ。保存しない） */
+  whileOpen?: boolean;
 };
 
 export type PendingToolApproval = {

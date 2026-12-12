@@ -7343,6 +7343,44 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   again, and tools the model can also call are never remembered. The
   premise is that a panel-only tool's range numbers (where and how much to
   read) do not change where it reaches.
+
+  A second, user-chosen narrowing covers **panel-only** tools (visibility
+  is `"app"` alone, so the model cannot call them; a tool the model can also
+  call, or one with no visibility, never qualifies because the numbers that
+  pick its target — a version, a page — could be moved) that only ask
+  because they may write (the reasons are exactly `writes`; `url` and
+  `changed` never qualify, since their destination or contents can change;
+  `isPanelOnlyTool` / `canApproveWhileOpen` in `call-approval.ts`). For a
+  panel call like that, the dialog offers a scope: ask each time (default),
+  "don't ask again for the same call of this tool while this panel is
+  open", or the existing server-wide "don't ask again". The open-panel
+  choice is kept in the frame's bridge as a map from the key
+  `[server, tool, argument shape]` to the **arguments that were approved**.
+  A later call passes only if its key matches and it is within those
+  approved arguments: strings, booleans, the key set and every nested value
+  (nested numbers included) must match exactly. Only top-level numbers may
+  differ: an advancing mark (`since`, `after`, `cursor`, `seq`, `ts`,
+  `version`, `revision`; safe integers, negatives allowed) must be greater
+  than or equal to the approved value, so going back asks again; a
+  position (`offset`, `start`, `page`) may be any non-negative safe
+  integer; an amount (`limit`, `length`, `end`, `byteCount`) must be a
+  non-negative safe integer less than or equal to the approved value, so
+  widening asks again; every other number, fractions and unsafe integers
+  must match exactly (`callWithinApproved` in `call-approval.ts`). The map
+  is never saved and is
+  forgotten when the frame is recreated. Calls of the same shape that
+  arrive while a dialog is open wait for it (`createWhileOpenGate` in
+  `features/mcp-apps/while-open-gate.ts`), then recompute the approval
+  reasons and decide again: an approval with the choice lets the same
+  shape through, a refusal or a plain approval is not reused, and a
+  different shape asks on its own (`canApproveWhileOpen` /
+  `whileOpenKey` / `isApprovedWhileOpen` in `call-approval.ts`). Chat
+  calls never show the choice. Residual: the tool definitions (readOnly,
+  visibility, fingerprint) are read when the frame is created, so a
+  definition swapped while the panel stays open is not seen inside that
+  frame until it is recreated. Residual: for a tool that picks a different
+  target by advancing a version number, a version greater than the approved
+  one passes (the range the user chose with "the same call").
   A tool call is never retried after the tool has run (only a failed
   connection is), and a failure on any panel route (call, resource read,
   tool listing) does not close the shared client. A link
