@@ -30,8 +30,9 @@ export const PYTHON_FRAME_SANDBOX = "allow-scripts";
 /**
  * 枠の allow 属性。clipboard-write は宣言の有無にかかわらず常に付ける
  * （利用者が画面の中でコピーを押せば、宣言が無くてもコピーできる）。
- * ブラウザはクリップボードへの書き込みに利用者の操作（transient activation）を求めるので、
- * 画面が利用者の知らないうちにクリップボードを書き換える経路は狭い。
+ * ブラウザはクリップボードへの書き込みに利用者の操作（transient activation）を求めるが、
+ * 画面は全面に透明なボタンを敷けるので、枠の中のどこをクリックしても書き換わりうる（貼る前に確かめる注意をマニュアルに書いた）。
+ * カスタムブロック（自作 HTML・表を渡す枠）も同じ McpAppPanel を通るので、同じ属性になる。
  * clipboard-read・camera・microphone・geolocation などは宣言があっても付けない。
  */
 export const PANEL_ALLOW = "clipboard-write";

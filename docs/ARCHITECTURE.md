@@ -7368,14 +7368,23 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   after the body as a visible line ("(Panel state: ...)"), so the user can read
   and delete it before sending; it is never passed as a hidden instruction
   (`features/mcp-apps/panel-message.ts`).
-- Clipboard. The frame always gets `allow="clipboard-write"`, whether or not the
-  resource declares `_meta.ui.permissions.clipboardWrite`, so a "Copy" button inside a
-  panel works without a declaration. A browser only lets a page write to the
-  clipboard during a user gesture (transient activation), so a panel cannot rewrite
-  the clipboard on its own; the path is narrow. `clipboard-read` and every other
-  permission (camera, microphone, geolocation, ...) is never granted
-  (`PANEL_ALLOW` in `sandbox.ts`). The Python block's frame keeps
-  `sandbox="allow-scripts"` only (`PYTHON_FRAME_SANDBOX`).
+- Clipboard. Every frame drawn by `McpAppPanel` always gets `allow="clipboard-write"`,
+  whether or not the resource declares `_meta.ui.permissions.clipboardWrite` (so a
+  "Copy" button works without a declaration, and so does a custom block's own HTML or a
+  block that is passed tables; a declaration was never a gate against a malicious
+  server). A browser lets a page write to the clipboard only during a user gesture
+  (transient activation), but a panel can put a transparent button over its whole
+  area, so a click anywhere inside the frame can overwrite the clipboard. Check what
+  you paste (a terminal in particular) after copying inside a panel; the manual says
+  so too. `clipboard-read` and every other permission (camera, microphone,
+  geolocation, ...) is never granted (`PANEL_ALLOW` in `sandbox.ts`; a test pins the
+  attributes of the iframe `McpAppPanel` really draws, custom-block paths included).
+- Forms. `allow-forms` lets a panel's JS handle `submit`; sending is stopped by one
+  layer, the CSP's `form-action 'none'` (a test requires exactly that, with no host
+  added, also for queries with `connect` / `resource`). In Chromium, zero requests went out through GET, POST, `formaction`,
+  `formtarget`, `<input type=image>`, `requestSubmit`, `submit()`, `javascript:` and
+  `method=dialog`. WKWebView and WebView2 are not yet checked. The Python block's frame
+  keeps `sandbox="allow-scripts"` only (`PYTHON_FRAME_SANDBOX`).
 - Desktop: macOS and Windows allow exactly
   `http://127.0.0.1:3001/mcp-app-sandbox` and `http://127.0.0.1:3001/python-sandbox` in `frame-src`
   (`tauri.macos.conf.json`, `tauri.windows.conf.json`; a test keeps the rest
@@ -7532,7 +7541,7 @@ under the same isolated page, with less: no bridge and no allowed destinations.
 - **The frame is the MCP Apps isolated page** `sandboxSrc()` (`/mcp-app-sandbox`, from the
   sidecar on the desktop) with **no** `connect` / `resource` allow-list: its CSP is
   `connect-src 'none'` and every external load is refused (§6.1, "MCP Apps panels"). The
-  iframe has `sandbox="allow-scripts"` only (`PANEL_SANDBOX`; no `allow-same-origin`, so the
+  iframe has `sandbox="allow-scripts allow-forms"` only (`PANEL_SANDBOX`; no `allow-same-origin`, so the
   origin is opaque and the app's DOM, cookies and storage are out of reach),
   `referrerPolicy="no-referrer"` and no `allow` attribute.
 - **No bridge.** There is no `AppBridge` and no request channel. The parent does one
