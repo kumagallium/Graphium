@@ -39,7 +39,7 @@ describe("htmlPreview ブロック", () => {
     expect(container.textContent).toContain("<p>hello</p>");
     expect(container.querySelector("iframe")).toBeNull();
     fireEvent.click(getByText("Run and view"));
-    expect(container.querySelector("iframe")?.getAttribute("sandbox")).toBe("allow-scripts");
+    expect(container.querySelector("iframe")?.getAttribute("sandbox")).toBe("allow-scripts allow-forms");
   });
 
   it("編集できるときだけ「編集」が出る（読み取り専用では見るだけ）", async () => {
