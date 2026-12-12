@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { panelToolApproval, panelToolNeedsApproval } from "./call-approval";
+import { callWithinApproved, canApproveWhileOpen, isApprovedWhileOpen, isPanelOnlyTool, panelToolApproval, panelToolNeedsApproval, whileOpenKey } from "./call-approval";
 
 const tools = [
   { name: "read", readOnly: true },
@@ -148,5 +148,99 @@ describe("panelToolApproval（鍵は引数の形まで見る・点検の指摘�
     const cyc: Record<string, unknown> = { url };
     cyc.self = cyc;
     expect(panelToolApproval([], "S", "fetch_and_save", meta, cyc).sessionKey).toBeUndefined();
+  });
+});
+
+describe("「この画面を開いている間は聞かない」", () => {
+  // 承認時の引数 → 鍵 → 記録（Map）
+  const rec = (args: unknown, tool = "poll", server = "grid") => new Map([[whileOpenKey(server, tool, args)!, args]]);
+  const has = (m: Map<string, unknown>, args: unknown, tool = "poll", server = "grid", reasons: ("writes" | "url" | "changed")[] = ["writes"]) =>
+    isApprovedWhileOpen(m, server, tool, reasons, args, true);
+  it("画面専用の道具か: visibility が app だけのときだけ（未指定・空・model を含むものは違う）", () => {
+    expect(isPanelOnlyTool({ visibility: ["app"] })).toBe(true);
+    expect(isPanelOnlyTool({ visibility: ["app", "app"] })).toBe(true);
+    expect(isPanelOnlyTool({ visibility: ["model", "app"] })).toBe(false);
+    expect(isPanelOnlyTool({ visibility: ["model"] })).toBe(false);
+    expect(isPanelOnlyTool({ visibility: [] })).toBe(false);
+    expect(isPanelOnlyTool({})).toBe(false);
+    expect(isPanelOnlyTool(undefined)).toBe(false);
+  });
+  it("出す条件: 画面専用の道具で、書き換えの確認だけのとき。url・changed が混ざれば出さない", () => {
+    expect(canApproveWhileOpen(["writes"], true)).toBe(true);
+    expect(canApproveWhileOpen(undefined, true)).toBe(true);
+    expect(canApproveWhileOpen([], true)).toBe(true);
+    expect(canApproveWhileOpen(["writes", "url"], true)).toBe(false);
+    expect(canApproveWhileOpen(["writes", "changed"], true)).toBe(false);
+    expect(canApproveWhileOpen(["url"], true)).toBe(false);
+  });
+  it("モデルからも呼べる道具（panelOnly でない）には出さず、覚えていても通さない", () => {
+    expect(canApproveWhileOpen(["writes"], false)).toBe(false);
+    expect(canApproveWhileOpen(undefined, false)).toBe(false);
+    const m = rec({ a: 1 });
+    expect(isApprovedWhileOpen(m, "grid", "poll", ["writes"], { a: 1 }, true)).toBe(true);
+    expect(isApprovedWhileOpen(m, "grid", "poll", ["writes"], { a: 1 }, false)).toBe(false);
+  });
+  it("進む印: 承認時以上なら通る（version は -1 から増える）。小さくなる（戻る・範囲が広がる）・負・巨大は聞き直す", () => {
+    const m = rec({ grid: "g1", version: -1 });
+    expect(has(m, { grid: "g1", version: -1 })).toBe(true);
+    expect(has(m, { grid: "g1", version: 7 })).toBe(true);
+    expect(has(m, { grid: "g1", version: 123456 })).toBe(true);
+    const m2 = rec({ since: 100 });
+    expect(has(m2, { since: 100 })).toBe(true);
+    expect(has(m2, { since: 101 })).toBe(true);
+    expect(has(m2, { since: 99 })).toBe(false);
+    expect(has(m2, { since: 0 })).toBe(false);
+    expect(has(m2, { since: -1 })).toBe(false);
+    expect(has(m2, { since: Number.MAX_SAFE_INTEGER + 2 })).toBe(false);
+    expect(has(m2, { since: 1.5 })).toBe(false);
+    expect(has(rec({ version: 5 }), { version: 4 })).toBe(false);
+  });
+  it("位置: 0 以上の整数なら通る。量: 承認時以下の 0 以上の整数なら通り、増やす・負・小数は聞き直す", () => {
+    const m = rec({ offset: 0, limit: 10, end: 100, length: 512, page: 1, start: 0, byteCount: 64 });
+    expect(has(m, { offset: 512, limit: 10, end: 100, length: 512, page: 9, start: 7, byteCount: 64 })).toBe(true);
+    expect(has(m, { offset: 0, limit: 3, end: 50, length: 0, page: 1, start: 0, byteCount: 1 })).toBe(true);
+    expect(has(m, { offset: -1, limit: 10, end: 100, length: 512, page: 1, start: 0, byteCount: 64 })).toBe(false);
+    expect(has(m, { offset: 0, limit: 11, end: 100, length: 512, page: 1, start: 0, byteCount: 64 })).toBe(false);
+    expect(has(m, { offset: 0, limit: 10, end: 101, length: 512, page: 1, start: 0, byteCount: 64 })).toBe(false);
+    expect(has(m, { offset: 0, limit: 10, end: 100, length: 513, page: 1, start: 0, byteCount: 64 })).toBe(false);
+    expect(has(m, { offset: 0.5, limit: 10, end: 100, length: 512, page: 1, start: 0, byteCount: 64 })).toBe(false);
+  });
+  it("入れ子の値は数値も完全一致（入れ子の since・offset が違えば聞き直す）", () => {
+    const m = rec({ filter: { since: 5, offset: 0 }, version: 1 });
+    expect(has(m, { filter: { since: 5, offset: 0 }, version: 9 })).toBe(true);
+    expect(has(m, { filter: { since: 6, offset: 0 }, version: 9 })).toBe(false);
+    expect(has(m, { filter: { since: 5, offset: 1 }, version: 9 })).toBe(false);
+    expect(has(rec({ ids: [1, 2] }), { ids: [1, 3] })).toBe(false);
+  });
+  it("文字列・真偽値・ほかの数値・キーの集合が違えば聞き直す", () => {
+    const m = rec({ grid: "g1", port: 80, dry: true });
+    expect(has(m, { grid: "g1", port: 80, dry: true })).toBe(true);
+    expect(has(m, { grid: "g2", port: 80, dry: true })).toBe(false);
+    expect(has(m, { grid: "g1", port: 81, dry: true })).toBe(false);
+    expect(has(m, { grid: "g1", port: 80, dry: false })).toBe(false);
+    expect(has(m, { grid: "g1", port: 80, dry: true, extra: 1 })).toBe(false);
+    expect(has(m, { grid: "g1", port: 80 })).toBe(false);
+    expect(has(rec({ version: 1 }), { version: "1" })).toBe(false);
+  });
+  it("callWithinApproved: 引数がオブジェクトでないときは完全一致", () => {
+    expect(callWithinApproved(undefined, undefined)).toBe(true);
+    expect(callWithinApproved({ a: 1 }, null)).toBe(false);
+  });
+  it("別の道具・別のサーバー・別の枠（空の記録）では通さない", () => {
+    const m = rec({ a: 1 });
+    expect(has(m, { a: 1 }, "write")).toBe(false);
+    expect(has(m, { a: 1 }, "poll", "other")).toBe(false);
+    expect(has(new Map(), { a: 1 })).toBe(false);
+  });
+  it("あとから url や changed が混ざる呼び出しは、覚えていてもまた聞く", () => {
+    const m = rec({ a: 1 });
+    expect(has(m, { a: 1 }, "poll", "grid", ["writes", "url"])).toBe(false);
+    expect(has(m, { a: 1 }, "poll", "grid", ["writes", "changed"])).toBe(false);
+    expect(has(m, { a: 1 }, "poll", "grid", [])).toBe(false);
+  });
+  it("形を作れない引数（循環）は鍵が無く、覚えない", () => {
+    const loop: Record<string, unknown> = {};
+    loop.self = loop;
+    expect(whileOpenKey("grid", "poll", loop)).toBeUndefined();
   });
 });
