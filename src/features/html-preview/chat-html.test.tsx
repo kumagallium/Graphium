@@ -78,7 +78,7 @@ describe("ChatBubble の HTML の実行", () => {
     const { container, getByText, queryByText } = bubble("assistant", ANSWER, { onKeepHtml });
     expect(queryByText("Keep in note")).toBeNull();
     fireEvent.click(getByText("Run and view"));
-    expect(container.querySelector("iframe")?.getAttribute("sandbox")).toBe("allow-scripts");
+    expect(container.querySelector("iframe")?.getAttribute("sandbox")).toBe("allow-scripts allow-forms");
     fireEvent.click(getByText("Keep in note"));
     await waitFor(() => expect(getByText("Kept")).toBeTruthy());
     expect(onKeepHtml).toHaveBeenCalledWith('<button onclick="alert(1)">x</button>', "計算機");

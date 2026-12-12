@@ -1,6 +1,6 @@
 // HTML を隔離した枠で動かす部品（MCP Apps と同じ隔離ページ。橋なし・許可先なし）
 //
-//  - 枠は sandbox="allow-scripts"（allow-same-origin は付けない）・referrerPolicy no-referrer・allow 属性なし。
+//  - 枠は sandbox="allow-scripts allow-forms"（allow-same-origin は付けない）・referrerPolicy no-referrer・allow 属性なし。
 //    src は許可先を付けない隔離ページ（connect-src 'none'。外部の読み込みは全部不可）
 //  - 親がするのは「この枠の window からの ready を受け、HTML を 1 回渡す」だけ。枠からのほかのメッセージは受けない。
 //    2 回目の ready は、枠が自分で遷移した印なので HTML を渡さず閉じて、1 行の説明を出す

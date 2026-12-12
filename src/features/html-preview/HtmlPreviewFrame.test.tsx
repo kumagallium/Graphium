@@ -35,9 +35,9 @@ function sendFrom(source: Window | null, data: unknown) {
 }
 
 describe("HtmlPreviewFrame", () => {
-  it("隔離ページ・sandbox は allow-scripts だけ・no-referrer・allow 属性なし・許可先なし", () => {
+  it("隔離ページ・sandbox は allow-scripts と allow-forms だけ・no-referrer・allow 属性なし・許可先なし", () => {
     const { iframe } = mount();
-    expect(iframe.getAttribute("sandbox")).toBe("allow-scripts");
+    expect(iframe.getAttribute("sandbox")).toBe("allow-scripts allow-forms");
     expect(iframe.getAttribute("sandbox")).not.toContain("allow-same-origin");
     expect(iframe.getAttribute("referrerpolicy")).toBe("no-referrer");
     expect(iframe.hasAttribute("allow")).toBe(false);

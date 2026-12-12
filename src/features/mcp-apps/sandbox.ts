@@ -1,7 +1,7 @@
 // MCP Apps のパネルを描く枠の決め事（純粋関数。画面・通信は持たない）
 //
 // 枠は隔離ページ（/mcp-app-sandbox）に HTML を渡して描く。枠に付ける sandbox 属性は
-// allow-scripts だけ（allow-same-origin は付けない）ので、パネルのオリジンは不透明になり、
+// allow-scripts と allow-forms だけ（allow-same-origin は付けない）ので、パネルのオリジンは不透明になり、
 // アプリの画面・Cookie・IndexedDB には触れない。
 
 import { isTauri } from "../../lib/platform";
@@ -36,20 +36,25 @@ export const PANEL_KEY_SAVE_DELAY_MS = 400;
 export const PANEL_KEY_STEP = 24;
 export const PANEL_KEY_STEP_LARGE = 96;
 
-/** 枠の sandbox 属性。allow-same-origin を足さないこと（テストが確かめる） */
-export const PANEL_SANDBOX = "allow-scripts";
+/**
+ * 枠の sandbox 属性。allow-same-origin を足さないこと（テストが確かめる）。
+ * allow-forms は画面の中のフォーム（検索ボックスなど）の submit イベントを JS で扱えるようにするため。
+ * 隔離ページの CSP の form-action 'none' が残るので、action への実際の送信・遷移は止まったまま。
+ */
+export const PANEL_SANDBOX = "allow-scripts allow-forms";
+
+/** Python の枠の sandbox 属性。フォームは要らないので allow-scripts だけ */
+export const PYTHON_FRAME_SANDBOX = "allow-scripts";
 
 /**
- * リソースの permissions → 枠の allow 属性。宣言があるときだけ clipboard-write を付ける。
- * camera・microphone・geolocation などそれ以外は、宣言があっても付けない（undefined なら属性を付けない）
+ * 枠の allow 属性。clipboard-write は宣言の有無にかかわらず常に付ける
+ * （利用者が画面の中でコピーを押せば、宣言が無くてもコピーできる）。
+ * ブラウザはクリップボードへの書き込みに利用者の操作（transient activation）を求めるが、
+ * 画面は全面に透明なボタンを敷けるので、枠の中のどこをクリックしても書き換わりうる（貼る前に確かめる注意をマニュアルに書いた）。
+ * カスタムブロック（自作 HTML・表を渡す枠）も同じ McpAppPanel を通るので、同じ属性になる。
+ * clipboard-read・camera・microphone・geolocation などは宣言があっても付けない。
  */
-export function iframeAllowFor(permissions: unknown): string | undefined {
-  if (!permissions || typeof permissions !== "object" || Array.isArray(permissions)) return undefined;
-  if (!Object.prototype.hasOwnProperty.call(permissions, "clipboardWrite")) return undefined;
-  const v = (permissions as Record<string, unknown>).clipboardWrite;
-  // 宣言は object（`{}`）のときだけ。false・数・文字列・配列・null は許可しない
-  return v !== null && typeof v === "object" && !Array.isArray(v) ? "clipboard-write" : undefined;
-}
+export const PANEL_ALLOW = "clipboard-write";
 
 /** 隔離ページ → 親（読み込めたので HTML を送ってよい） */
 export const SANDBOX_READY_TYPE = "graphium:mcp-sandbox-ready";
