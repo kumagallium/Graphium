@@ -318,3 +318,35 @@ describe("道具の一覧が作業フォルダ（cwd）で失敗したとき", (
     expect(mcpAppCwdProblem(null)).toBeNull();
   });
 });
+
+describe("複数行の入力（楽譜などの長い文字列）", () => {
+  const SHEET_TOOL = {
+    name: "play",
+    title: "Play Sheet Music",
+    description: "",
+    readOnly: true,
+    resourceUri: "ui://music/play.html",
+    inputSchema: {
+      type: "object",
+      required: ["abcNotation"],
+      properties: { abcNotation: { type: "string" }, voice: { type: "string", format: "uri" } },
+    },
+  };
+  const ABC = "X:1\nT:Scale\nM:4/4\nK:C\nCDEF|GABc|";
+
+  it("文字列の欄は複数行の欄になり、format 付きは 1 行のまま。改行を保って道具へ渡る", async () => {
+    const { callTool } = setup({ loadTools: async () => [SHEET_TOOL] });
+    fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: "chem" } });
+    fireEvent.change(await screen.findByDisplayValue(t("mcpApp.setup.choose")), { target: { value: "play" } });
+    await waitFor(() => expect(document.querySelector('[data-test="mcpAppMultilineField"]')).toBeTruthy());
+    const area = document.querySelector('[data-test="mcpAppMultilineField"]');
+    expect(area?.tagName).toBe("TEXTAREA");
+    expect(document.querySelectorAll('[data-test="mcpAppMultilineField"]').length).toBe(1);
+    fireEvent.change(area!, { target: { value: ABC } });
+    // Enter は欄の中で改行のまま（描かない）。⌘Enter で描く
+    fireEvent.keyDown(area!, { key: "Enter" });
+    expect(callTool).not.toHaveBeenCalled();
+    fireEvent.keyDown(area!, { key: "Enter", metaKey: true });
+    await waitFor(() => expect(callTool).toHaveBeenCalledWith("chem", "play", { abcNotation: ABC }));
+  });
+});

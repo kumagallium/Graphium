@@ -9,6 +9,7 @@ import {
   mcpAppNoteTitle,
   panelFromRun,
   panelToBlockProps,
+  savePanelHeight,
 } from "./panel-props";
 
 const panel: ChatAppPanel = {
@@ -154,5 +155,21 @@ describe("panelFromRun", () => {
     const p = panelFromRun({ ...base, result: big });
     expect(p.resultOmitted).toBe(true);
     expect(p.result).toBeUndefined();
+  });
+});
+
+describe("savePanelHeight（取っ手で決めた高さを props に残す）", () => {
+  it("確定した高さを文字列で、「画面に任せる」は空文字で書く", () => {
+    const updateBlock = vi.fn();
+    const save = savePanelHeight({ isEditable: true, updateBlock }, "b1")!;
+    save(520);
+    save(null);
+    expect(updateBlock).toHaveBeenNthCalledWith(1, "b1", { type: "mcpApp", props: { panelHeight: "520" } });
+    expect(updateBlock).toHaveBeenNthCalledWith(2, "b1", { type: "mcpApp", props: { panelHeight: "" } });
+  });
+  it("編集できないエディタ・ブロック id が無いときは残さない", () => {
+    expect(savePanelHeight({ isEditable: false, updateBlock: vi.fn() }, "b1")).toBeUndefined();
+    expect(savePanelHeight({ updateBlock: vi.fn() }, undefined)).toBeUndefined();
+    expect(savePanelHeight(undefined, "b1")).toBeUndefined();
   });
 });

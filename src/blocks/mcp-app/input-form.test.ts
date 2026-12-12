@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ARGS_MAX_CHARS, argsTooLarge, buildArguments, fieldKindOf, initialValues, parseStrictNumber, schemaToFields } from "./input-form";
+import { ARGS_MAX_CHARS, argsTooLarge, buildArguments, fieldKindOf, initialValues, isMultilineString, isSingleLineName, parseStrictNumber, schemaToFields } from "./input-form";
 
 const schema = {
   type: "object",
@@ -47,11 +47,67 @@ describe("schemaToFields", () => {
   });
 
   it("type が配列（null 許容）でも読み、壊れた schema は空にする", () => {
-    expect(fieldKindOf({ type: ["string", "null"] })).toEqual({ kind: "string" });
+    expect(fieldKindOf({ type: ["string", "null"] })).toEqual({ kind: "string", multiline: true });
     expect(fieldKindOf({ type: ["string", "number"] })).toEqual({ kind: "json" });
     expect(fieldKindOf(null)).toEqual({ kind: "json" });
     expect(schemaToFields(null)).toEqual([]);
     expect(schemaToFields({ type: "object" })).toEqual([]);
+  });
+});
+
+describe("isMultilineString（文字列の欄を複数行にするか）", () => {
+  it("既定は複数行（楽譜・コード・長い文章を入れられる）", () => {
+    expect(fieldKindOf({ type: "string", description: "ABC notation" })).toEqual({ kind: "string", multiline: true });
+    expect(isMultilineString({ type: "string", maxLength: 100000 })).toBe(true);
+  });
+  it("enum は選択なので複数行にしない", () => {
+    expect(fieldKindOf({ type: "string", enum: ["a", "b"] })).toEqual({ kind: "enum", options: ["a", "b"] });
+    expect(isMultilineString({ type: "string", enum: ["a"] })).toBe(false);
+  });
+  it("format（uri・date・email など）は 1 行", () => {
+    for (const format of ["uri", "date", "date-time", "email"]) {
+      expect(isMultilineString({ type: "string", format })).toBe(false);
+    }
+  });
+  it("maxLength が 200 以下なら 1 行、それより長ければ複数行", () => {
+    expect(isMultilineString({ type: "string", maxLength: 64 })).toBe(false);
+    expect(isMultilineString({ type: "string", maxLength: 200 })).toBe(false);
+    expect(isMultilineString({ type: "string", maxLength: 201 })).toBe(true);
+  });
+  it("pattern・const のある欄は 1 行", () => {
+    expect(isMultilineString({ type: "string", pattern: "^[A-Z]+$" })).toBe(false);
+    expect(isMultilineString({ type: "string", const: "x" })).toBe(false);
+  });
+  it("名前が url・パス・ID・名前・題などを示す欄は 1 行（語として。大文字小文字は問わない）", () => {
+    for (const n of ["url", "sourceUrl", "file_path", "Title", "user-email", "filename", "ids", "queryText", "slug", "API_KEY", "dirs"]) {
+      expect(isSingleLineName(n), n).toBe(true);
+      expect(isMultilineString({ type: "string" }, n), n).toBe(false);
+    }
+    // 語の一部に id などが入っているだけなら巻き込まない
+    for (const n of ["abcNotation", "video", "width", "description", "code", "text", "instrument"]) {
+      expect(isSingleLineName(n), n).toBe(false);
+      expect(isMultilineString({ type: "string" }, n), n).toBe(true);
+    }
+  });
+  it("schemaToFields は名前を判定に使う", () => {
+    const f = schemaToFields({ type: "object", properties: { title: { type: "string" }, body: { type: "string" } } });
+    expect(f.map((x) => (x as { multiline?: boolean }).multiline)).toEqual([false, true]);
+  });
+  it("前後の改行は落とし、途中の改行は残す（末尾の Enter・貼り付けの改行）", () => {
+    const fields = schemaToFields({ type: "object", properties: { body: { type: "string" } }, required: ["body"] });
+    expect(buildArguments(fields, { body: "X:1\nK:C\n" })).toEqual({ ok: true, args: { body: "X:1\nK:C" } });
+    expect(buildArguments(fields, { body: "\r\n\r\nabc\r\ndef\r\n" })).toEqual({ ok: true, args: { body: "abc\r\ndef" } });
+    expect(buildArguments(fields, { body: "\n\n" })).toMatchObject({ ok: false });
+  });
+  it("複数行の値は改行を保ったまま arguments になる", () => {
+    const fields = schemaToFields({
+      type: "object",
+      properties: { abcNotation: { type: "string" } },
+      required: ["abcNotation"],
+    });
+    expect(fields[0]).toMatchObject({ kind: "string", multiline: true });
+    const abc = "X:1\nT:Test\nK:C\nCDEF|GABc|";
+    expect(buildArguments(fields, { abcNotation: abc })).toEqual({ ok: true, args: { abcNotation: abc } });
   });
 });
 

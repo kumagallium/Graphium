@@ -187,6 +187,11 @@
      "values": null,
      "type": null
     },
+    "panelHeight": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
     "resourceUri": {
      "default": "",
      "values": null,

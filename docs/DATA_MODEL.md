@@ -2364,6 +2364,7 @@ type McpAppProps = {
   htmlFileId?: string;     // fileId of a self-made HTML kept as a material; "" (default) when none
   htmlSha256?: string;     // SHA-256 of the HTML when the result was kept; "" (default) when none
   htmlTables?: string;     // JSON string {"v":1,"noteId","sha","ids":[blockId,…]}: the tables of the same note passed to the HTML, at most 3; "" (default) passes nothing
+  panelHeight?: string;    // the panel's height in px as set by dragging the handle under the frame ("120"–"2400"); "" (default) lets the panel decide
   aiFill?: string;         // JSON string of the "Ask AI" record; "" (default) when the input was not filled by AI
 };
 
@@ -2382,6 +2383,10 @@ type McpAppAiFill = {
 nested more than 8 levels deep; the
 record is shown only as one line of text under the panel's header and never changes
 how the panel is drawn.
+
+`panelHeight` (optional) is deliberately not a document-level (version 7/8) feature: an older app that drops it only
+loses the user's chosen height (the panel decides again), never content, so it must not make a note read-only for older apps.
+It is cleared when the block's server or tool changes (not when only the input changes).
 
 `htmlTables` (optional) holds only the ids of the table blocks (`table` / `dataTable`) the user picked
 in the block's header, never their contents; the contents are read from the note each time and handed

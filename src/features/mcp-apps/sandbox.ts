@@ -16,6 +16,25 @@ export const PANEL_MIN_HEIGHT = 120;
 export const PANEL_MAX_HEIGHT = 2400;
 /** 申告が来る前の初期の高さ */
 export const PANEL_INITIAL_HEIGHT = 240;
+/**
+ * 初期化のあと、この時間 size-changed が来なければ「大きさを申告しない画面」とみなす。
+ * 申告する画面は初期化の直後（描画の 1〜2 フレーム内）に送るので、1.5 秒あれば十分に待てる
+ */
+export const PANEL_REPORT_WAIT_MS = 1500;
+/** 申告しない画面の高さの上限（幅 × 3/4 がこれを超えたら 480px）。3D・地図・楽譜の画面が実用になる高さ */
+export const PANEL_UNREPORTED_MAX_HEIGHT = 480;
+/**
+ * 申告した高さが今の枠より小さく、その差がこの値（px）以内なら、反響として扱う（枠は動かさない）。
+ * 枠いっぱいに描く画面（3D の点群など）は、枠の高さから余白ぶん引いた値を申告する。
+ * それに枠が従うと、申告 → 枠が縮む → 申告 …… と 2px ずつ縮み続け、120px の細長い枠になる（ply-visualizer で確認）。
+ * 内容の高さを申告する画面は、数 px の差を無視されても困らない
+ */
+export const PANEL_ECHO_TOLERANCE = 8;
+/** 取っ手のキー操作を、最後の操作からこの時間（ms）待って 1 回だけ残す */
+export const PANEL_KEY_SAVE_DELAY_MS = 400;
+/** 取っ手のキー操作の 1 回ぶん（Shift で大きく） */
+export const PANEL_KEY_STEP = 24;
+export const PANEL_KEY_STEP_LARGE = 96;
 
 /**
  * 枠の sandbox 属性。allow-same-origin を足さないこと（テストが確かめる）。
@@ -82,6 +101,83 @@ export function htmlGateFor(iframe: HTMLIFrameElement): HtmlSendGate {
 export function clampPanelHeight(height: unknown): number {
   if (typeof height !== "number" || !Number.isFinite(height)) return PANEL_INITIAL_HEIGHT;
   return Math.min(PANEL_MAX_HEIGHT, Math.max(PANEL_MIN_HEIGHT, Math.round(height)));
+}
+
+/** 申告の判定。follow は枠をその高さにする（今と同じ値も申告として数える）、echo は反響（枠は動かさない） */
+export type ReportJudgement = { kind: "follow"; height: number } | { kind: "echo"; height: number };
+
+/**
+ * 画面が申告した高さ（120〜2400px に収めたもの）の判定。
+ * 「今の枠より小さく、差が PANEL_ECHO_TOLERANCE 以内」が反響。同じ値・大きい値・大きく小さい値は従う
+ * （枠を作り直して同じ高さを申告する画面を飛ばさない）。
+ * 例外: 枠がまだ初期の高さ（240）のときの同じ値（240）も反響。枠いっぱいに描く画面（music-studio の楽譜）は
+ * 初期の枠と同じ 240 を 1 回だけ申告し、従うと 240px で切れる。作り直した枠は覚えた高さで始まるので、この例外に当たらない
+ */
+export function judgeReportedHeight(current: number, reported: unknown): ReportJudgement {
+  const height = clampPanelHeight(reported);
+  const diff = current - height;
+  const echo = (diff > 0 && diff <= PANEL_ECHO_TOLERANCE) || (diff === 0 && current === PANEL_INITIAL_HEIGHT);
+  return echo ? { kind: "echo", height } : { kind: "follow", height };
+}
+
+/**
+ * 初期化から PANEL_REPORT_WAIT_MS 経ったときの高さ（null は何もしない）。
+ * 従った申告が 1 回でもあれば何もしない。
+ * 反響が 1 回だけで止まったときは、初期の枠（PANEL_INITIAL_HEIGHT）から離れた値ならその値を採る。
+ * 初期の枠の ±PANEL_ECHO_TOLERANCE 以内なら、枠いっぱいに描く画面（3D・楽譜）が初期の枠に合わせて
+ * 申告しただけなので採らない（採ると 240px のまま切れる。ply-visualizer・music-studio で確認）。
+ * 申告が 1 回も無い・反響が 2 回以上続いた・初期の枠に近い反響 1 回なら、幅の 4:3
+ */
+export function heightAfterReportWait(state: {
+  followed: boolean;
+  echoes: number;
+  lastEcho: number;
+  width: unknown;
+}): number | null {
+  if (state.followed) return null;
+  if (state.echoes === 1 && Math.abs(state.lastEcho - PANEL_INITIAL_HEIGHT) > PANEL_ECHO_TOLERANCE) return state.lastEcho;
+  return unreportedPanelHeight(state.width);
+}
+
+/**
+ * 大きさを申告しない画面の高さ: 枠の幅の 4:3、ただし 240〜480px。
+ * 幅が分からないとき（0・数でない）は上限の 480px
+ */
+export function unreportedPanelHeight(width: unknown): number {
+  if (typeof width !== "number" || !Number.isFinite(width) || width <= 0) return PANEL_UNREPORTED_MAX_HEIGHT;
+  return Math.min(PANEL_UNREPORTED_MAX_HEIGHT, Math.max(PANEL_INITIAL_HEIGHT, Math.round((width * 3) / 4)));
+}
+
+/**
+ * ブロックの props に残した高さ（文字列）→ 利用者が決めた高さ。
+ * "" や読めない値・下限未満は「画面に任せる」（null）。範囲内の数は 120〜2400px に収める
+ */
+export function parsePanelHeight(value: unknown): number | null {
+  const n = typeof value === "number" ? value : typeof value === "string" && /^\d{1,5}$/.test(value.trim()) ? Number(value) : NaN;
+  if (!Number.isFinite(n) || n < PANEL_MIN_HEIGHT) return null;
+  return Math.min(PANEL_MAX_HEIGHT, Math.round(n));
+}
+
+/** 残す高さ → ブロックの props の文字列（null は "" = 画面に任せる） */
+export function formatPanelHeight(height: number | null): string {
+  return height === null ? "" : String(clampPanelHeight(height));
+}
+
+/** ドラッグ: 開始時の高さ + ポインターの移動量（下向きが正）を範囲に収める */
+export function heightFromDrag(startHeight: number, deltaY: number): number {
+  return clampPanelHeight(startHeight + deltaY);
+}
+
+/**
+ * 取っ手のキー操作。下キーで高く・上キーで低く（Shift で大きく）、Home で「画面に任せる」。
+ * 対象外のキーは undefined（何もしない）。戻りが null なら自動に戻す
+ */
+export function heightFromKey(current: number, key: string, shift: boolean): number | null | undefined {
+  const step = shift ? PANEL_KEY_STEP_LARGE : PANEL_KEY_STEP;
+  if (key === "ArrowDown") return clampPanelHeight(current + step);
+  if (key === "ArrowUp") return clampPanelHeight(current - step);
+  if (key === "Home") return null;
+  return undefined;
 }
 
 /**

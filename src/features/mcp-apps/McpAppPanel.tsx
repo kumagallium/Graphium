@@ -25,14 +25,23 @@ import { getLocale, t as translate, useT } from "../../i18n";
 import type { ChatAppPanel } from "../../lib/document-types";
 import {
   PANEL_INITIAL_HEIGHT,
+  PANEL_MAX_HEIGHT,
+  PANEL_MIN_HEIGHT,
+  PANEL_KEY_SAVE_DELAY_MS,
+  PANEL_REPORT_WAIT_MS,
   PANEL_SANDBOX,
   SANDBOX_HTML_TYPE,
   SANDBOX_READY_TYPE,
   canShowAppPanels,
   clampPanelHeight,
   htmlGateFor,
+  heightAfterReportWait,
+  judgeReportedHeight,
+  heightFromDrag,
+  heightFromKey,
   PANEL_ALLOW,
   sandboxSrc,
+  unreportedPanelHeight,
 } from "./sandbox";
 import { canApproveWhileOpen, isPanelOnlyTool, panelToolApproval, whileOpenKey } from "./call-approval";
 import { createWhileOpenGate } from "./while-open-gate";
@@ -127,13 +136,117 @@ export type McpAppHtmlSource = {
   blockLinks?: boolean;
 };
 
+/**
+ * 枠の下端の取っ手。ドラッグ・上下キーで高さを変え、ダブルクリック（Home）で「画面に任せる」に戻す。
+ * ドラッグ中は動かしている高さを onPreview で渡し、離したときに onCommit で確定する（残すのは確定だけ）
+ */
+export function PanelResizeHandle({
+  height,
+  auto,
+  onPreview,
+  onCommit,
+}: {
+  height: number;
+  /** 画面に任せている（利用者が決めた高さが無い） */
+  auto: boolean;
+  onPreview: (h: number) => void;
+  onCommit: (h: number | null) => void;
+}) {
+  const t = useT();
+  const dragRef = useRef<{ startY: number; startH: number; last: number } | null>(null);
+  const [dragging, setDragging] = useState(false);
+  // キーの連打は、最後の操作から少し待って 1 回だけ残す（取り消しの履歴を 1 つにする）
+  const keyTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const pendingKeyRef = useRef<number | null>(null);
+  const onCommitRef = useRef(onCommit);
+  onCommitRef.current = onCommit;
+  const flushKey = () => {
+    clearTimeout(keyTimerRef.current);
+    const h = pendingKeyRef.current;
+    pendingKeyRef.current = null;
+    if (h !== null) onCommitRef.current(h);
+  };
+  // 外すときは、待っていた分を残す
+  useEffect(() => () => flushKey(), []);
+  // ドラッグの終わり（離した・キャンセル・取り込みを失った）。動かさずに離したときは何も変えない
+  const finishDrag = () => {
+    const d = dragRef.current;
+    dragRef.current = null;
+    setDragging(false);
+    if (d && d.last !== d.startH) onCommit(d.last);
+  };
+  return (
+    <div
+      role="separator"
+      aria-orientation="horizontal"
+      aria-label={t("mcpApp.resize.label")}
+      aria-valuemin={PANEL_MIN_HEIGHT}
+      aria-valuemax={PANEL_MAX_HEIGHT}
+      aria-valuenow={Math.round(height)}
+      aria-valuetext={auto ? t("mcpApp.resize.valueAuto", { px: String(Math.round(height)) }) : `${Math.round(height)} px`}
+      tabIndex={0}
+      data-tooltip={t("mcpApp.resize.tooltip")}
+      data-test="panelResizeHandle"
+      className="group flex h-3 w-full cursor-row-resize touch-none select-none items-center justify-center rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        dragRef.current = { startY: e.clientY, startH: height, last: height };
+        setDragging(true);
+      }}
+      onPointerMove={(e) => {
+        const d = dragRef.current;
+        if (!d) return;
+        d.last = heightFromDrag(d.startH, e.clientY - d.startY);
+        onPreview(d.last);
+      }}
+      onPointerUp={finishDrag}
+      onLostPointerCapture={finishDrag}
+      onDoubleClick={() => {
+        flushKey();
+        onCommit(null);
+      }}
+      onKeyDown={(e) => {
+        // どのキーもエディタ（周りのブロックの削除・移動・字下げ）へ渡さない。既定の動き（Tab での移動）は止めない
+        e.stopPropagation();
+        const next = heightFromKey(pendingKeyRef.current ?? height, e.key, e.shiftKey);
+        if (next === undefined) return;
+        e.preventDefault();
+        if (next === null) {
+          // 画面に任せる: すぐ残す
+          clearTimeout(keyTimerRef.current);
+          pendingKeyRef.current = null;
+          onCommit(null);
+          return;
+        }
+        onPreview(next);
+        pendingKeyRef.current = next;
+        clearTimeout(keyTimerRef.current);
+        keyTimerRef.current = setTimeout(flushKey, PANEL_KEY_SAVE_DELAY_MS);
+      }}
+    >
+      <span
+        className={`h-1 w-10 rounded-full transition-colors ${
+          dragging ? "bg-primary" : "bg-border group-hover:bg-muted-foreground/50 group-focus-visible:bg-muted-foreground/50"
+        }`}
+      />
+    </div>
+  );
+}
+
 export function McpAppPanel({
   panel,
   onComposeMessage,
   renderUnavailable,
   htmlSource,
   fill = false,
+  savedHeight = null,
+  onHeightChange,
 }: {
+  /** 利用者が決めた高さ（ブロックに残した値。null は画面に任せる） */
+  savedHeight?: number | null;
+  /** 取っ手で高さが確定したとき（null は「画面に任せる」に戻した）。渡さなければ、この表示の間だけ覚える */
+  onHeightChange?: (height: number | null) => void;
   panel: ChatAppPanel;
   /** 置き場所の幅いっぱいに描く（ノートのブロック用。既定はチャットの吹き出しに合わせた 95%） */
   fill?: boolean;
@@ -182,6 +295,19 @@ export function McpAppPanel({
   );
   const [iframeEl, setIframeEl] = useState<HTMLIFrameElement | null>(null);
   const [height, setHeight] = useState(PANEL_INITIAL_HEIGHT);
+  // 利用者が取っ手で決めた高さ（null は画面に任せる）。残した値が変わったら追従する
+  const [userHeight, setUserHeight] = useState<number | null>(savedHeight);
+  useEffect(() => setUserHeight(savedHeight), [savedHeight]);
+  const onHeightChangeRef = useRef(onHeightChange);
+  onHeightChangeRef.current = onHeightChange;
+  // 画面の申告の数え方（時間切れの判断に使う）: 従った申告があるか・反響の回数と最後の値
+  const reportedRef = useRef(false);
+  const echoCountRef = useRef(0);
+  const lastEchoRef = useRef(0);
+  // 利用者が決めた高さ（橋の effect からも読む）
+  const userHeightRef = useRef<number | null>(savedHeight);
+  // いま枠に出している高さ（申告の判定に使う。描画のたびに合わせる）
+  const shownHeightRef = useRef(height);
   // パネルが開こうとしたリンク（利用者が押したときだけ開く。保留は最新の 1 件）
   const [pendingLink, setPendingLink] = useState<string | null>(null);
   // 表を渡しているので、リンクを開かなかった（閉じるか数秒で消える）
@@ -244,6 +370,9 @@ export function McpAppPanel({
       return;
     }
     loadsRef.current = 0;
+    reportedRef.current = false;
+    echoCountRef.current = 0;
+    let reportTimer: ReturnType<typeof setTimeout> | undefined;
 
     // 枠に渡す入力: 残した入力に、渡す表を予約キーで足す。作者が同じ名前の入力を使っていたら上書きしない
     const toolInputArgs = () => {
@@ -275,7 +404,7 @@ export function McpAppPanel({
           locale: getLocale(),
           // 標準のスタイル変数（McpUiHostStyles.variables）。対応する Graphium の値があるものだけ
           styles: { variables: hostContextStyles().variables as McpUiStyles },
-          containerDimensions: { height: viewportFitHeight(iframeEl), maxWidth: iframeEl.clientWidth },
+          containerDimensions: { height: userHeightRef.current ?? viewportFitHeight(iframeEl), maxWidth: iframeEl.clientWidth },
         },
       },
     );
@@ -288,6 +417,18 @@ export function McpAppPanel({
       initialized = true;
       readyRef.current = true;
       if (closed) return;
+      // 大きさを申告しない画面（3D の点群など）は、細長いままにせず幅に応じた高さにする。
+      // 申告が来ていれば何もしない（来たものに従う）
+      reportTimer = setTimeout(() => {
+        if (closed) return;
+        const next = heightAfterReportWait({
+          followed: reportedRef.current,
+          echoes: echoCountRef.current,
+          lastEcho: lastEchoRef.current,
+          width: iframeEl.clientWidth,
+        });
+        if (next !== null) setHeight(Math.min(next, viewportFitHeight(iframeEl)));
+      }, PANEL_REPORT_WAIT_MS);
       void bridge.sendToolInput({ arguments: toolInputArgs() }).catch(() => {});
       if (panel.result !== undefined) {
         void bridge.sendToolResult(panel.result as Parameters<AppBridge["sendToolResult"]>[0]).catch(() => {});
@@ -380,7 +521,16 @@ export function McpAppPanel({
     };
     // 大きさの変化は高さだけ反映（幅は親に合わせる）
     bridge.onsizechange = ({ height: h }) => {
-      if (h !== undefined) setHeight(Math.min(clampPanelHeight(h), viewportFitHeight(iframeEl)));
+      if (h === undefined) return;
+      // 今の枠より少し小さいだけの申告は、枠に従って縮み続ける画面の反響なので、枠を動かさず回数だけ数える
+      const j = judgeReportedHeight(shownHeightRef.current, Math.min(clampPanelHeight(h), viewportFitHeight(iframeEl)));
+      if (j.kind === "echo") {
+        echoCountRef.current += 1;
+        lastEchoRef.current = j.height;
+        return;
+      }
+      reportedRef.current = true;
+      setHeight(j.height);
     };
     bridge.onrequestdisplaymode = async () => ({ mode: "inline" });
     bridge.onloggingmessage = ({ level, logger, data }) => {
@@ -497,7 +647,9 @@ export function McpAppPanel({
         const fit = viewportFitHeight(iframeEl);
         setHeight((h) => Math.min(h, fit));
         void Promise.resolve(
-          bridge.sendHostContextChange({ containerDimensions: { height: fit, maxWidth: iframeEl.clientWidth } }),
+          bridge.sendHostContextChange({
+            containerDimensions: { height: userHeightRef.current ?? fit, maxWidth: iframeEl.clientWidth },
+          }),
         ).catch(() => {});
       }, 200);
     };
@@ -509,6 +661,7 @@ export function McpAppPanel({
       readyRef.current = false;
       if (bridgeRef.current === bridge) bridgeRef.current = null;
       clearTimeout(resizeTimer);
+      clearTimeout(reportTimer);
       window.removeEventListener("resize", onResize);
       window.removeEventListener("message", onReady);
       watchRef.current?.dispose();
@@ -564,6 +717,20 @@ export function McpAppPanel({
     return () => clearTimeout(timer);
   }, [linkBlocked]);
 
+  const shownHeight = userHeight ?? height;
+  shownHeightRef.current = shownHeight;
+  userHeightRef.current = userHeight;
+  // 取っ手で高さを決めたら、画面にも使える高さとして伝える（画面はそれに合わせて描き直せる）
+  const commitHeight = (next: number | null) => {
+    setUserHeight(next);
+    onHeightChangeRef.current?.(next);
+    const bridge = bridgeRef.current;
+    if (bridge && readyRef.current && iframeEl) {
+      const h = next ?? Math.min(height, viewportFitHeight(iframeEl));
+      void Promise.resolve(bridge.sendHostContextChange({ containerDimensions: { height: h, maxWidth: iframeEl.clientWidth } })).catch(() => {});
+    }
+  };
+
   if (navigated) return <>{renderUnavailable?.("navigated") ?? <McpAppPanelNotice reason="navigated" server={panel.server} />}</>;
   if (state.status === "loading") return <McpAppPanelLoading />;
   if (state.status === "unavailable") {
@@ -588,7 +755,13 @@ export function McpAppPanel({
           }
         }}
         className={`block w-full bg-transparent rounded-md ${state.resource.prefers_border ? "border border-border" : "border-0"}`}
-        style={{ height }}
+        style={{ height: shownHeight }}
+      />
+      <PanelResizeHandle
+        height={shownHeight}
+        auto={userHeight === null}
+        onPreview={(h) => setUserHeight(h)}
+        onCommit={commitHeight}
       />
       {pendingCompose !== null && (
         <div className="mt-1 rounded border border-border p-2 text-xs text-muted-foreground" role="status">
