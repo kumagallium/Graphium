@@ -103,19 +103,25 @@ export type ReportJudgement = { kind: "follow"; height: number } | { kind: "echo
 
 /**
  * 画面が申告した高さ（120〜2400px に収めたもの）の判定。
- * 「今の枠より小さく、差が PANEL_ECHO_TOLERANCE 以内」だけが反響。同じ値・大きい値・大きく小さい値は従う
- * （枠を作り直して同じ高さを申告する画面を飛ばさない）
+ * 「今の枠より小さく、差が PANEL_ECHO_TOLERANCE 以内」が反響。同じ値・大きい値・大きく小さい値は従う
+ * （枠を作り直して同じ高さを申告する画面を飛ばさない）。
+ * 例外: 枠がまだ初期の高さ（240）のときの同じ値（240）も反響。枠いっぱいに描く画面（music-studio の楽譜）は
+ * 初期の枠と同じ 240 を 1 回だけ申告し、従うと 240px で切れる。作り直した枠は覚えた高さで始まるので、この例外に当たらない
  */
 export function judgeReportedHeight(current: number, reported: unknown): ReportJudgement {
   const height = clampPanelHeight(reported);
   const diff = current - height;
-  return diff > 0 && diff <= PANEL_ECHO_TOLERANCE ? { kind: "echo", height } : { kind: "follow", height };
+  const echo = (diff > 0 && diff <= PANEL_ECHO_TOLERANCE) || (diff === 0 && current === PANEL_INITIAL_HEIGHT);
+  return echo ? { kind: "echo", height } : { kind: "follow", height };
 }
 
 /**
  * 初期化から PANEL_REPORT_WAIT_MS 経ったときの高さ（null は何もしない）。
- * 従った申告が 1 回でもあれば何もしない。反響が 1 回だけで止まったなら、その値を採る。
- * 申告が 1 回も無い・反響が 2 回以上続いた（枠に従って縮み続ける画面）なら、幅の 4:3
+ * 従った申告が 1 回でもあれば何もしない。
+ * 反響が 1 回だけで止まったときは、初期の枠（PANEL_INITIAL_HEIGHT）から離れた値ならその値を採る。
+ * 初期の枠の ±PANEL_ECHO_TOLERANCE 以内なら、枠いっぱいに描く画面（3D・楽譜）が初期の枠に合わせて
+ * 申告しただけなので採らない（採ると 240px のまま切れる。ply-visualizer・music-studio で確認）。
+ * 申告が 1 回も無い・反響が 2 回以上続いた・初期の枠に近い反響 1 回なら、幅の 4:3
  */
 export function heightAfterReportWait(state: {
   followed: boolean;
@@ -124,7 +130,7 @@ export function heightAfterReportWait(state: {
   width: unknown;
 }): number | null {
   if (state.followed) return null;
-  if (state.echoes === 1) return state.lastEcho;
+  if (state.echoes === 1 && Math.abs(state.lastEcho - PANEL_INITIAL_HEIGHT) > PANEL_ECHO_TOLERANCE) return state.lastEcho;
   return unreportedPanelHeight(state.width);
 }
 

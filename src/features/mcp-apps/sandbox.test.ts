@@ -113,6 +113,8 @@ describe("judgeReportedHeight（枠に従って縮み続ける画面の反響）
   it("同じ値・大きい値は従う（作り直した枠で同じ高さを申告する画面を飛ばさない）", () => {
     expect(judgeReportedHeight(300, 300)).toEqual({ kind: "follow", height: 300 });
     expect(judgeReportedHeight(240, 244)).toEqual({ kind: "follow", height: 244 });
+    // 例外: 初期の高さ（240）のままの枠が 240 を申告するのは、枠いっぱいに描く画面の反響
+    expect(judgeReportedHeight(240, 240)).toEqual({ kind: "echo", height: 240 });
     expect(judgeReportedHeight(240, 600)).toEqual({ kind: "follow", height: 600 });
     expect(judgeReportedHeight(600, 300)).toEqual({ kind: "follow", height: 300 });
     expect(judgeReportedHeight(240, 50000)).toEqual({ kind: "follow", height: 2400 });
@@ -135,7 +137,13 @@ describe("heightAfterReportWait（申告の時間切れ）", () => {
     expect(heightAfterReportWait({ followed: false, echoes: 0, lastEcho: 0, width: 700 })).toBe(480);
     expect(heightAfterReportWait({ followed: false, echoes: 2, lastEcho: 238, width: 520 })).toBe(390);
   });
-  it("反響が 1 回で止まったなら、その値を採る", () => {
-    expect(heightAfterReportWait({ followed: false, echoes: 1, lastEcho: 238, width: 700 })).toBe(238);
+  it("反響が 1 回で止まり、初期の枠（240）から離れた値ならその値を採る", () => {
+    expect(heightAfterReportWait({ followed: false, echoes: 1, lastEcho: 592, width: 700 })).toBe(592);
+    expect(heightAfterReportWait({ followed: false, echoes: 1, lastEcho: 300, width: 700 })).toBe(300);
+  });
+  it("反響が 1 回でも、初期の枠の ±8px 以内なら採らず 4:3（枠いっぱいに描く画面）", () => {
+    expect(heightAfterReportWait({ followed: false, echoes: 1, lastEcho: 238, width: 700 })).toBe(480);
+    expect(heightAfterReportWait({ followed: false, echoes: 1, lastEcho: 232, width: 700 })).toBe(480);
+    expect(heightAfterReportWait({ followed: false, echoes: 1, lastEcho: 231, width: 700 })).toBe(231);
   });
 });

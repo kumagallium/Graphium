@@ -89,18 +89,27 @@ describe("McpAppPanel の高さ", () => {
   it("今と同じ値の申告も申告として数える（作り直した枠で同じ高さを申告する画面を飛ばさない）", () => {
     const p = mount();
     p.init();
-    p.report(PANEL_INITIAL_HEIGHT);
+    p.report(300);
+    p.report(300);
     p.wait(PANEL_REPORT_WAIT_MS);
-    expect(p.height()).toBe(`${PANEL_INITIAL_HEIGHT}px`);
+    expect(p.height()).toBe("300px");
   });
 
-  it("小さい側の反響が 1 回だけで止まったら、その値を採る", () => {
+  it("初期の高さの枠が、同じ 240 を 1 回だけ申告したら、枠いっぱいに描く画面とみなして 4:3（music-studio の楽譜）", () => {
+    const p = mount();
+    p.init();
+    p.report(PANEL_INITIAL_HEIGHT);
+    p.wait(PANEL_REPORT_WAIT_MS);
+    expect(p.height()).toBe("480px");
+  });
+
+  it("初期の枠に近い反響が 1 回だけで止まったら、枠いっぱいに描く画面とみなして 4:3 にする", () => {
     const p = mount();
     p.init();
     p.report(238);
     expect(p.height()).toBe(`${PANEL_INITIAL_HEIGHT}px`);
     p.wait(PANEL_REPORT_WAIT_MS);
-    expect(p.height()).toBe("238px");
+    expect(p.height()).toBe("480px");
   });
 
   it("小さい側の反響が 2 回以上続いたら、枠は縮まず、時間切れで 4:3 にする", () => {
