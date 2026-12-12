@@ -29,6 +29,7 @@ import assistantConnectRoutes from "./routes/assistant-connect.js";
 import sealRoutes from "./routes/seal.js";
 import conversationsRoutes from "./routes/conversations.js";
 import mcpAppsRoutes from "./routes/mcp-apps.js";
+import mcpAppPanelOriginRoutes from "./routes/mcp-app-panel-origin.js";
 import mcpAppSandboxRoutes from "./routes/mcp-app-sandbox.js";
 import pythonRuntimeApiRoutes from "./routes/python-runtime-api.js";
 import pythonRuntimeFileRoutes from "./routes/python-runtime-files.js";
@@ -300,6 +301,8 @@ export function createApp(options: CreateAppOptions = { mode: "node" }): Hono {
   app.route("/api/memo-connections", memoConnectionsRoutes);
   app.route("/api/storage", storageRoutes);
   app.route("/api/mcp", mcpRoutes);
+  // 画面の専用オリジンの管理（画面用サーバーは index.ts が起動する。Vercel では出さない）
+  if (mode !== "vercel") app.route("/api/mcp-apps/panel-origin", mcpAppPanelOriginRoutes);
   app.route("/api/mcp-apps", mcpAppsRoutes);
   app.route("/api/world-grounding", worldGroundingRoutes);
   app.route("/api/embeddings", embeddingsRoutes);

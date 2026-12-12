@@ -1,0 +1,305 @@
+// 画面用サーバー（panel-server.ts）の単体テスト。
+// createApp().request では複数の Host・絶対形式のリクエスト行・待ち受けが試せないので、
+// 純粋な handlePanelRequest と、実際に待ち受けて生のソケットで送る形の両方で見る。
+
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { connect } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createServer } from "node:http";
+import { buildPanelCsp, handlePanelRequest, normalizePanelHost, probePanelServer, startPanelServer, type PanelRequest } from "./panel-server.js";
+import {
+  getPanelServerStatus,
+  issuePanelNonce,
+  registerPanelOrigin,
+  rotatePanelOrigin,
+  setPanelDataDir,
+  setPanelServerStatus,
+} from "./services/panel-origin.js";
+
+// 画面用サーバーが使える状態で登録する（使えないと null になる）
+function register(args: Parameters<typeof registerPanelOrigin>[0]) {
+  return registerPanelOrigin(args)!;
+}
+
+const PORT = 29517;
+let dir: string;
+
+beforeAll(() => {
+  dir = mkdtempSync(join(tmpdir(), "panel-server-"));
+});
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+beforeEach(() => {
+  setPanelDataDir(mkdtempSync(join(dir, "d-")));
+  setPanelServerStatus({ available: true, port: PORT });
+});
+
+function req(over: Partial<PanelRequest> & { host?: string | null; extra?: Record<string, string> } = {}): PanelRequest {
+  const host = over.host === undefined ? "x" : over.host;
+  const headers: Record<string, string> = { ...(host === null ? {} : { host }), ...(over.extra ?? {}) };
+  const rawHeaders: string[] = [];
+  for (const [k, v] of Object.entries(headers)) rawHeaders.push(k, v);
+  return { method: "GET", target: "/", headers, rawHeaders, ...over } as PanelRequest;
+}
+
+function setup(decl: unknown = { connectDomains: ["https://api.example.com"], resourceDomains: ["https://cdn.example.com"] }) {
+  const reg = register({ serverId: "srv-1", declaration: decl });
+  const host = `${reg.label}.localhost:${PORT}`;
+  const n = issuePanelNonce("srv-1")!;
+  return { reg, host, n };
+}
+
+describe("normalizePanelHost", () => {
+  it("小文字・末尾のドット・ポートを正規化し、ポートの不一致は断る", () => {
+    expect(normalizePanelHost(`ABC.Localhost:${PORT}`, PORT)).toBe("abc.localhost");
+    // 末尾のドットは外さず断る（別の名前として 404 にする）
+    expect(normalizePanelHost(`abc.localhost.:${PORT}`, PORT)).toBeNull();
+    expect(normalizePanelHost("abc.localhost", PORT)).toBeNull();
+    expect(normalizePanelHost(`abc.localhost:${PORT + 1}`, PORT)).toBeNull();
+    expect(normalizePanelHost(`abc.localhost..:${PORT}`, PORT)).toBeNull();
+    expect(normalizePanelHost(`a b.localhost:${PORT}`, PORT)).toBeNull();
+    expect(normalizePanelHost(undefined, PORT)).toBeNull();
+  });
+});
+
+describe("Host の振り分け", () => {
+  it("登録した乱数ホストの完全一致だけに隔離ページを返す（大文字は同じ Host、末尾のドットは 404）", () => {
+    const { host, n } = setup();
+    expect(handlePanelRequest(req({ host: host.replace(":", ".:"), target: `/?n=${n.nonce}` }), PORT).status).toBe(404);
+    const res = handlePanelRequest(req({ host: host.toUpperCase(), target: `/?n=${n.nonce}` }), PORT);
+    expect(res.status).toBe(200);
+    expect(res.headers["Content-Type"]).toMatch(/^text\/html/);
+    expect(res.body).toContain("graphium:mcp-sandbox-ready");
+    expect(res.body).toContain(n.proof);
+  });
+
+  it("未登録の乱数・localhost・127.0.0.1・接頭辞つき・別のサフィックスは 404", () => {
+    const { reg, n } = setup();
+    for (const host of [
+      `zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz.localhost:${PORT}`,
+      `localhost:${PORT}`,
+      `127.0.0.1:${PORT}`,
+      `evil.${reg.label}.localhost:${PORT}`,
+      `${reg.label}.localhost.evil.com:${PORT}`,
+      `${reg.label}x.localhost:${PORT}`,
+      `${reg.label}.tauri.localhost:${PORT}`,
+    ]) {
+      const res = handlePanelRequest(req({ host, target: `/?n=${n.nonce}` }), PORT);
+      expect(res.status, host).toBe(404);
+      expect(res.headers["Content-Type"]).toMatch(/^text\/plain/);
+    }
+  });
+
+  it("X-Forwarded-Host は読まない", () => {
+    const { host, n } = setup();
+    const res = handlePanelRequest(req({ host: `localhost:${PORT}`, target: `/?n=${n.nonce}`, extra: { "x-forwarded-host": host } }), PORT);
+    expect(res.status).toBe(404);
+  });
+
+  it("Host が複数・無い・絶対形式のリクエスト行は断る", () => {
+    const { host, n } = setup();
+    const dup: PanelRequest = {
+      method: "GET",
+      target: `/?n=${n.nonce}`,
+      headers: { host },
+      rawHeaders: ["Host", host, "host", `localhost:${PORT}`],
+    };
+    expect(handlePanelRequest(dup, PORT).status).toBe(400);
+    expect(handlePanelRequest(req({ host: null, target: `/?n=${n.nonce}` }), PORT).status).toBe(400);
+    expect(handlePanelRequest(req({ host, target: `http://${host}/?n=${n.nonce}` }), PORT).status).toBe(400);
+    expect(handlePanelRequest(req({ host, target: `//evil.example/?n=${n.nonce}` }), PORT).status).toBe(400);
+  });
+
+  it("乱数を回すと古いホストは 404", () => {
+    const { host } = setup();
+    rotatePanelOrigin("srv-1");
+    const n2 = issuePanelNonce("srv-1")!;
+    expect(handlePanelRequest(req({ host, target: `/?n=${n2.nonce}` }), PORT).status).toBe(404);
+  });
+});
+
+describe("応答の種類（Service Worker を登録させない）", () => {
+  it("/ 以外・HEAD・OPTIONS・エラーはすべて text/plain ＋ nosniff。JS の MIME を返さない", () => {
+    const { host, n } = setup();
+    const cases: Array<Partial<PanelRequest>> = [
+      { target: `/sw.js?n=${n.nonce}` },
+      { target: `/index.js` },
+      { target: `/api/models` },
+      { target: `/%2e%2e/etc` },
+      { target: `/?n=${n.nonce}`, method: "HEAD" },
+      { target: `/?n=${n.nonce}`, method: "OPTIONS" },
+      { target: `/?n=${n.nonce}`, method: "POST" },
+      { target: `/` }, // nonce 無し
+      { target: `/?n=short` },
+    ];
+    for (const c of cases) {
+      const res = handlePanelRequest(req({ host, ...c }), PORT);
+      expect(res.status, JSON.stringify(c)).toBeGreaterThanOrEqual(400);
+      expect(res.headers["Content-Type"], JSON.stringify(c)).toMatch(/^text\/plain/);
+      expect(res.headers["X-Content-Type-Options"]).toBe("nosniff");
+      expect(res.headers["Content-Type"]).not.toMatch(/javascript|ecmascript/i);
+    }
+    // エラー（未登録 Host）も同じ
+    const err = handlePanelRequest(req({ host: `nope.localhost:${PORT}` }), PORT);
+    expect(err.headers["Content-Type"]).toMatch(/^text\/plain/);
+    expect(err.headers["X-Content-Type-Options"]).toBe("nosniff");
+  });
+
+  it("Sec-Fetch-Dest が付いていて iframe でない要求は 404、iframe とヘッダー無しは通る", () => {
+    const { host } = setup();
+    for (const dest of ["document", "script", "worker", "serviceworker", "empty", "style", "frame", "embed"]) {
+      const n = issuePanelNonce("srv-1")!;
+      const res = handlePanelRequest(req({ host, target: `/?n=${n.nonce}`, extra: { "sec-fetch-dest": dest } }), PORT);
+      expect(res.status, dest).toBe(404);
+    }
+    const n1 = issuePanelNonce("srv-1")!;
+    expect(handlePanelRequest(req({ host, target: `/?n=${n1.nonce}`, extra: { "sec-fetch-dest": "iframe" } }), PORT).status).toBe(200);
+    const n2 = issuePanelNonce("srv-1")!;
+    expect(handlePanelRequest(req({ host, target: `/?n=${n2.nonce}` }), PORT).status).toBe(200);
+  });
+
+  it("nonce は一回限り。2 回目は 404", () => {
+    const { host, n } = setup();
+    expect(handlePanelRequest(req({ host, target: `/?n=${n.nonce}` }), PORT).status).toBe(200);
+    expect(handlePanelRequest(req({ host, target: `/?n=${n.nonce}` }), PORT).status).toBe(404);
+  });
+});
+
+describe("CSP と応答ヘッダー", () => {
+  it("CSP は登録した宣言だけから組まれ、クエリ（connect= / resource= / csp=）に影響されない", () => {
+    const { host, n } = setup();
+    const evil = "connect=https://evil.example&resource=https://evil.example&csp=default-src%20*";
+    const res = handlePanelRequest(req({ host, target: `/?n=${n.nonce}&${evil}` }), PORT);
+    expect(res.status).toBe(200);
+    const csp = res.headers["Content-Security-Policy"];
+    expect(csp).not.toContain("evil");
+    expect(csp).toContain("connect-src https://api.example.com;");
+    expect(csp).toContain("frame-src https://cdn.example.com;");
+    expect(csp).toContain("worker-src blob: https://cdn.example.com;");
+    expect(csp).not.toContain("'self'");
+    expect(csp).toContain("sandbox allow-scripts allow-same-origin allow-forms");
+    for (const d of ["form-action 'none'", "webrtc 'block'", "base-uri 'none'", "default-src 'none'"]) expect(csp).toContain(d);
+  });
+
+  it("宣言が空なら connect-src・frame-src は 'none'", () => {
+    const csp = buildPanelCsp({ declaration: { connectDomains: [], resourceDomains: [] }, parentOrigins: [] });
+    expect(csp).toContain("connect-src 'none'");
+    expect(csp).toContain("frame-src 'none'");
+    expect(csp).toContain("worker-src blob:;");
+  });
+
+  it("frame-ancestors は Tauri の 3 種と登録した親だけ（* を含まない）", () => {
+    const csp = buildPanelCsp({ declaration: { connectDomains: [], resourceDomains: [] }, parentOrigins: ["http://localhost:5174"] });
+    const fa = csp.split("; ").find((d) => d.startsWith("frame-ancestors"))!;
+    expect(fa).toBe("frame-ancestors tauri://localhost http://tauri.localhost https://tauri.localhost http://localhost:5174");
+    expect(fa).not.toContain("*");
+  });
+
+  it("宣言の規則に反する値は CSP に入らない", () => {
+    const { host, n } = setup({
+      connectDomains: ["http://plain.example.com", "https://localhost", "https://127.0.0.1", "https://10.0.0.1", "https://a.localhost", "https://*.*.example.com", "https://ok.example.com"],
+      resourceDomains: ["https://tauri", "https://ipc", "https://127-0-0-1.nip.io"],
+    });
+    const csp = handlePanelRequest(req({ host, target: `/?n=${n.nonce}` }), PORT).headers["Content-Security-Policy"];
+    expect(csp).toContain("connect-src https://ok.example.com;");
+    const body = csp.replace(/; frame-ancestors .*$/, "");
+    expect(body).not.toMatch(/localhost|127\.|10\.0|nip\.io|plain\.example|ipc|tauri\b(?!:)/);
+  });
+
+  it("Referrer-Policy・Origin-Agent-Cluster・Permissions-Policy・CORP・nosniff が付く", () => {
+    const { host, n } = setup();
+    const h = handlePanelRequest(req({ host, target: `/?n=${n.nonce}` }), PORT).headers;
+    expect(h["Referrer-Policy"]).toBe("no-referrer");
+    expect(h["Origin-Agent-Cluster"]).toBe("?1");
+    expect(h["Cross-Origin-Resource-Policy"]).toBe("same-origin");
+    expect(h["X-Content-Type-Options"]).toBe("nosniff");
+    expect(h["Permissions-Policy"]).toContain("camera=()");
+    expect(h["Permissions-Policy"]).toContain("document-domain=()");
+  });
+});
+
+describe("実際の待ち受け", () => {
+  async function raw(port: number, payload: string): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const s = connect(port, "127.0.0.1", () => s.write(payload));
+      let out = "";
+      s.on("data", (d) => (out += d.toString()));
+      s.on("end", () => resolve(out));
+      s.on("close", () => resolve(out));
+      s.on("error", reject);
+      setTimeout(() => s.destroy(), 1500);
+    });
+  }
+
+  it("起動・Host 振り分け・複数 Host と絶対形式は断る・閉じると使えない状態に戻る", async () => {
+    const testPort = 29631;
+    const close = await startPanelServer(String(testPort));
+    try {
+      expect(getPanelServerStatus()).toMatchObject({ available: true, port: testPort });
+      const reg = register({ serverId: "live", declaration: {} });
+      const host = `${reg.label}.localhost:${testPort}`;
+      const n = issuePanelNonce("live")!;
+      const ok = await raw(testPort, `GET /?n=${n.nonce} HTTP/1.1\r\nHost: ${host}\r\nConnection: close\r\n\r\n`);
+      expect(ok).toMatch(/^HTTP\/1\.1 200/);
+      expect(ok.toLowerCase()).toContain("content-security-policy");
+      const dup = await raw(testPort, `GET / HTTP/1.1\r\nHost: ${host}\r\nHost: x\r\nConnection: close\r\n\r\n`);
+      expect(dup).not.toMatch(/^HTTP\/1\.1 200/);
+      const abs = await raw(testPort, `GET http://${host}/ HTTP/1.1\r\nHost: ${host}\r\nConnection: close\r\n\r\n`);
+      expect(abs).not.toMatch(/^HTTP\/1\.1 200/);
+      const head = await raw(testPort, `HEAD / HTTP/1.1\r\nHost: ${host}\r\nConnection: close\r\n\r\n`);
+      expect(head.toLowerCase()).toContain("content-type: text/plain");
+    } finally {
+      await close();
+    }
+    expect(getPanelServerStatus().available).toBe(false);
+  });
+
+  it("::1 を別のプログラムに取られていたら（EADDRINUSE）使えない状態に倒し、127.0.0.1 も閉じる", async () => {
+    const squat = createServer((_q, r) => r.end("squat"));
+    const up = await new Promise<boolean>((res) => {
+      squat.once("error", () => res(false));
+      squat.listen({ port: 29633, host: "::1" }, () => res(true));
+    });
+    if (!up) return; // IPv6 の無い環境では試せない
+    try {
+      const close = await startPanelServer("29633");
+      expect(getPanelServerStatus()).toMatchObject({ available: false, reason: "EADDRINUSE" });
+      await close();
+      // 127.0.0.1 側は閉じている
+      const free = await new Promise<boolean>((res) => {
+        const t = createServer();
+        t.once("error", () => res(false));
+        t.listen({ port: 29633, host: "127.0.0.1" }, () => t.close(() => res(true)));
+      });
+      expect(free).toBe(true);
+    } finally {
+      await new Promise((r) => squat.close(r));
+    }
+  });
+
+  it("自己プローブ: 自分の印を返さない相手（口を取った別のプログラム）には false", async () => {
+    const squat = createServer((_q, r) => r.end("hello"));
+    await new Promise<void>((r) => squat.listen({ port: 29634, host: "127.0.0.1" }, r));
+    try {
+      expect(await probePanelServer(29634, ["127.0.0.1"])).toBe(false);
+    } finally {
+      await new Promise((r) => squat.close(r));
+    }
+  });
+
+  it("ポートが取れなければ例外にせず「使えない」を返す。PANEL_PORT=0 も使えない", async () => {
+    const closeA = await startPanelServer("29632");
+    try {
+      const closeB = await startPanelServer("29632");
+      expect(getPanelServerStatus()).toMatchObject({ available: false, port: null, reason: "EADDRINUSE" });
+      await closeB();
+    } finally {
+      await closeA();
+    }
+    await (await startPanelServer("0"))();
+    expect(getPanelServerStatus()).toMatchObject({ available: false, reason: "disabled" });
+    await (await startPanelServer("abc"))();
+    expect(getPanelServerStatus()).toMatchObject({ available: false, reason: "disabled" });
+  });
+});
