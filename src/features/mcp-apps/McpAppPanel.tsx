@@ -1,6 +1,6 @@
 // チャットの MCP Apps のパネル（外の MCP サーバーの道具が持つ ui:// の HTML を、隔離した枠で描く）
 //
-// 流れ: リソースを取る → 枠（sandbox="allow-scripts"・隔離ページ）を出す → AppBridge で枠と話す
+// 流れ: リソースを取る → 枠（sandbox="allow-scripts allow-forms"・隔離ページ）を出す → AppBridge で枠と話す
 //       → 隔離ページが ready を送ってきたら HTML を渡す → パネルの初期化後に道具の入力と結果を渡す。
 // 枠はアプリと別のオリジンになる（allow-same-origin を付けない）。パネルからの要求は
 // 下のハンドラで受けたものだけ叶え、未対応のものはエラーで返す（黙って成功にしない）。
@@ -22,7 +22,7 @@ import {
   canShowAppPanels,
   clampPanelHeight,
   htmlGateFor,
-  iframeAllowFor,
+  PANEL_ALLOW,
   sandboxSrc,
 } from "./sandbox";
 import { panelToolApproval } from "./call-approval";
@@ -503,7 +503,7 @@ export function McpAppPanel({
         title={t("mcpApp.frameTitle", { tool: panel.tool })}
         src={sandboxSrc(state.resource.csp)}
         sandbox={PANEL_SANDBOX}
-        allow={iframeAllowFor(state.resource.permissions)}
+        allow={PANEL_ALLOW}
         referrerPolicy="no-referrer"
         // load は、隔離ページと document.close で 2 回。それを超えたら遷移か書き直しなので閉じる
         onLoad={() => {

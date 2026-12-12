@@ -270,7 +270,8 @@ describe("/mcp-app-sandbox", () => {
   it("既定の CSP", async () => {
     const res = await get();
     const csp = res.headers.get("content-security-policy") ?? "";
-    expect(csp).toContain("sandbox allow-scripts");
+    expect(csp).toContain("sandbox allow-scripts allow-forms");
+    expect(csp).toContain("form-action 'none'");
     expect(csp).toContain("frame-src 'none'");
     expect(csp).toContain("connect-src 'none'");
     expect(res.headers.get("cache-control")).toBe("no-store");

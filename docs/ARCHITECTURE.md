@@ -7264,10 +7264,10 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   other panel routes.
 - A tool the AI calls in the chat
   still goes through the chat's approval.
-- The panel runs in an `<iframe sandbox="allow-scripts">` (never
+- The panel runs in an `<iframe sandbox="allow-scripts allow-forms">` (never
   `allow-same-origin`) whose page is `GET /mcp-app-sandbox` on the server,
   outside `/api`. That page is our own fixed bootstrap; its response carries
-  `Content-Security-Policy: sandbox allow-scripts` plus `connect-src 'none'`
+  `Content-Security-Policy: sandbox allow-scripts allow-forms` plus `connect-src 'none'`
   (or only the `https://` / `wss://` hosts the resource declares in
   `_meta.ui.csp`, validated by `sanitizeDomains`: plain `https://` hosts with
   an optional port of 1-65535, a wildcard only as `*.` followed by two or
@@ -7277,7 +7277,10 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   `.home` / `.intranet` / `.localdomain` / `.test` / `.example` /
   `.invalid`; public suffixes are not judged, since a server may declare any
   public host anyway), `frame-src 'none'`,
-  `form-action 'none'`. It takes the HTML once, by `postMessage`, from its
+  `form-action 'none'`. `allow-forms` only lets a panel's own JS handle a
+  form's `submit` event (`preventDefault`, then re-run a search in the panel);
+  the CSP's `form-action 'none'` stays, so a real submission or navigation to
+  the form's `action` is still blocked. It takes the HTML once, by `postMessage`, from its
   parent only, and writes it into itself. The parent hands the HTML over
   once per frame: a second "ready" means the panel navigated its own frame
   to this page to receive a document again, so the HTML is not sent and the
@@ -7365,10 +7368,14 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   after the body as a visible line ("(Panel state: ...)"), so the user can read
   and delete it before sending; it is never passed as a hidden instruction
   (`features/mcp-apps/panel-message.ts`).
-- Clipboard. The frame gets `allow="clipboard-write"` only when the resource
-  declares `_meta.ui.permissions.clipboardWrite` as an object (`{}`; `false`, numbers and strings do not count); no other permission
-  (camera, microphone, geolocation, ...) is ever granted
-  (`iframeAllowFor` in `sandbox.ts`).
+- Clipboard. The frame always gets `allow="clipboard-write"`, whether or not the
+  resource declares `_meta.ui.permissions.clipboardWrite`, so a "Copy" button inside a
+  panel works without a declaration. A browser only lets a page write to the
+  clipboard during a user gesture (transient activation), so a panel cannot rewrite
+  the clipboard on its own; the path is narrow. `clipboard-read` and every other
+  permission (camera, microphone, geolocation, ...) is never granted
+  (`PANEL_ALLOW` in `sandbox.ts`). The Python block's frame keeps
+  `sandbox="allow-scripts"` only (`PYTHON_FRAME_SANDBOX`).
 - Desktop: macOS and Windows allow exactly
   `http://127.0.0.1:3001/mcp-app-sandbox` and `http://127.0.0.1:3001/python-sandbox` in `frame-src`
   (`tauri.macos.conf.json`, `tauri.windows.conf.json`; a test keeps the rest
