@@ -2384,6 +2384,10 @@ nested more than 8 levels deep; the
 record is shown only as one line of text under the panel's header and never changes
 how the panel is drawn.
 
+`panelHeight` (optional) is deliberately not a document-level (version 7/8) feature: an older app that drops it only
+loses the user's chosen height (the panel decides again), never content, so it must not make a note read-only for older apps.
+It is cleared when the block's server or tool changes (not when only the input changes).
+
 `htmlTables` (optional) holds only the ids of the table blocks (`table` / `dataTable`) the user picked
 in the block's header, never their contents; the contents are read from the note each time and handed
 to the HTML (ARCHITECTURE.md §3.1). The choice is bound to *this note and this HTML*: `noteId` must equal

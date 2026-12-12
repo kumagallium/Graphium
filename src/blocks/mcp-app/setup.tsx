@@ -208,7 +208,8 @@ function AutoGrowTextarea({ value, onChange, ariaLabel }: { value: string; onCha
     const el = ref.current;
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = `${el.scrollHeight}px`;
+    // 枠線ぶん（offsetHeight - clientHeight）を足す。足さないと 1 行ぶん常にスクロールが出る
+    el.style.height = `${el.scrollHeight + (el.offsetHeight - el.clientHeight)}px`;
   }, [value]);
   return (
     <textarea

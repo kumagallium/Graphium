@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ARGS_MAX_CHARS, argsTooLarge, buildArguments, fieldKindOf, initialValues, isMultilineString, parseStrictNumber, schemaToFields } from "./input-form";
+import { ARGS_MAX_CHARS, argsTooLarge, buildArguments, fieldKindOf, initialValues, isMultilineString, isSingleLineName, parseStrictNumber, schemaToFields } from "./input-form";
 
 const schema = {
   type: "object",
@@ -73,6 +73,31 @@ describe("isMultilineString（文字列の欄を複数行にするか）", () =>
     expect(isMultilineString({ type: "string", maxLength: 64 })).toBe(false);
     expect(isMultilineString({ type: "string", maxLength: 200 })).toBe(false);
     expect(isMultilineString({ type: "string", maxLength: 201 })).toBe(true);
+  });
+  it("pattern・const のある欄は 1 行", () => {
+    expect(isMultilineString({ type: "string", pattern: "^[A-Z]+$" })).toBe(false);
+    expect(isMultilineString({ type: "string", const: "x" })).toBe(false);
+  });
+  it("名前が url・パス・ID・名前・題などを示す欄は 1 行（語として。大文字小文字は問わない）", () => {
+    for (const n of ["url", "sourceUrl", "file_path", "Title", "user-email", "filename", "ids", "queryText", "slug", "API_KEY", "dirs"]) {
+      expect(isSingleLineName(n), n).toBe(true);
+      expect(isMultilineString({ type: "string" }, n), n).toBe(false);
+    }
+    // 語の一部に id などが入っているだけなら巻き込まない
+    for (const n of ["abcNotation", "video", "width", "description", "code", "text", "instrument"]) {
+      expect(isSingleLineName(n), n).toBe(false);
+      expect(isMultilineString({ type: "string" }, n), n).toBe(true);
+    }
+  });
+  it("schemaToFields は名前を判定に使う", () => {
+    const f = schemaToFields({ type: "object", properties: { title: { type: "string" }, body: { type: "string" } } });
+    expect(f.map((x) => (x as { multiline?: boolean }).multiline)).toEqual([false, true]);
+  });
+  it("前後の改行は落とし、途中の改行は残す（末尾の Enter・貼り付けの改行）", () => {
+    const fields = schemaToFields({ type: "object", properties: { body: { type: "string" } }, required: ["body"] });
+    expect(buildArguments(fields, { body: "X:1\nK:C\n" })).toEqual({ ok: true, args: { body: "X:1\nK:C" } });
+    expect(buildArguments(fields, { body: "\r\n\r\nabc\r\ndef\r\n" })).toEqual({ ok: true, args: { body: "abc\r\ndef" } });
+    expect(buildArguments(fields, { body: "\n\n" })).toMatchObject({ ok: false });
   });
   it("複数行の値は改行を保ったまま arguments になる", () => {
     const fields = schemaToFields({

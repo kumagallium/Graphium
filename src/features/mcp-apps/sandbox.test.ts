@@ -4,7 +4,8 @@ import {
   clampPanelHeight,
   createHtmlSendGate,
   formatPanelHeight,
-  acceptReportedHeight,
+  heightAfterReportWait,
+  judgeReportedHeight,
   heightFromDrag,
   heightFromKey,
   parsePanelHeight,
@@ -103,19 +104,38 @@ describe("パネルの高さ（取っ手・申告なし）", () => {
   });
 });
 
-describe("acceptReportedHeight（枠に従って縮み続ける画面の反響を無視）", () => {
-  it("今の高さの ±8px 以内の申告は無視する（2px ずつ縮む画面が 120px になるのを防ぐ）", () => {
-    expect(acceptReportedHeight(240, 238)).toBeNull();
-    expect(acceptReportedHeight(240, 232)).toBeNull();
-    expect(acceptReportedHeight(240, 248)).toBeNull();
-    // 枠いっぱいの画面は「枠の高さ − 2」を申告し続ける。枠は動かない
+describe("judgeReportedHeight（枠に従って縮み続ける画面の反響）", () => {
+  it("今の枠より小さく差が 8px 以内の申告だけが反響", () => {
+    expect(judgeReportedHeight(240, 238)).toEqual({ kind: "echo", height: 238 });
+    expect(judgeReportedHeight(240, 232)).toEqual({ kind: "echo", height: 232 });
+    expect(judgeReportedHeight(240, 231).kind).toBe("follow");
+  });
+  it("同じ値・大きい値は従う（作り直した枠で同じ高さを申告する画面を飛ばさない）", () => {
+    expect(judgeReportedHeight(300, 300)).toEqual({ kind: "follow", height: 300 });
+    expect(judgeReportedHeight(240, 244)).toEqual({ kind: "follow", height: 244 });
+    expect(judgeReportedHeight(240, 600)).toEqual({ kind: "follow", height: 600 });
+    expect(judgeReportedHeight(600, 300)).toEqual({ kind: "follow", height: 300 });
+    expect(judgeReportedHeight(240, 50000)).toEqual({ kind: "follow", height: 2400 });
+  });
+  it("反響を無視すれば、枠いっぱいの画面（枠 − 2px を申告）でも枠は縮まない", () => {
     let h = 240;
-    for (let i = 0; i < 100; i++) h = acceptReportedHeight(h, h - 2) ?? h;
+    for (let i = 0; i < 100; i++) {
+      const j = judgeReportedHeight(h, h - 2);
+      if (j.kind === "follow") h = j.height;
+    }
     expect(h).toBe(240);
   });
-  it("それ以外は 120〜2400px に収めて従う", () => {
-    expect(acceptReportedHeight(240, 600)).toBe(600);
-    expect(acceptReportedHeight(600, 300)).toBe(300);
-    expect(acceptReportedHeight(240, 50000)).toBe(2400);
+});
+
+describe("heightAfterReportWait（申告の時間切れ）", () => {
+  it("従った申告があれば何もしない", () => {
+    expect(heightAfterReportWait({ followed: true, echoes: 3, lastEcho: 100, width: 700 })).toBeNull();
+  });
+  it("申告が 1 回も無い・反響が 2 回以上なら幅の 4:3", () => {
+    expect(heightAfterReportWait({ followed: false, echoes: 0, lastEcho: 0, width: 700 })).toBe(480);
+    expect(heightAfterReportWait({ followed: false, echoes: 2, lastEcho: 238, width: 520 })).toBe(390);
+  });
+  it("反響が 1 回で止まったなら、その値を採る", () => {
+    expect(heightAfterReportWait({ followed: false, echoes: 1, lastEcho: 238, width: 700 })).toBe(238);
   });
 });

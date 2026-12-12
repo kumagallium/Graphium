@@ -77,15 +77,39 @@ export const SINGLE_LINE_MAX_LENGTH = 200;
  * 次のものは 1 行のまま: enum（選択）／format の付くもの（uri・date・email など、改行が入らない値）／
  * maxLength が短いもの（200 文字以下）
  */
-export function isMultilineString(schema: Record<string, unknown>): boolean {
+export function isMultilineString(schema: Record<string, unknown>, name = ""): boolean {
   if (Array.isArray(schema.enum)) return false;
+  if (Object.prototype.hasOwnProperty.call(schema, "const")) return false;
+  if (typeof schema.pattern === "string" && schema.pattern !== "") return false;
   if (typeof schema.format === "string" && schema.format !== "") return false;
   if (typeof schema.maxLength === "number" && schema.maxLength <= SINGLE_LINE_MAX_LENGTH) return false;
+  if (isSingleLineName(name)) return false;
   return true;
 }
 
+/** 名前に含まれたら 1 行の値とみなす語（URL・パス・ID・名前・題など） */
+const SINGLE_LINE_WORDS = ["url", "uri", "link", "href", "path", "file", "dir", "id", "key", "email", "query", "name", "title", "slug"];
+
+/**
+ * 欄の名前が 1 行の値を示すか。名前を語に分け（camelCase・snake_case・kebab-case・空白）、
+ * 語が上の語（複数形も）そのものか、3 文字以上の語で終わる複合語（filename・userEmail の email など）なら真。
+ * "id" は語そのものだけ（video・width を巻き込まない）。大文字小文字は問わない
+ */
+export function isSingleLineName(name: string): boolean {
+  const tokens = name
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .split(/[^A-Za-z0-9]+/)
+    .map((x) => x.toLowerCase())
+    .filter(Boolean);
+  return tokens.some((tok) =>
+    SINGLE_LINE_WORDS.some(
+      (w) => tok === w || tok === `${w}s` || (w.length >= 3 && tok.length > w.length && tok.endsWith(w)),
+    ),
+  );
+}
+
 /** 1 つの項目の schema から欄の型を決める */
-export function fieldKindOf(schema: unknown): FieldKind {
+export function fieldKindOf(schema: unknown, name = ""): FieldKind {
   if (!isObject(schema)) return { kind: "json" };
   // 選択肢が 2 通り以上の合成（oneOf / anyOf / allOf）は JSON の欄に任せる
   if (schema.oneOf !== undefined || schema.anyOf !== undefined || schema.allOf !== undefined) return { kind: "json" };
@@ -93,7 +117,7 @@ export function fieldKindOf(schema: unknown): FieldKind {
   switch (type) {
     case "string": {
       const options = stringOptions(schema.enum);
-      return options ? { kind: "enum", options } : { kind: "string", multiline: isMultilineString(schema) };
+      return options ? { kind: "enum", options } : { kind: "string", multiline: isMultilineString(schema, name) };
     }
     case "number":
       return { kind: "number", integer: false };
@@ -143,7 +167,7 @@ export function schemaToFields(schema: unknown): FormField[] {
   const fields: FormField[] = [];
   for (const [name, raw] of Object.entries(schema.properties)) {
     const prop = isObject(raw) ? raw : {};
-    const kind = fieldKindOf(prop);
+    const kind = fieldKindOf(prop, name);
     // enum の default が選択肢に無いときは使わない（未選択扱い）
     const hasDefault =
       Object.prototype.hasOwnProperty.call(prop, "default") &&
@@ -213,9 +237,11 @@ export function buildArguments(fields: FormField[], values: FormValues): BuildRe
     switch (f.kind) {
       case "string":
       case "enum": {
-        if (text.trim() === "") {
+        // 前後の改行は常に落とす（貼り付けや末尾の Enter が値に混ざらないように）。途中の改行は残す
+        const value = text.replace(/^[\r\n]+|[\r\n]+$/g, "");
+        if (value.trim() === "") {
           if (f.required) errors[f.name] = "required";
-        } else args[f.name] = text;
+        } else args[f.name] = value;
         break;
       }
       case "number": {

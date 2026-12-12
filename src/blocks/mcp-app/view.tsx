@@ -216,7 +216,9 @@ export function McpAppBlockView({
           if (!editor || !blockId) throw new Error("editor is not ready");
           // AI に埋めてもらわずに描き直したときは、前の記録を消す（記録は今の入力についてだけ）
           const aiFill = extra?.aiFill ? stringifyAiFill(extra.aiFill) : "";
-          editor.updateBlock(blockId, { type: "mcpApp", props: { ...blockProps, aiFill } });
+          // サーバーか道具が変わったら、前の高さは持ち越さない（入力だけ変えたときは残す）
+          const target = panel && (panel.server !== next.server || panel.tool !== next.tool) ? { panelHeight: "" } : {};
+          editor.updateBlock(blockId, { type: "mcpApp", props: { ...blockProps, aiFill, ...target } });
           setEditing(false);
         }}
         onCancel={panel && editing ? () => setEditing(false) : undefined}

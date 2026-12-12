@@ -8,6 +8,12 @@ const docOf = (...blocks: unknown[]) => ({ version: 6, title: "t", pages: [{ id:
 const mcp = (props: Record<string, unknown>) => ({ id: "m", type: "mcpApp", props: { server: "", tool: "", input: "", result: "", source: "", htmlFileId: "", htmlSha256: "", aiFill: "", htmlTables: "", ...props }, children: [] });
 const chart = (config: unknown) => ({ id: "c", type: "chart", props: { config: typeof config === "string" ? config : JSON.stringify(config) }, children: [] });
 
+describe("panelHeight は段に数えない", () => {
+  it("取っ手で決めた高さだけの mcpApp ブロックは段 7 の形ではない", () => {
+    expect(level7FeaturesOfBlock({ type: "mcpApp", props: { panelHeight: "300" } })).toEqual([]);
+  });
+});
+
 describe("requiredDocumentLevel: v0.195.0 より後に足した形を含むノートだけ段 7", () => {
   it("足した形が無いノートは段 6（既定値のままの props では上げない）", () => {
     expect(requiredDocumentLevel(docOf(para("a")))).toBe(BASE_DOCUMENT_LEVEL);

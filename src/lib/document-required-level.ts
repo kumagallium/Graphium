@@ -26,6 +26,11 @@ type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
 const nonEmpty = (v: unknown): boolean => typeof v === "string" && v !== "";
 
+/**
+ * 入れないもの: mcpApp.panelHeight（利用者が取っ手で決めたパネルの高さ）。古い版が保存で失っても
+ * 高さが "" に戻る（画面に任せる）だけで、ノートの中身は壊れない。入れると、高さを動かしただけで
+ * 古い版が読み取り専用になるので割に合わない。level7FeaturesOfBlock のテストで「入らない」ことを固定している
+ */
 /** 段 7・段 8 の形（足した版・段・何が消えるか）。PR と DATA_MODEL の表の元。名前は段 7 のときのまま */
 export const LEVEL_7_FEATURES = [
   { id: "mcpApp.source=html", since: "v0.203.0", level: 7, loss: "自作の HTML のブロックが空の枠になる" },

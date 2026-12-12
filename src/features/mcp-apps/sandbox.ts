@@ -24,12 +24,14 @@ export const PANEL_REPORT_WAIT_MS = 1500;
 /** 申告しない画面の高さの上限（幅 × 3/4 がこれを超えたら 480px）。3D・地図・楽譜の画面が実用になる高さ */
 export const PANEL_UNREPORTED_MAX_HEIGHT = 480;
 /**
- * 申告した高さが今の枠の高さとこの差（px）以内なら、無視する。
+ * 申告した高さが今の枠より小さく、その差がこの値（px）以内なら、反響として扱う（枠は動かさない）。
  * 枠いっぱいに描く画面（3D の点群など）は、枠の高さから余白ぶん引いた値を申告する。
  * それに枠が従うと、申告 → 枠が縮む → 申告 …… と 2px ずつ縮み続け、120px の細長い枠になる（ply-visualizer で確認）。
  * 内容の高さを申告する画面は、数 px の差を無視されても困らない
  */
 export const PANEL_ECHO_TOLERANCE = 8;
+/** 取っ手のキー操作を、最後の操作からこの時間（ms）待って 1 回だけ残す */
+export const PANEL_KEY_SAVE_DELAY_MS = 400;
 /** 取っ手のキー操作の 1 回ぶん（Shift で大きく） */
 export const PANEL_KEY_STEP = 24;
 export const PANEL_KEY_STEP_LARGE = 96;
@@ -96,13 +98,34 @@ export function clampPanelHeight(height: unknown): number {
   return Math.min(PANEL_MAX_HEIGHT, Math.max(PANEL_MIN_HEIGHT, Math.round(height)));
 }
 
+/** 申告の判定。follow は枠をその高さにする（今と同じ値も申告として数える）、echo は反響（枠は動かさない） */
+export type ReportJudgement = { kind: "follow"; height: number } | { kind: "echo"; height: number };
+
 /**
- * 画面が申告した高さ → 枠に使う高さ。今の枠とほぼ同じ（PANEL_ECHO_TOLERANCE 以内）なら null（無視する。
- * 無視した申告は「大きさを申告した」とは数えない）。それ以外は 120〜2400px に収めた値
+ * 画面が申告した高さ（120〜2400px に収めたもの）の判定。
+ * 「今の枠より小さく、差が PANEL_ECHO_TOLERANCE 以内」だけが反響。同じ値・大きい値・大きく小さい値は従う
+ * （枠を作り直して同じ高さを申告する画面を飛ばさない）
  */
-export function acceptReportedHeight(current: number, reported: unknown): number | null {
-  const next = clampPanelHeight(reported);
-  return Math.abs(next - current) <= PANEL_ECHO_TOLERANCE ? null : next;
+export function judgeReportedHeight(current: number, reported: unknown): ReportJudgement {
+  const height = clampPanelHeight(reported);
+  const diff = current - height;
+  return diff > 0 && diff <= PANEL_ECHO_TOLERANCE ? { kind: "echo", height } : { kind: "follow", height };
+}
+
+/**
+ * 初期化から PANEL_REPORT_WAIT_MS 経ったときの高さ（null は何もしない）。
+ * 従った申告が 1 回でもあれば何もしない。反響が 1 回だけで止まったなら、その値を採る。
+ * 申告が 1 回も無い・反響が 2 回以上続いた（枠に従って縮み続ける画面）なら、幅の 4:3
+ */
+export function heightAfterReportWait(state: {
+  followed: boolean;
+  echoes: number;
+  lastEcho: number;
+  width: unknown;
+}): number | null {
+  if (state.followed) return null;
+  if (state.echoes === 1) return state.lastEcho;
+  return unreportedPanelHeight(state.width);
 }
 
 /**
