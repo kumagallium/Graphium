@@ -7634,8 +7634,17 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   - **A custom block is forced opaque in one place** (`effectiveFramePlan`, used by both the render and
     the bridge decision), so an `htmlSource` that appears later never gets a dedicated origin. When the Settings list has two
     servers with the same name or the same id, the panel stays opaque (labels and storage are never shared).
-  - **Residual.** Not yet done: measuring from a real-origin frame on macOS whether the Tauri IPC / channel fetch is
-    reachable, and checking the ATS exception on a Developer-ID-signed, notarized .app (stage 0 used an ad-hoc build). The relay residuals above stand. A panel keeps a stable per-device
+  - **Measured on macOS (ad-hoc signed debug .app, 2026-12-12).** With the ATS exception the frame loads on its
+    dedicated origin; without it the panel falls back to the opaque frame. From a real panel (CSP on) there is no
+    `__TAURI_INTERNALS__` / `__TAURI__` / `window.ipc`; `webkit.messageHandlers.ipc` exists but Tauri rejects the
+    message for the wrong invoke key; `ipc://` and `http://ipc.localhost` are blocked by `connect-src`; the parent
+    document is cross-origin. From a worst-case frame (no CSP) that was *given* the invoke key, `plugin:event|emit`
+    and app commands are refused by the ACL, but **`plugin:__TAURI_CHANNEL__|fetch` is reached** (it bypasses the
+    ACL and answered `data not found` for ids 0–3). The guard for channel fetch is therefore that a panel frame
+    cannot obtain the invoke key (no Tauri globals are injected into it). Recorded in the Crucible repo under
+    `experiments/2026-12-11-mcp-apps-survey/desktop/`.
+  - **Residual.** Not yet done: the ATS exception on a Developer-ID-signed, notarized .app; channel fetch with a
+    live channel id. The relay residuals above stand. A panel keeps a stable per-device
     origin until storage is cleared, so a domain it contacts can recognise the same device
     over time (an `Origin` header on CORS requests); no person is identified. A page that is
     `https:` always uses the opaque frame (mixed content was not measured). The web build's CSP
