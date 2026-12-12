@@ -360,6 +360,16 @@ describe("/api/mcp-apps/read-resource・list-resources（画面が自分のサ�
     expect((await res.json()).contents[0].text).toBe("QUJD");
   });
 
+  it("read の結果から _meta など余計な欄を落とす・contents は 100 件まで（超えたら 413）", async () => {
+    calls.readResource.mockResolvedValueOnce({ _meta: { secret: 1 }, contents: [{ uri: "u://a", text: "x", _meta: { s: 1 }, extra: 1 }] });
+    const body = await (await post("/read-resource", { server: "chem", uri: "u://a" })).json();
+    expect(body).toEqual({ contents: [{ uri: "u://a", text: "x" }] });
+    calls.readResource.mockResolvedValueOnce({ contents: Array.from({ length: 101 }, () => ({ text: "x" })) });
+    expect((await post("/read-resource", { server: "chem", uri: "u://a" })).status).toBe(413);
+    calls.readResource.mockResolvedValueOnce({ contents: Array.from({ length: 100 }, () => ({ text: "x" })) });
+    expect((await post("/read-resource", { server: "chem", uri: "u://a" })).status).toBe(200);
+  });
+
   it("大きさの上限（20 MB）を超えたら 413、ちょうどなら通る", async () => {
     calls.readResource.mockResolvedValueOnce({ contents: [{ uri: "u://a", blob: "A".repeat(20 * 1024 * 1024 + 1) }] });
     expect((await post("/read-resource", { server: "chem", uri: "u://a" })).status).toBe(413);
@@ -378,7 +388,7 @@ describe("/api/mcp-apps/read-resource・list-resources（画面が自分のサ�
 
   it("/list-resources は一覧を返し、500 件までに切る・続きの印は返す", async () => {
     calls.listResources.mockResolvedValueOnce({
-      resources: Array.from({ length: 600 }, (_, i) => ({ uri: `u://${i}`, name: `n${i}` })),
+      resources: Array.from({ length: 600 }, (_, i) => ({ uri: `u://${i}`, name: `n${i}`, _meta: { a: 1 }, annotations: {} })),
       nextCursor: "c2",
     });
     const res = await post("/list-resources", { server: "chem", cursor: "c1" });
@@ -387,5 +397,6 @@ describe("/api/mcp-apps/read-resource・list-resources（画面が自分のサ�
     const body = await res.json();
     expect(body.resources).toHaveLength(500);
     expect(body.nextCursor).toBe("c2");
+    expect(Object.keys(body.resources[0]).sort()).toEqual(["name", "uri"]);
   });
 });

@@ -15,7 +15,17 @@ import { resolveModelConfig } from "../services/header-model.js";
 import { runAgentLoop } from "../services/agent-loop.js";
 import { FILL_ARGS_SYSTEM_PROMPT, buildFillArgsUserMessage, parseFillArgsOutput } from "../services/mcp-app-fill.js";
 import { FILL_REQUEST_MAX_CHARS, checkFilledArgs } from "../../lib/mcp-app-fill.js";
-import { RESOURCE_LIST_MAX, RESOURCE_READ_MAX_BYTES, RESOURCE_URI_MAX_CHARS, classifyResourceRead, resourceContentsSize } from "../../lib/mcp-app-resource-read.js";
+import {
+  RESOURCE_LIST_LIMITS,
+  RESOURCE_LIST_MAX,
+  RESOURCE_READ_MAX_BYTES,
+  RESOURCE_READ_MAX_CONTENTS,
+  RESOURCE_URI_MAX_CHARS,
+  classifyResourceRead,
+  pickListedResource,
+  pickReadContents,
+  resourceContentsSize,
+} from "../../lib/mcp-app-resource-read.js";
 import { errorBody, noModelRegisteredBody, outputTruncatedBody } from "../../lib/ai-error-codes.js";
 
 const app = new Hono();
@@ -26,6 +36,15 @@ const CALL_TIMEOUT_MS = 60_000;
 
 function errorMessage(err: unknown): string {
   return redactQuery(err instanceof Error ? err.message : String(err));
+}
+
+/** 60 秒の期限をつける（読み出し・一覧用。期限が来たらエラー） */
+function withTimeout<T>(p: Promise<T>, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), CALL_TIMEOUT_MS);
+  });
+  return Promise.race([p, limit]).finally(() => clearTimeout(timer));
 }
 
 function strList(v: unknown): string[] | undefined {
@@ -137,20 +156,14 @@ app.post("/read-resource", async (c) => {
     const server = servers.find((s) => s.name === serverName);
     if (!server) return c.json({ error: "server not found" }, 404);
 
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), CALL_TIMEOUT_MS);
-    try {
-      const res = await Promise.race([
-        readMcpResource(server, uri),
-        new Promise<never>((_, reject) => {
-          ctrl.signal.addEventListener("abort", () => reject(new Error("Resource read timeout")));
-        }),
-      ]);
-      const contents = Array.isArray(res.contents) ? res.contents : [];
+    {
+      const res = await withTimeout(readMcpResource(server, uri), "Resource read timeout");
+      const raw = Array.isArray(res.contents) ? res.contents : [];
+      if (raw.length > RESOURCE_READ_MAX_CONTENTS) return c.json({ error: "too many contents" }, 413);
+      // 画面へ渡すのは uri・mimeType・text・blob だけ（_meta など余計なものは落とす）
+      const contents = pickReadContents(raw);
       if (resourceContentsSize(contents) > RESOURCE_READ_MAX_BYTES) return c.json({ error: "resource too large" }, 413);
-      return c.json({ contents, ...(res._meta ? { _meta: res._meta } : {}) });
-    } finally {
-      clearTimeout(timer);
+      return c.json({ contents });
     }
   } catch (err) {
     return c.json({ error: errorMessage(err) }, 500);
@@ -170,9 +183,16 @@ app.post("/list-resources", async (c) => {
     const { servers } = await buildChatMcpServers(c, { disabledTools: disabledToolsOf(body) });
     const server = servers.find((s) => s.name === serverName);
     if (!server) return c.json({ error: "server not found" }, 404);
-    const res = await listMcpResources(server, cursor);
-    const resources = (Array.isArray(res.resources) ? res.resources : []).slice(0, RESOURCE_LIST_MAX);
-    return c.json({ resources, ...(typeof res.nextCursor === "string" ? { nextCursor: res.nextCursor } : {}) });
+    const res = await withTimeout(listMcpResources(server, cursor), "Resource list timeout");
+    // 返すのは uri・name・title・mimeType・description だけ。文字数も切る
+    const resources = (Array.isArray(res.resources) ? res.resources : [])
+      .slice(0, RESOURCE_LIST_MAX)
+      .map(pickListedResource)
+      .filter((r) => r !== null);
+    return c.json({
+      resources,
+      ...(typeof res.nextCursor === "string" ? { nextCursor: res.nextCursor.slice(0, RESOURCE_LIST_LIMITS.cursor) } : {}),
+    });
   } catch (err) {
     return c.json({ error: errorMessage(err) }, 500);
   }

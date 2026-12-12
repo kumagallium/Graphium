@@ -114,10 +114,27 @@ export const PanelReadsResource: StoryObj = {
     <ToolApprovalDialogView
       request={{
         server: "audio-file",
-        name: "",
+        name: "display_audio_file",
+        title: "Display audio file",
         input: {},
         caller: "panel",
-        resourceUri: "audiofile-range:///Users/me/recordings/proofing-run4.wav",
+        resourceUri: "audiofile-range://%2FUsers%2Fme%2Frecordings%2Fproofing-run4.wav/0/8388608",
+      }}
+      onAnswer={noop}
+    />
+  ),
+};
+
+/** 読む先が長いときは先頭と末尾を見せ、「すべて表示」で全文を確かめる（制御文字は \u{…} で見せる） */
+export const PanelReadsLongResource: StoryObj = {
+  render: () => (
+    <ToolApprovalDialogView
+      request={{
+        server: "audio-file",
+        name: "display_audio_file",
+        input: {},
+        caller: "panel",
+        resourceUri: `file:///Users/me/${"deep-folder/".repeat(60)}notes‮txt.wav`,
       }}
       onAnswer={noop}
     />

@@ -7338,23 +7338,39 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   `POST /api/mcp-apps/read-resource { server, uri }`, bound to `server` by
   name like `/call-tool` (an unregistered or switched-off name is 404, and
   the host never reads from any other server). The URI must have a scheme.
-  `ui://` (a panel's own parts) is read without asking. Every other scheme
-  (`file:`, or a scheme the server made up) can reach files on this machine,
-  so the client asks first (`features/mcp-apps/resource-read-gate.ts`, the
-  same dialog as tool approval with `resourceUri`; no "don't ask again").
-  The unit asked about is the URI up to its host (`scheme://host`; a URI with
-  an empty host such as `file:///…` is its own whole URI), so a panel that
-  reads one file in chunks (`audiofile-range://<path>/<start>/<length>`)
-  asks once per file, not once per chunk. As with tool calls, an approval
-  lasts for the frame only, calls arriving during the dialog share one
-  answer, and a refusal is not remembered (the panel gets an error). The
-  server rejects a read whose contents (UTF-8 bytes of `text` plus the
-  length of each base64 `blob`) total over 20 MB with 413 (and the same
-  Origin gate as the other panel routes applies, so a frame with an opaque
-  origin or another site cannot call it). `resources/list` is
+  Only a URI that **starts with `ui://`** (a panel's own parts) is read
+  without asking (`ui:` alone, `ui:/` and every other scheme ask). Every
+  other scheme (`file:`, or one the server made up) can reach files on this
+  machine, so the client asks first (`features/mcp-apps/resource-read-gate.ts`,
+  the tool-approval dialog with `resourceUri`; no "don't ask again"). The
+  dialog names the panel's tool and shows the **full URI exactly as
+  requested** in its own monospaced box, not decoded and not inside a
+  sentence: control, bidi-control, zero-width and other invisible characters
+  are shown as `\u{…}` (`visibleUri`), and a long URI shows its head and
+  tail with a "show all" toggle. The approval key is the **whole URI**,
+  loosened in one way only: trailing all-digit path segments (byte offset
+  and length) are dropped, so `audiofile-range://<path>/0/8388608` and
+  `/8388608/8388608` are one key, while any other difference (path, query,
+  a different file) is a new key. `file:` always uses the whole URI
+  (`file://localhost/…` is treated like `file:///…`). Within one frame an
+  approval is kept and calls arriving during the dialog share one answer; a
+  **refusal is kept too** (the same key is not asked again, so a panel cannot
+  wear the user down); a frame asks at most **3 times**, after which every
+  new key is refused without asking; closing the frame (or a frame that
+  navigated away) aborts the open dialog through the `signal` of
+  `confirmToolWithDialog`. There is no "wait for a user action" limit: a
+  panel reads right after it loads. Nothing is saved; recreating the frame
+  forgets all of it. The server rejects a read with 413 when its contents
+  total over 20 MB (UTF-8 bytes of `text` plus the length of each base64
+  `blob`) or number over 100, hands the panel only `uri`, `mimeType`, `text`
+  and `blob` of each content (no `_meta`), and gives up after 60 seconds.
+  The same Origin gate as the other panel routes applies, so a frame with an
+  opaque origin or another site cannot call it. `resources/list` is
   `POST /api/mcp-apps/list-resources { server, cursor? }`: a listing holds
-  names and URIs but no contents, so it needs no question; the response is
-  cut at 500 entries and keeps `nextCursor`. Resource templates are not
+  names and URIs but no contents, so it needs no question; each entry is cut
+  to `uri`, `name`, `title`, `mimeType` and `description` (2048 / 200 / 200 /
+  200 / 1000 characters), the list at 500 entries, `nextCursor` at 2048
+  characters, and it has the same 60-second limit. Resource templates are not
   forwarded. Neither route is available to custom HTML blocks (no server).
   A tool call is never retried after the tool has run (only a failed
   connection is), and a failure on any panel route (call, resource read,

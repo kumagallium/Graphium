@@ -374,16 +374,21 @@ export function McpAppPanel({
       return {};
     };
     // リソースの読み出し・一覧: そのパネルのサーバー自身のものだけ（サーバー名で縛る）。
-    // ui:// は確認なし。それ以外は枠ごとに 1 回（読む先ごと）利用者に聞く。大きさの上限はサーバー側
-    const resourceGate = createResourceReadGate(({ uri, display }) =>
-      confirmToolWithDialog({
-        server: panel.server,
-        name: "",
-        input: {},
-        caller: "panel",
-        resourceUri: display,
-      }),
-    );
+    // ui:// は確認なし。それ以外は枠ごとに、読む先ごとに利用者に聞く（回数の上限・断りの記憶は関所）。大きさ・件数の上限はサーバー側
+    const resourceGate = createResourceReadGate(({ uri }, signal) => {
+      const meta = resource.tools?.find((x) => x.name === panel.tool);
+      return confirmToolWithDialog(
+        {
+          server: panel.server,
+          name: panel.tool,
+          ...(meta?.title ? { title: meta.title } : {}),
+          input: {},
+          caller: "panel",
+          resourceUri: uri,
+        },
+        signal,
+      );
+    });
     bridge.onreadresource = async (params) => {
       type Result = Awaited<ReturnType<NonNullable<AppBridge["onreadresource"]>>>;
       if (closed) throw new Error("The panel is closed");
@@ -423,6 +428,7 @@ export function McpAppPanel({
     const lost = (reason: FrameLostReason, detail: Record<string, unknown> = {}) => {
       if (closed) return;
       closed = true;
+      resourceGate.dispose();
       logFrameLost("mcp-app", reason, { server: panel.server, ...detail });
       setPendingLink(null);
       setPendingCompose(null);
@@ -450,6 +456,7 @@ export function McpAppPanel({
 
     return () => {
       closed = true;
+      resourceGate.dispose();
       readyRef.current = false;
       if (bridgeRef.current === bridge) bridgeRef.current = null;
       clearTimeout(resizeTimer);

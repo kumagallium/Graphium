@@ -14,6 +14,7 @@ import { Modal, ModalBody, ModalFooter, ModalHeader } from "@ui/modal";
 import { Button } from "@ui/button";
 import { useT } from "../../i18n";
 import { canRememberApproval } from "./approval-remember";
+import { shortenMiddle, visibleUri } from "../../lib/mcp-app-resource-read";
 import {
   answerToolApproval,
   registerToolApprovalHost,
@@ -73,6 +74,8 @@ export function ToolApprovalDialogView({ request, onAnswer }: ToolApprovalDialog
   const urls = request.urls ?? [];
   const rememberable = canRememberApproval(request);
   const isRead = request.resourceUri !== undefined;
+  const readFull = isRead ? visibleUri(request.resourceUri ?? "") : "";
+  const readShort = shortenMiddle(readFull, 300, 200);
   const decline = () => onAnswer({ approved: false, remember: false });
 
   return (
@@ -81,7 +84,7 @@ export function ToolApprovalDialogView({ request, onAnswer }: ToolApprovalDialog
       <ModalBody className="space-y-3">
         <p className="text-sm text-foreground">
           {isRead
-            ? t("toolApproval.leadRead", { server: request.server || "MCP", uri: request.resourceUri ?? "" })
+            ? t("toolApproval.leadRead", { server: request.server || "MCP", tool: toolLabel })
             : t(request.caller === "panel" ? "toolApproval.leadPanel" : "toolApproval.lead", {
                 server: request.server || "MCP",
                 tool: toolLabel,
@@ -93,6 +96,24 @@ export function ToolApprovalDialogView({ request, onAnswer }: ToolApprovalDialog
           {reasons.includes("changed") && <li className="text-amber-700 dark:text-amber-400">{t("toolApproval.whyChanged")}</li>}
           {!isRead && reasons.includes("writes") && <li>{t("toolApproval.why")}</li>}
         </ul>
+        {isRead && (
+          <div data-testid="tool-approval-read-uri">
+            <p className="mb-1 text-xs font-medium text-foreground">{t("toolApproval.readSource")}</p>
+            <p className="max-h-32 overflow-y-auto break-all rounded-md border border-border bg-muted/40 p-2 font-mono text-xs text-foreground">
+              {expanded.has(-1) ? readFull : readShort}
+            </p>
+            {readFull !== readShort && (
+              <button
+                type="button"
+                className="mt-0.5 text-xs text-primary underline"
+                aria-expanded={expanded.has(-1)}
+                onClick={() => toggleExpanded(-1)}
+              >
+                {expanded.has(-1) ? t("toolApproval.collapse") : t("toolApproval.showAll", { count: String(readFull.length) })}
+              </button>
+            )}
+          </div>
+        )}
         {reasons.includes("url") &&
           (urls.length > 0 ? (
             <div data-testid="tool-approval-urls">
