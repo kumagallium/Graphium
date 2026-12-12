@@ -140,3 +140,21 @@ export const PanelReadsLongResource: StoryObj = {
     />
   ),
 };
+
+/** 画面（MCP Apps）が定期的に呼ぶ道具: 覚える範囲を選べる（既定は今回だけ） */
+export const FromPanelPolling: StoryObj = {
+  render: () => (
+    <ToolApprovalDialogView
+      request={{
+        server: "vastgrid",
+        name: "follow_grid",
+        title: "Follow a grid",
+        input: { gridId: "grid-1", since: 42 },
+        caller: "panel",
+        panelOnly: true,
+        reasons: ["writes"],
+      }}
+      onAnswer={noop}
+    />
+  ),
+};

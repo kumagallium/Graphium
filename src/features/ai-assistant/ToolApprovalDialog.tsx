@@ -5,6 +5,8 @@
 // - 見せるのは、どのサーバーの、どの道具に、どんな値を渡すか（値は 1 行ずつ「名前: 値」）
 // - なぜ聞くのか（書き換える・URL へ送る・前回から中身が変わった）を理由ごとに 1 文で出す
 // - URL へ送るかもしれないときは、送る先の URL を値より上に目立たせて並べる
+// - 画面（MCP Apps）からの呼び出しで、画面専用の道具（AI からは呼べない）への書き換えの確認だけのときは、覚える範囲を 1 つ選ぶ（既定は今回だけ）:
+//   「この画面を開いている間は聞かない」（この道具だけ・保存しない）か「今後確認しない」（サーバー単位）
 // - 「このサーバーは今後確認しない」で、以後そのサーバーの書き換える道具は聞かずに実行する（設定から戻せる）。
 //   URL・中身の変化の確認は覚えないので、そのときはチェックを出さない
 // - Esc・外側のクリック・×は「実行しない」
@@ -15,6 +17,7 @@ import { Button } from "@ui/button";
 import { useT } from "../../i18n";
 import { canRememberApproval } from "./approval-remember";
 import { hasNonAscii, visibleUri } from "../../lib/mcp-app-resource-read";
+import { canApproveWhileOpen } from "../mcp-apps/call-approval";
 import {
   answerToolApproval,
   registerToolApprovalHost,
@@ -60,6 +63,8 @@ export type ToolApprovalDialogViewProps = {
 export function ToolApprovalDialogView({ request, onAnswer }: ToolApprovalDialogViewProps) {
   const t = useT();
   const [remember, setRemember] = useState(false);
+  // 画面からの呼び出し用: 覚える範囲（once = 今回だけ）
+  const [scope, setScope] = useState<"once" | "open" | "always">("once");
   // 「すべて表示」で全文を開いた行（行の番号）
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
   const toggleExpanded = (i: number) =>
@@ -78,6 +83,7 @@ export function ToolApprovalDialogView({ request, onAnswer }: ToolApprovalDialog
   const readFull = request.resourceUri !== undefined ? visibleUri(request.resourceUri) : "";
   // ツール名も同じ escape を通し、80 字で切って、文に埋めず別の行に出す
   const panelToolName = visibleUri(toolLabel).slice(0, 80);
+  const offerWhileOpen = request.caller === "panel" && canApproveWhileOpen(request.reasons, request.panelOnly === true);
   const decline = () => onAnswer({ approved: false, remember: false });
 
   return (
@@ -159,7 +165,33 @@ export function ToolApprovalDialogView({ request, onAnswer }: ToolApprovalDialog
             </dl>
           </div>
         )}
-        {rememberable && (
+        {offerWhileOpen && (
+          <fieldset className="space-y-1 text-xs text-muted-foreground" data-testid="tool-approval-scope">
+            <legend className="sr-only">{t("toolApproval.scopeLabel")}</legend>
+            {(
+              [
+                ["once", t("toolApproval.scopeOnce")],
+                ["open", t("toolApproval.scopeOpen", { tool: toolLabel })],
+                ["always", t("toolApproval.remember", { server: request.server || "MCP" })],
+              ] as const
+            ).map(([value, label]) => (
+              <label key={value} className="flex items-start gap-2">
+                <input
+                  type="radio"
+                  name="tool-approval-scope"
+                  className="mt-0.5"
+                  checked={scope === value}
+                  onChange={() => setScope(value)}
+                />
+                <span>
+                  {label}
+                  {value === "open" && <span className="mt-0.5 block text-[11px]">{t("toolApproval.scopeOpenHint")}</span>}
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        )}
+        {rememberable && !offerWhileOpen && (
           <label className="flex items-start gap-2 text-xs text-muted-foreground">
             <input
               type="checkbox"
@@ -175,7 +207,14 @@ export function ToolApprovalDialogView({ request, onAnswer }: ToolApprovalDialog
         <Button variant="ghost" size="sm" onClick={decline}>
           {t(isRead ? "toolApproval.declineRead" : "toolApproval.decline")}
         </Button>
-        <Button size="sm" onClick={() => onAnswer({ approved: true, remember: rememberable && remember })}>
+        <Button size="sm" onClick={() =>
+            onAnswer(
+              offerWhileOpen
+                ? { approved: true, remember: scope === "always", whileOpen: scope === "open" }
+                : { approved: true, remember: rememberable && remember },
+            )
+          }
+        >
           {t(isRead ? "toolApproval.approveRead" : "toolApproval.approve")}
         </Button>
       </ModalFooter>

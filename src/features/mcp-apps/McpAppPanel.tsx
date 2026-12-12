@@ -9,7 +9,16 @@ import { useLayoutEffect, useEffect, useRef, useState, type ReactNode } from "re
 import { AppBridge, PostMessageTransport, type McpUiStyles } from "@modelcontextprotocol/ext-apps/app-bridge";
 import { Loader2 } from "lucide-react";
 import pkg from "../../../package.json";
-import { callMcpAppTool, confirmToolWithDialog, fetchMcpAppResource, listMcpAppResources, McpAppApiError, readMcpAppResource, type McpAppResource } from "../ai-assistant/api";
+import {
+  callMcpAppTool,
+  confirmToolWithDialog,
+  confirmToolWithDialogDetail,
+  fetchMcpAppResource,
+  listMcpAppResources,
+  McpAppApiError,
+  readMcpAppResource,
+  type McpAppResource,
+} from "../ai-assistant/api";
 import { getEnabledMcpServers } from "../settings/store";
 import { openExternalUrl } from "../../lib/external-link";
 import { getLocale, t as translate, useT } from "../../i18n";
@@ -25,7 +34,8 @@ import {
   PANEL_ALLOW,
   sandboxSrc,
 } from "./sandbox";
-import { panelToolApproval } from "./call-approval";
+import { canApproveWhileOpen, isPanelOnlyTool, panelToolApproval, whileOpenKey } from "./call-approval";
+import { createWhileOpenGate } from "./while-open-gate";
 import { createResourceReadGate } from "./resource-read-gate";
 import { knownToolFingerprint } from "../ai-assistant/tool-fingerprints";
 import {
@@ -286,42 +296,69 @@ export function McpAppPanel({
     // この枠の中で確かめた呼び出し（画面だけが使う道具 × 同じ URL。枠を作り直すと消える）。
     // 答えを待っている間に同じ呼び出しが続けて来ても、ダイアログは 1 つだけ出して同じ答えを使う
     const answersInFrame = new Map<string, Promise<boolean>>();
+    // 書き換えの確認だけで聞く呼び出しをさばける（利用者が「この画面を開いている間は聞かない」と選んだ形を覚える。
+    // サーバー × 道具名 × 引数の形。保存しない。枠を作り直すと消える。同じ形が続けて来たら先の答えを待つ）
+    const whileOpenGate = createWhileOpenGate();
     // パネルから道具を呼ぶ → そのパネルの MCP サーバーへ中継
     // （チャットと同じ承認の決まりを通す。書き換えるかもしれない道具は、利用者が許したときだけ走る）
     bridge.oncalltool = async (params) => {
       type Result = Awaited<ReturnType<NonNullable<AppBridge["oncalltool"]>>>;
       if (closed) throw new Error("The panel is closed");
       if (isHtml) throw new Error("This block has no tools to call");
-      const check = panelToolApproval(
-        getEnabledMcpServers(),
-        panel.server,
-        params.name,
-        resource.tools,
-        params.arguments ?? {},
-        knownToolFingerprint,
-      );
-      if (check.reasons.length > 0) {
+      const compute = () =>
+        panelToolApproval(
+          getEnabledMcpServers(),
+          panel.server,
+          params.name,
+          resource.tools,
+          params.arguments ?? {},
+          knownToolFingerprint,
+        );
+      let check = compute();
+      // 画面専用の道具（AI からは呼べない）だけが「開いている間は聞かない」の対象
+      const panelOnly = isPanelOnlyTool(resource.tools?.find((x) => x.name === params.name));
+      const ask = () => {
+        const meta = resource.tools?.find((x) => x.name === params.name);
+        return confirmToolWithDialogDetail({
+          server: panel.server,
+          name: params.name,
+          ...(meta?.title ? { title: meta.title } : {}),
+          input: params.arguments ?? {},
+          caller: "panel",
+          ...(panelOnly ? { panelOnly: true } : {}),
+          reasons: check.reasons,
+          ...(check.urls.length > 0 ? { urls: check.urls } : {}),
+          ...(check.fingerprint ? { fingerprint: check.fingerprint } : {}),
+        });
+      };
+      const declined = { isError: true, content: [{ type: "text", text: translate("mcpApp.callDeclined") }] } as Result;
+      if (check.reasons.length > 0 && canApproveWhileOpen(check.reasons, panelOnly)) {
+        // 書き換えの確認だけ: 開いている間は聞かない形か見て、続けて来た同じ形は先の答えを待つ
+        const ok = await whileOpenGate.run(
+          whileOpenKey(panel.server, params.name, params.arguments ?? {}),
+          params.arguments ?? {},
+          () => {
+            check = compute();
+            return check.reasons;
+          },
+          ask,
+          () => closed,
+        );
+        if (!ok) return declined;
+      } else if (check.reasons.length > 0) {
         const key = check.sessionKey;
         let answer = key !== undefined ? answersInFrame.get(key) : undefined;
         if (!answer) {
-          const meta = resource.tools?.find((x) => x.name === params.name);
-          answer = confirmToolWithDialog({
-            server: panel.server,
-            name: params.name,
-            ...(meta?.title ? { title: meta.title } : {}),
-            input: params.arguments ?? {},
-            caller: "panel",
-            reasons: check.reasons,
-            ...(check.urls.length > 0 ? { urls: check.urls } : {}),
-            ...(check.fingerprint ? { fingerprint: check.fingerprint } : {}),
-          }).catch(() => false);
+          answer = ask()
+            .then((r) => r.approved)
+            .catch(() => false);
           if (key !== undefined) answersInFrame.set(key, answer);
         }
         const approved = await answer;
         if (!approved) {
           // 断ったら覚えない（次の呼び出しではまた聞く。待っていた呼び出しは同じく断る）
           if (key !== undefined && answersInFrame.get(key) === answer) answersInFrame.delete(key);
-          return { isError: true, content: [{ type: "text", text: translate("mcpApp.callDeclined") }] } as Result;
+          return declined;
         }
         if (closed) throw new Error("The panel is closed");
       }

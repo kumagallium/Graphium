@@ -24,6 +24,8 @@ export type ToolApprovalRequest = {
   resourceUri?: string;
   /** 画面がリソースの一覧を見ようとしているとき（読み出しの確認の一種。resourceUri は使わない） */
   resourceList?: boolean;
+  /** 画面専用の道具か（visibility が "app" だけ）。「開いている間は聞かない」を出す条件の 1 つ */
+  panelOnly?: boolean;
   /** 確かめる理由。省略は書き換え（writes）だけ */
   reasons?: ApprovalReason[];
   /** 渡す値の中に見つかった URL（送る先） */
@@ -36,6 +38,8 @@ export type ToolApprovalAnswer = {
   approved: boolean;
   /** 「このサーバーは今後確認しない」 */
   remember: boolean;
+  /** 「この画面を開いている間は、この道具を聞かない」（画面からの呼び出しのときだけ。保存しない） */
+  whileOpen?: boolean;
 };
 
 export type PendingToolApproval = {
