@@ -21,10 +21,32 @@
 		Without it macOS terminates the app on microphone access. Both
 		only run when the user presses their button; voice input keeps
 		the audio in memory and saves nothing.
+
+		NSAppTransportSecurity: MCP Apps panels are served from
+		http://<random>.localhost:<port> (a loopback-only server run by the
+		bundled sidecar; see docs/ARCHITECTURE.md section 6.1). WKWebView in a
+		bundle with an Info.plist treats that as plain HTTP and refuses the
+		frame unless localhost (and its subdomains) is excepted. Measured on an
+		ad-hoc signed .app: NSAllowsLocalNetworking has no effect and
+		NSAllowsArbitraryLoadsInWebContent is far too broad, so only this
+		exception domain is added. Nothing else is relaxed.
 	-->
 	<key>NSDocumentsFolderUsageDescription</key>
 	<string>Graphium needs access to the Documents folder to read and write your notes, wiki, media, and skills stored under ~/Documents/Graphium/.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Graphium uses your microphone only when you press record: to record a meeting, whose audio is saved locally under ~/Documents/Graphium/media/, or to speak into a search or chat box, which keeps the audio in memory, turns it into text on this computer, and saves nothing.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSExceptionDomains</key>
+		<dict>
+			<key>localhost</key>
+			<dict>
+				<key>NSIncludesSubdomains</key>
+				<true/>
+				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+				<true/>
+			</dict>
+		</dict>
+	</dict>
 </dict>
 </plist>

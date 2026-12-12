@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Plugin } from "vite";
+import { DEFAULT_PANEL_PORT, resolvePanelPort } from "../src/lib/panel-port";
 
 /**
  * Web 版（GitHub Pages / Vercel / セルフホスト）の入口 HTML に入れる CSP を作る。
@@ -36,8 +37,9 @@ export function findInlineScripts(html: string): string[] {
 /**
  * Web 版の CSP 文字列を組み立てる（純粋関数）。
  * @param inlineScripts HTML に残るインラインスクリプトの中身（ハッシュで許可する）
+ * @param panelPort MCP Apps の画面用サーバーのポート（専用オリジン http://*.localhost:<ポート> を枠として許す。null は許さない）
  */
-export function buildWebCsp(inlineScripts: string[] = []): string {
+export function buildWebCsp(inlineScripts: string[] = [], panelPort: number | null = DEFAULT_PANEL_PORT): string {
   const hashes = [...new Set(inlineScripts.map(scriptHash))];
   const directives: Array<[string, string[]]> = [
     ["default-src", ["'self'"]],
@@ -70,7 +72,12 @@ export function buildWebCsp(inlineScripts: string[] = []): string {
     // object-src ではなく frame-src で検査するため、両方に必要（実 Chrome で確認済み）
     // youtube-nocookie.com は、押したときだけ開く動画の再生枠（src/lib/youtube-player.ts）
     // 'self' は MCP Apps のパネルを描く隔離ページ（/mcp-app-sandbox。features/mcp-apps）
-    ["frame-src", ["https://accounts.google.com/gsi/", "blob:", "https://www.youtube-nocookie.com/embed/", "'self'"]],
+    // http://*.localhost:<ポート> は MCP Apps の画面の専用オリジン（<乱数>.localhost。画面用サーバー、features/mcp-apps/panel-frame.ts）。
+    // 作れない・届かないときは 8 秒で今の不透明な枠（'self'）に戻る
+    [
+      "frame-src",
+      ["https://accounts.google.com/gsi/", "blob:", "https://www.youtube-nocookie.com/embed/", "'self'", ...(panelPort === null ? [] : [`http://*.localhost:${panelPort}`])],
+    ],
     ["manifest-src", ["'self'"]],
     // 共有ライブラリの PDF プレビュー（SharedEntryBody の <embed type="application/pdf" src="blob:…">）が
     // object-src にも従うため、blob: だけ許可する（https: や 'self' は許可しない）。
@@ -85,8 +92,8 @@ export function buildWebCsp(inlineScripts: string[] = []): string {
 }
 
 /** 既に CSP の meta があれば置き換え、無ければ <meta charset> の直後（無ければ <head> 直後）に入れる */
-export function injectCspMeta(html: string): string {
-  const csp = buildWebCsp(findInlineScripts(html));
+export function injectCspMeta(html: string, panelPort: number | null = resolvePanelPort(process.env.PANEL_PORT)): string {
+  const csp = buildWebCsp(findInlineScripts(html), panelPort);
   const meta = `<meta http-equiv="Content-Security-Policy" content="${csp}" />`;
   const existing = /<meta\b[^>]*http-equiv\s*=\s*["']Content-Security-Policy["'][^>]*>/i;
   if (existing.test(html)) return html.replace(existing, meta);

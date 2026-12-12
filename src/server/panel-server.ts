@@ -5,7 +5,7 @@
 //   - Host で振り分ける。登録済みの <乱数>.localhost:P と完全一致する Host だけに隔離ページを返し、残りは 404。
 //     Host は生のヘッダーを正規化して見る（小文字・末尾のドット・ポート）。Host が複数・絶対形式のリクエスト行は断る。
 //     X-Forwarded-Host は読まない
-//   - 返すのは GET / だけ。それ以外のパス・メソッド・エラーはすべて text/plain ＋ nosniff。
+//   - 返すのは GET /（隔離ページ）と GET /clear（保存領域の掃除ページ）だけ。それ以外のパス・メソッド・エラーはすべて text/plain ＋ nosniff。
 //     application/javascript 系を一切作らない（Service Worker を登録させない）
 //   - Sec-Fetch-Dest が付いていて iframe でない要求は 404（最上位で開かせない）
 //   - CSP は鍵に登録した宣言から組み立てる（クエリを読まない）
@@ -22,6 +22,7 @@ import {
   TAURI_PARENT_ORIGINS,
   computePanelProof,
   consumePanelNonce,
+  peekPanelNonce,
   findPanelByHostname,
   getPanelServerStatus,
   resolvePanelPort,
@@ -89,7 +90,6 @@ export function buildPanelCsp(reg: Pick<PanelRegistration, "declaration" | "pare
 
 // 宣言の無い機能は空。clipboard-write だけ、枠の allow 属性（PANEL_ALLOW）と同じく自分に許す
 const PERMISSIONS_POLICY = [
-  "document-domain=()",
   "camera=()",
   "microphone=()",
   "geolocation=()",
@@ -107,6 +107,105 @@ const PERMISSIONS_POLICY = [
   "magnetometer=()",
 ].join(", ");
 
+/** 掃除ページ（「画面の保存領域を消す」）の完了を親へ知らせるメッセージの型（親は panel-origin-client.ts） */
+export const PANEL_CLEAR_DONE_TYPE = "graphium:panel-clear-done";
+
+/**
+ * 掃除ページの HTML。この専用オリジンの localStorage・sessionStorage・IndexedDB（全部）・Cache API・OPFS・
+ * Service Worker の登録を消してから、親へ { type, ok, failed, proof } を知らせる。
+ * 親は見えない枠でこれを開き、完了を受けてから乱数を回す（古いホストは 404 になり、あとから消せなくなるため）
+ */
+export function buildClearPage(): string {
+  return `<!doctype html>
+<html><head><meta charset="utf-8"><title>clear</title></head>
+<body>
+<script>
+(function () {
+  var failed = [];
+  var step = function (name, fn) {
+    return Promise.resolve().then(fn).catch(function () { failed.push(name); });
+  };
+  var withTimeout = function (p, ms) {
+    return Promise.race([p, new Promise(function (_, rej) { setTimeout(function () { rej(new Error("timeout")); }, ms); })]);
+  };
+  var deleteDb = function (name) {
+    return new Promise(function (resolve, reject) {
+      var r = indexedDB.deleteDatabase(name);
+      r.onsuccess = function () { resolve(); };
+      r.onerror = function () { reject(r.error); };
+      r.onblocked = function () { resolve(); };
+    });
+  };
+  var emptyDir = function (dir) {
+    return (async function () {
+      var names = [];
+      for await (var k of dir.keys()) names.push(k);
+      for (var i = 0; i < names.length; i++) await dir.removeEntry(names[i], { recursive: true });
+    })();
+  };
+  var nonce = new URLSearchParams(location.search).get("n") || "";
+  // 消したあとの再確認。残っていれば failed に入れる（ok にしない）
+  var verify = function () {
+    return step("verify", function () {
+      if (localStorage.length !== 0) failed.push("verify:localStorage");
+      if (sessionStorage.length !== 0) failed.push("verify:sessionStorage");
+      return Promise.all([
+        indexedDB.databases().then(function (l) { if (l.length !== 0) failed.push("verify:indexedDB"); }),
+        caches.keys().then(function (k) { if (k.length !== 0) failed.push("verify:cache"); }),
+        navigator.storage.getDirectory().then(function (d) {
+          return (async function () { var n = 0; for await (var k of d.keys()) n++; if (n !== 0) failed.push("verify:opfs"); })();
+        })
+      ]);
+    });
+  };
+  Promise.all([
+    step("localStorage", function () { localStorage.clear(); }),
+    step("sessionStorage", function () { sessionStorage.clear(); }),
+    step("indexedDB", function () {
+      if (!indexedDB.databases) throw new Error("no databases()");
+      return withTimeout(indexedDB.databases().then(function (list) {
+        return Promise.all(list.map(function (d) { return d.name ? deleteDb(d.name) : null; }));
+      }), 5000);
+    }),
+    step("cache", function () {
+      return caches.keys().then(function (keys) { return Promise.all(keys.map(function (k) { return caches.delete(k); })); });
+    }),
+    step("opfs", function () {
+      return navigator.storage.getDirectory().then(emptyDir);
+    }),
+    step("serviceWorker", function () {
+      return navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); });
+    })
+  ]).then(verify).then(function () {
+    // proof はここで初めて受け取る（ページの HTML には載せない）。取れなければ空で知らせる（親は失敗として扱う）
+    return fetch("/clear/proof?n=" + encodeURIComponent(nonce), { credentials: "omit", cache: "no-store" })
+      .then(function (r) { return r.ok ? r.text() : ""; })
+      .catch(function () { return ""; });
+  }).then(function (proof) {
+    window.parent.postMessage({ type: ${JSON.stringify(PANEL_CLEAR_DONE_TYPE)}, ok: failed.length === 0, failed: failed, proof: proof }, "*");
+  });
+})();
+</script>
+</body></html>`;
+}
+
+/** 掃除ページの CSP。何も読み込まず、どこへも通信せず、入れ子の枠も作らない。親は本体のオリジンだけ */
+export function buildClearCsp(reg: Pick<PanelRegistration, "parentOrigins">): string {
+  const ancestors = [...new Set([...TAURI_PARENT_ORIGINS, ...reg.parentOrigins])].join(" ");
+  return [
+    "sandbox allow-scripts allow-same-origin",
+    "default-src 'none'",
+    "script-src 'unsafe-inline'",
+    // proof を取る /clear/proof（同じオリジン）だけ通す
+    "connect-src 'self'",
+    "frame-src 'none'",
+    "form-action 'none'",
+    "webrtc 'block'",
+    "base-uri 'none'",
+    `frame-ancestors ${ancestors}`,
+  ].join("; ");
+}
+
 const NONCE_RE = /^[A-Za-z0-9_-]{16,64}$/;
 
 /** 1 件の要求を処理する（純粋関数。待ち受けから切り離してテストする） */
@@ -117,9 +216,15 @@ export function handlePanelRequest(req: PanelRequest, port: number): PanelRespon
   // 絶対形式（GET http://x/ HTTP/1.1）・authority 形式・* は断る。パスは / から始まり、// で始めない
   if (!req.target.startsWith("/") || req.target.startsWith("//")) return plain(400, "Bad request");
 
-  // 最上位で開かせない。ヘッダーの無い要求は通す（古い環境・非ブラウザ。HMAC と Host の一致が別に守る）
+  // 最上位で開かせない。ヘッダーの無い要求は通す（古い環境・非ブラウザ。HMAC と Host の一致が別に守る）。
+  // 例外: 掃除ページが自分の処理のあとで proof を取る /clear/proof は、同じオリジンの fetch（dest が empty）だけ
   const dest = req.headers["sec-fetch-dest"];
-  if (dest !== undefined && dest !== "iframe") return plain(404, "Not found");
+  const rawPath = req.target.split("?")[0];
+  if (rawPath === "/clear/proof") {
+    if (dest !== undefined && dest !== "empty") return plain(404, "Not found");
+    const site = req.headers["sec-fetch-site"];
+    if (site !== undefined && site !== "same-origin") return plain(404, "Not found");
+  } else if (dest !== undefined && dest !== "iframe") return plain(404, "Not found");
 
   const hostname = normalizePanelHost(req.headers.host, port);
   const reg = hostname ? findPanelByHostname(hostname) : null;
@@ -128,14 +233,33 @@ export function handlePanelRequest(req: PanelRequest, port: number): PanelRespon
   const qIndex = req.target.indexOf("?");
   const path = qIndex === -1 ? req.target : req.target.slice(0, qIndex);
   const query = qIndex === -1 ? "" : req.target.slice(qIndex + 1);
-  if (path !== "/") return plain(404, "Not found");
+  if (path !== "/" && path !== "/clear" && path !== "/clear/proof") return plain(404, "Not found");
   if (req.method !== "GET") return plain(405, "Method not allowed");
 
   // 一回限りの nonce（?n=）。無い・使用済み・期限切れは 404。CSP には影響しない
   const n = new URLSearchParams(query).get("n");
   if (!n || !NONCE_RE.test(n)) return plain(404, "Not found");
+
+  // 掃除ページ: 登録済みホスト・有効な nonce でだけ返す（同じ守り）。nonce はここでは使い切らず、proof も載せない。
+  // proof は、ページが消し終えて再確認したあとに /clear/proof で受け取る（同じオリジンの別の枠は nonce を知らないので取れない）
+  if (path === "/clear") {
+    if (!peekPanelNonce(n, hostname)) return plain(404, "Not found");
+    return {
+      status: 200,
+      headers: {
+        ...BASE_HEADERS,
+        "Content-Type": "text/html; charset=utf-8",
+        "Content-Security-Policy": buildClearCsp(reg),
+        "Origin-Agent-Cluster": "?1",
+        "X-DNS-Prefetch-Control": "off",
+      },
+      body: buildClearPage(),
+    };
+  }
+
   const proof = consumePanelNonce(n, hostname);
   if (!proof) return plain(404, "Not found");
+  if (path === "/clear/proof") return { status: 200, headers: { ...BASE_HEADERS, "Content-Type": "text/plain; charset=utf-8" }, body: proof };
 
   return {
     status: 200,

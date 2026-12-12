@@ -69,12 +69,14 @@ export function startFrameWatch(options: {
   frameWindow: Window;
   token: string;
   onLost: (detail: FrameLostDetail) => void;
+  /** 専用オリジンの枠のとき、その origin からの印だけ数える（省略は送り元の window だけ見る。不透明な枠は origin が "null"） */
+  origin?: string;
   timeoutMs?: number;
   now?: () => number;
   /** テスト用: 文書が見えているか */
   isVisible?: () => boolean;
 }): FrameWatch {
-  const { frameWindow, token, onLost } = options;
+  const { frameWindow, token, onLost, origin } = options;
   const timeoutMs = options.timeoutMs ?? FRAME_ALIVE_TIMEOUT_MS;
   const now = options.now ?? Date.now;
   const isVisible = options.isVisible ?? (() => typeof document === "undefined" || document.visibilityState !== "hidden");
@@ -90,6 +92,7 @@ export function startFrameWatch(options: {
   };
   const onMessage = (event: MessageEvent) => {
     if (event.source !== frameWindow) return;
+    if (origin !== undefined && event.origin !== origin) return;
     const data = event.data as { type?: unknown; token?: unknown } | null;
     if (!data || data.type !== SANDBOX_ALIVE_TYPE || data.token !== token) return;
     lastBeat = now();

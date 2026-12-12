@@ -4592,10 +4592,10 @@ The same `src/` tree is built four different ways.
 
 - Entry: `src-tauri/src/lib.rs` boots a webview that loads the same `src/`
   bundle
-- Ports: the sidecar API on `127.0.0.1:3001` and, new, the MCP Apps panel server on
+- Ports: the sidecar API on `127.0.0.1:3001` and the MCP Apps panel server on
   `127.0.0.1:29517` (loopback only; a separate listener, see §6.1; if it cannot
-  bind, panels keep the opaque frame). It is not yet in the app's CSP `frame-src`
-  because no frame uses it yet
+  bind, panels keep the opaque frame). On macOS the app's CSP `frame-src` and
+  `Info.plist` (ATS) let the webview load `http://<random>.localhost:29517` (§6.1)
 - The window opens at 1200×700 logical pixels, centered, and remembers its
   size and position between launches (`tauri-plugin-window-state`, desktop
   only). The initial height is deliberately conservative: Windows ships
@@ -7281,7 +7281,10 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   other panel routes.
 - A tool the AI calls in the chat
   still goes through the chat's approval.
-- The panel runs in an `<iframe sandbox="allow-scripts allow-forms">` (never
+- An MCP server's panel normally runs in the **dedicated-origin frame** (the "Panel
+  server" item below); the **opaque frame** described here is what a custom block's own HTML
+  always uses and what every MCP panel falls back to. The opaque frame is an
+  `<iframe sandbox="allow-scripts allow-forms">` (never
   `allow-same-origin`) whose page is `GET /mcp-app-sandbox` on the server,
   outside `/api`. That page is our own fixed bootstrap; its response carries
   `Content-Security-Policy: sandbox allow-scripts allow-forms` plus `connect-src 'none'`
@@ -7506,7 +7509,7 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   `formtarget`, `<input type=image>`, `requestSubmit`, `submit()`, `javascript:` and
   `method=dialog`. WKWebView and WebView2 are not yet checked. The Python block's frame
   keeps `sandbox="allow-scripts"` only (`PYTHON_FRAME_SANDBOX`).
-- Panel server (built, not used by the frame yet). Next to the API (3001) the
+- Panel server and the dedicated-origin frame. Next to the API (3001) the
   sidecar listens on a second, fixed port — **29517** by default, `PANEL_PORT`
   changes it (`0` turns it off) — on `127.0.0.1` and `[::1]` only, even when the API
   itself is bound to `0.0.0.0`. `[::1]` may be missing only when the machine has no
@@ -7523,14 +7526,14 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   gate `isAllowedWriteOrigin` never matches it, and it is not in the CORS list), and a
   different host from every other panel (cookies and storage do not meet). If the
   port cannot be taken the status is "unavailable" and nothing is registered; the
-  frame will stay the opaque one (`GET /api/mcp-apps/panel-origin/status`). Guards:
+  frame stays the opaque one (`GET /api/mcp-apps/panel-origin/status`). Guards:
   - Only a `Host` that equals a registered `<random>.localhost:<port>` (lower-cased and
     the port checked; a trailing dot is **not** stripped, it is 404) gets the page; any other Host
     (`localhost`, `127.0.0.1`, another random name) is 404. Several `Host` headers
     or an absolute-form request line are 400; `X-Forwarded-Host` is never read. The
     server is plain `node:http` (not Hono) because both cases are invisible once a
     request becomes a `Request`.
-  - Only `GET /` with a one-time `?n=` returns HTML. Every other path, HEAD,
+  - Only `GET /` and `GET /clear` (the storage-cleanup page below), each with a one-time `?n=`, return HTML. Every other path, HEAD,
     OPTIONS, POST and every error is `text/plain` with `nosniff`, and the server
     never produces a JavaScript MIME type, so a panel cannot register a Service
     Worker. A request with `Sec-Fetch-Dest` other than `iframe` is 404 (the page
@@ -7545,7 +7548,7 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
     web origins the app registered, header `sandbox allow-scripts allow-same-origin
     allow-forms`, `form-action 'none'`, `webrtc 'block'`, `base-uri 'none'`. Also
     `Referrer-Policy: no-referrer`, `Origin-Agent-Cluster: ?1`, a `Permissions-Policy`
-    that empties everything but `clipboard-write`, and
+    that empties the features it knows (not `document-domain`, which Chromium removed; `Origin-Agent-Cluster: ?1` covers it) except `clipboard-write`, and
     `Cross-Origin-Resource-Policy: same-origin`.
   - Declared domains (`src/server/services/panel-domains.ts`, shared with the
     opaque-frame page above; the stricter extras below apply to the panel server only,
@@ -7560,7 +7563,7 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
     one-time nonce and the expected proof (`HMAC(key, nonce + host)`); the page,
     opened with `?n=<nonce>`, puts the proof into its `ready` message and that request
     spends the nonce. The app only compares (`panelReadyIsTrusted`: `event.origin`
-    and proof both match) and holds no key. Stage 3 uses it; nothing does yet.
+    and proof both match) and holds no key. `McpAppPanel` uses it (below).
     Residual: the proof cannot stop a relay. A program that takes the port and
     forwards every request to the real panel server gets a genuine page and a
     genuine proof. A process that takes the port before this one starts and relays
@@ -7573,7 +7576,7 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
     behind the Origin gate and the password): register a server id with its
     declaration to get its host; rotate the random host ("clear the panel's
     stored data": the old host is 404 and its storage is orphaned); prune rows of
-    servers that no longer exist (an empty list is refused unless `all: true`). The web
+    servers that no longer exist (the app calls it when a server is removed in Settings) (an empty list is refused unless `all: true`). The web
     app's origin for `frame-ancestors` is passed by the app at registration (a vite
     dev proxy rewrites `Origin`, so the request's own Origin cannot be used). The claim
     is accepted only when it equals the request's `Origin`, when the `Origin` is the
@@ -7586,15 +7589,97 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
     "unavailable") accepts no registration, rotation or prune, so it cannot
     overwrite the file of the one that holds the port. The registry is a `Map` (a
     server id such as `__proto__` is just an id).
+- Frame switch (`features/mcp-apps/panel-frame.ts`, `panel-origin-client.ts`, `McpAppPanel.tsx`).
+  Only an MCP server's panel is switched; a custom block (own HTML, tables passed in) stays in the
+  opaque frame, because it is handed the note's tables and gets a dedicated origin only
+  when that can be done without carrying storage over. When the panel opens the app asks
+  `/status`; if available it registers the server **id** (not the name) with the
+  resource's declared domains and `parentOrigin = location.origin`, takes a one-time nonce and the expected proof, and
+  opens `http://<random>.localhost:<P>/?n=<nonce>` in an iframe with
+  `sandbox="allow-scripts allow-same-origin allow-forms"` (`PANEL_ORIGIN_SANDBOX`; the same list in the
+  response CSP header, so a dropped attribute opens no popups or top-level navigation).
+  The panel then behaves like an ordinary web page: module Workers, `localStorage` /
+  IndexedDB (kept across restarts on Chromium-based webviews and browsers; WKWebView does
+  not keep a third-party frame's localStorage / IndexedDB after the app closes, so on the
+  macOS desktop the saved reading position does not survive a restart), nested frames to the declared
+  resource domains. The URL the API returns is checked (`isPanelOrigin`: `http`,
+  a 26-63 character base32 label, `.localhost`, the port from `/status`) before it is used.
+  - **Falls back to the opaque frame, with no user action, and one console line with
+    the reason**, when: the platform is the Windows desktop (see below); the app is on
+    `https:` or on a non-loopback host (Docker, NAS: `<random>.localhost` would point at the viewer's own machine); the
+    server is not in Settings; `/status` says unavailable (the port was taken or turned
+    off); register or nonce failed or returned a malformed origin; no `ready` within 8
+    seconds (`PANEL_READY_TIMEOUT_MS`; e.g. the panel port is not forwarded); `ready` came from another origin; or the proof
+    differs. After a fallback that panel does not try the dedicated origin again. While the choice is being made no
+    frame is shown, so an opaque frame never flashes first. A nonce is single-use, so every
+    rebuilt frame registers again.
+  - **Invariants.** (1) HTML is sent only after `event.source` is the frame, `event.origin`
+    equals the expected dedicated origin and the proof matches; it is posted to that origin, never `"*"`.
+    A second `ready` closes the panel as before. (2) The AppBridge speaks through
+    `OriginBoundTransport`, not ext-apps' `PostMessageTransport` (which posts to `"*"`), and **the bridge is not
+    connected until `ready` passes**: before that, a frame that sends `ui/initialize`, `tools/call`,
+    `resources/read`, `ui/open-link` or `ui/message` gets no answer and runs no handler. It
+    sends with the dedicated origin as `targetOrigin` and drops any message whose `event.source` is not the
+    frame or whose `event.origin` is not that origin; the frame-liveness heartbeat is
+    filtered by origin too. Nothing (tables, tool results) is handed to a dedicated-origin frame before its `ready`
+    passes. (3) The dedicated origin equals no origin of the app or the API; the API never trusts it (write gate, CORS).
+    (4) Declared domains that the stricter rules dropped are shown as one small line under the
+    panel ("Some declared addresses aren't used (reason)").
+  - **Clear panel storage** (Settings > MCP servers, per server, with a confirmation). It really
+    erases, in this order: (1) the open panels of that server are **folded first** (their frames are removed and
+    the cleanup waits until they are gone, so nothing writes back); (2) the panel server's cleanup page
+    `GET /clear?n=<nonce>` (same guards as the isolated page: exact registered Host, valid nonce, `text/html` +
+    nosniff, a CSP with only same-origin `connect-src` and no nested frames, `frame-ancestors`) runs in an invisible
+    frame (`sandbox="allow-scripts allow-same-origin"`) and clears `localStorage`, `sessionStorage`, every
+    IndexedDB database (`indexedDB.databases()`), the Cache API, OPFS and Service Worker registrations of that
+    origin; (3) it then **re-checks** that all of them are empty (a leftover makes `ok` false), and only then fetches
+    the proof from `/clear/proof?n=` (same-origin fetch only; this is what spends the nonce) — the proof is not in the
+    page's HTML, so another frame on the same origin, which has no nonce, cannot read it — and posts
+    `{ ok, proof }`; (4) the app checks origin, proof and `ok` and only then calls `/rotate`
+    (after the rotation the old host is 404 and could no longer be cleaned); (5) the folded panels are rebuilt on the new
+    host (also when a step failed). On timeout (8 s) or partial failure the app
+    rotates anyway and says "Hidden from panels (disk space may not be freed)". Removing a server from Settings runs the same folding and cleanup for the removed
+    id first and then calls `/prune` with the remaining ids (the last one: `all: true`); on Windows and
+    wherever the dedicated origin is not used the cleanup is skipped and only `/prune` runs.
+  - **A custom block is forced opaque in one place** (`effectiveFramePlan`, used by both the render and
+    the bridge decision), so an `htmlSource` that appears later never gets a dedicated origin. When the Settings list has two
+    servers with the same name or the same id, the panel stays opaque (labels and storage are never shared).
+  - **Measured on macOS (ad-hoc signed debug .app, 2026-12-12).** With the ATS exception the frame loads on its
+    dedicated origin; without it the panel falls back to the opaque frame. From a real panel (CSP on) there is no
+    `__TAURI_INTERNALS__` / `__TAURI__` / `window.ipc`; `webkit.messageHandlers.ipc` exists but Tauri rejects the
+    message for the wrong invoke key; `ipc://` and `http://ipc.localhost` are blocked by `connect-src`; the parent
+    document is cross-origin. From a worst-case frame (no CSP) that was *given* the invoke key, `plugin:event|emit`
+    and app commands are refused by the ACL, but **`plugin:__TAURI_CHANNEL__|fetch` is reached** (it bypasses the
+    ACL and answered `data not found` for ids 0–3). The guard for channel fetch is therefore that a panel frame
+    cannot obtain the invoke key (no Tauri globals are injected into it). Recorded in the Crucible repo under
+    `experiments/2026-12-11-mcp-apps-survey/desktop/`.
+  - **Residual.** Not yet done: the ATS exception on a Developer-ID-signed, notarized .app; channel fetch with a
+    live channel id. The relay residuals above stand. A panel keeps a stable per-device
+    origin until storage is cleared, so a domain it contacts can recognise the same device
+    over time (an `Origin` header on CORS requests); no person is identified. A page that is
+    `https:` always uses the opaque frame (mixed content was not measured). The web build's CSP
+    `frame-src` carries `http://*.localhost:<PANEL_PORT at build time>`; a self-host whose runtime `PANEL_PORT` differs
+    falls back after 8 seconds.
+  - **Windows desktop stays opaque** until `iframe_ipc_probe.rs` is rebuilt against a real
+    origin and CI shows the Tauri channel fetch does not pass from it (design §3.5 (5)); the decision is a pure function
+    (`panelOriginIneligibleReason`).
 - Desktop: macOS and Windows allow exactly
-  `http://127.0.0.1:3001/mcp-app-sandbox` and `http://127.0.0.1:3001/python-sandbox` in `frame-src`
+  `http://127.0.0.1:3001/mcp-app-sandbox` and `http://127.0.0.1:3001/python-sandbox` in `frame-src`;
+  macOS also allows `http://*.localhost:29517` (the dedicated origins; Windows does not use them yet, so
+  it does not allow them until the Windows switch)
   (`tauri.macos.conf.json`, `tauri.windows.conf.json`; a test keeps the rest
-  of each CSP equal to `tauri.conf.json`). Through v0.201.x Windows showed a
+  of each CSP equal to `tauri.conf.json`).
+  `Info.plist` has an ATS exception for `localhost` and its subdomains
+  (`NSExceptionAllowsInsecureHTTPLoads`): a bundle with an Info.plist treats
+  `http://<random>.localhost` as plain HTTP and refuses the frame without it; the narrower
+  `NSAllowsLocalNetworking` has no effect and `NSAllowsArbitraryLoadsInWebContent` is too broad. Through v0.201.x Windows showed a
   one-line note instead, because WebView2 puts the app's init scripts into
   frames too; why that does not open the IPC is in "Frames on Windows
   (WebView2)" above. `canShowAppPanels()` stays as the single switch to turn
   panels off again on a platform. The web
-  build allows `'self'` in `frame-src` for the same-origin page.
+  build allows `'self'` in `frame-src` for the same-origin page and
+  `http://*.localhost:<port>` for the dedicated origins (`scripts/vite-csp-plugin.ts`; the port is
+  the build-time `PANEL_PORT` or 29517).
 - In a note. A panel can be kept as an `mcpApp` block (§3.1; the "Keep in note"
   button under a panel in the note chat appends it to the end of that note; in
   the standalone chat it makes a new note holding just the block). The block

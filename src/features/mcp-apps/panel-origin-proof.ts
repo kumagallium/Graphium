@@ -1,6 +1,6 @@
 // 専用オリジンの隔離ページ（画面用サーバー）が ready に付ける proof を、親が照合する。
 // 親は鍵を持たない。認証済みの API（/api/mcp-apps/panel-origin/nonce）で受け取った期待値と比べるだけ。
-// 段 3 で McpAppPanel の ready 処理から使う（この段ではまだ枠は使っていない）。
+// McpAppPanel の ready 処理が panelReadyVerdict（panel-frame.ts）経由で使う。
 
 /** ready の送り元オリジン・proof の両方が期待どおりか。どちらかが欠ける・違うなら false */
 export function panelReadyIsTrusted(args: {

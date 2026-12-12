@@ -36,14 +36,16 @@ for (const f of files) {
   const dirs = new Map(content.split(";").map((s) => s.trim()).filter(Boolean).map((s) => [s.split(/\s+/)[0], s.split(/\s+/).slice(1)]));
   for (const tok of allowed) if (!dirs.get("script-src")?.includes(tok)) fail(f, `script-src に ${tok} が無い`);
   const need = { "default-src": "'self'", "base-uri": "'self'", "object-src": "blob:", "frame-src": "https://accounts.google.com/gsi/" };
-  // frame-src は GIS と PDF プレビュー（blob:）と YouTube の再生枠と MCP Apps の隔離ページ（同じオリジンの /mcp-app-sandbox）だけ
+  // frame-src は GIS と PDF プレビュー（blob:）と YouTube の再生枠と MCP Apps の隔離ページ（同じオリジンの /mcp-app-sandbox と専用オリジン）だけ
   const frameOk = new Set(["https://accounts.google.com/gsi/", "blob:", "https://www.youtube-nocookie.com/embed/", "'self'"]);
   for (const [d, v] of Object.entries(need)) {
     if (!dirs.get(d)?.includes(v)) fail(f, `${d} に ${v} が無い`);
   }
   if (dirs.get("object-src")?.some((v) => v !== "blob:" && v !== "'none'")) fail(f, "object-src に blob: 以外の許可がある");
   if (!dirs.get("frame-src")?.includes("blob:")) fail(f, "frame-src に blob:（PDF プレビュー）が無い");
-  if (dirs.get("frame-src")?.some((v) => !frameOk.has(v))) fail(f, "frame-src に許可リスト外の指定がある");
+  // MCP Apps の画面の専用オリジン（http://*.localhost:<ポート>。ポートはビルド時の PANEL_PORT）だけは数字の違いを許す
+  const panelOrigin = /^http:\/\/\*\.localhost:\d{1,5}$/;
+  if (dirs.get("frame-src")?.some((v) => !frameOk.has(v) && !panelOrigin.test(v))) fail(f, "frame-src に許可リスト外の指定がある");
   // 値の一覧（配列）の中に、この指定そのものがあるかを見る（文字列の部分一致ではない）
   if (!dirs.get("style-src")?.some((v) => v === "https://accounts.google.com/gsi/style")) fail(f, "style-src に GIS が無い");
   // インラインのイベントハンドラ属性（onclick= など）は script-src のハッシュでは許可できない
