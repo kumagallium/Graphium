@@ -18,7 +18,7 @@ export const RESOURCE_LIST_MAX = 500;
 export const RESOURCE_URI_MAX_CHARS = 2048;
 
 /** 一覧の項目ごとの文字数の上限 */
-export const RESOURCE_LIST_LIMITS = { uri: 2048, name: 200, title: 200, mimeType: 200, description: 1000, cursor: 2048 } as const;
+export const RESOURCE_LIST_LIMITS = { uri: 2048, name: 200, title: 200, mimeType: 200, cursor: 4096 } as const;
 
 /** 1 つの枠で、利用者に聞く回数の上限（超えたら以後は聞かずに断る） */
 export const RESOURCE_ASK_MAX_PER_FRAME = 3;
@@ -41,29 +41,56 @@ export function classifyResourceRead(uri: string): ResourceReadDecision | null {
   return { kind: "ask", key: resourceReadKey(uri, scheme, m[0].length), uri };
 }
 
+
+
+/**
+ * 「同じ読む先」の鍵。基本は URI 全体。緩めるのは次のすべてを満たすときだけ:
+ *   - file: ではない（file: は常に URI 全体。file://localhost/… は file:///… と同じ扱い）
+ *   - scheme://host/パス の形で、? も # も無い
+ *   - パスの末尾ちょうど 2 段が数字だけ（開始位置・長さ）で、その前の段は数字だけではない
+ *   - 落としたあとのパスが空にならず、. や .. の段を含まない
+ * 緩めた鍵には "range:" の印を付ける（承認したときと同じ形の URI だけが同じ鍵になる）。
+ * それ以外の URI の鍵は "uri:" + URI 全体
+ */
 function resourceReadKey(uri: string, scheme: string, schemeLen: number): string {
   const rest = uri.slice(schemeLen);
   if (scheme === "file") {
-    // file://localhost/… と file:///… は同じ場所。常に URI 全体（数字の末尾も落とさない）
-    return `file:${/^\/\/localhost(?=\/|$)/i.test(rest) ? rest.replace(/^\/\/localhost/i, "//") : rest}`;
+    return `uri:file:${/^\/\/localhost(?=\/|$)/i.test(rest) ? rest.replace(/^\/\/localhost/i, "//") : rest}`;
   }
-  const prefix = rest.startsWith("//") ? "//" : "";
-  const body = rest.slice(prefix.length);
-  // 末尾の「/数字」の連なり（範囲の開始・長さ）だけを落とす。落として空になるなら落とさない
-  const trimmed = body.replace(/(?:\/\d+)+$/, "");
-  return `${scheme}:${prefix}${trimmed === "" ? body : trimmed}`;
+  const whole = `uri:${scheme}:${rest}`;
+  if (!rest.startsWith("//") || /[?#]/.test(rest)) return whole;
+  const afterAuthority = rest.slice(2);
+  const slash = afterAuthority.indexOf("/");
+  if (slash <= 0) return whole;
+  const host = afterAuthority.slice(0, slash);
+  const segments = afterAuthority.slice(slash + 1).split("/");
+  if (segments.length < 3) return whole;
+  const dot = (s: string) => /^(?:\.|%2e){1,2}$/i.test(s);
+  if (segments.some(dot)) return whole;
+  const digits = (s: string) => /^\d+$/.test(s);
+  const n = segments.length;
+  if (!digits(segments[n - 1]) || !digits(segments[n - 2]) || digits(segments[n - 3])) return whole;
+  return `range:${scheme}://${host}/${segments.slice(0, n - 2).join("/")}`;
 }
 
 /**
- * 利用者に見せる形にする: 制御文字・双方向制御文字・ゼロ幅文字などを `\u{…}` に置き換える
- * （見た目を偽装して別の場所に見せられないように。復号はしない）
+ * 利用者に見せる形にする（復号はしない）: 見える ASCII（空白・! から ~ まで）以外は `\u{…}` にし、
+ * 元のバックスラッシュは `\\` にする。制御文字・双方向制御・ゼロ幅・見た目の似た別の文字で、別の場所に見せかけられないように
  */
 export function visibleUri(uri: string): string {
-  return uri.replace(
-    /[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Zl}\p{Zp}\p{Zs}\p{Default_Ignorable_Code_Point}]/gu,
-    // ふつうの半角スペースだけはそのまま見せる
-    (ch) => (ch === " " ? ch : `\\u{${ch.codePointAt(0)!.toString(16).toUpperCase()}}`),
-  );
+  let out = "";
+  for (const ch of uri) {
+    const cp = ch.codePointAt(0)!;
+    if (ch === "\\") out += "\\\\";
+    else if (cp === 0x20 || (cp >= 0x21 && cp <= 0x7e)) out += ch;
+    else out += `\\u{${cp.toString(16).toUpperCase()}}`;
+  }
+  return out;
+}
+
+/** ASCII（空白・! から ~ まで）以外の文字を含むか（含むなら、見せるときに 1 行の警告を添える） */
+export function hasNonAscii(s: string): boolean {
+  return /[^\x20-\x7e]/.test(s);
 }
 
 type ContentLike = { text?: unknown; blob?: unknown };
@@ -94,7 +121,7 @@ export function pickReadContents(contents: readonly unknown[]): Array<{ uri?: st
   return out;
 }
 
-/** 一覧の 1 項目を、uri・name・title・mimeType・description だけにして文字数を切る。uri か name が無ければ null */
+/** 一覧の 1 項目を、uri・name・title・mimeType だけにして文字数を切る。uri か name が無ければ null */
 export function pickListedResource(r: unknown): Record<string, string> | null {
   if (!r || typeof r !== "object") return null;
   const o = r as Record<string, unknown>;
@@ -105,11 +132,6 @@ export function pickListedResource(r: unknown): Record<string, string> | null {
     name: o.name.slice(0, L.name),
     ...(typeof o.title === "string" ? { title: o.title.slice(0, L.title) } : {}),
     ...(typeof o.mimeType === "string" ? { mimeType: o.mimeType.slice(0, L.mimeType) } : {}),
-    ...(typeof o.description === "string" ? { description: o.description.slice(0, L.description) } : {}),
   };
 }
 
-/** 長い文字列を、先頭 head 文字と末尾 tail 文字だけにして間を「…」にする（短ければそのまま） */
-export function shortenMiddle(s: string, head: number, tail: number): string {
-  return s.length <= head + tail ? s : `${s.slice(0, head)}…${s.slice(s.length - tail)}`;
-}

@@ -375,7 +375,7 @@ export function McpAppPanel({
     };
     // リソースの読み出し・一覧: そのパネルのサーバー自身のものだけ（サーバー名で縛る）。
     // ui:// は確認なし。それ以外は枠ごとに、読む先ごとに利用者に聞く（回数の上限・断りの記憶は関所）。大きさ・件数の上限はサーバー側
-    const resourceGate = createResourceReadGate(({ uri }, signal) => {
+    const resourceGate = createResourceReadGate((info, signal) => {
       const meta = resource.tools?.find((x) => x.name === panel.tool);
       return confirmToolWithDialog(
         {
@@ -384,24 +384,36 @@ export function McpAppPanel({
           ...(meta?.title ? { title: meta.title } : {}),
           input: {},
           caller: "panel",
-          resourceUri: uri,
+          ...("uri" in info ? { resourceUri: info.uri } : { resourceList: true }),
         },
         signal,
       );
     });
+    // 関所の答えが ok 以外なら、理由を分けたエラーで返す（回数の上限は利用者の断りと区別する）
+    const throwUnlessOk = (answer: Awaited<ReturnType<typeof resourceGate>>) => {
+      if (answer === "limit") throw new Error(translate("mcpApp.readLimit"));
+      if (answer !== "ok") throw new Error(translate("mcpApp.readDeclined"));
+    };
     bridge.onreadresource = async (params) => {
       type Result = Awaited<ReturnType<NonNullable<AppBridge["onreadresource"]>>>;
       if (closed) throw new Error("The panel is closed");
       if (isHtml) throw new Error("This block has no server to read resources from");
-      if (!(await resourceGate(params.uri))) throw new Error(translate("mcpApp.readDeclined"));
+      throwUnlessOk(await resourceGate(params.uri));
       if (closed) throw new Error("The panel is closed");
       return (await readMcpAppResource(panel.server, params.uri)) as Result;
     };
+    // 一覧は ui:// 以外の項目が含まれるときだけ、その枠で 1 回聞く（聞く前の結果は画面へ渡さない）
     bridge.onlistresources = async (params) => {
       type Result = Awaited<ReturnType<NonNullable<AppBridge["onlistresources"]>>>;
       if (closed) throw new Error("The panel is closed");
       if (isHtml) throw new Error("This block has no server to list resources from");
-      return (await listMcpAppResources(panel.server, params?.cursor)) as Result;
+      const res = (await listMcpAppResources(panel.server, params?.cursor)) as { resources?: Array<{ uri?: unknown }> };
+      const items = Array.isArray(res.resources) ? res.resources : [];
+      if (items.some((r) => !(typeof r?.uri === "string" && r.uri.slice(0, 5).toLowerCase() === "ui://"))) {
+        throwUnlessOk(await resourceGate.list());
+        if (closed) throw new Error("The panel is closed");
+      }
+      return res as Result;
     };
 
     // 隔離ページの ready を受けたら HTML を 1 回だけ渡す（送信元がこの枠であることを確かめる）。

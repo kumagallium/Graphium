@@ -7343,35 +7343,50 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   other scheme (`file:`, or one the server made up) can reach files on this
   machine, so the client asks first (`features/mcp-apps/resource-read-gate.ts`,
   the tool-approval dialog with `resourceUri`; no "don't ask again"). The
-  dialog names the panel's tool and shows the **full URI exactly as
-  requested** in its own monospaced box, not decoded and not inside a
-  sentence: control, bidi-control, zero-width and other invisible characters
-  are shown as `\u{…}` (`visibleUri`), and a long URI shows its head and
-  tail with a "show all" toggle. The approval key is the **whole URI**,
-  loosened in one way only: trailing all-digit path segments (byte offset
-  and length) are dropped, so `audiofile-range://<path>/0/8388608` and
-  `/8388608/8388608` are one key, while any other difference (path, query,
-  a different file) is a new key. `file:` always uses the whole URI
+  dialog shows, on separate lines and not inside a sentence, the panel's
+  tool name (escaped like the URI, cut at 80 characters) and the **full URI
+  exactly as requested** in a monospaced box that wraps and scrolls (about 8
+  lines), never shortened in the middle and never decoded. `visibleUri`
+  keeps only printable ASCII and the plain space: everything else (control,
+  bidi-control and zero-width characters, look-alike letters, emoji) becomes
+  `\u{…}`, and an original backslash becomes `\\`; a URI with any non-ASCII
+  character gets a one-line warning. The approval key is the **whole URI**
+  (`uri:` + URI), loosened in one way only (`range:` + the URI without its
+  last two path segments): the URI is `scheme://host/path` with no `?` or
+  `#`, its path ends in **exactly two** all-digit segments (offset and
+  length; the segment before them is not all digits), what is left of the
+  path is not empty, and no segment is `.`/`..` (or their `%2e` forms). So
+  `x://host/file.wav/0/8388608` and `/8388608/8388608` are one key, while
+  `fs://root/files/123` and `/456`, `fs://root/1/2` and `/3/4`, and
+  `x://a/b/1/2/3` stay separate. (A URI whose whole path is the two numbers,
+  such as `audiofile-range://<encoded path>/<start>/<length>`, is therefore
+  asked about per range.) `file:` always uses the whole URI
   (`file://localhost/…` is treated like `file:///…`). Within one frame an
   approval is kept and calls arriving during the dialog share one answer; a
   **refusal is kept too** (the same key is not asked again, so a panel cannot
-  wear the user down); a frame asks at most **3 times**, after which every
-  new key is refused without asking; closing the frame (or a frame that
-  navigated away) aborts the open dialog through the `signal` of
-  `confirmToolWithDialog`. There is no "wait for a user action" limit: a
-  panel reads right after it loads. Nothing is saved; recreating the frame
-  forgets all of it. The server rejects a read with 413 when its contents
-  total over 20 MB (UTF-8 bytes of `text` plus the length of each base64
-  `blob`) or number over 100, hands the panel only `uri`, `mimeType`, `text`
-  and `blob` of each content (no `_meta`), and gives up after 60 seconds.
-  The same Origin gate as the other panel routes applies, so a frame with an
-  opaque origin or another site cannot call it. `resources/list` is
-  `POST /api/mcp-apps/list-resources { server, cursor? }`: a listing holds
-  names and URIs but no contents, so it needs no question; each entry is cut
-  to `uri`, `name`, `title`, `mimeType` and `description` (2048 / 200 / 200 /
-  200 / 1000 characters), the list at 500 entries, `nextCursor` at 2048
-  characters, and it has the same 60-second limit. Resource templates are not
-  forwarded. Neither route is available to custom HTML blocks (no server).
+  wear the user down). A frame asks at most **3 times** in total (reads and
+  the list together); after that every new key is refused without asking
+  and the panel gets a different error ("this panel tried to read too many
+  times, so it was stopped"), distinct from a refusal by the user. Closing
+  the frame (or a frame that navigated away) aborts the open dialog through
+  the `signal` of `confirmToolWithDialog`. There is no "wait for a user
+  action" limit: a panel reads right after it loads. Nothing is saved;
+  recreating the frame forgets all of it. The server rejects a read with 413
+  when its contents total over 20 MB (UTF-8 bytes of `text` plus the length
+  of each base64 `blob`) or number over 100, hands the panel only `uri`,
+  `mimeType`, `text` and `blob` of each content (no `_meta`), and gives up
+  after 60 seconds. The same Origin gate as the other panel routes applies,
+  so a frame with an opaque origin or another site cannot call it.
+  `resources/list` is `POST /api/mcp-apps/list-resources { server, cursor? }`.
+  A list holds names and URIs but no contents; each entry is cut to `uri`,
+  `name`, `title` and `mimeType` (2048 / 200 / 200 / 200 characters; no
+  `description`), the list at 500 entries, and a `nextCursor` over 4096
+  characters is dropped (never cut). The same 60-second limit applies. When
+  the page contains any entry that does not start with `ui://`, the client
+  asks once per frame ("this panel wants to see the list of {server}"), and
+  that question counts toward the 3; a refusal is kept. Resource templates
+  are not forwarded. Neither route is available to custom HTML blocks (no
+  server).
   A tool call is never retried after the tool has run (only a failed
   connection is), and a failure on any panel route (call, resource read,
   tool listing) does not close the shared client. A link

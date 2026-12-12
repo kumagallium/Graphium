@@ -22,6 +22,8 @@ export type ToolApprovalRequest = {
   caller?: "panel";
   /** 画面がリソースを読もうとしているとき、その読む先（道具の呼び出しではなく読み出しの確認。input は使わない） */
   resourceUri?: string;
+  /** 画面がリソースの一覧を見ようとしているとき（読み出しの確認の一種。resourceUri は使わない） */
+  resourceList?: boolean;
   /** 確かめる理由。省略は書き換え（writes）だけ */
   reasons?: ApprovalReason[];
   /** 渡す値の中に見つかった URL（送る先） */

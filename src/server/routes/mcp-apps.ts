@@ -177,21 +177,21 @@ app.post("/list-resources", async (c) => {
   const serverName = shortStr(body?.server);
   if (!body || !serverName) return c.json({ error: "server is required" }, 400);
   if (body.cursor !== undefined && typeof body.cursor !== "string") return c.json({ error: "cursor must be a string" }, 400);
-  const cursor = typeof body.cursor === "string" && body.cursor.length > 0 && body.cursor.length <= 2048 ? body.cursor : undefined;
+  const cursor = typeof body.cursor === "string" && body.cursor.length > 0 && body.cursor.length <= RESOURCE_LIST_LIMITS.cursor ? body.cursor : undefined;
 
   try {
     const { servers } = await buildChatMcpServers(c, { disabledTools: disabledToolsOf(body) });
     const server = servers.find((s) => s.name === serverName);
     if (!server) return c.json({ error: "server not found" }, 404);
     const res = await withTimeout(listMcpResources(server, cursor), "Resource list timeout");
-    // 返すのは uri・name・title・mimeType・description だけ。文字数も切る
+    // 返すのは uri・name・title・mimeType だけ。文字数も切る
     const resources = (Array.isArray(res.resources) ? res.resources : [])
       .slice(0, RESOURCE_LIST_MAX)
       .map(pickListedResource)
       .filter((r) => r !== null);
     return c.json({
       resources,
-      ...(typeof res.nextCursor === "string" ? { nextCursor: res.nextCursor.slice(0, RESOURCE_LIST_LIMITS.cursor) } : {}),
+      ...(typeof res.nextCursor === "string" && res.nextCursor.length <= RESOURCE_LIST_LIMITS.cursor ? { nextCursor: res.nextCursor } : {}),
     });
   } catch (err) {
     return c.json({ error: errorMessage(err) }, 500);
