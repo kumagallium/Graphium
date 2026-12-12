@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canApproveWhileOpen, isApprovedWhileOpen, panelToolApproval, panelToolNeedsApproval, whileOpenKey } from "./call-approval";
+import { callWithinApproved, canApproveWhileOpen, isApprovedWhileOpen, panelToolApproval, panelToolNeedsApproval, whileOpenKey } from "./call-approval";
 
 const tools = [
   { name: "read", readOnly: true },
@@ -152,9 +152,10 @@ describe("panelToolApproval（鍵は引数の形まで見る・点検の指摘�
 });
 
 describe("「この画面を開いている間は聞かない」", () => {
-  const key = (args: unknown, tool = "poll", server = "grid") => whileOpenKey(server, tool, args)!;
-  const has = (set: Set<string>, args: unknown, tool = "poll", server = "grid", reasons: ("writes" | "url" | "changed")[] = ["writes"]) =>
-    isApprovedWhileOpen(set, server, tool, reasons, args);
+  // 承認時の引数 → 鍵 → 記録（Map）
+  const rec = (args: unknown, tool = "poll", server = "grid") => new Map([[whileOpenKey(server, tool, args)!, args]]);
+  const has = (m: Map<string, unknown>, args: unknown, tool = "poll", server = "grid", reasons: ("writes" | "url" | "changed")[] = ["writes"]) =>
+    isApprovedWhileOpen(m, server, tool, reasons, args);
   it("出す条件: 書き換えの確認だけのとき（理由の省略も書き換え）。url・changed が混ざれば出さない", () => {
     expect(canApproveWhileOpen(["writes"])).toBe(true);
     expect(canApproveWhileOpen(undefined)).toBe(true);
@@ -163,42 +164,63 @@ describe("「この画面を開いている間は聞かない」", () => {
     expect(canApproveWhileOpen(["writes", "changed"])).toBe(false);
     expect(canApproveWhileOpen(["url"])).toBe(false);
   });
-  it("鍵: 位置・番号の数字だけが違う呼び出しは同じ（version は負でもよい）", () => {
-    const set = new Set([key({ grid: "g1", client: "c", version: -1 })]);
-    expect(has(set, { grid: "g1", client: "c", version: 7 })).toBe(true);
-    expect(has(set, { grid: "g1", client: "c", version: 123456 })).toBe(true);
-    const set2 = new Set([key({ q: "a", offset: 0, since: -5, cursor: 3 })]);
-    expect(has(set2, { q: "a", offset: 512, since: 99, cursor: -1 })).toBe(true);
+  it("進む印: 承認時以上なら通る（version は -1 から増える）。小さくなる（戻る・範囲が広がる）・負・巨大は聞き直す", () => {
+    const m = rec({ grid: "g1", version: -1 });
+    expect(has(m, { grid: "g1", version: -1 })).toBe(true);
+    expect(has(m, { grid: "g1", version: 7 })).toBe(true);
+    expect(has(m, { grid: "g1", version: 123456 })).toBe(true);
+    const m2 = rec({ since: 100 });
+    expect(has(m2, { since: 100 })).toBe(true);
+    expect(has(m2, { since: 101 })).toBe(true);
+    expect(has(m2, { since: 99 })).toBe(false);
+    expect(has(m2, { since: 0 })).toBe(false);
+    expect(has(m2, { since: -1 })).toBe(false);
+    expect(has(m2, { since: Number.MAX_SAFE_INTEGER + 2 })).toBe(false);
+    expect(has(m2, { since: 1.5 })).toBe(false);
+    expect(has(rec({ version: 5 }), { version: 4 })).toBe(false);
   });
-  it("鍵: offset など RANGE_KEYS は負・小数なら値ごと。poll 名でも小数・巨大数は値ごと", () => {
-    const set = new Set([key({ offset: 0 })]);
-    expect(has(set, { offset: -1 })).toBe(false);
-    expect(has(set, { offset: 1.5 })).toBe(false);
-    const set2 = new Set([key({ version: 1 })]);
-    expect(has(set2, { version: 1.5 })).toBe(false);
-    expect(has(set2, { version: 1e300 })).toBe(false);
-    expect(has(set2, { version: "1" })).toBe(false);
+  it("位置: 0 以上の整数なら通る。量: 承認時以下の 0 以上の整数なら通り、増やす・負・小数は聞き直す", () => {
+    const m = rec({ offset: 0, limit: 10, end: 100, length: 512, page: 1, start: 0, byteCount: 64 });
+    expect(has(m, { offset: 512, limit: 10, end: 100, length: 512, page: 9, start: 7, byteCount: 64 })).toBe(true);
+    expect(has(m, { offset: 0, limit: 3, end: 50, length: 0, page: 1, start: 0, byteCount: 1 })).toBe(true);
+    expect(has(m, { offset: -1, limit: 10, end: 100, length: 512, page: 1, start: 0, byteCount: 64 })).toBe(false);
+    expect(has(m, { offset: 0, limit: 11, end: 100, length: 512, page: 1, start: 0, byteCount: 64 })).toBe(false);
+    expect(has(m, { offset: 0, limit: 10, end: 101, length: 512, page: 1, start: 0, byteCount: 64 })).toBe(false);
+    expect(has(m, { offset: 0, limit: 10, end: 100, length: 513, page: 1, start: 0, byteCount: 64 })).toBe(false);
+    expect(has(m, { offset: 0.5, limit: 10, end: 100, length: 512, page: 1, start: 0, byteCount: 64 })).toBe(false);
   });
-  it("鍵: 文字列・真偽値・ほかの数値・キーの集合が違えば別の鍵", () => {
-    const set = new Set([key({ grid: "g1", port: 80, dry: true })]);
-    expect(has(set, { grid: "g1", port: 80, dry: true })).toBe(true);
-    expect(has(set, { grid: "g2", port: 80, dry: true })).toBe(false);
-    expect(has(set, { grid: "g1", port: 81, dry: true })).toBe(false);
-    expect(has(set, { grid: "g1", port: 80, dry: false })).toBe(false);
-    expect(has(set, { grid: "g1", port: 80, dry: true, extra: 1 })).toBe(false);
-    expect(has(set, { grid: "g1", port: 80 })).toBe(false);
+  it("入れ子の値は数値も完全一致（入れ子の since・offset が違えば聞き直す）", () => {
+    const m = rec({ filter: { since: 5, offset: 0 }, version: 1 });
+    expect(has(m, { filter: { since: 5, offset: 0 }, version: 9 })).toBe(true);
+    expect(has(m, { filter: { since: 6, offset: 0 }, version: 9 })).toBe(false);
+    expect(has(m, { filter: { since: 5, offset: 1 }, version: 9 })).toBe(false);
+    expect(has(rec({ ids: [1, 2] }), { ids: [1, 3] })).toBe(false);
+  });
+  it("文字列・真偽値・ほかの数値・キーの集合が違えば聞き直す", () => {
+    const m = rec({ grid: "g1", port: 80, dry: true });
+    expect(has(m, { grid: "g1", port: 80, dry: true })).toBe(true);
+    expect(has(m, { grid: "g2", port: 80, dry: true })).toBe(false);
+    expect(has(m, { grid: "g1", port: 81, dry: true })).toBe(false);
+    expect(has(m, { grid: "g1", port: 80, dry: false })).toBe(false);
+    expect(has(m, { grid: "g1", port: 80, dry: true, extra: 1 })).toBe(false);
+    expect(has(m, { grid: "g1", port: 80 })).toBe(false);
+    expect(has(rec({ version: 1 }), { version: "1" })).toBe(false);
+  });
+  it("callWithinApproved: 引数がオブジェクトでないときは完全一致", () => {
+    expect(callWithinApproved(undefined, undefined)).toBe(true);
+    expect(callWithinApproved({ a: 1 }, null)).toBe(false);
   });
   it("別の道具・別のサーバー・別の枠（空の記録）では通さない", () => {
-    const set = new Set([key({ a: 1 })]);
-    expect(has(set, { a: 1 }, "write")).toBe(false);
-    expect(has(set, { a: 1 }, "poll", "other")).toBe(false);
-    expect(has(new Set(), { a: 1 })).toBe(false);
+    const m = rec({ a: 1 });
+    expect(has(m, { a: 1 }, "write")).toBe(false);
+    expect(has(m, { a: 1 }, "poll", "other")).toBe(false);
+    expect(has(new Map(), { a: 1 })).toBe(false);
   });
   it("あとから url や changed が混ざる呼び出しは、覚えていてもまた聞く", () => {
-    const set = new Set([key({ a: 1 })]);
-    expect(has(set, { a: 1 }, "poll", "grid", ["writes", "url"])).toBe(false);
-    expect(has(set, { a: 1 }, "poll", "grid", ["writes", "changed"])).toBe(false);
-    expect(has(set, { a: 1 }, "poll", "grid", [])).toBe(false);
+    const m = rec({ a: 1 });
+    expect(has(m, { a: 1 }, "poll", "grid", ["writes", "url"])).toBe(false);
+    expect(has(m, { a: 1 }, "poll", "grid", ["writes", "changed"])).toBe(false);
+    expect(has(m, { a: 1 }, "poll", "grid", [])).toBe(false);
   });
   it("形を作れない引数（循環）は鍵が無く、覚えない", () => {
     const loop: Record<string, unknown> = {};

@@ -323,6 +323,7 @@ export function McpAppPanel({
         // 書き換えの確認だけ: 開いている間は聞かない形か見て、続けて来た同じ形は先の答えを待つ
         const ok = await whileOpenGate.run(
           whileOpenKey(panel.server, params.name, params.arguments ?? {}),
+          params.arguments ?? {},
           () => {
             check = compute();
             return check.reasons;

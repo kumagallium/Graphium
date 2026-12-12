@@ -182,13 +182,59 @@ export function whileOpenKey(serverName: string, toolName: string, args: unknown
   return shape === undefined ? undefined : JSON.stringify([serverName, toolName, shape]);
 }
 
+/** 進む印: 承認時の値以上の安全な整数なら通る（小さくなる＝範囲を広げる・戻る方向は聞き直す） */
+const ADVANCE_KEYS = new Set(["since", "after", "cursor", "seq", "ts", "version", "revision"]);
+/** 位置: 0 以上の安全な整数なら通る */
+const POSITION_KEYS = new Set(["offset", "start", "page"]);
+/** 量: 承認時の値以下の 0 以上の安全な整数なら通る（増やして広げるのは聞き直す） */
+const AMOUNT_KEYS = new Set(["limit", "length", "end", "byteCount"]);
+
+/** JSON 風の値が完全に等しいか（入れ子の数値も ===。深さの上限で打ち切って等しくないとみなす） */
+function deepEqual(a: unknown, b: unknown, depth = 0): boolean {
+  if (depth > 32) return false;
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((v, i) => deepEqual(v, b[i], depth + 1));
+  }
+  const ka = Object.keys(a);
+  const kb = Object.keys(b);
+  if (ka.length !== kb.length) return false;
+  return ka.every((k) => Object.prototype.hasOwnProperty.call(b, k) && deepEqual((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k], depth + 1));
+}
+
+/** 承認時のトップレベルの値 a に対して、今回の値 b が「同じ内容」の範囲か（キーの名前で数値の許し方が違う） */
+function topValueWithin(key: string, a: unknown, b: unknown): boolean {
+  if (typeof a === "number" && typeof b === "number" && Number.isSafeInteger(a) && Number.isSafeInteger(b)) {
+    if (ADVANCE_KEYS.has(key)) return b >= a;
+    if (POSITION_KEYS.has(key)) return a >= 0 && b >= 0;
+    if (AMOUNT_KEYS.has(key)) return a >= 0 && b >= 0 && b <= a;
+  }
+  return deepEqual(a, b);
+}
+
 /**
- * 同じ枠の中で、利用者が「開いている間は聞かない」と選んだ呼び出しと同じ形か。
- * 理由が書き換えだけのときに限る（あとから url・changed が混ざったら、また聞く）。
- * 覚えるのは呼び出し側（枠ごとの Set）。枠を作り直せば消え、保存しない
+ * 今回の引数が、承認したときの引数と「同じ内容」か。
+ * 文字列・真偽値・キーの集合・入れ子の値（入れ子の数値も）は完全一致。違ってよいのはトップレベルの数値だけで、
+ *   進む印（ADVANCE_KEYS）は承認時以上、位置（POSITION_KEYS）は 0 以上、量（AMOUNT_KEYS）は承認時以下。
+ * それ以外の数値・小数・安全でない整数は完全一致（違えば聞き直す）
+ */
+export function callWithinApproved(approvedArgs: unknown, args: unknown): boolean {
+  const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+  if (!isObj(approvedArgs) || !isObj(args)) return deepEqual(approvedArgs, args);
+  const ka = Object.keys(approvedArgs);
+  if (ka.length !== Object.keys(args).length) return false;
+  return ka.every((k) => Object.prototype.hasOwnProperty.call(args, k) && topValueWithin(k, approvedArgs[k], args[k]));
+}
+
+/**
+ * 同じ枠の中で、利用者が「開いている間は聞かない」と選んだ呼び出しの範囲か。
+ * approved は鍵（whileOpenKey）→ 承認したときの引数。理由が書き換えだけのときに限る
+ * （あとから url・changed が混ざったら、また聞く）。覚えるのは呼び出し側（枠ごと）。枠を作り直せば消え、保存しない
  */
 export function isApprovedWhileOpen(
-  approved: ReadonlySet<string>,
+  approved: ReadonlyMap<string, unknown>,
   serverName: string,
   toolName: string,
   reasons: readonly ApprovalReason[],
@@ -196,5 +242,5 @@ export function isApprovedWhileOpen(
 ): boolean {
   if (reasons.length === 0 || !canApproveWhileOpen(reasons)) return false;
   const key = whileOpenKey(serverName, toolName, args);
-  return key !== undefined && approved.has(key);
+  return key !== undefined && approved.has(key) && callWithinApproved(approved.get(key), args);
 }
