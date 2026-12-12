@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { iframeAllowFor, clampPanelHeight, createHtmlSendGate, PANEL_INITIAL_HEIGHT, PANEL_SANDBOX, sandboxSrc } from "./sandbox";
+import { PANEL_ALLOW, clampPanelHeight, createHtmlSendGate, PANEL_INITIAL_HEIGHT, PANEL_SANDBOX, sandboxSrc } from "./sandbox";
 
 describe("mcp-apps sandbox", () => {
   it("HTML を渡すのは 1 枠につき 1 回だけ（2 回目の ready は遷移の印）", () => {
@@ -12,8 +12,8 @@ describe("mcp-apps sandbox", () => {
     expect(createHtmlSendGate().next()).toBe("send");
   });
 
-  it("sandbox 属性は allow-scripts だけ（allow-same-origin を含まない）", () => {
-    expect(PANEL_SANDBOX).toBe("allow-scripts");
+  it("sandbox 属性は allow-scripts と allow-forms だけ（allow-same-origin を含まない）", () => {
+    expect(PANEL_SANDBOX).toBe("allow-scripts allow-forms");
     expect(PANEL_SANDBOX).not.toContain("allow-same-origin");
   });
 
@@ -38,15 +38,9 @@ describe("mcp-apps sandbox", () => {
     expect(url.searchParams.get("resource")).toBe("https://cdn.example.com");
   });
 
-  it("allow 属性は clipboardWrite を宣言したときだけ clipboard-write", () => {
-    expect(iframeAllowFor({ clipboardWrite: {} })).toBe("clipboard-write");
-    expect(iframeAllowFor({ camera: {}, microphone: {}, geolocation: {} })).toBeUndefined();
-    expect(iframeAllowFor({ camera: {}, clipboardWrite: {} })).toBe("clipboard-write");
-    expect(iframeAllowFor(undefined)).toBeUndefined();
-    expect(iframeAllowFor({})).toBeUndefined();
-    expect(iframeAllowFor([])).toBeUndefined();
-    for (const v of [false, true, 0, 1, "yes", "", null, []]) {
-      expect(iframeAllowFor({ clipboardWrite: v })).toBeUndefined();
-    }
+  it("allow 属性は clipboard-write だけ（宣言に依らない。read・camera などは付けない）", () => {
+    expect(PANEL_ALLOW).toBe("clipboard-write");
+    expect(PANEL_ALLOW).not.toContain("clipboard-read");
+    expect(PANEL_ALLOW).not.toMatch(/camera|microphone|geolocation/);
   });
 });

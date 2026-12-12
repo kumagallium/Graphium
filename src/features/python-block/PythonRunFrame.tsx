@@ -9,7 +9,7 @@
 //  - 枠は見せない（出力は親が描く）。止める・時間切れは、親が枠を外す（Worker が止まる）
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { PANEL_SANDBOX, SANDBOX_READY_TYPE, htmlGateFor } from "../mcp-apps/sandbox";
+import { PYTHON_FRAME_SANDBOX, SANDBOX_READY_TYPE, htmlGateFor } from "../mcp-apps/sandbox";
 import { logFrameLost, sandboxTokenOf, startFrameWatch, type FrameWatch } from "../mcp-apps/frame-watch";
 import {
   PYTHON_READY_TIMEOUT_MS,
@@ -119,7 +119,7 @@ export function PythonRunFrame({
       ref={setIframeEl}
       title="Python"
       src={pythonSandboxSrc()}
-      sandbox={PANEL_SANDBOX}
+      sandbox={PYTHON_FRAME_SANDBOX}
       referrerPolicy="no-referrer"
       data-test="python-frame"
       // 出力は親が描くので、枠は見せない
