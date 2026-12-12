@@ -7358,9 +7358,15 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   path is not empty, and no segment is `.`/`..` (or their `%2e` forms). So
   `x://host/file.wav/0/8388608` and `/8388608/8388608` are one key, while
   `fs://root/files/123` and `/456`, `fs://root/1/2` and `/3/4`, and
-  `x://a/b/1/2/3` stay separate. (A URI whose whole path is the two numbers,
-  such as `audiofile-range://<encoded path>/<start>/<length>`, is therefore
-  asked about per range.) `file:` always uses the whole URI
+  `x://a/b/1/2/3` stay separate. One exception: when the host is not empty
+  and the path is exactly two all-digit segments (`scheme://<host>/<n>/<n>`,
+  such as `audiofile-range://<encoded path>/<start>/<length>`), the two
+  numbers are dropped and the host is kept (`range:scheme://<host>`), so a
+  large file read in many chunks asks once. The remaining risk: on a server
+  where the host names a target and the two numbers select a *different*
+  target, a panel reaches other numbers under the same host after one
+  approval; the dialog shows the full URI and the range sentence so the user
+  chooses knowingly. `file:` always uses the whole URI
   (`file://localhost/…` is treated like `file:///…`). Within one frame an
   approval is kept and calls arriving during the dialog share one answer; a
   **refusal is kept too** (the same key is not asked again, so a panel cannot

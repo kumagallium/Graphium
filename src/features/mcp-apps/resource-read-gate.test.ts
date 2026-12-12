@@ -37,8 +37,11 @@ describe("classifyResourceRead", () => {
     expect(a).toBe("range:x-range://host/Users%2Fme%2Ft.wav");
     expect(keyOf("x-range://host/Users%2Fme%2Ft.wav/8388608/8388608")).toBe(a);
     expect(keyOf("x-range://host/Users%2Fme%2Fother.wav/0/10")).not.toBe(a);
-    // host だけを残すとパスが空になる形（audiofile-range://<パス>/<開始>/<長さ>）は落とさない（URI 全体の鍵）
-    expect(keyOf("audiofile-range://%2FUsers%2Fme%2Ft.wav/0/8388608")).toBe("uri:audiofile-range://%2FUsers%2Fme%2Ft.wav/0/8388608");
+    // host が対象を表し、パスが数字 2 段だけの形は、host を残して落とす（audiofile-range://<パス>/<開始>/<長さ>）
+    const b = keyOf("audiofile-range://%2FUsers%2Fme%2Ft.wav/0/8388608");
+    expect(b).toBe("range:audiofile-range://%2FUsers%2Fme%2Ft.wav");
+    expect(keyOf("audiofile-range://%2FUsers%2Fme%2Ft.wav/8388608/8388608")).toBe(b);
+    expect(keyOf("audiofile-range://%2FUsers%2Fme%2Fother.wav/0/8388608")).not.toBe(b);
   });
   it("1 段・3 段以上は落とさない（fs://root/files/123 → /456 は別、x://a/b/1/2/3 は全体）", () => {
     expect(keyOf("fs://root/files/123")).not.toBe(keyOf("fs://root/files/456"));
@@ -46,9 +49,15 @@ describe("classifyResourceRead", () => {
     expect(keyOf("x://a/b/1/2/3")).toBe("uri:x://a/b/1/2/3");
     expect(keyOf("x://a/b/1/2/4")).not.toBe(keyOf("x://a/b/1/2/3"));
   });
-  it("落とすとパスが空（host だけ）になるなら落とさない", () => {
-    expect(keyOf("fs://root/1/2")).toBe("uri:fs://root/1/2");
-    expect(keyOf("fs://root/1/2")).not.toBe(keyOf("fs://root/3/4"));
+  it("パスが数字 2 段だけで host があるなら host を残して落とす。1 段・3 段・先頭が数字の 3 段・? # .. は落とさない", () => {
+    expect(keyOf("fs://root/1/2")).toBe("range:fs://root");
+    expect(keyOf("fs://root/3/4")).toBe("range:fs://root");
+    expect(keyOf("fs://root/1")).toBe("uri:fs://root/1");
+    expect(keyOf("fs://root/1")).not.toBe(keyOf("fs://root/2"));
+    expect(keyOf("x://root/1/2/3")).toBe("uri:x://root/1/2/3");
+    expect(keyOf("x://root/1/2?m=1")).toBe("uri:x://root/1/2?m=1");
+    expect(keyOf("x://root/../1/2")).toBe("uri:x://root/../1/2");
+    expect(keyOf("x:///1/2")).toBe("uri:x:///1/2");
   });
   it("? や # があれば落とさない。. や .. の段を含めば落とさない", () => {
     expect(keyOf("x://a/b/1/2?mode=r")).toBe("uri:x://a/b/1/2?mode=r");

@@ -49,6 +49,7 @@ export function classifyResourceRead(uri: string): ResourceReadDecision | null {
  *   - scheme://host/パス の形で、? も # も無い
  *   - パスの末尾ちょうど 2 段が数字だけ（開始位置・長さ）で、その前の段は数字だけではない
  *   - 落としたあとのパスが空にならず、. や .. の段を含まない
+ *     （例外: パスがちょうど数字 2 段だけで host が空でないときは、host を残して落とす）
  * 緩めた鍵には "range:" の印を付ける（承認したときと同じ形の URI だけが同じ鍵になる）。
  * それ以外の URI の鍵は "uri:" + URI 全体
  */
@@ -64,10 +65,12 @@ function resourceReadKey(uri: string, scheme: string, schemeLen: number): string
   if (slash <= 0) return whole;
   const host = afterAuthority.slice(0, slash);
   const segments = afterAuthority.slice(slash + 1).split("/");
+  const digits = (s: string) => /^\d+$/.test(s);
+  // 例外: host が対象（ファイル）を表し、パスがちょうど数字 2 段（開始・長さ）だけの形は、host を残して落とす
+  if (segments.length === 2 && digits(segments[0]) && digits(segments[1])) return `range:${scheme}://${host}`;
   if (segments.length < 3) return whole;
   const dot = (s: string) => /^(?:\.|%2e){1,2}$/i.test(s);
   if (segments.some(dot)) return whole;
-  const digits = (s: string) => /^\d+$/.test(s);
   const n = segments.length;
   if (!digits(segments[n - 1]) || !digits(segments[n - 2]) || digits(segments[n - 3])) return whole;
   return `range:${scheme}://${host}/${segments.slice(0, n - 2).join("/")}`;
