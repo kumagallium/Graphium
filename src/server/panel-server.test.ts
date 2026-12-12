@@ -215,7 +215,9 @@ describe("CSP と応答ヘッダー", () => {
     expect(h["Cross-Origin-Resource-Policy"]).toBe("same-origin");
     expect(h["X-Content-Type-Options"]).toBe("nosniff");
     expect(h["Permissions-Policy"]).toContain("camera=()");
-    expect(h["Permissions-Policy"]).toContain("document-domain=()");
+    // document-domain は Chromium が廃止済みで警告になる。Origin-Agent-Cluster: ?1 が同じ守りを担う
+    expect(h["Permissions-Policy"]).not.toContain("document-domain");
+    expect(h["Origin-Agent-Cluster"]).toBe("?1");
   });
 });
 

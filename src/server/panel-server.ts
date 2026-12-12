@@ -89,7 +89,6 @@ export function buildPanelCsp(reg: Pick<PanelRegistration, "declaration" | "pare
 
 // 宣言の無い機能は空。clipboard-write だけ、枠の allow 属性（PANEL_ALLOW）と同じく自分に許す
 const PERMISSIONS_POLICY = [
-  "document-domain=()",
   "camera=()",
   "microphone=()",
   "geolocation=()",

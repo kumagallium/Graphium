@@ -17,9 +17,9 @@ describe("デスクトップ版の CSP（frame-src）", () => {
   it("既定のポートは画面用サーバーと同じ 29517（番号を変えたら、tauri の 2 つの CSP と Info.plist も直す）", () => {
     expect(DEFAULT_PANEL_PORT).toBe(29517);
   });
-  it("macOS・Windows の CSP は専用オリジンを frame-src に持つ", () => {
+  it("macOS の CSP は専用オリジンを frame-src に持つ。Windows は使わないので持たない（段 4 で足す）", () => {
     expect(frameSrcOf("src-tauri/tauri.macos.conf.json")).toContain(origin);
-    expect(frameSrcOf("src-tauri/tauri.windows.conf.json")).toContain(origin);
+    expect(frameSrcOf("src-tauri/tauri.windows.conf.json")).not.toContain(origin);
   });
   it("今ある枠（不透明な隔離ページ・Python の枠）は残す", () => {
     for (const f of ["src-tauri/tauri.macos.conf.json", "src-tauri/tauri.windows.conf.json"]) {

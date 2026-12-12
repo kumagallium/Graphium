@@ -111,4 +111,26 @@ describe("設定 › MCP サーバー: その場で保存", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
     await waitFor(() => expect(stored().mcpServers ?? []).toEqual([]));
   });
+
+  it("サーバーを消すと、残すサーバー id の一覧で画面の専用オリジンの掃除を頼む（all は使わない）", async () => {
+    const OTHER: McpServerEntry = { ...REMOTE, id: "r2", name: "gone" };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ mcpServers: [REMOTE, OTHER] }));
+    __setConfirmResponderForTest(() => true);
+    await openSettings();
+    fireEvent.click((await screen.findAllByRole("button", { name: "Remove" }))[1]);
+    await waitFor(() => expect(stored().mcpServers?.map((e) => e.id)).toEqual(["r1"]));
+    await waitFor(() => {
+      const call = fetchMock.mock.calls.find((c) => String(c[0]).endsWith("/panel-origin/prune"));
+      expect(call).toBeTruthy();
+      expect(JSON.parse(call![1].body)).toEqual({ serverIds: ["r1"] });
+    });
+  });
+
+  it("開いただけ・追加だけでは掃除を頼まない", async () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ mcpServers: [REMOTE] }));
+    await openSettings();
+    await screen.findByRole("button", { name: /Add MCP server/ });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(fetchMock.mock.calls.some((c) => String(c[0]).includes("/panel-origin/prune"))).toBe(false);
+  });
 });

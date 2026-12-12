@@ -2,7 +2,7 @@
   "$schema": "https://raw.githubusercontent.com/nicedoc/tauri/refs/heads/dev/crates/tauri-config-schema/schema.json",
   "app": {
     "security": {
-      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https: http://127.0.0.1:3001; media-src 'self' blob:; connect-src 'self' http://127.0.0.1:3001 https: ipc: http://ipc.localhost blob:; worker-src 'self' blob:; frame-src http://127.0.0.1:3001/mcp-app-sandbox http://127.0.0.1:3001/python-sandbox http://*.localhost:29517; object-src 'none'; base-uri 'self'"
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https: http://127.0.0.1:3001; media-src 'self' blob:; connect-src 'self' http://127.0.0.1:3001 https: ipc: http://ipc.localhost blob:; worker-src 'self' blob:; frame-src http://127.0.0.1:3001/mcp-app-sandbox http://127.0.0.1:3001/python-sandbox; object-src 'none'; base-uri 'self'"
     }
   }
 }

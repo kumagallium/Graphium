@@ -7538,7 +7538,7 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
     web origins the app registered, header `sandbox allow-scripts allow-same-origin
     allow-forms`, `form-action 'none'`, `webrtc 'block'`, `base-uri 'none'`. Also
     `Referrer-Policy: no-referrer`, `Origin-Agent-Cluster: ?1`, a `Permissions-Policy`
-    that empties everything but `clipboard-write`, and
+    that empties the features it knows (not `document-domain`, which Chromium removed; `Origin-Agent-Cluster: ?1` covers it) except `clipboard-write`, and
     `Cross-Origin-Resource-Policy: same-origin`.
   - Declared domains (`src/server/services/panel-domains.ts`, shared with the
     opaque-frame page above; the stricter extras below apply to the panel server only,
@@ -7627,10 +7627,11 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
     origin and CI shows the Tauri channel fetch does not pass from it (design §3.5 (5)); the decision is a pure function
     (`panelOriginIneligibleReason`).
 - Desktop: macOS and Windows allow exactly
-  `http://127.0.0.1:3001/mcp-app-sandbox`, `http://127.0.0.1:3001/python-sandbox` and
-  `http://*.localhost:29517` (the dedicated origins) in `frame-src`
+  `http://127.0.0.1:3001/mcp-app-sandbox` and `http://127.0.0.1:3001/python-sandbox` in `frame-src`;
+  macOS also allows `http://*.localhost:29517` (the dedicated origins; Windows does not use them yet, so
+  it does not allow them until the Windows switch)
   (`tauri.macos.conf.json`, `tauri.windows.conf.json`; a test keeps the rest
-  of each CSP equal to `tauri.conf.json`; Windows does not use the dedicated origin yet).
+  of each CSP equal to `tauri.conf.json`).
   `Info.plist` has an ATS exception for `localhost` and its subdomains
   (`NSExceptionAllowsInsecureHTTPLoads`): a bundle with an Info.plist treats
   `http://<random>.localhost` as plain HTTP and refuses the frame without it; the narrower

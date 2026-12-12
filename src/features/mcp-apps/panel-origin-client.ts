@@ -113,6 +113,13 @@ export function onPanelOriginRotated(listener: (serverId: string) => void): () =
   return () => window.removeEventListener(ROTATED_EVENT, handler);
 }
 
+/** 設定に残っているサーバー id 以外の登録簿の行を外す（サーバーを設定から削除したあとの掃除）。失敗は黙って無視（次の機会に回る） */
+export async function prunePanelOrigins(liveServerIds: string[]): Promise<void> {
+  // 空の一覧は全消しになるのでサーバー側も断る。呼ばない（all: true は使わない）
+  if (liveServerIds.length === 0) return;
+  await api("prune", { body: { serverIds: liveServerIds } });
+}
+
 /**
  * そのサーバーの画面の保存領域を消す（サーバー側で乱数ホストを回す。古いホストは使えなくなる）。
  * 戻り値: "cleared" 消した / "none" 消すものが無い（まだ画面を開いていない・使えない環境）/ "failed" 失敗
