@@ -175,6 +175,41 @@ export const SetupWithFields: Story = {
   ),
 };
 
+/** 文字列の欄は自動で伸びる複数行（楽譜の ABC 記譜）。format 付き・enum は 1 行のまま。Enter は改行、⌘Enter で描く */
+export const SetupMultilineSheetMusic: Story = {
+  render: () => (
+    <McpAppSetup
+      deps={storyDeps({
+        loadTools: async () => [
+          {
+            name: "play_sheet_music",
+            title: "Play Sheet Music",
+            description: "Plays and displays ABC notation.",
+            readOnly: true,
+            resourceUri: "ui://music/play.html",
+            inputSchema: {
+              type: "object",
+              required: ["abcNotation"],
+              properties: {
+                abcNotation: { type: "string", description: "ABC notation of the tune" },
+                source: { type: "string", format: "uri", description: "Source URL" },
+                clef: { type: "string", enum: ["treble", "bass"], default: "treble" },
+              },
+            },
+          },
+        ],
+      })}
+      initial={{
+        server: "chart-server",
+        tool: "play_sheet_music",
+        input: { abcNotation: "X:1\nT:Scale\nM:4/4\nL:1/4\nK:C\nCDEF|GABc|cBAG|FEDC|\nCEGc|GEC2|DFAd|c4|]" },
+      }}
+      onDone={async () => {}}
+      onCancel={() => {}}
+    />
+  ),
+};
+
 // ---- AI に頼む（一言で入力を埋める。AI のモデルがあるときだけ出る） ----
 
 const MOLECULE_TOOLS = [

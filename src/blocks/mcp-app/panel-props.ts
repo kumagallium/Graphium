@@ -8,6 +8,7 @@ import type { ChatAppPanel, GraphiumDocument } from "../../lib/document-types";
 import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "../../lib/document-version";
 import { isValidChatAppPanel } from "../../features/mcp-apps/valid-panel";
 import { stripControlChars } from "../../features/mcp-apps/panel-message";
+import { formatPanelHeight } from "../../features/mcp-apps/sandbox";
 
 /** ブロックの props（propSchema と同じ形） */
 export type McpAppBlockProps = {
@@ -94,6 +95,24 @@ export function blockPropsToPanel(props: Partial<Record<keyof McpAppBlockProps, 
   if (result !== undefined) candidate.result = result;
   if (props.resultOmitted === true) candidate.resultOmitted = true;
   return isValidChatAppPanel(candidate) ? candidate : null;
+}
+
+/**
+ * 取っ手で決めた高さをブロックの props（panelHeight）に残す関数。編集できないエディタ
+ * （他人のノート・アーカイブ・ゴミ箱）では undefined を返し、パネルはその表示の間だけ覚える
+ */
+export function savePanelHeight(
+  editor: { isEditable?: boolean; updateBlock?: (id: string, update: unknown) => void } | null | undefined,
+  blockId: string | undefined,
+): ((height: number | null) => void) | undefined {
+  if (!editor || !blockId || editor.isEditable === false || typeof editor.updateBlock !== "function") return undefined;
+  return (height) => {
+    try {
+      editor.updateBlock!(blockId, { type: "mcpApp", props: { panelHeight: formatPanelHeight(height) } });
+    } catch (err) {
+      console.warn("パネルの高さを残せませんでした:", err);
+    }
+  };
 }
 
 /** 静止画として残してよい画像の種類。SVG はスクリプトを含みうるので入れない */

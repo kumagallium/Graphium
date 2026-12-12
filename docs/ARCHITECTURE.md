@@ -7302,6 +7302,13 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   when the window is resized, so a panel that honours it fits on one screen.
   The frame's height follows the panel's `size-changed` reports, capped at
   that height and at 120–2400 px.
+  A panel that reports no size at all (nothing within 1.5 s of initialization,
+  e.g. a 3D point cloud) gets 3/4 of the frame's width, between 240 and 480 px.
+  A handle under the frame (drag, or up/down keys; double-click or Home resets)
+  lets the user set the height (120–2400 px, not capped by the visible height).
+  It overrides the panel's reports, is sent to the panel as
+  `containerDimensions.height`, and is kept in the note block's optional
+  `panelHeight` prop; the sandbox, CSP and bridge are untouched.
   The panel may call tools of **its own server** only, and only those whose
   visibility includes `"app"` (`POST /api/mcp-apps/call-tool`). Panel calls
   go through the same approval rule as chat calls: the client checks the

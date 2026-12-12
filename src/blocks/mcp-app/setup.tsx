@@ -4,7 +4,8 @@
 // 代わりに「この値を {server} に渡します」と、外へ出る値を欄の下に見せる。
 // 呼び出し・一覧・表の取り出しは deps で受ける（ストーリーとテストで差し替えられるように）。
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { isMacLike } from "../../lib/shortcut-label";
 import type { ChatAppPanel } from "../../lib/document-types";
 import type { McpAppFillResult, McpAppToolDef } from "../../features/ai-assistant/api";
 
@@ -197,6 +198,31 @@ function TableColumnPicker({
   );
 }
 
+/**
+ * 自動で伸びる複数行の欄（楽譜・コード・長い文章用）。1 行の欄と同じ見た目から始まり、改行や長い値に合わせて伸び、
+ * 高さ 16rem で止めてスクロール。長い値を入れても欄が画面を押し出さず、短い値の欄が大きな空箱にならない
+ */
+function AutoGrowTextarea({ value, onChange, ariaLabel }: { value: string; onChange: (v: string) => void; ariaLabel: string }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [value]);
+  return (
+    <textarea
+      ref={ref}
+      rows={1}
+      aria-label={ariaLabel}
+      data-test="mcpAppMultilineField"
+      className={`${INPUT_CLASS} max-h-64 resize-none overflow-y-auto`}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+    />
+  );
+}
+
 function FieldInput({
   field,
   value,
@@ -260,6 +286,9 @@ function FieldInput({
         </div>
       );
     default:
+      if (field.kind === "string" && field.multiline) {
+        return <AutoGrowTextarea value={value} onChange={onChange} ariaLabel={field.title || field.name} />;
+      }
       return <input type="text" className={INPUT_CLASS} value={value} onChange={(e) => onChange(e.target.value)} />;
   }
 }
@@ -495,7 +524,18 @@ export function McpAppSetup({
   const sendText = built.ok ? JSON.stringify(built.args, null, 2) : "";
   return (
     // ブロックのキー操作（削除・改行など）と競合しないよう、欄の中のキーはエディタへ渡さない
-    <div className="space-y-2 text-sm" onKeyDown={(e) => e.stopPropagation()}>
+    <div
+      className="space-y-2 text-sm"
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        // ⌘Enter（Windows は Ctrl+Enter）でどの欄からでも描く。複数行の欄の Enter は改行のまま。
+        // 一言の欄の Enter（preventDefault 済み）は「AI に頼む」なので、ここでは描かない
+        if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing && !e.defaultPrevented) {
+          e.preventDefault();
+          if (canDraw) void draw();
+        }
+      }}
+    >
       <div className="flex flex-wrap gap-3">
         <label className="flex min-w-[10rem] flex-1 flex-col gap-0.5">
           <span className="text-xs text-muted-foreground">{t("mcpApp.setup.server")}</span>
@@ -598,6 +638,11 @@ export function McpAppSetup({
         <button type="button" className={BUTTON_CLASS} disabled={!canDraw} onClick={draw}>
           {busy ? t("mcpApp.setup.drawing") : t("mcpApp.setup.draw")}
         </button>
+        {fields.some((f) => f.kind === "string" && f.multiline) && (
+          <span className="text-xs text-muted-foreground">
+            {t("mcpApp.setup.multilineHint", { key: isMacLike() ? "⌘" : "Ctrl" })}
+          </span>
+        )}
         {pending && (
           <button type="button" className={BUTTON_CLASS} disabled={busy} onClick={() => write(pending)}>
             {t("mcpApp.setup.retryWrite")}

@@ -11,7 +11,9 @@ import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { FileCode2, Save, Search, Upload } from "lucide-react";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { getLatestMediaIndex, type MediaIndexEntry } from "../../features/asset-browser/media-index";
+import { savePanelHeight } from "./panel-props";
 import { McpAppPanel } from "../../features/mcp-apps/McpAppPanel";
+import { parsePanelHeight } from "../../features/mcp-apps/sandbox";
 import { t, useLocaleSubscription } from "../../i18n";
 import { isAgentConfigured } from "../../features/settings/store";
 import type { ChatAppPanel } from "../../lib/document-types";
@@ -316,7 +318,13 @@ export function HtmlBlockView({
             {t("customBlock.html.loadFailed")}
           </div>
         )}
-        {panel && htmlSource && <McpAppPanel panel={panel} htmlSource={htmlSource} fill />}
+        {panel && htmlSource && <McpAppPanel
+            panel={panel}
+            htmlSource={htmlSource}
+            fill
+            savedHeight={parsePanelHeight(props.panelHeight)}
+            onHeightChange={savePanelHeight(editor, blockId)}
+          />}
       </div>
     </div>
   );
@@ -407,6 +415,8 @@ export function HtmlSourcePicker({
         resultOmitted: false,
         snapshotFileId: "",
         aiFill: "",
+        // 別の HTML に替えたら、前の高さは持ち越さない
+        panelHeight: "",
       },
     });
   };

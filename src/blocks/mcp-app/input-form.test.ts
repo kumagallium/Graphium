@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ARGS_MAX_CHARS, argsTooLarge, buildArguments, fieldKindOf, initialValues, parseStrictNumber, schemaToFields } from "./input-form";
+import { ARGS_MAX_CHARS, argsTooLarge, buildArguments, fieldKindOf, initialValues, isMultilineString, parseStrictNumber, schemaToFields } from "./input-form";
 
 const schema = {
   type: "object",
@@ -47,11 +47,42 @@ describe("schemaToFields", () => {
   });
 
   it("type が配列（null 許容）でも読み、壊れた schema は空にする", () => {
-    expect(fieldKindOf({ type: ["string", "null"] })).toEqual({ kind: "string" });
+    expect(fieldKindOf({ type: ["string", "null"] })).toEqual({ kind: "string", multiline: true });
     expect(fieldKindOf({ type: ["string", "number"] })).toEqual({ kind: "json" });
     expect(fieldKindOf(null)).toEqual({ kind: "json" });
     expect(schemaToFields(null)).toEqual([]);
     expect(schemaToFields({ type: "object" })).toEqual([]);
+  });
+});
+
+describe("isMultilineString（文字列の欄を複数行にするか）", () => {
+  it("既定は複数行（楽譜・コード・長い文章を入れられる）", () => {
+    expect(fieldKindOf({ type: "string", description: "ABC notation" })).toEqual({ kind: "string", multiline: true });
+    expect(isMultilineString({ type: "string", maxLength: 100000 })).toBe(true);
+  });
+  it("enum は選択なので複数行にしない", () => {
+    expect(fieldKindOf({ type: "string", enum: ["a", "b"] })).toEqual({ kind: "enum", options: ["a", "b"] });
+    expect(isMultilineString({ type: "string", enum: ["a"] })).toBe(false);
+  });
+  it("format（uri・date・email など）は 1 行", () => {
+    for (const format of ["uri", "date", "date-time", "email"]) {
+      expect(isMultilineString({ type: "string", format })).toBe(false);
+    }
+  });
+  it("maxLength が 200 以下なら 1 行、それより長ければ複数行", () => {
+    expect(isMultilineString({ type: "string", maxLength: 64 })).toBe(false);
+    expect(isMultilineString({ type: "string", maxLength: 200 })).toBe(false);
+    expect(isMultilineString({ type: "string", maxLength: 201 })).toBe(true);
+  });
+  it("複数行の値は改行を保ったまま arguments になる", () => {
+    const fields = schemaToFields({
+      type: "object",
+      properties: { abcNotation: { type: "string" } },
+      required: ["abcNotation"],
+    });
+    expect(fields[0]).toMatchObject({ kind: "string", multiline: true });
+    const abc = "X:1\nT:Test\nK:C\nCDEF|GABc|";
+    expect(buildArguments(fields, { abcNotation: abc })).toEqual({ ok: true, args: { abcNotation: abc } });
   });
 });
 

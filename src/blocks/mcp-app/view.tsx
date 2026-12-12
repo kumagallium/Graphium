@@ -18,6 +18,7 @@ import { SlidersHorizontal } from "lucide-react";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { getSharedBlobUrl, sharedBlobHashOf } from "../../lib/storage/shared/blob-view-registry";
 import { getLatestMediaIndex } from "../../features/asset-browser/media-index";
+import { parsePanelHeight } from "../../features/mcp-apps/sandbox";
 import { McpAppPanel, McpAppPanelNotice, type PanelUnavailable } from "../../features/mcp-apps/McpAppPanel";
 // BlockNote のブロック render は React ツリー外でも呼ばれ得るため、Context 不要の t を使う
 import { t, useLocaleSubscription } from "../../i18n";
@@ -25,7 +26,7 @@ import { callMcpAppTool, fetchMcpAppTools, fillMcpAppArgs } from "../../features
 import { getDefaultLLMModel, getEnabledMcpServers, getSelectedModel, isAgentConfigured } from "../../features/settings/store";
 import { isTauri } from "../../lib/platform";
 import { parseAiFill, stringifyAiFill, type McpAppAiFill } from "../../lib/mcp-app-fill";
-import { blockPropsToPanel, buildMcpAppBlockProps, summarizeInput } from "./panel-props";
+import { blockPropsToPanel, buildMcpAppBlockProps, savePanelHeight, summarizeInput } from "./panel-props";
 import { getMcpAppTableCaptionCallback, getMcpAppUploadCallback } from "./callbacks";
 import { extractBlocksFor, extractKindOf, extractTruncation, resultPartsFromProps, type ExtractImage } from "./result-parts";
 import { McpAppSetup, type McpAppSetupDeps } from "./setup";
@@ -267,6 +268,8 @@ export function McpAppBlockView({
         {aiFill && <McpAppAiFillNote fill={aiFill} />}
         <McpAppPanel
           fill
+          savedHeight={parsePanelHeight(props.panelHeight)}
+          onHeightChange={savePanelHeight(editor, blockId)}
           panel={panel}
           renderUnavailable={(reason) => (
             // 静止画が無くても入力は添える（サーバーが無くても、何を描いたブロックかが読める）
@@ -308,6 +311,8 @@ export const McpAppBlock = createReactBlockSpec(
       htmlSha256: { default: "" },
       /** 自作の HTML に渡す、同じノートの表の選び（JSON 文字列: {"v":1,"noteId","sha","ids"}、ids は 3 つまで。このノート × この HTML のときだけ有効。無ければ ""。表の中身は保存しない） */
       htmlTables: { default: "" },
+      /** 利用者が取っ手で決めたパネルの高さ（px の文字列。"" は画面に任せる） */
+      panelHeight: { default: "" },
     },
     content: "none" as const,
   },

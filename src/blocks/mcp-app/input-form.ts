@@ -8,7 +8,8 @@
 import { normalizeNumericText } from "../chart/chart-data";
 
 export type FieldKind =
-  | { kind: "string" }
+  /** multiline は、複数行の値（楽譜・コード・長い文章など）を入れうる欄（自動で伸びる textarea）。1 行の欄は false */
+  | { kind: "string"; multiline: boolean }
   | { kind: "enum"; options: string[] }
   | { kind: "number"; integer: boolean }
   | { kind: "boolean" }
@@ -68,6 +69,21 @@ function stringOptions(v: unknown): string[] | null {
   return v.every((x) => typeof x === "string") ? (v as string[]) : null;
 }
 
+/** この長さ以下の maxLength が付いた文字列は 1 行の値（名前・ID・短い設定）とみなす */
+export const SINGLE_LINE_MAX_LENGTH = 200;
+
+/**
+ * 文字列の項目を複数行の欄にするか。既定は複数行（自動で伸びる欄は 1 行から始まるので、短い値でも邪魔にならない）。
+ * 次のものは 1 行のまま: enum（選択）／format の付くもの（uri・date・email など、改行が入らない値）／
+ * maxLength が短いもの（200 文字以下）
+ */
+export function isMultilineString(schema: Record<string, unknown>): boolean {
+  if (Array.isArray(schema.enum)) return false;
+  if (typeof schema.format === "string" && schema.format !== "") return false;
+  if (typeof schema.maxLength === "number" && schema.maxLength <= SINGLE_LINE_MAX_LENGTH) return false;
+  return true;
+}
+
 /** 1 つの項目の schema から欄の型を決める */
 export function fieldKindOf(schema: unknown): FieldKind {
   if (!isObject(schema)) return { kind: "json" };
@@ -77,7 +93,7 @@ export function fieldKindOf(schema: unknown): FieldKind {
   switch (type) {
     case "string": {
       const options = stringOptions(schema.enum);
-      return options ? { kind: "enum", options } : { kind: "string" };
+      return options ? { kind: "enum", options } : { kind: "string", multiline: isMultilineString(schema) };
     }
     case "number":
       return { kind: "number", integer: false };

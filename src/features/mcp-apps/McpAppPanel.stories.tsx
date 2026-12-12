@@ -2,7 +2,8 @@
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { LocaleProvider } from "@/i18n";
-import { McpAppPanelLoading, McpAppPanelNotice } from "./McpAppPanel";
+import { useState } from "react";
+import { McpAppPanelLoading, McpAppPanelNotice, PanelResizeHandle } from "./McpAppPanel";
 
 const meta: Meta = {
   title: "Molecules/McpAppPanel",
@@ -38,3 +39,32 @@ export const ResourceFailed: Story = {
 
 /** Web 版で裏のサービス（sidecar）に届かない */
 export const Unreachable: Story = { render: () => <McpAppPanelNotice reason="unreachable" server="chart-server" /> };
+
+/** 枠の下端の取っ手（枠の代わりに点線の箱）。ドラッグ・上下キーで高さを変え、ダブルクリックで画面に任せる（既定 240px） */
+function HandleDemo({ initial }: { initial: number | null }) {
+  const [user, setUser] = useState<number | null>(initial);
+  const [preview, setPreview] = useState<number | null>(initial);
+  const h = preview ?? 240;
+  return (
+    <div>
+      <div
+        className="flex items-center justify-center rounded-md border border-dashed border-border text-xs text-muted-foreground"
+        style={{ height: h }}
+      >
+        {h}px {user === null && preview === null ? "（画面に任せる）" : ""}
+      </div>
+      <PanelResizeHandle
+        height={h}
+        auto={preview === null}
+        onPreview={setPreview}
+        onCommit={(next) => {
+          setUser(next);
+          setPreview(next);
+        }}
+      />
+    </div>
+  );
+}
+
+export const ResizeHandleAuto: Story = { render: () => <HandleDemo initial={null} /> };
+export const ResizeHandleUserHeight: Story = { render: () => <HandleDemo initial={360} /> };

@@ -445,7 +445,9 @@ Under **HTML used before** when you place a block, the latest version of each na
 
 ### Calling a tool from a note {#calling-a-tool-from-a-note}
 
-Type `/`, choose **Custom block**, and press the **A connected tool** tile, then pick a **Server** (one registered in Settings → **AI** → **Connect external tools (MCP)** and turned on) and a **Tool**; only tools that have a panel are listed. The fields come from what the tool says it takes: text, choices, numbers, a check box, or a list with one value per line. Anything else is written as JSON.
+Type `/`, choose **Custom block**, and press the **A connected tool** tile, then pick a **Server** (one registered in Settings → **AI** → **Connect external tools (MCP)** and turned on) and a **Tool**; only tools that have a panel are listed. The fields come from what the tool says it takes: text, choices, numbers, a check box, or a list with one value per line. Anything else is written as JSON. A text field grows as you type, so a long value such as sheet music (ABC notation) fits: Enter adds a line, and `⌘Enter` (`Ctrl+Enter` on Windows) draws. Fields that take a short value (choices, links, dates) stay one line.
+
+To change how tall a panel is, drag the thin bar under it (or focus it and press the up and down keys). The height is kept in the note, and double-clicking the bar hands the height back to the panel.
 
 ![A custom block being set up under a table: the Molecules field filled from the Solvent column, and the values that will be sent shown as JSON](/screenshots/note-tool-panel-setup.png)
 

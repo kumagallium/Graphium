@@ -2364,6 +2364,7 @@ type McpAppProps = {
   htmlFileId?: string;     // fileId of a self-made HTML kept as a material; "" (default) when none
   htmlSha256?: string;     // SHA-256 of the HTML when the result was kept; "" (default) when none
   htmlTables?: string;     // JSON string {"v":1,"noteId","sha","ids":[blockId,…]}: the tables of the same note passed to the HTML, at most 3; "" (default) passes nothing
+  panelHeight?: string;    // the panel's height in px as set by dragging the handle under the frame ("120"–"2400"); "" (default) lets the panel decide
   aiFill?: string;         // JSON string of the "Ask AI" record; "" (default) when the input was not filled by AI
 };
 
