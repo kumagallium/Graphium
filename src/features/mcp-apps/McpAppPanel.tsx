@@ -9,7 +9,16 @@ import { useLayoutEffect, useEffect, useRef, useState, type ReactNode } from "re
 import { AppBridge, PostMessageTransport, type McpUiStyles } from "@modelcontextprotocol/ext-apps/app-bridge";
 import { Loader2 } from "lucide-react";
 import pkg from "../../../package.json";
-import { callMcpAppTool, confirmToolWithDialogDetail, fetchMcpAppResource, McpAppApiError, type McpAppResource } from "../ai-assistant/api";
+import {
+  callMcpAppTool,
+  confirmToolWithDialog,
+  confirmToolWithDialogDetail,
+  fetchMcpAppResource,
+  listMcpAppResources,
+  McpAppApiError,
+  readMcpAppResource,
+  type McpAppResource,
+} from "../ai-assistant/api";
 import { getEnabledMcpServers } from "../settings/store";
 import { openExternalUrl } from "../../lib/external-link";
 import { getLocale, t as translate, useT } from "../../i18n";
@@ -27,6 +36,7 @@ import {
 } from "./sandbox";
 import { canApproveWhileOpen, isPanelOnlyTool, panelToolApproval, whileOpenKey } from "./call-approval";
 import { createWhileOpenGate } from "./while-open-gate";
+import { createResourceReadGate } from "./resource-read-gate";
 import { knownToolFingerprint } from "../ai-assistant/tool-fingerprints";
 import {
   FRAME_MAX_LOADS,
@@ -251,7 +261,7 @@ export function McpAppPanel({
       {
         openLinks: {},
         // 自作の HTML には呼べる道具が無い
-        ...(isHtml ? {} : { serverTools: {} }),
+        ...(isHtml ? {} : { serverTools: {}, serverResources: {} }),
         logging: {},
         // チャットへの送信は入力欄に入れる先があるときだけ受ける
         ...(canCompose ? { message: {} } : {}),
@@ -400,12 +410,47 @@ export function McpAppPanel({
       }
       return {};
     };
-    // 未対応: リソースの読み出し・一覧。エラーで返す
-    bridge.onreadresource = async () => {
-      throw new Error("Reading resources is not supported by this host");
+    // リソースの読み出し・一覧: そのパネルのサーバー自身のものだけ（サーバー名で縛る）。
+    // ui:// は確認なし。それ以外は枠ごとに、読む先ごとに利用者に聞く（回数の上限・断りの記憶は関所）。大きさ・件数の上限はサーバー側
+    const resourceGate = createResourceReadGate((info, signal) => {
+      const meta = resource.tools?.find((x) => x.name === panel.tool);
+      return confirmToolWithDialog(
+        {
+          server: panel.server,
+          name: panel.tool,
+          ...(meta?.title ? { title: meta.title } : {}),
+          input: {},
+          caller: "panel",
+          ...("uri" in info ? { resourceUri: info.uri } : { resourceList: true }),
+        },
+        signal,
+      );
+    });
+    // 関所の答えが ok 以外なら、理由を分けたエラーで返す（回数の上限は利用者の断りと区別する）
+    const throwUnlessOk = (answer: Awaited<ReturnType<typeof resourceGate>>) => {
+      if (answer === "limit") throw new Error(translate("mcpApp.readLimit"));
+      if (answer !== "ok") throw new Error(translate("mcpApp.readDeclined"));
     };
-    bridge.onlistresources = async () => {
-      throw new Error("Listing resources is not supported by this host");
+    bridge.onreadresource = async (params) => {
+      type Result = Awaited<ReturnType<NonNullable<AppBridge["onreadresource"]>>>;
+      if (closed) throw new Error("The panel is closed");
+      if (isHtml) throw new Error("This block has no server to read resources from");
+      throwUnlessOk(await resourceGate(params.uri));
+      if (closed) throw new Error("The panel is closed");
+      return (await readMcpAppResource(panel.server, params.uri)) as Result;
+    };
+    // 一覧は ui:// 以外の項目が含まれるときだけ、その枠で 1 回聞く（聞く前の結果は画面へ渡さない）
+    bridge.onlistresources = async (params) => {
+      type Result = Awaited<ReturnType<NonNullable<AppBridge["onlistresources"]>>>;
+      if (closed) throw new Error("The panel is closed");
+      if (isHtml) throw new Error("This block has no server to list resources from");
+      const res = (await listMcpAppResources(panel.server, params?.cursor)) as { resources?: Array<{ uri?: unknown }> };
+      const items = Array.isArray(res.resources) ? res.resources : [];
+      if (items.some((r) => !(typeof r?.uri === "string" && r.uri.slice(0, 5).toLowerCase() === "ui://"))) {
+        throwUnlessOk(await resourceGate.list());
+        if (closed) throw new Error("The panel is closed");
+      }
+      return res as Result;
     };
 
     // 隔離ページの ready を受けたら HTML を 1 回だけ渡す（送信元がこの枠であることを確かめる）。
@@ -432,6 +477,7 @@ export function McpAppPanel({
     const lost = (reason: FrameLostReason, detail: Record<string, unknown> = {}) => {
       if (closed) return;
       closed = true;
+      resourceGate.dispose();
       logFrameLost("mcp-app", reason, { server: panel.server, ...detail });
       setPendingLink(null);
       setPendingCompose(null);
@@ -459,6 +505,7 @@ export function McpAppPanel({
 
     return () => {
       closed = true;
+      resourceGate.dispose();
       readyRef.current = false;
       if (bridgeRef.current === bridge) bridgeRef.current = null;
       clearTimeout(resizeTimer);

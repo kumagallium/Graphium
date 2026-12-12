@@ -16,6 +16,7 @@ import { Modal, ModalBody, ModalFooter, ModalHeader } from "@ui/modal";
 import { Button } from "@ui/button";
 import { useT } from "../../i18n";
 import { canRememberApproval } from "./approval-remember";
+import { hasNonAscii, visibleUri } from "../../lib/mcp-app-resource-read";
 import { canApproveWhileOpen } from "../mcp-apps/call-approval";
 import {
   answerToolApproval,
@@ -77,24 +78,50 @@ export function ToolApprovalDialogView({ request, onAnswer }: ToolApprovalDialog
   const reasons = request.reasons && request.reasons.length > 0 ? request.reasons : ["writes" as const];
   const urls = request.urls ?? [];
   const rememberable = canRememberApproval(request);
+  const isList = request.resourceList === true;
+  const isRead = request.resourceUri !== undefined || isList;
+  const readFull = request.resourceUri !== undefined ? visibleUri(request.resourceUri) : "";
+  // ツール名も同じ escape を通し、80 字で切って、文に埋めず別の行に出す
+  const panelToolName = visibleUri(toolLabel).slice(0, 80);
   const offerWhileOpen = request.caller === "panel" && canApproveWhileOpen(request.reasons, request.panelOnly === true);
   const decline = () => onAnswer({ approved: false, remember: false });
 
   return (
     <Modal open onClose={decline} className="w-[min(32rem,calc(100vw-2rem))]">
-      <ModalHeader onClose={decline}>{t("toolApproval.title")}</ModalHeader>
+      <ModalHeader onClose={decline}>{t(isList ? "toolApproval.titleList" : isRead ? "toolApproval.titleRead" : "toolApproval.title")}</ModalHeader>
       <ModalBody className="space-y-3">
         <p className="text-sm text-foreground">
-          {t(request.caller === "panel" ? "toolApproval.leadPanel" : "toolApproval.lead", {
-            server: request.server || "MCP",
-            tool: toolLabel,
-          })}
+          {isRead
+            ? t(isList ? "toolApproval.leadList" : "toolApproval.leadRead", { server: request.server || "MCP" })
+            : t(request.caller === "panel" ? "toolApproval.leadPanel" : "toolApproval.lead", {
+                server: request.server || "MCP",
+                tool: toolLabel,
+              })}
         </p>
         <ul className="space-y-1 text-xs text-muted-foreground" data-testid="tool-approval-reasons">
+          {isRead && <li>{t(isList ? "toolApproval.whyList" : "toolApproval.whyRead")}</li>}
           {reasons.includes("url") && <li className="text-amber-700 dark:text-amber-400">{t("toolApproval.whyUrl")}</li>}
           {reasons.includes("changed") && <li className="text-amber-700 dark:text-amber-400">{t("toolApproval.whyChanged")}</li>}
-          {reasons.includes("writes") && <li>{t("toolApproval.why")}</li>}
+          {!isRead && reasons.includes("writes") && <li>{t("toolApproval.why")}</li>}
         </ul>
+        {isRead && (
+          <div data-testid="tool-approval-read-panel">
+            <p className="mb-1 text-xs font-medium text-foreground">{t("toolApproval.panelTool")}</p>
+            <p className="break-all font-mono text-xs text-foreground">{panelToolName}</p>
+          </div>
+        )}
+        {request.resourceUri !== undefined && (
+          <div data-testid="tool-approval-read-uri">
+            <p className="mb-1 text-xs font-medium text-foreground">{t("toolApproval.readSource")}</p>
+            {hasNonAscii(request.resourceUri) && (
+              <p className="mb-1 text-xs text-amber-700 dark:text-amber-400">{t("toolApproval.readNonAscii")}</p>
+            )}
+            {/* 全文を折り返して出す。長いときは枠の中でスクロール（8 行ほど） */}
+            <p className="max-h-[11rem] overflow-y-auto whitespace-pre-wrap break-all rounded-md border border-border bg-muted/40 p-2 font-mono text-xs text-foreground">
+              {readFull}
+            </p>
+          </div>
+        )}
         {reasons.includes("url") &&
           (urls.length > 0 ? (
             <div data-testid="tool-approval-urls">
@@ -178,7 +205,7 @@ export function ToolApprovalDialogView({ request, onAnswer }: ToolApprovalDialog
       </ModalBody>
       <ModalFooter>
         <Button variant="ghost" size="sm" onClick={decline}>
-          {t("toolApproval.decline")}
+          {t(isRead ? "toolApproval.declineRead" : "toolApproval.decline")}
         </Button>
         <Button size="sm" onClick={() =>
             onAnswer(
@@ -188,7 +215,7 @@ export function ToolApprovalDialogView({ request, onAnswer }: ToolApprovalDialog
             )
           }
         >
-          {t("toolApproval.approve")}
+          {t(isRead ? "toolApproval.approveRead" : "toolApproval.approve")}
         </Button>
       </ModalFooter>
     </Modal>
