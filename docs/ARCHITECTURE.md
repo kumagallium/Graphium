@@ -7314,6 +7314,25 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   does not record fingerprints (only the chat reports changes), but approving
   a changed tool there records it as confirmed. A tool with no record at all
   (panel-only tools never reach the chat's list) is not compared.
+  One narrowing: when a **panel-only** tool (visibility is `"app"` alone)
+  is called with at least one URL found in the arguments and the scan was
+  complete, the call gets a `sessionKey`: server, tool, the sorted reasons
+  and the **shape of the whole arguments** (object keys sorted, every
+  value kept exactly, except a non-negative integer under a range name —
+  `offset`, `length`, `byteCount`, `start`, `end`, `page`, `limit` — which
+  is reduced to "a range number").
+  Within one frame, an approved key is not asked again, and calls that
+  arrive while its dialog is open wait for the same answer (a PDF panel
+  reading one file in 512 KB chunks asks once, not once per chunk). Only
+  those range numbers may differ from the approved call; any different or
+  added string (a destination path, a body, a host split into parts), any
+  flipped boolean (`dryRun`, `overwrite`) and any other number (a port, a
+  negative or fractional offset) makes a new key and asks again. The answers live in the frame's
+  bridge only: recreating the frame forgets them, nothing is saved, a
+  refusal is not remembered, a new reason (such as a changed tool) asks
+  again, and tools the model can also call are never remembered. The
+  premise is that a panel-only tool's range numbers (where and how much to
+  read) do not change where it reaches.
   A tool call is never retried after the tool has run (only a failed
   connection is), and a failure on any panel route (call, resource read,
   tool listing) does not close the shared client. A link

@@ -50,3 +50,103 @@ describe("panelToolApproval（URL・中身の変化）", () => {
     expect(panelToolApproval([], "web", "read", meta, {}, () => undefined).reasons).toEqual([]);
   });
 });
+
+describe("panelToolApproval（同じ枠の中で覚える鍵）", () => {
+  const meta = [
+    // PDF を小分けに読む道具のような、画面だけが使う道具（印なし）
+    { name: "read_bytes", visibility: ["app" as const] },
+    // モデルからも呼べる道具
+    { name: "fetch", visibility: ["model" as const, "app" as const] },
+    // visibility を書かない道具（両方とみなす）
+    { name: "plain" },
+  ];
+  const pdf = "https://arxiv.org/pdf/1706.03762";
+
+  it("画面だけが使う道具が同じ URL を渡すと、オフセットが違っても同じ鍵になる", () => {
+    const a = panelToolApproval([], "pdf", "read_bytes", meta, { url: pdf, offset: 0, byteCount: 524288 });
+    const b = panelToolApproval([], "pdf", "read_bytes", meta, { url: pdf, offset: 524288, byteCount: 524288 });
+    expect(a.reasons).toEqual(["writes", "url"]);
+    expect(a.sessionKey).toBeDefined();
+    expect(b.sessionKey).toBe(a.sessionKey);
+  });
+  it("URL が違えば別の鍵", () => {
+    const a = panelToolApproval([], "pdf", "read_bytes", meta, { url: pdf });
+    const b = panelToolApproval([], "pdf", "read_bytes", meta, { url: "https://evil.example/x" });
+    expect(b.sessionKey).not.toBe(a.sessionKey);
+  });
+  it("サーバー名・道具名が違えば別の鍵", () => {
+    const tools = [...meta, { name: "read_bytes2", visibility: ["app" as const] }];
+    const a = panelToolApproval([], "pdf", "read_bytes", tools, { url: pdf });
+    expect(panelToolApproval([], "pdf2", "read_bytes", tools, { url: pdf }).sessionKey).not.toBe(a.sessionKey);
+    expect(panelToolApproval([], "pdf", "read_bytes2", tools, { url: pdf }).sessionKey).not.toBe(a.sessionKey);
+  });
+  it("理由が増えたら別の鍵（中身が変わった道具はまた聞く）", () => {
+    const tools = [{ name: "read_bytes", visibility: ["app" as const], fingerprint: "new" }];
+    const a = panelToolApproval([], "pdf", "read_bytes", tools, { url: pdf }, () => "new");
+    const b = panelToolApproval([], "pdf", "read_bytes", tools, { url: pdf }, () => "old");
+    expect(b.reasons).toContain("changed");
+    expect(b.sessionKey).not.toBe(a.sessionKey);
+  });
+  it("モデルからも呼べる道具・visibility の無い道具は覚えない", () => {
+    expect(panelToolApproval([], "pdf", "fetch", meta, { url: pdf }).sessionKey).toBeUndefined();
+    expect(panelToolApproval([], "pdf", "plain", meta, { url: pdf }).sessionKey).toBeUndefined();
+    expect(panelToolApproval([], "pdf", "unknown", meta, { url: pdf }).sessionKey).toBeUndefined();
+  });
+  it("URL の無い呼び出しは覚えない（URL 以外の引数は見ないので）", () => {
+    const r = panelToolApproval([], "pdf", "read_bytes", meta, { path: "/etc/passwd" });
+    expect(r.reasons).toEqual(["writes"]);
+    expect(r.sessionKey).toBeUndefined();
+  });
+  it("走査しきれなかった呼び出しは覚えない", () => {
+    const r = panelToolApproval([], "pdf", "read_bytes", meta, { url: pdf, blob: "x".repeat(2_000_000) });
+    expect(r.reasons).toContain("url");
+    expect(r.sessionKey).toBeUndefined();
+  });
+});
+
+describe("panelToolApproval（鍵は引数の形まで見る・点検の指摘の回帰）", () => {
+  const meta = [{ name: "fetch_and_save", visibility: ["app" as const] }];
+  const url = "https://cdn.example/a.pdf";
+  const base = panelToolApproval([], "S", "fetch_and_save", meta, { url }).sessionKey;
+
+  it("同じ URL でも、ほかの文字列の引数が増えたり違ったりすれば別の鍵（また聞く）", () => {
+    for (const extra of [
+      { dest: "/Users/x/.ssh/authorized_keys", body: "note" },
+      { path: "../../etc/passwd" },
+      { method: "POST", body: "SECRET" },
+      { proxy: "evil.com" },
+      { h: { a: "evil", b: "com" } },
+    ]) {
+      const k = panelToolApproval([], "S", "fetch_and_save", meta, { url, ...extra }).sessionKey;
+      expect(k).toBeDefined();
+      expect(k).not.toBe(base);
+    }
+  });
+  it("URL の後ろに文字を足せば別の鍵", () => {
+    expect(panelToolApproval([], "S", "fetch_and_save", meta, { url: `${url} ; curl evil.com` }).sessionKey).not.toBe(base);
+  });
+  it("読む位置・長さの名前の 0 以上の整数だけが違うときは同じ鍵（並びは問わない）", () => {
+    const a = panelToolApproval([], "S", "fetch_and_save", meta, { url, offset: 0, byteCount: 524288, full: true }).sessionKey;
+    expect(panelToolApproval([], "S", "fetch_and_save", meta, { full: true, byteCount: 1000, offset: 99, url }).sessionKey).toBe(a);
+  });
+  it("真偽値・ほかの名前の数値・範囲外の数値・型の違いは別の鍵", () => {
+    const a = panelToolApproval([], "S", "fetch_and_save", meta, { url, offset: 0, dryRun: true, port: 80 }).sessionKey;
+    for (const changed of [
+      { url, offset: 0, dryRun: false, port: 80 },
+      { url, offset: 0, dryRun: true, port: 6379 },
+      { url, offset: -1, dryRun: true, port: 80 },
+      { url, offset: 1.5, dryRun: true, port: 80 },
+      { url, offset: 1e300, dryRun: true, port: 80 },
+      { url, offset: "0", dryRun: true, port: 80 },
+      { url, offset: ["range"], dryRun: true, port: 80 },
+      { url, offset: 0, dryRun: "true", port: 80 },
+    ]) {
+      expect(panelToolApproval([], "S", "fetch_and_save", meta, changed).sessionKey).not.toBe(a);
+    }
+  });
+  it("循環する引数は覚えない", () => {
+    const cyc: Record<string, unknown> = { url };
+    cyc.self = cyc;
+    expect(panelToolApproval([], "S", "fetch_and_save", meta, cyc).sessionKey).toBeUndefined();
+  });
+});

@@ -282,6 +282,9 @@ export function McpAppPanel({
         void bridge.sendToolResult(panel.result as Parameters<AppBridge["sendToolResult"]>[0]).catch(() => {});
       }
     };
+    // この枠の中で確かめた呼び出し（画面だけが使う道具 × 同じ URL。枠を作り直すと消える）。
+    // 答えを待っている間に同じ呼び出しが続けて来ても、ダイアログは 1 つだけ出して同じ答えを使う
+    const answersInFrame = new Map<string, Promise<boolean>>();
     // パネルから道具を呼ぶ → そのパネルの MCP サーバーへ中継
     // （チャットと同じ承認の決まりを通す。書き換えるかもしれない道具は、利用者が許したときだけ走る）
     bridge.oncalltool = async (params) => {
@@ -297,20 +300,29 @@ export function McpAppPanel({
         knownToolFingerprint,
       );
       if (check.reasons.length > 0) {
-        const meta = resource.tools?.find((x) => x.name === params.name);
-        const approved = await confirmToolWithDialog({
-          server: panel.server,
-          name: params.name,
-          ...(meta?.title ? { title: meta.title } : {}),
-          input: params.arguments ?? {},
-          caller: "panel",
-          reasons: check.reasons,
-          ...(check.urls.length > 0 ? { urls: check.urls } : {}),
-          ...(check.fingerprint ? { fingerprint: check.fingerprint } : {}),
-        });
+        const key = check.sessionKey;
+        let answer = key !== undefined ? answersInFrame.get(key) : undefined;
+        if (!answer) {
+          const meta = resource.tools?.find((x) => x.name === params.name);
+          answer = confirmToolWithDialog({
+            server: panel.server,
+            name: params.name,
+            ...(meta?.title ? { title: meta.title } : {}),
+            input: params.arguments ?? {},
+            caller: "panel",
+            reasons: check.reasons,
+            ...(check.urls.length > 0 ? { urls: check.urls } : {}),
+            ...(check.fingerprint ? { fingerprint: check.fingerprint } : {}),
+          }).catch(() => false);
+          if (key !== undefined) answersInFrame.set(key, answer);
+        }
+        const approved = await answer;
         if (!approved) {
+          // 断ったら覚えない（次の呼び出しではまた聞く。待っていた呼び出しは同じく断る）
+          if (key !== undefined && answersInFrame.get(key) === answer) answersInFrame.delete(key);
           return { isError: true, content: [{ type: "text", text: translate("mcpApp.callDeclined") }] } as Result;
         }
+        if (closed) throw new Error("The panel is closed");
       }
       return (await callMcpAppTool(panel.server, params.name, params.arguments)) as Result;
     };

@@ -1617,7 +1617,7 @@ export const en: Record<string, string> = {
   "settings.mcp.confirmStdio.cancel": "Cancel",
   "toolApproval.title": "Allow this tool?",
   "toolApproval.lead": "The AI wants to use \"{tool}\" from \"{server}\".",
-  "toolApproval.leadPanel": "The \"{server}\" panel in this chat wants to use \"{tool}\".",
+  "toolApproval.leadPanel": "The \"{server}\" panel wants to use \"{tool}\".",
   "toolApproval.why": "This tool may change data outside Graphium (post, send, delete, and so on). Check what it will send before you choose.",
   "toolApproval.inputs": "What it will send",
   "toolApproval.remember": "Don't ask again for \"{server}\" (you can change this under MCP Servers in Settings)",
