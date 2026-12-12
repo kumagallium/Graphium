@@ -4592,6 +4592,10 @@ The same `src/` tree is built four different ways.
 
 - Entry: `src-tauri/src/lib.rs` boots a webview that loads the same `src/`
   bundle
+- Ports: the sidecar API on `127.0.0.1:3001` and, new, the MCP Apps panel server on
+  `127.0.0.1:29517` (loopback only; a separate listener, see §6.1; if it cannot
+  bind, panels keep the opaque frame). It is not yet in the app's CSP `frame-src`
+  because no frame uses it yet
 - The window opens at 1200×700 logical pixels, centered, and remembers its
   size and position between launches (`tauri-plugin-window-state`, desktop
   only). The initial height is deliberately conservative: Windows ships
@@ -6624,7 +6628,10 @@ interface.
 ## 6. The Node server (when present)
 
 The server is built on [Hono](https://hono.dev/) and is intentionally
-thin. It does four jobs:
+thin. It listens on **3001** (the API; dev or a parallel run changes it with
+`PORT`) and, separately, on **29517** for the MCP Apps panel server (§6.1; `PANEL_PORT`,
+loopback only). Other fixed ports around it: 5174 (Vite dev), 3002 (dev
+API), 6006 (Storybook). It does four jobs:
 
 1. **Run the Wiki pipeline** (`src/server/services/wiki-*`).
 2. **Proxy LLM and embedding calls** so API keys never reach the browser.
@@ -7489,6 +7496,62 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   `formtarget`, `<input type=image>`, `requestSubmit`, `submit()`, `javascript:` and
   `method=dialog`. WKWebView and WebView2 are not yet checked. The Python block's frame
   keeps `sandbox="allow-scripts"` only (`PYTHON_FRAME_SANDBOX`).
+- Panel server (built, not used by the frame yet). Next to the API (3001) the
+  sidecar listens on a second, fixed port — **29517** by default, `PANEL_PORT`
+  changes it (`0` turns it off) — on `127.0.0.1` and, when it can be taken,
+  `[::1]` only, even when the API itself is bound to `0.0.0.0`
+  (`src/server/panel-server.ts`; started from `index.ts`, so dev and the sidecar
+  behave the same, never on Vercel). It serves the isolated page from
+  `http://<random>.localhost:29517`, one random host per MCP server **id** (not the
+  name; 160-bit base32, kept in `panel-origins.json` in the data dir with mode
+  0600, so it survives restarts). The point is a second origin that equals no
+  other: a different host and port from the app and the API (the API's write
+  gate `isAllowedWriteOrigin` never matches it, and it is not in the CORS list), and a
+  different host from every other panel (cookies and storage do not meet). If the
+  port cannot be taken the status is "unavailable" and nothing is registered; the
+  frame will stay the opaque one (`GET /api/mcp-apps/panel-origin/status`). Guards:
+  - Only a `Host` that equals a registered `<random>.localhost:<port>` (lower-cased,
+    one trailing dot and the port normalised) gets the page; any other Host
+    (`localhost`, `127.0.0.1`, another random name) is 404. Several `Host` headers
+    or an absolute-form request line are 400; `X-Forwarded-Host` is never read. The
+    server is plain `node:http` (not Hono) because both cases are invisible once a
+    request becomes a `Request`.
+  - Only `GET /` with a one-time `?n=` returns HTML. Every other path, HEAD,
+    OPTIONS, POST and every error is `text/plain` with `nosniff`, and the server
+    never produces a JavaScript MIME type, so a panel cannot register a Service
+    Worker. A request with `Sec-Fetch-Dest` other than `iframe` is 404 (the page
+    cannot be opened as a top-level document); a request without the header is
+    served, because the one-time nonce and the proof check below are what protect
+    the page.
+  - The CSP is built from the declaration registered for that key — never from the
+    query: `default-src 'none'`, the declared resource domains for
+    `script/style/img/font/media-src`, `worker-src blob:` plus the declared resource
+    domains (no `'self'`), `frame-src` the declared resource domains, `connect-src` the
+    declared connect domains, `frame-ancestors` the three Tauri WebView origins plus the
+    web origins the app registered, header `sandbox allow-scripts allow-same-origin
+    allow-forms`, `form-action 'none'`, `webrtc 'block'`, `base-uri 'none'`. Also
+    `Referrer-Policy: no-referrer`, `Origin-Agent-Cluster: ?1`, a `Permissions-Policy`
+    that empties everything but `clipboard-write`, and
+    `Cross-Origin-Resource-Policy: same-origin`.
+  - Declared domains (`src/server/services/panel-domains.ts`, shared with the
+    opaque-frame page above) are `https` only (`wss` for connect), at most one
+    leading `*.` wildcard with two labels behind it, no path/query/credentials;
+    `localhost`, `*.localhost`, every IP literal (loopback, private, hex/octal forms),
+    `ipc`, `tauri`, internal suffixes (`.local`, `.lan`, `.internal`, ...) and public names
+    that resolve to any address (`nip.io`, `sslip.io`, ...) are dropped.
+  - Mutual proof. The panel key is a per-start random secret, separate from the
+    password and from `desktopSidecarProof`. The app asks the authenticated API for a
+    one-time nonce and the expected proof (`HMAC(key, nonce + host)`); the page,
+    opened with `?n=<nonce>`, puts the proof into its `ready` message and that request
+    spends the nonce. The app only compares (`panelReadyIsTrusted`: `event.origin`
+    and proof both match) and holds no key. Stage 3 uses it; nothing does yet.
+  - Management API (`/api/mcp-apps/panel-origin/{register,nonce,rotate,prune}`, writes
+    behind the Origin gate and the password): register a server id with its
+    declaration to get its host; rotate the random host ("clear the panel's
+    stored data": the old host is 404 and its storage is orphaned); prune rows of
+    servers that no longer exist. The web app's origin for `frame-ancestors` is
+    passed by the app at registration (a vite dev proxy rewrites `Origin`, so the
+    request's own Origin cannot be used).
 - Desktop: macOS and Windows allow exactly
   `http://127.0.0.1:3001/mcp-app-sandbox` and `http://127.0.0.1:3001/python-sandbox` in `frame-src`
   (`tauri.macos.conf.json`, `tauri.windows.conf.json`; a test keeps the rest
