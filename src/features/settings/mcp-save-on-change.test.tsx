@@ -124,6 +124,12 @@ describe("設定 › MCP サーバー: その場で保存", () => {
       expect(call).toBeTruthy();
       expect(JSON.parse(call![1].body)).toEqual({ serverIds: ["r1"] });
     });
+    // 削除したサーバーの保存領域の掃除（nonce の取得）が、prune より先
+    const names = fetchMock.mock.calls.map((c) => String(c[0]).split("/panel-origin/")[1]).filter(Boolean);
+    expect(names.indexOf("nonce")).toBeGreaterThanOrEqual(0);
+    expect(names.indexOf("nonce")).toBeLessThan(names.indexOf("prune"));
+    const nonceCall = fetchMock.mock.calls.find((c) => String(c[0]).endsWith("/panel-origin/nonce"))!;
+    expect(JSON.parse(nonceCall[1].body)).toEqual({ serverId: "r2" });
   });
 
   it("最後の 1 台を消したときは、明示の全消し（all: true）で頼む", async () => {

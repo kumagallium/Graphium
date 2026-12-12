@@ -20,6 +20,8 @@ const NONCE_RE = /^[A-Za-z0-9_-]{16,64}$/;
 const PROOF_MAX_CHARS = 256;
 
 export type PreparedPanelOrigin = {
+  /** 登録簿の鍵（設定のサーバー id）。サーバーを設定から消したあとでも、開いている画面が自分の id を持てるように */
+  serverId: string;
   /** http://<乱数>.localhost:<ポート> */
   origin: string;
   /** 一回限り。枠の src の ?n= に使う */
@@ -103,7 +105,7 @@ export async function preparePanelOrigin(args: {
   // nonce の応答のオリジンも、登録のものと一致すること（別の乱数の proof を受け取らない）
   if (n.origin !== reg.origin) return { ok: false, reason: "bad-origin" };
 
-  return { ok: true, prepared: { origin: reg.origin, nonce: n.nonce, proof: n.proof, dropped } };
+  return { ok: true, prepared: { serverId, origin: reg.origin, nonce: n.nonce, proof: n.proof, dropped } };
 }
 
 
@@ -153,39 +155,83 @@ export function runClearFrame(origin: string, nonce: string, proof: string, time
   });
 }
 
-// ---- 画面の保存領域を消す（掃除ページで消してから、乱数を回す）----
+// ---- 画面の保存領域を消す ----
+// 順序: ①そのサーバーの開いている画面を先に畳む（枠を外し、外れたのを待つ）→②掃除ページで消す（消したあとの再確認つき）
+//       →③rotate（サーバーを消すときは rotate ではなく prune）→④畳んだ画面を新しい乱数で作り直す
 
-const ROTATED_EVENT = "graphium:panel-origin-rotated";
+export type PanelClearHandler = {
+  /** そのサーバー（id）の画面なら、枠を外して、外れたら解ける Promise を返す。関係なければ undefined */
+  suspend: (serverId: string) => Promise<void> | undefined;
+  /** 畳んだ画面を作り直す（新しい乱数で） */
+  resume: (serverId: string) => void;
+};
+const clearHandlers = new Set<PanelClearHandler>();
 
-/** 開いている画面（McpAppPanel）が作り直すために聞く。消された MCP サーバーの id が渡る */
-export function onPanelOriginRotated(listener: (serverId: string) => void): () => void {
-  const handler = (e: Event) => {
-    const id = (e as CustomEvent<{ serverId?: unknown }>).detail?.serverId;
-    if (typeof id === "string") listener(id);
-  };
-  window.addEventListener(ROTATED_EVENT, handler);
-  return () => window.removeEventListener(ROTATED_EVENT, handler);
+/** 開いている画面（McpAppPanel）が、掃除のときに畳まれ・作り直されるために登録する */
+export function registerPanelClearHandler(h: PanelClearHandler): () => void {
+  clearHandlers.add(h);
+  return () => clearHandlers.delete(h);
+}
+
+const SUSPEND_WAIT_MS = 2000;
+
+async function suspendPanels(serverId: string): Promise<void> {
+  const waits = [...clearHandlers].map((h) => h.suspend(serverId)).filter((p): p is Promise<void> => !!p);
+  if (waits.length === 0) return;
+  // 外れるのを待つ（待ちすぎない）
+  await Promise.race([Promise.all(waits), new Promise((r) => setTimeout(r, SUSPEND_WAIT_MS))]);
+}
+function resumePanels(serverId: string): void {
+  for (const h of clearHandlers) h.resume(serverId);
+}
+
+/** 掃除ページで、その専用オリジンの中身を消す（登録済みのときだけ）。消せたら true。使えない環境・未登録は false */
+async function cleanOrigin(serverId: string): Promise<boolean> {
+  if (currentIneligibleReason()) return false;
+  const n = await api("nonce", { body: { serverId } });
+  if (!n || n.available !== true || !isPanelOrigin(n.origin) || typeof n.nonce !== "string" || typeof n.proof !== "string") return false;
+  return runClearFrame(n.origin, n.nonce, n.proof);
 }
 
 /**
  * そのサーバーの画面の保存領域を消す。
- *   1. 専用オリジンを使える環境なら、掃除ページで中身を消す（登録済みなら）
- *   2. 乱数を回す（古いホストは使えなくなる。開いている画面は新しい乱数で作り直される）
  * 戻り値: "cleared" 消した / "hidden" 掃除できなかったが、画面からは見えなくした（端末の容量は戻らないことがある）/
  *         "none" 消すものが無い（まだ画面を開いていない・使えない環境）/ "failed" 失敗
  */
 export async function clearPanelStorage(serverId: string): Promise<"cleared" | "hidden" | "none" | "failed"> {
-  let cleared = false;
-  if (!currentIneligibleReason()) {
-    const n = await api("nonce", { body: { serverId } });
-    if (n && n.available === true && isPanelOrigin(n.origin) && typeof n.nonce === "string" && typeof n.proof === "string") {
-      cleared = await runClearFrame(n.origin, n.nonce, n.proof);
-    }
+  const usable = !currentIneligibleReason();
+  // ①開いている画面を先に畳む（掃除中に画面が書き戻さない・掃除ページの再確認が空になる）
+  if (usable) await suspendPanels(serverId);
+  try {
+    // ②掃除ページで消す
+    const cleared = await cleanOrigin(serverId);
+    // ③乱数を回す（掃除のあと。先に回すと古いホストが 404 になり掃除できない）
+    const res = await api("rotate", { body: { serverId } });
+    if (!res) return "failed";
+    if (res.rotated !== true) return "none";
+    return cleared ? "cleared" : "hidden";
+  } finally {
+    // ④畳んだ画面を、新しい乱数のホストで作り直す
+    if (usable) resumePanels(serverId);
   }
-  const res = await api("rotate", { body: { serverId } });
-  if (!res) return "failed";
-  if (res.rotated !== true) return "none";
-  // 開いている画面を、新しい乱数のホストで作り直させる
-  window.dispatchEvent(new CustomEvent(ROTATED_EVENT, { detail: { serverId } }));
-  return cleared ? "cleared" : "hidden";
+}
+
+/**
+ * 設定から削除した MCP サーバーの後始末: 画面を畳み、保存領域を掃除してから、登録簿の行を消す（prune）。
+ * 専用オリジンを使えない環境（Windows のデスクトップなど）は掃除を飛ばして prune だけ。
+ * liveServerIds は残っているサーバー id（空なら、最後の 1 台を消したので all: true で全消し）
+ */
+export async function cleanupRemovedPanelStorage(removedServerIds: string[], liveServerIds: string[]): Promise<void> {
+  const usable = !currentIneligibleReason();
+  try {
+    if (usable) {
+      for (const id of removedServerIds) {
+        await suspendPanels(id);
+        await cleanOrigin(id);
+      }
+    }
+    await prunePanelOrigins(liveServerIds);
+  } finally {
+    if (usable) for (const id of removedServerIds) resumePanels(id);
+  }
 }

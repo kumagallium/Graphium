@@ -22,6 +22,7 @@ import {
   TAURI_PARENT_ORIGINS,
   computePanelProof,
   consumePanelNonce,
+  peekPanelNonce,
   findPanelByHostname,
   getPanelServerStatus,
   resolvePanelPort,
@@ -114,7 +115,7 @@ export const PANEL_CLEAR_DONE_TYPE = "graphium:panel-clear-done";
  * Service Worker の登録を消してから、親へ { type, ok, failed, proof } を知らせる。
  * 親は見えない枠でこれを開き、完了を受けてから乱数を回す（古いホストは 404 になり、あとから消せなくなるため）
  */
-export function buildClearPage(proof: string): string {
+export function buildClearPage(): string {
   return `<!doctype html>
 <html><head><meta charset="utf-8"><title>clear</title></head>
 <body>
@@ -142,6 +143,21 @@ export function buildClearPage(proof: string): string {
       for (var i = 0; i < names.length; i++) await dir.removeEntry(names[i], { recursive: true });
     })();
   };
+  var nonce = new URLSearchParams(location.search).get("n") || "";
+  // 消したあとの再確認。残っていれば failed に入れる（ok にしない）
+  var verify = function () {
+    return step("verify", function () {
+      if (localStorage.length !== 0) failed.push("verify:localStorage");
+      if (sessionStorage.length !== 0) failed.push("verify:sessionStorage");
+      return Promise.all([
+        indexedDB.databases().then(function (l) { if (l.length !== 0) failed.push("verify:indexedDB"); }),
+        caches.keys().then(function (k) { if (k.length !== 0) failed.push("verify:cache"); }),
+        navigator.storage.getDirectory().then(function (d) {
+          return (async function () { var n = 0; for await (var k of d.keys()) n++; if (n !== 0) failed.push("verify:opfs"); })();
+        })
+      ]);
+    });
+  };
   Promise.all([
     step("localStorage", function () { localStorage.clear(); }),
     step("sessionStorage", function () { sessionStorage.clear(); }),
@@ -160,8 +176,13 @@ export function buildClearPage(proof: string): string {
     step("serviceWorker", function () {
       return navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); });
     })
-  ]).then(function () {
-    window.parent.postMessage({ type: ${JSON.stringify(PANEL_CLEAR_DONE_TYPE)}, ok: failed.length === 0, failed: failed, proof: ${JSON.stringify(proof)} }, "*");
+  ]).then(verify).then(function () {
+    // proof はここで初めて受け取る（ページの HTML には載せない）。取れなければ空で知らせる（親は失敗として扱う）
+    return fetch("/clear/proof?n=" + encodeURIComponent(nonce), { credentials: "omit", cache: "no-store" })
+      .then(function (r) { return r.ok ? r.text() : ""; })
+      .catch(function () { return ""; });
+  }).then(function (proof) {
+    window.parent.postMessage({ type: ${JSON.stringify(PANEL_CLEAR_DONE_TYPE)}, ok: failed.length === 0, failed: failed, proof: proof }, "*");
   });
 })();
 </script>
@@ -175,7 +196,8 @@ export function buildClearCsp(reg: Pick<PanelRegistration, "parentOrigins">): st
     "sandbox allow-scripts allow-same-origin",
     "default-src 'none'",
     "script-src 'unsafe-inline'",
-    "connect-src 'none'",
+    // proof を取る /clear/proof（同じオリジン）だけ通す
+    "connect-src 'self'",
     "frame-src 'none'",
     "form-action 'none'",
     "webrtc 'block'",
@@ -194,9 +216,15 @@ export function handlePanelRequest(req: PanelRequest, port: number): PanelRespon
   // 絶対形式（GET http://x/ HTTP/1.1）・authority 形式・* は断る。パスは / から始まり、// で始めない
   if (!req.target.startsWith("/") || req.target.startsWith("//")) return plain(400, "Bad request");
 
-  // 最上位で開かせない。ヘッダーの無い要求は通す（古い環境・非ブラウザ。HMAC と Host の一致が別に守る）
+  // 最上位で開かせない。ヘッダーの無い要求は通す（古い環境・非ブラウザ。HMAC と Host の一致が別に守る）。
+  // 例外: 掃除ページが自分の処理のあとで proof を取る /clear/proof は、同じオリジンの fetch（dest が empty）だけ
   const dest = req.headers["sec-fetch-dest"];
-  if (dest !== undefined && dest !== "iframe") return plain(404, "Not found");
+  const rawPath = req.target.split("?")[0];
+  if (rawPath === "/clear/proof") {
+    if (dest !== undefined && dest !== "empty") return plain(404, "Not found");
+    const site = req.headers["sec-fetch-site"];
+    if (site !== undefined && site !== "same-origin") return plain(404, "Not found");
+  } else if (dest !== undefined && dest !== "iframe") return plain(404, "Not found");
 
   const hostname = normalizePanelHost(req.headers.host, port);
   const reg = hostname ? findPanelByHostname(hostname) : null;
@@ -205,17 +233,17 @@ export function handlePanelRequest(req: PanelRequest, port: number): PanelRespon
   const qIndex = req.target.indexOf("?");
   const path = qIndex === -1 ? req.target : req.target.slice(0, qIndex);
   const query = qIndex === -1 ? "" : req.target.slice(qIndex + 1);
-  if (path !== "/" && path !== "/clear") return plain(404, "Not found");
+  if (path !== "/" && path !== "/clear" && path !== "/clear/proof") return plain(404, "Not found");
   if (req.method !== "GET") return plain(405, "Method not allowed");
 
   // 一回限りの nonce（?n=）。無い・使用済み・期限切れは 404。CSP には影響しない
   const n = new URLSearchParams(query).get("n");
   if (!n || !NONCE_RE.test(n)) return plain(404, "Not found");
-  const proof = consumePanelNonce(n, hostname);
-  if (!proof) return plain(404, "Not found");
 
-  // 掃除ページ: 登録済みホスト・一回限りの nonce でだけ返す（同じ守り）
+  // 掃除ページ: 登録済みホスト・有効な nonce でだけ返す（同じ守り）。nonce はここでは使い切らず、proof も載せない。
+  // proof は、ページが消し終えて再確認したあとに /clear/proof で受け取る（同じオリジンの別の枠は nonce を知らないので取れない）
   if (path === "/clear") {
+    if (!peekPanelNonce(n, hostname)) return plain(404, "Not found");
     return {
       status: 200,
       headers: {
@@ -225,9 +253,13 @@ export function handlePanelRequest(req: PanelRequest, port: number): PanelRespon
         "Origin-Agent-Cluster": "?1",
         "X-DNS-Prefetch-Control": "off",
       },
-      body: buildClearPage(proof),
+      body: buildClearPage(),
     };
   }
+
+  const proof = consumePanelNonce(n, hostname);
+  if (!proof) return plain(404, "Not found");
+  if (path === "/clear/proof") return { status: 200, headers: { ...BASE_HEADERS, "Content-Type": "text/plain; charset=utf-8" }, body: proof };
 
   return {
     status: 200,

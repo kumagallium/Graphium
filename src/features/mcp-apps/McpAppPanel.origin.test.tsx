@@ -47,7 +47,7 @@ const PANEL = { server: "chem", tool: "gen", resourceUri: "ui://chem/index.html"
 const PORT = 29518;
 const PROOF = "p".repeat(43);
 
-type Server = { available: boolean; labels: string[]; dropped: Array<{ value: string; reason: string }>; calls: string[] };
+type Server = { available: boolean; labels: string[]; dropped: Array<{ value: string; reason: string }>; calls: string[]; hook?: (name: string) => void };
 let server: Server;
 const originOf = (label: string) => `http://${label}.localhost:${PORT}`;
 
@@ -57,6 +57,7 @@ function installFetch() {
     const u = String(url);
     const name = u.split("/panel-origin/")[1];
     server.calls.push(name);
+    server.hook?.(name);
     const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "Content-Type": "application/json" } });
     if (name === "status") return json({ available: server.available, port: server.available ? PORT : null });
     const label = server.labels[Math.min(regCount, server.labels.length - 1)];
@@ -366,9 +367,7 @@ describe("落とした宣言・保存領域を消したとき", () => {
     const before = p.iframe()!.getAttribute("src");
     expect(before).toContain("abcdefghijklmnopqrstuvwxyz.localhost");
     let result: string | undefined;
-    await act(async () => {
-      result = await clearPanelStorage("srv-id-1");
-    });
+    result = await clearPanelStorage("srv-id-1");
     // 掃除ページは jsdom では動かないので「画面からは見えなくした」側（掃除ページ自体は panel-origin-client.test.ts）
     expect(result).toBe("hidden");
     await waitFor(() => expect(p.iframe()?.getAttribute("src")).toContain("bcdefghijklmnopqrstuvwxyza.localhost"));
@@ -376,13 +375,24 @@ describe("落とした宣言・保存領域を消したとき", () => {
     expect(p.iframe()!.dataset.panelMode).toBe("origin");
   });
 
+  it("消すときは、nonce の取得・rotate より先に、開いている画面の枠を外す（掃除ページが空にできるように）。済んだら新しい乱数で作り直す", async () => {
+    const p = mount();
+    await waitFor(() => expect(p.iframe()).toBeTruthy());
+    const frameAt: Record<string, boolean> = {};
+    server.hook = (name) => {
+      if (name === "nonce" || name === "rotate") frameAt[name] = p.iframe() !== null;
+    };
+    await clearPanelStorage("srv-id-1");
+    expect(frameAt).toEqual({ nonce: false, rotate: false });
+    await waitFor(() => expect(p.iframe()?.dataset.panelMode).toBe("origin"));
+    expect(p.iframe()!.getAttribute("src")).toContain("bcdefghijklmnopqrstuvwxyza.localhost");
+  });
+
   it("別のサーバーの保存領域を消しても、この画面は作り直さない", async () => {
     const p = mount();
     await waitFor(() => expect(p.iframe()).toBeTruthy());
     const before = p.iframe()!.getAttribute("src");
-    await act(async () => {
-      await clearPanelStorage("other-server");
-    });
+    await clearPanelStorage("other-server");
     await new Promise((r) => setTimeout(r, 30));
     expect(p.iframe()!.getAttribute("src")).toBe(before);
   });

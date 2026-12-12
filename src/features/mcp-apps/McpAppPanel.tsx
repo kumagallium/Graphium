@@ -59,7 +59,7 @@ import {
   type DroppedDomain,
   type PanelFallbackReason,
 } from "./panel-frame";
-import { onPanelOriginRotated, panelServerIdOf, preparePanelOrigin } from "./panel-origin-client";
+import { preparePanelOrigin, registerPanelClearHandler } from "./panel-origin-client";
 import { canApproveWhileOpen, isPanelOnlyTool, panelToolApproval, whileOpenKey } from "./call-approval";
 import { createWhileOpenGate } from "./while-open-gate";
 import { createResourceReadGate } from "./resource-read-gate";
@@ -361,6 +361,12 @@ export function McpAppPanel({
   // 落とした宣言（厳しい規則）。専用オリジンの枠のときだけ見せる
   const [dropped, setDropped] = useState<DroppedDomain[]>([]);
   const planKindRef = useRef<FramePlan["kind"]>(plan.kind);
+  // 設定で保存領域を消している間は枠を外す（掃除ページが空にできるように）。外れたのを待つ側の解放待ち
+  const [suspended, setSuspended] = useState(false);
+  const suspendedRef = useRef(false);
+  const suspendWaitersRef = useRef<Array<() => void>>([]);
+  // この画面が登録した MCP サーバーの id（サーバーを設定から消したあとでも、掃除の対象を自分で分かるように）
+  const originServerIdRef = useRef<string | null>(null);
   // 実際に使う枠の決まり方。カスタムブロック（自作の HTML）は、plan が何であっても必ず不透明（描画も橋もこれを通る）
   const framePlan = effectiveFramePlan(isHtml, plan);
   const planResourceRef = useRef<unknown>(null);
@@ -426,6 +432,7 @@ export function McpAppPanel({
       if (cancelled) return;
       if (r.ok) {
         planKindRef.current = "origin";
+        originServerIdRef.current = r.prepared.serverId;
         setDropped(r.prepared.dropped);
         setPlan({ kind: "origin", origin: r.prepared.origin, nonce: r.prepared.nonce, proof: r.prepared.proof });
       } else {
@@ -440,13 +447,33 @@ export function McpAppPanel({
     };
   }, [isHtml, resource, forceOpaque, frameKey, panel.server]);
 
-  // 設定で「画面の保存領域を消す」と、このサーバーの専用オリジンの乱数が変わる。開いている画面は作り直す
+  // 設定で「画面の保存領域を消す」・サーバーを消すとき: 先に枠を外し（外れたら知らせる）、済んだら新しい乱数で作り直す
   useEffect(() => {
     if (isHtml) return;
-    return onPanelOriginRotated((serverId) => {
-      if (planKindRef.current === "origin" && panelServerIdOf(panel.server) === serverId) setFrameKey((k) => k + 1);
+    return registerPanelClearHandler({
+      suspend: (serverId) => {
+        if (planKindRef.current !== "origin" || originServerIdRef.current !== serverId) return undefined;
+        suspendedRef.current = true;
+        setSuspended(true);
+        return new Promise<void>((resolve) => suspendWaitersRef.current.push(resolve));
+      },
+      resume: (serverId) => {
+        if (!suspendedRef.current || originServerIdRef.current !== serverId) return;
+        suspendedRef.current = false;
+        // 古い nonce（使い済み）の枠を一瞬も出さない: 作り直しの決め直しが済むまで pending にする
+        planKindRef.current = "pending";
+        setPlan({ kind: "pending" });
+        setSuspended(false);
+        setFrameKey((k) => k + 1);
+      },
     });
-  }, [isHtml, panel.server]);
+  }, [isHtml]);
+  // 枠が外れた（畳んだ表示になった）あとで、待っている掃除に知らせる
+  useEffect(() => {
+    if (!suspended) return;
+    const waiters = suspendWaitersRef.current.splice(0);
+    for (const w of waiters) w();
+  }, [suspended]);
 
   // 枠と話す橋。枠の load より前に聞き始めたいので layout effect（隔離ページの ready を取りこぼさない）。
   // StrictMode の二重実行では、先の橋を同期的に閉じてから作り直す（古い橋が返事を二重に返さない）
@@ -457,6 +484,11 @@ export function McpAppPanel({
     // 受け直せるのは新しい枠だけなので、閉じて開き直す。ここでは何も送らない
     const gate = htmlGateFor(iframeEl);
     if (gate.sent) {
+      // 専用オリジンの枠は nonce が一回限りなので、古い nonce の枠を出さずに決め直す
+      if (planKindRef.current === "origin") {
+        planKindRef.current = "pending";
+        setPlan({ kind: "pending" });
+      }
       setFrameKey((k) => k + 1);
       return;
     }
@@ -880,7 +912,7 @@ export function McpAppPanel({
   if (navigated) return <>{renderUnavailable?.("navigated") ?? <McpAppPanelNotice reason="navigated" server={panel.server} />}</>;
   if (state.status === "loading") return <McpAppPanelLoading />;
   // 専用オリジンを使えるか確かめている間は、枠を出さない（不透明な枠を一瞬出して作り直すと、画面が二重に動く）
-  if (state.status === "ready" && framePlan.kind === "pending") return <McpAppPanelLoading />;
+  if (state.status === "ready" && (framePlan.kind === "pending" || suspended)) return <McpAppPanelLoading />;
   if (state.status === "unavailable") {
     return <>{renderUnavailable?.(state.reason) ?? <McpAppPanelNotice reason={state.reason} server={panel.server} />}</>;
   }

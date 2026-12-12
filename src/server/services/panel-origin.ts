@@ -285,6 +285,12 @@ export function issuePanelNonce(serverId: string, now = Date.now()): { nonce: st
   return { nonce, proof: computePanelProof(nonce, hostname), hostname };
 }
 
+/** nonce が有効か見るだけで使い切らない（掃除ページを返すとき。proof はページの処理が終わってから別に渡す） */
+export function peekPanelNonce(nonce: string, hostname: string, now = Date.now()): boolean {
+  const v = pending.get(nonce);
+  return !!v && v.expires > now && v.hostname === hostname;
+}
+
 /** 隔離ページを返すときに nonce を使い切る。期限切れ・使用済み・別のホスト向けなら null。成功なら proof */
 export function consumePanelNonce(nonce: string, hostname: string, now = Date.now()): string | null {
   const v = pending.get(nonce);

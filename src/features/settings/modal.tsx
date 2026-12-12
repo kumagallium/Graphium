@@ -73,7 +73,7 @@ import {
 } from "../../lib/graphium-root";
 import { getEnabledLocales, LOCALE_DISPLAY_NAMES, useLocale } from "../../i18n";
 import { confirmAction } from "../../ui/confirm-dialog";
-import { clearPanelStorage, prunePanelOrigins } from "../mcp-apps/panel-origin-client";
+import { clearPanelStorage, cleanupRemovedPanelStorage } from "../mcp-apps/panel-origin-client";
 import { toGenerationLanguage } from "../../lib/language";
 import { findReachableAsterism, hasAsterismMcpServer } from "./asterism-mcp-preset";
 import { McpConnectFlow, type McpRuntimeUvStatus } from "./mcp-connect/McpConnectFlow";
@@ -1633,9 +1633,11 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     const stored = loadSettings().mcpServers ?? [];
     if (JSON.stringify(stored) === JSON.stringify(mcpServers)) return;
     saveMcpServers(mcpServers);
-    // 設定から削除したサーバーの、画面の専用オリジン（保存領域）の行を消す。残すサーバー id の一覧で頼む
+    // 設定から削除したサーバーの画面の保存領域: 開いている画面を畳み、掃除ページで消してから、登録簿の行を消す
+    // （残りが 0 件なら all: true）。専用オリジンを使わない環境は掃除を飛ばして prune だけ
     const liveIds = new Set(mcpServers.map((s) => s.id));
-    if (stored.some((s) => !liveIds.has(s.id))) void prunePanelOrigins([...liveIds]);
+    const removedIds = stored.filter((s) => !liveIds.has(s.id)).map((s) => s.id);
+    if (removedIds.length > 0) void cleanupRemovedPanelStorage(removedIds, [...liveIds]);
   }, [isOpen, mcpServers]);
 
   // ── MCP 供給源（stdio / remote / registry）の操作 ──

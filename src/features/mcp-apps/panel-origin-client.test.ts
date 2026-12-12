@@ -7,7 +7,7 @@ const platform = { tauri: false };
 vi.mock("../../lib/platform", async (orig) => ({ ...(await orig<typeof import("../../lib/platform")>()), isTauri: () => platform.tauri }));
 vi.mock("../settings/store", () => ({ getEnabledMcpServers: () => [] }));
 
-import { clearPanelStorage, prunePanelOrigins, runClearFrame } from "./panel-origin-client";
+import { cleanupRemovedPanelStorage, clearPanelStorage, prunePanelOrigins, registerPanelClearHandler, runClearFrame } from "./panel-origin-client";
 import { PANEL_CLEAR_DONE_TYPE } from "./panel-frame";
 
 const ORIGIN = "http://abcdefghijklmnopqrstuvwxyz.localhost:29517";
@@ -115,6 +115,87 @@ describe("clearPanelStorage", () => {
     Object.defineProperty(navigator, "platform", { value: "Win32", configurable: true });
     expect(await clearPanelStorage("srv")).toBe("hidden");
     expect(calls).toEqual(["rotate"]);
+    Object.defineProperty(navigator, "platform", { value: "MacIntel", configurable: true });
+  });
+
+  it("順序: 画面を畳む → 掃除ページ → 完了を受けて rotate → 畳んだ画面を作り直す", async () => {
+    const events: string[] = [];
+    const off = registerPanelClearHandler({
+      suspend: (id) => {
+        events.push(`suspend:${id}`);
+        return Promise.resolve();
+      },
+      resume: (id) => events.push(`resume:${id}`),
+    });
+    (globalThis.fetch as ReturnType<typeof vi.fn>).mockImplementation(async (url: string) => {
+      const name = String(url).split("/panel-origin/")[1];
+      events.push(name);
+      if (name === "nonce") return new Response(JSON.stringify({ available: true, nonce: NONCE, proof: PROOF, origin: ORIGIN }));
+      return new Response(JSON.stringify({ rotated: true }));
+    });
+    const p = clearPanelStorage("srv");
+    await vi.waitFor(() => expect(lastFrame()).toBeTruthy());
+    events.push("frame");
+    done(lastFrame()!, {});
+    expect(await p).toBe("cleared");
+    off();
+    expect(events).toEqual(["suspend:srv", "nonce", "frame", "rotate", "resume:srv"]);
+  });
+
+  it("rotate が失敗しても、畳んだ画面は作り直す（resume は必ず呼ぶ）", async () => {
+    nonceOk = false;
+    const resume = vi.fn();
+    const off = registerPanelClearHandler({ suspend: () => Promise.resolve(), resume });
+    (globalThis.fetch as ReturnType<typeof vi.fn>).mockImplementation(async () => new Response("x", { status: 500 }));
+    expect(await clearPanelStorage("srv")).toBe("failed");
+    off();
+    expect(resume).toHaveBeenCalledWith("srv");
+  });
+
+  it("専用オリジンを使わない環境は、画面を畳まない・掃除ページも開かない", async () => {
+    platform.tauri = true;
+    Object.defineProperty(navigator, "platform", { value: "Win32", configurable: true });
+    const suspend = vi.fn();
+    const off = registerPanelClearHandler({ suspend, resume: vi.fn() });
+    await clearPanelStorage("srv");
+    off();
+    expect(suspend).not.toHaveBeenCalled();
+    expect(calls).toEqual(["rotate"]);
+    Object.defineProperty(navigator, "platform", { value: "MacIntel", configurable: true });
+  });
+
+  it("サーバーを消すとき: 画面を畳む → 掃除ページ → prune（残る id）→ 作り直し。Windows は prune だけ", async () => {
+    const events: string[] = [];
+    const off = registerPanelClearHandler({
+      suspend: (id) => {
+        events.push(`suspend:${id}`);
+        return Promise.resolve();
+      },
+      resume: (id) => events.push(`resume:${id}`),
+    });
+    const bodies: unknown[] = [];
+    (globalThis.fetch as ReturnType<typeof vi.fn>).mockImplementation(async (url: string, init: { body: string }) => {
+      const name = String(url).split("/panel-origin/")[1];
+      events.push(name);
+      bodies.push(JSON.parse(init.body));
+      if (name === "nonce") return new Response(JSON.stringify({ available: true, nonce: NONCE, proof: PROOF, origin: ORIGIN }));
+      return new Response("{}");
+    });
+    const p = cleanupRemovedPanelStorage(["gone"], ["keep"]);
+    await vi.waitFor(() => expect(lastFrame()).toBeTruthy());
+    events.push("frame");
+    done(lastFrame()!, {});
+    await p;
+    expect(events).toEqual(["suspend:gone", "nonce", "frame", "prune", "resume:gone"]);
+    expect(bodies[bodies.length - 1]).toEqual({ serverIds: ["keep"] });
+    // 最後の 1 台なら all: true
+    events.length = 0;
+    platform.tauri = true;
+    Object.defineProperty(navigator, "platform", { value: "Win32", configurable: true });
+    await cleanupRemovedPanelStorage(["gone"], []);
+    off();
+    expect(events).toEqual(["prune"]);
+    expect(bodies[bodies.length - 1]).toEqual({ serverIds: [], all: true });
     Object.defineProperty(navigator, "platform", { value: "MacIntel", configurable: true });
   });
 

@@ -236,16 +236,34 @@ describe("掃除ページ（/clear。画面の保存領域を消す）", () => {
     const csp = res.headers["Content-Security-Policy"];
     expect(csp).toContain("sandbox allow-scripts allow-same-origin");
     expect(csp).toContain("default-src 'none'");
-    expect(csp).toContain("connect-src 'none'");
+    expect(csp).toContain("connect-src 'self'");
     expect(csp).toContain("frame-src 'none'");
     expect(csp).toMatch(/frame-ancestors tauri:\/\/localhost/);
     // 消す対象を全部含み、proof を完了の知らせに付ける
-    for (const w of ["localStorage", "sessionStorage", "indexedDB.databases", "caches.delete", "getDirectory", "getRegistrations", "graphium:panel-clear-done"]) {
+    for (const w of ["localStorage", "sessionStorage", "indexedDB.databases", "caches.delete", "getDirectory", "getRegistrations", "graphium:panel-clear-done", "verify:"]) {
       expect(res.body).toContain(w);
     }
-    expect(res.body).toContain(JSON.stringify(n.proof));
+    // proof はページに載せない（消し終えたあとに /clear/proof で受け取る）
+    expect(res.body).not.toContain(n.proof);
+  });
+
+  it("proof は /clear/proof で一回だけ・同じオリジンの fetch（dest が empty・site が same-origin）にだけ返す", () => {
+    const { host, n } = setup();
+    const url = `/clear/proof?n=${n.nonce}`;
+    // 枠として開く・別サイトからの fetch・最上位は返さない（nonce は減らない）
+    expect(handlePanelRequest(req({ host, target: url, extra: { "sec-fetch-dest": "iframe" } }), PORT).status).toBe(404);
+    expect(handlePanelRequest(req({ host, target: url, extra: { "sec-fetch-dest": "empty", "sec-fetch-site": "cross-site" } }), PORT).status).toBe(404);
+    const ok = handlePanelRequest(req({ host, target: url, extra: { "sec-fetch-dest": "empty", "sec-fetch-site": "same-origin" } }), PORT);
+    expect(ok.status).toBe(200);
+    expect(ok.headers["Content-Type"]).toContain("text/plain");
+    expect(ok.body).toBe(n.proof);
     // 一回限り
-    expect(handlePanelRequest(req({ host, target: `/clear?n=${n.nonce}` }), PORT).status).toBe(404);
+    expect(handlePanelRequest(req({ host, target: url, extra: { "sec-fetch-dest": "empty", "sec-fetch-site": "same-origin" } }), PORT).status).toBe(404);
+  });
+
+  it("proof は別のホスト・未登録のホストへは返さない", () => {
+    const { n } = setup();
+    expect(handlePanelRequest(req({ host: `zzzzzzzzzzzzzzzzzzzzzzzzzz.localhost:${PORT}`, target: `/clear/proof?n=${n.nonce}` }), PORT).status).toBe(404);
   });
 
   it("nonce が無い・別のホスト・未登録のホスト・iframe 以外・HEAD や POST は返さない", () => {
@@ -257,6 +275,7 @@ describe("掃除ページ（/clear。画面の保存領域を消す）", () => {
     expect(handlePanelRequest(req({ host, target: `/clear?n=${n2.nonce}`, extra: { "sec-fetch-dest": "document" } }), PORT).status).toBe(404);
     const n3 = issuePanelNonce("srv-1")!;
     expect(handlePanelRequest(req({ host, method: "POST", target: `/clear?n=${n3.nonce}` }), PORT).status).toBe(405);
+    expect(handlePanelRequest(req({ host, method: "POST", target: `/clear/proof?n=${n3.nonce}` }), PORT).status).toBe(405);
     expect(handlePanelRequest(req({ host, target: `/clear/x?n=${n3.nonce}` }), PORT).status).toBe(404);
   });
 

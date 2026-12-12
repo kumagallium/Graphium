@@ -7616,16 +7616,21 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
     (4) Declared domains that the stricter rules dropped are shown as one small line under the
     panel ("Some declared addresses aren't used (reason)").
   - **Clear panel storage** (Settings > MCP servers, per server, with a confirmation). It really
-    erases, then rotates: the panel server has a cleanup page `GET /clear?n=<nonce>` (same guards as the
-    isolated page: exact registered Host, one-time nonce, `text/html` + nosniff, a CSP with no network and no nested
-    frames, `frame-ancestors`). The app opens it in an invisible frame
-    (`sandbox="allow-scripts allow-same-origin"`); the page clears `localStorage`, `sessionStorage`,
-    every IndexedDB database (`indexedDB.databases()`), the Cache API, OPFS and Service Worker registrations
-    of that origin and posts `{ ok, proof }`; the app checks origin and proof, and only then calls `/rotate`
-    (after the rotation the old host is 404 and could no longer be cleaned). On timeout (8 s) or partial failure the app
-    rotates anyway and says "Hidden from panels (disk space may not be freed)". An open panel of that server is rebuilt on the new
-    host. Removing a server from Settings calls `/prune` with the remaining ids; removing the last one
-    calls it with `all: true`.
+    erases, in this order: (1) the open panels of that server are **folded first** (their frames are removed and
+    the cleanup waits until they are gone, so nothing writes back); (2) the panel server's cleanup page
+    `GET /clear?n=<nonce>` (same guards as the isolated page: exact registered Host, valid nonce, `text/html` +
+    nosniff, a CSP with only same-origin `connect-src` and no nested frames, `frame-ancestors`) runs in an invisible
+    frame (`sandbox="allow-scripts allow-same-origin"`) and clears `localStorage`, `sessionStorage`, every
+    IndexedDB database (`indexedDB.databases()`), the Cache API, OPFS and Service Worker registrations of that
+    origin; (3) it then **re-checks** that all of them are empty (a leftover makes `ok` false), and only then fetches
+    the proof from `/clear/proof?n=` (same-origin fetch only; this is what spends the nonce) — the proof is not in the
+    page's HTML, so another frame on the same origin, which has no nonce, cannot read it — and posts
+    `{ ok, proof }`; (4) the app checks origin, proof and `ok` and only then calls `/rotate`
+    (after the rotation the old host is 404 and could no longer be cleaned); (5) the folded panels are rebuilt on the new
+    host (also when a step failed). On timeout (8 s) or partial failure the app
+    rotates anyway and says "Hidden from panels (disk space may not be freed)". Removing a server from Settings runs the same folding and cleanup for the removed
+    id first and then calls `/prune` with the remaining ids (the last one: `all: true`); on Windows and
+    wherever the dedicated origin is not used the cleanup is skipped and only `/prune` runs.
   - **A custom block is forced opaque in one place** (`effectiveFramePlan`, used by both the render and
     the bridge decision), so an `htmlSource` that appears later never gets a dedicated origin. When the Settings list has two
     servers with the same name or the same id, the panel stays opaque (labels and storage are never shared).
