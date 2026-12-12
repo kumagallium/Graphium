@@ -1617,7 +1617,7 @@ export const ja: Record<string, string> = {
   "settings.mcp.confirmStdio.cancel": "キャンセル",
   "toolApproval.title": "ツールを実行してよいですか？",
   "toolApproval.lead": "AI が「{server}」の「{tool}」を使おうとしています。",
-  "toolApproval.leadPanel": "チャットの中の「{server}」の画面が、「{tool}」を使おうとしています。",
+  "toolApproval.leadPanel": "「{server}」の画面が、「{tool}」を使おうとしています。",
   "toolApproval.why": "このツールは外のデータを書き換える可能性があります（投稿・送信・削除など）。内容を確かめてから選んでください。",
   "toolApproval.inputs": "渡す内容",
   "toolApproval.remember": "「{server}」は今後確認しない（設定の MCP サーバーで戻せます）",

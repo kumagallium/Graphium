@@ -336,7 +336,7 @@ Both are asked even for servers set to **Don't ask again for "…"**, because th
 
 - What a tool looked like last time is recorded on this device. A server used for the first time, and servers you used before this check existed, are recorded without a notice.
 - When a changed tool asks, **Run it** records its current contents as approved.
-- Tools used from a panel in the chat follow the same rules.
+- Tools used from a panel in a chat or a note follow the same rules. One exception: when a tool that only the panel can use (the AI cannot call it) is called again and again with the same URL and the same values, changing only where and how much to read, Graphium asks only the first time while that panel stays open. A PDF panel reading the same PDF in chunks is the typical case. A different URL or any other different value asks again, and reopening the panel starts over.
 
 **Connecting Asterism.** When the Asterism integration is on under **Preview features**, a **Find and connect Asterism** button appears under the server list. It looks for a running Asterism (the desktop app on port 8765, or `asterism-local` on 8080), registers its `/mcp` as **asterism**, and runs the connection test for you. The chat AI can then query your Asterism knowledge graph — which datasets exist, what their rows say, and where each table came from.
 

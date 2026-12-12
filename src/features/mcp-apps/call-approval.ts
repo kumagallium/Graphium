@@ -8,6 +8,7 @@
 //   - url: URL を受け取る道具か、渡す値に URL がある。上の免除に関係なく確認する
 //   - changed: 前回確かめたときから中身が変わった道具（端末の記録と比べる）
 // 免除は名前で照合するので、同名のサーバーが複数あるときは免除を付けない。
+// 画面だけが使う道具が同じ URL を繰り返し渡すときは、同じ枠の中では 1 回の確認で済ませる（sessionKey）。
 
 import { findUrlsInValue, type ApprovalReason } from "../../lib/mcp-tool-guard";
 
@@ -57,7 +58,7 @@ export function panelToolApproval(
   tools: readonly PanelToolMeta[] | undefined,
   args: unknown,
   known?: KnownFingerprintLookup,
-): { reasons: ApprovalReason[]; urls: string[]; fingerprint?: string } {
+): { reasons: ApprovalReason[]; urls: string[]; fingerprint?: string; sessionKey?: string } {
   const meta = tools?.find((t) => t.name === toolName);
   const reasons: ApprovalReason[] = [];
   if (needsWriteApproval(servers, serverName, toolName, meta)) reasons.push("writes");
@@ -67,7 +68,81 @@ export function panelToolApproval(
     const before = known(serverName, toolName);
     if (before !== undefined && before !== meta.fingerprint) reasons.push("changed");
   }
-  return { reasons, urls: scan.urls, ...(meta?.fingerprint ? { fingerprint: meta.fingerprint } : {}) };
+  const sessionKey = panelSessionKey(serverName, toolName, meta, reasons, scan, args);
+  return {
+    reasons,
+    urls: scan.urls,
+    ...(meta?.fingerprint ? { fingerprint: meta.fingerprint } : {}),
+    ...(sessionKey ? { sessionKey } : {}),
+  };
+}
+
+/**
+ * 同じ枠の中で一度許した呼び出しを、もう一度聞かずに通すための鍵（無ければ毎回聞く）。
+ *
+ * 画面だけが使う道具（visibility が "app" だけ。モデルからは呼べない）が、同じ URL を何度も渡すときに限る。
+ * PDF を小分けに読む道具のように、画面の中の配管として同じ宛先を繰り返し呼ぶ形を、1 回の確認で済ませる。
+ * - 鍵には引数の値をそのまま入れる。違ってよいのは、読む位置・長さを表す名前（RANGE_KEYS）の、
+ *   0 以上の整数だけ（読む位置だけが違う呼び出しを同じとみなす。宛先・パス・送る中身・真偽値・
+ *   ほかの数値が 1 つでも違えばまた聞く）
+ * - URL が 1 つも見つからない呼び出し・走査しきれなかった呼び出しは覚えない
+ * - モデルからも呼べる道具は覚えない
+ * - 鍵には理由も入れる（中身が変わった道具など、理由が増えたらまた聞く）
+ * 覚えるのは呼び出し側（枠ごと）で、枠を作り直せば消える。保存はしない。
+ */
+function panelSessionKey(
+  serverName: string,
+  toolName: string,
+  meta: PanelToolMeta | undefined,
+  reasons: readonly ApprovalReason[],
+  scan: { urls: readonly string[]; unsure: boolean },
+  args: unknown,
+): string | undefined {
+  const appOnly = !!meta?.visibility && meta.visibility.length > 0 && meta.visibility.every((v) => v === "app");
+  if (!appOnly || scan.unsure || scan.urls.length === 0) return undefined;
+  const shape = argsShape(args, new Set());
+  if (shape === undefined) return undefined;
+  return JSON.stringify([serverName, toolName, shape, [...reasons].sort()]);
+}
+
+/** 値が違っても同じ鍵にしてよい、読む位置・長さを表す引数の名前（0 以上の整数のときだけ） */
+const RANGE_KEYS = new Set(["offset", "length", "byteCount", "start", "end", "page", "limit"]);
+
+/**
+ * 引数を、鍵に使う形にする。オブジェクトのキーは並べ替え、値はそのまま入れる。
+ * 例外は RANGE_KEYS の名前に付いた 0 以上の整数で、値を捨てて「範囲の数」とだけ書く。
+ * 循環や関数など JSON で表せない値があれば undefined（覚えない）
+ */
+function argsShape(value: unknown, seen: Set<unknown>, key?: string): unknown {
+  // 値の種類を印で包み、文字列の "5" と数値の 5 などが同じ形にならないようにする
+  if (value === null) return ["null"];
+  if (typeof value === "string") return ["s", value];
+  if (typeof value === "number") {
+    if (key !== undefined && RANGE_KEYS.has(key) && Number.isSafeInteger(value) && value >= 0) return ["range"];
+    return Number.isFinite(value) ? ["n", value] : undefined;
+  }
+  if (typeof value === "boolean") return ["b", value];
+  if (typeof value !== "object") return undefined;
+  if (seen.has(value)) return undefined;
+  seen.add(value);
+  let out: unknown;
+  if (Array.isArray(value)) {
+    const items = value.map((v) => argsShape(v, seen));
+    out = items.some((v) => v === undefined) ? undefined : ["a", items];
+  } else {
+    const entries: [string, unknown][] = [];
+    for (const k of Object.keys(value).sort()) {
+      const v = argsShape((value as Record<string, unknown>)[k], seen, k);
+      if (v === undefined) {
+        seen.delete(value);
+        return undefined;
+      }
+      entries.push([k, v]);
+    }
+    out = ["o", entries];
+  }
+  seen.delete(value);
+  return out;
 }
 
 /** パネルが呼ぼうとしている道具に、実行前の確認が要るか（panelToolApproval の理由が 1 つ以上） */
