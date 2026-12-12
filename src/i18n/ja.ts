@@ -1944,6 +1944,7 @@ export const ja: Record<string, string> = {
   "aiChat.pageScope": "ページ全体",
   // MCP Apps のパネル（外の MCP サーバーの道具が出す画面）
   "mcpApp.loading": "画面を読み込んでいます...",
+  "mcpApp.waitingBackend": "バックエンドの起動を待っています...",
   "mcpApp.frameTitle": "{tool} の画面",
   "mcpApp.unsupportedPlatform": "このツールには画面がありますが、このアプリでは表示できません。上の文章の答えはそのまま読めます。",
   "mcpApp.omitted": "このツールには画面がありますが、結果が大きいためここには表示していません。",
