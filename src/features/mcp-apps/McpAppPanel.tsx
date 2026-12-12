@@ -9,7 +9,7 @@ import { useLayoutEffect, useEffect, useRef, useState, type ReactNode } from "re
 import { AppBridge, PostMessageTransport, type McpUiStyles } from "@modelcontextprotocol/ext-apps/app-bridge";
 import { Loader2 } from "lucide-react";
 import pkg from "../../../package.json";
-import { callMcpAppTool, confirmToolWithDialog, fetchMcpAppResource, McpAppApiError, type McpAppResource } from "../ai-assistant/api";
+import { callMcpAppTool, confirmToolWithDialogDetail, fetchMcpAppResource, McpAppApiError, type McpAppResource } from "../ai-assistant/api";
 import { getEnabledMcpServers } from "../settings/store";
 import { openExternalUrl } from "../../lib/external-link";
 import { getLocale, t as translate, useT } from "../../i18n";
@@ -25,7 +25,7 @@ import {
   iframeAllowFor,
   sandboxSrc,
 } from "./sandbox";
-import { panelToolApproval } from "./call-approval";
+import { canApproveWhileOpen, isApprovedWhileOpen, panelToolApproval, whileOpenKey } from "./call-approval";
 import { knownToolFingerprint } from "../ai-assistant/tool-fingerprints";
 import {
   FRAME_MAX_LOADS,
@@ -285,6 +285,11 @@ export function McpAppPanel({
     // この枠の中で確かめた呼び出し（画面だけが使う道具 × 同じ URL。枠を作り直すと消える）。
     // 答えを待っている間に同じ呼び出しが続けて来ても、ダイアログは 1 つだけ出して同じ答えを使う
     const answersInFrame = new Map<string, Promise<boolean>>();
+    // 利用者が「この画面を開いている間は聞かない」と選んだ道具（サーバー × 道具名。保存しない。枠を作り直すと消える）
+    const approvedWhileOpen = new Set<string>();
+    // 書き換えの確認を出している最中の道具（同じ道具の呼び出しが続けて来たとき、先の答えを待ってから決める。
+    // 待つだけで、先の答えを後の呼び出しに流用はしない。「開いている間は聞かない」が選ばれたときだけ後の呼び出しも通る）
+    const writesInFlight = new Map<string, Promise<unknown>>();
     // パネルから道具を呼ぶ → そのパネルの MCP サーバーへ中継
     // （チャットと同じ承認の決まりを通す。書き換えるかもしれない道具は、利用者が許したときだけ走る）
     bridge.oncalltool = async (params) => {
@@ -299,12 +304,17 @@ export function McpAppPanel({
         params.arguments ?? {},
         knownToolFingerprint,
       );
-      if (check.reasons.length > 0) {
+      const wKey = whileOpenKey(panel.server, params.name);
+      if (canApproveWhileOpen(check.reasons) && check.reasons.length > 0) {
+        for (let prior = writesInFlight.get(wKey); prior; prior = writesInFlight.get(wKey)) await prior.catch(() => {});
+        if (closed) throw new Error("The panel is closed");
+      }
+      if (check.reasons.length > 0 && !isApprovedWhileOpen(approvedWhileOpen, panel.server, params.name, check.reasons)) {
         const key = check.sessionKey;
         let answer = key !== undefined ? answersInFrame.get(key) : undefined;
         if (!answer) {
           const meta = resource.tools?.find((x) => x.name === params.name);
-          answer = confirmToolWithDialog({
+          answer = confirmToolWithDialogDetail({
             server: panel.server,
             name: params.name,
             ...(meta?.title ? { title: meta.title } : {}),
@@ -313,8 +323,21 @@ export function McpAppPanel({
             reasons: check.reasons,
             ...(check.urls.length > 0 ? { urls: check.urls } : {}),
             ...(check.fingerprint ? { fingerprint: check.fingerprint } : {}),
-          }).catch(() => false);
+          })
+            .then((r) => {
+              if (r.whileOpen) approvedWhileOpen.add(whileOpenKey(panel.server, params.name));
+              return r.approved;
+            })
+            .catch(() => false);
           if (key !== undefined) answersInFrame.set(key, answer);
+        }
+        const writesOnly = canApproveWhileOpen(check.reasons);
+        if (writesOnly) {
+          const mine = answer.then(() => undefined, () => undefined);
+          writesInFlight.set(wKey, mine);
+          void mine.then(() => {
+            if (writesInFlight.get(wKey) === mine) writesInFlight.delete(wKey);
+          });
         }
         const approved = await answer;
         if (!approved) {

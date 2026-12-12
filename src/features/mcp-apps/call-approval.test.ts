@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { panelToolApproval, panelToolNeedsApproval } from "./call-approval";
+import { canApproveWhileOpen, isApprovedWhileOpen, panelToolApproval, panelToolNeedsApproval, whileOpenKey } from "./call-approval";
 
 const tools = [
   { name: "read", readOnly: true },
@@ -148,5 +148,41 @@ describe("panelToolApproval（鍵は引数の形まで見る・点検の指摘�
     const cyc: Record<string, unknown> = { url };
     cyc.self = cyc;
     expect(panelToolApproval([], "S", "fetch_and_save", meta, cyc).sessionKey).toBeUndefined();
+  });
+});
+
+describe("「この画面を開いている間は聞かない」", () => {
+  it("出す条件: 書き換えの確認だけのとき（理由の省略も書き換え）。url・changed が混ざれば出さない", () => {
+    expect(canApproveWhileOpen(["writes"])).toBe(true);
+    expect(canApproveWhileOpen(undefined)).toBe(true);
+    expect(canApproveWhileOpen([])).toBe(true);
+    expect(canApproveWhileOpen(["writes", "url"])).toBe(false);
+    expect(canApproveWhileOpen(["writes", "changed"])).toBe(false);
+    expect(canApproveWhileOpen(["url"])).toBe(false);
+  });
+  it("覚える範囲: サーバー × 道具名。引数は問わない", () => {
+    const set = new Set([whileOpenKey("grid", "poll")]);
+    expect(isApprovedWhileOpen(set, "grid", "poll", ["writes"])).toBe(true);
+    // 引数は鍵に入らない（同じ道具なら値が違っても通る）
+    const a = panelToolApproval([], "grid", "poll", [{ name: "poll" }], { path: "a" });
+    const b = panelToolApproval([], "grid", "poll", [{ name: "poll" }], { path: "b" });
+    expect(isApprovedWhileOpen(set, "grid", "poll", a.reasons)).toBe(true);
+    expect(isApprovedWhileOpen(set, "grid", "poll", b.reasons)).toBe(true);
+  });
+  it("別の道具・別のサーバー・別の枠（空の記録）では通さない", () => {
+    const set = new Set([whileOpenKey("grid", "poll")]);
+    expect(isApprovedWhileOpen(set, "grid", "write", ["writes"])).toBe(false);
+    expect(isApprovedWhileOpen(set, "other", "poll", ["writes"])).toBe(false);
+    expect(isApprovedWhileOpen(new Set(), "grid", "poll", ["writes"])).toBe(false);
+  });
+  it("あとから url や changed が混ざる呼び出しは、覚えていてもまた聞く", () => {
+    const set = new Set([whileOpenKey("grid", "poll")]);
+    expect(isApprovedWhileOpen(set, "grid", "poll", ["writes", "url"])).toBe(false);
+    expect(isApprovedWhileOpen(set, "grid", "poll", ["writes", "changed"])).toBe(false);
+    const withUrl = panelToolApproval([], "grid", "poll", [{ name: "poll" }], { url: "https://example.com/x" });
+    expect(isApprovedWhileOpen(set, "grid", "poll", withUrl.reasons)).toBe(false);
+  });
+  it("確認が要らない呼び出し（理由が空）は対象外", () => {
+    expect(isApprovedWhileOpen(new Set([whileOpenKey("grid", "poll")]), "grid", "poll", [])).toBe(false);
   });
 });

@@ -156,3 +156,31 @@ export function panelToolNeedsApproval(
 ): boolean {
   return panelToolApproval(servers, serverName, toolName, tools, args, known).reasons.length > 0;
 }
+
+/**
+ * 承認ダイアログで「この画面を開いている間は聞かない」を出してよいか（画面からの呼び出しのときだけ使う）。
+ * 書き換えの確認だけのときに true。URL を受け取る道具・中身が変わった道具は、宛先や中身が変わりうるので出さない
+ */
+export function canApproveWhileOpen(reasons: readonly ApprovalReason[] | undefined): boolean {
+  const r = reasons && reasons.length > 0 ? reasons : ["writes" as const];
+  return r.every((x) => x === "writes");
+}
+
+/** 「開いている間は聞かない」の記録の鍵（サーバー × 道具名。引数は問わない） */
+export function whileOpenKey(serverName: string, toolName: string): string {
+  return JSON.stringify([serverName, toolName]);
+}
+
+/**
+ * 同じ枠の中で、利用者が「開いている間は聞かない」と選んだ道具か。
+ * 理由が書き換えだけのときに限る（あとから url・changed が混ざったら、また聞く）。
+ * 覚えるのは呼び出し側（枠ごとの Set）。枠を作り直せば消え、保存しない
+ */
+export function isApprovedWhileOpen(
+  approved: ReadonlySet<string>,
+  serverName: string,
+  toolName: string,
+  reasons: readonly ApprovalReason[],
+): boolean {
+  return reasons.length > 0 && canApproveWhileOpen(reasons) && approved.has(whileOpenKey(serverName, toolName));
+}

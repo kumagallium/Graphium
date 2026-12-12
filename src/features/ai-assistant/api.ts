@@ -10,6 +10,7 @@ import { getEnabledMcpServers, getDefaultLLMModel, getSelectedModel, getChatSynt
 import { buildChatMcpHeaderValue } from "../settings/mcp-servers-header";
 import { requestToolApproval, type ToolApprovalAnswer, type ToolApprovalRequest } from "./tool-approval";
 import { canRememberApproval } from "./approval-remember";
+import { canApproveWhileOpen } from "../mcp-apps/call-approval";
 import {
   acceptToolFingerprint,
   knownToolFingerprints,
@@ -333,12 +334,23 @@ function withToolChanges(response: AgentRunResponse): AgentRunResponse {
  * 許したら、その道具の今の指紋を確かめ済みにする（中身が変わった道具は、この 1 回で元に戻る）
  */
 export async function confirmToolWithDialog(request: ToolApprovalRequest, signal?: AbortSignal): Promise<boolean> {
+  return (await confirmToolWithDialogDetail(request, signal)).approved;
+}
+
+/** confirmToolWithDialog の答えを詳しく返す版（画面からの呼び出しが「開いている間は聞かない」を受け取る） */
+export async function confirmToolWithDialogDetail(
+  request: ToolApprovalRequest,
+  signal?: AbortSignal,
+): Promise<{ approved: boolean; whileOpen: boolean }> {
   const answer: ToolApprovalAnswer = await requestToolApproval(request, signal);
   if (answer.approved && answer.remember && request.server && canRememberApproval(request)) {
     setMcpServerSkipApproval(request.server, true);
   }
   if (answer.approved && request.fingerprint) acceptToolFingerprint(request.server, request.name, request.fingerprint);
-  return answer.approved;
+  return {
+    approved: answer.approved,
+    whileOpen: answer.approved && !!answer.whileOpen && request.caller === "panel" && canApproveWhileOpen(request.reasons),
+  };
 }
 
 /** ブラウザで実行する道具（サーバーの代理ツールから tool_request で呼ばれる） */

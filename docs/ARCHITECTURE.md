@@ -7333,6 +7333,19 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   again, and tools the model can also call are never remembered. The
   premise is that a panel-only tool's range numbers (where and how much to
   read) do not change where it reaches.
+
+  A second, user-chosen narrowing covers tools that only ask because they
+  may write (the reasons are exactly `writes`; `url` and `changed` never
+  qualify, since their destination or contents can change). For a panel
+  call like that, the dialog offers a scope: ask each time (default),
+  "don't ask for this tool while this panel is open", or the existing
+  server-wide "don't ask again". The open-panel choice is kept in the
+  frame's bridge as a set of server + tool name (arguments are not part
+  of it, because the user chose it per tool), is never saved, and is
+  forgotten when the frame is recreated. Calls of the same tool that
+  arrive while its dialog is open wait for that answer and then decide
+  again (`canApproveWhileOpen` / `isApprovedWhileOpen` in
+  `features/mcp-apps/call-approval.ts`). Chat calls never show the choice.
   A tool call is never retried after the tool has run (only a failed
   connection is), and a failure on any panel route (call, resource read,
   tool listing) does not close the shared client. A link

@@ -32,6 +32,8 @@ export type ToolApprovalAnswer = {
   approved: boolean;
   /** 「このサーバーは今後確認しない」 */
   remember: boolean;
+  /** 「この画面を開いている間は、この道具を聞かない」（画面からの呼び出しのときだけ。保存しない） */
+  whileOpen?: boolean;
 };
 
 export type PendingToolApproval = {
