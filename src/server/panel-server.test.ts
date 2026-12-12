@@ -15,7 +15,13 @@ import {
   registerPanelOrigin,
   rotatePanelOrigin,
   setPanelDataDir,
+  setPanelServerStatus,
 } from "./services/panel-origin.js";
+
+// 画面用サーバーが使える状態で登録する（使えないと null になる）
+function register(args: Parameters<typeof registerPanelOrigin>[0]) {
+  return registerPanelOrigin(args)!;
+}
 
 const PORT = 29517;
 let dir: string;
@@ -24,7 +30,10 @@ beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), "panel-server-"));
 });
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
-beforeEach(() => setPanelDataDir(mkdtempSync(join(dir, "d-"))));
+beforeEach(() => {
+  setPanelDataDir(mkdtempSync(join(dir, "d-")));
+  setPanelServerStatus({ available: true, port: PORT });
+});
 
 function req(over: Partial<PanelRequest> & { host?: string | null; extra?: Record<string, string> } = {}): PanelRequest {
   const host = over.host === undefined ? "x" : over.host;
@@ -35,7 +44,7 @@ function req(over: Partial<PanelRequest> & { host?: string | null; extra?: Recor
 }
 
 function setup(decl: unknown = { connectDomains: ["https://api.example.com"], resourceDomains: ["https://cdn.example.com"] }) {
-  const reg = registerPanelOrigin({ serverId: "srv-1", declaration: decl });
+  const reg = register({ serverId: "srv-1", declaration: decl });
   const host = `${reg.label}.localhost:${PORT}`;
   const n = issuePanelNonce("srv-1")!;
   return { reg, host, n };
@@ -228,7 +237,7 @@ describe("実際の待ち受け", () => {
     const close = await startPanelServer(String(testPort));
     try {
       expect(getPanelServerStatus()).toMatchObject({ available: true, port: testPort });
-      const reg = registerPanelOrigin({ serverId: "live", declaration: {} });
+      const reg = register({ serverId: "live", declaration: {} });
       const host = `${reg.label}.localhost:${testPort}`;
       const n = issuePanelNonce("live")!;
       const ok = await raw(testPort, `GET /?n=${n.nonce} HTTP/1.1\r\nHost: ${host}\r\nConnection: close\r\n\r\n`);

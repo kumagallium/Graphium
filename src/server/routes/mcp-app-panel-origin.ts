@@ -73,7 +73,12 @@ app.post("/register", async (c) => {
     declaration: body.declaration,
     parentOrigins: claim && claimMatchesOrigin(claim, c.req.header("origin"), c.req.header("host")) ? [claim] : [],
   });
-  return c.json(describe(reg, s.port));
+  if (!reg) return c.json({ available: false });
+  // 厳しい規則で落とした宣言は、理由つきで返し（段 3 で画面に見せる）、ログにも 1 行残す
+  if (reg.dropped.length > 0) {
+    console.warn(`[panel-origin] dropped ${reg.dropped.length} declared domain(s): ${reg.dropped.map((d) => `${d.value} (${d.reason})`).join(", ")}`);
+  }
+  return c.json({ ...describe(reg, s.port), droppedDomains: reg.dropped });
 });
 
 app.post("/nonce", async (c) => {
@@ -90,6 +95,8 @@ app.post("/rotate", async (c) => {
   const body = await readBody(c);
   if (!body || !isValidServerId(body.serverId)) return c.json({ error: "serverId is required" }, 400);
   const s = getPanelServerStatus();
+  // 画面用のポートを持たないプロセスは登録簿を書かない
+  if (!s.available) return c.json({ available: false });
   const reg = rotatePanelOrigin(body.serverId);
   // 未登録なら回すものが無い（まだ画面を開いていない）。成功扱いにして保存領域は無いことを伝える
   if (!reg) return c.json({ rotated: false });
@@ -101,6 +108,7 @@ app.post("/prune", async (c) => {
   if (!body || !Array.isArray(body.serverIds) || !body.serverIds.every((x) => typeof x === "string")) {
     return c.json({ error: "serverIds is required" }, 400);
   }
+  if (!getPanelServerStatus().available) return c.json({ available: false });
   // 空の一覧は全消しになるので、明示の all: true のときだけ通す
   if (body.serverIds.length === 0 && body.all !== true) return c.json({ error: "serverIds is empty (pass all: true to remove everything)" }, 400);
   return c.json({ removed: prunePanelOrigins(body.serverIds as string[]).length });

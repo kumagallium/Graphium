@@ -7538,7 +7538,8 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
     that empties everything but `clipboard-write`, and
     `Cross-Origin-Resource-Policy: same-origin`.
   - Declared domains (`src/server/services/panel-domains.ts`, shared with the
-    opaque-frame page above) are `https` only (`wss` for connect), at most one
+    opaque-frame page above; the stricter extras below apply to the panel server only,
+    the old page keeps its earlier rules) are `https` only (`wss` for connect), at most one
     leading `*.` wildcard with two labels behind it that is not directly under a
     public suffix (`*.co.uk`, `*.github.io`; checked with `tldts`), no path/query/credentials;
     `localhost`, `*.localhost`, every IP literal (loopback, private, hex/octal forms),
@@ -7552,7 +7553,9 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
     and proof both match) and holds no key. Stage 3 uses it; nothing does yet.
     Residual: the proof cannot stop a relay. A program that takes the port and
     forwards every request to the real panel server gets a genuine page and a
-    genuine proof. The start-up self-probe and the refusal to start when `[::1]` is
+    genuine proof. A process that takes the port before this one starts and relays
+    from the first moment is not caught by the self-probe or the proof (both only
+    see the real server's answer). The start-up self-probe and the refusal to start when `[::1]` is
     taken narrow this, and a relay on the same machine already runs as the same
     user, but it is not closed. Whether another process can take the same port
     later on Windows (port sharing, `SO_REUSEADDR` semantics) is not checked yet.
@@ -7564,9 +7567,15 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
     app's origin for `frame-ancestors` is passed by the app at registration (a vite
     dev proxy rewrites `Origin`, so the request's own Origin cannot be used). The claim
     is accepted only when it equals the request's `Origin`, when the `Origin` is the
-    server's own host (the proxy case), or when there is no `Origin`; at most 8
-    parents are kept per server and a ninth is refused, never replacing an
-    older one. The registry is a `Map` (a server id such as `__proto__` is just an id).
+    server's own host (the proxy case), or when there is no `Origin`; at most 16
+    parents are kept per server and past that the one used longest ago is dropped
+    (every registration moves the parents it names to the newest end). Domains the
+    stricter rules dropped come back as `droppedDomains` (`value`, `reason`) in the
+    register response and as one log line. Only the process that holds the panel
+    port writes the registry: a process whose port was taken (status
+    "unavailable") accepts no registration, rotation or prune, so it cannot
+    overwrite the file of the one that holds the port. The registry is a `Map` (a
+    server id such as `__proto__` is just an id).
 - Desktop: macOS and Windows allow exactly
   `http://127.0.0.1:3001/mcp-app-sandbox` and `http://127.0.0.1:3001/python-sandbox` in `frame-src`
   (`tauri.macos.conf.json`, `tauri.windows.conf.json`; a test keeps the rest
@@ -8064,7 +8073,7 @@ uses the app icon; the manual selects light or dark logos for its theme.
 | On-device OCR (desktop) | PP-OCRv6 small (Apache-2.0; text detection + recognition) run on ONNX Runtime from Rust through `ort` (pinned to `=2.0.0-rc.11`, the same ONNX Runtime 1.23.2 as `fastembed`), with `ndarray` for tensors and `anyhow` for errors; no new binary. `src-tauri/src/ocr_engine.rs` does the pre / post-processing and `src-tauri/src/ocr_models.rs` manages the models: one detector + recogniser pair is loaded lazily and unloaded after the same idle time as the embedding models. Images are shrunk to a long side of 1600 px before detection, and decoding has dimension and memory limits. The models are not shipped: `det.onnx` and `rec.onnx` (about 31 MB in total) are downloaded in the background at the first OCR from Hugging Face at commit-pinned URLs, verified with SHA-256 and stored in `appdata/models/ocr/pp-ocrv6-small/` through the same `.part` downloader as the other models (`src-tauri/src/model_download.rs`); the character dictionary is embedded in the binary. On macOS only, the same `ocr_recognize` also asks Apple's Vision framework (`VNRecognizeTextRequest`, accurate level, `ja-JP` / `en-US`) for a second reading through `objc2-vision` (0.3.2, the same `objc2` 0.6 / `objc2-foundation` 0.3 family wry already uses; macOS-only dependency; `src-tauri/src/ocr_vision.rs`), returned as `altText` / `altEngine`. Tauri commands: `ocr_model_status` / `ocr_model_download` / `ocr_model_cancel` / `ocr_model_delete` / `ocr_recognize` (raw image bytes in). Until the models are present, on failure, for unsupported image formats and in the browser build, `src/lib/ocr.ts` reads with the bundled Tesseract.js instead |
 | Copilot CLI (optional, downloaded at first use) | The official `github/copilot-cli` release (pinned version), fetched by the Node server with `fetch` and verified with `node:crypto` SHA-256 before it is unpacked under the data directory; nothing is bundled and no dependency is added. Skipped entirely when a working CLI is already installed |
 | uv (optional, downloaded when the user asks) | The official `astral-sh/uv` release (pinned version), fetched and verified the same way as the Copilot CLI (shared `services/verified-download.ts`) and unpacked under the data directory; nothing is bundled, nothing is added to `PATH`, and no dependency is added. Used for `uvx` only when the user has none of their own; a machine that never pressed the button makes no request |
-| Public-suffix check (server) | `tldts` (MIT, no dependencies) in `services/panel-domains.ts`: a panel's declared `*.` wildcard is dropped when it sits directly under a public suffix (`*.co.uk`, `*.github.io`). Server-side only, not in the web bundle |
+| Public-suffix check (server) | `tldts` (MIT, no dependencies) in `services/panel-domains.ts`, used only by the panel server's declaration rules (the old `/mcp-app-sandbox` rules are unchanged): a panel's declared `*.` wildcard is dropped when it sits directly under a public suffix (`*.co.uk`, `*.github.io`). Server-side only, not in the web bundle |
 | Full-text search | MiniSearch (MIT, zero dependencies) as the BM25 core of `features/lexical-search/`; tokenization by the platform's `Intl.Segmenter` — no dictionary shipped, no WASM |
 | Diagrams | `mermaid` 12.3.0 (MIT, exact version pinned). It is bundled into a separate file, `assets/mermaid-frame/mermaid-frame-entry-*.js` (about 680 KB plus one chunk per diagram type, about 5 MB for the folder, loaded on demand), built by Vite as `?worker&url` (`worker.format: "es"`). It is loaded into a CSP-restricted same-origin frame only when the first figure is drawn, so it is not part of the first load and not in the service worker's precache (the Web version cannot cache it for offline use, because an `about:blank` frame bypasses the service worker, so offline the figure shows its text). Every call goes through `lib/mermaid-render.ts` with the guards in §6.1 |
 | Word export | `docx` (MIT, pinned to 9.15.1). BlockNote's official docx exporter (`@blocknote/xl-docx-exporter`) is GPL-3.0 or commercial only, which cannot coexist with Apache-2.0 distribution, so it is not used: blocks are lowered to standard blocks first and the file is assembled in `features/docx-export/`. Custom blocks are lowered through the same registry as the Markdown export (`src/blocks/markdown.ts`). Images are embedded only when the bytes are already local; external URLs are never fetched. Formulas are written as Word equations (OMML): KaTeX, the renderer the editor already uses, parses the LaTeX and emits MathML, and `features/docx-export/mathml-to-omml.ts` maps that to OMML with our own code (the ready-made `mathml2omml` is LGPL-3.0, so it is not used). The decision is per formula and all-or-nothing: if any element has no mapping (matrices, aligned lines, equation numbers, boxes) or KaTeX cannot parse the source, the whole formula falls back to its LaTeX text, so a file never carries a half-converted equation. The library is not part of the initial bundle — it is loaded (dynamic `import()`) when the user exports |

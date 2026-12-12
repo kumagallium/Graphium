@@ -13,7 +13,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { sanitizeDeclaration, type PanelDeclaration } from "./panel-domains.js";
+import { sanitizeDeclaration, sanitizeDeclarationDetailed, type DroppedDomain, type PanelDeclaration } from "./panel-domains.js";
 
 /** 画面用サーバーの既定ポート。環境変数 PANEL_PORT で変えられる（0 で待ち受けない）。
  *  選んだ理由: IANA のウェルノウン・登録ポートの代表的な用途と重ならず、OS の一時ポート帯
@@ -28,7 +28,8 @@ const RESERVED_LABELS = new Set(["ipc", "tauri", "asset", "localhost", "www"]);
 export const TAURI_PARENT_ORIGINS = ["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"];
 
 const MAX_SERVER_ID_CHARS = 256;
-const MAX_PARENT_ORIGINS = 8;
+// 親のオリジンの上限。超えたら「最後に使ったのが古いもの」から落とす（配列は古い順＝先頭が一番古い）
+const MAX_PARENT_ORIGINS = 16;
 const NONCE_TTL_MS = 60_000;
 const NONCE_MAX_PENDING = 256;
 const FILE_VERSION = 1;
@@ -154,28 +155,41 @@ export function isValidServerId(id: unknown): id is string {
 export type PanelRegistration = { serverId: string; label: string; declaration: PanelDeclaration; parentOrigins: string[] };
 
 /**
- * サーバーを登録する（無ければ乱数を作る）。宣言は毎回置き換え、親のオリジンは足していく（上限つき）。
- * 戻り値のホスト名は乱数だけでできている（サーバー名・id を含まない）
+ * 登録簿を書いてよいのは、画面用のポートを持っているプロセスだけ。
+ * 取れなかった（unavailable）プロセスが書くと、ポートを持つ別のプロセスの登録簿を上書きしてしまう
  */
-export function registerPanelOrigin(args: { serverId: string; declaration: unknown; parentOrigins?: unknown }): PanelRegistration {
+function mayWrite(): boolean {
+  return status.available;
+}
+
+/**
+ * サーバーを登録する（無ければ乱数を作る）。宣言は毎回置き換える（厳しい規則で検査し、落としたものは dropped で返す）。
+ * 親のオリジンは使うたびに末尾へ寄せ、上限（16）を超えたら先頭＝最後に使ったのが古いものから落とす。
+ * 戻り値のホスト名は乱数だけでできている（サーバー名・id を含まない）。
+ * 画面用のポートを持たないプロセスでは何もせず null
+ */
+export function registerPanelOrigin(args: { serverId: string; declaration: unknown; parentOrigins?: unknown }): (PanelRegistration & { dropped: DroppedDomain[] }) | null {
+  if (!mayWrite()) return null;
   const s = load();
-  const declaration = sanitizeDeclaration(args.declaration);
+  const { declaration, dropped } = sanitizeDeclarationDetailed(args.declaration);
   const incoming = sanitizeParentOrigins(args.parentOrigins);
   const prev = s.servers.get(args.serverId);
-  // 足し込みは上限まで。超えたぶんは断る（新しいもので古い＝正規の親を追い出さない）
   const parentOrigins = [...(prev?.parentOrigins ?? [])];
   for (const o of incoming) {
-    if (parentOrigins.length >= MAX_PARENT_ORIGINS) break;
-    if (!parentOrigins.includes(o)) parentOrigins.push(o);
+    const i = parentOrigins.indexOf(o);
+    if (i !== -1) parentOrigins.splice(i, 1);
+    parentOrigins.push(o);
   }
+  while (parentOrigins.length > MAX_PARENT_ORIGINS) parentOrigins.shift();
   const label = prev?.label ?? newUniqueLabel(s);
   s.servers.set(args.serverId, { label, declaration, parentOrigins });
   save();
-  return { serverId: args.serverId, label, declaration, parentOrigins };
+  return { serverId: args.serverId, label, declaration, parentOrigins, dropped };
 }
 
 /** 乱数を回す（「画面の保存領域を消す」）。古いホストは登録から外れて 404 になる。未登録なら null */
 export function rotatePanelOrigin(serverId: string): PanelRegistration | null {
+  if (!mayWrite()) return null;
   const s = load();
   const prev = s.servers.get(serverId);
   if (!prev) return null;
@@ -189,6 +203,7 @@ export function rotatePanelOrigin(serverId: string): PanelRegistration | null {
 
 /** 孤児の掃除: 対応表のうち、今ある MCP サーバー id に無い行を外す。外した id の一覧を返す */
 export function prunePanelOrigins(liveServerIds: string[]): string[] {
+  if (!mayWrite()) return [];
   const s = load();
   const live = new Set(liveServerIds);
   const removed: string[] = [];

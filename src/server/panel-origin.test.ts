@@ -21,8 +21,13 @@ import {
   setPanelDataDir,
   setPanelServerStatus,
 } from "./services/panel-origin.js";
-import { sanitizeDeclaration, sanitizeDomainList, sanitizeDomains } from "./services/panel-domains.js";
+import { sanitizeDeclaration, sanitizeDeclarationDetailed, sanitizeDomainList, sanitizeDomains } from "./services/panel-domains.js";
 import { panelReadyIsTrusted } from "../features/mcp-apps/panel-origin-proof.js";
+
+// 画面用サーバーが使える状態で登録する（使えないと null になる）
+function register(args: Parameters<typeof registerPanelOrigin>[0]) {
+  return registerPanelOrigin(args)!;
+}
 
 const root = mkdtempSync(join(tmpdir(), "panel-origin-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -36,23 +41,46 @@ beforeEach(() => {
 describe("宣言ドメインの規則", () => {
   it("https のみ・ワイルドカードは 1 段・内向きとループバックは落とす", () => {
     const ok = ["https://api.example.com", "https://*.example.com", "https://a.b.example.com:8443"];
-    expect(sanitizeDomainList(ok, false)).toEqual(ok);
+    expect(sanitizeDomainList(ok, false, true)).toEqual(ok);
     const bad = [
       "http://example.com", "https://localhost", "https://foo.localhost", "https://*.localhost", "https://127.0.0.1", "https://[::1]",
       "https://192.168.1.1", "https://10.1.2.3", "https://0x7f.0.0.1", "https://2130706433", "https://ipc", "https://tauri", "https://ipc.localhost",
       "https://tauri.localhost", "https://*.com", "https://*.*.example.com", "https://a.example.com/path", "https://a.example.com?q=1",
       "https://user@a.example.com", "https://printer.local", "https://nas.lan", "https://127.0.0.1.nip.io", "https://foo.sslip.io", "https://x.example.com:99999", "ftp://x.example.com",
     ];
-    expect(sanitizeDomainList(bad, true)).toEqual([]);
+    expect(sanitizeDomainList(bad, true, true)).toEqual([]);
   });
 
   it("公開サフィックス直下のワイルドカードは落とす。普通のドメイン直下は通す", () => {
-    expect(sanitizeDomainList(["https://*.co.uk", "https://*.github.io", "https://*.com", "https://*.s3.amazonaws.com", "https://*.herokuapp.com"], false)).toEqual([]);
-    expect(sanitizeDomainList(["https://*.example.co.uk", "https://*.example.github.io", "https://*.example.com", "https://x.github.io"], false)).toEqual([
+    expect(sanitizeDomainList(["https://*.co.uk", "https://*.github.io", "https://*.com", "https://*.s3.amazonaws.com", "https://*.herokuapp.com"], false, true)).toEqual([]);
+    expect(sanitizeDomainList(["https://*.example.co.uk", "https://*.example.github.io", "https://*.example.com", "https://x.github.io"], false, true)).toEqual([
       "https://*.example.co.uk",
       "https://*.example.github.io",
       "https://*.example.com",
       "https://x.github.io",
+    ]);
+  });
+
+  it("旧 /mcp-app-sandbox の規則は変えない: 公開サフィックスのワイルドカードも nip.io も、移す前と同じく通る", async () => {
+    const extra = ["https://*.co.uk", "https://*.github.io", "https://127-0-0-1.nip.io", "https://foo.sslip.io", "https://x.localtest.me"];
+    expect(sanitizeDomains(extra.join(","), false)).toEqual(extra);
+    // 旧ルートの応答（CSP）にもそのまま入る
+    const res = await createApp({ mode: "node" }).request(`http://127.0.0.1:3001/mcp-app-sandbox?connect=${encodeURIComponent(extra.join(","))}&resource=${encodeURIComponent("https://*.co.uk")}`, { headers: { Host: "127.0.0.1:3001" } });
+    const csp = res.headers.get("content-security-policy") ?? "";
+    expect(csp).toContain("connect-src https://*.co.uk https://*.github.io https://127-0-0-1.nip.io https://foo.sslip.io https://x.localtest.me;");
+    expect(csp).toContain("script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: data: https://*.co.uk;");
+    expect(csp).toContain("sandbox allow-scripts allow-forms");
+    // 新しい規則では同じものが落ちる
+    expect(sanitizeDomainList(extra, false, true)).toEqual([]);
+  });
+
+  it("落とした宣言は理由つきで返る", () => {
+    const { dropped } = sanitizeDeclarationDetailed({ connectDomains: ["https://*.co.uk", "http://x.com", "https://a.nip.io", "https://ok.example.com"], resourceDomains: ["https://localhost"] });
+    expect(dropped).toEqual([
+      { value: "https://*.co.uk", reason: "public-suffix-wildcard" },
+      { value: "http://x.com", reason: "format" },
+      { value: "https://a.nip.io", reason: "loopback-dns" },
+      { value: "https://localhost", reason: "single-label" },
     ]);
   });
 
@@ -76,14 +104,14 @@ describe("登録簿", () => {
       seen.add(l);
     }
     expect(seen.size).toBe(200);
-    const reg = registerPanelOrigin({ serverId: "my-server-id", declaration: {} });
+    const reg = register({ serverId: "my-server-id", declaration: {} });
     expect(reg.label).not.toContain("my-server-id");
     expect(["ipc", "tauri", "asset"]).not.toContain(reg.label);
   });
 
   it("同じ id には同じ乱数を返し、起動をまたいで残る（ファイルから読み直す）。宣言は更新される", () => {
-    const a = registerPanelOrigin({ serverId: "s", declaration: { connectDomains: ["https://a.example.com"] } });
-    const b = registerPanelOrigin({ serverId: "s", declaration: { connectDomains: ["https://b.example.com"] } });
+    const a = register({ serverId: "s", declaration: { connectDomains: ["https://a.example.com"] } });
+    const b = register({ serverId: "s", declaration: { connectDomains: ["https://b.example.com"] } });
     expect(b.label).toBe(a.label);
     expect(b.declaration.connectDomains).toEqual(["https://b.example.com"]);
     setPanelDataDir(dir); // キャッシュを捨てて読み直す
@@ -95,8 +123,8 @@ describe("登録簿", () => {
   });
 
   it("別のサーバーは別の乱数。壊れたファイルは空から始める", () => {
-    const a = registerPanelOrigin({ serverId: "s1", declaration: {} });
-    const b = registerPanelOrigin({ serverId: "s2", declaration: {} });
+    const a = register({ serverId: "s1", declaration: {} });
+    const b = register({ serverId: "s2", declaration: {} });
     expect(a.label).not.toBe(b.label);
     const d2 = mkdtempSync(join(root, "bad-"));
     writeFileSync(join(d2, "panel-origins.json"), "{not json");
@@ -105,7 +133,7 @@ describe("登録簿", () => {
   });
 
   it("乱数を回すと古い乱数は引けない。宣言は引き継ぐ。未登録は null", () => {
-    const a = registerPanelOrigin({ serverId: "s", declaration: { resourceDomains: ["https://cdn.example.com"] } });
+    const a = register({ serverId: "s", declaration: { resourceDomains: ["https://cdn.example.com"] } });
     const r = rotatePanelOrigin("s")!;
     expect(r.label).not.toBe(a.label);
     expect(findPanelByHostname(`${a.label}.localhost`)).toBeNull();
@@ -117,8 +145,8 @@ describe("登録簿", () => {
   });
 
   it("孤児の掃除は今ある id 以外の行を外す", () => {
-    registerPanelOrigin({ serverId: "keep", declaration: {} });
-    const gone = registerPanelOrigin({ serverId: "gone", declaration: {} });
+    register({ serverId: "keep", declaration: {} });
+    const gone = register({ serverId: "gone", declaration: {} });
     expect(prunePanelOrigins(["keep"])).toEqual(["gone"]);
     expect(findPanelByHostname(`${gone.label}.localhost`)).toBeNull();
     expect(getPanelRegistration("keep")).not.toBeNull();
@@ -140,7 +168,7 @@ describe("登録簿", () => {
 describe("サーバー id が __proto__ などでも壊れない", () => {
   it("登録・引き当て・保存・読み直しができ、プロトタイプを汚さない", () => {
     for (const id of ["__proto__", "constructor", "toString", "hasOwnProperty"]) {
-      const reg = registerPanelOrigin({ serverId: id, declaration: {} });
+      const reg = register({ serverId: id, declaration: {} });
       expect(getPanelRegistration(id)?.label).toBe(reg.label);
       expect(issuePanelNonce(id)).not.toBeNull();
     }
@@ -155,14 +183,48 @@ describe("サーバー id が __proto__ などでも壊れない", () => {
 });
 
 describe("親のオリジンの足し込み", () => {
-  it("上限を超えたら新しいものを断り、古い（正規の）親を追い出さない", () => {
+  it("上限は 16。超えたら最後に使ったのが古いものから落とし、使い続けている親は残る", () => {
     const first = "http://localhost:5174";
-    registerPanelOrigin({ serverId: "s", declaration: {}, parentOrigins: [first] });
-    for (let i = 0; i < 20; i++) registerPanelOrigin({ serverId: "s", declaration: {}, parentOrigins: [`http://localhost:${6000 + i}`] });
+    register({ serverId: "s", declaration: {}, parentOrigins: [first] });
+    for (let i = 0; i < 20; i++) {
+      register({ serverId: "s", declaration: {}, parentOrigins: [`http://localhost:${6000 + i}`] });
+      // 正規の親は登録のたびに使われる（時刻が更新される）
+      register({ serverId: "s", declaration: {}, parentOrigins: [first] });
+    }
     const o = getPanelRegistration("s")!.parentOrigins;
-    expect(o).toHaveLength(8);
-    expect(o[0]).toBe(first);
-    expect(o).not.toContain("http://localhost:6019");
+    expect(o).toHaveLength(16);
+    expect(o).toContain(first);
+    expect(o).toContain("http://localhost:6019");
+    expect(o).not.toContain("http://localhost:6000");
+  });
+
+  it("使われていない親は古い順に落ちる", () => {
+    for (let i = 0; i < 17; i++) register({ serverId: "s", declaration: {}, parentOrigins: [`http://localhost:${7000 + i}`] });
+    const o = getPanelRegistration("s")!.parentOrigins;
+    expect(o).toHaveLength(16);
+    expect(o[0]).toBe("http://localhost:7001");
+  });
+
+  it("画面用のポートを持たないプロセス（unavailable）は登録簿を書かない・登録を受けない", async () => {
+    register({ serverId: "keep", declaration: {} });
+    const file = join(dir, "panel-origins.json");
+    const before = readFileSync(file, "utf8");
+    setPanelServerStatus({ available: false, port: null, reason: "EADDRINUSE" });
+    expect(registerPanelOrigin({ serverId: "new", declaration: {} })).toBeNull();
+    expect(rotatePanelOrigin("keep")).toBeNull();
+    expect(prunePanelOrigins([])).toEqual([]);
+    expect(readFileSync(file, "utf8")).toBe(before);
+    // API も同じ（書かない）
+    const app = createApp({ mode: "node" });
+    for (const path of ["register", "rotate", "prune", "nonce"]) {
+      const res = await app.request(`http://127.0.0.1:3001/api/mcp-apps/panel-origin/${path}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Host: "127.0.0.1:3001" },
+        body: JSON.stringify({ serverId: "keep", declaration: {}, serverIds: [], all: true }),
+      });
+      expect(await res.json(), path).toEqual({ available: false });
+    }
+    expect(readFileSync(file, "utf8")).toBe(before);
   });
 });
 
@@ -178,7 +240,7 @@ describe("resolvePanelPort", () => {
 
 describe("HMAC（親との相互確認）", () => {
   it("nonce は一回限り。違う proof は不一致。別のホスト向けの proof は流用できない", () => {
-    registerPanelOrigin({ serverId: "s", declaration: {} });
+    register({ serverId: "s", declaration: {} });
     const n = issuePanelNonce("s")!;
     expect(panelProofMatches(n.proof, computePanelProof(n.nonce, n.hostname))).toBe(true);
     expect(panelProofMatches("x".repeat(n.proof.length), n.proof)).toBe(false);
@@ -196,7 +258,7 @@ describe("HMAC（親との相互確認）", () => {
   });
 
   it("期限切れは使えない。未登録のサーバーには出さない。乱数を回すと未使用の nonce は失効", () => {
-    registerPanelOrigin({ serverId: "s", declaration: {} });
+    register({ serverId: "s", declaration: {} });
     const t0 = 1_000_000;
     const n = issuePanelNonce("s", t0)!;
     expect(consumePanelNonce(n.nonce, n.hostname, t0 + 61_000)).toBeNull();
@@ -238,6 +300,7 @@ describe("管理 API（/api/mcp-apps/panel-origin）", () => {
     expect(r1.origin).toMatch(/^http:\/\/[a-z2-7]{32}\.localhost:29517$/);
     expect(r1.origin).not.toContain("srv");
     expect(r1.declaration.connectDomains).toEqual(["https://a.example.com"]);
+    expect(r1.droppedDomains).toEqual([{ value: "https://localhost", reason: "single-label" }]);
     const r2 = await (await post("/register", { serverId: "srv", declaration: {} }, "tauri://localhost")).json();
     expect(r2.origin).toBe(r1.origin);
     expect(getPanelRegistration("srv")?.parentOrigins).toEqual(["http://localhost:5174"]);
@@ -270,14 +333,14 @@ describe("管理 API（/api/mcp-apps/panel-origin）", () => {
     expect((await post("/register", { serverId: "x".repeat(300) })).status).toBe(400);
     expect((await post("/prune", { serverIds: "a" })).status).toBe(400);
     // 空の一覧では全消しにならない。明示の all: true のときだけ
-    registerPanelOrigin({ serverId: "keepme", declaration: {} });
+    register({ serverId: "keepme", declaration: {} });
     expect((await post("/prune", { serverIds: [] })).status).toBe(400);
     expect(getPanelRegistration("keepme")).not.toBeNull();
     expect(await (await post("/prune", { serverIds: [], all: true })).json()).toEqual({ removed: 1 });
   });
 
   it("画面のオリジン・他のサイト・Origin: null からの書き込みは 403（登録も回すのも）", async () => {
-    registerPanelOrigin({ serverId: "srv", declaration: {} });
+    register({ serverId: "srv", declaration: {} });
     const before = getPanelRegistration("srv")!.label;
     for (const origin of ["http://abcdefabcdefabcdefabcdefabcdefab.localhost:29517", "https://evil.example", "null"]) {
       for (const path of ["/register", "/nonce", "/rotate", "/prune"]) {
