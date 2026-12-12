@@ -7205,6 +7205,16 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   check below. The
   HTML is returned as a JSON string, never as a document, so the API's own
   rule ("the API never serves attacker content as a document") still holds.
+- Right after the desktop app starts, the note that was open is drawn before
+  the backend (sidecar) is up, and both the resource route above and the
+  isolated sandbox page are served by it. So on the desktop the panel waits
+  for the sidecar status to leave `idle` / `starting` before fetching the
+  resource or showing the frame (the same for a custom-HTML block), and when
+  the sidecar then becomes `ready` it fetches again a resource that could not
+  be reached, or rebuilds a frame whose sandbox page never reported ready
+  (once each; a `failed` sidecar keeps the "can't connect" notice). On the
+  web there is no sidecar, so an unreachable resource is retried only a few
+  times (1, 2, 4, 8 s). The decision is `features/mcp-apps/backend-wait.ts`.
 - `POST /api/mcp-apps/tools { server }` lists the tools a user can draw from a
   note: those of that server whose definition has a `ui://` `_meta.ui.resourceUri`
   and whose `visibility` is omitted or includes `"app"` (model-only tools and tools

@@ -24,6 +24,9 @@ type Story = StoryObj;
 /** リソースを取っているあいだ */
 export const Loading: Story = { render: () => <McpAppPanelLoading /> };
 
+/** デスクトップ版の起動直後。バックエンド（sidecar）が動き出すのを待っている */
+export const WaitingBackend: Story = { render: () => <McpAppPanelLoading waiting /> };
+
 /** 枠を開けない環境（canShowAppPanels が false。v0.201.x までの Windows のデスクトップ版） */
 export const UnsupportedPlatform: Story = {
   render: () => <McpAppPanelNotice reason="unsupported-platform" server="chart-server" />,
