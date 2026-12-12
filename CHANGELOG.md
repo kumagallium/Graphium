@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.219.2](https://github.com/kumagallium/Graphium/compare/v0.219.1...v0.219.2) - 2026-12-12
+
+- [fix] Ask once per panel when a panel-only tool rereads the same URL by @kumagallium in https://github.com/kumagallium/Graphium/pull/2293
+- [fix] Let panels submit forms in-page and copy to the clipboard by @kumagallium in https://github.com/kumagallium/Graphium/pull/2295
+- [feat] Let a panel's repeated calls skip approval while it stays open by @kumagallium in https://github.com/kumagallium/Graphium/pull/2296
+- [feat] Let panels read their own server's resources, with a per-panel check by @kumagallium in https://github.com/kumagallium/Graphium/pull/2297
+- [feat] Resizable panel height and multi-line tool inputs by @kumagallium in https://github.com/kumagallium/Graphium/pull/2298
+
 ## [v0.219.1](https://github.com/kumagallium/Graphium/compare/v0.219.0...v0.219.1) - 2026-12-11
 
 - [docs] Python block in the manual, and archive figures a re-run leaves unused by @kumagallium in https://github.com/kumagallium/Graphium/pull/2291
