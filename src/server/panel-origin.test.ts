@@ -46,6 +46,16 @@ describe("宣言ドメインの規則", () => {
     expect(sanitizeDomainList(bad, true)).toEqual([]);
   });
 
+  it("公開サフィックス直下のワイルドカードは落とす。普通のドメイン直下は通す", () => {
+    expect(sanitizeDomainList(["https://*.co.uk", "https://*.github.io", "https://*.com", "https://*.s3.amazonaws.com", "https://*.herokuapp.com"], false)).toEqual([]);
+    expect(sanitizeDomainList(["https://*.example.co.uk", "https://*.example.github.io", "https://*.example.com", "https://x.github.io"], false)).toEqual([
+      "https://*.example.co.uk",
+      "https://*.example.github.io",
+      "https://*.example.com",
+      "https://x.github.io",
+    ]);
+  });
+
   it("wss は connect だけ。重複は 1 つ、20 件まで、文字列以外は捨てる", () => {
     expect(sanitizeDomainList(["wss://ws.example.com"], true)).toEqual(["wss://ws.example.com"]);
     expect(sanitizeDomainList(["wss://ws.example.com"], false)).toEqual([]);
@@ -118,10 +128,41 @@ describe("登録簿", () => {
   });
 
   it("親のオリジンは http(s) のオリジンの形だけ（画面のオリジン自身・パス・ワイルドカードは捨てる）", () => {
+    // 末尾のドットつきの *.localhost も捨てる
+    expect(sanitizeParentOrigins(["http://evil.localhost.", "http://evil.localhost.:29517"])).toEqual([]);
     expect(sanitizeParentOrigins(["http://localhost:5174", "https://app.example.com", "http://abc.localhost:29517", "https://x.com/path", "null", "*", 5])).toEqual([
       "http://localhost:5174",
       "https://app.example.com",
     ]);
+  });
+});
+
+describe("サーバー id が __proto__ などでも壊れない", () => {
+  it("登録・引き当て・保存・読み直しができ、プロトタイプを汚さない", () => {
+    for (const id of ["__proto__", "constructor", "toString", "hasOwnProperty"]) {
+      const reg = registerPanelOrigin({ serverId: id, declaration: {} });
+      expect(getPanelRegistration(id)?.label).toBe(reg.label);
+      expect(issuePanelNonce(id)).not.toBeNull();
+    }
+    expect(({} as Record<string, unknown>).label).toBeUndefined();
+    expect(getPanelRegistration("valueOf")).toBeNull();
+    expect(rotatePanelOrigin("valueOf")).toBeNull();
+    setPanelDataDir(dir);
+    expect(getPanelRegistration("__proto__")).not.toBeNull();
+    expect(getPanelRegistration("toString")).not.toBeNull();
+    expect(prunePanelOrigins(["constructor"]).sort()).toEqual(["__proto__", "hasOwnProperty", "toString"]);
+  });
+});
+
+describe("親のオリジンの足し込み", () => {
+  it("上限を超えたら新しいものを断り、古い（正規の）親を追い出さない", () => {
+    const first = "http://localhost:5174";
+    registerPanelOrigin({ serverId: "s", declaration: {}, parentOrigins: [first] });
+    for (let i = 0; i < 20; i++) registerPanelOrigin({ serverId: "s", declaration: {}, parentOrigins: [`http://localhost:${6000 + i}`] });
+    const o = getPanelRegistration("s")!.parentOrigins;
+    expect(o).toHaveLength(8);
+    expect(o[0]).toBe(first);
+    expect(o).not.toContain("http://localhost:6019");
   });
 });
 
@@ -142,6 +183,8 @@ describe("HMAC（親との相互確認）", () => {
     expect(panelProofMatches(n.proof, computePanelProof(n.nonce, n.hostname))).toBe(true);
     expect(panelProofMatches("x".repeat(n.proof.length), n.proof)).toBe(false);
     expect(panelProofMatches(undefined, n.proof)).toBe(false);
+    // 文字数は同じでバイト長が違う値でも例外にせず false
+    expect(panelProofMatches("é".repeat(n.proof.length), n.proof)).toBe(false);
     expect(panelProofMatches("", n.proof)).toBe(false);
     expect(computePanelProof(n.nonce, "other.localhost")).not.toBe(n.proof);
     // 別のホストでは使い切れない（使い切りにもならず、その場で失効する）
@@ -190,7 +233,7 @@ describe("管理 API（/api/mcp-apps/panel-origin）", () => {
     });
 
   it("登録: サーバー id と宣言から乱数ホストの URL を返す。同じ id なら同じ URL", async () => {
-    const r1 = await (await post("/register", { serverId: "srv", declaration: { connectDomains: ["https://a.example.com", "https://localhost"] }, parentOrigin: "http://localhost:5174" }, "tauri://localhost")).json();
+    const r1 = await (await post("/register", { serverId: "srv", declaration: { connectDomains: ["https://a.example.com", "https://localhost"] }, parentOrigin: "http://localhost:5174" }, "http://localhost:5174")).json();
     expect(r1.available).toBe(true);
     expect(r1.origin).toMatch(/^http:\/\/[a-z2-7]{32}\.localhost:29517$/);
     expect(r1.origin).not.toContain("srv");
@@ -198,6 +241,19 @@ describe("管理 API（/api/mcp-apps/panel-origin）", () => {
     const r2 = await (await post("/register", { serverId: "srv", declaration: {} }, "tauri://localhost")).json();
     expect(r2.origin).toBe(r1.origin);
     expect(getPanelRegistration("srv")?.parentOrigins).toEqual(["http://localhost:5174"]);
+  });
+
+  it("親のオリジンの申告は Origin と矛盾しないものだけ受ける（dev の proxy は Origin を本体の host に書き換える）", async () => {
+    const reg = (origin: string | undefined, claim: string) =>
+      post("/register", { serverId: "p", declaration: {}, parentOrigin: claim }, origin);
+    expect((await reg("https://evil.example", "https://victim.example")).status).toBe(403);
+    // 許可された Origin でも、別のオリジンを親だと申告しても受けない
+    await reg("tauri://localhost", "https://victim.example");
+    expect(getPanelRegistration("p")?.parentOrigins).toEqual([]);
+    await reg("http://localhost:5174", "http://localhost:5174");
+    await reg("http://127.0.0.1:3001", "http://localhost:5971"); // proxy で書き換わった Origin（Host と同じ）
+    await reg(undefined, "http://localhost:5972"); // ブラウザ以外
+    expect(getPanelRegistration("p")?.parentOrigins).toEqual(["http://localhost:5174", "http://localhost:5971", "http://localhost:5972"]);
   });
 
   it("画面用サーバーが使えないときは登録せず available:false", async () => {
@@ -213,6 +269,11 @@ describe("管理 API（/api/mcp-apps/panel-origin）", () => {
     expect((await post("/register", { serverId: "" })).status).toBe(400);
     expect((await post("/register", { serverId: "x".repeat(300) })).status).toBe(400);
     expect((await post("/prune", { serverIds: "a" })).status).toBe(400);
+    // 空の一覧では全消しにならない。明示の all: true のときだけ
+    registerPanelOrigin({ serverId: "keepme", declaration: {} });
+    expect((await post("/prune", { serverIds: [] })).status).toBe(400);
+    expect(getPanelRegistration("keepme")).not.toBeNull();
+    expect(await (await post("/prune", { serverIds: [], all: true })).json()).toEqual({ removed: 1 });
   });
 
   it("画面のオリジン・他のサイト・Origin: null からの書き込みは 403（登録も回すのも）", async () => {

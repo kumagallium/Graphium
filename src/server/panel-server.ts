@@ -15,10 +15,12 @@
 // Hono ではなく node:http を直に使う。複数の Host ヘッダー（rawHeaders）と絶対形式のリクエスト行は
 // Request に変換されると見えなくなるため。
 
-import { createServer, type IncomingHttpHeaders, type Server } from "node:http";
+import { randomBytes } from "node:crypto";
+import { createServer, get as httpGet, type IncomingHttpHeaders, type Server } from "node:http";
 import { buildSandboxPage } from "./routes/mcp-app-sandbox.js";
 import {
   TAURI_PARENT_ORIGINS,
+  computePanelProof,
   consumePanelNonce,
   findPanelByHostname,
   getPanelServerStatus,
@@ -42,8 +44,8 @@ export function normalizePanelHost(raw: string | undefined, port: number): strin
   const m = /^([a-z0-9.-]+):(\d{1,5})$/i.exec(raw.trim());
   if (!m) return null;
   if (Number(m[2]) !== port) return null;
-  // 末尾のドット（FQDN 表記）は 1 つだけ外す。空ラベルが残る形は通さない
-  const name = m[1].toLowerCase().replace(/\.$/, "");
+  // 末尾のドット（FQDN 表記）は正規化で外さず、通さない（登録した名前と文字列として完全一致させる）
+  const name = m[1].toLowerCase();
   if (name === "" || name.endsWith(".") || name.includes("..")) return null;
   return name;
 }
@@ -149,10 +151,20 @@ export function handlePanelRequest(req: PanelRequest, port: number): PanelRespon
   };
 }
 
-function toServer(port: number): Server {
-  return createServer((req, res) => {
+// 起動直後の自己プローブ用の印。自分だけが知る乱数で、確認後は無効にする（外から推測できない）
+let probeToken: string | null = null;
+const PROBE_PREFIX = "/.graphium-panel-probe/";
+
+function toServer(port: number, log: (msg: string) => void): Server {
+  const server = createServer((req, res) => {
     let out: PanelResponse;
     try {
+      if (probeToken && req.method === "GET" && req.url === `${PROBE_PREFIX}${probeToken}`) {
+        out = plain(200, computePanelProof(probeToken, "probe"));
+        res.writeHead(out.status, out.headers);
+        res.end(out.body);
+        return;
+      }
       out = handlePanelRequest(
         { method: req.method ?? "GET", target: req.url ?? "", headers: req.headers, rawHeaders: req.rawHeaders },
         port,
@@ -163,7 +175,43 @@ function toServer(port: number): Server {
     res.writeHead(out.status, out.headers);
     res.end(req.method === "HEAD" ? undefined : out.body);
   });
+  // listen 後の error（接続まわり）でプロセスを落とさない。ログだけ残す
+  server.on("error", (e) => log(`panel server error: ${(e as NodeJS.ErrnoException).code ?? e.message}`));
+  server.on("clientError", (_e, socket) => {
+    if (socket.writable) socket.end("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
+    else socket.destroy();
+  });
+  return server;
 }
+
+/** 自分の口に自分で繋ぎ、自分の印が返るか確かめる。別のプログラムが同じ口を取っていれば返らない */
+function probeOne(host: string, port: number, token: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const expected = computePanelProof(token, "probe");
+    const req = httpGet({ host, port, path: `${PROBE_PREFIX}${token}`, timeout: 2000, headers: { Host: `probe.localhost:${port}` } }, (res) => {
+      let body = "";
+      res.setEncoding("utf8");
+      res.on("data", (d: string) => (body += d));
+      res.on("end", () => resolve(res.statusCode === 200 && body === expected));
+      res.on("error", () => resolve(false));
+    });
+    req.on("timeout", () => req.destroy());
+    req.on("error", () => resolve(false));
+  });
+}
+
+export async function probePanelServer(port: number, hosts: string[]): Promise<boolean> {
+  probeToken = randomBytes(24).toString("base64url");
+  try {
+    const results = await Promise.all(hosts.map((h) => probeOne(h, port, probeToken as string)));
+    return results.every(Boolean);
+  } finally {
+    probeToken = null;
+  }
+}
+
+// IPv6 が無いだけのときの失敗。これ以外（使用中・権限など）は「使えない」に倒す
+const NO_IPV6_CODES = new Set(["EADDRNOTAVAIL", "EAFNOSUPPORT"]);
 
 function listenOn(server: Server, port: number, host: string): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -190,28 +238,36 @@ export async function startPanelServer(
     log("panel server disabled (PANEL_PORT)");
     return async () => {};
   }
-  const v4 = toServer(port);
+  const close = (s: Server) => new Promise<void>((r) => s.close(() => r()));
+  const fail = async (reason: string, ...servers: Server[]) => {
+    for (const s of servers) if (s.listening) await close(s);
+    setPanelServerStatus({ available: false, port: null, reason });
+    log(`panel server unavailable on ${port}: ${reason}`);
+    return async () => {};
+  };
+  const v4 = toServer(port, log);
   try {
     await listenOn(v4, port, "127.0.0.1");
   } catch (e) {
-    const code = (e as NodeJS.ErrnoException).code ?? "error";
-    setPanelServerStatus({ available: false, port: null, reason: code });
-    log(`panel server unavailable on ${port}: ${code}`);
-    return async () => {};
+    return fail((e as NodeJS.ErrnoException).code ?? "error", v4);
   }
-  // *.localhost は ::1 へ解決される環境がある。取れなくても v4 だけで続ける
-  // （::1 側を別のプログラムに取られていても、Host と HMAC の確認で見分けられる）
-  const v6 = toServer(port);
+  // *.localhost は ::1 へ解決される環境がある。IPv6 が無い（EADDRNOTAVAIL・EAFNOSUPPORT）ときだけ v4 だけで続ける。
+  // 使用中（別のプログラムが ::1 を取っている）・権限不足などは、中継・横取りを疑って「使えない」に倒す
+  const v6 = toServer(port, log);
   let v6Up = false;
   try {
     await listenOn(v6, port, "::1");
     v6Up = true;
-  } catch {
-    // IPv6 が無い・取られている
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code ?? "error";
+    if (!NO_IPV6_CODES.has(code)) return fail(code, v4, v6);
+  }
+  // 自己プローブ: 繋いだ先が本当に自分か。Windows で後から同じ口を奪えるかは未確認（起動時の確認だけ）
+  if (!(await probePanelServer(port, v6Up ? ["127.0.0.1", "::1"] : ["127.0.0.1"]))) {
+    return fail("probe-failed", v4, v6);
   }
   setPanelServerStatus({ available: true, port });
   log(`panel server listening on 127.0.0.1:${port}${v6Up ? " and [::1]" : ""}`);
-  const close = (s: Server) => new Promise<void>((r) => s.close(() => r()));
   return async () => {
     setPanelServerStatus({ available: false, port: null, reason: "closed" });
     await close(v4);

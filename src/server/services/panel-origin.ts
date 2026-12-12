@@ -34,7 +34,8 @@ const NONCE_MAX_PENDING = 256;
 const FILE_VERSION = 1;
 
 type Entry = { label: string; declaration: PanelDeclaration; parentOrigins: string[] };
-type Store = { version: number; servers: Record<string, Entry> };
+// サーバー id はユーザー由来の文字列。普通のオブジェクトのキーにすると __proto__ などが効くので Map で持つ
+type Store = { version: number; servers: Map<string, Entry> };
 
 let dataDir: string | undefined;
 let store: Store | undefined;
@@ -50,7 +51,7 @@ function filePath(): string {
 }
 
 function emptyStore(): Store {
-  return { version: FILE_VERSION, servers: {} };
+  return { version: FILE_VERSION, servers: new Map() };
 }
 
 function isLabel(v: unknown): v is string {
@@ -63,17 +64,17 @@ function load(): Store {
   const out = emptyStore();
   try {
     if (existsSync(path)) {
-      const raw = JSON.parse(readFileSync(path, "utf8")) as Partial<Store>;
+      const raw = JSON.parse(readFileSync(path, "utf8")) as { servers?: Record<string, Partial<Entry>> };
       const seen = new Set<string>();
       for (const [id, v] of Object.entries(raw.servers ?? {})) {
         // 壊れた行・重複した乱数は捨てる（乱数が 2 つの鍵で共有されないことを守る）
         if (!v || !isLabel(v.label) || seen.has(v.label) || id.length > MAX_SERVER_ID_CHARS) continue;
         seen.add(v.label);
-        out.servers[id] = {
+        out.servers.set(id, {
           label: v.label,
           declaration: sanitizeDeclaration(v.declaration),
           parentOrigins: sanitizeParentOrigins(v.parentOrigins),
-        };
+        });
       }
     }
   } catch {
@@ -88,7 +89,9 @@ function save(): void {
   const dir = dirname(path);
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true, mode: 0o700 });
   const tmp = `${path}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify(load()), { encoding: "utf8", mode: 0o600 });
+  const st = load();
+  // Object.fromEntries は __proto__ も普通の自前のキーとして作る
+  writeFileSync(tmp, JSON.stringify({ version: st.version, servers: Object.fromEntries(st.servers) }), { encoding: "utf8", mode: 0o600 });
   renameSync(tmp, path);
   try {
     chmodSync(path, 0o600);
@@ -116,7 +119,7 @@ export function generatePanelLabel(): string {
 }
 
 function newUniqueLabel(s: Store): string {
-  const used = new Set(Object.values(s.servers).map((e) => e.label));
+  const used = new Set([...s.servers.values()].map((e) => e.label));
   for (;;) {
     const label = generatePanelLabel();
     if (!used.has(label) && isLabel(label)) return label;
@@ -133,7 +136,9 @@ export function sanitizeParentOrigins(raw: unknown): string[] {
       const u = new URL(v);
       if ((u.protocol !== "http:" && u.protocol !== "https:") || u.origin !== v) continue;
       // 画面のオリジン自身（*.localhost）は親にしない
-      if (u.hostname.endsWith(".localhost") && u.hostname !== "localhost") continue;
+      // 末尾のドット（http://evil.localhost.）も同じ名前なので外してから見る
+      const hn = u.hostname.replace(/\.$/, "");
+      if (hn.endsWith(".localhost") && hn !== "localhost") continue;
       if (!out.includes(v)) out.push(v);
     } catch {
       // URL にならないものは捨てる
@@ -156,10 +161,15 @@ export function registerPanelOrigin(args: { serverId: string; declaration: unkno
   const s = load();
   const declaration = sanitizeDeclaration(args.declaration);
   const incoming = sanitizeParentOrigins(args.parentOrigins);
-  const prev = s.servers[args.serverId];
-  const parentOrigins = [...new Set([...(prev?.parentOrigins ?? []), ...incoming])].slice(-MAX_PARENT_ORIGINS);
+  const prev = s.servers.get(args.serverId);
+  // 足し込みは上限まで。超えたぶんは断る（新しいもので古い＝正規の親を追い出さない）
+  const parentOrigins = [...(prev?.parentOrigins ?? [])];
+  for (const o of incoming) {
+    if (parentOrigins.length >= MAX_PARENT_ORIGINS) break;
+    if (!parentOrigins.includes(o)) parentOrigins.push(o);
+  }
   const label = prev?.label ?? newUniqueLabel(s);
-  s.servers[args.serverId] = { label, declaration, parentOrigins };
+  s.servers.set(args.serverId, { label, declaration, parentOrigins });
   save();
   return { serverId: args.serverId, label, declaration, parentOrigins };
 }
@@ -167,10 +177,10 @@ export function registerPanelOrigin(args: { serverId: string; declaration: unkno
 /** 乱数を回す（「画面の保存領域を消す」）。古いホストは登録から外れて 404 になる。未登録なら null */
 export function rotatePanelOrigin(serverId: string): PanelRegistration | null {
   const s = load();
-  const prev = s.servers[serverId];
+  const prev = s.servers.get(serverId);
   if (!prev) return null;
   const label = newUniqueLabel(s);
-  s.servers[serverId] = { ...prev, label };
+  s.servers.set(serverId, { ...prev, label });
   save();
   // 回したことで古い乱数向けの未使用 nonce は意味を失う
   dropNoncesFor(`${prev.label}.localhost`);
@@ -182,10 +192,10 @@ export function prunePanelOrigins(liveServerIds: string[]): string[] {
   const s = load();
   const live = new Set(liveServerIds);
   const removed: string[] = [];
-  for (const id of Object.keys(s.servers)) {
+  for (const [id, e] of [...s.servers]) {
     if (live.has(id)) continue;
-    dropNoncesFor(`${s.servers[id].label}.localhost`);
-    delete s.servers[id];
+    dropNoncesFor(`${e.label}.localhost`);
+    s.servers.delete(id);
     removed.push(id);
   }
   if (removed.length > 0) save();
@@ -193,7 +203,7 @@ export function prunePanelOrigins(liveServerIds: string[]): string[] {
 }
 
 export function getPanelRegistration(serverId: string): PanelRegistration | null {
-  const e = load().servers[serverId];
+  const e = load().servers.get(serverId);
   return e ? { serverId, ...e } : null;
 }
 
@@ -201,7 +211,7 @@ export function getPanelRegistration(serverId: string): PanelRegistration | null
 export function findPanelByHostname(hostname: string): PanelRegistration | null {
   const m = /^([a-z2-7]+)\.localhost$/.exec(hostname);
   if (!m) return null;
-  for (const [serverId, e] of Object.entries(load().servers)) {
+  for (const [serverId, e] of load().servers) {
     if (e.label === m[1]) return { serverId, ...e };
   }
   return null;
@@ -227,8 +237,12 @@ export function computePanelProof(nonce: string, hostname: string): string {
 
 /** 期待値と受け取った値の一致を定数時間で見る（違う長さ・未指定は false） */
 export function panelProofMatches(given: unknown, expected: string): boolean {
-  if (typeof given !== "string" || given.length !== expected.length) return false;
-  return timingSafeEqual(Buffer.from(given, "utf8"), Buffer.from(expected, "utf8"));
+  if (typeof given !== "string") return false;
+  // バイト長で見る（文字数が同じでもバイト長が違うと timingSafeEqual は例外を投げる）
+  const a = Buffer.from(given, "utf8");
+  const b = Buffer.from(expected, "utf8");
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
 }
 
 const pending = new Map<string, { hostname: string; expires: number }>();
@@ -249,7 +263,7 @@ function sweepNonces(now: number): void {
 
 /** 一回限りの nonce と、期待する proof を出す（親が認証済みの API で受け取る）。未登録なら null */
 export function issuePanelNonce(serverId: string, now = Date.now()): { nonce: string; proof: string; hostname: string } | null {
-  const e = load().servers[serverId];
+  const e = load().servers.get(serverId);
   if (!e) return null;
   const hostname = `${e.label}.localhost`;
   sweepNonces(now);

@@ -8,6 +8,8 @@
 //     ipc / tauri（Tauri の予約名。単一ラベルなので落ちる）・内向きの名前になりやすい接尾辞・
 //     ループバックへ解決する公開の名前（nip.io など）
 
+import { parse as parseTld } from "tldts";
+
 export const MAX_DOMAINS = 20;
 
 // https://host[:port] / https://*.host[:port]（connect は wss://host[:port] も）。パスやクエリは許さない
@@ -36,6 +38,12 @@ export function isAllowedHost(hostWithWildcard: string): boolean {
   if (labels.some((l) => /^0x/i.test(l)) || labels.every((l) => /^\d+$/.test(l))) return false;
   if (host === "localhost" || INTERNAL_SUFFIXES.some((suf) => host.endsWith(suf))) return false;
   if (LOOPBACK_RESOLVING_DOMAINS.some((d) => host === d || host.endsWith(`.${d}`))) return false;
+  // 公開サフィックス直下のワイルドカード（*.co.uk・*.github.io など）は、無関係な他人の全サイトを許すので落とす。
+  // 公開サフィックス自体（登録可能なドメインを持たない名前）が "*." の後ろに来る形。企業・個人のドメイン直下は通す
+  if (wildcard) {
+    const t = parseTld(host, { allowPrivateDomains: true });
+    if (t.domain === null) return false;
+  }
   return true;
 }
 

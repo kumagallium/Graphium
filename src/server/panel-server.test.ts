@@ -7,7 +7,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildPanelCsp, handlePanelRequest, normalizePanelHost, startPanelServer, type PanelRequest } from "./panel-server.js";
+import { createServer } from "node:http";
+import { buildPanelCsp, handlePanelRequest, normalizePanelHost, probePanelServer, startPanelServer, type PanelRequest } from "./panel-server.js";
 import {
   getPanelServerStatus,
   issuePanelNonce,
@@ -42,7 +43,9 @@ function setup(decl: unknown = { connectDomains: ["https://api.example.com"], re
 
 describe("normalizePanelHost", () => {
   it("小文字・末尾のドット・ポートを正規化し、ポートの不一致は断る", () => {
-    expect(normalizePanelHost(`ABC.Localhost.:${PORT}`, PORT)).toBe("abc.localhost");
+    expect(normalizePanelHost(`ABC.Localhost:${PORT}`, PORT)).toBe("abc.localhost");
+    // 末尾のドットは外さず断る（別の名前として 404 にする）
+    expect(normalizePanelHost(`abc.localhost.:${PORT}`, PORT)).toBeNull();
     expect(normalizePanelHost("abc.localhost", PORT)).toBeNull();
     expect(normalizePanelHost(`abc.localhost:${PORT + 1}`, PORT)).toBeNull();
     expect(normalizePanelHost(`abc.localhost..:${PORT}`, PORT)).toBeNull();
@@ -52,9 +55,10 @@ describe("normalizePanelHost", () => {
 });
 
 describe("Host の振り分け", () => {
-  it("登録した乱数ホストの完全一致だけに隔離ページを返す（大文字・末尾のドットも同じ Host）", () => {
+  it("登録した乱数ホストの完全一致だけに隔離ページを返す（大文字は同じ Host、末尾のドットは 404）", () => {
     const { host, n } = setup();
-    const res = handlePanelRequest(req({ host: host.toUpperCase().replace(":", ".:"), target: `/?n=${n.nonce}` }), PORT);
+    expect(handlePanelRequest(req({ host: host.replace(":", ".:"), target: `/?n=${n.nonce}` }), PORT).status).toBe(404);
+    const res = handlePanelRequest(req({ host: host.toUpperCase(), target: `/?n=${n.nonce}` }), PORT);
     expect(res.status).toBe(200);
     expect(res.headers["Content-Type"]).toMatch(/^text\/html/);
     expect(res.body).toContain("graphium:mcp-sandbox-ready");
@@ -240,6 +244,39 @@ describe("実際の待ち受け", () => {
       await close();
     }
     expect(getPanelServerStatus().available).toBe(false);
+  });
+
+  it("::1 を別のプログラムに取られていたら（EADDRINUSE）使えない状態に倒し、127.0.0.1 も閉じる", async () => {
+    const squat = createServer((_q, r) => r.end("squat"));
+    const up = await new Promise<boolean>((res) => {
+      squat.once("error", () => res(false));
+      squat.listen({ port: 29633, host: "::1" }, () => res(true));
+    });
+    if (!up) return; // IPv6 の無い環境では試せない
+    try {
+      const close = await startPanelServer("29633");
+      expect(getPanelServerStatus()).toMatchObject({ available: false, reason: "EADDRINUSE" });
+      await close();
+      // 127.0.0.1 側は閉じている
+      const free = await new Promise<boolean>((res) => {
+        const t = createServer();
+        t.once("error", () => res(false));
+        t.listen({ port: 29633, host: "127.0.0.1" }, () => t.close(() => res(true)));
+      });
+      expect(free).toBe(true);
+    } finally {
+      await new Promise((r) => squat.close(r));
+    }
+  });
+
+  it("自己プローブ: 自分の印を返さない相手（口を取った別のプログラム）には false", async () => {
+    const squat = createServer((_q, r) => r.end("hello"));
+    await new Promise<void>((r) => squat.listen({ port: 29634, host: "127.0.0.1" }, r));
+    try {
+      expect(await probePanelServer(29634, ["127.0.0.1"])).toBe(false);
+    } finally {
+      await new Promise((r) => squat.close(r));
+    }
   });
 
   it("ポートが取れなければ例外にせず「使えない」を返す。PANEL_PORT=0 も使えない", async () => {
