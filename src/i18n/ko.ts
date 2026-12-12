@@ -1882,6 +1882,7 @@ export const ko: Record<string, string> = {
   "aiChat.pageScope": "페이지 전체",
   // MCP Apps 패널 (외부 MCP 서버의 도구가 내는 화면)
   "mcpApp.loading": "화면을 불러오는 중...",
+  "mcpApp.waitingBackend": "백엔드가 시작되기를 기다리는 중...",
   "mcpApp.frameTitle": "{tool} 화면",
   "mcpApp.unsupportedPlatform": "이 도구에는 화면이 있지만 이 앱에서는 표시할 수 없습니다. 위의 텍스트 답변은 그대로 보실 수 있습니다.",
   "mcpApp.omitted": "이 도구에는 화면이 있지만 결과가 커서 여기에는 표시하지 않습니다.",

@@ -26,6 +26,9 @@ import {
 } from "../ai-assistant/api";
 import { getEnabledMcpServers } from "../settings/store";
 import { openExternalUrl } from "../../lib/external-link";
+import { isTauri } from "../../lib/platform";
+import { getSidecarState, subscribeSidecarState, type SidecarStatus } from "../../lib/sidecar";
+import { decideBackendAction, webRetryDelayMs } from "./backend-wait";
 import { getLocale, t as translate, useT } from "../../i18n";
 import type { ChatAppPanel } from "../../lib/document-types";
 import {
@@ -148,12 +151,12 @@ export function McpAppPanelDroppedNote({ dropped }: { dropped: DroppedDomain[] }
 }
 
 /** 読み込み中の 1 行（ストーリーからも使う） */
-export function McpAppPanelLoading() {
+export function McpAppPanelLoading({ waiting = false }: { waiting?: boolean } = {}) {
   const t = useT();
   return (
     <div className="mt-1 w-full max-w-[95%] flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
       <Loader2 size={12} className="animate-spin" />
-      {t("mcpApp.loading")}
+      {waiting ? t("mcpApp.waitingBackend") : t("mcpApp.loading")}
     </div>
   );
 }
@@ -332,6 +335,26 @@ export function McpAppPanel({
     initialReason ? { status: "unavailable", reason: initialReason } : { status: "loading" },
   );
   const [iframeEl, setIframeEl] = useState<HTMLIFrameElement | null>(null);
+  // デスクトップ版は、裏のバックエンド（sidecar）の状態を見る。起動直後は枠・リソースの取得を待たせる。
+  // Web 版は sidecar が無いので、常に ready 扱い
+  const desktop = isTauri();
+  const [sidecarStatus, setSidecarStatus] = useState<SidecarStatus>(() => (desktop ? getSidecarState().status : "ready"));
+  useEffect(() => {
+    if (!desktop) return;
+    setSidecarStatus(getSidecarState().status);
+    return subscribeSidecarState((s) => setSidecarStatus(s.status));
+  }, [desktop]);
+  const waitingBackend =
+    decideBackendAction({ desktop, sidecar: sidecarStatus, phase: "before", attempt: 0 }) === "wait";
+  // リソースを取り直す印（届かなかったとき、起動の通知か Web の間隔で進める）
+  const [fetchTick, setFetchTick] = useState(0);
+  // 取り直した回数（入力が変わったら 0 に戻す）。ready の通知による回数は別に数える
+  const retryRef = useRef(0);
+  const readyRetryRef = useRef(0);
+  // いまの枠から隔離ページの ready が届いたか（来ないまま止まった枠を、起動の通知で作り直す判断に使う）
+  const sandboxReadyRef = useRef(false);
+  const stateRef = useRef<LoadState>(state);
+  stateRef.current = state;
   const [height, setHeight] = useState(PANEL_INITIAL_HEIGHT);
   // 利用者が取っ手で決めた高さ（null は画面に任せる）。残した値が変わったら追従する
   const [userHeight, setUserHeight] = useState<number | null>(savedHeight);
@@ -385,6 +408,11 @@ export function McpAppPanel({
   // リソース（HTML）を取る。出せない理由が決まっているときは取りに行かない
   useEffect(() => {
     if (initialReason) return;
+    // デスクトップ版で sidecar が起動中なら、枠も取得も待つ（隔離ページも API も sidecar が配る）
+    if (waitingBackend) {
+      setState({ status: "loading" });
+      return;
+    }
     // 自作の HTML: サーバーへは取りに行かない（道具の一覧も無い）
     if (htmlText !== undefined) {
       // 既定の見た目は描くときにだけ差し込む（保存した HTML・そのハッシュは変えない。大きさの判定は差し込み前に済んでいる）
@@ -392,6 +420,7 @@ export function McpAppPanel({
       return;
     }
     let cancelled = false;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
     setState({ status: "loading" });
     fetchMcpAppResource(panel.server, panel.resourceUri, panel.tool).then(
       (resource) => {
@@ -401,20 +430,61 @@ export function McpAppPanel({
         if (cancelled) return;
         // status が無い = sidecar に届かなかった（Web 版で裏の動作が無いなど）
         const unreachable = err instanceof McpAppApiError && err.status === undefined;
+        // Web 版: 一時的な失敗に備え、間隔を伸ばしながら数回だけ取り直す（デスクトップは sidecar の通知で取り直す）
+        if (unreachable && !desktop && decideBackendAction({ desktop, sidecar: sidecarStatus, phase: "unreachable", attempt: retryRef.current }) === "retry") {
+          const delay = webRetryDelayMs(retryRef.current);
+          retryRef.current += 1;
+          retryTimer = setTimeout(() => setFetchTick((n) => n + 1), delay);
+          return;
+        }
         setState({ status: "unavailable", reason: unreachable ? "unreachable" : "resource-failed" });
       },
     );
     return () => {
       cancelled = true;
+      clearTimeout(retryTimer);
     };
-  }, [panel.server, panel.resourceUri, panel.tool, initialReason, htmlText]);
+    // sidecarStatus は取り直しの判定にだけ使う（値の変化で取り直さない）
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [panel.server, panel.resourceUri, panel.tool, initialReason, htmlText, waitingBackend, fetchTick, desktop]);
+
+  // 取るリソースが変わったら、取り直しの回数を数え直す
+  useEffect(() => {
+    retryRef.current = 0;
+    readyRetryRef.current = 0;
+  }, [panel.server, panel.resourceUri, panel.tool, htmlText]);
+
+  // sidecar が ready になった通知（デスクトップ版）: 届かなかった画面は取り直し、
+  // 隔離ページの ready が来ないまま止まった枠は作り直す。1 回ずつ（ready なのに失敗し続けても回さない）
+  const prevSidecarRef = useRef<SidecarStatus>(sidecarStatus);
+  useEffect(() => {
+    const prev = prevSidecarRef.current;
+    prevSidecarRef.current = sidecarStatus;
+    if (!desktop || sidecarStatus !== "ready" || prev === "ready") return;
+    const cur = stateRef.current;
+    if (cur.status === "unavailable" && cur.reason === "unreachable") {
+      if (decideBackendAction({ desktop, sidecar: sidecarStatus, phase: "unreachable", attempt: 0 }) === "retry") {
+        setFetchTick((n) => n + 1);
+      }
+    } else if (cur.status === "ready" && !sandboxReadyRef.current && planKindRef.current !== "pending") {
+      if (decideBackendAction({ desktop, sidecar: sidecarStatus, phase: "frame-stalled", attempt: 0 }) === "retry") {
+        // 専用オリジンの枠は nonce が一回限り: 古い nonce の枠を出さずに、決め直して新しい nonce で作り直す
+        if (planKindRef.current === "origin") {
+          planKindRef.current = "pending";
+          setPlan({ kind: "pending" });
+        }
+        setFrameKey((k) => k + 1);
+      }
+    }
+  }, [sidecarStatus, desktop]);
 
   const resource = state.status === "ready" ? state.resource : null;
 
   // 枠の決まり方を決める（MCP サーバーの画面だけ）。専用オリジンを使えるなら、宣言を登録して nonce を受け取る。
   // 枠を作り直すたびに新しい nonce が要る（一回限り）ので、専用オリジンのときは枠の作り直しのたびに決め直す
   useEffect(() => {
-    if (isHtml || !resource) return;
+    // sidecar の起動待ちの間は、登録も nonce も取りに行かない（リソースが届く＝待ちが終わってから）
+    if (isHtml || !resource || waitingBackend) return;
     if (forceOpaque) {
       if (planKindRef.current !== "opaque") {
         planKindRef.current = "opaque";
@@ -445,7 +515,7 @@ export function McpAppPanel({
     return () => {
       cancelled = true;
     };
-  }, [isHtml, resource, forceOpaque, frameKey, panel.server]);
+  }, [isHtml, resource, forceOpaque, frameKey, panel.server, waitingBackend]);
 
   // 設定で「画面の保存領域を消す」・サーバーを消すとき: 先に枠を外し（外れたら知らせる）、済んだら新しい乱数で作り直す
   useEffect(() => {
@@ -498,6 +568,7 @@ export function McpAppPanel({
     // 専用オリジンの枠なのに、まだ決め直し中（pending）や不透明の plan のときは、枠の要素と plan がずれている。何もしない
     if (iframeEl.dataset.panelMode !== (originPlan ? "origin" : "opaque")) return;
     loadsRef.current = 0;
+    sandboxReadyRef.current = false;
     reportedRef.current = false;
     echoCountRef.current = 0;
     let reportTimer: ReturnType<typeof setTimeout> | undefined;
@@ -753,6 +824,9 @@ export function McpAppPanel({
       if (event.source !== frameWindow) return;
       const data = event.data as { type?: unknown } | null;
       if (!data || data.type !== SANDBOX_READY_TYPE) return;
+      // 「隔離ページから ready が届いた」印は、専用オリジンの枠では origin と proof が通ってから立てる
+      // （通らない ready は信用しない。止まった枠の判定と、専用オリジンの ready の判定を食い違わせない）
+      if (!originPlan) sandboxReadyRef.current = true;
       if (gate.next() === "navigated") {
         clearTimeout(readyTimer);
         lost("second-ready");
@@ -771,6 +845,7 @@ export function McpAppPanel({
           fallbackToOpaque(verdict);
           return;
         }
+        sandboxReadyRef.current = true;
         // 確かめられたので橋をつなぐ（枠の最初の通信 ui/initialize を取りこぼさないよう、HTML を渡す前に）
         connectBridge();
         // 送り先は専用オリジンだけ（"*" にしない）
@@ -910,7 +985,7 @@ export function McpAppPanel({
   };
 
   if (navigated) return <>{renderUnavailable?.("navigated") ?? <McpAppPanelNotice reason="navigated" server={panel.server} />}</>;
-  if (state.status === "loading") return <McpAppPanelLoading />;
+  if (state.status === "loading") return <McpAppPanelLoading waiting={waitingBackend} />;
   // 専用オリジンを使えるか確かめている間は、枠を出さない（不透明な枠を一瞬出して作り直すと、画面が二重に動く）
   if (state.status === "ready" && (framePlan.kind === "pending" || suspended)) return <McpAppPanelLoading />;
   if (state.status === "unavailable") {

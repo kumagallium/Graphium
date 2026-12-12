@@ -34,6 +34,19 @@ vi.mock("../../lib/platform", async (orig) => ({
   ...(await orig<typeof import("../../lib/platform")>()),
   isTauri: () => platform.tauri,
 }));
+// デスクトップ版の sidecar の状態を外から動かす（既定は ready）
+const sidecar = vi.hoisted(() => ({ status: "ready", listeners: new Set<(s: { status: string }) => void>() }));
+vi.mock("../../lib/sidecar", () => ({
+  getSidecarState: () => ({ status: sidecar.status }),
+  subscribeSidecarState: (l: (s: { status: string }) => void) => {
+    sidecar.listeners.add(l);
+    return () => sidecar.listeners.delete(l);
+  },
+}));
+function setSidecar(next: string) {
+  sidecar.status = next;
+  act(() => sidecar.listeners.forEach((l) => l({ status: next })));
+}
 // 8 秒は待てないので短くする（値そのものは panel-frame.test.ts が確かめる）
 vi.mock("./panel-frame", async (orig) => ({ ...(await orig<typeof import("./panel-frame")>()), PANEL_READY_TIMEOUT_MS: 80, PANEL_CLEAR_TIMEOUT_MS: 30 }));
 
@@ -106,6 +119,8 @@ function sendReady(iframe: HTMLIFrameElement, init: { origin: string; proof?: un
 beforeEach(() => {
   connected.length = 0;
   platform.tauri = false;
+  sidecar.status = "ready";
+  sidecar.listeners.clear();
   settings.servers = [{ id: "srv-id-1", name: "chem", enabled: true }];
   server = { available: true, labels: ["abcdefghijklmnopqrstuvwxyz", "bcdefghijklmnopqrstuvwxyza"], dropped: [], calls: [] };
   installFetch();
@@ -336,6 +351,73 @@ describe("専用オリジンを使わない（最初から不透明な枠）", (
     expect(f.dataset.panelMode).toBe("opaque");
     expect(f.getAttribute("sandbox")).toBe(PANEL_SANDBOX);
     expect(server.calls).toEqual([]);
+  });
+});
+
+describe("デスクトップ版の起動直後（sidecar の待ち）と専用オリジンの枠", () => {
+  it("sidecar が starting の間は register も nonce も取りに行かず、枠も出さない。ready で 1 回だけ登録し、専用オリジンの枠が新しい nonce で出る", async () => {
+    platform.tauri = true;
+    sidecar.status = "starting";
+    const p = mount();
+    await new Promise((r) => setTimeout(r, 40));
+    expect(server.calls).toEqual([]);
+    expect(p.iframe()).toBeNull();
+    expect(p.container.textContent).toContain("Waiting for the backend to start");
+    setSidecar("ready");
+    await waitFor(() => expect(p.iframe()).toBeTruthy());
+    expect(server.calls).toEqual(["status", "register", "nonce"]);
+    expect(p.iframe()!.dataset.panelMode).toBe("origin");
+    expect(p.iframe()!.getAttribute("src")).toBe(`${originOf("abcdefghijklmnopqrstuvwxyz")}/?n=nonce-1-abcdefghijklmnop`);
+  });
+
+  it("ready の通知で、ready の来ない専用オリジンの枠を作り直すときは、新しい nonce を取り直す（古い nonce の枠は出さない）", async () => {
+    platform.tauri = true;
+    const p = mount();
+    await waitFor(() => expect(p.iframe()).toBeTruthy());
+    const first = p.iframe()!.getAttribute("src");
+    expect(first).toContain("nonce-1-");
+    // 枠から ready が来ないまま、sidecar が一度落ちて ready に戻る
+    setSidecar("failed");
+    const srcs: string[] = [];
+    const watch = new MutationObserver(() => {
+      const f = p.iframe();
+      if (f) srcs.push(f.getAttribute("src")!);
+    });
+    watch.observe(p.container, { childList: true, subtree: true, attributes: true });
+    setSidecar("ready");
+    await waitFor(() => expect(p.iframe()?.getAttribute("src")).toContain("nonce-2-"));
+    watch.disconnect();
+    expect(server.calls.filter((c) => c === "nonce").length).toBe(2);
+    // 途中で、使い済みの nonce-1 の枠が出直していない
+    expect(srcs.some((x) => x.includes("nonce-1-"))).toBe(false);
+    expect(p.iframe()!.dataset.panelMode).toBe("origin");
+  });
+
+  it("ready が通った枠は、sidecar の ready の通知で作り直さない（専用オリジンの ready の判定と食い違わない）", async () => {
+    platform.tauri = true;
+    const p = mount();
+    await waitFor(() => expect(p.iframe()).toBeTruthy());
+    const f = p.iframe()!;
+    sendReady(f, { origin: originOf("abcdefghijklmnopqrstuvwxyz"), proof: PROOF });
+    setSidecar("failed");
+    setSidecar("ready");
+    await new Promise((r) => setTimeout(r, 40));
+    expect(p.iframe()).toBe(f);
+    expect(server.calls.filter((c) => c === "nonce").length).toBe(1);
+  });
+
+  it("origin が合わない ready は「ready が届いた」にならない。不透明に戻したあとの枠は、不透明の ready で数える", async () => {
+    platform.tauri = true;
+    const p = mount();
+    await waitFor(() => expect(p.iframe()).toBeTruthy());
+    sendReady(p.iframe()!, { origin: "null", proof: PROOF });
+    await waitFor(() => expect(p.iframe()!.dataset.panelMode).toBe("opaque"));
+    const f = p.iframe()!;
+    sendReady(f, { origin: "null" });
+    setSidecar("failed");
+    setSidecar("ready");
+    await new Promise((r) => setTimeout(r, 40));
+    expect(p.iframe()).toBe(f);
   });
 });
 

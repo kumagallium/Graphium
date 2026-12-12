@@ -1950,6 +1950,7 @@ export const en: Record<string, string> = {
   "aiChat.pageScope": "Page",
   // MCP Apps のパネル（外の MCP サーバーの道具が出す画面）
   "mcpApp.loading": "Loading the panel...",
+  "mcpApp.waitingBackend": "Waiting for the backend to start...",
   "mcpApp.frameTitle": "Panel from {tool}",
   "mcpApp.unsupportedPlatform": "This tool has a panel, but it can't be shown in this version of the app. The text answer above is complete.",
   "mcpApp.omitted": "This tool has a panel, but its result was too large to show here.",
