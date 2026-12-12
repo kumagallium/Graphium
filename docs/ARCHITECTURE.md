@@ -7334,10 +7334,14 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   premise is that a panel-only tool's range numbers (where and how much to
   read) do not change where it reaches.
 
-  A second, user-chosen narrowing covers tools that only ask because they
-  may write (the reasons are exactly `writes`; `url` and `changed` never
-  qualify, since their destination or contents can change). For a panel
-  call like that, the dialog offers a scope: ask each time (default),
+  A second, user-chosen narrowing covers **panel-only** tools (visibility
+  is `"app"` alone, so the model cannot call them; a tool the model can also
+  call, or one with no visibility, never qualifies because the numbers that
+  pick its target — a version, a page — could be moved) that only ask
+  because they may write (the reasons are exactly `writes`; `url` and
+  `changed` never qualify, since their destination or contents can change;
+  `isPanelOnlyTool` / `canApproveWhileOpen` in `call-approval.ts`). For a
+  panel call like that, the dialog offers a scope: ask each time (default),
   "don't ask again for the same call of this tool while this panel is
   open", or the existing server-wide "don't ask again". The open-panel
   choice is kept in the frame's bridge as a map from the key

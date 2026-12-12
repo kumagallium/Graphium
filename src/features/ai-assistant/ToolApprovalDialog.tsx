@@ -5,7 +5,7 @@
 // - 見せるのは、どのサーバーの、どの道具に、どんな値を渡すか（値は 1 行ずつ「名前: 値」）
 // - なぜ聞くのか（書き換える・URL へ送る・前回から中身が変わった）を理由ごとに 1 文で出す
 // - URL へ送るかもしれないときは、送る先の URL を値より上に目立たせて並べる
-// - 画面（MCP Apps）からの呼び出しで書き換えの確認だけのときは、覚える範囲を 1 つ選ぶ（既定は今回だけ）:
+// - 画面（MCP Apps）からの呼び出しで、画面専用の道具（AI からは呼べない）への書き換えの確認だけのときは、覚える範囲を 1 つ選ぶ（既定は今回だけ）:
 //   「この画面を開いている間は聞かない」（この道具だけ・保存しない）か「今後確認しない」（サーバー単位）
 // - 「このサーバーは今後確認しない」で、以後そのサーバーの書き換える道具は聞かずに実行する（設定から戻せる）。
 //   URL・中身の変化の確認は覚えないので、そのときはチェックを出さない
@@ -77,7 +77,7 @@ export function ToolApprovalDialogView({ request, onAnswer }: ToolApprovalDialog
   const reasons = request.reasons && request.reasons.length > 0 ? request.reasons : ["writes" as const];
   const urls = request.urls ?? [];
   const rememberable = canRememberApproval(request);
-  const offerWhileOpen = request.caller === "panel" && canApproveWhileOpen(request.reasons);
+  const offerWhileOpen = request.caller === "panel" && canApproveWhileOpen(request.reasons, request.panelOnly === true);
   const decline = () => onAnswer({ approved: false, remember: false });
 
   return (

@@ -25,7 +25,7 @@ import {
   iframeAllowFor,
   sandboxSrc,
 } from "./sandbox";
-import { canApproveWhileOpen, panelToolApproval, whileOpenKey } from "./call-approval";
+import { canApproveWhileOpen, isPanelOnlyTool, panelToolApproval, whileOpenKey } from "./call-approval";
 import { createWhileOpenGate } from "./while-open-gate";
 import { knownToolFingerprint } from "../ai-assistant/tool-fingerprints";
 import {
@@ -305,6 +305,8 @@ export function McpAppPanel({
           knownToolFingerprint,
         );
       let check = compute();
+      // 画面専用の道具（AI からは呼べない）だけが「開いている間は聞かない」の対象
+      const panelOnly = isPanelOnlyTool(resource.tools?.find((x) => x.name === params.name));
       const ask = () => {
         const meta = resource.tools?.find((x) => x.name === params.name);
         return confirmToolWithDialogDetail({
@@ -313,13 +315,14 @@ export function McpAppPanel({
           ...(meta?.title ? { title: meta.title } : {}),
           input: params.arguments ?? {},
           caller: "panel",
+          ...(panelOnly ? { panelOnly: true } : {}),
           reasons: check.reasons,
           ...(check.urls.length > 0 ? { urls: check.urls } : {}),
           ...(check.fingerprint ? { fingerprint: check.fingerprint } : {}),
         });
       };
       const declined = { isError: true, content: [{ type: "text", text: translate("mcpApp.callDeclined") }] } as Result;
-      if (check.reasons.length > 0 && canApproveWhileOpen(check.reasons)) {
+      if (check.reasons.length > 0 && canApproveWhileOpen(check.reasons, panelOnly)) {
         // 書き換えの確認だけ: 開いている間は聞かない形か見て、続けて来た同じ形は先の答えを待つ
         const ok = await whileOpenGate.run(
           whileOpenKey(panel.server, params.name, params.arguments ?? {}),

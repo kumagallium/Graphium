@@ -98,7 +98,7 @@ function panelSessionKey(
   scan: { urls: readonly string[]; unsure: boolean },
   args: unknown,
 ): string | undefined {
-  const appOnly = !!meta?.visibility && meta.visibility.length > 0 && meta.visibility.every((v) => v === "app");
+  const appOnly = isPanelOnlyTool(meta);
   if (!appOnly || scan.unsure || scan.urls.length === 0) return undefined;
   const shape = argsShape(args, new Set());
   if (shape === undefined) return undefined;
@@ -162,13 +162,25 @@ export function panelToolNeedsApproval(
   return panelToolApproval(servers, serverName, toolName, tools, args, known).reasons.length > 0;
 }
 
-/**
- * 承認ダイアログで「この画面を開いている間は聞かない」を出してよいか（画面からの呼び出しのときだけ使う）。
- * 書き換えの確認だけのときに true。URL を受け取る道具・中身が変わった道具は、宛先や中身が変わりうるので出さない
- */
-export function canApproveWhileOpen(reasons: readonly ApprovalReason[] | undefined): boolean {
+/** 画面専用の道具か（visibility が "app" だけ。モデルからは呼べない配管）。未指定・"model" を含むものは false */
+export function isPanelOnlyTool(meta: Pick<PanelToolMeta, "visibility"> | undefined): boolean {
+  return !!meta?.visibility && meta.visibility.length > 0 && meta.visibility.every((v) => v === "app");
+}
+
+/** 確認の理由が書き換えだけか（理由の省略も書き換え）。URL・中身の変化が混ざれば false */
+export function onlyWritesReason(reasons: readonly ApprovalReason[] | undefined): boolean {
   const r = reasons && reasons.length > 0 ? reasons : ["writes" as const];
   return r.every((x) => x === "writes");
+}
+
+/**
+ * 承認ダイアログで「この画面を開いている間は聞かない」を出して効かせてよいか（画面からの呼び出しのときだけ使う）。
+ * 画面専用の道具（panelOnly）で、確認の理由が書き換えだけのときに true。
+ * モデルからも呼べる道具は、対象を選ぶ値（版・位置）を動かせるので出さない。
+ * URL を受け取る道具・中身が変わった道具は、宛先や中身が変わりうるので出さない
+ */
+export function canApproveWhileOpen(reasons: readonly ApprovalReason[] | undefined, panelOnly: boolean): boolean {
+  return panelOnly && onlyWritesReason(reasons);
 }
 
 /**
@@ -239,8 +251,9 @@ export function isApprovedWhileOpen(
   toolName: string,
   reasons: readonly ApprovalReason[],
   args: unknown,
+  panelOnly: boolean,
 ): boolean {
-  if (reasons.length === 0 || !canApproveWhileOpen(reasons)) return false;
+  if (reasons.length === 0 || !canApproveWhileOpen(reasons, panelOnly)) return false;
   const key = whileOpenKey(serverName, toolName, args);
   return key !== undefined && approved.has(key) && callWithinApproved(approved.get(key), args);
 }

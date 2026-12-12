@@ -4,10 +4,11 @@
 //   - 先で「開いている間は聞かない」が選ばれていて、あとの呼び出しが承認時の引数の範囲内なら、聞かずに通る
 //   - 選ばれていない・断られたときは、あとの呼び出しは自分で聞く（先の答えは流用しない）
 //   - 待つ間に理由が変わったら（「今後確認しない」が選ばれた・URL が混ざったなど）、計算し直して決める
+// 呼ぶのは画面専用の道具（visibility が "app" だけ）で、書き換えの確認だけのときに限る（呼び出し側が見る）。
 // 形の違う呼び出しは待たずに、それぞれ聞く。覚えた鍵は枠ごと（このゲートごと）で、保存しない。
 
 import type { ApprovalReason } from "../../lib/mcp-tool-guard";
-import { callWithinApproved, canApproveWhileOpen } from "./call-approval";
+import { callWithinApproved, onlyWritesReason } from "./call-approval";
 
 export type WhileOpenAnswer = { approved: boolean; whileOpen: boolean };
 
@@ -37,7 +38,7 @@ export function createWhileOpenGate() {
       if (isClosed()) throw new Error("The panel is closed");
       const reasons = recheck();
       if (reasons.length === 0) return true;
-      const rememberable = key !== undefined && canApproveWhileOpen(reasons);
+      const rememberable = key !== undefined && onlyWritesReason(reasons);
       if (rememberable && approved.has(key) && callWithinApproved(approved.get(key), args)) return true;
       // 覚えるのは待つ側が起きる前に済ませる（答えの連鎖の中で入れる）
       const p = ask(reasons)

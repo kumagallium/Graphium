@@ -118,6 +118,7 @@ export const FromPanelPolling: StoryObj = {
         title: "Follow a grid",
         input: { gridId: "grid-1", since: 42 },
         caller: "panel",
+        panelOnly: true,
         reasons: ["writes"],
       }}
       onAnswer={noop}

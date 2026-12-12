@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { callWithinApproved, canApproveWhileOpen, isApprovedWhileOpen, panelToolApproval, panelToolNeedsApproval, whileOpenKey } from "./call-approval";
+import { callWithinApproved, canApproveWhileOpen, isApprovedWhileOpen, isPanelOnlyTool, panelToolApproval, panelToolNeedsApproval, whileOpenKey } from "./call-approval";
 
 const tools = [
   { name: "read", readOnly: true },
@@ -155,14 +155,30 @@ describe("「この画面を開いている間は聞かない」", () => {
   // 承認時の引数 → 鍵 → 記録（Map）
   const rec = (args: unknown, tool = "poll", server = "grid") => new Map([[whileOpenKey(server, tool, args)!, args]]);
   const has = (m: Map<string, unknown>, args: unknown, tool = "poll", server = "grid", reasons: ("writes" | "url" | "changed")[] = ["writes"]) =>
-    isApprovedWhileOpen(m, server, tool, reasons, args);
-  it("出す条件: 書き換えの確認だけのとき（理由の省略も書き換え）。url・changed が混ざれば出さない", () => {
-    expect(canApproveWhileOpen(["writes"])).toBe(true);
-    expect(canApproveWhileOpen(undefined)).toBe(true);
-    expect(canApproveWhileOpen([])).toBe(true);
-    expect(canApproveWhileOpen(["writes", "url"])).toBe(false);
-    expect(canApproveWhileOpen(["writes", "changed"])).toBe(false);
-    expect(canApproveWhileOpen(["url"])).toBe(false);
+    isApprovedWhileOpen(m, server, tool, reasons, args, true);
+  it("画面専用の道具か: visibility が app だけのときだけ（未指定・空・model を含むものは違う）", () => {
+    expect(isPanelOnlyTool({ visibility: ["app"] })).toBe(true);
+    expect(isPanelOnlyTool({ visibility: ["app", "app"] })).toBe(true);
+    expect(isPanelOnlyTool({ visibility: ["model", "app"] })).toBe(false);
+    expect(isPanelOnlyTool({ visibility: ["model"] })).toBe(false);
+    expect(isPanelOnlyTool({ visibility: [] })).toBe(false);
+    expect(isPanelOnlyTool({})).toBe(false);
+    expect(isPanelOnlyTool(undefined)).toBe(false);
+  });
+  it("出す条件: 画面専用の道具で、書き換えの確認だけのとき。url・changed が混ざれば出さない", () => {
+    expect(canApproveWhileOpen(["writes"], true)).toBe(true);
+    expect(canApproveWhileOpen(undefined, true)).toBe(true);
+    expect(canApproveWhileOpen([], true)).toBe(true);
+    expect(canApproveWhileOpen(["writes", "url"], true)).toBe(false);
+    expect(canApproveWhileOpen(["writes", "changed"], true)).toBe(false);
+    expect(canApproveWhileOpen(["url"], true)).toBe(false);
+  });
+  it("モデルからも呼べる道具（panelOnly でない）には出さず、覚えていても通さない", () => {
+    expect(canApproveWhileOpen(["writes"], false)).toBe(false);
+    expect(canApproveWhileOpen(undefined, false)).toBe(false);
+    const m = rec({ a: 1 });
+    expect(isApprovedWhileOpen(m, "grid", "poll", ["writes"], { a: 1 }, true)).toBe(true);
+    expect(isApprovedWhileOpen(m, "grid", "poll", ["writes"], { a: 1 }, false)).toBe(false);
   });
   it("進む印: 承認時以上なら通る（version は -1 から増える）。小さくなる（戻る・範囲が広がる）・負・巨大は聞き直す", () => {
     const m = rec({ grid: "g1", version: -1 });

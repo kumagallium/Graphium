@@ -349,7 +349,7 @@ export async function confirmToolWithDialogDetail(
   if (answer.approved && request.fingerprint) acceptToolFingerprint(request.server, request.name, request.fingerprint);
   return {
     approved: answer.approved,
-    whileOpen: answer.approved && !!answer.whileOpen && request.caller === "panel" && canApproveWhileOpen(request.reasons),
+    whileOpen: answer.approved && !!answer.whileOpen && request.caller === "panel" && canApproveWhileOpen(request.reasons, request.panelOnly === true),
   };
 }
 
