@@ -1,12 +1,17 @@
 // チャットの MCP Apps のパネル（外の MCP サーバーの道具が持つ ui:// の HTML を、隔離した枠で描く）
 //
-// 流れ: リソースを取る → 枠（sandbox="allow-scripts allow-forms"・隔離ページ）を出す → AppBridge で枠と話す
+// 流れ: リソースを取る → 枠を出す → AppBridge で枠と話す
 //       → 隔離ページが ready を送ってきたら HTML を渡す → パネルの初期化後に道具の入力と結果を渡す。
-// 枠はアプリと別のオリジンになる（allow-same-origin を付けない）。パネルからの要求は
-// 下のハンドラで受けたものだけ叶え、未対応のものはエラーで返す（黙って成功にしない）。
+// 枠は 2 種類（panel-frame.ts）:
+//   - 専用オリジン（MCP サーバーの画面）: http://<乱数>.localhost:<P>。allow-same-origin つき。普通の Web ページの能力で動く。
+//     ready の送り元オリジン・proof を確かめ、HTML も AppBridge の通信も、そのオリジンに宛てて送る・そこからのものだけ受ける。
+//     使えない・8 秒で ready が来ない・確認が合わないときは、自動で不透明な枠に戻す
+//   - 不透明（自作の HTML のカスタムブロック・専用オリジンを使えない環境）: allow-scripts allow-forms。allow-same-origin を付けない
+// パネルからの要求は下のハンドラで受けたものだけ叶え、未対応のものはエラーで返す（黙って成功にしない）。
 
 import { useLayoutEffect, useEffect, useRef, useState, type ReactNode } from "react";
 import { AppBridge, PostMessageTransport, type McpUiStyles } from "@modelcontextprotocol/ext-apps/app-bridge";
+import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { Loader2 } from "lucide-react";
 import pkg from "../../../package.json";
 import {
@@ -43,6 +48,17 @@ import {
   sandboxSrc,
   unreportedPanelHeight,
 } from "./sandbox";
+import {
+  OriginBoundTransport,
+  PANEL_ORIGIN_SANDBOX,
+  PANEL_READY_TIMEOUT_MS,
+  noticeableDroppedReasonKeys,
+  panelFrameSrc,
+  panelReadyVerdict,
+  type DroppedDomain,
+  type PanelFallbackReason,
+} from "./panel-frame";
+import { onPanelOriginRotated, panelServerIdOf, preparePanelOrigin } from "./panel-origin-client";
 import { canApproveWhileOpen, isPanelOnlyTool, panelToolApproval, whileOpenKey } from "./call-approval";
 import { createWhileOpenGate } from "./while-open-gate";
 import { createResourceReadGate } from "./resource-read-gate";
@@ -64,6 +80,12 @@ import {
   messageTextFrom,
   withContext,
 } from "./panel-message";
+
+/** 枠の決まり方。pending は専用オリジンを使えるか確かめている間（枠はまだ出さない） */
+type FramePlan =
+  | { kind: "pending" }
+  | { kind: "opaque"; reason: PanelFallbackReason | "custom-block" }
+  | { kind: "origin"; origin: string; nonce: string; proof: string };
 
 /** パネルを出せない理由（null は出せる） */
 export type PanelUnavailable = "unsupported-platform" | "omitted" | "resource-failed" | "unreachable" | "navigated";
@@ -105,6 +127,21 @@ export function McpAppPanelNotice({ reason, server }: { reason: PanelUnavailable
   return (
     <div className="mt-1 w-full max-w-[95%] text-xs text-muted-foreground" role="note">
       {text}
+    </div>
+  );
+}
+
+/**
+ * 画面が宣言した通信先のうち、厳しい規則で使っていないものがあるときの小さな注意 1 行（枠の下）。
+ * 重複だけなら何も出さない（実際には 1 つ使っている）。ストーリーからも使う
+ */
+export function McpAppPanelDroppedNote({ dropped }: { dropped: DroppedDomain[] }) {
+  const t = useT();
+  const keys = noticeableDroppedReasonKeys(dropped);
+  if (keys.length === 0) return null;
+  return (
+    <div className="mt-0.5 text-xs text-muted-foreground" role="note" data-test="panelDroppedNote">
+      {t("mcpApp.droppedNote", { reasons: keys.map((k) => t(k as Parameters<typeof t>[0])).join(t("mcpApp.droppedJoin")) })}
     </div>
   );
 }
@@ -316,6 +353,14 @@ export function McpAppPanel({
   const [navigated, setNavigated] = useState(false);
   // 枠を作り直す印（すでに HTML を渡した枠とは、橋を作り直しても接続し直せないので、枠ごと開き直す）
   const [frameKey, setFrameKey] = useState(0);
+  // 枠の決まり方。自作の HTML は不透明のまま。MCP サーバーの画面は、リソースが届いたら専用オリジンを試す
+  const [plan, setPlan] = useState<FramePlan>(isHtml ? { kind: "opaque", reason: "custom-block" } : { kind: "pending" });
+  // 専用オリジンから戻したら、この画面ではもう試さない（戻したのに作り直しのたびに 8 秒待たせない）
+  const [forceOpaque, setForceOpaque] = useState(false);
+  // 落とした宣言（厳しい規則）。専用オリジンの枠のときだけ見せる
+  const [dropped, setDropped] = useState<DroppedDomain[]>([]);
+  const planKindRef = useRef<FramePlan["kind"]>(plan.kind);
+  const planResourceRef = useRef<unknown>(null);
   // 枠が自分で別のページへ遷移したかの見張り（load の回数。生きている印の途切れは橋の effect が見る）
   const loadsRef = useRef(0);
   const watchRef = useRef<FrameWatch | null>(null);
@@ -357,6 +402,49 @@ export function McpAppPanel({
 
   const resource = state.status === "ready" ? state.resource : null;
 
+  // 枠の決まり方を決める（MCP サーバーの画面だけ）。専用オリジンを使えるなら、宣言を登録して nonce を受け取る。
+  // 枠を作り直すたびに新しい nonce が要る（一回限り）ので、専用オリジンのときは枠の作り直しのたびに決め直す
+  useEffect(() => {
+    if (isHtml || !resource) return;
+    if (forceOpaque) {
+      if (planKindRef.current !== "opaque") {
+        planKindRef.current = "opaque";
+        setPlan({ kind: "opaque", reason: "ready-timeout" });
+      }
+      return;
+    }
+    // この画面は不透明に決まっている（使えない環境）なら、枠を作り直しても決め直さない
+    if (planResourceRef.current === resource && planKindRef.current === "opaque") return;
+    planResourceRef.current = resource;
+    let cancelled = false;
+    planKindRef.current = "pending";
+    setPlan({ kind: "pending" });
+    void preparePanelOrigin({ serverName: panel.server, declaration: resource.csp }).then((r) => {
+      if (cancelled) return;
+      if (r.ok) {
+        planKindRef.current = "origin";
+        setDropped(r.prepared.dropped);
+        setPlan({ kind: "origin", origin: r.prepared.origin, nonce: r.prepared.nonce, proof: r.prepared.proof });
+      } else {
+        planKindRef.current = "opaque";
+        setDropped([]);
+        setPlan({ kind: "opaque", reason: r.reason });
+        console.info(`[mcp-app:${panel.server}] 専用オリジンを使わず、不透明な枠で開きます: ${r.reason}`);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isHtml, resource, forceOpaque, frameKey, panel.server]);
+
+  // 設定で「画面の保存領域を消す」と、このサーバーの専用オリジンの乱数が変わる。開いている画面は作り直す
+  useEffect(() => {
+    if (isHtml) return;
+    return onPanelOriginRotated((serverId) => {
+      if (planKindRef.current === "origin" && panelServerIdOf(panel.server) === serverId) setFrameKey((k) => k + 1);
+    });
+  }, [isHtml, panel.server]);
+
   // 枠と話す橋。枠の load より前に聞き始めたいので layout effect（隔離ページの ready を取りこぼさない）。
   // StrictMode の二重実行では、先の橋を同期的に閉じてから作り直す（古い橋が返事を二重に返さない）
   useLayoutEffect(() => {
@@ -369,6 +457,10 @@ export function McpAppPanel({
       setFrameKey((k) => k + 1);
       return;
     }
+    // 枠が専用オリジンのとき（枠の要素が作られた時点の決まりと同じ plan）。ready・HTML・橋の通信を、そのオリジンに縛る
+    const originPlan = plan.kind === "origin" ? plan : null;
+    // 専用オリジンの枠なのに、まだ決め直し中（pending）や不透明の plan のときは、枠の要素と plan がずれている。何もしない
+    if (iframeEl.dataset.panelMode !== (originPlan ? "origin" : "opaque")) return;
     loadsRef.current = 0;
     reportedRef.current = false;
     echoCountRef.current = 0;
@@ -603,6 +695,20 @@ export function McpAppPanel({
       return res as Result;
     };
 
+    // 専用オリジンの枠を信用できない・使えないので、この画面は不透明な枠に戻す（利用者は何もしない）
+    let readyTimer: ReturnType<typeof setTimeout> | undefined;
+    const fallbackToOpaque = (reason: PanelFallbackReason) => {
+      if (closed) return;
+      clearTimeout(readyTimer);
+      console.warn(`[mcp-app:${panel.server}] 専用オリジンの枠を使えないので、不透明な枠に戻します: ${reason}`);
+      planKindRef.current = "opaque";
+      setForceOpaque(true);
+      setDropped([]);
+      setPlan({ kind: "opaque", reason });
+      setFrameKey((k) => k + 1);
+    };
+    if (originPlan) readyTimer = setTimeout(() => fallbackToOpaque("ready-timeout"), PANEL_READY_TIMEOUT_MS);
+
     // 隔離ページの ready を受けたら HTML を 1 回だけ渡す（送信元がこの枠であることを確かめる）。
     // 2 回目の ready は、パネルが自分の枠を隔離ページへ遷移させて HTML を受け直そうとした印
     // （許可先の広い CSP のページを作られうる）なので、HTML は渡さずパネルを閉じる
@@ -611,16 +717,39 @@ export function McpAppPanel({
       const data = event.data as { type?: unknown } | null;
       if (!data || data.type !== SANDBOX_READY_TYPE) return;
       if (gate.next() === "navigated") {
+        clearTimeout(readyTimer);
         lost("second-ready");
         return;
       }
-      // 枠のオリジンは不透明（"null"）なので targetOrigin は "*"。送るのは枠の window だけ
-      frameWindow.postMessage({ type: SANDBOX_HTML_TYPE, html: resource.html }, "*");
+      clearTimeout(readyTimer);
+      if (originPlan) {
+        // 送り元のオリジンと proof が期待どおりのときだけ HTML を渡す（枠が別のページへ移っていたり、別のプログラムが応えていたら渡さない）
+        const verdict = panelReadyVerdict({
+          eventOrigin: event.origin,
+          expectedOrigin: originPlan.origin,
+          givenProof: (data as { proof?: unknown }).proof,
+          expectedProof: originPlan.proof,
+        });
+        if (verdict !== "ok") {
+          fallbackToOpaque(verdict);
+          return;
+        }
+        // 送り先は専用オリジンだけ（"*" にしない）
+        frameWindow.postMessage({ type: SANDBOX_HTML_TYPE, html: resource.html }, originPlan.origin);
+      } else {
+        // 枠のオリジンは不透明（"null"）なので targetOrigin は "*"。送るのは枠の window だけ
+        frameWindow.postMessage({ type: SANDBOX_HTML_TYPE, html: resource.html }, "*");
+      }
       // 隔離ページの生きている印が途切れたら（枠が外部のページへ遷移した）、遷移の扱いに合流させて閉じる
       const token = sandboxTokenOf(data);
       if (token) {
         watchRef.current?.dispose();
-        watchRef.current = startFrameWatch({ frameWindow, token, onLost: (detail) => lost("heartbeat", detail) });
+        watchRef.current = startFrameWatch({
+          frameWindow,
+          token,
+          ...(originPlan ? { origin: originPlan.origin } : {}),
+          onLost: (detail) => lost("heartbeat", detail),
+        });
       }
     };
     // 枠が自分で遷移した（2 回目の ready・生きている印の途切れ・load の回数）。パネルを閉じ、どの判定かを残す
@@ -636,7 +765,11 @@ export function McpAppPanel({
     lostRef.current = lost;
     window.addEventListener("message", onReady);
 
-    void bridge.connect(new PostMessageTransport(frameWindow, frameWindow)).catch(() => {});
+    // 専用オリジンの枠は、送受信とも origin で縛るトランスポート。不透明な枠は今までどおり
+    const transport: Transport = originPlan
+      ? new OriginBoundTransport(frameWindow, originPlan.origin)
+      : (new PostMessageTransport(frameWindow, frameWindow) as unknown as Transport);
+    void bridge.connect(transport).catch(() => {});
 
     // ウィンドウの大きさが変わったら、使える高さを伝え直す（パネルはそれに合わせて描き直す）
     let resizeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -662,6 +795,7 @@ export function McpAppPanel({
       if (bridgeRef.current === bridge) bridgeRef.current = null;
       clearTimeout(resizeTimer);
       clearTimeout(reportTimer);
+      clearTimeout(readyTimer);
       window.removeEventListener("resize", onResize);
       window.removeEventListener("message", onReady);
       watchRef.current?.dispose();
@@ -677,7 +811,7 @@ export function McpAppPanel({
         close();
       }
     };
-  }, [iframeEl, resource, navigated, canCompose, isHtml, panel.server, panel.input, panel.result]);
+  }, [iframeEl, resource, navigated, canCompose, isHtml, panel.server, panel.input, panel.result, plan]);
 
   // 渡す表の中身が変わったら、初期化済みの枠へ tool-input をもう一度送る（枠は開き直さない）
   const tablesKey = htmlSource?.tables;
@@ -733,6 +867,8 @@ export function McpAppPanel({
 
   if (navigated) return <>{renderUnavailable?.("navigated") ?? <McpAppPanelNotice reason="navigated" server={panel.server} />}</>;
   if (state.status === "loading") return <McpAppPanelLoading />;
+  // 専用オリジンを使えるか確かめている間は、枠を出さない（不透明な枠を一瞬出して作り直すと、画面が二重に動く）
+  if (state.status === "ready" && plan.kind === "pending") return <McpAppPanelLoading />;
   if (state.status === "unavailable") {
     return <>{renderUnavailable?.(state.reason) ?? <McpAppPanelNotice reason={state.reason} server={panel.server} />}</>;
   }
@@ -740,11 +876,12 @@ export function McpAppPanel({
   return (
     <div className={fill ? "w-full" : "mt-1 w-full max-w-[95%]"}>
       <iframe
-        key={frameKey}
+        key={`${frameKey}-${plan.kind}`}
         ref={setIframeEl}
         title={t("mcpApp.frameTitle", { tool: panel.tool })}
-        src={sandboxSrc(state.resource.csp)}
-        sandbox={PANEL_SANDBOX}
+        src={plan.kind === "origin" ? panelFrameSrc(plan.origin, plan.nonce) : sandboxSrc(state.resource.csp)}
+        sandbox={plan.kind === "origin" ? PANEL_ORIGIN_SANDBOX : PANEL_SANDBOX}
+        data-panel-mode={plan.kind === "origin" ? "origin" : "opaque"}
         allow={PANEL_ALLOW}
         referrerPolicy="no-referrer"
         // load は、隔離ページと document.close で 2 回。それを超えたら遷移か書き直しなので閉じる
@@ -763,6 +900,7 @@ export function McpAppPanel({
         onPreview={(h) => setUserHeight(h)}
         onCommit={commitHeight}
       />
+      {plan.kind === "origin" && <McpAppPanelDroppedNote dropped={dropped} />}
       {pendingCompose !== null && (
         <div className="mt-1 rounded border border-border p-2 text-xs text-muted-foreground" role="status">
           <div className="mb-1">{t("mcpApp.composeRequest")}</div>

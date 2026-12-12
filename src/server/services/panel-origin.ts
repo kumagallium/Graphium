@@ -15,11 +15,9 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSy
 import { dirname, join } from "node:path";
 import { sanitizeDeclaration, sanitizeDeclarationDetailed, type DroppedDomain, type PanelDeclaration } from "./panel-domains.js";
 
-/** 画面用サーバーの既定ポート。環境変数 PANEL_PORT で変えられる（0 で待ち受けない）。
- *  選んだ理由: IANA のウェルノウン・登録ポートの代表的な用途と重ならず、OS の一時ポート帯
- *  （Linux 32768〜、macOS・Windows 49152〜）の外。Graphium の既存の口（3001・3002・5174・6006）や
- *  一般的な開発用ポート（3000・4173・5173・8000・8080・24678 など）とも別 */
-export const DEFAULT_PANEL_PORT = 29517;
+// 既定ポートと環境変数の解釈は本体の CSP（vite-csp-plugin）も使うので、src/lib/panel-port.ts に置く
+import { DEFAULT_PANEL_PORT, resolvePanelPort } from "../../lib/panel-port.js";
+export { DEFAULT_PANEL_PORT, resolvePanelPort };
 
 /** Tauri の予約名・登録済みプロトコル名（Windows では <名前>.localhost がローカル扱い）。乱数は衝突しないが念のため弾く */
 const RESERVED_LABELS = new Set(["ipc", "tauri", "asset", "localhost", "www"]);
@@ -308,11 +306,3 @@ export function getPanelServerStatus(): PanelServerStatus {
   return status;
 }
 
-/** 環境変数から待ち受けポートを決める。0 は待ち受けない。不正な値は既定に戻さず「使えない」（黙って別のポートを開かない） */
-export function resolvePanelPort(env: string | undefined): number | null {
-  if (env === undefined || env === "") return DEFAULT_PANEL_PORT;
-  if (!/^\d{1,5}$/.test(env)) return null;
-  const n = Number(env);
-  if (n === 0 || n > 65535) return null;
-  return n;
-}

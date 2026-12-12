@@ -1,0 +1,342 @@
+// @vitest-environment jsdom
+// McpAppPanel の枠の切り替え: 専用オリジン ↔ 不透明な枠（使えない・8 秒・proof 不一致・origin 不一致で自動で戻る）
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, render, waitFor } from "@testing-library/react";
+
+const connected: unknown[] = [];
+vi.mock("@modelcontextprotocol/ext-apps/app-bridge", () => ({
+  AppBridge: class {
+    connect = async (t: unknown) => {
+      connected.push(t);
+    };
+    close = async () => {};
+    sendToolInput = async () => {};
+    sendToolResult = async () => {};
+    teardownResource = async () => {};
+    sendHostContextChange = async () => {};
+  },
+  PostMessageTransport: class OpaqueTransport {},
+}));
+
+const resource = { html: "<p>panel</p>", tools: [], csp: { connectDomains: ["https://api.example.com"] } };
+vi.mock("../ai-assistant/api", () => ({
+  callMcpAppTool: vi.fn(),
+  confirmToolWithDialog: vi.fn(),
+  fetchMcpAppResource: vi.fn(async () => resource),
+  McpAppApiError: class extends Error {},
+}));
+vi.mock("../settings/store", () => ({ getEnabledMcpServers: () => [{ id: "srv-id-1", name: "chem", enabled: true }] }));
+vi.mock("../../lib/external-link", () => ({ openExternalUrl: vi.fn() }));
+const platform = { tauri: false };
+vi.mock("../../lib/platform", async (orig) => ({
+  ...(await orig<typeof import("../../lib/platform")>()),
+  isTauri: () => platform.tauri,
+}));
+// 8 秒は待てないので短くする（値そのものは panel-frame.test.ts が確かめる）
+vi.mock("./panel-frame", async (orig) => ({ ...(await orig<typeof import("./panel-frame")>()), PANEL_READY_TIMEOUT_MS: 80 }));
+
+import { LocaleProvider } from "../../i18n";
+import { McpAppPanel } from "./McpAppPanel";
+import { OriginBoundTransport } from "./panel-frame";
+import { PANEL_SANDBOX, SANDBOX_HTML_TYPE, SANDBOX_READY_TYPE } from "./sandbox";
+import { clearPanelStorage } from "./panel-origin-client";
+
+const PANEL = { server: "chem", tool: "gen", resourceUri: "ui://chem/index.html", input: {} };
+const PORT = 29518;
+const PROOF = "p".repeat(43);
+
+type Server = { available: boolean; labels: string[]; dropped: Array<{ value: string; reason: string }>; calls: string[] };
+let server: Server;
+const originOf = (label: string) => `http://${label}.localhost:${PORT}`;
+
+function installFetch() {
+  let regCount = 0;
+  globalThis.fetch = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+    const u = String(url);
+    const name = u.split("/panel-origin/")[1];
+    server.calls.push(name);
+    const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "Content-Type": "application/json" } });
+    if (name === "status") return json({ available: server.available, port: server.available ? PORT : null });
+    const label = server.labels[Math.min(regCount, server.labels.length - 1)];
+    if (name === "register") {
+      regCount += 1;
+      const l = server.labels[Math.min(regCount - 1, server.labels.length - 1)];
+      return json({ available: true, hostname: `${l}.localhost`, origin: originOf(l), port: PORT, declaration: {}, droppedDomains: server.dropped });
+    }
+    if (name === "nonce") {
+      const l = server.labels[Math.min(regCount - 1, server.labels.length - 1)];
+      return json({ available: true, nonce: `nonce-${regCount}-abcdefghijklmnop`, proof: PROOF, hostname: `${l}.localhost`, origin: originOf(l) });
+    }
+    if (name === "rotate") {
+      regCount += 1;
+      void label;
+      return json({ rotated: true });
+    }
+    void init;
+    return json({ error: "x" }, 404);
+  }) as unknown as typeof fetch;
+}
+
+function mount() {
+  const r = render(
+    <LocaleProvider>
+      <McpAppPanel panel={PANEL} />
+    </LocaleProvider>,
+  );
+  const iframe = () => r.container.querySelector("iframe") as HTMLIFrameElement | null;
+  return { ...r, iframe };
+}
+
+/** 枠の window からの ready を流す */
+function sendReady(iframe: HTMLIFrameElement, init: { origin: string; proof?: unknown; source?: Window | null }) {
+  act(() => {
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        data: { type: SANDBOX_READY_TYPE, token: "tok", ...(init.proof === undefined ? {} : { proof: init.proof }) },
+        origin: init.origin,
+        source: init.source === undefined ? iframe.contentWindow : init.source,
+      }),
+    );
+  });
+}
+
+beforeEach(() => {
+  connected.length = 0;
+  platform.tauri = false;
+  server = { available: true, labels: ["abcdefghijklmnopqrstuvwxyz", "bcdefghijklmnopqrstuvwxyza"], dropped: [], calls: [] };
+  installFetch();
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.spyOn(console, "info").mockImplementation(() => {});
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  Object.defineProperty(navigator, "platform", { value: "MacIntel", configurable: true });
+});
+
+describe("専用オリジンの枠", () => {
+  it("使えるとき: src が <乱数>.localhost・sandbox に allow-same-origin・橋は origin で縛ったトランスポート", async () => {
+    const p = mount();
+    await waitFor(() => expect(p.iframe()).toBeTruthy());
+    const f = p.iframe()!;
+    expect(f.getAttribute("src")).toBe(`${originOf("abcdefghijklmnopqrstuvwxyz")}/?n=nonce-1-abcdefghijklmnop`);
+    expect(f.getAttribute("sandbox")!.split(/\s+/).sort()).toEqual(["allow-forms", "allow-same-origin", "allow-scripts"]);
+    expect(f.dataset.panelMode).toBe("origin");
+    expect(f.getAttribute("referrerpolicy")).toBe("no-referrer");
+    expect(f.getAttribute("allow")).toBe("clipboard-write");
+    await waitFor(() => expect(connected.length).toBe(1));
+    expect(connected[0]).toBeInstanceOf(OriginBoundTransport);
+    // 登録は status → register → nonce の順。サーバー id（名前ではない）と宣言で登録する
+    expect(server.calls).toEqual(["status", "register", "nonce"]);
+    const reg = (globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls.find((c) => String(c[0]).endsWith("/register"))!;
+    expect(JSON.parse(reg[1].body)).toEqual({
+      serverId: "srv-id-1",
+      declaration: { connectDomains: ["https://api.example.com"] },
+      parentOrigin: location.origin,
+    });
+  });
+
+  it("枠を出す前（確かめている間）は枠を出さない", async () => {
+    const p = mount();
+    // 最初の描画では、不透明な枠を一瞬も出さない
+    expect(p.iframe()).toBeNull();
+    await waitFor(() => expect(p.iframe()).toBeTruthy());
+    expect(p.iframe()!.dataset.panelMode).toBe("origin");
+  });
+
+  it("ready が期待どおり（origin・proof 一致）なら、HTML を専用オリジンに宛てて 1 回だけ渡す", async () => {
+    const p = mount();
+    await waitFor(() => expect(p.iframe()).toBeTruthy());
+    const f = p.iframe()!;
+    await waitFor(() => expect(connected.length).toBe(1));
+    const post = vi.spyOn(f.contentWindow!, "postMessage");
+    sendReady(f, { origin: originOf("abcdefghijklmnopqrstuvwxyz"), proof: PROOF });
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(post.mock.calls[0][0]).toMatchObject({ type: SANDBOX_HTML_TYPE });
+    expect(post.mock.calls[0][1]).toBe(originOf("abcdefghijklmnopqrstuvwxyz"));
+    // 成功したので、時間切れで不透明な枠に戻らない
+    await new Promise((r) => setTimeout(r, 160));
+    expect(p.iframe()!.dataset.panelMode).toBe("origin");
+  });
+
+  it("origin が違う ready では HTML を渡さず、不透明な枠に戻す", async () => {
+    const p = mount();
+    await waitFor(() => expect(p.iframe()).toBeTruthy());
+    const first = p.iframe()!;
+    const post = vi.spyOn(first.contentWindow!, "postMessage");
+    sendReady(first, { origin: originOf("bcdefghijklmnopqrstuvwxyza"), proof: PROOF });
+    expect(post).not.toHaveBeenCalled();
+    await waitFor(() => expect(p.iframe()!.dataset.panelMode).toBe("opaque"));
+    expect(p.iframe()!.getAttribute("sandbox")).toBe(PANEL_SANDBOX);
+    expect(p.iframe()!.getAttribute("src")).toContain("/mcp-app-sandbox");
+    expect(String((console.warn as ReturnType<typeof vi.fn>).mock.calls[(console.warn as ReturnType<typeof vi.fn>).mock.calls.length - 1]?.[0])).toContain("origin-mismatch");
+  });
+
+  it("origin が不透明（\"null\"）の ready でも戻す", async () => {
+    const p = mount();
+    await waitFor(() => expect(p.iframe()).toBeTruthy());
+    sendReady(p.iframe()!, { origin: "null", proof: PROOF });
+    await waitFor(() => expect(p.iframe()!.dataset.panelMode).toBe("opaque"));
+  });
+
+  it("proof が違う・無い ready では HTML を渡さず戻す", async () => {
+    for (const proof of ["x".repeat(43), undefined]) {
+      cleanup();
+      server.calls = [];
+      const p = mount();
+      await waitFor(() => expect(p.iframe()).toBeTruthy());
+      const f = p.iframe()!;
+      const post = vi.spyOn(f.contentWindow!, "postMessage");
+      // 枠の src の本物のオリジンから送る（proof だけが違う）
+      sendReady(f, { origin: new URL(f.getAttribute("src")!).origin, proof });
+      expect(post).not.toHaveBeenCalled();
+      await waitFor(() => expect(p.iframe()!.dataset.panelMode).toBe("opaque"));
+      expect(String((console.warn as ReturnType<typeof vi.fn>).mock.calls[(console.warn as ReturnType<typeof vi.fn>).mock.calls.length - 1]?.[0])).toContain("proof-mismatch");
+    }
+  });
+
+  it("枠以外の window からの ready は無視する（HTML も渡さず、戻しもしない）", async () => {
+    const p = mount();
+    await waitFor(() => expect(p.iframe()).toBeTruthy());
+    const f = p.iframe()!;
+    const post = vi.spyOn(f.contentWindow!, "postMessage");
+    sendReady(f, { origin: originOf("abcdefghijklmnopqrstuvwxyz"), proof: PROOF, source: window });
+    expect(post).not.toHaveBeenCalled();
+    expect(p.iframe()!.dataset.panelMode).toBe("origin");
+  });
+
+  it("ready が時間内に来なければ、不透明な枠に戻す（理由をコンソールに 1 行）。戻したら作り直しでも専用オリジンを試し直さない", async () => {
+    const p = mount();
+    await waitFor(() => expect(p.iframe()).toBeTruthy());
+    await waitFor(() => expect(p.iframe()!.dataset.panelMode).toBe("opaque"), { timeout: 2000 });
+    expect(p.iframe()!.getAttribute("sandbox")).toBe(PANEL_SANDBOX);
+    expect(String((console.warn as ReturnType<typeof vi.fn>).mock.calls[(console.warn as ReturnType<typeof vi.fn>).mock.calls.length - 1]?.[0])).toContain("ready-timeout");
+    // 不透明な枠の橋は専用オリジン用ではない
+    await waitFor(() => expect(connected.length).toBe(2));
+    expect(connected[1]).not.toBeInstanceOf(OriginBoundTransport);
+    // 戻したあとは、ネットワークへ出て決め直さない
+    expect(server.calls).toEqual(["status", "register", "nonce"]);
+  });
+
+  it("不透明に戻ったあとの ready には、今までどおり \"*\" で HTML を渡す", async () => {
+    const p = mount();
+    await waitFor(() => expect(p.iframe()!.dataset.panelMode).toBe("opaque"), { timeout: 2000 });
+    const f = p.iframe()!;
+    const post = vi.spyOn(f.contentWindow!, "postMessage");
+    sendReady(f, { origin: "null" });
+    expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: SANDBOX_HTML_TYPE }), "*");
+  });
+});
+
+describe("専用オリジンを使わない（最初から不透明な枠）", () => {
+  it("画面用サーバーが使えない", async () => {
+    server.available = false;
+    const p = mount();
+    await waitFor(() => expect(p.iframe()).toBeTruthy());
+    expect(p.iframe()!.dataset.panelMode).toBe("opaque");
+    expect(p.iframe()!.getAttribute("sandbox")).toBe(PANEL_SANDBOX);
+    expect(server.calls).toEqual(["status"]);
+    await waitFor(() => expect(connected.length).toBe(1));
+    expect(connected[0]).not.toBeInstanceOf(OriginBoundTransport);
+  });
+
+  it("API が返したオリジンの形が想定外", async () => {
+    server.labels = ["abc"];
+    const p = mount();
+    await waitFor(() => expect(p.iframe()).toBeTruthy());
+    expect(p.iframe()!.dataset.panelMode).toBe("opaque");
+  });
+
+  it("Windows のデスクトップ版は、画面用 API にも触れず不透明な枠のまま", async () => {
+    platform.tauri = true;
+    Object.defineProperty(navigator, "platform", { value: "Win32", configurable: true });
+    const p = mount();
+    await waitFor(() => expect(p.iframe()).toBeTruthy());
+    expect(p.iframe()!.dataset.panelMode).toBe("opaque");
+    expect(p.iframe()!.getAttribute("sandbox")).toBe(PANEL_SANDBOX);
+    expect(server.calls).toEqual([]);
+  });
+
+  it("macOS のデスクトップ版は専用オリジンを使う", async () => {
+    platform.tauri = true;
+    Object.defineProperty(navigator, "platform", { value: "MacIntel", configurable: true });
+    const p = mount();
+    await waitFor(() => expect(p.iframe()).toBeTruthy());
+    expect(p.iframe()!.dataset.panelMode).toBe("origin");
+  });
+
+  it("設定に無いサーバー（id が分からない）は不透明", async () => {
+    cleanup();
+    const r = render(
+      <LocaleProvider>
+        <McpAppPanel panel={{ ...PANEL, server: "unknown" }} />
+      </LocaleProvider>,
+    );
+    await waitFor(() => expect(r.container.querySelector("iframe")).toBeTruthy());
+    expect((r.container.querySelector("iframe") as HTMLIFrameElement).dataset.panelMode).toBe("opaque");
+    expect(server.calls).toEqual([]);
+  });
+
+  it("自作の HTML（カスタムブロック）は、画面用 API に触れず不透明な枠のまま", async () => {
+    const r = render(
+      <LocaleProvider>
+        <McpAppPanel panel={{ ...PANEL, server: "" }} htmlSource={{ html: "<p>x</p>" }} />
+      </LocaleProvider>,
+    );
+    await waitFor(() => expect(r.container.querySelector("iframe")).toBeTruthy());
+    const f = r.container.querySelector("iframe") as HTMLIFrameElement;
+    expect(f.dataset.panelMode).toBe("opaque");
+    expect(f.getAttribute("sandbox")).toBe(PANEL_SANDBOX);
+    expect(server.calls).toEqual([]);
+  });
+});
+
+describe("落とした宣言・保存領域を消したとき", () => {
+  it("落とした宣言があれば、枠の下に 1 行の注意を出す（重複だけなら出さない）", async () => {
+    server.dropped = [
+      { value: "https://10.0.0.1", reason: "ip-literal" },
+      { value: "https://*.co.uk", reason: "public-suffix-wildcard" },
+    ];
+    const p = mount();
+    await waitFor(() => expect(p.container.querySelector("[data-test=panelDroppedNote]")).toBeTruthy());
+    const note = p.container.querySelector("[data-test=panelDroppedNote]")!.textContent!;
+    // jsdom の言語は英語
+    expect(note).toContain("Some declared addresses aren't used");
+    expect(note).toContain("internal address");
+    expect(note).toContain("too broad");
+  });
+
+  it("落とした宣言が無ければ注意は出ない", async () => {
+    server.dropped = [{ value: "https://a.example.com", reason: "duplicate" }];
+    const p = mount();
+    await waitFor(() => expect(p.iframe()).toBeTruthy());
+    expect(p.container.querySelector("[data-test=panelDroppedNote]")).toBeNull();
+  });
+
+  it("画面の保存領域を消すと、開いている画面は新しい乱数のホストで作り直される", async () => {
+    const p = mount();
+    await waitFor(() => expect(p.iframe()).toBeTruthy());
+    const before = p.iframe()!.getAttribute("src");
+    expect(before).toContain("abcdefghijklmnopqrstuvwxyz.localhost");
+    let result: string | undefined;
+    await act(async () => {
+      result = await clearPanelStorage("srv-id-1");
+    });
+    expect(result).toBe("cleared");
+    await waitFor(() => expect(p.iframe()?.getAttribute("src")).toContain("bcdefghijklmnopqrstuvwxyza.localhost"));
+    expect(p.iframe()!.getAttribute("src")).not.toBe(before);
+    expect(p.iframe()!.dataset.panelMode).toBe("origin");
+  });
+
+  it("別のサーバーの保存領域を消しても、この画面は作り直さない", async () => {
+    const p = mount();
+    await waitFor(() => expect(p.iframe()).toBeTruthy());
+    const before = p.iframe()!.getAttribute("src");
+    await act(async () => {
+      await clearPanelStorage("other-server");
+    });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(p.iframe()!.getAttribute("src")).toBe(before);
+  });
+});

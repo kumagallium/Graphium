@@ -43,6 +43,28 @@ describe("frame-watch", () => {
     expect(onLost).toHaveBeenCalledTimes(1);
   });
 
+  it("専用オリジンの枠では、そのオリジンからの印だけ数える（別のオリジンの印は数えない）", () => {
+    const origin = "http://abcdefghijklmnopqrstuvwxyz.localhost:29517";
+    const onLost = vi.fn();
+    startFrameWatch({ frameWindow: frame, token: "t", onLost, origin });
+    const beatFrom = (o: string) =>
+      window.dispatchEvent(new MessageEvent("message", { source: frame, origin: o, data: { type: SANDBOX_ALIVE_TYPE, token: "t" } }));
+    for (let i = 0; i < 10; i++) {
+      beatFrom("null");
+      beatFrom("http://zyxwvutsrqponmlkjihgfedcba.localhost:29517");
+      vi.advanceTimersByTime(1000);
+    }
+    expect(onLost).toHaveBeenCalledTimes(1);
+    // そのオリジンの印は数える
+    const onLost2 = vi.fn();
+    startFrameWatch({ frameWindow: frame, token: "t", onLost: onLost2, origin });
+    for (let i = 0; i < 20; i++) {
+      beatFrom(origin);
+      vi.advanceTimersByTime(1000);
+    }
+    expect(onLost2).not.toHaveBeenCalled();
+  });
+
   it("見えていない間は数えない。見えるようになったら数え直す", () => {
     let visible = false;
     const onLost = vi.fn();

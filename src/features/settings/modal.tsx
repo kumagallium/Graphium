@@ -73,6 +73,7 @@ import {
 } from "../../lib/graphium-root";
 import { getEnabledLocales, LOCALE_DISPLAY_NAMES, useLocale } from "../../i18n";
 import { confirmAction } from "../../ui/confirm-dialog";
+import { clearPanelStorage } from "../mcp-apps/panel-origin-client";
 import { toGenerationLanguage } from "../../lib/language";
 import { findReachableAsterism, hasAsterismMcpServer } from "./asterism-mcp-preset";
 import { McpConnectFlow, type McpRuntimeUvStatus } from "./mcp-connect/McpConnectFlow";
@@ -329,6 +330,8 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
   // 登録済みサーバーごとの接続テスト結果。id → 進行中 / 成功（ツール数）/ 失敗（理由）
   type McpTestState = "testing" | { ok: true; count: number } | { ok: false; message: string };
   const [mcpTestResults, setMcpTestResults] = useState<Record<string, McpTestState>>({});
+  // 「画面の保存領域を消す」の結果（サーバー id → 数秒だけ出す一言）
+  const [panelClearNotes, setPanelClearNotes] = useState<Record<string, string>>({});
   // 「Asterism と連携する」preset の進み具合（候補を順に握手している間は押せない）
   const [asterismPreset, setAsterismPreset] = useState<"idle" | "probing" | "notFound">("idle");
   // 追加/編集フォーム: 供給源の種別（stdio = ローカル spawn / remote = HTTP）
@@ -1948,6 +1951,25 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
       setMcpEnv("");
     }
   }, []);
+
+  // その MCP サーバーの画面の保存領域（読んだ位置・設定など）を消す。確認してから、専用オリジンの乱数を回す。
+  // 開いている画面は作り直される（panel-origin-client の通知）
+  const handleClearPanelStorage = useCallback(
+    async (server: McpServerEntry) => {
+      if (!(await confirmAction(t("settings.mcp.clearPanelStorageConfirm", { name: server.name })))) return;
+      const result = await clearPanelStorage(server.id);
+      const key =
+        result === "cleared" ? "settings.mcp.clearPanelStorageDone"
+        : result === "none" ? "settings.mcp.clearPanelStorageNone"
+        : "settings.mcp.clearPanelStorageFailed";
+      setPanelClearNotes((prev) => ({ ...prev, [server.id]: t(key) }));
+      setTimeout(() => setPanelClearNotes((prev) => {
+        const { [server.id]: _gone, ...rest } = prev;
+        return rest;
+      }), 4000);
+    },
+    [t],
+  );
 
   const handleRemoveMcpServer = useCallback((id: string) => {
     setMcpServers((prev) => prev.filter((s) => s.id !== id));
@@ -3904,6 +3926,18 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                           {s.skipApproval && (
                             <p className="mt-0.5 ml-10 text-xs text-muted-foreground">{t("settings.mcp.confirmBeforeRunHelp")}</p>
                           )}
+                          {/* この画面が覚えているもの（読んだ位置など）を消す。目立たない文字のボタン＋確認 */}
+                          <div className="mt-0.5 ml-10 flex items-center gap-2 text-xs text-muted-foreground">
+                            <button
+                              type="button"
+                              onClick={() => void handleClearPanelStorage(s)}
+                              data-test="clearPanelStorage"
+                              className="underline-offset-2 hover:text-foreground hover:underline"
+                            >
+                              {t("settings.mcp.clearPanelStorage")}
+                            </button>
+                            {panelClearNotes[s.id] && <span role="status">{panelClearNotes[s.id]}</span>}
+                          </div>
                         </div>
                       );
                     })}

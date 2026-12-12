@@ -3,7 +3,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { LocaleProvider } from "@/i18n";
 import { useState } from "react";
-import { McpAppPanelLoading, McpAppPanelNotice, PanelResizeHandle } from "./McpAppPanel";
+import { McpAppPanelDroppedNote, McpAppPanelLoading, McpAppPanelNotice, PanelResizeHandle } from "./McpAppPanel";
 
 const meta: Meta = {
   title: "Molecules/McpAppPanel",
@@ -20,6 +20,18 @@ const meta: Meta = {
 export default meta;
 
 type Story = StoryObj;
+
+/** 画面が宣言した通信先の一部を、厳しい規則で使っていないとき（枠の下に小さく 1 行。理由は種類ごとにまとめる） */
+export const DroppedDeclaration: Story = {
+  render: () => (
+    <McpAppPanelDroppedNote
+      dropped={[
+        { value: "https://10.0.0.1", reason: "ip-literal" },
+        { value: "https://*.co.uk", reason: "public-suffix-wildcard" },
+      ]}
+    />
+  ),
+};
 
 /** リソースを取っているあいだ */
 export const Loading: Story = { render: () => <McpAppPanelLoading /> };

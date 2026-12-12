@@ -4592,10 +4592,10 @@ The same `src/` tree is built four different ways.
 
 - Entry: `src-tauri/src/lib.rs` boots a webview that loads the same `src/`
   bundle
-- Ports: the sidecar API on `127.0.0.1:3001` and, new, the MCP Apps panel server on
+- Ports: the sidecar API on `127.0.0.1:3001` and the MCP Apps panel server on
   `127.0.0.1:29517` (loopback only; a separate listener, see §6.1; if it cannot
-  bind, panels keep the opaque frame). It is not yet in the app's CSP `frame-src`
-  because no frame uses it yet
+  bind, panels keep the opaque frame). On macOS the app's CSP `frame-src` and
+  `Info.plist` (ATS) let the webview load `http://<random>.localhost:29517` (§6.1)
 - The window opens at 1200×700 logical pixels, centered, and remembers its
   size and position between launches (`tauri-plugin-window-state`, desktop
   only). The initial height is deliberately conservative: Windows ships
@@ -7271,7 +7271,10 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   other panel routes.
 - A tool the AI calls in the chat
   still goes through the chat's approval.
-- The panel runs in an `<iframe sandbox="allow-scripts allow-forms">` (never
+- An MCP server's panel normally runs in the **dedicated-origin frame** (the "Panel
+  server" item below); the **opaque frame** described here is what a custom block's own HTML
+  always uses and what every MCP panel falls back to. The opaque frame is an
+  `<iframe sandbox="allow-scripts allow-forms">` (never
   `allow-same-origin`) whose page is `GET /mcp-app-sandbox` on the server,
   outside `/api`. That page is our own fixed bootstrap; its response carries
   `Content-Security-Policy: sandbox allow-scripts allow-forms` plus `connect-src 'none'`
@@ -7496,7 +7499,7 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   `formtarget`, `<input type=image>`, `requestSubmit`, `submit()`, `javascript:` and
   `method=dialog`. WKWebView and WebView2 are not yet checked. The Python block's frame
   keeps `sandbox="allow-scripts"` only (`PYTHON_FRAME_SANDBOX`).
-- Panel server (built, not used by the frame yet). Next to the API (3001) the
+- Panel server and the dedicated-origin frame. Next to the API (3001) the
   sidecar listens on a second, fixed port — **29517** by default, `PANEL_PORT`
   changes it (`0` turns it off) — on `127.0.0.1` and `[::1]` only, even when the API
   itself is bound to `0.0.0.0`. `[::1]` may be missing only when the machine has no
@@ -7513,7 +7516,7 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   gate `isAllowedWriteOrigin` never matches it, and it is not in the CORS list), and a
   different host from every other panel (cookies and storage do not meet). If the
   port cannot be taken the status is "unavailable" and nothing is registered; the
-  frame will stay the opaque one (`GET /api/mcp-apps/panel-origin/status`). Guards:
+  frame stays the opaque one (`GET /api/mcp-apps/panel-origin/status`). Guards:
   - Only a `Host` that equals a registered `<random>.localhost:<port>` (lower-cased and
     the port checked; a trailing dot is **not** stripped, it is 404) gets the page; any other Host
     (`localhost`, `127.0.0.1`, another random name) is 404. Several `Host` headers
@@ -7550,7 +7553,7 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
     one-time nonce and the expected proof (`HMAC(key, nonce + host)`); the page,
     opened with `?n=<nonce>`, puts the proof into its `ready` message and that request
     spends the nonce. The app only compares (`panelReadyIsTrusted`: `event.origin`
-    and proof both match) and holds no key. Stage 3 uses it; nothing does yet.
+    and proof both match) and holds no key. `McpAppPanel` uses it (below).
     Residual: the proof cannot stop a relay. A program that takes the port and
     forwards every request to the real panel server gets a genuine page and a
     genuine proof. A process that takes the port before this one starts and relays
@@ -7576,15 +7579,69 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
     "unavailable") accepts no registration, rotation or prune, so it cannot
     overwrite the file of the one that holds the port. The registry is a `Map` (a
     server id such as `__proto__` is just an id).
+- Frame switch (`features/mcp-apps/panel-frame.ts`, `panel-origin-client.ts`, `McpAppPanel.tsx`).
+  Only an MCP server's panel is switched; a custom block (own HTML, tables passed in) stays in the
+  opaque frame, because it is handed the note's tables and gets a dedicated origin only
+  when that can be done without carrying storage over. When the panel opens the app asks
+  `/status`; if available it registers the server **id** (not the name) with the
+  resource's declared domains and `parentOrigin = location.origin`, takes a one-time nonce and the expected proof, and
+  opens `http://<random>.localhost:<P>/?n=<nonce>` in an iframe with
+  `sandbox="allow-scripts allow-same-origin allow-forms"` (`PANEL_ORIGIN_SANDBOX`; the same list in the
+  response CSP header, so a dropped attribute opens no popups or top-level navigation).
+  The panel then behaves like an ordinary web page: module Workers, `localStorage` /
+  IndexedDB (kept across restarts on Chromium-based webviews and browsers; WKWebView does
+  not keep a third-party frame's localStorage / IndexedDB after the app closes, so on the
+  macOS desktop the saved reading position does not survive a restart), nested frames to the declared
+  resource domains. The URL the API returns is checked (`isPanelOrigin`: `http`,
+  a 26-63 character base32 label, `.localhost`, the port from `/status`) before it is used.
+  - **Falls back to the opaque frame, with no user action, and one console line with
+    the reason**, when: the platform is the Windows desktop (see below); the app is on
+    `https:` or on a non-loopback host (Docker, NAS: `<random>.localhost` would point at the viewer's own machine); the
+    server is not in Settings; `/status` says unavailable (the port was taken or turned
+    off); register or nonce failed or returned a malformed origin; no `ready` within 8
+    seconds (`PANEL_READY_TIMEOUT_MS`; e.g. the panel port is not forwarded); `ready` came from another origin; or the proof
+    differs. After a fallback that panel does not try the dedicated origin again. While the choice is being made no
+    frame is shown, so an opaque frame never flashes first. A nonce is single-use, so every
+    rebuilt frame registers again.
+  - **Invariants.** (1) HTML is sent only after `event.source` is the frame, `event.origin`
+    equals the expected dedicated origin and the proof matches; it is posted to that origin, never `"*"`.
+    A second `ready` closes the panel as before. (2) The AppBridge speaks through
+    `OriginBoundTransport`, not ext-apps' `PostMessageTransport` (which posts to `"*"`): it
+    sends with the dedicated origin as `targetOrigin` and drops any message whose `event.source` is not the
+    frame or whose `event.origin` is not that origin; the frame-liveness heartbeat is
+    filtered by origin too. Nothing (tables, tool results) is handed to a dedicated-origin frame before its `ready`
+    passes. (3) The dedicated origin equals no origin of the app or the API; the API never trusts it (write gate, CORS).
+    (4) Declared domains that the stricter rules dropped are shown as one small line under the
+    panel ("Some declared addresses aren't used (reason)").
+  - **Clear panel storage** (Settings > MCP servers, per server, with a confirmation): calls
+    `/rotate`; the random host changes, so the old origin's storage is orphaned and
+    unreachable, and an open panel of that server is rebuilt on the new host. Orphaned rows of removed servers can be
+    pruned with `/prune` (not called by the app yet).
+  - **Residual.** The relay residuals above stand. A panel keeps a stable per-device
+    origin until storage is cleared, so a domain it contacts can recognise the same device
+    over time (an `Origin` header on CORS requests); no person is identified. A page that is
+    `https:` always uses the opaque frame (mixed content was not measured). The web build's CSP
+    `frame-src` carries `http://*.localhost:<PANEL_PORT at build time>`; a self-host whose runtime `PANEL_PORT` differs
+    falls back after 8 seconds.
+  - **Windows desktop stays opaque** until `iframe_ipc_probe.rs` is rebuilt against a real
+    origin and CI shows the Tauri channel fetch does not pass from it (design §3.5 (5)); the decision is a pure function
+    (`panelOriginIneligibleReason`).
 - Desktop: macOS and Windows allow exactly
-  `http://127.0.0.1:3001/mcp-app-sandbox` and `http://127.0.0.1:3001/python-sandbox` in `frame-src`
+  `http://127.0.0.1:3001/mcp-app-sandbox`, `http://127.0.0.1:3001/python-sandbox` and
+  `http://*.localhost:29517` (the dedicated origins) in `frame-src`
   (`tauri.macos.conf.json`, `tauri.windows.conf.json`; a test keeps the rest
-  of each CSP equal to `tauri.conf.json`). Through v0.201.x Windows showed a
+  of each CSP equal to `tauri.conf.json`; Windows does not use the dedicated origin yet).
+  `Info.plist` has an ATS exception for `localhost` and its subdomains
+  (`NSExceptionAllowsInsecureHTTPLoads`): a bundle with an Info.plist treats
+  `http://<random>.localhost` as plain HTTP and refuses the frame without it; the narrower
+  `NSAllowsLocalNetworking` has no effect and `NSAllowsArbitraryLoadsInWebContent` is too broad. Through v0.201.x Windows showed a
   one-line note instead, because WebView2 puts the app's init scripts into
   frames too; why that does not open the IPC is in "Frames on Windows
   (WebView2)" above. `canShowAppPanels()` stays as the single switch to turn
   panels off again on a platform. The web
-  build allows `'self'` in `frame-src` for the same-origin page.
+  build allows `'self'` in `frame-src` for the same-origin page and
+  `http://*.localhost:<port>` for the dedicated origins (`scripts/vite-csp-plugin.ts`; the port is
+  the build-time `PANEL_PORT` or 29517).
 - In a note. A panel can be kept as an `mcpApp` block (§3.1; the "Keep in note"
   button under a panel in the note chat appends it to the end of that note; in
   the standalone chat it makes a new note holding just the block). The block
