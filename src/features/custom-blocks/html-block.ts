@@ -1,7 +1,7 @@
 // カスタムブロックの「自作の HTML」側の決まり（純粋関数。画面・通信は持たない）
 //
 // 自作の HTML は、素材として保存した 1 枚の HTML。MCP サーバーを通さず、MCP アプリと同じ枠
-// （隔離ページ・sandbox="allow-scripts"・connect-src 'none'）で描き、同じやり取り（MCP Apps の postMessage）で話す。
+// （隔離ページ・sandbox="allow-scripts allow-forms"・connect-src 'none'）で描き、同じやり取り（MCP Apps の postMessage）で話す。
 //   - 入力: ホスト → 画面  ui/notifications/tool-input（ブロックに残した input）
 //   - 結果: 画面 → ホスト  ui/update-model-context の structuredContent に { input, result }
 //           ホストは最新の 1 件を持ち、利用者が「この結果を残す」を押したときだけブロックに保存する

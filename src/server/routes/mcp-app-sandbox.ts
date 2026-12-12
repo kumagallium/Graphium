@@ -111,7 +111,7 @@ app.get("/", (c) => {
   const resource = sanitizeDomains(c.req.query("resource"), false).join(" ");
   const r = resource ? ` ${resource}` : "";
   const csp = [
-    "sandbox allow-scripts",
+    "sandbox allow-scripts allow-forms",
     "default-src 'none'",
     `script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: data:${r}`,
     `style-src 'unsafe-inline' blob: data:${r}`,

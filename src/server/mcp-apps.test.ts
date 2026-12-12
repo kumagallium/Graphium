@@ -54,6 +54,7 @@ import { toolsNeedingApproval } from "./services/tool-approval.js";
 import { buildAppPanels, APP_PANEL_RESULT_MAX_CHARS } from "./services/app-panels.js";
 import { createApp } from "./app.js";
 import { sanitizeDomains } from "./routes/mcp-app-sandbox.js";
+import { PANEL_SANDBOX } from "../features/mcp-apps/sandbox";
 
 const SERVERS = JSON.stringify([{ id: "s1", name: "chem", type: "stdio", command: "x", args: [] }]);
 const H = { Host: "127.0.0.1:3001", "Content-Type": "application/json", "X-MCP-Servers": SERVERS };
@@ -270,10 +271,21 @@ describe("/mcp-app-sandbox", () => {
   const app = createApp({ mode: "node" });
   const get = (q = "") => app.request(`http://127.0.0.1:3001/mcp-app-sandbox${q}`, { headers: { Host: "127.0.0.1:3001" } });
 
+  it("不変条件: sandbox 指令は PANEL_SANDBOX と厳密に一致・form-action は 'none' だけ（許可先を足せない）", async () => {
+    for (const q of ["", "?connect=https://api.example.com&resource=https://cdn.example.com"]) {
+      const csp = (await get(q)).headers.get("content-security-policy") ?? "";
+      const directives = csp.split(";").map((d) => d.trim());
+      const sandbox = directives.find((d) => d.startsWith("sandbox"));
+      expect(sandbox?.split(/\s+/).slice(1).sort()).toEqual(PANEL_SANDBOX.split(/\s+/).sort());
+      expect(directives.filter((d) => d.startsWith("form-action"))).toEqual(["form-action 'none'"]);
+    }
+  });
+
   it("既定の CSP", async () => {
     const res = await get();
     const csp = res.headers.get("content-security-policy") ?? "";
-    expect(csp).toContain("sandbox allow-scripts");
+    expect(csp).toContain("sandbox allow-scripts allow-forms");
+    expect(csp).toContain("form-action 'none'");
     expect(csp).toContain("frame-src 'none'");
     expect(csp).toContain("connect-src 'none'");
     expect(res.headers.get("cache-control")).toBe("no-store");
