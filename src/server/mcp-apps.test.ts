@@ -17,6 +17,7 @@ const defsByCommand = vi.hoisted(() => ({} as Record<string, { tools: Array<Reco
 const calls = vi.hoisted(() => ({
   callTool: vi.fn(async (..._a: unknown[]) => ({ content: [{ type: "text", text: "ok" }] })),
   readResource: vi.fn(),
+  listResources: vi.fn(),
   connect: vi.fn(),
   close: vi.fn(),
   failList: false,
@@ -34,6 +35,7 @@ vi.mock("@ai-sdk/mcp", () => ({
       toolsFromDefinitions: (x: { tools: Array<{ name: string }> }) => Object.fromEntries(x.tools.map((t) => [t.name, { execute: async () => ({}), from: o.transport?.opts?.command }])),
       callTool: calls.callTool,
       readResource: calls.readResource,
+      listResources: calls.listResources,
       close: async () => {
         calls.close();
       },
@@ -62,6 +64,7 @@ beforeEach(async () => {
   calls.callTool.mockReset();
   calls.callTool.mockResolvedValue({ content: [{ type: "text", text: "ok" }] });
   calls.readResource.mockReset();
+  calls.listResources.mockReset();
   calls.connect.mockClear();
   calls.close.mockClear();
   calls.failList = false;
@@ -331,5 +334,81 @@ describe("/mcp-app-sandbox", () => {
     expect(sanitizeDomains([...ok, ...bad].join(","), true)).toEqual(ok);
     // resource 側は wss を許さない
     expect(sanitizeDomains("wss://ws.example.org,https://cdn.example.com", false)).toEqual(["https://cdn.example.com"]);
+  });
+});
+
+describe("/api/mcp-apps/read-resource・list-resources（画面が自分のサーバーのリソースを読む）", () => {
+  const app = createApp({ mode: "node" });
+  const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
+    app.request(`http://127.0.0.1:3001/api/mcp-apps${path}`, { method: "POST", headers: { ...H, ...headers }, body: JSON.stringify(body) });
+
+  it("Origin: null と他サイトの Origin は 403（書き込み系の関所）", async () => {
+    expect((await post("/read-resource", { server: "chem", uri: "ui://a" }, { Origin: "null" })).status).toBe(403);
+    expect((await post("/list-resources", { server: "chem" }, { Origin: "https://evil.example" })).status).toBe(403);
+    expect(calls.readResource).not.toHaveBeenCalled();
+  });
+
+  it("登録されていないサーバー（別のサーバー）の名前では読めない（404・接続もしない）", async () => {
+    expect((await post("/read-resource", { server: "other", uri: "file:///etc/hosts" })).status).toBe(404);
+    expect((await post("/list-resources", { server: "other" })).status).toBe(404);
+    expect(calls.readResource).not.toHaveBeenCalled();
+    expect(calls.listResources).not.toHaveBeenCalled();
+  });
+
+  it("型・長さ・スキームが不正な入力は 400", async () => {
+    expect((await post("/read-resource", { server: 1, uri: "ui://a" })).status).toBe(400);
+    expect((await post("/read-resource", { server: "chem", uri: "" })).status).toBe(400);
+    expect((await post("/read-resource", { server: "chem", uri: "x".repeat(3000) })).status).toBe(400);
+    expect((await post("/read-resource", { server: "chem", uri: "/etc/passwd" })).status).toBe(400);
+    expect((await post("/list-resources", { server: "chem", cursor: 1 })).status).toBe(400);
+    expect(calls.readResource).not.toHaveBeenCalled();
+  });
+
+  it("読んだ中身（text・blob）をそのまま返す", async () => {
+    calls.readResource.mockResolvedValueOnce({ contents: [{ uri: "x-range://p/0/3", mimeType: "application/octet-stream", text: "QUJD" }] });
+    const res = await post("/read-resource", { server: "chem", uri: "x-range://p/0/3" });
+    expect(res.status).toBe(200);
+    expect(calls.readResource).toHaveBeenCalledWith({ uri: "x-range://p/0/3" });
+    expect((await res.json()).contents[0].text).toBe("QUJD");
+  });
+
+  it("read の結果から _meta など余計な欄を落とす・contents は 100 件まで（超えたら 413）", async () => {
+    calls.readResource.mockResolvedValueOnce({ _meta: { secret: 1 }, contents: [{ uri: "u://a", text: "x", _meta: { s: 1 }, extra: 1 }] });
+    const body = await (await post("/read-resource", { server: "chem", uri: "u://a" })).json();
+    expect(body).toEqual({ contents: [{ uri: "u://a", text: "x" }] });
+    calls.readResource.mockResolvedValueOnce({ contents: Array.from({ length: 101 }, () => ({ text: "x" })) });
+    expect((await post("/read-resource", { server: "chem", uri: "u://a" })).status).toBe(413);
+    calls.readResource.mockResolvedValueOnce({ contents: Array.from({ length: 100 }, () => ({ text: "x" })) });
+    expect((await post("/read-resource", { server: "chem", uri: "u://a" })).status).toBe(200);
+  });
+
+  it("大きさの上限（20 MB）を超えたら 413、ちょうどなら通る", async () => {
+    calls.readResource.mockResolvedValueOnce({ contents: [{ uri: "u://a", blob: "A".repeat(20 * 1024 * 1024 + 1) }] });
+    expect((await post("/read-resource", { server: "chem", uri: "u://a" })).status).toBe(413);
+    calls.readResource.mockResolvedValueOnce({ contents: [{ uri: "u://a", text: "a".repeat(10 * 1024 * 1024) }, { uri: "u://a", blob: "A".repeat(10 * 1024 * 1024) }] });
+    expect((await post("/read-resource", { server: "chem", uri: "u://a" })).status).toBe(200);
+    // 複数の中身の合計で数える
+    calls.readResource.mockResolvedValueOnce({ contents: [{ blob: "A".repeat(11 * 1024 * 1024) }, { blob: "A".repeat(10 * 1024 * 1024) }] });
+    expect((await post("/read-resource", { server: "chem", uri: "u://a" })).status).toBe(413);
+  });
+
+  it("読み出しの失敗は 500 で、共有のクライアントを閉じない", async () => {
+    calls.readResource.mockRejectedValueOnce(new Error("read boom"));
+    expect((await post("/read-resource", { server: "chem", uri: "u://a" })).status).toBe(500);
+    expect(calls.close).not.toHaveBeenCalled();
+  });
+
+  it("/list-resources は一覧を返し、500 件までに切る・続きの印は返す", async () => {
+    calls.listResources.mockResolvedValueOnce({
+      resources: Array.from({ length: 600 }, (_, i) => ({ uri: `u://${i}`, name: `n${i}`, _meta: { a: 1 }, annotations: {} })),
+      nextCursor: "c2",
+    });
+    const res = await post("/list-resources", { server: "chem", cursor: "c1" });
+    expect(res.status).toBe(200);
+    expect(calls.listResources).toHaveBeenCalledWith({ params: { cursor: "c1" } });
+    const body = await res.json();
+    expect(body.resources).toHaveLength(500);
+    expect(body.nextCursor).toBe("c2");
+    expect(Object.keys(body.resources[0]).sort()).toEqual(["name", "uri"]);
   });
 });

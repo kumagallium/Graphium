@@ -108,6 +108,39 @@ export const ToolChanged: StoryObj = {
   ),
 };
 
+/** 画面が、サーバーの持つファイルなどを読もうとするとき（枠ごとに読む先ごと 1 回。「今後確認しない」は出さない） */
+export const PanelReadsResource: StoryObj = {
+  render: () => (
+    <ToolApprovalDialogView
+      request={{
+        server: "audio-file",
+        name: "display_audio_file",
+        title: "Display audio file",
+        input: {},
+        caller: "panel",
+        resourceUri: "audiofile-range://%2FUsers%2Fme%2Frecordings%2Fproofing-run4.wav/0/8388608",
+      }}
+      onAnswer={noop}
+    />
+  ),
+};
+
+/** 読む先が長いときは先頭と末尾を見せ、「すべて表示」で全文を確かめる（制御文字は \u{…} で見せる） */
+export const PanelReadsLongResource: StoryObj = {
+  render: () => (
+    <ToolApprovalDialogView
+      request={{
+        server: "audio-file",
+        name: "display_audio_file",
+        input: {},
+        caller: "panel",
+        resourceUri: `file:///Users/me/${"deep-folder/".repeat(60)}notes‮txt.wav`,
+      }}
+      onAnswer={noop}
+    />
+  ),
+};
+
 /** 画面（MCP Apps）が定期的に呼ぶ道具: 覚える範囲を選べる（既定は今回だけ） */
 export const FromPanelPolling: StoryObj = {
   render: () => (

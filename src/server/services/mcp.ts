@@ -517,6 +517,15 @@ export async function readMcpResource(server: MCPServerInfo, uri: string): Promi
   return res as unknown as McpReadResourceResult;
 }
 
+/** リソースの一覧（resources/list の 1 ページ分をそのまま返す。パネルが自分のサーバーの一覧を見るのに使う） */
+export async function listMcpResources(
+  server: MCPServerInfo,
+  cursor?: string,
+): Promise<{ resources: Array<Record<string, unknown>>; nextCursor?: string }> {
+  const res = await withClientNoRetry(server, (c) => c.listResources(cursor ? { params: { cursor } } : undefined));
+  return res as unknown as { resources: Array<Record<string, unknown>>; nextCursor?: string };
+}
+
 /** MCP の CallToolResult */
 export type McpCallToolResult = {
   content?: unknown[];

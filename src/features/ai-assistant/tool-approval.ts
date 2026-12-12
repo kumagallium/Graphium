@@ -20,6 +20,10 @@ export type ToolApprovalRequest = {
   input: unknown;
   /** 誰が呼ぼうとしているか。"panel" はチャットに描いた道具の画面（MCP Apps）。省略は AI */
   caller?: "panel";
+  /** 画面がリソースを読もうとしているとき、その読む先（道具の呼び出しではなく読み出しの確認。input は使わない） */
+  resourceUri?: string;
+  /** 画面がリソースの一覧を見ようとしているとき（読み出しの確認の一種。resourceUri は使わない） */
+  resourceList?: boolean;
   /** 画面専用の道具か（visibility が "app" だけ）。「開いている間は聞かない」を出す条件の 1 つ */
   panelOnly?: boolean;
   /** 確かめる理由。省略は書き換え（writes）だけ */
