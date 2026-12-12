@@ -1599,6 +1599,7 @@ export const ko: Record<string, string> = {
   "settings.mcp.clearPanelStorage": "화면 저장 공간 지우기",
   "settings.mcp.clearPanelStorageConfirm": "\"{name}\"의 화면이 기억하는 것(읽던 위치, 설정 등)을 지웁니다. 열려 있는 화면은 다시 엽니다.",
   "settings.mcp.clearPanelStorageDone": "지웠습니다",
+  "settings.mcp.clearPanelStorageHidden": "화면에서는 보이지 않게 되었습니다(기기의 용량은 돌아오지 않을 수 있습니다)",
   "settings.mcp.clearPanelStorageNone": "지울 것이 없습니다",
   "settings.mcp.clearPanelStorageFailed": "지우지 못했습니다",
   "settings.mcp.confirmStdio.message": "이 서버는 이 컴퓨터에서 다음 명령을 실행합니다.\n\n{command}\n\n출처를 신뢰할 수 있을 때만 추가하세요.",

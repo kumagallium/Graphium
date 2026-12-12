@@ -4,8 +4,12 @@
 
 import { apiBase, isTauri } from "../../lib/platform";
 import { getEnabledMcpServers } from "../settings/store";
+import { panelReadyIsTrusted } from "./panel-origin-proof";
 import {
+  PANEL_CLEAR_DONE_TYPE,
+  PANEL_CLEAR_TIMEOUT_MS,
   isPanelOrigin,
+  uniqueServerIdByName,
   panelOriginIneligibleReason,
   type DroppedDomain,
   type PanelFallbackReason,
@@ -48,8 +52,8 @@ async function api(path: string, init?: { body: unknown }): Promise<Record<strin
 
 /** 設定の MCP サーバー名 → 設定の id（登録簿の鍵は名前ではなく id）。無ければ null */
 export function panelServerIdOf(serverName: string): string | null {
-  const s = getEnabledMcpServers().find((x) => x.name === serverName);
-  return s?.id ?? null;
+  // 同じ名前・同じ id が複数あるときは null（不透明に倒す。ラベルと保存領域を共有させない）
+  return uniqueServerIdByName(getEnabledMcpServers(), serverName);
 }
 
 /** 現在の環境で専用オリジンを使えない理由（ネットワークに出る前の判定） */
@@ -72,8 +76,11 @@ export async function preparePanelOrigin(args: {
 }): Promise<PrepareResult> {
   const ineligible = currentIneligibleReason();
   if (ineligible) return { ok: false, reason: ineligible };
-  const serverId = panelServerIdOf(args.serverName);
-  if (!serverId) return { ok: false, reason: "unknown-server" };
+  const servers = getEnabledMcpServers();
+  const serverId = uniqueServerIdByName(servers, args.serverName);
+  if (!serverId) {
+    return { ok: false, reason: servers.some((s) => s.name === args.serverName) ? "ambiguous-server" : "unknown-server" };
+  }
 
   const status = await api("status");
   if (!status || status.available !== true || typeof status.port !== "number") return { ok: false, reason: "status-unavailable" };
@@ -99,7 +106,54 @@ export async function preparePanelOrigin(args: {
   return { ok: true, prepared: { origin: reg.origin, nonce: n.nonce, proof: n.proof, dropped } };
 }
 
-// ---- 画面の保存領域を消す（乱数を回す）----
+
+/**
+ * 設定に残っているサーバー id 以外の登録簿の行を外す（サーバーを設定から削除したあとの掃除）。失敗は黙って無視。
+ * 残りが 0 件（最後の 1 台を消した）ときだけ、明示の全消し（all: true）で頼む
+ */
+export async function prunePanelOrigins(liveServerIds: string[]): Promise<void> {
+  await api("prune", { body: liveServerIds.length === 0 ? { serverIds: [], all: true } : { serverIds: liveServerIds } });
+}
+
+/**
+ * 掃除ページを見えない枠で開き、その専用オリジンの保存領域（localStorage・sessionStorage・IndexedDB・Cache・OPFS・
+ * Service Worker の登録）を消してもらう。完了の知らせが origin・proof とも合って ok のときだけ true。
+ * 時間切れ・失敗・一部だけ消せたときは false（呼び出し側は乱数を回して「見えなくする」だけにする）
+ */
+export function runClearFrame(origin: string, nonce: string, proof: string, timeoutMs = PANEL_CLEAR_TIMEOUT_MS): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (!isPanelOrigin(origin) || !NONCE_RE.test(nonce)) return resolve(false);
+    const frame = document.createElement("iframe");
+    frame.setAttribute("aria-hidden", "true");
+    frame.tabIndex = -1;
+    frame.style.cssText = "position:fixed;width:0;height:0;border:0;visibility:hidden";
+    // 掃除ページは自分の宛先の保存領域だけを触る。アプリのオリジンには触れない（allow-same-origin は専用オリジンのもの）
+    frame.setAttribute("sandbox", "allow-scripts allow-same-origin");
+    frame.setAttribute("referrerpolicy", "no-referrer");
+    let done = false;
+    const finish = (ok: boolean) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      window.removeEventListener("message", onMessage);
+      frame.remove();
+      resolve(ok);
+    };
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== frame.contentWindow) return;
+      const d = event.data as { type?: unknown; ok?: unknown; proof?: unknown } | null;
+      if (!d || d.type !== PANEL_CLEAR_DONE_TYPE) return;
+      const trusted = panelReadyIsTrusted({ eventOrigin: event.origin, expectedOrigin: origin, givenProof: d.proof, expectedProof: proof });
+      finish(trusted && d.ok === true);
+    };
+    const timer = setTimeout(() => finish(false), timeoutMs);
+    window.addEventListener("message", onMessage);
+    frame.src = `${origin}/clear?n=${encodeURIComponent(nonce)}`;
+    document.body.appendChild(frame);
+  });
+}
+
+// ---- 画面の保存領域を消す（掃除ページで消してから、乱数を回す）----
 
 const ROTATED_EVENT = "graphium:panel-origin-rotated";
 
@@ -113,22 +167,25 @@ export function onPanelOriginRotated(listener: (serverId: string) => void): () =
   return () => window.removeEventListener(ROTATED_EVENT, handler);
 }
 
-/** 設定に残っているサーバー id 以外の登録簿の行を外す（サーバーを設定から削除したあとの掃除）。失敗は黙って無視（次の機会に回る） */
-export async function prunePanelOrigins(liveServerIds: string[]): Promise<void> {
-  // 空の一覧は全消しになるのでサーバー側も断る。呼ばない（all: true は使わない）
-  if (liveServerIds.length === 0) return;
-  await api("prune", { body: { serverIds: liveServerIds } });
-}
-
 /**
- * そのサーバーの画面の保存領域を消す（サーバー側で乱数ホストを回す。古いホストは使えなくなる）。
- * 戻り値: "cleared" 消した / "none" 消すものが無い（まだ画面を開いていない・使えない環境）/ "failed" 失敗
+ * そのサーバーの画面の保存領域を消す。
+ *   1. 専用オリジンを使える環境なら、掃除ページで中身を消す（登録済みなら）
+ *   2. 乱数を回す（古いホストは使えなくなる。開いている画面は新しい乱数で作り直される）
+ * 戻り値: "cleared" 消した / "hidden" 掃除できなかったが、画面からは見えなくした（端末の容量は戻らないことがある）/
+ *         "none" 消すものが無い（まだ画面を開いていない・使えない環境）/ "failed" 失敗
  */
-export async function clearPanelStorage(serverId: string): Promise<"cleared" | "none" | "failed"> {
+export async function clearPanelStorage(serverId: string): Promise<"cleared" | "hidden" | "none" | "failed"> {
+  let cleared = false;
+  if (!currentIneligibleReason()) {
+    const n = await api("nonce", { body: { serverId } });
+    if (n && n.available === true && isPanelOrigin(n.origin) && typeof n.nonce === "string" && typeof n.proof === "string") {
+      cleared = await runClearFrame(n.origin, n.nonce, n.proof);
+    }
+  }
   const res = await api("rotate", { body: { serverId } });
   if (!res) return "failed";
   if (res.rotated !== true) return "none";
   // 開いている画面を、新しい乱数のホストで作り直させる
   window.dispatchEvent(new CustomEvent(ROTATED_EVENT, { detail: { serverId } }));
-  return "cleared";
+  return cleared ? "cleared" : "hidden";
 }

@@ -1963,6 +1963,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
       const result = await clearPanelStorage(server.id);
       const key =
         result === "cleared" ? "settings.mcp.clearPanelStorageDone"
+        : result === "hidden" ? "settings.mcp.clearPanelStorageHidden"
         : result === "none" ? "settings.mcp.clearPanelStorageNone"
         : "settings.mcp.clearPanelStorageFailed";
       setPanelClearNotes((prev) => ({ ...prev, [server.id]: t(key) }));

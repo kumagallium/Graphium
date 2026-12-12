@@ -7,6 +7,8 @@ import {
   PANEL_ORIGIN_SANDBOX,
   PANEL_READY_TIMEOUT_MS,
   droppedReasonKey,
+  effectiveFramePlan,
+  uniqueServerIdByName,
   isLoopbackHostname,
   isPanelOrigin,
   noticeableDroppedReasonKeys,
@@ -105,6 +107,24 @@ describe("panelReadyVerdict", () => {
     expect(panelReadyVerdict({ ...base, givenProof: undefined })).toBe("proof-mismatch");
     expect(panelReadyVerdict({ ...base, givenProof: 1 })).toBe("proof-mismatch");
     expect(panelReadyVerdict({ ...base, givenProof: "" })).toBe("proof-mismatch");
+  });
+});
+
+describe("effectiveFramePlan（カスタムブロックは必ず不透明）", () => {
+  it("isHtml なら、plan が origin でも pending でも不透明。そうでなければ plan のまま", () => {
+    const origin = { kind: "origin" as const, origin: ORIGIN, nonce: "n", proof: "p" };
+    expect(effectiveFramePlan(true, origin).kind).toBe("opaque");
+    expect(effectiveFramePlan(true, { kind: "pending" as const }).kind).toBe("opaque");
+    expect(effectiveFramePlan(false, origin)).toBe(origin);
+  });
+});
+
+describe("uniqueServerIdByName", () => {
+  it("名前がちょうど 1 件で id も重ならないときだけ id を返す", () => {
+    expect(uniqueServerIdByName([{ id: "a", name: "x" }, { id: "b", name: "y" }], "x")).toBe("a");
+    expect(uniqueServerIdByName([{ id: "a", name: "x" }], "none")).toBeNull();
+    expect(uniqueServerIdByName([{ id: "a", name: "x" }, { id: "b", name: "x" }], "x")).toBeNull();
+    expect(uniqueServerIdByName([{ id: "a", name: "x" }, { id: "a", name: "y" }], "x")).toBeNull();
   });
 });
 

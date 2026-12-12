@@ -126,6 +126,18 @@ describe("設定 › MCP サーバー: その場で保存", () => {
     });
   });
 
+  it("最後の 1 台を消したときは、明示の全消し（all: true）で頼む", async () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ mcpServers: [REMOTE] }));
+    __setConfirmResponderForTest(() => true);
+    await openSettings();
+    fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
+    await waitFor(() => {
+      const call = fetchMock.mock.calls.find((c) => String(c[0]).endsWith("/panel-origin/prune"));
+      expect(call).toBeTruthy();
+      expect(JSON.parse(call![1].body)).toEqual({ serverIds: [], all: true });
+    });
+  });
+
   it("開いただけ・追加だけでは掃除を頼まない", async () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ mcpServers: [REMOTE] }));
     await openSettings();

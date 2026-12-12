@@ -27,6 +27,7 @@ export type PanelFallbackReason =
   | "https-parent" // 本体が https（専用オリジンは http）。混在コンテンツを避ける
   | "remote-host" // 本体が別ホスト（Docker・NAS など）。<乱数>.localhost は閲覧者の手元を指す
   | "unknown-server" // 設定にこのサーバーが無い（id が分からない）
+  | "ambiguous-server" // 同じ名前・同じ id のサーバーが複数ある（ラベルと保存領域を共有させない）
   | "status-unavailable" // 画面用サーバーが使えない（ポートが取れない・無効）
   | "register-failed" // 宣言の登録に失敗した
   | "nonce-failed" // nonce の取得に失敗した
@@ -34,6 +35,28 @@ export type PanelFallbackReason =
   | "ready-timeout" // 8 秒待っても ready が来ない
   | "origin-mismatch" // ready の送り元オリジンが期待と違う
   | "proof-mismatch"; // ready の proof が期待と違う
+
+/** 掃除ページ（画面の保存領域を消す）が完了を知らせるメッセージの型。画面用サーバー（panel-server.ts）と同じ値 */
+export const PANEL_CLEAR_DONE_TYPE = "graphium:panel-clear-done";
+/** 掃除ページの完了を待つ時間（ms）。超えたら乱数を回すだけにする */
+export const PANEL_CLEAR_TIMEOUT_MS = 8000;
+
+/**
+ * 枠の決まり方を、カスタムブロック（自作の HTML）では必ず不透明にする一箇所の関数。
+ * 描画（src・sandbox）と橋の決定の両方がこれを通る。htmlSource が後から付いても専用オリジンにならない
+ */
+export function effectiveFramePlan<T extends { kind: string }>(isHtml: boolean, plan: T): T | { kind: "opaque"; reason: "custom-block" } {
+  return isHtml ? { kind: "opaque", reason: "custom-block" } : plan;
+}
+
+/** 名前でサーバーを引く。ちょうど 1 件で、その id が他と重ならないときだけ id を返す（重なるなら null） */
+export function uniqueServerIdByName(servers: Array<{ id: string; name: string }>, name: string): string | null {
+  const byName = servers.filter((s) => s.name === name);
+  if (byName.length !== 1) return null;
+  const id = byName[0].id;
+  if (servers.filter((s) => s.id === id).length !== 1) return null;
+  return id;
+}
 
 /** ループバックのホスト名か（URL.hostname の形。IPv6 は [::1]） */
 export function isLoopbackHostname(hostname: string): boolean {

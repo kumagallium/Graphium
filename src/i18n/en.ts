@@ -1614,6 +1614,7 @@ export const en: Record<string, string> = {
   "settings.mcp.clearPanelStorage": "Clear panel storage",
   "settings.mcp.clearPanelStorageConfirm": "Clear what the panels from \"{name}\" remember (reading position, settings, and so on)? Open panels will reload.",
   "settings.mcp.clearPanelStorageDone": "Cleared",
+  "settings.mcp.clearPanelStorageHidden": "Hidden from panels (disk space may not be freed)",
   "settings.mcp.clearPanelStorageNone": "Nothing to clear",
   "settings.mcp.clearPanelStorageFailed": "Couldn't clear it",
   "settings.mcp.confirmStdio.message": "This server runs the following command on this computer:\n\n{command}\n\nAdd it only if you trust where it came from.",

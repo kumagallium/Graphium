@@ -1614,6 +1614,7 @@ export const ja: Record<string, string> = {
   "settings.mcp.clearPanelStorage": "画面の保存領域を消す",
   "settings.mcp.clearPanelStorageConfirm": "「{name}」の画面が覚えているもの（読んだ位置・設定など）を消します。開いている画面は開き直します。",
   "settings.mcp.clearPanelStorageDone": "消しました",
+  "settings.mcp.clearPanelStorageHidden": "画面からは見えなくなりました（端末の容量は戻らないことがあります）",
   "settings.mcp.clearPanelStorageNone": "消すものはありません",
   "settings.mcp.clearPanelStorageFailed": "消せませんでした",
   "settings.mcp.confirmStdio.message": "このサーバーは、このパソコンで次のコマンドを実行します。\n\n{command}\n\n配布元を信頼できるときだけ追加してください。",

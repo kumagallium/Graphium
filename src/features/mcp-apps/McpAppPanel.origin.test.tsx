@@ -26,7 +26,8 @@ vi.mock("../ai-assistant/api", () => ({
   fetchMcpAppResource: vi.fn(async () => resource),
   McpAppApiError: class extends Error {},
 }));
-vi.mock("../settings/store", () => ({ getEnabledMcpServers: () => [{ id: "srv-id-1", name: "chem", enabled: true }] }));
+const settings = vi.hoisted(() => ({ servers: [{ id: "srv-id-1", name: "chem", enabled: true }] as Array<{ id: string; name: string; enabled: boolean }> }));
+vi.mock("../settings/store", () => ({ getEnabledMcpServers: () => settings.servers }));
 vi.mock("../../lib/external-link", () => ({ openExternalUrl: vi.fn() }));
 const platform = { tauri: false };
 vi.mock("../../lib/platform", async (orig) => ({
@@ -34,7 +35,7 @@ vi.mock("../../lib/platform", async (orig) => ({
   isTauri: () => platform.tauri,
 }));
 // 8 秒は待てないので短くする（値そのものは panel-frame.test.ts が確かめる）
-vi.mock("./panel-frame", async (orig) => ({ ...(await orig<typeof import("./panel-frame")>()), PANEL_READY_TIMEOUT_MS: 80 }));
+vi.mock("./panel-frame", async (orig) => ({ ...(await orig<typeof import("./panel-frame")>()), PANEL_READY_TIMEOUT_MS: 80, PANEL_CLEAR_TIMEOUT_MS: 30 }));
 
 import { LocaleProvider } from "../../i18n";
 import { McpAppPanel } from "./McpAppPanel";
@@ -104,6 +105,7 @@ function sendReady(iframe: HTMLIFrameElement, init: { origin: string; proof?: un
 beforeEach(() => {
   connected.length = 0;
   platform.tauri = false;
+  settings.servers = [{ id: "srv-id-1", name: "chem", enabled: true }];
   server = { available: true, labels: ["abcdefghijklmnopqrstuvwxyz", "bcdefghijklmnopqrstuvwxyza"], dropped: [], calls: [] };
   installFetch();
   vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -125,7 +127,11 @@ describe("専用オリジンの枠", () => {
     expect(f.dataset.panelMode).toBe("origin");
     expect(f.getAttribute("referrerpolicy")).toBe("no-referrer");
     expect(f.getAttribute("allow")).toBe("clipboard-write");
-    await waitFor(() => expect(connected.length).toBe(1));
+    // ready が ok になるまで、橋はつながない（偽の枠が ui/initialize・tools/call などを送っても受ける先が無い）
+    await new Promise((r) => setTimeout(r, 30));
+    expect(connected.length).toBe(0);
+    sendReady(f, { origin: originOf("abcdefghijklmnopqrstuvwxyz"), proof: PROOF });
+    expect(connected.length).toBe(1);
     expect(connected[0]).toBeInstanceOf(OriginBoundTransport);
     // 登録は status → register → nonce の順。サーバー id（名前ではない）と宣言で登録する
     expect(server.calls).toEqual(["status", "register", "nonce"]);
@@ -149,9 +155,10 @@ describe("専用オリジンの枠", () => {
     const p = mount();
     await waitFor(() => expect(p.iframe()).toBeTruthy());
     const f = p.iframe()!;
-    await waitFor(() => expect(connected.length).toBe(1));
     const post = vi.spyOn(f.contentWindow!, "postMessage");
+    expect(connected.length).toBe(0);
     sendReady(f, { origin: originOf("abcdefghijklmnopqrstuvwxyz"), proof: PROOF });
+    expect(connected.length).toBe(1);
     expect(post).toHaveBeenCalledTimes(1);
     expect(post.mock.calls[0][0]).toMatchObject({ type: SANDBOX_HTML_TYPE });
     expect(post.mock.calls[0][1]).toBe(originOf("abcdefghijklmnopqrstuvwxyz"));
@@ -167,6 +174,8 @@ describe("専用オリジンの枠", () => {
     const post = vi.spyOn(first.contentWindow!, "postMessage");
     sendReady(first, { origin: originOf("bcdefghijklmnopqrstuvwxyza"), proof: PROOF });
     expect(post).not.toHaveBeenCalled();
+    // ok でない ready では、専用オリジンの橋をつながない
+    expect(connected.some((t) => t instanceof OriginBoundTransport)).toBe(false);
     await waitFor(() => expect(p.iframe()!.dataset.panelMode).toBe("opaque"));
     expect(p.iframe()!.getAttribute("sandbox")).toBe(PANEL_SANDBOX);
     expect(p.iframe()!.getAttribute("src")).toContain("/mcp-app-sandbox");
@@ -213,8 +222,9 @@ describe("専用オリジンの枠", () => {
     expect(p.iframe()!.getAttribute("sandbox")).toBe(PANEL_SANDBOX);
     expect(String((console.warn as ReturnType<typeof vi.fn>).mock.calls[(console.warn as ReturnType<typeof vi.fn>).mock.calls.length - 1]?.[0])).toContain("ready-timeout");
     // 不透明な枠の橋は専用オリジン用ではない
-    await waitFor(() => expect(connected.length).toBe(2));
-    expect(connected[1]).not.toBeInstanceOf(OriginBoundTransport);
+    // 専用オリジンの橋は一度もつながっていない。つながったのは不透明な枠の橋だけ
+    await waitFor(() => expect(connected.length).toBe(1));
+    expect(connected[0]).not.toBeInstanceOf(OriginBoundTransport);
     // 戻したあとは、ネットワークへ出て決め直さない
     expect(server.calls).toEqual(["status", "register", "nonce"]);
   });
@@ -264,6 +274,42 @@ describe("専用オリジンを使わない（最初から不透明な枠）", (
     const p = mount();
     await waitFor(() => expect(p.iframe()).toBeTruthy());
     expect(p.iframe()!.dataset.panelMode).toBe("origin");
+  });
+
+  it("同じ名前のサーバーが複数ある・同じ id が複数ある場合は不透明（ラベルと保存領域を共有させない）", async () => {
+    for (const list of [
+      [{ id: "a", name: "chem", enabled: true }, { id: "b", name: "chem", enabled: true }],
+      [{ id: "same", name: "chem", enabled: true }, { id: "same", name: "other", enabled: true }],
+    ]) {
+      cleanup();
+      server.calls = [];
+      settings.servers = list;
+      const p = mount();
+      await waitFor(() => expect(p.iframe()).toBeTruthy());
+      expect(p.iframe()!.dataset.panelMode).toBe("opaque");
+      expect(server.calls).toEqual([]);
+    }
+  });
+
+  it("専用オリジンの画面に、あとから htmlSource が付いても、枠は必ず不透明になる（橋も専用オリジンのものにならない）", async () => {
+    const r = render(
+      <LocaleProvider>
+        <McpAppPanel panel={PANEL} />
+      </LocaleProvider>,
+    );
+    await waitFor(() => expect(r.container.querySelector("iframe")).toBeTruthy());
+    expect((r.container.querySelector("iframe") as HTMLIFrameElement).dataset.panelMode).toBe("origin");
+    r.rerender(
+      <LocaleProvider>
+        <McpAppPanel panel={PANEL} htmlSource={{ html: "<p>x</p>" }} />
+      </LocaleProvider>,
+    );
+    await waitFor(() => expect((r.container.querySelector("iframe") as HTMLIFrameElement).dataset.panelMode).toBe("opaque"));
+    const f = r.container.querySelector("iframe") as HTMLIFrameElement;
+    expect(f.getAttribute("sandbox")).toBe(PANEL_SANDBOX);
+    expect(f.getAttribute("src")).toContain("/mcp-app-sandbox");
+    await new Promise((res) => setTimeout(res, 30));
+    expect(connected.some((t) => t instanceof OriginBoundTransport)).toBe(false);
   });
 
   it("設定に無いサーバー（id が分からない）は不透明", async () => {
@@ -323,7 +369,8 @@ describe("落とした宣言・保存領域を消したとき", () => {
     await act(async () => {
       result = await clearPanelStorage("srv-id-1");
     });
-    expect(result).toBe("cleared");
+    // 掃除ページは jsdom では動かないので「画面からは見えなくした」側（掃除ページ自体は panel-origin-client.test.ts）
+    expect(result).toBe("hidden");
     await waitFor(() => expect(p.iframe()?.getAttribute("src")).toContain("bcdefghijklmnopqrstuvwxyza.localhost"));
     expect(p.iframe()!.getAttribute("src")).not.toBe(before);
     expect(p.iframe()!.dataset.panelMode).toBe("origin");

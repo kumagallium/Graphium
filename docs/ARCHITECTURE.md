@@ -7523,7 +7523,7 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
     or an absolute-form request line are 400; `X-Forwarded-Host` is never read. The
     server is plain `node:http` (not Hono) because both cases are invisible once a
     request becomes a `Request`.
-  - Only `GET /` with a one-time `?n=` returns HTML. Every other path, HEAD,
+  - Only `GET /` and `GET /clear` (the storage-cleanup page below), each with a one-time `?n=`, return HTML. Every other path, HEAD,
     OPTIONS, POST and every error is `text/plain` with `nosniff`, and the server
     never produces a JavaScript MIME type, so a panel cannot register a Service
     Worker. A request with `Sec-Fetch-Dest` other than `iframe` is 404 (the page
@@ -7566,7 +7566,7 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
     behind the Origin gate and the password): register a server id with its
     declaration to get its host; rotate the random host ("clear the panel's
     stored data": the old host is 404 and its storage is orphaned); prune rows of
-    servers that no longer exist (an empty list is refused unless `all: true`). The web
+    servers that no longer exist (the app calls it when a server is removed in Settings) (an empty list is refused unless `all: true`). The web
     app's origin for `frame-ancestors` is passed by the app at registration (a vite
     dev proxy rewrites `Origin`, so the request's own Origin cannot be used). The claim
     is accepted only when it equals the request's `Origin`, when the `Origin` is the
@@ -7606,18 +7606,31 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   - **Invariants.** (1) HTML is sent only after `event.source` is the frame, `event.origin`
     equals the expected dedicated origin and the proof matches; it is posted to that origin, never `"*"`.
     A second `ready` closes the panel as before. (2) The AppBridge speaks through
-    `OriginBoundTransport`, not ext-apps' `PostMessageTransport` (which posts to `"*"`): it
+    `OriginBoundTransport`, not ext-apps' `PostMessageTransport` (which posts to `"*"`), and **the bridge is not
+    connected until `ready` passes**: before that, a frame that sends `ui/initialize`, `tools/call`,
+    `resources/read`, `ui/open-link` or `ui/message` gets no answer and runs no handler. It
     sends with the dedicated origin as `targetOrigin` and drops any message whose `event.source` is not the
     frame or whose `event.origin` is not that origin; the frame-liveness heartbeat is
     filtered by origin too. Nothing (tables, tool results) is handed to a dedicated-origin frame before its `ready`
     passes. (3) The dedicated origin equals no origin of the app or the API; the API never trusts it (write gate, CORS).
     (4) Declared domains that the stricter rules dropped are shown as one small line under the
     panel ("Some declared addresses aren't used (reason)").
-  - **Clear panel storage** (Settings > MCP servers, per server, with a confirmation): calls
-    `/rotate`; the random host changes, so the old origin's storage is orphaned and
-    unreachable, and an open panel of that server is rebuilt on the new host. Orphaned rows of removed servers can be
-    pruned with `/prune` (not called by the app yet).
-  - **Residual.** The relay residuals above stand. A panel keeps a stable per-device
+  - **Clear panel storage** (Settings > MCP servers, per server, with a confirmation). It really
+    erases, then rotates: the panel server has a cleanup page `GET /clear?n=<nonce>` (same guards as the
+    isolated page: exact registered Host, one-time nonce, `text/html` + nosniff, a CSP with no network and no nested
+    frames, `frame-ancestors`). The app opens it in an invisible frame
+    (`sandbox="allow-scripts allow-same-origin"`); the page clears `localStorage`, `sessionStorage`,
+    every IndexedDB database (`indexedDB.databases()`), the Cache API, OPFS and Service Worker registrations
+    of that origin and posts `{ ok, proof }`; the app checks origin and proof, and only then calls `/rotate`
+    (after the rotation the old host is 404 and could no longer be cleaned). On timeout (8 s) or partial failure the app
+    rotates anyway and says "Hidden from panels (disk space may not be freed)". An open panel of that server is rebuilt on the new
+    host. Removing a server from Settings calls `/prune` with the remaining ids; removing the last one
+    calls it with `all: true`.
+  - **A custom block is forced opaque in one place** (`effectiveFramePlan`, used by both the render and
+    the bridge decision), so an `htmlSource` that appears later never gets a dedicated origin. When the Settings list has two
+    servers with the same name or the same id, the panel stays opaque (labels and storage are never shared).
+  - **Residual.** Not yet done: measuring from a real-origin frame on macOS whether the Tauri IPC / channel fetch is
+    reachable, and checking the ATS exception on a Developer-ID-signed, notarized .app (stage 0 used an ad-hoc build). The relay residuals above stand. A panel keeps a stable per-device
     origin until storage is cleared, so a domain it contacts can recognise the same device
     over time (an `Origin` header on CORS requests); no person is identified. A page that is
     `https:` always uses the opaque frame (mixed content was not measured). The web build's CSP

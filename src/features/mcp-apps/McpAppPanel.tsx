@@ -50,6 +50,7 @@ import {
 } from "./sandbox";
 import {
   OriginBoundTransport,
+  effectiveFramePlan,
   PANEL_ORIGIN_SANDBOX,
   PANEL_READY_TIMEOUT_MS,
   noticeableDroppedReasonKeys,
@@ -360,6 +361,8 @@ export function McpAppPanel({
   // 落とした宣言（厳しい規則）。専用オリジンの枠のときだけ見せる
   const [dropped, setDropped] = useState<DroppedDomain[]>([]);
   const planKindRef = useRef<FramePlan["kind"]>(plan.kind);
+  // 実際に使う枠の決まり方。カスタムブロック（自作の HTML）は、plan が何であっても必ず不透明（描画も橋もこれを通る）
+  const framePlan = effectiveFramePlan(isHtml, plan);
   const planResourceRef = useRef<unknown>(null);
   // 枠が自分で別のページへ遷移したかの見張り（load の回数。生きている印の途切れは橋の effect が見る）
   const loadsRef = useRef(0);
@@ -458,7 +461,8 @@ export function McpAppPanel({
       return;
     }
     // 枠が専用オリジンのとき（枠の要素が作られた時点の決まりと同じ plan）。ready・HTML・橋の通信を、そのオリジンに縛る
-    const originPlan = plan.kind === "origin" ? plan : null;
+    const effective = effectiveFramePlan(isHtml, plan);
+    const originPlan = effective.kind === "origin" ? effective : null;
     // 専用オリジンの枠なのに、まだ決め直し中（pending）や不透明の plan のときは、枠の要素と plan がずれている。何もしない
     if (iframeEl.dataset.panelMode !== (originPlan ? "origin" : "opaque")) return;
     loadsRef.current = 0;
@@ -709,6 +713,7 @@ export function McpAppPanel({
     };
     if (originPlan) readyTimer = setTimeout(() => fallbackToOpaque("ready-timeout"), PANEL_READY_TIMEOUT_MS);
 
+    let connectBridge: () => void = () => {};
     // 隔離ページの ready を受けたら HTML を 1 回だけ渡す（送信元がこの枠であることを確かめる）。
     // 2 回目の ready は、パネルが自分の枠を隔離ページへ遷移させて HTML を受け直そうとした印
     // （許可先の広い CSP のページを作られうる）なので、HTML は渡さずパネルを閉じる
@@ -734,6 +739,8 @@ export function McpAppPanel({
           fallbackToOpaque(verdict);
           return;
         }
+        // 確かめられたので橋をつなぐ（枠の最初の通信 ui/initialize を取りこぼさないよう、HTML を渡す前に）
+        connectBridge();
         // 送り先は専用オリジンだけ（"*" にしない）
         frameWindow.postMessage({ type: SANDBOX_HTML_TYPE, html: resource.html }, originPlan.origin);
       } else {
@@ -769,7 +776,12 @@ export function McpAppPanel({
     const transport: Transport = originPlan
       ? new OriginBoundTransport(frameWindow, originPlan.origin)
       : (new PostMessageTransport(frameWindow, frameWindow) as unknown as Transport);
-    void bridge.connect(transport).catch(() => {});
+    // 専用オリジンの枠は、ready が ok になるまで橋をつながない（ready 前の偽の枠が ui/initialize・tools/call などを
+    // 送っても何も返らず、ハンドラも走らない）。ready が ok のとき、HTML を渡す直前につなぐ。不透明な枠は今までどおりすぐつなぐ
+    connectBridge = () => {
+      void bridge.connect(transport).catch(() => {});
+    };
+    if (!originPlan) connectBridge();
 
     // ウィンドウの大きさが変わったら、使える高さを伝え直す（パネルはそれに合わせて描き直す）
     let resizeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -868,7 +880,7 @@ export function McpAppPanel({
   if (navigated) return <>{renderUnavailable?.("navigated") ?? <McpAppPanelNotice reason="navigated" server={panel.server} />}</>;
   if (state.status === "loading") return <McpAppPanelLoading />;
   // 専用オリジンを使えるか確かめている間は、枠を出さない（不透明な枠を一瞬出して作り直すと、画面が二重に動く）
-  if (state.status === "ready" && plan.kind === "pending") return <McpAppPanelLoading />;
+  if (state.status === "ready" && framePlan.kind === "pending") return <McpAppPanelLoading />;
   if (state.status === "unavailable") {
     return <>{renderUnavailable?.(state.reason) ?? <McpAppPanelNotice reason={state.reason} server={panel.server} />}</>;
   }
@@ -876,12 +888,12 @@ export function McpAppPanel({
   return (
     <div className={fill ? "w-full" : "mt-1 w-full max-w-[95%]"}>
       <iframe
-        key={`${frameKey}-${plan.kind}`}
+        key={`${frameKey}-${framePlan.kind}`}
         ref={setIframeEl}
         title={t("mcpApp.frameTitle", { tool: panel.tool })}
-        src={plan.kind === "origin" ? panelFrameSrc(plan.origin, plan.nonce) : sandboxSrc(state.resource.csp)}
-        sandbox={plan.kind === "origin" ? PANEL_ORIGIN_SANDBOX : PANEL_SANDBOX}
-        data-panel-mode={plan.kind === "origin" ? "origin" : "opaque"}
+        src={framePlan.kind === "origin" ? panelFrameSrc(framePlan.origin, framePlan.nonce) : sandboxSrc(state.resource.csp)}
+        sandbox={framePlan.kind === "origin" ? PANEL_ORIGIN_SANDBOX : PANEL_SANDBOX}
+        data-panel-mode={framePlan.kind === "origin" ? "origin" : "opaque"}
         allow={PANEL_ALLOW}
         referrerPolicy="no-referrer"
         // load は、隔離ページと document.close で 2 回。それを超えたら遷移か書き直しなので閉じる
@@ -900,7 +912,7 @@ export function McpAppPanel({
         onPreview={(h) => setUserHeight(h)}
         onCommit={commitHeight}
       />
-      {plan.kind === "origin" && <McpAppPanelDroppedNote dropped={dropped} />}
+      {framePlan.kind === "origin" && <McpAppPanelDroppedNote dropped={dropped} />}
       {pendingCompose !== null && (
         <div className="mt-1 rounded border border-border p-2 text-xs text-muted-foreground" role="status">
           <div className="mb-1">{t("mcpApp.composeRequest")}</div>
