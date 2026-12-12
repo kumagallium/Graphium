@@ -7333,6 +7333,29 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   again, and tools the model can also call are never remembered. The
   premise is that a panel-only tool's range numbers (where and how much to
   read) do not change where it reaches.
+  The panel may also read **its own server's resources** (`resources/read`,
+  ext-apps `readServerResource`; the host declares `serverResources`):
+  `POST /api/mcp-apps/read-resource { server, uri }`, bound to `server` by
+  name like `/call-tool` (an unregistered or switched-off name is 404, and
+  the host never reads from any other server). The URI must have a scheme.
+  `ui://` (a panel's own parts) is read without asking. Every other scheme
+  (`file:`, or a scheme the server made up) can reach files on this machine,
+  so the client asks first (`features/mcp-apps/resource-read-gate.ts`, the
+  same dialog as tool approval with `resourceUri`; no "don't ask again").
+  The unit asked about is the URI up to its host (`scheme://host`; a URI with
+  an empty host such as `file:///…` is its own whole URI), so a panel that
+  reads one file in chunks (`audiofile-range://<path>/<start>/<length>`)
+  asks once per file, not once per chunk. As with tool calls, an approval
+  lasts for the frame only, calls arriving during the dialog share one
+  answer, and a refusal is not remembered (the panel gets an error). The
+  server rejects a read whose contents (UTF-8 bytes of `text` plus the
+  length of each base64 `blob`) total over 20 MB with 413 (and the same
+  Origin gate as the other panel routes applies, so a frame with an opaque
+  origin or another site cannot call it). `resources/list` is
+  `POST /api/mcp-apps/list-resources { server, cursor? }`: a listing holds
+  names and URIs but no contents, so it needs no question; the response is
+  cut at 500 entries and keeps `nextCursor`. Resource templates are not
+  forwarded. Neither route is available to custom HTML blocks (no server).
   A tool call is never retried after the tool has run (only a failed
   connection is), and a failure on any panel route (call, resource read,
   tool listing) does not close the shared client. A link

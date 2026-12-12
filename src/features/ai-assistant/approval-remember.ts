@@ -6,7 +6,9 @@
 import type { ToolApprovalRequest } from "./tool-approval";
 
 /** 書き換えの確認だけのときに true（理由の省略は書き換えだけとみなす） */
-export function canRememberApproval(request: Pick<ToolApprovalRequest, "reasons">): boolean {
+export function canRememberApproval(request: Pick<ToolApprovalRequest, "reasons" | "resourceUri">): boolean {
+  // リソースの読み出しの確認は、サーバーの設定では覚えない（枠ごとに聞く）
+  if (request.resourceUri !== undefined) return false;
   const reasons = request.reasons && request.reasons.length > 0 ? request.reasons : ["writes"];
   return reasons.every((r) => r === "writes");
 }

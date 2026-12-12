@@ -72,22 +72,26 @@ export function ToolApprovalDialogView({ request, onAnswer }: ToolApprovalDialog
   const reasons = request.reasons && request.reasons.length > 0 ? request.reasons : ["writes" as const];
   const urls = request.urls ?? [];
   const rememberable = canRememberApproval(request);
+  const isRead = request.resourceUri !== undefined;
   const decline = () => onAnswer({ approved: false, remember: false });
 
   return (
     <Modal open onClose={decline} className="w-[min(32rem,calc(100vw-2rem))]">
-      <ModalHeader onClose={decline}>{t("toolApproval.title")}</ModalHeader>
+      <ModalHeader onClose={decline}>{t(isRead ? "toolApproval.titleRead" : "toolApproval.title")}</ModalHeader>
       <ModalBody className="space-y-3">
         <p className="text-sm text-foreground">
-          {t(request.caller === "panel" ? "toolApproval.leadPanel" : "toolApproval.lead", {
-            server: request.server || "MCP",
-            tool: toolLabel,
-          })}
+          {isRead
+            ? t("toolApproval.leadRead", { server: request.server || "MCP", uri: request.resourceUri ?? "" })
+            : t(request.caller === "panel" ? "toolApproval.leadPanel" : "toolApproval.lead", {
+                server: request.server || "MCP",
+                tool: toolLabel,
+              })}
         </p>
         <ul className="space-y-1 text-xs text-muted-foreground" data-testid="tool-approval-reasons">
+          {isRead && <li>{t("toolApproval.whyRead")}</li>}
           {reasons.includes("url") && <li className="text-amber-700 dark:text-amber-400">{t("toolApproval.whyUrl")}</li>}
           {reasons.includes("changed") && <li className="text-amber-700 dark:text-amber-400">{t("toolApproval.whyChanged")}</li>}
-          {reasons.includes("writes") && <li>{t("toolApproval.why")}</li>}
+          {!isRead && reasons.includes("writes") && <li>{t("toolApproval.why")}</li>}
         </ul>
         {reasons.includes("url") &&
           (urls.length > 0 ? (
@@ -146,10 +150,10 @@ export function ToolApprovalDialogView({ request, onAnswer }: ToolApprovalDialog
       </ModalBody>
       <ModalFooter>
         <Button variant="ghost" size="sm" onClick={decline}>
-          {t("toolApproval.decline")}
+          {t(isRead ? "toolApproval.declineRead" : "toolApproval.decline")}
         </Button>
         <Button size="sm" onClick={() => onAnswer({ approved: true, remember: rememberable && remember })}>
-          {t("toolApproval.approve")}
+          {t(isRead ? "toolApproval.approveRead" : "toolApproval.approve")}
         </Button>
       </ModalFooter>
     </Modal>

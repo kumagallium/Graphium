@@ -1,18 +1,21 @@
 // MCP Apps のパネル用 API（画面の隔離枠から使う）
 //   POST /api/mcp-apps/resource   — ui:// の HTML リソースを読む（その道具が宣言したリソースだけ）
-//   POST /api/mcp-apps/tools      — 画面付きで、利用者が直接呼べる道具の一覧（ノートの「道具の画面」の設定用）
+//   POST /api/mcp-apps/read-resource — 画面が自分のサーバーのリソースを読む（resources/read。大きさに上限）
+//   POST /api/mcp-apps/list-resources — 画面が自分のサーバーのリソースの一覧を見る（resources/list）
+//   POST /api/mcp-apps/tools     — 画面付きで、利用者が直接呼べる道具の一覧（ノートの「道具の画面」の設定用）
 //   POST /api/mcp-apps/call-tool — パネルから道具を直接呼ぶ（visibility に "app" を含む道具だけ）
 //   POST /api/mcp-apps/fill-args — 利用者が選んだ道具 1 つの引数を、一言から AI に埋めさせる（呼ばない）
 // 書き込み系なので、他のサイト・Origin: null からは app.ts の検査で 403 になる。
 
 import { Hono } from "hono";
-import { callMcpTool, listMcpToolDefinitions, listMcpToolInfo, readMcpResource, redactQuery, toolInfoFromDefinition } from "../services/mcp.js";
+import { callMcpTool, listMcpResources, listMcpToolDefinitions, listMcpToolInfo, readMcpResource, redactQuery, toolInfoFromDefinition } from "../services/mcp.js";
 import { buildChatMcpServers } from "../services/chat-mcp-servers.js";
 import { createModel } from "../services/llm.js";
 import { resolveModelConfig } from "../services/header-model.js";
 import { runAgentLoop } from "../services/agent-loop.js";
 import { FILL_ARGS_SYSTEM_PROMPT, buildFillArgsUserMessage, parseFillArgsOutput } from "../services/mcp-app-fill.js";
 import { FILL_REQUEST_MAX_CHARS, checkFilledArgs } from "../../lib/mcp-app-fill.js";
+import { RESOURCE_LIST_MAX, RESOURCE_READ_MAX_BYTES, RESOURCE_URI_MAX_CHARS, classifyResourceRead, resourceContentsSize } from "../../lib/mcp-app-resource-read.js";
 import { errorBody, noModelRegisteredBody, outputTruncatedBody } from "../../lib/ai-error-codes.js";
 
 const app = new Hono();
@@ -114,6 +117,62 @@ app.post("/resource", async (c) => {
       ...(isObject(permissions) ? { permissions } : {}),
       ...(typeof prefersBorder === "boolean" ? { prefers_border: prefersBorder } : {}),
     });
+  } catch (err) {
+    return c.json({ error: errorMessage(err) }, 500);
+  }
+});
+
+// 画面が自分のサーバーのリソースを読む。読めるのは body.server のサーバー自身のものだけ
+// （/call-tool と同じく、サーバー名で縛る。別のサーバーの URI は、そのサーバーに聞いても答えない）。
+// ui:// 以外を読ませてよいかの確認は、利用者に聞く側（画面）の仕事。ここでは大きさと形だけ確かめる
+app.post("/read-resource", async (c) => {
+  const body = await readBody(c);
+  const serverName = shortStr(body?.server);
+  const uri = shortStr(body?.uri, RESOURCE_URI_MAX_CHARS);
+  if (!body || !serverName || !uri) return c.json({ error: "server and uri are required" }, 400);
+  if (!classifyResourceRead(uri)) return c.json({ error: "uri must have a scheme" }, 400);
+
+  try {
+    const { servers } = await buildChatMcpServers(c, { disabledTools: disabledToolsOf(body) });
+    const server = servers.find((s) => s.name === serverName);
+    if (!server) return c.json({ error: "server not found" }, 404);
+
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), CALL_TIMEOUT_MS);
+    try {
+      const res = await Promise.race([
+        readMcpResource(server, uri),
+        new Promise<never>((_, reject) => {
+          ctrl.signal.addEventListener("abort", () => reject(new Error("Resource read timeout")));
+        }),
+      ]);
+      const contents = Array.isArray(res.contents) ? res.contents : [];
+      if (resourceContentsSize(contents) > RESOURCE_READ_MAX_BYTES) return c.json({ error: "resource too large" }, 413);
+      return c.json({ contents, ...(res._meta ? { _meta: res._meta } : {}) });
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch (err) {
+    return c.json({ error: errorMessage(err) }, 500);
+  }
+});
+
+// 画面が自分のサーバーのリソースの一覧を見る。一覧は名前・URI などだけで中身を含まないので、確認は要らない
+// （件数は 500 まで。続きは nextCursor）
+app.post("/list-resources", async (c) => {
+  const body = await readBody(c);
+  const serverName = shortStr(body?.server);
+  if (!body || !serverName) return c.json({ error: "server is required" }, 400);
+  if (body.cursor !== undefined && typeof body.cursor !== "string") return c.json({ error: "cursor must be a string" }, 400);
+  const cursor = typeof body.cursor === "string" && body.cursor.length > 0 && body.cursor.length <= 2048 ? body.cursor : undefined;
+
+  try {
+    const { servers } = await buildChatMcpServers(c, { disabledTools: disabledToolsOf(body) });
+    const server = servers.find((s) => s.name === serverName);
+    if (!server) return c.json({ error: "server not found" }, 404);
+    const res = await listMcpResources(server, cursor);
+    const resources = (Array.isArray(res.resources) ? res.resources : []).slice(0, RESOURCE_LIST_MAX);
+    return c.json({ resources, ...(typeof res.nextCursor === "string" ? { nextCursor: res.nextCursor } : {}) });
   } catch (err) {
     return c.json({ error: errorMessage(err) }, 500);
   }

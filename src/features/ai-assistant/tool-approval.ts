@@ -20,6 +20,8 @@ export type ToolApprovalRequest = {
   input: unknown;
   /** 誰が呼ぼうとしているか。"panel" はチャットに描いた道具の画面（MCP Apps）。省略は AI */
   caller?: "panel";
+  /** 画面がリソースを読もうとしているとき、その読む先（道具の呼び出しではなく読み出しの確認。input は使わない） */
+  resourceUri?: string;
   /** 確かめる理由。省略は書き換え（writes）だけ */
   reasons?: ApprovalReason[];
   /** 渡す値の中に見つかった URL（送る先） */

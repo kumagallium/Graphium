@@ -571,6 +571,16 @@ export function callMcpAppTool(
   return postMcpApp<Record<string, unknown>>("call-tool", { server, name, arguments: args ?? {} });
 }
 
+/** パネルからのリソースの読み出しを、そのパネルの MCP サーバーへ中継する（POST /mcp-apps/read-resource）。結果は ReadResourceResult */
+export function readMcpAppResource(server: string, uri: string): Promise<Record<string, unknown>> {
+  return postMcpApp<Record<string, unknown>>("read-resource", { server, uri });
+}
+
+/** パネルからのリソース一覧の要求を、そのパネルの MCP サーバーへ中継する（POST /mcp-apps/list-resources）。結果は ListResourcesResult */
+export function listMcpAppResources(server: string, cursor?: string): Promise<Record<string, unknown>> {
+  return postMcpApp<Record<string, unknown>>("list-resources", { server, ...(cursor ? { cursor } : {}) });
+}
+
 /** 画面（パネル）付きで、利用者が直接呼べる道具 1 件（POST /mcp-apps/tools の戻り） */
 export type McpAppToolDef = {
   name: string;

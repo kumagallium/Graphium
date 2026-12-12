@@ -107,3 +107,19 @@ export const ToolChanged: StoryObj = {
     />
   ),
 };
+
+/** 画面が、サーバーの持つファイルなどを読もうとするとき（枠ごとに読む先ごと 1 回。「今後確認しない」は出さない） */
+export const PanelReadsResource: StoryObj = {
+  render: () => (
+    <ToolApprovalDialogView
+      request={{
+        server: "audio-file",
+        name: "",
+        input: {},
+        caller: "panel",
+        resourceUri: "audiofile-range:///Users/me/recordings/proofing-run4.wav",
+      }}
+      onAnswer={noop}
+    />
+  ),
+};
