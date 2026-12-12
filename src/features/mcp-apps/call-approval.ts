@@ -108,17 +108,22 @@ function panelSessionKey(
 /** 値が違っても同じ鍵にしてよい、読む位置・長さを表す引数の名前（0 以上の整数のときだけ） */
 const RANGE_KEYS = new Set(["offset", "length", "byteCount", "start", "end", "page", "limit"]);
 
+/** 変化を見張る呼び出しで毎回進む番号・時刻の名前（「開いている間は聞かない」の鍵だけで、整数なら負でも同じ形にする） */
+const POLL_KEYS = new Set(["since", "cursor", "after", "seq", "ts", "version", "revision"]);
+
 /**
  * 引数を、鍵に使う形にする。オブジェクトのキーは並べ替え、値はそのまま入れる。
  * 例外は RANGE_KEYS の名前に付いた 0 以上の整数で、値を捨てて「範囲の数」とだけ書く。
  * 循環や関数など JSON で表せない値があれば undefined（覚えない）
  */
-function argsShape(value: unknown, seen: Set<unknown>, key?: string): unknown {
+function argsShape(value: unknown, seen: Set<unknown>, key?: string, poll = false): unknown {
   // 値の種類を印で包み、文字列の "5" と数値の 5 などが同じ形にならないようにする
   if (value === null) return ["null"];
   if (typeof value === "string") return ["s", value];
   if (typeof value === "number") {
     if (key !== undefined && RANGE_KEYS.has(key) && Number.isSafeInteger(value) && value >= 0) return ["range"];
+    // 「開いている間は聞かない」の鍵だけ: 変化を見張る呼び出しの番号・時刻（負を含む安全な整数）も同じとみなす
+    if (poll && key !== undefined && POLL_KEYS.has(key) && Number.isSafeInteger(value)) return ["range"];
     return Number.isFinite(value) ? ["n", value] : undefined;
   }
   if (typeof value === "boolean") return ["b", value];
@@ -127,12 +132,12 @@ function argsShape(value: unknown, seen: Set<unknown>, key?: string): unknown {
   seen.add(value);
   let out: unknown;
   if (Array.isArray(value)) {
-    const items = value.map((v) => argsShape(v, seen));
+    const items = value.map((v) => argsShape(v, seen, undefined, poll));
     out = items.some((v) => v === undefined) ? undefined : ["a", items];
   } else {
     const entries: [string, unknown][] = [];
     for (const k of Object.keys(value).sort()) {
-      const v = argsShape((value as Record<string, unknown>)[k], seen, k);
+      const v = argsShape((value as Record<string, unknown>)[k], seen, k, poll);
       if (v === undefined) {
         seen.delete(value);
         return undefined;
@@ -166,13 +171,19 @@ export function canApproveWhileOpen(reasons: readonly ApprovalReason[] | undefin
   return r.every((x) => x === "writes");
 }
 
-/** 「開いている間は聞かない」の記録の鍵（サーバー × 道具名。引数は問わない） */
-export function whileOpenKey(serverName: string, toolName: string): string {
-  return JSON.stringify([serverName, toolName]);
+/**
+ * 「開いている間は聞かない」の記録の鍵: サーバー × 道具名 × 引数の形。
+ * 文字列・真偽値・キーの集合は完全一致。数値で違ってよいのは RANGE_KEYS（0 以上の整数）と
+ * POLL_KEYS（安全な整数。負でもよい）だけで、それ以外の数値は値ごとに別の鍵になる。
+ * 形を作れない引数（循環など）は undefined（覚えない）
+ */
+export function whileOpenKey(serverName: string, toolName: string, args: unknown): string | undefined {
+  const shape = argsShape(args, new Set(), undefined, true);
+  return shape === undefined ? undefined : JSON.stringify([serverName, toolName, shape]);
 }
 
 /**
- * 同じ枠の中で、利用者が「開いている間は聞かない」と選んだ道具か。
+ * 同じ枠の中で、利用者が「開いている間は聞かない」と選んだ呼び出しと同じ形か。
  * 理由が書き換えだけのときに限る（あとから url・changed が混ざったら、また聞く）。
  * 覚えるのは呼び出し側（枠ごとの Set）。枠を作り直せば消え、保存しない
  */
@@ -181,6 +192,9 @@ export function isApprovedWhileOpen(
   serverName: string,
   toolName: string,
   reasons: readonly ApprovalReason[],
+  args: unknown,
 ): boolean {
-  return reasons.length > 0 && canApproveWhileOpen(reasons) && approved.has(whileOpenKey(serverName, toolName));
+  if (reasons.length === 0 || !canApproveWhileOpen(reasons)) return false;
+  const key = whileOpenKey(serverName, toolName, args);
+  return key !== undefined && approved.has(key);
 }

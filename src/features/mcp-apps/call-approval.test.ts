@@ -152,6 +152,9 @@ describe("panelToolApproval（鍵は引数の形まで見る・点検の指摘�
 });
 
 describe("「この画面を開いている間は聞かない」", () => {
+  const key = (args: unknown, tool = "poll", server = "grid") => whileOpenKey(server, tool, args)!;
+  const has = (set: Set<string>, args: unknown, tool = "poll", server = "grid", reasons: ("writes" | "url" | "changed")[] = ["writes"]) =>
+    isApprovedWhileOpen(set, server, tool, reasons, args);
   it("出す条件: 書き換えの確認だけのとき（理由の省略も書き換え）。url・changed が混ざれば出さない", () => {
     expect(canApproveWhileOpen(["writes"])).toBe(true);
     expect(canApproveWhileOpen(undefined)).toBe(true);
@@ -160,29 +163,46 @@ describe("「この画面を開いている間は聞かない」", () => {
     expect(canApproveWhileOpen(["writes", "changed"])).toBe(false);
     expect(canApproveWhileOpen(["url"])).toBe(false);
   });
-  it("覚える範囲: サーバー × 道具名。引数は問わない", () => {
-    const set = new Set([whileOpenKey("grid", "poll")]);
-    expect(isApprovedWhileOpen(set, "grid", "poll", ["writes"])).toBe(true);
-    // 引数は鍵に入らない（同じ道具なら値が違っても通る）
-    const a = panelToolApproval([], "grid", "poll", [{ name: "poll" }], { path: "a" });
-    const b = panelToolApproval([], "grid", "poll", [{ name: "poll" }], { path: "b" });
-    expect(isApprovedWhileOpen(set, "grid", "poll", a.reasons)).toBe(true);
-    expect(isApprovedWhileOpen(set, "grid", "poll", b.reasons)).toBe(true);
+  it("鍵: 位置・番号の数字だけが違う呼び出しは同じ（version は負でもよい）", () => {
+    const set = new Set([key({ grid: "g1", client: "c", version: -1 })]);
+    expect(has(set, { grid: "g1", client: "c", version: 7 })).toBe(true);
+    expect(has(set, { grid: "g1", client: "c", version: 123456 })).toBe(true);
+    const set2 = new Set([key({ q: "a", offset: 0, since: -5, cursor: 3 })]);
+    expect(has(set2, { q: "a", offset: 512, since: 99, cursor: -1 })).toBe(true);
+  });
+  it("鍵: offset など RANGE_KEYS は負・小数なら値ごと。poll 名でも小数・巨大数は値ごと", () => {
+    const set = new Set([key({ offset: 0 })]);
+    expect(has(set, { offset: -1 })).toBe(false);
+    expect(has(set, { offset: 1.5 })).toBe(false);
+    const set2 = new Set([key({ version: 1 })]);
+    expect(has(set2, { version: 1.5 })).toBe(false);
+    expect(has(set2, { version: 1e300 })).toBe(false);
+    expect(has(set2, { version: "1" })).toBe(false);
+  });
+  it("鍵: 文字列・真偽値・ほかの数値・キーの集合が違えば別の鍵", () => {
+    const set = new Set([key({ grid: "g1", port: 80, dry: true })]);
+    expect(has(set, { grid: "g1", port: 80, dry: true })).toBe(true);
+    expect(has(set, { grid: "g2", port: 80, dry: true })).toBe(false);
+    expect(has(set, { grid: "g1", port: 81, dry: true })).toBe(false);
+    expect(has(set, { grid: "g1", port: 80, dry: false })).toBe(false);
+    expect(has(set, { grid: "g1", port: 80, dry: true, extra: 1 })).toBe(false);
+    expect(has(set, { grid: "g1", port: 80 })).toBe(false);
   });
   it("別の道具・別のサーバー・別の枠（空の記録）では通さない", () => {
-    const set = new Set([whileOpenKey("grid", "poll")]);
-    expect(isApprovedWhileOpen(set, "grid", "write", ["writes"])).toBe(false);
-    expect(isApprovedWhileOpen(set, "other", "poll", ["writes"])).toBe(false);
-    expect(isApprovedWhileOpen(new Set(), "grid", "poll", ["writes"])).toBe(false);
+    const set = new Set([key({ a: 1 })]);
+    expect(has(set, { a: 1 }, "write")).toBe(false);
+    expect(has(set, { a: 1 }, "poll", "other")).toBe(false);
+    expect(has(new Set(), { a: 1 })).toBe(false);
   });
   it("あとから url や changed が混ざる呼び出しは、覚えていてもまた聞く", () => {
-    const set = new Set([whileOpenKey("grid", "poll")]);
-    expect(isApprovedWhileOpen(set, "grid", "poll", ["writes", "url"])).toBe(false);
-    expect(isApprovedWhileOpen(set, "grid", "poll", ["writes", "changed"])).toBe(false);
-    const withUrl = panelToolApproval([], "grid", "poll", [{ name: "poll" }], { url: "https://example.com/x" });
-    expect(isApprovedWhileOpen(set, "grid", "poll", withUrl.reasons)).toBe(false);
+    const set = new Set([key({ a: 1 })]);
+    expect(has(set, { a: 1 }, "poll", "grid", ["writes", "url"])).toBe(false);
+    expect(has(set, { a: 1 }, "poll", "grid", ["writes", "changed"])).toBe(false);
+    expect(has(set, { a: 1 }, "poll", "grid", [])).toBe(false);
   });
-  it("確認が要らない呼び出し（理由が空）は対象外", () => {
-    expect(isApprovedWhileOpen(new Set([whileOpenKey("grid", "poll")]), "grid", "poll", [])).toBe(false);
+  it("形を作れない引数（循環）は鍵が無く、覚えない", () => {
+    const loop: Record<string, unknown> = {};
+    loop.self = loop;
+    expect(whileOpenKey("grid", "poll", loop)).toBeUndefined();
   });
 });

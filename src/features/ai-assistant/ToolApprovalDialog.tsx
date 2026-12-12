@@ -156,7 +156,10 @@ export function ToolApprovalDialogView({ request, onAnswer }: ToolApprovalDialog
                   checked={scope === value}
                   onChange={() => setScope(value)}
                 />
-                <span>{label}</span>
+                <span>
+                  {label}
+                  {value === "open" && <span className="mt-0.5 block text-[11px]">{t("toolApproval.scopeOpenHint")}</span>}
+                </span>
               </label>
             ))}
           </fieldset>

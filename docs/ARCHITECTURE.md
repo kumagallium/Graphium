@@ -7338,14 +7338,26 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   may write (the reasons are exactly `writes`; `url` and `changed` never
   qualify, since their destination or contents can change). For a panel
   call like that, the dialog offers a scope: ask each time (default),
-  "don't ask for this tool while this panel is open", or the existing
-  server-wide "don't ask again". The open-panel choice is kept in the
-  frame's bridge as a set of server + tool name (arguments are not part
-  of it, because the user chose it per tool), is never saved, and is
-  forgotten when the frame is recreated. Calls of the same tool that
-  arrive while its dialog is open wait for that answer and then decide
-  again (`canApproveWhileOpen` / `isApprovedWhileOpen` in
-  `features/mcp-apps/call-approval.ts`). Chat calls never show the choice.
+  "don't ask again for the same call of this tool while this panel is
+  open", or the existing server-wide "don't ask again". The open-panel
+  choice is kept in the frame's bridge as a set of keys
+  `[server, tool, argument shape]`. The shape reuses `argsShape`: strings,
+  booleans and the set of keys must match exactly; the only numbers that
+  may differ are the range names (non-negative integers) and the polling
+  names `since`, `cursor`, `after`, `seq`, `ts`, `version`, `revision`
+  (any safe integer, negatives included, e.g. a grid's `version: -1`);
+  every other number is part of the key. The set is never saved and is
+  forgotten when the frame is recreated. Calls of the same shape that
+  arrive while a dialog is open wait for it (`createWhileOpenGate` in
+  `features/mcp-apps/while-open-gate.ts`), then recompute the approval
+  reasons and decide again: an approval with the choice lets the same
+  shape through, a refusal or a plain approval is not reused, and a
+  different shape asks on its own (`canApproveWhileOpen` /
+  `whileOpenKey` / `isApprovedWhileOpen` in `call-approval.ts`). Chat
+  calls never show the choice. Residual: the tool definitions (readOnly,
+  visibility, fingerprint) are read when the frame is created, so a
+  definition swapped while the panel stays open is not seen inside that
+  frame until it is recreated.
   A tool call is never retried after the tool has run (only a failed
   connection is), and a failure on any panel route (call, resource read,
   tool listing) does not close the shared client. A link
