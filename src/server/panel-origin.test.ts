@@ -39,6 +39,20 @@ beforeEach(() => {
 });
 
 describe("宣言ドメインの規則", () => {
+  it("リソース側の data: / blob: は落とさず警告も出さない（守りは変えない）", () => {
+    const met = sanitizeDeclarationDetailed({ resourceDomains: ["https://images.metmuseum.org", "data:"] });
+    expect(met.dropped).toEqual([]);
+    expect(met.declaration.resourceDomains).toEqual(["https://images.metmuseum.org"]);
+    expect(sanitizeDeclarationDetailed({ resourceDomains: ["data:", "blob:", "DATA:", " Blob: "] }).dropped).toEqual([]);
+    const bad = sanitizeDeclarationDetailed({ resourceDomains: ["javascript:", "'self'", "*", "https:", "http:", "filesystem:"] });
+    expect(bad.declaration.resourceDomains).toEqual([]);
+    expect(bad.dropped).toHaveLength(6);
+    // 通信先の data: は対象外（今までどおり落とす）
+    expect(sanitizeDeclarationDetailed({ connectDomains: ["data:"] }).dropped).toHaveLength(1);
+    // 旧 /mcp-app-sandbox 側も結果は同じ（CSP にはもともと data: blob: がある）
+    expect(sanitizeDomains("data:,blob:,https://a.example.com,*,'self'", false)).toEqual(["https://a.example.com"]);
+  });
+
   it("https のみ・ワイルドカードは 1 段・内向きとループバックは落とす", () => {
     const ok = ["https://api.example.com", "https://*.example.com", "https://a.b.example.com:8443"];
     expect(sanitizeDomainList(ok, false, true)).toEqual(ok);
