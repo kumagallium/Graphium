@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.220.0](https://github.com/kumagallium/Graphium/compare/v0.219.2...v0.220.0) - 2026-12-13
+
+- [fix] Wait for the backend before drawing panels after launch by @kumagallium in https://github.com/kumagallium/Graphium/pull/2301
+- [feat] Serve MCP panels from their own origin so maps, 3D and saved state work by @kumagallium in https://github.com/kumagallium/Graphium/pull/2300
+
 ## [v0.219.2](https://github.com/kumagallium/Graphium/compare/v0.219.1...v0.219.2) - 2026-12-12
 
 - [fix] Ask once per panel when a panel-only tool rereads the same URL by @kumagallium in https://github.com/kumagallium/Graphium/pull/2293
