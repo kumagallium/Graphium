@@ -28,6 +28,7 @@ Newest month first. Tinted chips are that month's highlights. Pick an area to se
 
 | Version | Date | Milestone |
 |---|---|---|
+| **v0.220.0** | 2026-12-13 | [Panels in their own place](/ai-chat-and-ask#panels-from-connected-servers). Panels from connected servers can use 3D, heavy computation and remembered state like an ordinary web page, without reaching Graphium or other panels. |
 | **v0.219.0** | 2026-12-11 | [Python block](/notes-and-editor#python). Run Python in a note (since v0.213.0). From v0.219.0 the last result, text and figures, stays in the note and can be read without Python. |
 | **v0.218.0** | 2026-12-11 | [Annotations in exports, and a scale bar](/notes-and-editor#annotating-an-image). Image annotations print, export to PDF and Word, and are searchable. Enter the image width for a correctly sized scale bar; the AI can annotate charts too. |
 | **v0.216.0** | 2026-12-10 | [Annotate a chart](/notes-and-editor#the-time-series-table-and-charts). The same tools as image annotations put arrows and labels on peaks. They stay on the data when the axes change, and they are included in exports. |
