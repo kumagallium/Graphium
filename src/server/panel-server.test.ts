@@ -3,7 +3,7 @@
 // 純粋な handlePanelRequest と、実際に待ち受けて生のソケットで送る形の両方で見る。
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,6 +12,7 @@ import panelOriginRoutes from "./routes/mcp-app-panel-origin.js";
 import { PANEL_CLEAR_DONE_TYPE as CLIENT_CLEAR_TYPE } from "../features/mcp-apps/panel-frame.js";
 import { PANEL_CLEAR_DONE_TYPE, buildPanelCsp, closeLazyPanelServerForTest, configureLazyPanelServer, ensurePanelServer, handlePanelRequest, normalizePanelHost, probePanelServer, startPanelServer, type PanelRequest } from "./panel-server.js";
 import {
+  getPanelRegistration,
   getPanelServerStatus,
   issuePanelNonce,
   registerPanelOrigin,
@@ -421,7 +422,81 @@ describe("必要になったときだけ開く（遅延起動）", () => {
     }
   });
 
-  it("/status が初めて呼ばれたときに開く。登録が無い人の nonce・rotate・prune では開かない", async () => {
+  it("GET /status は副作用なし: 開かない・登録簿を作らない・状態を返すだけ（設計 3.5(2) の「副作用のある GET」に当たらない）", async () => {
+    setPanelDataDir(mkdtempSync(join(dir, "st-")));
+    for (let i = 0; i < 3; i++) {
+      const res = await panelOriginRoutes.request("/status");
+      expect(await res.json()).toEqual({ available: false, port: null, state: "not-started" });
+    }
+    expect(await listening(LAZY_PORT)).toBe(false);
+    expect(getPanelServerStatus().reason).toBe("not-started");
+    // 登録簿のファイルも作らない
+    expect(existsSync(join(dir, "panel-origins.json"))).toBe(false);
+    // 開いたあとは ready、開けなかったときは unavailable
+    await ensurePanelServer();
+    expect(await (await panelOriginRoutes.request("/status")).json()).toEqual({ available: true, port: LAZY_PORT, state: "ready" });
+  });
+
+  it("開けなかったら /status は unavailable（開こうとはしない）", async () => {
+    setPanelServerStatus({ available: false, port: null, reason: "EADDRINUSE" });
+    expect(await (await panelOriginRoutes.request("/status")).json()).toEqual({ available: false, port: null, state: "unavailable" });
+  });
+
+  it("POST /register が窓口を開く（書き込み系だけが開く）", async () => {
+    setPanelDataDir(mkdtempSync(join(dir, "rg-")));
+    expect(await listening(LAZY_PORT)).toBe(false);
+    const res = await panelOriginRoutes.request("/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ serverId: "srv-r", declaration: {} }),
+    });
+    const j = (await res.json()) as { available: boolean; port: number; origin: string };
+    expect(j.available).toBe(true);
+    expect(j.port).toBe(LAZY_PORT);
+    expect(await listening(LAZY_PORT)).toBe(true);
+  });
+
+  it("POST /close で閉じ、「まだ開いていない」に戻る。次の ensure が開き直す", async () => {
+    await ensurePanelServer();
+    expect(await listening(LAZY_PORT)).toBe(true);
+    const res = await panelOriginRoutes.request("/close", { method: "POST" });
+    expect(await res.json()).toEqual({ closed: true });
+    expect(await listening(LAZY_PORT)).toBe(false);
+    expect(getPanelServerStatus().reason).toBe("not-started");
+    await ensurePanelServer();
+    expect(await listening(LAZY_PORT)).toBe(true);
+    // 開いていないときに閉じても何も起こらない
+    await closeLazyPanelServerForTest();
+    await panelOriginRoutes.request("/close", { method: "POST" });
+  });
+
+  it("窓口が開けないとき nonce・rotate は available:false と理由を返し、登録簿の行は残す。行が無ければ not-started", async () => {
+    // 行が無い・開いていない → 消すものが無い（not-started）
+    setPanelDataDir(mkdtempSync(join(dir, "nr-")));
+    const post = (path: string, body: unknown) => panelOriginRoutes.request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    expect(await (await post("/nonce", { serverId: "x" })).json()).toEqual({ available: false, reason: "not-started" });
+    // 行がある状態で、ポートが塞がれていて開けない
+    await ensurePanelServer();
+    registerPanelOrigin({ serverId: "srv-1", declaration: {} });
+    await closeLazyPanelServerForTest();
+    const blocker = createServer();
+    await new Promise<void>((r) => blocker.listen(LAZY_PORT, "127.0.0.1", () => r()));
+    try {
+      reset();
+      configureLazyPanelServer(String(LAZY_PORT));
+      const n = (await (await post("/nonce", { serverId: "srv-1" })).json()) as { available: boolean; reason?: string };
+      expect(n.available).toBe(false);
+      expect(n.reason).toBe("EADDRINUSE");
+      const r = (await (await post("/rotate", { serverId: "srv-1" })).json()) as { available: boolean; reason?: string };
+      expect(r.available).toBe(false);
+      // 行は残っている
+      expect(getPanelRegistration("srv-1")).not.toBeNull();
+    } finally {
+      await new Promise<void>((r) => blocker.close(() => r()));
+    }
+  });
+
+  it("登録が無い人の nonce・rotate・prune では開かない", async () => {
     const app = panelOriginRoutes;
     for (const [path, body] of [
       ["/nonce", { serverId: "x" }],
@@ -431,9 +506,6 @@ describe("必要になったときだけ開く（遅延起動）", () => {
       await app.request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     }
     expect(await listening(LAZY_PORT)).toBe(false);
-    const res = await app.request("/status");
-    expect(await res.json()).toEqual({ available: true, port: LAZY_PORT });
-    expect(await listening(LAZY_PORT)).toBe(true);
   });
 
   it("登録簿に行がある（以前に画面を使った）なら、nonce・rotate でも開く", async () => {

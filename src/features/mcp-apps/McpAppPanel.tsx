@@ -63,7 +63,7 @@ import {
   type DroppedDomain,
   type PanelFallbackReason,
 } from "./panel-frame";
-import { preparePanelOrigin, registerPanelClearHandler } from "./panel-origin-client";
+import { preparePanelOrigin, registerPanelClearHandler, trackPanelOriginUse } from "./panel-origin-client";
 import { canApproveWhileOpen, isPanelOnlyTool, panelToolApproval, whileOpenKey } from "./call-approval";
 import { createWhileOpenGate } from "./while-open-gate";
 import { createResourceReadGate } from "./resource-read-gate";
@@ -406,6 +406,12 @@ export function McpAppPanel({
   const suspendWaitersRef = useRef<Array<() => void>>([]);
   // この画面が登録した MCP サーバーの id（サーバーを設定から消したあとでも、掃除の対象を自分で分かるように）
   const originServerIdRef = useRef<string | null>(null);
+  // 専用オリジンの枠を出している間は数える（設定オフで一時的に開いた窓口を閉じてよいかの判断）
+  const usesOrigin = !isHtml && plan.kind === "origin" && !suspended;
+  useEffect(() => {
+    if (!usesOrigin) return;
+    return trackPanelOriginUse();
+  }, [usesOrigin]);
   // 実際に使う枠の決まり方。カスタムブロック（自作の HTML）は、plan が何であっても必ず不透明（描画も橋もこれを通る）
   const framePlan = effectiveFramePlan(isHtml, plan);
   const planResourceRef = useRef<unknown>(null);

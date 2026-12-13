@@ -425,11 +425,16 @@ export function ensurePanelServer(): Promise<void> {
   return lazyStart.then(() => {});
 }
 
-/** テスト用: 開いた窓口を閉じて、未起動に戻す */
-export async function closeLazyPanelServerForTest(): Promise<void> {
+/** 開いた窓口を閉じて「まだ開いていない」に戻す（次の ensure が開き直す）。開いていなければ何もしない */
+export async function closePanelServer(): Promise<void> {
   const p = lazyStart;
+  if (!p) return;
   lazyStart = null;
-  if (p) await (await p)();
+  await (await p)();
+  setPanelServerStatus({ available: false, port: null, reason: "not-started" });
 }
+
+/** テスト用: 開いた窓口を閉じて、未起動に戻す */
+export const closeLazyPanelServerForTest = closePanelServer;
 
 export { getPanelServerStatus };

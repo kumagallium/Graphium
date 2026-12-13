@@ -222,7 +222,8 @@ describe("親のオリジンの足し込み", () => {
         headers: { "Content-Type": "application/json", Host: "127.0.0.1:3001" },
         body: JSON.stringify({ serverId: "keep", declaration: {}, serverIds: [], all: true }),
       });
-      expect(await res.json(), path).toEqual({ available: false });
+      // nonce・rotate は開けなかった理由も返す（アプリが「消せなかった」と伝えるため）。行は書き換えない
+      expect(await res.json(), path).toMatchObject({ available: false });
     }
     expect(readFileSync(file, "utf8")).toBe(before);
   });
@@ -324,7 +325,7 @@ describe("管理 API（/api/mcp-apps/panel-origin）", () => {
     const r = await (await post("/register", { serverId: "srv", declaration: {} })).json();
     expect(r).toEqual({ available: false });
     expect(getPanelRegistration("srv")).toBeNull();
-    expect((await (await app.request("http://127.0.0.1:3001/api/mcp-apps/panel-origin/status", { headers: { Host: "127.0.0.1:3001" } })).json())).toEqual({ available: false, port: null });
+    expect((await (await app.request("http://127.0.0.1:3001/api/mcp-apps/panel-origin/status", { headers: { Host: "127.0.0.1:3001" } })).json())).toEqual({ available: false, port: null, state: "unavailable" });
   });
 
   it("不正な本文は 400", async () => {

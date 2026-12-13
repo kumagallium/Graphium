@@ -7516,12 +7516,19 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   IPv6 (`EADDRNOTAVAIL` / `EAFNOSUPPORT`); any other failure there (port in use,
   no permission) makes the status "unavailable" and closes the IPv4 side too.
   **It is opened only when first needed**: the sidecar does not listen at start-up
-  (`configureLazyPanelServer`). The first call to `/status` or `/register` (and `/nonce`, `/rotate`,
-  `/prune` only when the registry already has rows) opens it once (`ensurePanelServer`; concurrent calls share the
+  (`configureLazyPanelServer`). `GET /status` has **no side effect** (it never opens the port or touches the registry; it returns
+  `state`: `ready` / `not-started` / `unavailable`, so it is not a "GET with side effects" in the sense of design 3.5 (2)).
+  The first `POST /register` (and `/nonce`, `/rotate`, `/prune` only when the registry already has rows) opens it once (`ensurePanelServer`; concurrent calls share the
   one start), including the self-probe and the IPv6 decision below, and it then stays up until the process
   exits. A user who never opens an MCP panel never has the port open; a port that cannot be taken stays
   "unavailable" for the session (no retry). A Settings switch "Open panels in their own place" (`panelOriginEnabled`,
   an optional field, default on) turns it off: no `/status` call, no listener, every panel in the opaque frame.
+  **Even when it is off, "Clear panel storage" and server removal open the port temporarily** (to be sure the data is
+  erased; the registered-host and one-time-nonce guards are unchanged) and, afterwards, `POST /close` closes it again when
+  the switch is off and no panel is using a dedicated origin (the app counts them). If the port cannot be opened,
+  `/nonce` and `/rotate` answer `available:false` with the reason, nothing is rotated or pruned (the registry rows stay,
+  so a later attempt can erase them) and Settings says "Couldn't clear it because the panel service could not be opened".
+  `not-started` with no rows simply means there is nothing to clear.
   After listening the server probes itself on each address with a secret nonce
   known only to this process (valid for that one check) and is "unavailable" if its
   own answer does not come back (`src/server/panel-server.ts`; started from `index.ts`, so dev and the sidecar

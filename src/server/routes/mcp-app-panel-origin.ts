@@ -8,7 +8,7 @@
 // この API は画面のオリジン（*.localhost）を信頼しない。画面から叩かれても Origin が一致せず 403 になる。
 
 import { Hono } from "hono";
-import { ensurePanelServer } from "../panel-server.js";
+import { closePanelServer, ensurePanelServer } from "../panel-server.js";
 import {
   getPanelServerStatus,
   hasPanelRegistrations,
@@ -53,11 +53,20 @@ export function claimMatchesOrigin(claim: string, origin: string | undefined, ho
   }
 }
 
-app.get("/status", async (c) => {
-  // 画面を使う側が初めて聞いたときに窓口を開く（起動時には開かない）
-  await ensurePanelServer();
+// GET /status は副作用なし（窓口を開かない・登録簿を触らない。今の状態を返すだけ）。窓口を開くのは書き込み系の
+// POST /register（と、登録簿に行があるときの nonce・rotate・prune）だけ。設計 §3.5(2) の「副作用のある GET」に当たらない。
+// state: ready（使える）/ not-started（まだ開いていない。register で開く）/ unavailable（開けなかった・無効。使えない）
+app.get("/status", (c) => {
   const s = getPanelServerStatus();
-  return c.json({ available: s.available, port: s.port });
+  const state = s.available ? "ready" : s.reason === "not-started" ? "not-started" : "unavailable";
+  return c.json({ available: s.available, port: s.port, state });
+});
+
+// POST /close: 一時的に開いた窓口を閉じる（設定でオフの人の「保存領域を消す」・サーバー削除の掃除のあと）。
+// 別の画面が使っていないことは呼び出し側（アプリ）が確かめる。閉じたあとは「まだ開いていない」に戻り、次の register が開き直す
+app.post("/close", async (c) => {
+  await closePanelServer();
+  return c.json({ closed: true });
 });
 
 app.post("/register", async (c) => {
@@ -92,7 +101,8 @@ app.post("/nonce", async (c) => {
   // 登録済みの行がある（以前に画面を使った）ときだけ開く。使ったことが無い人の「消す」で窓口を開かない
   if (hasPanelRegistrations()) await ensurePanelServer();
   const s = getPanelServerStatus();
-  if (!s.available || s.port === null) return c.json({ available: false });
+  // reason: not-started（登録簿が空で開いていない＝消すものが無い）か、開けなかった理由
+  if (!s.available || s.port === null) return c.json({ available: false, reason: s.reason });
   const n = issuePanelNonce(body.serverId);
   if (!n) return c.json({ error: "Not registered" }, 404);
   return c.json({ available: true, nonce: n.nonce, proof: n.proof, hostname: n.hostname, origin: `http://${n.hostname}:${s.port}` });
@@ -103,8 +113,8 @@ app.post("/rotate", async (c) => {
   if (!body || !isValidServerId(body.serverId)) return c.json({ error: "serverId is required" }, 400);
   if (hasPanelRegistrations()) await ensurePanelServer();
   const s = getPanelServerStatus();
-  // 画面用のポートを持たないプロセスは登録簿を書かない
-  if (!s.available) return c.json({ available: false });
+  // 画面用のポートを持たないプロセスは登録簿を書かない（行は残す。次に開けたときに消せる）
+  if (!s.available) return c.json({ available: false, reason: s.reason });
   const reg = rotatePanelOrigin(body.serverId);
   // 未登録なら回すものが無い（まだ画面を開いていない）。成功扱いにして保存領域は無いことを伝える
   if (!reg) return c.json({ rotated: false });

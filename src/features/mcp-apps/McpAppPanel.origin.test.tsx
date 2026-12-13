@@ -75,7 +75,7 @@ function installFetch() {
     server.calls.push(name);
     server.hook?.(name);
     const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "Content-Type": "application/json" } });
-    if (name === "status") return json({ available: server.available, port: server.available ? PORT : null });
+    if (name === "status") return json({ available: server.available, port: server.available ? PORT : null, state: server.available ? "ready" : "unavailable" });
     const label = server.labels[Math.min(regCount, server.labels.length - 1)];
     if (name === "register") {
       regCount += 1;

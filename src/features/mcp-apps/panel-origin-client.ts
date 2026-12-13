@@ -86,15 +86,21 @@ export async function preparePanelOrigin(args: {
     return { ok: false, reason: servers.some((s) => s.name === args.serverName) ? "ambiguous-server" : "unknown-server" };
   }
 
+  // status は読むだけ（窓口を開かない）。「使えない」と確定したとき（unavailable・応答なし）だけ止める。
+  // まだ開いていない（not-started）なら、書き込み系の register が開く
   const status = await api("status");
-  if (!status || status.available !== true || typeof status.port !== "number") return { ok: false, reason: "status-unavailable" };
+  if (!status || status.state === "unavailable" || (status.state === undefined && status.available !== true)) {
+    return { ok: false, reason: "status-unavailable" };
+  }
 
   const reg = await api("register", {
     body: { serverId, declaration: args.declaration ?? {}, parentOrigin: location.origin },
   });
-  if (!reg || reg.available !== true) return { ok: false, reason: "register-failed" };
-  // API が返したオリジンの形・ポートが、状態の返したポートと合うことを確かめる（枠の src に使うので）
-  if (!isPanelOrigin(reg.origin, status.port)) return { ok: false, reason: "bad-origin" };
+  if (!reg) return { ok: false, reason: "register-failed" };
+  // 開こうとして開けなかった（ポートが取れない・無効）
+  if (reg.available !== true) return { ok: false, reason: "status-unavailable" };
+  // API が返したオリジンの形・ポートが、登録の返したポートと合うことを確かめる（枠の src に使うので）
+  if (typeof reg.port !== "number" || !isPanelOrigin(reg.origin, reg.port)) return { ok: false, reason: "bad-origin" };
   const dropped = Array.isArray(reg.droppedDomains)
     ? reg.droppedDomains
         .filter((d): d is Record<string, unknown> => isObject(d) && typeof d.value === "string" && typeof d.reason === "string")
@@ -187,34 +193,66 @@ function resumePanels(serverId: string): void {
   for (const h of clearHandlers) h.resume(serverId);
 }
 
-/** 掃除ページで、その専用オリジンの中身を消す（登録済みのときだけ）。消せたら true。使えない環境・未登録は false */
-async function cleanOrigin(serverId: string): Promise<boolean> {
-  if (currentIneligibleReason()) return false;
+// ---- 設定でオフでも、掃除のときだけ窓口を一時的に開く ----
+// 掃除（保存領域を消す・サーバー削除）は、データを確実に消すため、設定がオフでも窓口を開いてよい
+// （登録済みホスト・一回限りの nonce の守りはそのまま）。終わったら、オフで、ほかに専用オリジンの画面が無いときだけ閉じる。
+let originUses = 0;
+/** 専用オリジンの枠を出している間、数える（閉じてよいかの判断に使う）。戻り値で数えるのをやめる */
+export function trackPanelOriginUse(): () => void {
+  originUses += 1;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    originUses -= 1;
+  };
+}
+async function closeTemporaryWindow(): Promise<void> {
+  if (isPanelOriginEnabled() || originUses > 0) return;
+  await api("close", { body: {} });
+}
+
+type CleanResult = "cleaned" | "failed" | "skip" | "unavailable";
+
+/**
+ * 掃除ページで、その専用オリジンの中身を消す（登録済みのときだけ）。
+ * skip: 使えない環境・登録が無い（消すものが無い） / unavailable: 登録はあるが窓口を開けなかった
+ */
+async function cleanOrigin(serverId: string): Promise<CleanResult> {
+  if (currentIneligibleReason()) return "skip";
   const n = await api("nonce", { body: { serverId } });
-  if (!n || n.available !== true || !isPanelOrigin(n.origin) || typeof n.nonce !== "string" || typeof n.proof !== "string") return false;
-  return runClearFrame(n.origin, n.nonce, n.proof);
+  if (!n) return "failed";
+  if (n.available === false) return n.reason === "not-started" ? "skip" : "unavailable";
+  if (n.available !== true || !isPanelOrigin(n.origin) || typeof n.nonce !== "string" || typeof n.proof !== "string") return "failed";
+  return (await runClearFrame(n.origin, n.nonce, n.proof)) ? "cleaned" : "failed";
 }
 
 /**
  * そのサーバーの画面の保存領域を消す。
  * 戻り値: "cleared" 消した / "hidden" 掃除できなかったが、画面からは見えなくした（端末の容量は戻らないことがある）/
- *         "none" 消すものが無い（まだ画面を開いていない・使えない環境）/ "failed" 失敗
+ *         "none" 消すものが無い（まだ画面を開いていない・使えない環境）/ "unavailable" 画面用の窓口を開けず消せなかった /
+ *         "failed" 失敗
  */
-export async function clearPanelStorage(serverId: string): Promise<"cleared" | "hidden" | "none" | "failed"> {
+export async function clearPanelStorage(serverId: string): Promise<"cleared" | "hidden" | "none" | "failed" | "unavailable"> {
   const usable = !currentIneligibleReason();
   // ①開いている画面を先に畳む（掃除中に画面が書き戻さない・掃除ページの再確認が空になる）
   if (usable) await suspendPanels(serverId);
   try {
     // ②掃除ページで消す
-    const cleared = await cleanOrigin(serverId);
+    const cleaned = await cleanOrigin(serverId);
+    // 窓口を開けなかった: 回すことも消すこともできない（登録簿の行は残す。次に開けたときに消せる）
+    if (cleaned === "unavailable") return "unavailable";
     // ③乱数を回す（掃除のあと。先に回すと古いホストが 404 になり掃除できない）
     const res = await api("rotate", { body: { serverId } });
     if (!res) return "failed";
+    if (res.available === false) return res.reason === "not-started" ? "none" : "unavailable";
     if (res.rotated !== true) return "none";
-    return cleared ? "cleared" : "hidden";
+    return cleaned === "cleaned" ? "cleared" : "hidden";
   } finally {
     // ④畳んだ画面を、新しい乱数のホストで作り直す
     if (usable) resumePanels(serverId);
+    // 設定がオフで、ほかに使っている画面が無ければ、一時的に開いた窓口を閉じる
+    if (usable) await closeTemporaryWindow();
   }
 }
 
@@ -235,5 +273,6 @@ export async function cleanupRemovedPanelStorage(removedServerIds: string[], liv
     await prunePanelOrigins(liveServerIds);
   } finally {
     if (usable) for (const id of removedServerIds) resumePanels(id);
+    if (usable) await closeTemporaryWindow();
   }
 }

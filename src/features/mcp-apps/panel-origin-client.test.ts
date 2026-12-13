@@ -8,7 +8,7 @@ vi.mock("../../lib/platform", async (orig) => ({ ...(await orig<typeof import(".
 const enabled = vi.hoisted(() => ({ on: true }));
 vi.mock("../settings/store", () => ({ getEnabledMcpServers: () => [{ id: "srv", name: "chem", enabled: true }], isPanelOriginEnabled: () => enabled.on }));
 
-import { preparePanelOrigin, cleanupRemovedPanelStorage, clearPanelStorage, prunePanelOrigins, registerPanelClearHandler, runClearFrame } from "./panel-origin-client";
+import { preparePanelOrigin, trackPanelOriginUse, cleanupRemovedPanelStorage, clearPanelStorage, prunePanelOrigins, registerPanelClearHandler, runClearFrame } from "./panel-origin-client";
 import { PANEL_CLEAR_DONE_TYPE } from "./panel-frame";
 
 const ORIGIN = "http://abcdefghijklmnopqrstuvwxyz.localhost:29517";
@@ -227,5 +227,106 @@ describe("preparePanelOrigin: 設定オフ", () => {
     enabled.on = true;
     expect(r).toEqual({ ok: false, reason: "disabled-by-setting" });
     expect(f).not.toHaveBeenCalled();
+  });
+});
+
+describe("preparePanelOrigin: status は読むだけ・register が開く", () => {
+  const REG = { available: true, hostname: "x", origin: ORIGIN, port: 29517, declaration: {} };
+  const route = (m: Record<string, unknown>) =>
+    vi.fn(async (url: string) => {
+      const name = String(url).split("/panel-origin/")[1];
+      calls2.push(name);
+      return new Response(JSON.stringify(m[name] ?? {}));
+    });
+  let calls2: string[];
+  beforeEach(() => {
+    calls2 = [];
+    platform.tauri = false;
+  });
+
+  it("status が not-started でも止めず、register に進む（register が窓口を開く）", async () => {
+    vi.stubGlobal("fetch", route({ status: { available: false, port: null, state: "not-started" }, register: REG, nonce: { available: true, nonce: NONCE, proof: PROOF, origin: ORIGIN } }));
+    const r = await preparePanelOrigin({ serverName: "chem", declaration: undefined });
+    expect(r.ok).toBe(true);
+    expect(calls2).toEqual(["status", "register", "nonce"]);
+  });
+
+  it("status が unavailable（開けなかった）なら register に進まず status-unavailable", async () => {
+    vi.stubGlobal("fetch", route({ status: { available: false, port: null, state: "unavailable" } }));
+    expect(await preparePanelOrigin({ serverName: "chem", declaration: undefined })).toEqual({ ok: false, reason: "status-unavailable" });
+    expect(calls2).toEqual(["status"]);
+  });
+
+  it("register が開けなかった（available:false）なら status-unavailable", async () => {
+    vi.stubGlobal("fetch", route({ status: { available: false, port: null, state: "not-started" }, register: { available: false } }));
+    expect(await preparePanelOrigin({ serverName: "chem", declaration: undefined })).toEqual({ ok: false, reason: "status-unavailable" });
+    expect(calls2).toEqual(["status", "register"]);
+  });
+});
+
+describe("掃除: 窓口を開けないとき・一時的に開いた窓口を閉じる", () => {
+  let calls3: string[];
+  let plan: { nonce: unknown; rotate: unknown };
+  beforeEach(() => {
+    calls3 = [];
+    platform.tauri = false;
+    enabled.on = true;
+    plan = { nonce: { available: false, reason: "EADDRINUSE" }, rotate: { available: false, reason: "EADDRINUSE" } };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const name = String(url).split("/panel-origin/")[1];
+        calls3.push(name);
+        if (name === "nonce") return new Response(JSON.stringify(plan.nonce));
+        if (name === "rotate") return new Response(JSON.stringify(plan.rotate));
+        return new Response("{}");
+      }),
+    );
+  });
+
+  it("nonce が available:false（開けなかった）なら unavailable。rotate は呼ばず、登録簿の行に触らない", async () => {
+    expect(await clearPanelStorage("srv")).toBe("unavailable");
+    expect(calls3).toEqual(["nonce"]);
+  });
+
+  it("登録が無く開いていない（not-started）なら、消すものが無い none（開けなかったとは言わない）", async () => {
+    plan = { nonce: { available: false, reason: "not-started" }, rotate: { available: false, reason: "not-started" } };
+    expect(await clearPanelStorage("srv")).toBe("none");
+    expect(calls3).toEqual(["nonce", "rotate"]);
+  });
+
+  it("設定オフで掃除したあと、ほかに専用オリジンの画面が無ければ窓口を閉じる。オンなら閉じない・使っている画面があれば閉じない", async () => {
+    plan = { nonce: { available: false, reason: "not-started" }, rotate: { rotated: false } };
+    enabled.on = false;
+    await clearPanelStorage("srv");
+    expect(calls3).toContain("close");
+    calls3.length = 0;
+    enabled.on = true;
+    await clearPanelStorage("srv");
+    expect(calls3).not.toContain("close");
+    calls3.length = 0;
+    enabled.on = false;
+    const release = trackPanelOriginUse();
+    await clearPanelStorage("srv");
+    expect(calls3).not.toContain("close");
+    release();
+    await clearPanelStorage("srv");
+    expect(calls3).toContain("close");
+  });
+
+  it("サーバー削除の掃除も、設定オフなら終わりに窓口を閉じる（prune のあと）", async () => {
+    plan = { nonce: { available: false, reason: "not-started" }, rotate: {} };
+    enabled.on = false;
+    await cleanupRemovedPanelStorage(["gone"], ["keep"]);
+    expect(calls3).toEqual(["nonce", "prune", "close"]);
+  });
+
+  it("使えない環境（Windows）は、閉じる呼び出しもしない", async () => {
+    platform.tauri = true;
+    Object.defineProperty(navigator, "platform", { value: "Win32", configurable: true });
+    enabled.on = false;
+    await clearPanelStorage("srv");
+    expect(calls3).toEqual(["rotate"]);
+    Object.defineProperty(navigator, "platform", { value: "MacIntel", configurable: true });
   });
 });
