@@ -1614,8 +1614,8 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
       jpFont,
       colorMode,
       newNotesOnA4,
-      // false のときだけ書く（既定 ON は項目なし）
-      ...(panelOriginEnabled ? {} : { panelOriginEnabled: false }),
+      // false のときだけ書く（既定 ON は項目なし）。既存値とマージしているので、ON に戻すときは undefined で上書きして消す
+      panelOriginEnabled: panelOriginEnabled ? undefined : false,
       experimental,
       features,
       atomizeIngestBudget,
