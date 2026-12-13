@@ -5,9 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const platform = { tauri: false };
 vi.mock("../../lib/platform", async (orig) => ({ ...(await orig<typeof import("../../lib/platform")>()), isTauri: () => platform.tauri }));
-vi.mock("../settings/store", () => ({ getEnabledMcpServers: () => [] }));
+const enabled = vi.hoisted(() => ({ on: true }));
+vi.mock("../settings/store", () => ({ getEnabledMcpServers: () => [{ id: "srv", name: "chem", enabled: true }], isPanelOriginEnabled: () => enabled.on }));
 
-import { cleanupRemovedPanelStorage, clearPanelStorage, prunePanelOrigins, registerPanelClearHandler, runClearFrame } from "./panel-origin-client";
+import { preparePanelOrigin, cleanupRemovedPanelStorage, clearPanelStorage, prunePanelOrigins, registerPanelClearHandler, runClearFrame } from "./panel-origin-client";
 import { PANEL_CLEAR_DONE_TYPE } from "./panel-frame";
 
 const ORIGIN = "http://abcdefghijklmnopqrstuvwxyz.localhost:29517";
@@ -214,5 +215,17 @@ describe("prunePanelOrigins", () => {
     await prunePanelOrigins([]);
     const bodies = f.mock.calls.map((c) => JSON.parse((c as unknown as [string, { body: string }])[1].body));
     expect(bodies).toEqual([{ serverIds: ["a", "b"] }, { serverIds: [], all: true }]);
+  });
+});
+
+describe("preparePanelOrigin: 設定オフ", () => {
+  it("オフなら窓口（status）に触れず、disabled-by-setting で返す", async () => {
+    enabled.on = false;
+    const f = vi.fn();
+    vi.stubGlobal("fetch", f);
+    const r = await preparePanelOrigin({ serverName: "chem", declaration: undefined });
+    enabled.on = true;
+    expect(r).toEqual({ ok: false, reason: "disabled-by-setting" });
+    expect(f).not.toHaveBeenCalled();
   });
 });

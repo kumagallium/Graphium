@@ -3,7 +3,7 @@
 // 失敗は例外にせず「不透明な枠に戻す理由」として返す（利用者は何もしない）。
 
 import { apiBase, isTauri } from "../../lib/platform";
-import { getEnabledMcpServers } from "../settings/store";
+import { getEnabledMcpServers, isPanelOriginEnabled } from "../settings/store";
 import { panelReadyIsTrusted } from "./panel-origin-proof";
 import {
   PANEL_CLEAR_DONE_TYPE,
@@ -76,6 +76,8 @@ export async function preparePanelOrigin(args: {
   serverName: string;
   declaration: { connectDomains?: string[]; resourceDomains?: string[] } | undefined;
 }): Promise<PrepareResult> {
+  // 設定でオフなら、画面用の窓口（status）にも触れない
+  if (!isPanelOriginEnabled()) return { ok: false, reason: "disabled-by-setting" };
   const ineligible = currentIneligibleReason();
   if (ineligible) return { ok: false, reason: ineligible };
   const servers = getEnabledMcpServers();

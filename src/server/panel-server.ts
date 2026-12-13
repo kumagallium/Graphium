@@ -312,7 +312,7 @@ function toServer(port: number, log: (msg: string) => void): Server {
 function probeOne(host: string, port: number, token: string): Promise<boolean> {
   return new Promise((resolve) => {
     const expected = computePanelProof(token, "probe");
-    const req = httpGet({ host, port, path: `${PROBE_PREFIX}${token}`, timeout: 2000, headers: { Host: `probe.localhost:${port}` } }, (res) => {
+    const req = httpGet({ host, port, path: `${PROBE_PREFIX}${token}`, timeout: 2000, agent: false, headers: { Host: `probe.localhost:${port}` } }, (res) => {
       let body = "";
       res.setEncoding("utf8");
       res.on("data", (d: string) => (body += d));
@@ -397,6 +397,39 @@ export async function startPanelServer(
     await close(v4);
     if (v6Up) await close(v6);
   };
+}
+
+// ---- 必要になったときだけ開く ----
+// 起動時には listen しない。画面を使う側（/api/mcp-apps/panel-origin の status・register など）が初めて呼ばれたときに
+// 1 回だけ開き（自己プローブ・IPv6 の判定もそのとき）、以後はプロセスが終わるまで保つ。同時に来た要求は同じ 1 回を待つ。
+// MCP の画面を使わない人には窓口が開かない。取れなければ「使えない」のまま（再試行しない。画面は不透明な枠で動く）
+let lazyConfig: { env: string | undefined; log: (msg: string) => void } = { env: undefined, log: () => {} };
+let lazyStart: Promise<() => Promise<void>> | null = null;
+
+/** 起動時に 1 度（ポート・ログの設定だけ。listen はしない） */
+export function configureLazyPanelServer(env: string | undefined, log: (msg: string) => void = () => {}): void {
+  lazyConfig = { env, log };
+  lazyStart = null;
+}
+
+/** 窓口を開く（初回だけ実際に開き、同時の呼び出しは同じ Promise を待つ）。失敗しても例外にしない */
+export function ensurePanelServer(): Promise<void> {
+  // 状態がもう「未起動」でないなら（別の経路で決まっている）、ここでは開かない
+  if (!lazyStart && getPanelServerStatus().reason !== "not-started") return Promise.resolve();
+  if (!lazyStart) {
+    lazyStart = startPanelServer(lazyConfig.env, lazyConfig.log).catch((e) => {
+      lazyConfig.log(`panel server failed: ${e instanceof Error ? e.message : String(e)}`);
+      return async () => {};
+    });
+  }
+  return lazyStart.then(() => {});
+}
+
+/** テスト用: 開いた窓口を閉じて、未起動に戻す */
+export async function closeLazyPanelServerForTest(): Promise<void> {
+  const p = lazyStart;
+  lazyStart = null;
+  if (p) await (await p)();
 }
 
 export { getPanelServerStatus };

@@ -26,8 +26,11 @@ vi.mock("../ai-assistant/api", () => ({
   fetchMcpAppResource: vi.fn(async () => resource),
   McpAppApiError: class extends Error {},
 }));
-const settings = vi.hoisted(() => ({ servers: [{ id: "srv-id-1", name: "chem", enabled: true }] as Array<{ id: string; name: string; enabled: boolean }> }));
-vi.mock("../settings/store", () => ({ getEnabledMcpServers: () => settings.servers }));
+const settings = vi.hoisted(() => ({
+  servers: [{ id: "srv-id-1", name: "chem", enabled: true }] as Array<{ id: string; name: string; enabled: boolean }>,
+  panelOrigin: true,
+}));
+vi.mock("../settings/store", () => ({ getEnabledMcpServers: () => settings.servers, isPanelOriginEnabled: () => settings.panelOrigin }));
 vi.mock("../../lib/external-link", () => ({ openExternalUrl: vi.fn() }));
 const platform = { tauri: false };
 vi.mock("../../lib/platform", async (orig) => ({
@@ -122,6 +125,7 @@ beforeEach(() => {
   sidecar.status = "ready";
   sidecar.listeners.clear();
   settings.servers = [{ id: "srv-id-1", name: "chem", enabled: true }];
+  settings.panelOrigin = true;
   server = { available: true, labels: ["abcdefghijklmnopqrstuvwxyz", "bcdefghijklmnopqrstuvwxyza"], dropped: [], calls: [] };
   installFetch();
   vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -351,6 +355,62 @@ describe("専用オリジンを使わない（最初から不透明な枠）", (
     expect(f.dataset.panelMode).toBe("opaque");
     expect(f.getAttribute("sandbox")).toBe(PANEL_SANDBOX);
     expect(server.calls).toEqual([]);
+  });
+});
+
+describe("設定オフ・戻ったときの一言", () => {
+  const note = (p: { container: HTMLElement }) => p.container.querySelector("[data-test=panelRestrictedNote]");
+
+  it("設定で「画面を専用の場所で開く」をオフにしていたら、窓口（status）にも触れず不透明な枠。一言は出さない", async () => {
+    settings.panelOrigin = false;
+    const p = mount();
+    await waitFor(() => expect(p.iframe()).toBeTruthy());
+    expect(p.iframe()!.dataset.panelMode).toBe("opaque");
+    expect(server.calls).toEqual([]);
+    expect(note(p)).toBeNull();
+  });
+
+  it("窓口が使えず戻ったら一言（理由つき）。最初から対象外（Windows・カスタムブロック）では出さない", async () => {
+    server.available = false;
+    const p = mount();
+    await waitFor(() => expect(note(p)).toBeTruthy());
+    expect(note(p)!.textContent).toContain("This panel is open with limits");
+    expect(note(p)!.textContent).toContain("the panel service could not be opened");
+    cleanup();
+    platform.tauri = true;
+    Object.defineProperty(navigator, "platform", { value: "Win32", configurable: true });
+    const w = mount();
+    await waitFor(() => expect(w.iframe()).toBeTruthy());
+    expect(note(w)).toBeNull();
+    cleanup();
+    platform.tauri = false;
+    const r = render(
+      <LocaleProvider>
+        <McpAppPanel panel={{ ...PANEL, server: "" }} htmlSource={{ html: "<p>x</p>" }} />
+      </LocaleProvider>,
+    );
+    await waitFor(() => expect(r.container.querySelector("iframe")).toBeTruthy());
+    expect(r.container.querySelector("[data-test=panelRestrictedNote]")).toBeNull();
+  });
+
+  it("時間切れ・origin 不一致・proof 不一致・同名サーバーで戻ったときも一言", async () => {
+    // 時間切れ
+    let p = mount();
+    await waitFor(() => expect(note(p)).toBeTruthy(), { timeout: 2000 });
+    expect(note(p)!.textContent).toContain("no reply");
+    cleanup();
+    // origin 不一致
+    p = mount();
+    await waitFor(() => expect(p.iframe()).toBeTruthy());
+    sendReady(p.iframe()!, { origin: "null", proof: PROOF });
+    await waitFor(() => expect(note(p)).toBeTruthy());
+    expect(note(p)!.textContent).toContain("the check did not match");
+    cleanup();
+    // 同名サーバー
+    settings.servers = [{ id: "a", name: "chem", enabled: true }, { id: "b", name: "chem", enabled: true }];
+    p = mount();
+    await waitFor(() => expect(note(p)).toBeTruthy());
+    expect(note(p)!.textContent).toContain("several servers share this name");
   });
 });
 

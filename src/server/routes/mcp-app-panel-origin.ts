@@ -8,8 +8,10 @@
 // この API は画面のオリジン（*.localhost）を信頼しない。画面から叩かれても Origin が一致せず 403 になる。
 
 import { Hono } from "hono";
+import { ensurePanelServer } from "../panel-server.js";
 import {
   getPanelServerStatus,
+  hasPanelRegistrations,
   isValidServerId,
   issuePanelNonce,
   prunePanelOrigins,
@@ -51,7 +53,9 @@ export function claimMatchesOrigin(claim: string, origin: string | undefined, ho
   }
 }
 
-app.get("/status", (c) => {
+app.get("/status", async (c) => {
+  // 画面を使う側が初めて聞いたときに窓口を開く（起動時には開かない）
+  await ensurePanelServer();
   const s = getPanelServerStatus();
   return c.json({ available: s.available, port: s.port });
 });
@@ -59,6 +63,7 @@ app.get("/status", (c) => {
 app.post("/register", async (c) => {
   const body = await readBody(c);
   if (!body || !isValidServerId(body.serverId)) return c.json({ error: "serverId is required" }, 400);
+  await ensurePanelServer();
   const s = getPanelServerStatus();
   // 使えないときは登録しない（枠は不透明なままにする側）
   if (!s.available || s.port === null) return c.json({ available: false });
@@ -84,6 +89,8 @@ app.post("/register", async (c) => {
 app.post("/nonce", async (c) => {
   const body = await readBody(c);
   if (!body || !isValidServerId(body.serverId)) return c.json({ error: "serverId is required" }, 400);
+  // 登録済みの行がある（以前に画面を使った）ときだけ開く。使ったことが無い人の「消す」で窓口を開かない
+  if (hasPanelRegistrations()) await ensurePanelServer();
   const s = getPanelServerStatus();
   if (!s.available || s.port === null) return c.json({ available: false });
   const n = issuePanelNonce(body.serverId);
@@ -94,6 +101,7 @@ app.post("/nonce", async (c) => {
 app.post("/rotate", async (c) => {
   const body = await readBody(c);
   if (!body || !isValidServerId(body.serverId)) return c.json({ error: "serverId is required" }, 400);
+  if (hasPanelRegistrations()) await ensurePanelServer();
   const s = getPanelServerStatus();
   // 画面用のポートを持たないプロセスは登録簿を書かない
   if (!s.available) return c.json({ available: false });
@@ -108,6 +116,7 @@ app.post("/prune", async (c) => {
   if (!body || !Array.isArray(body.serverIds) || !body.serverIds.every((x) => typeof x === "string")) {
     return c.json({ error: "serverIds is required" }, 400);
   }
+  if (hasPanelRegistrations()) await ensurePanelServer();
   if (!getPanelServerStatus().available) return c.json({ available: false });
   // 空の一覧は全消しになるので、明示の all: true のときだけ通す
   if (body.serverIds.length === 0 && body.all !== true) return c.json({ error: "serverIds is empty (pass all: true to remove everything)" }, 400);

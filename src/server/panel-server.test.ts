@@ -8,8 +8,9 @@ import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer } from "node:http";
+import panelOriginRoutes from "./routes/mcp-app-panel-origin.js";
 import { PANEL_CLEAR_DONE_TYPE as CLIENT_CLEAR_TYPE } from "../features/mcp-apps/panel-frame.js";
-import { PANEL_CLEAR_DONE_TYPE, buildPanelCsp, handlePanelRequest, normalizePanelHost, probePanelServer, startPanelServer, type PanelRequest } from "./panel-server.js";
+import { PANEL_CLEAR_DONE_TYPE, buildPanelCsp, closeLazyPanelServerForTest, configureLazyPanelServer, ensurePanelServer, handlePanelRequest, normalizePanelHost, probePanelServer, startPanelServer, type PanelRequest } from "./panel-server.js";
 import {
   getPanelServerStatus,
   issuePanelNonce,
@@ -369,5 +370,83 @@ describe("実際の待ち受け", () => {
     expect(getPanelServerStatus()).toMatchObject({ available: false, reason: "disabled" });
     await (await startPanelServer("abc"))();
     expect(getPanelServerStatus()).toMatchObject({ available: false, reason: "disabled" });
+  });
+});
+
+describe("必要になったときだけ開く（遅延起動）", () => {
+  const LAZY_PORT = 29571;
+  const listening = (port: number) =>
+    new Promise<boolean>((resolve) => {
+      const s = connect(port, "127.0.0.1", () => {
+        s.destroy();
+        resolve(true);
+      });
+      s.on("error", () => resolve(false));
+    });
+  const reset = () => setPanelServerStatus({ available: false, port: null, reason: "not-started" });
+
+  beforeEach(async () => {
+    await closeLazyPanelServerForTest();
+    reset();
+    configureLazyPanelServer(String(LAZY_PORT));
+  });
+  afterAll(async () => {
+    await closeLazyPanelServerForTest();
+  });
+
+  it("設定しただけでは listen しない。最初の ensure で開く", async () => {
+    expect(await listening(LAZY_PORT)).toBe(false);
+    expect(getPanelServerStatus().available).toBe(false);
+    await ensurePanelServer();
+    expect(await listening(LAZY_PORT)).toBe(true);
+    expect(getPanelServerStatus()).toMatchObject({ available: true, port: LAZY_PORT });
+  });
+
+  it("同時に来た要求は 1 回の起動を待つ（二重に開かない。2 回目が EADDRINUSE で使えなくならない）", async () => {
+    await Promise.all([ensurePanelServer(), ensurePanelServer(), ensurePanelServer()]);
+    expect(getPanelServerStatus()).toMatchObject({ available: true, port: LAZY_PORT });
+    // 開いたあとの呼び出しも何も起こさない
+    await ensurePanelServer();
+    expect(getPanelServerStatus().available).toBe(true);
+  });
+
+  it("ポートが取れなければ使えない（例外にしない）", async () => {
+    const blocker = createServer();
+    await new Promise<void>((r) => blocker.listen(LAZY_PORT, "127.0.0.1", () => r()));
+    try {
+      await ensurePanelServer();
+      expect(getPanelServerStatus().available).toBe(false);
+    } finally {
+      await new Promise<void>((r) => blocker.close(() => r()));
+    }
+  });
+
+  it("/status が初めて呼ばれたときに開く。登録が無い人の nonce・rotate・prune では開かない", async () => {
+    const app = panelOriginRoutes;
+    for (const [path, body] of [
+      ["/nonce", { serverId: "x" }],
+      ["/rotate", { serverId: "x" }],
+      ["/prune", { serverIds: ["a"] }],
+    ] as const) {
+      await app.request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    }
+    expect(await listening(LAZY_PORT)).toBe(false);
+    const res = await app.request("/status");
+    expect(await res.json()).toEqual({ available: true, port: LAZY_PORT });
+    expect(await listening(LAZY_PORT)).toBe(true);
+  });
+
+  it("登録簿に行がある（以前に画面を使った）なら、nonce・rotate でも開く", async () => {
+    setPanelDataDir(mkdtempSync(join(dir, "lz-")));
+    // 行を作るには窓口が要るので、いったん開いて登録してから閉じ、未起動に戻す
+    await ensurePanelServer();
+    registerPanelOrigin({ serverId: "srv-1", declaration: {} });
+    await closeLazyPanelServerForTest();
+    reset();
+    configureLazyPanelServer(String(LAZY_PORT));
+    expect(await listening(LAZY_PORT)).toBe(false);
+    const res = await panelOriginRoutes.request("/nonce", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ serverId: "srv-1" }) });
+    expect(res.status).toBe(200);
+    expect(await listening(LAZY_PORT)).toBe(true);
   });
 });

@@ -57,6 +57,7 @@ import {
   PANEL_ORIGIN_SANDBOX,
   PANEL_READY_TIMEOUT_MS,
   noticeableDroppedReasonKeys,
+  restrictedReasonKey,
   panelFrameSrc,
   panelReadyVerdict,
   type DroppedDomain,
@@ -146,6 +147,21 @@ export function McpAppPanelDroppedNote({ dropped }: { dropped: DroppedDomain[] }
   return (
     <div className="mt-0.5 text-xs text-muted-foreground" role="note" data-test="panelDroppedNote">
       {t("mcpApp.droppedNote", { reasons: keys.map((k) => t(k as Parameters<typeof t>[0])).join(t("mcpApp.droppedJoin")) })}
+    </div>
+  );
+}
+
+/**
+ * 専用の場所を使えず、制限付きの枠に戻ったときの小さな注意 1 行（落とした宣言の注意と同じ見た目）。
+ * 最初から対象外の理由（設定オフ・Windows など）のときは何も出さない。ストーリーからも使う
+ */
+export function McpAppPanelRestrictedNote({ reason }: { reason: string }) {
+  const t = useT();
+  const key = restrictedReasonKey(reason);
+  if (!key) return null;
+  return (
+    <div className="mt-0.5 text-xs text-muted-foreground" role="note" data-test="panelRestrictedNote">
+      {t("mcpApp.restrictedNote", { reason: t(key as Parameters<typeof t>[0]) })}
     </div>
   );
 }
@@ -1020,6 +1036,7 @@ export function McpAppPanel({
         onCommit={commitHeight}
       />
       {framePlan.kind === "origin" && <McpAppPanelDroppedNote dropped={dropped} />}
+      {!isHtml && plan.kind === "opaque" && plan.reason !== "custom-block" && <McpAppPanelRestrictedNote reason={plan.reason} />}
       {pendingCompose !== null && (
         <div className="mt-1 rounded border border-border p-2 text-xs text-muted-foreground" role="status">
           <div className="mb-1">{t("mcpApp.composeRequest")}</div>

@@ -215,6 +215,11 @@ export function prunePanelOrigins(liveServerIds: string[]): string[] {
   return removed;
 }
 
+/** 登録簿に行があるか（画面を一度も使っていない人の「保存領域を消す」「削除」で窓口を開かないための判定） */
+export function hasPanelRegistrations(): boolean {
+  return load().servers.size > 0;
+}
+
 export function getPanelRegistration(serverId: string): PanelRegistration | null {
   const e = load().servers.get(serverId);
   return e ? { serverId, ...e } : null;

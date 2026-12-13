@@ -4593,7 +4593,7 @@ The same `src/` tree is built four different ways.
 - Entry: `src-tauri/src/lib.rs` boots a webview that loads the same `src/`
   bundle
 - Ports: the sidecar API on `127.0.0.1:3001` and the MCP Apps panel server on
-  `127.0.0.1:29517` (loopback only; a separate listener, see §6.1; if it cannot
+  `127.0.0.1:29517` (loopback only; a separate listener opened only when first needed, see §6.1; if it cannot
   bind, panels keep the opaque frame). On macOS the app's CSP `frame-src` and
   `Info.plist` (ATS) let the webview load `http://<random>.localhost:29517` (§6.1)
 - The window opens at 1200×700 logical pixels, centered, and remembers its
@@ -6629,8 +6629,8 @@ interface.
 
 The server is built on [Hono](https://hono.dev/) and is intentionally
 thin. It listens on **3001** (the API; dev or a parallel run changes it with
-`PORT`) and, separately, on **29517** for the MCP Apps panel server (§6.1; `PANEL_PORT`,
-loopback only). Other fixed ports around it: 5174 (Vite dev), 3002 (dev
+`PORT`) and, separately and only once a panel needs it, on **29517** for the MCP Apps panel server (§6.1; `PANEL_PORT`,
+loopback only; it is not opened at start-up). Other fixed ports around it: 5174 (Vite dev), 3002 (dev
 API), 6006 (Storybook). It does four jobs:
 
 1. **Run the Wiki pipeline** (`src/server/services/wiki-*`).
@@ -7515,6 +7515,13 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   itself is bound to `0.0.0.0`. `[::1]` may be missing only when the machine has no
   IPv6 (`EADDRNOTAVAIL` / `EAFNOSUPPORT`); any other failure there (port in use,
   no permission) makes the status "unavailable" and closes the IPv4 side too.
+  **It is opened only when first needed**: the sidecar does not listen at start-up
+  (`configureLazyPanelServer`). The first call to `/status` or `/register` (and `/nonce`, `/rotate`,
+  `/prune` only when the registry already has rows) opens it once (`ensurePanelServer`; concurrent calls share the
+  one start), including the self-probe and the IPv6 decision below, and it then stays up until the process
+  exits. A user who never opens an MCP panel never has the port open; a port that cannot be taken stays
+  "unavailable" for the session (no retry). A Settings switch "Open panels in their own place" (`panelOriginEnabled`,
+  an optional field, default on) turns it off: no `/status` call, no listener, every panel in the opaque frame.
   After listening the server probes itself on each address with a secret nonce
   known only to this process (valid for that one check) and is "unavailable" if its
   own answer does not come back (`src/server/panel-server.ts`; started from `index.ts`, so dev and the sidecar
@@ -7641,6 +7648,11 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
     rotates anyway and says "Hidden from panels (disk space may not be freed)". Removing a server from Settings runs the same folding and cleanup for the removed
     id first and then calls `/prune` with the remaining ids (the last one: `all: true`); on Windows and
     wherever the dedicated origin is not used the cleanup is skipped and only `/prune` runs.
+  - **A one-line note when it falls back.** When a panel that should have used the dedicated origin
+    falls back to the opaque frame (status unavailable, register/nonce failure, 8 s without ready, origin or proof
+    mismatch, ambiguous server), a small line under the panel says "This panel is open with limits (reason)",
+    in the same style as the dropped-domains line. Cases that were never in scope (Settings off, Windows desktop,
+    `https:` or remote host, custom blocks) show nothing.
   - **A custom block is forced opaque in one place** (`effectiveFramePlan`, used by both the render and
     the bridge decision), so an `htmlSource` that appears later never gets a dedicated origin. When the Settings list has two
     servers with the same name or the same id, the panel stays opaque (labels and storage are never shared).

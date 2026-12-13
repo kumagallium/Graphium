@@ -3,7 +3,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { LocaleProvider } from "@/i18n";
 import { useState } from "react";
-import { McpAppPanelDroppedNote, McpAppPanelLoading, McpAppPanelNotice, PanelResizeHandle } from "./McpAppPanel";
+import { McpAppPanelRestrictedNote, McpAppPanelDroppedNote, McpAppPanelLoading, McpAppPanelNotice, PanelResizeHandle } from "./McpAppPanel";
 
 const meta: Meta = {
   title: "Molecules/McpAppPanel",
@@ -31,6 +31,11 @@ export const DroppedDeclaration: Story = {
       ]}
     />
   ),
+};
+
+/** 専用の場所を使えず制限付きの枠に戻ったとき（落とした宣言の注意と同じ見た目。設定オフ・Windows などでは出ない） */
+export const RestrictedFallback: Story = {
+  render: () => <McpAppPanelRestrictedNote reason="ready-timeout" />,
 };
 
 /** リソースを取っているあいだ */

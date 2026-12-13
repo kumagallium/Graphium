@@ -27,6 +27,7 @@ export type PanelFallbackReason =
   | "https-parent" // 本体が https（専用オリジンは http）。混在コンテンツを避ける
   | "remote-host" // 本体が別ホスト（Docker・NAS など）。<乱数>.localhost は閲覧者の手元を指す
   | "unknown-server" // 設定にこのサーバーが無い（id が分からない）
+  | "disabled-by-setting" // 設定で「画面を専用の場所で開く」をオフにしている（最初から対象外）
   | "ambiguous-server" // 同じ名前・同じ id のサーバーが複数ある（ラベルと保存領域を共有させない）
   | "status-unavailable" // 画面用サーバーが使えない（ポートが取れない・無効）
   | "register-failed" // 宣言の登録に失敗した
@@ -35,6 +36,30 @@ export type PanelFallbackReason =
   | "ready-timeout" // 8 秒待っても ready が来ない
   | "origin-mismatch" // ready の送り元オリジンが期待と違う
   | "proof-mismatch"; // ready の proof が期待と違う
+
+/**
+ * 不透明な枠に「戻った」ときに、画面の下へ出す理由の文言キー。
+ * 最初から対象外のもの（設定オフ・Windows・https・別ホスト・設定に無いサーバー・カスタムブロック）は null（何も出さない）
+ */
+export function restrictedReasonKey(reason: string): string | null {
+  switch (reason) {
+    case "status-unavailable":
+      return "mcpApp.restricted.window";
+    case "register-failed":
+    case "nonce-failed":
+    case "bad-origin":
+      return "mcpApp.restricted.setup";
+    case "ready-timeout":
+      return "mcpApp.restricted.noReply";
+    case "origin-mismatch":
+    case "proof-mismatch":
+      return "mcpApp.restricted.check";
+    case "ambiguous-server":
+      return "mcpApp.restricted.ambiguous";
+    default:
+      return null;
+  }
+}
 
 /** 掃除ページ（画面の保存領域を消す）が完了を知らせるメッセージの型。画面用サーバー（panel-server.ts）と同じ値 */
 export const PANEL_CLEAR_DONE_TYPE = "graphium:panel-clear-done";

@@ -359,6 +359,8 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
   // 新しいノートを A4 の幅で始める（個人の設定・既定 OFF）。A4 はモバイルの幅では表示しないので、
   // 設定の行もデスクトップの幅のときだけ出す
   const [newNotesOnA4, setNewNotesOnA4] = useState(false);
+  // MCP サーバーの画面を専用の場所で開くか（既定 ON。OFF なら今までの不透明な枠だけ）
+  const [panelOriginEnabled, setPanelOriginEnabled] = useState(true);
   const isDesktopViewport = useIsDesktop();
   const [experimental, setExperimental] = useState<ExperimentalSettings>({ atomLayer: false, synthesis: false, autoGrounding: false, autoSourceCheck: false, agenticSearch: false });
   // AI 機能ごとの表示切り替え（既定 ON）。loadSettings() は常に両方 boolean で返すので undefined は来ない
@@ -812,6 +814,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     setJpFont(settings.jpFont ?? "");
     setColorMode(settings.colorMode ?? "");
     setNewNotesOnA4(settings.newNotesOnA4 === true);
+    setPanelOriginEnabled(settings.panelOriginEnabled !== false);
     setExperimental(settings.experimental ?? { atomLayer: false, synthesis: false, autoGrounding: false, autoSourceCheck: false, agenticSearch: false });
     setFeatures(settings.features ?? { claims: true, insights: true, worldGrounding: true, autoFullCheck: false, asterism: false });
     setAtomizeIngestBudget(settings.atomizeIngestBudget ?? 3);
@@ -1611,6 +1614,8 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
       jpFont,
       colorMode,
       newNotesOnA4,
+      // false のときだけ書く（既定 ON は項目なし）
+      ...(panelOriginEnabled ? {} : { panelOriginEnabled: false }),
       experimental,
       features,
       atomizeIngestBudget,
@@ -1619,7 +1624,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     applyColorMode(colorMode);
     setSaved(true);
     setTimeout(() => onClose(), 600);
-  }, [model, embeddingModel, standardModel, preciseModel, chatModel, standardTierEnabled, preciseTierEnabled, modelMissing, embeddingModelMissing, embeddingModelUnsupported, standardModelMissing, preciseModelMissing, chatModelMissing, asterism, disabledTools, registryUrl, mcpServers, savedRegistries, customLabels, latinFont, jpFont, colorMode, newNotesOnA4, experimental, features, atomizeIngestBudget, onClose]);
+  }, [model, embeddingModel, standardModel, preciseModel, chatModel, standardTierEnabled, preciseTierEnabled, modelMissing, embeddingModelMissing, embeddingModelUnsupported, standardModelMissing, preciseModelMissing, chatModelMissing, asterism, disabledTools, registryUrl, mcpServers, savedRegistries, customLabels, latinFont, jpFont, colorMode, newNotesOnA4, panelOriginEnabled, experimental, features, atomizeIngestBudget, onClose]);
 
   // MCP の登録（追加・編集・削除・有効の切り替え・確認の切り替え）は、変わったらその場で保存する。
   // 「つながった」と出たのに、下の「保存」を押さずに閉じると消える、という罠をなくすため。
@@ -3956,6 +3961,23 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                 {mcpServers.length > 0 && (
                   <p className="text-xs text-muted-foreground mb-2">{t("settings.mcp.testHelp")}</p>
                 )}
+                {/* MCP サーバーの画面を専用の場所で開くか（既定オン）。オフなら今までどおりの制限付きの枠だけ */}
+                <label className="mb-2 flex items-start gap-1.5 text-xs text-foreground">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5"
+                    data-test="panelOriginToggle"
+                    checked={panelOriginEnabled}
+                    onChange={(e) => {
+                      setPanelOriginEnabled(e.target.checked);
+                      setSaved(false);
+                    }}
+                  />
+                  <span>
+                    {t("settings.mcp.panelOrigin")}
+                    <span className="block text-muted-foreground">{t("settings.mcp.panelOriginHelp")}</span>
+                  </span>
+                </label>
 
                 {showMcpForm && !mcpEditingId && !mcpAdvanced ? (
                   <McpConnectFlow

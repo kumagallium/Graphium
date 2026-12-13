@@ -7,6 +7,7 @@ import {
   PANEL_ORIGIN_SANDBOX,
   PANEL_READY_TIMEOUT_MS,
   droppedReasonKey,
+  restrictedReasonKey,
   effectiveFramePlan,
   uniqueServerIdByName,
   isLoopbackHostname,
@@ -125,6 +126,17 @@ describe("uniqueServerIdByName", () => {
     expect(uniqueServerIdByName([{ id: "a", name: "x" }], "none")).toBeNull();
     expect(uniqueServerIdByName([{ id: "a", name: "x" }, { id: "b", name: "x" }], "x")).toBeNull();
     expect(uniqueServerIdByName([{ id: "a", name: "x" }, { id: "a", name: "y" }], "x")).toBeNull();
+  });
+});
+
+describe("restrictedReasonKey（戻ったときの一言）", () => {
+  it("戻った理由は文言を返し、最初から対象外の理由は null（何も出さない）", () => {
+    for (const r of ["status-unavailable", "register-failed", "nonce-failed", "bad-origin", "ready-timeout", "origin-mismatch", "proof-mismatch", "ambiguous-server"]) {
+      expect(restrictedReasonKey(r)).toMatch(/^mcpApp\.restricted\./);
+    }
+    for (const r of ["disabled-by-setting", "windows-desktop", "https-parent", "remote-host", "unknown-server", "custom-block"]) {
+      expect(restrictedReasonKey(r)).toBeNull();
+    }
   });
 });
 
