@@ -7571,7 +7571,7 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
     public suffix (`*.co.uk`, `*.github.io`; checked with `tldts`), no path/query/credentials;
     `localhost`, `*.localhost`, every IP literal (loopback, private, hex/octal forms),
     `ipc`, `tauri`, internal suffixes (`.local`, `.lan`, `.internal`, ...) and public names
-    that resolve to any address (`nip.io`, `sslip.io`, ...) are dropped.
+    that resolve to any address (`nip.io`, `sslip.io`, ...) are dropped. In a resource list only, `data:` and `blob:` (case and surrounding spaces ignored) are the schemes the CSP already allows, so they are accepted as declared: neither dropped nor reported, and not added again; `'self'`, `*`, bare `https:` / `http:`, `filesystem:` and `javascript:` are still dropped.
   - Mutual proof. The panel key is a per-start random secret, separate from the
     password and from `desktopSidecarProof`. The app asks the authenticated API for a
     one-time nonce and the expected proof (`HMAC(key, nonce + host)`); the page,

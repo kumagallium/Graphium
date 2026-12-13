@@ -27,6 +27,15 @@ const INTERNAL_SUFFIXES = [".local", ".internal", ".lan", ".home.arpa", ".localh
 // 任意の IP（ループバック・プライベートを含む）へ解決する、公開のワイルドカード DNS（strict のみ）
 const LOOPBACK_RESOLVING_DOMAINS = ["nip.io", "sslip.io", "xip.io", "traefik.me", "localtest.me", "lvh.me", "vcap.me", "local.gd", "lacolhost.com", "localhost.run"];
 
+// CSP がもともと許しているスキーム（img-src・font-src などに data: blob: が入っている）。
+// リソース側の宣言にあっても害は無いので、落とさず警告も出さず、受け取ったものとして扱う
+// （CSP に入っているので重ねて足さない）。大文字小文字・前後の空白は問わない。
+// 'self'・*・http:・https:（スキームだけ）・filesystem:・javascript: などは対象外（今までどおり落とす）
+const AMBIENT_SCHEMES = ["data:", "blob:"];
+export function isAmbientScheme(v: string): boolean {
+  return AMBIENT_SCHEMES.includes(v.trim().toLowerCase());
+}
+
 /** 落とした理由 */
 export type DropReason = "format" | "port" | "single-label" | "ip-literal" | "internal-name" | "loopback-dns" | "public-suffix-wildcard" | "duplicate" | "limit";
 export type DroppedDomain = { value: string; reason: DropReason };
@@ -74,7 +83,7 @@ export function domainDropReason(v: string, allowWss: boolean, strict = false): 
 }
 
 /** 配列を検査して、残すものと落としたもの（理由つき）を返す。重複は 1 つに、上限は MAX_DOMAINS */
-export function sanitizeDomainListDetailed(raw: unknown, allowWss: boolean, strict: boolean): { kept: string[]; dropped: DroppedDomain[] } {
+export function sanitizeDomainListDetailed(raw: unknown, allowWss: boolean, strict: boolean, acceptAmbient = false): { kept: string[]; dropped: DroppedDomain[] } {
   const kept: string[] = [];
   const dropped: DroppedDomain[] = [];
   if (!Array.isArray(raw)) return { kept, dropped };
@@ -82,6 +91,8 @@ export function sanitizeDomainListDetailed(raw: unknown, allowWss: boolean, stri
     if (typeof part !== "string") continue;
     const v = part.trim().toLowerCase();
     if (!v) continue;
+    // CSP にもともとある data: / blob:（リソース側だけ）。kept にも dropped にも入れない
+    if (acceptAmbient && isAmbientScheme(v)) continue;
     if (kept.length >= MAX_DOMAINS) {
       dropped.push({ value: v.slice(0, 200), reason: "limit" });
       continue;
@@ -95,14 +106,15 @@ export function sanitizeDomainListDetailed(raw: unknown, allowWss: boolean, stri
 }
 
 /** 基本の規則で残すものだけ返す（旧 /mcp-app-sandbox 用。strict ではない） */
-export function sanitizeDomainList(raw: unknown, allowWss: boolean, strict = false): string[] {
-  return sanitizeDomainListDetailed(raw, allowWss, strict).kept;
+export function sanitizeDomainList(raw: unknown, allowWss: boolean, strict = false, acceptAmbient = false): string[] {
+  return sanitizeDomainListDetailed(raw, allowWss, strict, acceptAmbient).kept;
 }
 
 /** カンマ区切り版（旧 /mcp-app-sandbox のクエリ用。基本の規則のまま） */
 export function sanitizeDomains(raw: string | undefined, allowWss: boolean): string[] {
   if (!raw) return [];
-  return sanitizeDomainList(raw.split(","), allowWss, false);
+  // 通信先（wss を許す側）に data: は関係しないので、リソース側（allowWss=false）だけ受け取る
+  return sanitizeDomainList(raw.split(","), allowWss, false, !allowWss);
 }
 
 export type PanelDeclaration = { connectDomains: string[]; resourceDomains: string[] };
@@ -111,7 +123,7 @@ export type PanelDeclaration = { connectDomains: string[]; resourceDomains: stri
 export function sanitizeDeclarationDetailed(raw: unknown): { declaration: PanelDeclaration; dropped: DroppedDomain[] } {
   const o = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
   const c = sanitizeDomainListDetailed(o.connectDomains, true, true);
-  const r = sanitizeDomainListDetailed(o.resourceDomains, false, true);
+  const r = sanitizeDomainListDetailed(o.resourceDomains, false, true, true);
   return { declaration: { connectDomains: c.kept, resourceDomains: r.kept }, dropped: [...c.dropped, ...r.dropped] };
 }
 
