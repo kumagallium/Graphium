@@ -15,6 +15,8 @@ import { installProcessLifecycleHandlers } from "./process-lifecycle.js";
 import { startHardParentWatchdog } from "./parent-watchdog-worker.js";
 import { captureDesktopAuthToken, getAuthToken } from "./auth-token.js";
 import { upgradeManagedUvIfStale } from "./services/uv-manager.js";
+import { setPanelDataDir } from "./services/panel-origin.js";
+import { configureLazyPanelServer } from "./panel-server.js";
 
 // 起動段階を stderr に同期書きで残す（Tauri sidecar の Windows 経路で
 // stdout/stderr が無音のまま hang する症状を切り分けるため）。
@@ -143,6 +145,7 @@ try {
 setModelsDataDir(dataDir);
 setProfilesDataDir(dataDir);
 setUsageDataDir(dataDir);
+setPanelDataDir(dataDir);
 // アプリ本体（Tauri）が起動時に注入するバージョン。dev / Docker では未設定なので
 // "dev" にフォールバックする。/api/health で返し、起動時にフロントが自分の
 // バージョンと照合して「古い自分の sidecar」を検知するために使う。
@@ -222,6 +225,11 @@ try {
   bootLog(`serve() threw: ${msg}`);
   process.exit(98);
 }
+
+// MCP Apps の画面用サーバー（固定ポート。本体の API とは別）。ここでは開かず、設定だけ渡す。
+// 画面を使う側の API が初めて呼ばれたときに開く（panel-server.ts の ensurePanelServer）。
+// 取れなければ「使えない」になるだけで本体は止めない。Vercel（api/）では使わない。dev も sidecar も同じここを通る
+configureLazyPanelServer(process.env.PANEL_PORT, bootLog);
 
 // 親（アプリ本体）の死を監視して自決する watchdog を起動する。
 startParentWatchdog();

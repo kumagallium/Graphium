@@ -59,10 +59,32 @@ describe("vite-csp-plugin", () => {
 
   it("PDF プレビュー用に object-src と frame-src は blob: を許可する", () => {
     expect(buildWebCsp()).toMatch(/object-src blob:(;|$)/);
-    expect(buildWebCsp()).toMatch(/frame-src https:\/\/accounts\.google\.com\/gsi\/ blob: https:\/\/www\.youtube-nocookie\.com\/embed\/ 'self'(;|$)/);
+    expect(buildWebCsp()).toMatch(/frame-src https:\/\/accounts\.google\.com\/gsi\/ blob: https:\/\/www\.youtube-nocookie\.com\/embed\/ 'self' http:\/\/\*\.localhost:29517(;|$)/);
   });
 
   it("ビルド時だけ動く（dev には入らない）", () => {
     expect(cspPlugin().apply).toBe("build");
+  });
+});
+
+describe("MCP Apps の画面の専用オリジン（frame-src）", () => {
+  const frameSrcOf = (csp: string) => csp.split(";").map((s) => s.trim()).find((d) => d.startsWith("frame-src "))!.split(/\s+/).slice(1);
+
+  it("Web 版: 既定のポートの専用オリジンを frame-src に足す（'self' は残す）", () => {
+    const fs = frameSrcOf(buildWebCsp([]));
+    expect(fs).toContain("http://*.localhost:29517");
+    expect(fs).toContain("'self'");
+  });
+
+  it("PANEL_PORT を変えたビルドは、そのポートを足す。0・不正なら足さない", () => {
+    expect(frameSrcOf(injectCspMeta('<html><head><meta charset="UTF-8"></head></html>', 29518))).toContain("http://*.localhost:29518");
+    expect(frameSrcOf(buildWebCsp([], 29518))).not.toContain("http://*.localhost:29517");
+    expect(frameSrcOf(buildWebCsp([], null)).some((v) => v.includes(".localhost"))).toBe(false);
+  });
+
+  it("frame-src 以外に専用オリジンを足さない（connect-src・script-src などは広げない）", () => {
+    const csp = buildWebCsp([]);
+    const others = csp.split(";").map((s) => s.trim()).filter((d) => !d.startsWith("frame-src "));
+    expect(others.join(";")).not.toContain(".localhost");
   });
 });

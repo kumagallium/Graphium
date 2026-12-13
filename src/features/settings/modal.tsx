@@ -73,6 +73,7 @@ import {
 } from "../../lib/graphium-root";
 import { getEnabledLocales, LOCALE_DISPLAY_NAMES, useLocale } from "../../i18n";
 import { confirmAction } from "../../ui/confirm-dialog";
+import { clearPanelStorage, cleanupRemovedPanelStorage } from "../mcp-apps/panel-origin-client";
 import { toGenerationLanguage } from "../../lib/language";
 import { findReachableAsterism, hasAsterismMcpServer } from "./asterism-mcp-preset";
 import { McpConnectFlow, type McpRuntimeUvStatus } from "./mcp-connect/McpConnectFlow";
@@ -329,6 +330,8 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
   // 登録済みサーバーごとの接続テスト結果。id → 進行中 / 成功（ツール数）/ 失敗（理由）
   type McpTestState = "testing" | { ok: true; count: number } | { ok: false; message: string };
   const [mcpTestResults, setMcpTestResults] = useState<Record<string, McpTestState>>({});
+  // 「画面の保存領域を消す」の結果（サーバー id → 数秒だけ出す一言）
+  const [panelClearNotes, setPanelClearNotes] = useState<Record<string, string>>({});
   // 「Asterism と連携する」preset の進み具合（候補を順に握手している間は押せない）
   const [asterismPreset, setAsterismPreset] = useState<"idle" | "probing" | "notFound">("idle");
   // 追加/編集フォーム: 供給源の種別（stdio = ローカル spawn / remote = HTTP）
@@ -356,6 +359,8 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
   // 新しいノートを A4 の幅で始める（個人の設定・既定 OFF）。A4 はモバイルの幅では表示しないので、
   // 設定の行もデスクトップの幅のときだけ出す
   const [newNotesOnA4, setNewNotesOnA4] = useState(false);
+  // MCP サーバーの画面を専用の場所で開くか（既定 ON。OFF なら今までの不透明な枠だけ）
+  const [panelOriginEnabled, setPanelOriginEnabled] = useState(true);
   const isDesktopViewport = useIsDesktop();
   const [experimental, setExperimental] = useState<ExperimentalSettings>({ atomLayer: false, synthesis: false, autoGrounding: false, autoSourceCheck: false, agenticSearch: false });
   // AI 機能ごとの表示切り替え（既定 ON）。loadSettings() は常に両方 boolean で返すので undefined は来ない
@@ -809,6 +814,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     setJpFont(settings.jpFont ?? "");
     setColorMode(settings.colorMode ?? "");
     setNewNotesOnA4(settings.newNotesOnA4 === true);
+    setPanelOriginEnabled(settings.panelOriginEnabled !== false);
     setExperimental(settings.experimental ?? { atomLayer: false, synthesis: false, autoGrounding: false, autoSourceCheck: false, agenticSearch: false });
     setFeatures(settings.features ?? { claims: true, insights: true, worldGrounding: true, autoFullCheck: false, asterism: false });
     setAtomizeIngestBudget(settings.atomizeIngestBudget ?? 3);
@@ -1608,6 +1614,8 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
       jpFont,
       colorMode,
       newNotesOnA4,
+      // false のときだけ書く（既定 ON は項目なし）。既存値とマージしているので、ON に戻すときは undefined で上書きして消す
+      panelOriginEnabled: panelOriginEnabled ? undefined : false,
       experimental,
       features,
       atomizeIngestBudget,
@@ -1616,7 +1624,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     applyColorMode(colorMode);
     setSaved(true);
     setTimeout(() => onClose(), 600);
-  }, [model, embeddingModel, standardModel, preciseModel, chatModel, standardTierEnabled, preciseTierEnabled, modelMissing, embeddingModelMissing, embeddingModelUnsupported, standardModelMissing, preciseModelMissing, chatModelMissing, asterism, disabledTools, registryUrl, mcpServers, savedRegistries, customLabels, latinFont, jpFont, colorMode, newNotesOnA4, experimental, features, atomizeIngestBudget, onClose]);
+  }, [model, embeddingModel, standardModel, preciseModel, chatModel, standardTierEnabled, preciseTierEnabled, modelMissing, embeddingModelMissing, embeddingModelUnsupported, standardModelMissing, preciseModelMissing, chatModelMissing, asterism, disabledTools, registryUrl, mcpServers, savedRegistries, customLabels, latinFont, jpFont, colorMode, newNotesOnA4, panelOriginEnabled, experimental, features, atomizeIngestBudget, onClose]);
 
   // MCP の登録（追加・編集・削除・有効の切り替え・確認の切り替え）は、変わったらその場で保存する。
   // 「つながった」と出たのに、下の「保存」を押さずに閉じると消える、という罠をなくすため。
@@ -1630,6 +1638,11 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     const stored = loadSettings().mcpServers ?? [];
     if (JSON.stringify(stored) === JSON.stringify(mcpServers)) return;
     saveMcpServers(mcpServers);
+    // 設定から削除したサーバーの画面の保存領域: 開いている画面を畳み、掃除ページで消してから、登録簿の行を消す
+    // （残りが 0 件なら all: true）。専用オリジンを使わない環境は掃除を飛ばして prune だけ
+    const liveIds = new Set(mcpServers.map((s) => s.id));
+    const removedIds = stored.filter((s) => !liveIds.has(s.id)).map((s) => s.id);
+    if (removedIds.length > 0) void cleanupRemovedPanelStorage(removedIds, [...liveIds]);
   }, [isOpen, mcpServers]);
 
   // ── MCP 供給源（stdio / remote / registry）の操作 ──
@@ -1948,6 +1961,27 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
       setMcpEnv("");
     }
   }, []);
+
+  // その MCP サーバーの画面の保存領域（読んだ位置・設定など）を消す。確認してから、専用オリジンの乱数を回す。
+  // 開いている画面は作り直される（panel-origin-client の通知）
+  const handleClearPanelStorage = useCallback(
+    async (server: McpServerEntry) => {
+      if (!(await confirmAction(t("settings.mcp.clearPanelStorageConfirm", { name: server.name })))) return;
+      const result = await clearPanelStorage(server.id);
+      const key =
+        result === "cleared" ? "settings.mcp.clearPanelStorageDone"
+        : result === "hidden" ? "settings.mcp.clearPanelStorageHidden"
+        : result === "unavailable" ? "settings.mcp.clearPanelStorageUnavailable"
+        : result === "none" ? "settings.mcp.clearPanelStorageNone"
+        : "settings.mcp.clearPanelStorageFailed";
+      setPanelClearNotes((prev) => ({ ...prev, [server.id]: t(key) }));
+      setTimeout(() => setPanelClearNotes((prev) => {
+        const { [server.id]: _gone, ...rest } = prev;
+        return rest;
+      }), 4000);
+    },
+    [t],
+  );
 
   const handleRemoveMcpServer = useCallback((id: string) => {
     setMcpServers((prev) => prev.filter((s) => s.id !== id));
@@ -3904,6 +3938,18 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                           {s.skipApproval && (
                             <p className="mt-0.5 ml-10 text-xs text-muted-foreground">{t("settings.mcp.confirmBeforeRunHelp")}</p>
                           )}
+                          {/* この画面が覚えているもの（読んだ位置など）を消す。目立たない文字のボタン＋確認 */}
+                          <div className="mt-0.5 ml-10 flex items-center gap-2 text-xs text-muted-foreground">
+                            <button
+                              type="button"
+                              onClick={() => void handleClearPanelStorage(s)}
+                              data-test="clearPanelStorage"
+                              className="underline-offset-2 hover:text-foreground hover:underline"
+                            >
+                              {t("settings.mcp.clearPanelStorage")}
+                            </button>
+                            {panelClearNotes[s.id] && <span role="status">{panelClearNotes[s.id]}</span>}
+                          </div>
                         </div>
                       );
                     })}
@@ -3916,6 +3962,23 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                 {mcpServers.length > 0 && (
                   <p className="text-xs text-muted-foreground mb-2">{t("settings.mcp.testHelp")}</p>
                 )}
+                {/* MCP サーバーの画面を専用の場所で開くか（既定オン）。オフなら今までどおりの制限付きの枠だけ */}
+                <label className="mb-2 flex items-start gap-1.5 text-xs text-foreground">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5"
+                    data-test="panelOriginToggle"
+                    checked={panelOriginEnabled}
+                    onChange={(e) => {
+                      setPanelOriginEnabled(e.target.checked);
+                      setSaved(false);
+                    }}
+                  />
+                  <span>
+                    {t("settings.mcp.panelOrigin")}
+                    <span className="block text-muted-foreground">{t("settings.mcp.panelOriginHelp")}</span>
+                  </span>
+                </label>
 
                 {showMcpForm && !mcpEditingId && !mcpAdvanced ? (
                   <McpConnectFlow

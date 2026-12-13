@@ -216,6 +216,6 @@ export function canShowAppPanels(): boolean {
 }
 
 /** Windows か（navigator.platform が Win32 など） */
-function isWindowsLike(): boolean {
+export function isWindowsLike(): boolean {
   return typeof navigator !== "undefined" && /^Win/.test(navigator.platform);
 }

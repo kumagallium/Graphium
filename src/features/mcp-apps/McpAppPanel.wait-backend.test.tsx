@@ -29,7 +29,7 @@ vi.mock("../ai-assistant/api", () => ({
   fetchMcpAppResource: (...a: unknown[]) => fetchResource(...a),
   McpAppApiError: FakeApiError,
 }));
-vi.mock("../settings/store", () => ({ getEnabledMcpServers: () => [] }));
+vi.mock("../settings/store", () => ({ getEnabledMcpServers: () => [], isPanelOriginEnabled: () => true }));
 vi.mock("../../lib/shortcut-label", () => ({ isMacLike: () => true }));
 vi.mock("../../lib/external-link", () => ({ openExternalUrl: vi.fn() }));
 // デスクトップ版として動かす

@@ -589,6 +589,11 @@ export type Settings = {
    */
   newNotesOnA4?: boolean;
   /**
+   * MCP サーバーの画面を専用の場所（<乱数>.localhost）で開くか。既定は ON（項目が無ければ ON）。
+   * false のときは画面用の窓口を呼ばず、すべて今までの不透明な枠で開く。任意項目なので古い設定もそのまま読める。
+   */
+  panelOriginEnabled?: boolean;
+  /**
    * 来歴ラベル機能（手順の PROV 化のためのラベルづけ）の有効/無効。
    * かなり専門的な機能なので、設定で丸ごとオフにできる。オフのときはラベルの
    * 付与 UI・表示（バッジ / インライン装飾 / PROV パネル）を一切描画しない。
@@ -1024,6 +1029,8 @@ function loadStoredSettings(): Settings {
         typeof parsed.allowRemoteContent === "boolean" ? parsed.allowRemoteContent : false,
       // 未保存・壊れた値は既定 OFF（標準の幅）に倒す
       newNotesOnA4: parsed.newNotesOnA4 === true,
+      // false と明示されたときだけ OFF（未保存・壊れた値は ON のまま。項目自体を足さない）
+      ...(parsed.panelOriginEnabled === false ? { panelOriginEnabled: false } : {}),
       // 会議の文字起こし: 未保存は turbo、保存済みで項目が無い・壊れた値は small（旧既定）。言語 auto・ライブ ON
       meetingModelSize: MEETING_MODEL_SIZES.includes(parsed.meetingModelSize as MeetingModelSize)
         ? (parsed.meetingModelSize as MeetingModelSize)
@@ -1622,6 +1629,11 @@ export function isRemoteContentAlwaysAllowed(): boolean {
  */
 export function isNewNotesOnA4(): boolean {
   return loadSettings().newNotesOnA4 === true;
+}
+
+/** MCP サーバーの画面を専用の場所で開くか（既定 ON）。画面を開く瞬間に 1 回読む */
+export function isPanelOriginEnabled(): boolean {
+  return loadSettings().panelOriginEnabled !== false;
 }
 
 /**
