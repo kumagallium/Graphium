@@ -1992,6 +1992,7 @@ export const ja: Record<string, string> = {
   "mcpApp.keptToast": "パネルを新しいノートに残しました",
   "mcpApp.keptToastOpen": "開く",
   "mcpApp.gateNote": "共有フォルダのノートにある画面なので、開くまで読み込みません。",
+  "mcpApp.gateNoteAi": "外の AI が置いた画面なので、開くまで読み込みません。開くと、設定でつないだサーバーに接続します。",
   "mcpApp.gateOpen": "画面を開く",
   "mcpApp.server.resolving": "接続を探しています…",
   "mcpApp.server.chooseMissing": "保存したときの接続「{server}」が設定にありません。どの接続で開きますか？",

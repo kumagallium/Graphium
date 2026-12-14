@@ -27,7 +27,7 @@ import { getDefaultLLMModel, getEnabledMcpServers, getMcpServers, getSelectedMod
 import { serverHintOf } from "../../features/mcp-apps/server-identity";
 import { isTauri } from "../../lib/platform";
 import { parseAiFill, stringifyAiFill, type McpAppAiFill } from "../../lib/mcp-app-fill";
-import { blockPropsToPanel, buildMcpAppBlockProps, savePanelHeight, summarizeInput } from "./panel-props";
+import { blockPropsToPanel, buildMcpAppBlockProps, MCP_APP_OPEN_GATE_AI, savePanelHeight, summarizeInput } from "./panel-props";
 import { getMcpAppTableCaptionCallback, getMcpAppUploadCallback } from "./callbacks";
 import { extractBlocksFor, extractKindOf, extractTruncation, resultPartsFromProps, type ExtractImage } from "./result-parts";
 import { McpAppSetup, type McpAppSetupDeps } from "./setup";
@@ -253,7 +253,8 @@ export function McpAppBlockView({
           const aiFill = extra?.aiFill ? stringifyAiFill(extra.aiFill) : "";
           // サーバーか道具が変わったら、前の高さは持ち越さない（入力だけ変えたときは残す）
           const target = panel && (panel.server !== next.server || panel.tool !== next.tool) ? { panelHeight: "" } : {};
-          editor.updateBlock(blockId, { type: "mcpApp", props: { ...blockProps, aiFill, ...target } });
+          // 自分で描き直したものは、外の AI が置いた印を外す
+          editor.updateBlock(blockId, { type: "mcpApp", props: { ...blockProps, aiFill, openGate: "", ...target } });
           setEditing(false);
         }}
         onCancel={panel && editing ? () => setEditing(false) : undefined}
@@ -279,9 +280,31 @@ export function McpAppBlockView({
       </div>
     );
   }
-  // 共有フォルダの他人のノートでは、押すまでパネルを読み込まない（サーバーへの接続も起きない）
-  if (!autoLoad && !opened) {
-    return <McpAppBlockGate server={panel.server} tool={panel.tool} input={panel.input} onOpen={() => setOpened(true)} />;
+  // 共有フォルダの他人のノートでは、押すまでパネルを読み込まない（サーバーへの接続も起きない）。
+  // 外の AI が MCP で置いたパネル（openGate が "ai"）も、自分のノートでも同じく押すまで読み込まない
+  // （ノートや取り込んだページの指示で AI が置いたものを、開いただけで接続させないため）。
+  // 押したら、編集できるノートでは印を消す（以後はふつうのパネルとして開く）
+  const aiPlaced = props.openGate === MCP_APP_OPEN_GATE_AI;
+  if ((!autoLoad || aiPlaced) && !opened) {
+    const onOpen = () => {
+      setOpened(true);
+      if (aiPlaced && canSetup) {
+        try {
+          editor.updateBlock(blockId, { type: "mcpApp", props: { openGate: "" } });
+        } catch (err) {
+          console.warn("パネルの印を消せませんでした:", err);
+        }
+      }
+    };
+    return (
+      <McpAppBlockGate
+        server={panel.server}
+        tool={panel.tool}
+        input={panel.input}
+        onOpen={onOpen}
+        note={autoLoad ? t("mcpApp.gateNoteAi") : undefined}
+      />
+    );
   }
   // 手掛かりで探している間（名前が設定に無いときだけ。すぐ終わる）
   if (!drawPanel) {
@@ -396,6 +419,8 @@ export const McpAppBlock = createReactBlockSpec(
       htmlTables: { default: "" },
       /** 利用者が取っ手で決めたパネルの高さ（px の文字列。"" は画面に任せる） */
       panelHeight: { default: "" },
+      /** "ai" = 外の AI が MCP（create_note / propose_note_revision）で置いた。利用者が「画面を開く」を押すまで読み込まない */
+      openGate: { default: "" },
       /** 相手のサーバーを見分ける手掛かり（"h1:" + SHA-256 の先頭 32 桁。URL・パッケージ名から作る。無ければ ""） */
       serverHint: { default: "" },
     },

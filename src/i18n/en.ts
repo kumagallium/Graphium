@@ -1992,6 +1992,7 @@ export const en: Record<string, string> = {
   "mcpApp.keptToast": "Kept the panel in a new note",
   "mcpApp.keptToastOpen": "Open",
   "mcpApp.gateNote": "This panel is in a note from a shared folder, so it is not loaded until you open it.",
+  "mcpApp.gateNoteAi": "An outside AI placed this panel, so it is not loaded until you open it. Opening it connects to the server you set up in Settings.",
   "mcpApp.gateOpen": "Open the panel",
   "mcpApp.server.resolving": "Looking for the connection…",
   "mcpApp.server.chooseMissing": "The connection \"{server}\" this panel was saved with isn't in your settings. Which connection should open it?",

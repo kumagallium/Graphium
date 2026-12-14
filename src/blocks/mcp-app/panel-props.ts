@@ -38,6 +38,9 @@ function str(v: unknown): string {
   return typeof v === "string" ? v : "";
 }
 
+/** props.openGate の値: 外の AI が MCP で置いたパネル。利用者が「画面を開く」を押すまで読み込まない */
+export const MCP_APP_OPEN_GATE_AI = "ai";
+
 /** 結果（JSON にした長さ）の上限。サーバーがチャットのパネルに結果を載せる上限（512 KB）と同じ */
 export const MCP_APP_RESULT_MAX_CHARS = 512 * 1024;
 

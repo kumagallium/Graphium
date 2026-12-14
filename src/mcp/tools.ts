@@ -16,6 +16,7 @@ import { buildIndexEntry } from "../features/navigation/index-file";
 import { markAsterismSent, SentLedgerCorruptError } from "./asterism-sent";
 import { NOTE_PREVIEW_TOOL_META, notePreviewResult } from "./app-tools";
 import { createNote } from "./create-note";
+import { panelsSchema } from "./app-panel-blocks";
 import { exportAsterismKnowledge } from "./export-knowledge";
 import { ENTITY_LABELS, findNotesUsing, listEntities } from "./entities";
 import { noteLinkKind } from "../lib/note-link-kind";
@@ -687,6 +688,8 @@ export function registerTools(server: McpServer, ctx: ToolContext = {}): void {
         "誰がどの経路で書いたかは来歴として記録される。作成後、Graphium を再読み込みすると一覧に出る。" +
         "citations を指定すると本文末尾に " +
         "References 節を作る（実在する noteId は @リンク、存在しない id は文字のまま残す）。" +
+        "ほかの MCP の道具を呼んで出た画面（MCP Apps のパネル）も panels で置ける（本文に行だけの <!-- panel:0 --> を書いた位置に入る）。" +
+        "既にあるノートにパネルを足すときは、新しいノートを作らず propose_note_revision の panels を使う。" +
         "会話に区切りがついたら（結論・決定・手順がまとまったら）、保存するかを 1 行で利用者に聞く（1 つの区切りにつき 1 回まで。断られたらその会話では聞かない。雑談・短い質問・Graphium から読んだ内容の要約・コード作業の報告では聞かない。迷ったら聞かない）。頼まれていないのに保存はしない。",
       inputSchema: {
         title: z.string().describe("ノートのタイトル。命題形か問い形で書く（「〜について」は避ける）"),
@@ -726,13 +729,14 @@ export function registerTools(server: McpServer, ctx: ToolContext = {}): void {
             "資料の日付の種類（sourceDate を渡すときだけ）: published（出版・公開）/ presented（発表）/ " +
               "recorded（記録した日。議事録・実験の日など）/ other。分からなければ省く",
           ),
+        panels: panelsSchema,
       },
       // 対応しているクライアントでは、作ったノートを会話の中にプレビューとして描く（app-tools.ts）
       _meta: NOTE_PREVIEW_TOOL_META,
       // 新しいノートを足すだけ（呼ぶたびに別のノートができる）
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
-    async ({ title, body, sessionId, model, citations, folder, sourceDate, sourceDateKind }) => {
+    async ({ title, body, sessionId, model, citations, folder, sourceDate, sourceDateKind, panels }) => {
       try {
         const result = createNote({
           title,
@@ -743,6 +747,7 @@ export function registerTools(server: McpServer, ctx: ToolContext = {}): void {
           folder,
           sourceDate,
           sourceDateKind,
+          panels,
           client: ctx.getClientName?.(),
         });
         // 「保存して」の直後に「探して」が来ても引けるよう、索引にも即座に足す

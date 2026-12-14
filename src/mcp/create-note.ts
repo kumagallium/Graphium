@@ -23,6 +23,7 @@ import { makeProps, markdownToBlocks, parseInlineContent, type Block } from "./m
 import { normalizeFolderScope } from "../features/note-context/folder-scope";
 import { normalizeSourceDateKind, parseSourceDate, type SourceDateKind } from "../lib/source-date";
 import { notesDir, readNote, resolveGraphiumRoot } from "./vault";
+import { checkPanelCount, markdownWithPanelsToBlocks, remainingPanelBlocks, type PanelPlacement } from "./app-panel-blocks";
 
 /** 回答が引いた Graphium 内のページ/ノートの参照。id は noteId（wiki も同じ id 空間で読める） */
 export type CitationInput = {
@@ -60,6 +61,11 @@ export type CreateNoteInput = {
   sourceDate?: string;
   /** 資料の日付の種類（published / presented / recorded / other）。sourceDate があるときだけ入れる */
   sourceDateKind?: SourceDateKind;
+  /**
+   * 置く MCP Apps のパネル（app-panel-blocks.ts）。本文の行だけの `<!-- panel:N -->` の位置に入り、
+   * 書かなかったものは本文の末尾（References の前）に入る。値はアプリと同じ検査に通らなければ投げる
+   */
+  panels?: PanelPlacement[];
 };
 
 export type CreateNoteResult = {
@@ -151,6 +157,12 @@ export function buildNoteDocument(input: CreateNoteInput, root = resolveGraphium
   if (input.model?.trim()) generatedBy.model = input.model.trim();
 
   const refs = buildCitationReferenceBlocks(input.citations ?? [], root);
+  const panels = checkPanelCount(input.panels);
+  const used = new Set<number>();
+  const bodyBlocks = panels.length
+    ? markdownWithPanelsToBlocks(input.body, panels, used, "body")
+    : markdownToBlocks(input.body);
+  const panelTail = panels.length ? remainingPanelBlocks(panels, used) : [];
 
   const doc: GraphiumDocument = stampDocumentVersion({
     version: BASE_DOCUMENT_VERSION,
@@ -159,7 +171,7 @@ export function buildNoteDocument(input: CreateNoteInput, root = resolveGraphium
       {
         id: "main",
         title: input.title,
-        blocks: [...markdownToBlocks(input.body), ...refs.blocks],
+        blocks: [...bodyBlocks, ...panelTail, ...refs.blocks],
         labels: {},
         provLinks: [],
         knowledgeLinks: refs.knowledgeLinks,

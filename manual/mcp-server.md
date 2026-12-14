@@ -166,7 +166,7 @@ These tools are available. You do not call them by name — you ask in plain lan
 | `list_topics` <Badge type="tip" text="Added in v0.76.0 (2026-09-16)" /> | "What topics has Graphium worked out from my notes?" |
 | `get_topic` <Badge type="tip" text="Added in v0.76.0 (2026-09-16)" /> | "Tell me what you know about sintering conditions" (returns the body and the names of the sources it cites) |
 | `trace_lineage` | "Where did this conclusion come from?" / "Which notes came from this PDF?" |
-| `create_note` | "Save this as a note" |
+| `create_note` | "Save this as a note". A tool screen the assistant showed can go in too ([below](#panels-from-your-assistant)) |
 | `list_folders` <Badge type="tip" text="Added in v0.112.0 (2026-11-04)" /> | "Which folders do I have?" (also used by the assistant to pick where to save; see [below](#create-note-folder)) |
 | `save_answer` <Badge type="tip" text="Added in v0.79.0 (2026-09-18)" /> | "Keep this answer for later" |
 | `export_prov` <Badge type="tip" text="Added in v0.87.0 (2026-10-07)" /> | "Give me this note's provenance as PROV-DM (W3C PROV JSON-LD)" — for a plan note, the whole plan; AI chats only if you ask for them |
@@ -267,6 +267,16 @@ Open the note in Graphium and **AI revisions 1** appears at the top. Click it an
 - Only page 1 of your own notes can be revised. Knowledge pages, archived notes and notes in the Trash cannot.
 - Revisions don't show in a note opened beside the list (the side peek); open the note itself. This works in the desktop app.
 - You always decide. Hidden text in a page or note can make an assistant propose changes you didn't ask for.
+
+### Keeping a tool's screen from your assistant in a note {#panels-from-your-assistant}
+
+When your assistant calls a tool on another MCP server (a molecule viewer, a diagram editor) and it shows a screen (an MCP App), ask "keep this screen in a note" and the screen goes into the note as a [custom block](/notes-and-editor#tool-panels).
+
+- For a new note the assistant uses `create_note`, for an existing note `propose_note_revision`, and passes **`panels`**: the server name, the tool name, the screen's URI (`ui://…`), the input and the result. An existing note gets it as a **revision**, like any other edit, and does not change until you adopt it.
+- The assistant marks where each screen goes with a line holding only `<!-- panel:0 -->`. Screens it doesn't place go at the end. Up to 10 per call.
+- A screen the assistant placed does not load right away, even in your own note. It connects to your server only when you press **Open the panel**, because hidden text in a page or note can make an assistant place a screen you didn't ask for. Once opened, it opens normally from then on.
+- Graphium only stores what it receives. It never calls the tool again or fetches the screen from the other server at that point. When you open the note, the screen is drawn from the server of the same name you connected in **Settings → MCP**, in the same isolated frame as a tool you call from a note. A screen from a server you haven't connected is not drawn; its input and a one-line note show instead.
+- Only the screen URI the tool itself declares is ever read. Only values a note block can read are stored (a URI starting with `ui://`, names of a sane length). Each input can be up to 512 KB, and the inputs and results of one call up to 2 MB together. A result over 512 KB is not kept; that screen is not drawn and a note says why, so redraw it with the block's **Change input**.
 
 ### `create_note`: formulas, superscript and subscript
 

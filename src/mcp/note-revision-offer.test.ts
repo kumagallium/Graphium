@@ -24,6 +24,7 @@ import {
 import { computeProposalDiff } from "../features/sharing/proposal-diff";
 import { applyProposalChanges } from "../features/sharing/proposal-apply";
 import { defaultProposalSelection } from "../features/sharing/proposal-selection";
+import { blockPropsToPanel } from "../blocks/mcp-app/panel-props";
 
 function para(id: string, text: string) {
   return { id, type: "paragraph", props: { textColor: "default" }, content: [{ type: "text", text, styles: {} }], children: [] };
@@ -195,6 +196,59 @@ describe("propose_note_revision", () => {
     const r = await proposeNoteRevision({ noteId: "n1", title: "あとで" }, { root, now: now + 15 * 86400_000 });
     expect(offerFiles()).toHaveLength(1);
     expect(r.otherPendingForNote).toBe(0);
+  });
+
+  describe("panels（MCP Apps のパネルを足す）", () => {
+    const panel = {
+      server: "chempane",
+      tool: "show_molecule",
+      resourceUri: "ui://chempane/viewer.html",
+      input: { smiles: "CCO" },
+      result: { content: [{ type: "text", text: "ethanol" }] },
+    };
+
+    it("insert の印の位置に入り、印の無いものは末尾。取り込むと同じノートにパネルのブロックが入る", async () => {
+      const r = await proposeNoteRevision(
+        {
+          noteId: "n1",
+          edits: [{ op: "insert", after: "b1", markdown: "分子の形:\n\n<!-- panel:1 -->" }],
+          panels: [{ ...panel, tool: "show_spectrum" }, panel],
+          reason: "構造の画面を足した",
+        },
+        { root },
+      );
+      expect(r.summary).toEqual({ replaced: 0, inserted: 3, deleted: 0, titleChanged: false });
+      const offer = readOffer(r.id);
+      const types = (offer.proposed.blocks as any[]).map((b) => b.type);
+      expect(types).toEqual(["heading", "paragraph", "paragraph", "mcpApp", "image", "paragraph", "step", "mcpApp"]);
+      expect((offer.proposed.blocks as any[])[3].props.tool).toBe("show_molecule");
+      expect((offer.proposed.blocks as any[])[7].props.tool).toBe("show_spectrum");
+
+      // アプリの差分 → 取り込み
+      const note = sampleNote() as any;
+      const asDoc = (page: { title: string; blocks: unknown[] }) => ({ ...note, title: page.title, pages: [{ ...note.pages[0], blocks: page.blocks }] });
+      const diff = computeProposalDiff({ base: asDoc(offer.base), mine: structuredClone(note), theirs: asDoc(offer.proposed) });
+      const added = diff.blocks.filter((c) => c.by === "theirs" && c.kind === "added").map((c) => c.blockType).sort();
+      expect(added).toEqual(["mcpApp", "mcpApp", "paragraph"]);
+      const result = applyProposalChanges({ mine: structuredClone(note), theirs: asDoc(offer.proposed), diff, selected: defaultProposalSelection(diff) });
+      // 末尾のブロックが子を持つ（手順）ときは、取り込みの側がその子の後ろに置く（差分は平坦にして並べるため。既存の挙動）
+      const flat = (list: any[]): any[] => list.flatMap((b) => [b, ...flat(b.children ?? [])]);
+      const panels = flat(result.doc.pages[0].blocks).filter((b: any) => b.type === "mcpApp");
+      expect(panels).toHaveLength(2);
+      expect(blockPropsToPanel((panels[0] as any).props)?.input).toEqual({ smiles: "CCO" });
+    });
+
+    it("panels だけでも案にできる。検査を通らないパネルは案を置かずに断る", async () => {
+      const r = await proposeNoteRevision({ noteId: "n1", panels: [panel] }, { root });
+      expect(readOffer(r.id).proposed.blocks.slice(-1)[0]).toMatchObject({ type: "mcpApp" });
+      await expect(proposeNoteRevision({ noteId: "n1", panels: [{ ...panel, resourceUri: "https://evil.example/" }] }, { root })).rejects.toThrow(
+        RevisionError,
+      );
+      await expect(
+        proposeNoteRevision({ noteId: "n1", edits: [{ op: "insert", markdown: "<!-- panel:2 -->" }], panels: [panel] }, { root }),
+      ).rejects.toThrow(/panel:2/);
+      expect(offerFiles()).toHaveLength(1);
+    });
   });
 
   it("アプリの差分に通すと、指したところだけが取り込みの候補になり、その後の手元の書き足しは消えない", async () => {

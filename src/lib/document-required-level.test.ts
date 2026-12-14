@@ -1,7 +1,7 @@
 // 要る段の計算（試作）。D-12 の案 a の下ごしらえ
 import { describe, expect, it } from "vitest";
 import { buildCorpus, docsOf } from "../test-support/relation-corpus/corpus";
-import { BASE_DOCUMENT_LEVEL, LEVEL_AFTER_GATE, LEVEL_8, LEVEL_7_FEATURES, level7FeaturesOf, level7FeaturesOfBlock, requiredDocumentLevel } from "./document-required-level";
+import { BASE_DOCUMENT_LEVEL, LEVEL_AFTER_GATE, LEVEL_8, LEVEL_9, LEVEL_7_FEATURES, level7FeaturesOf, level7FeaturesOfBlock, requiredDocumentLevel } from "./document-required-level";
 
 const para = (id: string) => ({ id, type: "paragraph", props: {}, content: [], children: [] });
 const docOf = (...blocks: unknown[]) => ({ version: 6, title: "t", pages: [{ id: "main", title: "t", blocks, labels: {}, provLinks: [], knowledgeLinks: [] }] });
@@ -32,6 +32,7 @@ describe("requiredDocumentLevel: v0.195.0 より後に足した形を含むノ�
       ["mcpApp.htmlSha256", mcp({ htmlSha256: "abc" })],
       ["mcpApp.aiFill", mcp({ aiFill: "{\"ask\":\"x\"}" })],
       ["mcpApp.htmlTables", mcp({ htmlTables: "{\"v\":1,\"noteId\":\"n\",\"sha\":\"s\",\"ids\":[\"t1\"]}" })],
+      ["mcpApp.openGate", mcp({ openGate: "ai" })],
       ["block.python", { id: "py", type: "python", props: {}, content: [], children: [] }],
       ["python.output", { id: "py2", type: "python", props: { output: "{}" }, content: [], children: [] }],
       ["block.pageBreak", { id: "pb", type: "pageBreak", props: {}, children: [] }],
@@ -43,7 +44,9 @@ describe("requiredDocumentLevel: v0.195.0 より後に足した形を含むノ�
       // python.output は python ブロックの中の形なので、ブロックの種類（block.python）も数える
       expect(level7FeaturesOfBlock(block), id).toEqual(id === "python.output" ? ["block.python", id] : [id]);
       // python.output だけが段 8（v0.214.0〜v0.218.x は output を知らないので、段 7 のままにしない）
-      expect(requiredDocumentLevel(docOf(para("a"), block)), id).toBe(id === "python.output" ? LEVEL_8 : LEVEL_AFTER_GATE);
+      // mcpApp.openGate は段 9（v0.219.0〜v0.220.x は段 8 を知っているが openGate を知らず、保存で印を消す）
+      const expected = id === "python.output" ? LEVEL_8 : id === "mcpApp.openGate" ? LEVEL_9 : LEVEL_AFTER_GATE;
+      expect(requiredDocumentLevel(docOf(para("a"), block)), id).toBe(expected);
     }
   });
 
@@ -52,6 +55,11 @@ describe("requiredDocumentLevel: v0.195.0 より後に足した形を含むノ�
     expect(requiredDocumentLevel(docOf(para("a"), py({ code: "x" })))).toBe(7);
     expect(requiredDocumentLevel(docOf(py({ code: "x", output: "{}" }), chart({ chartType: "box" })))).toBe(8);
     expect(requiredDocumentLevel(docOf(py({ code: "x", output: "" })))).toBe(7);
+  });
+
+  it("外の AI が置いた印があれば段 9。利用者が開いて印が空になれば下の段に戻る", () => {
+    expect(requiredDocumentLevel(docOf(para("a"), mcp({ openGate: "ai" })))).toBe(9);
+    expect(requiredDocumentLevel(docOf(para("a"), mcp({ openGate: "" })))).toBe(BASE_DOCUMENT_LEVEL);
   });
 
   it("子のブロック・2 ページ目も歩く。形を消せば 6 に戻る（毎回、本文から計算）", () => {

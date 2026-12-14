@@ -51,6 +51,25 @@ describe("McpAppBlockView の自動読み込み", () => {
     expect(screen.getByTestId("panel")).toBeTruthy();
   });
 
+  it("外の AI が MCP で置いたパネル（openGate: ai）は、自分のノートでも押すまで描かない。押したら印を消して描く", () => {
+    const updateBlock = vi.fn();
+    const editor = { isEditable: true, updateBlock };
+    render(<McpAppBlockView props={{ ...props, openGate: "ai" }} editor={editor} blockId="b1" />);
+    expect(panelMounted).not.toHaveBeenCalled();
+    expect(screen.getByText(t("mcpApp.gateNoteAi"))).toBeTruthy();
+    fireEvent.click(screen.getByText(t("mcpApp.gateOpen")));
+    expect(screen.getByTestId("panel")).toBeTruthy();
+    expect(updateBlock).toHaveBeenCalledWith("b1", { type: "mcpApp", props: { openGate: "" } });
+  });
+
+  it("読むだけのノートの AI が置いたパネルは、押して描くが印は消さない", () => {
+    const updateBlock = vi.fn();
+    render(<McpAppBlockView props={{ ...props, openGate: "ai" }} editor={{ isEditable: false, updateBlock }} blockId="b1" />);
+    fireEvent.click(screen.getByText(t("mcpApp.gateOpen")));
+    expect(screen.getByTestId("panel")).toBeTruthy();
+    expect(updateBlock).not.toHaveBeenCalled();
+  });
+
   it("壊れた props は共有の画面でも説明 1 行（ボタンは出さない）", () => {
     render(
       <McpAppAutoLoadContext.Provider value={false}>
