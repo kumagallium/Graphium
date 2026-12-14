@@ -177,6 +177,13 @@ type SandboxEditorProps = {
    * References の番号（[1]）で見せる（features/wiki/citation-number-plugin.ts）。
    */
   numberedCitations?: boolean;
+  /**
+   * このエディタが、画面に重ねて出す枠（position: fixed で z-index を持つ枠。一覧の上の
+   * サイドピークなど）の中にあるか。true のとき、body 直下へ出る浮動 UI（＋ ⠿・表のハンドル
+   * ほか）をその枠より手前に出す（app.css の .gph-editor-overlaid）。渡さないと、枠の裏に
+   * 回って見えなくなる。
+   */
+  overlaid?: boolean;
 };
 
 // サンドボックス共通エディタ
@@ -822,6 +829,7 @@ function SandboxEditorInner({
   editable: editableProp = true,
   remoteContentScope,
   numberedCitations = false,
+  overlaid = false,
 }: SandboxEditorProps & { repairContent?: boolean; onRepaired?: (replaced: number) => void }) {
   const customSpecs = Object.fromEntries(
     blocks.map((b) => [b.type, typeof b.spec === "function" ? b.spec() : b.spec])
@@ -1411,6 +1419,9 @@ function SandboxEditorInner({
       editor={editor as any}
       theme="light"
       editable={editable}
+      // className は body 直下のポータルの根（.bn-root）にも付く（BlockNoteView の applyThemedRoot）。
+      // 重ねて出す枠の中のエディタは、浮動 UI の重ね順の基準をここから上げる
+      className={overlaid ? "gph-editor-overlaid" : undefined}
       // 空のステップの案内文（app.css の --gph-step-hint を使う規則）。表示専用で文書には入らない。
       // 言語切り替えは useLocaleSubscription の再描画で追従する
       style={{ "--gph-step-hint": JSON.stringify(t("step.emptyHint")) } as CSSProperties}

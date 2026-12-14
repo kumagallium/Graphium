@@ -259,6 +259,21 @@ async function run() {
     await peek.waitFor({ timeout: 15_000 });
     await peek.getByText("Alpha content 111").waitFor({ timeout: 15_000 });
     log("SidePeek shows Note A content");
+
+    // 一覧の上に重ねて出すピーク（z-index 100）でも、ブロックの ＋ ⠿ がピークの手前に見える。
+    // ⠿ は body 直下へ出るので、重ね順の基準を上げないとピークの裏に回る（app.css の
+    // .gph-editor-overlaid）。DOM にあるだけでは見えているか分からないので、重なりの一番上を読む
+    const peekLine = await peek.getByText("Alpha content 111").boundingBox();
+    await page.mouse.move(peekLine.x + 20, peekLine.y + peekLine.height / 2, { steps: 5 });
+    await page.locator(".bn-side-menu").waitFor({ timeout: 15_000 });
+    const handleOnTop = await page.evaluate(() => {
+      const menu = document.querySelector(".bn-side-menu");
+      const r = menu.getBoundingClientRect();
+      const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return !!top && menu.contains(top);
+    });
+    assert(handleOnTop, "SidePeek over the note list: block handle is hidden behind the peek");
+    log("SidePeek shows the block handle above the overlay");
     await page.locator('[aria-label="Close side panel"]').click();
     await peek.waitFor({ state: "hidden", timeout: 15_000 });
     log("SidePeek closed");

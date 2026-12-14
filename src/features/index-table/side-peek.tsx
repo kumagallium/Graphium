@@ -3005,6 +3005,9 @@ function SidePeekInner({
                 blocks={customBlockEntries}
                 initialContent={initialContent}
                 sideMenu={SidePeekSideMenu}
+                // 一覧などの上に重ねて出すピーク（z-index 100）では、＋ ⠿ や表のハンドルを
+                // ピークより手前に出す。本文の隣に並べるピークと別ウィンドウは重ならないので不要
+                overlaid={!standalone && !(inline && !floating)}
                 // どのエディタでも動く slash items を出す（メインと同じ一覧から取る）。
                 // 各 slash item の onItemClick はクリック時のエディタを
                 // ピッカーに渡すので、SidePeek で開いた場合は SidePeek のエディタに
