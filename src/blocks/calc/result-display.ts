@@ -33,7 +33,7 @@ function roundNumberText(numText: string): string {
   const exp = /e/i.test(numText) || (n !== 0 && (Math.abs(n) < 1e-3 || Math.abs(n) >= 1e5));
   if (exp) {
     const [m, e] = n.toExponential(DISPLAY_DIGITS - 1).split("e");
-    return `${m.replace(/\.?0+$/, "")}e${e.replace(/^\+/, "+")}`;
+    return `${m.replace(/\.?0+$/, "")}e${e}`;
   }
   return n.toPrecision(DISPLAY_DIGITS).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
 }
