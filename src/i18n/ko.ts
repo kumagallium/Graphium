@@ -1904,7 +1904,7 @@ export const ko: Record<string, string> = {
   "mcpApp.dropped.internal": "내부 주소",
   "mcpApp.dropped.wide": "범위가 너무 넓음",
   "mcpApp.dropped.limit": "개수 제한",
-  "mcpApp.callDeclined": "사용자가 실행을 거부했습니다.",
+  "mcpApp.callDeclined": "실행하지 않았습니다 (사용자가 허용하지 않았습니다).",
   "mcpApp.linkRequest": "이 패널이 링크를 열려고 합니다: {url}",
   "mcpApp.linkOpen": "열기",
   "mcpApp.resize.label": "화면 높이 조절",
