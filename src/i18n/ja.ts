@@ -1995,7 +1995,7 @@ export const ja: Record<string, string> = {
   "mcpApp.gateOpen": "画面を開く",
   "mcpApp.server.resolving": "接続を探しています…",
   "mcpApp.server.chooseMissing": "保存したときの接続「{server}」が設定にありません。どの接続で開きますか？",
-  "mcpApp.server.chooseSeveral": "保存したときの接続「{server}」と同じ相手らしい接続が複数あります。どれで開きますか？",
+  "mcpApp.server.chooseSeveral": "保存したときの接続「{server}」は設定にありません。同じ相手らしい接続に印を付けました。どれで開きますか？",
   "mcpApp.server.chooseLabel": "開く接続を選ぶ",
   "mcpApp.server.sameTarget": "同じ相手",
   "mcpApp.server.open": "この接続で開く",

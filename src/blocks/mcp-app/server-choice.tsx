@@ -2,10 +2,12 @@
 //
 // 決まりは server-identity.ts の resolvePanelServer。ここはその材料（今の有効な接続と手掛かり）を集める hook と、
 // 自動で決まらないときに出す「どの接続で開くか」の選び欄。
-// 選び欄は利用者が押すまで何も読み込まない（選ぶまで、どのサーバーにも接続しない）。
+// 選び欄が出るのは、保存した名前のまま試して画面を読めなかったあと。選ぶまで、ほかの接続へは向かない。
+// 名前は他人のノート・設定から来る文字なので、見えない文字・向きを変える文字を除き、短く切ってから出す。
 
 import { useEffect, useMemo, useState } from "react";
 import { t, useLocaleSubscription } from "../../i18n";
+import { sanitizeText } from "../../features/mcp-apps/panel-message";
 import { getEnabledMcpServers, SETTINGS_SAVED_EVENT, type McpServerEntry } from "../../features/settings/store";
 import {
   resolvePanelServer,
@@ -15,6 +17,11 @@ import {
 } from "../../features/mcp-apps/server-identity";
 
 export type PanelServerState = PanelServerResolution | { kind: "pending" };
+
+/** 画面に出す接続の名前（見えない文字を除き 80 文字まで） */
+export function displayServerName(name: string): string {
+  return sanitizeText(name, 80) || "?";
+}
 
 /** 設定の保存を拾って、今の有効な接続を読み直す */
 function useEnabledServers(): McpServerEntry[] {
@@ -37,20 +44,19 @@ export function usePanelServer(
   savedName: string,
   savedHint: unknown,
   active: boolean,
+  /** 手掛かりの一意な一致で自動に選んでよいか（他人のノートでは false にして、利用者に選ばせる） */
+  allowHint: boolean,
 ): { state: PanelServerState; servers: McpServerEntry[] } {
   const servers = useEnabledServers();
   const nameHit = servers.some((s) => s.name === savedName);
-  const [candidates, setCandidates] = useState<ServerCandidate[] | null>(null);
+  // 計算した手掛かりは、計算元の接続の一覧と組で持つ（設定が変わった直後に古い候補を使わない）
+  const [computed, setComputed] = useState<{ from: McpServerEntry[]; candidates: ServerCandidate[] } | null>(null);
   const needHints = active && !nameHit;
   useEffect(() => {
-    if (!needHints) {
-      setCandidates(null);
-      return;
-    }
+    if (!needHints) return;
     let cancelled = false;
-    setCandidates(null);
-    void Promise.all(servers.map(async (s) => ({ name: s.name, hint: await serverHintOf(s) }))).then((c) => {
-      if (!cancelled) setCandidates(c);
+    void Promise.all(servers.map(async (s) => ({ name: s.name, hint: await serverHintOf(s) }))).then((candidates) => {
+      if (!cancelled) setComputed({ from: servers, candidates });
     });
     return () => {
       cancelled = true;
@@ -58,8 +64,8 @@ export function usePanelServer(
   }, [needHints, servers]);
   if (nameHit) return { state: { kind: "name", name: savedName }, servers };
   if (servers.length === 0) return { state: { kind: "none" }, servers };
-  if (!candidates) return { state: { kind: "pending" }, servers };
-  return { state: resolvePanelServer({ name: savedName, hint: savedHint }, candidates), servers };
+  if (!computed || computed.from !== servers) return { state: { kind: "pending" }, servers };
+  return { state: resolvePanelServer({ name: savedName, hint: savedHint }, computed.candidates, allowHint), servers };
 }
 
 /**
@@ -84,7 +90,9 @@ export function McpAppServerChooser({
 }) {
   useLocaleSubscription();
   const [picked, setPicked] = useState<string>(matched[0] ?? "");
-  const lead = matched.length > 1 ? t("mcpApp.server.chooseSeveral", { server: saved }) : t("mcpApp.server.chooseMissing", { server: saved });
+  const shownSaved = displayServerName(saved);
+  const lead =
+    matched.length > 0 ? t("mcpApp.server.chooseSeveral", { server: shownSaved }) : t("mcpApp.server.chooseMissing", { server: shownSaved });
   return (
     <div className="mt-1 text-xs" role="group" aria-label={t("mcpApp.server.chooseLabel")} data-test="mcpAppServerChooser">
       <div className="text-muted-foreground">{lead}</div>
@@ -99,7 +107,7 @@ export function McpAppServerChooser({
               checked={picked === name}
               onChange={() => setPicked(name)}
             />
-            <span className="truncate">{name}</span>
+            <span className="truncate">{displayServerName(name)}</span>
             {matched.includes(name) && (
               <span className="shrink-0 rounded-full border border-border px-1.5 text-[11px] leading-[18px] text-muted-foreground">
                 {t("mcpApp.server.sameTarget")}
@@ -139,7 +147,12 @@ export function McpAppServerOpenedAs({
   useLocaleSubscription();
   return (
     <div className="mb-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground" data-test="mcpAppServerOpenedAs">
-      <span>{t(how === "hint" ? "mcpApp.server.openedByHint" : "mcpApp.server.openedByChoice", { saved, current })}</span>
+      <span>
+        {t(how === "hint" ? "mcpApp.server.openedByHint" : "mcpApp.server.openedByChoice", {
+          saved: displayServerName(saved),
+          current: displayServerName(current),
+        })}
+      </span>
       {onRechoose && (
         <button type="button" onClick={onRechoose} className="underline hover:text-foreground">
           {t("mcpApp.server.rechoose")}

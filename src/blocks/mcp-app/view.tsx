@@ -198,9 +198,20 @@ export function McpAppBlockView({
   // 自分のノートではブロックにも書き戻す。
   // 自動で決まらないときも、まず保存した名前のまま試す（サーバー側だけが知る接続 = レジストリ由来などがありうる）。
   // それで画面を読めなかったときに、選び欄を出す
-  const { state: serverState, servers } = usePanelServer(panel?.server ?? "", props.serverHint, !!panel && !isHtml && !serverEmpty);
-  const [chosen, setChosen] = useState<string | null>(null);
+  // 他人のノート（autoLoad が false）では、手掛かりが一意に一致しても自動では選ばない（選び欄で印を付けるだけ）
+  const { state: serverState, servers } = usePanelServer(
+    panel?.server ?? "",
+    props.serverHint,
+    !!panel && !isHtml && !serverEmpty,
+    autoLoad,
+  );
+  // 利用者が選んだ接続（この表示の間だけ）。どのブロックの、どの保存名について選んだかと組で持ち、
+  // 保存名が変わったら（書き戻し・入力を変える・取り込み・元に戻す）使わない。名前が一致する間も使わない
+  const [chosenFor, setChosenFor] = useState<{ saved: string; name: string } | null>(null);
+  const chosen =
+    chosenFor && panel && chosenFor.saved === panel.server && serverState.kind === "choose" ? chosenFor.name : null;
   const chosenOk = chosen !== null && servers.some((s) => s.name === chosen);
+  const setChosen = (name: string | null) => setChosenFor(name && panel ? { saved: panel.server, name } : null);
   const drawName: string | null = chosenOk
     ? chosen
     : serverState.kind === "name" || serverState.kind === "hint"
@@ -292,8 +303,13 @@ export function McpAppBlockView({
         onChoose={(name) => {
           setChosen(name);
           if (!canSetup) return;
-          // 自分のノート: 選んだ接続の名前と手掛かりをブロックに残す（次からは名前で一致する）
-          void serverHintOf(getMcpServers().find((s) => s.name === name)).then((serverHint) => {
+          // 自分のノート: 選んだ接続の名前と手掛かりをブロックに残す（次からは名前で一致する）。
+          // 手掛かりはサーバー側と同じく、その名前の先頭の有効な接続から作る
+          void serverHintOf(getEnabledMcpServers().find((s) => s.name === name)).then((serverHint) => {
+            // 待つ間に読み取り専用になった・ブロックが消えた・別の接続になったときは書かない
+            if (editor.isEditable === false || !editor.getBlock?.(blockId!)) return;
+            const current = editor.getBlock(blockId!)?.props?.server;
+            if (current !== panel.server) return;
             try {
               editor.updateBlock(blockId!, { type: "mcpApp", props: { server: name, serverHint } });
             } catch (err) {
@@ -303,8 +319,7 @@ export function McpAppBlockView({
         }}
       />
     ) : null;
-  const openedAs =
-    drawPanel.server !== panel.server ? (chosenOk && serverState.kind !== "hint" ? "chosen" : "hint") : null;
+  const openedAs = drawPanel.server === panel.server ? null : chosenOk ? "chosen" : "hint";
   const changeLabel = t("mcpApp.changeInput");
   return (
     <div className="w-full" contentEditable={false}>

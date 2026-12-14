@@ -1995,7 +1995,7 @@ export const en: Record<string, string> = {
   "mcpApp.gateOpen": "Open the panel",
   "mcpApp.server.resolving": "Looking for the connection…",
   "mcpApp.server.chooseMissing": "The connection \"{server}\" this panel was saved with isn't in your settings. Which connection should open it?",
-  "mcpApp.server.chooseSeveral": "Several connections look like the same server as \"{server}\", which this panel was saved with. Which one should open it?",
+  "mcpApp.server.chooseSeveral": "The connection \"{server}\" this panel was saved with isn't in your settings. Connections that look like the same server are marked. Which one should open it?",
   "mcpApp.server.chooseLabel": "Choose a connection to open with",
   "mcpApp.server.sameTarget": "Same server",
   "mcpApp.server.open": "Open with this connection",

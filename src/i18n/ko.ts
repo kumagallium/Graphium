@@ -1925,7 +1925,7 @@ export const ko: Record<string, string> = {
   "mcpApp.gateOpen": "화면 열기",
   "mcpApp.server.resolving": "연결을 찾는 중…",
   "mcpApp.server.chooseMissing": "저장할 때의 연결 \"{server}\"이(가) 설정에 없습니다. 어느 연결로 열까요?",
-  "mcpApp.server.chooseSeveral": "저장할 때의 연결 \"{server}\"과(와) 같은 상대로 보이는 연결이 여러 개 있습니다. 어느 것으로 열까요?",
+  "mcpApp.server.chooseSeveral": "저장할 때의 연결 \"{server}\"이(가) 설정에 없습니다. 같은 상대로 보이는 연결에 표시를 했습니다. 어느 것으로 열까요?",
   "mcpApp.server.chooseLabel": "열 연결 선택",
   "mcpApp.server.sameTarget": "같은 상대",
   "mcpApp.server.open": "이 연결로 열기",

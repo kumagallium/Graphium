@@ -25,25 +25,36 @@ describe("serverIdentityKey", () => {
     );
   });
 
-  it("npx・uvx などはパッケージ名（版は外す）。実行役が違っても同じパッケージは同じ", () => {
+  it("npx・uvx などはパッケージ名（版は外す）とその後の引数。実行役が違っても同じパッケージは同じ", () => {
     expect(serverIdentityKey(stdio("a", "npx", ["-y", "@modelcontextprotocol/server-pdf@1.2.3", "--port", "1"]))).toBe(
-      "pkg:@modelcontextprotocol/server-pdf",
+      "pkg\u0000@modelcontextprotocol/server-pdf\u0000--port\u00001",
     );
     expect(serverIdentityKey(stdio("b", "C:\\Program Files\\nodejs\\npx.cmd", ["@modelcontextprotocol/server-pdf"]))).toBe(
-      "pkg:@modelcontextprotocol/server-pdf",
+      "pkg\u0000@modelcontextprotocol/server-pdf",
     );
-    expect(serverIdentityKey(stdio("c", "uvx", ["mcp-server-fetch==0.6"]))).toBe("pkg:mcp-server-fetch");
-    expect(serverIdentityKey(stdio("d", "pnpm", ["dlx", "some-mcp"]))).toBe("pkg:some-mcp");
+    expect(serverIdentityKey(stdio("c", "uvx", ["mcp-server-fetch==0.6"]))).toBe("pkg\u0000mcp-server-fetch");
+    expect(serverIdentityKey(stdio("d", "pnpm", ["dlx", "some-mcp"]))).toBe(serverIdentityKey(stdio("e", "npx", ["some-mcp"])));
   });
 
-  it("node・python はスクリプトの名前だけ（手元のパスは入れない）。それ以外は実行ファイルの名前", () => {
-    expect(serverIdentityKey(stdio("a", "node", ["/Users/someone/mcp/server.js"]))).toBe("script:server.js");
-    expect(serverIdentityKey(stdio("b", "/opt/bin/my-mcp", ["--flag"]))).toBe("bin:my-mcp");
+  it("中継役（mcp-remote など）は宛先が違えば別の相手", () => {
+    expect(serverIdentityKey(stdio("a", "npx", ["mcp-remote", "https://a.test/mcp"]))).not.toBe(
+      serverIdentityKey(stdio("b", "npx", ["mcp-remote", "https://b.test/mcp"])),
+    );
   });
 
-  it("パッケージ名にならないもの（パス・git の URL）は見分けない", () => {
+  it("それ以外のコマンドは名前と引数を全部入れる（docker・スクリプトの取り違えを起こさない）", () => {
+    expect(serverIdentityKey(stdio("a", "docker", ["run", "-i", "img/a"]))).not.toBe(
+      serverIdentityKey(stdio("b", "docker", ["run", "-i", "img/b"])),
+    );
+    expect(serverIdentityKey(stdio("a", "node", ["/x/a/server.js"]))).not.toBe(serverIdentityKey(stdio("b", "node", ["/x/b/server.js"])));
+    expect(serverIdentityKey(stdio("a", "uv", ["run", "--with", "mcp", "server.py"]))).toBe("cmd\u0000uv\u0000run\u0000--with\u0000mcp\u0000server.py");
+    expect(serverIdentityKey(stdio("a", "npm", ["run", "start"]))).toBe("cmd\u0000npm\u0000run\u0000start");
+  });
+
+  it("パッケージ名にならないもの（パス・git の URL・値付きのフラグ）は見分けない", () => {
     expect(serverIdentityKey(stdio("a", "npx", ["./local/pkg"]))).toBeNull();
     expect(serverIdentityKey(stdio("a", "uvx", ["--from", "git+https://x/y", "tool"]))).toBeNull();
+    expect(serverIdentityKey(stdio("a", "npx", ["--package", "x", "y"]))).toBeNull();
   });
 });
 
@@ -94,6 +105,22 @@ describe("resolvePanelServer", () => {
 
   it("手掛かりの無い接続どうしは一致しない（空の手掛かりで自動に選ばない）", () => {
     expect(resolvePanelServer({ name: "pdf", hint: "" }, [{ name: "a", hint: "" }]).kind).toBe("choose");
+  });
+
+  it("自動を許さないとき（他人のノート）は、一意に一致しても選ばせる（一致を上に）", () => {
+    expect(resolvePanelServer({ name: "pdf", hint: H }, [{ name: "y", hint: H2 }, { name: "p", hint: H }], false)).toEqual({
+      kind: "choose",
+      candidates: ["p", "y"],
+      matched: ["p"],
+    });
+  });
+
+  it("同じ名前の接続が複数あっても、候補の名前は 1 つ", () => {
+    expect(resolvePanelServer({ name: "pdf" }, [{ name: "a", hint: H }, { name: "a", hint: H2 }])).toEqual({
+      kind: "choose",
+      candidates: ["a"],
+      matched: [],
+    });
   });
 
   it("有効な接続が無ければ none", () => {

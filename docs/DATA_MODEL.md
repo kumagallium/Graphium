@@ -2388,11 +2388,15 @@ how the panel is drawn.
 `serverHint` (optional) lets a block find its server when the connection's name differs (renamed, another
 device, someone else's note). It is computed by `serverHintOf` (`src/features/mcp-apps/server-identity.ts`)
 from an identity key: for HTTP/SSE `url:<scheme>//<host[:port]><path>` (no credentials, query, fragment or
-trailing `/`); for stdio `pkg:<package>` (version stripped) when the command is a package runner such as
-`npx` / `uvx` / `pnpm dlx`, `script:<file name>` for `node` / `python`, otherwise `bin:<command name>`.
-Environment variables, headers and API keys never enter the key. Only the hash is stored, so a shared note
-does not reveal an internal address or a local path. The block draws with the connection whose name equals
-`server`; failing that, with the only enabled connection whose hint equals `serverHint`. Otherwise it first
+trailing `/`); for stdio, when the command is a package runner (`npx` / `pnpx` / `bunx` / `uvx`, or `pnpm dlx` /
+`npm exec` / `yarn dlx` / `bun x` / `pipx run`), `pkg`, the package name (version stripped) and every argument after
+it; otherwise `cmd`, the command's file name and every argument (parts joined with NUL). Environment variables,
+headers, API keys and the working folder never enter the key. Only the hash is stored, so a shared note does not
+carry the address or path as text; the hash has no salt (it must match across devices), so a guessable value
+(a public package, a localhost URL) can be checked against it. The block draws with the connection whose name
+equals `server`; failing that, in the user's own note, with the only enabled connection whose hint equals
+`serverHint`. In someone else's note a hint match never opens a connection by itself: it only marks that
+connection in the choice. Otherwise it first
 tries the saved name (the background service may know servers the settings do not, e.g. from a registry) and,
 if the panel cannot be read, asks the user to choose. Only an explicit choice in the user's own, editable note
 rewrites `server` and `serverHint`; an automatic match never writes. Blocks written before it have `""` and

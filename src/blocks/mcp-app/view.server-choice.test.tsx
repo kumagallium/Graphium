@@ -69,7 +69,7 @@ describe("McpAppBlockView の接続の引き当て", () => {
     servers.list = [a, b];
     reachable.names = new Set(["pdf-a", "pdf-b"]);
     const serverHint = await serverHintOf(a);
-    const editor = { isEditable: true, updateBlock: vi.fn() };
+    const editor = { isEditable: true, updateBlock: vi.fn(), getBlock: () => ({ props: { server: "pdf-server" } }) };
     render(<McpAppBlockView props={{ ...base, serverHint }} editor={editor} blockId="b1" />);
     await waitFor(() => expect(screen.getByText(t("mcpApp.server.chooseSeveral", { server: "pdf-server" }))).toBeTruthy());
     // 保存した名前で試しただけで、ほかの接続へは向いていない
@@ -97,11 +97,41 @@ describe("McpAppBlockView の接続の引き当て", () => {
     fireEvent.click(screen.getByText(t("mcpApp.gateOpen")));
     await waitFor(() => expect(screen.getByText(t("mcpApp.server.chooseMissing", { server: "pdf-server" }))).toBeTruthy());
     expect(screen.getByText(t("mcpApp.server.sessionNote"))).toBeTruthy();
+    // 何も押さずに描いたのは保存した名前だけ
     expect(drawnWith).not.toHaveBeenCalledWith("mine");
     fireEvent.click(screen.getByLabelText("mine"));
     fireEvent.click(screen.getByText(t("mcpApp.server.open")));
     expect((await screen.findByTestId("panel")).textContent).toBe("mine");
     expect(editor.updateBlock).not.toHaveBeenCalled();
+  });
+
+  it("他人のノートでは、手掛かりが一意に一致しても自動では向かず、印を付けて選ばせる", async () => {
+    const mine = remote("mine", "https://pdf.example.test/mcp");
+    servers.list = [mine, remote("other", "https://other.example.test/mcp")];
+    reachable.names = new Set(["mine", "other"]);
+    const serverHint = await serverHintOf(mine);
+    render(
+      <McpAppAutoLoadContext.Provider value={false}>
+        <McpAppBlockView props={{ ...base, serverHint }} editor={{ isEditable: false, updateBlock: vi.fn() }} blockId="b1" />
+      </McpAppAutoLoadContext.Provider>,
+    );
+    fireEvent.click(screen.getByText(t("mcpApp.gateOpen")));
+    await waitFor(() => expect(screen.getByText(t("mcpApp.server.chooseSeveral", { server: "pdf-server" }))).toBeTruthy());
+    expect(drawnWith).not.toHaveBeenCalledWith("mine");
+    expect(screen.queryByTestId("panel")).toBeNull();
+  });
+
+  it("選んだあとで保存名が変わったら（入力を変える等）、前の選択は使わず名前の一致に従う", async () => {
+    servers.list = [remote("a", "https://a.example.test/mcp"), remote("b", "https://b.example.test/mcp")];
+    reachable.names = new Set(["a", "b"]);
+    const editor = { isEditable: false, updateBlock: vi.fn() };
+    const view = render(<McpAppBlockView props={base} editor={editor} blockId="b1" />);
+    await waitFor(() => expect(screen.getByText(t("mcpApp.server.open"))).toBeTruthy());
+    fireEvent.click(screen.getByLabelText("a"));
+    fireEvent.click(screen.getByText(t("mcpApp.server.open")));
+    expect((await screen.findByTestId("panel")).textContent).toBe("a");
+    view.rerender(<McpAppBlockView props={{ ...base, server: "b" }} editor={editor} blockId="b1" />);
+    expect((await screen.findByTestId("panel")).textContent).toBe("b");
   });
 
   it("名前が一致すれば今までどおり（手掛かりは計算しない）", async () => {
