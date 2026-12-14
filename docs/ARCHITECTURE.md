@@ -7097,7 +7097,12 @@ time; the chat pool's tool listing (`getMCPTools`, the MCP Apps tool lookup) has
 the same 10 s deadline, and on a timeout that client is closed and dropped
 from the pool (a running `tools/call` keeps its existing behaviour). On a timeout the stdio transport is closed at once (the child process is
 terminated even if it never answered `initialize`), and a client that comes up
-after the timeout is closed too, so no stdio child process is left behind. Known limit: only the child
+after the timeout is closed too, so no stdio child process is left behind. When the
+sidecar itself exits, every stdio child still running gets SIGTERM
+(`src/server/services/stdio-child.ts`), so a server that does not stop when its
+stdin closes is not orphaned. A child that also ignores SIGTERM can survive, and
+this does not run when the sidecar itself is force-killed (SIGKILL, or
+`taskkill /F` on Windows). Known limit: only the child
 Graphium started is stopped; a process that child spawned itself (a
 grandchild) can survive (`npx` forwards the signal, so it stops).
 In the server list the URL is parsed with `new URL` and rebuilt for display —
