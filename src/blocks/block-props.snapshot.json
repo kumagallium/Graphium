@@ -187,6 +187,11 @@
      "values": null,
      "type": null
     },
+    "openGate": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
     "panelHeight": {
      "default": "",
      "values": null,
@@ -208,6 +213,11 @@
      "type": null
     },
     "server": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "serverHint": {
      "default": "",
      "values": null,
      "type": null

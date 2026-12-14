@@ -9,6 +9,8 @@ import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "../../lib/document-
 import { isValidChatAppPanel } from "../../features/mcp-apps/valid-panel";
 import { stripControlChars } from "../../features/mcp-apps/panel-message";
 import { formatPanelHeight } from "../../features/mcp-apps/sandbox";
+import { serverHintOf } from "../../features/mcp-apps/server-identity";
+import type { McpServerEntry } from "../../features/settings/store";
 
 /** ブロックの props（propSchema と同じ形） */
 export type McpAppBlockProps = {
@@ -22,6 +24,11 @@ export type McpAppBlockProps = {
   resultOmitted: boolean;
   /** 静止画の素材の id。無ければ "" */
   snapshotFileId: string;
+  /**
+   * 相手のサーバーを見分ける手掛かり（server-identity.ts の serverHintOf。無ければ ""）。
+   * 名前が今の設定に無いとき、同じ相手の接続を探すのに使う。前からあるブロックには無い
+   */
+  serverHint?: string;
 };
 
 /** props 全体の JSON の上限（壊れた・巨大な値で重くしない）。結果が大きいときはサーバーが載せない決まりの内側 */
@@ -30,6 +37,9 @@ const MAX_JSON_CHARS = 4 * 1024 * 1024;
 function str(v: unknown): string {
   return typeof v === "string" ? v : "";
 }
+
+/** props.openGate の値: 外の AI が MCP で置いたパネル。利用者が「画面を開く」を押すまで読み込まない */
+export const MCP_APP_OPEN_GATE_AI = "ai";
 
 /** 結果（JSON にした長さ）の上限。サーバーがチャットのパネルに結果を載せる上限（512 KB）と同じ */
 export const MCP_APP_RESULT_MAX_CHARS = 512 * 1024;
@@ -161,9 +171,14 @@ export type UploadAsset = (file: File) => Promise<{ fileId: string }>;
 
 /**
  * パネルをノートのブロックの props にする。結果に静止画があれば素材として保存して id を入れる
- * （保存に失敗しても静止画なしで残す。ブロックを作れないよりよい）
+ * （保存に失敗しても静止画なしで残す。ブロックを作れないよりよい）。
+ * servers（今の設定の接続）を渡すと、同じ名前の接続から相手の手掛かり（serverHint）も残す
  */
-export async function buildMcpAppBlockProps(panel: ChatAppPanel, uploadAsset: UploadAsset | undefined): Promise<McpAppBlockProps> {
+export async function buildMcpAppBlockProps(
+  panel: ChatAppPanel,
+  uploadAsset: UploadAsset | undefined,
+  servers: readonly McpServerEntry[] = [],
+): Promise<McpAppBlockProps> {
   let snapshotFileId = "";
   const image = panel.resultOmitted ? null : extractSnapshotImage(panel.result);
   if (image && uploadAsset) {
@@ -176,7 +191,8 @@ export async function buildMcpAppBlockProps(panel: ChatAppPanel, uploadAsset: Up
       }
     }
   }
-  return panelToBlockProps(panel, snapshotFileId);
+  const serverHint = await serverHintOf(servers.find((s) => s.name === panel.server));
+  return { ...panelToBlockProps(panel, snapshotFileId), serverHint };
 }
 
 /** 単独チャットから作るノートの題 */
