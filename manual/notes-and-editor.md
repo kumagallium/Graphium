@@ -384,6 +384,15 @@ There are two ways to get a connected tool's panel:
 - **From a chat**: under a panel in the chat, press **Keep panel in note**. In a note's chat the block goes to the end of that note; in a chat with no note open, a new note is created for it. See [Panels from connected servers in chat](/ai-chat-and-ask#panels-from-connected-servers)
 - **From the note, without AI** <Badge type="tip" text="Added in v0.183.0 (2026-12-02)" /> — see below
 
+#### When the connection has a different name {#panel-connection-name}
+
+A block remembers the server by the name of the connection in Settings, and also keeps a fingerprint of what that connection points to: the web address for a server you reach over HTTP (without any key or query), or the package name and its arguments (or the command and its arguments) for one started on your computer. Only the fingerprint is kept, not the address itself. So a panel still opens when you rename the connection, when another device names it differently, or when you open someone else's note.
+
+- **If no connection has the saved name** and exactly one connection matches the fingerprint, the panel opens with it, and one line above the panel says which connection it used. Your note is not changed. In someone else's note in a shared folder, or when that connection is set to skip confirmation, this never happens by itself: the matching connection is only marked, and you choose
+- **If the fingerprint matches several connections, or none**, the block asks **which connection to open it with**. Pick one and press **Open with this connection**. In your own note the choice is saved in the block; in someone else's note it lasts only while the note is open. Nothing is loaded from any connection until you pick
+- The block always tries the saved name first, so a connection that only the background service knows about keeps working
+- Whichever connection opens the panel, the panel's requests to run tools go through the same confirmation as before
+
 ### Using your own HTML <Badge type="tip" text="Added in v0.203.0 (2026-12-07)" /> {#your-own-html}
 
 For a light calculation such as a conversion table or a set of input fields, you don't need a server: a single HTML file can be the block.

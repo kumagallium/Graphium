@@ -427,7 +427,7 @@ import {
   isUserCloseOfAutoOpenedStepPanel,
   stepRailBadgeCount,
 } from "./features/paper-mode/step-panel-auto-open";
-import { isAutoOpenStepPanelEnabled, setAutoOpenStepPanelEnabled } from "./features/settings/store";
+import { getMcpServers, isAutoOpenStepPanelEnabled, setAutoOpenStepPanelEnabled } from "./features/settings/store";
 import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "./lib/document-version";
 import { carryUnknownFields } from "./lib/document-unknown-fields";
 import { recordRevision, detectActivityType, type RecordRevisionOptions } from "./features/document-provenance/tracker";
@@ -7175,7 +7175,7 @@ function NoteEditorInner({
     async (panel: ChatAppPanel): Promise<void> => {
       // 押した時点のノートを控える。素材の保存を待つ間に別のノートへ移ったら、挿さずに失敗にする
       const startFileId = openFileIdRef.current;
-      const props = await buildMcpAppBlockProps(panel, uploadAsset);
+      const props = await buildMcpAppBlockProps(panel, uploadAsset, getMcpServers());
       if (!sameNoteStillOpen(startFileId)) throw new Error("the note was switched");
       const editor = liveEditor(liveEditorRef.current) ?? liveEditor(editorRef.current);
       if (!editor) throw new Error("editor is not ready");
@@ -13790,7 +13790,7 @@ export function NoteApp() {
   // 静止画は素材として保存する。作ったら既存のトーストで知らせ、「開く」で開けるようにする
   const handleKeepAppPanelAsNote = useCallback(
     async (panel: ChatAppPanel): Promise<void> => {
-      const props = await buildMcpAppBlockProps(panel, fm.handleUploadAsset);
+      const props = await buildMcpAppBlockProps(panel, fm.handleUploadAsset, getMcpServers());
       const doc = buildMcpAppNoteDocument(panel, props);
       const noteId = await fm.handleCreateNoteFromDocument(doc);
       setIngestToast((prev) => ({

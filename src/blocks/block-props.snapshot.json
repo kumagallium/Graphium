@@ -217,6 +217,11 @@
      "values": null,
      "type": null
     },
+    "serverHint": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
     "snapshotFileId": {
      "default": "",
      "values": null,
