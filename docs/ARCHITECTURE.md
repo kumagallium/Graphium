@@ -159,7 +159,8 @@ talks to LLM and embedding backends.
   `serverHint`, a hash of what the connection points to (URL or package; DATA_MODEL.md §2.8).
   If no enabled connection has the name, the only enabled connection with the same hint is used
   automatically in the user's own note (shown in one line; the note is not rewritten); in someone
-  else's note (`McpAppAutoLoadContext` false) the hint only marks candidates. With no unique match, the block
+  else's note (`McpAppAutoLoadContext` false), or for a connection that skips confirmation
+  (`skipApproval` / `approvalFreeTools`; a note brought in as a file is the user's own note), the hint only marks candidates. With no unique match, the block
   first tries the saved name (the background service may know registry servers the settings do
   not) and, if the panel cannot be read, shows "Which connection should open it?". The user's
   choice is written back (`server`, `serverHint`) only in their own editable note; in someone

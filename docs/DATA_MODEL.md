@@ -2395,8 +2395,9 @@ headers, API keys and the working folder never enter the key. Only the hash is s
 carry the address or path as text; the hash has no salt (it must match across devices), so a guessable value
 (a public package, a localhost URL) can be checked against it. The block draws with the connection whose name
 equals `server`; failing that, in the user's own note, with the only enabled connection whose hint equals
-`serverHint`. In someone else's note a hint match never opens a connection by itself: it only marks that
-connection in the choice. Otherwise it first
+`serverHint`. In someone else's note, or when the matching connection skips confirmation (`skipApproval` or
+`approvalFreeTools`), a hint match never opens a connection by itself: it only marks that connection in the
+choice. With several connections of one name only the first counts, as on the server. Otherwise it first
 tries the saved name (the background service may know servers the settings do not, e.g. from a registry) and,
 if the panel cannot be read, asks the user to choose. Only an explicit choice in the user's own, editable note
 rewrites `server` and `serverHint`; an automatic match never writes. Blocks written before it have `""` and

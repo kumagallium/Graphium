@@ -110,8 +110,17 @@ export function isServerHint(v: unknown): v is string {
   return typeof v === "string" && /^h1:[0-9a-f]{32}$/.test(v);
 }
 
-/** 引き当ての材料: 有効な接続の名前と、その手掛かり（無ければ ""） */
-export type ServerCandidate = { name: string; hint: string };
+/**
+ * 引き当ての材料: 有効な接続の名前と、その手掛かり（無ければ ""）。
+ * noAuto は確認を省く設定の接続（skipApproval・approvalFreeTools）。持ち込まれたノートの推しやすい手掛かりで
+ * 確認なしの道具に届かないよう、手掛かりだけでは自動に選ばない（印を付けて利用者に選ばせる）
+ */
+export type ServerCandidate = { name: string; hint: string; noAuto?: boolean };
+
+/** 確認を省く設定がある接続か（手掛かりでの自動選択から外す） */
+export function skipsApproval(entry: McpServerEntry): boolean {
+  return entry.skipApproval === true || (Array.isArray(entry.approvalFreeTools) && entry.approvalFreeTools.length > 0);
+}
 
 export type PanelServerResolution =
   /** 名前が一致した（今までどおり） */
@@ -132,11 +141,13 @@ export function resolvePanelServer(
 ): PanelServerResolution {
   if (servers.some((s) => s.name === saved.name)) return { kind: "name", name: saved.name };
   if (servers.length === 0) return { kind: "none" };
-  // 同じ名前の接続が複数あると、サーバー側は先頭の 1 件を使う。名前で数え、どれかが一致すれば一致とする
-  const names = [...new Set(servers.map((s) => s.name))];
+  // 同じ名前の接続が複数あると、サーバー側は先頭の 1 件を使う。名前ごとに先頭の 1 件だけで比べる
+  const firsts = servers.filter((s, i) => servers.findIndex((x) => x.name === s.name) === i);
+  const names = firsts.map((s) => s.name);
   const hint = isServerHint(saved.hint) ? saved.hint : "";
-  const matched = hint ? names.filter((n) => servers.some((s) => s.name === n && s.hint === hint)) : [];
-  if (allowHint && matched.length === 1) return { kind: "hint", name: matched[0] };
+  const hits = hint ? firsts.filter((s) => s.hint === hint) : [];
+  const matched = hits.map((s) => s.name);
+  if (allowHint && hits.length === 1 && !hits[0].noAuto) return { kind: "hint", name: hits[0].name };
   // 一致したものを上に並べる（選ぶのは利用者）
   const rest = names.filter((n) => !matched.includes(n));
   return { kind: "choose", candidates: [...matched, ...rest], matched };

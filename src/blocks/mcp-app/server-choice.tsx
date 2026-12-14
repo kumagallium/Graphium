@@ -12,6 +12,7 @@ import { getEnabledMcpServers, SETTINGS_SAVED_EVENT, type McpServerEntry } from 
 import {
   resolvePanelServer,
   serverHintOf,
+  skipsApproval,
   type PanelServerResolution,
   type ServerCandidate,
 } from "../../features/mcp-apps/server-identity";
@@ -55,7 +56,7 @@ export function usePanelServer(
   useEffect(() => {
     if (!needHints) return;
     let cancelled = false;
-    void Promise.all(servers.map(async (s) => ({ name: s.name, hint: await serverHintOf(s) }))).then((candidates) => {
+    void Promise.all(servers.map(async (s) => ({ name: s.name, hint: await serverHintOf(s), noAuto: skipsApproval(s) }))).then((candidates) => {
       if (!cancelled) setComputed({ from: servers, candidates });
     });
     return () => {

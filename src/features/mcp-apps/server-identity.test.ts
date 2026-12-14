@@ -115,6 +115,18 @@ describe("resolvePanelServer", () => {
     });
   });
 
+  it("確認を省く設定の接続は、手掛かりが一意に一致しても自動では選ばない", () => {
+    expect(resolvePanelServer({ name: "pdf", hint: H }, [{ name: "p", hint: H, noAuto: true }])).toEqual({
+      kind: "choose",
+      candidates: ["p"],
+      matched: ["p"],
+    });
+  });
+
+  it("同じ名前の 2 件目だけが一致しても一致としない（サーバー側は先頭の 1 件を使う）", () => {
+    expect(resolvePanelServer({ name: "pdf", hint: H }, [{ name: "a", hint: H2 }, { name: "a", hint: H }]).kind).toBe("choose");
+  });
+
   it("同じ名前の接続が複数あっても、候補の名前は 1 つ", () => {
     expect(resolvePanelServer({ name: "pdf" }, [{ name: "a", hint: H }, { name: "a", hint: H2 }])).toEqual({
       kind: "choose",
