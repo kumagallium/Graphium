@@ -9,9 +9,10 @@
 
 import { createHash } from "node:crypto";
 import { createMCPClient } from "@ai-sdk/mcp";
-import { StdioClientTransport, getDefaultEnvironment } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { getDefaultEnvironment } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { buildStdioEnv } from "./mcp-runtimes.js";
 import { remapManagedUvCommand } from "./uv-location.js";
+import { TrackedStdioTransport } from "./stdio-child.js";
 import { pinCommandForCwd, resolveStdioCwd } from "./stdio-cwd.js";
 import { schemaTakesUrl, stableStringify } from "../../lib/mcp-tool-guard.js";
 
@@ -174,7 +175,7 @@ function startConnection(s: MCPServerInfo): Connection {
   }
   const stdioTransport =
     s.type === "stdio" && !cwdError
-      ? new StdioClientTransport({
+      ? new TrackedStdioTransport({
           command,
           args: s.args,
           env: stdioEnv,
@@ -210,6 +211,8 @@ function startConnection(s: MCPServerInfo): Connection {
     return createMCPClient({ transport, capabilities: UI_CAPABILITIES });
   };
   const client = build();
+  let connected = false;
+  client.then(() => (connected = true), () => {});
   // 止めたあとに起動が成立したら、そのクライアントも閉じる（stdio の子プロセスを残さない）。close は 1 回だけ
   let clientClosed = false;
   const closeClient = (c: MCPClient) => {
@@ -220,7 +223,8 @@ function startConnection(s: MCPServerInfo): Connection {
   return {
     client,
     closeNow: () => {
-      void stdioTransport?.close().catch(() => {});
+      // 握手の前なら、書きかけの仕事は無いので猶予を置かずに止める。成立後は SDK の手順（stdin を閉じて待つ）に従う
+      void (connected ? stdioTransport?.close() : stdioTransport?.closeWithoutGrace())?.catch(() => {});
       client.then(closeClient, () => {});
     },
   };
