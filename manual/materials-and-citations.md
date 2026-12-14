@@ -110,6 +110,8 @@ PowerPoint and Excel files brought in through the intake sheet (below) get their
 
 An `.xlsx` that calculates with formulas — like the template a lab has passed down for years — can become a note, calculations included. Choose **Turn the calculations into a note** from the Excel material's menu.
 
+![A note made from an Excel file of bread trials (two sheets): the Dough and Loaf tables, then the calc block Excel calculations. The text above it says that 4 of 4 columns match the values Excel saved on every row, and that Change from last trial (%), which reads the row above, is not moved yet](/screenshots/excel-calc-note.png)
+
 - Each sheet becomes a table named after the sheet. Two header rows (Thickness with 1–5 underneath, and units such as "(mm)") become column names like "Thickness 1" and a unit
 - Sheets that read each other by row keep their tables' rows lined up
 - At the end of the note, **Excel formulas (as imported)** keeps each column's formula (formulas copied down a column are shown once; rows with a different formula are listed)
