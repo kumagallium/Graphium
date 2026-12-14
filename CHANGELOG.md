@@ -1,5 +1,12 @@
 # Changelog
 
+## [v0.220.2](https://github.com/kumagallium/Graphium/compare/v0.220.1...v0.220.2) - 2026-12-14
+
+- [docs] Add v0.220.1 badges and the roadmap milestone for panels placed by assistants by @kumagallium in https://github.com/kumagallium/Graphium/pull/2309
+- fix(calc): drop no-op sign replacement in exponent display by @kumagallium in https://github.com/kumagallium/Graphium/pull/2311
+- [docs] Manual: add a figure for turning an Excel file's calculations into a note by @kumagallium in https://github.com/kumagallium/Graphium/pull/2312
+- [fix] Stop stdio MCP child processes when the sidecar exits by @kumagallium in https://github.com/kumagallium/Graphium/pull/2313
+
 ## [v0.220.1](https://github.com/kumagallium/Graphium/compare/v0.220.0...v0.220.1) - 2026-12-14
 
 - [docs] Add the v0.220.0 milestone to the roadmap by @kumagallium in https://github.com/kumagallium/Graphium/pull/2303
