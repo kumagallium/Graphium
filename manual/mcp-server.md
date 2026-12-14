@@ -268,7 +268,7 @@ Open the note in Graphium and **AI revisions 1** appears at the top. Click it an
 - Revisions don't show in a note opened beside the list (the side peek); open the note itself. This works in the desktop app.
 - You always decide. Hidden text in a page or note can make an assistant propose changes you didn't ask for.
 
-### Keeping a tool's screen from your assistant in a note {#panels-from-your-assistant}
+### Keeping a tool's screen from your assistant in a note <Badge type="tip" text="Added in v0.220.1 (2026-12-14)" /> {#panels-from-your-assistant}
 
 When your assistant calls a tool on another MCP server (a molecule viewer, a diagram editor) and it shows a screen (an MCP App), ask "keep this screen in a note" and the screen goes into the note as a [custom block](/notes-and-editor#tool-panels).
 

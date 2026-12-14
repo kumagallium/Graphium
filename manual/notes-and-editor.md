@@ -384,7 +384,7 @@ There are two ways to get a connected tool's panel:
 - **From a chat**: under a panel in the chat, press **Keep panel in note**. In a note's chat the block goes to the end of that note; in a chat with no note open, a new note is created for it. See [Panels from connected servers in chat](/ai-chat-and-ask#panels-from-connected-servers)
 - **From the note, without AI** <Badge type="tip" text="Added in v0.183.0 (2026-12-02)" /> — see below
 
-#### When the connection has a different name {#panel-connection-name}
+#### When the connection has a different name <Badge type="tip" text="Added in v0.220.1 (2026-12-14)" /> {#panel-connection-name}
 
 A block remembers the server by the name of the connection in Settings, and also keeps a fingerprint of what that connection points to: the web address for a server you reach over HTTP (without any key or query), or the package name and its arguments (or the command and its arguments) for one started on your computer. Only the fingerprint is kept, not the address itself. So a panel still opens when you rename the connection, when another device names it differently, or when you open someone else's note.
 

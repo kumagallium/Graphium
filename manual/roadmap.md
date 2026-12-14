@@ -28,6 +28,7 @@ Newest month first. Tinted chips are that month's highlights. Pick an area to se
 
 | Version | Date | Milestone |
 |---|---|---|
+| **v0.220.1** | 2026-12-14 | [Assistants place tool screens in notes](/mcp-server#panels-from-your-assistant). A screen from a tool your outside assistant called can be kept in a note; it loads only when you press **Open the panel**. |
 | **v0.220.0** | 2026-12-13 | [Panels in their own place](/ai-chat-and-ask#panels-from-connected-servers). Panels from connected servers can use 3D, heavy computation and remembered state like an ordinary web page, without reaching Graphium or other panels. |
 | **v0.219.0** | 2026-12-11 | [Python block](/notes-and-editor#python). Run Python in a note (since v0.213.0). From v0.219.0 the last result, text and figures, stays in the note and can be read without Python. |
 | **v0.218.0** | 2026-12-11 | [Annotations in exports, and a scale bar](/notes-and-editor#annotating-an-image). Image annotations print, export to PDF and Word, and are searchable. Enter the image width for a correctly sized scale bar; the AI can annotate charts too. |
