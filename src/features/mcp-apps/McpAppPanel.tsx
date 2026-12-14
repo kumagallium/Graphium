@@ -66,6 +66,7 @@ import {
 import { preparePanelOrigin, registerPanelClearHandler, trackPanelOriginUse } from "./panel-origin-client";
 import { canApproveWhileOpen, isPanelOnlyTool, panelToolApproval, whileOpenKey } from "./call-approval";
 import { createWhileOpenGate } from "./while-open-gate";
+import { createFrameDecline, shortToolLabel, type DeclineView, type FrameDecline } from "./frame-decline";
 import { createResourceReadGate } from "./resource-read-gate";
 import { knownToolFingerprint } from "../ai-assistant/tool-fingerprints";
 import {
@@ -132,6 +133,25 @@ export function McpAppPanelNotice({ reason, server }: { reason: PanelUnavailable
   return (
     <div className="mt-1 w-full max-w-[95%] text-xs text-muted-foreground" role="note">
       {text}
+    </div>
+  );
+}
+
+/**
+ * 画面からの呼び出しを利用者が断ったあとの一言（枠の下）。赤いエラーにはせず、実行しなかったことだけ伝える。
+ * 断ったあとに聞かずに止めた回数も添える。「もう一度確かめる」で、次の呼び出しからまた聞く。ストーリーからも使う
+ */
+export function McpAppPanelDeclinedNote({ tool, skipped, onRetry }: { tool: string; skipped: number; onRetry: () => void }) {
+  const t = useT();
+  return (
+    <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground" role="status" data-test="panelDeclinedNote">
+      <span className="min-w-0 break-words">
+        {t("mcpApp.declinedNote", { tool })}
+        {skipped > 0 && ` ${t("mcpApp.declinedSkipped", { count: String(skipped) })}`}
+      </span>
+      <button type="button" className="shrink-0 rounded border border-border px-2 py-0.5 text-foreground hover:bg-muted" onClick={onRetry}>
+        {t("mcpApp.declinedRetry")}
+      </button>
     </div>
   );
 }
@@ -295,6 +315,7 @@ export function McpAppPanel({
   panel,
   onComposeMessage,
   renderUnavailable,
+  renderDeclined,
   htmlSource,
   fill = false,
   savedHeight = null,
@@ -314,6 +335,12 @@ export function McpAppPanel({
    * ノートのブロックが静止画を出すために使う。null を返すと既定の説明 1 行になる
    */
   renderUnavailable?: (reason: PanelUnavailable) => ReactNode | null;
+  /**
+   * 開いただけ（何も実行させず、画面にも触れていない）で、画面からの呼び出しを利用者が断ったときに、
+   * 枠の代わりに描くもの（ノートのブロックが、保存した入力と結果で見せるために使う）。
+   * retry を押すと枠を開き直す（呼び出しはまた確かめる）。渡さなければ、枠を残して下に一言だけ出す
+   */
+  renderDeclined?: (info: { tool: string; retry: () => void }) => ReactNode;
   /**
    * パネルの「チャットで続ける」を、利用者が下の欄を見て押したときだけ、チャットの入力欄に入れる（送らない）。
    * 渡さない（入力欄の無い場面）ときは、メッセージの要求をエラーで返す
@@ -419,12 +446,30 @@ export function McpAppPanel({
   const loadsRef = useRef(0);
   const watchRef = useRef<FrameWatch | null>(null);
   const lostRef = useRef<((reason: FrameLostReason, detail?: Record<string, unknown>) => void) | null>(null);
+  // 画面からの呼び出しを利用者が断ったあと（枠ごと。断ったら同じ枠では聞かずに断り続ける）
+  const declineRef = useRef<FrameDecline | null>(null);
+  const [declineInfo, setDeclineInfo] = useState<{ tool: string; skipped: number; view: DeclineView } | null>(null);
+  // 利用者が枠の中に触れたか（枠にフォーカスが移った）。断ったあとの見せ方を決める
+  const touchedRef = useRef(false);
+  useEffect(() => {
+    touchedRef.current = false;
+    if (!iframeEl) return;
+    // 枠の中を押すと、親の window からフォーカスが外れて枠に移る
+    const onBlur = () => {
+      setTimeout(() => {
+        if (document.activeElement === iframeEl) touchedRef.current = true;
+      }, 0);
+    };
+    window.addEventListener("blur", onBlur);
+    return () => window.removeEventListener("blur", onBlur);
+  }, [iframeEl]);
 
   // 枠を作り直したら、前の枠が知らせた文脈と保留は捨てる
   useEffect(() => {
     contextRef.current = "";
     setPendingCompose(null);
     setPendingLink(null);
+    setDeclineInfo(null);
   }, [frameKey]);
 
   // リソース（HTML）を取る。出せない理由が決まっているときは取りに行かない
@@ -661,6 +706,17 @@ export function McpAppPanel({
     // 書き換えの確認だけで聞く呼び出しをさばける（利用者が「この画面を開いている間は聞かない」と選んだ形を覚える。
     // サーバー × 道具名 × 引数の形。保存しない。枠を作り直すと消える。同じ形が続けて来たら先の答えを待つ）
     const whileOpenGate = createWhileOpenGate();
+    // 利用者が断ったら、この枠では確認の要る呼び出しを聞かずに断り続ける（待っているダイアログも取り下げる）
+    const decline = createFrameDecline();
+    declineRef.current = decline;
+    const showDecline = () => {
+      if (closed) return;
+      setDeclineInfo(
+        decline.isDeclined
+          ? { tool: decline.tool ?? "", skipped: decline.skipped, view: decline.view(touchedRef.current) }
+          : null,
+      );
+    };
     // パネルから道具を呼ぶ → そのパネルの MCP サーバーへ中継
     // （チャットと同じ承認の決まりを通す。書き換えるかもしれない道具は、利用者が許したときだけ走る）
     bridge.oncalltool = async (params) => {
@@ -677,23 +733,40 @@ export function McpAppPanel({
           knownToolFingerprint,
         );
       let check = compute();
+      const meta = resource.tools?.find((x) => x.name === params.name);
       // 画面専用の道具（AI からは呼べない）だけが「開いている間は聞かない」の対象
-      const panelOnly = isPanelOnlyTool(resource.tools?.find((x) => x.name === params.name));
-      const ask = () => {
-        const meta = resource.tools?.find((x) => x.name === params.name);
-        return confirmToolWithDialogDetail({
-          server: panel.server,
-          name: params.name,
-          ...(meta?.title ? { title: meta.title } : {}),
-          input: params.arguments ?? {},
-          caller: "panel",
-          ...(panelOnly ? { panelOnly: true } : {}),
-          reasons: check.reasons,
-          ...(check.urls.length > 0 ? { urls: check.urls } : {}),
-          ...(check.fingerprint ? { fingerprint: check.fingerprint } : {}),
-        });
-      };
+      const panelOnly = isPanelOnlyTool(meta);
+      // 断ったら、この枠でまだ待っているダイアログも取り下げる（signal は断るたびに abort される）
+      const askSignal = decline.signal;
+      const ask = () =>
+        confirmToolWithDialogDetail(
+          {
+            server: panel.server,
+            name: params.name,
+            ...(meta?.title ? { title: meta.title } : {}),
+            input: params.arguments ?? {},
+            caller: "panel",
+            ...(panelOnly ? { panelOnly: true } : {}),
+            reasons: check.reasons,
+            ...(check.urls.length > 0 ? { urls: check.urls } : {}),
+            ...(check.fingerprint ? { fingerprint: check.fingerprint } : {}),
+          },
+          askSignal,
+        );
       const declined = { isError: true, content: [{ type: "text", text: translate("mcpApp.callDeclined") }] } as Result;
+      // 利用者が断った（または取り下げた）: この枠では以後聞かずに断る。画面には「実行しなかった」とだけ返す
+      const onDeclined = () => {
+        if (closed) throw new Error("The panel is closed");
+        // 名前は画面が選べる（一覧に無い名前でも呼べる）ので、見せる長さを切る
+        decline.declined(shortToolLabel(meta?.title || params.name));
+        showDecline();
+        return declined;
+      };
+      // この枠で一度断っていれば、確認の要る呼び出しは聞かずに断る（実行しない）
+      if (decline.skip(check.reasons.length > 0)) {
+        showDecline();
+        return declined;
+      }
       if (check.reasons.length > 0 && canApproveWhileOpen(check.reasons, panelOnly)) {
         // 書き換えの確認だけ: 開いている間は聞かない形か見て、続けて来た同じ形は先の答えを待つ
         const ok = await whileOpenGate.run(
@@ -706,7 +779,7 @@ export function McpAppPanel({
           ask,
           () => closed,
         );
-        if (!ok) return declined;
+        if (!ok) return onDeclined();
       } else if (check.reasons.length > 0) {
         const key = check.sessionKey;
         let answer = key !== undefined ? answersInFrame.get(key) : undefined;
@@ -718,12 +791,13 @@ export function McpAppPanel({
         }
         const approved = await answer;
         if (!approved) {
-          // 断ったら覚えない（次の呼び出しではまた聞く。待っていた呼び出しは同じく断る）
+          // 断った答えは覚えない（この枠では以後 decline が聞かずに断る。「もう一度確かめる」のあとはまた聞く）
           if (key !== undefined && answersInFrame.get(key) === answer) answersInFrame.delete(key);
-          return declined;
+          return onDeclined();
         }
         if (closed) throw new Error("The panel is closed");
       }
+      decline.ran();
       return (await callMcpAppTool(panel.server, params.name, params.arguments)) as Result;
     };
     // リンクを開く要求は http/https だけ。すぐには開かず、パネルの下に出して利用者が押したときだけ開く。
@@ -932,6 +1006,8 @@ export function McpAppPanel({
     return () => {
       closed = true;
       resourceGate.dispose();
+      decline.dispose();
+      if (declineRef.current === decline) declineRef.current = null;
       readyRef.current = false;
       if (bridgeRef.current === bridge) bridgeRef.current = null;
       clearTimeout(resizeTimer);
@@ -1013,6 +1089,19 @@ export function McpAppPanel({
   if (state.status === "unavailable") {
     return <>{renderUnavailable?.(state.reason) ?? <McpAppPanelNotice reason={state.reason} server={panel.server} />}</>;
   }
+  // 開いただけで断った: 枠を外して、保存した内容で見せる（開き直すと、呼び出しはまた確かめる）
+  if (declineInfo?.view === "saved" && renderDeclined) {
+    const retry = () => {
+      // 専用オリジンの枠は nonce が一回限り: 決め直してから新しい枠を出す
+      if (planKindRef.current === "origin") {
+        planKindRef.current = "pending";
+        setPlan({ kind: "pending" });
+      }
+      setDeclineInfo(null);
+      setFrameKey((k) => k + 1);
+    };
+    return <>{renderDeclined({ tool: declineInfo.tool, retry })}</>;
+  }
 
   return (
     <div className={fill ? "w-full" : "mt-1 w-full max-w-[95%]"}>
@@ -1041,6 +1130,17 @@ export function McpAppPanel({
         onPreview={(h) => setUserHeight(h)}
         onCommit={commitHeight}
       />
+      {declineInfo && (
+        <McpAppPanelDeclinedNote
+          tool={declineInfo.tool}
+          skipped={declineInfo.skipped}
+          onRetry={() => {
+            // 枠は残したまま、次の呼び出しからまた確かめる
+            declineRef.current?.reset();
+            setDeclineInfo(null);
+          }}
+        />
+      )}
       {framePlan.kind === "origin" && <McpAppPanelDroppedNote dropped={dropped} />}
       {!isHtml && plan.kind === "opaque" && plan.reason !== "custom-block" && <McpAppPanelRestrictedNote reason={plan.reason} />}
       {pendingCompose !== null && (

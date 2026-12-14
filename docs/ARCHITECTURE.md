@@ -7400,6 +7400,25 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   frame until it is recreated. Residual: for a tool that picks a different
   target by advancing a version number, a version greater than the approved
   one passes (the range the user chose with "the same call").
+  **After a refusal** the frame stops asking (`createFrameDecline` in
+  `features/mcp-apps/frame-decline.ts`): once the user declines a panel
+  call, every later call from the same frame that would need confirmation
+  is refused without a dialog and is not run, so a panel that polls (one
+  re-calls its follow tool about every 5 seconds) cannot bring the dialog
+  back again and again. Dialogs from the same frame still waiting are
+  withdrawn through the frame's `AbortSignal` (an abort answers "no").
+  Calls that need no confirmation still pass. Only the user lifts this:
+  **Ask again** under the panel resets it (the next call asks again), and
+  recreating the frame starts over; nothing the panel sends can reset it,
+  and nothing is saved. The panel gets "not run: the user did not allow
+  this operation" as a tool error. How it looks depends on the frame: if
+  nothing ran in it yet and the user has not focused it (opened only to
+  look; focus is read from the window's `blur` with `document.activeElement`
+  on the iframe), a note's block takes the frame down and shows the saved
+  input and the text parts of the saved result, as text only
+  (`McpAppDeclinedView`), with **Review and show** to recreate the frame,
+  which asks again. Otherwise the frame stays and a one-line note goes
+  under it.
   The panel may also read **its own server's resources** (`resources/read`,
   ext-apps `readServerResource`; the host declares `serverResources`):
   `POST /api/mcp-apps/read-resource { server, uri }`, bound to `server` by

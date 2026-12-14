@@ -19,6 +19,7 @@ import { getActiveProvider } from "../../lib/storage/registry";
 import { getSharedBlobUrl, sharedBlobHashOf } from "../../lib/storage/shared/blob-view-registry";
 import { getLatestMediaIndex } from "../../features/asset-browser/media-index";
 import { parsePanelHeight } from "../../features/mcp-apps/sandbox";
+import { savedResultText } from "../../features/mcp-apps/frame-decline";
 import { McpAppPanel, McpAppPanelNotice, type PanelUnavailable } from "../../features/mcp-apps/McpAppPanel";
 // BlockNote のブロック render は React ツリー外でも呼ばれ得るため、Context 不要の t を使う
 import { t, useLocaleSubscription } from "../../i18n";
@@ -118,6 +119,65 @@ export function McpAppBlockFallback({
       )}
       <McpAppPanelNotice reason={reason} server={server} />
     </>
+  );
+}
+
+/**
+ * 開いただけで、画面からの呼び出しを利用者が断ったとき（見るだけ）: 枠の代わりに、静止画・入力・保存した結果の文を出し、
+ * 実行しなかったことを一言で伝える。「確かめて表示する」で枠を開き直す（呼び出しはまた確かめる）。
+ * 結果は他人のノートから来うるので、文字として出すだけ（ストーリーからも使う）
+ */
+export function McpAppDeclinedView({
+  tool,
+  input,
+  result,
+  snapshotFileId,
+  snapshotUrlOverride,
+  onRetry,
+}: {
+  /** 断った道具の名前（見せる名前） */
+  tool: string;
+  input?: Record<string, unknown>;
+  result?: unknown;
+  snapshotFileId?: string;
+  snapshotUrlOverride?: string;
+  onRetry: () => void;
+}) {
+  const rows = summarizeInput(input);
+  const text = savedResultText(result);
+  return (
+    <div className="w-full rounded-md border border-border p-2 text-xs" data-test="mcpAppDeclinedView">
+      {snapshotFileId && (
+        <McpAppSnapshot fileId={snapshotFileId} alt={t("mcpApp.snapshotAlt", { tool })} urlOverride={snapshotUrlOverride} />
+      )}
+      {rows.length > 0 && (
+        <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+          {rows.map(([k, v]) => (
+            <div key={k} className="contents">
+              <dt className="text-muted-foreground font-mono">{k}</dt>
+              <dd className="text-foreground break-all">{v}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {text && (
+        <div className="mt-1.5">
+          <div className="text-muted-foreground">{t("mcpApp.savedResult")}</div>
+          <div className="mt-0.5 max-h-40 overflow-y-auto whitespace-pre-wrap break-words rounded bg-muted p-1.5 text-foreground">{text}</div>
+        </div>
+      )}
+      <div className="mt-2 flex items-center gap-2 text-muted-foreground" role="status">
+        <span className="min-w-0 break-words">{t("mcpApp.declinedSaved", { tool })}</span>
+        <button
+          type="button"
+          className="shrink-0 rounded border border-border px-2 py-0.5 text-foreground hover:bg-muted"
+          onClick={onRetry}
+          data-test="mcpAppDeclinedShow"
+        >
+          {t("mcpApp.declinedShow")}
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -281,6 +341,16 @@ export function McpAppBlockView({
               reason={reason}
               input={panel.input}
               snapshotFileId={snapshotFileId || undefined}
+            />
+          )}
+          renderDeclined={({ tool, retry }) => (
+            // 開いただけで断ったときは、保存した入力と結果で見せる（赤いエラーの画面にしない）
+            <McpAppDeclinedView
+              tool={tool}
+              input={panel.input}
+              result={panel.result}
+              snapshotFileId={snapshotFileId || undefined}
+              onRetry={retry}
             />
           )}
         />
