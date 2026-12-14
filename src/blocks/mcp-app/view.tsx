@@ -13,7 +13,7 @@
 // 設定の状態と「入力を変える」は自分のノートだけ（McpAppAutoLoadContext が false の他人のノートは読むだけ）。
 
 import { createReactBlockSpec } from "@blocknote/react";
-import { useContext, useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { SlidersHorizontal } from "lucide-react";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { getSharedBlobUrl, sharedBlobHashOf } from "../../lib/storage/shared/blob-view-registry";
@@ -23,7 +23,8 @@ import { McpAppPanel, McpAppPanelNotice, type PanelUnavailable } from "../../fea
 // BlockNote のブロック render は React ツリー外でも呼ばれ得るため、Context 不要の t を使う
 import { t, useLocaleSubscription } from "../../i18n";
 import { callMcpAppTool, fetchMcpAppTools, fillMcpAppArgs } from "../../features/ai-assistant/api";
-import { getDefaultLLMModel, getEnabledMcpServers, getSelectedModel, isAgentConfigured } from "../../features/settings/store";
+import { getDefaultLLMModel, getEnabledMcpServers, getMcpServers, getSelectedModel, isAgentConfigured } from "../../features/settings/store";
+import { serverHintOf } from "../../features/mcp-apps/server-identity";
 import { isTauri } from "../../lib/platform";
 import { parseAiFill, stringifyAiFill, type McpAppAiFill } from "../../lib/mcp-app-fill";
 import { blockPropsToPanel, buildMcpAppBlockProps, savePanelHeight, summarizeInput } from "./panel-props";
@@ -38,6 +39,7 @@ import { CAPTION_ICON_BUTTON, CUSTOM_BLOCK_FRAME, CustomBlockCaption, McpAppBloc
 import { CustomBlockSetupTiles } from "./setup-tiles";
 import { useMcpAppDraft } from "./draft";
 import { CustomBlockDraftView } from "./draft-view";
+import { McpAppServerChooser, McpAppServerOpenedAs, usePanelServer } from "./server-choice";
 
 // ストーリー・既存の呼び出し元向けに、分けた部品もここから出す
 export { McpAppBlockGate, McpAppExtractButton };
@@ -91,6 +93,7 @@ export function McpAppBlockFallback({
   input,
   snapshotFileId,
   snapshotUrlOverride,
+  notice,
 }: {
   server: string;
   tool: string;
@@ -99,6 +102,8 @@ export function McpAppBlockFallback({
   input?: Record<string, unknown>;
   snapshotFileId?: string;
   snapshotUrlOverride?: string;
+  /** 理由 1 行の代わりに出すもの（接続が見つからないときの選び欄など） */
+  notice?: ReactNode;
 }) {
   const rows = summarizeInput(input);
   return (
@@ -116,7 +121,7 @@ export function McpAppBlockFallback({
           ))}
         </dl>
       )}
-      <McpAppPanelNotice reason={reason} server={server} />
+      {notice ?? <McpAppPanelNotice reason={reason} server={server} />}
     </>
   );
 }
@@ -188,11 +193,30 @@ export function McpAppBlockView({
   const canSetup = autoLoad && !!editor && !!blockId && editor.isEditable !== false;
   // AI の下書き（保存しない。ある間は今の中身の代わりに下書きを出す。編集できないときは出さない）
   const draft = useMcpAppDraft(editor, blockId);
+  const isHtml = props.source === "html" && typeof props.htmlFileId === "string" && props.htmlFileId !== "";
+  // どの接続で描くか（名前が一致 → 手掛かりが一意に一致 → 利用者が選ぶ）。選んだ接続はこの表示の間だけ覚え、
+  // 自分のノートではブロックにも書き戻す。
+  // 自動で決まらないときも、まず保存した名前のまま試す（サーバー側だけが知る接続 = レジストリ由来などがありうる）。
+  // それで画面を読めなかったときに、選び欄を出す
+  const { state: serverState, servers } = usePanelServer(panel?.server ?? "", props.serverHint, !!panel && !isHtml && !serverEmpty);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const chosenOk = chosen !== null && servers.some((s) => s.name === chosen);
+  const drawName: string | null = chosenOk
+    ? chosen
+    : serverState.kind === "name" || serverState.kind === "hint"
+      ? serverState.name
+      : serverState.kind === "pending"
+        ? null
+        : (panel?.server ?? null);
+  // 描く接続に差し替えたパネル（承認・道具の呼び出し・画面の取得はすべてこの名前の接続を通る）
+  const drawPanel = useMemo(
+    () => (panel && drawName ? (drawName === panel.server ? panel : { ...panel, server: drawName }) : null),
+    [panel, drawName],
+  );
   if (draft && canSetup) {
     return <CustomBlockDraftView editor={editor} blockId={blockId!} props={props} draft={draft} />;
   }
   // 自作の HTML（カスタムブロック）。素材の HTML を MCP アプリと同じ枠で描く（html-source.tsx）
-  const isHtml = props.source === "html" && typeof props.htmlFileId === "string" && props.htmlFileId !== "";
   if (isHtml) {
     return <HtmlBlockView props={props} editor={editor} blockId={blockId} canEdit={canSetup} />;
   }
@@ -209,10 +233,10 @@ export function McpAppBlockView({
     const setup = (
       <McpAppSetup
         deps={setupDeps ?? liveSetupDeps(editor)}
-        initial={panel ? { server: panel.server, tool: panel.tool, input: panel.input } : undefined}
+        initial={panel ? { server: drawName ?? panel.server, tool: panel.tool, input: panel.input } : undefined}
         onDone={async (next, extra) => {
-          // 静止画は素材に保存して id を持つ（保存先を持たないエディタでは静止画なしで残す）
-          const blockProps = await buildMcpAppBlockProps(next, getMcpAppUploadCallback(editor));
+          // 静止画は素材に保存して id を持つ（保存先を持たないエディタでは静止画なしで残す）。相手の手掛かりも残す
+          const blockProps = await buildMcpAppBlockProps(next, getMcpAppUploadCallback(editor), getMcpServers());
           if (!editor || !blockId) throw new Error("editor is not ready");
           // AI に埋めてもらわずに描き直したときは、前の記録を消す（記録は今の入力についてだけ）
           const aiFill = extra?.aiFill ? stringifyAiFill(extra.aiFill) : "";
@@ -248,10 +272,43 @@ export function McpAppBlockView({
   if (!autoLoad && !opened) {
     return <McpAppBlockGate server={panel.server} tool={panel.tool} input={panel.input} onOpen={() => setOpened(true)} />;
   }
+  // 手掛かりで探している間（名前が設定に無いときだけ。すぐ終わる）
+  if (!drawPanel) {
+    return (
+      <div className="w-full" contentEditable={false}>
+        <CustomBlockCaption kind="tool" name={panel.tool} label={panel.server} />
+        <div className={`${CUSTOM_BLOCK_FRAME} text-xs text-muted-foreground`}>{t("mcpApp.server.resolving")}</div>
+      </div>
+    );
+  }
+  // 保存した名前で読めなかったとき、理由の 1 行の代わりに「どの接続で開くか」を出す
+  const chooser =
+    serverState.kind === "choose" && !chosenOk ? (
+      <McpAppServerChooser
+        saved={panel.server}
+        candidates={serverState.candidates}
+        matched={serverState.matched}
+        persist={canSetup}
+        onChoose={(name) => {
+          setChosen(name);
+          if (!canSetup) return;
+          // 自分のノート: 選んだ接続の名前と手掛かりをブロックに残す（次からは名前で一致する）
+          void serverHintOf(getMcpServers().find((s) => s.name === name)).then((serverHint) => {
+            try {
+              editor.updateBlock(blockId!, { type: "mcpApp", props: { server: name, serverHint } });
+            } catch (err) {
+              console.warn("選んだ接続をブロックに残せませんでした:", err);
+            }
+          });
+        }}
+      />
+    ) : null;
+  const openedAs =
+    drawPanel.server !== panel.server ? (chosenOk && serverState.kind !== "hint" ? "chosen" : "hint") : null;
   const changeLabel = t("mcpApp.changeInput");
   return (
     <div className="w-full" contentEditable={false}>
-      <CustomBlockCaption kind="tool" name={panel.tool} label={panel.server}>
+      <CustomBlockCaption kind="tool" name={panel.tool} label={drawPanel.server}>
         {canSetup && <McpAppExtractButton props={props} tool={panel.tool} editor={editor} blockId={blockId!} />}
         {canSetup && (
           <button
@@ -267,20 +324,29 @@ export function McpAppBlockView({
         )}
       </CustomBlockCaption>
       <div className={CUSTOM_BLOCK_FRAME}>
+        {openedAs && (
+          <McpAppServerOpenedAs
+            saved={panel.server}
+            current={drawPanel.server}
+            how={openedAs}
+            onRechoose={openedAs === "chosen" ? () => setChosen(null) : undefined}
+          />
+        )}
         {aiFill && <McpAppAiFillNote fill={aiFill} />}
         <McpAppPanel
           fill
           savedHeight={parsePanelHeight(props.panelHeight)}
           onHeightChange={savePanelHeight(editor, blockId)}
-          panel={panel}
+          panel={drawPanel}
           renderUnavailable={(reason) => (
             // 静止画が無くても入力は添える（サーバーが無くても、何を描いたブロックかが読める）
             <McpAppBlockFallback
-              server={panel.server}
+              server={drawPanel.server}
               tool={panel.tool}
               reason={reason}
               input={panel.input}
               snapshotFileId={snapshotFileId || undefined}
+              notice={reason === "resource-failed" ? chooser : null}
             />
           )}
         />
@@ -315,6 +381,8 @@ export const McpAppBlock = createReactBlockSpec(
       htmlTables: { default: "" },
       /** 利用者が取っ手で決めたパネルの高さ（px の文字列。"" は画面に任せる） */
       panelHeight: { default: "" },
+      /** 相手のサーバーを見分ける手掛かり（"h1:" + SHA-256 の先頭 32 桁。URL・パッケージ名から作る。無ければ ""） */
+      serverHint: { default: "" },
     },
     content: "none" as const,
   },

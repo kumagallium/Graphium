@@ -18,6 +18,7 @@ import type { HtmlMaterialItem } from "./html-source";
 import { Save, SlidersHorizontal } from "lucide-react";
 import { setMcpAppAskAiCallback } from "./callbacks";
 import { McpAppAskRow, McpAppSetup, type McpAppSetupDeps } from "./setup";
+import { McpAppServerChooser, McpAppServerOpenedAs } from "./server-choice";
 
 /** 言語の切り替えに合わせて文言を引き直す（ストーリーで i18n の文言を渡すとき用） */
 function LocaleBound({ children }: { children: (tt: typeof t) => ReactNode }) {
@@ -65,6 +66,38 @@ type Story = StoryObj;
 /** 出せない + 静止画なし: 説明 1 行だけ */
 export const UnavailableWithoutSnapshot: Story = {
   render: () => <McpAppBlockFallback server="chart-server" tool="show_chart" reason="unsupported-platform" />,
+};
+
+/** 保存したときの接続が無い・同じ相手が 2 つ: どの接続で開くかを選ぶ（自分のノートでは選んだものが残る） */
+export const ChooseConnectionSeveral: Story = {
+  render: () => (
+    <McpAppBlockFallback
+      server="chart-server"
+      tool="show_chart"
+      reason="resource-failed"
+      input={{ q: "Bi2Te3" }}
+      notice={
+        <McpAppServerChooser saved="chart-server" candidates={["chart (lab)", "chart (home)", "pdf"]} matched={["chart (lab)", "chart (home)"]} persist onChoose={() => {}} />
+      }
+    />
+  ),
+};
+
+/** 手掛かりでも見分けられない・他人のノート: 有効な接続から選ぶ（この表示の間だけ） */
+export const ChooseConnectionShared: Story = {
+  render: () => (
+    <McpAppBlockFallback
+      server="chart-server"
+      tool="show_chart"
+      reason="resource-failed"
+      notice={<McpAppServerChooser saved="chart-server" candidates={["charts", "pdf"]} matched={[]} persist={false} onChoose={() => {}} />}
+    />
+  ),
+};
+
+/** 名前は違うが、手掛かりが 1 つに一致して開いたときの 1 行 */
+export const OpenedWithSameServer: Story = {
+  render: () => <McpAppServerOpenedAs saved="chart-server" current="charts" how="hint" />,
 };
 
 /** 出せない + 静止画あり: 残した静止画と説明 1 行 */

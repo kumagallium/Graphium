@@ -154,6 +154,18 @@ talks to LLM and embedding backends.
   characters). A block in someone else's note (shared folder,
   `McpAppAutoLoadContext` false) shows neither the setup state, "Change input" nor
   the button to add the result.
+  **Which connection draws it** (`blocks/mcp-app/server-choice.tsx`,
+  `features/mcp-apps/server-identity.ts`). The block finds its server by name, and also keeps
+  `serverHint`, a hash of what the connection points to (URL or package; DATA_MODEL.md §2.8).
+  If no enabled connection has the name, the only enabled connection with the same hint is used
+  automatically (shown in one line; the note is not rewritten). With no unique match, the block
+  first tries the saved name (the background service may know registry servers the settings do
+  not) and, if the panel cannot be read, shows "Which connection should open it?". The user's
+  choice is written back (`server`, `serverHint`) only in their own editable note; in someone
+  else's note it lasts for the view. A shared note therefore cannot point a panel at another of
+  the user's connections by itself: an automatic switch needs the name, or a hint that matches one
+  connection only, and the switched panel goes through the same `panelToolApproval` /
+  confirmation flow under the chosen connection's settings (§6.1).
   A build that does not know the type strips it on load, as with any unregistered
   block.
   **Your own HTML (custom block).** The setup state is a row of tiles ("Ask AI to make one",
