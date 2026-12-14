@@ -79,6 +79,7 @@ describe("個人テンプレートの記録の版", () => {
       "mcpApp.htmlSha256": { type: "mcpApp", props: { htmlSha256: "h" } },
       "mcpApp.aiFill": { type: "mcpApp", props: { aiFill: "{}" } },
       "mcpApp.htmlTables": { type: "mcpApp", props: { htmlTables: "[]" } },
+      "mcpApp.openGate": { type: "mcpApp", props: { openGate: "ai" } },
       "block.python": { type: "python", props: {} },
       "python.output": { type: "python", props: { output: "{}" } },
       "block.pageBreak": { type: "pageBreak", props: {} },

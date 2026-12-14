@@ -7787,7 +7787,10 @@ a block in someone else's shared note gets — because the assistant may have
 been steered by injected text and an auto-loaded panel would connect to a
 registered server and hand the server's own UI attacker-chosen input and
 result. Pressing it clears the mark in an editable note; redrawing the block
-from its own settings clears it too. After that, drawing is unchanged: the
+from its own settings clears it too. A note with the mark is document version 9
+(DATA_MODEL.md §8), so a build that does not know it opens the note read-only
+rather than erasing the mark on save (such a build still loads the panel). After
+that, drawing is unchanged: the
 block connects only to a server of
 that name the person registered and enabled, the sidecar reads only the
 `ui://` resource that tool declares (a forged `resourceUri` reads nothing

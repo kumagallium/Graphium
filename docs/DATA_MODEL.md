@@ -344,14 +344,15 @@ load time.
 | **6** | Procedures become `step` blocks. Each `procedure`-labelled heading is converted into a `step` block that **keeps the heading's id** and takes the heading's scope (following blocks up to the next same-or-higher heading, recursively for nested procedures) as its children — so `activity_<id>`, `informed_by` links and block anchors all survive and the generated graph is unchanged. `plan` / `result` labels are stripped (phase was withdrawn; pre-v6 graphs may contain `_plan` nodes that no longer regenerate). Free-form tags are left as inert data. |
 | **7** | Same shape as 6; no migration. Written only for a note that contains something added after v0.195.0 (the release that brought the version gate), so that builds from v0.195.0 on open it read-only instead of dropping it. See §8, "Version 7". |
 | **8** | Same shape as 7; no migration. Written only for a note that contains something added in v0.219.0 (the `output` of a `python` block). Builds from v0.214.0 to v0.218.x know version 7 but not this, so they open a version 8 note read-only. See §8, "Version 8". |
+| **9** | Same shape as 8; no migration. Written only for a note that has an `mcpApp` block an outside assistant placed through MCP and the person has not opened yet (`openGate: "ai"`). Builds from v0.219.0 to v0.220.x know version 8 but not this, so they open a version 9 note read-only. See §8, "Version 9". |
 
 A note created by deriving a whole note (or a saved version) copies the
 source's content as it is, so it also inherits the source's `version` (1 if the
 source has none) instead of a fixed number. The next load then applies exactly
 the migration steps the copied shape needs.
 
-Loaders accept any prior version and migrate forward. Saving writes 6, 7 or 8
-when the note contains one of the things listed in §8, "Version 7" or "Version 8" (the highest one found); the number
+Loaders accept any prior version and migrate forward. Saving writes 6, 7, 8 or 9
+when the note contains one of the things listed in §8, "Version 7", "Version 8" or "Version 9" (the highest one found); the number
 is worked out from the content on every save, so removing those things takes
 the note back to 6. The one exception: a `version` above the newest the
 build can write (`MAX_DOCUMENT_VERSION`) is kept as it is, so that a newer build does not take the note
@@ -2392,8 +2393,9 @@ It is cleared when the block's server or tool changes (not when only the input c
 `openGate` (optional) is `"ai"` on blocks the MCP server wrote for an outside assistant
 (`src/mcp/app-panel-blocks.ts`). Such a block is not loaded until the person opens it, even in their
 own note; pressing **Open the panel** in an editable note, or redrawing the block from its settings,
-sets it back to `""`. Like `panelHeight` it is not a document-level feature: an app from before it
-ignores the prop and loads the panel as it would any panel in the person's own note.
+sets it back to `""`. Unlike `panelHeight` it is a document-level feature: a note with the mark is version 9
+(§8, "Version 9"), so builds that do not know it open the note read-only instead of erasing the mark on save. Such a
+build still loads the panel when the note is opened (it does not know the gate).
 
 `htmlTables` (optional) holds only the ids of the table blocks (`table` / `dataTable`) the user picked
 in the block's header, never their contents; the contents are read from the note each time and handed
@@ -6441,7 +6443,7 @@ reminder. Each entry of that table carries its `level`; the note's number is the
 Version 8 is the same idea one step later. Builds from v0.214.0 to v0.218.x know
 the `python` block and version 7, so a note with a kept run result written as 7 would open for editing
 there and lose the result on save. A note that contains the following is therefore written as 8
-(`level: 8` in `src/lib/document-required-level.ts`; `MAX_DOCUMENT_VERSION` is 8) and those builds open it read-only:
+(`level: 8` in `src/lib/document-required-level.ts`) and those builds open it read-only:
 
 | Added in | What makes a note version 8 | What an older build would lose |
 |---|---|---|
@@ -6449,6 +6451,21 @@ there and lose the result on save. A note that contains the following is therefo
 
 Removing the last of these takes the note back to 7 (if it still has a `python` block or another version 7 form) or 6.
 The rest of the rules in "Version 7" apply unchanged (personal templates use record version 2 for both).
+
+### Version 9
+
+Builds from v0.219.0 to v0.220.x know version 8 but not the `openGate` prop of an `mcpApp` block (§2.8). Such a
+build would drop it on save, and the panel an outside assistant placed would then load as soon as the note is
+opened, in every build. A note that contains the following is therefore written as 9 (`level: 9`;
+`MAX_DOCUMENT_VERSION` is 9) and those builds open it read-only:
+
+| Added in | What makes a note version 9 | What an older build would lose |
+|---|---|---|
+| the release after v0.220.0 | an `mcpApp` block with a non-empty `openGate` | the mark that keeps a panel placed by an outside assistant from loading until it is opened |
+
+The mark is cleared when the person opens the panel, so the note goes back to a lower version on the next save.
+A read-only older build still draws the panel as it draws any panel in the person's own note: the version only keeps
+the mark from being erased, it cannot make an older build show the gate.
 
 ### Blocks a build does not know
 
