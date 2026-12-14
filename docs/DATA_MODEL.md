@@ -2366,6 +2366,7 @@ type McpAppProps = {
   htmlTables?: string;     // JSON string {"v":1,"noteId","sha","ids":[blockId,…]}: the tables of the same note passed to the HTML, at most 3; "" (default) passes nothing
   panelHeight?: string;    // the panel's height in px as set by dragging the handle under the frame ("120"–"2400"); "" (default) lets the panel decide
   aiFill?: string;         // JSON string of the "Ask AI" record; "" (default) when the input was not filled by AI
+  openGate?: string;       // "ai": placed by an outside assistant through MCP (create_note / propose_note_revision); not loaded until the person presses "Open the panel". "" (default) otherwise
 };
 
 // aiFill, parsed (src/lib/mcp-app-fill.ts)
@@ -2387,6 +2388,12 @@ how the panel is drawn.
 `panelHeight` (optional) is deliberately not a document-level (version 7/8) feature: an older app that drops it only
 loses the user's chosen height (the panel decides again), never content, so it must not make a note read-only for older apps.
 It is cleared when the block's server or tool changes (not when only the input changes).
+
+`openGate` (optional) is `"ai"` on blocks the MCP server wrote for an outside assistant
+(`src/mcp/app-panel-blocks.ts`). Such a block is not loaded until the person opens it, even in their
+own note; pressing **Open the panel** in an editable note, or redrawing the block from its settings,
+sets it back to `""`. Like `panelHeight` it is not a document-level feature: an app from before it
+ignores the prop and loads the panel as it would any panel in the person's own note.
 
 `htmlTables` (optional) holds only the ids of the table blocks (`table` / `dataTable`) the user picked
 in the block's header, never their contents; the contents are read from the note each time and handed

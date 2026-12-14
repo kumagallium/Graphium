@@ -1922,6 +1922,7 @@ export const ko: Record<string, string> = {
   "mcpApp.keptToast": "패널을 새 노트에 남겼습니다",
   "mcpApp.keptToastOpen": "열기",
   "mcpApp.gateNote": "공유 폴더의 노트에 있는 화면이라 열기 전에는 불러오지 않습니다.",
+  "mcpApp.gateNoteAi": "외부 AI가 놓은 화면이라 열기 전에는 불러오지 않습니다. 열면 설정에서 연결한 서버에 접속합니다.",
   "mcpApp.gateOpen": "화면 열기",
   "mcpApp.changeInput": "입력 바꾸기",
   "mcpApp.result.key": "항목",

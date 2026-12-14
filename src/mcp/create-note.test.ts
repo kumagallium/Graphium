@@ -29,6 +29,42 @@ describe("create-note", () => {
     });
   });
 
+  describe("panels（MCP Apps のパネル）", () => {
+    const panel = {
+      server: "chempane",
+      tool: "show_molecule",
+      resourceUri: "ui://chempane/viewer.html",
+      input: { smiles: "CCO" },
+      result: { content: [{ type: "text", text: "ethanol" }] },
+    };
+
+    it("本文の印の位置にパネルが入り、印の無いものは References の前に入る", () => {
+      mkdirSync(join(dir, "notes"), { recursive: true });
+      writeFileSync(join(dir, "notes", "ref.json"), JSON.stringify({ title: "参考", pages: [] }));
+      const result = createNote(
+        {
+          title: "エタノールの構造",
+          body: "## 分子\n\n見たもの。\n\n<!-- panel:0 -->\n\n## 考え\n\n結び。",
+          panels: [panel, { ...panel, tool: "show_spectrum" }],
+          citations: [{ id: "ref" }],
+        },
+        dir,
+      );
+      const saved = JSON.parse(readFileSync(result.filePath, "utf8"));
+      const blocks = saved.pages[0].blocks;
+      expect(blocks.map((b: any) => b.type)).toEqual(["heading", "paragraph", "mcpApp", "heading", "paragraph", "mcpApp", "heading", "bulletListItem"]);
+      expect(blocks[2].props).toMatchObject({ server: "chempane", tool: "show_molecule", input: '{"smiles":"CCO"}' });
+      expect(blocks[5].props.tool).toBe("show_spectrum");
+    });
+
+    it("アプリの検査を通らないパネルは、ノートを作らずに断る", () => {
+      expect(() =>
+        createNote({ title: "x", body: "本文", panels: [{ ...panel, resourceUri: "https://evil.example/" }] }, dir),
+      ).toThrow(/ui:\/\//);
+      expect(() => createNote({ title: "x", body: "<!-- panel:3 -->", panels: [panel] }, dir)).toThrow(/panel:3/);
+    });
+  });
+
   describe("folder", () => {
     it("指定したフォルダが noteContexts に入る（空白と末尾の / は揃える）", () => {
       const result = createNote({ title: "決めたこと", body: "本文", folder: " AI 会話 / Graphium/" }, dir);
