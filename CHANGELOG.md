@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.220.1](https://github.com/kumagallium/Graphium/compare/v0.220.0...v0.220.1) - 2026-12-14
+
+- [docs] Add the v0.220.0 milestone to the roadmap by @kumagallium in https://github.com/kumagallium/Graphium/pull/2303
+- [fix] Accept data: and blob: in a panel's declared resource domains without a warning by @kumagallium in https://github.com/kumagallium/Graphium/pull/2305
+- [fix] Open a kept MCP panel with the same server when the connection's name differs by @kumagallium in https://github.com/kumagallium/Graphium/pull/2307
+- [feat] Let an outside assistant place MCP Apps panels in a note through MCP by @kumagallium in https://github.com/kumagallium/Graphium/pull/2306
+- [fix] Stop re-asking after declining a panel call, and show the saved content instead of an error by @kumagallium in https://github.com/kumagallium/Graphium/pull/2308
+
 ## [v0.220.0](https://github.com/kumagallium/Graphium/compare/v0.219.2...v0.220.0) - 2026-12-13
 
 - [fix] Wait for the backend before drawing panels after launch by @kumagallium in https://github.com/kumagallium/Graphium/pull/2301
