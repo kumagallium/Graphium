@@ -135,6 +135,7 @@ To use one, register an MCP server that has panels in Settings → **AI**, under
 - Panels also open in the **Windows desktop app** (through v0.201.x, a one-line note appeared instead)
 - In the **web version** (Graphium in a browser), panels do not show, because there is no background service to connect to MCP servers
 - If you see "Couldn't load the panel", check in Settings that the server is turned on
+- If a panel kept in a note was saved under a connection name you don't have, the block asks which connection to open it with. See [When the connection has a different name](/notes-and-editor#panel-connection-name)
 :::
 
 ::: details How far a panel can reach

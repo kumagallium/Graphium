@@ -2366,6 +2366,7 @@ type McpAppProps = {
   htmlTables?: string;     // JSON string {"v":1,"noteId","sha","ids":[blockId,…]}: the tables of the same note passed to the HTML, at most 3; "" (default) passes nothing
   panelHeight?: string;    // the panel's height in px as set by dragging the handle under the frame ("120"–"2400"); "" (default) lets the panel decide
   aiFill?: string;         // JSON string of the "Ask AI" record; "" (default) when the input was not filled by AI
+  serverHint?: string;     // fingerprint of what the connection points to: "h1:" + the first 32 hex digits of SHA-256 of its identity key; "" (default) when none
 };
 
 // aiFill, parsed (src/lib/mcp-app-fill.ts)
@@ -2383,6 +2384,24 @@ type McpAppAiFill = {
 nested more than 8 levels deep; the
 record is shown only as one line of text under the panel's header and never changes
 how the panel is drawn.
+
+`serverHint` (optional) lets a block find its server when the connection's name differs (renamed, another
+device, someone else's note). It is computed by `serverHintOf` (`src/features/mcp-apps/server-identity.ts`)
+from an identity key: for HTTP/SSE `url:<scheme>//<host[:port]><path>` (no credentials, query, fragment or
+trailing `/`); for stdio, when the command is a package runner (`npx` / `pnpx` / `bunx` / `uvx`, or `pnpm dlx` /
+`npm exec` / `yarn dlx` / `bun x` / `pipx run`), `pkg`, the package name (version stripped) and every argument after
+it; otherwise `cmd`, the command's file name and every argument (parts joined with NUL). Environment variables,
+headers, API keys and the working folder never enter the key. Only the hash is stored, so a shared note does not
+carry the address or path as text; the hash has no salt (it must match across devices), so a guessable value
+(a public package, a localhost URL) can be checked against it. The block draws with the connection whose name
+equals `server`; failing that, in the user's own note, with the only enabled connection whose hint equals
+`serverHint`. In someone else's note, or when the matching connection skips confirmation (`skipApproval` or
+`approvalFreeTools`), a hint match never opens a connection by itself: it only marks that connection in the
+choice. With several connections of one name only the first counts, as on the server. Otherwise it first
+tries the saved name (the background service may know servers the settings do not, e.g. from a registry) and,
+if the panel cannot be read, asks the user to choose. Only an explicit choice in the user's own, editable note
+rewrites `server` and `serverHint`; an automatic match never writes. Blocks written before it have `""` and
+behave as before. Writers that place an `mcpApp` block should fill it.
 
 `panelHeight` (optional) is deliberately not a document-level (version 7/8) feature: an older app that drops it only
 loses the user's chosen height (the panel decides again), never content, so it must not make a note read-only for older apps.
