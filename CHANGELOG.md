@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.220.3](https://github.com/kumagallium/Graphium/compare/v0.220.2...v0.220.3) - 2026-12-15
+
+- [fix] Show block handles in a side peek opened over a list by @kumagallium in https://github.com/kumagallium/Graphium/pull/2315
+- [chore] Count the Node.js dependencies of the server core in CI by @kumagallium in https://github.com/kumagallium/Graphium/pull/2314
+
 ## [v0.220.2](https://github.com/kumagallium/Graphium/compare/v0.220.1...v0.220.2) - 2026-12-14
 
 - [docs] Add v0.220.1 badges and the roadmap milestone for panels placed by assistants by @kumagallium in https://github.com/kumagallium/Graphium/pull/2309
