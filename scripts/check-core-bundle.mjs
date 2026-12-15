@@ -10,6 +10,7 @@
  * 結果を scripts/core-bundle/baseline.json と比べる。
  *   - 一覧に無いものが増えた → 失敗（中核に Node.js への依存が新しく入った）
  *   - 一覧から減った         → 失敗（baseline を --update で更新して、減った分を確定させる）
+ * 土台の口（src/server/host）に寄せた依存は数えない: host/node.ts を host/memory.ts に差し替えて束ねる。
  * 一覧を空にするのが目標。空になれば、中核は Node.js のプロセス無しで束ねられる。
  *
  * 使い方:
@@ -26,6 +27,8 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const entry = join(root, "scripts", "core-bundle", "entry.ts");
 const baselinePath = join(root, "scripts", "core-bundle", "baseline.json");
 const update = process.argv.includes("--update");
+const hostIndex = join(root, "src", "server", "host", "index.ts");
+const hostMemory = join(root, "src", "server", "host", "memory.ts");
 
 const builtins = new Set(builtinModules.flatMap((m) => [m, `node:${m}`]));
 // node:sqlite のように、接頭辞付きでしか存在しない組み込みもある
@@ -53,6 +56,11 @@ const result = await build({
     {
       name: "record-node-builtins",
       setup(b) {
+        // 土台の口（src/server/host）は、Node.js の実装をメモリの実装に差し替えて束ねる。
+        // Node.js が無い場所へ束ねるときと同じ差し替え（host/index.ts を参照）
+        b.onResolve({ filter: /^\.\/node\.js$/ }, (args) =>
+          resolve(args.importer) === hostIndex ? { path: hostMemory } : null,
+        );
         b.onResolve({ filter: /.*/ }, (args) => {
           if (!isBuiltin(args.path)) return null;
           const name = args.path.replace(/^node:/, "");

@@ -3,13 +3,6 @@
     "src/server/auth-token.ts": [
       "crypto"
     ],
-    "src/server/config/keychain.ts": [
-      "child_process"
-    ],
-    "src/server/config/models.ts": [
-      "fs",
-      "path"
-    ],
     "src/server/config/profiles.ts": [
       "fs",
       "path"
@@ -139,12 +132,6 @@
       "Buffer"
     ],
     "src/server/auth-token.ts": [
-      "process"
-    ],
-    "src/server/config/keychain.ts": [
-      "process"
-    ],
-    "src/server/config/models.ts": [
       "process"
     ],
     "src/server/config/profiles.ts": [

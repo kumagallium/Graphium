@@ -27,7 +27,8 @@ import {
 } from "node:fs";
 import { join, extname } from "node:path";
 import type { Context, Next } from "hono";
-import { getServerMode, writePrivateFileSync } from "../config/models.js";
+import { getServerMode } from "../config/models.js";
+import { writePrivateFileSync } from "../host/node.js";
 import { getAuthToken, isRequestAuthorized } from "../auth-token.js";
 import { isValidAppDataKey } from "../../lib/storage/app-data-key.js";
 import {
