@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.221.0](https://github.com/kumagallium/Graphium/compare/v0.220.8...v0.221.0) - 2026-12-15
+
+- [docs] Add the v0.220.8 version to the long title list evaluation by @kumagallium in https://github.com/kumagallium/Graphium/pull/2338
+- [feat] Let the Python block read the note's tables and write a column back by @kumagallium in https://github.com/kumagallium/Graphium/pull/2337
+
 ## [v0.220.8](https://github.com/kumagallium/Graphium/compare/v0.220.7...v0.220.8) - 2026-12-15
 
 - [fix] Shorten the knowledge title list in chat when the vault is large by @kumagallium in https://github.com/kumagallium/Graphium/pull/2334
