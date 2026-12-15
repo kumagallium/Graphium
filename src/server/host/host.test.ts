@@ -373,3 +373,62 @@ describe("外への通信の約束", () => {
   });
   // node の長く待つ fetch（上限で打ち切る・中断できる）は services/llm-fetch.test.ts が実際のサーバー相手に見る
 });
+
+describe("stdio の MCP サーバーの約束", () => {
+  it("memory: 子プロセスを起こせないので、使えないと分かる言葉で投げる", () => {
+    expect(() => createMemoryHost().mcpStdio.open({ command: "npx", args: [] })).toThrow(/not available on this device/);
+  });
+
+  it("node: 作業フォルダが使えないときは、子プロセスを起こす前に理由で投げる", () => {
+    expect(() => nodeHost.mcpStdio.open({ command: process.execPath, args: [], cwd: "relative/dir" })).toThrow(
+      /must be a full path/,
+    );
+    expect(() =>
+      nodeHost.mcpStdio.open({ command: process.execPath, args: [], cwd: "/graphium-no-such-dir-for-test" }),
+    ).toThrow(/was not found/);
+  });
+
+  it("node: 用意しただけでは子プロセスを起こさない。start で起き、env・cwd が渡り、stderr が届き、待たずに止められる", async () => {
+    const { mkdtempSync, realpathSync, rmSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), "graphium-stdio-")));
+    // 子は、渡された env・作業フォルダ・PATH の有無を stderr に 1 行で書いて、そのまま居座る
+    const script =
+      'process.stderr.write(JSON.stringify({ v: process.env.GRAPHIUM_STDIO_TEST, cwd: process.cwd(), path: Boolean(process.env.PATH) }) + "\\n"); setInterval(() => {}, 1000)';
+    const child = nodeHost.mcpStdio.open({
+      command: process.execPath,
+      args: ["-e", script],
+      env: { GRAPHIUM_STDIO_TEST: "yes" },
+      cwd: dir,
+    });
+    const pidOf = () => (child.transport as unknown as { pid: number | null }).pid;
+    let said = "";
+    child.onStderr((text) => {
+      said += text;
+    });
+    try {
+      // 用意しただけでは起きていない
+      expect(pidOf()).toBeNull();
+      await child.transport.start();
+      const pid = pidOf();
+      expect(typeof pid).toBe("number");
+      // stderr の 1 行が届くまで待つ
+      const deadline = Date.now() + 5000;
+      while (!said.includes("\n") && Date.now() < deadline) await new Promise((r) => setTimeout(r, 20));
+      expect(JSON.parse(said.trim().split("\n")[0])).toEqual({ v: "yes", cwd: dir, path: true });
+      // 握手の前（子は答えない）でも、待たずに止まる
+      const startedAt = Date.now();
+      await child.closeWithoutGrace();
+      expect(Date.now() - startedAt).toBeLessThan(1500);
+      // 止まった子の stderr は閉じているので、待ちはすぐ返る
+      const waitedAt = Date.now();
+      await child.waitForStderrEnd(3000);
+      expect(Date.now() - waitedAt).toBeLessThan(1500);
+      expect(() => process.kill(pid!, 0)).toThrow();
+    } finally {
+      await child.closeWithoutGrace().catch(() => {});
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 15_000);
+});

@@ -26,25 +26,6 @@
       "fs",
       "path"
     ],
-    "src/server/services/mcp-runtimes.ts": [
-      "fs",
-      "os",
-      "path"
-    ],
-    "src/server/services/stdio-cwd.ts": [
-      "fs",
-      "os",
-      "path"
-    ],
-    "src/server/services/uv-location.ts": [
-      "fs",
-      "path"
-    ],
-    "src/server/services/uv-manager.ts": [
-      "child_process",
-      "fs",
-      "path"
-    ],
     "src/server/services/verified-download.ts": [
       "child_process",
       "crypto",
@@ -63,25 +44,10 @@
       "stream",
       "url"
     ],
-    "@modelcontextprotocol/sdk": [
-      "process",
-      "stream"
-    ],
-    "cross-spawn": [
-      "child_process",
-      "fs",
-      "path"
-    ],
-    "isexe": [
-      "fs"
-    ],
     "koffi": [
       "fs",
       "module",
       "util"
-    ],
-    "which": [
-      "path"
     ]
   },
   "nodeGlobals": {
@@ -126,28 +92,10 @@
     "src/server/services/mcp-discovery.ts": [
       "process"
     ],
-    "src/server/services/mcp-runtimes.ts": [
-      "process"
-    ],
-    "src/server/services/mcp.ts": [
-      "process"
-    ],
     "src/server/services/prov-ingester.ts": [
       "process"
     ],
     "src/server/services/registry.ts": [
-      "process"
-    ],
-    "src/server/services/stdio-child.ts": [
-      "process"
-    ],
-    "src/server/services/stdio-cwd.ts": [
-      "process"
-    ],
-    "src/server/services/uv-location.ts": [
-      "process"
-    ],
-    "src/server/services/uv-manager.ts": [
       "process"
     ],
     "src/server/services/verified-download.ts": [

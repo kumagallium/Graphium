@@ -7,13 +7,8 @@
 // サーバー id をキーにした永続プールでクライアントを使い回す。設定が変わると
 // 署名が変わり、自動で旧クライアントを閉じて張り直す。
 
-import { host } from "../host/index.js";
+import { host, type HostMcpStdioChild } from "../host/index.js";
 import { createMCPClient } from "@ai-sdk/mcp";
-import { getDefaultEnvironment } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { buildStdioEnv } from "./mcp-runtimes.js";
-import { remapManagedUvCommand } from "./uv-location.js";
-import { TrackedStdioTransport } from "./stdio-child.js";
-import { pinCommandForCwd, resolveStdioCwd } from "./stdio-cwd.js";
 import { schemaTakesUrl, stableStringify } from "../../lib/mcp-tool-guard.js";
 
 /** プールのキーになる接続情報。id で同一サーバーを識別する */
@@ -126,78 +121,42 @@ export function withStderrReason(err: unknown, stderrTail: string): Error {
   return new Error(`${redactQuery(base.message)}. The server's last output: ${said}`);
 }
 
-/** stderr が閉じるまで（長くても ms）待つ。子が落ちた直後は、最後の出力がまだ届いていないことがある */
-function waitForStreamEnd(stream: NodeJS.EventEmitter | null | undefined, ms: number): Promise<void> {
-  if (!stream) return Promise.resolve();
-  // すでに閉じていれば待たない
-  const s = stream as { readableEnded?: boolean; destroyed?: boolean };
-  if (s.readableEnded || s.destroyed) return Promise.resolve();
-  return new Promise((resolve) => {
-    const timer = setTimeout(resolve, ms);
-    const done = () => {
-      clearTimeout(timer);
-      resolve();
-    };
-    stream.once("end", done);
-    stream.once("close", done);
-  });
-}
-
 /** 起動中の接続。client が成立するのを待てて、closeNow でいつでも（成立前でも）止められる */
 type Connection = { client: Promise<MCPClient>; closeNow: () => void };
 
 /**
  * 1 サーバーへの接続を始める。
  *
- * stdio の transport は build の外で作って持っておく。時間切れのとき、握手に答えない子プロセスを
+ * stdio の子プロセスの用意は build の外でして持っておく。時間切れのとき、握手に答えない子プロセスを
  * ここから確実に止められるように（build の中に閉じ込めると、時間切れ後も子が残る）。
- * getDefaultEnvironment() は PATH 等の安全な既定環境を返す。npx / uvx を解決するために必須。
- * GUI アプリから起動した子プロセスの PATH は短いので、よくある置き場所（Homebrew・nvm・uv など）を
- * 後ろに足す（利用者が env で PATH を指定していればそれを優先）。
+ * 子プロセスの起こし方（PATH の補い・作業フォルダの確認・コマンドの読み替え）は土台の口の側にある
+ * （Node.js では services/mcp-stdio-node.ts）。
  *
  * 止められるのは起動した子だけ。子が自分で生んだプロセス（孫）は残ることがある（npx は合図を孫へ伝える）。
  */
 function startConnection(s: MCPServerInfo): Connection {
-  // 作業フォルダが使えないときは子プロセスを起動せず、その理由で失敗させる（「Connection closed」で終わらせない）
-  let cwdError: Error | undefined;
-  let cwd: string | undefined;
-  let command = "";
-  const stdioEnv = s.type === "stdio" ? buildStdioEnv(getDefaultEnvironment(), s.env) : {};
+  // 用意に失敗したとき（作業フォルダが使えない・この端末では stdio を動かせない）は子プロセスを起動せず、
+  // その理由で失敗させる（「Connection closed」で終わらせない）
+  let openError: Error | undefined;
+  let child: HostMcpStdioChild | undefined;
   if (s.type === "stdio") {
     try {
-      cwd = resolveStdioCwd(s.cwd);
-      // 登録内容に残った古い版の uv の絶対パスを、いま入っている版へ読み替える。
-      // Windows で作業フォルダがあるときは、名前だけのコマンドを PATH 上の絶対パスに固定する（フォルダの中の同名を動かさない）
-      command = pinCommandForCwd(remapManagedUvCommand(s.command), cwd, stdioEnv);
+      child = host.mcpStdio.open({ command: s.command, args: s.args, env: s.env, cwd: s.cwd });
     } catch (e) {
-      cwdError = e instanceof Error ? e : new Error(String(e));
+      openError = e instanceof Error ? e : new Error(String(e));
     }
   }
-  const stdioTransport =
-    s.type === "stdio" && !cwdError
-      ? new TrackedStdioTransport({
-          command,
-          args: s.args,
-          env: stdioEnv,
-          ...(cwd ? { cwd } : {}),
-          // stderr は受け取って、ログ（sidecar の stderr）へ流しつつ末尾を覚える。起動に失敗したときの理由に添える
-          stderr: "pipe",
-        })
-      : undefined;
   let stderrTail = "";
-  const stderrStream = stdioTransport?.stderr;
-  // ログへは pipe で流す（受け手が遅ければ子の側で待たせる。write を重ねてメモリを溜めない）
-  (stderrStream as NodeJS.ReadableStream | null | undefined)?.pipe(process.stderr, { end: false });
-  stderrStream?.on("data", (chunk: unknown) => {
-    stderrTail = (stderrTail + String(chunk)).slice(-STDERR_TAIL_CHARS);
+  child?.onStderr((text) => {
+    stderrTail = (stderrTail + text).slice(-STDERR_TAIL_CHARS);
   });
   const build = async (): Promise<MCPClient> => {
     if (s.type === "stdio") {
-      if (cwdError) throw cwdError;
+      if (openError) throw openError;
       try {
-        return await createMCPClient({ transport: stdioTransport!, capabilities: UI_CAPABILITIES });
+        return await createMCPClient({ transport: child!.transport, capabilities: UI_CAPABILITIES });
       } catch (err) {
-        await waitForStreamEnd(stderrStream, 300);
+        await child!.waitForStderrEnd(300);
         throw withStderrReason(err, stderrTail);
       }
     }
@@ -224,7 +183,7 @@ function startConnection(s: MCPServerInfo): Connection {
     client,
     closeNow: () => {
       // 握手の前なら、書きかけの仕事は無いので猶予を置かずに止める。成立後は SDK の手順（stdin を閉じて待つ）に従う
-      void (connected ? stdioTransport?.close() : stdioTransport?.closeWithoutGrace())?.catch(() => {});
+      void (connected ? child?.close() : child?.closeWithoutGrace())?.catch(() => {});
       client.then(closeClient, () => {});
     },
   };

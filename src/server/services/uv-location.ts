@@ -5,14 +5,14 @@
 
 import { existsSync, readdirSync } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
-import { getDataDir } from "../config/models.js";
+import { getNodeDataDir } from "../host/node-data-dir.js";
 
 /** 取得する uv の固定版（公式 GitHub Releases のタグは v を付けない） */
 export const UV_VERSION = "0.13.13";
 
 /** 取得物をまとめて置くルート: <dataDir>/tools/uv */
 export function managedUvRoot(): string {
-  return join(getDataDir(), "tools", "uv");
+  return join(getNodeDataDir(), "tools", "uv");
 }
 
 /** 版ごとのディレクトリ。uvx は隣の uv を呼ぶので、uv と uvx は必ずここに一緒に置く */

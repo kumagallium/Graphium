@@ -44,6 +44,12 @@ export function createMemoryHost(options: { secretsEnabled?: boolean } = {}): Ho
       resolveAddresses: async () => null,
       checksTargetsOnConnect: false,
     },
+    mcpStdio: {
+      // 子プロセスを起こせない。リモート（HTTP）の MCP サーバーは中核がそのまま使える
+      open: () => {
+        throw new Error("Local (stdio) MCP servers are not available on this device.");
+      },
+    },
   };
 }
 

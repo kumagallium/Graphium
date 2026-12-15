@@ -6863,7 +6863,12 @@ Registry APIs, not authentication for the Graphium server itself.
 - **stdio (local)** — the server spawns the configured `command`/`args`
   as a child process and speaks MCP over its stdio, the same model as
   Claude Desktop. Only works where the backend can spawn processes
-  (Tauri sidecar, Docker, dev) — not in a pure browser. An optional `cwd`
+  (Tauri sidecar, Docker, dev) — not in a pure browser. The spawn itself
+  sits behind the host port `host.mcpStdio.open`
+  (`src/server/host/types.ts`; the Node.js implementation is
+  `src/server/services/mcp-stdio-node.ts`), so `services/mcp.ts` imports no
+  child-process code; a host that cannot spawn fails that one server with
+  "not available on this device" and remote servers keep working. An optional `cwd`
   (the `mcpServers` working folder, e.g. for `uv run` inside a project) is
   stored, shown in the stdio confirmation, and passed to the spawn; a leading
   `~` is expanded, and a relative, missing or non-folder `cwd` fails before
@@ -8155,7 +8160,9 @@ server can fetch and sign in to it for users who have none
 
 A stdio MCP server that is a PyPI package runs through `uvx`. When none is
 installed, the connect flow can fetch one for the user
-(`services/uv-manager.ts`, routes under `/api/mcp/runtimes/uv/`):
+(`services/uv-manager.ts`, routes under `/api/mcp/runtimes/uv/` in
+`routes/mcp-local-runtimes.ts` — kept apart from `routes/mcp.ts` because they
+touch this computer's files and processes):
 
 - `GET /api/mcp/runtimes` returns `{ npx, uvx, uv }`; `uv` is the download
   state (`managed` path, `installable`, `installing`, `install` progress,
