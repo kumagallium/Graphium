@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.220.6](https://github.com/kumagallium/Graphium/compare/v0.220.5...v0.220.6) - 2026-12-15
+
+- [feat] Import a handwritten page as the note body (rename to Import handwriting) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2329
+
 ## [v0.220.5](https://github.com/kumagallium/Graphium/compare/v0.220.4...v0.220.5) - 2026-12-15
 
 - [docs] Lead with building steps in the Steps panel in the manual by @kumagallium in https://github.com/kumagallium/Graphium/pull/2323
