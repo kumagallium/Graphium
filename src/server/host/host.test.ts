@@ -324,3 +324,52 @@ describe("値を固定する（土台の口に乗せ替える前と同じ値の�
     }
   });
 });
+
+describe("外への通信の約束", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.doUnmock("node:dns/promises");
+  });
+
+  it("node: 名前を引いて全アドレスを返す。IP の字面はそのまま返る", async () => {
+    expect(await nodeHost.net.resolveAddresses("127.0.0.1", 3000)).toEqual(["127.0.0.1"]);
+    const local = await nodeHost.net.resolveAddresses("localhost", 3000);
+    expect(local).not.toBeNull();
+    expect(local!.some((a) => a === "127.0.0.1" || a === "::1")).toBe(true);
+  });
+
+  it("node: 引けない名前は投げる", async () => {
+    // .invalid は「引けない」と決められている名前（RFC 6761）
+    await expect(nodeHost.net.resolveAddresses("graphium-no-such-host.invalid", 3000)).rejects.toThrow();
+  });
+
+  it("node: 待っても返らなければ時間切れで投げる", async () => {
+    vi.resetModules();
+    vi.doMock("node:dns/promises", () => ({ lookup: () => new Promise(() => {}) }));
+    const { host: h } = await import("./node.js");
+    const startedAt = Date.now();
+    // IP の字面は、本物の名前解決ならすぐ返る。時間切れになるのは差し替えが効いているときだけ
+    await expect(h.net.resolveAddresses("127.0.0.1", 50)).rejects.toThrow("lookup timeout");
+    expect(Date.now() - startedAt).toBeLessThan(2000);
+  });
+
+  it("memory: 名前を引く手段が無いので null を返す。つなぐ側の確認も名乗らない", async () => {
+    expect(await createMemoryHost().net.resolveAddresses("example.com", 3000)).toBeNull();
+    expect(createMemoryHost().net.checksTargetsOnConnect).toBe(false);
+    expect(nodeHost.net.checksTargetsOnConnect).toBe(false);
+  });
+
+  it("memory: 長く待つ fetch は、呼ぶ時点の標準の fetch に同じ引数で渡す", async () => {
+    const longWait = createMemoryHost().net.createLongWaitFetch(1000);
+    const calls: unknown[][] = [];
+    vi.stubGlobal("fetch", async (...args: unknown[]) => {
+      calls.push(args);
+      return new Response("ok", { status: 201 });
+    });
+    const init = { method: "POST", body: "{}" };
+    const res = await longWait("https://example.com/v1", init);
+    expect(res.status).toBe(201);
+    expect(calls).toEqual([["https://example.com/v1", init]]);
+  });
+  // node の長く待つ fetch（上限で打ち切る・中断できる）は services/llm-fetch.test.ts が実際のサーバー相手に見る
+});

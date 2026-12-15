@@ -2,8 +2,10 @@
 // Node.js の組み込みモジュールに頼るコードは、中核ではなくここに置く。
 
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { lookup } from "node:dns/promises";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { Agent, fetch as undiciFetch } from "undici";
 import { deleteApiKey, getApiKey, isKeychainEnabled, setApiKey } from "../config/keychain.js";
 import type { Host } from "./types.js";
 
@@ -66,5 +68,35 @@ export const host: Host = {
     hmacSha256Hex: (key, text) => createHmac("sha256", key).update(text, "utf8").digest("hex"),
     secretEquals: (a, b) =>
       timingSafeEqual(createHash("sha256").update(a, "utf8").digest(), createHash("sha256").update(b, "utf8").digest()),
+  },
+  net: {
+    // 名前はここで引ける（resolveAddresses が null を返さない）。つなぐ側の確認はしていない
+    checksTargetsOnConnect: false,
+    // Node 標準の fetch（undici）は、応答ヘッダーを既定で 300 秒しか待たない。上限だけを延ばした Agent を
+    // この fetch に閉じ込める。グローバルの dispatcher は変えないので、ほかの通信の待ち時間は変わらない
+    createLongWaitFetch(timeoutMs) {
+      const agent = new Agent({ headersTimeout: timeoutMs, bodyTimeout: timeoutMs });
+      // undici の fetch と Node 標準の fetch は型の出どころが違うだけで、実体は同じ WHATWG fetch
+      return ((input: Parameters<typeof globalThis.fetch>[0], init?: RequestInit) =>
+        undiciFetch(input as Parameters<typeof undiciFetch>[0], {
+          ...(init as Parameters<typeof undiciFetch>[1]),
+          dispatcher: agent,
+        }) as unknown as Promise<Response>) as typeof globalThis.fetch;
+    },
+    async resolveAddresses(hostname, timeoutMs) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const result = await Promise.race([
+          lookup(hostname, { all: true }),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new Error("lookup timeout")), timeoutMs);
+            timer.unref();
+          }),
+        ]);
+        return result.map((r) => r.address);
+      } finally {
+        clearTimeout(timer);
+      }
+    },
   },
 };

@@ -37,6 +37,13 @@ export function createMemoryHost(options: { secretsEnabled?: boolean } = {}): Ho
       delete: (id) => void secrets.delete(id),
     },
     hashes: { sha256Hex, hmacSha256Hex, secretEquals: digestEquals },
+    net: {
+      // 待ち時間の上限は決められないので、標準の fetch をそのまま使う（呼ぶ時点の globalThis.fetch を読む）
+      createLongWaitFetch: () => ((input, init) => globalThis.fetch(input, init)) as typeof globalThis.fetch,
+      // 名前を引く手段が無く、つなぐ側の確認もしない。中核はホスト名の宛先を止める（types.ts の約束を参照）
+      resolveAddresses: async () => null,
+      checksTargetsOnConnect: false,
+    },
   };
 }
 
