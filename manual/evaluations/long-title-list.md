@@ -1,4 +1,4 @@
-# With thousands of knowledge pages, does shortening the title list change the AI's answers? <Badge type="info" text="Measured 2026-12-15" />
+# With thousands of knowledge pages, does shortening the title list change the AI's answers? <Badge type="info" text="Measured 2026-12-15 · v0.220.8" />
 
 **Question.** AI chat used to receive a list of the titles of every knowledge page on every turn. The list lets the AI see the whole vault and notice pages that search did not bring up. It has one line per page, so it grows as pages are added. What started this: with 4,466 knowledge pages, a message that only said "hello" took about 124,000 input tokens. For a model that accepts about 131,000 tokens, that is just short of failing to send. So I made the list keep only the titles closest to the question when it is long, and checked whether the answers change.
 
