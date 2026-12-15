@@ -7,6 +7,8 @@ The philosophy fits in two lines:
 - **Steps and labels are always optional.** A note without a single one is a perfectly good note — see [Notes & editor](/notes-and-editor) for everyday writing.
 - **The graph only shows what you chose to mark.** Nothing is inferred behind your back — every node traces back to something you marked.
 
+There are two ways to write it. Start with the flow diagram in the **Steps** panel on the right: add steps there, then fill in each step's table with what went in, the tools, the conditions, and what came out. The other way is to select part of the text you have already written and give it a label, which suits picking up a record you began as plain prose. Either way you get the same record (the same graph), and you can mix the two freely.
+
 ## Step blocks <Badge type="tip" text="Added in v0.23.0 (2026-07-28)" />
 
 A step block is the editor's only container: it holds the text, tables, and images that belong to one action, and each step becomes an *Activity* in the graph. Split steps by one piece of work you would repeat to reproduce the result (weigh, mix, bake). Inside a step you can write anything, including the purpose or what you noticed. Only what you label (what you used, amounts, conditions, results) goes into the graph; plain sentences stay in the note as reading. To keep an observation apart from the body, you can also attach a [memo](/materials-and-citations#block-anchored-memos) to the step. An empty step shows a faint one-line hint on how to write; it disappears once you start typing.
@@ -23,7 +25,135 @@ Insert one from the slash menu (**Step**, in the **Advanced** group). New steps 
 
 - The **Next step** chip, next to it in the header, jumps ahead: with no successor it creates one (**Create new**) pre-linked to the current step; with successors it opens a picker to link, unlink, or add.
 
-Chaining steps gives you the run order for free — that order becomes the arrows in the graph. Because a label needs a step to attach to, the labeling UI below only appears while your cursor is inside one. Outside of steps, Graphium stays a plain, quiet editor.
+Chaining steps gives you the run order for free — that order becomes the arrows in the graph. Because a label needs a step to attach to, the [labeling UI](#inline-labels) only appears while your cursor is inside one. Outside of steps, Graphium stays a plain, quiet editor.
+
+## The provenance graph panel
+
+Once a note has at least one step or label, a **Steps** tab appears in the right-hand panel. Open it and you'll see the provenance graph, which regenerates automatically about half a second after every edit — there is no "generate" button to press.
+
+In a Plan note (a note with **Treat as a plan** turned on; see [Folders](/notes-and-editor#folders)) <Badge type="tip" text="Added in v0.74.0 (2026-09-15)" />, the Steps tab carries two sub-tabs, **Steps** and **Operations**. Steps is the graph described below, for the plan note's own step blocks. Operations draws the plan's [Operation notes](/notes-and-editor#the-index-table) as steps, and as entities only what one operation has actually handed to another — an output no other operation uses, the plan's final product included, is left out. **Add operation** only adds a row to the table — name it, then click the row's node ("Create note") to actually create the operation note, the same way the table itself does. Clicking an existing operation node opens that note; drawing a connection between operations is done from inside the operation note's own steps, not from this view. The flow draws one band per table, named after the table's caption, so each table reads as a layer of the plan. <Badge type="tip" text="Added in v0.82.0 (2026-09-25)" /> <Badge type="tip" text="Added in v0.94.6 (2026-10-22)" /> Operation nodes can be dragged and the arrangement is kept, bands or not (see [Arranging graphs by hand](#arranging-graphs-by-hand)); a band is redrawn around the operations inside it, so it follows them as you move them.
+
+Selecting an operation node opens the plan note's **own table** in the panel below. The conditions listed on a node are that table's columns, so editing them in the panel and editing them in the note's table are the same thing (the selected operation's row is highlighted). Only the first column — the one holding the row-to-note link — is read-only: rewriting it would break the link and drop the row back to "not created". Images placed in a cell show up, and can be removed, exactly as they do in a step's tables.
+
+The Operations graph can also carry **Planned** connections <Badge type="tip" text="Added in v0.74.0 (2026-09-15)" />: a gray dotted line drawn from the plan's **Input from** column (see [Tables with a note per row](/notes-and-editor#the-index-table)), independent of whether any operation note actually references the other's output yet. Drag a port between two operation nodes — or from one of an operation's **outputs**, which is where the executed lines start — to write the source operation's row name into the target row's **Input from** cell (a plan is kept per operation, so which output you dragged from is not recorded); select a planned line and choose **Remove planned line** to clear it. When an actual cross-note reference matches a planned one, the line is drawn as **As planned** (solid green); an actual reference that has no matching plan is **Unplanned** (solid amber). These states are shown by the line's color and style alone — the legend in the graph's lower-left corner names them. A plan with no planned lines at all shows no marks.
+
+<Badge type="tip" text="Added in v0.94.6 (2026-10-22)" /> Select a line and choose **Name this line** to give it a name of your own — *Reaction*, *Product*, whatever that hand-off means in your work. A name belongs to the pair of operations, not to one kind of line: a name given to a planned line stays on it when an actual reference later turns it **As planned**. Names are saved in the plan note itself (never in the operation notes), and the names already used in the plan are offered as suggestions. **Remove name** clears it. Planned lines and line names are a planning aid, so they never appear in a note's own PROV-JSON-LD. They do appear when you export the plan itself (see [Exporting a plan](#plan-prov-export)): a planned line becomes a link between the two steps, and a line name is written on the hand-off between the notes.
+
+
+![The Operations flow of a plan note: green As planned lines, an amber Unplanned line and gray dotted Planned lines, some named (Flour, Levain, Dough, Shaped loaf), with the legend in the lower-left corner](/screenshots/plan-flow-planned_en.png)
+![A note with its provenance graph in the right panel](/screenshots/editor-with-graph_en.png)
+
+<Badge type="tip" text="Added in v0.84.0 (2026-09-30)" /> The right panel — Steps and every other tab — sizes itself to the window: about 30% of the window width, between 320 and 480 px, so the note body keeps its room on a small screen. Drag its left edge to change the width (double-click the edge to go back to the default); Graphium remembers the width you chose. It never takes more than what leaves the note body at least 360 px, and when the window is too narrow for that — or the width you saved is wide, or a side peek is already open — a note with steps does not open the panel by itself; open it from the icon rail when you want it. The panel itself never gets narrower than 300 px, even if that leaves the note body under 360 px; on a narrow window, collapse the sidebar (see [Keyboard shortcuts](/shortcuts)) and the body gets its room back. While the note body is narrower than 560 px, Graphium also tightens the margins inside it (the space on the left for the drag handles, and the strip on the right that holds label badges) so the text keeps as much width as possible; a badge in that strip then shows only its first character, and its full name appears on hover. And when the note body, a side peek and the right panel cannot all sit side by side, the side peek opens over the right edge of the window instead of squeezing the others. While it is open this way it also covers the right panel and the icon rail, so close the peek to switch tabs.
+
+When you open a note that has steps, the Steps panel opens on the right by itself. If you close it, Graphium remembers and stops opening it, and shows a short notice once; turn it back on under [Settings](/settings) → **Display & Language** → **Show steps in the side panel when a note has steps**. When the window is too narrow to open it, or after you close it, the Steps icon on the right edge shows how many steps the note has.
+
+What you're looking at:
+
+| Element | Meaning |
+|---|---|
+| Card with a blue band | A step (a PROV *Activity*). The card shows its name and how many parameters it has. When several steps share a name (parallel runs of one operation), the card also carries the parameters whose values differ between them. When its parameter table holds more than one row, the card shows a stage count instead (**3 stages**), and expanding it lists each one under a **Stage 1**, **Stage 2**, … heading |
+| Colored node | An entity — **Input** (green), **Tool** (amber), **Output** (terracotta) |
+| Panel below the graph | The selected step's tables — parameters, inputs, tools, outputs — editable here |
+| Green edge (`used`) | The step consumed this entity |
+| Terracotta edge (`wasGeneratedBy`) | This entity was produced by the step |
+| Dashed blue edge (`wasInformedBy`) | Order only: B came after A, but the note doesn't say which output was handed over |
+
+**Parameters** in the top right expands every node to show its parameters and attributes in full. Keep it collapsed to follow the shape of the graph, expand it when you want to compare conditions. The choice is remembered.
+
+The expand button (**Expand view**) opens the graph full-screen, still editable.
+
+**Repeated referents collapse into one node.** If step B's **Input** text matches step A's **Output** text (and B is linked to A as its next step), Graphium unifies them: "the powder A produced" and "the powder B used" become a single entity, and the chain reads continuously across steps. This is also what keeps branches straight when a step has several outputs going to different steps.
+
+### Editing from the graph <Badge type="tip" text="Added in v0.30.0 (2026-08-09)" /> {#editing-from-the-graph}
+
+The panel is a place to write, not just a picture to read. Everything you do here is written into the note — the graph holds no data of its own.
+
+- **Add step** — the button in the top-right adds a step block to the note.
+- **Select a step card** to rename it, jump to its text (**Go to text**), or delete it. A step with content asks for confirmation, telling you how many blocks go with it.
+- **Connect** by dragging the dot under a node onto a step — the entity becomes that step's input. Drop it on empty canvas instead and a new step is created to receive it. When an output and an input of a later step are the same thing but show as two nodes, drag the output onto the input with the same name: the two become one node and the steps are linked. Nothing is merged when the names differ, so match the names first. They are also kept apart when the two give different values for the same column (5 g made, 2 g used). Connecting two steps records order only (the dashed edge). Cycles are blocked.
+
+**The panel is the step's contents.** Selecting a node — the step or any of its entities — opens the same panel below the graph (to the right when full-screen): the step's tables, one card per table, in the note's label colors. Selecting an entity just highlights its row. Each card *is* the table in your note — editing here and editing the table in the note are the same act. While nothing is selected the panel folds away to give the graph the room; the divider between them can be dragged to taste (double-click resets it).
+
+| Section | Shape | To add |
+|---|---|---|
+| **Parameter** | one column per key, one row per **stage** | **Column** adds a key, **Add stage** adds a row |
+| **Input** / **Tool** / **Output** | one row per entity, one column per attribute | **Add Input** (or **Add Tool**, **Add Output**) adds an entity |
+
+A kind the step doesn't have yet still shows as a table — a dashed card with one empty row. Type into that first cell and the labeled table appears in the note with what you typed already in it (the key for a parameter table, the name for the others). Leave it alone and nothing is written, so a step never fills up with empty tables you didn't ask for.
+
+A parameter table's rows are **stages** <Badge type="tip" text="Added in v0.60.0 (2026-09-08)" />, and row order is stage order: leave it at one row and everything works exactly as before, but click **Add stage** to record a second set of conditions without leaving the step — a stirring step that ramps through three temperatures is one step with three stages, not three separate steps. The line to draw: split into separate **steps** when something is taken out of or put into the process between them (a sample pulled out for weighing, say); stay with **stages** when only the conditions change and the same material carries through.
+
+![A step card showing 3 stages, with the parameter table below it: numbered stage rows and the Add stage button](/screenshots/step-stages.png)
+
+**Entities you highlighted in a sentence** (see [Inline labels](#inline-labels)) keep working as they are, and appear right inside their kind's table as grayed rows — highlighted parameters as grayed columns. Renaming one edits the text in place. **Add to the table** (or clicking its grayed cells) takes it in for real. The sentence is left exactly as it was, highlight and all — adding only adds. Its bound attributes come along as columns (they are values, and keeping them in both places would count the same fact twice), and the grayed row disappears because the highlight and the new row are the same entity. Highlighting and tables are the same data seen two ways, so you can move over at your own pace.
+
+**The same tool used in several steps is one entity.** Write "mortar" as a tool in two steps and the graph draws one node with an edge to each — no duplicates. In the step whose table doesn't hold its row it shows grayed, labeled with where it lives (**In &lt;step&gt;**), and **Add to the table** gives this step its own row for it — still one entity in the graph, because same-named materials and tools merge.
+
+### Memos on connections <Badge type="tip" text="Added in v0.109.0 (2026-10-30)" /> {#memos-on-connections}
+
+A connection in the **Steps** graph, or in the **Operations** graph of a plan note, can carry memos — "let it dry for 12 hours before firing", "cool it before the hand-over". Click a line and a small window opens right away: read the memos on that connection, and write a new one right there. A line that has memos shows a sticky-note mark with the count; click the mark to open the same window. The line's own actions sit as small icons at the right of the window's title — name the line (or rename it, or remove the name) and delete the connection (**Remove planned line** on a planned line). Delete asks twice: the first click turns the icon into "Delete?", and a second click within a few seconds does it. A window opened on a screen that is read-only shows no icons. Lines that can't carry memos (see below) keep the small menu they always had.
+
+![The Steps graph with the step Mix dough, and the next step hidden behind the window, joined by a line that carries a sticky-note mark with 1, and the window opened from the line: the heading Mix dough to First rise, a box to write a memo, and one memo.](/screenshots/connection-memo.png)
+
+- **In the Steps graph, a memo belongs to the pair of steps**, not to one drawn line. The dashed order-only line between two steps, and the two lines through a material that one step made and the next one uses, are the same connection, so they share their memos. Lines for materials and tools that no step in the note made can't carry memos. If several steps use the same material, memo the line that goes into the step you mean.
+- **In the Operations graph, a memo belongs to the pair of operations.** A planned line and the actual hand-off between the same two operations share their memos. An operation that has no note yet (a row with no note) can carry memos too, and they stay on the line when you later create that row's note, rename the row or reorder the rows. Recreating the row (a different row) detaches them.
+- A memo on a connection is an ordinary memo of the note. It appears in the note's **Memos** tab with "from → to" where a block memo shows the ¶ mark, and in the memo list. The two names are the ones the steps had when you wrote the memo, so the memo stays readable if you rename them later.
+- If a step at one end is deleted, or a step is duplicated or pasted so that it becomes a different step, the memos of the old pair come off the line. They are no longer shown on the line, but they stay in the note's **Memos** tab and in the export (where the end is written as the name it had when the memo was written).
+- It is written out with the note's other memos when you [export PROV-JSON-LD](#exporting-prov-json-ld), with the two ends attached.
+- In a note that is archived or in the trash you can read these memos but not add new ones. The genealogy, the step list and shared notes draw the lines as before.
+- <Badge type="tip" text="Added in v0.194.0 (2026-12-05)" /> In the **Steps** panel, a step card that has one or more memos shows a mark with the count (**{n} memo(s) on this step**). Click it to read the memos in a small window, and to write one right there on a screen that can be written on. Memos from a photo of paper and memos attached from the block menu are counted together. The mark on a line is as before.
+
+  ![The Steps panel after adding: the Weigh, Knead, First rise, Preheat and Bake cards and three arrows carry memo marks with counts, and the small window for Bake lists 421 g and out at 17 min under a field to write a memo](/screenshots/paper-notes-step-memos.png)
+
+- <Badge type="tip" text="Added in v0.195.0 (2026-12-05)" /> In the **Operations** graph of a plan note, an operation's box shows a mark with the count when that operation's note has one or more memos (**{n} memo(s) on this operation**). Click it to read that note's memos in a small window, and to write one right there on a screen that can be written on (it becomes a memo of that note). A box for a row with no operation note does not show it.
+
+  ![The Operations tab after adding: the Knead, First rise and Bake boxes and two arrows carry memo marks with counts, and the small window for Bake lists out at 17 min under a field to write a memo. Preheat has no operation note, so its memo went to the plan table and its box has no mark](/screenshots/paper-notes-plan-memos.png)
+
+## Inline labels
+
+Instead of filling in the flow diagram's tables, you can mark a word right in the text. Select a span of text inside a step's body and a second row appears on the formatting toolbar with four label buttons. Each button carries its keyboard shortcut as a small keycap.
+
+| Label | What it marks | Shortcut |
+|---|---|---|
+| **Input** | Something the step consumed — a sample, a dataset, a reagent | `⌘⇧I` (`Ctrl+Shift+I` on Windows/Linux) |
+| **Tool** | The instrument or software used | `⌘⇧E` (`Ctrl+Shift+E`) |
+| **Parameter** | A setting or condition — temperature, duration, concentration | `⌘⇧P` (`Ctrl+Shift+P`) |
+| **Output** | What the step produced | `⌘⇧O` (`Ctrl+Shift+O`) |
+
+(The **Tool** shortcut uses E — think *equipment* — because `⌘⇧T` is taken by the browser.)
+
+![The selection toolbar's label row, with the keyboard shortcut for each label](/screenshots/label-shortcut-keycaps.png)
+
+A few rules about where inline labels work:
+
+- **Step body only.** Step titles name the activity itself, so they can't carry entity labels.
+- **Not inside table cells.** To bring a table into the graph, label the whole table instead (see below).
+- **Removing is always allowed**, even outside a step: select the highlighted text and click the same label button (or press its shortcut) again to toggle it off. You can also click the small label badge on a labeled block and choose **Remove label**.
+
+Clicking an existing highlight opens a **Link & merge** popover, where you can merge two highlights that refer to the same thing or change which entity a highlight binds to. Most of the time you won't need it — the defaults do the right thing.
+
+### Labeling a whole media block
+
+Images, videos, audio, files, and PDFs can carry a label as a whole block — "this photo *is* the output of this step." Click the media block to select it and the same four label buttons appear on its toolbar (without keycaps — the shortcuts apply to text selections only). The block becomes a single entity in the graph.
+
+## Context labels on tables and media
+
+The drag handle (⠿) menu offers a **Label** submenu for tables and media blocks — the same four labels, applied at block level:
+
+- On a **table**, the hint reads **Each row becomes a separate item**: every row becomes its own entity, which is why per-cell inline labels are unnecessary. The label shows as a small chip just above the table, aligned to its right edge — click it to change or remove it. <Badge type="tip" text="Added in v0.28.0 (2026-08-04)" />
+- On a **media block**, the hint reads **Whole block = one item** — equivalent to labeling it from the toolbar.
+
+![The Label submenu in the drag-handle menu](/screenshots/label-dropdown.png)
+
+As with inline labels, new context labels can only be applied inside a step; existing ones can be changed or removed anywhere. Clicking a label in the menu again removes it.
+
+::: info Legacy heading labels
+Older Graphium notes marked procedure steps by labeling headings with **Step**, **Plan**, or **Result**. Step blocks replaced that style, so there is no way to add these labels to a fresh heading — but headings that already carry one still show the **Label** submenu so you can change or remove them.
+:::
+
+### Renaming labels
+
+If "Input / Tool / Parameter / Output" doesn't match your field's vocabulary, rename them: [Settings](/settings) → **Display & Language**, then open the collapsed **Provenance label names** group. Your custom names appear everywhere (toolbar, graph legend, badges), the underlying PROV-DM role stays standard, and **Reset to defaults** brings the originals back.
 
 ## Inheriting from past steps <Badge type="tip" text="Added in v0.40.0 (2026-08-20)" /> {#inheriting-from-past-steps}
 
@@ -209,134 +339,6 @@ Writing on the Operations graph of a plan note was measured on samples we made. 
 The 2 notes of Claude Opus 5.5 were in a layout where another note sits just below the Preheat box: it put the note for the Preheat → Bake arrow on the Preheat operation. gemma-4-31B missed 6 notes (4 below the Preheat box, 2 in the top right margin). Notes on body lines and in margins went to their place in the body with all three models, and none was mistaken for writing on the diagram (apart from the margin notes gemma-4-31B missed).
 
 **The writing is a handwriting-style font, not measured with real handwriting. There are only two plans. What was measured is where the notes go; saving was checked with two photos.** Writing beside an operation's output box was not measured (the samples had no output boxes). The conditions and limits are in the [record of the measurement](/evaluations/paper-plan-graph-notes).
-
-## Inline labels
-
-Select a span of text inside a step's body and a second row appears on the formatting toolbar with four label buttons. Each button carries its keyboard shortcut as a small keycap.
-
-| Label | What it marks | Shortcut |
-|---|---|---|
-| **Input** | Something the step consumed — a sample, a dataset, a reagent | `⌘⇧I` (`Ctrl+Shift+I` on Windows/Linux) |
-| **Tool** | The instrument or software used | `⌘⇧E` (`Ctrl+Shift+E`) |
-| **Parameter** | A setting or condition — temperature, duration, concentration | `⌘⇧P` (`Ctrl+Shift+P`) |
-| **Output** | What the step produced | `⌘⇧O` (`Ctrl+Shift+O`) |
-
-(The **Tool** shortcut uses E — think *equipment* — because `⌘⇧T` is taken by the browser.)
-
-![The selection toolbar's label row, with the keyboard shortcut for each label](/screenshots/label-shortcut-keycaps.png)
-
-A few rules about where inline labels work:
-
-- **Step body only.** Step titles name the activity itself, so they can't carry entity labels.
-- **Not inside table cells.** To bring a table into the graph, label the whole table instead (see below).
-- **Removing is always allowed**, even outside a step: select the highlighted text and click the same label button (or press its shortcut) again to toggle it off. You can also click the small label badge on a labeled block and choose **Remove label**.
-
-Clicking an existing highlight opens a **Link & merge** popover, where you can merge two highlights that refer to the same thing or change which entity a highlight binds to. Most of the time you won't need it — the defaults do the right thing.
-
-### Labeling a whole media block
-
-Images, videos, audio, files, and PDFs can carry a label as a whole block — "this photo *is* the output of this step." Click the media block to select it and the same four label buttons appear on its toolbar (without keycaps — the shortcuts apply to text selections only). The block becomes a single entity in the graph.
-
-## Context labels on tables and media
-
-The drag handle (⠿) menu offers a **Label** submenu for tables and media blocks — the same four labels, applied at block level:
-
-- On a **table**, the hint reads **Each row becomes a separate item**: every row becomes its own entity, which is why per-cell inline labels are unnecessary. The label shows as a small chip just above the table, aligned to its right edge — click it to change or remove it. <Badge type="tip" text="Added in v0.28.0 (2026-08-04)" />
-- On a **media block**, the hint reads **Whole block = one item** — equivalent to labeling it from the toolbar.
-
-![The Label submenu in the drag-handle menu](/screenshots/label-dropdown.png)
-
-As with inline labels, new context labels can only be applied inside a step; existing ones can be changed or removed anywhere. Clicking a label in the menu again removes it.
-
-::: info Legacy heading labels
-Older Graphium notes marked procedure steps by labeling headings with **Step**, **Plan**, or **Result**. Step blocks replaced that style, so there is no way to add these labels to a fresh heading — but headings that already carry one still show the **Label** submenu so you can change or remove them.
-:::
-
-### Renaming labels
-
-If "Input / Tool / Parameter / Output" doesn't match your field's vocabulary, rename them: [Settings](/settings) → **Display & Language**, then open the collapsed **Provenance label names** group. Your custom names appear everywhere (toolbar, graph legend, badges), the underlying PROV-DM role stays standard, and **Reset to defaults** brings the originals back.
-
-## The provenance graph panel
-
-Once a note has at least one step or label, a **Steps** tab appears in the right-hand panel. Open it and you'll see the provenance graph, which regenerates automatically about half a second after every edit — there is no "generate" button to press.
-
-In a Plan note (a note with **Treat as a plan** turned on; see [Folders](/notes-and-editor#folders)) <Badge type="tip" text="Added in v0.74.0 (2026-09-15)" />, the Steps tab carries two sub-tabs, **Steps** and **Operations**. Steps is the graph described below, for the plan note's own step blocks. Operations draws the plan's [Operation notes](/notes-and-editor#the-index-table) as steps, and as entities only what one operation has actually handed to another — an output no other operation uses, the plan's final product included, is left out. **Add operation** only adds a row to the table — name it, then click the row's node ("Create note") to actually create the operation note, the same way the table itself does. Clicking an existing operation node opens that note; drawing a connection between operations is done from inside the operation note's own steps, not from this view. The flow draws one band per table, named after the table's caption, so each table reads as a layer of the plan. <Badge type="tip" text="Added in v0.82.0 (2026-09-25)" /> <Badge type="tip" text="Added in v0.94.6 (2026-10-22)" /> Operation nodes can be dragged and the arrangement is kept, bands or not (see [Arranging graphs by hand](#arranging-graphs-by-hand)); a band is redrawn around the operations inside it, so it follows them as you move them.
-
-Selecting an operation node opens the plan note's **own table** in the panel below. The conditions listed on a node are that table's columns, so editing them in the panel and editing them in the note's table are the same thing (the selected operation's row is highlighted). Only the first column — the one holding the row-to-note link — is read-only: rewriting it would break the link and drop the row back to "not created". Images placed in a cell show up, and can be removed, exactly as they do in a step's tables.
-
-The Operations graph can also carry **Planned** connections <Badge type="tip" text="Added in v0.74.0 (2026-09-15)" />: a gray dotted line drawn from the plan's **Input from** column (see [Tables with a note per row](/notes-and-editor#the-index-table)), independent of whether any operation note actually references the other's output yet. Drag a port between two operation nodes — or from one of an operation's **outputs**, which is where the executed lines start — to write the source operation's row name into the target row's **Input from** cell (a plan is kept per operation, so which output you dragged from is not recorded); select a planned line and choose **Remove planned line** to clear it. When an actual cross-note reference matches a planned one, the line is drawn as **As planned** (solid green); an actual reference that has no matching plan is **Unplanned** (solid amber). These states are shown by the line's color and style alone — the legend in the graph's lower-left corner names them. A plan with no planned lines at all shows no marks.
-
-<Badge type="tip" text="Added in v0.94.6 (2026-10-22)" /> Select a line and choose **Name this line** to give it a name of your own — *Reaction*, *Product*, whatever that hand-off means in your work. A name belongs to the pair of operations, not to one kind of line: a name given to a planned line stays on it when an actual reference later turns it **As planned**. Names are saved in the plan note itself (never in the operation notes), and the names already used in the plan are offered as suggestions. **Remove name** clears it. Planned lines and line names are a planning aid, so they never appear in a note's own PROV-JSON-LD. They do appear when you export the plan itself (see [Exporting a plan](#plan-prov-export)): a planned line becomes a link between the two steps, and a line name is written on the hand-off between the notes.
-
-
-![The Operations flow of a plan note: green As planned lines, an amber Unplanned line and gray dotted Planned lines, some named (Flour, Levain, Dough, Shaped loaf), with the legend in the lower-left corner](/screenshots/plan-flow-planned_en.png)
-![A note with its provenance graph in the right panel](/screenshots/editor-with-graph_en.png)
-
-<Badge type="tip" text="Added in v0.84.0 (2026-09-30)" /> The right panel — Steps and every other tab — sizes itself to the window: about 30% of the window width, between 320 and 480 px, so the note body keeps its room on a small screen. Drag its left edge to change the width (double-click the edge to go back to the default); Graphium remembers the width you chose. It never takes more than what leaves the note body at least 360 px, and when the window is too narrow for that — or the width you saved is wide, or a side peek is already open — a note with steps does not open the panel by itself; open it from the icon rail when you want it. The panel itself never gets narrower than 300 px, even if that leaves the note body under 360 px; on a narrow window, collapse the sidebar (see [Keyboard shortcuts](/shortcuts)) and the body gets its room back. While the note body is narrower than 560 px, Graphium also tightens the margins inside it (the space on the left for the drag handles, and the strip on the right that holds label badges) so the text keeps as much width as possible; a badge in that strip then shows only its first character, and its full name appears on hover. And when the note body, a side peek and the right panel cannot all sit side by side, the side peek opens over the right edge of the window instead of squeezing the others. While it is open this way it also covers the right panel and the icon rail, so close the peek to switch tabs.
-
-When you open a note that has steps, the Steps panel opens on the right by itself. If you close it, Graphium remembers and stops opening it, and shows a short notice once; turn it back on under [Settings](/settings) → **Display & Language** → **Show steps in the side panel when a note has steps**. When the window is too narrow to open it, or after you close it, the Steps icon on the right edge shows how many steps the note has.
-
-What you're looking at:
-
-| Element | Meaning |
-|---|---|
-| Card with a blue band | A step (a PROV *Activity*). The card shows its name and how many parameters it has. When several steps share a name (parallel runs of one operation), the card also carries the parameters whose values differ between them. When its parameter table holds more than one row, the card shows a stage count instead (**3 stages**), and expanding it lists each one under a **Stage 1**, **Stage 2**, … heading |
-| Colored node | An entity — **Input** (green), **Tool** (amber), **Output** (terracotta) |
-| Panel below the graph | The selected step's tables — parameters, inputs, tools, outputs — editable here |
-| Green edge (`used`) | The step consumed this entity |
-| Terracotta edge (`wasGeneratedBy`) | This entity was produced by the step |
-| Dashed blue edge (`wasInformedBy`) | Order only: B came after A, but the note doesn't say which output was handed over |
-
-**Parameters** in the top right expands every node to show its parameters and attributes in full. Keep it collapsed to follow the shape of the graph, expand it when you want to compare conditions. The choice is remembered.
-
-The expand button (**Expand view**) opens the graph full-screen, still editable.
-
-**Repeated referents collapse into one node.** If step B's **Input** text matches step A's **Output** text (and B is linked to A as its next step), Graphium unifies them: "the powder A produced" and "the powder B used" become a single entity, and the chain reads continuously across steps. This is also what keeps branches straight when a step has several outputs going to different steps.
-
-### Editing from the graph <Badge type="tip" text="Added in v0.30.0 (2026-08-09)" /> {#editing-from-the-graph}
-
-The panel is a place to write, not just a picture to read. Everything you do here is written into the note — the graph holds no data of its own.
-
-- **Add step** — the button in the top-right adds a step block to the note.
-- **Select a step card** to rename it, jump to its text (**Go to text**), or delete it. A step with content asks for confirmation, telling you how many blocks go with it.
-- **Connect** by dragging the dot under a node onto a step — the entity becomes that step's input. Drop it on empty canvas instead and a new step is created to receive it. When an output and an input of a later step are the same thing but show as two nodes, drag the output onto the input with the same name: the two become one node and the steps are linked. Nothing is merged when the names differ, so match the names first. They are also kept apart when the two give different values for the same column (5 g made, 2 g used). Connecting two steps records order only (the dashed edge). Cycles are blocked.
-
-**The panel is the step's contents.** Selecting a node — the step or any of its entities — opens the same panel below the graph (to the right when full-screen): the step's tables, one card per table, in the note's label colors. Selecting an entity just highlights its row. Each card *is* the table in your note — editing here and editing the table in the note are the same act. While nothing is selected the panel folds away to give the graph the room; the divider between them can be dragged to taste (double-click resets it).
-
-| Section | Shape | To add |
-|---|---|---|
-| **Parameter** | one column per key, one row per **stage** | **Column** adds a key, **Add stage** adds a row |
-| **Input** / **Tool** / **Output** | one row per entity, one column per attribute | **Add Input** (or **Add Tool**, **Add Output**) adds an entity |
-
-A kind the step doesn't have yet still shows as a table — a dashed card with one empty row. Type into that first cell and the labeled table appears in the note with what you typed already in it (the key for a parameter table, the name for the others). Leave it alone and nothing is written, so a step never fills up with empty tables you didn't ask for.
-
-A parameter table's rows are **stages** <Badge type="tip" text="Added in v0.60.0 (2026-09-08)" />, and row order is stage order: leave it at one row and everything works exactly as before, but click **Add stage** to record a second set of conditions without leaving the step — a stirring step that ramps through three temperatures is one step with three stages, not three separate steps. The line to draw: split into separate **steps** when something is taken out of or put into the process between them (a sample pulled out for weighing, say); stay with **stages** when only the conditions change and the same material carries through.
-
-![A step card showing 3 stages, with the parameter table below it: numbered stage rows and the Add stage button](/screenshots/step-stages.png)
-
-**Entities you highlighted in a sentence** keep working as they are, and appear right inside their kind's table as grayed rows — highlighted parameters as grayed columns. Renaming one edits the text in place. **Add to the table** (or clicking its grayed cells) takes it in for real. The sentence is left exactly as it was, highlight and all — adding only adds. Its bound attributes come along as columns (they are values, and keeping them in both places would count the same fact twice), and the grayed row disappears because the highlight and the new row are the same entity. Highlighting and tables are the same data seen two ways, so you can move over at your own pace.
-
-**The same tool used in several steps is one entity.** Write "mortar" as a tool in two steps and the graph draws one node with an edge to each — no duplicates. In the step whose table doesn't hold its row it shows grayed, labeled with where it lives (**In &lt;step&gt;**), and **Add to the table** gives this step its own row for it — still one entity in the graph, because same-named materials and tools merge.
-
-### Memos on connections <Badge type="tip" text="Added in v0.109.0 (2026-10-30)" /> {#memos-on-connections}
-
-A connection in the **Steps** graph, or in the **Operations** graph of a plan note, can carry memos — "let it dry for 12 hours before firing", "cool it before the hand-over". Click a line and a small window opens right away: read the memos on that connection, and write a new one right there. A line that has memos shows a sticky-note mark with the count; click the mark to open the same window. The line's own actions sit as small icons at the right of the window's title — name the line (or rename it, or remove the name) and delete the connection (**Remove planned line** on a planned line). Delete asks twice: the first click turns the icon into "Delete?", and a second click within a few seconds does it. A window opened on a screen that is read-only shows no icons. Lines that can't carry memos (see below) keep the small menu they always had.
-
-![The Steps graph with the step Mix dough, and the next step hidden behind the window, joined by a line that carries a sticky-note mark with 1, and the window opened from the line: the heading Mix dough to First rise, a box to write a memo, and one memo.](/screenshots/connection-memo.png)
-
-- **In the Steps graph, a memo belongs to the pair of steps**, not to one drawn line. The dashed order-only line between two steps, and the two lines through a material that one step made and the next one uses, are the same connection, so they share their memos. Lines for materials and tools that no step in the note made can't carry memos. If several steps use the same material, memo the line that goes into the step you mean.
-- **In the Operations graph, a memo belongs to the pair of operations.** A planned line and the actual hand-off between the same two operations share their memos. An operation that has no note yet (a row with no note) can carry memos too, and they stay on the line when you later create that row's note, rename the row or reorder the rows. Recreating the row (a different row) detaches them.
-- A memo on a connection is an ordinary memo of the note. It appears in the note's **Memos** tab with "from → to" where a block memo shows the ¶ mark, and in the memo list. The two names are the ones the steps had when you wrote the memo, so the memo stays readable if you rename them later.
-- If a step at one end is deleted, or a step is duplicated or pasted so that it becomes a different step, the memos of the old pair come off the line. They are no longer shown on the line, but they stay in the note's **Memos** tab and in the export (where the end is written as the name it had when the memo was written).
-- It is written out with the note's other memos when you [export PROV-JSON-LD](#exporting-prov-json-ld), with the two ends attached.
-- In a note that is archived or in the trash you can read these memos but not add new ones. The genealogy, the step list and shared notes draw the lines as before.
-- <Badge type="tip" text="Added in v0.194.0 (2026-12-05)" /> In the **Steps** panel, a step card that has one or more memos shows a mark with the count (**{n} memo(s) on this step**). Click it to read the memos in a small window, and to write one right there on a screen that can be written on. Memos from a photo of paper and memos attached from the block menu are counted together. The mark on a line is as before.
-
-  ![The Steps panel after adding: the Weigh, Knead, First rise, Preheat and Bake cards and three arrows carry memo marks with counts, and the small window for Bake lists 421 g and out at 17 min under a field to write a memo](/screenshots/paper-notes-step-memos.png)
-
-- <Badge type="tip" text="Added in v0.195.0 (2026-12-05)" /> In the **Operations** graph of a plan note, an operation's box shows a mark with the count when that operation's note has one or more memos (**{n} memo(s) on this operation**). Click it to read that note's memos in a small window, and to write one right there on a screen that can be written on (it becomes a memo of that note). A box for a row with no operation note does not show it.
-
-  ![The Operations tab after adding: the Knead, First rise and Bake boxes and two arrows carry memo marks with counts, and the small window for Bake lists out at 17 min under a field to write a memo. Preheat has no operation note, so its memo went to the plan table and its box has no mark](/screenshots/paper-notes-plan-memos.png)
 
 ## Exporting PROV-JSON-LD
 
