@@ -650,21 +650,22 @@ export const CalcBlock = createReactBlockSpec(
                       </div>
                     );
                   }
-                  // 長い配列は先頭と末尾だけ・桁も詰めて見せ、個数を添える（コピーは元の全体）
+                  // 長い配列は先頭と末尾だけ・桁も詰めて見せる（コピーは元の全体）。
+                  // 要素数は列に出すと狭い欄の幅を食い、単位とも紛れるので、ツールチップにだけ添える
                   const shown = displayResult(r.text ?? "");
+                  const countLabel = shown.count !== undefined
+                    ? t("calc.resultCount", { n: shown.count.toLocaleString() })
+                    : undefined;
                   return (
                     <div key={i} style={{ ...rowStyle, ...styles.resultRow }} {...hover}>
                       <span
                         style={styles.resultValue}
                         // 欄に収まらず「…」で切れたときも読めるよう、縮めた値はツールチップにも出す
-                        data-tooltip={r.detail ?? (shown.count !== undefined ? `${shown.text}\n${t("calc.clickToCopy")}` : t("calc.clickToCopy"))}
+                        data-tooltip={r.detail ?? (countLabel !== undefined ? `${shown.text}\n${countLabel}\n${t("calc.clickToCopy")}` : t("calc.clickToCopy"))}
                         onClick={() => copyResult(i, r.text ?? "")}
                       >
                         {copiedLine === i ? t("calc.copied") : shown.text || "\u00a0"}
                       </span>
-                      {shown.count !== undefined && copiedLine !== i && (
-                        <span style={styles.resultCount}>{t("calc.resultCount", { n: shown.count.toLocaleString() })}</span>
-                      )}
                       {/* 値は出せたが鵜呑みにできない行（フィット範囲外の外挿など） */}
                       {r.warn && (
                         <span style={styles.resultWarn} data-tooltip={r.warn} role="img" aria-label={t("calc.warnMark")}>
@@ -1042,11 +1043,6 @@ const styles: Record<string, React.CSSProperties> = {
   fadeRight: {
     maskImage: "linear-gradient(to right, #000 calc(100% - 28px), transparent)",
     WebkitMaskImage: "linear-gradient(to right, #000 calc(100% - 28px), transparent)",
-  },
-  resultCount: {
-    flexShrink: 0,
-    fontSize: 11,
-    color: "var(--color-text-tertiary)",
   },
   resultWarn: {
     flexShrink: 0,
