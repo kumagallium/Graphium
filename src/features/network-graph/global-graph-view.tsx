@@ -41,7 +41,7 @@ import {
 import { globalGraphScope } from "./graph-layout";
 import { useGraphDataKey, useGraphRenderKey, useGraphStructureKey } from "./graph-identity";
 import { GraphSelectionHint } from "./GraphSelectionHint";
-import { fitAvoidingHint } from "./fit-with-clearance";
+import { fitAvoidingHint, keptViewport } from "./fit-with-clearance";
 import { GRAPH_BG_COLOR, GRAPH_INIT_OPTIONS } from "./graph-theme";
 import { applyReactionMarks, graphHasReactions } from "./graph-reactions";
 import { ReactionLegendItems } from "./reaction-legend";
@@ -234,6 +234,7 @@ import {
   SIMPLE_OTHER_FILL,
   UNCAT_BORDER,
   UNCAT_FILL,
+  ZOOM_SCRATCH_KEY,
   applyZoomStyle,
   globalGraphStyle,
   kindBorder,
@@ -1964,11 +1965,25 @@ export function GlobalGraphCanvas({
     // 並べ直さないときは、配置計算のためだけの見えない射影の線（実データで約 1 万 8 千本）を入れない。
     // 要素が多いほど組み立て（スタイルの計算）が遅い。次に並べ直すときは組み立てからやり直すので困らない
     const cyElements = keepCurrent ? elements.filter((el) => !el.data.projection) : elements;
+    // 並べ直さないときは、視点を座標だけから先に決める。cytoscape の fit（作る時の preset の
+    // fit・fitAvoidingHint）は全要素の見た目を計算して範囲を出し、そのあとズームに合わせた
+    // 見た目（applyZoomStyle）で全部を計算し直していた（実データで 2 回分・約 3 秒）。
+    // 視点とズームの見た目を作る前に決めておけば、見た目の計算は最初の描画の 1 回で済む
+    const initialView = keepCurrent
+      ? keptViewport(
+          cyElements as readonly { data: { source?: unknown }; position?: { x: number; y: number } }[],
+          carry?.viewport,
+          containerRef.current.clientWidth,
+          containerRef.current.clientHeight,
+          showSelectionHintRef.current,
+        )
+      : null;
     const cy = cytoscape({
       container: containerRef.current,
       elements: cyElements,
       style: globalGraphStyle,
-      layout: { name: "preset" },
+      layout: initialView ? { name: "preset", fit: false } : { name: "preset" },
+      ...(initialView ? { zoom: initialView.zoom, pan: initialView.pan } : {}),
       ...GRAPH_INIT_OPTIONS,
       // 全体グラフだけは俯瞰のためにズームの下限を広く取る（他のグラフは 0.2–4）
       minZoom: 0.1,
@@ -1978,6 +1993,8 @@ export function GlobalGraphCanvas({
       // 約 50ms になっていた（計測で約 9ms に）。動かしている間だけ少しぼやける
       textureOnViewport: true,
     } as cytoscape.CytoscapeOptions);
+    // ズームに合わせた見た目は、決めておいた倍率で最初から計算させる（あとで全部を計算し直さない）
+    if (initialView) cy.scratch(ZOOM_SCRATCH_KEY, initialView.zoom);
     // 背景はドラッグでパンできる。ノードの上ではドラッグが「動かす」に変わる
     containerRef.current.style.cursor = "grab";
 
@@ -1998,13 +2015,8 @@ export function GlobalGraphCanvas({
     // 弾性も落として「緩い腕」にする。反発を強め・中心重力をほぼ切って塊同士を
     // 引き離す。値は Storybook「文脈クラスター（大規模）」で見た目調整したもの。
     if (keepCurrent) {
-      // 並べ直さない。視点は直前のまま保つ（unplacedIds は空）
-      const vp = carry?.viewport;
-      if (vp && Math.abs(vp.w - cy.width()) < 2 && Math.abs(vp.h - cy.height()) < 2) {
-        cy.viewport({ zoom: vp.zoom, pan: vp.pan });
-      } else {
-        fitAvoidingHint(cy, 30, showSelectionHintRef.current);
-      }
+      // 並べ直さない。視点は作る前に決めた（initialView）。座標から決められなかったときだけ fit する
+      if (!initialView) fitAvoidingHint(cy, 30, showSelectionHintRef.current);
     } else {
     // 前回の座標があれば、そこから続きを計算する（読み込み中にノードが増える
     // たび全体を並べ直すと、配置替えが何度も走って見える）

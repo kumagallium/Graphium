@@ -4,6 +4,8 @@ import {
   computeFitViewport,
   fitAvoidingHint,
   FIT_MAX_ZOOM,
+  keptViewport,
+  POSITION_FIT_MARGIN,
   SELECTION_HINT_CLEARANCE,
 } from "./fit-with-clearance";
 
@@ -121,5 +123,47 @@ describe("fitAvoidingHint", () => {
       fitAvoidingHint(cy, 20, hint);
       expect(cy.fit).toHaveBeenCalledWith(undefined, 20);
     }
+  });
+});
+
+describe("keptViewport（並べ直さずに作るときの視点を、作る前に決める）", () => {
+  const node = (x: number, y: number) => ({ data: {}, position: { x, y } });
+  const edge = { data: { source: "a" } };
+
+  it("枠の大きさが同じなら、直前の視点をそのまま使う", () => {
+    const carried = { zoom: 0.7, pan: { x: 5, y: 6 }, w: 500, h: 400 };
+    expect(keptViewport([node(0, 0)], carried, 501, 399, false)).toEqual({ zoom: 0.7, pan: { x: 5, y: 6 } });
+  });
+
+  it("枠の大きさが変わったら、座標の範囲（半径ぶんの余白つき）に合わせる", () => {
+    const carried = { zoom: 0.7, pan: { x: 5, y: 6 }, w: 300, h: 400 };
+    const nodes = [node(0, 0), node(400, 200), edge];
+    const m = POSITION_FIT_MARGIN;
+    const expected = computeFitViewport({
+      bb: { x1: -m, y1: -m, x2: 400 + m, y2: 200 + m },
+      width: 500,
+      height: 400,
+      padding: 30,
+      minZoom: 0.1,
+      maxZoom: FIT_MAX_ZOOM,
+    });
+    expect(keptViewport(nodes, carried, 500, 400, false)).toEqual(expected);
+  });
+
+  it("案内の帯が出ているときは、下の余白を帯のぶん広げる", () => {
+    const nodes = [node(0, 0), node(1000, 1000)];
+    const v = keptViewport(nodes, null, 500, 400, true)!;
+    const bottom = screenBottom({ y2: 1000 + POSITION_FIT_MARGIN }, v);
+    expect(400 - bottom).toBeGreaterThanOrEqual(SELECTION_HINT_CLEARANCE - 1e-6);
+  });
+
+  it("線と座標の無いノードは範囲に入れない", () => {
+    const withExtra = [node(0, 0), node(100, 100), edge, { data: {} }, { data: {}, position: { x: NaN, y: 0 } }];
+    expect(keptViewport(withExtra, null, 500, 400, false)).toEqual(keptViewport([node(0, 0), node(100, 100)], null, 500, 400, false));
+  });
+
+  it("座標を持つノードが無い・枠が 0px なら null（作ってから fit する）", () => {
+    expect(keptViewport([edge, { data: {} }], null, 500, 400, false)).toBeNull();
+    expect(keptViewport([node(0, 0), node(10, 10)], null, 0, 400, false)).toBeNull();
   });
 });
