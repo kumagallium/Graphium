@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.220.7](https://github.com/kumagallium/Graphium/compare/v0.220.6...v0.220.7) - 2026-12-15
+
+- [refactor] Route profiles, usage records and hashing through the host port by @kumagallium in https://github.com/kumagallium/Graphium/pull/2328
+- [docs] Add the v0.220.6 badge to the handwritten page section by @kumagallium in https://github.com/kumagallium/Graphium/pull/2331
+- [fix] Show the chat's global graph in windows narrower than 1280px by @kumagallium in https://github.com/kumagallium/Graphium/pull/2333
+
 ## [v0.220.6](https://github.com/kumagallium/Graphium/compare/v0.220.5...v0.220.6) - 2026-12-15
 
 - [feat] Import a handwritten page as the note body (rename to Import handwriting) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2329
