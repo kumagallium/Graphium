@@ -6,6 +6,7 @@ import type { LanguageModelV3Prompt } from "@ai-sdk/provider";
 import type { ModelConfig } from "../config/models.js";
 import { recordUsage, extractTokenFields } from "./llm-usage.js";
 import { FINAL_ANSWER_NUDGE, runTextToolsLoop } from "./agent-loop-text-tools.js";
+import { aliasToolNames, restoreToolNames } from "./tool-name-alias.js";
 import { toWellFormed, sanitizeMessages } from "./well-formed-text.js";
 import { CodedError, type AiErrorCode } from "../../lib/ai-error-codes.js";
 import { isLocalApiBase, isLocalCapacityError, isLocalUnavailableError } from "./local-model.js";
@@ -160,7 +161,13 @@ export function resetTemperatureRejectedModelsForTest(): void {
 
 export async function runAgentLoop(params: AgentRunParams): Promise<AgentRunResult> {
   try {
-    return await runAgentLoopInner(params);
+    if (!params.tools) return await runAgentLoopInner(params);
+    // 道具名は、どのプロバイダも受け付ける形にしてから渡す（点入りの MCP 道具名など。tool-name-alias.ts）。
+    // 呼び出しの記録は本当の名前に戻すので、呼び出し側は MCP の名前のまま扱える
+    const aliased = aliasToolNames(params.tools, params.builtinTools ?? []);
+    if (aliased.realNames.size === 0) return await runAgentLoopInner(params);
+    const result = await runAgentLoopInner({ ...params, tools: aliased.tools });
+    return { ...result, toolCalls: restoreToolNames(result.toolCalls, aliased.realNames) };
   } catch (err) {
     // 認証エラー（401）だけ provider 別の導線メッセージ + code へ変換。それ以外はそのまま投げ直す。
     // CodedError の code は各ルートの catch（errorBody）が JSON レスポンスへ通す。
