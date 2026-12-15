@@ -286,6 +286,8 @@ export const ja: Record<string, string> = {
   "graph.layout.resetHint": "保存した並びを手放して、自動配置に戻します",
   "graph.layout.saved": "並びを保存しました",
   "graph.layout.selectHint": "Shift + ドラッグでまとめて選択",
+  "graph.layout.arranging": "グラフを並べています…",
+  "graph.layout.arrangingHint": "初めて開くときは少し時間がかかります",
   "panel.graph": "グラフ",
   "panel.chat": "チャット",
   "panel.memos": "メモ",

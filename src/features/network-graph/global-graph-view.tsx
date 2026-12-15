@@ -12,7 +12,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { TOPIC_TYPES, type TopicType } from "../../lib/document-types";
 import type { ReactNode } from "react";
-import { RotateCcw, Search } from "lucide-react";
+import { Loader2, RotateCcw, Search } from "lucide-react";
 import cytoscape from "cytoscape";
 import { ensureCytoscapePlugins } from "../../lib/cytoscape-setup";
 import { openExternalUrl } from "../../lib/external-link";
@@ -55,6 +55,8 @@ import {
 import {
   applySavedPositions,
   attachCytoscapeLayoutPersistence,
+  captureCytoscapePositions,
+  type GraphCarryOver,
   attachSelectionBoundsOverlay,
   seedUnplacedNodes,
   seedNearPlacedNeighbors,
@@ -62,6 +64,14 @@ import {
   useGraphCarryOver,
   useGraphLayout,
 } from "./use-graph-layout";
+import type { GraphLayoutPositions } from "./graph-layout";
+import {
+  forgetGlobalLayout,
+  globalLayoutSignature,
+  structureSignature,
+  recallGlobalLayout,
+  rememberGlobalLayout,
+} from "./global-graph-layout-memory";
 import { listSearchInputProps } from "@/hooks/use-list-search-hotkey";
 
 // fcose レイアウト登録（重複防止）
@@ -1388,6 +1398,8 @@ export function GlobalGraphCanvas({
   // 島の下に並べたノード（話題の届かない資料など）。配置のたびに幾何配置が返す。並べ直さない
   // 組み直し（keepCurrent）では前回のものを使う（並びも前回のまま）
   const [looseIds, setLooseIds] = useState<Set<string> | null>(null);
+  const looseIdsRef = useRef(looseIds);
+  looseIdsRef.current = looseIds;
   // 島の名前と中身（代表・よく引かれている資料・件数）。中心の種類は配置と同じ
   const islandSummaries = useMemo(() => {
     if (!islandLabels || !islandCommunities) return [];
@@ -1405,6 +1417,32 @@ export function GlobalGraphCanvas({
   }, [islandLabels, islandCommunities, crystalAnalysis, shownNodes, shownEdges, effectiveFocus, foldedOutNodes, foldedInto, contentVectors, looseIds]);
   // 配置が終わった cy（島の名前はランダムな初期位置には出さない）。構築・破棄で入れ替わる
   const [settledCy, setSettledCy] = useState<cytoscape.Core | null>(null);
+  // 最初の構築は、「並べています」を一度描いてから始める。構築（とくに最初の配置計算）は
+  // メインスレッドを止めるので、先に描いておかないと画面がただ固まったように見える。
+  // rAF は隠れたタブで止まるので、setTimeout の保険も掛ける
+  // 点が後から届く（索引の読み込みが済んでいない）ときも、届いてから一度描いて待つ
+  const [painted, setPainted] = useState(false);
+  // このマウントで一度でも組んだか（「並べています」を消す・覚えた配置を使うのは最初だけ）
+  const builtRef = useRef(false);
+  const [built, setBuilt] = useState(false);
+  const hasNodes = shownNodes.length > 0;
+  useEffect(() => {
+    if (!hasNodes || builtRef.current) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const go = () => setPainted(true);
+    const raf = requestAnimationFrame(() => {
+      timer = setTimeout(go, 0);
+    });
+    const fallback = setTimeout(go, 400);
+    return () => {
+      cancelAnimationFrame(raf);
+      if (timer) clearTimeout(timer);
+      clearTimeout(fallback);
+    };
+  }, [hasNodes]);
+  // 並びのリセットの回数（後片付けで、リセット後に古い並びを覚え直さないために見る）
+  const resetSeqRef = useRef(layoutResetSeq);
+  resetSeqRef.current = layoutResetSeq;
   const [selectedIslandId, setSelectedIslandId] = useState<string | null>(null);
   const selectedIsland = islandSummaries.find((s) => s.id === selectedIslandId) ?? null;
 
@@ -1519,7 +1557,16 @@ export function GlobalGraphCanvas({
       const realNodes = cy.nodes().not(".cluster-hub");
       const relays = evidenceRelays(
         realNodes.map((n) => n.id()),
-        (id) => cy.getElementById(id).neighborhood("node").not(".cluster-hub").map((m) => m.id()),
+        // 見える線だけでたどる（配置計算用の見えない射影の線は、並べ直さない組み立てでは入れないので数えない）
+        (id) =>
+          cy
+            .getElementById(id)
+            .connectedEdges()
+            .not(".cluster-edge")
+            .connectedNodes()
+            .not(".cluster-hub")
+            .filter((m) => m.id() !== id)
+            .map((m) => m.id()),
         touched,
       );
       for (const id of relays) {
@@ -1589,6 +1636,8 @@ export function GlobalGraphCanvas({
 
   useEffect(() => {
     if (!containerRef.current) return;
+    // 「並べています」を先に描いてから組む（組むあいだはメインスレッドが止まる）
+    if (!painted) return;
     // 保存済みの配置を読み終えるまで組まない（読み込み後に並べ直して見えないように）
     if (!layoutReady) return;
     // 内容の島の埋め込みを読み終えるまで組まない（つながりの島で組んでから並べ直すとちらつく）
@@ -1609,7 +1658,7 @@ export function GlobalGraphCanvas({
     // 島の分け方（内容 / つながり）の切替直後か。島が変わるので並べ直す
     const groupingChanged = lastTopicVectorsRef.current !== topicVectors;
     lastTopicVectorsRef.current = topicVectors;
-    const modeChanged = clusterChanged || layoutChanged || focusChanged || similarityChanged || groupingChanged;
+    let modeChanged = clusterChanged || layoutChanged || focusChanged || similarityChanged || groupingChanged;
     if (shownNodes.length === 0) {
       if (cyRef.current) {
         cyRef.current.destroy();
@@ -1866,7 +1915,31 @@ export function GlobalGraphCanvas({
     // ただし「文脈で寄せる」「配置」の切り替え直後は、並べ直しが目的なのでどちらも無視する
     // take() は切り替え直後でも呼ぶ（自動配置に戻した直後かの判定もここで進む）
     const taken = carryOver.take();
-    const carry = modeChanged ? null : taken;
+    // このマウントで最初に組むときは、前に同じ配置の条件で並べ終えた座標（別の画面・前回の起動）を
+    // 前回の座標として使う。引き継ぎと同じく、ノードが増えていなければ並べ直さない。
+    // 最初の構築では切り替えの印（modeChanged）が初期値との比較で立つことがあるが、
+    // 条件の印が同じなら切り替えではない
+    const layoutSig = globalLayoutSignature({
+      layoutMode,
+      focusLayer,
+      clusterByContext,
+      similarity: !!similarityVectors,
+      contentIslands: !!topicVectors,
+    });
+    const remembered = !taken && !builtRef.current ? recallGlobalLayout(layoutSig) : null;
+    // 並べたときと形（点と線）が違えば、座標は使うが並べ直さない道（keepCurrent）には入らない。
+    // 島の配置（2 段目）をやり直して、いまの線・島の割り当てに合わせる
+    const structureSig = structureSignature(structureKey);
+    const rememberedStale = !!remembered && remembered.structure !== structureSig;
+    const resetSeqAtBuild = layoutResetSeq;
+    if (remembered) {
+      modeChanged = false;
+      // 島の下に並べたノードは 2 段目でしか作れないので、覚えたものを使う（並べ直せば作り直される）
+      if (crystalAnalysis) setLooseIds(remembered.looseIds ? new Set(remembered.looseIds) : null);
+    }
+    const carry: { positions: GraphLayoutPositions; viewport?: GraphCarryOver["viewport"] } | null = modeChanged
+      ? null
+      : (taken ?? (remembered ? { positions: remembered.positions } : null));
     const carried = carry?.positions ?? null;
     const persisted = modeChanged ? null : savedPositionsRef.current;
     const basePositions = carried || persisted ? { ...(carried ?? {}), ...(persisted ?? {}) } : null;
@@ -1881,16 +1954,19 @@ export function GlobalGraphCanvas({
     // ノードが増えていない組み直し（中身の変化・削除・フィルタで減っただけ）は並べ直さない。
     // 全ノードが留め置きで埋まっているときも同じ（並べるものが無い）。
     const contentOnlyRebuild = !!carry && unplacedIds.length === 0;
-    const keepCurrent = contentOnlyRebuild || (pinnedIds.size > 0 && unplacedIds.length === 0);
+    const keepCurrent = (contentOnlyRebuild || (pinnedIds.size > 0 && unplacedIds.length === 0)) && !rememberedStale;
     // 自動レイアウトのアニメーション中にユーザーが掴んだら、レイアウト側が引き下がる
     let layoutStoppedByUser = false;
     let detachGrabStop: (() => void) | null = null;
     // 自動レイアウトが走っている最中か（途中で組み直されたら引き継がず、次は最初から並べる）
     let layoutRunning = false;
 
+    // 並べ直さないときは、配置計算のためだけの見えない射影の線（実データで約 1 万 8 千本）を入れない。
+    // 要素が多いほど組み立て（スタイルの計算）が遅い。次に並べ直すときは組み立てからやり直すので困らない
+    const cyElements = keepCurrent ? elements.filter((el) => !el.data.projection) : elements;
     const cy = cytoscape({
       container: containerRef.current,
-      elements,
+      elements: cyElements,
       style: globalGraphStyle,
       layout: { name: "preset" },
       ...GRAPH_INIT_OPTIONS,
@@ -2058,6 +2134,7 @@ export function GlobalGraphCanvas({
     } as any);
     lay.on("layoutstop", () => {
       layoutRunning = false;
+      let looseNow: Set<string> | null = null;
       // 2 段目（幾何）: 1 段目が置いたフォーカスノード・重心の位置を土台に、
       // フォーカス以外の実ノードと衛星を直接配置する。ドラッグで途中で止めた
       // ときは、1 段目がまだ収束していない位置に対して幾何配置をかけると
@@ -2082,6 +2159,7 @@ export function GlobalGraphCanvas({
               : undefined,
           });
           setLooseIds(leftoverIds);
+          looseNow = leftoverIds;
         } else if (islands) {
           placeIslandGeometry(cy, {
             shownNodes,
@@ -2097,6 +2175,8 @@ export function GlobalGraphCanvas({
       pinnedEles.unlock();
       // ドラッグで止めた場合は fit しない（勝手に視点が動くと戻されたように見える）
       if (!layoutStoppedByUser) fitAvoidingHint(cy, 30, showSelectionHintRef.current);
+      // 並べ終えた座標を覚える（次に開いたときに並べ直さない）。途中で止めたものは覚えない
+      if (!layoutStoppedByUser) rememberGlobalLayout(layoutSig, captureCytoscapePositions(cy), looseNow, structureSig);
       // 島の名前はここから出す（配置中のランダムな位置には出さない）
       setSettledCy(cy);
     });
@@ -2207,6 +2287,8 @@ export function GlobalGraphCanvas({
     cyRef.current = cy;
     // 並べ直さないときは座標が確定しているので、すぐ島の名前を出せる
     if (keepCurrent) setSettledCy(cy);
+    builtRef.current = true;
+    setBuilt(true);
     return () => {
       // ズームが止まった後のラベル更新が、破棄した cy に届かないように
       if (labelTimer) clearTimeout(labelTimer);
@@ -2216,6 +2298,16 @@ export function GlobalGraphCanvas({
       detachPersistence();
       // 次のグラフ（この cleanup の直後に組まれる）へ座標と視点を渡してから破棄する
       carryOver.keep(cy, !layoutRunning || layoutStoppedByUser);
+      // 手で動かした後の並びも、次に開いたとき（別の画面・次の起動）のために覚え直す
+      // 並べ終えていないもの・ドラッグで止めたもの・リセットした直後の古い並びは覚えない
+      if (!layoutRunning && !layoutStoppedByUser && resetSeqRef.current === resetSeqAtBuild) {
+        rememberGlobalLayout(
+          layoutSig,
+          captureCytoscapePositions(cy),
+          crystalAnalysis ? looseIdsRef.current : null,
+          structureSig,
+        );
+      }
       cy.destroy();
       cyRef.current = null;
       setSettledCy(null);
@@ -2236,6 +2328,7 @@ export function GlobalGraphCanvas({
     layoutReady,
     layoutResetSeq,
     beginDrag,
+    painted,
   ]);
 
   // 来歴パネルの対象ノードの見た目（class の付け外しのみ。cy は作り直さない）
@@ -2362,6 +2455,22 @@ export function GlobalGraphCanvas({
   return (
     <div style={{ position: "relative", width: "100%", height }}>
       <div ref={containerRef} style={{ width: "100%", height: "100%", background: GRAPH_BG_COLOR }} />
+      {!built && shownNodes.length > 0 && (
+        // 最初の構築が済むまで。構築中はメインスレッドが止まるが、回転は合成側で動き続ける
+        <div
+          role="status"
+          aria-live="polite"
+          data-graph-arranging=""
+          className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 text-center px-4"
+          style={{ zIndex: 4, background: GRAPH_BG_COLOR }}
+        >
+          <span className="inline-flex items-center gap-2 text-sm text-muted-foreground">
+            <Loader2 size={16} className="animate-spin shrink-0" aria-hidden="true" />
+            {t("graph.layout.arranging")}
+          </span>
+          <span className="text-xs text-muted-foreground/80">{t("graph.layout.arrangingHint")}</span>
+        </div>
+      )}
       {islandSummaries.length > 0 && (
         // opacity を変えると重ね順の箱ができるので、中の zIndex 3 をこちらに持たせる
         <div
@@ -2417,7 +2526,9 @@ export function GlobalGraphCanvas({
       {hasSavedLayout && (
         <button
           onClick={() => {
-            // 引き継ぎは次の構築で捨てられる（useGraphCarryOver が resetSeq の変化を見る）
+            // 引き継ぎは次の構築で捨てられる（useGraphCarryOver が resetSeq の変化を見る）。
+            // 覚えている自動配置も捨てる（次に開いたときに古い並びへ戻らないように）
+            forgetGlobalLayout();
             resetLayout();
           }}
           data-tooltip={t("graph.layout.resetHint")}

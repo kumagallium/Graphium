@@ -291,6 +291,8 @@ export const ko: Record<string, string> = {
   "graph.layout.resetHint": "저장한 배치를 버리고 그래프를 자동으로 배치합니다",
   "graph.layout.saved": "배치를 저장했습니다",
   "graph.layout.selectHint": "Shift + 드래그로 여러 개 선택",
+  "graph.layout.arranging": "그래프를 배치하는 중…",
+  "graph.layout.arrangingHint": "처음 열 때는 시간이 조금 걸립니다",
   "panel.graph": "그래프",
   "panel.chat": "채팅",
   "panel.memos": "메모",
