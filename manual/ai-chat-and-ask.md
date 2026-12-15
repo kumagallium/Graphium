@@ -188,7 +188,7 @@ Conversations are editable, not append-only:
 
 ## Chat without a note open <Badge type="tip" text="Added in v0.81.0 (2026-09-18)" />
 
-The **Chat** tab of the left nav — next to **Notes**, **Knowledge** and **Materials** — holds conversations that are not about any particular note. It lists your chats; pick one (or **+ New chat**) and the content area becomes the conversation, the way ChatGPT or Claude lays one out. The breadcrumb reads Home → Chat, and opening the chat screen switches the left nav to the **Chat** tab. On a wide window (1280px or more) the [graph](#seeing-what-the-ai-read-and-used) sits beside the conversation. <Badge type="tip" text="Added in v0.95.7 (2026-10-26)" />
+The **Chat** tab of the left nav — next to **Notes**, **Knowledge** and **Materials** — holds conversations that are not about any particular note. It lists your chats; pick one (or **+ New chat**) and the content area becomes the conversation, the way ChatGPT or Claude lays one out. The breadcrumb reads Home → Chat, and opening the chat screen switches the left nav to the **Chat** tab. The [graph](#seeing-what-the-ai-read-and-used) sits beside the conversation; in a narrow window it shrinks to fit. <Badge type="tip" text="Added in v0.95.7 (2026-10-26)" />
 
 ![The Chat screen: the Chat tab of the left nav lists conversations grouped by date, the conversation is in the middle with its answer and sources, and the graph on the right lights the pages the answer read and used, with pages outside the chosen folder faded](/screenshots/chat-beside-graph.png)
 
@@ -208,7 +208,7 @@ Conversations live on this device, in app data — never mixed into a note file,
 
 ### Seeing what the AI read and used {#seeing-what-the-ai-read-and-used}
 
-On a wide window the chat screen shows your [Global Graph](/labels-and-provenance#graph-views-beyond-one-note) beside the conversation, so you can see where the AI went for each answer. The button at the right end of the header shows or hides it, and Graphium remembers your choice. The graph itself does not move while you talk; only the pages the AI touches change. Only those pages show their titles — hover over any other point to see its title.
+The chat screen shows your [Global Graph](/labels-and-provenance#graph-views-beyond-one-note) beside the conversation, so you can see where the AI went for each answer. The button at the right end of the header shows or hides it, and Graphium remembers your choice. Until you choose, it starts hidden in a window narrower than 1024px. The graph itself does not move while you talk; only the pages the AI touches change. Only those pages show their titles — hover over any other point to see its title.
 
 | What you see | What it means |
 |---|---|
