@@ -2,7 +2,7 @@
 // リクエストヘッダー → 環境変数の優先順で値を取得する
 
 import type { Context } from "hono";
-import { normalizeStdioCwd } from "./stdio-cwd.js";
+import { normalizeStdioCwd } from "./stdio-cwd-shape.js";
 
 /**
  * Crucible Registry URL を取得する

@@ -11,6 +11,8 @@
 // （listModels / getModel の呼び出しが数十か所）。非同期にしか読めない端末の実装は、
 // 起動時に読んだ写しをメモリに持ち、同期の読みはそこから返すこと。
 
+import type { MCPTransport } from "@ai-sdk/mcp";
+
 /** 本人だけが読める、小さなファイルの置き場（models.json・profiles.json・AI の使用量の記録など） */
 export type HostPrivateFiles = {
   /** 中身を返す。まだ無ければ null。あるのに読めない（権限など）ときは投げる */
@@ -74,9 +76,45 @@ export type HostNet = {
   checksTargetsOnConnect: boolean;
 };
 
+/** stdio の MCP サーバーを起動するときに渡すもの（登録内容のまま。PATH の補いや作業フォルダの確認は端末の側でする） */
+export type HostMcpStdioSpec = {
+  command: string;
+  args: string[];
+  env?: Record<string, string>;
+  cwd?: string;
+};
+
+/** 起動の用意ができた stdio の MCP サーバー 1 つ */
+export type HostMcpStdioChild = {
+  /** MCP クライアントに渡す transport。子プロセスは、これの start() で起動する */
+  transport: MCPTransport;
+  /** 子が stderr に出した文字を受け取る（起動に失敗した理由を添えるため） */
+  onStderr(listener: (text: string) => void): void;
+  /** stderr が閉じるまで（長くても ms）待つ */
+  waitForStderrEnd(ms: number): Promise<void>;
+  /** 握手が済んだあとの止め方（書きかけの仕事を待つ） */
+  close(): Promise<void>;
+  /** 握手が済んでいない子を、待たずに止める */
+  closeWithoutGrace(): Promise<void>;
+};
+
+/**
+ * stdio の MCP サーバー（この端末で子プロセスとして動かす道具）。
+ * 子プロセスを起こせない端末は、open で「この端末では使えない」と分かる言葉で投げること。
+ * 中核はそれを、そのサーバーへの接続の失敗として扱う（ほかのサーバーは使える）。
+ */
+export type HostMcpStdio = {
+  /**
+   * 起動の用意をする。用意の時点で分かる誤り（作業フォルダが使えないなど）は、理由の分かる言葉で投げる。
+   * コマンドが見つからない・すぐ落ちるといった起動後の失敗は、transport の接続の失敗として出る
+   */
+  open(spec: HostMcpStdioSpec): HostMcpStdioChild;
+};
+
 export type Host = {
   privateFiles: HostPrivateFiles;
   secrets: HostSecrets;
   hashes: HostHashes;
   net: HostNet;
+  mcpStdio: HostMcpStdio;
 };

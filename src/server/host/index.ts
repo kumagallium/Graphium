@@ -6,4 +6,13 @@
 // 別の実装（memory.ts と同じ形のもの）に差し替える。実行時の切り替えは無い。
 
 export { host } from "./node.js";
-export type { Host, HostHashes, HostNet, HostPrivateFiles, HostSecrets } from "./types.js";
+export type {
+  Host,
+  HostHashes,
+  HostMcpStdio,
+  HostMcpStdioChild,
+  HostMcpStdioSpec,
+  HostNet,
+  HostPrivateFiles,
+  HostSecrets,
+} from "./types.js";

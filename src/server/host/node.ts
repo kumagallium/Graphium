@@ -7,14 +7,14 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "n
 import { join } from "node:path";
 import { Agent, fetch as undiciFetch } from "undici";
 import { deleteApiKey, getApiKey, isKeychainEnabled, setApiKey } from "../config/keychain.js";
+import { openStdioChild } from "../services/mcp-stdio-node.js";
+import { getNodeDataDir, setNodeDataDir } from "./node-data-dir.js";
 import type { Host } from "./types.js";
 
-let dataDir = join(process.cwd(), "data");
-
 function ensureDataDir(): void {
-  if (!existsSync(dataDir)) {
+  if (!existsSync(getNodeDataDir())) {
     // 新しく作るときは本人だけが入れる権限で作る（Windows では無視される）
-    mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+    mkdirSync(getNodeDataDir(), { recursive: true, mode: 0o700 });
   }
 }
 
@@ -37,7 +37,7 @@ export const host: Host = {
   privateFiles: {
     readText(name) {
       try {
-        return readFileSync(join(dataDir, name), "utf-8");
+        return readFileSync(join(getNodeDataDir(), name), "utf-8");
       } catch (e) {
         if ((e as NodeJS.ErrnoException | undefined)?.code === "ENOENT") return null;
         throw e;
@@ -45,16 +45,16 @@ export const host: Host = {
     },
     writeText(name, text) {
       ensureDataDir();
-      writePrivateFileSync(join(dataDir, name), text);
+      writePrivateFileSync(join(getNodeDataDir(), name), text);
     },
     describe(name) {
-      return join(dataDir, name);
+      return join(getNodeDataDir(), name);
     },
     setRoot(root) {
-      dataDir = root;
+      setNodeDataDir(root);
     },
     getRoot() {
-      return dataDir;
+      return getNodeDataDir();
     },
   },
   secrets: {
@@ -99,4 +99,5 @@ export const host: Host = {
       }
     },
   },
+  mcpStdio: { open: openStdioChild },
 };

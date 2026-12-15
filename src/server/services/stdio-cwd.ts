@@ -16,12 +16,8 @@ import { findExecutable } from "./mcp-runtimes.js";
 /** エラー文に入れる cwd の長さの上限（ログ・画面を埋めないように） */
 const CWD_IN_MESSAGE_MAX_CHARS = 300;
 
-/** 受け取った値を作業フォルダの文字列に整える（文字列でない・空なら undefined） */
-export function normalizeStdioCwd(raw: unknown): string | undefined {
-  if (typeof raw !== "string") return undefined;
-  const cwd = raw.trim();
-  return cwd ? cwd : undefined;
-}
+// 受け取った値の整え方は Node.js に頼らないので、別のファイルに置いてある（中核はそちらを読む）
+export { normalizeStdioCwd } from "./stdio-cwd-shape.js";
 
 /** エラー文用: 改行・制御文字を逃がした引用符つきの 1 行にする（ログに偽の行を混ぜられないように） */
 function quoteForMessage(cwd: string): string {

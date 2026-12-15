@@ -11,6 +11,7 @@ vi.mock("../services/mcp.js", async (orig) => ({
 vi.mock("../services/mcp-runtimes.js", () => ({ findRuntimes: () => ({ npx: "/x/npx", uvx: null }) }));
 
 import app from "./mcp.js";
+import runtimesApp from "./mcp-local-runtimes.js";
 
 const post = (extra: Record<string, unknown>) =>
   app.request("/test", {
@@ -23,7 +24,7 @@ beforeEach(() => testMCPServer.mockClear());
 
 describe("GET /api/mcp/runtimes", () => {
   it("npx / uvx の絶対パス（無ければ null）を返す", async () => {
-    const res = await app.request("/runtimes");
+    const res = await runtimesApp.request("/runtimes");
     expect(await res.json()).toMatchObject({ npx: "/x/npx", uvx: null, uv: { installable: expect.any(Boolean) } });
   });
 });
