@@ -7378,8 +7378,14 @@ function NoteEditorInner({
           current: tStatic("python.askAi.current"),
           dataNote: tStatic("python.askAi.dataNote"),
           request: tStatic("python.askAi.request"),
+          tables: tStatic("python.askAi.tables"),
         },
         code,
+        // ノートの表の名前と列名を添える（値は送らない）。AI が tables["表"]["列"] を正しい名前で書けるように
+        Object.entries(tableMetaStoreRef.current.tableColumns ?? {}).map(([name, columns]) => ({
+          name,
+          columns: Object.keys(columns),
+        })),
       ),
     );
   }, []);

@@ -334,6 +334,8 @@ function forEachTableText(
     cacheable: boolean,
     /** 計算列つきのデータ表: 素材の列は読み直さず、計算列だけを足せる（結果は merged を読んだのと同じ） */
     fast?: { raw: DataTableData; fresh: LinkedColumn[]; dataRowCount: number },
+    /** どのブロックの表か（テキストを集める側が使う） */
+    info?: { blockId: string; kind: "table" | "dataTable"; sourceHeaders?: string[] },
   ) => void,
 ): void {
   const seen = new Set<string>();
@@ -345,7 +347,7 @@ function forEachTableText(
         if (name && !seen.has(name)) {
           seen.add(name);
           const { headers, body } = readTableText(b);
-          onTable(name, headers, body, false);
+          onTable(name, headers, body, false, undefined, { blockId: b.id, kind: "table" });
         }
       } else if (b?.type === "dataTable" && typeof b.id === "string") {
         // データ表は素材が読めてから配る（読めるまでは無いものとして扱う。
@@ -356,18 +358,19 @@ function forEachTableText(
           seen.add(name);
           // calc が足した計算列も、他の calc やチャートからは普通の列に見える
           const fresh = linkedColumnsFor(b.id, calcWritebacks).filter((l) => !raw.headers.includes(l.name));
+          const info = { blockId: b.id as string, kind: "dataTable" as const, sourceHeaders: raw.headers };
           if (fresh.length === 0) {
             // 計算列が無ければ rows は素材のまま = 同一性で覚えられる
-            onTable(name, raw.headers, raw.rows, true);
+            onTable(name, raw.headers, raw.rows, true, undefined, info);
           } else {
             const shape = baseShape(raw);
             if (shape.ok && sameDataRowCount(raw, fresh, shape.dataRowCount)) {
               // 計算列あり: 素材の列は覚えたものを使い、計算列だけ読む（毎回 行 × 列 を作らない）
-              onTable(name, raw.headers, raw.rows, true, { raw, fresh, dataRowCount: shape.dataRowCount });
+              onTable(name, raw.headers, raw.rows, true, { raw, fresh, dataRowCount: shape.dataRowCount }, info);
             } else {
               // 近道の条件を満たさない形は、今までどおり足した表を作って読む
               const merged = mergeLinkedColumns(raw, fresh)!;
-              onTable(name, merged.data.headers, merged.data.rows, false);
+              onTable(name, merged.data.headers, merged.data.rows, false, undefined, info);
             }
           }
         }
@@ -438,3 +441,57 @@ export function publishTableColumns(
 // 大きな素材の変換が終わったら、知らせる前に列と行の名前を先に読んでおいてもらう
 // （data-table/data.ts は calc を知らないので、こちらから登録する）
 registerLargeTablePreparer((data) => warmDataTableColumns(data.headers, data.rows));
+
+// ── 表のテキストをそのまま集める（Python ブロックへ渡す用） ──
+
+/** 表 1 つぶんのテキスト（見出しとデータ行）と、同じ規則で読んだ列データ */
+export type TableText = {
+  /** 表示名（計算ブロックの table["…"] と同じ名前） */
+  name: string;
+  blockId: string;
+  kind: "table" | "dataTable";
+  headers: string[];
+  /** データ行（末尾の空行を除く）。セルのテキストのまま */
+  rows: string[][];
+  /** 列名 → 列データ（数値の読み方は計算ブロックと同じ） */
+  columns: Map<string, TableColumnData>;
+  /** データ表の、素材にもともとある列の見出し（計算列を除く）。本文の表では undefined */
+  sourceHeaders?: string[];
+  /** 行配列が素材のキャッシュ由来のとき、その配列（同一性で結果を覚えるための鍵） */
+  cacheKey?: object;
+};
+
+/**
+ * 文書中の表を、表示名付きでテキストのまま集める（文書順。同名は先の表）。
+ * 選ぶ表・名前・行の数え方は collectTableColumns と同じ
+ */
+export function collectTableTexts(
+  blocks: any[],
+  displayNames: Map<string, string>,
+  calcWritebacks?: Record<string, unknown[]> | null,
+): TableText[] {
+  const out: TableText[] = [];
+  forEachTableText(blocks, displayNames, calcWritebacks, (name, headers, body, cacheable, fast, info) => {
+    if (!info) return;
+    if (fast) {
+      const merged = mergeLinkedColumns(fast.raw, fast.fresh)!;
+      out.push({
+        name,
+        ...info,
+        headers: merged.data.headers,
+        rows: dataRows(merged.data.rows),
+        columns: columnsWithLinked(fast.raw, fast.fresh, fast.dataRowCount),
+      });
+      return;
+    }
+    out.push({
+      name,
+      ...info,
+      headers,
+      rows: dataRows(body),
+      columns: cacheable ? columnsFromTextCached(headers, body) : columnsFromText(headers, body),
+      ...(cacheable ? { cacheKey: body } : {}),
+    });
+  });
+  return out;
+}

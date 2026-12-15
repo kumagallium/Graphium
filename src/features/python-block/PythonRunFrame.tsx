@@ -2,7 +2,7 @@
 //
 //  - 枠は sandbox="allow-scripts"（allow-same-origin は付けない）・referrerPolicy no-referrer・allow 属性なし。
 //    src は /python-sandbox（通信・読み込みは /python-runtime/ だけ。CSP はサーバーが決める）
-//  - 親がするのは「この枠の window からの ready を受け、code を 1 回渡す」だけ。ほかの送信元は受けない
+//  - 親がするのは「この枠の window からの ready を受け、code（と、コードが使うときはノートの表の写し）を 1 回渡す」だけ。ほかの送信元は受けない
 //  - 枠からの結果・進行は、event.source がこの枠の window で、token が ready の token と一致するものだけ受ける
 //  - 生きている印が途切れたら枠を外す（mcp-apps/frame-watch.ts）。隔離ページに届かなければ 5 秒で説明
 //  - 結果は 1 つの枠につき 1 回だけ受ける（2 回目以降は捨てる）
@@ -19,17 +19,21 @@ import {
   pythonSandboxSrc,
   type PythonPhase,
   type PythonResult,
+  type PythonTablesPayload,
 } from "./python";
 
 export type PythonFrameProblem = "unreachable" | "navigated";
 
 export function PythonRunFrame({
   code,
+  tables,
   onPhase,
   onResult,
   onProblem,
 }: {
   code: string;
+  /** ノートの表の写し（「実行」を押した時点のもの。コードが表を使わなければ null） */
+  tables?: PythonTablesPayload | null;
   onPhase: (phase: PythonPhase) => void;
   onResult: (result: PythonResult) => void;
   onProblem: (problem: PythonFrameProblem) => void;
@@ -44,6 +48,7 @@ export function PythonRunFrame({
   cbRef.current = { onPhase, onResult, onProblem };
   // 渡すコードは枠を作ったときのもの。あとから変わっても effect を作り直さない（結果を捨てない）
   const codeRef = useRef(code);
+  const tablesRef = useRef(tables ?? null);
 
   // 枠の ready を受けて code を 1 回渡す。枠の load より前に聞き始めたいので layout effect
   useLayoutEffect(() => {
@@ -70,7 +75,11 @@ export function PythonRunFrame({
         }
         readyRef.current = true;
         // 枠のオリジンは不透明（"null"）なので targetOrigin は "*"。送るのは枠の window だけ
-        frameWindow.postMessage({ type: PYTHON_RUN_TYPE, code: codeRef.current }, "*");
+        // 表の写しも同じ 1 回で渡す（枠の中の Worker だけが読む。枠は外へ通信できない）
+        frameWindow.postMessage(
+          { type: PYTHON_RUN_TYPE, code: codeRef.current, ...(tablesRef.current ? { tables: tablesRef.current } : {}) },
+          "*",
+        );
         watchRef.current?.dispose();
         watchRef.current = startFrameWatch({
           frameWindow,

@@ -562,7 +562,7 @@ A Python block keeps a piece of Python in the note and runs it when you press **
 
 - Python itself and the packages that ship with Pyodide (the Python Graphium runs): for example numpy, pandas, scipy, matplotlib and scikit-learn. They load when the code imports them. A library is downloaded the first time code uses it (that first run needs an internet connection) and is kept after that
 - Packages from PyPI cannot be installed (`pip` and `micropip` do not work)
-- The code has no network and no files: it cannot read your folders, and it cannot read your notes or tables unless you paste the numbers into the code
+- The code has no network and no files: it cannot read your folders or your other notes. It can read the tables of the note it is in (see [Reading and writing the note's tables](#python-tables))
 - Python blocks run in the **desktop app** (macOS and Windows) and in a **Graphium server you run yourself**. The public web version (Graphium in a browser, with no server of your own) cannot run them: "Could not reach the isolated page, so Python is not run here."
 
 ### The result stays in the note <Badge type="tip" text="Added in v0.219.0 (2026-12-11)" /> {#python-kept-result}
@@ -584,7 +584,7 @@ When a run ends, its result is kept in the note: the text, the figures and the d
 
 If you have set up an AI model ([AI setup](/ai-setup)), a **Ask AI** button appears in the block's header.
 
-1. Press **Ask AI**. The chat beside the note opens with a request already started: the conditions Python runs under and the block's current code. Nothing is sent until you press Send
+1. Press **Ask AI**. The chat beside the note opens with a request already started: the conditions Python runs under, the block's current code, and the names of the note's tables and their columns (not the values), so the AI can write `tables["…"]["…"]` with the right names. Nothing is sent until you press Send
 2. When the answer comes back, the code goes **into that block as a draft** with a small **AI draft** label. It shows the lines that differ from your current code
 3. Press **Use this** to take it, or **Discard** to throw it away. Until you choose, the note does not change, and a draft is not saved
 4. **Using a draft does not run it.** Press **Run** yourself when you have read it
@@ -593,9 +593,43 @@ Taking a draft is recorded in the note's history as **Adopted AI draft**, with t
 
 You can also ask in the chat directly. A ```` ```python ```` block in an answer has a button, **Add to the note as a Python block** (in a chat with no note open, **Make a note with a Python block**). It is not run either.
 
+### Reading and writing the note's tables {#python-tables}
+
+Python can read the tables of the note it is in, and write a result back into a column.
+
+![A table named Dough whose "Baker's %" column was filled in by the Python block below it: the table shows the mark "Baker's % ← Python", and the block shows the code, the printed total and "Writes to Dough.Baker's %"](/screenshots/note-python-tables.png)
+
+```python
+import numpy as np
+
+t = tables["Dough"]                # a table, by its name
+mass = np.array(t["Mass"])         # a column as a list of numbers: [250.0, 175.0, 5.0]
+t["Baker's %"] = mass / mass[0] * 100  # ask to write a column
+```
+
+**Reading**
+
+- `tables["table name"]["column name"]` is a list with one value per row. The table name is the one shown above the table (a table without a name is "Table 1", "Table 2", … in the order they appear; running code that uses such a name fixes it as the table's name, so it keeps pointing at the same table)
+- A column where at least one cell reads as a number becomes numbers, read the same way as in a [Calculation](#calculations) block (`250 g` is `250.0`); a cell that does not read as a number is `None`. A column with no numbers stays text
+- `tables["…"].text["column"]` is the text of the cells as written, `.units["column"]` the unit when every cell of the column has the same one, and `.rows` the row names (the first column). A table is a dict of columns, so `pandas.DataFrame(tables["Dough"])` works
+- The tables are **copied when you press Run**. If a table the code read changes afterwards, the kept result says "A table has changed (this result is from the earlier table)" until you run again. Python does not run again by itself
+- Tables are passed only to code that contains the word `tables`. Up to 1,000,000 cells and 32 MB of text are passed in total; a table that does not fit is left out, and reading it raises an error that says so
+
+**Writing**
+
+- `tables["table"]["column"] = values` (a list, a numpy array or a pandas Series, one value per row) asks Graphium to write that column. **The first time, the block asks** "Write the result to column “Baker's %” of table “Dough”?" — nothing goes into the table until you press **Write**. After that, each run replaces the column without asking
+
+  ![Under the result of a Python block, the question "Write the result to column “Baker's %” of table “Dough”?" with the buttons Write and Don't write; the column in the table above is still empty](/screenshots/note-python-tables-ask.png)
+- The column must already exist in the table. In a table that shows a data file, name a new column instead: the file is not changed, and the column is shown beside it
+- The table shows which column Python writes (`Baker's % ← Python`), and that column cannot be edited by hand, like a column a Calculation block writes. The small **×** on "Writes to Dough.Baker's %" under the block stops the writing; the values already in the table stay
+- The values are those of **the last run**. Unlike a Calculation block, they do not follow the table: run again after the inputs change
+- Give one value per row (a different number is a Python error). If rows are added, removed, renamed or reordered afterwards, the block stops writing that column ("Not writing to …: the table's rows have changed. Run again to write") so the old values are not laid over the wrong rows; the values in the table stay with their rows
+- A run that ends in an error writes nothing. Numbers are written with up to 12 significant digits, `None` and NaN as an empty cell. Up to 20 columns, 50,000 rows a column, 2,000 characters a cell and about 200 KB in total can be written
+- If two blocks write the same column, only one of them does (a Calculation block first); the other says "Another block writes to …"
+
 ### How it is kept safe {#python-safety}
 
-The code runs in a frame that is kept apart from the rest of the app, inside Pyodide. It cannot reach your files, your notes or the app's data, and it cannot reach anything on the network. It runs only when you press **Run**. Python and its libraries are downloaded by Graphium itself from the official Pyodide distribution, checked against known hashes, and only after you press **Enable Python** (a library, the first time code uses it). For the protections in detail, see the Python block section of [ARCHITECTURE.md](https://github.com/kumagallium/Graphium/blob/main/docs/ARCHITECTURE.md), and [Security](/security) for the overall picture.
+The code runs in a frame that is kept apart from the rest of the app, inside Pyodide. It cannot reach your files, your other notes or the app's data, and it cannot reach anything on the network. Of the note it is in, it receives a copy of the tables when it uses them, and nothing else; it cannot send that copy anywhere. What it asks to write goes into a table only for the columns you allowed. It runs only when you press **Run**. Python and its libraries are downloaded by Graphium itself from the official Pyodide distribution, checked against known hashes, and only after you press **Enable Python** (a library, the first time code uses it). For the protections in detail, see the Python block section of [ARCHITECTURE.md](https://github.com/kumagallium/Graphium/blob/main/docs/ARCHITECTURE.md), and [Security](/security) for the overall picture.
 
 ### Python or Calculation {#python-or-calculation}
 
@@ -604,7 +638,7 @@ The code runs in a frame that is kept apart from the rest of the app, inside Pyo
 | Good for | A few lines of arithmetic with units — a weighing, a dilution, a yield | Steps, loops, fitting, a library, a figure |
 | Updates | Live, as you type | When you press **Run** |
 | Units | Carried through the arithmetic (`5 g / 233.19 g/mol`) | Not built in: a number is a number |
-| Tables | Reads a table's column or cell and updates when it changes | Does not read the note: paste the numbers into the code |
+| Tables | Reads a table's column or cell and updates when it changes; writes a column and keeps it up to date | Reads the note's tables when you press **Run** and can write a column (the values of the last run) |
 | Result | Values kept in the block | Text and figures kept in the note |
 
 ## Inserting media

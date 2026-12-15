@@ -7,8 +7,10 @@
 //
 // 規則: 書き戻し先の表が「一緒に運ばれた」（idMap に載っている）ときだけ新しい id へ
 // 貼り替える。計算だけを運んだときは元の表を指したまま（従来どおり）にする。
+// Python ブロックの書き込み先（output.writes。python/tables.ts）も同じ規則で、同じ経路に乗せる。
 
 import { parseCalcTargets, type CalcTargets } from "./writeback";
+import { pythonOutputWriteTableIds, remapPythonOutputWrites } from "../python/tables";
 
 /**
  * props.targets（JSON 文字列）の tableBlockId を idMap で貼り替える。
@@ -47,6 +49,10 @@ export function remapCalcTargetsInBlocks(
       if (b?.type === "calc" && b.props) {
         const next = remapCalcTargetsProp(String(b.props.targets ?? ""), idMap);
         if (next !== null) b.props.targets = next;
+      } else if (b?.type === "python" && b.props) {
+        // Python ブロックの書き込み先（output.writes）も同じ規則で貼り替える
+        const next = remapPythonOutputWrites(b.props.output, idMap);
+        if (next !== null) b.props.output = next;
       }
       if (Array.isArray(b?.children)) walk(b.children);
     }
@@ -63,6 +69,10 @@ export function hasCalcTargetWithin(editor: any, blockIds: readonly string[]): b
   const ids = new Set(blockIds);
   for (const id of blockIds) {
     const block = editor.getBlock?.(id);
+    if (block?.type === "python") {
+      if (pythonOutputWriteTableIds(block.props?.output).some((tableId) => ids.has(tableId))) return true;
+      continue;
+    }
     if (block?.type !== "calc") continue;
     const targets = parseCalcTargets(String(block.props?.targets ?? ""));
     if (Object.values(targets).some((t) => ids.has(t.tableBlockId))) return true;
@@ -82,6 +92,11 @@ export function remapCalcTargetsInEditor(
   if (!editor || idMap.size === 0) return;
   for (const newId of idMap.values()) {
     const block = editor.getBlock?.(newId);
+    if (block?.type === "python") {
+      const output = remapPythonOutputWrites(block.props?.output, idMap);
+      if (output !== null) editor.updateBlock(newId, { props: { output } });
+      continue;
+    }
     if (!block || block.type !== "calc") continue;
     const next = remapCalcTargetsProp(String(block.props?.targets ?? ""), idMap);
     if (next !== null) editor.updateBlock(newId, { props: { targets: next } });
