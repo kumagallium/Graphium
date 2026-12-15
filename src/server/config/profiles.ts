@@ -2,9 +2,7 @@
 // Node モード: data/profiles.json に保存する
 // Vercel モード: SEED_PROFILES を直接返す（ファイル I/O なし）
 
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
-import { join } from "node:path";
-
+import { host } from "../host/index.js";
 import type { ServerMode } from "./models.js";
 
 let serverMode: ServerMode = "node";
@@ -48,20 +46,15 @@ const SEED_PROFILES: Profile[] = [
   },
 ];
 
-let dataDir = join(process.cwd(), "data");
+const PROFILES_FILE = "profiles.json";
 
+/** 置き場を替える（起動時・テスト）。置き場は土台の口のもので、モデルの設定などと共通 */
 export function setDataDir(dir: string): void {
-  dataDir = dir;
+  host.privateFiles.setRoot(dir);
 }
 
 function profilesPath(): string {
-  return join(dataDir, "profiles.json");
-}
-
-function ensureDataDir(): void {
-  if (!existsSync(dataDir)) {
-    mkdirSync(dataDir, { recursive: true });
-  }
+  return host.privateFiles.describe(PROFILES_FILE);
 }
 
 function readProfiles(): Profile[] {
@@ -69,19 +62,11 @@ function readProfiles(): Profile[] {
   if (serverMode === "vercel") return SEED_PROFILES;
 
   try {
-    const raw = readFileSync(profilesPath(), "utf-8");
-    return JSON.parse(raw) as Profile[];
-  } catch (e) {
-    const code = (e as NodeJS.ErrnoException | undefined)?.code;
-    if (code === "ENOENT") {
+    const raw = host.privateFiles.readText(PROFILES_FILE);
+    if (raw === null) {
       // ファイル未作成 → seed を書き込んで返す
       try {
-        ensureDataDir();
-        writeFileSync(
-          profilesPath(),
-          JSON.stringify(SEED_PROFILES, null, 2),
-          "utf-8",
-        );
+        host.privateFiles.writeText(PROFILES_FILE, JSON.stringify(SEED_PROFILES, null, 2));
       } catch (writeErr) {
         // 書き込みも失敗（権限など）→ メモリ上の seed だけ返す
         console.warn(
@@ -92,6 +77,9 @@ function readProfiles(): Profile[] {
       }
       return SEED_PROFILES;
     }
+    return JSON.parse(raw) as Profile[];
+  } catch (e) {
+    const code = (e as { code?: string } | undefined)?.code;
     // 権限エラー・JSON 破損などは「登録したはずのプロファイルが消えた」を
     // 引き起こすサイレント故障になるため、必ず warn を残し seed を返す。
     console.warn(

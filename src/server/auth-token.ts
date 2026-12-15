@@ -5,28 +5,24 @@
 //   - X-Graphium-Token ヘッダーが合言葉と一致
 //   - Cookie graphium_auth が sha256("graphium-auth-cookie:" + 合言葉) の hex と一致
 //     （<img> など、ヘッダーを付けられない同一オリジンの読み込み用。ヘッダーで通った応答で配る）
-// 比較は両辺を sha256 してから timingSafeEqual（長さも漏らさない）。
+// 比較は両辺を sha256 してから定数時間で比べる（長さも漏らさない）。ハッシュは土台の口（host.hashes）を通す。
 
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { host } from "./host/index.js";
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
 
 export const AUTH_COOKIE_NAME = "graphium_auth";
 export const AUTH_COOKIE_MAX_AGE = 30 * 24 * 60 * 60;
 
-function sha256(value: string): Buffer {
-  return createHash("sha256").update(value, "utf8").digest();
-}
-
 /** 定数時間で比べる（未指定は false） */
 export function authTokenMatches(given: string | undefined | null, expected: string): boolean {
   if (typeof given !== "string" || given === "") return false;
-  return timingSafeEqual(sha256(given), sha256(expected));
+  return host.hashes.secretEquals(given, expected);
 }
 
 /** Cookie に入れる値（合言葉そのものは Cookie に載せない） */
 export function authCookieValue(token: string): string {
-  return createHash("sha256").update(`graphium-auth-cookie:${token}`, "utf8").digest("hex");
+  return host.hashes.sha256Hex(`graphium-auth-cookie:${token}`);
 }
 
 // デスクトップ版で、起動時に環境変数から取り込んだ合言葉（captureDesktopAuthToken）
@@ -71,7 +67,7 @@ export function desktopSidecarProof(challenge: string | undefined | null): strin
   const token = getAuthToken();
   if (!token) return null;
   if (typeof challenge !== "string" || !/^[0-9a-f]{64}$/.test(challenge)) return null;
-  return createHmac("sha256", token).update(SIDECAR_PROOF_PREFIX + challenge, "utf8").digest("hex");
+  return host.hashes.hmacSha256Hex(token, SIDECAR_PROOF_PREFIX + challenge);
 }
 
 /** テスト用: 取り込んだ合言葉を捨てる */

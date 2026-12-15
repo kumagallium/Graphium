@@ -7,6 +7,7 @@
 //
 // 書いたものはプロセスが終わると消える。端末に残す実装は、これを手本に別に書くこと。
 
+import { digestEquals, hmacSha256Hex, sha256Hex } from "./sha256.js";
 import type { Host } from "./types.js";
 
 export function createMemoryHost(options: { secretsEnabled?: boolean } = {}): Host {
@@ -35,6 +36,7 @@ export function createMemoryHost(options: { secretsEnabled?: boolean } = {}): Ho
       set: (id, value) => void secrets.set(id, value),
       delete: (id) => void secrets.delete(id),
     },
+    hashes: { sha256Hex, hmacSha256Hex, secretEquals: digestEquals },
   };
 }
 

@@ -11,7 +11,7 @@
 // （listModels / getModel の呼び出しが数十か所）。非同期にしか読めない端末の実装は、
 // 起動時に読んだ写しをメモリに持ち、同期の読みはそこから返すこと。
 
-/** 本人だけが読める、小さな設定ファイルの置き場（models.json など） */
+/** 本人だけが読める、小さなファイルの置き場（models.json・profiles.json・AI の使用量の記録など） */
 export type HostPrivateFiles = {
   /** 中身を返す。まだ無ければ null。あるのに読めない（権限など）ときは投げる */
   readText(name: string): string | null;
@@ -37,7 +37,18 @@ export type HostSecrets = {
   delete(id: string): void;
 };
 
+/** ハッシュ（同期）。道具の指紋や合言葉の照合に使う。入力はどれも UTF-8 の文字列として扱う */
+export type HostHashes = {
+  /** SHA-256 の 16 進（小文字・64 文字） */
+  sha256Hex(text: string): string;
+  /** HMAC-SHA256 の 16 進（小文字・64 文字） */
+  hmacSha256Hex(key: string, text: string): string;
+  /** 秘密の値どうしが同じか。両辺を SHA-256 してから定数時間で比べる（長さも漏らさない） */
+  secretEquals(a: string, b: string): boolean;
+};
+
 export type Host = {
   privateFiles: HostPrivateFiles;
   secrets: HostSecrets;
+  hashes: HostHashes;
 };

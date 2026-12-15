@@ -1,6 +1,7 @@
 // 土台の口の Node.js 実装（デスクトップ版の sidecar・セルフホスト・開発）。
 // Node.js の組み込みモジュールに頼るコードは、中核ではなくここに置く。
 
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { deleteApiKey, getApiKey, isKeychainEnabled, setApiKey } from "../config/keychain.js";
@@ -59,5 +60,11 @@ export const host: Host = {
     get: getApiKey,
     set: setApiKey,
     delete: deleteApiKey,
+  },
+  hashes: {
+    sha256Hex: (text) => createHash("sha256").update(text, "utf8").digest("hex"),
+    hmacSha256Hex: (key, text) => createHmac("sha256", key).update(text, "utf8").digest("hex"),
+    secretEquals: (a, b) =>
+      timingSafeEqual(createHash("sha256").update(a, "utf8").digest(), createHash("sha256").update(b, "utf8").digest()),
   },
 };
