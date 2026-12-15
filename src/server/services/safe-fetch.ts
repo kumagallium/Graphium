@@ -9,8 +9,12 @@
 // どちらも、リダイレクトは自動で辿らず 1 段ずつ（最大 5 回）、要求を送る前に宛先を検査する。
 // ホスト名は DNS で解決した全アドレスも見る。ただし検査した後に接続先が別の IP に変わる
 // （DNS リバインディング）ことまでは防げない —— それにはソケット単位の検査が要る。
+//
+// 名前を引くのは土台の口（host.net.resolveAddresses）。名前を引く手段が無い端末（null）では、
+// つなぐ側で同じ確認をしていると端末が名乗っているとき（checksTargetsOnConnect）だけ字面の確認で通し、
+// 名乗っていなければホスト名の宛先を止める（確かめられない宛先へは行かせない）。
 
-import { lookup } from "node:dns/promises";
+import { host } from "../host/index.js";
 
 export type TargetPolicy = "strict" | "metadata-only";
 
@@ -116,17 +120,12 @@ export function isBlockedUrl(rawUrl: string, policy: TargetPolicy): boolean {
   return isBlockedAddress(host, policy);
 }
 
-type Resolver = (hostname: string) => Promise<string[]>;
+/** null は「この端末では名前を引けない」 */
+type Resolver = (hostname: string) => Promise<string[] | null>;
 
 const LOOKUP_TIMEOUT_MS = 3000;
 
-const defaultResolver: Resolver = async (hostname) => {
-  const result = await Promise.race([
-    lookup(hostname, { all: true }),
-    new Promise<never>((_, reject) => setTimeout(() => reject(new Error("lookup timeout")), LOOKUP_TIMEOUT_MS).unref()),
-  ]);
-  return result.map((r) => r.address);
-};
+const defaultResolver: Resolver = (hostname) => host.net.resolveAddresses(hostname, LOOKUP_TIMEOUT_MS);
 
 let resolver: Resolver = defaultResolver;
 
@@ -138,19 +137,22 @@ export function setHostResolverForTest(fn?: Resolver): void {
 /** 字面に加えて、DNS で解決した全アドレスも見る。解決できないホストは（接続も失敗するので）通す */
 export async function isBlockedAfterResolve(rawUrl: string, policy: TargetPolicy): Promise<boolean> {
   if (isBlockedUrl(rawUrl, policy)) return true;
-  let host: string;
+  let name: string;
   try {
-    host = normalizeHost(new URL(rawUrl).hostname);
+    name = normalizeHost(new URL(rawUrl).hostname);
   } catch {
     return true;
   }
-  if (parseIpv4(host) || host.includes(":") || host.startsWith("[")) return false; // IP リテラルは字面で判定済み
+  if (parseIpv4(name) || name.includes(":") || name.startsWith("[")) return false; // IP リテラルは字面で判定済み
+  let addresses: string[] | null;
   try {
-    const addresses = await resolver(host);
-    return addresses.some((a) => isBlockedAddress(a, policy));
+    addresses = await resolver(name);
   } catch {
     return false;
   }
+  // 名前を引けない端末: つなぐ側で確認していると名乗っていなければ、確かめられないので止める
+  if (addresses === null) return !host.net.checksTargetsOnConnect;
+  return addresses.some((a) => isBlockedAddress(a, policy));
 }
 
 export class BlockedTargetError extends Error {

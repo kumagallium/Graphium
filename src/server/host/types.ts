@@ -47,8 +47,36 @@ export type HostHashes = {
   secretEquals(a: string, b: string): boolean;
 };
 
+/**
+ * 外への通信のうち、端末の助けが要る部分（待ち時間の上限・名前を引くこと）。
+ * 中核はふつうの通信には標準の fetch を使う。ここにあるのは、標準の fetch では決められないことだけ。
+ */
+export type HostNet = {
+  /**
+   * 応答を長く待てる fetch を作る。timeoutMs は「応答ヘッダーが返るまで」と「本文が途切れている間」を
+   * それぞれ待つ上限。標準の fetch と同じ形で呼べて、同じ形の Response を返すこと。
+   * 中断は呼び出し側の init.signal で効くこと。
+   * 上限を自分で決められない端末は、標準の fetch をそのまま返してよい（上限は端末まかせになる）。
+   */
+  createLongWaitFetch(timeoutMs: number): typeof globalThis.fetch;
+  /**
+   * ホスト名を引いて、返ってきたアドレスを全部返す。引けない・timeoutMs 待っても返らないときは投げる。
+   * 名前を引く手段が無い端末は null を返す。そのとき中核（services/safe-fetch.ts）は、
+   * checksTargetsOnConnect が true なら URL の字面の確認だけで通し、false ならホスト名の宛先を止める。
+   */
+  resolveAddresses(hostname: string, timeoutMs: number): Promise<string[] | null>;
+  /**
+   * この端末が、実際につなぐ側で safe-fetch と同じ宛先の確認をしているか
+   * （つなぐ直前のアドレスを見て、内向きの番地・メタデータへ行かせない）。
+   * resolveAddresses が null を返す端末は、その確認を実装したうえで true にすること。
+   * 実装せずに true にすると、名前の先が内向きの番地でも通る。
+   */
+  checksTargetsOnConnect: boolean;
+};
+
 export type Host = {
   privateFiles: HostPrivateFiles;
   secrets: HostSecrets;
   hashes: HostHashes;
+  net: HostNet;
 };

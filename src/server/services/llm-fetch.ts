@@ -6,11 +6,12 @@
 // しかも SDK が 3 回まで再試行するため、ユーザーは約 15 分待たされた末に
 // 「Headers Timeout Error」を見ることになっていた。
 //
-// 待ち時間の上限だけを延ばした Agent をこの fetch に閉じ込め、AI SDK の各プロバイダに
-// `fetch` として渡す。グローバルの dispatcher は変えないので、URL 取り込みや MCP など
-// 他の通信の挙動には影響しない。中断はこれまでどおり呼び出し側の abortSignal で効く。
+// 待ち時間の上限だけを延ばした fetch を土台の口（host.net）に作ってもらい、AI SDK の各プロバイダに
+// `fetch` として渡す。Node.js の実装は undici の Agent をその fetch に閉じ込める（host/node.ts）。
+// グローバルの dispatcher は変えないので、URL 取り込みや MCP など他の通信の挙動には影響しない。
+// 中断はこれまでどおり呼び出し側の abortSignal で効く。
 
-import { Agent, fetch as undiciFetch } from "undici";
+import { host } from "../host/index.js";
 
 /** LLM 呼び出しで応答ヘッダー・本文の間隔を待つ上限（30 分） */
 export const LLM_HTTP_TIMEOUT_MS = 30 * 60_000;
@@ -46,30 +47,26 @@ function hostOf(input: unknown): string {
  * 何も残らず、待ちの原因を後から追えなかった）。
  */
 export function createLlmFetch(timeoutMs: number, options: LlmFetchOptions = {}): typeof globalThis.fetch {
-  const agent = new Agent({ headersTimeout: timeoutMs, bodyTimeout: timeoutMs });
+  const longWaitFetch = host.net.createLongWaitFetch(timeoutMs);
   const log = options.log ?? ((line: string) => console.log(line));
   const slowNoticeMs = options.slowNoticeMs ?? LLM_HTTP_SLOW_NOTICE_MS;
   return (async (input: Parameters<typeof globalThis.fetch>[0], init?: RequestInit) => {
-    const host = hostOf(input);
+    const target = hostOf(input);
     const startedAt = Date.now();
     const seconds = () => ((Date.now() - startedAt) / 1000).toFixed(1);
     const slowTimer = setInterval(() => {
-      log(`[llm-http] still waiting ${seconds()}s host=${host}`);
+      log(`[llm-http] still waiting ${seconds()}s host=${target}`);
     }, slowNoticeMs);
     slowTimer.unref?.();
     try {
-      // undici の fetch と Node 標準の fetch は型の出どころが違うだけで、実体は同じ WHATWG fetch
-      const res = (await undiciFetch(input as Parameters<typeof undiciFetch>[0], {
-        ...(init as Parameters<typeof undiciFetch>[1]),
-        dispatcher: agent,
-      })) as unknown as Response;
-      log(`[llm-http] ${res.status} headers after ${seconds()}s host=${host}`);
+      const res = await longWaitFetch(input, init);
+      log(`[llm-http] ${res.status} headers after ${seconds()}s host=${target}`);
       return res;
     } catch (err) {
       const aborted = init?.signal?.aborted === true;
       const cause = (err as { cause?: { name?: string; code?: string } })?.cause;
       const reason = aborted ? "aborted" : cause?.code ?? cause?.name ?? (err as Error)?.name ?? "error";
-      log(`[llm-http] ${aborted ? "aborted" : "failed"} after ${seconds()}s host=${host} reason=${reason}`);
+      log(`[llm-http] ${aborted ? "aborted" : "failed"} after ${seconds()}s host=${target} reason=${reason}`);
       throw err;
     } finally {
       clearInterval(slowTimer);

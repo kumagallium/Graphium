@@ -1,7 +1,8 @@
 // LLM 用 fetch の待ち時間の上限を、実際の HTTP サーバー相手に確かめる。
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { createMemoryHost } from "../host/memory";
 import { createLlmFetch, LLM_HTTP_TIMEOUT_MS } from "./llm-fetch";
 
 // ヘッダーを返すまで HEADER_DELAY_MS 待つサーバー（非ストリーミング生成の応答を模す）
@@ -77,5 +78,32 @@ describe("createLlmFetch の記録", () => {
     ac.abort();
     await expect(p).rejects.toThrow();
     expect(lines[lines.length - 1]).toMatch(/^\[llm-http\] aborted after /);
+  });
+});
+
+describe("createLlmFetch を Node.js 無しの土台で動かす", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+    vi.doUnmock("../host/index.js");
+  });
+
+  it("土台の fetch を通り、記録も同じ形で残る", async () => {
+    vi.resetModules();
+    vi.doMock("../host/index.js", () => ({ host: createMemoryHost() }));
+    const mod = await import("./llm-fetch");
+    const calls: unknown[][] = [];
+    vi.stubGlobal("fetch", async (...args: unknown[]) => {
+      calls.push(args);
+      return new Response("{}", { status: 200 });
+    });
+    const lines: string[] = [];
+    const f = mod.createLlmFetch(10_000, { log: (l) => lines.push(l) });
+    const init = { method: "POST", body: "{}" };
+    const res = await f("https://api.example.com/v1/chat?key=secret", init);
+    expect(res.status).toBe(200);
+    expect(calls).toEqual([["https://api.example.com/v1/chat?key=secret", init]]);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/^\[llm-http\] 200 headers after \d+\.\ds host=api\.example\.com$/);
   });
 });

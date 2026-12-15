@@ -31,9 +31,6 @@
       "os",
       "path"
     ],
-    "src/server/services/safe-fetch.ts": [
-      "dns/promises"
-    ],
     "src/server/services/stdio-cwd.ts": [
       "fs",
       "os",
@@ -82,32 +79,6 @@
       "fs",
       "module",
       "util"
-    ],
-    "undici": [
-      "assert",
-      "async_hooks",
-      "buffer",
-      "console",
-      "crypto",
-      "diagnostics_channel",
-      "dns",
-      "events",
-      "fs/promises",
-      "http",
-      "http2",
-      "net",
-      "path",
-      "perf_hooks",
-      "querystring",
-      "sqlite",
-      "stream",
-      "timers",
-      "tls",
-      "url",
-      "util",
-      "util/types",
-      "worker_threads",
-      "zlib"
     ],
     "which": [
       "path"
@@ -166,9 +137,6 @@
     ],
     "src/server/services/registry.ts": [
       "process"
-    ],
-    "src/server/services/safe-fetch.ts": [
-      ".unref()"
     ],
     "src/server/services/stdio-child.ts": [
       "process"
