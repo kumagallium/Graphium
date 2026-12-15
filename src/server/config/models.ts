@@ -1,4 +1,5 @@
 // 登録済みモデルの永続化（JSON ファイル + Keychain）
+// ファイルと Keychain には直接触らず、土台の口（../host）を通す。
 // Node モード: data/models.json に保存する
 // Vercel モード: ファイル I/O を行わない（API キーはリクエストヘッダーから取得）
 //
@@ -6,14 +7,7 @@
 // 保存し、ファイルには metadata のみを書く。旧形式（apiKey をファイルに含む）の
 // データは初回読み込み時に Keychain へ移行し、ファイルから消す。
 
-import { readFileSync, writeFileSync, mkdirSync, existsSync, chmodSync } from "node:fs";
-import { join } from "node:path";
-import {
-  isKeychainEnabled,
-  getApiKey,
-  setApiKey,
-  deleteApiKey,
-} from "./keychain.js";
+import { host } from "../host/index.js";
 import { isSubscriptionProvider } from "../../lib/subscription-providers.js";
 
 export type ServerMode = "node" | "vercel";
@@ -59,7 +53,11 @@ export type ModelConfig = {
 type StoredModelConfig = Omit<ModelConfig, "apiKey"> & { apiKey?: string };
 
 let serverMode: ServerMode = "node";
-let dataDir = join(process.cwd(), "data");
+const MODELS_FILE = "models.json";
+const isKeychainEnabled = () => host.secrets.isEnabled();
+const getApiKey = (id: string) => host.secrets.get(id);
+const setApiKey = (id: string, apiKey: string) => host.secrets.set(id, apiKey);
+const deleteApiKey = (id: string) => host.secrets.delete(id);
 let migrated = false;
 let purgedRemovedProviders = false;
 
@@ -74,7 +72,7 @@ export function getServerMode(): ServerMode {
 
 /** データディレクトリを設定する（テスト・Docker 用） */
 export function setDataDir(dir: string): void {
-  dataDir = dir;
+  host.privateFiles.setRoot(dir);
   // dataDir が変わったら次の読み込みで再度移行を試みる
   migrated = false;
   purgedRemovedProviders = false;
@@ -82,58 +80,34 @@ export function setDataDir(dir: string): void {
 
 /** 現在のデータディレクトリ（Copilot CLI の取得先など、models.json 以外の置き場所用） */
 export function getDataDir(): string {
-  return dataDir;
+  return host.privateFiles.getRoot();
 }
 
 function modelsPath(): string {
-  return join(dataDir, "models.json");
-}
-
-function ensureDataDir(): void {
-  if (!existsSync(dataDir)) {
-    // 新しく作るときは本人だけが入れる権限で作る（Windows では無視される）
-    mkdirSync(dataDir, { recursive: true, mode: 0o700 });
-  }
-}
-
-/**
- * 秘密を含みうるファイルを本人だけが読める権限（0o600）で書く。
- * 既存のファイルも書き込み時に chmod し直す（以前の既定の権限で作られたものを締める）。
- * Windows は POSIX の権限を持たない（保存先の ACL に任せる）ので何もしない。
- */
-export function writePrivateFileSync(path: string, data: string | Uint8Array): void {
-  writeFileSync(path, data, { mode: 0o600 });
-  if (process.platform === "win32") return;
-  try {
-    chmodSync(path, 0o600);
-  } catch {
-    // 権限を変えられない保存先（一部のマウント）でも書き込み自体は成功させる
-  }
+  return host.privateFiles.describe(MODELS_FILE);
 }
 
 function readRawStored(): StoredModelConfig[] {
   try {
-    const raw = readFileSync(modelsPath(), "utf-8");
+    const raw = host.privateFiles.readText(MODELS_FILE);
+    // 無いのは「まだ保存していない」状態として静かに [] を返す
+    if (raw === null) return [];
     return JSON.parse(raw) as StoredModelConfig[];
   } catch (e) {
-    // ENOENT は「まだ保存していない」状態として静かに [] を返す。
-    // それ以外（権限エラー / JSON 破損）は黙って [] を返すと「登録したはずの
+    // 読めない・壊れている（権限エラー / JSON 破損）は黙って [] を返すと「登録したはずの
     // モデルが消えた」というサイレント故障になるので、必ず warn を残す。
-    const code = (e as NodeJS.ErrnoException | undefined)?.code;
-    if (code !== "ENOENT") {
-      console.warn(
-        `[models] failed to read ${modelsPath()} (code=${code ?? "?"}): ${
-          e instanceof Error ? e.message : String(e)
-        }`,
-      );
-    }
+    const code = (e as { code?: unknown } | undefined)?.code;
+    console.warn(
+      `[models] failed to read ${modelsPath()} (code=${typeof code === "string" ? code : "?"}): ${
+        e instanceof Error ? e.message : String(e)
+      }`,
+    );
     return [];
   }
 }
 
 function writeRawStored(models: StoredModelConfig[]): void {
-  ensureDataDir();
-  writePrivateFileSync(modelsPath(), JSON.stringify(models, null, 2));
+  host.privateFiles.writeText(MODELS_FILE, JSON.stringify(models, null, 2));
 }
 
 /**
