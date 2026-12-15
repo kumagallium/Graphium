@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.220.8](https://github.com/kumagallium/Graphium/compare/v0.220.7...v0.220.8) - 2026-12-15
+
+- [fix] Shorten the knowledge title list in chat when the vault is large by @kumagallium in https://github.com/kumagallium/Graphium/pull/2334
+- [fix] Move the value count of long calc results into the tooltip by @kumagallium in https://github.com/kumagallium/Graphium/pull/2335
+
 ## [v0.220.7](https://github.com/kumagallium/Graphium/compare/v0.220.6...v0.220.7) - 2026-12-15
 
 - [refactor] Route profiles, usage records and hashing through the host port by @kumagallium in https://github.com/kumagallium/Graphium/pull/2328
