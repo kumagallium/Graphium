@@ -418,6 +418,16 @@
   padding-inline-start: 20px;
 }
 
+/* 重ねて出す枠（一覧の上のサイドピーク。position: fixed・z-index 100）の中のエディタ。
+   ＋ ⠿（20）・表のハンドル（10）・リンクの小窓（50）などは body 直下の .bn-root へ出て、
+   z-index は「--bn-ui-base-z-index ＋ 部品ごとの値」で決まる（BlockNote の GenericPopover）。
+   基準が 0 のままだとピークの裏に回って見えないので、ピークのすぐ上まで上げる。
+   上げすぎない: ピークの選択ダイアログ（200）やツールバー（10001）より下に保つ
+   （いちばん大きい部品はファイルの小窓の 90 → 190） */
+.bn-root.gph-editor-overlaid {
+  --bn-ui-base-z-index: 100;
+}
+
 /* BlockNote SideMenu がサイドバーに隠れないようにする */
 .bn-side-menu {
   z-index: 30 !important;
@@ -505,6 +515,17 @@ body > .bn-root div:has(
     > [data-slot="select-content"]
   ) {
   z-index: 10002 !important;
+}
+/* 重ねて出す枠の中のエディタ（.gph-editor-overlaid）は基準が 100 上がり、ツールバーや
+   スラッシュメニューが 10101 になる。そこから開くメニューが下に回らないよう、同じだけ上げる */
+body > .bn-root.gph-editor-overlaid div:has(
+    > [data-slot="dropdown-menu-content"],
+    > [data-slot="dropdown-menu-sub-content"],
+    > [data-slot="popover-content"],
+    > [data-slot="tooltip-content"],
+    > [data-slot="select-content"]
+  ) {
+  z-index: 10102 !important;
 }
 
 /* BlockNote 0.56 から、メニュー・サブメニュー・ヒントは開いたボタンのそばの「幅 0 の入れ物」
