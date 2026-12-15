@@ -286,6 +286,8 @@ export const en: Record<string, string> = {
   "graph.layout.resetHint": "Discard the saved arrangement and lay the graph out automatically",
   "graph.layout.saved": "Arrangement saved",
   "graph.layout.selectHint": "Shift-drag to select several",
+  "graph.layout.arranging": "Arranging the graph…",
+  "graph.layout.arrangingHint": "The first time can take a while",
   "panel.graph": "Graph",
   "panel.chat": "Chat",
   "panel.memos": "Memos",

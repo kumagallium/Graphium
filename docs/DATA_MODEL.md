@@ -4811,6 +4811,38 @@ arrangement feel stable rather than fragile:
 This file is deliberately kept out of note JSON: the global graph has no
 note it belongs to, so there would be nowhere to put its arrangement.
 
+**The global graph's last automatic layout (device-local).** Separately
+from the pins above, `global-graph-layout-memory.ts` keeps the positions
+of the last finished automatic layout of the global graph in
+`localStorage` (`graphium-global-graph-autolayout`), never synced:
+
+```ts
+type Stored = {
+  version: 1;                         // mismatch → discarded
+  entries: Array<{                    // newest first, at most 3
+    sig: string;                      // layout conditions: mode | focus | context pull | similarity | island grouping
+    positions: Record<string, { x: number; y: number }>;  // node id → position (1 decimal)
+    looseIds?: string[];              // nodes placed below the islands (knowledge-layer islands only)
+    structure?: string;               // short hash of the graph's shape (node ids + edges) when laid out
+    updatedAt: number;
+  }>;
+};
+```
+
+On the first build after the graph is mounted (the chat's side graph, the
+global graph page, or a fresh start of the app), an entry with the same
+`sig` is used as the previous positions. If the shape is unchanged the
+graph is drawn without running fcose or the island geometry. If the shape
+changed (new edges, new nodes, a different filter) but only a few nodes
+are new (the same threshold as an in-session rebuild), fcose is skipped
+and the island geometry runs again from the remembered positions, so the
+islands follow the current edges; with more new nodes the layout starts
+over. A layout stopped by a drag, or one taken while it was still running,
+is not remembered. On a real-data copy (about 5,400 nodes)
+this turned a 12-second freeze on every opening into one on the first
+opening only. Losing the entry (cleared storage, quota exceeded) only
+means laying out again. The reset button drops it together with the pins.
+
 ## 6. Storage providers
 
 ### 6.1 The `StorageProvider` interface
