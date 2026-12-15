@@ -1,55 +1,6 @@
 {
-  "nodeImports": {
-    "src/server/services/chatgpt-plan/manager.ts": [
-      "http"
-    ],
-    "src/server/services/chatgpt-plan/oauth.ts": [
-      "crypto"
-    ],
-    "src/server/services/chatgpt-plan/store.ts": [
-      "crypto",
-      "fs",
-      "path"
-    ],
-    "src/server/services/cli-binary-resolver.ts": [
-      "child_process",
-      "fs",
-      "os",
-      "path",
-      "util"
-    ],
-    "src/server/services/copilot-cli-location.ts": [
-      "path"
-    ],
-    "src/server/services/copilot-cli-manager.ts": [
-      "child_process",
-      "fs",
-      "path"
-    ],
-    "src/server/services/verified-download.ts": [
-      "child_process",
-      "crypto",
-      "fs",
-      "path"
-    ]
-  },
-  "nodePackages": {
-    "@github/copilot-sdk": [
-      "child_process",
-      "crypto",
-      "fs",
-      "module",
-      "net",
-      "path",
-      "stream",
-      "url"
-    ],
-    "koffi": [
-      "fs",
-      "module",
-      "util"
-    ]
-  },
+  "nodeImports": {},
+  "nodePackages": {},
   "nodeGlobals": {
     "src/lib/clobber-id.ts": [
       "Buffer"
@@ -62,26 +13,6 @@
     ],
     "src/server/routes/mcp-apps.ts": [
       "Buffer"
-    ],
-    "src/server/services/chatgpt-plan/oauth.ts": [
-      "Buffer",
-      "process"
-    ],
-    "src/server/services/chatgpt-plan/store.ts": [
-      "process"
-    ],
-    "src/server/services/cli-binary-resolver.ts": [
-      "process"
-    ],
-    "src/server/services/copilot-cli-location.ts": [
-      "process"
-    ],
-    "src/server/services/copilot-cli-manager.ts": [
-      "process"
-    ],
-    "src/server/services/copilot-subscription.ts": [
-      "Buffer",
-      "process"
     ],
     "src/server/services/env.ts": [
       "process"
@@ -96,9 +27,6 @@
       "process"
     ],
     "src/server/services/registry.ts": [
-      "process"
-    ],
-    "src/server/services/verified-download.ts": [
       "process"
     ]
   }

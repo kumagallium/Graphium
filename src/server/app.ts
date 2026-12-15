@@ -9,6 +9,7 @@ import { setServerMode } from "./config/models.js";
 import { setServerMode as setProfilesServerMode } from "./config/profiles.js";
 import healthRoutes from "./routes/health.js";
 import modelsRoutes from "./routes/models.js";
+import modelsSubscriptionsRoutes from "./routes/models-subscriptions.js";
 import profilesRoutes from "./routes/profiles.js";
 import agentRoutes from "./routes/agent.js";
 import toolsRoutes from "./routes/tools.js";
@@ -290,6 +291,8 @@ export function createApp(options: CreateAppOptions = { mode: "node" }): Hono {
 
   // API ルートマウント
   app.route("/api/health", healthRoutes);
+  // サブスク型（Copilot の CLI・ChatGPT のサインイン）の取得・ログイン・状態（この端末のファイルと子プロセスに触るので、中核とは別のファイル）
+  app.route("/api/models", modelsSubscriptionsRoutes);
   app.route("/api/models", modelsRoutes);
   app.route("/api/profiles", profilesRoutes);
   app.route("/api/agent", agentRoutes);

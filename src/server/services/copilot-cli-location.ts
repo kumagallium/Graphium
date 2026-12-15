@@ -5,14 +5,14 @@
 // 依存の無い小さなモジュールに分けている。
 
 import { join, resolve, sep } from "node:path";
-import { getDataDir } from "../config/models.js";
+import { getNodeDataDir } from "../host/node-data-dir.js";
 
 /** 取得する Copilot CLI の固定版（公式 GitHub Releases の v<版>） */
 export const COPILOT_CLI_VERSION = "1.0.101";
 
 /** 取得物をまとめて置くルート: <dataDir>/tools/copilot-cli */
 export function managedCopilotCliRoot(): string {
-  return join(getDataDir(), "tools", "copilot-cli");
+  return join(getNodeDataDir(), "tools", "copilot-cli");
 }
 
 /** 版ごとのディレクトリ */

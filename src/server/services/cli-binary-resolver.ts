@@ -11,7 +11,7 @@ import { homedir } from "node:os";
 import { delimiter, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { isManagedCopilotCliPath, managedCopilotCliPath } from "./copilot-cli-location.js";
-import { getDataDir } from "../config/models.js";
+import { getNodeDataDir } from "../host/node-data-dir.js";
 
 // 自動検出結果のキャッシュ。null = 未計算 / undefined = 検出失敗 / string = 検出済み（動作確認済み）。
 let cachedAutoCopilotPath: string | undefined | null = null;
@@ -247,9 +247,9 @@ export function copilotCliPathProblem(p: string): string | null {
   // symlink の実体が .js でも、渡されたパスが .js で終わらなければ通常の実行ファイルとして起動される
   // （npm 版 copilot の bin/copilot は npm-loader.js への symlink）。実体の拡張子は見ない。
   if (isManagedCopilotCliPath(path)) return null;
-  const dataRoots = [resolve(getDataDir())];
+  const dataRoots = [resolve(getNodeDataDir())];
   try {
-    dataRoots.push(realpathSync(getDataDir()));
+    dataRoots.push(realpathSync(getNodeDataDir()));
   } catch {
     /* DATA_DIR がまだ無ければ resolve 済みの値だけで見る */
   }

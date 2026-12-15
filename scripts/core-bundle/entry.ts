@@ -6,7 +6,8 @@
 //
 // 入れていないもの（Node.js のプロセスが前提、または隔離の設計が別に要る）:
 //   storage / clip / assistant-connect / conversations / mcp-app-panel-origin /
-//   mcp-local-runtimes（npx / uvx を探す口と uv の取得） / mcp-app-sandbox / python-runtime-api / python-runtime-files / python-sandbox
+//   mcp-local-runtimes（npx / uvx を探す口と uv の取得） /
+//   models-subscriptions（Copilot の CLI・ChatGPT のサインインの取得・ログイン・状態） / mcp-app-sandbox / python-runtime-api / python-runtime-files / python-sandbox
 //
 // app.ts にルートを足したら、中核に入れるかどうかを決めてここにも反映する。
 import "../../src/server/routes/health.js";

@@ -50,6 +50,16 @@ export function createMemoryHost(options: { secretsEnabled?: boolean } = {}): Ho
         throw new Error("Local (stdio) MCP servers are not available on this device.");
       },
     },
+    subscriptions: {
+      // CLI を動かせず、サインインの受け口も持てない。API キーの接続先は中核がそのまま使える
+      copilotCliPathProblem: () => "GitHub Copilot is not available on this device.",
+      loadCopilot: async () => {
+        throw new Error("GitHub Copilot is not available on this device.");
+      },
+      chatGptPlanAccessToken: async () => {
+        throw new Error("Sign in with ChatGPT is not available on this device.");
+      },
+    },
   };
 }
 

@@ -8,6 +8,7 @@
 export { host } from "./node.js";
 export type {
   Host,
+  HostCopilotParts,
   HostHashes,
   HostMcpStdio,
   HostMcpStdioChild,
@@ -15,4 +16,5 @@ export type {
   HostNet,
   HostPrivateFiles,
   HostSecrets,
+  HostSubscriptions,
 } from "./types.js";

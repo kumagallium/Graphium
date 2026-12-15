@@ -432,3 +432,55 @@ describe("stdio の MCP サーバーの約束", () => {
     }
   }, 15_000);
 });
+
+describe("サブスク型の接続先の約束", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("memory: Copilot も ChatGPT のサインインも、使えないと分かる言葉で断る", async () => {
+    const s = createMemoryHost().subscriptions;
+    expect(s.copilotCliPathProblem("/usr/local/bin/copilot")).toMatch(/not available on this device/);
+    await expect(s.loadCopilot()).rejects.toThrow(/GitHub Copilot is not available on this device/);
+    await expect(s.chatGptPlanAccessToken()).rejects.toThrow(/Sign in with ChatGPT is not available on this device/);
+  });
+
+  it("node: CLI のパスの確認は cli-binary-resolver と同じ答えを返す", async () => {
+    const resolver = await import("../services/cli-binary-resolver.js");
+    for (const path of ["relative/copilot", "/graphium-no-such-file-for-test", process.execPath]) {
+      expect(nodeHost.subscriptions.copilotCliPathProblem(path)).toBe(resolver.copilotCliPathProblem(path));
+    }
+    expect(nodeHost.subscriptions.copilotCliPathProblem("relative/copilot")).not.toBeNull();
+  });
+
+  it("node: Copilot の部品は、呼ばれた時点のモジュールの関数へ渡す", async () => {
+    // 前のテストがモジュールを作り直していても同じ実体を見るように、土台ごと読み込み直す
+    vi.resetModules();
+    const { host: h } = await import("./node.js");
+    const resolver = await import("../services/cli-binary-resolver.js");
+    const copilot = await import("../services/copilot-subscription.js");
+    vi.spyOn(resolver, "resolveCopilotBinaryPath").mockReturnValue("/fake/copilot");
+    const list = vi.spyOn(copilot, "listCopilotModels").mockResolvedValue(["default", "m1"]);
+    const parts = await h.subscriptions.loadCopilot();
+    expect(parts.resolveBinaryPath("/configured")).toBe("/fake/copilot");
+    expect(resolver.resolveCopilotBinaryPath).toHaveBeenCalledWith("/configured");
+    expect(await parts.listModels("/fake/copilot")).toEqual(["default", "m1"]);
+    expect(list).toHaveBeenCalledWith("/fake/copilot");
+    const create = vi.spyOn(copilot, "createCopilotModel").mockReturnValue("MODEL" as never);
+    expect(parts.createModel({ cliPath: "/fake/copilot", modelId: "m1" })).toBe("MODEL");
+    expect(create).toHaveBeenCalledWith({ cliPath: "/fake/copilot", modelId: "m1" });
+    const run = vi.spyOn(copilot, "runCopilotWithTools").mockResolvedValue("RESULT" as never);
+    const params = { settings: { cliPath: "/fake/copilot", modelId: "m1" } } as never;
+    expect(await parts.runWithTools(params)).toBe("RESULT");
+    expect(run).toHaveBeenCalledWith(params);
+  });
+
+  it("node: ChatGPT のトークンは、サインインの管理役からもらう", async () => {
+    vi.resetModules();
+    const { host: h } = await import("./node.js");
+    const { chatgptPlanManager } = await import("../services/chatgpt-plan/manager.js");
+    const spy = vi.spyOn(chatgptPlanManager, "getAccessToken").mockResolvedValue("TOKEN-X");
+    expect(await h.subscriptions.chatGptPlanAccessToken()).toBe("TOKEN-X");
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+});
