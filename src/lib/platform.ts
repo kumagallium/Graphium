@@ -1,5 +1,7 @@
 // プラットフォーム判定とデスクトップ固有機能
 
+import { getInProcessBackend } from "./in-process-backend";
+
 /**
  * Tauri デスクトップ環境かどうかを判定する。
  *
@@ -58,14 +60,32 @@ export function tauriDetectionDetail(): string {
   return hits.join(", ");
 }
 
+/** デスクトップ版の sidecar が待つ宛先。127.0.0.1 に固定する理由は backendOrigin のコメントを参照 */
+const SIDECAR_ORIGIN = "http://127.0.0.1:3001";
+
+/**
+ * バックエンドの宛先（オリジン）。画面と同じオリジンなら空文字。
+ *
+ * Web 版: ""（同じオリジン。開発時は Vite の proxy 経由）
+ * Tauri: "http://127.0.0.1:3001"（sidecar に直接アクセス）
+ * 同じプロセスで動くバックエンドを登録したとき: ""（HTTP の宛先は無い。fetch の包みが直接呼ぶ）
+ *
+ * sidecar は 127.0.0.1 にのみバインドするため、ホスト名も 127.0.0.1 で
+ * 固定する（"localhost" だと環境によって ::1 に解決され接続に失敗しうる）。
+ *
+ * バックエンドの宛先を組み立てるときは、必ずここ（か apiBase）を通すこと。
+ * 宛先を直に書くと、配布形が増えたときにその 1 か所だけ取り残される。
+ */
+export function backendOrigin(): string {
+  if (getInProcessBackend()) return "";
+  return isTauri() ? SIDECAR_ORIGIN : "";
+}
+
 /**
  * API のベース URL を取得する。
  * Web 版: "/api" (Vite proxy 経由)
  * Tauri: "http://127.0.0.1:3001/api" (sidecar に直接アクセス)
- *
- * sidecar は 127.0.0.1 にのみバインドするため、ホスト名も 127.0.0.1 で
- * 固定する（"localhost" だと環境によって ::1 に解決され接続に失敗しうる）。
  */
 export function apiBase(): string {
-  return isTauri() ? "http://127.0.0.1:3001/api" : "/api";
+  return `${backendOrigin()}/api`;
 }

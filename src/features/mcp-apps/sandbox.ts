@@ -4,7 +4,7 @@
 // allow-scripts と allow-forms だけ（allow-same-origin は付けない）ので、パネルのオリジンは不透明になり、
 // アプリの画面・Cookie・IndexedDB には触れない。
 
-import { isTauri } from "../../lib/platform";
+import { backendOrigin, isTauri } from "../../lib/platform";
 import { isMacLike } from "../../lib/shortcut-label";
 
 /**
@@ -185,7 +185,7 @@ export function heightFromKey(current: number, key: string, shift: boolean): num
  * csp の許可先は、パネルが通信・読み込みしてよい先としてクエリで渡す。
  */
 export function sandboxSrc(csp?: { connectDomains?: string[]; resourceDomains?: string[] }): string {
-  const base = isTauri() ? "http://127.0.0.1:3001/mcp-app-sandbox" : "/mcp-app-sandbox";
+  const base = `${backendOrigin()}/mcp-app-sandbox`;
   const params = new URLSearchParams();
   const connect = (csp?.connectDomains ?? []).filter(Boolean);
   const resource = (csp?.resourceDomains ?? []).filter(Boolean);

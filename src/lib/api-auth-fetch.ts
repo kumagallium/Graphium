@@ -9,6 +9,7 @@
 //     （sidecar へも同じ値を渡している）。利用者が入力するものではない
 //   - それ以外（セルフホスト）: 利用者が設定画面で入れた合言葉（server-fs の localStorage）
 
+import { getInProcessBackend, type InProcessBackend } from "./in-process-backend";
 import { apiBase, isTauri } from "./platform";
 import { serverAuthHeaders } from "./storage/providers/server-fs";
 
@@ -47,6 +48,31 @@ export function isApiTarget(input: RequestInfo | URL): boolean {
   try {
     const u = origin ? new URL(raw, origin) : new URL(raw);
     if (origin && u.origin !== origin) return false;
+    return u.pathname.startsWith("/api/");
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 同じプロセスのバックエンドへ渡す宛先か（画面と同じオリジンの /api/ 配下だけ）。
+ *
+ * isApiTarget と分けている理由: 画面のオリジンが `tauri://localhost` のような特殊でないスキームだと、
+ * URL の origin は "null" になり、isApiTarget の比較は必ず外れる。ここではスキームとホストを
+ * 自分で比べる。isApiTarget の側は変えない（デスクトップ版の今の動きを変えないため）。
+ */
+export function isInProcessApiTarget(input: RequestInfo | URL, origin: string | null = currentOrigin()): boolean {
+  let raw: string;
+  if (typeof input === "string") raw = input;
+  else if (input instanceof URL) raw = input.href;
+  else if (typeof Request !== "undefined" && input instanceof Request) raw = input.url;
+  else return false;
+  try {
+    const u = origin ? new URL(raw, origin) : new URL(raw);
+    if (origin) {
+      const o = new URL(origin);
+      if (u.protocol !== o.protocol || u.host !== o.host) return false;
+    }
     return u.pathname.startsWith("/api/");
   } catch {
     return false;
@@ -247,6 +273,101 @@ export function __resetTauriApiTokenForTest(): void {
   rawFetchRef = null;
 }
 
+// ---- 同じプロセスで動くバックエンド ----
+//
+// 登録されているとき（in-process-backend.ts）、API への要求は回線に出さず、その関数を直接呼ぶ。
+// 待ち受けのソケットが無いので、合言葉も「相手が自分の sidecar か」の確認も要らない
+// （呼ぶ相手は同じプロセスの関数で、ほかのプログラムが割り込む口が無い）。
+
+function abortReason(signal: AbortSignal): unknown {
+  return signal.reason ?? new DOMException("The operation was aborted.", "AbortError");
+}
+
+/**
+ * fetch と同じ約束で、同じプロセスのバックエンドを呼ぶ。
+ * - 相対 URL は画面のオリジンを基準に絶対 URL へ直す（Request は絶対 URL しか受けない環境がある）
+ * - 取り消しの合図（signal）は Request に載せて渡し、こちらでも待ちを打ち切る
+ * - 応答を返したあとの取り消しでは、本文の読み取りを打ち切る（fetch と同じ。チャットの進行を読んでいる途中の中断がこの形）
+ * - バックエンドが投げたら、つながらないときと同じ TypeError にする（呼び出し側の扱いを fetch に揃える）
+ */
+export function dispatchInProcess(backend: InProcessBackend, input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  let request: Request;
+  try {
+    if (typeof Request !== "undefined" && input instanceof Request) {
+      request = init ? new Request(input, init) : input;
+    } else {
+      const raw = typeof input === "string" ? input : (input as URL).href;
+      request = new Request(new URL(raw, currentOrigin() ?? "http://localhost"), init);
+    }
+  } catch (e) {
+    return Promise.reject(e);
+  }
+  const signal = request.signal;
+  if (signal.aborted) return Promise.reject(abortReason(signal));
+  return new Promise<Response>((resolve, reject) => {
+    const onAbort = () => reject(abortReason(signal));
+    signal.addEventListener("abort", onAbort, { once: true });
+    Promise.resolve()
+      .then(() => {
+        // 呼ぶ直前に取り消されていたら呼ばない（reject は onAbort が済ませている）
+        if (signal.aborted) throw abortReason(signal);
+        return backend(request);
+      })
+      .then(
+        (res) => resolve(abortableBody(res, signal)),
+        (e) => reject(Object.assign(new TypeError("Graphium backend failed to handle the request"), { cause: e })),
+      )
+      .finally(() => signal.removeEventListener("abort", onAbort));
+  });
+}
+
+/** 取り消しの合図で本文の読み取りが落ちる応答にする（本文が無ければそのまま返す） */
+function abortableBody(res: Response, signal: AbortSignal): Response {
+  if (!res.body) return res;
+  const reader = res.body.getReader();
+  let onAbort: (() => void) | null = null;
+  const cleanup = () => {
+    if (onAbort) signal.removeEventListener("abort", onAbort);
+    onAbort = null;
+  };
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      onAbort = () => {
+        cleanup();
+        const reason = abortReason(signal);
+        controller.error(reason);
+        void reader.cancel(reason).catch(() => {});
+      };
+      if (signal.aborted) onAbort();
+      else signal.addEventListener("abort", onAbort, { once: true });
+    },
+    async pull(controller) {
+      try {
+        const { done, value } = await reader.read();
+        if (done) {
+          cleanup();
+          controller.close();
+        } else {
+          controller.enqueue(value);
+        }
+      } catch (e) {
+        cleanup();
+        // 取り消しで落としたあとは、すでに error 済み（2 度目は投げるので握る）
+        try {
+          controller.error(e);
+        } catch {
+          /* すでに閉じている */
+        }
+      }
+    },
+    cancel(reason) {
+      cleanup();
+      return reader.cancel(reason);
+    },
+  });
+  return new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers });
+}
+
 /** fetch を包む。トークンが無い・宛先が API でないときは何も足さずに素通しする */
 export function withApiAuth(baseFetch: typeof fetch): typeof fetch {
   const send = (input: RequestInfo | URL, init: RequestInit | undefined, token: string, override: boolean) => {
@@ -258,6 +379,10 @@ export function withApiAuth(baseFetch: typeof fetch): typeof fetch {
     return baseFetch(input, { ...init, headers });
   };
   const wrapped = ((input: RequestInfo | URL, init?: RequestInit) => {
+    // 同じプロセスのバックエンドがあれば、API への要求はそこへ渡す（デスクトップ版の分岐より先に見る:
+    // その環境でも isTauri() は true になりうるが、sidecar は無い）。API 以外は素通し
+    const inProcess = getInProcessBackend();
+    if (inProcess) return isInProcessApiTarget(input) ? dispatchInProcess(inProcess, input, init) : baseFetch(input, init);
     if (isTauri()) {
       // デスクトップ版: 宛先が API のときだけ、相手が自分の sidecar だと確かめてから、合言葉を付けて送る。
       // 確かめられない相手には、合言葉も要求の中身も送らない（つながらないときと同じ失敗にする）
