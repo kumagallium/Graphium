@@ -1,5 +1,12 @@
 # Changelog
 
+## [v0.220.5](https://github.com/kumagallium/Graphium/compare/v0.220.4...v0.220.5) - 2026-12-15
+
+- [docs] Lead with building steps in the Steps panel in the manual by @kumagallium in https://github.com/kumagallium/Graphium/pull/2323
+- [perf] Decide the global graph viewport before building it by @kumagallium in https://github.com/kumagallium/Graphium/pull/2325
+- [docs] Add the v0.220.4 badge and tighten the many-tools pages by @kumagallium in https://github.com/kumagallium/Graphium/pull/2326
+- [fix] Fit the whole global graph in the narrow chat panel by @kumagallium in https://github.com/kumagallium/Graphium/pull/2327
+
 ## [v0.220.4](https://github.com/kumagallium/Graphium/compare/v0.220.3...v0.220.4) - 2026-12-15
 
 - [refactor] Give the backend address one home and add an in-process door to the fetch wrapper by @kumagallium in https://github.com/kumagallium/Graphium/pull/2317
