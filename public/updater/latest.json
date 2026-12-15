@@ -1,15 +1,15 @@
 {
-  "version": "0.220.3",
+  "version": "0.220.4",
   "notes": "See the changelog for details.",
-  "pub_date": "2026-12-15T01:11:23Z",
+  "pub_date": "2026-12-15T06:30:07Z",
   "platforms": {
     "darwin-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUdXFFWTZsaFh6Qmw0NzN4KytSTStCdXl5aVpoY3hhWTJ4aE0wZEVuM015WG1VSllBaDVoTHovcXczNmJOMkU0NVdBUXV0aWsvNEJFOE05Q0NLTGZVL1NNYkVHNXdsV3c0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3Mjk3MDgyCWZpbGU6R3JhcGhpdW1fYWFyY2g2NC5hcHAudGFyLmd6CXZlcnNpb246MC4yMjAuMwplQ0JiUEpML3VQTmtMcTZ6dHh6cVI0Y0V1MEc3M3dhYnYra0k3VlZhSThWV0piM3dWaXZPVmQ4WEcxb2lBM3lWN0EwWWVHblZrbjk2SC8wY3hhSGpDQT09Cg==",
-      "url": "https://github.com/kumagallium/Graphium/releases/download/v0.220.3/Graphium_aarch64.app.tar.gz"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUdXFFWTZsaFh6Qm9EYXJ0S09YSkZxOUNwRFkyb3FhcmY5VzA1YmZES3RuSHpuMlYzZmN6aEIzNEEvVkxURzk0Y3NDSUdyREhJT2lLUjJDT1NEaGpCWGZsQWFmM2lNTEFNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MzE2MjA2CWZpbGU6R3JhcGhpdW1fYWFyY2g2NC5hcHAudGFyLmd6CXZlcnNpb246MC4yMjAuNApDSSs1cnUyVmJORkVPK0I4TVM1ZnV3UFljVVFMdXoyVnhpNk1PeXVtZkpja3FXV2hjOGRQZjk3azMzald2YUdHV2hmSmhTT3l5TUJIZXM1bk5MaGNCdz09Cg==",
+      "url": "https://github.com/kumagallium/Graphium/releases/download/v0.220.4/Graphium_aarch64.app.tar.gz"
     },
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUdXFFWTZsaFh6QnRTV0V3c2N4Qm1qem1yYWFUaG4wNGVzSVpFUHFyL1RRS04wSXRWaG9vd2ZUeHZ0NXJWbmE2WXc2QnZJek5rbUxHUm1xd2R0N0E3Y3NEYUkvdmh6RHdBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3Mjk3MDgzCWZpbGU6R3JhcGhpdW1fMC4yMjAuM194NjQtc2V0dXAubnNpcy56aXAJdmVyc2lvbjowLjIyMC4zCjZSZ0Z4a2VjVkdCckwxS1NkcmxLdFp3ZVZ5aXFBT0t0cUxBS2R2Zk5SLzFqOU9Mc3hQOXJUKy9PVXVDSFVieDNJTURiVHdyVUNSR2ZueTQ1SnZ3U0J3PT0K",
-      "url": "https://github.com/kumagallium/Graphium/releases/download/v0.220.3/Graphium_0.220.3_x64-setup.nsis.zip"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUdXFFWTZsaFh6QnBpN1U3ZXl6MnNiZ3EzcGVlTCtNcDhRdUhIQzQ1N0xCREVoYWY4M05PWnhDVjBpYWszZnE5czYrdVNYTDdXYjFmTlpmMFN3dXZ5b1ZYaWhWeWUyRGdvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MzE2MjA2CWZpbGU6R3JhcGhpdW1fMC4yMjAuNF94NjQtc2V0dXAubnNpcy56aXAJdmVyc2lvbjowLjIyMC40CmFvZFp6RFhWQTFEeEVVZUZ3VWtjbHlQb3RTcDhjNUlZK3k4UUlPRVI3eFVJQmlGU2dXemx2N1lkL2FsRXh0SXAxMm1vRWROTGZacW56ZFZyWTV2UkFnPT0K",
+      "url": "https://github.com/kumagallium/Graphium/releases/download/v0.220.4/Graphium_0.220.4_x64-setup.nsis.zip"
     }
   },
   "security": [
