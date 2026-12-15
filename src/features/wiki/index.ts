@@ -30,7 +30,7 @@ export {
   // 資料の一部欠落（LLM 不要）
   detectMissingSourceIssues,
   // 構造化インデックス
-  buildWikiIndex, formatWikiIndexForLLM,
+  buildWikiIndex, formatWikiIndexForLLM, formatWikiIndexForQuery, WIKI_INDEX_FULL_CHARS,
   type WikiIndexEntry,
   // Claim snapshot 構築（Atomizer / Cmd-K Composer など downstream consumer 共通）
   buildClaimSnapshots, MAX_SNAPSHOTS_PER_RUN,

@@ -3203,12 +3203,35 @@ Notes:
   converted, so unrelated `[1]`-style footnotes are left alone.
   Alongside the fused passages, the prompt also carries a `<wiki-index>`
   block (`formatWikiIndexForLLM` in `src/features/wiki/wiki-service.ts`) —
-  a full listing of every Wiki page, grouped by kind, so the model can spot
+  a listing of Wiki page titles, grouped by kind, so the model can spot
   and cite a page the retrieval budget didn't surface. This index lists
   titles only (no body preview) and excludes the legacy `summary` kind;
   on a 892-page corpus, adding previews back would have pushed the index
   alone past ~130k tokens. Passage-level detail still comes from the fused
   retrieval above, not the index.
+  The index is one line per page, so it grows with the vault: on 4,466
+  pages it measured 174,286 characters, about 106,000 tokens. In the app
+  that vault's one-word greeting took 124,006 input tokens before this and
+  46,763 after. Up to `WIKI_INDEX_FULL_CHARS` (32,000
+  characters) every title is listed and the text is unchanged. Beyond that,
+  `formatWikiIndexForQuery` builds two blocks. The first lists every Topic
+  and source summary, as long as those fit in `WIKI_INDEX_OVERVIEW_CHARS`
+  (24,000), and does not change from question to question. The second lists
+  the `WIKI_INDEX_NEAR_TITLES` (150) Claim / Insight (and legacy Idea)
+  titles closest to the question, and the closest Topics too when the first
+  block could not hold them all. "Closest" is the page-level rank of the
+  same two lanes (`rankPages`: up to 400 passages from each, grouped by
+  page and fused by RRF); when fewer
+  pages are ranked than there is room for, the most recently updated pages
+  fill the rest. The passages chosen for `<knowledge>` are the same as
+  before, because they are taken from the head of the wider candidate list.
+  The blocks state how many pages are not listed, and tell the model that a
+  missing title does not mean a missing page. When no page is ranked at all
+  (a greeting), the second block says it lists recently updated pages
+  instead. `normalizeWikiCitations` reads titles from every `<wiki-index>`
+  block, so a title in the second block can be cited. Both blocks use the
+  `<wiki-index>` tag; the first one ends the part of the system prompt that
+  the Anthropic cache marker treats as stable.
   The lexical index is a rebuildable per-device cache in IndexedDB
   (`graphium-lexical-index`, keyed by storage scope) — it never writes to
   notes or to `note-index.json`. It follows `noteIndex` (notes and Wiki

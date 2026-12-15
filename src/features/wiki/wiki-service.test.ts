@@ -21,6 +21,10 @@ import {
   buildWikiSnapshots,
   rewriteAnswerFromConversation,
   formatWikiIndexForLLM,
+  formatWikiIndexForQuery,
+  WIKI_INDEX_FULL_CHARS,
+  WIKI_INDEX_NEAR_TITLES,
+  WIKI_INDEX_OVERVIEW_CHARS,
   isSummarySourceId, findSourceSummaryId, summarizeSource,
   type AtomCandidate,
   type ExistingTopicRef,
@@ -1190,6 +1194,105 @@ describe("本文を作り直す merge/regenerate 系は古い sourceCheck を引
       "m2",
     );
     expect(next.wikiMeta?.sourceCheck).toBeUndefined();
+  });
+});
+
+describe("formatWikiIndexForQuery - 一覧が大きいときは質問に近い題だけにする", () => {
+  const base = { bodyPreview: "", relatedClaims: [] as string[], derivedFromNotes: [] as string[] };
+  const page = (id: string, kind: "claim" | "topic" | "atom" | "summary", title: string, modifiedAt = "2026-01-01T00:00:00.000Z", extra: object = {}) =>
+    ({ id, kind, title, modifiedAt, ...base, ...extra });
+  /** 題が長めの知見を n 件（全部の一覧が上限を超える量を作る） */
+  const manyClaims = (n: number) =>
+    Array.from({ length: n }, (_, i) => page(`c${i}`, "claim", `知見 ${String(i).padStart(4, "0")} ${"あ".repeat(40)}`, `2026-01-${String((i % 28) + 1).padStart(2, "0")}T00:00:00.000Z`));
+
+  it("上限に収まる間は、今までの一覧を 1 字も変えずに返す", () => {
+    const entries = [page("t1", "topic", "話題"), page("c1", "claim", "知見")];
+    const out = formatWikiIndexForQuery(entries, []);
+    expect(out).toEqual({ overview: formatWikiIndexForLLM(entries), nearby: "" });
+  });
+
+  it("上限を超えたら、トピックは全部・知見は質問に近い順に件数まで", () => {
+    const claims = manyClaims(1000);
+    const entries = [page("t1", "topic", "話題 A"), page("t2", "topic", "話題 B"), ...claims];
+    expect(formatWikiIndexForLLM(entries).length).toBeGreaterThan(WIKI_INDEX_FULL_CHARS);
+    const out = formatWikiIndexForQuery(entries, ["c777", "t2", "c5", "nope"]);
+    // 見取り図: トピックは全部。知見は入れない
+    expect(out.overview).toContain("## Wiki Index (1002 pages)");
+    expect(out.overview).toContain("### Topics (2)");
+    expect(out.overview).toContain("- **話題 A**");
+    expect(out.overview).not.toContain("知見 0");
+    // 近い題: 順位の付いたものが先頭、その順のまま
+    const rows = out.nearby.split("\n").filter((l) => l.startsWith("- **"));
+    expect(rows).toHaveLength(WIKI_INDEX_NEAR_TITLES);
+    expect(rows[0]).toContain("知見 0777");
+    expect(rows[1]).toContain("知見 0005");
+    expect(out.nearby).toContain(`### Concepts (${WIKI_INDEX_NEAR_TITLES} of 1000 shown)`);
+    // 省いた件数を書く（黙って削らない）
+    expect(out.nearby).toContain(`${1000 - WIKI_INDEX_NEAR_TITLES} other pages are not listed`);
+    expect(out.overview).toContain("may still exist");
+    // 全体は上限より十分小さい
+    expect(out.overview.length + out.nearby.length).toBeLessThan(WIKI_INDEX_FULL_CHARS);
+  });
+
+  it("見取り図は質問が変わっても同じ文面（キャッシュが効く前半）", () => {
+    const entries = [page("t1", "topic", "話題 A"), ...manyClaims(1000)];
+    const a = formatWikiIndexForQuery(entries, ["c1"]);
+    const b = formatWikiIndexForQuery(entries, ["c999", "c3"]);
+    expect(a.overview).toBe(b.overview);
+    expect(a.nearby).not.toBe(b.nearby);
+  });
+
+  it("順位の候補が無いときは、更新の新しい題で埋める（空にしない）", () => {
+    const entries = [...manyClaims(1000), page("new", "claim", "いちばん新しい知見", "2026-12-01T00:00:00.000Z")];
+    const out = formatWikiIndexForQuery(entries, []);
+    const rows = out.nearby.split("\n").filter((l) => l.startsWith("- **"));
+    expect(rows).toHaveLength(WIKI_INDEX_NEAR_TITLES);
+    expect(rows[0]).toContain("いちばん新しい知見");
+  });
+
+  it("順位の付いた題が 1 つも無いときは「質問に近い」と書かず、更新の新しい題だと書く", () => {
+    const entries = manyClaims(1000);
+    const none = formatWikiIndexForQuery(entries, ["一覧に無い id"]);
+    expect(none.nearby).toContain("recently updated titles");
+    expect(none.nearby).not.toContain("closest to this question");
+    expect(none.nearby).toContain(`${1000 - WIKI_INDEX_NEAR_TITLES} other pages are not listed`);
+    expect(formatWikiIndexForQuery(entries, ["c1"]).nearby).toContain("closest to this question");
+  });
+
+  it("題が空・更新日時が空・同じ id が順位に 2 度あっても壊れず、省いた件数が合う", () => {
+    const entries = [...manyClaims(1000), page("e1", "claim", "", ""), page("e2", "claim", "日時なし", "")];
+    const out = formatWikiIndexForQuery(entries, ["e2", "e2", "e1"]);
+    const rows = out.nearby.split("\n").filter((l) => l.startsWith("- **"));
+    expect(rows).toHaveLength(WIKI_INDEX_NEAR_TITLES);
+    expect(rows[0]).toBe("- **日時なし**");
+    expect(rows[1]).toBe("- ****");
+    expect(out.nearby).toContain(`${1002 - WIKI_INDEX_NEAR_TITLES} other pages are not listed`);
+  });
+
+  it("トピックも上限を超えたら、トピックも質問に近いものだけにする", () => {
+    const topics = Array.from({ length: 800 }, (_, i) => page(`t${i}`, "topic", `話題 ${String(i).padStart(4, "0")} ${"い".repeat(30)}`));
+    const entries = [...topics, ...manyClaims(10)];
+    expect(topics.length * 40).toBeGreaterThan(WIKI_INDEX_OVERVIEW_CHARS);
+    const out = formatWikiIndexForQuery(entries, ["t650", "c3"]);
+    expect(out.overview).not.toContain("### Topics");
+    expect(out.overview).toContain("Only the titles closest to the question");
+    expect(out.nearby).toContain(`### Topics (${WIKI_INDEX_NEAR_TITLES} of 800 shown)`);
+    expect(out.nearby.split("\n").find((l) => l.startsWith("- **"))).toContain("話題 0650");
+    expect(out.nearby).toContain("### Concepts (10 of 10 shown)");
+    expect(out.nearby).toContain(`${800 - WIKI_INDEX_NEAR_TITLES} other pages are not listed`);
+  });
+
+  it("知見の種別の印（[principle] など）と、旧形式の要約を載せないことは一覧と同じ", () => {
+    const entries = [
+      ...manyClaims(1000),
+      page("p", "claim", "原理の知見", "2026-12-02T00:00:00.000Z", { level: "principle" }),
+      page("old", "summary", "ノートの古い要約", "2026-12-03T00:00:00.000Z", { derivedFromNotes: ["note-1"] }),
+      page("src", "summary", "論文 A", "2026-12-03T00:00:00.000Z", { derivedFromNotes: ["pdf:a"] }),
+    ];
+    const out = formatWikiIndexForQuery(entries, ["p"]);
+    expect(out.nearby).toContain("- **原理の知見** [principle]");
+    expect(out.overview + out.nearby).not.toContain("ノートの古い要約");
+    expect(out.overview).toContain("### Source summaries (1)");
   });
 });
 
