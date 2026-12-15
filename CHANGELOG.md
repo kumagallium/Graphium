@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.221.1](https://github.com/kumagallium/Graphium/compare/v0.221.0...v0.221.1) - 2026-12-15
+
+- [docs] Add the v0.221.0 badge and roadmap row for Python tables by @kumagallium in https://github.com/kumagallium/Graphium/pull/2341
+- [refactor] Route the long-wait LLM fetch and DNS lookups through the host port by @kumagallium in https://github.com/kumagallium/Graphium/pull/2339
+- [refactor] Move stdio MCP spawning behind the host port by @kumagallium in https://github.com/kumagallium/Graphium/pull/2343
+- [refactor] Move subscription providers behind the host port by @kumagallium in https://github.com/kumagallium/Graphium/pull/2344
+- [refactor] Read the environment through the host port; load the core without Node.js globals in CI by @kumagallium in https://github.com/kumagallium/Graphium/pull/2345
+
 ## [v0.221.0](https://github.com/kumagallium/Graphium/compare/v0.220.8...v0.221.0) - 2026-12-15
 
 - [docs] Add the v0.220.8 version to the long title list evaluation by @kumagallium in https://github.com/kumagallium/Graphium/pull/2338
