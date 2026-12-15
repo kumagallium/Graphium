@@ -484,3 +484,41 @@ describe("サブスク型の接続先の約束", () => {
     expect(spy).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("プロセスの環境の約束", () => {
+  const NAME = "GRAPHIUM_HOST_ENV_TEST";
+  afterEach(() => {
+    delete process.env[NAME];
+  });
+
+  it("node: 呼ぶたびに process.env を読む。無ければ undefined、空文字は空文字のまま", () => {
+    expect(nodeHost.env.get(NAME)).toBeUndefined();
+    process.env[NAME] = "a";
+    expect(nodeHost.env.get(NAME)).toBe("a");
+    process.env[NAME] = "";
+    expect(nodeHost.env.get(NAME)).toBe("");
+  });
+
+  it("node: delete は process.env から消す（あとで起こす子プロセスへ渡らない）", () => {
+    process.env[NAME] = "secret";
+    nodeHost.env.delete(NAME);
+    expect(NAME in process.env).toBe(false);
+    expect(nodeHost.env.get(NAME)).toBeUndefined();
+  });
+
+  it("node: processId はこのプロセスの番号", () => {
+    expect(nodeHost.env.processId()).toBe(process.pid);
+  });
+
+  it("memory: 環境変数は無い。process.env は読まない。渡されたものだけを持ち、消せる", () => {
+    process.env[NAME] = "from-process";
+    const empty = createMemoryHost();
+    expect(empty.env.get(NAME)).toBeUndefined();
+    expect(empty.env.processId()).toBe(0);
+    const given = createMemoryHost({ env: { [NAME]: "given" } });
+    expect(given.env.get(NAME)).toBe("given");
+    given.env.delete(NAME);
+    expect(given.env.get(NAME)).toBeUndefined();
+    expect(process.env[NAME]).toBe("from-process");
+  });
+});

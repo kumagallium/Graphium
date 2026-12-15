@@ -1,33 +1,5 @@
 {
   "nodeImports": {},
   "nodePackages": {},
-  "nodeGlobals": {
-    "src/lib/clobber-id.ts": [
-      "Buffer"
-    ],
-    "src/server/auth-token.ts": [
-      "process"
-    ],
-    "src/server/routes/health.ts": [
-      "process"
-    ],
-    "src/server/routes/mcp-apps.ts": [
-      "Buffer"
-    ],
-    "src/server/services/env.ts": [
-      "process"
-    ],
-    "src/server/services/grounding-providers.ts": [
-      "process"
-    ],
-    "src/server/services/mcp-discovery.ts": [
-      "process"
-    ],
-    "src/server/services/prov-ingester.ts": [
-      "process"
-    ],
-    "src/server/services/registry.ts": [
-      "process"
-    ]
-  }
+  "nodeGlobals": {}
 }
