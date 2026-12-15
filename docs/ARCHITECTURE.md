@@ -7159,6 +7159,41 @@ input, `reasons`, the `urls` found, `fingerprint`) and waits for
 `POST /api/agent/run/approval { approved }` (5 min timeout, released on
 disconnect). A call with no reason runs without asking.
 
+**What the model is handed.** Two things happen at the model boundary, in
+`runAgentLoop()` (`services/agent-loop.ts`), and nowhere else. Approval,
+fingerprints, panels and the tool-call records all keep working with the
+tools' real MCP names, because the records are mapped back before the loop
+returns.
+
+- *Many tools* (`services/deferred-tools.ts`). Tool definitions ride on
+  every request whether or not the conversation needs them. When the
+  definitions of the MCP tools offered to a chat add up to more than
+  `DEFERRED_TOOLS_BUDGET_TOKENS` (40,000 by the rough `estimateTokens`
+  count, which ran about 1.7 times the provider's own count for English
+  JSON when measured — so roughly 23,000 real tokens), those tools are replaced by two: `mcp_find_tools` (look tools up
+  by name or keywords; returns descriptions and input schemas, the first
+  match always in full and up to 24,000 characters of schema in total) and
+  `mcp_call_tool` (call one by its exact name with an `arguments` object).
+  The system prompt gains a list of the tools by server (names and the
+  first line of each description, up to 6,000 tokens; descriptions are
+  dropped first, then names, then only servers and counts remain). Names
+  and descriptions come from the servers, so each is flattened to one line
+  and the list is marked as data, not instructions. `mcp_call_tool` runs
+  the real tool's `execute` — the one `tool-approval.ts` wrapped — so the
+  confirmation shows the real tool and the real arguments, and it passes
+  the result through the real tool's `toModelOutput` so images stay
+  images. Arguments that are not an object (or JSON text for one) are
+  refused rather than replaced by `{}`, and a call that leaves out a
+  required argument is answered with the schema instead of being run. Only tools named in
+  `deferrableTools` (the MCP tools) can be reached this way; Graphium's own
+  tools are always sent as they are. At or under the budget nothing
+  changes. The step limit is raised by 4 when tools are replaced.
+- *Tool names* (`services/tool-name-alias.ts`). Providers reject a request
+  if any tool name falls outside `^[a-zA-Z_][a-zA-Z0-9_-]{0,63}$`, and MCP
+  names such as `studio.open` do. Such a tool is handed to the model under
+  an alias (`studio_open`; `_2`, `_3` on collision, never a name a built-in
+  provider tool uses).
+
 **Noticing when a tool changes.** Servers started with `npx` or `uvx`
 usually fetch their latest version, so a tool's description, arguments and
 hints can change without the user doing anything. `toolInfo.fingerprint` is

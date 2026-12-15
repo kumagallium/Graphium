@@ -142,6 +142,20 @@ To use one, register an MCP server that has panels in Settings → **AI**, under
 A panel runs in a frame kept apart from the app, at a web address of its own that is different for each server (`http://<random>.localhost`, served only inside your computer). It cannot touch the app's screen, your stored data or other servers. If that address cannot be used (for example the app is open from another computer, or the Windows desktop app), the panel quietly opens in a stricter frame with no storage instead; you do nothing. Loading and sending are limited to the places its server declared (nowhere, if it declared none), although a few channels such as WebRTC are outside what the browser's limits can stop. If a panel tries to move itself to another page, it is closed. See [Security](/security) for details.
 :::
 
+## When many tools are connected {#many-connected-tools}
+
+Until now, Graphium sent the AI the full definition (name, description and input shape) of every tool on the MCP servers connected to the chat. With many tools, the definitions alone can make the input large enough that the model cannot take it. Only when the definitions add up to a large amount does the AI look for the tools it needs and use them. You set nothing.
+
+- **It switches when the definitions add up to more than about 23,000 tokens.** Past that, Graphium sends a short list of tool names for each server, plus two tools, one to search for tools and one to call a tool by name, instead of the definitions. The AI picks likely tools from the list, receives their input shape, and then calls them
+- **When the total is small, nothing changes.** With up to a few dozen tools, every definition is sent as before
+- **Confirmations and displays stay the same.** The approval prompt shows the real tool name and the values passed. The display of a used tool and its panel work as before
+- **Graphium's own tools (finding and reading notes, for example) are always passed as they are**
+- **There is a trade-off.** On a question that needs a tool, the AI takes about one more round trip to search. Smaller models sometimes mix up the names of input fields after searching. If a required field is missing, the tool is not called; Graphium returns the input shape to the AI so it can try again
+
+Tools whose names contain dots, spaces, Japanese characters and the like also work. The AI provider rejects the whole conversation if even one tool name has a character other than letters, digits, `_` and `-`. So Graphium rewrites the name only when it passes it to the AI (for example, `studio.open` becomes `studio_open`). The screen and the approval prompt show the original name.
+
+How far this worked with each model is in [With 300 tools connected, can the AI still reach the one it needs?](/evaluations/many-connected-tools).
+
 ## Diagrams and HTML in answers {#diagrams-and-html-in-answers}
 
 ### Diagrams <Badge type="tip" text="Added in v0.186.0 (2026-12-03)" /> {#diagrams-in-answers}

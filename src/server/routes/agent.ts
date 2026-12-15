@@ -244,6 +244,10 @@ app.post("/run", async (c) => {
   const approvalNames = body.tool_approval === true ? toolsToGuard(tools, toolInfo) : [];
   // 画面が次の比べに使う、今の道具の指紋
   const toolFingerprints = currentFingerprints(toolInfo);
+  // 定義が多すぎるときに後回しにしてよい道具（MCP の道具だけ。Graphium 自身の道具は常に渡す）。
+  // 合計が上限を超えたときだけ runAgentLoop が「探す・呼ぶ」の 2 つに置き換える（deferred-tools.ts）
+  const deferrableTools: Record<string, { server: string }> = Object.create(null);
+  for (const [name, info] of Object.entries(toolInfo)) deferrableTools[name] = { server: info.server };
 
   // ブラウザ実行ツール（agentic search）・実行前の確認。どちらも無ければ従来どおりの JSON 応答
   const clientToolNames = normalizeClientTools(body.client_tools);
@@ -258,6 +262,7 @@ app.post("/run", async (c) => {
       systemPrompt,
       messages,
       tools,
+      deferrableTools,
       ...(builtinTools ? { builtinTools } : {}),
       maxSteps: body.options?.max_turns ?? 10,
       feature: "agent.chat",
@@ -344,6 +349,8 @@ app.post("/run", async (c) => {
           messages,
           // 名前衝突時は代理ツールを優先する
           tools: { ...approval.tools, ...bridge.tools },
+          // 同名のブラウザ実行ツールが勝った名前は MCP の道具ではないので、後回しにしない
+          deferrableTools: Object.fromEntries(Object.entries(deferrableTools).filter(([name]) => !Object.prototype.hasOwnProperty.call(bridge.tools, name))),
           ...(builtinTools ? { builtinTools } : {}),
           maxSteps: Math.max(body.options?.max_turns ?? 10, 8),
           feature: "agent.chat",

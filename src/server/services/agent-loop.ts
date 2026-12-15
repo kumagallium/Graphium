@@ -6,6 +6,8 @@ import type { LanguageModelV3Prompt } from "@ai-sdk/provider";
 import type { ModelConfig } from "../config/models.js";
 import { recordUsage, extractTokenFields } from "./llm-usage.js";
 import { FINAL_ANSWER_NUDGE, runTextToolsLoop } from "./agent-loop-text-tools.js";
+import { aliasToolNames, restoreToolNames } from "./tool-name-alias.js";
+import { deferTools, type DeferrableTools } from "./deferred-tools.js";
 import { toWellFormed, sanitizeMessages } from "./well-formed-text.js";
 import { CodedError, type AiErrorCode } from "../../lib/ai-error-codes.js";
 import { isLocalApiBase, isLocalCapacityError, isLocalUnavailableError } from "./local-model.js";
@@ -28,6 +30,11 @@ export type AgentRunParams = {
    * 実行はプロバイダ側で行われ、結果は toolCalls に記録される。他プロバイダでは無視する。
    */
   builtinTools?: readonly string[];
+  /**
+   * 定義が多すぎるときに後回しにしてよい道具（MCP の道具。値はサーバー名）。
+   * 合計が上限を超えたときだけ「探す・呼ぶ」の 2 つに置き換わる。未指定なら置き換えない。
+   */
+  deferrableTools?: DeferrableTools;
   maxSteps?: number;
   /** AI 使用量ログ用の機能識別子。"wiki.ingest" 等。未指定なら計測スキップ。 */
   feature?: string;
@@ -158,9 +165,30 @@ export function resetTemperatureRejectedModelsForTest(): void {
   temperatureRejectedModels.clear();
 }
 
+/** 道具を探す歩のために足す歩数（道具ごとに「探す → 呼ぶ」で 1 歩ずつ増える。上限であって、使った分だけ進む） */
+const DEFERRED_EXTRA_STEPS = 4;
+
 export async function runAgentLoop(params: AgentRunParams): Promise<AgentRunResult> {
   try {
-    return await runAgentLoopInner(params);
+    if (!params.tools) return await runAgentLoopInner(params);
+    // (1) MCP の道具が多すぎるときは、定義を送らず「探す・呼ぶ」の 2 つに置き換える（deferred-tools.ts）
+    // (2) 道具名は、どのプロバイダも受け付ける形にしてから渡す（点入りの MCP 道具名など。tool-name-alias.ts）
+    // どちらも呼び出しの記録を本当の名前に戻すので、呼び出し側は MCP の名前のまま扱える
+    const deferred = await deferTools(params.tools, params.deferrableTools);
+    const aliased = aliasToolNames(deferred.tools, params.builtinTools ?? []);
+    const result = await runAgentLoopInner({
+      ...params,
+      tools: aliased.tools,
+      ...(deferred.promptSection
+        ? {
+            systemPrompt: `${params.systemPrompt}\n\n${deferred.promptSection}`,
+            // 探す歩が増えるぶん、歩数に余裕を足す
+            maxSteps: (params.maxSteps ?? 10) + DEFERRED_EXTRA_STEPS,
+          }
+        : {}),
+    });
+    if (aliased.realNames.size === 0 && deferred.deferredCount === 0) return result;
+    return { ...result, toolCalls: deferred.restoreRecords(restoreToolNames(result.toolCalls, aliased.realNames)) };
   } catch (err) {
     // 認証エラー（401）だけ provider 別の導線メッセージ + code へ変換。それ以外はそのまま投げ直す。
     // CodedError の code は各ルートの catch（errorBody）が JSON レスポンスへ通す。
