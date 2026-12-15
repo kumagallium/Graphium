@@ -62,6 +62,12 @@ jobs:
       - name: Dependency boundaries
         run: pnpm run lint:deps
 
+      # サーバーの「中核」（Node.js のプロセスが無い場所でも動かしたい部分）が Node.js に
+      # 頼っている箇所の一覧。scripts/core-bundle/baseline.json より増えても減っても落ちる
+      # （増えた: 中核に依存が新しく入った / 減った: baseline を更新して確定させる）。
+      - name: Core bundle (Node.js dependencies)
+        run: pnpm core:check
+
       # 使われていない export・ファイル・依存（fallow）。規則はすべて warn なので、見つかっても
       # CI は止まらない（設定の誤りなど、fallow 自体が動かないときだけ落ちる）。結果は
       # ジョブのサマリーに出す。行ごとの注釈にしないのは、既存の候補が PR のたびに並ぶため。

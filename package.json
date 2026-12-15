@@ -49,6 +49,7 @@
     "bench:performance": "tsx bench/performance.ts",
     "test:migration": "tsx bench/migration.ts",
     "csp:check": "node scripts/check-csp.mjs",
+    "core:check": "node scripts/check-core-bundle.mjs",
     "lint:deps": "depcruise src --config .dependency-cruiser.cjs --ignore-known",
     "lint:dead": "fallow dead-code",
     "bundle:mcp": "node scripts/bundle-mcp.mjs",
