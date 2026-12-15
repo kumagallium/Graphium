@@ -1,5 +1,12 @@
 # Changelog
 
+## [v0.220.4](https://github.com/kumagallium/Graphium/compare/v0.220.3...v0.220.4) - 2026-12-15
+
+- [refactor] Give the backend address one home and add an in-process door to the fetch wrapper by @kumagallium in https://github.com/kumagallium/Graphium/pull/2317
+- [refactor] Route model settings and API keys through a host port by @kumagallium in https://github.com/kumagallium/Graphium/pull/2319
+- [fix] Show progress and remember the layout for the global graph by @kumagallium in https://github.com/kumagallium/Graphium/pull/2321
+- [fix] Keep chat working with many MCP tools and with dotted tool names by @kumagallium in https://github.com/kumagallium/Graphium/pull/2322
+
 ## [v0.220.3](https://github.com/kumagallium/Graphium/compare/v0.220.2...v0.220.3) - 2026-12-15
 
 - [fix] Show block handles in a side peek opened over a list by @kumagallium in https://github.com/kumagallium/Graphium/pull/2315
