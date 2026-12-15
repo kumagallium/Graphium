@@ -28,6 +28,9 @@ export type OverlapOptions = {
   iterations?: number;
 };
 
+const GRID_HALF = 2 ** 21;
+const GRID_STRIDE = 2 ** 22;
+
 export function resolveOverlaps(
   items: readonly OverlapItem[],
   opts: OverlapOptions = {},
@@ -42,11 +45,16 @@ export function resolveOverlaps(
   }
   const maxR = Math.max(...nodes.map((n) => n.r));
   const cell = Math.max(1, 2 * maxR + gap);
-  const key = (cx: number, cy: number) => `${cx}:${cy}`;
+  // 格子のキーは数で作る（文字列で作ると約 5,000 件で約 3 倍遅かった。結果は同じ）。
+  // 範囲外（座標が数百万 px）の格子だけ文字列に戻す
+  const key = (cx: number, cy: number): number | string =>
+    Math.abs(cx) < GRID_HALF && Math.abs(cy) < GRID_HALF
+      ? (cx + GRID_HALF) * GRID_STRIDE + (cy + GRID_HALF)
+      : `${cx}:${cy}`;
 
   for (let iter = 0; iter < iterations; iter++) {
     // 格子に振り分け
-    const grid = new Map<string, number[]>();
+    const grid = new Map<number | string, number[]>();
     for (let i = 0; i < nodes.length; i++) {
       const n = nodes[i];
       const k = key(Math.floor(n.x / cell), Math.floor(n.y / cell));
