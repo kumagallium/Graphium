@@ -645,7 +645,7 @@ export const ja: Record<string, string> = {
   "calc.fnGroup.fit": "近似",
   "calc.fnGroup.syntax": "書き方",
   "calc.tooManyValues": "{name} で作る値が多すぎます（{max} 個まで）",
-  "calc.resultCount": "{n} 個",
+  "calc.resultCount": "要素数 {n}",
   "excelCalc.intro": "Excel「{name}」から取り込みました。シートごとの表と、Excel で使っていた式があります。",
   "excelCalc.truncated": "先頭の {n} 行だけを取り込みました。",
   "excelCalc.formulasHeading": "Excel の式（取り込み時）",

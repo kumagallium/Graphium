@@ -650,7 +650,7 @@ export const ko: Record<string, string> = {
   "calc.fnGroup.fit": "근사",
   "calc.fnGroup.syntax": "문법",
   "calc.tooManyValues": "{name}(으)로 만드는 값이 너무 많습니다({max}개까지)",
-  "calc.resultCount": "{n}개",
+  "calc.resultCount": "요소 {n}개",
   "excelCalc.intro": "Excel \"{name}\"에서 가져왔습니다. 시트별 표와 Excel에서 쓰던 수식이 있습니다.",
   "excelCalc.truncated": "앞의 {n}행만 가져왔습니다.",
   "excelCalc.formulasHeading": "Excel 수식(가져올 때)",
