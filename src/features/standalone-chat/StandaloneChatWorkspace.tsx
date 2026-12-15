@@ -8,8 +8,10 @@
 // 狭い画面（md 未満）では 1 列ずつ: 子ナビを出し、選ぶと会話に切り替わり、戻るで子ナビへ。
 // 表示だけを受け持ち、読み込み・保存・AI 呼び出しは呼び出し側（props）が行う。
 //
-// 広い画面（GRAPH_MIN_WIDTH 以上）では、会話の右に全体グラフを並べられる（renderGraph）。
+// デスクトップの幅（md 以上）では、会話の右に全体グラフを並べられる（renderGraph）。
 // AI が答えに使ったページがグラフで光る。開閉はヘッダーのボタンで、端末ごとに覚える。
+// 窓が狭くても出せる（グラフは枠に合わせて縮む）。まだ選んでいないときだけ、
+// GRAPH_DEFAULT_OPEN_WIDTH 未満では閉じて始める（会話が窮屈にならないように）。
 
 import { useEffect, useState, type ReactNode } from "react";
 import { PanelLeft, Waypoints } from "lucide-react";
@@ -25,16 +27,20 @@ import type { FolderNode } from "../note-context/folder-tree-model";
 import type { StandaloneChat, StandaloneChatSummary } from "./types";
 import type { ChatAppPanel, ChatImageRef } from "../../lib/document-types";
 
-/** グラフを並べられる画面幅（左サイドバー・子ナビ・会話・グラフが窮屈にならない幅） */
-export const GRAPH_MIN_WIDTH = 1280;
+/**
+ * まだ開閉を選んでいないとき、グラフを開いて始める画面幅。以前は 1280px 未満では
+ * グラフ自体を出さず、デスクトップ版の既定の窓（1200px）では開く手段も無かった
+ */
+export const GRAPH_DEFAULT_OPEN_WIDTH = 1024;
 const GRAPH_OPEN_KEY = "graphium.standaloneChat.graphOpen";
 
-function readGraphOpen(): boolean {
+/** 覚えている開閉。まだ選んでいなければ null（画面幅で決める） */
+function readGraphOpen(): boolean | null {
   try {
-    // 既定は並べる（広い画面のときだけ出る）。閉じたら覚える
-    return localStorage.getItem(GRAPH_OPEN_KEY) !== "0";
+    const v = localStorage.getItem(GRAPH_OPEN_KEY);
+    return v === "1" ? true : v === "0" ? false : null;
   } catch {
-    return true;
+    return null;
   }
 }
 
@@ -165,14 +171,15 @@ export function StandaloneChatWorkspace({
   const showNav = !ownNav ? false : isDesktop ? navOpen : mobilePane === "nav";
   const showChat = isDesktop || mobilePane === "chat";
 
-  // 全体グラフを並べる（広い画面で、呼び出し側がグラフを渡したときだけ）
-  const isWide = useMediaQuery(`(min-width: ${GRAPH_MIN_WIDTH}px)`);
-  const [graphOpen, setGraphOpenState] = useState(readGraphOpen);
+  // 全体グラフを並べる（デスクトップの幅で、呼び出し側がグラフを渡したときだけ）
+  const roomy = useMediaQuery(`(min-width: ${GRAPH_DEFAULT_OPEN_WIDTH}px)`);
+  const [chosenOpen, setChosenOpen] = useState(readGraphOpen);
+  const graphOpen = chosenOpen ?? roomy;
   const setGraphOpen = (open: boolean) => {
-    setGraphOpenState(open);
+    setChosenOpen(open);
     writeGraphOpen(open);
   };
-  const canShowGraph = !!renderGraph && isWide;
+  const canShowGraph = !!renderGraph && isDesktop;
   const showGraph = canShowGraph && graphOpen;
   useEffect(() => {
     onGraphVisibleChange?.(showGraph);
@@ -266,8 +273,9 @@ export function StandaloneChatWorkspace({
           </div>
         )}
         {showGraph && (
-          // 会話を主にして、グラフは右に 4 割ほど（広すぎても狭すぎても読みにくいので上下限つき）
-          <aside className="shrink-0 border-l border-border min-h-0" style={{ width: "clamp(360px, 40%, 720px)" }}>
+          // 会話を主にして、グラフは右に 4 割ほど（広すぎても狭すぎても読みにくいので上下限つき）。
+          // 狭い窓でも出せるよう下限は 280px（グラフは枠に合わせて縮む）
+          <aside className="shrink-0 border-l border-border min-h-0" style={{ width: "clamp(280px, 40%, 720px)" }}>
             {renderGraph!(() => setGraphOpen(false), { scope, folder })}
           </aside>
         )}
