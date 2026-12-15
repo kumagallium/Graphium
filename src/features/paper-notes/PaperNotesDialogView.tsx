@@ -1,5 +1,6 @@
 // 紙の写真から書き込みを入れるダイアログ（表示だけ。状態・読み取り・ノートへの書き込みは PaperNotesDialog が持つ）
-// 4 段階: pick（写真を選ぶ）→ reading（読み取り中）→ review（写真を見ながら確かめる）／ error
+// 段階: pick（写真を選ぶ）→ [kind（紙の種類を選ぶ。本文があるノートだけ）]→ reading（読み取り中）→
+//   review（印刷した紙の書き込みを、写真を見ながら確かめる）／ pageReview（手書きのページの書き起こしを確かめる）／ error
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, Loader2, Upload, X } from "lucide-react";
@@ -11,7 +12,10 @@ import { cellColName, cellRowName, fillTemplate, type PaperPlaceLine } from "./o
 import type { PaperRecord, PaperStep } from "./types";
 import { canApply, hasNumber, unresolvedCount } from "./review-state";
 
-export type PaperNotesStage = "pick" | "reading" | "review" | "error";
+export type PaperNotesStage = "pick" | "kind" | "reading" | "review" | "pageReview" | "error";
+
+/** 写真の読み方: additions = 印刷した紙への書き足しだけ、page = 手書きのページ全体の書き起こし */
+export type PaperReadMode = "additions" | "page";
 
 /** 「素材の写真から選ぶ」に並べる素材（画像ブロックの素材ピッカーと同じ縮小表示で出す） */
 export type PaperImageOption = MediaIndexEntry;
@@ -25,8 +29,15 @@ export type PaperNotesDialogViewProps = {
   onPickMaterial?: (fileId: string) => void;
   /** 選んだものが画像でなかった・保存できなかったときの案内 */
   pickMessage?: string;
+  /** 白紙のノートか。白紙のときは本文を送らないので、送る範囲の案内が写真だけになる */
+  blank?: boolean;
+  // kind
+  /** 紙の種類を選んだ（printed = このノートを印刷した紙、page = 手書きのページ） */
+  onPickKind?: (kind: "printed" | "page") => void;
   // reading
   onCancel?: () => void;
+  /** 読み取り中の文言を変える（既定は additions） */
+  readMode?: PaperReadMode;
   // review
   photoName?: string;
   /** 写真を表示する URL（blob / data URL） */
@@ -62,6 +73,10 @@ export type PaperNotesDialogViewProps = {
   onExclude?: (id: string) => void;
   onRestore?: (id: string) => void;
   onApply?: () => void;
+  // pageReview
+  /** 手書きのページの書き起こし（Markdown）。利用者が直せる */
+  pageText?: string;
+  onPageTextChange?: (text: string) => void;
   // error
   errorMessage?: string;
   onRetry?: () => void;
@@ -83,16 +98,16 @@ export function PaperNotesDialogView(props: PaperNotesDialogViewProps) {
       className={`fixed inset-0 ${DIALOG_LAYER} flex items-center justify-center bg-black/40`}
       onClick={(e) => {
         // 読み取り中と確かめている間は、暗幕の押下では閉じない（直した内容が 1 回の押し間違いで消えないように）
-        if (e.target === e.currentTarget && stage !== "reading" && stage !== "review") onClose();
+        if (e.target === e.currentTarget && stage !== "reading" && stage !== "review" && stage !== "pageReview") onClose();
       }}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label={t("paperNotes.title")}
-        // 写真を選ぶ段は、画像ブロックの素材ピッカーと同じ幅（600px）で同じ並びを見せる。確かめる段は写真と一覧を横に並べるので広く
+        // 写真を選ぶ段（と紙の種類を選ぶ段）は、画像ブロックの素材ピッカーと同じ幅（600px）で同じ並びを見せる。確かめる段は写真と一覧を横に並べるので広く
         className={`bg-background border border-border rounded-lg shadow-2xl w-full ${
-          stage === "pick" ? "max-w-[600px]" : "max-w-5xl"
+          stage === "pick" || stage === "kind" ? "max-w-[600px]" : "max-w-5xl"
         } max-h-[85vh] flex flex-col overflow-hidden`}
       >
         <div className="flex items-center gap-3 px-4 py-3 border-b border-border">
@@ -108,15 +123,17 @@ export function PaperNotesDialogView(props: PaperNotesDialogViewProps) {
           </button>
         </div>
         {stage === "pick" && <PickStage {...props} />}
+        {stage === "kind" && <KindStage {...props} />}
         {stage === "reading" && <ReadingStage {...props} />}
         {stage === "review" && <ReviewStage {...props} />}
+        {stage === "pageReview" && <PageReviewStage {...props} />}
         {stage === "error" && <ErrorStage {...props} />}
       </div>
     </div>
   );
 }
 
-function PickStage({ images = [], onPickFile, onPickMaterial, pickMessage }: PaperNotesDialogViewProps) {
+function PickStage({ images = [], onPickFile, onPickMaterial, pickMessage, blank = false }: PaperNotesDialogViewProps) {
   const t = useT();
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -128,7 +145,9 @@ function PickStage({ images = [], onPickFile, onPickMaterial, pickMessage }: Pap
   }, [images, query]);
   return (
     <div className="flex-1 overflow-auto p-4">
-      <p className="mb-3 text-xs text-muted-foreground">{t("paperNotes.sendsToAi")}</p>
+      <p className="mb-3 text-xs text-muted-foreground">
+        {t(blank ? "paperNotes.sendsToAiPhotoOnly" : "paperNotes.sendsToAi")}
+      </p>
       <div
         onDragOver={(e) => {
           e.preventDefault();
@@ -197,13 +216,49 @@ function PickStage({ images = [], onPickFile, onPickMaterial, pickMessage }: Pap
   );
 }
 
-function ReadingStage({ onCancel }: PaperNotesDialogViewProps) {
+/** 紙の種類を選ぶ段（本文があるノートで、写真が決まったあと） */
+function KindStage({ onPickKind, photoName = "", photoUrl }: PaperNotesDialogViewProps) {
+  const t = useT();
+  const choices: { kind: "printed" | "page"; title: string; desc: string }[] = [
+    { kind: "printed", title: t("paperNotes.kindPrinted"), desc: t("paperNotes.kindPrintedDesc") },
+    { kind: "page", title: t("paperNotes.kindPage"), desc: t("paperNotes.kindPageDesc") },
+  ];
+  return (
+    <div className="flex-1 overflow-auto p-4">
+      {photoUrl && (
+        <img
+          src={photoUrl}
+          alt={t("paperNotes.photoAlt")}
+          title={photoName}
+          className="mb-3 block max-h-40 max-w-full rounded border border-border object-contain"
+        />
+      )}
+      <p className="mb-3 text-sm font-medium text-foreground">{t("paperNotes.kindQuestion")}</p>
+      <div className="flex flex-col gap-2">
+        {choices.map((c) => (
+          <button
+            key={c.kind}
+            type="button"
+            onClick={() => onPickKind?.(c.kind)}
+            data-testid={`paper-notes-kind-${c.kind}`}
+            className="flex flex-col items-start gap-0.5 rounded-lg border border-border bg-card px-4 py-3 text-left hover:border-primary hover:bg-muted transition-colors"
+          >
+            <span className="text-sm font-medium text-foreground">{c.title}</span>
+            <span className="text-xs text-muted-foreground">{c.desc}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ReadingStage({ onCancel, readMode = "additions" }: PaperNotesDialogViewProps) {
   const t = useT();
   return (
     <>
       <div className="flex flex-1 flex-col items-center justify-center gap-2 py-10">
         <Loader2 size={20} className="animate-spin text-primary" aria-hidden />
-        <p className="text-sm text-foreground">{t("paperNotes.reading")}</p>
+        <p className="text-sm text-foreground">{t(readMode === "page" ? "paperNotes.readingPage" : "paperNotes.reading")}</p>
       </div>
       <div className="flex justify-end border-t border-border px-4 py-3">
         <button type="button" onClick={onCancel} className={ghostBtn}>
@@ -357,6 +412,53 @@ function emptyCellOptions(table: string[][], t: TFn, lockedCols: number[] = []):
     });
   }
   return out;
+}
+
+/** 手書きのページの書き起こしを、写真と見比べて直す段 */
+function PageReviewStage({
+  photoName = "",
+  photoUrl,
+  fellBack = null,
+  pageText = "",
+  onPageTextChange,
+  applying = false,
+  onApply,
+  onClose,
+}: PaperNotesDialogViewProps) {
+  const t = useT();
+  const applicable = pageText.trim() !== "" && !applying;
+  return (
+    <>
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-4 md:flex-row">
+        <div className="md:w-2/5 md:shrink-0">
+          <PhotoPane photoUrl={photoUrl} name={photoName} box={null} />
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col">
+          {fellBack && (
+            <p role="status" className="mb-2 text-xs text-muted-foreground" data-testid="paper-notes-fell-back">
+              {t("paperNotes.fellBack", { from: fellBack.from, to: fellBack.to })}
+            </p>
+          )}
+          <p className="mb-2 text-xs text-muted-foreground">{t("paperNotes.pageHint")}</p>
+          <textarea
+            value={pageText}
+            onChange={(e) => onPageTextChange?.(e.target.value)}
+            aria-label={t("paperNotes.pageTextLabel")}
+            spellCheck={false}
+            className="min-h-[40vh] w-full flex-1 resize-y rounded border border-border bg-background px-2 py-1 font-mono text-sm text-foreground outline-none focus:border-primary transition-colors"
+          />
+        </div>
+      </div>
+      <div className="flex justify-end gap-2 border-t border-border px-4 py-3">
+        <button type="button" onClick={onClose} className={ghostBtn}>
+          {t("paperNotes.cancel")}
+        </button>
+        <button type="button" onClick={onApply} disabled={!applicable} className={primaryBtn}>
+          {t("paperNotes.apply")}
+        </button>
+      </div>
+    </>
+  );
 }
 
 function ReviewStage({
