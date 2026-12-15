@@ -30,7 +30,7 @@ let capturedToken: string | undefined;
 
 /** 今効いている合言葉（未設定なら undefined）。合言葉を見るコードは必ずこれを通す */
 export function getAuthToken(): string | undefined {
-  return capturedToken ?? (process.env.GRAPHIUM_AUTH_TOKEN || undefined);
+  return capturedToken ?? (host.env.get("GRAPHIUM_AUTH_TOKEN") || undefined);
 }
 
 /**
@@ -42,11 +42,11 @@ export function getAuthToken(): string | undefined {
  * （利用者が設定した環境変数をそのまま使う）。
  */
 export function captureDesktopAuthToken(): void {
-  if (process.env.GRAPHIUM_DESKTOP !== "1") return;
-  const token = process.env.GRAPHIUM_AUTH_TOKEN;
+  if (host.env.get("GRAPHIUM_DESKTOP") !== "1") return;
+  const token = host.env.get("GRAPHIUM_AUTH_TOKEN");
   if (!token) return;
   capturedToken = token;
-  delete process.env.GRAPHIUM_AUTH_TOKEN;
+  host.env.delete("GRAPHIUM_AUTH_TOKEN");
 }
 
 /** 証明に混ぜる前置き。画面側（src/lib/api-auth-fetch.ts）と同じ値にすること */
@@ -63,7 +63,7 @@ export const SIDECAR_PROOF_PREFIX = "graphium-sidecar-proof-v1:";
  * 返すと、弱い合言葉を手元で総当たりする材料になる。デスクトップ版の合言葉は 256 ビットの乱数。
  */
 export function desktopSidecarProof(challenge: string | undefined | null): string | null {
-  if (process.env.GRAPHIUM_DESKTOP !== "1") return null;
+  if (host.env.get("GRAPHIUM_DESKTOP") !== "1") return null;
   const token = getAuthToken();
   if (!token) return null;
   if (typeof challenge !== "string" || !/^[0-9a-f]{64}$/.test(challenge)) return null;

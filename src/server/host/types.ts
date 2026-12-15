@@ -138,6 +138,19 @@ export type HostSubscriptions = {
   chatGptPlanAccessToken(): Promise<string>;
 };
 
+/**
+ * 動いているプロセスの環境（運用者が起動時に渡す設定）。
+ * 環境変数の無い端末は、get は常に undefined、processId は 0 を返す。
+ */
+export type HostEnv = {
+  /** 環境変数の値。無ければ undefined（空文字はそのまま返す。Node.js の process.env と同じ） */
+  get(name: string): string | undefined;
+  /** 環境変数を消す（起動時に受け取った合言葉を、あとで起こす子プロセスへ渡さないため） */
+  delete(name: string): void;
+  /** このプロセスの番号。プロセスという単位が無い端末は 0 */
+  processId(): number;
+};
+
 export type Host = {
   privateFiles: HostPrivateFiles;
   secrets: HostSecrets;
@@ -145,4 +158,5 @@ export type Host = {
   net: HostNet;
   mcpStdio: HostMcpStdio;
   subscriptions: HostSubscriptions;
+  env: HostEnv;
 };

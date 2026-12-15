@@ -11,6 +11,8 @@
 // 失敗・タイムアウトは各 provider 単位で握りつぶし、空配列に倒す（呼び出し側は
 // 集まった証拠が空なら parametric 判定にフォールバックする）。
 
+import { host } from "../host/index.js";
+
 export type EvidenceItem = {
   /** 証拠の見出し（記事名 / 論文名） */
   title: string;
@@ -28,7 +30,7 @@ const UA =
 // OpenAlex polite pool: mailto を付けると優先度の高いプールに入る（任意・キーではない）。
 // 個人メールはハードコードせず、env 上書き可・既定は project の noreply。
 const OPENALEX_MAILTO =
-  process.env.GROUNDING_CONTACT_EMAIL ||
+  host.env.get("GROUNDING_CONTACT_EMAIL") ||
   "graphium@users.noreply.github.com";
 
 const MAX_ITEMS_PER_PROVIDER = 5;

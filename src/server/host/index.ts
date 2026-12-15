@@ -9,6 +9,7 @@ export { host } from "./node.js";
 export type {
   Host,
   HostCopilotParts,
+  HostEnv,
   HostHashes,
   HostMcpStdio,
   HostMcpStdioChild,

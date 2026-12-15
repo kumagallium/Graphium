@@ -6781,6 +6781,19 @@ deployment is one of:
 - A self-hosted Docker behind the user's own boundary (VPN, LAN, or
   reverse proxy).
 
+**Host ports (`src/server/host/`).** The server core (models, AI calls, wiki,
+PROV, MCP over HTTP, URL import) does not import Node.js modules or touch
+`process` / `Buffer` directly. What needs the machine goes through `host`
+(`types.ts`): private files, secrets, hashes, `host.net`, `host.mcpStdio`,
+`host.subscriptions`, and `host.env` (`get` / `delete` / `processId` — every
+environment variable the core reads, including `GRAPHIUM_AUTH_TOKEN`, comes
+from here). `node.ts` is the only implementation shipped today; `memory.ts`
+keeps everything in memory and has no child processes and no environment.
+`pnpm core:check` (CI) bundles the core for a browser target with `memory.ts`
+swapped in, fails on any Node.js import or global, then loads the bundle in a
+`node:vm` context that has only web globals and calls a few routes
+(`scripts/check-core-bundle.mjs`, entry `scripts/core-bundle/entry.ts`).
+
 **Self-host token (`GRAPHIUM_AUTH_TOKEN`).** When set, node mode requires it on
 **every** `/api/*` request (a shared middleware in `src/server/app.ts`, not only
 the storage routes). A request passes with an `X-Graphium-Token` header equal to

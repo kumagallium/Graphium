@@ -1,5 +1,7 @@
 // Crucible Registry からのサーバー・ツール自動検出
 
+import { host } from "../host/index.js";
+
 export type RegistryServer = {
   name: string;
   display_name: string;
@@ -28,7 +30,7 @@ function originOf(url: string | undefined): string | null {
  */
 export function mayUseEnvRegistryKey(registryUrl: string): boolean {
   const target = originOf(registryUrl);
-  const configured = originOf(process.env.CRUCIBLE_API_URL);
+  const configured = originOf(host.env.get("CRUCIBLE_API_URL"));
   return target !== null && target === configured;
 }
 
@@ -48,7 +50,7 @@ export async function fetchRegistryServers(
 
   try {
     const headers: Record<string, string> = {};
-    const envKey = process.env.CRUCIBLE_API_KEY || "";
+    const envKey = host.env.get("CRUCIBLE_API_KEY") || "";
     const keyIsFromEnv = !!apiKey && apiKey === envKey;
     if (apiKey && (!keyIsFromEnv || mayUseEnvRegistryKey(registryUrl))) {
       headers["X-API-Key"] = apiKey;

@@ -102,4 +102,12 @@ export const host: Host = {
   },
   mcpStdio: { open: openStdioChild },
   subscriptions: nodeSubscriptions,
+  env: {
+    // 呼ばれるたびに process.env を読む（起動後に変わった値・テストが差し替えた値も見える）
+    get: (name) => process.env[name],
+    delete: (name) => {
+      delete process.env[name];
+    },
+    processId: () => process.pid,
+  },
 };

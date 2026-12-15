@@ -100,7 +100,7 @@ app.post("/resource", async (c) => {
     if (!content || typeof content.text !== "string") return c.json({ error: "resource has no text content" }, 415);
     const mime = (content.mimeType ?? "").replace(/\s+/g, "").toLowerCase();
     if (mime !== MCP_APP_MIME) return c.json({ error: `unsupported mimeType: ${content.mimeType ?? ""}` }, 415);
-    if (Buffer.byteLength(content.text, "utf8") > MAX_HTML_BYTES) return c.json({ error: "resource too large" }, 413);
+    if (new TextEncoder().encode(content.text).length > MAX_HTML_BYTES) return c.json({ error: "resource too large" }, 413);
 
     // _meta は content 側を優先し、無ければ resources/read 結果側を見る
     const ui = (m: unknown): Record<string, unknown> => {

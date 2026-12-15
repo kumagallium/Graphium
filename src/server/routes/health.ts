@@ -6,6 +6,7 @@
 import { Hono } from "hono";
 import { findModelsWithMissingApiKey } from "../config/models.js";
 import { desktopSidecarProof, isRequestAuthorized } from "../auth-token.js";
+import { host } from "../host/index.js";
 
 const app = new Hono();
 
@@ -14,7 +15,7 @@ const app = new Hono();
 // 自動更新前の古い自分を検知できるよう、/api/health に pid / dataDir / version を
 // 返す。version はアプリ本体が GRAPHIUM_APP_VERSION で渡したビルドバージョン。
 let sidecarIdentity: { pid: number; dataDir: string; version: string } = {
-  pid: typeof process !== "undefined" ? process.pid : 0,
+  pid: host.env.processId(),
   dataDir: "",
   version: "dev",
 };
@@ -40,7 +41,7 @@ app.get("/", async (c) => {
   if (!isRequestAuthorized(c)) {
     // デスクトップ版だけ pid と desktop を足す。合言葉の違う別の Graphium の sidecar が 3001 を
     // 握っているとき、画面がそれと見分けて止められるようにするため（dataDir・version・モデル情報は出さない）
-    if (process.env.GRAPHIUM_DESKTOP === "1") {
+    if (host.env.get("GRAPHIUM_DESKTOP") === "1") {
       return c.json({
         status: "healthy",
         components: { backend: "ok" },

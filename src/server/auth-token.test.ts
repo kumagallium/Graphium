@@ -103,3 +103,46 @@ describe("desktopSidecarProof", () => {
     }
   });
 });
+
+describe("環境は土台の口から読む", () => {
+  // 環境変数の無い土台（Node.js が無い場所）に、合言葉だけを持たせて読み込み直す
+  async function loadWith(env: Record<string, string>) {
+    const { vi } = await import("vitest");
+    vi.resetModules();
+    const { createMemoryHost } = await import("./host/memory.js");
+    const host = createMemoryHost({ env });
+    vi.doMock("./host/index.js", () => ({ host }));
+    const mod = await import("./auth-token.js");
+    return { host, mod, done: () => (vi.doUnmock("./host/index.js"), vi.resetModules()) };
+  }
+
+  it("process.env ではなく土台の環境を見る。取り込めば土台の環境から消える", async () => {
+    process.env.GRAPHIUM_DESKTOP = "1";
+    process.env.GRAPHIUM_AUTH_TOKEN = "from-process-env";
+    const { host, mod, done } = await loadWith({ GRAPHIUM_DESKTOP: "1", GRAPHIUM_AUTH_TOKEN: "from-host" });
+    try {
+      expect(mod.getAuthToken()).toBe("from-host");
+      mod.captureDesktopAuthToken();
+      expect(host.env.get("GRAPHIUM_AUTH_TOKEN")).toBeUndefined();
+      expect(mod.getAuthToken()).toBe("from-host");
+      // 土台の外の process.env には手を付けない
+      expect(process.env.GRAPHIUM_AUTH_TOKEN).toBe("from-process-env");
+    } finally {
+      done();
+    }
+  });
+
+  it("環境が空の土台では、合言葉は無く、証明も返さない", async () => {
+    process.env.GRAPHIUM_DESKTOP = "1";
+    process.env.GRAPHIUM_AUTH_TOKEN = "from-process-env";
+    const { mod, done } = await loadWith({});
+    try {
+      expect(mod.getAuthToken()).toBeUndefined();
+      mod.captureDesktopAuthToken();
+      expect(mod.getAuthToken()).toBeUndefined();
+      expect(mod.desktopSidecarProof("a".repeat(64))).toBeNull();
+    } finally {
+      done();
+    }
+  });
+});
