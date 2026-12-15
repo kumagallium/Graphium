@@ -58,9 +58,14 @@ export type PythonResult = {
   imported: string[];
   error?: string;
   repr?: string;
+  /** コードが読んだ表の名前（検証済み。枠の中のコードが申告した値） */
+  reads?: string[];
+  /** コードが表の列へ書こうとした内容（検証済み。実際に書くかは親が決める） */
+  writes?: PythonResultWrite[];
 };
 
 const BASE64_RE = /^[A-Za-z0-9+/=]+$/;
+const SHA256_RE = /^[0-9a-f]{64}$/;
 
 /** 画像の幅・高さの上限と、画素数の上限（小さな PNG で巨大な画像を作らせない） */
 export const PYTHON_MAX_IMAGE_SIDE = 4096;
@@ -117,7 +122,209 @@ export function parsePythonResult(data: unknown, token: string): PythonResult | 
   const result: PythonResult = { stdout, stderr, images, packages: parsePackages(d.packages), imported: parseImported(d.imported) };
   if (typeof d.error === "string" && d.error) result.error = d.error.slice(0, MAX_ERROR_CHARS);
   if (typeof d.repr === "string" && d.repr) result.repr = d.repr.slice(0, MAX_REPR_CHARS);
+  const reads = parsePythonReads(d.reads);
+  if (reads.length > 0) result.reads = reads;
+  const writes = parsePythonResultWrites(d.writes);
+  if (writes.length > 0) result.writes = writes;
   return result;
+}
+
+// ---- 表とのやりとり（読んだ表・書き込み）の検証 ----
+//
+// どれも枠の中のコード（他人のノートのコードでありうる）が決められる値なので、形と上限を確かめ、
+// 外れたものは捨てる。書き込みの文字は、表のセルにそのまま入るので制御文字を空白にする。
+
+/** 1 回の実行で書ける列の数 */
+export const PYTHON_MAX_WRITES = 20;
+/** 1 列に書ける行の数 */
+export const PYTHON_MAX_WRITE_ROWS = 50_000;
+/** 1 セルに書ける文字数 */
+export const PYTHON_MAX_WRITE_CELL_CHARS = 2000;
+/** 書き込み全体（全列の合計）の文字数 */
+export const PYTHON_MAX_WRITE_TOTAL_CHARS = 200 * 1024;
+/** 表・列の名前の長さ */
+export const PYTHON_MAX_NAME_CHARS = 200;
+/** 読んだ表として覚える数 */
+export const PYTHON_MAX_READS = 200;
+
+/** 枠が申告した書き込み（表は名前で指す） */
+export type PythonResultWrite = { table: string; column: string; texts: string[] };
+/** ノートに残す書き込み（表はブロックの id で指す。名前は表の増減や改名でずれるため） */
+export type PythonOutputWrite = {
+  tableBlockId: string;
+  column: string;
+  texts: string[];
+  /** 実行したときの表の行の構成の印（行数:行の名前のハッシュ）。いまの表と違えば、この値は当てない */
+  rows: string;
+};
+/** 残した結果が読んだ表（古さの判定に使う） */
+export type PythonOutputInputs = {
+  /** 読んだ表の中身のハッシュ（skip の列を除く） */
+  sha256: string;
+  /** 読んだ表の名前 */
+  tables: string[];
+  /** ハッシュから除いた列（[表の名前, 列の名前]）。自分が書いた列を入れると、書いた直後に「古い」になるため */
+  skip: [string, string][];
+};
+
+/**
+ * 親 → 枠に渡す表（「実行」を押した時点の写し）。列は見出しの順。
+ * values は数として読めるセルが 1 つでもある列だけ（読めないセルは null）。text は常にセルの文字のまま
+ */
+export type PythonTablesPayload = {
+  tables: {
+    name: string;
+    /** 行の名前（1 列目の文字） */
+    rows: string[];
+    columns: { name: string; text: string[]; values: (number | null)[] | null; unit?: string }[];
+  }[];
+  /** 大きすぎて渡さなかった表の名前 */
+  omitted: string[];
+};
+
+/** 制御文字・行の区切り（セルや名前に入れない） */
+function isControlCode(code: number): boolean {
+  return code < 0x20 || code === 0x7f || code === 0x2028 || code === 0x2029;
+}
+
+function hasControl(s: string): boolean {
+  for (let i = 0; i < s.length; i++) if (isControlCode(s.charCodeAt(i))) return true;
+  return false;
+}
+
+/** セルに入れる文字: 制御文字・改行を空白にし、上限で切る */
+export function cleanCellText(v: unknown): string {
+  if (typeof v !== "string") return "";
+  const s = v.slice(0, PYTHON_MAX_WRITE_CELL_CHARS);
+  if (!hasControl(s)) return s;
+  let out = "";
+  for (let i = 0; i < s.length; i++) out += isControlCode(s.charCodeAt(i)) ? " " : s[i];
+  return out;
+}
+
+/** 表・列の名前として受ける形（空でない・長すぎない・制御文字なし） */
+export function isTableOrColumnName(v: unknown): v is string {
+  return typeof v === "string" && v.trim() !== "" && v.length <= PYTHON_MAX_NAME_CHARS && !hasControl(v);
+}
+
+/** 書き込みの文字の並びを検証する。配列でない・行が多すぎる・文字列でない値があるときは null */
+function parseWriteTexts(v: unknown): string[] | null {
+  if (!Array.isArray(v) || v.length > PYTHON_MAX_WRITE_ROWS) return null;
+  // 添字で回す（every / map は穴あき配列の穴を飛ばすので、穴が検証を通ってしまう。
+  // 穴は保存時に null になり、読み直したとき output ごと読めなくなる）
+  const out: string[] = [];
+  for (let i = 0; i < v.length; i++) {
+    const x = v[i];
+    if (typeof x !== "string") return null;
+    out.push(cleanCellText(x));
+  }
+  return out;
+}
+
+// JSON にしたときの長さで数える（引用符・区切り・エスケープ込み）。短い値が何万行もあるときも、
+// 引用符や \ が多い値でも、保存形の上限を超えないように
+const totalChars = (texts: string[]): number => {
+  let n = 0;
+  for (const s of texts) n += JSON.stringify(s).length + 1;
+  return n;
+};
+
+/** 書き込みを、数と合計の上限に収まるところまで残す（先のものを優先）。収まらなかったものは dropped */
+export function fitPythonWrites<T extends { texts: string[] }>(writes: T[]): { kept: T[]; dropped: T[] } {
+  const kept: T[] = [];
+  const dropped: T[] = [];
+  let chars = 0;
+  for (const w of writes) {
+    const size = totalChars(w.texts);
+    if (kept.length >= PYTHON_MAX_WRITES || chars + size > PYTHON_MAX_WRITE_TOTAL_CHARS) {
+      dropped.push(w);
+      continue;
+    }
+    chars += size;
+    kept.push(w);
+  }
+  return { kept, dropped };
+}
+
+/** 枠が申告した「読んだ表」。名前の形に合うものだけ・重複なし・上限まで */
+export function parsePythonReads(v: unknown): string[] {
+  if (!Array.isArray(v)) return [];
+  const out: string[] = [];
+  // 先頭だけを見る（枠が巨大な配列を返しても、全部は走査しない）
+  for (const n of v.slice(0, PYTHON_MAX_READS * 4)) {
+    if (out.length >= PYTHON_MAX_READS) break;
+    if (isTableOrColumnName(n) && !out.includes(n)) out.push(n);
+  }
+  return out;
+}
+
+/** 枠が申告した書き込み。形の合わないもの・上限を超えるぶんは捨てる（同じ表・列は後のものが勝つ） */
+export function parsePythonResultWrites(v: unknown): PythonResultWrite[] {
+  if (!Array.isArray(v)) return [];
+  const byKey = new Map<string, PythonResultWrite>();
+  for (const w of v.slice(0, PYTHON_MAX_WRITES * 4)) {
+    const r = w as Record<string, unknown> | null;
+    if (!r || typeof r !== "object" || !isTableOrColumnName(r.table) || !isTableOrColumnName(r.column)) continue;
+    const texts = parseWriteTexts(r.texts);
+    if (!texts) continue;
+    const write = { table: r.table, column: r.column.trim(), texts };
+    const key = JSON.stringify([write.table, write.column]);
+    byKey.delete(key);
+    byKey.set(key, write);
+  }
+  const out: PythonResultWrite[] = [];
+  let chars = 0;
+  for (const w of byKey.values()) {
+    if (out.length >= PYTHON_MAX_WRITES) break;
+    const size = totalChars(w.texts);
+    if (chars + size > PYTHON_MAX_WRITE_TOTAL_CHARS) continue;
+    chars += size;
+    out.push(w);
+  }
+  return out;
+}
+
+const BLOCK_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/;
+/** 行の構成の印（行数:行の名前のハッシュ）。blocks/python/tables.ts の pythonRowsSignature が作る */
+const ROWS_SIGNATURE_RE = /^\d{1,7}:[0-9a-f]{0,8}$/;
+
+/** 残した書き込み（output.writes）。1 つでも形が違えば null（呼び出し側は output ごと読まない） */
+function parseOutputWrites(v: unknown): PythonOutputWrite[] | null {
+  if (!Array.isArray(v) || v.length > PYTHON_MAX_WRITES) return null;
+  const out: PythonOutputWrite[] = [];
+  const seen = new Set<string>();
+  let chars = 0;
+  for (const w of v) {
+    const r = w as Record<string, unknown> | null;
+    if (!r || typeof r !== "object") return null;
+    if (typeof r.tableBlockId !== "string" || !BLOCK_ID_RE.test(r.tableBlockId) || !isTableOrColumnName(r.column)) return null;
+    if (typeof r.rows !== "string" || !ROWS_SIGNATURE_RE.test(r.rows)) return null;
+    const texts = parseWriteTexts(r.texts);
+    if (!texts) return null;
+    const column = r.column.trim();
+    const key = JSON.stringify([r.tableBlockId, column]);
+    if (seen.has(key)) return null;
+    seen.add(key);
+    chars += totalChars(texts);
+    if (chars > PYTHON_MAX_WRITE_TOTAL_CHARS) return null;
+    out.push({ tableBlockId: r.tableBlockId, column, texts, rows: r.rows });
+  }
+  return out;
+}
+
+/** 残した「読んだ表」（output.inputs）。形が違えば null（呼び出し側は output ごと読まない） */
+function parseOutputInputs(v: unknown): PythonOutputInputs | null {
+  const r = v as Record<string, unknown> | null;
+  if (!r || typeof r !== "object" || Array.isArray(r)) return null;
+  if (typeof r.sha256 !== "string" || !SHA256_RE.test(r.sha256)) return null;
+  if (!Array.isArray(r.tables) || r.tables.length > PYTHON_MAX_READS || !r.tables.every(isTableOrColumnName)) return null;
+  if (!Array.isArray(r.skip) || r.skip.length > PYTHON_MAX_WRITES) return null;
+  const skip: [string, string][] = [];
+  for (const pair of r.skip as unknown[]) {
+    if (!Array.isArray(pair) || pair.length !== 2 || !isTableOrColumnName(pair[0]) || !isTableOrColumnName(pair[1])) return null;
+    skip.push([pair[0], pair[1]]);
+  }
+  return { sha256: r.sha256, tables: [...(r.tables as string[])], skip };
 }
 
 /** 枠からの進行を検証する。合わなければ null */
@@ -212,9 +419,12 @@ export type PythonOutput = {
   repr: string;
   error: string;
   images: PythonOutputImage[];
+  /** その実行が読んだ表（読まなければ無い。無い旧形式も受ける） */
+  inputs?: PythonOutputInputs;
+  /** 表の列への書き込み（利用者が許した列だけ。無ければ無い） */
+  writes?: PythonOutputWrite[];
 };
 
-const SHA256_RE = /^[0-9a-f]{64}$/;
 const RUNTIME_RE = /^pyodide [A-Za-z0-9][A-Za-z0-9.+-]{0,31}$/;
 // 素材の id（アップロード時に付く id。区切りや空白を含まない文字だけ）
 const FILE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_.:@=-]{0,199}$/;
@@ -258,6 +468,18 @@ export function parsePythonOutput(raw: unknown): PythonOutput | null {
     if (!isInt(i.width, 1, PYTHON_MAX_IMAGE_SIDE) || !isInt(i.height, 1, PYTHON_MAX_IMAGE_SIDE)) return null;
     images.push({ fileId: i.fileId, width: i.width, height: i.height });
   }
+  let inputs: PythonOutputInputs | undefined;
+  if (o.inputs !== undefined) {
+    const parsed = parseOutputInputs(o.inputs);
+    if (!parsed) return null;
+    inputs = parsed;
+  }
+  let writes: PythonOutputWrite[] | undefined;
+  if (o.writes !== undefined) {
+    const parsed = parseOutputWrites(o.writes);
+    if (!parsed) return null;
+    writes = parsed;
+  }
   return {
     v: 1,
     ranAt: o.ranAt,
@@ -270,6 +492,8 @@ export function parsePythonOutput(raw: unknown): PythonOutput | null {
     repr,
     error,
     images,
+    ...(inputs ? { inputs } : {}),
+    ...(writes && writes.length > 0 ? { writes } : {}),
   };
 }
 
@@ -312,8 +536,10 @@ export function buildPythonOutput(params: {
   codeSha256: string;
   runtimeVersion: string;
   ranAt?: string;
+  inputs?: PythonOutputInputs;
+  writes?: PythonOutputWrite[];
 }): PythonOutput {
-  const { result, images, codeSha256, runtimeVersion, ranAt = new Date().toISOString() } = params;
+  const { result, images, codeSha256, runtimeVersion, ranAt = new Date().toISOString(), inputs, writes } = params;
   return {
     v: 1,
     ranAt,
@@ -326,6 +552,8 @@ export function buildPythonOutput(params: {
     repr: result.repr ?? "",
     error: result.error ?? "",
     images: images.slice(0, PYTHON_MAX_IMAGES),
+    ...(inputs ? { inputs } : {}),
+    ...(writes && writes.length > 0 ? { writes: writes.slice(0, PYTHON_MAX_WRITES) } : {}),
   };
 }
 

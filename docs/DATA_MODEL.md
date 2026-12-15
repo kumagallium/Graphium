@@ -2560,8 +2560,41 @@ type PythonOutput = {
   repr: string;             // value of the last expression, at most 4000 characters
   error: string;            // Python exception text, at most 20000 characters
   images: { fileId: string; width: number; height: number }[];  // at most 8; sides 1..4096
+  inputs?: {                // optional: the tables the run read (absent when it read none, and in older results)
+    sha256: string;         // SHA-256 over the text of those tables as passed to the run, without the `skip` columns
+    tables: string[];       // display names of the tables read, at most 200
+    skip: [string, string][];  // [table name, column name] left out of the hash: the columns that run wrote
+  };
+  writes?: {                // optional: the table columns this block writes (only columns the user allowed)
+    tableBlockId: string;   // the table block (`table` or `dataTable`); an id, not a name
+    column: string;         // column name (header text)
+    texts: string[];        // one cell text per data row, from the last run; control characters become spaces
+    rows: string;           // "<row count>:<8-hex hash of the row names>" of the table when the run ended (count only when `column` is the first column)
+  }[];                      // at most 20; 50,000 rows a column; 2,000 characters a cell; about 200 K characters in total (counted as JSON)
 };
 ```
+
+**Tables.** When the code contains the word `tables`, the parent copies the note's tables at the moment "Run" is pressed
+and passes the copy to the frame (same table names, same rows and the same numeric reading as the `calc` block,
+"Table annotations" above; at most 1,000,000 cells and 32 M characters, tables that do not fit are named but not passed). `inputs` records which tables the code read and a hash of
+them; the block shows "A table has changed" when the same hash over the current note differs (a table that is gone
+counts as changed). The columns the run wrote are left out of the hash, so writing does not make the result stale.
+
+`writes` is the block's standing request to put `texts` into a column. The code only *asks* (`tables["t"]["c"] = values`
+reaches the parent as a reported value); a column enters `writes` when the user presses "Write" for it once, later runs
+replace its `texts` without asking, and the user removes it with "Stop writing". A run that ends in an exception
+changes nothing in `writes`. While the note is open for editing, the block declares `writes` through the same in-memory
+channel as the `calc` write-back ("Table annotations" above), so the host fills the cells of a `table` (the column must exist) or shows a
+linked column beside a `dataTable` (the name must not be a column of the source), marks and protects the column, and
+keeps doing so after the note is reopened. The values are those of the last run: unlike `calc`, nothing is recomputed
+when the table changes. Because `texts` is in the row order of that run, a write is declared only while the table's
+current `rows` signature equals the stored one: once a row is added, removed, renamed or moved, the block stops
+declaring it (the cells keep their values and move with their rows, a new row stays editable) and says so until the
+code is run again. The signature is a change detector (FNV-1a), not a protection. If another block declares the same table and column, a `python` block yields (always to a
+`calc` block; between two `python` blocks the one with the smaller block id writes). Duplicating, pasting or inserting a
+template remaps `tableBlockId` to the copied table when the table travels with the block (the rule of `calc` targets).
+Both fields are optional and live inside `output`, so they need no new note version: a build from v0.219.0 on that does
+not know them keeps the string as it is, shows the result, and drops them only when the code is run again there.
 
 Figures are not embedded: each PNG is saved as a media asset through the same upload as pasted images (it is
 deduplicated by content and listed among the materials) and `images[].fileId` points to it. The value is untrusted
@@ -2576,7 +2609,9 @@ it can be edited like the note body (anyone who can edit the note, or who made t
 `output`), and a reader cannot tell it from a result of a real run. Within it, `ranAt`, `codeSha256` and `runtime` are
 made by the parent (the app), but `packages`, `imported` and the output text (`stdout`, `stderr`, `repr`, `error`)
 and the figures are reported by the code running in the isolated frame, so that code can write anything there
-(for example a package version that was not loaded). Show it as "what the author's run reported", never as proof.
+(for example a package version that was not loaded). The same holds for `inputs.tables` and for the `texts` of
+`writes`: which columns are written is the user's choice, what is written is whatever the code reported (or, in a
+note from someone else, whatever its author put there, as with the cells of the table itself). Show it as "what the author's run reported", never as proof.
 
 In a shared copy (§7.1) the `fileId`s inside `output.images` become `shared-blob:<hash>` like `snapshotFileId` of an
 `mcpApp` block (the figures travel as blobs and are saved again as materials on the receiver's side). The media index counts

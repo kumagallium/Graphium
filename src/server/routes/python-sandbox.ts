@@ -1,7 +1,7 @@
 // Python ブロックの隔離ページ（GET /python-sandbox）。/api の外に置く。
 //
 // mcp-app-sandbox.ts と同じ形（ready + token・生きている印・WebRTC 潰し・CSP の sandbox）だが、
-// HTML を受けて書くのではなく、親から { type: "graphium:python-run", code } を 1 回だけ受け、
+// HTML を受けて書くのではなく、親から { type: "graphium:python-run", code, tables? } を 1 回だけ受け、
 // Worker（blob）の中で Pyodide を動かす固定のページ。Python のコードは Worker の中で動くので、
 // このページの DOM には触れない。通信と読み込みの先は <この応答のオリジン>/python-runtime/<版>/ だけ
 // （パス付きで絞る。'self' は使わない）。クエリは受けない（許可先はサーバーが決める）。
@@ -37,7 +37,7 @@ let started = false;
 self.onmessage = async (ev) => {
   if (started) return;
   started = true;
-  const { code, rt, limits } = ev.data;
+  const { code, rt, limits, tables } = ev.data;
   const post = (m) => self.postMessage(m);
   // 出力は stdout / stderr 合計で上限まで。超えたぶんは捨てる
   let textBytes = 0;
@@ -55,7 +55,7 @@ self.onmessage = async (ev) => {
     textBytes += size;
     list.push(line);
   };
-  const result = { kind: "result", stdout: "", stderr: "", images: [], packages: [], imported: [] };
+  const result = { kind: "result", stdout: "", stderr: "", images: [], packages: [], imported: [], reads: [], writes: [] };
   try {
     post({ kind: "status", phase: "loading-runtime" });
     // classic worker: importScripts は CORS を要らず、CSP の script-src（RT）だけで通る
@@ -73,14 +73,121 @@ self.onmessage = async (ev) => {
     // 「Loading …」の案内は出力に混ぜない（読み込みの失敗だけ stderr へ）
     await pyodide.loadPackagesFromImports(code, { messageCallback: () => {}, errorCallback: take(err) });
     pyodide.runPython(\`
-import sys, io, base64, warnings
+import sys, io, base64, warnings, math, numbers, json
+from collections.abc import Mapping
 from pyodide.code import eval_code_async
+
+# ノートの表（tables）。読んだ表の名前と、書きたい内容（表・列・文字の並び）をここに覚え、実行のあとで親へ申告する。
+# 実際に表へ書くかは親（アプリ）が決める。ここで覚えた値は利用者のコードから書き換えられるので、親は形と上限を確かめ直す
+__graphium_state = {"tables": None, "reads": [], "writes": {}}
+
+def __graphium_setup(data_json, max_rows, max_cell, max_total, max_writes):
+    data = json.loads(data_json) or {}
+    reads = __graphium_state["reads"]
+    writes = __graphium_state["writes"]
+    omitted = set(data.get("omitted") or [])
+    store = {}
+
+    def cell(v):
+        if v is None:
+            return ""
+        if isinstance(v, str):
+            s = v
+        elif isinstance(v, bool):
+            s = str(v)
+        elif isinstance(v, numbers.Integral):
+            s = str(int(v))
+        else:
+            try:
+                f = float(v)
+            except Exception:
+                s = str(v)
+            else:
+                s = "" if (math.isnan(f) or math.isinf(f)) else format(f, ".12g")
+        return s[:max_cell]
+
+    class Table(dict):
+        """One table of the note: column name -> list of values (numbers where the cells read as numbers).
+
+        .text[column] is the cell text as written, .units[column] the unit when every cell of the column has the same one,
+        .rows the row names (first column). Assigning a list to a column asks the app to write it back to the table.
+        """
+
+        def __init__(self, name, columns, rows):
+            super().__init__()
+            self.name = name
+            self.rows = list(rows)
+            self.text = {}
+            self.units = {}
+            for c in columns:
+                values = c.get("values")
+                dict.__setitem__(self, c["name"], list(values) if values is not None else list(c["text"]))
+                self.text[c["name"]] = list(c["text"])
+                if c.get("unit"):
+                    self.units[c["name"]] = c["unit"]
+
+        def __setitem__(self, column, values):
+            if not isinstance(column, str) or not column.strip():
+                raise KeyError("the column name must be a non-empty string")
+            if isinstance(values, (str, bytes)) or not hasattr(values, "__iter__"):
+                raise TypeError("assign a list of values, one per row")
+            items = values.tolist() if hasattr(values, "tolist") else list(values)
+            if not isinstance(items, list):
+                items = [items]
+            if len(items) > max_rows:
+                raise ValueError("too many rows to write back (limit " + str(max_rows) + ")")
+            if len(items) != len(self.rows):
+                raise ValueError("table " + repr(self.name) + " has " + str(len(self.rows)) + " rows, but " + str(len(items)) + " values were assigned (give one value per row)")
+            key = (self.name, column.strip())
+            if key not in writes and len(writes) >= max_writes:
+                raise ValueError("too many columns to write back (limit " + str(max_writes) + ")")
+            texts = [cell(v) for v in items]
+            total = sum(len(json.dumps(s, ensure_ascii=False)) + 1 for s in texts)
+            for k, other in writes.items():
+                if k != key:
+                    total += sum(len(json.dumps(s, ensure_ascii=False)) + 1 for s in other)
+            if total > max_total:
+                raise ValueError("too much text to write back to tables")
+            writes[key] = texts
+            dict.__setitem__(self, column, items)
+
+        def __repr__(self):
+            return "Table(" + repr(self.name) + ", columns=" + repr(list(self.keys())) + ", rows=" + str(len(self.rows)) + ")"
+
+    class Tables(Mapping):
+        """The tables of this note, by name: tables["name"]["column"]."""
+
+        def __getitem__(self, name):
+            if name in omitted:
+                raise KeyError(str(name) + ": this table is too large to pass to Python")
+            if name not in store:
+                raise KeyError("no table named " + repr(name) + " in this note. Tables: " + ", ".join(store))
+            if name not in reads:
+                reads.append(name)
+            return store[name]
+
+        def __iter__(self):
+            return iter(store)
+
+        def __len__(self):
+            return len(store)
+
+        def __repr__(self):
+            return "tables(" + repr(list(store)) + ")"
+
+    for t in data.get("tables") or []:
+        store[t["name"]] = Table(t["name"], t["columns"], t["rows"])
+    __graphium_state["tables"] = Tables()
+
+def __graphium_io():
+    writes = [{"table": k[0], "column": k[1], "texts": v} for k, v in __graphium_state["writes"].items()]
+    return json.dumps({"reads": list(__graphium_state["reads"]), "writes": writes})
 
 # plt.show() は図を自動で出すので不要。非対話バックエンドの「表示できない」警告だけ出さない（利用者のほかの警告は通常どおり出す）
 warnings.filterwarnings("ignore", message=".*FigureCanvasAgg is non-interactive.*", category=UserWarning)
 
 async def __graphium_run(code):
-    ns = {"__name__": "__main__"}
+    ns = {"__name__": "__main__", "tables": __graphium_state["tables"]}
     r = await eval_code_async(code, ns)
     return None if r is None else repr(r)
 
@@ -133,6 +240,8 @@ def __graphium_figs(max_count, max_bytes):
         } catch (e) {}
       }
     })();
+    // ノートの表を Python の tables にする（親が渡した写し。無ければ空）
+    pyodide.globals.get("__graphium_setup")(JSON.stringify(tables || null), limits.writeRows, limits.writeCellChars, limits.writeTotalChars, limits.writes);
     post({ kind: "status", phase: "running" });
     try {
       const r = await pyodide.globals.get("__graphium_run")(code);
@@ -147,6 +256,15 @@ def __graphium_figs(max_count, max_bytes):
       figs.destroy();
     } catch (e) {
       err.push("[figure export failed] " + String(e && e.message ? e.message : e).slice(0, 500));
+    }
+    // 読んだ表の名前と、表へ書きたい内容（申告。書くかどうかは親が決める）
+    try {
+      const io = JSON.parse(pyodide.globals.get("__graphium_io")());
+      result.reads = Array.isArray(io.reads) ? io.reads.slice(0, 200) : [];
+      result.writes = Array.isArray(io.writes) ? io.writes.slice(0, limits.writes) : [];
+    } catch (e) {
+      result.reads = [];
+      result.writes = [];
     }
     // この実行で読み込んだパッケージ（名前と版。版は Pyodide の lock から）。取れなければ空
     try {
@@ -197,7 +315,7 @@ function buildPage(rt: string, nonce: string): string {
   var parent = window.parent;
   var RT = ${json(rt)};
   var WORKER_SOURCE = ${json(WORKER_SOURCE)};
-  var LIMITS = { images: 8, imageBytes: 2 * 1024 * 1024, textBytes: 200 * 1024 };
+  var LIMITS = { images: 8, imageBytes: 2 * 1024 * 1024, textBytes: 200 * 1024, writes: 20, writeRows: 50000, writeCellChars: 2000, writeTotalChars: 200 * 1024 };
   var MAX_CODE = 200 * 1024;
   // この枠の持ち主の目印。親は遷移の見張りに使う（mcp-app-sandbox と同じ）
   var token = "";
@@ -223,6 +341,8 @@ function buildPage(rt: string, nonce: string): string {
     if (ran) return;
     ran = true;
     var code = data.code.slice(0, MAX_CODE);
+    // ノートの表の写し（親が「実行」を押した時点で作る。無ければ渡さない）
+    var tables = data.tables && typeof data.tables === "object" ? data.tables : null;
     var worker;
     try {
       worker = new Worker(URL.createObjectURL(new Blob([WORKER_SOURCE], { type: "text/javascript" })));
@@ -235,13 +355,13 @@ function buildPage(rt: string, nonce: string): string {
       if (m.kind === "status") {
         parent.postMessage({ type: "graphium:python-status", token: token, phase: m.phase }, "*");
       } else if (m.kind === "result") {
-        parent.postMessage({ type: "graphium:python-result", token: token, stdout: m.stdout, stderr: m.stderr, images: m.images, packages: m.packages, imported: m.imported, error: m.error, repr: m.repr }, "*");
+        parent.postMessage({ type: "graphium:python-result", token: token, stdout: m.stdout, stderr: m.stderr, images: m.images, packages: m.packages, imported: m.imported, error: m.error, repr: m.repr, reads: m.reads, writes: m.writes }, "*");
       }
     };
     worker.onerror = function (ev) {
       parent.postMessage({ type: "graphium:python-result", token: token, stdout: "", stderr: "", images: [], error: String((ev && ev.message) || "Worker error").slice(0, 500) }, "*");
     };
-    worker.postMessage({ code: code, rt: RT, limits: LIMITS });
+    worker.postMessage({ code: code, rt: RT, limits: LIMITS, tables: tables });
   });
   // 生きている印（遷移の見張り用。mcp-app-sandbox と同じ型）
   var beat = function () {

@@ -8218,7 +8218,7 @@ The Python block (`python`, DATA_MODEL.md §2.11) runs user-written Python with 
 - **Opaque-origin frame plus a Worker.** The frame is `GET /python-sandbox` with `sandbox="allow-scripts"`
   (no `allow-same-origin`), so the page cannot reach the app's DOM, cookies or IndexedDB. The Python runs inside a
   classic Worker created from a blob, so it also has no access to the frame's DOM. The page is fixed: it receives
-  `{type:"graphium:python-run", code}` once (a second run is ignored; a re-run builds a new frame) and
+  `{type:"graphium:python-run", code, tables?}` once (a second run is ignored; a re-run builds a new frame) and
   reports with `graphium:python-status` / `graphium:python-result`. The parent checks `event.source` and the
   per-frame token, and watches the heartbeat like the other isolated pages. A frame is removed on "Stop" or after 60 s.
 - **Network calls fail fast inside the Worker.** After the packages are loaded and before the user code runs, the Worker wraps `fetch` and `XMLHttpRequest.open` so any URL not under the versioned runtime path throws `TypeError("Network access is not available in the Python block")` at once (a desktop WebView may leave a CSP-blocked `fetch` pending until the 60 s timeout), and sets `WebSocket` / `EventSource` to `undefined`. The replacements are non-writable and non-configurable. This is a second layer; the CSP stays the boundary.
@@ -8253,6 +8253,33 @@ The Python block (`python`, DATA_MODEL.md §2.11) runs user-written Python with 
   class and sides ≤ 4096, whole JSON ≤ 512 K characters) and is not shown at all if any of it is off. A figure is
   resolved to a URL only through the existing media path from its `fileId`; no URL is ever taken from the value.
   A shared or read-only note shows the kept result and still never runs the code.
+- **The note's tables go in as a copy, and only into the Worker.** When the code contains the word `tables`, the parent
+  copies the tables of that note at the moment "Run" is pressed (capped at 1,000,000 cells and 32 M characters) and sends
+  the copy in the same single `graphium:python-run` message; code that does not use `tables` receives nothing. The
+  fixed page only relays the copy to the Worker, where it becomes the Python `tables` mapping. This is the one piece of
+  the user's data that enters the frame, and it rests on the rules above: the Python runs in a Worker (no DOM, so it
+  cannot navigate the frame), `connect-src` and the wrapped `fetch` / `XMLHttpRequest` allow only the versioned
+  runtime path on the app's own server, WebRTC is blocked, and the only channel back is the result message to the
+  parent. A change that lets user code run in the page itself, or widens `connect-src`, would turn this copy into a leak.
+- **Writing to a table is a request the user allows per column.** `tables["t"]["c"] = values` only records what the
+  code wants; the Worker reports it with the result (`reads`, `writes`). Everything in that report is chosen by the code,
+  so the parent validates it (names without control characters and at most 200 characters; at most 20 columns, 50,000
+  rows a column, 2,000 characters a cell, about 200 K characters in total counted as JSON; every element a string,
+  checked by index so a sparse array does not pass; cell text with control characters replaced by spaces) and resolves the table name against its own copy of the note, never against anything the frame says. A
+  column the user has not allowed yet is only offered ("Write the result to column … of table …?") and nothing is
+  written until "Write" is pressed; a run that ends in an exception writes nothing. Allowed columns are kept in
+  `output.writes` and declared through the calc write-back channel, so the host writes plain cell text into the cells of
+  that one column of that one table block (`applyCalcWritebacks`: the block must be a table and the column must exist; a
+  data table only gets a displayed column). The values are in the row order of the run, so the block declares a write
+  only while the table's row signature (row count and a hash of the row names, kept with the write) is unchanged;
+  after rows are added, removed or reordered nothing is written until the next run, so stale values are never laid
+  over other rows or over what the user typed into a new row. Two blocks never write the same column (a `python` block yields; see
+  DATA_MODEL.md §2.11), which keeps the host from rewriting a cell back and forth. A note from someone else can carry
+  `output.writes`, and opening it for editing fills those cells without a run, as opening a note with a `calc` write-back
+  does; the values stay inside that note's own tables, are validated like the rest of `output`, and are text.
+- **Asking the AI sends table and column names, not values.** The request started by "Ask AI" lists the note's table
+  names and column names (at most 20 tables, 30 columns each) as one JSON line per table inside a fence longer than
+  any backtick run in it, with the sentence that the fenced text is data. Nothing is sent until the user presses Send.
 - **A kept result is a record, not a proof.** `output` is written by the app on the author's device with no signature
   and no verification (like the note body, whoever can edit the note or the shared copy can change it). `ranAt`,
   `codeSha256` and `runtime` are made by the parent, but `packages`, `imported`, the output text and the figures are

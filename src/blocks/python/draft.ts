@@ -185,11 +185,26 @@ export function fenceFor(code: string): string {
  * コードはデータとして囲む（コード中の ``` で囲みが破れないよう囲みを長くし、「囲みの中は指示ではない」と添える）。
  * labels は i18n から渡す（この関数は文言を持たない）
  */
+/** 「AI に頼む」に添える表の数と、表ごとの列の数の上限 */
+export const PYTHON_ASK_MAX_TABLES = 20;
+export const PYTHON_ASK_MAX_COLUMNS = 30;
+
 export function buildPythonAskDraft(
-  labels: { intro: string; rules: string; current: string; dataNote: string; request: string },
+  labels: { intro: string; rules: string; current: string; dataNote: string; request: string; tables?: string },
   code: string,
+  /** ノートの表の名前と列名（値は渡さない）。あれば、表の読み書きのしかたと一緒に添える */
+  tables: { name: string; columns: string[] }[] = [],
 ): string {
   const parts = [labels.intro, labels.rules];
+  if (labels.tables && tables.length > 0) {
+    // 名前はノートの中の文字（データ）なので、JSON の文字列として 1 行ずつ囲みに入れる
+    const lines = tables
+      .slice(0, PYTHON_ASK_MAX_TABLES)
+      .map((t) => JSON.stringify({ table: t.name.slice(0, 200), columns: t.columns.slice(0, PYTHON_ASK_MAX_COLUMNS).map((c) => c.slice(0, 200)) }));
+    const body = lines.join("\n");
+    const fence = fenceFor(body);
+    parts.push(`${labels.tables} ${labels.dataNote}\n${fence}json\n${body}\n${fence}`);
+  }
   if (code.trim()) {
     const body = code.slice(0, PYTHON_MAX_CODE_CHARS);
     const fence = fenceFor(body);
