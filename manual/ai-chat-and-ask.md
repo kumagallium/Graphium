@@ -142,7 +142,7 @@ To use one, register an MCP server that has panels in Settings → **AI**, under
 A panel runs in a frame kept apart from the app, at a web address of its own that is different for each server (`http://<random>.localhost`, served only inside your computer). It cannot touch the app's screen, your stored data or other servers. If that address cannot be used (for example the app is open from another computer, or the Windows desktop app), the panel quietly opens in a stricter frame with no storage instead; you do nothing. Loading and sending are limited to the places its server declared (nowhere, if it declared none), although a few channels such as WebRTC are outside what the browser's limits can stop. If a panel tries to move itself to another page, it is closed. See [Security](/security) for details.
 :::
 
-## When many tools are connected {#many-connected-tools}
+## When many tools are connected <Badge type="tip" text="Added in v0.220.4 (2026-12-15)" /> {#many-connected-tools}
 
 Until now, Graphium sent the AI the full definition (name, description and input shape) of every tool on the MCP servers connected to the chat. With many tools, the definitions alone can make the input large enough that the model cannot take it. Only when the definitions add up to a large amount does the AI look for the tools it needs and use them. You set nothing.
 
