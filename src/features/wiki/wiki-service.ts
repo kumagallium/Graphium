@@ -1,6 +1,7 @@
 // Wiki サービス（フロントエンド側）
 // Ingest フロー・Wiki ドキュメント構築・Embedding 保存のオーケストレーション
 
+import type { WikiIndexForQuery } from "./retriever";
 import { isTopicType, lowestEpistemicStatus, type ClaimLevel, type ClaimRole, type EpistemicStatus, type FrameValue, type GraphiumDocument, type StatementForm, type TopicType, type WikiKind, type WikiMeta, type WikiMetaSummary } from "../../lib/document-types";
 import type { ClaimSnapshot } from "../../server/services/wiki-types";
 import { embeddingStore } from "../../lib/embedding-store";
@@ -2251,12 +2252,7 @@ export function formatWikiIndexForLLM(entries: WikiIndexEntry[]): string {
   //  プレビュー相当は断片検索（retriever.ts）が別途担うため、索引は 1 ページ 1 行で十分）。
   // 外部資料（pdf: / url: / document:）の要約ページは載せる — 「あの論文に何が書いてあったか」
   // 型の質問で、トピック（概念単位）より先に引くべきページになる。
-  const concepts = entries.filter((e) => e.kind === "claim");
-  const syntheses = entries.filter((e) => e.kind === "synthesis");
-  const atoms = entries.filter((e) => e.kind === "atom");
-  const topics = entries.filter((e) => e.kind === "topic");
-  const sourceSummaries = entries.filter((e) => e.kind === "summary" && e.derivedFromNotes.some(isSummarySourceId));
-  const indexedCount = topics.length + concepts.length + syntheses.length + atoms.length + sourceSummaries.length;
+  const { concepts, syntheses, atoms, topics, sourceSummaries, indexedCount } = groupWikiIndexEntries(entries);
 
   let text = `## Wiki Index (${indexedCount} pages)\n\n`;
 
@@ -2307,6 +2303,143 @@ export function formatWikiIndexForLLM(entries: WikiIndexEntry[]): string {
   }
 
   return text;
+}
+
+/** 一覧に載せるページを種別ごとに分ける（旧形式の要約は載せない。formatWikiIndexForLLM の注記を参照） */
+function groupWikiIndexEntries(entries: WikiIndexEntry[]) {
+  const concepts = entries.filter((e) => e.kind === "claim");
+  const syntheses = entries.filter((e) => e.kind === "synthesis");
+  const atoms = entries.filter((e) => e.kind === "atom");
+  const topics = entries.filter((e) => e.kind === "topic");
+  const sourceSummaries = entries.filter((e) => e.kind === "summary" && e.derivedFromNotes.some(isSummarySourceId));
+  const indexedCount = topics.length + concepts.length + syntheses.length + atoms.length + sourceSummaries.length;
+  return { concepts, syntheses, atoms, topics, sourceSummaries, indexedCount };
+}
+
+/**
+ * 題の一覧を「全部そのまま」渡す上限（字数）。これ以下なら formatWikiIndexForLLM の文面を 1 字も変えない。
+ * 一覧は 1 ページ 1 行で、ページ数に比例して増える。4,466 ページの実測（2026-12-15）で
+ * 174,286 字・約 10.6 万トークンになった。アプリでは、あいさつ 1 回の入力が約 12.4 万トークンで、
+ * 入力の上限が約 13 万のモデルでは、あと少しで送れなくなるところだった（絞ったあとは約 4.7 万）。
+ * 日本語の題は 1 字 ≒ 0.6 トークンなので、32,000 字 ≒ 約 2 万トークン。
+ */
+export const WIKI_INDEX_FULL_CHARS = 32_000;
+/**
+ * 全部は渡せないときに、見取り図（トピックと資料の要約の題）を全部載せる上限（字数）。
+ * これも超えたら、見取り図も質問に近いものだけにする。
+ */
+export const WIKI_INDEX_OVERVIEW_CHARS = 24_000;
+/** 全部は渡せないときに載せる「質問に近い題」の件数（知見・洞察などをまとめて数える） */
+export const WIKI_INDEX_NEAR_TITLES = 150;
+
+function wikiIndexLine(e: WikiIndexEntry): string {
+  const tag = e.kind === "claim" && e.level ? ` [${e.level}]` : "";
+  return `- **${e.title}**${tag}\n`;
+}
+
+/**
+ * 質問に近い順に n 件選ぶ。順位の付いたページ（検索の候補）を先に、足りない分は更新の新しい順で埋める
+ * （検索が何も返さない・埋め込みが使えないときでも、空にしない）
+ */
+function pickNearest(pool: WikiIndexEntry[], rank: ReadonlyMap<string, number>, n: number): WikiIndexEntry[] {
+  const ranked = pool.filter((e) => rank.has(e.id)).sort((a, b) => rank.get(a.id)! - rank.get(b.id)!);
+  if (ranked.length >= n) return ranked.slice(0, n);
+  const rest = pool
+    .filter((e) => !rank.has(e.id))
+    .sort((a, b) => (a.modifiedAt < b.modifiedAt ? 1 : a.modifiedAt > b.modifiedAt ? -1 : 0));
+  return [...ranked, ...rest.slice(0, n - ranked.length)];
+}
+
+const WIKI_INDEX_GROUPS: { kind: WikiKind; heading: string }[] = [
+  { kind: "topic", heading: "Topics" },
+  { kind: "summary", heading: "Source summaries" },
+  { kind: "claim", heading: "Concepts" },
+  { kind: "synthesis", heading: "Syntheses" },
+  { kind: "atom", heading: "Atoms" },
+];
+
+/** 選んだページを種別ごとに並べる（種別の中は選んだ順＝質問に近い順） */
+function renderPicked(picked: WikiIndexEntry[], totals: ReadonlyMap<WikiKind, number>): string {
+  let text = "";
+  for (const { kind, heading } of WIKI_INDEX_GROUPS) {
+    const rows = picked.filter((e) => e.kind === kind);
+    if (rows.length === 0) continue;
+    text += `### ${heading} (${rows.length} of ${totals.get(kind) ?? rows.length} shown)\n`;
+    for (const e of rows) text += wikiIndexLine(e);
+    text += "\n";
+  }
+  return text;
+}
+
+/**
+ * チャットに渡す題の一覧を、質問に合わせて組み立てる。
+ *
+ * - 全部で WIKI_INDEX_FULL_CHARS 以下: 今までどおり全部（overview に入れ、nearby は空）
+ * - 超えたら: トピックと資料の要約の題は全部（見取り図）、知見・洞察などの題は質問に近い
+ *   WIKI_INDEX_NEAR_TITLES 件だけ。見取り図も WIKI_INDEX_OVERVIEW_CHARS を超えたら、同じく近いものだけ
+ *
+ * 絞るのは「題だけの一覧」で、検索で拾った本文（<knowledge> / <notes>）は変えない。
+ * 省いた件数は文面に書く（黙って削らない）。overview は質問をまたいで変わらないように作る
+ * （Anthropic のキャッシュが効く前半。anthropic-prompt-cache.ts）。
+ *
+ * rankedIds は質問に近い順のページ id（retriever の検索の候補）。
+ */
+export function formatWikiIndexForQuery(entries: WikiIndexEntry[], rankedIds: readonly string[]): WikiIndexForQuery {
+  const full = formatWikiIndexForLLM(entries);
+  if (full.length <= WIKI_INDEX_FULL_CHARS) return { overview: full, nearby: "" };
+
+  const { concepts, syntheses, atoms, topics, sourceSummaries, indexedCount } = groupWikiIndexEntries(entries);
+  const rank = new Map<string, number>();
+  rankedIds.forEach((id, i) => { if (!rank.has(id)) rank.set(id, i); });
+  const totals = new Map<WikiKind, number>([
+    ["topic", topics.length], ["summary", sourceSummaries.length],
+    ["claim", concepts.length], ["synthesis", syntheses.length], ["atom", atoms.length],
+  ]);
+
+  const overviewPool = [...topics, ...sourceSummaries];
+  const overviewChars = overviewPool.reduce((sum, e) => sum + wikiIndexLine(e).length, 0);
+  const overviewFits = overviewChars <= WIKI_INDEX_OVERVIEW_CHARS;
+  const detailPool = [...concepts, ...syntheses, ...atoms];
+
+  let overview = `## Wiki Index (${indexedCount} pages)\n\n`;
+  if (overviewFits) {
+    overview += "There are too many pages to list every title. Topics and source summaries are all listed here. "
+      + "For the other kinds, only the titles closest to the question are listed in the next block.\n";
+  } else {
+    overview += "There are too many pages to list every title. Only the titles closest to the question are listed in the next block.\n";
+  }
+  overview += "A title that is not listed may still exist: never conclude that the user has nothing on a subject because its title is missing here.\n\n";
+  if (overviewFits) {
+    // 題の並びは formatWikiIndexForLLM と同じ（トピック → 資料の要約）
+    if (topics.length > 0) {
+      overview += `### Topics (${topics.length})\n`;
+      for (const t of topics) overview += wikiIndexLine(t);
+      overview += "\n";
+    }
+    if (sourceSummaries.length > 0) {
+      overview += `### Source summaries (${sourceSummaries.length}) — one page per ingested document, titled by the document\n`;
+      for (const s of sourceSummaries) overview += wikiIndexLine(s);
+      overview += "\n";
+    }
+  }
+
+  const picked = [
+    ...(overviewFits ? [] : pickNearest(overviewPool, rank, WIKI_INDEX_NEAR_TITLES)),
+    ...pickNearest(detailPool, rank, WIKI_INDEX_NEAR_TITLES),
+  ];
+  let nearby = "";
+  if (picked.length > 0) {
+    const listed = (overviewFits ? overviewPool.length : 0) + picked.length;
+    // 順位の付いた題が 1 つも無いとき（あいさつ・検索が何も返さない）は「近い」と書かない
+    const anyRanked = picked.some((e) => rank.has(e.id));
+    nearby = (anyRanked
+      ? "## Wiki Index — titles closest to this question\n\n"
+        + `${indexedCount - listed} other pages are not listed. Closest first; when too few are close, the most recently updated pages fill the rest.\n\n`
+      : "## Wiki Index — recently updated titles\n\n"
+        + `Nothing in the knowledge matched this message, so these are the most recently updated pages. ${indexedCount - listed} other pages are not listed.\n\n`)
+      + renderPicked(picked, totals);
+  }
+  return { overview: overview.trimEnd(), nearby: nearby.trimEnd() };
 }
 
 // ── Discovery 共通: embedding ベースの post-filter（重複検出の safety net） ──

@@ -103,6 +103,21 @@ describe("retrieveWikiContextFallback", () => {
     expect(ctx).not.toContain("<knowledge>");
   });
 
+  it("一覧が大きいとき（絞る関数つき）は、当たるものが無くても絞った一覧を渡し、受け取った順位をそのまま渡す", async () => {
+    const asked: string[][] = [];
+    setWikiIndexForRetriever("- 巨大な一覧", (ranked) => {
+      asked.push([...ranked]);
+      return { overview: "## 見取り図", nearby: "## 新しい題" };
+    });
+    const ctx = (await retrieveWikiContextFallback("anything at all", undefined, {}, ["p2", "p1"]))!;
+    expect(ctx).not.toContain("巨大な一覧");
+    expect(ctx).toContain("<wiki-index>\n## 見取り図\n</wiki-index>\n\n<wiki-index>\n## 新しい題\n</wiki-index>");
+    expect(asked).toEqual([["p2", "p1"]]);
+    // 範囲を絞ったときは、絞る関数があっても一覧を渡さない
+    expect(await retrieveWikiContextFallback("anything at all", undefined, { onlyIds: new Set(["x"]) }, ["p2"])).toBeNull();
+    expect(asked).toHaveLength(1);
+  });
+
   it("returns null when there are neither records nor a wiki index", async () => {
     expect(await retrieveWikiContextFallback("anything")).toBeNull();
   });

@@ -609,7 +609,7 @@ import {
   // 資料の一部欠落（LLM 不要）
   detectMissingSourceIssues,
   // 構造化インデックス
-  buildWikiIndex, formatWikiIndexForLLM,
+  buildWikiIndex, formatWikiIndexForLLM, formatWikiIndexForQuery, WIKI_INDEX_FULL_CHARS,
   // Synthesis
   buildClaimSnapshots, MAX_SNAPSHOTS_PER_RUN,
   type ClaimSnapshot,
@@ -16957,7 +16957,11 @@ export function NoteApp() {
     if (fm.wikiFiles.length > 0 && fm.wikiMetas.size > 0) {
       const entries = buildWikiIndex(fm.wikiFiles, fm.wikiMetas, fm.getCachedDoc);
       const text = formatWikiIndexForLLM(entries);
-      setWikiIndexForRetriever(text);
+      // 一覧が大きいときは、質問に近い題へ絞る関数も渡す（全部は渡さない）
+      setWikiIndexForRetriever(
+        text,
+        text.length > WIKI_INDEX_FULL_CHARS ? (rankedIds) => formatWikiIndexForQuery(entries, rankedIds) : undefined,
+      );
       // タイトルマップを Retriever に設定（引用用・AI の「ページを読む」道具の題の解決にも使う）。
       // 本体をまだ読み込んでいないページもあるので、無ければ索引の題で埋める
       // （キャッシュだけだと、読んでいないページを題で開けなかった）

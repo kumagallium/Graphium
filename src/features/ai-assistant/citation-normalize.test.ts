@@ -154,6 +154,17 @@ describe("normalizeWikiCitations", () => {
     expect(sources).toEqual([]);
   });
 
+  it("<wiki-index> の枠が 2 つあるとき（見取り図と、質問に近い題）は、どちらの題の引用も解決する", () => {
+    const ctx = [
+      "<wiki-index>\n## Wiki Index (3 pages)\n\n### Topics (1)\n- **話題 A**\n</wiki-index>",
+      "<wiki-index>\n## Wiki Index — titles closest to this question\n\n### Concepts (1 of 2 shown)\n- **近い知見** [finding]\n</wiki-index>",
+    ].join("\n\n");
+    const r = normalizeWikiCitations('a [Source: "話題 A"] b [Source: "近い知見"] c [Source: "無い題"]', ctx);
+    expect(r.sources).toEqual(["話題 A", "近い知見"]);
+    expect(r.message).toContain('[Source: "近い知見"]');
+    expect(r.message).not.toContain("無い題");
+  });
+
   it("<wiki-index> だけにあるタイトルの引用も解決する", () => {
     const { sources } = normalizeWikiCitations(
       '関連します [Source: "インデックスだけのページ"]。',
