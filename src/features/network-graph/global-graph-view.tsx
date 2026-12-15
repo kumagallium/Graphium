@@ -41,7 +41,7 @@ import {
 import { globalGraphScope } from "./graph-layout";
 import { useGraphDataKey, useGraphRenderKey, useGraphStructureKey } from "./graph-identity";
 import { GraphSelectionHint } from "./GraphSelectionHint";
-import { fitAvoidingHint, keptViewport } from "./fit-with-clearance";
+import { fitAvoidingHint, GLOBAL_GRAPH_MAX_ZOOM, GLOBAL_GRAPH_MIN_ZOOM, keptViewport } from "./fit-with-clearance";
 import { GRAPH_BG_COLOR, GRAPH_INIT_OPTIONS } from "./graph-theme";
 import { applyReactionMarks, graphHasReactions } from "./graph-reactions";
 import { ReactionLegendItems } from "./reaction-legend";
@@ -1986,8 +1986,8 @@ export function GlobalGraphCanvas({
       ...(initialView ? { zoom: initialView.zoom, pan: initialView.pan } : {}),
       ...GRAPH_INIT_OPTIONS,
       // 全体グラフだけは俯瞰のためにズームの下限を広く取る（他のグラフは 0.2–4）
-      minZoom: 0.1,
-      maxZoom: 3,
+      minZoom: GLOBAL_GRAPH_MIN_ZOOM,
+      maxZoom: GLOBAL_GRAPH_MAX_ZOOM,
       // ドラッグ・ズームの最中は直前の描画を 1 枚の画像として動かし、止まったら
       // 描き直す。全ノード・全辺・全ラベルを毎フレーム描くと遅いフレームが
       // 約 50ms になっていた（計測で約 9ms に）。動かしている間だけ少しぼやける

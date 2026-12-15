@@ -120,9 +120,13 @@ export function fitAvoidingHint(cy: FitTarget, padding: number, hintVisible: boo
 /** 座標だけで範囲を出すとき、ノードの半径のぶん足す余白（グラフ座標。ノードの直径はおよそ 10〜40） */
 export const POSITION_FIT_MARGIN = 20;
 
-/** 全体グラフの倍率の範囲（global-graph-view の cytoscape の minZoom / maxZoom と同じ値） */
-const GLOBAL_GRAPH_MIN_ZOOM = 0.1;
-const GLOBAL_GRAPH_MAX_ZOOM = 3;
+/**
+ * 全体グラフの倍率の範囲（global-graph-view の cytoscape の minZoom / maxZoom にも使う）。
+ * 下限は 0.1 だと、チャットの横の狭い枠（幅 500px 前後）に数千ノードのグラフ（幅 5,000 前後）を
+ * 収めきれず、fit が下限で止まって左右の端が切れていた。0.03 なら幅 15,000 前後まで収まる
+ */
+export const GLOBAL_GRAPH_MIN_ZOOM = 0.03;
+export const GLOBAL_GRAPH_MAX_ZOOM = 3;
 
 type PositionedElement = { data: { source?: unknown }; position?: { x: number; y: number } };
 
