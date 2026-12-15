@@ -518,6 +518,22 @@ talks to LLM and embedding backends.
   an operation box comes from `network-graph/use-plan-step-memos.tsx`, which
   counts the memos of the operation note by the same rule as
   `filterMemosByNote`.
+  A photo of a page written by hand in an ordinary notebook (not printed from
+  Graphium) goes through `POST /api/paper-notes/transcribe` instead: it takes
+  only `language` and the photo (the same image and model checks as `/read`;
+  no steps, outline or flow) and returns `{ markdown, model, tokenUsage }`, a
+  Markdown transcription in the order written on the page, with `[?]` for
+  words it could not read. A reply cut off by the output limit, or an empty
+  one, is a 502. The client (`transcribePaperPage`) shows the text beside the
+  photo in an editable box; after the user checks it, it is turned into blocks
+  by `parseMarkdownToBlocksWithMath`. In a blank note (no top-level block, or
+  only empty paragraphs: `isBlankDocument`) the blocks replace the whole
+  document and the dialog goes straight to this reading; otherwise the dialog
+  first asks whether the photo is a printout of this note (`/read`) or a
+  handwritten page (`/transcribe`), and the blocks are added after the last
+  block. Neither the body of the note nor its steps are sent for a page. Each
+  top-level block that is still in the document after the insert is recorded
+  in `summary.paperInputs`, like the paragraphs from `/read`.
   "Write by voice" (the microphone at the top right of the note) can also pass
   each utterance that is not a voice cue to `POST /api/meeting/voice-turn`,
   when an AI model is connected and the setting is on (the default). The

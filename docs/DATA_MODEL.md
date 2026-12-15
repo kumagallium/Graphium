@@ -1211,8 +1211,9 @@ the same array is also inside `graphium:summary`.
 
 **Paper input (`summary.paperInputs`).** A revision's `summary` may carry
 `paperInputs?: PaperInputRecord[]`: the paragraphs that entered the note
-from a photo of a printed plan with handwriting on it ("Import from a
-paper photo"), after the user checked the AI's reading in a list.
+from a photo of a printed plan with handwriting on it, or from a photo of a
+handwritten page transcribed to Markdown ("Import handwriting"), after the
+user checked the AI's reading.
 
 ```ts
 type PaperInputRecord = {
@@ -2038,7 +2039,7 @@ type CaptureEntry = {
   };
   generatedBy?: {               // how the memo was made; absent on memos a person wrote
     activity: "paper-read";     // the AI read handwriting on a photo of a printed note
-                                // ("Add handwritten notes": memos on steps, arrows and operations)
+                                // ("Import handwriting": memos on steps, arrows and operations)
     sourceFileId?: string;      // the photo material (image) that was read
     model?: string;             // the model that read it
     edited?: true;              // the user corrected the AI's reading before saving

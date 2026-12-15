@@ -236,3 +236,29 @@ export const ReviewPlanFlow: Story = {
 export const ErrorState: Story = {
   args: { stage: "error", errorMessage: "つないでいるモデルは、画像を読めません。画像に対応したモデルを選んでください" },
 };
+
+// 本文があるノートで、写真が決まったあと。紙の種類を聞く
+export const KindChoice: Story = { args: { stage: "kind", photoName: "IMG_2041.jpg", photoUrl: photo } };
+// 白紙のノートでは本文を送らないので、写真だけを送る案内になる
+export const PickBlank: Story = { args: { stage: "pick", images, blank: true } };
+export const ReadingPage: Story = { args: { stage: "reading", readMode: "page" } };
+// 手書きのページの書き起こしを、写真と見比べて直す（読めなかった所は [?]）
+export const PageReview: Story = {
+  args: {
+    stage: "pageReview",
+    photoName: "IMG_2042.jpg",
+    photoUrl: photo,
+    pageText: [
+      "## こね上げの条件",
+      "",
+      "- 強力粉 250 g",
+      "- 水 175 g → 室温 26 度",
+      "- 塩 [?] g",
+      "",
+      "```",
+      "TEMP = 27",
+      "TIME = 10 min",
+      "```",
+    ].join("\n"),
+  },
+};

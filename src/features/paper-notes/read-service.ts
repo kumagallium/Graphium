@@ -122,46 +122,23 @@ export async function readPaperNotes(params: {
   const choice = await choosePaperNotesModel();
   const model = choice.name;
   const serverOutline = toServerOutline(params.outline, params.steps.length);
-  const res = await fetch(`${apiBase()}/paper-notes/read`, {
-    method: "POST",
-    headers: paperNotesHeaders(choice),
-    signal: params.signal,
-    body: JSON.stringify({
-      language: params.language,
-      steps: params.steps.map((s, i) => ({ n: i + 1, title: s.title })),
-      ...(serverOutline ? { outline: serverOutline } : {}),
-      ...(params.flow
-        ? {
-            flow: {
-              edges: params.flow,
-              ...(params.flowBoxes && params.flowBoxes.length > 0
-                ? { boxes: params.flowBoxes.map((b, i) => ({ n: i + 1, title: b.title })) }
-                : {}),
-            },
-          }
-        : {}),
-      image: params.image,
-      ...(model ? { model } : {}),
-    }),
-  });
-  if (res.status === 413) throw new CleanupMessageError(t("paperNotes.tooLarge"));
-  if (res.status === 400) {
-    const body = (await res
-      .clone()
-      .json()
-      .catch(() => null)) as { code?: unknown } | null;
-    if (body?.code === "MODEL_NO_VISION") {
-      // 段のモデル名が分かれば添える（どのモデルの「画像を読める」をオンにすればよいかが分かるように）
-      throw new CleanupMessageError(
-        choice.tierModels.length > 0
-          ? t("paperNotes.noVisionTiers", { models: choice.tierModels.join(t("paperNotes.modelSeparator")) })
-          : t("paperNotes.noVision"),
-      );
-    }
-  }
-  if (res.status === 502) throw new CleanupMessageError(await badOutputMessage(res, t("paperNotes.badOutput")));
-  if (!res.ok) throw await aiErrorFromResponse(res, `Paper notes read failed (${res.status})`);
-  const json = (await res.json()) as { entries?: unknown; model?: unknown };
+  const json = (await postPaperNotes("read", choice, params.signal, {
+    language: params.language,
+    steps: params.steps.map((s, i) => ({ n: i + 1, title: s.title })),
+    ...(serverOutline ? { outline: serverOutline } : {}),
+    ...(params.flow
+      ? {
+          flow: {
+            edges: params.flow,
+            ...(params.flowBoxes && params.flowBoxes.length > 0
+              ? { boxes: params.flowBoxes.map((b, i) => ({ n: i + 1, title: b.title })) }
+              : {}),
+          },
+        }
+      : {}),
+    image: params.image,
+    ...(model ? { model } : {}),
+  })) as { entries?: unknown; model?: unknown };
   const entries = Array.isArray(json.entries) ? (json.entries as ServerEntry[]) : [];
   const records: PaperRecord[] = [];
   for (const e of entries) {
@@ -248,6 +225,70 @@ export async function readPaperNotes(params: {
   return {
     records,
     // サーバーが返す名前（モデル ID）。返らなければ送った表示名
+    model: (typeof json.model === "string" && json.model) || model,
+    fellBack: choice.fellBackFrom && model ? { from: choice.fellBackFrom, to: model } : null,
+  };
+}
+
+/**
+ * 紙の写真のサーバー呼び出し（read / transcribe で共通）。
+ * 413・MODEL_NO_VISION・502 を利用者向けの文言にし、ほかの失敗は AI のエラーにする。成功したら本文の JSON を返す
+ */
+async function postPaperNotes(
+  path: "read" | "transcribe",
+  choice: PaperModelChoice,
+  signal: AbortSignal | undefined,
+  body: Record<string, unknown>,
+): Promise<unknown> {
+  const res = await fetch(`${apiBase()}/paper-notes/${path}`, {
+    method: "POST",
+    headers: paperNotesHeaders(choice),
+    signal,
+    body: JSON.stringify(body),
+  });
+  if (res.status === 413) throw new CleanupMessageError(t("paperNotes.tooLarge"));
+  if (res.status === 400) {
+    const errBody = (await res
+      .clone()
+      .json()
+      .catch(() => null)) as { code?: unknown } | null;
+    if (errBody?.code === "MODEL_NO_VISION") {
+      // 段のモデル名が分かれば添える（どのモデルの「画像を読める」をオンにすればよいかが分かるように）
+      throw new CleanupMessageError(
+        choice.tierModels.length > 0
+          ? t("paperNotes.noVisionTiers", { models: choice.tierModels.join(t("paperNotes.modelSeparator")) })
+          : t("paperNotes.noVision"),
+      );
+    }
+  }
+  if (res.status === 502) throw new CleanupMessageError(await badOutputMessage(res, t("paperNotes.badOutput")));
+  if (!res.ok) throw await aiErrorFromResponse(res, `Paper notes ${path} failed (${res.status})`);
+  return res.json();
+}
+
+/**
+ * 手書きのノート 1 ページの写真を Markdown に書き起こす（白紙のノート向け）。
+ * モデルの選び方・ヘッダー・エラーの扱いは readPaperNotes と同じ
+ */
+export async function transcribePaperPage(params: {
+  image: PreparedImage;
+  language: GenerationLanguage;
+  signal?: AbortSignal;
+}): Promise<{
+  markdown: string;
+  model: string;
+  /** 選ばれていたモデルが画像を読めず、別のモデルで読んだとき（どちらも表示名） */
+  fellBack: { from: string; to: string } | null;
+}> {
+  const choice = await choosePaperNotesModel();
+  const model = choice.name;
+  const json = (await postPaperNotes("transcribe", choice, params.signal, {
+    language: params.language,
+    image: params.image,
+    ...(model ? { model } : {}),
+  })) as { markdown?: unknown; model?: unknown };
+  return {
+    markdown: typeof json.markdown === "string" ? json.markdown : "",
     model: (typeof json.model === "string" && json.model) || model,
     fellBack: choice.fellBackFrom && model ? { from: choice.fellBackFrom, to: model } : null,
   };

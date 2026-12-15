@@ -6,7 +6,7 @@ vi.mock("../settings/store", () => ({ getMeetingAiLLMModel: () => undefined, get
 const choice = vi.hoisted(() => ({ value: { name: "", fellBackFrom: null, tierModels: [] } as Record<string, unknown> }));
 vi.mock("./vision-model", () => ({ choosePaperNotesModel: async () => choice.value }));
 
-import { fitWithin, readPaperNotes } from "./read-service";
+import { fitWithin, readPaperNotes, transcribePaperPage } from "./read-service";
 import type { PaperPlaceLine } from "./outline";
 import { CleanupMessageError } from "../meeting-recorder/cleanup-service";
 
@@ -356,5 +356,56 @@ describe("readPaperNotes の工程の図（flowBoxes）", () => {
     expect(off.records[0].boxMemo).toBeNull();
     const on = await readPaperNotes({ steps: [], outline: [], image, language: "ja", flow, flowBoxes, canBoxMemo: true, canEdgeMemo: true });
     expect(on.records[1]).toMatchObject({ edge: { from: 1, to: 2 }, boxMemo: null });
+  });
+});
+
+describe("transcribePaperPage", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    choice.value = { name: "", fellBackFrom: null, tierModels: [] };
+  });
+  const okPage = (markdown: unknown, model = "m1") => new Response(JSON.stringify({ markdown, model }), { status: 200 });
+
+  it("transcribe に language と画像だけを送り、書き起こしを返す（steps・outline は送らない）", async () => {
+    const f = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(okPage("## 題\n- a"));
+    const r = await transcribePaperPage({ image, language: "ja" });
+    expect(f.mock.calls[0][0]).toBe("/api/paper-notes/transcribe");
+    const body = JSON.parse(f.mock.calls[0][1]!.body as string);
+    expect(body).toEqual({ language: "ja", image });
+    expect(r).toEqual({ markdown: "## 題\n- a", model: "m1", fellBack: null });
+  });
+
+  it("選んだモデルが画像を読めず回したときは、名前を送り、回した元と先を返す", async () => {
+    choice.value = { name: "Gemma 4", fellBackFrom: "gpt-oss" };
+    const f = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(okPage("x", "preview/gemma-4-31B-it"));
+    const r = await transcribePaperPage({ image, language: "en" });
+    expect(JSON.parse(f.mock.calls[0][1]!.body as string).model).toBe("Gemma 4");
+    expect(r.model).toBe("preview/gemma-4-31B-it");
+    expect(r.fellBack).toEqual({ from: "gpt-oss", to: "Gemma 4" });
+  });
+
+  it("Web 版は選んだモデルだけをヘッダーに載せる", async () => {
+    choice.value = {
+      name: "Gemma 4",
+      fellBackFrom: null,
+      config: { id: "x", name: "Gemma 4", provider: "openai-compatible", modelId: "gemma-4", apiKey: "k1", apiBase: "http://h/v1", vision: true },
+    };
+    const f = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(okPage("x"));
+    await transcribePaperPage({ image, language: "ja" });
+    const header = JSON.parse((f.mock.calls[0][1]!.headers as Record<string, string>)["X-LLM-API-Key"]);
+    expect(header).toMatchObject({ name: "Gemma 4", apiKey: "k1", vision: true });
+  });
+
+  it("画像を読めないモデルは段のモデル名を添えて案内し、大きすぎる写真・読めない出力は利用者向けの文言にする", async () => {
+    choice.value = { name: "gpt-oss", fellBackFrom: null, tierModels: ["gpt-oss", "llama"] };
+    const f = vi.spyOn(globalThis, "fetch");
+    f.mockResolvedValueOnce(new Response(JSON.stringify({ code: "MODEL_NO_VISION" }), { status: 400 }));
+    const err = await transcribePaperPage({ image, language: "ja" }).catch((e) => e);
+    expect(err).toBeInstanceOf(CleanupMessageError);
+    expect(String(err.message)).toContain("llama");
+    f.mockResolvedValueOnce(new Response("{}", { status: 413 }));
+    expect(await transcribePaperPage({ image, language: "ja" }).catch((e) => e)).toBeInstanceOf(CleanupMessageError);
+    f.mockResolvedValueOnce(new Response(JSON.stringify({ error: "x" }), { status: 502 }));
+    expect(await transcribePaperPage({ image, language: "ja" }).catch((e) => e)).toBeInstanceOf(CleanupMessageError);
   });
 });

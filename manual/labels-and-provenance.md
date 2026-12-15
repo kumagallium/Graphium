@@ -179,14 +179,14 @@ The picker appears **only once you have written steps before**. While a step is 
 Where you cannot bring a computer, [print](/shortcuts) the plan, take it with you, and write on the paper by hand. Later, choose a photo of that paper: the AI reads the handwriting and proposes where each note goes. After you check them, each note is added as a paragraph just below the line nearest to where it was written on the paper. A value written in an empty table cell goes into that cell. Text and values that are already there are not rewritten.
 
 ::: info Needs an AI model
-The entry point is the button to the left of the microphone at the top right of the note (**Add from a photo of paper**). It appears on ordinary notes when an [AI model](/ai-setup) is connected. It does not appear on knowledge pages, skills, or archived and trashed notes. It also works in a note with no steps: each piece of writing goes directly below the nearest line. The [advanced work model](/ai-setup#model-assignment) reads the photo. If that model [can't read images](/ai-setup#reads-images), the standard or light work model reads it instead if one of them can (in that order); models not assigned to a work level are never used. The top of the list then says **(model) can't read images, so (model) read this photo**. If none of the three can read images, a message naming those models appears and reading stops.
+The entry point is the button to the left of the microphone at the top right of the note (**Import handwriting**). It appears on ordinary notes when an [AI model](/ai-setup) is connected. It does not appear on knowledge pages, skills, or archived and trashed notes. It also works in a note with no steps: each piece of writing goes directly below the nearest line. The [advanced work model](/ai-setup#model-assignment) reads the photo. If that model [can't read images](/ai-setup#reads-images), the standard or light work model reads it instead if one of them can (in that order); models not assigned to a work level are never used. The top of the list then says **(model) can't read images, so (model) read this photo**. If none of the three can read images, a message naming those models appears and reading stops.
 :::
 
 ### The flow
 
 1. Print the note and write on the paper
 2. Take a photo of the paper
-3. Open the note and press **Add from a photo of paper** at the top right. A dialog titled **Add handwritten notes** opens
+3. Open the note and press **Import handwriting** at the top right. The dialog opens
 4. Choose the photo: **Choose a file**, drop it onto the dialog, or pick a thumbnail under **Choose from your image materials**. Your image materials appear in the same grid as when you choose a material for an image block, and you can filter them by name. SVG, GIF and icon images are not shown, because they are not photos of paper. Photos taken with Graphium on your phone appear in that list when the phone uses the same storage as this computer. A photo chosen from a file is saved to your materials. JPEG, PNG and WebP are the safe formats. An iPhone HEIC photo may not open in the browser version; you then see **This photo format could not be opened here**, and the photo is neither saved nor sent
 5. The AI reads the handwriting
 6. Check the list against the photo
@@ -195,6 +195,15 @@ The entry point is the button to the left of the microphone at the top right of 
 The photo is not pasted into the body. It stays in your materials.
 
 **The photo you choose and this note's body are sent to the connected AI.** What is sent is the one photo you chose, the titles of the steps, and up to the first 120 characters of each line of the body (used to decide which line a note is nearest to). For a table, up to the first 40 characters of each cell are sent (used to decide which cell was written in). When the note has connections between steps, the pairs of step numbers (from which step to which) are sent as well, and when the note has connections but no arrow between steps (only lines for materials), the AI is still told that the diagram exists. The text inside the diagram is not sent; the diagram appears only as part of the photo. Do not choose a photo that shows anything that must not leave your computer.
+
+### A photo of a handwritten page
+
+You can also use a photo of a page you wrote by hand in an ordinary notebook, not printed from Graphium.
+
+- **A blank note**: after you choose the photo, the AI transcribes the whole page and the dialog shows the text next to the photo. Fix any misreadings (unreadable words are marked `[?]`), then press **Add to note**. The page replaces the empty body.
+- **A note that already has text**: after you choose the photo, the dialog asks which kind of paper it is. Choose **A printout of this note** to read only what you added by hand, as described above. Choose **A handwritten page** to transcribe the whole page and add it at the end of the body.
+
+For a handwritten page, the body of the note is not sent to the AI. Only the photo you chose is sent.
 
 ### How to write on the paper
 
@@ -254,13 +263,13 @@ Rows without a place change color. **Add to note** stays disabled until you choo
 
 The AI can mistake one box or arrow for another. In a note with a diagram, every row lets you pick another step or another arrow from **Memos on steps** and **Memos on arrows** near the bottom of **Where to add**. The target the AI read is marked **(as read)**. A saved memo's target cannot be changed afterwards, so correct it here before adding. A row for an arrow memo or a step memo can be switched to a line of the body in **Where to add**, and switched back. For a step memo, the first place offered when you switch to the body is just below the last line of that step. When you press **Add to note**, only the arrow memos and step memos you checked are kept, one by one, as memos (the message reads like "Added 1 item to the note. Saved 10 memo(s)."; the count covers both kinds). A memo is not a change to the body, so `⌘Z` does not undo it; delete it from the memo itself. It is not listed under paragraphs from a paper photo in the edit history. Instead, the memo itself records the source photo, the model that read it, and whether you corrected the reading, and the memo list can show only these memos (**Handwritten notes** under [Filter by source](/mobile#the-memo-gallery)).
 
-![The Add handwritten notes dialog for that photo: each row has the text to add, Read as, and Where to add set to Memo on the step (Weigh), Memo on the arrow (Weigh → Knead), Memo on the step (Knead) and so on. The selected row's writing is enlarged under the photo](/screenshots/paper-notes-diagram-review.png)
+![The Import handwriting dialog for that photo: each row has the text to add, Read as, and Where to add set to Memo on the step (Weigh), Memo on the arrow (Weigh → Knead), Memo on the step (Knead) and so on. The selected row's writing is enlarged under the photo](/screenshots/paper-notes-diagram-review.png)
 
 Writing on the diagram is read only for a note whose printout carries the diagram (a note with connections between steps, or a plan note whose operations are connected).
 
 <Badge type="tip" text="Added in v0.195.0 (2026-12-05)" /> In a plan note, each row of the list can be switched to another place under **Memos on operations** and **Memos on arrows**. The choices for memos on steps are not shown in a plan note. What is sent to the AI is the photo, the lines of the body (as before), the titles of the operations, and the pairs of operation numbers (which operation to which). The contents of an operation's table are sent as lines of the body, as before. Memos are proposed only for a note that is not archived or trashed. If a memo could not be saved, only that row stays in the list: choose a place in the body for it and add it again, or cancel. This happens when the step or the line is gone, or when saving failed.
 
-![The Add handwritten notes dialog for a photo of a printed plan Operations graph (a built sample in a handwriting-style font): Where to add reads Memo on the arrow (Weigh → Knead), Memo on the operation (Knead), Memo on the operation (First rise), Memo on the arrow (First rise → Divide and shape) and so on, and the selected note, sift the flour with a line pointing at the arrow, is enlarged under the photo](/screenshots/paper-notes-plan-review.png)
+![The Import handwriting dialog for a photo of a printed plan Operations graph (a built sample in a handwriting-style font): Where to add reads Memo on the arrow (Weigh → Knead), Memo on the operation (Knead), Memo on the operation (First rise), Memo on the arrow (First rise → Divide and shape) and so on, and the selected note, sift the flour with a line pointing at the arrow, is enlarged under the photo](/screenshots/paper-notes-plan-review.png)
 
 A box in the diagram shows only the step's title. When steps share a title, or have none, the AI cannot tell the boxes apart and may propose another step or another arrow. In that case the arrow rows in the list also show the step numbers.
 
