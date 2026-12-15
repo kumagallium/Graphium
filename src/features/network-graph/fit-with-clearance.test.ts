@@ -4,6 +4,7 @@ import {
   computeFitViewport,
   fitAvoidingHint,
   FIT_MAX_ZOOM,
+  GLOBAL_GRAPH_MIN_ZOOM,
   keptViewport,
   POSITION_FIT_MARGIN,
   SELECTION_HINT_CLEARANCE,
@@ -144,7 +145,7 @@ describe("keptViewport（並べ直さずに作るときの視点を、作る前�
       width: 500,
       height: 400,
       padding: 30,
-      minZoom: 0.1,
+      minZoom: GLOBAL_GRAPH_MIN_ZOOM,
       maxZoom: FIT_MAX_ZOOM,
     });
     expect(keptViewport(nodes, carried, 500, 400, false)).toEqual(expected);
@@ -160,6 +161,15 @@ describe("keptViewport（並べ直さずに作るときの視点を、作る前�
   it("線と座標の無いノードは範囲に入れない", () => {
     const withExtra = [node(0, 0), node(100, 100), edge, { data: {} }, { data: {}, position: { x: NaN, y: 0 } }];
     expect(keptViewport(withExtra, null, 500, 400, false)).toEqual(keptViewport([node(0, 0), node(100, 100)], null, 500, 400, false));
+  });
+
+  it("狭い枠に大きなグラフ（幅 500px に幅 5,000）でも、倍率の下限で止まらず全体が収まる", () => {
+    const v = keptViewport([node(-1700, -1800), node(3450, 4700)], null, 497, 784, false)!;
+    expect(v.zoom).toBeGreaterThan(GLOBAL_GRAPH_MIN_ZOOM);
+    const left = (-1700 - POSITION_FIT_MARGIN) * v.zoom + v.pan.x;
+    const right = (3450 + POSITION_FIT_MARGIN) * v.zoom + v.pan.x;
+    expect(left).toBeGreaterThanOrEqual(30 - 1e-6);
+    expect(right).toBeLessThanOrEqual(497 - 30 + 1e-6);
   });
 
   it("座標を持つノードが無い・枠が 0px なら null（作ってから fit する）", () => {
