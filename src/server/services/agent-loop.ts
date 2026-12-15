@@ -18,6 +18,7 @@ import {
   setNativeToolsVerdict,
   isToolsUnsupportedError,
 } from "./native-tools-support.js";
+import { host } from "../host/index.js";
 
 export type AgentRunParams = {
   model: LanguageModel;
@@ -195,7 +196,7 @@ export async function runAgentLoop(params: AgentRunParams): Promise<AgentRunResu
     const friendly = describeAuthError(err, params.modelConfig?.provider);
     if (friendly) throw new CodedError(friendly.message, friendly.code);
     // chatgpt-plan は 401 以外（利用上限・利用不可・対象外）も code 付きで案内する。
-    // 動的 import: Web ビルドに認証部品を巻き込まない（llm.ts と同じ理由）
+    // 動的 import: 使わない端末で読み込まない（llm.ts と同じ理由）
     if (params.modelConfig?.provider === "chatgpt-plan") {
       const { describeChatGptPlanError } = await import("./chatgpt-plan/model.js");
       const plan = describeChatGptPlanError(err);
@@ -449,10 +450,9 @@ function toV3Prompt(system: string, messages: ModelMessage[]): LanguageModelV3Pr
 
 async function runCopilotAgentLoop(params: AgentRunParams): Promise<AgentRunResult> {
   const { modelId, systemPrompt, messages, tools, builtinTools, feature, modelConfig, abortSignal } = params;
-  const { runCopilotWithTools } = await import("./copilot-subscription.js");
-  const { resolveCopilotBinaryPath } = await import("./llm.js");
+  const copilot = await host.subscriptions.loadCopilot();
 
-  const cliPath = resolveCopilotBinaryPath(modelConfig?.apiBase);
+  const cliPath = copilot.resolveBinaryPath(modelConfig?.apiBase);
   if (!cliPath) {
     throw new Error(
       "GitHub Copilot CLI not found. Install it (e.g. `npm install -g @github/copilot`), sign in with `copilot`, or set the CLI path in Settings → AI.",
@@ -460,7 +460,7 @@ async function runCopilotAgentLoop(params: AgentRunParams): Promise<AgentRunResu
   }
 
   const startedAt = Date.now();
-  const result = await runCopilotWithTools({
+  const result = await copilot.runWithTools({
     settings: { cliPath, modelId: modelConfig?.modelId ?? modelId },
     // system は runCopilotWithTools 側で結合する。ここでは prompt に system を含めない。
     systemPrompt,

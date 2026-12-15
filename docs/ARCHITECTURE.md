@@ -8135,7 +8135,13 @@ and the real-browser check `e2e/mermaid-leak-check.mjs`):
 
 The `copilot-subscription` provider drives the GitHub Copilot CLI, so the
 server can fetch and sign in to it for users who have none
-(`services/copilot-cli-manager.ts`, routes under `/api/models/copilot/`):
+(`services/copilot-cli-manager.ts`, routes under `/api/models/copilot/` in
+`routes/models-subscriptions.ts`). The server core reaches the CLI only through
+the host port `host.subscriptions` (`src/server/host/types.ts`; Node.js
+implementation `services/subscriptions-node.ts`): `services/llm.ts` and
+`services/agent-loop.ts` call `loadCopilot()`, and `routes/models.ts` checks a
+configured CLI path with `copilotCliPathProblem()`. A host that cannot run the
+CLI fails with "GitHub Copilot is not available on this device":
 
 - `GET status` is cheap (it never launches the CLI): whether a usable CLI
   exists and where it came from (`configured` / `detected` / `managed`),
@@ -8198,7 +8204,11 @@ access token for the user's own ChatGPT plan, using OpenAI's "Sign in with
 ChatGPT" flow for open-source apps that run on the user's machine. No CLI and
 no API key are involved, and the flow is implemented in Graphium's own code
 from OpenAI's published documentation (`services/chatgpt-plan/`, routes under
-`/api/models/chatgpt/`). Desktop / local Node server only.
+`/api/models/chatgpt/` in `routes/models-subscriptions.ts`). Desktop / local
+Node server only: the model code (`model.ts`) is part of the server core and
+gets its token through the host port `host.subscriptions.chatGptPlanAccessToken()`,
+while the sign-in listener and the token store (`manager.ts`, `oauth.ts`,
+`store.ts`) sit behind that port.
 
 - **Sign-in** (`manager.ts`, `oauth.ts`): `POST sign-in` starts a one-shot
   HTTP listener bound to `127.0.0.1` and returns the authorize URL, which the

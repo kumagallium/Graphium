@@ -6,7 +6,7 @@
 import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { getDataDir } from "../../config/models.js";
+import { getNodeDataDir } from "../../host/node-data-dir.js";
 
 export type ChatGptAccount = {
   email: string | null;
@@ -35,7 +35,7 @@ export type ChatGptAuthFile = {
 };
 
 function authDir(): string {
-  return join(getDataDir(), "chatgpt-plan");
+  return join(getNodeDataDir(), "chatgpt-plan");
 }
 
 function authPath(): string {

@@ -22,7 +22,7 @@ import type {
 import { wrapLanguageModel, type LanguageModel } from "ai";
 import { CodedError, type AiErrorCode } from "../../../lib/ai-error-codes.js";
 import { llmFetch } from "../llm-fetch.js";
-import { chatgptPlanManager } from "./manager.js";
+import { host } from "../../host/index.js";
 
 export const CHATGPT_PLAN_BASE_URL = "https://api.openai.com/v1";
 
@@ -70,7 +70,7 @@ export type ChatGptPlanFetchDeps = {
 
 export function createChatGptPlanFetch(deps: ChatGptPlanFetchDeps = {}): typeof fetch {
   const baseFetch = deps.baseFetch ?? llmFetch;
-  const getToken = deps.getToken ?? (() => chatgptPlanManager.getAccessToken());
+  const getToken = deps.getToken ?? (() => host.subscriptions.chatGptPlanAccessToken());
   return (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : (input as Request).url;
     // 利用者のトークンは OpenAI の公開 API 以外へは付けない（設定の取り違えで他所へ送らないための歯止め）
@@ -287,7 +287,7 @@ export class ChatGptPlanHttpError extends Error {
 export async function listChatGptPlanModels(
   deps: ChatGptPlanFetchDeps = {},
 ): Promise<{ id: string; name: string }[]> {
-  const token = await (deps.getToken ?? (() => chatgptPlanManager.getAccessToken()))();
+  const token = await (deps.getToken ?? (() => host.subscriptions.chatGptPlanAccessToken()))();
   const res = await (deps.baseFetch ?? fetch)(`${CHATGPT_PLAN_BASE_URL}/models`, {
     signal: AbortSignal.timeout(30_000),
     headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },

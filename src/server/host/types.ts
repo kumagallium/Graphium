@@ -111,10 +111,38 @@ export type HostMcpStdio = {
   open(spec: HostMcpStdioSpec): HostMcpStdioChild;
 };
 
+/** GitHub Copilot（CLI を子プロセスで動かす）の部品。形は services/copilot-subscription.ts の関数のまま */
+export type HostCopilotParts = {
+  /** CLI の実行ファイルの場所（設定の値があればそれ、無ければ探す）。見つからなければ undefined */
+  resolveBinaryPath(configured?: string | null): string | undefined;
+  createModel: typeof import("../services/copilot-subscription.js").createCopilotModel;
+  listModels: typeof import("../services/copilot-subscription.js").listCopilotModels;
+  runWithTools: typeof import("../services/copilot-subscription.js").runCopilotWithTools;
+};
+
+/**
+ * サブスク型の接続先（API キーではなく、この端末のログインで使うもの）。
+ * どちらも端末の助けが要る: Copilot は CLI を子プロセスで動かし、ChatGPT はサインインの受け口と
+ * トークンの置き場を端末に持つ。扱えない端末は「この端末では使えない」と分かる言葉で投げること。
+ */
+export type HostSubscriptions = {
+  /** Copilot の CLI のパスとして受けられない理由（受けられるなら null）。扱えない端末は、どのパスにも理由を返す */
+  copilotCliPathProblem(path: string): string | null;
+  /** Copilot の部品を読み込む（重いので、使うときに初めて読み込む） */
+  loadCopilot(): Promise<HostCopilotParts>;
+  /**
+   * Sign in with ChatGPT の、いま使えるアクセストークン（期限が近ければ取り直したもの）。
+   * サインインしていない・取り直せないときは投げる（Node.js の実装は、中核の services/chatgpt-plan/model.ts が
+   * 案内に直せる形で投げる。扱えない端末は「この端末では使えない」と分かる言葉で投げればよい）
+   */
+  chatGptPlanAccessToken(): Promise<string>;
+};
+
 export type Host = {
   privateFiles: HostPrivateFiles;
   secrets: HostSecrets;
   hashes: HostHashes;
   net: HostNet;
   mcpStdio: HostMcpStdio;
+  subscriptions: HostSubscriptions;
 };

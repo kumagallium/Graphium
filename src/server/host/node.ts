@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { Agent, fetch as undiciFetch } from "undici";
 import { deleteApiKey, getApiKey, isKeychainEnabled, setApiKey } from "../config/keychain.js";
 import { openStdioChild } from "../services/mcp-stdio-node.js";
+import { nodeSubscriptions } from "../services/subscriptions-node.js";
 import { getNodeDataDir, setNodeDataDir } from "./node-data-dir.js";
 import type { Host } from "./types.js";
 
@@ -100,4 +101,5 @@ export const host: Host = {
     },
   },
   mcpStdio: { open: openStdioChild },
+  subscriptions: nodeSubscriptions,
 };
