@@ -1,12 +1,5 @@
 {
   "nodeImports": {
-    "src/server/auth-token.ts": [
-      "crypto"
-    ],
-    "src/server/config/profiles.ts": [
-      "fs",
-      "path"
-    ],
     "src/server/services/chatgpt-plan/manager.ts": [
       "http"
     ],
@@ -33,17 +26,10 @@
       "fs",
       "path"
     ],
-    "src/server/services/llm-usage.ts": [
-      "fs",
-      "path"
-    ],
     "src/server/services/mcp-runtimes.ts": [
       "fs",
       "os",
       "path"
-    ],
-    "src/server/services/mcp.ts": [
-      "crypto"
     ],
     "src/server/services/safe-fetch.ts": [
       "dns/promises"
@@ -134,9 +120,6 @@
     "src/server/auth-token.ts": [
       "process"
     ],
-    "src/server/config/profiles.ts": [
-      "process"
-    ],
     "src/server/routes/health.ts": [
       "process"
     ],
@@ -167,9 +150,6 @@
       "process"
     ],
     "src/server/services/grounding-providers.ts": [
-      "process"
-    ],
-    "src/server/services/llm-usage.ts": [
       "process"
     ],
     "src/server/services/mcp-discovery.ts": [

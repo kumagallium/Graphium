@@ -7,7 +7,7 @@
 // サーバー id をキーにした永続プールでクライアントを使い回す。設定が変わると
 // 署名が変わり、自動で旧クライアントを閉じて張り直す。
 
-import { createHash } from "node:crypto";
+import { host } from "../host/index.js";
 import { createMCPClient } from "@ai-sdk/mcp";
 import { getDefaultEnvironment } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { buildStdioEnv } from "./mcp-runtimes.js";
@@ -342,7 +342,7 @@ export function toolFingerprint(d: ToolDefinitionLike): string {
     annotations: d.annotations ?? null,
     ui: uiMetaForFingerprint(d._meta),
   });
-  return createHash("sha256").update(body).digest("hex").slice(0, 16);
+  return host.hashes.sha256Hex(body).slice(0, 16);
 }
 
 /** 指紋に入れる _meta の部分（MCP Apps の ui と、旧形式の ui/resourceUri）。ほかの _meta は入れない */

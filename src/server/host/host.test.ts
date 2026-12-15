@@ -177,3 +177,150 @@ describe("config/models を Node.js 無しの土台で動かす", () => {
     expect(models.getDataDir()).toBe("/somewhere");
   });
 });
+
+describe("ハッシュの約束（2 つの実装が同じ値を返す）", () => {
+  const memory = createMemoryHost();
+  // 境目（55・56・63・64 バイト）と、鍵が 1 ブロックを超える HMAC を含める
+  const samples = ["", "abc", "日本語の合言葉 🔑", "a".repeat(55), "a".repeat(56), "a".repeat(63), "a".repeat(64), "a".repeat(65), "x".repeat(1000), "\u0000\u0001ÿ"];
+
+  it("SHA-256 は既知の値と一致する", () => {
+    for (const h of [nodeHost, memory]) {
+      expect(h.hashes.sha256Hex("")).toBe("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+      expect(h.hashes.sha256Hex("abc")).toBe("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    }
+  });
+  it("HMAC-SHA256 は既知の値と一致する（RFC 4231 の 2 番）", () => {
+    for (const h of [nodeHost, memory]) {
+      expect(h.hashes.hmacSha256Hex("Jefe", "what do ya want for nothing?")).toBe(
+        "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843",
+      );
+    }
+  });
+  it("どの入力でも 2 つの実装が同じ値を返す", () => {
+    for (const a of samples) {
+      expect(memory.hashes.sha256Hex(a)).toBe(nodeHost.hashes.sha256Hex(a));
+      for (const k of samples) {
+        // Node.js の HMAC は空の鍵も受け付ける
+        expect(memory.hashes.hmacSha256Hex(k, a)).toBe(nodeHost.hashes.hmacSha256Hex(k, a));
+      }
+    }
+    // でたらめな長さでも
+    let seed = 12345;
+    const next = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff);
+    for (let i = 0; i < 200; i++) {
+      const text = Array.from({ length: next() % 300 }, () => String.fromCharCode(32 + (next() % 2000))).join("");
+      expect(memory.hashes.sha256Hex(text)).toBe(nodeHost.hashes.sha256Hex(text));
+    }
+  });
+  it("秘密の比較は、同じなら true・違えば false（長さが違っても投げない）", () => {
+    for (const h of [nodeHost, memory]) {
+      expect(h.hashes.secretEquals("token-1", "token-1")).toBe(true);
+      expect(h.hashes.secretEquals("token-1", "token-2")).toBe(false);
+      expect(h.hashes.secretEquals("short", "a much longer value")).toBe(false);
+      expect(h.hashes.secretEquals("", "")).toBe(true);
+    }
+  });
+});
+
+describe("プロファイルと使用量の記録（Node.js 無しの実装の上で）", () => {
+  async function load(h: Host) {
+    vi.resetModules();
+    vi.doMock("./index.js", () => ({ host: h }));
+    return { profiles: await import("../config/profiles.js"), usage: await import("../services/llm-usage.js") };
+  }
+
+  it("プロファイル: 無ければ初期の 2 つを書いて返し、あればそれを読む", async () => {
+    const h = createMemoryHost();
+    const { profiles } = await load(h);
+    expect(profiles.listProfiles().map((p) => p.id)).toEqual(["general", "science"]);
+    expect(JSON.parse(h.privateFiles.readText("profiles.json")!)).toHaveLength(2);
+    h.privateFiles.writeText("profiles.json", JSON.stringify([{ id: "mine", name: "mine", description: "", content: "x" }]));
+    expect(profiles.listProfiles().map((p) => p.id)).toEqual(["mine"]);
+    expect(profiles.getProfile("mine")?.content).toBe("x");
+  });
+
+  it("プロファイル: 壊れたファイルは理由を残して初期の 2 つを返す（ファイルは書き換えない）", async () => {
+    const h = createMemoryHost();
+    const { profiles } = await load(h);
+    h.privateFiles.writeText("profiles.json", "{broken");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      expect(profiles.listProfiles().map((p) => p.id)).toEqual(["general", "science"]);
+      expect(String(warn.mock.calls[0][0])).toContain("memory:/profiles.json");
+      expect(h.privateFiles.readText("profiles.json")).toBe("{broken");
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("使用量の記録: 書いたものが置き場に残り、読み直せる", async () => {
+    const h = createMemoryHost();
+    const { usage } = await load(h);
+    usage.setUsageDataDir("memory:usage");
+    await usage.recordUsage({
+      feature: "chat",
+      provider: "openai",
+      modelId: "m",
+      modelConfigId: "c",
+      inputTokens: 10,
+      outputTokens: 5,
+    } as never);
+    const saved = JSON.parse(h.privateFiles.readText("ai-usage-log.json")!);
+    expect(saved).toHaveLength(1);
+    expect(saved[0]).toMatchObject({ feature: "chat", inputTokens: 10, outputTokens: 5 });
+  });
+});
+
+describe("値を固定する（土台の口に乗せ替える前と同じ値のまま）", () => {
+  it("道具の指紋: 利用者が確認済みにした道具が「変わった」扱いにならない", async () => {
+    vi.resetModules();
+    const { toolFingerprint } = await import("../services/mcp.js");
+    // 2026-12-15 に、乗せ替える前の main で計算した値
+    expect(
+      toolFingerprint({
+        name: "open",
+        title: "Open",
+        description: "開く 🔑",
+        inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] },
+        annotations: { readOnlyHint: true },
+      }),
+    ).toBe("a049e448dd351d02");
+    expect(toolFingerprint({ name: "x" })).toBe("3b1f1656b9a1a8b5");
+  });
+
+  it("合言葉の Cookie の値と証明は、node:crypto で直接計算した値と同じ", async () => {
+    const { createHash, createHmac } = await import("node:crypto");
+    vi.resetModules();
+    const auth = await import("../auth-token.js");
+    for (const token of ["test-token", "日本語の合言葉", "a".repeat(200), "x\ud800y"]) {
+      expect(auth.authCookieValue(token)).toBe(createHash("sha256").update(`graphium-auth-cookie:${token}`, "utf8").digest("hex"));
+      expect(auth.authTokenMatches(token, token)).toBe(true);
+      expect(auth.authTokenMatches(token + "x", token)).toBe(false);
+    }
+    expect(auth.authTokenMatches("", "t")).toBe(false);
+    expect(auth.authTokenMatches(undefined, "t")).toBe(false);
+    const before = { desktop: process.env.GRAPHIUM_DESKTOP, token: process.env.GRAPHIUM_AUTH_TOKEN };
+    try {
+      process.env.GRAPHIUM_DESKTOP = "1";
+      process.env.GRAPHIUM_AUTH_TOKEN = "k".repeat(64);
+      const challenge = "0f".repeat(32);
+      expect(auth.desktopSidecarProof(challenge)).toBe(
+        createHmac("sha256", "k".repeat(64)).update(auth.SIDECAR_PROOF_PREFIX + challenge, "utf8").digest("hex"),
+      );
+    } finally {
+      if (before.desktop === undefined) delete process.env.GRAPHIUM_DESKTOP;
+      else process.env.GRAPHIUM_DESKTOP = before.desktop;
+      if (before.token === undefined) delete process.env.GRAPHIUM_AUTH_TOKEN;
+      else process.env.GRAPHIUM_AUTH_TOKEN = before.token;
+    }
+  });
+
+  it("孤立サロゲートを含む文字列でも 2 つの実装が同じ値を返す", () => {
+    const memory = createMemoryHost();
+    for (const text of ["\ud800", "a\udc00b", "\ud83d", "ok🔑"]) {
+      expect(memory.hashes.sha256Hex(text)).toBe(nodeHost.hashes.sha256Hex(text));
+      expect(memory.hashes.hmacSha256Hex(text, text)).toBe(nodeHost.hashes.hmacSha256Hex(text, text));
+      expect(memory.hashes.secretEquals(text, text)).toBe(nodeHost.hashes.secretEquals(text, text));
+    }
+  });
+});

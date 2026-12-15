@@ -5176,6 +5176,11 @@ The schemas:
 | `clip/inbox/<id>.json` | Clips sent by the browser extension that the app has not received yet: `{ id, url, title, text?, doi?, clippedAt, receivedAt }`. The app deletes each one after turning it into a memo and a quote. |
 | `ai-usage-summary.json` | Monthly aggregates kept indefinitely. On server boot, events older than 90 days in `ai-usage-log.json` are folded into this file (`{ month: "YYYY-MM", feature, provider, modelId, callCount, inputTokens, outputTokens, …, costByCurrency }`) and removed from the raw log. `costByCurrency` is a partial map keyed by currency (`{ usd: 1.23, jpy: 184.5 }`) so USD-billed and JPY-billed models can coexist. |
 
+`models.json`, `profiles.json`, `ai-usage-log.json` and
+`ai-usage-summary.json` are written with mode `0600` (owner only; not
+applied on Windows). A file created by an older build keeps its mode until
+the next time it is written.
+
 `rateSnapshot`, `cost`, and `costCurrency` are populated when the
 calling model has a `rate` configured (Settings → AI → per-model
 Pricing). The snapshot is written at call time so price changes do
