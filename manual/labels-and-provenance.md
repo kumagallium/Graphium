@@ -196,7 +196,7 @@ The photo is not pasted into the body. It stays in your materials.
 
 **The photo you choose and this note's body are sent to the connected AI.** What is sent is the one photo you chose, the titles of the steps, and up to the first 120 characters of each line of the body (used to decide which line a note is nearest to). For a table, up to the first 40 characters of each cell are sent (used to decide which cell was written in). When the note has connections between steps, the pairs of step numbers (from which step to which) are sent as well, and when the note has connections but no arrow between steps (only lines for materials), the AI is still told that the diagram exists. The text inside the diagram is not sent; the diagram appears only as part of the photo. Do not choose a photo that shows anything that must not leave your computer.
 
-### A photo of a handwritten page
+### A photo of a handwritten page <Badge type="tip" text="Added in v0.220.6 (2026-12-15)" />
 
 You can also use a photo of a page you wrote by hand in an ordinary notebook, not printed from Graphium.
 
