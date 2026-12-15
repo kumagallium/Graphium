@@ -593,7 +593,7 @@ Taking a draft is recorded in the note's history as **Adopted AI draft**, with t
 
 You can also ask in the chat directly. A ```` ```python ```` block in an answer has a button, **Add to the note as a Python block** (in a chat with no note open, **Make a note with a Python block**). It is not run either.
 
-### Reading and writing the note's tables {#python-tables}
+### Reading and writing the note's tables <Badge type="tip" text="Added in v0.221.0 (2026-12-15)" /> {#python-tables}
 
 Python can read the tables of the note it is in, and write a result back into a column.
 
