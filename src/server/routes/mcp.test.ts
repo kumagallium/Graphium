@@ -6,7 +6,7 @@
 // と「設定が間違っている」を区別できなくなる。
 
 import { describe, it, expect, vi, afterEach } from "vitest";
-import app from "./mcp.js";
+import app, { registrySearchTerms } from "./mcp.js";
 
 async function post(body: unknown) {
   const res = await app.request("/test", {
@@ -76,7 +76,7 @@ describe("GET /api/mcp/registry（公式レジストリの中継）", () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     const res = await app.request("/registry?q=%20");
-    expect(await res.json()).toEqual({ servers: [] });
+    expect(await res.json()).toEqual({ servers: [], more: false });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -84,12 +84,42 @@ describe("GET /api/mcp/registry（公式レジストリの中継）", () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ servers: [{ server: { name: "ai.exa/exa" } }] })));
     vi.stubGlobal("fetch", fetchMock);
     const res = await app.request("/registry?q=exa");
-    expect(await res.json()).toEqual({ servers: [{ server: { name: "ai.exa/exa" } }] });
-    const called = new URL(String((fetchMock.mock.calls[0] as unknown[])[0]));
-    expect(called.origin).toBe("https://registry.modelcontextprotocol.io");
-    expect(called.pathname).toBe("/v0/servers");
-    expect(called.searchParams.get("search")).toBe("exa");
-    expect(called.searchParams.get("version")).toBe("latest");
+    expect(((await res.json()) as { servers: unknown[] }).servers[0]).toEqual({ server: { name: "ai.exa/exa" } });
+    const called = fetchMock.mock.calls.map((c) => new URL(String((c as unknown[])[0])));
+    for (const url of called) {
+      expect(url.origin).toBe("https://registry.modelcontextprotocol.io");
+      expect(url.pathname).toBe("/v0/servers");
+      expect(url.searchParams.get("version")).toBe("latest");
+    }
+    // 公開元が exa のもの・名前が exa で始まるもの・どこかに exa を含むもの
+    expect(called.map((u) => u.searchParams.get("search"))).toEqual([".exa/", "/exa", "exa"]);
+  });
+
+  it("空白は - に置き換え、レジストリが受け付けない短い語は聞かない", () => {
+    expect(registrySearchTerms(" Google  Drive ")).toEqual([".google-drive/", "/google-drive", "google-drive"]);
+    expect(registrySearchTerms("hf")).toEqual([".hf/", "/hf"]);
+    expect(registrySearchTerms("x")).toEqual([".x/"]);
+  });
+
+  it("続きのページがあれば more を立てる", async () => {
+    const page = (cursor?: string) => new Response(JSON.stringify({ servers: [], metadata: cursor ? { nextCursor: cursor } : {} }));
+    vi.stubGlobal("fetch", vi.fn(async (u: URL) => page(u.searchParams.get("search") === "github" ? "next" : undefined)));
+    expect(await (await app.request("/registry?q=github")).json()).toEqual({ servers: [], more: true });
+    expect(await (await app.request("/registry?q=notion")).json()).toEqual({ servers: [], more: false });
+  });
+
+  it("一部の問い合わせだけ失敗したら、取れた分を返して more を立てる", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (u: URL) =>
+        u.searchParams.get("search") === "exa"
+          ? new Response("x", { status: 503 })
+          : new Response(JSON.stringify({ servers: [{ server: { name: "ai.exa/exa" } }] })),
+      ),
+    );
+    const res = await app.request("/registry?q=exa");
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { more: boolean }).more).toBe(true);
   });
 
   it("レジストリが落ちていれば 502", async () => {

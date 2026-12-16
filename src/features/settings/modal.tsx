@@ -77,6 +77,7 @@ import { clearPanelStorage, cleanupRemovedPanelStorage } from "../mcp-apps/panel
 import { toGenerationLanguage } from "../../lib/language";
 import { findReachableAsterism, hasAsterismMcpServer } from "./asterism-mcp-preset";
 import { McpConnectFlow, type McpRuntimeUvStatus } from "./mcp-connect/McpConnectFlow";
+import type { RegistrySearchResponse } from "./mcp-connect/registry";
 import { confirmStdioCommands } from "./confirm-stdio";
 import { maskUrlQuery } from "./mcp-url-display";
 import { needsStdioConfirm } from "./mcp-command-confirm";
@@ -1763,11 +1764,11 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
   }, [probeMcpToolCount, upsertMcpServers]);
 
   // 「何をつなぎますか？」の流れ: 公式レジストリを探す（サーバーが中継する）
-  const searchMcpRegistry = useCallback(async (query: string): Promise<unknown[]> => {
+  const searchMcpRegistry = useCallback(async (query: string): Promise<RegistrySearchResponse> => {
     const res = await fetch(`${apiBase()}/mcp/registry?q=${encodeURIComponent(query)}`);
     if (!res.ok) throw new Error(`registry ${res.status}`);
-    const data = (await res.json()) as { servers?: unknown[] };
-    return Array.isArray(data.servers) ? data.servers : [];
+    const data = (await res.json()) as Partial<RegistrySearchResponse>;
+    return { servers: Array.isArray(data.servers) ? data.servers : [], more: data.more === true };
   }, []);
 
   // 「何をつなぎますか？」の流れ: 登録前に握手して、通ったものだけを足す

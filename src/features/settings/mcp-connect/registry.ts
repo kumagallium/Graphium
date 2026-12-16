@@ -117,12 +117,41 @@ export type LocalOption = {
   envFields: LocalEnvField[];
 };
 
+/** レジストリに探した返事（API の形のまま）。more は、取り切れていないものがあるか */
+export type RegistrySearchResponse = { servers: unknown[]; more: boolean };
+
 /** 一覧の 1 行。繋げるもの・パソコンの中で動かせるもの・詳しい設定が要るもの・まだ扱えないもの */
-export type RegistryResult =
+export type RegistryResult = (
   | { kind: "remote"; option: ConnectOption }
   | { kind: "local"; option: LocalOption }
   | { kind: "needs-local"; id: string; title: string; description: string; publisher: string; websiteUrl?: string }
-  | { kind: "unsupported"; id: string; title: string; description: string; publisher: string; websiteUrl?: string };
+  | { kind: "unsupported"; id: string; title: string; description: string; publisher: string; websiteUrl?: string }
+) & {
+  /** 公開元が廃止としたもの（レジストリの status が deprecated） */
+  deprecated?: boolean;
+};
+
+/** レジストリが 1 件ごとに付ける状態（active / deprecated / deleted） */
+const REGISTRY_META = "io.modelcontextprotocol.registry/official";
+
+function registryStatus(raw: unknown): string | undefined {
+  const meta = (raw as { _meta?: Record<string, { status?: unknown } | undefined> } | null)?._meta;
+  const status = meta?.[REGISTRY_META]?.status;
+  return typeof status === "string" ? status : undefined;
+}
+
+/**
+ * 終わった中継サービス。レジストリには「有効」のまま残っていて、選んでも繋がらない。
+ * Smithery: server.smithery.ai と run.tools の URL は 2026-10-31 で停止（https://www.smithery.ai/future）
+ */
+function isRetiredHost(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return host === "server.smithery.ai" || host === "run.tools" || host.endsWith(".run.tools");
+  } catch {
+    return false;
+  }
+}
 
 /**
  * 名前の / より前（逆ドメイン）を読める形にする。
@@ -166,8 +195,15 @@ function toField(h: RegistryInput): ConnectField {
   };
 }
 
-/** API が返した 1 件（{ server, _meta }）を読み替える。形が崩れていれば null */
+/** API が返した 1 件（{ server, _meta }）を読み替える。形が崩れている・もう使えないものは null */
 export function toRegistryResult(raw: unknown): RegistryResult | null {
+  const status = registryStatus(raw);
+  if (status === "deleted") return null;
+  const result = readServer(raw);
+  return result && status === "deprecated" ? { ...result, deprecated: true } : result;
+}
+
+function readServer(raw: unknown): RegistryResult | null {
   const wrapped = raw && typeof raw === "object" ? (raw as { server?: unknown }).server ?? raw : null;
   if (!wrapped || typeof wrapped !== "object") return null;
   const s = wrapped as RegistryServer;
@@ -183,7 +219,10 @@ export function toRegistryResult(raw: unknown): RegistryResult | null {
     websiteUrl: str(s.websiteUrl) ?? str(s.repository?.url),
   };
 
-  const remotes = (Array.isArray(s.remotes) ? s.remotes : []).filter((r) => r && typeof r.url === "string" && toTransport(r.type));
+  const listed = (Array.isArray(s.remotes) ? s.remotes : []).filter((r) => r && typeof r.url === "string" && toTransport(r.type));
+  const remotes = listed.filter((r) => !isRetiredHost(r.url));
+  // 終わった中継でしか繋がらないものは、一覧に出さない
+  if (listed.length > remotes.length && remotes.length === 0 && !(Array.isArray(s.packages) && s.packages.length > 0)) return null;
   // Streamable HTTP を先に（SSE は古い方式）
   remotes.sort((a, b) => (toTransport(a.type) === "streamable-http" ? 0 : 1) - (toTransport(b.type) === "streamable-http" ? 0 : 1));
   const usable = remotes.find((r) => !r.url.includes("{"));
@@ -375,26 +414,54 @@ export function buildLocalEntry(
   };
 }
 
+/** 探す語をレジストリの名前の形にそろえる（空白は -。サーバー側の registrySearchTerms と同じ） */
+function normalizeQuery(query: string): string {
+  return query.trim().toLowerCase().replace(/\s+/g, "-");
+}
+
+/**
+ * 公開元が「語.com」か、GitHub の「語」というアカウントか（notion → com.notion、github → io.github.github）。
+ * ほかの末尾（notion.xyz・github.locker）やサブドメイン（notion.example.com）は誰でも取れるので、
+ * 先頭には持ち上げない。これも本人である保証ではなく並べ方の手がかりなので、公開元は必ず画面に出す
+ */
+function isPublisherMatch(id: string, q: string): boolean {
+  const ns = id.split("/")[0].toLowerCase();
+  return q !== "" && (ns === `com.${q}` || ns === `io.github.${q}`);
+}
+
+/** 語が io.github.（GitHub で公開した全員に付く前置き）にしか当たっていないか */
+function matchesOnlyGithubPrefix(r: RegistryResult, q: string): boolean {
+  if (!q || !"io.github.".includes(q)) return false;
+  const head = "option" in r ? r.option : r;
+  const id = head.id.toLowerCase();
+  if (!id.startsWith("io.github.")) return false;
+  return ![id.slice("io.github.".length), head.title, head.description].some((s) => s.toLowerCase().includes(q));
+}
+
 /**
  * 名前が語とどれだけ合うか（小さいほど上）。レジストリの検索は部分一致なので、
  * 「exa」で「apexai」のようなものが先に来る。名前・題がそのものか、語で始まるものを先にする
  */
 function matchRank(r: RegistryResult, query: string): number {
-  const q = query.trim().toLowerCase();
+  const q = normalizeQuery(query);
   if (!q) return 0;
   const head = "option" in r ? r.option : r;
-  const names = [head.title.toLowerCase(), toServerName(head.id)];
+  const names = [normalizeQuery(head.title), toServerName(head.id)];
   if (names.some((n) => n === q)) return 0;
   if (names.some((n) => n.startsWith(q))) return 1;
   return 2;
 }
 
+/** 一覧に出す件数の上限 */
+export const REGISTRY_SHOWN = 50;
+
 /**
- * 一覧に出す順: 繋げるもの → パソコンの中で動かせるもの → 詳しい設定が要るもの → まだ扱えないもの。
- * それぞれの中は名前が語に合うものを先に、あとは届いた順
+ * 一覧に出す順: 公開元が「語.com」か GitHub の「語」のもの → 繋げるもの → パソコンの中で動かせるもの → 詳しい設定が要るもの → まだ扱えないもの。
+ * それぞれの中は名前が語に合うものを先に、あとは届いた順。公開元が廃止としたものは最後
  */
 export function toRegistryResults(raws: readonly unknown[], query = ""): RegistryResult[] {
   const rank = { remote: 0, local: 1, "needs-local": 2, unsupported: 3 } as const;
+  const q = normalizeQuery(query);
   const seen = new Set<string>();
   const out: RegistryResult[] = [];
   for (const raw of raws) {
@@ -407,13 +474,19 @@ export function toRegistryResults(raws: readonly unknown[], query = ""): Registr
     }
     if (!r) continue;
     const id = "option" in r ? r.option.id : r.id;
-    if (seen.has(id)) continue;
+    if (seen.has(id) || matchesOnlyGithubPrefix(r, q)) continue;
     seen.add(id);
     out.push(r);
   }
   return out
-    .map((r, i) => ({ r, i, m: matchRank(r, query) }))
-    .sort((a, b) => rank[a.r.kind] - rank[b.r.kind] || a.m - b.m || a.i - b.i)
+    .map((r, i) => ({
+      r,
+      i,
+      d: r.deprecated ? 1 : 0,
+      p: isPublisherMatch("option" in r ? r.option.id : r.id, q) ? 0 : 1,
+      m: matchRank(r, query),
+    }))
+    .sort((a, b) => a.d - b.d || a.p - b.p || rank[a.r.kind] - rank[b.r.kind] || a.m - b.m || a.i - b.i)
     .map(({ r }) => r);
 }
 

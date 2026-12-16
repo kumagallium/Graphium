@@ -20,10 +20,12 @@ import {
   buildRemoteEntry,
   hasRequiredLocalValues,
   hasRequiredValues,
+  REGISTRY_SHOWN,
   toRegistryResults,
   type ConnectOption,
   type LocalOption,
   type RegistryResult,
+  type RegistrySearchResponse,
 } from "./registry";
 
 /** パッケージの初回取得（npx / uvx）を待つ長さ。sidecar 側の上限と同じ 180 秒 */
@@ -54,7 +56,7 @@ const searchable = (term: string) => [...term].length >= SEARCH_MIN_CHARS;
 export type McpConnectFlowProps = {
   existingNames: readonly string[];
   /** 公式レジストリを探す（中身は API の servers 配列のまま返す） */
-  searchRegistry: (query: string) => Promise<unknown[]>;
+  searchRegistry: (query: string) => Promise<RegistrySearchResponse>;
   /** 握手して道具の数を返す。通らなければ理由 */
   testServer: (
     entry: McpServerEntry,
@@ -217,7 +219,7 @@ export function McpConnectFlow({
   const [composing, setComposing] = useState(false);
   const searchSeq = useRef(0);
   const searched = useRef<string | null>(null);
-  const found = useRef(new Map<string, RegistryResult[]>());
+  const found = useRef(new Map<string, { results: RegistryResult[]; more: boolean }>());
   const term = toSearchTerm(query);
 
   const runSearch = async (q: string) => {
@@ -227,15 +229,17 @@ export function McpConnectFlow({
     searched.current = q;
     const known = found.current.get(q);
     if (known) {
-      setSearch({ kind: "done", results: known });
+      setSearch({ kind: "done", ...known });
       return;
     }
     // 探している間も、前の候補は出したままにする（一覧がちらつかないように）
     setSearch((prev) => ({ kind: "loading", results: prev.kind === "done" || prev.kind === "loading" ? prev.results : undefined }));
     try {
-      const results = toRegistryResults(await searchRegistry(q), q);
-      found.current.set(q, results);
-      if (seq === searchSeq.current) setSearch({ kind: "done", results });
+      const { servers, more } = await searchRegistry(q);
+      const all = toRegistryResults(servers, q);
+      const hit = { results: all.slice(0, REGISTRY_SHOWN), more: more || all.length > REGISTRY_SHOWN };
+      found.current.set(q, hit);
+      if (seq === searchSeq.current) setSearch({ kind: "done", ...hit });
     } catch {
       if (seq === searchSeq.current) {
         searched.current = null;
