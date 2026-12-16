@@ -9,7 +9,7 @@
 // 永続保存版（B-persist: sourceTextFileId → loadMediaText）は note-app.tsx 側にあり、
 // あちらが取れる場合はこの関数より優先される（cited-document-context の解決順）。
 
-import { apiBase } from "../../lib/platform";
+import { fetchPdfUrl } from "../../lib/pdf-url";
 import { isPlaceUrl } from "../linked-files/link-url";
 
 const urlTextCache = new Map<string, string>();
@@ -51,9 +51,7 @@ export async function loadUrlText(url: string): Promise<string | undefined> {
  * 必ず同一オリジンの pdf-proxy を通す。
  */
 async function loadPdfUrlText(url: string): Promise<string | undefined> {
-  const res = await fetch(`${apiBase()}/url/pdf-proxy?url=${encodeURIComponent(url)}`);
-  if (!res.ok) return undefined;
-  const blob = await res.blob();
+  const { blob } = await fetchPdfUrl(url);
   const { extractPdfText } = await import("../wiki/pdf-text-extractor");
   const { text } = await extractPdfText(blob);
   const trimmed = (text || "").trim();

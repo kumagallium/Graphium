@@ -4,6 +4,7 @@
 import { apiBase, isTauri } from "../../lib/platform";
 import { toAsciiJson } from "../../lib/ascii-json";
 import { aiErrorFromResponse } from "../../lib/ai-error";
+import { fetchPdfUrl, isPdfUrlError } from "../../lib/pdf-url";
 import { getProcedureLLMModel, getProcedureModelName } from "../settings/store";
 import type { ProvIngesterBlock } from "./prov-note-builder";
 import type { ProvVocabulary } from "./label-vocabulary";
@@ -57,7 +58,11 @@ export async function ingestUrlToProv(
 
   if (!res.ok) {
     // { error, code } を code 付き Error に変換（localizeAiError が i18n 表示する）
-    throw await aiErrorFromResponse(res, `Ingest failed (${res.status})`);
+    const err = await aiErrorFromResponse(res, `Ingest failed (${res.status})`);
+    if (!isPdfUrlError(err)) throw err;
+    // PDF を指す URL は、PDF の素材と同じ道で読む（出典は URL のまま残す）
+    const [{ blob, fileName }, { ingestPdfToProv }] = await Promise.all([fetchPdfUrl(url), import("./pdf-ingester-api")]);
+    return { ...(await ingestPdfToProv(blob, fileName, language, vocabulary)), sourceUrl: url };
   }
 
   return res.json();

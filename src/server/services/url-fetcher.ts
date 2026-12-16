@@ -22,6 +22,8 @@ export type FetchedPage = {
 export type FetchPageError = {
   status: number;
   message: string;
+  /** "PDF_URL" = 相手が PDF。画面側は PDF として読み直す（src/lib/pdf-url.ts と同じ値） */
+  code?: "PDF_URL";
 };
 
 /**
@@ -71,6 +73,7 @@ export async function fetchPageAsText(
   if (contentType.includes("application/pdf")) {
     throw {
       status: 400,
+      code: "PDF_URL",
       message:
         "Fetching PDF URLs directly is not supported. Paste the URL into a note as a PDF block, then run Ingest.",
     } satisfies FetchPageError;

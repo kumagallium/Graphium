@@ -20,6 +20,7 @@ import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "../../lib/document-
 import { TOPIC_TYPER_BATCH_SIZE } from "../../server/services/wiki-topic-writer";
 import type { ClaimLinkClaimRef, ClaimLinkTopicRef, ClaimTopicLinkAnswer } from "../../server/services/wiki-claim-topic-linker";
 import { aiErrorFromResponse, notifyEmbeddingFailure } from "../../lib/ai-error";
+import { fetchPdfUrl, isPdfUrlError } from "../../lib/pdf-url";
 import { embedTexts } from "../embedding/client";
 import { CodedError } from "../../lib/ai-error-codes";
 import { t } from "../../i18n";
@@ -1691,7 +1692,11 @@ export async function ingestFromUrl(
   });
 
   if (!fetchRes.ok) {
-    throw await aiErrorFromResponse(fetchRes, `URL fetch failed (${fetchRes.status})`);
+    const err = await aiErrorFromResponse(fetchRes, `URL fetch failed (${fetchRes.status})`);
+    if (!isPdfUrlError(err)) throw err;
+    // PDF を指す URL は、PDF の素材と同じ道で読む
+    const { blob, fileName } = await fetchPdfUrl(url, signal);
+    return ingestFromPdf(blob, fileName, `url:${url}`, existingWikis, language, knowledgeSchema, extractClaims, signal);
   }
 
   const urlData = await fetchRes.json() as {
