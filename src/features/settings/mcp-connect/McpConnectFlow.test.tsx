@@ -3,7 +3,7 @@
 // 検索で PyPI のパッケージを選び、McpLocalView が出るところから始める。
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { LocaleProvider } from "../../../i18n";
 import { McpConnectFlow, type McpConnectFlowProps, type McpRuntimeUvStatus } from "./McpConnectFlow";
 import { McpLocalView, type McpLocalViewProps } from "./McpLocalView";
@@ -73,6 +73,70 @@ async function pickPypi() {
   const row = (await screen.findByText("Chempane")).closest("li")!;
   fireEvent.click(within(row).getByRole("button", { name: /^(Set up|設定する)$/ }));
 }
+
+describe("McpConnectFlow: 入力中に候補を出す", () => {
+  const type = (value: string) => fireEvent.change(screen.getByRole("textbox"), { target: { value } });
+  const named = (title: string) => ({ server: { ...pypiResult.server, name: `io.github.example/${title}`, title } });
+  const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it("打ち終わると、ボタンを押さなくても 1 回だけ探す", async () => {
+    const props = renderFlow();
+    for (const v of ["che", "chem", "chemp"]) {
+      type(v);
+      await wait(100);
+    }
+    expect(props.searchRegistry).not.toHaveBeenCalled();
+    await wait(300);
+    expect(props.searchRegistry).toHaveBeenCalledTimes(1);
+    expect(props.searchRegistry).toHaveBeenCalledWith("chemp");
+    expect(screen.getByText("Chempane")).toBeTruthy();
+    // 短くすると候補を片付ける
+    type("ch");
+    await wait(300);
+    expect(screen.queryByText("Chempane")).toBeNull();
+    expect(props.searchRegistry).toHaveBeenCalledTimes(1);
+  });
+
+  it("Enter で探したあと、同じ言葉で二度探さない", async () => {
+    const props = renderFlow();
+    type("chempane");
+    fireEvent.submit(screen.getByRole("textbox").closest("form")!);
+    await wait(600);
+    expect(props.searchRegistry).toHaveBeenCalledTimes(1);
+  });
+
+  it("前の問い合わせが遅れて返っても、今の言葉の候補を出す", async () => {
+    const searchRegistry = vi.fn(
+      (q: string) =>
+        new Promise<unknown[]>((resolve) => setTimeout(() => resolve([named(`hit-${q}`)]), q === "git" ? 2000 : 100)),
+    );
+    renderFlow({ searchRegistry });
+    type("git");
+    await wait(300);
+    type("github");
+    await wait(400);
+    expect(screen.getByText("hit-github")).toBeTruthy();
+    await wait(2000);
+    expect(screen.getByText("hit-github")).toBeTruthy();
+    expect(screen.queryByText("hit-git")).toBeNull();
+  });
+
+  it("空白は - にそろえ、変換中の文字では探さない", async () => {
+    const props = renderFlow();
+    const box = screen.getByRole("textbox");
+    fireEvent.compositionStart(box);
+    type("のーしょん");
+    await wait(600);
+    expect(props.searchRegistry).not.toHaveBeenCalled();
+    type("microsoft  learn ");
+    fireEvent.compositionEnd(box);
+    await wait(300);
+    expect(props.searchRegistry).toHaveBeenCalledTimes(1);
+    expect(props.searchRegistry).toHaveBeenCalledWith("microsoft-learn");
+  });
+});
 
 describe("McpConnectFlow: uv を入れる", () => {
   beforeEach(() => vi.clearAllMocks());

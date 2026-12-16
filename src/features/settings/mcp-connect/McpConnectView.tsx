@@ -23,7 +23,8 @@ const linkButton = "inline-flex items-center gap-1 text-xs text-primary hover:op
 
 export type RegistrySearchState =
   | { kind: "idle" }
-  | { kind: "loading" }
+  /** results は、前の言葉で見つかっていた候補 */
+  | { kind: "loading"; results?: RegistryResult[] }
   | { kind: "error" }
   | { kind: "done"; results: RegistryResult[] };
 
@@ -34,6 +35,10 @@ export type McpPickViewProps = {
   /** 登録済みのサーバー名（同じものに「追加済み」を出す） */
   existingNames: readonly string[];
   onQueryChange: (value: string) => void;
+  /** 探せる長さになっているか */
+  canSearch: boolean;
+  /** 日本語などの変換中かどうか（変換中の文字では探さない） */
+  onComposingChange: (composing: boolean) => void;
   onSearch: () => void;
   onPickCurated: (server: CuratedServer) => void;
   onPickRegistry: (option: ConnectOption) => void;
@@ -49,6 +54,8 @@ export function McpPickView({
   search,
   existingNames,
   onQueryChange,
+  canSearch,
+  onComposingChange,
   onSearch,
   onPickCurated,
   onPickRegistry,
@@ -59,6 +66,7 @@ export function McpPickView({
 }: McpPickViewProps) {
   const t = useT();
   const added = (name: string) => existingNames.includes(name);
+  const results = search.kind === "done" || search.kind === "loading" ? (search.results ?? []) : [];
 
   return (
     <div className={`space-y-3 ${SETTINGS_CARD_CLASS} p-3`}>
@@ -100,11 +108,13 @@ export function McpPickView({
           <Input
             value={query}
             onChange={(e) => onQueryChange(e.target.value)}
+            onCompositionStart={() => onComposingChange(true)}
+            onCompositionEnd={() => onComposingChange(false)}
             placeholder={t("settings.mcp.connect.searchPlaceholder")}
             aria-label={t("settings.mcp.connect.searchTitle")}
             className="flex-1"
           />
-          <button type="submit" className={primaryButton} disabled={!query.trim() || search.kind === "loading"}>
+          <button type="submit" className={primaryButton} disabled={!canSearch || search.kind === "loading"}>
             {search.kind === "loading" ? <Loader2 size={12} className="animate-spin" /> : <Search size={12} />}
             <span className="sr-only">{t("settings.mcp.connect.search")}</span>
           </button>
@@ -119,9 +129,9 @@ export function McpPickView({
         {search.kind === "done" && search.results.length === 0 && (
           <p className="text-xs text-muted-foreground">{t("settings.mcp.connect.noResults")}</p>
         )}
-        {search.kind === "done" && search.results.length > 0 && (
+        {results.length > 0 && (
           <ul className="max-h-72 space-y-1.5 overflow-y-auto">
-            {search.results.map((r) => {
+            {results.map((r) => {
               const head = "option" in r ? r.option : r;
               return (
                 <li key={head.id} className={`flex items-start gap-3 ${SETTINGS_INNER_CARD_CLASS} px-3 py-2`}>

@@ -25,6 +25,8 @@ const pickArgs = {
   search: { kind: "idle" as const },
   existingNames: [],
   onQueryChange: noop,
+  canSearch: true,
+  onComposingChange: noop,
   onSearch: noop,
   onPickCurated: noop,
   onPickRegistry: noop,
