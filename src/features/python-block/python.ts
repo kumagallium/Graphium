@@ -4,7 +4,7 @@
 // 枠からは進行（graphium:python-status）と結果（graphium:python-result）だけを受ける。
 // 結果は他人のノートや枠の中から来うる値なので、型と上限を検証してから描く。出力はブロックに保存しない。
 
-import { backendOrigin } from "../../lib/platform";
+import { sandboxPageUrl } from "../mcp-apps/sandbox";
 
 /** 親 → 枠（コードを 1 回だけ渡す） */
 export const PYTHON_RUN_TYPE = "graphium:python-run";
@@ -35,7 +35,7 @@ export const PYTHON_EXAMPLE = "import numpy as np\nprint(np.arange(5).sum())";
 
 /** 枠に読み込む隔離ページの URL（sandboxSrc と同じ規則。クエリは付けない） */
 export function pythonSandboxSrc(): string {
-  return `${backendOrigin()}/python-sandbox`;
+  return sandboxPageUrl("/python-sandbox");
 }
 
 /** props から code を読む（文字列でなければ空・上限で切る） */

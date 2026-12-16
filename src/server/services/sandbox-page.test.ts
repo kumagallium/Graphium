@@ -1,0 +1,51 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { buildPythonCsp, buildPythonPage } from "./python-page";
+import { buildSandboxCsp, buildSandboxPage } from "./sandbox-page";
+
+const some = { connect: ["https://a.example.com", "wss://b.example.com"], resource: ["https://r.example.com"] };
+
+describe("隔離ページの CSP（全文を固定する。変えるときは守りへの影響を確かめてから）", () => {
+  it("不透明な枠", () => {
+    expect(buildSandboxCsp({ connect: [], resource: [] }, { kind: "opaque" })).toBe(
+      "sandbox allow-scripts allow-forms; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: data:; style-src 'unsafe-inline' blob: data:; img-src data: blob:; font-src data: blob:; media-src data: blob:; worker-src blob:; connect-src 'none'; frame-src 'none'; form-action 'none'; webrtc 'block'; base-uri 'none'",
+    );
+    // 宣言があっても、Worker と入れ子の iframe には広げない
+    expect(buildSandboxCsp(some, { kind: "opaque" })).toBe(
+      "sandbox allow-scripts allow-forms; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: data: https://r.example.com; style-src 'unsafe-inline' blob: data: https://r.example.com; img-src data: blob: https://r.example.com; font-src data: blob: https://r.example.com; media-src data: blob: https://r.example.com; worker-src blob:; connect-src https://a.example.com wss://b.example.com; frame-src 'none'; form-action 'none'; webrtc 'block'; base-uri 'none'",
+    );
+  });
+
+  it("専用オリジンの枠", () => {
+    expect(buildSandboxCsp(some, { kind: "origin", ancestors: ["tauri://localhost", "https://app.example.com"] })).toBe(
+      "sandbox allow-scripts allow-same-origin allow-forms; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: data: https://r.example.com; style-src 'unsafe-inline' blob: data: https://r.example.com; img-src data: blob: https://r.example.com; font-src data: blob: https://r.example.com; media-src data: blob: https://r.example.com; worker-src blob: https://r.example.com; connect-src https://a.example.com wss://b.example.com; frame-src https://r.example.com; form-action 'none'; webrtc 'block'; base-uri 'none'; frame-ancestors tauri://localhost https://app.example.com",
+    );
+  });
+
+  it("Python の枠", () => {
+    const rt = "http://127.0.0.1:3001/python-runtime/1/";
+    expect(buildPythonCsp({ rt, nonce: "N", ancestors: ["tauri://localhost"] })).toBe(
+      `sandbox allow-scripts; default-src 'none'; script-src 'unsafe-eval' 'wasm-unsafe-eval' blob: ${rt} 'nonce-N'; connect-src ${rt}; worker-src blob:; img-src data: blob:; style-src 'unsafe-inline'; frame-src 'none'; form-action 'none'; webrtc 'block'; base-uri 'none'; frame-ancestors tauri://localhost`,
+    );
+  });
+});
+
+describe("隔離ページ", () => {
+  it("proof は渡したときだけ ready に付く", () => {
+    expect(buildSandboxPage()).not.toContain("proof:");
+    expect(buildSandboxPage("P")).toContain('token: token, proof: "P" }');
+  });
+
+  it("Python のページは nonce と実行環境の URL を差し込み、< を文字列の中でエスケープする", () => {
+    const page = buildPythonPage({ rt: "http://127.0.0.1:1/</script>/", nonce: "N" });
+    expect(page).toContain('<script nonce="N">');
+    expect(page).toContain('var RT = "http://127.0.0.1:1/\\u003c/script>/"');
+    expect(page.match(/<\/script>/g)).toHaveLength(1);
+  });
+
+  it("正本のファイルは Node.js にも Hono にも頼らない", () => {
+    for (const f of ["sandbox-page.ts", "python-page.ts"]) {
+      expect(readFileSync(new URL(`./${f}`, import.meta.url), "utf8")).not.toMatch(/^import .*from "|require\(/m);
+    }
+  });
+});

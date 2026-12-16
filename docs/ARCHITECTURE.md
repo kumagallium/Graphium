@@ -7409,7 +7409,13 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   still goes through the chat's approval.
 - An MCP server's panel normally runs in the **dedicated-origin frame** (the "Panel
   server" item below); the **opaque frame** described here is what a custom block's own HTML
-  always uses and what every MCP panel falls back to. The opaque frame is an
+  always uses and what every MCP panel falls back to. The isolated pages and their
+  CSPs are built in one place each, as pure functions with no Node.js dependency:
+  `services/sandbox-page.ts` (opaque and dedicated-origin frames) and
+  `services/python-page.ts` (the Python block); the routes only validate the input and
+  add the response headers. On the client every frame URL goes through `sandboxPageUrl()`;
+  when the backend runs in the same process there is no HTTP endpoint to serve these
+  pages from, so `canShowAppPanels()` is false and no frame is shown. The opaque frame is an
   `<iframe sandbox="allow-scripts allow-forms">` (never
   `allow-same-origin`) whose page is `GET /mcp-app-sandbox` on the server,
   outside `/api`. That page is our own fixed bootstrap; its response carries
