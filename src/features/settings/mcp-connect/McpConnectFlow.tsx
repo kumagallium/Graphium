@@ -8,7 +8,7 @@
 //
 // 検索・接続テスト・登録は設定画面（modal.tsx）の経路を props で受けて使う。
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocale } from "../../../i18n";
 import type { McpServerEntry } from "../store";
 import { confirmStdioCommands } from "../confirm-stdio";
@@ -23,6 +23,7 @@ import {
   toRegistryResults,
   type ConnectOption,
   type LocalOption,
+  type RegistryResult,
 } from "./registry";
 
 /** パッケージの初回取得（npx / uvx）を待つ長さ。sidecar 側の上限と同じ 180 秒 */
@@ -38,6 +39,17 @@ export type McpRuntimeUvStatus = {
 
 /** 取得の進み具合を読む間隔（Copilot の取得と同じ） */
 export const UV_POLL_MS = 500;
+
+/** 打ち終わりを待ってから探す間隔。1 文字ごとに外へ問い合わせないため */
+export const SEARCH_DEBOUNCE_MS = 300;
+/** 公式レジストリが受ける最短の文字数（これより短いと 422 が返る） */
+const SEARCH_MIN_CHARS = 3;
+
+/** レジストリへ送る形。名前の部分一致で探す作りで、空白を含む言葉では何も返らないので「-」にそろえる */
+function toSearchTerm(query: string): string {
+  return query.trim().replace(/\s+/g, "-");
+}
+const searchable = (term: string) => [...term].length >= SEARCH_MIN_CHARS;
 
 export type McpConnectFlowProps = {
   existingNames: readonly string[];
@@ -201,16 +213,55 @@ export function McpConnectFlow({
     setPhase({ kind: "idle" });
   };
 
-  const runSearch = async () => {
-    const q = query.trim();
-    if (!q) return;
-    setSearch({ kind: "loading" });
+  // 検索: 打ち終わって少し待つと自動で探す。Enter とボタンは待たずに探す
+  const [composing, setComposing] = useState(false);
+  const searchSeq = useRef(0);
+  const searched = useRef<string | null>(null);
+  const found = useRef(new Map<string, RegistryResult[]>());
+  const term = toSearchTerm(query);
+
+  const runSearch = async (q: string) => {
+    if (!searchable(q)) return;
+    // 後から打った言葉の結果だけを出す（前の問い合わせが遅れて返っても捨てる）
+    const seq = ++searchSeq.current;
+    searched.current = q;
+    const known = found.current.get(q);
+    if (known) {
+      setSearch({ kind: "done", results: known });
+      return;
+    }
+    // 探している間も、前の候補は出したままにする（一覧がちらつかないように）
+    setSearch((prev) => ({ kind: "loading", results: prev.kind === "done" || prev.kind === "loading" ? prev.results : undefined }));
     try {
-      setSearch({ kind: "done", results: toRegistryResults(await searchRegistry(q), q) });
+      const results = toRegistryResults(await searchRegistry(q), q);
+      found.current.set(q, results);
+      if (seq === searchSeq.current) setSearch({ kind: "done", results });
     } catch {
-      setSearch({ kind: "error" });
+      if (seq === searchSeq.current) {
+        searched.current = null;
+        setSearch({ kind: "error" });
+      }
     }
   };
+
+  const runSearchRef = useRef(runSearch);
+  runSearchRef.current = runSearch;
+  useEffect(() => {
+    // 日本語などの変換中の文字では探さない
+    if (composing) return;
+    if (!searchable(term)) {
+      searchSeq.current++;
+      searched.current = null;
+      setSearch({ kind: "idle" });
+      return;
+    }
+    if (searched.current === term) return;
+    const timer = setTimeout(() => {
+      // 待っている間に Enter で探し終えていたら、もう一度は探さない
+      if (searched.current !== term) void runSearchRef.current(term);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [term, composing]);
 
   const connect = async () => {
     if (!selected) return;
@@ -288,7 +339,9 @@ export function McpConnectFlow({
       search={search}
       existingNames={existingNames}
       onQueryChange={setQuery}
-      onSearch={() => void runSearch()}
+      canSearch={searchable(term)}
+      onComposingChange={setComposing}
+      onSearch={() => void runSearch(term)}
       onPickCurated={(server: CuratedServer) => pick(curatedToOption(server, locale), server.signupUrl, server.keyCheckUrl)}
       onPickRegistry={(option) => pick(option)}
       onPickLocal={pickLocal}
