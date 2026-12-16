@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.221.3](https://github.com/kumagallium/Graphium/compare/v0.221.2...v0.221.3) - 2026-12-16
+
+- [feat] Show MCP registry results while typing by @kumagallium in https://github.com/kumagallium/Graphium/pull/2349
+- [fix] Bring the official server to the top of MCP registry search by @kumagallium in https://github.com/kumagallium/Graphium/pull/2351
+
 ## [v0.221.2](https://github.com/kumagallium/Graphium/compare/v0.221.1...v0.221.2) - 2026-12-16
 
 - [fix] Hide the custom block's and Python block's AI entries when no AI model is set by @kumagallium in https://github.com/kumagallium/Graphium/pull/2346
