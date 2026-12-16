@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.221.4](https://github.com/kumagallium/Graphium/compare/v0.221.3...v0.221.4) - 2026-12-16
+
+- [fix] Translate, extract steps and build knowledge from URLs that point to a PDF by @kumagallium in https://github.com/kumagallium/Graphium/pull/2352
+
 ## [v0.221.3](https://github.com/kumagallium/Graphium/compare/v0.221.2...v0.221.3) - 2026-12-16
 
 - [feat] Show MCP registry results while typing by @kumagallium in https://github.com/kumagallium/Graphium/pull/2349
