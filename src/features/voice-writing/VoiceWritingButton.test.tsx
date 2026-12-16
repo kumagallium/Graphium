@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 // 声で書くの入口: 表示条件・ショートカットの判定・▾ の有無
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { LocaleProvider, syncLocale } from "../../i18n";
-import { VoiceWritingButtonView, canUseVoiceWriting, isMeetingBusy, isVoiceWritingShortcut } from "./VoiceWritingButton";
+import { VoiceWritingButton, VoiceWritingButtonView, canUseVoiceWriting, isMeetingBusy, isVoiceWritingShortcut } from "./VoiceWritingButton";
 
 vi.mock("./controller", () => ({ startVoiceWriting: vi.fn(), stopVoiceWriting: vi.fn() }));
 vi.mock("../meeting-recorder/use-meeting-recorder", () => ({ useMeetingRecorder: () => ({ phase: "idle" }) }));
@@ -91,5 +91,45 @@ describe("VoiceWritingButtonView", () => {
   it("終わった理由を 1 行で出す", () => {
     show(<VoiceWritingButtonView {...props} error="busy" />);
     expect(screen.getByRole("status").textContent).toBe("ほかの場所で声の入力を使っています");
+  });
+});
+
+describe("VoiceWritingButton（保存前の新しいノート）", () => {
+  it("id が無いときは先に保存を頼み、id が付いてからそのノートで始める。待つあいだに押し直しても 1 回だけ", async () => {
+    const { startVoiceWriting } = await import("./controller");
+    const start = vi.mocked(startVoiceWriting);
+    start.mockClear();
+    let resolveId: (id: string | null) => void = () => {};
+    const ensureNoteId = vi.fn(() => new Promise<string | null>((r) => (resolveId = r)));
+    show(<VoiceWritingButton noteId={null} getEditor={() => null} ensureNoteId={ensureNoteId} />);
+    fireEvent.click(screen.getByLabelText("声で書く"));
+    fireEvent.click(screen.getByLabelText("声で書く"));
+    expect(ensureNoteId).toHaveBeenCalledTimes(1);
+    expect(start).not.toHaveBeenCalled();
+    await act(async () => resolveId("n1"));
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(start.mock.calls[0][0]).toMatchObject({ noteId: "n1" });
+  });
+
+  it("保存できなかった（null）ときは始めない", async () => {
+    const { startVoiceWriting } = await import("./controller");
+    const start = vi.mocked(startVoiceWriting);
+    start.mockClear();
+    show(<VoiceWritingButton noteId={null} getEditor={() => null} ensureNoteId={async () => null} />);
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText("声で書く"));
+    });
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it("id があるときは保存を待たずにすぐ始める", async () => {
+    const { startVoiceWriting } = await import("./controller");
+    const start = vi.mocked(startVoiceWriting);
+    start.mockClear();
+    const ensureNoteId = vi.fn(async () => "x");
+    show(<VoiceWritingButton noteId="n2" getEditor={() => null} ensureNoteId={ensureNoteId} />);
+    fireEvent.click(screen.getByLabelText("声で書く"));
+    expect(ensureNoteId).not.toHaveBeenCalled();
+    expect(start.mock.calls[0][0]).toMatchObject({ noteId: "n2" });
   });
 });

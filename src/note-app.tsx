@@ -872,6 +872,9 @@ import { loadUrlText } from "./features/ai-assistant/url-text-loader";
 const CHAT_ALIGN_TIMEOUT_MS = 20_000;
 
 /** ノートのフォルダの組を比べるための鍵（正規化して順に並べる。空は ""） */
+/** 保存前の新しいノートで、保存して id が付くのを待つ上限。書けなかったときに操作を待たせ続けない */
+const ENSURE_FILE_ID_TIMEOUT_MS = 15_000;
+
 function noteContextsKey(contexts: readonly string[] | undefined): string {
   return (normalizeNoteContexts(contexts ? [...contexts] : undefined) ?? []).join("\u0000");
 }
@@ -2792,6 +2795,10 @@ function NoteEditorInner({
   const lastSavedFormRef = useRef<string | null>(
     initialDoc ? buildSavedForm(withNormalizedBodyWidth(initialDoc)) : null,
   );
+  // 保存前の新しいノートで、id の要る操作（声で書く・紙の写真）が保存を頼んだ印（ensureFileId）。
+  // フォルダから作った新規ノートは開いたときの形を持つので、何も変えずに保存すると上の関所で止まり、
+  // id が付かない。この印があるときだけ関所を通して書く（開いただけで空のノートを作らない守りは保つ）
+  const forceFirstWriteRef = useRef(false);
   // 別のノートを開いた（initialDoc が変わった）ときは新しい基準に追従する
   // （sharedRefState・lastSavedTitleRef と同じ流儀）
   useEffect(() => {
@@ -5009,7 +5016,7 @@ function NoteEditorInner({
     // 保存は「成功した」として返し、未保存を下ろす（3728 行の effect が同じ関数で
     // 「未保存」表示自体を止めているが、BlockNote の onChange がエディタ初期化時に
     // 発火する経路が残っていても、ここが書き込みを止める最後の関所になる）
-    if (buildSavedForm(unprunedDoc) === lastSavedFormRef.current) return true;
+    if (!forceFirstWriteRef.current && buildSavedForm(unprunedDoc) === lastSavedFormRef.current) return true;
     // 書くと決まったので、本文から参照が無くなったつながりの線を外す
     const doc = pruneNoteLinksForWrite(unprunedDoc);
     const form = buildSavedForm(doc);
@@ -5274,6 +5281,48 @@ function NoteEditorInner({
   }, [hasUnsaved, hasUndecided, takeUnsaved, restoreUnsaved, pendingSaves, setDirty, trackSave]);
   markDirtyRef.current = markDirty;
   saveNowRef.current = saveNow;
+  // 保存前の新しいノートで、ノートの id が要る操作（声で書く・紙の写真から入れる）を押したとき:
+  // ボタンを保存まで隠すと、1 文字打った瞬間に現れて見出しの並びがずれる。ボタンは最初から出し、
+  // 押したらその場で保存して、id が付いてから続ける。初回保存でエディタは作り直されず、
+  // fileId だけが付く（use-file-manager の新規作成）ので、待っている呼び出しはこのエディタで受け取れる
+  const fileIdNowRef = useRef(fileId);
+  fileIdNowRef.current = fileId;
+  const fileIdWaitersRef = useRef<Array<(id: string | null) => void>>([]);
+  useEffect(() => {
+    if (!fileId) return;
+    forceFirstWriteRef.current = false;
+    const waiters = fileIdWaitersRef.current;
+    fileIdWaitersRef.current = [];
+    for (const resolve of waiters) resolve(fileId);
+  }, [fileId]);
+  useEffect(
+    () => () => {
+      // 保存を待つあいだにノートを閉じたら、続けない
+      const waiters = fileIdWaitersRef.current;
+      fileIdWaitersRef.current = [];
+      for (const resolve of waiters) resolve(null);
+    },
+    [],
+  );
+  const ensureFileId = useCallback((): Promise<string | null> => {
+    if (fileIdNowRef.current) return Promise.resolve(fileIdNowRef.current);
+    return new Promise((resolve) => {
+      // 保存が書けなかった（失敗・読み取り専用）ときに待ち続けない
+      const timer = setTimeout(() => {
+        fileIdWaitersRef.current = fileIdWaitersRef.current.filter((w) => w !== waiter);
+        if (fileIdWaitersRef.current.length === 0) forceFirstWriteRef.current = false;
+        resolve(null);
+      }, ENSURE_FILE_ID_TIMEOUT_MS);
+      const waiter = (id: string | null) => {
+        clearTimeout(timer);
+        resolve(id);
+      };
+      fileIdWaitersRef.current.push(waiter);
+      forceFirstWriteRef.current = true;
+      markDirty();
+      saveNow();
+    });
+  }, [markDirty, saveNow]);
   // サイドピークが保存できなかった編集を持ち込んで開いた。その編集はどこにも保存されて
   // いないので、「未保存」から始めて自動保存で書き直す（NoteEditor が決める）
   useEffect(() => {
@@ -9338,16 +9387,23 @@ function NoteEditorInner({
           />
         )}
         {/* 紙の写真から入れる（AI が要る。普通のノートだけ。デスクトップ版に限らない）。マイクの左隣 */}
-        {fileId && aiAvailable && agentConfigured && !isWikiDoc && !isSkillDoc && !readOnlyPage && (
+        {aiAvailable && agentConfigured && !isWikiDoc && !isSkillDoc && !readOnlyPage && (
           <PaperNotesButton
-            // ステップの無いノートでも開ける（入れる場所は本文の行で決める）
-            onClick={() => setPaperNotesOpen(true)}
+            // ステップの無いノートでも開ける（入れる場所は本文の行で決める）。
+            // 保存前の新しいノートでは先に保存し、id が付いてから開く（写真は素材としてノートに結ぶ）
+            onClick={() => {
+              void ensureFileId().then((id) => {
+                if (id) setPaperNotesOpen(true);
+              });
+            }}
           />
         )}
         {/* 声で書く（デスクトップ版の普通のノートだけ。AI は要らない）。▾ の「録音から入れる…」だけ AI が要る */}
-        {fileId && canUseVoiceWriting({ tauri: isTauri(), isWikiDoc: !!isWikiDoc, isSkillDoc: !!isSkillDoc, archived: !!archived || newerVersion || unknownBlocksLocked, trashed: !!trashed }) && (
+        {canUseVoiceWriting({ tauri: isTauri(), isWikiDoc: !!isWikiDoc, isSkillDoc: !!isSkillDoc, archived: !!archived || newerVersion || unknownBlocksLocked, trashed: !!trashed }) && (
           <VoiceWritingButton
             noteId={fileId}
+            // 保存前の新しいノートでも出す。始めるときに保存し、id が付いてから書き始める
+            ensureNoteId={ensureFileId}
             getEditor={() => editorRef.current}
             onImport={aiAvailable && agentConfigured ? () => setVoiceRoutingOpen(true) : undefined}
             aiEnabled={!!aiAvailable && !!agentConfigured}
@@ -9676,7 +9732,8 @@ function NoteEditorInner({
               className="block w-full bg-transparent border-none outline-none text-foreground placeholder:text-muted-foreground/50 text-3xl font-bold leading-tight mt-3 mb-5 pl-[var(--gph-gutter-left,54px)] pr-[var(--gph-gutter-right,54px)] resize-none overflow-hidden break-words"
             />
             {/* 文脈タグ行（タイトル直下・人間ノートのみ）。本文と同じ autosave 経路で保存する */}
-            {!isWikiDoc && !isSkillDoc && fileId && (
+            {/* 保存前の新しいノートでも出す（選ぶと自動保存の経路でノートごと保存される） */}
+            {!isWikiDoc && !isSkillDoc && (
               <div className="pl-[var(--gph-gutter-left,54px)] pr-[var(--gph-gutter-right,54px)] -mt-3 mb-5 flex flex-wrap items-center gap-1.5">
                 {noteContexts.map((c) => (
                   <ContextBadge
