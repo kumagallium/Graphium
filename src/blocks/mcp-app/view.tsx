@@ -35,6 +35,7 @@ import { McpAppSetup, type McpAppSetupDeps } from "./setup";
 import { collectNoteTables } from "./table-columns";
 import { setMcpAppSnapshotUrlResolver } from "./to-markdown";
 import { McpAppAutoLoadContext } from "./auto-load";
+import { useOptionalAiAvailable } from "../../features/ai-assistant/store";
 import { HtmlBlockView } from "./html-source";
 import { CAPTION_ICON_BUTTON, CUSTOM_BLOCK_FRAME, CustomBlockCaption, McpAppBlockGate, McpAppExtractButton, snapshotEntry } from "./block-parts";
 import { CustomBlockSetupTiles } from "./setup-tiles";
@@ -191,13 +192,13 @@ export function McpAppDeclinedView({
  * 「AI に頼む」は AI のモデルが登録されているときだけ（無ければ欄を出さず、今までどおり画面で入れる）。
  * 送り先は軽い処理の段（設定 → AI のデフォルトモデル）
  */
-function liveSetupDeps(editor: any): McpAppSetupDeps {
+function liveSetupDeps(editor: any, aiAvailable: boolean): McpAppSetupDeps {
   return {
     servers: getEnabledMcpServers().map((s) => s.name),
     loadTools: fetchMcpAppTools,
     callTool: callMcpAppTool,
     getTables: () => collectNoteTables(editor?.document),
-    ...(isAgentConfigured()
+    ...(aiAvailable
       ? { fillArgs: fillMcpAppArgs, askModel: getSelectedModel() || (isTauri() ? "" : (getDefaultLLMModel()?.name ?? "")) }
       : {}),
   };
@@ -238,6 +239,8 @@ export function McpAppBlockView({
 }) {
   useLocaleSubscription();
   const autoLoad = useContext(McpAppAutoLoadContext);
+  // 「AI に頼む」欄の出し分け（AI の入口のゲート。「モデル無し」と分かったら描き直して消す）
+  const aiAvailable = useOptionalAiAvailable(isAgentConfigured);
   const [opened, setOpened] = useState(false);
   const [editing, setEditing] = useState(false);
   const panel = useMemo(
@@ -303,7 +306,7 @@ export function McpAppBlockView({
     }
     const setup = (
       <McpAppSetup
-        deps={setupDeps ?? liveSetupDeps(editor)}
+        deps={setupDeps ?? liveSetupDeps(editor, aiAvailable)}
         initial={panel ? { server: drawName ?? panel.server, tool: panel.tool, input: panel.input } : undefined}
         onDone={async (next, extra) => {
           // 静止画は素材に保存して id を持つ（保存先を持たないエディタでは静止画なしで残す）。相手の手掛かりも残す

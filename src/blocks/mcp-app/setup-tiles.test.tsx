@@ -20,6 +20,7 @@ vi.mock("../../lib/storage/registry", () => ({ getActiveProvider: () => ({}) }))
 import { t } from "../../i18n";
 import { setMcpAppAskAiCallback, setMcpAppUploadCallback } from "./callbacks";
 import { CustomBlockSetupTiles } from "./setup-tiles";
+import { AiAssistantProvider } from "../../features/ai-assistant/store";
 import type { HtmlMaterialItem } from "./html-source";
 
 const byTest = (name: string) => document.querySelector(`[data-test="${name}"]`);
@@ -60,6 +61,22 @@ describe("タイルの出し分け", () => {
     cleanup();
     aiConfigured.value = false;
     setup();
+    expect(screen.getAllByRole("button")).toHaveLength(2);
+  });
+
+  it("エディタの中では AI の入口のゲートに従い、モデル無しと分かったら描き直して AI のタイルを消す", () => {
+    // 設定の値は「あり」のまま（起動直後の楽観値）。ゲートだけが変わっても追従することを確かめる
+    const editor = { isEditable: true, updateBlock: vi.fn() };
+    setMcpAppAskAiCallback(editor, vi.fn());
+    const tiles = (ai: boolean) => (
+      <AiAssistantProvider aiAvailable={ai}>
+        <CustomBlockSetupTiles editor={editor} blockId="b1" toolSetup={<div />} materials={[]} />
+      </AiAssistantProvider>
+    );
+    const { rerender } = render(tiles(true));
+    expect(tile("Ai")).not.toBeNull();
+    rerender(tiles(false));
+    expect(tile("Ai")).toBeNull();
     expect(screen.getAllByRole("button")).toHaveLength(2);
   });
 
