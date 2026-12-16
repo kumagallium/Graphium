@@ -16,6 +16,7 @@ import { McpAppPanel } from "../../features/mcp-apps/McpAppPanel";
 import { parsePanelHeight } from "../../features/mcp-apps/sandbox";
 import { t, useLocaleSubscription } from "../../i18n";
 import { isAgentConfigured } from "../../features/settings/store";
+import { useOptionalAiAvailable } from "../../features/ai-assistant/store";
 import type { ChatAppPanel } from "../../lib/document-types";
 import {
   HTML_BLOCK_MAX_BYTES,
@@ -88,8 +89,10 @@ export function HtmlBlockView({
 }) {
   useLocaleSubscription();
   const autoLoad = useContext(McpAppAutoLoadContext);
+  // 「AI に直してもらう」の出し分け（AI の入口のゲート。「モデル無し」と分かったら描き直して消す）
+  const aiAvailable = useOptionalAiAvailable(isAgentConfigured);
   const [opened, setOpened] = useState(false);
-  const fileId = typeof props.htmlFileId === "string" ? props.htmlFileId : "";
+  const fileId =typeof props.htmlFileId === "string" ? props.htmlFileId : "";
   const savedSha = typeof props.htmlSha256 === "string" ? props.htmlSha256 : "";
   const savedName = safeBlockName(props.tool);
   // 他人のノートから来うる値。形と大きさを確かめ、描くたびに読み直さない
@@ -298,7 +301,7 @@ export function HtmlBlockView({
             blockId={blockId}
             htmlFileId={fileId}
             name={name}
-            aiAvailable={isAgentConfigured()}
+            aiAvailable={aiAvailable}
           />
         )}
       </CustomBlockCaption>

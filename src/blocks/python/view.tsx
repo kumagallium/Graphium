@@ -56,6 +56,7 @@ import { McpAppSnapshot } from "../mcp-app/view";
 import { canShowAppPanels } from "../../features/mcp-apps/sandbox";
 import { t, useLocaleSubscription } from "../../i18n";
 import { isAgentConfigured } from "../../features/settings/store";
+import { useOptionalAiAvailable } from "../../features/ai-assistant/store";
 import { getPythonArchiveUnusedCallback, getPythonAskAiCallback, subscribePythonAskAi } from "./callbacks";
 import { clearPythonDraft, usePythonDraft } from "./draft";
 import { PythonDraftView } from "./draft-view";
@@ -100,6 +101,8 @@ export const PythonBlock = createReactBlockSpec(
         () => undefined,
       );
       const aiDraft = usePythonDraft(props.editor, props.block.id);
+      // AI の入口のゲート（到達性 + モデル登録）。「モデル無し」と分かったら描き直して「AI に頼む」を消す
+      const aiAvailable = useOptionalAiAvailable(isAgentConfigured);
       // 実行中の runId（止める・時間切れ・新しい実行で 0 / 別の値になる。古い実行の結果を書かないための印）
       const activeRunRef = useRef(0);
       // 結果を受け取った（残す処理に入った）runId。同じ run の結果で 2 回は残さない
@@ -432,7 +435,7 @@ export const PythonBlock = createReactBlockSpec(
               Python
             </span>
             <span style={styles.buttons}>
-              {editable && askAi && isAgentConfigured() && (
+              {editable && askAi && aiAvailable && (
                 <button
                   type="button"
                   onClick={() => askAi(props.block.id, code)}

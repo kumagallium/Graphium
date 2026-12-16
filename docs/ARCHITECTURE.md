@@ -7387,8 +7387,10 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   another tool or server. The request goes only to the light work level's model (the
   default model; on the web its credentials go in `X-LLM-API-Key` as for other
   default-model calls, and a named model that is not registered is refused rather than
-  replaced). The box is shown only when a model is registered (`isAgentConfigured`);
-  without one the setup state is unchanged. The block keeps a record in `aiFill`
+  replaced). The box is shown only when the editor's AI gate is open (backend reachable and a
+  model registered, read reactively through `useOptionalAiAvailable`, the same gate as
+  the block's other AI entries: the **Ask AI to make one** tile, **Ask AI to change it**
+  and the Python block's ask button); without one the setup state is unchanged. The block keeps a record in `aiFill`
   (DATA_MODEL.md §2.8), drawn as one line of text under the panel's header; a record from
   someone else's note is parsed with limits on length and nesting depth (8), so a crafted
   value cannot break the block. A 500 from this route has URL queries redacted, as on the

@@ -9,6 +9,7 @@ import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { AppWindow, FileCode2, Plug, Sparkles } from "lucide-react";
 import { t, useLocaleSubscription } from "../../i18n";
 import { isAgentConfigured } from "../../features/settings/store";
+import { useOptionalAiAvailable } from "../../features/ai-assistant/store";
 import { getMcpAppAskAiCallback, subscribeMcpAppAskAi } from "./callbacks";
 import { HtmlSourcePicker, type HtmlMaterialItem } from "./html-source";
 
@@ -24,7 +25,7 @@ export function CustomBlockSetupTiles({
   toolSetup,
   loadHtml,
   materials,
-  aiAvailable = isAgentConfigured(),
+  aiAvailable: aiAvailableProp,
 }: {
   editor: any;
   blockId: string;
@@ -37,6 +38,10 @@ export function CustomBlockSetupTiles({
   aiAvailable?: boolean;
 }) {
   useLocaleSubscription();
+  // AI の入口のゲート（到達性 + モデル登録）を文脈から読む。設定の値を描画時に 1 回読むだけだと、
+  // 起動直後の確認で「モデル無し」と分かっても描き直されず、AI を使わない人にタイルが残る
+  const aiAvailableHere = useOptionalAiAvailable(isAgentConfigured);
+  const aiAvailable = aiAvailableProp ?? aiAvailableHere;
   const [open, setOpen] = useState<Open>(null);
   // 一度でも開いたら、閉じても設定の欄は残す（入力途中の値を消さない）。開く前は描かない（サーバーへ接続しない）
   const [toolOpened, setToolOpened] = useState(false);
