@@ -752,7 +752,7 @@ import { toGenerationLanguage } from "./lib/language";
 import { readAppDataFile, writeAppDataFile } from "./lib/storage/app-data-file";
 import { queueNoteChat, takeNoteChat } from "./features/excel-calc/pending-chat";
 import type { ExcelToCalcResult } from "./features/excel-calc/types";
-import { ensureAgentConfigured, localizeAiError, AI_NOT_CONFIGURED_EVENT, EMBEDDING_FAILED_EVENT, COPILOT_AUTH_EXPIRED_EVENT, CHATGPT_AUTH_EXPIRED_EVENT, CHATGPT_LIMIT_REACHED_EVENT } from "./lib/ai-error";
+import { aiErrorFromResponse, ensureAgentConfigured, localizeAiError, AI_NOT_CONFIGURED_EVENT, EMBEDDING_FAILED_EVENT, COPILOT_AUTH_EXPIRED_EVENT, CHATGPT_AUTH_EXPIRED_EVENT, CHATGPT_LIMIT_REACHED_EVENT } from "./lib/ai-error";
 import { isAbortError } from "./lib/abort-error";
 import { isBlankText, visibleTextLength } from "./lib/blank-text";
 import { printNote, PrintToast } from "./features/pdf-export";
@@ -863,6 +863,7 @@ import { focusFromSourceCheck, type MaterialFocus, type SourceCheckOpenAt } from
 // url-text-loader.ts の loadUrlText を使う（PDF URL は pdf-proxy 経由でテキスト抽出）。
 // 永続保存版（B-persist）は下の persistUrlSourceText / loadMediaText。
 import { loadUrlText } from "./features/ai-assistant/url-text-loader";
+import { isPdfUrlError } from "./lib/pdf-url";
 
 /**
  * 取り込み完了トーストの独立行に出す「破棄した frame 項目」の注記（0 件なら undefined）。
@@ -18330,7 +18331,10 @@ export function NoteApp() {
                   skipped.push(rawId);
                 }
               } else {
-                skipped.push(rawId);
+                // PDF を指す URL は Web ページとして読めない。PDF として読み直す
+                const text = isPdfUrlError(await aiErrorFromResponse(fetchRes, "")) ? await loadUrlText(url) : undefined;
+                if (text && visibleTextLength(text) >= 50) parts.push({ sourceNoteId: rawId, kind: "url", title: url, text });
+                else skipped.push(rawId);
               }
             } catch (e) {
               console.warn("URL source skipped during regenerate:", rawId, e);

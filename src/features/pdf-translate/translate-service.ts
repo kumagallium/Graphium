@@ -27,6 +27,7 @@ import { apiBase, isTauri } from "../../lib/platform";
 import { toAsciiJson } from "../../lib/ascii-json";
 import { mapWithConcurrency } from "../../lib/map-with-concurrency";
 import { aiErrorFromResponse } from "../../lib/ai-error";
+import { fetchPdfUrl } from "../../lib/pdf-url";
 import { getTranslateLLMModel, getTranslateModelName } from "../settings/store";
 import { extractPdfPages } from "../wiki/pdf-text-extractor";
 import { extractEmbeddedPdfImages, embeddedImageToFile } from "../asset-browser/pdf-image-extractor";
@@ -451,6 +452,15 @@ export async function translateUrlToNote(
   } = {},
 ): Promise<TranslateUrlResult> {
   const { uploadImage, onProgress, onPhase } = opts;
+
+  if (article.kind === "pdf") {
+    // PDF を指す URL は、PDF の素材と同じ道で訳す（出典は URL のまま残す）
+    const { blob, fileName } = await fetchPdfUrl(url);
+    const result = await translatePdfToNote(blob, fileName, language, undefined, { uploadImage, onProgress, onPhase });
+    result.doc.sourceUrl = url;
+    if (result.doc.generatedBy) result.doc.generatedBy.sessionId = `url:${url}`;
+    return { doc: result.doc, pageCount: result.pageCount, glossarySize: result.glossarySize };
+  }
 
   const text = article.textContent.trim();
   if (text.length < 1) {
