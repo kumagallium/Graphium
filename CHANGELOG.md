@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.221.2](https://github.com/kumagallium/Graphium/compare/v0.221.1...v0.221.2) - 2026-12-16
+
+- [fix] Hide the custom block's and Python block's AI entries when no AI model is set by @kumagallium in https://github.com/kumagallium/Graphium/pull/2346
+- [fix] Show the folder row, voice writing and paper notes on a new note before its first save by @kumagallium in https://github.com/kumagallium/Graphium/pull/2347
+
 ## [v0.221.1](https://github.com/kumagallium/Graphium/compare/v0.221.0...v0.221.1) - 2026-12-15
 
 - [docs] Add the v0.221.0 badge and roadmap row for Python tables by @kumagallium in https://github.com/kumagallium/Graphium/pull/2341
