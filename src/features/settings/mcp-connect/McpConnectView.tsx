@@ -26,7 +26,8 @@ export type RegistrySearchState =
   /** results は、前の言葉で見つかっていた候補 */
   | { kind: "loading"; results?: RegistryResult[] }
   | { kind: "error" }
-  | { kind: "done"; results: RegistryResult[] };
+  /** more: ここに出し切れていないものがある */
+  | { kind: "done"; results: RegistryResult[]; more: boolean };
 
 export type McpPickViewProps = {
   curated: readonly { server: CuratedServer; text: CuratedText }[];
@@ -143,6 +144,9 @@ export function McpPickView({
                     {head.description && (
                       <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{clip(head.description, 400)}</p>
                     )}
+                    {r.deprecated && (
+                      <p className="mt-0.5 text-xs text-muted-foreground">{t("settings.mcp.connect.deprecated")}</p>
+                    )}
                     {r.kind === "local" && (
                       <p className="mt-0.5 text-xs text-muted-foreground">
                         {t(isTauri() ? "settings.mcp.connect.localBadge" : "settings.mcp.connect.localBadgeServer", { kind: r.option.registryType === "npm" ? "npm" : "PyPI" })}
@@ -175,6 +179,9 @@ export function McpPickView({
               );
             })}
           </ul>
+        )}
+        {search.kind === "done" && search.results.length > 0 && search.more && (
+          <p className="text-xs text-muted-foreground">{t("settings.mcp.connect.moreResults")}</p>
         )}
       </div>
 

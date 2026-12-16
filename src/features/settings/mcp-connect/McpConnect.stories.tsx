@@ -57,7 +57,7 @@ export const PickStart: StoryObj = { render: () => <Pick /> };
 
 /** 1 枚目: 公式レジストリを探したところ（繋げるもの → このパソコンで動かすもの → 詳しい設定が要るものの順） */
 export const PickSearched: StoryObj = {
-  render: () => <Pick query="search" search={{ kind: "done", results }} />,
+  render: () => <Pick query="search" search={{ kind: "done", results, more: true }} />,
 };
 
 /** 1 枚目: Tavily は追加済み */

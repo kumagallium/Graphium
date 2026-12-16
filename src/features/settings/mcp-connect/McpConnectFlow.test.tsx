@@ -7,7 +7,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { LocaleProvider } from "../../../i18n";
 import { McpConnectFlow, type McpConnectFlowProps, type McpRuntimeUvStatus } from "./McpConnectFlow";
 import { McpLocalView, type McpLocalViewProps } from "./McpLocalView";
-import type { LocalOption } from "./registry";
+import type { LocalOption, RegistrySearchResponse } from "./registry";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -47,7 +47,7 @@ const idleUv: McpRuntimeUvStatus = { installable: true, installing: false, insta
 function renderFlow(over: Partial<McpConnectFlowProps> = {}) {
   const props: McpConnectFlowProps = {
     existingNames: [],
-    searchRegistry: vi.fn(async () => [pypiResult]),
+    searchRegistry: vi.fn(async () => ({ servers: [pypiResult], more: false })),
     testServer: vi.fn(async () => ({ ok: true as const, count: 1 })),
     getRuntimes: vi.fn(async () => ({ npx: null, uvx: null, uv: idleUv })),
     installUv: vi.fn(async () => {}),
@@ -110,7 +110,7 @@ describe("McpConnectFlow: 入力中に候補を出す", () => {
   it("前の問い合わせが遅れて返っても、今の言葉の候補を出す", async () => {
     const searchRegistry = vi.fn(
       (q: string) =>
-        new Promise<unknown[]>((resolve) => setTimeout(() => resolve([named(`hit-${q}`)]), q === "git" ? 2000 : 100)),
+        new Promise<RegistrySearchResponse>((resolve) => setTimeout(() => resolve({ servers: [named(`hit-${q}`)], more: false }), q === "git" ? 2000 : 100)),
     );
     renderFlow({ searchRegistry });
     type("git");
@@ -121,6 +121,22 @@ describe("McpConnectFlow: 入力中に候補を出す", () => {
     await wait(2000);
     expect(screen.getByText("hit-github")).toBeTruthy();
     expect(screen.queryByText("hit-git")).toBeNull();
+  });
+
+  it("50 件まで出し、出し切れないときは続きがあると伝える。同じ語に戻っても案内は残る", async () => {
+    const many = Array.from({ length: 51 }, (_, i) => named(`tool-${i}`));
+    const MORE = /There are more\.|ほかにもあります/;
+    renderFlow({ searchRegistry: vi.fn(async (q: string) => ({ servers: q === "tool" ? many : [named("one")], more: false })) });
+    type("tool");
+    await wait(300);
+    expect(screen.getAllByText(/^tool-\d+$/)).toHaveLength(50);
+    expect(screen.getByText(MORE)).toBeTruthy();
+    type("one");
+    await wait(300);
+    expect(screen.queryByText(MORE)).toBeNull();
+    type("tool");
+    await wait(300);
+    expect(screen.getByText(MORE)).toBeTruthy();
   });
 
   it("空白は - にそろえ、変換中の文字では探さない", async () => {

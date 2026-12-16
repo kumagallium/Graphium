@@ -84,32 +84,61 @@ app.post("/test", async (c) => {
 /** 公式 MCP Registry。行き先はここだけに固定する（任意 URL を中継する口にしない） */
 export const OFFICIAL_MCP_REGISTRY = "https://registry.modelcontextprotocol.io";
 const REGISTRY_TIMEOUT_MS = 10_000;
+/** 1 回の問い合わせで受け取る件数（レジストリの上限） */
+const REGISTRY_PAGE_SIZE = 100;
+/** レジストリが受け付ける語の長さの下限（短いと 422） */
+const REGISTRY_MIN_SEARCH = 3;
 
 /**
- * GET /api/mcp/registry?q=<語> — 公式 MCP Registry をサーバー名・説明で探す。
+ * 1 つの語を、レジストリへの問い合わせに言い換える。
+ *
+ * レジストリの検索は「名前の部分一致・名前の順」だけなので、語をそのまま投げると
+ * 「github」が io.github.* の全件に当たり、先頭の 100 件に本命が入らない。名前の形
+ * （逆ドメイン/サーバー名）に合わせて、公開元がその語のもの（.github/）と、サーバー名が
+ * その語で始まるもの（/github）も別に聞く。名前に空白は入らないので、空白は - に置き換える。
+ */
+export function registrySearchTerms(query: string): string[] {
+  const q = query.trim().toLowerCase().replace(/\s+/g, "-");
+  if (!q) return [];
+  return [`.${q}/`, `/${q}`, q].filter((s) => s.length >= REGISTRY_MIN_SEARCH);
+}
+
+/** レジストリに 1 回聞く。続きのページがあるかも返す */
+async function fetchRegistryPage(search: string): Promise<{ servers: unknown[]; more: boolean }> {
+  const url = new URL("/v0/servers", OFFICIAL_MCP_REGISTRY);
+  url.searchParams.set("search", search);
+  url.searchParams.set("version", "latest");
+  url.searchParams.set("limit", String(REGISTRY_PAGE_SIZE));
+  const res = await fetch(url, {
+    headers: { accept: "application/json" },
+    signal: AbortSignal.timeout(REGISTRY_TIMEOUT_MS),
+  });
+  if (!res.ok) throw new Error(`registry returned ${res.status}`);
+  const data = (await res.json()) as { servers?: unknown; metadata?: { nextCursor?: unknown } } | null;
+  return { servers: Array.isArray(data?.servers) ? data.servers : [], more: Boolean(data?.metadata?.nextCursor) };
+}
+
+/**
+ * GET /api/mcp/registry?q=<語> — 公式 MCP Registry をサーバーの名前で探す。
  *
  * レジストリは CORS を返さないので、ブラウザから直接は読めない。ここで代わりに
- * 取りに行き、各版の最新だけ（version=latest）を最大 30 件返す。中身の解釈
- * （リモートで繋がるか・どのキーが要るか）はアプリ側の mcp-connect/registry.ts が持つ。
+ * 取りに行き、各版の最新だけ（version=latest）を返す。言い換え（registrySearchTerms）の
+ * 結果は絞った問い合わせのものから順につなぐ。重複の除去・並べ方・中身の解釈（リモートで
+ * 繋がるか・どのキーが要るか）はアプリ側の mcp-connect/registry.ts が持つ。
+ * more は、取り切れていないものがあるか（続きのページがある・一部の問い合わせが失敗した）。
  */
 app.get("/registry", async (c) => {
   const q = (c.req.query("q") ?? "").trim().slice(0, 100);
-  if (!q) return c.json({ servers: [] });
-  const url = new URL("/v0/servers", OFFICIAL_MCP_REGISTRY);
-  url.searchParams.set("search", q);
-  url.searchParams.set("version", "latest");
-  url.searchParams.set("limit", "30");
-  try {
-    const res = await fetch(url, {
-      headers: { accept: "application/json" },
-      signal: AbortSignal.timeout(REGISTRY_TIMEOUT_MS),
-    });
-    if (!res.ok) return c.json({ error: `registry returned ${res.status}` }, 502);
-    const data = (await res.json()) as { servers?: unknown };
-    return c.json({ servers: Array.isArray(data.servers) ? data.servers : [] });
-  } catch (e) {
-    return c.json({ error: e instanceof Error ? e.message : String(e) }, 502);
+  const terms = registrySearchTerms(q);
+  if (terms.length === 0) return c.json({ servers: [], more: false });
+  const pages = await Promise.allSettled(terms.map(fetchRegistryPage));
+  const ok = pages.flatMap((p) => (p.status === "fulfilled" ? [p.value] : []));
+  const failed = pages.find((p) => p.status === "rejected");
+  if (ok.length === 0) {
+    const reason: unknown = failed?.reason;
+    return c.json({ error: reason instanceof Error ? reason.message : String(reason) }, 502);
   }
+  return c.json({ servers: ok.flatMap((p) => p.servers), more: failed !== undefined || ok.some((p) => p.more) });
 });
 
 export default app;

@@ -7100,8 +7100,18 @@ Adding a server starts from **What do you want to connect?**
 (`catalog.json`, remote servers whose URL and auth Graphium has checked)
 and a search of the official MCP Registry. The registry has no CORS, so
 `GET /api/mcp/registry?q=` relays the search to the fixed host
-`registry.modelcontextprotocol.io` (`version=latest`, 30 results) and
-never to any other URL. `mcp-connect/registry.ts` reads each
+`registry.modelcontextprotocol.io` (`version=latest`) and
+never to any other URL. The registry only matches substrings of the server
+name and returns them in name order, so the relay asks up to three times per
+search: `.<word>/` (published under that name), `/<word>` (server names that
+start with it) and the word itself, up to 100 entries each, with spaces turned
+into `-`. The app puts entries published by `<word>.com` or the GitHub account
+`<word>` first (other top-level domains and subdomains are open to anyone, so
+they get no boost; this is an ordering hint, not proof of identity),
+drops entries that only match the `io.github.` prefix, marks and sinks
+`deprecated` ones, hides `deleted` ones and those reachable only through
+Smithery's retired relay (`server.smithery.ai`, `run.tools`), and shows up to
+50 with a note when there are more. `mcp-connect/registry.ts` reads each
 `server.json`: entries with a remote (`streamable-http`/`sse`, URL without
 `{variables}`) become a form built from `remotes[].headers`
 (`Authorization` → the bearer `apiKey`, other names → the entry's
