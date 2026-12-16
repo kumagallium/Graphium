@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dispatchInProcess, isApiTarget, isInProcessApiTarget, withApiAuth } from "./api-auth-fetch";
-import { sandboxSrc } from "../features/mcp-apps/sandbox";
+import { canShowAppPanels, sandboxSrc } from "../features/mcp-apps/sandbox";
 import { pythonSandboxSrc } from "../features/python-block/python";
 import { getInProcessBackend, setInProcessBackend } from "./in-process-backend";
 import { apiBase, backendOrigin } from "./platform";
@@ -118,6 +118,15 @@ describe("同じプロセスのバックエンド", () => {
       "http://127.0.0.1:3001/mcp-app-sandbox?connect=https%3A%2F%2Fa.example.com",
     );
     expect(pythonSandboxSrc()).toBe("http://127.0.0.1:3001/python-sandbox");
+  });
+
+  it("同じプロセスで動くときは、隔離ページの枠を出さない（アプリ自身のオリジンに解決される URL を作らない）", () => {
+    expect(canShowAppPanels()).toBe(true);
+    setInProcessBackend(async () => new Response("in-process"));
+    expect(canShowAppPanels()).toBe(false);
+    expect(sandboxSrc()).toBe("about:blank");
+    expect(sandboxSrc({ connectDomains: ["https://a.example.com"], resourceDomains: ["https://r.example.com"] })).toBe("about:blank");
+    expect(pythonSandboxSrc()).toBe("about:blank");
   });
 
   it("画面のオリジンが tauri://localhost でも、/api/ は渡す先になる（isApiTarget は外す）", () => {

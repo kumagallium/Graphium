@@ -17,7 +17,7 @@
 
 import { randomBytes } from "node:crypto";
 import { createServer, get as httpGet, type IncomingHttpHeaders, type Server } from "node:http";
-import { buildSandboxPage } from "./routes/mcp-app-sandbox.js";
+import { buildSandboxCsp, buildSandboxPage } from "./services/sandbox-page.js";
 import {
   TAURI_PARENT_ORIGINS,
   computePanelProof,
@@ -65,27 +65,10 @@ function plain(status: number, text: string): PanelResponse {
 /** 宣言から組む CSP。クエリ・リクエストの値は一切混ぜない */
 export function buildPanelCsp(reg: Pick<PanelRegistration, "declaration" | "parentOrigins">): string {
   const { connectDomains, resourceDomains } = reg.declaration;
-  const res = resourceDomains.length > 0 ? ` ${resourceDomains.join(" ")}` : "";
-  const ancestors = [...new Set([...TAURI_PARENT_ORIGINS, ...reg.parentOrigins])].join(" ");
-  return [
-    // 枠の属性が落ちても popups・top-navigation を開かない。allow-same-origin は専用オリジン（乱数ホスト）だから許す
-    "sandbox allow-scripts allow-same-origin allow-forms",
-    "default-src 'none'",
-    `script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: data:${res}`,
-    `style-src 'unsafe-inline' blob: data:${res}`,
-    `img-src data: blob:${res}`,
-    `font-src data: blob:${res}`,
-    `media-src data: blob:${res}`,
-    // 'self' は付けない（ネットワーク URL の Worker は作成元の CSP に縛られない）
-    `worker-src blob:${res}`,
-    `connect-src ${connectDomains.length > 0 ? connectDomains.join(" ") : "'none'"}`,
-    // 入れ子の iframe は宣言した resource だけ
-    `frame-src ${resourceDomains.length > 0 ? resourceDomains.join(" ") : "'none'"}`,
-    "form-action 'none'",
-    "webrtc 'block'",
-    "base-uri 'none'",
-    `frame-ancestors ${ancestors}`,
-  ].join("; ");
+  return buildSandboxCsp(
+    { connect: connectDomains, resource: resourceDomains },
+    { kind: "origin", ancestors: [...new Set([...TAURI_PARENT_ORIGINS, ...reg.parentOrigins])] },
+  );
 }
 
 // 宣言の無い機能は空。clipboard-write だけ、枠の allow 属性（PANEL_ALLOW）と同じく自分に許す
