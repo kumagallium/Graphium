@@ -242,13 +242,19 @@ export function VoiceWritingButton({
   canImport,
   aiEnabled = false,
   onAsk,
+  ensureNoteId,
 }: {
+  /**
+   * 保存前の新しいノート（noteId が無い）で始めるとき、先に保存して id を返す。null なら始めない。
+   * 渡さなければ、noteId が無いときは何もしない
+   */
+  ensureNoteId?: () => Promise<string | null>;
   /** 「AI に、…」と話した中身をチャットへ渡す。AI のモデルが使えるときだけ使う */
   onAsk?: VoiceAsk;
   /** AI のモデルが使えるか（ノートのヘッダーで AI の項目を出す条件と同じ）。設定の「AI で整える」と合わせて使うか決める */
   aiEnabled?: boolean;
-  /** 今開いているノートの id */
-  noteId: string;
+  /** 今開いているノートの id（保存前の新しいノートは null） */
+  noteId: string | null;
   getEditor: () => any;
   /** 「録音から入れる…」（振り分けダイアログを開く）。渡さなければ ▾ ごと出さない */
   onImport?: () => void;
@@ -265,8 +271,10 @@ export function VoiceWritingButton({
   const disabledReason = meetingBusy && !active ? t("voiceWriting.meetingBusy") : null;
 
   // 切り替え。最新の値を ref 越しに読み、リスナーを張り直さない
-  const latest = useRef({ active, meetingBusy, noteId, getEditor, aiEnabled, onAsk });
-  latest.current = { active, meetingBusy, noteId, getEditor, aiEnabled, onAsk };
+  const latest = useRef({ active, meetingBusy, noteId, getEditor, aiEnabled, onAsk, ensureNoteId });
+  latest.current = { active, meetingBusy, noteId, getEditor, aiEnabled, onAsk, ensureNoteId };
+  // 保存を待っているあいだにもう一度押されても、二重に始めない
+  const startingRef = useRef(false);
   const lastToggleAt = useRef(0);
   const toggle = useCallback(() => {
     const cur = latest.current;
@@ -274,16 +282,36 @@ export function VoiceWritingButton({
       stopVoiceWriting();
       return;
     }
-    if (cur.meetingBusy) return;
-    // AI で整えるのは、設定がオンで AI のモデルが使えるときだけ（始めるたびに設定を読む）
-    void startVoiceWriting({
-      noteId: cur.noteId,
-      getEditor: cur.getEditor,
-      useAi: cur.aiEnabled && isVoiceWritingAiEnabled(),
-      // 呼びかけての頼みごとは、本人がはっきり頼んだものなので「AI で整える」の設定とは別に受ける。
-      // 渡し先は始めたあとも最新のものを読む（チャットの送信関数は描画のたびに作り直される）
-      ...(cur.aiEnabled && cur.onAsk ? { ask: (text: string) => latest.current.onAsk?.(text) ?? Promise.resolve(null) } : {}),
-    });
+    if (cur.meetingBusy || startingRef.current) return;
+    const start = (noteId: string) => {
+      const now = latest.current;
+      // AI で整えるのは、設定がオンで AI のモデルが使えるときだけ（始めるたびに設定を読む）
+      void startVoiceWriting({
+        noteId,
+        getEditor: now.getEditor,
+        useAi: now.aiEnabled && isVoiceWritingAiEnabled(),
+        // 呼びかけての頼みごとは、本人がはっきり頼んだものなので「AI で整える」の設定とは別に受ける。
+        // 渡し先は始めたあとも最新のものを読む（チャットの送信関数は描画のたびに作り直される）
+        ...(now.aiEnabled && now.onAsk ? { ask: (text: string) => latest.current.onAsk?.(text) ?? Promise.resolve(null) } : {}),
+      });
+    };
+    if (cur.noteId) {
+      start(cur.noteId);
+      return;
+    }
+    // 保存前の新しいノート: 先に保存し、id が付いてから始める
+    if (!cur.ensureNoteId) return;
+    startingRef.current = true;
+    void cur.ensureNoteId().then(
+      (id) => {
+        startingRef.current = false;
+        // 待つあいだに会議の録音が始まっていたら始めない
+        if (id && !latest.current.meetingBusy) start(id);
+      },
+      () => {
+        startingRef.current = false;
+      },
+    );
   }, []);
 
   // ⌘⇧D（キー入力）とネイティブメニューの両方で受ける。同じ押下で両方届いても 1 回だけ切り替える

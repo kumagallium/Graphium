@@ -91,7 +91,10 @@ describe("no-write-on-open: メインエディタ", () => {
 
   it("handleSave: 保存の直前に buildSavedForm で比べ、同じなら saveDoc を呼ばない", () => {
     const body = bodyBetween("const handleSave = useCallback", "const flushPending = useCallback");
-    const compareAt = body.indexOf("if (buildSavedForm(unprunedDoc) === lastSavedFormRef.current) return true;");
+    // 関所を通すのは、保存前の新しいノートで id の要る操作が保存を頼んだときだけ（forceFirstWriteRef。ensureFileId が立てる）
+    const compareAt = body.indexOf(
+      "if (!forceFirstWriteRef.current && buildSavedForm(unprunedDoc) === lastSavedFormRef.current) return true;",
+    );
     const pruneAt = body.indexOf("pruneNoteLinksForWrite(unprunedDoc)");
     const saveAt = body.indexOf("saveDoc(doc)");
     expect(compareAt).toBeGreaterThan(-1);
