@@ -20419,6 +20419,15 @@ export function NoteApp() {
               if (entry.type === "url" && isPlaceUrl(entry.url)) return;
               // AI 未設定なら発火させない（トースト + 設定 AI タブ導線はヘルパー側）
               if (!ensureAgentConfigured()) return;
+              // 既にこの PDF（PDF を指す URL も）から抽出済みの画像があれば再利用（再実行で重複させない）。
+              // ファイル名 "... - p{N} image {M}.png" からページ番号を復元する。
+              const existingImages = (fm.mediaIndex?.media ?? [])
+                .filter((m) => m.type === "image" && m.derivedFromAssets?.includes(entry.fileId))
+                .flatMap((m) => {
+                  const pm = m.name.match(/ - p(\d+) image \d+/);
+                  if (!pm && entry.type !== "pdf") return []; // Web ページの代表画像は PDF の図ではない
+                  return [{ pageNumber: pm ? parseInt(pm[1], 10) : 1, url: m.url, name: m.name }];
+                });
               // URL 経路: Reader Mode 本文を「原文構成のまま UI 言語へ全文翻訳」した 1 ノートにする。
               // PDF と違いページ概念が無いので、本文を段落境界でチャンク分割して並列翻訳する。
               if (entry.type === "url" && entry.url) {
@@ -20441,6 +20450,7 @@ export function NoteApp() {
                     }
                     // 3) チャンク分割して並列翻訳 → 1 ノート化
                     const result = await translateUrlToNote(article, getLocale(), url, {
+                      existingImages,
                       // 代表画像は取り込み時に一度だけ保存する（本文にリモート URL を残さない）。
                       // 元 URL 素材からの派生として登録し、アセットグラフで辿れるようにする
                       //  —— PDF 経路の抽出図と対称。
@@ -20480,14 +20490,6 @@ export function NoteApp() {
                   const provider = getActiveProvider();
                   const blobUrl = await provider.getMediaBlobUrl(entry.fileId);
                   const blob = await (await fetch(blobUrl)).blob();
-                  // 既にこの PDF から抽出済みの画像があれば再利用（再実行で重複させない）。
-                  // ファイル名 "... - p{N} image {M}.png" からページ番号を復元する。
-                  const existingImages = (fm.mediaIndex?.media ?? [])
-                    .filter((m) => m.type === "image" && m.derivedFromAssets?.includes(entry.fileId!))
-                    .map((m) => {
-                      const pm = m.name.match(/ - p(\d+) image \d+/);
-                      return { pageNumber: pm ? parseInt(pm[1], 10) : 1, url: m.url, name: m.name };
-                    });
                   const result = await translatePdfToNote(
                     blob,
                     entry.name || "document.pdf",

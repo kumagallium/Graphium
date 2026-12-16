@@ -445,6 +445,8 @@ export async function translateUrlToNote(
   language: string,
   url: string,
   opts: {
+    /** PDF を指す URL のとき、抽出済みの図があれば再利用する */
+    existingImages?: TranslateOptions["existingImages"];
     /** 代表画像の保存経路。未指定なら代表画像は差し込まない（リモート URL は書かない） */
     uploadImage?: (file: File) => Promise<string>;
     onProgress?: TranslateProgress;
@@ -456,7 +458,12 @@ export async function translateUrlToNote(
   if (article.kind === "pdf") {
     // PDF を指す URL は、PDF の素材と同じ道で訳す（出典は URL のまま残す）
     const { blob, fileName } = await fetchPdfUrl(url);
-    const result = await translatePdfToNote(blob, fileName, language, undefined, { uploadImage, onProgress, onPhase });
+    const result = await translatePdfToNote(blob, fileName, language, undefined, {
+      existingImages: opts.existingImages,
+      uploadImage,
+      onProgress,
+      onPhase,
+    });
     result.doc.sourceUrl = url;
     if (result.doc.generatedBy) result.doc.generatedBy.sessionId = `url:${url}`;
     return { doc: result.doc, pageCount: result.pageCount, glossarySize: result.glossarySize };
