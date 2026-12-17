@@ -654,7 +654,6 @@ export const en: Record<string, string> = {
   "calc.view.empty": "Write formulas to see each intermediate value here as a table",
   "calc.view.fitLegend": "Dots are measured, the line is the fit, ticks mark where it was read",
   "calc.view.origin": "{column} in {table}",
-  "calc.view.inputColumns": "{n} input columns",
   "calc.view.share": "Share variables with other calculations",
   "calc.view.shareHint": "Use variables from the calculations above, and let the ones below use these. A name right after a number is read as a unit",
   "calc.view.showFormula": "Show formulas",

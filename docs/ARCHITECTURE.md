@@ -594,8 +594,7 @@ talks to LLM and embedding backends.
   is followed through the formulas, so columns of the same length measured at
   different points are never put side by side. Every line gives
   exactly one visible thing: a value, a column or (only for `polyfit`) a plot.
-  Input columns are shown too; a button folds them, except what is needed to
-  name the rows, and the folding is not saved. A comment at the end of a line
+  Input columns are always shown too. A comment at the end of a line
   (`kappa = … # thermal conductivity`) is used as the heading. At most 200 rows
   are laid out; evaluation, the saved results and write-back always use every
   row. If the table cannot be built, the formulas and their results are shown

@@ -96,16 +96,11 @@ describe("計算ブロックの見せ方", () => {
     expect(formulasShown(el())).toBe(true);
   });
 
-  it("配列の行は、表から読んだだけの列でも、はじめから表に出る。畳むのは押したときだけ", async () => {
+  it("配列の行は、表から読んだだけの列でも、表に出る", async () => {
     const table = { id: "t", type: "table", content: { type: "tableContent", headerRows: 1, rows: [{ cells: ["T (K)", "a"] }, { cells: ["298", "1.3"] }, { cells: ["373", "1.1"] }] } };
     const { container } = mount([table, calc("a", 'T = col("Table 1","T (K)") * 1 K\na = col("Table 1","a")')]);
     const columns = () => block(container, 0).querySelectorAll("[data-calc-table] thead th").length;
     await waitFor(() => expect(columns()).toBe(2));
-    const fold = () => block(container, 0).querySelector<HTMLElement>("button[data-calc-ui][aria-expanded]:not([data-test])")!;
-    fireEvent.click(fold());
-    expect(columns()).toBe(0);
-    fireEvent.click(fold());
-    expect(columns()).toBe(2);
   });
 
   it("空のブロックは式の欄から始まる", async () => {

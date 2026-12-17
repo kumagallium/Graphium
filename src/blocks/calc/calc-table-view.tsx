@@ -5,7 +5,7 @@
 // データの組み立ては table-view.ts。ここは描画と選択だけを持つ
 
 import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
-import { AlertTriangle, ChevronDown, ChevronRight } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { t } from "../../i18n";
 import { setCalcTranslator } from "./engine";
 import { VIEW_ROWS, type CalcView, type CalcViewFit, type CalcViewGroup, type CalcViewItem } from "./table-view";
@@ -62,26 +62,6 @@ export function CalcTableView({ view, whole = view, autoSelect = true, actionsOf
   const pick = (id: string, row: number | null = null) =>
     setPicked(!autoSelect && picked?.id === id && picked.row === row ? null : { id, row });
 
-  // 「式 1 行につき、見えるものが 1 つ」を守るため、入力の列もはじめから出す（勝手に畳むと、入力だけの
-  // ブロックで表が消えて見える）。幅が足りないときは自分で畳める。どの行かが分かるよう、行の名前が
-  // 無ければいちばん左の入力だけは残す。畳んだ列を選んだら開く
-  const [closedInputs, setClosedInputs] = useState<ReadonlySet<string>>(new Set());
-  const foldedOf = (g: CalcViewGroup) => {
-    const computed = g.columns.some((c) => c.role !== "input");
-    return g.columns.filter((c, i) => c.role === "input" && !(computed && i === 0 && !g.rowLabels));
-  };
-  const isOpen = (g: CalcViewGroup) => !closedInputs.has(g.id) || foldedOf(g).some((c) => c.id === selection?.id);
-  const toggleInputs = (g: CalcViewGroup) => {
-    const open = isOpen(g);
-    if (open && foldedOf(g).some((c) => c.id === selection?.id)) setPicked(null);
-    setClosedInputs((prev) => {
-      const next = new Set(prev);
-      if (open) next.add(g.id);
-      else next.delete(g.id);
-      return next;
-    });
-  };
-
   if (items.size === 0 && view.errors.length === 0) return <div style={styles.empty}>{t("calc.view.empty")}</div>;
 
   const tone = (id: string): CSSProperties =>
@@ -125,30 +105,19 @@ export function CalcTableView({ view, whole = view, autoSelect = true, actionsOf
         </div>
       )}
 
-      {view.groups.map((g) => {
-        const folded = foldedOf(g);
-        const open = isOpen(g);
-        const columns = open ? g.columns : g.columns.filter((c) => !folded.includes(c));
-        return (
+      {view.groups.map((g) => (
         <div key={g.id}>
           <div style={styles.groupName}>
             {g.tables.join(" + ")}
-            {folded.length > 0 && (
-              <button type="button" data-calc-ui aria-expanded={open} onClick={() => toggleInputs(g)} style={styles.fold}>
-                {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                {t("calc.view.inputColumns", { n: String(folded.length) })}
-              </button>
-            )}
             {actionsOf?.(g)}
           </div>
           <div style={styles.groupBody}>
-          {columns.length > 0 && (
           <div data-calc-table-scroll style={styles.scroller}>
             <table data-calc-table style={styles.table}>
               <thead>
                 <tr>
                   {g.rowLabels && <td style={{ ...styles.th, left: 0, zIndex: 1 }} />}
-                  {columns.map((c) => (
+                  {g.columns.map((c) => (
                     <th key={c.id} scope="col" style={{ ...styles.th, ...tone(c.id) }}>
                       <button type="button" aria-pressed={c.id === selection?.id} onClick={() => pick(c.id)} style={styles.thButton} data-tooltip={c.warn}>
                         <span style={{ ...styles.role, ...(c.role === "result" ? styles.roleResult : {}) }}>{t(`calc.view.${c.role}`)}</span>
@@ -166,7 +135,7 @@ export function CalcTableView({ view, whole = view, autoSelect = true, actionsOf
                 {Array.from({ length: Math.min(g.rowCount, VIEW_ROWS) }, (_, r) => (
                   <tr key={r}>
                     {g.rowLabels && <th scope="row" style={styles.rowLabel}>{g.rowLabels[r]}</th>}
-                    {columns.map((c) => {
+                    {g.columns.map((c) => {
                       const on = c.id === selection?.id && r === selection.row;
                       return (
                         <td key={c.id} title={c.fullCells[r]} onClick={() => pick(c.id, r)} style={{ ...styles.td, ...tone(c.id), ...(on ? styles.cellOn : {}) }}>
@@ -179,13 +148,11 @@ export function CalcTableView({ view, whole = view, autoSelect = true, actionsOf
               </tbody>
             </table>
           </div>
-          )}
           {fitsOf(g.columns).map(fitCard)}
           </div>
-          {columns.length > 0 && g.rowCount > VIEW_ROWS && <div style={styles.caption}>{t("calc.view.moreRows", { n: String(g.rowCount - VIEW_ROWS) })}</div>}
+          {g.rowCount > VIEW_ROWS && <div style={styles.caption}>{t("calc.view.moreRows", { n: String(g.rowCount - VIEW_ROWS) })}</div>}
         </div>
-        );
-      })}
+      ))}
 
       {selected && <Detail item={selected} row={selection!.row} items={lookup} local={items} onPick={pick} />}
     </div>
@@ -274,10 +241,6 @@ const styles: Record<string, CSSProperties> = {
   fitCard: { width: 260 },
   caption: { fontSize: 11, color: "var(--color-muted-foreground)" },
   value: { fontVariantNumeric: "tabular-nums", fontSize: 12 },
-  fold: {
-    display: "inline-flex", alignItems: "center", gap: 2, padding: "1px 6px", border: "none", borderRadius: 4, background: "transparent",
-    color: "inherit", font: "inherit", cursor: "pointer",
-  },
   rowLabel: {
     position: "sticky", left: 0, padding: "5px 10px", textAlign: "left", fontWeight: 400, whiteSpace: "nowrap", background: "var(--color-accent)",
     borderBottom: "1px solid var(--color-border-subtle)", borderRight: "1px solid var(--color-border)",
