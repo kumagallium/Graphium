@@ -79,6 +79,36 @@ describe("frame-watch", () => {
     expect(onLost).toHaveBeenCalledTimes(1);
   });
 
+  it("画面ごと止まっていて、visibilitychange より先に確認が動いても閉じない。印が戻らなければ閉じる", () => {
+    let t = 0;
+    const onLost = vi.fn();
+    const tick = (ms: number) => {
+      t += ms;
+      vi.advanceTimersByTime(1000);
+    };
+    startFrameWatch({ frameWindow: frame, token: "t", onLost, now: () => t });
+    beat("t");
+    tick(371_000);
+    expect(onLost).not.toHaveBeenCalled();
+    // 印が戻れば、次のロックでもまた数え直す
+    beat("t");
+    tick(371_000);
+    expect(onLost).not.toHaveBeenCalled();
+    for (let i = 0; i < 8; i++) tick(1000);
+    expect(onLost).toHaveBeenCalledTimes(1);
+  });
+
+  it("印が来ないまま何度も止められても、数え直しは 1 度だけ", () => {
+    let t = 0;
+    const onLost = vi.fn();
+    startFrameWatch({ frameWindow: frame, token: "t", onLost, now: () => t });
+    for (let i = 0; i < 4; i++) {
+      t += 4000;
+      vi.advanceTimersByTime(1000);
+    }
+    expect(onLost).toHaveBeenCalledTimes(1);
+  });
+
   it("dispose したら呼ばない", () => {
     const onLost = vi.fn();
     const w = startFrameWatch({ frameWindow: frame, token: "t", onLost });
