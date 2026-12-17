@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.221.9](https://github.com/kumagallium/Graphium/compare/v0.221.8...v0.221.9) - 2026-12-17
+
+- [fix] Recheck a claim without search results when they do not address it by @kumagallium in https://github.com/kumagallium/Graphium/pull/2368
+
 ## [v0.221.8](https://github.com/kumagallium/Graphium/compare/v0.221.7...v0.221.8) - 2026-12-17
 
 - [docs] Manual: badge for images in AI revisions (v0.221.7) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2364
