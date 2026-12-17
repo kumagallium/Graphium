@@ -116,13 +116,13 @@ export function CalcTableView({ view, whole = view, autoSelect = true, actionsOf
             <table data-calc-table style={styles.table}>
               <thead>
                 <tr>
-                  {g.rowLabels && <td style={{ ...styles.th, left: 0, zIndex: 1 }} />}
-                  {g.columns.map((c) => (
-                    <th key={c.id} scope="col" style={{ ...styles.th, ...tone(c.id) }}>
+                  {g.rowLabels && <td style={{ ...styles.th, left: 0, zIndex: 3 }} />}
+                  {g.columns.map((c, i) => (
+                    <th key={c.id} scope="col" style={{ ...styles.th, ...(i === 0 && !g.rowLabels ? { ...styles.pinned, zIndex: 3 } : {}), ...tone(c.id) }}>
                       <button type="button" aria-pressed={c.id === selection?.id} onClick={() => pick(c.id)} style={styles.thButton} data-tooltip={c.warn}>
                         <span style={{ ...styles.role, ...(c.role === "result" ? styles.roleResult : {}) }}>{t(`calc.view.${c.role}`)}</span>
-                        <span style={styles.heading}>
-                          {c.warn && <AlertTriangle size={12} color="var(--color-warning)" aria-label={t("calc.warnMark")} />}
+                        <span style={{ ...styles.heading, ...styles.columnHeading }}>
+                          {c.warn && <AlertTriangle size={12} color="var(--color-warning)" aria-label={t("calc.warnMark")} style={{ display: "inline", verticalAlign: "-1px", marginRight: 4 }} />}
                           {c.label ?? c.name}
                         </span>
                         <span style={styles.unit}>{prettyUnit(c.unit) || "\u00a0"}</span>
@@ -135,10 +135,10 @@ export function CalcTableView({ view, whole = view, autoSelect = true, actionsOf
                 {Array.from({ length: Math.min(g.rowCount, VIEW_ROWS) }, (_, r) => (
                   <tr key={r}>
                     {g.rowLabels && <th scope="row" style={styles.rowLabel}>{g.rowLabels[r]}</th>}
-                    {g.columns.map((c) => {
+                    {g.columns.map((c, i) => {
                       const on = c.id === selection?.id && r === selection.row;
                       return (
-                        <td key={c.id} title={c.fullCells[r]} onClick={() => pick(c.id, r)} style={{ ...styles.td, ...tone(c.id), ...(on ? styles.cellOn : {}) }}>
+                        <td key={c.id} title={c.fullCells[r]} onClick={() => pick(c.id, r)} style={{ ...styles.td, ...(i === 0 && !g.rowLabels ? { ...styles.pinned, background: "var(--color-card)" } : {}), ...tone(c.id), ...(on ? styles.cellOn : {}) }}>
                           {c.cells[r]}
                         </td>
                       );
@@ -242,18 +242,21 @@ const styles: Record<string, CSSProperties> = {
   caption: { fontSize: 11, color: "var(--color-muted-foreground)" },
   value: { fontVariantNumeric: "tabular-nums", fontSize: 12 },
   rowLabel: {
-    position: "sticky", left: 0, padding: "5px 10px", textAlign: "left", fontWeight: 400, whiteSpace: "nowrap", background: "var(--color-accent)",
+    position: "sticky", left: 0, zIndex: 1, padding: "5px 10px", textAlign: "left", fontWeight: 400, whiteSpace: "nowrap", background: "var(--color-accent)",
     borderBottom: "1px solid var(--color-border-subtle)", borderRight: "1px solid var(--color-border)",
   },
   groupName: { display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--color-muted-foreground)", marginBottom: 4 },
   groupBody: { display: "flex", flexWrap: "wrap", gap: 12, alignItems: "flex-start" },
   // 幅は中身に合わせる。2 列の表を横いっぱいに伸ばすと、行を目で追えない
-  scroller: { overflow: "auto", maxWidth: "100%", maxHeight: 360, border: "1px solid var(--color-border)", borderRadius: 6, background: "var(--color-card)" },
-  table: { borderCollapse: "separate", borderSpacing: 0, margin: 0, width: "auto", tableLayout: "auto", overflow: "visible" },
+  // エディタの CSS がどのセルにも position を付けるので、重なりの順（角 > 見出し > 左端の列 > 値）は自分で決める
+  scroller: { isolation: "isolate", overflow: "auto", maxWidth: "100%", maxHeight: 360, border: "1px solid var(--color-border)", borderRadius: 6, background: "var(--color-card)" },
+  table: { borderCollapse: "separate", borderSpacing: 0, margin: 0, width: "max-content", tableLayout: "auto", overflow: "visible" },
   th: {
-    position: "sticky", top: 0, padding: 0, verticalAlign: "bottom", background: "var(--color-accent)",
+    position: "sticky", top: 0, zIndex: 2, padding: 0, verticalAlign: "bottom", background: "var(--color-accent)",
     borderBottom: "1px solid var(--color-border)", borderRight: "1px solid var(--color-border-subtle)",
   },
+  // 横に送っても、どの行かが分かるようにいちばん左の列を残す
+  pinned: { position: "sticky", left: 0, zIndex: 1, borderRight: "1px solid var(--color-border)" },
   thButton: {
     minWidth: 84,
     display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 1, width: "100%", padding: "6px 10px", border: "none",
@@ -262,6 +265,8 @@ const styles: Record<string, CSSProperties> = {
   role: { fontSize: 11, fontWeight: 400, color: "var(--color-muted-foreground)" },
   roleResult: { color: "var(--color-primary)", fontWeight: 600 },
   heading: { display: "inline-flex", alignItems: "center", gap: 4, fontWeight: 600, fontSize: 12, whiteSpace: "nowrap" },
+  // 長い名前が列の幅を決めないよう、見出しだけ折り返す（値と単位は折らない。数が途中で切れると読み違える）
+  columnHeading: { display: "block", whiteSpace: "normal", maxWidth: 112, lineHeight: 1.35, overflowWrap: "break-word", textWrap: "balance" } as CSSProperties,
   unit: { fontSize: 11, fontWeight: 400, color: "var(--color-muted-foreground)", whiteSpace: "nowrap" },
   td: {
     padding: "5px 10px", textAlign: "right", fontVariantNumeric: "tabular-nums", cursor: "pointer", whiteSpace: "nowrap", height: 18,

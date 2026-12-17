@@ -215,6 +215,18 @@ export function shrinkCalcBlocksToFit(root: HTMLElement): void {
       for (const c of cols) c.style.fontSize = `${size - 0.5}px`;
     }
   });
+  // 結果の表は、画面では横に送れるが紙では送れない。列が切れないよう、幅に収まるまで表ごと縮める
+  root.querySelectorAll<HTMLElement>("[data-calc-table-scroll]").forEach((box) => {
+    const table = box.querySelector<HTMLElement>("table");
+    const overflowing = () => box.scrollWidth > box.clientWidth + 1;
+    if (!table || box.clientWidth === 0 || !overflowing()) return;
+    // まず見出しを詰めて折り返し、それでも足りない分だけ縮める
+    table.style.width = "auto";
+    if (!overflowing()) return;
+    let zoom = Math.floor((box.clientWidth / box.scrollWidth) * 100);
+    do table.style.zoom = String(zoom / 100);
+    while (overflowing() && --zoom > 10);
+  });
 }
 
 /**

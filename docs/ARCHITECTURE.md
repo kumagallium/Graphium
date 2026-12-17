@@ -601,7 +601,8 @@ talks to LLM and embedding backends.
   instead. A read-only screen shows the table only when re-evaluating gives the
   saved results; otherwise it shows the formulas with the saved results, and in
   someone else's note from a shared folder nothing is evaluated. Print and PDF
-  always contain both the formulas and the results.
+  always contain both the formulas and the results; a table wider than the
+  page is scaled down to fit.
 - The table inside a calc block is for checking the calculation: it cannot be
   edited or charted. "Make a table block" (`src/blocks/calc/extract.ts`) puts it
   right below as an ordinary `table`, which then follows through the same

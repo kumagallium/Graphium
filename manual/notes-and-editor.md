@@ -276,7 +276,8 @@ Each line gives one thing to look at: a value, a column of a table, or a plot. W
 - Only a `polyfit` line becomes a plot. For any other plot, [make a table block from the results](#calculation-to-table) and make a chart from it
 - Columns measured at different points go into separate tables, even when they have the same number of rows
 - The table shows up to 200 rows. Calculating, saving and writing back to a table always cover every row
-- PDF and print include both the formulas and the results
+- A wide table scrolls sideways on its own. The leftmost column stays in place, so you can still tell which row is which
+- PDF and print include both the formulas and the results. A wide table is scaled down so that every column fits
 
 #### Making a table block from the results {#calculation-to-table}
 
