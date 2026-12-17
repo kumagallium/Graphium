@@ -13,7 +13,8 @@
 //   その列は AI に頼む
 // - 一部の行だけ違う式（例外）は、いちばん多い式で訳し、例外の行をコメントに残す。
 //   Excel の値との照合で、その行は合わないと分かる
-// - 変数名は mathjs が読める英数字にする（t1_H = 表 1 の H 列）。列名は上の行のコメントに書く
+// - 変数名は mathjs が読める英数字にする（t1_H = 表 1 の H 列）。列名は式の右の注釈に書く。
+//   結果の表の見出しは注釈を読むので（calc/table-view.ts）、変数名でなく Excel の列名で出る
 
 import type { PlanSheet } from "./plan";
 
@@ -230,9 +231,11 @@ export function translateWorkbook(sheets: PlanSheet[], opts: { exceptionNote?: E
         continue;
       }
       const exceptionRows = c.rule.exceptions.map((e) => e.row);
+      // 例外の行があるときだけ、式の上に 1 行書く（列名は式の右に出る）
       const comment =
-        `# ${sheet.name} / ${c.name}${c.unit ? ` (${c.unit})` : ""}` +
-        (exceptionRows.length > 0 ? ` — ${exceptionNote(`${exceptionRows.slice(0, 12).join(", ")}${exceptionRows.length > 12 ? ", …" : ""}`)}` : "");
+        exceptionRows.length > 0
+          ? `# ${sheet.name} / ${headingOf(c)} — ${exceptionNote(`${exceptionRows.slice(0, 12).join(", ")}${exceptionRows.length > 12 ? ", …" : ""}`)}`
+          : "";
       items.push({ si, letter: c.letter, expr: joinParts(parts), deps, comment });
     }
   });
@@ -268,13 +271,23 @@ export function translateWorkbook(sheets: PlanSheet[], opts: { exceptionNote?: E
 
   const lines: string[] = [];
   const columns: TranslatedColumn[] = [];
+  // 別のシートに同じ名前の列があれば、見出しで見分けられるようシート名を付ける
+  const headings = ordered.map((it) => headingOf(columnOf(it.si, it.letter)!));
   for (const it of ordered) {
     const v = varOf(it.si, it.letter);
-    lines.push(it.comment, `${v} = ${it.expr}`);
     const col = columnOf(it.si, it.letter)!;
+    const heading = headingOf(col);
+    const shared = headings.filter((h) => h === heading).length > 1;
+    if (it.comment) lines.push(it.comment);
+    lines.push(`${v} = ${it.expr}  # ${shared ? `${sheets[it.si].name} / ` : ""}${heading}`);
     columns.push({ sheet: sheets[it.si].name, column: col.name, letter: it.letter, variable: v });
   }
   return { source: lines.join("\n"), columns, untranslated };
+}
+
+/** 列の見出し（単位つき）。注釈は 1 行なので、改行は空白にする */
+function headingOf(column: PlanSheet["columns"][number]): string {
+  return `${column.name}${column.unit ? ` (${column.unit})` : ""}`.replace(/\s+/g, " ").trim();
 }
 
 /** 列の値の多くが数でない（試料名・日付の文字）か */
