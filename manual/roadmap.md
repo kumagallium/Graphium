@@ -28,6 +28,7 @@ Newest month first. Tinted chips are that month's highlights. Pick an area to se
 
 | Version | Date | Milestone |
 |---|---|---|
+| **v0.221.8** | 2026-12-17 | [Calculations as tables](/notes-and-editor#calculation-table). See inputs, intermediate values and results in one table, and chart them directly. |
 | **v0.221.0** | 2026-12-15 | [Python reads and writes tables](/notes-and-editor#python-tables). A Python block reads the note's tables as `tables`, and writes a result to a column once you allow it. |
 | **v0.220.1** | 2026-12-14 | [Assistants place tool screens in notes](/mcp-server#panels-from-your-assistant). A screen from a tool your outside assistant called can be kept in a note; it loads only when you press **Open the panel**. |
 | **v0.220.0** | 2026-12-13 | [Panels in their own place](/ai-chat-and-ask#panels-from-connected-servers). Panels from connected servers can use 3D, heavy computation and remembered state like an ordinary web page, without reaching Graphium or other panels. |
