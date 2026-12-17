@@ -69,6 +69,7 @@ import {
 } from "@blocknote/core/extensions";
 import { sideMenuPlacementMiddleware } from "./side-menu-placement";
 import { fixedFloatingPlatform } from "./fixed-floating-platform";
+import { touchViewportFollowExtension } from "./touch-viewport-follow";
 import { createGraphiumHighlighter } from "./shiki-bundle";
 import { suggestionMenuImeKeyAction } from "../lib/ime-enter";
 import { Component, FC, type CSSProperties, MutableRefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -1087,6 +1088,7 @@ function SandboxEditorInner({
     // imeConfirmEnterGuardExtension: WKWebView の IME 確定 Enter を本文でも無害化。
     // imeCompositionHealExtension: WKWebView の変換確定でネスト箇条書きが複製/空行に
     //   壊れるのを、確定の正しい結果に自己修復する。
+    // touchViewportFollowExtension: 触る端末で、キーボードの裏の行を見せ、消えた ＋⠿ を戻す。
     // deleteEmptyFirstLineOnBackspaceExtension: 本文の一行目の空行を Backspace で消す
     //   （前の行が無いので標準では何もしない）。
     // keepTextDeleteBesideColumnListExtension: 段組みの隣の段落で、文字の
@@ -1103,6 +1105,7 @@ function SandboxEditorInner({
       graphiumSyntaxHighlighter,
       imeConfirmEnterGuardExtension,
       imeCompositionHealExtension,
+      touchViewportFollowExtension(),
       preserveChildIndentOnBackspaceExtension,
       deleteEmptyFirstLineOnBackspaceExtension,
       keepTextDeleteBesideColumnListExtension,
