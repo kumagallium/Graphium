@@ -89,7 +89,7 @@ for (const shot of SHOTS) {
   // 一覧の行は先頭がアイコンなので、題の文字を押す
   await page.getByText(shot.title, { exact: true }).first().click();
   await page.waitForTimeout(2500);
-  await page.mouse.move(640, 790);
+  await page.mouse.move(2, 2);
   await page.waitForTimeout(600);
 
   const file = resolve(OUTPUT_DIR, `${shot.name}.png`);

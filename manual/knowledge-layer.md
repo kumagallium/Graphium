@@ -33,7 +33,7 @@ Graphium's knowledge follows an hourglass: context-rich notes narrow into short 
 
 Each kind carries a semantic type badge. Claims have a role (**Finding**, **Decision**, **Anomaly**, **Question**, **Setup**, **Interpretation**, **Issue**); insights have a pattern type (**Causal**, **Mechanistic**, **Conditional**, and so on).
 
-Topics are Graphium's default knowledge layer — they're always on and are built directly from your source material. **Claims and insights are a Graphium-specific extension** on top of the topics — claims take every proposition a note or document carries, one proposition per claim, and an insight generalizes a pattern shared by several claims; you turn the extension on with **Use claims** in **Settings → AI**, inside the collapsed **Preview features** group. It's off by default; if you used claims in an earlier version, turn it on again there. Turning claims off also turns insights off (insights are built from claims), and stops claim extraction on ingest — the topic stage still runs from the same source text. Claim and insight pages you already made aren't deleted; they are hidden from lists and graphs while the extension is off and come back when you turn it on. Chat still searches the hidden pages.
+Topics are Graphium's default knowledge layer — they're always on and are built directly from your source material. **Claims and insights are a Graphium-specific extension** on top of the topics — claims take every proposition a note or document carries, one proposition per claim, and an insight generalizes a pattern shared by several claims; you turn the extension on with **Use claims** in **Settings → AI**, inside the collapsed **Prototype features** group. It's off by default; if you used claims in an earlier version, turn it on again there. Turning claims off also turns insights off (insights are built from claims), and stops claim extraction on ingest — the topic stage still runs from the same source text. Claim and insight pages you already made aren't deleted; they are hidden from lists and graphs while the extension is off and come back when you turn it on. Chat still searches the hidden pages.
 
 ![A topic page opened from the Topics list in the sample notes. Each sentence ends with a link to the note it came from.](/screenshots/topic-page.png)
 
@@ -84,7 +84,7 @@ The sidebar's **Knowledge** tab lists **Topics**, **Q&A**, **Claims**, and **Ins
 
 Claims also show an evidence status: **?candidate** (used in only 1 note) or **✓verified** (used in 2+ notes). A claim that gets corroborated by a second independent note is promoted automatically, and its page shows a **Corroborated** badge.
 
-![Knowledge list view showing claims with Type, Sources, Derived, Incoming, and Source check columns](/screenshots/knowledge-list.png)
+![Knowledge list view showing claims with Type, Created from this, Source check, Modified and Reactions columns](/screenshots/knowledge-list.png)
 
 ## Reactions <Badge type="tip" text="Added in v0.175.0 (2026-11-30)" /> {#reactions}
 

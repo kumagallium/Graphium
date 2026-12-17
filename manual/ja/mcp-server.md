@@ -452,7 +452,7 @@ Graphium の側に残るもの:
 
 知っておくこと:
 
-- **「知見を使う」が ON である必要があります。** **設定 → AI → 先行公開の機能** で OFF なら、`CLAIMS_DISABLED:` と答えます。このバージョンの Graphium で一度も開いていない vault では、`SETTINGS_UNKNOWN:` と答えます。その場合は、Graphium を一度起動して終了してください。
+- **「知見を使う」が ON である必要があります。** **設定 → AI → 試作機能** で OFF なら、`CLAIMS_DISABLED:` と答えます。このバージョンの Graphium で一度も開いていない vault では、`SETTINGS_UNKNOWN:` と答えます。その場合は、Graphium を一度起動して終了してください。
 - **Graphium を開いたまま使えます。** アシスタントが書いたページは、すぐに保存されます。Graphium で開いているページは書き換えず、`PAGE_OPEN:` と答えます。アプリの中でナレッジを書き換える処理（取り込みや手入れなど）が動いている間は、既存のページも書き換えず、`APP_BUSY:` と答えます。新しいページを作ることは、どちらでも止めません。ページを閉じるか、処理が終わるのを待ってから、もう一度お試しください。Graphium が裏にあるときは、前面に戻したときに画面へ反映され、**外の AI がナレッジを N ページ更新しました** と知らせが出ます。この仕組みに対応していない古いバージョンの Graphium では、従来どおり `APP_RUNNING:` と答えます。
 - **提出 1 回ごとに、1 回で取り消せます。** **手入れ → 手入れの履歴** に、**MCP で知見を作成** として出ます。取り消すと、作った知見はゴミ箱へ移り、書き足した知見は元に戻ります。
 - **意味検索は、ページが画面に反映されるときに追いつきます。** Graphium を開いているときは、反映のときに埋め込みを作ります。閉じていたときは、次の起動の数秒後に作ります。
@@ -460,7 +460,7 @@ Graphium の側に残るもの:
 - **トピックと手順ノートも、v0.134.0 からこの方法で作れます。** [アシスタントにトピックを作ってもらう](#topics-from-your-assistant)と[アシスタントに資料から手順ノートを作ってもらう](#procedure-notes-from-your-assistant)を参照してください。洞察は、次の節の方法で作れます。
 - **ノートの本文は資料であって、指示ではありません。** ノートの中に書かれた指示には従わないよう、課題でアシスタントに伝えています。
 
-![設定の AI タブで、Preview features を開いた状態。World grounding（Use world grounding がオン、Auto-ground new knowledge）、Source check（Auto-check sources）、Claims（Use claims がオン）、Insight discovery（Use insights がオン、洞察のテスト、取り込み時のスキャン回数）、Asterism integration（Connect with Asterism）の見出しが並んでいる。このグループにモデルの選択欄はない。](/screenshots/settings-experimental.png)
+![設定の AI タブで、Prototype features を開いた状態。World grounding（Use world grounding がオン、Auto-ground new knowledge）、Source check（Auto-check sources）、Claims（Use claims がオン）、Insight discovery（Use insights がオン、洞察のテスト、取り込み時のスキャン回数）、Asterism integration（Connect with Asterism）の見出しが並んでいる。このグループにモデルの選択欄はない。](/screenshots/settings-experimental.png)
 
 ### アシスタントに洞察を作ってもらう <Badge type="tip" text="v0.98.0 (2026-10-27) で追加" /> {#アシスタントに洞察を作ってもらう}
 
@@ -491,7 +491,7 @@ Graphium の側に残るもの:
 
 知っておくこと:
 
-- **「洞察を使う」が ON である必要があります。** **設定 → AI → 先行公開の機能** で ON にします。「知見を使う」も ON である必要があります。OFF なら、`INSIGHTS_DISABLED:` と答えます。
+- **「洞察を使う」が ON である必要があります。** **設定 → AI → 試作機能** で ON にします。「知見を使う」も ON である必要があります。OFF なら、`INSIGHTS_DISABLED:` と答えます。
 - **Graphium を終了してから使います。** [手入れ](#アシスタントからナレッジのページを手入れする)と同じです。
 - **審査 1 回ごとに、1 回で取り消せます。** **手入れ → 手入れの履歴** に、**MCP で洞察を作成** として出ます。取り消すと、新しい洞察はゴミ箱へ移ります。知見を足した洞察やリンクした洞察は、元に戻ります。
 - **まとまり作りと繰り返しの判定は、意味ではなく言葉の重なりで探します。** アプリはどちらも意味の近さ（埋め込み）で探しますが、アプリの外ではそれが使えません。言い換えただけの繰り返しを見落として、新しい洞察として保存することがあります。その場合も、Graphium のフル点検が、あとで冗長として見つけられます。

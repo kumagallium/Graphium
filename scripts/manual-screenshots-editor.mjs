@@ -858,7 +858,7 @@ figures["chat-answer"] = async () => {
   await fetch(`${API}/notes/${id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(doc) });
   try {
     // 応答の操作列が増えて 800px では末尾が切れるので少し縦に伸ばす
-    const { ctx, page } = await openApp(`#note/${id}`, { viewport: { width: 1280, height: 900 }, models: SAMPLE_MODELS, settings: { features: { claims: true, insights: true } } });
+    const { ctx, page } = await openApp(`#note/${id}`, { viewport: { width: 1280, height: 900 }, models: SAMPLE_MODELS, settings: { claimsOptInV1: true, features: { claims: true, insights: true } } });
     await page.waitForTimeout(2500);
     await page.mouse.click(1970 * 0.64, 108 * 0.64); // 右レールの先頭（Chat）
     await page.waitForTimeout(1500);
