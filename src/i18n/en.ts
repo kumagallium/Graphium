@@ -1755,6 +1755,7 @@ export const en: Record<string, string> = {
   "settings.mcp.connect.deprecated": "Marked as deprecated by its publisher",
   "settings.mcp.connect.publisher": "Published by {publisher}",
   "settings.mcp.connect.about": "About this server",
+  "settings.mcp.connect.notOnThisDevice": "Not available on this device (runs on a computer)",
   "settings.mcp.connect.needsLocal": "Needs settings you fill in (use Advanced setup)",
   "settings.mcp.connect.localBadge": "Runs on this computer ({kind})",
   "settings.mcp.connect.localBadgeServer": "Runs on the server that runs Graphium ({kind})",

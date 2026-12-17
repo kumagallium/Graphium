@@ -8,6 +8,7 @@
 //
 // 見た目だけの部品。検索・接続テストの状態は props で受けて描くだけ。
 
+import { ApiKeyInput } from "../ApiKeyInput";
 import { AlertCircle, ChevronLeft, ExternalLink, Loader2, Search } from "lucide-react";
 import { Input } from "@ui/form-field";
 import { useT } from "../../../i18n";
@@ -147,7 +148,7 @@ export function McpPickView({
                     {r.deprecated && (
                       <p className="mt-0.5 text-xs text-muted-foreground">{t("settings.mcp.connect.deprecated")}</p>
                     )}
-                    {r.kind === "local" && (
+                    {r.kind === "local" && !__GRAPHIUM_IN_PROCESS_CORE__ && (
                       <p className="mt-0.5 text-xs text-muted-foreground">
                         {t(isTauri() ? "settings.mcp.connect.localBadge" : "settings.mcp.connect.localBadgeServer", { kind: r.option.registryType === "npm" ? "npm" : "PyPI" })}
                       </p>
@@ -158,7 +159,12 @@ export function McpPickView({
                       </button>
                     )}
                   </div>
-                  {r.kind === "remote" || r.kind === "local" ? (
+                  {__GRAPHIUM_IN_PROCESS_CORE__ && (r.kind === "local" || r.kind === "needs-local") ? (
+                    // iPad ではプログラムを起動できないので、選ばせない
+                    <span className="max-w-[9rem] shrink-0 text-right text-xs text-muted-foreground">
+                      {t("settings.mcp.connect.notOnThisDevice")}
+                    </span>
+                  ) : r.kind === "remote" || r.kind === "local" ? (
                     added(r.option.serverName) ? (
                       <span className="shrink-0 text-xs text-muted-foreground">{t("settings.mcp.added")}</span>
                     ) : (
@@ -262,14 +268,25 @@ export function McpKeyView({
             <label className="mb-1 block text-xs text-muted-foreground" htmlFor={`mcp-connect-${f.header}`}>
               {fieldLabel(f, t)}
             </label>
-            <Input
-              id={`mcp-connect-${f.header}`}
-              type={f.secret ? "password" : "text"}
-              autoComplete="off"
-              value={values[f.header] ?? ""}
-              onChange={(e) => onValueChange(f.header, e.target.value)}
-              placeholder={f.placeholder === undefined ? undefined : clip(f.placeholder, 80)}
-            />
+            {__GRAPHIUM_IN_PROCESS_CORE__ && f.secret ? (
+              <ApiKeyInput
+                value={values[f.header] ?? ""}
+                onChange={(v) => onValueChange(f.header, v)}
+                provider="mcp"
+                apiBase={option.url}
+                header={f.bearer ? undefined : f.header}
+                sse={option.transport === "sse"}
+              />
+            ) : (
+              <Input
+                id={`mcp-connect-${f.header}`}
+                type={f.secret ? "password" : "text"}
+                autoComplete="off"
+                value={values[f.header] ?? ""}
+                onChange={(e) => onValueChange(f.header, e.target.value)}
+                placeholder={f.placeholder === undefined ? undefined : clip(f.placeholder, 80)}
+              />
+            )}
             {f.description && <p className="mt-1 text-xs text-muted-foreground">{clip(f.description, 400)}</p>}
           </div>
         ))

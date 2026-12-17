@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // Reader 本文画像の URL 変換テスト
 //
 // サーバー（url-reader.ts の sanitizeReaderHtml）は本文の <img src> と
@@ -9,8 +10,8 @@
 //
 // この 2 つは互いの逆関数なので、往復が壊れないことをここで固定する。
 
-import { describe, it, expect } from "vitest";
-import { resolveProxiedImageSrc, unwrapProxiedImageUrl } from "./reader-image-src";
+import { describe, it, expect, vi } from "vitest";
+import { deferProxiedImageSrc, deferredImageUrl, loadDeferredImages, resolveProxiedImageSrc, unwrapProxiedImageUrl } from "./reader-image-src";
 
 const REMOTE = "https://cdn.example.com/photo.jpg?w=800&h=600";
 const ROOT_RELATIVE = `/api/url/image-proxy?url=${encodeURIComponent(REMOTE)}`;
@@ -102,5 +103,47 @@ describe("unwrapProxiedImageUrl", () => {
     );
     const src = /src="([^"]+)"/.exec(resolved)?.[1] ?? "";
     expect(unwrapProxiedImageUrl(src)).toBe(REMOTE);
+  });
+});
+
+describe("画像を後から入れる（バックエンドが同じプロセスにあるとき）", () => {
+  const html = `<p>x</p><img alt="a" src="${ROOT_RELATIVE}"><svg><image href="${ROOT_RELATIVE}"></image></svg>`;
+
+  it("ブラウザに読ませず控えに移し、取れたら入れ、元の URL へ戻せる", async () => {
+    const root = document.createElement("div");
+    root.innerHTML = deferProxiedImageSrc(html);
+    const img = root.querySelector("img")!;
+    expect(img.getAttribute("src")).toBeNull();
+    const create = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:x");
+    const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    const stop = loadDeferredImages(root, (async () => new Response("x")) as typeof fetch);
+    await vi.waitFor(() => expect(root.querySelector("image")!.getAttribute("href")).toBe("blob:x"));
+    expect(img.getAttribute("src")).toBe("blob:x");
+    expect(unwrapProxiedImageUrl(deferredImageUrl(img)!)).toBe(REMOTE);
+    stop();
+    expect(revoke).toHaveBeenCalledTimes(2);
+    create.mockRestore();
+    revoke.mockRestore();
+  });
+
+  it("記事が仕込んだ控えの属性は、image-proxy 宛て以外を読まない", async () => {
+    const root = document.createElement("div");
+    root.innerHTML = deferProxiedImageSrc(
+      `<img data-graphium-src="https://tracker.example/p.gif"><img data-graphium-src="/api/models"><image data-graphium-href="/api/usage"></image>${html}`,
+    );
+    const calls: string[] = [];
+    loadDeferredImages(root, (async (u: string) => (calls.push(u), new Response("", { status: 415 }))) as unknown as typeof fetch);
+    await vi.waitFor(() => expect(calls.length).toBeGreaterThanOrEqual(2));
+    expect(new Set(calls)).toEqual(new Set([ROOT_RELATIVE]));
+    expect(deferredImageUrl(root.querySelector("img")!)).toBeUndefined();
+  });
+
+  it("取れなかった画像は空のまま、ほかは続ける", async () => {
+    const root = document.createElement("div");
+    root.innerHTML = deferProxiedImageSrc(html);
+    const calls: string[] = [];
+    loadDeferredImages(root, (async (u: string) => (calls.push(u), new Response("", { status: 415 }))) as unknown as typeof fetch);
+    await vi.waitFor(() => expect(calls).toHaveLength(2));
+    expect(root.querySelector("img")!.getAttribute("src")).toBeNull();
   });
 });

@@ -174,6 +174,9 @@ const DEFAULT_API_BASE: Record<string, string> = {
   groq: "https://api.groq.com/openai/v1",
 };
 
+// モデル一覧の取得に使う fetch（WebView の中で動くときは土台のものを通す）
+const modelListFetch: typeof globalThis.fetch = (input, init) => (host.net.fetch ?? globalThis.fetch)(input, init);
+
 type ModelFetcher = (apiBase: string, apiKey: string) => Promise<string[]>;
 
 const PROVIDER_FETCHER: Record<string, ModelFetcher> = {
@@ -187,7 +190,7 @@ async function fetchOpenAIModels(
   apiKey: string,
 ): Promise<string[]> {
   const url = `${apiBase.replace(/\/$/, "")}/models`;
-  const res = await fetch(url, {
+  const res = await modelListFetch(url, {
     headers: { Authorization: `Bearer ${apiKey}` },
   });
   if (!res.ok) throw await formatApiError(res);
@@ -207,7 +210,7 @@ async function fetchAnthropicModels(
 
   // eslint-disable-next-line no-constant-condition
   while (true) {
-    const res = await fetch(`${url}?${params}`, {
+    const res = await modelListFetch(`${url}?${params}`, {
       headers: {
         "x-api-key": apiKey,
         "anthropic-version": "2023-06-01",
@@ -236,7 +239,7 @@ async function fetchGoogleModels(
 
   // eslint-disable-next-line no-constant-condition
   while (true) {
-    const res = await fetch(`${url}?${params}`);
+    const res = await modelListFetch(`${url}?${params}`);
     if (!res.ok) throw await formatApiError(res);
     const data = (await res.json()) as {
       models?: {

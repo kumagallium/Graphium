@@ -27,6 +27,8 @@ import { ChevronLeft,
 import { Modal, ModalHeader, ModalBody, ModalFooter } from "@ui/modal";
 import { Button } from "@ui/button";
 import { Input } from "@ui/form-field";
+import { ApiKeyInput } from "./ApiKeyInput";
+import { secureMcpEntries, secureMcpEntry } from "./secure-mcp-entry";
 import { loadSettings, saveSettings, saveMcpServers, type Settings, type CustomLabels, type ExperimentalSettings, type FeatureFlags, getLLMModels, addLLMModel, removeLLMModel, type LLMModelConfig, type LatinFont, type JpFont, type ColorMode, LATIN_FONTS, JP_FONTS, COLOR_MODES, ATOMIZE_INGEST_BUDGET_MAX, applyFontMode, applyColorMode, type McpServerEntry, type McpStdioServer, type McpTransport, type SavedRegistry, type AsterismSettings, ASTERISM_RECOMMENDED, fillAsterismRecommendedIfEmpty, detectMcpTransport, parseMcpServersJson, inheritApprovalFields, keepFormlessStdioFields, uniqueMcpName, toMcpServersJson, getEmbeddingModel, followModelRename, followModelDeletion, mapModelNameSettings, isMissingModelName, isUnsupportedEmbeddingModelName, DUPLICATE_MODEL_NAME_ERROR } from "./store";
 import { isDuplicateModelName } from "../../lib/model-name-rules";
 import { embeddingStore } from "../../lib/embedding-store";
@@ -328,6 +330,8 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
   // 追加は「何をつなぎますか？」（McpConnectFlow）から始める。true で今の JSON・手入力・レジストリのフォーム
   const [mcpAdvanced, setMcpAdvanced] = useState(false);
   const [mcpJson, setMcpJson] = useState("");
+  // 接続先の登録（OS のシート）で断られた理由。iPadだけ
+  const [mcpSecureError, setMcpSecureError] = useState("");
   const [mcpJsonError, setMcpJsonError] = useState<"" | "invalid-json" | "no-servers">("");
   // 登録済みサーバーごとの接続テスト結果。id → 進行中 / 成功（ツール数）/ 失敗（理由）
   type McpTestState = "testing" | { ok: true; count: number } | { ok: false; message: string };
@@ -337,7 +341,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
   // 「Asterism と連携する」preset の進み具合（候補を順に握手している間は押せない）
   const [asterismPreset, setAsterismPreset] = useState<"idle" | "probing" | "notFound">("idle");
   // 追加/編集フォーム: 供給源の種別（stdio = ローカル spawn / remote = HTTP）
-  const [mcpType, setMcpType] = useState<"stdio" | "remote">("stdio");
+  const [mcpType, setMcpType] = useState<"stdio" | "remote">(__GRAPHIUM_IN_PROCESS_CORE__ ? "remote" : "stdio");
   const [mcpEditingId, setMcpEditingId] = useState<string | null>(null); // null = 新規追加
   const [mcpName, setMcpName] = useState("");
   // stdio 用フィールド
@@ -798,7 +802,8 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     setMcpAdvanced(false);
     setMcpJson("");
     setMcpJsonError("");
-    setMcpType("stdio");
+    setMcpSecureError("");
+    setMcpType(__GRAPHIUM_IN_PROCESS_CORE__ ? "remote" : "stdio");
     setMcpEditingId(null);
     setMcpName("");
     setMcpCommand("");
@@ -1653,7 +1658,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     setMcpAdvanced(false);
     setMcpJson("");
     setMcpJsonError("");
-    setMcpType("stdio");
+    setMcpType(__GRAPHIUM_IN_PROCESS_CORE__ ? "remote" : "stdio");
     setMcpEditingId(null);
     setMcpName("");
     setMcpCommand("");
@@ -1684,7 +1689,8 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
   // 編集中なら 1 件目で対象を置き換える（内部 id と enabled は引き継ぐので、
   // 名前を変えても一覧の位置とトグル状態は保たれる）。2 件目以降は追加扱い。
   const handleImportMcpJson = useCallback(async () => {
-    const { servers, error } = parseMcpServersJson(mcpJson);
+    const { servers: parsed, error } = parseMcpServersJson(mcpJson);
+    let servers = parsed;
     if (error) {
       setMcpJsonError(error);
       return;
@@ -1700,6 +1706,18 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
       if (needsStdioConfirm(old, s)) needConfirm.push(s);
     });
     if (!(await confirmStdioCommands(needConfirm))) return;
+    if (__GRAPHIUM_IN_PROCESS_CORE__) {
+      try {
+        // プログラムを起動する型は、この端末では動かない
+        if (servers.some((s) => s.type === "stdio")) throw new Error(t("settings.mcp.connect.notOnThisDevice"));
+        const secured = await secureMcpEntries(servers);
+        if (!secured) return;
+        servers = secured;
+      } catch (e) {
+        setMcpSecureError(e instanceof Error ? e.message : String(e));
+        return;
+      }
+    }
     if (mcpEditingId) {
       const [first, ...rest] = servers;
       setMcpServers((prev) =>
@@ -1728,7 +1746,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
       upsertMcpServers(servers);
     }
     resetMcpForm();
-  }, [mcpJson, mcpEditingId, mcpServers, upsertMcpServers, resetMcpForm]);
+  }, [mcpJson, mcpEditingId, mcpServers, upsertMcpServers, resetMcpForm, t]);
 
   /**
    * 1 サーバーに実際に接続してツール一覧が取れるかを確かめる。
@@ -1909,11 +1927,22 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     if (previewWithCwd && needsStdioConfirm(oldEntry, previewWithCwd)) {
       if (!(await confirmStdioCommands([previewWithCwd]))) return;
     }
+    let secured: McpServerEntry | null = null;
+    if (__GRAPHIUM_IN_PROCESS_CORE__ && preview) {
+      const oldHeaders = preview.type === "remote" && oldEntry?.type === "remote" ? oldEntry.headers : undefined;
+      try {
+        secured = await secureMcpEntry(oldHeaders ? { ...preview, headers: oldHeaders } as McpServerEntry : preview);
+      } catch (e) {
+        setMcpSecureError(e instanceof Error ? e.message : String(e));
+        return;
+      }
+      if (!secured) return;
+    }
     if (mcpEditingId) {
       // 編集: 既存の enabled を引き継いで同 id を置き換える
       setMcpServers((prev) => {
         const old = prev.find((s) => s.id === mcpEditingId);
-        const formBuilt = buildMcpEntryFromForm(mcpEditingId, old ? old.enabled : true);
+        const formBuilt = secured ? { ...secured, enabled: old ? old.enabled : true } : buildMcpEntryFromForm(mcpEditingId, old ? old.enabled : true);
         if (!formBuilt) return prev;
         // フォームに欄の無い作業フォルダ（cwd）は前の値を引き継ぐ
         const built = keepFormlessStdioFields(old, formBuilt);
@@ -1921,19 +1950,19 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
         const entry: McpServerEntry = {
           ...built,
           name: uniqueMcpName(prev.filter((o) => o.id !== mcpEditingId), built.name),
-          ...(built.type === "remote" && old?.type === "remote" && old.headers ? { headers: old.headers } : {}),
+          ...(!secured && built.type === "remote" && old?.type === "remote" && old.headers ? { headers: old.headers } : {}),
           ...inheritApprovalFields(old, built),
         };
         return prev.map((s) => (s.id === mcpEditingId ? entry : s));
       });
     } else {
-      const entry = buildMcpEntryFromForm(crypto.randomUUID(), true);
+      const entry = secured ? { ...secured, id: crypto.randomUUID() } : buildMcpEntryFromForm(crypto.randomUUID(), true);
       if (!entry) return;
       setMcpServers((prev) => [...prev, entry]);
     }
     resetMcpForm();
     setSaved(false);
-  }, [mcpEditingId, mcpServers, buildMcpEntryFromForm, resetMcpForm]);
+  }, [mcpEditingId, mcpServers, buildMcpEntryFromForm, resetMcpForm, t]);
 
   // 既存エントリを編集フォームに読み込む。
   // 登録は README からのコピペ（JSON）なので、編集も同じ JSON で行う。
@@ -2030,9 +2059,9 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
   }, [mcpBrowseUrl, mcpBrowseKey]);
 
   // 候補（レジストリのサーバー）を remote エントリとしてリストに追加する
-  const handleAddCandidate = useCallback((tool: ToolInfo) => {
+  const handleAddCandidate = useCallback(async (tool: ToolInfo) => {
     if (!tool.mcp_url) return;
-    const entry: McpServerEntry = {
+    const built: McpServerEntry = {
       type: "remote",
       id: crypto.randomUUID(),
       name: tool.display_name || tool.name,
@@ -2040,6 +2069,8 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
       transport: tool.transport ?? "sse",
       enabled: true,
     };
+    const entry = await secureMcpEntry(built).catch(() => null);
+    if (!entry || entry.type !== "remote") return;
     setMcpServers((prev) =>
       prev.some((s) => s.type === "remote" && s.url === entry.url) ? prev : [...prev, entry],
     );
@@ -2984,8 +3015,9 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                 {/* 未登録のあいだは、すぐ下に 1 問が出ているので「モデルを追加」は出さない（入口を 1 つにする） */}
                 {!showAddForm && models.length > 0 && (
                   <div className="flex items-center gap-2">
-                    {/* 研究室で 1 人がつないだ接続を、ファイルにしてほかの人へ渡す */}
-                    {exportGroups.length > 0 && !exportOpen && (
+                    {/* 研究室で 1 人がつないだ接続を、ファイルにしてほかの人へ渡す。
+                        鍵が画面の JS に載るので、鍵を画面に渡さない端末（iPad）では出さない */}
+                    {exportGroups.length > 0 && !exportOpen && !__GRAPHIUM_IN_PROCESS_CORE__ && (
                       <Button size="sm" variant="outline" className="h-7 bg-background" onClick={() => setExportOpen(true)}>
                         <Share2 size={14} /> {t("settings.connectionFile.export.button")}
                       </Button>
@@ -3003,7 +3035,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                 )}
               </div>
 
-              {exportOpen && !showAddForm && (
+              {exportOpen && !showAddForm && !__GRAPHIUM_IN_PROCESS_CORE__ && (
                 <div className={`mb-3 ${SETTINGS_BLOCK_BODY_CLASS}`}>
                   <ConnectionFileExport
                     groups={exportGroups}
@@ -3080,7 +3112,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                       </div>
                       <div>
                         <label className="text-xs font-medium text-foreground mb-2 block">{t("settings.models.editApiKey")}</label>
-                        <Input type="password" value={editApiKey} onChange={(e) => setEditApiKey(e.target.value)} placeholder={t("settings.models.editApiKeyPlaceholder")} className="font-mono text-sm" />
+                        <ApiKeyInput value={editApiKey} onChange={setEditApiKey} provider={m.provider} apiBase={editApiBase} placeholder={t("settings.models.editApiKeyPlaceholder")} />
                       </div>
                       <div>
                         <label className="text-xs font-medium text-foreground mb-2 block">
@@ -3357,12 +3389,12 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                     </div>
                     <div>
                       <label className="text-xs font-medium text-foreground mb-2 block">{t("settings.addModel.apiKeyOptional")}</label>
-                      <Input
-                        type="password"
+                      <ApiKeyInput
                         value={addApiKey}
-                        onChange={(e) => setAddApiKey(e.target.value)}
+                        onChange={setAddApiKey}
+                        provider={addProvider}
+                        apiBase={addApiBase}
                         placeholder="sk-..."
-                        className="font-mono text-sm"
                       />
                     </div>
 
@@ -3997,6 +4029,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                   />
                 ) : showMcpForm ? (
                   <div className={`space-y-2 ${SETTINGS_CARD_CLASS} p-3`}>
+                    {mcpSecureError && <p className="text-xs text-red-500">{mcpSecureError}</p>}
                     {/* 入力モード: JSON コピペ / 手動 / レジストリから選ぶ。
                         編集中はレジストリ（候補ブラウズ）を外し、JSON と手動だけにする。
                         登録が JSON コピペなのに編集だけフォーム、では貼った内容との
@@ -4004,6 +4037,8 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                     <div className="flex gap-1 rounded-md bg-muted p-0.5">
                       {(mcpEditingId
                         ? (["paste", "manual"] as const)
+                        // レジストリの鍵は画面の保存領域に入る作りなので、iPadでは出さない
+                        : __GRAPHIUM_IN_PROCESS_CORE__ ? (["paste", "manual"] as const)
                         : (["paste", "manual", "registry"] as const)
                       ).map((m) => (
                           <button
@@ -4136,7 +4171,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                     <>
                     {/* 供給源の種別: stdio（ローカル spawn）/ remote（HTTP） */}
                     <div className="flex gap-1 rounded-md bg-muted p-0.5">
-                      {(["stdio", "remote"] as const).map((ty) => (
+                      {(__GRAPHIUM_IN_PROCESS_CORE__ ? (["remote"] as const) : (["stdio", "remote"] as const)).map((ty) => (
                         <button
                           key={ty}
                           onClick={() => setMcpType(ty)}
@@ -4230,12 +4265,22 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                         </div>
                         <div>
                           <label className="text-xs text-muted-foreground mb-1 block">{t("settings.mcp.apiKey")}</label>
+                          {__GRAPHIUM_IN_PROCESS_CORE__ ? (
+                            <ApiKeyInput
+                              value={mcpApiKey}
+                              onChange={setMcpApiKey}
+                              provider="mcp"
+                              apiBase={mcpUrl}
+                              sse={mcpTransport === "sse"}
+                            />
+                          ) : (
                           <Input
                             type="password"
                             value={mcpApiKey}
                             onChange={(e) => setMcpApiKey(e.target.value)}
                             placeholder={t("settings.mcp.apiKeyPlaceholder")}
                           />
+                          )}
                         </div>
                       </>
                     )}

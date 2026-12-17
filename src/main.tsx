@@ -15,6 +15,7 @@ import { UiZoomOverlays } from "./features/ui-zoom";
 import { initUpdater } from "./lib/updater";
 import { isTauri } from "./lib/platform";
 import { installApiAuthFetch } from "./lib/api-auth-fetch";
+import { setInProcessBackend } from "./lib/in-process-backend";
 import { installExternalLinkHandler } from "./lib/external-link";
 import { createCloseRequestHandler, installPageExitFlush } from "./lib/flush-on-exit";
 import { flushMeetingRecordingOnExit } from "./features/meeting-recorder/flush-on-exit";
@@ -39,6 +40,14 @@ setOcrNativeEnabledReader(isOcrNativeEnabled);
 
 // セルフホストの合言葉（X-Graphium-Token）を API への fetch すべてに足す（描画前に包む）
 installApiAuthFetch();
+
+// iPad: 中核を画面の中で動かすビルドでは、sidecar の代わりにここで起こす
+if (__GRAPHIUM_IN_PROCESS_CORE__) {
+  const core = import("./in-process/start").then((m) => m.startInProcessCore());
+  core.catch((e) => console.error("[main] in-process core failed:", e));
+  // 置き場への登録は今すぐ行う（後の startSidecar がこれを見る）。先に来た要求は、起き終わるまで待つ
+  setInProcessBackend(async (request) => (await core).fetch(request));
+}
 
 if (isTauri()) {
   // 外部リンク（<a target="_blank"> / 出典 URL）を OS ブラウザで開けるようにする。
