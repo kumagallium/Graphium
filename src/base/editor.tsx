@@ -68,6 +68,7 @@ import {
   SyntaxHighlightingExtension,
 } from "@blocknote/core/extensions";
 import { sideMenuPlacementMiddleware } from "./side-menu-placement";
+import { fixedFloatingPlatform } from "./fixed-floating-platform";
 import { createGraphiumHighlighter } from "./shiki-bundle";
 import { suggestionMenuImeKeyAction } from "../lib/ime-enter";
 import { Component, FC, type CSSProperties, MutableRefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -802,10 +803,10 @@ const gatedMediaSpecs = Object.fromEntries(
 );
 
 // 本文の枠の外へ出す候補の一覧・ファイルパネルの共通設定。書式ツールバー（10001）と同じ層に置き、
-// 浮かせたピーク（100）の上に出す。import が要る middleware は使わず、位置の補正は既定のまま
+// 浮かせたピーク（100）の上に出す。位置の補正は既定のままで、見える範囲の測り方だけ platform で直す（fixed-floating-platform.ts）
 const FIXED_MENU_Z_INDEX = 10001;
 const FIXED_MENU_FLOATING_UI = {
-  useFloatingOptions: { strategy: "fixed" as const },
+  useFloatingOptions: { strategy: "fixed" as const, platform: fixedFloatingPlatform },
   elementProps: { style: { zIndex: FIXED_MENU_Z_INDEX } },
 };
 
@@ -1468,7 +1469,7 @@ function SandboxEditorInner({
           上付き・下付きを足したツールバーを出す（メインエディタと同じボタンが並ぶように）。 */}
       <FormattingToolbarController
         formattingToolbar={formattingToolbar ?? DefaultFormattingToolbar}
-        floatingUIOptions={{ useFloatingOptions: { strategy: "fixed" } }}
+        floatingUIOptions={{ useFloatingOptions: { strategy: "fixed", platform: fixedFloatingPlatform } }}
       />
       {/* 候補の一覧・ファイルパネルは本文の枠（overflow）の外へ出られるよう fixed で置き、
           z-index はピーク（100）より上にする。位置の補正は BlockNote 既定のまま */}
@@ -1498,7 +1499,7 @@ function SandboxEditorInner({
       />
       <FilePanelController
         floatingUIOptions={{
-          useFloatingOptions: { strategy: "fixed" },
+          useFloatingOptions: { strategy: "fixed", platform: fixedFloatingPlatform },
           elementProps: { style: { zIndex: FIXED_MENU_Z_INDEX } },
         }}
       />
