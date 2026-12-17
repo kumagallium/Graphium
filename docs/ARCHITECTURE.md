@@ -2411,8 +2411,16 @@ from that `sourceText`. `features.claims` off also forces
 `features.insights` off (Insights are built from Claims), gating the
 Atomizer's ingest-time budget and the maintenance "Discover Insights
 (Upkeep view) action. Existing Claim/Insight pages are never deleted by this
-setting; they stay readable, searchable, and (if any exist) visible in the
-sidebar even while the extension is off.
+setting, but they are hidden wherever pages are listed: the sidebar, the
+global, note and material graphs, the `@` menus, the cite slash items, Cmd-K
+results, and Upkeep (checks, source-check targets, regeneration). The single
+source for this is `hiddenKnowledgeKinds()` in `src/features/settings/store.ts`.
+Opening a page directly (a link or a chat citation), chat retrieval, the MCP
+read tools, usage lists of a material, and exports still see them. Since
+2026-12-17 both flags are off by default for existing users too: settings saved
+without the `claimsOptInV1` marker are read as off once, because earlier versions
+stored the old default `true` and it cannot be told apart from a user's choice.
+People who had pages hidden this way see one notice with a link to Settings.
 
 **Notes and materials are ingested one source at a time, in two lanes.**
 The note queue (`processIngestQueue` in `note-app.tsx`) runs Claim extraction

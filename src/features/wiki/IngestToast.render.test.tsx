@@ -114,6 +114,18 @@ describe("IngestToast（終わったあと自動で閉じるか）", () => {
     }
   });
 
+  it("keepOpen の案内は自動では閉じない", () => {
+    vi.useFakeTimers();
+    try {
+      const onDismiss = vi.fn();
+      renderToast(<IngestToast state={{ items: [{ id: "a", status: "success", noteTitle: "案内", keepOpen: true }] }} onDismiss={onDismiss} />);
+      vi.advanceTimersByTime(60_000);
+      expect(onDismiss).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("失敗した項目があれば自動では閉じない", () => {
     vi.useFakeTimers();
     try {

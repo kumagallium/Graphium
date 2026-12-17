@@ -7,7 +7,7 @@
 // 出続け、使うたびに失敗する。
 
 import { beforeEach, describe, expect, it } from "vitest";
-import { applyColorMode, getLLMModels, addLLMModel, loadSettings, normalizeAsterismSettings, fillAsterismRecommendedIfEmpty, DEFAULT_CLAIM_BASE_IRI, ASTERISM_RECOMMENDED, isAtomLayerEnabled, isClaimsEnabled, isStandardTierEnabled, isPreciseTierEnabled, isAgenticSearchEnabled, isWorldGroundingEnabled, isAutoFullCheckEnabled, isAsterismEnabled, getMeetingSettings, setMeetingSettings, getMeetingAiModelName, isAutoGroundingEnabled, getStandardModelName, getPreciseModelName, getTranslateModelName, getProcedureModelName, isTranslateEnabled, isProcedureExtractionEnabled, migrateModelTiers, followModelRename, followModelDeletion, mapModelNameSettings, isMissingModelName, isUnsupportedEmbeddingModelName, MODEL_NAME_SETTING_KEYS, DUPLICATE_MODEL_NAME_ERROR, getDefaultLLMModel, getChatSynthesisLLMModel, getAgenticSearchLLMModel, getAgenticSearchModelName, getChatSynthesisModelName, getPreciseLLMModel, getStandardLLMModel, getEmbeddingLLMModel, getGroundingLLMModel, type LLMModelConfig } from "./store";
+import { applyColorMode, getLLMModels, addLLMModel, loadSettings, saveSettings, saveMcpServers, hiddenKnowledgeKinds, claimsTurnedOffByDefaultChange, normalizeAsterismSettings, fillAsterismRecommendedIfEmpty, DEFAULT_CLAIM_BASE_IRI, ASTERISM_RECOMMENDED, isAtomLayerEnabled, isClaimsEnabled, isStandardTierEnabled, isPreciseTierEnabled, isAgenticSearchEnabled, isWorldGroundingEnabled, isAutoFullCheckEnabled, isAsterismEnabled, getMeetingSettings, setMeetingSettings, getMeetingAiModelName, isAutoGroundingEnabled, getStandardModelName, getPreciseModelName, getTranslateModelName, getProcedureModelName, isTranslateEnabled, isProcedureExtractionEnabled, migrateModelTiers, followModelRename, followModelDeletion, mapModelNameSettings, isMissingModelName, isUnsupportedEmbeddingModelName, MODEL_NAME_SETTING_KEYS, DUPLICATE_MODEL_NAME_ERROR, getDefaultLLMModel, getChatSynthesisLLMModel, getAgenticSearchLLMModel, getAgenticSearchModelName, getChatSynthesisModelName, getPreciseLLMModel, getStandardLLMModel, getEmbeddingLLMModel, getGroundingLLMModel, type LLMModelConfig } from "./store";
 
 const LLM_MODELS_KEY = "graphium-llm-models";
 
@@ -95,7 +95,7 @@ describe("colorMode — 読みやすさ（色）設定", () => {
   });
 });
 
-describe("features — AI 機能の表示切り替え（初回起動は OFF、既存ユーザーは ON）", () => {
+describe("features — AI 機能の表示切り替え（知見・洞察は既存ユーザーも既定 OFF、世界照合は既存ユーザーなら ON）", () => {
   beforeEach(() => {
     localStorage.clear();
   });
@@ -108,30 +108,67 @@ describe("features — AI 機能の表示切り替え（初回起動は OFF、�
     expect(isAutoFullCheckEnabled()).toBe(false);
   });
 
-  it("保存済み設定はあるが features キーが無い（この版より前から使っているユーザー）場合は autoFullCheck 以外 true になる", () => {
+  it("保存済み設定はあるが features キーが無い（この版より前から使っているユーザー）場合は世界照合だけ true になる", () => {
     localStorage.setItem("graphium-settings", JSON.stringify({ latinFont: "" }));
-    expect(loadSettings().features).toEqual({ claims: true, insights: true, worldGrounding: true, autoFullCheck: false, asterism: false, sourceSummaries: false });
-    expect(isClaimsEnabled()).toBe(true);
-    expect(isAtomLayerEnabled()).toBe(true);
+    expect(loadSettings().features).toEqual({ claims: false, insights: false, worldGrounding: true, autoFullCheck: false, asterism: false, sourceSummaries: false });
+    expect(isClaimsEnabled()).toBe(false);
+    expect(isAtomLayerEnabled()).toBe(false);
     expect(isWorldGroundingEnabled()).toBe(true);
     // autoFullCheck だけは既存ユーザーでもオプトイン（黙って AI 呼び出しを増やさない）
     expect(isAutoFullCheckEnabled()).toBe(false);
   });
 
-  it("features が無い（キーごと欠落）場合も既定 ON に倒れる", () => {
+  it("features が無い（キーごと欠落）場合も同じ既定に倒れる", () => {
     localStorage.setItem("graphium-settings", JSON.stringify({}));
-    expect(loadSettings().features).toEqual({ claims: true, insights: true, worldGrounding: true, autoFullCheck: false, asterism: false, sourceSummaries: false });
+    expect(loadSettings().features).toEqual({ claims: false, insights: false, worldGrounding: true, autoFullCheck: false, asterism: false, sourceSummaries: false });
+  });
+
+  it("目印の無い設定に残った claims / insights の true は OFF として読む（以前の既定が保存されただけかもしれない）", () => {
+    localStorage.setItem(
+      "graphium-settings",
+      JSON.stringify({ features: { claims: true, insights: true, worldGrounding: true } }),
+    );
+    expect(loadSettings().features).toMatchObject({ claims: false, insights: false, worldGrounding: true });
+    expect(claimsTurnedOffByDefaultChange()).toBe(true);
+    expect([...hiddenKnowledgeKinds()]).toEqual(["claim", "atom"]);
+  });
+
+  it("本人がオンにして保存した知見・洞察は、次の起動でもオンのまま", () => {
+    localStorage.setItem("graphium-settings", JSON.stringify({ features: { claims: true, insights: true } }));
+    const loaded = loadSettings();
+    saveSettings({ ...loaded, features: { ...loaded.features, claims: true, insights: true } });
+    expect(isClaimsEnabled()).toBe(true);
+    expect(isAtomLayerEnabled()).toBe(true);
+    expect(hiddenKnowledgeKinds().size).toBe(0);
+    expect(claimsTurnedOffByDefaultChange()).toBe(false);
+  });
+
+  it("MCP の登録だけを保存しても、目印は付かない（案内の前に印だけ付くのを防ぐ）", () => {
+    localStorage.setItem("graphium-settings", JSON.stringify({ features: { claims: true } }));
+    saveMcpServers([]);
+    expect(claimsTurnedOffByDefaultChange()).toBe(true);
+    expect(isClaimsEnabled()).toBe(false);
+  });
+
+  it("新しい人・以前から知見をオフにしていた人には、既定の変更の案内を出さない", () => {
+    expect(claimsTurnedOffByDefaultChange()).toBe(false);
+    localStorage.setItem("graphium-settings", JSON.stringify({ features: { claims: false } }));
+    expect(claimsTurnedOffByDefaultChange()).toBe(false);
+  });
+
+  it("洞察だけオフなら、隠すのは洞察だけ", () => {
+    expect([...hiddenKnowledgeKinds({ claims: true, insights: false })]).toEqual(["atom"]);
   });
 
   it("features があればその値に従う", () => {
     localStorage.setItem(
       "graphium-settings",
-      JSON.stringify({ features: { claims: true, insights: false, worldGrounding: false, autoFullCheck: false } }),
+      JSON.stringify({ claimsOptInV1: true, features: { claims: true, insights: false, worldGrounding: false, autoFullCheck: false } }),
     );
     expect(loadSettings().features).toEqual({ claims: true, insights: false, worldGrounding: false, autoFullCheck: false, asterism: false, sourceSummaries: false });
     localStorage.setItem(
       "graphium-settings",
-      JSON.stringify({ features: { claims: true, insights: true, worldGrounding: true, autoFullCheck: true } }),
+      JSON.stringify({ claimsOptInV1: true, features: { claims: true, insights: true, worldGrounding: true, autoFullCheck: true } }),
     );
     expect(loadSettings().features).toEqual({ claims: true, insights: true, worldGrounding: true, autoFullCheck: true, asterism: false, sourceSummaries: false });
   });
@@ -139,7 +176,7 @@ describe("features — AI 機能の表示切り替え（初回起動は OFF、�
   it("claims が OFF のときは insights の保存値に関わらず false に倒れる（洞察は知見から作るため）", () => {
     localStorage.setItem(
       "graphium-settings",
-      JSON.stringify({ features: { claims: false, insights: true, worldGrounding: true } }),
+      JSON.stringify({ claimsOptInV1: true, features: { claims: false, insights: true, worldGrounding: true } }),
     );
     expect(loadSettings().features).toEqual({ claims: false, insights: false, worldGrounding: true, autoFullCheck: false, asterism: false, sourceSummaries: false });
     expect(isClaimsEnabled()).toBe(false);
@@ -159,7 +196,7 @@ describe("features — AI 機能の表示切り替え（初回起動は OFF、�
   it("claims が ON なら insights は独立に決まる", () => {
     localStorage.setItem(
       "graphium-settings",
-      JSON.stringify({ features: { claims: true, insights: false, worldGrounding: true } }),
+      JSON.stringify({ claimsOptInV1: true, features: { claims: true, insights: false, worldGrounding: true } }),
     );
     expect(isClaimsEnabled()).toBe(true);
     expect(isAtomLayerEnabled()).toBe(false);
@@ -174,19 +211,19 @@ describe("features — AI 機能の表示切り替え（初回起動は OFF、�
     expect(isWorldGroundingEnabled()).toBe(true);
   });
 
-  it("壊れた値（boolean 以外）は既定 ON にフォールバックする", () => {
+  it("壊れた値（boolean 以外）は既定にフォールバックする", () => {
     localStorage.setItem(
       "graphium-settings",
-      JSON.stringify({ features: { insights: "yes", worldGrounding: null } }),
+      JSON.stringify({ claimsOptInV1: true, features: { claims: true, insights: "yes", worldGrounding: null } }),
     );
-    expect(isAtomLayerEnabled()).toBe(true);
+    expect(isAtomLayerEnabled()).toBe(false);
     expect(isWorldGroundingEnabled()).toBe(true);
   });
 
   it("旧 experimental.atomLayer は features.insights に影響しない（死んだフィールド）", () => {
     localStorage.setItem(
       "graphium-settings",
-      JSON.stringify({ experimental: { atomLayer: false, synthesis: false, autoGrounding: false } }),
+      JSON.stringify({ claimsOptInV1: true, features: { claims: true, insights: true }, experimental: { atomLayer: false, synthesis: false, autoGrounding: false } }),
     );
     expect(isAtomLayerEnabled()).toBe(true);
   });
@@ -800,7 +837,7 @@ describe("features.sourceSummaries — 資料の要約ページ（オプトイ�
 describe("段のスイッチ（標準・精密を使うか）", () => {
   beforeEach(() => localStorage.clear());
   const save = (v: Record<string, unknown>) =>
-    localStorage.setItem("graphium-settings", JSON.stringify({ modelTiersV1: true, features: { claims: true, insights: true }, ...v }));
+    localStorage.setItem("graphium-settings", JSON.stringify({ modelTiersV1: true, claimsOptInV1: true, features: { claims: true, insights: true }, ...v }));
 
   it("未保存（新規も既存も）はどちらもオン。機能は今までどおり", () => {
     save({});

@@ -270,11 +270,13 @@ export function buildKnowledgeAppPayload(
   if (!index) return null;
   syncLocale("ja");
   // standIns / standInByTitle（チャットの横のグラフ用の Map）は JSON に載らないので渡さない
-  const { nodes, edges } = buildGlobalGraph(index, readMediaIndexRaw(root), readClaimTopicMetas(index, root));
+  // 知見を使わない設定なら、アプリの全体グラフと同じく知見を点にしない（読めないときは見せる）
+  const flags = readFeatureFlags(root);
+  const hiddenKinds = flags.ok && !flags.flags.claims ? new Set(["claim"]) : null;
+  const { nodes, edges } = buildGlobalGraph(index, readMediaIndexRaw(root), readClaimTopicMetas(index, root), hiddenKinds);
   const data = { nodes, edges };
   const folder = normalizeFolderScope(options.folder);
   const scope = folder ? collectFolderScopeIds(allEntries(root), folder) : null;
-  const flags = readFeatureFlags(root);
   return {
     mode: "knowledge-app",
     data,

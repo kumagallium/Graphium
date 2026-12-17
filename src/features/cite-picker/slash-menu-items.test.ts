@@ -16,10 +16,21 @@ function index(notes: NoteIndexEntry[]): GraphiumIndex {
   return { version: 1, updatedAt: "2026-12-07T00:00:00.000Z", notes };
 }
 
+const NONE: ReadonlySet<string> = new Set();
+
 describe("citeKindsToShow", () => {
+  it("使わない設定の種別は、AI や既存ページがあっても出さない", () => {
+    const idx = index([
+      entry({ source: "ai", wikiKind: "claim" } as Partial<NoteIndexEntry>),
+      entry({ source: "ai", wikiKind: "atom" } as Partial<NoteIndexEntry>),
+    ]);
+    expect(citeKindsToShow(idx, true, new Set(["claim", "atom"]))).toEqual([]);
+    expect(citeKindsToShow(idx, false, new Set(["atom"]))).toEqual(["claims"]);
+  });
+
   it("AI が使えるなら引用先が無くても両方出す", () => {
-    expect(citeKindsToShow(index([]), true)).toEqual(["claims", "insights"]);
-    expect(citeKindsToShow(null, true)).toEqual(["claims", "insights"]);
+    expect(citeKindsToShow(index([]), true, NONE)).toEqual(["claims", "insights"]);
+    expect(citeKindsToShow(null, true, NONE)).toEqual(["claims", "insights"]);
   });
 
   it("AI 未登録で知見・洞察が無ければ出さない", () => {
@@ -29,7 +40,7 @@ describe("citeKindsToShow", () => {
 
   it("AI 未登録でも、引用できる既存ページがある種類だけは出す", () => {
     const idx = index([entry({ source: "ai", wikiKind: "claim" } as Partial<NoteIndexEntry>)]);
-    expect(citeKindsToShow(idx, false)).toEqual(["claims"]);
+    expect(citeKindsToShow(idx, false, NONE)).toEqual(["claims"]);
   });
 
   it("ゴミ箱・アーカイブのページは数えない", () => {
@@ -37,7 +48,7 @@ describe("citeKindsToShow", () => {
       entry({ source: "ai", wikiKind: "claim", deletedAt: "2026-12-01T00:00:00.000Z" } as Partial<NoteIndexEntry>),
       entry({ source: "ai", wikiKind: "atom", archivedAt: "2026-12-01T00:00:00.000Z" } as Partial<NoteIndexEntry>),
     ]);
-    expect(citeKindsToShow(idx, false)).toEqual([]);
+    expect(citeKindsToShow(idx, false, NONE)).toEqual([]);
   });
 });
 

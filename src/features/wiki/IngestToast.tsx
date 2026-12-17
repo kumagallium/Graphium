@@ -59,6 +59,8 @@ export type IngestToastItem = {
    * ような「案内・提案の行」はステージを持たないので、これで明示的に除外する
    */
   excludeFromCount?: boolean;
+  /** 利用者が × で閉じるまで残す（一度しか出さない案内が、読まれないまま消えないように） */
+  keepOpen?: boolean;
 };
 
 export type IngestToastState = {
@@ -211,8 +213,8 @@ export function IngestToast({ state, onDismiss, onStop }: Props) {
       setVisible(true);
       // 失敗した項目があるときは自動で閉じない。5 秒で消えると、書き直せなかったトピックなどの
       // 知らせが読まれないまま無くなる（閉じるのは利用者の × に任せる）
-      const hasError = items.some((i) => i.status === "error");
-      if (allDone && !hasError) {
+      const mustRead = items.some((i) => i.status === "error" || i.keepOpen);
+      if (allDone && !mustRead) {
         const timer = setTimeout(() => {
           setVisible(false);
           setTimeout(onDismiss, 300);

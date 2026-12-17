@@ -1,6 +1,7 @@
 // AI アシスタント サイドパネル
 // 右パネルの Chat タブに表示される継続対話 UI
 
+import { hiddenKnowledgeKinds } from "../settings/store";
 import { Children, Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Bot, BookPlus, BookMarked, Send, Square, Trash2, FileDown, FilePlus, List, Replace, AlertCircle, X, AtSign, Info, Lightbulb, Sparkles, Loader2, Check, Pencil, RotateCcw, GitFork, FileText, ClipboardList, Link as LinkIcon } from "lucide-react";
 import { GatedMarkdownImage } from "./gated-markdown-image";
@@ -213,8 +214,10 @@ export function AiAssistantPanel({
     if (mentionQuery === null || !noteIndex) return [];
     const q = mentionQuery.toLowerCase();
     const attached = new Set(attachedNotes.map((n) => n.id));
+    const hiddenKinds = hiddenKnowledgeKinds();
     return noteIndex.notes
       .filter((n) => !attached.has(n.noteId))
+      .filter((n) => !n.wikiKind || !hiddenKinds.has(n.wikiKind))
       .filter((n) => !q || n.title.toLowerCase().includes(q))
       .sort((a, b) => new Date(b.modifiedAt).getTime() - new Date(a.modifiedAt).getTime())
       .slice(0, 8)

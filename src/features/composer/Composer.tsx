@@ -37,6 +37,7 @@
 // compose / insert-prov / insert-media の実装は呼び出し側（note-app.tsx）の
 // composerSubmitRef に残しており、将来スラッシュメニューや別ショートカットから再利用できる。
 
+import { hiddenKnowledgeKinds } from "../settings/store";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Bot, History, Image as ImageIcon, LayoutGrid, Maximize2, Quote, Search, StickyNote } from "lucide-react";
@@ -241,7 +242,10 @@ export function Composer(props: ComposerProps) {
   }, [prompt, noteIndex, onNoteSelect, noteBodyHits]);
   const allKnowledgeHits = useMemo(() => {
     if (!noteIndex || !onNoteSelect) return [];
-    return searchNotes(prompt, noteIndex.notes, {
+    // 使わない設定の種別（知見・洞察）は結果に並べない
+    const hiddenKinds = hiddenKnowledgeKinds();
+    const pages = noteIndex.notes.filter((n) => !n.wikiKind || !hiddenKinds.has(n.wikiKind));
+    return searchNotes(prompt, pages, {
       limit: SEARCH_FETCH_LIMIT,
       bodyHits: wikiBodyHits,
       includeSources: ["ai"],

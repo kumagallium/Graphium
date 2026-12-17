@@ -3,6 +3,7 @@
 
 import { isDuplicateModelName } from "../../lib/model-name-rules";
 import { isDemoMode } from "../../lib/demo/demo-mode";
+import type { WikiKind } from "../../lib/document-types";
 import { curatedApprovalFreeToolsForUrl } from "./mcp-connect/catalog";
 
 const STORAGE_KEY = "graphium-settings";
@@ -395,14 +396,16 @@ export type ExperimentalSettings = {
 /**
  * AI 機能ごとの表示切り替え。
  * OFF は「無効化」ではなく「UI から隠す」— 作成済みのデータ（洞察 / 知見 / 照合結果）は
- * 消さず、再度 ON にすれば復帰する。賢いモデルを要求する機能のため、初回起動
- * （保存済み設定が無い状態）では既定 OFF で始める。一方、この版より前から
- * 使っているユーザー（保存済み設定はあるが features キーが無い）は既定 ON のまま
- * 維持する（loadSettings のマージで解決する）。
+ * 消さず、再度 ON にすれば復帰する。初回起動（保存済み設定が無い状態）では既定 OFF で始める。
+ * 知見・洞察は既存ユーザーも既定 OFF（2026-12-17 決定。件数が一番多いのに、検証で本文検索を
+ * 上回らなかったため）。目印 claimsOptInV1 の無い設定は一度だけ OFF として読み、そのあとに
+ * 本人が ON にした値は尊重する。世界照合は、features キーの無い既存ユーザーでは ON のまま。
  * - claims: 知見（Claims）層。トピック（Karpathy 方式・資料から直接作る）を既定の
  *           知識層とし、知見・洞察は Graphium 独自の拡張として ON/OFF できるように
  *           した（2026-09-17 決定）。OFF のとき、取り込みは知見の抽出（/api/wiki/ingest）
- *           を呼ばず、トピック段だけが資料本文から走る。
+ *           を呼ばず、トピック段だけが資料本文から走る。作成済みの知見も、左ナビ・一覧・
+ *           グラフ・引用メニュー・手入れから隠す（hiddenKnowledgeKinds）。チャットの検索は
+ *           今ある知見を引き続き読む。
  * - insights: 洞察（Atom）層。サイドバー・一覧・全体グラフから隠す。
  *             知見（claims）から作るため、claims が OFF のときは常に false に倒す
  *             （loadSettings のマージで解決する。UI 側もトグルを無効化して理由を出す）。
@@ -549,8 +552,11 @@ export type Settings = {
   /** Asterism 連携（受け口）。型の語彙は Graphium では持たず、利用者が Asterism の
    *  「ことば」で鋳造した語（slug / CURIE / 完全 IRI）をここに書く。既定は全て空 = 型を付けない。 */
   asterism: AsterismSettings;
-  /** AI 機能ごとの表示切り替え（既定 ON）。省略 = 旧バージョンの設定 JSON */
+  /** AI 機能ごとの表示切り替え。省略 = 旧バージョンの設定 JSON */
   features?: FeatureFlags;
+  /** 知見・洞察が「本人が選んだときだけ ON」になったあとに保存された設定か。
+   *  保存のたびに saveSettings が付ける。無い設定の claims / insights は OFF として読む */
+  claimsOptInV1?: boolean;
   /**
    * ノート取り込み時の洞察スキャン予算（= LLM 呼び出し回数の上限）。
    * 取り込みのたびに、知見全体からクラスタを最大この回数だけ選んで洞察を探す。
@@ -997,10 +1003,13 @@ function loadStoredSettings(): Settings {
       // ユーザー）は既定 true にする — typeof ガードなので undefined は true 側に倒れる
       // （autoUpdateCheck と同じパターン）。features があればその値に従う。
       // claims が OFF のときは insights を常に false に倒す（洞察は知見から作るため。
-      // 2026-09-17 決定）。claims 自体は他の 2 フラグと同じ既定ロジックに従う。
+      // 2026-09-17 決定）。claims / insights はこの規則から外れる: 目印 claimsOptInV1 の
+      // 無い設定では、true が残っていても OFF として読む。以前の版は既定の true を
+      // そのまま保存していて、本人が選んだ ON と見分けられないため（2026-12-17 決定）。
       features: (() => {
-        const claimsValue = typeof feat?.claims === "boolean" ? feat.claims : true;
-        const insightsValue = typeof feat?.insights === "boolean" ? feat.insights : true;
+        const claimsOptIn = (parsed as { claimsOptInV1?: unknown }).claimsOptInV1 === true;
+        const claimsValue = claimsOptIn && feat?.claims === true;
+        const insightsValue = claimsOptIn && feat?.insights === true;
         return {
           claims: claimsValue,
           insights: claimsValue ? insightsValue : false,
@@ -1064,7 +1073,8 @@ function loadStoredSettings(): Settings {
 
 /** localStorage に設定を保存する */
 export function saveSettings(settings: Settings): void {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+  // ここへ来る features は loadSettings を通った値か、設定画面で本人が選んだ値なので、目印を付ける
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...settings, claimsOptInV1: true }));
   // 設定の写し（MCP 向け feature-flags）など、保存を拾いたい側への通知
   if (typeof window !== "undefined") window.dispatchEvent(new Event(SETTINGS_SAVED_EVENT));
 }
@@ -1409,11 +1419,39 @@ export function isAgentConfigured(): boolean {
  * 2026-09-17 決定: トピック（Karpathy 方式）を既定の知識層とし、知見・洞察は
  * Graphium 独自の拡張として ON/OFF できるようにした。OFF のとき、取り込みは
  * 知見の抽出（/api/wiki/ingest）を呼ばず、トピック段だけが資料本文から走る。
- * 既存の知見・洞察ページ自体は消さず、閲覧・検索・一覧表示は引き続き可能。
- * 既定値の向きは loadSettings 側（初回起動は OFF、既存ユーザーは ON）にのみ持たせる。
+ * 既存の知見・洞察ページ自体は消さない。画面からは隠す（hiddenKnowledgeKinds）。
+ * 既定値の向きは loadSettings 側（どちらも OFF。2026-12-17）にのみ持たせる。
  */
 export function isClaimsEnabled(): boolean {
   return isStandardTierEnabled() && loadSettings().features?.claims === true;
+}
+
+/**
+ * 画面に並べないナレッジの種別（知見を使わない → claim、洞察を使わない → atom）。
+ * 一覧・件数・候補・グラフなど「並べて見せる」ところで使う。ページを直接開くこと、
+ * チャットの検索、保存・書き出しのデータには使わない（隠すだけで、消さない）。
+ */
+export function hiddenKnowledgeKinds(features: FeatureFlags | undefined = loadSettings().features): ReadonlySet<WikiKind> {
+  const hidden = new Set<WikiKind>();
+  if (features?.claims !== true) hidden.add("claim");
+  if (features?.claims !== true || features?.insights !== true) hidden.add("atom");
+  return hidden;
+}
+
+/**
+ * 保存済みの設定で知見を使っていたのに、既定の変更（2026-12-17）で今回からオフとして読まれたか。
+ * 一度だけ出す案内に使う。保存すると目印が付いて false になる
+ */
+export function claimsTurnedOffByDefaultChange(): boolean {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as { claimsOptInV1?: unknown; features?: { claims?: unknown } } | null;
+    // features が無い設定は、以前の版では既定でオンだった
+    return !!parsed && parsed.claimsOptInV1 !== true && parsed.features?.claims !== false;
+  } catch {
+    return false;
+  }
 }
 
 /** 標準の処理の段がオンか（未保存はオン）。オフのとき、ナレッジ化・トピックの整理を隠す（手順の抽出は isProcedureExtractionEnabled） */
@@ -1434,7 +1472,7 @@ export function isPreciseTierEnabled(): boolean {
  * experimental.atomLayer は死んだフィールドで、ここでは読まない。
  * 知見（features.claims）が OFF のときは常に false（loadSettings のマージで
  * 既に反映済みだが、直接読む箇所のための二重防御としてここでも明示する）。
- * 既定値の向きは loadSettings 側（初回起動は OFF、既存ユーザーは ON）にのみ持たせる。
+ * 既定値の向きは loadSettings 側（どちらも OFF。2026-12-17）にのみ持たせる。
  */
 export function isAtomLayerEnabled(): boolean {
   const settings = loadSettings();

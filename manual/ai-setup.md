@@ -249,7 +249,7 @@ Under each tier, a **Model guide** shows which kinds of model fit that job (good
 
 ![The light, standard and advanced tiers, each with its model guide](/screenshots/settings-model-guide.png)
 
-Below **Model assignment**, two more sections each have their own on/off switch — **Use world grounding** and **Use insights** — off the first time you use Graphium, on if you've used it before (turning either off just hides its buttons and results; nothing already saved is lost):
+Below **Model assignment**, two more sections each have their own on/off switch — **Use world grounding** and **Use insights** — both off the first time you use Graphium. World grounding stays on if you've used it before; insights are off by default for everyone (turning either off just hides its buttons and results; nothing already saved is lost):
 
 - **World grounding**: an **Auto-ground new knowledge** toggle (off by default), which world-checks newly created insights and claims in the background. See [World grounding](/ai-grounding) for how checks and the local knowledge base work.
 - **Insight discovery**: insights run on the **Advanced work model**; this section holds the **Insight test**, covered below. (World grounding has no model selector of its own: it always runs on the **Light work model**.)

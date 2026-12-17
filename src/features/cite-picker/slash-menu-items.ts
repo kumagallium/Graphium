@@ -9,6 +9,7 @@
 // PR3 の Citation block が乗ったら挿入形式を差し替える前提。MVP では
 // 選択されたノートのタイトルを青色テキストの paragraph として並べる。
 
+import { hiddenKnowledgeKinds } from "../settings/store";
 import { t } from "../../i18n";
 import type { SlashMenuItem } from "../../base/slash-menu-types";
 import { Lightbulb, Quote, type LucideIcon } from "lucide-react";
@@ -70,10 +71,13 @@ const ALL_CITE_KINDS: readonly CitePickerKind[] = ["claims", "insights"];
 export function citeKindsToShow(
   noteIndex: GraphiumIndex | null | undefined,
   aiEnabled: boolean,
+  hiddenKinds: ReadonlySet<string> = hiddenKnowledgeKinds(),
 ): CitePickerKind[] {
-  if (aiEnabled) return [...ALL_CITE_KINDS];
+  // 使わない設定の種別は、AI や既存ページの有無に関わらず出さない
+  const kinds = ALL_CITE_KINDS.filter((kind) => !hiddenKinds.has(KIND_TO_WIKI_KIND[kind]));
+  if (aiEnabled) return kinds;
   if (!noteIndex) return [];
-  return ALL_CITE_KINDS.filter((kind) =>
+  return kinds.filter((kind) =>
     noteIndex.notes.some(
       (n) =>
         n.source === "ai" &&

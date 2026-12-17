@@ -98,6 +98,7 @@ const enSidebar = [
         text: 'Knowledge',
         collapsed: true,
         items: [
+          { text: 'The value of claims and insights', link: '/evaluations/claims-and-insights-value' },
           { text: 'Observation conditions', link: '/evaluations/observation-conditions' },
           { text: 'Rule frames', link: '/evaluations/rule-frames' },
           { text: 'Gaps in the Full check', link: '/evaluations/lint-gap-coverage' },
@@ -244,6 +245,7 @@ const jaSidebar = [
         text: 'ナレッジ',
         collapsed: true,
         items: [
+          { text: '知見と洞察の値打ち', link: '/ja/evaluations/claims-and-insights-value' },
           { text: '観測の条件', link: '/ja/evaluations/observation-conditions' },
           { text: '規則の構造', link: '/ja/evaluations/rule-frames' },
           { text: 'フル点検の「穴」', link: '/ja/evaluations/lint-gap-coverage' },
