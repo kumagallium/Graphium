@@ -268,6 +268,18 @@ Open the note in Graphium and **AI revisions 1** appears at the top. Click it an
 - Revisions don't show in a note opened beside the list (the side peek); open the note itself. This works in the desktop app.
 - You always decide. Hidden text in a page or note can make an assistant propose changes you didn't ask for.
 
+#### Putting an image into a note {#images-in-a-revision}
+
+Ask "put this diagram (structure.png) under the overview heading", and the assistant first saves the file as a material (`add_material`), then proposes a revision that places it (`propose_note_revision`). Like any revision, the note doesn't change until you adopt it.
+
+- The diff shows an added **image** block with the file name and the caption. Adopting it puts the image at that spot, with the caption under it.
+- The assistant points at the material with a line holding only `![caption](material:<id>)`. Only materials already in Graphium can go in: an image from a web address is refused, and so are a missing material, a non-image file and an archived material. Up to 20 images per revision.
+- To swap an image for a new version, the assistant removes the old image block and inserts the new one.
+
+#### When a revision is older than the note {#stale-revisions}
+
+If the assistant sends two revisions of the same note and you adopt one, the other was made from the older note. The panel then says so. Where both revisions changed the same place, nothing is checked; in a table, rows and columns aren't added or removed automatically, so the table never ends up doubled. To use the other revision's table, check the table itself (the whole-table replacement). The safest way is to ask the assistant to read the note again and send a new revision.
+
 ### Keeping a tool's screen from your assistant in a note <Badge type="tip" text="Added in v0.220.1 (2026-12-14)" /> {#panels-from-your-assistant}
 
 When your assistant calls a tool on another MCP server (a molecule viewer, a diagram editor) and it shows a screen (an MCP App), ask "keep this screen in a note" and the screen goes into the note as a [custom block](/notes-and-editor#tool-panels).

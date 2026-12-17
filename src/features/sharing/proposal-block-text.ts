@@ -29,7 +29,10 @@ export function blockToReadableText(block: unknown): string {
   }
   // 上付き・下付きは差分エンジンの署名（平文）が比べないので、表示にもタグを出さない
   // （比べないものを表示だけするとノイズになる — 媒体の url と同じ扱い）
-  const text = blocksToMarkdown([solo], 0, { scripts: false }).trim();
+  let text = blocksToMarkdown([solo], 0, { scripts: false }).trim();
+  // 媒体は名前の 1 行（[image: 構成図.png]）だけになるので、画像の下の説明も添える（何の画像が入るか分かるように）
+  const caption = MEDIA_BLOCK_TYPES.has(b.type) && typeof b.props?.caption === "string" ? b.props.caption.trim() : "";
+  if (caption) text = text ? `${text}\n${caption}` : caption;
   // リンクは中身の文字しか出ないので、行き先を後ろに添える。文字だけ見せると、
   // 「公式資料」の行き先が別のサイトに変わっていても見分けられない（取り込む人が確かめられるように）
   const hrefs = collectLinkHrefs(b.content);
