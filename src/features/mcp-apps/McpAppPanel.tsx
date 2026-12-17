@@ -48,7 +48,6 @@ import {
   heightFromDrag,
   heightFromKey,
   PANEL_ALLOW,
-  sandboxSrc,
   unreportedPanelHeight,
 } from "./sandbox";
 import {
@@ -77,6 +76,7 @@ import {
   type FrameLostReason,
   type FrameWatch,
 } from "./frame-watch";
+import { frameReadyIsTrusted, needsFrameProof, useIsolatedFrameSrc } from "./isolated-frame";
 import { hostContextStyles, panelHtmlFor } from "../custom-blocks/base-style";
 import { htmlBlockOutputFrom, type HtmlBlockOutput } from "../custom-blocks/html-block";
 import { decideOpenLink, shouldRebuildFrame, withGraphiumTables, type GraphiumTable } from "../custom-blocks/html-tables";
@@ -94,7 +94,7 @@ type FramePlan =
   | { kind: "origin"; origin: string; nonce: string; proof: string };
 
 /** パネルを出せない理由（null は出せる） */
-export type PanelUnavailable = "unsupported-platform" | "omitted" | "resource-failed" | "unreachable" | "navigated";
+export type PanelUnavailable = "unsupported-platform" | "omitted" | "resource-failed" | "unreachable" | "frame-lost" | "navigated";
 
 type LoadState =
   | { status: "loading" }
@@ -128,6 +128,7 @@ export function McpAppPanelNotice({ reason, server }: { reason: PanelUnavailable
     reason === "unsupported-platform" ? t("mcpApp.unsupportedPlatform")
     : reason === "omitted" ? t("mcpApp.omitted")
     : reason === "unreachable" ? t("mcpApp.unreachable")
+    : reason === "frame-lost" ? t("mcpApp.frameLost")
     : reason === "navigated" ? t("mcpApp.navigated")
     : t("mcpApp.resourceFailed", { server });
   return (
@@ -373,7 +374,7 @@ export function McpAppPanel({
   // パネルがチャットに書こうとしている本文（文脈を添えた最終形）。最新の 1 件だけ。押すまで入力欄には入らない
   const [pendingCompose, setPendingCompose] = useState<string | null>(null);
   const initialReason: PanelUnavailable | null =
-    !canShowAppPanels() ? "unsupported-platform" : panel.resultOmitted ? "omitted" : null;
+    !canShowAppPanels(isHtml ? "html" : "mcp") ? "unsupported-platform" : panel.resultOmitted ? "omitted" : null;
   const [state, setState] = useState<LoadState>(
     initialReason ? { status: "unavailable", reason: initialReason } : { status: "loading" },
   );
@@ -441,6 +442,14 @@ export function McpAppPanel({
   }, [usesOrigin]);
   // 実際に使う枠の決まり方。カスタムブロック（自作の HTML）は、plan が何であっても必ず不透明（描画も橋もこれを通る）
   const framePlan = effectiveFramePlan(isHtml, plan);
+  // 不透明な枠の URL。切符で受け取る端末では、枠を作り直す（frameKey）たびに新しい切符をもらう
+  const frameSrc = useIsolatedFrameSrc(
+    state.status === "ready" ? state.resource.csp : undefined,
+    frameKey,
+    state.status === "ready" && framePlan.kind === "opaque" && !navigated,
+  );
+  // 切符の枠から ready が来なかったとき、新しい切符で 1 回だけやり直した印
+  const ticketRetriedRef = useRef(false);
   const planResourceRef = useRef<unknown>(null);
   // 枠が自分で別のページへ遷移したかの見張り（load の回数。生きている印の途切れは橋の effect が見る）
   const loadsRef = useRef(0);
@@ -911,6 +920,21 @@ export function McpAppPanel({
       setFrameKey((k) => k + 1);
     };
     if (originPlan) readyTimer = setTimeout(() => fallbackToOpaque("ready-timeout"), PANEL_READY_TIMEOUT_MS);
+    // 切符で出した枠: 証明が合うまで信用しない。届かなければ新しい切符で 1 回だけやり直す
+    const ticketed = !originPlan && needsFrameProof();
+    const giveUp = () => {
+      closed = true;
+      clearTimeout(readyTimer);
+      setState({ status: "unavailable", reason: "unreachable" });
+    };
+    if (ticketed) {
+      readyTimer = setTimeout(() => {
+        if (closed) return;
+        if (ticketRetriedRef.current) return giveUp();
+        ticketRetriedRef.current = true;
+        setFrameKey((k) => k + 1);
+      }, PANEL_READY_TIMEOUT_MS);
+    }
 
     let connectBridge: () => void = () => {};
     // 隔離ページの ready を受けたら HTML を 1 回だけ渡す（送信元がこの枠であることを確かめる）。
@@ -920,9 +944,9 @@ export function McpAppPanel({
       if (event.source !== frameWindow) return;
       const data = event.data as { type?: unknown } | null;
       if (!data || data.type !== SANDBOX_READY_TYPE) return;
-      // 「隔離ページから ready が届いた」印は、専用オリジンの枠では origin と proof が通ってから立てる
+      // 「隔離ページから ready が届いた」印は、専用オリジンの枠と切符の枠では origin・proof が通ってから立てる
       // （通らない ready は信用しない。止まった枠の判定と、専用オリジンの ready の判定を食い違わせない）
-      if (!originPlan) sandboxReadyRef.current = true;
+      if (!originPlan && !ticketed) sandboxReadyRef.current = true;
       if (gate.next() === "navigated") {
         clearTimeout(readyTimer);
         lost("second-ready");
@@ -947,6 +971,16 @@ export function McpAppPanel({
         // 送り先は専用オリジンだけ（"*" にしない）
         frameWindow.postMessage({ type: SANDBOX_HTML_TYPE, html: resource.html }, originPlan.origin);
       } else {
+        if (ticketed) {
+          // 頼んだ隔離ページではないものが応えている（別のアプリが口の番号を取った等）。何も渡さず閉じる
+          if (!frameReadyIsTrusted(iframeEl, data)) {
+            giveUp();
+            return;
+          }
+          sandboxReadyRef.current = true;
+          ticketRetriedRef.current = false;
+          connectBridge();
+        }
         // 枠のオリジンは不透明（"null"）なので targetOrigin は "*"。送るのは枠の window だけ
         frameWindow.postMessage({ type: SANDBOX_HTML_TYPE, html: resource.html }, "*");
       }
@@ -980,11 +1014,12 @@ export function McpAppPanel({
       ? new OriginBoundTransport(frameWindow, originPlan.origin)
       : (new PostMessageTransport(frameWindow, frameWindow) as unknown as Transport);
     // 専用オリジンの枠は、ready が ok になるまで橋をつながない（ready 前の偽の枠が ui/initialize・tools/call などを
-    // 送っても何も返らず、ハンドラも走らない）。ready が ok のとき、HTML を渡す直前につなぐ。不透明な枠は今までどおりすぐつなぐ
+    // 送っても何も返らず、ハンドラも走らない）。ready が ok のとき、HTML を渡す直前につなぐ。切符の枠も同じ。
+    // それ以外の不透明な枠は今までどおりすぐつなぐ
     connectBridge = () => {
       void bridge.connect(transport).catch(() => {});
     };
-    if (!originPlan) connectBridge();
+    if (!originPlan && !ticketed) connectBridge();
 
     // ウィンドウの大きさが変わったら、使える高さを伝え直す（パネルはそれに合わせて描き直す）
     let resizeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1089,6 +1124,11 @@ export function McpAppPanel({
   if (state.status === "unavailable") {
     return <>{renderUnavailable?.(state.reason) ?? <McpAppPanelNotice reason={state.reason} server={panel.server} />}</>;
   }
+  if (framePlan.kind === "opaque" && frameSrc.status === "pending") return <McpAppPanelLoading />;
+  if (framePlan.kind === "opaque" && frameSrc.status === "failed") {
+    const reason: PanelUnavailable = frameSrc.lost ? "frame-lost" : "unreachable";
+    return <>{renderUnavailable?.(reason) ?? <McpAppPanelNotice reason={reason} server={panel.server} />}</>;
+  }
   // 開いただけで断った: 枠を外して、保存した内容で見せる（開き直すと、呼び出しはまた確かめる）
   if (declineInfo?.view === "saved" && renderDeclined) {
     const retry = () => {
@@ -1109,7 +1149,7 @@ export function McpAppPanel({
         key={`${frameKey}-${framePlan.kind}`}
         ref={setIframeEl}
         title={t("mcpApp.frameTitle", { tool: panel.tool })}
-        src={framePlan.kind === "origin" ? panelFrameSrc(framePlan.origin, framePlan.nonce) : sandboxSrc(state.resource.csp)}
+        src={framePlan.kind === "origin" ? panelFrameSrc(framePlan.origin, framePlan.nonce) : frameSrc.status === "ready" ? frameSrc.src : undefined}
         sandbox={framePlan.kind === "origin" ? PANEL_ORIGIN_SANDBOX : PANEL_SANDBOX}
         data-panel-mode={framePlan.kind === "origin" ? "origin" : "opaque"}
         allow={PANEL_ALLOW}

@@ -1997,6 +1997,7 @@ export const ja: Record<string, string> = {
   "mcpApp.resourceFailed": "「{server}」の画面を読み込めませんでした。設定でこのサーバーが有効か確認してください。",
   "mcpApp.unreachable": "Graphium のバックエンドに接続できないため、画面を表示できません。",
   "mcpApp.navigated": "パネルが自分で移動したので閉じました。",
+  "mcpApp.frameLost": "画面の準備ができませんでした。Graphium を開き直すと使えます。",
   "mcpApp.restrictedNote": "この画面は制限付きで開いています（{reason}）",
   "mcpApp.restricted.window": "画面用の窓口を開けません",
   "mcpApp.restricted.setup": "準備に失敗しました",

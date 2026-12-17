@@ -30,6 +30,32 @@ describe("隔離ページの CSP（全文を固定する。変えるときは守
   });
 });
 
+// iPad の口（src-tauri/src/sandbox_host.rs）に埋め込む型。正本はこの関数で、Rust はファイルを読み込んで差し込み口だけを埋める。
+// 関数を変えたら `pnpm vitest run sandbox-page -u` で書き出し直す（CI では書き出さず、ずれていれば落ちる）
+describe("iPad 向けに書き出した型", () => {
+  const opaque = { kind: "opaque", ancestors: ["tauri://localhost"] } as const;
+  const out = (name: string) => `../../../src-tauri/sandbox/${name}`;
+
+  it("ページ", async () => {
+    await expect(buildSandboxPage("__GRAPHIUM_PROOF__")).toMatchFileSnapshot(out("panel.html"));
+  });
+
+  it("CSP", async () => {
+    const csp = buildSandboxCsp({ connect: ["__GRAPHIUM_CONNECT__"], resource: ["__GRAPHIUM_RESOURCE__"] }, opaque);
+    await expect(csp).toMatchFileSnapshot(out("panel.csp.txt"));
+  });
+
+  it("差し込んだあとの見本（Rust のテストが同じ結果になるかを見る）", async () => {
+    const cases = [
+      { connect: [], resource: [] },
+      some,
+      { connect: [], resource: ["https://r1.example.com", "https://*.r2.example.com:8443"] },
+      { connect: ["https://a.example.com"], resource: [] },
+    ].map((d) => ({ ...d, csp: buildSandboxCsp(d, opaque) }));
+    await expect(`${JSON.stringify(cases, null, 2)}\n`).toMatchFileSnapshot(out("panel.cases.json"));
+  });
+});
+
 describe("隔離ページ", () => {
   it("proof は渡したときだけ ready に付く", () => {
     expect(buildSandboxPage()).not.toContain("proof:");

@@ -37,6 +37,7 @@ import {
   type ModelInfo,
 } from "../ai-assistant/api";
 import { apiBase, isTauri } from "../../lib/platform";
+import { getFrameTicketIssuer } from "../../lib/isolated-frame-tickets";
 import { toAsciiJson } from "../../lib/ascii-json";
 import { COPILOT_SETTINGS_URL, CopilotOneClick } from "./copilot-one-click/CopilotOneClick";
 import { ChatGptPlanConnect } from "./chatgpt-plan/ChatGptPlanConnect";
@@ -3972,8 +3973,9 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                           {s.skipApproval && (
                             <p className="mt-0.5 ml-10 text-xs text-muted-foreground">{t("settings.mcp.confirmBeforeRunHelp")}</p>
                           )}
-                          {/* この画面が覚えているもの（読んだ位置など）を消す。目立たない文字のボタン＋確認 */}
-                          <div className="mt-0.5 ml-10 flex items-center gap-2 text-xs text-muted-foreground">
+                          {/* この画面が覚えているもの（読んだ位置など）を消す。目立たない文字のボタン＋確認。
+                              専用の場所が無い端末では、画面は何も覚えないので出さない */}
+                          {!getFrameTicketIssuer() && <div className="mt-0.5 ml-10 flex items-center gap-2 text-xs text-muted-foreground">
                             <button
                               type="button"
                               onClick={() => void handleClearPanelStorage(s)}
@@ -3983,7 +3985,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                               {t("settings.mcp.clearPanelStorage")}
                             </button>
                             {panelClearNotes[s.id] && <span role="status">{panelClearNotes[s.id]}</span>}
-                          </div>
+                          </div>}
                         </div>
                       );
                     })}
@@ -3996,8 +3998,9 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                 {mcpServers.length > 0 && (
                   <p className="text-xs text-muted-foreground mb-2">{t("settings.mcp.testHelp")}</p>
                 )}
-                {/* MCP サーバーの画面を専用の場所で開くか（既定オン）。オフなら今までどおりの制限付きの枠だけ */}
-                <label className="mb-2 flex items-start gap-1.5 text-xs text-foreground">
+                {/* MCP サーバーの画面を専用の場所で開くか（既定オン）。オフなら今までどおりの制限付きの枠だけ。
+                    専用の場所が無い端末（隔離ページを切符で受け取る iPad）では、効かないので出さない */}
+                {!getFrameTicketIssuer() && <label className="mb-2 flex items-start gap-1.5 text-xs text-foreground">
                   <input
                     type="checkbox"
                     className="mt-0.5"
@@ -4012,7 +4015,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                     {t("settings.mcp.panelOrigin")}
                     <span className="block text-muted-foreground">{t("settings.mcp.panelOriginHelp")}</span>
                   </span>
-                </label>
+                </label>}
 
                 {showMcpForm && !mcpEditingId && !mcpAdvanced ? (
                   <McpConnectFlow

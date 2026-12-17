@@ -92,7 +92,7 @@ export const PythonBlock = createReactBlockSpec(
       const runIdRef = useRef(0);
       // 自分が書き込んだ最後の値。これと違う値が来たときだけ（取り込み・undo 等）下書きを差し替える
       const committedRef = useRef(code);
-      const supported = canShowAppPanels();
+      const supported = canShowAppPanels("python");
       const runtime = usePythonRuntime(supported);
       // 「AI に頼む」の受け口（ノートを開いたあとに登録されるので、登録を待って描き直す）と、AI の下書き
       const askAi = useSyncExternalStore(

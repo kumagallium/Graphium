@@ -6468,6 +6468,37 @@ A model call that was cut off while the app was hidden is sent again
 `src-tauri/examples/core_host_probe` runs the whole path on macOS against a
 local stand-in for the AI and MCP servers.
 
+#### Isolated frames without a server
+
+Custom HTML blocks, the HTML preview and MCP app panels run in an isolated page
+(§6.1). On other platforms the sidecar serves that page. On iPad,
+`src-tauri/src/sandbox_host.rs` serves it from a free port on `127.0.0.1`.
+The page must come from `http:`, because a page from the app's own scheme could
+reach the Tauri commands.
+
+- **One ticket per frame.** `sandbox_ticket` returns a URL that works once and
+  expires after 30 seconds. The CSP belongs to the ticket and cannot be changed
+  through the URL. Any other request gets a 404.
+- **A proof before any content.** The ticket carries a second random value, and
+  the page repeats it when it reports ready. Until it matches, the app sends no
+  HTML and does not connect the MCP bridge. This covers another app taking the
+  port while Graphium is in the background.
+- **The port is fixed for one launch,** because the app's `frame-src` names it.
+  If iOS closes the listener, the next ticket reopens the same port. If another
+  app has taken it, the view asks the user to reopen Graphium.
+- **Panels always use the opaque frame.** There is no dedicated origin on iPad,
+  so a panel keeps nothing between openings, and the two settings about that
+  storage are hidden.
+- **One difference in the CSP:** `worker-src` also allows the resource domains
+  the panel declared, because WebKit checks the imports of a `blob:` worker
+  against it.
+
+`src/server/services/sandbox-page.ts` stays the source of the page and the CSP.
+A test writes them to `src-tauri/sandbox/`, and a Rust test checks that the
+filled-in result is identical. On the client, `useIsolatedFrameSrc()`
+(`src/features/mcp-apps/isolated-frame.ts`) picks the ticket or the fixed URL.
+The Python block is not available on iPad yet.
+
 ## 5. Sharing and Library
 
 Graphium has an opt-in sharing model that does **not** require a central
@@ -7552,9 +7583,9 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   CSPs are built in one place each, as pure functions with no Node.js dependency:
   `services/sandbox-page.ts` (opaque and dedicated-origin frames) and
   `services/python-page.ts` (the Python block); the routes only validate the input and
-  add the response headers. On the client every frame URL goes through `sandboxPageUrl()`;
-  when the backend runs in the same process there is no HTTP endpoint to serve these
-  pages from, so `canShowAppPanels()` is false and no frame is shown. The opaque frame is an
+  add the response headers. On the client every frame URL goes through `sandboxPageUrl()`,
+  or through a one-time ticket on iPad, where no server runs (§4.5, "Isolated frames without a
+  server"). The opaque frame is an
   `<iframe sandbox="allow-scripts allow-forms">` (never
   `allow-same-origin`) whose page is `GET /mcp-app-sandbox` on the server,
   outside `/api`. That page is our own fixed bootstrap; its response carries

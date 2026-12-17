@@ -1903,6 +1903,7 @@ export const ko: Record<string, string> = {
   "mcpApp.resourceFailed": "\"{server}\"의 화면을 불러오지 못했습니다. 설정에서 이 서버가 켜져 있는지 확인해 주세요.",
   "mcpApp.unreachable": "Graphium의 백그라운드 서비스에 연결하지 못해 화면을 표시할 수 없습니다.",
   "mcpApp.navigated": "패널이 스스로 다른 페이지로 이동하여 닫았습니다.",
+  "mcpApp.frameLost": "화면을 준비하지 못했습니다. Graphium을 다시 열면 사용할 수 있습니다.",
   "mcpApp.restrictedNote": "이 화면은 제한된 상태로 열려 있습니다({reason})",
   "mcpApp.restricted.window": "화면용 창구를 열 수 없습니다",
   "mcpApp.restricted.setup": "준비에 실패했습니다",
