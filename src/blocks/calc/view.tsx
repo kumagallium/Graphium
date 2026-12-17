@@ -538,6 +538,15 @@ export const CalcBlock = createReactBlockSpec(
                 data-test="calc-help"
               >
                 <div style={styles.helpScroll}>
+                  <div style={styles.helpGroup}>
+                    <div style={styles.helpGroupLabel}>{t("calc.view.guide")}</div>
+                    {(["value", "column", "fit"] as const).map((kind) => (
+                      <div key={kind} style={{ ...styles.helpRow, ...styles.helpRowStatic }}>
+                        <span style={{ fontSize: 12 }}>{t(`calc.view.guide.${kind}`)}</span>
+                        <span style={styles.helpDesc}>{t(`calc.view.guide.${kind}.desc`)}</span>
+                      </div>
+                    ))}
+                  </div>
                   {CALC_FUNCTION_GROUPS.map((group) => (
                     <div key={group} style={styles.helpGroup}>
                       <div style={styles.helpGroupLabel}>{t(`calc.fnGroup.${group}`)}</div>

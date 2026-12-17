@@ -60,21 +60,22 @@ export function CalcTableView({ view, whole = view, autoSelect = true }: {
   const pick = (id: string, row: number | null = null) =>
     setPicked(!autoSelect && picked?.id === id && picked.row === row ? null : { id, row });
 
-  // 入力の列は、元の表がすぐ近くにあって二重に見えるので畳んでおく。どの行かが分かるよう、
-  // 行の名前が無ければいちばん左の入力だけは残す。畳んだ列を選んだら開く
-  const [openInputs, setOpenInputs] = useState<ReadonlySet<string>>(new Set());
+  // 「式 1 行につき、見えるものが 1 つ」を守るため、入力の列もはじめから出す（勝手に畳むと、入力だけの
+  // ブロックで表が消えて見える）。幅が足りないときは自分で畳める。どの行かが分かるよう、行の名前が
+  // 無ければいちばん左の入力だけは残す。畳んだ列を選んだら開く
+  const [closedInputs, setClosedInputs] = useState<ReadonlySet<string>>(new Set());
   const foldedOf = (g: CalcViewGroup) => {
     const computed = g.columns.some((c) => c.role !== "input");
     return g.columns.filter((c, i) => c.role === "input" && !(computed && i === 0 && !g.rowLabels));
   };
-  const isOpen = (g: CalcViewGroup) => openInputs.has(g.id) || foldedOf(g).some((c) => c.id === selection?.id);
+  const isOpen = (g: CalcViewGroup) => !closedInputs.has(g.id) || foldedOf(g).some((c) => c.id === selection?.id);
   const toggleInputs = (g: CalcViewGroup) => {
     const open = isOpen(g);
     if (open && foldedOf(g).some((c) => c.id === selection?.id)) setPicked(null);
-    setOpenInputs((prev) => {
+    setClosedInputs((prev) => {
       const next = new Set(prev);
-      if (open) next.delete(g.id);
-      else next.add(g.id);
+      if (open) next.add(g.id);
+      else next.delete(g.id);
       return next;
     });
   };
@@ -86,7 +87,9 @@ export function CalcTableView({ view, whole = view, autoSelect = true }: {
 
   const fitCard = (f: CalcViewFit) => (
     <button key={f.id} type="button" aria-pressed={f.id === selection?.id} onClick={() => pick(f.id)} style={{ ...styles.card, ...styles.fitCard, ...tone(f.id) }}>
-      <span style={styles.caption}>{f.label ?? f.name}</span>
+      {/* 図になるのは polyfit の行だけ。なぜここだけ図なのかを、その場に書く */}
+      <span style={styles.role}>{t("calc.view.fit")}</span>
+      <span style={{ ...styles.heading, whiteSpace: "normal" }}>{f.label ?? f.name}</span>
       <FitPlot fit={f} />
       <span style={styles.value}>{f.text}</span>
     </button>

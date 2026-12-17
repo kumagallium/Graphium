@@ -264,16 +264,17 @@ A line that doesn't parse is marked **?**, and the lines around it keep evaluati
 
 #### The table of results {#calculation-table}
 
-While the formulas are closed, intermediate and final values are laid out like this:
+Each line gives one thing to look at: a value, a column of a table, or a plot. Which one depends on the result of the line:
 
-| Value of a line | How it appears |
+| Result of the line | How it appears |
 |---|---|
 | A single value (`target = 5 g`) | Name and value, side by side |
-| Columns read from a table, and columns calculated from them | One table with matching rows: **Input**, **Intermediate**, **Result**, from left to right |
+| A column (array), whether read from a table or calculated | One column of a table with matching rows: **Input**, **Intermediate**, **Result**, from left to right |
 | A `polyfit` | A small plot of the measured points and the fitted line |
 
 - The unit is written once, in the heading. A comment at the end of a line, such as `# thermal conductivity`, becomes the heading
-- Columns that are only read from a table are folded. Open them with the button that says, for example, **2 input columns**
+- Only a `polyfit` line becomes a plot. For any other plot, write the result back to a table with **⇥** and make a chart from it
+- When the table is too wide, fold the columns that were read from a table with the button that says, for example, **2 input columns**
 - Columns measured at different points go into separate tables, even when they have the same number of rows
 - The table shows up to 200 rows. Calculating, saving and writing back to a table always cover every row
 - PDF and print include both the formulas and the results
@@ -303,7 +304,7 @@ For steps, loops, curve fitting, libraries or a figure, use a [Python block](#py
 
 Type the first two letters of a function name and the block suggests the functions that start with them, each with how to call it and what it does — `me` offers `mean(column)` and `median(column)`. Press **Tab** to insert the highlighted one; the caret lands inside the parentheses. **Enter** still starts a new line, because the same letters often begin a variable name you are typing. Choosing `col` goes straight on to suggesting your tables and their columns; move through those with **↑↓** and insert with **Tab** or **Enter**.
 
-For the whole list, click the **?** at the block's top right (**Functions and syntax**). It groups a short set of functions — reading a table column or a single cell, sums and averages, rounding and roots, curve fitting — with the bits of syntax that are easy to forget (`to` for units, how columns combine). Clicking a function inserts it where the caret is. The list is a starting point, not a limit: any function of the underlying maths library works when you write it, and `column("table", "column")` is accepted as a longer spelling of `col`.
+For the whole list, click the **?** at the block's top right (**Functions and syntax**). It starts with how each kind of result appears, then groups a short set of functions — reading a table column or a single cell, sums and averages, rounding and roots, curve fitting — with the bits of syntax that are easy to forget (`to` for units, how columns combine). Clicking a function inserts it where the caret is. The list is a starting point, not a limit: any function of the underlying maths library works when you write it, and `column("table", "column")` is accepted as a longer spelling of `col`.
 
 ![The Functions and syntax list opened from the ? in a calculation block](/screenshots/calc-function-list.png)
 

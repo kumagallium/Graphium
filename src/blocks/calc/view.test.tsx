@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 // 計算ブロックの見せ方と、ブロックの間の変数の受け渡し（実際のエディタで）
 
-import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, configure, fireEvent, render, waitFor } from "@testing-library/react";
 import { useEffect } from "react";
 import { LocaleProvider } from "../../i18n";
 import { SandboxEditor } from "../../base/editor";
@@ -13,6 +13,10 @@ import { TableMetaStoreProvider, useTableMetaStore } from "../../features/table-
 import { DiagramAutoLoadContext } from "../diagram/auto-load";
 import { calcBlock } from "./index";
 import { publishTableColumns } from "./table-scope";
+
+// エディタと mathjs の読み込みに時間がかかる。負荷の高いときに落ちないよう長めに待つ
+vi.setConfig({ testTimeout: 30_000 });
+configure({ asyncUtilTimeout: 15_000 });
 
 afterEach(cleanup);
 
@@ -86,6 +90,18 @@ describe("計算ブロックの見せ方", () => {
     expect(formulasShown(el())).toBe(false);
     fireEvent.click(el().querySelector('[data-test="calc-edit-btn"]')!);
     expect(formulasShown(el())).toBe(true);
+  });
+
+  it("配列の行は、表から読んだだけの列でも、はじめから表に出る。畳むのは押したときだけ", async () => {
+    const table = { id: "t", type: "table", content: { type: "tableContent", headerRows: 1, rows: [{ cells: ["T (K)", "a"] }, { cells: ["298", "1.3"] }, { cells: ["373", "1.1"] }] } };
+    const { container } = mount([table, calc("a", 'T = col("Table 1","T (K)") * 1 K\na = col("Table 1","a")')]);
+    const columns = () => block(container, 0).querySelectorAll("[data-calc-table] thead th").length;
+    await waitFor(() => expect(columns()).toBe(2));
+    const fold = () => block(container, 0).querySelector<HTMLElement>("button[data-calc-ui][aria-expanded]:not([data-test])")!;
+    fireEvent.click(fold());
+    expect(columns()).toBe(0);
+    fireEvent.click(fold());
+    expect(columns()).toBe(2);
   });
 
   it("空のブロックは式の欄から始まる", async () => {
