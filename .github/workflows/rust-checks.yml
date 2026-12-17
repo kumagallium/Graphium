@@ -56,6 +56,7 @@ jobs:
         with:
           toolchain: stable
           components: clippy
+          targets: ${{ runner.os == 'macOS' && 'aarch64-apple-ios' || '' }}
 
       - name: Install pnpm
         uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
@@ -128,6 +129,12 @@ jobs:
       - name: test
         run: cargo test --manifest-path src-tauri/Cargo.toml --locked
 
+      # iPad 版（準備中・未配布）の分岐が、デスクトップ版の変更で壊れないようにする。
+      # コンパイルできるかだけを見る（使わないコードの警告では落とさない）
+      - name: check (iOS)
+        if: runner.os == 'macOS'
+        run: cargo check --manifest-path src-tauri/Cargo.toml --target aarch64-apple-ios --locked
+
       # 枠（MCP アプリのパネル・HTML の画面）から Tauri の IPC に命令が届かないことを、実物の
       # WebView（Windows は WebView2、macOS は WKWebView）で確かめる。WebView2 は初期化スクリプトを
       # 枠の中にも入れるので、Windows で枠を開いてよい根拠はこの試験（docs/ARCHITECTURE.md §6.1
@@ -145,7 +152,8 @@ jobs:
           success() && github.ref == 'refs/heads/main' &&
           steps.cargo-cache.outputs.cache-hit != 'true'
         shell: bash
-        run: rm -rf src-tauri/target/debug/incremental
+        # iOS の分は保存しない（キャッシュの上限を押すため。毎回作り直す）
+        run: rm -rf src-tauri/target/debug/incremental src-tauri/target/aarch64-apple-ios
 
       - name: Save cargo registry and target
         if: >-

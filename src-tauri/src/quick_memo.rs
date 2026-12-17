@@ -313,6 +313,8 @@ fn present(app: &tauri::AppHandle, window: &tauri::WebviewWindow) {
     if !window.is_visible().unwrap_or(false) {
         place(app, window);
     }
+    // unminimize はデスクトップ専用
+    #[cfg(desktop)]
     let _ = window.unminimize();
     let _ = window.show();
     let _ = window.set_focus();
@@ -355,14 +357,16 @@ fn open(app: &tauri::AppHandle) {
         )
         .title("Graphium")
         .inner_size(WIDTH, HEIGHT)
-        .min_inner_size(320.0, 180.0)
-        .always_on_top(true)
-        .visible_on_all_workspaces(true)
-        .skip_taskbar(true)
-        .maximizable(false)
-        .minimizable(false)
-        .visible(false)
-        .build();
+        .min_inner_size(320.0, 180.0);
+        // 常に手前・全ワークスペース表示などはデスクトップ専用
+        #[cfg(desktop)]
+        let built = built
+            .always_on_top(true)
+            .visible_on_all_workspaces(true)
+            .skip_taskbar(true)
+            .maximizable(false)
+            .minimizable(false);
+        let built = built.visible(false).build();
         match built {
             Ok(window) => {
                 let handle = window.clone();
