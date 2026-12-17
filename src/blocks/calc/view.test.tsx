@@ -13,6 +13,7 @@ import { TableMetaStoreProvider, useTableMetaStore } from "../../features/table-
 import { DiagramAutoLoadContext } from "../diagram/auto-load";
 import { calcBlock } from "./index";
 import { publishTableColumns } from "./table-scope";
+import { applyCalcWritebacks } from "./writeback";
 
 // エディタと mathjs の読み込みに時間がかかる。負荷の高いときに落ちないよう長めに待つ
 vi.setConfig({ testTimeout: 30_000 });
@@ -28,7 +29,10 @@ function Host({ blocks, editable }: { blocks: any[]; editable: boolean }) {
     publishTableColumns(editor, store);
     return editor?.onEditorContentChange?.(() => publishTableColumns(editor, store));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [store.metas]);
+  useEffect(() => {
+    applyCalcWritebacks(editor, store.calcWritebacks as any);
+  }, [store.calcWritebacks]);
   return <SandboxEditor blocks={[calcBlock]} editable={editable} initialContent={blocks} onEditorReady={(e: any) => (editor = e)} />;
 }
 
@@ -124,5 +128,51 @@ describe("計算ブロックの見せ方", () => {
     await new Promise((r) => setTimeout(r, 400));
     expect(formulasShown(block(container, 0))).toBe(true);
     expect(block(container, 0).querySelector('[data-test="calc-edit-btn"]')).toBeNull();
+  });
+});
+
+describe("表ブロックにする", () => {
+  const source = (rows: string[][]) => ({ id: "t", type: "table", content: { type: "tableContent", headerRows: 1, rows: rows.map((cells) => ({ cells })) } });
+  const cellsOf = (b: any) => b.content.rows.map((r: any) => r.cells.map((c: any) => (Array.isArray(c) ? c : c.content).map((x: any) => x.text).join("")));
+  const extracted = () => editor.document.find((b: any) => b.type === "table" && b.id !== "t");
+  const button = (c: HTMLElement) => block(c, 0).querySelector<HTMLElement>('[data-test="calc-to-table"]');
+
+  it("見出しに単位を書いた表ができ、値・行の増減・単位の変更に追う。2 回目は移るだけ", async () => {
+    const { container } = mount([
+      source([["sample", "m"], ["A", "1"], ["B", "2"]]),
+      calc("a", 'w = col("Table 1","m") * 1 g  # mass\nw * 2', { name: "Weigh" }),
+    ]);
+    await waitFor(() => expect(button(container)).not.toBeNull());
+    fireEvent.click(button(container)!);
+    expect(cellsOf(extracted())).toEqual([["sample", "mass (g)", "v1 (g)"], ["A", "1", "2"], ["B", "2", "4"]]);
+    // 名前の無かった行には、⇥ と同じように変数名が付く
+    expect(editor.getBlock("a").props.source).toContain("v1 = w * 2");
+
+    editor.updateBlock("t", { content: source([["sample", "m"], ["A", "1"], ["B", "5"], ["C", "7"]]).content });
+    await waitFor(() => expect(cellsOf(extracted())).toEqual([["sample", "mass (g)", "v1 (g)"], ["A", "1", "2"], ["B", "5", "10"], ["C", "7", "14"]]));
+
+    // 式の単位を変えても、見出しの単位の数のまま
+    editor.updateBlock("a", { props: { source: 'w = col("Table 1","m") * 1 kg  # mass\nv1 = w * 2' } });
+    await waitFor(() => expect(cellsOf(extracted())[1]).toEqual(["A", "1000", "2000"]));
+    // 次元が変わったら、違う量を書かずに空にする
+    editor.updateBlock("a", { props: { source: 'w = col("Table 1","m") * 1 K  # mass\nv1 = w * 2' } });
+    await waitFor(() => expect(cellsOf(extracted())[1]).toEqual(["A", "", ""]));
+
+    await waitFor(() => expect(button(container)!.textContent).toBe("Go to the table block"));
+    fireEvent.click(button(container)!);
+    expect(editor.document.filter((b: any) => b.type === "table")).toHaveLength(2);
+    editor.removeBlocks([extracted().id]);
+    await waitFor(() => expect(button(container)!.textContent).toBe("Make a table block"));
+  });
+
+  it("⇥ の書き戻し先は、そのまま残る", async () => {
+    const targets = JSON.stringify({ w: { tableBlockId: "t", column: "out" } });
+    const { container } = mount([source([["m", "out"], ["1", ""], ["2", ""]]), calc("a", 'w = col("Table 1","m") * 3', { targets })]);
+    await waitFor(() => expect(button(container)).not.toBeNull());
+    fireEvent.click(button(container)!);
+    expect(JSON.parse(editor.getBlock("a").props.targets).w).toEqual({ tableBlockId: "t", column: "out" });
+    editor.updateBlock("a", { props: { source: 'w = col("Table 1","m") * 4' } });
+    await waitFor(() => expect(cellsOf(extracted())).toEqual([["m", "w"], ["1", "4"], ["2", "8"]]));
+    expect(cellsOf(editor.getBlock("t"))).toEqual([["m", "out"], ["1", "4"], ["2", "8"]]);
   });
 });

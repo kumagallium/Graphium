@@ -273,11 +273,22 @@ Each line gives one thing to look at: a value, a column of a table, or a plot. W
 | A `polyfit` | A small plot of the measured points and the fitted line |
 
 - The unit is written once, in the heading. A comment at the end of a line, such as `# thermal conductivity`, becomes the heading
-- Only a `polyfit` line becomes a plot. For any other plot, write the result back to a table with **⇥** and make a chart from it
+- Only a `polyfit` line becomes a plot. For any other plot, [make a table block from the results](#calculation-to-table) and make a chart from it
 - When the table is too wide, fold the columns that were read from a table with the button that says, for example, **2 input columns**
 - Columns measured at different points go into separate tables, even when they have the same number of rows
 - The table shows up to 200 rows. Calculating, saving and writing back to a table always cover every row
 - PDF and print include both the formulas and the results
+
+#### Making a table block from the results {#calculation-to-table}
+
+The table inside a calculation is there to check the steps. To make a chart from it, or to write more columns next to it, press **Make a table block** above the table. An ordinary table with the same content appears right below the calculation.
+
+- When you change the formulas or the source values, the values in that table change too. When there are more rows, rows are added
+- The unit goes into the heading. If you change the unit in the formula later, the numbers are still converted to the unit in the heading
+- Cells in a column written by the calculation go back to the calculated value if you overwrite them. Add a column for anything you want to write yourself
+- Once the table exists, the button becomes **Go to the table block**. Deleting the table also removes the link
+- Columns you add to the calculation later do not appear in that table. Delete the table and make it again
+- Results of more than 1,000 rows cannot become a table block
 
 #### Splitting a calculation {#sharing-variables}
 

@@ -638,9 +638,12 @@ export function TableCaptionLayer({
           {(() => {
             const writers: { calcId: string; column: string; calcName?: string }[] = [];
             for (const [calcId, requests] of Object.entries(store.calcWritebacks ?? {})) {
-              for (const req of requests as { tableBlockId?: string; column?: string; calcName?: string }[]) {
+              for (const req of requests as { tableBlockId?: string; column?: string; calcName?: string; grow?: boolean }[]) {
                 if (req?.tableBlockId === blockId && req.column) {
-                  writers.push({ calcId, column: req.column, calcName: req.calcName });
+                  // 「表ブロックにする」で作った表は、どの列も同じ計算から来る。列ごとに並べず 1 つにまとめる
+                  const column = req.grow ? "" : req.column;
+                  if (column === "" && writers.some((w) => w.calcId === calcId && w.column === "")) continue;
+                  writers.push({ calcId, column, calcName: req.calcName });
                 }
               }
             }
@@ -649,7 +652,7 @@ export function TableCaptionLayer({
               <button
                 key={`${w.calcId}-${w.column}`}
                 type="button"
-                data-tooltip={t("tableMeta.calcWriterHint")}
+                data-tooltip={t(w.column ? "tableMeta.calcWriterHint" : "tableMeta.calcTableHint")}
                 onClick={() => {
                   document
                     .querySelector(`[data-id="${w.calcId}"]`)
@@ -684,7 +687,7 @@ export function TableCaptionLayer({
                 {t("tableMeta.calcWriterBadge", {
                   column: w.column,
                   name: w.calcName || t("calc.label"),
-                })}
+                }).trim()}
               </button>
             ));
           })()}

@@ -87,6 +87,8 @@ export type CalcView = {
   /** 表へ書き戻す値と、基準の行の照らし合わせ（evaluateSource の結果をそのまま渡す） */
   exports: EvaluateOutcome["exports"];
   referenceMismatches: EvaluateOutcome["referenceMismatches"];
+  /** 指定した単位の数にした列（options.columns と同じ順）。作れなければ null */
+  columnTexts: (string[] | null)[];
   /** 表に組み立てられなかった。計算の結果（lines・exports）は使える */
   failed?: boolean;
 };
@@ -212,6 +214,23 @@ function formatColumn(math: CalcObservation["math"], all: unknown[]): { unit: st
   return { unit, cells: alignCells(numbers, fullCells), fullCells };
 }
 
+/** 列の値を、決まった単位の数の文字にする。その単位に直せない値は空にする（違う単位の数を書かない） */
+function textsInUnit(math: CalcObservation["math"], values: unknown[], unit: string): string[] {
+  return values.map((v) => {
+    if (isBlankValue(v)) return "";
+    const u = asUnit(v);
+    let n = NaN;
+    if (u) {
+      try {
+        if (unit) n = Number(u.toNumeric(unit));
+      } catch {
+        // 次元の違う単位
+      }
+    } else if (!unit && (typeof v === "number" || typeof v === "bigint")) n = Number(v);
+    return Number.isFinite(n) ? math.format(n, { notation: "auto", precision: 8 }) : "";
+  });
+}
+
 function toPlainArray(value: any): unknown[] | null {
   const plain = value && typeof value.toArray === "function" ? value.toArray() : value;
   return Array.isArray(plain) && !plain.some(Array.isArray) ? plain : null;
@@ -284,6 +303,7 @@ export function sliceView(view: CalcView, from: number, to: number): CalcView {
     lines: view.lines.slice(from, to),
     exports: view.exports,
     referenceMismatches: view.referenceMismatches,
+    columnTexts: view.columnTexts,
   };
 }
 
@@ -300,11 +320,13 @@ export async function buildCalcView(
   source: string,
   tables?: TableColumnsIndex,
   rowNames?: TableRowNamesIndex,
-  { unitsFirst = false, exportNames, references }: {
+  { unitsFirst = false, exportNames, references, columns = [] }: {
     /** 数の後ろの名前を単位として読む（evaluateSource を参照） */
     unitsFirst?: boolean;
     exportNames?: string[];
     references?: CalcReferenceCheck[];
+    /** 単位をそろえて表へ書く変数（extract.ts） */
+    columns?: { name: string; unit: string }[];
   } = {},
 ): Promise<CalcView> {
   const sourceLines = source.split("\n");
@@ -341,7 +363,13 @@ export async function buildCalcView(
     rows.push(row);
   }, unitsFirst);
 
-  const base = { lines: outcome.lines, exports: outcome.exports, referenceMismatches: outcome.referenceMismatches };
+  const base = { lines: outcome.lines, exports: outcome.exports, referenceMismatches: outcome.referenceMismatches,
+    columnTexts: columns.map(({ name, unit }) => {
+      const row = [...rows].reverse().find((r) => r.assigned && r.name === name);
+      const values = row && toPlainArray(row.obs.value);
+      return values ? textsInUnit(row.obs.math, values, unit) : null;
+    }),
+  };
   try {
     return { ...base, ...assemble(sourceLines, rows, outcome.lines, tables, rowNames) };
   } catch {
