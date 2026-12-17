@@ -37,3 +37,11 @@ export const ZT_SOURCE = [
   "kappa = alpha * Cp * D to W/(m K)  # 熱伝導率 κ",
   "ZT = Sb^2 * sigma * T / kappa  # ZT",
 ].join("\n");
+
+/**
+ * 同じ計算を、3 つの計算ブロックに分けたもの。ゼーベック係数の変数を S にしてある。
+ * 数の後ろの単位を先に読む決まり（protectUnits）がないと、ZT の値が違ってしまう
+ */
+export const ZT_BLOCKS = ZT_SOURCE.replace(/\bSb\b/g, "S")
+  .split("\n\n")
+  .map((text) => ({ name: text.split("\n")[0].replace(/^#\s*/, ""), source: text.split("\n").slice(1).join("\n") }));

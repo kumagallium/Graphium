@@ -15,7 +15,7 @@
 // - 行の右に書いた注釈（`k = … # 熱伝導率`）を、その値の呼び名に使う
 
 import type { MathNode } from "mathjs";
-import { AGGREGATES, evaluateSource, isBlankValue, type CalcObservation } from "./engine";
+import { AGGREGATES, evaluateSource, isBlankValue, type CalcLineResult, type CalcObservation } from "./engine";
 import { isPolyFit, type PolyFit } from "./fit";
 import { roundForDisplay } from "./result-display";
 import type { TableColumnsIndex, TableRowNamesIndex } from "../../features/table-meta/types";
@@ -78,6 +78,8 @@ export type CalcView = {
   scalars: CalcViewScalar[];
   fits: CalcViewFit[];
   errors: { line: number; source: string; message: string }[];
+  /** 行ごとの結果（式の横に並べる見せ方で使う） */
+  lines: CalcLineResult[];
 };
 
 // 列を受け取っても、行の並びを結果に残さない関数。中の列は行のそろいに数えない
@@ -253,7 +255,16 @@ export function sliceView(view: CalcView, from: number, to: number): CalcView {
     scalars: view.scalars.filter((s) => keep.has(s.id)),
     fits: view.fits.filter((f) => keep.has(f.id)),
     errors: view.errors.filter((e) => e.line - 1 >= from && e.line - 1 < to),
+    lines: view.lines.slice(from, to),
   };
+}
+
+/** 行の範囲の計算が、それより上から借りている値（上から順） */
+export function borrowedItems(view: CalcView, from: number, to: number): CalcViewItem[] {
+  const lineOf = (id: string) => Number(/^line:(\d+)$/.exec(id)?.[1] ?? NaN);
+  const all: CalcViewItem[] = [...view.scalars, ...view.fits, ...view.groups.flatMap((g) => g.columns)];
+  const used = new Set(all.filter((i) => lineOf(i.id) >= from && lineOf(i.id) < to).flatMap((i) => i.uses));
+  return all.filter((i) => used.has(i.id) && lineOf(i.id) < from).sort((a, b) => lineOf(a.id) - lineOf(b.id));
 }
 
 /** 式を評価して、表の見せ方に組み立てる */
@@ -261,6 +272,7 @@ export async function buildCalcView(
   source: string,
   tables?: TableColumnsIndex,
   rowNames?: TableRowNamesIndex,
+  { unitsFirst = false }: { unitsFirst?: boolean } = {},
 ): Promise<CalcView> {
   const sourceLines = source.split("\n");
   const rows: Row[] = [];
@@ -294,7 +306,7 @@ export async function buildCalcView(
       }
     });
     rows.push(row);
-  });
+  }, unitsFirst);
 
   // 表の列をそのまま読む行（T = col("ZEM","温度")、単位を付けただけの行も含む）。
   // 列の名前でなく変数名で見せ、同じ列を 2 回並べない
@@ -458,6 +470,7 @@ export async function buildCalcView(
     groups: [...groups.values()],
     scalars: all.filter((i): i is CalcViewScalar => i.kind === "scalar"),
     fits: all.filter((i): i is CalcViewFit => i.kind === "fit"),
+    lines: outcome.lines,
     errors: outcome.lines.flatMap((l, i) =>
       l.kind === "error" ? [{ line: i + 1, source: sourceLines[i].trim(), message: l.text ?? "" }] : [],
     ),

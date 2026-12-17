@@ -366,6 +366,40 @@ export type CalcObservation = {
   evaluate: (node: MathNode) => unknown;
 };
 
+const UNIT_PREFIX = "unit__";
+
+/**
+ * 数のすぐ後ろに書いた単位を、同じ名前の変数に隠されないようにする（`812 S/cm` の S を、
+ * 変数 S = ゼーベック係数 ではなくジーメンスとして読む）。隠されている名前だけを印付きの
+ * 名前に替え、その名前に単位を割り当てる。`/` の後ろは、空白なしで続くところまでを単位と
+ * みなす（`5 g / m` の m は変数のまま）。`to` の後ろはすべて単位
+ */
+export function protectUnits(math: Awaited<ReturnType<typeof loadMathJs>>, line: string, scope: Map<string, unknown>): string {
+  const swap = (text: string) =>
+    text.replace(/[A-Za-z_]\w*/g, (name) => {
+      if (!scope.has(name)) return name;
+      try {
+        scope.set(UNIT_PREFIX + name, math.unit(name));
+        return UNIT_PREFIX + name;
+      } catch {
+        return name; // 単位に無い名前（2 x など）は変数のまま
+      }
+    });
+  const name = String.raw`[A-Za-z]\w*(?:\^-?\d+)?`;
+  const run = new RegExp(String.raw`(?<![\w.])(\d+\.?\d*(?:[eE][-+]?\d+)?\s*)(${name}(?![\w(])(?:[*/](?:${name}(?![\w(])|\([^()"]*\)))*)`, "g");
+  // 文字列（表名・列名）と注釈の中は変えない
+  return line
+    .split(/("(?:[^"\\]|\\.)*"|#.*$)/)
+    .map((part, i) =>
+      i % 2 === 1
+        ? part
+        : part
+            .replace(run, (_, n: string, unit: string) => n + swap(unit))
+            .replace(/\bto\s+(.+)$/, (m) => m.slice(0, 2) + swap(m.slice(2))),
+    )
+    .join("");
+}
+
 export type EvaluateOutcome = {
   /** 行ごとの評価結果（表示用） */
   lines: CalcLineResult[];
@@ -477,6 +511,8 @@ export async function evaluateSource(
   references?: CalcReferenceCheck[],
   /** 値の出た行ごとに、構文木と値そのものを受け取る（表の見せ方を組む table-view.ts が使う） */
   observe?: (observation: CalcObservation) => void,
+  /** 数の後ろの名前は、同じ名前の変数があっても単位として読む（protectUnits）。既存のブロックの値を変えないよう既定は false */
+  unitsFirst = false,
 ): Promise<EvaluateOutcome> {
   const math = await loadMathJs();
   const scope = new Map<string, unknown>();
@@ -542,7 +578,8 @@ export async function evaluateSource(
     if (columnAssignment) return { kind: "error", text: columnAssignment };
     fit.resetExtrapolation();
     try {
-      const parsed = math.parse(normalizeUnitSymbols(trimmed));
+      const normalized = normalizeUnitSymbols(trimmed);
+      const parsed = math.parse(unitsFirst ? protectUnits(math, normalized, scope) : normalized);
       const denied = deniedSymbolIn(math, parsed);
       if (denied) return { kind: "error", text: t("calc.deniedFunction", { name: denied }) };
       const value = toElementwise(math, parsed).compile().evaluate(scope);

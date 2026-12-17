@@ -36,7 +36,13 @@ function itemsOf(view: CalcView): Map<string, CalcViewItem> {
   return new Map(all.map((i) => [i.id, i]));
 }
 
-export function CalcTableView({ view, whole = view }: { view: CalcView; /** view が一部だけのとき、元の値を引く全体 */ whole?: CalcView }) {
+export function CalcTableView({ view, whole = view, autoSelect = true }: {
+  view: CalcView;
+  /** view が一部だけのとき、元の値を引く全体 */
+  whole?: CalcView;
+  /** はじめから結果を選んで式を見せる。false なら、押すまで表だけを見せる */
+  autoSelect?: boolean;
+}) {
   const items = useMemo(() => itemsOf(view), [view]);
   const lookup = useMemo(() => itemsOf(whole), [whole]);
   // はじめは最後の結果を選んでおく。押せば式が出ると、見ただけで分かるように
@@ -46,13 +52,15 @@ export function CalcTableView({ view, whole = view }: { view: CalcView; /** view
   }, [view, items]);
   const [picked, setPicked] = useState<Selection | null>(null);
   const selection: Selection | null =
-    picked && items.has(picked.id) ? picked : fallback ? { id: fallback, row: null } : null;
+    picked && items.has(picked.id) ? picked : autoSelect && fallback ? { id: fallback, row: null } : null;
   const selected = selection ? items.get(selection.id) : undefined;
   const used = new Set(selected?.uses ?? []);
   /** 近似の図は、元になった測定点の表の横に置く。無ければ（係数の直書きなど）定数と並べる */
   const fitsOf = (columns: { id: string }[]) => view.fits.filter((f) => columns.some((c) => f.uses.includes(c.id)));
   const loose = view.fits.filter((f) => !view.groups.some((g) => fitsOf(g.columns).includes(f)));
-  const pick = (id: string, row: number | null = null) => setPicked({ id, row });
+  // 押すまで表だけの見せ方では、同じところをもう一度押すと表だけに戻る
+  const pick = (id: string, row: number | null = null) =>
+    setPicked(!autoSelect && picked?.id === id && picked.row === row ? null : { id, row });
 
   if (items.size === 0 && view.errors.length === 0) return <div style={styles.empty}>{t("calc.view.empty")}</div>;
 

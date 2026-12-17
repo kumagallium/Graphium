@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { alignCells, buildCalcView, sliceView, splitSections, trailingComment, type CalcViewColumn } from "./table-view";
-import { ZT_SOURCE, ZT_TABLES } from "./table-view.fixture";
+import { alignCells, borrowedItems, buildCalcView, sliceView, splitSections, trailingComment, type CalcViewColumn } from "./table-view";
+import { evaluateSource } from "./engine";
+import { ZT_BLOCKS, ZT_SOURCE, ZT_TABLES } from "./table-view.fixture";
 
 const col = (values: (number | null)[], unit?: string) => ({ values, ...(unit ? { unit } : {}) });
 const names = (cols: CalcViewColumn[]) => cols.map((c) => c.name);
@@ -122,5 +123,35 @@ describe("sliceView", () => {
       [[], ["fit"], [["T_lf", "a_lf"]]],
       [[], [], [["T", "Sb", "sigma", "alpha", "kappa", "ZT"]]],
     ]);
+  });
+});
+
+describe("ブロックをまたぐ計算", () => {
+  it("3 つに分けても 1 つで書いたときと同じ ZT になり、S という変数が単位の S を隠さない", async () => {
+    const zt = (v: Awaited<ReturnType<typeof buildCalcView>>) =>
+      v.groups.flatMap((g) => g.columns).find((c) => c.name === "ZT")!;
+    const one = zt(await buildCalcView(ZT_SOURCE, ZT_TABLES));
+    const source = ZT_BLOCKS.map((b) => b.source).join("\n");
+    const split = await buildCalcView(source, ZT_TABLES, undefined, { unitsFirst: true });
+    expect(zt(split).fullCells).toEqual(one.fullCells);
+    expect(zt(split).unit).toBe("");
+    // 決まりを使わないと単位が崩れる（この決まりが要る理由）
+    expect(zt(await buildCalcView(source, ZT_TABLES)).unit).not.toBe("");
+    const from = ZT_BLOCKS[0].source.split("\n").length + ZT_BLOCKS[1].source.split("\n").length;
+    expect(borrowedItems(split, from, Infinity).map((i) => i.name)).toEqual(["D", "Cp", "fit"]);
+  });
+
+  it("単位として読むのは数の後ろと to の後ろだけ", async () => {
+    const text = async (s: string) => (await evaluateSource(s, undefined, undefined, undefined, undefined, undefined, true)).lines.slice(-1)[0].text;
+    expect(await text("m = 5\n3 m")).toBe("3 m");
+    expect(await text("m = 5\n3 * m")).toBe("15");
+    expect(await text("x = 5\n2 x")).toBe("10");
+    expect(await text("m = 2 g\n10 g / m")).toBe("5");
+    expect(await text("K = 7\nuV = 3\n4 uV/K")).toBe("4 uV / K");
+    expect(await text("g = 1\nK = 2\n4 J/(g K)")).toBe("4 J / (g K)");
+    expect(await text("m = 5\n300 cm to m")).toBe("3 m");
+    expect(await text("min = 1\nx1 = 4\nx1 * min")).toBe("4");
+    // 既定では、いままでどおり変数が勝つ
+    expect((await evaluateSource("m = 5\n3 m")).lines[1].text).toBe("15");
   });
 });
