@@ -1,6 +1,7 @@
 // ファイル管理 hook
 // NoteApp のファイル一覧/キャッシュ/開く/新規/保存/削除/派生/グラフ/インデックスを集約
 
+import { isFromModelKnowledge } from "../features/world-grounding/model-knowledge";
 import { hiddenKnowledgeKinds } from "../features/settings/store";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { hasAnyFrame } from "../features/wiki/merge-frame";
@@ -648,6 +649,7 @@ export function useFileManager(authenticated: boolean) {
                       verdict: validity.verdict,
                       checkedAt: validity.checkedAt,
                       entryId: validity.entryId,
+                      fromModelKnowledge: isFromModelKnowledge(validity) || undefined,
                       dismissed: validity.dismissed,
                     }
                   : undefined,
@@ -3474,6 +3476,7 @@ export function useFileManager(authenticated: boolean) {
                     verdict: validity.verdict,
                     checkedAt: validity.checkedAt,
                     entryId: validity.entryId,
+                    fromModelKnowledge: isFromModelKnowledge(validity) || undefined,
                     dismissed: validity.dismissed,
                   }
                 : undefined
@@ -3650,6 +3653,7 @@ export function useFileManager(authenticated: boolean) {
                   verdict: validity.verdict,
                   checkedAt: validity.checkedAt,
                   entryId: validity.entryId,
+                  fromModelKnowledge: isFromModelKnowledge(validity) || undefined,
                   dismissed: validity.dismissed,
                 }
               : undefined,
@@ -4043,6 +4047,7 @@ export function useFileManager(authenticated: boolean) {
                 verdict: validity.verdict,
                 checkedAt: validity.checkedAt,
                 entryId: validity.entryId,
+                fromModelKnowledge: isFromModelKnowledge(validity) || undefined,
               }
             : undefined,
           sourceCheckVerdict: sourceCheck

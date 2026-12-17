@@ -1204,7 +1204,7 @@ export function WikiListView({
 function WorldVerdictCell({
   grounding,
 }: {
-  grounding?: { verdict?: GroundingValidityVerdict; checkedAt?: string };
+  grounding?: { verdict?: GroundingValidityVerdict; checkedAt?: string; fromModelKnowledge?: boolean };
 }) {
   const t = useT();
   const verdict = grounding?.verdict;
@@ -1218,11 +1218,21 @@ function WorldVerdictCell({
     const p = palette[verdict];
     return (
       <span
-        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium ${p.bg} ${p.fg}`}
-        data-tooltip={`${t("wikiBanner.worldVerdictLabel")}: ${t(`wikiBanner.worldVerdict.${verdict}` as any)}`}
+        className="inline-flex flex-col items-start gap-0.5"
+        data-tooltip={[
+          `${t("wikiBanner.worldVerdictLabel")}: ${t(`wikiBanner.worldVerdict.${verdict}` as any)}`,
+          ...(grounding?.fromModelKnowledge ? [t("wikiBanner.worldModelKnowledgeHint")] : []),
+        ].join("\n")}
       >
-        <Globe2 size={10} />
-        {t(`wikiBanner.worldVerdict.${verdict}` as any)}
+        <span
+          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium ${p.bg} ${p.fg}`}
+        >
+          <Globe2 size={10} />
+          {t(`wikiBanner.worldVerdict.${verdict}` as any)}
+        </span>
+        {grounding?.fromModelKnowledge && (
+          <span className="px-1.5 text-[11px] text-muted-foreground">{t("wikiList.worldModelKnowledge")}</span>
+        )}
       </span>
     );
   }
