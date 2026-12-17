@@ -17,6 +17,10 @@ use tauri::{Emitter, Manager};
 
 // UI の拡大縮小（WebView 本来のページズーム。倍率・記憶・コマンドは ui_zoom.rs）
 mod backup_folder;
+// 鍵と通信の土台。デスクトップ版の画面に、使わない命令を足さないよう iOS だけで組み込む（macOS は試験だけ）
+#[cfg(any(target_os = "ios", all(test, target_os = "macos")))]
+#[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+mod core_host;
 mod export_folder;
 #[cfg(target_os = "ios")]
 mod ios_layout;
@@ -6533,6 +6537,20 @@ async fn place_reveal(
 pub fn run() {
     let commands: Box<dyn Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync> =
         Box::new(tauri::generate_handler![
+            #[cfg(target_os = "ios")]
+            core_host::core_store_load,
+            #[cfg(target_os = "ios")]
+            core_host::core_store_write,
+            #[cfg(target_os = "ios")]
+            core_host::credential_prompt,
+            #[cfg(target_os = "ios")]
+            core_host::credential_list,
+            #[cfg(target_os = "ios")]
+            core_host::credential_delete,
+            #[cfg(target_os = "ios")]
+            core_host::net_fetch,
+            #[cfg(target_os = "ios")]
+            core_host::net_fetch_cancel,
             meeting_audio::meeting_rec_permission,
             meeting_audio::meeting_rec_open_screen_settings,
             meeting_audio::meeting_rec_start,

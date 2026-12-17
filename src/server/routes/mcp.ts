@@ -17,6 +17,7 @@
 
 import { Hono } from "hono";
 import { resolveTestTimeout, testMCPServer, type MCPServerInfo } from "../services/mcp.js";
+import { host } from "../host/index.js";
 import { toHeaderRecord } from "../services/env.js";
 import { normalizeStdioCwd } from "../services/stdio-cwd-shape.js";
 
@@ -109,7 +110,7 @@ async function fetchRegistryPage(search: string): Promise<{ servers: unknown[]; 
   url.searchParams.set("search", search);
   url.searchParams.set("version", "latest");
   url.searchParams.set("limit", String(REGISTRY_PAGE_SIZE));
-  const res = await fetch(url, {
+  const res = await (host.net.fetch ?? fetch)(url, {
     headers: { accept: "application/json" },
     signal: AbortSignal.timeout(REGISTRY_TIMEOUT_MS),
   });

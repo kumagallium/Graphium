@@ -1672,6 +1672,7 @@ export const ko: Record<string, string> = {
   "settings.mcp.connect.deprecated": "게시자가 지원 중단으로 표시했습니다",
   "settings.mcp.connect.publisher": "게시자: {publisher}",
   "settings.mcp.connect.about": "이 서버 소개",
+  "settings.mcp.connect.notOnThisDevice": "이 기기에서는 사용할 수 없습니다(컴퓨터에서 실행하는 유형)",
   "settings.mcp.connect.needsLocal": "직접 입력해야 하는 설정이 있어 '고급 설정'에서 추가해 주세요",
   "settings.mcp.connect.localBadge": "이 컴퓨터에서 실행합니다({kind})",
   "settings.mcp.connect.localBadgeServer": "Graphium을 실행 중인 서버에서 실행합니다({kind})",

@@ -10,6 +10,7 @@ import { AlertCircle, Check, ChevronDown, ChevronLeft, ChevronRight, ExternalLin
 import { useState } from "react";
 import { Input } from "@ui/form-field";
 import { useT } from "../../../i18n";
+import { ApiKeyInput } from "../ApiKeyInput";
 import { SETTINGS_CARD_CLASS } from "../SettingsGroup";
 
 export type KeyConnectPhase =
@@ -25,6 +26,8 @@ export type KeyConnectPhase =
 export type KeyConnectViewProps = {
   /** 画面に出す接続先の名前（「OpenAI につなぐ」） */
   providerName: string;
+  /** 接続の種類（anthropic・openai・google・openai-compatible） */
+  provider?: string;
   /** キーの取り方のページ */
   keyHelpUrl: string;
   /** Cloudflare のようにアカウント ID が要る接続先 */
@@ -50,6 +53,7 @@ export type KeyConnectViewProps = {
 
 export function KeyConnectView({
   providerName,
+  provider = "openai-compatible",
   keyHelpUrl,
   needsAccountId = false,
   keyless = false,
@@ -111,12 +115,12 @@ export function KeyConnectView({
               <ExternalLink size={10} aria-hidden />
             </button>
           </div>
-          <Input
-            type="password"
+          <ApiKeyInput
             value={apiKey}
-            onChange={(e) => onApiKeyChange(e.target.value)}
+            onChange={onApiKeyChange}
+            provider={provider}
+            apiBase={apiBase}
             placeholder={t("settings.aiConnect.form.keyPlaceholder")}
-            className="font-mono text-sm"
           />
         </div>
       )}

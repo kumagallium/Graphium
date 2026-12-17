@@ -170,7 +170,9 @@ export function AiConnectFlow({
     </div>
   );
 
-  if (importing && importModels) {
+  // 接続ファイルの中の鍵は画面の JS に載るので、鍵を画面に渡さない端末（iPad）では読み込ませない
+  const canImportFile = !!importModels && !__GRAPHIUM_IN_PROCESS_CORE__;
+  if (importing && importModels && canImportFile) {
     return wrap(
       <ConnectionFileImport
         existing={existingModels}
@@ -187,7 +189,7 @@ export function AiConnectFlow({
         onConnectChatGpt={onConnectChatGpt}
         onConnectCopilot={onConnectCopilot}
         onPickCustom={onPickCustom}
-        onImportFile={importModels ? () => setImporting(true) : undefined}
+        onImportFile={canImportFile ? () => setImporting(true) : undefined}
         onShowAll={() => setShowAll(true)}
         onOpenDesktopDownload={onOpenDesktopDownload ?? (() => {})}
         onOpenCopilotSettings={onOpenCopilotSettings}
@@ -218,7 +220,7 @@ export function AiConnectFlow({
         onPickCloud={openCloud}
         onPickLocal={(id) => open(LOCAL_TARGETS[id])}
         onPickCustom={onPickCustom}
-        onImportFile={importModels ? () => setImporting(true) : undefined}
+        onImportFile={canImportFile ? () => setImporting(true) : undefined}
         existingGroups={existingGroups}
         onPickExisting={onPickExisting}
         onOpenCopilotSettings={onOpenCopilotSettings}
@@ -232,6 +234,7 @@ export function AiConnectFlow({
   return wrap(
     <KeyConnectView
       providerName={target.name}
+      provider={target.provider}
       keyHelpUrl={target.keyHelpUrl}
       needsAccountId={templateNeedsAccountId(target.apiBaseTemplate)}
       keyless={target.keyless}

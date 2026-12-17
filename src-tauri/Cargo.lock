@@ -1830,6 +1830,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
+ "block2",
  "cpal",
  "dirs 6.0.0",
  "fastembed",
@@ -1849,6 +1850,7 @@ dependencies = [
  "reqwest",
  "rubato",
  "rustls",
+ "security-framework",
  "serde",
  "serde_json",
  "sha2",
@@ -1863,6 +1865,7 @@ dependencies = [
  "tauri-plugin-window-state",
  "tempfile",
  "trash",
+ "url",
  "uuid",
  "whisper-rs",
  "windows-sys 0.61.2",

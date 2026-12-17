@@ -122,6 +122,12 @@ export function withStderrReason(err: unknown, stderrTail: string): Error {
   return new Error(`${redactQuery(base.message)}. The server's last output: ${said}`);
 }
 
+/** 外へ直接出られない場所（WebView の中）では土台の fetch を使う。流れっぱなしの応答があるので長く待つ */
+const MCP_STREAM_TIMEOUT_MS = 30 * 60_000;
+function hostFetch(): { fetch?: typeof globalThis.fetch } {
+  return host.net.fetch ? { fetch: host.net.createLongWaitFetch(MCP_STREAM_TIMEOUT_MS) } : {};
+}
+
 /** 起動中の接続。client が成立するのを待てて、closeNow でいつでも（成立前でも）止められる */
 type Connection = { client: Promise<MCPClient>; closeNow: () => void };
 
@@ -166,8 +172,8 @@ function startConnection(s: MCPServerInfo): Connection {
     const headers = Object.keys(merged).length > 0 ? merged : undefined;
     const transport =
       s.transport === "streamable-http"
-        ? { type: "http" as const, url: s.url, headers }
-        : { type: "sse" as const, url: s.url, headers };
+        ? { type: "http" as const, url: s.url, headers, ...hostFetch() }
+        : { type: "sse" as const, url: s.url, headers, ...hostFetch() };
     return createMCPClient({ transport, capabilities: UI_CAPABILITIES });
   };
   const client = build();
