@@ -259,9 +259,11 @@ describe("computeProposalDiff — 比較から外すもの", () => {
     const diff = computeProposalDiff({ mine, theirs });
 
     expect(diff.blocks).toHaveLength(1);
-    // 読めるテキストは同じ（名前だけ）なので「設定が変わった」扱いになる
-    expect(diff.blocks[0]).toMatchObject({ kind: "modified", propsOnly: true });
-    expect(diff.blocks[0].after).toBe("[image: figure.png]");
+    // 説明（caption）は読めるテキストに出るので、文の変更として見える
+    expect(diff.blocks[0]).toMatchObject({ kind: "modified" });
+    expect(diff.blocks[0].propsOnly).toBeUndefined();
+    expect(diff.blocks[0].before).toBe("[image: figure.png]\n図 1");
+    expect(diff.blocks[0].after).toBe("[image: figure.png]\n図 1（再測定）");
   });
 
   it("props の書き順が違うだけなら差分にしない", () => {
