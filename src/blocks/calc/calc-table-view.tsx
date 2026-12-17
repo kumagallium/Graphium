@@ -42,7 +42,7 @@ export function CalcTableView({ view, whole = view }: { view: CalcView; /** view
   // はじめは最後の結果を選んでおく。押せば式が出ると、見ただけで分かるように
   const fallback = useMemo(() => {
     const columns = view.groups.flatMap((g) => g.columns);
-    return [...columns].reverse().find((c) => c.role === "result")?.id ?? view.fits.at(-1)?.id ?? [...items.keys()].pop();
+    return [...columns].reverse().find((c) => c.role === "result")?.id ?? view.fits[view.fits.length - 1]?.id ?? [...items.keys()].pop();
   }, [view, items]);
   const [picked, setPicked] = useState<Selection | null>(null);
   const selection: Selection | null =
