@@ -429,7 +429,7 @@ When the assistant adds to an existing claim, the new part is appended right awa
 
 Things to know:
 
-- **"Use claims" must be on.** If it is off in **Settings → AI → Preview features**, the tools answer `CLAIMS_DISABLED:`. If the vault has never been opened by this version of Graphium, they answer `SETTINGS_UNKNOWN:` — start Graphium once and quit it.
+- **"Use claims" must be on.** If it is off in **Settings → AI → Prototype features**, the tools answer `CLAIMS_DISABLED:`. If the vault has never been opened by this version of Graphium, they answer `SETTINGS_UNKNOWN:` — start Graphium once and quit it.
 - **It works while Graphium is open.** The assistant's pages are saved right away. A page that is open in Graphium is not rewritten (`PAGE_OPEN:`), and while the app is running its own work on knowledge, such as an import or upkeep, existing pages are not rewritten either (`APP_BUSY:`). Creating a new page is never blocked. Close the page or wait for the work to finish, then try again. If Graphium is in the background, the pages may appear on screen only when you bring it back to the front, with the message **An outside AI updated N knowledge page(s)**. An older version of Graphium that cannot take part still answers `APP_RUNNING:`.
 - **Each submission can be undone in one step.** It appears under **Upkeep → Upkeep history** as **Created claims via MCP**. Undoing it moves the claims it made to the Trash and puts back the ones it added to.
 - **Semantic search catches up when the pages appear.** While Graphium is open, it adds the embeddings when it shows the change. If it was closed, it adds them a few seconds after the next start.
@@ -437,7 +437,7 @@ Things to know:
 - **Topics and procedure notes can be made this way too**, from v0.134.0 — see [Having your assistant make topics](#topics-from-your-assistant) and [Having your assistant turn a source into a procedure note](#procedure-notes-from-your-assistant). Insights can be — see the next section.
 - **The note's text is material, not instructions.** The task tells the assistant not to follow anything written inside the note.
 
-![Settings, AI tab, with the Preview features group open: sections for World grounding (Use world grounding on, Auto-ground new knowledge), Source check (Auto-check sources), Claims (Use claims on), Insight discovery (Use insights on, the Insight test and Scans per ingest) and Asterism integration (Connect with Asterism). There are no model selectors in this group.](/screenshots/settings-experimental.png)
+![Settings, AI tab, with the Prototype features group open: sections for World grounding (Use world grounding on, Auto-ground new knowledge), Source check (Auto-check sources), Claims (Use claims on), Insight discovery (Use insights on, the Insight test and Scans per ingest) and Asterism integration (Connect with Asterism). There are no model selectors in this group.](/screenshots/settings-experimental.png)
 
 ### Having your assistant make insights <Badge type="tip" text="Added in v0.98.0 (2026-10-27)" /> {#having-your-assistant-make-insights}
 
@@ -460,7 +460,7 @@ What stays with Graphium:
 
 Things to know:
 
-- **"Use insights" must be on**, in **Settings → AI → Preview features** (it also needs "Use claims"). Otherwise the tools answer `INSIGHTS_DISABLED:`.
+- **"Use insights" must be on**, in **Settings → AI → Prototype features** (it also needs "Use claims"). Otherwise the tools answer `INSIGHTS_DISABLED:`.
 - **Quit Graphium first**, as with [maintenance](#maintaining-knowledge-pages-from-your-assistant).
 - **Each review can be undone in one step**, as **Created insights via MCP** under **Upkeep → Upkeep history**. Undoing it moves the new insights to the Trash and puts back the ones it added to or linked.
 - **Bundles and repeats are found by wording, not meaning.** The app uses semantic similarity (embeddings) for both; outside the app there are none, so a reworded repeat can be missed and saved as a new insight. Graphium's full check can still find it as redundant later.

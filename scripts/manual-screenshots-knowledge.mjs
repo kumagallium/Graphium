@@ -78,7 +78,7 @@ async function newPage({ viewport = VIEWPORT, flags = null } = {}) {
       if (!localStorage.getItem("graphium-settings")) {
         localStorage.setItem(
           "graphium-settings",
-          JSON.stringify({ features: { claims: true, insights: true, worldGrounding: true } }),
+          JSON.stringify({ claimsOptInV1: true, features: { claims: true, insights: true, worldGrounding: true } }),
         );
       }
       Object.keys(localStorage)

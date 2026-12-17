@@ -63,6 +63,7 @@ import {
   type UpdaterErrorInfo,
 } from "../../lib/updater";
 import { openExternalUrl } from "../../lib/external-link";
+import { claimsMeasurementUrl } from "../app-help/manual-url";
 import { securityUpdatesManualUrl } from "../../lib/update-security";
 import { restartSidecar, getSidecarState, getRecentSidecarLog } from "../../lib/sidecar";
 import {
@@ -658,8 +659,8 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
       {t("settings.modelMissingHint", { fallback })}
     </p>
   );
-  // AI タブの「先行公開の機能」の束: 畳んだままでも、オンにしているものの名前を要約に出す
-  // （先行公開の機能を使っている人が「消えた」と思わないように）
+  // AI タブの「試作機能」の束: 畳んだままでも、オンにしているものの名前を要約に出す
+  // （試作機能を使っている人が「消えた」と思わないように）
   const experimentalOn = [
     features.worldGrounding ? t("settings.features.worldGrounding.short") : "",
     experimental.autoSourceCheck ? t("settings.autoSourceCheck.short") : "",
@@ -2863,8 +2864,8 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
         )}
 
         {/* ── AI タブ ──
-         *  流れ: モデル登録 → 役割への割り当て → 音声ノート → ナレッジ → チャット → MCP（畳む）→ 先行公開の機能（畳む・いちばん下）。
-         *  初回セットアップの順（登録が先、割り当てが後）に上から並べ、先行公開のものは最後にまとめる。 */}
+         *  流れ: モデル登録 → 役割への割り当て → 音声ノート → ナレッジ → チャット → MCP（畳む）→ 試作機能（畳む・いちばん下）。
+         *  初回セットアップの順（登録が先、割り当てが後）に上から並べ、試作のものは最後にまとめる。 */}
         {tab === "ai" && (
           <div className="space-y-6">
             {/* AI バックエンド未接続時はアップグレード CTA を表示 */}
@@ -3740,7 +3741,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
             )}
 
             {/* チャット — じっくり調べてから答える（agentic search・既定 OFF）。
-                先行公開の束から出した普通の設定（時間と利用量が増える選択肢なので既定はオフのまま）。
+                試作の束から出した普通の設定（時間と利用量が増える選択肢なので既定はオフのまま）。
                 内部参照・外部参照のチャットで、AI が自分でノート・トピックを検索し直す道具を渡す。
                 保存先は互換のため experimental.agenticSearch のまま。
                 チャットのモデル — 回答に使うモデルをここで選ぶ（空欄 = 軽い処理のモデル）。難しさ別の 3 段とは
@@ -3796,13 +3797,13 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
             )}
 
             {/* 音声ノート（録音と文字起こし・清書と要約のモデル）。ローカル処理なのでモデル登録の有無に依らず出す（デスクトップのみ）。
-                先行公開ではない機能なので、モデルの割り当てとチャットのすぐ下に置く */}
+                試作ではない機能なので、モデルの割り当てとチャットのすぐ下に置く */}
             {meetingSection}
 
             {/* 画像の文字を読む端末内モデル（AI を使わないので、音声ノートと同じくモデル登録の有無に依らず出す。デスクトップのみ） */}
             {ocrSection}
 
-            {/* ナレッジ — 先行公開ではない取り込み・点検の設定。先行公開のもの（知見・洞察・世界照合）は下の束へ */}
+            {/* ナレッジ — 試作ではない取り込み・点検の設定。試作のもの（知見・洞察・世界照合）は下の束へ */}
             {models.length > 0 && (
             <SettingsGroup
               storageKey="ai-knowledge"
@@ -4264,7 +4265,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                   </Button>
                 )}
 
-                {/* Asterism 連携（先行公開の機能）がオンで、まだ asterism を登録していないときだけの近道 */}
+                {/* Asterism 連携（試作機能）がオンで、まだ asterism を登録していないときだけの近道 */}
                 {features.asterism && !showMcpForm && !hasAsterismMcpServer(mcpServers) && (
                   <div className="mt-2">
                     <button
@@ -4297,7 +4298,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
               <AssistantConnect />
             </SettingsGroup>
 
-            {/* ── 先行公開の機能 ──
+            {/* ── 試作機能 ──
              *  いちばん下に畳んでまとめる。オンにしているものがあれば、畳んだままでも要約に名前を出す */}
             <SettingsGroup
               storageKey="ai-experimental"
@@ -4390,7 +4391,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                   }}
                   label={t("settings.features.claims.title")}
                   experimental
-                  summary={t("settings.features.claims.summary")}
+                  summary={<>{t("settings.features.claims.summary")}<MeasuredNote text={t("settings.features.claims.measured")} /></>}
                   details={<p>{t("settings.features.claims.help")}</p>}
                 />
 
@@ -4416,7 +4417,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                   }}
                   label={t("settings.features.insights.title")}
                   experimental
-                  summary={t("settings.features.insights.summary")}
+                  summary={<>{t("settings.features.insights.summary")}<MeasuredNote text={t("settings.features.insights.measured")} /></>}
                   details={<p>{t("settings.features.insights.help")}</p>}
                 />
 
@@ -5150,6 +5151,24 @@ function KbEntryRow({
 // ・Tauri 環境: Tauri の getVersion() / updater プラグインを使う
 // ・Web 環境: package.json の version を表示、更新確認はサポート外
 // ─────────────────────────────────────────────────────────────
+
+/** 効果を測った結果の 1 行と、測定の記録（マニュアル）へのリンク。スイッチの説明のすぐ下に出す */
+function MeasuredNote({ text }: { text: string }) {
+  const { t, locale } = useLocale();
+  return (
+    <span className="block mt-0.5">
+      {text}{" "}
+      <button
+        type="button"
+        className="inline-flex items-center gap-0.5 underline underline-offset-2 hover:text-foreground"
+        onClick={() => void openExternalUrl(claimsMeasurementUrl(locale))}
+      >
+        {t("settings.features.measuredLink")}
+        <ExternalLink size={11} aria-hidden="true" />
+      </button>
+    </span>
+  );
+}
 
 /**
  * 更新の失敗を「何が起きたか」と「次に何ができるか」で見せる。

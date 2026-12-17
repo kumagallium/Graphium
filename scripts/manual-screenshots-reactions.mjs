@@ -54,6 +54,8 @@ const ctx = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 2,
 await ctx.addInitScript(() => {
   localStorage.setItem("graphium_locale", "en");
   localStorage.setItem("graphium-zoom-hint-dismissed", "1");
+  // 知見は既定でオフなので、オンにした状態で撮る
+  localStorage.setItem("graphium-settings", JSON.stringify({ claimsOptInV1: true, features: { claims: true } }));
 });
 const page = await ctx.newPage();
 await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
