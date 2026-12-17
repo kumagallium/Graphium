@@ -303,6 +303,16 @@ To keep a block apart from the others, press **Edit** and turn off **Share varia
 
 A note that shares variables opens as read-only in versions of Graphium that do not have this setting.
 
+#### Keeping calculations in the provenance {#calculation-provenance}
+
+When you export a note as **Provenance (PROV-JSON-LD)**, its Calculation blocks are part of the provenance. Other tools and AI can follow which tables a calculation read, which values it took from other calculations, and which values went on to a chart or a table.
+
+- Each Calculation block is one activity in the provenance, with its expressions attached
+- Only values that leave the block appear: the block's results, values a calculation below uses, values written back to a table, and values a chart draws. Intermediate values and functions do not
+- A value is named by the heading written after its expression (such as `# thermal conductivity`), and the saved result is attached
+
+Calculations are not counted as steps and do not appear in the step graph or in print, so the flow of the procedure stays easy to read.
+
 The note stores both the expressions and the values they produced. That matters for a lab record: the numbers you worked with stay readable years later, even if the maths library underneath changes.
 
 ![A calculation block opened with Edit: expressions on the left, live results on the right, and the same results as names and values below](/screenshots/calc-block.png)

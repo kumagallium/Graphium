@@ -18,6 +18,7 @@ import type { MathNode } from "mathjs";
 import { AGGREGATES, evaluateSource, isBlankValue, type CalcLineResult, type CalcObservation, type CalcReferenceCheck, type EvaluateOutcome } from "./engine";
 import { isPolyFit, type PolyFit } from "./fit";
 import { roundForDisplay } from "./result-display";
+import { trailingComment } from "./chain";
 import type { TableColumnsIndex, TableRowNamesIndex } from "../../features/table-meta/types";
 
 type ItemBase = {
@@ -105,19 +106,8 @@ function sample<T>(list: T[]): T[] {
   return Array.from({ length: VIEW_ROWS }, (_, i) => list[Math.round((i * (list.length - 1)) / (VIEW_ROWS - 1))]);
 }
 
-/** 行の右の注釈。文字列（表名・列名）の中の # は数えない */
-export function trailingComment(line: string): string | undefined {
-  let quote: string | null = null;
-  for (let i = 0; i < line.length; i++) {
-    const c = line[i];
-    if (quote) {
-      if (c === "\\") i++;
-      else if (c === quote) quote = null;
-    } else if (c === '"' || c === "'") quote = c;
-    else if (c === "#") return line.slice(i + 1).trim() || undefined;
-  }
-  return undefined;
-}
+// 行の右の注釈は来歴（PROV）の生成器も使うので、依存の軽い chain.ts に置いている
+export { trailingComment };
 
 /** 数として同じか、同じ文字か（298 と 298.0 を同じとみなす） */
 function sameCell(a: string, b: string): boolean {

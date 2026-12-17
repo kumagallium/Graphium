@@ -1114,6 +1114,20 @@ schema version 5 is recovered on the next rebuild, which walks every note and
 copies `page.mediaOcr` onto the matching material; a value already written
 from the gallery is never overwritten.
 
+**Calculation blocks.** A `calc` block adds nodes to the content graph
+without a label or a link: one Activity `calc_<blockId>`
+(`prov:type: "graphium:Calculation"`, `graphium:expression`), `used` edges to
+the tables it reads and to values borrowed from calc blocks above, and one
+Entity `calcvalue_<blockId>_<variable>` (`graphium:variable`, optional
+`graphium:value` / `graphium:valueCount`) per value that leaves the block — a
+result, a value a later calc block borrows, a value written back to a table,
+or a value a chart reads. The write-back table and the chart `wasDerivedFrom`
+those values. Nothing is stored for this: it is projected from the block's
+`source`, `results`, `targets` and the charts' `config` each time the graph is
+generated, so notes need no migration. `isSystemActivity` is true for it, as
+for the transcription Activity, so it is not counted as a step. Details in
+ARCHITECTURE.md §3.2, "`calc` projection".
+
 ### 2.4 Document provenance (edit log)
 
 `documentProvenance` is a separate concern from the PROV-DM graph above.

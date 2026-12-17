@@ -28,7 +28,7 @@ import { customBlockEntries, sanitizeBlocksForLoad } from "../../blocks/registry
 import { useRemoteContentScope } from "../../blocks/remote-content";
 import { LabelStoreProvider, ProvLabelsEnabledProvider } from "../context-label/store";
 import { LinkStoreProvider, useLinkStore } from "../block-link/store";
-import { TableMetaStoreProvider, useTableMetaStore, migrateTableMeta } from "../table-meta";
+import { TableMetaStoreProvider, useTableMetaStore, useTableMetaStoreOptional, migrateTableMeta } from "../table-meta";
 import { MediaInlineLabelProvider } from "../inline-label/media-store";
 import { BlockAlignmentProvider, useBlockAlignmentStore, AlignmentStyleLayer } from "../block-alignment";
 import { MemoQuoteProvider, useMemoQuoteStore } from "../memo-quote";
@@ -402,12 +402,14 @@ function ViewerProvPanel({
   const labelStore = useLabelStore();
   const linkStore = useLinkStore();
   const mediaInlineLabelStore = useMediaInlineLabelStore();
+  const tableMetaStore = useTableMetaStoreOptional();
   const { provDoc, triggerRegeneration } = useProvGeneration(
     args.editorRef,
     labelStore.labels,
     linkStore.links,
     args.doc.documentProvenance,
     mediaInlineLabelStore.labels,
+    tableMetaStore?.getCaption,
   );
   const { subscribeChange } = args;
   useEffect(() => subscribeChange(triggerRegeneration), [subscribeChange, triggerRegeneration]);
