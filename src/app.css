@@ -544,9 +544,11 @@ body > .bn-root.gph-editor-overlaid div:has(
 
 /* ── FormattingToolbar 表示中はラベルバッジを薄く表示 ──
    消すと「ラベルが消えた」と不安になるので、薄く残して toolbar 操作を妨げない。
-   操作後（選択解除）すぐ元の透明度に戻る */
-body:has(.bn-formatting-toolbar) .bn-side-menu,
-body:has(.bn-formatting-toolbar) [data-prov-label-anchor] {
+   操作後（選択解除）すぐ元の透明度に戻る。
+   iPad・スマホでは、キーボードが出ている間ずっとツールバーがキーボードの上に付く（選択と関係なく、
+   左のボタンにも重ならない）。そのときは薄くしない（薄くすると「＋」「⠿」を押せないままになる） */
+body:has(.bn-formatting-toolbar):not(:has(.bn-mobile-formatting-toolbar)) .bn-side-menu,
+body:has(.bn-formatting-toolbar):not(:has(.bn-mobile-formatting-toolbar)) [data-prov-label-anchor] {
   opacity: 0.25 !important;
   pointer-events: none !important;
   transition: opacity 0.15s ease;
