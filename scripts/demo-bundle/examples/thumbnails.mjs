@@ -2,7 +2,7 @@
  * 見本集のページのサムネイルを撮る（英語の見本 examples-en を、動いている dev サーバーで開く）。
  *
  * 使い方:
- *   node scripts/demo-bundle/examples/thumbnails.mjs --port 5189
+ *   node scripts/demo-bundle/examples/thumbnails.mjs --port 5189 [--only calc]
  *
  * 出力: manual/public/screenshots/example-<key>.png（1 本につき 1 枚）。
  * 各ノートで「その見本の見どころ」のブロックを上端に寄せ、エディタの本文の幅で切り取る。
@@ -19,7 +19,13 @@ const BASE = `http://localhost:${port}/Graphium/app/`;
 const OUT = resolve(__dirname, "../../../manual/public/screenshots");
 mkdirSync(OUT, { recursive: true });
 
-const { notes } = JSON.parse(readFileSync(resolve(__dirname, "notes.json"), "utf8"));
+const only = args.includes("--only") ? args[args.indexOf("--only") + 1] : null;
+const all = JSON.parse(readFileSync(resolve(__dirname, "notes.json"), "utf8")).notes;
+const notes = only ? all.filter((n) => n.key === only) : all;
+if (notes.length === 0) {
+  console.error(`--only ${only} に一致する見本がありません`);
+  process.exit(1);
+}
 
 // 見どころのブロック（上端に寄せるもの）。見つからなければノートの先頭から撮る
 const FOCUS = {

@@ -222,8 +222,8 @@ for (const shot of targets) {
     await page.mouse.move(1100, 700);
     await page.keyboard.press("Escape");
     await page.waitForTimeout(400);
-    // 行・列ハンドルの名残を消す（メニューの撮影では本物のハンドルを見せる）
-    await page.addStyleTag({ content: ".bn-table-handle{display:none !important}" });
+    // 行・列ハンドルと、ブロックの左のつまみの名残を消す（メニューの撮影では本物のハンドルを見せる）
+    await page.addStyleTag({ content: ".bn-table-handle,.bn-side-menu{display:none !important}" });
   }
   const clip = await unionBox(parts);
   // ノートへのリンクの列は、行の左に「ノートを作る」アイコンが出る。その分だけ左を広げる
