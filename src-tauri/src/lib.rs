@@ -10,12 +10,16 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
+// メニューはデスクトップ専用（iOS には無い）
+#[cfg(desktop)]
 use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
 use tauri::{Emitter, Manager};
 
 // UI の拡大縮小（WebView 本来のページズーム。倍率・記憶・コマンドは ui_zoom.rs）
 mod backup_folder;
 mod export_folder;
+#[cfg(target_os = "ios")]
+mod ios_layout;
 mod meeting_audio;
 mod meeting_transcribe;
 mod model_download;
@@ -23,6 +27,25 @@ mod resilient_wav;
 mod embedding_models;
 mod ocr_engine;
 mod ocr_models;
+// dialog プラグインの mobile 版には pick_folder が無い。
+// 呼び出し側を変えないよう同名のメソッドを足し、常にキャンセル（None）として返す
+#[cfg(mobile)]
+trait PickFolderCompat {
+    fn pick_folder<F: FnOnce(Option<tauri_plugin_dialog::FilePath>) + Send + 'static>(self, f: F);
+}
+#[cfg(mobile)]
+impl<R: tauri::Runtime> PickFolderCompat for tauri_plugin_dialog::FileDialogBuilder<R> {
+    fn pick_folder<F: FnOnce(Option<tauri_plugin_dialog::FilePath>) + Send + 'static>(self, f: F) {
+        f(None);
+    }
+}
+// trash クレートはモバイル非対応。失敗を返し、呼び出し側の unlink に任せる
+#[cfg(mobile)]
+mod trash {
+    pub fn delete<P: AsRef<std::path::Path>>(_path: P) -> Result<(), String> {
+        Err("trash is not available on mobile".into())
+    }
+}
 #[cfg(target_os = "macos")]
 mod ocr_vision;
 mod quick_memo;
@@ -528,6 +551,10 @@ async fn open_viewer_window(app: tauri::AppHandle, id: String) -> Result<(), Str
     if !is_valid_viewer_id(&id) {
         return Err("invalid viewer id".into());
     }
+    // iOS の 2 枚目は並ばずにアプリの上へかぶさり、閉じられない
+    if cfg!(mobile) {
+        return Err("no second window on this device".into());
+    }
     if let Some(viewer) = app.get_webview_window(VIEWER_LABEL) {
         // 閉じる待ちの最中に開き直された。閉じるのをやめる（遅れて届く返事では閉じない）
         VIEWER_CLOSE_PENDING.store(0, Ordering::SeqCst);
@@ -537,6 +564,8 @@ async fn open_viewer_window(app: tauri::AppHandle, id: String) -> Result<(), Str
             serde_json::json!({ "kind": "note", "id": id }),
         )
         .map_err(|e| e.to_string())?;
+        // unminimize はデスクトップ専用
+        #[cfg(desktop)]
         let _ = viewer.unminimize();
         let _ = viewer.show();
         let _ = viewer.set_focus();
@@ -614,6 +643,8 @@ fn viewer_open_in_main(app: tauri::AppHandle, id: String) -> Result<(), String> 
     app.emit_to(MAIN_LABEL, "viewer-open-in-main", id)
         .map_err(|e| e.to_string())?;
     if let Some(main) = app.get_webview_window(MAIN_LABEL) {
+        // unminimize はデスクトップ専用
+        #[cfg(desktop)]
         let _ = main.unminimize();
         let _ = main.set_focus();
     }
@@ -6633,7 +6664,13 @@ pub fn run() {
             quick_memo::quick_memo_hide,
         ]);
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // 画面のプロセスが落ちたら（メモリの使いすぎ・裏での回収）、白いまま残さずに読み直す
+    #[cfg(target_os = "ios")]
+    let builder = builder.on_web_content_process_terminate(|webview| {
+        let _ = webview.reload();
+    });
+    builder
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
@@ -6663,6 +6700,10 @@ pub fn run() {
         .manage(ScanCancelState::default())
         .manage(PlaceState::default())
         .setup(|app| {
+            #[cfg(target_os = "ios")]
+            if let Some(window) = app.get_webview_window("main") {
+                ios_layout::keep_below_system_strip(&window);
+            }
             let _ = BOOT_AT.set(std::time::Instant::now());
             // ウィンドウのサイズ・位置を前回終了時の状態に復元する（デスクトップのみ）。
             // Windows の既定表示スケールは 150% なので、1920x1080 の実機でも Web 側から
@@ -6737,6 +6778,9 @@ pub fn run() {
             // どのアプリからでもメモ（設定でオンにしたときだけ、OS 全体のショートカットを登録する）
             quick_memo::restore_at_startup(app.handle());
 
+            // メニューバーはデスクトップ専用
+            #[cfg(desktop)]
+            {
             // メニューバー構築
             // ⌘⇧M (Quick Memo) はネイティブメニューのアクセラレータとして登録する。
             // 理由: WKWebView では Cmd 系ショートカットがメニューの key-equivalent 処理に
@@ -6843,6 +6887,7 @@ pub fn run() {
                     _ => {}
                 }
             });
+            }
 
             // 閉じるイベント制御: 一旦 prevent_close してフロントに通知し、
             // 未保存の編集の書き出しと sidecar 停止の後に shutdown_ack を受けて exit する。

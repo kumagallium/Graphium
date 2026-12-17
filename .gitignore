@@ -83,3 +83,9 @@ dist-extension/
 
 # 見本集の合成画像の作業用の書き出し（束には埋め込み済み）
 scripts/demo-bundle/examples/out/
+
+# tauri ios init が作る Xcode のプロジェクト（署名のチームを含むので置かない）
+src-tauri/gen/apple/
+# iOS 向けにコンパイルすると書き出される（中身は依存から作り直せる）
+src-tauri/gen/schemas/iOS-schema.json
+src-tauri/gen/schemas/mobile-schema.json

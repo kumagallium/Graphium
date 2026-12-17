@@ -571,6 +571,12 @@ pub fn meeting_rec_open_screen_settings() -> Result<(), String> {
 // ---------------------------------------------------------------------------
 // 録音本体（macOS / Windows）
 // ---------------------------------------------------------------------------
+// macOS / Windows 以外では録音しない。Running が参照する型だけ置く
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+mod imp {
+    pub struct MixOutcome;
+}
+
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 mod imp {
     use super::*;
