@@ -1,6 +1,7 @@
 // MCP Apps のパネル（app_panels）の組み立て。チャットの結果に載せて画面へ渡す。
 
 import type { MCPToolInfo } from "./mcp.js";
+import { stringifyJsonProps } from "./tool-input-strings.js";
 
 /**
  * パネルの result を載せる上限（JSON 文字列の長さ）。
@@ -29,7 +30,8 @@ export function buildAppPanels(
     if (!info?.ui) continue;
     const out = tc.output as { content?: unknown; isError?: unknown } | null;
     if (!out || !Array.isArray(out.content) || out.isError === true) continue;
-    const panel: AppPanel = { server: info.server, tool: tc.tool_name, resource_uri: info.ui.resourceUri, input: tc.input };
+    // 画面にも、サーバーへ送ったのと同じ形（文字列の欄は文字列）で渡す
+    const panel: AppPanel = { server: info.server, tool: tc.tool_name, resource_uri: info.ui.resourceUri, input: stringifyJsonProps(tc.input, info.stringProps) };
     let size = Infinity;
     try {
       size = JSON.stringify(tc.output).length;

@@ -10,6 +10,7 @@
 import { host, type HostMcpStdioChild } from "../host/index.js";
 import { createMCPClient } from "@ai-sdk/mcp";
 import { schemaTakesUrl, stableStringify } from "../../lib/mcp-tool-guard.js";
+import { stringifyJsonProps, stringOnlyProps } from "./tool-input-strings.js";
 
 /** プールのキーになる接続情報。id で同一サーバーを識別する */
 export type MCPServerInfo =
@@ -252,6 +253,8 @@ export type MCPToolInfo = {
   visibility?: ("model" | "app")[];
   /** inputSchema が URL を受け取ると読める道具（読むだけの印があっても、呼ぶ前に確かめる） */
   takesUrl?: true;
+  /** 文字列だけと宣言した欄。モデルが配列のまま入れたら JSON の文字列に直す（tool-input-strings.ts） */
+  stringProps?: string[];
   /** 道具の中身（見出し・説明・inputSchema・annotations）の指紋。前回と比べて変わったかを見る */
   fingerprint: string;
 };
@@ -315,11 +318,13 @@ function uiMetaForFingerprint(meta: unknown): unknown {
 export function toolInfoFromDefinition(d: ToolDefinitionLike, server: MCPServerInfo): MCPToolInfo {
   const title = d.title ?? d.annotations?.title;
   const uiMeta = readUiMeta((d as { _meta?: unknown })._meta);
+  const stringProps = stringOnlyProps(d.inputSchema);
   return {
     ...uiMeta,
     server: server.name,
     fingerprint: toolFingerprint(d),
     ...(schemaTakesUrl(d.inputSchema) ? { takesUrl: true as const } : {}),
+    ...(stringProps.length > 0 ? { stringProps } : {}),
     ...(typeof title === "string" && title ? { title } : {}),
     readOnly: d.annotations?.readOnlyHint === true,
     // destructiveHint が明示的に true のときだけ付ける（印が無ければ付けない）
@@ -345,10 +350,18 @@ async function listWithInfo(
     // 同名の道具が複数サーバーにあっても「tools に入った道具」と toolInfo が必ず同じ道具を指すようにする
     // （承認の判定と app_panels は toolInfo を引くため、食い違うと別サーバーの印で判定してしまう）
     if (isAppOnly(entry) || !Object.prototype.hasOwnProperty.call(allTools, d.name)) continue;
-    tools[d.name] = allTools[d.name];
+    tools[d.name] = withStringProps(allTools[d.name], entry.stringProps);
     info[d.name] = entry;
   }
   return { tools, info };
+}
+
+/** 呼ぶ直前に、文字列の欄へ入った配列・オブジェクトを JSON の文字列に直す */
+function withStringProps(tool: unknown, names: string[] | undefined): unknown {
+  const original = tool as { execute?: (input: unknown, options?: unknown) => unknown };
+  if (!names || typeof original?.execute !== "function") return tool;
+  const execute = original.execute.bind(original);
+  return { ...original, execute: (input: unknown, options?: unknown) => execute(stringifyJsonProps(input, names), options) };
 }
 
 /** 接続に失敗した 1 サーバー。呼び出し側が UI に出せるよう構造化して返す */
