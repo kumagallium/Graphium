@@ -268,7 +268,7 @@ Open the note in Graphium and **AI revisions 1** appears at the top. Click it an
 - Revisions don't show in a note opened beside the list (the side peek); open the note itself. This works in the desktop app.
 - You always decide. Hidden text in a page or note can make an assistant propose changes you didn't ask for.
 
-#### Putting an image into a note {#images-in-a-revision}
+#### Putting an image into a note <Badge type="tip" text="Added in v0.221.7 (2026-12-17)" /> {#images-in-a-revision}
 
 Ask "put this diagram (structure.png) under the overview heading", and the assistant first saves the file as a material (`add_material`), then proposes a revision that places it (`propose_note_revision`). Like any revision, the note doesn't change until you adopt it.
 
