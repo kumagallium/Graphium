@@ -239,7 +239,9 @@ Your last-used mode is remembered on this device. Formulas are stored as LaTeX a
 
 A formula shows the reader what you did. **Calculation** (`/calculation`) actually does the arithmetic — the weighing, the dilution, the yield you would otherwise work out on a phone calculator and type in as a bare number.
 
-Write one expression per line on the left. Results appear in the column on the right and update as you type — a weighing for 5 g of BaTiO₃ reads like this:
+A block normally shows its results as a table. **Edit** opens the formulas, and **Close** goes back to the table. A block you have just added starts with the formulas open.
+
+In the formulas, write one expression per line on the left. Results appear in the column on the right and update as you type — a weighing for 5 g of BaTiO₃ reads like this:
 
 | Line | Result |
 |---|---|
@@ -258,7 +260,36 @@ What the block understands:
 - **How results are shown.** Results are shown to about 5 significant digits. A result with many values, like a table column, is shown as its first two values and its last value: `[16.03, 15.693, …, 10.022]`. Hover over it to see how many values there are. When the values share a unit, the unit is written once at the end. A value too long for the column ends in **…**. Clicking always copies every value with every digit
 - **Matching lines.** Hover over a formula or a result and that line is tinted on both sides
 
-Variables live inside the block. A second Calculation block starts from nothing, so two calculations in one note cannot quietly contaminate each other. A line that doesn't parse is marked **?**, and the lines around it keep evaluating.
+A line that doesn't parse is marked **?**, and the lines around it keep evaluating.
+
+#### The table of results {#calculation-table}
+
+While the formulas are closed, intermediate and final values are laid out like this:
+
+| Value of a line | How it appears |
+|---|---|
+| A single value (`target = 5 g`) | Name and value, side by side |
+| Columns read from a table, and columns calculated from them | One table with matching rows: **Input**, **Intermediate**, **Result**, from left to right |
+| A `polyfit` | A small plot of the measured points and the fitted line |
+
+- The unit is written once, in the heading. A comment at the end of a line, such as `# thermal conductivity`, becomes the heading
+- Columns that are only read from a table are folded. Open them with the button that says, for example, **2 input columns**
+- Columns measured at different points go into separate tables, even when they have the same number of rows
+- The table shows up to 200 rows. Calculating, saving and writing back to a table always cover every row
+- PDF and print include both the formulas and the results
+
+#### Splitting a calculation {#sharing-variables}
+
+You can split a long calculation into several Calculation blocks and put text and tables between them. A variable set in a block above can be used as it is in a block below. Change the value above, and the results below change at once.
+
+- The variables a block uses from above are listed at its top right, for example **From above: D Cp**. Click a name to go to the block that sets it
+- When the same name is set twice above, the nearer one is used
+- A variable set below cannot be used above
+- A name right after a number or after `to` is read as a unit. Even if you have a variable called `S`, the `S` in `812 S/cm` is still siemens
+
+To keep a block apart from the others, press **Edit** and turn off **Share variables with other calculations**. It is off in blocks made before this setting existed, and in blocks added by an AI suggestion or an Excel import. To share, turn it on in both the block above and the block below.
+
+A note that shares variables opens as read-only in versions of Graphium that do not have this setting.
 
 The note stores both the expressions and the values they produced. That matters for a lab record: the numbers you worked with stay readable years later, even if the maths library underneath changes.
 

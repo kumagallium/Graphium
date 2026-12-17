@@ -345,14 +345,15 @@ load time.
 | **7** | Same shape as 6; no migration. Written only for a note that contains something added after v0.195.0 (the release that brought the version gate), so that builds from v0.195.0 on open it read-only instead of dropping it. See §8, "Version 7". |
 | **8** | Same shape as 7; no migration. Written only for a note that contains something added in v0.219.0 (the `output` of a `python` block). Builds from v0.214.0 to v0.218.x know version 7 but not this, so they open a version 8 note read-only. See §8, "Version 8". |
 | **9** | Same shape as 8; no migration. Written only for a note that has an `mcpApp` block an outside assistant placed through MCP and the person has not opened yet (`openGate: "ai"`). Builds from v0.219.0 to v0.220.x know version 8 but not this, so they open a version 9 note read-only. See §8, "Version 9". |
+| **10** | Same shape as 9; no migration. Written only for a note that has a `calc` block sharing its variables (`scope: "note"`). Builds up to v0.221.7 do not know this, so they open a version 10 note read-only. See §8, "Version 10". |
 
 A note created by deriving a whole note (or a saved version) copies the
 source's content as it is, so it also inherits the source's `version` (1 if the
 source has none) instead of a fixed number. The next load then applies exactly
 the migration steps the copied shape needs.
 
-Loaders accept any prior version and migrate forward. Saving writes 6, 7, 8 or 9
-when the note contains one of the things listed in §8, "Version 7", "Version 8" or "Version 9" (the highest one found); the number
+Loaders accept any prior version and migrate forward. Saving writes 6, 7, 8, 9 or 10
+when the note contains one of the things listed in §8, "Version 7", "Version 8", "Version 9" or "Version 10" (the highest one found); the number
 is worked out from the content on every save, so removing those things takes
 the note back to 6. The one exception: a `version` above the newest the
 build can write (`MAX_DOCUMENT_VERSION`) is kept as it is, so that a newer build does not take the note
@@ -6548,8 +6549,8 @@ The rest of the rules in "Version 7" apply unchanged (personal templates use rec
 
 Builds from v0.219.0 to v0.220.x know version 8 but not the `openGate` prop of an `mcpApp` block (§2.8). Such a
 build would drop it on save, and the panel an outside assistant placed would then load as soon as the note is
-opened, in every build. A note that contains the following is therefore written as 9 (`level: 9`;
-`MAX_DOCUMENT_VERSION` is 9) and those builds open it read-only:
+opened, in every build. A note that contains the following is therefore written as 9 (`level: 9`)
+and those builds open it read-only:
 
 | Added in | What makes a note version 9 | What an older build would lose |
 |---|---|---|
@@ -6558,6 +6559,21 @@ opened, in every build. A note that contains the following is therefore written 
 The mark is cleared when the person opens the panel, so the note goes back to a lower version on the next save.
 A read-only older build still draws the panel as it draws any panel in the person's own note: the version only keeps
 the mark from being erased, it cannot make an older build show the gate.
+
+### Version 10
+
+Builds up to v0.221.7 do not know the `scope` prop of a `calc` block. `"note"` means that the block shares its
+variables with the other `calc` blocks that have it, top to bottom; `""` (the default, and every block saved before)
+means that the block is closed. Such a build would drop the prop on save, and it would evaluate each block on its own,
+so a formula that uses a variable from a block above would fail and the failure would replace the saved result. A note
+that contains the following is therefore written as 10 (`level: 10`; `MAX_DOCUMENT_VERSION` is 10) and those builds
+open it read-only, which keeps the saved results on screen:
+
+| Added in | What makes a note version 10 | What an older build would lose |
+|---|---|---|
+| the release after v0.221.7 | a `calc` block with `scope: "note"` | the link between the blocks, and the results that depend on it |
+
+Turning the setting off in every block takes the note back to a lower version on the next save.
 
 ### Blocks a build does not know
 
