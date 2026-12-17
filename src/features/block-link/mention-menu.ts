@@ -1,6 +1,7 @@
 // @ をトリガーの参照リンクオートコンプリート
 // 知識層リンク（reference）を作成する
 
+import { hiddenKnowledgeKinds } from "../settings/store";
 import type { GraphiumFile } from "../../lib/document-types";
 import type { GraphiumIndex, NoteIndexEntry } from "../navigation/index-file";
 import { bestHitsBySource, lexicalSearch, queryTerms } from "../lexical-search";
@@ -415,6 +416,8 @@ export function getNoteSuggestions(
     const bodyOf = (kind: "note" | "wiki"): MentionBodyHits =>
       !bodyEnabled ? new Map() : options.bodyHits?.[kind] ?? cachedBodyHits(query, kind);
     const foldedTerms = terms.map(foldForMatch);
+    // 使わない設定の種別（知見・洞察）は候補に出さない。既にある @ のつながりはそのまま開ける
+    const hiddenKinds = hiddenKnowledgeKinds();
 
     type Ranked = { entry: NoteIndexEntry; label: string; tier: 0 | 1 | 2; reason?: string };
     const rank = (
@@ -429,6 +432,7 @@ export function getNoteSuggestions(
       for (const n of noteIndex.notes) {
         if (n.noteId === currentFileId) continue;
         if ((n.source === "ai") !== (source === "ai")) continue;
+        if (n.wikiKind && hiddenKinds.has(n.wikiKind)) continue;
         const label = labelOf(n);
         sameSource.set(n.noteId, { entry: n, label });
         if (!hasQuery) {

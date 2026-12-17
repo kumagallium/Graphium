@@ -1,6 +1,7 @@
 // ファイル管理 hook
 // NoteApp のファイル一覧/キャッシュ/開く/新規/保存/削除/派生/グラフ/インデックスを集約
 
+import { hiddenKnowledgeKinds } from "../features/settings/store";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { hasAnyFrame } from "../features/wiki/merge-frame";
 import type { GraphiumFile, GraphiumDocument, WikiKind, WikiMetaSummary } from "../lib/document-types";
@@ -876,7 +877,7 @@ export function useFileManager(authenticated: boolean) {
       }
       const sources = await collectGraphSources(noteList, wikiList);
       const { files: allFiles, docs, mediaIndex: mIndex } = sources;
-      setNoteGraphData(buildNoteGraph(currentId, allFiles, docs, mIndex));
+      setNoteGraphData(buildNoteGraph(currentId, allFiles, docs, mIndex, hiddenKnowledgeKinds()));
       setLineageTree(buildLineageTree(currentId, allFiles, docs, mIndex));
       setLineageSources(sources);
     },
@@ -895,7 +896,7 @@ export function useFileManager(authenticated: boolean) {
       if (!noteId || (noteList.length === 0 && wikiList.length === 0)) return null;
       const { files: allFiles, docs, mediaIndex: mIndex } = await collectGraphSources(noteList, wikiList);
       return {
-        data: buildNoteGraph(noteId, allFiles, docs, mIndex),
+        data: buildNoteGraph(noteId, allFiles, docs, mIndex, hiddenKnowledgeKinds()),
         lineageTree: buildLineageTree(noteId, allFiles, docs, mIndex),
       };
     },

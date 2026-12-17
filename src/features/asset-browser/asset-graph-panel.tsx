@@ -2,6 +2,7 @@
 // 旧 MediaDetailModal から分離して、MaterialSidePeek / 右パネル / Full view 等で再利用できる
 // 形にしたもの。表示するか自体は呼び出し側で判定する（showGraph 判定はこのコンポーネントの中）。
 
+import { hiddenKnowledgeKinds } from "../settings/store";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Maximize2, RotateCcw, X } from "lucide-react";
@@ -194,6 +195,7 @@ function buildMediaGraph(
 
   // 使用ノート
   const seenNotes = new Set<string>();
+  const hiddenKinds: ReadonlySet<string> = hiddenKnowledgeKinds();
   for (const usage of entry.usedIn) {
     if (seenNotes.has(usage.noteId)) continue;
     seenNotes.add(usage.noteId);
@@ -201,6 +203,8 @@ function buildMediaGraph(
     const isKnowledge = usage.noteId.startsWith("wiki:");
     const rawId = isKnowledge ? usage.noteId.slice(5) : usage.noteId;
     const kind = isKnowledge ? getKnowledgeKind?.(rawId) : undefined;
+    // 使わない設定の種別（知見・洞察）は点にしない
+    if (kind && hiddenKinds.has(kind)) continue;
     const color = isKnowledge ? knowledgeKindColor(kind) : NOTE_NODE_COLOR;
     const borderColor = isKnowledge ? knowledgeKindBorder(kind) : NOTE_BORDER;
     const shape = isKnowledge ? "diamond" : "ellipse";

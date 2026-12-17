@@ -31,6 +31,7 @@ What goes here are the measurements that decided the app's defaults or behavior.
 
 | What it does now | What it rests on | Measurement |
 |---|---|---|
+| Claims and insights are off by default. Existing pages are hidden, not deleted | On questions about what a paper says, no difference showed from searching the text (claims 92%, passages 90%). Of odd points hidden in records, 75% were noticed from the raw records and 31% from claims alone | [The value of claims and insights](/evaluations/claims-and-insights-value) (2026-12-17) |
 | A Full check's gap is checked against the titles of existing topics before it is shown. If the check fails, the gap is shown as it is | Subjects the old check named as "has no page" came up 9 times, and in 6 a topic about that very subject already existed. With the check, 4 of 6 gaps were dropped, and of 4 built examples each was kept or dropped as expected | [Gaps in the Full check](/evaluations/lint-gap-coverage) (2026-11-28) |
 | A claim's observation frame can carry the conditions it was made under, with the same checks as the result | The field works as a place for conditions: nearly all that went in were real conditions with both models. Whether the contents were right split by model: 4 of 40 judged with `gpt-oss-120b`, 34 of 40 with GPT-6.2-Sol. One field of experiment records | [Observation conditions](/evaluations/observation-conditions) (2026-11-30) |
 | A rule frame on a claim is kept only when it has both a condition and a consequence. A frame whose two sides are the same items is not kept either | Frames both correctly typed and correctly filled rose from 24% to 44% of what came out (`gpt-oss-120b`). On a made-up set with known answers, every rule picked up was filled correctly. Even with a stronger model, 5 of 10 passed all three points. On my own experiment records the rate did not rise (27% and 25%), and the stronger model produced fewer rules | [Rule frames](/evaluations/rule-frames) (2026-11-30) |
@@ -139,6 +140,7 @@ Most of these use my own working notes, so the questions and answers themselves 
 
 | Measured | Question | Area |
 |---|---|---|
+| 2026-12-17 | [Do claims and insights made in advance help later?](/evaluations/claims-and-insights-value) | Knowledge |
 | 2026-12-15 | [With thousands of knowledge pages, does shortening the title list change the AI's answers?](/evaluations/long-title-list) | Answers and search |
 | 2026-12-15 | [With 300 tools connected, can the AI still reach the one it needs?](/evaluations/many-connected-tools) | Answers and search |
 | 2026-12-05 | [When I write on the printed plan's Operations graph, can an AI tell which operation or arrow each note is beside?](/evaluations/paper-plan-graph-notes) | Importing images and data |

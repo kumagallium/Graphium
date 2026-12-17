@@ -391,7 +391,7 @@ import { readErrorMessageKey } from "./features/linked-files/places";
 import { displayTypeOf, resolvePickerDisplayMode } from "./features/linked-files/display-type";
 import { assembleCitedAssetContext, gatherDerivedKnowledge, resolveAttachedNoteContents, unreadableHtmlContext, type GroundingScope } from "./features/ai-assistant/cited-document-context";
 import { DEFAULT_GROUNDING_SCOPE, includesCrossSearch, isHelpScope } from "./lib/grounding-scope";
-import { SettingsModal, isAgentConfigured, setAiModelsAvailable, getLLMModels, getSelectedModel, getDisabledTools, getChatSynthesisModelName, getStandardModelName, getPreciseModelName, loadSettings, isAtomLayerEnabled, isClaimsEnabled, isStandardTierEnabled, isPreciseTierEnabled, isSourceSummariesEnabled, isAutoFullCheckEnabled, isAgenticSearchEnabled, isNewNotesOnA4, isSynthesisEnabled, getAtomizeIngestBudget, type ExperimentalSettings, type FeatureFlags } from "./features/settings";
+import { SettingsModal, isAgentConfigured, setAiModelsAvailable, getLLMModels, getSelectedModel, getDisabledTools, getChatSynthesisModelName, getStandardModelName, getPreciseModelName, loadSettings, isAtomLayerEnabled, isClaimsEnabled, hiddenKnowledgeKinds, claimsTurnedOffByDefaultChange, saveSettings, isStandardTierEnabled, isPreciseTierEnabled, isSourceSummariesEnabled, isAutoFullCheckEnabled, isAgenticSearchEnabled, isNewNotesOnA4, isSynthesisEnabled, getAtomizeIngestBudget, type ExperimentalSettings, type FeatureFlags } from "./features/settings";
 import { useStorage, type StorageInitFailure } from "./lib/storage/use-storage";
 import { setServerStorageToken } from "./lib/storage/providers/server-fs";
 import { getActiveProvider } from "./lib/storage/registry";
@@ -10872,7 +10872,9 @@ export function NoteApp() {
   const [experimentalFlags, setExperimentalFlags] = useState<ExperimentalSettings>(() => loadSettings().experimental);
   // AI 機能ごとの表示切り替え（既定 ON）。設定モーダルを閉じた時に再読み込みして反映する
   // （experimentalFlags と同じ伝搬パターン）。loadSettings() は常に両方 boolean を返す。
-  const [featureFlags, setFeatureFlags] = useState<FeatureFlags>(() => loadSettings().features ?? { claims: true, insights: true, worldGrounding: true, autoFullCheck: false });
+  const [featureFlags, setFeatureFlags] = useState<FeatureFlags>(() => loadSettings().features ?? { claims: false, insights: false, worldGrounding: true, autoFullCheck: false });
+  // 画面に並べない種別（知見・洞察を使わない設定のとき）
+  const hiddenKinds = useMemo(() => hiddenKnowledgeKinds(featureFlags), [featureFlags]);
   // 難しさ別の段を使うか（設定 → AI → モデルの割り当て）。オフの段の機能は入口を出さない。
   // featureFlags と同じく、設定モーダルを閉じたときに読み直す
   const [tierFlags, setTierFlags] = useState(() => ({ standard: isStandardTierEnabled(), precise: isPreciseTierEnabled() }));
@@ -11531,6 +11533,16 @@ export function NoteApp() {
     return () => window.removeEventListener("keydown", onKey);
   }, [isDesktop]);
   const fm = useFileManager(authenticated);
+  // 使わない設定の種別を除いたナレッジの一覧。点検・手入れ・関連ページなど「並べて見せる・
+  // まとめて処理する」ところで使う。チャットの検索・索引の手入れ・書き出しは fm.wikiFiles の
+  // まま（データは残しているため）
+  const visibleWikiFiles = useMemo(
+    () => (hiddenKinds.size === 0 ? fm.wikiFiles : fm.wikiFiles.filter((f) => {
+      const kind = fm.wikiMetas.get(f.id)?.kind;
+      return !kind || !hiddenKinds.has(kind);
+    })),
+    [fm.wikiFiles, fm.wikiMetas, hiddenKinds],
+  );
   // テンプレート一覧に渡すノート（生きているものだけ。使ったノートの数と元のノートの在りかの判定用）
   const templateListNotes = useMemo(
     () => getActiveNotes(fm.noteIndex).map((n) => ({ noteId: n.noteId, title: n.title, templateFrom: n.templateFrom })),
@@ -12637,9 +12649,9 @@ export function NoteApp() {
   const globalGraphBase = useMemo(
     () =>
       wantGlobalGraphData && fm.noteIndex
-        ? buildGlobalGraph(fm.noteIndex, fm.mediaIndex ?? null, claimTopicMetas)
+        ? buildGlobalGraph(fm.noteIndex, fm.mediaIndex ?? null, claimTopicMetas, hiddenKinds)
         : { nodes: [], edges: [] },
-    [wantGlobalGraphData, fm.noteIndex, fm.mediaIndex, claimTopicMetas],
+    [wantGlobalGraphData, fm.noteIndex, fm.mediaIndex, claimTopicMetas, hiddenKinds],
   );
   // メモのノードの題を本文の先頭 1 行にする（graph-builder は索引しか持たず "Memo" で組む）。
   // captureIndex はメモを書くたびに替わるので、グラフに出ているメモの題が変わったときだけ
@@ -12698,7 +12710,7 @@ export function NoteApp() {
     rawNoteIndex: fm.rawNoteIndex,
     mediaIndex: fm.mediaIndex,
     captureIndex: capture.captureIndex ?? null,
-    wikiFiles: fm.wikiFiles,
+    wikiFiles: visibleWikiFiles,
     wikiMetas: fm.wikiMetas,
     getCachedDoc: fm.getCachedDoc,
     loadDoc: fm.loadDoc,
@@ -16310,7 +16322,7 @@ export function NoteApp() {
     // ON でも自動の手当て（冗長の自動統合・孤立の自動リンク）は追加しない — 直すのは人のまま
     // （2026-09-17 決定を維持）。
     try {
-      let snapshots = buildWikiSnapshots(fm.wikiFiles, fm.wikiMetas, fm.getCachedDoc);
+      let snapshots = buildWikiSnapshots(visibleWikiFiles, fm.wikiMetas, fm.getCachedDoc);
       const validNoteIds = new Set(getActiveNotes(fm.noteIndex).map((n) => n.noteId));
       // 機械的な自動アーカイブ（LLM 不要）を lint 本体より先に実行する
       snapshots = await autoArchiveEmptyWiki(
@@ -16373,7 +16385,7 @@ export function NoteApp() {
 
     ingestAbortRef.current.delete(abortController);
     ingestRunningRef.current = false;
-  }, [fm, capture.handleRecordKnowledged, currentExistingWikiRefs]);
+  }, [fm, visibleWikiFiles, capture.handleRecordKnowledged, currentExistingWikiRefs]);
 
   const enqueueIngest = useCallback((noteId: string, noteTitle: string, doc: import("./lib/document-types").GraphiumDocument) => {
     // AI 未設定なら発火させない（トースト + 設定 AI タブ導線はヘルパー側）。
@@ -17108,11 +17120,39 @@ export function NoteApp() {
     })();
   }, [fm.wikiMetas, fm.noteIndex, fm.getCachedDoc]);
 
+  // 知見・洞察の既定をオフに変えた版で初めて開いたとき、隠れたページがある人に一度だけ知らせる
+  // （件数の多いページが黙って消えると、失われたように見えるため）。保存すると目印が付き、次からは出ない。
+  // 起動中にほかの保存で目印が付いても出せるよう、判定は最初の描画で 1 回だけ読む
+  const [claimsNoticePending, setClaimsNoticePending] = useState(claimsTurnedOffByDefaultChange);
+  const hiddenPageCount = fm.wikiMetas.size > 0 ? fm.wikiFiles.length - visibleWikiFiles.length : 0;
+  useEffect(() => {
+    if (!claimsNoticePending || hiddenPageCount === 0) return;
+    setClaimsNoticePending(false);
+    saveSettings(loadSettings());
+    setIngestToast((prev) => ({
+      items: [
+        ...(prev?.items ?? []),
+        {
+          id: "knowledge-hidden-notice",
+          status: "success" as const,
+          noteTitle: tStatic("knowledge.hiddenNotice.title"),
+          notice: tStatic("knowledge.hiddenNotice.body"),
+          excludeFromCount: true,
+          keepOpen: true,
+          action: {
+            label: tStatic("knowledge.hiddenNotice.open"),
+            onClick: () => window.dispatchEvent(new CustomEvent("graphium-open-settings", { detail: { tab: "ai" } })),
+          },
+        },
+      ],
+    }));
+  }, [claimsNoticePending, hiddenPageCount]);
+
   // 定期 Lint: アプリ起動時に前回 Lint から 24h 以上経過していれば自動実行
   const startupLintDoneRef = useRef(false);
   useEffect(() => {
     if (startupLintDoneRef.current) return;
-    if (fm.wikiFiles.length < 2) return;
+    if (visibleWikiFiles.length < 2) return;
     // ファイル一覧は wikiMetas（と本文キャッシュ）より先に届く。メタが揃う前に実行済みの印を
     // 立てるとスナップショットが 0 件のまま抜けて、起動時の点検が一度も走らなくなる
     // （2026-09-17 に確認）。use-file-manager はキャッシュを積んでから setWikiMetas するので、
@@ -17131,7 +17171,7 @@ export function NoteApp() {
           return; // 24h 未満 → スキップ
         }
 
-        let snapshots = buildWikiSnapshots(fm.wikiFiles, fm.wikiMetas, fm.getCachedDoc);
+        let snapshots = buildWikiSnapshots(visibleWikiFiles, fm.wikiMetas, fm.getCachedDoc);
         const validNoteIds = new Set(getActiveNotes(fm.noteIndex).map((n) => n.noteId));
         // 機械的な自動アーカイブ（LLM 不要）を lint 本体より先に実行する
         snapshots = await autoArchiveEmptyWiki(
@@ -17179,7 +17219,7 @@ export function NoteApp() {
         // 起動時 Lint 失敗は静かに無視
       }
     })();
-  }, [fm.wikiFiles, fm.wikiMetas, fm.getCachedDoc, fm.noteIndex]);
+  }, [visibleWikiFiles, fm.wikiMetas, fm.getCachedDoc, fm.noteIndex]);
 
   const t = useT();
 
@@ -18856,7 +18896,7 @@ export function NoteApp() {
   // 手入れ画面の点検の本体（クイック / フル）。ページが無いときは API を叩かず空レポートを返す
   // （サーバーは wikis 必須なので 400 を返すが、ユーザーには「Wiki なし」と伝える方が親切）
   const computeLintReport = useCallback(async (localOnly: boolean, onProgress?: (p: LintProgress) => void): Promise<LintReport> => {
-    const snapshots = buildWikiSnapshots(fm.wikiFiles, fm.wikiMetas, fm.getCachedDoc);
+    const snapshots = buildWikiSnapshots(visibleWikiFiles, fm.wikiMetas, fm.getCachedDoc);
     if (snapshots.length === 0) {
       return {
         issues: [],
@@ -18868,7 +18908,7 @@ export function NoteApp() {
     const rawReport = await lintWikis(snapshots, getGenerationLanguage(), localOnly, undefined, onProgress);
     // 資料の一部欠落（missing-source）は client 側で検出して合流させる（クイック/フル共通）。
     return mergeMissingSourceIssues(rawReport, detectMissingSourceIssues(snapshots, validNoteIds));
-  }, [fm]);
+  }, [fm, visibleWikiFiles]);
 
   // 旧形式（topicMarkdown を持たない）トピックの近似判定: メンバー知見
   // （derivedFromClaims）を 1 件以上持つ topic。新形式はビルド時に常に空配列にする
@@ -19189,7 +19229,7 @@ export function NoteApp() {
         if (d.step.kind === "merge") releasedIds.add(d.step.absorbId);
         else if (d.step.kind === "archive") releasedIds.add(d.step.wikiId);
       }
-      const before = buildNeedsReviewList(fm.wikiFiles, fm.wikiMetas).filter((e) => !releasedIds.has(e.id));
+      const before = buildNeedsReviewList(visibleWikiFiles, fm.wikiMetas).filter((e) => !releasedIds.has(e.id));
       const scPlan = interrupted ? null : await sourceCheck.planForLint("both", "unchecked-or-stale", releasedIds);
       const checked = scPlan && scPlan.targetCount > 0
         ? await sourceCheck.runLintPlan(scPlan, (p) => setAutoUpkeepProgress({ phase: "sourceChecking", index: p.index, total: p.total, startedAt: p.startedAt }))
@@ -19282,7 +19322,7 @@ export function NoteApp() {
       setAutoUpkeepProgress(null);
       autoUpkeepRunningRef.current = false;
     }
-  }, [fm, sourceCheck, computeLintReport, legacyTopicList, beginMaintenanceRun, mergeTopicsFromSelection, mergeAtomsFromSelection, regenerateWikiById, reconcileWikiById, archiveWikisRecorded, applyLintBadgeFromReport, buildTopicSourceResolvers]);
+  }, [fm, visibleWikiFiles, sourceCheck, computeLintReport, legacyTopicList, beginMaintenanceRun, mergeTopicsFromSelection, mergeAtomsFromSelection, regenerateWikiById, reconcileWikiById, archiveWikisRecorded, applyLintBadgeFromReport, buildTopicSourceResolvers]);
 
   // テーマバナー用: 似たテーマ候補。LLM は呼ばない — ローカル判定のみ
   // (a) 正規化タイトル一致（同期）、(b) 埋め込みが使えるときは既存の重複判定 0.9 を流用（非同期）。
@@ -19570,7 +19610,7 @@ export function NoteApp() {
   // Settings → Maintenance タブから呼ばれる Wiki サマリー
   // ⚠️ 早期 return より前に置くこと（Rules of Hooks）
   const wikiSummariesForSettings = useMemo(() => {
-    return fm.wikiFiles.map((wf) => {
+    return visibleWikiFiles.map((wf) => {
       const meta = fm.wikiMetas.get(wf.id);
       const cached = fm.getCachedDoc(`wiki:${wf.id}`);
       return {
@@ -19581,7 +19621,7 @@ export function NoteApp() {
         topicType: meta?.topicType,
       };
     });
-  }, [fm.wikiFiles, fm.wikiMetas, fm.getCachedDoc]);
+  }, [visibleWikiFiles, fm.wikiMetas, fm.getCachedDoc]);
 
   // 人がバナーで種類を直す。本文は触らず wikiMeta.topicType だけ変える（null は未分類に戻す）。
   // 土台は最後に保存した文書（キャッシュ。無ければ保存先から読む）。開いている文書の写し
@@ -19704,7 +19744,7 @@ export function NoteApp() {
     active: activeWikiView === "lint",
     toast: upkeepToastSink,
     sourceTopics: standardUiEnabled ? sourceTopicBackfill : undefined,
-    linkClaims: standardUiEnabled ? claimTopicLinkBackfill : undefined,
+    linkClaims: standardUiEnabled && !hiddenKinds.has("claim") ? claimTopicLinkBackfill : undefined,
     topicTypes: standardUiEnabled ? { untypedCount: untypedTopicCount, run: assignTopicTypesForUpkeep } : undefined,
     // 知見(claims) が OFF のときは洞察も作れないため出さない（知見前提の操作は洞察 OFF 時の扱いを流用）
     insights: standardUiEnabled && preciseUiEnabled && featureFlags.claims !== false
@@ -19893,10 +19933,9 @@ export function NoteApp() {
     // Atom（洞察）レイヤは default 昇格済み（design revision 2026-05-27）。
     // 表示可否は features.insights（設定の「洞察を使う」）が握る。
     // synthesis（発想）レイヤはサイドバーから完全に外したので prop 自体を渡さない。
-    showAtomLayer: featureFlags.insights ?? true,
-    // 知見（Claims）が設定で有効かどうか。OFF でも既存ページが残っていれば
-    // FileSidebar 側が件数を見て表示を維持する（2026-09-17 決定）。
-    claimsEnabled: featureFlags.claims ?? true,
+    showAtomLayer: !hiddenKinds.has("atom"),
+    // 知見（Claims）が設定で有効かどうか。OFF なら既存ページがあっても行を出さない（2026-12-17 決定）。
+    claimsEnabled: !hiddenKinds.has("claim"),
     onShowWikiList: (kind: WikiKind) => { closeAllViews(); fm.setActiveWikiKind(kind); setSidebarOpen(false); router.navigate({ view: "wiki-list", kind }); },
     activeWikiKind: fm.activeWikiKind,
     // null（判定中）のまま渡す。false に潰すと、デスクトップ版の起動直後に
@@ -20134,7 +20173,7 @@ export function NoteApp() {
         {showGlobalGraph ? (
           <GlobalGraphView
             data={globalGraphData}
-            insightsEnabled={featureFlags.insights ?? true}
+            insightsEnabled={!hiddenKinds.has("atom")}
             topicTypeById={fm.wikiMetas}
             usageWeights={graphUsageWeights}
             onSelectNote={(noteId) => {
@@ -20926,7 +20965,7 @@ export function NoteApp() {
               onRun: () => { void runAutoUpkeep(); },
               onCancel: () => autoUpkeepAbortRef.current?.abort(),
               reviewList: (() => {
-                const items = buildNeedsReviewList(fm.wikiFiles, fm.wikiMetas);
+                const items = buildNeedsReviewList(visibleWikiFiles, fm.wikiMetas);
                 if (items.length === 0) return undefined;
                 return {
                   items,
@@ -21190,7 +21229,7 @@ export function NoteApp() {
                     ? standaloneChatReading.walked
                     : EMPTY_WALKED
                 }
-                insightsEnabled={featureFlags.insights ?? true}
+                insightsEnabled={!hiddenKinds.has("atom")}
                 onClose={close}
                 onSelectNote={(noteId) => {
                   // 全体グラフと同じく、ノードを押したら共有のピークで中身を見る（チャットは離れない）
@@ -21346,7 +21385,7 @@ export function NoteApp() {
             const wikiIdForBanner = fm.activeFileId?.replace(/^wiki:/, "") ?? null;
             const isArchived = wikiIdForBanner ? fm.archivedIdSet.has(wikiIdForBanner) : false;
             // 同じ資料を引いているページ（機械的な相互参照）。索引のメタだけで引けるので毎描画で計算してよい
-            const relatedPages = wikiIdForBanner ? findRelatedBySharedSources(wikiIdForBanner, fm.wikiFiles, fm.wikiMetas) : [];
+            const relatedPages = wikiIdForBanner ? findRelatedBySharedSources(wikiIdForBanner, visibleWikiFiles, fm.wikiMetas) : [];
             return (
               <>
               <WikiBanner

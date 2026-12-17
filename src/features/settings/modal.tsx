@@ -4365,11 +4365,14 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
               </div>
             </div>
 
+              </>
+            )}
+
             {/* 知見（Claims）— トピック（Karpathy 方式・資料から直接作る）が既定の知識層で、
                 知見・洞察は Graphium 独自の拡張として ON/OFF できる（2026-09-17 決定）。
                 OFF のときは取り込みが知見を抽出せず、トピック段だけが資料本文から走る。
-                作成済みの知見・洞察ページは消えず、再度 ON にすれば取り込みが再開する。 */}
-            {standardTierEnabled && (
+                作成済みの知見・洞察ページは消えず、再度 ON にすれば取り込みが再開する。
+                スイッチは、AI が未登録でも段がオフでも出す。隠したページを表示に戻す場所がここしか無いため。 */}
             <div>
               <h3 className={`${SETTINGS_BLOCK_TITLE_CLASS} mb-3`}>{t("settings.ai.sectionClaims")}</h3>
               <div className={`space-y-4 ${SETTINGS_BLOCK_BODY_CLASS}`}>
@@ -4393,12 +4396,10 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
 
               </div>
             </div>
-            )}
 
             {/* 洞察の発見 — マスタースイッチ + 取り込み時のスキャン予算（LLM 呼び出し回数上限）。
                 「1 クラスタで何件拾えるか」の見積もり係数は置かず、ユーザーが決めるのは
                 コスト（回数）だけ。実際に視野へ入った件数は結果に実測値で表示される。 */}
-            {standardTierEnabled && preciseTierEnabled && (
             <div>
               <h3 className={`${SETTINGS_BLOCK_TITLE_CLASS} mb-3`}>{t("settings.ai.sectionDiscovery")}</h3>
               <div className={`space-y-4 ${SETTINGS_BLOCK_BODY_CLASS}`}>
@@ -4419,7 +4420,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                   details={<p>{t("settings.features.insights.help")}</p>}
                 />
 
-                {features.insights && (
+                {features.insights && models.length > 0 && standardTierEnabled && preciseTierEnabled && (
                   <>
                     {/* 洞察は精密な処理の段のモデルで動く（v0.125 で洞察モデルを吸収）。
                         ここではそのモデルの力量を試すテストだけを置く。 */}
@@ -4611,9 +4612,6 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                 )}
               </div>
             </div>
-            )}
-              </>
-            )}
 
             {/* Asterism 連携（受け口・書き出し）。Graphium 単体で使う人には見せない — 既定オフ。
                 オフでも書き込み済みの型・根拠は残る（UI から隠すだけ） */}
