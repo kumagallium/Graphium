@@ -1155,6 +1155,7 @@ function SidePeekInner({
           ...mentionCopyContext(editor, (target) => mentionLabelOfRef.current(target)),
           // 計算と書き戻し先の表を一緒にコピーしたら id を運ぶ（メインと共通）
           carriesBlockIds: hasCalcTargetWithin(editor, blockIds),
+          getType: (id) => editor.getBlock?.(id)?.type,
         });
         if (!payload) return;
         e.clipboardData?.setData(GRAPHIUM_CLIPBOARD_MIME, JSON.stringify(payload));
@@ -1229,7 +1230,10 @@ function SidePeekInner({
           const newIds = afterIds.filter((id) => !beforeIds.has(id));
           // @リンクを行に紐づける前に、複製した表の行の identity を振り直しておく
           const rowRemap = remintPastedRowIdentities(editor, newIds);
-          const idMap = computeIdMap(payload.blockIds, newIds);
+          const idMap = computeIdMap(payload.blockIds, newIds, {
+            old: payload.blockTypes,
+            new: newIds.map((id) => editor.getBlock?.(id)?.type),
+          });
           if (idMap.size > 0) {
             applyClipboardPayload(idMap, payload, {
               setLabel: (blockId, label) => labelStoreRef.current.setLabel(blockId, label),

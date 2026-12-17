@@ -90,3 +90,37 @@ describe("hasCalcTargetWithin", () => {
     expect(hasCalcTargetWithin(editor, ["t1", "p1"])).toBe(false);
   });
 });
+
+describe("チャートの参照先", () => {
+  const config = JSON.stringify({ chartType: "line", series: [{ sourceBlockId: "c1", yColumn: "ZT" }, { sourceBlockId: "other", yColumn: "y" }, { sourceBlockId: "asset:f" }], future: 1 });
+  const map = new Map([["c1", "c9"], ["h1", "h9"]]);
+
+  it("一緒に運ばれた参照先だけを貼り替え、知らない項目と元のブロックには触らない", () => {
+    const props = { config, sourceBlockId: "" };
+    const blocks: any[] = [{ id: "h9", type: "chart", props }];
+    remapCalcTargetsInBlocks(blocks, map);
+    const next = JSON.parse(blocks[0].props.config);
+    expect(next.series.map((s: any) => s.sourceBlockId)).toEqual(["c9", "other", "asset:f"]);
+    expect(next.future).toBe(1);
+    expect(props.config).toBe(config);
+  });
+
+  it("旧形式の参照先も貼り替え、壊れた設定はそのまま残す", () => {
+    const blocks: any[] = [{ type: "chart", props: { config: "{broken", sourceBlockId: "c1" } }];
+    remapCalcTargetsInBlocks(blocks, map);
+    expect(blocks[0].props).toEqual({ config: "{broken", sourceBlockId: "c9" });
+  });
+
+  it("複製・コピペでも貼り替える。参照先を一緒にコピーしたときだけ id を運ぶ", () => {
+    const blocks: Record<string, any> = { h1: { type: "chart", props: { config } }, h9: { type: "chart", props: { config } }, c1: { type: "calc", props: {} }, c9: { type: "calc", props: {} }, x: { type: "paragraph" } };
+    const editor = { getBlock: (id: string) => blocks[id], updateBlock: vi.fn() };
+    remapCalcTargetsInEditor(editor, map);
+    expect(editor.updateBlock).toHaveBeenCalledTimes(1);
+    expect(editor.updateBlock.mock.calls[0][0]).toBe("h9");
+    // 対応がずれて、計算でも表でもないブロックに当たったら、元の参照先のままにする
+    remapCalcTargetsInEditor(editor, new Map([["c1", "x"], ["h1", "h9"]]));
+    expect(editor.updateBlock).toHaveBeenCalledTimes(1);
+    expect(hasCalcTargetWithin(editor, ["c1", "h1"])).toBe(true);
+    expect(hasCalcTargetWithin(editor, ["x", "h1"])).toBe(false);
+  });
+});
