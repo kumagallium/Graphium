@@ -386,7 +386,7 @@ function calcNote(L, ctx) {
     c.p(L("計算ブロックは、表の列を読んで質量を出します。表の値を変えると、結果も変わります。", "The calculation block reads columns of the table and works out the masses. Change a value in the table and the result follows.")),
     calcBlock,
     c.h(2, L("メモ", "Notes")),
-    c.ul(L("合計が 10 g になることを確かめました（最後の行）。", "The total comes to 10 g (last line).")),
+    c.ul(L("合計が 10 g になることを確かめました（「合計の確認」の値）。", "The total comes to 10 g (the Total check value).")),
     c.ul(L("Sn は 0.3 g と少ないので、秤量の誤差に注意します。", "Sn is only 0.3 g, so I need to watch the weighing error.")),
   ];
   const tableMeta = { [table.id]: { caption: tableName } };
@@ -576,26 +576,22 @@ export function calcInputs(lang) {
   const colMol = L("モル比", "Molar ratio");
   const colM = L("式量 (g/mol)", "Molar mass (g/mol)");
   const source = L(
-    `# 目標の全質量
-total = 10 g
+    `total = 10 g  # 目標の全質量
 # 配合表の列を読む
-mol = col("${tableName}", "${colMol}")
-M = col("${tableName}", "${colM}")
+mol = col("${tableName}", "${colMol}")  # ${colMol}
+M = col("${tableName}", "${colM}")  # ${colM}
 # 質量 = モル比 × 式量を、合計が 10 g になるよう割り振る
-w = mol .* M
-mass = round(w / sum(w) * total / 1 g, 3) g
-# 合計の確認
-sum(mass)`,
-    `# Target total mass
-total = 10 g
+w = mol .* M  # モル比 × 式量
+mass = round(w / sum(w) * total / 1 g, 3) g  # 質量
+sum(mass)  # 合計の確認`,
+    `total = 10 g  # Target total mass
 # Read the columns of the mix table
-mol = col("${tableName}", "${colMol}")
-M = col("${tableName}", "${colM}")
+mol = col("${tableName}", "${colMol}")  # ${colMol}
+M = col("${tableName}", "${colM}")  # ${colM}
 # Mass = molar ratio x molar mass, scaled so the total is 10 g
-w = mol .* M
-mass = round(w / sum(w) * total / 1 g, 3) g
-# Check the total
-sum(mass)`,
+w = mol .* M  # Ratio x molar mass
+mass = round(w / sum(w) * total / 1 g, 3) g  # Mass
+sum(mass)  # Total check`,
   );
   return {
     source,
