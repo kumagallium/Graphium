@@ -21,6 +21,8 @@ export const FRAME_MAX_LOADS = 2;
 export const FRAME_ALIVE_TIMEOUT_MS = 6000;
 /** 見張りの確認の間隔（ms） */
 const CHECK_INTERVAL_MS = 1000;
+/** 確認の間隔がこれより空いたら、こちらの画面ごと止まっていたとみなす（画面ロック・スリープ） */
+const STALL_MS = 3000;
 
 /** ready のメッセージから token を取る（文字列でなければ null） */
 export function sandboxTokenOf(data: unknown): string | null {
@@ -83,6 +85,9 @@ export function startFrameWatch(options: {
   let lastBeat = now();
   let beats = 0;
   let lost = false;
+  let lastCheck = lastBeat;
+  // 止まっていた分の数え直しは、印 1 回につき 1 度だけ。枠がこちらを重くし続けて見張りを逃れるのを防ぐ
+  let graceUsed = false;
 
   const lose = () => {
     if (lost) return;
@@ -97,12 +102,21 @@ export function startFrameWatch(options: {
     if (!data || data.type !== SANDBOX_ALIVE_TYPE || data.token !== token) return;
     lastBeat = now();
     beats += 1;
+    graceUsed = false;
   };
   const onVisibility = () => {
     if (isVisible()) lastBeat = now();
   };
   const timer = setInterval(() => {
+    const stalled = now() - lastCheck > STALL_MS;
+    lastCheck = now();
     if (!isVisible()) return;
+    // 画面ごと止まっていた間は枠の印も来ない。戻った直後は visibilitychange より先にここが動くことがある
+    if (stalled && !graceUsed) {
+      graceUsed = true;
+      lastBeat = now();
+      return;
+    }
     if (now() - lastBeat > timeoutMs) lose();
   }, CHECK_INTERVAL_MS);
   window.addEventListener("message", onMessage);
