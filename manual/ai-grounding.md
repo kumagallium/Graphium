@@ -32,6 +32,14 @@ The verdict appears as a chip in the banner, phrased as the knowledge base's pos
 
 For the full picture, scroll to the bottom of the item. A **World check** section shows the **Rationale**, the **Sources** (each one a link you can open), the **Matched keywords**, and **Checked by** — which tells you whether the answer came from the local knowledge base, from a web-evidence-backed judgment, or from a model answering from its own knowledge.
 
+A chip can also say **judged from the AI's own knowledge**. The search results did not speak to the claim, so the AI judged it again from what it already knows. The same mark appears when the search returned nothing.
+
+- The sources are names the AI gave. They have not been checked, and they carry no links. For a claim that matters, look them up yourself.
+- If the AI cannot judge it from its own knowledge either, the result stays **Checked · no match**. It also stays that way when there were search results and all the AI can say from its own knowledge is "weak". This keeps the hint that a claim may not be known yet.
+- In the list, the **World** column shows **AI knowledge** under the verdict.
+- When there were search results and the AI still judged from its own knowledge, that verdict is not kept in the reference data. The next check starts with a search again.
+- The second call happens only when the first one could not decide, and it adds that call's time and cost. The reason is in [the measurement](/evaluations/world-check-search-results).
+
 When two insights ground to the same world fact, Graphium links them: the section **Insights linked to the same reference data entry** lists other insights that touched the world at the same point. This is a connection an isolated AI answer cannot hold for you.
 
 ## Source check: does the source actually say it? <Badge type="tip" text="Added in v0.77.0 (2026-09-17)" />

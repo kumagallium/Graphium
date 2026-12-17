@@ -3857,6 +3857,24 @@ The LLM judge runs in one of two modes, picked per request in
   the old hostname-whitelist + network-existence-check (which only proved a
   DOI *resolves*, not that it matches the citation) were removed entirely.
 
+**Recheck when the evidence is off-topic.** The built-in search passes the
+claim sentence through as the query, so it can return only unrelated papers.
+When the web-grounded judge returns `verdict: null`, the route asks once more
+in parametric mode. An `established` / `supported` / `contested` answer is
+returned with `grounded: false`; a `weak` or `null` one is discarded and the
+original "searched, no match" stands, so a claim that may not be known yet
+keeps that signal. A failed recheck also leaves the first result in place, and
+an unreadable first reply is not rechecked. A rechecked verdict (`rechecked:
+true` in the response) is attached to the note but **not** sedimented: the cache
+also answers other claims by keyword, and a cached entry would stop the next
+check from searching again.
+
+Any verdict that did not come from evidence carries
+`validity.fromModelKnowledge: true` (also when it is later served from the
+cache, via `KbEntry.grounded === false`), and the banner and the list say so.
+Verdicts saved before the flag existed are recognised by `checkedBy` holding a
+model id (`isFromModelKnowledge`).
+
 Web-grounded judgments are surfaced with `checkedBy: "web-search"` and
 `KbEntry.grounded: true` (the real model id is still stored as
 `generatedByModel` for the cache entry).

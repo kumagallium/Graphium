@@ -32,6 +32,11 @@ function defaultBaseUrl(): string {
     : "/";
 }
 
+/** モデルの知識だけで付けた verdict に付ける印。付けないときは欄ごと省く */
+function modelKnowledgeMark(on: boolean): { fromModelKnowledge?: true } {
+  return on ? { fromModelKnowledge: true } : {};
+}
+
 /**
  * claim 本文を世界モデルと照合し、validity を返す。
  *
@@ -72,6 +77,7 @@ export async function checkValidity(
       // が、UI 表示はシンプルに "distilled-kb@v1" で統一する。
       checkedBy: "distilled-kb@v1",
       checkedAt,
+      ...modelKnowledgeMark(kbMatch.grounded === false),
       // world-grounding edge: 接続先 KB エントリ ID。同じ entryId の洞察を引くのに使う。
       entryId: kbMatch.entryId,
     };
@@ -101,6 +107,8 @@ export async function checkValidity(
         matchedKeywords: kbMatch.matchedKeywords,
         checkedBy: "distilled-kb@v1",
         checkedAt,
+        // ここに来るのは、検索の仕組みが入る前にモデルの知識だけで付けた項目
+        ...modelKnowledgeMark(true),
         entryId: kbMatch.entryId,
       };
     }
@@ -125,8 +133,10 @@ export async function checkValidity(
   // 沈殿: verdict + normalizedClaim + keywords が揃った時だけ KB cache に追加。
   // 鉄則: not_found (verdict null) / 壊れた entry は kb-cache 側で reject される。
   // 生成した entryId は validity にも詰めてエッジを成す（沈殿した世界事実への接続）。
+  // 聞き直しの判定（rechecked）は残さない。照合データは語の一致で別の主張にも返るので、
+  // 確かめていない判定が広がり、検索の当たりが変わっても検索し直さなくなる。
   let sedimentedEntryId: string | undefined;
-  if (modelResult.verdict && modelResult.normalizedClaim && modelResult.keywords?.length) {
+  if (!modelResult.rechecked && modelResult.verdict && modelResult.normalizedClaim && modelResult.keywords?.length) {
     const id = `gen-${newId()}`;
     const cached = await appendToKbCache({
       id,
@@ -178,6 +188,7 @@ export async function checkValidity(
     matchedKeywords: modelResult.keywords,
     checkedBy,
     checkedAt,
+    ...modelKnowledgeMark(!modelResult.grounded),
     entryId: sedimentedEntryId,
   };
 }

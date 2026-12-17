@@ -31,6 +31,7 @@ What goes here are the measurements that decided the app's defaults or behavior.
 
 | What it does now | What it rests on | Measurement |
 |---|---|---|
+| World grounding asks again without the search results only when those results could not settle the claim. The chip then says "judged from the AI's own knowledge" | With off-topic search results passed in, correct verdicts on 40 general-knowledge claims fell from 38-39 to 19. Asking again brought it to 37, and none of 12 made-up claims was called known | [World grounding and search results](/evaluations/world-check-search-results) (2026-12-17) |
 | Claims and insights are off by default. Existing pages are hidden, not deleted | On questions about what a paper says, no difference showed from searching the text (claims 92%, passages 90%). Of odd points hidden in records, 75% were noticed from the raw records and 31% from claims alone | [The value of claims and insights](/evaluations/claims-and-insights-value) (2026-12-17) |
 | A Full check's gap is checked against the titles of existing topics before it is shown. If the check fails, the gap is shown as it is | Subjects the old check named as "has no page" came up 9 times, and in 6 a topic about that very subject already existed. With the check, 4 of 6 gaps were dropped, and of 4 built examples each was kept or dropped as expected | [Gaps in the Full check](/evaluations/lint-gap-coverage) (2026-11-28) |
 | A claim's observation frame can carry the conditions it was made under, with the same checks as the result | The field works as a place for conditions: nearly all that went in were real conditions with both models. Whether the contents were right split by model: 4 of 40 judged with `gpt-oss-120b`, 34 of 40 with GPT-6.2-Sol. One field of experiment records | [Observation conditions](/evaluations/observation-conditions) (2026-11-30) |
@@ -48,7 +49,7 @@ The model guide in Settings has been revised each time I measured again. Part of
 
 | What it does now | What it rests on | Measurement |
 |---|---|---|
-| The model on the lab workstation (one GPU) stays the 4-bit `gemma-4-31B-it`. If you lean on world grounding, another model fits better | It beat `gpt-oss-120b` (API) on 21 of 45 metrics and fell behind on 11. It was about level with gemma through an API. World grounding dropped to .40, and long tasks take more than 4 minutes per call | [gemma on a lab workstation](/evaluations/workstation-gemma) (2026-11-20) |
+| The model on the lab workstation (one GPU) stays the 4-bit `gemma-4-31B-it` | It beat `gpt-oss-120b` (API) on 21 of 45 metrics and fell behind on 11. It was about level with gemma through an API. World grounding dropped to .40, and long tasks take more than 4 minutes per call | [gemma on a lab workstation](/evaluations/workstation-gemma) (2026-11-20) |
 | For the light work tier, local ~30B is "conditional". The tier structure stays, and four features were moved (duplicate-insight judging and topic routing to Light, procedure extraction to Standard, translation to Advanced) | The two ~30B models measured on a computer were close to the reference point on only 3 and 4 of the 6 tasks. The differences between models showed up between checking work and writing work, not between tiers by difficulty | [Cloud and local models by feature](/evaluations/cloud-and-local-models-by-feature) (2026-11-14) |
 | For the advanced work tier, open large models are "conditional" | For the three models of 100B and up, the intervals overlapped with the reference point on cross-checking work (such as checking grounds and matching names), and they were far from it on plan drafting and generalizing findings. Overlapping intervals do not prove there is no difference | [Open models by feature](/evaluations/open-models-by-feature) (2026-11-12) |
 | For the standard work tier, open large models are "conditional" | When I measured making claims again on 20 notes, the spread inside this class was wide | [Claims within the note](/evaluations/claim-scope) (2026-11-11; the additional measurement is on 11-12) |
@@ -140,6 +141,7 @@ Most of these use my own working notes, so the questions and answers themselves 
 
 | Measured | Question | Area |
 |---|---|---|
+| 2026-12-17 | [Do search results help world grounding?](/evaluations/world-check-search-results) | Knowledge |
 | 2026-12-17 | [Do claims and insights made in advance help later?](/evaluations/claims-and-insights-value) | Knowledge |
 | 2026-12-15 | [With thousands of knowledge pages, does shortening the title list change the AI's answers?](/evaluations/long-title-list) | Answers and search |
 | 2026-12-15 | [With 300 tools connected, can the AI still reach the one it needs?](/evaluations/many-connected-tools) | Answers and search |

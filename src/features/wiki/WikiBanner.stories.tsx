@@ -473,6 +473,37 @@ export const WorldCheckButton: StoryObj = {
   ),
 };
 
+export const WithValidityFromModelKnowledge: StoryObj = {
+  name: "世界照合 — AI の知識で判定（検索結果で判定できなかった）",
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "検索結果が主張に触れていなかったので、AI の知識だけで判定した状態。チップと詳細の両方で、確かめた判定ではないと分かるようにする。",
+      },
+    },
+  },
+  render: () => (
+    <Wrapper
+      withWorldCheck
+      wikiMeta={{
+        ...baseMeta,
+        kind: "claim",
+        grounding: {
+          validity: {
+            verdict: "established",
+            rationale: "ショ糖は約 160〜180℃ でカラメル化する。食品化学の教科書にある内容。",
+            sources: [{ kind: "distilled", ref: "Food Chemistry (Belitz, Grosch)" }],
+            checkedBy: "gemma-4-31B-it",
+            checkedAt: "2026-12-17T10:00:00Z",
+            fromModelKnowledge: true,
+          },
+        },
+      }}
+    />
+  ),
+};
+
 export const WithValidityEstablished: StoryObj = {
   name: "世界照合 — established（教科書的確立）",
   parameters: {

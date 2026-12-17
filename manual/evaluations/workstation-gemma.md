@@ -1,5 +1,7 @@
 # Does gemma on one lab GPU keep the quality measured through an API? <Badge type="info" text="Measured 2026-11-20 · v0.129" />
 
+A later measurement: the main reason world grounding dropped was not the 4-bit weights but a difference in the search results that were passed in. See [World grounding and search results](/evaluations/world-check-search-results) (2026-12-17).
+
 **What I wanted to know.** I run an AI model on a lab workstation and use it from Graphium. That way the AI features work without note contents leaving the lab. The workstation first ran `gpt-oss-120b`. In the [previous measurement](/evaluations/cloud-and-local-models-by-feature), `gemma-4-31B-it` through an API did better on many tasks, so I switched the workstation to `gemma-4-31B-it`.
 
 But the good gemma numbers were measured through an API. The workstation runs a version shrunk to 4 bits (`gemma-4-31b-qat`). When I ran the same 4-bit version on a Mac, 57 of 251 calls did not finish within 10 minutes. I wanted to see how much of the API quality and speed the workstation GPU keeps.
@@ -10,7 +12,7 @@ But the good gemma numbers were measured through an API. The workstation runs a 
 - **Worse**: world grounding (whether a claim matches general knowledge), topic revision, and taking steps out of papers. In clean copy, it also changed more remarks that should be left alone
 - **Speed**: the median call took 74 seconds. I ran 2 calls at a time, so a single call alone would be faster
 
-Based on this, I kept `gemma-4-31B-it` as the workstation default. If you lean on world grounding, another model fits better.
+Based on this, I kept `gemma-4-31B-it` as the workstation default. (I first wrote that another model fits better if you lean on world grounding. The later measurement showed weak support for that, so I withdraw it.)
 
 ## How I measured it
 

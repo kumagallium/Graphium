@@ -3470,6 +3470,7 @@ type GroundingProfile = {
     matchedKeywords?: string[];              // KB keywords that hit (PR 2A audit field)
     checkedBy?: string;                      // "distilled-kb@v1" (KB hit) | "web-search" (web-grounded) | "<model-id>" (parametric) | "no-engine"/"engine-error"
     checkedAt?: string;                      // ISO 8601
+    fromModelKnowledge?: boolean;            // verdict came from the model's own knowledge, not from search evidence; sources are unverified names
     entryId?: string;                        // KB entry this grounded to (world-grounding edge)
     dismissed?: boolean;                     // user manually cleared the verdict (see below)
   };
@@ -3495,7 +3496,8 @@ The lane is **strictly separate** from the existing layers:
 - `GroundingSource.url` is populated **only** for web-grounded judgments,
   where the URL is constrained to one that appeared in the retrieved
   evidence (Wikipedia / OpenAlex / a search MCP). A purely parametric
-  judgment (model memory, when search is unavailable) emits **`ref` text
+  judgment (model memory, when search is unavailable or its results did not
+  address the claim; marked `fromModelKnowledge: true`) emits **`ref` text
   only, no `url`** — a recalled DOI/URL is high-entropy and can resolve to
   an unrelated paper, so verifiable links come only from retrieval. See
   [ARCHITECTURE.md §3.3](./ARCHITECTURE.md) for the two judge modes.

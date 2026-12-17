@@ -887,6 +887,11 @@ export type GroundingProfile = {
     /** 照合した時刻（ISO8601）。L3 鮮度判定や stale 表示に使う。 */
     checkedAt?: string;
     /**
+     * 検索結果に基づかず、モデルの知識だけで付けた verdict のとき true。
+     * sources の ref はモデルが挙げた文献名で、確かめていない。画面では必ずそう示す。
+     */
+    fromModelKnowledge?: boolean;
+    /**
      * 照合がヒット / 沈殿した KB エントリの ID（world-grounding edge）。
      * これが「洞察 → 世界事実」のエッジを成す: 同じ entryId を持つ洞察どうしは
      * 同じ世界知識に接続している。ここが「世界事実そのものを貯める」のではなく
@@ -988,6 +993,8 @@ export type WikiMetaSummary = {
     checkedAt?: string;
     /** 接続先 KB エントリ ID（world-grounding edge）。同一 entryId の洞察を引くのに使う。 */
     entryId?: string;
+    /** 検索結果でなく AI の知識だけで付いた verdict。一覧でも確かめた判定と見分けるために写す。 */
+    fromModelKnowledge?: boolean;
     /** ユーザーが手動でクリアした印。自動照合の対象外にするため mirror する。 */
     dismissed?: boolean;
   };

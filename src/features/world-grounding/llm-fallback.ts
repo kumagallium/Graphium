@@ -28,6 +28,8 @@ export type WorldGroundingModelResult = {
   model: string;
   /** web 検索の証拠に基づいて判定されたか（MCP 検索ツール経由）。sources の URL は実在保証あり */
   grounded?: boolean;
+  /** 検索結果では判定できず、検索結果なしで聞き直した判定か。照合データには残さない */
+  rechecked?: boolean;
 };
 
 /**
@@ -121,6 +123,7 @@ export async function checkValidityViaModel(
       } | null;
       model?: string;
       grounded?: boolean;
+      rechecked?: boolean;
       error?: string;
     };
     if (!json.result) {
@@ -140,6 +143,7 @@ export async function checkValidityViaModel(
         sources: json.result.sources,
         model: json.model ?? modelName,
         grounded: json.grounded,
+        rechecked: json.rechecked,
       },
     };
   } catch (err) {
