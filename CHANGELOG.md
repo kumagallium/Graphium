@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.221.10](https://github.com/kumagallium/Graphium/compare/v0.221.9...v0.221.10) - 2026-12-17
+
+- [docs] Manual: badges, roadmap and figures for calculation tables (v0.221.8) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2367
+- fix(deps): bump vite to 6.4.6 for the dev server RCE (CVE-2026-140097) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2358
+
 ## [v0.221.9](https://github.com/kumagallium/Graphium/compare/v0.221.8...v0.221.9) - 2026-12-17
 
 - [fix] Recheck a claim without search results when they do not address it by @kumagallium in https://github.com/kumagallium/Graphium/pull/2368

@@ -37,7 +37,9 @@ const FOCUS = {
   "math-diagram": '[data-content-type="math"]',
   reading: '[data-content-type="quote"], blockquote',
 };
+// 切り取る高さ。計算は、下のメモの 1 行目までで切る（2 行目の途中で切れるため）
 const CLIP_HEIGHT = 520;
+const CLIP_HEIGHTS = { calc: 500 };
 
 const browser = await chromium.launch({ headless: true });
 const ctx = await browser.newContext({
@@ -75,7 +77,7 @@ for (const n of notes) {
     // 右端の細い道具の列（幅 48px 程度）は写さない
     const right = key === "procedure" ? window.innerWidth - 56 : Math.min(window.innerWidth - 56, editor.right + 40);
     return { x: left, y: top, width: right - left, height: Math.min(clipHeight, window.innerHeight - top) };
-  }, [n.key, CLIP_HEIGHT]);
+  }, [n.key, CLIP_HEIGHTS[n.key] ?? CLIP_HEIGHT]);
   const out = resolve(OUT, `example-${n.key}.png`);
   await page.screenshot({ path: out, clip });
   console.log(`  ✓ ${out}`);
