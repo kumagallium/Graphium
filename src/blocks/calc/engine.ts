@@ -122,7 +122,7 @@ function toMathCell(
 }
 
 /** 空欄の行（NaN、または値が NaN の単位付き数量）か */
-function isBlankValue(v: unknown): boolean {
+export function isBlankValue(v: unknown): boolean {
   if (typeof v === "number") return Number.isNaN(v);
   if (v && typeof v === "object" && "value" in v) {
     const value = (v as { value: unknown }).value;
@@ -169,7 +169,7 @@ function rowwiseOf(math: Awaited<ReturnType<typeof loadMathJs>>, kind: "mean" | 
  * 一覧に無い関数（cumsum など）は NaN がそのまま伝わる — 黙って詰めると行がずれるので、
  * 見える NaN の方がよい
  */
-const AGGREGATES = [
+export const AGGREGATES = [
   "sum", "prod", "mean", "median", "mode", "min", "max",
   "std", "variance", "mad", "quantileSeq", "count",
 ] as const;
@@ -354,6 +354,18 @@ function unitAdapterFor(math: Awaited<ReturnType<typeof loadMathJs>>): UnitAdapt
   };
 }
 
+/** 評価の途中で見える、1 行分の式と値。文字にする前の値が要る見せ方のため */
+export type CalcObservation = {
+  /** source の行番号（0 始まり） */
+  lineIndex: number;
+  node: MathNode;
+  value: unknown;
+  result: CalcLineResult;
+  math: Awaited<ReturnType<typeof loadMathJs>>;
+  /** この行を評価した時点の変数で、式の一部を評価する（近似の元の点を取り出すのに使う） */
+  evaluate: (node: MathNode) => unknown;
+};
+
 export type EvaluateOutcome = {
   /** 行ごとの評価結果（表示用） */
   lines: CalcLineResult[];
@@ -463,6 +475,8 @@ export async function evaluateSource(
   rowNames?: TableRowNamesIndex,
   /** 書き戻しで飛ばす基準行。計算値が表の値と合っているかを確かめる */
   references?: CalcReferenceCheck[],
+  /** 値の出た行ごとに、構文木と値そのものを受け取る（表の見せ方を組む table-view.ts が使う） */
+  observe?: (observation: CalcObservation) => void,
 ): Promise<EvaluateOutcome> {
   const math = await loadMathJs();
   const scope = new Map<string, unknown>();
@@ -520,7 +534,7 @@ export async function evaluateSource(
   scope.set("r2", fit.r2);
   scope.set("linspace", fit.linspace);
 
-  const lines = source.split("\n").map((line): CalcLineResult => {
+  const lines = source.split("\n").map((line, lineIndex): CalcLineResult => {
     const trimmed = line.trim();
     if (trimmed === "") return { kind: "empty" };
     if (isCommentLine(line)) return { kind: "comment" };
@@ -546,6 +560,14 @@ export async function evaluateSource(
                 hi: formatBound(extrapolated.hi),
               });
       }
+      observe?.({
+        lineIndex,
+        node: parsed,
+        value,
+        result,
+        math,
+        evaluate: (n) => toElementwise(math, n).compile().evaluate(scope),
+      });
       return result;
     } catch (e) {
       return { kind: "error", text: explainError(e, math) };
