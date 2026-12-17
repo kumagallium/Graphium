@@ -45,6 +45,16 @@ export type NoteRevisionOffersPanelProps = {
   onHighlightBlock?: (blockId: string | null) => void;
 };
 
+/**
+ * 案を出したあとに、このノートが変わったか。差分の中に「このノートだけ」「両方」で変わった項目があれば変わっている
+ */
+export function isStaleOffer(diff: ProposalDiff | null | undefined): boolean {
+  if (!diff) return false;
+  const touched = (by: string) => by === "mine" || by === "both";
+  if (diff.title && touched(diff.title.by)) return true;
+  return diff.blocks.some((c) => touched(c.by) || (c.cells ?? []).some((cell) => touched(cell.by)));
+}
+
 /** 案の 1 ページぶんを、いまのノートの形に載せたもの（題と 1 ページ目のブロックだけ差し替える） */
 export function docFromOfferPage(mine: GraphiumDocument, page: RevisionOfferPage): GraphiumDocument {
   const first = mine.pages?.[0];
@@ -211,13 +221,16 @@ function OfferDetail({
   const [selectionFor, setSelectionFor] = useState<typeof diff>(null);
   if (selectionFor !== diff) {
     setSelectionFor(diff);
-    setSelected(defaultProposalSelection(diff));
+    // 同じ表を直す案が重なったとき、行・列の足し引きは既定で選ばない（表が二重にならないように）
+    setSelected(defaultProposalSelection(diff, { holdTableStructureOnConflict: true }));
   }
   const handleToggle = useCallback(
     (id: string) => setSelected((prev) => (diff ? toggleProposalSelection(diff, prev, id) : prev)),
     [diff],
   );
   const selectedCount = countSelected(diff, selected);
+  // 案を出したあとにノートが変わったか（ほかの案の取り込み・利用者の編集）。変わった場所が差分に「このノート」側として出る
+  const stale = useMemo(() => isStaleOffer(diff), [diff]);
 
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<AdoptProposalOutcome | null>(null);
@@ -303,6 +316,11 @@ function OfferDetail({
       </ProposalDiffTextContext.Provider>
 
       <div className="px-3 py-2 border-t border-border shrink-0 space-y-1.5">
+        {stale && (
+          <p className="text-[10px] text-amber-700 dark:text-amber-400" data-testid="note-ai-revision-stale">
+            {t("aiRevision.staleHint")}
+          </p>
+        )}
         {refreshed && (
           <p className="text-[10px] text-amber-700 dark:text-amber-400" data-testid="note-ai-revision-refreshed">
             {t("aiRevision.refreshedHint")}

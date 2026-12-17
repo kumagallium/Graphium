@@ -5263,6 +5263,7 @@ export const en: Record<string, string> = {
   "aiRevision.summary.title": "New title",
   "aiRevision.selectHint": "Only the checked changes go into this note. The state before adopting is kept as a version. Once you adopt, this revision leaves the list.",
   "aiRevision.refreshedHint": "The note changed while you were reviewing, so the diff was rebuilt. Check it and press again.",
+  "aiRevision.staleHint": "This note changed after the revision was made (another revision adopted, or your edits). Where both changed the same place, nothing is checked. To get a clean result, ask the AI to read the note again and send a new revision.",
   "aiRevision.dismiss": "Dismiss (delete this revision)",
   "aiRevision.doneToast": "Adopted {count} changes. The state before adopting is kept as a version.",
   "aiRevision.dismissedToast": "Dismissed the AI revision.",
