@@ -29,6 +29,7 @@ import { Dropdown, DropdownSectionHeader, DropdownDivider } from "@ui/dropdown";
 import { MenuItem } from "@ui/menu-item";
 import { useT, getDisplayLabel } from "../../i18n";
 import { t as tStatic } from "../../i18n";
+import { findEditorView, setHoverUnderlay } from "./block-underlay-plugin";
 import {
   RelationshipPicker,
   type PickerCandidate,
@@ -823,33 +824,34 @@ export function ScopeHighlight({ blockIds }: { blockIds: string[] }) {
 // エディタ内の全ブロックにホバーの塗りを敷く独立コンポーネント。
 // ラベルの有無に関係なく動作する。BlockNote に慣れていない人に「いまどのブロックの上か」を見せる。
 // ──────────────────────────────────
-const HOVER_UNDERLAY = "rgba(75, 122, 82, 0.07)";
+// 色は app.css の .gph-underlay-hover（rgba(75, 122, 82, 0.07)）
 
 export function BlockHoverHighlight({ wrapperEl }: { wrapperEl?: HTMLElement | null } = {}) {
-  const [hoveredBlockId, setHoveredBlockId] = useState<string | null>(null);
-
   useEffect(() => {
     const wrapper = wrapperEl || document.querySelector("[data-label-wrapper]");
     if (!wrapper) return;
+    // 塗りはエディタの装飾で付ける（block-underlay-plugin.ts）。<style> を足し・消すと、
+    // WebKit はページ全体の見た目を計算し直すので、ブロックを移るたびに詰まっていた。
+    // エディタはノートを開き直すと作り直されるので、そのつど引き直す
+    let lastView: ReturnType<typeof findEditorView> = null;
+    const set = (blockId: string | null) => {
+      const view = findEditorView(wrapper);
+      if (lastView && lastView !== view && !lastView.isDestroyed) setHoverUnderlay(lastView, null);
+      lastView = view;
+      if (view) setHoverUnderlay(view, blockId);
+    };
 
     const handleOver = (e: Event) => {
       const target = (e as MouseEvent).target as HTMLElement;
       const blockOuter = target.closest(
         '[data-node-type="blockOuter"]'
       ) as HTMLElement | null;
-      if (!blockOuter) {
-        setHoveredBlockId(null);
-        return;
-      }
-      const blockId = blockOuter.getAttribute("data-id");
-      setHoveredBlockId(blockId || null);
+      set(blockOuter?.getAttribute("data-id") || null);
     };
 
     const handleOut = (e: Event) => {
       const related = (e as MouseEvent).relatedTarget as HTMLElement | null;
-      if (!related?.closest('[data-node-type="blockOuter"]')) {
-        setHoveredBlockId(null);
-      }
+      if (!related?.closest('[data-node-type="blockOuter"]')) set(null);
     };
 
     wrapper.addEventListener("mouseover", handleOver);
@@ -857,10 +859,9 @@ export function BlockHoverHighlight({ wrapperEl }: { wrapperEl?: HTMLElement | n
     return () => {
       wrapper.removeEventListener("mouseover", handleOver);
       wrapper.removeEventListener("mouseout", handleOut);
+      if (lastView && !lastView.isDestroyed) setHoverUnderlay(lastView, null);
     };
   }, [wrapperEl]);
 
-  const ids = useMemo(() => (hoveredBlockId ? [hoveredBlockId] : []), [hoveredBlockId]);
-  useBlockUnderlay(ids, HOVER_UNDERLAY);
   return null;
 }

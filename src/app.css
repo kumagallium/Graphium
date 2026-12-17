@@ -546,9 +546,13 @@ body > .bn-root.gph-editor-overlaid div:has(
    消すと「ラベルが消えた」と不安になるので、薄く残して toolbar 操作を妨げない。
    操作後（選択解除）すぐ元の透明度に戻る。
    iPad・スマホでは、キーボードが出ている間ずっとツールバーがキーボードの上に付く（選択と関係なく、
-   左のボタンにも重ならない）。そのときは薄くしない（薄くすると「＋」「⠿」を押せないままになる） */
-body:has(.bn-formatting-toolbar):not(:has(.bn-mobile-formatting-toolbar)) .bn-side-menu,
-body:has(.bn-formatting-toolbar):not(:has(.bn-mobile-formatting-toolbar)) [data-prov-label-anchor] {
+   左のボタンにも重ならない）。そのときは薄くしない（薄くすると「＋」「⠿」を押せないままになる）。
+   ツールバーと「＋」「⠿」は body 直下の .bn-root（BlockNote の portal）に出るので、:has() はそこだけを見る。
+   以前の body:has(.bn-formatting-toolbar) は、本文のどこかが変わるたびにページ全体（大きなノートで
+   約 4 万要素）の見た目を計算し直させ、計算ブロックの表を押すたびに 1 回 100ms ほど詰まっていた
+   （Chromium の実測。Windows 版の画面も同じエンジン） */
+body > .bn-root:has(.bn-formatting-toolbar):not(:has(.bn-mobile-formatting-toolbar)) .bn-side-menu,
+body:has(> .bn-root .bn-formatting-toolbar):not(:has(> .bn-root .bn-mobile-formatting-toolbar)) [data-prov-label-anchor] {
   opacity: 0.25 !important;
   pointer-events: none !important;
   transition: opacity 0.15s ease;
@@ -859,6 +863,14 @@ body[data-prov-labels-off="true"] [data-inline-label] {
   line-height: 1.4 !important;
   margin-top: 0 !important;
   margin-bottom: 0 !important;
+}
+/* マウスが乗っているブロックの下の淡い塗り（block-underlay-plugin.ts が blockOuter に付ける class）。
+   ブロック自身の背景なので中身の下に入る（字・表のセル・計算ブロックの白い欄はそのまま）。
+   外側への広がりは box-shadow で付け、レイアウトは動かさない */
+.gph-underlay-hover > .bn-block > .bn-block-content {
+  background-color: rgba(75, 122, 82, 0.07);
+  box-shadow: 0 0 0 4px rgba(75, 122, 82, 0.07);
+  border-radius: 6px;
 }
 /* 見出しブロックの前後の余白。level=1 は data-level 属性が付かないので :not() で拾う。
    実 DOM 構造: .bn-block-outer > .bn-block > .bn-block-content[data-content-type="heading"] */
