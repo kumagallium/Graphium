@@ -18,16 +18,10 @@
 
 import { readCellText } from "../../features/table-meta/table-cells";
 import { columnIndexOf, skippedRowIndexes } from "../../features/table-meta/calc-cells";
-import { DOC_TABLE_HARD_MAX_ROWS } from "../../features/data-import/target";
 import { withProtectionBypass } from "../../features/table-meta/column-protection";
 
 /** 書き戻し先。表は blockId で持つ（自動名「表 N」は表の増減でずれるため名前では持たない） */
-export type CalcTarget = {
-  tableBlockId: string;
-  column: string;
-  /** 「表ブロックにする」で取り出した列だけに付く。見出しに書いた単位で、この単位の数にして書く（extract.ts） */
-  unit?: string;
-};
+export type CalcTarget = { tableBlockId: string; column: string };
 
 /** 変数名 → 書き戻し先（calc の props.targets に JSON で保存する形） */
 export type CalcTargets = Record<string, CalcTarget>;
@@ -45,8 +39,6 @@ export type CalcWritebackRequest = {
    * 基準の値を人が書く場所。読んでいるセルを上書きしなければ循環しない
    */
   skipRows?: string[];
-  /** 値の数だけ行を足す（「表ブロックにする」で作った表。DOC_TABLE_HARD_MAX_ROWS まで） */
-  grow?: boolean;
 };
 
 /** props.targets（JSON）を安全に読む。壊れていたら空 */
@@ -58,11 +50,7 @@ export function parseCalcTargets(raw: string): CalcTargets {
     for (const [name, t] of Object.entries(parsed as Record<string, unknown>)) {
       const target = t as Partial<CalcTarget> | null;
       if (target && typeof target.tableBlockId === "string" && typeof target.column === "string") {
-        out[name] = {
-          tableBlockId: target.tableBlockId,
-          column: target.column,
-          ...(typeof target.unit === "string" ? { unit: target.unit } : {}),
-        };
+        out[name] = { tableBlockId: target.tableBlockId, column: target.column };
       }
     }
     return out;
@@ -163,29 +151,16 @@ export function applyCalcWritebacks(
   writebacks: Record<string, CalcWritebackRequest[]> | null | undefined,
 ): void {
   if (!editor || !writebacks) return;
-  // 計算ブロックだけを複製すると、取り出した表に 2 つのブロックが書こうとする。先の 1 つだけが書く
-  const grown = new Set<string>();
   for (const requests of Object.values(writebacks)) {
     for (const req of requests) {
       const block = editor.getBlock?.(req.tableBlockId);
       if (!block || block.type !== "table") continue;
-      let rows: any[] = block.content?.rows ?? [];
+      const rows: any[] = block.content?.rows ?? [];
       if (rows.length < 2) continue;
-      if (req.grow) {
-        const key = JSON.stringify([req.tableBlockId, req.column]);
-        if (grown.has(key)) continue;
-        grown.add(key);
-      }
       const colIdx = columnIndexOf(rows, req.column);
       if (colIdx < 0) continue; // 列が改名・削除されたら書かない（設定は残り、列を戻せば再開する）
       const skipped = skippedRowIndexes(rows, req.skipRows);
       let changed = false;
-      const wanted = req.grow ? Math.min(req.texts.length, DOC_TABLE_HARD_MAX_ROWS) + 1 : 0;
-      if (rows.length < wanted) {
-        const blank = (rows[0].cells ?? []).map((cell: any) => withCellText(cell, ""));
-        rows = [...rows, ...Array.from({ length: wanted - rows.length }, () => ({ cells: blank }))];
-        changed = true;
-      }
       const nextRows = rows.map((row, r) => {
         if (r === 0 || skipped.has(r)) return row;
         const want = (req.texts[r - 1] ?? "").trim();

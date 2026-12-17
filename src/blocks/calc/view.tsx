@@ -25,13 +25,12 @@
 
 import { createReactBlockSpec } from "@blocknote/react";
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ArrowRightToLine, Calculator, Check, ChevronRight, ExternalLink, HelpCircle, Table2 } from "lucide-react";
+import { AlertTriangle, ArrowRightToLine, Calculator, Check, ChevronRight, ExternalLink, HelpCircle } from "lucide-react";
 import { AnchoredPortal } from "../../ui/anchored-portal";
-import { buildCalcView, borrowedItems, sliceView, type CalcView, type CalcViewGroup } from "./table-view";
-import { CalcTableView, prettyUnit } from "./calc-table-view";
-import { extractedTableOf, extractSourceOf, isExtractTarget, planExtraction, readColumnTexts } from "./extract";
-import { toTableBlock } from "../../features/data-import/to-table-block";
-import { DOC_TABLE_HARD_MAX_ROWS } from "../../features/data-import/target";
+import { buildCalcView, borrowedItems, sliceView, type CalcView } from "./table-view";
+import { CalcTableView } from "./calc-table-view";
+import { calcChartTable } from "./chart-table";
+import type { CalcChartTable } from "../../features/table-meta/types";
 import { borrowedLines, CALC_SCOPE_NOTE, collectCalcSources, sourcesAbove } from "./chain";
 import { DiagramAutoLoadContext } from "../diagram/auto-load";
 import {
@@ -352,12 +351,27 @@ export const CalcBlock = createReactBlockSpec(
         return i >= 0 && i < lines.length ? i : null;
       };
 
+      /** 結果の表を、チャートの元データとして公開する。own が無ければ「計算していない」と伝える */
+      const publishChart = (own: CalcView | null) => {
+        let table: CalcChartTable | null | undefined;
+        tableStore?.setCalcChart(props.block.id, {
+          signature: JSON.stringify([own !== null, calcName, borrowed.length, linked]) + fullSource + tableSignature,
+          name: calcName,
+          hasColumns: (own?.groups.length ?? 0) > 0,
+          read: () => (table === undefined ? (table = own && calcChartTable(own, tableIndex, rowNames)) : table),
+        });
+      };
       const showView = (whole: CalcView | null) => {
-        if (!whole || whole.failed) return setView("unavailable");
+        if (!whole || whole.failed) {
+          publishChart(null);
+          return setView("unavailable");
+        }
         const from = borrowed.length;
+        const own = from === 0 ? whole : sliceView(whole, from, whole.lines.length);
+        publishChart(own);
         setView({
           whole,
-          own: from === 0 ? whole : sliceView(whole, from, whole.lines.length),
+          own,
           borrowed: borrowedItems(whole, from, whole.lines.length).map((i) => ({
             name: i.name,
             label: i.label,
@@ -366,67 +380,20 @@ export const CalcBlock = createReactBlockSpec(
         });
       };
       /** 借りた変数を作っているブロックへ移って、枠を少しのあいだ光らせる */
-      const jumpTo = (blockId: string, inner = '[data-test="calc-block"]') => {
+      const jumpTo = (blockId: string) => {
         const root = shellRef.current?.closest(".bn-editor") ?? document;
-        const el = root.querySelector<HTMLElement>(`[data-id=${JSON.stringify(blockId)}] ${inner}`);
-        el?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+        const el = root.querySelector<HTMLElement>(`[data-id="${CSS.escape(blockId)}"] [data-test="calc-block"]`);
+        el?.scrollIntoView({ behavior: "smooth", block: "center" });
         el?.animate?.([{ boxShadow: "0 0 0 2px var(--color-primary)" }, { boxShadow: "0 0 0 2px transparent" }], { duration: 1400 });
       };
       const shellRef = useRef<HTMLDivElement>(null);
 
-      /** 結果の表を、計算のすぐ下にふつうの表ブロックとして取り出す。以後は書き戻しで中身が追う */
-      const extract = (group: CalcViewGroup) => {
-        const editor = props.editor as any;
-        const liveIds = new Set(Object.values(tableStore?.tableBlockIds ?? {}));
-        // 消した表へのつながりは、ここで片付ける
-        const kept = Object.fromEntries(Object.entries(targets).filter(([, x]) => !isExtractTarget(x) || liveIds.has(x.tableBlockId)));
-        const plan = planExtraction(group, {
-          source: draft,
-          borrowed: borrowed.map((b) => b.line),
-          targets: kept,
-          tables: tableIndex,
-          rowNames,
-          prettyUnit,
-          rowNameHeader: t("calc.view.rowNameHeader"),
-        });
-        const table = toTableBlock({ headers: plan.headers, rows: plan.rows } as Parameters<typeof toTableBlock>[0]);
-        if (!table) return;
-        const run = () => {
-          const [inserted] = editor.insertBlocks([{ ...table, content: { ...table.content, headerRows: 1 } }], props.block.id, "after");
-          commit(plan.source, undefined, { ...kept, ...plan.targets(inserted.id) });
-          return inserted.id as string;
-        };
-        const id: string = typeof editor.transact === "function" ? editor.transact(run) : run();
-        setDraft(plan.source);
-        const used = new Set(Object.keys(tableStore?.tableBlockIds ?? {}));
-        const base = t("calc.view.toTableName", { name: calcName || t("calc.label") });
-        let name = base;
-        for (let n = 2; used.has(name); n += 1) name = `${base} ${n}`;
-        tableStore?.setCaption(id, name);
-        requestAnimationFrame(() => jumpTo(id, "table"));
-      };
-      const tableActions = (group: CalcViewGroup) => {
-        const made = extractedTableOf(group, fullSource.split("\n"), targets, new Set(Object.values(tableStore?.tableBlockIds ?? {})));
-        const tooLong = !made && group.rowCount > DOC_TABLE_HARD_MAX_ROWS;
-        return (
-          <button
-            type="button"
-            data-calc-ui
-            data-test="calc-to-table"
-            aria-disabled={tooLong}
-            data-tooltip={made ? undefined : tooLong ? t("calc.view.toTableTooLong", { n: DOC_TABLE_HARD_MAX_ROWS.toLocaleString() }) : t("calc.view.toTableHint")}
-            onClick={() => (made ? jumpTo(made, "table") : !tooLong && extract(group))}
-            style={{ ...styles.toTable, ...(tooLong ? styles.writebackDisabled : {}) }}
-          >
-            <Table2 size={12} strokeWidth={2} />
-            {t(made ? "calc.view.goToTable" : "calc.view.toTable")}
-          </button>
-        );
-      };
-
       // 入力から少し置いて評価。結果はスナップショットとして props にも保存する
       useEffect(() => {
-        if (!editable && !mayEvaluate) return;
+        if (!editable && !mayEvaluate) {
+          publishChart(null);
+          return;
+        }
         const gen = ++evalGen.current;
         const evaluateNow = async () => {
           if (!editable) {
@@ -443,7 +410,7 @@ export const CalcBlock = createReactBlockSpec(
           // 書き戻し先ごとに、飛ばす基準行を先に決める。cell() で書き戻し先と同じ列を
           // 読んでいる行は書かずに残し（上書きすると循環する）、計算値が表の値と合うかを確かめる
           const readCells = extractReadCells(fullSource);
-          const plans = Object.entries(targets).filter(([, target]) => !isExtractTarget(target)).map(([name, target]) => {
+          const plans = Object.entries(targets).map(([name, target]) => {
             const tableName = tableNameOfId(target.tableBlockId);
             // 表の名前がまだ引けない（ノートを開いた直後で、名前 → blockId の対応が
             // 配られる前）うちは、cell() でこの列を読んでいる書き戻しを宣言しない。
@@ -460,18 +427,10 @@ export const CalcBlock = createReactBlockSpec(
           const sourceLines = draft.split("\n");
           // 書き戻すのは、このブロックで代入した変数だけ（上から借りた同じ名前の値を書かない）
           const assigned = new Set(sourceLines.map(assignedVariableOf));
-          // 「表ブロックにする」で取り出した列。自分が読んでいる列には書かない（回り続けるため）
-          const reading = extractReadColumns(fullSource);
-          const extracted = Object.entries(targets).flatMap(([key, target]) => {
-            const from = isExtractTarget(target) ? extractSourceOf(key) : null;
-            return from && !reading.has(`${tableNameOfId(target.tableBlockId)} ${target.column}`) ? [{ target, from }] : [];
-          });
-          const extractedNames = extracted.flatMap(({ target, from }) => ("name" in from ? [{ name: from.name, unit: target.unit ?? "" }] : []));
           const outcome = await buildCalcView(fullSource, tableIndex ?? undefined, rowNames ?? undefined, {
             unitsFirst: linked,
             exportNames: Object.keys(targets).filter((n) => assigned.has(n)),
             references: references.filter((r) => assigned.has(r.name)),
-            columns: extractedNames,
           });
           const { exports } = outcome;
           if (gen !== evalGen.current) return;
@@ -506,12 +465,6 @@ export const CalcBlock = createReactBlockSpec(
                 ...(plan.skipRows.length > 0 ? { skipRows: plan.skipRows } : {}),
               });
             }
-            let nth = 0;
-            for (const { target, from } of extracted) {
-              const texts = "name" in from ? outcome.columnTexts[nth++] : readColumnTexts(from, tableIndex, rowNames);
-              if (!texts) continue;
-              requests.push({ tableBlockId: target.tableBlockId, column: target.column, texts, grow: true, ...(calcName ? { calcName } : {}) });
-            }
             tableStore.setCalcWriteback(props.block.id, requests.length > 0 ? requests : null);
           }
           // 評価中にさらに入力が進んでいたら、その評価に任せる
@@ -526,13 +479,14 @@ export const CalcBlock = createReactBlockSpec(
         }, 200);
         return () => clearTimeout(timer);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-      }, [draft, editable, mayEvaluate, linked, borrowedSignature, tableSignature, tableIdsSignature, savedTargets]);
+      }, [draft, editable, mayEvaluate, linked, borrowedSignature, tableSignature, tableIdsSignature, savedTargets, calcName]);
 
       // ブロックが消えたら宣言も消す（残ると表が同期され続ける）
       useEffect(() => {
         const blockId = props.block.id;
         return () => {
           tableStore?.setCalcWriteback(blockId, null);
+          tableStore?.setCalcChart(blockId, null);
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
       }, []);
@@ -1048,7 +1002,7 @@ export const CalcBlock = createReactBlockSpec(
             </label>
           )}
           {!empty && view === null && !showFormulas && <div style={styles.emptyNote}>{t("calc.view.computing")}</div>}
-          {!empty && view && view !== "unavailable" && <CalcTableView view={view.own} whole={view.whole} autoSelect={false} actionsOf={editable && tableStore ? tableActions : undefined} />}
+          {!empty && view && view !== "unavailable" && <CalcTableView view={view.own} whole={view.whole} autoSelect={false} />}
           {empty && !editable && (
             <div style={styles.emptyNote}>{t("calc.placeholder")}</div>
           )}
@@ -1094,18 +1048,6 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: 12,
     textDecoration: "underline",
     textUnderlineOffset: 2,
-    cursor: "pointer",
-  },
-  toTable: {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: 4,
-    padding: "1px 6px",
-    border: "none",
-    borderRadius: 4,
-    background: "transparent",
-    color: "inherit",
-    font: "inherit",
     cursor: "pointer",
   },
   editBtn: {

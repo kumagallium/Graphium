@@ -4,7 +4,7 @@
 // その値の式と、元になった値が分かる（Excel の「参照元のトレース」にあたる）。
 // データの組み立ては table-view.ts。ここは描画と選択だけを持つ
 
-import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import { AlertTriangle } from "lucide-react";
 import { t } from "../../i18n";
 import { setCalcTranslator } from "./engine";
@@ -34,14 +34,12 @@ function itemsOf(view: CalcView): Map<string, CalcViewItem> {
   return new Map(all.map((i) => [i.id, i]));
 }
 
-export function CalcTableView({ view, whole = view, autoSelect = true, actionsOf }: {
+export function CalcTableView({ view, whole = view, autoSelect = true }: {
   view: CalcView;
   /** view が一部だけのとき、元の値を引く全体 */
   whole?: CalcView;
   /** はじめから結果を選んで式を見せる。false なら、押すまで表だけを見せる */
   autoSelect?: boolean;
-  /** 表ごとの見出しの右に置くもの */
-  actionsOf?: (group: CalcViewGroup) => ReactNode;
 }) {
   const items = useMemo(() => itemsOf(view), [view]);
   const lookup = useMemo(() => itemsOf(whole), [whole]);
@@ -109,7 +107,6 @@ export function CalcTableView({ view, whole = view, autoSelect = true, actionsOf
         <div key={g.id}>
           <div style={styles.groupName}>
             {g.tables.join(" + ")}
-            {actionsOf?.(g)}
           </div>
           <div style={styles.groupBody}>
           <div data-calc-table-scroll style={styles.scroller}>

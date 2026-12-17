@@ -16,6 +16,7 @@ import {
 import { tableColumnsEqual, tableRowNamesEqual } from "./columns-equal";
 import type { CalcSource } from "../../blocks/calc/chain";
 import {
+  type CalcChartSource,
   hasColumnType as metaHasColumnType,
   isTableMetaEmpty,
   withColumnType,
@@ -92,6 +93,9 @@ type TableMetaStoreValue = {
    */
   calcWritebacks: Record<string, unknown[]>;
   setCalcWriteback: (calcBlockId: string, requests: unknown[] | null) => void;
+  // ── 計算の結果をチャートの元データにする（calc が公開し、chart が読む） ──
+  calcCharts: Record<string, CalcChartSource>;
+  setCalcChart: (calcBlockId: string, source: CalcChartSource | null) => void;
   // ── 保存・復元 ──
   getSnapshot: () => Record<string, TableMeta>;
   restore: (data: Record<string, TableMeta> | undefined) => void;
@@ -151,6 +155,15 @@ export function TableMetaStoreProvider({ children }: { children: ReactNode }) {
       }
       if (current && JSON.stringify(current) === JSON.stringify(requests)) return prev;
       return { ...prev, [calcBlockId]: requests };
+    });
+  }, []);
+  const [calcCharts, setCalcChartsState] = useState<Record<string, CalcChartSource>>({});
+  const setCalcChart = useCallback((calcBlockId: string, source: CalcChartSource | null) => {
+    setCalcChartsState((prev) => {
+      if (source) return prev[calcBlockId]?.signature === source.signature ? prev : { ...prev, [calcBlockId]: source };
+      if (!prev[calcBlockId]) return prev;
+      const { [calcBlockId]: _gone, ...rest } = prev;
+      return rest;
     });
   }, []);
   const metasRef = useRef(metas);
@@ -387,6 +400,8 @@ export function TableMetaStoreProvider({ children }: { children: ReactNode }) {
         setCalcSources,
         calcWritebacks,
         setCalcWriteback,
+        calcCharts,
+        setCalcChart,
         getSnapshot,
         restore,
         captionEditRequest,

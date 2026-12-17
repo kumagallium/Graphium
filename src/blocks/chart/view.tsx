@@ -151,6 +151,8 @@ import { FIT_SERIES_ID_PREFIX, fitEquationText, fitLinear, MARK_SERIES_ID_PREFIX
 // 記録テーブルの名前（キャプション）を参照表示に使う。Provider が無い場所でも
 // 動くよう optional 版で読む
 import { useTableMetaStoreOptional } from "../../features/table-meta/store";
+import type { CalcChartSource } from "../../features/table-meta/types";
+import { withCalcHeaders, withCalcNames } from "./calc-source";
 import { computeTableDisplayNames } from "../../features/table-meta/auto-name";
 
 /**
@@ -164,6 +166,7 @@ function collectTables(
   tableMeta?: {
     hasColumnType: (blockId: string, type: "datetime-auto" | "note-link") => boolean;
     getCaption: (blockId: string) => string;
+    calcCharts: Record<string, CalcChartSource>;
   } | null
 ): ChartSourceOption[] {
   const result: ChartSourceOption[] = [];
@@ -192,6 +195,12 @@ function collectTables(
           label: label.length > 48 ? `${label.slice(0, 48)}…` : label || t("chart.table"),
           kind: "table",
         });
+      } else if (b?.type === "calc" && tableMeta?.calcCharts[b.id]?.hasColumns) {
+        // 計算ブロックの結果。写しの表を作らなくても、そのまま描ける
+        const base = t("chart.calcSource", { name: tableMeta.calcCharts[b.id].name || t("calc.unnamed") });
+        let label = base;
+        for (let n = 2; result.some((o) => o.label === label); n += 1) label = `${base} ${n}`;
+        result.push({ id: b.id, label, kind: "table" });
       }
       if (Array.isArray(b?.children)) visit(b.children);
     }
@@ -415,7 +424,9 @@ function ChartBlockView({ block, editor }: { block: any; editor: any }) {
   // 言語切替でラベルを引き直す（BlockNote の render は Context を辿れないため購読する）
   useLocaleSubscription();
   const editable = (editor as any).isEditable !== false;
-  const config = useMemo(
+  const tableMetaStore = useTableMetaStoreOptional();
+  const calcCharts = tableMetaStore?.calcCharts;
+  const storedConfig = useMemo(
     () =>
       parseChartBlockConfig(
         String(block.props.config ?? ""),
@@ -423,6 +434,8 @@ function ChartBlockView({ block, editor }: { block: any; editor: any }) {
       ),
     [block.props.config, block.props.sourceBlockId]
   );
+  // 計算ブロックの列は変数名で保存している。画面では注釈と単位の付いた名前で扱い、書くときに戻す
+  const config = useMemo(() => withCalcHeaders(storedConfig, calcCharts), [storedConfig, calcCharts]);
 
   const [showSettings, setShowSettings] = useState(false);
   // 注釈を重ね描きで編集している枠の番号（null = 編集していない）
@@ -482,7 +495,6 @@ function ChartBlockView({ block, editor }: { block: any; editor: any }) {
     return () => document.removeEventListener("mousedown", onDown);
   }, [showSettings]);
 
-  const tableMetaStore = useTableMetaStoreOptional();
   const assetTables = useAssetTables(config.assetSources);
   // 系列が選べる参照先: ノート内テーブル（文書順）+ このチャートが参照している素材
   const tables = useMemo<ChartSourceOption[]>(
@@ -494,7 +506,7 @@ function ChartBlockView({ block, editor }: { block: any; editor: any }) {
       }),
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [editor, docVersion, tableMetaStore?.metas, config.assetSources, assetTables.statusOf]
+    [editor, docVersion, tableMetaStore?.metas, calcCharts, config.assetSources, assetTables.statusOf]
   );
 
   // 系列が参照するテーブルを解決する（docVersion で追従）。素材は読み込み済みの表を返す
@@ -503,6 +515,8 @@ function ChartBlockView({ block, editor }: { block: any; editor: any }) {
     const cache = new Map<string, TableData | null>();
     return (key: string): TableData | null => {
       if (isAssetSourceKey(key)) return assetTables.resolve(key);
+      const calc = calcCharts?.[key];
+      if (calc) return calc.read();
       if (!cache.has(key)) {
         const block = (editor as any).getBlock?.(key);
         // データ表は calc の計算列も含めて読む（表示と同じ列が描ける）
@@ -515,7 +529,7 @@ function ChartBlockView({ block, editor }: { block: any; editor: any }) {
       return cache.get(key) ?? null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editor, docVersion, assetTables.resolve, tableMetaStore?.calcWritebacks]);
+  }, [editor, docVersion, assetTables.resolve, tableMetaStore?.calcWritebacks, calcCharts]);
 
   const chartData = useChartData(config, resolveTable);
 
@@ -524,7 +538,7 @@ function ChartBlockView({ block, editor }: { block: any; editor: any }) {
       props: {
         ...block.props,
         // どの系列も指さなくなった素材は落とす（描いていない素材を来歴に残さない）
-        config: serializeChartBlockConfig(pruneAssetSources({ ...config, ...patch })),
+        config: serializeChartBlockConfig(withCalcNames(pruneAssetSources({ ...config, ...patch }), calcCharts)),
       },
     });
   };
@@ -716,8 +730,11 @@ function ChartBlockView({ block, editor }: { block: any; editor: any }) {
 
   // 素材を読んでいる最中は「参照切れ」と区別する（読めるまでは何も描けないだけ）
   // 取り込みダイアログの確定を反映待ち（表の変換中）のときも読み込み中として扱う
+  const isCalc = (id: string) => !isAssetSourceKey(id) && (editor as any).getBlock?.(id)?.type === "calc";
   const assetsPending =
     picking > 0 ||
+    // 計算は評価が済むまで待つ（計算しない画面では、計算ブロックが「無い」と公開する）
+    (!!tableMetaStore && config.series.some((s) => !calcCharts?.[s.sourceBlockId] && isCalc(s.sourceBlockId))) ||
     config.series.some(
       (s) => isAssetSourceKey(s.sourceBlockId) && assetTables.statusOf(s.sourceBlockId) === "pending"
     );
@@ -730,7 +747,11 @@ function ChartBlockView({ block, editor }: { block: any; editor: any }) {
       <div data-test="chart-block" contentEditable={false} style={styles.placeholderShell}>
         <div style={styles.placeholderTitle}>
           <ChartSpline size={15} strokeWidth={2} />
-          {onlyAssets ? t("chart.assetGone") : t("chart.sourceGone")}
+          {config.series.some((s) => isCalc(s.sourceBlockId))
+            ? t("chart.calcNoResult")
+            : onlyAssets
+              ? t("chart.assetGone")
+              : t("chart.sourceGone")}
         </div>
         {editable && (
           <div style={styles.tableList}>

@@ -603,18 +603,16 @@ talks to LLM and embedding backends.
   someone else's note from a shared folder nothing is evaluated. Print and PDF
   always contain both the formulas and the results; a table wider than the
   page is scaled down to fit.
-- The table inside a calc block is for checking the calculation: it cannot be
-  edited or charted. "Make a table block" (`src/blocks/calc/extract.ts`) puts it
-  right below as an ordinary `table`, which then follows through the same
-  write-back as the `⇥` button. Each column is one entry of `props.targets`
-  whose key is `variable#n`, or `["table","column"]#n` for a column read straight
-  from a table, so it does not take the variable's own `⇥` target; a build that
-  does not know the form skips it and leaves the table as it is. The unit is in
-  the heading and also kept as `unit` in the entry: values are always converted
-  to it, and left blank when the dimension no longer matches. The write adds rows
-  when there are more values (up to 1,000, the same limit as importing into a
-  note table) and blanks the rest when there are fewer. Columns added to the
-  calculation later are not added to the table.
+- A chart can use a calc block as its source without a copy of the result in a
+  table. The block publishes its columns through the table-meta store
+  (`calcCharts`, built by `src/blocks/calc/chart-table.ts`), and a series points
+  at it with the calc block's own id in `sourceBlockId`. The saved series names
+  the column by its **variable**, while the axis, legend and settings show the
+  comment and unit (`src/blocks/chart/calc-source.ts` translates both ways), so
+  rewording a comment does not break the chart. Nothing but the settings is
+  saved in the chart: it draws what the calc block has just evaluated, and where
+  calc blocks are not evaluated it says so. A build that does not know this
+  source shows it as missing and keeps the settings.
 - Formulas come from shared notes, imports and the chat's AI, and the mathjs
   instance is shared by every calc block in the app, so two guards sit on
   top of mathjs's own (`import` disabled, unsafe properties refused). The

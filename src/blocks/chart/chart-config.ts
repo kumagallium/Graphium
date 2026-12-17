@@ -1235,9 +1235,8 @@ function withValidErrorColumn(series: ChartSeriesConfig, headers: string[]): Cha
 
 /** テーブル選択直後の初期系列: X = 最初の列、系列 = それ以外の数値列 */
 export function suggestSeries(table: TableData, sourceBlockId: string): ChartSeriesConfig[] {
-  const xColumn = table.headers[0] ?? "";
-  return table.headers
-    .slice(1)
+  const xColumn = table.suggested?.x ?? table.headers[0] ?? "";
+  return (table.suggested?.y ?? table.headers.slice(1))
     .filter((h) => h.trim() !== "" && isNumericColumn(table, h))
     .map((yColumn) => ({ sourceBlockId, xColumn, yColumn }));
 }
