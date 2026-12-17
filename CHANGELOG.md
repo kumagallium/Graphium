@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.221.6](https://github.com/kumagallium/Graphium/compare/v0.221.5...v0.221.6) - 2026-12-17
+
+- [fix] Make the slash menu and block handles usable on iPad by @kumagallium in https://github.com/kumagallium/Graphium/pull/2356
+- [fix] Call the preview features "Prototype" and show what we measured by @kumagallium in https://github.com/kumagallium/Graphium/pull/2360
+
 ## [v0.221.5](https://github.com/kumagallium/Graphium/compare/v0.221.4...v0.221.5) - 2026-12-17
 
 - [refactor] Build the isolated frame pages and their CSPs in one place by @kumagallium in https://github.com/kumagallium/Graphium/pull/2354
