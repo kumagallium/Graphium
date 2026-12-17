@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.221.7](https://github.com/kumagallium/Graphium/compare/v0.221.6...v0.221.7) - 2026-12-17
+
+- [fix] Keep MCP app panels filled in and open (list passed as text, screen lock) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2361
+- [feat] Let an outside AI put a material image into a note through propose_note_revision by @kumagallium in https://github.com/kumagallium/Graphium/pull/2362
+
 ## [v0.221.6](https://github.com/kumagallium/Graphium/compare/v0.221.5...v0.221.6) - 2026-12-17
 
 - [fix] Make the slash menu and block handles usable on iPad by @kumagallium in https://github.com/kumagallium/Graphium/pull/2356
