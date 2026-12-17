@@ -534,6 +534,9 @@ describe("落とした宣言・保存領域を消したとき", () => {
     const p = mount();
     await waitFor(() => expect(p.iframe()).toBeTruthy());
     const before = p.iframe()!.getAttribute("src");
+    // ready を届けておく。届かないと 80ms（PANEL_READY_TIMEOUT_MS）で不透明な枠に戻り、下の待ちと競う
+    sendReady(p.iframe()!, { origin: originOf("abcdefghijklmnopqrstuvwxyz"), proof: PROOF });
+    await waitFor(() => expect(connected.length).toBe(1));
     await clearPanelStorage("other-server");
     await new Promise((r) => setTimeout(r, 30));
     expect(p.iframe()!.getAttribute("src")).toBe(before);
