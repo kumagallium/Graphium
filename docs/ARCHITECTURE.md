@@ -7314,6 +7314,10 @@ clients sending `X-MCP-Servers`, one on a curated list or `readOnlyHint` on a
 sends only the curated search servers (remote with `approvalFreeTools`) for
 world grounding; other user-added servers are not used.
 
+Before an MCP tool is called, an array or object that the model put in a top-level property
+declared as string only is turned into JSON text (`services/tool-input-strings.ts`); the panel gets
+the same form. Without this, servers such as Excalidraw (`create_view.elements`) refuse the call.
+
 **Drawing outside servers' panels (MCP Apps host).** A tool of a
 user-registered server may name a `ui://` HTML resource in its
 `_meta.ui.resourceUri` (MCP Apps). The client tells servers it can draw them
@@ -8062,7 +8066,9 @@ under the same isolated page, with less: no bridge and no allowed destinations.
   second from a timer (timers survive `document.open`; its `message` listener does not, so a
   ping-and-reply design does not work). A navigated frame is a new `Window`: the timer stops and
   nothing outside knows the token. No valid mark for 6 seconds (counted only while the page is
-  visible) closes the frame. An HTML that stops the timer on purpose is also closed, which is the
+  visible) closes the frame. If the check itself ran more than 3 seconds late, the whole page was
+  suspended (screen lock, sleep) and the silence is counted afresh, once per received mark, so a
+  frame that keeps the parent busy cannot postpone the check for good. An HTML that stops the timer on purpose is also closed, which is the
   safe side. If the isolated page sends no token (an old server) the HTML is not run. Measured in
   Chromium (`e2e/html-preview-check.mjs`): navigation to an outside page, `meta refresh`, a
   navigation to the isolated page itself, and a navigation 1.5 s later all close the frame;
