@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.221.5](https://github.com/kumagallium/Graphium/compare/v0.221.4...v0.221.5) - 2026-12-17
+
+- [refactor] Build the isolated frame pages and their CSPs in one place by @kumagallium in https://github.com/kumagallium/Graphium/pull/2354
+- [feat] Hide claims and insights by default without deleting them by @kumagallium in https://github.com/kumagallium/Graphium/pull/2357
+
 ## [v0.221.4](https://github.com/kumagallium/Graphium/compare/v0.221.3...v0.221.4) - 2026-12-16
 
 - [fix] Translate, extract steps and build knowledge from URLs that point to a PDF by @kumagallium in https://github.com/kumagallium/Graphium/pull/2352
