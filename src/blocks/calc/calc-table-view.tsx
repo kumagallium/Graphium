@@ -1,20 +1,18 @@
-// 計算ブロックの「表」の見せ方（試作。まだ計算ブロックには組み込んでいない）
+// 計算ブロックの「表」の見せ方
 //
 // 式から作った値を、定数・近似・行のそろう表に分けて見せる。列やセルを押すと、
 // その値の式と、元になった値が分かる（Excel の「参照元のトレース」にあたる）。
 // データの組み立ては table-view.ts。ここは描画と選択だけを持つ
 
 import { useMemo, useState, type CSSProperties } from "react";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, ChevronDown, ChevronRight } from "lucide-react";
 import { t } from "../../i18n";
 import { setCalcTranslator } from "./engine";
-import type { CalcView, CalcViewFit, CalcViewItem } from "./table-view";
+import { VIEW_ROWS, type CalcView, type CalcViewFit, type CalcViewGroup, type CalcViewItem } from "./table-view";
 
 // 近似の次数や範囲の文言を、画面の言語で出す（エンジンは i18n を読まない）
 setCalcTranslator((key, params) => t(key as Parameters<typeof t>[0], params));
 
-/** 1 つの表に描く行の上限。残りは件数で知らせる */
-const MAX_ROWS = 200;
 const mono = "ui-monospace, SFMono-Regular, Menlo, monospace";
 
 const SUPERSCRIPT: Record<string, string> = { "-": "⁻", "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹" };
@@ -62,6 +60,25 @@ export function CalcTableView({ view, whole = view, autoSelect = true }: {
   const pick = (id: string, row: number | null = null) =>
     setPicked(!autoSelect && picked?.id === id && picked.row === row ? null : { id, row });
 
+  // 入力の列は、元の表がすぐ近くにあって二重に見えるので畳んでおく。どの行かが分かるよう、
+  // 行の名前が無ければいちばん左の入力だけは残す。畳んだ列を選んだら開く
+  const [openInputs, setOpenInputs] = useState<ReadonlySet<string>>(new Set());
+  const foldedOf = (g: CalcViewGroup) => {
+    const computed = g.columns.some((c) => c.role !== "input");
+    return g.columns.filter((c, i) => c.role === "input" && !(computed && i === 0 && !g.rowLabels));
+  };
+  const isOpen = (g: CalcViewGroup) => openInputs.has(g.id) || foldedOf(g).some((c) => c.id === selection?.id);
+  const toggleInputs = (g: CalcViewGroup) => {
+    const open = isOpen(g);
+    if (open && foldedOf(g).some((c) => c.id === selection?.id)) setPicked(null);
+    setOpenInputs((prev) => {
+      const next = new Set(prev);
+      if (open) next.delete(g.id);
+      else next.add(g.id);
+      return next;
+    });
+  };
+
   if (items.size === 0 && view.errors.length === 0) return <div style={styles.empty}>{t("calc.view.empty")}</div>;
 
   const tone = (id: string): CSSProperties =>
@@ -103,15 +120,29 @@ export function CalcTableView({ view, whole = view, autoSelect = true }: {
         </div>
       )}
 
-      {view.groups.map((g) => (
+      {view.groups.map((g) => {
+        const folded = foldedOf(g);
+        const open = isOpen(g);
+        const columns = open ? g.columns : g.columns.filter((c) => !folded.includes(c));
+        return (
         <div key={g.id}>
-          {g.tables.length > 0 && <div style={styles.groupName}>{g.tables.join(" + ")}</div>}
+          <div style={styles.groupName}>
+            {g.tables.join(" + ")}
+            {folded.length > 0 && (
+              <button type="button" data-calc-ui aria-expanded={open} onClick={() => toggleInputs(g)} style={styles.fold}>
+                {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                {t("calc.view.inputColumns", { n: String(folded.length) })}
+              </button>
+            )}
+          </div>
           <div style={styles.groupBody}>
-          <div style={styles.scroller}>
-            <table style={styles.table}>
+          {columns.length > 0 && (
+          <div data-calc-table-scroll style={styles.scroller}>
+            <table data-calc-table style={styles.table}>
               <thead>
                 <tr>
-                  {g.columns.map((c) => (
+                  {g.rowLabels && <td style={{ ...styles.th, left: 0, zIndex: 1 }} />}
+                  {columns.map((c) => (
                     <th key={c.id} scope="col" style={{ ...styles.th, ...tone(c.id) }}>
                       <button type="button" aria-pressed={c.id === selection?.id} onClick={() => pick(c.id)} style={styles.thButton} data-tooltip={c.warn}>
                         <span style={{ ...styles.role, ...(c.role === "result" ? styles.roleResult : {}) }}>{t(`calc.view.${c.role}`)}</span>
@@ -126,9 +157,10 @@ export function CalcTableView({ view, whole = view, autoSelect = true }: {
                 </tr>
               </thead>
               <tbody>
-                {Array.from({ length: Math.min(g.rowCount, MAX_ROWS) }, (_, r) => (
+                {Array.from({ length: Math.min(g.rowCount, VIEW_ROWS) }, (_, r) => (
                   <tr key={r}>
-                    {g.columns.map((c) => {
+                    {g.rowLabels && <th scope="row" style={styles.rowLabel}>{g.rowLabels[r]}</th>}
+                    {columns.map((c) => {
                       const on = c.id === selection?.id && r === selection.row;
                       return (
                         <td key={c.id} title={c.fullCells[r]} onClick={() => pick(c.id, r)} style={{ ...styles.td, ...tone(c.id), ...(on ? styles.cellOn : {}) }}>
@@ -141,11 +173,13 @@ export function CalcTableView({ view, whole = view, autoSelect = true }: {
               </tbody>
             </table>
           </div>
+          )}
           {fitsOf(g.columns).map(fitCard)}
           </div>
-          {g.rowCount > MAX_ROWS && <div style={styles.caption}>{t("calc.view.moreRows", { n: String(g.rowCount - MAX_ROWS) })}</div>}
+          {columns.length > 0 && g.rowCount > VIEW_ROWS && <div style={styles.caption}>{t("calc.view.moreRows", { n: String(g.rowCount - VIEW_ROWS) })}</div>}
         </div>
-      ))}
+        );
+      })}
 
       {selected && <Detail item={selected} row={selection!.row} items={lookup} local={items} onPick={pick} />}
     </div>
@@ -161,7 +195,7 @@ function Detail({ item, row, items, local, onPick }: { item: CalcViewItem; row: 
     return [i.cells[row] ?? "", prettyUnit(i.unit)].filter(Boolean).join(" ");
   };
   // 行の違う表の列には、選んだ行の値が無い
-  const sameRows = (i: CalcViewItem) => i.kind !== "column" || (item.kind === "column" && i.cells.length === item.cells.length);
+  const sameRows = (i: CalcViewItem) => i.kind !== "column" || (item.kind === "column" && i.length === item.length);
   return (
     <div style={styles.detail} aria-live="polite">
       <div style={styles.formula}>
@@ -184,7 +218,7 @@ function Detail({ item, row, items, local, onPick }: { item: CalcViewItem; row: 
           })}
         </div>
       )}
-      {item.kind === "fit" && <div style={styles.caption}>{t("calc.view.fitLegend")}</div>}
+      {item.kind === "fit" && <div style={styles.caption}>{t(item.readAt.length > 0 ? "calc.view.fitLegend" : "calc.view.fitLegendShort")}</div>}
       {item.warn && (
         <div style={styles.warn}>
           <AlertTriangle size={12} style={{ flexShrink: 0, marginTop: 3 }} />
@@ -234,11 +268,19 @@ const styles: Record<string, CSSProperties> = {
   fitCard: { width: 260 },
   caption: { fontSize: 11, color: "var(--color-muted-foreground)" },
   value: { fontVariantNumeric: "tabular-nums", fontSize: 12 },
-  groupName: { fontSize: 12, color: "var(--color-muted-foreground)", marginBottom: 4 },
+  fold: {
+    display: "inline-flex", alignItems: "center", gap: 2, padding: "1px 6px", border: "none", borderRadius: 4, background: "transparent",
+    color: "inherit", font: "inherit", cursor: "pointer",
+  },
+  rowLabel: {
+    position: "sticky", left: 0, padding: "5px 10px", textAlign: "left", fontWeight: 400, whiteSpace: "nowrap", background: "var(--color-accent)",
+    borderBottom: "1px solid var(--color-border-subtle)", borderRight: "1px solid var(--color-border)",
+  },
+  groupName: { display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--color-muted-foreground)", marginBottom: 4 },
   groupBody: { display: "flex", flexWrap: "wrap", gap: 12, alignItems: "flex-start" },
   // 幅は中身に合わせる。2 列の表を横いっぱいに伸ばすと、行を目で追えない
   scroller: { overflow: "auto", maxWidth: "100%", maxHeight: 360, border: "1px solid var(--color-border)", borderRadius: 6, background: "var(--color-card)" },
-  table: { borderCollapse: "separate", borderSpacing: 0, margin: 0 },
+  table: { borderCollapse: "separate", borderSpacing: 0, margin: 0, width: "auto", tableLayout: "auto", overflow: "visible" },
   th: {
     position: "sticky", top: 0, padding: 0, verticalAlign: "bottom", background: "var(--color-accent)",
     borderBottom: "1px solid var(--color-border)", borderRight: "1px solid var(--color-border-subtle)",
@@ -250,7 +292,7 @@ const styles: Record<string, CSSProperties> = {
   },
   role: { fontSize: 11, fontWeight: 400, color: "var(--color-muted-foreground)" },
   roleResult: { color: "var(--color-primary)", fontWeight: 600 },
-  heading: { display: "inline-flex", alignItems: "center", gap: 4, fontWeight: 600, fontSize: 12 },
+  heading: { display: "inline-flex", alignItems: "center", gap: 4, fontWeight: 600, fontSize: 12, whiteSpace: "nowrap" },
   unit: { fontSize: 11, fontWeight: 400, color: "var(--color-muted-foreground)", whiteSpace: "nowrap" },
   td: {
     padding: "5px 10px", textAlign: "right", fontVariantNumeric: "tabular-nums", cursor: "pointer", whiteSpace: "nowrap", height: 18,

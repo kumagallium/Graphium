@@ -15,7 +15,7 @@
 // - 行の右に書いた注釈（`k = … # 熱伝導率`）を、その値の呼び名に使う
 
 import type { MathNode } from "mathjs";
-import { AGGREGATES, evaluateSource, isBlankValue, type CalcLineResult, type CalcObservation } from "./engine";
+import { AGGREGATES, evaluateSource, isBlankValue, type CalcLineResult, type CalcObservation, type CalcReferenceCheck, type EvaluateOutcome } from "./engine";
 import { isPolyFit, type PolyFit } from "./fit";
 import { roundForDisplay } from "./result-display";
 import type { TableColumnsIndex, TableRowNamesIndex } from "../../features/table-meta/types";
@@ -38,6 +38,8 @@ export type CalcViewColumn = ItemBase & {
   kind: "column";
   role: "input" | "intermediate" | "result";
   unit: string;
+  /** 列の長さ（cells は VIEW_ROWS 行まで） */
+  length: number;
   /** 行ごとの数。空欄は "" */
   cells: string[];
   /** 丸める前の数（title 用） */
@@ -69,6 +71,8 @@ export type CalcViewGroup = {
   id: string;
   /** 行の元になったノートの表の名前 */
   tables: string[];
+  /** 行の名前（元の表の 1 列目）。並んでいる列のどれかと同じ中身なら付けない */
+  rowLabels?: string[];
   rowCount: number;
   columns: CalcViewColumn[];
 };
@@ -80,11 +84,24 @@ export type CalcView = {
   errors: { line: number; source: string; message: string }[];
   /** 行ごとの結果（式の横に並べる見せ方で使う） */
   lines: CalcLineResult[];
+  /** 表へ書き戻す値と、基準の行の照らし合わせ（evaluateSource の結果をそのまま渡す） */
+  exports: EvaluateOutcome["exports"];
+  referenceMismatches: EvaluateOutcome["referenceMismatches"];
+  /** 表に組み立てられなかった。計算の結果（lines・exports）は使える */
+  failed?: boolean;
 };
 
 // 列を受け取っても、行の並びを結果に残さない関数。中の列は行のそろいに数えない
 const ROWLESS = new Set<string>([...AGGREGATES, "polyfit", "coeffs", "r2", "cell", "linspace"]);
 const CURVE_POINTS = 60;
+/** 列ごとに組み立てる行の上限（画面に描く行数）。大きな表でも、入力のたびの計算を重くしない */
+export const VIEW_ROWS = 200;
+
+/** 図に打つ点を、上限まで等間隔に間引く */
+function sample<T>(list: T[]): T[] {
+  if (list.length <= VIEW_ROWS) return list;
+  return Array.from({ length: VIEW_ROWS }, (_, i) => list[Math.round((i * (list.length - 1)) / (VIEW_ROWS - 1))]);
+}
 
 /** 行の右の注釈。文字列（表名・列名）の中の # は数えない */
 export function trailingComment(line: string): string | undefined {
@@ -98,6 +115,11 @@ export function trailingComment(line: string): string | undefined {
     else if (c === "#") return line.slice(i + 1).trim() || undefined;
   }
   return undefined;
+}
+
+/** 数として同じか、同じ文字か（298 と 298.0 を同じとみなす） */
+function sameCell(a: string, b: string): boolean {
+  return a === b || (a !== "" && b !== "" && Number(a) === Number(b));
 }
 
 /** 注釈を除いた式 */
@@ -152,12 +174,11 @@ export function alignCells(numbers: number[], fullCells: string[]): string[] {
   return numbers.map((n, i) => (Number.isFinite(n) ? n.toFixed(needed) : fullCells[i]));
 }
 
-type Formatted = { unit: string; cells: string[]; fullCells: string[]; numbers: number[] };
 
 const asUnit = (v: any) => (v && typeof v === "object" && typeof v.toNumeric === "function" && typeof v.formatUnits === "function" ? v : null);
 
 /** 列の値を「1 つの単位＋数」にする。値ごとに接頭辞が変わると、縦に見比べられない */
-function formatColumn(math: CalcObservation["math"], values: unknown[]): Formatted {
+function columnNumbers(values: unknown[]): { unit: string; numbers: number[] } {
   const first = asUnit(values.find((v) => asUnit(v) && !isBlankValue(v)));
   let unit = "";
   if (first) {
@@ -177,12 +198,18 @@ function formatColumn(math: CalcObservation["math"], values: unknown[]): Formatt
     }
     return typeof v === "number" || typeof v === "bigint" ? Number(v) : NaN;
   });
+  return { unit, numbers };
+}
+
+function formatColumn(math: CalcObservation["math"], all: unknown[]): { unit: string; cells: string[]; fullCells: string[] } {
+  const values = all.slice(0, VIEW_ROWS);
+  const { unit, numbers } = columnNumbers(values);
   const fullCells = numbers.map((n, i) => {
     if (Number.isFinite(n)) return math.format(n, { notation: "auto", precision: 8 });
     // 数でない値（文字や複素数）は、そのままの形で見せる
     return isBlankValue(values[i]) ? "" : math.format(values[i] as any, { precision: 8 });
   });
-  return { unit, cells: alignCells(numbers, fullCells), fullCells, numbers };
+  return { unit, cells: alignCells(numbers, fullCells), fullCells };
 }
 
 function toPlainArray(value: any): unknown[] | null {
@@ -205,8 +232,9 @@ type Row = {
 function fitCurve(fit: PolyFit, points: [number, number][], extra: number[]): [number, number][] {
   const xs = [...points.map((p) => p[0]), ...extra].filter(Number.isFinite);
   if (xs.length === 0) return [];
-  const lo = Math.min(...xs);
-  const hi = Math.max(...xs);
+  // 点が多いと Math.min(...xs) は引数の上限を超えて落ちる
+  const lo = xs.reduce((a, b) => Math.min(a, b));
+  const hi = xs.reduce((a, b) => Math.max(a, b));
   return Array.from({ length: CURVE_POINTS + 1 }, (_, i) => {
     const x = lo + ((hi - lo) * i) / CURVE_POINTS;
     const u = (x - fit.center) / fit.scale;
@@ -227,35 +255,35 @@ function numbersIn(values: unknown[], unit: string | null): number[] {
   });
 }
 
-/** 区切り（空行）ごとの行の範囲。式と結果を区切りごとに並べる見せ方で使う。to は含まない */
-export function splitSections(source: string): { from: number; to: number; text: string }[] {
-  const lines = source.split("\n");
-  const out: { from: number; to: number; text: string }[] = [];
-  let from = 0;
-  for (let i = 0; i <= lines.length; i++) {
-    if (i < lines.length && lines[i].trim() !== "") continue;
-    if (i > from) out.push({ from, to: i, text: lines.slice(from, i).join("\n") });
-    from = i + 1;
-  }
-  return out;
-}
-
-/** 行の範囲で作った値だけに絞る。その計算が使った入力の列は、見比べられるように残す */
+/**
+ * 行の範囲で作った値だけに絞る。その計算が使った列（表から読んだ列・上のブロックの列）と、
+ * まとまりのいちばん左の入力（どの行かが分かる列）は、見比べられるように残す
+ */
 export function sliceView(view: CalcView, from: number, to: number): CalcView {
   const inRange = (id: string) => {
     const m = /^line:(\d+)$/.exec(id);
     return m !== null && Number(m[1]) >= from && Number(m[1]) < to;
   };
   const own = [...view.scalars, ...view.fits, ...view.groups.flatMap((g) => g.columns)].filter((i) => inRange(i.id));
+  const ownIds = new Set(own.map((i) => i.id));
   const keep = new Set(own.flatMap((i) => [i.id, ...i.uses.filter((u) => u.startsWith("read:"))]));
+  const usedHere = new Set(own.flatMap((i) => i.uses));
   return {
-    groups: view.groups
-      .map((g) => ({ ...g, columns: g.columns.filter((c) => keep.has(c.id)) }))
-      .filter((g) => g.columns.length > 0),
+    groups: view.groups.flatMap((g) => {
+      const computed = g.columns.some((c) => ownIds.has(c.id));
+      const columns = g.columns
+        .filter((c, i) => keep.has(c.id) || (computed && (usedHere.has(c.id) || (i === 0 && c.role === "input"))))
+        // 上のブロックで作った列は、ここでは入力にあたる
+        .map((c) => (ownIds.has(c.id) || c.role === "input" ? c : { ...c, role: "input" as const }));
+      if (columns.length === 0) return [];
+      return [{ ...g, columns: [...columns.filter((c) => c.role === "input"), ...columns.filter((c) => c.role !== "input")] }];
+    }),
     scalars: view.scalars.filter((s) => keep.has(s.id)),
     fits: view.fits.filter((f) => keep.has(f.id)),
     errors: view.errors.filter((e) => e.line - 1 >= from && e.line - 1 < to),
     lines: view.lines.slice(from, to),
+    exports: view.exports,
+    referenceMismatches: view.referenceMismatches,
   };
 }
 
@@ -272,11 +300,16 @@ export async function buildCalcView(
   source: string,
   tables?: TableColumnsIndex,
   rowNames?: TableRowNamesIndex,
-  { unitsFirst = false }: { unitsFirst?: boolean } = {},
+  { unitsFirst = false, exportNames, references }: {
+    /** 数の後ろの名前を単位として読む（evaluateSource を参照） */
+    unitsFirst?: boolean;
+    exportNames?: string[];
+    references?: CalcReferenceCheck[];
+  } = {},
 ): Promise<CalcView> {
   const sourceLines = source.split("\n");
   const rows: Row[] = [];
-  const outcome = await evaluateSource(source, tables, undefined, rowNames, undefined, (obs) => {
+  const outcome = await evaluateSource(source, tables, exportNames, rowNames, references, (obs) => {
     const node: any = obs.node;
     const assigned = !!node.isAssignmentNode && !!node.object?.isSymbolNode && !node.index;
     const rhs = assigned ? node.value : node;
@@ -308,6 +341,22 @@ export async function buildCalcView(
     rows.push(row);
   }, unitsFirst);
 
+  const base = { lines: outcome.lines, exports: outcome.exports, referenceMismatches: outcome.referenceMismatches };
+  try {
+    return { ...base, ...assemble(sourceLines, rows, outcome.lines, tables, rowNames) };
+  } catch {
+    // 見せ方の組み立てでつまずいても、計算の結果（保存と書き戻し）は止めない
+    return { ...base, groups: [], scalars: [], fits: [], errors: [], failed: true };
+  }
+}
+
+function assemble(
+  sourceLines: string[],
+  rows: Row[],
+  lines: CalcLineResult[],
+  tables?: TableColumnsIndex,
+  rowNames?: TableRowNamesIndex,
+): Pick<CalcView, "groups" | "scalars" | "fits" | "errors"> {
   // 表の列をそのまま読む行（T = col("ZEM","温度")、単位を付けただけの行も含む）。
   // 列の名前でなく変数名で見せ、同じ列を 2 回並べない
   const reads = new Map<string, string>();
@@ -326,12 +375,13 @@ export async function buildCalcView(
     const raw = tables?.[found[0].table]?.[found[0].column];
     const values = toPlainArray(row.obs.value);
     if (!raw || !values || values.length !== raw.values.length) continue;
-    const { numbers } = formatColumn(row.obs.math, values);
-    const same = numbers.every((n, i) => {
-      const r = raw.values[i];
-      return r === null ? Number.isNaN(n) : Math.abs(n - r) <= 1e-9 * Math.max(1, Math.abs(r));
-    });
-    if (!same) continue;
+    const same = (upTo: number) =>
+      columnNumbers(values.slice(0, upTo)).numbers.every((n, i) => {
+        const r = raw.values[i];
+        return r === null ? Number.isNaN(n) : Math.abs(n - r) <= 1e-9 * Math.max(1, Math.abs(r));
+      });
+    // 先頭だけで違いが分かることが多いので、全部の行を見るのは先頭が同じときだけ
+    if (!same(VIEW_ROWS) || !same(values.length)) continue;
     originOf.set(row.id, found[0]);
     if (!reads.has(inputKey(found[0]))) reads.set(inputKey(found[0]), row.id);
   }
@@ -362,7 +412,7 @@ export async function buildCalcView(
     if (values) {
       const { unit, fullCells } = formatColumn(math, values);
       // 入力は記録した値のまま見せる（丸めない）
-      items.set(id, { kind: "column", id, name: read.column, role: "input", unit, cells: fullCells, fullCells, origin, uses: [] });
+      items.set(id, { kind: "column", id, name: read.column, role: "input", unit, length: values.length, cells: fullCells, fullCells, origin, uses: [] });
       basisOf.set(id, `table:${read.table}`);
     } else {
       const text = roundForDisplay(math.format(value as any, { precision: 8 }));
@@ -431,9 +481,9 @@ export async function buildCalcView(
         ...base,
         kind: "fit",
         text: obs.result.text ?? "",
-        points,
+        points: sample(points),
         curve: fitCurve(fit, points, readAt),
-        readAt,
+        readAt: sample(readAt),
         xUnit: fit.xUnit ?? "",
         yUnit: fit.yUnit ?? "",
       });
@@ -442,7 +492,7 @@ export async function buildCalcView(
       const keys = bases.length > 0 ? [...new Set(bases)] : [row.id];
       merge(keys);
       basisOf.set(row.id, keys[0]);
-      items.set(row.id, { ...base, kind: "column", role: origin ? "input" : "intermediate", unit, cells: origin ? fullCells : cells, fullCells, origin });
+      items.set(row.id, { ...base, kind: "column", role: origin ? "input" : "intermediate", unit, length: values.length, cells: origin ? fullCells : cells, fullCells, origin });
     } else {
       items.set(row.id, { ...base, kind: "scalar", text: roundForDisplay(obs.result.text ?? "") });
     }
@@ -457,12 +507,16 @@ export async function buildCalcView(
     const key = find(basisOf.get(item.id)!);
     const group = groups.get(key) ?? { id: key, tables: [], rowCount: 0, columns: [] };
     if (item.origin && !group.tables.includes(item.origin.table)) group.tables.push(item.origin.table);
-    group.rowCount = Math.max(group.rowCount, item.cells.length);
+    group.rowCount = Math.max(group.rowCount, item.length);
     group.columns.push(item);
     groups.set(key, group);
   }
   // 入力を左に寄せる。途中と結果は式の順のまま
   for (const g of groups.values()) {
+    const names = g.tables.length === 1 ? rowNames?.[g.tables[0]] : undefined;
+    if (names && names.some((n) => n !== "") && names.length >= g.rowCount && !g.columns.some((c) => c.cells.every((v, i) => sameCell(v, names[i])))) {
+      g.rowLabels = names.slice(0, VIEW_ROWS);
+    }
     g.columns = [...g.columns.filter((c) => c.role === "input"), ...g.columns.filter((c) => c.role !== "input")];
   }
   const all = [...items.values()];
@@ -470,8 +524,7 @@ export async function buildCalcView(
     groups: [...groups.values()],
     scalars: all.filter((i): i is CalcViewScalar => i.kind === "scalar"),
     fits: all.filter((i): i is CalcViewFit => i.kind === "fit"),
-    lines: outcome.lines,
-    errors: outcome.lines.flatMap((l, i) =>
+    errors: lines.flatMap((l, i) =>
       l.kind === "error" ? [{ line: i + 1, source: sourceLines[i].trim(), message: l.text ?? "" }] : [],
     ),
   };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alignCells, borrowedItems, buildCalcView, sliceView, splitSections, trailingComment, type CalcViewColumn } from "./table-view";
+import { alignCells, borrowedItems, buildCalcView, sliceView, trailingComment, type CalcViewColumn } from "./table-view";
 import { evaluateSource } from "./engine";
 import { ZT_BLOCKS, ZT_SOURCE, ZT_TABLES } from "./table-view.fixture";
 
@@ -117,7 +117,12 @@ describe("alignCells", () => {
 describe("sliceView", () => {
   it("区切りごとに、その行で作った値と使った入力だけを残す", async () => {
     const view = await buildCalcView(ZT_SOURCE, ZT_TABLES);
-    const parts = splitSections(ZT_SOURCE).map((x) => sliceView(view, x.from, x.to));
+    let at = 0;
+    const parts = ZT_SOURCE.split("\n\n").map((text) => {
+      const from = at;
+      at += text.split("\n").length + 1; // 区切りの空行の分
+      return sliceView(view, from, at);
+    });
     expect(parts.map((p) => [p.scalars.map((i) => i.name), p.fits.map((i) => i.name), p.groups.map((g) => names(g.columns))])).toEqual([
       [["R", "M", "D", "Cp"], [], []],
       [[], ["fit"], [["T_lf", "a_lf"]]],
@@ -153,5 +158,31 @@ describe("ブロックをまたぐ計算", () => {
     expect(await text("min = 1\nx1 = 4\nx1 * min")).toBe("4");
     // 既定では、いままでどおり変数が勝つ
     expect((await evaluateSource("m = 5\n3 m")).lines[1].text).toBe("15");
+  });
+});
+
+describe("大きな表", () => {
+  it("描く行だけを組み立て、長さは全体で持つ。10 万点の近似でも落ちない", async () => {
+    const n = 100_000;
+    const x = Array.from({ length: n }, (_, i) => i / n);
+    const view = await buildCalcView('x = col("D","x") * 1 K\ny = x * 2\nf = polyfit(x, y, 1)\nz = polyval(f, x)', { D: { x: { values: x } } });
+    expect(view.failed).toBeUndefined();
+    expect(view.groups[0].rowCount).toBe(n);
+    expect(view.groups[0].columns.map((c) => c.cells.length)).toEqual([200, 200, 200]);
+    expect(view.fits[0].points.length).toBe(200);
+  }, 60_000);
+});
+
+describe("行の名前と、上のブロックの列", () => {
+  const tables = { 秤量表: { 質量: { values: [3.56, 1.44] } } };
+  it("1 列目の文字を行の名前に付ける。並んでいる列と同じ中身なら付けない", async () => {
+    const named = await buildCalcView('m = col("秤量表","質量") * 2', tables, { 秤量表: ["BaCO3", "TiO2"] });
+    expect(named.groups[0].rowLabels).toEqual(["BaCO3", "TiO2"]);
+    const same = await buildCalcView('m = col("秤量表","質量") * 2', tables, { 秤量表: ["3.56", "1.44"] });
+    expect(same.groups[0].rowLabels).toBeUndefined();
+  });
+  it("上のブロックで作った列は、使うブロックでは入力として並べる", async () => {
+    const view = await buildCalcView('T = col("秤量表","質量") * 1 K\na = T * 2\nb = a * 3', tables);
+    expect(sliceView(view, 2, 3).groups[0].columns.map((c) => [c.name, c.role])).toEqual([["T", "input"], ["a", "input"], ["b", "result"]]);
   });
 });

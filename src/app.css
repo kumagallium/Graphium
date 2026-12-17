@@ -892,7 +892,11 @@ body[data-prov-labels-off="true"] [data-inline-label] {
    BlockNote 0.53 からサイドメニューに data-block-type / data-level が付かないので CSS では合わせられない */
 
 /* テーブルのヘッダー行（1行目）を視覚的に区別 */
-.bn-editor table tr:first-child td {
+/* 計算ブロックの結果の表は、自前の見た目を持つ（calc-table-view.tsx）。本文の表の指定を効かせない */
+.bn-editor [data-calc-table][data-calc-table][data-calc-table] :is(td, th) {
+  min-width: 0 !important;
+}
+.bn-editor table:not([data-calc-table]) tr:first-child td {
   font-weight: 600 !important;
   background-color: #f0f5ef !important;
   color: #2d4a32 !important;

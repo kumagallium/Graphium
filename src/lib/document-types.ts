@@ -1194,8 +1194,11 @@ export type ScopeChat = {
 //      （関所のある古い版で読むだけにするための印。lib/document-version.ts）。移行はかけない。
 //   8: 形は 7 と同じ。v0.219.0 で足した形（python.output）を含むノートにだけ付ける。v0.214.0〜v0.218.x は 7 を知っているが
 //      output は知らないので、7 のままでは編集できて保存で落ちる。
+//   9: 形は 8 と同じ。外の AI が MCP で置いたパネルの印（mcpApp.openGate）を含むノートにだけ付ける。
+//  10: 形は 9 と同じ。変数を受け渡す計算ブロック（calc.scope）を含むノートにだけ付ける。知らない版が保存すると
+//      受け渡しが切れ、下の計算の結果がエラーに書き換わる。
 export type GraphiumDocument = {
-  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
   title: string;
   pages: GraphiumPage[];
   /** ノート間リンク（派生させたノート、または本文の @ などでつないだノートへの線） */

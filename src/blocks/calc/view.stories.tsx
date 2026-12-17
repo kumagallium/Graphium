@@ -2,9 +2,11 @@
 // Numi 風のライブ計算ブロック（変数・単位・行ごとの結果表示）を確認する
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { Component, type ReactNode } from "react";
+import { Component, useEffect, useState, type ReactNode } from "react";
 import { SandboxEditor } from "../../base/editor";
 import { calcBlock } from "./index";
+import { publishTableColumns } from "./table-scope";
+import { ZT_BLOCKS, ZT_TABLES } from "./table-view.fixture";
 import "../../app.css";
 // SandboxEditor は note-app と同じ Context 群を要求する（chart のストーリーと同じ理由）
 import {
@@ -12,7 +14,7 @@ import {
   ProvLabelsEnabledProvider,
 } from "../../features/context-label/store";
 import { LinkStoreProvider } from "../../features/block-link/store";
-import { TableMetaStoreProvider } from "../../features/table-meta/store";
+import { TableMetaStoreProvider, useTableMetaStore } from "../../features/table-meta/store";
 import { MediaInlineLabelProvider } from "../../features/inline-label/media-store";
 import { BlockAlignmentProvider } from "../../features/block-alignment/store";
 import { AiAssistantProvider } from "../../features/ai-assistant/store";
@@ -134,6 +136,53 @@ export const Empty: StoryObj = {
   ),
 };
 
+/** 実際のホスト（note-app）と同じく、本文の変更のたびに表と式を配るエディタ */
+function PublishingEditor({ content, captions }: { content: any[]; captions: Record<string, string> }) {
+  const store = useTableMetaStore();
+  const [editor, setEditor] = useState<any>(null);
+  useEffect(() => {
+    for (const [id, caption] of Object.entries(captions)) store.setCaption(id, caption);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (!editor) return;
+    publishTableColumns(editor, store);
+    return editor.onEditorContentChange(() => publishTableColumns(editor, store));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editor, store.metas]);
+  return <SandboxEditor blocks={[calcBlock]} initialContent={content} onEditorReady={setEditor} />;
+}
+
+const ztTable = (id: string, name: string) => {
+  const columns = Object.entries(ZT_TABLES[name]);
+  const rows = [columns.map(([c]) => c), ...columns[0][1].values.map((_, r) => columns.map(([, d]) => String(d.values[r])))];
+  return { id, type: "table", content: { type: "tableContent", headerRows: 1, rows: rows.map((cells) => ({ cells })) } };
+};
+const ztCalc = (i: number) => ({ id: `zt-${i}`, type: "calc", props: { ...ZT_BLOCKS[i], results: "", scope: "note" } });
+
+/** 上のブロックの変数を下で使う。材料の情報の D を直すと、いちばん下の ZT まで変わる */
+export const SharedVariables: StoryObj = {
+  name: "変数の受け渡し（ZT・3 ブロック）",
+  render: () => (
+    <EditorProviders>
+      <div style={{ maxWidth: 800 }}>
+        <PublishingEditor
+          captions={{ "t-lf": "Laser Flash", "t-zem": "ZEM-1" }}
+          content={[
+            ztCalc(0),
+            { type: "paragraph", content: "熱拡散率は Laser Flash で測った。電気特性とは温度の点が違うので、2 次式で近似する。" },
+            ztTable("t-lf", "Laser Flash"),
+            ztCalc(1),
+            { type: "paragraph", content: "700 K は測定の範囲の外なので、参考にとどめる。" },
+            ztTable("t-zem", "ZEM-1"),
+            ztCalc(2),
+          ]}
+        />
+      </div>
+    </EditorProviders>
+  ),
+};
+
 // 単位換算とエラー行が混ざったケース
 export const UnitsAndErrors: StoryObj = {
   name: "単位換算とエラー行",
@@ -177,8 +226,9 @@ const FUNCTIONS_SOURCE = [
 
 // ? を押して一覧を開く（ストーリーの play で使う）
 async function openFunctionHelp(canvasElement: HTMLElement) {
-  // エディタの描画を待ってから ? を押す
+  // エディタの描画を待ち、式の欄を開いてから ? を押す
   for (let i = 0; i < 50; i++) {
+    canvasElement.querySelector<HTMLButtonElement>('[data-test="calc-edit-btn"][aria-expanded="false"]')?.click();
     const btn = canvasElement.querySelector<HTMLButtonElement>('[data-test="calc-help-btn"]');
     if (btn) {
       btn.click();

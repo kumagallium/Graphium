@@ -10,8 +10,11 @@
 //   target / (197.34 + 79.87) * 197.34      → 3.5595 g
 //
 // 設計上の決め事:
-// - 変数スコープはブロック内で閉じる（ブロック間共有はしない）。
-//   例外は「名前を付けた表の列」で、`table["秤量表"]["質量"]` や
+// - ふだんは結果だけを表で見せ（calc-table-view.tsx）、「編集」で式と行ごとの値を開く。
+//   共有フォルダの他人のノートは、開いただけでは評価しない（式と保存された値を見せる）
+// - 変数は、props.scope が "note" のブロックどうしで、上から下へだけ受け渡す（chain.ts）。
+//   scope の無いブロック（それより前に作ったもの）は、今までどおりブロック内で閉じる。
+//   ほかに読めるのは「名前を付けた表の列」で、`table["秤量表"]["質量"]` や
 //   `col("秤量表", "質量")` として読める（table-scope.ts）。
 //   表の側には式も結果も書き込まない — 参照は評価時に片方向で解決するだけ
 // - props には式（source）と評価スナップショット（results）の両方を保存する。
@@ -21,11 +24,14 @@
 // - 配色は design.md のトークン（--color-*）のみを使う
 
 import { createReactBlockSpec } from "@blocknote/react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ArrowRightToLine, Calculator, Check, ChevronRight, ExternalLink, HelpCircle } from "lucide-react";
 import { AnchoredPortal } from "../../ui/anchored-portal";
+import { buildCalcView, borrowedItems, sliceView, type CalcView } from "./table-view";
+import { CalcTableView } from "./calc-table-view";
+import { borrowedLines, CALC_SCOPE_NOTE, collectCalcSources, sourcesAbove } from "./chain";
+import { DiagramAutoLoadContext } from "../diagram/auto-load";
 import {
-  evaluateSource,
   isCommentLine,
   parseCalcResults,
   type CalcLineResult,
@@ -77,6 +83,9 @@ export const CalcBlock = createReactBlockSpec(
       targets: { default: "" },
       // 計算ブロックの名前。表側のバッジ「列 ← 名前」や参照の目印に使う
       name: { default: "" },
+      // 変数を受け渡す範囲。"note" ならノートの中の計算ブロックどうしで上から下へ渡す。
+      // 空はブロック内で閉じる（この項目より前に作ったブロック）
+      scope: { default: "" },
     },
     content: "none" as const,
   },
@@ -90,6 +99,15 @@ export const CalcBlock = createReactBlockSpec(
       const calcName = String((props.block.props as { name?: string }).name ?? "");
       const editable = (props.editor as any).isEditable !== false;
       const targets = useMemo(() => parseCalcTargets(savedTargets), [savedTargets]);
+      const linked = (props.block.props as { scope?: string }).scope === CALC_SCOPE_NOTE;
+      // 共有フォルダの他人のノートの式は、開いただけでは動かさない（図ブロックと同じ扱い）
+      const mayEvaluate = useContext(DiagramAutoLoadContext);
+      // ふだんは結果だけ。まだ何も書いていないブロックは、式の欄から始める
+      const [opened, setOpened] = useState(() => editable && source.trim() === "");
+      /** 表の見せ方の材料。null は評価待ち、"unavailable" は式と保存された値だけを見せる */
+      const [view, setView] = useState<{ own: CalcView; whole: CalcView; borrowed: { name: string; label?: string; blockId: string }[] } | null | "unavailable">(
+        () => (editable || mayEvaluate ? null : "unavailable"),
+      );
 
       const [draft, setDraft] = useState(source);
       const [results, setResults] = useState<CalcLineResult[]>(() => parseCalcResults(savedResults));
@@ -186,6 +204,20 @@ export const CalcBlock = createReactBlockSpec(
       // 届いた・変わったときにも評価し直す（表の中身が同じでも）
       const tableIdsSignature = JSON.stringify(tableStore?.tableBlockIds ?? null);
 
+      // 上の計算ブロックから借りる行。自分の式の前に置いて、まとめて評価する
+      const borrowed = useMemo(() => {
+        if (!linked) return [];
+        const id = props.block.id;
+        const doc = (props.editor as any)?.document;
+        const above =
+          (tableStore?.calcSources && sourcesAbove(tableStore.calcSources, id)) ??
+          sourcesAbove(collectCalcSources(Array.isArray(doc) ? doc : []), id);
+        return above ? borrowedLines(above, draft) : [];
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, [linked, draft, tableStore?.calcSources]);
+      const borrowedSignature = JSON.stringify(borrowed);
+      const fullSource = [...borrowed.map((b) => b.line), draft].join("\n");
+
       const refreshSuggest = (value: string, caret: number) => {
         setSuggest(computeCalcSuggestion(value, caret, tableIndex, rowNames));
         setSuggestIndex(0);
@@ -253,9 +285,10 @@ export const CalcBlock = createReactBlockSpec(
       }, [helpOpen]);
 
       // この式が読んでいる (表名, 列名)。読んでいる列へ書くと発振するので候補から外す
-      const readColumns = useMemo(() => extractReadColumns(draft), [draft]);
+      // （上のブロックが読んでいる列も同じ。借りた値を通して回ってしまう）
+      const readColumns = useMemo(() => extractReadColumns(fullSource), [fullSource]);
       // cell() で読んでいる 1 セル。ふつうの表へはその行を飛ばして書く
-      const readCellsInDraft = useMemo(() => extractReadCells(draft), [draft]);
+      const readCellsInDraft = useMemo(() => extractReadCells(fullSource), [fullSource]);
       const setTarget = (varName: string, target: { tableBlockId: string; column: string } | null) => {
         const next: CalcTargets = { ...targets };
         if (target) next[varName] = target;
@@ -316,14 +349,47 @@ export const CalcBlock = createReactBlockSpec(
         return i >= 0 && i < lines.length ? i : null;
       };
 
+      const showView = (whole: CalcView | null) => {
+        if (!whole || whole.failed) return setView("unavailable");
+        const from = borrowed.length;
+        setView({
+          whole,
+          own: from === 0 ? whole : sliceView(whole, from, whole.lines.length),
+          borrowed: borrowedItems(whole, from, whole.lines.length).map((i) => ({
+            name: i.name,
+            label: i.label,
+            blockId: borrowed[Number(i.id.slice("line:".length))]?.blockId ?? "",
+          })),
+        });
+      };
+      /** 借りた変数を作っているブロックへ移って、枠を少しのあいだ光らせる */
+      const jumpTo = (blockId: string) => {
+        const root = shellRef.current?.closest(".bn-editor") ?? document;
+        const el = root.querySelector<HTMLElement>(`[data-id="${CSS.escape(blockId)}"] [data-test="calc-block"]`);
+        el?.scrollIntoView({ behavior: "smooth", block: "center" });
+        el?.animate?.([{ boxShadow: "0 0 0 2px var(--color-primary)" }, { boxShadow: "0 0 0 2px transparent" }], { duration: 1400 });
+      };
+      const shellRef = useRef<HTMLDivElement>(null);
+
       // 入力から少し置いて評価。結果はスナップショットとして props にも保存する
       useEffect(() => {
-        if (!editable) return;
+        if (!editable && !mayEvaluate) return;
         const gen = ++evalGen.current;
-        const timer = setTimeout(async () => {
+        const evaluateNow = async () => {
+          if (!editable) {
+            // 読むだけの画面では、計算し直した値が保存された値と同じときだけ表で見せる。
+            // 違えば（表が届いていない・計算の作りが変わった）、記録した値のほうを見せる
+            const whole = await buildCalcView(fullSource, tableIndex ?? undefined, rowNames ?? undefined, { unitsFirst: linked });
+            if (gen !== evalGen.current) return;
+            const own = whole.lines.slice(borrowed.length);
+            const saved = parseCalcResults(savedResults);
+            const same = own.length === saved.length && own.every((l, i) => l.kind === saved[i].kind && (l.kind !== "value" || l.text === saved[i].text));
+            showView(same ? whole : null);
+            return;
+          }
           // 書き戻し先ごとに、飛ばす基準行を先に決める。cell() で書き戻し先と同じ列を
           // 読んでいる行は書かずに残し（上書きすると循環する）、計算値が表の値と合うかを確かめる
-          const readCells = extractReadCells(draft);
+          const readCells = extractReadCells(fullSource);
           const plans = Object.entries(targets).map(([name, target]) => {
             const tableName = tableNameOfId(target.tableBlockId);
             // 表の名前がまだ引けない（ノートを開いた直後で、名前 → blockId の対応が
@@ -338,19 +404,20 @@ export const CalcBlock = createReactBlockSpec(
           );
           // mathjs の識別子は ASCII 限定なので、表は文字列キーで引く形にする
           //   表["秤量表"]["質量"] / col("秤量表", "質量")
-          const outcome = await evaluateSource(
-            draft,
-            tableIndex ?? undefined,
-            Object.keys(targets),
-            rowNames ?? undefined,
-            references,
-          );
+          const sourceLines = draft.split("\n");
+          // 書き戻すのは、このブロックで代入した変数だけ（上から借りた同じ名前の値を書かない）
+          const assigned = new Set(sourceLines.map(assignedVariableOf));
+          const outcome = await buildCalcView(fullSource, tableIndex ?? undefined, rowNames ?? undefined, {
+            unitsFirst: linked,
+            exportNames: Object.keys(targets).filter((n) => assigned.has(n)),
+            references: references.filter((r) => assigned.has(r.name)),
+          });
           const { exports } = outcome;
           if (gen !== evalGen.current) return;
+          showView(outcome);
           // 基準行の計算値が表の値と違えば、その変数を代入している行に注意を出す。
           // 基準行は書かないので、ずれは表には出ない — 式が基準を再現できていない兆し
-          const evaluated = outcome.lines.slice();
-          const sourceLines = draft.split("\n");
+          const evaluated = outcome.lines.slice(borrowed.length);
           for (const m of outcome.referenceMismatches) {
             let at = -1;
             sourceLines.forEach((line, i) => {
@@ -384,10 +451,15 @@ export const CalcBlock = createReactBlockSpec(
           if (draft === lastCommitted.current) {
             commit(draft, evaluated);
           }
+        };
+        const timer = setTimeout(() => {
+          evaluateNow().catch(() => {
+            if (gen === evalGen.current) showView(null);
+          });
         }, 200);
         return () => clearTimeout(timer);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-      }, [draft, editable, tableSignature, tableIdsSignature, savedTargets]);
+      }, [draft, editable, mayEvaluate, linked, borrowedSignature, tableSignature, tableIdsSignature, savedTargets]);
 
       // ブロックが消えたら宣言も消す（残ると表が同期され続ける）
       useEffect(() => {
@@ -406,9 +478,11 @@ export const CalcBlock = createReactBlockSpec(
 
       const lines = draft.split("\n");
       const empty = draft.trim() === "";
+      // 表で見せられないとき（共有の閲覧など）は、式をいつも見せる
+      const showFormulas = opened || view === "unavailable";
 
       return (
-        <div data-test="calc-block" contentEditable={false} style={styles.shell}>
+        <div ref={shellRef} data-test="calc-block" contentEditable={false} style={styles.shell}>
           <div style={styles.header}>
             <span style={styles.headerTitle}>
               <Calculator size={14} strokeWidth={2} />
@@ -431,7 +505,17 @@ export const CalcBlock = createReactBlockSpec(
                 calcName || t("calc.label")
               )}
             </span>
-            {editable && (
+            {view && view !== "unavailable" && view.borrowed.length > 0 && (
+              <span data-test="calc-borrowed" style={styles.borrowed}>
+                {t("calc.view.borrowed")}:
+                {view.borrowed.map((b) => (
+                  <button key={`${b.blockId}:${b.name}`} type="button" data-tooltip={b.label} onClick={() => jumpTo(b.blockId)} style={styles.borrowedName}>
+                    {b.name}
+                  </button>
+                ))}
+              </span>
+            )}
+            {editable && showFormulas && (
               <button
                 ref={helpBtnRef}
                 type="button"
@@ -491,8 +575,21 @@ export const CalcBlock = createReactBlockSpec(
                 </div>
               </AnchoredPortal>
             )}
+            {view !== "unavailable" && (
+              <button
+                type="button"
+                data-calc-ui
+                data-test="calc-edit-btn"
+                aria-expanded={opened}
+                onClick={() => setOpened(!opened)}
+                style={styles.editBtn}
+              >
+                {t(opened ? "calc.view.close" : editable ? "calc.view.edit" : "calc.view.showFormula")}
+              </button>
+            )}
           </div>
-          <div style={styles.body}>
+          {/* 閉じていても DOM には残す（印刷・PDF では式も刷るため。print-note.ts が開く） */}
+          <div data-calc-formulas style={{ ...styles.body, ...(showFormulas ? {} : { display: "none" }) }}>
             {/* 左: ソース入力（行を折り返すと右の結果列とズレるため折り返さない） */}
             {editable ? (
               <div ref={sourceWrapRef} style={styles.sourceWrap}>
@@ -863,6 +960,19 @@ export const CalcBlock = createReactBlockSpec(
               </div>
             )}
           </div>
+          {editable && opened && (
+            <label data-calc-ui style={styles.share} data-tooltip={t("calc.view.shareHint")}>
+              <input
+                type="checkbox"
+                data-test="calc-share"
+                checked={linked}
+                onChange={(e) => (props.editor as any).updateBlock(props.block, { props: { scope: e.target.checked ? CALC_SCOPE_NOTE : "" } })}
+              />
+              {t("calc.view.share")}
+            </label>
+          )}
+          {!empty && view === null && !showFormulas && <div style={styles.emptyNote}>{t("calc.view.computing")}</div>}
+          {!empty && view && view !== "unavailable" && <CalcTableView view={view.own} whole={view.whole} autoSelect={false} />}
           {empty && !editable && (
             <div style={styles.emptyNote}>{t("calc.placeholder")}</div>
           )}
@@ -898,6 +1008,29 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: 12,
     color: "var(--color-muted-foreground)",
   },
+  borrowed: { display: "inline-flex", flexWrap: "wrap", alignItems: "center", gap: 6 },
+  borrowedName: {
+    border: "none",
+    padding: 0,
+    background: "transparent",
+    color: "var(--color-primary)",
+    fontFamily: mono,
+    fontSize: 12,
+    textDecoration: "underline",
+    textUnderlineOffset: 2,
+    cursor: "pointer",
+  },
+  editBtn: {
+    flexShrink: 0,
+    padding: "2px 10px",
+    border: "1px solid var(--color-border)",
+    borderRadius: 6,
+    background: "var(--color-card)",
+    color: "var(--color-foreground)",
+    fontSize: 12,
+    cursor: "pointer",
+  },
+  share: { display: "inline-flex", alignItems: "center", gap: 6, alignSelf: "flex-start", fontSize: 12, color: "var(--color-muted-foreground)" },
   headerTitle: {
     display: "inline-flex",
     alignItems: "center",

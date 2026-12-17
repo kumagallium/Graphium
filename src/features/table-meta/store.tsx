@@ -14,6 +14,7 @@ import {
   type ReactNode,
 } from "react";
 import { tableColumnsEqual, tableRowNamesEqual } from "./columns-equal";
+import type { CalcSource } from "../../blocks/calc/chain";
 import {
   hasColumnType as metaHasColumnType,
   isTableMetaEmpty,
@@ -82,6 +83,9 @@ type TableMetaStoreValue = {
    */
   dataTableBlockIds: string[] | null;
   setDataTableBlockIds: (ids: string[]) => void;
+  /** 変数を受け渡す計算ブロックの式（文書の順）。null は未配布 */
+  calcSources: CalcSource[] | null;
+  setCalcSources: (sources: CalcSource[]) => void;
   /**
    * calc ブロックからの書き戻し宣言（calcBlockId → 書きたい内容）。
    * 実際の書き込みはホストが行う（applyCalcWritebacks）。null で宣言を消す
@@ -126,6 +130,12 @@ export function TableMetaStoreProvider({ children }: { children: ReactNode }) {
   const setDataTableBlockIds = useCallback((ids: string[]) => {
     setDataTableBlockIdsState((prev) =>
       prev && JSON.stringify(prev) === JSON.stringify(ids) ? prev : ids
+    );
+  }, []);
+  const [calcSources, setCalcSourcesState] = useState<CalcSource[] | null>(null);
+  const setCalcSources = useCallback((sources: CalcSource[]) => {
+    setCalcSourcesState((prev) =>
+      prev && JSON.stringify(prev) === JSON.stringify(sources) ? prev : sources
     );
   }, []);
   // calc → 表の書き戻し宣言。書き込みハンドラ（ホスト）とは参照同値スキップで縁を切る
@@ -335,6 +345,7 @@ export function TableMetaStoreProvider({ children }: { children: ReactNode }) {
     setTableRowNamesState(null);
     setTableBlockIdsState(null);
     setDataTableBlockIdsState(null);
+    setCalcSourcesState(null);
     setCalcWritebacksState({});
   }, []);
 
@@ -372,6 +383,8 @@ export function TableMetaStoreProvider({ children }: { children: ReactNode }) {
         setTableBlockIds,
         dataTableBlockIds,
         setDataTableBlockIds,
+        calcSources,
+        setCalcSources,
         calcWritebacks,
         setCalcWriteback,
         getSnapshot,
