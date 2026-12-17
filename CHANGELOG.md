@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.221.8](https://github.com/kumagallium/Graphium/compare/v0.221.7...v0.221.8) - 2026-12-17
+
+- [docs] Manual: badge for images in AI revisions (v0.221.7) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2364
+- [feat] Show calculations as a table and chart their results by @kumagallium in https://github.com/kumagallium/Graphium/pull/2366
+
 ## [v0.221.7](https://github.com/kumagallium/Graphium/compare/v0.221.6...v0.221.7) - 2026-12-17
 
 - [fix] Keep MCP app panels filled in and open (list passed as text, screen lock) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2361
