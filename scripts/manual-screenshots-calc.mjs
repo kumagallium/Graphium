@@ -40,7 +40,7 @@ const onlyIdx = args.indexOf("--only");
 const only = onlyIdx !== -1 ? args[onlyIdx + 1] : null;
 
 const BASE_URL = `http://localhost:${port}/Graphium/app/`;
-const VIEWPORT = { width: 1280, height: 800 };
+const VIEWPORT = { width: 1280, height: 1400 };
 /** 切り抜きの外側に残す余白（CSS px） */
 const PAD = 16;
 
@@ -53,7 +53,33 @@ const DOUGH_TABLE = [
   ["Yeast", "5 g"],
 ];
 
+/** 焼いたパンの記録。calc-table は、この表を読む計算と、その結果を描くチャートを撮る */
+const BAKES_TABLE = [
+  ["Bake", "Water (g)", "Flour (g)", "Baked weight (g)"],
+  ["1", "325", "500", "716"],
+  ["2", "340", "500", "727"],
+  ["3", "355", "500", "735"],
+  ["4", "370", "500", "742"],
+  ["5", "385", "500", "747"],
+];
+
 const SHOTS = [
+  {
+    // 本文「The table of results」「Using the results in a chart」
+    name: "calc-table",
+    table: { caption: "Bakes", rows: BAKES_TABLE },
+    calcName: "Baking loss",
+    source: [
+      'water = col("Bakes", "Water (g)")  # Water',
+      'flour = col("Bakes", "Flour (g)")  # Flour',
+      'baked = col("Bakes", "Baked weight (g)")  # Baked weight',
+      "dough = water + flour  # Dough weight",
+      "loss = (dough - baked) / dough * 100  # Loss in the oven (%)",
+    ].join("\n"),
+    // 表の見え方を撮るので、式は開かない
+    closed: true,
+    chart: { x: "water", y: "loss" },
+  },
   {
     // 本文（notes-and-editor.md「Calculation」）の BaTiO₃ 5 g の秤量の表と同じ 5 行
     name: "calc-block",
@@ -123,7 +149,7 @@ await page.addStyleTag({ content: ".bn-block-content::after { content: none !imp
 
 /** 本文を差し替える。表があればキャプションも付ける（cell() は表を名前で読むため） */
 async function fillNote(shot) {
-  await page.evaluate(({ table, source }) => {
+  await page.evaluate(({ table, source, calcName, chart, calcId }) => {
     const root = document.getElementById("root");
     const key = Object.keys(root).find((k) => k.startsWith("__reactContainer$"));
     const stack = [root[key]];
@@ -153,11 +179,15 @@ async function fillNote(shot) {
         content: { type: "tableContent", rows: table.rows.map((r) => ({ cells: r.map(cell) })) },
       });
     }
-    blocks.push({ type: "calc", props: { source, results: "" } });
+    blocks.push({ type: "calc", id: calcId, props: { source, name: calcName, results: "" } });
+    if (chart) {
+      const series = [{ sourceBlockId: calcId, xColumn: chart.x, yColumn: chart.y }];
+      blocks.push({ type: "chart", props: { config: JSON.stringify({ chartType: "line", series }) } });
+    }
     const old = editor.document;
     editor.insertBlocks(blocks, old[0], "before");
     // 前のショットの表・計算を消す（空の配列を渡すと BlockNote は throw する）
-    const stale = old.filter((b) => b.type === "table" || b.type === "calc");
+    const stale = old.filter((b) => b.type === "table" || b.type === "calc" || b.type === "chart");
     if (stale.length > 0) editor.removeBlocks(stale);
     if (table && tableStore) {
       const t = editor.document.find((b) => b.type === "table");
@@ -165,9 +195,14 @@ async function fillNote(shot) {
     }
     // 差し込んだ直後は計算ブロックが選択状態（外側の枠）になる。カーソルを末尾の段落へ逃がす
     editor.setTextCursorPosition(editor.document[editor.document.length - 1], "end");
-  }, { table: shot.table ?? null, source: shot.source });
+  }, { table: shot.table ?? null, source: shot.source, calcName: shot.calcName ?? "", chart: shot.chart ?? null, calcId: `shot-${shot.name}` });
   // 評価（200ms の遅延 + mathjs の初回読み込み）と表の配布を待つ
   await page.waitForTimeout(2000);
+  if (!shot.closed) {
+    // 式の欄を開く（DOM の click。マウスで押すとブロックが選択状態になる）
+    await page.evaluate(() => document.querySelector('[data-test="calc-edit-btn"]')?.click());
+    await page.waitForTimeout(600);
+  }
 }
 
 /** いくつかの要素を囲む矩形（CSS px）に余白を付ける */
@@ -192,6 +227,7 @@ for (const shot of targets) {
     // キャプション（表の名前）まで入れる。表ブロックの外側の要素に付いているので外側ごと取る
     parts.unshift('.bn-block-outer:has([data-content-type="table"])');
   }
+  if (shot.chart) parts.push('[data-content-type="chart"]');
   // カーソルが空の段落に残ると "Enter text or type '/'…" が写り込むので外す
   await page.evaluate(() => (document.activeElement)?.blur?.());
   if (shot.openHelp) {

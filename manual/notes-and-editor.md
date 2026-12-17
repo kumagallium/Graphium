@@ -262,7 +262,7 @@ What the block understands:
 
 A line that doesn't parse is marked **?**, and the lines around it keep evaluating.
 
-#### The table of results {#calculation-table}
+#### The table of results <Badge type="tip" text="Added in v0.221.8 (2026-12-17)" /> {#calculation-table}
 
 Each line gives one thing to look at: a value, a column of a table, or a plot. Which one depends on the result of the line:
 
@@ -279,7 +279,7 @@ Each line gives one thing to look at: a value, a column of a table, or a plot. W
 - A wide table scrolls sideways on its own. The leftmost column stays in place, so you can still tell which row is which
 - PDF and print include both the formulas and the results. A wide table is scaled down so that every column fits
 
-#### Using the results in a chart or the source table {#chart-from-calculation}
+#### Using the results in a chart or the source table <Badge type="tip" text="Added in v0.221.8 (2026-12-17)" /> {#chart-from-calculation}
 
 You do not need to copy the results into another table.
 
@@ -288,7 +288,9 @@ You do not need to copy the results into another table.
 
 The chart remembers columns by variable name. You can reword a heading such as `# thermal conductivity` later without breaking the chart. If you rename the variable, pick the column again in the chart settings.
 
-#### Splitting a calculation {#sharing-variables}
+![A Bakes table, a calculation that shows the inputs, the dough weight and the loss in the oven as one table, and a chart of the loss drawn from that calculation](/screenshots/calc-table.png)
+
+#### Splitting a calculation <Badge type="tip" text="Added in v0.221.8 (2026-12-17)" /> {#sharing-variables}
 
 You can split a long calculation into several Calculation blocks and put text and tables between them. A variable set in a block above can be used as it is in a block below. Change the value above, and the results below change at once.
 
@@ -303,7 +305,7 @@ A note that shares variables opens as read-only in versions of Graphium that do 
 
 The note stores both the expressions and the values they produced. That matters for a lab record: the numbers you worked with stay readable years later, even if the maths library underneath changes.
 
-![A calculation block: expressions on the left, live results on the right](/screenshots/calc-block.png)
+![A calculation block opened with Edit: expressions on the left, live results on the right, and the same results as names and values below](/screenshots/calc-block.png)
 
 A result can also become a column of a data table — see [adding a computed column](#adding-a-computed-column).
 
@@ -375,7 +377,7 @@ Two things the block does on your behalf:
 
 Arithmetic on columns works row by row: `*`, `/` and `^` combine the values that sit on the same row (`.*`, `./` and `.^` mean the same). Matrix products and inverses are not part of the block. A blank cell, or one that doesn't read as a number, keeps its row: the result is `NaN` on that row only, a value written back to a table leaves that cell empty, and totals such as `sum`, `mean` and `count` skip it the way a spreadsheet's SUM does.
 
-![A calculation block fitting thermal conductivity: the fit line reads "degree 4 fit R²=0.9988", and the line evaluated at 900 carries a warning marker](/screenshots/calc-polyfit.png)
+![A calculation block fitting thermal conductivity: the fit line reads "degree 4 fit R²=0.9988", and the line evaluated at 900 carries a warning marker. Below are the results as tables and a small plot of the fit](/screenshots/calc-polyfit.png)
 
 ## Duplicating a block <Badge type="tip" text="Added in v0.35.0 (2026-08-13)" />
 
