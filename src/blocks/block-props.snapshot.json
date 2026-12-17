@@ -48,6 +48,11 @@
      "values": null,
      "type": null
     },
+    "scope": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
     "source": {
      "default": "",
      "values": null,

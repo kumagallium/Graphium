@@ -96,6 +96,11 @@ export function cloneEditorContent(editorElement: HTMLElement): HTMLElement {
     .forEach((el) => el.remove());
   // チャートの設定ボタン
   clone.querySelectorAll("[data-chart-ui]").forEach((el) => el.remove());
+  // 計算ブロックのボタン。式は画面では畳んでいるが、紙には式と結果の両方を残す（何を計算したかの記録）。
+  // 結果の表は、画面では中で送れるので、紙では全部の行が見えるように広げる
+  clone.querySelectorAll("[data-calc-ui]").forEach((el) => el.remove());
+  clone.querySelectorAll<HTMLElement>("[data-calc-formulas]").forEach((el) => (el.style.display = "flex"));
+  clone.querySelectorAll<HTMLElement>("[data-calc-table-scroll]").forEach((el) => (el.style.maxHeight = "none"));
 
   // 畳んだ長い表（「あと N 行を表示」）は、画面で見えている行だけを刷る。畳みは
   // table-meta の CSS（エディタの枠にだけ効く）なので、複製には効かない。元の行の
@@ -209,6 +214,18 @@ export function shrinkCalcBlocksToFit(root: HTMLElement): void {
     for (let size = 13; size > 7 && overflowing(); size -= 0.5) {
       for (const c of cols) c.style.fontSize = `${size - 0.5}px`;
     }
+  });
+  // 結果の表は、画面では横に送れるが紙では送れない。列が切れないよう、幅に収まるまで表ごと縮める
+  root.querySelectorAll<HTMLElement>("[data-calc-table-scroll]").forEach((box) => {
+    const table = box.querySelector<HTMLElement>("table");
+    const overflowing = () => box.scrollWidth > box.clientWidth + 1;
+    if (!table || box.clientWidth === 0 || !overflowing()) return;
+    // まず見出しを詰めて折り返し、それでも足りない分だけ縮める
+    table.style.width = "auto";
+    if (!overflowing()) return;
+    let zoom = Math.floor((box.clientWidth / box.scrollWidth) * 100);
+    do table.style.zoom = String(zoom / 100);
+    while (overflowing() && --zoom > 10);
   });
 }
 

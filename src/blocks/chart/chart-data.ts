@@ -15,6 +15,8 @@ export type TableData = {
   headers: string[];
   /** データ行（ヘッダを除く）のセルテキスト */
   rows: string[][];
+  /** 参照先に選んだ直後の x と y。計算ブロックの結果だけが持つ（無ければ 1 列目と、残りの数値の列） */
+  suggested?: { x: string; y: string[] };
 };
 
 export type ChartType = "line" | "bar" | "scatter" | "histogram" | "box";

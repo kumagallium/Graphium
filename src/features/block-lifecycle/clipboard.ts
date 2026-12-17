@@ -94,6 +94,8 @@ export type GraphiumClipboardPayload = {
    * 一緒にコピーした表を指しているとき）。貼る側はこれを見て id の対応を取る
    */
   carriesIds?: true;
+  /** blockIds と同じ並びのブロックの種類。id の対応のずれを直すのに使う（旧いペイロードには無い） */
+  blockTypes?: string[];
 };
 
 /**
@@ -126,15 +128,30 @@ export function carriesBlockStructure(payload: GraphiumClipboardPayload): boolea
 /**
  * 新しく追加されたブロック ID を、コピー元の順序と対応付けて map にする。
  * 長さが一致しない場合（BlockNote のマージ等でブロック数が減る）は短い方に合わせる。
+ *
+ * 空の段落へ貼ると先頭の段落がその段落に溶け込み、新しいブロックが 1 つ少なくなる。前から順に
+ * 当てると 1 つずつずれるので、種類（types）が分かるときは、種類の並びが合う位置までずらす。
+ * ずらさなくても合うとき・どこでも合わないときは、前から当てる。
  */
 export function computeIdMap(
   oldIds: readonly string[],
   newIds: readonly string[],
+  types?: { old?: readonly string[]; new: readonly (string | undefined)[] },
 ): Map<string, string> {
   const map = new Map<string, string>();
   const n = Math.min(oldIds.length, newIds.length);
+  const oldTypes = types?.old;
+  let offset = 0;
+  if (types && oldTypes && oldTypes.length === oldIds.length) {
+    for (let d = 0; d <= oldIds.length - newIds.length; d++) {
+      if (types.new.every((t, i) => t === oldTypes[i + d])) {
+        offset = d;
+        break;
+      }
+    }
+  }
   for (let i = 0; i < n; i++) {
-    const from = oldIds[i];
+    const from = oldIds[i + offset];
     const to = newIds[i];
     if (from && to && from !== to) {
       map.set(from, to);
@@ -168,6 +185,8 @@ export type SerializeInput = {
    * （計算ブロックと、その書き戻し先の表を一緒にコピーしたとき）
    */
   carriesBlockIds?: boolean;
+  /** blockId → ブロックの種類 */
+  getType?: (blockId: string) => string | undefined;
 };
 
 /**
@@ -238,6 +257,7 @@ export function buildClipboardPayload(input: SerializeInput): GraphiumClipboardP
   }
   if (mentionLinks.length > 0) payload.mentionLinks = mentionLinks;
   if (input.carriesBlockIds) payload.carriesIds = true;
+  if (input.getType) payload.blockTypes = input.blockIds.map((id) => input.getType?.(id) ?? "");
   return payload;
 }
 
@@ -276,6 +296,9 @@ export function parseClipboardPayload(raw: string | null | undefined): GraphiumC
     links: parsed.links,
     ...(mentionLinks && mentionLinks.length > 0 ? { mentionLinks } : {}),
     ...(parsed.carriesIds === true ? { carriesIds: true as const } : {}),
+    ...(Array.isArray(parsed.blockTypes) && parsed.blockTypes.every((t: unknown) => typeof t === "string")
+      ? { blockTypes: parsed.blockTypes as string[] }
+      : {}),
   };
 }
 

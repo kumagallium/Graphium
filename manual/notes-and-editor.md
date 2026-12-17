@@ -239,7 +239,9 @@ Your last-used mode is remembered on this device. Formulas are stored as LaTeX a
 
 A formula shows the reader what you did. **Calculation** (`/calculation`) actually does the arithmetic — the weighing, the dilution, the yield you would otherwise work out on a phone calculator and type in as a bare number.
 
-Write one expression per line on the left. Results appear in the column on the right and update as you type — a weighing for 5 g of BaTiO₃ reads like this:
+A block normally shows its results as a table. **Edit** opens the formulas, and **Close** goes back to the table. A block you have just added starts with the formulas open.
+
+In the formulas, write one expression per line on the left. Results appear in the column on the right and update as you type — a weighing for 5 g of BaTiO₃ reads like this:
 
 | Line | Result |
 |---|---|
@@ -258,7 +260,46 @@ What the block understands:
 - **How results are shown.** Results are shown to about 5 significant digits. A result with many values, like a table column, is shown as its first two values and its last value: `[16.03, 15.693, …, 10.022]`. Hover over it to see how many values there are. When the values share a unit, the unit is written once at the end. A value too long for the column ends in **…**. Clicking always copies every value with every digit
 - **Matching lines.** Hover over a formula or a result and that line is tinted on both sides
 
-Variables live inside the block. A second Calculation block starts from nothing, so two calculations in one note cannot quietly contaminate each other. A line that doesn't parse is marked **?**, and the lines around it keep evaluating.
+A line that doesn't parse is marked **?**, and the lines around it keep evaluating.
+
+#### The table of results {#calculation-table}
+
+Each line gives one thing to look at: a value, a column of a table, or a plot. Which one depends on the result of the line:
+
+| Result of the line | How it appears |
+|---|---|
+| A single value (`target = 5 g`) | Name and value, side by side |
+| A column (array), whether read from a table or calculated | One column of a table with matching rows: **Input**, **Intermediate**, **Result**, from left to right |
+| A `polyfit` | A small plot of the measured points and the fitted line |
+
+- The unit is written once, in the heading. A comment at the end of a line, such as `# thermal conductivity`, becomes the heading
+- Only a `polyfit` line becomes a plot. For any other plot, [choose the calculation as the source of a chart](#chart-from-calculation)
+- Columns measured at different points go into separate tables, even when they have the same number of rows
+- The table shows up to 200 rows. Calculating, saving and writing back to a table always cover every row
+- A wide table scrolls sideways on its own. The leftmost column stays in place, so you can still tell which row is which
+- PDF and print include both the formulas and the results. A wide table is scaled down so that every column fits
+
+#### Using the results in a chart or the source table {#chart-from-calculation}
+
+You do not need to copy the results into another table.
+
+- **Make a chart**: add a chart and choose the calculation by name, such as **Calculation: ZT**, as its source. Only the result columns are drawn at first. Add the others with **Add series** in the chart settings. The chart changes when you change the formulas or the source values
+- **Put them next to the measurements**: write the column back to a table with **⇥** on the formula line. Use this to keep the result of each sample beside its measured values
+
+The chart remembers columns by variable name. You can reword a heading such as `# thermal conductivity` later without breaking the chart. If you rename the variable, pick the column again in the chart settings.
+
+#### Splitting a calculation {#sharing-variables}
+
+You can split a long calculation into several Calculation blocks and put text and tables between them. A variable set in a block above can be used as it is in a block below. Change the value above, and the results below change at once.
+
+- The variables a block uses from above are listed at its top right, for example **From above: D Cp**. Click a name to go to the block that sets it
+- When the same name is set twice above, the nearer one is used
+- A variable set below cannot be used above
+- A name right after a number or after `to` is read as a unit. Even if you have a variable called `S`, the `S` in `812 S/cm` is still siemens
+
+To keep a block apart from the others, press **Edit** and turn off **Share variables with other calculations**. It is off in blocks made before this setting existed, and in blocks added by an AI suggestion or an Excel import. To share, turn it on in both the block above and the block below.
+
+A note that shares variables opens as read-only in versions of Graphium that do not have this setting.
 
 The note stores both the expressions and the values they produced. That matters for a lab record: the numbers you worked with stay readable years later, even if the maths library underneath changes.
 
@@ -272,7 +313,7 @@ For steps, loops, curve fitting, libraries or a figure, use a [Python block](#py
 
 Type the first two letters of a function name and the block suggests the functions that start with them, each with how to call it and what it does — `me` offers `mean(column)` and `median(column)`. Press **Tab** to insert the highlighted one; the caret lands inside the parentheses. **Enter** still starts a new line, because the same letters often begin a variable name you are typing. Choosing `col` goes straight on to suggesting your tables and their columns; move through those with **↑↓** and insert with **Tab** or **Enter**.
 
-For the whole list, click the **?** at the block's top right (**Functions and syntax**). It groups a short set of functions — reading a table column or a single cell, sums and averages, rounding and roots, curve fitting — with the bits of syntax that are easy to forget (`to` for units, how columns combine). Clicking a function inserts it where the caret is. The list is a starting point, not a limit: any function of the underlying maths library works when you write it, and `column("table", "column")` is accepted as a longer spelling of `col`.
+For the whole list, click the **?** at the block's top right (**Functions and syntax**). It starts with how each kind of result appears, then groups a short set of functions — reading a table column or a single cell, sums and averages, rounding and roots, curve fitting — with the bits of syntax that are easy to forget (`to` for units, how columns combine). Clicking a function inserts it where the caret is. The list is a starting point, not a limit: any function of the underlying maths library works when you write it, and `column("table", "column")` is accepted as a longer spelling of `col`.
 
 ![The Functions and syntax list opened from the ? in a calculation block](/screenshots/calc-function-list.png)
 
@@ -848,7 +889,7 @@ One table can have both a note per row and a date/time column — for example, o
 
 Insert it, pick a table, and open **Settings** in the top-right corner. The panel has three tabs:
 
-- **Type & Series** — the chart type (**Line**, **Bar**, **Scatter**, **Histogram** — the distribution of a numeric column — or **Box plot**) and the **Data** that feeds it. Data is laid out source first <Badge type="tip" text="Added in v0.94.15 (2026-10-23)" />: each **source** — a table in the note, picked by caption (e.g. *Table 1*), or a data asset — is a card showing its name and size (*4 columns · 3 rows*), and the series drawn from it sit inside that card. **+ Add series** in a card lists that source's numeric columns (columns already plotted are ticked); **+ Add data source** at the bottom adds another table or data asset and proposes a series for each numeric column — up to eight; for a wider file the card says how many more columns **+ Add series** can still add. The ⇄ button on a card moves all of its series to another source (columns with the same name are kept), and × removes the source with its series. A series is the unit that knows how it is drawn: expand one to set its display label, its X/Y columns, its own chart type (mix a bar series into a line chart), which Y axis it belongs to, and its **Style**. Series can point at **different tables**, so two logs can be overlaid on one figure, and assigning a series to the **right** axis gives it its own scale: pain 0–10 on the left, pressure around 1000 hPa on the right.
+- **Type & Series** — the chart type (**Line**, **Bar**, **Scatter**, **Histogram** — the distribution of a numeric column — or **Box plot**) and the **Data** that feeds it. Data is laid out source first <Badge type="tip" text="Added in v0.94.15 (2026-10-23)" />: each **source** — a table in the note, picked by caption (e.g. *Table 1*), the [results of a calculation](#chart-from-calculation), or a data asset — is a card showing its name and size (*4 columns · 3 rows*), and the series drawn from it sit inside that card. **+ Add series** in a card lists that source's numeric columns (columns already plotted are ticked); **+ Add data source** at the bottom adds another table or data asset and proposes a series for each numeric column — up to eight; for a wider file the card says how many more columns **+ Add series** can still add. The ⇄ button on a card moves all of its series to another source (columns with the same name are kept), and × removes the source with its series. A series is the unit that knows how it is drawn: expand one to set its display label, its X/Y columns, its own chart type (mix a bar series into a line chart), which Y axis it belongs to, and its **Style**. Series can point at **different tables**, so two logs can be overlaid on one figure, and assigning a series to the **right** axis gives it its own scale: pain 0–10 on the left, pressure around 1000 hPa on the right.
   - **Pick a data asset…** <Badge type="tip" text="Added in v0.38.0 (2026-08-17)" /> — a series can also draw from a **data asset**: a `.csv` / `.txt` / `.dat` file already in your assets, or one you pick from disk, without pasting its table into the note. Choose **Pick a data asset…** from **+ Add data source** (or from a card's ⇄ to switch an existing source to a file). The picker shows what is inside each file <Badge type="tip" text="Added in v0.94.15 (2026-10-23)" /> — its columns, its number of rows and small overlaid lines of up to four numeric columns, each in the colour of its column name and plotted against the X column, with peaks kept — so files with similar names can be told apart; files in which no numeric column was found are folded away under a count and can be shown again (fixing the header row or delimiter on the next screen sometimes makes them usable). Pick the file, confirm how it is read on the import screen (**Use in chart**), and the series draws from the file. An empty chart block offers the same **Pick a data asset…** beside the table names. This is how a past measurement or a reference pattern is overlaid on a figure in another note: today's XRD scan stays a table in today's note, last week's sample and the literature pattern come straight from the asset library. The file itself stays the source of truth — the block remembers only which asset and how it was read — and if the asset is later removed, the series shows *(asset not found)*.
   - **Style** <Badge type="tip" text="Added in v0.36.0 (2026-08-14)" /> — besides the color: line type (solid, dashed, dotted), line width, marker visibility, shape (circle, square, triangle, diamond, each also hollow) and size, and bar width. For a figure that will be printed in black and white, this is how series stay distinguishable without relying on color. Bar width also has **Line** <Badge type="tip" text="Added in v0.189.0 (2026-12-03)" />: a bar as thin as a line, for data that is only positions and heights (a peak list, for example). Put it in the same chart as a curve to compare positions.
   - **Line drawing** <Badge type="tip" text="Added in v0.184.0 (2026-12-02)" /> — for a line series, Style also has these.

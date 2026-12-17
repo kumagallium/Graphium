@@ -21,6 +21,7 @@
 //   `秤量表.質量` のようなドット記法は日本語名だと構文エラーになる（実測）。
 //   そのため `表["秤量表"]["質量"]` と `col("秤量表", "質量")` の 2 つを入口にする
 
+import { collectCalcSources, type CalcSource } from "./chain";
 import { matchNumericPrefix, normalizeNumericText, parseNumeric } from "../chart/chart-data";
 import { readCellText } from "../../features/table-meta/table-cells";
 import { peekDataTableFromBlock, registerLargeTablePreparer } from "../data-table/data";
@@ -417,6 +418,7 @@ export function publishTableColumns(
     setTableRowNames?: (rows: TableRowNamesIndex) => void;
     setTableBlockIds?: (ids: Record<string, string>) => void;
     setDataTableBlockIds?: (ids: string[]) => void;
+    setCalcSources?: (sources: CalcSource[]) => void;
     calcWritebacks?: Record<string, unknown[]> | null;
   } | null | undefined,
 ): void {
@@ -436,6 +438,8 @@ export function publishTableColumns(
   // データ表はセルに書けない。書き戻し先に選ばれたら「新しい列として見せる」に
   // 切り替えるため、どれがデータ表かをピッカーに教える
   store.setDataTableBlockIds?.([...collectDataTableBlockIds(doc)]);
+  // 上の計算ブロックの変数を下で使えるよう、式も文書の順で配る（chain.ts）
+  store.setCalcSources?.(collectCalcSources(doc));
 }
 
 // 大きな素材の変換が終わったら、知らせる前に列と行の名前を先に読んでおいてもらう

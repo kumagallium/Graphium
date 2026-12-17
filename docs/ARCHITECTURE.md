@@ -560,7 +560,7 @@ talks to LLM and embedding backends.
   an expression or a variable assignment, evaluated top-to-bottom with mathjs
   (unit-aware, so `5 g / (233.19 g/mol)` works — the target use case is batch /
   weighing calculations that would otherwise happen in a spreadsheet). Variables
-  are scoped to the block; the last evaluation is persisted as a snapshot in
+  are scoped to the block unless the block shares them (next item); the last evaluation is persisted as a snapshot in
   `props.results` so the values a note recorded stay reproducible even if the
   evaluator changes. mathjs is dynamically imported on first evaluation
   (`src/blocks/calc/mathjs-loader.ts`). Before a line is evaluated its parse
@@ -570,6 +570,49 @@ talks to LLM and embedding backends.
   The explicit `.*` `./` `.^` spellings keep working. The rewrite replaces
   the arguments of each rewritten operator too (mathjs's `transform` does
   not descend into a replaced node), so `S * S * T` pairs rows all the way in.
+- Calc blocks with `props.scope === "note"` share variables, top to bottom in
+  document order (`src/blocks/calc/chain.ts`). A block does not receive values:
+  the lines it needs from the sharing blocks above it, and the lines those lines
+  need, are put in front of its own formulas and evaluated together, so there is
+  no run button and no stale value. When a name is defined more than once above,
+  the nearest one wins. The host publishes the formulas of the sharing blocks to
+  the table-meta store together with the table columns. A block with an empty
+  `scope` neither gives nor takes: every calc block saved before this setting
+  stays that way, so its results do not change. A block added from the slash
+  menu starts with `"note"`; one proposed by the chat's AI, made from a table
+  column or made by the Excel import starts empty. The checkbox shown while
+  editing turns it on or off. In a sharing block, a name right after a number
+  (`812 S/cm`) or after `to` is read as a unit even when a variable of that name
+  exists, because a variable defined in another block would otherwise change the
+  meaning of a unit out of sight.
+- A calc block shows its results as a table, and the formulas open with "Edit"
+  (as the diagram block does with its code). `src/blocks/calc/table-view.ts`
+  builds the table from the same evaluation: single values become a row of
+  constants, columns that belong to the same table rows become one table
+  (inputs, intermediate values, results, left to right, the unit once in the
+  heading), and a `polyfit` becomes a small plot. Which rows a value belongs to
+  is followed through the formulas, so columns of the same length measured at
+  different points are never put side by side. Every line gives
+  exactly one visible thing: a value, a column or (only for `polyfit`) a plot.
+  Input columns are always shown too. A comment at the end of a line
+  (`kappa = … # thermal conductivity`) is used as the heading. At most 200 rows
+  are laid out; evaluation, the saved results and write-back always use every
+  row. If the table cannot be built, the formulas and their results are shown
+  instead. A read-only screen shows the table only when re-evaluating gives the
+  saved results; otherwise it shows the formulas with the saved results, and in
+  someone else's note from a shared folder nothing is evaluated. Print and PDF
+  always contain both the formulas and the results; a table wider than the
+  page is scaled down to fit.
+- A chart can use a calc block as its source without a copy of the result in a
+  table. The block publishes its columns through the table-meta store
+  (`calcCharts`, built by `src/blocks/calc/chart-table.ts`), and a series points
+  at it with the calc block's own id in `sourceBlockId`. The saved series names
+  the column by its **variable**, while the axis, legend and settings show the
+  comment and unit (`src/blocks/chart/calc-source.ts` translates both ways), so
+  rewording a comment does not break the chart. Nothing but the settings is
+  saved in the chart: it draws what the calc block has just evaluated, and where
+  calc blocks are not evaluated it says so. A build that does not know this
+  source shows it as missing and keeps the settings.
 - Formulas come from shared notes, imports and the chat's AI, and the mathjs
   instance is shared by every calc block in the app, so two guards sit on
   top of mathjs's own (`import` disabled, unsafe properties refused). The

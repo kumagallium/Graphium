@@ -6,7 +6,7 @@
 // 持たないので、実ブラウザでの確認に任せる）。
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
-import { cloneEditorContent, buildHeader, printAndWait, printNote } from "./print-note";
+import { cloneEditorContent, buildHeader, printAndWait, printNote, shrinkCalcBlocksToFit } from "./print-note";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -74,6 +74,22 @@ describe("cloneEditorContent", () => {
     expect(clone.querySelector("[data-calc-results]")?.textContent).toBe("5 g");
   });
 
+  it("計算ブロックは、画面で式を畳んでいても式と結果の両方を刷り、ボタンは落とす", () => {
+    const editor = makeEditor(`
+      <div data-test="calc-block">
+        <button data-calc-ui>編集</button>
+        <div data-calc-formulas style="display: none"><textarea data-calc-source></textarea></div>
+        <div data-calc-table-scroll style="max-height: 360px"><table data-calc-table><tr><td>0.64</td></tr></table></div>
+      </div>
+    `);
+    editor.querySelector("textarea")!.value = "ZT = 0.64";
+    const clone = cloneEditorContent(editor);
+    expect(clone.querySelector<HTMLElement>("[data-calc-formulas]")!.style.display).toBe("flex");
+    expect(clone.textContent).toContain("ZT = 0.64");
+    expect(clone.textContent).not.toContain("編集");
+    expect(clone.querySelector<HTMLElement>("[data-calc-table-scroll]")!.style.maxHeight).toBe("none");
+  });
+
   it("計算ブロックが複数あってもそれぞれの入力値が対応する", () => {
     const editor = makeEditor(`
       <div data-test="calc-block"><textarea></textarea></div>
@@ -109,6 +125,32 @@ describe("cloneEditorContent", () => {
     // 開いている表はそのまま
     expect(tables[1].querySelectorAll("tr").length).toBe(12);
     expect(tables[1].querySelector(".graphium-print-folded-rows")).toBeNull();
+  });
+});
+
+describe("shrinkCalcBlocksToFit", () => {
+  // jsdom は寸法を計算しないので、縮めない幅 natural の表を、幅 600 の枠に入れた形をまねる
+  const box = (natural: number) => {
+    const root = document.createElement("div");
+    root.innerHTML = '<div data-calc-table-scroll><table style="width: max-content"></table></div>';
+    const el = root.firstElementChild as HTMLElement;
+    const table = el.querySelector("table")!;
+    Object.defineProperty(el, "clientWidth", { value: 600 });
+    Object.defineProperty(el, "scrollWidth", { get: () => Math.max(600, natural * Number(table.style.zoom || 1)) });
+    return { root, table };
+  };
+
+  it("横に長い結果の表は、全部の列が入るまで縮める", () => {
+    const { root, table } = box(1000);
+    shrinkCalcBlocksToFit(root);
+    expect(table.style.zoom).toBe("0.6");
+  });
+
+  it("収まっている表には触らない", () => {
+    const { root, table } = box(400);
+    shrinkCalcBlocksToFit(root);
+    expect(table.style.zoom).toBe("");
+    expect(table.style.width).toBe("max-content");
   });
 });
 

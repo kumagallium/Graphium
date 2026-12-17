@@ -65,6 +65,19 @@ describe("computeIdMap", () => {
     expect(map.has("a")).toBe(false);
     expect(map.get("b")).toBe("c");
   });
+
+  it("先頭の段落が貼り先に溶け込んで 1 つ少ないときは、種類の並びが合う位置に当てる", () => {
+    const old = ["paragraph", "table", "calc", "chart"];
+    const map = computeIdMap(["p", "t", "c", "h"], ["t2", "c2", "h2"], { old, new: ["table", "calc", "chart"] });
+    expect([...map]).toEqual([["t", "t2"], ["c", "c2"], ["h", "h2"]]);
+  });
+
+  it("ずらさなくても合う・どこでも合わない・種類が分からないときは、前から当てる", () => {
+    const p = "paragraph";
+    expect(computeIdMap(["a", "b"], ["x"], { old: [p, p], new: [p] }).get("a")).toBe("x");
+    expect(computeIdMap(["a", "b"], ["x"], { old: [p, p], new: ["table"] }).get("a")).toBe("x");
+    expect(computeIdMap(["a", "b"], ["x"], { new: [p] }).get("a")).toBe("x");
+  });
 });
 
 // ── buildClipboardPayload ──

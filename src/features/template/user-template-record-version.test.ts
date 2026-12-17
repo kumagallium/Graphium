@@ -82,6 +82,7 @@ describe("個人テンプレートの記録の版", () => {
       "mcpApp.openGate": { type: "mcpApp", props: { openGate: "ai" } },
       "block.python": { type: "python", props: {} },
       "python.output": { type: "python", props: { output: "{}" } },
+      "calc.scope": { type: "calc", props: { scope: "note" } },
       "block.pageBreak": { type: "pageBreak", props: {} },
       "chart.chartType=box": boxChart,
       "chart.series.groupColumn": {
