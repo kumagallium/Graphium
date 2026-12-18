@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { calcProvenanceOf, tablesReadBy } from "./provenance";
+import { calcLineageOf, calcProvenanceOf, tablesReadBy } from "./provenance";
 import { definedBy, trailingComment } from "./chain";
 
 const calc = (id: string, source: string, props: Record<string, unknown> = {}) => ({
@@ -92,5 +92,56 @@ describe("calcProvenanceOf", () => {
       { id: "col", type: "columnList", props: {}, children: [{ id: "c", type: "column", props: {}, children: [calc("inner", "a = 1")] }] },
     ];
     expect(calcProvenanceOf(blocks).map((p) => p.blockId)).toEqual(["inner"]);
+  });
+});
+
+describe("calcLineageOf（ブロックの中に出す流れ）", () => {
+  const tableBlock = (id: string) => ({ id, type: "table", props: {}, content: { type: "tableContent", rows: [] }, children: [] });
+  const chartBlock = (id: string, caption: string, src: string, x: string, y: string) => ({
+    id,
+    type: "chart",
+    props: { config: JSON.stringify({ caption, series: [{ sourceBlockId: src, xColumn: x, yColumn: y }] }), sourceBlockId: "" },
+    children: [],
+  });
+  const blocks = [
+    tableBlock("t-lf"),
+    tableBlock("t-zem"),
+    calc("c-mat", "D = 6.9 # 密度\nCp = 0.4", { name: "材料の値" }),
+    calc("c-fit", 'fit = polyfit(col("Laser Flash", "T"), col("Laser Flash", "a"), 2)', { name: "近似" }),
+    calc("c-zt", 'T = col("ZEM-1", "T")\nk = D * Cp * fit(T)\nZT = T / k', {
+      name: "ZT",
+      targets: JSON.stringify({ ZT: { tableBlockId: "t-zem", column: "ZT" } }),
+    }),
+    chartBlock("ch", "ZT の温度依存", "c-zt", "T", "ZT"),
+  ];
+  const names = new Map([["t-lf", "Laser Flash"], ["t-zem", "ZEM-1"]]);
+
+  it("読んだ表と、上の計算から借りた値（相手ごとにまとめる）", () => {
+    expect(calcLineageOf(blocks, "c-zt", names)?.reads).toEqual([
+      { kind: "table", blockId: "t-zem", name: "ZEM-1", values: [] },
+      { kind: "calc", blockId: "c-mat", name: "材料の値", values: ["D", "Cp"] },
+      { kind: "calc", blockId: "c-fit", name: "近似", values: ["fit"] },
+    ]);
+  });
+
+  it("渡した先: 書き戻した表、読んだチャート", () => {
+    expect(calcLineageOf(blocks, "c-zt", names)?.passes).toEqual([
+      { kind: "table", blockId: "t-zem", name: "ZEM-1", values: ["ZT"] },
+      { kind: "chart", blockId: "ch", name: "ZT の温度依存", values: ["T", "ZT"] },
+    ]);
+  });
+
+  it("渡した先: 借りた下の計算", () => {
+    expect(calcLineageOf(blocks, "c-mat", names)).toEqual({
+      reads: [],
+      passes: [{ kind: "calc", blockId: "c-zt", name: "ZT", values: ["D", "Cp"] }],
+    });
+  });
+
+  it("名前で引けない表は blockId なし。式が空・計算でないブロックは null", () => {
+    const own = [calc("c", 'a = col("消えた表", "x")')];
+    expect(calcLineageOf(own, "c", new Map())?.reads).toEqual([{ kind: "table", name: "消えた表", values: [] }]);
+    expect(calcLineageOf([calc("e", "")], "e", new Map())).toBeNull();
+    expect(calcLineageOf(blocks, "t-lf", names)).toBeNull();
   });
 });

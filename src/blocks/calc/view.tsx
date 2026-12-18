@@ -27,8 +27,10 @@ import { createReactBlockSpec } from "@blocknote/react";
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ArrowRightToLine, Calculator, Check, ChevronRight, ExternalLink, HelpCircle } from "lucide-react";
 import { AnchoredPortal } from "../../ui/anchored-portal";
-import { buildCalcView, borrowedItems, sliceView, type CalcView } from "./table-view";
+import { buildCalcView, sliceView, type CalcView } from "./table-view";
 import { CalcTableView } from "./calc-table-view";
+import { CalcLineageRow } from "./calc-lineage-row";
+import { calcLineageOf } from "./provenance";
 import { calcChartTable } from "./chart-table";
 import type { CalcChartTable } from "../../features/table-meta/types";
 import { borrowedLines, CALC_SCOPE_NOTE, collectCalcSources, sourcesAbove } from "./chain";
@@ -107,7 +109,7 @@ export const CalcBlock = createReactBlockSpec(
       // ふだんは結果だけ。まだ何も書いていないブロックは、式の欄から始める
       const [opened, setOpened] = useState(() => editable && source.trim() === "");
       /** 表の見せ方の材料。null は評価待ち、"unavailable" は式と保存された値だけを見せる */
-      const [view, setView] = useState<{ own: CalcView; whole: CalcView; borrowed: { name: string; label?: string; blockId: string }[] } | null | "unavailable">(
+      const [view, setView] = useState<{ own: CalcView; whole: CalcView } | null | "unavailable">(
         () => (editable || mayEvaluate ? null : "unavailable"),
       );
 
@@ -205,6 +207,19 @@ export const CalcBlock = createReactBlockSpec(
       // 表の名前 → blockId の対応。書き戻しで飛ばす行（cell() の基準行）を決めるのに要るので、
       // 届いた・変わったときにも評価し直す（表の中身が同じでも）
       const tableIdsSignature = JSON.stringify(tableStore?.tableBlockIds ?? null);
+
+      // この計算の流れ（読んだもの / 渡した先）。来歴の書き出しと同じ判定。
+      // 文書全体を読むので、編集のたびではなく、自分の式・書き戻し先・ほかの計算・表の名前が
+      // 変わったときだけ作り直す（チャートの系列を変えただけでは、次に作り直すまで古いまま）
+      const lineageSource = String(props.block.props.source ?? "");
+      const lineageTargets = String(props.block.props.targets ?? "");
+      const lineage = useMemo(() => {
+        const doc = (props.editor as any)?.document;
+        if (!Array.isArray(doc) || lineageSource.trim() === "") return null;
+        const names = computeTableDisplayNames(doc, tableStore?.getCaption ?? (() => ""));
+        return calcLineageOf(doc, props.block.id, names);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, [lineageSource, lineageTargets, tableStore?.calcSources, tableStore?.metas, tableStore?.tableBlockIds, props.block.id]);
 
       // 上の計算ブロックから借りる行。自分の式の前に置いて、まとめて評価する
       const borrowed = useMemo(() => {
@@ -369,20 +384,17 @@ export const CalcBlock = createReactBlockSpec(
         const from = borrowed.length;
         const own = from === 0 ? whole : sliceView(whole, from, whole.lines.length);
         publishChart(own);
-        setView({
-          whole,
-          own,
-          borrowed: borrowedItems(whole, from, whole.lines.length).map((i) => ({
-            name: i.name,
-            label: i.label,
-            blockId: borrowed[Number(i.id.slice("line:".length))]?.blockId ?? "",
-          })),
-        });
+        // 上から借りた値は、見出しではなく下の「この計算の流れ」に出す（来歴と同じ判定）
+        setView({ whole, own });
       };
-      /** 借りた変数を作っているブロックへ移って、枠を少しのあいだ光らせる */
+      /** 相手のブロック（借りた変数を作った計算・読んだ表・渡したチャートなど）へ移って、枠を少しのあいだ光らせる */
       const jumpTo = (blockId: string) => {
         const root = shellRef.current?.closest(".bn-editor") ?? document;
-        const el = root.querySelector<HTMLElement>(`[data-id="${CSS.escape(blockId)}"] [data-test="calc-block"]`);
+        const container = root.querySelector<HTMLElement>(`[data-id="${CSS.escape(blockId)}"]`);
+        const el =
+          container?.querySelector<HTMLElement>('[data-test="calc-block"]') ??
+          container?.querySelector<HTMLElement>(".bn-block-content") ??
+          container;
         el?.scrollIntoView({ behavior: "smooth", block: "center" });
         el?.animate?.([{ boxShadow: "0 0 0 2px var(--color-primary)" }, { boxShadow: "0 0 0 2px transparent" }], { duration: 1400 });
       };
@@ -526,16 +538,6 @@ export const CalcBlock = createReactBlockSpec(
                 calcName || t("calc.label")
               )}
             </span>
-            {view && view !== "unavailable" && view.borrowed.length > 0 && (
-              <span data-test="calc-borrowed" style={styles.borrowed}>
-                {t("calc.view.borrowed")}:
-                {view.borrowed.map((b) => (
-                  <button key={`${b.blockId}:${b.name}`} type="button" data-tooltip={b.label} onClick={() => jumpTo(b.blockId)} style={styles.borrowedName}>
-                    {b.name}
-                  </button>
-                ))}
-              </span>
-            )}
             {editable && showFormulas && (
               <button
                 ref={helpBtnRef}
@@ -1003,6 +1005,7 @@ export const CalcBlock = createReactBlockSpec(
           )}
           {!empty && view === null && !showFormulas && <div style={styles.emptyNote}>{t("calc.view.computing")}</div>}
           {!empty && view && view !== "unavailable" && <CalcTableView view={view.own} whole={view.whole} autoSelect={false} />}
+          {!empty && lineage && <CalcLineageRow lineage={lineage} onJump={jumpTo} />}
           {empty && !editable && (
             <div style={styles.emptyNote}>{t("calc.placeholder")}</div>
           )}
@@ -1037,18 +1040,6 @@ const styles: Record<string, React.CSSProperties> = {
     gap: 8,
     fontSize: 12,
     color: "var(--color-muted-foreground)",
-  },
-  borrowed: { display: "inline-flex", flexWrap: "wrap", alignItems: "center", gap: 6 },
-  borrowedName: {
-    border: "none",
-    padding: 0,
-    background: "transparent",
-    color: "var(--color-primary)",
-    fontFamily: mono,
-    fontSize: 12,
-    textDecoration: "underline",
-    textUnderlineOffset: 2,
-    cursor: "pointer",
   },
   editBtn: {
     flexShrink: 0,
