@@ -17,6 +17,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { isTauri } from "@/lib/platform";
+import { isIpadBuild, pickFolderOnIpad } from "@/lib/storage/shared/picker";
 import { guessMimeType, INTAKE_EXTENSIONS } from "./classify";
 import type { IntakeFile } from "./types";
 
@@ -88,6 +89,8 @@ export function createFolderScanId(): string {
  * Tauri のダイアログはパスを返すだけなので、選んだ時点ではまだ中身を一切見ていない。
  */
 export async function pickFolderNative(): Promise<string | null> {
+  // iPad は「ファイル」の選択画面で選ぶ。取り込みは 1 回読むだけなので札は覚えない
+  if (isIpadBuild()) return await pickFolderOnIpad(false);
   const picked = await open({ directory: true, multiple: false });
   // multiple: false なので string か null だが、型定義上は配列も来うる
   if (Array.isArray(picked)) return picked[0] ?? null;

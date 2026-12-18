@@ -1,12 +1,29 @@
 // shared root / blob root のフォルダ選択（Tauri 専用）
 
+import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
+import { getInProcessBackend } from "../../in-process-backend";
 import { isTauri } from "../../platform";
+
+/**
+ * iPad で「ファイル」の選択画面からフォルダを選ぶ。Tauri のダイアログは iOS でフォルダを選べない。
+ * remember: true なら Rust が札（ブックマーク）を覚え、次の起動でも同じパスで読み書きできる
+ * （src-tauri/src/ios_storage.rs）。設定に残るフォルダは true、1 回読むだけなら false。
+ */
+export async function pickFolderOnIpad(remember: boolean): Promise<string | null> {
+  return await invoke<string | null>("ios_pick_folder", { remember });
+}
+
+/** iPad 向けのビルドか（中核を画面の中で動かす形） */
+export function isIpadBuild(): boolean {
+  return getInProcessBackend() !== null;
+}
 
 async function pickFolder(title: string, defaultPath?: string): Promise<string | null> {
   if (!isTauri()) {
     throw new Error("Folder picker is desktop-only");
   }
+  if (isIpadBuild()) return await pickFolderOnIpad(true);
   const selected = await open({
     directory: true,
     multiple: false,
