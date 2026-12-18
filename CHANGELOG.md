@@ -1,5 +1,12 @@
 # Changelog
 
+## [v0.222.3](https://github.com/kumagallium/Graphium/compare/v0.222.2...v0.222.3) - 2026-12-18
+
+- [docs] Add the v0.222.0 badge to resizing the left sidebar by @kumagallium in https://github.com/kumagallium/Graphium/pull/2395
+- feat: show when a pinned MCP server has a newer version by @kumagallium in https://github.com/kumagallium/Graphium/pull/2400
+- [feat] Move MCP and outside-AI settings to a new Connections tab by @kumagallium in https://github.com/kumagallium/Graphium/pull/2403
+- [feat] Calc block: wrap formulas and show answers only on the line being written or touched by @kumagallium in https://github.com/kumagallium/Graphium/pull/2402
+
 ## [v0.222.2](https://github.com/kumagallium/Graphium/compare/v0.222.1...v0.222.2) - 2026-12-18
 
 - [fix] Print at 100% zoom on macOS so the page-break guides match by @kumagallium in https://github.com/kumagallium/Graphium/pull/2393
