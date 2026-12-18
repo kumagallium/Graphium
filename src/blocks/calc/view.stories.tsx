@@ -6,7 +6,7 @@ import { Component, useEffect, useState, type ReactNode } from "react";
 import { SandboxEditor } from "../../base/editor";
 import { calcBlock } from "./index";
 import { publishTableColumns } from "./table-scope";
-import { ZT_BLOCKS, ZT_TABLES } from "./table-view.fixture";
+import { ZT_BLOCKS, ZT_SOURCE, ZT_TABLES } from "./table-view.fixture";
 import "../../app.css";
 // SandboxEditor は note-app と同じ Context 群を要求する（chart のストーリーと同じ理由）
 import {
@@ -281,4 +281,48 @@ export const ManualFunctionHelp: StoryObj = {
     </EditorProviders>
   ),
   play: async ({ canvasElement }) => openFunctionHelp(canvasElement),
+};
+
+// 答えの置き場所を見比べる（検討用）。「いつも下」はストーリーの CSS だけで差し替えて試す
+const BELOW_CSS = `
+.calc-answers-below .cm-calc-answer {
+  float: left !important;
+  width: 100%;
+  margin-left: 0 !important;
+  justify-content: flex-start;
+}
+.calc-answers-below .cm-calc-answer::before {
+  content: "↳";
+  color: var(--color-text-tertiary);
+}
+`;
+
+type PlacementArgs = { placement: "auto" | "below"; width: number };
+
+/** 答えを「入れば右、入らなければ下」か「いつも下に字下げして」か。カーソルを置いた行と触れた行に出る */
+export const AnswerPlacement: StoryObj<PlacementArgs> = {
+  name: "答えの置き場所を比べる（検討用）",
+  args: { placement: "below", width: 800 },
+  argTypes: {
+    placement: {
+      control: { type: "radio", labels: { auto: "入れば右・入らなければ下", below: "いつも下に字下げして" } },
+      options: ["auto", "below"],
+    },
+    width: { control: { type: "range", min: 360, max: 1000, step: 10 } },
+  },
+  render: (args) => (
+    <EditorProviders>
+      <style>{BELOW_CSS}</style>
+      <div className={args.placement === "below" ? "calc-answers-below" : undefined} style={{ maxWidth: args.width }}>
+        <PublishingEditor
+          captions={{ "t-lf": "Laser Flash", "t-zem": "ZEM-1" }}
+          content={[
+            { id: "zt-all", type: "calc", props: { source: ZT_SOURCE, results: "", scope: "note" } },
+            ztTable("t-lf", "Laser Flash"),
+            ztTable("t-zem", "ZEM-1"),
+          ]}
+        />
+      </div>
+    </EditorProviders>
+  ),
 };
