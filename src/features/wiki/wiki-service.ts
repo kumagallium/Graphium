@@ -45,8 +45,11 @@ import {
   splitPassage,
 } from "../../lib/source-citations";
 
-/** サーバー API の URL ベース（Tauri: http://127.0.0.1:3001/api/wiki, Web: /api/wiki） */
-const API_BASE = `${apiBase()}/wiki`;
+/**
+ * サーバー API の URL ベース（Tauri: http://127.0.0.1:3001/api/wiki, Web: /api/wiki, iPad: /api/wiki）。
+ * 呼ぶたびに組み立てる。読み込み時に固定すると、iPad で中核を登録する前の宛先（sidecar）が残る
+ */
+const apiWiki = () => `${apiBase()}/wiki`;
 
 /**
  * GraphiumIndex から NoteIndex を構築する（インライン引用リンク解決用）
@@ -237,7 +240,7 @@ export async function ingestNote(
   // ヘッダーと body.model を同じモデルから作る（#1082 と同じ形。呼び出し元が model を
   // 渡すのに、ヘッダーだけ既定モデルのままだと Web 版で別モデルへ黙って回ってしまう）
   const { headers, body: modelBody } = wikiModelRequest("standard", model);
-  const res = await fetch(`${API_BASE}/ingest`, {
+  const res = await fetch(`${apiWiki()}/ingest`, {
     method: "POST",
     headers,
     body: JSON.stringify({
@@ -301,7 +304,7 @@ export async function backfillFrames(
   signal?: AbortSignal,
 ): Promise<FrameBackfillResponse> {
   const { headers, body: modelBody } = wikiModelRequest("standard", model);
-  const res = await fetch(`${API_BASE}/frames`, {
+  const res = await fetch(`${apiWiki()}/frames`, {
     method: "POST",
     headers,
     body: JSON.stringify({ ...request, ...modelBody }),
@@ -685,7 +688,7 @@ export async function rewriteAndMerge(
   const rewriteSkills = typeof skills === "function" ? skills(rewriteLanguage) : skills;
 
   try {
-    const res = await fetch(`${API_BASE}/rewrite`, {
+    const res = await fetch(`${apiWiki()}/rewrite`, {
       method: "POST",
       headers: wikiHeaders(),
       body: JSON.stringify({
@@ -1684,7 +1687,7 @@ export async function ingestFromUrl(
   signal?: AbortSignal,
 ): Promise<IngestResult & { sourceText: string; sourceTitle: string }> {
   // サーバーサイドで HTML 取得・パース
-  const fetchRes = await fetch(`${API_BASE}/fetch-url`, {
+  const fetchRes = await fetch(`${apiWiki()}/fetch-url`, {
     method: "POST",
     headers: wikiHeaders(),
     body: JSON.stringify({ url }),
@@ -1721,7 +1724,7 @@ export async function ingestFromUrl(
     };
   }
 
-  const res = await fetch(`${API_BASE}/ingest`, {
+  const res = await fetch(`${apiWiki()}/ingest`, {
     method: "POST",
     headers: wikiHeaders(),
     body: JSON.stringify({
@@ -1780,7 +1783,7 @@ export async function ingestFromPdf(
     };
   }
 
-  const res = await fetch(`${API_BASE}/ingest`, {
+  const res = await fetch(`${apiWiki()}/ingest`, {
     method: "POST",
     headers: wikiHeaders(),
     body: JSON.stringify({
@@ -1830,7 +1833,7 @@ export async function ingestFromConversation(
       sourceText, sourceTitle: noteTitle,
     };
   }
-  const res = await fetch(`${API_BASE}/ingest`, {
+  const res = await fetch(`${apiWiki()}/ingest`, {
     method: "POST",
     headers: wikiHeaders(),
     body: JSON.stringify({
@@ -1878,7 +1881,7 @@ export async function ingestFromDocx(
     };
   }
 
-  const res = await fetch(`${API_BASE}/ingest`, {
+  const res = await fetch(`${apiWiki()}/ingest`, {
     method: "POST",
     headers: wikiHeaders(),
     body: JSON.stringify({
@@ -1957,7 +1960,7 @@ export async function ingestFromMultiSource(
   // 画面で選んだモデル）が model を渡すのに、ヘッダーだけ既定モデルのままだと Web 版で
   // 別モデルへ黙って回ってしまう）
   const { headers, body: modelBody } = wikiModelRequest("standard", model);
-  const res = await fetch(`${API_BASE}/ingest`, {
+  const res = await fetch(`${apiWiki()}/ingest`, {
     method: "POST",
     headers,
     body: JSON.stringify({
@@ -2005,7 +2008,7 @@ export async function ingestFromChat(
     };
   }
 
-  const res = await fetch(`${API_BASE}/ingest`, {
+  const res = await fetch(`${apiWiki()}/ingest`, {
     method: "POST",
     headers: wikiHeaders(),
     body: JSON.stringify({
@@ -2060,7 +2063,7 @@ function pollLintProgress(progressId: string, onProgress: (p: LintProgress) => v
     if (inFlight || stopped) return;
     inFlight = true;
     try {
-      const res = await fetch(`${API_BASE}/lint/progress/${progressId}`, { ...(signal ? { signal } : {}) });
+      const res = await fetch(`${apiWiki()}/lint/progress/${progressId}`, { ...(signal ? { signal } : {}) });
       if (!res.ok || stopped) return;
       const data = await res.json() as Partial<LintProgress>;
       if (typeof data.done === "number" && typeof data.total === "number") onProgress({ done: data.done, total: data.total });
@@ -2095,7 +2098,7 @@ export async function lintWikis(
   const progressId = onProgress && !localOnly ? crypto.randomUUID() : undefined;
   const stopPolling = progressId && onProgress ? pollLintProgress(progressId, onProgress, signal) : undefined;
   try {
-    const res = await fetch(`${API_BASE}/lint`, {
+    const res = await fetch(`${apiWiki()}/lint`, {
       method: "POST",
       // フル点検（LLM 解析）はチャットモデルで判断する（localOnly のときは未使用なので害は無い）
       headers: wikiHeaders("light"),
@@ -2571,7 +2574,7 @@ export async function judgeAtomDuplicates(
     // 別モデルへ黙って回ってしまう）
     // 重複の判定は軽い処理の段（2026-11-14 に高度から移した。10B 級でも正答率 1.00）
     const { headers, body: modelBody } = wikiModelRequest("light", options?.model);
-    const res = await fetch(`${API_BASE}/judge-atom-duplicates`, {
+    const res = await fetch(`${apiWiki()}/judge-atom-duplicates`, {
       method: "POST",
       headers,
       body: JSON.stringify({
@@ -2752,7 +2755,7 @@ export async function atomizeConcepts(
   // options.model を渡すのに、ヘッダーだけ設定の洞察モデルのままだと Web 版で
   // 別モデルへ黙って回ってしまう）
   const { headers, body: modelBody } = wikiModelRequest("precise", options?.model);
-  const res = await fetch(`${API_BASE}/atomize`, {
+  const res = await fetch(`${apiWiki()}/atomize`, {
     method: "POST",
     headers,
     body: JSON.stringify({
@@ -2803,7 +2806,7 @@ export async function judgeAtomReinforcements(
   if (items.length === 0) return [];
   try {
     const { headers, body: modelBody } = wikiModelRequest("precise", options?.model);
-    const res = await fetch(`${API_BASE}/judge-atom-reinforcements`, {
+    const res = await fetch(`${apiWiki()}/judge-atom-reinforcements`, {
       method: "POST",
       headers,
       body: JSON.stringify({ items, language, ...modelBody }),
@@ -3147,7 +3150,7 @@ export async function consolidateTopics(
   try {
     // テーマの統合可否はチャットモデルで判断する（ヘッダーと body.model を揃える）
     const { headers, body: modelBody } = wikiModelRequest("light", model);
-    const res = await fetch(`${API_BASE}/consolidate-topics`, {
+    const res = await fetch(`${apiWiki()}/consolidate-topics`, {
       method: "POST",
       headers,
       body: JSON.stringify({
@@ -3734,7 +3737,7 @@ export async function surveySourceForWindows(
     const { headers, body: modelBody } = wikiModelRequest("standard", model);
     // 本文を読み終えるまでを 1 回として守る（振り分けと同じ）
     const data = await callWithStallGuard("survey-source", signal, timeoutMs, TOPIC_ROUTING_RETRIES, async (reqSignal) => {
-      const res = await fetch(`${API_BASE}/survey-source`, {
+      const res = await fetch(`${apiWiki()}/survey-source`, {
         method: "POST",
         headers,
         body: JSON.stringify({
@@ -3803,7 +3806,7 @@ export async function summarizeSource(
   const { capForSingleCall } = await import("./pdf-text-extractor");
   const { headers, body: modelBody } = wikiModelRequest("standard", model);
   try {
-    const res = await fetch(`${API_BASE}/summarize-source`, {
+    const res = await fetch(`${apiWiki()}/summarize-source`, {
       method: "POST",
       headers,
       body: JSON.stringify({
@@ -3864,7 +3867,7 @@ export async function routeTopicsForSource(
   type RouteAnswer = { update?: string[]; create?: string[]; createTypes?: Record<string, unknown>; types?: Record<string, unknown> };
   // 本文を読み終えるまでを 1 回として守る（ヘッダーだけ返って本文が止まる場合も切る）
   const data = await callWithStallGuard("route-topics", signal, timeoutMs, TOPIC_ROUTING_RETRIES, async (reqSignal) => {
-    const res = await fetch(`${API_BASE}/route-topics`, {
+    const res = await fetch(`${apiWiki()}/route-topics`, {
       method: "POST",
       headers,
       body: JSON.stringify({ language, source, existingTopics, ...modelBody, ...(knowledgeSchema ? { knowledgeSchema } : {}) }),
@@ -3910,7 +3913,7 @@ export async function judgeClaimTopicLinks(
   else signal?.addEventListener("abort", onOuterAbort);
   const timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, timeoutMs);
   try {
-    const res = await fetch(`${API_BASE}/link-claims-to-topics`, {
+    const res = await fetch(`${apiWiki()}/link-claims-to-topics`, {
       method: "POST",
       headers,
       body: JSON.stringify({ claims, topics, ...modelBody }),
@@ -3951,7 +3954,7 @@ export async function assignTopicTypes(
     const batch = topics.slice(i, i + TOPIC_TYPER_BATCH_SIZE);
     const { headers, body: modelBody } = wikiModelRequest("standard", model);
     try {
-      const res = await fetch(`${API_BASE}/type-topics`, {
+      const res = await fetch(`${apiWiki()}/type-topics`, {
         method: "POST",
         headers,
         body: JSON.stringify({ topics: batch, ...modelBody }),
@@ -4083,7 +4086,7 @@ export async function reviseTopicFromSource(
 
   async function reviseTopicOnce(reqSignal: AbortSignal, keepSentences?: string[]): Promise<string | null> {
     const { headers, body: modelBody } = wikiModelRequest("standard", model);
-    const res = await fetch(`${API_BASE}/revise-topic`, {
+    const res = await fetch(`${apiWiki()}/revise-topic`, {
       method: "POST",
       headers,
       body: JSON.stringify({
@@ -4138,7 +4141,7 @@ export async function reconcileWikiPage(
   const { model, signal, knowledgeSchema, onError } = options ?? {};
   try {
     const { headers, body: modelBody } = wikiModelRequest("standard", model);
-    const res = await fetch(`${API_BASE}/reconcile`, {
+    const res = await fetch(`${apiWiki()}/reconcile`, {
       method: "POST",
       headers,
       body: JSON.stringify({
@@ -4189,7 +4192,7 @@ export async function mergeTopicBodies(
   if (bodies.length < 2) return null;
   try {
     const { headers, body: modelBody } = wikiModelRequest("standard", model);
-    const res = await fetch(`${API_BASE}/merge-topics`, {
+    const res = await fetch(`${apiWiki()}/merge-topics`, {
       method: "POST",
       headers,
       body: JSON.stringify({
@@ -4249,7 +4252,7 @@ export async function rewriteAnswerFromConversation(
     // 会話は「直近のやり取り」に切り詰めてから送る（古いものから落とす）。
     const truncated = truncateConversationForAnswerRewrite(conversation);
     const { headers, body: modelBody } = wikiModelRequest("standard", model);
-    const res = await fetch(`${API_BASE}/rewrite-answer`, {
+    const res = await fetch(`${apiWiki()}/rewrite-answer`, {
       method: "POST",
       headers,
       body: JSON.stringify({
