@@ -172,7 +172,7 @@ Zettelkasten との対応は意図的なものです。**洞察** が permanent 
 
 Graphium はプロヴェナンスを **[PROV-JSON-LD](https://www.w3.org/submissions/2024/SUBM-prov-jsonld-20240825/)** としてエクスポートします。これは Linked Data 上に構築された W3C 標準であり、独自形式ではありません。PROV-DM や JSON-LD を理解するあらゆるツールが Graphium の出力を利用できます。プロヴェナンスデータは設計上ポータブルです。
 
-Graphium は **[MCP](https://modelcontextprotocol.io) サーバー** としても動きます。デスクトップ版の **⚙ 設定 → AI → 外の AI からノートを使う** から、Claude Desktop・Claude Code・Codex・ChatGPT のデスクトップアプリにボタン 1 つで登録できます（ChatGPT では Work モードの会話から使えます）。ノートの検索・読み込み・手順のたどり・新しいノートの保存ができます。ノートの置き場所は、あなたのパソコンのままです。使い方は [ユーザーマニュアル](https://kumagallium.github.io/Graphium/manual/ja/mcp-server) にあります。
+Graphium は **[MCP](https://modelcontextprotocol.io) サーバー** としても動きます。デスクトップ版の **⚙ 設定 → 連携 → 外の AI からノートを使う** から、Claude Desktop・Claude Code・Codex・ChatGPT のデスクトップアプリにボタン 1 つで登録できます（ChatGPT では Work モードの会話から使えます）。ノートの検索・読み込み・手順のたどり・新しいノートの保存ができます。ノートの置き場所は、あなたのパソコンのままです。使い方は [ユーザーマニュアル](https://kumagallium.github.io/Graphium/manual/ja/mcp-server) にあります。
 
 ## 使い方
 
@@ -218,7 +218,7 @@ docker compose up -d
 
 #### MCP ツールの追加（オプション）
 
-Graphium は MCP サーバーに直接接続します — レジストリは不要です。**⚙ 設定 → AI → MCP サーバー** を開いてソースを追加してください。すべてのエントリが 1 つのリストに並び、それぞれ有効/無効の切り替え・編集・削除ができます:
+Graphium は MCP サーバーに直接接続します — レジストリは不要です。**⚙ 設定 → 連携 → MCP サーバー** を開いてソースを追加してください。すべてのエントリが 1 つのリストに並び、それぞれ有効/無効の切り替え・編集・削除ができます:
 
 - **ローカル** — Claude Desktop と同じ方式で、Graphium がサーバーを起動・管理します。コマンドと引数（例: `npx` / `-y @modelcontextprotocol/server-filesystem ~/notes`）を入力すると、Graphium が stdio 経由でプロセスを起動します。プロセスを自分で起動・停止する必要はありません。デスクトップアプリまたはセルフホストのバックエンドが必要です（ブラウザはローカルプロセスを起動できません）。
 - **リモート** — 稼働中のサーバーにエンドポイント URL（例: `http://localhost:8100/sse`）で接続します。必要に応じて API キーも指定できます。
@@ -387,7 +387,7 @@ Graphium は [BlockNote.js](https://www.blocknotejs.org/) ベースの TypeScrip
 
 ### MCP ツール
 
-AI アシスタントは [MCP](https://modelcontextprotocol.io/) ツールを呼び出せます。**⚙ 設定 → AI → MCP サーバー** の 1 つのリストでまとめて管理します。**ローカル** サーバー（Claude Desktop 方式で Graphium が stdio 経由で起動。デスクトップアプリまたはセルフホストのバックエンドが必要）と **リモート** サーバー（URL で接続）を追加でき、追加方法は README の JSON 貼り付け・フォーム入力・[Crucible Registry](https://github.com/kumagallium/Crucible) を閲覧してサーバーを選ぶ、のいずれでも構いません。Crucible はあくまで発見用のソースで、依存関係ではありません。
+AI アシスタントは [MCP](https://modelcontextprotocol.io/) ツールを呼び出せます。**⚙ 設定 → 連携 → MCP サーバー** の 1 つのリストでまとめて管理します。**ローカル** サーバー（Claude Desktop 方式で Graphium が stdio 経由で起動。デスクトップアプリまたはセルフホストのバックエンドが必要）と **リモート** サーバー（URL で接続）を追加でき、追加方法は README の JSON 貼り付け・フォーム入力・[Crucible Registry](https://github.com/kumagallium/Crucible) を閲覧してサーバーを選ぶ、のいずれでも構いません。Crucible はあくまで発見用のソースで、依存関係ではありません。
 
 ## エディタの外から書く
 

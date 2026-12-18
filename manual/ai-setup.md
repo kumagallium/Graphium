@@ -281,7 +281,7 @@ Nothing from the test is written to your notes or Knowledge: the test Claims liv
 
 ## MCP servers <Badge type="tip" text="Added in v0.13.6 (2026-06-04)" />
 
-MCP (Model Context Protocol) is an open standard that lets the AI chat call external tools — web search, file access, your own APIs. Graphium connects to MCP servers directly; under **MCP Servers** in the **Connect external tools (MCP)** group (open from the start), click **Add MCP server**. You don't need to write any JSON.
+MCP (Model Context Protocol) is an open standard that lets the AI chat call external tools — web search, file access, your own APIs. Graphium connects to MCP servers directly; open Settings → **Connections**; under **MCP Servers** in the **Connect external tools (MCP)** group (open from the start), click **Add MCP server**. You don't need to write any JSON.
 
 ### Pick a tool and paste a key <Badge type="tip" text="Added in v0.113.0 (2026-11-04)" />
 
@@ -303,6 +303,8 @@ MCP (Model Context Protocol) is an open standard that lets the AI chat call exte
   - Before adding, Graphium shows the exact command it will run, with the version pinned (for example `…/uvx chempane==0.12.0`). Add it only if you trust the publisher.
   - The first check downloads the package, so it can take a minute or two.
   - Entries that would need more than that — no exact version, extra options for `npx` / `uvx`, a package source other than the official npm or PyPI, or settings that change how Node.js or Python themselves behave — still say to use **Advanced setup**.
+
+**When a newer version is out.** A server that runs with a pinned version (`uvx <name>==<version>` or `npx -y <name>@<version>`, which is how servers from the official list are added) keeps that version: a new release never runs on its own. Instead, when you open Settings, Graphium asks where the package is published (PyPI or npm) for its latest version, and the server's row says **New version available (0.1.0 → 0.2.1)**. Press **Update** to see the command with the new version; only after you confirm is the version changed. Other arguments and settings stay as they are. Only regular releases are suggested (no betas or release candidates), and nothing is asked for servers written another way or set to fetch packages from another index (for example a company mirror). The package name is what is sent, the same name `uvx` / `npx` already send when they start the server.
 
 **Connect and check** runs the same check as the list's **Test connection** button and only adds the server when it answers. The server is saved right away; you do not need to click **Save** at the bottom of Settings. Removing a server or turning it on or off is saved right away too.
 

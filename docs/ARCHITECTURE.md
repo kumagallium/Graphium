@@ -603,6 +603,19 @@ talks to LLM and embedding backends.
   someone else's note from a shared folder nothing is evaluated. Print and PDF
   always contain both the formulas and the results; a table wider than the
   page is scaled down to fit.
+- The formulas are edited in a CodeMirror 6 editor
+  (`src/blocks/calc/source-editor.tsx`), not a textarea, because answers have
+  to sit between the lines. Long lines wrap with a hanging indent. There is no
+  results column: since the table below already lists every value, the
+  answer is drawn only for the line with the caret and the line under the
+  pointer, as a widget at the end of the line (floated right, so it drops
+  below the line when the formula leaves no room). Errors, warnings and the
+  write-back button of a line with a target are always drawn. When the table
+  cannot be shown (`view === "unavailable"`), every answer is drawn. Mouse
+  presses on the widget are stopped there so the note editor does not select
+  the block and take the focus away. Printing reads the text from the editor
+  state (`EditorView.findFromDOM`), because CodeMirror renders only the lines
+  in view.
 - A chart can use a calc block as its source without a copy of the result in a
   table. The block publishes its columns through the table-meta store
   (`calcCharts`, built by `src/blocks/calc/chart-table.ts`), and a series points
@@ -665,9 +678,8 @@ talks to LLM and embedding backends.
   other's temperatures. `polyfit` returns a fit object rather than bare
   coefficients, so the normalisation, the coefficient of determination and the
   fitted range travel with it. The result line shows the degree and R²; the
-  fitted range moves to `CalcLineResult.detail` and is read on hover, because
-  the results column is capped at 45% of the block and clips long lines from
-  the left. Three properties matter for correctness:
+  fitted range moves to `CalcLineResult.detail` and is read on hover, so the
+  answer stays short. Three properties matter for correctness:
   - **Conditioning.** The fit is solved in a centred, scaled basis
     `u = (x - center) / scale` with `u` in `[-1, 1]`. Solving a degree-4 fit
     directly over, say, 300–800 K gives a Vandermonde system with a condition
@@ -5376,9 +5388,15 @@ The same `src/` tree is built four different ways.
   away from the webview and breaks BlockNote's block drag handle (#288)
 - Printing goes through the `print_webview` command rather than the
   webview itself: macOS' WKWebView silently drops JavaScript's
-  `window.print()`, so the panel has to be opened from Rust (wry's print,
-  which wraps `printOperationWithPrintInfo`). Other platforms fall back to
-  evaluating `window.print()`, which WebView2 honours. Closing the panel
+  `window.print()`, so the panel has to be opened from Rust. It makes the
+  same call wry's print does (`printOperationWithPrintInfo`, zero margins,
+  a sheet on the window) itself, so that it can set the page zoom (the UI
+  zoom) to 1.0 for the print and put it back in the operation's
+  `didRunSelector`, once the print has run: WebKit lays out the print with
+  the page zoom applied, and at 150% a table's spacing grew enough to push
+  a block onto the next page, away from the page-break guides. Other
+  platforms fall back to evaluating `window.print()`, which WebView2
+  honours. Closing the panel
   raises no event the frontend can see, so `printAndWait` resolves as soon
   as the panel is open and the print tree is left in the DOM — it sits
   off-screen and is discarded at the start of the next print
@@ -5955,8 +5973,8 @@ editing the notes themselves.
   `mcp/**/*` resource next to `sidecar/`, so the app's own Node runs it and
   it updates with the app. `pnpm test:e2e:mcp -- --app-bundle` copies that
   folder outside the repo and runs the smoke test against it
-- Registration from the app (**Settings → AI → Use your notes from other AI
-  assistants**): the sidecar route `/api/assistant-connect`
+- Registration from the app (**Settings → Connections → Use your notes from other
+  AI assistants**): the sidecar route `/api/assistant-connect`
   (`src/server/services/assistant-connect.ts`) resolves the bundled script
   as `<sidecar dir>/../mcp/graphium-mcp.mjs` and the command as
   `process.execPath` (the bundled Node). Claude Desktop: it adds only
@@ -6560,6 +6578,22 @@ connecting, on every redirect.
 
 A model call that was cut off while the app was hidden is sent again
 (`src/in-process/resend-after-sleep.ts`). MCP tool calls are never sent again.
+
+**Save folder.** On the desktop, the save folder (`graphium_root`) is any path,
+so pointing it at an iCloud Drive, Google Drive or NAS folder shares the notes
+with other computers. An iPad app cannot open a path outside its own container,
+and the Tauri dialog plugin cannot pick folders on iOS. So an iPad build shows
+the Files folder picker itself (`src-tauri/src/ios_storage.rs`), where iCloud
+Drive, On My iPad and SMB servers can be chosen. Google Drive and OneDrive are
+listed but greyed out: their Files extensions do not let other apps pick a
+folder, so on iPad they cannot be the save folder or a shared folder. It
+keeps the security-scoped access open and stores a bookmark to the folder in the
+app's config folder, out of reach of the page. At every launch, before any file
+is read, the bookmark is resolved, access is opened again and `graphium_root` is
+rewritten to the folder's current path. If the folder cannot be opened, the app
+falls back to the folder inside its container and the storage settings say why.
+On iPad `set_graphium_root` only resets to that default; a path from the page is
+refused. After a change the page reloads.
 
 The knowledge intake queue lives in memory, and iPadOS may end an app in the
 background. So an iPad build keeps a short list of unfinished sources in
@@ -7478,6 +7512,23 @@ found, so `npx` can find `node`) to the default `PATH`, unless the entry's own
 downloads the package, so this flow calls `POST /api/mcp/test` with
 `timeout_ms: 180000` (the server accepts an optional `timeout_ms`, capped at
 180 s; the default stays 10 s) and tells the user it can take 1 to 2 minutes.
+Pinned packages are never upgraded silently. For every stdio entry whose
+command is `uvx <id>==<version>` (first argument) or `npx [-y] <id>@<version>`
+(`src/lib/mcp-package-pin.ts`; any other shape is ignored, and so is an entry whose `env`
+sets another package index — `UV_INDEX_URL`, `UV_EXTRA_INDEX_URL`, `PIP_INDEX_URL`,
+`npm_config_registry` and the like — since the public index could then name a different
+package), the Settings dialog asks
+`GET /api/mcp/package-latest?registry=pypi|npm&name=<id>` while it is open (not in
+the in-process core, which cannot start programs; each package at most once an
+hour, failures are not remembered). The route accepts only the same package-name
+characters as the registry flow, fetches only `https://pypi.org/pypi/<id>/json`
+(`info.version`) or `https://registry.npmjs.org/<id>/latest` (`version`, `@scope%2Fname`)
+with redirects refused and a 10 s timeout, and returns the version only if it
+has version characters. A newer release is suggested only when both versions are
+plain dotted numbers (pre-releases and local versions are never suggested).
+**Update** replaces only that one argument and goes through the stdio confirmation
+again (with update wording and the old and new versions) before the entry is saved; the package name is the only
+thing sent, and `uvx` / `npx` send it anyway when they start.
 The deadline covers the whole test — connecting *and* listing the tools — so
 a server that answers `initialize` but never answers `tools/list` also fails in
 time; the chat pool's tool listing (`getMCPTools`, the MCP Apps tool lookup) has
@@ -8806,10 +8857,11 @@ uses the app icon; the manual selects light or dark logos for its theme.
 | Copilot CLI (optional, downloaded at first use) | The official `github/copilot-cli` release (pinned version), fetched by the Node server with `fetch` and verified with `node:crypto` SHA-256 before it is unpacked under the data directory; nothing is bundled and no dependency is added. Skipped entirely when a working CLI is already installed |
 | uv (optional, downloaded when the user asks) | The official `astral-sh/uv` release (pinned version), fetched and verified the same way as the Copilot CLI (shared `services/verified-download.ts`) and unpacked under the data directory; nothing is bundled, nothing is added to `PATH`, and no dependency is added. Used for `uvx` only when the user has none of their own; a machine that never pressed the button makes no request |
 | Public-suffix check (server) | `tldts` (MIT, no dependencies) in `services/panel-domains.ts`, used only by the panel server's declaration rules (the old `/mcp-app-sandbox` rules are unchanged): a panel's declared `*.` wildcard is dropped when it sits directly under a public suffix (`*.co.uk`, `*.github.io`). Server-side only, not in the web bundle |
+| Code editing (calc formulas) | CodeMirror 6 (`@codemirror/state`, `@codemirror/view`, `@codemirror/commands`, all MIT) for the calc block's formula box only: line decorations and widgets put each answer at the end of its line, which a textarea cannot do. No language package is used; comments are marked by a small decoration in `src/blocks/calc/source-editor.tsx` |
 | Full-text search | MiniSearch (MIT, zero dependencies) as the BM25 core of `features/lexical-search/`; tokenization by the platform's `Intl.Segmenter` — no dictionary shipped, no WASM |
 | Diagrams | `mermaid` 12.3.0 (MIT, exact version pinned). It is bundled into a separate file, `assets/mermaid-frame/mermaid-frame-entry-*.js` (about 680 KB plus one chunk per diagram type, about 5 MB for the folder, loaded on demand), built by Vite as `?worker&url` (`worker.format: "es"`). It is loaded into a CSP-restricted same-origin frame only when the first figure is drawn, so it is not part of the first load and not in the service worker's precache (the Web version cannot cache it for offline use, because an `about:blank` frame bypasses the service worker, so offline the figure shows its text). Every call goes through `lib/mermaid-render.ts` with the guards in §6.1 |
 | Word export | `docx` (MIT, pinned to 9.15.1). BlockNote's official docx exporter (`@blocknote/xl-docx-exporter`) is GPL-3.0 or commercial only, which cannot coexist with Apache-2.0 distribution, so it is not used: blocks are lowered to standard blocks first and the file is assembled in `features/docx-export/`. Custom blocks are lowered through the same registry as the Markdown export (`src/blocks/markdown.ts`). Images are embedded only when the bytes are already local; external URLs are never fetched. Formulas are written as Word equations (OMML): KaTeX, the renderer the editor already uses, parses the LaTeX and emits MathML, and `features/docx-export/mathml-to-omml.ts` maps that to OMML with our own code (the ready-made `mathml2omml` is LGPL-3.0, so it is not used). The decision is per formula and all-or-nothing: if any element has no mapping (matrices, aligned lines, equation numbers, boxes) or KaTeX cannot parse the source, the whole formula falls back to its LaTeX text, so a file never carries a half-converted equation. The library is not part of the initial bundle — it is loaded (dynamic `import()`) when the user exports |
-| Printing / PDF | The platform's own print pipeline, no PDF library. A print-only tree is built in `features/pdf-export/print-note.ts` and everything else is hidden by the print section of `app.css`, so the output keeps selectable text and the user gets a preview before saving. The web build calls `window.print()`; the desktop build opens the panel from Rust (`print_webview`, see §4). On an A4 note (`paperSize: "a4"`) the page-break guide lines are worked out by building the same tree off-screen (`.graphium-print-measure`, same width and CSS as the print root) and replaying the browser's page-splitting rules on the measured blocks (`features/paper-mode/measure-print-layout.ts`, `page-breaks.ts`). The rules depend on the engine that prints (`print-engine.ts`): Chromium (web, Windows) uses a 267 mm page and keeps a heading with what follows; WebKit (the macOS desktop app's WKWebView; Safari is detected the same way but was not measured) lays a page out at 1.25 × the A4 sheet (about 744 × 1052 CSS px, because the `@page` margins sit inside `@media print`), ignores `break-after: avoid` on headings (the print tree gets `break-before: page` on the headings the guides move, `applyKeptHeadingBreaks`, so both engines keep a heading with what follows), does not split a scroll box (the table wrapper, a code block) that fits on one page, and when it splits a longer table it starts the next page inside the cell padding and splits a cell's lines one by one. A page break block (`pageBreak`, DATA_MODEL.md §2.12) gets `break-after: page` in print, and the guides start the next page after it (keeping the next block's top margin, as both engines do after a forced break); the result is drawn by `PageGuides` on the desk (the grey area) to the left and right of the screen sheet, in a layer beside the sheet (it never overlaps the sheet), so nothing is drawn over the text, and it never touches the editor DOM. |
+| Printing / PDF | The platform's own print pipeline, no PDF library. A print-only tree is built in `features/pdf-export/print-note.ts` and everything else is hidden by the print section of `app.css`, so the output keeps selectable text and the user gets a preview before saving. The web build calls `window.print()`; the desktop build opens the panel from Rust (`print_webview`, see §4). On an A4 note (`paperSize: "a4"`) the page-break guide lines are worked out by building the same tree off-screen (`.graphium-print-measure`, same width and CSS as the print root) and replaying the browser's page-splitting rules on the measured blocks (`features/paper-mode/measure-print-layout.ts`, `page-breaks.ts`). The rules depend on the engine that prints (`print-engine.ts`): Chromium (web, Windows) uses a 267 mm page and keeps a heading with what follows; WebKit (the macOS desktop app's WKWebView; Safari is detected the same way but was not measured) lays a page out at 1.25 × the A4 sheet (about 744 × 1052 CSS px, because the `@page` margins sit inside `@media print`), ignores `break-after: avoid` on headings (the print tree gets `break-before: page` on the headings the guides move, `applyKeptHeadingBreaks`, so both engines keep a heading with what follows), does not split a table or a code block that fits on one page (their box is a flex item of BlockNote's `.bn-block-content`, which is `display: flex`, and WebKit keeps a flex item that fits on one page whole; an `overflow-x: auto` box on its own is split), and when it splits a longer table it starts the next page inside the cell padding and splits a cell's lines one by one. A page break block (`pageBreak`, DATA_MODEL.md §2.12) gets `break-after: page` in print, and the guides start the next page after it (keeping the next block's top margin, as both engines do after a forced break); the result is drawn by `PageGuides` on the desk (the grey area) to the left and right of the screen sheet, in a layer beside the sheet (it never overlaps the sheet), so nothing is drawn over the text, and it never touches the editor DOM. |
 
 ## 8. Source map
 

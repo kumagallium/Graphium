@@ -72,7 +72,9 @@ import { restartSidecar, getSidecarState, getRecentSidecarLog } from "../../lib/
 import {
   getGraphiumRoot,
   setGraphiumRoot,
-  pickGraphiumRoot,
+  chooseGraphiumRoot,
+  getGraphiumRootRestoreError,
+  reloadsAfterRootChange,
   type GraphiumRootInfo,
 } from "../../lib/graphium-root";
 import { getEnabledLocales, LOCALE_DISPLAY_NAMES, useLocale } from "../../i18n";
@@ -83,6 +85,8 @@ import { findReachableAsterism, hasAsterismMcpServer } from "./asterism-mcp-pres
 import { McpConnectFlow, type McpRuntimeUvStatus } from "./mcp-connect/McpConnectFlow";
 import type { RegistrySearchResponse } from "./mcp-connect/registry";
 import { confirmStdioCommands } from "./confirm-stdio";
+import { useMcpPackageUpdates } from "./mcp-package-updates";
+import { argsWithVersion, parsePinnedPackage } from "../../lib/mcp-package-pin";
 import { maskUrlQuery } from "./mcp-url-display";
 import { needsStdioConfirm } from "./mcp-command-confirm";
 import { formatShortcut } from "../../lib/shortcut-label";
@@ -228,7 +232,7 @@ type ToolsResponse = {
   };
 };
 
-type Tab = "display" | "storage" | "sharing" | "ai" | "grounding" | "usage" | "about";
+type Tab = "display" | "storage" | "sharing" | "ai" | "connections" | "grounding" | "usage" | "about";
 
 // ラベルタブで使う内部キーと i18n デフォルト名のマッピング
 const LABEL_I18N_KEYS: Record<CoreLabel, string> = {
@@ -840,6 +844,10 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
       setRootError(null);
       getGraphiumRoot()
         .then((info) => setGraphiumRootState(info))
+        .then(() => getGraphiumRootRestoreError())
+        .then((reason) => {
+          if (reason) setRootError(t("settings.saveDir.restoreFailed", { reason }));
+        })
         .catch((err) => {
           setGraphiumRootState(null);
           setRootError(err instanceof Error ? err.message : String(err));
@@ -954,10 +962,11 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     setRootBusy(true);
     setRootError(null);
     try {
-      const picked = await pickGraphiumRoot(graphiumRoot?.current);
-      if (!picked) return;
-      const info = await setGraphiumRoot(picked);
+      const info = await chooseGraphiumRoot(graphiumRoot?.current);
+      if (!info) return;
       setGraphiumRootState(info);
+      // iPad: 読み直して、新しい保存先のノートで開き直す
+      if (reloadsAfterRootChange()) window.location.reload();
     } catch (err) {
       setRootError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -971,6 +980,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     try {
       const info = await setGraphiumRoot(null);
       setGraphiumRootState(info);
+      if (reloadsAfterRootChange()) window.location.reload();
     } catch (err) {
       setRootError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -2059,6 +2069,33 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
   }, []);
 
   // 「書き換える道具は実行前に確認する」の切り替え（オフ = skipApproval）
+  // 版を固定して起動するサーバーの新しい版（設定を開いているときだけ聞く。プログラムを起動しない端末では聞かない）
+  const mcpPackageUpdates = useMcpPackageUpdates(mcpServers, isOpen && !__GRAPHIUM_IN_PROCESS_CORE__);
+
+  // 「更新」: 版だけを差し替える。起動するコマンドが変わるので、足すときと同じ確認を出してから書く
+  const handleUpdateMcpPackage = useCallback(
+    async (id: string) => {
+      const found = mcpServers.find((s) => s.id === id);
+      const update = mcpPackageUpdates[id];
+      if (!found || found.type !== "stdio" || !update) return;
+      // 知らせを出したあとで引数が変わっていたら、同じ所を指しているときだけ書き換える
+      const now = parsePinnedPackage(found.command, found.args);
+      if (!now || now.registry !== update.pin.registry || now.name !== update.pin.name || now.argIndex !== update.pin.argIndex) return;
+      const args = argsWithVersion(found.args, now, update.latest);
+      if (!args) return;
+      const next: McpStdioServer = { ...found, args };
+      if (!(await confirmStdioCommands([next], { update: { from: now.version, to: update.latest } }))) return;
+      setMcpServers((prev) => prev.map((s) => (s.id === id ? next : s)));
+      // 前の版での接続テストの結果は、今の設定のものではなくなる
+      setMcpTestResults((prev) => {
+        const { [id]: _drop, ...rest } = prev;
+        return rest;
+      });
+      setSaved(false);
+    },
+    [mcpServers, mcpPackageUpdates],
+  );
+
   const handleToggleMcpApproval = useCallback((id: string) => {
     setMcpServers((prev) =>
       prev.map((s) => {
@@ -2172,7 +2209,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
       {/* タブ。タブ名は折り返さない（日本語の長いタブが縮められて 2 行になるのを防ぐ）。
        *  はみ出した場合のみ overflow-x-auto で横スクロール可能にする。 */}
       <div className="flex shrink-0 border-b border-border px-6 overflow-x-auto">
-        {(["display", "storage", "sharing", "ai", "grounding", "usage", "about"] as Tab[])
+        {(["display", "storage", "sharing", "ai", "connections", "grounding", "usage", "about"] as Tab[])
           // 照合データタブは世界照合のマスタースイッチが OFF のとき隠す
           .filter((tabId) => tabId !== "grounding" || features.worldGrounding)
           .map((tabId) => {
@@ -2181,6 +2218,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
             : tabId === "storage" ? "settings.section.storage"
             : tabId === "sharing" ? "settings.section.sharing"
             : tabId === "ai" ? "settings.section.ai"
+            : tabId === "connections" ? "settings.tab.connections"
             : tabId === "grounding" ? "settings.tab.grounding"
             : tabId === "usage" ? "settings.tab.usage"
             : "settings.tab.about";
@@ -3911,475 +3949,6 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
             </SettingsGroup>
             )}
 
-            {/* ── 外部ツールとの接続（MCP） ──
-             *  外部ツールを足すための口。追加ボタンが畳んだ中に隠れて見つからなかったので既定で開く。試験的な機能ではないので、そちらの束とは分ける。
-             *  見出しに MCP と書く（「詳しい設定」では探しものがここにあると分からない）。 */}
-            <SettingsGroup
-              storageKey="ai-advanced"
-              title={t("settings.group.mcp.title")}
-              summary={mcpGroupSummary}
-              defaultOpen
-            >
-            {/* 手動 MCP サーバー（Crucible 非依存の主接続経路） */}
-            <SettingSection
-              icon={Plug}
-              title={t("settings.mcp.title")}
-              summary={t("settings.mcp.summary")}
-              details={<p>{t("settings.mcp.help")}</p>}
-            >
-              <div>
-
-                {mcpServers.length > 0 ? (
-                  <div className="space-y-2 mb-2">
-                    {mcpServers.map((s) => {
-                      const detail = s.type === "stdio" ? `${s.command} ${s.args.join(" ")}`.trim() : maskUrlQuery(s.url);
-                      const test = mcpTestResults[s.id];
-                      const badge = s.type === "stdio" ? "local" : s.transport;
-                      return (
-                        <div key={s.id} className="text-xs text-foreground">
-                          <div className="flex items-center gap-2">
-                            <button
-                              onClick={() => handleToggleMcpServer(s.id)}
-                              role="switch"
-                              aria-checked={s.enabled}
-                              aria-label={s.enabled ? t("settings.mcp.disable") : t("settings.mcp.enable")}
-                              className={`shrink-0 inline-flex items-center rounded-full border border-border transition-colors w-8 h-[18px] ${s.enabled ? "bg-primary" : "bg-input"}`}
-                            >
-                              <span
-                                className="block w-3.5 h-3.5 rounded-full bg-white shadow-sm transition-transform duration-200"
-                                style={{ transform: s.enabled ? "translateX(15px)" : "translateX(1px)" }}
-                              />
-                            </button>
-                            <span className={`min-w-0 flex-1 truncate ${s.enabled ? "" : "opacity-50"}`}>
-                              <span className="font-medium">{s.name}</span>
-                              <span className="text-muted-foreground"> — {detail}</span>
-                            </span>
-                            <span className="shrink-0 text-xs text-muted-foreground px-1.5 py-0.5 rounded bg-muted">{badge}</span>
-                            <button
-                              onClick={() => void handleTestMcpServer(s)}
-                              disabled={test === "testing"}
-                              className="shrink-0 rounded border border-border px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:text-foreground hover:bg-muted disabled:opacity-50"
-                            >
-                              {t("settings.mcp.test")}
-                            </button>
-                            <button
-                              onClick={() => handleEditMcpServer(s)}
-                              aria-label={t("settings.mcp.edit")}
-                              data-tooltip={t("settings.mcp.edit")}
-                              className="shrink-0 text-muted-foreground hover:text-foreground transition-colors"
-                            >
-                              <Pencil size={13} />
-                            </button>
-                            <button
-                              onClick={() => handleRemoveMcpServer(s.id)}
-                              aria-label={t("settings.mcp.remove")}
-                              data-tooltip={t("settings.mcp.remove")}
-                              className="shrink-0 text-muted-foreground hover:text-red-500 transition-colors"
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          </div>
-                          {/* 接続テストの結果。設定を直すたびに消えるので、常に「今の設定」の結果だけが出る */}
-                          {test === "testing" ? (
-                            <p className="mt-1 ml-10 text-xs text-muted-foreground">{t("settings.mcp.testing")}</p>
-                          ) : test && test.ok ? (
-                            <p className="mt-1 ml-10 text-xs text-primary">
-                              {test.count > 0
-                                ? t("settings.mcp.testOk", { count: String(test.count) })
-                                : t("settings.mcp.testOkNoTools")}
-                            </p>
-                          ) : test ? (
-                            <p className="mt-1 ml-10 text-xs text-red-500 break-words">
-                              {t("settings.mcp.testFailed", { message: test.message })}
-                            </p>
-                          ) : null}
-                          {/* 書き換えるかもしれない道具を呼ぶ前に聞くか。チャットの「今後確認しない」はここで戻せる */}
-                          <label className="mt-1 ml-10 flex items-center gap-1.5 text-xs text-muted-foreground">
-                            <input
-                              type="checkbox"
-                              checked={!s.skipApproval}
-                              onChange={() => handleToggleMcpApproval(s.id)}
-                            />
-                            {t("settings.mcp.confirmBeforeRun")}
-                          </label>
-                          {/* オフ（今後確認しない）にしても残る確認。オフの意味を取り違えないよう、オフのときだけ添える */}
-                          {s.skipApproval && (
-                            <p className="mt-0.5 ml-10 text-xs text-muted-foreground">{t("settings.mcp.confirmBeforeRunHelp")}</p>
-                          )}
-                          {/* この画面が覚えているもの（読んだ位置など）を消す。目立たない文字のボタン＋確認。
-                              専用の場所が無い端末では、画面は何も覚えないので出さない */}
-                          {!getFrameTicketIssuer() && <div className="mt-0.5 ml-10 flex items-center gap-2 text-xs text-muted-foreground">
-                            <button
-                              type="button"
-                              onClick={() => void handleClearPanelStorage(s)}
-                              data-test="clearPanelStorage"
-                              className="underline-offset-2 hover:text-foreground hover:underline"
-                            >
-                              {t("settings.mcp.clearPanelStorage")}
-                            </button>
-                            {panelClearNotes[s.id] && <span role="status">{panelClearNotes[s.id]}</span>}
-                          </div>}
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <p className="text-xs text-muted-foreground mb-2">{t("settings.mcp.empty")}</p>
-                )}
-                {/* 接続テストで何が分かって何が分からないかを明示する。
-                    「繋がった＝設定が正しい」と読まれると、権限不足を見落とす。 */}
-                {mcpServers.length > 0 && (
-                  <p className="text-xs text-muted-foreground mb-2">{t("settings.mcp.testHelp")}</p>
-                )}
-                {/* MCP サーバーの画面を専用の場所で開くか（既定オン）。オフなら今までどおりの制限付きの枠だけ。
-                    専用の場所が無い端末（隔離ページを切符で受け取る iPad）では、効かないので出さない */}
-                {!getFrameTicketIssuer() && <label className="mb-2 flex items-start gap-1.5 text-xs text-foreground">
-                  <input
-                    type="checkbox"
-                    className="mt-0.5"
-                    data-test="panelOriginToggle"
-                    checked={panelOriginEnabled}
-                    onChange={(e) => {
-                      setPanelOriginEnabled(e.target.checked);
-                      setSaved(false);
-                    }}
-                  />
-                  <span>
-                    {t("settings.mcp.panelOrigin")}
-                    <span className="block text-muted-foreground">{t("settings.mcp.panelOriginHelp")}</span>
-                  </span>
-                </label>}
-
-                {showMcpForm && !mcpEditingId && !mcpAdvanced ? (
-                  <McpConnectFlow
-                    existingNames={mcpServers.map((s) => s.name)}
-                    searchRegistry={searchMcpRegistry}
-                    suggestTerms={suggestMcpTerms}
-                    testServer={testMcpBeforeAdd}
-                    getRuntimes={getMcpRuntimes}
-                    installUv={installMcpUv}
-                    cancelUvInstall={cancelMcpUvInstall}
-                    onAdded={handleMcpConnected}
-                    onAdvanced={() => setMcpAdvanced(true)}
-                    onCancel={resetMcpForm}
-                    openExternal={(url) => void openExternalUrl(url)}
-                  />
-                ) : showMcpForm ? (
-                  <div className={`space-y-2 ${SETTINGS_CARD_CLASS} p-3`}>
-                    {mcpSecureError && <p className="text-xs text-red-500">{mcpSecureError}</p>}
-                    {/* 入力モード: JSON コピペ / 手動 / レジストリから選ぶ。
-                        編集中はレジストリ（候補ブラウズ）を外し、JSON と手動だけにする。
-                        登録が JSON コピペなのに編集だけフォーム、では貼った内容との
-                        対応が分からなくなるので、編集も既定は JSON。 */}
-                    <div className="flex gap-1 rounded-md bg-muted p-0.5">
-                      {(mcpEditingId
-                        ? (["paste", "manual"] as const)
-                        // レジストリの鍵は画面の保存領域に入る作りなので、iPadでは出さない
-                        : __GRAPHIUM_IN_PROCESS_CORE__ ? (["paste", "manual"] as const)
-                        : (["paste", "manual", "registry"] as const)
-                      ).map((m) => (
-                          <button
-                            key={m}
-                            onClick={() => { setMcpAddMode(m); setMcpJsonError(""); }}
-                            className={`flex-1 rounded px-2 py-1 text-xs font-medium transition-colors ${
-                              mcpAddMode === m ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
-                            }`}
-                          >
-                            {t(m === "paste" ? "settings.mcp.mode.paste" : m === "manual" ? "settings.mcp.mode.manual" : "settings.mcp.mode.registry")}
-                          </button>
-                      ))}
-                    </div>
-
-                    {mcpAddMode === "paste" ? (
-                      <>
-                        <textarea
-                          value={mcpJson}
-                          onChange={(e) => { setMcpJson(e.target.value); setMcpJsonError(""); }}
-                          rows={8}
-                          placeholder={'{\n  "mcpServers": {\n    "tavily": {\n      "command": "npx",\n      "args": ["-y", "tavily-mcp"],\n      "env": { "TAVILY_API_KEY": "tvly-…" }\n    },\n    "my-api": {\n      "url": "https://example.com/mcp",\n      "type": "http"\n    }\n  }\n}'}
-                          className="w-full rounded-md border border-border bg-background px-3 py-2 text-xs text-foreground transition-colors focus:border-primary focus:outline-none font-mono"
-                        />
-                        {mcpJsonError && (
-                          <p className="text-xs text-red-500">
-                            {t(mcpJsonError === "invalid-json" ? "settings.mcp.jsonError.invalid" : "settings.mcp.jsonError.empty")}
-                          </p>
-                        )}
-                        <p className="text-xs text-muted-foreground">
-                          {t(mcpEditingId ? "settings.mcp.editJsonHelp" : "settings.mcp.jsonHelp")}
-                        </p>
-                        <div className="flex gap-2 pt-1">
-                          <button
-                            onClick={handleImportMcpJson}
-                            disabled={!mcpJson.trim()}
-                            className="flex-1 rounded-md bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground transition-colors hover:opacity-90 disabled:opacity-50"
-                          >
-                            {t(mcpEditingId ? "settings.mcp.update" : "settings.mcp.import")}
-                          </button>
-                          <button
-                            onClick={resetMcpForm}
-                            className="rounded-md px-3 py-2 text-xs text-muted-foreground hover:text-foreground"
-                          >
-                            {t("common.cancel")}
-                          </button>
-                        </div>
-                      </>
-                    ) : mcpAddMode === "registry" && !mcpEditingId ? (
-                      <>
-                        {/* 記憶済みレジストリのショートカット */}
-                        {savedRegistries.length > 0 && (
-                          <div className="flex flex-wrap gap-1">
-                            {savedRegistries.map((reg) => (
-                              <span key={reg.id} className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs">
-                                <button onClick={() => handleSelectSavedRegistry(reg)} className="max-w-[160px] truncate hover:text-primary">
-                                  {(() => { try { return new URL(reg.url).host; } catch { return reg.url; } })()}
-                                </button>
-                                <button onClick={() => handleRemoveSavedRegistry(reg.id)} aria-label={t("settings.mcp.remove")} data-tooltip={t("settings.mcp.remove")} className="text-muted-foreground hover:text-red-500">
-                                  <X size={11} />
-                                </button>
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                        <div className="flex gap-2">
-                          <div className="flex-1">
-                            <label className="text-xs text-muted-foreground mb-1 block">{t("settings.mcp.registryUrl")}</label>
-                            <Input
-                              type="url"
-                              value={mcpBrowseUrl}
-                              onChange={(e) => { setMcpBrowseUrl(e.target.value); setMcpCandidates(null); }}
-                              placeholder={t("settings.mcp.registryUrlPlaceholder")}
-                            />
-                          </div>
-                          <div className="w-32">
-                            <label className="text-xs text-muted-foreground mb-1 block">{t("settings.mcp.registryKey")}</label>
-                            <Input
-                              type="password"
-                              value={mcpBrowseKey}
-                              onChange={(e) => setMcpBrowseKey(e.target.value)}
-                              placeholder={t("settings.mcp.apiKeyPlaceholder")}
-                            />
-                          </div>
-                        </div>
-                        <button
-                          onClick={handleFetchCandidates}
-                          disabled={!mcpBrowseUrl.trim()}
-                          className="rounded-md border border-border px-3 py-1.5 text-xs text-foreground hover:bg-muted disabled:opacity-50"
-                        >
-                          {t("settings.mcp.fetchCandidates")}
-                        </button>
-
-                        {/* 候補一覧 */}
-                        {mcpCandidates === "loading" ? (
-                          <p className="text-xs text-muted-foreground">{t("settings.tools.loading")}</p>
-                        ) : mcpCandidates === "error" ? (
-                          <p className="text-xs text-red-500">{t("settings.mcp.registryError")}</p>
-                        ) : mcpCandidates && mcpCandidates.length === 0 ? (
-                          <p className="text-xs text-muted-foreground">{t("settings.tools.empty")}</p>
-                        ) : mcpCandidates ? (
-                          <div className="space-y-1 max-h-48 overflow-y-auto">
-                            {mcpCandidates.map((tool) => {
-                              const added = mcpServers.some((s) => s.type === "remote" && s.url === tool.mcp_url);
-                              return (
-                                <div key={tool.name} className="flex items-center gap-2 text-xs">
-                                  <span className="min-w-0 flex-1 truncate">{tool.icon ? `${tool.icon} ` : ""}{tool.display_name || tool.name}</span>
-                                  {added ? (
-                                    <span className="shrink-0 text-xs text-muted-foreground">{t("settings.mcp.added")}</span>
-                                  ) : (
-                                    <button
-                                      onClick={() => handleAddCandidate(tool)}
-                                      className="shrink-0 flex items-center gap-0.5 text-xs text-primary hover:opacity-80"
-                                    >
-                                      <Plus size={12} /> {t("settings.mcp.save")}
-                                    </button>
-                                  )}
-                                </div>
-                              );
-                            })}
-                          </div>
-                        ) : null}
-
-                        <div className="flex gap-2 pt-1">
-                          <button onClick={resetMcpForm} className="rounded-md px-3 py-2 text-xs text-muted-foreground hover:text-foreground">
-                            {t("common.close")}
-                          </button>
-                        </div>
-                      </>
-                    ) : (
-                    <>
-                    {/* 供給源の種別: stdio（ローカル spawn）/ remote（HTTP） */}
-                    <div className="flex gap-1 rounded-md bg-muted p-0.5">
-                      {(__GRAPHIUM_IN_PROCESS_CORE__ ? (["remote"] as const) : (["stdio", "remote"] as const)).map((ty) => (
-                        <button
-                          key={ty}
-                          onClick={() => setMcpType(ty)}
-                          className={`flex-1 rounded px-2 py-1 text-xs font-medium transition-colors ${
-                            mcpType === ty ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
-                          }`}
-                        >
-                          {t(ty === "stdio" ? "settings.mcp.type.stdio" : "settings.mcp.type.remote")}
-                        </button>
-                      ))}
-                    </div>
-
-                    {mcpType === "stdio" ? (
-                      <>
-                        <div className="flex gap-2">
-                          <div className="w-32">
-                            <label className="text-xs text-muted-foreground mb-1 block">{t("settings.mcp.command")}</label>
-                            <Input
-                              type="text"
-                              value={mcpCommand}
-                              onChange={(e) => setMcpCommand(e.target.value)}
-                              placeholder="npx"
-                            />
-                          </div>
-                          <div className="flex-1">
-                            <label className="text-xs text-muted-foreground mb-1 block">{t("settings.mcp.name")}</label>
-                            <Input
-                              type="text"
-                              value={mcpName}
-                              onChange={(e) => setMcpName(e.target.value)}
-                              placeholder={t("settings.mcp.namePlaceholder")}
-                            />
-                          </div>
-                        </div>
-                        <div>
-                          <label className="text-xs text-muted-foreground mb-1 block">{t("settings.mcp.args")}</label>
-                          <textarea
-                            value={mcpArgs}
-                            onChange={(e) => setMcpArgs(e.target.value)}
-                            rows={3}
-                            placeholder={"-y\n@modelcontextprotocol/server-filesystem\n~/notes"}
-                            className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground transition-colors focus:border-primary focus:outline-none font-mono"
-                          />
-                        </div>
-                        <div>
-                          <label className="text-xs text-muted-foreground mb-1 block">{t("settings.mcp.env")}</label>
-                          <textarea
-                            value={mcpEnv}
-                            onChange={(e) => setMcpEnv(e.target.value)}
-                            rows={2}
-                            placeholder={"API_KEY=xxxx"}
-                            className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground transition-colors focus:border-primary focus:outline-none font-mono"
-                          />
-                        </div>
-                      </>
-                    ) : (
-                      <>
-                        <div>
-                          <label className="text-xs text-muted-foreground mb-1 block">{t("settings.mcp.url")}</label>
-                          <Input
-                            type="url"
-                            value={mcpUrl}
-                            onChange={(e) => handleMcpUrlChange(e.target.value)}
-                            placeholder={t("settings.mcp.urlPlaceholder")}
-                          />
-                        </div>
-                        <div className="flex gap-2">
-                          <div className="flex-1">
-                            <label className="text-xs text-muted-foreground mb-1 block">{t("settings.mcp.name")}</label>
-                            <Input
-                              type="text"
-                              value={mcpName}
-                              onChange={(e) => setMcpName(e.target.value)}
-                              placeholder={t("settings.mcp.namePlaceholder")}
-                            />
-                          </div>
-                          <div className="w-40">
-                            <label className="text-xs text-muted-foreground mb-1 block">{t("settings.mcp.transport")}</label>
-                            <div className="relative">
-                              <select
-                                value={mcpTransport}
-                                onChange={(e) => { setMcpTransport(e.target.value as McpTransport); setMcpTransportTouched(true); }}
-                                className="w-full appearance-none rounded-md border border-border bg-background px-3 py-2 pr-8 text-sm text-foreground transition-colors focus:border-primary focus:outline-none"
-                              >
-                                <option value="sse">SSE</option>
-                                <option value="streamable-http">Streamable HTTP</option>
-                              </select>
-                              <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                            </div>
-                          </div>
-                        </div>
-                        <div>
-                          <label className="text-xs text-muted-foreground mb-1 block">{t("settings.mcp.apiKey")}</label>
-                          {__GRAPHIUM_IN_PROCESS_CORE__ ? (
-                            <ApiKeyInput
-                              value={mcpApiKey}
-                              onChange={setMcpApiKey}
-                              provider="mcp"
-                              apiBase={mcpUrl}
-                              sse={mcpTransport === "sse"}
-                            />
-                          ) : (
-                          <Input
-                            type="password"
-                            value={mcpApiKey}
-                            onChange={(e) => setMcpApiKey(e.target.value)}
-                            placeholder={t("settings.mcp.apiKeyPlaceholder")}
-                          />
-                          )}
-                        </div>
-                      </>
-                    )}
-
-                    <div className="flex gap-2 pt-1">
-                      <button
-                        onClick={handleSubmitMcpForm}
-                        disabled={mcpAddDisabled}
-                        className="flex-1 rounded-md bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground transition-colors hover:opacity-90 disabled:opacity-50"
-                      >
-                        {t(mcpEditingId ? "settings.mcp.update" : "settings.mcp.save")}
-                      </button>
-                      <button
-                        onClick={resetMcpForm}
-                        className="rounded-md px-3 py-2 text-xs text-muted-foreground hover:text-foreground"
-                      >
-                        {t("common.cancel")}
-                      </button>
-                    </div>
-                    </>
-                    )}
-                  </div>
-                ) : (
-                  // 束を開いた人が真っ先に探すのはこのボタンなので、文字リンクでなくボタンの形にする
-                  <Button size="sm" variant="outline" onClick={() => setShowMcpForm(true)}>
-                    <Plus size={14} /> {t("settings.mcp.add")}
-                  </Button>
-                )}
-
-                {/* Asterism 連携（試作機能）がオンで、まだ asterism を登録していないときだけの近道 */}
-                {features.asterism && !showMcpForm && !hasAsterismMcpServer(mcpServers) && (
-                  <div className="mt-2">
-                    <button
-                      type="button"
-                      onClick={() => void handleConnectAsterism()}
-                      disabled={asterismPreset === "probing"}
-                      className="flex items-center gap-1 text-xs text-primary hover:opacity-80 disabled:opacity-50"
-                    >
-                      <Plus size={14} />{" "}
-                      {t(asterismPreset === "probing" ? "settings.mcp.asterism.probing" : "settings.mcp.asterism.connect")}
-                    </button>
-                    <p className="text-xs text-muted-foreground mt-1">{t("settings.mcp.asterism.help")}</p>
-                    {asterismPreset === "notFound" && (
-                      <p className="text-xs text-red-500 mt-1">{t("settings.mcp.asterism.notFound")}</p>
-                    )}
-                  </div>
-                )}
-              </div>
-            </SettingSection>
-            </SettingsGroup>
-
-            {/* ── 外の AI からノートを使う ──
-             *  上の「外部ツールとの接続」とは向きが逆（Graphium がサーバーになり、外のアシスタントが
-             *  ノートを見に来る）。混ぜると取り違えるので別の束にする。登録の流れは AssistantConnect が持つ */}
-            <SettingsGroup
-              storageKey="ai-assistant-connect"
-              title={t("settings.group.assistantConnect.title")}
-              summary={t("settings.group.assistantConnect.summary")}
-            >
-              <AssistantConnect />
-            </SettingsGroup>
-
             {/* ── 試作機能 ──
              *  いちばん下に畳んでまとめる。オンにしているものがあれば、畳んだままでも要約に名前を出す */}
             <SettingsGroup
@@ -4823,6 +4392,513 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
             </SettingsGroup>
 
             </>}
+          </div>
+        )}
+
+        {/* ── 連携タブ ──
+         *  外部ツール（MCP）と、外の AI からノートを使う口。どちらも AI のモデルが無くても使う
+         *  （ノートの「つないだツール」は AI なしで動く）ので、AI タブから分けて常に出す。
+         *  バックエンドが無いと、どちらも動かないので案内だけにする */}
+        {tab === "connections" && (
+          <div className="space-y-6">
+            {!healthLoading && !health ? (
+              <div className={`${SETTINGS_CARD_CLASS} p-4`}>
+                <p className="text-xs text-muted-foreground text-center">
+                  {t(isTauri() ? "settings.health.unavailableDesktopAiTab" : "settings.health.unavailable")}
+                </p>
+              </div>
+            ) : (
+              <>
+            {/* ── 外部ツールとの接続（MCP） ──
+             *  外部ツールを足すための口。追加ボタンが畳んだ中に隠れて見つからなかったので既定で開く。試験的な機能ではないので、そちらの束とは分ける。
+             *  見出しに MCP と書く（「詳しい設定」では探しものがここにあると分からない）。 */}
+            <SettingsGroup
+              storageKey="ai-advanced"
+              title={t("settings.group.mcp.title")}
+              summary={mcpGroupSummary}
+              defaultOpen
+            >
+            {/* 手動 MCP サーバー（Crucible 非依存の主接続経路） */}
+            <SettingSection
+              icon={Plug}
+              title={t("settings.mcp.title")}
+              summary={t("settings.mcp.summary")}
+              details={<p>{t("settings.mcp.help")}</p>}
+            >
+              <div>
+
+                {mcpServers.length > 0 ? (
+                  <div className="space-y-2 mb-2">
+                    {mcpServers.map((s) => {
+                      const detail = s.type === "stdio" ? `${s.command} ${s.args.join(" ")}`.trim() : maskUrlQuery(s.url);
+                      const test = mcpTestResults[s.id];
+                      const badge = s.type === "stdio" ? "local" : s.transport;
+                      return (
+                        <div key={s.id} className="text-xs text-foreground">
+                          <div className="flex items-center gap-2">
+                            <button
+                              onClick={() => handleToggleMcpServer(s.id)}
+                              role="switch"
+                              aria-checked={s.enabled}
+                              aria-label={s.enabled ? t("settings.mcp.disable") : t("settings.mcp.enable")}
+                              className={`shrink-0 inline-flex items-center rounded-full border border-border transition-colors w-8 h-[18px] ${s.enabled ? "bg-primary" : "bg-input"}`}
+                            >
+                              <span
+                                className="block w-3.5 h-3.5 rounded-full bg-white shadow-sm transition-transform duration-200"
+                                style={{ transform: s.enabled ? "translateX(15px)" : "translateX(1px)" }}
+                              />
+                            </button>
+                            <span className={`min-w-0 flex-1 truncate ${s.enabled ? "" : "opacity-50"}`}>
+                              <span className="font-medium">{s.name}</span>
+                              <span className="text-muted-foreground"> — {detail}</span>
+                            </span>
+                            <span className="shrink-0 text-xs text-muted-foreground px-1.5 py-0.5 rounded bg-muted">{badge}</span>
+                            <button
+                              onClick={() => void handleTestMcpServer(s)}
+                              disabled={test === "testing"}
+                              className="shrink-0 rounded border border-border px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:text-foreground hover:bg-muted disabled:opacity-50"
+                            >
+                              {t("settings.mcp.test")}
+                            </button>
+                            <button
+                              onClick={() => handleEditMcpServer(s)}
+                              aria-label={t("settings.mcp.edit")}
+                              data-tooltip={t("settings.mcp.edit")}
+                              className="shrink-0 text-muted-foreground hover:text-foreground transition-colors"
+                            >
+                              <Pencil size={13} />
+                            </button>
+                            <button
+                              onClick={() => handleRemoveMcpServer(s.id)}
+                              aria-label={t("settings.mcp.remove")}
+                              data-tooltip={t("settings.mcp.remove")}
+                              className="shrink-0 text-muted-foreground hover:text-red-500 transition-colors"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                          {/* 接続テストの結果。設定を直すたびに消えるので、常に「今の設定」の結果だけが出る */}
+                          {test === "testing" ? (
+                            <p className="mt-1 ml-10 text-xs text-muted-foreground">{t("settings.mcp.testing")}</p>
+                          ) : test && test.ok ? (
+                            <p className="mt-1 ml-10 text-xs text-primary">
+                              {test.count > 0
+                                ? t("settings.mcp.testOk", { count: String(test.count) })
+                                : t("settings.mcp.testOkNoTools")}
+                            </p>
+                          ) : test ? (
+                            <p className="mt-1 ml-10 text-xs text-red-500 break-words">
+                              {t("settings.mcp.testFailed", { message: test.message })}
+                            </p>
+                          ) : null}
+                          {/* 版を固定したサーバーの新しい版。押すまでは何も変えない */}
+                          {mcpPackageUpdates[s.id] && (
+                            <div className="mt-1 ml-10 flex flex-wrap items-center gap-2 text-xs text-foreground" data-test="mcpPackageUpdate">
+                              <span>
+                                {t("settings.mcp.packageUpdate", {
+                                  current: mcpPackageUpdates[s.id].pin.version,
+                                  latest: mcpPackageUpdates[s.id].latest,
+                                })}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => void handleUpdateMcpPackage(s.id)}
+                                data-test="mcpPackageUpdateButton"
+                                className="rounded border border-border px-1.5 py-0.5 text-xs text-foreground transition-colors hover:bg-muted"
+                              >
+                                {t("settings.mcp.packageUpdateButton")}
+                              </button>
+                            </div>
+                          )}
+                          {/* 書き換えるかもしれない道具を呼ぶ前に聞くか。チャットの「今後確認しない」はここで戻せる */}
+                          <label className="mt-1 ml-10 flex items-center gap-1.5 text-xs text-muted-foreground">
+                            <input
+                              type="checkbox"
+                              checked={!s.skipApproval}
+                              onChange={() => handleToggleMcpApproval(s.id)}
+                            />
+                            {t("settings.mcp.confirmBeforeRun")}
+                          </label>
+                          {/* オフ（今後確認しない）にしても残る確認。オフの意味を取り違えないよう、オフのときだけ添える */}
+                          {s.skipApproval && (
+                            <p className="mt-0.5 ml-10 text-xs text-muted-foreground">{t("settings.mcp.confirmBeforeRunHelp")}</p>
+                          )}
+                          {/* この画面が覚えているもの（読んだ位置など）を消す。目立たない文字のボタン＋確認。
+                              専用の場所が無い端末では、画面は何も覚えないので出さない */}
+                          {!getFrameTicketIssuer() && <div className="mt-0.5 ml-10 flex items-center gap-2 text-xs text-muted-foreground">
+                            <button
+                              type="button"
+                              onClick={() => void handleClearPanelStorage(s)}
+                              data-test="clearPanelStorage"
+                              className="underline-offset-2 hover:text-foreground hover:underline"
+                            >
+                              {t("settings.mcp.clearPanelStorage")}
+                            </button>
+                            {panelClearNotes[s.id] && <span role="status">{panelClearNotes[s.id]}</span>}
+                          </div>}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="text-xs text-muted-foreground mb-2">{t("settings.mcp.empty")}</p>
+                )}
+                {/* 接続テストで何が分かって何が分からないかを明示する。
+                    「繋がった＝設定が正しい」と読まれると、権限不足を見落とす。 */}
+                {mcpServers.length > 0 && (
+                  <p className="text-xs text-muted-foreground mb-2">{t("settings.mcp.testHelp")}</p>
+                )}
+                {/* MCP サーバーの画面を専用の場所で開くか（既定オン）。オフなら今までどおりの制限付きの枠だけ。
+                    専用の場所が無い端末（隔離ページを切符で受け取る iPad）では、効かないので出さない */}
+                {!getFrameTicketIssuer() && <label className="mb-2 flex items-start gap-1.5 text-xs text-foreground">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5"
+                    data-test="panelOriginToggle"
+                    checked={panelOriginEnabled}
+                    onChange={(e) => {
+                      setPanelOriginEnabled(e.target.checked);
+                      setSaved(false);
+                    }}
+                  />
+                  <span>
+                    {t("settings.mcp.panelOrigin")}
+                    <span className="block text-muted-foreground">{t("settings.mcp.panelOriginHelp")}</span>
+                  </span>
+                </label>}
+
+                {showMcpForm && !mcpEditingId && !mcpAdvanced ? (
+                  <McpConnectFlow
+                    existingNames={mcpServers.map((s) => s.name)}
+                    searchRegistry={searchMcpRegistry}
+                    suggestTerms={suggestMcpTerms}
+                    testServer={testMcpBeforeAdd}
+                    getRuntimes={getMcpRuntimes}
+                    installUv={installMcpUv}
+                    cancelUvInstall={cancelMcpUvInstall}
+                    onAdded={handleMcpConnected}
+                    onAdvanced={() => setMcpAdvanced(true)}
+                    onCancel={resetMcpForm}
+                    openExternal={(url) => void openExternalUrl(url)}
+                  />
+                ) : showMcpForm ? (
+                  <div className={`space-y-2 ${SETTINGS_CARD_CLASS} p-3`}>
+                    {mcpSecureError && <p className="text-xs text-red-500">{mcpSecureError}</p>}
+                    {/* 入力モード: JSON コピペ / 手動 / レジストリから選ぶ。
+                        編集中はレジストリ（候補ブラウズ）を外し、JSON と手動だけにする。
+                        登録が JSON コピペなのに編集だけフォーム、では貼った内容との
+                        対応が分からなくなるので、編集も既定は JSON。 */}
+                    <div className="flex gap-1 rounded-md bg-muted p-0.5">
+                      {(mcpEditingId
+                        ? (["paste", "manual"] as const)
+                        // レジストリの鍵は画面の保存領域に入る作りなので、iPadでは出さない
+                        : __GRAPHIUM_IN_PROCESS_CORE__ ? (["paste", "manual"] as const)
+                        : (["paste", "manual", "registry"] as const)
+                      ).map((m) => (
+                          <button
+                            key={m}
+                            onClick={() => { setMcpAddMode(m); setMcpJsonError(""); }}
+                            className={`flex-1 rounded px-2 py-1 text-xs font-medium transition-colors ${
+                              mcpAddMode === m ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+                            }`}
+                          >
+                            {t(m === "paste" ? "settings.mcp.mode.paste" : m === "manual" ? "settings.mcp.mode.manual" : "settings.mcp.mode.registry")}
+                          </button>
+                      ))}
+                    </div>
+
+                    {mcpAddMode === "paste" ? (
+                      <>
+                        <textarea
+                          value={mcpJson}
+                          onChange={(e) => { setMcpJson(e.target.value); setMcpJsonError(""); }}
+                          rows={8}
+                          placeholder={'{\n  "mcpServers": {\n    "tavily": {\n      "command": "npx",\n      "args": ["-y", "tavily-mcp"],\n      "env": { "TAVILY_API_KEY": "tvly-…" }\n    },\n    "my-api": {\n      "url": "https://example.com/mcp",\n      "type": "http"\n    }\n  }\n}'}
+                          className="w-full rounded-md border border-border bg-background px-3 py-2 text-xs text-foreground transition-colors focus:border-primary focus:outline-none font-mono"
+                        />
+                        {mcpJsonError && (
+                          <p className="text-xs text-red-500">
+                            {t(mcpJsonError === "invalid-json" ? "settings.mcp.jsonError.invalid" : "settings.mcp.jsonError.empty")}
+                          </p>
+                        )}
+                        <p className="text-xs text-muted-foreground">
+                          {t(mcpEditingId ? "settings.mcp.editJsonHelp" : "settings.mcp.jsonHelp")}
+                        </p>
+                        <div className="flex gap-2 pt-1">
+                          <button
+                            onClick={handleImportMcpJson}
+                            disabled={!mcpJson.trim()}
+                            className="flex-1 rounded-md bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground transition-colors hover:opacity-90 disabled:opacity-50"
+                          >
+                            {t(mcpEditingId ? "settings.mcp.update" : "settings.mcp.import")}
+                          </button>
+                          <button
+                            onClick={resetMcpForm}
+                            className="rounded-md px-3 py-2 text-xs text-muted-foreground hover:text-foreground"
+                          >
+                            {t("common.cancel")}
+                          </button>
+                        </div>
+                      </>
+                    ) : mcpAddMode === "registry" && !mcpEditingId ? (
+                      <>
+                        {/* 記憶済みレジストリのショートカット */}
+                        {savedRegistries.length > 0 && (
+                          <div className="flex flex-wrap gap-1">
+                            {savedRegistries.map((reg) => (
+                              <span key={reg.id} className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs">
+                                <button onClick={() => handleSelectSavedRegistry(reg)} className="max-w-[160px] truncate hover:text-primary">
+                                  {(() => { try { return new URL(reg.url).host; } catch { return reg.url; } })()}
+                                </button>
+                                <button onClick={() => handleRemoveSavedRegistry(reg.id)} aria-label={t("settings.mcp.remove")} data-tooltip={t("settings.mcp.remove")} className="text-muted-foreground hover:text-red-500">
+                                  <X size={11} />
+                                </button>
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                        <div className="flex gap-2">
+                          <div className="flex-1">
+                            <label className="text-xs text-muted-foreground mb-1 block">{t("settings.mcp.registryUrl")}</label>
+                            <Input
+                              type="url"
+                              value={mcpBrowseUrl}
+                              onChange={(e) => { setMcpBrowseUrl(e.target.value); setMcpCandidates(null); }}
+                              placeholder={t("settings.mcp.registryUrlPlaceholder")}
+                            />
+                          </div>
+                          <div className="w-32">
+                            <label className="text-xs text-muted-foreground mb-1 block">{t("settings.mcp.registryKey")}</label>
+                            <Input
+                              type="password"
+                              value={mcpBrowseKey}
+                              onChange={(e) => setMcpBrowseKey(e.target.value)}
+                              placeholder={t("settings.mcp.apiKeyPlaceholder")}
+                            />
+                          </div>
+                        </div>
+                        <button
+                          onClick={handleFetchCandidates}
+                          disabled={!mcpBrowseUrl.trim()}
+                          className="rounded-md border border-border px-3 py-1.5 text-xs text-foreground hover:bg-muted disabled:opacity-50"
+                        >
+                          {t("settings.mcp.fetchCandidates")}
+                        </button>
+
+                        {/* 候補一覧 */}
+                        {mcpCandidates === "loading" ? (
+                          <p className="text-xs text-muted-foreground">{t("settings.tools.loading")}</p>
+                        ) : mcpCandidates === "error" ? (
+                          <p className="text-xs text-red-500">{t("settings.mcp.registryError")}</p>
+                        ) : mcpCandidates && mcpCandidates.length === 0 ? (
+                          <p className="text-xs text-muted-foreground">{t("settings.tools.empty")}</p>
+                        ) : mcpCandidates ? (
+                          <div className="space-y-1 max-h-48 overflow-y-auto">
+                            {mcpCandidates.map((tool) => {
+                              const added = mcpServers.some((s) => s.type === "remote" && s.url === tool.mcp_url);
+                              return (
+                                <div key={tool.name} className="flex items-center gap-2 text-xs">
+                                  <span className="min-w-0 flex-1 truncate">{tool.icon ? `${tool.icon} ` : ""}{tool.display_name || tool.name}</span>
+                                  {added ? (
+                                    <span className="shrink-0 text-xs text-muted-foreground">{t("settings.mcp.added")}</span>
+                                  ) : (
+                                    <button
+                                      onClick={() => handleAddCandidate(tool)}
+                                      className="shrink-0 flex items-center gap-0.5 text-xs text-primary hover:opacity-80"
+                                    >
+                                      <Plus size={12} /> {t("settings.mcp.save")}
+                                    </button>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ) : null}
+
+                        <div className="flex gap-2 pt-1">
+                          <button onClick={resetMcpForm} className="rounded-md px-3 py-2 text-xs text-muted-foreground hover:text-foreground">
+                            {t("common.close")}
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                    <>
+                    {/* 供給源の種別: stdio（ローカル spawn）/ remote（HTTP） */}
+                    <div className="flex gap-1 rounded-md bg-muted p-0.5">
+                      {(__GRAPHIUM_IN_PROCESS_CORE__ ? (["remote"] as const) : (["stdio", "remote"] as const)).map((ty) => (
+                        <button
+                          key={ty}
+                          onClick={() => setMcpType(ty)}
+                          className={`flex-1 rounded px-2 py-1 text-xs font-medium transition-colors ${
+                            mcpType === ty ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          {t(ty === "stdio" ? "settings.mcp.type.stdio" : "settings.mcp.type.remote")}
+                        </button>
+                      ))}
+                    </div>
+
+                    {mcpType === "stdio" ? (
+                      <>
+                        <div className="flex gap-2">
+                          <div className="w-32">
+                            <label className="text-xs text-muted-foreground mb-1 block">{t("settings.mcp.command")}</label>
+                            <Input
+                              type="text"
+                              value={mcpCommand}
+                              onChange={(e) => setMcpCommand(e.target.value)}
+                              placeholder="npx"
+                            />
+                          </div>
+                          <div className="flex-1">
+                            <label className="text-xs text-muted-foreground mb-1 block">{t("settings.mcp.name")}</label>
+                            <Input
+                              type="text"
+                              value={mcpName}
+                              onChange={(e) => setMcpName(e.target.value)}
+                              placeholder={t("settings.mcp.namePlaceholder")}
+                            />
+                          </div>
+                        </div>
+                        <div>
+                          <label className="text-xs text-muted-foreground mb-1 block">{t("settings.mcp.args")}</label>
+                          <textarea
+                            value={mcpArgs}
+                            onChange={(e) => setMcpArgs(e.target.value)}
+                            rows={3}
+                            placeholder={"-y\n@modelcontextprotocol/server-filesystem\n~/notes"}
+                            className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground transition-colors focus:border-primary focus:outline-none font-mono"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-xs text-muted-foreground mb-1 block">{t("settings.mcp.env")}</label>
+                          <textarea
+                            value={mcpEnv}
+                            onChange={(e) => setMcpEnv(e.target.value)}
+                            rows={2}
+                            placeholder={"API_KEY=xxxx"}
+                            className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground transition-colors focus:border-primary focus:outline-none font-mono"
+                          />
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div>
+                          <label className="text-xs text-muted-foreground mb-1 block">{t("settings.mcp.url")}</label>
+                          <Input
+                            type="url"
+                            value={mcpUrl}
+                            onChange={(e) => handleMcpUrlChange(e.target.value)}
+                            placeholder={t("settings.mcp.urlPlaceholder")}
+                          />
+                        </div>
+                        <div className="flex gap-2">
+                          <div className="flex-1">
+                            <label className="text-xs text-muted-foreground mb-1 block">{t("settings.mcp.name")}</label>
+                            <Input
+                              type="text"
+                              value={mcpName}
+                              onChange={(e) => setMcpName(e.target.value)}
+                              placeholder={t("settings.mcp.namePlaceholder")}
+                            />
+                          </div>
+                          <div className="w-40">
+                            <label className="text-xs text-muted-foreground mb-1 block">{t("settings.mcp.transport")}</label>
+                            <div className="relative">
+                              <select
+                                value={mcpTransport}
+                                onChange={(e) => { setMcpTransport(e.target.value as McpTransport); setMcpTransportTouched(true); }}
+                                className="w-full appearance-none rounded-md border border-border bg-background px-3 py-2 pr-8 text-sm text-foreground transition-colors focus:border-primary focus:outline-none"
+                              >
+                                <option value="sse">SSE</option>
+                                <option value="streamable-http">Streamable HTTP</option>
+                              </select>
+                              <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                            </div>
+                          </div>
+                        </div>
+                        <div>
+                          <label className="text-xs text-muted-foreground mb-1 block">{t("settings.mcp.apiKey")}</label>
+                          {__GRAPHIUM_IN_PROCESS_CORE__ ? (
+                            <ApiKeyInput
+                              value={mcpApiKey}
+                              onChange={setMcpApiKey}
+                              provider="mcp"
+                              apiBase={mcpUrl}
+                              sse={mcpTransport === "sse"}
+                            />
+                          ) : (
+                          <Input
+                            type="password"
+                            value={mcpApiKey}
+                            onChange={(e) => setMcpApiKey(e.target.value)}
+                            placeholder={t("settings.mcp.apiKeyPlaceholder")}
+                          />
+                          )}
+                        </div>
+                      </>
+                    )}
+
+                    <div className="flex gap-2 pt-1">
+                      <button
+                        onClick={handleSubmitMcpForm}
+                        disabled={mcpAddDisabled}
+                        className="flex-1 rounded-md bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground transition-colors hover:opacity-90 disabled:opacity-50"
+                      >
+                        {t(mcpEditingId ? "settings.mcp.update" : "settings.mcp.save")}
+                      </button>
+                      <button
+                        onClick={resetMcpForm}
+                        className="rounded-md px-3 py-2 text-xs text-muted-foreground hover:text-foreground"
+                      >
+                        {t("common.cancel")}
+                      </button>
+                    </div>
+                    </>
+                    )}
+                  </div>
+                ) : (
+                  // 束を開いた人が真っ先に探すのはこのボタンなので、文字リンクでなくボタンの形にする
+                  <Button size="sm" variant="outline" onClick={() => setShowMcpForm(true)}>
+                    <Plus size={14} /> {t("settings.mcp.add")}
+                  </Button>
+                )}
+
+                {/* Asterism 連携（試作機能）がオンで、まだ asterism を登録していないときだけの近道 */}
+                {features.asterism && !showMcpForm && !hasAsterismMcpServer(mcpServers) && (
+                  <div className="mt-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleConnectAsterism()}
+                      disabled={asterismPreset === "probing"}
+                      className="flex items-center gap-1 text-xs text-primary hover:opacity-80 disabled:opacity-50"
+                    >
+                      <Plus size={14} />{" "}
+                      {t(asterismPreset === "probing" ? "settings.mcp.asterism.probing" : "settings.mcp.asterism.connect")}
+                    </button>
+                    <p className="text-xs text-muted-foreground mt-1">{t("settings.mcp.asterism.help")}</p>
+                    {asterismPreset === "notFound" && (
+                      <p className="text-xs text-red-500 mt-1">{t("settings.mcp.asterism.notFound")}</p>
+                    )}
+                  </div>
+                )}
+              </div>
+            </SettingSection>
+            </SettingsGroup>
+
+            {/* ── 外の AI からノートを使う ──
+             *  上の「外部ツールとの接続」とは向きが逆（Graphium がサーバーになり、外のアシスタントが
+             *  ノートを見に来る）。混ぜると取り違えるので別の束にする。登録の流れは AssistantConnect が持つ */}
+            <SettingsGroup
+              storageKey="ai-assistant-connect"
+              title={t("settings.group.assistantConnect.title")}
+              summary={t("settings.group.assistantConnect.summary")}
+            >
+              <AssistantConnect />
+            </SettingsGroup>
+
+              </>
+            )}
           </div>
         )}
 

@@ -28,6 +28,9 @@ mod sandbox_host;
 mod export_folder;
 #[cfg(target_os = "ios")]
 mod ios_layout;
+// iPad の保存先フォルダ（「ファイル」の選択画面で選び、ブックマークで開き直す）
+#[cfg(target_os = "ios")]
+mod ios_storage;
 mod meeting_audio;
 mod meeting_transcribe;
 mod model_download;
@@ -1090,6 +1093,20 @@ fn get_graphium_root() -> Result<GraphiumRootInfo, String> {
 #[tauri::command]
 fn set_graphium_root(window: tauri::WebviewWindow, path: Option<String>) -> Result<GraphiumRootInfo, String> {
     require_main_window(&window)?;
+    // iPad はアプリの外のパスを書いても開けない。選ぶのは ios_choose_storage_folder だけで、ここは既定に戻すだけ
+    #[cfg(target_os = "ios")]
+    {
+        if path.as_deref().is_some_and(|p| !p.trim().is_empty()) {
+            return Err("On iPad, choose the folder with the folder picker.".into());
+        }
+        ios_storage::forget();
+    }
+    write_graphium_root(path)?;
+    get_graphium_root()
+}
+
+/// 保存先を設定ファイルに書く。`None` か空文字なら既定に戻す。無いフォルダは作る
+fn write_graphium_root(path: Option<String>) -> Result<(), String> {
     let mut config = read_app_config()?;
     match path {
         Some(p) if !p.trim().is_empty() => {
@@ -1105,7 +1122,7 @@ fn set_graphium_root(window: tauri::WebviewWindow, path: Option<String>) -> Resu
     write_app_config(&config)?;
     // 新しい保存先に旧形式（拡張子なし）メディアがあれば拡張子を付与する
     migrate_media_extensions();
-    get_graphium_root()
+    Ok(())
 }
 
 // --- 旧 Drive レイアウトの検知・移行（v0.4 で OAuth 撤去） ---
@@ -4677,17 +4694,145 @@ fn shared_blob_delete(root: String, hash: String) -> Result<(), String> {
 /// Rust から開くしかない（wry の print が `printOperationWithPrintInfo` を呼ぶ）。
 /// Windows の WebView2 は `window.print()` を解釈するので、そちらは JS に戻す。
 ///
-/// パネルを閉じたことはフロントに伝わらない（wry が完了セレクタを渡していない）。
-/// 呼び出し側は「パネルを開いた」までで完了扱いにすること。
+/// macOS では wry の print を使わず、同じ呼び出し（`printOperationWithPrintInfo`・余白 0・
+/// ウィンドウのシート）を自前で行う。印刷の間だけ UI の倍率（ページズーム）を 1.0 にして、
+/// 印刷が終わってから元に戻すため（`macos_print`）。
+///
+/// パネルを閉じたことはフロントに伝わらない。呼び出し側は「パネルを開いた」までで完了扱いにすること。
 #[tauri::command]
 fn print_webview(window: tauri::WebviewWindow) -> Result<(), String> {
     #[cfg(target_os = "macos")]
-    return window.print().map_err(|e| format!("印刷パネルを開けません: {e}"));
+    return {
+        let app = window.app_handle().clone();
+        window
+            .with_webview(move |webview| {
+                // with_webview の中身はメインスレッドで走る
+                macos_print::run(webview.inner(), webview.ns_window(), app);
+            })
+            .map_err(|e| format!("印刷パネルを開けません: {e}"))
+    };
 
     #[cfg(not(target_os = "macos"))]
     return window
         .eval("window.print()")
         .map_err(|e| format!("印刷パネルを開けません: {e}"));
+}
+
+/// 印刷（macOS）。印刷の間だけ UI の倍率を 1.0 にする。
+///
+/// WebKit はページズームを掛けたまま印刷を組むので、UI の倍率（1.5 など）によって印刷の
+/// 中身がわずかに変わる（2026-12-18、A4 の企画書で、倍率 1.5 のときだけ表と次の見出しの間に
+/// 約 23px の隙間が増え、次の項目が 1 つ次のページへ送られた。倍率 1 の印刷は改ページの目安と
+/// 17 か所すべて一致した）。印刷の結果が UI の倍率で変わらないよう、印刷は常に 1.0 で組む。
+///
+/// 戻すのは印刷が終わってから（`didRunSelector`）。印刷を始めた直後に戻すと、パネルが閉じた
+/// あとの実際の印刷が元の倍率で組まれる（同日に確かめた）。そのため別スレッドでの印刷
+/// （`setCanSpawnSeparateThread`）は使わない（完了の知らせを、印刷を終えたメインスレッドで受ける）。
+#[cfg(target_os = "macos")]
+mod macos_print {
+    use objc2::rc::Retained;
+    use objc2::runtime::{AnyObject, Bool, NSObject};
+    use objc2::{class, define_class, msg_send, sel, MainThreadMarker, MainThreadOnly};
+    use std::cell::RefCell;
+    use std::ffi::c_void;
+
+    /// 印刷が終わるまで持っておくもの（完了の受け手・倍率を戻す WebView・倍率を読む先）
+    struct Pending {
+        _delegate: Retained<PrintDone>,
+        webview: Retained<AnyObject>,
+        app: tauri::AppHandle,
+    }
+
+    thread_local! {
+        // メインスレッドからしか触らない
+        static PENDING: RefCell<Option<Pending>> = const { RefCell::new(None) };
+    }
+
+    define_class!(
+        // SAFETY: NSObject は派生に条件が無く、Drop も実装しない
+        #[unsafe(super(NSObject))]
+        #[thread_kind = MainThreadOnly]
+        #[name = "GraphiumPrintDone"]
+        struct PrintDone;
+
+        impl PrintDone {
+            #[unsafe(method(printOperationDidRun:success:contextInfo:))]
+            fn did_run(&self, _op: *mut AnyObject, _success: Bool, _context: *mut c_void) {
+                restore_zoom();
+            }
+        }
+    );
+
+    impl PrintDone {
+        fn new(mtm: MainThreadMarker) -> Retained<Self> {
+            let this = Self::alloc(mtm).set_ivars(());
+            // SAFETY: NSObject の init
+            unsafe { msg_send![super(this), init] }
+        }
+    }
+
+    /// 印刷が終わった: 今の UI の倍率に戻す（印刷中に倍率が変えられていても、記憶している値に揃う）
+    fn restore_zoom() {
+        let Some(pending) = PENDING.with(|slot| slot.borrow_mut().take()) else {
+            return;
+        };
+        let level = super::ui_zoom::current_level(&pending.app);
+        // SAFETY: 生きている WKWebView に、メインスレッドから setPageZoom: を送る（wry の set_zoom と同じ）
+        unsafe {
+            let _: () = msg_send![&*pending.webview, setPageZoom: level];
+        }
+    }
+
+    /// `webview` は WKWebView、`ns_window` はそれを載せた NSWindow。メインスレッドで呼ぶこと。
+    pub fn run(webview: *mut c_void, ns_window: *mut c_void, app: tauri::AppHandle) {
+        let Some(mtm) = MainThreadMarker::new() else {
+            return;
+        };
+        if webview.is_null() || ns_window.is_null() {
+            return;
+        }
+        // SAFETY: wry が渡す生きた WKWebView / NSWindow で、メインスレッドから触っている
+        unsafe {
+            let Some(view) = Retained::retain(webview as *mut AnyObject) else {
+                return;
+            };
+            let window = &*(ns_window as *const AnyObject);
+            // macOS 11 から。無ければ何もしない（wry と同じ）
+            let can_print: bool =
+                msg_send![&*view, respondsToSelector: sel!(printOperationWithPrintInfo:)];
+            if !can_print {
+                return;
+            }
+            // 前の印刷の完了がまだ来ていなければ、先にその倍率を戻しておく
+            restore_zoom();
+
+            let _: () = msg_send![&*view, setPageZoom: 1.0f64];
+
+            let info: Retained<AnyObject> = msg_send![class!(NSPrintInfo), sharedPrintInfo];
+            let _: () = msg_send![&*info, setTopMargin: 0.0f64];
+            let _: () = msg_send![&*info, setRightMargin: 0.0f64];
+            let _: () = msg_send![&*info, setBottomMargin: 0.0f64];
+            let _: () = msg_send![&*info, setLeftMargin: 0.0f64];
+            let op: Retained<AnyObject> = msg_send![&*view, printOperationWithPrintInfo: &*info];
+
+            let delegate = PrintDone::new(mtm);
+            let delegate_ptr: *const PrintDone = &*delegate;
+            PENDING.with(|slot| {
+                *slot.borrow_mut() = Some(Pending {
+                    _delegate: delegate,
+                    webview: view,
+                    app,
+                });
+            });
+            let _: () = msg_send![
+                &*op,
+                runOperationModalForWindow: window,
+                delegate: delegate_ptr,
+                didRunSelector: sel!(printOperationDidRun:success:contextInfo:),
+                contextInfo: std::ptr::null_mut::<c_void>()
+            ];
+        }
+    }
 }
 
 /// 取り込みなど長い処理の間、ウィンドウが隠れても WebView を止めさせない（macOS）。
@@ -6553,6 +6698,10 @@ pub fn run() {
             #[cfg(target_os = "ios")]
             core_host::credential_prompt,
             #[cfg(target_os = "ios")]
+            ios_storage::ios_choose_storage_folder,
+            #[cfg(target_os = "ios")]
+            ios_storage::ios_storage_folder_error,
+            #[cfg(target_os = "ios")]
             core_host::credential_list,
             #[cfg(target_os = "ios")]
             core_host::credential_delete,
@@ -6729,6 +6878,9 @@ pub fn run() {
         .manage(ScanCancelState::default())
         .manage(PlaceState::default())
         .setup(|app| {
+            // iPad: 覚えた保存先フォルダを開き直す。ファイルを読む前に済ませる
+            #[cfg(target_os = "ios")]
+            ios_storage::restore();
             #[cfg(target_os = "ios")]
             if let Some(host) = sandbox {
                 app.manage(host);

@@ -254,6 +254,12 @@ pub fn restore_at_startup(app: &tauri::AppHandle) {
     }
 }
 
+/// 今の倍率（印刷の間だけ 1.0 にして、終わったら戻すときに読む）
+#[cfg(target_os = "macos")]
+pub fn current_level(app: &tauri::AppHandle) -> f64 {
+    app.state::<ZoomState>().lock().level
+}
+
 /// `app_ready` から呼ぶ。ページの読み直しで倍率が戻る WebView があっても揃える。
 pub fn reapply(app: &tauri::AppHandle) {
     let level = app.state::<ZoomState>().lock().level;

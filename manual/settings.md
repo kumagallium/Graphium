@@ -1,6 +1,6 @@
 # Settings
 
-Every preference in Graphium lives in one modal: click the gear icon (**Settings**) in the icon row at the bottom of the sidebar. The modal has seven tabs — **Display & Language**, **Storage**, **Sharing**, **AI**, **Grounding data**, **Usage**, and **About** — arranged in setup order, so a first-time setup reads top to bottom and left to right. This page is a map of every tab; the deep-dive pages linked from each section explain the workflows in full.
+Every preference in Graphium lives in one modal: click the gear icon (**Settings**) in the icon row at the bottom of the sidebar. The modal has eight tabs — **Display & Language**, **Storage**, **Sharing**, **AI**, **Connections**, **Grounding data**, **Usage**, and **About** — arranged in setup order, so a first-time setup reads top to bottom and left to right. This page is a map of every tab; the deep-dive pages linked from each section explain the workflows in full.
 
 ![Settings modal open on the AI tab](/screenshots/settings-ai-tab.png)
 
@@ -73,7 +73,7 @@ Who you are to your teammates and where you share. Desktop only. Full details in
 
 ## AI
 
-Everything AI-related, ordered as a setup flow: a status banner first, then register models, then optional extras, then the settings you touch less often. Every top-level heading opens and closes when you press it, and a closed one shows its current settings on one line underneath. Only **Model assignment** and **Connect external tools (MCP)** start open (the browser remembers what you open or close). Full walkthrough in [AI setup](/ai-setup).
+Everything AI-related, ordered as a setup flow: a status banner first, then register models, then optional extras, then the settings you touch less often. Every top-level heading opens and closes when you press it, and a closed one shows its current settings on one line underneath. Only **Model assignment** starts open (the browser remembers what you open or close). Full walkthrough in [AI setup](/ai-setup).
 
 | Group | What it does |
 |---|---|
@@ -89,8 +89,6 @@ Everything AI-related, ordered as a setup flow: a status banner first, then regi
 | **Knowledge** | Settings for ingest and upkeep: |
 | &nbsp;&nbsp;**Write a summary page per source** <Badge type="tip" text="Added in v0.89.14 (2026-10-20)" /> | Off by default for everyone. When on, ingesting a PDF or URL also writes one [Summary](/knowledge-layer) page for that document — one extra AI call per source. Summaries follow the same rules as Topics (every sentence cites its source) and can be source-checked; re-ingesting the same document rewrites its existing Summary. Notes and Word files never get one. |
 | &nbsp;&nbsp;**Use AI analysis in automatic checks** <Badge type="tip" text="Added in v0.79.0 (2026-09-18)" /> | Switches the checks that run on their own (right after ingest, and every 24h at startup) from a mechanical-only Quick check to a Full (AI analysis) check — off by default, so the AI is only called automatically once you turn this on. Turning it on doesn't make the automatic checks fix anything — fixes happen only when you press **Tidy up for me** or pick them yourself. See [Log and Upkeep](/knowledge-layer#log-and-upkeep). |
-| **Connect external tools (MCP)** | A group, open from the start, holding **MCP Servers** <Badge type="tip" text="Added in v0.13.6 (2026-06-04)" /> — connect external tool servers directly: pick a checked tool (such as Tavily) or search the official MCP Registry and paste a key, or use **Advanced setup** to **Paste JSON** from a server's README, configure one by hand with **Manual**, or pull candidates **From registry** ([details](/ai-setup#mcp-servers)). The collapsed line shows how many servers you have. |
-| **Use your notes from other AI assistants** | A group, collapsed by default, between the MCP group and Prototype features. Desktop app only. It registers Graphium with Claude Desktop, Claude Code or Codex in one step (**Register**, later **Register again**), so you can ask them to search your notes or save to them. See [From the desktop app](/mcp-server#register-from-the-app). |
 | **Prototype features** <Badge type="tip" text="Added in v0.92.0 (2026-10-20)" /> | A collapsed group at the very bottom. When any of them is on, the collapsed line names it (for example **On: world grounding, claims, insights**). It holds: |
 | &nbsp;&nbsp;**Use world grounding** <Badge type="tip" text="Added in v0.75.0 (2026-09-16)" /> | Master switch for world grounding — off the first time you use Graphium, on if you've used it before. Turning it off hides grounding buttons and columns everywhere; results already saved on notes are kept. |
 | &nbsp;&nbsp;**World grounding** | Turn on **Auto-ground new knowledge** (grounding itself always runs on the **Light work model**, with no separate selector); see [World grounding](/ai-grounding). |
@@ -107,6 +105,17 @@ In the browser version, where there is no backend, this tab shows an upgrade not
 ::: tip
 Adding a web-search MCP server (e.g. Tavily) lets External grounding search the live web with any model — see [AI chat and Ask](/ai-chat-and-ask).
 :::
+
+## Connections {#connections}
+
+Where Graphium meets tools and assistants outside it. Both groups work without any AI model registered: a [custom block](/notes-and-editor#tool-panels) can call a connected tool on its own, and assistants outside Graphium use their own models. The tab is always shown; it only asks you to start the backend when Graphium cannot reach it.
+
+![Settings modal open on the Connections tab: the Connect external tools (MCP) group is open with an Add MCP server button, and Use your notes from other AI assistants is collapsed below it](/screenshots/settings-connections-tab.png)
+
+| Group | What it does |
+|---|---|
+| **Connect external tools (MCP)** | A group, open from the start, holding **MCP Servers** <Badge type="tip" text="Added in v0.13.6 (2026-06-04)" /> — connect external tool servers directly: pick a checked tool (such as Tavily) or search the official MCP Registry and paste a key, or use **Advanced setup** to **Paste JSON** from a server's README, configure one by hand with **Manual**, or pull candidates **From registry** ([details](/ai-setup#mcp-servers)). The collapsed line shows how many servers you have. |
+| **Use your notes from other AI assistants** | A group, collapsed by default, below the MCP group. Desktop app only. It registers Graphium with Claude Desktop, Claude Code or Codex in one step (**Register**, later **Register again**), so you can ask them to search your notes or save to them. See [From the desktop app](/mcp-server#register-from-the-app). |
 
 ## Grounding data
 

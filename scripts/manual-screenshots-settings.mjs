@@ -140,6 +140,8 @@ const SHOTS = [
       await page.waitForTimeout(600);
     },
   },
+  // Connections タブ（MCP と、外の AI からノートを使う）。モデルが無くても出る
+  { tab: "Connections", name: "settings-connections-tab", viewport: { width: 1280, height: 800 } },
   // Grounding data タブ（世界照合が ON のときだけ出る）
   { tab: "Grounding data", name: "grounding-data-tab", viewport: { width: 1280, height: 800 } },
   // AI タブの一番下にある「Prototype features」を開いた状態（スイッチ一覧）。

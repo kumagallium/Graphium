@@ -37,7 +37,7 @@ A new note starts as "New note". If you would rather name it once it is written,
 
 ![The left nav shown five times: once per tab on the Mine side, and once on the Shared side. The top is the same throughout: Search with ⌘K, + Note, and Bring in with a phone icon and 3. Under it is the Mine / Shared switch, then the tabs. On Mine, Notes lists All Notes and Memos, then a thin line, Steps and Templates, then Labels (collapsed), then the Folders heading with its folders. Knowledge lists Topics, Q&A, Claims and Insights (both with a Prototype badge) and Summaries, then Log and Upkeep. Materials lists Images, Documents, Data, Videos, Audio, URLs and AI conversations. Chat lists + New chat, then conversations grouped by Today, Yesterday, Previous 7 days and Older. On Shared, the same four tabs stay (Notes, Knowledge, Materials and Chat), and Notes lists Notes (selected) and Proposals, then a thin line, Steps, Templates and Labels, all with counts, then a Shared folder section with All shared folders, Whole lab and Bread team, each with its own folders indented under it. Skill and Global Graph stay at the bottom, with a row of five icons under them: Settings (gear, with a green dot when AI is connected), Trash & Archive, Ask how to (question mark), Send feedback (speech bubble), and Release Notes.](/screenshots/sidebar-tabs.png)
 
-You can change the sidebar's width by dragging its right edge (220–480px). Widen it to read long titles or deep folders. Double-click the right edge to go back to the default width. The width you choose is remembered. In a narrow window, the sidebar narrows on its own to leave room for the note and the right panel.
+<Badge type="tip" text="Added in v0.222.0 (2026-12-18)" /> You can change the sidebar's width by dragging its right edge (220–480px). Widen it to read long titles or deep folders. Double-click the right edge to go back to the default width. The width you choose is remembered. In a narrow window, the sidebar narrows on its own to leave room for the note and the right panel.
 
 **All Notes** shows every note as a table with a search box ("Search...") and a live count ("12 / 40 notes"). The box matches titles, text read from images, and the note body itself <Badge type="tip" text="Added in v0.39.0 (2026-08-17)" /> — a body-only match is marked with an **in body** badge, and hovering it shows the passage that matched. To get back to what you worked on lately, press **Search** (`⌘K`) and leave the box empty: the most recently updated notes and Knowledge are listed there as **Recent notes** and **Recent Knowledge**.
 
@@ -243,7 +243,7 @@ A formula shows the reader what you did. **Calculation** (`/calculation`) actual
 
 A block normally shows its results as a table. **Edit** opens the formulas, and **Close** goes back to the table. A block you have just added starts with the formulas open.
 
-In the formulas, write one expression per line on the left. Results appear in the column on the right and update as you type — a weighing for 5 g of BaTiO₃ reads like this:
+In the formulas, write one expression per line. A long formula wraps at the width of the box, with the rest of it indented a little. The answer appears at the right end of the line you are writing and the line under the pointer, and updates as you type; the table below shows the values of every line at once. For a weighing for 5 g of BaTiO₃, the answers of the lines are:
 
 | Line | Result |
 |---|---|
@@ -258,11 +258,12 @@ What the block understands:
 - **Variables.** `target = 5 g` names a value that later lines can use. The names are yours; nothing is predefined.
 - **Units.** Values carry their units through the arithmetic, so `5 g / 233.19 g/mol` gives you an amount of substance rather than a naked number — shown with whichever prefix reads best (`21.442 mmol`, not `0.021441743 mol`). Convert explicitly with `to`: `mol * BaCO3 to g`, `1 atm to kPa`.
 - **Comments.** Blank lines pass through, and a line starting with `#` or `//` is a note to yourself.
-- **Click a result to copy it.** The line says **Click to copy**, then **Copied**.
-- **How results are shown.** Results are shown to about 5 significant digits. A result with many values, like a table column, is shown as its first two values and its last value: `[16.03, 15.693, …, 10.022]`. Hover over it to see how many values there are. When the values share a unit, the unit is written once at the end. A value too long for the column ends in **…**. Clicking always copies every value with every digit
-- **Matching lines.** Hover over a formula or a result and that line is tinted on both sides
+- **Click an answer to copy it.** The line says **Click to copy**, then **Copied**.
+- **How results are shown.** Results are shown to about 5 significant digits. A result with many values, like a table column, is shown as its first two values and its last value: `[16.03, 15.693, …, 10.022]`. Hover over it to see how many values there are. When the values share a unit, the unit is written once at the end. A value too long for the width of the box ends in **…**. Clicking always copies every value with every digit
+- **Where the answer goes.** The answer sits at the right end of the line. When the formula is too long for it to fit, it goes at the right just below that line. A line showing its answer is tinted
+- **What is always shown.** A warning mark (such as a value read outside the fitted range) and the **⇥** of a line that writes back to a table are shown even when you are not on that line
 
-A line that doesn't parse is marked **?**, and the lines around it keep evaluating.
+A line that doesn't parse always shows **?** with the reason, and the lines around it keep evaluating.
 
 #### The table of results <Badge type="tip" text="Added in v0.221.8 (2026-12-17)" /> {#calculation-table}
 
@@ -322,7 +323,7 @@ Values that appear in the provenance can also be found across notes. Through the
 
 The note stores both the expressions and the values they produced. That matters for a lab record: the numbers you worked with stay readable years later, even if the maths library underneath changes.
 
-![A calculation block opened with Edit: expressions on the left, live results on the right, and the same results as names and values below](/screenshots/calc-block.png)
+![A calculation block opened with Edit: the formulas use the full width, the line with the caret shows its answer at its right end, and the results of every line are listed below as names and values](/screenshots/calc-block.png)
 
 A result can also become a column of a data table — see [adding a computed column](#adding-a-computed-column).
 
@@ -515,7 +516,7 @@ Under **HTML used before** when you place a block, the latest version of each na
 
 ### Calling a tool from a note {#calling-a-tool-from-a-note}
 
-Type `/`, choose **Custom block**, and press the **A connected tool** tile, then pick a **Server** (one registered in Settings → **AI** → **Connect external tools (MCP)** and turned on) and a **Tool**; only tools that have a panel are listed. The fields come from what the tool says it takes: text, choices, numbers, a check box, or a list with one value per line. Anything else is written as JSON. A text field grows as you type, so a long value such as sheet music (ABC notation) fits: Enter adds a line, and `⌘Enter` (`Ctrl+Enter` on Windows) draws. Fields that take a short value (choices, links, dates) stay one line.
+Type `/`, choose **Custom block**, and press the **A connected tool** tile, then pick a **Server** (one registered in Settings → **Connections** → **Connect external tools (MCP)** and turned on) and a **Tool**; only tools that have a panel are listed. The fields come from what the tool says it takes: text, choices, numbers, a check box, or a list with one value per line. Anything else is written as JSON. A text field grows as you type, so a long value such as sheet music (ABC notation) fits: Enter adds a line, and `⌘Enter` (`Ctrl+Enter` on Windows) draws. Fields that take a short value (choices, links, dates) stay one line.
 
 To change how tall a panel is, drag the thin bar under it (or focus it and press the up and down keys). The height is kept in the note, and double-clicking the bar hands the height back to the panel.
 
