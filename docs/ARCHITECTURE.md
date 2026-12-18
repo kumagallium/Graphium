@@ -6576,7 +6576,9 @@ The page never holds an API key:
 - A remote MCP server is registered the same way, also when it needs no key.
   Servers that start a local program are not offered.
 - A model server that needs no key, such as Ollama on the local network, cannot
-  be used yet.
+  be used yet, so the iPad build does not offer local model servers. ChatGPT
+  plan and GitHub Copilot sign-in are not offered either: their routes
+  (`models-subscriptions`) are not in the core.
 
 Public web pages, images and PDFs use a separate path: GET only, no key, and
 loopback, private and link-local addresses are refused at the moment of
