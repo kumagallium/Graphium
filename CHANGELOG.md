@@ -1,5 +1,17 @@
 # Changelog
 
+## [v0.222.0](https://github.com/kumagallium/Graphium/compare/v0.221.11...v0.222.0) - 2026-12-18
+
+- [feat] Let MCP app panels open full screen and save files by @kumagallium in https://github.com/kumagallium/Graphium/pull/2381
+- [docs] Add the v0.221.11 badge to finding MCP servers without their name by @kumagallium in https://github.com/kumagallium/Graphium/pull/2385
+- [chore] Use vite 6 under vitepress for the manual's dev server by @kumagallium in https://github.com/kumagallium/Graphium/pull/2376
+- [feat] Show what a calc block reads and passes on, under the block by @kumagallium in https://github.com/kumagallium/Graphium/pull/2387
+- [fix] Send iPad knowledge requests to the in-process core by @kumagallium in https://github.com/kumagallium/Graphium/pull/2388
+- feat: tell when a tool figure's table changed after drawing by @kumagallium in https://github.com/kumagallium/Graphium/pull/2389
+- [docs] Manual: retake the figures that show a calculation block by @kumagallium in https://github.com/kumagallium/Graphium/pull/2372
+- [feat] Follow table -> calculation -> table -> chart in the provenance by @kumagallium in https://github.com/kumagallium/Graphium/pull/2392
+- feat: let the left sidebar be resized by dragging its right edge by @kumagallium in https://github.com/kumagallium/Graphium/pull/2390
+
 ## [v0.221.11](https://github.com/kumagallium/Graphium/compare/v0.221.10...v0.221.11) - 2026-12-18
 
 - [chore] Let the Rust shell compile for iPad by @kumagallium in https://github.com/kumagallium/Graphium/pull/2371
