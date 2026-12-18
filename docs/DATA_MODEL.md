@@ -1125,8 +1125,10 @@ or a value a chart reads. The write-back table and the chart `wasDerivedFrom`
 those values. Nothing is stored for this: it is projected from the block's
 `source`, `results`, `targets` and the charts' `config` each time the graph is
 generated, so notes need no migration. `isSystemActivity` is true for it, as
-for the transcription Activity, so it is not counted as a step. Details in
-ARCHITECTURE.md §3.2, "`calc` projection".
+for the transcription Activity, so it is not counted as a step. The same set
+of values is mirrored into the note index as `NoteIndexEntry.calcValues`
+(§5, v42), with the same Entity ids. Details in ARCHITECTURE.md §3.2,
+"`calc` projection".
 
 ### 2.4 Document provenance (edit log)
 
@@ -4574,12 +4576,31 @@ type NoteIndexEntry = {
   //   Read through the annotation sanitizers, capped at 100,000 characters.
   //   Absent → undefined. v41. Legacy notes keep `annotationText: undefined`.
   annotationText?: string;
+
+  // Values computed in the note's calc blocks that leave their block — the
+  //   same set that becomes `calcvalue_…` Entities in the PROV graph (§2.3,
+  //   "Calculation blocks"): a block's results, values a later calc block
+  //   borrows, values written back to a table, values a chart reads.
+  //   Intermediate values and function definitions are not listed. `name` is
+  //   the variable, `label` the line's trailing comment (omitted when there is
+  //   none), `entityId` the Entity id (`calcValueId`). Collected in
+  //   `buildIndexEntry` through `calcIndexValuesOf`
+  //   (`src/blocks/calc/provenance.ts`), which shares `calcOutflowOf` with the
+  //   generator so the two never disagree. Read by `find_notes_using` /
+  //   `list_entities` as the kind `calculated`. Absent when the note has no
+  //   calc block with a value to export. v42.
+  calcValues?: {
+    blockId: string;
+    name: string;
+    label?: string;
+    entityId: string;
+  }[];
 };
 ```
 
 ### 5.1 `INDEX_SCHEMA_VERSION`
 
-Defined in `src/features/navigation/index-file.ts`. Currently **39**.
+Defined in `src/features/navigation/index-file.ts`. Currently **42**.
 Bumping rules:
 
 | Version | Change |
@@ -4621,6 +4642,7 @@ Bumping rules:
 | **39** | Added `sharedEntryId` on `NoteIndexEntry`, mirrored from `GraphiumDocument.sharedRef.id` while a note or knowledge page is shared to a shared folder (not for a note shared as a proposal). Feeds the shared mark in the note and knowledge lists and the shared count on sidebar folders. Note JSON is not rewritten; a v38 index is rebuilt on launch and picks the field up. |
 | **40** | Added `editedAt` on `NoteIndexEntry` — for each local calendar day a person changed the note, the last save time that day, oldest first. Collected in `buildIndexEntry` from `documentProvenance`: only revisions whose activity is a human one (`isHumanActivityType`) count, so AI additions, default syncs and source-date changes do not add a day. Day boundaries follow the time zone of the device that built the entry. Knowledge pages (`source: "ai"`) and notes with no human revision do not carry it. Home uses it to show an Updated row on each day a person changed the note's content, instead of only on `modifiedAt`'s day; when a note carries `editedAt`, Home does not add `modifiedAt`'s day (it also moves on saves that are not human revisions, such as a source-date change from MCP, and a row from it would vanish on the next edit), and falls back to `modifiedAt` only when `editedAt` is absent. A title-only rename or a folder move records no revision, so it adds no day. Days follow the time zone of the device that built the entry; a device in another time zone reads the same instants, so a day can split or merge there. Note JSON is not rewritten; a v39 index is rebuilt on launch and picks the field up. |
 | **41** | Added `annotationText` on `NoteIndexEntry` — the newline-joined text of the text annotations on the note's images (`page.imageAnnotations`) and charts (`config.annotations` of `chart` blocks), collected in `buildIndexEntry` (`collectAnnotationText`, through the same sanitizers the readers use) and included in the note list's search, the same way `ocrText` is. A row found only through an annotation shows a small "annotation" badge. Not shown as body text and not in copies, exports or AI input. Note JSON is not rewritten; a v40 index is rebuilt on launch and picks the field up. |
+| **42** | Added `calcValues` on `NoteIndexEntry` — the values computed in calc blocks that leave their block (results, values borrowed by a later calc block, values written back to a table, values a chart reads), each with its variable name, the line's trailing comment and the `calcvalue_…` Entity id the PROV export uses. Collected in `buildIndexEntry` (`calcIndexValuesOf`). `find_notes_using` and `list_entities` (MCP and chat) read them as the kind `calculated`, matching the variable name or the comment. Note JSON is not rewritten; a v41 index is rebuilt on launch and picks the field up. |
 
 `INDEX_SCHEMA_VERSION` does NOT bump for the retirement of `summary`
 generation (PR3, 2026-09). Unlike the meta-atom withdrawal at v19, this
