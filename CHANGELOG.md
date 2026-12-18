@@ -1,5 +1,14 @@
 # Changelog
 
+## [v0.222.5](https://github.com/kumagallium/Graphium/compare/v0.222.4...v0.222.5) - 2026-12-18
+
+- [feat] Pick shared, blob, inbox and import folders on iPad by @kumagallium in https://github.com/kumagallium/Graphium/pull/2401
+- [feat] Prepare the iPad release build (iPad only, icon, Info.plist keys) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2399
+- [docs] Add release badges for v0.222.0 and v0.222.3 features by @kumagallium in https://github.com/kumagallium/Graphium/pull/2408
+- [fix] Stop the chat from promising work it cannot do by @kumagallium in https://github.com/kumagallium/Graphium/pull/2409
+- [docs] Add the v0.222.4 badge to tables splitting between rows in print by @kumagallium in https://github.com/kumagallium/Graphium/pull/2410
+- [fix] Drop the editor's trailing click area from the print tree by @kumagallium in https://github.com/kumagallium/Graphium/pull/2411
+
 ## [v0.222.4](https://github.com/kumagallium/Graphium/compare/v0.222.3...v0.222.4) - 2026-12-18
 
 - [feat] Choose the iPad save folder from the Files picker by @kumagallium in https://github.com/kumagallium/Graphium/pull/2391
