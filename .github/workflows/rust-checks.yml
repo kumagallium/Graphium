@@ -131,9 +131,11 @@ jobs:
 
       # iPad 版（準備中・未配布）の分岐が、デスクトップ版の変更で壊れないようにする。
       # コンパイルできるかだけを見る（使わないコードの警告では落とさない）
+      # 同梱する Python の置き場所（中身は scripts/fetch-pyodide.mjs が iPad 用のビルドの前に置く）。
+      # 無いとビルドの準備で止まるので、空で作る。コンパイルの確認に中身は要らない
       - name: check (iOS)
         if: runner.os == 'macOS'
-        run: cargo check --manifest-path src-tauri/Cargo.toml --target aarch64-apple-ios --locked
+        run: mkdir -p src-tauri/pyodide && cargo check --manifest-path src-tauri/Cargo.toml --target aarch64-apple-ios --locked
 
       # 枠（MCP アプリのパネル・HTML の画面）から Tauri の IPC に命令が届かないことを、実物の
       # WebView（Windows は WebView2、macOS は WKWebView）で確かめる。WebView2 は初期化スクリプトを

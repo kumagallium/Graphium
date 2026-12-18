@@ -313,6 +313,8 @@ When you export a note as **Provenance (PROV-JSON-LD)**, its Calculation blocks 
 
 Calculations are not counted as steps and do not appear in the step graph or in print, so the flow of the procedure stays easy to read.
 
+Values that appear in the provenance can also be found across notes. Through the [MCP server](/mcp-server), ask an AI "which of my notes computed ZT?" and `find_notes_using` finds them by the variable name or by the heading after the expression.
+
 The note stores both the expressions and the values they produced. That matters for a lab record: the numbers you worked with stay readable years later, even if the maths library underneath changes.
 
 ![A calculation block opened with Edit: expressions on the left, live results on the right, and the same results as names and values below](/screenshots/calc-block.png)

@@ -34,7 +34,7 @@ beforeEach(() => {
     csp: { connectDomains: ["https://esm.sh"], resourceDomains: ["https://cdn.example.org"] },
   }));
   setInProcessBackend(() => new Response(null, { status: 404 }));
-  setFrameTicketIssuer({ surfaces: new Set(["html", "mcp"]), issue });
+  setFrameTicketIssuer({ surfaces: new Set(["html", "mcp"]), issue, issuePython: vi.fn() });
 });
 afterEach(() => {
   cleanup();

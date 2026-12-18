@@ -15,7 +15,7 @@ import { buildDocumentProvenanceBundle, type DocumentProvenanceBundle } from "..
 import { t } from "../../i18n";
 import { extractTableCellText } from "../../lib/table-row-identity";
 import { blockToPlainText } from "./plain-text";
-import { calcProvenanceOf } from "../../blocks/calc/provenance";
+import { calcOutflowOf, calcProvenanceOf, calcValueId } from "../../blocks/calc/provenance";
 import { computeTableDisplayNames } from "../table-meta/auto-name";
 
 // ── PROV-JSON-LD の型定義（Phase 3: 埋め込み形式） ──
@@ -1666,61 +1666,19 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
         if (node && name) node.label = name;
         return id;
       };
-      // 外へ出た値（blockId → 変数名の集合）
-      const exported = new Map<string, Set<string>>();
-      const exportValue = (blockId: string, name: string) => {
-        let set = exported.get(blockId);
-        if (!set) exported.set(blockId, (set = new Set()));
-        set.add(name);
+      // 計算が読む・書き戻す表の Entity。手順のラベル（出力・材料など）が付いた表は行ごとの
+      // Entity に分かれるので、行の Entity すべてにつなぐ（合成の block_ に落とすと手順の来歴と
+      // 別の島になる）。行に分かれていない表は、上の 1 つの Entity
+      const tableEntities = (tableBlockId: string): string[] => {
+        if (!nodes.some((n) => n["@id"] === `activity_${tableBlockId}`)) {
+          const rows = ownEntityNodesForBlock(tableBlockId);
+          if (rows.length > 1) return rows.map((n) => n["@id"]);
+        }
+        return [tableEntity(tableBlockId)];
       };
-      const calcById = new Map(calcs.map((c) => [c.blockId, c]));
-      for (const c of calcs) {
-        for (const r of c.results) exportValue(c.blockId, r);
-        for (const b of c.borrowed) exportValue(b.blockId, b.name);
-      }
-      // 書き戻し（props.targets: 変数名 → { tableBlockId, column }）
-      const writebacks: { calcId: string; name: string; tableBlockId: string }[] = [];
-      for (const c of calcs) {
-        const raw = blockById.get(c.blockId)?.props?.targets;
-        let targets: unknown = null;
-        try { targets = raw ? JSON.parse(String(raw)) : null; } catch { targets = null; }
-        if (!targets || typeof targets !== "object" || Array.isArray(targets)) continue;
-        for (const [name, target] of Object.entries(targets as Record<string, any>)) {
-          if (!c.values.has(name) || typeof target?.tableBlockId !== "string" || !blockById.has(target.tableBlockId)) continue;
-          exportValue(c.blockId, name);
-          writebacks.push({ calcId: c.blockId, name, tableBlockId: target.tableBlockId });
-        }
-      }
-      // チャートが読んだ値（系列の元が計算ブロック。列は変数名で覚えている）
-      const chartReads: { calcId: string; name: string; chartId: string; title: string }[] = [];
-      for (const block of flatBlocks) {
-        if (block.type !== "chart") continue;
-        let config: any = null;
-        try { config = JSON.parse(String(block.props?.config ?? "")); } catch { config = null; }
-        const series: { sourceBlockId: string; columns: string[] }[] = [];
-        if (Array.isArray(config?.series)) {
-          for (const s of config.series) {
-            if (typeof s?.sourceBlockId === "string") series.push({ sourceBlockId: s.sourceBlockId, columns: [s.xColumn, s.yColumn] });
-          }
-        } else if (typeof block.props?.sourceBlockId === "string" && block.props.sourceBlockId) {
-          // 旧形式（チャート全体で 1 つの参照: sourceBlockId + xColumn + yColumns）
-          const ys = Array.isArray(config?.yColumns) ? config.yColumns : [];
-          series.push({ sourceBlockId: block.props.sourceBlockId, columns: [config?.xColumn, ...ys] });
-        }
-        const title = typeof config?.caption === "string" ? config.caption.trim() : "";
-        for (const s of series) {
-          const calc = calcById.get(s.sourceBlockId);
-          if (!calc) continue;
-          for (const col of s.columns) {
-            if (typeof col !== "string" || !calc.values.has(col)) continue;
-            if (chartReads.some((r) => r.calcId === calc.blockId && r.name === col && r.chartId === block.id)) continue;
-            exportValue(calc.blockId, col);
-            chartReads.push({ calcId: calc.blockId, name: col, chartId: block.id, title });
-          }
-        }
-      }
-
-      const valueId = (blockId: string, name: string) => `calcvalue_${blockId}_${encodeURIComponent(name)}`;
+      // 外へ出た値・書き戻し・チャートが読んだ値（索引と同じ判定を共有する）
+      const { exported, writebacks, chartReads } = calcOutflowOf(blocks, calcs);
+      const valueId = calcValueId;
       for (const c of calcs) {
         const actId = `calc_${c.blockId}`;
         nodes.push({
@@ -1734,7 +1692,7 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
         for (const table of c.tablesRead) {
           const tableBlockId = tableIdByName.get(table);
           if (!tableBlockId) continue;
-          addRelationUnique({ "@type": "prov:used", from: actId, to: tableEntity(tableBlockId) });
+          for (const to of tableEntities(tableBlockId)) addRelationUnique({ "@type": "prov:used", from: actId, to });
         }
         for (const b of c.borrowed) {
           addRelationUnique({ "@type": "prov:used", from: actId, to: valueId(b.blockId, b.name) });
@@ -1755,7 +1713,9 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
         }
       }
       for (const w of writebacks) {
-        addRelationUnique({ "@type": "prov:wasDerivedFrom", from: tableEntity(w.tableBlockId), to: valueId(w.calcId, w.name) });
+        for (const from of tableEntities(w.tableBlockId)) {
+          addRelationUnique({ "@type": "prov:wasDerivedFrom", from, to: valueId(w.calcId, w.name) });
+        }
       }
       for (const r of chartReads) {
         const chartEntityId = ensureBlockEntity(r.chartId);

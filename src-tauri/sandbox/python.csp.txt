@@ -1,0 +1,1 @@
+sandbox allow-scripts; default-src 'none'; script-src 'unsafe-eval' 'wasm-unsafe-eval' blob: __GRAPHIUM_RT__ 'nonce-__GRAPHIUM_NONCE__'; connect-src __GRAPHIUM_RT__; worker-src blob:; img-src data: blob:; style-src 'unsafe-inline'; frame-src 'none'; form-action 'none'; webrtc 'block'; base-uri 'none'; frame-ancestors tauri://localhost

@@ -45,6 +45,12 @@ describe("iPad 向けに書き出した型", () => {
     await expect(csp).toMatchFileSnapshot(out("panel.csp.txt"));
   });
 
+  it("Python のページと CSP", async () => {
+    const slots = { rt: "__GRAPHIUM_RT__", nonce: "__GRAPHIUM_NONCE__" };
+    await expect(buildPythonPage({ ...slots, proof: "__GRAPHIUM_PROOF__" })).toMatchFileSnapshot(out("python.html"));
+    await expect(buildPythonCsp({ ...slots, ancestors: opaque.ancestors })).toMatchFileSnapshot(out("python.csp.txt"));
+  });
+
   it("差し込んだあとの見本（Rust のテストが同じ結果になるかを見る）", async () => {
     const cases = [
       { connect: [], resource: [] },
@@ -60,6 +66,8 @@ describe("隔離ページ", () => {
   it("proof は渡したときだけ ready に付く", () => {
     expect(buildSandboxPage()).not.toContain("proof:");
     expect(buildSandboxPage("P")).toContain('token: token, proof: "P" }');
+    expect(buildPythonPage({ rt: "r", nonce: "N" })).not.toContain("proof:");
+    expect(buildPythonPage({ rt: "r", nonce: "N", proof: "P" })).toContain('token: token, proof: "P" }');
   });
 
   it("Python のページは nonce と実行環境の URL を差し込み、< を文字列の中でエスケープする", () => {

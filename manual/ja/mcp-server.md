@@ -673,6 +673,8 @@ Graphium は、ノートの上にナレッジ層を組み立てます。
 
 ここが、ラベルを付けることの見返りです。いくつかのノートに同じ装置の名前が付くと、「この装置を使った実験はどれだったか」を、そのまま尋ねられるようになります。[ラベルと来歴](/ja/labels-and-provenance)も参照してください。
 
+この 2 つは、計算ブロックが来歴に出した値も、種別 `calculated` として読みます。「ZT を出したノートはどれ？」は、ラベルが無くても尋ねられます。[計算を来歴に残す](/ja/notes-and-editor#calculation-provenance)を見てください。
+
 ## Asterism とつなぐ <Badge type="tip" text="v0.95.0 で追加" /> {#asterism-とつなぐ}
 
 [Asterism](https://github.com/kumagallium/asterism)（知識グラフの製品）と組み合わせると、Graphium の知見（判断・規則・解釈・観察）とトピックが、Asterism の知識グラフになります。AI は、Asterism を検索して答えを作り、その答えと出典を Graphium に戻せます。

@@ -1,6 +1,6 @@
 {
   "build": {
-    "beforeBuildCommand": "pnpm build"
+    "beforeBuildCommand": "node scripts/fetch-pyodide.mjs && pnpm build"
   },
   "app": {
     "windows": [
@@ -13,6 +13,6 @@
   },
   "bundle": {
     "externalBin": [],
-    "resources": []
+    "resources": { "pyodide/": "pyodide/" }
   }
 }
