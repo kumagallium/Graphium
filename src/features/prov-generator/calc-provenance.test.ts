@@ -93,7 +93,7 @@ describe("計算ブロックの来歴", () => {
     expect(byId(doc, "calcvalue_c2_y")).toBeDefined();
   });
 
-  it("書き戻した値は Entity になり、書き戻し先の表はそこから派生する", () => {
+  it("書き戻した値は Entity になり、書き戻したあとの表の版がそこから派生する（元の表の改めた版）", () => {
     const targets = JSON.stringify({ w: { tableBlockId: "t2", column: "質量" } });
     const doc = generate([
       calc("c1", "w = 5 * 2\nz = w + 1", { targets }),
@@ -101,7 +101,48 @@ describe("計算ブロックの来歴", () => {
     ]);
     const rels = extractRelations(doc);
     expect(byId(doc, "calcvalue_c1_w")).toBeDefined();
-    expect(rels).toContainEqual(expect.objectContaining({ "@type": "prov:wasDerivedFrom", from: "block_t2", to: "calcvalue_c1_w" }));
+    expect(rels).toContainEqual(expect.objectContaining({ "@type": "prov:wasDerivedFrom", from: "calctable_t2", to: "calcvalue_c1_w" }));
+    expect(rels).toContainEqual(
+      expect.objectContaining({ "@type": "prov:wasDerivedFrom", from: "calctable_t2", to: "block_t2", linkType: "revision_of" }),
+    );
+    expect(byId(doc, "calctable_t2")["prov:wasRevisionOf"]).toEqual([{ "@id": "block_t2" }]);
+    // 元の表は値から派生しない（読んだ表と書いた表を分けるので、輪にならない）
+    expect(rels.some((r: any) => r.from === "block_t2" && r.to === "calcvalue_c1_w")).toBe(false);
+  });
+
+  it("表 → 計算 → 表 → チャート: 書き戻した表を描いたチャートは、書き戻したあとの版から派生する", () => {
+    const doc = generate(
+      [
+        table("t1", [["温度", "ZT"], ["300", ""], ["400", ""]]),
+        calc("c1", 'T = col("測定", "温度")\nZT = T / 1000', {
+          targets: JSON.stringify({ ZT: { tableBlockId: "t1", column: "ZT" } }),
+        }),
+        chart("ch1", { caption: "ZT の温度依存", series: [{ sourceBlockId: "t1", xColumn: "温度", yColumn: "ZT" }] }),
+      ],
+      { t1: "測定" },
+    );
+    const chain = extractRelations(doc).map((r: any) => `${r.from} ${r["@type"]} ${r.to}`);
+    expect(chain).toEqual(
+      expect.arrayContaining([
+        "calc_c1 prov:used block_t1",
+        "calcvalue_c1_ZT prov:wasGeneratedBy calc_c1",
+        "calctable_t1 prov:wasDerivedFrom calcvalue_c1_ZT",
+        "calctable_t1 prov:wasDerivedFrom block_t1",
+        "block_ch1 prov:wasDerivedFrom calctable_t1",
+      ]),
+    );
+    expect(byId(doc, "calctable_t1")["rdfs:label"]).toBe("測定 (after the calculation)");
+    expect(byId(doc, "block_ch1")["rdfs:label"]).toBe("ZT の温度依存");
+    // 印刷の図では、計算のためだけの流れ（書き戻したあとの版・それを描いたチャート）は消える
+    expect(withoutCalculations(doc)["@graph"]).toEqual([]);
+  });
+
+  it("書き戻していない表を描いたチャートは、これまでどおり来歴に出さない", () => {
+    const doc = generate([
+      table("t1", [["温度", "ZT"], ["300", "0.3"]]),
+      chart("ch1", { caption: "図", series: [{ sourceBlockId: "t1", xColumn: "温度", yColumn: "ZT" }] }),
+    ]);
+    expect(byId(doc, "block_ch1")).toBeUndefined();
   });
 
   it("チャートが読んだ値は Entity になり、チャートはそこから派生する（名前はチャートのキャプション）", () => {
@@ -193,7 +234,9 @@ describe("計算ブロックの来歴", () => {
       expect(rels).toContain("result_t1_A prov:wasGeneratedBy activity_h1");
       expect(rels).toContain("calc_c1 prov:used result_t1_A");
       expect(rels).toContain("calc_c1 prov:used result_t1_B");
-      expect(rels).toContain("result_t1_B prov:wasDerivedFrom calcvalue_c1_ZT");
+      expect(rels).toContain("calctable_t1 prov:wasDerivedFrom calcvalue_c1_ZT");
+      // 書き戻したあとの版は、手順が作った行（元の表）を改めたもの
+      expect(rels).toContain("calctable_t1 prov:wasDerivedFrom result_t1_B");
       // 合成の block_t1 には落ちない（落ちると手順と別の島になる）
       expect(byId(doc, "block_t1")).toBeUndefined();
     });
@@ -224,7 +267,7 @@ describe("計算ブロックの来歴", () => {
       );
       const flow = provDocToFlowGraph(doc);
       expect(flow.steps.map((s) => s.name)).toEqual(["測る"]);
-      expect(flow.entities.some((e) => e.id.startsWith("calcvalue_") || e.id.startsWith("calc_"))).toBe(false);
+      expect(flow.entities.some((e) => e.id.startsWith("calc"))).toBe(false);
       expect(flow.edges.some((e) => e.source.startsWith("calc") || e.target.startsWith("calc"))).toBe(false);
     });
   });

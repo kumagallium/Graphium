@@ -310,6 +310,7 @@ When you export a note as **Provenance (PROV-JSON-LD)**, its Calculation blocks 
 - Each Calculation block is one activity in the provenance, with its expressions attached
 - Only values that leave the block appear: the block's results, values a calculation below uses, values written back to a table, and values a chart draws. Intermediate values and functions do not
 - A value is named by the heading written after its expression (such as `# thermal conductivity`), and the saved result is attached
+- A table that a calculation writes back to appears twice: the table it read, and the table after the write-back, recorded as a new version of it. A chart that draws that table comes after the new version, so table → calculation → table → chart can be followed in one line
 
 The same flow is shown under each Calculation block, in two lines. **Reads** lists the tables it reads and the calculations above it takes values from. **Passes to** lists the tables it writes back to, the charts that draw its values, and the calculations below that use them. Click one to go to that block. A table whose name no longer matches shows **table not found**, so a broken link after renaming a table is easy to spot.
 
