@@ -72,7 +72,9 @@ import { restartSidecar, getSidecarState, getRecentSidecarLog } from "../../lib/
 import {
   getGraphiumRoot,
   setGraphiumRoot,
-  pickGraphiumRoot,
+  chooseGraphiumRoot,
+  getGraphiumRootRestoreError,
+  reloadsAfterRootChange,
   type GraphiumRootInfo,
 } from "../../lib/graphium-root";
 import { getEnabledLocales, LOCALE_DISPLAY_NAMES, useLocale } from "../../i18n";
@@ -840,6 +842,10 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
       setRootError(null);
       getGraphiumRoot()
         .then((info) => setGraphiumRootState(info))
+        .then(() => getGraphiumRootRestoreError())
+        .then((reason) => {
+          if (reason) setRootError(t("settings.saveDir.restoreFailed", { reason }));
+        })
         .catch((err) => {
           setGraphiumRootState(null);
           setRootError(err instanceof Error ? err.message : String(err));
@@ -954,10 +960,11 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     setRootBusy(true);
     setRootError(null);
     try {
-      const picked = await pickGraphiumRoot(graphiumRoot?.current);
-      if (!picked) return;
-      const info = await setGraphiumRoot(picked);
+      const info = await chooseGraphiumRoot(graphiumRoot?.current);
+      if (!info) return;
       setGraphiumRootState(info);
+      // iPad: 読み直して、新しい保存先のノートで開き直す
+      if (reloadsAfterRootChange()) window.location.reload();
     } catch (err) {
       setRootError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -971,6 +978,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     try {
       const info = await setGraphiumRoot(null);
       setGraphiumRootState(info);
+      if (reloadsAfterRootChange()) window.location.reload();
     } catch (err) {
       setRootError(err instanceof Error ? err.message : String(err));
     } finally {

@@ -6535,6 +6535,20 @@ connecting, on every redirect.
 A model call that was cut off while the app was hidden is sent again
 (`src/in-process/resend-after-sleep.ts`). MCP tool calls are never sent again.
 
+**Save folder.** On the desktop, the save folder (`graphium_root`) is any path,
+so pointing it at an iCloud Drive, Google Drive or NAS folder shares the notes
+with other computers. An iPad app cannot open a path outside its own container,
+and the Tauri dialog plugin cannot pick folders on iOS. So an iPad build shows
+the Files folder picker itself (`src-tauri/src/ios_storage.rs`), where iCloud
+Drive, Google Drive (once its app is installed) and SMB servers all appear. It
+keeps the security-scoped access open and stores a bookmark to the folder in the
+app's config folder, out of reach of the page. At every launch, before any file
+is read, the bookmark is resolved, access is opened again and `graphium_root` is
+rewritten to the folder's current path. If the folder cannot be opened, the app
+falls back to the folder inside its container and the storage settings say why.
+On iPad `set_graphium_root` only resets to that default; a path from the page is
+refused. After a change the page reloads.
+
 The knowledge intake queue lives in memory, and iPadOS may end an app in the
 background. So an iPad build keeps a short list of unfinished sources in
 `localStorage` (`src/features/wiki/ingest-pending.ts`): the source id, its

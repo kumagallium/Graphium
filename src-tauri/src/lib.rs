@@ -28,6 +28,9 @@ mod sandbox_host;
 mod export_folder;
 #[cfg(target_os = "ios")]
 mod ios_layout;
+// iPad の保存先フォルダ（「ファイル」の選択画面で選び、ブックマークで開き直す）
+#[cfg(target_os = "ios")]
+mod ios_storage;
 mod meeting_audio;
 mod meeting_transcribe;
 mod model_download;
@@ -1090,6 +1093,20 @@ fn get_graphium_root() -> Result<GraphiumRootInfo, String> {
 #[tauri::command]
 fn set_graphium_root(window: tauri::WebviewWindow, path: Option<String>) -> Result<GraphiumRootInfo, String> {
     require_main_window(&window)?;
+    // iPad はアプリの外のパスを書いても開けない。選ぶのは ios_choose_storage_folder だけで、ここは既定に戻すだけ
+    #[cfg(target_os = "ios")]
+    {
+        if path.as_deref().is_some_and(|p| !p.trim().is_empty()) {
+            return Err("On iPad, choose the folder with the folder picker.".into());
+        }
+        ios_storage::forget();
+    }
+    write_graphium_root(path)?;
+    get_graphium_root()
+}
+
+/// 保存先を設定ファイルに書く。`None` か空文字なら既定に戻す。無いフォルダは作る
+fn write_graphium_root(path: Option<String>) -> Result<(), String> {
     let mut config = read_app_config()?;
     match path {
         Some(p) if !p.trim().is_empty() => {
@@ -1105,7 +1122,7 @@ fn set_graphium_root(window: tauri::WebviewWindow, path: Option<String>) -> Resu
     write_app_config(&config)?;
     // 新しい保存先に旧形式（拡張子なし）メディアがあれば拡張子を付与する
     migrate_media_extensions();
-    get_graphium_root()
+    Ok(())
 }
 
 // --- 旧 Drive レイアウトの検知・移行（v0.4 で OAuth 撤去） ---
@@ -6553,6 +6570,10 @@ pub fn run() {
             #[cfg(target_os = "ios")]
             core_host::credential_prompt,
             #[cfg(target_os = "ios")]
+            ios_storage::ios_choose_storage_folder,
+            #[cfg(target_os = "ios")]
+            ios_storage::ios_storage_folder_error,
+            #[cfg(target_os = "ios")]
             core_host::credential_list,
             #[cfg(target_os = "ios")]
             core_host::credential_delete,
@@ -6729,6 +6750,9 @@ pub fn run() {
         .manage(ScanCancelState::default())
         .manage(PlaceState::default())
         .setup(|app| {
+            // iPad: 覚えた保存先フォルダを開き直す。ファイルを読む前に済ませる
+            #[cfg(target_os = "ios")]
+            ios_storage::restore();
             #[cfg(target_os = "ios")]
             if let Some(host) = sandbox {
                 app.manage(host);
