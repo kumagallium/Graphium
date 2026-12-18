@@ -626,6 +626,8 @@ A maintenance session looks different. Quit Graphium first, then:
 
 This is the payoff of labelling: once a handful of notes name the same instrument, "which of my experiments used this?" becomes a question you can just ask. See [Labels & provenance](/labels-and-provenance).
 
+The two tools also read the values your Calculation blocks put in the provenance, as the kind `calculated`. "Which notes computed ZT?" works without any labels. See [Keeping calculations in the provenance](/notes-and-editor#calculation-provenance).
+
 ## Connecting with Asterism <Badge type="tip" text="Added in v0.95.0" /> {#connecting-with-asterism}
 
 Combined with [Asterism](https://github.com/kumagallium/asterism) (a knowledge graph product), Graphium's claims (judgments, rules, interpretations, observations) and topics become an Asterism knowledge graph. An AI can search Asterism to build an answer, then send the answer and its sources back to Graphium.

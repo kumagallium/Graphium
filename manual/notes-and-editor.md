@@ -294,7 +294,7 @@ The chart remembers columns by variable name. You can reword a heading such as `
 
 You can split a long calculation into several Calculation blocks and put text and tables between them. A variable set in a block above can be used as it is in a block below. Change the value above, and the results below change at once.
 
-- The variables a block uses from above are listed at its top right, for example **From above: D Cp**. Click a name to go to the block that sets it
+- The variables a block uses from above are listed under it in **Reads**, with the name of the block that sets them (for example **Calculation Material values D, Cp**). Click one to go to that block
 - When the same name is set twice above, the nearer one is used
 - A variable set below cannot be used above
 - A name right after a number or after `to` is read as a unit. Even if you have a variable called `S`, the `S` in `812 S/cm` is still siemens
@@ -302,6 +302,20 @@ You can split a long calculation into several Calculation blocks and put text an
 To keep a block apart from the others, press **Edit** and turn off **Share variables with other calculations**. It is off in blocks made before this setting existed, and in blocks added by an AI suggestion or an Excel import. To share, turn it on in both the block above and the block below.
 
 A note that shares variables opens as read-only in versions of Graphium that do not have this setting.
+
+#### Keeping calculations in the provenance <Badge type="tip" text="Added in v0.221.11 (2026-12-18)" /> {#calculation-provenance}
+
+When you export a note as **Provenance (PROV-JSON-LD)**, its Calculation blocks are part of the provenance. Other tools and AI can follow which tables a calculation read, which values it took from other calculations, and which values went on to a chart or a table.
+
+- Each Calculation block is one activity in the provenance, with its expressions attached
+- Only values that leave the block appear: the block's results, values a calculation below uses, values written back to a table, and values a chart draws. Intermediate values and functions do not
+- A value is named by the heading written after its expression (such as `# thermal conductivity`), and the saved result is attached
+
+The same flow is shown under each Calculation block, in two lines. **Reads** lists the tables it reads and the calculations above it takes values from. **Passes to** lists the tables it writes back to, the charts that draw its values, and the calculations below that use them. Click one to go to that block. A table whose name no longer matches shows **table not found**, so a broken link after renaming a table is easy to spot.
+
+Calculations are not counted as steps and do not appear in the step graph or in print, so the flow of the procedure stays easy to read.
+
+Values that appear in the provenance can also be found across notes. Through the [MCP server](/mcp-server), ask an AI "which of my notes computed ZT?" and `find_notes_using` finds them by the variable name or by the heading after the expression.
 
 The note stores both the expressions and the values they produced. That matters for a lab record: the numbers you worked with stay readable years later, even if the maths library underneath changes.
 
@@ -520,6 +534,16 @@ If an AI model is set up (Settings → **AI**), **Ask AI** appears above the fie
 - **Fields it could not fill stay empty.** A required field left empty is named, and **Draw** stays off until you fill it in
 - After you draw, a line under the panel's header says which request and which model filled in the input. Drawing again without Ask AI (for example from the **Change input** icon) removes that line
 - Without an AI model, Ask AI does not appear and the block works as before
+
+#### When the table changes after you draw {#when-the-table-changes}
+
+When you fill a field with **From a table column** and draw, the block remembers which table and column each such field came from. The values themselves are copied into the block when you draw, so editing the table later does not change the figure by itself. Instead, the block tells you.
+
+- **A line above the panel says where the figure came from**, for example "raman_shift ← Table 1, column “Raman shift (cm-1)”; intensity ← Table 1, column “0 V”". If the server reports its version when Graphium connects, the line also names it, for example "with huitu-mcp 0.2.1"
+- **If the table changes after you draw**, a line says "The table changed after this was drawn" and names the fields. Press **Redraw with the table’s current values** to open the fields with the table's current values filled in. Nothing is sent until you press **Draw**, as usual
+- **If the table or the column is no longer in the note**, a line says so. The figure stays as it was drawn
+- A field you edit by hand after filling it from the table is not linked. Fields filled by **Ask AI** are not linked either
+- This works for a table or a data table in the same note. In a note shared with you by someone else, the comparison is not run
 
 ### Using the result in the note <Badge type="tip" text="Added in v0.201.0 (2026-12-07)" /> {#using-the-result}
 

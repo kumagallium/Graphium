@@ -14,7 +14,10 @@
       },
       "signupUrl": "https://app.tavily.com/home",
       "keyCheckUrl": "https://api.tavily.com/usage",
-      "approvalFreeTools": ["tavily-search", "tavily_search"],
+      "approvalFreeTools": [
+        "tavily-search",
+        "tavily_search"
+      ],
       "checkedAt": "2026-11-04",
       "text": {
         "en": {
@@ -27,5 +30,148 @@
         }
       }
     }
-  ]
+  ],
+  "purposes": [
+    {
+      "id": "web",
+      "picks": [
+        "ai.exa/exa",
+        "io.github.brave/brave-search-mcp-server"
+      ],
+      "terms": [
+        "web-search",
+        "crawl",
+        "scrape"
+      ],
+      "text": {
+        "en": {
+          "label": "Search the web"
+        },
+        "ja": {
+          "label": "Web を調べる"
+        }
+      }
+    },
+    {
+      "id": "papers",
+      "picks": [
+        "org.openalex/openalex",
+        "io.github.blazickjp/arxiv-mcp-server",
+        "io.github.54yyyu/zotero-mcp"
+      ],
+      "terms": [
+        "arxiv",
+        "scholar",
+        "openalex",
+        "crossref"
+      ],
+      "text": {
+        "en": {
+          "label": "Find papers"
+        },
+        "ja": {
+          "label": "論文を探す"
+        }
+      }
+    },
+    {
+      "id": "figures",
+      "picks": [
+        "io.github.antvis/mcp-server-chart",
+        "io.github.DayuanJiang/next-ai-drawio"
+      ],
+      "terms": [
+        "chart",
+        "plot",
+        "diagram",
+        "mermaid"
+      ],
+      "text": {
+        "en": {
+          "label": "Draw figures"
+        },
+        "ja": {
+          "label": "図を描く"
+        }
+      }
+    },
+    {
+      "id": "data",
+      "picks": [
+        "com.airtable/mcp"
+      ],
+      "terms": [
+        "spreadsheet",
+        "excel",
+        "sqlite",
+        "postgres"
+      ],
+      "text": {
+        "en": {
+          "label": "Tables and data"
+        },
+        "ja": {
+          "label": "表・データ"
+        }
+      }
+    },
+    {
+      "id": "docs",
+      "picks": [
+        "com.notion/mcp"
+      ],
+      "terms": [
+        "notion",
+        "google-drive",
+        "obsidian"
+      ],
+      "text": {
+        "en": {
+          "label": "Docs and notes"
+        },
+        "ja": {
+          "label": "文書・ノート"
+        }
+      }
+    },
+    {
+      "id": "schedule",
+      "picks": [
+        "io.github.taylorwilsdon/workspace-mcp"
+      ],
+      "terms": [
+        "google-calendar",
+        "outlook",
+        "slack"
+      ],
+      "text": {
+        "en": {
+          "label": "Calendar and chat"
+        },
+        "ja": {
+          "label": "予定・連絡"
+        }
+      }
+    },
+    {
+      "id": "code",
+      "picks": [
+        "io.github.github/github-mcp-server"
+      ],
+      "terms": [
+        "github",
+        "gitlab"
+      ],
+      "text": {
+        "en": {
+          "label": "Code"
+        },
+        "ja": {
+          "label": "コード"
+        }
+      }
+    }
+  ],
+  "$commentPurposes": "用途の入口（「図を描く」など）。公式 Registry には分類の欄が無い（2026-12-18 に server.json の定義と API で確かめた）ので、ここで決める。押すと picks（Graphium が公開元・リポジトリ・更新を見て選んだ公式 Registry の名前。つながるかは確かめていない）を上に、terms（名前に出やすい英語の語）で探した結果をその下に出す。公式 Registry は名前の部分一致・名前の順なので、ありふれた語では本命が埋もれる（2026-12-18 に chart で先頭 100 件に antvis が入らなかった）。picks はそのために置く。分野の名前を本体に入れない方針なので、picks は分野を問わず使えるものに限る（材料・医学などに特化したものは入れない）。見直したら purposesCheckedAt を更新する",
+  "purposesCheckedAt": "2026-12-18"
 }

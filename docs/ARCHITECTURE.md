@@ -613,6 +613,9 @@ talks to LLM and embedding backends.
   saved in the chart: it draws what the calc block has just evaluated, and where
   calc blocks are not evaluated it says so. A build that does not know this
   source shows it as missing and keeps the settings.
+- A calc block is one Activity in the note's provenance (`graphium:Calculation`),
+  with the tables it reads as inputs and only the values that leave the block
+  as Entities; see §3.2, "`calc` projection".
 - Formulas come from shared notes, imports and the chat's AI, and the mathjs
   instance is shared by every calc block in the app, so two guards sit on
   top of mathjs's own (`import` disabled, unsafe properties refused). The
@@ -2402,6 +2405,72 @@ props and `transcript.json` is not read, so the generator stays synchronous
 and pure; a `ready` block (empty `fileId`) projects nothing.
 This Activity is not a step the user wrote, so the Step panel and the note's provenance summary leave it out (the PROV export and the global graph keep it). The same goes for what derives from the block — summary items and paragraphs added from it, and anything derived from those: the Step panel's flow does not draw those derivation edges.
 
+#### `calc` projection
+
+Each `calc` block with a non-empty `source` projects as one Activity
+`calc_<blockId>` (`prov:type: graphium:Calculation`, labelled with the block's
+`name` or "Calculation", `graphium:expression` = the whole `source`). One block
+is one Activity: single lines and function definitions are not nodes of their
+own, since a step's provenance becomes unreadable at that grain. The generator
+reads the formulas without evaluating them (`src/blocks/calc/provenance.ts`),
+so it stays synchronous and pure:
+
+- **Used.** Each table the formulas read by name (`table["…"]`, `col(…)`,
+  `cell(…)`) is resolved to its block through the table display names
+  (caption, else the automatic "Table N" — callers pass
+  `GeneratorInput.getTableCaption`) and to that block's Entity with the usual
+  `resolveEntityForBlock`. A table with a step label (output, material, …) is
+  split into one Entity per row (`result_<tableId>_<row>` / `entity_…`); then
+  the calculation `used` every row Entity, so it joins the step that made the
+  table instead of a synthetic `block_<tableId>` on its own. A value borrowed from a calc block above
+  (`scope: "note"`, `chain.ts`) is `used` as the Entity that block made. Only
+  names used directly count; a name the block defines before using it is not
+  borrowed. References through a variable (`t = "Table"; table[t]…`) are not
+  read, the same limit as the write-back checks.
+- **Generated.** Only values that leave the block become Entities
+  `calcvalue_<blockId>_<encodeURIComponent(variable)>` (`graphium:variable`,
+  labelled with the line's trailing comment, else the variable;
+  `graphium:value` / `graphium:valueCount` from the saved `results` in the
+  shortened form the block displays): a value a later calc block borrows, a
+  value written back to a table (`targets`), a value a chart series reads
+  (`xColumn` / `yColumn` of a series whose `sourceBlockId` is the calc block),
+  and the block's results (named values no later line of the block uses).
+  Intermediate values stay inside the Activity.
+- **Derived.** The write-back target table's Entity (each row Entity, for a
+  labelled table) `wasDerivedFrom` the value written into it, and a chart that reads the block becomes a
+  `block_<chartId>` Entity (labelled with its caption, else "Chart") that
+  `wasDerivedFrom` each value it reads.
+
+Like the transcription, a calculation is not a step the user wrote: the step
+count, the provenance summary and the plan export leave it out, and the step
+flow (the Step panel, the global graph's step views, print) draws neither the
+Activity nor its values. They are in the note's PROV-JSON-LD export (the note
+menu, bulk export and the MCP `export_prov` tool), where `export-jsonld.ts`
+keeps `prov:type` on the Activity so a reader can tell a calculation or a
+transcription from a step the user wrote. The printed provenance
+picture used when a note has no step flow is drawn from `withoutCalculations`,
+so a note with only calc blocks does not gain a provenance page. The values
+that become Entities are also written to the note index as
+`NoteIndexEntry.calcValues` (DATA_MODEL.md §5, v42): `calcOutflowOf` in
+`src/blocks/calc/provenance.ts` decides which values leave a block, and both
+the generator and `calcIndexValuesOf` call it, so the index and the export
+name the same Entities. `find_notes_using` / `list_entities` (MCP and the
+chat's tools) read them as the kind `calculated`: the variable name is the
+group's text and the trailing comments are aliases that also match, so
+"which notes computed ZT" finds them, and the returned `entityIds` point into
+`export_prov`. The calc block itself shows the same flow under its
+table view (`calc-lineage-row.tsx`): `calcLineageOf` (same file) groups what
+the block reads — tables by name, values borrowed from calc blocks above — and
+what it passes on — write-back tables, charts, calc blocks below that borrow
+from it — by the other block, and each item jumps to that block. It is
+recomputed when the block's own `source` / `targets`, the note's calc sources
+or the table names change, not on every edit, so a chart series edited alone
+shows up on the next of those changes. This replaced the "From above" names
+in the block header. Unlike the
+transcription, what derives from a calculated value — the write-back table,
+the chart — is a block the user placed, so links the user draws to it stay in
+the flow.
+
 ### 3.3 Knowledge layer
 
 The Knowledge layer is a set of editable JSON documents that an LLM keeps
@@ -3509,7 +3578,8 @@ Notes:
   A second set of browser tools walks the structure the user recorded
   instead of matching words (`src/features/ai-assistant/prov-graph-tools.ts`):
   `find_notes_using` (notes whose inline labels name a material, tool,
-  condition or output; short ASCII names match as whole words, so `Ar` does
+  condition or output, or whose calc blocks computed a value of that name —
+  the kind `calculated`; short ASCII names match as whole words, so `Ar` does
   not hit "parameter"), `get_note_steps` (a note's steps in order with the
   labels inside each), `trace_lineage` (PROV-layer and knowledge-layer
   upstream / downstream, up to 3 hops, plus the notes linked with an `@`
@@ -5927,8 +5997,8 @@ Tools:
 | `search_notes` | full-text search over titles, bodies, step names and labels; `kind` filters by `note`/`topic`/`answer`/`claim`/`insight`/`wiki`; `folder` keeps only notes in that folder (or its child folders) and the knowledge derived from them (`collectFolderScopeIds`, the same set the standalone chat's folder chip uses, §3.3) |
 | `get_note` | one note as Markdown, plus its steps, labels, links, and — for a wiki doc — its knowledge-layer fields (topic membership, source claims, sources by name, conflicts). Memos attached to the note (`appdata/captures.json`, `sourceNote.fileId` = this note; archived and trashed ones left out) are listed before the body with what each is attached to: a step, a block inside a step, a connection between two steps or two operations (`sourceEdge`), or the note as a whole (`mcp/note-memos.ts`; the newest 100 memos in the order written, 1,000 characters each, never the author's address; malformed entries in `captures.json` are skipped so a broken memo never fails the read). Opening a page (here or with `get_topic`) is recorded as an AI use in `appdata/ai-usage-*` (DATA_MODEL.md §2.4 "AI usage records"). With `blockIds: true` every block that prints anything is preceded by a `<!-- block:<id> -->` line, so `propose_note_revision` can point at blocks |
 | `get_note_steps` | the procedure in order, with the materials, tools and conditions of each step. Memos attached to a step (or a block inside it) follow that step, and memos attached to a connection between two steps come after the list as `from → to: text` — endpoint names are the current step titles, falling back to the names saved with the memo when a step is gone (`mcp/note-memos.ts`, shared with `get_note`). Memos outside the steps are only counted here. `format: "mermaid"` returns it as a Mermaid flowchart instead: `provDocToFlowGraph(generateProvDocument(pageToGeneratorInput(page)))` (the same projection StepFlow draws), at most 60 steps, links to other notes as separate nodes |
-| `find_notes_using` | which notes used this material / tool / condition / output |
-| `list_entities` | what is labelled across the whole vault, most-shared first |
+| `find_notes_using` | which notes used this material / tool / condition / output, or computed this value in a calc block (kind `calculated`, by variable name or the line's comment; its `entityIds` are the `export_prov` Entity ids) |
+| `list_entities` | what is labelled across the whole vault, and the values computed in calc blocks, most-shared first |
 | `list_topics` | index of topics (title + one-line summary + how many sources, or claims for a legacy topic, it draws on), with the total before `limit` — read this before `get_topic`. `folder` keeps only topics derived from notes in that folder |
 | `get_topic` | one topic's body plus what it cites: for a source-based topic the sources themselves (notes, PDFs, Word files, web pages, by name); for a legacy claim-based topic its member claims and each claim's sources (the 2-hop topic → claim → note) |
 | `trace_lineage` | what a note was derived from, and what was derived from it — walks both the PROV layer and the knowledge layer, tagging which one each edge is. Imported sources (`pdf:` / `document:` / `url:`) appear as named terminal nodes, and can also be the starting point ("what came from this PDF?"). Notes linked with an `@` mention are listed separately as connections: they have no direction (a later note often mentions an earlier one), so the assistant is told to judge order from the notes themselves. `get_note` splits the same way (upstream / notes derived from this one / notes linked with `@`) |
@@ -6401,6 +6471,138 @@ above, not taken from the Markdown the agent sent (which can still carry
 `<sup>` / `<sub>` tags and, for `save_answer`, `[[source:<id>]]` markers, and
 lacks the References section built from `citations`); otherwise the page would
 answer different queries before and after a rebuild.
+
+### 4.5 iPad (in preparation, not distributed)
+
+The Rust shell also compiles for `aarch64-apple-ios`, and the Rust Checks
+workflow keeps it that way. There is no iPad release yet.
+
+- Desktop-only parts sit behind `#[cfg(desktop)]`: the menu bar, the window
+  state plugin, `unminimize`, and the always-on-top memo window. Folder
+  pickers return "cancelled", and moving a file to the OS trash reports a
+  failure, so callers take their existing fallback.
+- `src-tauri/src/ios_layout.rs` starts the web view below the top safe area.
+  iPadOS uses that strip to move and resize windows, so a tap there never
+  reaches the page.
+- Notes do not open in a second window (`canOpenViewerWindow()` in
+  `src/lib/viewer-window.ts`, and `open_viewer_window` refuses on mobile):
+  on iPad it covers the app and cannot be closed.
+- If the system ends the web content process, for example when memory runs
+  out, the page is reloaded.
+- `src-tauri/tauri.ios.conf.json` overrides the desktop configuration (no
+  sidecar, no bundled MCP server). The Xcode project under
+  `src-tauri/gen/apple/` is generated by `tauri ios init` and not tracked.
+
+#### The server core inside the web view
+
+An iPad cannot run the Node.js sidecar, so an iOS build bundles the server core
+(`scripts/core-bundle/entry.ts`) into the page. `src/main.tsx` registers it with
+`setInProcessBackend()`, and API requests are answered in the same process
+instead of over HTTP. `vite.config.ts` swaps the Node.js host
+(`src/server/host/node.ts`) for `src/in-process/host-tauri.ts`, which forwards
+three jobs to `src-tauri/src/core_host.rs`. These Rust commands exist only in
+the iOS build.
+
+| Job | Where it lives |
+|---|---|
+| Settings files | `core-data/*.json` in the app data folder, copied into memory at startup. A file that cannot be read is never overwritten |
+| Keys | The Keychain, readable on this device only, after the first unlock. The destinations are in `core-credentials/credentials.json`, which the page can neither read nor write directly |
+| Outbound HTTP | `net_fetch` (`reqwest`) |
+
+The page never holds an API key:
+
+- A key is typed into a system sheet that Rust opens. Rust writes the text on
+  the sheet, including the destination, so the page cannot hide where a key
+  will go.
+- The page receives a ticket (`graphium-credential:<id>`). Rust replaces it
+  with the key only when the destination, the method, the path and the header
+  all match what was registered. A request without a ticket is refused, except
+  for the official MCP registry listing and the public reads below.
+- Redirects are not followed when a key may be attached. Response bodies and
+  headers are scrubbed of the key. When a request carried a key and failed, its
+  body is replaced with the status code.
+- Connection files cannot be exported or imported, because the key inside them
+  would pass through the page.
+- A remote MCP server is registered the same way, also when it needs no key.
+  Servers that start a local program are not offered.
+- A model server that needs no key, such as Ollama on the local network, cannot
+  be used yet.
+
+Public web pages, images and PDFs use a separate path: GET only, no key, and
+loopback, private and link-local addresses are refused at the moment of
+connecting, on every redirect.
+
+A model call that was cut off while the app was hidden is sent again
+(`src/in-process/resend-after-sleep.ts`). MCP tool calls are never sent again.
+
+The knowledge intake queue lives in memory, and iPadOS may end an app in the
+background. So an iPad build keeps a short list of unfinished sources in
+`localStorage` (`src/features/wiki/ingest-pending.ts`): the source id, its
+title, which of the two steps (claims, topics) are done, and how many times it
+was started. The text is not kept; it is read again. At the next launch, once
+the indexes are loaded and an AI is set up, the app picks up where it stopped
+and says how many sources it resumed. A note is resumed only if it is still in
+the index and was not written by AI, the same rule as the usual entry; a note
+moved to the trash or the archive in the meantime is dropped. A source that was
+started three times without finishing is dropped and named, so one that ends
+the app every time is not tried at every launch. A step that failed or was
+stopped by the user is shown once and is not run again. Other builds keep no
+such list.
+
+`src-tauri/examples/core_host_probe` runs the whole path on macOS against a
+local stand-in for the AI and MCP servers.
+
+#### Isolated frames without a server
+
+Custom HTML blocks, the HTML preview and MCP app panels run in an isolated page
+(§6.1). On other platforms the sidecar serves that page. On iPad,
+`src-tauri/src/sandbox_host.rs` serves it from a free port on `127.0.0.1`.
+The page must come from `http:`, because a page from the app's own scheme could
+reach the Tauri commands.
+
+- **One ticket per frame.** `sandbox_ticket` returns a URL that works once and
+  expires after 30 seconds. The CSP belongs to the ticket and cannot be changed
+  through the URL. Any other request gets a 404.
+- **A proof before any content.** The ticket carries a second random value, and
+  the page repeats it when it reports ready. Until it matches, the app sends no
+  HTML and does not connect the MCP bridge. This covers another app taking the
+  port while Graphium is in the background.
+- **The port is fixed for one launch,** because the app's `frame-src` names it.
+  If iOS closes the listener, the next ticket reopens the same port. If another
+  app has taken it, the view asks the user to reopen Graphium.
+- **Panels always use the opaque frame.** There is no dedicated origin on iPad,
+  so a panel keeps nothing between openings, and the two settings about that
+  storage are hidden.
+- **One difference in the CSP:** `worker-src` also allows the resource domains
+  the panel declared, because WebKit checks the imports of a `blob:` worker
+  against it.
+
+`src/server/services/sandbox-page.ts` stays the source of the page and the CSP.
+A test writes them to `src-tauri/sandbox/`, and a Rust test checks that the
+filled-in result is identical. On the client, `useIsolatedFrameSrc()`
+(`src/features/mcp-apps/isolated-frame.ts`) picks the ticket or the fixed URL.
+
+#### Python from the app bundle
+
+On other platforms the Python block downloads Pyodide once and the sidecar serves it. An iPad build
+ships it instead. `scripts/fetch-pyodide.mjs` runs before the iOS build and places the pinned
+Pyodide core plus numpy, matplotlib, pandas, scipy and their dependencies (about 43 MB) in
+`src-tauri/pyodide/`, checking every file against the hashes in `python-runtime.ts` and in the
+verified lock file. The folder is bundled as a resource and is not in git.
+
+- The loopback host serves these files at `/py/<random per launch>/<name>`. A name is only looked up
+  in the list of bundled files, never joined into a path. The files hold no secrets, so the response
+  allows any origin; the frame that loads them has an opaque origin.
+- The run page gets its own ticket (`kind: "python"`). It takes no declared domains: its CSP allows
+  connections to the bundled runtime only. The code and tables are sent after the same proof as
+  other frames.
+- There is nothing to prepare and nothing to download later. A package that is not bundled cannot be
+  loaded; the block names it after the run (`python.missing.bundled`). On other platforms a similar
+  line names a package that could not be downloaded (`python.missing.download`).
+- Python runs in the web view's content process. If it uses too much memory, iPadOS ends that
+  process and the app reloads the page. So the block saves the note before a run (waiting at most
+  5 seconds), and leaves a marker while it runs; after a reload the block says the last run crashed
+  (`features/python-block/run-marker.ts`). Quitting the app during a run leaves the same marker.
 
 ## 5. Sharing and Library
 
@@ -7180,7 +7382,29 @@ they get no boost; this is an ordering hint, not proof of identity),
 drops entries that only match the `io.github.` prefix, marks and sinks
 `deprecated` ones, hides `deleted` ones and those reachable only through
 Smithery's retired relay (`server.smithery.ai`, `run.tools`), and shows up to
-50 with a note when there are more. `mcp-connect/registry.ts` reads each
+50 with a note when there are more. Each result also shows how the registry
+verified the namespace at publish time (GitHub account for `io.github.*`,
+domain ownership otherwise) and the latest release date from
+`_meta["io.modelcontextprotocol.registry/official"].publishedAt`; both come
+from the registry response, so no extra request is made.
+Two ways cover people who don't know a server's name. **Purpose buttons**
+(`purposes` in `catalog.json`, for example "Draw figures"; the official registry has no category field, so Graphium defines these, and picks stay field-neutral) show a few
+registry entries Graphium picked by name (`picks`, chosen from the publisher,
+repository and recent updates; not connection-tested) above the results for a
+fixed set of English words (`terms`). Picks are looked up with
+`GET /api/mcp/registry?q=<name>&exact=1`, which asks once with the name as-is.
+Common words alone are not enough: in name order, `chart` fills the first 100
+entries before `io.github.antvis/mcp-server-chart`. **Descriptions** (input with
+non-ASCII characters, such as "図を書くもの") are not searched while typing;
+English phrases such as `draw charts` are first searched as a name (spaces
+become `-`) and, if nothing matches, Enter sends them the same way. On Enter, `POST /api/mcp/registry/terms` asks the default model for up
+to five English words likely to appear in server names, then the app runs the
+usual name search for each word and interleaves the results. The model gets
+only the user's text (never registry descriptions, which anyone can write), no
+tools and one step, and its output is cut down to lowercase ASCII words of
+3–30 characters before any search. The route is a write, so the cross-site
+guard in `app.ts` keeps other sites from spending the user's AI credits.
+`mcp-connect/registry.ts` reads each
 `server.json`: entries with a remote (`streamable-http`/`sse`, URL without
 `{variables}`) become a form built from `remotes[].headers`
 (`Authorization` → the bearer `apiKey`, other names → the entry's
@@ -7443,6 +7667,18 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   again; the error says the tool has already run. The setup state and "Change
   input" are not shown in a read-only editor (archive, trash, a note opened by
   repair), the same as in someone else's note.
+  The setup state sends `with_server_report: true`; then the reply is
+  `{ result, serverReport }`, where `serverReport` is the server's `serverInfo`
+  from the MCP `initialize` reply cut to `{ name, version }` (strings without
+  control characters, 100 characters each; `null` without a version). Calls from
+  inside a panel never send the flag and still get the bare `CallToolResult`.
+  The block keeps it in `serverReport`, and, for fields filled with "From a
+  table column" and not edited afterwards, the table, column and SHA-256 of the
+  filled value in `inputSources` (DATA_MODEL.md §2.8). In the user's own
+  editable note the block re-reads those columns after each change (debounced,
+  like `htmlTables`) and, when a hash differs, shows that the table changed and
+  offers to reopen the setup state with the table's current values; it never
+  calls the tool by itself.
 - `POST /api/mcp-apps/fill-args { server, tool, request, model? }` ("Ask AI" in the
   setup state) asks a model to fill in the arguments of the one tool the user has
   already chosen, from a short request (1–500 characters). The tool must be in the
@@ -7486,9 +7722,9 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   CSPs are built in one place each, as pure functions with no Node.js dependency:
   `services/sandbox-page.ts` (opaque and dedicated-origin frames) and
   `services/python-page.ts` (the Python block); the routes only validate the input and
-  add the response headers. On the client every frame URL goes through `sandboxPageUrl()`;
-  when the backend runs in the same process there is no HTTP endpoint to serve these
-  pages from, so `canShowAppPanels()` is false and no frame is shown. The opaque frame is an
+  add the response headers. On the client every frame URL goes through `sandboxPageUrl()`,
+  or through a one-time ticket on iPad, where no server runs (§4.5, "Isolated frames without a
+  server"). The opaque frame is an
   `<iframe sandbox="allow-scripts allow-forms">` (never
   `allow-same-origin`) whose page is `GET /mcp-app-sandbox` on the server,
   outside `/api`. That page is our own fixed bootstrap; its response carries
@@ -7716,6 +7952,31 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   after the body as a visible line ("(Panel state: ...)"), so the user can read
   and delete it before sending; it is never passed as a hidden instruction
   (`features/mcp-apps/panel-message.ts`).
+- Display mode. The host context declares `availableDisplayModes: ["inline", "fullscreen"]`. A panel
+  that lists `fullscreen` in its own capabilities gets an "Open larger" button on the frame.
+  `ui/request-display-mode` for `fullscreen` is accepted only while the frame has focus
+  (`document.activeElement` is the iframe). This is a focus check, not proof of a fresh gesture: a
+  panel the user clicked earlier can still ask. Pressing "Back to normal size" or Esc takes focus
+  out of the frame, so a panel cannot reopen itself right after the user closed it. The same iframe element is kept and its wrapper becomes a fixed layer
+  (`PANEL_FULLSCREEN_LAYER`, below modals and confirmation dialogs, so approvals stay on top). The
+  bar with "Back to normal size" is outside the frame, so the panel cannot remove it.
+  `ui/notifications/request-teardown` only returns a full-screen panel to inline; it never removes
+  a block or a chat entry. `pip` is not supported.
+- Download. `ui/download-file` (declared as `downloadFile`, except on in-process builds where saving
+  from the web view is not verified) never writes by itself. `features/mcp-apps/panel-download.ts`
+  keeps only embedded resources (`text` or `blob`), at most 5 files and 50 MB per request, and makes
+  the file name from the last part of the URI (path separators, control and invisible characters,
+  bidirectional controls and leading dots removed; at most 120 characters and 200 bytes). The MIME
+  type is shown only when it has the plain `type/subtype` form. While a request is waiting for the
+  user, further requests are refused, so the row cannot change under the pointer. The user sees name, type and size below the frame and the files are saved through
+  `downloadBlob` only after a press. `resource_link` items are refused, because the host would fetch
+  a URL the panel chose.
+- Host context. `platform` (`web` / `desktop` / `mobile`), `deviceCapabilities` (`touch`, `hover`)
+  and `timeZone` are sent (`features/mcp-apps/panel-host-env.ts`). `userAgent` is not.
+- Unsupported features. When a panel declares camera, microphone or geolocation, declares
+  `csp.frameDomains`, asks for `pip`, asks to save a linked file or calls sampling, one line below
+  the frame names what is not supported (`features/mcp-apps/panel-unsupported.ts`). For
+  `frameDomains` the server route sends only a flag (`frame_domains_declared`), not the domains.
 - Clipboard. Every frame drawn by `McpAppPanel` always gets `allow="clipboard-write"`,
   whether or not the resource declares `_meta.ui.permissions.clipboardWrite` (so a
   "Copy" button works without a declaration, and so does a custom block's own HTML or a

@@ -11,6 +11,7 @@
 //   Web         … BroadcastChannel（同じオリジンのタブ・ウィンドウに届く）
 
 import type { GraphiumDocument } from "./document-types";
+import { getInProcessBackend } from "./in-process-backend";
 import { isTauri } from "./platform";
 // グラフの中身はメインが作って別ウィンドウへ渡す（型だけ参照する。実行時の依存は作らない）
 import type { NoteGraphData } from "../features/network-graph/graph-builder";
@@ -77,12 +78,20 @@ export function buildViewerUrl(target: ViewerTarget, loc: { pathname: string; se
 }
 
 /**
+ * 別ウィンドウを出せる環境か。中核を画面の中で動かす端末（iPad）では出せない:
+ * 2 枚目は並ばずにアプリの上へかぶさり、閉じる手段も無いので、全体が操作できなくなる
+ */
+export function canOpenViewerWindow(): boolean {
+  return getInProcessBackend() === null;
+}
+
+/**
  * 別ウィンドウで開く。開けたら true（Web 版でポップアップが止められたら false）。
  * クリックの中から呼ぶこと — Web 版は最初の await より前に window.open するので、
  * 利用者の操作として扱われる。
  */
 export async function openViewerWindow(target: ViewerTarget): Promise<boolean> {
-  if (!isValidTarget(target)) return false;
+  if (!isValidTarget(target) || !canOpenViewerWindow()) return false;
   if (isTauri()) {
     try {
       const { invoke } = await import("@tauri-apps/api/core");

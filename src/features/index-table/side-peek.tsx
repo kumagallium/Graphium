@@ -13,7 +13,7 @@ import { confirmAction } from "../../ui/confirm-dialog";
 import { isTauri } from "../../lib/platform";
 import { NewerVersionBanner } from "../note-version-gate/NewerVersionBanner";
 import { runNewerVersionUpdate } from "../note-version-gate/update-action";
-import { openViewerWindow } from "../../lib/viewer-window";
+import { canOpenViewerWindow, openViewerWindow } from "../../lib/viewer-window";
 import {
   hasStructuredHtml,
   pasteMultilineIntoEmptyListItem,
@@ -2565,7 +2565,7 @@ function SidePeekInner({
 
         {/* 別ウィンドウで開く（2 枚目の画面に出して、見ながら書く）。ウィンドウを並べられる
             デスクトップ幅のときだけ出す */}
-        {isDesktop && !standalone && !noteId.startsWith(TEMPLATE_PEEK_PREFIX) && (
+        {isDesktop && !standalone && canOpenViewerWindow() && !noteId.startsWith(TEMPLATE_PEEK_PREFIX) && (
           <button
             onClick={handlePopOut}
             data-tooltip={t("sidePeek.popOut")}

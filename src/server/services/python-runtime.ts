@@ -9,10 +9,10 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { getDataDir } from "../config/models.js";
+import { PYODIDE_VERSION } from "./pyodide-version.js";
 import { downloadVerified } from "./verified-download.js";
 
-/** 取得する Pyodide の固定版 */
-export const PYODIDE_VERSION = "314.0.8";
+export { PYODIDE_VERSION };
 
 /** 取得元（固定。外から受け取らない） */
 const DEFAULT_BASE_URL = `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full`;

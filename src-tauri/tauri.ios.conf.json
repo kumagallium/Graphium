@@ -1,0 +1,18 @@
+{
+  "build": {
+    "beforeBuildCommand": "node scripts/fetch-pyodide.mjs && pnpm build"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Graphium",
+        "url": "app/index.html"
+      }
+    ]
+  },
+  "bundle": {
+    "externalBin": [],
+    "resources": { "pyodide/": "pyodide/" }
+  }
+}

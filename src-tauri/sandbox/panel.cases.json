@@ -1,0 +1,32 @@
+[
+  {
+    "connect": [],
+    "resource": [],
+    "csp": "sandbox allow-scripts allow-forms; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: data:; style-src 'unsafe-inline' blob: data:; img-src data: blob:; font-src data: blob:; media-src data: blob:; worker-src blob:; connect-src 'none'; frame-src 'none'; form-action 'none'; webrtc 'block'; base-uri 'none'; frame-ancestors tauri://localhost"
+  },
+  {
+    "connect": [
+      "https://a.example.com",
+      "wss://b.example.com"
+    ],
+    "resource": [
+      "https://r.example.com"
+    ],
+    "csp": "sandbox allow-scripts allow-forms; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: data: https://r.example.com; style-src 'unsafe-inline' blob: data: https://r.example.com; img-src data: blob: https://r.example.com; font-src data: blob: https://r.example.com; media-src data: blob: https://r.example.com; worker-src blob: https://r.example.com; connect-src https://a.example.com wss://b.example.com; frame-src 'none'; form-action 'none'; webrtc 'block'; base-uri 'none'; frame-ancestors tauri://localhost"
+  },
+  {
+    "connect": [],
+    "resource": [
+      "https://r1.example.com",
+      "https://*.r2.example.com:8443"
+    ],
+    "csp": "sandbox allow-scripts allow-forms; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: data: https://r1.example.com https://*.r2.example.com:8443; style-src 'unsafe-inline' blob: data: https://r1.example.com https://*.r2.example.com:8443; img-src data: blob: https://r1.example.com https://*.r2.example.com:8443; font-src data: blob: https://r1.example.com https://*.r2.example.com:8443; media-src data: blob: https://r1.example.com https://*.r2.example.com:8443; worker-src blob: https://r1.example.com https://*.r2.example.com:8443; connect-src 'none'; frame-src 'none'; form-action 'none'; webrtc 'block'; base-uri 'none'; frame-ancestors tauri://localhost"
+  },
+  {
+    "connect": [
+      "https://a.example.com"
+    ],
+    "resource": [],
+    "csp": "sandbox allow-scripts allow-forms; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: data:; style-src 'unsafe-inline' blob: data:; img-src data: blob:; font-src data: blob:; media-src data: blob:; worker-src blob:; connect-src https://a.example.com; frame-src 'none'; form-action 'none'; webrtc 'block'; base-uri 'none'; frame-ancestors tauri://localhost"
+  }
+]

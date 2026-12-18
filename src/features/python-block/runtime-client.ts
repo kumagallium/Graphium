@@ -1,10 +1,18 @@
 // Python の実行環境の導入の状態を読む・導入を始める（sidecar の /api/python-runtime）
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { getFrameTicketIssuer } from "../../lib/isolated-frame-tickets";
 import { apiBase } from "../../lib/platform";
+import { PYODIDE_VERSION } from "../../server/services/pyodide-version";
 import { parseRuntimeState, type PythonRuntimeState } from "./python";
 
+/** Python をアプリに同梱している端末か（準備の操作も、あとからの取得も無い） */
+export function isPythonBundled(): boolean {
+  return getFrameTicketIssuer()?.surfaces.has("python") ?? false;
+}
+
 async function getStatus(): Promise<PythonRuntimeState | null> {
+  if (isPythonBundled()) return { installed: true, installing: false, progress: null, error: null, version: PYODIDE_VERSION };
   try {
     const res = await fetch(`${apiBase()}/python-runtime/status`);
     if (!res.ok) return null;

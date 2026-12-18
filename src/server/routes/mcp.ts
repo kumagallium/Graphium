@@ -17,6 +17,7 @@
 
 import { Hono } from "hono";
 import { resolveTestTimeout, testMCPServer, type MCPServerInfo } from "../services/mcp.js";
+import { host } from "../host/index.js";
 import { toHeaderRecord } from "../services/env.js";
 import { normalizeStdioCwd } from "../services/stdio-cwd-shape.js";
 
@@ -109,7 +110,7 @@ async function fetchRegistryPage(search: string): Promise<{ servers: unknown[]; 
   url.searchParams.set("search", search);
   url.searchParams.set("version", "latest");
   url.searchParams.set("limit", String(REGISTRY_PAGE_SIZE));
-  const res = await fetch(url, {
+  const res = await (host.net.fetch ?? fetch)(url, {
     headers: { accept: "application/json" },
     signal: AbortSignal.timeout(REGISTRY_TIMEOUT_MS),
   });
@@ -126,10 +127,13 @@ async function fetchRegistryPage(search: string): Promise<{ servers: unknown[]; 
  * 結果は絞った問い合わせのものから順につなぐ。重複の除去・並べ方・中身の解釈（リモートで
  * 繋がるか・どのキーが要るか）はアプリ側の mcp-connect/registry.ts が持つ。
  * more は、取り切れていないものがあるか（続きのページがある・一部の問い合わせが失敗した）。
+ * exact=1 のときは語を言い換えず 1 回だけ聞く（用途の入口で選んだ候補を名前そのもので引く。
+ * 言い換えると io.github.* の全件のような別物が混ざる）。
  */
 app.get("/registry", async (c) => {
   const q = (c.req.query("q") ?? "").trim().slice(0, 100);
-  const terms = registrySearchTerms(q);
+  const exact = c.req.query("exact") === "1";
+  const terms = exact ? (q.length >= REGISTRY_MIN_SEARCH ? [q] : []) : registrySearchTerms(q);
   if (terms.length === 0) return c.json({ servers: [], more: false });
   const pages = await Promise.allSettled(terms.map(fetchRegistryPage));
   const ok = pages.flatMap((p) => (p.status === "fulfilled" ? [p.value] : []));

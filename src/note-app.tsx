@@ -53,7 +53,7 @@ import {
   type DraftEntry,
 } from "./blocks/mcp-app/draft";
 import { answerInsertRoute, prepareAnswerHtmlBlocks, swapHtmlCodeBlocks } from "./blocks/mcp-app/answer-html-blocks";
-import { setPythonArchiveUnusedCallback, setPythonAskAiCallback } from "./blocks/python/callbacks";
+import { setPythonArchiveUnusedCallback, setPythonAskAiCallback, setPythonSaveFirstCallback } from "./blocks/python/callbacks";
 import {
   bindPythonEntryOnSend,
   buildPythonAskDraft,
@@ -587,6 +587,7 @@ import {
 } from "./features/source-check/auto-fix";
 import { buildDisagreements, buildUnbacked } from "./features/source-check/disagreements";
 import { attachSourceCheck } from "./features/source-check/attach";
+import { ingestPending, leftoverIngest } from "./features/wiki/ingest-pending";
 import type { AutoUpkeepProgress, AutoUpkeepResult } from "./features/wiki/auto-upkeep";
 import type { ReconcileConflict, ReconcileDisagreement, ReconcileUnbacked } from "./features/wiki/reconcile-types";
 import { extractSectionsFromBlocks, buildRewrittenPages, urlReferenceTitle, reconcileWikiPage, setSourceDateLookup } from "./features/wiki/wiki-service";
@@ -5813,6 +5814,7 @@ function NoteEditorInner({
     linkStore.links,
     initialDoc?.documentProvenance,
     mediaInlineLabelStore.labels,
+    tableMetaStore.getCaption,
   );
 
   // ステップの数（自動オープンの判定と右端のアイコンのバッジで同じ数え方 = システムでない Activity）
@@ -7443,6 +7445,14 @@ function NoteEditorInner({
       ),
     );
   }, []);
+  useEffect(() => {
+    if (!mainEditor) return;
+    setPythonSaveFirstCallback(mainEditor, async () => {
+      if (hasUnsaved()) saveNow();
+      await pendingSaves();
+    });
+    return () => setPythonSaveFirstCallback(mainEditor, null);
+  }, [mainEditor, hasUnsaved, saveNow, pendingSaves]);
   useEffect(() => {
     if (!mainEditor || readOnlyPage) return;
     setPythonAskAiCallback(mainEditor, handleAskAiForPython);
@@ -15970,6 +15980,7 @@ export function NoteApp() {
           reroutedToExisting: 0, createdTopics: [], touchedTopicIds: [],
         };
       });
+      void run.then(() => ingestPending.finish(source.id, "topics"));
       topicRuns.push(run);
     };
 
@@ -15978,6 +15989,8 @@ export function NoteApp() {
       if (signal.aborted) break;
       const job = ingestQueueRef.current[0];
       const jobId = job.noteId;
+      let topicsQueued = false;
+      ingestPending.start(jobId);
 
       setIngestToast((prev) => ({
         items: (prev?.items ?? []).map((i) =>
@@ -16031,6 +16044,8 @@ export function NoteApp() {
             text: sourceText,
             generatedByModel: result.model ?? undefined,
           });
+          // 積めてから印を立てる（積めなかったのに控えを残すと、次の起動で勝手に回る）
+          topicsQueued = true;
         }
 
         // トピックは知見（wiki）が 0 件でも資料から反映されうるので、知見 0 件だけでは
@@ -16043,6 +16058,7 @@ export function NoteApp() {
               i.id === jobId ? { ...i, status: "error" as const, detail: undefined, result: tStatic("ingest.insufficientContent") } : i
             ),
           }));
+          ingestPending.drop(jobId);
           ingestQueueRef.current.shift();
           continue;
         }
@@ -16117,6 +16133,8 @@ export function NoteApp() {
         // 2 パス目: 兄弟・既存知見への title → id 解決を判断フレームに書き戻す
         await applyFrameTitleResolution(fm, savedFramePairs, existingWikis.map((w) => ({ id: w.id, title: w.title })));
         pushRationalePrompt(savedFramePairs.map((p) => p.id), job.noteId);
+        if (topicsQueued) ingestPending.finish(jobId, "claims");
+        else ingestPending.drop(jobId);
 
         setIngestToast((prev) => ({
           items: (prev?.items ?? []).map((i) =>
@@ -16134,6 +16152,9 @@ export function NoteApp() {
       } catch (err) {
         // ユーザーの「停止」による中断は失敗ではない。aborted として畳む。
         const aborted = isAbortError(err) || signal.aborted;
+        // 失敗と停止は利用者に見せて終わる（続きは回さない）。積んだトピックの段はこのまま進む
+        if (topicsQueued) ingestPending.finish(jobId, "claims");
+        else ingestPending.drop(jobId);
         setIngestToast((prev) => ({
           items: (prev?.items ?? []).map((i) =>
             i.id === jobId
@@ -16154,6 +16175,7 @@ export function NoteApp() {
     // （待たないと「走っている」表示のまま残る）。
     if (signal.aborted) {
       const remaining = ingestQueueRef.current.map((j) => j.noteId);
+      remaining.forEach((id) => ingestPending.drop(id));
       ingestQueueRef.current = [];
       setIngestToast((prev) => ({
         items: (prev?.items ?? []).map((i) =>
@@ -16400,6 +16422,7 @@ export function NoteApp() {
     if (ingestQueueRef.current.some((j) => j.noteId === noteId)) return;
     const newItem: IngestToastItem = { id: noteId, status: "queued", noteTitle };
     ingestQueueRef.current.push({ noteId, noteTitle, doc });
+    ingestPending.add(noteId, noteTitle);
     setIngestToast((prev) => ({ items: [...(prev?.items ?? []), newItem] }));
     processIngestQueue();
   }, [processIngestQueue]);
@@ -16529,6 +16552,7 @@ export function NoteApp() {
       noteTitle: entry.name || (entry.type === "url" ? entry.url : entry.fileId),
     };
     setIngestToast((prev) => ({ items: [...(prev?.items ?? []), newItem] }));
+    ingestPending.add(sourceNoteId, newItem.noteTitle);
     const updateItem = (patch: Partial<IngestToastItem>) => {
       setIngestToast((prev) => ({ items: (prev?.items ?? []).map((i: IngestToastItem) => i.id === toastId ? { ...i, ...patch } : i) }));
     };
@@ -16537,6 +16561,7 @@ export function NoteApp() {
     // 知見の抽出と保存。前の素材のこの段が終わってから始める
     const claimStage = mediaIngestQueueRef.current.then(async () => {
       if (signal.aborted) throw new DOMException("The operation was aborted.", "AbortError");
+      ingestPending.start(sourceNoteId);
       const claimsOn = isClaimsEnabled();
       const readingStep = tStatic(claimsOn ? "ingest.stepExtractingClaims" : "ingest.stepReadingText");
       // 実行時点の既存ナレッジ一覧（同じバッチの前の素材が作った知見も含む）
@@ -16673,6 +16698,7 @@ export function NoteApp() {
     (async () => {
       try {
         const result = await claimStage;
+        ingestPending.finish(sourceNoteId, "claims");
         // 知見（wiki）が 0 件でも、資料がトピック段に積める（sourceText がある）なら
         // 続行する — トピックは資料から作られるので知見の有無だけでは失敗にしない。
         // 本文も説明文も取れない資料は知見の ON/OFF に関係なくここで「内容不足」になる
@@ -16731,6 +16757,7 @@ export function NoteApp() {
           : { status: "error", detail: undefined, result: localizeAiError(err) });
       } finally {
         ingestAbortRef.current.delete(abortController);
+        ingestPending.drop(sourceNoteId);
       }
     })();
   }, [fm, currentExistingWikiRefs, runSourceTopicStageForNoteApp, formatSourceTopicStageDetail, pushSourceCheckPrompt, pushRationalePrompt, pushTopicStageFailure, settleSourceWithoutTopics]);
@@ -16785,14 +16812,15 @@ export function NoteApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [listSourceTopicBackfillEntries, sourceTopicCheckpointIo, buildTopicSourceResolvers, runSourceTopicStageForNoteApp]);
 
-  // 1 本の素材にトピックの段だけを回す（まとめてナレッジ化で、知見は取り込み済み・トピックが無い素材）
-  const ingestMediaTopicsOnly = useCallback((entry: MediaIndexEntry, sourceId: string) => {
+  // 1 本の資料にトピックの段だけを回す（知見は取り込み済み・トピックが無い素材。前回の続きではノートも）
+  const ingestTopicsOnly = useCallback((sourceId: string, title: string) => {
+    ingestPending.add(sourceId, title, ["claims"]);
     const abortController = new AbortController();
     ingestAbortRef.current.add(abortController);
     const signal = abortController.signal;
     const toastId = `media-topics:${Date.now()}:${crypto.randomUUID().slice(0, 8)}`;
     setIngestToast((prev) => ({
-      items: [...(prev?.items ?? []), { id: toastId, status: "queued", noteTitle: entry.name || (entry.type === "url" ? entry.url : entry.fileId) }],
+      items: [...(prev?.items ?? []), { id: toastId, status: "queued", noteTitle: title }],
     }));
     const updateItem = (patch: Partial<IngestToastItem>) => {
       setIngestToast((prev) => ({ items: (prev?.items ?? []).map((i: IngestToastItem) => i.id === toastId ? { ...i, ...patch } : i) }));
@@ -16804,7 +16832,10 @@ export function NoteApp() {
         let readable = true;
         const topicResult = await runSourceTopicStageForNoteApp([], {
           signal,
-          onStart: () => showStep(tStatic("ingest.stepTopics")),
+          onStart: () => {
+            ingestPending.start(sourceId);
+            showStep(tStatic("ingest.stepTopics"));
+          },
           // 本文は順番が来てから読む（長い待ち行列の間に、全部の本文を抱えない）
           loadSources: async () => {
             const source = await buildTopicSourceResolvers().resolveSource(sourceId);
@@ -16842,6 +16873,7 @@ export function NoteApp() {
           : { status: "error", detail: undefined, result: localizeAiError(err) });
       } finally {
         ingestAbortRef.current.delete(abortController);
+        ingestPending.drop(sourceId);
       }
     })();
   }, [runSourceTopicStageForNoteApp, buildTopicSourceResolvers, settleSourceWithoutTopics, formatSourceTopicStageDetail, pushSourceCheckPrompt, pushTopicStageFailure]);
@@ -16882,9 +16914,82 @@ export function NoteApp() {
     pushSkippedUnchangedNotice(unchanged.length - needTopics.size);
     for (const entry of toIngest) ingestMediaEntry(entry);
     for (const { entry, sourceId } of unchanged) {
-      if (needTopics.has(sourceId)) ingestMediaTopicsOnly(entry, sourceId);
+      if (needTopics.has(sourceId)) ingestTopicsOnly(sourceId, entry.name || (entry.type === "url" ? entry.url : entry.fileId));
     }
-  }, [fm, ingestMediaEntry, ingestMediaTopicsOnly, listSourceTopicBackfillEntries, sourceTopicCheckpointIo, pushSkippedUnchangedNotice]);
+  }, [fm, ingestMediaEntry, ingestTopicsOnly, listSourceTopicBackfillEntries, sourceTopicCheckpointIo, pushSkippedUnchangedNotice]);
+
+  // 前の起動で終わらなかったナレッジ化の続きを回す（iPad だけ。iOS は裏のアプリを終了させることがある）。
+  // 一覧と AI の設定が読めてから 1 回だけ。AI が未設定なら控えを残したまま何もしない
+  const resumePendingIngestRef = useRef<() => void>(() => {});
+  resumePendingIngestRef.current = () => {
+    const { resume, givenUp } = leftoverIngest;
+    const notice = (key: "ingest.resumed" | "ingest.resumeGivenUp", items: { title: string }[], status: "success" | "error") => {
+      if (items.length === 0) return;
+      setIngestToast((prev) => ({
+        items: [...(prev?.items ?? []), {
+          id: `ingest-resume:${crypto.randomUUID()}`,
+          status,
+          noteTitle: tStatic(key, { count: String(items.length) }),
+          ...(status === "error" ? { result: items.map((i) => i.title).join(" / ") } : {}),
+          excludeFromCount: true,
+        }],
+      }));
+    };
+    notice("ingest.resumeGivenUp", givenUp, "error");
+    void (async () => {
+      const resumed: { title: string }[] = [];
+      for (const item of resume) {
+        const { id, title, done } = item;
+        const isNote = !id.includes(":");
+        // ノートは、いつもの入口と同じものだけ回す: 一覧にあり（ゴミ箱・アーカイブは一覧に無い）、AI が書いたページではない。
+        // 止まっている間に捨てられたノートに、AI を呼ばない
+        const note = isNote ? fm.noteIndex?.notes.find((n) => n.noteId === id) : undefined;
+        if (isNote && (!note || note.source === "ai")) {
+          ingestPending.drop(id);
+          continue;
+        }
+        if (done.includes("claims")) {
+          ingestTopicsOnly(id, title);
+          resumed.push(item);
+          continue;
+        }
+        const media = fm.mediaIndex?.media.find((m) => mediaKnowledgeSourceId(m) === id);
+        if (media) {
+          ingestMediaEntry(media);
+          resumed.push(item);
+          continue;
+        }
+        const memo = id.startsWith("memo:")
+          ? capture.captureIndex?.captures.find((c) => `memo:${c.id}` === id)?.text?.trim()
+          : undefined;
+        const doc = memo ? buildMemoNoteDoc(memo, tStatic("memo.title")) : isNote ? await fm.loadDoc(id) : null;
+        if (doc) {
+          enqueueIngest(id, title, doc);
+          resumed.push(item);
+        } else if (!isNote) {
+          // 元の資料が消えていたら控えも消す
+          ingestPending.drop(id);
+        }
+        // 一覧にあるのに読めなかったノートは、控えを残す（置き場の一時的な失敗。次の起動でもう一度）
+      }
+      // 実際に回し始めた数だけ知らせる
+      notice("ingest.resumed", resumed, "success");
+    })();
+  };
+  const ingestResumedRef = useRef(false);
+  // aiAvailable は、AI の接続の確かめが済んで使えると分かったときだけ true（読めていないだけの間は始めない）
+  const ingestResumeReady = aiAvailable === true && !fm.filesLoading && !!fm.noteIndex && !!fm.mediaIndex && !!capture.captureIndex;
+  useEffect(() => {
+    if (!__GRAPHIUM_IN_PROCESS_CORE__ || !ingestResumeReady || ingestResumedRef.current) return;
+    if (leftoverIngest.resume.length === 0 && leftoverIngest.givenUp.length === 0) return;
+    const timer = setInterval(() => {
+      if (!isAgentConfigured() || !isStandardTierEnabled()) return;
+      clearInterval(timer);
+      ingestResumedRef.current = true;
+      resumePendingIngestRef.current();
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [ingestResumeReady]);
 
   // 素材 fileId 配列から Knowledge 化する（投入口の「まとめてナレッジ化」用）。
   // 索引（fm.mediaIndex）から MediaIndexEntry を引けたものだけを対象にする

@@ -346,6 +346,7 @@ load time.
 | **8** | Same shape as 7; no migration. Written only for a note that contains something added in v0.219.0 (the `output` of a `python` block). Builds from v0.214.0 to v0.218.x know version 7 but not this, so they open a version 8 note read-only. See §8, "Version 8". |
 | **9** | Same shape as 8; no migration. Written only for a note that has an `mcpApp` block an outside assistant placed through MCP and the person has not opened yet (`openGate: "ai"`). Builds from v0.219.0 to v0.220.x know version 8 but not this, so they open a version 9 note read-only. See §8, "Version 9". |
 | **10** | Same shape as 9; no migration. Written only for a note that has a `calc` block sharing its variables (`scope: "note"`). Builds up to v0.221.7 do not know this, so they open a version 10 note read-only. See §8, "Version 10". |
+| **11** | Same shape as 10; no migration. Written only for a note that has an `mcpApp` block recording where its input came from (`inputSources`) or which server version drew it (`serverReport`). Builds up to v0.222.0 do not know these, so they open a version 11 note read-only. See §8, "Version 11". |
 
 A note created by deriving a whole note (or a saved version) copies the
 source's content as it is, so it also inherits the source's `version` (1 if the
@@ -1113,6 +1114,23 @@ source of truth for the block). Text read before the media index reached
 schema version 5 is recovered on the next rebuild, which walks every note and
 copies `page.mediaOcr` onto the matching material; a value already written
 from the gallery is never overwritten.
+
+**Calculation blocks.** A `calc` block adds nodes to the content graph
+without a label or a link: one Activity `calc_<blockId>`
+(`prov:type: "graphium:Calculation"`, `graphium:expression`), `used` edges to
+the tables it reads (to each row Entity when the table carries a step label,
+so the calculation joins that step) and to values borrowed from calc blocks above, and one
+Entity `calcvalue_<blockId>_<variable>` (`graphium:variable`, optional
+`graphium:value` / `graphium:valueCount`) per value that leaves the block — a
+result, a value a later calc block borrows, a value written back to a table,
+or a value a chart reads. The write-back table and the chart `wasDerivedFrom`
+those values. Nothing is stored for this: it is projected from the block's
+`source`, `results`, `targets` and the charts' `config` each time the graph is
+generated, so notes need no migration. `isSystemActivity` is true for it, as
+for the transcription Activity, so it is not counted as a step. The same set
+of values is mirrored into the note index as `NoteIndexEntry.calcValues`
+(§5, v42), with the same Entity ids. Details in ARCHITECTURE.md §3.2,
+"`calc` projection".
 
 ### 2.4 Document provenance (edit log)
 
@@ -2371,6 +2389,18 @@ type McpAppProps = {
   aiFill?: string;         // JSON string of the "Ask AI" record; "" (default) when the input was not filled by AI
   openGate?: string;       // "ai": placed by an outside assistant through MCP (create_note / propose_note_revision); not loaded until the person presses "Open the panel". "" (default) otherwise
   serverHint?: string;     // fingerprint of what the connection points to: "h1:" + the first 32 hex digits of SHA-256 of its identity key; "" (default) when none
+  inputSources?: string;   // JSON string {"v":1,"sources":[McpAppInputSource,…]}: input fields filled from a table of the same note; "" (default) when none
+  serverReport?: string;   // JSON string {"name","version"}: what the MCP server reported in its initialize reply when the block was drawn; "" (default) when unknown
+};
+
+// one entry of inputSources (src/blocks/mcp-app/input-sources.ts)
+type McpAppInputSource = {
+  field: string;     // the tool's input field
+  block: string;     // id of the table / dataTable block in the same note
+  column: string;    // the column heading at the time of filling ("" when it had none)
+  col: number;       // the column's position (0-based), used when the heading is missing or repeated
+  numeric: boolean;  // the column was read as numbers (as the field asks)
+  sha: string;       // SHA-256 (hex) of the value put in the field: the column's non-empty cells joined with "\n"
 };
 
 // aiFill, parsed (src/lib/mcp-app-fill.ts)
@@ -2406,6 +2436,23 @@ tries the saved name (the background service may know servers the settings do no
 if the panel cannot be read, asks the user to choose. Only an explicit choice in the user's own, editable note
 rewrites `server` and `serverHint`; an automatic match never writes. Blocks written before it have `""` and
 behave as before. Writers that place an `mcpApp` block should fill it.
+
+`inputSources` (optional) is written when the user fills an array field with **From a table column** and draws
+without editing that field afterwards; a field edited by hand, or refilled by "Ask AI", is left out. Only the hash is
+kept, never the table's contents (the values themselves are in `input`). While the note is open in the user's own,
+editable editor, the block reads the named column again after each change (debounced) and compares the hash: when it
+differs the block says the table changed after the figure was drawn and offers **Redraw with the table's current
+values**, which opens the settings with those values filled in; nothing is sent until the user presses **Draw**. A
+missing table or column is reported as such. An entry whose `sha` does not match the field's value in `input` is not
+trusted: it is not shown and not used for the comparison or the redraw (so a note cannot pair a table's hash with other
+values and look unchanged). In someone else's note the comparison is not run and no source is shown. Entries of the wrong
+shape are dropped on read (at most 32 entries, one per field).
+
+`serverReport` (optional) is taken from the server's `serverInfo` in the MCP `initialize` reply when the block is drawn
+from its settings (the sidecar returns it only when the request asks for it with `with_server_report`; calls from inside
+a panel never get it). Control characters are removed and each string is cut to 100 characters; a server that reports no
+version leaves it `""`. It is shown as text in one line above the panel. It names the MCP server, not the libraries the
+server uses.
 
 `panelHeight` (optional) is deliberately not a document-level (version 7/8) feature: an older app that drops it only
 loses the user's chosen height (the panel decides again), never content, so it must not make a note read-only for older apps.
@@ -4560,12 +4607,31 @@ type NoteIndexEntry = {
   //   Read through the annotation sanitizers, capped at 100,000 characters.
   //   Absent → undefined. v41. Legacy notes keep `annotationText: undefined`.
   annotationText?: string;
+
+  // Values computed in the note's calc blocks that leave their block — the
+  //   same set that becomes `calcvalue_…` Entities in the PROV graph (§2.3,
+  //   "Calculation blocks"): a block's results, values a later calc block
+  //   borrows, values written back to a table, values a chart reads.
+  //   Intermediate values and function definitions are not listed. `name` is
+  //   the variable, `label` the line's trailing comment (omitted when there is
+  //   none), `entityId` the Entity id (`calcValueId`). Collected in
+  //   `buildIndexEntry` through `calcIndexValuesOf`
+  //   (`src/blocks/calc/provenance.ts`), which shares `calcOutflowOf` with the
+  //   generator so the two never disagree. Read by `find_notes_using` /
+  //   `list_entities` as the kind `calculated`. Absent when the note has no
+  //   calc block with a value to export. v42.
+  calcValues?: {
+    blockId: string;
+    name: string;
+    label?: string;
+    entityId: string;
+  }[];
 };
 ```
 
 ### 5.1 `INDEX_SCHEMA_VERSION`
 
-Defined in `src/features/navigation/index-file.ts`. Currently **39**.
+Defined in `src/features/navigation/index-file.ts`. Currently **42**.
 Bumping rules:
 
 | Version | Change |
@@ -4607,6 +4673,7 @@ Bumping rules:
 | **39** | Added `sharedEntryId` on `NoteIndexEntry`, mirrored from `GraphiumDocument.sharedRef.id` while a note or knowledge page is shared to a shared folder (not for a note shared as a proposal). Feeds the shared mark in the note and knowledge lists and the shared count on sidebar folders. Note JSON is not rewritten; a v38 index is rebuilt on launch and picks the field up. |
 | **40** | Added `editedAt` on `NoteIndexEntry` — for each local calendar day a person changed the note, the last save time that day, oldest first. Collected in `buildIndexEntry` from `documentProvenance`: only revisions whose activity is a human one (`isHumanActivityType`) count, so AI additions, default syncs and source-date changes do not add a day. Day boundaries follow the time zone of the device that built the entry. Knowledge pages (`source: "ai"`) and notes with no human revision do not carry it. Home uses it to show an Updated row on each day a person changed the note's content, instead of only on `modifiedAt`'s day; when a note carries `editedAt`, Home does not add `modifiedAt`'s day (it also moves on saves that are not human revisions, such as a source-date change from MCP, and a row from it would vanish on the next edit), and falls back to `modifiedAt` only when `editedAt` is absent. A title-only rename or a folder move records no revision, so it adds no day. Days follow the time zone of the device that built the entry; a device in another time zone reads the same instants, so a day can split or merge there. Note JSON is not rewritten; a v39 index is rebuilt on launch and picks the field up. |
 | **41** | Added `annotationText` on `NoteIndexEntry` — the newline-joined text of the text annotations on the note's images (`page.imageAnnotations`) and charts (`config.annotations` of `chart` blocks), collected in `buildIndexEntry` (`collectAnnotationText`, through the same sanitizers the readers use) and included in the note list's search, the same way `ocrText` is. A row found only through an annotation shows a small "annotation" badge. Not shown as body text and not in copies, exports or AI input. Note JSON is not rewritten; a v40 index is rebuilt on launch and picks the field up. |
+| **42** | Added `calcValues` on `NoteIndexEntry` — the values computed in calc blocks that leave their block (results, values borrowed by a later calc block, values written back to a table, values a chart reads), each with its variable name, the line's trailing comment and the `calcvalue_…` Entity id the PROV export uses. Collected in `buildIndexEntry` (`calcIndexValuesOf`). `find_notes_using` and `list_entities` (MCP and chat) read them as the kind `calculated`, matching the variable name or the comment. Note JSON is not rewritten; a v41 index is rebuilt on launch and picks the field up. |
 
 `INDEX_SCHEMA_VERSION` does NOT bump for the retirement of `summary`
 generation (PR3, 2026-09). Unlike the meta-atom withdrawal at v19, this
@@ -6568,7 +6635,7 @@ Builds up to v0.221.7 do not know the `scope` prop of a `calc` block. `"note"` m
 variables with the other `calc` blocks that have it, top to bottom; `""` (the default, and every block saved before)
 means that the block is closed. Such a build would drop the prop on save, and it would evaluate each block on its own,
 so a formula that uses a variable from a block above would fail and the failure would replace the saved result. A note
-that contains the following is therefore written as 10 (`level: 10`; `MAX_DOCUMENT_VERSION` is 10) and those builds
+that contains the following is therefore written as 10 (`level: 10`) and those builds
 open it read-only, which keeps the saved results on screen:
 
 | Added in | What makes a note version 10 | What an older build would lose |
@@ -6576,6 +6643,20 @@ open it read-only, which keeps the saved results on screen:
 | the release after v0.221.7 | a `calc` block with `scope: "note"` | the link between the blocks, and the results that depend on it |
 
 Turning the setting off in every block takes the note back to a lower version on the next save.
+
+### Version 11
+
+Builds up to v0.222.0 do not know the `inputSources` and `serverReport` props of an `mcpApp` block (§2.8). Such a
+build would drop them on save: the figure stays, but it would no longer say which table it came from or warn when the
+table changes, and the server version it was drawn with would be gone. A note that contains the following is therefore
+written as 11 (`level: 11`; `MAX_DOCUMENT_VERSION` is 11) and those builds open it read-only:
+
+| Added in | What makes a note version 11 | What an older build would lose |
+|---|---|---|
+| the release after v0.222.0 | an `mcpApp` block with a non-empty `inputSources` | which table and column each input came from, and the warning when the table changes |
+| the release after v0.222.0 | an `mcpApp` block with a non-empty `serverReport` | the name and version the server reported when the figure was drawn |
+
+Drawing the block again with values typed by hand, from a server that reports no version, takes the note back to a lower version on the next save.
 
 ### Blocks a build does not know
 

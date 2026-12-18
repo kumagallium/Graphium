@@ -122,6 +122,12 @@ export function withStderrReason(err: unknown, stderrTail: string): Error {
   return new Error(`${redactQuery(base.message)}. The server's last output: ${said}`);
 }
 
+/** 外へ直接出られない場所（WebView の中）では土台の fetch を使う。流れっぱなしの応答があるので長く待つ */
+const MCP_STREAM_TIMEOUT_MS = 30 * 60_000;
+function hostFetch(): { fetch?: typeof globalThis.fetch } {
+  return host.net.fetch ? { fetch: host.net.createLongWaitFetch(MCP_STREAM_TIMEOUT_MS) } : {};
+}
+
 /** 起動中の接続。client が成立するのを待てて、closeNow でいつでも（成立前でも）止められる */
 type Connection = { client: Promise<MCPClient>; closeNow: () => void };
 
@@ -166,8 +172,8 @@ function startConnection(s: MCPServerInfo): Connection {
     const headers = Object.keys(merged).length > 0 ? merged : undefined;
     const transport =
       s.transport === "streamable-http"
-        ? { type: "http" as const, url: s.url, headers }
-        : { type: "sse" as const, url: s.url, headers };
+        ? { type: "http" as const, url: s.url, headers, ...hostFetch() }
+        : { type: "sse" as const, url: s.url, headers, ...hostFetch() };
     return createMCPClient({ transport, capabilities: UI_CAPABILITIES });
   };
   const client = build();
@@ -521,7 +527,22 @@ export async function callMcpTool(
   args: Record<string, unknown>,
   signal?: AbortSignal,
 ): Promise<McpCallToolResult> {
-  return withClientNoRetry(server, async (client) => {
+  return (await callMcpToolWithServerInfo(server, name, args, signal)).result;
+}
+
+/**
+ * 道具を直接呼び、相手が接続のときに名乗った名前と版（serverInfo）も返す（ノートの道具のブロックの「描く」用）。
+ * 名乗りは相手が自由に書くので、そのまま返す（残す側で検査して短く切る）
+ */
+export async function callMcpToolWithServerInfo(
+  server: MCPServerInfo,
+  name: string,
+  args: Record<string, unknown>,
+  signal?: AbortSignal,
+): Promise<{ result: McpCallToolResult; serverInfo: unknown }> {
+  let serverInfo: unknown = null;
+  const result = await withClientNoRetry(server, async (client) => {
+    serverInfo = (client as unknown as { serverInfo?: unknown }).serverInfo ?? null;
     const raw = client as unknown as {
       callTool?: (a: { name: string; args: Record<string, unknown>; options?: { abortSignal?: AbortSignal } }) => Promise<McpCallToolResult>;
     };
@@ -533,6 +554,7 @@ export async function callMcpTool(
     if (!tool?.execute) throw new Error(`tool not found: ${name}`);
     return (await tool.execute(args, { abortSignal: signal })) as McpCallToolResult;
   });
+  return { result, serverInfo };
 }
 
 export type MCPTestResult =

@@ -8,19 +8,34 @@
 //
 // 検索・接続テスト・登録は設定画面（modal.tsx）の経路を props で受けて使う。
 
+import { secureMcpEntry } from "../secure-mcp-entry";
 import { useEffect, useRef, useState } from "react";
 import { useLocale } from "../../../i18n";
 import type { McpServerEntry } from "../store";
 import { confirmStdioCommands } from "../confirm-stdio";
-import { CURATED_SERVERS, checkCuratedKey, curatedText, curatedToOption, type CuratedServer } from "./catalog";
-import { McpKeyView, McpPickView, type McpKeyPhase, type RegistrySearchState } from "./McpConnectView";
+import {
+  CURATED_SERVERS,
+  MCP_PURPOSES,
+  MCP_PURPOSES_CHECKED_AT,
+  checkCuratedKey,
+  curatedText,
+  curatedToOption,
+  purposeLabel,
+  type CuratedServer,
+  type McpPurpose,
+} from "./catalog";
+import { McpKeyView, McpPickView, type McpKeyPhase, type RegistrySearchState, type SearchHit } from "./McpConnectView";
 import { McpLocalView, type McpRuntimeState, type McpUvInstallState } from "./McpLocalView";
 import {
   buildLocalEntry,
   buildRemoteEntry,
   hasRequiredLocalValues,
   hasRequiredValues,
+  isDescriptiveQuery,
+  isMultiWordQuery,
+  mergeTermResults,
   REGISTRY_SHOWN,
+  registryResultId,
   toRegistryResults,
   type ConnectOption,
   type LocalOption,
@@ -55,8 +70,16 @@ const searchable = (term: string) => [...term].length >= SEARCH_MIN_CHARS;
 
 export type McpConnectFlowProps = {
   existingNames: readonly string[];
-  /** 公式レジストリを探す（中身は API の servers 配列のまま返す） */
-  searchRegistry: (query: string) => Promise<RegistrySearchResponse>;
+  /**
+   * 公式レジストリを探す（中身は API の servers 配列のまま返す）。
+   * exact は語を言い換えず名前そのもので聞く（用途の入口で選んだ候補を引く）
+   */
+  searchRegistry: (query: string, opts?: { exact?: boolean }) => Promise<RegistrySearchResponse>;
+  /**
+   * 説明の言葉（「図を書くもの」など）を、名前に出やすい英語の語に AI で言い換える。
+   * 無ければ説明の言葉では探さない（AI の設定を案内する）
+   */
+  suggestTerms?: (query: string) => Promise<{ terms: string[] } | { error: "no-model" | "failed" }>;
   /** 握手して道具の数を返す。通らなければ理由 */
   testServer: (
     entry: McpServerEntry,
@@ -87,6 +110,7 @@ function uniqueName(base: string, existing: readonly string[]): string {
 export function McpConnectFlow({
   existingNames,
   searchRegistry,
+  suggestTerms,
   testServer,
   getRuntimes,
   installUv,
@@ -215,30 +239,79 @@ export function McpConnectFlow({
     setPhase({ kind: "idle" });
   };
 
-  // 検索: 打ち終わって少し待つと自動で探す。Enter とボタンは待たずに探す
+  // 検索: 打ち終わって少し待つと自動で探す。Enter とボタンは待たずに探す。
+  // 説明の言葉（「図を書くもの」など）は名前に当たらないので自動では探さず、Enter で AI に
+  // 名前の語へ言い換えてもらってから探す（AI のクレジットを打つたびに使わないように）。
+  // 用途のボタンは、選んだ候補と決まった語で探す（AI は使わない）
   const [composing, setComposing] = useState(false);
   const searchSeq = useRef(0);
+  /** 最後に探した言葉（名前ならそのまま、説明の言葉なら ai: を付ける） */
   const searched = useRef<string | null>(null);
-  const found = useRef(new Map<string, { results: RegistryResult[]; more: boolean }>());
+  const found = useRef(new Map<string, SearchHit>());
   const term = toSearchTerm(query);
+  const descriptive = isDescriptiveQuery(query);
+  // 英語の数語を名前で探して 0 件だった（Enter で AI に言い換えて探せる）
+  const describable =
+    !descriptive &&
+    isMultiWordQuery(query) &&
+    search.kind === "done" &&
+    !search.via &&
+    search.results.length === 0 &&
+    searched.current === term;
 
-  const runSearch = async (q: string) => {
-    if (!searchable(q)) return;
-    // 後から打った言葉の結果だけを出す（前の問い合わせが遅れて返っても捨てる）
+  /** いくつかの語で探して 1 つの一覧にする。exclude は上に別に出す選んだ候補 */
+  const searchTerms = async (terms: readonly string[], exclude: ReadonlySet<string> = new Set()) => {
+    const pages = await Promise.allSettled(terms.map((t) => searchRegistry(t)));
+    const ok = pages.flatMap((p, i) => (p.status === "fulfilled" ? [{ term: terms[i], ...p.value }] : []));
+    if (terms.length > 0 && ok.length === 0) throw new Error("registry");
+    const all = mergeTermResults(
+      ok.map((p) => toRegistryResults(p.servers, p.term)),
+      exclude,
+    );
+    return {
+      results: all.slice(0, REGISTRY_SHOWN),
+      more: ok.length < terms.length || ok.some((p) => p.more) || all.length > REGISTRY_SHOWN,
+    };
+  };
+
+  /** 選んだ候補を名前そのもので引く。見つからないもの（Registry から消えた等）は飛ばす */
+  const fetchPicks = async (names: readonly string[]): Promise<RegistryResult[]> => {
+    const pages = await Promise.allSettled(names.map((n) => searchRegistry(n, { exact: true })));
+    return names.flatMap((n, i) => {
+      const p = pages[i];
+      if (p.status !== "fulfilled") return [];
+      const hit = toRegistryResults(p.value.servers, n).find((r) => registryResultId(r) === n);
+      return hit ? [hit] : [];
+    });
+  };
+
+  /**
+   * 探して出す。後から始めた検索の結果だけを出す（前の問い合わせが遅れて返っても捨てる）。
+   * 同じ key は覚えた結果を出す（説明の言葉なら AI を呼び直さない）
+   */
+  const run = async (key: string, work: () => Promise<SearchHit | "noModel" | "aiFailed">) => {
     const seq = ++searchSeq.current;
-    searched.current = q;
-    const known = found.current.get(q);
+    searched.current = key;
+    const known = found.current.get(key);
     if (known) {
       setSearch({ kind: "done", ...known });
       return;
     }
     // 探している間も、前の候補は出したままにする（一覧がちらつかないように）
-    setSearch((prev) => ({ kind: "loading", results: prev.kind === "done" || prev.kind === "loading" ? prev.results : undefined }));
+    setSearch((prev) =>
+      prev.kind === "done" || prev.kind === "loading"
+        ? { kind: "loading", results: prev.results, picks: prev.picks, via: prev.via }
+        : { kind: "loading" },
+    );
     try {
-      const { servers, more } = await searchRegistry(q);
-      const all = toRegistryResults(servers, q);
-      const hit = { results: all.slice(0, REGISTRY_SHOWN), more: more || all.length > REGISTRY_SHOWN };
-      found.current.set(q, hit);
+      const hit = await work();
+      if (hit === "noModel" || hit === "aiFailed") {
+        // 覚えない（AI の設定を直したら、同じ言葉でもう一度試せるように）
+        searched.current = null;
+        if (seq === searchSeq.current) setSearch({ kind: hit === "noModel" ? "noModel" : "aiError" });
+        return;
+      }
+      found.current.set(key, hit);
       if (seq === searchSeq.current) setSearch({ kind: "done", ...hit });
     } catch {
       if (seq === searchSeq.current) {
@@ -248,12 +321,58 @@ export function McpConnectFlow({
     }
   };
 
+  const runSearch = (q: string) => {
+    if (!searchable(q)) return;
+    return run(q, async () => {
+      const { servers, more } = await searchRegistry(q);
+      const all = toRegistryResults(servers, q);
+      return { results: all.slice(0, REGISTRY_SHOWN), more: more || all.length > REGISTRY_SHOWN };
+    });
+  };
+
+  /** 説明の言葉を AI に名前の語へ言い換えてもらい、その語で探す */
+  const runDescribed = (q: string) => {
+    const text = q.trim();
+    if (!text) return;
+    if (!suggestTerms) {
+      setSearch({ kind: "noModel" });
+      return;
+    }
+    return run(`ai:${text}`, async () => {
+      const res = await suggestTerms(text);
+      // AI の失敗（キーが切れている等）は、一覧が取れないのとは別に知らせる
+      if ("error" in res) return res.error === "no-model" ? "noModel" : "aiFailed";
+      const via = { kind: "ai", terms: res.terms } as const;
+      if (res.terms.length === 0) return { results: [], more: false, via };
+      return { ...(await searchTerms(res.terms)), via };
+    });
+  };
+
+  const runPurpose = (purpose: McpPurpose) => {
+    // 打ちかけの言葉の自動検索が、あとから用途の結果を上書きしないように止める
+    return run(`purpose:${purpose.id}`, async () => {
+      const picks = await fetchPicks(purpose.picks);
+      const rest = await searchTerms(purpose.terms, new Set(picks.map(registryResultId)));
+      return { ...rest, picks, via: { kind: "purpose", id: purpose.id, terms: purpose.terms } };
+    });
+  };
+
   const runSearchRef = useRef(runSearch);
   runSearchRef.current = runSearch;
   useEffect(() => {
     // 日本語などの変換中の文字では探さない
     if (composing) return;
+    if (descriptive) {
+      // 説明の言葉は Enter を待つ。言い換えて探し終えた言葉なら、結果をそのまま出しておく
+      if (searched.current === `ai:${query.trim()}`) return;
+      searchSeq.current++;
+      searched.current = null;
+      setSearch({ kind: "describe" });
+      return;
+    }
     if (!searchable(term)) {
+      // 空にしただけなら、用途のボタンで出した結果は残す
+      if (term === "" && searched.current?.startsWith("purpose:")) return;
       searchSeq.current++;
       searched.current = null;
       setSearch({ kind: "idle" });
@@ -265,19 +384,32 @@ export function McpConnectFlow({
       if (searched.current !== term) void runSearchRef.current(term);
     }, SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [term, composing]);
+    // query は descriptive と term に含まれる
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [term, composing, descriptive]);
 
   const connect = async () => {
     if (!selected) return;
-    const entry = buildRemoteEntry(
+    const built = buildRemoteEntry(
       selected.option,
       values,
       crypto.randomUUID(),
       uniqueName(selected.option.serverName, existingNames),
     );
+    let entry = built;
+    if (__GRAPHIUM_IN_PROCESS_CORE__) {
+      try {
+        const secured = await secureMcpEntry(built);
+        if (!secured || secured.type !== "remote") return;
+        entry = secured;
+      } catch (e) {
+        setPhase({ kind: "error", message: e instanceof Error ? e.message : String(e) });
+        return;
+      }
+    }
     setPhase({ kind: "testing" });
     // 握手はキーが違っても通ることがあるので、確かめる口のある接続先は先にキーを見る
-    if (selected.keyCheckUrl && entry.apiKey) {
+    if (!__GRAPHIUM_IN_PROCESS_CORE__ && selected.keyCheckUrl && entry.apiKey) {
       if ((await checkCuratedKey(selected.keyCheckUrl, entry.apiKey)) === "invalid") {
         setPhase({ kind: "invalidKey" });
         return;
@@ -343,9 +475,16 @@ export function McpConnectFlow({
       search={search}
       existingNames={existingNames}
       onQueryChange={setQuery}
-      canSearch={searchable(term)}
+      purposes={MCP_PURPOSES.map((p) => ({ id: p.id, label: purposeLabel(p, locale) }))}
+      purposesCheckedAt={MCP_PURPOSES_CHECKED_AT}
+      canSearch={descriptive ? query.trim() !== "" : searchable(term)}
       onComposingChange={setComposing}
-      onSearch={() => void runSearch(term)}
+      onSearch={() => void (descriptive || describable ? runDescribed(query) : runSearch(term))}
+      canDescribe={describable && suggestTerms !== undefined}
+      onPickPurpose={(id) => {
+        const purpose = MCP_PURPOSES.find((p) => p.id === id);
+        if (purpose) void runPurpose(purpose);
+      }}
       onPickCurated={(server: CuratedServer) => pick(curatedToOption(server, locale), server.signupUrl, server.keyCheckUrl)}
       onPickRegistry={(option) => pick(option)}
       onPickLocal={pickLocal}

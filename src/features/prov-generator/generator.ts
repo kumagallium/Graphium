@@ -15,6 +15,8 @@ import { buildDocumentProvenanceBundle, type DocumentProvenanceBundle } from "..
 import { t } from "../../i18n";
 import { extractTableCellText } from "../../lib/table-row-identity";
 import { blockToPlainText } from "./plain-text";
+import { calcOutflowOf, calcProvenanceOf, calcValueId } from "../../blocks/calc/provenance";
+import { computeTableDisplayNames } from "../table-meta/auto-name";
 
 // ── PROV-JSON-LD の型定義（Phase 3: 埋め込み形式） ──
 
@@ -48,7 +50,7 @@ export type ProvJsonLdNode = {
   "prov:wasInformedBy"?: { "@id": string }[];
   "graphium:attributes"?: ProvAttribute[];
   "graphium:blockId"?: string;
-  /** 文字起こし Activity の種別（graphium:Transcription） */
+  /** 自動生成の Activity の種別（graphium:Transcription / graphium:Calculation） */
   "prov:type"?: string;
   /** 文字起こし Activity の開始・終了時刻（ISO 8601） */
   "prov:startTime"?: string;
@@ -62,7 +64,7 @@ export type ProvJsonLdNode = {
   [key: `graphium:${string}`]: any;
 };
 
-/** 自動生成の Activity（prov:type が graphium: で始まる。いまは文字起こしだけ）か。
+/** 自動生成の Activity（prov:type が graphium: で始まる。文字起こしと計算）か。
  *  利用者が書いた手順ではないので、ステップパネル・来歴の要約には出さない。
  *  PROV の書き出しと全体グラフには残す。 */
 export function isSystemActivity(n: { "prov:type"?: unknown }): boolean {
@@ -177,6 +179,11 @@ export type GeneratorInput = {
    * rdfs:comment に出すか。既定 true。
    */
   includeFreeText?: boolean;
+  /**
+   * 表のキャプション（blockId → 名前。無ければ ""）。計算ブロックが表を名前で読むので、
+   * 名前 → 表のブロックを引き当てるのに使う。省くと無名の表の自動名（表 N）だけで引く
+   */
+  getTableCaption?: (blockId: string) => string;
 };
 
 // ── テーブル構造化パーサー ──
@@ -1632,6 +1639,93 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
     relations.push({ "@type": "prov:wasGeneratedBy", from: blockEntityId, to: actId });
   }
 
+  // ── 計算ブロック（calc）→ 計算の来歴 ──
+  //
+  // 計算ブロック 1 つ = Activity calc_<blockId>（prov:type graphium:Calculation、式を属性に）。
+  // 使ったもの（used）: 読んだ表（表の名前 → ブロック）と、上の計算ブロックから借りた値。
+  // 作ったもの: ブロックの外へ出た値だけを Entity calcvalue_<blockId>_<変数名> にする
+  //   （下の計算が借りた値・表へ書き戻した値・チャートが読んだ値・そのブロックの結果）。
+  // 書き戻し先の表とチャートは、その値から派生（wasDerivedFrom）する。
+  // 関数の定義・ブロックの中だけの途中の値は Entity にしない（式の 1 行ずつまで出すと、
+  // 手順の来歴が読めなくなる）。利用者が書いた手順ではないので、ステップには数えない（isSystemActivity）。
+  // 式は評価しない（生成器は同期・純粋のまま）。値は保存済みの結果（props.results）を添える。
+  {
+    const calcs = calcProvenanceOf(blocks);
+    if (calcs.length > 0) {
+      const tableIdByName = new Map<string, string>();
+      const tableNames = computeTableDisplayNames(blocks, input.getTableCaption ?? (() => ""));
+      for (const [id, name] of tableNames) {
+        if (!tableIdByName.has(name)) tableIdByName.set(name, id);
+      }
+      // 表の Entity。表そのものを表す合成の Entity（block_）は本文の文字を持たず、名前が
+      // ブロック id の頭になってしまうので、表の名前（キャプション / 表 N）を付ける
+      const tableEntity = (tableBlockId: string) => {
+        const id = resolveEntityForBlock(tableBlockId);
+        const name = tableNames.get(tableBlockId);
+        const node = id === `block_${tableBlockId}` && name ? nodes.find((n) => n["@id"] === id) : undefined;
+        if (node && name) node.label = name;
+        return id;
+      };
+      // 計算が読む・書き戻す表の Entity。手順のラベル（出力・材料など）が付いた表は行ごとの
+      // Entity に分かれるので、行の Entity すべてにつなぐ（合成の block_ に落とすと手順の来歴と
+      // 別の島になる）。行に分かれていない表は、上の 1 つの Entity
+      const tableEntities = (tableBlockId: string): string[] => {
+        if (!nodes.some((n) => n["@id"] === `activity_${tableBlockId}`)) {
+          const rows = ownEntityNodesForBlock(tableBlockId);
+          if (rows.length > 1) return rows.map((n) => n["@id"]);
+        }
+        return [tableEntity(tableBlockId)];
+      };
+      // 外へ出た値・書き戻し・チャートが読んだ値（索引と同じ判定を共有する）
+      const { exported, writebacks, chartReads } = calcOutflowOf(blocks, calcs);
+      const valueId = calcValueId;
+      for (const c of calcs) {
+        const actId = `calc_${c.blockId}`;
+        nodes.push({
+          "@id": actId,
+          "@type": "prov:Activity",
+          label: c.name.trim() || t("prov.calculation"),
+          blockId: c.blockId,
+          provType: "graphium:Calculation",
+          params: { expression: c.source },
+        });
+        for (const table of c.tablesRead) {
+          const tableBlockId = tableIdByName.get(table);
+          if (!tableBlockId) continue;
+          for (const to of tableEntities(tableBlockId)) addRelationUnique({ "@type": "prov:used", from: actId, to });
+        }
+        for (const b of c.borrowed) {
+          addRelationUnique({ "@type": "prov:used", from: actId, to: valueId(b.blockId, b.name) });
+        }
+        for (const name of exported.get(c.blockId) ?? []) {
+          const v = c.values.get(name);
+          const params: Record<string, string> = { variable: name };
+          if (v?.value !== undefined) params.value = v.value;
+          if (v?.count !== undefined) params.valueCount = String(v.count);
+          nodes.push({
+            "@id": valueId(c.blockId, name),
+            "@type": "prov:Entity",
+            label: v?.label || name,
+            blockId: c.blockId,
+            params,
+          });
+          relations.push({ "@type": "prov:wasGeneratedBy", from: valueId(c.blockId, name), to: actId });
+        }
+      }
+      for (const w of writebacks) {
+        for (const from of tableEntities(w.tableBlockId)) {
+          addRelationUnique({ "@type": "prov:wasDerivedFrom", from, to: valueId(w.calcId, w.name) });
+        }
+      }
+      for (const r of chartReads) {
+        const chartEntityId = ensureBlockEntity(r.chartId);
+        const chartNode = nodes.find((n) => n["@id"] === chartEntityId);
+        if (chartNode) chartNode.label = r.title || t("prov.chart");
+        addRelationUnique({ "@type": "prov:wasDerivedFrom", from: chartEntityId, to: valueId(r.calcId, r.name) });
+      }
+    }
+  }
+
   function addRelationUnique(rel: InternalRelation) {
     const exists = relations.some(
       (r) => r["@type"] === rel["@type"] && r.from === rel.from && r.to === rel.to,
@@ -2335,6 +2429,55 @@ export type FlatRelation = {
 };
 
 /** ProvJsonLd の埋め込み関係をフラットなリストに展開する */
+/** 計算の来歴のノードか（calc_<blockId> の Activity と、それが作った calcvalue_ の Entity） */
+export function isCalculationNode(id: string): boolean {
+  return id.startsWith("calc_") || id.startsWith("calcvalue_");
+}
+
+/**
+ * 計算の来歴を除いた PROV。印刷の来歴グラフのように、計算を足す前と同じ図を出したい所で使う
+ * （計算だけのノートに、来歴グラフのページが急に増えないように）。
+ * 計算のためだけに作った表・チャートの合成 Entity（block_）も、ほかに線が残らなければ外す。
+ */
+export function withoutCalculations(doc: ProvJsonLd): ProvJsonLd {
+  if (!doc["@graph"].some((n) => isCalculationNode(n["@id"]))) return doc;
+  const REL_KEYS = ["prov:used", "prov:wasGeneratedBy", "prov:wasDerivedFrom", "prov:wasInformedBy"] as const;
+  const touchedByCalc = new Set<string>();
+  for (const n of doc["@graph"]) {
+    for (const key of REL_KEYS) {
+      for (const ref of (n[key] as { "@id": string }[] | undefined) ?? []) {
+        if (isCalculationNode(n["@id"]) && !isCalculationNode(ref["@id"])) touchedByCalc.add(ref["@id"]);
+        if (isCalculationNode(ref["@id"]) && !isCalculationNode(n["@id"])) touchedByCalc.add(n["@id"]);
+      }
+    }
+  }
+  const kept = doc["@graph"]
+    .filter((n) => !isCalculationNode(n["@id"]))
+    .map((n) => {
+      const copy: ProvJsonLdNode = { ...n };
+      for (const key of REL_KEYS) {
+        const refs = n[key] as { "@id": string }[] | undefined;
+        if (!refs) continue;
+        const rest = refs.filter((r) => !isCalculationNode(r["@id"]));
+        if (rest.length > 0) (copy as any)[key] = rest;
+        else delete (copy as any)[key];
+      }
+      return copy;
+    });
+  const referenced = new Set<string>();
+  for (const n of kept) {
+    for (const key of REL_KEYS) {
+      for (const ref of (n[key] as { "@id": string }[] | undefined) ?? []) referenced.add(ref["@id"]);
+    }
+  }
+  const graph = kept.filter((n) => {
+    if (!n["@id"].startsWith("block_") || !touchedByCalc.has(n["@id"])) return true;
+    const hasOwn = REL_KEYS.some((key) => ((n[key] as unknown[] | undefined) ?? []).length > 0);
+    return hasOwn || referenced.has(n["@id"]);
+  });
+  return { ...doc, "@graph": graph };
+}
+
 export function extractRelations(doc: ProvJsonLd): FlatRelation[] {
   const relations: FlatRelation[] = [];
 

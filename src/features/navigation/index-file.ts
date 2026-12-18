@@ -26,6 +26,7 @@ import { normalizeSourceDateKind, normalizeStoredSourceDate } from "../../lib/so
 import { isHumanActivityType } from "../document-provenance/tracker";
 import { extractNoteRelations } from "../relations/extract-note-relations";
 import { hasWellFormedIndexLinkFields, INDEX_LINK_SITES, outgoingLinksFromRelations } from "./index-links-from-relations";
+import { calcIndexValuesOf } from "../../blocks/calc/provenance";
 
 // ── 型定義 ──
 
@@ -229,7 +230,14 @@ import { hasWellFormedIndexLinkFields, INDEX_LINK_SITES, outgoingLinksFromRelati
 //      既存エントリは annotationText=undefined のまま読める（後方互換）。保存されたノートは書き換えない。
 //      bump を必ず実地確認する: Graphium 起動時に v40 インデックスが v41 として
 //      再構築される（ensureIndex 内の version mismatch full rebuild 経路）。
-export const INDEX_SCHEMA_VERSION = 41;
+// v42: calcValues フィールド追加（計算ブロックで出した値）。
+//      計算ブロックの来歴（PROV）で Entity になる値（そのブロックの結果・下の計算が借りた値・
+//      表へ書き戻した値・チャートが読んだ値）を、変数名・注釈・Entity の id で載せる。
+//      MCP の find_notes_using / list_entities（チャットの同名の道具も）が種別 calculated で引く。
+//      既存エントリは calcValues=undefined のまま読める（後方互換）。保存されたノートは書き換えない。
+//      bump を必ず実地確認する: Graphium 起動時に v41 インデックスが v42 として
+//      再構築される（ensureIndex 内の version mismatch full rebuild 経路）。
+export const INDEX_SCHEMA_VERSION = 42;
 
 export type GraphiumIndex = {
   version: number;
@@ -360,6 +368,18 @@ export type NoteIndexEntry = {
     blockId: string;
     label: "material" | "tool" | "attribute" | "output";
     text: string;
+    entityId: string;
+  }[];
+  /**
+   * 計算ブロックで出した値（v42）。来歴（PROV）で Entity になるもの
+   * （そのブロックの結果・下の計算が借りた値・表へ書き戻した値・チャートが読んだ値）だけを載せ、
+   * 途中の値・関数の定義は載せない。entityId は書き出しの Entity の id（calcvalue_…）と同じ。
+   * 計算ブロックが無いノートでは undefined。
+   */
+  calcValues?: {
+    blockId: string;
+    name: string;
+    label?: string;
     entityId: string;
   }[];
   /**
@@ -743,6 +763,8 @@ export function buildIndexEntryWith(
   const labels: NoteIndexEntry["labels"] = [];
   const inlineLabels: NonNullable<NoteIndexEntry["inlineLabels"]> = [];
   const checklist: NonNullable<NoteIndexEntry["checklist"]> = [];
+  // 計算ブロックで出した値（v42）。来歴の Entity と同じ判定
+  const calcValues = page ? calcIndexValuesOf(page.blocks || []) : [];
 
   if (page) {
     // チェックリスト項目を文書順に集める（v32）。見出しと違い、置かれた深さを問わず拾う
@@ -874,6 +896,7 @@ export function buildIndexEntryWith(
     derivedFromClaims: doc.wikiMeta?.derivedFromClaims,
     importSourceHash: doc.importSource?.contentHash,
     inlineLabels: inlineLabels.length > 0 ? inlineLabels : undefined,
+    calcValues: calcValues.length > 0 ? calcValues : undefined,
     claimRole: doc.wikiMeta?.claimRole,
     atomType: doc.wikiMeta?.atomType,
     synthesisMode: doc.wikiMeta?.synthesisMode,

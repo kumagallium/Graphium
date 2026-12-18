@@ -20,7 +20,7 @@ import cytoscape from "cytoscape";
 import { invoke } from "@tauri-apps/api/core";
 import { t } from "../../i18n";
 import type { ProvJsonLd } from "../prov-generator";
-import { provToCytoscapeElements, cyStyles, applyElkLayout } from "../prov-generator";
+import { provToCytoscapeElements, cyStyles, applyElkLayout, withoutCalculations } from "../prov-generator";
 import { isTauri } from "../../lib/platform";
 import type { PaperSize } from "../../lib/document-types";
 import { PRINT_PAGE_CONTENT_HEIGHT_PX } from "../paper-mode/paper-layout";
@@ -306,6 +306,7 @@ export async function printNote(options: {
   // 箱が多すぎる図は 1 ページに収めると読めず、配置にも時間がかかるので従来のまま。
   // 工程グラフが描けなかったとき（配置の失敗など）は、ステップの図を試してから来歴のグラフの画像に落とす
   const stepsFlow = () => (provDoc ? provDocToFlowGraph(provDoc) : null);
+  const printableProv = provDoc ? withoutCalculations(provDoc) : null;
   for (const plan of [planFlowGraph, null]) {
     try {
       const chosen = choosePrintFlow(plan, stepsFlow);
@@ -326,9 +327,10 @@ export async function printNote(options: {
     section.appendChild(heading);
     section.appendChild(flowSvg);
     root.appendChild(section);
-  } else if (provDoc && provDoc["@graph"].length > 0) {
-    // PROV グラフ（画像なので印刷でもそのまま出る）
-    const pngDataUrl = await renderProvGraphToPng(provDoc);
+  } else if (printableProv && printableProv["@graph"].length > 0) {
+    // PROV グラフ（画像なので印刷でもそのまま出る）。計算の来歴は、ステップの図と同じく
+    // 印刷の図には入れない（計算だけのノートに来歴グラフのページを増やさない）
+    const pngDataUrl = await renderProvGraphToPng(printableProv);
     if (pngDataUrl) {
       const section = document.createElement("section");
       section.className = "graphium-print-prov";
