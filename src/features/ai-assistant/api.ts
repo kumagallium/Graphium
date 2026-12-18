@@ -524,6 +524,8 @@ export type McpAppResource = {
   }>;
   csp?: { connectDomains?: string[]; resourceDomains?: string[] };
   permissions?: Record<string, unknown>;
+  /** csp.frameDomains の宣言がある（中身は渡さない。未対応の注記に使う） */
+  frame_domains_declared?: boolean;
   prefers_border?: boolean;
 };
 
