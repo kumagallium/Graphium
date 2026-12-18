@@ -10,7 +10,7 @@ import { NoteApp } from "./note-app";
 import { LocaleProvider } from "./i18n";
 import { restartSidecar, startSidecar, stopSidecar } from "./lib/sidecar";
 import { initMenuListener, onMenuAction } from "./lib/menu-events";
-import { initUiZoomInput } from "./lib/ui-zoom";
+import { initUiZoomInput, initViewportZoom } from "./lib/ui-zoom";
 import { UiZoomOverlays } from "./features/ui-zoom";
 import { initUpdater } from "./lib/updater";
 import { isTauri } from "./lib/platform";
@@ -68,6 +68,8 @@ if (isTauri() && !viewerTarget) {
   initMenuListener();
   // 拡大縮小のキー（Ctrl/⌘ + ± / 0）と Ctrl + ホイール。倍率の実体は Rust が持つ（lib/ui-zoom.ts）
   initUiZoomInput();
+  // iPad は pageZoom だと組み直さずにはみ出すので、viewport の幅と倍率で当てる
+  if (__GRAPHIUM_IN_PROCESS_CORE__) initViewportZoom();
   // メニュー > Backend > Restart Backend のハンドラ
   onMenuAction("restart-backend", () => {
     restartSidecar().then((ok) => {

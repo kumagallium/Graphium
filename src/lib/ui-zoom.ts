@@ -217,3 +217,77 @@ export function initUiZoomInput(): () => void {
     window.removeEventListener("wheel", onWheel);
   };
 }
+
+// ── iPad: viewport で拡大する ──
+//
+// iPad の WKWebView の pageZoom（デスクトップで使う set_zoom の中身）は、配置を組み直さずに
+// 虫眼鏡のように大きくするだけで、画面からはみ出してスクロールになる。iPad では
+// viewport の幅を「画面の幅 ÷ 倍率」にし、その幅で組んだ配置を倍率ぶん大きく映す。
+// デスクトップの拡大と同じく、配置が組み直される。倍率の実体（段・記憶）は Rust のまま。
+
+/** これより狭い CSS 幅はモバイルのレイアウトになる（Rust の MOBILE_BREAKPOINT_CSS_PX と同じ） */
+export const MOBILE_BREAKPOINT_CSS_PX = 768;
+
+/** 起動時の viewport（index.html と同じ）。100% のときはこれに戻す */
+export const DEFAULT_VIEWPORT = "width=device-width, initial-scale=1.0, viewport-fit=cover";
+
+/**
+ * 今の画面の幅で当てる倍率。拡大は、CSS 幅がモバイルのレイアウトに落ちない段までにとどめる
+ * （覚えている倍率は変えない。横にしたり広げたりすれば戻る）。縮小はそのまま。
+ */
+export function effectiveZoomLevel(level: number, levels: number[], frameWidth: number): number {
+  if (level <= 1 || !(frameWidth > 0)) return level;
+  const fits = levels.filter((l) => l > 1 && l <= level && frameWidth / l >= MOBILE_BREAKPOINT_CSS_PX);
+  return fits.length > 0 ? Math.max(...fits) : 1;
+}
+
+/** viewport の meta に書く中身 */
+export function viewportContent(level: number, frameWidth: number): string {
+  if (level === 1 || !(frameWidth > 0)) return DEFAULT_VIEWPORT;
+  const width = Math.round(frameWidth / level);
+  return `width=${width}, initial-scale=${level}, minimum-scale=${level}, maximum-scale=${level}, viewport-fit=cover`;
+}
+
+/** 画面（WebView）の幅。viewport を変えたあとも同じ値になるよう、見えている幅 × 倍率で測る */
+function frameWidth(): number {
+  const vv = window.visualViewport;
+  return Math.round(vv ? vv.width * vv.scale : window.innerWidth);
+}
+
+/**
+ * iPad のビルドで、倍率を viewport で当てる（src/main.tsx から 1 回だけ呼ぶ）。
+ * 起動時の倍率・変更・回転や Split View での幅の変化を追う。解除関数を返す。
+ */
+export function initViewportZoom(): () => void {
+  if (!isTauri() || typeof document === "undefined") return () => {};
+  let meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+  if (!meta) {
+    meta = document.createElement("meta");
+    meta.name = "viewport";
+    document.head.appendChild(meta);
+  }
+  const tag = meta;
+  let level = 1;
+  let levels: number[] = [];
+  const apply = () => {
+    const width = frameWidth();
+    const next = viewportContent(effectiveZoomLevel(level, levels, width), width);
+    // 書き換えると resize が来るので、同じ中身なら触らない（行き来しない）
+    if (tag.content !== next) tag.content = next;
+  };
+  void getUiZoom().then((info) => {
+    if (!info) return;
+    level = info.level;
+    levels = info.levels;
+    apply();
+  });
+  const unlisten = onUiZoomChanged((change) => {
+    level = change.level;
+    apply();
+  });
+  window.addEventListener("resize", apply);
+  return () => {
+    unlisten();
+    window.removeEventListener("resize", apply);
+  };
+}
