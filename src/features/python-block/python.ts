@@ -56,6 +56,8 @@ export type PythonResult = {
   packages: PythonPackage[];
   /** コードが直接 import したパッケージの名前（検証済み。依存は含まない。無ければ空） */
   imported: string[];
+  /** コードが import したのに読み込めなかったパッケージの名前（検証済み。無ければ付けない） */
+  missing?: string[];
   error?: string;
   repr?: string;
   /** コードが読んだ表の名前（検証済み。枠の中のコードが申告した値） */
@@ -120,6 +122,8 @@ export function parsePythonResult(data: unknown, token: string): PythonResult | 
     }
   }
   const result: PythonResult = { stdout, stderr, images, packages: parsePackages(d.packages), imported: parseImported(d.imported) };
+  const missing = parseImported(d.missing);
+  if (missing.length > 0) result.missing = missing;
   if (typeof d.error === "string" && d.error) result.error = d.error.slice(0, MAX_ERROR_CHARS);
   if (typeof d.repr === "string" && d.repr) result.repr = d.repr.slice(0, MAX_REPR_CHARS);
   const reads = parsePythonReads(d.reads);

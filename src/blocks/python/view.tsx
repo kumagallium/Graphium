@@ -11,7 +11,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { Play, Sparkles, Square, Terminal, X } from "lucide-react";
 import { PythonRunFrame, type PythonFrameProblem } from "../../features/python-block/PythonRunFrame";
 import { HighlightedCodeEditor, HighlightedCodeView } from "../../features/python-block/HighlightedCode";
-import { usePythonRuntime } from "../../features/python-block/runtime-client";
+import { isPythonBundled, usePythonRuntime } from "../../features/python-block/runtime-client";
+import { markPythonRunning, takePythonCrash } from "../../features/python-block/run-marker";
 import {
   PYTHON_EXAMPLE,
   PYTHON_MAX_CODE_CHARS,
@@ -57,9 +58,12 @@ import { canShowAppPanels } from "../../features/mcp-apps/sandbox";
 import { t, useLocaleSubscription } from "../../i18n";
 import { isAgentConfigured } from "../../features/settings/store";
 import { useOptionalAiAvailable } from "../../features/ai-assistant/store";
-import { getPythonArchiveUnusedCallback, getPythonAskAiCallback, subscribePythonAskAi } from "./callbacks";
+import { getPythonArchiveUnusedCallback, getPythonAskAiCallback, getPythonSaveFirstCallback, subscribePythonAskAi } from "./callbacks";
 import { clearPythonDraft, usePythonDraft } from "./draft";
 import { PythonDraftView } from "./draft-view";
+
+/** 実行の前の保存を待つ上限（ms） */
+const SAVE_FIRST_LIMIT_MS = 5000;
 
 type RunState =
   | { kind: "idle" }
@@ -140,6 +144,8 @@ export const PythonBlock = createReactBlockSpec(
       const runTablesRef = useRef<{ runId: number; texts: TableText[] } | null>(null);
       // 許しを待つ書き込みと、書けなかった宛先（最後の実行のぶん。ノートには残さない）
       const [pendingWrites, setPendingWrites] = useState<PendingPythonWrite[]>([]);
+      // 読み込めなかったパッケージ（最後の実行のぶん。ノートには残さない）
+      const [missingPackages, setMissingPackages] = useState<string[]>([]);
       const [writeProblems, setWriteProblems] = useState<(PythonWriteProblem | { reason: "tooLarge" })[]>([]);
 
       // 残した結果が読んだ表の、いまの中身のハッシュ（undefined は数える前。null は表が見つからない）
@@ -298,6 +304,16 @@ export const PythonBlock = createReactBlockSpec(
         setRun({ kind: "idle" });
       }, []);
 
+      // 同梱の端末: 実行の間だけ印を置く。前回の実行中に画面が落ちていたら、残った印で分かる
+      const bundled = isPythonBundled();
+      const [crashed, setCrashed] = useState(false);
+      useEffect(() => {
+        if (bundled && takePythonCrash(props.block.id)) setCrashed(true);
+      }, [bundled, props.block.id]);
+      useEffect(() => {
+        if (bundled && run.kind === "running") return markPythonRunning(props.block.id);
+      }, [bundled, run.kind, props.block.id]);
+
       // 時間切れ: 枠ごと外す（Worker が止まる）
       useEffect(() => {
         if (run.kind !== "running") return;
@@ -310,12 +326,25 @@ export const PythonBlock = createReactBlockSpec(
 
       const start = () => {
         runIdRef.current += 1;
-        activeRunRef.current = runIdRef.current;
+        const runId = runIdRef.current;
+        activeRunRef.current = runId;
+        setCrashed(false);
+        // 画面ごと落ちても編集が残るように、書き終えてから動かす。保存が遅い・失敗したときは待たずに動かす
+        const saveFirst = bundled ? getPythonSaveFirstCallback(props.editor) : undefined;
+        if (!saveFirst) return launch();
+        const limit = new Promise<void>((resolve) => setTimeout(resolve, SAVE_FIRST_LIMIT_MS));
+        void Promise.race([saveFirst().catch(() => {}), limit]).then(() => {
+          if (activeRunRef.current === runId) launch();
+        });
+      };
+
+      const launch = () => {
         // コードが表を使うときだけ、いまの表を写して渡す（使わないコードには何も渡さない）
         const texts = usesTables(code) ? readTables() : null;
         runTablesRef.current = texts ? { runId: runIdRef.current, texts } : null;
         setPendingWrites([]);
         setWriteProblems([]);
+        setMissingPackages([]);
         setRun({
           kind: "running",
           runId: runIdRef.current,
@@ -329,6 +358,7 @@ export const PythonBlock = createReactBlockSpec(
       // 読むだけの表示では残さない（その場で見せるだけ）。保存を待つ間に止めた・別の実行を始めたときは書かない
       const finishRun = async (runId: number, ranCode: string, result: PythonResult) => {
         if (activeRunRef.current !== runId) return;
+        setMissingPackages(result.missing ?? []);
         if (!editable) {
           setRun({ kind: "done", runId, result, saveFailed: false });
           return;
@@ -562,13 +592,25 @@ export const PythonBlock = createReactBlockSpec(
             </>
           )}
 
+          {crashed && run.kind === "idle" && (
+            <div style={styles.note} role="note" data-test="python-crashed">{t("python.crashed")}</div>
+          )}
+
           {run.kind === "problem" && (
             <div style={styles.note} role="note" data-test="python-problem">
               {run.problem === "timeout"
                 ? t("python.timeout", { seconds: String(PYTHON_RUN_TIMEOUT_MS / 1000) })
                 : run.problem === "unreachable"
                   ? t("python.unreachable")
-                  : t("python.navigated")}
+                  : run.problem === "lost"
+                    ? t("mcpApp.frameLost")
+                    : t("python.navigated")}
+            </div>
+          )}
+
+          {run.kind !== "running" && missingPackages.length > 0 && (
+            <div style={styles.note} role="note" data-test="python-missing">
+              {t(isPythonBundled() ? "python.missing.bundled" : "python.missing.download", { names: missingPackages.join(", ") })}
             </div>
           )}
 
