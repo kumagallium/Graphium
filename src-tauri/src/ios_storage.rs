@@ -310,7 +310,7 @@ fn remember_folder(path: &str, url: &NSURL) -> Result<(), String> {
 }
 
 /// 起動時に、覚えたフォルダを全部開き直す。ファイルを読む前（setup の最初）に呼ぶこと。
-/// 開けなかったもの（Google ドライブがオフラインのときなど）も覚えたままにし、次の起動でまた試す。
+/// 開けなかったもの（NAS に届かないときなど）も覚えたままにし、次の起動でまた試す。
 pub fn restore_folders() {
     use base64::Engine;
     use objc2::runtime::Bool;

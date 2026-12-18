@@ -6560,7 +6560,7 @@ bookmark in `folder-bookmarks.json` (at most 64, oldest dropped first); a folder
 picked only to import is opened for this run alone. At launch every stored
 bookmark is resolved and opened again, so the existing commands (`shared_*` and
 the rest) keep using the same paths as on the desktop. A folder that cannot be
-opened (for example Google Drive while offline) keeps its bookmark and is tried
+opened (for example a NAS that is out of reach) keeps its bookmark and is tried
 again at the next launch; `ios_folder_errors` lists it with the reason.
 
 The knowledge intake queue lives in memory, and iPadOS may end an app in the
