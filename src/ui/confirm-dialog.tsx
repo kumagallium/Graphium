@@ -29,6 +29,8 @@ export type ConfirmOptions = {
   cancelLabel?: string;
   /** 取り返しのつかない操作（削除など）。確認ボタンを赤にする */
   destructive?: boolean;
+  /** 本文の下に出すリンク（例: プライバシーポリシー）。押すと OS のブラウザで開く */
+  link?: { label: string; href: string };
 };
 
 /** 3 択の答え。confirm = 主のボタン、secondary = 2 つ目のボタン、cancel = 取り消し・閉じる・Esc */
@@ -145,6 +147,16 @@ export function ConfirmHost() {
           {pending.destructive && <AlertTriangle size={16} className="mt-0.5 shrink-0 text-destructive" />}
           <span className="min-w-0">{pending.message}</span>
         </p>
+        {pending.link && (
+          <a
+            href={pending.link.href}
+            target="_blank"
+            rel="noreferrer"
+            className="text-xs text-primary underline underline-offset-2 self-start shrink-0"
+          >
+            {pending.link.label}
+          </a>
+        )}
         <div className="flex justify-end gap-2 shrink-0">
           <button
             ref={cancelRef}

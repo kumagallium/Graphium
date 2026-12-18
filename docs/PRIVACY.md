@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**Last updated:** 2026-12-09
+**Last updated:** 2026-12-18
 
 Graphium is an open-source, local-first note editor with provenance tracking. This privacy policy explains how the application handles your data.
 
@@ -41,6 +41,12 @@ The one thing the author receives is feedback you choose to send yourself (see [
 The desktop app also runs a small local server on your own computer (`127.0.0.1`, never reachable from other machines). The app generates a secret at each launch, keeps it only in memory, and attaches it to its own requests; requests without it are refused. This keeps browser extensions, web pages and other user accounts on the same computer from using the server. It is not a barrier against programs running under your own account, which can already read your files. Two things work without the secret: the Web Clip endpoint used by the Graphium browser extension (protected by its own pairing token), and the image / PDF relay, which then downloads public URLs only (never loopback or local-network addresses) and returns none of your data. Besides these, a liveness check answers without the secret; it returns no notes or settings.
 
 If you point the desktop app's save folder at a synced cloud folder (Google Drive / iCloud / Dropbox / etc.), your OS-level cloud sync will replicate the files to that provider. Graphium itself does not send your notes to any cloud storage. The one exception is the phone capture screen: only if you connect your own Google Drive or OneDrive there, the files you send from the phone queue go into a `Graphium/Inbox` folder of your Google Drive, or an `Apps/Graphium/Inbox` folder of your OneDrive (see "What goes over the network" in the [manual](https://kumagallium.github.io/Graphium/manual/storage-and-sync#what-goes-over-the-network)).
+
+## iPad App
+
+- **Where notes are saved:** in Graphium's folder on the iPad, or in a folder you choose with the Files picker (iCloud Drive, On My iPad, or a file server). If you choose iCloud Drive, Apple's service syncs the files. Graphium itself never sends your notes anywhere.
+- **AI and external tools:** when you add an AI service or an external tool (MCP server), Graphium shows the destination and what will be sent (what you asked and the conversation, the contents of notes, materials and knowledge the AI reads, and files you attach; for a tool, what each tool call needs) and asks for your consent before adding it. Data is sent only to destinations you agreed to, and only when you ask the AI for something.
+- **API keys:** typed into a system sheet and stored only in this device's Keychain. The app's web view cannot read them.
 
 ## Third-Party Services
 

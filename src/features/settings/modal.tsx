@@ -77,7 +77,8 @@ import {
   reloadsAfterRootChange,
   type GraphiumRootInfo,
 } from "../../lib/graphium-root";
-import { getEnabledLocales, LOCALE_DISPLAY_NAMES, useLocale } from "../../i18n";
+import { getEnabledLocales, getLocale, LOCALE_DISPLAY_NAMES, useLocale } from "../../i18n";
+import { privacyPolicyUrl } from "../../lib/privacy-policy-url";
 import { confirmAction } from "../../ui/confirm-dialog";
 import { clearPanelStorage, cleanupRemovedPanelStorage } from "../mcp-apps/panel-origin-client";
 import { toGenerationLanguage } from "../../lib/language";
@@ -3147,8 +3148,9 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                         <AiConnectFlow
                           {...aiConnectProps}
                           simpleFirst
-                          onConnectChatGpt={() => setChatgptFlowOpen(true)}
-                          onConnectCopilot={() => setCopilotFlowOpen(true)}
+                          // ChatGPT・Copilot の接続は iPad の中核に無い（models-subscriptions）ので出さない
+                          onConnectChatGpt={__GRAPHIUM_IN_PROCESS_CORE__ ? undefined : () => setChatgptFlowOpen(true)}
+                          onConnectCopilot={__GRAPHIUM_IN_PROCESS_CORE__ ? undefined : () => setCopilotFlowOpen(true)}
                         />
                       )}
                       {subscriptionError && (
@@ -3437,8 +3439,8 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                 ) : !legacyForm ? (
                   <AiConnectFlow
                     {...aiConnectProps}
-                    onConnectChatGpt={isWebMode ? undefined : () => { setShowAddForm(false); setChatgptFlowOpen(true); }}
-                    onConnectCopilot={isWebMode ? undefined : () => { setShowAddForm(false); setCopilotFlowOpen(true); }}
+                    onConnectChatGpt={isWebMode || __GRAPHIUM_IN_PROCESS_CORE__ ? undefined : () => { setShowAddForm(false); setChatgptFlowOpen(true); }}
+                    onConnectCopilot={isWebMode || __GRAPHIUM_IN_PROCESS_CORE__ ? undefined : () => { setShowAddForm(false); setCopilotFlowOpen(true); }}
                   />
                 ) : (
                   <>
@@ -5647,6 +5649,15 @@ function AboutTab() {
           <p className="text-xs text-muted-foreground mt-2">
             {t("settings.about.remoteContentToggleHelp")}
           </p>
+          {/* App Store の決まり（5.1.1）: アプリの中から読めるところにポリシーを置く */}
+          <a
+            href={privacyPolicyUrl(getLocale())}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-block text-xs text-primary underline underline-offset-2 mt-2"
+          >
+            {t("settings.about.privacyPolicyLink")}
+          </a>
         </div>
       </div>
     </div>
