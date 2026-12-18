@@ -539,7 +539,7 @@ If an AI model is set up (Settings → **AI**), **Ask AI** appears above the fie
 - After you draw, a line under the panel's header says which request and which model filled in the input. Drawing again without Ask AI (for example from the **Change input** icon) removes that line
 - Without an AI model, Ask AI does not appear and the block works as before
 
-#### When the table changes after you draw {#when-the-table-changes}
+#### When the table changes after you draw <Badge type="tip" text="Added in v0.222.0 (2026-12-18)" /> {#when-the-table-changes}
 
 When you fill a field with **From a table column** and draw, the block remembers which table and column each such field came from. The values themselves are copied into the block when you draw, so editing the table later does not change the figure by itself. Instead, the block tells you.
 
