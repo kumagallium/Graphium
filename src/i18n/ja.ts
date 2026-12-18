@@ -1224,6 +1224,7 @@ export const ja: Record<string, string> = {
   "settings.saveDir.restartNote": "変更を全体に反映するには Graphium を再起動してください。",
   "settings.saveDir.pickFailed": "フォルダの選択に失敗しました",
   "settings.saveDir.saveFailed": "保存先の更新に失敗しました",
+  "settings.saveDir.restoreFailed": "前回選んだ保存先を開けなかったため、端末の中の置き場を使っています（{reason}）。「変更…」でフォルダを選び直してください。",
   // ── Author identity（team-shared-storage Phase 0） ──
   "settings.identity.title": "あなたの名前",
   "settings.identity.summary": "共有したノートと来歴に、書いた人として残ります。",

@@ -1224,6 +1224,7 @@ export const en: Record<string, string> = {
   "settings.saveDir.restartNote": "Restart Graphium after changing this for the new location to take effect everywhere.",
   "settings.saveDir.pickFailed": "Failed to select folder",
   "settings.saveDir.saveFailed": "Failed to update save location",
+  "settings.saveDir.restoreFailed": "Graphium could not open the save folder you chose last time, so it is using the folder on this device ({reason}). Choose the folder again with “Change…”.",
   // ── Author identity (team-shared-storage Phase 0) ──
   "settings.identity.title": "Your name",
   "settings.identity.summary": "Recorded as the author on shared notes and provenance.",

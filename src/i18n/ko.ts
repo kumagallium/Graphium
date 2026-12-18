@@ -1186,6 +1186,7 @@ export const ko: Record<string, string> = {
   "settings.saveDir.restartNote": "바꾼 위치를 전체에 적용하려면 Graphium을 다시 시작해 주세요.",
   "settings.saveDir.pickFailed": "폴더를 선택하지 못했습니다",
   "settings.saveDir.saveFailed": "저장 위치를 바꾸지 못했습니다",
+  "settings.saveDir.restoreFailed": "지난번에 고른 저장 폴더를 열지 못해 이 기기 안의 폴더를 쓰고 있습니다({reason}). “변경…”으로 폴더를 다시 골라 주세요.",
   // ── Author identity (team-shared-storage Phase 0) ──
   "settings.identity.title": "내 이름",
   "settings.identity.summary": "공유한 노트와 내력에 작성자로 기록됩니다.",
