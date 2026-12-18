@@ -83,6 +83,8 @@ import { findReachableAsterism, hasAsterismMcpServer } from "./asterism-mcp-pres
 import { McpConnectFlow, type McpRuntimeUvStatus } from "./mcp-connect/McpConnectFlow";
 import type { RegistrySearchResponse } from "./mcp-connect/registry";
 import { confirmStdioCommands } from "./confirm-stdio";
+import { useMcpPackageUpdates } from "./mcp-package-updates";
+import { argsWithVersion, parsePinnedPackage } from "../../lib/mcp-package-pin";
 import { maskUrlQuery } from "./mcp-url-display";
 import { needsStdioConfirm } from "./mcp-command-confirm";
 import { formatShortcut } from "../../lib/shortcut-label";
@@ -2059,6 +2061,33 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
   }, []);
 
   // 「書き換える道具は実行前に確認する」の切り替え（オフ = skipApproval）
+  // 版を固定して起動するサーバーの新しい版（設定を開いているときだけ聞く。プログラムを起動しない端末では聞かない）
+  const mcpPackageUpdates = useMcpPackageUpdates(mcpServers, isOpen && !__GRAPHIUM_IN_PROCESS_CORE__);
+
+  // 「更新」: 版だけを差し替える。起動するコマンドが変わるので、足すときと同じ確認を出してから書く
+  const handleUpdateMcpPackage = useCallback(
+    async (id: string) => {
+      const found = mcpServers.find((s) => s.id === id);
+      const update = mcpPackageUpdates[id];
+      if (!found || found.type !== "stdio" || !update) return;
+      // 知らせを出したあとで引数が変わっていたら、同じ所を指しているときだけ書き換える
+      const now = parsePinnedPackage(found.command, found.args);
+      if (!now || now.registry !== update.pin.registry || now.name !== update.pin.name || now.argIndex !== update.pin.argIndex) return;
+      const args = argsWithVersion(found.args, now, update.latest);
+      if (!args) return;
+      const next: McpStdioServer = { ...found, args };
+      if (!(await confirmStdioCommands([next], { update: { from: now.version, to: update.latest } }))) return;
+      setMcpServers((prev) => prev.map((s) => (s.id === id ? next : s)));
+      // 前の版での接続テストの結果は、今の設定のものではなくなる
+      setMcpTestResults((prev) => {
+        const { [id]: _drop, ...rest } = prev;
+        return rest;
+      });
+      setSaved(false);
+    },
+    [mcpServers, mcpPackageUpdates],
+  );
+
   const handleToggleMcpApproval = useCallback((id: string) => {
     setMcpServers((prev) =>
       prev.map((s) => {
@@ -3993,6 +4022,25 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                               {t("settings.mcp.testFailed", { message: test.message })}
                             </p>
                           ) : null}
+                          {/* 版を固定したサーバーの新しい版。押すまでは何も変えない */}
+                          {mcpPackageUpdates[s.id] && (
+                            <div className="mt-1 ml-10 flex flex-wrap items-center gap-2 text-xs text-foreground" data-test="mcpPackageUpdate">
+                              <span>
+                                {t("settings.mcp.packageUpdate", {
+                                  current: mcpPackageUpdates[s.id].pin.version,
+                                  latest: mcpPackageUpdates[s.id].latest,
+                                })}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => void handleUpdateMcpPackage(s.id)}
+                                data-test="mcpPackageUpdateButton"
+                                className="rounded border border-border px-1.5 py-0.5 text-xs text-foreground transition-colors hover:bg-muted"
+                              >
+                                {t("settings.mcp.packageUpdateButton")}
+                              </button>
+                            </div>
+                          )}
                           {/* 書き換えるかもしれない道具を呼ぶ前に聞くか。チャットの「今後確認しない」はここで戻せる */}
                           <label className="mt-1 ml-10 flex items-center gap-1.5 text-xs text-muted-foreground">
                             <input

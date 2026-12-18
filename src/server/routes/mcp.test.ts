@@ -136,3 +136,43 @@ describe("GET /api/mcp/registry（公式レジストリの中継）", () => {
     expect(res.status).toBe(502);
   });
 });
+
+describe("GET /api/mcp/package-latest（配布元の最新の版）", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+  it("PyPI は pypi.org の JSON の info.version を返す。行き先は固定", async () => {
+    const fetchMock = vi.fn(async (_u: URL) => json({ info: { version: "0.2.1" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    const res = await app.request("/package-latest?registry=pypi&name=huitu-mcp");
+    expect(await res.json()).toEqual({ version: "0.2.1" });
+    expect(String(fetchMock.mock.calls[0][0])).toBe("https://pypi.org/pypi/huitu-mcp/json");
+  });
+
+  it("npm は registry.npmjs.org の /latest。@scope/name の / は %2F", async () => {
+    const fetchMock = vi.fn(async (_u: URL) => json({ version: "1.4.0" }));
+    vi.stubGlobal("fetch", fetchMock);
+    const res = await app.request("/package-latest?registry=npm&name=%40scope%2Fpkg");
+    expect(await res.json()).toEqual({ version: "1.4.0" });
+    expect(String(fetchMock.mock.calls[0][0])).toBe("https://registry.npmjs.org/@scope%2Fpkg/latest");
+  });
+
+  it("名前が決まりに合わない・配布元が不明なら 400 で、どこにも聞かない", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    for (const q of ["registry=pypi&name=--index-url", "registry=pypi&name=a%2F..%2Fb", "registry=docker&name=x", "registry=npm&name="]) {
+      expect((await app.request(`/package-latest?${q}`)).status).toBe(400);
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("版の形でない値・無いパッケージは version: null。配布元の失敗は 502", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ info: { version: "<script>" } })));
+    expect(await (await app.request("/package-latest?registry=pypi&name=x")).json()).toEqual({ version: null });
+    vi.stubGlobal("fetch", vi.fn(async () => json({}, 404)));
+    expect(await (await app.request("/package-latest?registry=pypi&name=x")).json()).toEqual({ version: null });
+    vi.stubGlobal("fetch", vi.fn(async () => json({}, 503)));
+    expect((await app.request("/package-latest?registry=pypi&name=x")).status).toBe(502);
+  });
+});
