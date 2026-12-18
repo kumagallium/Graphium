@@ -92,7 +92,10 @@ export function AiConnectFlow({
   onOpenDesktopDownload,
 }: AiConnectFlowProps) {
   const [importing, setImporting] = useState(false);
-  const [showAll, setShowAll] = useState(!simpleFirst);
+  // iPad では簡易画面を飛ばす。簡易画面の 3 つの答えのうち、ChatGPT と Copilot は iPad の中核に無い道
+  // （models-subscriptions）で動かず、残る 1 つだけでは問いにならないため
+  const simple = simpleFirst && !__GRAPHIUM_IN_PROCESS_CORE__;
+  const [showAll, setShowAll] = useState(!simple);
   const { locale, t } = useLocale();
   const [target, setTarget] = useState<Target | null>(null);
   const [apiKey, setApiKey] = useState("");
@@ -200,7 +203,7 @@ export function AiConnectFlow({
   if (!target) {
     return wrap(
       <>
-      {simpleFirst && (
+      {simple && (
         // 簡易表示から来たときだけ、1 問の画面へ戻れるようにする
         // 置き場所（設定の空の状態）が中央寄せなので、行ごと左に寄せる
         <div className="mb-2 text-left">
@@ -218,7 +221,8 @@ export function AiConnectFlow({
         onConnectChatGpt={onConnectChatGpt}
         onConnectCopilot={onConnectCopilot}
         onPickCloud={openCloud}
-        onPickLocal={(id) => open(LOCAL_TARGETS[id])}
+        // 手元のモデル（LM Studio・Ollama）はキーの要らない接続。iPad ではまだ使えない（入力シートを通らない）
+        onPickLocal={__GRAPHIUM_IN_PROCESS_CORE__ ? undefined : (id) => open(LOCAL_TARGETS[id])}
         onPickCustom={onPickCustom}
         onImportFile={canImportFile ? () => setImporting(true) : undefined}
         existingGroups={existingGroups}

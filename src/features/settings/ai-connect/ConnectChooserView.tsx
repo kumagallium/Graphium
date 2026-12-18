@@ -31,7 +31,8 @@ export type ConnectChooserViewProps = {
   /** GitHub Copilot のワンクリック接続（デスクトップのみ。無ければ行を出さない） */
   onConnectCopilot?: () => void;
   onPickCloud: (provider: FreeProvider) => void;
-  onPickLocal: (id: LocalProviderId) => void;
+  /** 無いときは「手元で動かす」の行を出さない（iPad） */
+  onPickLocal?: (id: LocalProviderId) => void;
   /** 登録済みの接続先（同じ接続先に別のモデルを足す）。空なら行を出さない */
   existingGroups?: { id: string; label: string }[];
   onPickExisting?: (id: string) => void;
@@ -194,7 +195,7 @@ export function ConnectChooserView({
         </div>,
       )}
 
-      {expandable(
+      {onPickLocal && expandable(
         "local",
         t("settings.aiConnect.local.title"),
         t("settings.aiConnect.local.summary"),

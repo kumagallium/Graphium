@@ -3148,8 +3148,9 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                         <AiConnectFlow
                           {...aiConnectProps}
                           simpleFirst
-                          onConnectChatGpt={() => setChatgptFlowOpen(true)}
-                          onConnectCopilot={() => setCopilotFlowOpen(true)}
+                          // ChatGPT・Copilot の接続は iPad の中核に無い（models-subscriptions）ので出さない
+                          onConnectChatGpt={__GRAPHIUM_IN_PROCESS_CORE__ ? undefined : () => setChatgptFlowOpen(true)}
+                          onConnectCopilot={__GRAPHIUM_IN_PROCESS_CORE__ ? undefined : () => setCopilotFlowOpen(true)}
                         />
                       )}
                       {subscriptionError && (
@@ -3438,8 +3439,8 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                 ) : !legacyForm ? (
                   <AiConnectFlow
                     {...aiConnectProps}
-                    onConnectChatGpt={isWebMode ? undefined : () => { setShowAddForm(false); setChatgptFlowOpen(true); }}
-                    onConnectCopilot={isWebMode ? undefined : () => { setShowAddForm(false); setCopilotFlowOpen(true); }}
+                    onConnectChatGpt={isWebMode || __GRAPHIUM_IN_PROCESS_CORE__ ? undefined : () => { setShowAddForm(false); setChatgptFlowOpen(true); }}
+                    onConnectCopilot={isWebMode || __GRAPHIUM_IN_PROCESS_CORE__ ? undefined : () => { setShowAddForm(false); setCopilotFlowOpen(true); }}
                   />
                 ) : (
                   <>
