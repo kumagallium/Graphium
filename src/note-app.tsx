@@ -419,7 +419,7 @@ import { applyNewNoteWidth } from "./features/paper-mode/new-note-draft";
 import { bodyWidthToDocFields, newNoteBodyWidth,resolveBodyWidth, type BodyWidth, toggleA4Choice, toggleFullWidthChoice, effectivePaperMode, withNormalizedBodyWidth } from "./features/paper-mode/body-width";
 import { PaperFrame } from "./features/paper-mode/PaperFrame";
 import { PageGuides } from "./features/paper-mode/PageGuides";
-import { applyKeptHeadingBreaks } from "./features/paper-mode/measure-print-layout";
+import { applyPrintPageBreaks } from "./features/paper-mode/measure-print-layout";
 import { findPaperSheetWidth, shouldAutoOpenProvPanel } from "./features/paper-mode/paper-layout";
 import {
   decideStepPanelAutoOpen,
@@ -5959,8 +5959,8 @@ function NoteEditorInner({
         // 画面では本文の外の層が描いている画像の注釈を、印刷の複製に重ねる
         imageAnnotations: sanitizeAnnotationMap(imageAnnotationStore.getSnapshot()),
         onReady: dismissToast,
-        // macOS（WebKit）でも見出しだけがページの末尾に残らないように、目安と同じ所で送る
-        beforePrint: (root, editorClone) => void applyKeptHeadingBreaks(root, editorClone),
+        // 見出しだけがページの末尾に残らないように、また macOS（WebKit）でも表を行の所で送るように、目安と同じ所で送る
+        beforePrint: (root, editorClone) => void applyPrintPageBreaks(root, editorClone),
       });
     } finally {
       dismissToast();

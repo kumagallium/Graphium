@@ -9,15 +9,16 @@
 //     紙の全体（A4 595 × 842pt）が基準になる。1 ページは 842 × 1.25 ≒ 1052px（Chromium は約 1009px）。
 //     本文が組む幅（595 × 1.25 ≒ 744px）より広いときは、さらに縮めて刷るのでページも同じ比で高くなる
 //   - 見出しの break-after: avoid が効かない（見出しだけがページの末尾に残る）。印刷の木のその見出しに
-//     break-before: page を付けて、Chromium と同じに送る（measure-print-layout.ts の applyKeptHeadingBreaks）
-//   - 表・コードのブロック（スクロールする箱 .tableWrapper・pre を含むもの）は、1 ページに収まるなら
-//     途中で分けない。効いているのは overflow ではなく、その箱が BlockNote の .bn-block-content（display: flex）の
+//     break-before: page を付けて、Chromium と同じに送る（measure-print-layout.ts の applyPrintPageBreaks）
+//   - コードのブロック（スクロールする箱 pre を含むもの）は、1 ページに収まるなら途中で分けない。
+//     効いているのは overflow ではなく、その箱が BlockNote の .bn-block-content（display: flex）の
 //     flex item であること（2026-12-18 に確かめた。flex でない overflow-x: auto の箱だけなら分かれる）。
-//     ページの半分より大きい表も、行の間で分かれずに丸ごと次のページへ送られる。
-//     1 ページより高い箱は、その場から始まって行の間で分かれる
-//   - 表を行で分けるとき、送った行はセルの余白の内側から次のページが始まる（上の枠と余白 5px は前のページに残る）。
+//     表は丸ごと送らないので、印刷と測る木で表のブロックの flex を外してある（app.css）
+//   - 表の行の break-inside: avoid も break-before: page も効かない。行は丸ごと送る（ページより高い行を除く）ので、
+//     印刷の木でその行の所で表を 2 つに分け、後ろの表に break-before: page を付ける（applyPrintPageBreaks）
+//   - ページより高い行を分けるとき、次のページはセルの余白の内側から始まる（上の枠と余白 5px は前のページに残る）。
 //     セルの中の文字の行は、孤立行・寡婦行が効かず 1 行ずつでも分かれる（段落では 2 行で同じ）
-// 図・小さい表の break-inside: avoid は同じ。
+// 図の break-inside: avoid は同じ。
 
 import { PRINT_PAGE_CONTENT_HEIGHT_PX } from "./paper-layout";
 

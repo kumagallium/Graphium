@@ -4,8 +4,10 @@
 // 紙の高さで区切る。区切る位置は、ブロックの上下と種類から次の決まりで決まる:
 //   - 図の類（チャート・画像・数式・計算・段組み）: ページに収まる高さなら、ページをまたぐ
 //     ときは丸ごと次のページへ（fitContentToPage の break-inside: avoid）
-//   - 表: ページの半分以下ならまたがせない。それより大きい表は行の間で分かれ、
-//     2 行以上に折り返したセルを持つ行は、セル内の行（孤立行 2 行）でも分かれる
+//   - 表: 丸ごとは送らず、行の間で分かれる。1 つの行は分けない（app.css の break-inside: avoid）。
+//     ページより高い行だけは、セル内の行（孤立行 2 行）でも分かれる。
+//     WebKit は行の break-inside を効かせないので、印刷の木で次のページの頭に来る行に
+//     break-before: page を付ける（PageBreak.forceBefore・applyPrintPageBreaks）
 //   - 見出し（h1〜h3）: 直後で改ページになるなら、見出しごと次のページへ（break-after: avoid）
 //   - 段落・リストなど文字のブロック: 行の間で分かれる。孤立行・寡婦行は 2 行。両方を満たせない
 //     3 行の塊は寡婦行を諦めて 2+1 行（実測。adjustSplit）
@@ -42,8 +44,6 @@ export type PageBlock = {
   bottom: number;
   lines?: Span[];
   rows?: RowSpan[];
-  /** 表の <table> 要素そのものの高さ（印刷の「小さい表」判定は table 要素の高さで行う。名前行・キャプションを含まない） */
-  tableHeight?: number;
   /** 図の「またがせない部分」（img など）の下端。それより下（キャプション）は別に流れる。無ければ全体 */
   mediaBottom?: number;
   /**
@@ -70,9 +70,15 @@ export type PageBreak = {
   afterMedia?: boolean;
   /**
    * 見出し（blockId）を、直後で改ページにならないように次のページへ送った（break-after: avoid）。
-   * WebKit はこれをしないので、印刷の木のこの見出しに break-before: page を付けて同じにする（applyKeptHeadingBreaks）
+   * WebKit はこれをしないので、印刷の木のこの見出しに break-before: page を付けて同じにする（applyPrintPageBreaks）
    */
   keptWithNext?: boolean;
+  /**
+   * 印刷の木で、このブロック（row があればその表の行）の前に break-before: page を付ける。
+   * 表の行を丸ごと次のページへ送る所。Chromium は行の break-inside: avoid で自分で送るが、
+   * WebKit はそれを効かせないので付けて揃える（PageBreakOptions.forceRowBreaks）
+   */
+  forceBefore?: boolean;
 };
 
 /** 孤立行・寡婦行の最小の行数（Chromium の既定） */
@@ -86,7 +92,7 @@ export type PageBreakOptions = {
   /** 見出し（h1〜h3）の直後で改ページになるなら見出しごと次へ送る（break-after: avoid）。WebKit は効かない。既定 true */
   keepHeadingWithNext?: boolean;
   /**
-   * 印刷（fitContentToPage）が「ページに収まる図・ページの半分以下の表」を決めるときの 1 ページの高さ。
+   * 印刷（fitContentToPage）が「ページに収まる図」を決めるときの 1 ページの高さ。
    * 印刷は CSS px の決まった値で判定するので、エンジンでページの高さ（pageHeight）が変わっても、
    * またがせない塊かどうかはこの値で決まる。既定は pageHeight
    */
@@ -101,6 +107,8 @@ export type PageBreakOptions = {
    * セルの中の文字の行は 1 行ずつでも分ける（孤立行・寡婦行が効かない）。既定 false（Chromium: 行の上端・2 行）
    */
   webkitTableRows?: boolean;
+  /** 表の行を丸ごと次のページへ送る所に forceBefore を付ける（WebKit。印刷の木に break-before を付ける）。既定 false */
+  forceRowBreaks?: boolean;
 };
 
 /**
@@ -118,6 +126,7 @@ export function computePageBreaks(
   const avoidLimit = options.avoidLimit ?? pageHeight;
   const scrollBoxesAreUnits = options.scrollBoxesAreUnits ?? false;
   const webkitTableRows = options.webkitTableRows ?? false;
+  const forceRowBreaks = options.forceRowBreaks ?? false;
   const cellMin = webkitTableRows ? 1 : ORPHANS;
   const rowAnchor = (row: RowSpan) => (webkitTableRows ? (row.innerTop ?? row.top) : row.top);
   const breaks: PageBreak[] = [];
@@ -138,7 +147,8 @@ export function computePageBreaks(
 
   // ブロックの頭で改ページする。直前に見出しが続いていて、それが今のページの頭でないなら、
   // 見出しごと次のページへ送る（break-after: avoid。keepHeadingWithNext のときだけ）
-  const breakBeforeBlock = (index: number) => {
+  // force は印刷の木にも break-before を付ける（WebKit が自分では送らない表の頭。見出しごと送るときは見出しに付く）
+  const breakBeforeBlock = (index: number, force = false) => {
     let first = index;
     while (
       keepHeadingWithNext &&
@@ -152,7 +162,15 @@ export function computePageBreaks(
     // 見出しは上の余白（直前のブロックとの間の隙間）をページの頭に持ち越す
     const prev = first > 0 ? blocks[first - 1] : undefined;
     const topGap = target.kind === "heading" && prev && !prev.hidden ? Math.max(0, target.top - prev.bottom) : 0;
-    startNextPage(first < index ? { blockId: target.id, keptWithNext: true } : { blockId: target.id }, target.top, topGap);
+    startNextPage(
+      first < index
+        ? { blockId: target.id, keptWithNext: true }
+        : force
+          ? { blockId: target.id, forceBefore: true }
+          : { blockId: target.id },
+      target.top,
+      topGap,
+    );
   };
 
   // 改ページのブロックのあと: 次に見えるブロックから次のページ（印刷は break-after: page）。
@@ -172,8 +190,15 @@ export function computePageBreaks(
       forcedBy = block;
       return;
     }
-    // WebKit: 1 ページに収まるスクロールする箱は分けない（丸ごと次のページへ）
-    if (scrollBoxesAreUnits && block.scrollBox && !block.hidden && block.bottom - block.top <= pageHeight) {
+    // WebKit: 1 ページに収まるスクロールする箱（コード）は分けない（丸ごと次のページへ）。
+    // 表は印刷で flex item でなくしてあるので、行で分ける（下）
+    if (
+      scrollBoxesAreUnits &&
+      block.kind !== "table" &&
+      block.scrollBox &&
+      !block.hidden &&
+      block.bottom - block.top <= pageHeight
+    ) {
       placeUnit(block, index, pageHeight);
       return;
     }
@@ -183,9 +208,7 @@ export function computePageBreaks(
         break;
       case "table": {
         const rows = block.rows ?? [];
-        // ページの半分以下の表は、図と同じく丸ごと（またがせない）
-        const height = block.tableHeight ?? block.bottom - block.top;
-        if (rows.length === 0 || height <= avoidLimit / 2) placeUnit(block, index, avoidLimit / 2);
+        if (rows.length === 0) placeLines(block, index);
         else placeRows(block, index, rows);
         break;
       }
@@ -197,7 +220,7 @@ export function computePageBreaks(
   return breaks;
 
   /**
-   * またがせない塊（図・小さい表）。maxHeight より高ければ「高すぎる図」として扱う。
+   * またがせない塊（図）。maxHeight より高ければ「高すぎる図」として扱う。
    * 画像のキャプションのように、またがせない部分（mediaBottom まで）のあとに続く部分は、
    * 収まらなければ単独で次のページの頭へ載る（印刷は img にだけ break-inside: avoid を付ける）。
    */
@@ -233,7 +256,7 @@ export function computePageBreaks(
     }
   }
 
-  /** 大きい表: 行の間で分かれる */
+  /** 表: 行の間で分かれる。1 ページに収まる行は分けずに丸ごと次のページへ */
   function placeRows(block: PageBlock, index: number, rows: RowSpan[]) {
     if (block.top + shift >= pageEnd() - EPS) breakBeforeBlock(index);
     for (let j = 0; j < rows.length; j++) {
@@ -254,7 +277,13 @@ export function computePageBreaks(
           }
           break;
         }
-        // 折り返したセルを持つ行は、セル内の行（孤立行 2 行）でも分かれる
+        // 1 ページに収まる行は分けない（break-inside: avoid）。行の頭から次のページへ
+        if (seg === 0 && row.bottom - row.top <= pageHeight + EPS) {
+          if (j === 0) breakBeforeBlock(index, forceRowBreaks);
+          else startNextPage({ blockId: block.id, row: j, ...(forceRowBreaks ? { forceBefore: true } : {}) }, row.top);
+          break;
+        }
+        // ページより高い行は、セル内の行（孤立行 2 行）でも分かれる
         const k = splitLineInRow(row, seg);
         if (k !== null) {
           startNextPage({ blockId: block.id, row: j, line: k }, row.lines![k].top);
