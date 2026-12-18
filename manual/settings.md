@@ -106,7 +106,7 @@ In the browser version, where there is no backend, this tab shows an upgrade not
 Adding a web-search MCP server (e.g. Tavily) lets External grounding search the live web with any model — see [AI chat and Ask](/ai-chat-and-ask).
 :::
 
-## Connections {#connections}
+## Connections <Badge type="tip" text="Added in v0.222.3 (2026-12-18)" /> {#connections}
 
 Where Graphium meets tools and assistants outside it. Both groups work without any AI model registered: a [custom block](/notes-and-editor#tool-panels) can call a connected tool on its own, and assistants outside Graphium use their own models. The tab is always shown; it only asks you to start the backend when Graphium cannot reach it.
 
