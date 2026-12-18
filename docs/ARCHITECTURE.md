@@ -7248,7 +7248,7 @@ drops entries that only match the `io.github.` prefix, marks and sinks
 Smithery's retired relay (`server.smithery.ai`, `run.tools`), and shows up to
 50 with a note when there are more.
 Two ways cover people who don't know a server's name. **Purpose buttons**
-(`purposes` in `catalog.json`, for example "Draw figures") show a few
+(`purposes` in `catalog.json`, for example "Draw figures"; the official registry has no category field, so Graphium defines these, and picks stay field-neutral) show a few
 registry entries Graphium picked by name (`picks`, chosen from the publisher,
 repository and recent updates; not connection-tested) above the results for a
 fixed set of English words (`terms`). Picks are looked up with
