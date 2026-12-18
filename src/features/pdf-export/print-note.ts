@@ -241,8 +241,8 @@ export function shrinkCalcBlocksToFit(root: HTMLElement): void {
 function fitContentToPage(root: HTMLElement): void {
   // 改ページの泣き別れ制御。
   // - 図の類（チャート・画像・数式・計算・カラム行）: ページに収まる高さなら常に回避
-  // - テーブル: ページ半分以下の小さいものだけ回避。大きいテーブルまで丸ごと次ページへ
-  //   送ると 1 ページ目がタイトルだけで白紙になるので、大きいものは分割に任せる
+  // - 表: 丸ごとは送らず、行の間で分かれる（1 つの行は分けない。app.css）。
+  //   丸ごと送ると前のページに大きな空きができる。区切りを選びたいときは改ページのブロックで
   // ページの本文の高さは A4 縦 297mm - 余白 15mm × 2 = 267mm（paper-layout.ts。目安の線と同じ値）
   const PAGE_CONTENT_PX = PRINT_PAGE_CONTENT_HEIGHT_PX;
   const avoidBreak = (el: HTMLElement) => {
@@ -251,9 +251,6 @@ function fitContentToPage(root: HTMLElement): void {
   };
   root.querySelectorAll<HTMLElement>(AVOID_BREAK_SELECTOR).forEach((el) => {
     if (el.getBoundingClientRect().height <= PAGE_CONTENT_PX) avoidBreak(el);
-  });
-  root.querySelectorAll<HTMLElement>("table").forEach((el) => {
-    if (el.getBoundingClientRect().height <= PAGE_CONTENT_PX / 2) avoidBreak(el);
   });
 
   shrinkCalcBlocksToFit(root);
@@ -280,7 +277,7 @@ export async function printNote(options: {
   onReady?: () => void;
   /**
    * 組んだ印刷の木を、紙面の調整（fitContentToPage）のあとで手直しする（印刷パネルを開く前）。
-   * editorClone は木の中の本文。改ページの目安と同じ送り方を付けるのに使う（paper-mode の applyKeptHeadingBreaks）
+   * editorClone は木の中の本文。改ページの目安と同じ送り方を付けるのに使う（paper-mode の applyPrintPageBreaks）
    */
   beforePrint?: (root: HTMLElement, editorClone: HTMLElement) => void;
 }): Promise<void> {

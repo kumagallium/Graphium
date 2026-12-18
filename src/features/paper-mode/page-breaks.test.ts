@@ -59,8 +59,9 @@ describe("computePageBreaks", () => {
     expect(breaks[1]).toEqual({ blockId: "b", line: 40 });
   });
 
-  it("ページの半分以下の表はまたがせない", () => {
-    expect(computePageBreaks([text("a", 0, 40), table("t", 800, 4, 100)], H)).toEqual([{ blockId: "t" }]);
+  it("小さい表も丸ごとは送らず、行の間で分かれる", () => {
+    // 表は 800 から 100px の行が 4 本。行 0・1 は 1 ページ目、行 2 から 2 ページ目
+    expect(computePageBreaks([text("a", 0, 40), table("t", 800, 4, 100)], H)).toEqual([{ blockId: "t", row: 2 }]);
   });
 
   it("ページの半分より大きい表は行の間で分かれる", () => {
@@ -150,30 +151,36 @@ function wrappedRows(top: number, cellLines: number[]) {
   return { rows: out, bottom: y };
 }
 
-describe("computePageBreaks: 折り返した行を含む大きい表は、行の途中でも分かれる", () => {
+describe("computePageBreaks: 折り返した行を含む表は、1 ページに収まる行なら行ごと次へ", () => {
   it("前のページに 1 行しか残らない行は、孤立行の決まりで行ごと次へ", () => {
     // 4 行（80px）の行が 12 本、表は 100 から。行 11 は 980〜1060 で、前のページに残るのは 1 行
     const { rows, bottom } = wrappedRows(100, [4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4]);
-    const block: PageBlock = { id: "t", kind: "table", top: 100, bottom, rows, tableHeight: bottom - 100 };
+    const block: PageBlock = { id: "t", kind: "table", top: 100, bottom, rows};
     expect(computePageBreaks([block], H)[0]).toEqual({ blockId: "t", row: 11 });
   });
 
-  it("前のページに 2 行以上残るなら、行の途中（セル内の 4 行目）から次のページ", () => {
+  it("前のページに 2 行以上残っても、行の途中では分けず行ごと次のページ", () => {
     // 3 行（60px）の行が 14 本（100〜940）のあと、5 行（940〜1040）の行。1000 までに 3 行入り、残りは 2 行
     const { rows, bottom } = wrappedRows(100, [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 5, 3, 3, 3]);
     expect(rows[14]).toMatchObject({ top: 940, bottom: 1040 });
-    const block: PageBlock = { id: "t", kind: "table", top: 100, bottom, rows, tableHeight: bottom - 100 };
-    expect(computePageBreaks([block], H)[0]).toEqual({ blockId: "t", row: 14, line: 3 });
+    const block: PageBlock = { id: "t", kind: "table", top: 100, bottom, rows};
+    expect(computePageBreaks([block], H)[0]).toEqual({ blockId: "t", row: 14 });
   });
 
-  it("行の途中で分けたあとのページは、続きの行から数え直す", () => {
+  it("行ごと送ったあとのページは、その行の頭から数え直す", () => {
     const { rows, bottom } = wrappedRows(100, [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 5, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3]);
-    const block: PageBlock = { id: "t", kind: "table", top: 100, bottom, rows, tableHeight: bottom - 100 };
+    const block: PageBlock = { id: "t", kind: "table", top: 100, bottom, rows};
     const breaks = computePageBreaks([block], H);
-    expect(breaks[0]).toEqual({ blockId: "t", row: 14, line: 3 });
-    // 2 ページ目は行 14 の続き（2 行 = 40px）から。1000px 分の行（3 行 = 60px の行が 16 本 = 960px）が入り、
-    // 次は行 14 の続き 40 + 60 × 16 = 1000 → 行 31 から
-    expect(breaks[1]).toEqual({ blockId: "t", row: 31 });
+    expect(breaks[0]).toEqual({ blockId: "t", row: 14 });
+    // 2 ページ目は行 14（100px）の頭から。残り 900px に 60px の行が 15 本（行 15〜29）入り、行 30 から 3 ページ目
+    expect(breaks[1]).toEqual({ blockId: "t", row: 30 });
+  });
+
+  it("ページより高い行だけは、セル内の行で分かれる", () => {
+    // 1 行 20px のセルが 60 行（1200px）の行。前のページに 40 行入り、41 行目から次のページ
+    const { rows, bottom } = wrappedRows(0, [10, 60]);
+    const block: PageBlock = { id: "t", kind: "table", top: 0, bottom, rows };
+    expect(computePageBreaks([block], H)[0]).toEqual({ blockId: "t", row: 1, line: 40 });
   });
 
   it("セル内の行が 1 行だけ（lines 無し）の行は、今までどおり行ごと次へ", () => {
@@ -183,7 +190,7 @@ describe("computePageBreaks: 折り返した行を含む大きい表は、行の
   it("最後の行は入るが、表の下の余白が入らないとき、余白が次のページの頭に載り続きが下がる", () => {
     // 100px の行が 10 本（0〜1000）、表の下に 30px の余白（block.bottom = 1030）。そのあとの段落 p は 1030 から
     const rs = Array.from({ length: 10 }, (_, i) => ({ top: i * 100, bottom: (i + 1) * 100 }));
-    const t: PageBlock = { id: "t", kind: "table", top: 0, bottom: 1030, rows: rs, tableHeight: 1000 };
+    const t: PageBlock = { id: "t", kind: "table", top: 0, bottom: 1030, rows: rs};
     // 行は 1000 ちょうどで収まり、余白 30px が 2 ページ目の頭。p は 2 ページ目の 30px 下から（元の 1030 → 1030）
     const breaks = computePageBreaks([t, text("p", 1030, 60)], H);
     expect(breaks[0]).toEqual({ blockId: "t", row: 9, offset: 100 });
@@ -313,18 +320,8 @@ describe("computePageBreaks: 印刷の実測に合わせた細部", () => {
     // 行 1 は 900〜1020（4 行 × 20 + 上下の余白 20 ずつ。文字の行は 920〜1000）。余白だけが 1000 を超える
     const row0 = { top: 0, bottom: 900 };
     const lines = [0, 1, 2, 3].map((i) => ({ top: 920 + i * 20, bottom: 940 + i * 20 }));
-    const t: PageBlock = { id: "t", kind: "table", top: 0, bottom: 1020, rows: [row0, { top: 900, bottom: 1020, lines }], tableHeight: 1020 };
+    const t: PageBlock = { id: "t", kind: "table", top: 0, bottom: 1020, rows: [row0, { top: 900, bottom: 1020, lines }]};
     expect(computePageBreaks([t], H)).toEqual([{ blockId: "t", row: 1 }]);
-  });
-});
-
-describe("computePageBreaks: 小さい表の判定は table 要素の高さ", () => {
-  it("ブロック全体は半分を超えても tableHeight が半分以下なら丸ごと（またがせない）", () => {
-    // ブロック（名前行込み）の高さ 600 > 500、table 本体 480 <= 500。ページの下端（1000）をまたぐ位置
-    const blocks: PageBlock[] = [
-      { id: "t", kind: "table", top: 800, bottom: 1400, tableHeight: 480, rows: [{ top: 900, bottom: 1000 }, { top: 1000, bottom: 1100 }] },
-    ];
-    expect(computePageBreaks(blocks, 1000)).toEqual([{ blockId: "t" }]);
   });
 });
 
@@ -337,11 +334,21 @@ describe("computePageBreaks: WebKit の決まり", () => {
     expect(computePageBreaks(blocks, H, WEBKIT)).toEqual([{ blockId: "p" }]);
   });
 
-  it("1 ページに収まるスクロールする箱の表は、ページの半分より大きくても行で分けず丸ごと次へ", () => {
-    // 表 700px（半分 500 より大きい）が 600〜1300 にある。Chromium なら行の間で分ける
+  it("表はスクロールする箱でも丸ごとは送らず、行の間で分ける（印刷の木で flex を外してある）", () => {
+    // 表 700px が 600〜1300 にある。行 4 から 2 ページ目
     const t: PageBlock = { ...table("t", 600, 7, 100), scrollBox: true };
     expect(computePageBreaks([text("a", 0, 30), t], H)).toEqual([{ blockId: "t", row: 4 }]);
-    expect(computePageBreaks([text("a", 0, 30), t], H, WEBKIT)).toEqual([{ blockId: "t" }]);
+    expect(computePageBreaks([text("a", 0, 30), t], H, WEBKIT)).toEqual([{ blockId: "t", row: 4 }]);
+    // WebKit は行の break-inside を効かせないので、送る行に印を付ける（印刷の木で表を分ける）
+    expect(computePageBreaks([text("a", 0, 30), t], H, { ...WEBKIT, forceRowBreaks: true })).toEqual([
+      { blockId: "t", row: 4, forceBefore: true },
+    ]);
+  });
+
+  it("表の最初の行から送るときは、表のブロックごと印を付ける", () => {
+    // 表は 950 から。最初の行（950〜1050）が入らない
+    const t: PageBlock = table("t", 950, 3, 100);
+    expect(computePageBreaks([text("a", 0, 40), t], H, { forceRowBreaks: true })).toEqual([{ blockId: "t", forceBefore: true }]);
   });
 
   it("1 ページより高いスクロールする箱の表は、その場から始まって行の間で分かれる", () => {
@@ -352,23 +359,21 @@ describe("computePageBreaks: WebKit の決まり", () => {
     ]);
   });
 
-  it("WebKit の表: 送った行はセルの内側から次のページが始まり、セルの中は 1 行ずつでも分ける", () => {
-    // 行 1 は 980〜1060（余白 5 の内側 985〜1055 に文字が 2 行）。1 行目（985〜1020）だけ前のページに入る
+  it("WebKit の表: 1 ページに収まる行は、セルの中が入りかけても行ごと次へ", () => {
+    // 行 1 は 980〜1060（余白 5 の内側 985〜1055 に文字が 2 行）。1 行目（985〜1000）だけ前のページに入るが、行ごと送る
     const row0 = { top: 0, bottom: 980 };
     const lines = [{ top: 985, bottom: 1000 }, { top: 1000, bottom: 1055 }];
     const row1 = { top: 980, bottom: 1060, innerTop: 985, lines };
-    const t: PageBlock = { id: "t", kind: "table", top: 0, bottom: 1100, rows: [row0, row1, { top: 1060, bottom: 1100, innerTop: 1065 }], tableHeight: 1100 };
+    const t: PageBlock = { id: "t", kind: "table", top: 0, bottom: 1100, rows: [row0, row1, { top: 1060, bottom: 1100, innerTop: 1065 }]};
     // Chromium: 孤立行 2 行なので行 1 ごと次へ
     expect(computePageBreaks([t], H)).toEqual([{ blockId: "t", row: 1 }]);
-    // WebKit: セルの中の 1 行目のあとで分ける
-    expect(computePageBreaks([t], H, { webkitTableRows: true })).toEqual([{ blockId: "t", row: 1, line: 1 }]);
+    expect(computePageBreaks([t], H, { webkitTableRows: true })).toEqual([{ blockId: "t", row: 1 }]);
     // 行ごと送るとき、次のページはセルの内側から（上の余白 5 は前のページ）。2 ページ目の終わりが 5 下がる
     const big = (inner: boolean): PageBlock => ({
       id: "u",
       kind: "table",
       top: 0,
       bottom: 2100,
-      tableHeight: 2100,
       rows: [
         { top: 0, bottom: 990 },
         { top: 990, bottom: 1030, ...(inner ? { innerTop: 995 } : {}) },
@@ -389,11 +394,6 @@ describe("computePageBreaks: WebKit の決まり", () => {
     expect(computePageBreaks([text("a", 0, 45), code], H, WEBKIT)).toEqual([{ blockId: "c" }]);
   });
 
-  it("小さい表・図の判定は印刷の判定の高さ（avoidLimit）で行い、ページの高さとは分ける", () => {
-    // ページ 1050、印刷の判定は 1000 の半分 = 500。table 本体 520 は判定を超える → 行で分ける（Chromium の扱い）
-    const t: PageBlock = { ...table("t", 800, 5, 104), tableHeight: 520 };
-    expect(computePageBreaks([t], 1050, { avoidLimit: 1000 })).toEqual([{ blockId: "t", row: 2 }]);
-  });
 });
 
 describe("computePageBreaks: 改ページのブロック", () => {

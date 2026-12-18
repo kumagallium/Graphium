@@ -1256,6 +1256,23 @@ body.gph-col-resizing * {
 .graphium-print-measure {
   pointer-events: none;
 }
+
+/* 表は行の間で分ける（丸ごと次のページへ送らない。区切りを選びたいときは改ページのブロックで）。
+   BlockNote のブロック（.bn-block）とその中身（.bn-block-content）は display: flex で、WebKit は
+   1 ページに収まる flex item を分けずに丸ごと次のページへ送る。印刷と測る木では表のブロックの flex を
+   外して、ふつうの流れで行の間に分かれるようにする。1 つの行は分けない（ページより高い行を除く。
+   WebKit は行の break-inside を効かせないので、印刷の木で表をその行の所で分ける: applyPrintPageBreaks）。 */
+#graphium-print-root .bn-block:has(> .bn-block-content[data-content-type="table"]),
+.graphium-print-measure .bn-block:has(> .bn-block-content[data-content-type="table"]),
+#graphium-print-root .bn-block-content[data-content-type="table"],
+.graphium-print-measure .bn-block-content[data-content-type="table"] {
+  display: block;
+}
+#graphium-print-root .bn-block-content[data-content-type="table"] tr,
+.graphium-print-measure .bn-block-content[data-content-type="table"] tr {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
 .graphium-print-measure svg {
   max-width: 100%;
   height: auto;
