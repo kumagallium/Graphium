@@ -889,7 +889,7 @@ To keep a column from being changed by accident, open the handle of any column (
 - **Calculated cells are protected automatically.** The cells a calculation writes into a table (the ones with the small calculator mark) cannot be edited by hand, and neither can the heading of the column they are in. A cell you typed in yourself, such as a reference row, stays editable.
 - A table saved as a template keeps its protected columns, and anyone who inserts the template can turn the protection off. It guards against slips; it is not a lock that keeps other people out.
 
-![A dough table with a protected Ratio column, faint diagonal lines on protected cells, calculator marks on the calculated Weight cells, and a lock badge by the table name](/screenshots/table-protected-columns.png)
+![A dough table with a protected Ratio column, faint diagonal lines on protected cells, calculator marks on the calculated Weight cells, and a lock badge by the table name; below it, the calculation that fills the Weight column](/screenshots/table-protected-columns.png)
 
 ## Date/time columns and charts <Badge type="tip" text="Added in v0.34.0 (2026-08-13)" /> {#the-time-series-table-and-charts}
 
@@ -1071,7 +1071,7 @@ The column appears at the right of the data table with a calculator badge; hover
 
 Because a computed column is a formula rather than data, it is only visible inside the note that holds the calculation, and it goes away with it. When the result deserves to be data in its own right, press **⤓** above the table: every column, the computed ones included, is written out as a new CSV asset that records the original as the asset it came from. <Badge type="tip" text="Added in v0.64.0 (2026-09-08)" />
 
-![A data table with a computed column sent from a calculation block; the badges above show the source file, the size, and the expand button](/screenshots/data-table.png)
+![A data table with a computed column, and the calculation block that sent it below; the badges above the table show the source file and the size, next to the expand and export buttons](/screenshots/data-table.png)
 
 ## Linking notes with @
 
