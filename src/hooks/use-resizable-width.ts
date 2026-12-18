@@ -1,5 +1,6 @@
 // パネル幅のドラッグリサイズ用フック
-// 右側パネル（SidePeek 等）の左端にハンドルを置く想定: 左へドラッグ = 拡大。
+// 既定は右側パネル（SidePeek 等）の左端にハンドルを置く想定: 左へドラッグ = 拡大。
+// edge: "right" なら左側パネル（左サイドバー）の右端に置く想定: 右へドラッグ = 拡大。
 // 幅は localStorage に永続化する。未カスタム時は null / undefined を返し、
 // 呼び出し側が従来どおりの既定 CSS 幅にフォールバックする（既存挙動を壊さない）。
 
@@ -34,6 +35,11 @@ export type ResizableWidthOptions = {
    * ドラッグ中の実効最大幅は min（最小幅）が下限を兼ねるので、この値は widthStyle だけに効く。
    */
   containerFloor?: number;
+  /**
+   * ハンドルを置くパネルの端。既定の "left" は右側のパネル（左へドラッグで広がる）、
+   * "right" は左側のパネル（左サイドバー。右へドラッグで広がる）。
+   */
+  edge?: "left" | "right";
 };
 
 /** ResizeHandle にそのままスプレッドするイベントハンドラ群 */
@@ -78,6 +84,7 @@ export function useResizableWidth({
   max,
   containerReserve = 0,
   containerFloor = 0,
+  edge = "left",
 }: ResizableWidthOptions): ResizableWidth {
   const [width, setWidth] = useState<number | null>(() => loadStoredWidth(storageKey, min, max));
   const [isResizing, setIsResizing] = useState(false);
@@ -135,12 +142,13 @@ export function useResizableWidth({
     (e: React.PointerEvent<HTMLElement>) => {
       const drag = dragRef.current;
       if (!drag) return;
-      // 右側パネル: 左へドラッグ（clientX 減少）で拡大
-      const delta = drag.startX - e.clientX;
+      // 右側パネル（ハンドルが左端）: 左へドラッグ（clientX 減少）で拡大。
+      // 左側パネル（ハンドルが右端）: 右へドラッグ（clientX 増加）で拡大
+      const delta = edge === "right" ? e.clientX - drag.startX : drag.startX - e.clientX;
       const effectiveMax = Math.max(min, Math.min(max, drag.containerWidth - containerReserve));
       setWidth(clamp(Math.round(drag.startWidth + delta), min, effectiveMax));
     },
-    [min, max, containerReserve],
+    [min, max, containerReserve, edge],
   );
 
   const endDrag = useCallback(() => {
@@ -375,5 +383,40 @@ export function useRightPanelWidth(): ResizableWidth {
     max: RIGHT_PANEL_MAX_WIDTH,
     containerReserve: RIGHT_PANEL_CONTAINER_RESERVE,
     containerFloor: RIGHT_PANEL_FLOOR_WIDTH,
+  });
+}
+
+// ---- 左サイドバー（ノート・ナレッジ・素材・チャットのタブ）プリセット --------
+// デスクトップの左サイドバーの右端にハンドルを置く。幅を保存していないときは従来どおり 256px
+// （FileSidebar の md:w-64）。長い題・深いフォルダを読むために広げる用途。
+
+export const LEFT_SIDEBAR_WIDTH_STORAGE_KEY = "graphium-left-sidebar-width";
+/** 既定の幅 px（FileSidebar の md:w-64 と同じ） */
+export const LEFT_SIDEBAR_DEFAULT_WIDTH = 256;
+/** タブの列とヘッダーのボタンが折れない目安 */
+export const LEFT_SIDEBAR_MIN_WIDTH = 220;
+/** 一覧なので、広げすぎても本文が細くなるだけ。題が 1 行に収まれば十分 */
+export const LEFT_SIDEBAR_MAX_WIDTH = 480;
+/**
+ * サイドバーの親（サイドバー + 本文 + 右パネル + レールの行）に残す幅 px。
+ * 本文 360px + 右のアイコンレール 40px + 右パネルの下限 300px。
+ * 右パネルを開いたまま左を広げても、本文と右パネルが下限を割らないようにする。
+ */
+export const LEFT_SIDEBAR_CONTAINER_RESERVE =
+  RIGHT_PANEL_BODY_RESERVE + RIGHT_PANEL_RAIL_WIDTH + RIGHT_PANEL_FLOOR_WIDTH;
+
+/**
+ * 左サイドバーの幅。保存した幅は、狭い窓では「行 − 予約幅」まで縮むが、
+ * 既定の 256px より細くはしない（狭い窓で今より悪くしない）。
+ * 未カスタム（widthStyle が undefined）のときは FileSidebar の md:w-64 がそのまま効く。
+ */
+export function useLeftSidebarWidth(): ResizableWidth {
+  return useResizableWidth({
+    storageKey: LEFT_SIDEBAR_WIDTH_STORAGE_KEY,
+    min: LEFT_SIDEBAR_MIN_WIDTH,
+    max: LEFT_SIDEBAR_MAX_WIDTH,
+    containerReserve: LEFT_SIDEBAR_CONTAINER_RESERVE,
+    containerFloor: LEFT_SIDEBAR_DEFAULT_WIDTH,
+    edge: "right",
   });
 }

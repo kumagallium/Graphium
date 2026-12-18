@@ -24,6 +24,12 @@ import {
   shouldAutoOpenRightPanel,
   useResizableWidth,
   useRightPanelWidth,
+  LEFT_SIDEBAR_CONTAINER_RESERVE,
+  LEFT_SIDEBAR_DEFAULT_WIDTH,
+  LEFT_SIDEBAR_MAX_WIDTH,
+  LEFT_SIDEBAR_MIN_WIDTH,
+  LEFT_SIDEBAR_WIDTH_STORAGE_KEY,
+  useLeftSidebarWidth,
 } from "./use-resizable-width";
 
 // React 18 の act() 警告を抑止（テストランナーが act 環境であることを明示）
@@ -535,5 +541,59 @@ describe("shouldOverlaySidePeek", () => {
   it("行の幅が測れない（0・NaN。jsdom など）ときは inline のまま", () => {
     expect(shouldOverlaySidePeek(0, true)).toBe(false);
     expect(shouldOverlaySidePeek(Number.NaN, true)).toBe(false);
+  });
+});
+
+describe("useResizableWidth（edge: right = 左側のパネル）", () => {
+  it("右へドラッグすると拡大し、左へドラッグすると縮む", () => {
+    const { result } = renderHook(() => useResizableWidth({ ...OPTS, edge: "right" }));
+    act(() => result.current.handleProps.onPointerDown(downEvent(400, 480)));
+    act(() => result.current.handleProps.onPointerMove(moveEvent(500)));
+    expect(result.current.width).toBe(580); // 480 + (500 - 400)
+    act(() => result.current.handleProps.onPointerMove(moveEvent(300)));
+    expect(result.current.width).toBe(380); // 480 - (400 - 300)
+    act(() => result.current.handleProps.onPointerUp(upEvent()));
+    expect(localStorage.getItem(KEY)).toBe("380");
+  });
+});
+
+describe("useLeftSidebarWidth", () => {
+  it("保存が無ければ widthStyle は undefined（FileSidebar の md:w-64 = 256px のまま）", () => {
+    const { result } = renderHook(() => useLeftSidebarWidth());
+    expect(result.current.widthStyle).toBeUndefined();
+    expect(LEFT_SIDEBAR_DEFAULT_WIDTH).toBe(256);
+  });
+
+  it("右へドラッグで広がり、上限 480px・下限 220px で止まる", () => {
+    const { result } = renderHook(() => useLeftSidebarWidth());
+    // 行 2000px（広い窓）: 行 − 予約幅 = 1300 なので上限 480 が効く
+    act(() => result.current.handleProps.onPointerDown(downEvent(256, 256, 2000)));
+    act(() => result.current.handleProps.onPointerMove(moveEvent(2000)));
+    expect(result.current.width).toBe(LEFT_SIDEBAR_MAX_WIDTH);
+    act(() => result.current.handleProps.onPointerMove(moveEvent(-500)));
+    expect(result.current.width).toBe(LEFT_SIDEBAR_MIN_WIDTH);
+    act(() => result.current.handleProps.onPointerUp(upEvent()));
+    expect(localStorage.getItem(LEFT_SIDEBAR_WIDTH_STORAGE_KEY)).toBe(String(LEFT_SIDEBAR_MIN_WIDTH));
+  });
+
+  it("狭い窓では本文 360 + レール 40 + 右パネルの下限 300 を残す", () => {
+    expect(LEFT_SIDEBAR_CONTAINER_RESERVE).toBe(700);
+    const { result } = renderHook(() => useLeftSidebarWidth());
+    // 行 1000px: 1000 − 700 = 300 までしか広げない
+    act(() => result.current.handleProps.onPointerDown(downEvent(256, 256, 1000)));
+    act(() => result.current.handleProps.onPointerMove(moveEvent(2000)));
+    expect(result.current.width).toBe(300);
+    act(() => result.current.handleProps.onPointerUp(upEvent()));
+    // 保存した幅は CSS でも行に合わせて縮むが、既定の 256px より細くはしない
+    expect(result.current.widthStyle).toBe("min(300px, max(256px, calc(100% - 700px)))");
+  });
+
+  it("ダブルクリックで保存を消して既定に戻す", () => {
+    localStorage.setItem(LEFT_SIDEBAR_WIDTH_STORAGE_KEY, "400");
+    const { result } = renderHook(() => useLeftSidebarWidth());
+    expect(result.current.width).toBe(400);
+    act(() => result.current.handleProps.onDoubleClick());
+    expect(result.current.widthStyle).toBeUndefined();
+    expect(localStorage.getItem(LEFT_SIDEBAR_WIDTH_STORAGE_KEY)).toBeNull();
   });
 });
