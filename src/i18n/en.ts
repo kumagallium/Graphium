@@ -991,6 +991,7 @@ export const en: Record<string, string> = {
   // ── 設定モーダル追加 ──
   "settings.tab.general": "General",
   "settings.tab.usage": "Usage",
+  "settings.tab.connections": "Connections",
   "settings.maintenance.regenAll.title": "Bulk regenerate Knowledge",
   "settings.maintenance.regenAll.help": "Rebuild Knowledge pages after you change prompts or the model.",
   "settings.maintenance.kindFilter": "Target kinds",
@@ -1094,7 +1095,7 @@ export const en: Record<string, string> = {
   "settings.chatModel.summary": "Used for chat answers. Left empty, it uses the light work model",
   "settings.chatModelHelp": "Used for: AI Chat answers (the chat beside a note, the chat without a note, and Ask and Compose in ⌘K) and rewriting an answer when you keep it as a page. Answers while Research before answering is on also come from the model you pick here. Left empty, ordinary answers use the light work model and Research before answering uses the advanced work model. Chat and note titles always use the light work model. A smart model suits conversations where you think something through or compare options.",
   "settings.group.mcp.title": "Connect external tools (MCP)",
-  "settings.group.mcp.summary": "Add MCP servers to give the AI more tools",
+  "settings.group.mcp.summary": "Add MCP servers: tools for note blocks and for the AI",
   "settings.group.mcp.summaryCount": "{count} MCP servers",
   "settings.group.experimental.title": "Prototype features",
   "settings.group.experimental.summary": "World grounding, automatic source checks, claims, insights, Asterism (all off)",
@@ -1639,8 +1640,8 @@ export const en: Record<string, string> = {
   "settings.addModel.selectProviderPlaceholder": "— choose a provider —",
   // ── MCP servers (direct) ──
   "settings.mcp.title": "MCP Servers",
-  "settings.mcp.summary": "Add tools such as web search for the AI",
-  "settings.mcp.help": "Adds tools the AI can use, such as web search. Connect a web search (e.g. Tavily) and External grounding can search the live web on any model. Advanced setup also takes the JSON from a README, a command, or a URL (servers run by a command need the desktop app or a self-hosted backend).",
+  "settings.mcp.summary": "Connect tools such as figure drawing or web search, for note blocks and the AI",
+  "settings.mcp.help": "Adds outside tools. In a note, a custom block can call a tool and keep its panel (no AI model needed). The AI can use them too: connect a web search (e.g. Tavily) and External grounding can search the live web on any model. Advanced setup also takes the JSON from a README, a command, or a URL (servers run by a command need the desktop app or a self-hosted backend).",
   "settings.mcp.empty": "No MCP servers added yet.",
   "settings.mcp.add": "Add MCP server",
   "settings.mcp.asterism.connect": "Find and connect Asterism",

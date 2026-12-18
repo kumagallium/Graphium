@@ -953,6 +953,7 @@ export const ko: Record<string, string> = {
   // ── 設定モーダル追加 ──
   "settings.tab.general": "일반",
   "settings.tab.usage": "사용량",
+  "settings.tab.connections": "연동",
   "settings.maintenance.regenAll.title": "지식 베이스 일괄 재생성",
   "settings.maintenance.regenAll.help": "프롬프트나 모델을 바꾼 뒤 지식 베이스 페이지를 재생성합니다.",
   "settings.maintenance.kindFilter": "대상 종류",
@@ -1056,7 +1057,7 @@ export const ko: Record<string, string> = {
   "settings.chatModel.summary": "채팅 답변에 씁니다. 비워 두면 가벼운 작업 모델을 씁니다",
   "settings.chatModelHelp": "사용처: AI 채팅 답변(노트 옆 채팅, 노트를 열지 않는 채팅, ⌘K의 질문과 작성)과 답변을 페이지로 남길 때의 고쳐 쓰기. '충분히 찾아본 뒤 답하기'가 켜져 있을 때의 답변도 여기서 고른 모델이 맡습니다. 비워 두면 보통 답변은 가벼운 작업 모델, 충분히 찾아볼 때는 고급 작업 모델이 답합니다. 채팅 제목과 노트 제목을 붙일 때는 항상 가벼운 작업 모델을 씁니다. 함께 생각하거나 여러 안을 비교하는 대화에는 똑똑한 모델이 잘 맞습니다.",
   "settings.group.mcp.title": "외부 툴 연결(MCP)",
-  "settings.group.mcp.summary": "MCP 서버를 추가해 AI가 쓸 수 있는 툴을 늘립니다",
+  "settings.group.mcp.summary": "MCP 서버를 추가해 노트 블록과 AI에서 쓸 툴을 늘립니다",
   "settings.group.mcp.summaryCount": "MCP 서버 {count}개",
   "settings.group.experimental.title": "시제품 기능",
   "settings.group.experimental.summary": "일반 지식 대조, 자동 출처 대조, 지견, 인사이트, Asterism 연동(모두 꺼짐)",
@@ -1589,8 +1590,8 @@ export const ko: Record<string, string> = {
   "settings.addModel.selectProviderPlaceholder": "— 프로바이더 선택 —",
   // ── MCP servers (direct) ──
   "settings.mcp.title": "MCP 서버",
-  "settings.mcp.summary": "웹 검색 등 AI가 쓸 툴을 추가합니다",
-  "settings.mcp.help": "웹 검색 등 AI가 쓸 수 있는 툴을 추가합니다. 웹 검색(예: Tavily)을 연결하면 어떤 모델이든 '외부 참조'에서 웹을 검색할 수 있습니다. '고급 설정'에서는 README의 JSON, 명령어, URL로도 등록할 수 있습니다(명령어로 실행하는 서버는 데스크톱 앱이나 직접 호스팅하는 백엔드가 필요합니다).",
+  "settings.mcp.summary": "그림 그리기·웹 검색 등의 툴을 노트 블록과 AI에서 쓸 수 있게 합니다",
+  "settings.mcp.help": "외부 툴을 추가합니다. 노트에서는 커스텀 블록으로 툴을 불러 화면을 남길 수 있습니다(AI 모델은 필요 없습니다). AI도 쓸 수 있습니다. 웹 검색(예: Tavily)을 연결하면 어떤 모델이든 '외부 참조'에서 웹을 검색할 수 있습니다. '고급 설정'에서는 README의 JSON, 명령어, URL로도 등록할 수 있습니다(명령어로 실행하는 서버는 데스크톱 앱이나 직접 호스팅하는 백엔드가 필요합니다).",
   "settings.mcp.empty": "아직 추가한 MCP 서버가 없습니다.",
   "settings.mcp.add": "MCP 서버 추가",
   "settings.mcp.asterism.connect": "Asterism 찾아서 연결",

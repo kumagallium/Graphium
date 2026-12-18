@@ -77,7 +77,7 @@ async function openSettings() {
   const onClose = vi.fn();
   render(
     <LocaleProvider>
-      <SettingsModal isOpen onClose={onClose} initialTab="ai" />
+      <SettingsModal isOpen onClose={onClose} initialTab="connections" />
     </LocaleProvider>,
   );
   return onClose;

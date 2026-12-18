@@ -991,6 +991,7 @@ export const ja: Record<string, string> = {
   // ── 設定モーダル追加 ──
   "settings.tab.general": "一般",
   "settings.tab.usage": "使用量",
+  "settings.tab.connections": "連携",
   "settings.maintenance.regenAll.title": "ナレッジの一括再生成",
   "settings.maintenance.regenAll.help": "プロンプトやモデルを変えたあと、ナレッジを作り直します。",
   "settings.maintenance.kindFilter": "対象の種類",
@@ -1094,7 +1095,7 @@ export const ja: Record<string, string> = {
   "settings.chatModel.summary": "チャットの回答に使います。空欄なら軽い処理のモデル",
   "settings.chatModelHelp": "使い道: AI チャットの回答（ノートの横のチャット、ノートを開かないチャット、⌘K の質問と執筆）と、回答をページに残すときの書き直し。「じっくり調べてから答える」がオンのときの回答も、ここで選んだモデルになります。空欄なら、ふつうの回答は軽い処理のモデル、じっくり調べるときは高度な処理のモデルで答えます。チャットとノートの題付けは、いつも軽い処理のモデルです。一緒に考えたり、案を比べたりする会話には、賢いモデルが向いています。",
   "settings.group.mcp.title": "外部ツールとの接続（MCP）",
-  "settings.group.mcp.summary": "MCP サーバーを足して、AI が使えるツールを増やします",
+  "settings.group.mcp.summary": "MCP サーバーを足して、ノートのブロックや AI で使うツールを増やします",
   "settings.group.mcp.summaryCount": "MCP サーバー {count} 件",
   "settings.group.experimental.title": "試作機能",
   "settings.group.experimental.summary": "世界照合・自動の出典照合・知見・洞察・Asterism 連携（すべてオフ）",
@@ -1639,8 +1640,8 @@ export const ja: Record<string, string> = {
   "settings.addModel.selectProviderPlaceholder": "— プロバイダーを選択 —",
   // ── MCP サーバー（直接接続） ──
   "settings.mcp.title": "MCP サーバー",
-  "settings.mcp.summary": "Web 検索などのツールを AI に追加します",
-  "settings.mcp.help": "AI が使えるツール（Web 検索など）を外から追加します。Web 検索（例: Tavily）をつなぐと、どのモデルでも Web を調べられます。「詳しい設定」では、README の JSON・コマンド・URL でも登録できます（コマンドで動かすものはデスクトップアプリかセルフホストのバックエンドが必要です）。",
+  "settings.mcp.summary": "図を描く・Web を検索するなどのツールを、ノートのブロックや AI で使えるようにします",
+  "settings.mcp.help": "外のツールを足します。ノートでは、カスタムブロックからツールを呼んで画面を残せます（AI のモデルは要りません）。AI も使えます。Web 検索（例: Tavily）をつなぐと、どのモデルでも Web を調べられます。「詳しい設定」では、README の JSON・コマンド・URL でも登録できます（コマンドで動かすものはデスクトップアプリかセルフホストのバックエンドが必要です）。",
   "settings.mcp.empty": "MCP サーバーはまだ追加されていません。",
   "settings.mcp.add": "MCP サーバーを追加",
   "settings.mcp.asterism.connect": "Asterism を探してつなぐ",
