@@ -32,7 +32,7 @@ vi.mock("../services/tool-approval.js", async (orig) => {
   };
 });
 
-import app, { HELP_GROUNDING_INSTRUCTION, MATERIAL_AS_DATA_GUARD } from "./agent.js";
+import app, { HELP_GROUNDING_INSTRUCTION, MATERIAL_AS_DATA_GUARD, NO_FALSE_PROMISE_GUARD } from "./agent.js";
 
 function post(headers: Record<string, string> = {}, extra: Record<string, unknown> = {}) {
   return app.request("/run", {
@@ -54,6 +54,13 @@ describe("POST /run", () => {
     const res = await post();
     expect(res.status).toBe(200);
     expect(runAgentLoop.mock.calls[0][0].systemPrompt).toContain(MATERIAL_AS_DATA_GUARD);
+  });
+
+  it("system プロンプトに NO_FALSE_PROMISE_GUARD が入る（使い方の問いでも）", async () => {
+    await post();
+    expect(runAgentLoop.mock.calls[0][0].systemPrompt).toContain(NO_FALSE_PROMISE_GUARD);
+    await post({}, { grounding_scope: "help" });
+    expect(runAgentLoop.mock.calls[1][0].systemPrompt).toContain(NO_FALSE_PROMISE_GUARD);
   });
 
   it("X-MCP-Servers の approvalFreeTools が実行前の確認の guard に渡る", async () => {
