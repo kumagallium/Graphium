@@ -1,5 +1,26 @@
 import { describe, it, expect } from "vitest";
-import { MATERIAL_AS_DATA_GUARD, NOTE_CONTEXT_GUARDRAIL } from "./agent.js";
+import { MATERIAL_AS_DATA_GUARD, NO_FALSE_PROMISE_GUARD, NOTE_CONTEXT_GUARDRAIL } from "./agent.js";
+
+describe("NO_FALSE_PROMISE_GUARD", () => {
+  it("返答のあとに作業が続くような約束をさせない", () => {
+    const text = NO_FALSE_PROMISE_GUARD.toLowerCase();
+    expect(text).toContain("this one reply");
+    expect(text).toContain("background");
+    expect(text).toContain("please wait");
+  });
+
+  it("持っていない道具でノートを作ると言わせず、回答の下のボタンへ案内する", () => {
+    const text = NO_FALSE_PROMISE_GUARD.toLowerCase();
+    expect(text).toContain("cannot create graphium notes");
+    expect(text).toContain("buttons under your answer");
+  });
+
+  it("空欄の資料名を並べず、できるかを正直に答えさせる", () => {
+    const text = NO_FALSE_PROMISE_GUARD.toLowerCase();
+    expect(text).toContain("placeholders");
+    expect(text).toMatch(/yes, partly, or no/);
+  });
+});
 
 describe("NOTE_CONTEXT_GUARDRAIL", () => {
   it("ノート本文が会話内に同梱されることを明示する", () => {
