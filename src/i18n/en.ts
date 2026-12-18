@@ -4306,6 +4306,8 @@ export const en: Record<string, string> = {
   "ingest.autoArchived": "Archived {count} empty page(s) (restorable from Archive)",
   "ingest.provFailed": "Could not generate a PROV structure",
   "ingest.skippedWikiNotes": "Skipped {count} Knowledge page(s)",
+  "ingest.resumed": "Resumed {count} unfinished from last time",
+  "ingest.resumeGivenUp": "Gave up on {count} that kept stopping partway",
   "ingest.skippedUnchangedNotes": "Skipped {count} already in knowledge and unchanged",
   // Current step shown on a material (URL / PDF / Word) ingest row
   "ingest.stepLoadingFile": "Loading file",
