@@ -117,6 +117,8 @@ app.post("/resource", async (c) => {
           ...(strList(cspRaw.resourceDomains) ? { resourceDomains: strList(cspRaw.resourceDomains) } : {}),
         }
       : undefined;
+    // 外のページの埋め込み（frameDomains）は未対応。ドメインの中身は渡さず、宣言があるという真偽だけ画面へ渡す
+    const frameDomainsDeclared = isObject(cspRaw) && !!strList(cspRaw.frameDomains);
     const permissions = pick("permissions");
     const prefersBorder = pick("prefersBorder");
     // 画面が承認の判定（readOnly）と呼び出しの可否（visibility）に使う、そのサーバーの道具の一覧
@@ -133,6 +135,7 @@ app.post("/resource", async (c) => {
       html: content.text,
       tools,
       ...(csp && Object.keys(csp).length > 0 ? { csp } : {}),
+      ...(frameDomainsDeclared ? { frame_domains_declared: true } : {}),
       ...(isObject(permissions) ? { permissions } : {}),
       ...(typeof prefersBorder === "boolean" ? { prefers_border: prefersBorder } : {}),
     });
