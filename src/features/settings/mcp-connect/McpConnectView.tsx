@@ -16,6 +16,7 @@ import { sanitizeForDisplay as clip } from "../mcp-command-confirm";
 import { isTauri } from "../../../lib/platform";
 import type { CuratedServer, CuratedText } from "./catalog";
 import type { ConnectField, ConnectOption, LocalOption, RegistryResult } from "./registry";
+import { publisherKind } from "./registry";
 import { SETTINGS_CARD_CLASS, SETTINGS_INNER_CARD_CLASS } from "../SettingsGroup";
 
 const primaryButton =
@@ -107,6 +108,11 @@ export function McpPickView({
           <p className="truncate text-xs font-medium text-foreground">{clip(head.title, 80)}</p>
           <p className="truncate text-xs text-muted-foreground">
             {t("settings.mcp.connect.publisher", { publisher: clip(head.publisher, 80) })}
+          </p>
+          {/* 信頼の手がかり: 公開元の確かめ方と最新版の日付（どちらもレジストリの中身だけで分かる） */}
+          <p className="text-xs text-muted-foreground">
+            {t(publisherKind(head.id) === "github" ? "settings.mcp.connect.verifiedGithub" : "settings.mcp.connect.verifiedDomain")}
+            {r.releasedOn && <> · {t("settings.mcp.connect.releasedOn", { date: r.releasedOn })}</>}
           </p>
           {head.description && (
             <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{clip(head.description, 400)}</p>
@@ -223,6 +229,10 @@ export function McpPickView({
               </button>
             ))}
           </div>
+        )}
+        {purposes.length > 0 && (
+          // ボタンが用途の全部に見えないように。ここに無いものは自分の言葉で探せる
+          <p className="text-xs text-muted-foreground">{t("settings.mcp.connect.purposeElse")}</p>
         )}
 
         <p className="text-xs text-muted-foreground">{t("settings.mcp.connect.searchHelp")}</p>

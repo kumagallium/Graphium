@@ -129,15 +129,29 @@ export type RegistryResult = (
 ) & {
   /** 公開元が廃止としたもの（レジストリの status が deprecated） */
   deprecated?: boolean;
+  /** 最新版をレジストリに出した日（YYYY-MM-DD）。読めなければ無し */
+  releasedOn?: string;
 };
 
 /** レジストリが 1 件ごとに付ける状態（active / deprecated / deleted） */
 const REGISTRY_META = "io.modelcontextprotocol.registry/official";
 
+function registryMeta(raw: unknown): { status?: unknown; publishedAt?: unknown } | undefined {
+  const meta = (raw as { _meta?: Record<string, { status?: unknown; publishedAt?: unknown } | undefined> } | null)?._meta;
+  const official = meta?.[REGISTRY_META];
+  return official && typeof official === "object" ? official : undefined;
+}
+
 function registryStatus(raw: unknown): string | undefined {
-  const meta = (raw as { _meta?: Record<string, { status?: unknown } | undefined> } | null)?._meta;
-  const status = meta?.[REGISTRY_META]?.status;
+  const status = registryMeta(raw)?.status;
   return typeof status === "string" ? status : undefined;
+}
+
+/** 最新版の公開日。外から届いた値なので、日付として読めるものだけ YYYY-MM-DD にする */
+function releasedOn(raw: unknown): string | undefined {
+  const at = registryMeta(raw)?.publishedAt;
+  if (typeof at !== "string" || !/^\d{4}-\d{2}-\d{2}T/.test(at)) return undefined;
+  return Number.isNaN(Date.parse(at)) ? undefined : at.slice(0, 10);
 }
 
 /**
@@ -165,6 +179,15 @@ export function publisherOf(name: string): string {
     return `github.com/${parts.slice(2).join(".")}`;
   }
   return parts.reverse().join(".");
+}
+
+/**
+ * 公開元の確かめ方。レジストリは名前の / より前を、公開するときに確かめている
+ * （io.github.<名前> は GitHub のアカウントか組織の持ち主、それ以外は DNS かサイトでドメインの持ち主）。
+ * https://github.com/modelcontextprotocol/registry/blob/main/docs/modelcontextprotocol-io/authentication.mdx
+ */
+export function publisherKind(name: string): "github" | "domain" {
+  return name.startsWith("io.github.") ? "github" : "domain";
 }
 
 /** 道具の名前空間に使える短い名前（英数字・-・_ だけ） */
@@ -200,7 +223,13 @@ export function toRegistryResult(raw: unknown): RegistryResult | null {
   const status = registryStatus(raw);
   if (status === "deleted") return null;
   const result = readServer(raw);
-  return result && status === "deprecated" ? { ...result, deprecated: true } : result;
+  if (!result) return null;
+  const date = releasedOn(raw);
+  return {
+    ...result,
+    ...(status === "deprecated" ? { deprecated: true } : {}),
+    ...(date ? { releasedOn: date } : {}),
+  };
 }
 
 function readServer(raw: unknown): RegistryResult | null {

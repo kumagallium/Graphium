@@ -7246,7 +7246,11 @@ they get no boost; this is an ordering hint, not proof of identity),
 drops entries that only match the `io.github.` prefix, marks and sinks
 `deprecated` ones, hides `deleted` ones and those reachable only through
 Smithery's retired relay (`server.smithery.ai`, `run.tools`), and shows up to
-50 with a note when there are more.
+50 with a note when there are more. Each result also shows how the registry
+verified the namespace at publish time (GitHub account for `io.github.*`,
+domain ownership otherwise) and the latest release date from
+`_meta["io.modelcontextprotocol.registry/official"].publishedAt`; both come
+from the registry response, so no extra request is made.
 Two ways cover people who don't know a server's name. **Purpose buttons**
 (`purposes` in `catalog.json`, for example "Draw figures"; the official registry has no category field, so Graphium defines these, and picks stay field-neutral) show a few
 registry entries Graphium picked by name (`picks`, chosen from the publisher,

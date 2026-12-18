@@ -9,6 +9,7 @@ import {
   hasRequiredValues,
   isDescriptiveQuery,
   mergeTermResults,
+  publisherKind,
   publisherOf,
   registryResultId,
   toRegistryResult,
@@ -126,6 +127,22 @@ describe("toRegistryResult", () => {
   it("名前の無いものは捨てる", () => {
     expect(toRegistryResult({ server: { title: "x" } })).toBeNull();
     expect(toRegistryResult(null)).toBeNull();
+  });
+  it("最新版の公開日を YYYY-MM-DD で読む。日付でない値は無視する", () => {
+    const server = { name: "com.example/x", remotes: [{ type: "streamable-http", url: "https://example.com/mcp" }] };
+    const meta = (publishedAt: unknown) => ({ "io.modelcontextprotocol.registry/official": { status: "active", publishedAt } });
+    expect(toRegistryResult({ server, _meta: meta("2026-12-13T05:34:20.064657Z") })?.releasedOn).toBe("2026-12-13");
+    expect(toRegistryResult({ server, _meta: meta("<img src=x>") })?.releasedOn).toBeUndefined();
+    expect(toRegistryResult({ server, _meta: meta(123) })?.releasedOn).toBeUndefined();
+    expect(toRegistryResult({ server })?.releasedOn).toBeUndefined();
+  });
+});
+
+describe("publisherKind", () => {
+  it("io.github. で始まる名前は GitHub、それ以外はドメインで確かめた公開元", () => {
+    expect(publisherKind("io.github.antvis/mcp-server-chart")).toBe("github");
+    expect(publisherKind("com.notion/mcp")).toBe("domain");
+    expect(publisherKind("ai.exa/exa")).toBe("domain");
   });
 });
 

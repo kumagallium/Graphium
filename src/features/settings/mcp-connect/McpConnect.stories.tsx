@@ -64,8 +64,8 @@ export const PickSearched: StoryObj = {
 
 // 用途の入口で選んだ候補（2026-12-18 に公式レジストリが返した形）
 const figurePicks = toRegistryResults([
-  { server: { name: "io.github.antvis/mcp-server-chart", description: "A Model Context Protocol server for generating charts using AntV.", version: "1.0.0", packages: [{ registryType: "npm", identifier: "@antv/mcp-server-chart", version: "0.9.0-beta.1", transport: { type: "stdio" } }] } },
-  { server: { name: "io.github.DayuanJiang/next-ai-drawio", title: "Next AI Draw.io", description: "draw.io diagrams your AI agent draws on a live browser canvas.", version: "0.4.15", packages: [{ registryType: "npm", identifier: "@next-ai-drawio/mcp-server", version: "0.4.15", transport: { type: "stdio" } }] } },
+  { server: { name: "io.github.antvis/mcp-server-chart", description: "A Model Context Protocol server for generating charts using AntV.", version: "1.0.0", packages: [{ registryType: "npm", identifier: "@antv/mcp-server-chart", version: "0.9.0-beta.1", transport: { type: "stdio" } }] }, _meta: { "io.modelcontextprotocol.registry/official": { status: "active", publishedAt: "2026-11-20T00:00:00Z" } } },
+  { server: { name: "io.github.DayuanJiang/next-ai-drawio", title: "Next AI Draw.io", description: "draw.io diagrams your AI agent draws on a live browser canvas.", version: "0.4.15", packages: [{ registryType: "npm", identifier: "@next-ai-drawio/mcp-server", version: "0.4.15", transport: { type: "stdio" } }] }, _meta: { "io.modelcontextprotocol.registry/official": { status: "active", publishedAt: "2026-12-17T00:00:00Z" } } },
 ]);
 const figureOthers = toRegistryResults([
   { server: { name: "io.github.adewale/agentic-mermaid", title: "Agentic Mermaid", description: "Render and validate Mermaid diagrams.", remotes: [{ type: "streamable-http", url: "https://mermaid.example.com/mcp" }] } },
