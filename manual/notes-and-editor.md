@@ -303,7 +303,7 @@ To keep a block apart from the others, press **Edit** and turn off **Share varia
 
 A note that shares variables opens as read-only in versions of Graphium that do not have this setting.
 
-#### Keeping calculations in the provenance {#calculation-provenance}
+#### Keeping calculations in the provenance <Badge type="tip" text="Added in v0.221.11 (2026-12-18)" /> {#calculation-provenance}
 
 When you export a note as **Provenance (PROV-JSON-LD)**, its Calculation blocks are part of the provenance. Other tools and AI can follow which tables a calculation read, which values it took from other calculations, and which values went on to a chart or a table.
 
