@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- iPad 版だけの Info.plist の項目。Tauri が作る Info.plist に合流する（デスクトップ版は Info.plist）。
+     ITSAppUsesNonExemptEncryption: 使う暗号は HTTPS と OS の標準のもの（ハッシュ・鍵束）だけで、輸出規制の申告で免除に当たる。
+     NSLocalNetworkUsageDescription: 利用者が足した LAN の AI・MCP のサーバーに繋ぐとき、iPadOS が許可を求める文。 -->
+<plist version="1.0">
+<dict>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Graphium uses the microphone only while you record or speak into a text box.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Graphium connects to devices on your local network only when you add an AI or MCP server that runs there.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSExceptionDomains</key>
+		<dict>
+			<key>localhost</key>
+			<dict>
+				<key>NSIncludesSubdomains</key>
+				<true/>
+				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+				<true/>
+			</dict>
+		</dict>
+	</dict>
+</dict>
+</plist>
