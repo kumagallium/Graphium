@@ -39,6 +39,15 @@ describe("cloneEditorContent", () => {
     expect(clone.textContent).toContain("本文");
   });
 
+  it("本文の末尾のクリック用の空き（.bn-trailing-block）を落とす（溢れて白紙のページができる）", () => {
+    const editor = makeEditor(`
+      <div class="bn-block-group"><div class="bn-block"><p>本文</p></div><div class="bn-trailing-block" contenteditable="false"></div></div>
+    `);
+    const clone = cloneEditorContent(editor);
+    expect(clone.querySelector(".bn-trailing-block")).toBeNull();
+    expect(clone.textContent).toContain("本文");
+  });
+
   it("draggable な画像ブロックの本体は残す（ProseMirror が中身の無いブロックに付ける）", () => {
     const editor = makeEditor(`
       <div class="bn-block-content" data-content-type="image" draggable="true">
