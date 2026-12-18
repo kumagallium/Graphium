@@ -7,7 +7,11 @@ import {
   buildRemoteEntry,
   hasRequiredLocalValues,
   hasRequiredValues,
+  isDescriptiveQuery,
+  mergeTermResults,
+  publisherKind,
   publisherOf,
+  registryResultId,
   toRegistryResult,
   toRegistryResults,
   toServerName,
@@ -123,6 +127,22 @@ describe("toRegistryResult", () => {
   it("名前の無いものは捨てる", () => {
     expect(toRegistryResult({ server: { title: "x" } })).toBeNull();
     expect(toRegistryResult(null)).toBeNull();
+  });
+  it("最新版の公開日を YYYY-MM-DD で読む。日付でない値は無視する", () => {
+    const server = { name: "com.example/x", remotes: [{ type: "streamable-http", url: "https://example.com/mcp" }] };
+    const meta = (publishedAt: unknown) => ({ "io.modelcontextprotocol.registry/official": { status: "active", publishedAt } });
+    expect(toRegistryResult({ server, _meta: meta("2026-12-13T05:34:20.064657Z") })?.releasedOn).toBe("2026-12-13");
+    expect(toRegistryResult({ server, _meta: meta("<img src=x>") })?.releasedOn).toBeUndefined();
+    expect(toRegistryResult({ server, _meta: meta(123) })?.releasedOn).toBeUndefined();
+    expect(toRegistryResult({ server })?.releasedOn).toBeUndefined();
+  });
+});
+
+describe("publisherKind", () => {
+  it("io.github. で始まる名前は GitHub、それ以外はドメインで確かめた公開元", () => {
+    expect(publisherKind("io.github.antvis/mcp-server-chart")).toBe("github");
+    expect(publisherKind("com.notion/mcp")).toBe("domain");
+    expect(publisherKind("ai.exa/exa")).toBe("domain");
   });
 });
 
@@ -574,5 +594,26 @@ describe("版の固定・配布元・堅牢性", () => {
     const boom = { get server(): never { throw new Error("boom"); } };
     const rs = toRegistryResults([boom, exa]);
     expect(rs.map((r) => r.kind)).toEqual(["remote"]);
+  });
+});
+
+describe("説明の言葉と、いくつかの語の結果のまとめ方", () => {
+  it("英字の 1 語は名前、空白や英字以外を含む言葉は説明として扱う", () => {
+    expect(isDescriptiveQuery("github")).toBe(false);
+    expect(isDescriptiveQuery(" mcp-server-chart ")).toBe(false);
+    expect(isDescriptiveQuery("google drive")).toBe(false);
+    expect(isDescriptiveQuery("図を書くもの")).toBe(true);
+  });
+
+  it("各語の上位から 1 件ずつ取り、重複と上に出す候補は除く", () => {
+    const r = (name: string) => toRegistryResults([{ server: { name, remotes: [{ type: "streamable-http", url: "https://x.example/mcp" }] } }])[0];
+    const merged = mergeTermResults(
+      [
+        [r("a.one/chart"), r("a.two/chart"), r("a.three/chart")],
+        [r("b.one/plot"), r("a.two/chart")],
+      ],
+      new Set(["a.one/chart"]),
+    );
+    expect(merged.map(registryResultId)).toEqual(["b.one/plot", "a.two/chart", "a.three/chart"]);
   });
 });

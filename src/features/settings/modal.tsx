@@ -29,7 +29,7 @@ import { Button } from "@ui/button";
 import { Input } from "@ui/form-field";
 import { ApiKeyInput } from "./ApiKeyInput";
 import { secureMcpEntries, secureMcpEntry } from "./secure-mcp-entry";
-import { loadSettings, saveSettings, saveMcpServers, type Settings, type CustomLabels, type ExperimentalSettings, type FeatureFlags, getLLMModels, addLLMModel, removeLLMModel, type LLMModelConfig, type LatinFont, type JpFont, type ColorMode, LATIN_FONTS, JP_FONTS, COLOR_MODES, ATOMIZE_INGEST_BUDGET_MAX, applyFontMode, applyColorMode, type McpServerEntry, type McpStdioServer, type McpTransport, type SavedRegistry, type AsterismSettings, ASTERISM_RECOMMENDED, fillAsterismRecommendedIfEmpty, detectMcpTransport, parseMcpServersJson, inheritApprovalFields, keepFormlessStdioFields, uniqueMcpName, toMcpServersJson, getEmbeddingModel, followModelRename, followModelDeletion, mapModelNameSettings, isMissingModelName, isUnsupportedEmbeddingModelName, DUPLICATE_MODEL_NAME_ERROR } from "./store";
+import { loadSettings, saveSettings, saveMcpServers, type Settings, type CustomLabels, type ExperimentalSettings, type FeatureFlags, getLLMModels, getDefaultLLMModel, getSelectedModel, addLLMModel, removeLLMModel, type LLMModelConfig, type LatinFont, type JpFont, type ColorMode, LATIN_FONTS, JP_FONTS, COLOR_MODES, ATOMIZE_INGEST_BUDGET_MAX, applyFontMode, applyColorMode, type McpServerEntry, type McpStdioServer, type McpTransport, type SavedRegistry, type AsterismSettings, ASTERISM_RECOMMENDED, fillAsterismRecommendedIfEmpty, detectMcpTransport, parseMcpServersJson, inheritApprovalFields, keepFormlessStdioFields, uniqueMcpName, toMcpServersJson, getEmbeddingModel, followModelRename, followModelDeletion, mapModelNameSettings, isMissingModelName, isUnsupportedEmbeddingModelName, DUPLICATE_MODEL_NAME_ERROR } from "./store";
 import { isDuplicateModelName } from "../../lib/model-name-rules";
 import { embeddingStore } from "../../lib/embedding-store";
 import {
@@ -1784,12 +1784,45 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
   }, [probeMcpToolCount, upsertMcpServers]);
 
   // 「何をつなぎますか？」の流れ: 公式レジストリを探す（サーバーが中継する）
-  const searchMcpRegistry = useCallback(async (query: string): Promise<RegistrySearchResponse> => {
-    const res = await fetch(`${apiBase()}/mcp/registry?q=${encodeURIComponent(query)}`);
+  const searchMcpRegistry = useCallback(async (query: string, opts?: { exact?: boolean }): Promise<RegistrySearchResponse> => {
+    const res = await fetch(`${apiBase()}/mcp/registry?q=${encodeURIComponent(query)}${opts?.exact ? "&exact=1" : ""}`);
     if (!res.ok) throw new Error(`registry ${res.status}`);
     const data = (await res.json()) as Partial<RegistrySearchResponse>;
     return { servers: Array.isArray(data.servers) ? data.servers : [], more: data.more === true };
   }, []);
+
+  // 説明の言葉（「図を書くもの」など）を、名前に出やすい英語の語に言い換える。軽い処理なのでデフォルトモデル
+  const suggestMcpTerms = useCallback(
+    async (query: string): Promise<{ terms: string[] } | { error: "no-model" | "failed" }> => {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (!isTauri()) {
+        const model = getDefaultLLMModel();
+        if (!model) return { error: "no-model" };
+        headers["X-LLM-API-Key"] = toAsciiJson({
+          provider: model.provider,
+          modelId: model.modelId,
+          apiKey: model.apiKey,
+          apiBase: model.apiBase,
+          name: model.name,
+          rate: model.rate,
+        });
+      }
+      try {
+        const res = await fetch(`${apiBase()}/mcp/registry/terms`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ query, ...(getSelectedModel() ? { model: getSelectedModel() } : {}) }),
+        });
+        const data = (await res.json().catch(() => ({}))) as { terms?: unknown; code?: unknown };
+        if (data.code === "NO_MODEL_REGISTERED") return { error: "no-model" };
+        if (!res.ok || !Array.isArray(data.terms)) return { error: "failed" };
+        return { terms: data.terms.filter((x): x is string => typeof x === "string") };
+      } catch {
+        return { error: "failed" };
+      }
+    },
+    [],
+  );
 
   // 「何をつなぎますか？」の流れ: 登録前に握手して、通ったものだけを足す
   const testMcpBeforeAdd = useCallback(
@@ -4021,6 +4054,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                   <McpConnectFlow
                     existingNames={mcpServers.map((s) => s.name)}
                     searchRegistry={searchMcpRegistry}
+                    suggestTerms={suggestMcpTerms}
                     testServer={testMcpBeforeAdd}
                     getRuntimes={getMcpRuntimes}
                     installUv={installMcpUv}

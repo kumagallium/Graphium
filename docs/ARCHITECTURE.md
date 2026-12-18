@@ -7360,7 +7360,29 @@ they get no boost; this is an ordering hint, not proof of identity),
 drops entries that only match the `io.github.` prefix, marks and sinks
 `deprecated` ones, hides `deleted` ones and those reachable only through
 Smithery's retired relay (`server.smithery.ai`, `run.tools`), and shows up to
-50 with a note when there are more. `mcp-connect/registry.ts` reads each
+50 with a note when there are more. Each result also shows how the registry
+verified the namespace at publish time (GitHub account for `io.github.*`,
+domain ownership otherwise) and the latest release date from
+`_meta["io.modelcontextprotocol.registry/official"].publishedAt`; both come
+from the registry response, so no extra request is made.
+Two ways cover people who don't know a server's name. **Purpose buttons**
+(`purposes` in `catalog.json`, for example "Draw figures"; the official registry has no category field, so Graphium defines these, and picks stay field-neutral) show a few
+registry entries Graphium picked by name (`picks`, chosen from the publisher,
+repository and recent updates; not connection-tested) above the results for a
+fixed set of English words (`terms`). Picks are looked up with
+`GET /api/mcp/registry?q=<name>&exact=1`, which asks once with the name as-is.
+Common words alone are not enough: in name order, `chart` fills the first 100
+entries before `io.github.antvis/mcp-server-chart`. **Descriptions** (input with
+non-ASCII characters, such as "図を書くもの") are not searched while typing;
+English phrases such as `draw charts` are first searched as a name (spaces
+become `-`) and, if nothing matches, Enter sends them the same way. On Enter, `POST /api/mcp/registry/terms` asks the default model for up
+to five English words likely to appear in server names, then the app runs the
+usual name search for each word and interleaves the results. The model gets
+only the user's text (never registry descriptions, which anyone can write), no
+tools and one step, and its output is cut down to lowercase ASCII words of
+3–30 characters before any search. The route is a write, so the cross-site
+guard in `app.ts` keeps other sites from spending the user's AI credits.
+`mcp-connect/registry.ts` reads each
 `server.json`: entries with a remote (`streamable-http`/`sse`, URL without
 `{variables}`) become a form built from `remotes[].headers`
 (`Authorization` → the bearer `apiKey`, other names → the entry's

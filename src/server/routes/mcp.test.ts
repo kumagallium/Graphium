@@ -122,6 +122,14 @@ describe("GET /api/mcp/registry（公式レジストリの中継）", () => {
     expect(((await res.json()) as { more: boolean }).more).toBe(true);
   });
 
+  it("exact=1 は名前そのもので 1 回だけ聞く", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ servers: [] })));
+    vi.stubGlobal("fetch", fetchMock);
+    await app.request("/registry?q=io.github.antvis%2Fmcp-server-chart&exact=1");
+    const called = fetchMock.mock.calls.map((c) => new URL(String((c as unknown[])[0])).searchParams.get("search"));
+    expect(called).toEqual(["io.github.antvis/mcp-server-chart"]);
+  });
+
   it("レジストリが落ちていれば 502", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("x", { status: 503 })));
     const res = await app.request("/registry?q=exa");

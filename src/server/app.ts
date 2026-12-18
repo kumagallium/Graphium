@@ -22,6 +22,7 @@ import memoConnectionsRoutes from "./routes/memo-connections.js";
 import storageRoutes from "./routes/storage.js";
 import mcpRoutes from "./routes/mcp.js";
 import mcpLocalRuntimesRoutes from "./routes/mcp-local-runtimes.js";
+import mcpSearchTermsRoutes from "./routes/mcp-search-terms.js";
 import worldGroundingRoutes from "./routes/world-grounding.js";
 import embeddingsRoutes from "./routes/embeddings.js";
 import urlRoutes from "./routes/url.js";
@@ -307,6 +308,8 @@ export function createApp(options: CreateAppOptions = { mode: "node" }): Hono {
   app.route("/api/mcp", mcpRoutes);
   // npx / uvx を探す口と uv の取得（この端末のファイルと子プロセスに触るので、中核とは別のファイル）
   app.route("/api/mcp", mcpLocalRuntimesRoutes);
+  // 説明の言葉を Registry の名前の語に言い換える（AI を使うので中核とは別のファイル）
+  app.route("/api/mcp", mcpSearchTermsRoutes);
   // 画面の専用オリジンの管理（画面用サーバーは index.ts が起動する。Vercel では出さない）
   if (mode !== "vercel") app.route("/api/mcp-apps/panel-origin", mcpAppPanelOriginRoutes);
   app.route("/api/mcp-apps", mcpAppsRoutes);
