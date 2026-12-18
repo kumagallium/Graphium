@@ -282,3 +282,4 @@ export const ManualFunctionHelp: StoryObj = {
   ),
   play: async ({ canvasElement }) => openFunctionHelp(canvasElement),
 };
+

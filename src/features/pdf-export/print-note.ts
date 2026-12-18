@@ -18,6 +18,7 @@
 
 import cytoscape from "cytoscape";
 import { invoke } from "@tauri-apps/api/core";
+import { EditorView } from "@codemirror/view";
 import { t } from "../../i18n";
 import type { ProvJsonLd } from "../prov-generator";
 import { provToCytoscapeElements, cyStyles, applyElkLayout, withoutCalculations } from "../prov-generator";
@@ -108,16 +109,17 @@ export function cloneEditorContent(editorElement: HTMLElement): HTMLElement {
   // 全行を刷りたいときは、画面で表を開いてから印刷する（見えているとおりに刷られる）
   dropFoldedTableRows(editorElement, clone);
 
-  // 計算ブロックのソース入力（textarea）を行ごとの div に置き換える。
-  // cloneNode は textarea の入力値（value プロパティ）を引き継がないので、
-  // そのままでは式が消える。値は元の DOM から拾う。
-  const origAreas = editorElement.querySelectorAll<HTMLTextAreaElement>(
-    '[data-test="calc-block"] textarea',
-  );
+  // 計算ブロックの式の欄（CodeMirror）を行ごとの div に置き換える。
+  // CodeMirror は画面に見えている行だけを DOM に持つので、複製では式が欠けることがある。
+  // 式は元の DOM のエディタから全文を拾う（古いノートの textarea も同じ扱い）。
+  const sourceOf = (el: Element): string =>
+    el instanceof HTMLTextAreaElement ? el.value : (EditorView.findFromDOM(el as HTMLElement)?.state.doc.toString() ?? el.textContent ?? "");
+  const SOURCE_SELECTOR = '[data-test="calc-block"] textarea, [data-test="calc-block"] .cm-editor';
+  const origAreas = editorElement.querySelectorAll(SOURCE_SELECTOR);
   clone
-    .querySelectorAll<HTMLTextAreaElement>('[data-test="calc-block"] textarea')
+    .querySelectorAll(SOURCE_SELECTOR)
     .forEach((area, i) => {
-      const value = origAreas[i]?.value ?? "";
+      const value = origAreas[i] ? sourceOf(origAreas[i]) : "";
       const box = document.createElement("div");
       box.setAttribute("data-calc-source", "");
       box.className = "graphium-print-calc-source";

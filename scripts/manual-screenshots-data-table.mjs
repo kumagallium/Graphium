@@ -116,6 +116,14 @@ await page.waitForTimeout(2500);
 const toggleEdit = () => page.evaluate(() => document.querySelector('[data-test="calc-edit-btn"]').click());
 await toggleEdit();
 await page.waitForTimeout(600);
+// ⇥ はカーソルのある行に出る。式の 1 行目にカーソルを置く（マウスで押すとブロックが選択状態になるので DOM で）
+await page.evaluate(() => {
+  const content = document.querySelector('[data-content-type="calc"] .cm-content');
+  const line = content.querySelector(".cm-line");
+  content.focus();
+  document.getSelection().collapse(line, line.childNodes.length);
+});
+await page.waitForTimeout(400);
 await page.evaluate(() => document.querySelector('[data-test="calc-writeback-btn"]').click());
 await page.waitForTimeout(600);
 const picker = page.locator('[data-test="calc-writeback-picker"]');
