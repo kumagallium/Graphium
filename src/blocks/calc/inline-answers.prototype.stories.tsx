@@ -19,6 +19,39 @@ import "../../app.css";
 const mono = "ui-monospace, SFMono-Regular, Menlo, monospace";
 const LINE_HEIGHT = 1.7;
 
+// 式と答えを見分ける工夫（見比べ用）
+type AnswerVariant = "plain" | "equals" | "chip" | "sans" | "focus";
+const VARIANT_LABELS: Record<AnswerVariant, string> = {
+  plain: "工夫なし（薄い色だけ）",
+  equals: "答えの前に =",
+  chip: "答えをチップに",
+  sans: "答えだけ数字の書体",
+  focus: "書いている行・触れた行だけ（エラーと警告は常に）",
+};
+const variantStyles: Record<AnswerVariant, React.CSSProperties> = {
+  plain: {},
+  equals: {},
+  chip: {
+    background: "var(--paper-2, var(--color-muted))",
+    border: "1px solid var(--color-border-subtle, var(--color-border))",
+    borderRadius: 4,
+    padding: "0 6px",
+    lineHeight: 1.45,
+  },
+  sans: {
+    fontFamily: "'Inter', system-ui, sans-serif",
+    fontVariantNumeric: "tabular-nums",
+    fontSize: 12.5,
+  },
+  focus: {
+    background: "var(--paper-2, var(--color-muted))",
+    border: "1px solid var(--color-border-subtle, var(--color-border))",
+    borderRadius: 4,
+    padding: "0 6px",
+    lineHeight: 1.45,
+  },
+};
+
 // 長い式と長い注釈を含む例（値は説明用に作ったもの。実測ではない）
 const LONG_SOURCE = [
   "# 密度と比熱は仮値です。試料に対応する値に置き換えてください（文献値か DSC の実測値）",
@@ -129,17 +162,20 @@ function Line({
   result,
   active,
   onActivate,
+  variant,
 }: {
   line: string;
   result: CalcLineResult | undefined;
   active: boolean;
   onActivate: () => void;
+  variant: AnswerVariant;
 }) {
   const rowRef = useRef<HTMLDivElement>(null);
   const codeRef = useRef<HTMLSpanElement>(null);
   const answerRef = useRef<HTMLSpanElement>(null);
   const [dropped, setDropped] = useState(false);
   const [hover, setHover] = useState(false);
+  const [rowHover, setRowHover] = useState(false);
 
   // 答えが式の下へ落ちたかを実寸で調べる（落ちたときだけ ↳ を添える）
   useLayoutEffect(() => {
@@ -171,6 +207,8 @@ function Line({
     <div
       ref={rowRef}
       onClick={onActivate}
+      onMouseEnter={() => setRowHover(true)}
+      onMouseLeave={() => setRowHover(false)}
       style={{ ...styles.row, ...(active ? styles.rowActive : {}) }}
     >
       <span ref={codeRef} style={styles.code}>
@@ -184,14 +222,15 @@ function Line({
           {result.text}
         </span>
       )}
-      {hasValue && shown && (
+      {hasValue && shown && (variant !== "focus" || active || rowHover || !!result.warn) && (
         <span
           ref={answerRef}
-          style={{ ...styles.answer, ...(active ? styles.answerActive : {}), position: "relative" }}
+          style={{ ...styles.answer, ...variantStyles[variant], ...(active ? styles.answerActive : {}), position: "relative" }}
           onMouseEnter={() => setHover(true)}
           onMouseLeave={() => setHover(false)}
         >
           {dropped && <span style={styles.dropMark}>↳ </span>}
+          {variant === "equals" && <span style={styles.equals}>= </span>}
           {shown.text}
           {shown.count !== undefined && <span style={styles.count}> {shown.count} 点</span>}
           {result.warn && <span style={{ color: "var(--color-warning, #b7791f)" }}> ⚠</span>}
@@ -202,7 +241,15 @@ function Line({
   );
 }
 
-function InlineAnswersPrototype({ source: initial, width }: { source: string; width: number }) {
+function InlineAnswersPrototype({
+  source: initial,
+  width,
+  variant = "plain",
+}: {
+  source: string;
+  width: number;
+  variant?: AnswerVariant;
+}) {
   const [source, setSource] = useState(initial);
   const [results, setResults] = useState<CalcLineResult[]>([]);
   const [activeLine, setActiveLine] = useState<number | null>(null);
@@ -233,6 +280,7 @@ function InlineAnswersPrototype({ source: initial, width }: { source: string; wi
             result={results[i]}
             active={activeLine === i}
             onActivate={() => setActiveLine(i)}
+            variant={variant}
           />
         ))}
       </div>
@@ -329,6 +377,9 @@ const styles: Record<string, React.CSSProperties> = {
   answerActive: {
     color: "var(--color-primary)",
   },
+  equals: {
+    color: "var(--color-text-tertiary)",
+  },
   dropMark: {
     color: "var(--color-text-tertiary)",
   },
@@ -368,31 +419,51 @@ const styles: Record<string, React.CSSProperties> = {
   },
 };
 
-type Args = { width: number };
+type Args = { width: number; variant: AnswerVariant };
 
 const meta: Meta<Args> = {
   title: "Blocks/CalcBlock/試作・行ごとの答え",
   parameters: { layout: "padded" },
-  args: { width: 760 },
-  argTypes: { width: { control: { type: "range", min: 300, max: 1000, step: 10 } } },
+  args: { width: 760, variant: "chip" },
+  argTypes: {
+    width: { control: { type: "range", min: 300, max: 1000, step: 10 } },
+    variant: { control: { type: "radio", labels: VARIANT_LABELS }, options: Object.keys(VARIANT_LABELS) },
+  },
 };
 export default meta;
 
 /** 長い式・長い注釈のある例。幅のつまみを動かすと、答えの置き場所が行ごとに変わる */
 export const LongFormulas: StoryObj<Args> = {
   name: "長い式",
-  render: (args) => <InlineAnswersPrototype source={LONG_SOURCE} width={args.width} />,
+  render: (args) => <InlineAnswersPrototype source={LONG_SOURCE} width={args.width} variant={args.variant} />,
 };
 
 /** 同じ例を狭い幅で（スマホ・右パネルを開いたとき） */
 export const Narrow: StoryObj<Args> = {
   name: "狭い幅",
   args: { width: 380 },
-  render: (args) => <InlineAnswersPrototype source={LONG_SOURCE} width={args.width} />,
+  render: (args) => <InlineAnswersPrototype source={LONG_SOURCE} width={args.width} variant={args.variant} />,
 };
 
 /** 行末に注釈のある、ふだんの長さの例 */
 export const ZtCalc: StoryObj<Args> = {
   name: "ZT の計算",
-  render: (args) => <InlineAnswersPrototype source={ZT_SOURCE} width={args.width} />,
+  render: (args) => <InlineAnswersPrototype source={ZT_SOURCE} width={args.width} variant={args.variant} />,
+};
+
+/** 4 つの見せ方を縦に並べて見比べる */
+export const Compare: StoryObj<Args> = {
+  name: "見せ方を並べて比べる",
+  render: (args) => (
+    <div style={{ display: "flex", flexDirection: "column", gap: 28 }}>
+      {(Object.keys(VARIANT_LABELS) as AnswerVariant[]).map((v) => (
+        <div key={v}>
+          <div style={{ fontSize: 13, fontWeight: 500, marginBottom: 6, fontFamily: "'Inter', system-ui, sans-serif" }}>
+            {VARIANT_LABELS[v]}
+          </div>
+          <InlineAnswersPrototype source={ZT_SOURCE} width={args.width} variant={v} />
+        </div>
+      ))}
+    </div>
+  ),
 };
