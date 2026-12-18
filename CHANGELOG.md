@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.222.4](https://github.com/kumagallium/Graphium/compare/v0.222.3...v0.222.4) - 2026-12-18
+
+- [feat] Choose the iPad save folder from the Files picker by @kumagallium in https://github.com/kumagallium/Graphium/pull/2391
+- [fix] Split tables between rows in print instead of moving them whole by @kumagallium in https://github.com/kumagallium/Graphium/pull/2404
+- [docs] Add the v0.222.3 badge to per-line calc answers by @kumagallium in https://github.com/kumagallium/Graphium/pull/2405
+
 ## [v0.222.3](https://github.com/kumagallium/Graphium/compare/v0.222.2...v0.222.3) - 2026-12-18
 
 - [docs] Add the v0.222.0 badge to resizing the left sidebar by @kumagallium in https://github.com/kumagallium/Graphium/pull/2395
