@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.222.1](https://github.com/kumagallium/Graphium/compare/v0.222.0...v0.222.1) - 2026-12-18
+
+- [fix] Say "Archive" instead of "しまう" on the custom block shelf by @kumagallium in https://github.com/kumagallium/Graphium/pull/2394
+
 ## [v0.222.0](https://github.com/kumagallium/Graphium/compare/v0.221.11...v0.222.0) - 2026-12-18
 
 - [feat] Let MCP app panels open full screen and save files by @kumagallium in https://github.com/kumagallium/Graphium/pull/2381
