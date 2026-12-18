@@ -62,7 +62,7 @@ Graphium は `⌘⇧N`（Windows/Linux は `Ctrl+Shift+N`）を「新規ノー�
 
 ![左のナビを 5 つ並べた図。Mine（自分）の側のタブごとに 4 つと、Shared（共有）の側が 1 つ。上はどれも同じで、⌘K の付いた Search、+ Note、スマートフォンのアイコンと 3 が付いた Bring in。その下に Mine / Shared の切り替えとタブ。Mine の側の Notes のタブには All Notes・Memos、細い線をはさんで Processes・Templates、畳まれた Labels、最後に Folders の見出しとフォルダ。Knowledge のタブには Topics・Q&A・Claims・Insights（どちらも Prototype の印付き）・Summaries、続けて Log と Upkeep。Materials のタブには Images・Documents・Data・Videos・Audio・URLs・AI conversations。Chat のタブには + New chat と、Today・Yesterday・Previous 7 days・Older ごとの会話。Shared の側でも、タブは同じ 4 つ（Notes・Knowledge・Materials・Chat）。Notes のタブには Notes（選択中）・Proposals、細い線をはさんで Processes・Templates・Labels が件数つきで並び、その下の Shared folder の節に All shared folders・Whole lab・Bread team と、それぞれの中のフォルダが字下げで並ぶ。下端には Skill と Global Graph、その下に 5 つのアイコンの並び（歯車の Settings〔AI が接続されていると緑の点〕・Trash & Archive・? の Ask how to・吹き出しの Send feedback・Release Notes）。](/screenshots/sidebar-tabs.png)
 
-サイドバーの幅は、右端をドラッグして変えられます（220〜480px）。長い題や深いフォルダを読むときに広げてください。右端をダブルクリックすると、既定の幅に戻ります。選んだ幅は覚えています。窓が狭いときは、本文と右のパネルの幅を残すために、自動で細くなります。
+<Badge type="tip" text="v0.222.0 (2026-12-18) で追加" /> サイドバーの幅は、右端をドラッグして変えられます（220〜480px）。長い題や深いフォルダを読むときに広げてください。右端をダブルクリックすると、既定の幅に戻ります。選んだ幅は覚えています。窓が狭いときは、本文と右のパネルの幅を残すために、自動で細くなります。
 
 **すべてのノート** は、全ノートを表で見せます。表には、検索ボックス（「検索...」）と件数表示（「12 / 40 件」）が付いています。検索ボックスは、タイトル、画像から読み取った文字、ノート本文を探します <Badge type="tip" text="v0.39.0 (2026-08-17) で追加" />。本文だけが一致した行には **本文** バッジが付き、カーソルを乗せると一致した箇所が見えます。
 
