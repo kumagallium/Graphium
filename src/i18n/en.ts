@@ -4940,6 +4940,8 @@ export const en: Record<string, string> = {
   "prov.untitledBlock": "Untitled block",
   "prov.meetingRecording": "Meeting recording",
   "prov.transcription": "Transcription",
+  "prov.calculation": "Calculation",
+  "prov.chart": "Chart",
   "prov.meetingTranscript": "Meeting transcript",
 
   // 設定

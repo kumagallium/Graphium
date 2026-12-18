@@ -4943,6 +4943,8 @@ export const ja: Record<string, string> = {
   "prov.untitledBlock": "無題のブロック",
   "prov.meetingRecording": "会議の録音",
   "prov.transcription": "文字起こし",
+  "prov.calculation": "計算",
+  "prov.chart": "チャート",
   "prov.meetingTranscript": "会議の文字起こし",
 
   // 設定
