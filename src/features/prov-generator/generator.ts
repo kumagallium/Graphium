@@ -45,6 +45,10 @@ export type ProvJsonLdNode = {
   /** Phase D-2: execution Entity から plan Entity への derivation 関係。
    *  ブロック間リンク由来（derived_from/reproduction_of/フォールバック射影）も同じ配列に入る。 */
   "prov:wasDerivedFrom"?: { "@id": string; "graphium:linkType"?: string }[];
+  /** 改めた版の元（PROV-O の wasRevisionOf は wasDerivedFrom の一種）。
+   *  計算が書き戻したあとの表（calctable_）だけが持つ。同じ線は wasDerivedFrom にも
+   *  graphium:linkType "revision_of" で入るので、ビュー層は wasDerivedFrom だけ読めばよい。 */
+  "prov:wasRevisionOf"?: { "@id": string }[];
   /** 段階（stage）チェーン専用。同一 [パラメータ] 表内の直前の段階 Activity への
    *  明示的な wasInformedBy（generator の他の informed_by は構造から導出し明示 edge を張らない — 例外）。 */
   "prov:wasInformedBy"?: { "@id": string }[];
@@ -1645,7 +1649,11 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
   // 使ったもの（used）: 読んだ表（表の名前 → ブロック）と、上の計算ブロックから借りた値。
   // 作ったもの: ブロックの外へ出た値だけを Entity calcvalue_<blockId>_<変数名> にする
   //   （下の計算が借りた値・表へ書き戻した値・チャートが読んだ値・そのブロックの結果）。
-  // 書き戻し先の表とチャートは、その値から派生（wasDerivedFrom）する。
+  // チャートは、読んだ値から派生（wasDerivedFrom）する。
+  // 書き戻した表は、書き戻したあとの版を別の Entity calctable_<表の blockId> にする。
+  // 元の表（読んだ表）の改めた版（wasRevisionOf）で、書き戻した値から派生する。読んだ表と
+  // 書いた表を同じ Entity にすると、表 → 計算 → 表 が輪になるため。その表を描いたチャートは、
+  // 書き戻したあとの版から派生する（表 → 計算 → 表 → チャート が 1 本でたどれる）。
   // 関数の定義・ブロックの中だけの途中の値は Entity にしない（式の 1 行ずつまで出すと、
   // 手順の来歴が読めなくなる）。利用者が書いた手順ではないので、ステップには数えない（isSystemActivity）。
   // 式は評価しない（生成器は同期・純粋のまま）。値は保存済みの結果（props.results）を添える。
@@ -1677,7 +1685,7 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
         return [tableEntity(tableBlockId)];
       };
       // 外へ出た値・書き戻し・チャートが読んだ値（索引と同じ判定を共有する）
-      const { exported, writebacks, chartReads } = calcOutflowOf(blocks, calcs);
+      const { exported, writebacks, chartReads, chartTableReads } = calcOutflowOf(blocks, calcs);
       const valueId = calcValueId;
       for (const c of calcs) {
         const actId = `calc_${c.blockId}`;
@@ -1713,9 +1721,25 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
         }
       }
       for (const w of writebacks) {
-        for (const from of tableEntities(w.tableBlockId)) {
-          addRelationUnique({ "@type": "prov:wasDerivedFrom", from, to: valueId(w.calcId, w.name) });
+        const revised = calcTableId(w.tableBlockId);
+        if (!nodes.some((n) => n["@id"] === revised)) {
+          nodes.push({
+            "@id": revised,
+            "@type": "prov:Entity",
+            label: t("prov.calcTable", { name: tableNames.get(w.tableBlockId) || t("prov.table") }),
+            blockId: w.tableBlockId,
+          });
+          for (const to of tableEntities(w.tableBlockId)) {
+            addRelationUnique({ "@type": "prov:wasDerivedFrom", from: revised, to, linkType: "revision_of" });
+          }
         }
+        addRelationUnique({ "@type": "prov:wasDerivedFrom", from: revised, to: valueId(w.calcId, w.name) });
+      }
+      for (const r of chartTableReads) {
+        const chartEntityId = ensureBlockEntity(r.chartId);
+        const chartNode = nodes.find((n) => n["@id"] === chartEntityId);
+        if (chartNode) chartNode.label = r.title || t("prov.chart");
+        addRelationUnique({ "@type": "prov:wasDerivedFrom", from: chartEntityId, to: calcTableId(r.tableBlockId) });
       }
       for (const r of chartReads) {
         const chartEntityId = ensureBlockEntity(r.chartId);
@@ -2240,6 +2264,9 @@ function buildProvJsonLd(
         sourceNode["prov:wasDerivedFrom"]!.push(
           rel.linkType ? { "@id": rel.to, "graphium:linkType": rel.linkType } : { "@id": rel.to },
         );
+        if (rel.linkType === "revision_of") {
+          (sourceNode["prov:wasRevisionOf"] ??= []).push({ "@id": rel.to });
+        }
         break;
       }
       // graphium:hasAttribute は廃止 — 属性は graphium:attributes に直接埋め込み
@@ -2431,7 +2458,12 @@ export type FlatRelation = {
 /** ProvJsonLd の埋め込み関係をフラットなリストに展開する */
 /** 計算の来歴のノードか（calc_<blockId> の Activity と、それが作った calcvalue_ の Entity） */
 export function isCalculationNode(id: string): boolean {
-  return id.startsWith("calc_") || id.startsWith("calcvalue_");
+  return id.startsWith("calc_") || id.startsWith("calcvalue_") || id.startsWith("calctable_");
+}
+
+/** 計算が書き戻したあとの表の Entity id */
+export function calcTableId(tableBlockId: string): string {
+  return `calctable_${tableBlockId}`;
 }
 
 /**

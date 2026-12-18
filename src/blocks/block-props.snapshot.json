@@ -192,6 +192,11 @@
      "values": null,
      "type": null
     },
+    "inputSources": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
     "openGate": {
      "default": "",
      "values": null,
@@ -223,6 +228,11 @@
      "type": null
     },
     "serverHint": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "serverReport": {
      "default": "",
      "values": null,
      "type": null

@@ -103,7 +103,7 @@ How much it helps, and with which models, is measured in [Research before answer
 
 ## Web search in chat <Badge type="tip" text="Added in v0.16.6 (2026-06-30)" />
 
-Choosing **External** forces a web search. To give Graphium one, register a search MCP server (such as Tavily) in Settings → **AI**, inside the collapsed **Connect external tools (MCP)** group.
+Choosing **External** forces a web search. To give Graphium one, register a search MCP server (such as Tavily) in Settings → **Connections**, inside the **Connect external tools (MCP)** group.
 
 So you can tell where a statement comes from, sources at the end of an answer are labeled **📓 From your notes** for internal citations and **🌐 Web sources** for pages found on the web. Clicking an internal citation opens what it points at — a knowledge page or a note in the side peek, or an asset in the material peek.
 
@@ -117,7 +117,7 @@ Some MCP servers return a tool's result as a panel you can work with (an MCP App
 
 ![A panel with the structure of caffeine under a chat answer](/screenshots/chat-mcp-app-panel.png)
 
-To use one, register an MCP server that has panels in Settings → **AI**, under **Connect external tools (MCP)**, and ask in the chat. If the AI answers without using the tool, mentioning the server by name helps.
+To use one, register an MCP server that has panels in Settings → **Connections**, under **Connect external tools (MCP)**, and ask in the chat. If the AI answers without using the tool, mentioning the server by name helps.
 
 - **Panels come back when you reopen the chat.** The tool's input and result are kept with the conversation and handed to the panel again; the tool is not called again. A result larger than 512 KB is not kept, so that panel does not come back
 - **Panels fit the chat.** Graphium tells the panel how tall the visible chat is, so a panel that honours it fits on one screen
@@ -129,7 +129,7 @@ To use one, register an MCP server that has panels in Settings → **AI**, under
 - **When a panel tries to save a file, Graphium asks below the panel.** You see the file's name, type and size, and it is saved only when you press **Save**. A panel can save only content it holds itself (Graphium does not fetch a linked file for it). The limit is 5 files and 50 MB in one request
 - **A panel that asks for something Graphium does not support yet says so.** Camera, microphone, location, embedding outside pages, a floating window and calling the AI from the panel are not supported. When a panel asks for one of these, one line below the panel tells you. Only that part does not work
 - **Panels work like an ordinary web page.** A map panel can draw its globe, and a PDF panel remembers the page you were reading, because each server's panels get a storage area of their own that is kept between sessions. The remembered things stay apart from your notes and from other servers' panels. If a panel stays blank or a different state sticks, **Clear panel storage** under that server in Settings → **AI** → **MCP Servers** erases what its panels remember (open panels of that server reload). If the erasing cannot finish, the panels can no longer see it, but the disk space may not be freed. On the macOS desktop app, what a panel remembers is forgotten when the app is closed
-- **You can turn the own-place frame off.** Settings → **AI** → **MCP Servers** has **Open panels in their own place** (on by default). Turn it off to open every panel in the restricted frame as before. Even when it is off, **Clear panel storage** and removing a server briefly open the panel service so the data is really erased, then close it again. If the service cannot be opened, Settings says it could not clear. If the own-place frame cannot be used, the panel opens in the restricted frame and one line under it says why
+- **You can turn the own-place frame off.** Settings → **Connections** → **MCP Servers** has **Open panels in their own place** (on by default). Turn it off to open every panel in the restricted frame as before. Even when it is off, **Clear panel storage** and removing a server briefly open the panel service so the data is really erased, then close it again. If the service cannot be opened, Settings says it could not clear. If the own-place frame cannot be used, the panel opens in the restricted frame and one line under it says why
 - **When a panel's declaration is only partly used, one line under it says so.** If a server asks to reach an address Graphium never allows (a local or private address, an overly broad group of sites, a malformed one), that address is skipped and the line "Some declared addresses aren't used" appears with the reason
 - **Copying works only in panels whose server says they copy**
 - **You can keep a panel in a note** <Badge type="tip" text="Added in v0.182.0 (2026-12-02)" /> — press **Keep panel in note** under it and it becomes a block in a note. See [Custom blocks](/notes-and-editor#tool-panels)

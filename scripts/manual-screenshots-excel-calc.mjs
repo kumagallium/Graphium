@@ -7,7 +7,7 @@
  *
  * 使い方（API は隔離 DATA_DIR で。空のデータから始めること）:
  *   DATA_DIR=<scratch> PORT=<api> node_modules/.bin/tsx src/server/index.ts         # 別ターミナル
- *   PORT=<api> node_modules/.bin/vite --port <vite> --strictPort --host 127.0.0.1   # 別ターミナル
+ *   PORT=<api> node_modules/.bin/vite --port <vite> --strictPort                    # 別ターミナル
  *   node scripts/manual-screenshots-excel-calc.mjs --port <vite> [--debug <dir>]
  */
 import { chromium } from "playwright";
@@ -80,7 +80,7 @@ const page = await ctx.newPage();
 const shot = async (name) => {
   if (debugDir) await page.screenshot({ path: resolve(debugDir, `${name}.png`) });
 };
-await page.goto(`http://127.0.0.1:${port}/Graphium/app/`, { waitUntil: "domcontentloaded" });
+await page.goto(`http://localhost:${port}/Graphium/app/`, { waitUntil: "domcontentloaded" });
 const welcome = page.getByRole("button", { name: "Open Graphium", exact: true });
 await welcome.waitFor({ timeout: 30000 }).catch(() => {});
 if (await welcome.count()) await welcome.click();
@@ -118,16 +118,21 @@ await page.keyboard.press("Escape");
 await page.waitForTimeout(1000);
 await shot("wide");
 
+await page.mouse.move(5, 1690);
+await page.evaluate(() => document.activeElement?.blur());
+// 結果の表が出るまで待つ（初回は計算の部品の読み込みがあり、それまで「Calculating…」と出る）
+await editor.locator("[data-calc-table] td").first().waitFor({ timeout: 30000 });
+await page.waitForTimeout(500);
+
 // 見出し「Excel calculations」から計算ブロックの下までと、その上の表を 1 枚に収める
 const table = editor.locator("table").first();
 const first = await table.boundingBox();
 const calc = await editor.locator('[data-content-type="calc"]').first().boundingBox();
 const body = await editor.boundingBox();
 if (!first || !calc || !body) throw new Error("表か計算ブロックが見つからない");
-await page.mouse.move(5, 1690);
-await page.evaluate(() => document.activeElement?.blur());
-await page.waitForTimeout(500);
 const top = Math.max(0, first.y - 44);
-await page.screenshot({ path: OUT, clip: { x: body.x, y: top, width: Math.max(first.x + first.width, calc.x + calc.width) + 16 - body.x, height: calc.y + calc.height + 12 - top } });
+// caret は隠さない。既定の「隠す」は編集欄の style を書き換えるので、エディタが計算ブロックを作り直し、
+// 「Calculating…」に戻った瞬間が写る（フォーカスは外してあるので、カーソルは写らない）
+await page.screenshot({ path: OUT, caret: "initial", clip: { x: body.x, y: top, width: Math.max(first.x + first.width, calc.x + calc.width) + 16 - body.x, height: calc.y + calc.height + 12 - top } });
 console.log(`  ✓ ${OUT}`);
 await browser.close();

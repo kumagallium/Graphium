@@ -190,6 +190,8 @@ export type CalcOutflow = {
   writebacks: { calcId: string; name: string; tableBlockId: string }[];
   /** チャートが読んだ値（title はチャートの見出し。無ければ ""） */
   chartReads: { calcId: string; name: string; chartId: string; title: string }[];
+  /** 計算が書き戻した表を、チャートが読んでいる（表 → チャートの流れ。title はチャートの見出し） */
+  chartTableReads: { tableBlockId: string; chartId: string; title: string }[];
 };
 
 /**
@@ -235,6 +237,8 @@ export function calcOutflowOf(blocks: any[], calcs: readonly CalcProvenance[]): 
 
   // チャートが読んだ値（系列の元が計算ブロック。列は変数名で覚えている）
   const chartReads: CalcOutflow["chartReads"] = [];
+  const chartTableReads: CalcOutflow["chartTableReads"] = [];
+  const writtenTables = new Set(writebacks.map((w) => w.tableBlockId));
   for (const block of all) {
     if (block.type !== "chart") continue;
     let config: any = null;
@@ -251,6 +255,12 @@ export function calcOutflowOf(blocks: any[], calcs: readonly CalcProvenance[]): 
     }
     const title = typeof config?.caption === "string" ? config.caption.trim() : "";
     for (const s of series) {
+      if (writtenTables.has(s.sourceBlockId)) {
+        if (!chartTableReads.some((r) => r.tableBlockId === s.sourceBlockId && r.chartId === block.id)) {
+          chartTableReads.push({ tableBlockId: s.sourceBlockId, chartId: block.id, title });
+        }
+        continue;
+      }
       const calc = calcById.get(s.sourceBlockId);
       if (!calc) continue;
       for (const col of s.columns) {
@@ -261,7 +271,7 @@ export function calcOutflowOf(blocks: any[], calcs: readonly CalcProvenance[]): 
       }
     }
   }
-  return { exported, writebacks, chartReads };
+  return { exported, writebacks, chartReads, chartTableReads };
 }
 
 /** ノートの索引に載せる、計算で出た値 1 つ */

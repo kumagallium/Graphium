@@ -37,6 +37,8 @@ A new note starts as "New note". If you would rather name it once it is written,
 
 ![The left nav shown five times: once per tab on the Mine side, and once on the Shared side. The top is the same throughout: Search with ⌘K, + Note, and Bring in with a phone icon and 3. Under it is the Mine / Shared switch, then the tabs. On Mine, Notes lists All Notes and Memos, then a thin line, Steps and Templates, then Labels (collapsed), then the Folders heading with its folders. Knowledge lists Topics, Q&A, Claims and Insights (both with a Prototype badge) and Summaries, then Log and Upkeep. Materials lists Images, Documents, Data, Videos, Audio, URLs and AI conversations. Chat lists + New chat, then conversations grouped by Today, Yesterday, Previous 7 days and Older. On Shared, the same four tabs stay (Notes, Knowledge, Materials and Chat), and Notes lists Notes (selected) and Proposals, then a thin line, Steps, Templates and Labels, all with counts, then a Shared folder section with All shared folders, Whole lab and Bread team, each with its own folders indented under it. Skill and Global Graph stay at the bottom, with a row of five icons under them: Settings (gear, with a green dot when AI is connected), Trash & Archive, Ask how to (question mark), Send feedback (speech bubble), and Release Notes.](/screenshots/sidebar-tabs.png)
 
+<Badge type="tip" text="Added in v0.222.0 (2026-12-18)" /> You can change the sidebar's width by dragging its right edge (220–480px). Widen it to read long titles or deep folders. Double-click the right edge to go back to the default width. The width you choose is remembered. In a narrow window, the sidebar narrows on its own to leave room for the note and the right panel.
+
 **All Notes** shows every note as a table with a search box ("Search...") and a live count ("12 / 40 notes"). The box matches titles, text read from images, and the note body itself <Badge type="tip" text="Added in v0.39.0 (2026-08-17)" /> — a body-only match is marked with an **in body** badge, and hovering it shows the passage that matched. To get back to what you worked on lately, press **Search** (`⌘K`) and leave the box empty: the most recently updated notes and Knowledge are listed there as **Recent notes** and **Recent Knowledge**.
 
 | Control | What it does |
@@ -241,7 +243,7 @@ A formula shows the reader what you did. **Calculation** (`/calculation`) actual
 
 A block normally shows its results as a table. **Edit** opens the formulas, and **Close** goes back to the table. A block you have just added starts with the formulas open.
 
-In the formulas, write one expression per line on the left. Results appear in the column on the right and update as you type — a weighing for 5 g of BaTiO₃ reads like this:
+In the formulas, write one expression per line. A long formula wraps at the width of the box, with the rest of it indented a little. The answer appears at the right end of the line you are writing and the line under the pointer, and updates as you type; the table below shows the values of every line at once. For a weighing for 5 g of BaTiO₃, the answers of the lines are:
 
 | Line | Result |
 |---|---|
@@ -256,11 +258,12 @@ What the block understands:
 - **Variables.** `target = 5 g` names a value that later lines can use. The names are yours; nothing is predefined.
 - **Units.** Values carry their units through the arithmetic, so `5 g / 233.19 g/mol` gives you an amount of substance rather than a naked number — shown with whichever prefix reads best (`21.442 mmol`, not `0.021441743 mol`). Convert explicitly with `to`: `mol * BaCO3 to g`, `1 atm to kPa`.
 - **Comments.** Blank lines pass through, and a line starting with `#` or `//` is a note to yourself.
-- **Click a result to copy it.** The line says **Click to copy**, then **Copied**.
-- **How results are shown.** Results are shown to about 5 significant digits. A result with many values, like a table column, is shown as its first two values and its last value: `[16.03, 15.693, …, 10.022]`. Hover over it to see how many values there are. When the values share a unit, the unit is written once at the end. A value too long for the column ends in **…**. Clicking always copies every value with every digit
-- **Matching lines.** Hover over a formula or a result and that line is tinted on both sides
+- **Click an answer to copy it.** The line says **Click to copy**, then **Copied**.
+- **How results are shown.** Results are shown to about 5 significant digits. A result with many values, like a table column, is shown as its first two values and its last value: `[16.03, 15.693, …, 10.022]`. Hover over it to see how many values there are. When the values share a unit, the unit is written once at the end. A value too long for the width of the box ends in **…**. Clicking always copies every value with every digit
+- **Where the answer goes.** The answer sits at the right end of the line. When the formula is too long for it to fit, it goes at the right just below that line. A line showing its answer is tinted
+- **What is always shown.** A warning mark (such as a value read outside the fitted range) and the **⇥** of a line that writes back to a table are shown even when you are not on that line
 
-A line that doesn't parse is marked **?**, and the lines around it keep evaluating.
+A line that doesn't parse always shows **?** with the reason, and the lines around it keep evaluating.
 
 #### The table of results <Badge type="tip" text="Added in v0.221.8 (2026-12-17)" /> {#calculation-table}
 
@@ -310,6 +313,7 @@ When you export a note as **Provenance (PROV-JSON-LD)**, its Calculation blocks 
 - Each Calculation block is one activity in the provenance, with its expressions attached
 - Only values that leave the block appear: the block's results, values a calculation below uses, values written back to a table, and values a chart draws. Intermediate values and functions do not
 - A value is named by the heading written after its expression (such as `# thermal conductivity`), and the saved result is attached
+- A table that a calculation writes back to appears twice: the table it read, and the table after the write-back, recorded as a new version of it. A chart that draws that table comes after the new version, so table → calculation → table → chart can be followed in one line
 
 The same flow is shown under each Calculation block, in two lines. **Reads** lists the tables it reads and the calculations above it takes values from. **Passes to** lists the tables it writes back to, the charts that draw its values, and the calculations below that use them. Click one to go to that block. A table whose name no longer matches shows **table not found**, so a broken link after renaming a table is easy to spot.
 
@@ -319,7 +323,7 @@ Values that appear in the provenance can also be found across notes. Through the
 
 The note stores both the expressions and the values they produced. That matters for a lab record: the numbers you worked with stay readable years later, even if the maths library underneath changes.
 
-![A calculation block opened with Edit: expressions on the left, live results on the right, and the same results as names and values below](/screenshots/calc-block.png)
+![A calculation block opened with Edit: the formulas use the full width, the line with the caret shows its answer at its right end, and the results of every line are listed below as names and values](/screenshots/calc-block.png)
 
 A result can also become a column of a data table — see [adding a computed column](#adding-a-computed-column).
 
@@ -503,7 +507,7 @@ The HTML materials you have gather by name under **Custom blocks** in the left s
 - **Press a row to open its details on the right.** The selected version of the HTML runs right there (anything you type there is not saved). Press a version in the list (its date, **Latest**, and how many notes use it) to run that one instead. Press a note title under **Used in** to open that note
 - **Put in a new note**: creates a new note with one block of that version and opens it. The HTML is used as it is, so no copy is added
 - **Export HTML**: saves that version's HTML as a file
-- **Archive**: archives every version of that name. Blocks in notes keep working
+- **Archive**: archives every version of that name. Nothing is deleted: they are only hidden from the shelf and the media list, and blocks in notes keep working. To bring them back, press **Restore to library** under **Archived media** in **Trash & Archive** ([Archive and trash](/storage-and-sync#archive-and-trash))
 - **Import HTML**: adds an `.html` file to the shelf (up to 512 KB). A block manifest is not required: the name comes from the manifest, else `<title>`, else the file name. One with the same name becomes a new version. If a material with the same content already exists, no new version is made; you see "A version with the same content already exists" and that version opens
 
 <Badge type="tip" text="Added in v0.210.4 (2026-12-08)" /> When the shelf has a newer version of the material the block uses (same name), the block's header shows **A newer version is available**. Press it to see that version as a draft labeled **Newer version (date)**. It runs with the input saved in the block, so you can compare it with the current version on the same values. **Use this** switches the block (no new material is added) and **Discard** leaves it as it was. The note never switches on its own.
@@ -512,7 +516,7 @@ Under **HTML used before** when you place a block, the latest version of each na
 
 ### Calling a tool from a note {#calling-a-tool-from-a-note}
 
-Type `/`, choose **Custom block**, and press the **A connected tool** tile, then pick a **Server** (one registered in Settings → **AI** → **Connect external tools (MCP)** and turned on) and a **Tool**; only tools that have a panel are listed. The fields come from what the tool says it takes: text, choices, numbers, a check box, or a list with one value per line. Anything else is written as JSON. A text field grows as you type, so a long value such as sheet music (ABC notation) fits: Enter adds a line, and `⌘Enter` (`Ctrl+Enter` on Windows) draws. Fields that take a short value (choices, links, dates) stay one line.
+Type `/`, choose **Custom block**, and press the **A connected tool** tile, then pick a **Server** (one registered in Settings → **Connections** → **Connect external tools (MCP)** and turned on) and a **Tool**; only tools that have a panel are listed. The fields come from what the tool says it takes: text, choices, numbers, a check box, or a list with one value per line. Anything else is written as JSON. A text field grows as you type, so a long value such as sheet music (ABC notation) fits: Enter adds a line, and `⌘Enter` (`Ctrl+Enter` on Windows) draws. Fields that take a short value (choices, links, dates) stay one line.
 
 To change how tall a panel is, drag the thin bar under it (or focus it and press the up and down keys). The height is kept in the note, and double-clicking the bar hands the height back to the panel.
 
@@ -534,6 +538,16 @@ If an AI model is set up (Settings → **AI**), **Ask AI** appears above the fie
 - **Fields it could not fill stay empty.** A required field left empty is named, and **Draw** stays off until you fill it in
 - After you draw, a line under the panel's header says which request and which model filled in the input. Drawing again without Ask AI (for example from the **Change input** icon) removes that line
 - Without an AI model, Ask AI does not appear and the block works as before
+
+#### When the table changes after you draw {#when-the-table-changes}
+
+When you fill a field with **From a table column** and draw, the block remembers which table and column each such field came from. The values themselves are copied into the block when you draw, so editing the table later does not change the figure by itself. Instead, the block tells you.
+
+- **A line above the panel says where the figure came from**, for example "raman_shift ← Table 1, column “Raman shift (cm-1)”; intensity ← Table 1, column “0 V”". If the server reports its version when Graphium connects, the line also names it, for example "with huitu-mcp 0.2.1"
+- **If the table changes after you draw**, a line says "The table changed after this was drawn" and names the fields. Press **Redraw with the table’s current values** to open the fields with the table's current values filled in. Nothing is sent until you press **Draw**, as usual
+- **If the table or the column is no longer in the note**, a line says so. The figure stays as it was drawn
+- A field you edit by hand after filling it from the table is not linked. Fields filled by **Ask AI** are not linked either
+- This works for a table or a data table in the same note. In a note shared with you by someone else, the comparison is not run
 
 ### Using the result in the note <Badge type="tip" text="Added in v0.201.0 (2026-12-07)" /> {#using-the-result}
 
@@ -879,7 +893,7 @@ To keep a column from being changed by accident, open the handle of any column (
 - **Calculated cells are protected automatically.** The cells a calculation writes into a table (the ones with the small calculator mark) cannot be edited by hand, and neither can the heading of the column they are in. A cell you typed in yourself, such as a reference row, stays editable.
 - A table saved as a template keeps its protected columns, and anyone who inserts the template can turn the protection off. It guards against slips; it is not a lock that keeps other people out.
 
-![A dough table with a protected Ratio column, faint diagonal lines on protected cells, calculator marks on the calculated Weight cells, and a lock badge by the table name](/screenshots/table-protected-columns.png)
+![A dough table with a protected Ratio column, faint diagonal lines on protected cells, calculator marks on the calculated Weight cells, and a lock badge by the table name; below it, the calculation that fills the Weight column](/screenshots/table-protected-columns.png)
 
 ## Date/time columns and charts <Badge type="tip" text="Added in v0.34.0 (2026-08-13)" /> {#the-time-series-table-and-charts}
 
@@ -1061,7 +1075,7 @@ The column appears at the right of the data table with a calculator badge; hover
 
 Because a computed column is a formula rather than data, it is only visible inside the note that holds the calculation, and it goes away with it. When the result deserves to be data in its own right, press **⤓** above the table: every column, the computed ones included, is written out as a new CSV asset that records the original as the asset it came from. <Badge type="tip" text="Added in v0.64.0 (2026-09-08)" />
 
-![A data table with a computed column sent from a calculation block; the badges above show the source file, the size, and the expand button](/screenshots/data-table.png)
+![A data table with a computed column, and the calculation block that sent it below; the badges above the table show the source file and the size, next to the expand and export buttons](/screenshots/data-table.png)
 
 ## Linking notes with @
 

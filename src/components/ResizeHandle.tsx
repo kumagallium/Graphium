@@ -34,6 +34,8 @@ export function ResizeHandle({
         aria-orientation={horizontal ? "horizontal" : "vertical"}
         aria-label={label}
         data-tooltip={label}
+        // 帯は窓の高さ（幅）いっぱいなので、端ではなくマウスのそばに出す
+        data-tooltip-at="pointer"
         data-resize-handle
         {...handleProps}
         onMouseEnter={() => setHovered(true)}

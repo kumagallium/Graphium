@@ -1,5 +1,32 @@
 # Changelog
 
+## [v0.222.3](https://github.com/kumagallium/Graphium/compare/v0.222.2...v0.222.3) - 2026-12-18
+
+- [docs] Add the v0.222.0 badge to resizing the left sidebar by @kumagallium in https://github.com/kumagallium/Graphium/pull/2395
+- feat: show when a pinned MCP server has a newer version by @kumagallium in https://github.com/kumagallium/Graphium/pull/2400
+- [feat] Move MCP and outside-AI settings to a new Connections tab by @kumagallium in https://github.com/kumagallium/Graphium/pull/2403
+- [feat] Calc block: wrap formulas and show answers only on the line being written or touched by @kumagallium in https://github.com/kumagallium/Graphium/pull/2402
+
+## [v0.222.2](https://github.com/kumagallium/Graphium/compare/v0.222.1...v0.222.2) - 2026-12-18
+
+- [fix] Print at 100% zoom on macOS so the page-break guides match by @kumagallium in https://github.com/kumagallium/Graphium/pull/2393
+
+## [v0.222.1](https://github.com/kumagallium/Graphium/compare/v0.222.0...v0.222.1) - 2026-12-18
+
+- [fix] Say "Archive" instead of "しまう" on the custom block shelf by @kumagallium in https://github.com/kumagallium/Graphium/pull/2394
+
+## [v0.222.0](https://github.com/kumagallium/Graphium/compare/v0.221.11...v0.222.0) - 2026-12-18
+
+- [feat] Let MCP app panels open full screen and save files by @kumagallium in https://github.com/kumagallium/Graphium/pull/2381
+- [docs] Add the v0.221.11 badge to finding MCP servers without their name by @kumagallium in https://github.com/kumagallium/Graphium/pull/2385
+- [chore] Use vite 6 under vitepress for the manual's dev server by @kumagallium in https://github.com/kumagallium/Graphium/pull/2376
+- [feat] Show what a calc block reads and passes on, under the block by @kumagallium in https://github.com/kumagallium/Graphium/pull/2387
+- [fix] Send iPad knowledge requests to the in-process core by @kumagallium in https://github.com/kumagallium/Graphium/pull/2388
+- feat: tell when a tool figure's table changed after drawing by @kumagallium in https://github.com/kumagallium/Graphium/pull/2389
+- [docs] Manual: retake the figures that show a calculation block by @kumagallium in https://github.com/kumagallium/Graphium/pull/2372
+- [feat] Follow table -> calculation -> table -> chart in the provenance by @kumagallium in https://github.com/kumagallium/Graphium/pull/2392
+- feat: let the left sidebar be resized by dragging its right edge by @kumagallium in https://github.com/kumagallium/Graphium/pull/2390
+
 ## [v0.221.11](https://github.com/kumagallium/Graphium/compare/v0.221.10...v0.221.11) - 2026-12-18
 
 - [chore] Let the Rust shell compile for iPad by @kumagallium in https://github.com/kumagallium/Graphium/pull/2371

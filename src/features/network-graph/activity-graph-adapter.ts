@@ -13,7 +13,7 @@
 //   ダイヤモンドノードと同じ抽出規則）
 // ──────────────────────────────────────────────
 
-import { extractRelations, isSystemActivity, type ProvJsonLd, type ProvJsonLdNode, type ProvAttribute } from "../prov-generator/generator";
+import { extractRelations, isCalculationNode, isSystemActivity, type ProvJsonLd, type ProvJsonLdNode, type ProvAttribute } from "../prov-generator/generator";
 import { t } from "../../i18n";
 
 export type ActivityIoKind = "material" | "tool" | "output";
@@ -610,6 +610,8 @@ export function provDocToFlowGraph(doc: ProvJsonLd | null): FlowGraphData {
     if (r["@type"] !== "prov:wasDerivedFrom") continue;
     if (isSyntheticResult(r.from) || isSyntheticResult(r.to)) continue;
     if (systemMade.has(r.to)) continue;
+    // 計算の来歴（書き戻したあとの表の版など）はステップのフローに出さない
+    if (isCalculationNode(r.from) || isCalculationNode(r.to)) continue;
     const derived = collectEntity(r.from); // 派生した側
     const origin = collectEntity(r.to); // 派生元
     if (!derived || !origin) continue;

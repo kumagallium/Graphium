@@ -172,7 +172,7 @@ Some people read more comfortably with letterforms designed for dyslexia. Graphi
 
 Graphium exports provenance as **[PROV-JSON-LD](https://www.w3.org/submissions/2024/SUBM-prov-jsonld-20240825/)** — a W3C standard built on Linked Data. This is not a proprietary format: any tool that understands PROV-DM or JSON-LD can consume Graphium's output. Provenance data is portable by design.
 
-Graphium also runs as an **[MCP](https://modelcontextprotocol.io) server**. The desktop app registers it with Claude Desktop, Claude Code, Codex and the ChatGPT desktop app in one click (**⚙ Settings → AI → Use your notes from other AI assistants**; in ChatGPT it works from Work-mode conversations). Claude Desktop, Claude Code, or any MCP client can search your notes, read a procedure step by step with the materials and conditions of each step, find every note that used a given material or instrument, trace what a note was derived from, add new notes, and help maintain the knowledge layer — merge duplicate topics, rewrite or archive a topic, all recorded and undoable from Graphium (quit Graphium first). Your vault stays on your machine. Reading and adding notes do not need Graphium to be running; maintaining knowledge pages does need it quit.
+Graphium also runs as an **[MCP](https://modelcontextprotocol.io) server**. The desktop app registers it with Claude Desktop, Claude Code, Codex and the ChatGPT desktop app in one click (**⚙ Settings → Connections → Use your notes from other AI assistants**; in ChatGPT it works from Work-mode conversations). Claude Desktop, Claude Code, or any MCP client can search your notes, read a procedure step by step with the materials and conditions of each step, find every note that used a given material or instrument, trace what a note was derived from, add new notes, and help maintain the knowledge layer — merge duplicate topics, rewrite or archive a topic, all recorded and undoable from Graphium (quit Graphium first). Your vault stays on your machine. Reading and adding notes do not need Graphium to be running; maintaining knowledge pages does need it quit.
 
 <details>
 <summary><b>Connecting an MCP client</b></summary>
@@ -251,7 +251,7 @@ docker compose up -d
 
 #### Add MCP tools (optional)
 
-Graphium connects to MCP servers directly — no registry required. Open **⚙ Settings → AI → MCP Servers** and add a source. Everything lives in one list, where each entry can be toggled on/off, edited, or removed:
+Graphium connects to MCP servers directly — no registry required. Open **⚙ Settings → Connections → MCP Servers** and add a source. Everything lives in one list, where each entry can be toggled on/off, edited, or removed:
 
 - **Local** — Graphium launches and manages the server for you, the same way Claude Desktop does. Enter a command and arguments (e.g. `npx` / `-y @modelcontextprotocol/server-filesystem ~/notes`) and Graphium spawns it over stdio; you never start or stop a process yourself. Requires the desktop app or a self-hosted backend (a browser can't launch local processes).
 - **Remote** — connect to an already-running server by its endpoint URL (e.g. `http://localhost:8100/sse`), optionally with an API key.
@@ -423,7 +423,7 @@ For the layered breakdown, the Wiki pipeline trigger flow, distribution targets,
 
 ### MCP tools
 
-The AI assistant can call [MCP](https://modelcontextprotocol.io/) tools. Manage them all in one list under **⚙ Settings → AI → MCP Servers**. Add a **Local** server (launched by Graphium over stdio, the Claude Desktop model; needs the desktop app or a self-hosted backend) or a **Remote** one (reached by URL) — by pasting its README JSON, filling the form, or browsing a [Crucible Registry](https://github.com/kumagallium/Crucible) and picking servers from it. Crucible is just a discovery source, not a dependency.
+The AI assistant can call [MCP](https://modelcontextprotocol.io/) tools. Manage them all in one list under **⚙ Settings → Connections → MCP Servers**. Add a **Local** server (launched by Graphium over stdio, the Claude Desktop model; needs the desktop app or a self-hosted backend) or a **Remote** one (reached by URL) — by pasting its README JSON, filling the form, or browsing a [Crucible Registry](https://github.com/kumagallium/Crucible) and picking servers from it. Crucible is just a discovery source, not a dependency.
 
 ## Beyond the editor
 

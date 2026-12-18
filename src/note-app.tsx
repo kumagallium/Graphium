@@ -841,6 +841,7 @@ import {
   resolveRightPanelDefaultWidth,
   shouldAutoOpenRightPanel,
   shouldOverlaySidePeek,
+  useLeftSidebarWidth,
   useRightPanelWidth,
 } from "./hooks/use-resizable-width";
 import { ResizeHandle } from "./components/ResizeHandle";
@@ -11000,6 +11001,8 @@ export function NoteApp() {
   useEffect(() => {
     try { localStorage.setItem("graphium-sidebar-collapsed", desktopSidebarCollapsed ? "1" : "0"); } catch {}
   }, [desktopSidebarCollapsed]);
+  // デスクトップ用: 左サイドバーの幅（右端のハンドルでドラッグ・ダブルクリックで 256px に戻す）
+  const leftSidebarResize = useLeftSidebarWidth();
   const [showMemos, setShowMemos] = useState(false);
   // メモの一覧を「残したつながり」だけで開いているか（左ナビの「つながり」・ホームのカードから）
   const [memoConnectionsView, setMemoConnectionsView] = useState(false);
@@ -20275,6 +20278,15 @@ export function NoteApp() {
           <FileSidebar
             {...sidebarProps}
             onCollapse={() => setDesktopSidebarCollapsed(true)}
+            widthStyle={leftSidebarResize.widthStyle}
+            resizeHandle={
+              <ResizeHandle
+                edge="right"
+                handleProps={leftSidebarResize.handleProps}
+                isResizing={leftSidebarResize.isResizing}
+                label={t("sidePeek.resizeHandle")}
+              />
+            }
           />
         )
       )}
