@@ -6578,6 +6578,18 @@ falls back to the folder inside its container and the storage settings say why.
 On iPad `set_graphium_root` only resets to that default; a path from the page is
 refused. After a change the page reloads.
 
+The other folders a user picks work the same way: shared folders, the blob
+folder, the mobile capture inbox, and a folder to import. On iPad
+`src/lib/storage/shared/picker.ts` and `pickFolderNative` call
+`ios_pick_folder`, which shows the same picker, keeps access open and returns
+the path. For folders kept in settings (`remember: true`) it also stores a
+bookmark in `folder-bookmarks.json` (at most 64, oldest dropped first); a folder
+picked only to import is opened for this run alone. At launch every stored
+bookmark is resolved and opened again, so the existing commands (`shared_*` and
+the rest) keep using the same paths as on the desktop. A folder that cannot be
+opened (for example a NAS that is out of reach) keeps its bookmark and is tried
+again at the next launch; `ios_folder_errors` lists it with the reason.
+
 The knowledge intake queue lives in memory, and iPadOS may end an app in the
 background. So an iPad build keeps a short list of unfinished sources in
 `localStorage` (`src/features/wiki/ingest-pending.ts`): the source id, its

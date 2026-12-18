@@ -6702,6 +6702,10 @@ pub fn run() {
             #[cfg(target_os = "ios")]
             ios_storage::ios_storage_folder_error,
             #[cfg(target_os = "ios")]
+            ios_storage::ios_pick_folder,
+            #[cfg(target_os = "ios")]
+            ios_storage::ios_folder_errors,
+            #[cfg(target_os = "ios")]
             core_host::credential_list,
             #[cfg(target_os = "ios")]
             core_host::credential_delete,
@@ -6881,6 +6885,8 @@ pub fn run() {
             // iPad: 覚えた保存先フォルダを開き直す。ファイルを読む前に済ませる
             #[cfg(target_os = "ios")]
             ios_storage::restore();
+            #[cfg(target_os = "ios")]
+            ios_storage::restore_folders();
             #[cfg(target_os = "ios")]
             if let Some(host) = sandbox {
                 app.manage(host);
