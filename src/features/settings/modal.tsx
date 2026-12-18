@@ -230,7 +230,7 @@ type ToolsResponse = {
   };
 };
 
-type Tab = "display" | "storage" | "sharing" | "ai" | "grounding" | "usage" | "about";
+type Tab = "display" | "storage" | "sharing" | "ai" | "connections" | "grounding" | "usage" | "about";
 
 // ラベルタブで使う内部キーと i18n デフォルト名のマッピング
 const LABEL_I18N_KEYS: Record<CoreLabel, string> = {
@@ -2201,7 +2201,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
       {/* タブ。タブ名は折り返さない（日本語の長いタブが縮められて 2 行になるのを防ぐ）。
        *  はみ出した場合のみ overflow-x-auto で横スクロール可能にする。 */}
       <div className="flex shrink-0 border-b border-border px-6 overflow-x-auto">
-        {(["display", "storage", "sharing", "ai", "grounding", "usage", "about"] as Tab[])
+        {(["display", "storage", "sharing", "ai", "connections", "grounding", "usage", "about"] as Tab[])
           // 照合データタブは世界照合のマスタースイッチが OFF のとき隠す
           .filter((tabId) => tabId !== "grounding" || features.worldGrounding)
           .map((tabId) => {
@@ -2210,6 +2210,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
             : tabId === "storage" ? "settings.section.storage"
             : tabId === "sharing" ? "settings.section.sharing"
             : tabId === "ai" ? "settings.section.ai"
+            : tabId === "connections" ? "settings.tab.connections"
             : tabId === "grounding" ? "settings.tab.grounding"
             : tabId === "usage" ? "settings.tab.usage"
             : "settings.tab.about";
@@ -3940,6 +3941,466 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
             </SettingsGroup>
             )}
 
+            {/* ── 試作機能 ──
+             *  いちばん下に畳んでまとめる。オンにしているものがあれば、畳んだままでも要約に名前を出す */}
+            <SettingsGroup
+              storageKey="ai-experimental"
+              title={t("settings.group.experimental.title")}
+              summary={experimentalGroupSummary}
+            >
+            {models.length > 0 && (
+              <>
+            {/* 世界照合 — マスタースイッチ + 自動照合トグルと専用モデル */}
+            <div>
+              <h3 className={`${SETTINGS_BLOCK_TITLE_CLASS} mb-3`}>{t("settings.ai.sectionGrounding")}</h3>
+              <div className={`space-y-4 ${SETTINGS_BLOCK_BODY_CLASS}`}>
+                {/* マスタースイッチ。OFF は無効化ではなく UI から隠すだけ — 照合済みの
+                    結果（grounding.validity）は消えず、再度 ON にすれば見える。 */}
+                <SettingToggle
+                  checked={!!features.worldGrounding}
+                  onChange={() => {
+                    setFeatures({ ...features, worldGrounding: !features.worldGrounding });
+                    setSaved(false);
+                  }}
+                  label={t("settings.features.worldGrounding.title")}
+                  experimental
+                  summary={t("settings.features.worldGrounding.summary")}
+                  details={<p>{t("settings.features.worldGrounding.help")}</p>}
+                />
+
+                {features.worldGrounding && (
+                  <>
+                    {/* 自動 world-grounding（opt-in / 既定 OFF）。
+                        既存の "user-triggered only" を覆すので明示トグル。 */}
+                    <SettingToggle
+                      checked={experimental.autoGrounding}
+                      onChange={() => {
+                        setExperimental({ ...experimental, autoGrounding: !experimental.autoGrounding });
+                        setSaved(false);
+                      }}
+                      label={t("settings.autoGrounding.title")}
+                      summary={t("settings.autoGrounding.summary")}
+                      details={<p>{t("settings.autoGrounding.help")}</p>}
+                    />
+
+
+                  </>
+                )}
+              </div>
+            </div>
+
+
+            {/* 出典照合の自動実行（opt-in / 既定 OFF）。世界照合と別レーンなのでマスタースイッチは
+                持たず、autoGrounding と同じ「自動化トグルだけ」の作りにする。 */}
+            <div>
+              <h3 className={`${SETTINGS_BLOCK_TITLE_CLASS} mb-3`}>{t("settings.ai.sectionSourceCheck")}</h3>
+              <div className={`space-y-4 ${SETTINGS_BLOCK_BODY_CLASS}`}>
+                <SettingToggle
+                  checked={experimental.autoSourceCheck}
+                  onChange={() => {
+                    setExperimental({ ...experimental, autoSourceCheck: !experimental.autoSourceCheck });
+                    setSaved(false);
+                  }}
+                  label={t("settings.autoSourceCheck.title")}
+                  experimental
+                  summary={t("settings.autoSourceCheck.summary")}
+                  details={<p>{t("settings.autoSourceCheck.help")}</p>}
+                />
+              </div>
+            </div>
+
+              </>
+            )}
+
+            {/* 知見（Claims）— トピック（Karpathy 方式・資料から直接作る）が既定の知識層で、
+                知見・洞察は Graphium 独自の拡張として ON/OFF できる（2026-09-17 決定）。
+                OFF のときは取り込みが知見を抽出せず、トピック段だけが資料本文から走る。
+                作成済みの知見・洞察ページは消えず、再度 ON にすれば取り込みが再開する。
+                スイッチは、AI が未登録でも段がオフでも出す。隠したページを表示に戻す場所がここしか無いため。 */}
+            <div>
+              <h3 className={`${SETTINGS_BLOCK_TITLE_CLASS} mb-3`}>{t("settings.ai.sectionClaims")}</h3>
+              <div className={`space-y-4 ${SETTINGS_BLOCK_BODY_CLASS}`}>
+                <SettingToggle
+                  checked={!!features.claims}
+                  onChange={() => {
+                    // 知見を OFF にする瞬間、洞察は知見に依存するため一緒に OFF へ倒す
+                    // （store.ts の loadSettings と同じ規則を UI 側でも保つ）。
+                    setFeatures({
+                      ...features,
+                      claims: !features.claims,
+                      insights: !features.claims ? features.insights : false,
+                    });
+                    setSaved(false);
+                  }}
+                  label={t("settings.features.claims.title")}
+                  experimental
+                  summary={<>{t("settings.features.claims.summary")}<MeasuredNote text={t("settings.features.claims.measured")} /></>}
+                  details={<p>{t("settings.features.claims.help")}</p>}
+                />
+
+              </div>
+            </div>
+
+            {/* 洞察の発見 — マスタースイッチ + 取り込み時のスキャン予算（LLM 呼び出し回数上限）。
+                「1 クラスタで何件拾えるか」の見積もり係数は置かず、ユーザーが決めるのは
+                コスト（回数）だけ。実際に視野へ入った件数は結果に実測値で表示される。 */}
+            <div>
+              <h3 className={`${SETTINGS_BLOCK_TITLE_CLASS} mb-3`}>{t("settings.ai.sectionDiscovery")}</h3>
+              <div className={`space-y-4 ${SETTINGS_BLOCK_BODY_CLASS}`}>
+                {/* マスタースイッチ。OFF は無効化ではなく UI から隠すだけ —
+                    作成済みの洞察（atom）は消えず、再度 ON にすれば見える。
+                    知見（claims）が OFF のときは洞察も作れないため無効化し、理由を出す。 */}
+                <SettingToggle
+                  checked={!!features.claims && !!features.insights}
+                  disabled={!features.claims}
+                  disabledReason={!features.claims ? t("settings.features.insights.disabledByClaimsOff") : undefined}
+                  onChange={() => {
+                    setFeatures({ ...features, insights: !features.insights });
+                    setSaved(false);
+                  }}
+                  label={t("settings.features.insights.title")}
+                  experimental
+                  summary={<>{t("settings.features.insights.summary")}<MeasuredNote text={t("settings.features.insights.measured")} /></>}
+                  details={<p>{t("settings.features.insights.help")}</p>}
+                />
+
+                {features.insights && models.length > 0 && standardTierEnabled && preciseTierEnabled && (
+                  <>
+                    {/* 洞察は精密な処理の段のモデルで動く（v0.125 で洞察モデルを吸収）。
+                        ここではそのモデルの力量を試すテストだけを置く。 */}
+                    <SettingSection
+                      title={t("settings.insightTest.sectionTitle")}
+                      summary={t("settings.insightTest.sectionSummary", { name: preciseModel || standardModel || model || models[0]?.name || "—" })}
+                      details={<p>{t("settings.insightTest.sectionHelp")}</p>}
+                    >
+
+                      {/* 精密な処理のモデルの能力テスト — 同梱のテスト用知見で 1 回 atomize。
+                          入力も結果もユーザーデータには一切保存しない（ephemeral）。 */}
+                      <div className="mt-2 flex items-center gap-2 flex-wrap">
+                        <button
+                          type="button"
+                          onClick={handleRunInsightTest}
+                          disabled={insightTestState.status === "running" || models.length === 0}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-border bg-background text-xs font-medium hover:bg-accent transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                          {insightTestState.status === "running"
+                            ? t("settings.insightTest.runningFor", { sec: String(insightTestElapsed) })
+                            : t("settings.insightTest.button")}
+                        </button>
+                        {insightTestState.status === "running" && (
+                          <button
+                            type="button"
+                            onClick={() => insightTestAbortRef.current?.abort()}
+                            className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+                          >
+                            {t("common.cancel")}
+                          </button>
+                        )}
+                      </div>
+                      {/* 常時表示は 1 行だけ（design.md: 常設の長文説明は置かない）。
+                          知見の中身・期待される答え・所要時間はトグルの中へ。 */}
+                      <p className="text-xs text-muted-foreground mt-1">
+                        {t("settings.insightTest.help")}
+                      </p>
+                      <details className="mt-1 text-xs text-muted-foreground">
+                        <summary className="cursor-pointer select-none">
+                          {t("settings.insightTest.detailsTitle")}
+                        </summary>
+                        {/* 中身は 1 つの箱に束ねて ml-4 でインデントする（既存 DiscoveryCard の
+                            details と同じ量）。トグルに属することを字下げで示す。 */}
+                        <div className="mt-1 ml-4 space-y-2">
+                          <ol className="space-y-1.5">
+                            {getInsightTestClaims(locale).map((c, i) => (
+                              <li key={c.id} className="break-words">
+                                <span className="text-foreground">{i + 1}. {c.title}</span>
+                                <span className="block ml-4 opacity-80">{c.body}</span>
+                              </li>
+                            ))}
+                          </ol>
+                          {/* 期待される答えの実体（参考洞察）。モデルには知見しか送らないので、
+                              実行前にここで見せてもテストは汚れない。答え合わせもこの 1 箇所に集約。 */}
+                          <div>
+                            <div className="font-medium text-foreground mb-1">
+                              {t("settings.insightTest.expectedTitle")}
+                            </div>
+                            <ul className="space-y-2">
+                              {getInsightTestReference(locale).map((r, i) => (
+                                <li key={`${i}-${r.title}`} className="border-l-2 border-dashed border-border pl-2">
+                                  <div className="text-foreground break-words">{r.title}</div>
+                                  <div className="break-words">{r.body}</div>
+                                  <div className="mt-0.5">
+                                    <span className="px-1.5 py-0.5 rounded bg-muted">
+                                      {t("settings.insightTest.referenceFolds", { nums: r.foldsClaimNumbers.join(" · ") })}
+                                    </span>
+                                  </div>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                          <p>{t("settings.insightTest.referenceNote")}</p>
+                        </div>
+                      </details>
+                      {insightTestState.status === "error" && (
+                        <p className="text-xs text-amber-700 dark:text-amber-400 mt-1 break-words">
+                          ⚠ {insightTestState.error}
+                        </p>
+                      )}
+                      {insightTestState.status === "done" && insightTestState.result && (
+                        <div className={`mt-2 ${SETTINGS_CARD_CLASS} px-3 py-2 text-xs space-y-3`}>
+                          <div>
+                            <div className="flex items-center gap-2 mb-1">
+                              <div className="font-medium text-foreground flex-1 min-w-0">
+                                {t("settings.insightTest.resultTitle", { count: String(insightTestState.result.candidates.length) })}
+                                {insightTestState.result.model && (
+                                  <span className="ml-2 text-muted-foreground opacity-70">
+                                    ({insightTestState.result.model})
+                                  </span>
+                                )}
+                              </div>
+                              {/* 結果はモーダルを閉じても残る（メモリキャッシュ）ので、明示的に消す導線を置く */}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setLastInsightTestResult(null);
+                                  setInsightTestState({ status: "idle" });
+                                }}
+                                className="shrink-0 text-muted-foreground hover:text-foreground transition-colors"
+                              >
+                                {t("settings.insightTest.clear")}
+                              </button>
+                            </div>
+                            {/* 1 行サマリ — 候補が多くても全体像を先に掴めるようにする（目視検証の負担軽減）。
+                                数えられる量だけで、合否判定はしない。 */}
+                            {insightTestState.result.candidates.length > 0 && (() => {
+                              const s = summarizeInsightTest(insightTestState.result.candidates);
+                              return (
+                                <p className="text-muted-foreground mb-1.5">
+                                  {t("settings.insightTest.summary", {
+                                    folds: String(s.foldCount),
+                                    restates: String(s.restatementCount),
+                                    covered: String(s.coveredNumbers.length),
+                                    total: String(getInsightTestClaims(locale).length),
+                                  })}
+                                  {/* 一回性知見の引用は中立情報（持ち上げて拾うのは仕様上許容 — #459）。
+                                      警告色は「言い換えのまま拾った」ときだけ。 */}
+                                  {s.oneOffRestated ? (
+                                    <span className="ml-2 text-amber-700 dark:text-amber-400">
+                                      {t("settings.insightTest.oneOffRestated")}
+                                    </span>
+                                  ) : s.citesOneOffFact ? (
+                                    <span className="ml-2">{t("settings.insightTest.oneOffCited")}</span>
+                                  ) : null}
+                                </p>
+                              );
+                            })()}
+                            {insightTestState.result.candidates.length === 0 ? (
+                              <p className="text-muted-foreground">{t("settings.insightTest.empty")}</p>
+                            ) : (
+                              <ul className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                                {insightTestState.result.candidates.map((cand, i) => (
+                                  <li key={`${i}-${cand.title}`} className="border-l-2 border-border pl-2">
+                                    <div className="text-foreground break-words">{cand.title}</div>
+                                    <div className="text-muted-foreground break-words">{cand.body}</div>
+                                    <div className="mt-0.5 flex items-center gap-1.5 flex-wrap">
+                                      {/* 引用番号チップ — 参考例の「折り畳む知見: 1 · 2」と直接突き合わせられる */}
+                                      <span
+                                        className={`px-1.5 py-0.5 rounded ${
+                                          cand.sourceNumbers.length >= 2
+                                            ? "bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300"
+                                            : "bg-muted text-muted-foreground"
+                                        }`}
+                                      >
+                                        {cand.sourceNumbers.length > 0
+                                          ? t("settings.insightTest.sourcesNums", { nums: cand.sourceNumbers.join(" · ") })
+                                          : t("settings.insightTest.sources", { count: String(cand.sourceTitles.length) })}
+                                      </span>
+                                      {cand.restatement >= RESTATEMENT_BADGE_THRESHOLD && (
+                                        <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300">
+                                          {t("settings.insightTest.restatement")}
+                                        </span>
+                                      )}
+                                    </div>
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </SettingSection>
+
+                    <SettingSection
+                      title={t("settings.atomizeIngestBudget")}
+                      summary={t("settings.atomizeIngestBudget.summary")}
+                      details={<p>{t("settings.atomizeIngestBudget.help")}</p>}
+                    >
+                      <input
+                        id="atomize-ingest-budget"
+                        type="number"
+                        min={0}
+                        max={ATOMIZE_INGEST_BUDGET_MAX}
+                        step={1}
+                        value={atomizeIngestBudget}
+                        aria-label={t("settings.atomizeIngestBudget")}
+                        onChange={(e) => {
+                          const v = Number(e.target.value);
+                          setAtomizeIngestBudget(
+                            Number.isFinite(v) ? Math.min(ATOMIZE_INGEST_BUDGET_MAX, Math.max(0, Math.round(v))) : 3,
+                          );
+                          setSaved(false);
+                        }}
+                        className="w-24 rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground transition-colors focus:border-primary focus:outline-none"
+                      />
+                    </SettingSection>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {/* Asterism 連携（受け口・書き出し）。Graphium 単体で使う人には見せない — 既定オフ。
+                オフでも書き込み済みの型・根拠は残る（UI から隠すだけ） */}
+            <div>
+              <h3 className={`${SETTINGS_BLOCK_TITLE_CLASS} mb-3`}>{t("settings.ai.sectionAsterism")}</h3>
+              <div className={`space-y-4 ${SETTINGS_BLOCK_BODY_CLASS}`}>
+                <SettingToggle
+                  checked={!!features.asterism}
+                  onChange={() => {
+                    const turningOn = !features.asterism;
+                    setFeatures({ ...features, asterism: turningOn });
+                    // オンにした時点で語が空なら推奨値で埋める（以前の版で空のまま保存された設定の救済）
+                    if (turningOn) setAsterism((a) => fillAsterismRecommendedIfEmpty(a));
+                    setSaved(false);
+                  }}
+                  label={t("settings.features.asterism.title")}
+                  experimental
+                  summary={t("settings.features.asterism.summary")}
+                  details={<p>{t("settings.features.asterism.help")}</p>}
+                />
+
+            {/* Asterism 連携の使い方と詳しい設定（トグルの直下。オンのときだけ）。
+                入力欄は推奨値が入った状態で、語を変えるときだけ「詳しい設定」を開く。
+                見出しの節の中に入れて、トグルと同じ字下げにそろえる */}
+            {features.asterism && (
+            <div id="settings-section-asterism" className="-mt-2 space-y-3">
+              <p className="text-xs text-muted-foreground">{t("settings.asterism.summary")}</p>
+              <div>
+                <h3 className="text-xs font-semibold text-foreground">{t("settings.asterism.howto.title")}</h3>
+                <ol className="mt-1 ml-4 list-decimal space-y-0.5 text-xs text-muted-foreground">
+                  <li>{t("settings.asterism.howto.step1")}</li>
+                  <li>{t("settings.asterism.howto.step2")}</li>
+                  <li>{t("settings.asterism.howto.step3")}</li>
+                </ol>
+              </div>
+              {/* 書き出しダイアログの「設定を開く」で来たときは、直すべき入力欄が見えるよう開いておく */}
+              <details className="text-xs text-muted-foreground" open={initialSection === "asterism" ? true : undefined}>
+                <summary className="cursor-pointer select-none">{t("settings.asterism.advanced")}</summary>
+                <p className="mt-1 ml-4">{t("settings.asterism.help")}</p>
+                    <div className="mt-2 ml-4 flex flex-col gap-2">
+                    <label className="block text-xs text-muted-foreground">
+                      {t("settings.asterism.vocabBaseIri")}
+                      <input
+                        type="text"
+                        value={asterism.vocabBaseIri}
+                        onChange={(e) => { setAsterism((a) => ({ ...a, vocabBaseIri: e.target.value })); setSaved(false); }}
+                        placeholder={t("settings.asterism.placeholder.vocab")}
+                        spellCheck={false}
+                        className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground transition-colors focus:border-primary focus:outline-none"
+                      />
+                    </label>
+                    <label className="block text-xs text-muted-foreground">
+                      {t("settings.asterism.claimBaseIri")}
+                      <input
+                        type="text"
+                        value={asterism.claimBaseIri ?? ""}
+                        onChange={(e) => { setAsterism((a) => ({ ...a, claimBaseIri: e.target.value })); setSaved(false); }}
+                        placeholder={t("settings.asterism.placeholder.claim")}
+                        spellCheck={false}
+                        className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground transition-colors focus:border-primary focus:outline-none"
+                      />
+                    </label>
+                    <label className="block text-xs text-muted-foreground">
+                      {t("settings.asterism.type.observation")}
+                      <input
+                        type="text"
+                        value={asterism.typeSlugs.observation}
+                        onChange={(e) => { setAsterism((a) => ({ ...a, typeSlugs: { ...a.typeSlugs, observation: e.target.value } })); setSaved(false); }}
+                        placeholder={t("settings.asterism.placeholder")}
+                        spellCheck={false}
+                        className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground transition-colors focus:border-primary focus:outline-none"
+                      />
+                    </label>
+                    <label className="block text-xs text-muted-foreground">
+                      {t("settings.asterism.type.interpretation")}
+                      <input
+                        type="text"
+                        value={asterism.typeSlugs.interpretation}
+                        onChange={(e) => { setAsterism((a) => ({ ...a, typeSlugs: { ...a.typeSlugs, interpretation: e.target.value } })); setSaved(false); }}
+                        placeholder={t("settings.asterism.placeholder")}
+                        spellCheck={false}
+                        className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground transition-colors focus:border-primary focus:outline-none"
+                      />
+                    </label>
+                    <label className="block text-xs text-muted-foreground">
+                      {t("settings.asterism.type.rule")}
+                      <input
+                        type="text"
+                        value={asterism.typeSlugs.rule}
+                        onChange={(e) => { setAsterism((a) => ({ ...a, typeSlugs: { ...a.typeSlugs, rule: e.target.value } })); setSaved(false); }}
+                        placeholder={t("settings.asterism.placeholder")}
+                        spellCheck={false}
+                        className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground transition-colors focus:border-primary focus:outline-none"
+                      />
+                    </label>
+                    <label className="block text-xs text-muted-foreground">
+                      {t("settings.asterism.type.judgment")}
+                      <input
+                        type="text"
+                        value={asterism.typeSlugs.judgment}
+                        onChange={(e) => { setAsterism((a) => ({ ...a, typeSlugs: { ...a.typeSlugs, judgment: e.target.value } })); setSaved(false); }}
+                        placeholder={t("settings.asterism.placeholder")}
+                        spellCheck={false}
+                        className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground transition-colors focus:border-primary focus:outline-none"
+                      />
+                    </label>
+                    </div>
+                <div className="mt-2 ml-4">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAsterism({ ...ASTERISM_RECOMMENDED, typeSlugs: { ...ASTERISM_RECOMMENDED.typeSlugs } });
+                      setSaved(false);
+                    }}
+                    className="rounded-md border border-border px-2.5 py-1 text-xs text-foreground transition-colors hover:bg-muted"
+                  >
+                    {t("settings.asterism.reset")}
+                  </button>
+                </div>
+              </details>
+            </div>
+            )}
+              </div>
+            </div>
+
+            </SettingsGroup>
+
+            </>}
+          </div>
+        )}
+
+        {/* ── 連携タブ ──
+         *  外部ツール（MCP）と、外の AI からノートを使う口。どちらも AI のモデルが無くても使う
+         *  （ノートの「つないだツール」は AI なしで動く）ので、AI タブから分けて常に出す。
+         *  バックエンドが無いと、どちらも動かないので案内だけにする */}
+        {tab === "connections" && (
+          <div className="space-y-6">
+            {!healthLoading && !health ? (
+              <div className={`${SETTINGS_CARD_CLASS} p-4`}>
+                <p className="text-xs text-muted-foreground text-center">
+                  {t(isTauri() ? "settings.health.unavailableDesktopAiTab" : "settings.health.unavailable")}
+                </p>
+              </div>
+            ) : (
+              <>
             {/* ── 外部ツールとの接続（MCP） ──
              *  外部ツールを足すための口。追加ボタンが畳んだ中に隠れて見つからなかったので既定で開く。試験的な機能ではないので、そちらの束とは分ける。
              *  見出しに MCP と書く（「詳しい設定」では探しものがここにあると分からない）。 */}
@@ -4428,449 +4889,8 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
               <AssistantConnect />
             </SettingsGroup>
 
-            {/* ── 試作機能 ──
-             *  いちばん下に畳んでまとめる。オンにしているものがあれば、畳んだままでも要約に名前を出す */}
-            <SettingsGroup
-              storageKey="ai-experimental"
-              title={t("settings.group.experimental.title")}
-              summary={experimentalGroupSummary}
-            >
-            {models.length > 0 && (
-              <>
-            {/* 世界照合 — マスタースイッチ + 自動照合トグルと専用モデル */}
-            <div>
-              <h3 className={`${SETTINGS_BLOCK_TITLE_CLASS} mb-3`}>{t("settings.ai.sectionGrounding")}</h3>
-              <div className={`space-y-4 ${SETTINGS_BLOCK_BODY_CLASS}`}>
-                {/* マスタースイッチ。OFF は無効化ではなく UI から隠すだけ — 照合済みの
-                    結果（grounding.validity）は消えず、再度 ON にすれば見える。 */}
-                <SettingToggle
-                  checked={!!features.worldGrounding}
-                  onChange={() => {
-                    setFeatures({ ...features, worldGrounding: !features.worldGrounding });
-                    setSaved(false);
-                  }}
-                  label={t("settings.features.worldGrounding.title")}
-                  experimental
-                  summary={t("settings.features.worldGrounding.summary")}
-                  details={<p>{t("settings.features.worldGrounding.help")}</p>}
-                />
-
-                {features.worldGrounding && (
-                  <>
-                    {/* 自動 world-grounding（opt-in / 既定 OFF）。
-                        既存の "user-triggered only" を覆すので明示トグル。 */}
-                    <SettingToggle
-                      checked={experimental.autoGrounding}
-                      onChange={() => {
-                        setExperimental({ ...experimental, autoGrounding: !experimental.autoGrounding });
-                        setSaved(false);
-                      }}
-                      label={t("settings.autoGrounding.title")}
-                      summary={t("settings.autoGrounding.summary")}
-                      details={<p>{t("settings.autoGrounding.help")}</p>}
-                    />
-
-
-                  </>
-                )}
-              </div>
-            </div>
-
-
-            {/* 出典照合の自動実行（opt-in / 既定 OFF）。世界照合と別レーンなのでマスタースイッチは
-                持たず、autoGrounding と同じ「自動化トグルだけ」の作りにする。 */}
-            <div>
-              <h3 className={`${SETTINGS_BLOCK_TITLE_CLASS} mb-3`}>{t("settings.ai.sectionSourceCheck")}</h3>
-              <div className={`space-y-4 ${SETTINGS_BLOCK_BODY_CLASS}`}>
-                <SettingToggle
-                  checked={experimental.autoSourceCheck}
-                  onChange={() => {
-                    setExperimental({ ...experimental, autoSourceCheck: !experimental.autoSourceCheck });
-                    setSaved(false);
-                  }}
-                  label={t("settings.autoSourceCheck.title")}
-                  experimental
-                  summary={t("settings.autoSourceCheck.summary")}
-                  details={<p>{t("settings.autoSourceCheck.help")}</p>}
-                />
-              </div>
-            </div>
-
               </>
             )}
-
-            {/* 知見（Claims）— トピック（Karpathy 方式・資料から直接作る）が既定の知識層で、
-                知見・洞察は Graphium 独自の拡張として ON/OFF できる（2026-09-17 決定）。
-                OFF のときは取り込みが知見を抽出せず、トピック段だけが資料本文から走る。
-                作成済みの知見・洞察ページは消えず、再度 ON にすれば取り込みが再開する。
-                スイッチは、AI が未登録でも段がオフでも出す。隠したページを表示に戻す場所がここしか無いため。 */}
-            <div>
-              <h3 className={`${SETTINGS_BLOCK_TITLE_CLASS} mb-3`}>{t("settings.ai.sectionClaims")}</h3>
-              <div className={`space-y-4 ${SETTINGS_BLOCK_BODY_CLASS}`}>
-                <SettingToggle
-                  checked={!!features.claims}
-                  onChange={() => {
-                    // 知見を OFF にする瞬間、洞察は知見に依存するため一緒に OFF へ倒す
-                    // （store.ts の loadSettings と同じ規則を UI 側でも保つ）。
-                    setFeatures({
-                      ...features,
-                      claims: !features.claims,
-                      insights: !features.claims ? features.insights : false,
-                    });
-                    setSaved(false);
-                  }}
-                  label={t("settings.features.claims.title")}
-                  experimental
-                  summary={<>{t("settings.features.claims.summary")}<MeasuredNote text={t("settings.features.claims.measured")} /></>}
-                  details={<p>{t("settings.features.claims.help")}</p>}
-                />
-
-              </div>
-            </div>
-
-            {/* 洞察の発見 — マスタースイッチ + 取り込み時のスキャン予算（LLM 呼び出し回数上限）。
-                「1 クラスタで何件拾えるか」の見積もり係数は置かず、ユーザーが決めるのは
-                コスト（回数）だけ。実際に視野へ入った件数は結果に実測値で表示される。 */}
-            <div>
-              <h3 className={`${SETTINGS_BLOCK_TITLE_CLASS} mb-3`}>{t("settings.ai.sectionDiscovery")}</h3>
-              <div className={`space-y-4 ${SETTINGS_BLOCK_BODY_CLASS}`}>
-                {/* マスタースイッチ。OFF は無効化ではなく UI から隠すだけ —
-                    作成済みの洞察（atom）は消えず、再度 ON にすれば見える。
-                    知見（claims）が OFF のときは洞察も作れないため無効化し、理由を出す。 */}
-                <SettingToggle
-                  checked={!!features.claims && !!features.insights}
-                  disabled={!features.claims}
-                  disabledReason={!features.claims ? t("settings.features.insights.disabledByClaimsOff") : undefined}
-                  onChange={() => {
-                    setFeatures({ ...features, insights: !features.insights });
-                    setSaved(false);
-                  }}
-                  label={t("settings.features.insights.title")}
-                  experimental
-                  summary={<>{t("settings.features.insights.summary")}<MeasuredNote text={t("settings.features.insights.measured")} /></>}
-                  details={<p>{t("settings.features.insights.help")}</p>}
-                />
-
-                {features.insights && models.length > 0 && standardTierEnabled && preciseTierEnabled && (
-                  <>
-                    {/* 洞察は精密な処理の段のモデルで動く（v0.125 で洞察モデルを吸収）。
-                        ここではそのモデルの力量を試すテストだけを置く。 */}
-                    <SettingSection
-                      title={t("settings.insightTest.sectionTitle")}
-                      summary={t("settings.insightTest.sectionSummary", { name: preciseModel || standardModel || model || models[0]?.name || "—" })}
-                      details={<p>{t("settings.insightTest.sectionHelp")}</p>}
-                    >
-
-                      {/* 精密な処理のモデルの能力テスト — 同梱のテスト用知見で 1 回 atomize。
-                          入力も結果もユーザーデータには一切保存しない（ephemeral）。 */}
-                      <div className="mt-2 flex items-center gap-2 flex-wrap">
-                        <button
-                          type="button"
-                          onClick={handleRunInsightTest}
-                          disabled={insightTestState.status === "running" || models.length === 0}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-border bg-background text-xs font-medium hover:bg-accent transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                          {insightTestState.status === "running"
-                            ? t("settings.insightTest.runningFor", { sec: String(insightTestElapsed) })
-                            : t("settings.insightTest.button")}
-                        </button>
-                        {insightTestState.status === "running" && (
-                          <button
-                            type="button"
-                            onClick={() => insightTestAbortRef.current?.abort()}
-                            className="text-xs text-muted-foreground hover:text-foreground transition-colors"
-                          >
-                            {t("common.cancel")}
-                          </button>
-                        )}
-                      </div>
-                      {/* 常時表示は 1 行だけ（design.md: 常設の長文説明は置かない）。
-                          知見の中身・期待される答え・所要時間はトグルの中へ。 */}
-                      <p className="text-xs text-muted-foreground mt-1">
-                        {t("settings.insightTest.help")}
-                      </p>
-                      <details className="mt-1 text-xs text-muted-foreground">
-                        <summary className="cursor-pointer select-none">
-                          {t("settings.insightTest.detailsTitle")}
-                        </summary>
-                        {/* 中身は 1 つの箱に束ねて ml-4 でインデントする（既存 DiscoveryCard の
-                            details と同じ量）。トグルに属することを字下げで示す。 */}
-                        <div className="mt-1 ml-4 space-y-2">
-                          <ol className="space-y-1.5">
-                            {getInsightTestClaims(locale).map((c, i) => (
-                              <li key={c.id} className="break-words">
-                                <span className="text-foreground">{i + 1}. {c.title}</span>
-                                <span className="block ml-4 opacity-80">{c.body}</span>
-                              </li>
-                            ))}
-                          </ol>
-                          {/* 期待される答えの実体（参考洞察）。モデルには知見しか送らないので、
-                              実行前にここで見せてもテストは汚れない。答え合わせもこの 1 箇所に集約。 */}
-                          <div>
-                            <div className="font-medium text-foreground mb-1">
-                              {t("settings.insightTest.expectedTitle")}
-                            </div>
-                            <ul className="space-y-2">
-                              {getInsightTestReference(locale).map((r, i) => (
-                                <li key={`${i}-${r.title}`} className="border-l-2 border-dashed border-border pl-2">
-                                  <div className="text-foreground break-words">{r.title}</div>
-                                  <div className="break-words">{r.body}</div>
-                                  <div className="mt-0.5">
-                                    <span className="px-1.5 py-0.5 rounded bg-muted">
-                                      {t("settings.insightTest.referenceFolds", { nums: r.foldsClaimNumbers.join(" · ") })}
-                                    </span>
-                                  </div>
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
-                          <p>{t("settings.insightTest.referenceNote")}</p>
-                        </div>
-                      </details>
-                      {insightTestState.status === "error" && (
-                        <p className="text-xs text-amber-700 dark:text-amber-400 mt-1 break-words">
-                          ⚠ {insightTestState.error}
-                        </p>
-                      )}
-                      {insightTestState.status === "done" && insightTestState.result && (
-                        <div className={`mt-2 ${SETTINGS_CARD_CLASS} px-3 py-2 text-xs space-y-3`}>
-                          <div>
-                            <div className="flex items-center gap-2 mb-1">
-                              <div className="font-medium text-foreground flex-1 min-w-0">
-                                {t("settings.insightTest.resultTitle", { count: String(insightTestState.result.candidates.length) })}
-                                {insightTestState.result.model && (
-                                  <span className="ml-2 text-muted-foreground opacity-70">
-                                    ({insightTestState.result.model})
-                                  </span>
-                                )}
-                              </div>
-                              {/* 結果はモーダルを閉じても残る（メモリキャッシュ）ので、明示的に消す導線を置く */}
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setLastInsightTestResult(null);
-                                  setInsightTestState({ status: "idle" });
-                                }}
-                                className="shrink-0 text-muted-foreground hover:text-foreground transition-colors"
-                              >
-                                {t("settings.insightTest.clear")}
-                              </button>
-                            </div>
-                            {/* 1 行サマリ — 候補が多くても全体像を先に掴めるようにする（目視検証の負担軽減）。
-                                数えられる量だけで、合否判定はしない。 */}
-                            {insightTestState.result.candidates.length > 0 && (() => {
-                              const s = summarizeInsightTest(insightTestState.result.candidates);
-                              return (
-                                <p className="text-muted-foreground mb-1.5">
-                                  {t("settings.insightTest.summary", {
-                                    folds: String(s.foldCount),
-                                    restates: String(s.restatementCount),
-                                    covered: String(s.coveredNumbers.length),
-                                    total: String(getInsightTestClaims(locale).length),
-                                  })}
-                                  {/* 一回性知見の引用は中立情報（持ち上げて拾うのは仕様上許容 — #459）。
-                                      警告色は「言い換えのまま拾った」ときだけ。 */}
-                                  {s.oneOffRestated ? (
-                                    <span className="ml-2 text-amber-700 dark:text-amber-400">
-                                      {t("settings.insightTest.oneOffRestated")}
-                                    </span>
-                                  ) : s.citesOneOffFact ? (
-                                    <span className="ml-2">{t("settings.insightTest.oneOffCited")}</span>
-                                  ) : null}
-                                </p>
-                              );
-                            })()}
-                            {insightTestState.result.candidates.length === 0 ? (
-                              <p className="text-muted-foreground">{t("settings.insightTest.empty")}</p>
-                            ) : (
-                              <ul className="space-y-2 max-h-64 overflow-y-auto pr-1">
-                                {insightTestState.result.candidates.map((cand, i) => (
-                                  <li key={`${i}-${cand.title}`} className="border-l-2 border-border pl-2">
-                                    <div className="text-foreground break-words">{cand.title}</div>
-                                    <div className="text-muted-foreground break-words">{cand.body}</div>
-                                    <div className="mt-0.5 flex items-center gap-1.5 flex-wrap">
-                                      {/* 引用番号チップ — 参考例の「折り畳む知見: 1 · 2」と直接突き合わせられる */}
-                                      <span
-                                        className={`px-1.5 py-0.5 rounded ${
-                                          cand.sourceNumbers.length >= 2
-                                            ? "bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300"
-                                            : "bg-muted text-muted-foreground"
-                                        }`}
-                                      >
-                                        {cand.sourceNumbers.length > 0
-                                          ? t("settings.insightTest.sourcesNums", { nums: cand.sourceNumbers.join(" · ") })
-                                          : t("settings.insightTest.sources", { count: String(cand.sourceTitles.length) })}
-                                      </span>
-                                      {cand.restatement >= RESTATEMENT_BADGE_THRESHOLD && (
-                                        <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300">
-                                          {t("settings.insightTest.restatement")}
-                                        </span>
-                                      )}
-                                    </div>
-                                  </li>
-                                ))}
-                              </ul>
-                            )}
-                          </div>
-                        </div>
-                      )}
-                    </SettingSection>
-
-                    <SettingSection
-                      title={t("settings.atomizeIngestBudget")}
-                      summary={t("settings.atomizeIngestBudget.summary")}
-                      details={<p>{t("settings.atomizeIngestBudget.help")}</p>}
-                    >
-                      <input
-                        id="atomize-ingest-budget"
-                        type="number"
-                        min={0}
-                        max={ATOMIZE_INGEST_BUDGET_MAX}
-                        step={1}
-                        value={atomizeIngestBudget}
-                        aria-label={t("settings.atomizeIngestBudget")}
-                        onChange={(e) => {
-                          const v = Number(e.target.value);
-                          setAtomizeIngestBudget(
-                            Number.isFinite(v) ? Math.min(ATOMIZE_INGEST_BUDGET_MAX, Math.max(0, Math.round(v))) : 3,
-                          );
-                          setSaved(false);
-                        }}
-                        className="w-24 rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground transition-colors focus:border-primary focus:outline-none"
-                      />
-                    </SettingSection>
-                  </>
-                )}
-              </div>
-            </div>
-
-            {/* Asterism 連携（受け口・書き出し）。Graphium 単体で使う人には見せない — 既定オフ。
-                オフでも書き込み済みの型・根拠は残る（UI から隠すだけ） */}
-            <div>
-              <h3 className={`${SETTINGS_BLOCK_TITLE_CLASS} mb-3`}>{t("settings.ai.sectionAsterism")}</h3>
-              <div className={`space-y-4 ${SETTINGS_BLOCK_BODY_CLASS}`}>
-                <SettingToggle
-                  checked={!!features.asterism}
-                  onChange={() => {
-                    const turningOn = !features.asterism;
-                    setFeatures({ ...features, asterism: turningOn });
-                    // オンにした時点で語が空なら推奨値で埋める（以前の版で空のまま保存された設定の救済）
-                    if (turningOn) setAsterism((a) => fillAsterismRecommendedIfEmpty(a));
-                    setSaved(false);
-                  }}
-                  label={t("settings.features.asterism.title")}
-                  experimental
-                  summary={t("settings.features.asterism.summary")}
-                  details={<p>{t("settings.features.asterism.help")}</p>}
-                />
-
-            {/* Asterism 連携の使い方と詳しい設定（トグルの直下。オンのときだけ）。
-                入力欄は推奨値が入った状態で、語を変えるときだけ「詳しい設定」を開く。
-                見出しの節の中に入れて、トグルと同じ字下げにそろえる */}
-            {features.asterism && (
-            <div id="settings-section-asterism" className="-mt-2 space-y-3">
-              <p className="text-xs text-muted-foreground">{t("settings.asterism.summary")}</p>
-              <div>
-                <h3 className="text-xs font-semibold text-foreground">{t("settings.asterism.howto.title")}</h3>
-                <ol className="mt-1 ml-4 list-decimal space-y-0.5 text-xs text-muted-foreground">
-                  <li>{t("settings.asterism.howto.step1")}</li>
-                  <li>{t("settings.asterism.howto.step2")}</li>
-                  <li>{t("settings.asterism.howto.step3")}</li>
-                </ol>
-              </div>
-              {/* 書き出しダイアログの「設定を開く」で来たときは、直すべき入力欄が見えるよう開いておく */}
-              <details className="text-xs text-muted-foreground" open={initialSection === "asterism" ? true : undefined}>
-                <summary className="cursor-pointer select-none">{t("settings.asterism.advanced")}</summary>
-                <p className="mt-1 ml-4">{t("settings.asterism.help")}</p>
-                    <div className="mt-2 ml-4 flex flex-col gap-2">
-                    <label className="block text-xs text-muted-foreground">
-                      {t("settings.asterism.vocabBaseIri")}
-                      <input
-                        type="text"
-                        value={asterism.vocabBaseIri}
-                        onChange={(e) => { setAsterism((a) => ({ ...a, vocabBaseIri: e.target.value })); setSaved(false); }}
-                        placeholder={t("settings.asterism.placeholder.vocab")}
-                        spellCheck={false}
-                        className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground transition-colors focus:border-primary focus:outline-none"
-                      />
-                    </label>
-                    <label className="block text-xs text-muted-foreground">
-                      {t("settings.asterism.claimBaseIri")}
-                      <input
-                        type="text"
-                        value={asterism.claimBaseIri ?? ""}
-                        onChange={(e) => { setAsterism((a) => ({ ...a, claimBaseIri: e.target.value })); setSaved(false); }}
-                        placeholder={t("settings.asterism.placeholder.claim")}
-                        spellCheck={false}
-                        className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground transition-colors focus:border-primary focus:outline-none"
-                      />
-                    </label>
-                    <label className="block text-xs text-muted-foreground">
-                      {t("settings.asterism.type.observation")}
-                      <input
-                        type="text"
-                        value={asterism.typeSlugs.observation}
-                        onChange={(e) => { setAsterism((a) => ({ ...a, typeSlugs: { ...a.typeSlugs, observation: e.target.value } })); setSaved(false); }}
-                        placeholder={t("settings.asterism.placeholder")}
-                        spellCheck={false}
-                        className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground transition-colors focus:border-primary focus:outline-none"
-                      />
-                    </label>
-                    <label className="block text-xs text-muted-foreground">
-                      {t("settings.asterism.type.interpretation")}
-                      <input
-                        type="text"
-                        value={asterism.typeSlugs.interpretation}
-                        onChange={(e) => { setAsterism((a) => ({ ...a, typeSlugs: { ...a.typeSlugs, interpretation: e.target.value } })); setSaved(false); }}
-                        placeholder={t("settings.asterism.placeholder")}
-                        spellCheck={false}
-                        className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground transition-colors focus:border-primary focus:outline-none"
-                      />
-                    </label>
-                    <label className="block text-xs text-muted-foreground">
-                      {t("settings.asterism.type.rule")}
-                      <input
-                        type="text"
-                        value={asterism.typeSlugs.rule}
-                        onChange={(e) => { setAsterism((a) => ({ ...a, typeSlugs: { ...a.typeSlugs, rule: e.target.value } })); setSaved(false); }}
-                        placeholder={t("settings.asterism.placeholder")}
-                        spellCheck={false}
-                        className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground transition-colors focus:border-primary focus:outline-none"
-                      />
-                    </label>
-                    <label className="block text-xs text-muted-foreground">
-                      {t("settings.asterism.type.judgment")}
-                      <input
-                        type="text"
-                        value={asterism.typeSlugs.judgment}
-                        onChange={(e) => { setAsterism((a) => ({ ...a, typeSlugs: { ...a.typeSlugs, judgment: e.target.value } })); setSaved(false); }}
-                        placeholder={t("settings.asterism.placeholder")}
-                        spellCheck={false}
-                        className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground transition-colors focus:border-primary focus:outline-none"
-                      />
-                    </label>
-                    </div>
-                <div className="mt-2 ml-4">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAsterism({ ...ASTERISM_RECOMMENDED, typeSlugs: { ...ASTERISM_RECOMMENDED.typeSlugs } });
-                      setSaved(false);
-                    }}
-                    className="rounded-md border border-border px-2.5 py-1 text-xs text-foreground transition-colors hover:bg-muted"
-                  >
-                    {t("settings.asterism.reset")}
-                  </button>
-                </div>
-              </details>
-            </div>
-            )}
-              </div>
-            </div>
-
-            </SettingsGroup>
-
-            </>}
           </div>
         )}
 

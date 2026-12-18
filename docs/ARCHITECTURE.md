@@ -5961,8 +5961,8 @@ editing the notes themselves.
   `mcp/**/*` resource next to `sidecar/`, so the app's own Node runs it and
   it updates with the app. `pnpm test:e2e:mcp -- --app-bundle` copies that
   folder outside the repo and runs the smoke test against it
-- Registration from the app (**Settings → AI → Use your notes from other AI
-  assistants**): the sidecar route `/api/assistant-connect`
+- Registration from the app (**Settings → Connections → Use your notes from other
+  AI assistants**): the sidecar route `/api/assistant-connect`
   (`src/server/services/assistant-connect.ts`) resolves the bundled script
   as `<sidecar dir>/../mcp/graphium-mcp.mjs` and the command as
   `process.execPath` (the bundled Node). Claude Desktop: it adds only

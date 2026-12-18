@@ -281,7 +281,7 @@ Nothing from the test is written to your notes or Knowledge: the test Claims liv
 
 ## MCP servers <Badge type="tip" text="Added in v0.13.6 (2026-06-04)" />
 
-MCP (Model Context Protocol) is an open standard that lets the AI chat call external tools — web search, file access, your own APIs. Graphium connects to MCP servers directly; under **MCP Servers** in the **Connect external tools (MCP)** group (open from the start), click **Add MCP server**. You don't need to write any JSON.
+MCP (Model Context Protocol) is an open standard that lets the AI chat call external tools — web search, file access, your own APIs. Graphium connects to MCP servers directly; open Settings → **Connections**; under **MCP Servers** in the **Connect external tools (MCP)** group (open from the start), click **Add MCP server**. You don't need to write any JSON.
 
 ### Pick a tool and paste a key <Badge type="tip" text="Added in v0.113.0 (2026-11-04)" />
 
