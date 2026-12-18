@@ -13,7 +13,16 @@ import type { NoteIndexEntry } from "../navigation/index-file";
 
 export type EntityLabel = "material" | "tool" | "attribute" | "output";
 
+/** 本文のインラインラベルの種別（手順の材料・道具・条件・出力） */
 export const ENTITY_LABELS: EntityLabel[] = ["material", "tool", "attribute", "output"];
+
+/**
+ * 横断で引ける種別。インラインラベルの 4 種に、計算ブロックで出した値（calculated）を足したもの。
+ * calculated は索引の calcValues（v42）から集める。text は変数名、注釈（行の右の # …）でも当たる。
+ */
+export type EntityKind = EntityLabel | "calculated";
+
+export const ENTITY_KINDS: EntityKind[] = [...ENTITY_LABELS, "calculated"];
 
 /** 横断照合用のキー。表示は原文のまま返す */
 export function normalizeEntityText(text: string): string {
@@ -28,42 +37,60 @@ export type EntityOccurrence = {
 };
 
 export type EntityGroup = {
-  label: EntityLabel;
+  label: EntityKind;
   /** 代表表記（最初に見つかった原文） */
   text: string;
+  /** calculated のときの注釈（行の右の # …・重複なし）。無ければ省く */
+  aliases?: string[];
   noteCount: number;
   occurrenceCount: number;
   notes: EntityOccurrence[];
 };
 
 type Bucket = {
-  label: EntityLabel;
+  label: EntityKind;
   text: string;
+  /** calculated の注釈（照合にも使う） */
+  aliases: string[];
   byNote: Map<string, { title: string; blockIds: Set<string>; entityIds: Set<string> }>;
   occurrences: number;
 };
 
 function collect(entries: NoteIndexEntry[]): Map<string, Bucket> {
   const buckets = new Map<string, Bucket>();
-  for (const entry of entries) {
-    for (const il of entry.inlineLabels ?? []) {
-      const text = (il.text ?? "").trim();
-      if (!text) continue;
-      const key = `${il.label}|${normalizeEntityText(text)}`;
-      let bucket = buckets.get(key);
-      if (!bucket) {
-        bucket = { label: il.label, text, byNote: new Map(), occurrences: 0 };
-        buckets.set(key, bucket);
-      }
-      bucket.occurrences += 1;
-      let note = bucket.byNote.get(entry.noteId);
-      if (!note) {
-        note = { title: entry.title, blockIds: new Set(), entityIds: new Set() };
-        bucket.byNote.set(entry.noteId, note);
-      }
-      note.blockIds.add(il.blockId);
-      note.entityIds.add(il.entityId);
+  const add = (
+    entry: NoteIndexEntry,
+    label: EntityKind,
+    rawText: string | undefined,
+    blockId: string,
+    entityId: string,
+    alias?: string,
+  ) => {
+    const text = (rawText ?? "").trim();
+    if (!text) return;
+    const key = `${label}|${normalizeEntityText(text)}`;
+    let bucket = buckets.get(key);
+    if (!bucket) {
+      bucket = { label, text, aliases: [], byNote: new Map(), occurrences: 0 };
+      buckets.set(key, bucket);
     }
+    const a = alias?.trim();
+    if (a && normalizeEntityText(a) !== normalizeEntityText(text) && !bucket.aliases.includes(a)) {
+      bucket.aliases.push(a);
+    }
+    bucket.occurrences += 1;
+    let note = bucket.byNote.get(entry.noteId);
+    if (!note) {
+      note = { title: entry.title, blockIds: new Set(), entityIds: new Set() };
+      bucket.byNote.set(entry.noteId, note);
+    }
+    note.blockIds.add(blockId);
+    note.entityIds.add(entityId);
+  };
+  for (const entry of entries) {
+    for (const il of entry.inlineLabels ?? []) add(entry, il.label, il.text, il.blockId, il.entityId);
+    // 計算ブロックで出した値（v42）。変数名でまとめ、注釈は別名として持つ
+    for (const cv of entry.calcValues ?? []) add(entry, "calculated", cv.name, cv.blockId, cv.entityId, cv.label);
   }
   return buckets;
 }
@@ -72,6 +99,7 @@ function toGroup(bucket: Bucket): EntityGroup {
   return {
     label: bucket.label,
     text: bucket.text,
+    ...(bucket.aliases.length > 0 ? { aliases: [...bucket.aliases] } : {}),
     noteCount: bucket.byNote.size,
     occurrenceCount: bucket.occurrences,
     notes: Array.from(bucket.byNote.entries()).map(([noteId, v]) => ({
@@ -84,7 +112,7 @@ function toGroup(bucket: Bucket): EntityGroup {
 }
 
 export type ListEntitiesOptions = {
-  label?: EntityLabel;
+  label?: EntityKind;
   /** 何ノート以上に出てくるものに絞るか（既定 1 = 全部） */
   minNotes?: number;
   limit?: number;
@@ -107,7 +135,7 @@ export type FindNotesUsingQuery = {
   text?: string;
   /** PROV Entity の同一性キー。text より狭いが厳密 */
   entityId?: string;
-  label?: EntityLabel;
+  label?: EntityKind;
   /** text の部分一致を許すか（既定 true）。false なら完全一致のみ */
   partial?: boolean;
 };
@@ -154,8 +182,10 @@ export function findNotesUsing(entries: NoteIndexEntry[], query: FindNotesUsingQ
     }
 
     if (needle) {
-      const key = normalizeEntityText(bucket.text);
-      const matched = partial ? containsTerm(key, needle) || containsTerm(needle, key) : key === needle;
+      const keys = [bucket.text, ...bucket.aliases].map(normalizeEntityText);
+      const matched = keys.some((key) =>
+        partial ? containsTerm(key, needle) || containsTerm(needle, key) : key === needle,
+      );
       if (matched) out.push(toGroup(bucket));
     }
   }

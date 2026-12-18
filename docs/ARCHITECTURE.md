@@ -2419,7 +2419,10 @@ so it stays synchronous and pure:
   `cell(…)`) is resolved to its block through the table display names
   (caption, else the automatic "Table N" — callers pass
   `GeneratorInput.getTableCaption`) and to that block's Entity with the usual
-  `resolveEntityForBlock`. A value borrowed from a calc block above
+  `resolveEntityForBlock`. A table with a step label (output, material, …) is
+  split into one Entity per row (`result_<tableId>_<row>` / `entity_…`); then
+  the calculation `used` every row Entity, so it joins the step that made the
+  table instead of a synthetic `block_<tableId>` on its own. A value borrowed from a calc block above
   (`scope: "note"`, `chain.ts`) is `used` as the Entity that block made. Only
   names used directly count; a name the block defines before using it is not
   borrowed. References through a variable (`t = "Table"; table[t]…`) are not
@@ -2433,8 +2436,8 @@ so it stays synchronous and pure:
   (`xColumn` / `yColumn` of a series whose `sourceBlockId` is the calc block),
   and the block's results (named values no later line of the block uses).
   Intermediate values stay inside the Activity.
-- **Derived.** The write-back target table's Entity `wasDerivedFrom` the value
-  written into it, and a chart that reads the block becomes a
+- **Derived.** The write-back target table's Entity (each row Entity, for a
+  labelled table) `wasDerivedFrom` the value written into it, and a chart that reads the block becomes a
   `block_<chartId>` Entity (labelled with its caption, else "Chart") that
   `wasDerivedFrom` each value it reads.
 
@@ -2446,7 +2449,16 @@ menu, bulk export and the MCP `export_prov` tool), where `export-jsonld.ts`
 keeps `prov:type` on the Activity so a reader can tell a calculation or a
 transcription from a step the user wrote. The printed provenance
 picture used when a note has no step flow is drawn from `withoutCalculations`,
-so a note with only calc blocks does not gain a provenance page. Unlike the
+so a note with only calc blocks does not gain a provenance page. The values
+that become Entities are also written to the note index as
+`NoteIndexEntry.calcValues` (DATA_MODEL.md §5, v42): `calcOutflowOf` in
+`src/blocks/calc/provenance.ts` decides which values leave a block, and both
+the generator and `calcIndexValuesOf` call it, so the index and the export
+name the same Entities. `find_notes_using` / `list_entities` (MCP and the
+chat's tools) read them as the kind `calculated`: the variable name is the
+group's text and the trailing comments are aliases that also match, so
+"which notes computed ZT" finds them, and the returned `entityIds` point into
+`export_prov`. Unlike the
 transcription, what derives from a calculated value — the write-back table,
 the chart — is a block the user placed, so links the user draws to it stay in
 the flow.
@@ -3558,7 +3570,8 @@ Notes:
   A second set of browser tools walks the structure the user recorded
   instead of matching words (`src/features/ai-assistant/prov-graph-tools.ts`):
   `find_notes_using` (notes whose inline labels name a material, tool,
-  condition or output; short ASCII names match as whole words, so `Ar` does
+  condition or output, or whose calc blocks computed a value of that name —
+  the kind `calculated`; short ASCII names match as whole words, so `Ar` does
   not hit "parameter"), `get_note_steps` (a note's steps in order with the
   labels inside each), `trace_lineage` (PROV-layer and knowledge-layer
   upstream / downstream, up to 3 hops, plus the notes linked with an `@`
@@ -5976,8 +5989,8 @@ Tools:
 | `search_notes` | full-text search over titles, bodies, step names and labels; `kind` filters by `note`/`topic`/`answer`/`claim`/`insight`/`wiki`; `folder` keeps only notes in that folder (or its child folders) and the knowledge derived from them (`collectFolderScopeIds`, the same set the standalone chat's folder chip uses, §3.3) |
 | `get_note` | one note as Markdown, plus its steps, labels, links, and — for a wiki doc — its knowledge-layer fields (topic membership, source claims, sources by name, conflicts). Memos attached to the note (`appdata/captures.json`, `sourceNote.fileId` = this note; archived and trashed ones left out) are listed before the body with what each is attached to: a step, a block inside a step, a connection between two steps or two operations (`sourceEdge`), or the note as a whole (`mcp/note-memos.ts`; the newest 100 memos in the order written, 1,000 characters each, never the author's address; malformed entries in `captures.json` are skipped so a broken memo never fails the read). Opening a page (here or with `get_topic`) is recorded as an AI use in `appdata/ai-usage-*` (DATA_MODEL.md §2.4 "AI usage records"). With `blockIds: true` every block that prints anything is preceded by a `<!-- block:<id> -->` line, so `propose_note_revision` can point at blocks |
 | `get_note_steps` | the procedure in order, with the materials, tools and conditions of each step. Memos attached to a step (or a block inside it) follow that step, and memos attached to a connection between two steps come after the list as `from → to: text` — endpoint names are the current step titles, falling back to the names saved with the memo when a step is gone (`mcp/note-memos.ts`, shared with `get_note`). Memos outside the steps are only counted here. `format: "mermaid"` returns it as a Mermaid flowchart instead: `provDocToFlowGraph(generateProvDocument(pageToGeneratorInput(page)))` (the same projection StepFlow draws), at most 60 steps, links to other notes as separate nodes |
-| `find_notes_using` | which notes used this material / tool / condition / output |
-| `list_entities` | what is labelled across the whole vault, most-shared first |
+| `find_notes_using` | which notes used this material / tool / condition / output, or computed this value in a calc block (kind `calculated`, by variable name or the line's comment; its `entityIds` are the `export_prov` Entity ids) |
+| `list_entities` | what is labelled across the whole vault, and the values computed in calc blocks, most-shared first |
 | `list_topics` | index of topics (title + one-line summary + how many sources, or claims for a legacy topic, it draws on), with the total before `limit` — read this before `get_topic`. `folder` keeps only topics derived from notes in that folder |
 | `get_topic` | one topic's body plus what it cites: for a source-based topic the sources themselves (notes, PDFs, Word files, web pages, by name); for a legacy claim-based topic its member claims and each claim's sources (the 2-hop topic → claim → note) |
 | `trace_lineage` | what a note was derived from, and what was derived from it — walks both the PROV layer and the knowledge layer, tagging which one each edge is. Imported sources (`pdf:` / `document:` / `url:`) appear as named terminal nodes, and can also be the starting point ("what came from this PDF?"). Notes linked with an `@` mention are listed separately as connections: they have no direction (a later note often mentions an earlier one), so the assistant is told to judge order from the notes themselves. `get_note` splits the same way (upstream / notes derived from this one / notes linked with `@`) |
