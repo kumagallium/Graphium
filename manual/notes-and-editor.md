@@ -243,7 +243,7 @@ A formula shows the reader what you did. **Calculation** (`/calculation`) actual
 
 A block normally shows its results as a table. **Edit** opens the formulas, and **Close** goes back to the table. A block you have just added starts with the formulas open.
 
-In the formulas, write one expression per line on the left. Results appear in the column on the right and update as you type — a weighing for 5 g of BaTiO₃ reads like this:
+In the formulas, write one expression per line. A long formula wraps at the width of the box, with the rest of it indented a little. The answer appears at the right end of the line you are writing and the line under the pointer, and updates as you type; the table below shows the values of every line at once. For a weighing for 5 g of BaTiO₃, the answers of the lines are:
 
 | Line | Result |
 |---|---|
@@ -258,11 +258,12 @@ What the block understands:
 - **Variables.** `target = 5 g` names a value that later lines can use. The names are yours; nothing is predefined.
 - **Units.** Values carry their units through the arithmetic, so `5 g / 233.19 g/mol` gives you an amount of substance rather than a naked number — shown with whichever prefix reads best (`21.442 mmol`, not `0.021441743 mol`). Convert explicitly with `to`: `mol * BaCO3 to g`, `1 atm to kPa`.
 - **Comments.** Blank lines pass through, and a line starting with `#` or `//` is a note to yourself.
-- **Click a result to copy it.** The line says **Click to copy**, then **Copied**.
-- **How results are shown.** Results are shown to about 5 significant digits. A result with many values, like a table column, is shown as its first two values and its last value: `[16.03, 15.693, …, 10.022]`. Hover over it to see how many values there are. When the values share a unit, the unit is written once at the end. A value too long for the column ends in **…**. Clicking always copies every value with every digit
-- **Matching lines.** Hover over a formula or a result and that line is tinted on both sides
+- **Click an answer to copy it.** The line says **Click to copy**, then **Copied**.
+- **How results are shown.** Results are shown to about 5 significant digits. A result with many values, like a table column, is shown as its first two values and its last value: `[16.03, 15.693, …, 10.022]`. Hover over it to see how many values there are. When the values share a unit, the unit is written once at the end. A value too long for the width of the box ends in **…**. Clicking always copies every value with every digit
+- **Where the answer goes.** The answer sits at the right end of the line. When the formula is too long for it to fit, it goes at the right just below that line. A line showing its answer is tinted
+- **What is always shown.** A warning mark (such as a value read outside the fitted range) and the **⇥** of a line that writes back to a table are shown even when you are not on that line
 
-A line that doesn't parse is marked **?**, and the lines around it keep evaluating.
+A line that doesn't parse always shows **?** with the reason, and the lines around it keep evaluating.
 
 #### The table of results <Badge type="tip" text="Added in v0.221.8 (2026-12-17)" /> {#calculation-table}
 
@@ -322,7 +323,7 @@ Values that appear in the provenance can also be found across notes. Through the
 
 The note stores both the expressions and the values they produced. That matters for a lab record: the numbers you worked with stay readable years later, even if the maths library underneath changes.
 
-![A calculation block opened with Edit: expressions on the left, live results on the right, and the same results as names and values below](/screenshots/calc-block.png)
+![A calculation block opened with Edit: the formulas use the full width, the line with the caret shows its answer at its right end, and the results of every line are listed below as names and values](/screenshots/calc-block.png)
 
 A result can also become a column of a data table — see [adding a computed column](#adding-a-computed-column).
 
