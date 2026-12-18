@@ -2458,7 +2458,15 @@ name the same Entities. `find_notes_using` / `list_entities` (MCP and the
 chat's tools) read them as the kind `calculated`: the variable name is the
 group's text and the trailing comments are aliases that also match, so
 "which notes computed ZT" finds them, and the returned `entityIds` point into
-`export_prov`. Unlike the
+`export_prov`. The calc block itself shows the same flow under its
+table view (`calc-lineage-row.tsx`): `calcLineageOf` (same file) groups what
+the block reads — tables by name, values borrowed from calc blocks above — and
+what it passes on — write-back tables, charts, calc blocks below that borrow
+from it — by the other block, and each item jumps to that block. It is
+recomputed when the block's own `source` / `targets`, the note's calc sources
+or the table names change, not on every edit, so a chart series edited alone
+shows up on the next of those changes. This replaced the "From above" names
+in the block header. Unlike the
 transcription, what derives from a calculated value — the write-back table,
 the chart — is a block the user placed, so links the user draws to it stay in
 the flow.

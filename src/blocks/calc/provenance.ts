@@ -290,3 +290,58 @@ export function calcIndexValuesOf(blocks: any[]): CalcIndexValue[] {
   }
   return out;
 }
+
+/** 計算ブロックの中に出す「どこから読み、どこへ渡したか」の 1 項目 */
+export type CalcLineageItem = {
+  kind: "table" | "calc" | "chart";
+  /** 相手のブロック（飛ぶ先）。読んだ表が名前で引けないときは undefined */
+  blockId?: string;
+  /** 相手の名前（表の名前・計算ブロックの名前・チャートの見出し）。無名なら "" */
+  name: string;
+  /** やり取りした変数名（読んだ表のときは空） */
+  values: string[];
+};
+
+/** 計算ブロック 1 つの来歴の要約（来歴の書き出しと同じ判定から作る） */
+export type CalcLineage = {
+  /** 読んだもの: 表、上の計算ブロック */
+  reads: CalcLineageItem[];
+  /** 渡した先: 書き戻した表、読んだチャート、借りた下の計算ブロック */
+  passes: CalcLineageItem[];
+};
+
+/**
+ * 計算ブロック blockId が読んだものと渡した先。tableNames は表の表示名（blockId → 名前）。
+ * 式が空・計算ブロックでないときは null
+ */
+export function calcLineageOf(blocks: any[], blockId: string, tableNames: ReadonlyMap<string, string>): CalcLineage | null {
+  const calcs = calcProvenanceOf(blocks);
+  const self = calcs.find((c) => c.blockId === blockId);
+  if (!self) return null;
+  const { writebacks, chartReads } = calcOutflowOf(blocks, calcs);
+  const calcName = (id: string) => calcs.find((c) => c.blockId === id)?.name.trim() ?? "";
+  const tableIdByName = new Map<string, string>();
+  for (const [id, name] of tableNames) if (!tableIdByName.has(name)) tableIdByName.set(name, id);
+
+  // 同じ相手への複数の値は 1 項目にまとめる（出てきた順）
+  const group = (list: CalcLineageItem[], kind: CalcLineageItem["kind"], id: string, name: string, value?: string) => {
+    let item = list.find((i) => i.kind === kind && i.blockId === id);
+    if (!item) list.push((item = { kind, blockId: id, name, values: [] }));
+    if (value !== undefined && !item.values.includes(value)) item.values.push(value);
+  };
+
+  const reads: CalcLineageItem[] = [];
+  for (const table of self.tablesRead) {
+    const id = tableIdByName.get(table);
+    reads.push({ kind: "table", ...(id ? { blockId: id } : {}), name: table, values: [] });
+  }
+  for (const b of self.borrowed) group(reads, "calc", b.blockId, calcName(b.blockId), b.name);
+
+  const passes: CalcLineageItem[] = [];
+  for (const w of writebacks) if (w.calcId === blockId) group(passes, "table", w.tableBlockId, tableNames.get(w.tableBlockId) ?? "", w.name);
+  for (const r of chartReads) if (r.calcId === blockId) group(passes, "chart", r.chartId, r.title, r.name);
+  for (const c of calcs) {
+    for (const b of c.borrowed) if (b.blockId === blockId) group(passes, "calc", c.blockId, c.name.trim(), b.name);
+  }
+  return { reads, passes };
+}
