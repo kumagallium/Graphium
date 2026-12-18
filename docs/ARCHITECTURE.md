@@ -7667,6 +7667,18 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   again; the error says the tool has already run. The setup state and "Change
   input" are not shown in a read-only editor (archive, trash, a note opened by
   repair), the same as in someone else's note.
+  The setup state sends `with_server_report: true`; then the reply is
+  `{ result, serverReport }`, where `serverReport` is the server's `serverInfo`
+  from the MCP `initialize` reply cut to `{ name, version }` (strings without
+  control characters, 100 characters each; `null` without a version). Calls from
+  inside a panel never send the flag and still get the bare `CallToolResult`.
+  The block keeps it in `serverReport`, and, for fields filled with "From a
+  table column" and not edited afterwards, the table, column and SHA-256 of the
+  filled value in `inputSources` (DATA_MODEL.md §2.8). In the user's own
+  editable note the block re-reads those columns after each change (debounced,
+  like `htmlTables`) and, when a hash differs, shows that the table changed and
+  offers to reopen the setup state with the table's current values; it never
+  calls the tool by itself.
 - `POST /api/mcp-apps/fill-args { server, tool, request, model? }` ("Ask AI" in the
   setup state) asks a model to fill in the arguments of the one tool the user has
   already chosen, from a short request (1–500 characters). The tool must be in the

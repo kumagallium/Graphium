@@ -29,8 +29,13 @@ export const LEVEL_9 = 9;
  * 消えると、上から借りた変数が未定義になって結果がエラーに書き換わり、単位の読み方も元に戻って値が変わる
  */
 export const LEVEL_10 = 10;
+/**
+ * mcpApp.inputSources（図をどの表のどの列から描いたか）と mcpApp.serverReport（描いたサーバーの名前と版）を足した段。
+ * 知らない版は保存で両方を消す。図はそのまま残るが、表が変わった印が出なくなり、どの版で描いたかも読めなくなる
+ */
+export const LEVEL_11 = 11;
 /** このアプリが書く、いちばん新しい段（MAX_DOCUMENT_VERSION の元） */
-export const LATEST_DOCUMENT_LEVEL = LEVEL_10;
+export const LATEST_DOCUMENT_LEVEL = LEVEL_11;
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -49,6 +54,8 @@ export const LEVEL_7_FEATURES = [
   { id: "mcpApp.aiFill", since: "v0.199.2", level: 7, loss: "「AI に頼む」で入力を埋めた記録が消える" },
   { id: "mcpApp.htmlTables", since: "v0.212.1", level: 7, loss: "自作の HTML に渡す表の選びが消える" },
   { id: "mcpApp.openGate", since: "v0.220.0 の次", level: 9, loss: "外の AI が置いたパネルの印が消え、開くだけで読み込まれるようになる" },
+  { id: "mcpApp.inputSources", since: "v0.222.0 の次", level: 11, loss: "図をどの表のどの列から描いたかの記録が消え、表が変わった印が出なくなる" },
+  { id: "mcpApp.serverReport", since: "v0.222.0 の次", level: 11, loss: "図を描いたサーバーの名前と版の記録が消える" },
   { id: "block.python", since: "v0.213.0", level: 7, loss: "Python のブロックが丸ごと消える（古い版は種類を知らない）" },
   { id: "python.output", since: "v0.219.0", level: 8, loss: "Python ブロックに残した実行結果（出力・図の参照）が消える" },
   { id: "calc.scope", since: "v0.221.7 の次", level: 10, loss: "計算ブロックの間の変数の受け渡しが切れ、下の計算がエラーになる" },
@@ -82,6 +89,8 @@ export function level7FeaturesOfBlock(block: unknown): Level7FeatureId[] {
     if (nonEmpty(props.aiFill)) out.push("mcpApp.aiFill");
     if (nonEmpty(props.htmlTables)) out.push("mcpApp.htmlTables");
     if (nonEmpty(props.openGate)) out.push("mcpApp.openGate");
+    if (nonEmpty(props.inputSources)) out.push("mcpApp.inputSources");
+    if (nonEmpty(props.serverReport)) out.push("mcpApp.serverReport");
   } else if (block.type === "python" && nonEmpty(props.output)) {
     out.push("python.output");
   } else if (block.type === "calc" && nonEmpty(props.scope)) {

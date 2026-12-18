@@ -535,6 +535,16 @@ If an AI model is set up (Settings → **AI**), **Ask AI** appears above the fie
 - After you draw, a line under the panel's header says which request and which model filled in the input. Drawing again without Ask AI (for example from the **Change input** icon) removes that line
 - Without an AI model, Ask AI does not appear and the block works as before
 
+#### When the table changes after you draw {#when-the-table-changes}
+
+When you fill a field with **From a table column** and draw, the block remembers which table and column each such field came from. The values themselves are copied into the block when you draw, so editing the table later does not change the figure by itself. Instead, the block tells you.
+
+- **A line above the panel says where the figure came from**, for example "raman_shift ← Table 1, column “Raman shift (cm-1)”; intensity ← Table 1, column “0 V”". If the server reports its version when Graphium connects, the line also names it, for example "with huitu-mcp 0.2.1"
+- **If the table changes after you draw**, a line says "The table changed after this was drawn" and names the fields. Press **Redraw with the table’s current values** to open the fields with the table's current values filled in. Nothing is sent until you press **Draw**, as usual
+- **If the table or the column is no longer in the note**, a line says so. The figure stays as it was drawn
+- A field you edit by hand after filling it from the table is not linked. Fields filled by **Ask AI** are not linked either
+- This works for a table or a data table in the same note. In a note shared with you by someone else, the comparison is not run
+
 ### Using the result in the note <Badge type="tip" text="Added in v0.201.0 (2026-12-07)" /> {#using-the-result}
 
 A table or figure inside the panel is hard to copy or refer to, so the panel's header has a round icon, **Add the table to the note** (the wording changes with what is placed). Press it and the result is placed below the block as an ordinary table. You can edit it like any other table and point to it by name from charts and calculations; it is named after the tool.

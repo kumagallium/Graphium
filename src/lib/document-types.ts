@@ -1204,8 +1204,10 @@ export type ScopeChat = {
 //   9: 形は 8 と同じ。外の AI が MCP で置いたパネルの印（mcpApp.openGate）を含むノートにだけ付ける。
 //  10: 形は 9 と同じ。変数を受け渡す計算ブロック（calc.scope）を含むノートにだけ付ける。知らない版が保存すると
 //      受け渡しが切れ、下の計算の結果がエラーに書き換わる。
+//  11: 形は 10 と同じ。図の出どころ（mcpApp.inputSources）か描いたサーバーの版（mcpApp.serverReport）を含むノートにだけ付ける。
+//      知らない版が保存すると両方の記録が消え、表が変わった印が出なくなる。
 export type GraphiumDocument = {
-  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
   title: string;
   pages: GraphiumPage[];
   /** ノート間リンク（派生させたノート、または本文の @ などでつないだノートへの線） */
