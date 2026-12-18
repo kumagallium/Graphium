@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.222.2](https://github.com/kumagallium/Graphium/compare/v0.222.1...v0.222.2) - 2026-12-18
+
+- [fix] Print at 100% zoom on macOS so the page-break guides match by @kumagallium in https://github.com/kumagallium/Graphium/pull/2393
+
 ## [v0.222.1](https://github.com/kumagallium/Graphium/compare/v0.222.0...v0.222.1) - 2026-12-18
 
 - [fix] Say "Archive" instead of "しまう" on the custom block shelf by @kumagallium in https://github.com/kumagallium/Graphium/pull/2394
