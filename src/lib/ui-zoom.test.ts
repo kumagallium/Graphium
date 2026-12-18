@@ -3,6 +3,9 @@
 
 import { describe, expect, it } from "vitest";
 import {
+  DEFAULT_VIEWPORT,
+  effectiveZoomLevel,
+  viewportContent,
   INITIAL_WHEEL_ZOOM_STATE,
   matchZoomKey,
   reduceWheelZoom,
@@ -172,5 +175,40 @@ describe("reduceWheelZoom", () => {
   it("行単位の delta（deltaMode = 1）も積算に効く", () => {
     const r = reduceWheelZoom(INITIAL_WHEEL_ZOOM_STATE, { deltaY: -3, deltaMode: 1 }, 1000);
     expect(r.direction).toBe(1);
+  });
+});
+
+describe("iPad の viewport での拡大", () => {
+  const LEVELS = [0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5];
+
+  it("横向き（幅 1316）では 150% をそのまま当てる", () => {
+    expect(effectiveZoomLevel(1.5, LEVELS, 1316)).toBe(1.5);
+  });
+
+  it("縦向き（幅 907）では、CSS 幅が 768 を割らない段まで下げる", () => {
+    // 907 / 1.25 = 725 < 768、907 / 1.1 = 824 ≥ 768
+    expect(effectiveZoomLevel(1.5, LEVELS, 907)).toBe(1.1);
+  });
+
+  it("どの拡大の段でも 768 を割る狭さなら 100% にする", () => {
+    expect(effectiveZoomLevel(1.25, LEVELS, 800)).toBe(1);
+  });
+
+  it("縮小はそのまま当てる", () => {
+    expect(effectiveZoomLevel(0.8, LEVELS, 600)).toBe(0.8);
+  });
+
+  it("100% は起動時と同じ viewport に戻す", () => {
+    expect(viewportContent(1, 1316)).toBe(DEFAULT_VIEWPORT);
+  });
+
+  it("幅を倍率で割り、その幅を倍率ぶん大きく映す", () => {
+    expect(viewportContent(1.5, 1316)).toBe(
+      "width=877, initial-scale=1.5, minimum-scale=1.5, maximum-scale=1.5, viewport-fit=cover",
+    );
+  });
+
+  it("幅が測れないときは起動時の viewport のまま", () => {
+    expect(viewportContent(1.5, 0)).toBe(DEFAULT_VIEWPORT);
   });
 });
