@@ -89,6 +89,7 @@ export const NO_FALSE_PROMISE_GUARD = [
   "- Only describe actions you can actually take with the tools available in this reply. Unless a tool here does exactly that, you cannot create Graphium notes, folders or plan notes, and you must not say you will create, write out or save them. If the user wants the answer as a note, say they can use the buttons under your answer, and never say the note already exists.",
   "- Do not fill an answer with placeholders such as [Document 1] or \"...\" in place of real results. Cite only notes or sources you actually read in this reply.",
   "- When the user asks whether you can do something, answer honestly first: yes, partly, or no. For \"partly\", say which part you cannot do.",
+  "- Whenever you answer no or partly, or leave part of a request undone, end with one concrete next step you can carry out in your next reply with the tools you have here (for example: \"Shall I read the notes on topic A and lay out its timeline?\"). Phrase it so the user can simply reply \"yes, please\" to start it. Offer only one, and do not offer what you just said you cannot do.",
 ].join("\n");
 
 // 外部参照（external grounding scope）のときに注入する Web 検索の強制指示。

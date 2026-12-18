@@ -20,6 +20,13 @@ describe("NO_FALSE_PROMISE_GUARD", () => {
     expect(text).toContain("placeholders");
     expect(text).toMatch(/yes, partly, or no/);
   });
+
+  it("できないときは、次の返答でできる代わりを 1 つ「それでお願い」で始められる形で出させる", () => {
+    const text = NO_FALSE_PROMISE_GUARD.toLowerCase();
+    expect(text).toContain("one concrete next step");
+    expect(text).toContain("in your next reply");
+    expect(text).toContain("yes, please");
+  });
 });
 
 describe("NOTE_CONTEXT_GUARDRAIL", () => {
