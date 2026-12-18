@@ -1117,7 +1117,8 @@ from the gallery is never overwritten.
 **Calculation blocks.** A `calc` block adds nodes to the content graph
 without a label or a link: one Activity `calc_<blockId>`
 (`prov:type: "graphium:Calculation"`, `graphium:expression`), `used` edges to
-the tables it reads and to values borrowed from calc blocks above, and one
+the tables it reads (to each row Entity when the table carries a step label,
+so the calculation joins that step) and to values borrowed from calc blocks above, and one
 Entity `calcvalue_<blockId>_<variable>` (`graphium:variable`, optional
 `graphium:value` / `graphium:valueCount`) per value that leaves the block — a
 result, a value a later calc block borrows, a value written back to a table,

@@ -2419,7 +2419,10 @@ so it stays synchronous and pure:
   `cell(…)`) is resolved to its block through the table display names
   (caption, else the automatic "Table N" — callers pass
   `GeneratorInput.getTableCaption`) and to that block's Entity with the usual
-  `resolveEntityForBlock`. A value borrowed from a calc block above
+  `resolveEntityForBlock`. A table with a step label (output, material, …) is
+  split into one Entity per row (`result_<tableId>_<row>` / `entity_…`); then
+  the calculation `used` every row Entity, so it joins the step that made the
+  table instead of a synthetic `block_<tableId>` on its own. A value borrowed from a calc block above
   (`scope: "note"`, `chain.ts`) is `used` as the Entity that block made. Only
   names used directly count; a name the block defines before using it is not
   borrowed. References through a variable (`t = "Table"; table[t]…`) are not
@@ -2433,8 +2436,8 @@ so it stays synchronous and pure:
   (`xColumn` / `yColumn` of a series whose `sourceBlockId` is the calc block),
   and the block's results (named values no later line of the block uses).
   Intermediate values stay inside the Activity.
-- **Derived.** The write-back target table's Entity `wasDerivedFrom` the value
-  written into it, and a chart that reads the block becomes a
+- **Derived.** The write-back target table's Entity (each row Entity, for a
+  labelled table) `wasDerivedFrom` the value written into it, and a chart that reads the block becomes a
   `block_<chartId>` Entity (labelled with its caption, else "Chart") that
   `wasDerivedFrom` each value it reads.
 

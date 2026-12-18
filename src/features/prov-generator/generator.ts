@@ -1666,6 +1666,16 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
         if (node && name) node.label = name;
         return id;
       };
+      // 計算が読む・書き戻す表の Entity。手順のラベル（出力・材料など）が付いた表は行ごとの
+      // Entity に分かれるので、行の Entity すべてにつなぐ（合成の block_ に落とすと手順の来歴と
+      // 別の島になる）。行に分かれていない表は、上の 1 つの Entity
+      const tableEntities = (tableBlockId: string): string[] => {
+        if (!nodes.some((n) => n["@id"] === `activity_${tableBlockId}`)) {
+          const rows = ownEntityNodesForBlock(tableBlockId);
+          if (rows.length > 1) return rows.map((n) => n["@id"]);
+        }
+        return [tableEntity(tableBlockId)];
+      };
       // 外へ出た値・書き戻し・チャートが読んだ値（索引と同じ判定を共有する）
       const { exported, writebacks, chartReads } = calcOutflowOf(blocks, calcs);
       const valueId = calcValueId;
@@ -1682,7 +1692,7 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
         for (const table of c.tablesRead) {
           const tableBlockId = tableIdByName.get(table);
           if (!tableBlockId) continue;
-          addRelationUnique({ "@type": "prov:used", from: actId, to: tableEntity(tableBlockId) });
+          for (const to of tableEntities(tableBlockId)) addRelationUnique({ "@type": "prov:used", from: actId, to });
         }
         for (const b of c.borrowed) {
           addRelationUnique({ "@type": "prov:used", from: actId, to: valueId(b.blockId, b.name) });
@@ -1703,7 +1713,9 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
         }
       }
       for (const w of writebacks) {
-        addRelationUnique({ "@type": "prov:wasDerivedFrom", from: tableEntity(w.tableBlockId), to: valueId(w.calcId, w.name) });
+        for (const from of tableEntities(w.tableBlockId)) {
+          addRelationUnique({ "@type": "prov:wasDerivedFrom", from, to: valueId(w.calcId, w.name) });
+        }
       }
       for (const r of chartReads) {
         const chartEntityId = ensureBlockEntity(r.chartId);
