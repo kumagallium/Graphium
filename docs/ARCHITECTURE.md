@@ -6527,6 +6527,20 @@ connecting, on every redirect.
 A model call that was cut off while the app was hidden is sent again
 (`src/in-process/resend-after-sleep.ts`). MCP tool calls are never sent again.
 
+The knowledge intake queue lives in memory, and iPadOS may end an app in the
+background. So an iPad build keeps a short list of unfinished sources in
+`localStorage` (`src/features/wiki/ingest-pending.ts`): the source id, its
+title, which of the two steps (claims, topics) are done, and how many times it
+was started. The text is not kept; it is read again. At the next launch, once
+the indexes are loaded and an AI is set up, the app picks up where it stopped
+and says how many sources it resumed. A note is resumed only if it is still in
+the index and was not written by AI, the same rule as the usual entry; a note
+moved to the trash or the archive in the meantime is dropped. A source that was
+started three times without finishing is dropped and named, so one that ends
+the app every time is not tried at every launch. A step that failed or was
+stopped by the user is shown once and is not run again. Other builds keep no
+such list.
+
 `src-tauri/examples/core_host_probe` runs the whole path on macOS against a
 local stand-in for the AI and MCP servers.
 

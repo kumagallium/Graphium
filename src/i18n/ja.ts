@@ -4320,6 +4320,8 @@ export const ja: Record<string, string> = {
   "ingest.autoArchived": "{count} 件の空ページをアーカイブしました（アーカイブから戻せます）",
   "ingest.provFailed": "PROV 構造を生成できませんでした",
   "ingest.skippedWikiNotes": "ナレッジはスキップしました（{count} 件）",
+  "ingest.resumed": "前回の続きのナレッジ化を再開しました（{count} 件）",
+  "ingest.resumeGivenUp": "途中で何度も止まったため、{count} 件のナレッジ化をやめました",
   "ingest.skippedUnchangedNotes": "取り込み済みで変わっていない {count} 件は外しました",
   // 素材（URL / PDF / Word）の取り込み行に出す、今の段階
   "ingest.stepLoadingFile": "ファイルを読み込み中",
