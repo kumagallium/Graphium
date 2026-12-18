@@ -7,6 +7,8 @@
 //! - 切符を作れるのは命令 `sandbox_ticket` だけ。CSP は切符に結び、URL からは変えられない
 //! - 切符には証明（別の乱数）が付く。画面は、隔離ページの ready に入った証明が合うまで何も渡さない。
 //!   裏に回っている間に別のアプリが同じ番号を取っても、証明が合わないので中身は渡らない
+//! - Python の実行環境（同梱のファイル）も、ここから `/py/<起動ごとの乱数>/<名前>` で配る。名前は同梱の一覧と
+//!   完全一致だけ。秘密は含まないので、オリジンが不透明な枠から読めるように CORS を開ける
 //! - 鍵・ノート・設定には触らない。このファイルから core_host を参照しないこと
 //!
 //! ページと CSP の正本は TypeScript（src/server/services/sandbox-page.ts）。ここには書き出した型
@@ -16,8 +18,9 @@ use std::collections::{HashMap, VecDeque};
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::os::fd::AsRawFd;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -26,6 +29,10 @@ use tauri::utils::config::{Csp, CspDirectiveSources};
 
 const PAGE_TEMPLATE: &str = include_str!("../sandbox/panel.html");
 const CSP_TEMPLATE: &str = include_str!("../sandbox/panel.csp.txt");
+const PYTHON_PAGE_TEMPLATE: &str = include_str!("../sandbox/python.html");
+const PYTHON_CSP_TEMPLATE: &str = include_str!("../sandbox/python.csp.txt");
+const RT_SLOT: &str = "__GRAPHIUM_RT__";
+const NONCE_SLOT: &str = "__GRAPHIUM_NONCE__";
 const PROOF_SLOT: &str = "__GRAPHIUM_PROOF__";
 const CONNECT_SLOT: &str = "__GRAPHIUM_CONNECT__";
 const RESOURCE_SLOT: &str = " __GRAPHIUM_RESOURCE__";
@@ -106,6 +113,47 @@ fn panel_csp(connect: &[String], resource: &[String]) -> String {
     CSP_TEMPLATE.trim_end().replace(CONNECT_SLOT, &connect).replace(RESOURCE_SLOT, &resource)
 }
 
+fn fill_python(template: &str, rt: &str, nonce: &str) -> String {
+    template.trim_end().replace(RT_SLOT, rt).replace(NONCE_SLOT, nonce)
+}
+
+// ── Python の実行環境 ──
+
+/// 同梱のファイルの一覧。URL の名前は、この表を引くことにしか使わない（パスを組み立てない）
+struct PythonFiles {
+    secret: String,
+    files: HashMap<String, PathBuf>,
+}
+
+impl PythonFiles {
+    fn read(dir: &Path) -> Option<Self> {
+        let files: HashMap<_, _> = std::fs::read_dir(dir)
+            .ok()?
+            .flatten()
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+            .filter_map(|e| Some((e.file_name().into_string().ok()?, e.path())))
+            .collect();
+        // 足りないまま「使える」と答えない
+        const CORE: [&str; 5] =
+            ["pyodide.js", "pyodide.asm.mjs", "pyodide.asm.wasm", "python_stdlib.zip", "pyodide-lock.json"];
+        CORE.iter().all(|n| files.contains_key(*n)).then(|| Self { secret: random_id(), files })
+    }
+
+    fn find(&self, path: &str) -> Option<(&str, &Path)> {
+        let name = path.strip_prefix(self.secret.as_str())?.strip_prefix('/')?;
+        self.files.get_key_value(name).map(|(n, p)| (n.as_str(), p.as_path()))
+    }
+}
+
+fn content_type(name: &str) -> &'static str {
+    match name.rsplit('.').next() {
+        Some("wasm") => "application/wasm",
+        Some("js" | "mjs") => "text/javascript; charset=utf-8",
+        Some("json") => "application/json; charset=utf-8",
+        _ => "application/octet-stream",
+    }
+}
+
 // ── 切符 ──
 
 struct Ticket {
@@ -138,6 +186,7 @@ struct Inner {
     tickets: Mutex<HashMap<String, Ticket>>,
     /// 応え終わっていない接続（古い順）
     open: Mutex<VecDeque<(u64, Instant, TcpStream)>>,
+    python: OnceLock<PythonFiles>,
 }
 
 pub struct SandboxHost {
@@ -153,6 +202,7 @@ impl SandboxHost {
             port: listener.local_addr()?.port(),
             tickets: Mutex::default(),
             open: Mutex::default(),
+            python: OnceLock::new(),
         });
         let running = Mutex::new(Some(serve(inner.clone(), listener)?));
         Ok(Self { inner, running })
@@ -222,7 +272,30 @@ impl SandboxHost {
         self.self_check().map_err(|_| "port-lost".to_string())
     }
 
+    /// 同梱の Python を配れるようにする。無ければ python の切符は出さない
+    pub fn serve_python(&self, dir: &Path) {
+        if self.inner.python.get().is_none() {
+            if let Some(files) = PythonFiles::read(dir) {
+                let _ = self.inner.python.set(files);
+            }
+        }
+    }
+
+    fn issue_python(&self) -> Result<TicketReply, String> {
+        let python = self.inner.python.get().ok_or("no-runtime")?;
+        self.ensure_alive()?;
+        let (proof, nonce) = (random_id(), random_id());
+        let rt = format!("http://127.0.0.1:{}/py/{}/", self.inner.port, python.secret);
+        let page = fill_python(PYTHON_PAGE_TEMPLATE, &rt, &nonce).replace(PROOF_SLOT, &proof);
+        let id = self.put(page, Some(fill_python(PYTHON_CSP_TEMPLATE, &rt, &nonce)));
+        Ok(TicketReply { url: format!("http://127.0.0.1:{}/s/{id}", self.inner.port), proof })
+    }
+
     pub fn issue(&self, kind: &str, connect: &[String], resource: &[String]) -> Result<TicketReply, String> {
+        if kind == "python" {
+            // 通信先は同梱の実行環境だけ。宣言は受けない
+            return if connect.is_empty() && resource.is_empty() { self.issue_python() } else { Err("bad-domain".into()) };
+        }
         if kind != "panel" {
             return Err("unsupported-kind".into());
         }
@@ -325,8 +398,8 @@ fn read_head(stream: &mut TcpStream) -> Option<String> {
     String::from_utf8(head).ok()
 }
 
-/// 要求の頭から切符を取り出す。決まりに合わないものは全部 None（404）
-fn ticket_in(head: &str, port: u16) -> Option<(&str, Option<&str>)> {
+/// 要求の頭からパスと Sec-Fetch-Dest を取り出す。決まりに合わないものは全部 None（404）
+fn target_in(head: &str, port: u16) -> Option<(&str, Option<&str>)> {
     let mut lines = head.split("\r\n");
     let mut request = lines.next()?.split(' ');
     let (method, path, version) = (request.next()?, request.next()?, request.next()?);
@@ -349,22 +422,24 @@ fn ticket_in(head: &str, port: u16) -> Option<(&str, Option<&str>)> {
     if host != Some(format!("127.0.0.1:{port}").as_str()) {
         return None;
     }
-    let id = path.strip_prefix("/s/")?;
-    let shaped = id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit());
-    shaped.then_some((id, dest))
+    Some((path, dest))
 }
 
 fn answer(slot: &Slot, mut stream: TcpStream) -> std::io::Result<()> {
     let inner = &*slot.0;
     stream.set_nonblocking(false)?;
     stream.set_write_timeout(Some(HEAD_DEADLINE))?;
-    let ticket = read_head(&mut stream).and_then(|head| {
-        let (id, dest) = ticket_in(&head, inner.port)?;
+    let head = read_head(&mut stream).unwrap_or_default();
+    let target = target_in(&head, inner.port);
+    if let Some(path) = target.and_then(|(path, _)| path.strip_prefix("/py/")) {
+        return answer_python(slot, stream, path);
+    }
+    let ticket = target.and_then(|(path, dest)| {
         if dest.is_some_and(|d| d != "iframe") {
             return None;
         }
         // ここで取り除く = 1 回限り
-        lock(&inner.tickets).remove(id).filter(|t| !t.expired())
+        lock(&inner.tickets).remove(path.strip_prefix("/s/")?).filter(|t| !t.expired())
     });
     const COMMON: &str = "Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n";
     let Some(t) = ticket else {
@@ -377,6 +452,20 @@ fn answer(slot: &Slot, mut stream: TcpStream) -> std::io::Result<()> {
         None => "Content-Type: text/plain\r\n".into(),
     };
     write!(stream, "HTTP/1.1 200 OK\r\n{COMMON}{typed}Content-Length: {}\r\n\r\n{}", t.body.len(), t.body)
+}
+
+/// 同梱の Python のファイルを返す。404 にも CORS を付ける（付けないと、枠からは「無い」と「届かない」を区別できない）
+fn answer_python(slot: &Slot, mut stream: TcpStream, path: &str) -> std::io::Result<()> {
+    const COMMON: &str = "Access-Control-Allow-Origin: *\r\nCross-Origin-Resource-Policy: cross-origin\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n";
+    let found = slot.0.python.get().and_then(|p| p.find(path));
+    let Some((name, mut file)) = found.and_then(|(n, p)| Some((n, std::fs::File::open(p).ok()?))) else {
+        return write!(stream, "HTTP/1.1 404 Not Found\r\n{COMMON}Content-Length: 0\r\n\r\n");
+    };
+    // 乱数を知っている相手への転送は、混み合っても切らない（上限の数えから外す）
+    lock(&slot.0.open).retain(|(n, _, _)| *n != slot.1);
+    let len = file.metadata()?.len();
+    write!(stream, "HTTP/1.1 200 OK\r\n{COMMON}Content-Type: {}\r\nContent-Length: {len}\r\n\r\n", content_type(name))?;
+    std::io::copy(&mut file, &mut stream).map(|_| ())
 }
 
 // ── アプリとのつなぎ ──
@@ -412,6 +501,11 @@ pub async fn sandbox_ticket(
     }
     tauri::async_runtime::spawn_blocking(move || {
         let host = app.try_state::<SandboxHost>().ok_or("unavailable")?;
+        if kind == "python" {
+            if let Ok(dir) = app.path().resource_dir() {
+                host.serve_python(&dir.join("pyodide"));
+            }
+        }
         host.issue(&kind, &connect, &resource)
     })
     .await
@@ -525,6 +619,101 @@ mod tests {
             assert_eq!(panel_csp(&c.connect, &c.resource), c.csp);
         }
         assert_eq!(PAGE_TEMPLATE.matches(PROOF_SLOT).count(), 1);
+    }
+
+    fn python_host() -> (SandboxHost, tempdir::Dir) {
+        // 同梱のフォルダは一時フォルダの中の 1 段下に作る（外に置く試験用のファイルも、片付けで一緒に消える）
+        let mut dir = tempdir::Dir::new();
+        std::fs::write(dir.0.join("outside-the-bundle"), "no").unwrap();
+        dir.1 = dir.0.join("bundle");
+        std::fs::create_dir(&dir.1).unwrap();
+        let big = "x".repeat(3 << 20);
+        for (name, body) in [
+            ("pyodide.js", "js"), ("pyodide.asm.mjs", "m"), ("pyodide.asm.wasm", "wasm"), ("python_stdlib.zip", "z"),
+            ("pyodide-lock.json", "{}"), ("big.whl", big.as_str()),
+        ] {
+            std::fs::write(dir.1.join(name), body).unwrap();
+        }
+        std::fs::create_dir(dir.1.join("sub")).unwrap();
+        std::fs::write(dir.1.join("sub/inner"), "no").unwrap();
+        let host = SandboxHost::bind().unwrap();
+        host.serve_python(&dir.1);
+        (host, dir)
+    }
+
+    mod tempdir {
+        /// 0: 片付ける一時フォルダ、1: その中の同梱のフォルダ
+        pub struct Dir(pub std::path::PathBuf, pub std::path::PathBuf);
+        impl Dir {
+            pub fn new() -> Self {
+                let d = std::env::temp_dir().join(format!("graphium-{}", super::random_id()));
+                std::fs::create_dir(&d).unwrap();
+                Self(d.clone(), d)
+            }
+        }
+        impl Drop for Dir {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+    }
+
+    #[test]
+    fn python_gets_its_own_page_and_only_the_bundled_files() {
+        let (host, _dir) = python_host();
+        let t = host.issue("python", &[], &[]).unwrap();
+        let page = request(&host, &path_of(&t), "Sec-Fetch-Dest: iframe\r\n");
+        let rt = format!("http://127.0.0.1:{}/py/{}/", host.port(), host.inner.python.get().unwrap().secret);
+        assert!(page.starts_with("HTTP/1.1 200 ") && !page.contains("__GRAPHIUM_"));
+        assert!(page.contains(&format!("proof: \"{}\"", t.proof)) && page.contains(&format!("var RT = \"{rt}\"")));
+        assert!(page.contains(&format!("connect-src {rt};")) && page.contains("Content-Security-Policy: sandbox allow-scripts; "));
+
+        let base = rt.splitn(4, '/').nth(3).unwrap().to_string();
+        let wasm = request(&host, &format!("{base}pyodide.asm.wasm"), "Origin: null\r\n");
+        assert!(wasm.contains("Content-Type: application/wasm\r\n") && wasm.contains("Access-Control-Allow-Origin: *\r\n"));
+        assert!(wasm.ends_with("\r\n\r\nwasm"));
+        for bad in [
+            format!("{base}none.whl"), format!("{base}../outside-the-bundle"), format!("{base}sub/inner"), format!("{base}sub"),
+            format!("{base}pyodide.js?x"), format!("{base}%70yodide.js"), base.clone(), "py/pyodide.js".into(),
+            format!("py/{}/pyodide.js", random_id()),
+        ] {
+            let r = request(&host, &bad, "");
+            assert!(r.starts_with(NOT_FOUND) && r.contains("Access-Control-Allow-Origin: *"), "{bad}");
+        }
+        let other = format!("GET /{base}pyodide.js HTTP/1.1\r\nHost: evil.example\r\n\r\n");
+        assert!(get(&host, &other).starts_with(NOT_FOUND));
+    }
+
+    #[test]
+    fn python_needs_the_bundle_and_takes_no_declarations() {
+        let host = SandboxHost::bind().unwrap();
+        assert_eq!(host.issue("python", &[], &[]).err().as_deref(), Some("no-runtime"));
+        let (host, _dir) = python_host();
+        assert!(host.issue("python", &["https://a.com".into()], &[]).is_err());
+    }
+
+    /// Pyodide はパッケージを並行して取りに来る。上限を超えて並んでも、始まった転送は切らない
+    #[test]
+    fn many_files_at_once_all_arrive_whole() {
+        let (host, _dir) = python_host();
+        let path = format!("py/{}/big.whl", host.inner.python.get().unwrap().secret);
+        let mut slow = TcpStream::connect((Ipv4Addr::LOCALHOST, host.port())).unwrap();
+        write!(slow, "GET /{path} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\n\r\n", host.port()).unwrap();
+        // 転送が始まるのを待ってから、黙った接続で上限を超えさせる
+        let mut got = vec![0u8; 1];
+        slow.read_exact(&mut got).unwrap();
+        let _idle: Vec<_> =
+            (0..MAX_CONNECTIONS + 8).map(|_| TcpStream::connect((Ipv4Addr::LOCALHOST, host.port())).unwrap()).collect();
+        std::thread::sleep(Duration::from_millis(300));
+        slow.read_to_end(&mut got).unwrap();
+        let body = |r: &[u8]| r.len() - (r.windows(4).position(|w| w == b"\r\n\r\n").unwrap() + 4);
+        assert_eq!(body(&got), 3 << 20);
+        std::thread::scope(|s| {
+            let all: Vec<_> = (0..MAX_CONNECTIONS / 2).map(|_| s.spawn(|| request(&host, &path, ""))).collect();
+            for one in all {
+                assert_eq!(body(one.join().unwrap().as_bytes()), 3 << 20);
+            }
+        });
     }
 
     #[test]

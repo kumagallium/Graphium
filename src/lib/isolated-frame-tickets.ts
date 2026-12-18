@@ -14,6 +14,8 @@ export type FrameTicket = { url: string; proof: string };
 export type FrameTicketIssuer = {
   surfaces: ReadonlySet<FrameSurface>;
   issue(request: { connect: readonly string[]; resource: readonly string[] }): Promise<FrameTicket>;
+  /** Python の隔離ページの切符。通信先は外側が決める（同梱の実行環境だけ） */
+  issuePython(): Promise<FrameTicket>;
 };
 
 let issuer: FrameTicketIssuer | null = null;

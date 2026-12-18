@@ -1,5 +1,5 @@
 // 隔離ページの切符を Rust の口（src-tauri/src/sandbox_host.rs）からもらう（iPad）。
-// 出せるのは自作の HTML と MCP アプリの画面。Python は実行環境を配る口がまだ無いので出さない。
+// 出せるのは自作の HTML・MCP アプリの画面・Python の実行ページ（実行環境はアプリに同梱したものを同じ口が配る）。
 
 import { invoke } from "@tauri-apps/api/core";
 import type { FrameTicket, FrameTicketIssuer } from "../lib/isolated-frame-tickets";
@@ -9,7 +9,7 @@ const MAX_DECLARATION_CHARS = 253;
 const short = (list: string[]) => list.filter((d) => d.length <= MAX_DECLARATION_CHARS);
 
 export const tauriFrameTickets: FrameTicketIssuer = {
-  surfaces: new Set(["html", "mcp"]),
+  surfaces: new Set(["html", "mcp", "python"]),
   // 宣言はここで整える（デスクトップ版の専用オリジンと同じ厳しい規則。駄目な 1 件だけを落とす）。
   // Rust は形をもう一度見るだけで、1 件でも外れていれば切符を出さない
   issue: async ({ connect, resource }) => {
@@ -22,4 +22,5 @@ export const tauriFrameTickets: FrameTicketIssuer = {
       resource: short(kept.resourceDomains),
     });
   },
+  issuePython: () => invoke<FrameTicket>("sandbox_ticket", { kind: "python", connect: [], resource: [] }),
 };

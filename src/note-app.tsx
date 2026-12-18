@@ -53,7 +53,7 @@ import {
   type DraftEntry,
 } from "./blocks/mcp-app/draft";
 import { answerInsertRoute, prepareAnswerHtmlBlocks, swapHtmlCodeBlocks } from "./blocks/mcp-app/answer-html-blocks";
-import { setPythonArchiveUnusedCallback, setPythonAskAiCallback } from "./blocks/python/callbacks";
+import { setPythonArchiveUnusedCallback, setPythonAskAiCallback, setPythonSaveFirstCallback } from "./blocks/python/callbacks";
 import {
   bindPythonEntryOnSend,
   buildPythonAskDraft,
@@ -7444,6 +7444,14 @@ function NoteEditorInner({
       ),
     );
   }, []);
+  useEffect(() => {
+    if (!mainEditor) return;
+    setPythonSaveFirstCallback(mainEditor, async () => {
+      if (hasUnsaved()) saveNow();
+      await pendingSaves();
+    });
+    return () => setPythonSaveFirstCallback(mainEditor, null);
+  }, [mainEditor, hasUnsaved, saveNow, pendingSaves]);
   useEffect(() => {
     if (!mainEditor || readOnlyPage) return;
     setPythonAskAiCallback(mainEditor, handleAskAiForPython);

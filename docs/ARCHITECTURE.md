@@ -6559,7 +6559,28 @@ reach the Tauri commands.
 A test writes them to `src-tauri/sandbox/`, and a Rust test checks that the
 filled-in result is identical. On the client, `useIsolatedFrameSrc()`
 (`src/features/mcp-apps/isolated-frame.ts`) picks the ticket or the fixed URL.
-The Python block is not available on iPad yet.
+
+#### Python from the app bundle
+
+On other platforms the Python block downloads Pyodide once and the sidecar serves it. An iPad build
+ships it instead. `scripts/fetch-pyodide.mjs` runs before the iOS build and places the pinned
+Pyodide core plus numpy, matplotlib, pandas, scipy and their dependencies (about 43 MB) in
+`src-tauri/pyodide/`, checking every file against the hashes in `python-runtime.ts` and in the
+verified lock file. The folder is bundled as a resource and is not in git.
+
+- The loopback host serves these files at `/py/<random per launch>/<name>`. A name is only looked up
+  in the list of bundled files, never joined into a path. The files hold no secrets, so the response
+  allows any origin; the frame that loads them has an opaque origin.
+- The run page gets its own ticket (`kind: "python"`). It takes no declared domains: its CSP allows
+  connections to the bundled runtime only. The code and tables are sent after the same proof as
+  other frames.
+- There is nothing to prepare and nothing to download later. A package that is not bundled cannot be
+  loaded; the block names it after the run (`python.missing.bundled`). On other platforms a similar
+  line names a package that could not be downloaded (`python.missing.download`).
+- Python runs in the web view's content process. If it uses too much memory, iPadOS ends that
+  process and the app reloads the page. So the block saves the note before a run (waiting at most
+  5 seconds), and leaves a marker while it runs; after a reload the block says the last run crashed
+  (`features/python-block/run-marker.ts`). Quitting the app during a run leaves the same marker.
 
 ## 5. Sharing and Library
 
