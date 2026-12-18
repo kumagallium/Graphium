@@ -7467,6 +7467,23 @@ found, so `npx` can find `node`) to the default `PATH`, unless the entry's own
 downloads the package, so this flow calls `POST /api/mcp/test` with
 `timeout_ms: 180000` (the server accepts an optional `timeout_ms`, capped at
 180 s; the default stays 10 s) and tells the user it can take 1 to 2 minutes.
+Pinned packages are never upgraded silently. For every stdio entry whose
+command is `uvx <id>==<version>` (first argument) or `npx [-y] <id>@<version>`
+(`src/lib/mcp-package-pin.ts`; any other shape is ignored, and so is an entry whose `env`
+sets another package index — `UV_INDEX_URL`, `UV_EXTRA_INDEX_URL`, `PIP_INDEX_URL`,
+`npm_config_registry` and the like — since the public index could then name a different
+package), the Settings dialog asks
+`GET /api/mcp/package-latest?registry=pypi|npm&name=<id>` while it is open (not in
+the in-process core, which cannot start programs; each package at most once an
+hour, failures are not remembered). The route accepts only the same package-name
+characters as the registry flow, fetches only `https://pypi.org/pypi/<id>/json`
+(`info.version`) or `https://registry.npmjs.org/<id>/latest` (`version`, `@scope%2Fname`)
+with redirects refused and a 10 s timeout, and returns the version only if it
+has version characters. A newer release is suggested only when both versions are
+plain dotted numbers (pre-releases and local versions are never suggested).
+**Update** replaces only that one argument and goes through the stdio confirmation
+again (with update wording and the old and new versions) before the entry is saved; the package name is the only
+thing sent, and `uvx` / `npx` send it anyway when they start.
 The deadline covers the whole test — connecting *and* listing the tools — so
 a server that answers `initialize` but never answers `tools/list` also fails in
 time; the chat pool's tool listing (`getMCPTools`, the MCP Apps tool lookup) has
