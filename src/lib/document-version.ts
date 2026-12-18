@@ -2,7 +2,7 @@
 //
 // 番号は 2 つの意味に分ける。取り違えないよう、名前も 2 つにして、もとの 1 つの定数は無くした。
 //   - BASE_DOCUMENT_VERSION（6）: 読み込みの移行が揃える番号。ふつうのノートは、この番号で書く
-//   - MAX_DOCUMENT_VERSION（10）: このアプリが読み書きできる、いちばん新しい番号。これより大きい
+//   - MAX_DOCUMENT_VERSION（11）: このアプリが読み書きできる、いちばん新しい番号。これより大きい
 //     番号のノートは、新しい版のアプリが保存したものとして読むだけにする（document-version-gate.ts）
 //
 // 7 と 8 は「v0.195.0（関所が入った版）より後に足した保存の形」を含むノートの番号
@@ -14,7 +14,7 @@
 // 新しく保存の形を足すときは、document-required-level.ts の表に足し、必要なら番号を 1 つ上げる。
 // 段は表（LEVEL_7_FEATURES）の level に持たせ、requiredDocumentLevel は「その文書が含む形のうち、いちばん
 // 新しい段」を返す。8 は v0.219.0 の python.output（v0.214.0〜v0.218.x は 7 までしか知らないので別の段にした）。
-// 9 は mcpApp.openGate、10 は calc.scope（計算ブロックの間の変数の受け渡し）。次に上げるときは、LATEST_DOCUMENT_LEVEL と DocumentVersion の型を上げる。共有の写しの持ち越し
+// 9 は mcpApp.openGate、10 は calc.scope（計算ブロックの間の変数の受け渡し）、11 は mcpApp.inputSources・serverReport（図の出どころと版）。次に上げるときは、LATEST_DOCUMENT_LEVEL と DocumentVersion の型を上げる。共有の写しの持ち越し
 // （features/sharing/entry-unknown-fields.ts）は 6〜上限を同じ形として扱っている。
 
 import type { GraphiumDocument } from "./document-types";
@@ -26,7 +26,7 @@ export type DocumentVersion = GraphiumDocument["version"];
 /** 読み込みの移行が揃える番号。ふつうのノートの番号 */
 export const BASE_DOCUMENT_VERSION = BASE_DOCUMENT_LEVEL as 6;
 /** このアプリが読み書きできる、いちばん新しい番号 */
-export const MAX_DOCUMENT_VERSION = LATEST_DOCUMENT_LEVEL as 10;
+export const MAX_DOCUMENT_VERSION = LATEST_DOCUMENT_LEVEL as 11;
 
 /** 本文から計算した、この文書に書く番号（6・7・8） */
 export function documentVersionFor(doc: unknown): DocumentVersion {

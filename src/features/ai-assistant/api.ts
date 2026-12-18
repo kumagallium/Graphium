@@ -74,6 +74,7 @@ function apiHeaders(
 }
 
 import type { ModelContentPart } from "../chat-images/model-content";
+import { toServerReport, type McpServerReport } from "../../lib/mcp-server-report";
 export type AgentChatMessage = {
   role: "user" | "assistant";
   /** 画像を添えたメッセージはパート配列（text + image）。それ以外は文字列 */
@@ -583,6 +584,25 @@ export function callMcpAppTool(
   args: Record<string, unknown> | undefined,
 ): Promise<Record<string, unknown>> {
   return postMcpApp<Record<string, unknown>>("call-tool", { server, name, arguments: args ?? {} });
+}
+
+/**
+ * ノートの道具のブロックの「描く」: 道具を呼び、相手が接続のときに名乗った名前と版も受け取る。
+ * 名乗りはサーバーで検査して短く切ったもの。名乗らない相手なら null
+ */
+export async function callMcpAppToolWithServer(
+  server: string,
+  name: string,
+  args: Record<string, unknown> | undefined,
+): Promise<{ result: Record<string, unknown>; serverReport: McpServerReport | null }> {
+  const res = await postMcpApp<{ result?: unknown; serverReport?: unknown }>("call-tool", {
+    server,
+    name,
+    arguments: args ?? {},
+    with_server_report: true,
+  });
+  const result = res.result && typeof res.result === "object" && !Array.isArray(res.result) ? (res.result as Record<string, unknown>) : {};
+  return { result, serverReport: toServerReport(res.serverReport) };
 }
 
 /** パネルからのリソースの読み出しを、そのパネルの MCP サーバーへ中継する（POST /mcp-apps/read-resource）。結果は ReadResourceResult */

@@ -527,7 +527,22 @@ export async function callMcpTool(
   args: Record<string, unknown>,
   signal?: AbortSignal,
 ): Promise<McpCallToolResult> {
-  return withClientNoRetry(server, async (client) => {
+  return (await callMcpToolWithServerInfo(server, name, args, signal)).result;
+}
+
+/**
+ * 道具を直接呼び、相手が接続のときに名乗った名前と版（serverInfo）も返す（ノートの道具のブロックの「描く」用）。
+ * 名乗りは相手が自由に書くので、そのまま返す（残す側で検査して短く切る）
+ */
+export async function callMcpToolWithServerInfo(
+  server: MCPServerInfo,
+  name: string,
+  args: Record<string, unknown>,
+  signal?: AbortSignal,
+): Promise<{ result: McpCallToolResult; serverInfo: unknown }> {
+  let serverInfo: unknown = null;
+  const result = await withClientNoRetry(server, async (client) => {
+    serverInfo = (client as unknown as { serverInfo?: unknown }).serverInfo ?? null;
     const raw = client as unknown as {
       callTool?: (a: { name: string; args: Record<string, unknown>; options?: { abortSignal?: AbortSignal } }) => Promise<McpCallToolResult>;
     };
@@ -539,6 +554,7 @@ export async function callMcpTool(
     if (!tool?.execute) throw new Error(`tool not found: ${name}`);
     return (await tool.execute(args, { abortSignal: signal })) as McpCallToolResult;
   });
+  return { result, serverInfo };
 }
 
 export type MCPTestResult =

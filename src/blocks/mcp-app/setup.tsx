@@ -34,12 +34,23 @@ import { FILL_REQUEST_MAX_CHARS, checkFilledArgs, type McpAppAiFill } from "../.
 import { argsTooLarge, buildArguments, getValue, initialValues, schemaToFields, type FieldError, type FormField, type FormValues } from "./input-form";
 import { panelFromRun } from "./panel-props";
 import { columnToLines, type NoteTable } from "./table-columns";
+import { linesToText, makeInputSource, type InputSource } from "./input-sources";
+import type { McpServerReport } from "../../lib/mcp-server-report";
 
 export type McpAppSetupDeps = {
   /** 選べるサーバー名（登録済みで有効なもの） */
   servers: string[];
   loadTools: (server: string) => Promise<McpAppToolDef[]>;
   callTool: (server: string, name: string, args: Record<string, unknown>) => Promise<Record<string, unknown>>;
+  /**
+   * 道具を呼び、相手が接続のときに名乗った名前と版も受け取る（あれば callTool の代わりに使う）。
+   * 版はブロックに残し、あとでどの版で描いたかを読めるようにする
+   */
+  callToolWithServer?: (
+    server: string,
+    name: string,
+    args: Record<string, unknown>,
+  ) => Promise<{ result: Record<string, unknown>; serverReport: McpServerReport | null }>;
   /** 同じノートの表（押された時点のもの） */
   getTables: () => NoteTable[];
   /**
@@ -55,9 +66,24 @@ export type McpAppSetupDeps = {
 export type McpAppSetupExtra = {
   /** AI に埋めてもらったときの記録（どの一言から・どのモデルが・どの引数を埋めたか） */
   aiFill?: McpAppAiFill;
+  /** 「表の列から」で埋め、そのまま描いた欄の出どころ（手で直した欄は入れない） */
+  sources?: InputSource[];
+  /** 相手が接続のときに名乗った名前と版（分からなければ入れない） */
+  serverReport?: McpServerReport;
 };
 
-export type McpAppSetupInitial = { server: string; tool: string; input: Record<string, unknown> };
+export type McpAppSetupInitial = {
+  server: string;
+  tool: string;
+  input: Record<string, unknown>;
+  /** 今の入力の出どころ（描き直しても、表とのつながりを保つ） */
+  sources?: InputSource[];
+  /** 欄の初めの値を、この文字列で置き換える（「描き直す」で、表の今の値を入れる） */
+  overrideText?: Record<string, string>;
+};
+
+/** 「表の列から」で欄に入れたときの、表のどこから来たか（ハッシュは描くときに付ける） */
+export type TableFillOrigin = Omit<InputSource, "field" | "sha">;
 
 const INPUT_CLASS = "w-full rounded-md border border-input bg-background px-2 py-1 text-sm text-foreground";
 const BUTTON_CLASS = "rounded border border-border px-2 py-0.5 text-xs text-foreground hover:bg-muted disabled:opacity-50";
@@ -100,7 +126,7 @@ function TableColumnPicker({
 }: {
   field: Extract<FormField, { kind: "list" }>;
   getTables: () => NoteTable[];
-  onFill: (lines: string[]) => void;
+  onFill: (lines: string[], origin: TableFillOrigin) => void;
   onClose: () => void;
 }) {
   // 開いた時点の表を使う（開いている間に書き換わっても、選びが動かないように）
@@ -186,7 +212,11 @@ function TableColumnPicker({
         type="button"
         className={BUTTON_CLASS}
         disabled={!data || busy}
-        onClick={() => data && onFill(columnToLines(data, colIdx, field.item !== "string"))}
+        onClick={() => {
+          if (!data || !table) return;
+          const numeric = field.item !== "string";
+          onFill(columnToLines(data, colIdx, numeric), { block: table.id, column: data.headers[colIdx] ?? "", col: colIdx, numeric });
+        }}
       >
         {t("mcpApp.setup.pickApply")}
       </button>
@@ -229,11 +259,14 @@ function FieldInput({
   value,
   onChange,
   getTables,
+  onFillFromTable,
 }: {
   field: FormField;
   value: string;
   onChange: (v: string) => void;
   getTables: () => NoteTable[];
+  /** 「表の列から」で入れたとき（欄の値と、表のどこから来たか） */
+  onFillFromTable?: (text: string, origin: TableFillOrigin) => void;
 }) {
   const [picking, setPicking] = useState(false);
   switch (field.kind) {
@@ -270,8 +303,10 @@ function FieldInput({
             <TableColumnPicker
               field={field}
               getTables={getTables}
-              onFill={(lines) => {
-                onChange(lines.join("\n"));
+              onFill={(lines, origin) => {
+                const text = linesToText(lines);
+                if (onFillFromTable) onFillFromTable(text, origin);
+                else onChange(text);
                 setPicking(false);
               }}
               onClose={() => setPicking(false)}
@@ -404,6 +439,8 @@ export function McpAppSetup({
   // 「AI に頼む」の状態と、埋めてもらったときの記録（道具・サーバーを変えたら捨てる）
   const [askStatus, setAskStatus] = useState<McpAppAskStatus>({ kind: "idle" });
   const [aiFill, setAiFill] = useState<McpAppAiFill | null>(null);
+  // 「表の列から」で埋めた欄（項目名 → 入れた値と出どころ）。欄を手で直したら、描くときに外す
+  const [tableFills, setTableFills] = useState<Record<string, { text: string; origin: TableFillOrigin }>>({});
 
   // サーバーが決まったら、そのサーバーの道具を読む
   useEffect(() => {
@@ -436,8 +473,22 @@ export function McpAppSetup({
 
   // 道具が決まったら欄の初期値を入れる（「入力を変える」なら今の入力、無ければ default）
   useEffect(() => {
-    const previous = initial && initial.server === server && initial.tool === toolName ? initial.input : null;
-    setValues(initialValues(fields, previous));
+    const same = !!initial && initial.server === server && initial.tool === toolName;
+    const next = initialValues(fields, same ? initial!.input : null);
+    // 前の出どころを引き継ぐ（その欄の値は今の入力か、「描き直す」で入れた表の今の値）
+    const fills: Record<string, { text: string; origin: TableFillOrigin }> = {};
+    if (same) {
+      const names = new Set(fields.map((f) => f.name));
+      for (const [name, text] of Object.entries(initial!.overrideText ?? {})) {
+        if (names.has(name)) next[name] = text;
+      }
+      for (const s of initial!.sources ?? []) {
+        if (!names.has(s.field)) continue;
+        fills[s.field] = { text: getValue(next, s.field), origin: { block: s.block, column: s.column, col: s.col, numeric: s.numeric } };
+      }
+    }
+    setValues(next);
+    setTableFills(fills);
     setMessage("");
     setAskStatus({ kind: "idle" });
     setAiFill(null);
@@ -480,15 +531,20 @@ export function McpAppSetup({
     }
     const empty = Object.keys(checked.args).length === 0;
     setValues(initialValues(fields, checked.args));
+    // AI が埋め直した欄は、表から来た値ではなくなる
+    setTableFills({});
     setAskStatus({ kind: "filled", model: res.model, missing: checked.missing, empty });
     setAiFill(empty ? null : { request, model: res.model, args: checked.args, at: new Date().toISOString() });
   };
 
-  const write = async (panel: ChatAppPanel) => {
+  // 描いた時点の出どころ（表から入れたまま手で直していない欄だけ）と、相手の名乗り
+  const [pendingExtra, setPendingExtra] = useState<McpAppSetupExtra>({});
+  const write = async (panel: ChatAppPanel, extraRun: McpAppSetupExtra = pendingExtra) => {
     setBusy(true);
     setMessage("");
     try {
-      await onDone(panel, aiFill ? { aiFill } : undefined);
+      const extra: McpAppSetupExtra = { ...extraRun, ...(aiFill ? { aiFill } : {}) };
+      await onDone(panel, Object.keys(extra).length > 0 ? extra : undefined);
     } catch {
       setPending(panel);
       setMessage(t("mcpApp.setup.applyFailed"));
@@ -501,8 +557,15 @@ export function McpAppSetup({
     setBusy(true);
     setMessage("");
     let result: Record<string, unknown>;
+    let serverReport: McpServerReport | null = null;
     try {
-      result = await deps.callTool(server, tool.name, built.args);
+      if (deps.callToolWithServer) {
+        const res = await deps.callToolWithServer(server, tool.name, built.args);
+        result = res.result;
+        serverReport = res.serverReport;
+      } else {
+        result = await deps.callTool(server, tool.name, built.args);
+      }
     } catch {
       setMessage(t("mcpApp.setup.callFailed"));
       setBusy(false);
@@ -514,7 +577,15 @@ export function McpAppSetup({
       setBusy(false);
       return;
     }
-    await write(panelFromRun({ server, tool: tool.name, resourceUri: tool.resourceUri, input: built.args, result }));
+    const names = new Set(fields.map((f) => f.name));
+    const sources = await Promise.all(
+      Object.entries(tableFills)
+        .filter(([name, fill]) => names.has(name) && getValue(values, name) === fill.text)
+        .map(([name, fill]) => makeInputSource({ field: name, ...fill.origin, text: fill.text })),
+    );
+    const extraRun: McpAppSetupExtra = { ...(sources.length > 0 ? { sources } : {}), ...(serverReport ? { serverReport } : {}) };
+    setPendingExtra(extraRun);
+    await write(panelFromRun({ server, tool: tool.name, resourceUri: tool.resourceUri, input: built.args, result }), extraRun);
   };
 
   if (deps.servers.length === 0) {
@@ -614,7 +685,16 @@ export function McpAppSetup({
                 )}
               </span>
               {f.description && <span className="line-clamp-2 text-xs text-muted-foreground">{f.description}</span>}
-              <FieldInput field={f} value={value} onChange={(v) => setValues((prev) => ({ ...prev, [f.name]: v }))} getTables={deps.getTables} />
+              <FieldInput
+                field={f}
+                value={value}
+                onChange={(v) => setValues((prev) => ({ ...prev, [f.name]: v }))}
+                getTables={deps.getTables}
+                onFillFromTable={(text, origin) => {
+                  setValues((prev) => ({ ...prev, [f.name]: text }));
+                  setTableFills((prev) => ({ ...prev, [f.name]: { text, origin } }));
+                }}
+              />
               {showErr && <span className="text-xs text-destructive">{errorLabel(err)}</span>}
             </div>
           );
