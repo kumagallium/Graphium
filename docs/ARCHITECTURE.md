@@ -613,6 +613,9 @@ talks to LLM and embedding backends.
   saved in the chart: it draws what the calc block has just evaluated, and where
   calc blocks are not evaluated it says so. A build that does not know this
   source shows it as missing and keeps the settings.
+- A calc block is one Activity in the note's provenance (`graphium:Calculation`),
+  with the tables it reads as inputs and only the values that leave the block
+  as Entities; see §3.2, "`calc` projection".
 - Formulas come from shared notes, imports and the chat's AI, and the mathjs
   instance is shared by every calc block in the app, so two guards sit on
   top of mathjs's own (`import` disabled, unsafe properties refused). The
@@ -2401,6 +2404,52 @@ code. The model name and language are not in the block's
 props and `transcript.json` is not read, so the generator stays synchronous
 and pure; a `ready` block (empty `fileId`) projects nothing.
 This Activity is not a step the user wrote, so the Step panel and the note's provenance summary leave it out (the PROV export and the global graph keep it). The same goes for what derives from the block — summary items and paragraphs added from it, and anything derived from those: the Step panel's flow does not draw those derivation edges.
+
+#### `calc` projection
+
+Each `calc` block with a non-empty `source` projects as one Activity
+`calc_<blockId>` (`prov:type: graphium:Calculation`, labelled with the block's
+`name` or "Calculation", `graphium:expression` = the whole `source`). One block
+is one Activity: single lines and function definitions are not nodes of their
+own, since a step's provenance becomes unreadable at that grain. The generator
+reads the formulas without evaluating them (`src/blocks/calc/provenance.ts`),
+so it stays synchronous and pure:
+
+- **Used.** Each table the formulas read by name (`table["…"]`, `col(…)`,
+  `cell(…)`) is resolved to its block through the table display names
+  (caption, else the automatic "Table N" — callers pass
+  `GeneratorInput.getTableCaption`) and to that block's Entity with the usual
+  `resolveEntityForBlock`. A value borrowed from a calc block above
+  (`scope: "note"`, `chain.ts`) is `used` as the Entity that block made. Only
+  names used directly count; a name the block defines before using it is not
+  borrowed. References through a variable (`t = "Table"; table[t]…`) are not
+  read, the same limit as the write-back checks.
+- **Generated.** Only values that leave the block become Entities
+  `calcvalue_<blockId>_<encodeURIComponent(variable)>` (`graphium:variable`,
+  labelled with the line's trailing comment, else the variable;
+  `graphium:value` / `graphium:valueCount` from the saved `results` in the
+  shortened form the block displays): a value a later calc block borrows, a
+  value written back to a table (`targets`), a value a chart series reads
+  (`xColumn` / `yColumn` of a series whose `sourceBlockId` is the calc block),
+  and the block's results (named values no later line of the block uses).
+  Intermediate values stay inside the Activity.
+- **Derived.** The write-back target table's Entity `wasDerivedFrom` the value
+  written into it, and a chart that reads the block becomes a
+  `block_<chartId>` Entity (labelled with its caption, else "Chart") that
+  `wasDerivedFrom` each value it reads.
+
+Like the transcription, a calculation is not a step the user wrote: the step
+count, the provenance summary and the plan export leave it out, and the step
+flow (the Step panel, the global graph's step views, print) draws neither the
+Activity nor its values. They are in the note's PROV-JSON-LD export (the note
+menu, bulk export and the MCP `export_prov` tool), where `export-jsonld.ts`
+keeps `prov:type` on the Activity so a reader can tell a calculation or a
+transcription from a step the user wrote. The printed provenance
+picture used when a note has no step flow is drawn from `withoutCalculations`,
+so a note with only calc blocks does not gain a provenance page. Unlike the
+transcription, what derives from a calculated value — the write-back table,
+the chart — is a block the user placed, so links the user draws to it stay in
+the flow.
 
 ### 3.3 Knowledge layer
 

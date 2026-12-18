@@ -4734,6 +4734,8 @@ export const ko: Record<string, string> = {
   "prov.untitledBlock": "제목 없는 블록",
   "prov.meetingRecording": "회의 녹음",
   "prov.transcription": "텍스트 변환",
+  "prov.calculation": "계산",
+  "prov.chart": "차트",
   "prov.meetingTranscript": "회의 녹취록",
 
   // 設定

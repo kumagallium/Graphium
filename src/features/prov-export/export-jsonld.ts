@@ -182,6 +182,12 @@ export function convertContentProvenance(
       });
     }
 
+    // 自動生成の Activity の種別（graphium:Transcription / graphium:Calculation）。
+    // 落とすと、書き出しを読む側が利用者の手順と見分けられない
+    if (typeof node["prov:type"] === "string" && node["prov:type"] !== "") {
+      w3cNode["prov:type"] = node["prov:type"];
+    }
+
     // その他の graphium: 拡張プロパティ
     Object.assign(w3cNode, extractExtensionProps(node));
 

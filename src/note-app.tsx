@@ -5813,6 +5813,7 @@ function NoteEditorInner({
     linkStore.links,
     initialDoc?.documentProvenance,
     mediaInlineLabelStore.labels,
+    tableMetaStore.getCaption,
   );
 
   // ステップの数（自動オープンの判定と右端のアイコンのバッジで同じ数え方 = システムでない Activity）
