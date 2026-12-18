@@ -4979,6 +4979,8 @@ export const ja: Record<string, string> = {
   "prov.transcription": "文字起こし",
   "prov.calculation": "計算",
   "prov.chart": "チャート",
+  "prov.calcTable": "{name}（計算を書き戻した版）",
+  "prov.table": "表",
   "prov.meetingTranscript": "会議の文字起こし",
 
   // 設定

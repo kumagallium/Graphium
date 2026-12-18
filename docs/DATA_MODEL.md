@@ -1123,8 +1123,16 @@ so the calculation joins that step) and to values borrowed from calc blocks abov
 Entity `calcvalue_<blockId>_<variable>` (`graphium:variable`, optional
 `graphium:value` / `graphium:valueCount`) per value that leaves the block — a
 result, a value a later calc block borrows, a value written back to a table,
-or a value a chart reads. The write-back table and the chart `wasDerivedFrom`
-those values. Nothing is stored for this: it is projected from the block's
+or a value a chart reads. A chart `wasDerivedFrom` the values it reads. A
+table written back to gets a second Entity, `calctable_<tableId>` ("<table>
+(after the calculation)"), for the table after the write-back: it
+`wasDerivedFrom` the values written into it and is a revision of the table the
+calculation read (`prov:wasRevisionOf`, also present in `prov:wasDerivedFrom`
+with `graphium:linkType: "revision_of"`; the W3C export writes that derivation
+as a `Revision`). Keeping the two apart stops table → calculation → table from
+forming a loop. A chart that draws a written-back table `wasDerivedFrom` the
+`calctable_` Entity, so table → calculation → table → chart is one path; a
+chart on a table no calculation writes to is still not projected. Nothing is stored for this: it is projected from the block's
 `source`, `results`, `targets` and the charts' `config` each time the graph is
 generated, so notes need no migration. `isSystemActivity` is true for it, as
 for the transcription Activity, so it is not counted as a step. The same set

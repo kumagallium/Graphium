@@ -4976,6 +4976,8 @@ export const en: Record<string, string> = {
   "prov.transcription": "Transcription",
   "prov.calculation": "Calculation",
   "prov.chart": "Chart",
+  "prov.calcTable": "{name} (after the calculation)",
+  "prov.table": "Table",
   "prov.meetingTranscript": "Meeting transcript",
 
   // 設定

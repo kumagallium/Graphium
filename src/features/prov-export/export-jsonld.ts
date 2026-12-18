@@ -228,8 +228,9 @@ export function convertContentProvenance(
     // 同じ配列に入る。後者は元の link.type を graphium:linkType として残す。
     if (node["prov:wasDerivedFrom"]) {
       for (const ref of node["prov:wasDerivedFrom"]) {
+        // 改めた版（計算が書き戻したあとの表）は Derivation の一種の Revision で出す
         w3cNodes.push({
-          "@type": "Derivation",
+          "@type": ref["graphium:linkType"] === "revision_of" ? "Revision" : "Derivation",
           "@id": `_:${bkey}derivation_${node["@id"]}_${ref["@id"]}`,
           generatedEntity: pid(node["@id"]),
           usedEntity: pid(ref["@id"]),

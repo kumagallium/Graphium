@@ -2436,15 +2436,24 @@ so it stays synchronous and pure:
   (`xColumn` / `yColumn` of a series whose `sourceBlockId` is the calc block),
   and the block's results (named values no later line of the block uses).
   Intermediate values stay inside the Activity.
-- **Derived.** The write-back target table's Entity (each row Entity, for a
-  labelled table) `wasDerivedFrom` the value written into it, and a chart that reads the block becomes a
-  `block_<chartId>` Entity (labelled with its caption, else "Chart") that
-  `wasDerivedFrom` each value it reads.
+- **Derived.** A written-back table gets an Entity for its state after the
+  write-back, `calctable_<tableId>` (labelled "<table> (after the
+  calculation)"), that `wasDerivedFrom` each value written into it and is a
+  revision of the table the block read (`wasDerivedFrom` with `linkType:
+  "revision_of"` to the table's Entity — each row Entity, for a labelled
+  table — mirrored as `prov:wasRevisionOf` on the node and exported as a W3C
+  `Revision`). Reading and writing the same table therefore does not make a
+  loop. A chart that reads the block becomes a `block_<chartId>` Entity
+  (labelled with its caption, else "Chart") that `wasDerivedFrom` each value
+  it reads; a chart whose series reads a written-back table
+  (`calcOutflowOf().chartTableReads`) `wasDerivedFrom` that table's
+  `calctable_` Entity. Charts on tables no calc block writes to are not
+  projected (that would change the provenance of every note with a chart).
 
 Like the transcription, a calculation is not a step the user wrote: the step
 count, the provenance summary and the plan export leave it out, and the step
 flow (the Step panel, the global graph's step views, print) draws neither the
-Activity nor its values. They are in the note's PROV-JSON-LD export (the note
+Activity, its values nor the `calctable_` versions (`isCalculationNode`). They are in the note's PROV-JSON-LD export (the note
 menu, bulk export and the MCP `export_prov` tool), where `export-jsonld.ts`
 keeps `prov:type` on the Activity so a reader can tell a calculation or a
 transcription from a step the user wrote. The printed provenance
