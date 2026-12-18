@@ -12,6 +12,7 @@
 // 集まった証拠が空なら parametric 判定にフォールバックする）。
 
 import { host } from "../host/index.js";
+import { publicFetch } from "./safe-fetch.js";
 
 export type EvidenceItem = {
   /** 証拠の見出し（記事名 / 論文名） */
@@ -93,7 +94,7 @@ export async function searchWikipedia(
   });
   const url = `https://${host}/w/api.php?${params.toString()}`;
   try {
-    const res = await fetch(url, {
+    const res = await publicFetch(url, {
       headers: { "user-agent": UA },
       signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
     });
@@ -139,7 +140,7 @@ export async function searchOpenAlex(query: string): Promise<EvidenceItem[]> {
   });
   const url = `https://api.openalex.org/works?${params.toString()}`;
   try {
-    const res = await fetch(url, {
+    const res = await publicFetch(url, {
       headers: { "user-agent": UA },
       signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
     });

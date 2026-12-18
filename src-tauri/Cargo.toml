@@ -110,7 +110,16 @@ features = ["metal"]
 [target.'cfg(target_os = "windows")'.dependencies.whisper-rs]
 version = "0.16"
 
-# iOS の画面の上端を揃える（ios_layout.rs）。版は tauri が引いているものに揃える
+# iOS: 画面の上端（ios_layout.rs）と、鍵と通信の土台（core_host.rs）。objc2 系の版は tauri が引いているものに揃える
 [target.'cfg(target_os = "ios")'.dependencies]
+block2 = "0.6"
 objc2 = "0.6"
-objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "UIColor"] }
+objc2-foundation = { version = "0.3", features = ["NSArray", "NSString"] }
+objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "block2", "UIAlertController", "UIApplication", "UIColor", "UIControl", "UIResponder", "UITextField", "UITextInput", "UITextInputTraits", "UIView", "UIViewController"] }
+security-framework = "3"
+url = "2"
+
+# core_host.rs の試験は macOS でも回す（配布物には入らない）
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+security-framework = "3"
+url = "2"

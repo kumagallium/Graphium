@@ -8,6 +8,7 @@
 //
 // 検索・接続テスト・登録は設定画面（modal.tsx）の経路を props で受けて使う。
 
+import { secureMcpEntry } from "../secure-mcp-entry";
 import { useEffect, useRef, useState } from "react";
 import { useLocale } from "../../../i18n";
 import type { McpServerEntry } from "../store";
@@ -269,15 +270,26 @@ export function McpConnectFlow({
 
   const connect = async () => {
     if (!selected) return;
-    const entry = buildRemoteEntry(
+    const built = buildRemoteEntry(
       selected.option,
       values,
       crypto.randomUUID(),
       uniqueName(selected.option.serverName, existingNames),
     );
+    let entry = built;
+    if (__GRAPHIUM_IN_PROCESS_CORE__) {
+      try {
+        const secured = await secureMcpEntry(built);
+        if (!secured || secured.type !== "remote") return;
+        entry = secured;
+      } catch (e) {
+        setPhase({ kind: "error", message: e instanceof Error ? e.message : String(e) });
+        return;
+      }
+    }
     setPhase({ kind: "testing" });
     // 握手はキーが違っても通ることがあるので、確かめる口のある接続先は先にキーを見る
-    if (selected.keyCheckUrl && entry.apiKey) {
+    if (!__GRAPHIUM_IN_PROCESS_CORE__ && selected.keyCheckUrl && entry.apiKey) {
       if ((await checkCuratedKey(selected.keyCheckUrl, entry.apiKey)) === "invalid") {
         setPhase({ kind: "invalidKey" });
         return;

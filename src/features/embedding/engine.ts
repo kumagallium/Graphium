@@ -52,8 +52,12 @@ export type EmbeddingEngine =
   | { kind: "local"; name: LocalEmbeddingModelName; /** 設定が空で既定として選ばれた */ implicit: boolean }
   | { kind: "api"; embeddingModel: string };
 
-/** 既定として使う端末内モデル */
-export const DEFAULT_LOCAL_EMBEDDING_MODEL: LocalEmbeddingModelName = "bge-m3";
+/**
+ * 既定として使う端末内モデル。iPad は小さいほうにする
+ * （bge-m3 は取得が約 590 MB・推論中のメモリが約 1.4 GB で、iOS にアプリごと止められる恐れがある）
+ */
+export const DEFAULT_LOCAL_EMBEDDING_MODEL: LocalEmbeddingModelName =
+  typeof __GRAPHIUM_IN_PROCESS_CORE__ !== "undefined" && __GRAPHIUM_IN_PROCESS_CORE__ ? "multilingual-e5-small" : "bge-m3";
 
 export type ResolveEmbeddingOptions = {
   /** デスクトップ（Tauri）か */

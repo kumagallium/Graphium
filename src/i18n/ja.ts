@@ -1755,6 +1755,7 @@ export const ja: Record<string, string> = {
   "settings.mcp.connect.deprecated": "公開元が「非推奨（廃止）」としています",
   "settings.mcp.connect.publisher": "公開元: {publisher}",
   "settings.mcp.connect.about": "説明のページ",
+  "settings.mcp.connect.notOnThisDevice": "この端末では使えません（パソコンで動かす型）",
   "settings.mcp.connect.needsLocal": "入力が要る設定があるので、詳しい設定から追加してください",
   "settings.mcp.connect.localBadge": "このパソコンで動かします（{kind}）",
   "settings.mcp.connect.localBadgeServer": "Graphium を動かしているサーバーで動かします（{kind}）",
