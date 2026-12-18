@@ -45,6 +45,30 @@ export type CuratedServer = {
 
 export const CURATED_SERVERS: readonly CuratedServer[] = data.servers as CuratedServer[];
 
+/**
+ * 用途の入口（「図を描く」など）。名前を知らなくても探せるようにする。
+ * picks は公式 Registry の名前そのもの（Graphium が公開元・リポジトリ・更新を見て選んだもの。
+ * つながるかは確かめていない）。terms は名前に出やすい英語の語で、picks の下に出す結果を探す
+ */
+export type McpPurpose = {
+  id: string;
+  picks: string[];
+  terms: string[];
+  text: { en: { label: string }; ja: { label: string } };
+};
+
+export const MCP_PURPOSES: readonly McpPurpose[] = data.purposes as McpPurpose[];
+
+/**
+ * 用途の候補を選んだ日（YYYY-MM-DD）。画面に出す。候補は名前で引くので、この日のあとに
+ * 公開元が出した版の中身は見ていない（その日付を見せて、公開元を確かめてもらう）
+ */
+export const MCP_PURPOSES_CHECKED_AT: string = data.purposesCheckedAt;
+
+export function purposeLabel(purpose: McpPurpose, locale: string): string {
+  return locale === "ja" ? purpose.text.ja.label : purpose.text.en.label;
+}
+
 /** 画面の言語に合う説明 */
 export function curatedText(server: CuratedServer, locale: string): CuratedText {
   return locale === "ja" ? server.text.ja : server.text.en;

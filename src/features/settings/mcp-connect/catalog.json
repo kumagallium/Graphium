@@ -14,7 +14,10 @@
       },
       "signupUrl": "https://app.tavily.com/home",
       "keyCheckUrl": "https://api.tavily.com/usage",
-      "approvalFreeTools": ["tavily-search", "tavily_search"],
+      "approvalFreeTools": [
+        "tavily-search",
+        "tavily_search"
+      ],
       "checkedAt": "2026-11-04",
       "text": {
         "en": {
@@ -27,5 +30,89 @@
         }
       }
     }
-  ]
+  ],
+  "purposes": [
+    {
+      "id": "figures",
+      "picks": [
+        "io.github.antvis/mcp-server-chart",
+        "io.github.kumagallium/huitu-mcp"
+      ],
+      "terms": [
+        "chart",
+        "plot",
+        "diagram",
+        "mermaid"
+      ],
+      "text": {
+        "en": {
+          "label": "Draw figures"
+        },
+        "ja": {
+          "label": "図を描く"
+        }
+      }
+    },
+    {
+      "id": "papers",
+      "picks": [
+        "io.github.blazickjp/arxiv-mcp-server",
+        "io.github.54yyyu/zotero-mcp",
+        "io.github.cyanheads/pubmed-mcp-server"
+      ],
+      "terms": [
+        "arxiv",
+        "pubmed",
+        "scholar",
+        "openalex"
+      ],
+      "text": {
+        "en": {
+          "label": "Find papers"
+        },
+        "ja": {
+          "label": "論文を探す"
+        }
+      }
+    },
+    {
+      "id": "code",
+      "picks": [
+        "io.github.github/github-mcp-server"
+      ],
+      "terms": [
+        "github",
+        "gitlab"
+      ],
+      "text": {
+        "en": {
+          "label": "Code"
+        },
+        "ja": {
+          "label": "コード"
+        }
+      }
+    },
+    {
+      "id": "docs",
+      "picks": [
+        "com.notion/mcp"
+      ],
+      "terms": [
+        "notion",
+        "google-drive",
+        "obsidian"
+      ],
+      "text": {
+        "en": {
+          "label": "Docs and notes"
+        },
+        "ja": {
+          "label": "文書・ノート"
+        }
+      }
+    }
+  ],
+  "$commentPurposes": "用途の入口（「図を描く」など）。名前を知らなくても探せるように、押すと picks（Graphium が公開元・リポジトリ・更新を見て選んだ公式 Registry の名前。つながるかは確かめていない）を上に、terms（名前に出やすい英語の語）で探した結果をその下に出す。公式 Registry は名前の部分一致・名前の順なので、ありふれた語では本命が埋もれる（2026-12-18 に chart で先頭 100 件に antvis が入らなかった）。picks はそのために置く。見直したら purposesCheckedAt を更新する",
+  "purposesCheckedAt": "2026-12-18"
 }

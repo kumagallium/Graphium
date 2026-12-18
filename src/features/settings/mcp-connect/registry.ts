@@ -490,6 +490,48 @@ export function toRegistryResults(raws: readonly unknown[], query = ""): Registr
     .map(({ r }) => r);
 }
 
+/** 1 件の名前（公式 Registry の name。例: io.github.antvis/mcp-server-chart） */
+export function registryResultId(r: RegistryResult): string {
+  return "option" in r ? r.option.id : r.id;
+}
+
+/**
+ * 説明の言葉か（「図を書くもの」など）。Registry の名前は英字・数字・記号だけなので、
+ * それ以外の文字を含む言葉は名前の検索に流しても当たらない。英語の数語（google drive）は
+ * 名前として探す（- でつないで当たることが多い）。当たらなかったときだけ AI に回す
+ */
+export function isDescriptiveQuery(query: string): boolean {
+  // eslint-disable-next-line no-control-regex
+  return /[^\x00-\x7F]/.test(query.trim());
+}
+
+/** 英語の数語か（名前で探して 0 件なら、Enter で AI に言い換えて探す） */
+export function isMultiWordQuery(query: string): boolean {
+  return /\s/.test(query.trim());
+}
+
+/**
+ * いくつかの語で探した結果を 1 つの一覧にする。語ごとに並べ方（toRegistryResults）を
+ * 済ませたものを受け取り、各語の上位から順に 1 件ずつ取る（1 語の結果だけで埋まらないように）。
+ * 同じものは 1 度だけ。exclude（上に別に出す選んだ候補）は入れない
+ */
+export function mergeTermResults(perTerm: readonly (readonly RegistryResult[])[], exclude: ReadonlySet<string> = new Set()): RegistryResult[] {
+  const seen = new Set(exclude);
+  const out: RegistryResult[] = [];
+  const longest = Math.max(0, ...perTerm.map((l) => l.length));
+  for (let i = 0; i < longest; i++) {
+    for (const list of perTerm) {
+      const r = list[i];
+      if (!r) continue;
+      const id = registryResultId(r);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      out.push(r);
+    }
+  }
+  return out;
+}
+
 /** 必須の欄が埋まっているか（固定値の欄は埋まっているとみなす） */
 export function hasRequiredValues(option: ConnectOption, values: Record<string, string>): boolean {
   return option.fields.every((f) => !f.required || f.fixed !== undefined || (values[f.header] ?? "").trim() !== "");
