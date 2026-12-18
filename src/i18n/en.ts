@@ -1997,6 +1997,7 @@ export const en: Record<string, string> = {
   "mcpApp.resourceFailed": "Couldn't load the panel from \"{server}\". Check in Settings that this server is turned on.",
   "mcpApp.unreachable": "Couldn't reach Graphium's background service, so the panel can't be shown here.",
   "mcpApp.navigated": "This panel moved itself to another page, so it was closed.",
+  "mcpApp.frameLost": "This view could not be prepared. Reopen Graphium to use it.",
   "mcpApp.restrictedNote": "This panel is open with limits ({reason})",
   "mcpApp.restricted.window": "the panel service could not be opened",
   "mcpApp.restricted.setup": "setup failed",

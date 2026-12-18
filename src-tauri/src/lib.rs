@@ -21,6 +21,10 @@ mod backup_folder;
 #[cfg(any(target_os = "ios", all(test, target_os = "macos")))]
 #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
 mod core_host;
+// 隔離ページの口。組み込み方は core_host と同じ（iOS だけ。macOS は試験だけ）
+#[cfg(any(target_os = "ios", all(test, target_os = "macos")))]
+#[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+mod sandbox_host;
 mod export_folder;
 #[cfg(target_os = "ios")]
 mod ios_layout;
@@ -6535,6 +6539,11 @@ async fn place_reveal(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[allow(unused_mut)]
+    let mut context = tauri::generate_context!();
+    // sidecar の無い端末では、隔離ページを Rust の口から出す（画面を作る前に番号を取り、CSP に書く）
+    #[cfg(target_os = "ios")]
+    let sandbox = sandbox_host::start(&mut context);
     let commands: Box<dyn Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync> =
         Box::new(tauri::generate_handler![
             #[cfg(target_os = "ios")]
@@ -6551,6 +6560,8 @@ pub fn run() {
             core_host::net_fetch,
             #[cfg(target_os = "ios")]
             core_host::net_fetch_cancel,
+            #[cfg(target_os = "ios")]
+            sandbox_host::sandbox_ticket,
             meeting_audio::meeting_rec_permission,
             meeting_audio::meeting_rec_open_screen_settings,
             meeting_audio::meeting_rec_start,
@@ -6718,6 +6729,10 @@ pub fn run() {
         .manage(ScanCancelState::default())
         .manage(PlaceState::default())
         .setup(|app| {
+            #[cfg(target_os = "ios")]
+            if let Some(host) = sandbox {
+                app.manage(host);
+            }
             #[cfg(target_os = "ios")]
             if let Some(window) = app.get_webview_window("main") {
                 ios_layout::keep_below_system_strip(&window);
@@ -6937,7 +6952,7 @@ pub fn run() {
 
             Ok(())
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building tauri application")
         .run(|app, event| {
             // どの終了経路でもハートビートを残さない（失敗は握る）

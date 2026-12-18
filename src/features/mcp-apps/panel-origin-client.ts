@@ -14,6 +14,7 @@ import {
   type DroppedDomain,
   type PanelFallbackReason,
 } from "./panel-frame";
+import { needsFrameProof } from "./isolated-frame";
 import { isWindowsLike } from "./sandbox";
 
 const NONCE_RE = /^[A-Za-z0-9_-]{16,64}$/;
@@ -61,6 +62,7 @@ export function panelServerIdOf(serverName: string): string | null {
 /** 現在の環境で専用オリジンを使えない理由（ネットワークに出る前の判定） */
 export function currentIneligibleReason(): PanelFallbackReason | null {
   return panelOriginIneligibleReason({
+    tickets: needsFrameProof(),
     tauri: isTauri(),
     windows: isWindowsLike(),
     protocol: typeof location === "undefined" ? "" : location.protocol,

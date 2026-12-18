@@ -33,7 +33,7 @@ export function HtmlPreviewRunner({
 }) {
   const t = useT();
   const [running, setRunning] = useState(false);
-  const supported = canShowAppPanels();
+  const supported = canShowAppPanels("html");
   const runnable = isRunnableHtmlSize(html);
 
   // HTML が変わったら止める（新しい内容を、押さずに動かさない）

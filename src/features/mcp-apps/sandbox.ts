@@ -5,6 +5,7 @@
 // アプリの画面・Cookie・IndexedDB には触れない。
 
 import { getInProcessBackend } from "../../lib/in-process-backend";
+import { getFrameTicketIssuer, type FrameSurface } from "../../lib/isolated-frame-tickets";
 import { backendOrigin, isTauri } from "../../lib/platform";
 import { isMacLike } from "../../lib/shortcut-label";
 
@@ -224,9 +225,9 @@ export function sandboxSrc(csp?: { connectDomains?: string[]; resourceDomains?: 
  * 根拠と確かめ方は ARCHITECTURE.md §6.1。Windows の CI で実物の WebView2 を使って確かめる
  * （src-tauri/examples/iframe_ipc_probe.rs）。崩れたらここを Windows で false に戻す。
  */
-export function canShowAppPanels(): boolean {
-  // 隔離ページを返す口が無い（sandboxPageUrl の説明を参照）
-  if (getInProcessBackend()) return false;
+export function canShowAppPanels(surface: FrameSurface = "mcp"): boolean {
+  // 決まった URL の隔離ページが無い端末（sandboxPageUrl の説明を参照）。切符で出せると分かっているものだけ開く
+  if (getInProcessBackend()) return getFrameTicketIssuer()?.surfaces.has(surface) ?? false;
   if (!isTauri()) return true;
   return isMacLike() || isWindowsLike();
 }

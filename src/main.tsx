@@ -29,6 +29,8 @@ import { DemoBanner } from "./features/demo/DemoBanner";
 import { DemoTour } from "./features/demo/DemoTour";
 import { getViewerTarget } from "./lib/viewer-window";
 import { ViewerWindow } from "./features/viewer-window/ViewerWindow";
+import { setFrameTicketIssuer } from "./lib/isolated-frame-tickets";
+import { tauriFrameTickets } from "./in-process/frame-tickets";
 
 // ── 別ウィンドウ（参照用の表示ウィンドウ）として開かれたか ──
 // 別ウィンドウは 1 つのノートだけを出すページ。sidecar・メニュー・自動更新・アプリの終了処理は
@@ -47,6 +49,8 @@ if (__GRAPHIUM_IN_PROCESS_CORE__) {
   core.catch((e) => console.error("[main] in-process core failed:", e));
   // 置き場への登録は今すぐ行う（後の startSidecar がこれを見る）。先に来た要求は、起き終わるまで待つ
   setInProcessBackend(async (request) => (await core).fetch(request));
+  // 隔離ページ（自作のブロック・MCP の画面）は、枠ごとに Rust から切符をもらって出す
+  setFrameTicketIssuer(tauriFrameTickets);
 }
 
 if (isTauri()) {
