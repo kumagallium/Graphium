@@ -174,4 +174,58 @@ describe("計算ブロックの来歴", () => {
     const plain = generate([measured]);
     expect(withoutCalculations(plain)).toBe(plain);
   });
+
+  describe("手順の来歴とのつながり（同じ表を指すときだけつながる）", () => {
+    const relsOf = (doc: any) =>
+      extractRelations(doc).map((r: any) => `${r.from} ${r["@type"]} ${r.to}`);
+    const ztCalc = () =>
+      calc("c1", ['T = col("測定", "温度")', "ZT = T * 2"].join("\n"), {
+        targets: JSON.stringify({ ZT: { tableBlockId: "t1", column: "ZT" } }),
+      });
+
+    it("手順の出力にした表（2 行以上）: 計算は行の Entity を使い、書き戻しも行に付く", () => {
+      const doc = generate(
+        [heading("h1", "測る"), measured, ztCalc()],
+        { t1: "測定" },
+        new Map([["h1", "procedure"], ["t1", "output"]]),
+      );
+      const rels = relsOf(doc);
+      expect(rels).toContain("result_t1_A prov:wasGeneratedBy activity_h1");
+      expect(rels).toContain("calc_c1 prov:used result_t1_A");
+      expect(rels).toContain("calc_c1 prov:used result_t1_B");
+      expect(rels).toContain("result_t1_B prov:wasDerivedFrom calcvalue_c1_ZT");
+      // 合成の block_t1 には落ちない（落ちると手順と別の島になる）
+      expect(byId(doc, "block_t1")).toBeUndefined();
+    });
+
+    it("手順の出力にした表（1 行）: その 1 つの Entity につながる", () => {
+      const doc = generate(
+        [heading("h1", "測る"), table("t1", [["試料", "温度"], ["A", "300"]]), ztCalc()],
+        { t1: "測定" },
+        new Map([["h1", "procedure"], ["t1", "output"]]),
+      );
+      const rels = relsOf(doc);
+      expect(rels).toContain("calc_c1 prov:used result_t1_A");
+      expect(rels).toContain("result_t1_A prov:wasGeneratedBy activity_h1");
+    });
+
+    it("ラベルの無い表: 合成の表の Entity につながり、手順とはつながらない", () => {
+      const doc = generate([heading("h1", "測る"), measured, ztCalc()], { t1: "測定" }, new Map([["h1", "procedure"]]));
+      const rels = relsOf(doc);
+      expect(rels).toContain("calc_c1 prov:used block_t1");
+      expect(rels.some((r) => r.startsWith("block_t1 prov:wasGeneratedBy"))).toBe(false);
+    });
+
+    it("つながっても、ステップの図には計算も値も出ない", () => {
+      const doc = generate(
+        [heading("h1", "測る"), measured, ztCalc()],
+        { t1: "測定" },
+        new Map([["h1", "procedure"], ["t1", "output"]]),
+      );
+      const flow = provDocToFlowGraph(doc);
+      expect(flow.steps.map((s) => s.name)).toEqual(["測る"]);
+      expect(flow.entities.some((e) => e.id.startsWith("calcvalue_") || e.id.startsWith("calc_"))).toBe(false);
+      expect(flow.edges.some((e) => e.source.startsWith("calc") || e.target.startsWith("calc"))).toBe(false);
+    });
+  });
 });

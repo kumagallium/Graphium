@@ -176,3 +176,117 @@ export function calcProvenanceOf(blocks: any[]): CalcProvenance[] {
   }
   return out;
 }
+
+/** 計算で出た値の PROV Entity の id（書き出し・索引・MCP で同じものを指す） */
+export function calcValueId(blockId: string, name: string): string {
+  return `calcvalue_${blockId}_${encodeURIComponent(name)}`;
+}
+
+/** 計算ブロックの外への流れ（どの値が外へ出て、どこへ渡ったか） */
+export type CalcOutflow = {
+  /** 外へ出た値（計算ブロックの id → 変数名の集合・出てきた順） */
+  exported: Map<string, Set<string>>;
+  /** 表へ書き戻した値 */
+  writebacks: { calcId: string; name: string; tableBlockId: string }[];
+  /** チャートが読んだ値（title はチャートの見出し。無ければ ""） */
+  chartReads: { calcId: string; name: string; chartId: string; title: string }[];
+};
+
+/**
+ * 外へ出た値を決める: そのブロックの結果／下の計算ブロックが借りた値／
+ * 表へ書き戻した値（props.targets）／チャートが読んだ値（系列の元が計算ブロック）
+ */
+export function calcOutflowOf(blocks: any[], calcs: readonly CalcProvenance[]): CalcOutflow {
+  const all: any[] = [];
+  const walk = (list: any[]) => {
+    for (const b of list ?? []) {
+      if (b && typeof b.id === "string") all.push(b);
+      if (Array.isArray(b?.children)) walk(b.children);
+    }
+  };
+  walk(blocks);
+  const blockById = new Map(all.map((b) => [b.id as string, b]));
+  const calcById = new Map(calcs.map((c) => [c.blockId, c]));
+
+  const exported = new Map<string, Set<string>>();
+  const exportValue = (blockId: string, name: string) => {
+    let set = exported.get(blockId);
+    if (!set) exported.set(blockId, (set = new Set()));
+    set.add(name);
+  };
+  for (const c of calcs) {
+    for (const r of c.results) exportValue(c.blockId, r);
+    for (const b of c.borrowed) exportValue(b.blockId, b.name);
+  }
+
+  // 書き戻し（props.targets: 変数名 → { tableBlockId, column }）
+  const writebacks: CalcOutflow["writebacks"] = [];
+  for (const c of calcs) {
+    const raw = blockById.get(c.blockId)?.props?.targets;
+    let targets: unknown = null;
+    try { targets = raw ? JSON.parse(String(raw)) : null; } catch { targets = null; }
+    if (!targets || typeof targets !== "object" || Array.isArray(targets)) continue;
+    for (const [name, target] of Object.entries(targets as Record<string, any>)) {
+      if (!c.values.has(name) || typeof target?.tableBlockId !== "string" || !blockById.has(target.tableBlockId)) continue;
+      exportValue(c.blockId, name);
+      writebacks.push({ calcId: c.blockId, name, tableBlockId: target.tableBlockId });
+    }
+  }
+
+  // チャートが読んだ値（系列の元が計算ブロック。列は変数名で覚えている）
+  const chartReads: CalcOutflow["chartReads"] = [];
+  for (const block of all) {
+    if (block.type !== "chart") continue;
+    let config: any = null;
+    try { config = JSON.parse(String(block.props?.config ?? "")); } catch { config = null; }
+    const series: { sourceBlockId: string; columns: unknown[] }[] = [];
+    if (Array.isArray(config?.series)) {
+      for (const s of config.series) {
+        if (typeof s?.sourceBlockId === "string") series.push({ sourceBlockId: s.sourceBlockId, columns: [s.xColumn, s.yColumn] });
+      }
+    } else if (typeof block.props?.sourceBlockId === "string" && block.props.sourceBlockId) {
+      // 旧形式（チャート全体で 1 つの参照: sourceBlockId + xColumn + yColumns）
+      const ys = Array.isArray(config?.yColumns) ? config.yColumns : [];
+      series.push({ sourceBlockId: block.props.sourceBlockId, columns: [config?.xColumn, ...ys] });
+    }
+    const title = typeof config?.caption === "string" ? config.caption.trim() : "";
+    for (const s of series) {
+      const calc = calcById.get(s.sourceBlockId);
+      if (!calc) continue;
+      for (const col of s.columns) {
+        if (typeof col !== "string" || !calc.values.has(col)) continue;
+        if (chartReads.some((r) => r.calcId === calc.blockId && r.name === col && r.chartId === block.id)) continue;
+        exportValue(calc.blockId, col);
+        chartReads.push({ calcId: calc.blockId, name: col, chartId: block.id, title });
+      }
+    }
+  }
+  return { exported, writebacks, chartReads };
+}
+
+/** ノートの索引に載せる、計算で出た値 1 つ */
+export type CalcIndexValue = {
+  /** 計算ブロックの id */
+  blockId: string;
+  /** 変数名 */
+  name: string;
+  /** 行の右の注釈（表の見出し）。無ければ省く */
+  label?: string;
+  /** 来歴の Entity の id（calcValueId） */
+  entityId: string;
+};
+
+/** 索引に載せる値: 来歴で Entity になるもの（外へ出た値）と同じ */
+export function calcIndexValuesOf(blocks: any[]): CalcIndexValue[] {
+  const calcs = calcProvenanceOf(blocks);
+  if (calcs.length === 0) return [];
+  const { exported } = calcOutflowOf(blocks, calcs);
+  const out: CalcIndexValue[] = [];
+  for (const c of calcs) {
+    for (const name of exported.get(c.blockId) ?? []) {
+      const label = c.values.get(name)?.label;
+      out.push({ blockId: c.blockId, name, ...(label ? { label } : {}), entityId: calcValueId(c.blockId, name) });
+    }
+  }
+  return out;
+}
