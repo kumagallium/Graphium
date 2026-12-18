@@ -7940,6 +7940,31 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   after the body as a visible line ("(Panel state: ...)"), so the user can read
   and delete it before sending; it is never passed as a hidden instruction
   (`features/mcp-apps/panel-message.ts`).
+- Display mode. The host context declares `availableDisplayModes: ["inline", "fullscreen"]`. A panel
+  that lists `fullscreen` in its own capabilities gets an "Open larger" button on the frame.
+  `ui/request-display-mode` for `fullscreen` is accepted only while the frame has focus
+  (`document.activeElement` is the iframe). This is a focus check, not proof of a fresh gesture: a
+  panel the user clicked earlier can still ask. Pressing "Back to normal size" or Esc takes focus
+  out of the frame, so a panel cannot reopen itself right after the user closed it. The same iframe element is kept and its wrapper becomes a fixed layer
+  (`PANEL_FULLSCREEN_LAYER`, below modals and confirmation dialogs, so approvals stay on top). The
+  bar with "Back to normal size" is outside the frame, so the panel cannot remove it.
+  `ui/notifications/request-teardown` only returns a full-screen panel to inline; it never removes
+  a block or a chat entry. `pip` is not supported.
+- Download. `ui/download-file` (declared as `downloadFile`, except on in-process builds where saving
+  from the web view is not verified) never writes by itself. `features/mcp-apps/panel-download.ts`
+  keeps only embedded resources (`text` or `blob`), at most 5 files and 50 MB per request, and makes
+  the file name from the last part of the URI (path separators, control and invisible characters,
+  bidirectional controls and leading dots removed; at most 120 characters and 200 bytes). The MIME
+  type is shown only when it has the plain `type/subtype` form. While a request is waiting for the
+  user, further requests are refused, so the row cannot change under the pointer. The user sees name, type and size below the frame and the files are saved through
+  `downloadBlob` only after a press. `resource_link` items are refused, because the host would fetch
+  a URL the panel chose.
+- Host context. `platform` (`web` / `desktop` / `mobile`), `deviceCapabilities` (`touch`, `hover`)
+  and `timeZone` are sent (`features/mcp-apps/panel-host-env.ts`). `userAgent` is not.
+- Unsupported features. When a panel declares camera, microphone or geolocation, declares
+  `csp.frameDomains`, asks for `pip`, asks to save a linked file or calls sampling, one line below
+  the frame names what is not supported (`features/mcp-apps/panel-unsupported.ts`). For
+  `frameDomains` the server route sends only a flag (`frame_domains_declared`), not the domains.
 - Clipboard. Every frame drawn by `McpAppPanel` always gets `allow="clipboard-write"`,
   whether or not the resource declares `_meta.ui.permissions.clipboardWrite` (so a
   "Copy" button works without a declaration, and so does a custom block's own HTML or a

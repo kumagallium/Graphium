@@ -1,7 +1,7 @@
 {
   "name": "graphium",
   "private": true,
-  "version": "0.221.10",
+  "version": "0.221.11",
   "description": "Block-based note editor with PROV-DM provenance tracking — built on BlockNote.js",
   "type": "module",
   "license": "Apache-2.0",
@@ -180,6 +180,7 @@
       "vue@3": ">=3.5.42 <4",
       "@vue/server-renderer@3": ">=3.5.42 <4",
       "storybook>esbuild": ">=0.28.2 <0.29",
+      "vitepress>vite": ">=6.4.6 <7",
       "glob@>=11 <15": ">=14.0.6 <15"
     }
   }

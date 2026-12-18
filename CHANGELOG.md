@@ -1,5 +1,16 @@
 # Changelog
 
+## [v0.221.11](https://github.com/kumagallium/Graphium/compare/v0.221.10...v0.221.11) - 2026-12-18
+
+- [chore] Let the Rust shell compile for iPad by @kumagallium in https://github.com/kumagallium/Graphium/pull/2371
+- [feat] Run the server core inside the web view on iPad builds by @kumagallium in https://github.com/kumagallium/Graphium/pull/2374
+- [feat] Show calc blocks in the note's provenance by @kumagallium in https://github.com/kumagallium/Graphium/pull/2379
+- [feat] Show custom blocks and MCP app panels on iPad builds by @kumagallium in https://github.com/kumagallium/Graphium/pull/2375
+- [feat] Find notes by the values their calc blocks computed by @kumagallium in https://github.com/kumagallium/Graphium/pull/2380
+- [feat] Run the Python block on iPad builds from a bundled Pyodide by @kumagallium in https://github.com/kumagallium/Graphium/pull/2382
+- [feat] Find MCP servers without knowing their name by @kumagallium in https://github.com/kumagallium/Graphium/pull/2383
+- [feat] Resume unfinished knowledge intake on iPad builds by @kumagallium in https://github.com/kumagallium/Graphium/pull/2384
+
 ## [v0.221.10](https://github.com/kumagallium/Graphium/compare/v0.221.9...v0.221.10) - 2026-12-17
 
 - [docs] Manual: badges, roadmap and figures for calculation tables (v0.221.8) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2367
