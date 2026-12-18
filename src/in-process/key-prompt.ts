@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getLocale } from "../i18n";
 import type { McpServerEntry } from "../features/settings/store";
 import { refreshCredentials, TICKET_PREFIX } from "./host-tauri";
+import { confirmSendConsent } from "./send-consent";
 
 export type KeyTarget = {
   kind: string;
@@ -18,6 +19,8 @@ export type KeyTarget = {
 
 /** 入力シートを出す。文は Rust が決める（宛先を隠せないように）。やめたときは null */
 export async function promptForCredential(target: KeyTarget): Promise<string | null> {
+  // 何をどこへ送るかを先に見せて同意を取る（App Store 5.1.2(i)）。断られたら入力シートも出さない
+  if (!(await confirmSendConsent({ kind: target.kind, base: target.base }))) return null;
   const ticket = await invoke<string | null>("credential_prompt", {
     target: { ...target, base: target.base.trim() || null },
     lang: getLocale(),

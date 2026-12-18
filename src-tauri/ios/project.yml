@@ -1,8 +1,9 @@
 # iPad 版の Xcode プロジェクトのひな形（XcodeGen）。`pnpm tauri ios init` がこれから src-tauri/gen/apple を作る。
 # gen/apple は署名のチームが入るので git に置かない。変えたいことはこのひな形に書く。
 #
-# 元は Tauri CLI 2.12.4 のひな形（crates/tauri-cli/templates/mobile/ios/project.yml）。変えた点は 1 つ:
+# 元は Tauri CLI 2.12.4 のひな形（crates/tauri-cli/templates/mobile/ios/project.yml）。変えた点は 2 つ:
 #   - TARGETED_DEVICE_FAMILY: "2" — 最初の版は iPad だけで出す（iPhone は次の版）
+#   - PrivacyInfo.xcprivacy をアプリに入れる（プライバシーの申告）
 # Tauri CLI を上げたときは、元のひな形との差を見て取り込むこと。
 name: {{app.name}}
 options:
@@ -54,6 +55,9 @@ targets:
       {{~#each ios-additional-targets}}
       - path: {{prefix-path this}}{{/each}}
       - path: LaunchScreen.storyboard
+      # プライバシーの申告（App Store の必須項目）。ひな形と同じ src-tauri/ios に置き、gen/apple から指す
+      - path: ../../ios/PrivacyInfo.xcprivacy
+        buildPhase: resources
     info:
       path: {{app.name}}_iOS/Info.plist
       properties:

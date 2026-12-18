@@ -6520,8 +6520,10 @@ workflow keeps it that way. There is no iPad release yet.
 **Building for iPad.** The Xcode project (`src-tauri/gen/apple`) is not kept in
 git because building writes the signing team into it. `pnpm tauri ios init`
 creates it from `src-tauri/ios/project.yml`, which is Tauri CLI's own XcodeGen
-template with one change: `TARGETED_DEVICE_FAMILY` is `"2"`, so the first
-release runs on iPad only. `src-tauri/tauri.ios.conf.json` points at that
+template with two changes: `TARGETED_DEVICE_FAMILY` is `"2"`, so the first
+release runs on iPad only, and the app bundles `src-tauri/ios/PrivacyInfo.xcprivacy`,
+the privacy manifest (no tracking, no collected data, and the reasons for
+reading file timestamps, the time since boot and the app's own defaults). `src-tauri/tauri.ios.conf.json` points at that
 template and sets the minimum system version (iPadOS 26.0, the oldest version
 tested). iPad-only `Info.plist` keys live in `src-tauri/Info.ios.plist`: the
 export compliance flag (only HTTPS and the system's standard encryption are
@@ -6555,6 +6557,10 @@ the iOS build.
 
 The page never holds an API key:
 
+- Before the sheet, the page shows where data will go and what will be sent
+  (`src/in-process/send-consent.ts`) and goes on only if the user agrees, as
+  App Store guideline 5.1.2(i) requires for third-party AI. It links to
+  `docs/PRIVACY.md`.
 - A key is typed into a system sheet that Rust opens. Rust writes the text on
   the sheet, including the destination, so the page cannot hide where a key
   will go.
