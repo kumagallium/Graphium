@@ -6575,9 +6575,20 @@ The page never holds an API key:
   would pass through the page.
 - A remote MCP server is registered the same way, also when it needs no key.
   Servers that start a local program are not offered.
-- A model server that needs no key, such as Ollama on the local network, cannot
-  be used yet, so the iPad build does not offer local model servers. ChatGPT
-  plan and GitHub Copilot sign-in are not offered either: their routes
+- A model server that needs no key (Ollama or LM Studio on a computer on the
+  same network) is registered like a keyless MCP server. No model runs on the
+  iPad itself, so the local-model row reads "run on a computer on your
+  network" and asks for that computer's address
+  (`src/features/settings/ai-connect/lan-base.ts`; this device's own
+  addresses are refused). The system sheet shows the destination without a key
+  field, and Rust stores a keyless ticket. Keyless tickets are allowed only for
+  MCP and `openai-compatible`; Anthropic, OpenAI and Google always need a key.
+  Rust removes the ticket's `Authorization` header before sending, so the
+  server receives no header. Plain `http` stays limited to this device and the
+  local network. The first connection makes iPadOS ask for local network
+  access (`NSLocalNetworkUsageDescription`). AI settings are kept per device,
+  so a desktop's `localhost` model never appears on the iPad.
+- ChatGPT plan and GitHub Copilot sign-in are not offered: their routes
   (`models-subscriptions`) are not in the core.
 
 Public web pages, images and PDFs use a separate path: GET only, no key, and
