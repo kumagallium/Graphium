@@ -635,7 +635,7 @@ LLM は関わらず、AI の設定も要りません。画像が端末から出�
 
 <Badge type="tip" text="v0.145.0 (2026-11-18) で追加" /> macOS のデスクトップ版では、OS 標準の文字認識の読みも、探すときのためだけに別に持ちます。表示・コピー・書き出しの文字は変わりません。
 
-測定の記録は [OCR エンジンの比較](/ja/evaluations/ocr-engines) にあります。
+測定の記録は [OCR エンジンの比較](/ja/evaluations/ocr-engines) にあります。図の中のラベルを読むかどうかは [OCR は図の中のラベルを飛ばしていないか](/ja/evaluations/ocr-figure-labels) にあります。
 
 入口は 3 つあります。
 
