@@ -3536,8 +3536,7 @@ fn shared_blob_dir(root: &str, hash: &str) -> Result<PathBuf, String> {
 
 /// 指定 entry_type の全エントリ JSON 文字列を返す（list 用）。
 /// メタデータ単体ではなく `{entry, body_base64}` をそのまま返し、TS 側で必要な部分だけ使う。
-#[tauri::command]
-fn shared_list(root: String, entry_type: String) -> Result<Vec<String>, String> {
+fn shared_list_sync(root: String, entry_type: String) -> Result<Vec<String>, String> {
     let dir = shared_type_dir_ro(&root, &entry_type)?;
     let mut out = Vec::new();
     let entries = match fs::read_dir(&dir) {
@@ -3574,8 +3573,7 @@ fn shared_list(root: String, entry_type: String) -> Result<Vec<String>, String> 
     Ok(out)
 }
 
-#[tauri::command]
-fn shared_read(root: String, entry_type: String, id: String) -> Result<String, String> {
+fn shared_read_sync(root: String, entry_type: String, id: String) -> Result<String, String> {
     validate_id(&id)?;
     let dir = shared_type_dir_ro(&root, &entry_type)?;
     let path = dir.join(format!("{id}.json"));
@@ -3951,15 +3949,13 @@ fn snapshot_previous_version(
 }
 
 /// 前の版のファイル名を新しい順に返す。無ければ空
-#[tauri::command]
-fn shared_versions_list(root: String, id: String) -> Result<Vec<String>, String> {
+fn shared_versions_list_sync(root: String, id: String) -> Result<Vec<String>, String> {
     let dir = shared_versions_dir_ro(&root, &id)?;
     Ok(list_version_names(&dir))
 }
 
 /// 前の版の中身を読む。name は `<13 桁>-<16 桁 hex>.json` の形だけ受ける
-#[tauri::command]
-fn shared_version_read(root: String, id: String, name: String) -> Result<String, String> {
+fn shared_version_read_sync(root: String, id: String, name: String) -> Result<String, String> {
     if !is_valid_version_name(&name) {
         return Err(format!("無効な版の名前: {name}"));
     }
@@ -3970,8 +3966,7 @@ fn shared_version_read(root: String, id: String, name: String) -> Result<String,
 
 /// クラウド同期の競合コピー（`<id>` で始まる `.json` で、`<id>.json` そのものでないもの）の
 /// ファイル名の一覧。中身は返さない
-#[tauri::command]
-fn shared_conflict_copies(
+fn shared_conflict_copies_sync(
     root: String,
     entry_type: String,
     id: String,
@@ -3995,6 +3990,7 @@ fn shared_conflict_copies(
 const SHARED_CONFLICT_PREFIX: &str = "SHARED_CONFLICT";
 
 /// この端末の中で、版の確認と書き込みの間に別の書き込みを割り込ませないための鍵。
+/// 画面から来る書き換えは `shared_mutation` の順番待ちでも 1 つずつになる（二重の守り）。
 /// 別の端末との競合は防げない（同期フォルダにはファイルの鍵が無い）
 static SHARED_WRITE_LOCK: Mutex<()> = Mutex::new(());
 
@@ -4033,8 +4029,7 @@ fn write_shared_entry_file(path: &Path, content: &str) -> Result<(), String> {
     })
 }
 
-#[tauri::command]
-fn shared_write(
+fn shared_write_sync(
     root: String,
     entry_type: String,
     id: String,
@@ -4059,8 +4054,7 @@ fn shared_write(
 
 /// 本体ファイルを削除し、tombstone JSON を `_meta/tombstones/<id>.json` に書き込む。
 /// 完全削除はせず、tombstone を残すことで誤共有のリカバリ履歴を保つ（v1 設計）。
-#[tauri::command]
-fn shared_delete(
+fn shared_delete_sync(
     root: String,
     entry_type: String,
     id: String,
@@ -4325,9 +4319,8 @@ fn readable_remove_all(root: &str, entry_type: &str, id: &str) -> Result<(), Str
 /// 共有したノートの「読める写し」を置く・置き直す・消す。
 /// - markdown が Some: 写しを置く（prov が Some なら来歴も）。共有エントリが無ければ断る
 /// - markdown が None: この id の写しを全部消す（取り残しの掃除。エントリが無くても進む）
-#[tauri::command]
 #[allow(clippy::too_many_arguments)] // Tauri コマンドの引数は TS 側と 1 対 1 で揃える
-fn shared_readable_sync(
+fn shared_readable_sync_blocking(
     root: String,
     entry_type: String,
     id: String,
@@ -4391,8 +4384,7 @@ fn shared_readable_sync(
 }
 
 /// Blob を hash で読み出す（base64 で返す）。
-#[tauri::command]
-fn shared_blob_read(root: String, hash: String) -> Result<String, String> {
+fn shared_blob_read_sync(root: String, hash: String) -> Result<String, String> {
     use base64::Engine;
     let dir = shared_blob_dir_ro(&root, &hash)?;
     let hex_part = &hash["sha256:".len()..];
@@ -4403,8 +4395,7 @@ fn shared_blob_read(root: String, hash: String) -> Result<String, String> {
 
 /// Blob を hash 名で書き込む。content_base64 は呼び出し側で base64 化したバイト列。
 /// 既に同じ hash のファイルがあれば書き込みをスキップする（content-addressed の特性）。
-#[tauri::command]
-fn shared_blob_write(
+fn shared_blob_write_sync(
     root: String,
     hash: String,
     content_base64: String,
@@ -4432,8 +4423,7 @@ fn shared_blob_write(
     }
 }
 
-#[tauri::command]
-fn shared_blob_exists(root: String, hash: String) -> Result<bool, String> {
+fn shared_blob_exists_sync(root: String, hash: String) -> Result<bool, String> {
     let dir = shared_blob_dir_ro(&root, &hash)?;
     let hex_part = &hash["sha256:".len()..];
     Ok(dir.join(hex_part).exists())
@@ -4443,8 +4433,7 @@ fn shared_blob_exists(root: String, hash: String) -> Result<bool, String> {
 /// 引用ブロックの表示時に「エントリが無い（missing）」と「共有ストレージに
 /// 到達できない（offline）」を区別するために使う。shared_list は未作成
 /// ディレクトリを空リスト扱いにするため、この判別には使えない。
-#[tauri::command]
-fn shared_root_exists(root: String) -> bool {
+fn shared_root_exists_sync(root: String) -> bool {
     fs::metadata(&root).map(|m| m.is_dir()).unwrap_or(false)
 }
 
@@ -4539,8 +4528,7 @@ fn unc_share_root(unc: &str) -> String {
 /// root を含むネットワーク共有の接続先（macOS: `smb://…` 等 / Windows: `\\host\share`）。
 /// ローカルディスク上のフォルダや、判別できないときは None。到達できている間にしか
 /// 分からない情報なので、TS 側は成功時に呼んで控えておく。
-#[tauri::command]
-fn shared_root_remote(root: String) -> Option<String> {
+fn shared_root_remote_sync(root: String) -> Option<String> {
     let root_path = PathBuf::from(root.trim());
     #[cfg(target_os = "macos")]
     {
@@ -4617,8 +4605,7 @@ fn alternatives_by_unc(root: &Path, remote: &str) -> Vec<String> {
 }
 
 /// 共有フォルダに到達できるかと、できないときの代替パス候補。
-#[tauri::command]
-fn shared_root_diagnose(root: String, remote: Option<String>) -> SharedRootDiagnosis {
+fn shared_root_diagnose_sync(root: String, remote: Option<String>) -> SharedRootDiagnosis {
     let root_path = PathBuf::from(root.trim());
     if fs::metadata(&root_path).map(|m| m.is_dir()).unwrap_or(false) {
         return SharedRootDiagnosis {
@@ -4645,8 +4632,7 @@ fn shared_root_diagnose(root: String, remote: Option<String>) -> SharedRootDiagn
 /// macOS は `open smb://…`（Finder がキーチェーンの資格情報でマウントする）、
 /// Windows は `explorer.exe \\host\share`（切断されたドライブが繋がり直す／資格情報を聞く）。
 /// 受け付けるのはネットワーク共有の形だけ。任意の URL やパスを開く口にはしない。
-#[tauri::command]
-fn shared_root_reconnect(remote: String) -> Result<(), String> {
+fn shared_root_reconnect_sync(remote: String) -> Result<(), String> {
     let remote = remote.trim().to_string();
     let is_url = ["smb://", "afp://", "nfs://", "cifs://"]
         .iter()
@@ -4673,8 +4659,7 @@ fn shared_root_reconnect(remote: String) -> Result<(), String> {
 /// Blob を hash 指定で削除する（GC 用）。
 /// 呼び出し側で「他の active manifest が参照していない」ことを確認した hash のみを渡すこと。
 /// 存在しない blob を渡しても No-op で成功する（idempotent）。
-#[tauri::command]
-fn shared_blob_delete(root: String, hash: String) -> Result<(), String> {
+fn shared_blob_delete_sync(root: String, hash: String) -> Result<(), String> {
     // 消すだけなので入れ物は作らない（無ければ no-op）
     let dir = shared_blob_dir_ro(&root, &hash)?;
     let hex_part = &hash["sha256:".len()..];
@@ -4686,6 +4671,192 @@ fn shared_blob_delete(root: String, hash: String) -> Result<(), String> {
         fs::remove_file(&path).map_err(|e| format!("blob 削除失敗: {e}"))?;
     }
     Ok(())
+}
+
+// ── 共有フォルダのコマンド（画面から呼ぶ口）─────────────────────────────────
+//
+// 共有フォルダは NAS に置かれることが多く、混んでいると小さなファイル 1 個の読み取りに
+// 秒単位で待つ。`async` でないコマンドは主スレッドで動くので、待っている間はウィンドウの
+// 操作もほかのコマンドの応答も止まる（起動時の一覧読みで 1 分ほど固まった実測がある）。
+// 共有フォルダに触るコマンドはすべて専用スレッドへ逃がし、本体は上の `*_sync` に置く。
+// 新しく足すときも同じ形にすること。
+//
+// 主スレッドで動いていた間は、コマンドどうしが 1 つずつ、届いた順に動いていた。別スレッドでは
+// 並ぶので、書き換えるコマンド（書き込み・削除・読める写し・blob の書き込みと削除）は
+// `shared_mutation` を通し、1 つずつ・待ち始めた順に動かす。読むだけのコマンドは並んでよい
+// （本体は一時ファイルから rename で置くので、途中の中身は読まれない）。
+// 大きな blob を遅い NAS に書いている間は、ほかの書き換えも待つ（主スレッドの頃と同じ。画面は止まらない）。
+// `*_sync` の本体を画面以外から呼ぶときも、書き換えるものは `shared_mutation` を通すこと。
+
+/// 共有フォルダの処理を専用スレッドで動かす。スレッドが落ちたときは None
+async fn shared_off_main<T, F>(work: F) -> Option<T>
+where
+    T: Send + 'static,
+    F: FnOnce() -> T + Send + 'static,
+{
+    tauri::async_runtime::spawn_blocking(work).await.ok()
+}
+
+/// `shared_off_main` の Result 版。スレッドが落ちたときはエラーにする
+async fn shared_off_main_result<T, F>(work: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce() -> Result<T, String> + Send + 'static,
+{
+    shared_off_main(work)
+        .await
+        .unwrap_or_else(|| Err("共有フォルダの処理が途中で止まりました".to_string()))
+}
+
+/// 共有フォルダを書き換えるコマンドの順番待ち。tokio の Mutex は待ち始めた順に渡す
+static SHARED_MUTATION_QUEUE: tauri::async_runtime::Mutex<()> =
+    tauri::async_runtime::Mutex::const_new(());
+
+/// 共有フォルダを書き換える処理を、1 つずつ・待ち始めた順に、専用スレッドで動かす
+async fn shared_mutation<T, F>(work: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce() -> Result<T, String> + Send + 'static,
+{
+    let _turn = SHARED_MUTATION_QUEUE.lock().await;
+    shared_off_main_result(work).await
+}
+
+#[tauri::command]
+async fn shared_list(root: String, entry_type: String) -> Result<Vec<String>, String> {
+    shared_off_main_result(move || shared_list_sync(root, entry_type)).await
+}
+
+#[tauri::command]
+async fn shared_read(root: String, entry_type: String, id: String) -> Result<String, String> {
+    shared_off_main_result(move || shared_read_sync(root, entry_type, id)).await
+}
+
+#[tauri::command]
+async fn shared_versions_list(root: String, id: String) -> Result<Vec<String>, String> {
+    shared_off_main_result(move || shared_versions_list_sync(root, id)).await
+}
+
+#[tauri::command]
+async fn shared_version_read(root: String, id: String, name: String) -> Result<String, String> {
+    shared_off_main_result(move || shared_version_read_sync(root, id, name)).await
+}
+
+#[tauri::command]
+async fn shared_conflict_copies(
+    root: String,
+    entry_type: String,
+    id: String,
+) -> Result<Vec<String>, String> {
+    shared_off_main_result(move || shared_conflict_copies_sync(root, entry_type, id)).await
+}
+
+#[tauri::command]
+async fn shared_write(
+    root: String,
+    entry_type: String,
+    id: String,
+    content: String,
+    author_email: Option<String>,
+    expected_hash: Option<String>,
+) -> Result<(), String> {
+    shared_mutation(move || {
+        shared_write_sync(root, entry_type, id, content, author_email, expected_hash)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn shared_delete(
+    root: String,
+    entry_type: String,
+    id: String,
+    tombstone_content: String,
+    author_email: Option<String>,
+) -> Result<(), String> {
+    shared_mutation(move || shared_delete_sync(root, entry_type, id, tombstone_content, author_email)).await
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)] // Tauri コマンドの引数は TS 側と 1 対 1 で揃える
+async fn shared_readable_sync(
+    root: String,
+    entry_type: String,
+    id: String,
+    title: String,
+    markdown: Option<String>,
+    prov: Option<String>,
+    author_email: Option<String>,
+    entry_hash: Option<String>,
+) -> Result<(), String> {
+    shared_mutation(move || {
+        shared_readable_sync_blocking(
+            root,
+            entry_type,
+            id,
+            title,
+            markdown,
+            prov,
+            author_email,
+            entry_hash,
+        )
+    })
+    .await
+}
+
+#[tauri::command]
+async fn shared_blob_read(root: String, hash: String) -> Result<String, String> {
+    shared_off_main_result(move || shared_blob_read_sync(root, hash)).await
+}
+
+#[tauri::command]
+async fn shared_blob_write(
+    root: String,
+    hash: String,
+    content_base64: String,
+) -> Result<(), String> {
+    shared_mutation(move || shared_blob_write_sync(root, hash, content_base64)).await
+}
+
+#[tauri::command]
+async fn shared_blob_exists(root: String, hash: String) -> Result<bool, String> {
+    shared_off_main_result(move || shared_blob_exists_sync(root, hash)).await
+}
+
+#[tauri::command]
+async fn shared_blob_delete(root: String, hash: String) -> Result<(), String> {
+    shared_mutation(move || shared_blob_delete_sync(root, hash)).await
+}
+
+/// スレッドが落ちたときは「見えない」として返す（到達できないときと同じ扱い）
+#[tauri::command]
+async fn shared_root_exists(root: String) -> bool {
+    shared_off_main(move || shared_root_exists_sync(root))
+        .await
+        .unwrap_or(false)
+}
+
+#[tauri::command]
+async fn shared_root_remote(root: String) -> Option<String> {
+    shared_off_main(move || shared_root_remote_sync(root))
+        .await
+        .flatten()
+}
+
+/// スレッドが落ちたときは「到達できない・候補なし」として返す
+#[tauri::command]
+async fn shared_root_diagnose(root: String, remote: Option<String>) -> SharedRootDiagnosis {
+    shared_off_main(move || shared_root_diagnose_sync(root, remote))
+        .await
+        .unwrap_or(SharedRootDiagnosis {
+            reachable: false,
+            alternatives: Vec::new(),
+        })
+}
+
+#[tauri::command]
+async fn shared_root_reconnect(remote: String) -> Result<(), String> {
+    shared_off_main_result(move || shared_root_reconnect_sync(remote)).await
 }
 
 /// WebView の内容をネイティブの印刷パネルに送る。
@@ -7572,12 +7743,12 @@ server.listen(0, "127.0.0.1", () => {
         // 読むだけの経路は共有フォルダに何も作らない（書けないメンバーでも開ける）
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path().to_string_lossy().to_string();
-        let out = shared_list(root.clone(), "knowledge".into()).unwrap();
+        let out = shared_list_sync(root.clone(), "knowledge".into()).unwrap();
         assert!(out.is_empty());
         assert!(!tmp.path().join("knowledge").exists());
         // blob の存在確認も同じ
         let hash = format!("sha256:{}", "ab".repeat(32));
-        assert!(!shared_blob_exists(root, hash).unwrap());
+        assert!(!shared_blob_exists_sync(root, hash).unwrap());
         assert!(!tmp.path().join("ab").exists());
     }
 
@@ -7596,7 +7767,7 @@ server.listen(0, "127.0.0.1", () => {
         fs::write(dir.join(format!("{shadow}.json")), format!(r#"{{"entry":{{"id":"{other}"}}}}"#)).unwrap();
         // 壊れた JSON
         fs::write(dir.join("0192a000-0000-7000-8000-000000000004.json"), "not json").unwrap();
-        let out = shared_list(root, "knowledge".into()).unwrap();
+        let out = shared_list_sync(root, "knowledge".into()).unwrap();
         assert_eq!(out.len(), 1);
         assert!(out[0].contains(real));
     }
@@ -7652,17 +7823,17 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
             vec![volumes.join("Kumagai-1").join("graphium_commons").to_string_lossy().to_string()]
         );
         // 到達できるときは候補を出さない
-        let d = shared_root_diagnose(volumes.to_string_lossy().to_string(), None);
+        let d = shared_root_diagnose_sync(volumes.to_string_lossy().to_string(), None);
         assert!(d.reachable && d.alternatives.is_empty());
     }
 
     #[test]
     fn reconnect_rejects_anything_but_network_share_addresses() {
         // 任意の URL / パスを開く口にしない
-        assert!(shared_root_reconnect("https://example.com".into()).is_err());
-        assert!(shared_root_reconnect("/Users/k".into()).is_err());
-        assert!(shared_root_reconnect("".into()).is_err());
-        assert!(shared_root_reconnect("\\\\nas/share".into()).is_err());
+        assert!(shared_root_reconnect_sync("https://example.com".into()).is_err());
+        assert!(shared_root_reconnect_sync("/Users/k".into()).is_err());
+        assert!(shared_root_reconnect_sync("".into()).is_err());
+        assert!(shared_root_reconnect_sync("\\\\nas/share".into()).is_err());
     }
 
     #[test]
@@ -7670,10 +7841,10 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
         // NAS 未マウント・パス違いは「空」ではなく到達不能として返す
         let tmp = tempfile::tempdir().unwrap();
         let missing = tmp.path().join("not-mounted").to_string_lossy().to_string();
-        let err = shared_list(missing.clone(), "notes".into()).unwrap_err();
+        let err = shared_list_sync(missing.clone(), "notes".into()).unwrap_err();
         assert!(err.contains("接続できません"), "{err}");
         let hash = format!("sha256:{}", "ab".repeat(32));
-        let err = shared_blob_exists(missing, hash).unwrap_err();
+        let err = shared_blob_exists_sync(missing, hash).unwrap_err();
         assert!(err.contains("接続できません"), "{err}");
     }
 
@@ -7691,9 +7862,9 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
             fs::set_permissions(tmp.path(), fs::Permissions::from_mode(0o755)).unwrap();
             return;
         }
-        assert!(shared_list(root.clone(), "notes".into()).unwrap().is_empty());
-        assert!(shared_list(root.clone(), "templates".into()).unwrap().is_empty());
-        let err = shared_write(
+        assert!(shared_list_sync(root.clone(), "notes".into()).unwrap().is_empty());
+        assert!(shared_list_sync(root.clone(), "templates".into()).unwrap().is_empty());
+        let err = shared_write_sync(
             root.clone(),
             "templates".into(),
             "0190e8c0-0000-7000-8000-000000000000".into(),
@@ -8497,13 +8668,13 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
         fs::create_dir_all(&hh).unwrap();
         let target = tmp.path().join("LaunchAgents-x");
         std::os::unix::fs::symlink(&target, hh.join(&hex)).unwrap();
-        let r = shared_blob_write(root.to_str().unwrap().to_string(), hash.clone(), "QQ==".into());
+        let r = shared_blob_write_sync(root.to_str().unwrap().to_string(), hash.clone(), "QQ==".into());
         assert!(r.is_err());
         assert!(!target.exists(), "リンク先に書かれてはいけない");
         // リンクでない通常の書き込みと dedup はこれまでどおり
         let hash2 = format!("sha256:cd{}", "0".repeat(62));
-        shared_blob_write(root.to_str().unwrap().to_string(), hash2.clone(), "QQ==".into()).unwrap();
-        shared_blob_write(root.to_str().unwrap().to_string(), hash2, "QQ==".into()).unwrap();
+        shared_blob_write_sync(root.to_str().unwrap().to_string(), hash2.clone(), "QQ==".into()).unwrap();
+        shared_blob_write_sync(root.to_str().unwrap().to_string(), hash2, "QQ==".into()).unwrap();
     }
 
     #[cfg(unix)]
@@ -8517,7 +8688,7 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
         fs::write(&victim, b"keep").unwrap();
         // 本体がリンク
         std::os::unix::fs::symlink(&victim, root.join("notes").join(format!("{id}.json"))).unwrap();
-        let r = shared_delete(root.to_str().unwrap().into(), "notes".into(), id.into(), "{}".into(), None);
+        let r = shared_delete_sync(root.to_str().unwrap().into(), "notes".into(), id.into(), "{}".into(), None);
         assert!(r.is_err());
         assert!(victim.exists());
         // _meta が外へのリンク: リンク先にフォルダを作らない
@@ -8526,7 +8697,7 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
         let root2 = tmp.path().join("shared2");
         fs::create_dir_all(&root2).unwrap();
         std::os::unix::fs::symlink(&outside, root2.join("_meta")).unwrap();
-        let r = shared_delete(root2.to_str().unwrap().into(), "notes".into(), id.into(), "{}".into(), None);
+        let r = shared_delete_sync(root2.to_str().unwrap().into(), "notes".into(), id.into(), "{}".into(), None);
         assert!(r.is_err());
         assert!(fs::read_dir(&outside).unwrap().next().is_none());
         // blob: hh フォルダが外へのリンク
@@ -8537,14 +8708,14 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
         fs::create_dir_all(&ext).unwrap();
         fs::write(ext.join(&hex), b"keep").unwrap();
         std::os::unix::fs::symlink(&ext, broot.join("ab")).unwrap();
-        let r = shared_blob_delete(broot.to_str().unwrap().into(), format!("sha256:{hex}"));
+        let r = shared_blob_delete_sync(broot.to_str().unwrap().into(), format!("sha256:{hex}"));
         assert!(r.is_err());
         assert!(ext.join(&hex).exists());
         // blob: ファイル自体がリンク
         let broot2 = tmp.path().join("_blobs2");
         fs::create_dir_all(broot2.join("ab")).unwrap();
         std::os::unix::fs::symlink(&victim, broot2.join("ab").join(&hex)).unwrap();
-        let r = shared_blob_delete(broot2.to_str().unwrap().into(), format!("sha256:{hex}"));
+        let r = shared_blob_delete_sync(broot2.to_str().unwrap().into(), format!("sha256:{hex}"));
         assert!(r.is_err());
         assert!(victim.exists());
     }
@@ -8562,7 +8733,7 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
         let id = "0190f3a2-7b1c-7e4d-9a55-3c2f1b8d6e70";
         let author = Some("a@example.com".to_string());
         let write = |content: String, expected: Option<&str>| {
-            shared_write(root_s.clone(), "notes".into(), id.into(), content, author.clone(), expected.map(str::to_string))
+            shared_write_sync(root_s.clone(), "notes".into(), id.into(), content, author.clone(), expected.map(str::to_string))
         };
         write(shared_entry_json("sha256:one"), None).unwrap();
         write(shared_entry_json("sha256:two"), Some("sha256:one")).unwrap();
@@ -8581,7 +8752,7 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path().join("shared");
         fs::create_dir_all(&root).unwrap();
-        let err = shared_write(
+        let err = shared_write_sync(
             root.to_str().unwrap().into(),
             "notes".into(),
             "0190f3a2-7b1c-7e4d-9a55-3c2f1b8d6e70".into(),
@@ -8603,7 +8774,7 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
         let outside = tmp.path().join("outside.json");
         fs::write(&outside, shared_entry_json("sha256:one")).unwrap();
         fs::hard_link(&outside, root.join("notes").join(format!("{id}.json"))).unwrap();
-        shared_write(
+        shared_write_sync(
             root.to_str().unwrap().into(),
             "notes".into(),
             id.into(),
@@ -8624,7 +8795,7 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
         let id = "0190f3a2-7b1c-7e4d-9a55-3c2f1b8d6e70";
         let target = tmp.path().join("victim.json");
         std::os::unix::fs::symlink(&target, root.join("notes").join(format!("{id}.json"))).unwrap();
-        let r = shared_write(root.to_str().unwrap().into(), "notes".into(), id.into(), "{}".into(), None, None);
+        let r = shared_write_sync(root.to_str().unwrap().into(), "notes".into(), id.into(), "{}".into(), None, None);
         assert!(r.is_err());
         assert!(!target.exists());
         // notes フォルダ自体が外へのリンクに差し替えられた場合
@@ -8633,13 +8804,13 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
         let root2 = tmp.path().join("shared2");
         fs::create_dir_all(&root2).unwrap();
         std::os::unix::fs::symlink(&outside, root2.join("notes")).unwrap();
-        let r = shared_write(root2.to_str().unwrap().into(), "notes".into(), id.into(), "{}".into(), None, None);
+        let r = shared_write_sync(root2.to_str().unwrap().into(), "notes".into(), id.into(), "{}".into(), None, None);
         assert!(r.is_err());
         assert!(fs::read_dir(&outside).unwrap().next().is_none());
         // 通常の共有は書ける
         let root3 = tmp.path().join("shared3");
         fs::create_dir_all(&root3).unwrap();
-        shared_write(root3.to_str().unwrap().into(), "notes".into(), id.into(), "{}".into(), None, None).unwrap();
+        shared_write_sync(root3.to_str().unwrap().into(), "notes".into(), id.into(), "{}".into(), None, None).unwrap();
     }
 
     // ── 他の人の更新を受け付けるノート・前の版 ──
@@ -8680,7 +8851,7 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
     }
 
     fn au_write(root: &str, content: String, caller: &str, expected: Option<&str>) -> Result<(), String> {
-        shared_write(
+        shared_write_sync(
             root.into(),
             "notes".into(),
             AU_ID.into(),
@@ -8758,7 +8929,7 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
         let root = tmp.path().join("shared");
         fs::create_dir_all(root.join("knowledge")).unwrap();
         fs::write(root.join("knowledge").join(format!("{AU_ID}.json")), au_json(H1, Some(true), "a@x", "")).unwrap();
-        let r = shared_write(
+        let r = shared_write_sync(
             root.to_str().unwrap().into(),
             "knowledge".into(),
             AU_ID.into(),
@@ -8796,14 +8967,14 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
         let r = au_write(&root, au_contrib("sha256:3333"), "b@x", Some(H2));
         assert!(r.unwrap_err().starts_with("Read-only"));
         // 作者を名乗らない caller（None）は断る
-        let r = shared_write(root.clone(), "notes".into(), AU_ID.into(), au_json("sha256:4", Some(true), "a@x", ""), None, Some(H2.into()));
+        let r = shared_write_sync(root.clone(), "notes".into(), AU_ID.into(), au_json("sha256:4", Some(true), "a@x", ""), None, Some(H2.into()));
         assert!(r.is_err());
     }
 
     #[test]
     fn shared_delete_stays_author_only_even_when_accepting() {
         let (_t, root) = au_setup(&au_json(H1, Some(true), "a@x", ""));
-        let r = shared_delete(root.clone(), "notes".into(), AU_ID.into(), "{}".into(), Some("b@x".into()));
+        let r = shared_delete_sync(root.clone(), "notes".into(), AU_ID.into(), "{}".into(), Some("b@x".into()));
         assert!(r.unwrap_err().starts_with("Read-only"));
         assert!(Path::new(&root).join("notes").join(format!("{AU_ID}.json")).exists());
     }
@@ -8813,11 +8984,11 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
         let (_t, root) = au_setup(&au_json(H1, Some(true), "a@x", ""));
         au_write(&root, au_json(H2, Some(true), "a@x", ""), "a@x", Some(H1)).unwrap();
         // 同じ id の本体が無い別の種別を、誰でも（作者確認が素通りする）消そうとしても版は残る
-        shared_delete(root.clone(), "templates".into(), AU_ID.into(), "{}".into(), Some("evil@x".into())).unwrap();
-        assert_eq!(shared_versions_list(root.clone(), AU_ID.into()).unwrap().len(), 1);
+        shared_delete_sync(root.clone(), "templates".into(), AU_ID.into(), "{}".into(), Some("evil@x".into())).unwrap();
+        assert_eq!(shared_versions_list_sync(root.clone(), AU_ID.into()).unwrap().len(), 1);
         // 本体のあるノートを作者が消したときだけ消える
-        shared_delete(root.clone(), "notes".into(), AU_ID.into(), "{}".into(), Some("a@x".into())).unwrap();
-        assert!(shared_versions_list(root, AU_ID.into()).unwrap().is_empty());
+        shared_delete_sync(root.clone(), "notes".into(), AU_ID.into(), "{}".into(), Some("a@x".into())).unwrap();
+        assert!(shared_versions_list_sync(root, AU_ID.into()).unwrap().is_empty());
     }
 
     #[test]
@@ -8828,7 +8999,7 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
             au_write(&root, au_json(&format!("sha256:{i:016x}aaaa"), Some(true), "a@x", ""), "a@x", Some(&prev)).unwrap();
             std::thread::sleep(Duration::from_millis(3));
         }
-        let names = shared_versions_list(root.clone(), AU_ID.into()).unwrap();
+        let names = shared_versions_list_sync(root.clone(), AU_ID.into()).unwrap();
         assert_eq!(names.len(), 5);
         let mut sorted = names.clone();
         sorted.sort_by(|a, b| b.cmp(a));
@@ -8836,7 +9007,7 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
         // 一番新しいのは 1 つ前の版（hash 7）、残っているのは hash 3..7
         assert!(names[0].ends_with("-0000000000000007.json"), "{names:?}");
         assert!(names[4].ends_with("-0000000000000003.json"), "{names:?}");
-        let body = shared_version_read(root.clone(), AU_ID.into(), names[0].clone()).unwrap();
+        let body = shared_version_read_sync(root.clone(), AU_ID.into(), names[0].clone()).unwrap();
         assert!(body.contains("0000000000000007aaaa"));
         // 一時ファイルを残さない
         let all = fs::read_dir(Path::new(&root).join("_meta/versions").join(AU_ID)).unwrap().count();
@@ -8856,7 +9027,7 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
         let near = format!("{:013}-{:016x}.json", now + 60 * 60 * 1000, 99);
         fs::write(dir.join(&near), "{}").unwrap();
         au_write(&root, au_json(H2, Some(true), "a@x", ""), "a@x", Some(H1)).unwrap();
-        let names = shared_versions_list(root.clone(), AU_ID.into()).unwrap();
+        let names = shared_versions_list_sync(root.clone(), AU_ID.into()).unwrap();
         assert!(!names.iter().any(|n| n.starts_with("9999999999999")), "{names:?}");
         assert!(names.contains(&near), "24 時間以内は数える");
         assert!(names.iter().any(|n| n.ends_with("-1111111111111111.json")), "今控えた版が残る: {names:?}");
@@ -8868,7 +9039,7 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
             fs::write(dir.join(format!("{:013}-{:016x}.json", now + 3_600_000 + i, 200 + i)), "{}").unwrap();
         }
         au_write(&root, au_json(H2, Some(true), "a@x", ""), "a@x", Some(H1)).unwrap();
-        let names = shared_versions_list(root, AU_ID.into()).unwrap();
+        let names = shared_versions_list_sync(root, AU_ID.into()).unwrap();
         assert_eq!(names.len(), 5);
         assert!(names.iter().any(|n| n.ends_with("-1111111111111111.json")), "{names:?}");
     }
@@ -8879,13 +9050,13 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
         // 本体の書き込みが失敗し続ける状況: 控えは通るが本体は新しい内容にならない、を
         // 同じ hash の既存の版があることで再現する
         au_write(&root, au_json(H2, Some(true), "a@x", ""), "a@x", Some(H1)).unwrap();
-        let first = shared_versions_list(root.clone(), AU_ID.into()).unwrap();
+        let first = shared_versions_list_sync(root.clone(), AU_ID.into()).unwrap();
         assert_eq!(first.len(), 1);
         // 本体を H1 に戻して、同じ H1 の控えをもう一度試みる（同じ hash の版は増やさない）
         fs::write(Path::new(&root).join("notes").join(format!("{AU_ID}.json")), au_json(H1, Some(true), "a@x", "")).unwrap();
         std::thread::sleep(Duration::from_millis(3));
         au_write(&root, au_json(H2, Some(true), "a@x", ""), "a@x", Some(H1)).unwrap();
-        assert_eq!(shared_versions_list(root, AU_ID.into()).unwrap(), first);
+        assert_eq!(shared_versions_list_sync(root, AU_ID.into()).unwrap(), first);
     }
 
     #[test]
@@ -8894,11 +9065,11 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
         let (_t, root) = au_setup(&au_json(H1, Some(true), "a@x", ""));
         let same_body = au_json(H2, Some(false), "a@x", "").replace(&format!(r#""body_base64":"{H2}""#), &format!(r#""body_base64":"{H1}""#));
         au_write(&root, same_body, "a@x", Some(H1)).unwrap();
-        assert!(shared_versions_list(root.clone(), AU_ID.into()).unwrap().is_empty());
+        assert!(shared_versions_list_sync(root.clone(), AU_ID.into()).unwrap().is_empty());
         // 本文が変わる書き込みは今までどおり控える
         let (_t, root2) = au_setup(&au_json(H1, Some(true), "a@x", ""));
         au_write(&root2, au_json(H2, Some(true), "a@x", ""), "a@x", Some(H1)).unwrap();
-        assert_eq!(shared_versions_list(root2, AU_ID.into()).unwrap().len(), 1);
+        assert_eq!(shared_versions_list_sync(root2, AU_ID.into()).unwrap().len(), 1);
     }
 
     #[test]
@@ -8906,14 +9077,14 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
         let (_t, root) = au_setup(&au_json(H1, None, "a@x", ""));
         au_write(&root, au_json(H2, None, "a@x", ""), "a@x", Some(H1)).unwrap();
         assert!(!Path::new(&root).join("_meta/versions").exists());
-        assert!(shared_versions_list(root, AU_ID.into()).unwrap().is_empty());
+        assert!(shared_versions_list_sync(root, AU_ID.into()).unwrap().is_empty());
     }
 
     #[test]
     fn version_read_accepts_only_well_formed_names() {
         let (_t, root) = au_setup(&au_json(H1, Some(true), "a@x", ""));
         au_write(&root, au_json(H2, Some(true), "a@x", ""), "a@x", Some(H1)).unwrap();
-        let ok = shared_versions_list(root.clone(), AU_ID.into()).unwrap().remove(0);
+        let ok = shared_versions_list_sync(root.clone(), AU_ID.into()).unwrap().remove(0);
         assert!(is_valid_version_name(&ok));
         for bad in [
             "../notes/0190f3a2-7b1c-7e4d-9a55-3c2f1b8d6e70.json",
@@ -8925,9 +9096,9 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
             "1234567890123-abcdef0123456789.json\n",
             "",
         ] {
-            assert!(shared_version_read(root.clone(), AU_ID.into(), bad.into()).is_err(), "{bad:?}");
+            assert!(shared_version_read_sync(root.clone(), AU_ID.into(), bad.into()).is_err(), "{bad:?}");
         }
-        assert!(shared_version_read(root.clone(), "not-an-id".into(), ok).is_err());
+        assert!(shared_version_read_sync(root.clone(), "not-an-id".into(), ok).is_err());
     }
 
     #[cfg(unix)]
@@ -8949,7 +9120,7 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
             assert!(r.is_err(), "{parts:?}: 前の版を控えられないので上書きもしない");
             assert!(fs::read_dir(&outside).unwrap().next().is_none(), "{parts:?}: リンク先に書かない");
             assert_eq!(au_body(&root), au_json(H1, Some(true), "a@x", ""));
-            assert!(shared_versions_list(root.clone(), AU_ID.into()).is_err());
+            assert!(shared_versions_list_sync(root.clone(), AU_ID.into()).is_err());
         }
     }
 
@@ -8984,7 +9155,7 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
         let name = "1700000000000-aaaaaaaaaaaaaaaa.json";
         let c = std::ffi::CString::new(vdir.join(name).as_os_str().as_bytes()).unwrap();
         assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o600) }, 0);
-        assert!(shared_version_read(root, AU_ID.into(), name.into()).is_err());
+        assert!(shared_version_read_sync(root, AU_ID.into(), name.into()).is_err());
     }
 
     #[test]
@@ -9004,10 +9175,10 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
     fn unsharing_removes_the_previous_versions() {
         let (_t, root) = au_setup(&au_json(H1, Some(true), "a@x", ""));
         au_write(&root, au_json(H2, Some(true), "a@x", ""), "a@x", Some(H1)).unwrap();
-        assert_eq!(shared_versions_list(root.clone(), AU_ID.into()).unwrap().len(), 1);
-        shared_delete(root.clone(), "notes".into(), AU_ID.into(), "{}".into(), Some("a@x".into())).unwrap();
+        assert_eq!(shared_versions_list_sync(root.clone(), AU_ID.into()).unwrap().len(), 1);
+        shared_delete_sync(root.clone(), "notes".into(), AU_ID.into(), "{}".into(), Some("a@x".into())).unwrap();
         assert!(!Path::new(&root).join("_meta/versions").join(AU_ID).exists());
-        assert!(shared_versions_list(root, AU_ID.into()).unwrap().is_empty());
+        assert!(shared_versions_list_sync(root, AU_ID.into()).unwrap().is_empty());
     }
 
     #[test]
@@ -9023,16 +9194,16 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
         ] {
             fs::write(dir.join(n), "{}").unwrap();
         }
-        let got = shared_conflict_copies(root.clone(), "notes".into(), AU_ID.into()).unwrap();
+        let got = shared_conflict_copies_sync(root.clone(), "notes".into(), AU_ID.into()).unwrap();
         assert_eq!(got, vec![format!("{AU_ID} (conflicted copy).json"), format!("{AU_ID}-2.json")]);
-        assert!(shared_conflict_copies(root.clone(), "notes".into(), "bad".into()).is_err());
-        assert!(shared_conflict_copies(root, "nope".into(), AU_ID.into()).is_err());
+        assert!(shared_conflict_copies_sync(root.clone(), "notes".into(), "bad".into()).is_err());
+        assert!(shared_conflict_copies_sync(root, "nope".into(), AU_ID.into()).is_err());
     }
 
     #[test]
     fn readable_sync_for_contributors_needs_hash_and_updated_by() {
         let sync = |root: &str, who: &str, hash: Option<&str>| {
-            shared_readable_sync(
+            shared_readable_sync_blocking(
                 root.into(), "notes".into(), AU_ID.into(), "t".into(), Some("# t".into()), None,
                 Some(who.into()), hash.map(str::to_string),
             )
@@ -9076,7 +9247,7 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
     }
 
     fn rc_sync(root: &str, id: &str, title: &str, md: Option<&str>, prov: Option<&str>, email: &str) -> Result<(), String> {
-        shared_readable_sync(
+        shared_readable_sync_blocking(
             root.into(),
             "notes".into(),
             id.into(),
@@ -9168,6 +9339,42 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
         assert_eq!(rc_names(&root).len(), 1);
     }
 
+    /// 共有フォルダの処理は呼び出したスレッド（画面からなら主スレッド）で動かさない。
+    /// NAS が遅いと、そのスレッドが読み終わるまで固まるため
+    #[test]
+    fn shared_off_main_runs_on_another_thread() {
+        let caller = std::thread::current().id();
+        let worker = tauri::async_runtime::block_on(shared_off_main(|| std::thread::current().id()));
+        assert!(worker.is_some_and(|id| id != caller));
+    }
+
+    /// 書き換えは 1 つずつ・待ち始めた順に動く（主スレッドで動いていた頃と同じ順番を保つ）
+    #[test]
+    fn shared_mutation_runs_one_at_a_time_in_order() {
+        let log: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+        tauri::async_runtime::block_on(async {
+            let mut pending = Vec::new();
+            for i in 0..4 {
+                let log = log.clone();
+                // 先のものほど長くかかるようにして、並んで動けば順番が崩れる形にする
+                let wait = std::time::Duration::from_millis(40 - i * 10);
+                pending.push(shared_mutation(move || {
+                    log.lock().unwrap().push(format!("start {i}"));
+                    std::thread::sleep(wait);
+                    log.lock().unwrap().push(format!("end {i}"));
+                    Ok(())
+                }));
+            }
+            // 同じタスクの中で順に待ち始める（join_all は渡した順に poll する）
+            let results: Vec<Result<(), String>> = futures_util::future::join_all(pending).await;
+            assert!(results.iter().all(|r| r.is_ok()));
+        });
+        let expected: Vec<String> = (0..4)
+            .flat_map(|i| [format!("start {i}"), format!("end {i}")])
+            .collect();
+        assert_eq!(*log.lock().unwrap(), expected);
+    }
+
     #[test]
     fn shared_readable_sync_does_not_touch_other_id12() {
         let tmp = tempfile::tempdir().unwrap();
@@ -9213,7 +9420,7 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
         let root = rc_setup(tmp.path(), &[RC_ID, RC_ID_OTHER]);
         rc_sync(&root, RC_ID, "題", Some(&rc_md(RC_ID)), Some("{}"), "a@x").unwrap();
         rc_sync(&root, RC_ID_OTHER, "別", Some(&rc_md(RC_ID_OTHER)), None, "a@x").unwrap();
-        shared_delete(root.clone(), "notes".into(), RC_ID.into(), "{}".into(), Some("a@x".into())).unwrap();
+        shared_delete_sync(root.clone(), "notes".into(), RC_ID.into(), "{}".into(), Some("a@x".into())).unwrap();
         assert_eq!(rc_names(&root), vec!["別_aaaaaaaaaaaa.md".to_string()]);
     }
 
@@ -9450,7 +9657,7 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
         let link = tmp.path().join("link");
         std::os::unix::fs::symlink(&real, &link).unwrap();
         let root = link.to_str().unwrap().to_string();
-        shared_write(root.clone(), "notes".into(), "00000000-0000-7000-8000-000000000001".into(), "{}".into(), None, None).unwrap();
+        shared_write_sync(root.clone(), "notes".into(), "00000000-0000-7000-8000-000000000001".into(), "{}".into(), None, None).unwrap();
         assert!(real.join("notes").join("00000000-0000-7000-8000-000000000001.json").exists());
         let items = inbox_list(root.clone()).unwrap();
         assert_eq!(items.len(), 1);
