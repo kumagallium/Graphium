@@ -288,12 +288,25 @@ impl OcrEngine {
         //    rapidocr と同じく検出に使った画像（縮小・パディング後）から切る比較用。
         //    切り出しはバッチごとに作る（全部を同時に持たない）
         check_deadline(opt.deadline)?;
-        let recs = if opt.crop_from_det_image {
-            self.recognize_crops(det_img, &boxes_det, opt.deadline)?
+        let orig_quads: Vec<[[f32; 2]; 4]>;
+        let (src, crop_quads): (&RgbImage, &[[[f32; 2]; 4]]) = if opt.crop_from_det_image {
+            (det_img, &boxes_det)
         } else {
-            let orig_quads: Vec<[[f32; 2]; 4]> = quads.iter().map(|(q, _)| *q).collect();
-            self.recognize_crops(&orig, &orig_quads, opt.deadline)?
+            orig_quads = quads.iter().map(|(q, _)| *q).collect();
+            (&orig, &orig_quads)
         };
+        let mut recs = self.recognize_crops(src, crop_quads, opt.deadline, false)?;
+
+        // 7. 縦長の切り抜きは、180° 回したものも読んで確からしさの高いほうを採る。
+        //    縦長は反時計回りに回して読む（日本語の縦書きはこれで正しい向き）が、グラフの縦軸の名前の
+        //    ように下から上へ書いた文字は逆さまになる。向きを判定するモデルは持たないので、両方読む。
+        //    実験: experiments/2026-12-19-ocr-figure-labels（縦書き・手書きの出力は変わらなかった）
+        let tall: Vec<usize> = (0..crop_quads.len()).filter(|&i| is_rotated_crop(&crop_quads[i])).collect();
+        if !tall.is_empty() {
+            let tall_quads: Vec<[[f32; 2]; 4]> = tall.iter().map(|&i| crop_quads[i]).collect();
+            let flipped = self.recognize_crops(src, &tall_quads, opt.deadline, true)?;
+            keep_more_confident(&mut recs, &tall, flipped);
+        }
 
         let mut out = Vec::new();
         for ((quad, _), (text, score)) in quads.into_iter().zip(recs) {
@@ -343,11 +356,13 @@ impl OcrEngine {
 
     // ---- 認識 ----
 
+    /// flip180 なら、切り出し（縦長は回したあと）をさらに 180° 回して読む
     fn recognize_crops(
         &self,
         src: &RgbImage,
         quads: &[[[f32; 2]; 4]],
         deadline: Option<Instant>,
+        flip180: bool,
     ) -> Result<Vec<(String, f32)>> {
         const IMG_H: u32 = 48;
         const BATCH: usize = 6;
@@ -375,6 +390,7 @@ impl OcrEngine {
             for (b, &i) in chunk.iter().enumerate() {
                 check_deadline(deadline)?;
                 let c = rotate_crop(src, &quads[i]);
+                let c = if flip180 { image::imageops::rotate180(&c) } else { c };
                 let r = c.width() as f64 / c.height() as f64;
                 let rw = ((IMG_H as f64 * r).ceil() as usize).min(img_w).max(1);
                 let rs = resize_bilinear(&c, rw as u32, IMG_H);
@@ -874,10 +890,25 @@ fn crop_dims(quad: &[[f32; 2]; 4]) -> (u32, u32) {
     (((cw * k) as u32).max(1), ((ch * k) as u32).max(1))
 }
 
+/// 切り出しが縦長で、回して読むものか（rotate_crop と同じ判定）
+fn is_rotated_crop(quad: &[[f32; 2]; 4]) -> bool {
+    let (cw, ch) = crop_dims(quad);
+    ch as f64 / cw as f64 >= 1.5
+}
+
+/// 逆さまにして読み直した結果のうち、元より確からしいものだけ差し替える（同点は元のまま）
+fn keep_more_confident(recs: &mut [(String, f32)], idx: &[usize], flipped: Vec<(String, f32)>) {
+    for (&i, f) in idx.iter().zip(flipped) {
+        if f.1 > recs[i].1 {
+            recs[i] = f;
+        }
+    }
+}
+
 /// 切り出し後（縦長なら回したあと）の寸法
 fn crop_output_dims(quad: &[[f32; 2]; 4]) -> (u32, u32) {
     let (cw, ch) = crop_dims(quad);
-    if ch as f64 / cw as f64 >= 1.5 { (ch, cw) } else { (cw, ch) }
+    if is_rotated_crop(quad) { (ch, cw) } else { (cw, ch) }
 }
 
 /// 4 点（左上・右上・右下・左下）の四角形を透視変換で矩形に切り出す（rapidocr の
@@ -1351,6 +1382,45 @@ mod tests {
         let rec = std::env::var("GRAPHIUM_OCR_TEST_REC").expect("GRAPHIUM_OCR_TEST_REC");
         let dict = parse_dict(include_str!("ocr_rec_dict.txt"));
         OcrEngine::load(Path::new(&det), Path::new(&rec), dict).unwrap()
+    }
+
+    #[test]
+    fn flipped_reading_is_kept_only_when_more_confident() {
+        let mut recs = vec![("Sek ik".to_string(), 0.6), ("XRD".to_string(), 0.9), ("横".to_string(), 0.8)];
+        let flipped = vec![("Seebeck coefficient".to_string(), 0.95), ("ORX".to_string(), 0.5)];
+        keep_more_confident(&mut recs, &[0, 1], flipped);
+        assert_eq!(recs[0].0, "Seebeck coefficient", "確からしいほうに差し替える");
+        assert_eq!(recs[1].0, "XRD", "元のほうが確からしければ元のまま");
+        assert_eq!(recs[2].0, "横", "縦長でないものには触らない");
+
+        // 同点は元のまま（縦書きの日本語は元の向きが正しいので、迷ったら元を採る）
+        let mut tie = vec![("縦書き".to_string(), 0.7)];
+        keep_more_confident(&mut tie, &[0], vec![("逆".to_string(), 0.7)]);
+        assert_eq!(tie[0].0, "縦書き");
+    }
+
+    #[test]
+    fn only_tall_crops_are_read_twice() {
+        let quad = |w: f32, h: f32| [[0.0, 0.0], [w, 0.0], [w, h], [0.0, h]];
+        assert!(is_rotated_crop(&quad(30.0, 400.0)), "縦長（高さ/幅 >= 1.5）");
+        assert!(is_rotated_crop(&quad(40.0, 60.0)), "ちょうど 1.5");
+        assert!(!is_rotated_crop(&quad(40.0, 59.0)));
+        assert!(!is_rotated_crop(&quad(400.0, 30.0)), "横長");
+    }
+
+    /// 実モデルで、下から上へ書いた文字（グラフの縦軸の名前など）を読めることを見る。
+    /// GRAPHIUM_OCR_TEST_IMAGE=<画像> GRAPHIUM_OCR_TEST_EXPECT=<出てほしい文字>（と DET・REC）
+    /// cargo test --release --lib ocr_engine::tests::real_model_reads_bottom_to_top_text -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn real_model_reads_bottom_to_top_text() {
+        let engine = load_real_engine();
+        let image = std::env::var("GRAPHIUM_OCR_TEST_IMAGE").expect("GRAPHIUM_OCR_TEST_IMAGE");
+        let expect = std::env::var("GRAPHIUM_OCR_TEST_EXPECT").expect("GRAPHIUM_OCR_TEST_EXPECT");
+        let img = decode_image(&std::fs::read(&image).unwrap()).unwrap();
+        let got = layout_text(&engine.recognize(&img, &OcrOptions::default()).unwrap());
+        eprintln!("{got}");
+        assert!(got.contains(&expect), "{expect:?} が出ていない");
     }
 
     /// 実モデルで 1 枚読み、正解との文字誤り率が小さいことを見る。
