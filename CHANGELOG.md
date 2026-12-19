@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.222.6](https://github.com/kumagallium/Graphium/compare/v0.222.5...v0.222.6) - 2026-12-19
+
+- [fix] Zoom on iPad by resizing the viewport so the layout reflows by @kumagallium in https://github.com/kumagallium/Graphium/pull/2412
+- [feat] iPad: ask for consent before adding an AI service or MCP server by @kumagallium in https://github.com/kumagallium/Graphium/pull/2415
+- [fix] Have the chat offer one next step it can do when it says no by @kumagallium in https://github.com/kumagallium/Graphium/pull/2414
+
 ## [v0.222.5](https://github.com/kumagallium/Graphium/compare/v0.222.4...v0.222.5) - 2026-12-18
 
 - [feat] Pick shared, blob, inbox and import folders on iPad by @kumagallium in https://github.com/kumagallium/Graphium/pull/2401
