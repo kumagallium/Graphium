@@ -2966,23 +2966,32 @@ export function GlobalGraphView({
   // キャンバス行の幅（ピークを並べるか重ねるかの判定用）
   const rowRef = useRef<HTMLDivElement>(null);
   const [rowWidth, setRowWidth] = useState(0);
+  // 来歴パネルの実寸（ドラッグで幅を変えられるので測る）。測れないうちは既定の 360px で数える
+  const [sidePanelWidth, setSidePanelWidth] = useState(0);
   const hasSidePanel = !!sidePanel;
   useEffect(() => {
     const el = rowRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
+    const panelEl = el.querySelector<HTMLElement>('[data-testid="graph-lineage-side-panel"]');
     const ro = new ResizeObserver((entries) => {
-      const w = entries[0]?.contentRect.width ?? 0;
-      setRowWidth(w);
+      for (const entry of entries) {
+        const w = entry.contentRect.width ?? 0;
+        if (entry.target === el) setRowWidth(w);
+        else if (entry.target === panelEl) setSidePanelWidth(entry.borderBoxSize?.[0]?.inlineSize ?? w);
+      }
     });
     ro.observe(el);
+    if (panelEl) ro.observe(panelEl);
+    else setSidePanelWidth(0);
     return () => ro.disconnect();
   }, [hasSidePanel]);
-  // この行は [キャンバス][ピーク][来歴 360px] で、ノート画面（レール 40px・右パネル下限 300px）と
+  // この行は [キャンバス][ピーク][来歴パネル] で、ノート画面（レール 40px・右パネル下限 300px）と
   // 寸法が違うので専用に判定する: キャンバスが 360px 残らないならピークは重ねる。0 幅（未計測）は並べる
   const peekFloating =
     hasSidePanel &&
     rowWidth > 0 &&
-    rowWidth - GRAPH_LINEAGE_PANEL_WIDTH - SIDE_PEEK_INLINE_MIN_WIDTH < GRAPH_CANVAS_MIN_WIDTH;
+    rowWidth - (sidePanelWidth > 0 ? sidePanelWidth : GRAPH_LINEAGE_PANEL_WIDTH) - SIDE_PEEK_INLINE_MIN_WIDTH <
+      GRAPH_CANVAS_MIN_WIDTH;
   const [hideRefs, setHideRefs] = useState(false);
   const [showIsolated, setShowIsolated] = useState(false);
   // トピックの種類ごとの非表示（"unset" は未分類）。種類情報が渡されたときだけメニューに出す

@@ -4,6 +4,8 @@
 import { useMemo } from "react";
 import { GitBranch, X } from "lucide-react";
 import { useT } from "../../i18n";
+import { ResizeHandle } from "../../components/ResizeHandle";
+import { GRAPH_LINEAGE_PANEL_DEFAULT_WIDTH, useGraphLineagePanelWidth } from "../../hooks/use-resizable-width";
 import { buildLineageTree } from "./lineage-builder";
 import { LineageFlowPanel } from "./lineage-flow-panel";
 import type { LineageSources } from "./lineage-panel-base";
@@ -28,6 +30,8 @@ export function GraphLineageSidePanel({
   onClose: () => void;
 }) {
   const t = useT();
+  // 幅はドラッグで変えられる（覚える・ダブルクリックで既定の 360px に戻す）
+  const resize = useGraphLineagePanelWidth();
   const tree = useMemo(
     () => (sources ? buildLineageTree(selectedId, sources.files, sources.docs, sources.mediaIndex) : null),
     [selectedId, sources],
@@ -35,10 +39,16 @@ export function GraphLineageSidePanel({
 
   return (
     <aside
-      className="flex flex-col shrink-0 h-full border-l border-border bg-background"
-      style={{ width: 360 }}
+      className="relative flex flex-col shrink-0 h-full border-l border-border bg-background"
+      style={{ width: resize.widthStyle ?? GRAPH_LINEAGE_PANEL_DEFAULT_WIDTH }}
       data-testid="graph-lineage-side-panel"
     >
+      {/* 左端のドラッグハンドル。左へドラッグで広げる */}
+      <ResizeHandle
+        handleProps={resize.handleProps}
+        isResizing={resize.isResizing}
+        label={t("sidePeek.resizeHandle")}
+      />
       <div className="flex items-center gap-2 px-3 py-2 border-b border-border">
         <GitBranch size={14} className="text-muted-foreground shrink-0" />
         <span className="text-sm font-medium text-foreground">{t("panel.graph.genealogy")}</span>

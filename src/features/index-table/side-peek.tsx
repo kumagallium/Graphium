@@ -209,7 +209,13 @@ import {
 } from "../../blocks/chart";
 import { useTemplatePicker } from "@features/template";
 import { useT, t as tStatic } from "../../i18n";
-import { SIDE_PEEK_INLINE_MIN_WIDTH, useSidePeekWidth } from "../../hooks/use-resizable-width";
+import {
+  RIGHT_PANEL_DEFAULT_WIDTH_CAPPED,
+  RIGHT_PANEL_FLEX_MIN_WIDTH,
+  SIDE_PEEK_INLINE_MIN_WIDTH,
+  useRightPanelWidth,
+  useSidePeekWidth,
+} from "../../hooks/use-resizable-width";
 import { ResizeHandle } from "../../components/ResizeHandle";
 import { useIsDesktop } from "../../hooks/use-media-query";
 import {
@@ -515,6 +521,8 @@ function SidePeekInner({
   // ドラッグリサイズ（デスクトップのみ）。素材ピークと幅設定を共有する。
   // inline（エディタ画面）/ overlay（一覧ビュー等）のどちらもデスクトップなら対象。
   const peekResize = useSidePeekWidth();
+  // 別ウィンドウ（standalone）の右パネルの幅。本体の右パネルと同じ記憶を使う
+  const standalonePanelResize = useRightPanelWidth();
   const isDesktop = useIsDesktop();
   const provLabelsEnabled = useProvLabelsEnabled();
   const labelStore = useLabelStore();
@@ -3150,16 +3158,25 @@ function SidePeekInner({
           data-standalone-panel-id={openPanel.id}
           aria-label={openPanel.label}
           style={{
-            width: "clamp(300px, 42vw, 520px)",
+            width: standalonePanelResize.widthStyle ?? RIGHT_PANEL_DEFAULT_WIDTH_CAPPED,
+            minWidth: RIGHT_PANEL_FLEX_MIN_WIDTH,
             flexShrink: 0,
             minHeight: 0,
-            overflow: "hidden",
+            // overflow: hidden はここに掛けない（ドラッグハンドルの当たり判定が切れる）。
+            // 中身は下の各枠がそれぞれ収める
+            position: "relative",
             display: "flex",
             flexDirection: "column",
             borderLeft: "1px solid var(--color-border-subtle)",
             background: "var(--color-muted)",
           }}
         >
+          {/* 左端のドラッグハンドル（本体の右パネルと同じ）。左へドラッグで広げる */}
+          <ResizeHandle
+            handleProps={standalonePanelResize.handleProps}
+            isResizing={standalonePanelResize.isResizing}
+            label={t("sidePeek.resizeHandle")}
+          />
           {/* パネルの見出し（本体の右パネルと同じ形） */}
           <div className="px-3 py-2 border-b border-border flex items-center gap-2 shrink-0">
             <span className="text-xs font-bold tracking-wide text-foreground">{openPanel.label}</span>

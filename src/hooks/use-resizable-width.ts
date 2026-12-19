@@ -420,3 +420,46 @@ export function useLeftSidebarWidth(): ResizableWidth {
     edge: "right",
   });
 }
+
+// ---- 全体グラフの来歴パネル（graph-lineage-side-panel）プリセット --------
+// 全体グラフでノードを選ぶと右に出る来歴の系譜。ノートの右パネルとは置き場も中身も違うので、
+// 幅の記憶は別のキーで持つ。幅を保存していないときは従来どおり 360px。
+
+export const GRAPH_LINEAGE_PANEL_WIDTH_STORAGE_KEY = "graphium-graph-lineage-panel-width";
+/** 既定の幅 px（従来の固定幅） */
+export const GRAPH_LINEAGE_PANEL_DEFAULT_WIDTH = 360;
+export const GRAPH_LINEAGE_PANEL_MIN_WIDTH = 300;
+export const GRAPH_LINEAGE_PANEL_MAX_WIDTH = 800;
+/** キャンバスに残す幅 px（global-graph-view の GRAPH_CANVAS_MIN_WIDTH と同じ） */
+export const GRAPH_LINEAGE_PANEL_CONTAINER_RESERVE = 360;
+
+export function useGraphLineagePanelWidth(): ResizableWidth {
+  return useResizableWidth({
+    storageKey: GRAPH_LINEAGE_PANEL_WIDTH_STORAGE_KEY,
+    min: GRAPH_LINEAGE_PANEL_MIN_WIDTH,
+    max: GRAPH_LINEAGE_PANEL_MAX_WIDTH,
+    containerReserve: GRAPH_LINEAGE_PANEL_CONTAINER_RESERVE,
+    containerFloor: GRAPH_LINEAGE_PANEL_MIN_WIDTH,
+  });
+}
+
+// ---- チャット画面の横のグラフ（StandaloneChatWorkspace）プリセット --------
+// 会話を主にして、グラフは右に 4 割ほど。幅を保存していないときは従来の式のまま。
+
+export const CHAT_GRAPH_PANEL_WIDTH_STORAGE_KEY = "graphium-chat-graph-panel-width";
+/** 既定の幅（従来の式）。狭い窓でも出せるよう下限は 280px */
+export const CHAT_GRAPH_PANEL_DEFAULT_WIDTH = "clamp(280px, 40%, 720px)";
+export const CHAT_GRAPH_PANEL_MIN_WIDTH = 280;
+export const CHAT_GRAPH_PANEL_MAX_WIDTH = 1200;
+/** 会話の列に残す幅 px */
+export const CHAT_GRAPH_PANEL_CONTAINER_RESERVE = 360;
+
+export function useChatGraphPanelWidth(): ResizableWidth {
+  return useResizableWidth({
+    storageKey: CHAT_GRAPH_PANEL_WIDTH_STORAGE_KEY,
+    min: CHAT_GRAPH_PANEL_MIN_WIDTH,
+    max: CHAT_GRAPH_PANEL_MAX_WIDTH,
+    containerReserve: CHAT_GRAPH_PANEL_CONTAINER_RESERVE,
+    containerFloor: CHAT_GRAPH_PANEL_MIN_WIDTH,
+  });
+}
