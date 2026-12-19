@@ -12,7 +12,7 @@ import { displayBlockTypeNames, unknownBlockTypesOf } from "../../blocks/unknown
 import { confirmAction } from "../../ui/confirm-dialog";
 import { isTauri } from "../../lib/platform";
 import { NewerVersionBanner } from "../note-version-gate/NewerVersionBanner";
-import { runNewerVersionUpdate } from "../note-version-gate/update-action";
+import { newerVersionUpdateAction, runNewerVersionUpdate } from "../note-version-gate/update-action";
 import { canOpenViewerWindow, openViewerWindow } from "../../lib/viewer-window";
 import {
   hasStructuredHtml,
@@ -2769,7 +2769,7 @@ function SidePeekInner({
               {/* 新しい版のアプリが保存したページ。読むだけで開く（帯は note-version-gate） */}
               {newerVersion && (
                 <NewerVersionBanner
-                  updateAction={isTauri() ? "desktop" : "web"}
+                  updateAction={newerVersionUpdateAction()}
                   onUpdate={() => {
                     setCheckingNewerUpdate(true);
                     void runNewerVersionUpdate().finally(() => setCheckingNewerUpdate(false));
@@ -2782,7 +2782,7 @@ function SidePeekInner({
                 <NewerVersionBanner
                   variant="unknownBlocks"
                   unknownTypes={unknownBlockTypes}
-                  updateAction={isTauri() ? "desktop" : "web"}
+                  updateAction={newerVersionUpdateAction()}
                   onUpdate={() => {
                     setCheckingNewerUpdate(true);
                     void runNewerVersionUpdate().finally(() => setCheckingNewerUpdate(false));

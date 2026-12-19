@@ -6604,9 +6604,11 @@ On iPad `set_graphium_root` only resets to that default; a path from the page is
 refused. After a change the page reloads.
 
 The other folders a user picks work the same way: shared folders, the blob
-folder, the mobile capture inbox, and a folder to import. On iPad
+folder, the mobile capture inbox, a folder to import, linked folders
+(`place_register`), and the target of a backup or a full export. On iPad
 `src/lib/storage/shared/picker.ts` and `pickFolderNative` call
-`ios_pick_folder`, which shows the same picker, keeps access open and returns
+`ios_pick_folder`, and the Rust commands that pick a folder themselves call
+`ios_storage::pick_folder_path` (`pick_folder_native` in `lib.rs`); both show the same picker, keeps access open and returns
 the path. For folders kept in settings (`remember: true`) it also stores a
 bookmark in `folder-bookmarks.json` (at most 64, oldest dropped first); a folder
 picked only to import is opened for this run alone. At launch every stored
@@ -6614,6 +6616,18 @@ bookmark is resolved and opened again, so the existing commands (`shared_*` and
 the rest) keep using the same paths as on the desktop. A folder that cannot be
 opened (for example a NAS that is out of reach) keeps its bookmark and is tried
 again at the next launch; `ios_folder_errors` lists it with the reason.
+
+These paths are long names inside the system's containers, so the settings do
+not show them on iPad. `FolderPathText` shows a place and the last folder names
+instead, such as "iCloud Drive › Graphium" or "On My iPad › Lab"
+(`src/lib/storage/ipad-folder-label.ts`). The reasons the Rust side gives in
+English are turned into the user's language by
+`src/lib/storage/ipad-folder-error.ts`; a reason it does not know is shown as is.
+
+**Updates.** The App Store delivers updates, so an iPad build has no updater
+(`hasDesktopUpdater()` in `src/lib/updater.ts`). The settings say that updates
+come from the App Store, and the banner for a note written by a newer version
+asks the user to update there instead of offering a button.
 
 The knowledge intake queue lives in memory, and iPadOS may end an app in the
 background. So an iPad build keeps a short list of unfinished sources in
@@ -6650,6 +6664,12 @@ reach the Tauri commands.
 - **The port is fixed for one launch,** because the app's `frame-src` names it.
   If iOS closes the listener, the next ticket reopens the same port. If another
   app has taken it, the view asks the user to reopen Graphium.
+- **No MCP app panels in the first iPad release.** The issuer offers only the
+  `html` and `python` surfaces, so the app does not open a panel that an MCP
+  server sends. App Review guideline 4.7 asks apps that run code from outside
+  to offer reporting, blocking and consent for each data transfer, and that is
+  not built yet. The tools still work and their answers are shown as text; the
+  panel's place shows one line saying that this device cannot show it.
 - **Panels always use the opaque frame.** There is no dedicated origin on iPad,
   so a panel keeps nothing between openings, and the two settings about that
   storage are hidden.

@@ -126,6 +126,14 @@ export type CheckResult =
   | { status: "error"; error: UpdaterErrorInfo };
 
 /** Tauri 環境では実バージョン、それ以外では package.json の version を返す */
+/**
+ * デスクトップ版の更新の仕組み（plugin-updater と latest.json）が使えるか。
+ * iPad 版は App Store が更新を配るので使わない（確かめると「自動更新を実行できませんでした」が出てしまう）
+ */
+export function hasDesktopUpdater(): boolean {
+  return isTauri() && !__GRAPHIUM_IN_PROCESS_CORE__;
+}
+
 export async function getAppVersion(): Promise<string> {
   if (isTauri()) {
     try {
@@ -282,7 +290,7 @@ function startSchedule(): void {
  *   ON: その場で予約し直す）。
  */
 export function refreshAutoUpdateSchedule(): void {
-  if (!isTauri()) return;
+  if (!hasDesktopUpdater()) return;
   if (isAutoUpdateCheckEnabled()) startSchedule();
   else clearSchedule();
 }
@@ -315,7 +323,7 @@ async function judgeSecurity(
  * Tauri 環境でない場合は "unsupported"、更新があれば CustomEvent も発火する。
  */
 export async function checkForUpdates(): Promise<CheckResult> {
-  if (!isTauri()) return { status: "unsupported" };
+  if (!hasDesktopUpdater()) return { status: "unsupported" };
   try {
     const { check } = await import("@tauri-apps/plugin-updater");
     const update = await check();

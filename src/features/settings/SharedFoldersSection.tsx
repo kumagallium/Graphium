@@ -9,6 +9,7 @@
 // 状態の印は「フォルダが見えているか」だけを開いたときに調べる（書き込む接続テストは詳しい設定から）。
 // 保存は setSharedFolders で即時（他の共有設定と同じく「保存」ボタンを待たない）。
 
+import { FolderPathText } from "./FolderPathText";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, CheckCircle, ChevronDown, ChevronRight, Loader2, MoreHorizontal, Plus } from "lucide-react";
 import { Button } from "@ui/button";
@@ -599,7 +600,7 @@ function DetailLine({
       <div className="text-[11px] text-muted-foreground">{label}</div>
       <div className="flex items-center gap-2 flex-wrap">
         {value ? (
-          <span className="text-xs font-mono text-foreground break-all flex-1 min-w-[12rem]">{value}</span>
+          <FolderPathText path={value} className="text-xs text-foreground flex-1 min-w-[12rem]" />
         ) : (
           <span className="text-xs text-muted-foreground italic flex-1 min-w-[12rem]">{emptyText}</span>
         )}

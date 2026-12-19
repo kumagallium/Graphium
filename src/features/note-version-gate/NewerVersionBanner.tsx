@@ -19,8 +19,8 @@ import { Lock, RefreshCw } from "lucide-react";
 import { useT } from "../../i18n";
 
 type Props = {
-  /** 更新の操作。desktop＝更新を確かめる、web＝再読み込み */
-  updateAction: "desktop" | "web";
+  /** 更新の操作。desktop＝更新を確かめる、web＝再読み込み、store＝App Store の案内だけ（ボタンなし） */
+  updateAction: "desktop" | "web" | "store";
   /** 更新の操作を押したとき */
   onUpdate: () => void;
   /** 更新を確かめている最中（ボタンを押せなくする） */
@@ -68,6 +68,11 @@ export function NewerVersionBanner({
           {t("noteVersionGate.editAnyway")}
         </button>
       )}
+      {updateAction === "store" ? (
+        <span data-testid="newer-version-store" className="shrink-0 text-muted-foreground">
+          {t("noteVersionGate.updateInStore")}
+        </span>
+      ) : (
       <button
         type="button"
         onClick={onUpdate}
@@ -84,6 +89,7 @@ export function NewerVersionBanner({
             : t("noteVersionGate.reload")}
         </span>
       </button>
+      )}
     </div>
   );
 }

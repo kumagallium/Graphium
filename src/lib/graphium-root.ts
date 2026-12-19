@@ -8,6 +8,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { isTauri } from "./platform";
 import { getInProcessBackend } from "./in-process-backend";
+import { localizeIpadFolderError, rethrowLocalized } from "./storage/ipad-folder-error";
 
 /**
  * iPad 向けのビルドか（中核を画面の中で動かす形）。iPad はアプリの外のパスを直に書けないので、
@@ -56,7 +57,7 @@ export async function setGraphiumRoot(path: string | null): Promise<GraphiumRoot
  */
 export async function chooseGraphiumRoot(current?: string): Promise<GraphiumRootInfo | null> {
   if (isIpadBuild()) {
-    return await invoke<GraphiumRootInfo | null>("ios_choose_storage_folder");
+    return await invoke<GraphiumRootInfo | null>("ios_choose_storage_folder").catch(rethrowLocalized);
   }
   const picked = await pickGraphiumRoot(current);
   if (!picked) return null;
@@ -69,7 +70,8 @@ export async function chooseGraphiumRoot(current?: string): Promise<GraphiumRoot
  */
 export async function getGraphiumRootRestoreError(): Promise<string | null> {
   if (!isIpadBuild()) return null;
-  return (await invoke<string | null>("ios_storage_folder_error")) ?? null;
+  const raw = await invoke<string | null>("ios_storage_folder_error");
+  return raw ? localizeIpadFolderError(raw) : null;
 }
 
 /** 保存先を変えたあと、画面を読み直す必要があるか（iPad は読み直す。デスクトップ版は再起動を案内する） */

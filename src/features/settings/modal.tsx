@@ -1,5 +1,6 @@
 // 設定モーダル（タブ構成: General / AI Setup）
 
+import { FolderPathText } from "./FolderPathText";
 import { safeExternalHref } from "../../lib/safe-href";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ChevronLeft,
@@ -58,6 +59,7 @@ import {
 import {
   getAppVersion,
   checkForUpdates,
+  hasDesktopUpdater,
   refreshAutoUpdateSchedule,
   toUpdaterErrorInfo,
   MANUAL_DOWNLOAD_URL,
@@ -2523,8 +2525,8 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                         <div className="text-xs text-muted-foreground">
                           {t("settings.saveDir.currentLabel")}
                         </div>
-                        <div className="text-xs font-mono text-foreground break-all">
-                          {graphiumRoot.current}
+                        <div className="text-xs text-foreground">
+                          <FolderPathText path={graphiumRoot.current} defaultRoot={graphiumRoot.defaultRoot} />
                         </div>
                       </div>
                       <Button
@@ -2547,8 +2549,8 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                           <div className="text-xs text-muted-foreground">
                             {t("settings.saveDir.defaultLabel")}
                           </div>
-                          <div className="text-xs font-mono text-muted-foreground break-all">
-                            {graphiumRoot.defaultRoot}
+                          <div className="text-xs text-muted-foreground">
+                            <FolderPathText path={graphiumRoot.defaultRoot} defaultRoot={graphiumRoot.defaultRoot} />
                           </div>
                         </div>
                         <button
@@ -2756,7 +2758,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                       {t("settings.mobilePush.inboxRootLabel")}
                     </div>
                     {inboxRoot ? (
-                      <div className="text-xs font-mono text-foreground break-all">{inboxRoot}</div>
+                      <div className="text-xs text-foreground"><FolderPathText path={inboxRoot} /></div>
                     ) : (
                       <div className="text-xs text-muted-foreground italic">
                         {t("settings.shared.notSet")}
@@ -5436,7 +5438,9 @@ function AboutTab() {
     refreshRemoteContentGate();
   }, [allowRemoteContent]);
 
-  const tauri = isTauri();
+  // iPad 版は App Store が更新を配るので、デスクトップ版の更新の確認は出さない
+  const tauri = hasDesktopUpdater();
+  const storeUpdates = isTauri() && !tauri;
 
   // installing 中のボタンラベルは進捗の有無・種類で出し分ける（UpdateBanner と同じ規則）
   let installLabel = t("updater.installing");
@@ -5474,7 +5478,9 @@ function AboutTab() {
         <SettingsBlockTitle>{t("settings.about.updates")}</SettingsBlockTitle>
         <div className={`space-y-3 ${SETTINGS_BLOCK_BODY_CLASS}`}>
           <p className="text-xs text-muted-foreground">
-            {!tauri
+            {storeUpdates
+              ? t("settings.about.storeNote")
+              : !tauri
               ? t("settings.about.webNote")
               : autoUpdateCheck
                 ? t("settings.about.autoCheckNote")

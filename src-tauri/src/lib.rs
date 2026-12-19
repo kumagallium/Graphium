@@ -40,11 +40,12 @@ mod ocr_engine;
 mod ocr_models;
 // dialog プラグインの mobile 版には pick_folder が無い。
 // 呼び出し側を変えないよう同名のメソッドを足し、常にキャンセル（None）として返す
-#[cfg(mobile)]
+// （iOS は pick_folder_native が「ファイル」の選択画面を出すので使わない）
+#[cfg(all(mobile, not(target_os = "ios")))]
 trait PickFolderCompat {
     fn pick_folder<F: FnOnce(Option<tauri_plugin_dialog::FilePath>) + Send + 'static>(self, f: F);
 }
-#[cfg(mobile)]
+#[cfg(all(mobile, not(target_os = "ios")))]
 impl<R: tauri::Runtime> PickFolderCompat for tauri_plugin_dialog::FileDialogBuilder<R> {
     fn pick_folder<F: FnOnce(Option<tauri_plugin_dialog::FilePath>) + Send + 'static>(self, f: F) {
         f(None);
@@ -5125,34 +5126,20 @@ async fn backup_to_folder(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
 ) -> Result<Option<backup_folder::BackupSummary>, String> {
-    use tauri_plugin_dialog::DialogExt;
-
     // 全データを外へ写すので、メインウィンドウからだけ受ける（viewer は外から来た内容を含む）
     require_main_window(&window)?;
 
     // 二重起動を先に断る（ダイアログを開く前）
     let guard = backup_folder::RunGuard::acquire()?;
 
-    // pick_folder はコールバック式。save_bytes_with_dialog と同じく mpsc で受ける
-    let (tx, rx) = std::sync::mpsc::channel();
     // 何を選ばせているのかをダイアログに出す。題は固定（画面から渡させない）
-    app.dialog()
-        .file()
-        .set_title("Choose where to put the Graphium backup")
-        .pick_folder(move |path| {
-            let _ = tx.send(path);
-        });
-    let selected = rx
-        .recv()
-        .map_err(|e| format!("フォルダ選択ダイアログの結果取得に失敗: {e}"))?;
-    let Some(picked) = selected else {
+    let Some(dest_parent) =
+        pick_folder_native(&app, &window, "Choose where to put the Graphium backup", false).await?
+    else {
         return Ok(None);
     };
     // ダイアログを開いている間に届いた取り消しは、これから始める分には効かせない
     backup_folder::CANCEL.store(false, std::sync::atomic::Ordering::SeqCst);
-    let dest_parent = picked
-        .into_path()
-        .map_err(|e| format!("保存先パスの解決に失敗: {e}"))?;
     let root = graphium_root()?;
     let app_version = app.package_info().version.to_string();
 
@@ -5191,28 +5178,15 @@ async fn export_folder_begin(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
 ) -> Result<Option<export_folder::ExportFolderStart>, String> {
-    use tauri_plugin_dialog::DialogExt;
-
     require_main_window(&window)?;
     // 選択中の 2 回目は断る（この関数を抜けるまで持つ）
     let _picking = export_folder::PickGuard::acquire()?;
-    let (tx, rx) = std::sync::mpsc::channel();
     // 題は固定（画面から渡させない）
-    app.dialog()
-        .file()
-        .set_title("Choose where to put the Graphium export")
-        .pick_folder(move |path| {
-            let _ = tx.send(path);
-        });
-    let selected = rx
-        .recv()
-        .map_err(|e| format!("フォルダ選択ダイアログの結果取得に失敗: {e}"))?;
-    let Some(picked) = selected else {
+    let Some(picked) =
+        pick_folder_native(&app, &window, "Choose where to put the Graphium export", false).await?
+    else {
         return Ok(None);
     };
-    let picked = picked
-        .into_path()
-        .map_err(|e| format!("保存先パスの解決に失敗: {e}"))?;
     let root = graphium_root()?;
     let name = export_folder::export_folder_name();
     let (dir, folder_name) = export_folder::create_export_dir(&root, &picked, &name)?;
@@ -6036,17 +6010,38 @@ fn stat_in_places(places: &[Place], item: &LinkRef) -> LinkStat {
 }
 
 /// OS のフォルダ選択を開き、選ばれたパスを返す（キャンセルは None）。
-/// save_bytes_with_dialog と同じく、コールバック＋mpsc で受ける（blocking_* は使わない）。
-fn pick_folder_with_dialog(app: &tauri::AppHandle) -> Result<Option<PathBuf>, String> {
-    use tauri_plugin_dialog::DialogExt;
-    let (tx, rx) = std::sync::mpsc::channel();
-    app.dialog().file().pick_folder(move |p| {
-        let _ = tx.send(p);
-    });
-    let selected = rx.recv().map_err(|e| format!("選択ダイアログの結果取得に失敗: {e}"))?;
-    match selected {
-        None => Ok(None),
-        Some(p) => p.into_path().map(Some).map_err(|e| format!("パスの解決に失敗: {e}")),
+/// デスクトップ版はダイアログ部品（コールバック＋mpsc で受ける。blocking_* は使わない）。
+/// iPad はダイアログ部品がフォルダを選べないので「ファイル」の選択画面（ios_storage）。
+/// remember: iPad で札を覚え、次の起動でも開けるようにするか（設定に残る場所だけ true）。
+/// title: 空ならダイアログの題を付けない（iPad の選択画面には題が無い）
+#[cfg_attr(target_os = "ios", allow(unused_variables))]
+async fn pick_folder_native(
+    app: &tauri::AppHandle,
+    window: &tauri::WebviewWindow,
+    title: &str,
+    remember: bool,
+) -> Result<Option<PathBuf>, String> {
+    #[cfg(target_os = "ios")]
+    {
+        return ios_storage::pick_folder_path(window, remember).await;
+    }
+    #[cfg(not(target_os = "ios"))]
+    {
+        use tauri_plugin_dialog::DialogExt;
+        let _ = (window, remember);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let mut builder = app.dialog().file();
+        if !title.is_empty() {
+            builder = builder.set_title(title);
+        }
+        builder.pick_folder(move |p| {
+            let _ = tx.send(p);
+        });
+        let selected = rx.recv().map_err(|e| format!("選択ダイアログの結果取得に失敗: {e}"))?;
+        match selected {
+            None => Ok(None),
+            Some(p) => p.into_path().map(Some).map_err(|e| format!("パスの解決に失敗: {e}")),
+        }
     }
 }
 
@@ -6177,7 +6172,8 @@ async fn place_register(
     let inner = state.0.clone();
     let data_dir = graphium_root().ok();
     let config_dir = app.path().app_config_dir().ok();
-    let Some(picked) = pick_folder_with_dialog(&app)? else {
+    // 場所は設定に残るので、iPad では札を覚えて次の起動でも開けるようにする
+    let Some(picked) = pick_folder_native(&app, &window, "", true).await? else {
         return Ok(None);
     };
     tauri::async_runtime::spawn_blocking(move || -> Result<Option<PlaceInfo>, String> {

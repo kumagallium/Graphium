@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { getInProcessBackend } from "../../in-process-backend";
 import { isTauri } from "../../platform";
+import { rethrowLocalized } from "../ipad-folder-error";
 
 /**
  * iPad で「ファイル」の選択画面からフォルダを選ぶ。Tauri のダイアログは iOS でフォルダを選べない。
@@ -11,7 +12,7 @@ import { isTauri } from "../../platform";
  * （src-tauri/src/ios_storage.rs）。設定に残るフォルダは true、1 回読むだけなら false。
  */
 export async function pickFolderOnIpad(remember: boolean): Promise<string | null> {
-  return await invoke<string | null>("ios_pick_folder", { remember });
+  return await invoke<string | null>("ios_pick_folder", { remember }).catch(rethrowLocalized);
 }
 
 /** iPad 向けのビルドか（中核を画面の中で動かす形） */
