@@ -9,7 +9,11 @@ const MAX_DECLARATION_CHARS = 253;
 const short = (list: string[]) => list.filter((d) => d.length <= MAX_DECLARATION_CHARS);
 
 export const tauriFrameTickets: FrameTicketIssuer = {
-  surfaces: new Set(["html", "mcp", "python"]),
+  // MCP アプリの画面（外のサーバーが配る HTML）は iPad の最初の版では出さない。App Store の決まり 4.7
+  // （外から来るミニアプリ: 通報・ブロック・データを渡すたびの同意・一覧）を満たす作りがまだ無いため。
+  // ツールはそのまま使え、答えは文字で読める（パネルの位置には「この端末では表示できない」の 1 行が出る）。
+  // 自作の HTML（カスタムブロック）と Python は利用者が作る・見て直せるもので、出す
+  surfaces: new Set(["html", "python"]),
   // 宣言はここで整える（デスクトップ版の専用オリジンと同じ厳しい規則。駄目な 1 件だけを落とす）。
   // Rust は形をもう一度見るだけで、1 件でも外れていれば切符を出さない
   issue: async ({ connect, resource }) => {

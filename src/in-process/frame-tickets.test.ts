@@ -16,4 +16,8 @@ describe("tauriFrameTickets", () => {
       resource: ["https://cdn.example.com"],
     });
   });
+
+  it("iPad の最初の版では MCP アプリの画面を出さない（自作の HTML と Python は出す）", () => {
+    expect([...tauriFrameTickets.surfaces].sort()).toEqual(["html", "python"]);
+  });
 });

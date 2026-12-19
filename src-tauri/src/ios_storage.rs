@@ -364,15 +364,21 @@ pub fn restore_folders() {
 /// false なら今回の起動の間だけ（取り込みで 1 回読むだけのもの）。
 #[tauri::command]
 pub async fn ios_pick_folder(window: tauri::WebviewWindow, remember: bool) -> Result<Option<String>, String> {
-    let Some(url) = present_folder_picker(&window).await? else { return Ok(None) };
+    Ok(pick_folder_path(&window, remember).await?.map(|p| p.to_string_lossy().to_string()))
+}
+
+/// Rust の命令（控えの作成・フォルダへの書き出し・場所の登録）から使う版。
+/// デスクトップ版のダイアログ部品の代わり（iOS ではダイアログ部品がフォルダを選べない）
+pub async fn pick_folder_path(window: &tauri::WebviewWindow, remember: bool) -> Result<Option<PathBuf>, String> {
+    let Some(url) = present_folder_picker(window).await? else { return Ok(None) };
     let path = hold_folder_access(url.clone())?;
     if !path.is_dir() {
         return Err("the chosen item is not a folder".into());
     }
-    let path = path.to_string_lossy().to_string();
     if remember {
-        remember_folder(&path, &url)?;
-        FOLDER_ERRORS.lock().unwrap().retain(|(p, _)| p != &path);
+        let s = path.to_string_lossy().to_string();
+        remember_folder(&s, &url)?;
+        FOLDER_ERRORS.lock().unwrap().retain(|(p, _)| p != &s);
     }
     Ok(Some(path))
 }

@@ -7,6 +7,7 @@
 // 登録を外しても、リンクした素材も元のファイルも消えない（確認の文にそう書く）。
 // 外す確認は window.confirm ではなくアプリ内の確認（デスクトップ版では window.confirm が素通りするため）。
 
+import { FolderPathText } from "./FolderPathText";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertCircle, ChevronDown, ChevronRight, MoreHorizontal, Plus } from "lucide-react";
 import { Button } from "@ui/button";
@@ -202,9 +203,7 @@ function PlaceRow({ place, open, naming, onToggle, onStartRename, onRename, onRe
             <span className="text-sm font-medium text-foreground shrink-0 max-w-[40%] truncate">{place.name}</span>
           )}
           {!naming && (
-            <span className="text-[11px] font-mono text-muted-foreground truncate min-w-0" title={place.root}>
-              {place.root}
-            </span>
+            <FolderPathText path={place.root} oneLine className="text-[11px] text-muted-foreground min-w-0" />
           )}
         </button>
         {naming && (
@@ -262,7 +261,7 @@ function PlaceRow({ place, open, naming, onToggle, onStartRename, onRename, onRe
           )}
           <div className="space-y-0.5">
             <div className="text-[11px] text-muted-foreground">{t("places.rootLabel")}</div>
-            <span className="text-xs font-mono text-foreground break-all">{place.root}</span>
+            <FolderPathText path={place.root} className="text-xs text-foreground" />
           </div>
         </div>
       )}

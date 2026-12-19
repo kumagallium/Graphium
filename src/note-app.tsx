@@ -9,7 +9,7 @@ import { Save, FileDown, Share2, MoreHorizontal, Network, GitBranch, ListChecks,
 import { apiBase, isTauri, tauriDetectionDetail } from "./lib/platform";
 import { isNewerDocumentVersion, NEWER_SHARED_COPY_ERROR } from "./lib/document-version-gate";
 import { displayBlockTypeNames, unknownBlockTypesOf } from "./blocks/unknown-block-types";
-import { runNewerVersionUpdate } from "./features/note-version-gate/update-action";
+import { newerVersionUpdateAction, runNewerVersionUpdate } from "./features/note-version-gate/update-action";
 import { NewerVersionBanner } from "./features/note-version-gate/NewerVersionBanner";
 import { isUnknownModelTopic, runUnknownModelBackfill, type UsageEventLite } from "./features/wiki/unknown-model-backfill";
 import { openExternalUrl } from "./lib/external-link";
@@ -9551,7 +9551,7 @@ function NoteEditorInner({
       {/* 新しい版のアプリが保存したページ。読むだけで開く（案 A）。ナレッジ・スキルでも出す */}
       {newerVersion && (
         <NewerVersionBanner
-          updateAction={isTauri() ? "desktop" : "web"}
+          updateAction={newerVersionUpdateAction()}
           onUpdate={() => void handleNewerUpdate()}
           checking={checkingNewerUpdate}
         />
@@ -9561,7 +9561,7 @@ function NoteEditorInner({
         <NewerVersionBanner
           variant="unknownBlocks"
           unknownTypes={unknownBlockTypes}
-          updateAction={isTauri() ? "desktop" : "web"}
+          updateAction={newerVersionUpdateAction()}
           onUpdate={() => void handleNewerUpdate()}
           checking={checkingNewerUpdate}
           onEditAnyway={() => void handleEditAnyway()}
