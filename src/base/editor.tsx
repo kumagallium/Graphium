@@ -93,6 +93,7 @@ import { mediaBodyDragExtension } from "./media-body-drag";
 import { imeConfirmEnterGuardExtension } from "./ime-confirm-enter-guard";
 import { imeCompositionHealExtension } from "./ime-composition-heal";
 import { documentSearchExtension } from "@/features/document-search/search-plugin";
+import { blockUnderlayExtension } from "@/features/context-label/block-underlay-plugin";
 import { citationNumberExtension } from "@/features/wiki/citation-number-plugin";
 import { collapsibleHeadingExtension } from "@/features/collapsible-heading/collapse-plugin";
 import { t, useLocaleSubscription } from "../i18n";
@@ -1111,6 +1112,8 @@ function SandboxEditorInner({
       keepTextDeleteBesideColumnListExtension,
       mergeColumnAtEdgeExtension,
       documentSearchExtension,
+      // マウスが乗っているブロックの下の淡い塗り（装飾で付ける。<style> の差し替えは WebKit で重い）
+      blockUnderlayExtension,
       // ナレッジページの引用を番号で見せる（見た目は入れ物の data-numbered-citations で切り替え）
       citationNumberExtension,
       // 見出しの折りたたみ。ラベルは getter で遅らせる（拡張はエディタ生成時に
