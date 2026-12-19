@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.222.7](https://github.com/kumagallium/Graphium/compare/v0.222.6...v0.222.7) - 2026-12-19
+
+- fix: iPad rough edges before the first App Store release by @kumagallium in https://github.com/kumagallium/Graphium/pull/2416
+
 ## [v0.222.6](https://github.com/kumagallium/Graphium/compare/v0.222.5...v0.222.6) - 2026-12-19
 
 - [fix] Zoom on iPad by resizing the viewport so the layout reflows by @kumagallium in https://github.com/kumagallium/Graphium/pull/2412
