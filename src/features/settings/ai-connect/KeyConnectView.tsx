@@ -23,6 +23,17 @@ export type KeyConnectPhase =
   /** キーが違う・つながらない */
   | { kind: "error"; message: string };
 
+/** iPad: 同じネットワークのパソコンの番地を聞き、宛先を確かめてもらってからつなぐ */
+export type LanConnect = {
+  /** 案内（パソコン側の設定）とポートの違い */
+  app: "ollama" | "lmstudio";
+  address: string;
+  /** 宛先を確かめ終えたか */
+  confirmed: boolean;
+  onAddressChange: (value: string) => void;
+  onConnect: () => void;
+};
+
 export type KeyConnectViewProps = {
   /** 画面に出す接続先の名前（「OpenAI につなぐ」） */
   providerName: string;
@@ -34,6 +45,8 @@ export type KeyConnectViewProps = {
   needsAccountId?: boolean;
   /** キーが要らない接続先（このパソコンで動かすモデル） */
   keyless?: boolean;
+  /** iPad の手元のモデル: 番地の欄と「つなぐ」を出す */
+  lan?: LanConnect;
   apiKey: string;
   accountId?: string;
   apiBase: string;
@@ -57,6 +70,7 @@ export function KeyConnectView({
   keyHelpUrl,
   needsAccountId = false,
   keyless = false,
+  lan,
   apiKey,
   accountId = "",
   apiBase,
@@ -102,6 +116,40 @@ export function KeyConnectView({
         </div>
       )}
 
+      {lan && (
+        <div>
+          <label className={label} htmlFor="lan-address">
+            {t("settings.aiConnect.lan.address")}
+          </label>
+          <div className="flex gap-2">
+            <Input
+              id="lan-address"
+              type="text"
+              inputMode="url"
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+              value={lan.address}
+              onChange={(e) => lan.onAddressChange(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && lan.address.trim()) lan.onConnect();
+              }}
+              placeholder="192.168.1.10"
+              className="font-mono text-sm"
+            />
+            <button
+              type="button"
+              onClick={lan.onConnect}
+              disabled={!lan.address.trim() || lan.confirmed}
+              className="shrink-0 rounded-md border border-border px-3 text-sm hover:bg-muted/50 disabled:opacity-50"
+            >
+              {t("settings.aiConnect.lan.connect")}
+            </button>
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground">{t(`settings.aiConnect.lan.hint.${lan.app}`)}</p>
+        </div>
+      )}
+
       {!keyless && (
         <div>
           <div className="mb-1.5 flex items-center justify-between gap-2">
@@ -129,7 +177,7 @@ export function KeyConnectView({
       <div className="min-h-5 text-xs" role="status">
         {phase.kind === "idle" && (
           <span className="text-muted-foreground">
-            {t(keyless ? "settings.aiConnect.form.idleKeyless" : "settings.aiConnect.form.idle")}
+            {t(lan ? "settings.aiConnect.lan.idle" : keyless ? "settings.aiConnect.form.idleKeyless" : "settings.aiConnect.form.idle")}
           </span>
         )}
         {phase.kind === "checking" && (
