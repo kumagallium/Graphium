@@ -18,6 +18,8 @@ import { PanelLeft, Waypoints } from "lucide-react";
 import { Breadcrumb } from "../../components/Breadcrumb";
 import { useIsDesktop, useMediaQuery } from "../../hooks/use-media-query";
 import { useT } from "../../i18n";
+import { ResizeHandle } from "../../components/ResizeHandle";
+import { CHAT_GRAPH_PANEL_DEFAULT_WIDTH, useChatGraphPanelWidth } from "../../hooks/use-resizable-width";
 import type { GroundingScope } from "../../lib/grounding-scope";
 import type { SourceLinkHandlers } from "../ai-assistant/panel";
 import { StandaloneChatNav } from "./StandaloneChatNav";
@@ -141,6 +143,8 @@ export function StandaloneChatWorkspace({
   draftScopeRequest?: { scope: GroundingScope; nonce: number };
 }) {
   const t = useT();
+  // 横のグラフの幅。ドラッグで変えられる（覚える・ダブルクリックで既定に戻す）
+  const graphResize = useChatGraphPanelWidth();
   const isDesktop = useIsDesktop();
   const [navOpen, setNavOpen] = useState(true);
   // 狭い画面での表示面。会話が外から選ばれたら（⌘K・URL）会話面に切り替える
@@ -275,7 +279,16 @@ export function StandaloneChatWorkspace({
         {showGraph && (
           // 会話を主にして、グラフは右に 4 割ほど（広すぎても狭すぎても読みにくいので上下限つき）。
           // 狭い窓でも出せるよう下限は 280px（グラフは枠に合わせて縮む）
-          <aside className="shrink-0 border-l border-border min-h-0" style={{ width: "clamp(280px, 40%, 720px)" }}>
+          // 幅は左端のつまみで変えられる（ノートの右パネルと同じ操作）
+          <aside
+            className="relative shrink-0 border-l border-border min-h-0"
+            style={{ width: graphResize.widthStyle ?? CHAT_GRAPH_PANEL_DEFAULT_WIDTH }}
+          >
+            <ResizeHandle
+              handleProps={graphResize.handleProps}
+              isResizing={graphResize.isResizing}
+              label={t("sidePeek.resizeHandle")}
+            />
             {renderGraph!(() => setGraphOpen(false), { scope, folder })}
           </aside>
         )}

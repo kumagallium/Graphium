@@ -25,6 +25,12 @@ import type { CitationSource } from "./SelectionPill";
 import { AssetGraphPanel, shouldShowAssetGraph, type KnowledgeKindLookup } from "./asset-graph-panel";
 import { MaterialDetailHeader } from "./material-detail-header";
 import { MaterialMetadataSection } from "./material-metadata-section";
+import { ResizeHandle } from "../../components/ResizeHandle";
+import {
+  RIGHT_PANEL_DEFAULT_WIDTH_CAPPED,
+  RIGHT_PANEL_FLEX_MIN_WIDTH,
+  useRightPanelWidth,
+} from "../../hooks/use-resizable-width";
 import { AssetMemosSection } from "./AssetMemosSection";
 import type { CaptureIndex } from "../mobile-capture";
 import { AiAssistantPanel, type AttachedNote } from "../ai-assistant/panel";
@@ -134,6 +140,8 @@ export function MaterialFullView({
   onCreateMemo,
 }: MaterialFullViewProps) {
   const t = useT();
+  // 右パネルの幅はノートの右パネルと同じ記憶を使う（どちらで変えても両方そろう）
+  const rightPanelResize = useRightPanelWidth();
   const aiAssistant = useAiAssistant();
   const graphAvailable = shouldShowAssetGraph(entry, mediaIndex);
 
@@ -328,7 +336,21 @@ export function MaterialFullView({
         {noteSidePeek}
 
         {rightTab && (
-          <div className="w-[480px] shrink-0 border-l border-border bg-muted flex flex-col overflow-hidden relative z-10">
+          <div
+            // overflow-hidden は内側の枠に掛ける（ここに掛けるとドラッグハンドルの当たり判定が切れる）
+            className="border-l border-border bg-muted flex flex-col relative z-10"
+            style={{
+              width: rightPanelResize.widthStyle ?? RIGHT_PANEL_DEFAULT_WIDTH_CAPPED,
+              minWidth: RIGHT_PANEL_FLEX_MIN_WIDTH,
+            }}
+          >
+            {/* 左端のドラッグハンドル。左へドラッグで広げる・ダブルクリックで既定の幅 */}
+            <ResizeHandle
+              handleProps={rightPanelResize.handleProps}
+              isResizing={rightPanelResize.isResizing}
+              label={t("sidePeek.resizeHandle")}
+            />
+            <div className="flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden">
             <div className="px-3 py-2 border-b border-border flex items-center gap-2">
               <span className="text-xs font-bold tracking-wide text-foreground">
                 {rightTab === "graph"
@@ -377,6 +399,7 @@ export function MaterialFullView({
                   onCreateMemo={onCreateMemo}
                 />
               )}
+            </div>
             </div>
           </div>
         )}
