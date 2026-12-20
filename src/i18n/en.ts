@@ -371,6 +371,8 @@ export const en: Record<string, string> = {
   "history.type.sourceDateSet": "Set source date",
   "history.type.aiRevisionAdopt": "Adopted AI revision",
   "history.type.aiDraftAdopt": "Adopted AI draft",
+  "history.type.instrumentRunAdopt": "Imported instrument results",
+  "history.agent.instrument": "Instrument",
   "history.type.proposalAdopt": "Proposal adopted",
   "history.sources": "Sources",
   "version.take": "Save version",

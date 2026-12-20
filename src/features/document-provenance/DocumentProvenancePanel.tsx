@@ -217,7 +217,7 @@ function RevisionCard({
           const subText = isHuman ? (agent.author?.email ?? agent.email) : agent.email;
           return (
             <span className="text-muted-foreground">
-              {agent.type === "ai" ? "AI" : ""} {displayName}
+              {agent.type === "ai" ? "AI" : agent.type === "instrument" ? t("history.agent.instrument") : ""} {displayName}
               {subText && <span className="ml-1 text-muted-foreground/60">({subText})</span>}
             </span>
           );

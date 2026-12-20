@@ -371,6 +371,8 @@ export const ja: Record<string, string> = {
   "history.type.sourceDateSet": "資料の日付を設定",
   "history.type.aiRevisionAdopt": "AI の改訂案を取り込み",
   "history.type.aiDraftAdopt": "AI の下書きを確定",
+  "history.type.instrumentRunAdopt": "装置の結果を取り込み",
+  "history.agent.instrument": "装置",
   "history.type.proposalAdopt": "提案を取り込み",
   "history.sources": "取り込み元",
   "version.take": "今の状態を履歴に残す",

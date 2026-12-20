@@ -376,6 +376,8 @@ export const ko: Record<string, string> = {
   "history.type.sourceDateSet": "자료 날짜 설정",
   "history.type.aiRevisionAdopt": "AI 수정안 반영",
   "history.type.aiDraftAdopt": "AI 초안 확정",
+  "history.type.instrumentRunAdopt": "장치 결과 가져오기",
+  "history.agent.instrument": "장치",
   "history.type.proposalAdopt": "제안 채택",
   "history.sources": "원본 자료",
   "version.take": "버전 저장",
