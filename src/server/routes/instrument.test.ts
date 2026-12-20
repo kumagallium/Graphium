@@ -1,0 +1,244 @@
+// /api/instrument（装置・ロボットからの書き込み）: 装置の登録・合言葉・入力の整形・重複・上限・外からの書き込みの守り
+
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { mkdtempSync, rmSync, readFileSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import app, { normalizeIncomingRun, runIdFor, deviceForToken, INSTRUMENT_LIMITS } from "./instrument.js";
+import { createApp } from "../app.js";
+
+let dir: string;
+let prevDataDir: string | undefined;
+let prevAuth: string | undefined;
+
+beforeEach(() => {
+  prevDataDir = process.env.DATA_DIR;
+  prevAuth = process.env.GRAPHIUM_AUTH_TOKEN;
+  delete process.env.GRAPHIUM_AUTH_TOKEN;
+  dir = mkdtempSync(join(tmpdir(), "graphium-instrument-test-"));
+  process.env.DATA_DIR = dir;
+});
+
+afterEach(() => {
+  if (prevDataDir === undefined) delete process.env.DATA_DIR;
+  else process.env.DATA_DIR = prevDataDir;
+  if (prevAuth === undefined) delete process.env.GRAPHIUM_AUTH_TOKEN;
+  else process.env.GRAPHIUM_AUTH_TOKEN = prevAuth;
+  rmSync(dir, { recursive: true, force: true });
+});
+
+async function register(name = "焼結炉 A"): Promise<{ id: string; token: string }> {
+  const res = await app.request("/devices", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name }),
+  });
+  expect(res.status).toBe(201);
+  const body = (await res.json()) as { device: { id: string }; token: string };
+  return { id: body.device.id, token: body.token };
+}
+
+function send(body: unknown, token?: string) {
+  return app.request("/runs", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...(token ? { "X-Graphium-Instrument-Token": token } : {}) },
+    body: JSON.stringify(body),
+  });
+}
+
+async function inbox() {
+  const res = await app.request("/inbox");
+  return ((await res.json()) as { runs: Array<Record<string, unknown>> }).runs;
+}
+
+describe("装置の登録と合言葉", () => {
+  it("合言葉の平文は登録の応答でだけ返し、保存はハッシュだけ。ファイルは本人だけ読める", async () => {
+    const { token } = await register();
+    const saved = readFileSync(join(dir, "instrument", "devices.json"), "utf8");
+    expect(saved).not.toContain(token.split(".")[1]);
+    expect(saved).toContain("tokenHash");
+    if (process.platform !== "win32") {
+      expect(statSync(join(dir, "instrument", "devices.json")).mode & 0o077).toBe(0);
+    }
+    const list = (await (await app.request("/devices")).json()) as { devices: Array<Record<string, unknown>> };
+    expect(list.devices).toHaveLength(1);
+    expect(list.devices[0]).not.toHaveProperty("tokenHash");
+  });
+
+  it("同じ名前は 2 つ登録できない。名前が空なら断る", async () => {
+    await register("炉");
+    const dup = await app.request("/devices", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "炉" }) });
+    expect(dup.status).toBe(409);
+    const empty = await app.request("/devices", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "  " }) });
+    expect(empty.status).toBe(400);
+  });
+
+  it("合言葉が無い・違う・形が崩れていると 401。正しければ通る", async () => {
+    const { token } = await register();
+    expect((await send({ campaign: "c" })).status).toBe(401);
+    expect((await send({ campaign: "c" }, token.slice(0, -2) + "xx")).status).toBe(401);
+    expect((await send({ campaign: "c" }, "nodot")).status).toBe(401);
+    expect((await send({ campaign: "c" }, `${"0".repeat(32)}.${"a".repeat(43)}`)).status).toBe(401);
+    expect((await send({ campaign: "c" }, token)).status).toBe(201);
+    const ping = await app.request("/ping", { headers: { "X-Graphium-Instrument-Token": token } });
+    expect(ping.status).toBe(200);
+  });
+
+  it("装置を消すと合言葉は使えなくなり、その装置の受け取り待ちも消える。ほかの装置の分は残る", async () => {
+    const a = await register("A");
+    const b = await register("B");
+    await send({ campaign: "c" }, a.token);
+    await send({ campaign: "c" }, b.token);
+    const res = await app.request(`/devices/${a.id}`, { method: "DELETE" });
+    expect(res.status).toBe(200);
+    expect((await send({ campaign: "c" }, a.token)).status).toBe(401);
+    const runs = await inbox();
+    expect(runs).toHaveLength(1);
+    expect(runs[0].deviceName).toBe("B");
+  });
+});
+
+describe("実行の受け取り", () => {
+  it("受け取り待ちに置く。装置名・受け取り時刻はサーバーが付け、送られた値は使わない", async () => {
+    const { token, id } = await register("炉 A");
+    const res = await send(
+      {
+        campaign: "CuGaTe2 焼結",
+        title: "650℃ 2h",
+        status: "succeeded",
+        startedAt: "2026-12-19T10:00:00+09:00",
+        parameters: { temperature_C: 650, ok: true, gas: "Ar", nested: { x: 1 }, list: [1], nil: null, inf: Infinity },
+        results: { table: "x,y\n1,2\n", note: "メモ" },
+        deviceName: "偽の名前",
+        receivedAt: "1999-01-01T00:00:00Z",
+      },
+      token,
+    );
+    expect(res.status).toBe(201);
+    const [run] = await inbox();
+    expect(run).toMatchObject({
+      deviceId: id,
+      deviceName: "炉 A",
+      campaign: "CuGaTe2 焼結",
+      title: "650℃ 2h",
+      status: "succeeded",
+      startedAt: "2026-12-19T01:00:00.000Z",
+      parameters: { temperature_C: 650, ok: true, gas: "Ar" },
+      table: "x,y\n1,2\n",
+      note: "メモ",
+    });
+    expect(run.receivedAt).not.toBe("1999-01-01T00:00:00Z");
+  });
+
+  it("campaign が無ければ 400。JSON でなければ 415", async () => {
+    const { token } = await register();
+    expect((await send({ title: "t" }, token)).status).toBe(400);
+    const res = await app.request("/runs", {
+      method: "POST",
+      headers: { "Content-Type": "text/plain", "X-Graphium-Instrument-Token": token },
+      body: JSON.stringify({ campaign: "c" }),
+    });
+    expect(res.status).toBe(415);
+  });
+
+  it("同じ重複の鍵の送り直しは 1 件にまとめる。鍵は装置ごとに分ける", async () => {
+    const a = await register("A");
+    const b = await register("B");
+    expect((await send({ campaign: "c", idempotencyKey: "run-1" }, a.token)).status).toBe(201);
+    const again = await send({ campaign: "c", idempotencyKey: "run-1" }, a.token);
+    expect(again.status).toBe(200);
+    expect(((await again.json()) as { duplicate?: boolean }).duplicate).toBe(true);
+    // 別の装置が同じ鍵で送っても、A の結果を潰さず別の 1 件になる
+    expect((await send({ campaign: "c", idempotencyKey: "run-1" }, b.token)).status).toBe(201);
+    expect(await inbox()).toHaveLength(2);
+    expect(runIdFor(a.id, "k")).not.toBe(runIdFor(b.id, "k"));
+  });
+
+  it("重複の鍵の形が崩れていれば 400", async () => {
+    const { token } = await register();
+    expect((await send({ campaign: "c", idempotencyKey: "../../x" }, token)).status).toBe(400);
+    expect((await send({ campaign: "c", idempotencyKey: "a".repeat(129) }, token)).status).toBe(400);
+  });
+
+  it("制御文字を落とし、1 行の欄の改行も落とす。パラメーターの数と危ない名前を絞る", () => {
+    const params: Record<string, number> = { __proto__: 1 } as never;
+    for (let i = 0; i < 80; i++) params[`p${i}`] = i;
+    const run = normalizeIncomingRun(
+      { campaign: "a\u0000b\nc", title: "t\u0007", parameters: { ...params, constructor: 1 } },
+      { id: "0".repeat(32), name: "d" },
+    );
+    if (typeof run === "string") throw new Error(run);
+    expect(run.campaign).toBe("ab c");
+    expect(run.title).toBe("t");
+    expect(Object.keys(run.parameters)).toHaveLength(INSTRUMENT_LIMITS.paramCount);
+    expect(Object.prototype.hasOwnProperty.call(run.parameters, "constructor")).toBe(false);
+  });
+
+  it("装置ごとの上限を超えたら 507 で断り、黙って消さない", async () => {
+    const { token } = await register();
+    const { writeFileSync, mkdirSync } = await import("node:fs");
+    const inboxPath = join(dir, "instrument", "inbox");
+    mkdirSync(inboxPath, { recursive: true });
+    const device = deviceForToken(token)!;
+    for (let i = 0; i < INSTRUMENT_LIMITS.inboxPerDevice; i++) {
+      const id = i.toString(16).padStart(32, "0");
+      writeFileSync(join(inboxPath, `${id}.json`), JSON.stringify({ id, deviceId: device.id, receivedAt: "2026-01-01T00:00:00Z" }));
+    }
+    expect((await send({ campaign: "c" }, token)).status).toBe(507);
+    expect(await inbox()).toHaveLength(INSTRUMENT_LIMITS.inboxPerDevice);
+  });
+
+  it("受け取り待ちから消す口は id の形を確かめる", async () => {
+    expect((await app.request("/inbox/..%2Fdevices", { method: "DELETE" })).status).toBe(400);
+  });
+});
+
+describe("アプリ全体の守り（app.ts）", () => {
+  it("合言葉の要る設定（デスクトップ・セルフホスト）でも、装置の口は装置の合言葉だけで通る。アプリ向けの口は合言葉が要る", async () => {
+    const { token } = await register();
+    process.env.GRAPHIUM_AUTH_TOKEN = "app-secret-token-xxxxxxxxxxxxxxxxxxxx";
+    const full = createApp({ mode: "node" });
+    const runs = await full.request("http://127.0.0.1:3001/api/instrument/runs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Graphium-Instrument-Token": token },
+      body: JSON.stringify({ campaign: "c" }),
+    });
+    expect(runs.status).toBe(201);
+    const list = await full.request("http://127.0.0.1:3001/api/instrument/inbox");
+    expect(list.status).toBe(401);
+    const devices = await full.request("http://127.0.0.1:3001/api/instrument/devices", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "x" }),
+    });
+    expect(devices.status).toBe(401);
+  });
+
+  it("他の Web サイトのページからは、合言葉を知っていても送れない（Origin で断る）", async () => {
+    const { token } = await register();
+    const full = createApp({ mode: "node" });
+    const res = await full.request("http://127.0.0.1:3001/api/instrument/runs", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Graphium-Instrument-Token": token,
+        Origin: "https://evil.example",
+      },
+      body: JSON.stringify({ campaign: "c" }),
+    });
+    expect(res.status).toBe(403);
+  });
+
+  it("CORS の許可ヘッダーに装置の合言葉を入れない（Web ページから preflight を通さない）", async () => {
+    const full = createApp({ mode: "node" });
+    const res = await full.request("http://127.0.0.1:3001/api/instrument/runs", {
+      method: "OPTIONS",
+      headers: {
+        Origin: "http://localhost:5174",
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "x-graphium-instrument-token",
+      },
+    });
+    expect((res.headers.get("access-control-allow-headers") ?? "").toLowerCase()).not.toContain("instrument");
+  });
+});
