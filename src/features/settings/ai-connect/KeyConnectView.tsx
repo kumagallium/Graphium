@@ -132,7 +132,8 @@ export function KeyConnectView({
               value={lan.address}
               onChange={(e) => lan.onAddressChange(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && lan.address.trim()) lan.onConnect();
+                // 変換を確定する Enter ではつながない（入力途中の番地で宛先の確認が出てしまう）
+                if (e.key === "Enter" && !e.nativeEvent.isComposing && lan.address.trim()) lan.onConnect();
               }}
               placeholder="192.168.1.10"
               className="font-mono text-sm"

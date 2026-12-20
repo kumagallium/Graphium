@@ -168,6 +168,8 @@ export function AiConnectFlow({
             setLanAddress(v);
             setLanTicket("");
             setApiBase("");
+            // 前の番地への注意（「iPad の中では動きません」など）を残さない
+            setPhase({ kind: "idle" });
           },
           onConnect: async () => {
             const parsed = lanBaseFromInput(lanAddress, LOCAL_PORTS[target.localApp!]);
