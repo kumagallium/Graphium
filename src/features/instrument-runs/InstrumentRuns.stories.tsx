@@ -69,7 +69,7 @@ export const SectionNoteOpen: StoryObj = {
           busy={null}
           onAdopt={() => {}}
           onDismiss={() => {}}
-          notices={{ [groups[0].key]: "The campaign note \"Rye bake temperature sweep\" is open, so it cannot be extended now. Open another note, then import" }}
+          notices={{ [groups[0].key]: "The series note \"Rye bake temperature sweep\" is open, so it cannot be extended now. Open another note, then import" }}
         />
       </Frame>
     );

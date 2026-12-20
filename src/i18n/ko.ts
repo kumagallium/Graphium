@@ -5935,7 +5935,7 @@ export const ko: Record<string, string> = {
   "imageAnnotations.draw": "주석 그리기",
   "imageAnnotations.edit": "주석 고치기",
   "instrument.section.title": "장치에서 온 실행 ({count}건)",
-  "instrument.section.rule": "등록한 장치·로봇이 보낸 결과입니다. 캠페인마다 하나의 노트로 모읍니다. 가져오기 전에는 노트에 들어가지 않습니다. 기한이 지나도 사라지지 않습니다",
+  "instrument.section.rule": "등록한 장치·로봇이 보낸 결과입니다. 시리즈(같은 이름으로 보낸 일련의 실행)마다 하나의 노트로 모읍니다. 가져오기 전에는 노트에 들어가지 않습니다. 기한이 지나도 사라지지 않습니다",
   "instrument.untitledRun": "실행 {n}",
   "instrument.row.from": "{device}에서 · {count}건",
   "instrument.row.more": " 외 {count}건",

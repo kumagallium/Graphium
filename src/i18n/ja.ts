@@ -6202,7 +6202,7 @@ export const ja: Record<string, string> = {
   "imageAnnotations.draw": "注釈を描く",
   "imageAnnotations.edit": "注釈を直す",
   "instrument.section.title": "装置から届いた実行（{count} 件）",
-  "instrument.section.rule": "登録した装置・ロボットが送ってきた結果です。キャンペーンごとに 1 つのノートにまとめます。取り込むまでノートには入りません。期限で消えることはありません",
+  "instrument.section.rule": "登録した装置・ロボットが送ってきた結果です。シリーズ（同じ名前で送られた一続きの実行）ごとに 1 つのノートにまとめます。取り込むまでノートには入りません。期限で消えることはありません",
   "instrument.untitledRun": "実行 {n}",
   "instrument.row.from": "{device} から · {count} 件",
   "instrument.row.more": " ほか {count} 件",
