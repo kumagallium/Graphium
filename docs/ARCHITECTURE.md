@@ -5935,11 +5935,16 @@ optional `title`, `status` `succeeded` / `failed` / `aborted`, `startedAt` /
 `endedAt`, flat `parameters`, `results.table` as CSV text, `results.note`, and
 an `idempotencyKey`). Each instrument is registered by name in Settings →
 Storage → Receive from instruments and robots and gets its own token (§6.1).
-The sidecar only drops the run into `<DATA_DIR>/instrument/inbox/<id>.json`;
-the same `idempotencyKey` from the same instrument lands on the same file, so a
-retry never makes a second run. The app polls `GET /api/instrument/inbox`
-(every 10 seconds, every 60 when the inbox is empty, and on focus) and shows the
-runs on the import screen, grouped by instrument and campaign.
+The sidecar only drops the run into
+`<DATA_DIR>/instrument/inbox/<device id>/<run id>.json` (a summary) and
+`<run id>.csv` (the result table); the same `idempotencyKey` from the same
+instrument lands on the same files, so a retry never makes a second run (the
+key must be unique per run for each instrument: a second run sent with a used
+key is answered `duplicate` and dropped, whatever its campaign). The app polls
+`GET /api/instrument/inbox` (every 10 seconds, every 60 when the inbox is empty,
+and on focus), which returns the summaries only, and shows the runs on the
+import screen, grouped by instrument and campaign. A run's table is read with
+`GET /api/instrument/inbox/:id` only when it is imported.
 `src/features/instrument-runs/` turns a group into a note only when the user
 presses Import: the first import creates one note per campaign in an
 "Instrument runs" folder (a runs table with one row per run and one column per
@@ -5950,8 +5955,13 @@ were already taken in, live in `appdata/instrument-campaigns.json`, so a run
 sent again after its import is removed without a second copy. The campaign
 note is not written while it is open in the editor (the import waits with a
 notice), because autosave would overwrite it. Cells that a spreadsheet would
-read as a formula (`=`, `@`, `+`/`-` not followed by a number) are prefixed
-with `'`. The edit is recorded as `instrument_run_adopt` with the instrument as
+read as a formula (starting with `=`, `+`, `-`, `@`, a tab or a carriage
+return, unless the whole cell is a number such as `-1.5` or `3e-4`) are
+prefixed with `'`, in the note's tables and in the CSV kept as a material. The
+runs table takes at most 100 parameter columns (further parameters go to that
+run's note cell as `name=value`), and a result wider than 100 columns or longer
+than 500 rows is kept only as the CSV material, so a note cannot grow too large
+to open. The edit is recorded as `instrument_run_adopt` with the instrument as
 the agent ([DATA_MODEL.md §2.4](./DATA_MODEL.md#24-document-provenance-edit-log)).
 The route exists only where the Node server runs (desktop app, self-hosting),
 not on Vercel.
@@ -7393,13 +7403,15 @@ send one (its preflight fails), and a page's `Origin` is refused by
 a boundary against other programs on the same computer, which can call the
 app-facing endpoints (`GET` / `POST /api/instrument/devices`,
 `DELETE /api/instrument/devices/:id`, `GET /api/instrument/inbox`,
-`DELETE /api/instrument/inbox/:id`) without `Origin`, as they can every other
+`GET` / `DELETE /api/instrument/inbox/:id`) without `Origin`, as they can every other
 route; those follow the storage API's rule, `X-Graphium-Token` when
 `GRAPHIUM_AUTH_TOKEN` is set. Bodies are capped at 1 MB, the result table at
 500,000 characters, the note at 10,000, parameters at 50 flat scalar values
-(names such as `__proto__` are refused), at most 50 instruments, and at most
-1,000 waiting runs per instrument and 5,000 in all (`507` beyond that; runs do
-not expire). The sidecar listens on loopback only, so an instrument on another
+(names such as `__proto__` are refused), at most 50 instruments, and waiting
+runs at 1,000 and 50 MB per instrument and 5,000 and 200 MB in all (`507`
+beyond that; runs do not expire). The limits are counted from file names and
+sizes, without reading the runs, so a full inbox does not slow the sidecar
+down. The sidecar listens on loopback only, so an instrument on another
 machine cannot send; opening it to a LAN would need a separate listener and is
 not provided.
 
