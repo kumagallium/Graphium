@@ -84,6 +84,11 @@ describe("safeCsv（素材として残す CSV）", () => {
     expect(safeCsv("a\r\nb\r\n")).toBe("a\r\nb\r\n");
     expect(safeCsv("")).toBe("");
   });
+
+  it("先頭に BOM があっても、1 つ目のセルを無害化する（BOM は残す）", () => {
+    expect(safeCsv("\ufeff=cmd,b\n1,2")).toBe("\ufeff'=cmd,b\n1,2");
+    expect(safeCsv('\ufeff"=1+1",b')).toBe('\ufeff"\'=1+1",b');
+  });
 });
 
 describe("buildCampaignNote", () => {

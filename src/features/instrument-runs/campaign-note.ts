@@ -79,6 +79,11 @@ const CSV_BOUNDARY = new Set([",", ";", "\t", "\n", "\r"]);
 export function safeCsv(text: string): string {
   let out = "";
   let i = 0;
+  // 先頭の BOM は表計算ソフトが読み捨てるので、その後ろを 1 つ目のセルの始まりとして見る
+  if (text.charCodeAt(0) === 0xfeff) {
+    out = "\ufeff";
+    i = 1;
+  }
   const n = text.length;
   for (;;) {
     // ここは 1 つのセルの始まり

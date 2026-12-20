@@ -512,8 +512,8 @@ app.get("/inbox/:id", appAuth, (c) => {
 app.delete("/inbox/:id", appAuth, (c) => {
   const id = c.req.param("id") ?? "";
   if (!RUN_ID_RE.test(id)) return c.json({ error: "Invalid id" }, 400);
-  const dir = findRunDir(id);
-  if (dir) removeRunFiles(dir, id);
+  // 書きかけで要約が無いまま残ったファイルも消せるよう、どの装置のフォルダも見る
+  for (const deviceId of deviceDirs()) removeRunFiles(deviceInboxDir(deviceId), id);
   return c.json({ ok: true });
 });
 

@@ -227,6 +227,13 @@ describe("実行の受け取り", () => {
     const { readdirSync } = await import("node:fs");
     expect(readdirSync(join(dir, "instrument", "inbox", id))).toEqual([]);
     expect((await app.request(`/inbox/${sent.id}`)).status).toBe(404);
+    // 要約が無いまま残った本文・表（書きかけで落ちた場合）も、同じ口で消える
+    const { writeFileSync } = await import("node:fs");
+    const orphan = "b".repeat(32);
+    writeFileSync(join(dir, "instrument", "inbox", id, `${orphan}.csv`), "x\n");
+    writeFileSync(join(dir, "instrument", "inbox", id, `${orphan}.body.json`), "{}");
+    expect((await app.request(`/inbox/${orphan}`, { method: "DELETE" })).status).toBe(200);
+    expect(readdirSync(join(dir, "instrument", "inbox", id))).toEqual([]);
     expect((await app.request("/inbox/..%2Fdevices")).status).toBe(400);
   });
 
