@@ -1,4 +1,5 @@
 {
+  "version": "1.0.0",
   "build": {
     "beforeBuildCommand": "node scripts/fetch-pyodide.mjs && node scripts/ios-icons.mjs && pnpm build"
   },
@@ -18,7 +19,8 @@
     },
     "iOS": {
       "template": "src-tauri/ios/project.yml",
-      "minimumSystemVersion": "26.0"
+      "minimumSystemVersion": "26.0",
+      "bundleVersion": "1"
     }
   }
 }
