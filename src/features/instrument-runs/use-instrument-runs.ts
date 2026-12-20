@@ -1,0 +1,110 @@
+// sidecar の受け取り待ち（装置から届いた実行）を見張り、取り込む・見送るを出すフック。
+//
+// Web クリップと違い、届いたものを自動では振り分けない。ノートに入るのは、利用者が取り込みの画面で
+// キャンペーンごとに「取り込む」を押したときだけ（設計メモ §3）。
+// sidecar の無い環境（Pages 版など）では間隔を延ばして空振りを減らす。
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { getActiveProvider } from "../../lib/storage/registry";
+import { fetchInstrumentInbox, removeInstrumentRun } from "./api";
+import { adoptRunGroup, CAMPAIGN_REGISTRY_KEY, dismissRunGroup, emptyRegistry, parseRegistry, type AdoptDeps, type AdoptResult } from "./adopt";
+import { groupRuns, type RunGroup } from "./campaign-note";
+import type { InstrumentRun } from "./types";
+
+export const INSTRUMENT_POLL_MS = 10_000;
+export const INSTRUMENT_POLL_IDLE_MS = 60_000;
+
+export type InstrumentRunsDeps = Omit<AdoptDeps, "readRegistry" | "writeRegistry" | "removeRun">;
+
+async function readRegistry() {
+  const p = getActiveProvider();
+  if (!p.readAppData) return emptyRegistry();
+  return parseRegistry(await p.readAppData(CAMPAIGN_REGISTRY_KEY));
+}
+
+async function writeRegistry(registry: ReturnType<typeof emptyRegistry>) {
+  const p = getActiveProvider();
+  if (!p.writeAppData) throw new Error("this storage cannot keep the campaign registry");
+  await p.writeAppData(CAMPAIGN_REGISTRY_KEY, registry);
+}
+
+export function useInstrumentRuns(options: { enabled: boolean; deps: InstrumentRunsDeps }) {
+  const depsRef = useRef(options.deps);
+  depsRef.current = options.deps;
+  const [runs, setRuns] = useState<InstrumentRun[]>([]);
+  /** 処理中のキャンペーンの鍵 */
+  const [busy, setBusy] = useState<string | null>(null);
+  const refreshRef = useRef<() => Promise<boolean>>(async () => false);
+
+  const refresh = useCallback(async (): Promise<boolean> => {
+    const list = await fetchInstrumentInbox();
+    if (list === null) {
+      setRuns([]);
+      return false;
+    }
+    setRuns(list);
+    return true;
+  }, []);
+  refreshRef.current = refresh;
+
+  const { enabled } = options;
+  useEffect(() => {
+    if (!enabled) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const tick = async () => {
+      if (stopped) return;
+      let found = true;
+      try {
+        found = await refreshRef.current();
+      } catch (e) {
+        console.warn("[instrument] 受け取り待ちの確認に失敗:", e);
+      }
+      if (!stopped) timer = setTimeout(tick, found ? INSTRUMENT_POLL_MS : INSTRUMENT_POLL_IDLE_MS);
+    };
+    const onFocus = () => {
+      if (timer) clearTimeout(timer);
+      void tick();
+    };
+    window.addEventListener("focus", onFocus);
+    void tick();
+    return () => {
+      stopped = true;
+      if (timer) clearTimeout(timer);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [enabled]);
+
+  const adopt = useCallback(
+    async (group: RunGroup): Promise<AdoptResult> => {
+      setBusy(group.key);
+      try {
+        return await adoptRunGroup(group, {
+          ...depsRef.current,
+          readRegistry,
+          writeRegistry,
+          removeRun: removeInstrumentRun,
+        });
+      } finally {
+        setBusy(null);
+        void refresh();
+      }
+    },
+    [refresh],
+  );
+
+  const dismiss = useCallback(
+    async (group: RunGroup) => {
+      setBusy(group.key);
+      try {
+        await dismissRunGroup(group, removeInstrumentRun);
+      } finally {
+        setBusy(null);
+        void refresh();
+      }
+    },
+    [refresh],
+  );
+
+  return { groups: enabled ? groupRuns(runs) : [], busy, adopt, dismiss };
+}

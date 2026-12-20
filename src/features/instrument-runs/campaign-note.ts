@@ -1,0 +1,301 @@
+// 装置から届いた実行を、キャンペーンのノートに組み立てる純関数（React・ストレージ非依存）。
+//
+// 1 キャンペーン（装置 × campaign の名前）= 1 ノート。
+//   - 先頭の「実行の一覧」の表: 1 実行 = 1 行（実行・状態・開始・終了・パラメーター…・メモ）
+//   - 結果の表を送ってきた実行は、末尾に見出し＋結果の表（大きければ素材のファイル）を足す
+// 2 回目以降の取り込みは、一覧の表に行を足し、末尾に結果を足す（別ノートを増やさない）。
+// 設計: docs/internal/instrument-write-design-2026-12.md
+
+import type { GraphiumDocument, GraphiumPage, TableMeta, TableSource } from "../../lib/document-types";
+import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "../../lib/document-version";
+import { detectImportOptions } from "../data-import/detect";
+import { parseDelimitedLines, splitLines } from "../data-import/parse";
+import { buildTableSource } from "../data-import/source";
+import type { InstrumentParamValue, InstrumentRun } from "./types";
+
+/** キャンペーンのノートを入れるフォルダ。表示言語で変えない（切り替えで同じ用途のフォルダが 2 つできる） */
+export const INSTRUMENT_FOLDER = "Instrument runs";
+
+/** ノートの表に直接入れる行数の上限。超えたら素材のファイルとして置く（表が重くなりすぎない） */
+export const RESULT_TABLE_MAX_ROWS = 500;
+
+/** 1 キャンペーン（装置 × 名前）の鍵。名前は装置ごとの名前空間 */
+export function campaignKey(run: Pick<InstrumentRun, "deviceId" | "campaign">): string {
+  return `${run.deviceId}:${run.campaign}`;
+}
+
+export type RunGroup = {
+  key: string;
+  deviceId: string;
+  deviceName: string;
+  campaign: string;
+  runs: InstrumentRun[];
+};
+
+/** 受け取り待ちを、装置 × キャンペーンで束ねる（届いた順を保つ） */
+export function groupRuns(runs: InstrumentRun[]): RunGroup[] {
+  const groups = new Map<string, RunGroup>();
+  for (const run of runs) {
+    const key = campaignKey(run);
+    const g = groups.get(key);
+    if (g) g.runs.push(run);
+    else groups.set(key, { key, deviceId: run.deviceId, deviceName: run.deviceName, campaign: run.campaign, runs: [run] });
+  }
+  return [...groups.values()];
+}
+
+/**
+ * 表のセルを、表計算ソフトへ書き出したときに式として動かない形にする。
+ * `=` `@` で始まるもの、`+` `-` のあとが数字でないものだけ、頭に `'` を付ける
+ * （負の数・指数表記の測定値は変えない）。
+ */
+export function safeCell(value: string): string {
+  if (/^[=@]/.test(value) || /^[+-](?![\d.])/.test(value) || /^[\t\r]/.test(value)) return `'${value}`;
+  return value;
+}
+
+function paramText(value: InstrumentParamValue): string {
+  return typeof value === "string" ? value : String(value);
+}
+
+type Inline = { type: "text"; text: string; styles: Record<string, never> };
+const inline = (text: string): Inline[] => (text === "" ? [] : [{ type: "text", text, styles: {} }]);
+
+type Block = Record<string, unknown> & { id: string; type: string };
+type TableBlock = Block & { type: "table"; content: { type: "tableContent"; rows: { cells: Inline[][] }[] } };
+
+function paragraph(text: string): Block {
+  return { id: crypto.randomUUID(), type: "paragraph", props: {}, content: inline(text), children: [] };
+}
+
+function heading(text: string): Block {
+  return { id: crypto.randomUUID(), type: "heading", props: { level: 3 }, content: inline(text), children: [] };
+}
+
+function tableBlock(rows: string[][], id: string = crypto.randomUUID()): TableBlock {
+  return {
+    id,
+    type: "table",
+    props: {},
+    content: { type: "tableContent", rows: rows.map((r) => ({ cells: r.map((c) => inline(safeCell(c))) })) },
+    children: [],
+  };
+}
+
+function cellText(cell: Inline[] | undefined): string {
+  return (cell ?? []).map((c) => c.text ?? "").join("");
+}
+
+/** 一覧の表の見出しの文言（呼び出し側が表示言語で渡す） */
+export type CampaignLabels = {
+  run: string;
+  status: string;
+  startedAt: string;
+  endedAt: string;
+  note: string;
+  /** ノートの最初の説明（{device} は装置名に置き換える） */
+  intro: string;
+  /** 状態の表示 */
+  statuses: Record<InstrumentRun["status"], string>;
+  /** 題の無い実行の呼び名（{n} は通し番号） */
+  untitledRun: string;
+  /** 行が多くて表にしなかったときの説明（{rows} は行数） */
+  tooManyRows: string;
+};
+
+function runTitle(run: InstrumentRun, n: number, labels: CampaignLabels): string {
+  return run.title || labels.untitledRun.replace("{n}", String(n));
+}
+
+/** 一覧の表の列（固定の 4 列 → パラメーター → メモ） */
+function columnsFor(existingParamKeys: string[], runs: InstrumentRun[]): string[] {
+  const keys = [...existingParamKeys];
+  for (const run of runs) for (const k of Object.keys(run.parameters)) if (!keys.includes(k)) keys.push(k);
+  return keys;
+}
+
+function summaryHeader(paramKeys: string[], labels: CampaignLabels): string[] {
+  return [labels.run, labels.status, labels.startedAt, labels.endedAt, ...paramKeys, labels.note];
+}
+
+function summaryRow(run: InstrumentRun, n: number, paramKeys: string[], labels: CampaignLabels): string[] {
+  return [
+    runTitle(run, n, labels),
+    labels.statuses[run.status],
+    run.startedAt ?? "",
+    run.endedAt ?? "",
+    ...paramKeys.map((k) => (k in run.parameters ? paramText(run.parameters[k]) : "")),
+    (run.note ?? "").replace(/\s*\n\s*/g, " "),
+  ];
+}
+
+/** 結果の表の素材（呼び出し側が CSV を素材に登録して渡す） */
+export type ResultAsset = { fileId: string; fileName: string; url: string };
+
+/** 1 実行の結果の部分（見出し＋表か素材のファイル）。結果が無ければ空 */
+function resultBlocks(
+  run: InstrumentRun,
+  n: number,
+  labels: CampaignLabels,
+  asset: ResultAsset | undefined,
+  now: string,
+): { blocks: Block[]; tableMeta: Record<string, TableMeta> } {
+  const blocks: Block[] = [];
+  const tableMeta: Record<string, TableMeta> = {};
+  if (!run.table) return { blocks, tableMeta };
+  blocks.push(heading(runTitle(run, n, labels)));
+  const lines = splitLines(run.table);
+  const options = detectImportOptions(lines);
+  const parsed = parseDelimitedLines(lines, options);
+  if (parsed.headers.length > 0 && parsed.rows.length <= RESULT_TABLE_MAX_ROWS) {
+    const table = tableBlock([parsed.headers, ...parsed.rows]);
+    blocks.push(table);
+    const fileName = asset?.fileName ?? `${run.id}.csv`;
+    const source: TableSource = buildTableSource({
+      fileName,
+      ...(asset ? { fileId: asset.fileId } : {}),
+      options,
+      parsed,
+      importedAt: now,
+    });
+    tableMeta[table.id] = { caption: runTitle(run, n, labels), source };
+  } else {
+    blocks.push(paragraph(labels.tooManyRows.replace("{rows}", String(parsed.rows.length))));
+  }
+  // 元の結果はいつも素材として残す（表にしたものと同じ中身を、あとで読み直せるように）
+  if (asset) {
+    blocks.push({ id: crypto.randomUUID(), type: "file", props: { url: asset.url, name: asset.fileName }, children: [] });
+  }
+  return { blocks, tableMeta };
+}
+
+/** 一覧の表から、パラメーターの列の名前を読み戻す（固定の 4 列と最後のメモの列を除く） */
+function paramKeysOf(table: TableBlock): string[] {
+  const header = table.content.rows[0]?.cells ?? [];
+  return header.slice(4, -1).map((c) => cellText(c).replace(/^'/, ""));
+}
+
+export type BuildArgs = {
+  group: Pick<RunGroup, "deviceName" | "campaign">;
+  runs: InstrumentRun[];
+  labels: CampaignLabels;
+  /** 実行 id → 結果の表の素材 */
+  assets?: Record<string, ResultAsset>;
+  now?: string;
+};
+
+/** 新しいキャンペーンのノートを組み立てる（保存・来歴の記録はしない）。一覧の表の id も返す */
+export function buildCampaignNote(args: BuildArgs): { doc: GraphiumDocument; tableBlockId: string } {
+  const now = args.now ?? new Date().toISOString();
+  const { group, runs, labels } = args;
+  const paramKeys = columnsFor([], runs);
+  const summary = tableBlock([
+    summaryHeader(paramKeys, labels),
+    ...runs.map((r, i) => summaryRow(r, i + 1, paramKeys, labels)),
+  ]);
+  const blocks: Block[] = [paragraph(labels.intro.replace("{device}", group.deviceName)), summary];
+  const tableMeta: Record<string, TableMeta> = { [summary.id]: { caption: group.campaign } };
+  runs.forEach((run, i) => {
+    const r = resultBlocks(run, i + 1, labels, args.assets?.[run.id], now);
+    blocks.push(...r.blocks);
+    Object.assign(tableMeta, r.tableMeta);
+  });
+  const page: GraphiumPage = {
+    id: crypto.randomUUID(),
+    title: group.campaign,
+    blocks: blocks as GraphiumPage["blocks"],
+    labels: {},
+    provLinks: [],
+    knowledgeLinks: [],
+    tableMeta,
+  } as GraphiumPage;
+  const doc = stampDocumentVersion({
+    version: BASE_DOCUMENT_VERSION,
+    title: group.campaign,
+    pages: [page],
+    createdAt: now,
+    modifiedAt: now,
+    source: "human",
+    noteContexts: [INSTRUMENT_FOLDER],
+  } as GraphiumDocument);
+  return { doc, tableBlockId: summary.id };
+}
+
+/**
+ * 既存のキャンペーンのノートに実行を足した文書を返す（元の文書は変えない）。
+ * 一覧の表（tableBlockId）が残っていれば行を足し、新しいパラメーターがあれば列を足す。
+ * 一覧の表が消されていれば、末尾に新しい一覧の表を作る。ページが無ければ null。
+ */
+export function appendRunsToCampaignNote(
+  doc: GraphiumDocument,
+  tableBlockId: string,
+  args: Omit<BuildArgs, "group"> & { group: Pick<RunGroup, "campaign"> },
+): { doc: GraphiumDocument; tableBlockId: string } | null {
+  const now = args.now ?? new Date().toISOString();
+  const page = doc.pages[0];
+  if (!page) return null;
+  const { runs, labels } = args;
+  const blocks = [...((page.blocks ?? []) as unknown as Block[])];
+  const tableMeta: Record<string, TableMeta> = { ...(page.tableMeta ?? {}) };
+  const idx = blocks.findIndex((b) => b.id === tableBlockId && b.type === "table");
+  let summaryId = tableBlockId;
+  // 通し番号は一覧の表の行数から続ける
+  let startN = 1;
+  if (idx >= 0) {
+    const table = blocks[idx] as TableBlock;
+    const oldKeys = paramKeysOf(table);
+    const keys = columnsFor(oldKeys, runs);
+    const added = keys.length - oldKeys.length;
+    const oldRows = table.content.rows;
+    startN = oldRows.length;
+    // 新しいパラメーターの列は、メモの列の手前に足す（既存の行は空で埋める）
+    const widened = oldRows.map((row, r) => {
+      if (added === 0) return row;
+      const cells = [...row.cells];
+      const fill = r === 0 ? keys.slice(oldKeys.length).map((k) => inline(safeCell(k))) : Array.from({ length: added }, () => [] as Inline[]);
+      cells.splice(cells.length - 1, 0, ...fill);
+      return { cells };
+    });
+    const newRows = runs.map((run, i) => ({
+      cells: summaryRow(run, startN + i, keys, labels).map((c) => inline(safeCell(c))),
+    }));
+    blocks[idx] = { ...table, content: { ...table.content, rows: [...widened, ...newRows] } };
+  } else {
+    const keys = columnsFor([], runs);
+    const summary = tableBlock([summaryHeader(keys, labels), ...runs.map((r, i) => summaryRow(r, i + 1, keys, labels))]);
+    summaryId = summary.id;
+    blocks.push(summary);
+    tableMeta[summary.id] = { caption: args.group.campaign };
+  }
+  // 末尾が空の段落なら、その手前に入れる（書きかけの行の後ろに回さない）
+  const last = blocks[blocks.length - 1] as { type?: string; content?: unknown; children?: unknown } | undefined;
+  const trailingEmpty =
+    last?.type === "paragraph" &&
+    (!Array.isArray(last.content) || last.content.length === 0) &&
+    (!Array.isArray(last.children) || last.children.length === 0);
+  const insertAt = trailingEmpty ? blocks.length - 1 : blocks.length;
+  const extra: Block[] = [];
+  runs.forEach((run, i) => {
+    const r = resultBlocks(run, startN + i, labels, args.assets?.[run.id], now);
+    extra.push(...r.blocks);
+    Object.assign(tableMeta, r.tableMeta);
+  });
+  blocks.splice(insertAt, 0, ...extra);
+  return {
+    doc: {
+      ...doc,
+      modifiedAt: now,
+      pages: [{ ...page, blocks: blocks as unknown as GraphiumPage["blocks"], tableMeta }, ...doc.pages.slice(1)],
+    },
+    tableBlockId: summaryId,
+  };
+}
+
+/** 結果の表を素材にするときのファイル名（パスの区切りや危ない文字を落とす） */
+export function resultFileName(run: Pick<InstrumentRun, "campaign" | "title" | "id">): string {
+  const base = `${run.campaign}-${run.title || run.id.slice(0, 8)}`
+    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_")
+    .replace(/^\.+/, "")
+    .slice(0, 120);
+  return `${base || run.id}.csv`;
+}

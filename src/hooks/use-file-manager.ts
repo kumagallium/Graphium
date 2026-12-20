@@ -3906,6 +3906,11 @@ export function useFileManager(authenticated: boolean) {
         sources?: string[];
         /** false なら設定「新しいノートを A4 の幅で始める」を当てない（共有の fork は共有した人の幅のまま） */
         widthFromSettings?: boolean;
+        /**
+         * 最初の版の活動の種類と書き手。省略時は human_derivation（元ファイルからの抽出は人の派生）。
+         * 装置の結果の取り込みは instrument_run_adopt ＋装置名（features/instrument-runs）
+         */
+        activity?: { type: EditActivityType; agentLabel?: string };
       },
     ): Promise<string> => {
       // 本文の幅: 取り込んだ doc 自身が幅を持てばそれ、無ければ設定に従う
@@ -3916,8 +3921,13 @@ export function useFileManager(authenticated: boolean) {
       doc = await recordRevision(
         doc,
         null,
-        "human_derivation",
-        options?.sources?.length ? { sources: options.sources } : undefined,
+        options?.activity?.type ?? "human_derivation",
+        options?.sources?.length || options?.activity?.agentLabel
+          ? {
+              ...(options?.sources?.length ? { sources: options.sources } : {}),
+              ...(options?.activity?.agentLabel ? { agentLabel: options.activity.agentLabel } : {}),
+            }
+          : undefined,
       );
       doc = normalizeTableRowIdentities(doc);
       const newFileId = await createFile(doc.title, doc);

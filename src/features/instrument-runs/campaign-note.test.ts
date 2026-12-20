@@ -1,0 +1,209 @@
+// キャンペーンのノートの組み立て・追記と、取り込みの流れ（台帳・二重取り込み・開いているノート・来歴）
+
+import { describe, expect, it, vi } from "vitest";
+import type { GraphiumDocument } from "../../lib/document-types";
+import {
+  appendRunsToCampaignNote,
+  buildCampaignNote,
+  groupRuns,
+  resultFileName,
+  safeCell,
+  INSTRUMENT_FOLDER,
+  RESULT_TABLE_MAX_ROWS,
+  type CampaignLabels,
+} from "./campaign-note";
+import { adoptRunGroup, emptyRegistry, parseRegistry, type AdoptDeps, type CampaignRegistry } from "./adopt";
+import type { InstrumentRun } from "./types";
+
+const labels: CampaignLabels = {
+  run: "Run",
+  status: "Status",
+  startedAt: "Started",
+  endedAt: "Ended",
+  note: "Note",
+  intro: "Runs sent by {device}.",
+  statuses: { succeeded: "OK", failed: "Failed", aborted: "Aborted", unknown: "—" },
+  untitledRun: "Run {n}",
+  tooManyRows: "{rows} rows. See the file below.",
+};
+
+const run = (over: Partial<InstrumentRun> = {}): InstrumentRun => ({
+  id: over.id ?? "a".repeat(32),
+  deviceId: "d".repeat(32),
+  deviceName: "Furnace A",
+  campaign: "Sintering",
+  title: "650C",
+  status: "succeeded",
+  parameters: { T: 650 },
+  receivedAt: "2026-12-20T00:00:00.000Z",
+  ...over,
+});
+
+type Cell = { text: string }[];
+const tableRows = (doc: GraphiumDocument, id: string) => {
+  const b = (doc.pages[0].blocks as unknown as Array<{ id: string; content: { rows: { cells: Cell[] }[] } }>).find((x) => x.id === id)!;
+  return b.content.rows.map((r) => r.cells.map((c) => c.map((x) => x.text).join("")));
+};
+
+describe("safeCell", () => {
+  it("式になる頭だけ無害化し、負の数・指数表記は変えない", () => {
+    expect(safeCell("=HYPERLINK(1)")).toBe("'=HYPERLINK(1)");
+    expect(safeCell("@SUM")).toBe("'@SUM");
+    expect(safeCell("+cmd")).toBe("'+cmd");
+    expect(safeCell("-1.5")).toBe("-1.5");
+    expect(safeCell("+3e-4")).toBe("+3e-4");
+    expect(safeCell("-.5")).toBe("-.5");
+    expect(safeCell("650")).toBe("650");
+  });
+});
+
+describe("buildCampaignNote", () => {
+  it("一覧の表（1 実行 1 行）と、結果の表・素材を組み立てる。フォルダは固定", () => {
+    const r1 = run({ id: "1".repeat(32), title: "", parameters: { T: 650, gas: "Ar" }, table: "x,y\n1,2\n3,4\n", note: "a\nb" });
+    const r2 = run({ id: "2".repeat(32), title: "700C", status: "failed", parameters: { T: 700, time: 2 } });
+    const { doc, tableBlockId } = buildCampaignNote({
+      group: { deviceName: "Furnace A", campaign: "Sintering" },
+      runs: [r1, r2],
+      labels,
+      assets: { [r1.id]: { fileId: "f1", fileName: "r1.csv", url: "media://f1" } },
+      now: "2026-12-20T00:00:00.000Z",
+    });
+    expect(doc.title).toBe("Sintering");
+    expect(doc.noteContexts).toEqual([INSTRUMENT_FOLDER]);
+    expect(tableRows(doc, tableBlockId)).toEqual([
+      ["Run", "Status", "Started", "Ended", "T", "gas", "time", "Note"],
+      ["Run 1", "OK", "", "", "650", "Ar", "", "a b"],
+      ["700C", "Failed", "", "", "700", "", "2", ""],
+    ]);
+    const types = (doc.pages[0].blocks as unknown as Array<{ type: string }>).map((b) => b.type);
+    expect(types).toEqual(["paragraph", "table", "heading", "table", "file"]);
+    const resultTable = (doc.pages[0].blocks as unknown as Array<{ id: string; type: string }>)[3];
+    expect(doc.pages[0].tableMeta?.[resultTable.id]?.source).toMatchObject({ kind: "delimited-file", fileName: "r1.csv", fileId: "f1" });
+  });
+
+  it("行が多い結果は表にせず、行数の説明と素材のファイルにする", () => {
+    const big = "x\n" + Array.from({ length: RESULT_TABLE_MAX_ROWS + 1 }, (_, i) => String(i)).join("\n");
+    const r = run({ table: big });
+    const { doc } = buildCampaignNote({ group: { deviceName: "A", campaign: "C" }, runs: [r], labels, assets: { [r.id]: { fileId: "f", fileName: "b.csv", url: "u" } } });
+    const types = (doc.pages[0].blocks as unknown as Array<{ type: string }>).map((b) => b.type);
+    expect(types).toEqual(["paragraph", "table", "heading", "paragraph", "file"]);
+  });
+});
+
+describe("appendRunsToCampaignNote", () => {
+  it("一覧の表に行を足し、新しいパラメーターはメモの列の手前に足す。通し番号は続ける", () => {
+    const first = buildCampaignNote({ group: { deviceName: "A", campaign: "C" }, runs: [run({ title: "", parameters: { T: 1 } })], labels });
+    const next = appendRunsToCampaignNote(first.doc, first.tableBlockId, {
+      group: { campaign: "C" },
+      runs: [run({ id: "b".repeat(32), title: "", parameters: { T: 2, P: 5 } })],
+      labels,
+    })!;
+    expect(next.tableBlockId).toBe(first.tableBlockId);
+    expect(tableRows(next.doc, next.tableBlockId)).toEqual([
+      ["Run", "Status", "Started", "Ended", "T", "P", "Note"],
+      ["Run 1", "OK", "", "", "1", "", ""],
+      ["Run 2", "OK", "", "", "2", "5", ""],
+    ]);
+  });
+
+  it("一覧の表が消されていれば、末尾に新しく作る。元の文書は変えない", () => {
+    const first = buildCampaignNote({ group: { deviceName: "A", campaign: "C" }, runs: [run()], labels });
+    const before = JSON.stringify(first.doc);
+    const next = appendRunsToCampaignNote(first.doc, "missing", { group: { campaign: "C" }, runs: [run({ id: "b".repeat(32) })], labels })!;
+    expect(next.tableBlockId).not.toBe("missing");
+    expect(tableRows(next.doc, next.tableBlockId)).toHaveLength(2);
+    expect(JSON.stringify(first.doc)).toBe(before);
+  });
+});
+
+describe("groupRuns・ファイル名", () => {
+  it("装置 × キャンペーンで束ねる（ほかの装置の同じ名前とは混ぜない）", () => {
+    const groups = groupRuns([run(), run({ id: "b".repeat(32), deviceId: "e".repeat(32) }), run({ id: "c".repeat(32) })]);
+    expect(groups.map((g) => g.runs.length)).toEqual([2, 1]);
+  });
+  it("素材のファイル名からパスの区切りを落とす", () => {
+    expect(resultFileName({ campaign: "../a/b", title: "x:y", id: "1".repeat(32) })).toBe("_a_b-x_y.csv");
+  });
+});
+
+describe("adoptRunGroup", () => {
+  function setup(over: Partial<AdoptDeps> = {}) {
+    let registry: CampaignRegistry = emptyRegistry();
+    const notes = new Map<string, GraphiumDocument>();
+    const removed: string[] = [];
+    const calls: { create: unknown[]; save: unknown[] } = { create: [], save: [] };
+    const deps: AdoptDeps = {
+      readRegistry: async () => parseRegistry(JSON.parse(JSON.stringify(registry))),
+      writeRegistry: async (r) => {
+        registry = r;
+      },
+      noteExists: (id) => notes.has(id),
+      isNoteOpen: () => false,
+      uploadResult: async (fileName) => ({ fileId: `f-${fileName}`, fileName, url: `media://${fileName}` }),
+      createNote: async (doc, prov) => {
+        calls.create.push(prov);
+        notes.set("n1", doc);
+        return "n1";
+      },
+      loadNote: async (id) => notes.get(id)!,
+      saveNote: async (id, doc, _prev, prov) => {
+        calls.save.push(prov);
+        notes.set(id, doc);
+      },
+      removeRun: async (id) => {
+        removed.push(id);
+      },
+      labels,
+      ...over,
+    };
+    return { deps, removed, calls, notes, getRegistry: () => registry };
+  }
+
+  it("1 回目はノートを作り、2 回目は同じノートに足す。来歴は装置名と instrument-run:<id>", async () => {
+    const s = setup();
+    const g1 = groupRuns([run({ id: "1".repeat(32) })])[0];
+    const r1 = await adoptRunGroup(g1, s.deps);
+    expect(r1).toMatchObject({ status: "adopted", noteId: "n1", createdNote: true, count: 1 });
+    expect(s.calls.create[0]).toEqual({ agentLabel: "Furnace A", sources: [`instrument-run:${"1".repeat(32)}`] });
+    const g2 = groupRuns([run({ id: "2".repeat(32) })])[0];
+    const r2 = await adoptRunGroup(g2, s.deps);
+    expect(r2).toMatchObject({ status: "adopted", noteId: "n1", createdNote: false });
+    expect(s.calls.save).toHaveLength(1);
+    expect(s.removed).toEqual(["1".repeat(32), "2".repeat(32)]);
+    expect(s.getRegistry().campaigns[g1.key].adoptedRunIds).toEqual(["1".repeat(32), "2".repeat(32)]);
+  });
+
+  it("取り込み済みの実行が送り直されても、二重に入れず受け取り待ちから消すだけ", async () => {
+    const s = setup();
+    const g = groupRuns([run()])[0];
+    await adoptRunGroup(g, s.deps);
+    const again = await adoptRunGroup(g, s.deps);
+    expect(again).toEqual({ status: "alreadyAdopted", count: 1 });
+    expect(s.calls.create).toHaveLength(1);
+    expect(s.calls.save).toHaveLength(0);
+  });
+
+  it("まとめ先のノートが開いていれば書かず、受け取り待ちにも残す", async () => {
+    const s = setup();
+    await adoptRunGroup(groupRuns([run()])[0], s.deps);
+    s.deps.isNoteOpen = () => true;
+    const r = await adoptRunGroup(groupRuns([run({ id: "2".repeat(32) })])[0], s.deps);
+    expect(r).toEqual({ status: "noteOpen", noteId: "n1" });
+    expect(s.removed).toEqual(["a".repeat(32)]);
+  });
+
+  it("まとめ先のノートが消されていれば、新しく作る", async () => {
+    const s = setup();
+    await adoptRunGroup(groupRuns([run()])[0], s.deps);
+    s.notes.clear();
+    const r = await adoptRunGroup(groupRuns([run({ id: "2".repeat(32) })])[0], s.deps);
+    expect(r).toMatchObject({ status: "adopted", createdNote: true });
+  });
+
+  it("ノートを書く途中で失敗したら、台帳も受け取り待ちも変えない", async () => {
+    const s = setup({ createNote: vi.fn(async () => { throw new Error("disk full"); }) });
+    await expect(adoptRunGroup(groupRuns([run()])[0], s.deps)).rejects.toThrow("disk full");
+    expect(s.removed).toEqual([]);
+    expect(s.getRegistry().campaigns).toEqual({});
+  });
+});
