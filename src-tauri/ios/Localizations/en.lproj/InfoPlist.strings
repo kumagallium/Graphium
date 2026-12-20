@@ -1,0 +1,3 @@
+/* 許可を求める画面の説明（英語）。Info.ios.plist の文と同じにする */
+"NSMicrophoneUsageDescription" = "Graphium uses the microphone only while you record or speak into a text box.";
+"NSLocalNetworkUsageDescription" = "Graphium connects to devices on your local network only when you add an AI or MCP server that runs there.";
