@@ -1144,7 +1144,7 @@ of values is mirrored into the note index as `NoteIndexEntry.calcValues`
 
 `documentProvenance` is a separate concern from the PROV-DM graph above.
 It records the *edit history of the note itself* — who edited what,
-when, with which agent (`human` / `ai`). Defined in
+when, with which agent (`human` / `ai` / `instrument`). Defined in
 `src/features/document-provenance/types.ts`.
 
 A save from either editor records a revision: the main editor and the
@@ -1185,12 +1185,14 @@ merge is distinguishable from a regeneration in the provenance record:
 | `source_date_set` | only the note's source date (`sourceDate` / `sourceDateKind`) was set, changed or removed through MCP (`set_source_date`). The body does not change, so the revision is recorded with `force` and an empty diff. When the latest activity is already `source_date_set`, no new one is added, so repeated re-dating does not grow the log (the current value is on the note). Counts as an `ai` agent whose `agentLabel` is `graphium-mcp (<client>)`. Setting the date from the date line in the app is an ordinary save: like changing folders, it adds no revision when the body is unchanged |
 | `ai_revision_adopt` | the person adopted selected changes from an **AI revision offer**: an outside assistant proposed edits to the note through MCP (`propose_note_revision`), and the person reviewed the diff in the app and pressed adopt. The note never changes without that click, so the presence of this activity is itself the approval. Counts as an `ai` agent whose `agentLabel` is `<client> / <model>` (the assistant wrote the text); `used` carries `ai-revision:<offer id>`. Recorded with `force`, after the app keeps a version of the note as it was before adopting |
 | `ai_draft_adopt` | the person adopted a **block draft written by the app's AI chat** — a Python block's code or a custom block's HTML — after reviewing the diff and pressing "Use this" (the draft never enters the note without that click, so the presence of this activity is itself the approval; a new version of a custom block taken from the shelf is not an AI draft and is not recorded). Counts as an `ai` agent whose `agentLabel` is the display name of the model used in that chat (`AI` when unknown); `used` carries `chat:<chat id>` when known. Recorded with `force`, carrying the block diff of the adoption. An older build shows the unknown type as-is |
+| `instrument_run_adopt` | the person imported **runs sent by a registered instrument or robot** ([ARCHITECTURE.md §6.1](./ARCHITECTURE.md#61-authentication-and-trust-model-current-state), "Instrument tokens") into that campaign's note, from the import screen. One activity per import: a new campaign note, or rows and run sections appended to the existing one. The note never changes without that click, so the presence of this activity is itself the approval (the same shape as `ai_revision_adopt`); who pressed it is not recorded. Counts as an `instrument` agent (`EditAgent.type: "instrument"`, id `agent_instrument_<name>`) whose label is the instrument's registered name; `used` carries `instrument-run:<run id>` for every run taken in. Recorded with `force`. It is not an `isHumanActivityType`, so it adds no day to the human edit days (`collectHumanEditDays`, §5), but `hasHumanEditHistory` counts it explicitly: measured values cannot be regenerated, so a note holding them is protected like a hand-written one (an AI rewrite keeps a snapshot first). In the PROV-JSON-LD edit-log bundle the agent is typed `["Agent", "prov:SoftwareAgent"]` |
 | `maintenance_undo` | a person undid a maintenance operation (see "Maintenance run records" below) and the page's content was put back to its pre-operation copy. Recorded with `force`. Counts as a `human` agent (`isHumanActivityType` is true), but is **deliberately excluded from `hasHumanEditHistory`**: an undo only restores content that was there before, so a page whose only human activity is an undo has no human-authored content to protect and does not start receiving `ai_rewrite` snapshots. An undo done through MCP (`undo_operation`) is also `maintenance_undo`, counted as human (the person asked for it); its `agentLabel` is `graphium-mcp (<client>)`, which keeps the route |
 
 `hasHumanEditHistory` counts the activity types for which
-`isHumanActivityType` is true, **except `maintenance_undo`**. The
-exception is the one type that is human by `isHumanActivityType` yet not
-counted there.
+`isHumanActivityType` is true, **except `maintenance_undo`**, plus
+`instrument_run_adopt`. `maintenance_undo` is the one type that is human
+by `isHumanActivityType` yet not counted there; `instrument_run_adopt` is
+the one type that is not human yet counted.
 
 An `EditActivity` may also carry `used?: string[]` (PROV-DM `used`): the
 ids of the sources the operation ingested — note ids, Wiki ids, or
@@ -2011,6 +2013,7 @@ where it is free text.
 | Folder | `graphium:folder/<enc(name)>` | `prov:Location` |
 | Person | `graphium:agent/person/<sha1(email)>` | `graphium:agent/person/anonymous` without identity. The raw address is never written |
 | AI agent | `graphium:agent/<enc(model)>` | Same as before (`graphium:agentType: "ai"`) |
+| Instrument (edit-log bundle only) | `agent_instrument_<name>` inside the bundle | `graphium:agentType: "instrument"`, typed `["Agent", "prov:SoftwareAgent"]` (§2.4) |
 | Table as collection | `graphium:note/<noteId>/collection/<tableBlockId>` | |
 | Source file of an imported table | `graphium:note/<noteId>/import/<tableBlockId>` | |
 | Template / shared note / intake path | `graphium:template/<id>` / `graphium:shared/<id>` / `graphium:import/<hash>` | |
