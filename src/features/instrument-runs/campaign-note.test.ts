@@ -8,8 +8,11 @@ import {
   groupRuns,
   resultFileName,
   safeCell,
+  safeCsv,
   INSTRUMENT_FOLDER,
+  RESULT_TABLE_MAX_COLUMNS,
   RESULT_TABLE_MAX_ROWS,
+  SUMMARY_MAX_PARAM_COLUMNS,
   type CampaignLabels,
 } from "./campaign-note";
 import { adoptRunGroup, emptyRegistry, parseRegistry, type AdoptDeps, type CampaignRegistry } from "./adopt";
@@ -54,6 +57,20 @@ describe("safeCell", () => {
     expect(safeCell("+3e-4")).toBe("+3e-4");
     expect(safeCell("-.5")).toBe("-.5");
     expect(safeCell("650")).toBe("650");
+  });
+
+  it("数字で始まっても、全体が数値でなければ無害化する。何度かけても同じ", () => {
+    expect(safeCell("-2+3+cmd|' /C calc'!A0")).toBe("'-2+3+cmd|' /C calc'!A0");
+    expect(safeCell("+1+1")).toBe("'+1+1");
+    expect(safeCell("\t=1")).toBe("'\t=1");
+    expect(safeCell(safeCell("=1"))).toBe("'=1");
+  });
+});
+
+describe("safeCsv（素材として残す CSV）", () => {
+  it("セルごとに無害化し、区切り・引用符を CSV として正しく書き直す。数値は変えない", () => {
+    const out = safeCsv('a,b\n=HYPERLINK("x"),-1.5\n"x,y",+1+1\n');
+    expect(out).toBe('a,b\n"\'=HYPERLINK(""x"")",-1.5\n"x,y",\'+1+1\n');
   });
 });
 
@@ -140,6 +157,49 @@ describe("appendRunsToCampaignNote", () => {
     expect(next.tableBlockId).not.toBe("missing");
     expect(tableRows(next.doc, next.tableBlockId)).toHaveLength(2);
     expect(JSON.stringify(first.doc)).toBe(before);
+  });
+});
+
+describe("列の上限（ノートが開けなくなるのを防ぐ）", () => {
+  it("一覧の表のパラメーターの列は上限まで。入りきらない分は、その実行のメモの欄に残す", () => {
+    const params = Object.fromEntries(Array.from({ length: SUMMARY_MAX_PARAM_COLUMNS + 3 }, (_, i) => [`p${i}`, i]));
+    const { doc, tableBlockId } = buildCampaignNote({ group: { deviceName: "A", campaign: "C" }, runs: [run({ parameters: params })], labels });
+    const [header, row] = tableRows(doc, tableBlockId);
+    expect(header).toHaveLength(4 + SUMMARY_MAX_PARAM_COLUMNS + 1);
+    expect(row[row.length - 1]).toContain(`p${SUMMARY_MAX_PARAM_COLUMNS}=${SUMMARY_MAX_PARAM_COLUMNS}`);
+  });
+
+  it("列の多い結果は表にせず、行数と列数の説明と素材のファイルにする", () => {
+    const wide = Array.from({ length: RESULT_TABLE_MAX_COLUMNS + 1 }, (_, i) => `c${i}`).join(",") + "\n";
+    const { doc } = buildCampaignNote({
+      group: { deviceName: "A", campaign: "C" },
+      runs: [run({ table: wide + wide })],
+      labels,
+      assets: { [run().id]: { fileId: "f", fileName: "r.csv", url: "media://r.csv" } },
+    });
+    const types = (doc.pages[0].blocks as unknown as Array<{ type: string }>).map((b) => b.type);
+    expect(types.filter((t) => t === "table")).toHaveLength(1); // 一覧の表だけ
+    expect(types).toContain("file");
+  });
+
+  it("名前が式の形のパラメーターを、追記のたびに別の列として増やさない。プロトタイプの名前も拾わない", () => {
+    const first = buildCampaignNote({ group: { deviceName: "A", campaign: "C" }, runs: [run({ title: "", parameters: { "=a": 1 } })], labels });
+    const next = appendRunsToCampaignNote(first.doc, first.tableBlockId, {
+      group: { campaign: "C" },
+      runs: [run({ id: "b".repeat(32), title: "", parameters: { "=a": 2, toString: 3 } })],
+      labels,
+    })!;
+    const third = appendRunsToCampaignNote(next.doc, next.tableBlockId, {
+      group: { campaign: "C" },
+      runs: [run({ id: "c".repeat(32), title: "", parameters: { "=a": 4 } })],
+      labels,
+    })!;
+    expect(tableRows(third.doc, third.tableBlockId)).toEqual([
+      ["Run", "Status", "Started", "Ended", "'=a", "toString", "Note"],
+      ["Run 1", "OK", "", "", "1", "", ""],
+      ["Run 2", "OK", "", "", "2", "3", ""],
+      ["Run 3", "OK", "", "", "4", "", ""],
+    ]);
   });
 });
 

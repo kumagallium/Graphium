@@ -24,6 +24,12 @@ export async function fetchInstrumentInbox(): Promise<InstrumentRun[] | null> {
   return Array.isArray(body.runs) ? body.runs : [];
 }
 
+/** 1 件を結果の表つきで読む（取り込むときだけ）。読めなければ null */
+export async function fetchInstrumentRun(id: string): Promise<InstrumentRun | null> {
+  const body = await getJson<{ run?: InstrumentRun }>(`/instrument/inbox/${encodeURIComponent(id)}`);
+  return body?.run ?? null;
+}
+
 /** 受け取り待ちから消す（取り込んだ・見送った） */
 export async function removeInstrumentRun(id: string): Promise<void> {
   const res = await fetch(`${apiBase()}/instrument/inbox/${encodeURIComponent(id)}`, {

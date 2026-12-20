@@ -12,6 +12,7 @@ import {
   appendRunsToCampaignNote,
   buildCampaignNote,
   resultFileName,
+  safeCsv,
   type CampaignLabels,
   type ResultAsset,
   type RunGroup,
@@ -88,7 +89,8 @@ export async function adoptRunGroup(group: RunGroup, deps: AdoptDeps): Promise<A
   // 結果の表は、まず素材として残す（ノートの表にしたものと同じ中身を、あとで読み直せるように）
   const assets: Record<string, ResultAsset> = {};
   for (const run of runs) {
-    if (run.table) assets[run.id] = await deps.uploadResult(resultFileName(run), run.table);
+    // 素材の CSV も、表計算ソフトで開いたときに式が動かない形にして残す
+    if (run.table) assets[run.id] = await deps.uploadResult(resultFileName(run), safeCsv(run.table));
   }
   const provenance: AdoptProvenance = {
     agentLabel: group.deviceName,

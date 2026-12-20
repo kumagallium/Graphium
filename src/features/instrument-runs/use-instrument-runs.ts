@@ -6,7 +6,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getActiveProvider } from "../../lib/storage/registry";
-import { fetchInstrumentInbox, removeInstrumentRun } from "./api";
+import { fetchInstrumentInbox, fetchInstrumentRun, removeInstrumentRun } from "./api";
 import { adoptRunGroup, CAMPAIGN_REGISTRY_KEY, dismissRunGroup, emptyRegistry, parseRegistry, type AdoptDeps, type AdoptResult } from "./adopt";
 import { groupRuns, type RunGroup } from "./campaign-note";
 import type { InstrumentRun } from "./types";
@@ -79,7 +79,11 @@ export function useInstrumentRuns(options: { enabled: boolean; deps: InstrumentR
     async (group: RunGroup): Promise<AdoptResult> => {
       setBusy(group.key);
       try {
-        return await adoptRunGroup(group, {
+        // 一覧には結果の表が無いので、取り込む実行だけ表つきで読み直す
+        const full = await Promise.all(group.runs.map((r) => fetchInstrumentRun(r.id)));
+        const missing = group.runs.filter((_, i) => !full[i]).map((r) => r.id);
+        if (missing.length > 0) throw new Error(`run not readable: ${missing.join(", ")}`);
+        return await adoptRunGroup({ ...group, runs: full as InstrumentRun[] }, {
           ...depsRef.current,
           readRegistry,
           writeRegistry,

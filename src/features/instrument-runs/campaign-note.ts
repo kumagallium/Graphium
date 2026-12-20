@@ -18,6 +18,10 @@ export const INSTRUMENT_FOLDER = "Instrument runs";
 
 /** ノートの表に直接入れる行数の上限。超えたら素材のファイルとして置く（表が重くなりすぎない） */
 export const RESULT_TABLE_MAX_ROWS = 500;
+/** 結果の表を表にする列の上限。超えたら表にせず素材のファイルだけ残す（列が多すぎるとノートが開けなくなる） */
+export const RESULT_TABLE_MAX_COLUMNS = 100;
+/** 一覧の表のパラメーターの列の上限。超えた分は、その実行のメモの欄に「名前=値」で書く */
+export const SUMMARY_MAX_PARAM_COLUMNS = 100;
 
 /** 1 キャンペーン（装置 × 名前）の鍵。名前は装置ごとの名前空間 */
 export function campaignKey(run: Pick<InstrumentRun, "deviceId" | "campaign">): string {
@@ -44,14 +48,36 @@ export function groupRuns(runs: InstrumentRun[]): RunGroup[] {
   return [...groups.values()];
 }
 
+/** 数値として読める文字列（符号・小数・指数表記）。これだけは `+` `-` で始まっても式にならない */
+const NUMERIC_RE = /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/;
+
 /**
  * 表のセルを、表計算ソフトへ書き出したときに式として動かない形にする。
- * `=` `@` で始まるもの、`+` `-` のあとが数字でないものだけ、頭に `'` を付ける
- * （負の数・指数表記の測定値は変えない）。
+ * `=` `+` `-` `@` タブ・改行で始まるものは頭に `'` を付ける。ただしセル全体が数値として
+ * 読めるもの（負の数・指数表記の測定値）は変えない。`-2+3+cmd|...` のように数字で
+ * 始まっても全体が数値でなければ無害化する。何度かけても同じ結果になる（`'` で始まれば変えない）。
  */
 export function safeCell(value: string): string {
-  if (/^[=@]/.test(value) || /^[+-](?![\d.])/.test(value) || /^[\t\r]/.test(value)) return `'${value}`;
+  if (NUMERIC_RE.test(value)) return value;
+  if (/^[=+\-@\t\r]/.test(value)) return `'${value}`;
   return value;
+}
+
+function csvField(value: string): string {
+  const v = safeCell(value);
+  return /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+}
+
+/**
+ * 素材として残す結果の CSV を、セルごとに safeCell をかけた形に書き直す。
+ * 表計算ソフトで開いたときに式が動かないように（区切りは読み取った形から , に揃える）。
+ */
+export function safeCsv(text: string): string {
+  const lines = splitLines(text);
+  const options = detectImportOptions(lines);
+  const parsed = parseDelimitedLines(lines, options);
+  const rows = parsed.headers.length > 0 ? [parsed.headers, ...parsed.rows] : parsed.rows;
+  return rows.map((r) => r.map(csvField).join(",")).join("\n") + "\n";
 }
 
 function paramText(value: InstrumentParamValue): string {
@@ -132,9 +158,15 @@ function runTitle(run: InstrumentRun, n: number, labels: CampaignLabels): string
 }
 
 /** 一覧の表の列（固定の 4 列 → パラメーター → メモ） */
+// 列の名前は表に出る形（safeCell をかけたもの）で持つ。読み戻した見出しとそのまま比べられるように
 function columnsFor(existingParamKeys: string[], runs: InstrumentRun[]): string[] {
   const keys = [...existingParamKeys];
-  for (const run of runs) for (const k of Object.keys(run.parameters)) if (!keys.includes(k)) keys.push(k);
+  for (const run of runs) {
+    for (const k of Object.keys(run.parameters)) {
+      const shown = safeCell(k);
+      if (!keys.includes(shown) && keys.length < SUMMARY_MAX_PARAM_COLUMNS) keys.push(shown);
+    }
+  }
   return keys;
 }
 
@@ -143,13 +175,22 @@ function summaryHeader(paramKeys: string[], labels: CampaignLabels): string[] {
 }
 
 function summaryRow(run: InstrumentRun, n: number, paramKeys: string[], labels: CampaignLabels): string[] {
+  // 自分の持つパラメーターだけ見る（in はプロトタイプの toString なども拾ってしまう）
+  const own = Object.keys(run.parameters);
+  const byShown = new Map(own.map((k) => [safeCell(k), k]));
+  // 列に入りきらなかったパラメーターは、メモの欄に「名前=値」で残す（黙って落とさない）
+  const overflow = own.filter((k) => !paramKeys.includes(safeCell(k))).map((k) => `${k}=${paramText(run.parameters[k])}`);
+  const note = [(run.note ?? "").replace(/\s*\n\s*/g, " "), overflow.join("; ")].filter(Boolean).join(" | ");
   return [
     runTitle(run, n, labels),
     labels.statuses[run.status],
     run.startedAt ?? "",
     run.endedAt ?? "",
-    ...paramKeys.map((k) => (k in run.parameters ? paramText(run.parameters[k]) : "")),
-    (run.note ?? "").replace(/\s*\n\s*/g, " "),
+    ...paramKeys.map((k) => {
+      const key = byShown.get(k);
+      return key !== undefined ? paramText(run.parameters[key]) : "";
+    }),
+    note,
   ];
 }
 
@@ -171,7 +212,11 @@ function resultBlocks(
   const lines = splitLines(run.table);
   const options = detectImportOptions(lines);
   const parsed = parseDelimitedLines(lines, options);
-  if (parsed.headers.length > 0 && parsed.rows.length <= RESULT_TABLE_MAX_ROWS) {
+  if (
+    parsed.headers.length > 0 &&
+    parsed.headers.length <= RESULT_TABLE_MAX_COLUMNS &&
+    parsed.rows.length <= RESULT_TABLE_MAX_ROWS
+  ) {
     const table = tableBlock([parsed.headers, ...parsed.rows]);
     blocks.push(table);
     const fileName = asset?.fileName ?? `${run.id}.csv`;
@@ -184,7 +229,13 @@ function resultBlocks(
     });
     tableMeta[table.id] = { caption: runTitle(run, n, labels), source };
   } else {
-    blocks.push(paragraph(labels.tooManyRows.replace("{rows}", String(parsed.rows.length))));
+    blocks.push(
+      paragraph(
+        labels.tooManyRows
+          .replace("{rows}", () => String(parsed.rows.length))
+          .replace("{cols}", () => String(parsed.headers.length)),
+      ),
+    );
   }
   // 元の結果はいつも素材として残す（表にしたものと同じ中身を、あとで読み直せるように）
   if (asset) {
@@ -203,7 +254,7 @@ function resultBlocks(
 /** 一覧の表から、パラメーターの列の名前を読み戻す（固定の 4 列と最後のメモの列を除く） */
 function paramKeysOf(table: TableBlock): string[] {
   const header = table.content.rows[0]?.cells ?? [];
-  return header.slice(4, -1).map((c) => cellText(c).replace(/^'/, ""));
+  return header.slice(4, -1).map((c) => cellText(c));
 }
 
 export type BuildArgs = {
@@ -224,7 +275,7 @@ export function buildCampaignNote(args: BuildArgs): { doc: GraphiumDocument; tab
     summaryHeader(paramKeys, labels),
     ...runs.map((r, i) => summaryRow(r, i + 1, paramKeys, labels)),
   ]);
-  const blocks: Block[] = [paragraph(labels.intro.replace("{device}", group.deviceName)), summary];
+  const blocks: Block[] = [paragraph(labels.intro.replace("{device}", () => group.deviceName)), summary];
   const tableMeta: Record<string, TableMeta> = { [summary.id]: { caption: group.campaign } };
   runs.forEach((run, i) => {
     const r = resultBlocks(run, i + 1, labels, args.assets?.[run.id], now);

@@ -6219,7 +6219,7 @@ export const en: Record<string, string> = {
   "instrument.note.startedAt": "Started",
   "instrument.note.endedAt": "Ended",
   "instrument.note.note": "Note",
-  "instrument.note.tooManyRows": "The result has {rows} rows. It is kept in the file below instead of a table.",
+  "instrument.note.tooManyRows": "The result has {rows} rows × {cols} columns. It is too large for a table, so it is kept in the file below.",
   "instrument.settings.title": "Receive from instruments and robots",
   "instrument.settings.summary": "Let instrument control software send run results",
   "instrument.settings.help": "Register an instrument by name to get a token for it. The control software sends results to the URL below with that token. Results wait on the import screen and go into a note only when you press Import. The desktop app only accepts software running on this computer.",

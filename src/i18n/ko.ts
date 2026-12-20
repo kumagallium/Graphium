@@ -5955,7 +5955,7 @@ export const ko: Record<string, string> = {
   "instrument.note.startedAt": "시작",
   "instrument.note.endedAt": "종료",
   "instrument.note.note": "메모",
-  "instrument.note.tooManyRows": "결과가 {rows}행입니다. 표로 만들지 않고 아래 파일에 남겼습니다.",
+  "instrument.note.tooManyRows": "결과가 {rows}행 × {cols}열입니다. 커서 표로 만들지 않고 아래 파일에 남겼습니다.",
   "instrument.settings.title": "장치·로봇에서 받기",
   "instrument.settings.summary": "장치 제어 소프트웨어가 실행 결과를 보내게 합니다",
   "instrument.settings.help": "장치를 이름으로 등록하면 그 장치용 토큰이 나옵니다. 제어 소프트웨어는 아래 URL로 토큰과 함께 결과를 보냅니다. 받은 결과는 가져오기 화면에 놓이고, 가져오기를 눌렀을 때만 노트에 들어갑니다. 데스크톱 앱은 이 컴퓨터 안에서 돌아가는 소프트웨어에서만 받습니다.",

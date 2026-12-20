@@ -13,7 +13,10 @@ export type InstrumentRun = {
   startedAt?: string;
   endedAt?: string;
   parameters: Record<string, InstrumentParamValue>;
+  /** 結果の表。一覧（fetchInstrumentInbox）では省かれ、fetchInstrumentRun で読む */
   table?: string;
+  /** 結果の表の文字数（一覧で表を省いたときの目安） */
+  tableChars?: number;
   note?: string;
   idempotencyKey?: string;
   receivedAt: string;

@@ -25,6 +25,8 @@ import { bodyLimit } from "hono/body-limit";
 import {
   existsSync,
   mkdirSync,
+  rmSync,
+  statSync,
   readFileSync,
   readdirSync,
   unlinkSync,
@@ -65,8 +67,10 @@ export type InstrumentRun = {
   startedAt?: string;
   endedAt?: string;
   parameters: Record<string, InstrumentParamValue>;
-  /** 結果の表（CSV / TSV の文字列。表にするのはアプリ） */
+  /** 結果の表（CSV / TSV の文字列。表にするのはアプリ）。一覧（GET /inbox）では省き、1 件ずつ読む口で返す */
   table?: string;
+  /** 結果の表の文字数（一覧で表を省いたときの目安） */
+  tableChars?: number;
   note?: string;
   /** 装置が付けた重複の鍵（装置ごと） */
   idempotencyKey?: string;
@@ -89,6 +93,9 @@ export const INSTRUMENT_LIMITS = {
   /** 装置ごとの受け取り待ちの件数。黙って消さず、超えたら送る側に断りを返す */
   inboxPerDevice: 1000,
   inboxTotal: 5000,
+  /** 受け取り待ちの大きさ（バイト）。件数だけでは 1 件 50 万字 × 件数で数 GB 溜められるため */
+  inboxBytesPerDevice: 50 * 1024 * 1024,
+  inboxBytesTotal: 200 * 1024 * 1024,
 } as const;
 
 function dataDir(): string {
@@ -106,6 +113,37 @@ function rootDir(): string {
 
 function inboxDir(): string {
   return ensureDir(join(rootDir(), "inbox"));
+}
+
+/**
+ * 受け取り待ちの置き方: inbox/<装置 id>/<実行 id>.json（要約）と <実行 id>.csv（結果の表）。
+ * 装置ごとに分けるのは、件数と大きさをディレクトリの一覧と stat だけで数えるため（中身を読まない）。
+ * 表を別のファイルにするのは、一覧（10 秒ごとに読まれる）で大きな表を読まないため。
+ */
+function deviceInboxDir(deviceId: string): string {
+  return join(inboxDir(), deviceId);
+}
+
+type InboxUsage = { count: number; bytes: number };
+
+function usageOf(dir: string): InboxUsage {
+  if (!existsSync(dir)) return { count: 0, bytes: 0 };
+  let count = 0;
+  let bytes = 0;
+  for (const name of readdirSync(dir)) {
+    if (!RUN_FILE_RE.test(name)) continue;
+    if (name.endsWith(".json")) count++;
+    try {
+      bytes += statSync(join(dir, name)).size;
+    } catch {
+      // 消えた直後のファイルは数えない
+    }
+  }
+  return { count, bytes };
+}
+
+function deviceDirs(): string[] {
+  return readdirSync(inboxDir()).filter((n) => DEVICE_ID_RE.test(n));
 }
 
 function devicesPath(): string {
@@ -162,6 +200,7 @@ function cleanLine(value: unknown, max: number): string {
 
 const DEVICE_ID_RE = /^[0-9a-f]{32}$/;
 const RUN_ID_RE = /^[0-9a-f]{32}$/;
+const RUN_FILE_RE = /^[0-9a-f]{32}\.(json|csv)$/;
 const KEY_RE = /^[A-Za-z0-9._:-]+$/;
 
 /**
@@ -273,19 +312,38 @@ export function normalizeIncomingRun(
   };
 }
 
+/** 受け取り待ちの一覧（要約だけ。結果の表は読まない） */
 function listInbox(): InstrumentRun[] {
-  const dir = inboxDir();
   const runs: InstrumentRun[] = [];
-  for (const name of readdirSync(dir)) {
-    if (!name.endsWith(".json")) continue;
-    try {
-      runs.push(JSON.parse(readFileSync(join(dir, name), "utf8")) as InstrumentRun);
-    } catch {
-      // 壊れたファイルは読み飛ばす（アプリの処理を止めない）
+  for (const deviceId of deviceDirs()) {
+    const dir = deviceInboxDir(deviceId);
+    for (const name of readdirSync(dir)) {
+      if (!RUN_FILE_RE.test(name) || !name.endsWith(".json")) continue;
+      try {
+        runs.push(JSON.parse(readFileSync(join(dir, name), "utf8")) as InstrumentRun);
+      } catch {
+        // 壊れたファイルは読み飛ばす（アプリの処理を止めない）
+      }
     }
   }
   // 届いた順
   return runs.sort((a, b) => (a.receivedAt < b.receivedAt ? -1 : a.receivedAt > b.receivedAt ? 1 : 0));
+}
+
+/** 実行 id から、置かれている装置のフォルダを探す（装置は 50 まで） */
+function findRunDir(runId: string): string | null {
+  for (const deviceId of deviceDirs()) {
+    const dir = deviceInboxDir(deviceId);
+    if (existsSync(join(dir, `${runId}.json`))) return dir;
+  }
+  return null;
+}
+
+function removeRunFiles(dir: string, runId: string): void {
+  for (const ext of ["json", "csv"]) {
+    const path = join(dir, `${runId}.${ext}`);
+    if (existsSync(path)) unlinkSync(path);
+  }
 }
 
 const app = new Hono();
@@ -343,16 +401,31 @@ deviceApp.post(
     const device = c.get("device");
     const run = normalizeIncomingRun(body, device);
     if (typeof run === "string") return c.json({ error: run }, 400);
-    const dir = inboxDir();
+    const dir = ensureDir(deviceInboxDir(device.id));
     const final = join(dir, `${run.id}.json`);
     // 同じ鍵の実行がまだ受け取り待ちにあれば、置き直さない（送り直しで二重にならない）
     if (existsSync(final)) return c.json({ ok: true, id: run.id, duplicate: true }, 200);
-    const pending = listInbox();
-    if (pending.length >= INSTRUMENT_LIMITS.inboxTotal ||
-      pending.filter((r) => r.deviceId === device.id).length >= INSTRUMENT_LIMITS.inboxPerDevice) {
+    // 件数と大きさは、ファイルの一覧と stat だけで数える（中身は読まない）。
+    // ここから書き終わるまで await を挟まないので、並行の送信が上限をすり抜けることはない
+    const { table, ...summary } = run;
+    const incoming = Buffer.byteLength(JSON.stringify(summary)) + (table ? Buffer.byteLength(table) : 0);
+    const mine = usageOf(dir);
+    let total: InboxUsage = { count: 0, bytes: 0 };
+    for (const id of deviceDirs()) {
+      const u = usageOf(deviceInboxDir(id));
+      total = { count: total.count + u.count, bytes: total.bytes + u.bytes };
+    }
+    if (
+      mine.count >= INSTRUMENT_LIMITS.inboxPerDevice ||
+      total.count >= INSTRUMENT_LIMITS.inboxTotal ||
+      mine.bytes + incoming > INSTRUMENT_LIMITS.inboxBytesPerDevice ||
+      total.bytes + incoming > INSTRUMENT_LIMITS.inboxBytesTotal
+    ) {
       return c.json({ error: "Inbox is full. Open Graphium and import or dismiss pending runs." }, 507);
     }
-    writePrivate(final, JSON.stringify(run));
+    // 表を先に書き、要約を最後に書く（要約が見えた時点で表もそろっている）
+    if (table) writePrivate(join(dir, `${run.id}.csv`), table);
+    writePrivate(final, JSON.stringify({ ...summary, ...(table ? { tableChars: table.length } : {}) }));
     return c.json({ ok: true, id: run.id }, 201);
   },
 );
@@ -397,23 +470,35 @@ app.delete("/devices/:id", appAuth, (c) => {
   const devices = readDevices();
   if (!devices.some((d) => d.id === id)) return c.json({ ok: true });
   writeDevices(devices.filter((d) => d.id !== id));
-  const dir = inboxDir();
-  for (const run of listInbox()) {
-    if (run.deviceId === id && RUN_ID_RE.test(run.id)) {
-      const path = join(dir, `${run.id}.json`);
-      if (existsSync(path)) unlinkSync(path);
-    }
-  }
+  // id は 32 桁の 16 進だけなので、受け取り待ちのフォルダの外には出ない
+  rmSync(deviceInboxDir(id), { recursive: true, force: true });
   return c.json({ ok: true });
 });
 
+/** 一覧。結果の表は省く（取り込むときに GET /inbox/:id で 1 件ずつ読む） */
 app.get("/inbox", appAuth, (c) => c.json({ runs: listInbox() }));
+
+/** 1 件を結果の表つきで返す */
+app.get("/inbox/:id", appAuth, (c) => {
+  const id = c.req.param("id") ?? "";
+  if (!RUN_ID_RE.test(id)) return c.json({ error: "Invalid id" }, 400);
+  const dir = findRunDir(id);
+  if (!dir) return c.json({ error: "Not found" }, 404);
+  try {
+    const run = JSON.parse(readFileSync(join(dir, `${id}.json`), "utf8")) as InstrumentRun;
+    const tablePath = join(dir, `${id}.csv`);
+    const table = existsSync(tablePath) ? readFileSync(tablePath, "utf8") : undefined;
+    return c.json({ run: { ...run, ...(table !== undefined ? { table } : {}) } });
+  } catch {
+    return c.json({ error: "Unreadable run" }, 500);
+  }
+});
 
 app.delete("/inbox/:id", appAuth, (c) => {
   const id = c.req.param("id") ?? "";
   if (!RUN_ID_RE.test(id)) return c.json({ error: "Invalid id" }, 400);
-  const path = join(inboxDir(), `${id}.json`);
-  if (existsSync(path)) unlinkSync(path);
+  const dir = findRunDir(id);
+  if (dir) removeRunFiles(dir, id);
   return c.json({ ok: true });
 });
 

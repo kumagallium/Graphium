@@ -6222,7 +6222,7 @@ export const ja: Record<string, string> = {
   "instrument.note.startedAt": "開始",
   "instrument.note.endedAt": "終了",
   "instrument.note.note": "メモ",
-  "instrument.note.tooManyRows": "結果は {rows} 行あります。表にはせず、下のファイルに残しました。",
+  "instrument.note.tooManyRows": "結果は {rows} 行 × {cols} 列あります。大きいので表にはせず、下のファイルに残しました。",
   "instrument.settings.title": "装置・ロボットから受け取る",
   "instrument.settings.summary": "装置の制御ソフトから、実行の結果を送ってもらいます",
   "instrument.settings.help": "装置を名前で登録すると、その装置用の合言葉が出ます。装置の制御ソフトは、下の URL へ合言葉つきで結果を送ります。届いた結果は取り込みの画面に並び、取り込むを押したときだけノートに入ります。デスクトップ版は、このパソコンの中で動くソフトからだけ受け取ります。",

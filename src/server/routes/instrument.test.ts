@@ -115,7 +115,12 @@ describe("実行の受け取り", () => {
       token,
     );
     expect(res.status).toBe(201);
-    const [run] = await inbox();
+    const [listed] = await inbox();
+    // 一覧には結果の表を載せない（大きさの目安だけ）。表は 1 件ずつ読む口で返す
+    expect(listed.table).toBeUndefined();
+    expect(listed.tableChars).toBe("x,y\n1,2\n".length);
+    const one = await app.request(`/inbox/${listed.id}`);
+    const run = ((await one.json()) as { run: Record<string, unknown> }).run;
     expect(run).toMatchObject({
       deviceId: id,
       deviceName: "炉 A",
@@ -177,15 +182,49 @@ describe("実行の受け取り", () => {
   it("装置ごとの上限を超えたら 507 で断り、黙って消さない", async () => {
     const { token } = await register();
     const { writeFileSync, mkdirSync } = await import("node:fs");
-    const inboxPath = join(dir, "instrument", "inbox");
-    mkdirSync(inboxPath, { recursive: true });
     const device = deviceForToken(token)!;
+    const inboxPath = join(dir, "instrument", "inbox", device.id);
+    mkdirSync(inboxPath, { recursive: true });
     for (let i = 0; i < INSTRUMENT_LIMITS.inboxPerDevice; i++) {
       const id = i.toString(16).padStart(32, "0");
       writeFileSync(join(inboxPath, `${id}.json`), JSON.stringify({ id, deviceId: device.id, receivedAt: "2026-01-01T00:00:00Z" }));
     }
     expect((await send({ campaign: "c" }, token)).status).toBe(507);
     expect(await inbox()).toHaveLength(INSTRUMENT_LIMITS.inboxPerDevice);
+  });
+
+  it("件数の内でも、受け取り待ちの大きさが上限を超えたら 507 で断る", async () => {
+    const { token } = await register();
+    const device = deviceForToken(token)!;
+    const { writeFileSync, mkdirSync } = await import("node:fs");
+    const inboxPath = join(dir, "instrument", "inbox", device.id);
+    mkdirSync(inboxPath, { recursive: true });
+    // 中身を読まずに stat で数えることも確かめる（壊れた JSON でも大きさは数える）
+    writeFileSync(join(inboxPath, `${"a".repeat(32)}.csv`), Buffer.alloc(INSTRUMENT_LIMITS.inboxBytesPerDevice));
+    writeFileSync(join(inboxPath, `${"a".repeat(32)}.json`), "{broken");
+    expect((await send({ campaign: "c", results: { table: "x\n1\n" } }, token)).status).toBe(507);
+  });
+
+  it("装置を消すと、その装置の受け取り待ち（要約と表）がフォルダごと消える。ほかの装置の分は残る", async () => {
+    const a = await register("A");
+    const b = await register("B");
+    await send({ campaign: "c", results: { table: "x\n1\n" } }, a.token);
+    await send({ campaign: "c", results: { table: "x\n2\n" } }, b.token);
+    expect((await app.request(`/devices/${a.id}`, { method: "DELETE" })).status).toBe(200);
+    const runs = await inbox();
+    expect(runs.map((r) => r.deviceId)).toEqual([b.id]);
+    const { existsSync } = await import("node:fs");
+    expect(existsSync(join(dir, "instrument", "inbox", a.id))).toBe(false);
+  });
+
+  it("受け取り待ちから消すと、要約と表の両方が消える。1 件ずつ読む口も id の形を確かめる", async () => {
+    const { token, id } = await register();
+    const sent = (await (await send({ campaign: "c", results: { table: "x\n1\n" } }, token)).json()) as { id: string };
+    expect((await app.request(`/inbox/${sent.id}`, { method: "DELETE" })).status).toBe(200);
+    const { readdirSync } = await import("node:fs");
+    expect(readdirSync(join(dir, "instrument", "inbox", id))).toEqual([]);
+    expect((await app.request(`/inbox/${sent.id}`)).status).toBe(404);
+    expect((await app.request("/inbox/..%2Fdevices")).status).toBe(400);
   });
 
   it("受け取り待ちから消す口は id の形を確かめる", async () => {
