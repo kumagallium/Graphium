@@ -62,7 +62,16 @@ type Inline = { type: "text"; text: string; styles: Record<string, never> };
 const inline = (text: string): Inline[] => (text === "" ? [] : [{ type: "text", text, styles: {} }]);
 
 type Block = Record<string, unknown> & { id: string; type: string };
-type TableBlock = Block & { type: "table"; content: { type: "tableContent"; rows: { cells: Inline[][] }[] } };
+/**
+ * 表のセル。組み立てたばかりの表は Inline[]、エディタを通って保存された表は
+ * { type: "tableCell", content: Inline[], props } になる。読むときは両方を受ける。
+ */
+type TableCellObject = { type: "tableCell"; content: Inline[]; props?: Record<string, unknown> };
+type Cell = Inline[] | TableCellObject;
+type TableBlock = Block & {
+  type: "table";
+  content: { type: "tableContent"; columnWidths?: (number | null | undefined)[]; rows: { cells: Cell[] }[] };
+};
 
 function paragraph(text: string): Block {
   return { id: crypto.randomUUID(), type: "paragraph", props: {}, content: inline(text), children: [] };
@@ -82,8 +91,23 @@ function tableBlock(rows: string[][], id: string = crypto.randomUUID()): TableBl
   };
 }
 
-function cellText(cell: Inline[] | undefined): string {
-  return (cell ?? []).map((c) => c.text ?? "").join("");
+function cellInlines(cell: Cell | undefined): Inline[] {
+  if (!cell) return [];
+  if (Array.isArray(cell)) return cell;
+  return Array.isArray(cell.content) ? cell.content : [];
+}
+
+function cellText(cell: Cell | undefined): string {
+  return cellInlines(cell).map((c) => c.text ?? "").join("");
+}
+
+/** 既存の表のセルの形（tableCell か Inline[] か）に合わせて、新しいセルを作る */
+function cellLike(sample: Cell | undefined, text: string): Cell {
+  const content = inline(safeCell(text));
+  if (sample && !Array.isArray(sample) && sample.type === "tableCell") {
+    return { type: "tableCell", content, props: { ...(sample.props ?? {}) } };
+  }
+  return content;
 }
 
 /** 一覧の表の見出しの文言（呼び出し側が表示言語で渡す） */
@@ -164,7 +188,14 @@ function resultBlocks(
   }
   // 元の結果はいつも素材として残す（表にしたものと同じ中身を、あとで読み直せるように）
   if (asset) {
-    blocks.push({ id: crypto.randomUUID(), type: "file", props: { url: asset.url, name: asset.fileName }, children: [] });
+    // 既定の欄までそろえて作る。欠けていると、ノートを開いたときにエディタが補い、
+    // その差が「人の編集」として来歴に残ってしまう
+    blocks.push({
+      id: crypto.randomUUID(),
+      type: "file",
+      props: { backgroundColor: "default", name: asset.fileName, url: asset.url, caption: "" },
+      children: [],
+    });
   }
   return { blocks, tableMeta };
 }
@@ -249,17 +280,28 @@ export function appendRunsToCampaignNote(
     const oldRows = table.content.rows;
     startN = oldRows.length;
     // 新しいパラメーターの列は、メモの列の手前に足す（既存の行は空で埋める）
+    // 新しいセルは、既存の表の見本のセルと同じ形で作る（保存後は tableCell の形）
+    const sample = oldRows[1]?.cells[0] ?? oldRows[0]?.cells[0];
     const widened = oldRows.map((row, r) => {
       if (added === 0) return row;
       const cells = [...row.cells];
-      const fill = r === 0 ? keys.slice(oldKeys.length).map((k) => inline(safeCell(k))) : Array.from({ length: added }, () => [] as Inline[]);
+      const fill = keys.slice(oldKeys.length).map((k) => cellLike(row.cells[0] ?? sample, r === 0 ? k : ""));
       cells.splice(cells.length - 1, 0, ...fill);
-      return { cells };
+      return { ...row, cells };
     });
     const newRows = runs.map((run, i) => ({
-      cells: summaryRow(run, startN + i, keys, labels).map((c) => inline(safeCell(c))),
+      cells: summaryRow(run, startN + i, keys, labels).map((c) => cellLike(sample, c)),
     }));
-    blocks[idx] = { ...table, content: { ...table.content, rows: [...widened, ...newRows] } };
+    // 列の幅の配列も列の数にそろえる（ずれると表が描けない）
+    let columnWidths = table.content.columnWidths;
+    if (Array.isArray(columnWidths) && added > 0) {
+      columnWidths = [...columnWidths];
+      columnWidths.splice(Math.max(columnWidths.length - 1, 0), 0, ...Array.from({ length: added }, () => null));
+    }
+    blocks[idx] = {
+      ...table,
+      content: { ...table.content, ...(columnWidths ? { columnWidths } : {}), rows: [...widened, ...newRows] },
+    };
   } else {
     const keys = columnsFor([], runs);
     const summary = tableBlock([summaryHeader(keys, labels), ...runs.map((r, i) => summaryRow(r, i + 1, keys, labels))]);

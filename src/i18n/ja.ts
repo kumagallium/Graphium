@@ -6212,7 +6212,7 @@ export const ja: Record<string, string> = {
   "instrument.status.unknown": "状態なし",
   "instrument.dismiss": "見送る",
   "instrument.adopt": "取り込む",
-  "instrument.noteOpen": "まとめ先のノート「{title}」が開いています。閉じてから取り込んでください",
+  "instrument.noteOpen": "まとめ先のノート「{title}」を開いている間は書き足せません。ほかのノートを開いてから取り込んでください",
   "instrument.doneToast": "{count} 件を取り込みました",
   "instrument.alreadyAdopted": "取り込み済みの実行だったので、受け取り待ちから消しました",
   "instrument.adoptFailed": "取り込めませんでした: {error}",
@@ -6236,5 +6236,6 @@ export const ja: Record<string, string> = {
   "instrument.settings.namePlaceholder": "装置の名前（例: 焼結炉 A）",
   "instrument.settings.register": "登録",
   "instrument.settings.nameRequired": "名前を入れてください",
+  "instrument.settings.deleteFailed": "消せませんでした: {error}",
   "instrument.settings.registerFailed": "登録できませんでした: {error}",
 };

@@ -6209,7 +6209,7 @@ export const en: Record<string, string> = {
   "instrument.status.unknown": "No status",
   "instrument.dismiss": "Dismiss",
   "instrument.adopt": "Import",
-  "instrument.noteOpen": "The campaign note \"{title}\" is open. Close it, then import",
+  "instrument.noteOpen": "The campaign note \"{title}\" is open, so it cannot be extended now. Open another note, then import",
   "instrument.doneToast": "Imported {count} runs",
   "instrument.alreadyAdopted": "These runs were already imported, so they were removed from the inbox",
   "instrument.adoptFailed": "Could not import: {error}",
@@ -6233,5 +6233,6 @@ export const en: Record<string, string> = {
   "instrument.settings.namePlaceholder": "Instrument name (e.g. Furnace A)",
   "instrument.settings.register": "Register",
   "instrument.settings.nameRequired": "Enter a name",
+  "instrument.settings.deleteFailed": "Could not delete: {error}",
   "instrument.settings.registerFailed": "Could not register: {error}",
 };

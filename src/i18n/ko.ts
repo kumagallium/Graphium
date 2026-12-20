@@ -5945,7 +5945,7 @@ export const ko: Record<string, string> = {
   "instrument.status.unknown": "상태 없음",
   "instrument.dismiss": "넘기기",
   "instrument.adopt": "가져오기",
-  "instrument.noteOpen": "모을 노트 \"{title}\"이(가) 열려 있습니다. 닫은 뒤 가져오세요",
+  "instrument.noteOpen": "모을 노트 \"{title}\"을(를) 연 동안에는 덧붙일 수 없습니다. 다른 노트를 연 뒤 가져오세요",
   "instrument.doneToast": "{count}건을 가져왔습니다",
   "instrument.alreadyAdopted": "이미 가져온 실행이라 받은 목록에서 지웠습니다",
   "instrument.adoptFailed": "가져오지 못했습니다: {error}",
@@ -5969,5 +5969,6 @@ export const ko: Record<string, string> = {
   "instrument.settings.namePlaceholder": "장치 이름 (예: 소결로 A)",
   "instrument.settings.register": "등록",
   "instrument.settings.nameRequired": "이름을 입력하세요",
+  "instrument.settings.deleteFailed": "지우지 못했습니다: {error}",
   "instrument.settings.registerFailed": "등록하지 못했습니다: {error}",
 };

@@ -106,6 +106,33 @@ describe("appendRunsToCampaignNote", () => {
     ]);
   });
 
+  it("エディタを通って保存された表（tableCell の形・列の幅つき）にも、同じ形で足せる", () => {
+    const first = buildCampaignNote({ group: { deviceName: "A", campaign: "C" }, runs: [run({ title: "", parameters: { T: 1 } })], labels });
+    // 保存後の形に変える: セルは { type: "tableCell", content, props }、列の幅は列の数だけ
+    const saved = structuredClone(first.doc);
+    const props = { colspan: 1, rowspan: 1, backgroundColor: "default", textColor: "default", textAlignment: "left" };
+    const table = (saved.pages[0].blocks as unknown as Array<{ id: string; content: { columnWidths?: unknown[]; rows: { cells: unknown[] }[] } }>).find(
+      (x) => x.id === first.tableBlockId,
+    )!;
+    table.content.rows = table.content.rows.map((r) => ({ cells: r.cells.map((c) => ({ type: "tableCell", content: c, props })) }));
+    table.content.columnWidths = Array.from({ length: 6 }, () => null);
+    const next = appendRunsToCampaignNote(saved, first.tableBlockId, {
+      group: { campaign: "C" },
+      runs: [run({ id: "b".repeat(32), title: "", parameters: { T: 2, P: 5 } })],
+      labels,
+    })!;
+    const out = (next.doc.pages[0].blocks as unknown as Array<{ id: string; content: { columnWidths: unknown[]; rows: { cells: { type: string; content: { text: string }[] }[] }[] } }>).find(
+      (x) => x.id === first.tableBlockId,
+    )!;
+    expect(out.content.rows.map((r) => r.cells.map((c) => c.content.map((x) => x.text).join("")))).toEqual([
+      ["Run", "Status", "Started", "Ended", "T", "P", "Note"],
+      ["Run 1", "OK", "", "", "1", "", ""],
+      ["Run 2", "OK", "", "", "2", "5", ""],
+    ]);
+    expect(out.content.rows.flatMap((r) => r.cells).every((c) => c.type === "tableCell")).toBe(true);
+    expect(out.content.columnWidths).toHaveLength(7);
+  });
+
   it("一覧の表が消されていれば、末尾に新しく作る。元の文書は変えない", () => {
     const first = buildCampaignNote({ group: { deviceName: "A", campaign: "C" }, runs: [run()], labels });
     const before = JSON.stringify(first.doc);

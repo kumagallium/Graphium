@@ -47,7 +47,7 @@ export function InstrumentSettings({
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
-    const list = await loadDevices();
+    const list = await loadDevices().catch(() => null);
     setDevices(list);
     setState(list ? "ready" : "unavailable");
   }, [loadDevices]);
@@ -87,11 +87,16 @@ export function InstrumentSettings({
   const handleDelete = useCallback(
     async (id: string) => {
       setConfirmDelete(null);
-      await remove(id);
+      try {
+        await remove(id);
+      } catch (e) {
+        setError(t("instrument.settings.deleteFailed", { error: e instanceof Error ? e.message : String(e) }));
+        return;
+      }
       if (issued && devices?.find((d) => d.id === id)?.name === issued.deviceName) setIssued(null);
       await reload();
     },
-    [devices, issued, reload, remove],
+    [devices, issued, reload, remove, t],
   );
 
   if (state === "loading") return <p className="text-xs text-muted-foreground">{t("webClip.settings.loading")}</p>;

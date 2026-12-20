@@ -4,17 +4,17 @@ import { apiBase } from "../../lib/platform";
 import { serverAuthHeaders } from "../../lib/storage/providers/server-fs";
 import type { InstrumentDevice, InstrumentRun } from "./types";
 
+/** 読み取りは失敗しても投げない（通信の失敗・sidecar の無い環境・壊れた応答は null） */
 async function getJson<T>(path: string): Promise<T | null> {
-  let res: Response;
   try {
-    res = await fetch(`${apiBase()}${path}`, { headers: serverAuthHeaders() });
+    const res = await fetch(`${apiBase()}${path}`, { headers: serverAuthHeaders() });
+    if (!res.ok) return null;
+    // 静的配信の SPA フォールバックが index.html を返す環境を弾く
+    if (!(res.headers?.get("content-type") ?? "").includes("application/json")) return null;
+    return (await res.json()) as T;
   } catch {
     return null;
   }
-  if (!res.ok) return null;
-  // 静的配信の SPA フォールバックが index.html を返す環境を弾く
-  if (!(res.headers.get("content-type") ?? "").includes("application/json")) return null;
-  return (await res.json()) as T;
 }
 
 /** 受け取り待ちの実行。sidecar が無い環境（Pages 版・Vercel）では null */
@@ -44,11 +44,16 @@ export async function fetchInstrumentDevices(): Promise<InstrumentDevice[] | nul
 export async function registerInstrumentDevice(
   name: string,
 ): Promise<{ device: InstrumentDevice; token: string } | { error: string }> {
-  const res = await fetch(`${apiBase()}/instrument/devices`, {
-    method: "POST",
-    headers: { ...serverAuthHeaders(), "Content-Type": "application/json" },
-    body: JSON.stringify({ name }),
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${apiBase()}/instrument/devices`, {
+      method: "POST",
+      headers: { ...serverAuthHeaders(), "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    });
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : String(e) };
+  }
   const body = (await res.json().catch(() => ({}))) as { device?: InstrumentDevice; token?: string; error?: string };
   if (!res.ok || !body.device || !body.token) return { error: body.error ?? `HTTP ${res.status}` };
   return { device: body.device, token: body.token };
