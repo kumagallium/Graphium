@@ -6525,7 +6525,14 @@ release runs on iPad only, and the app bundles `src-tauri/ios/PrivacyInfo.xcpriv
 the privacy manifest (no tracking, no collected data, and the reasons for
 reading file timestamps, the time since boot and the app's own defaults). `src-tauri/tauri.ios.conf.json` points at that
 template and sets the minimum system version (iPadOS 26.0, the oldest version
-tested). iPad-only `Info.plist` keys live in `src-tauri/Info.ios.plist`: the
+tested). It also gives the iPad app its own App Store version (`version`,
+starting at 1.0.0) and build number (`bundle.iOS.bundleVersion`), because tagpr
+moves the desktop version on every release. Raise the build number for every
+upload and the version for every App Store release; tagpr does not touch this
+file. Only what the app shows as its own version changes (the settings, the
+feedback form, the backup manifest, the heartbeat file). PROV export, version
+seals and MCP keep the `package.json` version, and the newer-note guard compares
+the document format version, not the app version. iPad-only `Info.plist` keys live in `src-tauri/Info.ios.plist`: the
 export compliance flag (only HTTPS and the system's standard encryption are
 used), and the microphone and local network prompts. Before each iOS build,
 `scripts/ios-icons.mjs` puts the Graphium icon into the project: it fills the
