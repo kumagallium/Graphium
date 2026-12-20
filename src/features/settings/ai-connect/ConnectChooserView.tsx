@@ -197,8 +197,9 @@ export function ConnectChooserView({
 
       {onPickLocal && expandable(
         "local",
-        t("settings.aiConnect.local.title"),
-        t("settings.aiConnect.local.summary"),
+        // iPad の中では AI は動かないので、同じネットワークのパソコンで動かしているものにつなぐ
+        t(__GRAPHIUM_IN_PROCESS_CORE__ ? "settings.aiConnect.lan.title" : "settings.aiConnect.local.title"),
+        t(__GRAPHIUM_IN_PROCESS_CORE__ ? "settings.aiConnect.lan.summary" : "settings.aiConnect.local.summary"),
         <div className="space-y-2">
           <div className="flex flex-wrap gap-2">
             {LOCAL_PROVIDERS.map((p) => (

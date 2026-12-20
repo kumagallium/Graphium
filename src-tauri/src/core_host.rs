@@ -374,7 +374,10 @@ fn prompt_texts(lang: &str, cred: &Credential) -> Result<PromptTexts, String> {
 /// 宛先の指定を、確かめて整えた札の形にする（id はまだ無い）
 fn checked_target(target: CredentialTarget) -> Result<Credential, String> {
     let CredentialTarget { kind, base, header, sse, keyless } = target;
-    if !known_kind(&kind) || (kind != "mcp" && (header.is_some() || sse || keyless)) {
+    // 鍵の無い接続先は、MCP と OpenAI 互換（同じネットワークの Ollama・LM Studio など）だけ。
+    // 鍵の要る口（Anthropic・OpenAI・Google）は鍵なしで登録させない
+    let keyless_ok = kind == "mcp" || kind == "openai-compatible";
+    if !known_kind(&kind) || (kind != "mcp" && (header.is_some() || sse)) || (keyless && !keyless_ok) {
         return Err("This provider is not supported on this device.".into());
     }
     let base = normalize_base(&kind, base.as_deref())?;
@@ -1335,6 +1338,28 @@ mod tests {
         assert_eq!(sent, vec![("accept".to_string(), "x".to_string())]);
         assert!(swap(&c, "POST", "http://192.168.1.6:8100/mcp", &bearer).is_err());
         assert!(swap(&c, "POST", "http://192.168.1.5:8100/mcp", &[]).is_err());
+    }
+
+    #[test]
+    fn 同じネットワークの鍵なしの_ai_は登録した口にだけ出る() {
+        let c = Credential { keyless: true, ..cred("openai-compatible", "http://192.168.1.5:11434/v1") };
+        let bearer = [("Authorization", "Bearer graphium-credential:a1"), ("content-type", "application/json")];
+        let sent = swap(&c, "POST", "http://192.168.1.5:11434/v1/chat/completions", &bearer).unwrap();
+        assert_eq!(sent, vec![("content-type".to_string(), "application/json".to_string())]);
+        assert!(swap(&c, "GET", "http://192.168.1.5:11434/v1/models", &bearer).is_ok());
+        assert!(swap(&c, "POST", "http://192.168.1.5:11434/api/pull", &bearer).is_err());
+        assert!(swap(&c, "POST", "http://192.168.1.6:11434/v1/chat/completions", &bearer).is_err());
+    }
+
+    #[test]
+    fn 鍵の要る口は鍵なしで登録できない() {
+        let t = |kind: &str, base: &str| CredentialTarget { kind: kind.into(), base: Some(base.into()), keyless: true, ..Default::default() };
+        assert!(checked_target(t("openai-compatible", "http://192.168.1.5:11434/v1")).is_ok());
+        assert!(checked_target(t("mcp", "http://192.168.1.5:8100/mcp")).is_ok());
+        assert!(checked_target(t("openai", "https://api.openai.com/v1")).is_err());
+        assert!(checked_target(t("anthropic", "https://api.anthropic.com/v1")).is_err());
+        // 公開のホストへの平文は、鍵が無くても断る
+        assert!(checked_target(t("openai-compatible", "http://example.com/v1")).is_err());
     }
 
     #[test]
