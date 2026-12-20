@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.222.8](https://github.com/kumagallium/Graphium/compare/v0.222.7...v0.222.8) - 2026-12-20
+
+- [fix] Read bottom-to-top sideways text in OCR by @kumagallium in https://github.com/kumagallium/Graphium/pull/2418
+
 ## [v0.222.7](https://github.com/kumagallium/Graphium/compare/v0.222.6...v0.222.7) - 2026-12-19
 
 - fix: iPad rough edges before the first App Store release by @kumagallium in https://github.com/kumagallium/Graphium/pull/2416
