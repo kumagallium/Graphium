@@ -574,7 +574,7 @@ import {
   appendBlockToDoc,
   OFFER_EXPIRE_DAYS,
 } from "./features/material-offer";
-import { useInstrumentRuns, InstrumentRunSection, type CampaignLabels, type RunGroup } from "./features/instrument-runs";
+import { useInstrumentRuns, InstrumentRunSection, type SeriesLabels, type RunGroup } from "./features/instrument-runs";
 import { ChartOfferSection } from "./features/chart-offer/ChartOfferSection";
 import { useChartOffers } from "./features/chart-offer/use-chart-offers";
 import { CHART_OFFER_EXPIRE_DAYS } from "./features/chart-offer/offer-file";
@@ -17667,7 +17667,7 @@ export function NoteApp() {
   // ── 外の AI から届いたチャートの案の受け取り待ち（MCP の chart_offer_submit → appdata → 利用者の反映 → ノート） ──
   // 反映はチャットのチャートの案と同じ道（edit-proposal）。ノートの索引が読み込まれてから見張る
   const chartOffers = useChartOffers({ enabled: !!fm.rawNoteIndex });
-  // ── 装置・ロボットから届いた実行の受け取り待ち（POST /api/instrument/runs → sidecar → 利用者の取り込み → キャンペーンのノート） ──
+  // ── 装置・ロボットから届いた実行の受け取り待ち（POST /api/instrument/runs → sidecar → 利用者の取り込み → シリーズのノート） ──
   // 設計: docs/internal/instrument-write-design-2026-12.md。自動では振り分けない。来歴の書き手は装置（instrument_run_adopt）。
   // 素材とノートの索引が読み込まれてから見張る（読み込み前に書くと、まとめ先のノートを見落として二重に作る）
   const [instrumentNotices, setInstrumentNotices] = useState<Record<string, string>>({});
@@ -17713,7 +17713,7 @@ export function NoteApp() {
         },
         untitledRun: tStatic("instrument.untitledRun"),
         tooManyRows: tStatic("instrument.note.tooManyRows"),
-      } satisfies CampaignLabels,
+      } satisfies SeriesLabels,
     },
   });
   const handleAdoptInstrumentGroup = useCallback(
@@ -17728,7 +17728,7 @@ export function NoteApp() {
       try {
         const result = await instrumentRuns.adopt(group);
         if (result.status === "noteOpen") {
-          const title = fm.rawNoteIndex?.notes.find((n) => n.noteId === result.noteId)?.title || group.campaign;
+          const title = fm.rawNoteIndex?.notes.find((n) => n.noteId === result.noteId)?.title || group.series;
           setNotice(tStatic("instrument.noteOpen", { title }));
           return;
         }
@@ -17739,7 +17739,7 @@ export function NoteApp() {
             {
               id: "instrument-runs",
               status: "success",
-              noteTitle: group.campaign,
+              noteTitle: group.series,
               result:
                 result.status === "adopted"
                   ? tStatic("instrument.doneToast", { count: String(result.count) })

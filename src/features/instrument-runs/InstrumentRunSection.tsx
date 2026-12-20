@@ -1,21 +1,21 @@
-// 取り込みの画面の「装置から届いた実行」区画。キャンペーン（装置 × 名前）ごとに 1 行。
+// 取り込みの画面の「装置から届いた実行」区画。シリーズ（装置 × 名前）ごとに 1 行。
 //
 // どの装置から来たかを必ず見せる（漏れた合言葉や別の装置からの混入に気づけるように）。
-// 取り込むのはキャンペーン単位だけ。装置やキャンペーンをまたいだ「すべて取り込む」は置かない（設計メモ §7）。
+// 取り込むのはシリーズ単位だけ。装置やシリーズをまたいだ「すべて取り込む」は置かない（設計メモ §7）。
 // 待っているものが無ければ何も出さない（区画ごと消える）。
 
 import { Cpu, Loader2 } from "lucide-react";
 import { useT } from "@/i18n";
-import type { RunGroup } from "./campaign-note";
+import type { RunGroup } from "./series-note";
 import type { InstrumentRunStatus } from "./types";
 
 export type InstrumentRunSectionProps = {
   groups: RunGroup[];
-  /** 処理中のキャンペーンの鍵 */
+  /** 処理中のシリーズの鍵 */
   busy: string | null;
   onAdopt: (group: RunGroup) => void;
   onDismiss: (group: RunGroup) => void;
-  /** キャンペーンの鍵 → その行に出す知らせ（まとめ先のノートが開いている、など） */
+  /** シリーズの鍵 → その行に出す知らせ（まとめ先のノートが開いている、など） */
   notices?: Record<string, string>;
 };
 
@@ -48,7 +48,7 @@ export function InstrumentRunSection({ groups, busy, onAdopt, onDismiss, notices
           return (
             <li key={group.key} className="p-3 text-xs flex items-start gap-3" data-testid="instrument-run-row">
               <div className="flex-1 min-w-0 flex flex-col gap-0.5">
-                <div className="text-foreground font-medium [overflow-wrap:anywhere]">{group.campaign}</div>
+                <div className="text-foreground font-medium [overflow-wrap:anywhere]">{group.series}</div>
                 <div className="text-muted-foreground" data-testid="instrument-run-device">
                   {t("instrument.row.from", { device: group.deviceName, count: String(group.runs.length) })}
                 </div>

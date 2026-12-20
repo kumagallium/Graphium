@@ -9,7 +9,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { InstrumentRunSection } from "./InstrumentRunSection";
 import { InstrumentSettings } from "./InstrumentSettings";
-import { groupRuns } from "./campaign-note";
+import { groupRuns } from "./series-note";
 import type { InstrumentDevice, InstrumentRun } from "./types";
 
 const OVEN = "a1".repeat(16);
@@ -19,7 +19,7 @@ const run = (over: Partial<InstrumentRun>): InstrumentRun => ({
   id: Math.random().toString(16).slice(2).padEnd(32, "0"),
   deviceId: OVEN,
   deviceName: "Deck oven",
-  campaign: "Rye bake temperature sweep",
+  series: "Rye bake temperature sweep",
   title: "",
   status: "succeeded",
   parameters: {},
@@ -35,7 +35,7 @@ const RUNS: InstrumentRun[] = [
   run({
     deviceId: PROOFER,
     deviceName: "Proofing cabinet",
-    campaign: "Cold proof",
+    series: "Cold proof",
     title: "4 °C, 48 h",
     parameters: { temp_C: 4, hours: 48 },
   }),

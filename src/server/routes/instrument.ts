@@ -61,7 +61,7 @@ export type InstrumentRun = {
   /** 受け取った時点の装置名（あとで装置を消しても、取り込みの来歴に名前が残るように） */
   deviceName: string;
   /** まとめ先の名前。装置ごとの名前空間（ほかの装置の同じ名前とは混ざらない） */
-  campaign: string;
+  series: string;
   title: string;
   status: InstrumentRunStatus;
   startedAt?: string;
@@ -81,7 +81,7 @@ export type InstrumentRun = {
 export const INSTRUMENT_LIMITS = {
   body: 1024 * 1024,
   name: 100,
-  campaign: 120,
+  series: 120,
   title: 300,
   note: 10_000,
   table: 500_000,
@@ -117,7 +117,7 @@ function inboxDir(): string {
 
 /**
  * 受け取り待ちの置き方: inbox/<装置 id>/ に、1 実行あたり
- *   <実行 id>.json      要約（題・キャンペーン・状態・時刻。上限つきの短い欄だけなので 1 件は小さい）
+ *   <実行 id>.json      要約（題・シリーズ・状態・時刻。上限つきの短い欄だけなので 1 件は小さい）
  *   <実行 id>.body.json パラメーターとメモ
  *   <実行 id>.csv       結果の表
  * 装置ごとに分けるのは、件数と大きさをディレクトリの一覧と stat だけで数えるため（中身を読まない）。
@@ -261,7 +261,7 @@ export function runIdFor(deviceId: string, idempotencyKey: string | undefined): 
 }
 
 /**
- * 届いた JSON を 1 回の実行に整える。必須の欄（campaign）が無ければ文字列で理由を返す。
+ * 届いた JSON を 1 回の実行に整える。必須の欄（series）が無ければ文字列で理由を返す。
  * id・受け取り時刻・装置名はここで付ける（装置の値は信用しない）。
  */
 export function normalizeIncomingRun(
@@ -271,8 +271,8 @@ export function normalizeIncomingRun(
 ): InstrumentRun | string {
   if (!body || typeof body !== "object" || Array.isArray(body)) return "body must be a JSON object";
   const b = body as Record<string, unknown>;
-  const campaign = cleanLine(b.campaign, INSTRUMENT_LIMITS.campaign);
-  if (!campaign) return "campaign is required";
+  const series = cleanLine(b.series, INSTRUMENT_LIMITS.series);
+  if (!series) return "series is required";
   let idempotencyKey: string | undefined;
   if (b.idempotencyKey !== undefined) {
     if (
@@ -305,7 +305,7 @@ export function normalizeIncomingRun(
     id: runIdFor(device.id, idempotencyKey),
     deviceId: device.id,
     deviceName: device.name,
-    campaign,
+    series,
     title: cleanLine(b.title, INSTRUMENT_LIMITS.title),
     status,
     ...(startedAt ? { startedAt } : {}),

@@ -1,6 +1,6 @@
-// 装置から届いた実行を、キャンペーンのノートに組み立てる純関数（React・ストレージ非依存）。
+// 装置から届いた実行を、シリーズのノートに組み立てる純関数（React・ストレージ非依存）。
 //
-// 1 キャンペーン（装置 × campaign の名前）= 1 ノート。
+// 1 シリーズ（装置 × series の名前）= 1 ノート。
 //   - 先頭の「実行の一覧」の表: 1 実行 = 1 行（実行・状態・開始・終了・パラメーター…・メモ）
 //   - 結果の表を送ってきた実行は、末尾に見出し＋結果の表（大きければ素材のファイル）を足す
 // 2 回目以降の取り込みは、一覧の表に行を足し、末尾に結果を足す（別ノートを増やさない）。
@@ -13,7 +13,7 @@ import { parseDelimitedLines, splitLines } from "../data-import/parse";
 import { buildTableSource } from "../data-import/source";
 import type { InstrumentParamValue, InstrumentRun } from "./types";
 
-/** キャンペーンのノートを入れるフォルダ。表示言語で変えない（切り替えで同じ用途のフォルダが 2 つできる） */
+/** シリーズのノートを入れるフォルダ。表示言語で変えない（切り替えで同じ用途のフォルダが 2 つできる） */
 export const INSTRUMENT_FOLDER = "Instrument runs";
 
 /** ノートの表に直接入れる行数の上限。超えたら素材のファイルとして置く（表が重くなりすぎない） */
@@ -27,27 +27,27 @@ export const IMPORT_MAX_TABLE_CELLS = 50_000;
 /** 一覧の表のパラメーターの列の上限。超えた分は、その実行のメモの欄に「名前=値」で書く */
 export const SUMMARY_MAX_PARAM_COLUMNS = 100;
 
-/** 1 キャンペーン（装置 × 名前）の鍵。名前は装置ごとの名前空間 */
-export function campaignKey(run: Pick<InstrumentRun, "deviceId" | "campaign">): string {
-  return `${run.deviceId}:${run.campaign}`;
+/** 1 シリーズ（装置 × 名前）の鍵。名前は装置ごとの名前空間 */
+export function seriesKey(run: Pick<InstrumentRun, "deviceId" | "series">): string {
+  return `${run.deviceId}:${run.series}`;
 }
 
 export type RunGroup = {
   key: string;
   deviceId: string;
   deviceName: string;
-  campaign: string;
+  series: string;
   runs: InstrumentRun[];
 };
 
-/** 受け取り待ちを、装置 × キャンペーンで束ねる（届いた順を保つ） */
+/** 受け取り待ちを、装置 × シリーズで束ねる（届いた順を保つ） */
 export function groupRuns(runs: InstrumentRun[]): RunGroup[] {
   const groups = new Map<string, RunGroup>();
   for (const run of runs) {
-    const key = campaignKey(run);
+    const key = seriesKey(run);
     const g = groups.get(key);
     if (g) g.runs.push(run);
-    else groups.set(key, { key, deviceId: run.deviceId, deviceName: run.deviceName, campaign: run.campaign, runs: [run] });
+    else groups.set(key, { key, deviceId: run.deviceId, deviceName: run.deviceName, series: run.series, runs: [run] });
   }
   return [...groups.values()];
 }
@@ -180,7 +180,7 @@ function cellLike(sample: Cell | undefined, text: string): Cell {
 }
 
 /** 一覧の表の見出しの文言（呼び出し側が表示言語で渡す） */
-export type CampaignLabels = {
+export type SeriesLabels = {
   run: string;
   status: string;
   startedAt: string;
@@ -196,7 +196,7 @@ export type CampaignLabels = {
   tooManyRows: string;
 };
 
-function runTitle(run: InstrumentRun, n: number, labels: CampaignLabels): string {
+function runTitle(run: InstrumentRun, n: number, labels: SeriesLabels): string {
   return run.title || labels.untitledRun.replace("{n}", String(n));
 }
 
@@ -213,11 +213,11 @@ function columnsFor(existingParamKeys: string[], runs: InstrumentRun[]): string[
   return keys;
 }
 
-function summaryHeader(paramKeys: string[], labels: CampaignLabels): string[] {
+function summaryHeader(paramKeys: string[], labels: SeriesLabels): string[] {
   return [labels.run, labels.status, labels.startedAt, labels.endedAt, ...paramKeys, labels.note];
 }
 
-function summaryRow(run: InstrumentRun, n: number, paramKeys: string[], labels: CampaignLabels): string[] {
+function summaryRow(run: InstrumentRun, n: number, paramKeys: string[], labels: SeriesLabels): string[] {
   // 自分の持つパラメーターだけ見る（in はプロトタイプの toString なども拾ってしまう）
   const own = Object.keys(run.parameters);
   const byShown = new Map(own.map((k) => [safeCell(k), k]));
@@ -244,7 +244,7 @@ export type ResultAsset = { fileId: string; fileName: string; url: string };
 function resultBlocks(
   run: InstrumentRun,
   n: number,
-  labels: CampaignLabels,
+  labels: SeriesLabels,
   asset: ResultAsset | undefined,
   now: string,
   /** この取り込みで、まだ表にできるセルの数（表にした分を減らす） */
@@ -308,16 +308,16 @@ function paramKeysOf(table: TableBlock): string[] {
 }
 
 export type BuildArgs = {
-  group: Pick<RunGroup, "deviceName" | "campaign">;
+  group: Pick<RunGroup, "deviceName" | "series">;
   runs: InstrumentRun[];
-  labels: CampaignLabels;
+  labels: SeriesLabels;
   /** 実行 id → 結果の表の素材 */
   assets?: Record<string, ResultAsset>;
   now?: string;
 };
 
-/** 新しいキャンペーンのノートを組み立てる（保存・来歴の記録はしない）。一覧の表の id も返す */
-export function buildCampaignNote(args: BuildArgs): { doc: GraphiumDocument; tableBlockId: string } {
+/** 新しいシリーズのノートを組み立てる（保存・来歴の記録はしない）。一覧の表の id も返す */
+export function buildSeriesNote(args: BuildArgs): { doc: GraphiumDocument; tableBlockId: string } {
   const now = args.now ?? new Date().toISOString();
   const budget = { cells: IMPORT_MAX_TABLE_CELLS };
   const { group, runs, labels } = args;
@@ -327,7 +327,7 @@ export function buildCampaignNote(args: BuildArgs): { doc: GraphiumDocument; tab
     ...runs.map((r, i) => summaryRow(r, i + 1, paramKeys, labels)),
   ]);
   const blocks: Block[] = [paragraph(labels.intro.replace("{device}", () => group.deviceName)), summary];
-  const tableMeta: Record<string, TableMeta> = { [summary.id]: { caption: group.campaign } };
+  const tableMeta: Record<string, TableMeta> = { [summary.id]: { caption: group.series } };
   runs.forEach((run, i) => {
     const r = resultBlocks(run, i + 1, labels, args.assets?.[run.id], now, budget);
     blocks.push(...r.blocks);
@@ -335,7 +335,7 @@ export function buildCampaignNote(args: BuildArgs): { doc: GraphiumDocument; tab
   });
   const page: GraphiumPage = {
     id: crypto.randomUUID(),
-    title: group.campaign,
+    title: group.series,
     blocks: blocks as GraphiumPage["blocks"],
     labels: {},
     provLinks: [],
@@ -344,7 +344,7 @@ export function buildCampaignNote(args: BuildArgs): { doc: GraphiumDocument; tab
   } as GraphiumPage;
   const doc = stampDocumentVersion({
     version: BASE_DOCUMENT_VERSION,
-    title: group.campaign,
+    title: group.series,
     pages: [page],
     createdAt: now,
     modifiedAt: now,
@@ -355,14 +355,14 @@ export function buildCampaignNote(args: BuildArgs): { doc: GraphiumDocument; tab
 }
 
 /**
- * 既存のキャンペーンのノートに実行を足した文書を返す（元の文書は変えない）。
+ * 既存のシリーズのノートに実行を足した文書を返す（元の文書は変えない）。
  * 一覧の表（tableBlockId）が残っていれば行を足し、新しいパラメーターがあれば列を足す。
  * 一覧の表が消されていれば、末尾に新しい一覧の表を作る。ページが無ければ null。
  */
-export function appendRunsToCampaignNote(
+export function appendRunsToSeriesNote(
   doc: GraphiumDocument,
   tableBlockId: string,
-  args: Omit<BuildArgs, "group"> & { group: Pick<RunGroup, "campaign"> },
+  args: Omit<BuildArgs, "group"> & { group: Pick<RunGroup, "series"> },
 ): { doc: GraphiumDocument; tableBlockId: string } | null {
   const now = args.now ?? new Date().toISOString();
   const budget = { cells: IMPORT_MAX_TABLE_CELLS };
@@ -410,7 +410,7 @@ export function appendRunsToCampaignNote(
     const summary = tableBlock([summaryHeader(keys, labels), ...runs.map((r, i) => summaryRow(r, i + 1, keys, labels))]);
     summaryId = summary.id;
     blocks.push(summary);
-    tableMeta[summary.id] = { caption: args.group.campaign };
+    tableMeta[summary.id] = { caption: args.group.series };
   }
   // 末尾が空の段落なら、その手前に入れる（書きかけの行の後ろに回さない）
   const last = blocks[blocks.length - 1] as { type?: string; content?: unknown; children?: unknown } | undefined;
@@ -437,8 +437,8 @@ export function appendRunsToCampaignNote(
 }
 
 /** 結果の表を素材にするときのファイル名（パスの区切りや危ない文字を落とす） */
-export function resultFileName(run: Pick<InstrumentRun, "campaign" | "title" | "id">): string {
-  const base = `${run.campaign}-${run.title || run.id.slice(0, 8)}`
+export function resultFileName(run: Pick<InstrumentRun, "series" | "title" | "id">): string {
+  const base = `${run.series}-${run.title || run.id.slice(0, 8)}`
     .replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_")
     .replace(/^\.+/, "")
     .slice(0, 120);

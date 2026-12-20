@@ -1,14 +1,14 @@
 // sidecar の受け取り待ち（装置から届いた実行）を見張り、取り込む・見送るを出すフック。
 //
 // Web クリップと違い、届いたものを自動では振り分けない。ノートに入るのは、利用者が取り込みの画面で
-// キャンペーンごとに「取り込む」を押したときだけ（設計メモ §3）。
+// シリーズごとに「取り込む」を押したときだけ（設計メモ §3）。
 // sidecar の無い環境（Pages 版など）では間隔を延ばして空振りを減らす。
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { fetchInstrumentInbox, fetchInstrumentRun, removeInstrumentRun } from "./api";
-import { adoptRunGroup, CAMPAIGN_REGISTRY_KEY, dismissRunGroup, emptyRegistry, parseRegistry, type AdoptDeps, type AdoptResult } from "./adopt";
-import { groupRuns, type RunGroup } from "./campaign-note";
+import { adoptRunGroup, SERIES_REGISTRY_KEY, dismissRunGroup, emptyRegistry, parseRegistry, type AdoptDeps, type AdoptResult } from "./adopt";
+import { groupRuns, type RunGroup } from "./series-note";
 import type { InstrumentRun } from "./types";
 
 export const INSTRUMENT_POLL_MS = 10_000;
@@ -19,20 +19,20 @@ export type InstrumentRunsDeps = Omit<AdoptDeps, "readRegistry" | "writeRegistry
 async function readRegistry() {
   const p = getActiveProvider();
   if (!p.readAppData) return emptyRegistry();
-  return parseRegistry(await p.readAppData(CAMPAIGN_REGISTRY_KEY));
+  return parseRegistry(await p.readAppData(SERIES_REGISTRY_KEY));
 }
 
 async function writeRegistry(registry: ReturnType<typeof emptyRegistry>) {
   const p = getActiveProvider();
-  if (!p.writeAppData) throw new Error("this storage cannot keep the campaign registry");
-  await p.writeAppData(CAMPAIGN_REGISTRY_KEY, registry);
+  if (!p.writeAppData) throw new Error("this storage cannot keep the series registry");
+  await p.writeAppData(SERIES_REGISTRY_KEY, registry);
 }
 
 export function useInstrumentRuns(options: { enabled: boolean; deps: InstrumentRunsDeps }) {
   const depsRef = useRef(options.deps);
   depsRef.current = options.deps;
   const [runs, setRuns] = useState<InstrumentRun[]>([]);
-  /** 処理中のキャンペーンの鍵 */
+  /** 処理中のシリーズの鍵 */
   const [busy, setBusy] = useState<string | null>(null);
   const refreshRef = useRef<() => Promise<boolean>>(async () => false);
 

@@ -75,11 +75,11 @@ describe("装置の登録と合言葉", () => {
 
   it("合言葉が無い・違う・形が崩れていると 401。正しければ通る", async () => {
     const { token } = await register();
-    expect((await send({ campaign: "c" })).status).toBe(401);
-    expect((await send({ campaign: "c" }, token.slice(0, -2) + "xx")).status).toBe(401);
-    expect((await send({ campaign: "c" }, "nodot")).status).toBe(401);
-    expect((await send({ campaign: "c" }, `${"0".repeat(32)}.${"a".repeat(43)}`)).status).toBe(401);
-    expect((await send({ campaign: "c" }, token)).status).toBe(201);
+    expect((await send({ series: "c" })).status).toBe(401);
+    expect((await send({ series: "c" }, token.slice(0, -2) + "xx")).status).toBe(401);
+    expect((await send({ series: "c" }, "nodot")).status).toBe(401);
+    expect((await send({ series: "c" }, `${"0".repeat(32)}.${"a".repeat(43)}`)).status).toBe(401);
+    expect((await send({ series: "c" }, token)).status).toBe(201);
     const ping = await app.request("/ping", { headers: { "X-Graphium-Instrument-Token": token } });
     expect(ping.status).toBe(200);
   });
@@ -87,11 +87,11 @@ describe("装置の登録と合言葉", () => {
   it("装置を消すと合言葉は使えなくなり、その装置の受け取り待ちも消える。ほかの装置の分は残る", async () => {
     const a = await register("A");
     const b = await register("B");
-    await send({ campaign: "c" }, a.token);
-    await send({ campaign: "c" }, b.token);
+    await send({ series: "c" }, a.token);
+    await send({ series: "c" }, b.token);
     const res = await app.request(`/devices/${a.id}`, { method: "DELETE" });
     expect(res.status).toBe(200);
-    expect((await send({ campaign: "c" }, a.token)).status).toBe(401);
+    expect((await send({ series: "c" }, a.token)).status).toBe(401);
     const runs = await inbox();
     expect(runs).toHaveLength(1);
     expect(runs[0].deviceName).toBe("B");
@@ -103,7 +103,7 @@ describe("実行の受け取り", () => {
     const { token, id } = await register("炉 A");
     const res = await send(
       {
-        campaign: "CuGaTe2 焼結",
+        series: "CuGaTe2 焼結",
         title: "650℃ 2h",
         status: "succeeded",
         startedAt: "2026-12-19T10:00:00+09:00",
@@ -127,7 +127,7 @@ describe("実行の受け取り", () => {
     expect(run).toMatchObject({
       deviceId: id,
       deviceName: "炉 A",
-      campaign: "CuGaTe2 焼結",
+      series: "CuGaTe2 焼結",
       title: "650℃ 2h",
       status: "succeeded",
       startedAt: "2026-12-19T01:00:00.000Z",
@@ -138,13 +138,13 @@ describe("実行の受け取り", () => {
     expect(run.receivedAt).not.toBe("1999-01-01T00:00:00Z");
   });
 
-  it("campaign が無ければ 400。JSON でなければ 415", async () => {
+  it("series が無ければ 400。JSON でなければ 415", async () => {
     const { token } = await register();
     expect((await send({ title: "t" }, token)).status).toBe(400);
     const res = await app.request("/runs", {
       method: "POST",
       headers: { "Content-Type": "text/plain", "X-Graphium-Instrument-Token": token },
-      body: JSON.stringify({ campaign: "c" }),
+      body: JSON.stringify({ series: "c" }),
     });
     expect(res.status).toBe(415);
   });
@@ -152,31 +152,31 @@ describe("実行の受け取り", () => {
   it("同じ重複の鍵の送り直しは 1 件にまとめる。鍵は装置ごとに分ける", async () => {
     const a = await register("A");
     const b = await register("B");
-    expect((await send({ campaign: "c", idempotencyKey: "run-1" }, a.token)).status).toBe(201);
-    const again = await send({ campaign: "c", idempotencyKey: "run-1" }, a.token);
+    expect((await send({ series: "c", idempotencyKey: "run-1" }, a.token)).status).toBe(201);
+    const again = await send({ series: "c", idempotencyKey: "run-1" }, a.token);
     expect(again.status).toBe(200);
     expect(((await again.json()) as { duplicate?: boolean }).duplicate).toBe(true);
     // 別の装置が同じ鍵で送っても、A の結果を潰さず別の 1 件になる
-    expect((await send({ campaign: "c", idempotencyKey: "run-1" }, b.token)).status).toBe(201);
+    expect((await send({ series: "c", idempotencyKey: "run-1" }, b.token)).status).toBe(201);
     expect(await inbox()).toHaveLength(2);
     expect(runIdFor(a.id, "k")).not.toBe(runIdFor(b.id, "k"));
   });
 
   it("重複の鍵の形が崩れていれば 400", async () => {
     const { token } = await register();
-    expect((await send({ campaign: "c", idempotencyKey: "../../x" }, token)).status).toBe(400);
-    expect((await send({ campaign: "c", idempotencyKey: "a".repeat(129) }, token)).status).toBe(400);
+    expect((await send({ series: "c", idempotencyKey: "../../x" }, token)).status).toBe(400);
+    expect((await send({ series: "c", idempotencyKey: "a".repeat(129) }, token)).status).toBe(400);
   });
 
   it("制御文字を落とし、1 行の欄の改行も落とす。パラメーターの数と危ない名前を絞る", () => {
     const params: Record<string, number> = { __proto__: 1 } as never;
     for (let i = 0; i < 80; i++) params[`p${i}`] = i;
     const run = normalizeIncomingRun(
-      { campaign: "a\u0000b\nc", title: "t\u0007", parameters: { ...params, constructor: 1 } },
+      { series: "a\u0000b\nc", title: "t\u0007", parameters: { ...params, constructor: 1 } },
       { id: "0".repeat(32), name: "d" },
     );
     if (typeof run === "string") throw new Error(run);
-    expect(run.campaign).toBe("ab c");
+    expect(run.series).toBe("ab c");
     expect(run.title).toBe("t");
     expect(Object.keys(run.parameters)).toHaveLength(INSTRUMENT_LIMITS.paramCount);
     expect(Object.prototype.hasOwnProperty.call(run.parameters, "constructor")).toBe(false);
@@ -192,7 +192,7 @@ describe("実行の受け取り", () => {
       const id = i.toString(16).padStart(32, "0");
       writeFileSync(join(inboxPath, `${id}.json`), JSON.stringify({ id, deviceId: device.id, receivedAt: "2026-01-01T00:00:00Z" }));
     }
-    expect((await send({ campaign: "c" }, token)).status).toBe(507);
+    expect((await send({ series: "c" }, token)).status).toBe(507);
     expect(await inbox()).toHaveLength(INSTRUMENT_LIMITS.inboxPerDevice);
   });
 
@@ -205,14 +205,14 @@ describe("実行の受け取り", () => {
     // 中身を読まずに stat で数えることも確かめる（壊れた JSON でも大きさは数える）
     writeFileSync(join(inboxPath, `${"a".repeat(32)}.csv`), Buffer.alloc(INSTRUMENT_LIMITS.inboxBytesPerDevice));
     writeFileSync(join(inboxPath, `${"a".repeat(32)}.json`), "{broken");
-    expect((await send({ campaign: "c", results: { table: "x\n1\n" } }, token)).status).toBe(507);
+    expect((await send({ series: "c", results: { table: "x\n1\n" } }, token)).status).toBe(507);
   });
 
   it("装置を消すと、その装置の受け取り待ち（要約と表）がフォルダごと消える。ほかの装置の分は残る", async () => {
     const a = await register("A");
     const b = await register("B");
-    await send({ campaign: "c", results: { table: "x\n1\n" } }, a.token);
-    await send({ campaign: "c", results: { table: "x\n2\n" } }, b.token);
+    await send({ series: "c", results: { table: "x\n1\n" } }, a.token);
+    await send({ series: "c", results: { table: "x\n2\n" } }, b.token);
     expect((await app.request(`/devices/${a.id}`, { method: "DELETE" })).status).toBe(200);
     const runs = await inbox();
     expect(runs.map((r) => r.deviceId)).toEqual([b.id]);
@@ -222,7 +222,7 @@ describe("実行の受け取り", () => {
 
   it("受け取り待ちから消すと、要約と表の両方が消える。1 件ずつ読む口も id の形を確かめる", async () => {
     const { token, id } = await register();
-    const sent = (await (await send({ campaign: "c", results: { table: "x\n1\n" } }, token)).json()) as { id: string };
+    const sent = (await (await send({ series: "c", results: { table: "x\n1\n" } }, token)).json()) as { id: string };
     expect((await app.request(`/inbox/${sent.id}`, { method: "DELETE" })).status).toBe(200);
     const { readdirSync } = await import("node:fs");
     expect(readdirSync(join(dir, "instrument", "inbox", id))).toEqual([]);
@@ -250,7 +250,7 @@ describe("アプリ全体の守り（app.ts）", () => {
     const runs = await full.request("http://127.0.0.1:3001/api/instrument/runs", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Graphium-Instrument-Token": token },
-      body: JSON.stringify({ campaign: "c" }),
+      body: JSON.stringify({ series: "c" }),
     });
     expect(runs.status).toBe(201);
     const list = await full.request("http://127.0.0.1:3001/api/instrument/inbox");
@@ -273,7 +273,7 @@ describe("アプリ全体の守り（app.ts）", () => {
         "X-Graphium-Instrument-Token": token,
         Origin: "https://evil.example",
       },
-      body: JSON.stringify({ campaign: "c" }),
+      body: JSON.stringify({ series: "c" }),
     });
     expect(res.status).toBe(403);
   });

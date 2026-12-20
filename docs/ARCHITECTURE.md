@@ -5930,31 +5930,30 @@ live in `extensions/chrome/store/`, and the extension's privacy policy is
 
 **Instruments and robots.** A furnace's or a robot's control software can
 send each run's result to the local sidecar at
-`POST http://127.0.0.1:<port>/api/instrument/runs` (JSON: `campaign`,
+`POST http://127.0.0.1:<port>/api/instrument/runs` (JSON: `series`,
 optional `title`, `status` `succeeded` / `failed` / `aborted`, `startedAt` /
 `endedAt`, flat `parameters`, `results.table` as CSV text, `results.note`, and
 an `idempotencyKey`). Each instrument is registered by name in Settings →
 Storage → Receive from instruments and robots and gets its own token (§6.1).
 The sidecar only drops the run into
 `<DATA_DIR>/instrument/inbox/<device id>/`: `<run id>.json` (a small summary:
-campaign, title, status, times), `<run id>.body.json` (parameters and note)
+series, title, status, times), `<run id>.body.json` (parameters and note)
 and `<run id>.csv` (the result table); the same `idempotencyKey` from the same
 instrument lands on the same files, so a retry never makes a second run (the
 key must be unique per run for each instrument: a second run sent with a used
-key is answered `duplicate` and dropped, whatever its campaign). The app polls
+key is answered `duplicate` and dropped, whatever its series). The app polls
 `GET /api/instrument/inbox` (every 10 seconds, every 60 when the inbox is empty,
 and on focus), which returns the summaries only, and shows the runs on the
-import screen, grouped by instrument and campaign. A run's parameters, note and
+import screen, grouped by instrument and series. A run's parameters, note and
 table are read with `GET /api/instrument/inbox/:id` only when it is imported.
 `src/features/instrument-runs/` turns a group into a note only when the user
-presses Import: the first import creates one note per campaign (shown as a
-*series* in the app, so it is not read as a sales campaign) in an
+presses Import: the first import creates one note per series in an
 "Instrument runs" folder (a runs table with one row per run and one column per
 parameter, then one section per run with its result table and the CSV kept as a
 material), and later imports append rows, new parameter columns and run
-sections to the same note. Which note belongs to which campaign, and which runs
-were already taken in, live in `appdata/instrument-campaigns.json`, so a run
-sent again after its import is removed without a second copy. The campaign
+sections to the same note. Which note belongs to which series, and which runs
+were already taken in, live in `appdata/instrument-series.json`, so a run
+sent again after its import is removed without a second copy. The series
 note is not written while it is open in the editor (the import waits with a
 notice), because autosave would overwrite it. Cells that a spreadsheet would
 read as a formula (starting with `=`, `+`, `-`, `@`, a tab or a carriage

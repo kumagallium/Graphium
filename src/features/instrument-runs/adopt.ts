@@ -1,53 +1,53 @@
-// 受け取り待ちの実行を、キャンペーンのノートへ取り込む（順番と分岐だけ。書き込みは依存注入）。
+// 受け取り待ちの実行を、シリーズのノートへ取り込む（順番と分岐だけ。書き込みは依存注入）。
 //
-// 1 回の「取り込む」は 1 つのキャンペーン（同じ装置・同じ名前）の中だけ。まとめて取り込むのを
-// 装置やキャンペーンをまたいで広げると、承認が形骸化する（設計メモ §7）。
+// 1 回の「取り込む」は 1 つのシリーズ（同じ装置・同じ名前）の中だけ。まとめて取り込むのを
+// 装置やシリーズをまたいで広げると、承認が形骸化する（設計メモ §7）。
 //
 // 来歴: 書き手は装置（instrument_run_adopt）。人が押したことは種類そのものが表す（案 C）。
-// どのノートがどのキャンペーンかは appdata の台帳（instrument-campaigns）に置く。
+// どのノートがどのシリーズかは appdata の台帳（instrument-series）に置く。
 // 取り込んだ実行の id も台帳に覚え、同じ実行が送り直されても二重に入れない。
 
 import type { GraphiumDocument } from "../../lib/document-types";
 import {
-  appendRunsToCampaignNote,
-  buildCampaignNote,
+  appendRunsToSeriesNote,
+  buildSeriesNote,
   resultFileName,
   safeCsv,
-  type CampaignLabels,
+  type SeriesLabels,
   type ResultAsset,
   type RunGroup,
-} from "./campaign-note";
+} from "./series-note";
 
-export const CAMPAIGN_REGISTRY_KEY = "instrument-campaigns";
-/** 台帳に覚えておく取り込み済みの実行 id の数（キャンペーンごと） */
+export const SERIES_REGISTRY_KEY = "instrument-series";
+/** 台帳に覚えておく取り込み済みの実行 id の数（シリーズごと） */
 export const ADOPTED_IDS_KEEP = 5000;
 
-export type CampaignEntry = { noteId: string; tableBlockId: string; adoptedRunIds: string[] };
-export type CampaignRegistry = { version: 1; campaigns: Record<string, CampaignEntry> };
+export type SeriesEntry = { noteId: string; tableBlockId: string; adoptedRunIds: string[] };
+export type SeriesRegistry = { version: 1; series: Record<string, SeriesEntry> };
 
-export function emptyRegistry(): CampaignRegistry {
-  return { version: 1, campaigns: {} };
+export function emptyRegistry(): SeriesRegistry {
+  return { version: 1, series: {} };
 }
 
 /** 読んだ JSON を台帳の形にする（壊れた欄は捨てる） */
-export function parseRegistry(raw: unknown): CampaignRegistry {
+export function parseRegistry(raw: unknown): SeriesRegistry {
   const out = emptyRegistry();
   if (!raw || typeof raw !== "object") return out;
-  const campaigns = (raw as { campaigns?: unknown }).campaigns;
-  if (!campaigns || typeof campaigns !== "object") return out;
-  for (const [key, v] of Object.entries(campaigns as Record<string, unknown>)) {
+  const series = (raw as { series?: unknown }).series;
+  if (!series || typeof series !== "object") return out;
+  for (const [key, v] of Object.entries(series as Record<string, unknown>)) {
     if (!v || typeof v !== "object") continue;
     const e = v as Record<string, unknown>;
     if (typeof e.noteId !== "string" || typeof e.tableBlockId !== "string") continue;
     const ids = Array.isArray(e.adoptedRunIds) ? e.adoptedRunIds.filter((x): x is string => typeof x === "string") : [];
-    out.campaigns[key] = { noteId: e.noteId, tableBlockId: e.tableBlockId, adoptedRunIds: ids };
+    out.series[key] = { noteId: e.noteId, tableBlockId: e.tableBlockId, adoptedRunIds: ids };
   }
   return out;
 }
 
 export type AdoptDeps = {
-  readRegistry: () => Promise<CampaignRegistry>;
-  writeRegistry: (registry: CampaignRegistry) => Promise<void>;
+  readRegistry: () => Promise<SeriesRegistry>;
+  writeRegistry: (registry: SeriesRegistry) => Promise<void>;
   /** ノートが今も使えるか（削除・ゴミ箱なら false） */
   noteExists: (noteId: string) => boolean;
   /** そのノートがいまエディタで開かれているか（開いているノートは外から書かない） */
@@ -61,7 +61,7 @@ export type AdoptDeps = {
   saveNote: (noteId: string, doc: GraphiumDocument, prevPage: GraphiumDocument["pages"][number] | null, provenance: AdoptProvenance) => Promise<void>;
   /** 受け取り待ちから消す */
   removeRun: (runId: string) => Promise<void>;
-  labels: CampaignLabels;
+  labels: SeriesLabels;
 };
 
 /** 来歴に渡すもの（書き手の装置名と、取り込んだ実行） */
@@ -76,7 +76,7 @@ export type AdoptResult =
 
 export async function adoptRunGroup(group: RunGroup, deps: AdoptDeps): Promise<AdoptResult> {
   const registry = await deps.readRegistry();
-  const entry = registry.campaigns[group.key];
+  const entry = registry.series[group.key];
   const known = entry && deps.noteExists(entry.noteId) ? entry : undefined;
   const adopted = new Set(known?.adoptedRunIds ?? []);
   const runs = group.runs.filter((r) => !adopted.has(r.id));
@@ -102,14 +102,14 @@ export async function adoptRunGroup(group: RunGroup, deps: AdoptDeps): Promise<A
   let createdNote: boolean;
   if (known) {
     const doc = await deps.loadNote(known.noteId);
-    const next = appendRunsToCampaignNote(doc, known.tableBlockId, { group, runs, labels: deps.labels, assets });
-    if (!next) throw new Error(`campaign note has no page: ${known.noteId}`);
+    const next = appendRunsToSeriesNote(doc, known.tableBlockId, { group, runs, labels: deps.labels, assets });
+    if (!next) throw new Error(`series note has no page: ${known.noteId}`);
     await deps.saveNote(known.noteId, next.doc, doc.pages[0] ?? null, provenance);
     noteId = known.noteId;
     tableBlockId = next.tableBlockId;
     createdNote = false;
   } else {
-    const built = buildCampaignNote({ group, runs, labels: deps.labels, assets });
+    const built = buildSeriesNote({ group, runs, labels: deps.labels, assets });
     noteId = await deps.createNote(built.doc, provenance);
     tableBlockId = built.tableBlockId;
     createdNote = true;
@@ -118,7 +118,7 @@ export async function adoptRunGroup(group: RunGroup, deps: AdoptDeps): Promise<A
   // 台帳はノートを書けてから更新する。受け取り待ちから消すのは最後（途中で失敗しても落とさない）
   const ids = [...(known?.adoptedRunIds ?? []), ...runs.map((r) => r.id)].slice(-ADOPTED_IDS_KEEP);
   const latest = await deps.readRegistry();
-  latest.campaigns[group.key] = { noteId, tableBlockId, adoptedRunIds: ids };
+  latest.series[group.key] = { noteId, tableBlockId, adoptedRunIds: ids };
   await deps.writeRegistry(latest);
   for (const r of group.runs) await deps.removeRun(r.id);
   return { status: "adopted", noteId, createdNote, count: runs.length };

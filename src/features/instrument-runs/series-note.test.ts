@@ -1,12 +1,12 @@
-// キャンペーンのノートの組み立て・追記と、取り込みの流れ（台帳・二重取り込み・開いているノート・来歴）
+// シリーズのノートの組み立て・追記と、取り込みの流れ（台帳・二重取り込み・開いているノート・来歴）
 
 import { describe, expect, it, vi } from "vitest";
 import type { GraphiumDocument } from "../../lib/document-types";
 import {
   IMPORT_MAX_TABLE_CELLS,
   RESULT_TABLE_MAX_CELLS,
-  appendRunsToCampaignNote,
-  buildCampaignNote,
+  appendRunsToSeriesNote,
+  buildSeriesNote,
   groupRuns,
   resultFileName,
   safeCell,
@@ -15,12 +15,12 @@ import {
   RESULT_TABLE_MAX_COLUMNS,
   RESULT_TABLE_MAX_ROWS,
   SUMMARY_MAX_PARAM_COLUMNS,
-  type CampaignLabels,
-} from "./campaign-note";
-import { adoptRunGroup, emptyRegistry, parseRegistry, type AdoptDeps, type CampaignRegistry } from "./adopt";
+  type SeriesLabels,
+} from "./series-note";
+import { adoptRunGroup, emptyRegistry, parseRegistry, type AdoptDeps, type SeriesRegistry } from "./adopt";
 import type { InstrumentRun } from "./types";
 
-const labels: CampaignLabels = {
+const labels: SeriesLabels = {
   run: "Run",
   status: "Status",
   startedAt: "Started",
@@ -36,7 +36,7 @@ const run = (over: Partial<InstrumentRun> = {}): InstrumentRun => ({
   id: over.id ?? "a".repeat(32),
   deviceId: "d".repeat(32),
   deviceName: "Furnace A",
-  campaign: "Sintering",
+  series: "Sintering",
   title: "650C",
   status: "succeeded",
   parameters: { T: 650 },
@@ -91,12 +91,12 @@ describe("safeCsv（素材として残す CSV）", () => {
   });
 });
 
-describe("buildCampaignNote", () => {
+describe("buildSeriesNote", () => {
   it("一覧の表（1 実行 1 行）と、結果の表・素材を組み立てる。フォルダは固定", () => {
     const r1 = run({ id: "1".repeat(32), title: "", parameters: { T: 650, gas: "Ar" }, table: "x,y\n1,2\n3,4\n", note: "a\nb" });
     const r2 = run({ id: "2".repeat(32), title: "700C", status: "failed", parameters: { T: 700, time: 2 } });
-    const { doc, tableBlockId } = buildCampaignNote({
-      group: { deviceName: "Furnace A", campaign: "Sintering" },
+    const { doc, tableBlockId } = buildSeriesNote({
+      group: { deviceName: "Furnace A", series: "Sintering" },
       runs: [r1, r2],
       labels,
       assets: { [r1.id]: { fileId: "f1", fileName: "r1.csv", url: "media://f1" } },
@@ -118,17 +118,17 @@ describe("buildCampaignNote", () => {
   it("行が多い結果は表にせず、行数の説明と素材のファイルにする", () => {
     const big = "x\n" + Array.from({ length: RESULT_TABLE_MAX_ROWS + 1 }, (_, i) => String(i)).join("\n");
     const r = run({ table: big });
-    const { doc } = buildCampaignNote({ group: { deviceName: "A", campaign: "C" }, runs: [r], labels, assets: { [r.id]: { fileId: "f", fileName: "b.csv", url: "u" } } });
+    const { doc } = buildSeriesNote({ group: { deviceName: "A", series: "C" }, runs: [r], labels, assets: { [r.id]: { fileId: "f", fileName: "b.csv", url: "u" } } });
     const types = (doc.pages[0].blocks as unknown as Array<{ type: string }>).map((b) => b.type);
     expect(types).toEqual(["paragraph", "table", "heading", "paragraph", "file"]);
   });
 });
 
-describe("appendRunsToCampaignNote", () => {
+describe("appendRunsToSeriesNote", () => {
   it("一覧の表に行を足し、新しいパラメーターはメモの列の手前に足す。通し番号は続ける", () => {
-    const first = buildCampaignNote({ group: { deviceName: "A", campaign: "C" }, runs: [run({ title: "", parameters: { T: 1 } })], labels });
-    const next = appendRunsToCampaignNote(first.doc, first.tableBlockId, {
-      group: { campaign: "C" },
+    const first = buildSeriesNote({ group: { deviceName: "A", series: "C" }, runs: [run({ title: "", parameters: { T: 1 } })], labels });
+    const next = appendRunsToSeriesNote(first.doc, first.tableBlockId, {
+      group: { series: "C" },
       runs: [run({ id: "b".repeat(32), title: "", parameters: { T: 2, P: 5 } })],
       labels,
     })!;
@@ -141,7 +141,7 @@ describe("appendRunsToCampaignNote", () => {
   });
 
   it("エディタを通って保存された表（tableCell の形・列の幅つき）にも、同じ形で足せる", () => {
-    const first = buildCampaignNote({ group: { deviceName: "A", campaign: "C" }, runs: [run({ title: "", parameters: { T: 1 } })], labels });
+    const first = buildSeriesNote({ group: { deviceName: "A", series: "C" }, runs: [run({ title: "", parameters: { T: 1 } })], labels });
     // 保存後の形に変える: セルは { type: "tableCell", content, props }、列の幅は列の数だけ
     const saved = structuredClone(first.doc);
     const props = { colspan: 1, rowspan: 1, backgroundColor: "default", textColor: "default", textAlignment: "left" };
@@ -150,8 +150,8 @@ describe("appendRunsToCampaignNote", () => {
     )!;
     table.content.rows = table.content.rows.map((r) => ({ cells: r.cells.map((c) => ({ type: "tableCell", content: c, props })) }));
     table.content.columnWidths = Array.from({ length: 6 }, () => null);
-    const next = appendRunsToCampaignNote(saved, first.tableBlockId, {
-      group: { campaign: "C" },
+    const next = appendRunsToSeriesNote(saved, first.tableBlockId, {
+      group: { series: "C" },
       runs: [run({ id: "b".repeat(32), title: "", parameters: { T: 2, P: 5 } })],
       labels,
     })!;
@@ -168,9 +168,9 @@ describe("appendRunsToCampaignNote", () => {
   });
 
   it("一覧の表が消されていれば、末尾に新しく作る。元の文書は変えない", () => {
-    const first = buildCampaignNote({ group: { deviceName: "A", campaign: "C" }, runs: [run()], labels });
+    const first = buildSeriesNote({ group: { deviceName: "A", series: "C" }, runs: [run()], labels });
     const before = JSON.stringify(first.doc);
-    const next = appendRunsToCampaignNote(first.doc, "missing", { group: { campaign: "C" }, runs: [run({ id: "b".repeat(32) })], labels })!;
+    const next = appendRunsToSeriesNote(first.doc, "missing", { group: { series: "C" }, runs: [run({ id: "b".repeat(32) })], labels })!;
     expect(next.tableBlockId).not.toBe("missing");
     expect(tableRows(next.doc, next.tableBlockId)).toHaveLength(2);
     expect(JSON.stringify(first.doc)).toBe(before);
@@ -180,7 +180,7 @@ describe("appendRunsToCampaignNote", () => {
 describe("列の上限（ノートが開けなくなるのを防ぐ）", () => {
   it("一覧の表のパラメーターの列は上限まで。入りきらない分は、その実行のメモの欄に残す", () => {
     const params = Object.fromEntries(Array.from({ length: SUMMARY_MAX_PARAM_COLUMNS + 3 }, (_, i) => [`p${i}`, i]));
-    const { doc, tableBlockId } = buildCampaignNote({ group: { deviceName: "A", campaign: "C" }, runs: [run({ parameters: params })], labels });
+    const { doc, tableBlockId } = buildSeriesNote({ group: { deviceName: "A", series: "C" }, runs: [run({ parameters: params })], labels });
     const [header, row] = tableRows(doc, tableBlockId);
     expect(header).toHaveLength(4 + SUMMARY_MAX_PARAM_COLUMNS + 1);
     expect(row[row.length - 1]).toContain(`p${SUMMARY_MAX_PARAM_COLUMNS}=${SUMMARY_MAX_PARAM_COLUMNS}`);
@@ -188,8 +188,8 @@ describe("列の上限（ノートが開けなくなるのを防ぐ）", () => {
 
   it("列の多い結果は表にせず、行数と列数の説明と素材のファイルにする", () => {
     const wide = Array.from({ length: RESULT_TABLE_MAX_COLUMNS + 1 }, (_, i) => `c${i}`).join(",") + "\n";
-    const { doc } = buildCampaignNote({
-      group: { deviceName: "A", campaign: "C" },
+    const { doc } = buildSeriesNote({
+      group: { deviceName: "A", series: "C" },
       runs: [run({ table: wide + wide })],
       labels,
       assets: { [run().id]: { fileId: "f", fileName: "r.csv", url: "media://r.csv" } },
@@ -204,29 +204,29 @@ describe("列の上限（ノートが開けなくなるのを防ぐ）", () => {
     const rowsPerTable = Math.floor(RESULT_TABLE_MAX_CELLS / cols) - 1; // 見出しを入れてちょうど上限まで
     const csv = (r: number) => Array.from({ length: cols }, (_, c) => `c${c}`).join(",") + "\n" +
       Array.from({ length: r }, () => Array.from({ length: cols }, () => "1").join(",")).join("\n") + "\n";
-    const tooMany = buildCampaignNote({
-      group: { deviceName: "A", campaign: "C" },
+    const tooMany = buildSeriesNote({
+      group: { deviceName: "A", series: "C" },
       runs: [run({ table: csv(rowsPerTable + 1) })],
       labels,
     });
     expect((tooMany.doc.pages[0].blocks as unknown as Array<{ type: string }>).filter((b) => b.type === "table")).toHaveLength(1);
     const count = IMPORT_MAX_TABLE_CELLS / RESULT_TABLE_MAX_CELLS + 2;
     const runs = Array.from({ length: count }, (_, i) => run({ id: i.toString(16).padStart(32, "0"), table: csv(rowsPerTable) }));
-    const many = buildCampaignNote({ group: { deviceName: "A", campaign: "C" }, runs, labels });
+    const many = buildSeriesNote({ group: { deviceName: "A", series: "C" }, runs, labels });
     const tables = (many.doc.pages[0].blocks as unknown as Array<{ type: string }>).filter((b) => b.type === "table");
     // 一覧の表 1 つ ＋ 予算に収まる結果の表だけ
     expect(tables).toHaveLength(1 + IMPORT_MAX_TABLE_CELLS / RESULT_TABLE_MAX_CELLS);
   });
 
   it("名前が式の形のパラメーターを、追記のたびに別の列として増やさない。プロトタイプの名前も拾わない", () => {
-    const first = buildCampaignNote({ group: { deviceName: "A", campaign: "C" }, runs: [run({ title: "", parameters: { "=a": 1 } })], labels });
-    const next = appendRunsToCampaignNote(first.doc, first.tableBlockId, {
-      group: { campaign: "C" },
+    const first = buildSeriesNote({ group: { deviceName: "A", series: "C" }, runs: [run({ title: "", parameters: { "=a": 1 } })], labels });
+    const next = appendRunsToSeriesNote(first.doc, first.tableBlockId, {
+      group: { series: "C" },
       runs: [run({ id: "b".repeat(32), title: "", parameters: { "=a": 2, toString: 3 } })],
       labels,
     })!;
-    const third = appendRunsToCampaignNote(next.doc, next.tableBlockId, {
-      group: { campaign: "C" },
+    const third = appendRunsToSeriesNote(next.doc, next.tableBlockId, {
+      group: { series: "C" },
       runs: [run({ id: "c".repeat(32), title: "", parameters: { "=a": 4 } })],
       labels,
     })!;
@@ -240,18 +240,18 @@ describe("列の上限（ノートが開けなくなるのを防ぐ）", () => {
 });
 
 describe("groupRuns・ファイル名", () => {
-  it("装置 × キャンペーンで束ねる（ほかの装置の同じ名前とは混ぜない）", () => {
+  it("装置 × シリーズで束ねる（ほかの装置の同じ名前とは混ぜない）", () => {
     const groups = groupRuns([run(), run({ id: "b".repeat(32), deviceId: "e".repeat(32) }), run({ id: "c".repeat(32) })]);
     expect(groups.map((g) => g.runs.length)).toEqual([2, 1]);
   });
   it("素材のファイル名からパスの区切りを落とす", () => {
-    expect(resultFileName({ campaign: "../a/b", title: "x:y", id: "1".repeat(32) })).toBe("_a_b-x_y.csv");
+    expect(resultFileName({ series: "../a/b", title: "x:y", id: "1".repeat(32) })).toBe("_a_b-x_y.csv");
   });
 });
 
 describe("adoptRunGroup", () => {
   function setup(over: Partial<AdoptDeps> = {}) {
-    let registry: CampaignRegistry = emptyRegistry();
+    let registry: SeriesRegistry = emptyRegistry();
     const notes = new Map<string, GraphiumDocument>();
     const removed: string[] = [];
     const calls: { create: unknown[]; save: unknown[] } = { create: [], save: [] };
@@ -293,7 +293,7 @@ describe("adoptRunGroup", () => {
     expect(r2).toMatchObject({ status: "adopted", noteId: "n1", createdNote: false });
     expect(s.calls.save).toHaveLength(1);
     expect(s.removed).toEqual(["1".repeat(32), "2".repeat(32)]);
-    expect(s.getRegistry().campaigns[g1.key].adoptedRunIds).toEqual(["1".repeat(32), "2".repeat(32)]);
+    expect(s.getRegistry().series[g1.key].adoptedRunIds).toEqual(["1".repeat(32), "2".repeat(32)]);
   });
 
   it("取り込み済みの実行が送り直されても、二重に入れず受け取り待ちから消すだけ", async () => {
@@ -327,6 +327,6 @@ describe("adoptRunGroup", () => {
     const s = setup({ createNote: vi.fn(async () => { throw new Error("disk full"); }) });
     await expect(adoptRunGroup(groupRuns([run()])[0], s.deps)).rejects.toThrow("disk full");
     expect(s.removed).toEqual([]);
-    expect(s.getRegistry().campaigns).toEqual({});
+    expect(s.getRegistry().series).toEqual({});
   });
 });

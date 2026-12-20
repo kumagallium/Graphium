@@ -7,7 +7,7 @@ export type InstrumentRun = {
   id: string;
   deviceId: string;
   deviceName: string;
-  campaign: string;
+  series: string;
   title: string;
   status: InstrumentRunStatus;
   startedAt?: string;
