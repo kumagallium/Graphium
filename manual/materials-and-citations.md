@@ -434,7 +434,7 @@ Graphium can read the text inside any image — instrument screenshots, plots, p
 
 <Badge type="tip" text="Added in v0.145.0 (2026-11-18)" /> On macOS, the desktop app also keeps a second reading from the operating system's own text recognition, only for search; what is shown, copied and exported does not change.
 
-The measurements are in [OCR engines compared](/evaluations/ocr-engines).
+The measurements are in [OCR engines compared](/evaluations/ocr-engines). Whether labels inside figures are read is in [Does OCR skip the labels inside figures?](/evaluations/ocr-figure-labels).
 
 Three ways in:
 
