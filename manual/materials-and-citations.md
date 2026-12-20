@@ -366,7 +366,7 @@ Every material carries its own workspace. In full view, the right panel has four
 | Tab | What it shows |
 |---|---|
 | **Memos** | Memos attached to this material — quotes you saved plus anything you write in the box |
-| **Asset graph** | A graph of the notes that use this material and the knowledge made from it; click a node to open it |
+| **Asset graph** | A graph of the notes that use this material and the knowledge made from it; click a node to open it. Hover a node to dim the rest and read its full title. When one material has many pages (a long review can produce hundreds of topics), titles are hidden while zoomed out; zoom in and the nodes spread apart and the titles appear |
 | **Metadata** | File details, and per-type actions like **Extract embedded images** |
 | **Ask AI** | A chat scoped to this material — ask questions about the document (needs AI) |
 
