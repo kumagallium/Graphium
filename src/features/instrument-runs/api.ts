@@ -21,7 +21,8 @@ async function getJson<T>(path: string): Promise<T | null> {
 export async function fetchInstrumentInbox(): Promise<InstrumentRun[] | null> {
   const body = await getJson<{ runs?: InstrumentRun[] }>("/instrument/inbox");
   if (!body) return null;
-  return Array.isArray(body.runs) ? body.runs : [];
+  // 一覧は要約だけ（パラメーター・メモ・結果の表は取り込むときに fetchInstrumentRun で読む）
+  return Array.isArray(body.runs) ? body.runs.map((r) => ({ ...r, parameters: r.parameters ?? {} })) : [];
 }
 
 /** 1 件を結果の表つきで読む（取り込むときだけ）。読めなければ null */

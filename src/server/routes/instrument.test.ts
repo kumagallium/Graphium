@@ -118,6 +118,9 @@ describe("実行の受け取り", () => {
     const [listed] = await inbox();
     // 一覧には結果の表を載せない（大きさの目安だけ）。表は 1 件ずつ読む口で返す
     expect(listed.table).toBeUndefined();
+    // パラメーターとメモも一覧には載せない（要約を小さく保つ）
+    expect(listed.parameters).toBeUndefined();
+    expect(listed.note).toBeUndefined();
     expect(listed.tableChars).toBe("x,y\n1,2\n".length);
     const one = await app.request(`/inbox/${listed.id}`);
     const run = ((await one.json()) as { run: Record<string, unknown> }).run;

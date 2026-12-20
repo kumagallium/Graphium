@@ -5936,15 +5936,16 @@ optional `title`, `status` `succeeded` / `failed` / `aborted`, `startedAt` /
 an `idempotencyKey`). Each instrument is registered by name in Settings →
 Storage → Receive from instruments and robots and gets its own token (§6.1).
 The sidecar only drops the run into
-`<DATA_DIR>/instrument/inbox/<device id>/<run id>.json` (a summary) and
-`<run id>.csv` (the result table); the same `idempotencyKey` from the same
+`<DATA_DIR>/instrument/inbox/<device id>/`: `<run id>.json` (a small summary:
+campaign, title, status, times), `<run id>.body.json` (parameters and note)
+and `<run id>.csv` (the result table); the same `idempotencyKey` from the same
 instrument lands on the same files, so a retry never makes a second run (the
 key must be unique per run for each instrument: a second run sent with a used
 key is answered `duplicate` and dropped, whatever its campaign). The app polls
 `GET /api/instrument/inbox` (every 10 seconds, every 60 when the inbox is empty,
 and on focus), which returns the summaries only, and shows the runs on the
-import screen, grouped by instrument and campaign. A run's table is read with
-`GET /api/instrument/inbox/:id` only when it is imported.
+import screen, grouped by instrument and campaign. A run's parameters, note and
+table are read with `GET /api/instrument/inbox/:id` only when it is imported.
 `src/features/instrument-runs/` turns a group into a note only when the user
 presses Import: the first import creates one note per campaign in an
 "Instrument runs" folder (a runs table with one row per run and one column per
@@ -5957,11 +5958,14 @@ note is not written while it is open in the editor (the import waits with a
 notice), because autosave would overwrite it. Cells that a spreadsheet would
 read as a formula (starting with `=`, `+`, `-`, `@`, a tab or a carriage
 return, unless the whole cell is a number such as `-1.5` or `3e-4`) are
-prefixed with `'`, in the note's tables and in the CSV kept as a material. The
-runs table takes at most 100 parameter columns (further parameters go to that
-run's note cell as `name=value`), and a result wider than 100 columns or longer
-than 500 rows is kept only as the CSV material, so a note cannot grow too large
-to open. The edit is recorded as `instrument_run_adopt` with the instrument as
+prefixed with `'`, in the note's tables and in the CSV kept as a material (the
+CSV is not rewritten: the `'` is inserted at the start of those cells only, so
+comment lines, quoted line breaks and spacing stay as sent). The runs table
+takes at most 100 parameter columns (further parameters go to that run's note
+cell as `name=value`). A result becomes a table only up to 500 rows, 100
+columns and 5,000 cells, and one import puts at most 50,000 result cells into
+the note; anything beyond is kept only as the CSV material, so a note cannot
+grow too large to open. The edit is recorded as `instrument_run_adopt` with the instrument as
 the agent ([DATA_MODEL.md §2.4](./DATA_MODEL.md#24-document-provenance-edit-log)).
 The route exists only where the Node server runs (desktop app, self-hosting),
 not on Vercel.

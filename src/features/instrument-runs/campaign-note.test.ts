@@ -3,6 +3,8 @@
 import { describe, expect, it, vi } from "vitest";
 import type { GraphiumDocument } from "../../lib/document-types";
 import {
+  IMPORT_MAX_TABLE_CELLS,
+  RESULT_TABLE_MAX_CELLS,
   appendRunsToCampaignNote,
   buildCampaignNote,
   groupRuns,
@@ -68,9 +70,19 @@ describe("safeCell", () => {
 });
 
 describe("safeCsv（素材として残す CSV）", () => {
-  it("セルごとに無害化し、区切り・引用符を CSV として正しく書き直す。数値は変えない", () => {
-    const out = safeCsv('a,b\n=HYPERLINK("x"),-1.5\n"x,y",+1+1\n');
-    expect(out).toBe('a,b\n"\'=HYPERLINK(""x"")",-1.5\n"x,y",\'+1+1\n');
+  it("式に見えるセルの頭に ' を差し込むだけ。数値・ほかのセルは変えない", () => {
+    expect(safeCsv('a,b\n=HYPERLINK("x"),-1.5\n"x,y",+1+1\n')).toBe('a,b\n\'=HYPERLINK("x"),-1.5\n"x,y",\'+1+1\n');
+    // 引用符で囲んだセルは、開きの引用符の直後に差し込む
+    expect(safeCsv('"=1+1",2')).toBe('"\'=1+1",2');
+    // タブ・セミコロンの区切りでも、セルの頭を見つける
+    expect(safeCsv("x\t=1;@a")).toBe("x\t'=1;'@a");
+  });
+
+  it("元の形を壊さない: 見出しの前後の行・引用符の中の改行・空白・連続した区切りを残す", () => {
+    const raw = '# instrument: XRD\n# date: 2026\nx , y\n1,  2\n"line1\nline2",2\n\n,,\n# end\nsummary,done';
+    expect(safeCsv(raw)).toBe(raw);
+    expect(safeCsv("a\r\nb\r\n")).toBe("a\r\nb\r\n");
+    expect(safeCsv("")).toBe("");
   });
 });
 
@@ -180,6 +192,25 @@ describe("列の上限（ノートが開けなくなるのを防ぐ）", () => {
     const types = (doc.pages[0].blocks as unknown as Array<{ type: string }>).map((b) => b.type);
     expect(types.filter((t) => t === "table")).toHaveLength(1); // 一覧の表だけ
     expect(types).toContain("file");
+  });
+
+  it("1 表のセル数と、1 回の取り込みのセル数の合計を超えた結果は、表にせず素材だけ残す", () => {
+    const cols = 10;
+    const rowsPerTable = Math.floor(RESULT_TABLE_MAX_CELLS / cols) - 1; // 見出しを入れてちょうど上限まで
+    const csv = (r: number) => Array.from({ length: cols }, (_, c) => `c${c}`).join(",") + "\n" +
+      Array.from({ length: r }, () => Array.from({ length: cols }, () => "1").join(",")).join("\n") + "\n";
+    const tooMany = buildCampaignNote({
+      group: { deviceName: "A", campaign: "C" },
+      runs: [run({ table: csv(rowsPerTable + 1) })],
+      labels,
+    });
+    expect((tooMany.doc.pages[0].blocks as unknown as Array<{ type: string }>).filter((b) => b.type === "table")).toHaveLength(1);
+    const count = IMPORT_MAX_TABLE_CELLS / RESULT_TABLE_MAX_CELLS + 2;
+    const runs = Array.from({ length: count }, (_, i) => run({ id: i.toString(16).padStart(32, "0"), table: csv(rowsPerTable) }));
+    const many = buildCampaignNote({ group: { deviceName: "A", campaign: "C" }, runs, labels });
+    const tables = (many.doc.pages[0].blocks as unknown as Array<{ type: string }>).filter((b) => b.type === "table");
+    // 一覧の表 1 つ ＋ 予算に収まる結果の表だけ
+    expect(tables).toHaveLength(1 + IMPORT_MAX_TABLE_CELLS / RESULT_TABLE_MAX_CELLS);
   });
 
   it("名前が式の形のパラメーターを、追記のたびに別の列として増やさない。プロトタイプの名前も拾わない", () => {

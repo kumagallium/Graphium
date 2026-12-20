@@ -116,9 +116,12 @@ function inboxDir(): string {
 }
 
 /**
- * 受け取り待ちの置き方: inbox/<装置 id>/<実行 id>.json（要約）と <実行 id>.csv（結果の表）。
+ * 受け取り待ちの置き方: inbox/<装置 id>/ に、1 実行あたり
+ *   <実行 id>.json      要約（題・キャンペーン・状態・時刻。上限つきの短い欄だけなので 1 件は小さい）
+ *   <実行 id>.body.json パラメーターとメモ
+ *   <実行 id>.csv       結果の表
  * 装置ごとに分けるのは、件数と大きさをディレクトリの一覧と stat だけで数えるため（中身を読まない）。
- * 表を別のファイルにするのは、一覧（10 秒ごとに読まれる）で大きな表を読まないため。
+ * 要約を分けるのは、一覧（10 秒ごとに読まれる）でパラメーター・メモ・表を読まないため。
  */
 function deviceInboxDir(deviceId: string): string {
   return join(inboxDir(), deviceId);
@@ -132,7 +135,7 @@ function usageOf(dir: string): InboxUsage {
   let bytes = 0;
   for (const name of readdirSync(dir)) {
     if (!RUN_FILE_RE.test(name)) continue;
-    if (name.endsWith(".json")) count++;
+    if (RUN_SUMMARY_RE.test(name)) count++;
     try {
       bytes += statSync(join(dir, name)).size;
     } catch {
@@ -200,7 +203,10 @@ function cleanLine(value: unknown, max: number): string {
 
 const DEVICE_ID_RE = /^[0-9a-f]{32}$/;
 const RUN_ID_RE = /^[0-9a-f]{32}$/;
-const RUN_FILE_RE = /^[0-9a-f]{32}\.(json|csv)$/;
+/** 受け取り待ちのファイル: 要約（.json）・本文（.body.json: パラメーターとメモ）・結果の表（.csv） */
+const RUN_FILE_RE = /^[0-9a-f]{32}\.(json|body\.json|csv)$/;
+/** 1 実行に 1 つある要約のファイル（件数はこれで数える） */
+const RUN_SUMMARY_RE = /^[0-9a-f]{32}\.json$/;
 const KEY_RE = /^[A-Za-z0-9._:-]+$/;
 
 /**
@@ -318,7 +324,7 @@ function listInbox(): InstrumentRun[] {
   for (const deviceId of deviceDirs()) {
     const dir = deviceInboxDir(deviceId);
     for (const name of readdirSync(dir)) {
-      if (!RUN_FILE_RE.test(name) || !name.endsWith(".json")) continue;
+      if (!RUN_SUMMARY_RE.test(name)) continue;
       try {
         runs.push(JSON.parse(readFileSync(join(dir, name), "utf8")) as InstrumentRun);
       } catch {
@@ -340,7 +346,7 @@ function findRunDir(runId: string): string | null {
 }
 
 function removeRunFiles(dir: string, runId: string): void {
-  for (const ext of ["json", "csv"]) {
+  for (const ext of ["json", "body.json", "csv"]) {
     const path = join(dir, `${runId}.${ext}`);
     if (existsSync(path)) unlinkSync(path);
   }
@@ -407,8 +413,10 @@ deviceApp.post(
     if (existsSync(final)) return c.json({ ok: true, id: run.id, duplicate: true }, 200);
     // 件数と大きさは、ファイルの一覧と stat だけで数える（中身は読まない）。
     // ここから書き終わるまで await を挟まないので、並行の送信が上限をすり抜けることはない
-    const { table, ...summary } = run;
-    const incoming = Buffer.byteLength(JSON.stringify(summary)) + (table ? Buffer.byteLength(table) : 0);
+    const { table, parameters, note, ...summary } = run;
+    const runBody = JSON.stringify({ parameters, ...(note ? { note } : {}) });
+    const incoming =
+      Buffer.byteLength(JSON.stringify(summary)) + Buffer.byteLength(runBody) + (table ? Buffer.byteLength(table) : 0);
     const mine = usageOf(dir);
     let total: InboxUsage = { count: 0, bytes: 0 };
     for (const id of deviceDirs()) {
@@ -423,8 +431,9 @@ deviceApp.post(
     ) {
       return c.json({ error: "Inbox is full. Open Graphium and import or dismiss pending runs." }, 507);
     }
-    // 表を先に書き、要約を最後に書く（要約が見えた時点で表もそろっている）
+    // 表と本文を先に書き、要約を最後に書く（要約が見えた時点でほかもそろっている）
     if (table) writePrivate(join(dir, `${run.id}.csv`), table);
+    writePrivate(join(dir, `${run.id}.body.json`), runBody);
     writePrivate(final, JSON.stringify({ ...summary, ...(table ? { tableChars: table.length } : {}) }));
     return c.json({ ok: true, id: run.id }, 201);
   },
@@ -475,7 +484,7 @@ app.delete("/devices/:id", appAuth, (c) => {
   return c.json({ ok: true });
 });
 
-/** 一覧。結果の表は省く（取り込むときに GET /inbox/:id で 1 件ずつ読む） */
+/** 一覧。要約だけ返す（パラメーター・メモ・結果の表は、取り込むときに GET /inbox/:id で 1 件ずつ読む） */
 app.get("/inbox", appAuth, (c) => c.json({ runs: listInbox() }));
 
 /** 1 件を結果の表つきで返す */
@@ -486,9 +495,15 @@ app.get("/inbox/:id", appAuth, (c) => {
   if (!dir) return c.json({ error: "Not found" }, 404);
   try {
     const run = JSON.parse(readFileSync(join(dir, `${id}.json`), "utf8")) as InstrumentRun;
+    const bodyPath = join(dir, `${id}.body.json`);
+    const body = existsSync(bodyPath)
+      ? (JSON.parse(readFileSync(bodyPath, "utf8")) as Pick<InstrumentRun, "parameters" | "note">)
+      : { parameters: {} };
     const tablePath = join(dir, `${id}.csv`);
     const table = existsSync(tablePath) ? readFileSync(tablePath, "utf8") : undefined;
-    return c.json({ run: { ...run, ...(table !== undefined ? { table } : {}) } });
+    return c.json({
+      run: { ...run, parameters: body.parameters ?? {}, ...(body.note ? { note: body.note } : {}), ...(table !== undefined ? { table } : {}) },
+    });
   } catch {
     return c.json({ error: "Unreadable run" }, 500);
   }

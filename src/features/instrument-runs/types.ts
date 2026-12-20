@@ -12,6 +12,7 @@ export type InstrumentRun = {
   status: InstrumentRunStatus;
   startedAt?: string;
   endedAt?: string;
+  /** 一覧（fetchInstrumentInbox）では空。取り込むときに fetchInstrumentRun で読む（note も同じ） */
   parameters: Record<string, InstrumentParamValue>;
   /** 結果の表。一覧（fetchInstrumentInbox）では省かれ、fetchInstrumentRun で読む */
   table?: string;

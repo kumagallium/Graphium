@@ -20,6 +20,10 @@ export const INSTRUMENT_FOLDER = "Instrument runs";
 export const RESULT_TABLE_MAX_ROWS = 500;
 /** 結果の表を表にする列の上限。超えたら表にせず素材のファイルだけ残す（列が多すぎるとノートが開けなくなる） */
 export const RESULT_TABLE_MAX_COLUMNS = 100;
+/** 1 つの結果の表に入れるセルの上限（行 × 列）。超えたら表にせず素材のファイルだけ残す */
+export const RESULT_TABLE_MAX_CELLS = 5_000;
+/** 1 回の取り込みで、結果の表としてノートに入れるセルの合計の上限。超えた実行の結果は素材のファイルだけ残す */
+export const IMPORT_MAX_TABLE_CELLS = 50_000;
 /** 一覧の表のパラメーターの列の上限。超えた分は、その実行のメモの欄に「名前=値」で書く */
 export const SUMMARY_MAX_PARAM_COLUMNS = 100;
 
@@ -59,25 +63,59 @@ const NUMERIC_RE = /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/;
  */
 export function safeCell(value: string): string {
   if (NUMERIC_RE.test(value)) return value;
-  if (/^[=+\-@\t\r]/.test(value)) return `'${value}`;
+  if (/^[=+\-@\t\r\n]/.test(value)) return `'${value}`;
   return value;
 }
 
-function csvField(value: string): string {
-  const v = safeCell(value);
-  return /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
-}
+/** 表計算ソフトがセルの区切りとして読みうる文字（地域でカンマ・セミコロン・タブが替わる） */
+const CSV_BOUNDARY = new Set([",", ";", "\t", "\n", "\r"]);
 
 /**
- * 素材として残す結果の CSV を、セルごとに safeCell をかけた形に書き直す。
- * 表計算ソフトで開いたときに式が動かないように（区切りは読み取った形から , に揃える）。
+ * 素材として残す結果の CSV を、表計算ソフトで開いたときに式が動かない形にする。
+ * 読み直して書き直すことはしない（見出しの前のコメント行・引用符の中の改行・空白・区切りの形を
+ * そのまま残す）。元の文字列を頭から走査して、式に見えるセル（safeCell が変えるもの）の中身の
+ * 頭に `'` を 1 文字差し込むだけ。引用符で囲んだセルは、開きの引用符の直後に差し込む。
  */
 export function safeCsv(text: string): string {
-  const lines = splitLines(text);
-  const options = detectImportOptions(lines);
-  const parsed = parseDelimitedLines(lines, options);
-  const rows = parsed.headers.length > 0 ? [parsed.headers, ...parsed.rows] : parsed.rows;
-  return rows.map((r) => r.map(csvField).join(",")).join("\n") + "\n";
+  let out = "";
+  let i = 0;
+  const n = text.length;
+  for (;;) {
+    // ここは 1 つのセルの始まり
+    if (text[i] === '"') {
+      // 引用符で囲んだセル: 閉じの引用符までが中身（"" は " 1 つ）
+      let j = i + 1;
+      let value = "";
+      while (j < n) {
+        if (text[j] === '"') {
+          if (text[j + 1] === '"') {
+            value += '"';
+            j += 2;
+            continue;
+          }
+          break;
+        }
+        value += text[j];
+        j++;
+      }
+      out += '"' + (safeCell(value) !== value ? "'" : "") + text.slice(i + 1, j);
+      i = j;
+      // 閉じの引用符と、その後ろの区切りまでをそのまま写す（閉じの引用符は区切りではない）
+      while (i < n && !CSV_BOUNDARY.has(text[i])) {
+        out += text[i];
+        i++;
+      }
+    } else {
+      let j = i;
+      while (j < n && !CSV_BOUNDARY.has(text[j])) j++;
+      const value = text.slice(i, j);
+      out += (safeCell(value) !== value ? "'" : "") + value;
+      i = j;
+    }
+    if (i >= n) return out;
+    out += text[i]; // 区切りの文字
+    i++;
+  }
 }
 
 function paramText(value: InstrumentParamValue): string {
@@ -204,6 +242,8 @@ function resultBlocks(
   labels: CampaignLabels,
   asset: ResultAsset | undefined,
   now: string,
+  /** この取り込みで、まだ表にできるセルの数（表にした分を減らす） */
+  budget: { cells: number },
 ): { blocks: Block[]; tableMeta: Record<string, TableMeta> } {
   const blocks: Block[] = [];
   const tableMeta: Record<string, TableMeta> = {};
@@ -212,11 +252,16 @@ function resultBlocks(
   const lines = splitLines(run.table);
   const options = detectImportOptions(lines);
   const parsed = parseDelimitedLines(lines, options);
+  // ノートが大きくなりすぎて開けなくならないよう、表にする大きさを行・列・セル数・取り込みの合計で抑える
+  const cells = parsed.headers.length * (parsed.rows.length + 1);
   if (
     parsed.headers.length > 0 &&
     parsed.headers.length <= RESULT_TABLE_MAX_COLUMNS &&
-    parsed.rows.length <= RESULT_TABLE_MAX_ROWS
+    parsed.rows.length <= RESULT_TABLE_MAX_ROWS &&
+    cells <= RESULT_TABLE_MAX_CELLS &&
+    cells <= budget.cells
   ) {
+    budget.cells -= cells;
     const table = tableBlock([parsed.headers, ...parsed.rows]);
     blocks.push(table);
     const fileName = asset?.fileName ?? `${run.id}.csv`;
@@ -269,6 +314,7 @@ export type BuildArgs = {
 /** 新しいキャンペーンのノートを組み立てる（保存・来歴の記録はしない）。一覧の表の id も返す */
 export function buildCampaignNote(args: BuildArgs): { doc: GraphiumDocument; tableBlockId: string } {
   const now = args.now ?? new Date().toISOString();
+  const budget = { cells: IMPORT_MAX_TABLE_CELLS };
   const { group, runs, labels } = args;
   const paramKeys = columnsFor([], runs);
   const summary = tableBlock([
@@ -278,7 +324,7 @@ export function buildCampaignNote(args: BuildArgs): { doc: GraphiumDocument; tab
   const blocks: Block[] = [paragraph(labels.intro.replace("{device}", () => group.deviceName)), summary];
   const tableMeta: Record<string, TableMeta> = { [summary.id]: { caption: group.campaign } };
   runs.forEach((run, i) => {
-    const r = resultBlocks(run, i + 1, labels, args.assets?.[run.id], now);
+    const r = resultBlocks(run, i + 1, labels, args.assets?.[run.id], now, budget);
     blocks.push(...r.blocks);
     Object.assign(tableMeta, r.tableMeta);
   });
@@ -314,6 +360,7 @@ export function appendRunsToCampaignNote(
   args: Omit<BuildArgs, "group"> & { group: Pick<RunGroup, "campaign"> },
 ): { doc: GraphiumDocument; tableBlockId: string } | null {
   const now = args.now ?? new Date().toISOString();
+  const budget = { cells: IMPORT_MAX_TABLE_CELLS };
   const page = doc.pages[0];
   if (!page) return null;
   const { runs, labels } = args;
@@ -369,7 +416,7 @@ export function appendRunsToCampaignNote(
   const insertAt = trailingEmpty ? blocks.length - 1 : blocks.length;
   const extra: Block[] = [];
   runs.forEach((run, i) => {
-    const r = resultBlocks(run, startN + i, labels, args.assets?.[run.id], now);
+    const r = resultBlocks(run, startN + i, labels, args.assets?.[run.id], now, budget);
     extra.push(...r.blocks);
     Object.assign(tableMeta, r.tableMeta);
   });
