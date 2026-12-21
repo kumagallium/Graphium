@@ -9,6 +9,7 @@
 import { useEffect, useState } from "react";
 import { useT } from "../../i18n";
 import type { AgentToolStep } from "../../lib/document-types";
+import { formatElapsedShort } from "../meeting-recorder/format-elapsed";
 
 type Listener = () => void;
 const progressByChat = new Map<string, AgentToolStep[]>();
@@ -70,16 +71,44 @@ function StepLine({ step }: { step: AgentToolStep }) {
   );
 }
 
-/** 「考え中…」の行。道具を呼んでいればその経過を下に並べる */
-export function ThinkingIndicator({ chatId }: { chatId: string | null | undefined }) {
+/** ここまでは経過時間を出さない（ふつうの返事で数字がちらつかないように） */
+const SHOW_ELAPSED_AFTER_MS = 10_000;
+/** ここを過ぎたら「まだ待っている・止められる」と添える */
+const SHOW_SLOW_HINT_AFTER_MS = 60_000;
+
+/** 送ってからの時間。送った時刻が分からない・読めないときは null */
+function useWaitingMs(since: string | undefined): number | null {
+  const startedAt = since ? Date.parse(since) : NaN;
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (Number.isNaN(startedAt)) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [startedAt]);
+  return Number.isNaN(startedAt) ? null : Math.max(0, now - startedAt);
+}
+
+/**
+ * 「考え中…」の行。道具を呼んでいればその経過を下に並べる。
+ * since（送った時刻）を渡すと、長くかかっているときに経過時間と「止められる」ことを出す
+ */
+export function ThinkingIndicator({ chatId, since }: { chatId: string | null | undefined; since?: string }) {
   const t = useT();
   const steps = useAgentProgress(chatId);
+  const waitingMs = useWaitingMs(since);
   return (
     <div className="text-xs text-muted-foreground py-2 space-y-1">
       <div className="flex items-center gap-2">
         <span className="inline-block w-3 h-3 border-2 border-violet-400/30 border-t-violet-400 rounded-full animate-spin" />
         {steps.length > 0 ? t("aiChat.toolStep.searching") : t("aiChat.thinking")}
+        {waitingMs !== null && waitingMs >= SHOW_ELAPSED_AFTER_MS && (
+          <span className="tabular-nums">{formatElapsedShort(waitingMs)}</span>
+        )}
       </div>
+      {waitingMs !== null && waitingMs >= SHOW_SLOW_HINT_AFTER_MS && (
+        <p className="pl-5" role="status">{t("aiChat.stillWaiting")}</p>
+      )}
       {steps.length > 0 && (
         <ul className="pl-5 space-y-0.5" aria-live="polite">
           {steps.map((s, i) => (

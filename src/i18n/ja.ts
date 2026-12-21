@@ -1908,6 +1908,7 @@ export const ja: Record<string, string> = {
   "aiChat.verb.prompt.counterexample": "このノートで引用した知見・洞察が成り立たなくなる反例や条件を探してください。",
   "aiChat.verb.prompt.analogy": "このノートで引用した知見・洞察に似た、隣接領域の類例やパターンを挙げ、何が転用できそうかを述べてください。",
   "aiChat.thinking": "考え中...",
+  "aiChat.stillWaiting": "AI の返事を待っています。長い文章では数分かかることがあります。待てないときは、停止ボタンで止められます。",
   "aiChat.toolStep.searching": "調べています...",
   "aiChat.toolStep.summary": "調べた内容（{count}）",
   "aiChat.toolStep.hits": "{count} 件",

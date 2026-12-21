@@ -713,7 +713,7 @@ export function AiAssistantPanel({
                 onOpenWiki={onOpenWiki}
               />
             ))}
-            {loading && <ThinkingIndicator chatId={activeChatId} />}
+            {loading && <ThinkingIndicator chatId={activeChatId} since={messages[messages.length - 1]?.timestamp} />}
             {error && (
               <AiChatFailure
                 error={error}

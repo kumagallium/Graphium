@@ -1806,6 +1806,7 @@ export const ko: Record<string, string> = {
   "aiChat.verb.prompt.counterexample": "이 노트에서 인용한 지견과 인사이트가 성립하지 않는 반례나 조건을 찾아 주세요.",
   "aiChat.verb.prompt.analogy": "이 노트에서 인용한 지견과 인사이트와 닮은 인접 분야의 사례나 패턴을 들고, 무엇을 옮겨 쓸 수 있을지 밝혀 주세요.",
   "aiChat.thinking": "생각하는 중…",
+  "aiChat.stillWaiting": "AI의 응답을 기다리고 있습니다. 긴 글은 몇 분 걸릴 수 있습니다. 중지 버튼으로 멈출 수 있습니다.",
   "aiChat.toolStep.searching": "찾아보는 중…",
   "aiChat.toolStep.summary": "AI가 찾아본 과정({count})",
   "aiChat.toolStep.hits": "{count}건",
