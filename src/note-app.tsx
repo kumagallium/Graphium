@@ -760,6 +760,7 @@ import { isBlankText, visibleTextLength } from "./lib/blank-text";
 import { printNote, PrintToast } from "./features/pdf-export";
 import { VoiceRoutingDialog } from "./features/voice-routing/VoiceRoutingDialog";
 import { PaperNotesDialog } from "./features/paper-notes/PaperNotesDialog";
+import { InkPadHost } from "./features/ink/InkPadHost";
 import { provDocToFlowGraph, type FlowGraphData } from "./features/network-graph/activity-graph-adapter";
 import { PaperNotesButton } from "./features/paper-notes/PaperNotesButton";
 import { restorePaperInputs, takePaperInputs } from "./features/paper-notes/paper-input-log";
@@ -3158,6 +3159,12 @@ function NoteEditorInner({
       setSharedCitePickerCallback(mainEditor, null);
     };
   }, [mainEditor]);
+
+  // 手書き（/手書き）の画像を素材に保存する口。URL だけ返す（画像ブロックの url に入れる）
+  const inkUpload = useMemo(
+    () => (uploadAsset ? (file: File) => uploadAsset(file).then((saved) => saved.url) : undefined),
+    [uploadAsset],
+  );
 
   // 道具の画面（mcpApp）の静止画を素材に保存する口。素材の保存先はホストが持つ
   useEffect(() => {
@@ -10007,6 +10014,8 @@ function NoteEditorInner({
             onNotify={(message) => showAiTitleToast({ kind: "error", message })}
           />
         )}
+        {/* 手書きを書く画面（スラッシュメニューの「手書き」から開く）。読むだけのページでは開かない */}
+        <InkPadHost editor={mainEditor} upload={readOnlyPage ? undefined : inkUpload} />
         {paperNotesOpen && (
           <PaperNotesDialog
             open
