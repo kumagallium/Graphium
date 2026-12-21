@@ -22,7 +22,7 @@ import {
 import { Breadcrumb } from "../../components/Breadcrumb";
 import { ResizeHandle } from "../../components/ResizeHandle";
 import { useSidePeekWidth } from "../../hooks/use-resizable-width";
-import { type SharedLibraryLoadResult } from "./shared-library-loader";
+import { type SharedEntriesByType, type SharedLibraryLoadResult } from "./shared-library-loader";
 import {
   getSharedEntryRoot,
   groupSharedEntriesByType,
@@ -244,7 +244,7 @@ export function SharedLibraryView({
   const shared = useSharedLibrary();
   const [diLoading, setDiLoading] = useState(false);
   const [diEntriesByType, setDiEntriesByType] = useState<
-    Record<SharedEntryType, SharedEntry[]>
+    SharedEntriesByType
   >({
     note: [],
     reference: [],
@@ -254,6 +254,7 @@ export function SharedLibraryView({
     report: [],
     comment: [],
     proposal: [],
+    signature: [],
   });
   const [diLoadErrors, setDiLoadErrors] = useState<
     Partial<Record<SharedEntryType, string>>
@@ -347,7 +348,7 @@ export function SharedLibraryView({
   const entriesByTab = useMemo<Record<SharedLibraryTab, SharedEntry[]>>(() => {
     const out = {} as Record<SharedLibraryTab, SharedEntry[]>;
     for (const { tab, types } of TAB_ORDER) {
-      const merged = types.flatMap((type) => entriesByType[type]);
+      const merged = types.flatMap((type) => entriesByType[type] ?? []);
       merged.sort((a, b) => (b.updated_at ?? "").localeCompare(a.updated_at ?? ""));
       out[tab] = merged;
     }

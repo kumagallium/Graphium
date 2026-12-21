@@ -30,7 +30,7 @@ import {
 } from "../../lib/storage/shared";
 import { computeSharedEntryHash } from "../../lib/storage/shared/hash";
 import { isTauri } from "../../lib/platform";
-import { loadAllSharedEntries, type SharedLibraryLoadResult } from "./shared-library-loader";
+import { loadAllSharedEntries, type SharedEntriesByType, type SharedLibraryLoadResult } from "./shared-library-loader";
 import { extractSharedDerivedMeta, type SharedDerivedMeta } from "./shared-entry-source";
 import { parseChecklistCount } from "./checklist-count";
 
@@ -142,6 +142,7 @@ const ALL_ENTRY_TYPES = Object.keys({
   report: 0,
   comment: 0,
   proposal: 0,
+  signature: 0,
 } satisfies Record<SharedEntryType, number>) as SharedEntryType[];
 
 function readPersistedDerivedMeta(): SharedDerivedMetaMap {
@@ -360,6 +361,19 @@ class SharedLibraryStore {
     return value;
   }
 
+  /**
+   * 本文を読む（控えに溜めない・派生メタも記録しない）。
+   * 署名の封筒のように、大きくて繰り返し読まない本文を、本文の LRU に押し込まないための経路
+   */
+  async readBodyUncached(entry: SharedEntry): Promise<{ body: Uint8Array; verified: boolean }> {
+    const root = this.rootOf(entry.id) ?? this.currentRoot();
+    if (!root) throw new Error("shared root is not configured");
+    const read = this.readerOverride ?? ((r: string, id: string) => new LocalFolderSharedProvider(r).read(id));
+    const content = await read(root, entry.id);
+    const actual = await computeSharedEntryHash(content.entry, content.body);
+    return { body: content.body, verified: actual === entry.hash };
+  }
+
   /** 共有から消えた id を落とした派生メタを返す（変化が無ければ同じ参照） */
   private pruneDerived(alive: Set<string>): SharedDerivedMetaMap {
     const current = this.snapshot.derived;
@@ -466,6 +480,11 @@ export function readSharedEntryBody(entry: SharedEntry): Promise<{ body: Uint8Ar
   return store.readBody(entry);
 }
 
+/** 本文を読む。控えに溜めない版（署名の封筒用）。hash の突き合わせは readSharedEntryBody と同じ */
+export function readSharedEntryBodyUncached(entry: SharedEntry): Promise<{ body: Uint8Array; verified: boolean }> {
+  return store.readBodyUncached(entry);
+}
+
 /**
  * 共有エントリのフォルダ（共有した時点の noteContexts）を引く唯一のヘルパー。
  * 表・検索・詳細のどこから見ても同じ値になるよう、優先順位をここ 1 か所に閉じる:
@@ -543,8 +562,8 @@ export function useSharedLibrary(): SharedLibrarySnapshot {
 }
 
 /** type ごとに束ね直す（Library ビューのタブ用。ローダーの並び順を保つ） */
-export function groupSharedEntriesByType(entries: SharedEntry[]): Record<SharedEntryType, SharedEntry[]> {
-  const out: Record<SharedEntryType, SharedEntry[]> = {
+export function groupSharedEntriesByType(entries: SharedEntry[]): SharedEntriesByType {
+  const out: SharedEntriesByType = {
     note: [],
     reference: [],
     "data-manifest": [],
@@ -553,6 +572,7 @@ export function groupSharedEntriesByType(entries: SharedEntry[]): Record<SharedE
     report: [],
     comment: [],
     proposal: [],
+    signature: [],
   };
   for (const e of entries) out[e.type]?.push(e);
   return out;

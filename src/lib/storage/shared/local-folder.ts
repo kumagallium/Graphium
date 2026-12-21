@@ -40,6 +40,7 @@ export const TYPE_TO_FOLDER: Record<SharedEntryType, string> = {
   report: "reports",
   comment: "comments",
   proposal: "proposals",
+  signature: "signatures",
 };
 
 /** ディスクに書き込む JSON のラッパー型。 */

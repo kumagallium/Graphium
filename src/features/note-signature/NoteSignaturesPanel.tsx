@@ -9,6 +9,19 @@ import { redrawAll } from "../ink/ink-render";
 import type { InkStroke } from "../ink/ink-model";
 import type { SignatureSummary } from "./signature-actions";
 
+/** 「中身が合わない」ではなく「読めなかった・大きすぎる」だけの理由（信頼できないとは言わない） */
+function isUnreadableProblem(reason: string | undefined): boolean {
+  return reason === "unreadable" || reason === "too-large";
+}
+
+/** 端末の署名時刻と、証明の時刻が 1 日以上ずれているか */
+function proofSkewed(s: SignatureSummary): boolean {
+  if (!s.provenAt) return false;
+  const a = new Date(s.signedAt).getTime();
+  const b = new Date(s.provenAt).getTime();
+  return Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) >= 24 * 60 * 60 * 1000;
+}
+
 export type SignatureInk = { strokes: InkStroke[]; width: number; height: number };
 
 const PREVIEW_WIDTH = 160;
@@ -52,6 +65,8 @@ export function NoteSignaturesPanel({
   onOpenVersion,
   canOpenVersion,
   onWithdraw,
+  onOpenSigned,
+  omittedCount = 0,
 }: {
   open: boolean;
   onClose: () => void;
@@ -62,7 +77,15 @@ export function NoteSignaturesPanel({
   onOpenVersion?: (snapshotId: string) => void;
   /** その版がまだ履歴にあるか（消されていれば出さない）。省略時は常にある扱い */
   canOpenVersion?: (snapshotId: string) => boolean;
-  onWithdraw: (id: string) => void;
+  /**
+   * 共有フォルダの署名の「署名した時点の内容」を開く。渡さなければボタンを出さない。
+   * 端末の署名は onOpenVersion（版）で開く
+   */
+  onOpenSigned?: (signature: SignatureSummary) => void;
+  /** 取り下げる。引数は一覧の行（端末の署名は id、共有の署名は entryId を持つ） */
+  onWithdraw: (signature: SignatureSummary) => void;
+  /** 件数の上限で表示していない共有の署名の数 */
+  omittedCount?: number;
 }) {
   const t = useT();
   return (
@@ -72,21 +95,35 @@ export function NoteSignaturesPanel({
         {signatures.length === 0 && (
           <p className="text-xs text-muted-foreground">{t("signature.panel.empty")}</p>
         )}
+        {omittedCount > 0 && (
+          <p className="text-xs text-muted-foreground" data-testid="signature-omitted">
+            {t("signature.omitted", { count: String(omittedCount) })}
+          </p>
+        )}
         {signatures.map((s) => {
           const withdrawn = !!s.withdrawnAt;
           const proof = s.provenAt
             ? t("signature.proof.proven", { date: formatDate(s.provenAt) })
             : s.pending
               ? t("signature.proof.pending")
-              : t("signature.proof.unavailable");
+              : s.origin === "shared"
+                ? t("signature.proof.none")
+                : t("signature.proof.unavailable");
           const state = withdrawn
             ? t("signature.state.withdrawn")
             : s.problem
-              ? t("signature.state.problem")
+              ? t(
+                  s.origin !== "shared"
+                    ? "signature.state.problem"
+                    : isUnreadableProblem(s.problemReason)
+                      ? "signature.state.unreadable"
+                      : "signature.state.problemShared",
+                )
               : s.changed
                 ? t("signature.state.changed")
                 : t("signature.state.unchanged");
           const warn = !withdrawn && (s.problem || s.changed);
+          const showOpenSigned = !!onOpenSigned && s.origin === "shared" && !s.problem;
           const showOpen =
             !!onOpenVersion && !!s.snapshotId && (canOpenVersion ? canOpenVersion(s.snapshotId) : true);
           return (
@@ -111,6 +148,11 @@ export function NoteSignaturesPanel({
                   {t("signature.signedAt", { date: formatDate(s.signedAt) })}
                 </div>
                 <div className="text-xs text-muted-foreground">{proof}</div>
+                {proofSkewed(s) && (
+                  <div className="text-xs text-amber-700 dark:text-amber-400" data-testid="signature-time-skew">
+                    {t("signature.proof.skew")}
+                  </div>
+                )}
                 <div
                   className={cn(
                     "text-xs",
@@ -119,6 +161,11 @@ export function NoteSignaturesPanel({
                 >
                   {state}
                 </div>
+                {s.notOnShared && !withdrawn && (
+                  <div className="text-xs text-muted-foreground" data-testid="signature-not-on-shared">
+                    {t("signature.notOnShared")}
+                  </div>
+                )}
                 {!withdrawn && (
                   <div className="flex gap-2 mt-1">
                     {showOpen && (
@@ -131,14 +178,26 @@ export function NoteSignaturesPanel({
                         {t("signature.openVersion")}
                       </button>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => onWithdraw(s.id)}
-                      data-testid="signature-withdraw"
-                      className="px-2 py-0.5 text-xs rounded border border-border text-muted-foreground cursor-pointer hover:text-foreground hover:bg-muted"
-                    >
-                      {t("signature.withdraw")}
-                    </button>
+                    {showOpenSigned && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenSigned!(s)}
+                        data-testid="signature-open-signed"
+                        className="px-2 py-0.5 text-xs rounded border border-border text-foreground cursor-pointer hover:bg-muted"
+                      >
+                        {t("signature.openSigned")}
+                      </button>
+                    )}
+                    {s.canWithdraw !== false && (
+                      <button
+                        type="button"
+                        onClick={() => onWithdraw(s)}
+                        data-testid="signature-withdraw"
+                        className="px-2 py-0.5 text-xs rounded border border-border text-muted-foreground cursor-pointer hover:text-foreground hover:bg-muted"
+                      >
+                        {t("signature.withdraw")}
+                      </button>
+                    )}
                   </div>
                 )}
               </div>

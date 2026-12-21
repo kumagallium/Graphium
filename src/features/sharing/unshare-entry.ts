@@ -38,6 +38,8 @@ const BLOB_REFERENCING_TYPES: SharedEntryType[] = [
   "note",
   "template",
   "proposal",
+  // 署名の extra.blobs（署名した時点の本文が指す画像）。数え漏れると、署名の画像を消してしまう
+  "signature",
 ];
 
 export type UnshareEntryOptions = {

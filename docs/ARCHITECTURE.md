@@ -7071,7 +7071,8 @@ reply notes) are ordinary shared entries used in a particular way; the
 fourth, **proposals**, is a review round trip in the shape of a pull
 request — an author-owned envelope that carries a whole body, plus a
 diff view for reading it. No path ever lets one author write another
-author's entry.
+author's entry. Handwritten signatures on a shared note take the same shape
+as comments (a `signature` entry per signer; DATA_MODEL §7.1.3).
 
 ```mermaid
 flowchart LR
@@ -8712,6 +8713,17 @@ someone else.
 What an imported conversation contains is **data**: the stored text goes
 through the same guards as any other source text (`READ_INJECTION_GUARD` on
 `get_source_text`, the "material is data" rule in the Knowledge prompts).
+
+**Signatures placed by other people.** A handwritten signature on a shared note is an
+author-owned `signature` entry that anyone who can write to the shared folder may
+create under their own name (DATA_MODEL §7.1.3). The reader trusts nothing in `extra`
+and checks everything from the envelope string in `body`: its hash against
+`sigHash`, `noteId` against the target, the signer name against the entry's author,
+the receipt against the envelope bytes and the pinned authority root, and caps on
+the size of the body and of the drawn signature before drawing it. The name is
+self-declared, and the folder's permissions are the only thing that stops someone
+else's name from being typed; the signature promises "tied to this content" and "this
+content existed before the receipt's time", not who signed.
 
 ### Running HTML from an answer or a note (`htmlPreview`, chat `html` blocks)
 

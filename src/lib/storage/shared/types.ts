@@ -29,6 +29,10 @@ import type { AuthorIdentity } from "../../../features/document-provenance/types
  * body はノートと同じ GraphiumDocument JSON（提案する本文そのもの）。
  * 共有側で他人の封筒を書き換えずに往復を成立させるための、もう 1 つの
  * author-owned な種別。
+ *
+ * "signature" は「ノートへの署名」。署名した人それぞれの封筒として signatures/ に置く
+ * （comment と同じ方式）。body は署名の封筒（graphium-signature/1）の文字列、
+ * extra.target で対象のエントリに結び付ける。
  */
 export type SharedEntryType =
   | "note"
@@ -38,7 +42,8 @@ export type SharedEntryType =
   | "knowledge"
   | "report"
   | "comment"
-  | "proposal";
+  | "proposal"
+  | "signature";
 
 /** 同一 ID 上書き時の hash 履歴（軽量、本文は持たない）。 */
 export type HistoryEntry = {

@@ -1537,10 +1537,21 @@ type SignatureRecord = {
   signed content can be opened and compared from the history panel. The
   signature does not depend on it: the envelope carries the document itself.
 - "Changed after signing" is derived, not stored: the current
-  `contentHash` is compared with the record's.
+  `contentHash` is compared with the record's. That hash covers the first
+  page's blocks, labels, provenance links and knowledge links; the title and
+  other attached information are not part of it, so "unchanged" means "those
+  are unchanged".
+- `signedAt` is the device clock, for reference. The authoritative time is the
+  receipt's time; when the two differ by a day or more the list says so.
 - Withdrawing sets `withdrawnAt`. Nothing is deleted.
 - The note file, the note index and `StorageProvider` are unchanged; a build
   without this feature simply ignores the keys.
+- On a note that lives in a shared folder, the same envelope is also placed
+  in the shared folder as a `signature` entry, one per signer (§7.1.3).
+  A local note that is shared carries its own signatures in app data and, when
+  the signed content equals the shared content, a copy of the same signature
+  (same envelope `id` and `signedAt`) in the shared folder; the two are shown
+  as one.
 
 #### Maintenance run records (undo copies)
 
@@ -5570,7 +5581,8 @@ in `src/lib/storage/shared/types.ts`.
 ```ts
 type SharedEntryType =
   | "note" | "reference" | "data-manifest"
-  | "template" | "knowledge" | "report" | "comment" | "proposal";
+  | "template" | "knowledge" | "report" | "comment" | "proposal"
+  | "signature";
 
 type SharedEntry = {
   id: string;                  // uuidv7
@@ -5978,7 +5990,12 @@ email addresses are self-declared.
   the current entry's `extra.bodyHash` equals `sharedRef.bodyHash`, nobody else
   changed the body, so the current `entry.hash` is passed as `expectedHash`;
   otherwise the stale `sharedRef.hash` is passed and the write reports a
-  conflict.
+  conflict. `sharedRef.contentHash?` (optional; absent on older notes) is the
+  `computePageHash(pages[0])` of the local body as it was shared. The shared
+  body has its media URLs and some fields rewritten, so it cannot be compared
+  with the local body directly; this value tells whether the local body is
+  still what was last shared (used to decide whether a signature may also be
+  placed in the folder, §7.1.3).
 - A contributor's copy (made with `forkSharedNote`) records the version it
   was read from in `forkedFrom.hash`; an update is written with that value
   as `expectedHash`. The shared body never carries `forkedFrom` or
@@ -6104,6 +6121,104 @@ type SharedProposalExtra = {
   included in blob GC (`BLOB_REFERENCING_TYPES`, counting both `blobs`
   and `baseRef`), in previews (rendered like a note), and in the
   per-entry AI chat and comment threads.
+
+### 7.1.3 Signature entries (`SharedEntryType: "signature"`)
+
+A handwritten signature on a shared note (see "Handwritten signatures on a
+note" in §2.4) rides as its own `SharedEntry` under `signatures/`
+(`TYPE_TO_FOLDER.signature`; Rust's `SHARED_ENTRY_TYPES` carries the same
+folder name). Shared notes are written only by their owner, so a signature
+is not added to the note: each signer places one envelope of their own, the
+same method as comments and proposals. Owner and other people sign the same
+way, each from their own device.
+
+- `author` is the signer (the name and email registered in Settings). The
+  signer name inside the envelope is always this name. Both are
+  self-declared: anyone who can write to the folder can write any `author`.
+- `body` is the signature envelope string of §2.4
+  (`format: "graphium-signature/1"`, `JSON.stringify` once). Its `noteId`
+  is the **shared entry's id**, and `document` is the shared note's body at
+  signing time. `contentHash` is computed as in §2.4.
+- `prov.derived_from = [target]`.
+
+```ts
+type SharedSignatureExtra = {
+  target: string;        // the signed SharedEntry's id
+  targetHash: string;    // that entry's hash at signing time. Reference only:
+                         // never used to decide anything (see below)
+  targetTitle: string;
+  role: "author" | "reviewer" | "witness";
+  signedAt: string;
+  sigHash: string;       // SHA-256 (hex) of the body's UTF-8 bytes
+  receipt?: { endpoint: string; tsr: string };  // RFC 3161 receipt, base64
+  withdrawnAt?: string;  // withdrawn by the signer; nothing is deleted
+  blobs?: BlobRef[];     // copy of the target's blobs at signing time, so the
+                         // images in `document` outlive an unshare (blob GC counts them)
+};
+```
+
+`extra` is a summary for listing and is **never trusted**; a reader checks
+everything from `body` (see ARCHITECTURE §6.1):
+
+1. `body` is at most 5 MB.
+2. `sha256(body) === extra.sigHash`.
+3. The envelope's `format` is known and `noteId === extra.target`.
+4. The envelope's `signer.name` equals the entry's `author.name` (both
+   trimmed), and its `role` equals `extra.role`.
+5. `contentHash` equals the hash recomputed from the envelope's `document`.
+6. If `extra.receipt` exists, `verifyTimeStampResponse(tsr, body bytes,
+   [authority root])` passes.
+7. The drawn signature has at most 300 strokes, 5000 points per stroke,
+   20000 points in total, a paper between 40 and 4000 px a side with an
+   aspect ratio of at most 100, finite coordinates, and plain colours.
+   Anything else is not drawn.
+
+At most 200 signatures per target are read (the ones this device placed
+first, then in signing order); the list says how many were not shown. A
+broken entry (wrong field types, unreadable body) is shown as one "problem" /
+"could not be read" row and never stops the others. The list distinguishes
+"does not match" from "could not be read or too large".
+
+If any check fails the signature is shown as "problem" and no certified time
+is shown. The receipt is requested on the signer's device (the same request
+as §2.4) and written into the signer's own entry; if it could not be
+obtained the entry is placed without it and the signer's device retries when
+the shared note is opened.
+
+"Changed after signing" is derived from content only: the page `contentHash`
+of the target's current body differs from the envelope's `contentHash`.
+`extra.targetHash` is not used (a writer can set it to anything). The hash
+covers blocks, labels, provenance links and knowledge links of the first
+page, not the title or other attached information.
+
+The receipt is requested and written only by the device that placed the
+signature: the device keeps the ids it placed (local storage, at most 500, the
+oldest dropped) and retries only those, at most 5 per opening, after
+re-verifying the envelope. An entry that merely carries the same email is
+never sent out or written to. Receipt writes and withdrawals re-read the
+entry right before writing and change one field (`receipt` or
+`withdrawnAt`), then read it back and retry once if the change was lost.
+
+Withdrawing sets `extra.withdrawnAt` on the signer's own entry (an ordinary
+same-id update). The app refuses to withdraw someone else's signature, and
+the provider's author check rejects it, but that is the app's behaviour: a
+person who can write to the shared folder can edit or delete any file in it
+directly. Signatures are excluded from the vocabulary index, the shared
+projection, the Library tabs, the per-entry AI chat and citation candidates.
+They are counted by blob GC (`BLOB_REFERENCING_TYPES`) through `extra.blobs`,
+so images that only a signed document still points to are kept when the note
+is unshared.
+
+A local note that is shared places its signature in the folder only when the
+copy is known to be current: the note's `sharedRef.contentHash` (hash of the
+local body at the last share) equals the signed content's hash and
+`sharedRef.bodyHash` equals the hash of the folder's current body. The
+envelope then carries the **shared** body as `document` (and its
+`contentHash`), with the local signature's `id` and `signedAt`. Otherwise it
+is not placed and the signature is marked "not in the shared folder".
+
+A build that predates this type never lists `signatures/` (it lists each
+known folder by name), so the folder and its files are ignored by it.
 
 ### 7.2 `BlobRef`
 

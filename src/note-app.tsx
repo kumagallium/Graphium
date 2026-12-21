@@ -415,6 +415,8 @@ import { useNoteSignatures } from "./features/note-signature/useNoteSignatures";
 import { SignNoteDialog } from "./features/note-signature/SignNoteDialog";
 import { NoteSignaturesBadge } from "./features/note-signature/NoteSignaturesBadge";
 import { NoteSignaturesPanel } from "./features/note-signature/NoteSignaturesPanel";
+import { createSharedSignatureBridge } from "./features/sharing/shared-signature-bridge";
+import { useSignedDocumentViewer } from "./features/sharing/SignedDocumentModal";
 import { collectEvidenceFiles, zipEvidence } from "./features/version-seal/evidence-export";
 import type { ChatAppPanel, ChatEditProposal, ChatImageRef, ChatMessage, GraphiumDocument, NoteLink, PaperSize, SourceCheckEntry, SourceCheckProfile, TopicType, WikiMeta } from "./lib/document-types";
 import { applyNewNoteWidth } from "./features/paper-mode/new-note-draft";
@@ -8241,7 +8243,22 @@ function NoteEditorInner({
   // ── ノートへの署名（手書き）──
   // 状態と処理は useNoteSignatures に寄せる。ここは入口・印・ダイアログの接続だけ。
   const signatureEnabled = !!fileId && !isWikiDoc && initialDoc?.source !== "ai" && initialDoc?.source !== "skill";
+  // 共有済み（通常の共有）のノートは、共有フォルダの署名も同じ一覧に出し、署名を共有先にも置く。
+  // 参照は呼ぶたびに最新を読む（ref 経由）ので、共有・共有解除で作り直さない
+  const sharedRefForSigRef = useRef(sharedRefState);
+  sharedRefForSigRef.current = sharedRefState;
+  const sharedSignatureBridge = useMemo(
+    () =>
+      isTauri()
+        ? createSharedSignatureBridge({
+            getSharedRef: () => sharedRefForSigRef.current,
+            getIdentity: loadAuthorIdentity,
+          })
+        : undefined,
+    [],
+  );
   const noteSignatures = useNoteSignatures({
+    shared: sharedSignatureBridge,
     getProvider: getActiveProvider,
     noteId: fileId ?? undefined,
     enabled: signatureEnabled,
@@ -8257,6 +8274,16 @@ function NoteEditorInner({
     onSnapshotsChanged: () => {
       if (fileId) void listSnapshots(getActiveProvider(), fileId).then(setSnapshots);
     },
+  });
+
+  // 共有の署名の「署名した時点の内容」を開く（共有のエントリは共有ストアの控えから引く）
+  const signedViewer = useSignedDocumentViewer({
+    getTarget: () => {
+      const id = sharedRefForSigRef.current?.id;
+      return id ? (getSharedLibrarySnapshot().entries.find((e) => e.id === id) ?? null) : null;
+    },
+    findEntry: (id) => getSharedLibrarySnapshot().entries.find((e) => e.id === id),
+    onFail: showVersionToast,
   });
 
   // 証拠 zip の書き出し。中身（全文と素材）と大きさを先に伝えてから保存先を選んでもらう
@@ -9081,9 +9108,15 @@ function NoteEditorInner({
               if (!isDesktop) setRightTab(null);
               setSidePeekNoteId(`snapshot:${snapshotId}`);
             }}
-            onWithdraw={(id) => void noteSignatures.withdraw(id)}
+            onOpenSigned={(row) => {
+              noteSignatures.closePanel();
+              signedViewer.open(row);
+            }}
+            omittedCount={noteSignatures.omittedCount}
+            onWithdraw={(row) => void noteSignatures.withdraw(row)}
           />
         )}
+        {signedViewer.modal}
         {/* 手書きの欄をノートの中に開く（AI は要らない。普通のノートだけ）。カーソルの場所、無ければ末尾 */}
         {!isWikiDoc && !isSkillDoc && !readOnlyPage && inkUpload && !toolsInDock && (
           <InkButton
