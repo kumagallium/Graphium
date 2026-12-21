@@ -123,6 +123,8 @@ describe("中身が旧形式でないファイル", () => {
     expect(extractLegacyOfficeText(new Uint8Array([...SJIS.試料, 9, 0x31, 13, 10, 0x32, 9, 0x33]), { forSearch: true })).toBe("試料\t1");
     const html = "<html><style>td{color:red}</style><table><tr><td>試料</td><td>A&amp;B</td></tr></table></html>";
     expect(extractLegacyOfficeText(new TextEncoder().encode(html))).toBe("試料\tA&B");
+    const mixed = "<html><Style>x{}</Style><p>25&deg;C &plusmn; 1 &#181;m</p><style>閉じ忘れ";
+    expect(extractLegacyOfficeText(new TextEncoder().encode(mixed))).toContain("25°C ± 1 µm");
   });
 
   it("zip・画像・RTF・空は断る", () => {
@@ -147,6 +149,38 @@ describe("壊れたファイル", () => {
       reasonOf(bytes);
     }
   });
+
+  // 以前の書き方では、どれも数十秒かかるか、メモリを使い切った形。上限はゆるく取り、2 乗の遅さだけを捕まえる
+  const heavy: [string, () => Uint8Array][] = [
+    ["改行の無い長い空白（文字のファイル）", () => new TextEncoder().encode(`a${" ".repeat(400_000)}b`)],
+    ["改行の無い長い空白（HTML）", () => new TextEncoder().encode(`<html>a${" ".repeat(400_000)}b`)],
+    ["大文字の STYLE の繰り返し", () => new TextEncoder().encode(`<html>${"<STYLE>a</STYLE>".repeat(40_000)}`)],
+    ["閉じていない style の繰り返し", () => new TextEncoder().encode(`<html>${"<style>".repeat(100_000)}`)],
+    [
+      "空白だけの長い文字列を大量のセルが指す .xls",
+      () => {
+        const sst = biff(0x00fc, ...u32(1), ...u32(1), ...u16(30_000), 0, ...new Array<number>(30_000).fill(0x20));
+        const cell = biff(0x00fd, ...u16(0), ...u16(0), ...u16(0), ...u32(0));
+        return buildWorkbook(0x0600, sst, [0x41], new Array<number[]>(200_000).fill(cell).flat());
+      },
+    ],
+    [
+      "壊れた記録が大量に並ぶ .xls",
+      () => {
+        const broken = biff(0x0204, ...u16(0), ...u16(0), ...u16(0), ...u16(5));
+        return buildWorkbook(0x0600, [], [0x41], new Array<number[]>(500_000).fill(broken).flat());
+      },
+    ],
+    ["数値だけの行が続く文字のファイル", () => new TextEncoder().encode(`試料\n${"1.0E-5\t2\n".repeat(400_000)}`)],
+  ];
+  for (const [name, build] of heavy) {
+    it(`${name}でも、すぐに終わる`, () => {
+      const bytes = build();
+      const started = performance.now();
+      extractLegacyOfficeText(bytes, { forSearch: true });
+      expect(performance.now() - started).toBeLessThan(3000);
+    });
+  }
 
   it("セクタの鎖が輪になっていても終わる", () => {
     const bytes = buildTwiceSavedPpt();

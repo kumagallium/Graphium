@@ -26,6 +26,13 @@ const REC = {
 
 const ENCRYPTED_TOKEN = 0xf3d1c4df;
 const MAX_DEPTH = 32;
+/** 見る記録の数の上限。別々の番号から同じ場所を何度も指す細工で、読む量が膨らむのを防ぐ */
+const MAX_RECORDS = 5_000_000;
+/** 置き場所の表の項目数の上限（合計） */
+const MAX_PLACES = 1_000_000;
+
+/** 1 ファイルを読むあいだの残り（記録の数と、文字数） */
+type Budget = { records: number; chars: number };
 
 type Rec = { type: number; instance: number; container: boolean; start: number; end: number };
 
@@ -37,13 +44,14 @@ export function readPptText(file: CompoundFile, maxChars: number): string {
     throw new LegacyOfficeError("encrypted");
   }
 
+  const budget: Budget = { records: MAX_RECORDS, chars: maxChars };
   let slides: string[] | null = null;
   try {
-    if (user && user.length >= 20) slides = readCurrentSlides(doc, dataView(user).getUint32(16, true), maxChars);
+    if (user && user.length >= 20) slides = readCurrentSlides(doc, dataView(user).getUint32(16, true), budget);
   } catch (err) {
     if (!(err instanceof RangeError)) throw err;
   }
-  slides ??= readAllSlides(doc, maxChars);
+  slides ??= readAllSlides(doc, { records: MAX_RECORDS, chars: maxChars });
 
   const text = slides
     .map((s, i) => ({ n: i + 1, body: tidyText(cleanPptText(s)) }))
@@ -62,38 +70,44 @@ function recordAt(doc: Uint8Array, at: number, limit: number): Rec | null {
   return { type: view.getUint16(at + 2, true), instance: head >>> 4, container: (head & 0x0f) === 0x0f, start: at + 8, end };
 }
 
-/** 直下の記録を順に返す。長さがおかしい記録に当たったら、そこで止める */
-function* children(doc: Uint8Array, start: number, end: number): Generator<Rec> {
-  for (let r = recordAt(doc, start, end); r; r = recordAt(doc, r.end, end)) yield r;
+/** 直下の記録を順に返す。長さがおかしい記録に当たるか、残りを使い切ったら、そこで止める */
+function* children(doc: Uint8Array, start: number, end: number, budget: Budget): Generator<Rec> {
+  for (let r = recordAt(doc, start, end); r && budget.records > 0 && budget.chars > 0; r = recordAt(doc, r.end, end)) {
+    budget.records--;
+    yield r;
+  }
 }
 
 /** 文字の記録ならその中身、違えば null */
-function textOf(doc: Uint8Array, r: Rec): string | null {
-  if (r.type === REC.textChars) return decodeUtf16(doc.subarray(r.start, r.end));
-  if (r.type === REC.textBytes) return decodeLowBytes(doc.subarray(r.start, r.end));
-  return null;
+function textOf(doc: Uint8Array, r: Rec, budget: Budget): string | null {
+  if (r.type !== REC.textChars && r.type !== REC.textBytes) return null;
+  const raw = doc.subarray(r.start, Math.min(r.end, r.start + budget.chars * 2));
+  const text = r.type === REC.textChars ? decodeUtf16(raw) : decodeLowBytes(raw);
+  budget.chars -= text.length + 1;
+  return text;
 }
 
 /** 入れ子をたどって、中の文字をすべて集める */
-function collectText(doc: Uint8Array, start: number, end: number, out: string[], depth = 0): void {
-  for (const r of children(doc, start, end)) {
-    const text = textOf(doc, r);
-    if (text !== null) out.push(text);
-    else if (r.container && depth < MAX_DEPTH) collectText(doc, r.start, r.end, out, depth + 1);
+function collectText(doc: Uint8Array, start: number, end: number, out: string[], budget: Budget, depth = 0): void {
+  for (const r of children(doc, start, end, budget)) {
+    const text = textOf(doc, r, budget);
+    if (text) out.push(text);
+    else if (r.container && depth < MAX_DEPTH) collectText(doc, r.start, r.end, out, budget, depth + 1);
   }
 }
 
 /** いま有効なスライドを、順番どおりに読む。たどれなければ null */
-function readCurrentSlides(doc: Uint8Array, currentEdit: number, maxChars: number): string[] | null {
+function readCurrentSlides(doc: Uint8Array, currentEdit: number, budget: Budget): string[] | null {
   const view = dataView(doc);
   /** 記録の番号 → 置き場所。新しい保存から順に見るので、先に入ったものが正しい */
   const places = new Map<number, number>();
   let documentId: number | null = null;
   const visited = new Set<number>();
+  let left = MAX_PLACES;
   for (let at = currentEdit; at !== 0 && !visited.has(at); ) {
     visited.add(at);
     const edit = recordAt(doc, at, doc.length);
-    if (!edit || edit.type !== REC.userEdit) return null;
+    if (!edit || edit.type !== REC.userEdit || --left < 0) return null;
     documentId ??= view.getUint32(edit.start + 16, true);
     const directory = recordAt(doc, view.getUint32(edit.start + 12, true), doc.length);
     if (!directory || directory.type !== REC.persistDirectory) return null;
@@ -101,7 +115,9 @@ function readCurrentSlides(doc: Uint8Array, currentEdit: number, maxChars: numbe
       const head = view.getUint32(p, true);
       const count = head >>> 20;
       p += 4;
+      if (--left < 0) return null;
       for (let i = 0; i < count && p + 4 <= directory.end; i++, p += 4) {
+        if (--left < 0) return null;
         const id = (head & 0xfffff) + i;
         if (!places.has(id)) places.set(id, view.getUint32(p, true));
       }
@@ -114,35 +130,28 @@ function readCurrentSlides(doc: Uint8Array, currentEdit: number, maxChars: numbe
   if (!root || root.type !== REC.document) return null;
 
   const slides: string[] = [];
-  let total = 0;
-  /** 同じスライドを何度も指す細工で、読む量が膨らむのを防ぐ */
   const read = new Set<number>();
-  for (const list of children(doc, root.start, root.end)) {
+  for (const list of children(doc, root.start, root.end, budget)) {
     // 種類 0 がスライド。1 はマスター、2 はノート
     if (list.type !== REC.slideList || list.instance !== 0) continue;
-    let current: string[] | null = null;
+    // アウトライン（題と箇条書き）は一覧の側に、テキストボックスはスライド自身にある。題を先に置く
+    let current: { outline: string[]; own: string[] } | null = null;
     const flush = () => {
-      if (current) slides.push(current.join("\n"));
+      if (current) slides.push([...current.outline, ...current.own].join("\n"));
+      current = null;
     };
-    for (const r of children(doc, list.start, list.end)) {
-      if (total >= maxChars) break;
+    for (const r of children(doc, list.start, list.end, budget)) {
       if (r.type === REC.slidePersist) {
         flush();
-        const parts: string[] = [];
-        current = parts;
+        const own: string[] = [];
         const place = places.get(view.getUint32(r.start, true));
         const slide = place === undefined || read.has(place) ? null : recordAt(doc, place, doc.length);
         if (place !== undefined) read.add(place);
-        if (slide?.type === REC.slide) collectText(doc, slide.start, slide.end, parts);
-        total += parts.reduce((n, s) => n + s.length, 0);
+        if (slide?.type === REC.slide) collectText(doc, slide.start, slide.end, own, budget);
+        current = { outline: [], own };
       } else {
-        const text = textOf(doc, r);
-        if (text !== null && current) {
-          // アウトライン（題と箇条書き）は、スライド自身の文字より前に置く
-          current.splice(outlineEnd(current), 0, text);
-          outlineCounts.set(current, outlineEnd(current) + 1);
-          total += text.length;
-        }
+        const text = textOf(doc, r, budget);
+        if (text) (current as { outline: string[] } | null)?.outline.push(text);
       }
     }
     flush();
@@ -150,27 +159,17 @@ function readCurrentSlides(doc: Uint8Array, currentEdit: number, maxChars: numbe
   return slides;
 }
 
-/** スライドごとの、先頭に置いたアウトラインの数 */
-const outlineCounts = new WeakMap<string[], number>();
-function outlineEnd(parts: string[]): number {
-  return outlineCounts.get(parts) ?? 0;
-}
-
 /** 置き場所の表が使えないときの読み方。文書とスライドの記録を頭から読む（マスターとノートは除く） */
-function readAllSlides(doc: Uint8Array, maxChars: number): string[] {
+function readAllSlides(doc: Uint8Array, budget: Budget): string[] {
   const out: string[] = [];
-  let total = 0;
-  for (const r of children(doc, 0, doc.length)) {
-    if (total >= maxChars) break;
+  for (const r of children(doc, 0, doc.length, budget)) {
     const parts: string[] = [];
     if (r.type === REC.document) {
-      for (const list of children(doc, r.start, r.end)) {
-        if (list.type === REC.slideList && list.instance === 0) collectText(doc, list.start, list.end, parts);
+      for (const list of children(doc, r.start, r.end, budget)) {
+        if (list.type === REC.slideList && list.instance === 0) collectText(doc, list.start, list.end, parts, budget);
       }
-    } else if (r.type === REC.slide) collectText(doc, r.start, r.end, parts);
-    if (parts.length === 0) continue;
-    out.push(parts.join("\n"));
-    total += out[out.length - 1].length;
+    } else if (r.type === REC.slide) collectText(doc, r.start, r.end, parts, budget);
+    if (parts.length > 0) out.push(parts.join("\n"));
   }
   return out;
 }

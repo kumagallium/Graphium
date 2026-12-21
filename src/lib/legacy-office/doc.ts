@@ -21,6 +21,9 @@ const FC_CLX = 0x01a2;
 const LCB_CLX = 0x01a6;
 const PIECE_COMPRESSED = 0x40000000;
 
+/** 見る断片の数の上限（保存を重ねた文書でも数千） */
+const MAX_PIECES = 200_000;
+
 const ansi = new TextDecoder("windows-1252");
 
 export function readDocText(file: CompoundFile, maxChars: number): string {
@@ -38,10 +41,11 @@ export function readDocText(file: CompoundFile, maxChars: number): string {
   const pieces = findPieceTable(table, fib.getUint32(FC_CLX, true), fib.getUint32(LCB_CLX, true));
   const view = dataView(pieces);
   const count = Math.floor((pieces.length - 4) / 12);
+  const limit = Math.min(count, MAX_PIECES);
 
   const parts: string[] = [];
   let total = 0;
-  for (let i = 0; i < count && total < maxChars; i++) {
+  for (let i = 0; i < limit && total < maxChars; i++) {
     const chars = view.getUint32((i + 1) * 4, true) - view.getUint32(i * 4, true);
     if (chars <= 0) continue;
     const fc = view.getUint32((count + 1) * 4 + i * 8 + 2, true);
@@ -103,7 +107,8 @@ export function cleanDocText(text: string): string {
     } else if (code === 0x15) {
       if (fields.pop()) hidden--;
     } else if (hidden === 0) {
-      // 表のセルの終わり（0x07）はタブ、行の終わり（0x07 がもう 1 つ続く）・段落・改ページは改行にする
+      // 表のセルの終わり（0x07）はタブ、行の終わり（0x07 がもう 1 つ続く）・段落・改ページは改行にする。
+      // 空のセルでも 0x07 が続くので、そこで行が分かれる（文字は落ちない。見分けるには段落の書式が要る）
       if (code === 0x07) out.push(text.charCodeAt(m.index - 1) === 0x07 ? "\n" : "\t");
       else if (code === 0x09) out.push("\t");
       else if (code >= 0x0a && code <= 0x0d) out.push("\n");

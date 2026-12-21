@@ -28,6 +28,8 @@ export function isCompoundFile(bytes: Uint8Array): boolean {
 type DirEntry = { name: string; type: number; left: number; right: number; child: number; start: number; size: number };
 
 export type CompoundFile = {
+  /** ルート直下にその名前のストリームがあるか（中身は読まない） */
+  has: (name: string) => boolean;
   /** ルート直下のストリームを名前で取り出す（大文字・小文字は区別しない）。無ければ null */
   stream: (name: string) => Uint8Array | null;
 };
@@ -150,6 +152,7 @@ export function readCompoundFile(bytes: Uint8Array): CompoundFile {
   };
 
   return {
+    has: (name) => top.has(name.toLowerCase()),
     stream: (name) => {
       const e = top.get(name.toLowerCase());
       if (!e) return null;

@@ -46,10 +46,24 @@ export function decoderForCodepage(codepage: number): TextDecoder {
   return new TextDecoder(CODEPAGE_LABELS[codepage] ?? "windows-1252");
 }
 
-/** 本文の末尾の空白と、3 行以上続く空行を詰める */
+/**
+ * 行末の空白と、3 行以上続く空行を詰める。
+ * 正規表現の `[ \t]+\n` は、改行の無い長い空白に当たると長さの 2 乗の時間がかかるので使わない
+ */
 export function tidyText(text: string): string {
   return text
-    .replace(/[ \t]+\n/g, "\n")
+    .split("\n")
+    .map((line) => line.trimEnd())
+    .join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
+}
+
+/** 文字列の中の改行（と前後の空白）を、空白 1 つにする。tidyText と同じ理由で 1 回の走査で書く */
+export function joinLines(text: string): string {
+  if (!/[\r\n]/.test(text)) return text;
+  return text
+    .split(/[\r\n]+/)
+    .map((line) => line.trim())
+    .join(" ");
 }

@@ -8,6 +8,9 @@ export function isLegacyOfficeMime(mimeType: string | undefined): boolean {
   return mimeType !== undefined && LEGACY_OFFICE_MIMES.has(mimeType);
 }
 
+/** これ以上の大きさのファイルは読まない（索引・MCP とも） */
+export const LEGACY_OFFICE_MAX_BYTES = 40 * 1024 * 1024;
+
 /**
  * 取り出し方の版。読める範囲を広げたら上げる（索引の印に入っているので、
  * 前の版で「読めなかった」ものも含めて、登録済みの旧形式だけが読み直される）

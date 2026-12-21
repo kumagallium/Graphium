@@ -8,7 +8,7 @@
 // （表示形式を読み違えると、数値の意味を壊すため）。ふりがなは本文ではないので読まない。
 
 import type { CompoundFile } from "./cfb";
-import { dataView, decodeLowBytes, decoderForCodepage, decodeUtf16, tidyText } from "./binary";
+import { dataView, decodeLowBytes, decoderForCodepage, decodeUtf16, joinLines, tidyText } from "./binary";
 import { LegacyOfficeError } from "./error";
 
 const REC = {
@@ -31,12 +31,20 @@ const REC = {
   bof: 0x0809,
 } as const;
 
+/** 読む種類。書式など、ほかの記録は中身を見ずに飛ばす */
+const WANTED = new Set<number>(Object.values(REC));
+
 const BIFF8 = 0x0600;
 const BIFF5 = 0x0500;
 
-type Rec = { type: number; at: number; data: Uint8Array };
+type Cell = { col: number; text: string };
+type Sheet = { name: string; rows: Map<number, Cell[]>; notes: string[] };
 
-type Sheet = { name: string; rows: Map<number, { col: number; text: string; isText: boolean }[]>; notes: string[] };
+/** シートの数の上限と、1 つの文字列が続いてよい記録（CONTINUE）の数の上限 */
+const MAX_SHEETS = 4096;
+const MAX_SEGMENTS = 100_000;
+/** 壊れた記録がこれだけあったら、残りは読まない（何百万個も並べた細工で止まらないように） */
+const MAX_BROKEN = 1000;
 
 export type XlsTextOptions = {
   maxChars: number;
@@ -50,59 +58,105 @@ export type XlsTextOptions = {
 export function readXlsText(file: CompoundFile, options: XlsTextOptions): string {
   const stream = file.stream("Workbook") ?? file.stream("Book");
   if (!stream) throw new LegacyOfficeError("corrupt");
-
-  const records = readRecords(stream);
-  const first = records[0];
-  if (!first || first.type !== REC.bof || first.data.length < 2) throw new LegacyOfficeError("unsupported-version");
-  const version = dataView(first.data).getUint16(0, true);
+  const view = dataView(stream);
+  if (stream.length < 8 || view.getUint16(0, true) !== REC.bof) throw new LegacyOfficeError("unsupported-version");
+  const version = view.getUint16(4, true);
   if (version !== BIFF8 && version !== BIFF5) throw new LegacyOfficeError("unsupported-version");
-  const biff8 = version === BIFF8;
 
+  const book: Book = { stream, view, biff8: version === BIFF8, shared: [], sheets: new Map(), chars: options.maxChars };
+  if (options.textRowsOnly) {
+    // 先に文字だけを集め、2 回目で、文字のあった行の数値を足す。
+    // 数値だけの行を一度もためないので、何百万セルの測定データでもメモリを使わない
+    scan(book, "text");
+    scan(book, "numbers-beside-text");
+  } else scan(book, "all");
+
+  const text = [...book.sheets.values()]
+    .map(sheetText)
+    .filter((t) => t.length > 0)
+    .join("\n\n");
+  return tidyText(text.slice(0, options.maxChars));
+}
+
+type Book = {
+  stream: Uint8Array;
+  view: DataView;
+  biff8: boolean;
+  /** 共有の文字列の表 */
+  shared: string[];
+  /** シートの始まる位置 → 読んだ中身。文字か数値が 1 つでもあったシートだけが入る */
+  sheets: Map<number, Sheet>;
+  /** あと何文字まで取り出すか */
+  chars: number;
+};
+
+/** 記録を頭から順に見て、セルを集める。記録は配列にためない（空の記録だけで 1,000 万個入るファイルを作れる） */
+function scan(book: Book, mode: "all" | "text" | "numbers-beside-text"): void {
+  const { stream, view, biff8 } = book;
   let ansi = decoderForCodepage(1252);
-  let shared: string[] = [];
   const sheetNames = new Map<number, string>();
-  const sheets: Sheet[] = [];
-  let sheet: Sheet | null = null;
+  let sheetAt: number | null = null;
   let depth = 0;
-  let total = 0;
   /** 直前の数式の結果が文字列のとき、続く STRING 記録を入れるセル */
   let pendingString: { row: number; col: number } | null = null;
 
+  const currentSheet = (): Sheet | null => {
+    if (sheetAt === null) return null;
+    let sheet = book.sheets.get(sheetAt);
+    if (!sheet) book.sheets.set(sheetAt, (sheet = { name: sheetNames.get(sheetAt) ?? "", rows: new Map(), notes: [] }));
+    return sheet;
+  };
   const put = (row: number, col: number, text: string, isText: boolean) => {
     // 置かれているだけの空のセルは捨てる
-    if (!sheet || !text.trim()) return;
-    total += text.length + 1;
-    let cells = sheet.rows.get(row);
-    if (!cells) sheet.rows.set(row, (cells = []));
-    cells.push({ col, text: text.replace(/\s*[\r\n]+\s*/g, " "), isText });
+    if (sheetAt === null || !text.trim()) return;
+    if (mode === "text" ? !isText : mode === "numbers-beside-text" && (isText || !book.sheets.get(sheetAt)?.rows.has(row))) return;
+    const { rows } = currentSheet()!;
+    let cells = rows.get(row);
+    if (!cells) rows.set(row, (cells = []));
+    cells.push({ col, text: joinLines(text) });
+    book.chars -= text.length + 1;
   };
 
-  for (let i = 0; i < records.length && total < options.maxChars; i++) {
-    const { type, at, data } = records[i];
-    const view = dataView(data);
-    /** この記録と、続く CONTINUE 記録（長い中身は 8 KB ごとに分かれている） */
-    const segments = (): Uint8Array[] => {
-      const out = [data];
-      for (let j = i + 1; records[j]?.type === REC.continue; j++) out.push(records[j].data);
-      return out;
-    };
-    /** BIFF8 / BIFF5 の「長さ 2 バイト＋文字」。offset は長さの位置 */
-    const stringAt = (offset: number): string => {
-      if (biff8) return new SegmentReader(segments(), offset).string();
-      const length = view.getUint16(offset, true);
-      return ansi.decode(data.subarray(offset + 2, offset + 2 + length));
-    };
+  // いま見ている記録の、始まり・中身の始まり・中身の長さ・次の記録の位置。
+  // 下の小さな関数を記録ごとに作り直さないよう、ループの外に置く
+  let at = 0;
+  let p = 0;
+  let length = 0;
+  let next = 0;
+  let broken = 0;
+  let sharedRead = false;
+  /** 長さ（2 バイト）から始まる文字列 */
+  const stringAt = (offset: number): string => {
+    if (biff8) return new SegmentReader(segmentsFrom(book, at), offset - p).string();
+    const start = offset + 2;
+    return ansi.decode(stream.subarray(start, Math.min(next, start + view.getUint16(offset, true))));
+  };
+  const row = () => view.getUint16(p, true);
+  const col = () => view.getUint16(p + 2, true);
+  /** 記録の長さが足りないものは読まない（次の記録の中身を数値として拾わないため） */
+  const has = (bytes: number) => length >= bytes;
+  /** この行の数値を使うか。使わない行では、数値を文字に直す手間もかけない */
+  const wantsNumbers = () =>
+    mode === "all" || (mode === "numbers-beside-text" && sheetAt !== null && book.sheets.get(sheetAt)?.rows.has(row()) === true);
+
+  while (at + 4 <= stream.length && book.chars > 0 && broken < MAX_BROKEN) {
+    const type = view.getUint16(at, true);
+    length = view.getUint16(at + 2, true);
+    p = at + 4;
+    next = p + length;
+    // 末尾の余り（0 で埋まっている）と、途中で切れた記録で止まる
+    if ((type === 0 && length === 0) || next > stream.length) break;
+    if (!WANTED.has(type)) {
+      at = next;
+      continue;
+    }
 
     try {
       switch (type) {
         case REC.bof:
           depth++;
           // シートの中のグラフも BOF で始まる。シートとして数えるのはいちばん外側だけ
-          if (depth === 1) {
-            const name = sheetNames.get(at);
-            sheet = name === undefined ? null : { name, rows: new Map(), notes: [] };
-            if (sheet) sheets.push(sheet);
-          }
+          if (depth === 1) sheetAt = sheetNames.has(at) ? at : null;
           break;
         case REC.eof:
           depth = Math.max(0, depth - 1);
@@ -110,106 +164,100 @@ export function readXlsText(file: CompoundFile, options: XlsTextOptions): string
         case REC.filepass:
           throw new LegacyOfficeError("encrypted");
         case REC.codepage: {
-          const cp = view.getUint16(0, true);
+          const cp = view.getUint16(p, true);
           ansi = decoderForCodepage(cp === 0x8000 ? 10000 : cp === 0x8001 ? 1252 : cp);
           break;
         }
         case REC.boundsheet: {
-          const length = data[6];
+          if (!has(8) || sheetNames.size >= MAX_SHEETS) break;
+          const chars = stream[p + 6];
           const name = biff8
-            ? data[7] & 1
-              ? decodeUtf16(data.subarray(8, 8 + length * 2))
-              : decodeLowBytes(data.subarray(8, 8 + length))
-            : ansi.decode(data.subarray(7, 7 + length));
-          sheetNames.set(view.getUint32(0, true), name);
+            ? stream[p + 7] & 1
+              ? decodeUtf16(stream.subarray(p + 8, Math.min(next, p + 8 + chars * 2)))
+              : decodeLowBytes(stream.subarray(p + 8, Math.min(next, p + 8 + chars)))
+            : ansi.decode(stream.subarray(p + 7, Math.min(next, p + 7 + chars)));
+          sheetNames.set(view.getUint32(p, true), name);
           break;
         }
         case REC.sst:
-          shared = readSharedStrings(segments(), options.maxChars);
+          // ブックに 1 つだけ
+          if (mode === "numbers-beside-text" || sharedRead || !has(8)) break;
+          sharedRead = true;
+          book.shared = readSharedStrings(segmentsFrom(book, at), book.chars);
           break;
         case REC.labelsst:
-          put(view.getUint16(0, true), view.getUint16(2, true), shared[view.getUint32(6, true)] ?? "", true);
+          if (has(10)) put(row(), col(), book.shared[view.getUint32(p + 6, true)] ?? "", true);
           break;
         case REC.label:
         case REC.rstring:
-          put(view.getUint16(0, true), view.getUint16(2, true), stringAt(6), true);
+          if (has(8) && mode !== "numbers-beside-text") put(row(), col(), stringAt(p + 6), true);
           break;
         case REC.number:
-          put(view.getUint16(0, true), view.getUint16(2, true), numberText(view.getFloat64(6, true)), false);
+          if (has(14) && wantsNumbers()) put(row(), col(), numberText(view.getFloat64(p + 6, true)), false);
           break;
         case REC.rk:
-          put(view.getUint16(0, true), view.getUint16(2, true), numberText(rkValue(view.getUint32(6, true))), false);
+          if (has(10) && wantsNumbers()) put(row(), col(), numberText(rkValue(view.getUint32(p + 6, true))), false);
           break;
-        case REC.mulrk: {
-          const row = view.getUint16(0, true);
-          const col = view.getUint16(2, true);
-          for (let k = 0; 4 + k * 6 + 6 <= data.length - 2; k++) {
-            put(row, col + k, numberText(rkValue(view.getUint32(4 + k * 6 + 2, true))), false);
+        case REC.mulrk:
+          if (!has(6) || !wantsNumbers()) break;
+          for (let k = 0; 4 + k * 6 + 6 <= length - 2; k++) {
+            put(row(), col() + k, numberText(rkValue(view.getUint32(p + 4 + k * 6 + 2, true))), false);
           }
           break;
-        }
-        case REC.formula: {
-          const row = view.getUint16(0, true);
-          const col = view.getUint16(2, true);
-          if (view.getUint16(12, true) !== 0xffff) put(row, col, numberText(view.getFloat64(6, true)), false);
-          else if (data[6] === 0) pendingString = { row, col };
-          else if (data[6] === 1) put(row, col, data[8] ? "TRUE" : "FALSE", false);
+        case REC.formula:
+          if (!has(14)) break;
+          pendingString = null;
+          if (view.getUint16(p + 12, true) !== 0xffff) {
+            if (wantsNumbers()) put(row(), col(), numberText(view.getFloat64(p + 6, true)), false);
+          } else if (stream[p + 6] === 0) pendingString = { row: row(), col: col() };
+          else if (stream[p + 6] === 1) put(row(), col(), stream[p + 8] ? "TRUE" : "FALSE", false);
           break;
-        }
         case REC.string:
-          if (pendingString) put(pendingString.row, pendingString.col, stringAt(0), true);
+          if (pendingString && has(2) && mode !== "numbers-beside-text") put(pendingString.row, pendingString.col, stringAt(p), true);
           pendingString = null;
           break;
         case REC.boolerr:
-          if (data[7] === 0) put(view.getUint16(0, true), view.getUint16(2, true), data[6] ? "TRUE" : "FALSE", false);
+          if (has(8) && stream[p + 7] === 0) put(row(), col(), stream[p + 6] ? "TRUE" : "FALSE", false);
           break;
         case REC.txo: {
           // テキストボックスとコメントの文字。長さは TXO に、文字は続く CONTINUE に入る
-          const length = biff8 && data.length >= 12 ? view.getUint16(10, true) : 0;
-          if (sheet && length > 0) {
-            const text = new SegmentReader(segments(), data.length).chars(length).trim();
-            total += text.length;
-            if (text) sheet.notes.push(text);
-          }
+          const chars = biff8 && has(12) && mode !== "numbers-beside-text" ? view.getUint16(p + 10, true) : 0;
+          if (sheetAt === null || chars === 0) break;
+          const text = new SegmentReader(segmentsFrom(book, at), length).chars(chars).trim();
+          if (text) currentSheet()!.notes.push(text);
+          book.chars -= text.length + 1;
           break;
         }
       }
     } catch (err) {
       // 1 つの記録が壊れていても、読めたところまでを返す
       if (!(err instanceof RangeError)) throw err;
+      broken++;
     }
+    at = next;
   }
-
-  const text = sheets
-    .map((s) => sheetText(s, options.textRowsOnly ?? false))
-    .filter((t) => t.length > 0)
-    .join("\n\n");
-  return tidyText(text.slice(0, options.maxChars));
 }
 
-function sheetText(sheet: Sheet, textRowsOnly: boolean): string {
+/** at の記録と、続く CONTINUE 記録の中身（長い中身は 8 KB ごとに分かれている） */
+function segmentsFrom({ stream, view }: Book, at: number): Uint8Array[] {
+  const out: Uint8Array[] = [];
+  do {
+    const end = at + 4 + view.getUint16(at + 2, true);
+    if (end > stream.length) break;
+    // 先頭の記録は、空でも位置の基準になるので入れる
+    if (out.length === 0 || end > at + 4) out.push(stream.subarray(at + 4, end));
+    at = end;
+  } while (at + 4 <= stream.length && view.getUint16(at, true) === REC.continue && out.length < MAX_SEGMENTS);
+  return out;
+}
+
+function sheetText(sheet: Sheet): string {
   const lines: string[] = [];
   for (const [, cells] of [...sheet.rows].sort((a, b) => a[0] - b[0])) {
-    if (textRowsOnly && !cells.some((c) => c.isText)) continue;
     lines.push(cells.sort((a, b) => a.col - b.col).map((c) => c.text).join("\t"));
   }
   const body = [...lines, ...sheet.notes].join("\n");
   return body ? `--- ${sheet.name} ---\n${body}` : "";
-}
-
-function readRecords(stream: Uint8Array): Rec[] {
-  const view = dataView(stream);
-  const out: Rec[] = [];
-  let at = 0;
-  while (at + 4 <= stream.length) {
-    const type = view.getUint16(at, true);
-    const length = view.getUint16(at + 2, true);
-    // 末尾の余り（0 で埋まっている）と、途中で切れた記録で止まる
-    if ((type === 0 && length === 0) || at + 4 + length > stream.length) break;
-    out.push({ type, at, data: stream.subarray(at + 4, at + 4 + length) });
-    at += 4 + length;
-  }
-  return out;
 }
 
 /** 数値を Excel と同じ 15 桁までの表記にする（0.1 + 0.2 の端数を出さない） */
@@ -238,7 +286,8 @@ function readSharedStrings(segments: Uint8Array[], maxChars: number): string[] {
     while (out.length < count && total < maxChars) {
       const s = reader.string();
       total += s.length + 1;
-      out.push(s);
+      // 空白だけの長い文字列を大量のセルが指していても、セルごとに調べ直さずに済むよう、ここで空にする
+      out.push(s.trim() ? s : "");
     }
   } catch (err) {
     if (!(err instanceof RangeError)) throw err;

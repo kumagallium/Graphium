@@ -15,6 +15,7 @@ import { useEffect, useRef, useState } from "react";
 import type { GraphiumDocument } from "../../lib/document-types";
 import type { GraphiumIndex } from "../navigation/index-file";
 import type { MediaIndex } from "../asset-browser/media-index";
+import { LEGACY_OFFICE_MAX_BYTES } from "../../lib/legacy-office";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { getDemoId } from "../../lib/demo/demo-mode";
 import { chunkNoteDocument, chunkPlainText } from "./chunk";
@@ -126,7 +127,7 @@ async function readMediaWithinLimit(fileId: string): Promise<ArrayBuffer | null>
 async function extractLegacyOfficeTextForIndex(fileId: string): Promise<string | null> {
   try {
     const buf = await readMediaWithinLimit(fileId);
-    if (!buf) return null;
+    if (!buf || buf.byteLength >= LEGACY_OFFICE_MAX_BYTES) return null;
     const { extractLegacyOfficeText } = await import("../../lib/legacy-office/extract");
     return extractLegacyOfficeText(new Uint8Array(buf), { forSearch: true }) || null;
   } catch {

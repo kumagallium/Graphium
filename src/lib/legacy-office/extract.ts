@@ -4,7 +4,7 @@
 // ブラウザと Node の両方で動くよう、DOM にも Node の API にも依存しない。
 //
 // 既存のライブラリを使わず自前で読むのは、3 形式とも読めて、ブラウザと Node の両方で動き、
-// 保守されているものが無いため（docs/ARCHITECTURE.md の §7 に比較を書いた）。
+// 保守されているものが無いため（比較は docs/ARCHITECTURE.md の §7）。
 
 import { isCompoundFile, readCompoundFile, CfbError } from "./cfb";
 import { readDisguisedText } from "./disguised";
@@ -30,27 +30,21 @@ export type LegacyOfficeTextOptions = {
 export function extractLegacyOfficeText(bytes: Uint8Array, options: LegacyOfficeTextOptions = {}): string {
   const maxChars = LEGACY_OFFICE_MAX_CHARS;
   if (!isCompoundFile(bytes)) {
-    const text = readDisguisedText(bytes);
+    const text = readDisguisedText(bytes, { maxChars, linesWithWordsOnly: options.forSearch });
     if (text === null) throw new LegacyOfficeError("not-legacy-office");
-    const kept = options.forSearch ? text.split("\n").filter(hasWords).join("\n") : text;
-    return kept.slice(0, maxChars);
+    return text;
   }
   try {
     const file = readCompoundFile(bytes);
     // パスワード付きの .docx / .xlsx / .pptx も、同じ入れ物に包まれている
-    if (file.stream("EncryptedPackage")) throw new LegacyOfficeError("encrypted");
-    if (file.stream("Workbook") ?? file.stream("Book")) return readXlsText(file, { maxChars, textRowsOnly: options.forSearch });
-    if (file.stream("WordDocument")) return readDocText(file, maxChars);
-    if (file.stream("PowerPoint Document")) return readPptText(file, maxChars);
+    if (file.has("EncryptedPackage")) throw new LegacyOfficeError("encrypted");
+    if (file.has("Workbook") || file.has("Book")) return readXlsText(file, { maxChars, textRowsOnly: options.forSearch });
+    if (file.has("WordDocument")) return readDocText(file, maxChars);
+    if (file.has("PowerPoint Document")) return readPptText(file, maxChars);
   } catch (err) {
     // 範囲の外を読もうとした = 壊れている
     if (err instanceof CfbError || err instanceof RangeError) throw new LegacyOfficeError("corrupt");
     throw err;
   }
   throw new LegacyOfficeError("not-legacy-office");
-}
-
-/** 数値と記号だけの行ではないか（指数表記の 1.0E-5 は数値とみなす） */
-function hasWords(line: string): boolean {
-  return /\p{L}/u.test(line.replace(/\d[eE][+-]?\d/g, ""));
 }

@@ -12,7 +12,10 @@ const FAT = 0xfffffffd;
 /** ストリームをルート直下に並べた複合ファイルを作る。小さいストリームも、ふつうのセクタに置く */
 export function buildCompoundFile(streams: Record<string, number[]>): Uint8Array {
   const names = Object.keys(streams);
-  const fat: number[] = [FAT, END];
+  // 先頭に FAT のセクタ、次にディレクトリ、そのあとに中身を置く
+  const dataSectors = names.reduce((n, name) => n + Math.ceil(Math.max(4096, streams[name].length) / 512), 0);
+  const fatSectors = Math.ceil((dataSectors + 1) / 127);
+  const fat: number[] = [...Array(fatSectors).fill(FAT), END];
   const sectors: number[][] = [];
   const starts: number[] = [];
   const sizes: number[] = [];
@@ -28,7 +31,7 @@ export function buildCompoundFile(streams: Record<string, number[]>): Uint8Array
       fat.push(i === count - 1 ? END : fat.length + 1);
     }
   }
-  if (fat.length > 128 || names.length > 3) throw new Error("テスト用の大きさを超えた");
+  if (fatSectors > 109 || names.length > 3) throw new Error("テスト用の大きさを超えた");
   const entry = (name: string, type: number, right: number, child: number, start: number, size: number) => [
     ...wide(name),
     ...Array(64 - name.length * 2).fill(0),
@@ -57,19 +60,19 @@ export function buildCompoundFile(streams: Record<string, number[]>): Uint8Array
     ...u16(9),
     ...u16(6),
     ...Array(10).fill(0),
-    ...u32(1), // FAT のセクタ数
-    ...u32(1), // ディレクトリの始まり
+    ...u32(fatSectors),
+    ...u32(fatSectors), // ディレクトリの始まり
     ...u32(0),
     ...u32(4096),
     ...u32(END),
     ...u32(0),
     ...u32(END),
     ...u32(0),
-    ...u32(0), // FAT の置き場所
-    ...Array(108).fill(u32(FREE)).flat(),
+    // FAT の置き場所
+    ...Array.from({ length: 109 }, (_, i) => u32(i < fatSectors ? i : FREE)).flat(),
   ];
-  const fatSector = [...fat, ...Array(128 - fat.length).fill(FREE)].flatMap(u32);
-  return new Uint8Array([header, fatSector, dir, ...sectors].flat());
+  const fatBytes = [...fat, ...Array(fatSectors * 128 - fat.length).fill(FREE)].flatMap(u32);
+  return new Uint8Array([header, fatBytes, dir, ...sectors].flat());
 }
 
 /** Excel の記録 1 つ */

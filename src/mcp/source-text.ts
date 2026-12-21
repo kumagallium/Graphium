@@ -16,7 +16,7 @@ import { extractPdfTextNode } from "./pdf-text-node";
 import { describeLinkedFile, readMediaIndex } from "./sources";
 import { notesDir, readNote, readNoteIndex, resolveGraphiumRoot, wikiDir } from "./vault";
 import { extractDocxText } from "../lib/docx-text";
-import { isLegacyOfficeMime } from "../lib/legacy-office";
+import { isLegacyOfficeMime, LEGACY_OFFICE_MAX_BYTES } from "../lib/legacy-office";
 import { extractLegacyOfficeText, LegacyOfficeError, type LegacyOfficeFailure } from "../lib/legacy-office/extract";
 import { parseConversationFileId } from "../lib/conversation/types";
 
@@ -299,6 +299,9 @@ function readLegacyOffice(sourceId: string, title: string, file: string | null):
   let extracted = cacheGet(key);
   if (!extracted) {
     try {
+      if (statSync(file).size >= LEGACY_OFFICE_MAX_BYTES) {
+        return { ok: false, message: refuse("EXTRACT_FAILED", `${sourceId}: 大きすぎるため読めません（上限 40 MB）`) };
+      }
       extracted = { title, text: extractLegacyOfficeText(new Uint8Array(readFileSync(file))) };
     } catch (err) {
       const why = err instanceof LegacyOfficeError ? LEGACY_FAILURE_TEXT[err.reason] : err instanceof Error ? err.message : String(err);
