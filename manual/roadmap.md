@@ -28,6 +28,7 @@ Newest month first. Tinted chips are that month's highlights. Pick an area to se
 
 | Version | Date | Milestone |
 |---|---|---|
+| **v0.224.0** | 2026-12-21 | [Skills choose where they apply](/ai-chat-and-ask#skill-where-to-use). Add your field's conventions to procedure extraction, topics, recording summaries and handwriting reading. The output format stays fixed. |
 | **v0.223.0** | 2026-12-21 | [Runs from instruments and robots](/instruments). Control software sends each run; you import a series into one note, one row per run. The instrument cannot read or change notes. |
 | **v0.221.8** | 2026-12-17 | [Calculations as tables](/notes-and-editor#calculation-table). See inputs, intermediate values and results in one table, and chart them directly. |
 | **v0.221.0** | 2026-12-15 | [Python reads and writes tables](/notes-and-editor#python-tables). A Python block reads the note's tables as `tables`, and writes a result to a column once you allow it. |

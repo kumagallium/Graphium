@@ -500,7 +500,7 @@ Skills are ordinary documents: click one to edit its prompt body like any note.
 
 ![The New Skill dialog for a bakery skill: title, description, language, and Where to use with only Procedure extraction checked](/screenshots/skill-where-to-use.png)
 
-### Where a skill applies
+### Where a skill applies <Badge type="tip" text="Added in v0.224.0 (2026-12-21)" /> {#skill-where-to-use}
 
 In the places you check, the skill's text is **added to the end** of the instructions Graphium sends to the AI. It does not replace Graphium's own instructions.
 
