@@ -7335,9 +7335,13 @@ is the per-utterance judgment of the voice-turn model: when it returns `ask`
 already exists), the client sends the spoken sentence, never the model's
 rewritten text, so model output does not enter the message to the chat. That
 the message is sent at all depends on a model's judgment and can also happen
-for surrounding speech; a notice and "undo" (which puts the spoken sentence
-back in the note) cover a wrong judgment, and nothing already sent is taken
-back. Because such a message is not known to come from the user, the run it
+for surrounding speech. A wrong judgment is covered by a mark left where the
+sentence was (`features/voice-writing/ask-mark.ts`): its button, or "undo", puts
+the spoken sentence back in that place, and nothing already sent is taken back.
+The mark is an editor decoration, not a block, so it is never saved, exported,
+printed or shared, and it goes away when the note is closed. A take longer than
+30 seconds (speech kept while an iPad's screen was off) skips the judgment and
+is always written to the note. Because such a message is not known to come from the user, the run it
 starts gets no MCP tools (`no_mcp` on `/api/agent/run`): surrounding speech
 cannot drive a connected tool that reaches outside (search, fetch) or one that
 is exempt from approval. Only the client tools remain (reading notes and

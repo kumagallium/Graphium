@@ -94,6 +94,7 @@ import { imeConfirmEnterGuardExtension } from "./ime-confirm-enter-guard";
 import { imeCompositionHealExtension } from "./ime-composition-heal";
 import { documentSearchExtension } from "@/features/document-search/search-plugin";
 import { citationNumberExtension } from "@/features/wiki/citation-number-plugin";
+import { voiceAskMarkExtension } from "@/features/voice-writing/ask-mark";
 import { collapsibleHeadingExtension } from "@/features/collapsible-heading/collapse-plugin";
 import { t, useLocaleSubscription } from "../i18n";
 import { getBlockNoteDictionary } from "./blocknote-dictionary";
@@ -1113,6 +1114,8 @@ function SandboxEditorInner({
       documentSearchExtension,
       // ナレッジページの引用を番号で見せる（見た目は入れ物の data-numbered-citations で切り替え）
       citationNumberExtension,
+      // 声で書く: チャットへ移した文の元の場所に出す目印（文書には入らない）
+      voiceAskMarkExtension(),
       // 見出しの折りたたみ。ラベルは getter で遅らせる（拡張はエディタ生成時に
       // 1 度しか作られないので、即時評価すると言語切り替えに追従しない）。
       collapsibleHeadingExtension({

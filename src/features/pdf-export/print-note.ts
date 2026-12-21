@@ -100,6 +100,8 @@ export function cloneEditorContent(editorElement: HTMLElement): HTMLElement {
   // ページの末尾まで本文が詰まっているとこの空きだけが次のページに溢れ、白紙のページが 1 枚できる。
   // 改ページの目安もブロックだけを数えるので、ここで外して揃える
   clone.querySelectorAll(".bn-trailing-block").forEach((el) => el.remove());
+  // 声で書く: チャットへ移した文の目印は画面だけのもの
+  clone.querySelectorAll(".gm-voice-ask-mark").forEach((el) => el.remove());
   // チャートの設定ボタン
   clone.querySelectorAll("[data-chart-ui]").forEach((el) => el.remove());
   // 計算ブロックのボタン。式は画面では畳んでいるが、紙には式と結果の両方を残す（何を計算したかの記録）。
