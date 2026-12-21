@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.223.0](https://github.com/kumagallium/Graphium/compare/v0.222.10...v0.223.0) - 2026-12-21
+
+- [feat] Receive run results from instruments and robots by @kumagallium in https://github.com/kumagallium/Graphium/pull/2426
+
 ## [v0.222.10](https://github.com/kumagallium/Graphium/compare/v0.222.9...v0.222.10) - 2026-12-21
 
 - [fix] Find in note: pressing Cmd+F again returns the cursor to the search box by @kumagallium in https://github.com/kumagallium/Graphium/pull/2428
