@@ -1,6 +1,6 @@
-// チャットが失敗したときの案内。生のエラーを見せて止めず、
-// 「記録は AI なしで探せる」ことと次の一手（同じ言葉の記録・再送・設定）を出す。
-// 表示専用: 検索や再送は呼び出し側が渡す。生のメッセージは「くわしく」の中だけに出す。
+// チャットが失敗したときの案内。載せるのは 3 つだけ:
+//   1. 理由 1 行  2. 同じ言葉で見つかった記録（最大 3 件）  3. 次の一手のボタン 1 つ
+// 表示専用: 検索結果や再送は呼び出し側が渡す。サーバーの生のエラー文は「くわしく」の中（初期は閉じる）にだけ置く。
 // 見た目は WebSearchMissingHint に揃える（落ち着いた枠＋印だけ色）。
 
 import { AlertTriangle } from "lucide-react";
@@ -14,61 +14,28 @@ type Props = {
   kind: ChatFailureKind;
   /** 1 行目に出す理由。既知のエラーコードの具体的な文言を渡す。無ければ種類ごとの文言 */
   title?: string;
-  /** サーバーの生のメッセージ（「くわしく」の中にだけ出す。title と同じなら出さない） */
-  raw: string;
-  /** 失敗した問い */
-  query?: string;
-  /** 同じ言葉で見つかった記録（呼び出し側が渡す。最大 3 件表示）。undefined なら何も出さない */
+  /** 同じ言葉で見つかった記録（呼び出し側が渡す。最大 3 件表示）。空・undefined なら何も出さない */
   hits?: ChatFailureHit[];
   onOpenHit?: (id: string) => void;
-  /** 同じ言葉を入れて検索（⌘K）を開く。ホームの検索は文の完全な一致なので、問いの文では当たらない */
-  onOpenSearch?: (query: string) => void;
   onRetry?: () => void;
   onOpenAiSettings?: () => void;
+  /** サーバーが返した生のエラー文（原因の切り分け用）。空・理由の 1 行と同じなら「くわしく」を出さない */
+  raw?: string;
 };
 
 const MAX_HITS = 3;
 
-function ActionButton({ label, onClick }: { label: string; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      style={{
-        padding: "3px 9px",
-        fontSize: 11,
-        lineHeight: 1.4,
-        cursor: "pointer",
-        borderRadius: "var(--r-1)",
-        border: "1px solid var(--rule)",
-        background: "transparent",
-        color: "var(--ink-2)",
-        fontFamily: "inherit",
-      }}
-    >
-      {label}
-    </button>
-  );
-}
-
-export function ChatFailureNotice({
-  kind,
-  title,
-  raw,
-  query,
-  hits,
-  onOpenHit,
-  onOpenSearch,
-  onRetry,
-  onOpenAiSettings,
-}: Props) {
+export function ChatFailureNotice({ kind, title, hits, onOpenHit, onRetry, onOpenAiSettings, raw }: Props) {
   const t = useT();
   const headline = title ?? t(`chatFailure.${kind}`);
-  const showDetails = raw.trim() !== "" && raw.trim() !== headline.trim();
-  const shown = hits?.slice(0, MAX_HITS);
-  const showSettings = !!onOpenAiSettings && kind !== "limit";
-  const showOpenSearch = !!onOpenSearch && !!query;
-  const hasActions = showOpenSearch || !!onRetry || showSettings;
+  const rawText = raw?.trim();
+  const showRaw = !!rawText && rawText !== headline.trim();
+  const shown = hits?.slice(0, MAX_HITS) ?? [];
+  // 設定で直せる失敗（未登録・認証）は設定へ、それ以外は同じ問いをもう一度
+  const fixInSettings = kind === "notConfigured" || kind === "auth";
+  const action = fixInSettings
+    ? onOpenAiSettings && { label: t("chatFailure.openAiSettings"), run: onOpenAiSettings }
+    : onRetry && { label: t("chatFailure.retry"), run: onRetry };
 
   return (
     <div
@@ -86,23 +53,13 @@ export function ChatFailureNotice({
         lineHeight: 1.5,
       }}
     >
-      {/* 1 行目: 理由。印だけ色を付ける */}
-      <div>
-        <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 600, color: "var(--ink)" }}>
-          <AlertTriangle
-            size={13}
-            aria-hidden
-            style={{ flexShrink: 0, color: "var(--color-warning)" }}
-          />
-          <span>{headline}</span>
-        </div>
-        <div style={{ marginLeft: 19, fontSize: 11, color: "var(--ink-3)" }}>
-          {t("chatFailure.searchWithoutAi")}
-        </div>
+      {/* 理由。印だけ色を付ける */}
+      <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 600, color: "var(--ink)" }}>
+        <AlertTriangle size={13} aria-hidden style={{ flexShrink: 0, color: "var(--color-warning)" }} />
+        <span>{headline}</span>
       </div>
 
-      {/* 同じ言葉で見つかった記録 */}
-      {shown && shown.length > 0 && (
+      {shown.length > 0 && (
         <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
           <div style={{ fontSize: 11, color: "var(--ink-3)" }}>{t("chatFailure.hitsHeading")}</div>
           {shown.map((hit) => (
@@ -145,37 +102,54 @@ export function ChatFailureNotice({
           ))}
         </div>
       )}
-      {hits && hits.length === 0 && query && (
-        <div style={{ fontSize: 11, color: "var(--ink-3)" }}>{t("chatFailure.noHits")}</div>
-      )}
 
-      {/* 操作 */}
-      {hasActions && (
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-          {showOpenSearch && (
-            <ActionButton label={t("chatFailure.openSearch")} onClick={() => onOpenSearch?.(query!)} />
-          )}
-          {onRetry && <ActionButton label={t("chatFailure.retry")} onClick={onRetry} />}
-          {showSettings && <ActionButton label={t("chatFailure.openAiSettings")} onClick={onOpenAiSettings!} />}
-        </div>
-      )}
-
-      {/* 生のメッセージは閉じておく */}
-      {showDetails && (
-        <details style={{ fontSize: 11, color: "var(--ink-3)" }}>
-          <summary style={{ cursor: "pointer" }}>{t("chatFailure.details")}</summary>
+      {/* 原因の切り分け用。初期は閉じる */}
+      {showRaw && (
+        <details>
+          <summary style={{ fontSize: 11, color: "var(--ink-3)", cursor: "pointer" }}>
+            {t("chatFailure.details")}
+          </summary>
           <pre
             style={{
               margin: "4px 0 0",
+              padding: "6px 8px",
+              maxHeight: 120,
+              overflow: "auto",
               whiteSpace: "pre-wrap",
-              wordBreak: "break-word",
+              wordBreak: "break-all",
               fontFamily: "var(--mono)",
               fontSize: 10.5,
+              color: "var(--ink-3)",
+              background: "var(--paper)",
+              border: "1px solid var(--rule-2)",
+              borderRadius: "var(--r-1)",
             }}
           >
-            {raw}
+            {rawText}
           </pre>
         </details>
+      )}
+
+      {action && (
+        <div>
+          <button
+            type="button"
+            onClick={action.run}
+            style={{
+              padding: "3px 9px",
+              fontSize: 11,
+              lineHeight: 1.4,
+              cursor: "pointer",
+              borderRadius: "var(--r-1)",
+              border: "1px solid var(--rule)",
+              background: "transparent",
+              color: "var(--ink-2)",
+              fontFamily: "inherit",
+            }}
+          >
+            {action.label}
+          </button>
+        </div>
       )}
     </div>
   );

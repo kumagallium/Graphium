@@ -15,7 +15,6 @@ import { WebSearchMissingHint } from "../composer/WebSearchMissingHint";
 import { useWebSearchAvailability } from "../composer/use-web-search-availability";
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { useT } from "../../i18n";
-import { formatShortcut } from "../../lib/shortcut-label";
 import type { GroundingScope } from "../../lib/grounding-scope";
 import { DEFAULT_STANDALONE_CHAT_SCOPE, STANDALONE_CHAT_SCOPES } from "./scope";
 import { FolderScopeChip } from "./FolderScopeChip";
@@ -201,13 +200,12 @@ export function StandaloneChatComposer({
           </Button>
         )}
       </div>
-      {/* 送信ヒントの右に渡す範囲チップ（ノート内チャットの右パネルと同じ置き場）。
+      {/* 画像・声のボタンの右に渡す範囲チップ（ノート内チャットの右パネルと同じ置き場）。
           ピーク（320px 級）ではチップが縮まないので 2 行目に折り返す */}
       <div className="text-xs text-muted-foreground mt-2 flex flex-wrap items-center justify-between gap-3">
         <span className="flex items-center gap-1.5">
           <ChatImageAttachButton onFiles={(files) => void imageInput.addFiles(files)} disabled={loading} />
           <VoiceInputButton onText={handleVoiceText} disabled={loading} className="-ml-1" />
-          {t("standaloneChat.sendHint", { shortcut: formatShortcut(["mod", "Enter"], { macSeparator: "+" }) })}
         </span>
         {(onScopeChange || folderScope) && (
           <span className="ml-auto flex flex-wrap items-center justify-end gap-2">

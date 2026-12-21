@@ -36,7 +36,6 @@ export default meta;
 
 type Story = StoryObj<typeof ChatFailureNotice>;
 
-const QUERY = "二次発酵 温度";
 
 const HITS: ChatFailureHit[] = [
   {
@@ -56,46 +55,47 @@ const HITS: ChatFailureHit[] = [
   },
 ];
 
-const RAW_UNREACHABLE = "Failed after 3 attempts. Last error: Cannot connect to API: bad port";
-const RAW_LIMIT = "429 Too Many Requests: You exceeded your current quota";
-const RAW_AUTH = "401 Unauthorized: Invalid API key provided";
-const RAW_UNKNOWN = "Unexpected response from provider";
 
 const handlers = {
   onOpenHit: (id: string) => console.info("[story] onOpenHit", id),
-  onOpenSearch: (q: string) => console.info("[story] onOpenSearch", q),
   onRetry: () => console.info("[story] onRetry"),
   onOpenAiSettings: () => console.info("[story] onOpenAiSettings"),
 };
 
 export const Unreachable: Story = {
   name: "つながらない",
-  args: { kind: "unreachable", raw: RAW_UNREACHABLE, query: QUERY, hits: HITS, ...handlers },
+  args: { kind: "unreachable", hits: HITS, raw: "TypeError: Failed to fetch (http://localhost:3001/api/chat)", ...handlers },
 };
 
 export const Limit: Story = {
   name: "上限に達した",
-  args: { kind: "limit", title: "ChatGPT の利用上限に達しました", raw: RAW_LIMIT, query: QUERY, hits: HITS, ...handlers },
+  args: {
+    kind: "limit",
+    title: "ChatGPT の利用上限に達しました",
+    hits: HITS,
+    raw: '{"error":{"code":"usage_limit_reached","resets_in_seconds":7200}}',
+    ...handlers,
+  },
 };
 
 export const Auth: Story = {
   name: "認証が通らない",
-  args: { kind: "auth", raw: RAW_AUTH, query: QUERY, ...handlers },
+  args: { kind: "auth", ...handlers },
 };
 
 export const NotConfigured: Story = {
   name: "AI が未登録",
-  args: { kind: "notConfigured", title: "AI モデルが登録されていません。設定 → AI からモデルを追加してください。", raw: "AI モデルが登録されていません。設定 → AI からモデルを追加してください。", query: QUERY, ...handlers },
+  args: { kind: "notConfigured", title: "AI モデルが登録されていません。設定 → AI からモデルを追加してください。", ...handlers },
 };
 
 export const Unknown: Story = {
   name: "その他",
-  args: { kind: "unknown", raw: RAW_UNKNOWN, query: QUERY, ...handlers },
+  args: { kind: "unknown", ...handlers },
 };
 
 export const NoHits: Story = {
-  name: "記録が見つからない",
-  args: { kind: "unreachable", raw: RAW_UNREACHABLE, query: "ベーグルの釜伸び", hits: [], ...handlers },
+  name: "記録が見つからない（見出しも出さない）",
+  args: { kind: "unreachable", hits: [], ...handlers },
 };
 
 
@@ -120,7 +120,7 @@ export const InChatView: Story = {
       title="二次発酵の温度"
       messages={[msg("user", "二次発酵の温度は何℃がよいですか？")]}
       loading={false}
-      failure={<ChatFailureNotice kind="limit" raw={RAW_LIMIT} query={QUERY} hits={HITS} {...handlers} />}
+      failure={<ChatFailureNotice kind="limit" hits={HITS} {...handlers} />}
       onSend={(text) => console.info("[story] onSend", text)}
       onBack={() => console.info("[story] onBack")}
     />

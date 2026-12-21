@@ -91,7 +91,7 @@ An empty note shows a small guide card with exactly these three entry points —
 - The floating toolbar's label buttons show keycap hints (`⌘` `⇧` `I`) and tooltips.
 - The **+** beside **Memos** in the sidebar's **Notes** tab has a tooltip that reads **Capture a quick memo (⌘+⇧+M)**, and the sidebar toggle reads **Collapse sidebar (⌘+\\)**.
 - The note's `⋯` menu shows the shortcuts at the right edge of **Save**, **Save version**, and **Print / PDF**.
-- The Composer's footer shows `⌘Enter` **to ask AI** and `Esc` **to close**, and the quick memo dialog says **Press ⌘+Enter to save**.
+- The highlighted row in the Composer shows a small hint at its right end, **↵ open alongside · ⇧↵ go there** (or **↵ open**), and the quick memo dialog says **Press ⌘+Enter to save**.
 
 ![Floating toolbar label buttons with keycap shortcut hints](/screenshots/label-shortcut-keycaps.png)
 

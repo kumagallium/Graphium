@@ -34,6 +34,7 @@ import { ensureSidecar, getSidecarState, subscribeSidecarState } from "../../lib
 import { AiBackendDiagnostic } from "./AiBackendDiagnostic";
 import { formatDateTime } from "../../lib/format-datetime";
 import { t as tStatic, useT } from "../../i18n";
+import { VerbButtons } from "./VerbButtons";
 import { formatShortcut } from "../../lib/shortcut-label";
 import { VoiceInputButton } from "../voice-input/VoiceInputButton";
 import { appendVoiceText } from "../voice-input/clean-text";
@@ -139,6 +140,13 @@ type AiAssistantPanelProps = {
    */
   pendingDraft?: string | null;
   onPendingDraftConsumed?: () => void;
+  /**
+   * このノートが引用している知見・洞察の件数。1 以上で、空のチャットに
+   * 「引用を AI に問う」ボタン（矛盾を探す など）を出す（onVerb も渡したときだけ）
+   */
+  citationCount?: number;
+  /** 「引用を AI に問う」ボタンが押された。プロンプトを新しいチャットとして送る */
+  onVerb?: (prompt: string) => void;
 };
 
 export function AiAssistantPanel({
@@ -167,6 +175,8 @@ export function AiAssistantPanel({
   htmlDraft,
   pendingDraft,
   onPendingDraftConsumed,
+  citationCount,
+  onVerb,
 }: AiAssistantPanelProps) {
   const {
     messages, loading, error, parkChat,
@@ -592,6 +602,9 @@ export function AiAssistantPanel({
                   <span key={i} className={i === 0 ? "block" : "block [@media(max-height:560px)]:hidden"}>{line}</span>
                 ))}
               </div>
+            )}
+            {messages.length === 0 && !loading && onVerb && (citationCount ?? 0) > 0 && (
+              <VerbButtons citationCount={citationCount ?? 0} onPick={(prompt) => onVerb(prompt)} />
             )}
             {messages.map((msg, i) => (
               <ChatBubble

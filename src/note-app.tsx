@@ -851,12 +851,10 @@ import {
 } from "./hooks/use-resizable-width";
 import { ResizeHandle } from "./components/ResizeHandle";
 import { useListSearchHotkey } from "./hooks/use-list-search-hotkey";
-import { Composer, useComposer, type ComposerSubmission, type DiscoveryCard } from "./features/composer";
+import { Composer, useComposer, type ComposerSubmission } from "./features/composer";
 import { setVoiceHintSource } from "./features/voice-input/hint-terms";
-import { buildDiscoveryCards, promptForDiscoveryCard } from "./features/composer/discovery-cards";
 import { cleanSuggestionText, deriveSuggestionTitle, type KnowledgeCandidate } from "./features/composer/verb-suggestion-doc";
 import { convertCitationsToSourceRefs } from "./features/ai-assistant/citation-normalize";
-import type { WikiLogEntry } from "./features/wiki/wiki-log";
 import { EmptyNoteGuide } from "./features/onboarding";
 
 import type { GraphiumFile } from "./lib/document-types";
@@ -6627,6 +6625,27 @@ function NoteEditorInner({
     return result;
   }, [linkStore, noteIndex]);
 
+  // 空のチャットの「引用を AI に問う」ボタン。⌘K から移した動詞と同じ動き:
+  // 既存チャットは履歴へ退避し、新しいチャットとして、引用した知見・洞察を文脈に載せて送る
+  const handleChatVerb = useCallback(
+    (prompt: string) => {
+      // AI 未設定なら発火させない（トースト + 設定 AI タブ導線はヘルパー側）
+      if (!ensureAgentConfigured()) return;
+      aiAssistant.parkChat();
+      setRightTab("chat");
+      const citedNotes = collectCitedNotes();
+      // parkChat() と同一 tick で呼ぶため、freshChat で退避済みチャットの履歴を引きずらない
+      void handleAiChatSubmit(
+        prompt,
+        citedNotes.length > 0 ? citedNotes : undefined,
+        DEFAULT_GROUNDING_SCOPE,
+        undefined,
+        { freshChat: true },
+      );
+    },
+    [aiAssistant, collectCitedNotes, handleAiChatSubmit],
+  );
+
   // Composer（Cmd+K）からの送信を受けるハンドラを ref に登録する。
   // ── 実装メモ ──
   // handleAiChatSubmit は aiAssistant ストアの state 変化のたびに再生成されるため、
@@ -6703,36 +6722,9 @@ function NoteEditorInner({
   useEffect(() => {
     if (!composerSubmitRef) return;
     composerSubmitRef.current = async (submission) => {
-      const { mode, prompt, verb, scope } = submission;
+      // 素の Ask は NoteApp 側（handleComposerSubmit）がノートに紐づかないチャットへ流すので、ここには来ない
+      const { mode, prompt } = submission;
       const h = composerHandlersRef.current;
-
-      // verb（動詞メニュー）付きの送信だけがここに来る。素の Ask（verb なし）は
-      // NoteApp 側（handleComposerSubmit）が常にグローバルに処理する
-      // （ノートに紐づかないチャットへ流す）ため、ここには来ない。
-      if (mode === "ask" && verb) {
-        // AI 未設定なら発火させない（トースト + 設定 AI タブ導線はヘルパー側）
-        if (!ensureAgentConfigured()) return;
-        // Cmd+K の動詞メニューは「新しい問いを立てる」ショートカットとして扱う。
-        // 既存チャットがあれば履歴 (chats) に退避してから新セッションを開始する。
-        h.parkChat();
-        h.setRightTab("chat");
-        // このノートが @ で引用している参照先（reference リンク先 = 知見・洞察・文書ノート）
-        // の中身を AI 文脈に載せる。動詞のプロンプトは「このノートで引用した知見・洞察」を
-        // 前提にしているため、必ず収集する。文書ノートは handleAiChatSubmit 側の
-        // attachedNotes 経路で 1ホップ派生知識＋全文に展開される。
-        const citedNotes = h.collectCitedNotes();
-        // freshChat: parkChat() と同一 tick で呼ぶため handleAiChatSubmit のクロージャは
-        // park 前の stale な state を見ている。新しいチャットとして開始することを明示し、
-        // 退避済みチャットの id・履歴・セッションを引きずらないようにする
-        await h.handleAiChatSubmit(
-          prompt,
-          citedNotes.length > 0 ? citedNotes : undefined,
-          scope,
-          undefined,
-          { freshChat: true },
-        );
-        return;
-      }
 
       if (mode === "insert-media") {
         h.setPickerMediaType("image");
@@ -10404,6 +10396,8 @@ function NoteEditorInner({
                     htmlDraft={htmlDraft}
                     pendingDraft={chatDraft}
                     onPendingDraftConsumed={clearChatDraft}
+                    citationCount={readOnlyPage ? 0 : collectCitedNotes().length}
+                    onVerb={handleChatVerb}
                     pendingAttachment={chatAttachment}
                     onPendingAttachmentConsumed={clearChatAttachment}
                     onReplaceBlocks={handleReplaceBlocksAligned}
@@ -11149,10 +11143,6 @@ export function NoteApp() {
   // 開いた時点でメインエディタが出ていたか（＝ノート・素材行を横のサイドピークで開けるか）。
   // 一覧・テンプレート編集などメインエディタが無い画面では命令口が null のまま
   const [composerCanOpenInPeek, setComposerCanOpenInPeek] = useState(false);
-  // 発見カード — Composer が開かれたときに直近 7 日の wikiLog を取得して計算
-  const [recentWikiLogEntries, setRecentWikiLogEntries] = useState<WikiLogEntry[]>([]);
-  // Composer を開いたときの引用（knowledge link）数。J1.5 の verb メニュー出し分けに使う。
-  const [composerCitationCount, setComposerCitationCount] = useState(0);
   const composerSubmitRef = useRef<
     ((submission: ComposerSubmission) => void | Promise<void>) | null
   >(null);
@@ -12203,6 +12193,8 @@ export function NoteApp() {
         } else {
           // エラーは会話 id を添えて持つ。表示側で開いている会話と一致する
           // ときだけ出すので、いま別の会話を見ていても後で戻れば表示される。
+          // 生のエラーの文は画面に出さず、ログにだけ残す
+          console.error("[standalone-chat] send failed:", err);
           // localizeAiError は副作用（認証切れの通知など）があるので 1 回だけ呼ぶ
           setStandaloneChatError({
             id: chatId,
@@ -12656,7 +12648,7 @@ export function NoteApp() {
       // verb（動詞メニュー）が付いていない素の Ask だけがグローバル（ノートに紐づかない
       // チャット）へ流れる。verb 付きは「このノートで引用した知見・洞察」前提の文面な
       // ので、従来どおり composerSubmitRef 経由でノート内チャットへ流す（下へ続く）。
-      if (submission.mode === "ask" && !submission.verb) {
+      if (submission.mode === "ask") {
         // composerSubmitRef（ノート内チャット向け）には委ねない。ノートが開いていない
         // 画面から開いても Ask は成立する。
         await handleComposerAsk(submission.prompt, submission.scope);
@@ -13099,29 +13091,6 @@ export function NoteApp() {
   // 理由: ⌘⇧N はブラウザのシークレットウィンドウと衝突して preventDefault が効かないため、
   // 学習させたショートカットが裏切る体験になる。サイドバーの「+ ノート」ボタンが常設の入口。
   // ノートはじっくり書くもの、メモは即記録、というメンタルモデルの非対称さも UI で素直に表現する。
-
-  // Composer が開いた瞬間だけ wikiLog の直近イベントを取得してカード計算に使う
-  // (常時 subscribe しない理由: ログは IndexedDB なので軽量、開いた時だけで十分)
-  useEffect(() => {
-    if (!composer.open) return;
-    // 開いた瞬間の引用数を読む（モーダル表示中はノート編集不可なので静的でよい）
-    setComposerCitationCount(composerCitationRef.current?.() ?? 0);
-    let cancelled = false;
-    wikiLog.getRecent(50).then((entries) => {
-      if (!cancelled) setRecentWikiLogEntries(entries);
-    }).catch(() => { /* IndexedDB 未対応環境などは静かに失敗 */ });
-    return () => { cancelled = true; };
-  }, [composer.open]);
-
-  // 発見カードは noteIndex / 現ノート / wikiLog から純関数で導出
-  const composerDiscoveryCards = useMemo(
-    () => buildDiscoveryCards({
-      noteIndex: fm.noteIndex ?? null,
-      activeFileId: fm.activeFileId,
-      wikiLogEntries: recentWikiLogEntries,
-    }).filter((card) => standardUiEnabled || !(card.action.kind === "custom" && card.action.key === "ingest-current-note")),
-    [fm.noteIndex, fm.activeFileId, recentWikiLogEntries, standardUiEnabled],
-  );
 
   // ─── URL ハッシュルーター ───
   // URL 由来でピークを当てている最中フラグ。立てずにいると、applyRoute が入れた
@@ -17151,20 +17120,6 @@ export function NoteApp() {
       (noteId) => noteTitleOf(noteId) !== undefined,
     );
   }, [conversationIntakeState, fm.noteIndex, fm.mediaIndex, noteTitleOf]);
-
-  // カード選択時のハンドラ:
-  // - "ingest-current-note" は現ノートを直接 enqueueIngest して composer を閉じる（プロンプトには流さない）
-  // - それ以外は対応するプロンプト文を textarea に流し込む（自動送信はしない）
-  const handleComposerCardSelect = useCallback((card: DiscoveryCard) => {
-    if (card.action.kind === "custom" && card.action.key === "ingest-current-note") {
-      if (fm.activeFileId && fm.activeDoc && fm.activeDoc.source !== "ai") {
-        enqueueIngest(fm.activeFileId, fm.activeDoc.title, fm.activeDoc);
-      }
-      composer.closeComposer();
-      return;
-    }
-    setComposerPrompt(promptForDiscoveryCard(card));
-  }, [enqueueIngest, fm.activeFileId, fm.activeDoc, composer]);
 
   // ノートのタイトルを Retriever に渡す（横断検索で注入するノート本文の断片の引用表示用。
   // 語彙索引の title が空のときの補完）
@@ -21449,17 +21404,11 @@ export function NoteApp() {
                   kind={classifyChatFailure({ code: standaloneChatError.code, message: standaloneChatError.raw })}
                   title={standaloneChatError.code ? standaloneChatError.message : undefined}
                   raw={standaloneChatError.raw}
-                  query={standaloneChatError.query}
                   hits={chatFailureHits}
                   // チャットを離れずに中身を見る（全体グラフのノードと同じ）
                   onOpenHit={(noteId) => {
                     setListMaterialPeekEntry(null);
                     openListPeek(noteId);
-                  }}
-                  // 同じ言葉を入れて検索（⌘K）を開く。ホームの検索は文の一致なので、問いの文では当たらない
-                  onOpenSearch={(q) => {
-                    setComposerPrompt(q);
-                    openComposerFromEditor();
                   }}
                   // 失敗した問いは会話に保存済みの最後の発言。同じ位置から送り直すので発言は二重にならない。
                   // 未登録（保存前に止まる）など、最後の発言が失敗した問いでないときは出さない
@@ -22574,8 +22523,6 @@ export function NoteApp() {
         onPromptChange={setComposerPrompt}
         onSubmit={handleComposerSubmit}
         onClose={composer.closeComposer}
-        discoveryCards={composerDiscoveryCards}
-        onDiscoveryCardSelect={handleComposerCardSelect}
         noteIndex={fm.noteIndex ?? null}
         onNoteSelect={handleComposerNoteSelect}
         mediaIndex={fm.mediaIndex ?? null}
@@ -22588,7 +22535,6 @@ export function NoteApp() {
         canInsertCitation={composerCanInsertCitation}
         onNoteOpenInPeek={composerCanOpenInPeek ? handleComposerNoteOpenInPeek : undefined}
         canOpenNoteInPeek={canOpenComposerNoteInPeek}
-        citationCount={composerCitationCount}
         canAskAi={composerCanAskAi}
         onSeeInRecords={openRecordsForQuery}
       />
