@@ -368,8 +368,8 @@ export function splitTableAtRows(content: HTMLElement, rows: number[]): number {
     const nextWrapper = wrapper === table ? null : (wrapper.cloneNode(false) as HTMLElement);
     const nextTable = table.cloneNode(false) as HTMLTableElement;
     fix(nextTable);
-    // 後ろの表の 1 行目は見出しではない（app.css が見出しの太字と下の線を付けない目印）
-    nextTable.setAttribute("data-table-continued", "");
+    // 続きの表の先頭の行は見出し行ではない。「表の 1 行目」に付く見出し行の色（app.css）を当てない
+    nextTable.dataset.printContinued = "true";
     const body = document.createElement("tbody");
     for (const tr of rest) body.appendChild(tr);
     nextTable.appendChild(body);

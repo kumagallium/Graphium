@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.223.3](https://github.com/kumagallium/Graphium/compare/v0.223.2...v0.223.3) - 2026-12-21
+
+- [fix] Use the note title as the PDF file name; no tint on a table continued across pages by @kumagallium in https://github.com/kumagallium/Graphium/pull/2436
+
+## [v0.223.2](https://github.com/kumagallium/Graphium/compare/v0.223.1...v0.223.2) - 2026-12-21
+
+- [docs] Manual: receiving runs from instruments and robots by @kumagallium in https://github.com/kumagallium/Graphium/pull/2435
+
 ## [v0.223.1](https://github.com/kumagallium/Graphium/compare/v0.223.0...v0.223.1) - 2026-12-21
 
 - [docs] Manual: add a figure for importing a handwritten page by @kumagallium in https://github.com/kumagallium/Graphium/pull/2430

@@ -913,9 +913,9 @@ body[data-prov-labels-off="true"] [data-inline-label] {
 .bn-editor table:not([data-calc-table]) :is(td, th) {
   border: 1px solid var(--table-grid);
 }
-/* 印刷でページをまたぐ所で分けた後ろの表（splitTableAtRows の data-table-continued）は、
-   1 行目が見出しではないので除く */
-.bn-editor table:not([data-calc-table]):not([data-table-continued]) tr:first-child :is(td, th) {
+/* 印刷でページをまたいで分けた表の続き（data-print-continued。measure-print-layout.ts の
+   splitTableAtRows）は、先頭の行が見出し行ではないので除く */
+.bn-editor table:not([data-calc-table]):not([data-print-continued]) tr:first-child :is(td, th) {
   font-weight: 600 !important;
   border-bottom: 1px solid var(--table-rule);
 }
