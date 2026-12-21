@@ -5,7 +5,7 @@
 // - 一言はここでも書ける・書き直せる。書かなくてもよい
 // 保存先・置き場所は持たない（呼び出し側が渡す）。並びも呼び出し側が決める（新しい順を想定）。
 
-import { Spline } from "lucide-react";
+import { FileText, Spline } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatDate, formatDateTime } from "../../lib/format-datetime";
 import { useT } from "../../i18n";
@@ -14,9 +14,10 @@ import { MemoSourceLine } from "../mobile-capture/MemoSourceLine";
 import type { MemoSourceView } from "../mobile-capture/memo-source";
 import { NoteField } from "./MemoConnectionSuggestions";
 
-/** つながりの片方のメモ。消えたメモは null（記録だけが残っている） */
+/** つながりの片方のメモ（kind = "note" ならノート。text は題、createdAt は更新日時）。消えたメモは null（記録だけが残っている） */
 export type MemoConnectionListMemo = {
   id: string;
+  kind?: "note";
   text: string;
   createdAt: string;
   /** 付け先（メモのカードと同じ行で出す） */
@@ -55,7 +56,14 @@ function MemoCell({ memo, onOpen }: { memo: MemoConnectionListMemo; onOpen?: (me
       className={cn("flex min-w-0 flex-col", onOpen && "cursor-pointer")}
       onClick={onOpen ? () => onOpen(memo.id) : undefined}
     >
-      <ExpandableMemoText text={memo.text} variant="card" />
+      {memo.kind === "note" ? (
+        <div className="flex items-start gap-1.5 text-sm font-medium">
+          <FileText size={14} className="mt-0.5 shrink-0 text-muted-foreground" aria-hidden />
+          <span className="min-w-0 break-words">{memo.text}</span>
+        </div>
+      ) : (
+        <ExpandableMemoText text={memo.text} variant="card" />
+      )}
       <div className="mt-auto pt-2">
         {memo.source && <MemoSourceLine source={memo.source} className="mb-1" />}
         <span className="text-[10px] text-muted-foreground" data-tooltip={formatDateTime(memo.createdAt)}>

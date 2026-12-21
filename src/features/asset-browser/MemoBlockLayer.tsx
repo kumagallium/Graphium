@@ -137,7 +137,7 @@ export type MemoBlockLayerProps = {
     asset: { fileId: string; type: MediaType },
     /** 印のあるブロック。ノート上で書くメモは素材とこのブロックの両方に付ける */
     block: { blockId: string; blockText: string },
-  ) => void | Promise<void>;
+  ) => import("../mobile-capture/memo-create-result").MemoCreateResult;
   /** 「全画面で開く」（画像のダブルクリックと同じ着地）。無ければ見出しに出さない */
   onOpenMedia?: (fileId: string) => void;
   /** 小窓の項目を押したとき、メモのピークを開く */

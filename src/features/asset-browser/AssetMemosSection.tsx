@@ -3,6 +3,7 @@
 // PR3-a: 構造化された `sourceAsset.fileId` 一致を優先しつつ、
 // 旧仕様（テキスト末尾の `— {filename}`）にも後方互換として対応する。
 
+import type { MemoCreateResult } from "../mobile-capture/memo-create-result";
 import { useMemo } from "react";
 import type { CaptureIndex, CaptureEntry } from "../mobile-capture";
 import type { MediaIndexEntry } from "./media-index";
@@ -23,7 +24,7 @@ export type AssetMemosSectionProps = {
    * 入力欄から直接メモを追加（オプション）。渡されると上部に textarea が出る。
    * 親が sourceAsset の付与・トースト表示・state 反映を担当する想定。
    */
-  onCreateMemo?: (text: string) => void | Promise<void>;
+  onCreateMemo?: (text: string) => MemoCreateResult;
 };
 
 /**

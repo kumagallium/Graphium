@@ -6,6 +6,8 @@
 // 辿れる価値が Full view まで上げないと気づけないという問題があったので、
 // SidePeek 段階でも折り畳みセクションとして見えるようにしている（default open）。
 
+import { ConnectedToMemo } from "../memo-connections/MemoConnectionsSection";
+import type { MemoCreateResult } from "../mobile-capture/memo-create-result";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown, ChevronRight } from "lucide-react";
@@ -204,7 +206,7 @@ export type MaterialSidePeekProps = {
    */
   captureIndex?: CaptureIndex | null;
   /** 小窓からメモを書く（親が sourceAsset を付けて保存する。失敗したら reject する）。無ければ読むだけ */
-  onCreateMemo?: (entry: MediaIndexEntry, text: string) => void | Promise<void>;
+  onCreateMemo?: (entry: MediaIndexEntry, text: string) => MemoCreateResult;
   /** 小窓の項目を押したとき（メモのピークを開く） */
   onOpenMemo?: (memoId: string) => void;
   /** メモのピークでの書き直し（オプション）。captureIndex と揃うと編集ボタンが出る。失敗したら reject する */
@@ -383,7 +385,7 @@ export function MaterialSidePeek({
       >
         {previewOverride ?? (liveMemo ? (
           // メモを替えたら書き直しの状態も作り直す（前のメモの書きかけを次のメモに保存しない）
-          <MemoPreviewCard key={entry.fileId} entry={entry} onEditMemo={onEditMemo} />
+          <MemoPreviewCard key={entry.fileId} entry={entry} onEditMemo={onEditMemo} below={<ConnectedToMemo memo={liveMemo} captureIndex={captureIndex} />} />
         ) : (
           <MediaPreview
             entry={entry}

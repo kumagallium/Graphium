@@ -11,6 +11,7 @@
 //   0 件のステップには印を出さない。書き始める入口はブロックのメニューの「メモ」
 // - 同じステップの小窓が開いている間に印を押すと閉じる
 
+import type { MemoCreateResult } from "../mobile-capture/memo-create-result";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { useT } from "../../i18n";
 import type { Rect } from "../../ui/floating-position";
@@ -26,7 +27,7 @@ export type UseStepMemosInput = {
   noteFileId: string | null | undefined;
   captureIndex: CaptureIndex | null | undefined;
   /** メモを書く（保存に失敗したら reject する。書く欄が文を残す）。無ければ読むだけ */
-  onCreateMemo?: (text: string, block: { blockId: string; blockText: string }) => void | Promise<void>;
+  onCreateMemo?: (text: string, block: { blockId: string; blockText: string }) => MemoCreateResult;
   /** 一覧の項目を押したとき（メモのピークを開く） */
   onOpenMemo?: (memoId: string) => void;
 };

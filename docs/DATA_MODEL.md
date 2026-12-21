@@ -5051,19 +5051,23 @@ Defined in `src/lib/storage/types.ts`. The methods cluster into:
   they are the reader's response, not part of the content, so regenerating
   a page or sharing a note never carries or drops them. A write re-reads
   the file first and applies one change; if the key exists but cannot be
-  read, nothing is written), connections the user kept between two memos
+  read, nothing is written), connections the user kept between two memos, or
+  between a memo and a note
   (`memo-connections`; one file, `{ version: 1, updatedAt, connections,
   dismissed, log }` — `connections` maps a pair key (the two capture ids,
-  sorted and joined with `|`) to `{ a, b, at, note?, via?, origin? }`, where
-  `note` is an optional line the user wrote about what the two memos share and
+  sorted and joined with `|`; a note is written as `note:<noteId>`, without the
+  `wiki:` prefix, and at least one side is always a memo; versions that predate
+  this show such a side as missing but keep the entry) to `{ a, b, at, note?, via?, origin? }`, where
+  `note` is an optional line the user wrote about what the two share, `via` says
+  where it was made (`mention` = chosen with `@` while writing the memo) and
   `origin` says where the suggestion came from (`near` / `spread` — the two
   embedding slots below — or `ai`); `dismissed` maps a pair key to `{ at }` for
   suggestions the user turned down in versions up to v0.224.x (there is no
   control for it any more; the entries are kept and still not offered); `log` is
   the history of `keep` / `remove` / `note` / `dismiss` as `{ key, action, at,
   via?, origin? }` (`origin` on `keep` and `dismiss`), oldest first, capped at
-  5000 entries. A connection is a record about two memos, not a memo: it is not
-  listed, searched or quoted as one, and deleting a memo leaves the record in
+  5000 entries. A connection is a record about its two sides, not a memo: it is not
+  listed, searched or quoted as one, and deleting a memo or a note leaves the record in
   place. It follows the same write rule as `reactions`), suggested memo pairs
   (`memo-connection-candidates`; `{ version: 1, generatedAt, basis?, model?,
   pairs: [{ own, candidate, origin? }], ai?: { generatedAt, model?, pairs:

@@ -115,6 +115,16 @@ In the right-hand panel of a material or a note, a few **Related memos** can app
 
 If you see a link, press **Connect**. It ties the two memos together so you can find them again later. You can add a short note on what the two share (connecting works without one). You can leave the others as they are. Connected memos are listed under **Connections**, just below **Memos** in the left navigation.
 
+### Connecting to an earlier memo or note while you write {#memo-mention}
+
+When you are writing a memo and think "this is the same as that one", type <kbd>@</kbd>. A list of earlier memos, notes and AI Knowledge pages opens below the box. Keep typing to narrow it down, choose with <kbd>↑</kbd> <kbd>↓</kbd>, and press <kbd>Enter</kbd> (or click). What you typed after <kbd>@</kbd> is removed from the memo, and the choice appears below the box. You can choose more than one.
+
+![A memo being written in the right-hand panel: "Same as what I saw here @proof". Below the box is a list with two groups, Earlier memos and Notes, and the first item is highlighted.](/screenshots/memo-mention.png)
+
+Press <kbd>Enter</kbd> once more to save the memo, and it is connected to everything you chose. The connections appear just below the memo, and clicking one opens it. They also appear on the other side: below the earlier memo, and in the **Memos** panel of the note, under **Memos connected to this note**. All of them are listed under **Connections** as well. While the list is open, <kbd>Esc</kbd> closes only the list.
+
+This works where you write memos in the right-hand panels and in the small memo windows, and also when you rewrite a memo with the pencil button. It is not available in the **New Memo** window (<kbd>⌘</kbd><kbd>⇧</kbd><kbd>M</kbd>) or in a note opened in a separate window.
+
 If you have set up an AI model, memos you marked with **Spark** also get partners picked by AI. It looks for memos whose topics are far apart but whose way of thinking is the same, and adds one sentence on what is alike. These come first under the memo, with the sentence marked **AI:**. Each memo is sent once, when you mark it (and again only after you edit it): its text and its candidates, up to 800 characters each, go to the **AI model for voice records** (under Voice notes). To stop this, turn off **Let AI also find related memos** in **Settings** → **AI** → **Knowledge**; the suggestions from embeddings still appear.
 
 ## Putting memos into notes

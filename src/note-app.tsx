@@ -459,6 +459,7 @@ import {
 import { RecordsView } from "./features/record-dashboard/RecordsView";
 import type { SharedLibraryTab as SharedLibraryNavTab } from "./features/sharing/SharedLibraryTable";
 import type { SharedLibraryNavState } from "./features/sharing/SharedLibraryView";
+import { usePublishMemoConnectSources } from "./features/memo-connections/connect-sources";
 import { useMemoConnections } from "./features/memo-connections/memo-connection-store";
 import { selectInboxOcrTargets } from "./features/mobile-capture/inbox/ocr-targets";
 import { selectInboxTranscribeTargets } from "./features/mobile-capture/inbox/transcribe-targets";
@@ -1263,7 +1264,7 @@ type NoteEditorProps = {
     folder?: string,
     // 作り方（紙の写真から AI が読んだメモ）。人が書くメモでは渡さない
     generatedBy?: import("./features/mobile-capture").MemoGeneratedBy,
-  ) => void | Promise<void>;
+  ) => import("./features/mobile-capture/memo-create-result").MemoCreateResult;
   /**
    * ノートに貼った素材（画像・動画・PDF）のメモの印の小窓からメモを書く。
    * sourceAsset を付け、block（印のあるブロック）があれば sourceNote も付ける
@@ -1273,7 +1274,7 @@ type NoteEditorProps = {
     text: string,
     asset: { fileId: string; type: import("./features/asset-browser").MediaType },
     block?: { blockId: string; blockText: string },
-  ) => void | Promise<void>;
+  ) => import("./features/mobile-capture/memo-create-result").MemoCreateResult;
   /**
    * ノートの横のサイドピークで素材の文を選んだときのメモ保存。作ったメモを返す（失敗は null）。
    * quoted: そのメモをこのノートへ引用する（知らせの文言が変わる。引用はノート側で行う）
@@ -1287,7 +1288,7 @@ type NoteEditorProps = {
     text: string,
     edge: import("./features/mobile-capture").MemoSourceEdge,
     generatedBy?: import("./features/mobile-capture").MemoGeneratedBy,
-  ) => void | Promise<void>;
+  ) => import("./features/mobile-capture/memo-create-result").MemoCreateResult;
   /**
    * 別のノート（計画ノートの工程グラフの箱が指す工程ノートなど）に付くメモを書く。sourceNote を
    * そのノートにして保存する。保存に失敗したら reject する。無ければ書けない（読むだけ）
@@ -1296,7 +1297,7 @@ type NoteEditorProps = {
     text: string,
     note: { fileId: string; title?: string },
     generatedBy?: import("./features/mobile-capture").MemoGeneratedBy,
-  ) => Promise<void>;
+  ) => import("./features/mobile-capture/memo-create-result").MemoCreateResult;
   /** 右パネル「Memos」タブからメモを削除する */
   onDeleteNoteMemo?: (memoId: string) => void;
   /** メモの書き直し（右パネル・メモのサイドピーク）。失敗したら reject する */
@@ -11397,26 +11398,31 @@ export function NoteApp() {
     },
     [setIngestToast],
   );
-  /** メモを保存して成否を返す。失敗のピルはここで出す */
-  const saveMemo = useCallback(
+  /** メモを保存して、作ったメモを返す（失敗は null）。失敗のピルはここで出す */
+  const saveMemoEntry = useCallback(
     async (
       text: string,
       sourceAsset?: MemoSourceAsset,
       sourceNote?: MemoSourceNote,
       folder?: string,
       opts?: { toastOnSuccess?: boolean; sourceEdge?: MemoSourceEdge; reactions?: readonly ReactionValue[]; generatedBy?: MemoGeneratedBy },
-    ): Promise<boolean> => {
+    ): Promise<CaptureEntry | null> => {
       const entry = await capture.handleCreateCaptureEntry(text, sourceAsset, sourceNote, folder, opts?.sourceEdge, opts?.generatedBy);
       if (!entry) {
         pushMemoToast("failed");
-        return false;
+        return null;
       }
       if (opts?.toastOnSuccess) pushMemoToast("saved");
       // 書く画面で選んだリアクションは、保存が成功してメモの id が決まった後に付ける
       if (opts?.reactions?.length) void setReactionsOnCreate(entry.id, opts.reactions);
-      return true;
+      return entry;
     },
     [capture.handleCreateCaptureEntry, pushMemoToast],
+  );
+  /** saveMemoEntry の成否だけを返す版 */
+  const saveMemo = useCallback(
+    async (...args: Parameters<typeof saveMemoEntry>): Promise<boolean> => (await saveMemoEntry(...args)) !== null,
+    [saveMemoEntry],
   );
   /** 右パネル・サイドピークでの書き直し。失敗したら reject し、書き直しの欄が文を残して知らせる */
   const editMemoInPanel = useCallback(
@@ -11434,13 +11440,15 @@ export function NoteApp() {
   );
   /**
    * 素材についてのメモ（sourceAsset のみ）を書く小窓・書く欄用。保存に失敗したら reject して、
-   * 書く欄（MemoComposer）が書いた文を残せるようにする
+   * 書く欄（MemoComposer）が書いた文を残せるようにする。作ったメモを返す（@ で選んだ相手とつなげるため）
    */
   const createAssetMemo = useCallback(
     async (asset: MemoSourceAsset, text: string, sourceNote?: MemoSourceNote) => {
-      if (!(await saveMemo(text, asset, sourceNote))) throw new Error("memo save failed");
+      const entry = await saveMemoEntry(text, asset, sourceNote);
+      if (!entry) throw new Error("memo save failed");
+      return entry;
     },
-    [saveMemo],
+    [saveMemoEntry],
   );
   /**
    * 素材のビューアで選んだ文をメモにする（本文＝選んだ文＋「— 出典」、sourceAsset に素材とページ）。
@@ -14630,6 +14638,32 @@ export function NoteApp() {
       setListMaterialPeekEntry(entry);
     }
   }, [capture.captureIndex, closeAllViews, router]);
+
+  // メモの @（過去のメモやノートとつなげる）の探し先と開き方。書く欄は各所にあるので、ここで 1 回だけ差し込む
+  const openConnectedNote = useCallback((noteId: string) => {
+    const entry = fm.noteIndex?.notes.find((n) => n.noteId === noteId);
+    const target = entry?.source === "ai" ? `wiki:${noteId}` : noteId;
+    setListMaterialPeekEntry(null);
+    if (fm.activeAssetType) openAssetPeek(target);
+    else if (openSidePeekRef.current) openSidePeekRef.current(target);
+    else openListPeek(target);
+  }, [fm.noteIndex, fm.activeAssetType, openAssetPeek, openListPeek]);
+  const assetNameOf = useMemo(() => {
+    const names = new Map((fm.mediaIndex?.media ?? []).map((m) => [m.fileId, m.name] as const));
+    return (fileId: string) => names.get(fileId);
+  }, [fm.mediaIndex]);
+  usePublishMemoConnectSources(
+    useMemo(
+      () => ({
+        captureIndex: capture.captureIndex,
+        noteIndex: fm.noteIndex ?? null,
+        assetNameOf,
+        openMemo: handleOpenMemoSource,
+        openNote: openConnectedNote,
+      }),
+      [capture.captureIndex, fm.noteIndex, assetNameOf, handleOpenMemoSource, openConnectedNote],
+    ),
+  );
 
   // Cmd+K のメモ欄からメモを選んだとき。memo: ソースを開くのと同じピークに出す
   // （エディタ表示中はノートの横、それ以外は一覧側の素材ピーク）。
@@ -21741,14 +21775,15 @@ export function NoteApp() {
               // 保存に失敗したら reject する（書く欄・ダイアログが書いた文を残す。知らせは右下のピル）
               if (!fm.activeFileId) return;
               // wiki: / skill: の接頭辞は外して保存する（メモパネル・紐付けの照合は接頭辞なしの id で行う）
-              const ok = await saveMemo(text, block?.asset, {
+              const entry = await saveMemoEntry(text, block?.asset, {
                 fileId: stripDocKeyPrefix(fm.activeFileId),
                 title: fm.activeDoc?.title,
                 ...(block
                   ? { blockId: block.blockId, blockText: block.blockText }
                   : {}),
               }, folder, { toastOnSuccess: Boolean(block), generatedBy });
-              if (!ok) throw new Error("memo save failed");
+              if (!entry) throw new Error("memo save failed");
+              return entry;
             }}
             onSaveSelectionMemo={saveSelectionMemo}
             onCreateAssetMemo={(text, asset, block) => {
@@ -21777,16 +21812,18 @@ export function NoteApp() {
                 title: fm.activeDoc?.title,
                 edge,
               });
-              const ok = await saveMemo(text, undefined, sourceNote, undefined, { sourceEdge, generatedBy });
-              if (!ok) throw new Error("memo save failed");
+              const entry = await saveMemoEntry(text, undefined, sourceNote, undefined, { sourceEdge, generatedBy });
+              if (!entry) throw new Error("memo save failed");
+              return entry;
             }}
             onCreateMemoOnNote={async (text, note, generatedBy) => {
               // 工程グラフの箱（工程ノート）へのメモ。付け先はそのノート（接頭辞は外す）。保存に失敗したら reject
-              const ok = await saveMemo(text, undefined, {
+              const entry = await saveMemoEntry(text, undefined, {
                 fileId: stripDocKeyPrefix(note.fileId),
                 ...(note.title ? { title: note.title } : {}),
               }, undefined, { generatedBy });
-              if (!ok) throw new Error("memo save failed");
+              if (!entry) throw new Error("memo save failed");
+              return entry;
             }}
             memoContextRef={noteMemoContextRef}
             onDeleteNoteMemo={capture.handleDeleteCapture}

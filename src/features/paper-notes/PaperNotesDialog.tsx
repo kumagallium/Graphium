@@ -4,6 +4,7 @@
 // 読み方は 2 つ: additions（印刷した紙への書き足しだけ。今までの読み方）／ page（手書きのページ全体を書き起こす）。
 // 白紙のノートは聞かずに page、本文があるノートは写真が決まったあとに紙の種類（kind）を聞く
 
+import type { MemoCreateResult } from "../mobile-capture/memo-create-result";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { t, useLocaleSubscription } from "../../i18n";
 import { toGenerationLanguage } from "../../lib/language";
@@ -65,12 +66,12 @@ export type PaperNotesDialogProps = {
   getFlowGraph?: () => FlowGraphData | null;
   /** 矢印（線）のメモを保存する。失敗は reject。無ければ矢印のメモは提案しない（読むだけの画面） */
   // generatedBy: 読んだ写真・モデル・直したか（メモの作り方。PROV の wasGeneratedBy）
-  onCreateEdgeMemo?: (text: string, edge: MemoSourceEdge, generatedBy?: MemoGeneratedBy) => void | Promise<void>;
+  onCreateEdgeMemo?: (text: string, edge: MemoSourceEdge, generatedBy?: MemoGeneratedBy) => MemoCreateResult;
   /**
    * ステップのメモ（ブロックのメモ）を保存する。失敗は reject。
    * 無ければ図の箱の書き込みもステップのメモにせず、本文へ入れる
    */
-  onCreateStepMemo?: (text: string, step: { blockId: string; title: string }, generatedBy?: MemoGeneratedBy) => void | Promise<void>;
+  onCreateStepMemo?: (text: string, step: { blockId: string; title: string }, generatedBy?: MemoGeneratedBy) => MemoCreateResult;
   /**
    * 計画ノートの工程グラフ（表の 1 行 = 工程の箱）。開いたときに 1 回読む。箱が 1 つ以上あれば、
    * ステップの図の代わりに使う（計画ノートの印刷の末尾は工程グラフ）。無ければ今までのステップの図
@@ -80,7 +81,7 @@ export type PaperNotesDialogProps = {
    * 工程のメモ（工程ノートのメモ、または工程ノートが無い行は計画ノートの表のブロックのメモ）を保存する。失敗は reject。
    * 無ければ工程の箱の書き込みを工程のメモにせず、本文へ入れる
    */
-  onCreateBoxMemo?: (text: string, target: PaperBoxTarget, generatedBy?: MemoGeneratedBy) => void | Promise<void>;
+  onCreateBoxMemo?: (text: string, target: PaperBoxTarget, generatedBy?: MemoGeneratedBy) => MemoCreateResult;
   /**
    * ノートの中の画像（手書き）から開いたとき。写真は選ばせず、その画像をページとして書き起こす。
    * 入れる場所は画像のすぐ下で、入れたあと画像を畳む（消さない）

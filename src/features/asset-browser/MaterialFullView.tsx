@@ -12,6 +12,7 @@
 //   - Asset graph は full mode の **デフォルトで開く**（利用可能なら）
 //   - Metadata は右パネルのタブとして提供（Graph と相互排他）
 
+import type { MemoCreateResult } from "../mobile-capture/memo-create-result";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Network, Info, StickyNote, Bot } from "lucide-react";
 import { cn } from "../../lib/utils";
@@ -109,7 +110,7 @@ export type MaterialFullViewProps = {
    * Memos タブの入力欄から新規メモを追加する。
    * 親側で sourceAsset の付与・トースト等を行う想定。
    */
-  onCreateMemo?: (text: string) => void | Promise<void>;
+  onCreateMemo?: (text: string) => MemoCreateResult;
 };
 
 export function MaterialFullView({

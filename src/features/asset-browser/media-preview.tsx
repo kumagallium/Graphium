@@ -2,7 +2,7 @@
 // type ごとに viewer を切り替える。プロバイダ依存の URL を blob URL に解決して表示する。
 // 旧 MediaDetailModal から分離して、MaterialSidePeek / MaterialFullView 等で再利用できるようにしたもの。
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Pencil } from "lucide-react";
 import { IconButton } from "@/ui/icon-button";
 import { getActiveProvider } from "../../lib/storage/registry";
@@ -143,10 +143,13 @@ export type MediaPreviewProps = {
 export function MemoPreviewCard({
   entry,
   onEditMemo,
+  below,
 }: {
   entry: MediaIndexEntry;
   /** メモの書き直し（オプション）。渡すと編集ボタンが出る */
   onEditMemo?: EditMemoHandler;
+  /** 本文の下に足す中身（つなげた相手など） */
+  below?: ReactNode;
 }) {
   const t = useT();
   const [editing, setEditing] = useState(false);
@@ -190,6 +193,7 @@ export function MemoPreviewCard({
           entry.memoText ?? ""
         )}
       </div>
+      {below}
     </div>
   );
 }
