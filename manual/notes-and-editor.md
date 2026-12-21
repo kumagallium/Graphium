@@ -890,7 +890,7 @@ Columns of numbers are aligned to the right so the digits line up <Badge type="t
 
 A PDF and a Word export print the name shown above a table right above it <Badge type="tip" text="Added in v0.224.3 (2026-12-21)" />. A table you have not named is printed as "Table 1", "Table 2", just as on screen. That number counts only the tables without a name. To number tables as a paper does, give every table a name that includes its number, such as "Table 1. Dough formula".
 
-In Word, a table that runs onto the next page repeats its heading row at the top of that page.
+In Word, a table that runs onto the next page repeats its heading row at the top of that page <Badge type="tip" text="Added in v0.224.4 (2026-12-21)" />.
 
 ### Expanding a table
 
