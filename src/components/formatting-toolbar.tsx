@@ -40,6 +40,7 @@ import {
 import { deselectImageNode, openImagePeek, resolveImagePeekFileId } from "../blocks/image-peek";
 import { canTranscribeImage } from "../features/paper-notes/image-transcribe";
 import { ImageTranscribeToolbarButton } from "../features/paper-notes/ImageTranscribeToolbarButton";
+import { InkRewriteToolbarButton } from "../features/ink/InkRewriteToolbarButton";
 import { getActiveProvider } from "../lib/storage/registry";
 import { withScriptStyleButtons } from "../base/script-style-button";
 
@@ -278,6 +279,18 @@ export function NoteFormattingToolbar(props: FormattingToolbarProps) {
               key={`annotate-${mediaSel.blockId}`}
               blockId={mediaSel.blockId}
               editor={editor}
+            />
+          )}
+        {/* 手書きの画像を書き直す（画像にしまってある線のデータがあるときだけ出る。手書きの欄に戻す） */}
+        {(editor as any).isEditable !== false &&
+          mediaSel?.blockType === "image" &&
+          selectedImageUrl &&
+          !!(editor as any).schema?.blockSpecs?.ink && (
+            <InkRewriteToolbarButton
+              key={`ink-rewrite-${mediaSel.blockId}`}
+              editor={editor}
+              blockId={mediaSel.blockId}
+              url={selectedImageUrl}
             />
           )}
         {/* 手書きの画像をテキストにする（AI が読み、確かめてから画像のすぐ下に入れる。画像は畳んで残す） */}

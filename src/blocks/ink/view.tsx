@@ -10,7 +10,7 @@
 
 import { createReactBlockSpec } from "@blocknote/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Eraser, PenLine, Redo2, Undo2, ZoomIn, ZoomOut } from "lucide-react";
+import { Eraser, GripHorizontal, Maximize2, Minimize2, PenLine, Redo2, Undo2, ZoomIn, ZoomOut } from "lucide-react";
 import { Button, ExperimentalMark, IconButton } from "../../ui";
 import { cn } from "@/lib/utils";
 import { t, useLocaleSubscription } from "../../i18n";
@@ -34,7 +34,8 @@ import {
   type InkStroke,
 } from "../../features/ink/ink-model";
 import { strokesToPngBlob } from "../../features/ink/ink-render";
-import { getInkUpload, replaceInkWithImage } from "../../features/ink/insert-ink-image";
+import { getInkUpload, rememberInkHeight, replaceInkWithImage } from "../../features/ink/insert-ink-image";
+import { embedInkInPngBlob } from "../../features/ink/png-ink";
 
 // インクの色は「紙に書いた色」で、画面の明暗に合わせて変えない（書き出した画像と同じ色で見せる）
 const INK_COLORS = [
@@ -73,6 +74,28 @@ function InkBlockView({ block, editor }: ViewProps) {
   const [zoom, setZoom] = useState(savedZoom);
   const zoomRef = useRef(zoom);
   const writtenZoomRef = useRef(savedZoom);
+  const writtenHeightRef = useRef(savedHeight);
+  // 画面いっぱいに広げているか（ノートには残さない。開くたびにノートの中から始まる）
+  const [full, setFull] = useState(false);
+  const [viewportHeight, setViewportHeight] = useState(0);
+  const toolbarRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!full) return;
+    const fit = () => {
+      const visible = window.visualViewport?.height ?? window.innerHeight;
+      setViewportHeight(Math.max(INK_MIN_HEIGHT, Math.floor(visible - (toolbarRef.current?.offsetHeight ?? 48))));
+    };
+    fit();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setFull(false);
+    };
+    window.addEventListener("resize", fit);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("resize", fit);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [full]);
   const [flags, setFlags] = useState({ has: strokes.length > 0, undo: false, redo: false });
   const [tool, setTool] = useState<InkTool>("pen");
   const [color, setColor] = useState<string>(INK_COLORS[0].value);
@@ -121,12 +144,19 @@ function InkBlockView({ block, editor }: ViewProps) {
       timerRef.current = null;
     }
     const text = serializeStrokes(latestRef.current);
-    if (text === writtenRef.current && zoomRef.current === writtenZoomRef.current) return;
+    if (
+      text === writtenRef.current &&
+      zoomRef.current === writtenZoomRef.current &&
+      heightRef.current === writtenHeightRef.current
+    ) {
+      return;
+    }
     try {
       const current = editor.getBlock?.(blockId);
       if (!current || editor.isEditable === false) return;
       writtenRef.current = text;
       writtenZoomRef.current = zoomRef.current;
+      writtenHeightRef.current = heightRef.current;
       editor.updateBlock(current, { props: { strokes: text, height: heightRef.current, zoom: zoomRef.current } });
     } catch {
       // ノートが閉じられた直後など。書きかけは次に開いたときの props までで残る
@@ -174,6 +204,37 @@ function InkBlockView({ block, editor }: ViewProps) {
     },
     [flush],
   );
+  /** 欄の下の端を引っ張って、高さを変える。書いた線が隠れる高さにはしない */
+  const dragRef = useRef<{ pointerId: number; startY: number; startHeight: number } | null>(null);
+  const onResizeDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    try {
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+    } catch {
+      // 受けられなくても、動きは追える範囲で追う
+    }
+    dragRef.current = { pointerId: event.pointerId, startY: event.clientY, startHeight: heightRef.current };
+  };
+  const onResizeMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    event.preventDefault();
+    const wanted = drag.startHeight + (event.clientY - drag.startY) / zoomRef.current;
+    const next = grownHeight(latestRef.current, paperHeightFor(Math.round(wanted), zoomRef.current));
+    if (next === heightRef.current) return;
+    heightRef.current = next;
+    setHeight(next);
+  };
+  const onResizeUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    dragRef.current = null;
+    // 次に開く欄は、この見た目の高さで開く
+    rememberInkHeight(Math.round(heightRef.current * zoomRef.current));
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(flush, SAVE_DELAY_MS);
+  };
+
   /** ボタン: 等倍に近ければ半分に縮め、縮めてあれば戻せるところまで戻す */
   const toggleZoom = () => {
     const viewWidth = (surfaceRef.current?.getSize().width ?? 0) * zoomRef.current;
@@ -203,7 +264,14 @@ function InkBlockView({ block, editor }: ViewProps) {
       const result = await strokesToPngBlob(current, size);
       if (!result) throw new Error("no image");
       const name = inkFileName(t("ink.filePrefix"), new Date());
-      const url = await upload(new File([result.blob], name, { type: "image/png" }));
+      // 線のデータを画像の中にしまう（あとで「書き直す」で欄に戻せる）。しまえなくても画像は入れる
+      let blob = result.blob;
+      try {
+        blob = await embedInkInPngBlob(result.blob, { strokes: current, height: heightRef.current, zoom: zoomRef.current });
+      } catch {
+        blob = result.blob;
+      }
+      const url = await upload(new File([blob], name, { type: "image/png" }));
       if (!replaceInkWithImage(editor, blockId, { url, name, cssWidth: result.cssWidth })) throw new Error("no block");
     } catch {
       // 書いたものは残したまま、もう一度押せるようにする
@@ -220,6 +288,7 @@ function InkBlockView({ block, editor }: ViewProps) {
         height={height}
         zoom={zoom}
         onZoom={changeZoom}
+        minViewHeight={full ? viewportHeight : 0}
         tool={tool}
         color={color}
         penWidth={penWidth}
@@ -228,7 +297,7 @@ function InkBlockView({ block, editor }: ViewProps) {
         stats={statsRef.current}
       />
     ),
-    [strokes, height, zoom, changeZoom, tool, color, penWidth, editable, saving, onChange],
+    [strokes, height, zoom, changeZoom, full, viewportHeight, tool, color, penWidth, editable, saving, onChange],
   );
 
   if (!editable) {
@@ -243,11 +312,18 @@ function InkBlockView({ block, editor }: ViewProps) {
     <div
       data-test="ink-block"
       contentEditable={false}
-      className="w-full overflow-hidden rounded-lg border border-border bg-background"
+      data-full={full ? "true" : "false"}
+      className={cn(
+        "bg-background",
+        full
+          ? // 画面いっぱい。ノートの上に重ねる（道具は上に固定・紙は中で送れる）
+            "fixed inset-0 z-50 flex flex-col overflow-hidden"
+          : "w-full overflow-hidden rounded-lg border border-border",
+      )}
       // 道具を押してもエディタの選択・キーボードを動かさない
       style={{ userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" }}
     >
-      <div className="flex flex-wrap items-center gap-2 border-b border-border px-2 py-1.5">
+      <div ref={toolbarRef} className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-2 py-1.5">
         <span className="flex items-center gap-1.5 text-xs font-semibold text-foreground" onClick={onTitleTap}>
           {t("ink.title")}
           <ExperimentalMark />
@@ -334,6 +410,14 @@ function InkBlockView({ block, editor }: ViewProps) {
         >
           {zoom > 0.75 ? <ZoomOut /> : <ZoomIn />}
         </IconButton>
+        <IconButton
+          aria-label={full ? t("ink.shrink") : t("ink.expand")}
+          tooltip={full ? t("ink.shrink") : t("ink.expand")}
+          onClick={() => setFull((prev) => !prev)}
+          data-test="ink-full"
+        >
+          {full ? <Minimize2 /> : <Maximize2 />}
+        </IconButton>
         <div className="ml-auto flex items-center gap-2">
           {error && (
             <span className="text-xs text-destructive" role="alert">
@@ -345,7 +429,7 @@ function InkBlockView({ block, editor }: ViewProps) {
           </Button>
         </div>
       </div>
-      <div className="relative">
+      <div className={cn("relative", full && "min-h-0 flex-1 overflow-y-auto")}>
         {surface}
         {!flags.has && (
           <p className="pointer-events-none absolute inset-x-0 top-1/3 text-center text-sm" style={{ color: "#8a8f98" }}>
@@ -353,6 +437,23 @@ function InkBlockView({ block, editor }: ViewProps) {
           </p>
         )}
       </div>
+      {/* 欄の下の端。引っ張ると高さが変わる（画面いっぱいのときは出さない） */}
+      {!full && (
+        <div
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label={t("ink.resize")}
+          data-test="ink-resize"
+          onPointerDown={onResizeDown}
+          onPointerMove={onResizeMove}
+          onPointerUp={onResizeUp}
+          onPointerCancel={onResizeUp}
+          className="flex h-5 cursor-ns-resize items-center justify-center border-t border-border text-muted-foreground"
+          style={{ touchAction: "none" }}
+        >
+          <GripHorizontal size={16} />
+        </div>
+      )}
     </div>
   );
 }

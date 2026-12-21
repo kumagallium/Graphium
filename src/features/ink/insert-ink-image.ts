@@ -54,6 +54,32 @@ export function markInkEditorFocused(editor: object | null | undefined): void {
   if (editor) focused.add(editor);
 }
 
+
+const HEIGHT_KEY = "graphium.ink.lastHeight";
+
+/** 最後に自分で決めた欄の高さ（次に開く欄の最初の高さ）。決めたことが無ければ最小の高さ */
+export function rememberedInkHeight(): number {
+  try {
+    const saved = Number(window.localStorage.getItem(HEIGHT_KEY));
+    if (Number.isFinite(saved) && saved >= INK_MIN_HEIGHT) return Math.min(INK_MAX_OPEN_HEIGHT, Math.round(saved));
+  } catch {
+    // 覚えていなくても、最小の高さで開ける
+  }
+  return INK_MIN_HEIGHT;
+}
+
+/** 欄の下の端を引っ張って決めた高さを覚える */
+export function rememberInkHeight(height: number): void {
+  try {
+    window.localStorage.setItem(HEIGHT_KEY, String(Math.max(INK_MIN_HEIGHT, Math.round(height))));
+  } catch {
+    // 覚えられなくても、この欄の高さは変わっている
+  }
+}
+
+/** 覚えた高さで開くときの上限（開いた欄が画面を埋めつくさないように） */
+const INK_MAX_OPEN_HEIGHT = 1200;
+
 /**
  * 手書きの欄を入れる。入れたブロックの id を返す（入れられなければ null）。
  *
@@ -62,7 +88,7 @@ export function markInkEditorFocused(editor: object | null | undefined): void {
  * - 入れる場所のブロックが空（スラッシュだけ）の段落なら、置き換える
  */
 export function insertInkBlock(editor: any, place: "cursor" | "auto"): string | null {
-  return insertBlockAtPlace(editor, { type: "ink", props: { strokes: "", height: INK_MIN_HEIGHT } }, place);
+  return insertBlockAtPlace(editor, { type: "ink", props: { strokes: "", height: rememberedInkHeight() } }, place);
 }
 
 /**

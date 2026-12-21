@@ -6706,7 +6706,9 @@ Builds up to v0.224.1 do not know the `ink` block, the handwriting space a perso
 `strokes` (the strokes written so far: a JSON array of `{ c: color, w: width, p: [x, y, pressure, …] }`, coordinates in
 paper units from the top-left of the paper), `height` (the height of the paper in paper units; it grows as the writing
 nears the bottom) and `zoom` (the scale the paper is shown at, 0.4–1, default 1: a paper unit is `zoom` CSS px, so a
-smaller value fits a wider paper into the same space). Such a build would drop the whole block on load and the writing would be gone on save. A note that
+smaller value fits a wider paper into the same space). Finishing the writing replaces the block with a standard `image`
+block; the PNG carries the strokes, `height` and `zoom` in an uncompressed `iTXt` chunk with the keyword `graphium-ink`
+(`{ v: 1, s: <strokes>, h, z }`), so the image can be turned back into an `ink` block later. Such a build would drop the whole block on load and the writing would be gone on save. A note that
 contains the following is therefore written as 12 (`level: 12`; `MAX_DOCUMENT_VERSION` is 12) and those builds open it
 read-only:
 

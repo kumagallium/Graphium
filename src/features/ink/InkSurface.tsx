@@ -42,6 +42,8 @@ type Props = {
   zoom?: number;
   /** 2 本の指でつまんで縮尺を変え終えたとき */
   onZoom?: (zoom: number) => void;
+  /** 見た目の高さの下限（CSS px）。画面いっぱいに広げたとき、紙を画面の高さまで伸ばす */
+  minViewHeight?: number;
   tool: InkTool;
   color: string;
   penWidth: number;
@@ -115,7 +117,7 @@ type Active =
   | { kind: "pinch"; pointerId: number; pointerType: string; otherId: number; startDistance: number; startZoom: number; max: number };
 
 export const InkSurface = forwardRef<InkSurfaceHandle, Props>(function InkSurface(
-  { strokes, height, zoom = 1, onZoom, tool, color, penWidth, readOnly = false, onChange, stats },
+  { strokes, height, zoom = 1, onZoom, minViewHeight = 0, tool, color, penWidth, readOnly = false, onChange, stats },
   ref,
 ) {
   // つまんでいる間は、ここで持つ縮尺で描く。指を離したら親へ知らせ、親の値（zoom）に戻る
@@ -123,7 +125,7 @@ export const InkSurface = forwardRef<InkSurfaceHandle, Props>(function InkSurfac
   const viewZoom = pinchZoom ?? zoom;
   const zoomRef = useRef(viewZoom);
   zoomRef.current = viewZoom;
-  const paperHeight = paperHeightFor(height, viewZoom);
+  const paperHeight = Math.max(paperHeightFor(height, viewZoom), Math.ceil(minViewHeight / viewZoom));
   const viewHeight = Math.round(paperHeight * viewZoom);
   // 紙に触れている指の位置（つまむ長さを測る）
   const touchesRef = useRef(new Map<number, { x: number; y: number }>());
