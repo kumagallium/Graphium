@@ -48,6 +48,8 @@ export type MeetingTranscriptCardProps = {
   loadAudio?: () => Promise<string | null>;
   /** 録音前（ready）の操作。「相手の声も録る」と「録音を始める」 */
   captureSystem?: boolean;
+  /** iPad: マイクしか録れないので「相手の声も録る」を出さない */
+  micOnly?: boolean;
   onCaptureSystemChange?: (value: boolean) => void;
   /** 別の録音が進行中（または開始処理中）で、この「録音を始める」は押せない */
   recordingBusy?: boolean;
@@ -271,17 +273,19 @@ export function MeetingTranscriptCard(p: MeetingTranscriptCardProps) {
         ) : (
           <div className="mt-2 space-y-2">
             <p className="text-sm text-foreground">{t("meeting.consent")}</p>
-            <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
-              <input
-                type="checkbox"
-                checked={p.captureSystem ?? true}
-                disabled={!p.editable || !p.onCaptureSystemChange}
-                onChange={(e) => p.onCaptureSystemChange?.(e.target.checked)}
-              />
-              {t("meeting.captureSystemLabel")}
-            </label>
+            {!p.micOnly && (
+              <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
+                <input
+                  type="checkbox"
+                  checked={p.captureSystem ?? true}
+                  disabled={!p.editable || !p.onCaptureSystemChange}
+                  onChange={(e) => p.onCaptureSystemChange?.(e.target.checked)}
+                />
+                {t("meeting.captureSystemLabel")}
+              </label>
+            )}
             <p className="text-xs text-muted-foreground">
-              {(p.captureSystem ?? true) ? t("meeting.headphonesHint") : t("meeting.selfOnlyHint")}
+              {t(p.micOnly ? "meeting.micOnlyHint" : (p.captureSystem ?? true) ? "meeting.headphonesHint" : "meeting.selfOnlyHint")}
             </p>
             {/* 会議中のメモはノートそのものに書く（専用のメモ欄は作らない）。清書と要約の手がかりになる */}
             {p.summaryEnabled && <p className="text-xs text-muted-foreground">{t("meetingBlock.readyNotesHint")}</p>}

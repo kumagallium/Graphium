@@ -125,7 +125,8 @@ export type MeetingPhase =
 /** 録音の保存の様子。failing = いま書けていない、low = 空きが少ない */
 export type MeetingStorageState = "ok" | "low" | "failing";
 
-export type MeetingErrorKind = "permissionDenied" | "failed";
+/** micDenied は iPad だけ（マイクしか録らないので、断られたら始めない） */
+export type MeetingErrorKind = "permissionDenied" | "micDenied" | "failed";
 
 /** エラーが起きた場面（表示先の出し分けに使う） */
 export type MeetingErrorContext = "start" | "stop" | "recording";

@@ -13,6 +13,7 @@ import { MeetingStartDialog } from "./MeetingStartDialog";
 import { formatElapsed } from "./format-elapsed";
 import { registerRecording, storageResultKey } from "./register-recording";
 import * as api from "./api";
+import { canCaptureSystem } from "./capture-system";
 import { bytesToMb, canAutoDownload, useModelDownloadState } from "./model-auto-download";
 import { clearResult, clearTranscribe, dismissError, onAutoModelDownloadFailed, transcribeToastKey } from "./store";
 import { getMeetingSettings } from "../settings/store";
@@ -214,6 +215,7 @@ export function MeetingRecorderMount({
             : null
         }
         modelDownloading={modelDl.status === "downloading"}
+        micOnly={!canCaptureSystem()}
         captureSystem={rec.captureSystem}
         onCaptureSystemChange={rec.setCaptureSystem}
         onStart={() => {

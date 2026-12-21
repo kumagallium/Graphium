@@ -10,7 +10,7 @@ import { aliasToolNames, restoreToolNames } from "./tool-name-alias.js";
 import { deferTools, type DeferrableTools } from "./deferred-tools.js";
 import { toWellFormed, sanitizeMessages } from "./well-formed-text.js";
 import { CodedError, type AiErrorCode } from "../../lib/ai-error-codes.js";
-import { isLocalApiBase, isLocalCapacityError, isLocalUnavailableError } from "./local-model.js";
+import { isLocalCapacityError, isLocalUnavailableError, isNearbyApiBase } from "./local-model.js";
 import { isSubscriptionProvider, runsToolsThroughLanguageModel } from "../../lib/subscription-providers.js";
 import {
   nativeToolsCacheKey,
@@ -202,15 +202,15 @@ export async function runAgentLoop(params: AgentRunParams): Promise<AgentRunResu
       const plan = describeChatGptPlanError(err);
       if (plan) throw new CodedError(plan.message, plan.code);
     }
-    // このパソコンで動くモデルの文脈の枠が足りなかったらしい失敗は、設定の見直しを案内する
-    if (isLocalApiBase(params.modelConfig?.apiBase) && isLocalCapacityError(err)) {
+    // 手元（このパソコン・同じネットワーク）で動くモデルの文脈の枠が足りなかったらしい失敗は、設定の見直しを案内する
+    if (isNearbyApiBase(params.modelConfig?.apiBase) && isLocalCapacityError(err)) {
       throw new CodedError(
         "The local model ran out of room for this request. In LM Studio (or your local server), raise the context length, set the number of requests it handles at once to 1, and load the model again.",
         "LOCAL_MODEL_CAPACITY",
       );
     }
-    // このパソコンで動くモデルが応答しない・読み込めない（入れ替えの競合・未読み込み・サーバー停止）
-    if (isLocalApiBase(params.modelConfig?.apiBase) && isLocalUnavailableError(err)) {
+    // 手元で動くモデルが応答しない・読み込めない（入れ替えの競合・未読み込み・サーバー停止）
+    if (isNearbyApiBase(params.modelConfig?.apiBase) && isLocalUnavailableError(err)) {
       throw new CodedError(
         "The local model did not respond. Check that the model is loaded in LM Studio (or your local server) and that no other app has loaded a different model, then try again.",
         "LOCAL_MODEL_UNAVAILABLE",

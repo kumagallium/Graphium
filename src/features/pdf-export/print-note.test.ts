@@ -6,7 +6,7 @@
 // 持たないので、実ブラウザでの確認に任せる）。
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
-import { cloneEditorContent, buildHeader, printAndWait, printNote, shrinkCalcBlocksToFit } from "./print-note";
+import { cloneEditorContent, buildHeader, printAndWait, printJobName, printNote, shrinkCalcBlocksToFit } from "./print-note";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -46,6 +46,11 @@ describe("cloneEditorContent", () => {
     const clone = cloneEditorContent(editor);
     expect(clone.querySelector(".bn-trailing-block")).toBeNull();
     expect(clone.textContent).toContain("本文");
+  });
+
+  it("声で書くの目印（チャットに送りました）を落とす", () => {
+    const editor = makeEditor(`<div class="bn-block-group"><div class="gm-voice-ask-mark">チャットに送りました</div><p>本文</p></div>`);
+    expect(cloneEditorContent(editor).textContent?.trim()).toBe("本文");
   });
 
   it("draggable な画像ブロックの本体は残す（ProseMirror が中身の無いブロックに付ける）", () => {
@@ -252,12 +257,89 @@ describe("printAndWait", () => {
     (window as unknown as Record<string, unknown>).__TAURI__ = {};
     try {
       await expect(printAndWait()).resolves.toBeUndefined();
-      expect(invoke).toHaveBeenCalledWith("print_webview");
+      expect(invoke).toHaveBeenCalledWith("print_webview", { jobName: null });
       expect(print).not.toHaveBeenCalled();
     } finally {
       delete (window as unknown as Record<string, unknown>).__TAURI__;
       vi.unstubAllGlobals();
       vi.mocked(invoke).mockClear();
     }
+  });
+
+  // 「PDF として保存」のファイル名の初期値は、ブラウザではページの題から決まる。
+  // 印刷の間だけノートの題に差し替え、閉じたら元に戻す
+  it("印刷の間だけページの題をノートの題にし、閉じたら戻す", async () => {
+    document.title = "Graphium";
+    let titleAtPrint = "";
+    vi.stubGlobal("print", () => {
+      titleAtPrint = document.title;
+      setTimeout(() => window.dispatchEvent(new Event("afterprint")), 0);
+    });
+    await printAndWait("パン作りの記録");
+    expect(titleAtPrint).toBe("パン作りの記録");
+    expect(document.title).toBe("Graphium");
+    vi.unstubAllGlobals();
+  });
+
+  it("名前が無いときはページの題に触らない", async () => {
+    document.title = "Graphium";
+    let titleAtPrint = "";
+    vi.stubGlobal("print", () => {
+      titleAtPrint = document.title;
+      setTimeout(() => window.dispatchEvent(new Event("afterprint")), 0);
+    });
+    await printAndWait(null);
+    expect(titleAtPrint).toBe("Graphium");
+    vi.unstubAllGlobals();
+  });
+
+  it("デスクトップの macOS では名前を Rust に渡し、ページの題は変えない", async () => {
+    document.title = "Graphium";
+    vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15" });
+    (window as unknown as Record<string, unknown>).__TAURI__ = {};
+    try {
+      await printAndWait("Bread log");
+      expect(invoke).toHaveBeenCalledWith("print_webview", { jobName: "Bread log" });
+      expect(document.title).toBe("Graphium");
+    } finally {
+      delete (window as unknown as Record<string, unknown>).__TAURI__;
+      vi.unstubAllGlobals();
+      vi.mocked(invoke).mockClear();
+    }
+  });
+
+  // Windows（WebView2）は window.print() なので、ブラウザと同じくページの題で決まる。
+  // 閉じた合図が来ないまま続けて印刷しても、元の題を見失わないこと
+  it("デスクトップの Windows ではページの題を差し替え、続けて印刷しても元の題に戻る", async () => {
+    document.title = "Graphium";
+    vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Edg/131.0" });
+    (window as unknown as Record<string, unknown>).__TAURI__ = {};
+    try {
+      await printAndWait("Bread log");
+      expect(document.title).toBe("Bread log");
+      await printAndWait("Second note");
+      expect(document.title).toBe("Second note");
+      window.dispatchEvent(new Event("afterprint"));
+      expect(document.title).toBe("Graphium");
+    } finally {
+      delete (window as unknown as Record<string, unknown>).__TAURI__;
+      vi.unstubAllGlobals();
+      vi.mocked(invoke).mockClear();
+    }
+  });
+});
+
+describe("printJobName", () => {
+  it("ノートの題をそのまま使う", () => {
+    expect(printJobName("パン作りの記録")).toBe("パン作りの記録");
+  });
+
+  it("ファイル名に使えない文字は置き換える（Word・Markdown の書き出しと同じ）", () => {
+    expect(printJobName("A/B: test?")).toBe("A_B_ test_");
+  });
+
+  it("題が空なら null（既定の名前のまま）", () => {
+    expect(printJobName("")).toBeNull();
+    expect(printJobName("   ")).toBeNull();
   });
 });

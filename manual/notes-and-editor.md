@@ -841,6 +841,12 @@ Send `m` into the *Weight* column with **⇥**. The *Flour* row keeps the value 
 
 Everything below applies to any table in a note, whatever it started as.
 
+### How a table looks <Badge type="tip" text="Changed in v0.224.1 (2026-12-21)" /> {#table-look}
+
+A table is drawn the way tables usually are in papers: a heavy line above and below, a thin line under the first row, and no other lines. The first row is bold.
+
+On screen, a faint grid shows where each cell is, so you can still resize columns and select cells. The faint grid is not printed. A PDF and a Word export carry only the three lines.
+
 ### Expanding a table
 
 A table with more rows than fit comfortably in the note has an **Expand** button above it. It opens the table on its own over the page, with the header row pinned while you scroll, and the row and column count in the corner ("12 rows × 5 columns"). Close it with the ✕, the background, or `Esc`.

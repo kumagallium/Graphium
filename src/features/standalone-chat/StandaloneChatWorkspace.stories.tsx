@@ -7,6 +7,7 @@ import { LocaleProvider, syncLocale } from "../../i18n";
 import type { ChatMessage } from "../../lib/document-types";
 import { StandaloneChatWorkspace } from "./StandaloneChatWorkspace";
 import type { StandaloneChat, StandaloneChatSummary } from "./types";
+import type { FolderNode } from "../note-context/folder-tree-model";
 
 const NOW = new Date(2026, 9, 26, 15, 0, 0);
 
@@ -80,7 +81,7 @@ const bodies: Record<string, StandaloneChat> = {
 };
 
 /** 選択の切り替えだけを state で再現する（読み込み・保存はしない） */
-function Interactive({ initialId }: { initialId: string | null }) {
+function Interactive({ initialId, full = false }: { initialId: string | null; full?: boolean }) {
   const [activeId, setActiveId] = useState<string | null>(initialId);
   const activeChat = activeId ? bodies[activeId] ?? { id: activeId, messages: [], createdAt: "", modifiedAt: "" } : null;
   return (
@@ -96,13 +97,49 @@ function Interactive({ initialId }: { initialId: string | null }) {
       onScopeChange={(scope) => console.info("[story] onScopeChange", scope)}
       onHome={() => console.info("[story] onHome")}
       now={NOW}
+      // full: 本体と同じく、全体グラフとフォルダの選択をつないだ姿
+      {...(full ? { renderGraph: renderGraphPlaceholder, folders: sampleFolders, onFolderChange: () => {} } : {})}
     />
   );
 }
 
+/** 本体の全体グラフの代わりの枠（開いているかどうかだけを見る） */
+const renderGraphPlaceholder = () => (
+  <div
+    style={{
+      flex: 1,
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+      background: "var(--paper-2)",
+      color: "var(--ink-3)",
+      fontSize: 12,
+    }}
+  >
+    全体グラフ
+  </div>
+);
+
+const sampleFolders: FolderNode[] = [
+  { name: "パン作り", path: "パン作り", directCount: 6, totalCount: 9, children: [{ name: "発酵", path: "パン作り/発酵", directCount: 3, totalCount: 3, children: [] }] },
+  { name: "読書メモ", path: "読書メモ", directCount: 4, totalCount: 4, children: [] },
+];
+
 export const NewChat: Story = {
   name: "新しいチャット（選択なし・入力欄が中央）",
   render: () => <Interactive initialId={null} />,
+};
+
+export const NewChatWithGraphAndScope: Story = {
+  name: "新しいチャット（グラフは閉じて始める・範囲とフォルダの選択つき）",
+  parameters: { frameWidth: 1280, frameHeight: 640 },
+  render: () => <Interactive initialId={null} full />,
+};
+
+export const AfterExchangeWithGraphAndScope: Story = {
+  name: "やり取りのあと（グラフは右上のボタンで開く）",
+  parameters: { frameWidth: 1280, frameHeight: 640 },
+  render: () => <Interactive initialId="1" full />,
 };
 
 export const ChatSelected: Story = {

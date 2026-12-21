@@ -4,6 +4,7 @@
 import type { DocumentProvenance } from "../features/document-provenance/types";
 import type { BlockLink } from "./block-link-types";
 import type { GenerationLanguage } from "./language";
+import type { SkillPurpose } from "../features/skill/skill-purpose";
 import type { ImageAnnotation } from "../features/image-annotations/types";
 
 /** 本文の用紙サイズ。今は A4 だけ（Letter 判・余白の調整・改ページは作らない） */
@@ -416,6 +417,13 @@ export type SkillMeta = {
    * 現在のプロンプトのハッシュと一致すれば「ユーザー未編集」とみなせる。
    */
   defaultPromptHash?: string;
+  /**
+   * どの AI 処理に効かせるか（チャット・ナレッジ・手順の抽出・録音の要約・手書きの読み取り）。
+   * あればこれが正で、空配列は「どこにも効かせない」。
+   * 無いスキル（この欄ができる前のもの）は availableForIngest に従い、チャットとナレッジに効く。
+   * 値は features/skill/skill-purpose.ts の SkillPurpose。
+   */
+  purposes?: SkillPurpose[];
 };
 
 // AI Wiki ドキュメントのメタデータ
@@ -1224,6 +1232,8 @@ export type GraphiumDocument = {
     sessionId: string;
     model?: string;
     tokenUsage?: { input_tokens: number; output_tokens: number; total_tokens: number };
+    /** 生成に使ったスキルの題（スキルを渡して作ったときだけ） */
+    skills?: string[];
     /**
      * 保存指示を出したユーザー。Claude Code Skill 等、外部エージェント経由で
      * 書き込まれたノートで値が入る。プライバシー配慮のため email は opt-in。

@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { en } from "./en";
+import { toIpadDictionary } from "./ipad";
 import { ja } from "./ja";
 import { ko } from "./ko";
 import { toGenerationLanguage, type GenerationLanguage } from "../lib/language";
@@ -27,7 +28,11 @@ export const LOCALE_DISPLAY_NAMES: Record<Locale, string> = {
 
 const STORAGE_KEY = "graphium_locale";
 
-const dictionaries: Record<Locale, Record<string, string>> = { en, ja, ko };
+// iPad 版は、パソコン前提の言い回しを直した辞書を使う（ipad.ts）
+const dictionaries: Record<Locale, Record<string, string>> =
+  typeof __GRAPHIUM_IN_PROCESS_CORE__ !== "undefined" && __GRAPHIUM_IN_PROCESS_CORE__
+    ? { en: toIpadDictionary("en", en), ja: toIpadDictionary("ja", ja), ko: toIpadDictionary("ko", ko) }
+    : { en, ja, ko };
 
 function isSupportedLocale(value: string): value is Locale {
   return (SUPPORTED_LOCALES as readonly string[]).includes(value);

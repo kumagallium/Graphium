@@ -28,6 +28,7 @@ import { PRINT_PAGE_CONTENT_HEIGHT_PX } from "../paper-mode/paper-layout";
 import { provDocToFlowGraph } from "../network-graph/activity-graph-adapter";
 import type { FlowGraphData } from "../network-graph/activity-graph-adapter";
 import { buildPrintFlowSvg, choosePrintFlow, type PrintFlowKind } from "./print-flow";
+import { sanitizeFilename } from "../markdown-export/filenames";
 import { overlayImageAnnotations } from "./overlay-annotations";
 
 /** 印刷用ルートの id（app.css の印刷セクションと対になる） */
@@ -99,6 +100,8 @@ export function cloneEditorContent(editorElement: HTMLElement): HTMLElement {
   // ページの末尾まで本文が詰まっているとこの空きだけが次のページに溢れ、白紙のページが 1 枚できる。
   // 改ページの目安もブロックだけを数えるので、ここで外して揃える
   clone.querySelectorAll(".bn-trailing-block").forEach((el) => el.remove());
+  // 声で書く: チャットへ移した文の目印は画面だけのもの
+  clone.querySelectorAll(".gm-voice-ask-mark").forEach((el) => el.remove());
   // チャートの設定ボタン
   clone.querySelectorAll("[data-chart-ui]").forEach((el) => el.remove());
   // 計算ブロックのボタン。式は画面では畳んでいるが、紙には式と結果の両方を残す（何を計算したかの記録）。
@@ -358,7 +361,7 @@ export async function printNote(options: {
     // ブラウザに印刷レイアウトを組ませてからダイアログを出す
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     onReady?.();
-    await printAndWait();
+    await printAndWait(printJobName(title));
   } finally {
     // デスクトップはパネルを閉じた合図が返ってこないので、ここで消すと印刷の
     // 途中で中身を抜くことになりかねない。ツリーは画面外（app.css で
@@ -383,16 +386,46 @@ export async function waitForImages(root: HTMLElement): Promise<void> {
 }
 
 /**
+ * 「PDF として保存」で最初に入るファイル名（拡張子なし）。題が空なら null（既定の名前のまま）。
+ *
+ * 印刷パネルはページの題（デスクトップの macOS では印刷ジョブの名前）をファイル名の初期値に
+ * 使う。何もしないとアプリの題（"Graphium …"）が入るので、ノートの題を渡す。
+ * Word・Markdown の書き出しと同じ整え方にして、同じノートは同じ名前で並ぶようにする。
+ */
+export function printJobName(title: string): string | null {
+  if (title.trim().length === 0) return null;
+  return sanitizeFilename(title);
+}
+
+/** 印刷の間だけ差し替えたページの題の、元の値（差し替えていなければ null） */
+let titleBeforePrint: string | null = null;
+
+/** ページの題を印刷ジョブの名前に差し替える。続けて印刷しても元の題を見失わない */
+function swapDocumentTitle(jobName: string): void {
+  if (titleBeforePrint === null) titleBeforePrint = document.title;
+  document.title = jobName;
+}
+
+/** 差し替えたページの題を元に戻す */
+function restoreDocumentTitle(): void {
+  if (titleBeforePrint === null) return;
+  document.title = titleBeforePrint;
+  titleBeforePrint = null;
+}
+
+/**
  * 印刷ダイアログを出し、閉じられるまで待つ。
  *
  * afterprint は WebKit 系で発火しないことがあるため、印刷用メディアクエリの
  * 変化も併せて見る。どちらも来ない環境のために最後の保険も置く。
+ *
+ * jobName を渡すと、「PDF として保存」のファイル名の初期値になる。
  */
-export function printAndWait(): Promise<void> {
+export function printAndWait(jobName?: string | null): Promise<void> {
   // デスクトップは Rust 側にパネルを開かせる（下の openDesktopPrintPanel 参照）。
   // 閉じた合図は返ってこないので、開いた時点で完了とみなす。ここで待ち続けると
   // 「準備中」の表示が保険のタイマーまで残ってしまう。
-  if (isTauri()) return openDesktopPrintPanel();
+  if (isTauri()) return openDesktopPrintPanel(jobName ?? null);
 
   return new Promise<void>((resolve) => {
     let settled = false;
@@ -404,6 +437,7 @@ export function printAndWait(): Promise<void> {
       window.removeEventListener("afterprint", finish);
       mql?.removeEventListener?.("change", onMediaChange);
       clearTimeout(timer);
+      restoreDocumentTitle();
       resolve();
     };
     const onMediaChange = (e: MediaQueryListEvent) => {
@@ -415,6 +449,8 @@ export function printAndWait(): Promise<void> {
     // ダイアログを開いたまま放置された場合に、ボタンが永久に無効化されないようにする
     const timer = setTimeout(finish, 120_000);
 
+    // ブラウザは印刷を始めた時点のページの題をファイル名の初期値にする
+    if (jobName) swapDocumentTitle(jobName);
     window.print();
   });
 }
@@ -426,6 +462,19 @@ export function printAndWait(): Promise<void> {
  * パネルを開けない（Web と Windows では開ける）。Rust の `print_webview` が
  * プラットフォームごとの経路に振り分ける。
  */
-async function openDesktopPrintPanel(): Promise<void> {
-  await invoke("print_webview");
+async function openDesktopPrintPanel(jobName: string | null): Promise<void> {
+  // macOS は Rust が印刷ジョブの名前として渡す。Windows（WebView2）は window.print() なので、
+  // ブラウザと同じくページの題を差し替え、閉じた合図（afterprint）で戻す。合図が来なくても、
+  // 次の印刷は覚えている元の題から差し替え直すので、元の題は失われない（デスクトップの
+  // ウィンドウの題は document.title と連動しないので、見た目も変わらない）
+  if (jobName && !isMacWebView()) {
+    swapDocumentTitle(jobName);
+    window.addEventListener("afterprint", restoreDocumentTitle, { once: true });
+  }
+  await invoke("print_webview", { jobName });
+}
+
+/** macOS の WebView か（印刷ジョブの名前を Rust が渡す側） */
+function isMacWebView(): boolean {
+  return /Macintosh|Mac OS X/.test(navigator.userAgent);
 }

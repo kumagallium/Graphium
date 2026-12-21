@@ -27,6 +27,19 @@ Whichever starting point you use, the note you have open is passed as background
 
 When a chat starts from blocks or a selection, the passed content stays visible at the top of the panel under **Quote**, so you always know what the conversation is about.
 
+## Questions about the notes you cite {#verb-buttons}
+
+On a note that cites claims or insights, the chat panel shows six one-click questions while it is still empty, under the heading **Ask the AI about N citations**. They are not shown on a note with no citations, nor once the conversation has started. Each one starts a new chat about the cited set, with the cited claims and insights passed to the AI as context; a chat you already had is kept in the chat list.
+
+| Group | Buttons |
+|---|---|
+| Examine the cited set | **Find contradictions** · **Point out gaps** · **Next validation** |
+| Broaden the direction | **Alternative approach** · **Counterexample** · **Analogies nearby** |
+
+![The note's chat panel before the first message: under the heading "Ask the AI about 1 citations", three filled buttons (Find contradictions, Point out gaps, Next validation) and three outlined ones (Alternative approach, Counterexample, Analogies nearby)](/screenshots/chat-verbs.png)
+
+These are the questions that get sharper as your citation set grows — a single LLM prompt can't check *your* claims against each other, but this can.
+
 ## Referencing notes and materials with @
 
 Type `@` in the chat input to search your notes and knowledge pages and attach one as context — the input hints at this with "(@ to reference notes)". Attached items appear as chips above the input and are sent with your next message.
@@ -211,7 +224,7 @@ Conversations live on this device, in app data — never mixed into a note file,
 
 ### Seeing what the AI read and used {#seeing-what-the-ai-read-and-used}
 
-The chat screen shows your [Global Graph](/labels-and-provenance#graph-views-beyond-one-note) beside the conversation, so you can see where the AI went for each answer. The button at the right end of the header shows or hides it, and Graphium remembers your choice. Until you choose, it starts hidden in a window narrower than 1024px. The graph itself does not move while you talk; only the pages the AI touches change. Only those pages show their titles — hover over any other point to see its title.
+The chat screen shows your [Global Graph](/labels-and-provenance#graph-views-beyond-one-note) beside the conversation, so you can see where the AI went for each answer. The button at the right end of the header shows or hides it, and Graphium remembers your choice. Until you choose, it starts hidden. The graph itself does not move while you talk; only the pages the AI touches change. Only those pages show their titles — hover over any other point to see its title.
 
 | What you see | What it means |
 |---|---|
@@ -242,6 +255,19 @@ The graph also shows the scope you set. The header names it (for example *Intern
 Use the note chat panel while you are writing and want the AI to see (or write into) that note. Use the sidebar chat when the question is not about any one note — general questions, working things out, or checking something across everything you have written.
 
 `⌘K` is another way in: press it from anywhere, including with a note open, and choose **Ask AI: "..."** (or `⌘Enter`) to start one of these note-independent conversations without leaving where you are. See [The Composer](#the-composer-k) below.
+
+## When the AI can't answer {#when-the-ai-cant-answer}
+
+If a chat fails, Graphium does not stop at the error. A short line above the input says why: **Couldn't reach the AI**, **The AI usage limit was reached**, **The AI rejected the credentials**, or **No AI is set up yet**.
+
+Records that match the same words appear below, up to three. Select one to read it in the side peek without leaving the chat. Finding records never uses the AI.
+
+**Details** comes next, closed by default. It holds the error text the server returned, for working out the cause.
+
+Under it sits one button:
+
+- **Open AI settings** when no AI is set up or the credentials were rejected. It takes you to the AI tab.
+- **Send again** for everything else. It sends the same question once more. Your message is not repeated in the conversation.
 
 ## Asking how to use Graphium <Badge type="tip" text="Added in v0.158.0 (2026-11-24)" /> {#asking-how-to-use-graphium}
 
@@ -430,22 +456,20 @@ If you run the same calculation again and again, keep the tables and the Calcula
 
 Press `⌘K` (`Ctrl+K` on Windows/Linux) to open the Composer — one input for both "find a note" and "ask the AI". The AI half needs a registered AI model; the search half does not. `Esc` closes it. The **Search** button at the top of the left nav opens the same Composer.
 
-The placeholder says it all: **Find a note or ask AI...**
+The box looks like a search box: a magnifying glass on the left and the placeholder **Find a note or an asset...**. Searching never uses the AI. Only the **Ask AI** row after the results, or `⌘Enter`, sends your words to it. Right after it opens, you see the input and your recent notes and Knowledge pages — no hints, suggestions or buttons.
 
-Both halves are live everywhere — not only while editing a note. Open `⌘K` from the note list, the materials gallery, the Knowledge hub, or with nothing open at all, and you can still search *and* ask the AI a fresh question. The verb buttons and one-click suggestion cards described below are the exception: they need a note open that cites claims or insights, since their prompts are built from that note's cited set. The search-only form still appears when no AI model is registered at all <Badge type="tip" text="Added in v0.39.0 (2026-08-17)" /> — the search half needs no AI, so `⌘K` still opens.
-
-![Composer palette with the verb menu on a note with citations](/screenshots/composer-verbs.png)
+Both halves are live everywhere — not only while editing a note. Open `⌘K` from the note list, the materials gallery, the Knowledge hub, or with nothing open at all, and you can still search *and* ask the AI a fresh question. The search-only form still appears when no AI model is registered at all <Badge type="tip" text="Added in v0.39.0 (2026-08-17)" /> — the search half needs no AI, so `⌘K` still opens.
 
 ### Finding notes
 
-As you type, matching notes appear instantly, searched by title, headings, labels, and author — and by the words in the note body, through the same on-device full-text index the AI chat uses <Badge type="tip" text="Added in v0.39.0 (2026-08-17)" />. A body match shows an excerpt around the matched words under the title, so you can tell why a note is listed before opening it. Title and heading matches rank above body-only matches. Two filter tokens narrow the list, as the footer hints ("#label / @author to filter"):
+As you type, matching notes appear instantly, searched by title, headings, labels, and author — and by the words in the note body, through the same on-device full-text index the AI chat uses <Badge type="tip" text="Added in v0.39.0 (2026-08-17)" />. A body match shows an excerpt around the matched words under the title, so you can tell why a note is listed before opening it. Title and heading matches rank above body-only matches. Two filter tokens narrow the list:
 
 | Token | Filters by |
 |---|---|
 | `#label` | Notes containing that label |
 | `@author` | Notes by that author |
 
-Your own notes and the AI's Knowledge pages (Topics, Claims, Summaries, and so on) are listed separately, under **Notes** and **Knowledge**, so a busy Knowledge layer never pushes your own notes off the list. <Badge type="tip" text="Added in v0.98.1 (2026-10-27)" /> Each section shows its top matches — 8 notes, 5 Knowledge pages, 4 memos, 4 shared entries, 4 assets — and ends with **Show N more** when there are more; choose it (with the mouse, or `↑`/`↓` and `Enter`) to expand that section in place, up to 50; if there are still more, a line under it suggests adding words to narrow the search. With an empty input you get **Recent notes** and **Recent Knowledge**. Press `Enter` to open the highlighted note.
+Your own notes and the AI's Knowledge pages (Topics, Claims, Summaries, and so on) are listed separately, under **Notes** and **Knowledge**, so a busy Knowledge layer never pushes your own notes off the list. <Badge type="tip" text="Added in v0.98.1 (2026-10-27)" /> Each section shows its top matches — 8 notes, 5 Knowledge pages, 4 memos, 4 shared entries, 4 assets — and ends with **Show N more** when there are more; choose it (with the mouse, or `↑`/`↓` and `Enter`) to expand that section in place, up to 50; if there are still more, a line under it suggests adding words to narrow the search. With an empty input you get **Recent notes** and **Recent Knowledge**. Press `Enter` to open the highlighted note. A small hint at the right end of the highlighted row says what the keys do: **↵ open alongside · ⇧↵ go there** while you are editing a note, **↵ open** otherwise.
 
 <Badge type="tip" text="Added in v0.102.0 (2026-10-29)" /> While you are editing a note, choosing a note or Knowledge row — a click or `Enter` — opens it in the side peek next to the note you are writing, so you can look at two notes side by side without linking them. If a peek is already open, its note is replaced. Nothing is recorded as a link, so the provenance graph is unchanged. To move to the note instead, use **Open full screen**, the button at the right end of the row, or press `⇧Enter` (`Shift+Enter`). The row of the note you are editing, and every row when no note is being edited (the notes list, for example), still open full screen.
 
@@ -471,22 +495,11 @@ Assets stay out of the empty-input view and out of `#label` / `@author` queries;
 
 ### Asking the AI
 
-The last row of results is always **Ask AI: "your text"** — select it, or press `⌘Enter` to send your input straight to the AI regardless of what is highlighted. The answer opens full-screen, as a new conversation of its own — not the open note's chat panel, even if you had a note open when you asked. If a note was open, it is attached above the conversation as a citation chip, which you can remove with its ×; while attached, its content is handed to the AI as context. The Composer has the same **Grounding** chip and web-search warning as the chat panel.
-
-### Verb buttons on notes with citations
-
-On a note that cites claims or insights, opening the Composer with an empty input shows a set of one-click questions about the cited set, under the heading **Ask the AI (this note + N citations)**. Unlike a typed question, these go straight to the open note's chat panel (the same one in the right-hand panel), because their prompts are built from that note's own cited claims and insights:
-
-| Group | Buttons |
-|---|---|
-| Examine the cited set | **Find contradictions** · **Point out gaps** · **Next validation** |
-| Broaden the direction | **Alternative approach** · **Counterexample** · **Analogies nearby** |
-
-An optional text field ("Add a note to steer the AI (optional)") lets you add one line of guidance; clicking a verb fires immediately. These are the questions that get sharper as your citation set grows — a single LLM prompt can't check *your* claims against each other, but this can.
+The last row of results is always **Ask AI: "your text"** — select it, or press `⌘Enter` to send your input straight to the AI regardless of what is highlighted. The answer opens full-screen, as a new conversation of its own — not the open note's chat panel, even if you had a note open when you asked. If a note was open, it is attached above the conversation as a citation chip, which you can remove with its ×; while attached, its content is handed to the AI as context. The Composer has the same **Grounding** chip and web-search warning as the chat panel. Once you have typed something, the chip sits just under the **Ask AI** row, right-aligned and without a label, with **External**, **Internal** and **This note** to choose from. Pick what the AI should draw on before you send.
 
 ## Skills: saved prompt templates
 
-A skill is a reusable instruction document — for example a writing-voice guide or a domain glossary — that Graphium can apply automatically. Open **Skill** in the bottom section of the left nav, under the tabs (it sits in the same place in every tab, and appears once an AI model is registered), to see them. Graphium ships with built-in system skills, which cannot be deleted but can be edited and restored with **Reset to default**.
+A skill is a reusable instruction document — for example a writing-voice guide or a domain glossary — that Graphium can add to the AI's instructions. Open **Skill** in the bottom section of the left nav, under the tabs (it sits in the same place in every tab, and appears once an AI model is registered), to see them. Graphium ships with built-in system skills, which cannot be deleted but can be edited and restored with **Reset to default**.
 
 Each skill's **Edit** dialog controls:
 
@@ -494,8 +507,46 @@ Each skill's **Edit** dialog controls:
 |---|---|
 | Description | Shown as a label in the list ("not sent to the AI — the AI reads the prompt body") |
 | **Language** | **All languages** / **Japanese** / **English** — "Applied only when the generation language matches." |
-| **Auto-apply on Ingest** | When on, the skill's prompt is automatically appended as instructions when Graphium generates knowledge from your notes — and in AI chat conversations |
+| **Where to use** | Check the places where the skill applies: **Chat**, **Knowledge**, **Procedure extraction**, **Recording summary**, **Handwriting reading**. The list and the banner on an open skill show the places you picked |
 
 Skills are ordinary documents: click one to edit its prompt body like any note.
 
-The built-in **Knowledge Schema** is the exception to auto-apply: Graphium always supplies its saved body as a separate instruction when an assistant helps with Knowledge, or when Topics, Answers, and Claims are generated. The first saved default follows the UI language at creation time and does not change when you later switch the UI. To replace it deliberately, open the Schema and use the confirmed **Switch to Japanese** or **Switch to English** action; the previous body stays recoverable in History. It defines structure, citations, revision, and upkeep rather than writing voice; it can be edited and reset like a system skill, but cannot be deleted. <Badge type="tip" text="Added in v0.81.1 (2026-09-18)" />
+![The New Skill dialog for a bakery skill: title, description, language, and Where to use with only Procedure extraction checked](/screenshots/skill-where-to-use.png)
+
+### Where a skill applies <Badge type="tip" text="Added in v0.224.0 (2026-12-21)" /> {#skill-where-to-use}
+
+In the places you check, the skill's text is **added to the end** of the instructions Graphium sends to the AI. It does not replace Graphium's own instructions.
+
+| Place | What the skill reaches |
+|---|---|
+| **Chat** | AI chat |
+| **Knowledge** | Rewriting and merging Topics, summaries of materials, rewriting Answers (Q&A), and extracting Claims (from notes, and from PDF, Word, URL and AI conversations) |
+| **Procedure extraction** | Making a procedure note from a URL, PDF or Word file, and the steps part of an experiment plan made from a chat answer |
+| **Recording summary** | The summary of a recording, and making it again. Not applied when hiding names and contacts is on for that recording, so a skill cannot undo the hiding |
+| **Handwriting reading** | Reading paper annotations, and transcribing a handwritten page |
+
+What does not change:
+
+- **The output format.** The JSON shape, the kinds of labels and the way citations are written stay as Graphium defines them. If a skill asks for another format, that part is ignored.
+- **Judging steps.** Skills do not reach duplicate checks, source checks, upkeep checks, sorting into Topics, translation, or cleaning up transcripts. Their defaults were set by measuring, so they are not open.
+- **When no skill applies**, the instructions are the same as before.
+
+A skill written for one field may meet a material from another. Graphium tells the AI to ignore a skill when the material is outside the field the skill describes. This is an instruction, not a guarantee.
+
+A procedure note or experiment plan made with skills keeps their titles (the stored field is `generatedBy.skills`). A shared copy of the note does not carry these titles. Claude and other tools that use Graphium through MCP get the same skills when they extract procedures or write Topics.
+
+For example, a baking team might write a skill for **Procedure extraction** and **Knowledge** like this:
+
+```
+Always keep the baking temperature and time as step conditions.
+Name the operations "mix", "proof", "shape", "bake" and "cool".
+Write flour as a material, and its protein content as an attribute.
+```
+
+Then a recipe PDF gives steps that carry the temperature and time, and a Topic about proofing uses the same terms.
+
+**Skills made before this setting existed.** They keep their old reach until you choose the places again: chat, plus extracting Claims from notes, adding to an existing page, and regenerating. This includes the two built-in voice skills. The list shows **Chat** and **Knowledge** for them. Newer places, such as writing Topics, do not reach them until you open the skill and save the places once. A skill you make now applies exactly where you check.
+
+I measured a skill for procedure extraction on materials papers. The result and the skill text I used are in [Skills in procedure extraction](/evaluations/skills-in-procedure-extraction).
+
+The built-in **Knowledge Schema** is not one of these: Graphium always supplies its saved body as a separate instruction when an assistant helps with Knowledge, or when Topics, Answers, and Claims are generated. The first saved default follows the UI language at creation time and does not change when you later switch the UI. To replace it deliberately, open the Schema and use the confirmed **Switch to Japanese** or **Switch to English** action; the previous body stays recoverable in History. It defines structure, citations, revision, and upkeep rather than writing voice; it can be edited and reset like a system skill, but cannot be deleted. <Badge type="tip" text="Added in v0.81.1 (2026-09-18)" />

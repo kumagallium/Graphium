@@ -69,10 +69,17 @@ export const FONT_MONO = { ascii: "Courier New", hAnsi: "Courier New", eastAsia:
  */
 const FONT_MARK = { ascii: "MS Gothic", hAnsi: "MS Gothic", eastAsia: "MS Gothic", cs: "MS Gothic" };
 const CODE_FILL = "F2F2F2";
-const HEADER_FILL = "F2F2F2";
+/**
+ * 表の線の色。表は論文で一般的な形にする（上と下は太い線、見出しの下は細い線、ほかの線は無い。
+ * 画面の app.css の --table-rule と対）。線が 3 本だけなので、灰色では弱く、本文と同じ色にする
+ */
+const COLOR_TABLE_RULE = "1F1F1F";
+/** 表の上と下の線の太さ（1/8 pt。1.5pt）と、見出しの下の線の太さ（0.75pt）。画面の 2px・1px と同じ比 */
+const TABLE_RULE_OUTER = 12;
+const TABLE_RULE_HEADER = 6;
 /** 説明・引用など、本文より一段ひかえめに見せる文字の色 */
 const COLOR_MUTED = "666666";
-/** 表・区切り線・引用の線の色（黒い線は本文より強く見えるので、灰色にする） */
+/** 区切り線・引用の線の色（黒い線は本文より強く見えるので、灰色にする） */
 const COLOR_RULE = "BFBFBF";
 /** 箇条書き・番号・チェックの項目どうしの間（本文の段落より詰める） */
 const SPACING_LIST_ITEM = { before: 0, after: 40 };
@@ -724,14 +731,15 @@ async function renderTable(block: NormalizedBlock, state: RenderState): Promise<
     tableRows.push(new TableRow({ children: cells }));
   }
 
-  const rule = { style: BorderStyle.SINGLE, size: 4, color: COLOR_RULE };
+  const outer = { style: BorderStyle.SINGLE, size: TABLE_RULE_OUTER, color: COLOR_TABLE_RULE };
+  const none = { style: BorderStyle.NONE, size: 0, color: "auto" };
   return [
     new Table({
       rows: tableRows,
       width: { size: tableWidth, type: WidthType.DXA },
       columnWidths: widths,
       margins: CELL_MARGINS,
-      borders: { top: rule, bottom: rule, left: rule, right: rule, insideHorizontal: rule, insideVertical: rule },
+      borders: { top: outer, bottom: outer, left: none, right: none, insideHorizontal: none, insideVertical: none },
     }),
     // 表の直後に空段落を置く（Word は文書末尾の表の後ろに段落が無いと開けず、表が続くと 1 つに結合するため）。
     // 1 行ぶん空くと間延びするので、行の高さを決め打ちして小さな間にする
@@ -749,16 +757,24 @@ async function renderCell(
   const cell = p.cell;
   const inlines = Array.isArray(cell) ? cell : cell && typeof cell === "object" ? cell.content : [];
   const cp = cell && !Array.isArray(cell) && typeof cell === "object" ? cell.props ?? {} : {};
-  const isHeader = p.r < headerRows || p.c < headerCols;
+  // 1 行目は、見出し行の指定が無くても見出しとして扱う（画面が 1 行目をいつも見出しとして描くため）
+  const isHeader = p.r < Math.max(headerRows, 1) || p.c < headerCols;
   const width = widths.slice(p.c, p.c + p.colspan).reduce((a, b) => a + b, 0);
   const bg = resolveColor(COLOR_BACKGROUND, cp.backgroundColor);
-  const fill = bg ?? (isHeader ? HEADER_FILL : undefined);
+  // 見出しは塗らない（太字と下の線で示す）。セルに付けた背景色はそのまま出す
+  const fill = bg;
+  // 見出しの下の細い線。1 行目で終わるセルにだけ引く（下の行まで結合したセルは、結合の下端が見出しの下ではない）
+  const headerRule =
+    p.r === 0 && p.rowspan === 1
+      ? { bottom: { style: BorderStyle.SINGLE, size: TABLE_RULE_HEADER, color: COLOR_TABLE_RULE } }
+      : undefined;
   const children = await inlinesToChildren(inlines, state, { bold: isHeader });
   return new TableCell({
     width: { size: width, type: WidthType.DXA },
     columnSpan: p.colspan > 1 ? p.colspan : undefined,
     rowSpan: p.rowspan > 1 ? p.rowspan : undefined,
     shading: fill ? { type: ShadingType.CLEAR, fill, color: "auto" } : undefined,
+    borders: headerRule,
     children: [
       new Paragraph({
         alignment: alignmentOf(cp),

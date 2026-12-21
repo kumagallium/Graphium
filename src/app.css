@@ -701,6 +701,50 @@ body[data-prov-labels-off="true"] [data-inline-label] {
   text-decoration: underline;
 }
 
+/* 声で書く: AI への質問と見てチャットへ移した文の、元の場所に出す目印（features/voice-writing/ask-mark.ts）。
+   画面だけのもので、文書・書き出し・印刷には出さない */
+.gm-voice-ask-mark {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0;
+  padding: 2px 8px;
+  border-left: 2px solid var(--rule);
+  color: var(--ink-3);
+  font-size: 13px;
+  line-height: 1.6;
+  user-select: none;
+}
+.gm-voice-ask-mark-text {
+  /* 何を戻すのかが分かるよう 2 行まで見せる */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  min-width: 0;
+  overflow: hidden;
+}
+.gm-voice-ask-mark button {
+  flex: none;
+  min-height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.gm-voice-ask-mark button:hover,
+.gm-voice-ask-mark button:focus-visible {
+  background: var(--paper-2);
+}
+.gm-voice-ask-mark-restore {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media print {
+  .gm-voice-ask-mark {
+    display: none;
+  }
+}
+
 /* ナレッジページの引用を References の番号で見せる（features/wiki/citation-number-plugin.ts）。
    文書は「@題」のまま。題の文字は大きさ 0 で隠し、同じ span の ::after に番号を出すので、
    クリックは今までどおり @題 のリンクとして効く。普通のノートでは何も変わらない */
@@ -896,11 +940,31 @@ body[data-prov-labels-off="true"] [data-inline-label] {
 .bn-editor [data-calc-table][data-calc-table][data-calc-table] :is(td, th) {
   min-width: 0 !important;
 }
-.bn-editor table:not([data-calc-table]) tr:first-child td {
-  font-weight: 600 !important;
-  background-color: #f0f5ef !important;
-  color: #2d4a32 !important;
+/* 表は論文で一般的な形にする: 上と下は太い線、見出し（1 行目）の下は細い線、ほかの線は無い。
+   画面ではセルの境目が分からないと列幅の調整やセルの選択がしにくいので、薄い格子を重ねる。
+   薄い格子は画面だけのもので、印刷・PDF では消す（下の --table-grid の上書き）。Word も同じ形
+   （features/docx-export/blocks-to-docx.ts の renderTable）。
+   太い線は <table> に引く（行に引くと、畳んだ表で最後の行が隠れたときに下の線が消える）。
+   濃さ 9% は Storybook（Features/TableMeta）で 14%・9%・5% を並べて決めた */
+:root {
+  --table-rule: var(--ink);
+  --table-grid: color-mix(in oklab, var(--ink) 9%, transparent);
 }
+.bn-editor table:not([data-calc-table]) {
+  border-top: 2px solid var(--table-rule);
+  border-bottom: 2px solid var(--table-rule);
+}
+.bn-editor table:not([data-calc-table]) :is(td, th) {
+  border: 1px solid var(--table-grid);
+}
+/* 印刷でページをまたいで分けた表の続き（data-print-continued。measure-print-layout.ts の
+   splitTableAtRows）は、先頭の行が見出し行ではないので除く */
+.bn-editor table:not([data-calc-table]):not([data-print-continued]) tr:first-child :is(td, th) {
+  font-weight: 600 !important;
+  border-bottom: 1px solid var(--table-rule);
+}
+/* 印刷・PDF と、改ページを数える「測る木」では薄い格子を出さない（下の
+   「#graphium-print-root, .graphium-print-measure」で --table-grid を透明にする） */
 
 /* ── 本文カラムより広いテーブルを右の余白へ張り出させる ──
    背景は features/table-meta/wide-table-bleed.ts のコメント参照。
@@ -1238,6 +1302,10 @@ body.gph-col-resizing * {
      測る fitContentToPage（改ページ回避の判定）と実際の印刷結果を揃えるため。 */
   --graphium-image-max-h: 150mm;
   --graphium-image-max-h-sized: 150mm;
+  /* 表の薄い格子は画面だけのもの。線の幅は残して色だけ消す（行の高さが画面と変わると、
+     改ページの目安がずれる）。太い線と見出しの下の線は、紙の文字と同じ色にする */
+  --table-grid: transparent;
+  --table-rule: #1a1a1a;
 }
 
 /* A4 のノート（用紙の幅で書くノート）の印刷は本文 170mm（A4 の紙で左右 20mm。

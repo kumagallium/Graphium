@@ -1685,6 +1685,8 @@ export async function ingestFromUrl(
    *  true でも送る本文が空のページは呼ばない（下の分岐を参照）。 */
   extractClaims: boolean = true,
   signal?: AbortSignal,
+  /** 利用者のスキル（用途 knowledge、明示したものだけ）。0 件なら body に入れない */
+  skills?: { title: string; prompt: string }[],
 ): Promise<IngestResult & { sourceText: string; sourceTitle: string }> {
   // サーバーサイドで HTML 取得・パース
   const fetchRes = await fetch(`${apiWiki()}/fetch-url`, {
@@ -1699,7 +1701,7 @@ export async function ingestFromUrl(
     if (!isPdfUrlError(err)) throw err;
     // PDF を指す URL は、PDF の素材と同じ道で読む
     const { blob, fileName } = await fetchPdfUrl(url, signal);
-    return ingestFromPdf(blob, fileName, `url:${url}`, existingWikis, language, knowledgeSchema, extractClaims, signal);
+    return ingestFromPdf(blob, fileName, `url:${url}`, existingWikis, language, knowledgeSchema, extractClaims, signal, skills);
   }
 
   const urlData = await fetchRes.json() as {
@@ -1735,6 +1737,7 @@ export async function ingestFromUrl(
       language,
       knowledgeSchema,
       ...wikiBodyModel(),
+      ...(skills && skills.length > 0 ? { skills } : {}),
     }),
     signal,
   });
@@ -1767,6 +1770,8 @@ export async function ingestFromPdf(
    *  だけ行い、/api/wiki/ingest は呼ばない。 */
   extractClaims: boolean = true,
   signal?: AbortSignal,
+  /** 利用者のスキル（用途 knowledge、明示したものだけ）。0 件なら body に入れない */
+  skills?: { title: string; prompt: string }[],
 ): Promise<IngestResult & { pageCount: number; sourceText: string; sourceTitle: string }> {
   const { extractPdfText } = await import("./pdf-text-extractor");
   const extracted = await extractPdfText(blob, signal);
@@ -1794,6 +1799,7 @@ export async function ingestFromPdf(
       language,
       knowledgeSchema,
       ...wikiBodyModel(),
+      ...(skills && skills.length > 0 ? { skills } : {}),
     }),
     signal,
   });
@@ -1823,6 +1829,8 @@ export async function ingestFromConversation(
   /** 知見（Claims）抽出を行うかどうか（既定 true）。false のときは /api/wiki/ingest を呼ばない */
   extractClaims: boolean = true,
   signal?: AbortSignal,
+  /** 利用者のスキル（用途 knowledge、明示したものだけ）。0 件なら body に入れない */
+  skills?: { title: string; prompt: string }[],
 ): Promise<IngestResult & { sourceText: string; sourceTitle: string }> {
   const input = buildConversationIngestInput(body, title, language);
   if (!input.ok) throw new Error(t("ingest.conversationNoText"));
@@ -1844,6 +1852,7 @@ export async function ingestFromConversation(
       language,
       knowledgeSchema,
       ...wikiBodyModel(),
+      ...(skills && skills.length > 0 ? { skills } : {}),
     }),
     signal,
   });
@@ -1863,6 +1872,8 @@ export async function ingestFromDocx(
    *  だけ行い、/api/wiki/ingest は呼ばない。 */
   extractClaims: boolean = true,
   signal?: AbortSignal,
+  /** 利用者のスキル（用途 knowledge、明示したものだけ）。0 件なら body に入れない */
+  skills?: { title: string; prompt: string }[],
 ): Promise<IngestResult & { sourceText: string; sourceTitle: string }> {
   if (signal?.aborted) throw new DOMException("The operation was aborted.", "AbortError");
   const arrayBuffer = await blob.arrayBuffer();
@@ -1892,6 +1903,7 @@ export async function ingestFromDocx(
       language,
       knowledgeSchema,
       ...wikiBodyModel(),
+      ...(skills && skills.length > 0 ? { skills } : {}),
     }),
     signal,
   });
@@ -1995,6 +2007,8 @@ export async function ingestFromChat(
   /** 知見（Claims）抽出を行うかどうか（既定 true）。false のときはメッセージの
    *  テキスト化だけ行い、/api/wiki/ingest は呼ばない。 */
   extractClaims: boolean = true,
+  /** 利用者のスキル（用途 knowledge、明示したものだけ）。0 件なら body に入れない */
+  skills?: { title: string; prompt: string }[],
 ): Promise<IngestResult & { sourceText: string }> {
   // チャットメッセージをテキスト化
   const chatContent = chatMessages
@@ -2019,6 +2033,7 @@ export async function ingestFromChat(
       language,
       knowledgeSchema,
       ...wikiBodyModel(),
+      ...(skills && skills.length > 0 ? { skills } : {}),
     }),
   });
 
@@ -3802,6 +3817,8 @@ export async function summarizeSource(
   /** 使うモデルの表示名。未指定なら設定の既定モデル（wikiBodyModel） */
   model?: string,
   signal?: AbortSignal,
+  /** 利用者のスキル（用途 knowledge、明示したものだけ）。0 件なら body に入れない */
+  skills?: { title: string; prompt: string }[],
 ): Promise<{ body: string; model: string | null } | { error: unknown }> {
   const { capForSingleCall } = await import("./pdf-text-extractor");
   const { headers, body: modelBody } = wikiModelRequest("standard", model);
@@ -3814,6 +3831,7 @@ export async function summarizeSource(
         language,
         knowledgeSchema,
         ...modelBody,
+        ...(skills && skills.length > 0 ? { skills } : {}),
       }),
       ...(signal ? { signal } : {}),
     });
@@ -4010,6 +4028,8 @@ export async function reviseTopicFromSource(
   timeoutMs: number = REVISE_TOPIC_CALL_TIMEOUT_MS,
   /** 本文を書いたモデル（サーバーが返した ID）を受け取る。呼び出し側が記録用のモデル名を持たないときに使う */
   onModel?: (model: string) => void,
+  /** 利用者のスキル（用途 knowledge、明示したものだけ）。0 件なら body に入れない */
+  skills?: { title: string; prompt: string }[],
 ): Promise<string | null> {
   // 書き直し（2 回目）の失敗は 1 回目の本文で済ませるので、onError に渡さない
   let quiet = false;
@@ -4097,6 +4117,7 @@ export async function reviseTopicFromSource(
         ...(previouslyCited ? { previouslyCited } : {}),
         ...(isAnswer ? { isAnswer } : {}),
         ...(knowledgeSchema ? { knowledgeSchema } : {}),
+        ...(skills && skills.length > 0 ? { skills } : {}),
         ...(keepSentences && keepSentences.length > 0 ? { keepSentences } : {}),
       }),
       signal: reqSignal,
@@ -4188,6 +4209,8 @@ export async function mergeTopicBodies(
   knowledgeSchema?: string,
   /** 失敗の理由を受け取る（null を返す前に呼ぶ） */
   onError?: (err: unknown) => void,
+  /** 利用者のスキル（用途 knowledge、明示したものだけ）。0 件なら body に入れない */
+  skills?: { title: string; prompt: string }[],
 ): Promise<string | null> {
   if (bodies.length < 2) return null;
   try {
@@ -4201,6 +4224,7 @@ export async function mergeTopicBodies(
         bodies,
         ...modelBody,
         ...(knowledgeSchema ? { knowledgeSchema } : {}),
+        ...(skills && skills.length > 0 ? { skills } : {}),
       }),
     });
     if (!res.ok) {
@@ -4247,6 +4271,8 @@ export async function rewriteAnswerFromConversation(
   language: string,
   model?: string,
   signal?: AbortSignal,
+  /** 利用者のスキル（用途 knowledge、明示したものだけ）。0 件なら body に入れない */
+  skills?: { title: string; prompt: string }[],
 ): Promise<AnswerRewriteResult | null> {
   try {
     // 会話は「直近のやり取り」に切り詰めてから送る（古いものから落とす）。
@@ -4258,6 +4284,7 @@ export async function rewriteAnswerFromConversation(
       body: JSON.stringify({
         question, answer, language, conversation: truncated, sources,
         ...modelBody,
+        ...(skills && skills.length > 0 ? { skills } : {}),
       }),
       ...(signal ? { signal } : {}),
     });

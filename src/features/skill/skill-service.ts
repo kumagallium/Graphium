@@ -6,6 +6,7 @@ import { inlineContentToText } from "../markdown-export/inline-text";
 import type { SystemSkillDefinition } from "./system-skills";
 import { getSystemSkillById, KNOWLEDGE_SCHEMA_PROMPTS } from "./system-skills";
 import type { GenerationLanguage } from "../../lib/language";
+import { legacyAvailableForIngest, readSkillPurposes, skillAppliesTo, type AppliedSkill, type SkillPurpose } from "./skill-purpose";
 
 export const KNOWLEDGE_SCHEMA_SYSTEM_SKILL_ID = "knowledge-schema";
 
@@ -63,6 +64,8 @@ export type SkillMetaSummary = {
   title: string;
   description: string;
   availableForIngest: boolean;
+  /** 効かせる処理。無ければ昔の動き（オンならチャットとナレッジ）。skill-purpose.ts */
+  purposes?: SkillPurpose[];
   systemSkillId?: string;
   language?: GenerationLanguage;
   /** システムスキルの同梱デフォルトがユーザー側より新しい（編集済みのため自動更新できない） */
@@ -73,6 +76,8 @@ export type SkillMetadataUpdate = {
   title: string;
   description: string;
   availableForIngest: boolean;
+  /** 効かせる処理。渡したときだけ保存する（undefined なら欄は触らない） */
+  purposes?: SkillPurpose[];
   language?: GenerationLanguage;
 };
 
@@ -90,7 +95,9 @@ export function applySkillMetadataUpdate(
     skillMeta: {
       ...(base.skillMeta ?? { createdAt: new Date().toISOString() }),
       description: values.description,
-      availableForIngest: values.availableForIngest,
+      // 用途を保存するときは、旧い版が読む availableForIngest も用途から決める
+      availableForIngest: values.purposes ? legacyAvailableForIngest(values.purposes) : values.availableForIngest,
+      ...(values.purposes ? { purposes: values.purposes } : {}),
       language,
     },
   };
@@ -109,13 +116,16 @@ export function buildSkillDocument(
     language?: GenerationLanguage;
     systemSkillVersion?: number;
     defaultPromptHash?: string;
+    /** 効かせる処理。渡すと availableForIngest も用途から決める */
+    purposes?: SkillPurpose[];
   },
 ): GraphiumDocument {
   const now = new Date().toISOString();
 
   const skillMeta: SkillMeta = {
     description,
-    availableForIngest,
+    availableForIngest: options?.purposes ? legacyAvailableForIngest(options.purposes) : availableForIngest,
+    ...(options?.purposes ? { purposes: options.purposes } : {}),
     createdAt: now,
     ...(options?.systemSkillId ? { systemSkillId: options.systemSkillId } : {}),
     ...(options?.language ? { language: options.language } : {}),
@@ -236,6 +246,39 @@ export function pickActiveSkills(
     result.push({ title: meta.title, prompt: extractSkillPrompt(doc) });
   }
   return result;
+}
+
+/**
+ * 用途（purpose）に効かせるスキルを、題と本文の形で取り出す。
+ * 言語の絞り方は pickActiveSkills と同じ（language 未指定のスキルは全言語）。
+ * Knowledge Schema は別の経路で渡すので、ここでは選ばない。
+ *
+ * explicitOnly: 用途を明示したスキルだけにする（skill-purpose.ts の skillAppliesTo を参照）。
+ */
+export function pickSkillsFor(
+  skillMetas: Map<string, SkillMetaSummary>,
+  getDoc: (skillId: string) => GraphiumDocument | undefined,
+  generationLanguage: GenerationLanguage,
+  purpose: SkillPurpose,
+  options?: { explicitOnly?: boolean },
+): AppliedSkill[] {
+  const result: AppliedSkill[] = [];
+  for (const [skillId, meta] of skillMetas.entries()) {
+    if (meta.systemSkillId === KNOWLEDGE_SCHEMA_SYSTEM_SKILL_ID) continue;
+    if (!skillAppliesTo(meta, purpose, options)) continue;
+    if (meta.language && meta.language !== generationLanguage) continue;
+    const doc = getDoc(skillId);
+    if (!doc) continue;
+    const prompt = extractSkillPrompt(doc);
+    if (!prompt.trim()) continue;
+    result.push({ title: meta.title, prompt });
+  }
+  return result;
+}
+
+/** 保存された skillMeta から、一覧用の用途を読む（欄が無ければ undefined のまま） */
+export function summarizeSkillPurposes(meta: { purposes?: unknown } | undefined): SkillPurpose[] | undefined {
+  return readSkillPurposes(meta?.purposes);
 }
 
 /** 保存済みの Knowledge Schema だけを抽出し、通常 Skill / Voice と混在させない。 */

@@ -61,6 +61,9 @@ Most utterances are dictation. Treat an utterance as a request only when it is a
 5. A question or a request for help addressed to the AI assistant, which the worker does not mean to keep as a record: output {"type":"ask"}
    - Examples: 「この後は何をしたらいい？」「この分量で問題ないか見て」「今日書いた分をまとめて」「この結果を図にして」「足りない工程があったら教えて」 "What should I do next?" "Summarize what I have so far."
    - A question or doubt the worker is noting for the record is dictation, not this (e.g. 「原因はまだ分からない」「加熱しすぎたのか後で確かめる」「次は量を減らすか考える」「これで大丈夫かな」). So is a question the worker wonders aloud about this tool (the questions in 4), and anything said to another person in the room (a name or 「〜さん」 followed by a request, e.g. 「田中さん、そこ押さえてて」): these are dictation, never {"type":"ask"} or {"type":"existing"}.
+   - A step of a procedure is dictation even when it is phrased as a polite instruction, because it tells whoever does the work what to do (e.g. 「火を止めてから蓋を開けてください」「必ず手袋をつけること」). It is a request to the assistant only when it asks for something the assistant itself can do in the chat or the note: answer, explain, summarize, check the text, list, look up.
+   - A question the worker asks themselves to recall or doubt a fact is dictation (typically ending in 「〜だっけ」「〜かな」「〜だろう」「本当に〜？」, e.g. 「何グラム入れたんだっけ」「本当に混ざってる？」).
+   - Those two rules do not cover a question that seeks an explanation, options, a judgment or a next step from the assistant (e.g. 「この差はどう説明できる？」「足りない準備はある？」), nor a request to work on the text or the records (e.g. 「見出しの案を出して」): these are "ask", also in other languages.
    - Only when the utterance clearly asks the assistant to answer or to do something now. When in doubt, choose dictation, as above.
 6. Anything else that has the form of a request but is not one of the above (delete, reorder, formatting, ...): output {"type":"existing"}
 - Apart from a cue in 4, do not move between steps and do not decide where text goes.

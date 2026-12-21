@@ -12,10 +12,26 @@ export default meta;
 
 type Story = StoryObj<typeof SkillDialog>;
 
-// 新規作成。全項目が初期値（説明は空、全言語、Ingest 自動適用 ON）。
+// 新規作成。全項目が初期値（説明は空、全言語、使う場面はチャットとナレッジ）。
 export const Create: Story = {
   args: {
     mode: "create",
+    onClose: () => {},
+    onSubmit: () => {},
+  },
+};
+
+// 使う場面を選んだ状態（手順の抽出と録音の要約だけ）。
+export const WithPurposes: Story = {
+  args: {
+    mode: "edit",
+    initial: {
+      title: "Lab Protocol Reader",
+      description: "実験手順の粒度と用語を揃える",
+      availableForIngest: false,
+      purposes: ["procedure", "summary"],
+      language: "ja",
+    },
     onClose: () => {},
     onSubmit: () => {},
   },

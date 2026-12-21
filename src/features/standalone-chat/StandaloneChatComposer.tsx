@@ -5,7 +5,7 @@
 // 見えるよう、見た目は 1 つに揃える。送信・停止・エラー表示・渡す範囲チップ・
 // Web 検索未設定の警告までをここで持ち、AI 呼び出しと保存は呼び出し側に任せる。
 
-import { useCallback, useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type MutableRefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type MutableRefObject, type ReactNode } from "react";
 import { composeIntoInput } from "../mcp-apps/panel-message";
 import { Square, Send } from "lucide-react";
 import { Button } from "@ui/button";
@@ -15,7 +15,6 @@ import { WebSearchMissingHint } from "../composer/WebSearchMissingHint";
 import { useWebSearchAvailability } from "../composer/use-web-search-availability";
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { useT } from "../../i18n";
-import { formatShortcut } from "../../lib/shortcut-label";
 import type { GroundingScope } from "../../lib/grounding-scope";
 import { DEFAULT_STANDALONE_CHAT_SCOPE, STANDALONE_CHAT_SCOPES } from "./scope";
 import { FolderScopeChip } from "./FolderScopeChip";
@@ -44,6 +43,7 @@ export function StandaloneChatComposer({
   loading = false,
   onStop,
   error,
+  failure,
   aiConfigured = true,
   scope = DEFAULT_STANDALONE_CHAT_SCOPE,
   onScopeChange,
@@ -58,6 +58,8 @@ export function StandaloneChatComposer({
   loading?: boolean;
   onStop?: () => void;
   error?: string;
+  /** 失敗の案内（ChatFailureNotice など）。渡されたときは赤い error 枠の代わりにこれを出す */
+  failure?: ReactNode;
   /** AI 未設定のときは送信が成立せず（onSend 側でエラー表示のみ）、入力を消さない */
   aiConfigured?: boolean;
   /** 渡す範囲（外部参照 / 内部参照）。値は呼び出し側が持つ */
@@ -147,7 +149,9 @@ export function StandaloneChatComposer({
   return (
     <div className="relative w-full min-w-0" {...imageInput.dropHandlers}>
       <ChatImageDropOverlay visible={imageInput.dragging} />
-      {error && (
+      {failure ? (
+        <div className="mb-2">{failure}</div>
+      ) : error && (
         <div className="bg-destructive/10 border border-destructive/30 rounded-lg p-2 text-xs text-destructive mb-2">
           {error}
         </div>
@@ -196,13 +200,12 @@ export function StandaloneChatComposer({
           </Button>
         )}
       </div>
-      {/* 送信ヒントの右に渡す範囲チップ（ノート内チャットの右パネルと同じ置き場）。
+      {/* 画像・声のボタンの右に渡す範囲チップ（ノート内チャットの右パネルと同じ置き場）。
           ピーク（320px 級）ではチップが縮まないので 2 行目に折り返す */}
       <div className="text-xs text-muted-foreground mt-2 flex flex-wrap items-center justify-between gap-3">
         <span className="flex items-center gap-1.5">
           <ChatImageAttachButton onFiles={(files) => void imageInput.addFiles(files)} disabled={loading} />
           <VoiceInputButton onText={handleVoiceText} disabled={loading} className="-ml-1" />
-          {t("standaloneChat.sendHint", { shortcut: formatShortcut(["mod", "Enter"], { macSeparator: "+" }) })}
         </span>
         {(onScopeChange || folderScope) && (
           <span className="ml-auto flex flex-wrap items-center justify-end gap-2">

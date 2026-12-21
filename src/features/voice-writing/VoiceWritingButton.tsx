@@ -53,6 +53,7 @@ export function isMeetingBusy(phase: string): boolean {
 const ERROR_KEY: Record<VoiceWritingError, string> = {
   "model-missing": "voiceInput.error.modelMissing",
   "no-device": "voiceInput.error.noDevice",
+  "mic-denied": "voiceInput.error.micDenied",
   busy: "voiceWriting.error.busy",
   failed: "voiceWriting.error.failed",
 };

@@ -127,6 +127,7 @@ const enSidebar = [
         text: 'Papers and plans',
         collapsed: true,
         items: [
+          { text: 'Skills in procedure extraction', link: '/evaluations/skills-in-procedure-extraction' },
           { text: 'Checking where a plan comes from', link: '/evaluations/plan-grounding-check' },
           { text: 'Extraction accuracy by meaning', link: '/evaluations/extraction-accuracy-by-meaning' },
           { text: 'Procedures from papers', link: '/evaluations/papers-to-procedures' },
@@ -150,6 +151,7 @@ const enSidebar = [
         items: [
           { text: 'Hearing short reply words when writing by voice', link: '/evaluations/voice-reply-hearing' },
           { text: 'Telling questions to the AI from records when writing by voice', link: '/evaluations/voice-ask-routing' },
+          { text: 'Fewer records sent to the chat when writing by voice', link: '/evaluations/voice-ask-mistakes' },
           { text: 'Telling dictation from requests when writing by voice', link: '/evaluations/voice-writing-turn' },
           { text: 'Sorting voice records into steps', link: '/evaluations/voice-step-routing' },
           { text: 'Short voice-note summaries', link: '/evaluations/voice-note-summary-shape' },
@@ -277,6 +279,7 @@ const jaSidebar = [
         text: '論文と計画',
         collapsed: true,
         items: [
+          { text: '分野のスキルと手順の抽出', link: '/ja/evaluations/skills-in-procedure-extraction' },
           { text: '計画の根拠の照合', link: '/ja/evaluations/plan-grounding-check' },
           { text: '意味で測り直した抽出の精度', link: '/ja/evaluations/extraction-accuracy-by-meaning' },
           { text: '論文から手順を取る', link: '/ja/evaluations/papers-to-procedures' },
@@ -300,6 +303,7 @@ const jaSidebar = [
         items: [
           { text: '声で書くときの短い返事の聞き取り', link: '/ja/evaluations/voice-reply-hearing' },
           { text: '声で書くときの AI への質問と記録の見分け', link: '/ja/evaluations/voice-ask-routing' },
+          { text: '声で書くとき、記録がチャットへ渡るのを減らす', link: '/ja/evaluations/voice-ask-mistakes' },
           { text: '声で書くときの書き取りと頼みごとの見分け', link: '/ja/evaluations/voice-writing-turn' },
           { text: '声の記録のステップへの振り分け', link: '/ja/evaluations/voice-step-routing' },
           { text: '音声ノートの短い要約', link: '/ja/evaluations/voice-note-summary-shape' },

@@ -27,6 +27,8 @@ mod core_host;
 mod sandbox_host;
 mod export_folder;
 #[cfg(target_os = "ios")]
+mod ios_audio;
+#[cfg(target_os = "ios")]
 mod ios_layout;
 // iPad の保存先フォルダ（「ファイル」の選択画面で選び、ブックマークで開き直す）
 #[cfg(target_os = "ios")]
@@ -4700,15 +4702,22 @@ fn shared_blob_delete(root: String, hash: String) -> Result<(), String> {
 /// 印刷が終わってから元に戻すため（`macos_print`）。
 ///
 /// パネルを閉じたことはフロントに伝わらない。呼び出し側は「パネルを開いた」までで完了扱いにすること。
+///
+/// `job_name` は「PDF として保存」のファイル名の初期値（ノートの題）。macOS では印刷ジョブの
+/// 名前として渡す（渡さないとウィンドウの題 "Graphium" が入る）。Windows はフロントがページの
+/// 題を差し替えるので、ここでは使わない。
 #[tauri::command]
-fn print_webview(window: tauri::WebviewWindow) -> Result<(), String> {
+fn print_webview(window: tauri::WebviewWindow, job_name: Option<String>) -> Result<(), String> {
+    #[cfg(not(target_os = "macos"))]
+    let _ = &job_name;
+
     #[cfg(target_os = "macos")]
     return {
         let app = window.app_handle().clone();
         window
             .with_webview(move |webview| {
                 // with_webview の中身はメインスレッドで走る
-                macos_print::run(webview.inner(), webview.ns_window(), app);
+                macos_print::run(webview.inner(), webview.ns_window(), app, job_name);
             })
             .map_err(|e| format!("印刷パネルを開けません: {e}"))
     };
@@ -4785,7 +4794,12 @@ mod macos_print {
     }
 
     /// `webview` は WKWebView、`ns_window` はそれを載せた NSWindow。メインスレッドで呼ぶこと。
-    pub fn run(webview: *mut c_void, ns_window: *mut c_void, app: tauri::AppHandle) {
+    pub fn run(
+        webview: *mut c_void,
+        ns_window: *mut c_void,
+        app: tauri::AppHandle,
+        job_name: Option<String>,
+    ) {
         let Some(mtm) = MainThreadMarker::new() else {
             return;
         };
@@ -4815,6 +4829,11 @@ mod macos_print {
             let _: () = msg_send![&*info, setBottomMargin: 0.0f64];
             let _: () = msg_send![&*info, setLeftMargin: 0.0f64];
             let op: Retained<AnyObject> = msg_send![&*view, printOperationWithPrintInfo: &*info];
+            // 「PDF として保存」のファイル名の初期値になる（既定はウィンドウの題）
+            if let Some(name) = job_name.filter(|n| !n.trim().is_empty()) {
+                let ns_name = objc2_foundation::NSString::from_str(&name);
+                let _: () = msg_send![&*op, setJobTitle: &*ns_name];
+            }
 
             let delegate = PrintDone::new(mtm);
             let delegate_ptr: *const PrintDone = &*delegate;
@@ -6890,6 +6909,7 @@ pub fn run() {
             #[cfg(target_os = "ios")]
             if let Some(window) = app.get_webview_window("main") {
                 ios_layout::keep_below_system_strip(&window);
+                ios_audio::watch_background();
             }
             let _ = BOOT_AT.set(std::time::Instant::now());
             // ウィンドウのサイズ・位置を前回終了時の状態に復元する（デスクトップのみ）。

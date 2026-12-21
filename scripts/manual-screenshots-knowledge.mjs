@@ -215,43 +215,31 @@ SHOTS.chat = async () => {
   await ctx.close();
 };
 
-SHOTS["composer-verbs"] = async () => {
-  // Suggestions の「Tell me about …」は直近 7 日に更新されたノートだけを拾う（discovery-cards.ts の
-  // recentNoteCards。日時は索引の modifiedAt = ノート JSON の modifiedAt）。見本ノートは古いので、
-  // 撮る間だけ 3 件の modifiedAt を今日付近へ書き換え、撮り終えたら元の JSON に戻す
-  const bumped = [];
-  const hoursAgo = [3, 30, 55];
-  ["Trial 2 - 70% hydration", "Trial 1 - basic loaf at 65% hydration", "Trial 6 - replacing 30% with whole wheat"].forEach((title, i) => {
-    const { path, json } = findJson("notes", title);
-    bumped.push({ path, raw: readFileSync(path, "utf8") });
-    json.modifiedAt = new Date(Date.now() - hoursAgo[i] * 3600 * 1000).toISOString();
-    writeFileSync(path, JSON.stringify(json));
-  });
-  // パネルは max-height 70vh。高さ 800 だと一覧の 3 行目が数 px だけのぞくので、行の境目で切れる 790 にする
-  const { ctx, page } = await newPage({ viewport: { width: 1280, height: 790 } });
+SHOTS["chat-verbs"] = async () => {
+  // 引用のあるノートを開き、右パネルのチャットを開く。会話がまだ無い空の状態に、
+  // 「引用 N 件を AI に問う」の 6 つのボタンが出る。パネルだけを局所クリップで撮る
+  const { ctx, page } = await newPage({ viewport: { width: 1280, height: 800 } });
   try {
-  await openNote(page, NOTE_TITLE);
-  await page.keyboard.press("Meta+k");
-  await page.waitForTimeout(1500);
-  // 最近のノートと Recent Knowledge は別見出し。一覧は高さが限られスクロールするので、
-  // 末尾へ送ると見出しの上に「… Show N more」だけの行が浮くので、一覧は先頭（scrollTop=0）に置く
-  const sc = await page.evaluate(() => {
-    const h = Array.from(document.querySelectorAll("*")).find(
-      (e) => e.children.length === 0 && /^recent knowledge$/i.test((e.textContent || "").trim()),
-    );
-    if (!h) return "no heading";
-    let box = h.parentElement;
-    while (box && !(box.scrollHeight > box.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
-    if (box) box.scrollTop = 0;
-    return box ? "top" : "no scroll box";
-  });
-  console.log(sc);
-  await page.mouse.move(1900, 1100);
-  await page.waitForTimeout(400);
-  await shot(page, "composer-verbs");
+    await openNote(page, NOTE_TITLE);
+    const btn = page.locator('button[title="AI Chat"], button[aria-label="AI Chat"], button[title="Chat"], button[aria-label="Chat"]').first();
+    await btn.click();
+    const verbs = page.locator('[data-testid="chat-verb-buttons"]');
+    await verbs.waitFor({ state: "visible", timeout: 10000 });
+    await page.mouse.move(1000, 1000);
+    await page.waitForTimeout(500);
+    // ボタン群から上へたどり、パネルの高さ（画面の 6 割以上）になる最初の祖先を幅の基準にする
+    const box = await verbs.evaluate((el) => {
+      let n = el;
+      while (n.parentElement && n.getBoundingClientRect().height < window.innerHeight * 0.6) n = n.parentElement;
+      const r = n.getBoundingClientRect();
+      // 空の下半分は写さず、ボタン群の少し下までで切る
+      const bottom = Math.min(r.bottom, el.getBoundingClientRect().bottom + 28);
+      return { x: r.x, y: r.y, width: r.width, height: bottom - r.y };
+    });
+    console.log("panel box", JSON.stringify(box));
+    await shot(page, "chat-verbs", { clip: box });
   } finally {
     await ctx.close();
-    for (const b of bumped) writeFileSync(b.path, b.raw);
   }
 };
 

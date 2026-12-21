@@ -10,6 +10,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { createMemoryHost } from "../server/host/memory.js";
 import type { Host } from "../server/host/types.js";
 import { ConnectionLostError, resendAfterSleep } from "./resend-after-sleep.js";
+import { statusTextFor } from "./status-text.js";
 
 export const TICKET_PREFIX = "graphium-credential:";
 /** 鍵が要らない接続先の印（settings の KEYLESS_PLACEHOLDER と同じ値） */
@@ -216,6 +217,7 @@ function createSingleFetch(timeoutMs: number, publicRead = false): typeof global
     }
     return new Response(NULL_BODY_STATUS.has(head.status) ? null : stream, {
       status: head.status,
+      statusText: statusTextFor(head.status),
       headers: head.headers,
     });
   }) as typeof globalThis.fetch;

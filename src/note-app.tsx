@@ -669,10 +669,15 @@ import { appendPlanCheckSection, buildPlanDocument, buildRunBlocks, linkRunsInPl
 import { checkPlan } from "./features/url-to-prov/plan-check-api";
 import { noteToMarkdown } from "./mcp/note-text";
 import { translatePdfToNote, translateUrlToNote, fetchReaderArticle, isSameLanguage } from "./features/pdf-translate/translate-service";
-import { SkillListView, SkillBanner, SkillDialog, buildSkillDocument, extractSkillPrompt, buildSkillPromptSection, pickActiveSkills } from "./features/skill";
+import { SkillListView, SkillBanner, SkillDialog, buildSkillDocument, extractSkillPrompt, buildSkillPromptSection, pickSkillsFor, summarizeSkillPurposes } from "./features/skill";
+import type { AppliedSkill, SkillPurpose } from "./features/skill/skill-purpose";
 import { StandaloneChatWorkspace } from "./features/standalone-chat/StandaloneChatWorkspace";
 import { StandaloneChatNav } from "./features/standalone-chat/StandaloneChatNav";
 import { StandaloneChatGraph } from "./features/standalone-chat/StandaloneChatGraph";
+import { ChatFailureNotice } from "./features/standalone-chat/ChatFailureNotice";
+import { classifyChatFailure } from "./features/standalone-chat/chat-failure";
+import { findChatFailureHits } from "./features/standalone-chat/chat-failure-hits";
+import { aiErrorCodeOf } from "./lib/ai-error-codes";
 import {
   loadStandaloneChatIndex,
   loadStandaloneChat,
@@ -853,12 +858,10 @@ import {
 } from "./hooks/use-resizable-width";
 import { ResizeHandle } from "./components/ResizeHandle";
 import { useListSearchHotkey } from "./hooks/use-list-search-hotkey";
-import { Composer, useComposer, type ComposerSubmission, type DiscoveryCard } from "./features/composer";
+import { Composer, useComposer, type ComposerSubmission } from "./features/composer";
 import { setVoiceHintSource } from "./features/voice-input/hint-terms";
-import { buildDiscoveryCards, promptForDiscoveryCard } from "./features/composer/discovery-cards";
 import { cleanSuggestionText, deriveSuggestionTitle, type KnowledgeCandidate } from "./features/composer/verb-suggestion-doc";
 import { convertCitationsToSourceRefs } from "./features/ai-assistant/citation-normalize";
-import type { WikiLogEntry } from "./features/wiki/wiki-log";
 import { EmptyNoteGuide } from "./features/onboarding";
 
 import type { GraphiumFile } from "./lib/document-types";
@@ -1699,6 +1702,8 @@ type NoteEditorProps = {
   onCreateKnowledgeNote?: (doc: GraphiumDocument, kind: "claim" | "atom") => Promise<string>;
   /** 保存済み Knowledge Schema のプロンプト本文を取得する */
   getKnowledgeSchemaPrompt: () => Promise<string>;
+  /** 用途を明示したスキルだけを返す（昔のスキルを新しい処理に黙って効かせない）。ナレッジ・録音の要約・手書きの読み取りで使う */
+  getExplicitSkills?: (purpose: SkillPurpose) => AppliedSkill[];
   /**
    * チャットの回答をナレッジ層の「回答」ページ（answer）として作成し、新ファイル ID を返す。
    * トピックと同じ出典つきページの組み立て。未指定ならチャットに「ナレッジに残す」ボタンは出ない。
@@ -2381,6 +2386,7 @@ function NoteEditorInner({
   onCreatePlanNote,
   onCreateKnowledgeNote,
   getKnowledgeSchemaPrompt,
+  getExplicitSkills,
   onCreateAnswerNote,
   onNavigateNote,
   onOpenMedia,
@@ -4137,9 +4143,10 @@ function NoteEditorInner({
         await saveNoteDoc({ noteId, doc, onSaved: handlePeekSaved });
         return true;
       },
+      explicitSkills: getExplicitSkills,
     });
     return () => setMeetingNoteActions(null);
-  }, [onCreateLinkedNote, updateNoteLinks, fileId, isTrashed, handlePeekSaved]);
+  }, [onCreateLinkedNote, updateNoteLinks, fileId, isTrashed, handlePeekSaved, getExplicitSkills]);
 
   // 「新しいノート」（名前を付けて新規ノートを作成し、ここにリンク）。組み立ては
   // block-link/new-note-slash-item.ts で SidePeek と共通。メインが渡すのは記録先
@@ -6635,6 +6642,27 @@ function NoteEditorInner({
     return result;
   }, [linkStore, noteIndex]);
 
+  // 空のチャットの「引用を AI に問う」ボタン。⌘K から移した動詞と同じ動き:
+  // 既存チャットは履歴へ退避し、新しいチャットとして、引用した知見・洞察を文脈に載せて送る
+  const handleChatVerb = useCallback(
+    (prompt: string) => {
+      // AI 未設定なら発火させない（トースト + 設定 AI タブ導線はヘルパー側）
+      if (!ensureAgentConfigured()) return;
+      aiAssistant.parkChat();
+      setRightTab("chat");
+      const citedNotes = collectCitedNotes();
+      // parkChat() と同一 tick で呼ぶため、freshChat で退避済みチャットの履歴を引きずらない
+      void handleAiChatSubmit(
+        prompt,
+        citedNotes.length > 0 ? citedNotes : undefined,
+        DEFAULT_GROUNDING_SCOPE,
+        undefined,
+        { freshChat: true },
+      );
+    },
+    [aiAssistant, collectCitedNotes, handleAiChatSubmit],
+  );
+
   // Composer（Cmd+K）からの送信を受けるハンドラを ref に登録する。
   // ── 実装メモ ──
   // handleAiChatSubmit は aiAssistant ストアの state 変化のたびに再生成されるため、
@@ -6711,36 +6739,9 @@ function NoteEditorInner({
   useEffect(() => {
     if (!composerSubmitRef) return;
     composerSubmitRef.current = async (submission) => {
-      const { mode, prompt, verb, scope } = submission;
+      // 素の Ask は NoteApp 側（handleComposerSubmit）がノートに紐づかないチャットへ流すので、ここには来ない
+      const { mode, prompt } = submission;
       const h = composerHandlersRef.current;
-
-      // verb（動詞メニュー）付きの送信だけがここに来る。素の Ask（verb なし）は
-      // NoteApp 側（handleComposerSubmit）が常にグローバルに処理する
-      // （ノートに紐づかないチャットへ流す）ため、ここには来ない。
-      if (mode === "ask" && verb) {
-        // AI 未設定なら発火させない（トースト + 設定 AI タブ導線はヘルパー側）
-        if (!ensureAgentConfigured()) return;
-        // Cmd+K の動詞メニューは「新しい問いを立てる」ショートカットとして扱う。
-        // 既存チャットがあれば履歴 (chats) に退避してから新セッションを開始する。
-        h.parkChat();
-        h.setRightTab("chat");
-        // このノートが @ で引用している参照先（reference リンク先 = 知見・洞察・文書ノート）
-        // の中身を AI 文脈に載せる。動詞のプロンプトは「このノートで引用した知見・洞察」を
-        // 前提にしているため、必ず収集する。文書ノートは handleAiChatSubmit 側の
-        // attachedNotes 経路で 1ホップ派生知識＋全文に展開される。
-        const citedNotes = h.collectCitedNotes();
-        // freshChat: parkChat() と同一 tick で呼ぶため handleAiChatSubmit のクロージャは
-        // park 前の stale な state を見ている。新しいチャットとして開始することを明示し、
-        // 退避済みチャットの id・履歴・セッションを引きずらないようにする
-        await h.handleAiChatSubmit(
-          prompt,
-          citedNotes.length > 0 ? citedNotes : undefined,
-          scope,
-          undefined,
-          { freshChat: true },
-        );
-        return;
-      }
 
       if (mode === "insert-media") {
         h.setPickerMediaType("image");
@@ -6982,6 +6983,8 @@ function NoteEditorInner({
         sources,
         getGenerationLanguage(),
         getChatSynthesisModelName() || undefined,
+        undefined,
+        getExplicitSkills?.("knowledge"),
       );
       const answerTitle = rewritten?.title || deriveSuggestionTitle(question);
       const doc = buildSourceBackedWikiDocument(
@@ -6995,7 +6998,7 @@ function NoteEditorInner({
       );
       return onCreateAnswerNote(doc);
     },
-    [onCreateAnswerNote, noteIndex, aiAssistant.messages],
+    [onCreateAnswerNote, noteIndex, aiAssistant.messages, getExplicitSkills],
   );
 
   // R2 / Loop M2: AI 回答を knowledge ノート（知見=claim / 洞察=atom）として手動取り込みする。
@@ -7046,6 +7049,8 @@ function NoteEditorInner({
         existingWikis,
         getGenerationLanguage(),
         knowledgeSchema,
+        true,
+        getExplicitSkills?.("knowledge"),
       );
       const claimOutputs = ingestRes.wikis.filter((w) => w.kind === "claim");
       if (claimOutputs.length === 0) return [];
@@ -7121,7 +7126,7 @@ function NoteEditorInner({
 
       return [...claimCandidates, ...atomCandidates];
     },
-    [collectCitedNotes, fileId, getKnowledgeSchemaPrompt, initialDoc?.title, noteIndex],
+    [collectCitedNotes, fileId, getKnowledgeSchemaPrompt, getExplicitSkills, initialDoc?.title, noteIndex],
   );
 
   // 選択された候補を保存する。候補ごとに 1 ノート（onCreateKnowledgeNote が
@@ -10119,6 +10124,7 @@ function NoteEditorInner({
             getEditor={() => editorRef.current}
             onNotify={(message) => showAiTitleToast({ kind: "error", message })}
             uploadAsset={uploadAsset}
+            getSkills={() => getExplicitSkills?.("handwriting") ?? []}
             // 工程の図の矢印の横の書き込みは、線のメモとして提案する。アーカイブ・ゴミ箱は読むだけ
             getFlowGraph={() => provDocToFlowGraph(provDoc)}
             onCreateEdgeMemo={readOnlyPage || !fileId ? undefined : onCreateEdgeMemo}
@@ -10504,6 +10510,8 @@ function NoteEditorInner({
                     htmlDraft={htmlDraft}
                     pendingDraft={chatDraft}
                     onPendingDraftConsumed={clearChatDraft}
+                    citationCount={readOnlyPage ? 0 : collectCitedNotes().length}
+                    onVerb={handleChatVerb}
                     pendingAttachment={chatAttachment}
                     onPendingAttachmentConsumed={clearChatAttachment}
                     onReplaceBlocks={handleReplaceBlocksAligned}
@@ -11249,10 +11257,6 @@ export function NoteApp() {
   // 開いた時点でメインエディタが出ていたか（＝ノート・素材行を横のサイドピークで開けるか）。
   // 一覧・テンプレート編集などメインエディタが無い画面では命令口が null のまま
   const [composerCanOpenInPeek, setComposerCanOpenInPeek] = useState(false);
-  // 発見カード — Composer が開かれたときに直近 7 日の wikiLog を取得して計算
-  const [recentWikiLogEntries, setRecentWikiLogEntries] = useState<WikiLogEntry[]>([]);
-  // Composer を開いたときの引用（knowledge link）数。J1.5 の verb メニュー出し分けに使う。
-  const [composerCitationCount, setComposerCitationCount] = useState(0);
   const composerSubmitRef = useRef<
     ((submission: ComposerSubmission) => void | Promise<void>) | null
   >(null);
@@ -11509,7 +11513,15 @@ export function NoteApp() {
   // 応答待ち・エラーは「どの会話の分か」を id で持つ。表示側は
   // 開いている会話 id と一致するときだけ反映する（他会話の待ち状態を出さないため）。
   const [standaloneChatLoadingId, setStandaloneChatLoadingId] = useState<string | null>(null);
-  const [standaloneChatError, setStandaloneChatError] = useState<{ id: string; message: string } | null>(null);
+  // message: 利用者に見せる文言 / code: 既知の AI エラーコード / raw: サーバーの生のメッセージ /
+  // query: 失敗した問い（同じ言葉の記録を探すのに使う）
+  const [standaloneChatError, setStandaloneChatError] = useState<{
+    id: string;
+    message: string;
+    code?: string;
+    raw: string;
+    query: string;
+  } | null>(null);
   // 送信中の中断用。ノート内チャットの chatRunManager は run 完了時にノート文書へ
   // 書き戻す前提（noteId/chatId で ScopeChat を特定）で、保存先が別チャネルの
   // standalone chat には素直に載らないため、この会話専用の AbortController で代替する。
@@ -11988,11 +12000,19 @@ export function NoteApp() {
     });
   }, [activeStandaloneChat?.attachedNoteIds, fm.noteIndex]);
 
-  // チャットに効かせるスキル（「ナレッジ化時に自動適用する」が ON のもの）のプロンプト。
+  // 新しく渡す処理（トピック・要約・手順など）に効かせるスキル。用途を明示したものだけ
+  // （昔のスキルや同梱の文体スキルが、黙って新しい処理に効き始めないため）。題と本文で返す。
+  const pickExplicitSkills = useCallback(
+    (purpose: SkillPurpose) =>
+      pickSkillsFor(fm.skillMetas, (id) => fm.getCachedDoc(`skill:${id}`), getGenerationLanguage(), purpose, { explicitOnly: true }),
+    [fm.skillMetas, fm.getCachedDoc],
+  );
+
+  // チャットに効かせるスキル（「使う場面」にチャットを含むもの。昔のスキルは自動適用が ON のもの）のプロンプト。
   // ノート内チャット（NoteEditorInner の skillPrompts）とノートに紐づかないチャットの
   // 両方がここから取る。片方だけに渡すと、同じ質問でもチャットの場所で答え方が変わる。
   const getChatSkillPrompts = useCallback((): string | undefined => {
-    const skills = pickActiveSkills(fm.skillMetas, (id) => fm.getCachedDoc(`skill:${id}`), getGenerationLanguage());
+    const skills = pickSkillsFor(fm.skillMetas, (id) => fm.getCachedDoc(`skill:${id}`), getGenerationLanguage(), "chat");
     if (skills.length === 0) return undefined;
     return buildSkillPromptSection(skills);
   }, [fm.skillMetas, fm.getCachedDoc]);
@@ -12024,7 +12044,14 @@ export function NoteApp() {
       const effectiveFolder = normalizeFolderScope(folder ?? chat.folder);
       const isStillActive = () => standaloneChatActiveIdRef.current === chatId;
       if (!isAgentConfigured()) {
-        setStandaloneChatError({ id: chatId, message: tStatic("settings.aiNotConfigured") });
+        const notConfigured = tStatic("settings.aiNotConfigured");
+        setStandaloneChatError({
+          id: chatId,
+          message: notConfigured,
+          code: "NO_MODEL_REGISTERED",
+          raw: notConfigured,
+          query: text,
+        });
         return;
       }
       setStandaloneChatError(null);
@@ -12288,7 +12315,16 @@ export function NoteApp() {
         } else {
           // エラーは会話 id を添えて持つ。表示側で開いている会話と一致する
           // ときだけ出すので、いま別の会話を見ていても後で戻れば表示される。
-          setStandaloneChatError({ id: chatId, message: localizeAiError(err) });
+          // 生のエラーの文は画面に出さず、ログにだけ残す
+          console.error("[standalone-chat] send failed:", err);
+          // localizeAiError は副作用（認証切れの通知など）があるので 1 回だけ呼ぶ
+          setStandaloneChatError({
+            id: chatId,
+            message: localizeAiError(err),
+            code: aiErrorCodeOf(err),
+            raw: err instanceof Error ? err.message : String(err),
+            query: text,
+          });
         }
       } finally {
         // 待ち状態も会話 id 単位。この送信が今も自分の会話の「待ち」印であれば外す
@@ -12403,6 +12439,8 @@ export function NoteApp() {
         sources,
         getGenerationLanguage(),
         getChatSynthesisModelName() || undefined,
+        undefined,
+        pickExplicitSkills("knowledge"),
       );
       const answerTitle = rewritten?.title || deriveSuggestionTitle(question);
       const doc = buildSourceBackedWikiDocument(
@@ -12606,6 +12644,27 @@ export function NoteApp() {
     setAssetViewResetSeq((n) => n + 1);
   }, [fm]);
 
+  // 同じ言葉で「記録」の画面を開く（⌘K の Composer から呼ぶ）。
+  // router は後ろで宣言されるため依存に入れない（handleComposerAsk と同じ事情）
+  const openRecordsForQuery = useCallback(
+    (query: string) => {
+      setComposerPrompt("");
+      composer.closeComposer();
+      closeAllViews();
+      setRecordsQuery(query);
+      setShowRecords(true);
+      setSidebarOpen(false);
+      router.navigate({ view: "records" });
+    },
+    [composer, closeAllViews],
+  );
+
+  // チャットの失敗の案内に出す「同じ言葉で見つかった記録」。開いている会話の失敗が出ているときだけ計算する
+  const chatFailureHits = useMemo(() => {
+    if (!standaloneChatError || standaloneChatError.id !== activeStandaloneChatId) return undefined;
+    return findChatFailureHits(standaloneChatError.query, fm.noteIndex?.notes ?? [], hiddenKinds);
+  }, [standaloneChatError, activeStandaloneChatId, fm.noteIndex, hiddenKinds]);
+
   // Composer(Cmd+K) の Ask は常にグローバル: ノートを開いていても、そのノートのチャット
   // （右パネル。「このノートについて聞く・本文へ挿入する」担当）ではなく、ノートに紐づかない
   // チャットの新しい会話を始める。開いていたノートがあれば、その 1 件だけを引用として
@@ -12713,7 +12772,7 @@ export function NoteApp() {
       // verb（動詞メニュー）が付いていない素の Ask だけがグローバル（ノートに紐づかない
       // チャット）へ流れる。verb 付きは「このノートで引用した知見・洞察」前提の文面な
       // ので、従来どおり composerSubmitRef 経由でノート内チャットへ流す（下へ続く）。
-      if (submission.mode === "ask" && !submission.verb) {
+      if (submission.mode === "ask") {
         // composerSubmitRef（ノート内チャット向け）には委ねない。ノートが開いていない
         // 画面から開いても Ask は成立する。
         await handleComposerAsk(submission.prompt, submission.scope);
@@ -13156,29 +13215,6 @@ export function NoteApp() {
   // 理由: ⌘⇧N はブラウザのシークレットウィンドウと衝突して preventDefault が効かないため、
   // 学習させたショートカットが裏切る体験になる。サイドバーの「+ ノート」ボタンが常設の入口。
   // ノートはじっくり書くもの、メモは即記録、というメンタルモデルの非対称さも UI で素直に表現する。
-
-  // Composer が開いた瞬間だけ wikiLog の直近イベントを取得してカード計算に使う
-  // (常時 subscribe しない理由: ログは IndexedDB なので軽量、開いた時だけで十分)
-  useEffect(() => {
-    if (!composer.open) return;
-    // 開いた瞬間の引用数を読む（モーダル表示中はノート編集不可なので静的でよい）
-    setComposerCitationCount(composerCitationRef.current?.() ?? 0);
-    let cancelled = false;
-    wikiLog.getRecent(50).then((entries) => {
-      if (!cancelled) setRecentWikiLogEntries(entries);
-    }).catch(() => { /* IndexedDB 未対応環境などは静かに失敗 */ });
-    return () => { cancelled = true; };
-  }, [composer.open]);
-
-  // 発見カードは noteIndex / 現ノート / wikiLog から純関数で導出
-  const composerDiscoveryCards = useMemo(
-    () => buildDiscoveryCards({
-      noteIndex: fm.noteIndex ?? null,
-      activeFileId: fm.activeFileId,
-      wikiLogEntries: recentWikiLogEntries,
-    }).filter((card) => standardUiEnabled || !(card.action.kind === "custom" && card.action.key === "ingest-current-note")),
-    [fm.noteIndex, fm.activeFileId, recentWikiLogEntries, standardUiEnabled],
-  );
 
   // ─── URL ハッシュルーター ───
   // URL 由来でピークを当てている最中フラグ。立てずにいると、applyRoute が入れた
@@ -13888,7 +13924,10 @@ export function NoteApp() {
           const notes = fm.noteIndex?.notes ?? [];
           const vocabulary = collectLabelVocabulary(notes);
           const inventory = collectLabelInventory(notes);
-          const res = await planFromAnswer(question, cleanSuggestionText(answer), getGenerationLanguage(), vocabulary);
+          // 手順の抽出用スキル（用途を明示したものだけ）。題は来歴に残す
+          const procedureSkills = pickSkillsFor(fm.skillMetas, (id) => fm.getCachedDoc(`skill:${id}`), getGenerationLanguage(), "procedure", { explicitOnly: true });
+          const res = await planFromAnswer(question, cleanSuggestionText(answer), getGenerationLanguage(), vocabulary, procedureSkills);
+          const skillTitles = procedureSkills.map((s) => s.title);
           setItem({ detail: "Aligning names...", noteTitle: res.plan.title });
           const { blocks } = await alignExtractedBlocks(res.blocks, inventory);
           const references = resolveAnswerReferences(
@@ -13914,6 +13953,7 @@ export function NoteApp() {
             folders: generatedNoteFolders("procedure"),
             words,
             model: res.model,
+            skills: skillTitles,
           });
           const planId = await fm.handleCreateNoteFromDocument(planDoc);
           // 2. 行ごとの工程ノート（計画ノートの表から派生）
@@ -13925,6 +13965,7 @@ export function NoteApp() {
               blocks: buildRunBlocks(blocks, res.plan, run, words),
               sourceFetchedAt: new Date().toISOString(),
               model: res.model,
+              skills: skillTitles,
             });
             runDoc.derivedFromNoteId = planId;
             runDoc.derivedFromBlockId = tableBlockId;
@@ -15406,6 +15447,7 @@ export function NoteApp() {
           noteIndex: buildNoteIndex(fm.noteIndex),
           locale: getGenerationLanguage(),
           knowledgeSchema,
+          skills: pickExplicitSkills("knowledge"),
           resolveSource: async (sourceId) => {
             const resolved = await resolveSourceText(sourceId, resolveDeps);
             if (!resolved.ok) return undefined;
@@ -16126,11 +16168,12 @@ export function NoteApp() {
         // ここだけランキング + 上限キャップを先に済ませてから付与する）。
         const existingWikis = withTopicOneLiners(rankedWikis, fm.getCachedDoc);
 
-        // Ingest 自動適用の Skill を取得（生成言語 = ja に絞る）
-        const ingestSkills = pickActiveSkills(
+        // ナレッジに効かせる Skill を取得（生成言語に絞る。昔のスキルは自動適用が ON のもの）
+        const ingestSkills = pickSkillsFor(
           fm.skillMetas,
           (id) => fm.getCachedDoc(`skill:${id}`),
           getGenerationLanguage(),
+          "knowledge",
         );
         const knowledgeSchema = await fm.getKnowledgeSchemaPrompt();
 
@@ -16193,7 +16236,7 @@ export function NoteApp() {
                 // （ko の画面から ja のページに書き足すとき、ja の Skill を当てて ko の Skill は外す）
                 const mergedDoc = await rewriteAndMerge(
                   existingDoc, wiki, job.noteId, result.model, getGenerationLanguage(), nIdx,
-                  (language) => pickActiveSkills(fm.skillMetas, (id) => fm.getCachedDoc(`skill:${id}`), language),
+                  (language) => pickSkillsFor(fm.skillMetas, (id) => fm.getCachedDoc(`skill:${id}`), language, "knowledge"),
                   knowledgeSchema,
                   { id: job.noteId, title: job.noteTitle },
                 );
@@ -16678,7 +16721,7 @@ export function NoteApp() {
       const extractAndIngest = async () => {
         if (entry.type === "url") {
           showStep(readingStep);
-          return ingestFromUrl(entry.url, existingWikis, getGenerationLanguage(), knowledgeSchema, claimsOn, signal);
+          return ingestFromUrl(entry.url, existingWikis, getGenerationLanguage(), knowledgeSchema, claimsOn, signal, pickExplicitSkills("knowledge"));
         }
         showStep(tStatic("ingest.stepLoadingFile"));
         const provider = getActiveProvider();
@@ -16686,7 +16729,7 @@ export function NoteApp() {
           const body = await provider.loadMediaText?.(entry.fileId);
           if (body === undefined) throw new Error(tStatic("ingest.conversationNoText"));
           showStep(readingStep);
-          return ingestFromConversation(body, entry.name, sourceNoteId, existingWikis, getGenerationLanguage(), knowledgeSchema, claimsOn, signal);
+          return ingestFromConversation(body, entry.name, sourceNoteId, existingWikis, getGenerationLanguage(), knowledgeSchema, claimsOn, signal, pickExplicitSkills("knowledge"));
         }
         // Word はプロバイダの URL から実体の fileId を引き直す（従来どおり）
         const fileId = entry.type === "document" ? provider.extractFileId(entry.url) ?? entry.fileId : entry.fileId;
@@ -16694,8 +16737,8 @@ export function NoteApp() {
         const blob = await (await fetch(blobUrl, { signal })).blob();
         showStep(readingStep);
         return entry.type === "pdf"
-          ? ingestFromPdf(blob, entry.name || "document.pdf", sourceNoteId, existingWikis, getGenerationLanguage(), knowledgeSchema, claimsOn, signal)
-          : ingestFromDocx(blob, entry.name || "document.docx", sourceNoteId, existingWikis, getGenerationLanguage(), knowledgeSchema, claimsOn, signal);
+          ? ingestFromPdf(blob, entry.name || "document.pdf", sourceNoteId, existingWikis, getGenerationLanguage(), knowledgeSchema, claimsOn, signal, pickExplicitSkills("knowledge"))
+          : ingestFromDocx(blob, entry.name || "document.docx", sourceNoteId, existingWikis, getGenerationLanguage(), knowledgeSchema, claimsOn, signal, pickExplicitSkills("knowledge"));
       };
       const result = await extractAndIngest();
       if (result.wikis.length > 0) {
@@ -16721,7 +16764,7 @@ export function NoteApp() {
             const existingDoc = fm.getCachedDoc(`wiki:${targetId}`) ?? await fm.loadDoc(`wiki:${targetId}`);
             // 統合先は同じ種類のページに限る（既存一覧にはトピックも並ぶので、知見をトピックへ書き足さない）
             if (existingDoc?.wikiMeta?.kind === wiki.kind) {
-              const mergedDoc = await rewriteAndMerge(existingDoc, wiki, sourceNoteId, result.model, getGenerationLanguage(), noteIndexForLinks, undefined, knowledgeSchema, citableSource);
+              const mergedDoc = await rewriteAndMerge(existingDoc, wiki, sourceNoteId, result.model, getGenerationLanguage(), noteIndexForLinks, (language) => pickSkillsFor(fm.skillMetas, (id) => fm.getCachedDoc(`skill:${id}`), language, "knowledge", { explicitOnly: true }), knowledgeSchema, citableSource);
               await fm.handleSaveWikiFile(targetId, mergedDoc, {
                 activityType: "wiki_merge",
                 agentLabel: result.model ?? undefined,
@@ -16763,6 +16806,7 @@ export function NoteApp() {
           knowledgeSchema,
           undefined,
           signal,
+          pickExplicitSkills("knowledge"),
         );
         if ("error" in summary) {
           if (!(isAbortError(summary.error) || signal.aborted)) {
@@ -17208,20 +17252,6 @@ export function NoteApp() {
       (noteId) => noteTitleOf(noteId) !== undefined,
     );
   }, [conversationIntakeState, fm.noteIndex, fm.mediaIndex, noteTitleOf]);
-
-  // カード選択時のハンドラ:
-  // - "ingest-current-note" は現ノートを直接 enqueueIngest して composer を閉じる（プロンプトには流さない）
-  // - それ以外は対応するプロンプト文を textarea に流し込む（自動送信はしない）
-  const handleComposerCardSelect = useCallback((card: DiscoveryCard) => {
-    if (card.action.kind === "custom" && card.action.key === "ingest-current-note") {
-      if (fm.activeFileId && fm.activeDoc && fm.activeDoc.source !== "ai") {
-        enqueueIngest(fm.activeFileId, fm.activeDoc.title, fm.activeDoc);
-      }
-      composer.closeComposer();
-      return;
-    }
-    setComposerPrompt(promptForDiscoveryCard(card));
-  }, [enqueueIngest, fm.activeFileId, fm.activeDoc, composer]);
 
   // ノートのタイトルを Retriever に渡す（横断検索で注入するノート本文の断片の引用表示用。
   // 語彙索引の title が空のときの補完）
@@ -18016,7 +18046,7 @@ export function NoteApp() {
       try {
         const existingWikis = buildExistingWikisForIngest(fm.noteIndex?.notes, fm.getCachedDoc);
         const knowledgeSchema = await fm.getKnowledgeSchemaPrompt();
-        const result = await ingestFromChat(chatMessages, chatTitle, existingWikis, getGenerationLanguage(), knowledgeSchema, isClaimsEnabled());
+        const result = await ingestFromChat(chatMessages, chatTitle, existingWikis, getGenerationLanguage(), knowledgeSchema, isClaimsEnabled(), pickExplicitSkills("knowledge"));
         if (result.wikis.length === 0 && isBlankText(result.sourceText)) {
           setIngestToast((prev) => ({ items: (prev?.items ?? []).map((i: IngestToastItem) => i.id === jobId ? { ...i, status: "error" as const, result: tStatic("ingest.insufficientContent") } : i) }));
           return;
@@ -18495,6 +18525,7 @@ export function NoteApp() {
           locale: toGenerationLanguage(doc.wikiMeta.language ?? getGenerationLanguage()),
           model: selectedModel,
           knowledgeSchema,
+          skills: pickExplicitSkills("knowledge"),
           signal,
           // 中断したときは途中までの本文を保存しない（半端なページを残さない）
           discardOnAbort: true,
@@ -18561,6 +18592,7 @@ export function NoteApp() {
             knowledgeSchema,
             selectedModel,
             signal,
+            pickExplicitSkills("knowledge"),
           );
           if (signal.aborted) {
             markAborted();
@@ -18735,7 +18767,7 @@ export function NoteApp() {
           }
         }
 
-        const regenIngestSkills = pickActiveSkills(fm.skillMetas, (id) => fm.getCachedDoc(`skill:${id}`), getGenerationLanguage());
+        const regenIngestSkills = pickSkillsFor(fm.skillMetas, (id) => fm.getCachedDoc(`skill:${id}`), getGenerationLanguage(), "knowledge");
         const knowledgeSchema = await fm.getKnowledgeSchemaPrompt();
         const result = await ingestFromMultiSource(
           parts,
@@ -18991,6 +19023,7 @@ export function NoteApp() {
         noteIndex: buildNoteIndex(fm.noteIndex),
         locale: getGenerationLanguage(),
         knowledgeSchema,
+        skills: pickExplicitSkills("knowledge"),
         log: (...args: unknown[]) => console.warn(...args),
         groupScope: topicMergeScope(run, options?.retitle ? { subjectTitle: options.retitle } : undefined),
         ...(options?.retitle ? { retitleByTargetId: new Map([[keepId, options.retitle]]) } : {}),
@@ -20656,6 +20689,9 @@ export function NoteApp() {
               // 既にこの書庫で使われているラベルを ingester に渡す。同じモノに
               // 毎回別名が付いてラベルが増えるのを防ぐ（頻出順に上限付きで抜粋）
               const vocabulary = collectLabelVocabulary(fm.noteIndex?.notes);
+              // 手順の抽出用スキル（用途を明示したものだけ）。題は来歴に残す
+              const procedureSkills = pickSkillsFor(fm.skillMetas, (id) => fm.getCachedDoc(`skill:${id}`), getGenerationLanguage(), "procedure", { explicitOnly: true });
+              const skillTitles = procedureSkills.map((s) => s.title);
               // 抽出のあと保存の前に、名前を書庫の名前へ寄せる（表記ゆれ＋同じ概念）。
               // 一括抽出でも名寄せは 1 本ずつ進むので、同じ回の論文どうしの名前も揃う
               const labelInventory = collectLabelInventory(fm.noteIndex?.notes);
@@ -20671,7 +20707,7 @@ export function NoteApp() {
                 (async () => {
                   setIngestToast((prev) => ({ items: (prev?.items ?? []).map((i: IngestToastItem) => i.id === jobId ? { ...i, status: "generating" as const, detail: "Fetching & parsing URL..." } : i) }));
                   try {
-                    const result = await ingestUrlToProv(entry.url, getGenerationLanguage(), vocabulary);
+                    const result = await ingestUrlToProv(entry.url, getGenerationLanguage(), vocabulary, procedureSkills);
                     if (!result.blocks || result.blocks.length === 0) {
                       setIngestToast((prev) => ({ items: (prev?.items ?? []).map((i: IngestToastItem) => i.id === jobId ? { ...i, status: "error" as const, result: tStatic("ingest.provFailed") } : i) }));
                       return;
@@ -20684,6 +20720,7 @@ export function NoteApp() {
                       sourceFetchedAt: result.sourceFetchedAt,
                       model: result.model,
                       tokenUsage: result.tokenUsage,
+                      skills: skillTitles,
                     });
                     provDoc.noteContexts = generatedNoteFolders("procedure", entry);
                     // 素材の資料の日付（その資料がいつのものか）を、そこから作った手順ノートへ引き継ぐ
@@ -20707,7 +20744,7 @@ export function NoteApp() {
                     const provider = getActiveProvider();
                     const blobUrl = await provider.getMediaBlobUrl(entry.fileId);
                     const blob = await (await fetch(blobUrl)).blob();
-                    const result = await ingestPdfToProv(blob, entry.name || "document.pdf", getGenerationLanguage(), vocabulary);
+                    const result = await ingestPdfToProv(blob, entry.name || "document.pdf", getGenerationLanguage(), vocabulary, procedureSkills);
                     if (!result.blocks || result.blocks.length === 0) {
                       setIngestToast((prev) => ({ items: (prev?.items ?? []).map((i: IngestToastItem) => i.id === jobId ? { ...i, status: "error" as const, result: tStatic("ingest.provFailed") } : i) }));
                       return;
@@ -20720,6 +20757,7 @@ export function NoteApp() {
                       sourceFetchedAt: result.sourceFetchedAt,
                       model: result.model,
                       tokenUsage: result.tokenUsage,
+                      skills: skillTitles,
                     });
                     provDoc.noteContexts = generatedNoteFolders("procedure", entry);
                     // 素材の資料の日付（その資料がいつのものか）を、そこから作った手順ノートへ引き継ぐ
@@ -20745,7 +20783,7 @@ export function NoteApp() {
                     const fileId = provider.extractFileId(entry.url) ?? entry.fileId;
                     const blobUrl = await provider.getMediaBlobUrl(fileId);
                     const blob = await (await fetch(blobUrl)).blob();
-                    const result = await ingestDocxToProv(blob, entry.name || "document.docx", getGenerationLanguage(), vocabulary);
+                    const result = await ingestDocxToProv(blob, entry.name || "document.docx", getGenerationLanguage(), vocabulary, procedureSkills);
                     if (!result.blocks || result.blocks.length === 0) {
                       setIngestToast((prev) => ({ items: (prev?.items ?? []).map((i: IngestToastItem) => i.id === jobId ? { ...i, status: "error" as const, result: tStatic("ingest.provFailed") } : i) }));
                       return;
@@ -20758,6 +20796,7 @@ export function NoteApp() {
                       sourceFetchedAt: result.sourceFetchedAt,
                       model: result.model,
                       tokenUsage: result.tokenUsage,
+                      skills: skillTitles,
                     });
                     provDoc.noteContexts = generatedNoteFolders("procedure", entry);
                     // 素材の資料の日付（その資料がいつのものか）を、そこから作った手順ノートへ引き継ぐ
@@ -21500,7 +21539,38 @@ export function NoteApp() {
                 ? standaloneChatLoadingId === activeStandaloneChatId || !activeStandaloneChat
                 : false
             }
-            error={standaloneChatError?.id === activeStandaloneChatId ? standaloneChatError.message : undefined}
+            failure={
+              standaloneChatError && standaloneChatError.id === activeStandaloneChatId ? (
+                <ChatFailureNotice
+                  kind={classifyChatFailure({ code: standaloneChatError.code, message: standaloneChatError.raw })}
+                  title={standaloneChatError.code ? standaloneChatError.message : undefined}
+                  raw={standaloneChatError.raw}
+                  hits={chatFailureHits}
+                  // チャットを離れずに中身を見る（全体グラフのノードと同じ）
+                  onOpenHit={(noteId) => {
+                    setListMaterialPeekEntry(null);
+                    openListPeek(noteId);
+                  }}
+                  // 失敗した問いは会話に保存済みの最後の発言。同じ位置から送り直すので発言は二重にならない。
+                  // 未登録（保存前に止まる）など、最後の発言が失敗した問いでないときは出さない
+                  onRetry={
+                    activeStandaloneChat &&
+                    activeStandaloneChat.messages[activeStandaloneChat.messages.length - 1]?.role === "user" &&
+                    activeStandaloneChat.messages[activeStandaloneChat.messages.length - 1]?.content ===
+                      standaloneChatError.query
+                      ? () =>
+                          handleStandaloneChatResend(
+                            standaloneChatError.query,
+                            activeStandaloneChat.messages.length - 1,
+                          )
+                      : undefined
+                  }
+                  onOpenAiSettings={() =>
+                    window.dispatchEvent(new CustomEvent("graphium-open-settings", { detail: { tab: "ai" } }))
+                  }
+                />
+              ) : undefined
+            }
             onSelectChat={handleOpenStandaloneChatFromNav}
             onNewChat={handleNewStandaloneChatFromNav}
             draftScopeRequest={standaloneDraftScopeRequest}
@@ -21678,6 +21748,7 @@ export function NoteApp() {
           {fm.activeDoc?.source === "skill" && fm.activeDoc?.skillMeta && (
             <SkillBanner
               availableForIngest={fm.activeDoc.skillMeta.availableForIngest}
+              purposes={summarizeSkillPurposes(fm.activeDoc.skillMeta)}
               systemSkillId={fm.activeDoc.skillMeta.systemSkillId}
               language={fm.activeDoc.skillMeta.language}
               onSwitchKnowledgeSchemaLanguage={async (language) => {
@@ -21798,6 +21869,7 @@ export function NoteApp() {
             editorSession={fm.editorKey}
             initialDoc={fm.activeDoc}
             getKnowledgeSchemaPrompt={fm.getKnowledgeSchemaPrompt}
+            getExplicitSkills={pickExplicitSkills}
             noteFolderLookup={noteFolderLookup}
             onEditMediaContexts={fm.editMediaContexts}
             onRenameMedia={handleRenameMediaWithBlockSync}
@@ -22594,8 +22666,6 @@ export function NoteApp() {
         onPromptChange={setComposerPrompt}
         onSubmit={handleComposerSubmit}
         onClose={composer.closeComposer}
-        discoveryCards={composerDiscoveryCards}
-        onDiscoveryCardSelect={handleComposerCardSelect}
         noteIndex={fm.noteIndex ?? null}
         onNoteSelect={handleComposerNoteSelect}
         mediaIndex={fm.mediaIndex ?? null}
@@ -22608,24 +22678,18 @@ export function NoteApp() {
         canInsertCitation={composerCanInsertCitation}
         onNoteOpenInPeek={composerCanOpenInPeek ? handleComposerNoteOpenInPeek : undefined}
         canOpenNoteInPeek={canOpenComposerNoteInPeek}
-        citationCount={composerCitationCount}
         canAskAi={composerCanAskAi}
-        onSeeInRecords={(query) => {
-          setComposerPrompt("");
-          composer.closeComposer();
-          closeAllViews();
-          setRecordsQuery(query);
-          setShowRecords(true);
-          setSidebarOpen(false);
-          router.navigate({ view: "records" });
-        }}
+        onSeeInRecords={openRecordsForQuery}
       />
       {showNewSkillDialog && (
         <SkillDialog
           mode="create"
           onClose={() => setShowNewSkillDialog(false)}
-          onSubmit={async ({ title, description, availableForIngest, language }) => {
-            const doc = buildSkillDocument(title, description, "", availableForIngest, language ? { language } : undefined);
+          onSubmit={async ({ title, description, availableForIngest, purposes, language }) => {
+            const doc = buildSkillDocument(title, description, "", availableForIngest, {
+              ...(language ? { language } : {}),
+              ...(purposes ? { purposes } : {}),
+            });
             const newId = await fm.handleCreateSkillFile(doc);
             setShowNewSkillDialog(false);
             setShowSkillList(false);
@@ -22645,6 +22709,7 @@ export function NoteApp() {
               title: meta.title,
               description: meta.description,
               availableForIngest: meta.availableForIngest,
+              purposes: meta.purposes,
               language: meta.language,
             }}
             onClose={() => setEditingSkillId(null)}

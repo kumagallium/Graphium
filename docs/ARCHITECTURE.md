@@ -2527,6 +2527,44 @@ string-match link from a Topic body to another Topic's title (see
 | **Topic Merger** | `src/server/services/wiki-topic-writer.ts` (prompt) / `src/features/wiki/wiki-service.ts` (`mergeTopicBodies`) | `POST /api/wiki/merge-topics`. Merges two or more **new-format** Topic bodies into one in a single call, keeping every existing `[[source:<id>]]` citation verbatim and not inventing content beyond what the input bodies already say. Used by `applyTopicMerges` only when the merge target and every absorbed Topic are new-format; if any side is still old-format (Claim-derived), `applyTopicMerges` instead collects the full set of source ids (via member Claims for old-format sides) and rebuilds through `rebuildTopicFromSources`, migrating the result to new-format |
 | **Group by thing** (mechanical, no AI to find groups) | `src/features/wiki/thing-groups.ts` (`planThingGroups`, `composeThingBody`) / `src/features/wiki/ThingGroupsSection.tsx` / `src/note-app.tsx` (`mergeThingGroups`) | A pure function over the titles of new-format Topics (no Claim members, at least one source; archived excluded). A title in the Japanese form `X の Y` (NFKC; X is everything before the first `の`, at least 3 code points) joins the group keyed by `topicTitleParts(X).base` from `src/lib/topic-title-key.ts` (spacing, case, hyphens and a trailing parenthetical ignored). A group needs two or more `X の Y` pages, or one plus a page that is itself not in the `X の Y` form and has the same key. The kept page is that X page (most sources, ties by input order), or, when none exists, the `X の Y` page with the most sources, which is retitled to the most common spelling of X (`retitle: true`). English titles (`X of Y`) are out of scope. Groups are sorted by absorbed count, then by title. Nothing runs on its own: the Upkeep tab lists them in a folded section (not counted in the sidebar Upkeep badge or in Tidy up for me), and pressing **Group** confirms, then runs one maintenance run (`group_by_thing`) in which each group is one operation through the same `mergeTopicsFromSelection` → `applyTopicMerges` path, but **no AI is called**: the bodies are concatenated mechanically (`composeThingBody`, injected as `composeBodyByTargetId`; no chunking). The kept page's body comes first as it is (or, when retitled, as a `## Y` section), then each absorbed page becomes a `## Y` section (Y cut from the original `X の Y` title, ordered by title, a repeated Y gets `（2）`), with the headings inside each body lowered one level (code fences untouched) and `[[source:…]]` marks unchanged. The retitle goes through `retitleByTargetId`, which also clears `topicType`. A failing group does not stop the rest, and each merge is undoable from the Upkeep history |
 
+#### User skills in the instructions
+
+The instructions each AI step sends have three layers: (1) the **output
+contract** (JSON shape, label kinds, citation syntax, safety), (2) the
+**default rules**, and (3) **field examples and terminology**. A user's skill
+can add to layers 2 and 3. Layer 1 stays in code and always wins.
+
+- A skill is **appended to the end** of the instructions
+  (`buildAppliedSkillSection`, `src/features/skill/skill-purpose.ts`). It never
+  replaces the built-in text. The appended section says the output format
+  does not change, that a skill never licenses content absent from the source,
+  and that a skill written for another field is to be ignored for a source
+  outside it (an instruction to the model, not a guarantee).
+- With no matching skill the section is an empty string, so the instructions
+  are byte for byte the same as before. A test pins this.
+- Which skills reach which step is set by `skillMeta.purposes`
+  (`pickSkillsFor`, `src/features/skill/skill-service.ts`):
+
+| Purpose | Steps that receive the skills |
+|---|---|
+| `chat` | AI chat |
+| `knowledge` | Topic revision and merging, source summaries, Answer rewrites, Claim extraction (from notes, PDF / Word / URL and AI conversations) |
+| `procedure` | Procedure notes from URL / PDF / Word, and the procedure part of a plan made from a chat answer |
+| `summary` | Recording summaries and their regeneration |
+| `handwriting` | Reading paper annotations and transcribing handwritten pages |
+
+- **Judging steps get no skills**: duplicate judgment, source checking, Upkeep
+  checks, Topic routing, translation, and transcript cleanup. Their defaults
+  were set by measurement, and a style skill would move those results.
+- A skill without `purposes` (saved before the field existed) keeps its old
+  reach. Steps opened after the field was added call `pickSkillsFor` with
+  `explicitOnly`, which skips such skills, so a built-in voice skill does not
+  start to affect them silently.
+- The MCP server reads skills through the same function
+  (`src/mcp/skill-loader.ts`) for procedure extraction and Topic writing.
+- The titles of the skills used are kept on a procedure or plan note as
+  `generatedBy.skills`.
+
 **Claims/Insights are an optional extension on top of this pipeline** (2026-09-17
 decision): Topics are the always-on default, built directly from source text as
 described above; Claim extraction (the Ingester) and, transitively, Insight
@@ -5396,7 +5434,12 @@ The same `src/` tree is built four different ways.
   the page zoom applied, and at 150% a table's spacing grew enough to push
   a block onto the next page, away from the page-break guides. Other
   platforms fall back to evaluating `window.print()`, which WebView2
-  honours. Closing the panel
+  honours. The command takes the note title (`jobName`, made file-name
+  safe the same way as the Word and Markdown exports) and sets it as the
+  print job's title on macOS, which is what "Save as PDF" offers as the
+  file name; on the web and on Windows the frontend swaps `document.title`
+  for it while the print runs, because those engines name the file after
+  the page title. Closing the panel
   raises no event the frontend can see, so `printAndWait` resolves as soon
   as the panel is open and the print tree is left in the DOM — it sits
   off-screen and is discarded at the start of the next print
@@ -6592,7 +6635,8 @@ feedback form, the backup manifest, the heartbeat file). PROV export, version
 seals and MCP keep the `package.json` version, and the newer-note guard compares
 the document format version, not the app version. iPad-only `Info.plist` keys live in `src-tauri/Info.ios.plist`: the
 export compliance flag (only HTTPS and the system's standard encryption are
-used), and the microphone and local network prompts. The template also bundles
+used), the background audio mode (a recording continues when the screen turns
+off), and the microphone and local network prompts. The template also bundles
 `src-tauri/ios/Localizations/{en,ja,ko}.lproj/InfoPlist.strings`, so iPadOS shows
 those two prompts in the system language; keep the English strings the same as
 `Info.ios.plist`. Before each iOS build,
@@ -6703,6 +6747,13 @@ instead, such as "iCloud Drive › Graphium" or "On My iPad › Lab"
 English are turned into the user's language by
 `src/lib/storage/ipad-folder-error.ts`; a reason it does not know is shown as is.
 
+**Wording.** The dictionaries are written for a computer. An iPad build rewrites
+them once at load time (`src/i18n/ipad.ts`): fixed rules turn "this computer"
+into "this iPad" and "click" into "tap", and a short table replaces the texts
+that would be untrue on an iPad, such as what permanent deletion does. The
+desktop and web wording is not touched. Settings that need a program outside the
+app to call Graphium (Web clip, using notes from another AI app) are not shown.
+
 **Updates.** The App Store delivers updates, so an iPad build has no updater
 (`hasDesktopUpdater()` in `src/lib/updater.ts`). The settings say that updates
 come from the App Store, and the banner for a note written by a newer version
@@ -6782,6 +6833,25 @@ verified lock file. The folder is bundled as a resource and is not in git.
   process and the app reloads the page. So the block saves the note before a run (waiting at most
   5 seconds), and leaves a marker while it runs; after a reload the block says the last run crashed
   (`features/python-block/run-marker.ts`). Quitting the app during a run leaves the same marker.
+
+#### Recording and voice input on iPad
+
+Voice notes, voice input and on-device transcription use the same code as on macOS: `cpal` for the
+microphone and `whisper.cpp` with Metal. `src-tauri/src/ios_audio.rs` holds what only iPadOS needs.
+
+- **Microphone only.** iPadOS does not give an app the sound of other apps, so the "record the other
+  side" choice is not shown (`features/meeting-recorder/capture-system.ts`). The WAV keeps its two
+  channels, with silence on the system side.
+- **Permission and audio session.** The app asks for the microphone at first use and does not start
+  when it is refused. The audio session is active only while something records, and it mixes with
+  sound played in the app.
+- **The GPU is not available in the background.** A recording continues with the screen off, but
+  transcription waits. `whisper.cpp` ends the app when the GPU refuses it, so a running calculation is
+  stopped before the app reaches the background, and run again afterwards. Live transcription stops after an hour of waiting audio, so that iPadOS does not end
+  the app for its memory use; the recording is kept and can be transcribed later.
+- **Voice input with the screen off.** The page decides where an utterance ends, and it does not run in
+  the background. The Rust side therefore keeps recording without its usual 30-second limit until the
+  app is back, then transcribes everything, cut at pauses.
 
 ## 5. Sharing and Library
 
@@ -7292,9 +7362,13 @@ is the per-utterance judgment of the voice-turn model: when it returns `ask`
 already exists), the client sends the spoken sentence, never the model's
 rewritten text, so model output does not enter the message to the chat. That
 the message is sent at all depends on a model's judgment and can also happen
-for surrounding speech; a notice and "undo" (which puts the spoken sentence
-back in the note) cover a wrong judgment, and nothing already sent is taken
-back. Because such a message is not known to come from the user, the run it
+for surrounding speech. A wrong judgment is covered by a mark left where the
+sentence was (`features/voice-writing/ask-mark.ts`): its button, or "undo", puts
+the spoken sentence back in that place, and nothing already sent is taken back.
+The mark is an editor decoration, not a block, so it is never saved, exported,
+printed or shared, and it goes away when the note is closed. A take longer than
+30 seconds (speech kept while an iPad's screen was off) skips the judgment and
+is always written to the note. Because such a message is not known to come from the user, the run it
 starts gets no MCP tools (`no_mcp` on `/api/agent/run`): surrounding speech
 cannot drive a connected tool that reaches outside (search, fetch) or one that
 is exempt from approval. Only the client tools remain (reading notes and
@@ -7370,6 +7444,8 @@ backend's own origin, and only when the incoming `Origin` is the dev server's ow
 (`vite.config.ts`); any other `Origin` is forwarded unchanged and gets `403`.
 `GET` is not restricted: those routes only read, and CORS keeps the response from
 the page.
+
+User skills add no new trust boundary. A skill is the user's own instruction, it is not in a shared folder, and the `skills` field of a request is accepted only by routes that already sit behind the write-`Origin` check. The server keeps at most 20 skills per request and drops malformed ones (`sanitizeAppliedSkills`). Two places do not leave a guarantee to the order of instructions: a recording summary made with **hide names and contacts** on gets no skills at all (hiding a person's name relies on the model following the masking instruction, and a later user instruction such as "always list the participants" could win; `routes/meeting.ts`), and a shared copy never carries `generatedBy.skills` (skills are local documents and a title can name a lab or a project; `stripAppliedSkillTitles` in `features/sharing/share-note.ts`).
 
 The server never lets a page run script *as* an allowed origin. `image-proxy` relays outside images and
 `/api/storage/media/:id` returns imported files as stored, so an SVG or HTML
@@ -9011,7 +9087,7 @@ uses the app icon; the manual selects light or dark logos for its theme.
 | Full-text search | MiniSearch (MIT, zero dependencies) as the BM25 core of `features/lexical-search/`; tokenization by the platform's `Intl.Segmenter` — no dictionary shipped, no WASM |
 | Diagrams | `mermaid` 12.3.0 (MIT, exact version pinned). It is bundled into a separate file, `assets/mermaid-frame/mermaid-frame-entry-*.js` (about 680 KB plus one chunk per diagram type, about 5 MB for the folder, loaded on demand), built by Vite as `?worker&url` (`worker.format: "es"`). It is loaded into a CSP-restricted same-origin frame only when the first figure is drawn, so it is not part of the first load and not in the service worker's precache (the Web version cannot cache it for offline use, because an `about:blank` frame bypasses the service worker, so offline the figure shows its text). Every call goes through `lib/mermaid-render.ts` with the guards in §6.1 |
 | Word export | `docx` (MIT, pinned to 9.15.1). BlockNote's official docx exporter (`@blocknote/xl-docx-exporter`) is GPL-3.0 or commercial only, which cannot coexist with Apache-2.0 distribution, so it is not used: blocks are lowered to standard blocks first and the file is assembled in `features/docx-export/`. Custom blocks are lowered through the same registry as the Markdown export (`src/blocks/markdown.ts`). Images are embedded only when the bytes are already local; external URLs are never fetched. Formulas are written as Word equations (OMML): KaTeX, the renderer the editor already uses, parses the LaTeX and emits MathML, and `features/docx-export/mathml-to-omml.ts` maps that to OMML with our own code (the ready-made `mathml2omml` is LGPL-3.0, so it is not used). The decision is per formula and all-or-nothing: if any element has no mapping (matrices, aligned lines, equation numbers, boxes) or KaTeX cannot parse the source, the whole formula falls back to its LaTeX text, so a file never carries a half-converted equation. The library is not part of the initial bundle — it is loaded (dynamic `import()`) when the user exports |
-| Printing / PDF | The platform's own print pipeline, no PDF library. A print-only tree is built in `features/pdf-export/print-note.ts` and everything else is hidden by the print section of `app.css`, so the output keeps selectable text and the user gets a preview before saving. The web build calls `window.print()`; the desktop build opens the panel from Rust (`print_webview`, see §4). On an A4 note (`paperSize: "a4"`) the page-break guide lines are worked out by building the same tree off-screen (`.graphium-print-measure`, same width and CSS as the print root) and replaying the browser's page-splitting rules on the measured blocks (`features/paper-mode/measure-print-layout.ts`, `page-breaks.ts`). The rules depend on the engine that prints (`print-engine.ts`): Chromium (web, Windows) uses a 267 mm page and keeps a heading with what follows; WebKit (the macOS desktop app's WKWebView; Safari is detected the same way but was not measured) lays a page out at 1.25 × the A4 sheet (about 744 × 1052 CSS px, because the `@page` margins sit inside `@media print`), ignores `break-after: avoid` on headings, does not split a code block that fits on one page (its box is a flex item of BlockNote's `.bn-block-content`, which is `display: flex`, and WebKit keeps a flex item that fits on one page whole; an `overflow-x: auto` box on its own is split), and ignores `break-inside: avoid` and `break-before: page` on table rows. Tables are split between rows, never moved whole to the next page (print and measure trees drop the flex on table blocks); a row is kept whole unless it is taller than a page; where to break a table on purpose is up to a page break block. `applyPrintPageBreaks` gives the print tree the breaks the engine would not make by itself, from the same calculation as the guides: `break-before: page` on a heading the guides move (Chromium too leaves a heading behind when a table follows it), and on WebKit, where a row is moved to the next page, it splits the table there into two tables with the same fixed column widths, the second one starting a new page. A page break block (`pageBreak`, DATA_MODEL.md §2.12) gets `break-after: page` in print, and the guides start the next page after it (keeping the next block's top margin, as both engines do after a forced break); the result is drawn by `PageGuides` on the desk (the grey area) to the left and right of the screen sheet, in a layer beside the sheet (it never overlaps the sheet), so nothing is drawn over the text, and it never touches the editor DOM. |
+| Printing / PDF | The platform's own print pipeline, no PDF library. A print-only tree is built in `features/pdf-export/print-note.ts` and everything else is hidden by the print section of `app.css`, so the output keeps selectable text and the user gets a preview before saving. The web build calls `window.print()`; the desktop build opens the panel from Rust (`print_webview`, see §4). On an A4 note (`paperSize: "a4"`) the page-break guide lines are worked out by building the same tree off-screen (`.graphium-print-measure`, same width and CSS as the print root) and replaying the browser's page-splitting rules on the measured blocks (`features/paper-mode/measure-print-layout.ts`, `page-breaks.ts`). The rules depend on the engine that prints (`print-engine.ts`): Chromium (web, Windows) uses a 267 mm page and keeps a heading with what follows; WebKit (the macOS desktop app's WKWebView; Safari is detected the same way but was not measured) lays a page out at 1.25 × the A4 sheet (about 744 × 1052 CSS px, because the `@page` margins sit inside `@media print`), ignores `break-after: avoid` on headings, does not split a code block that fits on one page (its box is a flex item of BlockNote's `.bn-block-content`, which is `display: flex`, and WebKit keeps a flex item that fits on one page whole; an `overflow-x: auto` box on its own is split), and ignores `break-inside: avoid` and `break-before: page` on table rows. Tables are split between rows, never moved whole to the next page (print and measure trees drop the flex on table blocks); a row is kept whole unless it is taller than a page; where to break a table on purpose is up to a page break block. `applyPrintPageBreaks` gives the print tree the breaks the engine would not make by itself, from the same calculation as the guides: `break-before: page` on a heading the guides move (Chromium too leaves a heading behind when a table follows it), and on WebKit, where a row is moved to the next page, it splits the table there into two tables with the same fixed column widths, the second one starting a new page (marked `data-print-continued`, so that its first row is not styled as the header row). A page break block (`pageBreak`, DATA_MODEL.md §2.12) gets `break-after: page` in print, and the guides start the next page after it (keeping the next block's top margin, as both engines do after a forced break); the result is drawn by `PageGuides` on the desk (the grey area) to the left and right of the screen sheet, in a layer beside the sheet (it never overlaps the sheet), so nothing is drawn over the text, and it never touches the editor DOM. |
 
 ## 8. Source map
 

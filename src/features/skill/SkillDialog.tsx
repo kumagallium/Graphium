@@ -1,5 +1,5 @@
 // Skill 作成 / 編集ダイアログ
-// mode="create" で新規作成、mode="edit" で既存 Skill のメタ情報（説明・Ingest 自動適用・
+// mode="create" で新規作成、mode="edit" で既存 Skill のメタ情報（説明・使う場面・
 // 適用言語・タイトル）を後から修正する。本文（プロンプトテンプレート）はエディタ側で編集する。
 
 import { DIALOG_LAYER } from "@/ui/z-layers";
@@ -7,11 +7,15 @@ import { useState } from "react";
 import { X } from "lucide-react";
 import { useT } from "../../i18n";
 import type { GenerationLanguage } from "../../lib/language";
+import { legacyAvailableForIngest, SKILL_PURPOSES, type SkillPurpose } from "./skill-purpose";
+import { initialFormPurposes, resolveSubmittedPurposes } from "./skill-form-purposes";
 
 export type SkillFormValues = {
   title: string;
   description: string;
   availableForIngest: boolean;
+  /** 使う場面。利用者が変えたとき・元のスキルにあったときだけ返す（昔のスキルの範囲を黙って広げない） */
+  purposes?: SkillPurpose[];
   /** 適用言語。undefined = 全言語に適用 */
   language?: GenerationLanguage;
 };
@@ -29,7 +33,7 @@ export function SkillDialog({ mode, initial, systemSkillId, onClose, onSubmit }:
   const t = useT();
   const [title, setTitle] = useState(initial?.title ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
-  const [availableForIngest, setAvailableForIngest] = useState(initial?.availableForIngest ?? true);
+  const [purposes, setPurposes] = useState<SkillPurpose[]>(() => initialFormPurposes(initial));
   // 適用言語: "all"（全言語）= language 未指定
   const [language, setLanguage] = useState<"all" | GenerationLanguage>(initial?.language ?? "all");
 
@@ -39,10 +43,15 @@ export function SkillDialog({ mode, initial, systemSkillId, onClose, onSubmit }:
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
+    const resolved = resolveSubmittedPurposes(initial, purposes);
     onSubmit({
       title: title.trim(),
       description: description.trim(),
-      availableForIngest,
+      // purposes を返すときは旧い版が読む値を用途から決め、返さないときは元の値のまま
+      availableForIngest: resolved.purposes
+        ? legacyAvailableForIngest(resolved.purposes)
+        : initial?.availableForIngest ?? true,
+      ...resolved,
       language: isKnowledgeSchema
         ? initial?.language
         : language === "all" ? undefined : language,
@@ -107,18 +116,33 @@ export function SkillDialog({ mode, initial, systemSkillId, onClose, onSubmit }:
               </p>
             </div>
           )}
-          <div className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              id="ingest-toggle"
-              checked={availableForIngest}
-              onChange={(e) => setAvailableForIngest(e.target.checked)}
-              className="rounded border-border"
-            />
-            <label htmlFor="ingest-toggle" className="text-xs text-foreground">
-              {t("skill.autoApplyLabel")}
-            </label>
-          </div>
+          {!isKnowledgeSchema && (
+            <fieldset>
+              <legend className="block text-xs font-medium text-foreground mb-1">
+                {t("skill.purposesLabel")}
+              </legend>
+              <div className="flex flex-wrap gap-x-4 gap-y-1.5">
+                {SKILL_PURPOSES.map((purpose) => (
+                  <label key={purpose} className="flex items-center gap-1.5 text-xs text-foreground">
+                    <input
+                      type="checkbox"
+                      checked={purposes.includes(purpose)}
+                      onChange={(e) =>
+                        setPurposes((prev) =>
+                          e.target.checked ? [...prev, purpose] : prev.filter((p) => p !== purpose),
+                        )
+                      }
+                      className="rounded border-border"
+                    />
+                    {t(`skill.purpose.${purpose}`)}
+                  </label>
+                ))}
+              </div>
+              <p className="mt-1 text-[10px] text-muted-foreground">
+                {t("skill.purposesHelp")}
+              </p>
+            </fieldset>
+          )}
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
