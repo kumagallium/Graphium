@@ -589,6 +589,9 @@ figures["note-more-menu"] = async () => {
   await page.waitForTimeout(600);
   const panel = page.locator("div.fixed.w-60.overflow-y-auto").first();
   await panel.waitFor({ state: "visible", timeout: 8000 });
+  // 「書き出す」の行は最初は閉じている。説明文に合わせ、開いた状態で撮る
+  await panel.getByRole("button", { name: "Export", exact: true }).click();
+  await page.waitForTimeout(300);
   await page.mouse.move(100, 1000);
   await page.waitForTimeout(500);
   await isolate(page, panel);

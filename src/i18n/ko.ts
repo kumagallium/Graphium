@@ -3743,6 +3743,7 @@ export const ko: Record<string, string> = {
   "prov.exportPlanHint": "이 계획과 공정 노트들의 내력을 W3C PROV와 P-Plan 형식으로 함께 저장합니다.",
   "prov.exportPlanFailed": "계획의 내력을 내보내지 못했습니다. 다시 시도해 주세요.",
   "menu.exportHeading": "내보내기",
+  "menu.shareHeading": "공유",
   "prov.exportDisabled": "내보낼 내력 데이터가 없습니다",
 
   // ── Team-shared storage Share / Unshare (Phase 2a) ──
