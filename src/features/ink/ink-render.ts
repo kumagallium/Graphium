@@ -57,13 +57,18 @@ function drawTail(ctx: Ctx, stroke: InkStroke) {
 
 /**
  * 書いている最中の描き足し。fromIndex 番目以降の点までの区間を描く。
- * 最初の点（fromIndex = 0）は点として打つ（タップだけでも跡が残る）
+ * 最初の点（fromIndex = 0）は点として打つ（タップだけでも跡が残る）。
+ *
+ * 曲線は「最後の中点」までしか引けないので、そこからペン先までを直線で仮に埋める
+ * （埋めないと、線がペン先より半区間ぶん遅れて付いてくる）。次の区間の曲線がその上に重なる。
+ * 同じ色の重ね塗りなので、跡は残らない
  */
 export function drawStrokeIncrement(ctx: Ctx, stroke: InkStroke, fromIndex: number) {
   const pts = stroke.points;
   if (pts.length === 0) return;
   if (fromIndex <= 0) drawDot(ctx, stroke, pts[0]);
   for (let i = Math.max(1, fromIndex); i < pts.length; i++) drawSegment(ctx, stroke, i);
+  drawTail(ctx, stroke);
 }
 
 /** 筆跡 1 本を最後まで描く */

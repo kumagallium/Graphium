@@ -69,9 +69,37 @@ export function InkPad({ open, onClose, onDone }: InkPadProps) {
   // 1 度でも紙に触れたら、案内の文を消す（書いている線に重ならないように）
   const [touched, setTouched] = useState(false);
 
+  // ボタンの活性は「ある・ない」だけで決まるので 0/1 で持つ。本数のまま持つと 1 画ごとに
+  // ツールバーを作り直し、書き始め・書き終わりのたびに引っかかる
   const syncCounts = useCallback(() => {
-    setCounts({ strokes: strokesRef.current.length, undo: undoRef.current.length, redo: redoRef.current.length });
+    const next = {
+      strokes: Math.min(1, strokesRef.current.length),
+      undo: Math.min(1, undoRef.current.length),
+      redo: Math.min(1, redoRef.current.length),
+    };
+    setCounts((prev) =>
+      prev.strokes === next.strokes && prev.undo === next.undo && prev.redo === next.redo ? prev : next,
+    );
   }, []);
+
+  // 書き味の計測（実機で原因を切り分けるため。題を 3 回押すと表示する）
+  const statsRef = useRef({ penDown: 0, penCancel: 0, palmIgnored: 0, moves: 0, samples: 0, maxGapMs: 0, lastMoveAt: 0 });
+  const [statsText, setStatsText] = useState<string | null>(null);
+  const titleTapsRef = useRef({ count: 0, at: 0 });
+  const formatStats = useCallback(() => {
+    const s = statsRef.current;
+    const perEvent = s.moves > 0 ? (s.samples / s.moves).toFixed(1) : "-";
+    return `pen ${s.penDown} / cancel ${s.penCancel} / palm ${s.palmIgnored} / samples per event ${perEvent} / max gap ${Math.round(s.maxGapMs)} ms`;
+  }, []);
+  const onTitleTap = () => {
+    const now = Date.now();
+    const taps = titleTapsRef.current;
+    taps.count = now - taps.at < 600 ? taps.count + 1 : 1;
+    taps.at = now;
+    if (taps.count < 3) return;
+    taps.count = 0;
+    setStatsText((prev) => (prev === null ? formatStats() : null));
+  };
 
   const context = useCallback(() => canvasRef.current?.getContext("2d") ?? null, []);
 
@@ -84,6 +112,23 @@ export function InkPad({ open, onClose, onDone }: InkPadProps) {
     const writing = activeRef.current?.stroke;
     if (writing) drawStrokeIncrement(ctx, writing, 0);
   }, []);
+
+  // 紙の上のタッチの既定の動作（長押しの選択・拡大鏡・スクロール）を止める。
+  // 置いた手のひらがこれらを起こすと、書いているペンの線が OS に取り消されて途切れる。
+  // React の touch の受け手は preventDefault が効かない（passive）ので、じかに付ける
+  useEffect(() => {
+    if (!open) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const stop = (event: Event) => {
+      if (event.cancelable) event.preventDefault();
+    };
+    const names = ["touchstart", "touchmove", "touchend", "gesturestart", "selectstart"] as const;
+    for (const name of names) canvas.addEventListener(name, stop, { passive: false });
+    return () => {
+      for (const name of names) canvas.removeEventListener(name, stop);
+    };
+  }, [open]);
 
   const repaint = useCallback(() => {
     const ctx = context();
@@ -172,7 +217,15 @@ export function InkPad({ open, onClose, onDone }: InkPadProps) {
     if (saving) return;
     if (event.pointerType === "pen") penSeenRef.current = true;
     // ペンで書き始めたあとの指は手のひらとみなして無視する
-    if (event.pointerType === "touch" && penSeenRef.current) return;
+    if (event.pointerType === "touch" && penSeenRef.current) {
+      event.preventDefault();
+      statsRef.current.palmIgnored += 1;
+      return;
+    }
+    if (event.pointerType === "pen") {
+      statsRef.current.penDown += 1;
+      statsRef.current.lastMoveAt = 0;
+    }
     const current = activeRef.current;
     if (current) {
       // 先に置いた手のひら（指）が線を書きかけているところへペンが来たら、手のひらの線を捨ててペンで書く。
@@ -207,6 +260,14 @@ export function InkPad({ open, onClose, onDone }: InkPadProps) {
     const native = event.nativeEvent;
     const events = typeof native.getCoalescedEvents === "function" ? native.getCoalescedEvents() : [];
     const samples = events.length > 0 ? events : [native];
+    if (active.pointerType === "pen") {
+      const stats = statsRef.current;
+      const now = performance.now();
+      if (stats.lastMoveAt > 0) stats.maxGapMs = Math.max(stats.maxGapMs, now - stats.lastMoveAt);
+      stats.lastMoveAt = now;
+      stats.moves += 1;
+      stats.samples += samples.length;
+    }
     if (!active.stroke) {
       for (const sample of samples) {
         const pt = pointOf(sample);
@@ -229,6 +290,10 @@ export function InkPad({ open, onClose, onDone }: InkPadProps) {
     const active = activeRef.current;
     if (!active || active.pointerId !== event.pointerId) return;
     activeRef.current = null;
+    if (active.pointerType === "pen") {
+      if (event.type === "pointercancel") statsRef.current.penCancel += 1;
+      setStatsText((prev) => (prev === null ? prev : formatStats()));
+    }
     // 指の線を OS が取り消した（手のひらと判定した・システムの操作に取られた）ときは、その線を残さない。
     // ペンの線は取り消されても、書いたところまでを残す
     if (event.type === "pointercancel" && active.pointerType === "touch") {
@@ -300,16 +365,23 @@ export function InkPad({ open, onClose, onDone }: InkPadProps) {
   return createPortal(
     <div
       className="fixed inset-0 z-[9999] flex flex-col bg-background"
+      // 置いた手のひらは「長押し」になる。選択やメニューが立ち上がると、書いているペンが取り消される
+      style={{ userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" }}
       data-modal-portal="true"
       role="dialog"
       aria-modal="true"
       aria-label={t("ink.title")}
     >
       <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
-        <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+        <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground" onClick={onTitleTap}>
           {t("ink.title")}
           <ExperimentalMark />
         </h2>
+        {statsText !== null && (
+          <span className="text-xs text-muted-foreground" data-testid="ink-stats">
+            {statsText}
+          </span>
+        )}
         <div className="mx-1 h-5 w-px bg-border" aria-hidden="true" />
         <div className="flex items-center gap-1" role="group" aria-label={t("ink.tools")}>
           <IconButton

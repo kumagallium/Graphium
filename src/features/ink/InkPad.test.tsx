@@ -145,3 +145,21 @@ describe("手のひら", () => {
     expect((screen.getByRole("button", { name: "Insert into note" }) as HTMLButtonElement).disabled).toBe(false);
   });
 });
+
+describe("書き味の計測", () => {
+  it("題を 3 回押すと出る。ペンの回数・取り消し・無視した手のひらを数える", () => {
+    const canvas = open();
+    fireEvent.pointerDown(canvas, pen(100, 100));
+    fireEvent.pointerMove(canvas, pen(150, 120));
+    fireEvent.pointerUp(canvas, pen(150, 120));
+    fireEvent.pointerDown(canvas, pen(200, 100));
+    fireEvent.pointerCancel(canvas, pen(200, 100));
+    fireEvent.pointerDown(canvas, finger(400, 500));
+    expect(screen.queryByTestId("ink-stats")).toBeNull();
+    const title = screen.getByRole("heading");
+    fireEvent.click(title);
+    fireEvent.click(title);
+    fireEvent.click(title);
+    expect(screen.getByTestId("ink-stats").textContent).toContain("pen 2 / cancel 1 / palm 1");
+  });
+});
