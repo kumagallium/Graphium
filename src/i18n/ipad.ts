@@ -38,6 +38,8 @@ const RULES: Record<IpadLocale, readonly Rule[]> = {
 /** 規則では直せない文。キーは 3 言語でそろえる（ipad.test.ts が確かめる） */
 export const IPAD_OVERRIDES: Record<IpadLocale, Record<string, string>> = {
   ja: {
+    // iPad では Google Drive などのフォルダを保存先に選べない
+    "welcome.saveLocationHint": "保存先は設定からいつでも変更できます。iCloud Drive のフォルダを選ぶと、ほかの端末の Graphium と同じノートを開けます。",
     // iPad には OS のゴミ箱が無く、その場で消える（src-tauri/src/lib.rs の mobile 用の trash）
     "trash.permanentDeleteMessage": "すぐに削除され、元に戻せません。",
     // LM Studio などは iPad の中では動かない
@@ -63,6 +65,7 @@ export const IPAD_OVERRIDES: Record<IpadLocale, Record<string, string>> = {
     "library.unreachable.reconnectTimeout": "まだ見えません。「ファイル」アプリで開けることを確かめてから「再読み込み」を押してください。",
   },
   en: {
+    "welcome.saveLocationHint": "You can change the save location anytime in Settings. Choose a folder in iCloud Drive to open the same notes in Graphium on your other devices.",
     "trash.permanentDeleteMessage": "This deletes it immediately and cannot be undone.",
     "aiError.localModelCapacity": "The model ran out of room for this request. In LM Studio (or your own server), raise the context length, set Max Concurrent Predictions to 1, and load the model again.",
     "aiError.localModelUnavailable": "The model did not respond. Check that it is loaded in LM Studio (or your own server) and that no other app has loaded a different model, then try again.",
@@ -84,6 +87,7 @@ export const IPAD_OVERRIDES: Record<IpadLocale, Record<string, string>> = {
     "library.unreachable.reconnectTimeout": "Still not visible. Check that it opens in the Files app, then press \"Reload\".",
   },
   ko: {
+    "welcome.saveLocationHint": "저장 위치는 설정에서 언제든 바꿀 수 있습니다. iCloud Drive의 폴더를 선택하면 다른 기기의 Graphium에서도 같은 노트를 열 수 있습니다.",
     "trash.permanentDeleteMessage": "즉시 삭제되며 되돌릴 수 없습니다.",
     "aiError.localModelCapacity": "모델이 이 요청을 처리할 여유가 부족했습니다. LM Studio(또는 직접 운영하는 서버)에서 컨텍스트 길이를 늘리고 Max Concurrent Predictions를 1로 설정한 뒤 모델을 다시 불러와 주세요.",
     "aiError.localModelUnavailable": "모델이 응답하지 않았습니다. LM Studio(또는 직접 운영하는 서버)에 모델이 불러와져 있는지, 다른 앱이 다른 모델을 불러오지 않았는지 확인한 뒤 다시 시도해 주세요.",
