@@ -106,6 +106,14 @@ Word files get extra care: the built-in preview converts formats browsers cannot
 
 PowerPoint and Excel files brought in through the intake sheet (below) get their own treatment too: a `.pptx` keeps its slide text searchable and pulls its embedded pictures out as image materials, and a `.xlsx` turns each sheet into its own CSV data material (named `<workbook> / <sheet>.csv`) so it flows through the same table import as any other delimited data. <Badge type="tip" text="Added in v0.65.0 (2026-09-08)" /> A `.pptx` or `.xlsx` already sitting in your library that hasn't been expanded yet can still be expanded later from the material menu (**Extract slides and images** / **Turn sheets into tables**). <Badge type="tip" text="Added in v0.66.0 (2026-09-08)" />
 
+### Older Office files (.doc, .xls, .ppt) {#older-office-files}
+
+Files saved in the format Word, Excel and PowerPoint used until 2003 become materials too, one by one or with a whole folder. Their text is searchable from `⌘K`, like the text of a `.docx`. Files that were already in your library are read in the background after you update the app.
+
+- **What is read**: the text of a Word file, the cells of every sheet and the text boxes of an Excel file, and the text of each PowerPoint slide. For search, Excel rows that hold only numbers are left out, and at most two million characters are read per file. Dates in Excel cells are read as Excel's internal day numbers, so searching for a date does not find them.
+- **What is not**: superscripts and subscripts (10⁵ is read as 105), pictures, and speaker notes. There is no preview. Open the file in its own app to see it as it looks, and save it as `.docx`, `.xlsx` or `.pptx` to use the features described above.
+- **Files that cannot be read** are still registered, but only their name is searchable: files protected with a password, damaged files, files of 40 MB or more, and formats older than Word 97, Excel 5.0 and PowerPoint 97.
+
 ### Turning an Excel file's calculations into a note <Badge type="tip" text="Added in v0.212.0 (2026-12-09)" /> {#excel-calculations-to-a-note}
 
 An `.xlsx` that calculates with formulas — like the template a lab has passed down for years — can become a note, calculations included. Choose **Turn the calculations into a note** from the Excel material's menu.
@@ -126,7 +134,7 @@ There are four ways in: **Bring in** in the sidebar, the **Bring in files** chip
 
 ![The intake screen on the Files tab, next to the AI conversations tab, with buttons to choose a folder or files](/screenshots/intake-receptacle.png)
 
-The rule is one sentence: **Markdown becomes notes. PDF, Office files, images and CSV become materials.** Audio, video, and delimited data (`.csv` / `.tsv` / `.txt` / `.dat`) are materials too. A `.pptx` or `.xlsx` is expanded on the way in — see above. Old-style `.doc` / `.xls` / `.ppt` files are not taken in yet — the report lists them by extension and count instead of dropping them silently. The same goes for anything else Graphium can't open, such as archives or files without an extension. Hidden files and folders (names starting with `.`, such as `.git` or `.obsidian`) are left out.
+The rule is one sentence: **Markdown becomes notes. PDF, Office files, images and CSV become materials.** Audio, video, and delimited data (`.csv` / `.tsv` / `.txt` / `.dat`) are materials too. A `.pptx` or `.xlsx` is expanded on the way in — see above. The older `.doc` / `.xls` / `.ppt` are registered as they are, and [their text becomes searchable](#older-office-files). Anything Graphium can't open, such as archives or files without an extension, is not taken in; the report lists those by extension and count instead of dropping them silently. Hidden files and folders (names starting with `.`, such as `.git` or `.obsidian`) are left out.
 
 In the desktop app, choosing a folder never reads files of a type Graphium can't take in, so a folder of old data full of such files is still quick to go through. Up to 500,000 files that can be taken in are handled in one go; for anything larger, the app asks whether to bring in the first 500,000 or choose a smaller folder.
 

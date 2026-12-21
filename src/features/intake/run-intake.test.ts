@@ -105,18 +105,18 @@ describe("runIntake", () => {
     expect(outcome.notes).toBe(1);
   });
 
-  it("skippedByExt が拡張子ごとに数えられる（旧形式 .ppt/.xls は対象外のまま）", async () => {
+  it("skippedByExt が拡張子ごとに数えられる", async () => {
     const files = [
-      otherFile("a.ppt"),
-      otherFile("b.ppt"),
-      otherFile("c.xls"),
+      otherFile("a.zip"),
+      otherFile("b.zip"),
+      otherFile("c.lzh"),
       otherFile("d.bak"),
     ];
     const deps = makeDeps();
 
     const outcome = await runIntake(files, deps, () => {});
 
-    expect(outcome.skippedByExt).toEqual({ ".ppt": 2, ".xls": 1, ".bak": 1 });
+    expect(outcome.skippedByExt).toEqual({ ".zip": 2, ".lzh": 1, ".bak": 1 });
   });
 
   it("materialsExisting が uploadAsset の duplicate:true 件数を数える", async () => {

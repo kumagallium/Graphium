@@ -380,7 +380,8 @@ After `save_answer` returns, the page appears in Graphium after a reload, same a
 `get_source_text` returns the text of a source, cut into **windows** so a long document comes back a piece at a time (default 4,000 characters, with a 400-character overlap between windows). To continue, the assistant asks for the next window.
 
 - **PDF** — each window says which pages it covers ("pages n–m"), and you can ask for a page directly ("read around page 3") to get the window that contains it.
-- **Word** — `.docx` files only. Other formats (`.xlsx`, `.pptx`, the old `.doc`) answer `UNSUPPORTED_FORMAT`.
+- **Word** — `.docx` files. `.xlsx` and `.pptx` answer `UNSUPPORTED_FORMAT`.
+- **Older Office files** — `.doc`, `.xls` and `.ppt`, text only: superscripts and subscripts are lost, and the answer says so. A file that cannot be read (protected with a password, for example) answers `EXTRACT_FAILED` with the reason. The tools that make claims, topics and procedures do not take these files.
 - **Web page** — only a URL already registered in Graphium. The text is **fetched again from the network** at that moment, so it is the page as it is now, not the copy Graphium saved when you imported it.
 - **Note** — a note id returns the note's text.
 

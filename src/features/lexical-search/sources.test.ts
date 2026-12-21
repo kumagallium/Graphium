@@ -3,6 +3,7 @@
 // - 素材: 画像は OCR あり、URL は抜粋/説明あり、PDF は全部。アーカイブ除外
 // - fingerprint はテキストが変われば変わる
 
+import { LEGACY_OFFICE_TEXT_VERSION } from "../../lib/legacy-office";
 import { describe, expect, it } from "vitest";
 import type { NoteIndexEntry } from "../navigation/index-file";
 import type { MediaIndexEntry } from "../asset-browser/media-index";
@@ -142,11 +143,10 @@ describe("desiredAssetSources", () => {
     expect(desired.map((d) => d.sourceId)).toEqual(["doc1"]);
     expect(plans.get("doc1")).toEqual({ mode: "inline", text: "--- slide 1 ---\nこんにちは" });
   });
-  it("Word（.docx）は ocrText が無くても docx モードで載る。.doc は除外・ocrText ありは inline・アーカイブ除外", () => {
+  it("Word（.docx）は ocrText が無くても docx モードで載る。ocrText ありは inline・アーカイブ除外", () => {
     const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
     const { desired, plans, names } = desiredAssetSources([
       media({ fileId: "w1", type: "document", name: "report.docx", mimeType: DOCX, uploadedAt: "2026-03-03" }),
-      media({ fileId: "w2", type: "document", name: "old.doc", mimeType: "application/msword" }),
       media({ fileId: "w3", type: "document", name: "x.docx", mimeType: DOCX, ocrText: "抽出済み" }),
       media({ fileId: "w4", type: "document", name: "gone.docx", mimeType: DOCX, archivedAt: "a" }),
     ]);
@@ -155,6 +155,18 @@ describe("desiredAssetSources", () => {
     expect(plans.get("w3")).toEqual({ mode: "inline", text: "抽出済み" });
     expect(names.get("w1")).toBe("report.docx");
     expect(desired.find((d) => d.sourceId === "w1")?.fingerprint).toBe("docx:2026-03-03");
+  });
+  it("旧形式の Office（.doc / .xls / .ppt）は legacyOffice モードで載り、印に読み方の版が入る。アーカイブは除外", () => {
+    const { desired, plans, names } = desiredAssetSources([
+      media({ fileId: "o1", type: "document", name: "old.doc", mimeType: "application/msword", uploadedAt: "2026-03-03" }),
+      media({ fileId: "o2", type: "document", name: "old.xls", mimeType: "application/vnd.ms-excel" }),
+      media({ fileId: "o3", type: "document", name: "old.ppt", mimeType: "application/vnd.ms-powerpoint" }),
+      media({ fileId: "o4", type: "document", name: "gone.xls", mimeType: "application/vnd.ms-excel", archivedAt: "a" }),
+    ]);
+    expect(desired.map((d) => d.sourceId)).toEqual(["o1", "o2", "o3"]);
+    expect(plans.get("o2")).toEqual({ mode: "legacyOffice" });
+    expect(names.get("o3")).toBe("old.ppt");
+    expect(desired[0].fingerprint).toBe(`legacy-office:${LEGACY_OFFICE_TEXT_VERSION}:2026-03-03`);
   });
   it("includeDocx=false で Word を外せる", () => {
     const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
