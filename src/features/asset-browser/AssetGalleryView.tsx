@@ -49,6 +49,7 @@ import { MaterialSidePeek } from "./MaterialSidePeek";
 import { MaterialFullView } from "./MaterialFullView";
 import { MemoChip, canHoverDevice } from "./MemoChip";
 import { AssetMemoPopover } from "./AssetMemoPopover";
+import type { EditMemoHandler } from "./MemoEditor";
 import { filterMemosByAsset } from "./AssetMemosSection";
 import { countMemosByAsset } from "./asset-memo-counts";
 import { AiAssistantProvider } from "../ai-assistant/store";
@@ -791,6 +792,8 @@ export type AssetGalleryViewProps = {
   captureIndex?: import("../mobile-capture").CaptureIndex | null;
   /** Memos タブからメモを削除 */
   onDeleteMemo?: (memoId: string) => void;
+  /** メモの書き直し（オプション）。失敗したら reject する */
+  onEditMemo?: EditMemoHandler;
   /**
    * Memos タブの入力欄から、対象素材に紐づくメモを直接追加する。
    * 親側で sourceAsset の付与・トースト等を行う。
@@ -906,6 +909,7 @@ export function AssetGalleryView({
   onSaveImageAsAsset,
   captureIndex,
   onDeleteMemo,
+  onEditMemo,
   onCreateMemoForAsset,
   onOpenMemo,
   onViewingEntryChange,
@@ -1760,6 +1764,7 @@ export function AssetGalleryView({
         onSaveImageAsAsset={onSaveImageAsAsset}
         captureIndex={captureIndex}
         onDeleteMemo={onDeleteMemo}
+        onEditMemo={onEditMemo}
         onCreateMemo={
           onCreateMemoForAsset
             ? (text) => onCreateMemoForAsset(detailEntry, text)

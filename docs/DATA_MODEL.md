@@ -5058,7 +5058,8 @@ Defined in `src/lib/storage/types.ts`. The methods cluster into:
   `note` is an optional line the user wrote about what the two memos share and
   `origin` says where the suggestion came from (`near` / `spread` — the two
   embedding slots below — or `ai`); `dismissed` maps a pair key to `{ at }` for
-  suggestions the user turned down, so they are not offered again; `log` is
+  suggestions the user turned down in versions up to v0.224.x (there is no
+  control for it any more; the entries are kept and still not offered); `log` is
   the history of `keep` / `remove` / `note` / `dismiss` as `{ key, action, at,
   via?, origin? }` (`origin` on `keep` and `dismiss`), oldest first, capped at
   5000 entries. A connection is a record about two memos, not a memo: it is not

@@ -2,14 +2,14 @@
 // いま開いているノート・素材に付けたメモ（own）に対して、ほかの場所で書いたメモ（candidate）を少数だけ並べる。
 // - 探しに行く場所ではなく、目に入る場所。通知・件数の印は出さず、色も控えめにする
 // - 相手のメモは原文をそのまま見せる（AI の一言は、押して選び直したときだけ、AI と明示して添える）
-// - 「残す」は押すだけで完結する。一言は残したあとにだけ現れ、書かなくてもよい
+// - 「つなげる」は押すだけで完結する。一言はつなげたあとにだけ現れ、書かなくてもよい
 // 候補の選び方・保存先は持たない（呼び出し側が渡す）。
 
 import { useState } from "react";
-import { Spline, X } from "lucide-react";
-import { IconButton } from "@/ui/icon-button";
+import { Spline } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatDateTime } from "../../lib/format-datetime";
+import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { useT } from "../../i18n";
 
 /** 候補 1 件 = 開いている側のメモ（own）と、相手のメモ（candidate）の組 */
@@ -39,11 +39,9 @@ export type MemoConnectionSuggestionsProps = {
   onNoteChange: (key: string, note: string) => void;
   /** 相手のメモを開く（任意） */
   onOpen?: (candidateId: string) => void;
-  /** 外れの候補を外す（任意）。渡すと、残す前の候補に小さな × が出る */
-  onDismiss?: (key: string) => void;
   /**
    * 開いている側のメモ（組の相手）をいつ添えるか。
-   * - "kept"（既定）: 残したあとだけ。残す前は「残す」ボタンのツールチップで分かる
+   * - "kept"（既定）: 残したあとだけ。残す前は「つなげる」ボタンのツールチップで分かる
    * - "always": いつも（すぐ上に同じメモが並ぶ場所では繰り返しになる）
    * - "never": 出さない（メモが 1 件だけの場所）
    */
@@ -78,6 +76,7 @@ export function NoteField({
   const t = useT();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(note ?? "");
+  const { compositionHandlers, isImeKey } = useImeEnterGuard();
 
   if (editing) {
     const commit = () => {
@@ -91,13 +90,18 @@ export function NoteField({
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => {
-          // 変換の確定の Enter では閉じない
-          if (e.key === "Enter" && !e.nativeEvent.isComposing) commit();
+          // 右パネルの外側（素材の全画面など）を Esc で閉じさせない
+          if (e.key === "Escape") e.stopPropagation();
+          // 変換の確定・取り消しのキーでは閉じない。WebKit（デスクトップ版）は確定の Enter が
+          // isComposing=false で届くので、共通のガードで見分ける（lib/ime-enter.ts）
+          if (isImeKey(e)) return;
+          if (e.key === "Enter") commit();
           if (e.key === "Escape") {
             setDraft(note ?? "");
             setEditing(false);
           }
         }}
+        {...compositionHandlers}
         placeholder={t("memoConnection.notePlaceholder")}
         aria-label={t("memoConnection.addNote")}
         className="mt-1.5 w-full rounded-md border border-border-subtle bg-transparent px-2 py-1 text-xs text-foreground placeholder:text-text-tertiary focus:outline-none focus:border-primary"
@@ -129,7 +133,6 @@ export function MemoConnectionSuggestions({
   onToggle,
   onNoteChange,
   onOpen,
-  onDismiss,
   showOwn = "kept",
   variant = "section",
   collapseAfter,
@@ -220,18 +223,6 @@ export function MemoConnectionSuggestions({
                 <span className="whitespace-nowrap">{formatDateTime(candidate.createdAt)}</span>
               </span>
               <span className="-mr-1.5 inline-flex shrink-0 items-center gap-0.5">
-                {onDismiss && !kept && (
-                  <IconButton
-                    type="button"
-                    size="sm"
-                    aria-label={t("memoConnection.dismiss")}
-                    tooltipUsage={t("memoConnection.dismissHint")}
-                    className="text-text-tertiary"
-                    onClick={() => onDismiss(key)}
-                  >
-                    <X />
-                  </IconButton>
-                )}
                 {/* 文字のボタン（アイコンは小さいと読めず、鎖は URL のリンクに見えるため。2026-12-04 に決定） */}
                 <button
                   type="button"

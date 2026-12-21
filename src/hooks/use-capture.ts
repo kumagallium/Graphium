@@ -314,15 +314,30 @@ export function useCapture(authenticated: boolean) {
   }, []);
 
   // メモのテキストを編集
-  const handleEditCapture = useCallback(async (captureId: string, newText: string) => {
+  // メモが見つからない（索引の未読込・削除済み）・保存できなかったときは false。
+  // 保存できなかった書き直しは画面からも戻す（保存されたように見せない）
+  const handleEditCapture = useCallback(async (captureId: string, newText: string): Promise<boolean> => {
+    const current = indexRef.current;
+    const before = current?.captures.find((c) => c.id === captureId);
+    if (!current || !before) return false;
+    if (before.text === newText) return true;
+    const updated = editCapture(current, captureId, newText);
+    const after = updated.captures.find((c) => c.id === captureId);
+    indexRef.current = updated;
+    setCaptureIndex(updated);
     try {
-      const current = indexRef.current ?? createEmptyCaptureIndex();
-      const updated = editCapture(current, captureId, newText);
-      indexRef.current = updated;
-      setCaptureIndex(updated);
       await saveCaptureIndex(updated);
+      return true;
     } catch (err) {
       console.error("メモ編集に失敗:", err);
+      // 並走したほかの変更は残し、このメモがそのままのときだけ戻す
+      const latest = indexRef.current;
+      if (latest?.captures.some((c) => c === after)) {
+        const rolledBack = { ...latest, captures: latest.captures.map((c) => (c === after ? before : c)) };
+        indexRef.current = rolledBack;
+        setCaptureIndex(rolledBack);
+      }
+      return false;
     }
   }, []);
 
