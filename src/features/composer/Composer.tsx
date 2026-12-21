@@ -1367,7 +1367,7 @@ function MediaRow({ hit, active, onMouseEnter, onClick, onOpenInGallery }: Media
 
 /** 画像以外の素材の行頭アイコン（サムネイルの代わり・同じ枠サイズ） */
 function MediaTypeIcon({ type }: { type: MediaIndexEntry["type"] }) {
-  const glyph = type === "pdf" ? "📕" : type === "url" ? "🔗" : type === "document" ? "📝" : "📎";
+  const glyph = type === "pdf" ? "📕" : type === "url" ? "🔗" : type === "document" ? "📝" : type === "data" ? "🧾" : "📎";
   return (
     <span
       aria-hidden

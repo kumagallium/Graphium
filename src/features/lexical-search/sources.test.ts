@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import type { NoteIndexEntry } from "../navigation/index-file";
 import type { MediaIndexEntry } from "../asset-browser/media-index";
 import type { SharedEntry } from "../../lib/storage/shared";
-import { desiredAssetSources, desiredNoteSources, desiredSharedSources, fnv1a } from "./sources";
+import { desiredAssetSources, desiredNoteSources, desiredSharedSources, fnv1a, DATA_TEXT_VERSION } from "./sources";
 
 const note = (over: Partial<NoteIndexEntry>): NoteIndexEntry =>
   ({ noteId: "n", title: "t", modifiedAt: "2026-01-01", headings: [], labels: [], outgoingLinks: [], ...over }) as NoteIndexEntry;
@@ -167,6 +167,24 @@ describe("desiredAssetSources", () => {
     expect(plans.get("o2")).toEqual({ mode: "legacyOffice" });
     expect(names.get("o3")).toBe("old.ppt");
     expect(desired[0].fingerprint).toBe(`legacy-office:${LEGACY_OFFICE_TEXT_VERSION}:2026-03-03`);
+  });
+  it("データ素材は data モードで載る。アーカイブと、リンクした素材（url）は載らない", () => {
+    const { desired, plans } = desiredAssetSources([
+      media({ fileId: "d1", type: "data", name: "測定.csv", mimeType: "text/csv", uploadedAt: "2026-03-03" }),
+      media({ fileId: "d2", type: "data", name: "old.csv", mimeType: "text/csv", archivedAt: "a" }),
+      media({ fileId: "l1", type: "url", name: "巨大.csv", url: "graphium-place://p/巨大.csv" }),
+    ]);
+    expect(desired).toEqual([{ kind: "asset", sourceId: "d1", fingerprint: `data:${DATA_TEXT_VERSION}:2026-03-03` }]);
+    expect(plans.get("d1")).toEqual({ mode: "data" });
+  });
+  it(".xlsx は、シートの CSV が素材に無いときだけ本体を読む（二重に載せない）", () => {
+    const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    const book = (fileId: string) => media({ fileId, type: "document", name: `${fileId}.xlsx`, mimeType: XLSX });
+    const sheet = (fileId: string, from: string, archivedAt?: string) =>
+      media({ fileId, type: "data", name: "a / S.csv", mimeType: "text/csv", derivedFromAssets: [from], archivedAt });
+    const { desired, plans } = desiredAssetSources([book("b1"), sheet("s1", "b1"), book("b2"), book("b3"), sheet("s3", "b3", "a")]);
+    expect(desired.map((d) => d.sourceId)).toEqual(["s1", "b2", "b3"]);
+    expect(plans.get("b2")).toEqual({ mode: "xlsx" });
   });
   it("includeDocx=false で Word を外せる", () => {
     const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";

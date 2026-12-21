@@ -9,7 +9,7 @@
 
 import { sanitizeAltText, sanitizeOcrText } from "../../lib/ocr-text";
 import type { NoteIndexEntry } from "../navigation/index-file";
-import { isLegacyOfficeEntry, isWordDocxEntry, type MediaIndexEntry } from "../asset-browser/media-index";
+import { isLegacyOfficeEntry, isWordDocxEntry, isXlsxEntry, type MediaIndexEntry } from "../asset-browser/media-index";
 import { LEGACY_OFFICE_TEXT_VERSION } from "../../lib/legacy-office";
 import { conversationsInSearchBudget } from "./conversation-chunks";
 import type { DesiredSource } from "./service";
@@ -51,6 +51,10 @@ export type AssetTextPlan =
   | { mode: "docx" }
   /** 旧形式の Office（.doc / .xls / .ppt）。loader が lib/legacy-office で読む */
   | { mode: "legacyOffice" }
+  /** 区切りテキスト（.csv / .tsv / .txt / .dat …。.xlsx を展開したシートも含む） */
+  | { mode: "data" }
+  /** シートごとの CSV に展開されていない .xlsx。loader が本体を読む */
+  | { mode: "xlsx" }
   /** 録音・動画の文字起こし（素材のそばの transcript.json）。loader が読む */
   | { mode: "transcript" }
   /** AI との会話の本文（取り込みのときに保存したテキスト）。loader が読む */
@@ -63,6 +67,8 @@ export type AssetTextPlan =
  * - PDF: すべて（fingerprint = uploadedAt。テキストは loader が抽出する）
  * - Word（.docx）: ocrText が無いものすべて（PDF と同じ考え方）
  * - 旧形式の Office（.doc / .xls / .ppt）: すべて（fingerprint = 読み方の版 + uploadedAt）
+ * - データ（CSV など）: すべて（fingerprint = 読み方の版 + uploadedAt）。リンクした素材は type が url なので入らない
+ * - Excel（.xlsx）: シートの CSV が素材に無いものだけ（あれば CSV の側で見つかるので、二重に載せない）
  * - AI との会話: 新しい会話から字数の上限まで（fingerprint = 題と来歴のハッシュ。本文は loader が読む）
  * アーカイブ済み素材は対象外。
  */
@@ -83,6 +89,9 @@ export function isAltChunkId(chunkId: string): boolean {
   return new RegExp(`^${ALT_CHUNK_PREFIX}\\d+$`).test(chunkId);
 }
 
+/** データ素材と .xlsx の、索引への載せ方の版。上げると、その素材だけ読み直される */
+export const DATA_TEXT_VERSION = 1;
+
 export function desiredAssetSources(
   media: MediaIndexEntry[],
   options: {
@@ -101,6 +110,8 @@ export function desiredAssetSources(
   const names = new Map<string, string>();
   const includePdf = options.includePdf ?? true;
   const includeDocx = options.includeDocx ?? true;
+  // シートの CSV を素材に持つ .xlsx（アーカイブした CSV は検索に出ないので数えない）
+  const expandedBooks = new Set(media.flatMap((m) => (m.type === "data" && !m.archivedAt ? (m.derivedFromAssets ?? []) : [])));
   const conversationBudget = conversationsInSearchBudget(media);
   for (const m of media) {
     if (m.archivedAt) continue;
@@ -121,12 +132,20 @@ export function desiredAssetSources(
           desired.push({ kind: "asset", sourceId: m.fileId, fingerprint: `legacy-office:${LEGACY_OFFICE_TEXT_VERSION}:${m.uploadedAt ?? ""}` });
           plans.set(m.fileId, { mode: "legacyOffice" });
           names.set(m.fileId, m.name);
+        } else if (isXlsxEntry(m) && !expandedBooks.has(m.fileId)) {
+          desired.push({ kind: "asset", sourceId: m.fileId, fingerprint: `xlsx:${DATA_TEXT_VERSION}:${m.uploadedAt ?? ""}` });
+          plans.set(m.fileId, { mode: "xlsx" });
+          names.set(m.fileId, m.name);
         }
         continue;
       }
       // 別の読みがあるときだけ印に混ぜる（無いときは従来と同じ印のまま＝既存の索引を読み直さない）
       desired.push({ kind: "asset", sourceId: m.fileId, fingerprint: alt ? `ocr:${fnv1a(primary ?? "")}:alt:${fnv1a(alt)}` : `ocr:${fnv1a(primary ?? "")}` });
       plans.set(m.fileId, alt ? { mode: "inline", text: primary ?? "", altText: alt } : { mode: "inline", text: primary ?? "" });
+      names.set(m.fileId, m.name);
+    } else if (m.type === "data") {
+      desired.push({ kind: "asset", sourceId: m.fileId, fingerprint: `data:${DATA_TEXT_VERSION}:${m.uploadedAt ?? ""}` });
+      plans.set(m.fileId, { mode: "data" });
       names.set(m.fileId, m.name);
     } else if (m.type === "url") {
       // 抜粋に加えて OGP の説明文も索引に含める（抜粋が無くても説明文だけで当たる）
