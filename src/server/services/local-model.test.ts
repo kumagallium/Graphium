@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { fetchLoadedContext, isLocalApiBase, isLocalCapacityError } from "./local-model";
+import { fetchLoadedContext, isLanApiBase, isLocalApiBase, isLocalCapacityError, isNearbyApiBase } from "./local-model";
 import { estimateTokens, requiredContext } from "../../lib/context-estimate";
 
 describe("isLocalApiBase", () => {
@@ -78,5 +78,32 @@ describe("isContextOverflowError", () => {
     for (const message of ["Upstream error 502 Bad Gateway", "Invalid API key", "rate limit exceeded"]) {
       expect(isContextOverflowError(new Error(message)), message).toBe(false);
     }
+  });
+});
+
+describe("isLanApiBase・isNearbyApiBase", () => {
+  it("同じネットワークの番地を見分ける（iPad から Mac の LM Studio へ）", () => {
+    expect(isLanApiBase("http://192.168.2.129:1234/v1")).toBe(true);
+    expect(isLanApiBase("http://10.0.0.8:11434/v1")).toBe(true);
+    expect(isLanApiBase("http://172.20.1.2:1234/v1")).toBe(true);
+    expect(isLanApiBase("http://169.254.3.4:1234/v1")).toBe(true);
+    expect(isLanApiBase("http://my-mac.local:1234/v1")).toBe(true);
+    expect(isLanApiBase("http://[fd12:3456::1]:1234/v1")).toBe(true);
+    expect(isLanApiBase("http://[fe80::1]:1234/v1")).toBe(true);
+  });
+
+  it("外の番地とループバックは同じネットワークとみなさない", () => {
+    expect(isLanApiBase("https://api.openai.com/v1")).toBe(false);
+    expect(isLanApiBase("http://172.32.0.1:1234/v1")).toBe(false);
+    expect(isLanApiBase("http://8.8.8.8/v1")).toBe(false);
+    expect(isLanApiBase("http://127.0.0.1:1234/v1")).toBe(false);
+    expect(isLanApiBase(undefined)).toBe(false);
+    expect(isLanApiBase("not a url")).toBe(false);
+  });
+
+  it("手元はこのパソコンと同じネットワークの両方", () => {
+    expect(isNearbyApiBase("http://localhost:1234/v1")).toBe(true);
+    expect(isNearbyApiBase("http://192.168.2.129:1234/v1")).toBe(true);
+    expect(isNearbyApiBase("https://api.anthropic.com")).toBe(false);
   });
 });

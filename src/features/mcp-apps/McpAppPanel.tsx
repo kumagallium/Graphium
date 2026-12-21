@@ -34,6 +34,7 @@ import { decideBackendAction, webRetryDelayMs } from "./backend-wait";
 import { getLocale, t as translate, useT } from "../../i18n";
 import { PANEL_FULLSCREEN_LAYER } from "../../ui/z-layers";
 import type { ChatAppPanel } from "../../lib/document-types";
+import { isIpadBuild } from "../../lib/storage/shared/picker";
 import {
   PANEL_INITIAL_HEIGHT,
   PANEL_MAX_HEIGHT,
@@ -134,7 +135,7 @@ function currentTheme(): "light" | "dark" {
 export function McpAppPanelNotice({ reason, server }: { reason: PanelUnavailable; server: string }) {
   const t = useT();
   const text =
-    reason === "unsupported-platform" ? t("mcpApp.unsupportedPlatform")
+    reason === "unsupported-platform" ? t(isIpadBuild() ? "mcpApp.unsupportedIpad" : "mcpApp.unsupportedPlatform")
     : reason === "omitted" ? t("mcpApp.omitted")
     : reason === "unreachable" ? t("mcpApp.unreachable")
     : reason === "frame-lost" ? t("mcpApp.frameLost")

@@ -2040,6 +2040,7 @@ export const en: Record<string, string> = {
   "mcpApp.waitingBackend": "Waiting for the backend to start...",
   "mcpApp.frameTitle": "Panel from {tool}",
   "mcpApp.unsupportedPlatform": "This tool has a panel, but it can't be shown in this version of the app. The text answer above is complete.",
+  "mcpApp.unsupportedIpad": "This tool has a panel, but the iPad version can't show it yet. Graphium for Mac can.",
   "mcpApp.omitted": "This tool has a panel, but its result was too large to show here.",
   "mcpApp.resourceFailed": "Couldn't load the panel from \"{server}\". Check in Settings that this server is turned on.",
   "mcpApp.unreachable": "Couldn't reach Graphium's background service, so the panel can't be shown here.",
