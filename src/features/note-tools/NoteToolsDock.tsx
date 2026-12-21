@@ -183,10 +183,13 @@ export function NoteToolsDock({ tools, force = false }: DockProps) {
       update();
     };
     update();
+    // 右下に出るトーストを、このまとまりの上へずらす印（app.css が読む）
+    document.body.setAttribute("data-note-tools-dock", "");
     viewport.addEventListener("resize", update);
     viewport.addEventListener("scroll", update);
     window.addEventListener("orientationchange", onRotate);
     return () => {
+      document.body.removeAttribute("data-note-tools-dock");
       viewport.removeEventListener("resize", update);
       viewport.removeEventListener("scroll", update);
       window.removeEventListener("orientationchange", onRotate);

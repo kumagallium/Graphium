@@ -1889,3 +1889,11 @@ body[data-note-tools-menu] .bn-suggestion-menu {
     user-select: none;
   }
 }
+
+/* 右下の道具のまとまり（触る端末）が出ている間、右下の角に出るトースト（ナレッジ化・取り込み・
+   印刷・録音・拡大率など）を、まとまりの高さの分だけ上へずらす。重なると、トーストが出ている間
+   道具が押せなくなる（ナレッジ化のトーストは進行中ずっと出ている） */
+body[data-note-tools-dock] .fixed.right-4:is(.bottom-4, .bottom-16, .bottom-28, .bottom-40),
+body[data-note-tools-dock] .fixed.right-6.bottom-6 {
+  margin-bottom: 64px;
+}
