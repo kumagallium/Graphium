@@ -896,7 +896,9 @@ body[data-prov-labels-off="true"] [data-inline-label] {
 .bn-editor [data-calc-table][data-calc-table][data-calc-table] :is(td, th) {
   min-width: 0 !important;
 }
-.bn-editor table:not([data-calc-table]) tr:first-child td {
+/* 印刷でページをまたいで分けた表の続き（data-print-continued。measure-print-layout.ts の
+   splitTableAtRows）は、先頭の行が見出し行ではないので除く */
+.bn-editor table:not([data-calc-table]):not([data-print-continued]) tr:first-child td {
   font-weight: 600 !important;
   background-color: #f0f5ef !important;
   color: #2d4a32 !important;

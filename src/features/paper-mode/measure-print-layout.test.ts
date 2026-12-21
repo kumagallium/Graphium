@@ -173,6 +173,9 @@ describe("splitTableAtRows", () => {
     // 分け目の側の包みの余白は落とす（前半の下の余白がページからはみ出して、空白のページができる）
     expect(wrappers[0].style.paddingBottom).toBe("0px");
     expect(wrappers[1].style.paddingTop).toBe("0px");
+    // 続きの表には印を付ける（先頭の行に見出し行の色を当てないため。app.css）。元の表には付けない
+    expect(wrappers[1].querySelector("table")!.dataset.printContinued).toBe("true");
+    expect(wrappers[0].querySelector("table")!.dataset.printContinued).toBeUndefined();
     // 列の幅を揃える（分けた表で折り返しが変わらない）
     for (const w of wrappers) {
       expect(w.querySelector("table")!.style.tableLayout).toBe("fixed");

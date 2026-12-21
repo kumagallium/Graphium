@@ -395,7 +395,7 @@ Per note, the **Export** section of the `⋯` menu offers:
 
 | Menu item | Output |
 |---|---|
-| **Print / PDF** | The rendered note, including its provenance graph. Your system's print dialog opens, so you can preview the pages and then save them as a PDF — the text stays selectable and searchable |
+| **Print / PDF** | The rendered note, including its provenance graph. Your system's print dialog opens, so you can preview the pages and then save them as a PDF — the text stays selectable and searchable. The file name starts as the note's title |
 | **Markdown (.md)** | A portable `.md` file |
 | **Word (.docx)** | A Word file with the text, tables, images and charts |
 | **Provenance (PROV-JSON-LD)** | The note's provenance graph in W3C PROV format, plus the note's own record: text, folders, sources, memos, materials, tables and the other notes it points at (no AI chats) |
