@@ -472,11 +472,14 @@ export function TableCaptionLayer({
 
   // 数値の列は右に寄せて桁をそろえる（見た目だけ。セルの配置は書き換えない）。
   // 利用者が配置を選んだセルには data-text-alignment が付くので、そちらを優先する
+  // 計算の印と保護の鍵（セルの右上の ::after）は、右に寄せた数字に重なるので左上へ移す
   const numericCss = captions
     .flatMap((pos) =>
       pos.numericCols.map(
-        (col) =>
-          `[${SCOPE_ATTR}="${scopeId}"] [data-id="${pos.blockId}"] .tableWrapper tbody > tr > :nth-child(${col + 1}):not([data-text-alignment]){text-align:right;}`
+        (col) => {
+          const cells = `[${SCOPE_ATTR}="${scopeId}"] [data-id="${pos.blockId}"] .tableWrapper tbody > tr > :nth-child(${col + 1})`;
+          return `${cells}:not([data-text-alignment]){text-align:right;}${cells}::after{right:auto !important;left:4px;}`;
+        }
       )
     )
     .join("");
