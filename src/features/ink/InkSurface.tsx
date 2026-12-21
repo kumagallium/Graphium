@@ -7,9 +7,13 @@
 // 書かずにノートを送る（置いた手のひらの跡も付かない）。ペンをまだ使っていない端末
 // （指やマウスだけの環境）では、指・マウスで書ける。
 
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import {
+  clampZoom,
+  distanceBetween,
   eraseAt,
+  maxZoomFor,
+  paperHeightFor,
   isTooClose,
   normalizePressure,
   type InkPoint,
@@ -25,15 +29,19 @@ export type InkSurfaceHandle = {
   undo: () => void;
   redo: () => void;
   getStrokes: () => readonly InkStroke[];
-  /** 書く面の大きさ（CSS px） */
+  /** 紙の大きさ（紙の単位。等倍なら CSS px と同じ） */
   getSize: () => { width: number; height: number };
 };
 
 type Props = {
   /** 外から入れる筆跡（読み込み・ノート側の取り消し）。同じ配列なら何もしない */
   strokes: readonly InkStroke[];
-  /** 紙の高さ（CSS px）。幅は親の幅いっぱい */
+  /** 紙の高さ（紙の単位。等倍なら CSS px）。幅は親の幅いっぱい */
   height: number;
+  /** 紙の縮尺（1 が等倍。小さいほど広い紙が欄に収まる） */
+  zoom?: number;
+  /** 2 本の指でつまんで縮尺を変え終えたとき */
+  onZoom?: (zoom: number) => void;
   tool: InkTool;
   color: string;
   penWidth: number;
@@ -102,12 +110,26 @@ function scrollParentOf(el: HTMLElement): HTMLElement {
 type Active =
   | { kind: "draw"; pointerId: number; pointerType: string; stroke: InkStroke }
   | { kind: "erase"; pointerId: number; pointerType: string; erasedFrom: readonly InkStroke[] }
-  | { kind: "scroll"; pointerId: number; pointerType: string; lastY: number; target: HTMLElement };
+  | { kind: "scroll"; pointerId: number; pointerType: string; lastY: number; target: HTMLElement }
+  // 2 本の指でつまむ（紙の縮尺を変える）。pointerId は 1 本目
+  | { kind: "pinch"; pointerId: number; pointerType: string; otherId: number; startDistance: number; startZoom: number; max: number };
 
 export const InkSurface = forwardRef<InkSurfaceHandle, Props>(function InkSurface(
-  { strokes, height, tool, color, penWidth, readOnly = false, onChange, stats },
+  { strokes, height, zoom = 1, onZoom, tool, color, penWidth, readOnly = false, onChange, stats },
   ref,
 ) {
+  // つまんでいる間は、ここで持つ縮尺で描く。指を離したら親へ知らせ、親の値（zoom）に戻る
+  const [pinchZoom, setPinchZoom] = useState<number | null>(null);
+  const viewZoom = pinchZoom ?? zoom;
+  const zoomRef = useRef(viewZoom);
+  zoomRef.current = viewZoom;
+  const paperHeight = paperHeightFor(height, viewZoom);
+  const viewHeight = Math.round(paperHeight * viewZoom);
+  // 紙に触れている指の位置（つまむ長さを測る）
+  const touchesRef = useRef(new Map<number, { x: number; y: number }>());
+  const viewWidthRef = useRef(0);
+  const onZoomRef = useRef(onZoom);
+  onZoomRef.current = onZoom;
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const strokesRef = useRef<readonly InkStroke[]>(strokes);
@@ -115,6 +137,7 @@ export const InkSurface = forwardRef<InkSurfaceHandle, Props>(function InkSurfac
   const redoRef = useRef<Array<readonly InkStroke[]>>([]);
   const activeRef = useRef<Active | null>(null);
   const sizeRef = useRef({ width: 0, height: 0 });
+  const fittedZoomRef = useRef(0);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
 
@@ -165,26 +188,29 @@ export const InkSurface = forwardRef<InkSurfaceHandle, Props>(function InkSurfac
     const fit = () => {
       const rect = wrap.getBoundingClientRect();
       const width = Math.max(1, Math.round(rect.width));
-      const h = Math.max(1, Math.round(height));
+      const h = Math.max(1, viewHeight);
       const ratio = Math.min(3, window.devicePixelRatio || 1);
       const pixelWidth = Math.round(width * ratio);
       const pixelHeight = Math.round(h * ratio);
-      if (canvas.width === pixelWidth && canvas.height === pixelHeight) return;
-      sizeRef.current = { width, height: h };
+      if (canvas.width === pixelWidth && canvas.height === pixelHeight && fittedZoomRef.current === viewZoom) return;
+      fittedZoomRef.current = viewZoom;
+      viewWidthRef.current = width;
+      // 筆跡は紙の単位で持つ。縮尺を掛けて画面に描く
+      sizeRef.current = { width: width / viewZoom, height: paperHeight };
       canvas.width = pixelWidth;
       canvas.height = pixelHeight;
       canvas.style.width = `${width}px`;
       canvas.style.height = `${h}px`;
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
-      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      ctx.setTransform(ratio * viewZoom, 0, 0, ratio * viewZoom, 0, 0);
       paint(ctx);
     };
     fit();
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(fit) : null;
     observer?.observe(wrap);
     return () => observer?.disconnect();
-  }, [height, paint]);
+  }, [viewHeight, paperHeight, viewZoom, paint]);
 
   // 紙の上のタッチの既定の動作（長押しの選択・拡大鏡）を止める。置いた手のひらがこれらを起こすと、
   // 書いているペンの線が OS に取り消されて途切れる。React の touch の受け手では止められない（passive）
@@ -228,18 +254,29 @@ export const InkSurface = forwardRef<InkSurfaceHandle, Props>(function InkSurfac
 
   const pointOf = (event: { clientX: number; clientY: number; pointerType: string; pressure: number }): InkPoint => {
     const rect = canvasRef.current?.getBoundingClientRect();
+    const z = zoomRef.current;
     return {
-      x: event.clientX - (rect?.left ?? 0),
-      y: event.clientY - (rect?.top ?? 0),
+      x: (event.clientX - (rect?.left ?? 0)) / z,
+      y: (event.clientY - (rect?.top ?? 0)) / z,
       p: normalizePressure(event.pointerType, event.pressure),
     };
   };
 
   const eraseHere = (x: number, y: number) => {
-    const next = eraseAt(strokesRef.current, x, y, ERASER_RADIUS);
+    // 消しゴムの大きさは、画面の上で同じにする（縮めた紙でも指先の大きさで消せる）
+    const next = eraseAt(strokesRef.current, x, y, ERASER_RADIUS / zoomRef.current);
     if (next === strokesRef.current) return;
     strokesRef.current = next;
     repaint();
+  };
+
+  /** この指・ペンの動きを、紙の外へ出ても受け続ける。受けられなくても書くのは続ける */
+  const capture = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    try {
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+    } catch {
+      // もう離れた指など。何もしない
+    }
   };
 
   const onPointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
@@ -253,8 +290,38 @@ export const InkSurface = forwardRef<InkSurfaceHandle, Props>(function InkSurfac
       }
     }
     const fingerScrolls = event.pointerType === "touch" && hasPenBeenSeen();
+    if (event.pointerType === "touch") touchesRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
     const current = activeRef.current;
+    // 指が置かれているところへ 2 本目の指が来たら、つまむ動きにする（送り・指の書きかけはやめる）
+    if (
+      current &&
+      current.kind !== "pinch" &&
+      current.pointerType === "touch" &&
+      event.pointerType === "touch" &&
+      onZoomRef.current
+    ) {
+      const first = touchesRef.current.get(current.pointerId);
+      const second = touchesRef.current.get(event.pointerId);
+      if (first && second) {
+        if (current.kind === "erase") strokesRef.current = current.erasedFrom;
+        event.preventDefault();
+        capture(event);
+        activeRef.current = {
+          kind: "pinch",
+          pointerId: current.pointerId,
+          pointerType: "touch",
+          otherId: event.pointerId,
+          startDistance: Math.max(1, distanceBetween(first, second)),
+          startZoom: zoomRef.current,
+          max: maxZoomFor(strokesRef.current, viewWidthRef.current),
+        };
+        repaint();
+        return;
+      }
+    }
     if (current) {
+      // つまんでいる途中にペンが来たら、そこまでの縮尺で確定して、ペンを受ける
+      if (current.kind === "pinch" && event.pointerType === "pen") finishPinch();
       // 先に置いた手（送っている・書きかけている指）のところへペンが来たら、ペンを優先する。
       // 指が書きかけた線は捨てる。それ以外（2 本目の指など）は無視する
       if (!(event.pointerType === "pen" && current.pointerType === "touch")) return;
@@ -263,7 +330,7 @@ export const InkSurface = forwardRef<InkSurfaceHandle, Props>(function InkSurfac
       repaint();
     }
     event.preventDefault();
-    event.currentTarget.setPointerCapture?.(event.pointerId);
+    capture(event);
     if (fingerScrolls) {
       if (stats) stats.fingerScroll += 1;
       activeRef.current = {
@@ -292,8 +359,28 @@ export const InkSurface = forwardRef<InkSurfaceHandle, Props>(function InkSurfac
     if (ctx) drawStrokeIncrement(ctx, stroke, 0);
   };
 
+  /** つまむ動きを終える。決まった縮尺を親へ知らせる */
+  const finishPinch = () => {
+    const final = zoomRef.current;
+    setPinchZoom(null);
+    if (final !== zoom) onZoomRef.current?.(final);
+  };
+
   const onPointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
     const active = activeRef.current;
+    if (event.pointerType === "touch" && touchesRef.current.has(event.pointerId)) {
+      touchesRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    }
+    if (active?.kind === "pinch") {
+      if (event.pointerId !== active.pointerId && event.pointerId !== active.otherId) return;
+      event.preventDefault();
+      const a = touchesRef.current.get(active.pointerId);
+      const b = touchesRef.current.get(active.otherId);
+      if (!a || !b) return;
+      const next = clampZoom((active.startZoom * distanceBetween(a, b)) / active.startDistance, active.max);
+      if (next !== zoomRef.current) setPinchZoom(next);
+      return;
+    }
     if (!active || active.pointerId !== event.pointerId) return;
     event.preventDefault();
     if (active.kind === "scroll") {
@@ -320,6 +407,7 @@ export const InkSurface = forwardRef<InkSurfaceHandle, Props>(function InkSurfac
       }
       return;
     }
+    if (active.kind !== "draw") return;
     const pts = active.stroke.points;
     const from = pts.length;
     for (const sample of samples) {
@@ -333,6 +421,14 @@ export const InkSurface = forwardRef<InkSurfaceHandle, Props>(function InkSurfac
 
   const endPointer = (event: React.PointerEvent<HTMLCanvasElement>) => {
     const active = activeRef.current;
+    touchesRef.current.delete(event.pointerId);
+    if (active?.kind === "pinch") {
+      // どちらかの指が離れたら終わり。残った指は、離すまで何もしない
+      if (event.pointerId !== active.pointerId && event.pointerId !== active.otherId) return;
+      activeRef.current = null;
+      finishPinch();
+      return;
+    }
     if (!active || active.pointerId !== event.pointerId) return;
     activeRef.current = null;
     if (stats && active.pointerType === "pen" && event.type === "pointercancel") stats.penCancel += 1;
@@ -356,7 +452,7 @@ export const InkSurface = forwardRef<InkSurfaceHandle, Props>(function InkSurfac
 
   return (
     // 紙は画面の明暗に関係なく白。書き出した画像と同じ見た目にする
-    <div ref={wrapRef} style={{ position: "relative", width: "100%", height, backgroundColor: "#ffffff", overflow: "hidden" }}>
+    <div ref={wrapRef} style={{ position: "relative", width: "100%", height: viewHeight, backgroundColor: "#ffffff", overflow: "hidden" }}>
       <canvas
         ref={canvasRef}
         data-testid="ink-canvas"

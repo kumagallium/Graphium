@@ -43,6 +43,43 @@ export function dockCorner(
   };
 }
 
+/** まとまりの高さ（ボタン 44 + 内側の余白 4×2 + 枠）と、その上に出す一覧までのすき間 */
+const DOCK_HEIGHT = 54;
+const MENU_GAP = 8;
+
+/**
+ * まとまりのすぐ上に出す一覧（「/」と同じ一覧）の置き場。右下の角の位置と、使える高さ。
+ * 一覧は右下の角を合わせて左上へ伸ばす
+ */
+export function menuSpot(
+  viewport: { offsetLeft: number; offsetTop: number; width: number; height: number },
+  margin = MARGIN,
+): { left: number; top: number; maxHeight: number } {
+  const corner = dockCorner(viewport, margin);
+  const top = corner.top - DOCK_HEIGHT - MENU_GAP;
+  return { left: corner.left, top, maxHeight: Math.max(120, Math.round(top - viewport.offsetTop - margin)) };
+}
+
+const MENU_FLAG = "noteToolsMenu";
+
+/**
+ * 「/」と同じ一覧を、まとまりのすぐ上に出す。一覧はふだんカーソルの行に出るが、
+ * 右下から開いたときは、押した場所の近くに出す（app.css が、この印が付いている間だけ置き場を変える）。
+ * 一覧が閉じたら印を外す
+ */
+export function openMenuNearDock(open: () => void, isShown: () => boolean): void {
+  document.body.dataset[MENU_FLAG] = "1";
+  open();
+  let waited = 0;
+  const timer = window.setInterval(() => {
+    waited += 200;
+    // 開くまでの少しの間は待つ。開かなかった・閉じたら印を外す
+    if (waited < 600 || isShown()) return;
+    window.clearInterval(timer);
+    delete document.body.dataset[MENU_FLAG];
+  }, 200);
+}
+
 export function isTouchDevice(): boolean {
   return (
     typeof navigator !== "undefined" &&
@@ -133,6 +170,12 @@ export function NoteToolsDock({ tools, force = false }: DockProps) {
       full = Math.max(full, viewport.height);
       setKeyboardUp(isKeyboardUp(full, viewport.height));
       setCorner(dockCorner(viewport));
+      // まとまりのすぐ上に出す一覧の置き場（app.css が読む）
+      const spot = menuSpot(viewport);
+      const style = document.body.style;
+      style.setProperty("--note-tools-menu-left", `${spot.left}px`);
+      style.setProperty("--note-tools-menu-top", `${spot.top}px`);
+      style.setProperty("--note-tools-menu-max-height", `${spot.maxHeight}px`);
     };
     // 回転したら、基準の高さを取り直す
     const onRotate = () => {

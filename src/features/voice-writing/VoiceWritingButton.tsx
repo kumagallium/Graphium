@@ -108,7 +108,13 @@ export function VoiceWritingButtonView({
   onToggle,
   onImport,
   initialMenuOpen = false,
+  hideMic = false,
 }: {
+  /**
+   * マイクを出さない（触る端末では、マイクは右下の道具にある。同じ入口を 2 か所に置かない）。
+   * 「録音から入れる…」は、ここに 1 つのボタンとして残す。終わった理由・案内もここに出す
+   */
+  hideMic?: boolean;
   /** このノートで声で書いている */
   active: boolean;
   /** 押せない理由（あれば無効にして tooltip に出す） */
@@ -161,6 +167,18 @@ export function VoiceWritingButtonView({
 
   return (
     <div ref={rootRef} className="relative flex shrink-0 items-center">
+      {hideMic && onImport && (canImport?.() ?? true) && (
+        <button
+          type="button"
+          aria-label={t("voiceWriting.importRecording")}
+          data-tooltip={t("voiceWriting.importRecording")}
+          onClick={onImport}
+          className={`rounded-md p-1.5 ${buttonClass}`}
+        >
+          <FileAudio size={16} />
+        </button>
+      )}
+      {!hideMic && (
       <button
         type="button"
         aria-label={label}
@@ -174,7 +192,8 @@ export function VoiceWritingButtonView({
       >
         {active ? <Square size={16} className="fill-current text-destructive" /> : <Mic size={16} />}
       </button>
-      {showMenuButton && (
+      )}
+      {!hideMic && showMenuButton && (
         <button
           type="button"
           aria-label={t("voiceWriting.menu")}
@@ -256,7 +275,10 @@ export function VoiceWritingButton({
   aiEnabled = false,
   onAsk,
   ensureNoteId,
+  hideMic = false,
 }: {
+  /** マイクを出さない（触る端末。マイクは右下の道具にある） */
+  hideMic?: boolean;
   /**
    * 保存前の新しいノート（noteId が無い）で始めるとき、先に保存して id を返す。null なら始めない。
    * 渡さなければ、noteId が無いときは何もしない
@@ -400,6 +422,7 @@ export function VoiceWritingButton({
       canImport={canImport}
       onToggle={toggle}
       onImport={onImport}
+      hideMic={hideMic}
     />
   );
 }

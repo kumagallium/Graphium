@@ -166,6 +166,11 @@
      "default": "",
      "values": null,
      "type": null
+    },
+    "zoom": {
+     "default": 1,
+     "values": null,
+     "type": null
     }
    }
   },

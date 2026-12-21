@@ -5897,6 +5897,8 @@ export const ko: Record<string, string> = {
   "ink.widthBold": "굵게",
   "ink.undo": "실행 취소",
   "ink.redo": "다시 실행",
+  "ink.zoomOut": "종이를 줄여 넓게 쓰기",
+  "ink.zoomIn": "종이를 다시 크게",
   "ink.done": "다 썼어요",
   "ink.saving": "이미지로 만드는 중…",
   "ink.saveFailed": "이미지로 만들지 못했습니다. 다시 눌러 주세요",

@@ -768,7 +768,7 @@ import { PaperNotesDialog } from "./features/paper-notes/PaperNotesDialog";
 import { InkHost } from "./features/ink/InkHost";
 import { InkButton } from "./features/ink/InkButton";
 import { openInkSpace } from "./features/ink/insert-ink-image";
-import { NoteToolsDock, isTouchDevice, type NoteTool } from "./features/note-tools/NoteToolsDock";
+import { NoteToolsDock, isTouchDevice, openMenuNearDock, type NoteTool } from "./features/note-tools/NoteToolsDock";
 import { SuggestionMenu } from "@blocknote/core/extensions";
 import { setImageTranscribeOpener, type ImageTranscribeSource } from "./features/paper-notes/image-transcribe";
 import { provDocToFlowGraph, type FlowGraphData } from "./features/network-graph/activity-graph-adapter";
@@ -9009,8 +9009,12 @@ function NoteEditorInner({
       id: "more",
       icon: <MoreHorizontal size={20} />,
       label: t("noteTools.more"),
-      // 「/」で出るのと同じ一覧を、カーソルの行で開く（新しい一覧は作らない）
-      onClick: () => editorRef.current?.getExtension(SuggestionMenu)?.openSuggestionMenu("/"),
+      // 「/」で出るのと同じ一覧を開く（新しい一覧は作らない）。入る場所はカーソルの行のまま、
+      // 一覧は押した場所の近く（右下のまとまりのすぐ上）に出す
+      onClick: () => {
+        const menu = editorRef.current?.getExtension(SuggestionMenu);
+        if (menu) openMenuNearDock(() => menu.openSuggestionMenu("/"), () => menu.shown());
+      },
     });
     return tools;
   }, [canWriteNote, canVoiceWrite, inkUpload, aiAvailable, agentConfigured, ensureFileId, t]);
@@ -9526,6 +9530,8 @@ function NoteEditorInner({
             onImport={aiAvailable && agentConfigured ? () => setVoiceRoutingOpen(true) : undefined}
             aiEnabled={!!aiAvailable && !!agentConfigured}
             onAsk={handleVoiceAsk}
+            // 触る端末では、マイクは右下の道具にある（同じ入口を 2 か所に置かない）
+            hideMic={toolsInDock}
           />
         )}
         <NoteHeaderMenu

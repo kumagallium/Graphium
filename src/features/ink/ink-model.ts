@@ -203,3 +203,41 @@ export function grownHeight(strokes: readonly InkStroke[], height: number): numb
   while (bottom > next - INK_GROW_MARGIN && next < INK_MAX_HEIGHT) next = Math.min(INK_MAX_HEIGHT, next + INK_GROW_STEP);
   return next;
 }
+
+// ── 紙の縮尺（つまんで縮めると、同じ欄の中で広い紙に書ける） ──
+
+/** いちばん縮めたときの縮尺（紙の幅が欄の 2.5 倍になる） */
+export const INK_MIN_ZOOM = 0.4;
+/** 等倍に近ければ等倍に吸い付ける幅 */
+const ZOOM_SNAP = 0.06;
+
+/**
+ * いま大きくできる上限。書いた線が欄の右にはみ出して見えなくなる縮尺には戻さない
+ * （横には送れないので、見えない線を作らない）。線が欄の幅に収まっていれば等倍まで
+ */
+export function maxZoomFor(strokes: readonly InkStroke[], viewWidth: number, margin = 16): number {
+  const bounds = strokesBounds(strokes);
+  if (!bounds || viewWidth <= 0) return 1;
+  const right = bounds.x + bounds.width + margin;
+  if (right <= viewWidth) return 1;
+  return Math.max(INK_MIN_ZOOM, Math.floor((viewWidth / right) * 100) / 100);
+}
+
+/** 縮尺を使える範囲に収める（小数 2 桁。等倍の近くは等倍にする） */
+export function clampZoom(zoom: number, max = 1): number {
+  if (!Number.isFinite(zoom)) return Math.min(1, max);
+  const top = Math.min(1, Math.max(INK_MIN_ZOOM, max));
+  const snapped = Math.abs(zoom - 1) <= ZOOM_SNAP ? 1 : zoom;
+  return Math.round(Math.min(top, Math.max(INK_MIN_ZOOM, snapped)) * 100) / 100;
+}
+
+/** 縮めても欄の見た目の高さが最小を下回らないよう、紙の高さを決める（紙の単位） */
+export function paperHeightFor(height: number, zoom: number): number {
+  return Math.min(INK_MAX_HEIGHT, Math.max(height, Math.ceil(INK_MIN_HEIGHT / zoom)));
+}
+
+/** 2 点の間の長さ */
+export function distanceBetween(a: { x: number; y: number }, b: { x: number; y: number }): number {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+

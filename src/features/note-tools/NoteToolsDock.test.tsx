@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render } from "@testing-library/react";
 import { LocaleProvider } from "../../i18n";
-import { NoteToolsDockView, dockCorner, isKeyboardUp, type NoteTool } from "./NoteToolsDock";
+import { NoteToolsDockView, dockCorner, isKeyboardUp, menuSpot, openMenuNearDock, type NoteTool } from "./NoteToolsDock";
 
 const tools: NoteTool[] = [
   { id: "ink", icon: <span>i</span>, label: "Handwriting", onClick: () => {} },
@@ -59,3 +59,30 @@ describe("置き場所", () => {
     expect(dockCorner({ offsetLeft: 0, offsetTop: 0, width: 800, height: 400 }, 16)).toEqual({ left: 784, top: 384 });
   });
 });
+
+describe("道具のすぐ上に出す一覧", () => {
+  it("置き場は道具の上。キーボードで画面がずれていても、見えている範囲に収まる高さにする", () => {
+    // 見えている範囲は 498〜1024。道具の角は 1012、一覧の角はその 62 上
+    expect(menuSpot({ offsetLeft: 0, offsetTop: 498, width: 1024, height: 526 })).toEqual({
+      left: 1012,
+      top: 950,
+      maxHeight: 440,
+    });
+  });
+
+  it("開いている間だけ body に印を付け、閉じたら外す", () => {
+    vi.useFakeTimers();
+    let shown = true;
+    const open = vi.fn();
+    openMenuNearDock(open, () => shown);
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(document.body.dataset.noteToolsMenu).toBe("1");
+    vi.advanceTimersByTime(1000);
+    expect(document.body.dataset.noteToolsMenu).toBe("1");
+    shown = false;
+    vi.advanceTimersByTime(400);
+    expect(document.body.dataset.noteToolsMenu).toBeUndefined();
+    vi.useRealTimers();
+  });
+});
+

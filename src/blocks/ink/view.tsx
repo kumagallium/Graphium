@@ -10,7 +10,7 @@
 
 import { createReactBlockSpec } from "@blocknote/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Eraser, PenLine, Redo2, Undo2 } from "lucide-react";
+import { Eraser, PenLine, Redo2, Undo2, ZoomIn, ZoomOut } from "lucide-react";
 import { Button, ExperimentalMark, IconButton } from "../../ui";
 import { cn } from "@/lib/utils";
 import { t, useLocaleSubscription } from "../../i18n";
@@ -24,7 +24,10 @@ import {
 } from "../../features/ink/InkSurface";
 import {
   INK_MIN_HEIGHT,
+  clampZoom,
   grownHeight,
+  maxZoomFor,
+  paperHeightFor,
   inkFileName,
   parseStrokes,
   serializeStrokes,
@@ -65,6 +68,11 @@ function InkBlockView({ block, editor }: ViewProps) {
   const latestRef = useRef<readonly InkStroke[]>(strokes);
   const [height, setHeight] = useState(() => grownHeight(strokes, savedHeight));
   const heightRef = useRef(height);
+  // 紙の縮尺。つまむか、道具のボタンで変える。小さいほど広い紙が欄に収まる
+  const savedZoom = clampZoom(Number(block.props?.zoom) || 1);
+  const [zoom, setZoom] = useState(savedZoom);
+  const zoomRef = useRef(zoom);
+  const writtenZoomRef = useRef(savedZoom);
   const [flags, setFlags] = useState({ has: strokes.length > 0, undo: false, redo: false });
   const [tool, setTool] = useState<InkTool>("pen");
   const [color, setColor] = useState<string>(INK_COLORS[0].value);
@@ -98,6 +106,14 @@ function InkBlockView({ block, editor }: ViewProps) {
     setHeight(h);
   }, [savedText, savedHeight]);
 
+  // 縮尺が外から入れ替わったとき（ノート側の取り消しなど）
+  useEffect(() => {
+    if (savedZoom === writtenZoomRef.current) return;
+    writtenZoomRef.current = savedZoom;
+    zoomRef.current = savedZoom;
+    setZoom(savedZoom);
+  }, [savedZoom]);
+
   /** 書きかけをノートへ書き込む（ブロックがもう無ければ何もしない） */
   const flush = useCallback(() => {
     if (timerRef.current) {
@@ -105,12 +121,13 @@ function InkBlockView({ block, editor }: ViewProps) {
       timerRef.current = null;
     }
     const text = serializeStrokes(latestRef.current);
-    if (text === writtenRef.current) return;
+    if (text === writtenRef.current && zoomRef.current === writtenZoomRef.current) return;
     try {
       const current = editor.getBlock?.(blockId);
       if (!current || editor.isEditable === false) return;
       writtenRef.current = text;
-      editor.updateBlock(current, { props: { strokes: text, height: heightRef.current } });
+      writtenZoomRef.current = zoomRef.current;
+      editor.updateBlock(current, { props: { strokes: text, height: heightRef.current, zoom: zoomRef.current } });
     } catch {
       // ノートが閉じられた直後など。書きかけは次に開いたときの props までで残る
     }
@@ -139,6 +156,29 @@ function InkBlockView({ block, editor }: ViewProps) {
     },
     [flush],
   );
+
+  /** 紙の縮尺を変える（つまみ終えたとき・ボタン）。縮めたぶん紙を広げ、欄の見た目の高さは保つ */
+  const changeZoom = useCallback(
+    (next: number) => {
+      const z = clampZoom(next);
+      if (z === zoomRef.current) return;
+      zoomRef.current = z;
+      setZoom(z);
+      const h = paperHeightFor(heightRef.current, z);
+      if (h !== heightRef.current) {
+        heightRef.current = h;
+        setHeight(h);
+      }
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(flush, SAVE_DELAY_MS);
+    },
+    [flush],
+  );
+  /** ボタン: 等倍に近ければ半分に縮め、縮めてあれば戻せるところまで戻す */
+  const toggleZoom = () => {
+    const viewWidth = (surfaceRef.current?.getSize().width ?? 0) * zoomRef.current;
+    changeZoom(zoomRef.current > 0.75 ? 0.5 : maxZoomFor(latestRef.current, viewWidth));
+  };
 
   const done = async () => {
     if (saving) return;
@@ -178,6 +218,8 @@ function InkBlockView({ block, editor }: ViewProps) {
         ref={surfaceRef}
         strokes={strokes}
         height={height}
+        zoom={zoom}
+        onZoom={changeZoom}
         tool={tool}
         color={color}
         penWidth={penWidth}
@@ -186,7 +228,7 @@ function InkBlockView({ block, editor }: ViewProps) {
         stats={statsRef.current}
       />
     ),
-    [strokes, height, tool, color, penWidth, editable, saving, onChange],
+    [strokes, height, zoom, changeZoom, tool, color, penWidth, editable, saving, onChange],
   );
 
   if (!editable) {
@@ -284,6 +326,14 @@ function InkBlockView({ block, editor }: ViewProps) {
         <IconButton aria-label={t("ink.redo")} tooltip={t("ink.redo")} disabled={!flags.redo} onClick={() => surfaceRef.current?.redo()}>
           <Redo2 />
         </IconButton>
+        <IconButton
+          aria-label={zoom > 0.75 ? t("ink.zoomOut") : t("ink.zoomIn")}
+          tooltip={zoom > 0.75 ? t("ink.zoomOut") : t("ink.zoomIn")}
+          onClick={toggleZoom}
+          data-test="ink-zoom"
+        >
+          {zoom > 0.75 ? <ZoomOut /> : <ZoomIn />}
+        </IconButton>
         <div className="ml-auto flex items-center gap-2">
           {error && (
             <span className="text-xs text-destructive" role="alert">
@@ -313,8 +363,10 @@ export const InkBlock = createReactBlockSpec(
     propSchema: {
       // 書きかけの筆跡（features/ink/ink-model の serializeStrokes の形）
       strokes: { default: "" },
-      // 紙の高さ（CSS px）。書き進めると伸びる
+      // 紙の高さ（紙の単位。等倍なら CSS px）。書き進めると伸びる
       height: { default: INK_MIN_HEIGHT },
+      // 紙の縮尺（1 が等倍。0.4 まで縮められ、そのぶん広い紙が欄に収まる）
+      zoom: { default: 1 },
     },
     content: "none" as const,
   },

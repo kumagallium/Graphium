@@ -1866,3 +1866,15 @@ body.gph-col-resizing * {
   color: var(--color-muted-foreground);
   transition: color 0.3s ease;
 }
+
+/* 触る端末の右下の道具（features/note-tools）から開いた「/」の一覧は、カーソルの行ではなく、
+   道具のすぐ上に出す（押した場所の近く）。置き場は NoteToolsDock が body の変数に入れる。
+   一覧を包む要素は floating-ui が left/top/transform を直接書くので、!important で上書きする */
+body[data-note-tools-menu] *:has(> .bn-suggestion-menu) {
+  left: var(--note-tools-menu-left) !important;
+  top: var(--note-tools-menu-top) !important;
+  transform: translate(-100%, -100%) !important;
+}
+body[data-note-tools-menu] .bn-suggestion-menu {
+  max-height: var(--note-tools-menu-max-height) !important;
+}

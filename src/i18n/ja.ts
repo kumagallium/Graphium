@@ -6102,6 +6102,8 @@ export const ja: Record<string, string> = {
   "ink.widthBold": "太い",
   "ink.undo": "元に戻す",
   "ink.redo": "やり直す",
+  "ink.zoomOut": "紙を縮めて広く書く",
+  "ink.zoomIn": "紙を大きく戻す",
   "ink.done": "書き終える",
   "ink.saving": "画像にしています…",
   "ink.saveFailed": "画像にできませんでした。もう一度押してください",

@@ -6099,6 +6099,8 @@ export const en: Record<string, string> = {
   "ink.widthBold": "Bold",
   "ink.undo": "Undo",
   "ink.redo": "Redo",
+  "ink.zoomOut": "Shrink the paper to write wider",
+  "ink.zoomIn": "Bring the paper back up",
   "ink.done": "Done",
   "ink.saving": "Making an image…",
   "ink.saveFailed": "Couldn't make the image. Try again.",

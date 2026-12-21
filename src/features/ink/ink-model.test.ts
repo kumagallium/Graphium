@@ -16,6 +16,10 @@ import {
   strokesBounds,
   widthAt,
   type InkStroke,
+  INK_MIN_ZOOM,
+  clampZoom,
+  maxZoomFor,
+  paperHeightFor,
 } from "./ink-model";
 
 const line = (x1: number, y1: number, x2: number, y2: number, width = 2): InkStroke => ({
@@ -185,3 +189,29 @@ describe("欄を下に伸ばす", () => {
     expect(grownHeight(at(99999), 280)).toBe(INK_MAX_HEIGHT);
   });
 });
+
+describe("紙の縮尺", () => {
+  const line = (x2: number) => [{ color: "#000", width: 2, points: [{ x: 10, y: 10, p: 0.5 }, { x: x2, y: 20, p: 0.5 }] }];
+
+  it("範囲に収め、等倍の近くは等倍にする", () => {
+    expect(clampZoom(0.1)).toBe(INK_MIN_ZOOM);
+    expect(clampZoom(1.8)).toBe(1);
+    expect(clampZoom(0.96)).toBe(1);
+    expect(clampZoom(0.613)).toBe(0.61);
+    expect(clampZoom(0.9, 0.5)).toBe(0.5);
+  });
+
+  it("線が欄の右にはみ出す縮尺には戻さない", () => {
+    expect(maxZoomFor([], 600)).toBe(1);
+    expect(maxZoomFor(line(500), 600)).toBe(1);
+    // 右端 1184 + 余白 16 = 1200 → 600 / 1200
+    expect(maxZoomFor(line(1183), 600)).toBe(0.5);
+  });
+
+  it("縮めても欄の見た目の高さが最小を下回らないよう、紙を高くする", () => {
+    expect(paperHeightFor(280, 1)).toBe(280);
+    expect(paperHeightFor(280, 0.5)).toBe(560);
+    expect(paperHeightFor(900, 0.5)).toBe(900);
+  });
+});
+

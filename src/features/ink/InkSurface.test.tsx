@@ -228,3 +228,37 @@ describe("書き味の計測", () => {
     expect(formatInkStats(stats)).toContain("pen 2 / cancel 1 / finger 1 / samples per event 1.0");
   });
 });
+
+describe("つまんで紙の縮尺を変える", () => {
+  it("2 本の指を近づけると縮み、指を離したときに縮尺が伝わる。指の線は残らない", () => {
+    const onZoom = vi.fn();
+    const onChange = vi.fn();
+    const view = render(
+      <InkSurface strokes={[]} height={300} zoom={1} onZoom={onZoom} tool="pen" color="#000" penWidth={2} onChange={onChange} />,
+    );
+    const canvas = view.getByTestId("ink-canvas");
+    fireEvent.pointerDown(canvas, { ...finger(100, 100), pointerId: 11 });
+    fireEvent.pointerDown(canvas, { ...finger(300, 100), pointerId: 12 });
+    fireEvent.pointerMove(canvas, { ...finger(200, 100), pointerId: 12 });
+    fireEvent.pointerUp(canvas, { ...finger(200, 100), pointerId: 12 });
+    fireEvent.pointerUp(canvas, { ...finger(100, 100), pointerId: 11 });
+    expect(onZoom).toHaveBeenCalledTimes(1);
+    expect(onZoom).toHaveBeenCalledWith(0.5);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("縮めた紙では、画面の位置を紙の位置に直して書く（縮尺 0.5 なら 2 倍の座標）", () => {
+    let latest: InkSurfaceState | null = null;
+    const view = render(
+      <InkSurface strokes={[]} height={300} zoom={0.5} tool="pen" color="#000" penWidth={2} onChange={(s) => (latest = s)} />,
+    );
+    const canvas = view.getByTestId("ink-canvas");
+    fireEvent.pointerDown(canvas, pen(100, 50));
+    fireEvent.pointerMove(canvas, pen(150, 60));
+    fireEvent.pointerUp(canvas, pen(150, 60));
+    const pts = latest!.strokes[0].points;
+    expect(pts[0]).toMatchObject({ x: 200, y: 100 });
+    expect(pts[pts.length - 1]).toMatchObject({ x: 300, y: 120 });
+  });
+});
+

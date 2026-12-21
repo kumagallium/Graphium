@@ -6704,8 +6704,9 @@ Drawing the block again with values typed by hand, from a server that reports no
 
 Builds up to v0.224.1 do not know the `ink` block, the handwriting space a person opens inside a note. Its props are
 `strokes` (the strokes written so far: a JSON array of `{ c: color, w: width, p: [x, y, pressure, …] }`, coordinates in
-CSS px from the top-left of the space) and `height` (the height of the space in CSS px; it grows as the writing nears
-the bottom). Such a build would drop the whole block on load and the writing would be gone on save. A note that
+paper units from the top-left of the paper), `height` (the height of the paper in paper units; it grows as the writing
+nears the bottom) and `zoom` (the scale the paper is shown at, 0.4–1, default 1: a paper unit is `zoom` CSS px, so a
+smaller value fits a wider paper into the same space). Such a build would drop the whole block on load and the writing would be gone on save. A note that
 contains the following is therefore written as 12 (`level: 12`; `MAX_DOCUMENT_VERSION` is 12) and those builds open it
 read-only:
 
