@@ -143,12 +143,12 @@ describe("キーボードの上のペンのボタン", () => {
 
   it("見えている範囲の右下に置く。画面ごと上へずれたぶん（offsetTop）を足す", () => {
     // iPad のアプリ: キーボードで画面が 498px 上へずれ、見える高さが 526px になった
-    expect(floatingButtonPosition({ offsetLeft: 0, offsetTop: 498, width: 1024, height: 526 }, 44)).toEqual({
+    expect(floatingButtonPosition({ offsetLeft: 0, offsetTop: 498, width: 1024, height: 526 }, 44)).toMatchObject({
       left: 968,
       top: 968,
     });
     // ずれが無いとき（キーボードが下から重なるだけの環境）
-    expect(floatingButtonPosition({ offsetLeft: 0, offsetTop: 0, width: 800, height: 400 }, 44, 12)).toEqual({
+    expect(floatingButtonPosition({ offsetLeft: 0, offsetTop: 0, width: 800, height: 400 }, 44, 12)).toMatchObject({
       left: 744,
       top: 344,
     });

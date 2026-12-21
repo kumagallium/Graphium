@@ -9,7 +9,14 @@
 import { createRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { InkSurface, __resetPenSeenForTest, type InkSurfaceHandle, type InkSurfaceState } from "./InkSurface";
+import {
+  InkSurface,
+  __resetPenSeenForTest,
+  formatInkStats,
+  newInkStats,
+  type InkSurfaceHandle,
+  type InkSurfaceState,
+} from "./InkSurface";
 import type { InkStroke } from "./ink-model";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -201,5 +208,23 @@ describe("読むだけ・外からの入れ替え", () => {
     log = [];
     view.rerender(<InkSurface strokes={saved} {...props} />);
     expect(log).toEqual(["paper", "dot", "segment"]);
+  });
+});
+
+describe("書き味の計測", () => {
+  it("ペンの回数・取り消し・指で送った回数を数える", () => {
+    const stats = newInkStats();
+    const view = render(
+      <InkSurface strokes={[]} height={300} tool="pen" color="#000" penWidth={2} onChange={() => {}} stats={stats} />,
+    );
+    const canvas = view.getByTestId("ink-canvas");
+    fireEvent.pointerDown(canvas, pen(100, 100));
+    fireEvent.pointerMove(canvas, pen(150, 120));
+    fireEvent.pointerUp(canvas, pen(150, 120));
+    fireEvent.pointerDown(canvas, pen(200, 100));
+    fireEvent.pointerCancel(canvas, pen(200, 100));
+    fireEvent.pointerDown(canvas, finger(400, 250));
+    fireEvent.pointerUp(canvas, finger(400, 250));
+    expect(formatInkStats(stats)).toContain("pen 2 / cancel 1 / finger 1 / samples per event 1.0");
   });
 });

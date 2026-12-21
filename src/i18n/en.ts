@@ -6113,6 +6113,7 @@ export const en: Record<string, string> = {
   "ink.emptyHint": "Write here. Scroll with a finger to see the note around it",
   "ink.filePrefix": "Handwriting",
   "ink.buttonHint": "Handwriting (open a space to write in the note)",
+  "ink.floatingLabel": "Handwriting",
 
   // ── Python block ──
   "slash.python": "Python",

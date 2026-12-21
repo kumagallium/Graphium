@@ -5911,6 +5911,7 @@ export const ko: Record<string, string> = {
   "ink.emptyHint": "여기에 씁니다. 손가락으로 넘기면 앞뒤 본문이 보입니다",
   "ink.filePrefix": "손글씨",
   "ink.buttonHint": "손글씨(노트 안에 쓰는 칸 열기)",
+  "ink.floatingLabel": "손글씨",
   "imageAnnotations.toolbar": "주석",
   "imageAnnotations.tool.select": "선택하고 이동",
   "imageAnnotations.tool.text": "글자",

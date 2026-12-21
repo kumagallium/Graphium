@@ -39,7 +39,7 @@ function isTouchDevice(): boolean {
 export function InkHost({ editor, upload }: InkHostProps) {
   const t = useT();
   const [focused, setFocused] = useState(false);
-  const [spot, setSpot] = useState<{ left: number; top: number } | null>(null);
+  const [spot, setSpot] = useState<{ top: number; rightEdge: number } | null>(null);
 
   useEffect(() => {
     if (!editor || !upload) return;
@@ -81,7 +81,13 @@ export function InkHost({ editor, upload }: InkHostProps) {
     let full = Math.max(window.innerHeight, viewport.height);
     const update = () => {
       full = Math.max(full, viewport.height);
-      setSpot(isKeyboardUp(full, viewport.height) ? floatingButtonPosition(viewport, BUTTON_SIZE) : null);
+      if (!isKeyboardUp(full, viewport.height)) {
+        setSpot(null);
+        return;
+      }
+      const at = floatingButtonPosition(viewport, BUTTON_SIZE);
+      // 右端は「見えている範囲の右端」。ボタンの幅は文字で変わるので、右端をそろえて左へ伸ばす
+      setSpot({ top: at.top, rightEdge: at.left + BUTTON_SIZE });
     };
     update();
     viewport.addEventListener("resize", update);
@@ -100,11 +106,13 @@ export function InkHost({ editor, upload }: InkHostProps) {
       // 押してもエディタの選択を動かさない（カーソルの行に入れるため）
       onMouseDown={(event) => event.preventDefault()}
       onClick={() => openInkSpace(editor, "cursor")}
-      className="fixed z-50 flex items-center justify-center rounded-full border border-border bg-background text-foreground shadow-md"
-      style={{ left: spot.left, top: spot.top, width: BUTTON_SIZE, height: BUTTON_SIZE }}
+      // アイコンだけだと、ふだん何も無い場所に出ても気づきにくい。何のボタンかを文字で添える
+      className="fixed z-50 flex items-center gap-2 rounded-full border border-border bg-background px-4 text-sm font-semibold text-foreground shadow-md"
+      style={{ left: spot.rightEdge, top: spot.top, height: BUTTON_SIZE, transform: "translateX(-100%)", whiteSpace: "nowrap" }}
       data-test="inkFloatingButton"
     >
-      <PenLine size={20} />
+      <PenLine size={18} />
+      {t("ink.floatingLabel")}
     </button>,
     document.body,
   );

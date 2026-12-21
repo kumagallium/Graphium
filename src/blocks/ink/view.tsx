@@ -14,7 +14,14 @@ import { Eraser, PenLine, Redo2, Undo2 } from "lucide-react";
 import { Button, ExperimentalMark, IconButton } from "../../ui";
 import { cn } from "@/lib/utils";
 import { t, useLocaleSubscription } from "../../i18n";
-import { InkSurface, type InkSurfaceHandle, type InkSurfaceState, type InkTool } from "../../features/ink/InkSurface";
+import {
+  InkSurface,
+  formatInkStats,
+  newInkStats,
+  type InkSurfaceHandle,
+  type InkSurfaceState,
+  type InkTool,
+} from "../../features/ink/InkSurface";
 import {
   INK_MIN_HEIGHT,
   grownHeight,
@@ -65,6 +72,19 @@ function InkBlockView({ block, editor }: ViewProps) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // 書き味の計測（実機で原因を切り分けるため。題を 3 回続けて押すと出る）
+  const statsRef = useRef(newInkStats());
+  const [statsText, setStatsText] = useState<string | null>(null);
+  const titleTapsRef = useRef({ count: 0, at: 0 });
+  const onTitleTap = () => {
+    const now = Date.now();
+    const taps = titleTapsRef.current;
+    taps.count = now - taps.at < 600 ? taps.count + 1 : 1;
+    taps.at = now;
+    if (taps.count < 3) return;
+    taps.count = 0;
+    setStatsText((prev) => (prev === null ? formatInkStats(statsRef.current) : null));
+  };
 
   useEffect(() => {
     if (savedText === writtenRef.current) return;
@@ -103,6 +123,7 @@ function InkBlockView({ block, editor }: ViewProps) {
     (state: InkSurfaceState) => {
       latestRef.current = state.strokes;
       setError("");
+      setStatsText((prev) => (prev === null ? prev : formatInkStats(statsRef.current)));
       setFlags((prev) => {
         const next = { has: state.strokes.length > 0, undo: state.canUndo, redo: state.canRedo };
         return prev.has === next.has && prev.undo === next.undo && prev.redo === next.redo ? prev : next;
@@ -162,6 +183,7 @@ function InkBlockView({ block, editor }: ViewProps) {
         penWidth={penWidth}
         readOnly={!editable || saving}
         onChange={onChange}
+        stats={statsRef.current}
       />
     ),
     [strokes, height, tool, color, penWidth, editable, saving, onChange],
@@ -184,10 +206,15 @@ function InkBlockView({ block, editor }: ViewProps) {
       style={{ userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" }}
     >
       <div className="flex flex-wrap items-center gap-2 border-b border-border px-2 py-1.5">
-        <span className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+        <span className="flex items-center gap-1.5 text-xs font-semibold text-foreground" onClick={onTitleTap}>
           {t("ink.title")}
           <ExperimentalMark />
         </span>
+        {statsText !== null && (
+          <span className="text-xs text-muted-foreground" data-testid="ink-stats">
+            {statsText}
+          </span>
+        )}
         <div className="mx-0.5 h-5 w-px bg-border" aria-hidden="true" />
         <div className="flex items-center gap-1" role="group" aria-label={t("ink.tools")}>
           <IconButton

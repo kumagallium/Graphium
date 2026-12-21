@@ -6116,6 +6116,7 @@ export const ja: Record<string, string> = {
   "ink.emptyHint": "ここに書きます。指で送ると、前後の本文が見えます",
   "ink.filePrefix": "手書き",
   "ink.buttonHint": "手書き（ノートの中に書く欄を開く）",
+  "ink.floatingLabel": "手書き",
 
   // ── Python ブロック ──
   "slash.python": "Python",

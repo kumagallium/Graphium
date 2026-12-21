@@ -41,7 +41,17 @@ type Props = {
   readOnly?: boolean;
   /** 筆跡が変わるたび（1 画書いた・消した・取り消した） */
   onChange: (state: InkSurfaceState) => void;
+  /** 書き味の計測（実機で原因を切り分けるため）。渡された入れ物に数を足していく */
+  stats?: InkStats;
 };
+
+/** ペンの回数・OS に取り消された回数・指で送った回数・動きの知らせ 1 回あたりの点の数・知らせが途絶えた最長の時間 */
+export type InkStats = { penDown: number; penCancel: number; fingerScroll: number; moves: number; samples: number; maxGapMs: number; lastMoveAt: number };
+export const newInkStats = (): InkStats => ({ penDown: 0, penCancel: 0, fingerScroll: 0, moves: 0, samples: 0, maxGapMs: 0, lastMoveAt: 0 });
+export function formatInkStats(s: InkStats): string {
+  const perEvent = s.moves > 0 ? (s.samples / s.moves).toFixed(1) : "-";
+  return `pen ${s.penDown} / cancel ${s.penCancel} / finger ${s.fingerScroll} / samples per event ${perEvent} / max gap ${Math.round(s.maxGapMs)} ms`;
+}
 
 const ERASER_RADIUS = 10;
 const PEN_SEEN_KEY = "graphium.ink.penSeen";
@@ -95,7 +105,7 @@ type Active =
   | { kind: "scroll"; pointerId: number; pointerType: string; lastY: number; target: HTMLElement };
 
 export const InkSurface = forwardRef<InkSurfaceHandle, Props>(function InkSurface(
-  { strokes, height, tool, color, penWidth, readOnly = false, onChange },
+  { strokes, height, tool, color, penWidth, readOnly = false, onChange, stats },
   ref,
 ) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -235,7 +245,13 @@ export const InkSurface = forwardRef<InkSurfaceHandle, Props>(function InkSurfac
   const onPointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
     if (readOnly) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
-    if (event.pointerType === "pen") markPenSeen();
+    if (event.pointerType === "pen") {
+      markPenSeen();
+      if (stats) {
+        stats.penDown += 1;
+        stats.lastMoveAt = 0;
+      }
+    }
     const fingerScrolls = event.pointerType === "touch" && hasPenBeenSeen();
     const current = activeRef.current;
     if (current) {
@@ -249,6 +265,7 @@ export const InkSurface = forwardRef<InkSurfaceHandle, Props>(function InkSurfac
     event.preventDefault();
     event.currentTarget.setPointerCapture?.(event.pointerId);
     if (fingerScrolls) {
+      if (stats) stats.fingerScroll += 1;
       activeRef.current = {
         kind: "scroll",
         pointerId: event.pointerId,
@@ -289,6 +306,13 @@ export const InkSurface = forwardRef<InkSurfaceHandle, Props>(function InkSurfac
     const native = event.nativeEvent;
     const events = typeof native.getCoalescedEvents === "function" ? native.getCoalescedEvents() : [];
     const samples = events.length > 0 ? events : [native];
+    if (stats && active.pointerType === "pen") {
+      const now = performance.now();
+      if (stats.lastMoveAt > 0) stats.maxGapMs = Math.max(stats.maxGapMs, now - stats.lastMoveAt);
+      stats.lastMoveAt = now;
+      stats.moves += 1;
+      stats.samples += samples.length;
+    }
     if (active.kind === "erase") {
       for (const sample of samples) {
         const pt = pointOf(sample);
@@ -311,6 +335,7 @@ export const InkSurface = forwardRef<InkSurfaceHandle, Props>(function InkSurfac
     const active = activeRef.current;
     if (!active || active.pointerId !== event.pointerId) return;
     activeRef.current = null;
+    if (stats && active.pointerType === "pen" && event.type === "pointercancel") stats.penCancel += 1;
     if (active.kind === "scroll") return;
     // 指の線を OS が取り消した（手のひらと判定した・システムの操作に取られた）ときは、その線を残さない。
     // ペンの線は取り消されても、書いたところまでを残す

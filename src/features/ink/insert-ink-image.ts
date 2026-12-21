@@ -112,10 +112,13 @@ export function openInkSpace(editor: any, place: "cursor" | "auto"): string | nu
   const active = document.activeElement;
   if (typeof HTMLElement !== "undefined" && active instanceof HTMLElement) active.blur();
   if (id) {
-    // キーボードが引っ込んで画面が落ち着いてから送る
-    setTimeout(() => {
-      document.querySelector(`[data-id=${JSON.stringify(id)}]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
-    }, 350);
+    // 開いた欄が見えるところまで送る。送りは一瞬で済ませる: iPad は画面が動いている間のタッチを
+    // 「動きを止める操作」に使ってページに渡さないので、なめらかに送ると、その間のペンが空振りする。
+    // すぐに 1 回、キーボードが引っ込んで画面が落ち着いたころにもう 1 回（位置がずれた分を合わせる）
+    const reveal = () =>
+      document.querySelector(`[data-id=${JSON.stringify(id)}]`)?.scrollIntoView({ block: "center", behavior: "auto" });
+    requestAnimationFrame(reveal);
+    setTimeout(reveal, 320);
   }
   return id;
 }
