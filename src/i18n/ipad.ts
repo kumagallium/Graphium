@@ -38,6 +38,8 @@ const RULES: Record<IpadLocale, readonly Rule[]> = {
 /** 規則では直せない文。キーは 3 言語でそろえる（ipad.test.ts が確かめる） */
 export const IPAD_OVERRIDES: Record<IpadLocale, Record<string, string>> = {
   ja: {
+    // App Store は「試作」「ベータ」の表示を受け付けない（審査ガイドライン 2.2）。印そのものは ui/experimental-mark.tsx が出さない
+    "settings.group.experimental.title": "追加の機能",
     // iPad では Google Drive などのフォルダを保存先に選べない
     "welcome.saveLocationHint": "保存先は設定からいつでも変更できます。iCloud Drive のフォルダを選ぶと、ほかの端末の Graphium と同じノートを開けます。",
     // iPad には OS のゴミ箱が無く、その場で消える（src-tauri/src/lib.rs の mobile 用の trash）
@@ -65,6 +67,7 @@ export const IPAD_OVERRIDES: Record<IpadLocale, Record<string, string>> = {
     "library.unreachable.reconnectTimeout": "まだ見えません。「ファイル」アプリで開けることを確かめてから「再読み込み」を押してください。",
   },
   en: {
+    "settings.group.experimental.title": "Extra features",
     "welcome.saveLocationHint": "You can change the save location anytime in Settings. Choose a folder in iCloud Drive to open the same notes in Graphium on your other devices.",
     "trash.permanentDeleteMessage": "This deletes it immediately and cannot be undone.",
     "aiError.localModelCapacity": "The model ran out of room for this request. In LM Studio (or your own server), raise the context length, set Max Concurrent Predictions to 1, and load the model again.",
@@ -87,6 +90,7 @@ export const IPAD_OVERRIDES: Record<IpadLocale, Record<string, string>> = {
     "library.unreachable.reconnectTimeout": "Still not visible. Check that it opens in the Files app, then press \"Reload\".",
   },
   ko: {
+    "settings.group.experimental.title": "추가 기능",
     "welcome.saveLocationHint": "저장 위치는 설정에서 언제든 바꿀 수 있습니다. iCloud Drive의 폴더를 선택하면 다른 기기의 Graphium에서도 같은 노트를 열 수 있습니다.",
     "trash.permanentDeleteMessage": "즉시 삭제되며 되돌릴 수 없습니다.",
     "aiError.localModelCapacity": "모델이 이 요청을 처리할 여유가 부족했습니다. LM Studio(또는 직접 운영하는 서버)에서 컨텍스트 길이를 늘리고 Max Concurrent Predictions를 1로 설정한 뒤 모델을 다시 불러와 주세요.",
