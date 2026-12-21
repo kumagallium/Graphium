@@ -67,7 +67,7 @@ Other routes into knowledge:
 | The Composer (`⌘K`, `Ctrl+K` on Windows/Linux) | The **Add this note to Knowledge** suggestion card |
 
 ::: tip
-Ingestion is always something you trigger — Graphium never turns notes into knowledge behind your back. Skills marked **Auto-apply on Ingest** let you inject your own standing instructions (terminology, style) into every run.
+Ingestion is always something you trigger — Graphium never turns notes into knowledge behind your back. By default only Topics are made, and a skill reaches Topics only if you checked **Knowledge** under **Where to use**. Such skills let you add your own standing instructions (terminology, style) to every run. See [Skills](/ai-chat-and-ask#skills-saved-prompt-templates).
 
 Two built-in skills define the default writing voice (Japanese / English). When an app update ships an improved default, skills you never edited pick it up automatically. If you have edited one, an **Update available** badge appears in the skill list instead, and **Reset to default** replaces your version with the new content. <Badge type="tip" text="Added in v0.30.0 (2026-08-09)" />
 

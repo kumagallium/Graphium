@@ -2527,6 +2527,44 @@ string-match link from a Topic body to another Topic's title (see
 | **Topic Merger** | `src/server/services/wiki-topic-writer.ts` (prompt) / `src/features/wiki/wiki-service.ts` (`mergeTopicBodies`) | `POST /api/wiki/merge-topics`. Merges two or more **new-format** Topic bodies into one in a single call, keeping every existing `[[source:<id>]]` citation verbatim and not inventing content beyond what the input bodies already say. Used by `applyTopicMerges` only when the merge target and every absorbed Topic are new-format; if any side is still old-format (Claim-derived), `applyTopicMerges` instead collects the full set of source ids (via member Claims for old-format sides) and rebuilds through `rebuildTopicFromSources`, migrating the result to new-format |
 | **Group by thing** (mechanical, no AI to find groups) | `src/features/wiki/thing-groups.ts` (`planThingGroups`, `composeThingBody`) / `src/features/wiki/ThingGroupsSection.tsx` / `src/note-app.tsx` (`mergeThingGroups`) | A pure function over the titles of new-format Topics (no Claim members, at least one source; archived excluded). A title in the Japanese form `X の Y` (NFKC; X is everything before the first `の`, at least 3 code points) joins the group keyed by `topicTitleParts(X).base` from `src/lib/topic-title-key.ts` (spacing, case, hyphens and a trailing parenthetical ignored). A group needs two or more `X の Y` pages, or one plus a page that is itself not in the `X の Y` form and has the same key. The kept page is that X page (most sources, ties by input order), or, when none exists, the `X の Y` page with the most sources, which is retitled to the most common spelling of X (`retitle: true`). English titles (`X of Y`) are out of scope. Groups are sorted by absorbed count, then by title. Nothing runs on its own: the Upkeep tab lists them in a folded section (not counted in the sidebar Upkeep badge or in Tidy up for me), and pressing **Group** confirms, then runs one maintenance run (`group_by_thing`) in which each group is one operation through the same `mergeTopicsFromSelection` → `applyTopicMerges` path, but **no AI is called**: the bodies are concatenated mechanically (`composeThingBody`, injected as `composeBodyByTargetId`; no chunking). The kept page's body comes first as it is (or, when retitled, as a `## Y` section), then each absorbed page becomes a `## Y` section (Y cut from the original `X の Y` title, ordered by title, a repeated Y gets `（2）`), with the headings inside each body lowered one level (code fences untouched) and `[[source:…]]` marks unchanged. The retitle goes through `retitleByTargetId`, which also clears `topicType`. A failing group does not stop the rest, and each merge is undoable from the Upkeep history |
 
+#### User skills in the instructions
+
+The instructions each AI step sends have three layers: (1) the **output
+contract** (JSON shape, label kinds, citation syntax, safety), (2) the
+**default rules**, and (3) **field examples and terminology**. A user's skill
+can add to layers 2 and 3. Layer 1 stays in code and always wins.
+
+- A skill is **appended to the end** of the instructions
+  (`buildAppliedSkillSection`, `src/features/skill/skill-purpose.ts`). It never
+  replaces the built-in text. The appended section says the output format
+  does not change, that a skill never licenses content absent from the source,
+  and that a skill written for another field is to be ignored for a source
+  outside it (an instruction to the model, not a guarantee).
+- With no matching skill the section is an empty string, so the instructions
+  are byte for byte the same as before. A test pins this.
+- Which skills reach which step is set by `skillMeta.purposes`
+  (`pickSkillsFor`, `src/features/skill/skill-service.ts`):
+
+| Purpose | Steps that receive the skills |
+|---|---|
+| `chat` | AI chat |
+| `knowledge` | Topic revision and merging, source summaries, Answer rewrites, Claim extraction (from notes, PDF / Word / URL and AI conversations) |
+| `procedure` | Procedure notes from URL / PDF / Word, and the procedure part of a plan made from a chat answer |
+| `summary` | Recording summaries and their regeneration |
+| `handwriting` | Reading paper annotations and transcribing handwritten pages |
+
+- **Judging steps get no skills**: duplicate judgment, source checking, Upkeep
+  checks, Topic routing, translation, and transcript cleanup. Their defaults
+  were set by measurement, and a style skill would move those results.
+- A skill without `purposes` (saved before the field existed) keeps its old
+  reach. Steps opened after the field was added call `pickSkillsFor` with
+  `explicitOnly`, which skips such skills, so a built-in voice skill does not
+  start to affect them silently.
+- The MCP server reads skills through the same function
+  (`src/mcp/skill-loader.ts`) for procedure extraction and Topic writing.
+- The titles of the skills used are kept on a procedure or plan note as
+  `generatedBy.skills`.
+
 **Claims/Insights are an optional extension on top of this pipeline** (2026-09-17
 decision): Topics are the always-on default, built directly from source text as
 described above; Claim extraction (the Ingester) and, transitively, Insight
@@ -7366,6 +7404,8 @@ backend's own origin, and only when the incoming `Origin` is the dev server's ow
 (`vite.config.ts`); any other `Origin` is forwarded unchanged and gets `403`.
 `GET` is not restricted: those routes only read, and CORS keeps the response from
 the page.
+
+User skills add no new trust boundary. A skill is the user's own instruction, it is not in a shared folder, and the `skills` field of a request is accepted only by routes that already sit behind the write-`Origin` check. The server keeps at most 20 skills per request and drops malformed ones (`sanitizeAppliedSkills`). Two places do not leave a guarantee to the order of instructions: a recording summary made with **hide names and contacts** on gets no skills at all (hiding a person's name relies on the model following the masking instruction, and a later user instruction such as "always list the participants" could win; `routes/meeting.ts`), and a shared copy never carries `generatedBy.skills` (skills are local documents and a title can name a lab or a project; `stripAppliedSkillTitles` in `features/sharing/share-note.ts`).
 
 The server never lets a page run script *as* an allowed origin. `image-proxy` relays outside images and
 `/api/storage/media/:id` returns imported files as stored, so an SVG or HTML

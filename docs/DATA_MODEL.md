@@ -150,6 +150,7 @@ type GraphiumDocument = {
     sessionId: string;
     model?: string;
     tokenUsage?: { input_tokens; output_tokens; total_tokens };
+    skills?: string[];            // titles of the skills passed to the generation; absent when none was used
     user?: { username: string; email?: string };
   };
   source?: "human" | "ai" | "skill";   // default: "human"
@@ -1741,7 +1742,7 @@ type ScopeChat = {
       resultOmitted?: boolean;
     }[];
   }[];
-  generatedBy?: { agent; sessionId; model?; tokenUsage? };
+  generatedBy?: { agent; sessionId; model?; tokenUsage?; skills? };
   // Present only on chats created by forking another chat: the parent
   // chat's id and the index of the last message carried over (inclusive).
   forkedFrom?: { chatId: string; messageIndex: number };
@@ -4389,14 +4390,41 @@ A "Skill" is a prompt template, also stored as a `GraphiumDocument` with
 ```ts
 type SkillMeta = {
   description: string;            // one-line summary
-  availableForIngest: boolean;    // auto-apply during ingest
+  availableForIngest: boolean;    // legacy switch: read only when `purposes` is absent
+  purposes?: SkillPurpose[];      // where the skill applies (see below)
   createdAt: string;
   systemSkillId?: string;         // identifier for built-in skills (cannot be deleted)
   language?: "ja" | "en" | "ko";  // restrict to a generation language
   systemSkillVersion?: number;    // last synced built-in default version
   defaultPromptHash?: string;     // normalized hash of that default prompt (edit detection)
 };
+
+type SkillPurpose = "chat" | "knowledge" | "procedure" | "summary" | "handwriting";
 ```
+
+`purposes` says which AI processes the skill's text is appended to
+(`src/features/skill/skill-purpose.ts`): AI chat, knowledge generation,
+procedure extraction, recording summaries, handwriting reading.
+
+- When `purposes` is present it is authoritative. An empty array means the
+  skill applies nowhere. Unknown values are dropped on read.
+- When it is absent (a skill saved before the field existed, including the
+  two built-in voice skills), `availableForIngest` decides: `true` means chat
+  and knowledge, `false` means nowhere. Processes that began taking skills
+  after the field was added (topic generation, claims from sources) skip such
+  a skill until it is saved again with `purposes`.
+- When Graphium writes `purposes`, it also writes `availableForIngest` as
+  "`purposes` contains `chat` or `knowledge`", so a build that predates the
+  field does not apply a procedure-only skill to chat.
+- The Knowledge Schema has no `purposes`; it is always passed as a separate
+  instruction.
+- Adding the field needs no migration. The field is optional, and it is
+  listed in `KNOWN_SKILL_META_KEYS`.
+
+`GraphiumDocument.generatedBy.skills` holds the titles of the skills that were
+passed when a procedure note or plan note was generated. It is absent when no
+skill was used. A shared copy drops the field
+(`stripAppliedSkillTitles`): skills are local documents and are not shared.
 
 Skills inherit storage / index treatment from notes; the `source` field
 discriminates them downstream.
