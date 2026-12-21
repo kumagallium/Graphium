@@ -574,6 +574,7 @@ import {
   appendBlockToDoc,
   OFFER_EXPIRE_DAYS,
 } from "./features/material-offer";
+import { useInstrumentRuns, InstrumentRunSection, type SeriesLabels, type RunGroup } from "./features/instrument-runs";
 import { ChartOfferSection } from "./features/chart-offer/ChartOfferSection";
 import { useChartOffers } from "./features/chart-offer/use-chart-offers";
 import { CHART_OFFER_EXPIRE_DAYS } from "./features/chart-offer/offer-file";
@@ -17666,6 +17667,95 @@ export function NoteApp() {
   // ── 外の AI から届いたチャートの案の受け取り待ち（MCP の chart_offer_submit → appdata → 利用者の反映 → ノート） ──
   // 反映はチャットのチャートの案と同じ道（edit-proposal）。ノートの索引が読み込まれてから見張る
   const chartOffers = useChartOffers({ enabled: !!fm.rawNoteIndex });
+  // ── 装置・ロボットから届いた実行の受け取り待ち（POST /api/instrument/runs → sidecar → 利用者の取り込み → シリーズのノート） ──
+  // 設計: docs/internal/instrument-write-design-2026-12.md。自動では振り分けない。来歴の書き手は装置（instrument_run_adopt）。
+  // 素材とノートの索引が読み込まれてから見張る（読み込み前に書くと、まとめ先のノートを見落として二重に作る）
+  const [instrumentNotices, setInstrumentNotices] = useState<Record<string, string>>({});
+  const instrumentRuns = useInstrumentRuns({
+    enabled: !!fm.mediaIndex && !!fm.rawNoteIndex,
+    deps: {
+      noteExists: (noteId) => !!fm.rawNoteIndex?.notes.some((n) => n.noteId === noteId && !n.deletedAt),
+      isNoteOpen: (noteId) => fm.activeFileId === noteId,
+      uploadResult: async (fileName, text) => {
+        const { fileId, entry } = await fm.handleUploadAsset(new File([text], fileName, { type: "text/csv" }));
+        return { fileId, fileName: entry.name, url: entry.url };
+      },
+      createNote: (doc, prov) =>
+        fm.handleCreateNoteFromImport(doc, {
+          sources: prov.sources,
+          activity: { type: "instrument_run_adopt", agentLabel: prov.agentLabel },
+        }),
+      loadNote: async (noteId) => {
+        const doc = await fm.loadDoc(noteId);
+        if (!doc) throw new Error(`note not found: ${noteId}`);
+        return doc;
+      },
+      saveNote: async (noteId, doc, prevPage, prov) => {
+        const recorded = await recordRevision(doc, prevPage, "instrument_run_adopt", {
+          agentLabel: prov.agentLabel,
+          sources: prov.sources,
+          force: true,
+        });
+        await fm.handleSaveImportedDoc(noteId, recorded);
+      },
+      labels: {
+        run: tStatic("instrument.note.run"),
+        status: tStatic("instrument.note.status"),
+        startedAt: tStatic("instrument.note.startedAt"),
+        endedAt: tStatic("instrument.note.endedAt"),
+        note: tStatic("instrument.note.note"),
+        intro: tStatic("instrument.note.intro"),
+        statuses: {
+          queued: tStatic("instrument.status.queued"),
+          running: tStatic("instrument.status.running"),
+          succeeded: tStatic("instrument.status.succeeded"),
+          failed: tStatic("instrument.status.failed"),
+          aborted: tStatic("instrument.status.aborted"),
+          unknown: tStatic("instrument.status.unknown"),
+        },
+        untitledRun: tStatic("instrument.untitledRun"),
+        tooManyRows: tStatic("instrument.note.tooManyRows"),
+      } satisfies SeriesLabels,
+    },
+  });
+  const handleAdoptInstrumentGroup = useCallback(
+    async (group: RunGroup) => {
+      const setNotice = (text: string | null) =>
+        setInstrumentNotices((prev) => {
+          const next = { ...prev };
+          if (text) next[group.key] = text;
+          else delete next[group.key];
+          return next;
+        });
+      try {
+        const result = await instrumentRuns.adopt(group);
+        if (result.status === "noteOpen") {
+          const title = fm.rawNoteIndex?.notes.find((n) => n.noteId === result.noteId)?.title || group.series;
+          setNotice(tStatic("instrument.noteOpen", { title }));
+          return;
+        }
+        setNotice(null);
+        setIngestToast((prev) => ({
+          items: [
+            ...(prev?.items ?? []).filter((i) => i.id !== "instrument-runs"),
+            {
+              id: "instrument-runs",
+              status: "success",
+              noteTitle: group.series,
+              result:
+                result.status === "adopted"
+                  ? tStatic("instrument.doneToast", { count: String(result.count) })
+                  : tStatic("instrument.alreadyAdopted"),
+            },
+          ],
+        }));
+      } catch (e) {
+        console.error("[instrument] 取り込みに失敗:", e);
+        setNotice(tStatic("instrument.adoptFailed", { error: e instanceof Error ? e.message : String(e) }));
+      }
+    },
+    [instrumentRuns, fm.rawNoteIndex],
+  );
   // ── 外の AI から届いた素材の受け取り待ち（MCP の offer_material → appdata → 利用者の承認 → 素材） ──
   // 設計: docs/internal/design_chatgpt_attachment_offer.md。素材とノートの索引が読み込まれてから見張る
   const materialOffers = useMaterialOffers({
@@ -20012,7 +20102,10 @@ export function NoteApp() {
     // 受信箱は Tauri 専用（web では FS を覗けず何も表示できない）— web では
     // onShowMobile を渡さない＝サイドバーの「モバイル」見出し自体が出ない。
     mobileCount: inboxPendingCount,
-    intakePendingCount: materialOffers.offers.length + chartOffers.offers.length,
+    intakePendingCount:
+      materialOffers.offers.length +
+      chartOffers.offers.length +
+      instrumentRuns.groups.reduce((n, g) => n + g.runs.length, 0),
     onShowMobile: isTauri()
       ? () => { closeAllViews(); setShowMobile(true); setSidebarOpen(false); router.navigate({ view: "mobile" }); }
       : undefined,
@@ -22293,8 +22386,15 @@ export function NoteApp() {
         onClose={handleIntakeClose}
         onFilesSelected={(files, _source, extra) => void intake.run(files, extra)}
         offers={
-          materialOffers.offers.length > 0 || chartOffers.offers.length > 0 ? (
+          materialOffers.offers.length > 0 || chartOffers.offers.length > 0 || instrumentRuns.groups.length > 0 ? (
             <>
+              <InstrumentRunSection
+                groups={instrumentRuns.groups}
+                busy={instrumentRuns.busy}
+                onAdopt={(group) => void handleAdoptInstrumentGroup(group)}
+                onDismiss={(group) => void instrumentRuns.dismiss(group)}
+                notices={instrumentNotices}
+              />
               {materialOffers.offers.length > 0 && (
                 <MaterialOfferSection
                   offers={materialOffers.offers}

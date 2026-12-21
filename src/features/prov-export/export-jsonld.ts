@@ -263,7 +263,8 @@ export function convertDocumentProvenance(bundle: DocumentProvenanceBundle, idSc
 
     if (w3cType === "Agent") {
       const w3cNode: W3CProvNode = {
-        "@type": "Agent",
+        // 装置・ロボットの書き手は prov:SoftwareAgent（人の書き出しで prov:Person を足すのと同じ作法）
+        "@type": node["graphium:agentType"] === "instrument" ? (["Agent", "prov:SoftwareAgent"] as any) : "Agent",
         "@id": scoped(node["@id"]),
         label: toW3CLabel(node["rdfs:label"]),
       };

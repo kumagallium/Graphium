@@ -23,6 +23,7 @@ import { ChevronLeft,
   Download,
   Smartphone,
   Scissors,
+  Cpu,
   Share2,
 } from "lucide-react";
 import { Modal, ModalHeader, ModalBody, ModalFooter } from "@ui/modal";
@@ -174,6 +175,7 @@ import {
 import { getMobileAppUrl } from "../mobile-capture/inbox/app-url";
 import { MobileConnectQrCard } from "../mobile-capture/inbox/MobileConnectQrCard";
 import { WebClipSettings } from "../web-clip/WebClipSettings";
+import { InstrumentSettings } from "../instrument-runs/InstrumentSettings";
 
 /**
  * 設定モーダルの寸法。タブに依らず固定（中身で決めるとタブごとに動く）。
@@ -2814,9 +2816,11 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                 <MobileConnectQrCard url={mobileAppUrl} />
               </SettingSection>
 
-              {/* Web クリップ — ブラウザ拡張機能に貼るペアリングコード（sidecar の /api/clip）。
-                  iPad 版には拡張機能から届く口が無いので出さない */}
+              {/* Web クリップと装置からの受け取りは、どちらも外から sidecar に送ってもらう。
+                  iPad 版には外から届く口が無いので出さない */}
               {!__GRAPHIUM_IN_PROCESS_CORE__ && (
+              <>
+              {/* Web クリップ — ブラウザ拡張機能に貼るペアリングコード（sidecar の /api/clip） */}
               <SettingSection
                 icon={Scissors}
                 title={t("webClip.settings.title")}
@@ -2825,6 +2829,17 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
               >
                 <WebClipSettings />
               </SettingSection>
+
+              {/* 装置・ロボットから受け取る — 装置ごとの合言葉と送る先の URL（sidecar の /api/instrument） */}
+              <SettingSection
+                icon={Cpu}
+                title={t("instrument.settings.title")}
+                summary={t("instrument.settings.summary")}
+                details={<p>{t("instrument.settings.help")}</p>}
+              >
+                <InstrumentSettings />
+              </SettingSection>
+              </>
               )}
             </SettingsGroup>
 
