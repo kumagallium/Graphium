@@ -896,11 +896,31 @@ body[data-prov-labels-off="true"] [data-inline-label] {
 .bn-editor [data-calc-table][data-calc-table][data-calc-table] :is(td, th) {
   min-width: 0 !important;
 }
-.bn-editor table:not([data-calc-table]) tr:first-child td {
-  font-weight: 600 !important;
-  background-color: #f0f5ef !important;
-  color: #2d4a32 !important;
+/* 表は論文で一般的な形にする: 上と下は太い線、見出し（1 行目）の下は細い線、ほかの線は無い。
+   画面ではセルの境目が分からないと列幅の調整やセルの選択がしにくいので、薄い格子を重ねる。
+   薄い格子は画面だけのもので、印刷・PDF では消す（下の --table-grid の上書き）。Word も同じ形
+   （features/docx-export/blocks-to-docx.ts の renderTable）。
+   太い線は <table> に引く（行に引くと、畳んだ表で最後の行が隠れたときに下の線が消える）。
+   濃さ 9% は Storybook（Features/TableMeta）で 14%・9%・5% を並べて決めた */
+:root {
+  --table-rule: var(--ink);
+  --table-grid: color-mix(in oklab, var(--ink) 9%, transparent);
 }
+.bn-editor table:not([data-calc-table]) {
+  border-top: 2px solid var(--table-rule);
+  border-bottom: 2px solid var(--table-rule);
+}
+.bn-editor table:not([data-calc-table]) :is(td, th) {
+  border: 1px solid var(--table-grid);
+}
+/* 印刷でページをまたぐ所で分けた後ろの表（splitTableAtRows の data-table-continued）は、
+   1 行目が見出しではないので除く */
+.bn-editor table:not([data-calc-table]):not([data-table-continued]) tr:first-child :is(td, th) {
+  font-weight: 600 !important;
+  border-bottom: 1px solid var(--table-rule);
+}
+/* 印刷・PDF と、改ページを数える「測る木」では薄い格子を出さない（下の
+   「#graphium-print-root, .graphium-print-measure」で --table-grid を透明にする） */
 
 /* ── 本文カラムより広いテーブルを右の余白へ張り出させる ──
    背景は features/table-meta/wide-table-bleed.ts のコメント参照。
@@ -1238,6 +1258,10 @@ body.gph-col-resizing * {
      測る fitContentToPage（改ページ回避の判定）と実際の印刷結果を揃えるため。 */
   --graphium-image-max-h: 150mm;
   --graphium-image-max-h-sized: 150mm;
+  /* 表の薄い格子は画面だけのもの。線の幅は残して色だけ消す（行の高さが画面と変わると、
+     改ページの目安がずれる）。太い線と見出しの下の線は、紙の文字と同じ色にする */
+  --table-grid: transparent;
+  --table-rule: #1a1a1a;
 }
 
 /* A4 のノート（用紙の幅で書くノート）の印刷は本文 170mm（A4 の紙で左右 20mm。
