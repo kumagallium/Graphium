@@ -5,6 +5,7 @@
 // ナレッジに残す・編集&再実行・回答の再生成・分岐は文書に依存しないので配線する。
 // 挿入・置換・派生・「ナレッジにする」（候補ピッカー）は文書に紐づく／未対応のため渡さない。
 
+import { useDockAvoid } from "../note-tools/NoteToolsDock";
 import { useCallback, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { NavBackButton } from "../../components/NavBackButton";
@@ -97,6 +98,7 @@ export function StandaloneChatView({
   folderScope?: FolderScopeControl;
 }) {
   const t = useT();
+  const dockAvoidRef = useDockAvoid();
   // パネルの「チャットで続ける」を、下の入力欄（StandaloneChatComposer）に入れる受け口（入れるだけで送らない）
   const composeRef = useRef<((text: string) => void) | null>(null);
   const handleComposeFromPanel = useCallback((text: string) => {
@@ -234,7 +236,8 @@ export function StandaloneChatView({
 
       {/* 入力エリア — 一覧の先頭に置いた入力欄（StandaloneChatComposer）と同じ部品 */}
       <div className="border-t border-border p-3">
-        <div className="mx-auto w-full max-w-[46rem]">
+        {/* 右下の丸（メモ・素材に入れる入口）が送信ボタンに重なる幅のときは、丸がこの上へよける */}
+        <div ref={dockAvoidRef} className="mx-auto w-full max-w-[46rem]">
           <StandaloneChatComposer
             onSend={onSend}
             loading={loading}

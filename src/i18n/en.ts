@@ -6123,6 +6123,17 @@ export const en: Record<string, string> = {
   "noteTools.more": "Insert a block",
   "noteTools.photo": "Add a photo",
   "noteTools.photoFailed": "Couldn't add the photo. Please try again",
+  // The entry for adding memos and materials from any screen (the round button at the bottom right)
+  "captureDock.open": "Add a memo or material",
+  "captureDock.close": "Close",
+  "captureDock.memo": "Write a memo",
+  "captureDock.photo": "Add a photo or video to materials",
+  "captureDock.record": "Record audio to materials",
+  "captureDock.url": "Add a URL to materials",
+  "captureDock.file": "Import files",
+  "captureDock.saving": "Adding to materials…",
+  "captureDock.saved": "Added to materials",
+  "captureDock.failed": "Couldn't add to materials",
 
   // ── Python block ──
   "slash.python": "Python",

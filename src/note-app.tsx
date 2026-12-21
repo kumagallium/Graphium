@@ -771,7 +771,11 @@ import { openInkSpace } from "./features/ink/insert-ink-image";
 import { NoteToolsDock, isTouchDevice, openMenuNearDock, type NoteTool } from "./features/note-tools/NoteToolsDock";
 import { installTouchHoverGuard } from "./features/note-tools/touch-hover-guard";
 import { SuggestionMenu } from "@blocknote/core/extensions";
-import { insertPhotoBlock, pickImage } from "./features/note-tools/insert-photo";
+import { insertPhotoBlock, pickImage, pickPhotosAndVideos } from "./features/note-tools/insert-photo";
+import { CaptureDock, memoNoteTool, onNewMemoRequest } from "./features/note-tools/CaptureDock";
+import { AudioRecorderSheet } from "./features/mobile-capture/AudioRecorderSheet";
+import { isAudioRecordingSupported } from "./features/mobile-capture/audio-recorder";
+import { UrlBookmarkModal } from "./features/asset-browser/UrlBookmarkModal";
 import { setImageTranscribeOpener, type ImageTranscribeSource } from "./features/paper-notes/image-transcribe";
 import { provDocToFlowGraph, type FlowGraphData } from "./features/network-graph/activity-graph-adapter";
 import { PaperNotesButton } from "./features/paper-notes/PaperNotesButton";
@@ -8467,7 +8471,8 @@ function NoteEditorInner({
   const canVoiceWrite = canUseVoiceWriting({ tauri: isTauri(), isWikiDoc: !!isWikiDoc, isSkillDoc: !!isSkillDoc, archived: !!archived || newerVersion || unknownBlocksLocked, trashed: !!trashed });
   const noteTools = useMemo<NoteTool[]>(() => {
     if (!canWriteNote) return [];
-    const tools: NoteTool[] = [];
+    // メモ（見ているノート・行に付く。⌘⇧M と同じ窓）。行き先がノートではないので、区切って左端に置く
+    const tools: NoteTool[] = [memoNoteTool(t)];
     if (inkUpload) {
       tools.push({
         id: "ink",
@@ -11516,6 +11521,52 @@ export function NoteApp() {
     setShowQuickMemoDialog(true);
   };
   const openQuickMemo = useCallback(() => openQuickMemoRef.current(), []);
+  // ノートの書く道具（触る端末の右下）のメモから開く
+  useEffect(() => onNewMemoRequest(() => openQuickMemoRef.current()), []);
+
+  // ── どの画面からでもメモ・素材に入れる入口（右下の丸。features/note-tools/CaptureDock） ──
+  const [captureRecorderOpen, setCaptureRecorderOpen] = useState(false);
+  const [captureUrlOpen, setCaptureUrlOpen] = useState(false);
+  // 触る端末: ノート以外の画面でも、1 回目のタップが「乗っただけ」にならないようにする
+  useEffect(() => {
+    if (!isTouchDevice()) return;
+    return installTouchHoverGuard();
+  }, []);
+  /** 選んだ・録ったファイルを素材に入れる。進み具合と結果は右下のピルで知らせる */
+  const captureFilesToMedia = useCallback(
+    async (files: File[]) => {
+      for (const file of files) {
+        const id = `capture-dock:${Date.now()}:${Math.random().toString(36).slice(2, 7)}`;
+        const setItem = (status: "saving" | "success" | "error", result: string) =>
+          setIngestToast((prev) => {
+            const items = (prev?.items ?? []).filter((i) => i.id !== id);
+            return { items: [...items, { id, status, noteTitle: file.name, result, excludeFromCount: true }] };
+          });
+        setItem("saving", tStatic("captureDock.saving"));
+        let ok = true;
+        try {
+          await fm.handleUploadMedia(file);
+          setItem("success", tStatic("captureDock.saved"));
+        } catch (e) {
+          ok = false;
+          console.error("素材に入れられませんでした:", e);
+          setItem("error", tStatic("captureDock.failed"));
+        }
+        window.setTimeout(() => {
+          setIngestToast((prev) => (prev ? { items: prev.items.filter((i) => i.id !== id) } : prev));
+        }, ok ? 2500 : 5000);
+      }
+    },
+    [fm.handleUploadMedia, setIngestToast],
+  );
+  const capturePhoto = useCallback(() => {
+    void pickPhotosAndVideos().then((files) => {
+      if (files.length > 0) void captureFilesToMedia(files);
+    });
+  }, [captureFilesToMedia]);
+  const openCaptureRecorder = useCallback(() => setCaptureRecorderOpen(true), []);
+  const openCaptureUrl = useCallback(() => setCaptureUrlOpen(true), []);
+  const canCaptureRecord = useMemo(() => isAudioRecordingSupported(), []);
 
   // 添付ノートのチップ表示用。永続化される attachedNoteIds は id のみなので、
   // 表示に要るタイトル/isWiki は noteIndex から都度引く（別ファイルに二重管理しない）。
@@ -22261,6 +22312,44 @@ export function NoteApp() {
             void handleSharedCreateNoteFromTemplate(entry.id).catch(() => {});
           }}
           onClose={() => setNewNoteTemplatePickerOpen(false)}
+        />
+      )}
+      {/* どの画面からでもメモ・素材に入れる入口。スマホの取り込み画面（下の帯に同じ入口がある）では出さない */}
+      <CaptureDock
+        hidden={!authenticated || (!isDesktop && !fm.activeFileId)}
+        onMemo={openQuickMemo}
+        onPhoto={capturePhoto}
+        onRecord={canCaptureRecord ? openCaptureRecorder : undefined}
+        onUrl={openCaptureUrl}
+        onFile={intake.openIntake}
+      />
+      {captureRecorderOpen && (
+        <AudioRecorderSheet
+          onCapture={(file) => {
+            setCaptureRecorderOpen(false);
+            void captureFilesToMedia([file]);
+          }}
+          onClose={() => setCaptureRecorderOpen(false)}
+        />
+      )}
+      {captureUrlOpen && (
+        <UrlBookmarkModal
+          onRegister={(entry) => {
+            fm.handleAddUrlBookmark(entry);
+            setCaptureUrlOpen(false);
+            // 窓が閉じるので、入ったことを右下のピルで知らせる
+            const id = `capture-dock-url:${Date.now()}`;
+            setIngestToast((prev) => ({
+              items: [
+                ...(prev?.items ?? []),
+                { id, status: "success" as const, noteTitle: entry.name, result: tStatic("captureDock.saved"), excludeFromCount: true },
+              ],
+            }));
+            window.setTimeout(() => {
+              setIngestToast((prev) => (prev ? { items: prev.items.filter((i) => i.id !== id) } : prev));
+            }, 2500);
+          }}
+          onClose={() => setCaptureUrlOpen(false)}
         />
       )}
       {showQuickMemoDialog && (

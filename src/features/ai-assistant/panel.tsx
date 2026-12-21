@@ -1,6 +1,7 @@
 // AI アシスタント サイドパネル
 // 右パネルの Chat タブに表示される継続対話 UI
 
+import { useDockAvoid } from "../note-tools/NoteToolsDock";
 import { hiddenKnowledgeKinds } from "../settings/store";
 import { Children, Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Bot, BookPlus, BookMarked, Send, Square, Trash2, FileDown, FilePlus, List, Replace, AlertCircle, X, AtSign, Info, Lightbulb, Sparkles, Loader2, Check, Pencil, RotateCcw, GitFork, FileText, ClipboardList, Link as LinkIcon } from "lucide-react";
@@ -227,6 +228,7 @@ export function AiAssistantPanel({
   );
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const dockAvoidRef = useDockAvoid();
   // IME 確定 Enter 判定（WebKit のイベント順対応。lib/ime-enter.ts 参照）
   const { compositionHandlers, isImeKey } = useImeEnterGuard();
 
@@ -737,7 +739,8 @@ export function AiAssistantPanel({
           </div>
 
           {/* 入力エリア。ファイルを持ってきたら全体が画像の受け皿になる */}
-          <div className="relative border-t border-border p-3" {...imageInput.dropHandlers}>
+          {/* 右下の丸（メモ・素材に入れる入口）が送信ボタンや範囲の切り替えに重ならないよう、入力欄ごとよけてもらう */}
+          <div ref={dockAvoidRef} className="relative border-t border-border p-3" {...imageInput.dropHandlers}>
             <ChatImageDropOverlay visible={imageInput.dragging} />
             {/* 添付ノートバッジ */}
             {attachedNotes.length > 0 && (

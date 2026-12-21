@@ -1,4 +1,9 @@
-// ノートの右下に置く道具のまとまり（触る端末だけ）
+// 右下に置く道具のまとまり
+//
+// 2 つの出し方がある（scope）。
+// - "note": ノートを開いているときの、書くための道具（触る端末だけ）
+// - "app": どの画面からでもメモ・素材に入れる入口（PC でも出す。CaptureDock が使う）
+//   ノートの道具が出ている間は、同じ場所を譲って出さない
 //
 // iPad は行を選ぶとキーボードが出て画面ごと上へずれ、ノートの上のボタンが見えなくなる。
 // 書くための道具（手書き・紙の写真・声で書く・「/」の一覧）を、いつも同じ右下に置く。
@@ -6,7 +11,7 @@
 // - キーボードが出ている間は、キーボードのすぐ上へ動き、道具を並べた姿で出す
 //   （「入れたい行を選ぶ → 道具を押す」を続けられるように）
 
-import { useEffect, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Plus, X } from "lucide-react";
 import { useT } from "../../i18n";
@@ -17,12 +22,79 @@ export type NoteTool = {
   /** 読み上げ・長押し用の名前 */
   label: string;
   onClick: () => void;
+  /** この道具のあとに区切りを入れる（行き先の違う道具を分ける） */
+  dividerAfter?: boolean;
 };
+
+// ── ノートの道具が出ているか（"app" のまとまりが場所を譲るために見る） ──
+let noteDockCount = 0;
+const noteDockListeners = new Set<() => void>();
+function changeNoteDockCount(delta: number): void {
+  noteDockCount += delta;
+  for (const listener of noteDockListeners) listener();
+}
+function subscribeNoteDock(listener: () => void): () => void {
+  noteDockListeners.add(listener);
+  return () => noteDockListeners.delete(listener);
+}
+// まとまりが 1 つでも出ている間、body に印を付ける。"app" と "note" が入れ替わるとき、
+// 先に消える側が印を外してしまわないよう、数で持つ
+let dockShownCount = 0;
+function markDockShown(delta: number): void {
+  dockShownCount = Math.max(0, dockShownCount + delta);
+  if (dockShownCount > 0) document.body.setAttribute("data-note-tools-dock", "");
+  else document.body.removeAttribute("data-note-tools-dock");
+}
+
+/** ノートの道具（scope "note"）が画面に出ているか */
+export function useNoteDockShown(): boolean {
+  return useSyncExternalStore(subscribeNoteDock, () => noteDockCount > 0, () => false);
+}
+
+// ── 右下にある既存の部品（チャットの入力欄・送信ボタン）をよける ──
+// よけてほしい部品が useDockAvoid の ref を付けると、重なる間だけ、まとまりがその上へ動く
+const avoidElements = new Set<HTMLElement>();
+const avoidListeners = new Set<() => void>();
+function notifyAvoid(): void {
+  for (const listener of avoidListeners) listener();
+}
+/** 右下の道具に重ねたくない部品に付ける ref（例: チャットの入力欄の行） */
+export function useDockAvoid(): (element: HTMLElement | null) => void {
+  const current = useRef<HTMLElement | null>(null);
+  return useCallback((element: HTMLElement | null) => {
+    if (current.current) avoidElements.delete(current.current);
+    current.current = element;
+    if (element) avoidElements.add(element);
+    notifyAvoid();
+  }, []);
+}
+
+type Box = { left: number; top: number; right: number; bottom: number };
+/**
+ * 右下の角（corner）に置いた丸が、よける部品に重なるなら、その部品の上へ上げた角を返す。
+ * 見るのは丸 1 つぶんの範囲（開いた姿は左へ伸びるが、押す相手は右端の送信ボタンなので足りる）
+ */
+export function liftAboveAvoided(
+  corner: { left: number; top: number },
+  boxes: Box[],
+  margin = MARGIN,
+): { left: number; top: number } {
+  let top = corner.top;
+  for (const box of boxes) {
+    if (box.right <= box.left || box.bottom <= box.top) continue;
+    const overlapsX = box.left < corner.left && box.right > corner.left - DOCK_HEIGHT;
+    const overlapsY = box.top < top && box.bottom > top - DOCK_HEIGHT;
+    if (overlapsX && overlapsY) top = Math.round(box.top - margin);
+  }
+  return { left: corner.left, top };
+}
 
 /** これより縮んだらキーボードが出たとみなす（px。base/touch-viewport-follow と同じ） */
 export const KEYBOARD_MIN_HEIGHT = 150;
 const BUTTON = 44;
 const MARGIN = 12;
+/** まとまりの高さ（ボタン 44 + 内側の余白 4×2 + 枠）。その上に出す一覧までのすき間は MENU_GAP */
+const DOCK_HEIGHT = 54;
 
 /** いちばん大きかった見える高さから、どれだけ縮んだかでキーボードが出ているかを決める */
 export function isKeyboardUp(fullHeight: number, visibleHeight: number): boolean {
@@ -43,9 +115,8 @@ export function dockCorner(
   };
 }
 
-/** まとまりの高さ（ボタン 44 + 内側の余白 4×2 + 枠）と、その上に出す一覧までのすき間 */
-const DOCK_HEIGHT = 54;
 const MENU_GAP = 8;
+const AVOID_RECHECK_MS = 400;
 
 /**
  * まとまりのすぐ上に出す一覧（「/」と同じ一覧）の置き場。右下の角の位置と、使える高さ。
@@ -95,10 +166,13 @@ type ViewProps = {
   keyboardUp: boolean;
   onToggle: () => void;
   onPick: (tool: NoteTool) => void;
+  /** 丸の読み上げ（既定は「道具を開く／閉じる」） */
+  openLabel?: string;
+  closeLabel?: string;
 };
 
 /** 見た目だけ（置き場所は外で決める）。Storybook とテストはこれを使う */
-export function NoteToolsDockView({ tools, open, keyboardUp, onToggle, onPick }: ViewProps) {
+export function NoteToolsDockView({ tools, open, keyboardUp, onToggle, onPick, openLabel, closeLabel }: ViewProps) {
   const t = useT();
   const expanded = open || keyboardUp;
   const round = "flex shrink-0 items-center justify-center rounded-full";
@@ -110,8 +184,8 @@ export function NoteToolsDockView({ tools, open, keyboardUp, onToggle, onPick }:
     >
       {expanded &&
         tools.map((tool) => (
+          <Fragment key={tool.id}>
           <button
-            key={tool.id}
             type="button"
             aria-label={tool.label}
             title={tool.label}
@@ -124,12 +198,15 @@ export function NoteToolsDockView({ tools, open, keyboardUp, onToggle, onPick }:
           >
             {tool.icon}
           </button>
+          {tool.dividerAfter && <span aria-hidden className="mx-0.5 h-5 w-px shrink-0 bg-border" />}
+          </Fragment>
         ))}
       {/* キーボードが出ている間は開いたままにする（閉じるボタンは出さない） */}
       {!keyboardUp && (
         <button
           type="button"
-          aria-label={expanded ? t("noteTools.close") : t("noteTools.open")}
+          aria-label={expanded ? (closeLabel ?? t("noteTools.close")) : (openLabel ?? t("noteTools.open"))}
+          title={expanded ? (closeLabel ?? t("noteTools.close")) : (openLabel ?? t("noteTools.open"))}
           aria-expanded={expanded}
           onMouseDown={(event) => event.preventDefault()}
           onClick={onToggle}
@@ -146,15 +223,29 @@ export function NoteToolsDockView({ tools, open, keyboardUp, onToggle, onPick }:
 
 type DockProps = {
   tools: NoteTool[];
-  /** 触る端末でなくても出す（Storybook・確認用） */
+  /** 触る端末でなくても出す（"app" の入口・Storybook・確認用） */
   force?: boolean;
+  /** "note"＝ノートの書く道具（既定）／"app"＝どの画面からでも入れる入口 */
+  scope?: "note" | "app";
+  openLabel?: string;
+  closeLabel?: string;
 };
 
-export function NoteToolsDock({ tools, force = false }: DockProps) {
+export function NoteToolsDock({ tools, force = false, scope = "note", openLabel, closeLabel }: DockProps) {
   const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
   const [corner, setCorner] = useState<{ left: number; top: number } | null>(null);
   const [keyboardUp, setKeyboardUp] = useState(false);
   const enabled = tools.length > 0 && (force || isTouchDevice());
+
+  // 右下に出るトーストを、このまとまりの上へずらす印（app.css が読む）
+  // 入れる入口は、キーボードが出ている間は出さないので、その間は印も外す
+  const shown = enabled && !(scope === "app" && keyboardUp);
+  useEffect(() => {
+    if (!shown) return;
+    markDockShown(1);
+    return () => markDockShown(-1);
+  }, [shown]);
 
   // 見えている範囲の右下に置く（キーボード・画面のずれ・回転に追従する）
   useEffect(() => {
@@ -166,16 +257,27 @@ export function NoteToolsDock({ tools, force = false }: DockProps) {
     }
     // いちばん大きかった見える高さ（キーボードが無いときの高さ）と比べる
     let full = Math.max(window.innerHeight, viewport.height);
+    // 画面のキーボードがあるのは触る端末だけ。PC はウィンドウを縮めても高さが減るので、
+    // 高さの差でキーボードと決めない（決めると、縮めたとたんに入口が消える）
+    const hasScreenKeyboard = isTouchDevice();
     const update = () => {
       full = Math.max(full, viewport.height);
-      setKeyboardUp(isKeyboardUp(full, viewport.height));
-      setCorner(dockCorner(viewport));
+      setKeyboardUp(hasScreenKeyboard && isKeyboardUp(full, viewport.height));
+      // チャットの入力欄など、よける部品に重なるなら、その上へ上げる
+      const base = dockCorner(viewport);
+      const lifted = liftAboveAvoided(
+        base,
+        [...avoidElements].map((element) => element.getBoundingClientRect()),
+      );
+      setCorner((prev) => (prev && prev.left === lifted.left && prev.top === lifted.top ? prev : lifted));
       // まとまりのすぐ上に出す一覧の置き場（app.css が読む）
+      // まとまりが上へよけているときは、一覧も同じだけ上げる
       const spot = menuSpot(viewport);
+      const rise = base.top - lifted.top;
       const style = document.body.style;
       style.setProperty("--note-tools-menu-left", `${spot.left}px`);
-      style.setProperty("--note-tools-menu-top", `${spot.top}px`);
-      style.setProperty("--note-tools-menu-max-height", `${spot.maxHeight}px`);
+      style.setProperty("--note-tools-menu-top", `${spot.top - rise}px`);
+      style.setProperty("--note-tools-menu-max-height", `${Math.max(120, spot.maxHeight - rise)}px`);
     };
     // 回転したら、基準の高さを取り直す
     const onRotate = () => {
@@ -183,24 +285,76 @@ export function NoteToolsDock({ tools, force = false }: DockProps) {
       update();
     };
     update();
-    // 右下に出るトーストを、このまとまりの上へずらす印（app.css が読む）
-    document.body.setAttribute("data-note-tools-dock", "");
+    // よける部品が現れた・消えた・大きさが変わったら置き直す
+    const resizeObserver = typeof ResizeObserver === "function" ? new ResizeObserver(update) : null;
+    // よける部品は、大きさが変わらずに場所だけ動くことがある（右のパネルが滑り込む・幅を引っ張る）。
+    // 部品がある間だけ、ゆっくり確かめ直す（部品が無い画面では何もしない）
+    let recheck: ReturnType<typeof setInterval> | null = null;
+    const watchAvoided = () => {
+      resizeObserver?.disconnect();
+      for (const element of avoidElements) resizeObserver?.observe(element);
+      if (avoidElements.size > 0 && !recheck) recheck = setInterval(update, AVOID_RECHECK_MS);
+      if (avoidElements.size === 0 && recheck) {
+        clearInterval(recheck);
+        recheck = null;
+      }
+      update();
+    };
+    avoidListeners.add(watchAvoided);
+    watchAvoided();
+    window.addEventListener("resize", update);
     viewport.addEventListener("resize", update);
     viewport.addEventListener("scroll", update);
     window.addEventListener("orientationchange", onRotate);
     return () => {
-      document.body.removeAttribute("data-note-tools-dock");
+      avoidListeners.delete(watchAvoided);
+      if (recheck) clearInterval(recheck);
+      resizeObserver?.disconnect();
+      window.removeEventListener("resize", update);
       viewport.removeEventListener("resize", update);
       viewport.removeEventListener("scroll", update);
       window.removeEventListener("orientationchange", onRotate);
     };
   }, [enabled]);
 
+  // ノートの道具が出ている間は、"app" の入口は同じ場所を譲る
+  useEffect(() => {
+    if (!enabled || scope !== "note") return;
+    changeNoteDockCount(1);
+    return () => changeNoteDockCount(-1);
+  }, [enabled, scope]);
+
+  // 開いている間、外を押す・Esc で閉じる（キーボードが出ている間の開いた姿は対象外）
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown, true);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown, true);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
   if (!enabled || !corner) return null;
+  // "app" の入口は、キーボードが出ている間は出さない（検索やチャットの入力欄・送信ボタンに重ねない）
+  if (scope === "app" && keyboardUp) return null;
   return createPortal(
     // 右下の角を合わせ、左上へ伸ばす。ダイアログ（z-50）より下に置く
-    <div className="fixed z-40" style={{ left: corner.left, top: corner.top, transform: "translate(-100%, -100%)" }}>
+    <div
+      ref={rootRef}
+      className="fixed z-40"
+      style={{ left: corner.left, top: corner.top, transform: "translate(-100%, -100%)" }}
+      data-dock-scope={scope}
+    >
       <NoteToolsDockView
+        openLabel={openLabel}
+        closeLabel={closeLabel}
         tools={tools}
         open={open}
         keyboardUp={keyboardUp}
