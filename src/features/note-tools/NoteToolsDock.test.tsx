@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render } from "@testing-library/react";
 import { LocaleProvider } from "../../i18n";
-import { NoteToolsDockView, dockCorner, isKeyboardUp, menuSpot, openMenuNearDock, type NoteTool } from "./NoteToolsDock";
+import { NoteToolsDockView, dockCorner, isKeyboardUp, liftOverBar, menuSpot, openMenuNearDock, type NoteTool } from "./NoteToolsDock";
 
 const tools: NoteTool[] = [
   { id: "ink", icon: <span>i</span>, label: "Handwriting", onClick: () => {} },
@@ -57,6 +58,23 @@ describe("置き場所", () => {
     // iPad のアプリ: キーボードで画面が 498px 上へずれ、見える高さが 526px になった
     expect(dockCorner({ offsetLeft: 0, offsetTop: 498, width: 1024, height: 526 })).toEqual({ left: 1012, top: 1012 });
     expect(dockCorner({ offsetLeft: 0, offsetTop: 0, width: 800, height: 400 }, 16)).toEqual({ left: 784, top: 384 });
+  });
+});
+
+describe("キーボードの上の書式バーとの重なり", () => {
+  it("横に離れていれば上げない。右下まで届く幅なら、バーの上端からすき間を空けて上げる", () => {
+    const dock = { left: 1130, bottom: 490 };
+    expect(liftOverBar(null, dock)).toBe(0);
+    expect(liftOverBar({ right: 980, top: 440, height: 44 }, dock)).toBe(0);
+    // 縦向き・小さい iPad
+    expect(liftOverBar({ right: 780, top: 440, height: 44 }, { left: 632, bottom: 490 })).toBe(58);
+  });
+
+  // 帯は画面の幅いっぱいにあり、見えないまま道具のタップを横取りしていた（実機の報告）
+  it("書式バーの透明な帯はタップを受けず、中のバーだけが受ける", () => {
+    const css = readFileSync("src/app.css", "utf8");
+    expect(css).toMatch(/\.bn-mobile-formatting-toolbar \{\s*pointer-events: none;/);
+    expect(css).toMatch(/\.bn-mobile-formatting-toolbar > \* \{\s*pointer-events: auto;/);
   });
 });
 
