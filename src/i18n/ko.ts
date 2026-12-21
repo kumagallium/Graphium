@@ -5908,6 +5908,8 @@ export const ko: Record<string, string> = {
   "noteTools.open": "도구 열기",
   "noteTools.close": "도구 닫기",
   "noteTools.more": "블록 넣기",
+  "noteTools.photo": "사진 넣기",
+  "noteTools.photoFailed": "사진을 넣지 못했습니다. 다시 시도해 주세요",
   "imageAnnotations.toolbar": "주석",
   "imageAnnotations.tool.select": "선택하고 이동",
   "imageAnnotations.tool.text": "글자",

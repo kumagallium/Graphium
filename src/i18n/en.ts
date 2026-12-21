@@ -6110,6 +6110,8 @@ export const en: Record<string, string> = {
   "noteTools.open": "Open tools",
   "noteTools.close": "Close tools",
   "noteTools.more": "Insert a block",
+  "noteTools.photo": "Add a photo",
+  "noteTools.photoFailed": "Couldn't add the photo. Please try again",
 
   // ── Python block ──
   "slash.python": "Python",

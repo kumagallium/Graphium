@@ -5,7 +5,7 @@ import type { DropdownPosition } from "@/ui/dropdown";
 import { useFloatingPlacement } from "@/ui/floating-position";
 import { createPortal } from "react-dom";
 import { Component, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ErrorInfo, type ReactNode, type SetStateAction } from "react";
-import { Save, FileDown, Share2, MoreHorizontal, Network, GitBranch, ListChecks, Bot, History, FileText, FileType, PanelLeftOpen, BookPlus, BookOpen, Trash2, Archive, ArchiveRestore, StickyNote, Link2, Check, Pin, MoveHorizontal, RectangleVertical, ClipboardList, LayoutTemplate, GitPullRequestArrow, Sparkles, FolderInput, UploadCloud, Smartphone, PenLine, ScanText } from "lucide-react";
+import { Save, FileDown, Share2, MoreHorizontal, Network, GitBranch, ListChecks, Bot, History, FileText, FileType, PanelLeftOpen, BookPlus, BookOpen, Trash2, Archive, ArchiveRestore, StickyNote, Link2, Check, Pin, MoveHorizontal, RectangleVertical, ClipboardList, LayoutTemplate, GitPullRequestArrow, Sparkles, FolderInput, UploadCloud, Smartphone, PenLine, ScanText, Camera } from "lucide-react";
 import { apiBase, isTauri, tauriDetectionDetail } from "./lib/platform";
 import { isNewerDocumentVersion, NEWER_SHARED_COPY_ERROR } from "./lib/document-version-gate";
 import { displayBlockTypeNames, unknownBlockTypesOf } from "./blocks/unknown-block-types";
@@ -770,6 +770,7 @@ import { InkButton } from "./features/ink/InkButton";
 import { openInkSpace } from "./features/ink/insert-ink-image";
 import { NoteToolsDock, isTouchDevice, openMenuNearDock, type NoteTool } from "./features/note-tools/NoteToolsDock";
 import { SuggestionMenu } from "@blocknote/core/extensions";
+import { insertPhotoBlock, pickImage } from "./features/note-tools/insert-photo";
 import { setImageTranscribeOpener, type ImageTranscribeSource } from "./features/paper-notes/image-transcribe";
 import { provDocToFlowGraph, type FlowGraphData } from "./features/network-graph/activity-graph-adapter";
 import { PaperNotesButton } from "./features/paper-notes/PaperNotesButton";
@@ -8981,6 +8982,32 @@ function NoteEditorInner({
         },
       });
     }
+    // 写真（iPad では「写真を撮る」も同じ選択肢に出る）。素材に保存して、書いている場所に画像として入れる
+    if (uploadAsset) {
+      tools.push({
+        id: "photo",
+        icon: <Camera size={20} />,
+        label: t("noteTools.photo"),
+        onClick: () => {
+          void pickImage().then(async (file) => {
+            const editor = editorRef.current;
+            if (!file || !editor) return;
+            try {
+              const saved = await uploadAsset(file);
+              const id = insertPhotoBlock(editor, { url: saved.url, name: file.name });
+              if (id) {
+                requestAnimationFrame(() =>
+                  document.querySelector(`[data-id=${JSON.stringify(id)}]`)?.scrollIntoView({ block: "center" }),
+                );
+              }
+            } catch (e) {
+              console.error("写真を入れられませんでした:", e);
+              showAiTitleToast({ kind: "error", message: t("noteTools.photoFailed") });
+            }
+          });
+        },
+      });
+    }
     if (aiAvailable && agentConfigured) {
       tools.push({
         id: "paper",
@@ -9017,7 +9044,7 @@ function NoteEditorInner({
       },
     });
     return tools;
-  }, [canWriteNote, canVoiceWrite, inkUpload, aiAvailable, agentConfigured, ensureFileId, t]);
+  }, [canWriteNote, canVoiceWrite, inkUpload, uploadAsset, aiAvailable, agentConfigured, ensureFileId, t]);
   const toolsInDock = isTouchDevice() && noteTools.length > 0;
 
   const canTranscribeImages = aiAvailable && agentConfigured && !isWikiDoc && !isSkillDoc && !readOnlyPage;

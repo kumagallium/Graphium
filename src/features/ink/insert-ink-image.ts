@@ -62,6 +62,14 @@ export function markInkEditorFocused(editor: object | null | undefined): void {
  * - 入れる場所のブロックが空（スラッシュだけ）の段落なら、置き換える
  */
 export function insertInkBlock(editor: any, place: "cursor" | "auto"): string | null {
+  return insertBlockAtPlace(editor, { type: "ink", props: { strokes: "", height: INK_MIN_HEIGHT } }, place);
+}
+
+/**
+ * ブロックを 1 つ、書いている場所に入れる（手書きの欄・右下の道具の写真が使う）。
+ * cursor はカーソルの行の下。auto は、カーソルを置いたことがあるエディタならカーソルの行の下、無ければ末尾
+ */
+export function insertBlockAtPlace(editor: any, block: { type: string; props?: Record<string, unknown> }, place: "cursor" | "auto"): string | null {
   const doc: any[] = editor?.document ?? [];
   if (doc.length === 0) return null;
   let anchor: any = null;
@@ -74,11 +82,7 @@ export function insertInkBlock(editor: any, place: "cursor" | "auto"): string | 
   }
   const useCursor = !!anchor;
   if (!anchor) anchor = doc[doc.length - 1];
-  const inserted = editor.insertBlocks(
-    [{ type: "ink", props: { strokes: "", height: INK_MIN_HEIGHT } }],
-    anchor,
-    "after",
-  );
+  const inserted = editor.insertBlocks([block], anchor, "after");
   // カーソルの行が空ならそこに入れた形にする。末尾に落としたときは、末尾の空行は消さない
   // （空行が無くなると、欄の下に文字を打つ場所が無くなる）
   if (useCursor && isSlashOnlyBlock(anchor) && doc.length > 1) editor.removeBlocks([anchor]);

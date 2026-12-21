@@ -6113,6 +6113,8 @@ export const ja: Record<string, string> = {
   "noteTools.open": "道具を開く",
   "noteTools.close": "道具を閉じる",
   "noteTools.more": "ブロックを入れる",
+  "noteTools.photo": "写真を入れる",
+  "noteTools.photoFailed": "写真を入れられませんでした。もう一度お試しください",
 
   // ── Python ブロック ──
   "slash.python": "Python",
