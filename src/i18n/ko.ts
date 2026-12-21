@@ -1935,6 +1935,7 @@ export const ko: Record<string, string> = {
   "mcpApp.waitingBackend": "백엔드가 시작되기를 기다리는 중...",
   "mcpApp.frameTitle": "{tool} 화면",
   "mcpApp.unsupportedPlatform": "이 도구에는 화면이 있지만 이 앱에서는 표시할 수 없습니다. 위의 텍스트 답변은 그대로 보실 수 있습니다.",
+  "mcpApp.unsupportedIpad": "이 도구의 화면은 iPad 버전에서 아직 표시할 수 없습니다. Mac 버전의 Graphium에서는 표시할 수 있습니다.",
   "mcpApp.omitted": "이 도구에는 화면이 있지만 결과가 커서 여기에는 표시하지 않습니다.",
   "mcpApp.resourceFailed": "\"{server}\"의 화면을 불러오지 못했습니다. 설정에서 이 서버가 켜져 있는지 확인해 주세요.",
   "mcpApp.unreachable": "Graphium의 백그라운드 서비스에 연결하지 못해 화면을 표시할 수 없습니다.",
