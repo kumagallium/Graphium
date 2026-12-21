@@ -761,6 +761,7 @@ import { printNote, PrintToast } from "./features/pdf-export";
 import { VoiceRoutingDialog } from "./features/voice-routing/VoiceRoutingDialog";
 import { PaperNotesDialog } from "./features/paper-notes/PaperNotesDialog";
 import { InkPadHost } from "./features/ink/InkPadHost";
+import { setImageTranscribeOpener, type ImageTranscribeSource } from "./features/paper-notes/image-transcribe";
 import { provDocToFlowGraph, type FlowGraphData } from "./features/network-graph/activity-graph-adapter";
 import { PaperNotesButton } from "./features/paper-notes/PaperNotesButton";
 import { restorePaperInputs, takePaperInputs } from "./features/paper-notes/paper-input-log";
@@ -8407,6 +8408,8 @@ function NoteEditorInner({
   // 声の記録の振り分けダイアログ
   const [voiceRoutingOpen, setVoiceRoutingOpen] = useState(false);
   const [paperNotesOpen, setPaperNotesOpen] = useState(false);
+  // ノートの中の画像から「テキストにする」で開いたときの、その画像（写真を選ぶ画面を飛ばす）
+  const [paperNotesImage, setPaperNotesImage] = useState<ImageTranscribeSource | null>(null);
   const docxExportingRef = useRef(false);
   const handleExportDocx = useCallback(async () => {
     const editor = editorRef.current;
@@ -8948,6 +8951,22 @@ function NoteEditorInner({
   const isSkillDoc = initialDoc?.source === "skill";
   const showEmptyNoteGuide = !hasBeenEdited && !isWikiDoc && !isSkillDoc;
 
+  // 画像の「テキストにする」（書式ツールバー）の開き手。出す条件は「手書きを取り込む」のボタンと同じ
+  // （AI が要る・普通のノートだけ・読むだけのページでは出さない）
+  const canTranscribeImages = aiAvailable && agentConfigured && !isWikiDoc && !isSkillDoc && !readOnlyPage;
+  useEffect(() => {
+    if (!mainEditor || !canTranscribeImages) return;
+    setImageTranscribeOpener(mainEditor, (source) => {
+      // 保存前の新しいノートでは先に保存し、id が付いてから開く（入れた段落の出どころを残すため）
+      void ensureFileId().then((id) => {
+        if (!id) return;
+        setPaperNotesImage(source);
+        setPaperNotesOpen(true);
+      });
+    });
+    return () => setImageTranscribeOpener(mainEditor, null);
+  }, [mainEditor, canTranscribeImages, ensureFileId]);
+
   // AI アシスタント起動 → Chat タブを開く
   const chatReqRef = useRef(aiAssistant.chatRequestSeq);
   useEffect(() => {
@@ -9417,7 +9436,10 @@ function NoteEditorInner({
             // 保存前の新しいノートでは先に保存し、id が付いてから開く（写真は素材としてノートに結ぶ）
             onClick={() => {
               void ensureFileId().then((id) => {
-                if (id) setPaperNotesOpen(true);
+                if (id) {
+                  setPaperNotesImage(null);
+                  setPaperNotesOpen(true);
+                }
               });
             }}
           />
@@ -10019,7 +10041,11 @@ function NoteEditorInner({
         {paperNotesOpen && (
           <PaperNotesDialog
             open
-            onClose={() => setPaperNotesOpen(false)}
+            onClose={() => {
+              setPaperNotesOpen(false);
+              setPaperNotesImage(null);
+            }}
+            fromImage={paperNotesImage}
             noteId={fileId}
             getEditor={() => editorRef.current}
             onNotify={(message) => showAiTitleToast({ kind: "error", message })}

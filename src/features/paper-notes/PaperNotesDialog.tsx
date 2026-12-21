@@ -39,6 +39,7 @@ import {
 import type { PaperRecord, PaperStep } from "./types";
 import { PaperNotesDialogView, type PaperImageOption, type PaperNotesStage, type PaperReadMode } from "./PaperNotesDialogView";
 import { isPaperPhotoCandidate } from "./photo-candidates";
+import { imageMimeFromName, insertBelowImageAndCollapse, type ImageTranscribeSource } from "./image-transcribe";
 
 /** その表で、紙から値を入れない列の名前（列の保護・計算が書き込む列） */
 function lockedColumnNames(editor: any, blockId: string): Set<string> | undefined {
@@ -76,11 +77,16 @@ export type PaperNotesDialogProps = {
    * 無ければ工程の箱の書き込みを工程のメモにせず、本文へ入れる
    */
   onCreateBoxMemo?: (text: string, target: PaperBoxTarget, generatedBy?: MemoGeneratedBy) => void | Promise<void>;
+  /**
+   * ノートの中の画像（手書き）から開いたとき。写真は選ばせず、その画像をページとして書き起こす。
+   * 入れる場所は画像のすぐ下で、入れたあと画像を畳む（消さない）
+   */
+  fromImage?: ImageTranscribeSource | null;
 };
 
 type Source = { fileId: string; name: string; blob?: Blob; mimeType?: string; prepared?: PreparedImage };
 
-export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, uploadAsset, getFlowGraph, onCreateEdgeMemo, onCreateStepMemo, getPlanFlowGraph, onCreateBoxMemo }: PaperNotesDialogProps) {
+export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, uploadAsset, getFlowGraph, onCreateEdgeMemo, onCreateStepMemo, getPlanFlowGraph, onCreateBoxMemo, fromImage }: PaperNotesDialogProps) {
   const language = toGenerationLanguage(useLocaleSubscription());
   const [stage, setStage] = useState<PaperNotesStage>("pick");
   const [images, setImages] = useState<PaperImageOption[]>([]);
@@ -260,6 +266,21 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [steps, outline, flow, onCreateEdgeMemo, onCreateStepMemo, onCreateBoxMemo, language, setPhoto],
   );
+
+  // ノートの中の画像から開いたとき: 選ぶ画面を飛ばして、その画像をページとして読む。
+  // read は開いた回ごとに 1 回だけ呼ぶ（read の作り直しで読み直さないよう、最新を ref 越しに呼ぶ）
+  const readRef = useRef(read);
+  readRef.current = read;
+  const fromImageFileId = fromImage?.fileId ?? null;
+  useEffect(() => {
+    if (!open || !fromImage) return;
+    void readRef.current(
+      { fileId: fromImage.fileId, name: fromImage.name, mimeType: imageMimeFromName(fromImage.name) },
+      "page",
+    );
+    // 開いたとき（と、別の画像に替わったとき）だけ
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, fromImageFileId]);
 
   /** 写真が決まったあと。白紙のノートは聞かずにページ全体を読み、本文があるノートは紙の種類を聞く */
   const decide = useCallback(
@@ -500,12 +521,19 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
       const doc: any[] = editor?.document ?? [];
       const replaceAll = isBlankDocument(doc);
       try {
-        const run = () => {
-          if (replaceAll) editor.replaceBlocks(doc, blocks);
-          else editor.insertBlocks(blocks, doc[doc.length - 1], "after");
-        };
-        if (typeof editor.transact === "function") editor.transact(run);
-        else run();
+        // ノートの中の画像から開いたときは、画像のすぐ下に入れて画像を畳む。
+        // 読んでいる写真がその画像のままのときだけ（「やめる」で別の写真を選び直したら、今までどおり）。
+        // 画像がもう無ければ、今までどおり末尾（白紙なら置き換え）
+        const belowImage =
+          !!fromImage && source?.fileId === fromImage.fileId && insertBelowImageAndCollapse(editor, fromImage.blockId, blocks);
+        if (!belowImage) {
+          const run = () => {
+            if (replaceAll) editor.replaceBlocks(doc, blocks);
+            else editor.insertBlocks(blocks, doc[doc.length - 1], "after");
+          };
+          if (typeof editor.transact === "function") editor.transact(run);
+          else run();
+        }
       } catch {
         onNotify?.(t("paperNotes.pageApplyFailed"));
         return;
@@ -532,7 +560,7 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
       applyingRef.current = false;
       setApplying(false);
     }
-  }, [getEditor, pageText, pageRead, noteId, source, model, onNotify, close]);
+  }, [getEditor, pageText, pageRead, noteId, source, model, onNotify, close, fromImage]);
 
   // Esc で閉じる（読み取り中は「やめる」と同じ）。確かめている間は閉じない
   useEffect(() => {

@@ -6018,6 +6018,7 @@ export const en: Record<string, string> = {
   "voiceRouting.recording": "Recording",
   "paperNotes.title": "Import handwriting",
   "paperNotes.buttonHint": "Import handwriting",
+  "paperNotes.imageToText": "Turn into text (AI reads it; you check before it goes below)",
   "paperNotes.kindQuestion": "Which kind of paper is in the photo?",
   "paperNotes.kindPrinted": "A printout of this note",
   "paperNotes.kindPrintedDesc": "Adds what you wrote by hand next to the original lines",

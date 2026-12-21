@@ -5816,6 +5816,7 @@ export const ko: Record<string, string> = {
   "voiceRouting.recording": "녹음",
   "paperNotes.title": "손글씨 가져오기",
   "paperNotes.buttonHint": "손글씨 가져오기",
+  "paperNotes.imageToText": "텍스트로 바꾸기(AI가 읽고, 확인한 뒤 아래에 넣기)",
   "paperNotes.kindQuestion": "어떤 종이의 사진인가요?",
   "paperNotes.kindPrinted": "이 노트를 인쇄한 종이",
   "paperNotes.kindPrintedDesc": "손으로 덧붙여 쓴 내용을 원래 줄 옆에 넣습니다",

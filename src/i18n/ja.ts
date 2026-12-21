@@ -6021,6 +6021,7 @@ export const ja: Record<string, string> = {
   "voiceRouting.recording": "録音",
   "paperNotes.title": "手書きを取り込む",
   "paperNotes.buttonHint": "手書きを取り込む",
+  "paperNotes.imageToText": "テキストにする（AI が読み、確かめてから下に入れる）",
   "paperNotes.kindQuestion": "どの紙の写真ですか？",
   "paperNotes.kindPrinted": "このノートを印刷した紙",
   "paperNotes.kindPrintedDesc": "手で書き足した分を、元の行のそばに入れます",
