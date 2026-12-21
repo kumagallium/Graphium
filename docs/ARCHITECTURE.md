@@ -4925,7 +4925,8 @@ The same `src/` tree is built four different ways.
   load every note or write the memo index: the graph is built by `main`
   and sent over (`graph-request` → `graph-data`, `computeNoteGraph` in
   `use-file-manager.ts`), and memos are read from the capture index but
-  created and deleted by `main` (`memo-create` / `memo-delete`, with
+  created, edited and deleted by `main` (`memo-create` / `memo-edit` /
+  `memo-delete`, with
   `captures-changed` telling the viewer to re-read). The other
   right-panel tabs depend on `NoteApp` state and stay in `main`.
   When `main` closes a note it stays "held" until its closing save has
@@ -6675,14 +6676,11 @@ release runs on iPad only, and the app bundles `src-tauri/ios/PrivacyInfo.xcpriv
 the privacy manifest (no tracking, no collected data, and the reasons for
 reading file timestamps, the time since boot and the app's own defaults). `src-tauri/tauri.ios.conf.json` points at that
 template and sets the minimum system version (iPadOS 26.0, the oldest version
-tested). It also gives the iPad app its own App Store version (`version`,
-starting at 1.0.0) and build number (`bundle.iOS.bundleVersion`), because tagpr
-moves the desktop version on every release. Raise the build number for every
-upload and the version for every App Store release; tagpr does not touch this
-file. Only what the app shows as its own version changes (the settings, the
-feedback form, the backup manifest, the heartbeat file). PROV export, version
-seals and MCP keep the `package.json` version, and the newer-note guard compares
-the document format version, not the app version. iPad-only `Info.plist` keys live in `src-tauri/Info.ios.plist`: the
+tested). The iPad app has the same version number as the desktop app: the file
+does not set `version`, so it comes from `tauri.conf.json`, which tagpr moves on
+every release. The build number (`bundle.iOS.bundleVersion`) is set there by hand;
+raise it when the same version is uploaded to App Store Connect again.
+iPad-only `Info.plist` keys live in `src-tauri/Info.ios.plist`: the
 export compliance flag (only HTTPS and the system's standard encryption are
 used), the background audio mode (a recording continues when the screen turns
 off), and the microphone, camera, photo library (saving only) and local network

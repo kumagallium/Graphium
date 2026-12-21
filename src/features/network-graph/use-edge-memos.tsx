@@ -13,6 +13,7 @@
 // - 小窓の起点は矩形（線は SVG なので要素ではなく矩形で持つ）。印を押したときは印の矩形、
 //   押した位置の点（線を押して開くとき）。同じ線の小窓が開いている間に印を押すと閉じる
 
+import type { MemoCreateResult } from "../mobile-capture/memo-create-result";
 import { useCallback, useEffect, useId, useMemo, useState, type ComponentProps, type ReactNode } from "react";
 import { Eraser, Pencil, Trash2 } from "lucide-react";
 import { useT } from "../../i18n";
@@ -38,7 +39,7 @@ export type UseEdgeMemosInput = {
   noteFileId: string | null | undefined;
   captureIndex: CaptureIndex | null | undefined;
   /** メモを書く（保存に失敗したら reject する。書く欄が文を残す）。無ければ読むだけ */
-  onCreateMemo?: (text: string, edge: MemoSourceEdge) => void | Promise<void>;
+  onCreateMemo?: (text: string, edge: MemoSourceEdge) => MemoCreateResult;
   /** 一覧の項目を押したとき（メモのピークを開く） */
   onOpenMemo?: (memoId: string) => void;
 };

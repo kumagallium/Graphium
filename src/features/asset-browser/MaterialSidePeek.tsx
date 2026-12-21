@@ -6,17 +6,27 @@
 // 辿れる価値が Full view まで上げないと気づけないという問題があったので、
 // SidePeek 段階でも折り畳みセクションとして見えるようにしている（default open）。
 
-import { useEffect, useState } from "react";
+import { ConnectedToMemo } from "../memo-connections/MemoConnectionsSection";
+import type { MemoCreateResult } from "../mobile-capture/memo-create-result";
+import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useT } from "../../i18n";
 import { SIDE_PEEK_DEFAULT_WIDTH_CAPPED, SIDE_PEEK_INLINE_MIN_WIDTH, useSidePeekWidth } from "../../hooks/use-resizable-width";
 import { ResizeHandle } from "../../components/ResizeHandle";
 import { useIsDesktop } from "../../hooks/use-media-query";
-import type { EditMediaContexts, MediaIndex, MediaIndexEntry, MediaSharedRef } from "./media-index";
+import {
+  buildMemoPeekEntry,
+  memoIdOfPeekEntry,
+  type EditMediaContexts,
+  type MediaIndex,
+  type MediaIndexEntry,
+  type MediaSharedRef,
+} from "./media-index";
 import type { NoteFolderLookup } from "./asset-folders";
 import type { ContextSuggestion } from "../note-context/ContextTagPicker";
-import { MediaPreview } from "./media-preview";
+import { MediaPreview, MemoPreviewCard } from "./media-preview";
+import type { EditMemoHandler } from "./MemoEditor";
 import { FindInMaterial, isFindableMaterial } from "./FindInMaterial";
 import type { CitationSource } from "./SelectionPill";
 import type { MaterialFocus } from "./pdf-quote-anchor";
@@ -196,13 +206,15 @@ export type MaterialSidePeekProps = {
    */
   captureIndex?: CaptureIndex | null;
   /** 小窓からメモを書く（親が sourceAsset を付けて保存する。失敗したら reject する）。無ければ読むだけ */
-  onCreateMemo?: (entry: MediaIndexEntry, text: string) => void | Promise<void>;
+  onCreateMemo?: (entry: MediaIndexEntry, text: string) => MemoCreateResult;
   /** 小窓の項目を押したとき（メモのピークを開く） */
   onOpenMemo?: (memoId: string) => void;
+  /** メモのピークでの書き直し（オプション）。captureIndex と揃うと編集ボタンが出る。失敗したら reject する */
+  onEditMemo?: EditMemoHandler;
 };
 
 export function MaterialSidePeek({
-  entry,
+  entry: openedEntry,
   noteFolderLookup,
   onEditFolders,
   folderSuggestions,
@@ -236,6 +248,7 @@ export function MaterialSidePeek({
   captureIndex,
   onCreateMemo,
   onOpenMemo,
+  onEditMemo,
 }: MaterialSidePeekProps) {
   const t = useT();
   // ドラッグリサイズ（デスクトップのみ）。ノートのサイドピークと幅設定を共有する。
@@ -244,7 +257,17 @@ export function MaterialSidePeek({
   const isDesktop = useIsDesktop();
   // メモピーク（buildMemoPeekEntry の transient エントリ）は素材ではない。
   // 素材系の操作・Asset graph を出さず、本文プレビューに徹する。
-  const isMemoEntry = entry.type === "memo";
+  const isMemoEntry = openedEntry.type === "memo";
+  // メモの仮エントリは開いた時点の写し。書き直しがすぐ映るよう、索引にあればいまの本文で作り直す
+  const liveMemo = useMemo(() => {
+    if (!isMemoEntry) return undefined;
+    const id = memoIdOfPeekEntry(openedEntry);
+    return captureIndex?.captures.find((c) => c.id === id && !c.deletedAt);
+  }, [isMemoEntry, openedEntry, captureIndex]);
+  const entry = useMemo(
+    () => (liveMemo ? buildMemoPeekEntry(liveMemo) : openedEntry),
+    [liveMemo, openedEntry],
+  );
 
   // ESC で閉じる
   useEffect(() => {
@@ -360,7 +383,10 @@ export function MaterialSidePeek({
           minHeight: 0,
         }}
       >
-        {previewOverride ?? (
+        {previewOverride ?? (liveMemo ? (
+          // メモを替えたら書き直しの状態も作り直す（前のメモの書きかけを次のメモに保存しない）
+          <MemoPreviewCard key={entry.fileId} entry={entry} onEditMemo={onEditMemo} below={<ConnectedToMemo memo={liveMemo} captureIndex={captureIndex} />} />
+        ) : (
           <MediaPreview
             entry={entry}
             onSaveSelectionAsMemo={onSaveSelectionAsMemo}
@@ -369,7 +395,7 @@ export function MaterialSidePeek({
             onOpenNote={onOpenNoteInSidePeek ?? onNavigateNote}
             noteTitleOf={noteTitleOf}
           />
-        )}
+        ))}
       </FindInMaterial>
 
       {/* 呼び出し側の追加セクション（受信箱プレビューのファイル情報 + 取り込みボタン等） */}

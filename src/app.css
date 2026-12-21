@@ -554,6 +554,16 @@ body:has(.bn-formatting-toolbar):not(:has(.bn-mobile-formatting-toolbar)) [data-
   transition: opacity 0.15s ease;
 }
 
+/* キーボードの上の書式バーは、画面の幅いっぱいの透明な帯の中央にある。帯が見えないままタップを受けると、
+   右下の道具（手書き・写真など）が見えているのに押せず、本文のフォーカスが外れてキーボードが閉じる。
+   タップを受けるのは、見えているバーだけにする */
+.bn-mobile-formatting-toolbar {
+  pointer-events: none;
+}
+.bn-mobile-formatting-toolbar > * {
+  pointer-events: auto;
+}
+
 /* ラベルドロップダウンが開いている間、SideMenu を強制表示 */
 body[data-label-dropdown-open="true"] .bn-side-menu {
   opacity: 1 !important;
@@ -1883,11 +1893,11 @@ body.gph-col-resizing * {
    一覧を包む要素は floating-ui が left/top/transform を直接書くので、!important で上書きする */
 body[data-note-tools-menu] *:has(> .bn-suggestion-menu) {
   left: var(--note-tools-menu-left) !important;
-  top: var(--note-tools-menu-top) !important;
+  top: calc(var(--note-tools-menu-top) - var(--note-tools-lift, 0px)) !important;
   transform: translate(-100%, -100%) !important;
 }
 body[data-note-tools-menu] .bn-suggestion-menu {
-  max-height: var(--note-tools-menu-max-height) !important;
+  max-height: calc(var(--note-tools-menu-max-height) - var(--note-tools-lift, 0px)) !important;
 }
 
 /* 触る端末: ノートの中の画像を長押ししても、OS の画像メニュー（保存・コピー・共有）を出さない。

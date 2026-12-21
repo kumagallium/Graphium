@@ -12,6 +12,7 @@
 //   - Asset graph は full mode の **デフォルトで開く**（利用可能なら）
 //   - Metadata は右パネルのタブとして提供（Graph と相互排他）
 
+import type { MemoCreateResult } from "../mobile-capture/memo-create-result";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Network, Info, StickyNote, Bot } from "lucide-react";
 import { cn } from "../../lib/utils";
@@ -32,6 +33,7 @@ import {
   useRightPanelWidth,
 } from "../../hooks/use-resizable-width";
 import { AssetMemosSection } from "./AssetMemosSection";
+import type { EditMemoHandler } from "./MemoEditor";
 import type { CaptureIndex } from "../mobile-capture";
 import { AiAssistantPanel, type AttachedNote } from "../ai-assistant/panel";
 import { useAiAssistant, aiErrorInfoOf } from "../ai-assistant/store";
@@ -102,11 +104,13 @@ export type MaterialFullViewProps = {
   captureIndex?: CaptureIndex | null;
   /** Memos タブからメモを削除する */
   onDeleteMemo?: (memoId: string) => void;
+  /** メモの書き直し（オプション）。失敗したら reject する */
+  onEditMemo?: EditMemoHandler;
   /**
    * Memos タブの入力欄から新規メモを追加する。
    * 親側で sourceAsset の付与・トースト等を行う想定。
    */
-  onCreateMemo?: (text: string) => void | Promise<void>;
+  onCreateMemo?: (text: string) => MemoCreateResult;
 };
 
 export function MaterialFullView({
@@ -138,6 +142,7 @@ export function MaterialFullView({
   onSaveImageAsAsset,
   captureIndex,
   onDeleteMemo,
+  onEditMemo,
   onCreateMemo,
 }: MaterialFullViewProps) {
   const t = useT();
@@ -408,6 +413,7 @@ export function MaterialFullView({
                   entry={entry}
                   captureIndex={captureIndex}
                   onDeleteMemo={onDeleteMemo}
+                  onEditMemo={onEditMemo}
                   onCreateMemo={onCreateMemo}
                 />
               )}

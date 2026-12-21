@@ -99,6 +99,8 @@ To look at one kind of memo at a time, use the link button in the toolbar (**Fil
 
 Each note also has a **Memos** tab in its right panel, showing the memos attached to that note. Memos the note quotes in its body (from a web clip, a material, or another note) are listed below them under **Memos quoted in this note**, even when they are attached elsewhere. Click one to show the quote in the note. <Badge type="tip" text="Added in v0.179.0 (2026-12-02)" />
 
+In this **Memos** tab you can rewrite a memo in place with the pencil button at its lower right: `Enter` saves, `Shift+Enter` adds a line, `Esc` cancels. It works the same in a material's **Memos** tab and when a memo is open in the side peek. Rewriting a memo does not change text already quoted from it in a note.
+
 ### Reactions on memos <Badge type="tip" text="Added in v0.175.0 (2026-11-30)" /> {#memo-reactions}
 
 Every memo carries two buttons, **Makes sense** (thumbs-up) and **Spark** (light bulb), on the card in **Gallery** view and in each row of **List** view. They work like the [reactions in Knowledge lists](/knowledge-layer#reactions): press one, the other, or both, and press again to remove. To look again at only what caught your attention, use the reaction filter button in the toolbar (**Filter by reaction**). It keeps the memos that carry any of the kinds you pick.
@@ -109,9 +111,19 @@ The same two buttons are on each memo in the right-hand panel that lists the mem
 
 In the right-hand panel of a material or a note, a few **Related memos** can appear just below each memo. They are memos you wrote elsewhere. Each memo gets up to five: the three closest in meaning, and two taken from further down the list, so that not every suggestion is on the same topic. Memos attached to the same material or the same note are not offered, since they are expected to be related. The app rebuilds the suggestions when memos are added or edited (it measures closeness in meaning with the [embeddings](/how-search-works) you have set up; no text-writing AI is used for this).
 
-![Two memos in the right-hand panel, each with Related memos just below. The first memo is marked Spark, so its first suggestion was picked by AI and carries a line starting with AI:; the next one is close in meaning, and 1 more is folded. Each suggestion shows where it was written, its date, × and Keep.](/screenshots/memo-related.png)
+![Two memos in the right-hand panel, each with Related memos just below. The first memo is marked Spark, so its first suggestion was picked by AI and carries a line starting with AI:; the next one is close in meaning, and 1 more is folded. Each suggestion shows where it was written, its date and Connect.](/screenshots/memo-related.png)
 
-If you see a link, press **Keep**. You can add a short note on what the two share (keeping works without one). Press × on a suggestion that is not a match, and it is not offered there again. Kept connections are listed under **Connections**, just below **Memos** in the left navigation.
+If you see a link, press **Connect**. It ties the two memos together so you can find them again later. You can add a short note on what the two share (connecting works without one). You can leave the others as they are. Connected memos are listed under **Connections**, just below **Memos** in the left navigation.
+
+### Connecting to an earlier memo or note while you write {#memo-mention}
+
+When you are writing a memo and think "this is the same as that one", type <kbd>@</kbd>. A list of earlier memos, notes and AI Knowledge pages opens below the box. Keep typing to narrow it down, choose with <kbd>↑</kbd> <kbd>↓</kbd>, and press <kbd>Enter</kbd> (or click). What you typed after <kbd>@</kbd> is removed from the memo, and the choice appears below the box. You can choose more than one.
+
+![A memo being written in the right-hand panel: "Same as what I saw here @proof". Below the box is a list with two groups, Earlier memos and Notes, and the first item is highlighted.](/screenshots/memo-mention.png)
+
+Press <kbd>Enter</kbd> once more to save the memo, and it is connected to everything you chose. The connections appear just below the memo, and clicking one opens it. They also appear on the other side: below the earlier memo, and in the **Memos** panel of the note, under **Memos connected to this note**. All of them are listed under **Connections** as well. While the list is open, <kbd>Esc</kbd> closes only the list.
+
+This works where you write memos in the right-hand panels and in the small memo windows, and also when you rewrite a memo with the pencil button. It is not available in the **New Memo** window (<kbd>⌘</kbd><kbd>⇧</kbd><kbd>M</kbd>) or in a note opened in a separate window.
 
 If you have set up an AI model, memos you marked with **Spark** also get partners picked by AI. It looks for memos whose topics are far apart but whose way of thinking is the same, and adds one sentence on what is alike. These come first under the memo, with the sentence marked **AI:**. Each memo is sent once, when you mark it (and again only after you edit it): its text and its candidates, up to 800 characters each, go to the **AI model for voice records** (under Voice notes). To stop this, turn off **Let AI also find related memos** in **Settings** → **AI** → **Knowledge**; the suggestions from embeddings still appear.
 
