@@ -59,6 +59,7 @@ import { downloadBlob } from "../../lib/download-file";
 import { newId } from "../../lib/id";
 import * as api from "../../features/meeting-recorder/api";
 import * as store from "../../features/meeting-recorder/store";
+import { canCaptureSystem } from "../../features/meeting-recorder/capture-system";
 import {
   parseTranscriptSegments,
   type TranscriptSegment,
@@ -734,6 +735,7 @@ export function MeetingTranscriptView({ block, editor }: { block: any; editor: a
       expanded={expanded}
       showAll={showAll}
       editable={editable}
+      micOnly={!canCaptureSystem()}
       captureSystem={rec.captureSystem}
       onCaptureSystemChange={store.setCaptureSystem}
       recordingBusy={rec.phase !== "idle" && rec.phase !== "error"}

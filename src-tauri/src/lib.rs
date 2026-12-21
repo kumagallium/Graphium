@@ -27,6 +27,8 @@ mod core_host;
 mod sandbox_host;
 mod export_folder;
 #[cfg(target_os = "ios")]
+mod ios_audio;
+#[cfg(target_os = "ios")]
 mod ios_layout;
 // iPad の保存先フォルダ（「ファイル」の選択画面で選び、ブックマークで開き直す）
 #[cfg(target_os = "ios")]
@@ -6907,6 +6909,7 @@ pub fn run() {
             #[cfg(target_os = "ios")]
             if let Some(window) = app.get_webview_window("main") {
                 ios_layout::keep_below_system_strip(&window);
+                ios_audio::watch_background();
             }
             let _ = BOOT_AT.set(std::time::Instant::now());
             // ウィンドウのサイズ・位置を前回終了時の状態に復元する（デスクトップのみ）。

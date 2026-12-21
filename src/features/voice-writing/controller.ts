@@ -14,6 +14,8 @@ import {
   stopVoiceInput,
 } from "../voice-input/api";
 import { initialAutoStopState, stepAutoStop, type AutoStopState } from "../voice-input/auto-stop";
+import { micErrorKind } from "../voice-input/error-kind";
+import { voiceLanguage } from "../voice-input/language";
 import { cleanVoiceText } from "../voice-input/clean-text";
 import { buildVoiceHint, currentVoiceHintTerms, VOICE_HINT_MAX_CHARS } from "../voice-input/hint-terms";
 import { parseProposalReply, parseVoiceUtterance, type VoiceAction } from "./commands";
@@ -156,16 +158,6 @@ const AI_SETUP_ERROR_CODES = new Set([
 
 /** AI の 1 回の待ちの上限。返らないと後の発話の反映が止まる（結果は発話の順に反映するため） */
 const VOICE_TURN_TIMEOUT_MS = 20_000;
-
-/**
- * 声で書くときの文字起こしの言語。設定が「自動」なら、画面の言語に固定する（日本語か英語）。
- * 短い発話は言語の判定を外しやすく、日本語の発話が英語・仏語の文になった（2026-12-03 の実機）
- */
-export function writingLanguage(setting: "auto" | "ja" | "en"): "auto" | "ja" | "en" {
-  if (setting !== "auto") return setting;
-  const loc = getLocale();
-  return loc === "ja" ? "ja" : loc === "en" ? "en" : "auto";
-}
 
 /**
  * 物音・無音の区間で文字起こしが作る幻聴か。Rust 側でも定型句は捨てているが、字幕の決まり文句・
@@ -659,7 +651,7 @@ async function listen(s: Session): Promise<void> {
   } catch (e) {
     s.recording = false;
     const msg = errText(e);
-    end(s, msg.includes("busy") ? "busy" : msg.includes("no-input-device") ? "no-device" : "failed");
+    end(s, msg.includes("busy") ? "busy" : micErrorKind(msg));
     return;
   }
   // 開始を待つ間に stop / 終了されていたら、始まった録音を捨てる
@@ -689,7 +681,7 @@ async function transcribeAndContinue(s: Session): Promise<void> {
   const hint = buildWritingHint(titles, currentVoiceHintTerms(), settings.meetingVocabulary ?? "");
   try {
     const result = await stopVoiceInput({
-      language: writingLanguage(settings.meetingLanguage),
+      language: voiceLanguage(settings.meetingLanguage),
       modelSize: settings.meetingModelSize,
       vocabulary: hint || undefined,
     });
@@ -835,7 +827,7 @@ export async function startVoiceWriting({
   keep(
     onVoiceError((e) => {
       if (current !== s || !s.recording) return;
-      end(s, errText(e.message).includes("no-input-device") ? "no-device" : "failed");
+      end(s, micErrorKind(errText(e.message)));
     }),
   );
 

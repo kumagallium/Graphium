@@ -14,6 +14,7 @@ export function MeetingStartDialog({
   modelDownloading = false,
   captureSystem = true,
   onCaptureSystemChange,
+  micOnly = false,
   guideOnly = false,
   onRestart,
   onStart,
@@ -40,6 +41,8 @@ export function MeetingStartDialog({
   /** 「相手の声も録る」（オンライン会議のとき）。オフなら自分の声だけ */
   captureSystem?: boolean;
   onCaptureSystemChange?: (value: boolean) => void;
+  /** iPad: マイクしか録れないので「相手の声も録る」を出さず、マイクの許可を案内する */
+  micOnly?: boolean;
   /**
    * 案内モード: ブロックの「録音を始める」で始めたが権限などで失敗したとき。同意文と「始める」は出さず、
    * 「設定を開く」「再起動」「閉じる」だけを置く（ここから別の録音を始めない）
@@ -55,7 +58,7 @@ export function MeetingStartDialog({
   const t = useT();
   if (!open) return null;
   // 相手の声を録らないときは画面収録の権限は関係ない
-  const screenDenied = captureSystem && permission?.screen === "denied";
+  const screenDenied = !micOnly && captureSystem && permission?.screen === "denied";
   const micDenied = permission?.mic === "denied";
 
   if (guideOnly) {
@@ -67,11 +70,15 @@ export function MeetingStartDialog({
             <h2 className="text-sm font-semibold text-foreground">{t("meeting.dialogTitle")}</h2>
           </div>
           <p className="text-sm text-foreground">
-            {screenDenied ? t("meeting.permissionDenied") : (errorMessage ?? t("meeting.failed"))}
+            {screenDenied
+              ? t("meeting.permissionDenied")
+              : micOnly && micDenied
+                ? t("meeting.micDeniedIpad")
+                : (errorMessage ?? t("meeting.failed"))}
           </p>
           {screenDenied && <p className="mt-2 text-xs text-muted-foreground">{t("meeting.restartAfterGrant")}</p>}
           <div className="mt-4 flex justify-end gap-2">
-            {screenDenied && onOpenSettings && (
+            {(screenDenied || (micOnly && micDenied)) && onOpenSettings && (
               <button
                 onClick={onOpenSettings}
                 className="rounded-lg border border-border px-3 py-1.5 text-sm text-foreground hover:bg-accent transition-colors"
@@ -107,17 +114,19 @@ export function MeetingStartDialog({
           <h2 className="text-sm font-semibold text-foreground">{t("meeting.dialogTitle")}</h2>
         </div>
         <p className="text-sm text-foreground">{t("meeting.consent")}</p>
-        <label className="mt-3 flex cursor-pointer items-center gap-2 text-sm text-foreground">
-          <input
-            type="checkbox"
-            checked={captureSystem}
-            disabled={busy || !onCaptureSystemChange}
-            onChange={(e) => onCaptureSystemChange?.(e.target.checked)}
-          />
-          {t("meeting.captureSystemLabel")}
-        </label>
+        {!micOnly && (
+          <label className="mt-3 flex cursor-pointer items-center gap-2 text-sm text-foreground">
+            <input
+              type="checkbox"
+              checked={captureSystem}
+              disabled={busy || !onCaptureSystemChange}
+              onChange={(e) => onCaptureSystemChange?.(e.target.checked)}
+            />
+            {t("meeting.captureSystemLabel")}
+          </label>
+        )}
         <p className="mt-1 text-xs text-muted-foreground">
-          {captureSystem ? t("meeting.headphonesHint") : t("meeting.selfOnlyHint")}
+          {t(micOnly ? "meeting.micOnlyHint" : captureSystem ? "meeting.headphonesHint" : "meeting.selfOnlyHint")}
         </p>
         {screenDenied && (
           <p className="mt-3 rounded-lg border border-border bg-muted px-3 py-2 text-xs text-foreground">
@@ -139,8 +148,16 @@ export function MeetingStartDialog({
         )}
         {micDenied && !screenDenied && (
           <p className="mt-3 rounded-lg border border-border bg-muted px-3 py-2 text-xs text-foreground">
-            {t("meeting.micDenied")}
+            {t(micOnly ? "meeting.micDeniedIpad" : "meeting.micDenied")}
           </p>
+        )}
+        {micOnly && micDenied && onOpenSettings && (
+          <button
+            onClick={onOpenSettings}
+            className="mt-2 rounded-lg border border-border px-3 py-1 text-xs text-foreground hover:bg-accent transition-colors"
+          >
+            {t("meeting.openSettings")}
+          </button>
         )}
         {modelMissing && (
           <p className="mt-3 text-xs text-muted-foreground">
