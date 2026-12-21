@@ -3429,10 +3429,18 @@ Notes:
   pages, minus trash / archive) and `mediaIndex` (image OCR, PowerPoint slide
   text, URL excerpt and description, PDF and Word (.docx) text extracted in
   the background, and the text of legacy Office files (.doc / .xls / .ppt,
-  `src/lib/legacy-office/`; for the index, spreadsheet rows without any text
-  cell are dropped so that raw measurement tables do not inflate it). The
-  fingerprint of a legacy file carries `LEGACY_OFFICE_TEXT_VERSION`: raising
-  it re-reads only those files, including the ones that failed before; in the desktop app only, the transcript of a recording or
+  `src/lib/legacy-office/`), and the text of delimited data (`table-text.ts`:
+  CSV, TSV and the like in UTF-8, Shift_JIS or UTF-16). An `.xlsx` is found
+  through the CSV materials its sheets became; the workbook itself is read
+  only when it has no live sheet material, and not when its XML would unpack
+  to more than 20 MB. For every table (`.xls`, `.xlsx`, delimited data),
+  `src/lib/searchable-rows.ts` drops rows without any word and rows that
+  repeat the same words with other numbers, and stops at 200,000 characters
+  per file, so that raw measurement data does not inflate the index. Files of
+  40 MB or more are not read, and linked files (type `url`) never are. The
+  fingerprints carry `LEGACY_OFFICE_TEXT_VERSION` or `DATA_TEXT_VERSION`:
+  raising one re-reads only those files, including the ones that failed
+  before; in the desktop app only, the transcript of a recording or
   video, read from its `transcript.json` and re-read when its transcription
   job turns done; the stored text of an AI conversation) through one
   reconcile loop (`use-lexical-sync.ts`), so saves, deletes, archives and
