@@ -2,12 +2,14 @@
 //
 // 測定装置のソフトや Web の表の書き出しには、タブ区切りの文字や HTML の表を .xls の名前で保存する
 // ものが多い（Excel は開けるので気づかれない）。旧形式の入れ物でなければ、文字として読んでみる。
+// 検索の索引は、CSV・TSV などのデータ素材もここで読む（文字コードの見分け方をそろえるため）。
 
+import { searchableRows } from "../searchable-rows";
 import { decodeUtf16, tidyText } from "./binary";
 
 export type DisguisedTextOptions = {
   maxChars: number;
-  /** 言葉の無い行（測定値だけの行）を省く */
+  /** 言葉の無い行（測定値だけの行）などを省く（lib/searchable-rows） */
   linesWithWordsOnly?: boolean;
 };
 
@@ -20,28 +22,8 @@ export function readDisguisedText(bytes: Uint8Array, options: DisguisedTextOptio
   if (/[\x00-\x08\x0e-\x1a\x1c-\x1f]/.test(text.slice(0, 4096))) return null;
   const isMarkup = /^\s*(?:<\?xml|<!doctype|<html|<table|<head|<meta|<body)/i.test(text.slice(0, 1024));
   const plain = isMarkup ? stripMarkup(text, options.maxChars) : text;
-  const kept = options.linesWithWordsOnly ? linesWithWords(plain, options.maxChars) : plain.slice(0, options.maxChars);
+  const kept = options.linesWithWordsOnly ? searchableRows(plain) : plain.slice(0, options.maxChars);
   return tidyText(kept.replace(/\r\n?/g, "\n"));
-}
-
-/**
- * 言葉のある行だけを残す。指数表記の 1.0E-5 の E は言葉とみなさない。
- * 測定値が何百万行も続くファイルがあるので、行に分けず、次の言葉まで一息に飛ばす
- */
-function linesWithWords(text: string, maxChars: number): string {
-  const word = /(?<!\d)\p{L}|(?![eE][+-]?\d)\p{L}/gu;
-  const out: string[] = [];
-  let total = 0;
-  for (let m = word.exec(text); m && total < maxChars; m = word.exec(text)) {
-    const start = text.lastIndexOf("\n", m.index) + 1;
-    const next = text.indexOf("\n", m.index);
-    const end = next < 0 ? text.length : next;
-    const line = text.slice(start, Math.min(end, start + maxChars - total));
-    out.push(line);
-    total += line.length + 1;
-    word.lastIndex = end;
-  }
-  return out.join("\n");
 }
 
 function decodeText(bytes: Uint8Array): string | null {
@@ -50,7 +32,7 @@ function decodeText(bytes: Uint8Array): string | null {
   const head = new TextDecoder("windows-1252").decode(bytes.subarray(0, 2048));
   const declared = /charset\s*=\s*["']?([\w-]+)|encoding\s*=\s*["']([\w-]+)/i.exec(head);
   // 日本語の古いファイルを先に考える: UTF-8 として正しければ UTF-8、次に Shift_JIS
-  for (const label of [declared?.[1] ?? declared?.[2], "utf-8", "shift_jis", "windows-1252"]) {
+  for (const label of [declared?.[1] ?? declared?.[2], "utf-8", "shift_jis"]) {
     if (!label) continue;
     try {
       return new TextDecoder(label, { fatal: true }).decode(bytes);
@@ -58,7 +40,13 @@ function decodeText(bytes: Uint8Array): string | null {
       // この文字コードではない（または知らない名前）。次を試す
     }
   }
-  return null;
+  // 途中で切れた・数バイトだけ壊れた日本語のファイル。読めない字がごくわずかなら、その文字コードとみなす
+  for (const label of ["utf-8", "shift_jis"]) {
+    const loose = new TextDecoder(label).decode(bytes);
+    const japanese = loose.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu)?.length ?? 0;
+    if ((loose.match(/\ufffd/g)?.length ?? 0) * 20 < japanese) return loose;
+  }
+  return new TextDecoder("windows-1252").decode(bytes);
 }
 
 /** 測定値の表や欧文でよく使う、名前つきの文字（大文字と小文字は区別する） */

@@ -106,11 +106,22 @@ Word files get extra care: the built-in preview converts formats browsers cannot
 
 PowerPoint and Excel files brought in through the intake sheet (below) get their own treatment too: a `.pptx` keeps its slide text searchable and pulls its embedded pictures out as image materials, and a `.xlsx` turns each sheet into its own CSV data material (named `<workbook> / <sheet>.csv`) so it flows through the same table import as any other delimited data. <Badge type="tip" text="Added in v0.65.0 (2026-09-08)" /> A `.pptx` or `.xlsx` already sitting in your library that hasn't been expanded yet can still be expanded later from the material menu (**Extract slides and images** / **Turn sheets into tables**). <Badge type="tip" text="Added in v0.66.0 (2026-09-08)" />
 
+### Finding tables by their contents {#searching-tables}
+
+The words inside a CSV, TSV or other delimited file, and inside an Excel file, are searchable from `⌘K`: sheet names, column names, and the text in the cells. The sheets of an `.xlsx` show up as their CSV materials. Tables that were already in your library are read in the background after you update the app. Japanese files saved in Shift_JIS are read too.
+
+Measurement data can run to millions of rows, so not every row goes into the search:
+
+- Rows that hold only numbers are left out. You can find a table by the words in it, not by a measured value.
+- When rows repeat the same words and only the numbers differ, the first one is kept.
+- At most 200,000 characters are kept per file, from the top. That is about 6,000 rows of 30 characters.
+- A file of 40 MB or more is searchable only by its name. So is a [linked file](#linked-read), whose contents Graphium does not copy.
+
 ### Older Office files (.doc, .xls, .ppt) {#older-office-files}
 
 Files saved in the format Word, Excel and PowerPoint used until 2003 become materials too, one by one or with a whole folder. Their text is searchable from `⌘K`, like the text of a `.docx`. Files that were already in your library are read in the background after you update the app.
 
-- **What is read**: the text of a Word file, the cells of every sheet and the text boxes of an Excel file, and the text of each PowerPoint slide. For search, Excel rows that hold only numbers are left out, and at most two million characters are read per file. Dates in Excel cells are read as Excel's internal day numbers, so searching for a date does not find them.
+- **What is read**: the text of a Word file, the cells of every sheet and the text boxes of an Excel file, and the text of each PowerPoint slide. For search, at most two million characters are read from a Word or PowerPoint file, and Excel sheets follow [the rules for tables](#searching-tables). Dates in Excel cells are read as Excel's internal day numbers, so searching for a date does not find them.
 - **What is not**: superscripts and subscripts (10⁵ is read as 105), pictures, and speaker notes. There is no preview. Open the file in its own app to see it as it looks, and save it as `.docx`, `.xlsx` or `.pptx` to use the features described above.
 - **Files that cannot be read** are still registered, but only their name is searchable: files protected with a password, damaged files, files of 40 MB or more, and formats older than Word 97, Excel 5.0 and PowerPoint 97.
 

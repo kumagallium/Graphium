@@ -135,6 +135,19 @@ async function extractLegacyOfficeTextForIndex(fileId: string): Promise<string |
   }
 }
 
+/** データ素材（CSV など）と、展開されていない .xlsx の、探せる行を取り出す。失敗・巨大・空は null */
+async function extractTableTextForIndex(fileId: string, mode: "data" | "xlsx"): Promise<string | null> {
+  try {
+    const buf = await readMediaWithinLimit(fileId);
+    if (!buf) return null;
+    const { delimitedSearchText, xlsxSearchText } = await import("./table-text");
+    const bytes = new Uint8Array(buf);
+    return (mode === "data" ? delimitedSearchText(bytes) : await xlsxSearchText(bytes)) || null;
+  } catch {
+    return null;
+  }
+}
+
 /** Word（.docx）の本文を抽出する（mammoth は遅延ロード）。失敗・巨大・空は null */
 async function extractDocxTextForIndex(fileId: string): Promise<string | null> {
   try {
@@ -296,6 +309,8 @@ export function useLexicalIndexSync(params: LexicalSyncParams): void {
             ? await extractDocxTextForIndex(d.sourceId)
             : plan.mode === "legacyOffice"
               ? await extractLegacyOfficeTextForIndex(d.sourceId)
+              : plan.mode === "data" || plan.mode === "xlsx"
+                ? await extractTableTextForIndex(d.sourceId, plan.mode)
               : await extractPdfTextForIndex(d.sourceId);
         // 抽出できなかった PDF / Office は「空で索引済み」にして毎回の再抽出を避ける（uploadedAt が変われば再試行）
         return { kind: "asset", sourceId: d.sourceId, title: name, fingerprint: d.fingerprint, chunks: text ? chunkPlainText(text) : [] };

@@ -7,6 +7,7 @@
 // 保守されているものが無いため（比較は docs/ARCHITECTURE.md の §7）。
 
 import { isCompoundFile, readCompoundFile, CfbError } from "./cfb";
+import { searchableRows } from "../searchable-rows";
 import { readDisguisedText } from "./disguised";
 import { readDocText } from "./doc";
 import { LegacyOfficeError } from "./error";
@@ -38,7 +39,10 @@ export function extractLegacyOfficeText(bytes: Uint8Array, options: LegacyOffice
     const file = readCompoundFile(bytes);
     // パスワード付きの .docx / .xlsx / .pptx も、同じ入れ物に包まれている
     if (file.has("EncryptedPackage")) throw new LegacyOfficeError("encrypted");
-    if (file.has("Workbook") || file.has("Book")) return readXlsText(file, { maxChars, textRowsOnly: options.forSearch });
+    if (file.has("Workbook") || file.has("Book")) {
+      const text = readXlsText(file, { maxChars, textRowsOnly: options.forSearch });
+      return options.forSearch ? searchableRows(text) : text;
+    }
     if (file.has("WordDocument")) return readDocText(file, maxChars);
     if (file.has("PowerPoint Document")) return readPptText(file, maxChars);
   } catch (err) {
