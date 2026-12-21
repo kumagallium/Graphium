@@ -5424,7 +5424,19 @@ The same `src/` tree is built four different ways.
   once it returns. Each `IntakeReceptacle` instance also cancels its own
   scan on unmount, so a receptacle that leaves the screen mid-scan (modal
   closed, folder re-picked) doesn't leave an unreachable scan running to
-  completion. `IntakeFile.getFile()` then reads one file at a time through
+  completion. The scan still does not stat anything, so a large selection
+  (500 files or more, or 1 GiB or more where sizes are known) stops at a
+  confirmation step before the import loop starts. `stat_scanned_files`
+  fills in sizes afterwards, 2,000 paths per call on 8 threads, largest
+  kinds first (video, data, audio, image, document, note), and answers
+  only for paths on the same allowlist `read_scanned_file` uses; a path
+  outside it, a missing file and a directory all come back as `None`, so
+  the command cannot be used to probe for files. The user can start
+  before sizing finishes. `data_dir_free_bytes` reports free space where
+  media is copied to; the import loop re-reads it every 25 materials and
+  stops before a file that would leave less than 2 GiB, because a full
+  disk also breaks note saves. `IntakeFile.getFile()` then reads one file
+  at a time through
   `read_scanned_file` as the import loop reaches it, so nothing is read
   ahead of where the progress bar sits. That command returns raw bytes
   (`tauri::ipc::Response`) rather than the Base64 `read_media_file` uses:

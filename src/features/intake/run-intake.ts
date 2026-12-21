@@ -40,7 +40,16 @@ export type MarkdownImportResult = {
 };
 
 /** 投入口全体の進捗（notes + materials を合算した done/total） */
-export type IntakeProgress = { done: number; total: number; current?: string; failed: string[] };
+export type IntakeProgress = {
+  done: number;
+  total: number;
+  current?: string;
+  failed: string[];
+  /** 済んだ分のバイト数（size が分かるファイルだけ足す）。残り時間の見積もりに使う */
+  doneBytes?: number;
+  /** 全体のバイト数（size が分かるファイルだけ足す）。1 件も分からなければ付けない */
+  totalBytes?: number;
+};
 
 export type IntakeDeps = {
   /**
@@ -74,6 +83,11 @@ export type IntakeDeps = {
    * entry は登録された（または既存の）素材そのもの — OCR 対象の判定（画像かどうか・
    * 既に読み取り済みか）に使う
    */
+  /**
+   * 保存先の空き（バイト）。分からなければ null。渡すと、空きが少なくなったところで
+   * 素材の取り込みを止める（デスクトップ版だけ。ブラウザ版は調べられない）
+   */
+  freeBytes?: () => Promise<number | null>;
   uploadAsset: (
     file: File,
   ) => Promise<{ fileId?: string; entry?: MediaIndexEntry; duplicate?: boolean } | void | unknown>;
@@ -145,6 +159,8 @@ export type IntakeOutcome = {
   officeSkipped: number;
   /** Excel の展開で、上限のために下の行・後ろのシートを切ったシートの合計件数 */
   officeTruncated?: number;
+  /** 保存先の空きが少なくなって止めたとき、取り込まなかった素材の件数 */
+  stoppedForSpace?: number;
 };
 
 /**
@@ -182,8 +198,16 @@ export function mergeOutcome(a: IntakeOutcome, b: IntakeOutcome): IntakeOutcome 
     ...(a.officeTruncated !== undefined || b.officeTruncated !== undefined
       ? { officeTruncated: (a.officeTruncated ?? 0) + (b.officeTruncated ?? 0) }
       : {}),
+    ...(a.stoppedForSpace !== undefined || b.stoppedForSpace !== undefined
+      ? { stoppedForSpace: (a.stoppedForSpace ?? 0) + (b.stoppedForSpace ?? 0) }
+      : {}),
   };
 }
+
+/** 保存先の空きを確かめ直す間隔（素材の件数） */
+const SPACE_CHECK_EVERY = 25;
+/** 保存先に残しておく空き。これを割り込む素材は入れずに止める（2 GiB） */
+export const SPACE_RESERVE_BYTES = 2 * 1024 ** 3;
 
 /** PowerPoint (.pptx) / Excel (.xlsx) か（拡張子判定。旧形式 .ppt/.xls は対象外） */
 function isExpandableOfficeFile(fileName: string): boolean {
@@ -204,6 +228,21 @@ export async function runIntake(
   const { notes, materials, skipped } = classifyIntakeFiles(files);
   const total = notes.length + materials.length;
   const failed: string[] = [];
+
+  // 残り時間の見積もり用に、size が分かるファイルのバイト数を足していく。
+  // notes は件数 done に対応する先頭 n 件ぶん、materials は処理に入った件の手前までを済みとする
+  const sizeOf = (f: IntakeFile) => f.size ?? 0;
+  const notesBytes = notes.reduce((sum, f) => sum + sizeOf(f), 0);
+  const totalBytes = notesBytes + materials.reduce((sum, f) => sum + sizeOf(f), 0);
+  // 1 件でも大きさが分からないと、分かった分だけの割合になって大きく外れる
+  // （大きな数ファイルが済んだだけで「1 分未満」になる）。そのときは付けず、件数で見積もらせる
+  const allSized = notes.every((f) => f.size !== undefined) && materials.every((f) => f.size !== undefined);
+  const bytesFields = (doneBytes: number) => (allSized && totalBytes > 0 ? { doneBytes, totalBytes } : {});
+  // 進捗のたびに先頭から足し直さないよう、累積を先に作っておく
+  const notesBytesPrefix = [0];
+  for (const f of notes) notesBytesPrefix.push(notesBytesPrefix[notesBytesPrefix.length - 1] + sizeOf(f));
+  const noteBytesDone = (done: number) => notesBytesPrefix[Math.min(Math.max(done, 0), notes.length)];
+  let materialsBytesDone = 0;
 
   // フォルダの引き継ぎ: 落としたファイル群に共通の根があれば 1 回だけ計算し、
   // 以降は folderOfFile(file) で「親/子」文字列（無ければ undefined=未分類）を引く
@@ -244,9 +283,16 @@ export async function runIntake(
       markdownResult = await deps.importMarkdown(
         notes,
         (p) => {
-          onProgress({ done: p.done, total, current: p.current, failed: [...failed, ...p.failed] });
+          onProgress({
+            done: p.done,
+            total,
+            current: p.current,
+            failed: [...failed, ...p.failed],
+            ...bytesFields(noteBytesDone(p.done)),
+          });
         },
-        { allFiles: files, folderOf: folderOfFile, readFile },
+        // 確認の画面で画像の種類を外しても、ノートが参照している画像は一緒に入れる
+        { allFiles: extra?.resolveFrom ?? files, folderOf: folderOfFile, readFile },
       );
     } catch (err) {
       console.warn("[intake] Markdown の取り込みが途中で失敗:", err);
@@ -267,20 +313,40 @@ export async function runIntake(
   let officeDerived = 0;
   let officeSkipped = 0;
   let officeTruncated = 0;
+  let stoppedForSpace = 0;
+  let spaceBudget: number | null = null;
   const notesDone = notes.length;
   for (let i = 0; i < materials.length; i++) {
     const m = materials[i];
-    onProgress({ done: notesDone + i, total, current: m.name, failed });
+    onProgress({
+      done: notesDone + i,
+      total,
+      current: m.name,
+      failed,
+      ...bytesFields(notesBytes + materialsBytesDone),
+    });
     try {
       // 実体は共有キャッシュ経由で読む（notes 側の resolveImage が同じ
       // IntakeFile を先に読んでいれば、ここではその Promise を使い回すだけになる）
       const rawFile = await readFile(m);
+      // 保存先の空きを使い切ると、ノートの保存まで失敗する。少なくなったら残りは入れずに止める。
+      // 空きは数件ごとに確かめ、その間は入れた分を引いて見積もる
+      if (deps.freeBytes && i % SPACE_CHECK_EVERY === 0) {
+        const free = await deps.freeBytes().catch(() => null);
+        spaceBudget = free === null ? null : free - SPACE_RESERVE_BYTES;
+      }
+      if (spaceBudget !== null && spaceBudget < rawFile.size) {
+        stoppedForSpace = materials.length - i;
+        break;
+      }
       const result = await deps.uploadAsset(rawFile);
       materialsUploaded += 1;
       const duplicate =
         result && typeof result === "object" && (result as { duplicate?: boolean }).duplicate === true;
       if (duplicate) {
         materialsExisting += 1;
+      } else if (spaceBudget !== null) {
+        spaceBudget -= rawFile.size;
       }
       // 文字がまだ読めていない画像だけを裏読み対象にする。新規登録した画像は
       // 常に対象、既存（duplicate）は ocrText が無いものだけ（読み済みを読み直さない）
@@ -333,9 +399,10 @@ export async function runIntake(
       // （notes 側は materials より先に完走しているため、ここで消しても
       // 二重読み防止の役目は既に終わっている）
       fileReadCache.delete(m);
+      materialsBytesDone += sizeOf(m);
     }
   }
-  onProgress({ done: total, total, failed });
+  onProgress({ done: total, total, failed, ...bytesFields(totalBytes) });
 
   // 対象外ファイルの内訳を拡張子ごとに数える。走査の段階で外された分
   // （デスクトップのネイティブ走査）は files に載っていないので、渡された内訳を足す
@@ -374,5 +441,6 @@ export async function runIntake(
     officeDerived,
     officeSkipped,
     officeTruncated,
+    ...(stoppedForSpace > 0 ? { stoppedForSpace } : {}),
   };
 }
