@@ -847,9 +847,9 @@ A table is drawn the way tables usually are in papers: a heavy line above and be
 
 On screen, a faint grid shows where each cell is, so you can still resize columns and select cells. The faint grid is not printed. A PDF and a Word export carry only the three lines.
 
-Columns of numbers are aligned to the right so the digits line up. A number may carry a unit (`500 g`) or an error (`8.2 ± 0.1 cm`). A column of dates, or one with any text in it, stays on the left. So does a column with only one number, and any table with merged cells. If you choose an alignment for a cell yourself, your choice wins.
+Columns of numbers are aligned to the right so the digits line up <Badge type="tip" text="Added in v0.224.3 (2026-12-21)" />. A number may carry a unit (`500 g`) or an error (`8.2 ± 0.1 cm`). A column of dates, or one with any text in it, stays on the left. So does a column with only one number, and any table with merged cells. If you choose an alignment for a cell yourself, your choice wins.
 
-A PDF and a Word export print the name shown above a table right above it. A table you have not named is printed as "Table 1", "Table 2", just as on screen. That number counts only the tables without a name. To number tables as a paper does, give every table a name that includes its number, such as "Table 1. Dough formula".
+A PDF and a Word export print the name shown above a table right above it <Badge type="tip" text="Added in v0.224.3 (2026-12-21)" />. A table you have not named is printed as "Table 1", "Table 2", just as on screen. That number counts only the tables without a name. To number tables as a paper does, give every table a name that includes its number, such as "Table 1. Dough formula".
 
 ### Expanding a table
 
