@@ -9,6 +9,7 @@
 // - 読むだけのノート（アーカイブ・ゴミ箱・共有の閲覧）では、書いた線を見せるだけ
 
 import { createReactBlockSpec } from "@blocknote/react";
+import { createPortal } from "react-dom";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Eraser, GripHorizontal, Maximize2, Minimize2, PenLine, Redo2, Undo2, ZoomIn, ZoomOut } from "lucide-react";
 import { Button, ExperimentalMark, IconButton } from "../../ui";
@@ -36,6 +37,7 @@ import {
 import { strokesToPngBlob } from "../../features/ink/ink-render";
 import { getInkUpload, rememberInkHeight, replaceInkWithImage } from "../../features/ink/insert-ink-image";
 import { embedInkInPngBlob } from "../../features/ink/png-ink";
+import { rememberInkForImage } from "../../features/ink/InkRewriteToolbarButton";
 
 // インクの色は「紙に書いた色」で、画面の明暗に合わせて変えない（書き出した画像と同じ色で見せる）
 const INK_COLORS = [
@@ -77,6 +79,13 @@ function InkBlockView({ block, editor }: ViewProps) {
   const writtenHeightRef = useRef(savedHeight);
   // 画面いっぱいに広げているか（ノートには残さない。開くたびにノートの中から始まる）
   const [full, setFull] = useState(false);
+  // 切り替えると、欄は画面の最前面（body の直下）とノートの中を行き来して作り直される。
+  // いま書いてある線を渡し直す（取り消しの履歴は切り替えで終わる）
+  const toggleFull = () => {
+    setStrokes(latestRef.current);
+    setFlags((prev) => ({ has: prev.has, undo: false, redo: false }));
+    setFull((prev) => !prev);
+  };
   const [viewportHeight, setViewportHeight] = useState(0);
   const toolbarRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -87,7 +96,7 @@ function InkBlockView({ block, editor }: ViewProps) {
     };
     fit();
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setFull(false);
+      if (event.key === "Escape") toggleFull();
     };
     window.addEventListener("resize", fit);
     window.addEventListener("keydown", onKey);
@@ -272,6 +281,8 @@ function InkBlockView({ block, editor }: ViewProps) {
         blob = result.blob;
       }
       const url = await upload(new File([blob], name, { type: "image/png" }));
+      // 作った直後の画像は、ファイルを読み直さなくても書き直せるように線を覚えておく
+      rememberInkForImage(url, { strokes: [...current], height: heightRef.current, zoom: zoomRef.current });
       if (!replaceInkWithImage(editor, blockId, { url, name, cssWidth: result.cssWidth })) throw new Error("no block");
     } catch {
       // 書いたものは残したまま、もう一度押せるようにする
@@ -308,7 +319,7 @@ function InkBlockView({ block, editor }: ViewProps) {
     );
   }
 
-  return (
+  const body = (
     <div
       data-test="ink-block"
       contentEditable={false}
@@ -320,10 +331,30 @@ function InkBlockView({ block, editor }: ViewProps) {
             "fixed inset-0 z-50 flex flex-col overflow-hidden"
           : "w-full overflow-hidden rounded-lg border border-border",
       )}
-      // 道具を押してもエディタの選択・キーボードを動かさない
-      style={{ userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" }}
+      // 道具を押してもエディタの選択・キーボードを動かさない。画面いっぱいのときは、画面の端
+      // （時計・ホームの線・カメラの切り欠き）に道具が重ならないよう内側に寄せる
+      style={{
+        userSelect: "none",
+        WebkitUserSelect: "none",
+        WebkitTouchCallout: "none",
+        ...(full
+          ? {
+              paddingTop: "env(safe-area-inset-top)",
+              paddingBottom: "env(safe-area-inset-bottom)",
+              paddingLeft: "env(safe-area-inset-left)",
+              paddingRight: "env(safe-area-inset-right)",
+            }
+          : {}),
+      }}
     >
       <div ref={toolbarRef} className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-2 py-1.5">
+        {/* 画面いっぱいのとき: 戻るボタンを、文字つきで左の端に大きく出す（小さな印だけだと押しにくい） */}
+        {full && (
+          <Button size="sm" className="h-10 px-3" onClick={toggleFull} data-test="ink-full-back">
+            <Minimize2 />
+            {t("ink.shrink")}
+          </Button>
+        )}
         <span className="flex items-center gap-1.5 text-xs font-semibold text-foreground" onClick={onTitleTap}>
           {t("ink.title")}
           <ExperimentalMark />
@@ -413,10 +444,11 @@ function InkBlockView({ block, editor }: ViewProps) {
         <IconButton
           aria-label={full ? t("ink.shrink") : t("ink.expand")}
           tooltip={full ? t("ink.shrink") : t("ink.expand")}
-          onClick={() => setFull((prev) => !prev)}
+          onClick={toggleFull}
           data-test="ink-full"
+          className={cn(full && "hidden")}
         >
-          {full ? <Minimize2 /> : <Maximize2 />}
+          <Maximize2 />
         </IconButton>
         <div className="ml-auto flex items-center gap-2">
           {error && (
@@ -455,6 +487,17 @@ function InkBlockView({ block, editor }: ViewProps) {
         </div>
       )}
     </div>
+  );
+
+  if (!full) return body;
+  // 画面いっぱい: ノートの中の位置には場所だけ残し、欄は画面の最前面に出す。
+  // ノートの中に置いたまま position: fixed にすると、親の作り（iPad の画面のずれ・変形のかかった親）
+  // によっては画面全体に広がらず、ノートの中で大きくなるだけになる
+  return (
+    <>
+      <div contentEditable={false} className="w-full rounded-lg border border-dashed border-border" style={{ height: 120 }} />
+      {createPortal(body, document.body)}
+    </>
   );
 }
 

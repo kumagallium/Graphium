@@ -130,8 +130,8 @@ describe("画像の切り出し", () => {
 
 describe("素材のファイル名", () => {
   it("日付と時刻を付け、: を使わない", () => {
-    const name = inkFileName("手書き", new Date(2026, 11, 21, 9, 5));
-    expect(name).toBe("手書き 2026-12-21 09.05.png");
+    const name = inkFileName("手書き", new Date(2026, 11, 21, 9, 5, 7));
+    expect(name).toBe("手書き 2026-12-21 09.05.07.png");
     expect(name).not.toContain(":");
   });
 });

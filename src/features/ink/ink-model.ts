@@ -133,7 +133,8 @@ export function exportLayout(
 export function inkFileName(prefix: string, now: Date): string {
   const pad = (n: number) => String(n).padStart(2, "0");
   const date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-  const time = `${pad(now.getHours())}.${pad(now.getMinutes())}`;
+  // 秒まで入れる（同じ分のうちに書き直して書き終えても、前の画像と同じ名前にならないように）
+  const time = `${pad(now.getHours())}.${pad(now.getMinutes())}.${pad(now.getSeconds())}`;
   return `${prefix} ${date} ${time}.png`;
 }
 
