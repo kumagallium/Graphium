@@ -138,6 +138,7 @@ const enSidebar = [
         collapsed: true,
         items: [
           { text: 'Labels inside figures', link: '/evaluations/ocr-figure-labels' },
+          { text: 'Finding a transcribed line on the photo', link: '/evaluations/handwriting-line-position' },
           { text: 'Notes on the printed Operations graph', link: '/evaluations/paper-plan-graph-notes' },
           { text: 'Notes on the printed step diagram', link: '/evaluations/paper-diagram-notes' },
           { text: 'Putting handwriting on paper back where it was written', link: '/evaluations/paper-notes-placement' },
@@ -290,6 +291,7 @@ const jaSidebar = [
         collapsed: true,
         items: [
           { text: '図の中のラベル', link: '/ja/evaluations/ocr-figure-labels' },
+          { text: '書き起こした行を写真の中で示す', link: '/ja/evaluations/handwriting-line-position' },
           { text: '印刷した工程グラフへの書き込み', link: '/ja/evaluations/paper-plan-graph-notes' },
           { text: '印刷したステップの図への書き込み', link: '/ja/evaluations/paper-diagram-notes' },
           { text: '紙の手書きを書いた場所と表のセルへ', link: '/ja/evaluations/paper-notes-placement' },

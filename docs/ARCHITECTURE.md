@@ -534,6 +534,18 @@ talks to LLM and embedding backends.
   block. Neither the body of the note nor its steps are sent for a page. Each
   top-level block that is still in the document after the insert is recorded
   in `summary.paperInputs`, like the paragraphs from `/read`.
+  Once the transcription is on screen, the client calls
+  `POST /api/paper-notes/locate` in the background with the same photo (plus
+  its `width` and `height` in pixels) and the transcribed `lines` (1 to 300).
+  It returns `lineBoxes`, one entry per line: `[left, top, width, height]` as
+  fractions of the photo, or `null`. It is a separate request because asking
+  for positions together with the text made some models change the text. The
+  unit asked of the model depends on the model ID (pixels for Claude, 0–1000
+  for the others), and an answer outside the photo is dropped. The dialog
+  frames and enlarges the line the cursor is on; `carryLineBoxes`
+  (`paper-notes/page-lines.ts`) keeps the boxes on their lines while the text
+  is edited. A failed request only means no frame is shown. Nothing about the
+  positions is saved.
   "Write by voice" (the microphone at the top right of the note) can also pass
   each utterance that is not a voice cue to `POST /api/meeting/voice-turn`,
   when an AI model is connected and the setting is on (the default). The

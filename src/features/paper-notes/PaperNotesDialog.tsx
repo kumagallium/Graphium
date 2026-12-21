@@ -4,7 +4,7 @@
 // 読み方は 2 つ: additions（印刷した紙への書き足しだけ。今までの読み方）／ page（手書きのページ全体を書き起こす）。
 // 白紙のノートは聞かずに page、本文があるノートは写真が決まったあとに紙の種類（kind）を聞く
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { t, useLocaleSubscription } from "../../i18n";
 import { toGenerationLanguage } from "../../lib/language";
 import { localizeAiError } from "../../lib/ai-error";
@@ -20,7 +20,8 @@ import type { FlowGraphData } from "../network-graph/activity-graph-adapter";
 import type { MemoGeneratedBy, MemoSourceEdge } from "../mobile-capture";
 import { buildPaperFlow, buildPlanPaperFlow, type PaperBoxTarget, type PaperFlow } from "./flow";
 import type { AppliedSkill } from "../skill/skill-purpose";
-import { prepareImage, readPaperNotes, transcribePaperPage, type PreparedImage } from "./read-service";
+import { carryLineBoxes, type LineBox } from "./page-lines";
+import { locatePaperPageLines, prepareImage, readPaperNotes, transcribePaperPage, type PreparedImage } from "./read-service";
 import { isBlankDocument } from "./blank-note";
 import { parseMarkdownToBlocksWithMath } from "../math/markdown-math";
 import {
@@ -38,7 +39,7 @@ import {
   toStepMemoItems,
 } from "./review-state";
 import type { PaperRecord, PaperStep } from "./types";
-import { PaperNotesDialogView, type PaperImageOption, type PaperNotesStage, type PaperReadMode } from "./PaperNotesDialogView";
+import { PaperNotesDialogView, type PageLocating, type PaperImageOption, type PaperNotesStage, type PaperReadMode } from "./PaperNotesDialogView";
 import { isPaperPhotoCandidate } from "./photo-candidates";
 
 /** その表で、紙から値を入れない列の名前（列の保護・計算が書き込む列） */
@@ -106,6 +107,9 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
   // 手書きのページの書き起こし（Markdown）と、AI が返したままの文（直したかの判定に使う）
   const [pageText, setPageText] = useState("");
   const [pageRead, setPageRead] = useState("");
+  // 書き起こしたままの各行（pageRead の行）の写真の中の位置。書き起こしを見せたあとに裏で聞く
+  const [pageBoxes, setPageBoxes] = useState<LineBox[]>([]);
+  const [locating, setLocating] = useState<PageLocating>("idle");
   const [errorMessage, setErrorMessage] = useState("");
   const abortRef = useRef<AbortController | null>(null);
   const photoUrlRef = useRef<string | undefined>(undefined);
@@ -163,6 +167,8 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
     setSelectedId(null);
     setPageText("");
     setPageRead("");
+    setPageBoxes([]);
+    setLocating("idle");
     setPhoto(undefined);
     const isBlank = isBlankDocument(getEditor()?.document ?? []);
     setBlank(isBlank);
@@ -226,7 +232,20 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
           setPageRead(page.markdown);
           setModel(page.model);
           setFellBack(page.fellBack);
+          setPageBoxes([]);
+          setLocating("running");
           setStage("pageReview");
+          // 位置は待たせずに裏で聞く。取れなくても書き起こしは使えるので、エラーの画面にはしない
+          void locatePaperPageLines({ image, markdown: page.markdown, signal: ac.signal }).then(
+            (boxes) => {
+              if (ac.signal.aborted) return;
+              setPageBoxes(boxes);
+              setLocating(boxes.some((b) => b !== null) ? "done" : "failed");
+            },
+            () => {
+              if (!ac.signal.aborted) setLocating("failed");
+            },
+          );
           return;
         }
         const out = await readPaperNotes({
@@ -538,6 +557,9 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
     }
   }, [getEditor, pageText, pageRead, noteId, source, model, onNotify, close]);
 
+  // 直したあとの各行の位置（書き起こしたままの行から引き継ぐ）
+  const lineBoxes = useMemo(() => carryLineBoxes(pageRead, pageText, pageBoxes), [pageRead, pageText, pageBoxes]);
+
   // Esc で閉じる（読み取り中は「やめる」と同じ）。確かめている間は閉じない
   useEffect(() => {
     if (!open) return;
@@ -564,6 +586,8 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
       readMode={readMode}
       pageText={pageText}
       onPageTextChange={setPageText}
+      lineBoxes={lineBoxes}
+      locating={locating}
       onCancel={cancelReading}
       photoName={source?.name}
       photoUrl={photoUrl}

@@ -17,7 +17,8 @@
  *   - 手書き: IMG_1391-upright.jpg / IMG_1392-upright.jpg（ノート paper-a）
  *   - セル:   sheet-B-1.jpg / sheet-B-2.jpg（ノート paper-b）
  *   - ページ: notebook-page.jpg と transcribe-notebook-page.md（白紙のノート paper-page。
- *             POST /api/paper-notes/transcribe を横取りして、この Markdown を返す）
+ *             POST /api/paper-notes/transcribe を横取りして、この Markdown を返す）。
+ *             locate-notebook-page.json は POST /api/paper-notes/locate の返事の記録（{ lineBoxes }）
  * ノート paper-a（食パンの試作計画）・paper-b（食パンの試作計画 2 回目）は、隔離 DATA_DIR の notes/ に
  * 先に置いておく。素材とノートは公開リポジトリには入れない（測定の記録のほうにある）。
  *
@@ -204,6 +205,14 @@ async function handwrittenPage() {
       contentType: "application/json",
       body: JSON.stringify({ markdown: readFileSync(record, "utf8").trim(), model: "claude-opus-5-5" }),
     });
+  });
+  await enCtx.route("**/api/paper-notes/locate", async (route) => {
+    const boxes = join(assets, "locate-notebook-page.json");
+    await route.fulfill(
+      existsSync(boxes)
+        ? { status: 200, contentType: "application/json", body: readFileSync(boxes, "utf8") }
+        : { status: 500, contentType: "application/json", body: JSON.stringify({ error: `no record: ${boxes}` }) },
+    );
   });
   const p = await enCtx.newPage();
   p.on("pageerror", (e) => console.log("  pageerror", String(e).slice(0, 200)));

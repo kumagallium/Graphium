@@ -203,9 +203,16 @@ You can also use a photo of a page you wrote by hand in an ordinary notebook, no
 - **A blank note**: after you choose the photo, the AI transcribes the whole page and the dialog shows the text next to the photo. Fix any misreadings (unreadable words are marked `[?]`), then press **Add to note**. The page replaces the empty body.
 - **A note that already has text**: after you choose the photo, the dialog asks which kind of paper it is. Choose **A printout of this note** to read only what you added by hand, as described above. Choose **A handwritten page** to transcribe the whole page and add it at the end of the body.
 
-![The Import handwriting dialog on a blank note. On the left, the photo of a notebook page with a bread trial written on it (a sample made with handwriting-style fonts, not real handwriting). On the right, the transcription as editable text under the hint to compare it with the photo, and the Add to note button below](/screenshots/paper-notes-page-review.png)
+While you check the text, the photo shows where each line was written:
 
-For a handwritten page, the body of the note is not sent to the AI. Only the photo you chose is sent.
+- Put the cursor on any line. That line is framed on the photo and enlarged below it, together with the lines around it.
+- When there are unreadable words, press **Next** above the text to go from one `[?]` to the next.
+
+The AI finds the places after the text appears, so this starts working a little later. You can edit the text while you wait. The position is approximate and can be about a line off with some models ([how often it was right](/evaluations/handwriting-line-position)). If the places cannot be found, the photo shows no frame, and you can still edit and add the text.
+
+![The Import handwriting dialog on a blank note. On the left, the photo of a notebook page with a bread trial written on it (a sample made with handwriting-style fonts, not real handwriting), with the line "added (scribble) after 5 min" framed and enlarged below the photo. On the right, the transcription as editable text with that line's [?] selected, "Unreadable: 1 of 2" and the Next button above it, and the Add to note button below](/screenshots/paper-notes-page-review.png)
+
+For a handwritten page, the body of the note is not sent to the AI. What is sent is the photo you chose and, to find where each line is, the same photo again with the text the AI transcribed from it.
 
 ### How to write on the paper
 
