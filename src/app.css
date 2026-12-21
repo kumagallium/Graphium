@@ -1878,3 +1878,14 @@ body[data-note-tools-menu] *:has(> .bn-suggestion-menu) {
 body[data-note-tools-menu] .bn-suggestion-menu {
   max-height: var(--note-tools-menu-max-height) !important;
 }
+
+/* 触る端末: ノートの中の画像を長押ししても、OS の画像メニュー（保存・コピー・共有）を出さない。
+   このメニューが出たあと、画像をタップしても選べず書式ツールバーも出なくなることがあった（iPad）。
+   画像の保存は、選んだときのツールバーのダウンロードから行える */
+@media (pointer: coarse) {
+  .bn-editor [data-content-type="image"] img {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+}

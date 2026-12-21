@@ -213,6 +213,46 @@ function InkBlockView({ block, editor }: ViewProps) {
     },
     [flush],
   );
+  // 道具の列のボタンを、指やペンで触れて離した時点で動かす。
+  // ノートの中では、最初のタップをエディタ（ブロックの選択・キーボードの出し入れ）が先に受け、
+  // click が届かないことがある（何回か押さないと反応しない）。pointerup で自分から押し、
+  // あとから届く本物の click は 1 回だけ捨てる。マウスとキーボードは今までどおり click で動く
+  const tapRef = useRef<{ down: Element | null; at: number; own: boolean }>({ down: null, at: 0, own: false });
+  const tapHandlers = {
+    onPointerDown: (event: React.PointerEvent<HTMLDivElement>) => {
+      if (event.pointerType === "mouse") return;
+      tapRef.current.down = (event.target as Element).closest?.("button") ?? null;
+      // エディタに選択・フォーカスを動かさせない
+      event.preventDefault();
+      event.stopPropagation();
+    },
+    onPointerUp: (event: React.PointerEvent<HTMLDivElement>) => {
+      if (event.pointerType === "mouse") return;
+      const button = (event.target as Element).closest?.("button") as HTMLButtonElement | null;
+      const down = tapRef.current.down;
+      tapRef.current.down = null;
+      if (!button || button !== down || button.disabled) return;
+      event.preventDefault();
+      tapRef.current.at = Date.now();
+      tapRef.current.own = true;
+      try {
+        button.click();
+      } finally {
+        tapRef.current.own = false;
+      }
+    },
+    onClickCapture: (event: React.MouseEvent<HTMLDivElement>) => {
+      if (tapRef.current.own) return;
+      if (Date.now() - tapRef.current.at < 700) {
+        // pointerup で押し済み。あとから届いた click で 2 回動かさない
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    },
+    onMouseDown: (event: React.MouseEvent<HTMLDivElement>) => event.stopPropagation(),
+    onTouchStart: (event: React.TouchEvent<HTMLDivElement>) => event.stopPropagation(),
+  };
+
   /** 欄の下の端を引っ張って、高さを変える。書いた線が隠れる高さにはしない */
   const dragRef = useRef<{ pointerId: number; startY: number; startHeight: number } | null>(null);
   const onResizeDown = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -347,14 +387,11 @@ function InkBlockView({ block, editor }: ViewProps) {
           : {}),
       }}
     >
-      <div ref={toolbarRef} className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-2 py-1.5">
-        {/* 画面いっぱいのとき: 戻るボタンを、文字つきで左の端に大きく出す（小さな印だけだと押しにくい） */}
-        {full && (
-          <Button size="sm" className="h-10 px-3" onClick={toggleFull} data-test="ink-full-back">
-            <Minimize2 />
-            {t("ink.shrink")}
-          </Button>
-        )}
+      <div
+        ref={toolbarRef}
+        className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-2 py-1.5"
+        {...tapHandlers}
+      >
         <span className="flex items-center gap-1.5 text-xs font-semibold text-foreground" onClick={onTitleTap}>
           {t("ink.title")}
           <ExperimentalMark />
@@ -456,7 +493,14 @@ function InkBlockView({ block, editor }: ViewProps) {
               {error}
             </span>
           )}
-          <Button size="sm" onClick={done} disabled={saving}>
+          {/* 画面いっぱいのとき: 戻るボタンを、文字つきで「書き終える」の隣に出す（小さな印だけだと押しにくい） */}
+          {full && (
+            <Button size="sm" variant="outline" className="h-10 px-3" onClick={toggleFull} data-test="ink-full-back">
+              <Minimize2 />
+              {t("ink.shrink")}
+            </Button>
+          )}
+          <Button size="sm" className="h-10 px-3" onClick={done} disabled={saving}>
             {saving ? t("ink.saving") : t("ink.done")}
           </Button>
         </div>
