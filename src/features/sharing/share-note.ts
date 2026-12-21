@@ -152,6 +152,18 @@ export function stripPrivateHistory(doc: GraphiumDocument): GraphiumDocument {
 }
 
 /**
+ * 共有コピーから「使ったスキルの題」（generatedBy.skills）を落とす。
+ * スキルは手元だけの文書で共有されない。題には所属やプロジェクトの名前が入りうるので、
+ * 共有先へは出さない（常に落とす。includePrivateHistory が真でも載せない）。
+ * 無ければ同じ参照を返す。
+ */
+export function stripAppliedSkillTitles(doc: GraphiumDocument): GraphiumDocument {
+  if (!doc.generatedBy || doc.generatedBy.skills === undefined) return doc;
+  const { skills: _skills, ...generatedBy } = doc.generatedBy;
+  return { ...doc, generatedBy };
+}
+
+/**
  * ノートを shared に書き出し、`sharedRef` 付きの新しい GraphiumDocument を返す。
  * 既に共有済みのノート（doc.sharedRef がある）は同じ id に上書きされる。
  *
@@ -243,6 +255,8 @@ export async function prepareEntryDoc(
   // ── メモをたどれる値は常に落とす（includePrivateHistory が真でも載せない） ──
   // これも hash 計算の前。読める写しの Markdown もこの entryDoc から組む
   entryDoc = stripMemoTraces(entryDoc);
+  // 使ったスキルの題も常に落とす（スキルは共有されない手元の文書）
+  entryDoc = stripAppliedSkillTitles(entryDoc);
 
   // ── 共有先に無い資料（利用者が外すと選んだときだけ）。これも hash 計算の前 ──
   if (options.hideSourceIds?.size) {

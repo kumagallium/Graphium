@@ -23,6 +23,7 @@ import { MAX_IMAGE_BASE64_LENGTH, isAcceptableImageData } from "../services/chat
 import { modelAcceptsImages } from "../../lib/model-vision.js";
 import { noModelRegisteredBody, errorBody, outputTruncatedBody } from "../../lib/ai-error-codes.js";
 import { GENERATION_LANGUAGES, isGenerationLanguage } from "../../lib/language.js";
+import { appendSkillSection } from "../services/skill-section.js";
 
 const app = new Hono();
 
@@ -63,7 +64,7 @@ function checkImageAndModel(
 
 app.post("/read", async (c) => {
   const body = await c.req
-    .json<{ model?: string; language?: string; steps?: unknown; outline?: unknown; flow?: unknown; image?: unknown }>()
+    .json<{ model?: string; language?: string; steps?: unknown; outline?: unknown; flow?: unknown; image?: unknown; skills?: unknown }>()
     .catch(() => null);
   if (!body || typeof body !== "object") return c.json({ error: "Invalid JSON body." }, 400);
 
@@ -92,7 +93,11 @@ app.post("/read", async (c) => {
     const result = await runAgentLoop({
       model,
       modelId: modelConfig.modelId,
-      systemPrompt: buildPaperNotesSystemPrompt(language, steps, outline, flow, boxes),
+      systemPrompt: appendSkillSection(
+        buildPaperNotesSystemPrompt(language, steps, outline, flow, boxes),
+        body.skills,
+        "handwriting",
+      ),
       messages: [
         {
           role: "user" as const,
@@ -123,7 +128,7 @@ app.post("/read", async (c) => {
 });
 
 app.post("/transcribe", async (c) => {
-  const body = await c.req.json<{ model?: string; language?: string; image?: unknown }>().catch(() => null);
+  const body = await c.req.json<{ model?: string; language?: string; image?: unknown; skills?: unknown }>().catch(() => null);
   if (!body || typeof body !== "object") return c.json({ error: "Invalid JSON body." }, 400);
   if (!isGenerationLanguage(body.language)) {
     return c.json({ error: `language must be one of: ${GENERATION_LANGUAGES.join(", ")}.` }, 400);
@@ -137,7 +142,7 @@ app.post("/transcribe", async (c) => {
     const result = await runAgentLoop({
       model,
       modelId: modelConfig.modelId,
-      systemPrompt: buildPaperPageSystemPrompt(body.language),
+      systemPrompt: appendSkillSection(buildPaperPageSystemPrompt(body.language), body.skills, "handwriting"),
       messages: [
         {
           role: "user" as const,

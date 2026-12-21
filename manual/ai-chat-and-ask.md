@@ -486,7 +486,7 @@ An optional text field ("Add a note to steer the AI (optional)") lets you add on
 
 ## Skills: saved prompt templates
 
-A skill is a reusable instruction document — for example a writing-voice guide or a domain glossary — that Graphium can apply automatically. Open **Skill** in the bottom section of the left nav, under the tabs (it sits in the same place in every tab, and appears once an AI model is registered), to see them. Graphium ships with built-in system skills, which cannot be deleted but can be edited and restored with **Reset to default**.
+A skill is a reusable instruction document — for example a writing-voice guide or a domain glossary — that Graphium can add to the AI's instructions. Open **Skill** in the bottom section of the left nav, under the tabs (it sits in the same place in every tab, and appears once an AI model is registered), to see them. Graphium ships with built-in system skills, which cannot be deleted but can be edited and restored with **Reset to default**.
 
 Each skill's **Edit** dialog controls:
 
@@ -494,8 +494,44 @@ Each skill's **Edit** dialog controls:
 |---|---|
 | Description | Shown as a label in the list ("not sent to the AI — the AI reads the prompt body") |
 | **Language** | **All languages** / **Japanese** / **English** — "Applied only when the generation language matches." |
-| **Auto-apply on Ingest** | When on, the skill's prompt is automatically appended as instructions when Graphium generates knowledge from your notes — and in AI chat conversations |
+| **Where to use** | Check the places where the skill applies: **Chat**, **Knowledge**, **Procedure extraction**, **Recording summary**, **Handwriting reading**. The list and the banner on an open skill show the places you picked |
 
 Skills are ordinary documents: click one to edit its prompt body like any note.
 
-The built-in **Knowledge Schema** is the exception to auto-apply: Graphium always supplies its saved body as a separate instruction when an assistant helps with Knowledge, or when Topics, Answers, and Claims are generated. The first saved default follows the UI language at creation time and does not change when you later switch the UI. To replace it deliberately, open the Schema and use the confirmed **Switch to Japanese** or **Switch to English** action; the previous body stays recoverable in History. It defines structure, citations, revision, and upkeep rather than writing voice; it can be edited and reset like a system skill, but cannot be deleted. <Badge type="tip" text="Added in v0.81.1 (2026-09-18)" />
+![The New Skill dialog for a bakery skill: title, description, language, and Where to use with only Procedure extraction checked](/screenshots/skill-where-to-use.png)
+
+### Where a skill applies
+
+In the places you check, the skill's text is **added to the end** of the instructions Graphium sends to the AI. It does not replace Graphium's own instructions.
+
+| Place | What the skill reaches |
+|---|---|
+| **Chat** | AI chat |
+| **Knowledge** | Rewriting and merging Topics, summaries of materials, rewriting Answers (Q&A), and extracting Claims (from notes, and from PDF, Word, URL and AI conversations) |
+| **Procedure extraction** | Making a procedure note from a URL, PDF or Word file, and the steps part of an experiment plan made from a chat answer |
+| **Recording summary** | The summary of a recording, and making it again. Not applied when hiding names and contacts is on for that recording, so a skill cannot undo the hiding |
+| **Handwriting reading** | Reading paper annotations, and transcribing a handwritten page |
+
+What does not change:
+
+- **The output format.** The JSON shape, the kinds of labels and the way citations are written stay as Graphium defines them. If a skill asks for another format, that part is ignored.
+- **Judging steps.** Skills do not reach duplicate checks, source checks, upkeep checks, sorting into Topics, translation, or cleaning up transcripts. Their defaults were set by measuring, so they are not open.
+- **When no skill applies**, the instructions are the same as before.
+
+A skill written for one field may meet a material from another. Graphium tells the AI to ignore a skill when the material is outside the field the skill describes. This is an instruction, not a guarantee.
+
+A procedure note or experiment plan made with skills keeps their titles (the stored field is `generatedBy.skills`). A shared copy of the note does not carry these titles. Claude and other tools that use Graphium through MCP get the same skills when they extract procedures or write Topics.
+
+For example, a baking team might write a skill for **Procedure extraction** and **Knowledge** like this:
+
+```
+Always keep the baking temperature and time as step conditions.
+Name the operations "mix", "proof", "shape", "bake" and "cool".
+Write flour as a material, and its protein content as an attribute.
+```
+
+Then a recipe PDF gives steps that carry the temperature and time, and a Topic about proofing uses the same terms.
+
+**Skills made before this setting existed.** They keep their old reach until you choose the places again: chat, plus extracting Claims from notes, adding to an existing page, and regenerating. This includes the two built-in voice skills. The list shows **Chat** and **Knowledge** for them. Newer places, such as writing Topics, do not reach them until you open the skill and save the places once. A skill you make now applies exactly where you check.
+
+The built-in **Knowledge Schema** is not one of these: Graphium always supplies its saved body as a separate instruction when an assistant helps with Knowledge, or when Topics, Answers, and Claims are generated. The first saved default follows the UI language at creation time and does not change when you later switch the UI. To replace it deliberately, open the Schema and use the confirmed **Switch to Japanese** or **Switch to English** action; the previous body stays recoverable in History. It defines structure, citations, revision, and upkeep rather than writing voice; it can be edited and reset like a system skill, but cannot be deleted. <Badge type="tip" text="Added in v0.81.1 (2026-09-18)" />
