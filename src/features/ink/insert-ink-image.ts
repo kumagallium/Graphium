@@ -122,28 +122,3 @@ export function openInkSpace(editor: any, place: "cursor" | "auto"): string | nu
   }
   return id;
 }
-
-// ── キーボードの上に浮かべるペンのボタンの置き場 ──
-
-/** これより縮んだらキーボードが出たとみなす（px。base/touch-viewport-follow と同じ） */
-export const KEYBOARD_MIN_HEIGHT = 150;
-
-/** いちばん大きかった見える高さから、どれだけ縮んだかでキーボードが出ているかを決める */
-export function isKeyboardUp(fullHeight: number, visibleHeight: number): boolean {
-  return fullHeight - visibleHeight > KEYBOARD_MIN_HEIGHT;
-}
-
-/**
- * 見えている範囲の右下（キーボードのすぐ上）に置くボタンの左上の位置（position: fixed の座標）。
- * iPad のアプリはキーボードで画面ごと上へずれる（offsetTop が付く）ので、そのぶんを足す
- */
-export function floatingButtonPosition(
-  viewport: { offsetLeft: number; offsetTop: number; width: number; height: number },
-  size: number,
-  margin = 12,
-): { left: number; top: number } {
-  return {
-    left: Math.round(viewport.offsetLeft + viewport.width - size - margin),
-    top: Math.round(viewport.offsetTop + viewport.height - size - margin),
-  };
-}
