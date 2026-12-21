@@ -269,6 +269,8 @@ Under it sits one button:
 - **Open AI settings** when no AI is set up or the credentials were rejected. It takes you to the AI tab.
 - **Send again** for everything else. It sends the same question once more. Your message is not repeated in the conversation.
 
+A chat beside a note fails the same way, except that it shows no list of records.
+
 ## Asking how to use Graphium <Badge type="tip" text="Added in v0.158.0 (2026-11-24)" /> {#asking-how-to-use-graphium}
 
 You can ask in chat whether Graphium can do something, or where a feature is. The answer comes from this manual, which ships inside the app.

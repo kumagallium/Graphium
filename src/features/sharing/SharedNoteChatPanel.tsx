@@ -37,7 +37,7 @@ import { isAgentConfigured, getChatSynthesisModelName } from "../settings";
 import { graphiumDocToMarkdown } from "../markdown-export/doc-to-markdown";
 // barrel（../ai-assistant）は循環するので実ファイルを指す
 import { AiAssistantPanel } from "../ai-assistant/panel";
-import { useAiAssistant } from "../ai-assistant/store";
+import { useAiAssistant, aiErrorInfoOf } from "../ai-assistant/store";
 import { runAgent, type AgentRunRequest, type AgentRunResponse } from "../ai-assistant/api";
 import { useAppDataChatPersistence } from "../ai-assistant/use-app-data-chat-persistence";
 import type { AppDataChatProviderSource } from "../ai-assistant/use-app-data-chat-persistence";
@@ -128,7 +128,7 @@ export function SharedNoteChatPanel({
       rewindIndex?: number,
     ) => {
       if (!isAgentConfigured()) {
-        aiAssistant.setError(t("settings.aiNotConfigured"));
+        aiAssistant.setError(t("settings.aiNotConfigured"), { code: "NO_MODEL_REGISTERED" });
         return;
       }
       // 本文が届く前に押されたとき。押せるのに黙って何も起きない状態を作らない。
@@ -265,7 +265,7 @@ export function SharedNoteChatPanel({
         aiAssistant.setSessionId(response.session_id);
       } catch (err) {
         // Stop は「やめた」であってエラーではない（文言を出さない）
-        if (!isAbortError(err)) aiAssistant.setError(localizeAiError(err));
+        if (!isAbortError(err)) aiAssistant.setError(localizeAiError(err), aiErrorInfoOf(err));
       } finally {
         if (abortRef.current === controller) abortRef.current = null;
         aiAssistant.setLoading(false);

@@ -93,6 +93,11 @@ export const Unknown: Story = {
   args: { kind: "unknown", ...handlers },
 };
 
+export const InNoteChat: Story = {
+  name: "ノートのチャットでの姿（記録なし）",
+  args: { kind: "unreachable", raw: "TypeError: Failed to fetch", onRetry: handlers.onRetry },
+};
+
 export const NoHits: Story = {
   name: "記録が見つからない（見出しも出さない）",
   args: { kind: "unreachable", hits: [], ...handlers },

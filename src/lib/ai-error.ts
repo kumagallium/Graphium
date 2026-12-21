@@ -212,11 +212,23 @@ export function notifyEmbeddingFailure(err: unknown): void {
     (err instanceof Error && err.message ? err.message : String(err));
   if (notifiedEmbeddingFailures.has(signature)) return;
   notifiedEmbeddingFailures.add(signature);
+  const code = aiErrorCodeOf(err);
+  // コードが無い生の文は画面に出さず、ログにだけ残す
+  if (!code) console.error("[embedding] failed:", err);
   window.dispatchEvent(
     new CustomEvent(EMBEDDING_FAILED_EVENT, {
-      detail: { message: localizeAiError(err) },
+      detail: { message: localizeAiError(err), ...(code ? { code } : {}) },
     }),
   );
+}
+
+/**
+ * 右下の帯に出す埋め込み失敗の文。既知のエラーコードがあるときだけ、その言い換えを先頭に付ける。
+ * コードが無い失敗は生の文（英語の内部エラーなど）を出さず、ヒントの文だけにする。
+ */
+export function embeddingFailureText(detail: { message?: string; code?: string } | undefined): string {
+  const hint = tStatic("aiError.embeddingFailedHint");
+  return detail?.code && detail.message ? `${detail.message} — ${hint}` : hint;
 }
 
 // ガード発火の連続 dispatch 抑制用タイムスタンプ（下の ensureAgentConfigured 参照）
