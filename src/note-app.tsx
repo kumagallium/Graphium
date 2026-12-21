@@ -673,6 +673,10 @@ import { SkillListView, SkillBanner, SkillDialog, buildSkillDocument, extractSki
 import { StandaloneChatWorkspace } from "./features/standalone-chat/StandaloneChatWorkspace";
 import { StandaloneChatNav } from "./features/standalone-chat/StandaloneChatNav";
 import { StandaloneChatGraph } from "./features/standalone-chat/StandaloneChatGraph";
+import { ChatFailureNotice } from "./features/standalone-chat/ChatFailureNotice";
+import { classifyChatFailure } from "./features/standalone-chat/chat-failure";
+import { findChatFailureHits } from "./features/standalone-chat/chat-failure-hits";
+import { aiErrorCodeOf } from "./lib/ai-error-codes";
 import {
   loadStandaloneChatIndex,
   loadStandaloneChat,
@@ -11405,7 +11409,15 @@ export function NoteApp() {
   // 応答待ち・エラーは「どの会話の分か」を id で持つ。表示側は
   // 開いている会話 id と一致するときだけ反映する（他会話の待ち状態を出さないため）。
   const [standaloneChatLoadingId, setStandaloneChatLoadingId] = useState<string | null>(null);
-  const [standaloneChatError, setStandaloneChatError] = useState<{ id: string; message: string } | null>(null);
+  // message: 利用者に見せる文言 / code: 既知の AI エラーコード / raw: サーバーの生のメッセージ /
+  // query: 失敗した問い（同じ言葉の記録を探すのに使う）
+  const [standaloneChatError, setStandaloneChatError] = useState<{
+    id: string;
+    message: string;
+    code?: string;
+    raw: string;
+    query: string;
+  } | null>(null);
   // 送信中の中断用。ノート内チャットの chatRunManager は run 完了時にノート文書へ
   // 書き戻す前提（noteId/chatId で ScopeChat を特定）で、保存先が別チャネルの
   // standalone chat には素直に載らないため、この会話専用の AbortController で代替する。
@@ -11920,7 +11932,14 @@ export function NoteApp() {
       const effectiveFolder = normalizeFolderScope(folder ?? chat.folder);
       const isStillActive = () => standaloneChatActiveIdRef.current === chatId;
       if (!isAgentConfigured()) {
-        setStandaloneChatError({ id: chatId, message: tStatic("settings.aiNotConfigured") });
+        const notConfigured = tStatic("settings.aiNotConfigured");
+        setStandaloneChatError({
+          id: chatId,
+          message: notConfigured,
+          code: "NO_MODEL_REGISTERED",
+          raw: notConfigured,
+          query: text,
+        });
         return;
       }
       setStandaloneChatError(null);
@@ -12184,7 +12203,14 @@ export function NoteApp() {
         } else {
           // エラーは会話 id を添えて持つ。表示側で開いている会話と一致する
           // ときだけ出すので、いま別の会話を見ていても後で戻れば表示される。
-          setStandaloneChatError({ id: chatId, message: localizeAiError(err) });
+          // localizeAiError は副作用（認証切れの通知など）があるので 1 回だけ呼ぶ
+          setStandaloneChatError({
+            id: chatId,
+            message: localizeAiError(err),
+            code: aiErrorCodeOf(err),
+            raw: err instanceof Error ? err.message : String(err),
+            query: text,
+          });
         }
       } finally {
         // 待ち状態も会話 id 単位。この送信が今も自分の会話の「待ち」印であれば外す
@@ -12501,6 +12527,27 @@ export function NoteApp() {
     // 「一覧に戻れない（押しても無反応）」になるのを防ぐ。
     setAssetViewResetSeq((n) => n + 1);
   }, [fm]);
+
+  // 同じ言葉で「記録」の画面を開く（⌘K の Composer から呼ぶ）。
+  // router は後ろで宣言されるため依存に入れない（handleComposerAsk と同じ事情）
+  const openRecordsForQuery = useCallback(
+    (query: string) => {
+      setComposerPrompt("");
+      composer.closeComposer();
+      closeAllViews();
+      setRecordsQuery(query);
+      setShowRecords(true);
+      setSidebarOpen(false);
+      router.navigate({ view: "records" });
+    },
+    [composer, closeAllViews],
+  );
+
+  // チャットの失敗の案内に出す「同じ言葉で見つかった記録」。開いている会話の失敗が出ているときだけ計算する
+  const chatFailureHits = useMemo(() => {
+    if (!standaloneChatError || standaloneChatError.id !== activeStandaloneChatId) return undefined;
+    return findChatFailureHits(standaloneChatError.query, fm.noteIndex?.notes ?? [], hiddenKinds);
+  }, [standaloneChatError, activeStandaloneChatId, fm.noteIndex, hiddenKinds]);
 
   // Composer(Cmd+K) の Ask は常にグローバル: ノートを開いていても、そのノートのチャット
   // （右パネル。「このノートについて聞く・本文へ挿入する」担当）ではなく、ノートに紐づかない
@@ -21396,7 +21443,44 @@ export function NoteApp() {
                 ? standaloneChatLoadingId === activeStandaloneChatId || !activeStandaloneChat
                 : false
             }
-            error={standaloneChatError?.id === activeStandaloneChatId ? standaloneChatError.message : undefined}
+            failure={
+              standaloneChatError && standaloneChatError.id === activeStandaloneChatId ? (
+                <ChatFailureNotice
+                  kind={classifyChatFailure({ code: standaloneChatError.code, message: standaloneChatError.raw })}
+                  title={standaloneChatError.code ? standaloneChatError.message : undefined}
+                  raw={standaloneChatError.raw}
+                  query={standaloneChatError.query}
+                  hits={chatFailureHits}
+                  // チャットを離れずに中身を見る（全体グラフのノードと同じ）
+                  onOpenHit={(noteId) => {
+                    setListMaterialPeekEntry(null);
+                    openListPeek(noteId);
+                  }}
+                  // 同じ言葉を入れて検索（⌘K）を開く。ホームの検索は文の一致なので、問いの文では当たらない
+                  onOpenSearch={(q) => {
+                    setComposerPrompt(q);
+                    openComposerFromEditor();
+                  }}
+                  // 失敗した問いは会話に保存済みの最後の発言。同じ位置から送り直すので発言は二重にならない。
+                  // 未登録（保存前に止まる）など、最後の発言が失敗した問いでないときは出さない
+                  onRetry={
+                    activeStandaloneChat &&
+                    activeStandaloneChat.messages[activeStandaloneChat.messages.length - 1]?.role === "user" &&
+                    activeStandaloneChat.messages[activeStandaloneChat.messages.length - 1]?.content ===
+                      standaloneChatError.query
+                      ? () =>
+                          handleStandaloneChatResend(
+                            standaloneChatError.query,
+                            activeStandaloneChat.messages.length - 1,
+                          )
+                      : undefined
+                  }
+                  onOpenAiSettings={() =>
+                    window.dispatchEvent(new CustomEvent("graphium-open-settings", { detail: { tab: "ai" } }))
+                  }
+                />
+              ) : undefined
+            }
             onSelectChat={handleOpenStandaloneChatFromNav}
             onNewChat={handleNewStandaloneChatFromNav}
             draftScopeRequest={standaloneDraftScopeRequest}
@@ -22506,15 +22590,7 @@ export function NoteApp() {
         canOpenNoteInPeek={canOpenComposerNoteInPeek}
         citationCount={composerCitationCount}
         canAskAi={composerCanAskAi}
-        onSeeInRecords={(query) => {
-          setComposerPrompt("");
-          composer.closeComposer();
-          closeAllViews();
-          setRecordsQuery(query);
-          setShowRecords(true);
-          setSidebarOpen(false);
-          router.navigate({ view: "records" });
-        }}
+        onSeeInRecords={openRecordsForQuery}
       />
       {showNewSkillDialog && (
         <SkillDialog

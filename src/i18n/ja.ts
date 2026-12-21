@@ -4043,7 +4043,6 @@ export const ja: Record<string, string> = {
   "onboarding.chip.slash.desc": "空行で / を打つとブロック・ツール一覧",
 
   // ── Composer（Cmd+K） ── UI は Ask 単機能。残りのモード ID は内部互換のため保持。
-  "composer.placeholder": "ノートを検索 / AI に質問...",
   "composer.placeholderSearchOnly": "ノートと素材を検索...",
   "composer.mode.ask": "質問",
   "composer.mode.compose": "執筆",
@@ -4070,10 +4069,24 @@ export const ja: Record<string, string> = {
   "composer.search.empty": "一致するものはありません",
   "composer.search.hintFilters": "#ラベル / @作者 で絞り込み",
   "composer.submit": "送信",
-  "composer.kbd.submit": "で送信",
   "composer.kbd.close": "で閉じる",
   "composer.kbd.openInPeek": "で横に開く",
   "composer.kbd.openFull": "で移動",
+  "composer.kbd.askAi": "で AI に質問",
+  "composer.search.askAiScopeLabel": "AI が見る範囲",
+  // チャットが失敗したときの案内（失敗しても記録は AI なしで探せることを伝える）
+  "chatFailure.unreachable": "AI につながりませんでした",
+  "chatFailure.limit": "AI の利用上限に達しました",
+  "chatFailure.auth": "AI の認証が通りませんでした",
+  "chatFailure.notConfigured": "AI がまだ登録されていません",
+  "chatFailure.unknown": "AI が答えられませんでした",
+  "chatFailure.searchWithoutAi": "記録は AI なしで探せます",
+  "chatFailure.hitsHeading": "同じ言葉で見つかった記録",
+  "chatFailure.noHits": "同じ言葉の記録は見つかりませんでした",
+  "chatFailure.openSearch": "検索で探す",
+  "chatFailure.retry": "もう一度送る",
+  "chatFailure.openAiSettings": "AI の設定を開く",
+  "chatFailure.details": "くわしく",
   // grounding スコープ（外部参照/内部参照/ノート内参照）
   "composer.scope.label": "渡す範囲",
   "composer.scope.external": "Web",

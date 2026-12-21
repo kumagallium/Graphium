@@ -5,7 +5,7 @@
 // ナレッジに残す・編集&再実行・回答の再生成・分岐は文書に依存しないので配線する。
 // 挿入・置換・派生・「ナレッジにする」（候補ピッカー）は文書に紐づく／未対応のため渡さない。
 
-import { useCallback, useRef } from "react";
+import { useCallback, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { NavBackButton } from "../../components/NavBackButton";
 import { ChatBubble, type SourceLinkHandlers } from "../ai-assistant/panel";
@@ -29,6 +29,7 @@ export function StandaloneChatView({
   messages,
   loading,
   error,
+  failure,
   attachedNotes,
   onRemoveAttachedNote,
   onSend,
@@ -55,6 +56,8 @@ export function StandaloneChatView({
   messages: ChatMessage[];
   loading: boolean;
   error?: string;
+  /** 失敗の案内。渡されたときは赤い error 枠の代わりに入力欄の上へ出す */
+  failure?: ReactNode;
   attachedNotes?: { id: string; title: string; isWiki?: boolean }[];
   onRemoveAttachedNote?: (id: string) => void;
   /** images は保存済みの画像の参照（入力欄が送る直前に保存する） */
@@ -153,6 +156,7 @@ export function StandaloneChatView({
               loading={loading}
               onStop={onStop}
               error={error}
+            failure={failure}
               aiConfigured={aiConfigured}
               scope={scope}
               onScopeChange={onScopeChange}
@@ -236,6 +240,7 @@ export function StandaloneChatView({
             loading={loading}
             onStop={onStop}
             error={error}
+            failure={failure}
             aiConfigured={aiConfigured}
             scope={scope}
             onScopeChange={onScopeChange}

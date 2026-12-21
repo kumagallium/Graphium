@@ -243,6 +243,20 @@ Use the note chat panel while you are writing and want the AI to see (or write i
 
 `⌘K` is another way in: press it from anywhere, including with a note open, and choose **Ask AI: "..."** (or `⌘Enter`) to start one of these note-independent conversations without leaving where you are. See [The Composer](#the-composer-k) below.
 
+## When the AI can't answer {#when-the-ai-cant-answer}
+
+If a chat fails, Graphium does not stop at the error. A short line above the input says why: **Couldn't reach the AI**, **The AI usage limit was reached**, **The AI rejected the credentials**, or **No AI is set up yet**. Under it, **You can still search your records without AI**.
+
+Records that match the same words appear below, up to three. Select one to read it in the side peek without leaving the chat. Finding records never uses the AI.
+
+Three buttons sit under the records:
+
+- **Open search** opens `⌘K` with the same words typed in.
+- **Send again** sends the same question once more. Your message is not repeated in the conversation.
+- **Open AI settings** takes you to the AI tab. It does not appear when the usage limit was reached, because settings cannot lift it.
+
+The error text the server returned is kept inside **Details**, closed by default.
+
 ## Asking how to use Graphium <Badge type="tip" text="Added in v0.158.0 (2026-11-24)" /> {#asking-how-to-use-graphium}
 
 You can ask in chat whether Graphium can do something, or where a feature is. The answer comes from this manual, which ships inside the app.
@@ -430,7 +444,7 @@ If you run the same calculation again and again, keep the tables and the Calcula
 
 Press `⌘K` (`Ctrl+K` on Windows/Linux) to open the Composer — one input for both "find a note" and "ask the AI". The AI half needs a registered AI model; the search half does not. `Esc` closes it. The **Search** button at the top of the left nav opens the same Composer.
 
-The placeholder says it all: **Find a note or ask AI...**
+The box looks like a search box: a magnifying glass on the left and the placeholder **Find a note or an asset...**. Searching never uses the AI. Only the **Ask AI** row at the bottom of the results, or `⌘Enter`, sends your words to it.
 
 Both halves are live everywhere — not only while editing a note. Open `⌘K` from the note list, the materials gallery, the Knowledge hub, or with nothing open at all, and you can still search *and* ask the AI a fresh question. The verb buttons and one-click suggestion cards described below are the exception: they need a note open that cites claims or insights, since their prompts are built from that note's cited set. The search-only form still appears when no AI model is registered at all <Badge type="tip" text="Added in v0.39.0 (2026-08-17)" /> — the search half needs no AI, so `⌘K` still opens.
 
@@ -471,7 +485,7 @@ Assets stay out of the empty-input view and out of `#label` / `@author` queries;
 
 ### Asking the AI
 
-The last row of results is always **Ask AI: "your text"** — select it, or press `⌘Enter` to send your input straight to the AI regardless of what is highlighted. The answer opens full-screen, as a new conversation of its own — not the open note's chat panel, even if you had a note open when you asked. If a note was open, it is attached above the conversation as a citation chip, which you can remove with its ×; while attached, its content is handed to the AI as context. The Composer has the same **Grounding** chip and web-search warning as the chat panel.
+The last row of results is always **Ask AI: "your text"** — select it, or press `⌘Enter` to send your input straight to the AI regardless of what is highlighted. The answer opens full-screen, as a new conversation of its own — not the open note's chat panel, even if you had a note open when you asked. If a note was open, it is attached above the conversation as a citation chip, which you can remove with its ×; while attached, its content is handed to the AI as context. The Composer has the same **Grounding** chip and web-search warning as the chat panel. The chip sits just under the **Ask AI** row (labelled **AI looks at**) and appears once you have typed something.
 
 ### Verb buttons on notes with citations
 
@@ -481,6 +495,8 @@ On a note that cites claims or insights, opening the Composer with an empty inpu
 |---|---|
 | Examine the cited set | **Find contradictions** · **Point out gaps** · **Next validation** |
 | Broaden the direction | **Alternative approach** · **Counterexample** · **Analogies nearby** |
+
+The **AI looks at** chip also sits under this menu, so you can choose what grounds the question before you click.
 
 An optional text field ("Add a note to steer the AI (optional)") lets you add one line of guidance; clicking a verb fires immediately. These are the questions that get sharper as your citation set grows — a single LLM prompt can't check *your* claims against each other, but this can.
 

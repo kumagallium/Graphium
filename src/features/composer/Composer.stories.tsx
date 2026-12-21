@@ -38,6 +38,8 @@ type Args = {
   /** true にするとノート・素材行の既定がサイドピークになり、右端に「全画面で開く」「素材ギャラリーで開く」が出る
    *  （エディタから開いたときの姿）。今開いているノートの想定で、先頭の 1 件だけは既定がジャンプ */
   withPeek?: boolean;
+  /** true にするとパン作りの見本ノートで検索する */
+  bread?: boolean;
 };
 
 const sampleNotes: NoteIndexEntry[] = [
@@ -102,6 +104,46 @@ const sampleIndex: GraphiumIndex = {
   version: 6,
   updatedAt: "2026-04-25T10:00:00.000Z",
   notes: sampleNotes,
+};
+
+/** パン作りの見本の見本（パン作り） */
+const breadNotes: NoteIndexEntry[] = [
+  {
+    noteId: "n-bread-proof",
+    title: "食パンの二次発酵 35℃ と 28℃ の比較",
+    modifiedAt: "2026-12-18T10:00:00.000Z",
+    createdAt: "2026-12-10T00:00:00.000Z",
+    headings: [],
+    labels: [],
+    outgoingLinks: [],
+    source: "human",
+  },
+  {
+    noteId: "n-bread-wholewheat",
+    title: "全粒粉 30% の吸水率メモ",
+    modifiedAt: "2026-12-15T08:00:00.000Z",
+    createdAt: "2026-12-05T00:00:00.000Z",
+    headings: [],
+    labels: [],
+    outgoingLinks: [],
+    source: "human",
+  },
+  {
+    noteId: "n-bread-rye",
+    title: "ライ麦サワー種の起こし方",
+    modifiedAt: "2026-12-12T08:00:00.000Z",
+    createdAt: "2026-12-01T00:00:00.000Z",
+    headings: [{ blockId: "h1", text: "二次発酵の前に確かめること", level: 2 }],
+    labels: [],
+    outgoingLinks: [],
+    source: "human",
+  },
+];
+
+const breadIndex: GraphiumIndex = {
+  version: 6,
+  updatedAt: "2026-12-18T10:00:00.000Z",
+  notes: breadNotes,
 };
 
 /** サムネイルの見え方を確認するためのダミー画像（data URL なのでプロバイダ解決を通らない） */
@@ -191,6 +233,7 @@ function Harness({
   canAskAi = true,
   bulk = false,
   withPeek = false,
+  bread = false,
 }: Args) {
   const [mode, setMode] = useState<ComposerMode>("ask");
   const [prompt, setPrompt] = useState(initialPrompt);
@@ -265,7 +308,7 @@ function Harness({
           onDiscoveryCardSelect={(card) =>
             setLog((prev) => [...prev, `card: ${card.id} (${card.action.kind})`])
           }
-          noteIndex={withSearch ? (bulk ? bulkIndex : sampleIndex) : null}
+          noteIndex={withSearch ? (bread ? breadIndex : bulk ? bulkIndex : sampleIndex) : null}
           onNoteSelect={
             withSearch
               ? (noteId, source) =>
@@ -395,6 +438,36 @@ export const SearchKnowledgeAndShowMore: StoryObj<Args> = {
       description: {
         story:
           "ノート（自分のページ）とナレッジ（AI のページ）は別の段で数える。ノートは 8 件、ナレッジは 5 件で切り、残りは各段の末尾に「さらに N 件を表示」が出る。↑↓ で選んで Enter（またはクリック）するとその段だけ展開する。",
+      },
+    },
+  },
+};
+
+// ── 検索の箱としての見え方（パン作りの見本） ──
+
+export const SearchLookEmpty: StoryObj<Args> = {
+  name: "検索の箱 — 入力空",
+  render: (args) => <Harness {...args} />,
+  args: { withSearch: true, bread: true },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "入力欄の左は虫眼鏡、プレースホルダは検索の文言、ヒント行は「で AI に質問」。範囲のチップは出さない。",
+      },
+    },
+  },
+};
+
+export const SearchLookTyped: StoryObj<Args> = {
+  name: "検索の箱 — 言葉あり（AI の行と範囲）",
+  render: (args) => <Harness {...args} />,
+  args: { withSearch: true, bread: true, initialPrompt: "二次発酵" },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "言葉を打つと、アクションに「AI に質問」の行が出る。AI が見る範囲のチップは、その行のすぐ下に右寄せで出る。",
       },
     },
   },

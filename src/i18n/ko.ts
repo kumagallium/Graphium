@@ -3892,7 +3892,6 @@ export const ko: Record<string, string> = {
   "onboarding.chip.slash.desc": "빈 줄에서 /를 입력하면 블록과 툴 목록이 나타납니다",
 
   // ── Composer（Cmd+K）── UI は Ask 単機能。残りのモード ID は内部互換のため保持。
-  "composer.placeholder": "노트를 찾거나 AI에게 묻기…",
   "composer.placeholderSearchOnly": "노트나 자료 찾기…",
   "composer.mode.ask": "질문",
   "composer.mode.compose": "작성",
@@ -3919,10 +3918,24 @@ export const ko: Record<string, string> = {
   "composer.search.empty": "일치하는 항목이 없습니다",
   "composer.search.hintFilters": "#라벨 / @작성자로 거르기",
   "composer.submit": "보내기",
-  "composer.kbd.submit": "보내기",
   "composer.kbd.close": "닫기",
   "composer.kbd.openInPeek": "옆에 열기",
   "composer.kbd.openFull": "이동",
+  "composer.kbd.askAi": "AI에게 질문",
+  "composer.search.askAiScopeLabel": "AI가 보는 범위",
+  // 채팅이 실패했을 때의 안내 (AI 없이도 기록은 찾을 수 있음)
+  "chatFailure.unreachable": "AI에 연결하지 못했습니다",
+  "chatFailure.limit": "AI 사용 한도에 도달했습니다",
+  "chatFailure.auth": "AI 인증이 통과되지 않았습니다",
+  "chatFailure.notConfigured": "AI가 아직 등록되지 않았습니다",
+  "chatFailure.unknown": "AI가 답하지 못했습니다",
+  "chatFailure.searchWithoutAi": "기록은 AI 없이도 찾을 수 있습니다",
+  "chatFailure.hitsHeading": "같은 단어로 찾은 기록",
+  "chatFailure.noHits": "같은 단어의 기록을 찾지 못했습니다",
+  "chatFailure.openSearch": "검색에서 찾기",
+  "chatFailure.retry": "다시 보내기",
+  "chatFailure.openAiSettings": "AI 설정 열기",
+  "chatFailure.details": "자세히",
   // grounding スコープ（外部参照/内部参照/ノート内参照）
   "composer.scope.label": "참조 범위",
   "composer.scope.external": "외부 참조",

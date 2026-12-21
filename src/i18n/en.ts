@@ -4043,7 +4043,6 @@ export const en: Record<string, string> = {
   "onboarding.chip.slash.desc": "Type / in an empty line for blocks and tools",
 
   // ── Composer（Cmd+K）── UI は Ask 単機能。残りのモード ID は内部互換のため保持。
-  "composer.placeholder": "Find a note or ask AI...",
   "composer.placeholderSearchOnly": "Find a note or an asset...",
   "composer.mode.ask": "Ask",
   "composer.mode.compose": "Compose",
@@ -4070,10 +4069,24 @@ export const en: Record<string, string> = {
   "composer.search.empty": "No matches",
   "composer.search.hintFilters": "#label / @author to filter",
   "composer.submit": "Send",
-  "composer.kbd.submit": "to send",
   "composer.kbd.close": "to close",
   "composer.kbd.openInPeek": "to open alongside",
   "composer.kbd.openFull": "to go there",
+  "composer.kbd.askAi": "to ask AI",
+  "composer.search.askAiScopeLabel": "AI looks at",
+  // Guidance shown when a chat fails (records can still be searched without AI)
+  "chatFailure.unreachable": "Couldn't reach the AI",
+  "chatFailure.limit": "The AI usage limit was reached",
+  "chatFailure.auth": "The AI rejected the credentials",
+  "chatFailure.notConfigured": "No AI is set up yet",
+  "chatFailure.unknown": "The AI couldn't answer",
+  "chatFailure.searchWithoutAi": "You can still search your records without AI",
+  "chatFailure.hitsHeading": "Records found for the same words",
+  "chatFailure.noHits": "No records found for the same words",
+  "chatFailure.openSearch": "Open search",
+  "chatFailure.retry": "Send again",
+  "chatFailure.openAiSettings": "Open AI settings",
+  "chatFailure.details": "Details",
   // grounding スコープ（外部参照/内部参照/ノート内参照）
   "composer.scope.label": "Grounding",
   "composer.scope.external": "External",

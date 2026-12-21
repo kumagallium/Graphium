@@ -40,7 +40,7 @@
 import { hiddenKnowledgeKinds } from "../settings/store";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Bot, History, Image as ImageIcon, LayoutGrid, Maximize2, Quote, Search, StickyNote } from "lucide-react";
+import { History, Image as ImageIcon, LayoutGrid, Maximize2, Quote, Search, StickyNote } from "lucide-react";
 import { useT } from "@/i18n";
 import type { ComposerMode, ComposerSubmission, DiscoveryCard } from "./types";
 import { DEFAULT_GROUNDING_SCOPE, type GroundingScope } from "../../lib/grounding-scope";
@@ -635,8 +635,9 @@ export function Composer(props: ComposerProps) {
             }}
             aria-hidden
           >
-            {/* 検索専用で開いたときは AI のアイコンを出さない（できないことを示さない） */}
-            {canAskAi ? <Bot size={14} /> : <Search size={14} />}
+            {/* 検索の箱として見せる。AI が使えるときも AI のアイコンにはしない
+                （AI の箱に見えて「トークンが切れると何もできない」と受け取られるのを避ける） */}
+            <Search size={14} />
             <span
               style={{
                 fontFamily: "ui-monospace, 'SF Mono', monospace",
@@ -652,7 +653,7 @@ export function Composer(props: ComposerProps) {
             onChange={(e) => onPromptChange(e.target.value)}
             {...compositionHandlers}
             onKeyDown={handleKeyDown}
-            placeholder={canAskAi ? t("composer.placeholder") : t("composer.placeholderSearchOnly")}
+            placeholder={t("composer.placeholderSearchOnly")}
             type="text"
             autoComplete="off"
             spellCheck={false}
@@ -702,16 +703,9 @@ export function Composer(props: ComposerProps) {
             }}
           >
             ↑↓ {t("composer.search.hintFilters")}
-            {canAskAi && <> · {formatShortcut(["mod", "Enter"], { macSeparator: "+" })} {t("composer.kbd.submit")}</>}
+            {canAskAi && <> · {formatShortcut(["mod", "Enter"], { macSeparator: "+" })} {t("composer.kbd.askAi")}</>}
             {(onNoteOpenInPeek || onMediaOpenInPeek) && <> · Enter {t("composer.kbd.openInPeek")} · {formatShortcut(["shift", "Enter"], { macSeparator: "+" })} {t("composer.kbd.openFull")}</>} · Esc {t("composer.kbd.close")}
           </span>
-          {/* 折返しで 2 行目に落ちたときも右寄せを保つ。
-              grounding は AI 送信時に何を根拠にするかの設定なので検索専用では出さない */}
-          {canAskAi && (
-            <span style={{ marginLeft: "auto" }}>
-              <GroundingScopeChip value={scope} onChange={setScope} />
-            </span>
-          )}
         </div>
 
         {/* 外部参照選択時、Web 検索手段が無い構成への警告（設定への導線つき・× で閉じられる） */}
@@ -868,13 +862,31 @@ export function Composer(props: ComposerProps) {
                   const askIndex = rows.findIndex((r) => r.kind === "ask-ai");
                   if (askIndex < 0) return null;
                   return (
-                    <AskAiRow
-                      query={trimmed}
-                      label={t("composer.search.askAi", { query: trimmed })}
-                      active={askIndex === activeIndex}
-                      onMouseEnter={() => setActiveIndex(askIndex)}
-                      onClick={submitAi}
-                    />
+                    <>
+                      <AskAiRow
+                        query={trimmed}
+                        label={t("composer.search.askAi", { query: trimmed })}
+                        active={askIndex === activeIndex}
+                        onMouseEnter={() => setActiveIndex(askIndex)}
+                        onClick={submitAi}
+                      />
+                      {/* AI が見る範囲は AI の行のすぐ下に置く（行の外の別要素） */}
+                      <div
+                        data-testid="composer-ask-ai-scope"
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "flex-end",
+                          gap: 6,
+                          padding: "0 16px 6px",
+                        }}
+                      >
+                        <span style={{ fontSize: 10, color: "var(--ink-4)" }}>
+                          {t("composer.search.askAiScopeLabel")}
+                        </span>
+                        <GroundingScopeChip value={scope} onChange={setScope} />
+                      </div>
+                    </>
                   );
                 })()}
               </>
@@ -884,12 +896,30 @@ export function Composer(props: ComposerProps) {
 
         {/* verb メニュー（J1.5: 引用 1+ のとき前面に出す）。クリックで即発火 */}
         {showVerbMenu && (
-          <VerbMenu
-            citationCount={citationCount ?? 0}
-            comment={verbComment}
-            onCommentChange={setVerbComment}
-            onPick={submitVerb}
-          />
+          <>
+            <VerbMenu
+              citationCount={citationCount ?? 0}
+              comment={verbComment}
+              onCommentChange={setVerbComment}
+              onPick={submitVerb}
+            />
+            {/* verb は言葉が空のまま AI に送るので、AI の行が無い。範囲はここで選べるようにする */}
+            <div
+              data-testid="composer-verb-scope"
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "flex-end",
+                gap: 6,
+                padding: "0 16px 8px",
+              }}
+            >
+              <span style={{ fontSize: 10, color: "var(--ink-4)" }}>
+                {t("composer.search.askAiScopeLabel")}
+              </span>
+              <GroundingScopeChip value={scope} onChange={setScope} />
+            </div>
+          </>
         )}
 
         {/* 発見カード — 入力空のときだけ。rows に含まれているのでキーボードで選べる。

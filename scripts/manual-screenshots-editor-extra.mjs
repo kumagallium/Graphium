@@ -164,10 +164,11 @@ figures["new-note-menu"] = async () => {
 // 見本のノート「Oven temperature calibration」を開いて撮る（AI は未接続のまま。最近のノートの行だけを見せる）
 figures["composer-open-alongside"] = async () => {
   const id = await findNoteId("Oven temperature calibration");
-  const { ctx, page } = await openApp(`#note/${id}`, {});
+  // AI モデルを表示専用で seed する（無いと検索専用の姿になり、AI の行・範囲チップが出ない）
+  const { ctx, page } = await openApp(`#note/${id}`, { models: [{ id: "m1", name: "Claude Sonnet", provider: "anthropic", modelId: "claude-sonnet", apiKey: "dummy", apiBase: null }] });
   await page.locator(".bn-editor").first().waitFor({ state: "visible", timeout: 15000 });
   await page.keyboard.press("Meta+k");
-  const input = page.getByPlaceholder(/Find a note or ask AI/);
+  const input = page.getByPlaceholder(/Find a note or an asset/);
   await input.waitFor({ state: "visible", timeout: 10000 });
   await page.getByText("Recent notes", { exact: false }).first().waitFor({ state: "visible", timeout: 10000 });
   await page.waitForTimeout(1000);

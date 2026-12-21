@@ -60,6 +60,7 @@ export function StandaloneChatWorkspace({
   activeChat,
   loading,
   error,
+  failure,
   onSelectChat,
   onNewChat,
   onDeleteChat,
@@ -96,6 +97,8 @@ export function StandaloneChatWorkspace({
   activeChat: StandaloneChat | null;
   loading: boolean;
   error?: string;
+  /** 失敗の案内。渡されたときは赤い error 枠の代わりに入力欄の上へ出す */
+  failure?: ReactNode;
   onSelectChat: (chatId: string) => void;
   onNewChat: () => void;
   onDeleteChat?: (chatId: string) => void;
@@ -252,6 +255,7 @@ export function StandaloneChatWorkspace({
               messages={activeChat?.messages ?? []}
               loading={loading}
               error={error}
+              failure={failure}
               attachedNotes={attachedNotes}
               onRemoveAttachedNote={onRemoveAttachedNote}
               onSend={(text, images) => onSend(text, scope, folder, images)}
