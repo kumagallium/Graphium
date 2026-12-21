@@ -1,6 +1,7 @@
 // .graphium-media-index.json の型定義と Drive 読み書き
 // 全メディアファイルのメタデータを1ファイルに集約し、ギャラリー表示を高速化する
 
+import { isLegacyOfficeMime } from "../../lib/legacy-office";
 import { parseYouTubeVideoId } from "../../lib/youtube";
 import { fetchYouTubeMeta } from "./youtube-meta";
 import { readOcrEntry, sanitizeAltText, sanitizeOcrText } from "../../lib/ocr-text";
@@ -124,12 +125,9 @@ export function isXlsxEntry(entry: { type: MediaType; mimeType: string }): boole
   return entry.type === "document" && entry.mimeType === XLSX_MIME;
 }
 
-/**
- * ちゃんと展開できる Office 形式（.docx / .pptx / .xlsx）の素材かどうか。
- * 旧バイナリ形式（.doc / .xls / .ppt）はここに含まない。
- */
-export function isModernOfficeEntry(entry: { type: MediaType; mimeType: string }): boolean {
-  return isWordDocxEntry(entry) || isPptxEntry(entry) || isXlsxEntry(entry);
+/** 旧形式の Office（.doc / .xls / .ppt）の素材か。本文の文字だけを読める（lib/legacy-office） */
+export function isLegacyOfficeEntry(entry: { type: MediaType; mimeType: string }): boolean {
+  return entry.type === "document" && isLegacyOfficeMime(entry.mimeType);
 }
 
 /**

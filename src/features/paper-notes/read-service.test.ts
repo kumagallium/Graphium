@@ -6,7 +6,7 @@ vi.mock("../settings/store", () => ({ getMeetingAiLLMModel: () => undefined, get
 const choice = vi.hoisted(() => ({ value: { name: "", fellBackFrom: null, tierModels: [] } as Record<string, unknown> }));
 vi.mock("./vision-model", () => ({ choosePaperNotesModel: async () => choice.value }));
 
-import { fitWithin, readPaperNotes, transcribePaperPage } from "./read-service";
+import { fitWithin, locatePaperPageLines, readPaperNotes, transcribePaperPage } from "./read-service";
 import type { PaperPlaceLine } from "./outline";
 import { CleanupMessageError } from "../meeting-recorder/cleanup-service";
 
@@ -407,5 +407,28 @@ describe("transcribePaperPage", () => {
     expect(await transcribePaperPage({ image, language: "ja" }).catch((e) => e)).toBeInstanceOf(CleanupMessageError);
     f.mockResolvedValueOnce(new Response(JSON.stringify({ error: "x" }), { status: 502 }));
     expect(await transcribePaperPage({ image, language: "ja" }).catch((e) => e)).toBeInstanceOf(CleanupMessageError);
+  });
+});
+
+describe("locatePaperPageLines", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    choice.value = { name: "Gemma 4", fellBackFrom: null, tierModels: [] };
+  });
+  const sized = { ...image, width: 1500, height: 2000 };
+  const res = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+
+  it("写真の寸法と書き起こしの行を送り、行と同じ並びの位置を返す（形の崩れた位置は null）", async () => {
+    const f = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(res({ lineBoxes: [[0.1, 0.2, 0.3, 0.04], null, "x"] }));
+    expect(await locatePaperPageLines({ image: sized, markdown: "a\n\nb" })).toEqual([[0.1, 0.2, 0.3, 0.04], null, null]);
+    expect(f.mock.calls[0][0]).toBe("/api/paper-notes/locate");
+    expect(JSON.parse(f.mock.calls[0][1]!.body as string)).toEqual({ image: sized, lines: ["a", "", "b"], model: "Gemma 4" });
+  });
+
+  it("行数が合わない返事は使わず、多すぎる行は聞かない", async () => {
+    const f = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(res({ lineBoxes: [[0, 0, 1, 1]] }));
+    expect(await locatePaperPageLines({ image: sized, markdown: "a\nb" })).toEqual([null, null]);
+    expect((await locatePaperPageLines({ image: sized, markdown: "a\n".repeat(300) })).every((b) => b === null)).toBe(true);
+    expect(f).toHaveBeenCalledTimes(1);
   });
 });

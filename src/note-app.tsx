@@ -3,7 +3,7 @@
 
 import type { DropdownPosition } from "@/ui/dropdown";
 import { Component, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ErrorInfo, type ReactNode, type SetStateAction } from "react";
-import { Share2, Network, ListChecks, Bot, History, FileText, PanelLeftOpen, Trash2, Archive, ArchiveRestore, StickyNote, Pin, Sparkles, Smartphone } from "lucide-react";
+import { Share2, Network, ListChecks, Bot, History, FileText, PanelLeftOpen, Trash2, Archive, ArchiveRestore, StickyNote, Pin, Sparkles, Smartphone, PenLine, ScanText, Camera, MoreHorizontal } from "lucide-react";
 import { apiBase, isTauri, tauriDetectionDetail } from "./lib/platform";
 import { isNewerDocumentVersion, NEWER_SHARED_COPY_ERROR } from "./lib/document-version-gate";
 import { displayBlockTypeNames, unknownBlockTypesOf } from "./blocks/unknown-block-types";
@@ -766,6 +766,14 @@ import { isBlankText, visibleTextLength } from "./lib/blank-text";
 import { printNote, PrintToast } from "./features/pdf-export";
 import { VoiceRoutingDialog } from "./features/voice-routing/VoiceRoutingDialog";
 import { PaperNotesDialog } from "./features/paper-notes/PaperNotesDialog";
+import { InkHost } from "./features/ink/InkHost";
+import { InkButton } from "./features/ink/InkButton";
+import { openInkSpace } from "./features/ink/insert-ink-image";
+import { NoteToolsDock, isTouchDevice, openMenuNearDock, type NoteTool } from "./features/note-tools/NoteToolsDock";
+import { installTouchHoverGuard } from "./features/note-tools/touch-hover-guard";
+import { SuggestionMenu } from "@blocknote/core/extensions";
+import { insertPhotoBlock, pickImage } from "./features/note-tools/insert-photo";
+import { setImageTranscribeOpener, type ImageTranscribeSource } from "./features/paper-notes/image-transcribe";
 import { provDocToFlowGraph, type FlowGraphData } from "./features/network-graph/activity-graph-adapter";
 import { PaperNotesButton } from "./features/paper-notes/PaperNotesButton";
 import { restorePaperInputs, takePaperInputs } from "./features/paper-notes/paper-input-log";
@@ -780,7 +788,7 @@ import { getOpenNoteEditor } from "./lib/open-note-editors";
 import { newId } from "./lib/id";
 import { MeetingRecorderSidebar } from "./features/meeting-recorder/MeetingRecorderSidebar";
 import { VoiceWritingSidebar } from "./features/voice-writing/VoiceWritingSidebar";
-import { VoiceWritingButton, canUseVoiceWriting } from "./features/voice-writing/VoiceWritingButton";
+import { VoiceWritingButton, VoiceWritingToolIcon, requestVoiceWritingToggle, canUseVoiceWriting } from "./features/voice-writing/VoiceWritingButton";
 import { buildVoiceAskProposal } from "./features/voice-writing/ask-bridge";
 import type { VoiceAsk } from "./features/voice-writing/controller";
 import { MeetingRecorderMount, type MeetingBlockInsertProps } from "./features/meeting-recorder/MeetingRecorderMount";
@@ -2643,6 +2651,12 @@ function NoteEditorInner({
       setSharedCitePickerCallback(mainEditor, null);
     };
   }, [mainEditor]);
+
+  // 手書き（/手書き）の画像を素材に保存する口。URL だけ返す（画像ブロックの url に入れる）
+  const inkUpload = useMemo(
+    () => (uploadAsset ? (file: File) => uploadAsset(file).then((saved) => saved.url) : undefined),
+    [uploadAsset],
+  );
 
   // 道具の画面（mcpApp）の静止画を素材に保存する口。素材の保存先はホストが持つ
   useEffect(() => {
@@ -7905,6 +7919,8 @@ function NoteEditorInner({
   // 声の記録の振り分けダイアログ
   const [voiceRoutingOpen, setVoiceRoutingOpen] = useState(false);
   const [paperNotesOpen, setPaperNotesOpen] = useState(false);
+  // ノートの中の画像から「テキストにする」で開いたときの、その画像（写真を選ぶ画面を飛ばす）
+  const [paperNotesImage, setPaperNotesImage] = useState<ImageTranscribeSource | null>(null);
   const docxExportingRef = useRef(false);
   const handleExportDocx = useCallback(async () => {
     const editor = editorRef.current;
@@ -8446,6 +8462,112 @@ function NoteEditorInner({
   const isSkillDoc = initialDoc?.source === "skill";
   const showEmptyNoteGuide = !hasBeenEdited && !isWikiDoc && !isSkillDoc;
 
+  // 画像の「テキストにする」（書式ツールバー）の開き手。出す条件は「手書きを取り込む」のボタンと同じ
+  // （AI が要る・普通のノートだけ・読むだけのページでは出さない）
+  // 触る端末では、書くための道具（手書き・紙の写真・「/」の一覧）を右下にまとめる。
+  // iPad は行を選ぶとキーボードが出て画面ごと上へずれ、ノートの上のボタンに届かなくなるため。
+  // 上のバーの同じボタンは、そのぶん出さない（同じ入口を 2 か所に置かない）
+  const canWriteNote = !isWikiDoc && !isSkillDoc && !readOnlyPage;
+  const canVoiceWrite = canUseVoiceWriting({ tauri: isTauri(), isWikiDoc: !!isWikiDoc, isSkillDoc: !!isSkillDoc, archived: !!archived || newerVersion || unknownBlocksLocked, trashed: !!trashed });
+  const noteTools = useMemo<NoteTool[]>(() => {
+    if (!canWriteNote) return [];
+    const tools: NoteTool[] = [];
+    if (inkUpload) {
+      tools.push({
+        id: "ink",
+        icon: <PenLine size={20} />,
+        label: t("ink.buttonHint"),
+        onClick: () => {
+          const editor = editorRef.current;
+          if (editor) openInkSpace(editor, "auto");
+        },
+      });
+    }
+    // 写真（iPad では「写真を撮る」も同じ選択肢に出る）。素材に保存して、書いている場所に画像として入れる
+    if (uploadAsset) {
+      tools.push({
+        id: "photo",
+        icon: <Camera size={20} />,
+        label: t("noteTools.photo"),
+        onClick: () => {
+          void pickImage().then(async (file) => {
+            const editor = editorRef.current;
+            if (!file || !editor) return;
+            try {
+              const saved = await uploadAsset(file);
+              const id = insertPhotoBlock(editor, { url: saved.url, name: file.name });
+              if (id) {
+                requestAnimationFrame(() =>
+                  document.querySelector(`[data-id=${JSON.stringify(id)}]`)?.scrollIntoView({ block: "center" }),
+                );
+              }
+            } catch (e) {
+              console.error("写真を入れられませんでした:", e);
+              showAiTitleToast({ kind: "error", message: t("noteTools.photoFailed") });
+            }
+          });
+        },
+      });
+    }
+    if (aiAvailable && agentConfigured) {
+      tools.push({
+        id: "paper",
+        icon: <ScanText size={20} />,
+        label: t("paperNotes.buttonHint"),
+        onClick: () => {
+          void ensureFileId().then((id) => {
+            if (id) {
+              setPaperNotesImage(null);
+              setPaperNotesOpen(true);
+            }
+          });
+        },
+      });
+    }
+    // 声で書く。上のバーのマイクを押したのと同じ切り替え（始める前の保存・録音中の扱いはボタン側が持つ）
+    if (canVoiceWrite) {
+      tools.push({
+        id: "voice",
+        icon: <VoiceWritingToolIcon />,
+        label: t("voiceWriting.start"),
+        onClick: requestVoiceWritingToggle,
+      });
+    }
+    tools.push({
+      id: "more",
+      icon: <MoreHorizontal size={20} />,
+      label: t("noteTools.more"),
+      // 「/」で出るのと同じ一覧を開く（新しい一覧は作らない）。入る場所はカーソルの行のまま、
+      // 一覧は押した場所の近く（右下のまとまりのすぐ上）に出す
+      onClick: () => {
+        const menu = editorRef.current?.getExtension(SuggestionMenu);
+        if (menu) openMenuNearDock(() => menu.openSuggestionMenu("/"), () => menu.shown());
+      },
+    });
+    return tools;
+  }, [canWriteNote, canVoiceWrite, inkUpload, uploadAsset, aiAvailable, agentConfigured, ensureFileId, t]);
+  const toolsInDock = isTouchDevice() && noteTools.length > 0;
+  // 触る端末: 1 回目のタップが「乗っただけ」になり、キーボードが出ない・ボタンが反応しないのを防ぐ
+  const touchDevice = isTouchDevice();
+  useEffect(() => {
+    if (!touchDevice) return;
+    return installTouchHoverGuard();
+  }, [touchDevice]);
+
+  const canTranscribeImages = aiAvailable && agentConfigured && !isWikiDoc && !isSkillDoc && !readOnlyPage;
+  useEffect(() => {
+    if (!mainEditor || !canTranscribeImages) return;
+    setImageTranscribeOpener(mainEditor, (source) => {
+      // 保存前の新しいノートでは先に保存し、id が付いてから開く（入れた段落の出どころを残すため）
+      void ensureFileId().then((id) => {
+        if (!id) return;
+        setPaperNotesImage(source);
+        setPaperNotesOpen(true);
+      });
+    });
+    return () => setImageTranscribeOpener(mainEditor, null);
+  }, [mainEditor, canTranscribeImages, ensureFileId]);
+
   // AI アシスタント起動 → Chat タブを開く
   const chatReqRef = useRef(aiAssistant.chatRequestSeq);
   useEffect(() => {
@@ -8908,20 +9030,32 @@ function NoteEditorInner({
             onClick={() => setRightTab("comments")}
           />
         )}
+        {/* 手書きの欄をノートの中に開く（AI は要らない。普通のノートだけ）。カーソルの場所、無ければ末尾 */}
+        {!isWikiDoc && !isSkillDoc && !readOnlyPage && inkUpload && !toolsInDock && (
+          <InkButton
+            onClick={() => {
+              const editor = editorRef.current;
+              if (editor) openInkSpace(editor, "auto");
+            }}
+          />
+        )}
         {/* 紙の写真から入れる（AI が要る。普通のノートだけ。デスクトップ版に限らない）。マイクの左隣 */}
-        {aiAvailable && agentConfigured && !isWikiDoc && !isSkillDoc && !readOnlyPage && (
+        {aiAvailable && agentConfigured && !isWikiDoc && !isSkillDoc && !readOnlyPage && !toolsInDock && (
           <PaperNotesButton
             // ステップの無いノートでも開ける（入れる場所は本文の行で決める）。
             // 保存前の新しいノートでは先に保存し、id が付いてから開く（写真は素材としてノートに結ぶ）
             onClick={() => {
               void ensureFileId().then((id) => {
-                if (id) setPaperNotesOpen(true);
+                if (id) {
+                  setPaperNotesImage(null);
+                  setPaperNotesOpen(true);
+                }
               });
             }}
           />
         )}
         {/* 声で書く（デスクトップ版の普通のノートだけ。AI は要らない）。▾ の「録音から入れる…」だけ AI が要る */}
-        {canUseVoiceWriting({ tauri: isTauri(), isWikiDoc: !!isWikiDoc, isSkillDoc: !!isSkillDoc, archived: !!archived || newerVersion || unknownBlocksLocked, trashed: !!trashed }) && (
+        {canVoiceWrite && (
           <VoiceWritingButton
             noteId={fileId}
             // 保存前の新しいノートでも出す。始めるときに保存し、id が付いてから書き始める
@@ -8930,6 +9064,8 @@ function NoteEditorInner({
             onImport={aiAvailable && agentConfigured ? () => setVoiceRoutingOpen(true) : undefined}
             aiEnabled={!!aiAvailable && !!agentConfigured}
             onAsk={handleVoiceAsk}
+            // 触る端末では、マイクは右下の道具にある（同じ入口を 2 か所に置かない）
+            hideMic={toolsInDock}
           />
         )}
         {copyNoteLink && <CopyLinkButton onCopy={copyNoteLink} t={t} />}
@@ -9503,10 +9639,18 @@ function NoteEditorInner({
             onNotify={(message) => showAiTitleToast({ kind: "error", message })}
           />
         )}
+        {/* 手書きを書く画面（スラッシュメニューの「手書き」から開く）。読むだけのページでは開かない */}
+        <InkHost editor={mainEditor} upload={readOnlyPage ? undefined : inkUpload} />
+        {/* 触る端末では、書くための道具を右下にまとめる（キーボードが出ても押せる場所） */}
+        {toolsInDock && <NoteToolsDock tools={noteTools} />}
         {paperNotesOpen && (
           <PaperNotesDialog
             open
-            onClose={() => setPaperNotesOpen(false)}
+            onClose={() => {
+              setPaperNotesOpen(false);
+              setPaperNotesImage(null);
+            }}
+            fromImage={paperNotesImage}
             noteId={fileId}
             getEditor={() => editorRef.current}
             onNotify={(message) => showAiTitleToast({ kind: "error", message })}

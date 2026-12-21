@@ -38,6 +38,10 @@ import {
   openSelectionMemo,
 } from "../features/asset-browser/memo-toolbar";
 import { deselectImageNode, openImagePeek, resolveImagePeekFileId } from "../blocks/image-peek";
+import { canTranscribeImage } from "../features/paper-notes/image-transcribe";
+import { ImageTranscribeToolbarButton } from "../features/paper-notes/ImageTranscribeToolbarButton";
+import { InkRewriteToolbarButton } from "../features/ink/InkRewriteToolbarButton";
+import { getActiveProvider } from "../lib/storage/registry";
 import { withScriptStyleButtons } from "../base/script-style-button";
 
 type InlineLabelKey = keyof typeof LABEL_TO_STYLE;
@@ -173,6 +177,18 @@ export function NoteFormattingToolbar(props: FormattingToolbarProps) {
   // 開き手の無いエディタ＝サイドピーク内や共有ノートの閲覧では null）
   const imagePeekFileId = selectedImageUrl ? resolveImagePeekFileId(editor, selectedImageUrl) : null;
 
+  // 「テキストにする」。開き手があるエディタ（AI をつないだ普通のノートの編集）で、素材に引ける画像だけ
+  // （外部 URL の画像は対象外。素材の fileId から読むため）
+  const selectedImageBlock = selectedImageUrl ? editor.getBlock?.(mediaSel!.blockId) : null;
+  let transcribeFileId: string | null = null;
+  if (selectedImageUrl && canTranscribeImage(editor) && (editor as any).isEditable !== false) {
+    try {
+      transcribeFileId = getActiveProvider().extractFileId(selectedImageUrl);
+    } catch {
+      transcribeFileId = null;
+    }
+  }
+
   // 「メモ」ボタン。開き手が登録されているエディタ（メインのノート編集）だけ出す
   // （サイドピーク・共有ノートの閲覧・テンプレート編集では登録されないので出ない）。
   // - 文字を選んだとき: 選んだ文にメモ（ブロック紐付きのメモのダイアログ）
@@ -265,6 +281,30 @@ export function NoteFormattingToolbar(props: FormattingToolbarProps) {
               editor={editor}
             />
           )}
+        {/* 手書きの画像を書き直す（画像にしまってある線のデータがあるときだけ出る。手書きの欄に戻す） */}
+        {(editor as any).isEditable !== false &&
+          mediaSel?.blockType === "image" &&
+          selectedImageUrl &&
+          !!(editor as any).schema?.blockSpecs?.ink && (
+            <InkRewriteToolbarButton
+              key={`ink-rewrite-${mediaSel.blockId}`}
+              editor={editor}
+              blockId={mediaSel.blockId}
+              url={selectedImageUrl}
+            />
+          )}
+        {/* 手書きの画像をテキストにする（AI が読み、確かめてから画像のすぐ下に入れる。画像は畳んで残す） */}
+        {mediaSel?.blockType === "image" && transcribeFileId && (
+          <ImageTranscribeToolbarButton
+            key={`transcribe-${mediaSel.blockId}`}
+            editor={editor}
+            source={{
+              blockId: mediaSel.blockId,
+              fileId: transcribeFileId,
+              name: String((selectedImageBlock?.props as any)?.name ?? ""),
+            }}
+          />
+        )}
         {/* 横のパネル（素材のサイドピーク）で大きく見る。全画面表示や素材の情報もそこから */}
         {mediaSel?.blockType === "image" && imagePeekFileId && (
           <ImageOpenPeekButton

@@ -41,6 +41,7 @@ import { mcpAppSlashItem } from "./mcp-app";
 import { diagramSlashItem } from "./diagram";
 import { htmlPreviewSlashItem } from "./html-preview";
 import { pythonSlashItem } from "./python";
+import { inkSlashItem } from "../features/ink/slash-item";
 
 /**
  * どのエディタでも動く項目。
@@ -55,6 +56,8 @@ export function getCommonSlashMenuItems(options: {
 }): SlashMenuItem[] {
   return [
     ...getMediaSlashMenuItems(),
+    // 手書き（書く画面を開き、書いたものを画像として入れる）。メディアの並びの最後に置く
+    inkSlashItem,
     bookmarkSlashItem,
     // ブックマークの後ろに置く（メインでの並びを変えないため）
     getTemplateSlashMenuItem(),

@@ -1877,3 +1877,34 @@ body.gph-col-resizing * {
   color: var(--color-muted-foreground);
   transition: color 0.3s ease;
 }
+
+/* 触る端末の右下の道具（features/note-tools）から開いた「/」の一覧は、カーソルの行ではなく、
+   道具のすぐ上に出す（押した場所の近く）。置き場は NoteToolsDock が body の変数に入れる。
+   一覧を包む要素は floating-ui が left/top/transform を直接書くので、!important で上書きする */
+body[data-note-tools-menu] *:has(> .bn-suggestion-menu) {
+  left: var(--note-tools-menu-left) !important;
+  top: var(--note-tools-menu-top) !important;
+  transform: translate(-100%, -100%) !important;
+}
+body[data-note-tools-menu] .bn-suggestion-menu {
+  max-height: var(--note-tools-menu-max-height) !important;
+}
+
+/* 触る端末: ノートの中の画像を長押ししても、OS の画像メニュー（保存・コピー・共有）を出さない。
+   このメニューが出たあと、画像をタップしても選べず書式ツールバーも出なくなることがあった（iPad）。
+   画像の保存は、選んだときのツールバーのダウンロードから行える */
+@media (pointer: coarse) {
+  .bn-editor [data-content-type="image"] img {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+}
+
+/* 右下の道具のまとまり（触る端末）が出ている間、右下の角に出るトースト（ナレッジ化・取り込み・
+   印刷・録音・拡大率など）を、まとまりの高さの分だけ上へずらす。重なると、トーストが出ている間
+   道具が押せなくなる（ナレッジ化のトーストは進行中ずっと出ている） */
+body[data-note-tools-dock] .fixed.right-4:is(.bottom-4, .bottom-16, .bottom-28, .bottom-40),
+body[data-note-tools-dock] .fixed.right-6.bottom-6 {
+  margin-bottom: 64px;
+}

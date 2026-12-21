@@ -262,3 +262,17 @@ export const PageReview: Story = {
     ].join("\n"),
   },
 };
+
+const pageText = ["## こね上げの条件", "", "- 強力粉 250 g", "- 水 175 g → 室温 26 度", "- 塩 [?] g", "- [?] を 10 分"].join("\n");
+// 行の場所を写真から探している間も、文は直せる
+export const PageReviewLocating: Story = {
+  args: { stage: "pageReview", photoName: "IMG_2042.jpg", photoUrl: photo, pageText, locating: "running" },
+};
+// 行の場所が分かったあと。行にカーソルを置くか「次へ」を押すと、写真に枠と拡大が出る
+export const PageReviewLocated: Story = {
+  args: {
+    ...PageReviewLocating.args,
+    locating: "done",
+    lineBoxes: [[0.1, 0.08, 0.5, 0.06], null, [0.12, 0.2, 0.4, 0.05], [0.12, 0.3, 0.6, 0.05], [0.12, 0.4, 0.3, 0.05], [0.12, 0.5, 0.4, 0.05]],
+  },
+};

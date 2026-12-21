@@ -11,6 +11,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { useT } from "../i18n";
 import { isTauri } from "../lib/platform";
 import { getActiveProvider, probeServerProvider } from "../lib/storage/registry";
+import { getGraphiumRoot } from "../lib/graphium-root";
+import { FolderPathText } from "../features/settings/FolderPathText";
 import { AiUpgradeNotice } from "./AiUpgradeNotice";
 import { WELCOME_DISMISSED_EVENT } from "../features/ui-zoom/notice";
 import { isDemoMode } from "../lib/demo/demo-mode";
@@ -26,7 +28,7 @@ type LegacyScan = {
 
 type Mode =
   | { kind: "hidden" }
-  | { kind: "welcome"; rootPath: string | null }
+  | { kind: "welcome"; rootPath: string | null; defaultRoot?: string }
   | { kind: "legacy"; scan: LegacyScan; rootPath: string }
   | { kind: "migrating" }
   | { kind: "migrated"; moved: LegacyScan };
@@ -64,15 +66,17 @@ export function WelcomeDialog() {
         await probeServerProvider();
         if (cancelled) return;
         let rootPath: string | null = null;
+        let defaultRoot: string | undefined;
         if (isTauri()) {
           try {
-            const root = await invoke<{ current: string }>("get_graphium_root");
+            const root = await getGraphiumRoot();
             rootPath = root.current;
+            defaultRoot = root.defaultRoot;
           } catch {
             // ignore
           }
         }
-        setMode({ kind: "welcome", rootPath });
+        setMode({ kind: "welcome", rootPath, defaultRoot });
       }
     })();
     return () => {
@@ -131,7 +135,9 @@ export function WelcomeDialog() {
                 <Folder size={14} className="mt-0.5 shrink-0 text-muted-foreground" />
                 <div className="flex-1 min-w-0">
                   <p className="font-medium mb-0.5">{t("welcome.saveLocation")}</p>
-                  <p className="text-muted-foreground break-all">{mode.rootPath}</p>
+                  <p className="text-muted-foreground">
+                    <FolderPathText path={mode.rootPath} defaultRoot={mode.defaultRoot} />
+                  </p>
                   <p className="text-muted-foreground mt-1.5">{t("welcome.saveLocationHint")}</p>
                 </div>
               </div>
