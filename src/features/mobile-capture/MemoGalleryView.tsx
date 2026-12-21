@@ -38,7 +38,9 @@ import { useT } from "../../i18n";
 import { useRangeSelect } from "../../hooks/use-range-select";
 import { ReactionButtons } from "../reactions/ReactionButtons";
 import { MemoConnectionList, type MemoConnectionListItem } from "../memo-connections/MemoConnectionList";
-import { setMemoConnectionKept, setMemoConnectionNote, useMemoConnections } from "../memo-connections/memo-connection-store";
+import { useMemoConnectSources } from "../memo-connections/connect-sources";
+import { findConnectedNote } from "../memo-connections/connect-targets";
+import { connectedNoteId, setMemoConnectionKept, setMemoConnectionNote, useMemoConnections } from "../memo-connections/memo-connection-store";
 import { NO_REACTIONS, filterByReactions, reactionsAvailable, reactionTargetForMemo, useReaction, useReactions } from "../reactions/reaction-store";
 
 // ── 一括削除確認ダイアログ（メモ用、AssetGalleryView と同パターン） ──
@@ -851,9 +853,16 @@ export function MemoGalleryView({
   const sourcesOf = (entry: CaptureEntry) => sourcesById.get(entry.id) ?? [];
   // 残したつながり（左ナビの「つながり」から開いたときに並べる）
   const { connections } = useMemoConnections();
+  const connectSources = useMemoConnectSources();
+  const connectNoteIndex = connectSources?.noteIndex;
   const connectionItems = useMemo<MemoConnectionListItem[]>(() => {
     const byId = new Map((captureIndex?.captures ?? []).map((c) => [c.id, c] as const));
     const cell = (id: string) => {
+      const noteId = connectedNoteId(id);
+      if (noteId !== null) {
+        const note = findConnectedNote(connectNoteIndex, noteId);
+        return note ? { id, kind: "note" as const, text: note.title, createdAt: note.modifiedAt } : null;
+      }
       const entry = byId.get(id);
       if (!entry || entry.deletedAt) return null;
       return { id, text: entry.text, createdAt: entry.createdAt, source: sourcesById.get(id)?.[0] };
@@ -861,7 +870,7 @@ export function MemoGalleryView({
     return Object.entries(connections)
       .map(([key, rec]) => ({ key, a: cell(rec.a), b: cell(rec.b), keptAt: rec.at, note: rec.note }))
       .sort((x, y) => y.keptAt.localeCompare(x.keptAt));
-  }, [captureIndex, connections, sourcesById]);
+  }, [captureIndex, connections, sourcesById, connectNoteIndex]);
   const showConnections = connectionsOnly;
   // フォルダの列も同じ規則 — どのメモもフォルダに入っていないときは出さない。
   // ギャラリー表示のカードと同じ印（ContextBadge）で、ノート一覧のフォルダ列と同じ位置に置く
@@ -1229,6 +1238,11 @@ export function MemoGalleryView({
               if (rec) void setMemoConnectionKept(rec.a, rec.b, false, "list");
             }}
             onOpen={(id) => {
+              const noteId = connectedNoteId(id);
+              if (noteId !== null) {
+                connectSources?.openNote?.(noteId);
+                return;
+              }
               const entry = captureIndex?.captures.find((c) => c.id === id);
               if (entry) setDetailEntry(entry);
             }}

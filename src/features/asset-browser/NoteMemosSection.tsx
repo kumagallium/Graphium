@@ -33,6 +33,7 @@
 // Web クリップや素材から書いたメモは付け先がノートではないため、この段が無いと
 // 「引用は本文にあるのに、メモの欄は空」に見えていた。カードを押すと引用ブロックを示す。
 
+import type { MemoCreateResult } from "../mobile-capture/memo-create-result";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FileText, Pilcrow, ArrowRight, Quote } from "lucide-react";
 import type { CaptureIndex, CaptureEntry } from "../mobile-capture";
@@ -40,7 +41,7 @@ import { MemoItemFooter } from "./MemoItemFooter";
 import { formatMemoEdgeLabel } from "../mobile-capture/memo-edge";
 import { MemoComposer } from "./MemoComposer";
 import { MemoEditor, useMemoEditing, type EditMemoHandler } from "./MemoEditor";
-import { useMemoConnectionsForMemos } from "../memo-connections/MemoConnectionsSection";
+import { MemosConnectedToNote, useMemoConnectionsForMemos, useMemosConnectedToNote } from "../memo-connections/MemoConnectionsSection";
 import { useT } from "../../i18n";
 
 export type NoteMemosSectionProps = {
@@ -58,7 +59,7 @@ export type NoteMemosSectionProps = {
    * 入力欄から直接メモを追加（オプション）。渡されると上部に textarea が出る。
    * 親が sourceNote の付与・state 反映を担当する想定。
    */
-  onCreateMemo?: (text: string) => void | Promise<void>;
+  onCreateMemo?: (text: string) => MemoCreateResult;
   /**
    * ブロック紐付きメモの選択で該当ブロックをハイライトする（オプション）。
    * blockId でハイライト、null で解除。親（NoteEditorInner）が履歴タブの
@@ -167,6 +168,10 @@ export function NoteMemosSection({
   // ほかの場所で書いたメモのうち、関連しそうなもの（メモごと。候補が無ければ何も出ない）
   const renderConnections = useMemoConnectionsForMemos(memos, captureIndex);
 
+  // ほかの場所で書いて、このノートとつなげたメモ（メモの @ から）
+  const attachedIds = useMemo(() => new Set(memos.map((m) => m.id)), [memos]);
+  const connected = useMemosConnectedToNote(noteFileId, captureIndex, attachedIds);
+
   // 選択中メモ（そのブロックをエディタ側でハイライト表示中）
   const [selectedMemoId, setSelectedMemoId] = useState<string | null>(null);
   // onHighlightBlock は毎レンダリング変わりうるため ref 経由で最新を参照する
@@ -223,7 +228,7 @@ export function NoteMemosSection({
     <div style={{ display: "flex", flexDirection: "column" }}>
       {onCreateMemo && <MemoComposer onSubmit={onCreateMemo} />}
 
-      {memos.length === 0 && quoted.length === 0 ? (
+      {memos.length === 0 && quoted.length === 0 && connected.length === 0 ? (
         <div
           style={{
             padding: 24,
@@ -245,7 +250,7 @@ export function NoteMemosSection({
         </div>
       ) : (
         <>
-          {quoted.length > 0 && memos.length > 0 &&
+          {(quoted.length > 0 || connected.length > 0) && memos.length > 0 &&
             sectionHeading(t("memo.attachedSection"), memos.length, "noteMemosAttachedHeading")}
           {memos.map((memo) => {
             const blockId = memo.sourceNote?.blockId;
@@ -403,6 +408,7 @@ export function NoteMemosSection({
               })}
             </div>
           )}
+          <MemosConnectedToNote items={connected} />
         </>
       )}
     </div>

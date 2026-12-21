@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CaptureEntry, CaptureIndex } from "../mobile-capture";
 import {
   groupMemoConnectionCandidatesByOwn,
+  memosConnectedToNote,
   orderedMemoConnectionPairs,
   parseMemoConnectionCandidateFile,
   parseMemoConnectionCandidateFileFull,
@@ -220,5 +221,38 @@ describe("parseMemoConnectionCandidateFileFull / 並び順", () => {
       ["x2", "spread"],
       ["x3", undefined],
     ]);
+  });
+});
+
+describe("ノートとのつながり・同じ場所のメモどうし", () => {
+  const memo = (id: string, text = id) => ({ id, text, createdAt: "2026-12-01T00:00:00.000Z" }) as CaptureEntry;
+  const index = { version: 1, updatedAt: "", captures: [memo("a"), memo("b"), memo("c")] } as CaptureIndex;
+  const rec = (a: string, b: string, at = "t") => ({ [`${a}|${b}`]: { a, b, at } });
+
+  it("つなげたノートを題で出す。消えたノートは出さない", () => {
+    const conns = { ...rec("a", "note:n1"), ...rec("a", "note:gone") };
+    const got = selectMemoConnectionCandidates([memo("a")], index, [], conns, {}, 3, {
+      noteOf: (id) => (id === "n1" ? { title: "実験", modifiedAt: "m" } : null),
+    });
+    expect(got.map((c) => c.candidate)).toEqual([{ id: "note:n1", kind: "note", text: "実験", createdAt: "m" }]);
+  });
+
+  it("同じ場所のメモどうしをつなげたら、両方の下に出す", () => {
+    const got = selectMemoConnectionCandidates([memo("a"), memo("b")], index, [], rec("a", "b"), {});
+    expect(got.map((c) => [c.own.id, c.candidate.id])).toEqual([["a", "b"], ["b", "a"]]);
+  });
+
+  it("相手が素材に付けたメモなら、素材の名前を書いた場所として出す", () => {
+    const b = { ...memo("b"), sourceAsset: { fileId: "u1", type: "url" } } as CaptureEntry;
+    const idx = { version: 1, updatedAt: "", captures: [memo("a"), b] } as CaptureIndex;
+    const got = selectMemoConnectionCandidates([memo("a")], idx, [], rec("a", "b"), {}, 3, {
+      assetNameOf: (id) => (id === "u1" ? "カレーの基本" : undefined),
+    });
+    expect(got[0].candidate.sourceLabel).toBe("カレーの基本");
+  });
+
+  it("ノートの側から、つなげたメモを新しい順に引く。付けたメモは除く", () => {
+    const conns = { ...rec("a", "note:n1", "1"), ...rec("b", "note:n1", "2"), ...rec("c", "note:n1", "3") };
+    expect(memosConnectedToNote("wiki:n1", index, conns, new Set(["c"])).map((c) => c.candidate.id)).toEqual(["b", "a"]);
   });
 });

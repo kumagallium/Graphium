@@ -10,6 +10,7 @@ import { useCallback, useLayoutEffect, useRef, useState, type KeyboardEvent } fr
 import { Button } from "@/ui/button";
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { useT } from "../../i18n";
+import { useMemoMention } from "../memo-connections/MemoMention";
 import { splitMemoBody } from "./memo-body";
 
 /** メモを書き直す。保存に失敗したら reject する */
@@ -46,9 +47,10 @@ export function MemoEditor({
   const [{ body, sourceLine }] = useState(() => splitMemoBody(memo.text));
   const [text, setText] = useState(body);
   const [saving, setSaving] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<"save" | "connect" | null>(null);
   const ref = useRef<HTMLTextAreaElement | null>(null);
   const { compositionHandlers, isImeKey } = useImeEnterGuard();
+  const mention = useMemoMention({ text, setText, inputRef: ref, memoId: memo.id });
 
   useLayoutEffect(() => {
     const el = ref.current;
@@ -66,24 +68,36 @@ export function MemoEditor({
   }, []);
 
   const trimmed = text.trim();
+  const savedBody = useRef(body.trim());
   const save = async () => {
     if (!trimmed || saving) return;
-    if (trimmed === body.trim()) {
+    const changed = trimmed !== savedBody.current;
+    if (!changed && !mention.hasLinks) {
       onClose();
       return;
     }
     setSaving(true);
-    setFailed(false);
-    try {
-      await onEdit(memo.id, sourceLine ? `${trimmed}\n\n${sourceLine}` : trimmed);
-      onClose();
-    } catch {
+    setFailed(null);
+    if (changed) {
+      try {
+        await onEdit(memo.id, sourceLine ? `${trimmed}\n\n${sourceLine}` : trimmed);
+        savedBody.current = trimmed;
+      } catch {
+        setSaving(false);
+        setFailed("save");
+        return;
+      }
+    }
+    // つなげられなかったら欄を開いたまま相手を残す（もう一度「保存」でやり直せる）
+    if (await mention.connectTo(memo.id)) onClose();
+    else {
       setSaving(false);
-      setFailed(true);
+      setFailed("connect");
     }
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (!isImeKey(e) && mention.handleKey(e)) return;
     if (e.key === "Escape") {
       // 素材の全画面・サイドピークは Esc で閉じる。書き直しの取り消しでは閉じさせない
       e.stopPropagation();
@@ -101,9 +115,13 @@ export function MemoEditor({
       <textarea
         ref={ref}
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => {
+          setText(e.target.value);
+          mention.syncCaret();
+        }}
         onKeyDown={handleKeyDown}
         {...compositionHandlers}
+        {...mention.inputProps}
         aria-label={t("memo.edit")}
         rows={1}
         readOnly={saving}
@@ -114,6 +132,7 @@ export function MemoEditor({
         "
         style={{ font: "inherit", lineHeight: "inherit", overflowY: "auto" }}
       />
+      {mention.view}
       {sourceLine && (
         <p style={{ margin: "4px 0 0", fontSize: 11, color: "var(--color-text-tertiary)", fontStyle: "italic" }}>
           {sourceLine}
@@ -121,7 +140,7 @@ export function MemoEditor({
       )}
       {failed && (
         <p role="alert" className="mt-1 text-xs text-destructive">
-          {t("memo.saveFailed")}
+          {t(failed === "connect" ? "memoMention.connectFailed" : "memo.saveFailed")}
         </p>
       )}
       <div className="mt-1.5 flex justify-end gap-1.5">

@@ -6,6 +6,7 @@
 // - 書く欄は onCreateMemoOnNote があるときだけ。保存先は工程ノート（fileId と題）
 // - 同じ箱の小窓が開いている間に印を押すと閉じる
 
+import type { MemoCreateResult } from "../mobile-capture/memo-create-result";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { useT } from "../../i18n";
 import type { Rect } from "../../ui/floating-position";
@@ -18,7 +19,7 @@ export type UsePlanStepMemosInput = {
   graph: FlowGraphData;
   captureIndex: CaptureIndex | null | undefined;
   /** 別のノート（工程ノート）にメモを書く（保存に失敗したら reject する）。無ければ読むだけ */
-  onCreateMemoOnNote?: (text: string, note: { fileId: string; title?: string }) => void | Promise<void>;
+  onCreateMemoOnNote?: (text: string, note: { fileId: string; title?: string }) => MemoCreateResult;
   /** 一覧の項目を押したとき（メモのピークを開く） */
   onOpenMemo?: (memoId: string) => void;
 };
