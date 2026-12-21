@@ -56,7 +56,7 @@ const SAVE_DELAY_MS = 600;
 
 type ViewProps = { block: any; editor: any };
 
-function InkBlockView({ block, editor }: ViewProps) {
+export function InkBlockView({ block, editor }: ViewProps) {
   // 言語切替でラベルを引き直す（BlockNote の render は Context を辿れないため購読する）
   useLocaleSubscription();
   const editable = editor.isEditable !== false;
@@ -364,6 +364,12 @@ function InkBlockView({ block, editor }: ViewProps) {
       data-test="ink-block"
       contentEditable={false}
       data-full={full ? "true" : "false"}
+      // iPadOS は指を離したあとに擬似のマウス操作を出し、それが外側の本文にカーソルを移す
+      // （ノートの先頭へ飛んでキーボードが出る）。ボタンと題は pointerup で動くので、ここで止めてよい。
+      // 送り（スクロール）の途中の touchend は止められないので、そのまま通す
+      onTouchEnd={(event) => {
+        if (event.cancelable) event.preventDefault();
+      }}
       className={cn(
         "bg-background",
         full
@@ -393,7 +399,7 @@ function InkBlockView({ block, editor }: ViewProps) {
         style={full ? { touchAction: "none" } : undefined}
         {...tapHandlers}
       >
-        <span className="flex items-center gap-1.5 text-xs font-semibold text-foreground" onClick={onTitleTap}>
+        <span className="flex items-center gap-1.5 text-xs font-semibold text-foreground" onPointerUp={onTitleTap}>
           {t("ink.title")}
           <ExperimentalMark />
         </span>
