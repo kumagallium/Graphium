@@ -114,7 +114,7 @@ Measurement data can run to millions of rows, so not every row goes into the sea
 
 - Rows that hold only numbers are left out. You can find a table by the words in it, not by a measured value.
 - When rows repeat the same words and only the numbers differ, the first one is kept.
-- At most 200,000 characters are kept per file, from the top. That is about 6,000 rows of 30 characters.
+- At most 200,000 characters are kept per file, from the top. That is about 6,000 rows of 30 characters. [How I chose this limit](/evaluations/table-search-limit).
 - A file of 40 MB or more is searchable only by its name. So is a [linked file](#linked-read), whose contents Graphium does not copy.
 
 ### Older Office files (.doc, .xls, .ppt) <Badge type="tip" text="Added in v0.225.1 (2026-12-21)" /> {#older-office-files}
