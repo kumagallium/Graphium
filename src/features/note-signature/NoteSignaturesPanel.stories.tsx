@@ -77,7 +77,7 @@ const meta: Meta<typeof NoteSignaturesPanel> = {
     inks: INKS,
     onClose: () => console.log("[storybook] close"),
     onOpenVersion: (id: string) => console.log("[storybook] open version", id),
-    onWithdraw: (id: string) => console.log("[storybook] withdraw", id),
+    onWithdraw: (s) => console.log("[storybook] withdraw", s.id),
   },
   decorators: [
     (Story) => {

@@ -87,7 +87,7 @@ const REFERENCE_LABELS = { url: "URL", domain: "ドメイン", description: "説
  * 提案（proposal）は本文がノートと同じなので対象に入れる（提案の中身を AI に聞ける）。
  */
 export function supportsSharedChat(type: SharedEntryType): boolean {
-  return type !== "data-manifest" && type !== "comment";
+  return type !== "data-manifest" && type !== "comment" && type !== "signature";
 }
 
 /** AI に渡す共有エントリの中身（type 別の差を吸収した後の形） */

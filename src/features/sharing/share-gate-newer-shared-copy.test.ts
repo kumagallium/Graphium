@@ -513,7 +513,7 @@ describe("新しい版でないときは、今までと変わらない（書く 
     expect(fs.lastContent()).toBe(expected);
     // 共有側を探す provider.read は、見つからないと全フォルダを順に確かめる（provider の動きで、
     // 関所の前後で同じ）。shared_read の数だけが、見つかるときと違う。ほかの種類と回数は同じ
-    expect(countOfCmds()).toEqual({ ...baseline, shared_read: 9 });
+    expect(countOfCmds()).toEqual({ ...baseline, shared_read: 10 });
   });
 
   it("再共有（ナレッジ・提案）: 版なし・読めない本文でも書く JSON が変わらない", async () => {

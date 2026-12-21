@@ -110,6 +110,7 @@ describe("refreshSharedLibrary", () => {
       report: "boom",
       comment: "boom",
       proposal: "boom",
+      signature: "boom",
     });
     expect(snap.loading).toBe(false);
     // 読めていないので「読み終えた時刻」は付かない（索引側が空一覧で走らないため）
@@ -401,7 +402,7 @@ describe("実ローダーの形: 届かないフォルダは全 type がエラ�
   const DEPT = "/tmp/dept-a";
   const allErrors = (m: string) =>
     Object.fromEntries(
-      ["note", "reference", "data-manifest", "template", "knowledge", "report", "comment", "proposal"].map((t) => [t, m]),
+      ["note", "reference", "data-manifest", "template", "knowledge", "report", "comment", "proposal", "signature"].map((t) => [t, m]),
     ) as Partial<Record<SharedEntryType, string>>;
 
   it("全 type がエラーのフォルダは読めなかった扱いにして、前回読めた分を残す", async () => {

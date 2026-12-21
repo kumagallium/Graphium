@@ -45,6 +45,7 @@ import {
   type FetchMediaBytes,
 } from "./auto-blob";
 import { appendHistory } from "./share-history";
+import { computePageHash } from "../document-provenance/diff";
 import { stripMemoTraces, stripUnsharedSources } from "./strip-memo-traces";
 import { collectAdoptedProposals } from "./proposal-apply";
 import { parsePlanRowRef, type PlanRowRef } from "./plan-row-ref";
@@ -471,6 +472,8 @@ export async function shareGraphiumDocument(
         sharedAt: now,
         hash,
         bodyHash,
+        // 共有した手元の本文のハッシュ（署名を共有先にも置くかの判定に使う）
+        ...(doc.pages[0] ? { contentHash: await computePageHash(doc.pages[0]) } : {}),
       },
     };
 

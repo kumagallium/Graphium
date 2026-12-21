@@ -117,6 +117,18 @@ export const KNOWN_EXTRA_KEYS_BY_TYPE: Record<SharedEntryType, Record<string, tr
     blockText: true,
     parentId: true,
   },
+  // 署名: 自分の封筒を更新するのは受領書の取り付けと取り下げだけ（extra を広げて書く）
+  signature: {
+    target: true,
+    targetHash: true,
+    targetTitle: true,
+    role: true,
+    signedAt: true,
+    sigHash: true,
+    receipt: true,
+    withdrawnAt: true,
+    blobs: true,
+  },
   report: {},
 };
 

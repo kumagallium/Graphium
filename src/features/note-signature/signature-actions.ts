@@ -217,6 +217,20 @@ export interface SignatureSummary extends SignatureRecord {
   problem: boolean;
   /** 時刻証明が確定待ち */
   pending: boolean;
+  /** 段 2: どこの署名か（省略は端末の署名）。共有フォルダの署名は封筒から検証した結果 */
+  origin?: "local" | "shared";
+  /** 共有の署名: 共有エントリ（封筒）の id */
+  entryId?: string;
+  /** 共有の署名: 封筒の中の署名の id。端末の署名と同じ署名かの照合に使う */
+  dedupeId?: string;
+  /** 共有の署名: 自分のメールアドレスで置かれたもの（自己申告。取り下げの対象の判定に使う） */
+  mine?: boolean;
+  /** 取り下げを出してよいか（省略は出す）。共有では自分の署名だけ true */
+  canWithdraw?: boolean;
+  /** 問題ありの理由（共有の署名） */
+  problemReason?: string;
+  /** 共有済みのノートなのに、この署名は共有先に出ていない */
+  notOnShared?: boolean;
 }
 
 /** 署名の記録に、今の内容との差・時刻証明・封筒の整合の状態を付けて返す */

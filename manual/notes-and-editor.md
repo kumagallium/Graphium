@@ -1223,7 +1223,7 @@ Sometimes you need to show someone later that "this content already existed befo
 - It proves one thing: **"this content existed before this time."** Changing the content is detectable, and the date cannot be moved back.
 - It does **not** prove who wrote it, nor that it is your own work and not a copy or AI output.
 - It does **not** promise that the record cannot disappear. Whoever owns the device can delete the sealed files; the app only guards against accidents. After sealing, keep the exported zip somewhere else too (a NAS, an external disk). If a seal in the middle is deleted, the chain to later seals shows a gap; if the newest one is deleted, nothing shows it.
-- It is not a regulated electronic lab notebook for 21 CFR Part 11 or GLP. There is no user authentication or electronic signature.
+- It is not a regulated electronic lab notebook for 21 CFR Part 11 or GLP. There is no user authentication or regulated electronic signature (handwritten signatures exist: [Sign a note](/lab-notebook#signatures)).
 - Points the AI took automatically cannot be sealed. To use content after an AI rewrite as evidence, press **Save version** yourself first, then seal that.
 - Media are recorded by the hash of their content at sealing time. Media over 50 MB, and references that are only a URL (bookmarks and the like), cannot have their content sealed.
 

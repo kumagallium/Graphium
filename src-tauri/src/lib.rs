@@ -2444,6 +2444,7 @@ const SHARED_ENTRY_TYPES: &[&str] = &[
     "reports",
     "comments",
     "proposals",
+    "signatures",
 ];
 
 fn validate_entry_type(t: &str) -> Result<(), String> {

@@ -27,6 +27,8 @@ export function SignNoteDialog({
   onSubmit,
   defaultName = "",
   busy = false,
+  nameLocked = false,
+  notice,
 }: {
   open: boolean;
   onClose: () => void;
@@ -35,6 +37,10 @@ export function SignNoteDialog({
   defaultName?: string;
   /** 署名中（ボタンを押せなくする） */
   busy?: boolean;
+  /** 名前を変えられなくする（共有ノートへの署名は、設定の名前で署名する） */
+  nameLocked?: boolean;
+  /** 注意書きを差し替える（省略時は既定の文言） */
+  notice?: string;
 }) {
   const t = useT();
   const [name, setName] = useState(defaultName);
@@ -63,6 +69,7 @@ export function SignNoteDialog({
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder={t("signature.namePlaceholder")}
+            readOnly={nameLocked}
             data-testid="sign-note-name"
             className="px-2.5 py-1.5 text-sm font-normal rounded-md border border-border bg-background text-foreground"
           />
@@ -126,7 +133,7 @@ export function SignNoteDialog({
           </div>
         </div>
 
-        <p className="text-xs text-muted-foreground">{t("signature.notice")}</p>
+        <p className="text-xs text-muted-foreground">{notice ?? t("signature.notice")}</p>
       </ModalBody>
       <ModalFooter>
         <button

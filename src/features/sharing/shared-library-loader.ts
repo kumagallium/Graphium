@@ -12,6 +12,14 @@ import {
   type SharedEntryType,
 } from "../../lib/storage/shared";
 
+/**
+ * 種別ごとのエントリ。signature は後から足した種別なので省略できる
+ * （古い形の読み込み結果・テストの固定データをそのまま受けられる）
+ */
+export type SharedEntriesByType = Record<Exclude<SharedEntryType, "signature">, SharedEntry[]> & {
+  signature?: SharedEntry[];
+};
+
 const ALL_TYPES: SharedEntryType[] = [
   "note",
   "reference",
@@ -21,11 +29,12 @@ const ALL_TYPES: SharedEntryType[] = [
   "report",
   "comment",
   "proposal",
+  "signature",
 ];
 
 export type SharedLibraryLoadResult = {
   /** type ごとのエントリ配列。失敗した type は空配列 + errors に記録 */
-  entries: Record<SharedEntryType, SharedEntry[]>;
+  entries: SharedEntriesByType;
   /** type 単位のエラーメッセージ */
   errors: Partial<Record<SharedEntryType, string>>;
 };
@@ -34,7 +43,7 @@ export async function loadAllSharedEntries(
   root: string,
 ): Promise<SharedLibraryLoadResult> {
   const provider = new LocalFolderSharedProvider(root);
-  const entries: Record<SharedEntryType, SharedEntry[]> = {
+  const entries: SharedEntriesByType = {
     note: [],
     reference: [],
     "data-manifest": [],
@@ -43,6 +52,7 @@ export async function loadAllSharedEntries(
     report: [],
     comment: [],
     proposal: [],
+    signature: [],
   };
   const errors: Partial<Record<SharedEntryType, string>> = {};
 

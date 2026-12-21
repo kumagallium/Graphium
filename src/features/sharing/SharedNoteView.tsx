@@ -15,7 +15,7 @@
 // 設計詳細: docs/internal/team-shared-storage-design.md §22 B
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Bot, GitCompareArrows, History, Link2, MessageSquare, Network, Waypoints, X } from "lucide-react";
+import { Bot, GitCompareArrows, History, Link2, MessageSquare, Network, PenLine, Waypoints, X } from "lucide-react";
 import type { AuthorIdentity } from "../document-provenance/types";
 import type { ChatMessage, GraphiumDocument, TableMeta } from "../../lib/document-types";
 import {
@@ -87,6 +87,13 @@ import { canUpdateSharedNote } from "./update-shared-note";
 import { ProposalDiffPanel } from "./ProposalDiffPanel";
 import { useProposalDiff } from "./use-proposal-diff";
 import type { ProposalDiffInput } from "./proposal-diff";
+import { SignNoteDialog } from "../note-signature/SignNoteDialog";
+import { NoteSignaturesBadge } from "../note-signature/NoteSignaturesBadge";
+import { NoteSignaturesPanel } from "../note-signature/NoteSignaturesPanel";
+import { useSharedNoteSignatures } from "./use-shared-signatures";
+import { useSignedDocumentViewer } from "./SignedDocumentModal";
+import type { SharedSignatureProvider } from "./shared-signatures";
+import type { PostJson } from "../version-seal/receipts";
 
 /**
  * 右レールに出すパネル。既定はコメント（読んですぐ返せる状態で開く）。
@@ -173,6 +180,8 @@ export type SharedNoteViewProps = {
   onAdoptInNote?: (input: { proposalId: string; targetId: string }) => void;
   /** DI: 「他の人の更新」「前の版」の読み書き（Storybook / テスト用。既定は実物） */
   updateOps?: SharedNoteUpdateOps;
+  /** DI: 署名の書き込み先・時刻証明の送り先（Storybook / テスト用。既定は実物） */
+  signatureDeps?: { post?: PostJson; provider?: SharedSignatureProvider };
 };
 
 /**
@@ -213,6 +222,7 @@ function SharedNoteViewInner({
   proposalDiff,
   onAdoptInNote,
   updateOps,
+  signatureDeps,
 }: SharedNoteViewProps) {
   const uiT = useT();
   const aiAssistant = useAiAssistant();
@@ -322,6 +332,25 @@ function SharedNoteViewInner({
       setBusy(false);
     }
   }, [entry, onUnshare, title, uiT]);
+
+  // ── 署名（共有ノートだけ。持ち主も相手も同じ操作で、自分の署名を共有フォルダに置く）──
+  const signatures = useSharedNoteSignatures({
+    entry,
+    entries: allEntries,
+    identity: currentIdentity,
+    root: entryRoot,
+    title,
+    readEntryBody,
+    enabled: entry.type === "note",
+    post: signatureDeps?.post,
+    __provider: signatureDeps?.provider,
+  });
+  const signedViewer = useSignedDocumentViewer({
+    getTarget: () => entry,
+    findEntry: (id) => allEntries.find((e) => e.id === id),
+    read: readEntryBody,
+    onFail: () => undefined,
+  });
 
   const reverseLinks = useMemo(
     () => buildReverseLinks(activeProjection).get(entry.id),
@@ -551,6 +580,13 @@ function SharedNoteViewInner({
                   </span>
                 )}
                 <AcceptsUpdatesBadge accepting={acceptsUpdates} />
+                {entry.type === "note" && (
+                  <NoteSignaturesBadge
+                    count={signatures.count}
+                    changed={signatures.anyChanged}
+                    onClick={signatures.openPanel}
+                  />
+                )}
               </h2>
               <div className="text-xs text-muted-foreground mt-0.5 truncate">
                 {typeof entry.author?.name === "string" ? entry.author.name : uiT("library.unknownAuthor")}
@@ -565,6 +601,26 @@ function SharedNoteViewInner({
                   ? ` · ${uiT("sharedNote.updates.lastUpdatedBy")}: ${updatedByName}`
                   : ""}
               </div>
+              {/* 共有ノートへの署名。持ち主も相手も、自分の端末から署名できる */}
+              {entry.type === "note" && (
+                <div className="mt-1.5 flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={signatures.openDialog}
+                    data-testid="shared-note-sign"
+                    data-tooltip={uiT("signature.menuHint")}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 text-xs rounded border border-border text-foreground cursor-pointer hover:bg-muted"
+                  >
+                    <PenLine size={12} />
+                    {uiT("signature.menu")}
+                  </button>
+                  {signatures.notice && (
+                    <span className="text-xs text-muted-foreground" role="status" data-testid="shared-note-sign-notice">
+                      {signatures.notice}
+                    </span>
+                  )}
+                </div>
+              )}
               {/* 作者以外が受け付け中のノートを開いたとき: 写しを作る操作の意味を添える */}
               {acceptsUpdates && !isMine && (
                 <p
@@ -794,6 +850,33 @@ function SharedNoteViewInner({
             </div>
           )}
         </div>
+      )}
+
+      {entry.type === "note" && (
+        <>
+          <SignNoteDialog
+            open={signatures.dialogOpen}
+            onClose={signatures.closeDialog}
+            onSubmit={(input) => void signatures.sign(input)}
+            defaultName={currentIdentity?.name ?? ""}
+            nameLocked
+            notice={uiT("signature.sharedNotice")}
+            busy={signatures.busy}
+          />
+          <NoteSignaturesPanel
+            open={signatures.panelOpen}
+            onClose={signatures.closePanel}
+            signatures={signatures.summaries}
+            inks={signatures.inks}
+            onOpenSigned={(row) => {
+              signatures.closePanel();
+              signedViewer.open(row);
+            }}
+            omittedCount={signatures.omittedCount}
+            onWithdraw={(row) => void signatures.withdraw(row)}
+          />
+          {signedViewer.modal}
+        </>
       )}
 
       {/* 右端のアイコン縦列（個人のノートの右レールと同じ作り） */}
