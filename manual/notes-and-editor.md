@@ -834,7 +834,7 @@ Send `m` into the *Weight* column with **⇥**. The *Flour* row keeps the value 
 
 - **Only the cells the formula reads with `cell()` are kept.** If the formula reads the whole column with `col()`, you still can't send results back into that column. Sent into a different column, the result fills every row.
 - **If the computed value for the reference row differs from the table, that line of the Calculation block shows ⚠.** The reference row is never written, so the difference doesn't show in the table. It means the formula doesn't reproduce the reference (for example, the reference row's equivalent isn't 1 and the formula doesn't divide by it), so check the formula. Tiny floating-point differences don't trigger it.
-- **Cells filled by a calculation carry a small calculator mark in the top-right corner.** A cell without the mark holds a value someone typed. The table alone shows which row is the reference.
+- **Cells filled by a calculation carry a small calculator mark in a corner of the cell.** A cell without the mark holds a value someone typed. The table alone shows which row is the reference.
 - This doesn't work for computed columns of a data table (an imported CSV). Write the reference value in a regular table.
 
 ## Working with tables <Badge type="tip" text="Added in v0.48.0 (2026-08-31)" /> {#tables}
@@ -846,6 +846,10 @@ Everything below applies to any table in a note, whatever it started as.
 A table is drawn the way tables usually are in papers: a heavy line above and below, a thin line under the first row, and no other lines. The first row is bold.
 
 On screen, a faint grid shows where each cell is, so you can still resize columns and select cells. The faint grid is not printed. A PDF and a Word export carry only the three lines.
+
+Columns of numbers are aligned to the right so the digits line up. A number may carry a unit (`500 g`) or an error (`8.2 ± 0.1 cm`). A column of dates, or one with any text in it, stays on the left. So does a column with only one number, and any table with merged cells. If you choose an alignment for a cell yourself, your choice wins.
+
+A PDF and a Word export print the name shown above a table right above it. A table you have not named is printed as "Table 1", "Table 2", just as on screen. That number counts only the tables without a name. To number tables as a paper does, give every table a name that includes its number, such as "Table 1. Dough formula".
 
 ### Expanding a table
 
@@ -874,7 +878,7 @@ A table brought in from a measurement file shows its first rows with the rest fo
 
 ## Tables with a note per row {#the-index-table}
 
-A table with a note per row is a table built for managing a list of samples, runs, or items, where each row can own a note. There is no separate block for it: open the handle (the ⋮⋮ above the column) of a table's **first column** and turn on **Link rows to notes** under **Column attributes**. Only the first column has this item, because the first column names each row. The linked column stays on the left: its handle cannot be dragged, and if you drop another column in front of it, the linked column returns to the first position. It is shaded like the heading row, since it names each row, and a small badge next to the table name shows which column links to notes (a date/time column gets a badge too). If the first column has no heading yet, it is named **Name**. Pressing it again turns it off (it shows a check while on), which removes the row-to-note links (the notes themselves are untouched). Once it is on, each row can own a note:
+A table with a note per row is a table built for managing a list of samples, runs, or items, where each row can own a note. There is no separate block for it: open the handle (the ⋮⋮ above the column) of a table's **first column** and turn on **Link rows to notes** under **Column attributes**. Only the first column has this item, because the first column names each row. The linked column stays on the left: its handle cannot be dragged, and if you drop another column in front of it, the linked column returns to the first position. It is shown in bold on a light green shade, since it names each row, and a small badge next to the table name shows which column links to notes (a date/time column gets a badge too). If the first column has no heading yet, it is named **Name**. Pressing it again turns it off (it shows a check while on), which removes the row-to-note links (the notes themselves are untouched). Once it is on, each row can own a note:
 
 - Fill the first column, then click the row's icon ("Create note for A-01") to generate a linked note for that row. An empty first column shows "Enter the note title in the first column" instead.
 - <Badge type="tip" text="Added in v0.156.2 (2026-11-24)" /> The note made from a row goes into the same [folders](#folders) as the note with the table, so the notes made from a project's plan stay in the project's folder. You can change its folders afterwards.

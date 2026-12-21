@@ -16,6 +16,7 @@ import { CalendarClock, Calculator, FileText, Lock, Maximize2 } from "lucide-rea
 import { t, useLocaleSubscription } from "../../i18n";
 import { LinkedSourceChangedNote } from "../linked-files/LinkedSourceChangedNote";
 import { computeTableDisplayNames } from "./auto-name";
+import { numericColumnsOfContent } from "./numeric-columns";
 
 // 名前付きの表（キャプション行を持つブロック）の id。複数ブロック選択の塗りが、
 // 上余白に浮かぶキャプション行まで塗るために読む。DOM に印を付けない代わりの共有
@@ -41,6 +42,8 @@ type CaptionPos = {
   width: number;
   /** 表示名（無名の記録テーブルなら「表 N」の自動名） */
   displayName: string;
+  /** 数値の列の位置（右に寄せる） */
+  numericCols: number[];
   /** ヘッダを除いたデータ行数（折りたたみ判定に使う） */
   rowCount: number;
   /** 見えている表の下端（画面座標）。折りたたみ中の「続きがある」表示をここに重ねる */
@@ -251,6 +254,7 @@ export function TableCaptionLayer({
         left: rect.left - rootRect.left + root.scrollLeft,
         width: rect.width,
         displayName: displayNames.get(blockId) ?? "",
+        numericCols: numericColumnsOfContent(block.content),
         rowCount,
         bottom: rect.bottom - rootRect.top + root.scrollTop,
         hiddenRows: Math.max(0, rowCount - COLLAPSED_VISIBLE_ROWS),
@@ -457,13 +461,26 @@ export function TableCaptionLayer({
     .join("");
 
   // ノートへのリンクの列（先頭列）は各行の名前なので、行見出しとして見せる。
-  // 1 行目（列見出し）と同じ色にして、「この列が行の名前」だと一目で分かるようにする。
-  // 色は app.css の「テーブルのヘッダー行」と揃える（あちらを変えるならこちらも）
+  // 薄い緑を敷いて、「この列が行の名前」だと一目で分かるようにする
   const rowHeaderCss = captions
     .filter((pos) => hasColumnType(store.metas.get(pos.blockId), "note-link"))
     .map(
       (pos) =>
         `[${SCOPE_ATTR}="${scopeId}"] [data-id="${pos.blockId}"] .tableWrapper tr td:first-child{font-weight:600;background-color:#f0f5ef;color:#2d4a32;}`
+    )
+    .join("");
+
+  // 数値の列は右に寄せて桁をそろえる（見た目だけ。セルの配置は書き換えない）。
+  // 利用者が配置を選んだセルには data-text-alignment が付くので、そちらを優先する
+  // 計算の印と保護の鍵（セルの右上の ::after）は、右に寄せた数字に重なるので左上へ移す
+  const numericCss = captions
+    .flatMap((pos) =>
+      pos.numericCols.map(
+        (col) => {
+          const cells = `[${SCOPE_ATTR}="${scopeId}"] [data-id="${pos.blockId}"] .tableWrapper tbody > tr > :nth-child(${col + 1})`;
+          return `${cells}:not([data-text-alignment]){text-align:right;}${cells}::after{right:auto !important;left:4px;}`;
+        }
+      )
     )
     .join("");
 
@@ -487,7 +504,7 @@ export function TableCaptionLayer({
 
   return createPortal(
     <>
-      <style data-table-caption-css="">{marginCss + ringCss + collapsedCss + calcCellCss + rowHeaderCss}</style>
+      <style data-table-caption-css="">{marginCss + ringCss + collapsedCss + numericCss + calcCellCss + rowHeaderCss}</style>
       {/* 折りたたみ中の表の裾。下に向かって背景へ溶かし、その上に残りの行数を出す。
           「表がここで終わっている」のではなく「まだ続く」と読めるようにするための表現 */}
       {visibleCaptions.filter(isCollapsed).map((pos) => (
@@ -541,6 +558,7 @@ export function TableCaptionLayer({
               autoFocus
               // 編集中も名前の行として実幅を測らせる（来歴ラベルのチップが入力欄と重ならない）
               data-table-caption-row={blockId}
+              data-table-caption-name={displayName}
               type="text"
               value={draft}
               placeholder={displayName || t("tableMeta.namePlaceholder")}
@@ -576,6 +594,8 @@ export function TableCaptionLayer({
             // 来歴ラベルのチップが、狭い表でこの行と重ならないよう実幅を測る目印
             // （context-label/prov-indicator.tsx が読む）
             data-table-caption-row={blockId}
+            // 印刷の複製が、表の上に出す名前をここから読む（pdf-export/print-note.ts）
+            data-table-caption-name={displayName}
             style={{
               position: "absolute",
               top,
