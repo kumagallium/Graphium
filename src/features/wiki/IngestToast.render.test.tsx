@@ -145,4 +145,17 @@ describe("IngestToast（終わったあと自動で閉じるか）", () => {
       vi.useRealTimers();
     }
   });
+
+  it("埋め込みの失敗の知らせだけのとき、見出しは「完了: 0 件生成」でなく項目の題になる", () => {
+    const item: IngestToastItem = {
+      id: "embedding-failure",
+      status: "error",
+      noteTitle: "埋め込み（Embedding）の生成に失敗しています",
+      result: "直るまで、検索は文字の一致で行います。",
+      excludeFromCount: true,
+    };
+    const { container } = renderToast(<IngestToast state={{ items: [item] }} onDismiss={() => {}} />);
+    expect(container.textContent).toContain("埋め込み（Embedding）の生成に失敗しています");
+    expect(container.textContent).not.toContain("0 件");
+  });
 });

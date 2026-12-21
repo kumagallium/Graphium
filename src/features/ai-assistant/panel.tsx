@@ -11,7 +11,9 @@ import { rehypeSupSub } from "./rehype-sup-sub";
 import { Button } from "@ui/button";
 import { Textarea } from "@ui/form-field";
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
-import { useAiAssistant } from "./store";
+import { useAiAssistant, type AiErrorInfo } from "./store";
+import { ChatFailureNotice } from "../standalone-chat/ChatFailureNotice";
+import { classifyChatFailure } from "../standalone-chat/chat-failure";
 import { ThinkingIndicator, ToolStepsDetails } from "./agent-progress";
 import { EditProposalList } from "./edit-proposal/EditProposalList";
 import { McpAppPanel } from "../mcp-apps/McpAppPanel";
@@ -149,6 +151,35 @@ type AiAssistantPanelProps = {
   onVerb?: (prompt: string) => void;
 };
 
+/**
+ * ノートのチャットの失敗の見せ方。ノートに紐づかないチャットと同じ部品（理由 1 行・くわしく・ボタン 1 つ）。
+ * 同じ言葉で見つかった記録の一覧は、右パネルでは出さない。
+ * コードがあれば localizeAiError 済みの文言（error）を 1 行目に、無ければ種類ごとの文言を出す。
+ * info が無い失敗（エディタの準備前など固定の文）は、その文をそのまま 1 行目にする。
+ */
+export function AiChatFailure({
+  error,
+  info,
+  onRetry,
+}: {
+  error: string;
+  info?: AiErrorInfo | null;
+  onRetry?: () => void;
+}) {
+  const kind = classifyChatFailure({ code: info?.code, message: info?.raw ?? error });
+  return (
+    <ChatFailureNotice
+      kind={kind}
+      title={info && !info.code ? undefined : error}
+      raw={info?.raw}
+      onRetry={onRetry}
+      onOpenAiSettings={() =>
+        window.dispatchEvent(new CustomEvent("graphium-open-settings", { detail: { tab: "ai" } }))
+      }
+    />
+  );
+}
+
 export function AiAssistantPanel({
   onSubmit,
   onStop,
@@ -179,7 +210,7 @@ export function AiAssistantPanel({
   onVerb,
 }: AiAssistantPanelProps) {
   const {
-    messages, loading, error, parkChat,
+    messages, loading, error, errorInfo, parkChat,
     chats, selectChat, sourceBlockIds, quotedMarkdown, activeChatId,
   } = useAiAssistant();
   const t = useT();
@@ -684,9 +715,23 @@ export function AiAssistantPanel({
             ))}
             {loading && <ThinkingIndicator chatId={activeChatId} />}
             {error && (
-              <div className="bg-destructive/10 border border-destructive/30 rounded-lg p-2 text-xs text-destructive">
-                {error}
-              </div>
+              <AiChatFailure
+                error={error}
+                info={errorInfo}
+                // 送ったあとで失敗したとき（元のメッセージがある）だけ、最後の質問を同じ内容で送り直せる。
+                // 送る前に止まった失敗（準備ができていない等）は発言を足していないので、ここで送り直すと
+                // 前の質問を送ってしまう。回答の「再生成」と同じ経路で、発言は二重にならない
+                onRetry={
+                  errorInfo?.raw !== undefined && messages[messages.length - 1]?.role === "user"
+                    ? () => {
+                        const lastIndex = messages.length - 1;
+                        const last = messages[lastIndex];
+                        const question = last.attachments?.length ? stripAttachmentSuffix(last.content) : last.content;
+                        onSubmit(question, last.attachments, scope, lastIndex, last.images ? { images: { refs: last.images } } : undefined);
+                      }
+                    : undefined
+                }
+              />
             )}
             <div ref={messagesEndRef} />
           </div>
