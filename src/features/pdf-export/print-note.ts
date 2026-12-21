@@ -168,7 +168,8 @@ function addTableCaptions(original: HTMLElement, clone: HTMLElement): void {
   clone.querySelectorAll('.bn-block-content[data-content-type="table"]').forEach((content) => {
     const name = names.get(content.closest('[data-node-type="blockOuter"]')?.getAttribute("data-id") ?? "");
     if (!name) return;
-    const caption = document.createElement("p");
+    // p にすると、エディタの段落の規則（余白 0・文字サイズの継承）が勝ってしまう
+    const caption = document.createElement("div");
     caption.className = "graphium-print-table-caption";
     caption.textContent = name;
     content.prepend(caption);
