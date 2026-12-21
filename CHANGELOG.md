@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.225.1](https://github.com/kumagallium/Graphium/compare/v0.225.0...v0.225.1) - 2026-12-21
+
+- [docs] Manual: badge for repeated table headings in Word (v0.224.4) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2462
+- [feat] Find old Word, Excel and PowerPoint files (.doc / .xls / .ppt) by their contents by @kumagallium in https://github.com/kumagallium/Graphium/pull/2468
+- [docs] Manual: badge and roadmap row for writing by hand (v0.225.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2469
+- [docs] Manual: badge for finding a line on the photo (v0.225.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2471
+- [feat] Find CSV files and Excel sheets by the words inside them by @kumagallium in https://github.com/kumagallium/Graphium/pull/2472
+
 ## [v0.225.0](https://github.com/kumagallium/Graphium/compare/v0.224.4...v0.225.0) - 2026-12-21
 
 - [fix] iPad: name the save location in the welcome dialog by @kumagallium in https://github.com/kumagallium/Graphium/pull/2464
