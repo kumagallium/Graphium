@@ -1,6 +1,11 @@
 // 装置・ロボットから届いた実行（server/routes/instrument.ts の InstrumentRun と同じ形）
 
-export type InstrumentRunStatus = "succeeded" | "failed" | "aborted" | "unknown";
+export type InstrumentRunStatus = "queued" | "running" | "succeeded" | "failed" | "aborted" | "unknown";
+
+/** まだ終わっていない実行（待ち・実行中）。取り込めるのは終わった実行だけ */
+export function isRunFinished(run: { status: InstrumentRunStatus }): boolean {
+  return run.status !== "queued" && run.status !== "running";
+}
 export type InstrumentParamValue = string | number | boolean;
 
 export type InstrumentRun = {
@@ -21,6 +26,7 @@ export type InstrumentRun = {
   note?: string;
   idempotencyKey?: string;
   receivedAt: string;
+  updatedAt?: string;
 };
 
 /** 登録した装置（合言葉は持たない） */

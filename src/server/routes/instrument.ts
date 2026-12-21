@@ -51,7 +51,8 @@ type StoredDevice = {
 /** 画面に返す装置 */
 export type InstrumentDevice = Omit<StoredDevice, "tokenHash">;
 
-export type InstrumentRunStatus = "succeeded" | "failed" | "aborted" | "unknown";
+/** queued・running は「まだ終わっていない」。同じ idempotencyKey で送り直すと、受け取り待ちの実行が置き換わる */
+export type InstrumentRunStatus = "queued" | "running" | "succeeded" | "failed" | "aborted" | "unknown";
 export type InstrumentParamValue = string | number | boolean;
 
 /** 受け取り待ちの 1 回の実行（装置から届いた形を整えたもの） */
@@ -75,6 +76,8 @@ export type InstrumentRun = {
   /** 装置が付けた重複の鍵（装置ごと） */
   idempotencyKey?: string;
   receivedAt: string;
+  /** 同じ鍵で送り直して置き換えた時刻（置き換えていなければ無い） */
+  updatedAt?: string;
 };
 
 // 上限（設計メモ §7 の表と揃える）
@@ -298,7 +301,13 @@ export function normalizeIncomingRun(
   }
   const statusRaw = typeof b.status === "string" ? b.status : "";
   const status: InstrumentRunStatus =
-    statusRaw === "succeeded" || statusRaw === "failed" || statusRaw === "aborted" ? statusRaw : "unknown";
+    statusRaw === "queued" ||
+    statusRaw === "running" ||
+    statusRaw === "succeeded" ||
+    statusRaw === "failed" ||
+    statusRaw === "aborted"
+      ? statusRaw
+      : "unknown";
   const startedAt = cleanIso(b.startedAt);
   const endedAt = cleanIso(b.endedAt);
   return {
@@ -409,8 +418,30 @@ deviceApp.post(
     if (typeof run === "string") return c.json({ error: run }, 400);
     const dir = ensureDir(deviceInboxDir(device.id));
     const final = join(dir, `${run.id}.json`);
-    // 同じ鍵の実行がまだ受け取り待ちにあれば、置き直さない（送り直しで二重にならない）
-    if (existsSync(final)) return c.json({ ok: true, id: run.id, duplicate: true }, 200);
+    // 同じ鍵の実行がまだ受け取り待ちにあれば、新しい内容で置き換える（二重にはならない）。
+    // 装置は「実行中」で送ってから、終わったときに同じ鍵で結果を送り直せる。
+    // 取り込み済みの実行はここに無いので、ノートに入ったものが書き換わることはない
+    const replacing = existsSync(final);
+    let replacedBytes = 0;
+    if (replacing) {
+      for (const ext of ["json", "body.json", "csv"]) {
+        try {
+          replacedBytes += statSync(join(dir, `${run.id}.${ext}`)).size;
+        } catch {
+          // 無いファイルは数えない
+        }
+      }
+      try {
+        const prior = JSON.parse(readFileSync(final, "utf8")) as Partial<InstrumentRun>;
+        // 並び順（届いた順）を保つ
+        if (typeof prior.receivedAt === "string") {
+          run.updatedAt = run.receivedAt;
+          run.receivedAt = prior.receivedAt;
+        }
+      } catch {
+        // 前の要約が壊れていれば、新しく届いたものとして扱う
+      }
+    }
     // 件数と大きさは、ファイルの一覧と stat だけで数える（中身は読まない）。
     // ここから書き終わるまで await を挟まないので、並行の送信が上限をすり抜けることはない
     const { table, parameters, note, ...summary } = run;
@@ -423,19 +454,22 @@ deviceApp.post(
       const u = usageOf(deviceInboxDir(id));
       total = { count: total.count + u.count, bytes: total.bytes + u.bytes };
     }
+    // 置き換えのときは件数が増えず、前の分の大きさが空く
     if (
-      mine.count >= INSTRUMENT_LIMITS.inboxPerDevice ||
-      total.count >= INSTRUMENT_LIMITS.inboxTotal ||
-      mine.bytes + incoming > INSTRUMENT_LIMITS.inboxBytesPerDevice ||
-      total.bytes + incoming > INSTRUMENT_LIMITS.inboxBytesTotal
+      (!replacing && (mine.count >= INSTRUMENT_LIMITS.inboxPerDevice || total.count >= INSTRUMENT_LIMITS.inboxTotal)) ||
+      mine.bytes - replacedBytes + incoming > INSTRUMENT_LIMITS.inboxBytesPerDevice ||
+      total.bytes - replacedBytes + incoming > INSTRUMENT_LIMITS.inboxBytesTotal
     ) {
       return c.json({ error: "Inbox is full. Open Graphium and import or dismiss pending runs." }, 507);
     }
+    // 置き換えは、前のファイルを消してから書く（前の表が残らないように）。ここまで await が無いので、
+    // 一覧や 1 件の読み出しが半端な状態を見ることはない
+    if (replacing) removeRunFiles(dir, run.id);
     // 表と本文を先に書き、要約を最後に書く（要約が見えた時点でほかもそろっている）
     if (table) writePrivate(join(dir, `${run.id}.csv`), table);
     writePrivate(join(dir, `${run.id}.body.json`), runBody);
     writePrivate(final, JSON.stringify({ ...summary, ...(table ? { tableChars: table.length } : {}) }));
-    return c.json({ ok: true, id: run.id }, 201);
+    return replacing ? c.json({ ok: true, id: run.id, updated: true }, 200) : c.json({ ok: true, id: run.id }, 201);
   },
 );
 

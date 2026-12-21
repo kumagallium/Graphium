@@ -9,7 +9,7 @@ import { getActiveProvider } from "../../lib/storage/registry";
 import { fetchInstrumentInbox, fetchInstrumentRun, removeInstrumentRun } from "./api";
 import { adoptRunGroup, SERIES_REGISTRY_KEY, dismissRunGroup, emptyRegistry, parseRegistry, type AdoptDeps, type AdoptResult } from "./adopt";
 import { groupRuns, type RunGroup } from "./series-note";
-import type { InstrumentRun } from "./types";
+import { isRunFinished, type InstrumentRun } from "./types";
 
 export const INSTRUMENT_POLL_MS = 10_000;
 export const INSTRUMENT_POLL_IDLE_MS = 60_000;
@@ -80,8 +80,12 @@ export function useInstrumentRuns(options: { enabled: boolean; deps: InstrumentR
       setBusy(group.key);
       try {
         // 一覧には結果の表が無いので、取り込む実行だけ表つきで読み直す
-        const full = await Promise.all(group.runs.map((r) => fetchInstrumentRun(r.id)));
-        const missing = group.runs.filter((_, i) => !full[i]).map((r) => r.id);
+        // 待ち・実行中の実行は取り込まず、受け取り待ちに残す（終わったら同じ鍵で置き換わる）
+        const ready = group.runs.filter(isRunFinished);
+        if (ready.length === 0) throw new Error("no finished run");
+        const full = await Promise.all(ready.map((r) => fetchInstrumentRun(r.id)));
+        // 読み直すあいだに「実行中」へ戻ったものは、今回は取り込まない
+        const missing = ready.filter((_, i) => !full[i] || !isRunFinished(full[i] as InstrumentRun)).map((r) => r.id);
         if (missing.length > 0) throw new Error(`run not readable: ${missing.join(", ")}`);
         return await adoptRunGroup({ ...group, runs: full as InstrumentRun[] }, {
           ...depsRef.current,

@@ -1,7 +1,7 @@
 // /api/instrument（装置・ロボットからの書き込み）: 装置の登録・合言葉・入力の整形・重複・上限・外からの書き込みの守り
 
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtempSync, rmSync, readFileSync, statSync } from "node:fs";
+import { mkdtempSync, rmSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import app, { normalizeIncomingRun, runIdFor, deviceForToken, INSTRUMENT_LIMITS } from "./instrument.js";
@@ -149,13 +149,58 @@ describe("実行の受け取り", () => {
     expect(res.status).toBe(415);
   });
 
-  it("同じ重複の鍵の送り直しは 1 件にまとめる。鍵は装置ごとに分ける", async () => {
+  it("同じ鍵で送り直すと、受け取り待ちの実行が置き換わる（実行中 → 成功）。件数は増えず、届いた順も変わらない", async () => {
+    const { id, token } = await register();
+    const first = await send(
+      { series: "c", title: "650", status: "running", idempotencyKey: "run-1", results: { table: "t\n1\n", note: "heating" } },
+      token,
+    );
+    expect(first.status).toBe(201);
+    const runId = ((await first.json()) as { id: string }).id;
+    expect((await send({ series: "c", status: "queued", idempotencyKey: "run-2" }, token)).status).toBe(201);
+    const before = await inbox();
+    expect(before.map((r) => r.status)).toEqual(["running", "queued"]);
+    // 終わったときに同じ鍵で送り直す。前の表・メモは残らない
+    const done = await send({ series: "c", title: "650", status: "succeeded", idempotencyKey: "run-1", parameters: { T: 650 } }, token);
+    expect(done.status).toBe(200);
+    expect(await done.json()).toEqual({ ok: true, id: runId, updated: true });
+    const after = await inbox();
+    expect(after.map((r) => [r.id, r.status])).toEqual([[runId, "succeeded"], [before[1].id, "queued"]]);
+    expect(after[0].receivedAt).toBe(before[0].receivedAt);
+    expect(typeof after[0].updatedAt).toBe("string");
+    const full = (await (await app.request(`/inbox/${runId}`)).json()) as { run: Record<string, unknown> };
+    expect(full.run.parameters).toEqual({ T: 650 });
+    expect(full.run.table).toBeUndefined();
+    expect(full.run.note).toBeUndefined();
+    expect(readdirSync(join(dir, "instrument", "inbox", id)).filter((n) => n.startsWith(runId)).sort()).toEqual([
+      `${runId}.body.json`,
+      `${runId}.json`,
+    ]);
+  });
+
+  it("置き換えは件数の上限に数えない。大きさは、前の分を引いて数える", async () => {
+    const { token } = await register();
+    const device = deviceForToken(token)!;
+    const { writeFileSync, mkdirSync } = await import("node:fs");
+    const inboxPath = join(dir, "instrument", "inbox", device.id);
+    const big = "x".repeat(1000);
+    expect((await send({ series: "c", idempotencyKey: "k", results: { table: big } }, token)).status).toBe(201);
+    // 残りが 500 バイトになるまで埋める。新しい実行は入らないが、同じ大きさでの置き換えは通る
+    mkdirSync(inboxPath, { recursive: true });
+    const used = readdirSync(inboxPath).reduce((n, f) => n + statSync(join(inboxPath, f)).size, 0);
+    writeFileSync(join(inboxPath, `${"a".repeat(32)}.csv`), Buffer.alloc(INSTRUMENT_LIMITS.inboxBytesPerDevice - used - 500));
+    expect((await send({ series: "c", idempotencyKey: "other", results: { table: big } }, token)).status).toBe(507);
+    expect((await send({ series: "c", idempotencyKey: "k", results: { table: big } }, token)).status).toBe(200);
+    // 置き換えで大きくなって上限を超えるなら断り、前の実行はそのまま残す
+    expect((await send({ series: "c", idempotencyKey: "k", results: { table: big + big } }, token)).status).toBe(507);
+    const kept = (await inbox()).find((r) => r.idempotencyKey === "k")!;
+    expect(kept.tableChars).toBe(1000);
+  });
+
+  it("鍵は装置ごとに分ける", async () => {
     const a = await register("A");
     const b = await register("B");
     expect((await send({ series: "c", idempotencyKey: "run-1" }, a.token)).status).toBe(201);
-    const again = await send({ series: "c", idempotencyKey: "run-1" }, a.token);
-    expect(again.status).toBe(200);
-    expect(((await again.json()) as { duplicate?: boolean }).duplicate).toBe(true);
     // 別の装置が同じ鍵で送っても、A の結果を潰さず別の 1 件になる
     expect((await send({ series: "c", idempotencyKey: "run-1" }, b.token)).status).toBe(201);
     expect(await inbox()).toHaveLength(2);

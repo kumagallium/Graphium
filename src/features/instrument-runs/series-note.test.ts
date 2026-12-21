@@ -28,7 +28,7 @@ const labels: SeriesLabels = {
   endedAt: "Ended",
   note: "Note",
   intro: "Runs sent by {device}.",
-  statuses: { succeeded: "OK", failed: "Failed", aborted: "Aborted", unknown: "—" },
+  statuses: { queued: "Queued", running: "Running", succeeded: "OK", failed: "Failed", aborted: "Aborted", unknown: "—" },
   untitledRun: "Run {n}",
   tooManyRows: "{rows} rows. See the file below.",
 };

@@ -5931,7 +5931,8 @@ live in `extensions/chrome/store/`, and the extension's privacy policy is
 **Instruments and robots.** A furnace's or a robot's control software can
 send each run's result to the local sidecar at
 `POST http://127.0.0.1:<port>/api/instrument/runs` (JSON: `series`,
-optional `title`, `status` `succeeded` / `failed` / `aborted`, `startedAt` /
+optional `title`, `status` `queued` / `running` / `succeeded` / `failed` /
+`aborted`, `startedAt` /
 `endedAt`, flat `parameters`, `results.table` as CSV text, `results.note`, and
 an `idempotencyKey`). Each instrument is registered by name in Settings →
 Storage → Receive from instruments and robots and gets its own token (§6.1).
@@ -5939,9 +5940,12 @@ The sidecar only drops the run into
 `<DATA_DIR>/instrument/inbox/<device id>/`: `<run id>.json` (a small summary:
 series, title, status, times), `<run id>.body.json` (parameters and note)
 and `<run id>.csv` (the result table); the same `idempotencyKey` from the same
-instrument lands on the same files, so a retry never makes a second run (the
-key must be unique per run for each instrument: a second run sent with a used
-key is answered `duplicate` and dropped, whatever its series). The app polls
+instrument lands on the same files, so a retry never makes a second run, and a
+run still waiting is replaced by what was sent last (answered `updated`). An
+instrument can therefore send a run as `running` when it starts and send it
+again with the same key and the result when it ends. Only waiting runs are
+replaced: a run already imported is no longer in the inbox, so nothing in a
+note changes. The key must be unique per run for each instrument. The app polls
 `GET /api/instrument/inbox` (every 10 seconds, every 60 when the inbox is empty,
 and on focus), which returns the summaries only, and shows the runs on the
 import screen, grouped by instrument and series. A run's parameters, note and
@@ -5951,7 +5955,9 @@ presses Import: the first import creates one note per series in an
 "Instrument runs/<instrument name>" folder (a runs table with one row per run and one column per
 parameter, then one section per run with its result table and the CSV kept as a
 material), and later imports append rows, new parameter columns and run
-sections to the same note. Which note belongs to which series, and which runs
+sections to the same note. Runs that are still `queued` or `running` are shown
+but not imported; they stay in the inbox until the instrument sends their
+result. Which note belongs to which series, and which runs
 were already taken in, live in `appdata/instrument-series.json`, so a run
 sent again after its import is removed without a second copy. The series
 note is not written while it is open in the editor (the import waits with a

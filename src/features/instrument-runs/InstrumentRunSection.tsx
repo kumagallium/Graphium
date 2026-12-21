@@ -7,7 +7,7 @@
 import { Cpu, Loader2 } from "lucide-react";
 import { useT } from "@/i18n";
 import type { RunGroup } from "./series-note";
-import type { InstrumentRunStatus } from "./types";
+import { isRunFinished, type InstrumentRunStatus } from "./types";
 
 export type InstrumentRunSectionProps = {
   groups: RunGroup[];
@@ -19,7 +19,7 @@ export type InstrumentRunSectionProps = {
   notices?: Record<string, string>;
 };
 
-const STATUS_ORDER: InstrumentRunStatus[] = ["succeeded", "failed", "aborted", "unknown"];
+const STATUS_ORDER: InstrumentRunStatus[] = ["running", "queued", "succeeded", "failed", "aborted", "unknown"];
 /** 行に名前を並べる実行の数 */
 const TITLES_SHOWN = 3;
 
@@ -45,6 +45,8 @@ export function InstrumentRunSection({ groups, busy, onAdopt, onDismiss, notices
           const titles = group.runs.slice(0, TITLES_SHOWN).map((r, i) => r.title || t("instrument.untitledRun", { n: String(i + 1) }));
           const more = group.runs.length - titles.length;
           const notice = notices?.[group.key];
+          const unfinished = group.runs.filter((r) => !isRunFinished(r)).length;
+          const ready = group.runs.length - unfinished;
           return (
             <li key={group.key} className="p-3 text-xs flex items-start gap-3" data-testid="instrument-run-row">
               <div className="flex-1 min-w-0 flex flex-col gap-0.5">
@@ -59,6 +61,11 @@ export function InstrumentRunSection({ groups, busy, onAdopt, onDismiss, notices
                   {titles.join(" · ")}
                   {more > 0 && t("instrument.row.more", { count: String(more) })}
                 </div>
+                {unfinished > 0 && (
+                  <div className="text-muted-foreground" data-testid="instrument-run-unfinished">
+                    {t(ready > 0 ? "instrument.row.unfinishedSome" : "instrument.row.unfinishedAll", { count: String(unfinished) })}
+                  </div>
+                )}
                 {notice && (
                   <div role="status" className="mt-1 text-foreground">
                     {notice}
@@ -77,7 +84,7 @@ export function InstrumentRunSection({ groups, busy, onAdopt, onDismiss, notices
                 <button
                   type="button"
                   onClick={() => onAdopt(group)}
-                  disabled={running}
+                  disabled={running || ready === 0}
                   className="px-2.5 py-1 rounded-md bg-primary text-primary-foreground hover:bg-primary/90 inline-flex items-center gap-1.5 disabled:opacity-60"
                 >
                   {running && <Loader2 size={12} className="animate-spin" />}

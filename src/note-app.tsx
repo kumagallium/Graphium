@@ -17706,6 +17706,8 @@ export function NoteApp() {
         note: tStatic("instrument.note.note"),
         intro: tStatic("instrument.note.intro"),
         statuses: {
+          queued: tStatic("instrument.status.queued"),
+          running: tStatic("instrument.status.running"),
           succeeded: tStatic("instrument.status.succeeded"),
           failed: tStatic("instrument.status.failed"),
           aborted: tStatic("instrument.status.aborted"),
