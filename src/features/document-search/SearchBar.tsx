@@ -20,6 +20,11 @@ export interface SearchBarProps {
   /** 現在ヒットの 1-based 表示位置（ヒット 0 件のときは 0）。 */
   current: number;
   caseSensitive: boolean;
+  /**
+   * 開く操作（Cmd+F）のたびに増える番号。バーが出たまま押し直されたときも、
+   * 変わったのを見て入力欄へフォーカスを戻す。
+   */
+  focusKey: number;
   /** ヒットを上限で打ち切ったか。件数を "2000+" と出す。 */
   capped?: boolean;
   onQueryChange: (q: string) => void;
@@ -38,6 +43,7 @@ export function SearchBar({
   total,
   current,
   caseSensitive,
+  focusKey,
   capped = false,
   onQueryChange,
   onToggleCaseSensitive,
@@ -52,12 +58,14 @@ export function SearchBar({
   // IME 確定 Enter 判定（WebKit のイベント順対応。lib/ime-enter.ts 参照）
   const { compositionHandlers, isImeKey } = useImeEnterGuard();
 
-  // マウント（＝開いた瞬間）に入力欄へフォーカス＋全選択（続けて打ち直せるように）。
+  // 開いた瞬間と、開いたまま Cmd+F を押し直したときに、入力欄へフォーカス＋全選択
+  // （続けて打ち直せるように）。マウント時だけだと、バーを出したまま本文に戻って
+  // 押し直したとき、打った字が本文に入ってしまう。
   useEffect(() => {
     const el = inputRef.current;
     el?.focus();
     el?.select();
-  }, []);
+  }, [focusKey]);
 
   const hasQuery = query.length > 0;
   const noHits = hasQuery && total === 0;

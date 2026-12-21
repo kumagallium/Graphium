@@ -125,10 +125,6 @@ export function FindInMaterial({ enabled, materialKey, hasToolbar = false, style
       e.preventDefault();
       e.stopPropagation();
       openFresh();
-      // 開いたまま押し直したときは、入力欄へ戻して打ち替えられるようにする
-      const input = rootRef.current?.querySelector<HTMLInputElement>('[role="search"] input');
-      input?.focus();
-      input?.select();
     };
     const onCapture = (e: KeyboardEvent) => {
       if (!isFindKey(e) || !rootRef.current || !canFind()) return;
@@ -192,6 +188,7 @@ export function FindInMaterial({ enabled, materialKey, hasToolbar = false, style
             total={state.total}
             current={state.current}
             caseSensitive={state.caseSensitive}
+            focusKey={state.focusKey}
             capped={state.capped}
             onQueryChange={setQuery}
             onToggleCaseSensitive={toggleCaseSensitive}
