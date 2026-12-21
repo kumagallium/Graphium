@@ -3894,6 +3894,7 @@ export const en: Record<string, string> = {
   "prov.exportPlanHint": "Saves the provenance of this plan and its operation notes together as W3C PROV and P-Plan.",
   "prov.exportPlanFailed": "Could not export the plan provenance. Please try again.",
   "menu.exportHeading": "Export",
+  "menu.shareHeading": "Share",
   "prov.exportDisabled": "No provenance data to export",
 
   // ── Team-shared storage Share / Unshare (Phase 2a) ──

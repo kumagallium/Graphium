@@ -3893,6 +3893,7 @@ export const ja: Record<string, string> = {
   "prov.exportPlanHint": "この計画と工程ノートの来歴を、W3C PROV と P-Plan の形でまとめて保存します",
   "prov.exportPlanFailed": "計画の PROV を書き出せませんでした。もう一度お試しください",
   "menu.exportHeading": "書き出す",
+  "menu.shareHeading": "共有",
   "prov.exportDisabled": "書き出せる来歴データがありません",
 
   // ── Team-shared storage Share / Unshare（Phase 2a） ──
