@@ -6636,9 +6636,10 @@ seals and MCP keep the `package.json` version, and the newer-note guard compares
 the document format version, not the app version. iPad-only `Info.plist` keys live in `src-tauri/Info.ios.plist`: the
 export compliance flag (only HTTPS and the system's standard encryption are
 used), the background audio mode (a recording continues when the screen turns
-off), and the microphone and local network prompts. The template also bundles
+off), and the microphone, camera, photo library (saving only) and local network
+prompts. "Take Photo" in the file picker needs the camera text. The template also bundles
 `src-tauri/ios/Localizations/{en,ja,ko}.lproj/InfoPlist.strings`, so iPadOS shows
-those two prompts in the system language; keep the English strings the same as
+those prompts in the system language; keep the English strings the same as
 `Info.ios.plist`. Before each iOS build,
 `scripts/ios-icons.mjs` puts the Graphium icon into the project: it fills the
 transparent margin of `public/app-icon.png` with the brand green, since iPadOS
