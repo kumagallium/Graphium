@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.224.2](https://github.com/kumagallium/Graphium/compare/v0.224.1...v0.224.2) - 2026-12-21
+
+- [docs] Manual: badge for the table look (v0.224.1) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2446
+- [docs] Evaluation record: a field skill in procedure extraction by @kumagallium in https://github.com/kumagallium/Graphium/pull/2449
+
 ## [v0.224.1](https://github.com/kumagallium/Graphium/compare/v0.224.0...v0.224.1) - 2026-12-21
 
 - [docs] Manual: badge and roadmap row for skills' Where to use (v0.224.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2443
