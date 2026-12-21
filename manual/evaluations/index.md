@@ -60,6 +60,7 @@ The model guide in Settings has been revised each time I measured again. Part of
 
 | What it does now | What it rests on | Measurement |
 |---|---|---|
+| A skill is added to the end of the internal instructions. The output format does not change. A field's conventions are not built into the app | With 12 papers and two models, a materials skill removed measurement steps (26% to 0% with Claude Opus 4.7) and I saw no visible drop in recall or in-scope F1, and a bakery skill had no visible effect (0 baking words in 24 runs). Precision rose only because the output moved toward the reference's scope, and a procedure heading came out in all 120 runs | [Skills in procedure extraction](/evaluations/skills-in-procedure-extraction) (2026-12-21) |
 | Plan notes get a "Where this plan comes from" section | Claude and Copilot's `gpt-5.6-luna` caught every planted mistake (a small measurement) | [Checking where a plan comes from](/evaluations/plan-grounding-check) (2026-11-06) |
 | Procedure extraction asks the AI to name what is handed from one step to the next | After I scored by meaning instead of exact match, the weak spots turned out to be the links between steps and the conditions | [Extraction accuracy by meaning](/evaluations/extraction-accuracy-by-meaning) (2026-11-06) |
 | Name alignment leans toward not merging when unsure. For steps, parameters, materials and outputs, a merge that only drops a qualifier is rejected by rule | I checked how much of a paper's procedure comes out of the PDF and how well the names line up | [Procedures from papers](/evaluations/papers-to-procedures) (2026-11-06) |
@@ -144,6 +145,7 @@ Most of these use my own working notes, so the questions and answers themselves 
 | Measured | Question | Area |
 |---|---|---|
 | 2026-12-21 | [When I write by voice, can fewer of my records end up in the chat?](/evaluations/voice-ask-mistakes) | Voice input |
+| 2026-12-21 | [Does a skill for your field change procedure extraction, and does it break anything?](/evaluations/skills-in-procedure-extraction) | Papers and plans |
 | 2026-12-19 | [Does OCR skip the labels inside figures?](/evaluations/ocr-figure-labels) | Importing images and data |
 | 2026-12-17 | [Do search results help world grounding?](/evaluations/world-check-search-results) | Knowledge |
 | 2026-12-17 | [Do claims and insights made in advance help later?](/evaluations/claims-and-insights-value) | Knowledge |
