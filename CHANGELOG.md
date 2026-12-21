@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.224.0](https://github.com/kumagallium/Graphium/compare/v0.223.3...v0.224.0) - 2026-12-21
+
+- [feat] Let a skill choose where it applies, and reach every generating step by @kumagallium in https://github.com/kumagallium/Graphium/pull/2439
+
 ## [v0.223.3](https://github.com/kumagallium/Graphium/compare/v0.223.2...v0.223.3) - 2026-12-21
 
 - [fix] Use the note title as the PDF file name; no tint on a table continued across pages by @kumagallium in https://github.com/kumagallium/Graphium/pull/2436
