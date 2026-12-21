@@ -759,7 +759,7 @@ import { toGenerationLanguage } from "./lib/language";
 import { readAppDataFile, writeAppDataFile } from "./lib/storage/app-data-file";
 import { queueNoteChat, takeNoteChat } from "./features/excel-calc/pending-chat";
 import type { ExcelToCalcResult } from "./features/excel-calc/types";
-import { aiErrorFromResponse, ensureAgentConfigured, localizeAiError, AI_NOT_CONFIGURED_EVENT, EMBEDDING_FAILED_EVENT, COPILOT_AUTH_EXPIRED_EVENT, CHATGPT_AUTH_EXPIRED_EVENT, CHATGPT_LIMIT_REACHED_EVENT } from "./lib/ai-error";
+import { aiErrorFromResponse, ensureAgentConfigured, localizeAiError, embeddingFailureText, AI_NOT_CONFIGURED_EVENT, EMBEDDING_FAILED_EVENT, COPILOT_AUTH_EXPIRED_EVENT, CHATGPT_AUTH_EXPIRED_EVENT, CHATGPT_LIMIT_REACHED_EVENT } from "./lib/ai-error";
 import { isAbortError } from "./lib/abort-error";
 import { isBlankText, visibleTextLength } from "./lib/blank-text";
 import { printNote, PrintToast } from "./features/pdf-export";
@@ -6152,12 +6152,13 @@ function NoteEditorInner({
         return;
       }
       if (!isAgentConfigured()) {
-        aiAssistant.setError(
-          tStatic("settings.aiNotConfigured"),
-        );
+        // 未設定は「AI の設定を開く」ボタンが出る種類（NO_MODEL_REGISTERED）
+        aiAssistant.setError(tStatic("settings.aiNotConfigured"), { code: "NO_MODEL_REGISTERED" });
         opts?.onAnswer?.(null);
         return;
       }
+      // 新しく送ったら前の失敗の表示は消す
+      if (aiAssistant.error) aiAssistant.setError(null);
       // Composer(Cmd+K) Ask は parkChat() 直後に同一 tick で呼ばれるため、この
       // クロージャの aiAssistant は park 前の stale な state を見ている。そのまま
       // activeChatId / messages / sessionId を読むと、退避したはずのチャットの id で
@@ -6549,7 +6550,11 @@ function NoteEditorInner({
               if (signal.aborted) throw err;
               // 既知の code（NO_MODEL_REGISTERED / 401 系）は i18n 文言に変換し、
               // manager には表示用文言を message に持つ Error として渡す契約
-              throw new Error(localizeAiError(err));
+              // code / raw も運ぶ（右パネルが失敗の種類を分け、元の文を「くわしく」に出すため）
+              throw Object.assign(new Error(localizeAiError(err)), {
+                code: aiErrorCodeOf(err),
+                raw: err instanceof Error ? err.message : String(err),
+              });
             } finally {
               // 経過表示は実行中だけのもの（回答には toolSteps として残る）
               clearAgentProgress(chatId);
@@ -6559,7 +6564,11 @@ function NoteEditorInner({
       } catch (err) {
         // プロンプト組み立て（エディタ・ストレージ依存の前処理）で失敗した場合。
         // run は未開始なので従来どおりその場でエラー表示する
-        aiAssistant.setError(localizeAiError(err));
+        // localizeAiError は副作用があるので 1 回だけ呼ぶ
+        aiAssistant.setError(localizeAiError(err), {
+          code: aiErrorCodeOf(err),
+          raw: err instanceof Error ? err.message : String(err),
+        });
         opts?.onAnswer?.(null);
       }
     },
@@ -7967,7 +7976,7 @@ function NoteEditorInner({
         chatRunHandlersRef.current.aiAssistant.applyChatRunError(
           run.chatId,
           run.errorMessage ?? "",
-          { keepLoading: hasOtherRunningRun(run) },
+          { keepLoading: hasOtherRunningRun(run), info: run.errorInfo },
         );
       },
       applyAborted: (run) => {
@@ -8023,6 +8032,7 @@ function NoteEditorInner({
         forkedFrom: run.forkedFrom,
         running: false,
         error: run.errorMessage ?? "",
+        errorInfo: run.errorInfo,
       });
       chatRunManager.consume(run.runId);
     } else {
@@ -11483,7 +11493,8 @@ export function NoteApp() {
       // 見本モード（AI の接続なし）では、裏で走る埋め込みの失敗を知らせない。見本を眺めるだけの人に
       // 設定へ誘導する赤いトーストを出さないため（埋め込みが無くても語彙検索と閲覧はできる）
       if (isDemoMode()) return;
-      const message = (e as CustomEvent<{ message?: string }>).detail?.message;
+      // コードが無い生の文は画面に出さない（発火元が console.error に残している）
+      const detail = (e as CustomEvent<{ message?: string; code?: string }>).detail;
       const id = "embedding-failure";
       setIngestToast((prev) => ({
         items: [
@@ -11492,9 +11503,9 @@ export function NoteApp() {
             id,
             status: "error" as const,
             noteTitle: tStatic("aiError.embeddingFailedTitle"),
-            result: message
-              ? `${message} — ${tStatic("aiError.embeddingFailedHint")}`
-              : tStatic("aiError.embeddingFailedHint"),
+            // 失敗の知らせであって取り込みの結果ではない。「完了: 0 件生成, 1 件エラー」に数えない
+            excludeFromCount: true,
+            result: embeddingFailureText(detail),
           },
         ],
       }));

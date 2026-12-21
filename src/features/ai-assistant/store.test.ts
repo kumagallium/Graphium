@@ -16,6 +16,7 @@ function baseState(overrides: Partial<AiAssistantState> = {}): AiAssistantState 
     quotedMarkdown: "",
     loading: false,
     error: null,
+    errorInfo: null,
     messages: [msg("user", "Q1"), msg("assistant", "A1")],
     activeChatId: "chat-1",
     chats: [],

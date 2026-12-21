@@ -530,7 +530,7 @@ export const ja: Record<string, string> = {
   "aiError.callTimeout": "AI の応答が 5 分返らず、もう一度送っても返りませんでした。接続先が混んでいるか止まっているようです。しばらくしてからもう一度試すか、設定 → AI で別のモデルを選んでください。",
   "aiError.outputTruncated": "モデルの出力が上限で途中で切れました。考える部分（推論）で枠を使い切った可能性があります。このパソコンのモデル（LM Studio など）ならコンテキスト長を上げるか考える部分をオフに、そうでなければ別のモデルを試してください。",
   "aiError.embeddingFailedTitle": "埋め込み（Embedding）の生成に失敗しています",
-  "aiError.embeddingFailedHint": "直るまで、引用検索や重複判定は文字の一致で行います。設定 → AI の埋め込みモデルを確認してください（「埋め込みテスト」で接続を確認できます）。",
+  "aiError.embeddingFailedHint": "直るまで、検索は文字の一致で行います。設定 → AI の埋め込みモデルを確認してください。",
 
   // ── AI チャット ──
   "aiChat.title": "AI チャット",

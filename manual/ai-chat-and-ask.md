@@ -48,6 +48,8 @@ If the attached note was created from a PDF, web page, or Word document, Graphiu
 
 Materials have their own chats too: open a material in full view and use **Ask AI** in its right panel to chat about that PDF or web page directly. These conversations are saved per material and are there when you come back.
 
+![A PDF open in full view, with a question and its answer in the Ask AI panel on the right](/screenshots/material-ask-ai.png)
+
 ## Adding images to a message <Badge type="tip" text="Added in v0.111.0 (2026-11-03)" /> {#adding-images-to-a-message}
 
 ![A conversation in which the user sent a photo of a loaf's crumb and a recipe card, with the AI's answer below it, and one more photo waiting in the input](/screenshots/chat-images.png)
@@ -268,6 +270,8 @@ Under it sits one button:
 
 - **Open AI settings** when no AI is set up or the credentials were rejected. It takes you to the AI tab.
 - **Send again** for everything else. It sends the same question once more. Your message is not repeated in the conversation.
+
+A chat beside a note fails the same way, except that it shows no list of records.
 
 ## Asking how to use Graphium <Badge type="tip" text="Added in v0.158.0 (2026-11-24)" /> {#asking-how-to-use-graphium}
 

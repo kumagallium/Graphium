@@ -34,7 +34,7 @@ import {
 import { AssetMemosSection } from "./AssetMemosSection";
 import type { CaptureIndex } from "../mobile-capture";
 import { AiAssistantPanel, type AttachedNote } from "../ai-assistant/panel";
-import { useAiAssistant } from "../ai-assistant/store";
+import { useAiAssistant, aiErrorInfoOf } from "../ai-assistant/store";
 import { useAppDataChatPersistence } from "../ai-assistant/use-app-data-chat-persistence";
 import { assetChatsKey } from "./asset-chat-store";
 import { assembleCitedAssetContext } from "../ai-assistant/cited-document-context";
@@ -155,16 +155,16 @@ export function MaterialFullView({
   // 別に、その素材の本文（PDF 全文 / URL 抜粋）だけを文脈に載せる軽量版。会話は既存の aiAssistant
   // ストアを共有する（履歴一覧の新規チャットで park すれば分離できる）。
   const handleAssetChatSubmit = useCallback(
-    async (question: string) => {
+    async (question: string, rewindIndex?: number) => {
       if (!isAgentConfigured()) {
-        aiAssistant.setError(t("settings.aiNotConfigured"));
+        aiAssistant.setError(t("settings.aiNotConfigured"), { code: "NO_MODEL_REGISTERED" });
         return;
       }
       const chatId = aiAssistant.activeChatId ?? crypto.randomUUID();
-      aiAssistant.addMessage(
-        { role: "user", content: question, timestamp: new Date().toISOString() },
-        chatId,
-      );
+      const userMessage = { role: "user" as const, content: question, timestamp: new Date().toISOString() };
+      // 送り直し・再生成は、その位置から先を捨てて置き換える（足すと同じ質問が二重になる）
+      if (rewindIndex !== undefined) aiAssistant.rewriteFrom(rewindIndex, userMessage, chatId);
+      else aiAssistant.addMessage(userMessage, chatId);
       aiAssistant.setLoading(true);
       aiAssistant.setError(null);
       try {
@@ -215,7 +215,7 @@ export function MaterialFullView({
           chatId,
         );
       } catch (err) {
-        aiAssistant.setError(localizeAiError(err));
+        aiAssistant.setError(localizeAiError(err), aiErrorInfoOf(err));
       } finally {
         aiAssistant.setLoading(false);
       }
@@ -365,7 +365,7 @@ export function MaterialFullView({
             <div className={cn("flex-1", rightTab === "chat" ? "min-h-0 flex flex-col" : "overflow-auto")}>
               {rightTab === "chat" && (
                 <AiAssistantPanel
-                  onSubmit={(q) => handleAssetChatSubmit(q)}
+                  onSubmit={(q, _attached, _scope, rewindIndex) => handleAssetChatSubmit(q, rewindIndex)}
                   pendingAttachment={assetAttachment}
                   noteIndex={null}
                 />

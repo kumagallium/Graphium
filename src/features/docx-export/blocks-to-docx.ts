@@ -29,6 +29,7 @@ import {
   type ParagraphChild,
 } from "docx";
 import { t } from "../../i18n";
+import { numericColumnsOfContent } from "../table-meta/numeric-columns";
 import { latexToOmml } from "./latex-to-omml";
 import type { OmmlNode } from "./mathml-to-omml";
 import type { NormalizedBlock } from "./normalize-blocks";
@@ -68,6 +69,11 @@ export const FONT_MONO = { ascii: "Courier New", hAnsi: "Courier New", eastAsia:
  * ☑ だけ絵文字の形になる（macOS の Word で確認）。Office に入っている書体を名指しする
  */
 const FONT_MARK = { ascii: "MS Gothic", hAnsi: "MS Gothic", eastAsia: "MS Gothic", cs: "MS Gothic" };
+/**
+ * 「°」の書体。本文の Yu Gothic では全角の幅になり、「°C」が「°　C」と離れて見える
+ * （macOS の Word で確認）ので、この 1 文字だけ欧文の書体にする
+ */
+const FONT_DEGREE = { ascii: "Arial", hAnsi: "Arial", eastAsia: "Arial", cs: "Arial" };
 const CODE_FILL = "F2F2F2";
 /**
  * 表の線の色。表は論文で一般的な形にする（上と下は太い線、見出しの下は細い線、ほかの線は無い。
@@ -242,24 +248,31 @@ function numberedDefinition(reference: string, level: number, start: number): Nu
 
 type RunBase = { bold?: boolean; size?: number; style?: string; color?: string };
 
-function textRuns(raw: string, styles: Record<string, any>, base: RunBase): TextRun[] {
+export function textRuns(raw: string, styles: Record<string, any> = {}, base: RunBase = {}): TextRun[] {
   const cleaned = cleanXmlText(raw).replace(/\r\n?/g, "\n");
   const code = Boolean(styles.code);
   const color = resolveColor(COLOR_TEXT, styles.textColor) ?? base.color;
   const fill = resolveColor(COLOR_BACKGROUND, styles.backgroundColor) ?? (code ? CODE_FILL : undefined);
   const lines = cleaned.split("\n");
-  return lines.map(
-    (line, i) =>
+  // 「°」だけ書体を変えるため、その前後で分ける（コードは等幅の書体のまま）
+  const pieces = lines.flatMap((line, i) =>
+    (code ? [line] : line.split(/(°)/).filter((s, _, all) => s !== "" || all.length === 1)).map((text, j) => ({
+      text,
+      lineBreak: i > 0 && j === 0,
+    })),
+  );
+  return pieces.map(
+    ({ text, lineBreak }) =>
       new TextRun({
-        text: line,
-        ...(i > 0 ? { break: 1 } : {}),
+        text,
+        ...(lineBreak ? { break: 1 } : {}),
         bold: Boolean(styles.bold) || base.bold || undefined,
         italics: Boolean(styles.italic) || undefined,
         underline: styles.underline ? {} : undefined,
         strike: Boolean(styles.strike) || undefined,
         superScript: styles.superscript ? true : undefined,
         subScript: !styles.superscript && styles.subscript ? true : undefined,
-        font: code ? FONT_MONO : undefined,
+        font: code ? FONT_MONO : text === "°" ? FONT_DEGREE : undefined,
         color,
         size: base.size,
         style: base.style,
@@ -696,6 +709,9 @@ async function renderTable(block: NormalizedBlock, state: RenderState): Promise<
   const widths = px.map((w) => Math.max(1, Math.floor(w * scale * TWIPS_PER_PX)));
   const tableWidth = widths.reduce((a, b) => a + b, 0);
 
+  // 数値の列は右に寄せる（画面・印刷と同じ判定）
+  const numericCols = new Set(numericColumnsOfContent(content));
+
   const tableRows: TableRow[] = [];
   for (let r = 0; r < rows.length; r++) {
     const cells: TableCell[] = [];
@@ -713,7 +729,7 @@ async function renderTable(block: NormalizedBlock, state: RenderState): Promise<
     while (c < colCount) {
       const p = byCol.get(c);
       if (p) {
-        cells.push(await renderCell(p, widths, headerRows, headerCols, state));
+        cells.push(await renderCell(p, widths, headerRows, headerCols, numericCols.has(p.c), state));
         c += p.colspan;
       } else if (coveredFromAbove(c)) {
         c++;
@@ -728,12 +744,20 @@ async function renderTable(block: NormalizedBlock, state: RenderState): Promise<
         c++;
       }
     }
-    tableRows.push(new TableRow({ children: cells }));
+    // ページをまたぐ長い表では、見出し行を次のページの先頭にも繰り返す。
+    // 下の行まで結合した見出しは、結合の途中で切れるので繰り返さない
+    const repeatHeader = r === 0 && rows.length > 1 && placed[0].every((p) => p.rowspan === 1);
+    tableRows.push(new TableRow({ children: cells, ...(repeatHeader ? { tableHeader: true } : {}) }));
   }
 
   const outer = { style: BorderStyle.SINGLE, size: TABLE_RULE_OUTER, color: COLOR_TABLE_RULE };
   const none = { style: BorderStyle.NONE, size: 0, color: "auto" };
+  const caption = typeof block.tableCaption === "string" ? block.tableCaption : "";
   return [
+    // 表の名前は表の上に置き、名前だけがページの末尾に残らないようにする
+    ...(caption
+      ? [new Paragraph({ keepNext: true, spacing: { before: 120, after: 60 }, children: textRuns(caption, {}, { size: 19 }) })]
+      : []),
     new Table({
       rows: tableRows,
       width: { size: tableWidth, type: WidthType.DXA },
@@ -752,6 +776,7 @@ async function renderCell(
   widths: number[],
   headerRows: number,
   headerCols: number,
+  numeric: boolean,
   state: RenderState,
 ): Promise<TableCell> {
   const cell = p.cell;
@@ -777,7 +802,8 @@ async function renderCell(
     borders: headerRule,
     children: [
       new Paragraph({
-        alignment: alignmentOf(cp),
+        // 左は配置の既定値なので、数値の列では右に寄せる。中央・右・両端は利用者が選んだもの
+        alignment: numeric && (cp.textAlignment ?? "left") === "left" ? AlignmentType.RIGHT : alignmentOf(cp),
         // セルの中は余白で間を取るので、段落の後ろは空けない
         spacing: { before: 0, after: 0 },
         children,

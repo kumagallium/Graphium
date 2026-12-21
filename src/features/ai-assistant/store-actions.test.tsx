@@ -212,3 +212,29 @@ describe("resumeRunningChat", () => {
     expect(result.current.chats.find((c) => c.id === "chat-2")?.messages).toHaveLength(1);
   });
 });
+
+describe("errorInfo（失敗の元のコードと生の文）", () => {
+  it("setError で error と一緒に入り、null で一緒に消える。info なしの失敗は前の info を引きずらない", () => {
+    const { result } = setup();
+    act(() => result.current.setError("理由", { code: "AI_CALL_TIMEOUT", raw: "timed out" }));
+    expect(result.current.errorInfo).toEqual({ code: "AI_CALL_TIMEOUT", raw: "timed out" });
+    act(() => result.current.setError("固定の文"));
+    expect(result.current.errorInfo).toBeNull();
+    act(() => result.current.setError("理由", { raw: "x" }));
+    act(() => result.current.setError(null));
+    expect(result.current.error).toBeNull();
+    expect(result.current.errorInfo).toBeNull();
+  });
+
+  it("applyChatRunError は表示中のチャットにだけ info も入れ、会話を切り替えると消える", () => {
+    const { result } = setup();
+    act(() => result.current.addMessage(msg("user", "Q"), "c1"));
+    act(() => result.current.applyChatRunError("other", "他の会話", { info: { raw: "no" } }));
+    expect(result.current.error).toBeNull();
+    expect(result.current.errorInfo).toBeNull();
+    act(() => result.current.applyChatRunError("c1", "理由", { info: { code: "INVALID_API_KEY", raw: "401" } }));
+    expect(result.current.errorInfo).toEqual({ code: "INVALID_API_KEY", raw: "401" });
+    act(() => result.current.clearMessages());
+    expect(result.current.errorInfo).toBeNull();
+  });
+});
