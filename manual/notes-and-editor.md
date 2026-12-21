@@ -851,6 +851,8 @@ Columns of numbers are aligned to the right so the digits line up <Badge type="t
 
 A PDF and a Word export print the name shown above a table right above it <Badge type="tip" text="Added in v0.224.3 (2026-12-21)" />. A table you have not named is printed as "Table 1", "Table 2", just as on screen. That number counts only the tables without a name. To number tables as a paper does, give every table a name that includes its number, such as "Table 1. Dough formula".
 
+In Word, a table that runs onto the next page repeats its heading row at the top of that page.
+
 ### Expanding a table
 
 A table with more rows than fit comfortably in the note has an **Expand** button above it. It opens the table on its own over the page, with the header row pinned while you scroll, and the row and column count in the corner ("12 rows × 5 columns"). Close it with the ✕, the background, or `Esc`.
