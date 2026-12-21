@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.223.2](https://github.com/kumagallium/Graphium/compare/v0.223.1...v0.223.2) - 2026-12-21
+
+- [docs] Manual: receiving runs from instruments and robots by @kumagallium in https://github.com/kumagallium/Graphium/pull/2435
+
 ## [v0.223.1](https://github.com/kumagallium/Graphium/compare/v0.223.0...v0.223.1) - 2026-12-21
 
 - [docs] Manual: add a figure for importing a handwritten page by @kumagallium in https://github.com/kumagallium/Graphium/pull/2430
