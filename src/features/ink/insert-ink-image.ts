@@ -100,3 +100,47 @@ export function replaceInkWithImage(
   );
   return true;
 }
+
+/**
+ * 手書きの欄を開く（入れて、キーボードを引っ込め、欄が見えるところまで送る）。
+ * ペンのボタン（ノートの上・キーボードの上）から呼ぶ
+ */
+export function openInkSpace(editor: any, place: "cursor" | "auto"): string | null {
+  const id = insertInkBlock(editor, place);
+  if (typeof document === "undefined") return id;
+  // 出ているキーボードを引っ込める（書き始めに画面の大きさが変わらないように）
+  const active = document.activeElement;
+  if (typeof HTMLElement !== "undefined" && active instanceof HTMLElement) active.blur();
+  if (id) {
+    // キーボードが引っ込んで画面が落ち着いてから送る
+    setTimeout(() => {
+      document.querySelector(`[data-id=${JSON.stringify(id)}]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+    }, 350);
+  }
+  return id;
+}
+
+// ── キーボードの上に浮かべるペンのボタンの置き場 ──
+
+/** これより縮んだらキーボードが出たとみなす（px。base/touch-viewport-follow と同じ） */
+export const KEYBOARD_MIN_HEIGHT = 150;
+
+/** いちばん大きかった見える高さから、どれだけ縮んだかでキーボードが出ているかを決める */
+export function isKeyboardUp(fullHeight: number, visibleHeight: number): boolean {
+  return fullHeight - visibleHeight > KEYBOARD_MIN_HEIGHT;
+}
+
+/**
+ * 見えている範囲の右下（キーボードのすぐ上）に置くボタンの左上の位置（position: fixed の座標）。
+ * iPad のアプリはキーボードで画面ごと上へずれる（offsetTop が付く）ので、そのぶんを足す
+ */
+export function floatingButtonPosition(
+  viewport: { offsetLeft: number; offsetTop: number; width: number; height: number },
+  size: number,
+  margin = 12,
+): { left: number; top: number } {
+  return {
+    left: Math.round(viewport.offsetLeft + viewport.width - size - margin),
+    top: Math.round(viewport.offsetTop + viewport.height - size - margin),
+  };
+}

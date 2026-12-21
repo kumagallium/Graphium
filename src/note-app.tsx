@@ -762,7 +762,7 @@ import { VoiceRoutingDialog } from "./features/voice-routing/VoiceRoutingDialog"
 import { PaperNotesDialog } from "./features/paper-notes/PaperNotesDialog";
 import { InkHost } from "./features/ink/InkHost";
 import { InkButton } from "./features/ink/InkButton";
-import { insertInkBlock } from "./features/ink/insert-ink-image";
+import { openInkSpace } from "./features/ink/insert-ink-image";
 import { setImageTranscribeOpener, type ImageTranscribeSource } from "./features/paper-notes/image-transcribe";
 import { provDocToFlowGraph, type FlowGraphData } from "./features/network-graph/activity-graph-adapter";
 import { PaperNotesButton } from "./features/paper-notes/PaperNotesButton";
@@ -9436,18 +9436,7 @@ function NoteEditorInner({
           <InkButton
             onClick={() => {
               const editor = editorRef.current;
-              if (!editor) return;
-              const id = insertInkBlock(editor, "auto");
-              // 出ているキーボードを引っ込め、開いた欄が見えるところまで送る
-              const active = document.activeElement;
-              if (active instanceof HTMLElement) active.blur();
-              if (id) {
-                requestAnimationFrame(() => {
-                  document
-                    .querySelector(`[data-id="${id}"]`)
-                    ?.scrollIntoView({ block: "center", behavior: "smooth" });
-                });
-              }
+              if (editor) openInkSpace(editor, "auto");
             }}
           />
         )}
