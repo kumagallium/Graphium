@@ -353,6 +353,20 @@ export function normalizeIncomingRun(
   };
 }
 
+/** 直前に渡した受け取り時刻（ミリ秒） */
+let lastReceiptMs = 0;
+
+/**
+ * 受け取り時刻。一覧はこの時刻だけで「届いた順」に並べるので、同じミリ秒に続けて届いたら
+ * 1 ミリ秒ずつ進めて重ならないようにする。時計が 1 秒を超えて戻ったときは、戻った時刻に従う
+ */
+function nextReceiptTime(): Date {
+  const now = Date.now();
+  const behind = lastReceiptMs - now;
+  lastReceiptMs = behind >= 0 && behind <= 1000 ? lastReceiptMs + 1 : now;
+  return new Date(lastReceiptMs);
+}
+
 /** 受け取り待ちの一覧（要約だけ。結果の表は読まない） */
 function listInbox(): InstrumentRun[] {
   const runs: InstrumentRun[] = [];
@@ -440,7 +454,7 @@ deviceApp.post(
       return c.json({ error: "Invalid JSON" }, 400);
     }
     const device = c.get("device");
-    const run = normalizeIncomingRun(body, device);
+    const run = normalizeIncomingRun(body, device, nextReceiptTime());
     if (typeof run === "string") return c.json({ error: run }, 400);
     const dir = ensureDir(deviceInboxDir(device.id));
     const final = join(dir, `${run.id}.json`);

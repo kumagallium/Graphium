@@ -1,6 +1,6 @@
 // /api/instrument（装置・ロボットからの書き込み）: 装置の登録・合言葉・入力の整形・重複・上限・外からの書き込みの守り
 
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mkdtempSync, rmSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -147,6 +147,23 @@ describe("実行の受け取り", () => {
       body: JSON.stringify({ series: "c" }),
     });
     expect(res.status).toBe(415);
+  });
+
+  it("同じミリ秒に続けて届いても、一覧は届いた順になる", async () => {
+    const { token } = await register();
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-21T00:00:00.000Z") });
+    try {
+      const titles = Array.from({ length: 12 }, (_, i) => `run ${i}`);
+      for (const title of titles) expect((await send({ series: "c", title }, token)).status).toBe(201);
+      expect((await inbox()).map((r) => r.title)).toEqual(titles);
+      // 時計が大きく戻されたら、戻った時刻に従う（先の時刻に留まり続けない）
+      vi.setSystemTime(new Date("2026-12-20T00:00:00.000Z"));
+      const res = await send({ series: "c", title: "after" }, token);
+      expect(res.status).toBe(201);
+      expect((await inbox())[0]).toMatchObject({ title: "after", receivedAt: "2026-12-20T00:00:00.000Z" });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("同じ鍵で送り直すと、受け取り待ちの実行が置き換わる（実行中 → 成功）。件数は増えず、届いた順も変わらない", async () => {
