@@ -12,13 +12,9 @@ import { assetGraphScope } from "../network-graph/graph-layout";
 import { useGraphDataKey, useGraphRenderKey, useGraphStructureKey } from "../network-graph/graph-identity";
 import { GraphSelectionHint } from "../network-graph/GraphSelectionHint";
 import { fitAvoidingHint } from "../network-graph/fit-with-clearance";
-import {
-  GRAPH_BG_COLOR,
-  GRAPH_INIT_OPTIONS,
-  baseEdgeStyle,
-  baseNodeStyle,
-  interactionStyles,
-} from "../network-graph/graph-theme";
+import { GRAPH_BG_COLOR, GRAPH_INIT_OPTIONS } from "../network-graph/graph-theme";
+import { applyZoomStyle } from "../network-graph/global-graph-stylesheet";
+import { assetGraphLayoutParams, assetGraphStyle } from "./asset-graph-style";
 import {
   applySavedPositions,
   attachCytoscapeLayoutPersistence,
@@ -48,60 +44,6 @@ const MEDIA_RELATED_COLOR = "#d6b27f";
 const MEDIA_RELATED_BORDER = "#a6782f";
 const NOTE_NODE_COLOR = "#5b8fb9";
 const NOTE_BORDER = "#4a7da6";
-const EDGE_COLOR = "#b8d4bb";
-const EDGE_DERIVED_COLOR = "#c7b389";
-
-const graphStyle: cytoscape.StylesheetStyle[] = [
-  {
-    selector: "node",
-    style: {
-      ...baseNodeStyle,
-      "background-color": "data(color)",
-      shape: "data(shape)" as any,
-      width: "data(size)",
-      height: "data(size)",
-      "border-color": "data(borderColor)",
-    },
-  },
-  ...interactionStyles,
-  {
-    // 中心（今見ている素材）だけ少し強く。大きさは変えずウェイトで示す
-    selector: "node.center-node",
-    style: {
-      "font-weight": "bold" as any,
-    },
-  },
-  {
-    selector: "edge",
-    style: {
-      ...baseEdgeStyle,
-      "line-color": EDGE_COLOR,
-      "target-arrow-color": EDGE_COLOR,
-      opacity: 0.7,
-    },
-  },
-  {
-    selector: "edge.derived",
-    style: {
-      "line-color": EDGE_DERIVED_COLOR,
-      "target-arrow-color": EDGE_DERIVED_COLOR,
-      "line-style": "dashed" as any,
-    },
-  },
-  {
-    selector: "node.thumb",
-    style: {
-      "background-image": "data(thumbUrl)" as any,
-      "background-fit": "contain" as any,
-      "background-opacity": 1 as any,
-      "background-color": "#ffffff",
-      "background-clip": "node" as any,
-      shape: "round-rectangle",
-      width: 44,
-      height: 44,
-    },
-  },
-];
 
 function truncate(s: string, max: number): string {
   return s.length > max ? s.slice(0, max - 1) + "…" : s;
@@ -131,6 +73,7 @@ function buildMediaGraph(
     data: {
       id: centerId,
       label: truncate(entry.name, 20),
+      fullLabel: entry.name,
       color: MEDIA_CENTER_COLOR,
       borderColor: MEDIA_CENTER_BORDER,
       shape: centerHasThumb ? "round-rectangle" : getMediaShape(entry.type),
@@ -162,7 +105,7 @@ function buildMediaGraph(
       data: {
         id: assetNodeId,
         label: truncate(asset.name, 18),
-        fullTitle: asset.name,
+        fullLabel: asset.name,
         color: MEDIA_RELATED_COLOR,
         borderColor: MEDIA_RELATED_BORDER,
         shape: hasThumb ? "round-rectangle" : getMediaShape(asset.type),
@@ -213,7 +156,7 @@ function buildMediaGraph(
       data: {
         id: usage.noteId,
         label: truncate(usage.noteTitle, 18),
-        fullTitle: usage.noteTitle,
+        fullLabel: usage.noteTitle,
         color,
         borderColor,
         shape,
@@ -406,15 +349,31 @@ export function AssetGraphPanel({
     // 自動レイアウトが走っている最中か（途中で組み直されたら引き継がず、次は最初から並べる）
     let layoutRunning = false;
 
+    // 点の数に合わせて間隔と引ける下限を決める（数百のトピックが出る素材でも重ならないように）
+    const layoutParams = assetGraphLayoutParams(elements.filter((el) => !el.data.source).length);
+
     const cy = cytoscape({
       container: graphContainerRef.current,
       elements,
-      style: graphStyle,
+      style: assetGraphStyle,
       layout: { name: "preset" },
       ...GRAPH_INIT_OPTIONS,
-      // 素材まわりは小さなグラフなので、引きすぎないよう下限を上げる
-      minZoom: 0.3,
+      // 素材まわりはふつう小さなグラフなので、引きすぎないよう下限を上げる（多いときだけ下げる）
+      minZoom: layoutParams.minZoom,
       maxZoom: 3,
+    });
+
+    // 拡大しても点と題は画面上でほとんど大きくしない（間が開く）。全体グラフと同じく、
+    // ズームが止まって 150ms たってから 1 回だけ合わせる（最中に書き換えると重い）
+    // 点が多いグラフだけ、引いたときに題を描かない（小さなグラフの見え方は変えない）
+    if (layoutParams.dense) cy.nodes().addClass("dense");
+    let zoomTimer: ReturnType<typeof setTimeout> | null = null;
+    cy.on("zoom", () => {
+      if (zoomTimer) clearTimeout(zoomTimer);
+      zoomTimer = setTimeout(() => {
+        zoomTimer = null;
+        if (!cy.destroyed()) applyZoomStyle(cy, "node, edge");
+      }, 150);
     });
 
     if (useSavedLayout || contentOnlyRebuild) {
@@ -439,12 +398,13 @@ export function AssetGraphPanel({
       animationEasing: "ease-out-cubic" as any,
       quality: "default",
       randomize: !gentle,
-      nodeRepulsion: 5000,
-      idealEdgeLength: 100,
+      nodeRepulsion: layoutParams.nodeRepulsion,
+      idealEdgeLength: layoutParams.idealEdgeLength,
       edgeElasticity: 0.45,
       gravity: 0.3,
       gravityRange: 3.0,
-      nodeSeparation: 60,
+      nodeSeparation: layoutParams.nodeSeparation,
+      nodeDimensionsIncludeLabels: layoutParams.nodeDimensionsIncludeLabels,
       padding: 30,
     } as any);
     layout.on("layoutstop", () => {
@@ -472,12 +432,26 @@ export function AssetGraphPanel({
     // 複数選択中はグループを囲む矩形を出す（React Flow と同じ見え方）
     const detachSelectionBounds = attachSelectionBoundsOverlay(cy);
 
-    cy.on("mouseover", "node.clickable", (evt) => {
-      evt.target.addClass("hover");
-      if (graphContainerRef.current) graphContainerRef.current.style.cursor = "pointer";
+    // 乗せた点と、その相手（中心の素材）だけを残して周りを薄くする。ノートのグラフ・
+    // 全体グラフと同じ見せ方。点が多いと題が重なるので、乗せた点の題は省かずに出す
+    cy.on("mouseover", "node", (evt) => {
+      const node = evt.target;
+      const neighborhood = node.neighborhood();
+      cy.batch(() => {
+        cy.elements().addClass("faded");
+        node.removeClass("faded").addClass("hover");
+        neighborhood.removeClass("faded");
+        neighborhood.nodes().addClass("hover-neighbor");
+        neighborhood.edges().addClass("hover-connected");
+      });
+      if (node.hasClass("clickable") && graphContainerRef.current) {
+        graphContainerRef.current.style.cursor = "pointer";
+      }
     });
-    cy.on("mouseout", "node.clickable", () => {
-      cy.nodes().removeClass("hover");
+    cy.on("mouseout", "node", () => {
+      cy.batch(() => {
+        cy.elements().removeClass("faded hover hover-neighbor hover-connected");
+      });
       if (graphContainerRef.current) graphContainerRef.current.style.cursor = "default";
     });
 
@@ -496,6 +470,7 @@ export function AssetGraphPanel({
     cyRef.current = cy;
 
     return () => {
+      if (zoomTimer) clearTimeout(zoomTimer);
       cy.off("drag", "node", onDragStart);
       detachSelectionBounds();
       detachGrabStop?.();
