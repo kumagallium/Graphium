@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.225.0](https://github.com/kumagallium/Graphium/compare/v0.224.4...v0.225.0) - 2026-12-21
+
+- [fix] iPad: name the save location in the welcome dialog by @kumagallium in https://github.com/kumagallium/Graphium/pull/2464
+- [feat] Handwriting import: show the line you are checking on the photo by @kumagallium in https://github.com/kumagallium/Graphium/pull/2467
+- [feat] Handwriting in a note, and a writing-tools dock on touch devices by @kumagallium in https://github.com/kumagallium/Graphium/pull/2466
+
 ## [v0.224.4](https://github.com/kumagallium/Graphium/compare/v0.224.3...v0.224.4) - 2026-12-21
 
 - [fix] iPad: describe why the camera and saving to Photos are used by @kumagallium in https://github.com/kumagallium/Graphium/pull/2453
