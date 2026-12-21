@@ -1,5 +1,14 @@
 # Changelog
 
+## [v0.225.3](https://github.com/kumagallium/Graphium/compare/v0.225.2...v0.225.3) - 2026-12-21
+
+- [fix] Rewrite memos in the side panels; connect related memos with a clearer label by @kumagallium in https://github.com/kumagallium/Graphium/pull/2465
+- [feat] Memos: type @ to connect an earlier memo or note while writing by @kumagallium in https://github.com/kumagallium/Graphium/pull/2479
+- [chore] iPad: use the same version number as the desktop app by @kumagallium in https://github.com/kumagallium/Graphium/pull/2481
+- [fix] Side peek header: copy-link icon and Add to Knowledge in the menu, same as the full note by @kumagallium in https://github.com/kumagallium/Graphium/pull/2485
+- [fix] iPad: handwriting and other note tools work while the keyboard is up by @kumagallium in https://github.com/kumagallium/Graphium/pull/2486
+- [feat] Desktop: prepare updates in the background and install them at the next launch by @kumagallium in https://github.com/kumagallium/Graphium/pull/2488
+
 ## [v0.225.2](https://github.com/kumagallium/Graphium/compare/v0.225.1...v0.225.2) - 2026-12-21
 
 - [fix] iPad: drop the prototype badge by @kumagallium in https://github.com/kumagallium/Graphium/pull/2475
