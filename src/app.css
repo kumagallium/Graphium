@@ -1370,6 +1370,17 @@ body.gph-col-resizing * {
   height: 100%;
 }
 
+/* 印刷の表の名前（表のすぐ上）。名前だけがページの末尾に残らないよう、表の 1 行目と離さない */
+.graphium-print-table-caption {
+  /* 表の左端（.tableWrapper の内側の余白のぶん右）にそろえる */
+  margin: 0 0 0 9px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #1a1a1a;
+  break-after: avoid;
+  page-break-after: avoid;
+}
+
 /* 畳んだ長い表の、印刷で省いた行数の注記（表のすぐ下） */
 .graphium-print-folded-rows {
   margin: 4px 0 0;

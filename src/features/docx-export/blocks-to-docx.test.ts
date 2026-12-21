@@ -256,6 +256,29 @@ describe("体裁", () => {
     const firstRow = xml.match(/<w:tr>[\s\S]*?<\/w:tr>/)?.[0] ?? xml.match(/<w:tr [\s\S]*?<\/w:tr>/)?.[0] ?? "";
     expect(firstRow).toContain("<w:b/>");
   });
+
+  it("表の名前を表の上に置き（次と離さない）、数値の列だけ右に寄せる", async () => {
+    const cell = (s: string, props = {}) => ({ type: "tableCell", props, content: [text(s)] });
+    const { xml } = await build([
+      {
+        type: "table", props: {}, children: [], tableCaption: "生地の配合",
+        content: {
+          type: "tableContent",
+          rows: [
+            { cells: [cell("材料"), cell("量")] },
+            { cells: [cell("粉"), cell("500 g", { textAlignment: "left" })] },
+            { cells: [cell("水"), cell("350 g", { textAlignment: "center" })] },
+          ],
+        },
+      },
+    ]);
+    expect(xml.indexOf("生地の配合")).toBeGreaterThan(-1);
+    expect(xml.indexOf("生地の配合")).toBeLessThan(xml.indexOf("<w:tbl>"));
+    expect(xml.slice(0, xml.indexOf("生地の配合"))).toContain("<w:keepNext/>");
+    // 量の見出しと 500 g。350 g は利用者が選んだ中央のまま
+    expect(xml.match(/<w:jc w:val="right"\/>/g)?.length).toBe(2);
+    expect(xml.match(/<w:jc w:val="center"\/>/g)?.length).toBe(1);
+  });
 });
 
 describe("数式", () => {

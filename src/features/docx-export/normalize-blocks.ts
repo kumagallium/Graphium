@@ -189,6 +189,9 @@ export function normalizeBlocksForDocx(
     const next: NormalizedBlock = { ...b, children };
     if (b.type === "table") {
       next.content = normalizeTableContent(b.content);
+      // 表の名前はブロックの外（tableMeta）にあるので、描画側へ持たせる。名前の無い表は画面と同じ「表 N」
+      const name = tableNames?.get(b.id);
+      if (name) next.tableCaption = name;
     } else if (Array.isArray(b.content)) {
       next.content = normalizeInlinesForDocx(b.content);
     }

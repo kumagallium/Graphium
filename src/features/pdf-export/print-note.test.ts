@@ -135,6 +135,23 @@ describe("cloneEditorContent", () => {
     expect(tables[1].querySelectorAll("tr").length).toBe(12);
     expect(tables[1].querySelector(".graphium-print-folded-rows")).toBeNull();
   });
+
+  it("画面の層が出している表の名前を、複製の表の上に置き、数値の列を右に寄せる", () => {
+    const table = "<table><tbody><tr><td>材料</td><td>量</td></tr><tr><td>粉</td><td>500 g</td></tr><tr><td>水</td><td>350 g</td></tr></tbody></table>";
+    const block = (id: string) =>
+      `<div data-node-type="blockOuter" data-id="${id}"><div class="bn-block-content" data-content-type="table"><div class="tableWrapper">${table}</div></div></div>`;
+    const scope = document.createElement("div");
+    scope.setAttribute("data-table-fold-scope", "s");
+    scope.innerHTML = `<div class="ed">${block("a")}${block("b")}</div><div data-table-caption-row="a" data-table-caption-name="生地の配合">層</div>`;
+    const clone = cloneEditorContent(scope.querySelector<HTMLElement>(".ed")!);
+    const contents = clone.querySelectorAll<HTMLElement>('[data-content-type="table"]');
+    expect(contents[0].firstElementChild?.className).toBe("graphium-print-table-caption");
+    expect(contents[0].firstElementChild?.textContent).toBe("生地の配合");
+    expect(contents[1].querySelector(".graphium-print-table-caption")).toBeNull();
+    expect([...contents[0].querySelectorAll("td")].map((c) => c.style.textAlign)).toEqual(["", "right", "", "right", "", "right"]);
+    // 画面の側は書き換えない
+    expect(scope.querySelector<HTMLElement>(".ed td:nth-child(2)")!.style.textAlign).toBe("");
+  });
 });
 
 describe("shrinkCalcBlocksToFit", () => {

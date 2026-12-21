@@ -30,6 +30,7 @@ import type { FlowGraphData } from "../network-graph/activity-graph-adapter";
 import { buildPrintFlowSvg, choosePrintFlow, type PrintFlowKind } from "./print-flow";
 import { sanitizeFilename } from "../markdown-export/filenames";
 import { overlayImageAnnotations } from "./overlay-annotations";
+import { alignNumericColumnsInDom } from "../table-meta/numeric-columns";
 
 /** 印刷用ルートの id（app.css の印刷セクションと対になる） */
 const PRINT_ROOT_ID = "graphium-print-root";
@@ -108,6 +109,13 @@ export function cloneEditorContent(editorElement: HTMLElement): HTMLElement {
   clone.querySelectorAll<HTMLElement>("[data-calc-formulas]").forEach((el) => (el.style.display = "flex"));
   clone.querySelectorAll<HTMLElement>("[data-calc-table-scroll]").forEach((el) => (el.style.maxHeight = "none"));
 
+  // 数値の列の右寄せは、画面では table-meta の CSS（エディタの枠にだけ効く）なので、複製に付け直す。
+  // 畳んだ行を落とす前に、全部の行を見て決める（画面と同じ列になる）
+  clone
+    .querySelectorAll<HTMLTableElement>('[data-content-type="table"] table')
+    .forEach((table) => alignNumericColumnsInDom(table));
+  addTableCaptions(editorElement, clone);
+
   // 畳んだ長い表（「あと N 行を表示」）は、画面で見えている行だけを刷る。畳みは
   // table-meta の CSS（エディタの枠にだけ効く）なので、複製には効かない。元の行の
   // 表示を見て、隠れている行を複製から落とし、表の下に省いた行数を書き添える。
@@ -140,6 +148,31 @@ export function cloneEditorContent(editorElement: HTMLElement): HTMLElement {
   clone.style.margin = "0";
   clone.classList.add("graphium-print-content");
   return clone;
+}
+
+/**
+ * 表の名前を、複製の表の上に置く。画面の名前は本文の外の層（table-meta の TableCaptionLayer）が
+ * 描いているので、複製には入らない。層が出している名前（名前の無い表は「表 N」）をそのまま読み、
+ * 紙と画面で違う名前にならないようにする
+ */
+function addTableCaptions(original: HTMLElement, clone: HTMLElement): void {
+  const scope = original.closest("[data-table-fold-scope]");
+  if (!scope) return;
+  const names = new Map<string, string>();
+  scope.querySelectorAll("[data-table-caption-name]").forEach((el) => {
+    const id = el.getAttribute("data-table-caption-row");
+    const name = el.getAttribute("data-table-caption-name")?.trim();
+    if (id && name) names.set(id, name);
+  });
+  if (names.size === 0) return;
+  clone.querySelectorAll('.bn-block-content[data-content-type="table"]').forEach((content) => {
+    const name = names.get(content.closest('[data-node-type="blockOuter"]')?.getAttribute("data-id") ?? "");
+    if (!name) return;
+    const caption = document.createElement("p");
+    caption.className = "graphium-print-table-caption";
+    caption.textContent = name;
+    content.prepend(caption);
+  });
 }
 
 /** 畳んだ表の隠れた行を複製から落とし、省いた行数の注記を表の下に足す */

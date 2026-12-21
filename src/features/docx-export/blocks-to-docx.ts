@@ -29,6 +29,7 @@ import {
   type ParagraphChild,
 } from "docx";
 import { t } from "../../i18n";
+import { numericColumnsOfContent } from "../table-meta/numeric-columns";
 import { latexToOmml } from "./latex-to-omml";
 import type { OmmlNode } from "./mathml-to-omml";
 import type { NormalizedBlock } from "./normalize-blocks";
@@ -696,6 +697,9 @@ async function renderTable(block: NormalizedBlock, state: RenderState): Promise<
   const widths = px.map((w) => Math.max(1, Math.floor(w * scale * TWIPS_PER_PX)));
   const tableWidth = widths.reduce((a, b) => a + b, 0);
 
+  // 数値の列は右に寄せる（画面・印刷と同じ判定）
+  const numericCols = new Set(numericColumnsOfContent(content));
+
   const tableRows: TableRow[] = [];
   for (let r = 0; r < rows.length; r++) {
     const cells: TableCell[] = [];
@@ -713,7 +717,7 @@ async function renderTable(block: NormalizedBlock, state: RenderState): Promise<
     while (c < colCount) {
       const p = byCol.get(c);
       if (p) {
-        cells.push(await renderCell(p, widths, headerRows, headerCols, state));
+        cells.push(await renderCell(p, widths, headerRows, headerCols, numericCols.has(p.c), state));
         c += p.colspan;
       } else if (coveredFromAbove(c)) {
         c++;
@@ -733,7 +737,12 @@ async function renderTable(block: NormalizedBlock, state: RenderState): Promise<
 
   const outer = { style: BorderStyle.SINGLE, size: TABLE_RULE_OUTER, color: COLOR_TABLE_RULE };
   const none = { style: BorderStyle.NONE, size: 0, color: "auto" };
+  const caption = typeof block.tableCaption === "string" ? block.tableCaption : "";
   return [
+    // 表の名前は表の上に置き、名前だけがページの末尾に残らないようにする
+    ...(caption
+      ? [new Paragraph({ keepNext: true, spacing: { before: 120, after: 60 }, children: textRuns(caption, {}, { size: 19 }) })]
+      : []),
     new Table({
       rows: tableRows,
       width: { size: tableWidth, type: WidthType.DXA },
@@ -752,6 +761,7 @@ async function renderCell(
   widths: number[],
   headerRows: number,
   headerCols: number,
+  numeric: boolean,
   state: RenderState,
 ): Promise<TableCell> {
   const cell = p.cell;
@@ -777,7 +787,8 @@ async function renderCell(
     borders: headerRule,
     children: [
       new Paragraph({
-        alignment: alignmentOf(cp),
+        // 左は配置の既定値なので、数値の列では右に寄せる。中央・右・両端は利用者が選んだもの
+        alignment: numeric && (cp.textAlignment ?? "left") === "left" ? AlignmentType.RIGHT : alignmentOf(cp),
         // セルの中は余白で間を取るので、段落の後ろは空けない
         spacing: { before: 0, after: 0 },
         children,
