@@ -2814,7 +2814,9 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                 <MobileConnectQrCard url={mobileAppUrl} />
               </SettingSection>
 
-              {/* Web クリップ — ブラウザ拡張機能に貼るペアリングコード（sidecar の /api/clip） */}
+              {/* Web クリップ — ブラウザ拡張機能に貼るペアリングコード（sidecar の /api/clip）。
+                  iPad 版には拡張機能から届く口が無いので出さない */}
+              {!__GRAPHIUM_IN_PROCESS_CORE__ && (
               <SettingSection
                 icon={Scissors}
                 title={t("webClip.settings.title")}
@@ -2823,6 +2825,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
               >
                 <WebClipSettings />
               </SettingSection>
+              )}
             </SettingsGroup>
 
             {/* ── 詳しい設定 ──
@@ -4892,7 +4895,9 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
 
             {/* ── 外の AI からノートを使う ──
              *  上の「外部ツールとの接続」とは向きが逆（Graphium がサーバーになり、外のアシスタントが
-             *  ノートを見に来る）。混ぜると取り違えるので別の束にする。登録の流れは AssistantConnect が持つ */}
+             *  ノートを見に来る）。混ぜると取り違えるので別の束にする。登録の流れは AssistantConnect が持つ。
+             *  iPad 版はサーバーになれない（外のアプリから呼ばれる口が無い）ので出さない */}
+            {!__GRAPHIUM_IN_PROCESS_CORE__ && (
             <SettingsGroup
               storageKey="ai-assistant-connect"
               title={t("settings.group.assistantConnect.title")}
@@ -4900,6 +4905,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
             >
               <AssistantConnect />
             </SettingsGroup>
+            )}
 
               </>
             )}
