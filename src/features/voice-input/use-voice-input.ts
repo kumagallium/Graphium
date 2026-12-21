@@ -16,6 +16,7 @@ import { initialAutoStopState, stepAutoStop, type AutoStopState } from "./auto-s
 import { cleanVoiceText } from "./clean-text";
 import { micErrorKind } from "./error-kind";
 import { buildVoiceHint, currentVoiceHintTerms } from "./hint-terms";
+import { voiceLanguage } from "./language";
 
 export type VoiceInputStatus = "idle" | "recording" | "transcribing";
 export type VoiceInputError = "model-missing" | "no-speech" | "no-device" | "mic-denied" | "failed";
@@ -57,7 +58,7 @@ export function useVoiceInput({ onText }: { onText: (text: string) => void }) {
     const s = loadSettings();
     try {
       const result = await stopVoiceInput({
-        language: s.meetingLanguage,
+        language: voiceLanguage(s.meetingLanguage),
         modelSize: s.meetingModelSize,
         // 自分のノートの化学式・略語を先に、設定の用語を末尾に（hint-terms.ts の測定メモ）
         vocabulary: buildVoiceHint(currentVoiceHintTerms(), s.meetingVocabulary ?? "") || undefined,

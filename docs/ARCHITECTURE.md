@@ -6792,9 +6792,12 @@ microphone and `whisper.cpp` with Metal. `src-tauri/src/ios_audio.rs` holds what
   when it is refused. The audio session is active only while something records, and it mixes with
   sound played in the app.
 - **The GPU is not available in the background.** A recording continues with the screen off, but
-  transcription waits. A calculation that was running when the app left the foreground is discarded
-  and run again. Live transcription stops after an hour of waiting audio, so that iPadOS does not end
+  transcription waits. `whisper.cpp` ends the app when the GPU refuses it, so a running calculation is
+  stopped before the app reaches the background, and run again afterwards. Live transcription stops after an hour of waiting audio, so that iPadOS does not end
   the app for its memory use; the recording is kept and can be transcribed later.
+- **Voice input with the screen off.** The page decides where an utterance ends, and it does not run in
+  the background. The Rust side therefore keeps recording without its usual 30-second limit until the
+  app is back, then transcribes everything, cut at pauses.
 
 ## 5. Sharing and Library
 

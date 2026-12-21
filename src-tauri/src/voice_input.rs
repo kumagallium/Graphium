@@ -2,7 +2,8 @@
 //!
 //! - 録音: マイクだけを cpal で録り、16 kHz mono f32 にしてメモリに溜める。ファイルは作らない
 //! - 文字起こし: 会議録音と同じ whisper（端末内）。結果の文字を返すだけで、保存しない
-//! - 上限: MAX_SECONDS 秒で録音を止め（`voice-input-limit` を送る）、それ以上は溜めない
+//! - 上限: MAX_SECONDS 秒で録音を止め（`voice-input-limit` を送る）、それ以上は溜めない。
+//!   iPad で裏にいる間だけは、画面側が区切りを決められないので止めずに溜め、戻ってからまとめて文字にする
 //! - モデル: 使ったあと ENGINE_IDLE_SECS 秒は読み込んだままにして、続けて話したときの待ちを減らす
 //!
 //! 声も文字も、素材・索引・PROV に残さない。画面側が入力欄に入れるだけ。
@@ -15,7 +16,8 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 
 use crate::meeting_transcribe::{
-    has_speech_text, is_stock_hallucination, model_path, model_present, normalize_vocabulary, Engine,
+    active_pieces, gate_threshold, has_speech_text, is_stock_hallucination, model_path, model_present, normalize_vocabulary, Engine,
+    FIXED_PIECE_SEC,
 };
 use crate::require_main_window;
 
@@ -103,10 +105,36 @@ fn join_segments<'a>(texts: impl IntoIterator<Item = &'a str>) -> String {
 }
 
 /// 溜める先に足す。上限を超えた分は捨て、上限に達したら true
-fn push_capped(buf: &mut Vec<f32>, samples: &[f32]) -> bool {
-    let room = MAX_SAMPLES.saturating_sub(buf.len());
+fn push_capped(buf: &mut Vec<f32>, samples: &[f32], max: usize) -> bool {
+    let room = max.saturating_sub(buf.len());
     buf.extend_from_slice(&samples[..samples.len().min(room)]);
-    buf.len() >= MAX_SAMPLES
+    buf.len() >= max
+}
+
+/// iPad で裏にいるか（画面が消えた・ほかのアプリに移った）。ほかの OS では常に false
+fn away() -> bool {
+    #[cfg(target_os = "ios")]
+    return crate::ios_audio::in_background();
+    #[cfg(not(target_os = "ios"))]
+    false
+}
+
+/// いまの上限（サンプル数）
+fn max_samples(away: bool) -> usize {
+    #[cfg(target_os = "ios")]
+    if away {
+        return SAMPLE_RATE * crate::meeting_transcribe::BACKGROUND_MAX_SEC;
+    }
+    let _ = away;
+    MAX_SAMPLES
+}
+
+/// 文字にする単位。ふだんは全体で 1 つ。裏で長く録れたときは、話の間で切り、音のない所は飛ばす
+fn speech_pieces(samples: &[f32]) -> Vec<(usize, usize)> {
+    if samples.len() <= MAX_SAMPLES {
+        return vec![(0, samples.len())];
+    }
+    active_pieces(samples, gate_threshold(None), FIXED_PIECE_SEC as usize)
 }
 
 // ---------------------------------------------------------------------------
@@ -190,7 +218,10 @@ mod capture {
                     out.clear();
                     rs.process(&chunk, &mut out);
                     peak = peak.max(dsp::rms(&out));
-                    if last_level.elapsed().as_millis() >= LEVEL_INTERVAL_MS {
+                    let away = away();
+                    // 裏にいる間は音量を送らない（画面側が区切ると、文字にするのを待つ間が録れない）。
+                    // その間の最大は peak に残るので、戻って最初の知らせで「話していた」と伝わる
+                    if !away && last_level.elapsed().as_millis() >= LEVEL_INTERVAL_MS {
                         let _ = app.emit(
                             "voice-input-level",
                             serde_json::json!({ "level": peak, "seconds": buf.len() as f32 / SAMPLE_RATE as f32 }),
@@ -198,7 +229,7 @@ mod capture {
                         peak = 0.0;
                         last_level = Instant::now();
                     }
-                    if push_capped(&mut buf, &out) {
+                    if push_capped(&mut buf, &out, max_samples(away)) {
                         full = true;
                         break;
                     }
@@ -213,7 +244,8 @@ mod capture {
         } else {
             out.clear();
             rs.flush(&mut out);
-            push_capped(&mut buf, &out);
+            // 裏で溜めた分を削らないように、最後の端数は上限を見ずに足す
+            buf.extend_from_slice(&out);
         }
         Ok(buf)
     }
@@ -276,8 +308,12 @@ fn transcribe(
     // 失敗しても使った扱いにして、見張りが時間どおりに外せるようにする
     cached.last_used = Instant::now();
     let mut st = cached.engine.new_track()?;
-    let segs = cached.engine.transcribe(&mut st, samples, 0, language, vocabulary)?;
-    Ok(join_segments(segs.iter().map(|s| s.text.as_str())))
+    let mut texts = Vec::new();
+    for (s, e) in speech_pieces(samples) {
+        let segs = cached.engine.transcribe(&mut st, &samples[s..e], 0, language, vocabulary)?;
+        texts.extend(segs.into_iter().map(|s| s.text));
+    }
+    Ok(join_segments(texts.iter().map(String::as_str)))
 }
 
 /// マイクの録音を始める。録音中・文字起こし中なら "busy"。メインウィンドウからだけ受ける
@@ -404,13 +440,33 @@ mod tests {
     #[test]
     fn voice_push_capped_stops_at_limit() {
         let mut buf = vec![0.0; MAX_SAMPLES - 10];
-        assert!(push_capped(&mut buf, &[0.5; 30]));
+        assert!(push_capped(&mut buf, &[0.5; 30], MAX_SAMPLES));
         assert_eq!(buf.len(), MAX_SAMPLES);
-        assert!(push_capped(&mut buf, &[0.5; 30]));
+        assert!(push_capped(&mut buf, &[0.5; 30], MAX_SAMPLES));
         assert_eq!(buf.len(), MAX_SAMPLES);
         let mut small = Vec::new();
-        assert!(!push_capped(&mut small, &[0.1; 100]));
+        assert!(!push_capped(&mut small, &[0.1; 100], MAX_SAMPLES));
         assert_eq!(small.len(), 100);
+        // 裏で溜めて上限を超えたあとに手前へ戻ったとき: 溜めた分は残したまま、上限に達したと分かる
+        let mut over = vec![0.0; MAX_SAMPLES + 50];
+        assert!(push_capped(&mut over, &[0.5; 30], MAX_SAMPLES));
+        assert_eq!(over.len(), MAX_SAMPLES + 50);
+    }
+
+    #[test]
+    fn voice_long_take_is_cut_and_keeps_all_speech() {
+        assert_eq!(speech_pieces(&vec![0.1; MAX_SAMPLES]), vec![(0, MAX_SAMPLES)]);
+        // 50 秒話す → 20 秒黙る → 30 秒話す
+        let mut v = vec![0.1f32; SAMPLE_RATE * 50];
+        v.extend(vec![0.0; SAMPLE_RATE * 20]);
+        v.extend(vec![0.1; SAMPLE_RATE * 30]);
+        let pieces = speech_pieces(&v);
+        assert!(pieces.iter().all(|&(s, e)| e - s <= SAMPLE_RATE * 30));
+        // 話している秒は、どれも必ずどこかの片に入る
+        for sec in (0..50).chain(70..100) {
+            let at = sec * SAMPLE_RATE + SAMPLE_RATE / 2;
+            assert!(pieces.iter().any(|&(s, e)| s <= at && at < e), "sec {sec}: {pieces:?}");
+        }
     }
 
     /// 用語のヒントの効き目を測る（手で回す。`cargo test --lib voice_hint_probe -- --ignored --nocapture`）。

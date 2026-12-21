@@ -2,11 +2,12 @@
 //!
 //! - 許可: 初めて使うときに OS の確認を出し、答えを待つ
 //! - 音の使い方の宣言（AVAudioSession）: 録音のあいだだけ有効にする。cpal は宣言をしないので、ここで行う
-//! - 裏に回った印: iPadOS は、画面に出ていないアプリの GPU の計算を断る。文字起こしはこの印を見て待つ
+//! - 裏に回った印: iPadOS は、画面に出ていないアプリの GPU の計算を断る。断られると whisper.cpp（ggml）は
+//!   アプリごと落とすので、裏に回る前に計算を止め、戻ってからやり直す
 
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{mpsc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use block2::RcBlock;
 use objc2_avf_audio::{
@@ -20,9 +21,15 @@ const PERMISSION_WAIT: Duration = Duration::from_secs(120);
 
 /// 録音と声の入力が重なることがあるので、使っている数で数える（片方が終わってももう片方を止めない）
 static USERS: Mutex<usize> = Mutex::new(0);
+/// 裏に回るときに、走っている計算が終わるのを待つ上限（OS が待ってくれるのは 5 秒ほど）
+const GPU_DRAIN_WAIT: Duration = Duration::from_secs(4);
 static BACKGROUND: AtomicBool = AtomicBool::new(false);
-/// 裏に回った回数。計算の途中で裏に回ったかを、前後の値の差で見分ける
-static BACKGROUND_COUNT: AtomicU64 = AtomicU64::new(0);
+/// GPU の計算を止めておく印。裏に回る少し前（手前でなくなったとき）から、手前に戻るまで立つ
+static GPU_PAUSED: AtomicBool = AtomicBool::new(false);
+/// 印が立った回数。計算の途中で止めたかを、前後の値の差で見分ける
+static PAUSE_COUNT: AtomicU64 = AtomicU64::new(0);
+/// いま走っている GPU の計算の数
+static GPU_BUSY: AtomicUsize = AtomicUsize::new(0);
 
 /// マイクの許可（"granted" / "denied" / "unknown" = まだ聞いていない）
 pub fn mic_permission() -> &'static str {
@@ -96,18 +103,36 @@ impl Drop for MicSession {
     }
 }
 
+fn pause_gpu() {
+    GPU_PAUSED.store(true, Ordering::SeqCst);
+    PAUSE_COUNT.fetch_add(1, Ordering::SeqCst);
+}
+
 /// 表に出た・裏に回ったの知らせを受け取り始める（起動時に 1 回）
 pub fn watch_background() {
+    let resign = RcBlock::new(|_: std::ptr::NonNull<NSNotification>| pause_gpu());
     let enter = RcBlock::new(|_: std::ptr::NonNull<NSNotification>| {
         BACKGROUND.store(true, Ordering::SeqCst);
-        BACKGROUND_COUNT.fetch_add(1, Ordering::SeqCst);
+        pause_gpu();
+        // この知らせから返るまでは GPU を使える。走っている計算が止まるのを待ってから返る
+        let since = Instant::now();
+        while GPU_BUSY.load(Ordering::SeqCst) > 0 && since.elapsed() < GPU_DRAIN_WAIT {
+            std::thread::sleep(Duration::from_millis(10));
+        }
     });
-    let leave = RcBlock::new(|_: std::ptr::NonNull<NSNotification>| {
+    let active = RcBlock::new(|_: std::ptr::NonNull<NSNotification>| {
         BACKGROUND.store(false, Ordering::SeqCst);
+        GPU_PAUSED.store(false, Ordering::SeqCst);
     });
     // SAFETY: 名前は UIKit の定数。アプリが終わるまで受け取るので、登録の札は手放さない
     unsafe {
         let nc = NSNotificationCenter::defaultCenter();
+        std::mem::forget(nc.addObserverForName_object_queue_usingBlock(
+            Some(objc2_ui_kit::UIApplicationWillResignActiveNotification),
+            None,
+            None,
+            &resign,
+        ));
         std::mem::forget(nc.addObserverForName_object_queue_usingBlock(
             Some(objc2_ui_kit::UIApplicationDidEnterBackgroundNotification),
             None,
@@ -115,10 +140,10 @@ pub fn watch_background() {
             &enter,
         ));
         std::mem::forget(nc.addObserverForName_object_queue_usingBlock(
-            Some(objc2_ui_kit::UIApplicationWillEnterForegroundNotification),
+            Some(objc2_ui_kit::UIApplicationDidBecomeActiveNotification),
             None,
             None,
-            &leave,
+            &active,
         ));
     }
 }
@@ -127,16 +152,45 @@ pub fn in_background() -> bool {
     BACKGROUND.load(Ordering::SeqCst)
 }
 
-/// 表に戻るまで待ってから GPU の計算を走らせる。途中で裏に回ったら、戻ってからやり直す
-/// （断られた計算は、失敗でなく壊れた結果で返ることがあるので、成否に関わらず捨てる）
+/// GPU の計算を止めておくべきか
+pub fn gpu_paused() -> bool {
+    GPU_PAUSED.load(Ordering::SeqCst)
+}
+
+/// whisper に渡す「途中でやめるか」の問い合わせ
+pub unsafe extern "C" fn abort_when_paused(_: *mut std::ffi::c_void) -> bool {
+    gpu_paused()
+}
+
+struct BusyGuard;
+impl BusyGuard {
+    fn new() -> Self {
+        GPU_BUSY.fetch_add(1, Ordering::SeqCst);
+        Self
+    }
+}
+impl Drop for BusyGuard {
+    fn drop(&mut self) {
+        GPU_BUSY.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// 手前に戻るまで待ってから GPU の計算を走らせる。途中で止めたら、戻ってからやり直す
+/// （途中でやめた計算の結果は、成否に関わらず捨てる）
 pub fn run_in_foreground<T>(mut f: impl FnMut() -> T) -> T {
     loop {
-        while in_background() {
-            std::thread::sleep(Duration::from_millis(300));
+        while gpu_paused() {
+            std::thread::sleep(Duration::from_millis(200));
         }
-        let before = BACKGROUND_COUNT.load(Ordering::SeqCst);
+        let before = PAUSE_COUNT.load(Ordering::SeqCst);
+        let busy = BusyGuard::new();
+        // 数えたあとにもう一度見る（見たあとで止まる印が立っても、裏に回る側が数を見て待つ）
+        if gpu_paused() {
+            continue;
+        }
         let out = f();
-        if BACKGROUND_COUNT.load(Ordering::SeqCst) == before {
+        drop(busy);
+        if PAUSE_COUNT.load(Ordering::SeqCst) == before {
             return out;
         }
     }
