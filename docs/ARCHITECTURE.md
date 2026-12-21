@@ -5948,7 +5948,7 @@ import screen, grouped by instrument and series. A run's parameters, note and
 table are read with `GET /api/instrument/inbox/:id` only when it is imported.
 `src/features/instrument-runs/` turns a group into a note only when the user
 presses Import: the first import creates one note per series in an
-"Instrument runs" folder (a runs table with one row per run and one column per
+"Instrument runs/<instrument name>" folder (a runs table with one row per run and one column per
 parameter, then one section per run with its result table and the CSV kept as a
 material), and later imports append rows, new parameter columns and run
 sections to the same note. Which note belongs to which series, and which runs

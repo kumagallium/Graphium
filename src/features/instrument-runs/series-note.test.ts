@@ -12,6 +12,7 @@ import {
   safeCell,
   safeCsv,
   INSTRUMENT_FOLDER,
+  instrumentFolderOf,
   RESULT_TABLE_MAX_COLUMNS,
   RESULT_TABLE_MAX_ROWS,
   SUMMARY_MAX_PARAM_COLUMNS,
@@ -103,7 +104,11 @@ describe("buildSeriesNote", () => {
       now: "2026-12-20T00:00:00.000Z",
     });
     expect(doc.title).toBe("Sintering");
-    expect(doc.noteContexts).toEqual([INSTRUMENT_FOLDER]);
+    expect(doc.noteContexts).toEqual([`${INSTRUMENT_FOLDER}/Furnace A`]);
+    // 装置名の "/" はフォルダの区切りにしない。空の名前は親のフォルダへ
+    expect(instrumentFolderOf(" Lab/Furnace  B ")).toBe(`${INSTRUMENT_FOLDER}/Lab-Furnace B`);
+    expect(instrumentFolderOf(" / ")).toBe(`${INSTRUMENT_FOLDER}/-`);
+    expect(instrumentFolderOf("  ")).toBe(INSTRUMENT_FOLDER);
     expect(tableRows(doc, tableBlockId)).toEqual([
       ["Run", "Status", "Started", "Ended", "T", "gas", "time", "Note"],
       ["Run 1", "OK", "", "", "650", "Ar", "", "a b"],

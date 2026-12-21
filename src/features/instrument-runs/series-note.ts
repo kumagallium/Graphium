@@ -16,6 +16,16 @@ import type { InstrumentParamValue, InstrumentRun } from "./types";
 /** シリーズのノートを入れるフォルダ。表示言語で変えない（切り替えで同じ用途のフォルダが 2 つできる） */
 export const INSTRUMENT_FOLDER = "Instrument runs";
 
+/**
+ * シリーズのノートを入れるフォルダ。装置ごとに 1 段はさむ（"Instrument runs/<装置名>"）。
+ * フォルダは 2 階層までで "/" が区切りなので、装置名の "/" は "-" に置き換える。
+ * 名前が空になる装置は、親のフォルダに入れる。
+ */
+export function instrumentFolderOf(deviceName: string): string {
+  const leaf = deviceName.replace(/[\/\\]+/g, "-").replace(/\s+/g, " ").trim();
+  return leaf ? `${INSTRUMENT_FOLDER}/${leaf}` : INSTRUMENT_FOLDER;
+}
+
 /** ノートの表に直接入れる行数の上限。超えたら素材のファイルとして置く（表が重くなりすぎない） */
 export const RESULT_TABLE_MAX_ROWS = 500;
 /** 結果の表を表にする列の上限。超えたら表にせず素材のファイルだけ残す（列が多すぎるとノートが開けなくなる） */
@@ -349,7 +359,7 @@ export function buildSeriesNote(args: BuildArgs): { doc: GraphiumDocument; table
     createdAt: now,
     modifiedAt: now,
     source: "human",
-    noteContexts: [INSTRUMENT_FOLDER],
+    noteContexts: [instrumentFolderOf(group.deviceName)],
   } as GraphiumDocument);
   return { doc, tableBlockId: summary.id };
 }
